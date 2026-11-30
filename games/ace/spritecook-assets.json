@@ -143,6 +143,38 @@
       ]
     },
     {
+      "asset_id": "d97a2a26-3e7f-4bb0-b0d8-0087545f41e4",
+      "sha12": "0244f3c37fe7",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "label": "잡몹 중형 5 + 운반기 (3×2, 참조 style-boss, 2026-11-30) — 거북 포대 · 두꺼비 연 · 뇌공 북 비행선 / 눈덩이 기구 · 불 도깨비 비행선 · 보따리 날개 여우",
+      "source": "art/spritecook/enemies-m.webp",
+      "files": [
+        "public/art/enemy-medium-sea.png",
+        "public/art/enemy-medium-forest.png",
+        "public/art/enemy-medium-sky.png",
+        "public/art/enemy-medium-sand.png",
+        "public/art/enemy-medium-fire.png",
+        "public/art/enemy-carrier.png"
+      ]
+    },
+    {
+      "asset_id": "ddcbc39a-a9e9-4a7d-979e-b20bec2d2954",
+      "sha12": "83f7c5e0d081",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "label": "잡몹 소형 6 (3×2, 참조 style-boss, 2026-11-30) — 날치 · 벚꽃 나비 · 구름 도깨비불 / 모래 박쥐 · 해골 까마귀 · 부적 요괴",
+      "source": "art/spritecook/enemies-s.webp",
+      "files": [
+        "public/art/enemy-small-sea.png",
+        "public/art/enemy-small-forest.png",
+        "public/art/enemy-small-sky.png",
+        "public/art/enemy-small-sand.png",
+        "public/art/enemy-small-fire.png",
+        "public/art/enemy-small-castle.png"
+      ]
+    },
+    {
       "asset_id": "9fbf09cd-7c83-43c7-8a96-37e5f06229bb",
       "sha12": "56b578367644",
       "model": "uploaded-file",
