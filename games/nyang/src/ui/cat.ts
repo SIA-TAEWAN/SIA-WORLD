@@ -18,6 +18,17 @@ const FACE: Partial<Record<ArtName, { eyes: [number, number][]; mouth: [number, 
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`lick-${i}`, { eyes: [[0.33, 0.36], [0.57, 0.36]], mouth: [0.405, 0.44] }])),
 };
 
+/**
+ * 자세 그림에서 맨 위 불투명 픽셀 (px, 그림 위 끝에서) — 말풍선 · 💢 · 하트를 '그림 속 머리 꼭대기 위'에 띄우는 기준.
+ * public/art/cat/<자세>.png 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
+ */
+export const ART_TOP: Record<ArtName, number> = {
+  sit: 6, 'sit-blink': 6, 'walk-1': 23, 'walk-2': 23, loaf: 6, sleep: 30, eat: 100, stretch: 37, pounce: 6, jump: 6, beg: 6, knead: 6,
+  belly: 61, drink: 100, angry: 6,
+  'lick-0': 6, 'lick-1': 9, 'lick-2': 15, 'lick-3': 7, 'lick-4': 6, 'lick-5': 7, 'lick-6': 14, 'lick-7': 7,
+  'walk-a0': 23, 'walk-a1': 34, 'walk-a2': 28, 'walk-a3': 17, 'walk-a4': 23, 'walk-a5': 34, 'walk-a6': 28, 'walk-a7': 19,
+};
+
 export interface Spot2 {
   x: number;
   y: number;
@@ -25,7 +36,11 @@ export interface Spot2 {
 /** 지금 하는 일 */
 export type Act =
   | { kind: 'idle'; until: number }
-  | { kind: 'walk'; to: Spot2; speed: number; then?: Act; arrive?: () => void }
+  /**
+   * to: 도착점 · via: 가는 길의 경유점 (처음 걸을 때 planner 가 가구를 돌아가는 길을 채운다 — planned) ·
+   * enter: 도착점이 가구 안이면 마지막에 들어간다 (기본). false 면 가구 앞 닿는 칸에서 멈춘다 (바닥 누르기 따라오기)
+   */
+  | { kind: 'walk'; to: Spot2; speed: number; then?: Act; arrive?: () => void; via?: Spot2[]; planned?: boolean; enter?: boolean }
   /** ms: 걸어간 뒤에 시작하는 자세는 도착한 때부터 ms 동안 */
   | { kind: 'pose'; pose: Pose; until: number; ms?: number; face?: 1 | -1 }
   | { kind: 'pet' }
@@ -55,6 +70,8 @@ export class CatActor {
   /** 그림 덮어쓰기 (그루밍 혀 낼름처럼 자세를 코드로 돌릴 때) */
   forcePose: Pose | null = null;
   pos: Spot2;
+  /** 길 찾기 (room.ts 가 꽂는다: 가구 · 그릇 · 화장실을 돌아가는 경유점, 마지막이 도착점) — 없으면 곧장 */
+  planner: ((from: Spot2, to: Spot2, enter: boolean) => Spot2[]) | null = null;
   facing: 1 | -1 = 1;
   act: Act = { kind: 'idle', until: 0 };
   pose: Pose = 'sit';
@@ -67,9 +84,12 @@ export class CatActor {
   private bubbleUntil = 0;
   /** 말풍선 너비 (방 가장자리에서 잘리지 않게 안쪽으로 민다) · 꼬리 자리 */
   private bubbleW = 0;
+  private bubbleH = 0;
   private bubbleDx = 0;
   /** 아플 때: 축 처지고 색이 살짝 푸르스름 */
   sick = false;
+  /** 말풍선이 피할 방 오른쪽 위 단추 자리 (방 안 px: 이 x 보다 오른쪽 · 이 y 보다 위) — room.ts 가 무대 단추(다락방 · 입양)에 맞춘다 */
+  avoid: { x0: number; y1: number } | null = null;
   /** 바닥 → 화면 좌표 (방 크기가 바뀌면 다시 받는다) */
   floor = { left: 0, top: 0, width: 300, height: 300, scale: 0.5 };
   shake = 0;
@@ -89,10 +109,17 @@ export class CatActor {
     this.fxEl.className = 'face-fx';
     this.fxEl.innerHTML = '<i class="spark"></i><i class="spark"></i><b class="tongue"></b>';
     this.body.append(this.img, this.fxEl);
+    // 말풍선은 고양이 층 밖(방)에 — 다른 고양이 · 가구보다 늘 위 (예전엔 고양이 층 안이라 앞에 누운 고양이에 가려졌다)
     this.bubbleEl = document.createElement('div');
     this.bubbleEl.className = 'bubble hidden';
-    this.el.append(this.body, this.bubbleEl);
-    parent.append(this.el);
+    this.el.append(this.body);
+    parent.append(this.el, this.bubbleEl);
+  }
+
+  /** 고양이 그림 · 말풍선을 함께 지운다 (말풍선은 고양이 층 밖에 있다) */
+  remove() {
+    this.el.remove();
+    this.bubbleEl.remove();
   }
 
   setColor(color: ColorId, pattern: string | null) {
@@ -113,6 +140,7 @@ export class CatActor {
     this.bubbleEl.classList.remove('hidden');
     this.bubbleEl.classList.remove('pop');
     this.bubbleW = this.bubbleEl.offsetWidth;
+    this.bubbleH = this.bubbleEl.offsetHeight;
     this.bubbleDx = NaN;
     this.bubbleEl.classList.add('pop');
     this.bubbleUntil = now + ms;
@@ -140,6 +168,31 @@ export class CatActor {
     return { x: x + (face.mouth[0] * meta.w - meta.fx) * s * this.facing, y: y + (face.mouth[1] * meta.h - meta.fy) * s - lift };
   }
 
+  /**
+   * 그림 속 머리 꼭대기 (방 안 px): 지금 자세 그림의 맨 위 불투명 픽셀 — 크기(원근) · 점프 · lift(잠자리 · 캣타워) · sink(상자) 반영.
+   * 말풍선 · 💢 · 하트는 모두 이 점 위에 띄운다.
+   */
+  headTop(): { x: number; y: number } {
+    const art = POSE_IMAGE[this.pose];
+    const meta = POSE_ART[art];
+    const { x, y, s } = this.screen();
+    const lift = (meta.anchor === 'air' ? 40 : 0) + this.lift - this.sink;
+    return { x, y: y - lift - (meta.fy - (ART_TOP[art] ?? 6)) * s };
+  }
+
+  /** 숫자 · 글자 뜨기(친밀도 +n 등)를 띄울 자리: 머리 위, 말풍선이 떠 있으면 그 위 (겹치지 않게) */
+  floatPoint(): { x: number; y: number } {
+    const h = this.headTop();
+    const bubble = this.bubbleUntil > performance.now() ? this.bubbleH + 10 : 0;
+    return { x: h.x, y: Math.max(20, h.y - 22 - bubble) };
+  }
+  /** 머리 둘레 하트 자리 (머리 꼭대기 양옆 — 말풍선과 겹치지 않게) */
+  heartPoint(): { x: number; y: number } {
+    const h = this.headTop();
+    const side = Math.random() < 0.5 ? -1 : 1;
+    return { x: h.x + side * (24 + Math.random() * 30), y: h.y + 6 + Math.random() * 24 };
+  }
+
   /** 얼굴 연출 바꾸기 */
   setFx(fx: FaceFx) {
     if (fx === this.fx) return;
@@ -160,7 +213,18 @@ export class CatActor {
     if (a.kind === 'walk') {
       // 걸을 때는 바닥에 (해먹 · 소파 위에서 자다가 걸어 나가면 내려온다)
       this.lift = 0;
-      const d = { x: a.to.x - this.pos.x, y: a.to.y - this.pos.y };
+      if (!a.planned) {
+        a.planned = true;
+        const pts = this.planner?.(this.pos, a.to, a.enter ?? true);
+        if (pts?.length) {
+          a.to = pts[pts.length - 1];
+          a.via = pts.slice(0, -1);
+        }
+      }
+      // 경유점에 닿으면 다음 경유점으로 (도착 처리는 마지막 점에서만)
+      while (a.via?.length && Math.hypot((a.via[0].x - this.pos.x) * this.floor.width, (a.via[0].y - this.pos.y) * this.floor.height) < 1) a.via.shift();
+      const tgt = a.via?.length ? a.via[0] : a.to;
+      const d = { x: tgt.x - this.pos.x, y: tgt.y - this.pos.y };
       // 바닥 비율 → 화면 거리로 재서 같은 빠르기로 걷는다
       const fx = this.floor.width;
       const fy = this.floor.height;
@@ -168,7 +232,10 @@ export class CatActor {
       // dt 는 ms (speed 는 초당 걷는 빠르기). 예전엔 ms 를 그대로 곱해 한 프레임에 도착해 버렸다(순간이동)
       const step = ((a.speed * dt) / 1000) * this.floor.scale * 2.2;
       if (Math.abs(d.x) > 0.002) this.facing = d.x > 0 ? 1 : -1;
-      if (dist <= step || dist < 1) {
+      if (a.via?.length && dist <= step) {
+        this.pos = { ...tgt };
+        a.via.shift();
+      } else if (dist <= step || dist < 1) {
         this.pos = { ...a.to };
         const n = a.then;
         if (n?.kind === 'pose' && n.ms) n.until = now + n.ms;
@@ -209,7 +276,7 @@ export class CatActor {
 
   private last = new Map<string, string>();
   private set(el: HTMLElement, prop: 'transform' | 'clipPath' | 'zIndex' | 'visibility', v: string) {
-    const k = (el === this.el ? 'e' : el === this.body ? 'b' : 'u') + prop;
+    const k = (el === this.el ? 'e' : el === this.body ? 'b' : el === this.bubbleEl ? 'u' : 'x') + prop;
     if (this.last.get(k) === v) return;
     this.last.set(k, v);
     el.style[prop] = v;
@@ -254,16 +321,22 @@ export class CatActor {
     this.set(this.el, 'visibility', this.vanish ? 'hidden' : '');
     this.set(this.body, 'transform', `scale(${(s * this.facing).toFixed(4)}, ${(s * breathe * droop).toFixed(4)})`);
     if (this.body.classList.contains('sick') !== this.sick) this.body.classList.toggle('sick', this.sick);
-    // 말풍선은 머리 위 (뒤집지 않는다)
-    // 방 양 끝에서 잘리지 않게 안쪽으로 (꼬리는 고양이 머리 위 그대로)
-    const roomW = this.floor.left * 2 + this.floor.width;
-    const half = this.bubbleW / 2;
-    const dx = this.bubbleW ? Math.round(Math.max(6 - (x - half), Math.min(0, roomW - 6 - (x + half)))) : 0;
-    if (dx !== this.bubbleDx) {
-      this.bubbleDx = dx;
-      this.bubbleEl.style.setProperty('--tail', `${Math.round(half - dx)}px`);
+    // 말풍선은 그림 속 머리 꼭대기 위 (뒤집지 않는다). 방 양 끝 · 위 끝에서 잘리지 않게 안쪽으로 (꼬리는 머리 위 그대로)
+    if (this.bubbleUntil) {
+      const roomW = this.floor.left * 2 + this.floor.width;
+      const half = this.bubbleW / 2;
+      const hx = x + sh + wig;
+      const top = Math.max(4, this.headTop().y - hop - 10 - this.bubbleH);
+      // 오른쪽 위 무대 단추 밑에 깔리지 않게 그 왼쪽으로
+      const right = this.avoid && top < this.avoid.y1 ? Math.min(roomW, this.avoid.x0) : roomW;
+      const dx = this.bubbleW ? Math.round(Math.max(6 - (hx - half), Math.min(0, right - 6 - (hx + half)))) : 0;
+      if (dx !== this.bubbleDx) {
+        this.bubbleDx = dx;
+        this.bubbleEl.style.setProperty('--tail', `${Math.round(half - dx)}px`);
+      }
+      this.set(this.bubbleEl, 'transform', `translate(${Math.round(hx + dx - half)}px, ${Math.round(top)}px)`);
+      this.set(this.bubbleEl, 'zIndex', '3900');
     }
-    this.set(this.bubbleEl, 'transform', `translate(calc(-50% + ${dx}px), ${Math.round(-meta.fy * s - 8)}px)`);
     if (this.bubbleUntil && now > this.bubbleUntil) {
       this.bubbleUntil = 0;
       this.bubbleEl.classList.add('hidden');
@@ -279,3 +352,7 @@ export const CAT_SIZE = 0.6;
 export const catScale = (W: number, H: number) => (Math.min(H * 0.27, W * 0.42) / 381) * CAT_SIZE;
 /** 밥 · 물을 먹을 때 그릇에서 오른쪽으로 떨어져 서는 거리 (방 바닥 너비 비율, CAT_SIZE 기준) */
 export const BOWL_GAP = 0.1;
+/** 밥 자리 (바닥 좌표): 고양이마다 밥그릇(food 줄) · 물그릇(water 줄)을 x0 ~ x1 에 나란히 — 꾸미기에서 막힌 칸 0 ~ 2열 × 2 ~ 3줄 안 */
+export const BOWL_AREA = { x0: 0.01, x1: 0.36, food: 0.58, water: 0.79 };
+/** 그릇 너비 (방 너비 비율): 고양이 수만큼 나란히 놓아도 겹치지 않게 */
+export const bowlWidth = (n: number) => Math.min(0.17, 0.27 / Math.max(1, n));

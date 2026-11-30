@@ -424,7 +424,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
       }
       if (live()) await walk({ x: -0.2, y: 0.5 }, 170);
     } finally {
-      a.el.remove();
+      a.remove();
       if (visitor === a) visitor = null;
     }
   }
@@ -455,7 +455,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
       clearTimeout(visitTimer);
       fly.classList.add('hidden');
       if (visitor) {
-        visitor.el.remove();
+        visitor.remove();
         visitor = null;
       }
     },
