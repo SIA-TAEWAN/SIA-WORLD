@@ -144,10 +144,16 @@ export async function giveChuru(ctx: RoomCtx, v: CatView, flavor: ChuruId): Prom
     a.setFx('none');
     a.act = { kind: 'hold', pose: 'blink' };
     sfx('nyangPurr');
-    const m = a.mouthPoint();
-    for (let i = 0; i < 7; i++) setTimeout(() => floatAt(room, m.x + (Math.random() - 0.5) * 90, m.y - 30 - Math.random() * 50, '♥', 'float heart'), i * 120);
+    for (let i = 0; i < 7; i++)
+      setTimeout(() => {
+        const p = a.heartPoint();
+        floatAt(room, p.x, p.y, '♥', 'float heart');
+      }, i * 120);
     a.say(liked ? '최고야… 행복해옹♥' : '맛있었다옹♥', 2000);
-    if (r.love > 0) setTimeout(() => floatAt(room, m.x, m.y - 90, `친밀도 +${r.love}`, 'float love'), 500);
+    if (r.love > 0) setTimeout(() => {
+      const p = a.floatPoint();
+      floatAt(room, p.x, p.y, `친밀도 +${r.love}`, 'float love');
+    }, 500);
     if (r.cured) setTimeout(() => toast('츄르를 먹고 기운이 났어요. 2시간 뒤면 다 나아요'), 600);
     buzz([10, 40, 10, 40, 10]);
     await sleep(2200);
@@ -238,11 +244,11 @@ export async function brushCat(ctx: RoomCtx, v: CatView): Promise<void> {
     const r = await ctx.api.brush(v.slot);
     ctx.apply(r);
     ctx.rewards(r);
-    const m = a.mouthPoint();
     a.act = { kind: 'pose', pose: 'stretch', until: performance.now() + 1800 };
     a.say('보송보송해졌다옹', 1800);
-    floatAt(room, m.x, m.y - 60, `털 뭉치 +${r.fur}`, 'float big');
-    if (r.love > 0) setTimeout(() => floatAt(room, m.x, m.y - 20, `친밀도 +${r.love}`, 'float love'), 400);
+    const m = a.floatPoint();
+    floatAt(room, m.x, m.y - 30, `털 뭉치 +${r.fur}`, 'float big');
+    if (r.love > 0) setTimeout(() => floatAt(room, m.x, m.y + 4, `친밀도 +${r.love}`, 'float love'), 400);
     sfx('nyangHeart');
     buzz([10, 30, 10]);
     await sleep(1400);
@@ -295,9 +301,15 @@ export async function giveTreat(ctx: RoomCtx, v: CatView, kind: 'catgrass' | 'ca
     buzz([10, 30, 10]);
     await sleep(2200);
     dish.remove();
-    const m = a.mouthPoint();
-    for (let i = 0; i < 6; i++) setTimeout(() => floatAt(room, m.x + (Math.random() - 0.5) * 80, m.y - 30 - Math.random() * 40, '♥', 'float heart'), i * 140);
-    if (r.love > 0) setTimeout(() => floatAt(room, m.x, m.y - 80, `친밀도 +${r.love}`, 'float love'), 400);
+    for (let i = 0; i < 6; i++)
+      setTimeout(() => {
+        const p = a.heartPoint();
+        floatAt(room, p.x, p.y, '♥', 'float heart');
+      }, i * 140);
+    if (r.love > 0) setTimeout(() => {
+      const p = a.floatPoint();
+      floatAt(room, p.x, p.y, `친밀도 +${r.love}`, 'float love');
+    }, 400);
     if (kind === 'catnip') {
       a.say('신난다옹!!', 1500);
       sfx('nyangMeow', { rate: 1.7 });

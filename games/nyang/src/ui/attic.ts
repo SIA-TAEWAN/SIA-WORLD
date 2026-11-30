@@ -19,12 +19,12 @@ export const ATTIC_ART: Record<string, { art: WorldArt; svg: string; w: number }
   // 고양이(CAT_SIZE 0.6 — 앉은 키 ≈ 방 너비 0.19, 잠든 몸 ≈ 0.22)에 맞춘 크기 (2026-11-30 · 캣타워 0.32 가 고양이 키의 약 2배):
   // 소파는 고양이 둘이 누울 만큼 · 해먹은 하나가 누울 만큼 · 흔들의자는 사람 의자(고양이보다 큼) · 캣휠은 안에서 달릴 만큼 ·
   // 트렁크는 고양이가 쏙 들어갈 만큼 · 어항은 고양이 앉은 키 정도 (벽 가구는 벽 격자 칸에 맞춘다)
-  hammock: { art: 'furniture-hammock', svg: '🛏️', w: 0.34 },
+  hammock: { art: 'furniture-hammock', svg: '🛏️', w: 0.4 },
   cat_wheel: { art: 'furniture-cat-wheel', svg: '🎡', w: 0.36 },
   sofa: { art: 'furniture-sofa', svg: '🛋️', w: 0.42 },
   trunk: { art: 'furniture-trunk', svg: '🧳', w: 0.27 },
   fish_bowl: { art: 'furniture-fish-bowl', svg: '🐠', w: 0.14 },
-  rocking_chair: { art: 'furniture-rocking-chair', svg: '🪑', w: 0.3 },
+  rocking_chair: { art: 'furniture-rocking-chair', svg: '🪑', w: 0.36 },
   cat_steps: { art: 'furniture-cat-steps', svg: '🪜', w: 0.24 },
   star_lights: { art: 'furniture-star-lights', svg: '⭐', w: 0.24 },
   book_lamp: { art: 'furniture-book-lamp', svg: '📚', w: 0.14 },

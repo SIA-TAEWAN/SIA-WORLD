@@ -410,12 +410,12 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
     const r = await ctx.api.play(v.slot, catches);
     ctx.apply(r);
     ctx.rewards(r);
-    const s = a.mouthPoint();
     if (r.catches > 0) {
       a.act = { kind: 'pose', pose: 'blink', until: performance.now() + 1500 };
       a.say(r.liked ? '최고로 재밌었다옹!' : '재밌었다옹!', 1800);
-      floatAt(room, s.x, s.y - 60, `🐾 ${r.catches}마리 잡았어요`, 'float big');
-      if (r.love > 0) setTimeout(() => floatAt(room, s.x, s.y - 20, `친밀도 +${r.love}`, 'float love'), 400);
+      const s = a.floatPoint();
+      floatAt(room, s.x, s.y - 30, `🐾 ${r.catches}마리 잡았어요`, 'float big');
+      if (r.love > 0) setTimeout(() => floatAt(room, s.x, s.y + 4, `친밀도 +${r.love}`, 'float love'), 400);
       sfx('nyangHeart');
     } else {
       a.act = { kind: 'pose', pose: 'loaf', until: performance.now() + 1500 };

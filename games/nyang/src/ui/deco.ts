@@ -36,7 +36,7 @@ const ART: Record<string, { art: WorldArt | null; svg: string; w: number; ratio?
   vase: { art: 'furniture-vase', svg: '🏺', w: 0.11 },
   scratcher: { art: 'furniture-scratcher', svg: '🪵', w: 0.15 },
   hideaway: { art: 'furniture-hideaway', svg: '🏠', w: 0.28 },
-  cat_tower: { art: 'furniture-cat-tower', svg: '🗼', w: 0.32 },
+  cat_tower: { art: 'furniture-cat-tower', svg: '🗼', w: 0.35 },
   moon_lamp: { art: 'furniture-moon-lamp', svg: '🌕', w: 0.15 },
   paw_rug: { art: null, svg: rugSvg, w: 0.3, ratio: 50 / 120 },
   // 고양이가 올라가 자는 크기 (0.15 이면 잠든 고양이(≈0.22)에 통째로 가려졌다)
@@ -57,6 +57,20 @@ export const cellAt = (f: Furniture, x: number, y: number): Spot2 => ({
   x: (x + f.w / 2) / CONST.grid_cols,
   y: (y + f.h) / CONST.grid_rows - 0.05,
 });
+
+/**
+ * 바닥 가구가 바닥에서 차지하는 자리 (길 찾기의 막힌 네모, 바닥 좌표) — 러그 · 벽 가구 · 치운 상자는 없음.
+ * 가로: 그림 너비의 70% (그림 양옆 투명한 곳 · 둥근 가장자리는 빼고), 세로: 발 자리(그림 아래 끝)에서 칸 깊이의 80% 뒤까지.
+ * (너무 넓게 잡으면 가구가 많은 방이 앞뒤로 막혀 고양이가 갇힌다)
+ */
+export function furnFoot(v: FurnView): import('./path').Rect | null {
+  if (v.f.kind !== 'floor' || v.f.use === 'rug' || v.el.classList.contains('away')) return null;
+  const a = ART[v.id];
+  if (!a) return null;
+  // 그림 너비(방 너비 비율 × 앞뒤 원근) → 바닥 너비(방 너비의 0.88) 비율
+  const half = ((a.w * (0.9 + 0.2 * v.at.y)) / 0.88 / 2) * 0.7;
+  return { x0: v.at.x - half, x1: v.at.x + half, y0: v.at.y - (v.f.h / CONST.grid_rows) * 0.8, y1: v.at.y + 0.01 };
+}
 
 export interface Geo {
   W: number;

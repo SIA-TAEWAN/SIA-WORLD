@@ -17,11 +17,12 @@ import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
 import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
 import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
 import { flash, openAlbum } from './album';
-import { Furnishing, applyStyles, chooseVase, openDeco } from './deco';
+import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
 import { clearClaims, devAct, follow, think } from './behavior';
-import { BOWL_GAP, CatActor, catScale, type Act, type Spot2 } from './cat';
+import { BOWL_AREA, BOWL_GAP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
+import { FloorGrid, findPath, type Rect } from './path';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
@@ -154,13 +155,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   };
   // ---------- 밥 자리: 고양이마다 밥그릇(뒤) · 물그릇(앞)을 나란히 (격자 0 ~ 2 열, 2 ~ 3 줄) ----------
   const bowls = new Map<number, { food: Prop; water: Prop; foodKey: number; waterKey: string }>();
-  // 그릇은 밥 자리(바닥 0 ~ 2열) 안 왼쪽에 몰아, 오른쪽에 선 고양이(+BOWL_GAP)도 3열(기본 방석 자리)에 들어가지 않게
-  const BOWL_AREA = { x0: 0.01, x1: 0.28, food: 0.58, water: 0.79 };
+  // 그릇은 밥 자리(바닥 0 ~ 2열 = x 0 ~ 0.375) 안에 나란히. 그릇 사이 간격(바닥 너비 0.88 × 칸) ≥ 그릇 너비가 되게
+  // (2026-11-30: x1 0.28 · w 0.34/n 이면 4마리일 때 그릇 너비 0.087 > 간격 0.059 로 반쯤 겹쳤다 → x1 0.36 · w 0.27/n: 4마리 앞줄 0.072 < 간격 0.077, 3마리 0.095 < 0.103, 2마리 0.143 < 0.154)
   for (const c of state.cats) {
     const n = state.cats.length;
     const i = state.cats.indexOf(c);
     const x = BOWL_AREA.x0 + ((i + 0.5) * (BOWL_AREA.x1 - BOWL_AREA.x0)) / n;
-    const w = Math.min(0.17, 0.34 / n);
+    const w = bowlWidth(n);
     const dot = `<i class="bowl-dot" style="--dot:rgb(${COLOR[c.color].rgb.join(',')})"></i>`;
     const fEl = document.createElement('div');
     fEl.className = 'prop bowl';
@@ -276,6 +277,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     p.el.style.zIndex = String(Math.round(s.y));
   }
   function layout() {
+    grid = null;
     if (!room.isConnected) return;
     W = room.clientWidth;
     H = room.clientHeight;
@@ -310,6 +312,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (!(W > 0 && H > 0)) return;
     const sc = catScale(W, H);
     for (const v of views) v.actor.floor = { ...f, scale: sc };
+    bubbleAvoid();
     // 고양이 그림은 화면에 보이는 크기만큼만 (앞쪽은 1.08배 · 기기 픽셀 배율 · 여유 1.2)
     const k = sc * 1.08 * (window.devicePixelRatio || 1) * 1.2;
     if (Math.abs(k - artScaleWas) > 0.05) {
@@ -326,6 +329,40 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 상자 속 고양이보다 상자가 앞에
     const box = boxOf();
     if (box) box.el.style.zIndex = String(Number(box.el.style.zIndex) + 3);
+  }
+  // ---------- 길 찾기: 가구 · 그릇 · 화장실 발자리를 막힌 칸으로 (배치 · 방이 바뀌면 다시 만든다 — paint · layout 마다 버린다) ----------
+  let grid: FloorGrid | null = null;
+  /** 그릇 · 화장실 발자리 (거실에만) */
+  const careRects = (): Rect[] => {
+    if (attic.place() !== 'living') return [];
+    const foot = (p: Prop, back: number): Rect => {
+      const half = ((p.w * (0.9 + 0.2 * p.at.y)) / 0.88 / 2) * 0.8;
+      return { x0: p.at.x - half, x1: p.at.x + half, y0: p.at.y - back, y1: p.at.y + 0.01 };
+    };
+    // 그릇은 줄마다 한 덩어리 (그릇 사이 좁은 틈으로 빠져나가지 않게)
+    const row = (ps: Prop[]): Rect => ps.map((p) => foot(p, 0.06)).reduce((a, r) => ({ x0: Math.min(a.x0, r.x0), x1: Math.max(a.x1, r.x1), y0: a.y0, y1: a.y1 }));
+    const bs = [...bowls.values()];
+    return [row(bs.map((b) => b.food)), row(bs.map((b) => b.water)), foot(props.litter, 0.12)];
+  };
+  const floorGrid = () =>
+    (grid ??= new FloorGrid([...furnish.views.map(furnFoot).filter((r): r is Rect => !!r), ...careRects()], {
+      // 밥 자리 앞은 되도록 돌아서 (밥 먹으러 갈 때만 들어간다)
+      soft: attic.place() === 'living' ? [{ rect: { x0: 0, x1: BOWL_ZONE.x1, y0: BOWL_ZONE.y0, y1: BOWL_ZONE.y1 }, cost: 4 }] : [],
+    }));
+  for (const v of views) v.actor.planner = (from, to, enter) => findPath(floorGrid(), from, to, enter);
+  /**
+   * 고양이가 머물러도 되는 바닥: 가구 · 그릇 · 화장실 발자리 밖, 거실이면 밥 자리 앞(그릇을 가려 누르기 힘들었다)도 피한다.
+   * 밥 먹기 · 물 마시기 · 조르기만 밥 자리에 선다.
+   */
+  const BOWL_ZONE = { x1: BOWL_AREA.x1 + 0.12, y0: BOWL_AREA.food - 0.12, y1: BOWL_AREA.water + 0.1 };
+  const freeFloor = (p: Spot2) =>
+    !floorGrid().isBlocked(p) && !(attic.place() === 'living' && p.x < BOWL_ZONE.x1 && p.y > BOWL_ZONE.y0 && p.y < BOWL_ZONE.y1);
+  /** 말풍선이 오른쪽 위 무대 단추(다락방 · 입양)에 깔리지 않게 — 단추 자리를 고양이에게 알려 준다 (layout · paint 마다) */
+  function bubbleAvoid() {
+    const r0 = room.getBoundingClientRect();
+    const bs = [...root.querySelectorAll<HTMLElement>('.stage-ui .stagebtn')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+    const avoid = bs.length ? { x0: Math.min(...bs.map((r) => r.left)) - r0.left, y1: Math.max(...bs.map((r) => r.bottom)) - r0.top } : null;
+    for (const v of views) v.actor.avoid = avoid;
   }
   const ro = new ResizeObserver(layout);
   ro.observe(room);
@@ -388,6 +425,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       return trayScene;
     },
     walkTo,
+    freeFloor,
     layoutProps: layout,
     openShop: (tab) => openShop(ctx, tab),
     giveTreat: (kind) => void giveTreat(ctx, viewOf(sheetSlot), kind),
@@ -469,6 +507,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     placeProp(props.present);
   }
   function paint() {
+    grid = null;
+    bubbleAvoid();
     const t = Math.floor(now());
     lvCache.clear();
     for (const c of state.cats) lvCache.set(c.slot, levelsOf(c, t));
@@ -806,8 +846,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     toast(`${FOOD[food].name}${food === 'basic' ? ' (공짜)' : ` · ${itemCount(state.profile, `food:${food}`)}번 남음`} — ${FOOD[food].desc}`);
   }
   /** 그릇 앞 (그릇 오른쪽에서 왼쪽을 보고 — 밥 자리는 방 왼쪽이라 고양이가 방 쪽에 선다) */
-  // 그릇 오른쪽으로 0.1 (고양이 크기 0.6배 기준: 입이 그릇 가운데 위에 오는 거리)
-  const bowlSpot = (p: Prop): Spot2 => ({ x: p.at.x + BOWL_GAP, y: p.at.y + 0.03 });
+  // 그릇 오른쪽으로 0.1 (고양이 크기 0.6배 기준: 입이 그릇 가운데 위에 오는 거리) · 그릇 줄 바로 뒤에 서서 그릇이 고양이 앞에 그려지게
+  // (예전엔 그릇 앞(+0.03)에 서서 옆 고양이들의 그릇까지 몸으로 덮었다)
+  const bowlSpot = (p: Prop): Spot2 => ({ x: p.at.x + BOWL_GAP, y: p.at.y - 0.012 });
   /** 연출 중이던 고양이를 놓아준다 (그루밍 · 숨기 등) */
   const freeCat = (v: CatView) => {
     v.actor.sink = 0;
@@ -1038,6 +1079,36 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     dim.addEventListener('click', () => dim.remove());
     document.body.append(dim);
   }
+
+  /** 그 화면 점에 있는 돌보기 물건 (그림 테두리에서 12% 안쪽 — 고양이 그림이 위에 있어도 물건 누르기가 먼저) */
+  function careAt(cx: number, cy: number): HTMLElement | null {
+    const els = [...[...bowls.values()].flatMap((b) => [b.water.el, b.food.el]), props.litter.el, props.present.el];
+    for (const el of els) {
+      if (el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0)) continue;
+      const ix = r.width * 0.12;
+      const iy = r.height * 0.12;
+      if (cx > r.left + ix && cx < r.right - ix && cy > r.top + iy && cy < r.bottom - iy) return el;
+    }
+    return null;
+  }
+
+  // 그릇 · 물그릇 · 화장실 · 선물 누르기가 그 위를 가린 고양이 · 가구보다 먼저 (고양이 · 달 조명 등이 그릇을 가려 밥 · 물 주기가 힘들었다)
+  room.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (decoOn || room.classList.contains('camera') || !e.isPrimary) return;
+      const tg = e.target as HTMLElement;
+      if (!tg.closest('.cat,.furn')) return;
+      const care = careAt(e.clientX, e.clientY);
+      if (!care) return;
+      e.preventDefault();
+      e.stopPropagation();
+      care.click();
+    },
+    true,
+  );
 
   // ---------- 쓰다듬기 · 고양이 누르기 ----------
   for (const v of views) bindPet(v);
@@ -1540,8 +1611,11 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       a.facing = 1;
       a.setFx('sparkle');
       ctx.saw(v, 'greet');
-      const m = a.mouthPoint();
-      for (let i = 0; i < 4; i++) later(() => floatAt(room, m.x + (Math.random() - 0.5) * 60, m.y - 30 - Math.random() * 30, '♥', 'float heart'), i * 180);
+      for (let i = 0; i < 4; i++)
+        later(() => {
+          const p = a.heartPoint();
+          floatAt(room, p.x, p.y, '♥', 'float heart');
+        }, i * 180);
     }
     vs[0]?.actor.say('냐앙~! 왔다옹!', 2200);
     if (vs[1]) later(() => vs[1].actor.say('냥냥!', 1600), 500);
@@ -1604,7 +1678,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   bgm();
 
   // 개발용 (?local=1): 콘솔에서 행동 시키기 · 장면 시간 재기
-  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id), clear: () => clearClaims(ctx) };
+  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id), clear: () => clearClaims(ctx), room: (to: 'living' | 'attic') => attic.switchTo(to), grid: () => floorGrid() };
   requestAnimationFrame(frame);
   function dispose() {
     alive = false;

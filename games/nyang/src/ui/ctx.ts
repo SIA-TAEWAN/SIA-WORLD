@@ -69,6 +69,8 @@ export interface RoomCtx {
   /** 아래 도구 띠를 연출용 내용으로 바꾼다 (null 이면 원래대로) */
   tray(html: string | null): HTMLElement;
   walkTo(view: CatView, to: Spot2, then?: import('./cat').Act, fast?: boolean): void;
+  /** 고양이가 머물러도 되는 바닥인지 (가구 · 그릇 · 화장실 발자리 밖 · 밥 자리 앞이 아님) — 걷는 길은 CatActor.planner 가 돌아간다 */
+  freeFloor(p: Spot2): boolean;
   layoutProps(): void;
   /** 4단계: 상점 열기 (탭) · 캣그라스 · 캣닢 주기 · 지금 보이는 곳 */
   openShop(tab?: ShopTabId): void;
