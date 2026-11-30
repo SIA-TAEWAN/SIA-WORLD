@@ -275,7 +275,10 @@ button{font:inherit;color:inherit}
 @keyframes spin{to{transform:rotate(360deg)}}
 .toy-laser i{display:block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff 0 2px,#ff2b2b 3px 6px,rgba(255,43,43,.35) 7px);box-shadow:0 0 10px 4px rgba(255,43,43,.45);animation:laser .25s ease-in-out infinite alternate}
 @keyframes laser{to{transform:scale(1.15)}}
-.toy-box.bump svg{animation:gulp .3s}
+.toy-box.bump svg,.toy-box.bump img{animation:gulp .3s}
+.toy-box img{width:100%;height:100%;display:block;object-fit:contain;pointer-events:none}
+/* 앞판: 가장자리(V자) 아래만 — 고양이가 상자 안에 들어간 것처럼 */
+.toy-box.front img{clip-path:polygon(0 36%,50% 55%,100% 36%,100% 100%,0 100%)}
 .play-tray{display:flex;align-items:center;gap:10px;background:var(--panel);border:3px solid var(--outline);border-radius:16px;padding:8px 14px;font-size:18px;min-height:60px}
 .play-tray .ptoy{font-size:30px}
 .play-tray em{font-style:normal;color:var(--pink);font-size:14px}
@@ -429,6 +432,14 @@ button{font:inherit;color:inherit}
 .door{left:auto;right:5%;width:18%;transform-origin:100% 50%}
 .door i{right:auto;left:12%}
 .door.open{transform:perspective(300px) rotateY(55deg)}
+/* SpriteCook 문: 문틀 바닥(그림 높이 96.6%)을 걸레받이에 맞추고, 열리면 그림만 바꾼다 */
+.door>img.art{display:none}
+.door.art{background:none;border:0;transform:none;box-shadow:none;overflow:visible}
+.door.art.open{transform:none;box-shadow:none}
+.door.art>i{display:none}
+.door.art>img.art{display:block;position:absolute;right:0;bottom:-3.6%;height:103.6%;width:auto;max-width:none;pointer-events:none;-webkit-user-drag:none}
+.door.art>img.open,.door.art.open>img.closed{display:none}
+.door.art.open>img.open{display:block}
 .stage-ui{gap:6px}
 .stagebtn{width:52px;min-height:50px}
 .adoptbtn{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 4px var(--pink);animation:breathe 1s ease-in-out infinite}

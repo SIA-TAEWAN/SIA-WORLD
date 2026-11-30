@@ -375,7 +375,6 @@ export function openDeco(h: DecoHost) {
   function drag(id: string, e: PointerEvent, from: HTMLElement) {
     const f = FURNITURE_OF[id];
     e.preventDefault();
-    from.setPointerCapture(e.pointerId);
     const ghost = document.createElement('div');
     ghost.className = 'deco-ghost';
     const g = h.geo();
@@ -443,10 +442,11 @@ export function openDeco(h: DecoHost) {
           for (let dy = 0; dy < f.h; dy++) grid.querySelector(`[data-c="${k}${target.x + dx}_${target.y + dy}"]`)?.classList.add(ok ? 'hot' : 'no');
       }
     };
-    const up = () => {
-      from.removeEventListener('pointermove', move);
-      from.removeEventListener('pointerup', up);
-      from.removeEventListener('pointercancel', up);
+    const up = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       ghost.remove();
       elOld?.classList.remove('lifting');
       if (!moved) {
@@ -466,9 +466,20 @@ export function openDeco(h: DecoHost) {
       } else if (!toTray) toast(f.kind === 'wall' ? '벽 가구는 창 왼쪽 벽에 걸어요' : '빈 칸에 놓아요 (밥 자리 · 화장실 자리는 비워 둬요)');
       refresh();
     };
-    from.addEventListener('pointermove', move);
-    from.addEventListener('pointerup', up);
-    from.addEventListener('pointercancel', up);
+    // 손가락(마우스)이 누른 가구 밖으로 나가도 계속 따라가게 화면 전체에서 듣는다 (좌우로 끌다 놓치던 것)
+    const pid = e.pointerId;
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId === pid) move(ev);
+    };
+    try {
+      // 터치는 누른 요소에 저절로 잡힌다 — 그 요소가 다시 그려지면 움직임을 놓치므로 풀어 둔다
+      from.releasePointerCapture(pid);
+    } catch {
+      /* 잡혀 있지 않으면 그대로 */
+    }
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     move(e);
   }
   list.addEventListener('pointerdown', (e) => {

@@ -129,6 +129,10 @@
   {
    "asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
    "label": "창밖 새 시트 (하늘색·분홍 × 날개 위/아래) → public/art/world/objects-bird-*.webp"
+  },
+  {
+   "asset_id": "1686fa1b-d6a4-4a80-8234-1e1c13166035",
+   "label": "방 문 시트 (닫힘 · 열림) → public/art/world/furniture-door-*.webp"
   }
  ]
 }
