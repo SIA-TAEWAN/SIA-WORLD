@@ -57,7 +57,7 @@ function itemIcon(id: string): string {
   if (id.startsWith('seed:')) return `${artImg('objects-seed-packet', '🌱', 'art')}${artImg(`plants-${f}-3` as WorldArt, '', 'art ico-on')}`;
   if (id.startsWith('plant:')) return artImg(`plants-${f}-3` as WorldArt, '🌼', 'art');
   if (id.startsWith('toy:')) return toyIcon(f);
-  if (id.startsWith('furniture:')) return FURNITURE_ART[f] ? artImg(FURNITURE_ART[f], presentIcon('furniture'), 'art') : presentIcon('furniture');
+  if (id.startsWith('furniture:')) return artImg(FURNITURE_ART[f] ?? 'objects-gift-box', presentIcon('furniture'), 'art');
   if (id.startsWith('style:')) return `<span class="swatch sw-${f}"></span>`;
   if (id === 'medicine') return artImg('objects-medicine', '💊', 'art');
   if (id === 'fur') return artImg('objects-fur-ball', '☁️', 'art');

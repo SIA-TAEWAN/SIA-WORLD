@@ -20,7 +20,7 @@ import { Furnishing, applyStyles, chooseVase, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { devAct, follow, think } from './behavior';
 import { CatActor, type Act, type Spot2 } from './cat';
-import { preloadColor, roomArtScale, setArtScale } from './catart';
+import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
 import { playGame } from './play';
@@ -38,9 +38,15 @@ const POOP_AT = [[30, 30], [56, 24], [43, 42], [68, 38]];
 /** 화장실: 똥은 4개까지 그리고, 더 많으면 ×n 표 (여러 마리일 때 모두의 합) */
 const litterArt = (poops: number) =>
   `<div class="litter-art">${artImg('objects-litter-box', litterBox(Math.min(4, poops)))}${POOP_AT.slice(0, Math.min(4, poops)).map(([x, y]) => `<span class="poop" style="left:${x}%;top:${y}%">${artImg('objects-poop', '<i class="poop-fb"></i>')}</span>`).join('')}${poops > 4 ? `<b class="poop-n">×${poops}</b>` : ''}</div>`;
-/** 선물 그림: 엽전은 큰 엽전 그림을 쓰지 않는다 (장식 글자) — 코드 그림의 주머니 */
+/** 선물 그림: 엽전은 큰 엽전 그림(장식 글자) 대신 엽전 주머니, 가구는 선물 상자 (못 불러오면 코드 그림) */
 const presentArt = (kind: string) =>
-  kind === 'seed' ? artImg('objects-seed-packet', presentIcon(kind)) : kind === 'toy' ? artImg('objects-yarn', presentIcon(kind)) : presentIcon(kind);
+  kind === 'seed'
+    ? artImg('objects-seed-packet', presentIcon(kind))
+    : kind === 'toy'
+      ? artImg('objects-yarn', presentIcon(kind))
+      : kind === 'coin'
+        ? artImg('objects-coin-pouch', presentIcon(kind))
+        : artImg('objects-gift-box', presentIcon(kind));
 /** 창밖 풍경 (시간대) */
 const VIEW: Record<TimeOfDay, WorldArt> = { morning: 'view-morning', day: 'view-day', dusk: 'view-sunset', night: 'view-night' };
 
@@ -764,7 +770,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     buzz(15);
     const jug = document.createElement('div');
     jug.className = 'jug';
-    jug.innerHTML = waterJug;
+    jug.innerHTML = artImg('objects-water-pitcher', waterJug);
     const b = el.getBoundingClientRect();
     const rr = room.getBoundingClientRect();
     jug.style.left = `${b.left - rr.left - b.width * 0.55}px`;
@@ -811,7 +817,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       <button class="btn iconbtn close" type="button" aria-label="닫기">✕</button>
       <h3>화장실 치우기</h3>
       <div class="sandbox"><div class="sand">${SPOTS.slice(0, n).map(([x, y], i) => `<div class="lump" data-i="${i}" data-slot="${owners[i]}" style="left:${x}%;top:${y}%">${artImg('objects-poop', '<i></i>')}</div>`).join('')}</div></div>
-      <div class="tools"><div class="trash" aria-label="봉투">${trashBag}</div><p class="lhint">삽으로 덩어리를 떠서 봉투에 넣어요</p><div class="scoop" aria-label="모래 삽">${artImg('objects-scoop', scoop)}</div></div>
+      <div class="tools"><div class="trash" aria-label="봉투">${artImg('objects-poop-bag', trashBag)}</div><p class="lhint">삽으로 덩어리를 떠서 봉투에 넣어요</p><div class="scoop" aria-label="모래 삽">${artImg('objects-scoop', scoop)}</div></div>
     </div>`;
     document.body.append(dim);
     const close = () => {
@@ -1248,7 +1254,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     sfx('click', { rate: 0.7 });
     buzz(20);
     try {
-      const r = await api.photo(v.slot, behavior, a.pose, a.facing, mv ? mv.slot : 0, mv ? mv.actor.pose : '');
+      const r = await api.photo(v.slot, behavior, photoPose(a.pose), a.facing, mv ? mv.slot : 0, mv ? photoPose(mv.actor.pose) : '');
       apply(r);
       toast(`📷 앨범에 넣었어요 (${state.album.length}/${CONST.album_max})${r.added ? ` · 📖 처음 본 행동: ${BEHAVIOR[behavior]?.name ?? ''}` : ''}`, 2400);
       if (r.added) sfx('nyangGift', { volume: 0.5 });

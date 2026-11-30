@@ -109,6 +109,13 @@
    "credits": 12,
    "settings": "1:1 include, style=veranda",
    "prompt": "2x2 grid of square panels with white gutter: morning / day / sunset / night view of pastel rooftops"
+  },
+  {
+   "asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "prompt": "3x2 grid of 6 separate cat care items (water pitcher, water bottle, poop bag with paw print, cat-face mug, gift box with ribbon, coin pouch), same thick brown outline pastel style as objects-a/b (style refs)",
+   "date": "2026-11-30"
   }
  ],
  "room_layout": {
@@ -1257,6 +1264,67 @@
    "use": "츄르 먹기 칸 그림. 0·4=입 다문 기본, 1·3·5·7=입 벌림, 2·6=혀 낼름. foot 을 바닥 점에, scale 1.69 (poses 의 sit=1 기준; beg 1.056×1024/640)",
    "display": "poses 와 같은 배율 × 1.69",
    "scale": 1.69
+  },
+  "objects/water-pitcher": {
+   "sheet": "_sheets/objects-c.png",
+   "sheet_asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "file": "objects/water-pitcher.png",
+   "size": [
+    275,
+    331
+   ],
+   "sha12": "ff76c6367fb2",
+   "label": "물 주전자",
+   "use": "물그릇 채우기 (물 붓기)"
+  },
+  "objects/poop-bag": {
+   "sheet": "_sheets/objects-c.png",
+   "sheet_asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "file": "objects/poop-bag.png",
+   "size": [
+    213,
+    285
+   ],
+   "sha12": "d059ddd2aa82",
+   "label": "똥 봉투",
+   "use": "화장실 치우기 — 퍼낸 똥을 넣는 봉투"
+  },
+  "objects/mug": {
+   "sheet": "_sheets/objects-c.png",
+   "sheet_asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "file": "objects/mug.png",
+   "size": [
+    260,
+    249
+   ],
+   "sha12": "57d26748699f",
+   "label": "머그컵",
+   "use": "책상 가구 위 컵",
+   "note": "김(물음표처럼 보이는 곡선)은 잘라 냄"
+  },
+  "objects/gift-box": {
+   "sheet": "_sheets/objects-c.png",
+   "sheet_asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "file": "objects/gift-box.png",
+   "size": [
+    266,
+    275
+   ],
+   "sha12": "28e24eb007e0",
+   "label": "선물 상자",
+   "use": "가구 선물 · 상점 가구 아이콘 대신"
+  },
+  "objects/coin-pouch": {
+   "sheet": "_sheets/objects-c.png",
+   "sheet_asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "file": "objects/coin-pouch.png",
+   "size": [
+    246,
+    284
+   ],
+   "sha12": "df965cf7c303",
+   "label": "엽전 주머니",
+   "use": "엽전 선물"
   }
  }
 }

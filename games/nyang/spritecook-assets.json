@@ -105,6 +105,22 @@
   {
    "asset_id": "356c228d-abe0-43d2-b4c6-cbdd85d2c180",
    "label": "window-views (2×2 시트) (gemini-nano-banana-2.1, 12크레딧) → art/spritecook/ 아래로 잘라 public/art/world · public/art/cat/lick-*"
+  },
+  {
+   "asset_id": "e9ff0485-07f8-49e3-9ec4-74280aaef50b",
+   "label": "자세 walk-3 → public/art/cat/walk-3.png"
+  },
+  {
+   "asset_id": "bc7269cb-79fa-49bc-a878-9a17d36f56e3",
+   "label": "자세 walk-4 → public/art/cat/walk-4.png"
+  },
+  {
+   "asset_id": "4b269a00-f6ec-4227-b930-66b533796406",
+   "label": "자세 drink (물 마시기) → public/art/cat/drink.png"
+  },
+  {
+   "asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
+   "label": "물건 시트 c: 물 주전자 · 똥 봉투 · 머그컵 · 선물 상자 · 엽전 주머니 (물병은 안 씀) → public/art/world/objects-*.webp"
   }
  ]
 }

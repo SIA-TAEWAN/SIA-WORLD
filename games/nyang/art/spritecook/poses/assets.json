@@ -688,6 +688,84 @@
         "warm_pct": 1.52
       },
       "prompt": "The exact same white kitten character as the reference image — same big round head, same big round shiny dark brown eyes, pink blush cheeks, pink nose, tiny closed \":3\" mouth, pink inner ears, fluffy white tail, same thick dark brown outline, flat white fur with faint pale blue-grey shading — now lying on its back showing its round fluffy belly, seen from the side-front: back on the ground, belly up, all four paws curled up in the air with pink paw pad toe beans showing, head turned toward the viewer with a happy trusting face and open sparkling eyes, tail lying on the ground to the side. Solid white fur with no markings. No accessories, no ground shadow, no text. Single character, full body, nothing cropped, small empty margin around the character."
+    },
+    "walk-3": {
+      "file": "walk-3.png",
+      "label": "걷기 3 (먼 앞다리 앞으로 디딤, 오른쪽) — 순서 walk-1 → 2 → 4 → 3",
+      "asset_id": "e9ff0485-07f8-49e3-9ec4-74280aaef50b",
+      "sha12": "dd89efd41e94",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "reference_asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447",
+      "size": [
+        1022,
+        1022
+      ],
+      "bbox": [
+        1,
+        43,
+        1019,
+        977
+      ],
+      "foot": [
+        494,
+        977
+      ],
+      "anchor": "feet",
+      "scale": 1.087,
+      "note": "2026-11-30 추가. foot x · scale 은 walk-2(걷기) / eat(물 마시기)과 같게 맞춤 (자세를 바꿔도 튀지 않게)"
+    },
+    "walk-4": {
+      "file": "walk-4.png",
+      "label": "걷기 4 (가까운 앞다리 들기, 오른쪽) — 순서 walk-1 → 2 → 4 → 3",
+      "asset_id": "bc7269cb-79fa-49bc-a878-9a17d36f56e3",
+      "sha12": "10f0a3cc0c1c",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "reference_asset_id": "fd8db068-c5df-470a-95e6-c07281e75e46",
+      "size": [
+        1024,
+        1024
+      ],
+      "bbox": [
+        1,
+        44,
+        1021,
+        978
+      ],
+      "foot": [
+        494,
+        978
+      ],
+      "anchor": "feet",
+      "scale": 1.087,
+      "note": "2026-11-30 추가. foot x · scale 은 walk-2(걷기) / eat(물 마시기)과 같게 맞춤 (자세를 바꿔도 튀지 않게)"
+    },
+    "drink": {
+      "file": "drink.png",
+      "label": "물 마시기 (eat 에서 혀만 내밀기, 그릇 없음)",
+      "asset_id": "4b269a00-f6ec-4227-b930-66b533796406",
+      "sha12": "dfc35c7d197b",
+      "model": "gemini-nano-banana-2.1",
+      "credits": 12,
+      "edit_asset_id": "2b850a0f-be76-41a4-8643-425c3bfa56f4",
+      "size": [
+        1024,
+        1024
+      ],
+      "bbox": [
+        0,
+        195,
+        1023,
+        828
+      ],
+      "foot": [
+        514,
+        828
+      ],
+      "anchor": "feet",
+      "scale": 1.346,
+      "note": "2026-11-30 추가. foot x · scale 은 walk-2(걷기) / eat(물 마시기)과 같게 맞춤 (자세를 바꿔도 튀지 않게)"
     }
   },
   "rejected": [
@@ -706,6 +784,14 @@
       "credits": 12,
       "reference_asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447",
       "why": "턱 아래 외곽선이 끊기고 흰 얼룩이 남음, 고개도 덜 숙임"
+    },
+    {
+      "asset_id": "38595a33-fd7d-455f-b914-6d51b38041f6",
+      "why": "walk-3 1차 — walk-2 와 거의 같음"
+    },
+    {
+      "asset_id": "f58e87f6-9f43-47d4-be95-452bd9849696",
+      "why": "walk-3 2차 — walk-1 과 거의 같음"
     }
   ]
 }
