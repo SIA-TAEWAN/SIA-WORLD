@@ -1,6 +1,7 @@
 import './style.css';
 import { getApi } from './net/api.ts';
-import { LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
+import { LOCAL_COINS, LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
+import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
 import { drawLogo } from './ui/logo.ts';
@@ -11,6 +12,8 @@ function message(html: string) {
   document.getElementById('main')!.classList.add('hidden');
   boot.innerHTML = html;
 }
+
+applySavedTheme();
 
 async function start() {
   let user: WorldUser | null = null;
@@ -28,8 +31,10 @@ async function start() {
         return;
       }
     }
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null, LOCAL_SEED);
-    const info = await api.state();
+    const api = await getApi(LOCAL_MODE, user?.userId ?? null, LOCAL_SEED, LOCAL_COINS);
+    // 테마는 꾸미기라서 불러오지 못해도 지난번 테마(없으면 기본)로 계속
+    const [info, themes] = await Promise.all([api.state(), api.themes().catch(() => null)]);
+    if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     drawLogo(document.getElementById('logoArt') as HTMLCanvasElement);

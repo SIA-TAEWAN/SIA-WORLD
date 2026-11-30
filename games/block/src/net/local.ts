@@ -4,3 +4,5 @@ const params = new URLSearchParams(loc?.search ?? '');
 export const LOCAL_MODE = !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
 /** 시험용 고정 시드 (테스트 모드에서만) */
 export const LOCAL_SEED = LOCAL_MODE && params.get('seed') ? Number(params.get('seed')) || 0 : null;
+/** 시험용 시아코인 (테스트 모드에서만, &coins=500 → 테마 사기 시험) */
+export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Number(params.get('coins')) || 0) : null;

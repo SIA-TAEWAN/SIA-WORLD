@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { VerifyError, verifyRun, type Move } from '../rules.ts';
+import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
 import { worldSupabase } from './world.ts';
 
 /**
  * 서버 약속 (PRD 8, 122_block.sql · block-finish):
  *   block_state() → { best, bestAt, weekBest, siaCoins, weekTop: { name, score } | null }
  *   block_start() → { run, seed }
+ *   block_themes() · block_buy_theme(theme) · block_set_theme(theme) (129_block_themes.sql) → 테마 (꾸미기)
  *   block-finish (Edge Function) { rules, runId, log, score } → FinishResult
  *     서버가 시드부터 놓기 기록을 다시 돌려 점수를 정한다. 기기 점수와 다르면 랭킹에 넣지 않는다 (verified false).
  * 제출에 실패하면(통신 · 서버 문제) 기기에 보관했다가 다음에 다시 보낸다. 서버가 거절한 판(4xx)은 버린다.
@@ -37,6 +39,9 @@ export interface FinishResult {
   gotCoin: boolean;
   siaCoins: number;
 }
+/** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
+export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
+export interface BuyThemeResult extends ThemeInfo { ok: boolean; reason?: 'owned' | 'coin' }
 export interface RunReport { run: string; seed: number; log: Move[]; score: number; rules: number }
 export interface BlockApi {
   state(): Promise<BlockInfo>;
@@ -47,6 +52,10 @@ export interface BlockApi {
   flush(): Promise<number>;
   /** 보내기 전에 끝난 판을 먼저 기기에 보관 (끝나는 연출 중에 앱을 닫아도 남게) */
   keep(report: RunReport): void;
+  themes(): Promise<ThemeInfo>;
+  buyTheme(id: string): Promise<BuyThemeResult>;
+  /** 산 테마로 바꾸기 → 지금 테마 */
+  setTheme(id: string): Promise<string>;
 }
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -64,8 +73,8 @@ export function weekOf(ms: number): string {
 
 // ---------- 테스트 모드 (이 기기에만) ----------
 
-export function createLocalApi(store: Store, key = 'siablock:local', now: () => number = Date.now, seedOf?: () => number): BlockApi {
-  type Save = { best: number; bestAt: string | null; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number }> };
+export function createLocalApi(store: Store, key = 'siablock:local', now: () => number = Date.now, seedOf?: () => number, coins?: number | null): BlockApi {
+  type Save = { best: number; bestAt: string | null; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number }>; owned?: string[]; theme?: string };
   const load = (): Save => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
@@ -74,6 +83,8 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
     return { best: 0, bestAt: null, week: '', weekBest: 0, coins: 0, runs: {} };
   };
   const save = (s: Save) => { try { store.setItem(key, JSON.stringify(s)); } catch { /* 저장 못 해도 계속 */ } };
+  if (coins != null) { const s = load(); s.coins = coins; save(s); }
+  const themeInfo = (s: Save): ThemeInfo => ({ owned: [...(s.owned ?? [])], current: s.theme ?? 'basic', price: THEME_PRICE, siaCoins: s.coins });
   const thisWeek = (s: Save) => { const w = weekOf(now()); if (s.week !== w) { s.week = w; s.weekBest = 0; } return s; };
   return {
     async state() {
@@ -106,6 +117,23 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
     },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
+    async themes() { return themeInfo(load()); },
+    async buyTheme(id) {
+      if (!(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
+      const s = load();
+      if (s.owned?.includes(id)) return { ...themeInfo(s), ok: false, reason: 'owned' };
+      if (s.coins < THEME_PRICE) return { ...themeInfo(s), ok: false, reason: 'coin' };
+      s.coins -= THEME_PRICE; s.owned = [...(s.owned ?? []), id]; s.theme = id;
+      save(s);
+      return { ...themeInfo(s), ok: true };
+    },
+    async setTheme(id) {
+      if (id !== 'basic' && !(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
+      const s = load();
+      if (id !== 'basic' && !s.owned?.includes(id)) throw new ApiError('not owned');
+      s.theme = id; save(s);
+      return id;
+    },
   };
 }
 
@@ -126,7 +154,7 @@ export interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['already finished', 'too fast', 'too late', 'no run', 'old rules', 'not over', 'bad '];
+const REJECTS = ['not owned', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'not over', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
@@ -151,6 +179,15 @@ export function normalizeFinish(d: unknown): FinishResult {
   return {
     score: num(o.score), verified: o.verified !== false, best: num(o.best), weekBest: num(o.weekBest), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
+  };
+}
+
+export function normalizeThemes(d: unknown): ThemeInfo {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    owned: Array.isArray(o.owned) ? o.owned.filter((v): v is string => typeof v === 'string') : [],
+    current: typeof o.current === 'string' ? o.current : 'basic',
+    price: num(o.price, THEME_PRICE), siaCoins: num(o.siaCoins),
   };
 }
 
@@ -205,6 +242,16 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       if (!run) throw new Error('no run');
       return { run, seed: num(d.seed) };
     },
+    async themes() { return normalizeThemes(await call('block_themes')); },
+    async buyTheme(id) {
+      const d = (await call('block_buy_theme', { p_theme: id })) as Record<string, unknown>;
+      const r = d?.reason;
+      return { ...normalizeThemes(d), ok: d?.ok === true, reason: r === 'owned' || r === 'coin' ? r : undefined };
+    },
+    async setTheme(id) {
+      const d = (await call('block_set_theme', { p_theme: id })) as Record<string, unknown>;
+      return typeof d?.current === 'string' ? d.current : id;
+    },
     keep(report) { writePending([...readPending().filter(r => r.run !== report.run), report]); },
     async finish(report) {
       writePending([...readPending().filter(r => r.run !== report.run), report]);
@@ -235,8 +282,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
   return api;
 }
 
-export async function getApi(local: boolean, uid: string | null, seed: number | null): Promise<BlockApi> {
+export async function getApi(local: boolean, uid: string | null, seed: number | null, coins: number | null = null): Promise<BlockApi> {
   const store: Store = typeof localStorage !== 'undefined' ? localStorage : { getItem: () => null, setItem() {}, removeItem() {} };
-  if (local || !uid) return createLocalApi(store, 'siablock:local', Date.now, seed != null ? () => seed : undefined);
+  if (local || !uid) return createLocalApi(store, 'siablock:local', Date.now, seed != null ? () => seed : undefined, coins);
   return createSupabaseApi(await worldSupabase(), uid, store);
 }
