@@ -4,6 +4,8 @@ export const WORLD_ART = {
   'furniture-cat-tower': [260, 421],
   'furniture-cushion': [260, 190],
   'furniture-desk': [260, 219],
+  'furniture-door-closed': [260, 529],
+  'furniture-door-open': [260, 529],
   'furniture-hideaway': [260, 248],
   'furniture-moon-lamp': [260, 265],
   'furniture-scratcher': [260, 334],

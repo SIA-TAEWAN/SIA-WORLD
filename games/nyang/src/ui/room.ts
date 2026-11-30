@@ -79,6 +79,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const lvCache = new Map<number, Levels>();
   const levels = (slot: number) => lvCache.get(slot) ?? levelsOf(catOf(slot), Math.floor(now()));
   let sheet: HTMLElement | null = null;
+  /** 정보 창을 손가락으로 누르고 있는 중 */
+  let sheetPress = false;
   let sheetSlot = 1;
   let busy = false;
   let lastPetCall = 0;
@@ -99,7 +101,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <div class="wall">
           <div class="wall-art" id="wallArt"></div>
           <div class="window" id="window"><div class="sky"></div><div class="view" id="view"></div><div class="sun"></div><div class="flock" id="flock"><i class="bird">${birdArt('blue')}</i><i class="bird b2">${birdArt('pink')}</i></div><div class="panes"></div><img class="frame" id="winFrame" alt="" draggable="false"><i class="curtain l"></i><i class="curtain r"></i><i class="rod"></i></div>
-          <div class="door" id="door"><i></i></div>
+          <div class="door" id="door"><i></i>${artImg('furniture-door-closed', '', 'art closed')}${artImg('furniture-door-open', '', 'art open')}</div>
           <div class="baseboard"></div>
         </div>
         <div class="floor"><div class="floor-art" id="floorArt"></div></div>
@@ -219,6 +221,14 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   bgLayer($('#floorArt'), 'floor');
   const winFrame = $<HTMLImageElement>('#winFrame');
   winFrame.onload = () => $('#window').classList.add('art');
+  // 문 그림을 불러오면 코드 문(갈색 사각형 · 돌리기)을 끄고 닫힘 · 열림 그림을 바꿔 낀다
+  {
+    const di = $('#door').querySelector<HTMLImageElement>('img.closed');
+    if (di) {
+      if (di.complete && di.naturalWidth) $('#door').classList.add('art');
+      else di.addEventListener('load', () => $('#door').classList.add('art'));
+    }
+  }
   winFrame.onerror = () => winFrame.remove();
   winFrame.src = worldUrl('window');
   {
@@ -420,9 +430,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const nd = needs(c, t);
     $('#coins').textContent = state.profile.coins.toLocaleString('ko-KR');
     $('#sia').textContent = state.profile.sia.toLocaleString('ko-KR');
-    $('#catBtn').innerHTML = views.length > 1
+    setHtml($('#catBtn'), views.length > 1
       ? `<span class="heart">♥</span> 고양이 <small>${views.length}마리</small>`
-      : `<span class="heart">♥</span> ${esc(c.name)} <small>Lv${loveLevel(c.love).level}</small>`;
+      : `<span class="heart">♥</span> ${esc(c.name)} <small>Lv${loveLevel(c.love).level}</small>`);
     // 그릇: 고양이마다
     const nds = new Map(state.cats.map((x) => [x.slot, needs(x, t)]));
     for (const x of state.cats) {
@@ -503,7 +513,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     bgm();
     paintBag();
     veranda.paint();
-    if (sheet) paintSheet();
+    // 정보 창을 누르고 있는 동안은 다시 그리지 않는다 (상태 막대가 바뀌어도 누른 단추가 그대로)
+    if (sheet && !sheetPress) paintSheet();
   }
 
   /** 배경음: 마지막으로 튼 곡 (시간대가 바뀌면 바꾼다) */
@@ -1094,6 +1105,12 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     sheet.className = 'dim sheet-dim';
     sheet.innerHTML = `<div class="sheet panel" role="dialog" aria-label="고양이 정보"><div class="sheet-body"></div></div>`;
     document.body.append(sheet);
+    sheetPress = false;
+    sheet.addEventListener('pointerdown', () => (sheetPress = true));
+    const release = () => (sheetPress = false);
+    sheet.addEventListener('pointerup', release);
+    sheet.addEventListener('pointercancel', release);
+    sheet.addEventListener('pointerleave', release);
     sheet.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (el === sheet || el.closest('[data-close]')) return closeSheet();
@@ -1134,6 +1151,12 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     sheet = null;
   }
   const today = () => kstDay(Math.floor(now()));
+  /** 바뀐 때만 다시 그린다 (0.5초마다 그대로 다시 그리면 누르는 사이 단추가 바뀌어 눌림이 사라진다) */
+  function setHtml(el: Element, html: string) {
+    if ((el as HTMLElement).dataset.html === html) return;
+    (el as HTMLElement).dataset.html = html;
+    el.innerHTML = html;
+  }
   function paintSheet() {
     if (!sheet) return;
     const c = catOf(sheetSlot);
@@ -1146,7 +1169,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       : '';
     const head = `<button class="btn iconbtn close" type="button" data-close aria-label="닫기">✕</button>${chips}<h3>${esc(c.name)}</h3>`;
     if (sheetMode === 'toys') {
-      body.innerHTML = `${head}<p class="likes">어떤 장난감으로 놀아 줄까요? (30초)</p>
+      setHtml(body, `${head}<p class="likes">어떤 장난감으로 놀아 줄까요? (30초)</p>
         <div class="choices">${TOY_IDS.map((id) => {
           const own = hasToy(state.profile, id);
           const fav = p.toy === id;
@@ -1154,12 +1177,12 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
             <span class="cico">${toyIcon(id)}</span><b>${TOYS[id].name}</b><small>${own ? TOYS[id].desc : '상점에서 살 수 있어요'}</small>${fav ? '<em class="fav">♥ 좋아해요</em>' : ''}</button>`;
         }).join('')}</div>
         ${TOY_IDS.some((id) => !hasToy(state.profile, id)) ? '<button class="btn wide" type="button" data-shop="toy">🛒 상점에서 장난감 보기</button>' : ''}
-        <button class="btn wide" type="button" data-back>뒤로</button>`;
+        <button class="btn wide" type="button" data-back>뒤로</button>`);
       return;
     }
     if (sheetMode === 'churu') {
       const n = c.churuDay === today() ? c.churuN : 0;
-      body.innerHTML = `${head}<p class="likes">어떤 맛을 줄까요? 오늘 ${n}/${CONST.churu_day_max}개 먹었어요</p>
+      setHtml(body, `${head}<p class="likes">어떤 맛을 줄까요? 오늘 ${n}/${CONST.churu_day_max}개 먹었어요</p>
         <div class="choices three">${CHURU_IDS.map((id) => {
           const have = itemCount(state.profile, `churu:${id}`);
           const fav = p.churu === id;
@@ -1167,7 +1190,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
             <span class="cico">${artImg(`objects-churu-${id}`, `<span class="churu-chip" style="--c:${CHURU[id].color}"></span>`, 'art churu-ico')}</span><b>${CHURU[id].name}</b><small>${have}개</small>${fav ? '<em class="fav">♥ 제일 좋아</em>' : ''}</button>`;
         }).join('')}</div>
         <button class="btn wide" type="button" data-shop="churu">🛒 츄르 사기 (시아코인 5개)</button>
-        <button class="btn wide" type="button" data-back>뒤로</button>`;
+        <button class="btn wide" type="button" data-back>뒤로</button>`);
       return;
     }
     const bar = (name: string, ico: string, v: number, extra = '') =>
@@ -1176,7 +1199,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const churuN = c.churuDay === today() ? c.churuN : 0;
     const churuHave = CHURU_IDS.reduce((s, id) => s + itemCount(state.profile, `churu:${id}`), 0);
     const seenN = c.seen.filter((id) => BEHAVIOR[id]).length;
-    body.innerHTML = `${head}
+    setHtml(body, `${head}
       <div class="ai-head"><span class="tag">${COLOR[c.color].name}</span><span class="tag pink">${p.name}</span>${lv.sick ? `<span class="tag blue">${lv.curing ? '쉬는 중' : '감기 기운'}</span>` : ''}</div>
       <div class="love"><span>친밀도 <b>Lv${l.level}</b></span><div class="track"><i style="width:${l.need ? Math.round((l.have / l.need) * 100) : 100}%"></i></div><em>${l.need ? `${Math.floor((l.have / l.need) * 100)}%` : '최고'}</em></div>
       ${bar('배부름', '🍚', lv.full)}
@@ -1190,7 +1213,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <button class="btn ${brushed ? 'done' : ''}" data-act="brush" type="button">🪮<small>${brushed ? '오늘 했어요' : '빗질'}</small></button>
         <button class="btn" data-photo type="button">📷<small>사진</small></button>
         <button class="btn ${churuN >= CONST.churu_day_max || !churuHave ? 'done' : ''}" data-act="churu" type="button">🍡<small>츄르 ${churuHave}</small></button>
-      </div>`;
+      </div>`);
   }
   function startPlay(toy: ToyId) {
     const v = viewOf(sheetSlot);

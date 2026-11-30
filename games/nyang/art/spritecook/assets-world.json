@@ -123,6 +123,13 @@
    "credits": 12,
    "prompt": "2x2 grid: cute round sparrow flying right, side view — row 1 sky blue wings up/down, row 2 pink wings up/down; thick brown outline pastel, style refs objects-b, objects-c",
    "date": "2026-11-30"
+  },
+  {
+   "asset_id": "1686fa1b-d6a4-4a80-8234-1e1c13166035",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "prompt": "2 panels: cream wooden room door closed / slightly open showing bright hallway, thick brown outline pastel, style refs room background + furniture sheet",
+   "date": "2026-11-30"
   }
  ],
  "room_layout": {
@@ -1380,6 +1387,30 @@
    "sha12": "6ac1daa921af",
    "label": "분홍 새 (날개 아래)",
    "use": "창밖을 날아가는 새 — 위/아래 두 칸을 번갈아 (네 칸 모두 같은 캔버스, 부리 끝 (324,142) 맞춤)"
+  },
+  "furniture/door-closed": {
+   "sheet": "_sheets/door.png",
+   "sheet_asset_id": "1686fa1b-d6a4-4a80-8234-1e1c13166035",
+   "file": "furniture/door-closed.png",
+   "size": [
+    419,
+    852
+   ],
+   "sha12": "380b0c7c78bb",
+   "label": "방 문 (닫힘)",
+   "use": "방 오른쪽 벽 문 — 두 칸 같은 캔버스, 문틀 바닥 = 캔버스 높이 96.6%"
+  },
+  "furniture/door-open": {
+   "sheet": "_sheets/door.png",
+   "sheet_asset_id": "1686fa1b-d6a4-4a80-8234-1e1c13166035",
+   "file": "furniture/door-open.png",
+   "size": [
+    419,
+    852
+   ],
+   "sha12": "bf5a8cc0615a",
+   "label": "방 문 (열림 — 마중 때)",
+   "use": "방 오른쪽 벽 문 — 두 칸 같은 캔버스, 문틀 바닥 = 캔버스 높이 96.6%"
   }
  }
 }
