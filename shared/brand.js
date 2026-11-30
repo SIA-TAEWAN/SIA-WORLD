@@ -21,13 +21,21 @@ let current = '';
 let observer = null;
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'NOSCRIPT']);
 
+/** 우리가 바꿔 넣은 글자 (그 글자를 다시 바꾸지 않는다 — 닉네임이 '김시아' · '시아팡팡' 처럼 '시아'나 게임 이름을 품으면
+ *  바꾼 글자에 또 게임 이름이 생겨, MutationObserver 가 끝없이 다시 바꾸며 탭이 멈췄다) */
+const written = new WeakMap();
 function fixNode(node) {
   const v = node.nodeValue;
-  if (!v || !v.includes('시아')) return;
+  if (!v || !v.includes('시아') || written.get(node) === v) return;
   const p = node.parentNode;
   if (p && SKIP.has(p.nodeName)) return;
+  // 다른 사람 닉네임처럼 바꾸면 안 되는 글자 (랭킹 · 접속 중 목록 · 자리 이름)
+  if (p && p.nodeType === 1 && p.closest('[data-nobrand]')) return;
   const next = brandText(v, current);
-  if (next !== v) node.nodeValue = next;
+  if (next !== v) {
+    written.set(node, next);
+    node.nodeValue = next;
+  }
 }
 function fixTree(root) {
   if (root.nodeType === 3) return fixNode(root);

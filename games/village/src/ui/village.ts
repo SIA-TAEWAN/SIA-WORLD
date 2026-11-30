@@ -98,18 +98,18 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         <a class="back" href="${worldHome()}" aria-label="SIA WORLD로">←</a>
         <div class="lv-box">
           <em class="lv" id="lv">1</em>
-          <div class="lv-tx"><b id="vname" role="button" title="마을 이름 바꾸기"></b><div class="exp"><i id="expfill"></i><span id="exptx"></span></div></div>
+          <div class="lv-tx"><b id="vname" role="button" title="마을 이름 바꾸기" data-nobrand></b><div class="exp"><i id="expfill"></i><span id="exptx"></span></div></div>
         </div>
         <div class="pill sia" title="시아코인">${icon('sia')}<b id="sia">-</b></div>
       </div>
       <div class="res-row" id="res"></div>
       <button class="goal" id="goal"></button>
       <div class="praise-note hidden" id="praisenote">
-        <button class="pn-main" id="praisego"><em>👏</em><b id="praisetx"></b><i class="tag" id="praisetag"></i></button>
+        <button class="pn-main" id="praisego"><em>👏</em><b id="praisetx" data-nobrand></b><i class="tag" id="praisetag"></i></button>
         <button class="icon-btn" id="praisex" aria-label="칭찬 알림 닫기">✕</button>
       </div>
     </header>
-    <div class="visit-top hidden" id="visittop"></div>
+    <div class="visit-top hidden" id="visittop" data-nobrand></div>
     <div class="visit-bar hidden" id="visitbar">
       <button class="btn" id="visitback">← 내 마을로</button><button class="btn primary" id="visitpraise">👏 칭찬하기</button>
     </div>
@@ -347,10 +347,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (rankingFailed) return `${head}<p class="soft empty">랭킹을 불러오지 못했어요</p>`;
     if (!ranking) return `${head}<p class="soft empty">불러오는 중…</p>`;
     const row = (r: Ranking['rows'][number]) => `<div class="r-row ${r.userId === user.id ? 'me' : ''}"><em class="r-pl ${r.place <= 3 ? `top${r.place}` : ''}">${r.place}</em>
-        <div class="p-tx"><b>${esc(r.nickname)}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · 레벨 ${r.level}</span></div>
+        <div class="p-tx" data-nobrand><b>${esc(r.nickname)}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · 레벨 ${r.level}</span></div>
         <span class="r-pt">🏵 ${num(r.prosperity)}</span>${r.userId === user.id ? '<span class="lock on">내 마을</span>' : `<button class="btn small" data-visit="${esc(r.userId)}">구경</button>`}</div>`;
     const adminRow = (r: RankRow) => `<div class="r-row ${r.userId === user.id ? 'me' : ''}"><em class="r-pl">👑</em>
-        <div class="p-tx"><b>${esc(r.nickname)}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · 레벨 ${r.level}</span></div>
+        <div class="p-tx" data-nobrand><b>${esc(r.nickname)}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · 레벨 ${r.level}</span></div>
         ${r.userId === user.id ? '<span class="lock on">내 마을</span>' : `<button class="btn small" data-visit="${esc(r.userId)}">구경</button>`}</div>`;
     const mine = ranking.mine;
     return `${head}<p class="soft note">${mine ? `내 순위 <b>${mine.place}위</b> / ${num(ranking.total)}곳 · 번영도 ${num(mine.prosperity)}` : state.admin ? '관리자는 랭킹에 나오지 않아요' : '아직 순위가 없어요'} · 건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬을 더한 값이에요</p>

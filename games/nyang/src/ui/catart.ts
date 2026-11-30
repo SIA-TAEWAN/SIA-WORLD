@@ -48,7 +48,7 @@ export const POSE_IMAGE = {
 export const photoPose = (p: string): string => (p.startsWith('walkA') ? 'walk1' : p);
 const WALK_CYCLE = ['walkA0', 'walkA1', 'walkA2', 'walkA3', 'walkA4', 'walkA5', 'walkA6', 'walkA7'] as const;
 /** 걸음 번호 → 걷기 칸 (8칸 한 주기) */
-export const walkPose = (n: number) => WALK_CYCLE[((n % 8) + 8) % 8];
+export const walkPose = (n: number) => (Number.isFinite(n) ? WALK_CYCLE[((n % 8) + 8) % 8] : WALK_CYCLE[0]);
 export const LICK_POSES = ['lick0', 'lick1', 'lick2', 'lick3', 'lick4', 'lick5', 'lick6', 'lick7'] as const;
 export type Pose = keyof typeof POSE_IMAGE;
 

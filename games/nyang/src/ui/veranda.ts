@@ -353,9 +353,13 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
     const top = Math.max(g.floor + 4, H * 0.55);
     return { left: W * 0.06, top, width: W * 0.88, height: Math.max(40, H - top - 14) };
   };
+  // 걸음은 실제로 지난 시간만큼 (16ms 고정이면 120Hz 화면에선 두 배로 빨리 걸었다)
+  let loopLast = performance.now();
   function loop(t: number) {
     if (!alive) return;
-    if (visitor) visitor.update(t, 16);
+    const dt = Math.min(100, Math.max(0, t - loopLast));
+    loopLast = t;
+    if (visitor) visitor.update(t, dt);
     raf = requestAnimationFrame(loop);
   }
   async function catVisit() {

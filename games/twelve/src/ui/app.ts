@@ -910,6 +910,8 @@ async function startMap(map: MapDef, deaths: number) {
       return null;
     } catch (e) {
       toast(errText(e));
+      // 로그인이 풀린 것이면 기록은 보관해 두었다 — 다시 로그인하면 보낸다
+      if (e instanceof ApiError && e.message === 'need login') lost = { note: '다시 로그인하면 기록을 보내요', first: false };
       return null;
     }
   };

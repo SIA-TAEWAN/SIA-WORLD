@@ -67,7 +67,10 @@ export function startApp(opts: AppOpts) {
   let dpr = 1, BW = 400, S = 50, TW = 400, TH = 150, TS = 26;
   /** 아래 안전 영역 (아이폰 홈 막대) */
   const safeBottom = () => $('sab')?.offsetHeight ?? 0;
+  /** 캔버스 크기를 다시 정하면 그림이 지워진다 — 멈춤 · 결과 창 뒤에서도 한 번 다시 그리게 */
+  let needRedraw = false;
   function resize() {
+    needRedraw = true;
     dpr = window.devicePixelRatio || 1;
     // 짧은 화면(노트북 · 가로 폰): 판 + 조각 받침(≈ 판의 0.325 + 18)이 한 화면에 들어오게 판 너비를 줄인다.
     // 판 위쪽 위치는 판 크기와 상관없으니 지금 위치에서 바로 계산한다 (판 테두리 아래 10 + 받침 앞 간격 10 + 아래 여백)
@@ -157,6 +160,7 @@ export function startApp(opts: AppOpts) {
     // 기다리는 동안 창의 다른 단추(메인으로 · 이어서)를 누르지 못하게
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
     for (const b of btns) b.disabled = true;
+    const from = phase;
     try {
       const r = await api.start();
       runId = r.run; seed = r.seed;
@@ -168,6 +172,8 @@ export function startApp(opts: AppOpts) {
     }
     starting = false;
     for (const b of btns) b.disabled = false;
+    // 기다리는 사이 다른 화면(메인 등)으로 갔으면 판을 열지 않는다
+    if (phase !== from) return;
     closePop();
     G = newGame(seed); log = [];
     bestAtStart = info.best; passedBest = false; dieT = 0; lastResult = null;
@@ -420,6 +426,7 @@ export function startApp(opts: AppOpts) {
   // 키보드: 1·2·3 으로 조각 고르기 → 방향키로 옮기기 → Enter 놓기 (Esc 취소)
   addEventListener('keydown', e => {
     if (document.querySelector('.sia-snd-dim')) return;   // 소리 설정 창이 열려 있으면 키는 그 창 몫
+    if (starting) return;   // 새 판을 여는 중 (서버 답을 기다리는 동안 옛 판으로 돌아가지 않게)
     if (phase === 'paused' && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { closePop(); phase = 'play'; e.preventDefault(); return; }
     if (phase === 'home' || !$('overlay').classList.contains('hidden')) return;
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (kb) kb = null; else showPause(); e.preventDefault(); return; }
@@ -611,7 +618,7 @@ export function startApp(opts: AppOpts) {
       }
       // 멈춤 · 결과 화면에서 연출이 다 끝나면 판은 그대로 두고 다시 그리지 않는다
       const still = (phase === 'paused' || phase === 'result') && !pops.length && !fx.busy() && !drag && shake === 0 && !lands.size;
-      if (!still || !drewStill) { drawBoard(T0, k); drawTray(k); }
+      if (!still || !drewStill || needRedraw) { drawBoard(T0, k); drawTray(k); needRedraw = false; }
       drewStill = still;
       drawDrag(k);
       if (scene.st.on) { scene.update(dt); scene.draw(); }

@@ -329,7 +329,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
         return out;
       } catch (e) {
         if (e instanceof ApiError) {
-          drop(report.run);
+          // 로그인이 풀렸으면 보관한 채로 둔다 (다시 로그인한 뒤 보낸다)
+          if (e.message !== 'need login') drop(report.run);
           throw e;
         }
         return null;
@@ -344,6 +345,7 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
             n++;
             drop(r.run);
           } catch (e) {
+            if (e instanceof ApiError && e.message === 'need login') break;
             if (e instanceof ApiError) drop(r.run);
           }
         }

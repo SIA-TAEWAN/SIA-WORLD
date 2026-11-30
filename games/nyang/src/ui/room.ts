@@ -262,6 +262,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     win.style.left = `${W * 0.5 - winW / 2}px`;
     win.style.top = `${wallH * 0.1}px`;
     const f = floorRect();
+    // 방이 아직 0 크기면(숨겨진 동안 등) 배율을 바꾸지 않는다 — 0 배율이면 걷기 칸 계산이 NaN 이 되어 방이 멈췄다
+    if (!(W > 0 && H > 0)) return;
     const sc = Math.min(H * 0.27, W * 0.42) / 381;
     for (const v of views) v.actor.floor = { ...f, scale: sc };
     // 고양이 그림은 화면에 보이는 크기만큼만 (앞쪽은 1.08배 · 기기 픽셀 배율 · 여유 1.2)
@@ -1153,8 +1155,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const today = () => kstDay(Math.floor(now()));
   /** 바뀐 때만 다시 그린다 (0.5초마다 그대로 다시 그리면 누르는 사이 단추가 바뀌어 눌림이 사라진다) */
   function setHtml(el: Element, html: string) {
-    if ((el as HTMLElement).dataset.html === html) return;
-    (el as HTMLElement).dataset.html = html;
+    // artImg 는 부를 때마다 대체 그림 번호(data-fb)가 바뀐다 — 그 번호는 빼고 비교한다
+    const key = html.replace(/ data-fb="\d+"/g, '');
+    if ((el as HTMLElement).dataset.html === key) return;
+    (el as HTMLElement).dataset.html = key;
     el.innerHTML = html;
   }
   function paintSheet() {

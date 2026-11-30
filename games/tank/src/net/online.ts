@@ -414,7 +414,11 @@ export class OnlineGame implements NetHooks {
   private reapplyTaken() {
     for (const id of this.takenOver) {
       const i = this.ids.indexOf(id);
-      if (i >= 0) this.scene?.takeover(i);
+      if (i >= 0) {
+        this.scene?.takeover(i);
+        // 판 상태에 이미 ai 가 들어 있으면 takeover 가 바로 끝나 표시가 빠진다 — 'AI 조종 중' 을 다시 단다
+        this.scene?.setConn(i, 'AI 조종 중');
+      }
     }
   }
 

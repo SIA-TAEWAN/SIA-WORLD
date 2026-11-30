@@ -823,7 +823,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(r.tier, 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">${esc(amountText(r))}</td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${esc(amountText(r))}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
@@ -858,7 +858,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(raceTierOfPlace(r.place), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
@@ -880,7 +880,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const paintWeek = (today, last) => {
       const lastHtml =
         last && last.top.length
-          ? `<span class="last">지난주 ${last.top.map((t) => `<i>${medals[t.place - 1]} <b>${esc(t.nickname)}</b> ${raceTime(t.ms)}</i>`).join(' · ')}</span>`
+          ? `<span class="last">지난주 ${last.top.map((t) => `<i>${medals[t.place - 1]} <b data-nobrand>${esc(t.nickname)}</b> ${raceTime(t.ms)}</i>`).join(' · ')}</span>`
           : '';
       $('.wk').innerHTML = `<span class="left">📅 ${esc(raceWeekLeftText(today))}</span>${lastHtml}`;
     };
@@ -898,7 +898,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r.place), 26)}</td>` +
-              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm">${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
+              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
           )
           .join('') || '<tr><td>이번 주에는 아직 아무도 완주하지 않았어요</td></tr>';
     } catch {
@@ -926,7 +926,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${r.wins}승 ${r.losses}패<small>승률 ${volleyRate(r.wins, r.losses)}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -977,7 +977,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${timeText(r)}<small>처치 ${r.kills.toLocaleString()} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1024,7 +1024,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (endless ? `<td class="sq">${r.characters.slice(0, 5).map((c) => `<img src="${faceUrl(c)}" alt="" />`).join('')}</td>` : '') +
               `<td class="am">${amount(r)}</td></tr>`,
           )
@@ -1073,7 +1073,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (endless && r.leader ? `<td class="sq"><img src="${faceUrl(r.leader)}" alt="" /></td>` : endless ? '<td class="sq"></td>' : '') +
               `<td class="am">${amount(r)}</td></tr>`,
           )
@@ -1126,7 +1126,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (tower ? `<td class="sq">${r.party.slice(0, 4).map((c) => `<img src="${faceUrl(c)}" alt="" />`).join('')}</td>` : '') +
               `<td class="am">${amount(r)}</td></tr>`,
           )
@@ -1174,7 +1174,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="sq"><img src="${faceUrl(r.hero)}" alt="" /></td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="sq"><img src="${faceUrl(r.hero)}" alt="" /></td>` +
               `<td class="am">${amount(r)}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1199,7 +1199,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">${r.floor}층<small>Lv ${r.level} · ${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.floor}층<small>Lv ${r.level} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
@@ -1222,7 +1222,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">⭐ ${r.stars}<small>${r.cleared}스테이지 · ${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">⭐ ${r.stars}<small>${r.cleared}스테이지 · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
@@ -1246,7 +1246,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">💗 ${r.love.toLocaleString()}<small>${r.cats}마리 · 돌본 날 ${r.days}일${r.at ? ` · ${esc(dateText(r.at))}` : ''}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">💗 ${r.love.toLocaleString()}<small>${r.cats}마리 · 돌본 날 ${r.days}일${r.at ? ` · ${esc(dateText(r.at))}` : ''}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
@@ -1277,7 +1277,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="ch"><img src="${faceUrl(r.ship)}" alt="" /></td><td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="ch"><img src="${faceUrl(r.ship)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${val(r)}<small>${sub(r)}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1307,7 +1307,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const paintWeek = (today, last) => {
       const lastHtml =
         last && last.top.length
-          ? `<span class="last">지난주 ${last.top.map((t) => `<i>${medals[t.place - 1]} <b>${esc(t.nickname)}</b> ${t.best.toLocaleString()}점</i>`).join(' · ')}</span>`
+          ? `<span class="last">지난주 ${last.top.map((t) => `<i>${medals[t.place - 1]} <b data-nobrand>${esc(t.nickname)}</b> ${t.best.toLocaleString()}점</i>`).join(' · ')}</span>`
           : '';
       $('.wk').innerHTML = `<span class="left">📅 ${esc(raceWeekLeftText(today))}</span>${lastHtml}`;
     };
@@ -1325,7 +1325,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">${r.best.toLocaleString()}점<small>${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.best.toLocaleString()}점<small>${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || `<tr><td>${weekly ? '이번 주에는 아직 기록이 없어요' : '아직 랭킹이 없어요'}</td></tr>`;
     } catch {
@@ -1365,7 +1365,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm">${esc(r.nickname)}</td>` +
+              `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${r.floors}칸<small>${r.acts}막 돌파 · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1481,7 +1481,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           const place = num(r.place);
           return (
             `<tr class="${r.me === true ? 'me' : ''}"><td class="pl">${place}</td><td class="tr">${tierSvg(tier(place), 26)}</td>` +
-            `${v.face ?? ''}<td class="nm">${esc(r.nickname)}</td>${v.squad ?? ''}` +
+            `${v.face ?? ''}<td class="nm" data-nobrand>${esc(r.nickname)}</td>${v.squad ?? ''}` +
             `<td class="am">${v.main}${v.sub ? `<small>${esc(v.sub)}</small>` : ''}</td></tr>`
           );
         })
@@ -1502,7 +1502,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm">${esc(r.nickname)}</td><td class="am">번영도 ${r.prosperity.toLocaleString()}<small>${esc(r.name)} · 레벨 ${r.level}</small></td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">번영도 ${r.prosperity.toLocaleString()}<small>${esc(r.name)} · 레벨 ${r.level}</small></td>` +
               `<td class="go">${r.key === meId ? '' : `<a href="${esc(villageUrl(r.key))}">구경</a>`}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';

@@ -129,14 +129,14 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   // 개인 최고 기록 갱신 여부 (서버에 올린 결과)
   if (raced && mine.status === 'finish' && race.record) {
     void race.record.then((rec) => {
-      state.best = rec.bestMs;
+      if (rec.bestMs !== null) state.best = rec.bestMs;
       const el = root.querySelector('#rec');
       if (!el) return;
       if (rec.improved) {
         el.innerHTML = '<span class="newrec">🎉 개인 최고 기록!</span>';
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
-      } else el.innerHTML = `<span class="soft">최고 ${formatTime(rec.bestMs)}초</span>`;
+      } else el.innerHTML = rec.bestMs === null ? '' : `<span class="soft">최고 ${formatTime(rec.bestMs)}초</span>`;
       if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달리는 도중 화면을 가리거나 다른 앱으로 가면 기록이 인정되지 않아요' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }
