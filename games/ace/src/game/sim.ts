@@ -910,7 +910,7 @@ export class Sim {
     if (b.hp / b.maxHp < next.until && b.phase < b.def.phases.length - 1) {
       b.phase++;
       b.t = 0;
-      this.clearBullets();
+      // 단계가 바뀌어도 화면의 탄은 그대로 둔다 (2026-11-30 — 차지샷으로 단계를 넘기면 탄이 사라져 보였다)
       this.events.push({ t: 'phase', phase: b.phase });
     }
   }

@@ -125,7 +125,7 @@ describe('M2: 차지샷 · 금화 · 보스 · 정산', () => {
     expect(s.nextCoin).toBe(COIN_STEP);
   });
 
-  it('보스: 부위 파괴 점수, 페이즈 전환 때 탄 제거, 격파 점수 = 50,000 × 스테이지', () => {
+  it('보스: 부위 파괴 점수, 페이즈 전환 때 탄은 그대로, 격파 점수 = 50,000 × 스테이지', () => {
     const s = make({ stage: 1, waves: { length: 0, waves: [], boss: 'crab' } });
     s.lives = 99;
     for (let i = 0; i < 400 && s.boss?.state !== 'fight'; i++) s.step(NO_INPUT);
@@ -140,7 +140,7 @@ describe('M2: 차지샷 · 금화 · 보스 · 정산', () => {
     s.addBullet(100, 100, 0, 0);
     (s as unknown as { hitBoss(d: number): void }).hitBoss(b.maxHp * 0.4);
     expect(b.phase).toBe(1);
-    expect(s.ebCount).toBe(0);
+    expect(s.ebCount).toBe(1);
     (s as unknown as { hitBoss(d: number): void }).hitBoss(b.maxHp);
     expect(s.bossScore).toBe(BOSS_SCORE_PER_STAGE);
     run(s, 400);
