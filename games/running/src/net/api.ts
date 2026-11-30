@@ -16,8 +16,8 @@ export interface GoInfo {
 export interface SubmitResult {
   /** 서버(랭킹)에 올라갔는가 */
   saved: boolean;
-  /** 내 최고 기록 (ms) */
-  bestMs: number;
+  /** 내 최고 기록 (ms) — 서버가 받지 않았고 기기에도 기록이 없으면 null */
+  bestMs: number | null;
   /** 이번 기록이 개인 최고 기록인가 */
   improved: boolean;
   /** 서버가 잠긴 캐릭터라서 거절했다 ('locked character') */
@@ -244,17 +244,23 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
           return { saved: true, bestMs: d.best_ms, improved: d.improved };
         }
         // 앞선 요청이 서버에는 닿았다 (응답만 못 받음): 받은 것으로 본다 (최고 기록은 기기 값과 이번 기록 중 작은 값)
+        // (축하는 하지 않는다 — 새 기기면 기기 값이 비어 있어 서버의 더 빠른 기록을 모른다)
         if (i > 0 && error && /already submitted/.test(error.message ?? '')) {
           const local = saveLocalBest(uid, ms);
-          return { saved: true, bestMs: Math.min(local.bestMs, ms), improved: local.improved };
+          return { saved: true, bestMs: local.bestMs, improved: false };
+        }
+        // 다시 보낸 것이 'bad time': 첫 요청이 늦게 서버에 닿아 이미 받았을 수 있다 (시간 검사가 '이미 냄' 검사보다 앞).
+        // 받은 것으로 보고 오늘의 도전 기록을 해 본다 — race_daily_submit 은 판이 없으면 'no run' 으로 거절한다
+        if (i > 0 && error && /bad time/.test(error.message ?? '')) {
+          const old = readLocalBest(uid);
+          return { saved: true, bestMs: old, improved: false };
         }
         // 서버가 검사해서 거절한 것(raise exception)은 다시 해도 같다
         if (!error || error.code === 'P0001') break;
       }
       console.warn('[시아레이스] 기록을 서버에 올리지 못했어요', error?.message);
       // 서버가 받지 않은 기록은 기기 최고 기록에도 넣지 않는다 (축하도 띄우지 않는다)
-      const old = readLocalBest(uid);
-      return { saved: false, bestMs: old === null ? ms : Math.min(old, ms), improved: false, locked: isLockedError(error?.message), late: /bad time/.test(error?.message ?? '') };
+      return { saved: false, bestMs: readLocalBest(uid), improved: false, locked: isLockedError(error?.message), late: /bad time/.test(error?.message ?? '') };
     },
     async myBest() {
       const { data, error } = await sb.from('race_records').select('best_ms').eq('user_id', uid).maybeSingle();

@@ -232,9 +232,10 @@ button{font:inherit;color:inherit}
 .window .bird.b2{top:58%;width:14%}
 /* 날갯짓: 위 · 아래 두 칸을 0.28초마다 번갈아 */
 .window .bird img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.window .bird img.down{animation:flap .28s steps(1) infinite}
-.window .bird img.up{animation:flap .28s steps(1) -.14s infinite}
-@keyframes flap{0%{visibility:hidden}50%{visibility:visible}}
+.window .bird img.down{animation:birdflap .28s steps(1) infinite}
+.window .bird img.up{animation:birdflap .28s steps(1) -.14s infinite}
+/* 이름이 베란다 나비 날개(flap)와 겹치면 뒤의 것이 이겨 두 칸이 함께 보였다 */
+@keyframes birdflap{0%{visibility:hidden}50%{visibility:visible}}
 .window .bird .bird-fb{position:absolute;inset:12% 0;background:var(--team-a);border:3px solid var(--outline);border-radius:50% 60% 40% 50%}
 .window .bird.b2 .bird-fb{background:var(--pink)}
 .room.birds .window .bird{animation:bird 5s ease-in-out forwards}

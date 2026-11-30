@@ -350,7 +350,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
           const cs = catSpot();
           const bw = W * BOX_W;
           placeToy(cs.x - bw / 2, cs.y - bw * BOX_R * BOX_FOOT, (Number(a.el.style.zIndex) || 0) + 5);
-        } else toyEl.style.zIndex = String((Number(a.el.style.zIndex) || 0) + 5);
+        }
+        // 걸어오는 동안은 상자 자리 기준 깊이 그대로 (앞에서 다가오는 고양이를 앞판이 가리지 않게)
         const deep = 300 * a.screen().s;
         if (inBox) {
           if (!peek && now > peekNext) {

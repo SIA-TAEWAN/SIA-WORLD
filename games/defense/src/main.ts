@@ -106,7 +106,7 @@ async function openGame(setup: GameSetup) {
       }
       if (ch.day !== setup.daily.day) {
         toast(DAY_CHANGED_TEXT, 3200);
-        nav.daily();
+        if (app.firstElementChild === at) nav.daily();
         return;
       }
     }
@@ -118,7 +118,8 @@ async function openGame(setup: GameSetup) {
     if (begun instanceof ApiError) {
       // 잠긴 스테이지·캐릭터: 스테이지 고르기로 돌아간다
       toast(whyText(begun), setup.daily ? 3200 : undefined);
-      // 오늘의 고개: 날짜가 바뀌었으면 새 날짜로 다시 그린다
+      // 오늘의 고개: 날짜가 바뀌었으면 새 날짜로 다시 그린다 (기다리는 사이 다른 화면으로 갔으면 그 화면 그대로)
+      if (app.firstElementChild !== at) return;
       if (setup.daily) nav.daily();
       else if (setup.endless) nav.regions();
       else nav.stages(stageOf(setup.stage)?.region ?? 1);
@@ -141,7 +142,10 @@ async function openGame(setup: GameSetup) {
   }
 }
 nav.game = (setup) => {
-  if (starting) return;
+  if (starting) {
+    toast('출전 준비 중…', 1600);
+    return;
+  }
   starting = true;
   return openGame(setup).finally(() => {
     starting = false;

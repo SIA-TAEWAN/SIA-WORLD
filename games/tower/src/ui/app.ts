@@ -161,7 +161,7 @@ function title() {
           <button class="btn" id="sound">⚙️ 소리 설정</button>
           <button class="btn" id="help">❓ 조작법</button>
         </div>
-        ${pending ? `<p class="light center">보내지 못한 저장 ${pending}개 — 연결되면 다시 보내요</p>` : ''}
+        ${pending ? `<p class="light center" id="pendingNote">보내지 못한 저장 ${pending}개 — 연결되면 다시 보내요</p>` : ''}
       </div>
     </div>`;
   if (ctx.look) titlePreview = makePreview($<HTMLCanvasElement>('.hero-cv'), ctx.look, 2);
@@ -209,7 +209,14 @@ function title() {
   // 배경음·효과음을 따로 켜고 끄는 공용 설정 창 (시아레이스와 같다)
   $('#sound').addEventListener('click', () => ctx.sound?.openSoundSettings());
   $('#help').addEventListener('click', () => helpBox());
-  if (pending) void ctx.api.resend();
+  // 다시 보내기가 끝나면 안내를 지운다 (남은 것이 있으면 수만 고친다)
+  if (pending)
+    void ctx.api.resend().then((n) => {
+      const el = document.getElementById('pendingNote');
+      if (!el) return;
+      if (!n) el.remove();
+      else el.textContent = `보내지 못한 저장 ${n}개 — 연결되면 다시 보내요`;
+    });
 }
 
 async function openRanking() {

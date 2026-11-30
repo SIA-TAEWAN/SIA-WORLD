@@ -238,6 +238,8 @@ function uploadRun() {
     })
     .catch((e) => {
       if (e instanceof ApiError && e.message === 'old rules') toast(friendly(e), 2600);
+      // 다른 기기(탭)에서 같은 모드의 새 판을 시작해 서버에서 이 판이 끝났다 — 계속해도 기록이 남지 않는다고 바로 알린다
+      else if (e instanceof ApiError && (e.message === 'already finished' || e.message === 'no run')) toast('다른 곳에서 새 판을 시작해 이 판은 기록되지 않아요', 3200);
       // 거절(4xx)이면 api 가 보관분을 지웠다 — '다음에 다시 보내요' 가 아니다
       return e instanceof ApiError ? ('rejected' as const) : null;
     });

@@ -327,7 +327,8 @@ export function createSupabaseApi(
         p_boss_kills: r.bossKills, p_cakes: r.cakes, p_codex: r.codex,
       });
       // 'too early': 판 시작 알림이 늦게 닿았을 때. 조금 뒤에 다시 보내면 통과하므로 버리지 않는다
-      if (error) return rejected(error) && !/too early/.test(error.message ?? '') ? { outcome: 'rejected', why: error.message } : { outcome: 'failed' };
+      // 'too early' · 'need login'(로그인이 풀림)은 보관해 두고 나중에 다시 보낸다
+      if (error) return rejected(error) && !/too early|need login/.test(error.message ?? '') ? { outcome: 'rejected', why: error.message } : { outcome: 'failed' };
       const d = data as { profile?: unknown; result?: Partial<FinishResult>; daily?: { day?: unknown; improved?: unknown; first?: unknown } | null } | null;
       if (!d?.result) return { outcome: 'failed' };
       const res = d.result;

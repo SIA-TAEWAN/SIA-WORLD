@@ -265,7 +265,7 @@ export class OnlineMatch extends Match {
     const gap = now - this.lastNow;
     if (gap >= STALL_MS) this.lastHeard = Math.max(this.lastHeard, now - LINK_WAIT_MS);
     // 상대가 이탈로 볼 만큼(10초↑) 멈춰 있었다: 상대가 이미 이어받았을 것 → 소식이 끝내 안 오면 내가 나간 사람
-    if (gap >= LINK_LOST_MS) this.myDownAt = now;
+    if (gap >= LINK_LOST_MS - 1000) this.myDownAt = now;
     if (this.link.online && !this.link.online()) this.myDownAt = now;
 
     if (this.solo) return this.soloUpdate(now);

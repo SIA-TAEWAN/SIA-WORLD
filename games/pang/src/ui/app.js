@@ -121,7 +121,7 @@ function renderMap() {
   }
   $('chapters').innerHTML = html;
 }
-$('chapters').addEventListener('click', e => { const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
+$('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
 $('worldLink').href = worldHome();
 $('soundBtn').onclick = openSound;
 $('rankBtn').onclick = async () => { sfx('click'); if (!(await openRanking())) toast('랭킹을 불러오지 못했어요'); };
@@ -257,7 +257,7 @@ function showPause() {
 }
 function showResult(win) {
   phase = 'end';
-  const id = L.id, score = G.score, run = runId;
+  const id = L.id, score = G.score, run = runId, sw = swaps; // 다시 보낼 때도 이 판의 바꾼 수 (다음 판이 swaps 를 0 으로 되돌려도)
   const st = win ? (E.stars(G) || 1) : 0;
   const prevBest = save.best[id] || 0;
   if (win) { save.stars[id] = Math.max(save.stars[id] || 0, st); save.best[id] = Math.max(prevBest, score); }
@@ -287,7 +287,7 @@ function showResult(win) {
     tickLives(); const livesBefore = lives;
     if (line && line.isConnected) line.textContent = '기록을 보내는 중…';
     pendingSend = null;
-    finishing = api.finish(run, id, win, score, swaps).then(r => {
+    finishing = api.finish(run, id, win, score, sw).then(r => {
       save.stars[id] = Math.max(save.stars[id] || 0, r.stars); save.best[id] = Math.max(save.best[id] || 0, r.best);
       if (Number.isFinite(r.siaCoins)) siaCoins = r.siaCoins;
       if (!admin) takeLives(r.lives, r.nextLife);
@@ -366,6 +366,7 @@ async function startStage(id) {
   try { const r = await api.start(id); runId = r.run; if (!admin) takeLives(r.lives, r.nextLife); }
   catch (err) {
     starting = false;
+    if (G) phase = 'end'; // 다시 하기가 실패하면 끝난 판 화면에 갇히지 않게 (창을 Esc 로 닫아도 지도로 갈 수 있다)
     const why = err && err.message;
     if (why === 'locked stage') { api.state().then(st => { takeState(st); if (!G) renderMap(); }).catch(() => {}); }
     if (why === 'no lives') { lives = 0; if (!lifeAt) lifeAt = Date.now() + REGEN_SEC * 1000; api.state().then(st => takeLives(st.lives, st.nextLife)).catch(() => {}); }
