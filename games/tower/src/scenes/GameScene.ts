@@ -99,7 +99,7 @@ export class GameScene extends Phaser.Scene {
   private heroFilter() {
     const even = Math.round(this.zoom * CHAR_SCALE * 2) % 2 === 0;
     const mode = even ? Phaser.Textures.FilterMode.NEAREST : Phaser.Textures.FilterMode.LINEAR;
-    for (let i = 0; i < 4; i++) if (this.textures.exists(`L${i}`)) this.textures.get(`L${i}`).setFilter(mode);
+    for (let i = 0; i < this.art.layers.length; i++) if (this.textures.exists(`L${i}`)) this.textures.get(`L${i}`).setFilter(mode);
   }
 
   private sheetTexture(key: string, cv: HTMLCanvasElement, fw: number, fh: number, replace = false) {
@@ -133,7 +133,7 @@ export class GameScene extends Phaser.Scene {
     this.over = this.add.graphics().setDepth(5000);
     this.shadow = this.add.ellipse(0, 0, 12, 5, COLOR.outline, 0.25).setDepth(2);
     this.hero = this.add.container(s.p.x, s.p.y);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < art.layers.length; i++) {
       const sp = this.add.sprite(0, 0, `L${i}`, 0).setOrigin(0.5, 1).setScale(CHAR_SCALE);
       this.heroParts.push(sp);
       this.hero.add(sp);
