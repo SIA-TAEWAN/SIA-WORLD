@@ -15,6 +15,8 @@ export interface ChatMsg {
   text: string;
   at: number;
   system?: boolean;
+  /** 보낸 사람 ID (게임방 말풍선을 그 사람 자리에 띄울 때. 예전 판본이 보낸 글에는 없다 → 이름으로 찾는다) */
+  from?: string;
 }
 
 export class LobbyFullError extends Error {}
