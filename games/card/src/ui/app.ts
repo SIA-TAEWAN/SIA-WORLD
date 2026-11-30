@@ -201,7 +201,12 @@ async function initServer() {
   }
   await Promise.all([refreshState(), refreshOwned()]);
   // 못 보낸 막 기록이 있으면 다시 보낸다 → 상태도 다시
-  void ctx.api.flush().then((n) => (n ? refreshState() : null));
+  // 처음 화면이 이미 그려졌으면 바뀐 상태로 다시 그린다 (끝난 판의 '이어하기' 단추가 남지 않게)
+  void ctx.api.flush().then(async (n) => {
+    if (!n) return;
+    await refreshState();
+    if (ctx.view === 'title' && !ctx.game) showTitle();
+  });
 }
 async function refreshState() {
   if (!ctx.api) return;
@@ -1309,7 +1314,9 @@ function showResult(step = 0) {
           ? `정예를 ${FINAL_ELITES}마리 이상 물리치고 3막을 깨면 숨은 4막이 열려요 (이번 판 정예 ${st.elites})`
           : win
             ? '숨은 최종보스까지 물리쳤어요!'
-            : '처음부터 다시 도전해요';
+            : run.act === 4 && run.mode === 'normal'
+              ? '3막까지 깬 기록은 남았어요 · 어둑시니는 다음에!'
+              : '처음부터 다시 도전해요';
   const s = screen(`<div class="grow"></div>
     <div class="card big-panel center">
       ${!win && !run.practice && run.act === 4 ? artImg('finale-1', '', 'result-scene') : ''}

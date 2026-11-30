@@ -77,12 +77,18 @@ let sound: SoundModule | null = null;
 /** 지금 틀려는 배경음 장면 (공용 소리 모듈이 늦게 읽혀도 읽히자마자 이 곡을 튼다) */
 type BgmScene = 'main' | 'boss' | 'win' | 'lose';
 let bgmScene: BgmScene = 'main';
-void loadSound()
-  .then((m) => {
-    sound = m;
-    bgm(bgmScene);
-  })
-  .catch(() => null);
+/** 공용 소리 모듈 읽기 (처음에 못 읽었으면 ⚙️ 를 누를 때 다시) */
+function ensureSound(): Promise<SoundModule | null> {
+  if (sound) return Promise.resolve(sound);
+  return loadSound()
+    .then((m) => {
+      sound = m;
+      bgm(bgmScene);
+      return m;
+    })
+    .catch(() => null);
+}
+void ensureSound();
 const play = (name: string, opts?: { volume?: number; rate?: number }) => sound?.play(name, opts);
 /** 배경음 (shared/audio/bgm/finger/): 메뉴·판 = main, 보스가 있는 웨이브·층 = boss, 판 결과 = win/lose. 소리 모듈이 없으면(로컬·오프라인) 아무 일도 없다 */
 function bgm(scene: BgmScene) {
@@ -224,7 +230,7 @@ function soundButton(root: HTMLElement) {
   b.textContent = '⚙️';
   b.setAttribute('aria-label', '소리 설정');
   b.title = '소리 설정';
-  b.addEventListener('click', () => sound?.openSoundSettings());
+  b.addEventListener('click', () => void ensureSound().then((m) => m?.openSoundSettings()));
   // 위 줄(.bar)이 있으면 그 끝에 둔다: 떠 있는 버튼이 아래쪽 큰 버튼·목록 마지막 줄을 가리지 않게 (작은 아이폰 포함)
   const bar = root.querySelector('.bar');
   if (bar) {
@@ -1084,7 +1090,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     // 판 안에서는 여기서 소리 설정 창을 연다 (다른 화면의 ⚙️ 버튼과 같은 창: 배경음·효과음 따로)
     const mute = box.querySelector<HTMLButtonElement>('#mute')!;
     mute.textContent = '⚙️ 소리 설정';
-    mute.addEventListener('click', () => sound?.openSoundSettings());
+    mute.addEventListener('click', () => void ensureSound().then((m) => m?.openSoundSettings()));
     box.querySelector('#resume')!.addEventListener('click', () => {
       play('click');
       scene.paused = false;

@@ -241,6 +241,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
           done.set(e.id, toSave(res));
         } catch (err) {
           if (!(err instanceof ApiError)) break;
+          // 로그인이 풀렸으면 버리지 않고 남겨 둔다 (다시 로그인한 뒤 보낸다 — 버리면 다음 저장이 모두 층 건너뛰기로 거절된다)
+          if (err.message === 'need login') break;
           if (err.message === 'old save') {
             // 다른 곳(탭·기기)에서 더 진행했다 → 이 기기의 못 보낸 저장은 모두 옛것이다. 다 버린다 (화면은 state() 로 다시 불러온다)
             for (const p of readPending()) done.set(p.id, err);

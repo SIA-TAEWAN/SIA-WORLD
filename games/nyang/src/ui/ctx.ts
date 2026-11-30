@@ -71,6 +71,8 @@ export interface RoomCtx {
   /** 4단계: 상점 열기 (탭) · 캣그라스 · 캣닢 주기 · 지금 보이는 곳 */
   openShop(tab?: ShopTabId): void;
   giveTreat(kind: 'catgrass' | 'catnip'): void;
+  /** 풀을 줄 고양이 (마지막으로 정보 창을 연 고양이) */
+  treatSlot(): number;
   view(): 'room' | 'veranda';
   /** 5단계: 사진 찍기 (그 고양이가 지금 하는 행동 · 자세) */
   photo(view: CatView): void;

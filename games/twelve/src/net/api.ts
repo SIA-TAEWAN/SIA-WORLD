@@ -352,6 +352,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
           n++;
           forget(r.run);
         } catch (e) {
+          // 로그인이 풀렸으면 보관한 채로 둔다 (다시 로그인한 뒤 보낸다)
+          if (e instanceof ApiError && e.message === 'need login') break;
           if (e instanceof ApiError) {
             forget(r.run);
             if (e.message === 'already finished') {
@@ -406,7 +408,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
         return out;
       } catch (e) {
         if (e instanceof ApiError) {
-          forget(report.run);
+          if (e.message !== 'need login') forget(report.run);
           throw e;
         }
         return null;

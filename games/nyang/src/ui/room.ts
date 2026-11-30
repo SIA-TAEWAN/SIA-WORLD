@@ -324,6 +324,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     layoutProps: layout,
     openShop: (tab) => openShop(ctx, tab),
     giveTreat: (kind) => void giveTreat(ctx, viewOf(sheetSlot), kind),
+    treatSlot: () => viewOf(sheetSlot).slot,
     view: () => view,
     photo: (v) => void takePhoto(v),
   };
@@ -1427,7 +1428,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       v.actor.perky = true;
       later(() => walkTo(v, DOOR[i % DOOR.length], { kind: 'hold', pose: 'beg' }, true), i * 220);
     });
-    while (vs.some((v) => (v.actor.act as Act).kind !== 'hold' || (v.actor.act as { pose?: string }).pose !== 'beg')) await wait(50);
+    // 마중 중에 밥·물을 주면 그 고양이는 그릇으로 가 'beg' 가 되지 않는다 → 6초까지만 기다린다
+    const until = performance.now() + 6000;
+    while (performance.now() < until && vs.some((v) => (v.actor.act as Act).kind !== 'hold' || (v.actor.act as { pose?: string }).pose !== 'beg')) await wait(50);
     for (const v of vs) {
       const a = v.actor;
       a.perky = false;

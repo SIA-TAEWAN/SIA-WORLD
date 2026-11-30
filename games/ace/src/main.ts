@@ -145,20 +145,21 @@ async function syncState() {
 }
 
 /** 아케이드 스테이지 클리어를 서버에 (통신 오류면 두 번 더 · 서버는 놓친 앞 스테이지도 받는다) */
-async function sendClear(id: string, n: number) {
+async function sendClear(id: string, n: number): Promise<boolean> {
   for (let i = 0; i < 3; i++) {
     try {
       const r = await api.clear(id, n);
       progress.cleared = Math.max(progress.cleared, r.cleared);
       if (r.cleared >= LAST_STAGE) progress.allClear = true;
       saveProgress(progress);
-      return;
+      return true;
     } catch (e) {
-      if (i > 0 && e instanceof ApiError && e.message === 'bad stage') { await syncState().catch(() => {}); return; }
-      if (e instanceof ApiError || i === 2) { toast('스테이지 기록을 보내지 못했어요 · ' + reasonText(e)); return; }
+      if (i > 0 && e instanceof ApiError && e.message === 'bad stage') { await syncState().catch(() => {}); return true; }
+      if (e instanceof ApiError || i === 2) { toast('스테이지 기록을 보내지 못했어요 · ' + reasonText(e)); return false; }
       await new Promise(r => setTimeout(r, 1500));
     }
   }
+  return false;
 }
 
 /** 이 판의 격추 · 시간을 모은다 (아케이드는 스테이지마다 Sim 을 새로 만들어서) */
@@ -395,7 +396,7 @@ function startStage(n: number, fresh: boolean, carry?: ReturnType<Sim['carry']>)
     if (ALL && at > 0) scene.sim.skipTo(at);
     if (ALL && pw >= 1 && pw <= 4) scene.sim.power = pw;
     scene.setPaused(false);
-    if (document.hidden) pause();
+    if (document.hidden || !document.hasFocus()) pause();
     cutin(`<b>스테이지 ${n}</b><small>${st.name}</small>`, 'stage', 2200);
   };
 }
@@ -410,7 +411,7 @@ function startScript(st: StageDef, lives: number) {
     const pw = Number(params.get('power'));
     if (ALL && pw >= 1 && pw <= 4) scene.sim.power = pw;
     scene.setPaused(false);
-    if (document.hidden) pause();
+    if (document.hidden || !document.hasFocus()) pause();
     cutin(`<b>${st.name}</b><small>${run.mode === 'rush' ? `보스 ${RUSH.length}마리를 가장 빨리` : '얼마나 버틸 수 있을까?'}</small>`, 'stage', 2200);
   };
 }
@@ -562,11 +563,11 @@ function clear(sim: Sim) {
   const unlocked = arcade && !ALL ? recordClear(progress, n) : null;
   if (!arcade) progress.practice[n] = Math.max(progress.practice[n] ?? 0, t.total);
   saveProgress(progress);
-  let clearSent: Promise<void> = Promise.resolve();
+  let clearSent: Promise<boolean> = Promise.resolve(true);
   if (arcade && run.id) {
     const id = run.id;
     const snap = last ? finishSnapshot(sim, true) : null;
-    clearSent = sendClear(id, n).then(() => { if (snap) void postFinish(snap); });
+    clearSent = sendClear(id, n).then(ok => { if (snap) void postFinish(snap); return ok; });
     if (!last) addRunTotals(sim);
   }
   const u = unlocked ? SHIPS[unlocked] : null;
@@ -583,7 +584,12 @@ function clear(sim: Sim) {
     el.querySelector('#again')?.addEventListener('click', () => (arcade ? showTitle() : startStage(n, true)));
     // 스테이지를 깬 뒤 끝내면 그 점수로 판을 마친다 (이미 더한 이 스테이지 격추·시간은 빼고 보냄)
     // 클리어 알림이 먼저 서버에 닿은 뒤에 끝을 보낸다 (그래야 방금 연 기체가 남는다)
-    el.querySelector('#toTitle')?.addEventListener('click', () => { const snap = finishSnapshot(sim, false, false); void clearSent.then(() => postFinish(snap)); showTitle(); });
+    el.querySelector('#toTitle')?.addEventListener('click', () => {
+      const snap = finishSnapshot(sim, false, false), id = snap?.id;
+      // 클리어 알림이 끝내 실패했으면 끝내기 전에 한 번 더 (기체 해금이 서버에 남게)
+      void clearSent.then(async ok => { if (!ok && id) await sendClear(id, n); await postFinish(snap); });
+      showTitle();
+    });
     el.querySelector('#toMap')?.addEventListener('click', () => { showTitle(); run.mode = 'practice'; showPractice(); });
     countUp(el, t.total, v => v.toLocaleString());
   });
@@ -615,7 +621,7 @@ function onEvent(e: SimEvent) {
     case 'kill': sfx(e.kind === 'small' ? 'survPop' : 'tankBoom', e.kind === 'small' ? { volume: 0.6 } : undefined); break;
     case 'hit': sfx('survHurt'); break;
     case 'shield': sfx('tankHeal'); break;
-    case 'bomb': sfx('tankBigBoom'); break;
+    case 'bomb': sfx('tankBigBoom'); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
     case 'boom': sfx('tankBoom', { volume: 0.6 }); break;
     case 'charge': sfx(e.kind === 'laser' ? 'tankLaser' : 'tankBoom', { rate: 1 + e.cells * 0.1 }); break;
     case 'pick': sfx(e.kind === 'C' ? 'coin' : 'survLevel'); break;
@@ -630,7 +636,6 @@ function onEvent(e: SimEvent) {
       break;
     case 'flee': if (!e.mid) bgm('main'); cutin(`<b>${e.mid ? '도망갔어요' : '보스가 도망갔어요'}</b><small>제한 시간이 지났어요</small>`); break;
     case 'bossDown': sfx('survBossDown'); if (!e.mid) { cutin('<b>격파!</b>', 'win', 1600); if (run.mode !== 'rush') bgm('main'); } break;
-    case 'bomb': if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
     case 'coinLost': $('coinChip').classList.remove('lost'); void $('coinChip').offsetWidth; $('coinChip').classList.add('lost'); break;
   }
 }

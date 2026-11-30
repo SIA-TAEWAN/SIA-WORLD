@@ -252,7 +252,9 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
         if (!error || error.code === 'P0001') break;
       }
       console.warn('[시아레이스] 기록을 서버에 올리지 못했어요', error?.message);
-      return { ...saveLocalBest(uid, ms), locked: isLockedError(error?.message), late: /bad time/.test(error?.message ?? '') };
+      // 서버가 받지 않은 기록은 기기 최고 기록에도 넣지 않는다 (축하도 띄우지 않는다)
+      const old = readLocalBest(uid);
+      return { saved: false, bestMs: old === null ? ms : Math.min(old, ms), improved: false, locked: isLockedError(error?.message), late: /bad time/.test(error?.message ?? '') };
     },
     async myBest() {
       const { data, error } = await sb.from('race_records').select('best_ms').eq('user_id', uid).maybeSingle();

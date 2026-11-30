@@ -218,8 +218,14 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     if (!p || t.mySeat === null) return;
     const mine = p.seats.find((s) => s.seat === t.mySeat);
     if (p.phase === 'choose') {
-      if (!mine || mine.chosen || !t.priv?.choices.length) {
+      if (!mine || mine.chosen) {
         el.innerHTML = '<p class="msg">다른 사람이 카드를 고르는 중…</p>';
+        discard = null;
+        return;
+      }
+      // 내 패가 아직 안 왔다 (공개 상태가 먼저 도착)
+      if (!t.priv?.choices.length) {
+        el.innerHTML = '<p class="msg">카드를 나누는 중…</p>';
         discard = null;
         return;
       }

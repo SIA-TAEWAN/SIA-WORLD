@@ -7,7 +7,7 @@
 /* 색·글꼴은 shared/theme.css 의 값 (보드 바닥 = --pang-board) */
 :root{--board:var(--pang-board);color-scheme:light}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;min-height:100%}
+html,body{margin:0;min-height:100%;overscroll-behavior-y:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 button{font:inherit;color:inherit}
 #app{max-width:480px;margin:0 auto;padding:10px 12px 28px;padding-top:max(10px,env(safe-area-inset-top))}

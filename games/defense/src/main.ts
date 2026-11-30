@@ -94,6 +94,8 @@ async function openGame(setup: GameSetup) {
   const online = !!api && !setup.offline;
   // 조금 오래 걸리면 기다리는 중이라고 알려 준다
   const slow = setTimeout(() => toast('출전 준비 중…', 4000), 600);
+  // 기다리는 사이 다른 화면으로 갔으면 판을 열지 않는다 (늦게 온 답이 그 화면을 덮지 않게)
+  const at = app.firstElementChild;
   try {
     // 오늘의 고개: 시작할 때 날짜를 다시 받는다. 못 받으면 시작하지 않고, 화면의 날짜와 다르면 새 날짜로 다시 그린다 (그 판은 시작하지 않는다)
     if (setup.daily && online) {
@@ -127,6 +129,7 @@ async function openGame(setup: GameSetup) {
       return;
     }
     clearTimeout(slow);
+    if (app.firstElementChild !== at) return;
     if (document.querySelector('.toast')?.textContent === '출전 준비 중…') document.querySelector('.toast')?.remove();
     // 개발용 설정(?seed= · ?lv= · ?upg=)은 메뉴에서 시작한 판에도 그대로 적용한다
     m.showGame(

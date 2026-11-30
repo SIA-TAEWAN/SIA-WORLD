@@ -7,11 +7,14 @@ import { SHIPS, SHIP_ORDER } from '../src/data/ships';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SQL = readFileSync(ROOT + 'supabase/migrations/121_ace.sql', 'utf8');
+// 121 뒤에 다시 정의한 파일 (마지막 정의가 이긴다)
+const LATER = ['124_review_1127d_sql.sql'].map(f => readFileSync(ROOT + 'supabase/migrations/' + f, 'utf8'));
+const last = (fn: string) => [...LATER].reverse().find(t => t.includes(`function public.${fn}(`)) ?? SQL;
 const CHARS = readFileSync(ROOT + 'shared/characters.js', 'utf8');
 
 describe('121_ace.sql 과 같은 규칙', () => {
   it('_ace_const = LIMITS', () => {
-    const m = SQL.match(/_ace_const\(\)[\s\S]*?select '(\{[^']+\})'::jsonb/);
+    const m = last('_ace_const').match(/_ace_const\(\)[\s\S]*?select '(\{[^']+\})'::jsonb/);
     expect(m).toBeTruthy();
     expect(JSON.parse(m![1])).toEqual(LIMITS);
   });
@@ -40,9 +43,9 @@ describe('121_ace.sql 과 같은 규칙', () => {
     expect(list(js)).toEqual(list(sql));
   });
 
-  it('점수 상한: 스테이지 12까지 = 12 × 60만 + 5만 × 78', () => {
-    expect(scoreCap(12)).toBe(12 * 600000 + 50000 * 78);
-    expect(scoreCap(1)).toBe(650000);
+  it('점수 상한: 스테이지 12까지 = 12 × 90만 + 5만 × 78', () => {
+    expect(scoreCap(12)).toBe(12 * 900000 + 50000 * 78);
+    expect(scoreCap(1)).toBe(950000);
   });
 });
 
