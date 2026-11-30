@@ -250,13 +250,22 @@ function renderLobby(sess: LobbySession) {
       prompt('이 링크를 복사해서 보내주세요', link);
     }
   });
-  $(root, '#create').addEventListener('click', async () => {
+  // 빠르게 두 번 누르면 방이 두 개 생겼다 (서버는 이미 방에 든 사람을 막지 않는다) — 답이 올 때까지 막는다
+  const createBtn = $(root, '#create') as HTMLButtonElement;
+  let creating = false;
+  createBtn.addEventListener('click', async () => {
+    if (creating) return;
+    creating = true;
+    createBtn.disabled = true;
     sfx.click();
     try {
       const r = await sess.createRoom(myPlayer());
       await enterRoom(r.id);
     } catch (e) {
       toast(friendly(e));
+    } finally {
+      creating = false;
+      if (createBtn.isConnected) createBtn.disabled = false;
     }
   });
 }

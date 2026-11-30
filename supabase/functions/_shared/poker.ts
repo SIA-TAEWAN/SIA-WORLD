@@ -139,6 +139,8 @@ export interface PokerState {
   events: GameEvent[];
   nextEventId: number;
   result: PokerSummary | null;
+  /** 카드 고르기 단계 마감 (ms) — 한 사람이 고를 때마다 남은 사람의 20초가 다시 시작되던 것을 막는다 */
+  chooseEndsAt?: number | null;
 }
 
 export interface PokerActionOption {
@@ -577,10 +579,22 @@ function aiBetPlan(pub: PokerPublic, priv: PokerPrivate | undefined, seat: numbe
 
 // ───────────────────────── 엔진 ─────────────────────────
 
+/** 카드 고르기 단계 시간 (runner 의 TURN_MS 와 같은 20초) */
+export const CHOOSE_MS = 20_000;
+
 export const poker: Engine<PokerState, PokerAction, PokerCarry, PokerPublic, PokerPrivate> = {
   game: 'poker',
   // 판 도중 나간 사람: 공짜면 체크, 아니면 다이 (고르기 단계는 정해진 자동 고르기). AI 가 그 사람 돈으로 계속 걸지 않는다
   leftUsesTimeout: true,
+
+  // 고르기 단계는 모두가 동시에 고른다: 단계가 시작될 때 한 번 마감을 찍고 그대로 쓴다 (베팅 단계는 보통 차례 시간)
+  stamp(s0: PokerState, now: number): PokerState {
+    if (s0.phase !== 'choose' || s0.chooseEndsAt) return s0;
+    return { ...s0, chooseEndsAt: now + CHOOSE_MS };
+  },
+  deadlineAt(s: PokerState): number | null | undefined {
+    return s.phase === 'choose' ? (s.chooseEndsAt ?? null) : undefined;
+  },
 
   newRound(input: RoundInput<PokerCarry>): PokerState {
     const { baseUnit, rng } = input;

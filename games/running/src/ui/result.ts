@@ -140,6 +140,12 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
       } else el.innerHTML = best === null ? '' : `<span class="soft">최고 ${formatTime(best)}초</span>`;
+      // 받았는지 모르는 경우: 오늘의 도전 기록(race_daily_submit 은 받은 판이 없으면 거절)으로 가린다
+      if (rec.saved && rec.unsure && race.dailySaved && !LOCAL_MODE) {
+        void race.dailySaved.then((day) => {
+          if (!day && el.isConnected) el.insertAdjacentHTML('beforeend', '<br/><span class="soft">서버에 기록을 올리지 못했어요</span>');
+        }).catch(() => undefined);
+      }
       if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달리는 도중 화면을 가리거나 다른 앱으로 가면 기록이 인정되지 않아요' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }

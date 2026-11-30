@@ -611,3 +611,20 @@ describe('사이드 팟', () => {
     }
   });
 });
+
+describe('고르기 단계 마감', () => {
+  it('단계가 시작될 때 한 번만 찍고, 한 사람이 골라도 다시 늘지 않는다 · 베팅 단계는 보통 차례 시간', () => {
+    let s = poker.stamp!(start([seat(0, 'human'), seat(1, 'human'), seat(2, 'human')]), 1000);
+    expect(poker.deadlineAt!(s)).toBe(1000 + 20_000);
+    const p = s.players[0].choices;
+    s = poker.apply(s, 0, { type: 'choose', discard: p[0], open: p[1] }, rng);
+    s = poker.stamp!(s, 15_000);
+    expect(poker.deadlineAt!(s)).toBe(21_000);
+    for (const seatNo of [1, 2]) {
+      const c = s.players[seatNo].choices;
+      s = poker.apply(s, seatNo, { type: 'choose', discard: c[0], open: c[1] }, rng);
+    }
+    expect(s.phase).not.toBe('choose');
+    expect(poker.deadlineAt!(poker.stamp!(s, 30_000))).toBeUndefined();
+  });
+});

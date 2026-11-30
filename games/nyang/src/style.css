@@ -608,5 +608,5 @@ button{font:inherit;color:inherit}
 .screen:has(#trayScene:not(.hidden)) .stage-ui{display:none}
 
 /* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
-.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none}
+.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:4} /* 벽 가구(z 3) 앞, 바닥 가구(z = 화면 y) 뒤 */
 .xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none}

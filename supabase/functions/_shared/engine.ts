@@ -87,8 +87,8 @@ export interface Engine<S, A, C = unknown, P = unknown, Q = unknown> {
   // ── 아래는 선택 (룰렛처럼 정해진 시간마다 저절로 넘어가는 게임) ──
   /** 단계 마감 시각을 상태에 찍는다 (이미 있으면 그대로) */
   stamp?(s: S, now: number): S;
-  /** 단계 마감 시각 (ms). 있으면 차례 제한 시간 대신 이 시각을 마감으로 쓴다 */
-  deadlineAt?(s: S): number | null;
+  /** 단계 마감 시각 (ms). 있으면 차례 제한 시간 대신 이 시각을 마감으로 쓴다 (undefined = 이 단계는 보통 차례 시간) */
+  deadlineAt?(s: S): number | null | undefined;
   /** 사람 차례가 없을 때 마감이 지나면 다음 단계로 (그때 자리에 앉은 사람 정보를 받는다) */
   tick?(s: S, rng: Rng, seats: SeatInfo[]): S;
   /** 참이면 마감을 기다리지 않고 바로 tick (예: 모두 결과를 확인했다) */

@@ -345,6 +345,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
   // ---------- 고양이가 가끔 따라온다: 화분 냄새 맡기 · 나비 쫓기 ----------
   let visitor: CatActor | null = null;
   let visitTimer = 0;
+  let visitSeq = 0;
   let alive = false;
   let raf = 0;
   const fly = el.querySelector<HTMLElement>('#vFly')!;
@@ -364,6 +365,10 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
   }
   async function catVisit() {
     if (!alive || visitor) return;
+    // 이 방문의 번호: 베란다를 나갔다 다시 들어오면 번호가 바뀌어 옛 방문은 그 자리에서 끝난다
+    //   (예전: leave 가 손님을 지운 뒤 enter 가 alive 를 되살려, 옛 방문이 지워진 고양이를 영영 기다리거나 새 나비를 옮겼다)
+    const my = visitSeq;
+    const live = () => alive && my === visitSeq;
     const c = ctx.cat(ctx.views[0].slot);
     const lv = ctx.levels(c.slot);
     if (lv.sick || ctx.views[0].scene) return;
@@ -373,12 +378,13 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
     a.floor = { ...f, scale: catScale(W, H) };
     const walk = async (to: { x: number; y: number }, speed = 150) => {
       a.act = { kind: 'walk', to, speed };
-      while (alive && a.act.kind === 'walk') await sleep(60);
+      while (live() && a.act.kind === 'walk') await sleep(60);
     };
     try {
       a.perky = true;
       a.say('냥?', 900);
       await walk({ x: 0.25 + Math.random() * 0.5, y: 0.25 });
+      if (!live()) return;
       a.perky = false;
       if (Math.random() < 0.55 && ctx.state().pots.length) {
         // 화분 냄새 맡기
@@ -386,32 +392,37 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
         a.act = { kind: 'hold', pose: 'loaf' };
         a.say('킁킁…', 1600);
         await sleep(2200);
+        if (!live()) return;
         a.act = { kind: 'hold', pose: 'sit' };
         a.say(['좋은 냄새다옹', '이건 뭐냥', '풀 냄새~'][Math.floor(Math.random() * 3)], 1600);
         await sleep(2400);
+        if (!live()) return;
       } else {
         // 나비 쫓기
         fly.classList.remove('hidden');
         a.say('!', 700);
-        for (let i = 0; i < 4 && alive; i++) {
+        for (let i = 0; i < 4 && live(); i++) {
           const to = { x: 0.1 + Math.random() * 0.8, y: Math.random() * 0.7 };
           const sp = { x: f.left + to.x * f.width, y: f.top + to.y * f.height - 70 - Math.random() * 40 };
           fly.style.transform = `translate(${sp.x}px, ${sp.y}px)`;
           a.wiggle = true;
           await sleep(500);
+          if (!live()) return;
           a.wiggle = false;
           await walk(to, 330);
           a.act = { kind: 'pose', pose: 'jump', until: performance.now() + 500 };
           sfx('nyangMeow', { rate: 1.5, volume: 0.4 });
           await sleep(650);
         }
+        if (!live()) return;
         fly.style.transform = `translate(${W + 40}px, ${-40}px)`;
         a.act = { kind: 'hold', pose: 'sit' };
         a.say('놓쳤다옹…', 1500);
         await sleep(1800);
+        if (!live()) return;
         fly.classList.add('hidden');
       }
-      await walk({ x: -0.2, y: 0.5 }, 170);
+      if (live()) await walk({ x: -0.2, y: 0.5 }, 170);
     } finally {
       a.el.remove();
       if (visitor === a) visitor = null;
@@ -439,6 +450,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
     leave() {
       shown = false;
       alive = false;
+      visitSeq++;
       cancelAnimationFrame(raf);
       clearTimeout(visitTimer);
       fly.classList.add('hidden');
