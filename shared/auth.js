@@ -2,6 +2,7 @@
 // 사용자에게는 아이디만 보이고, Supabase Auth에는 `<아이디>@sia-world.local` 이메일로 넣는다.
 import { supabase } from './supabase.js';
 import { gameForPath, loadGameOpen } from './games.js';
+import { applyNicknameBrand } from './brand.js';
 
 /** SIA WORLD 최상위 주소 (이 파일이 shared/ 안에 있으므로 한 단계 위) */
 export const ROOT = new URL('../', import.meta.url);
@@ -351,6 +352,8 @@ export async function getCurrentUser() {
   if (error) throw new AuthError(NET_ERROR);
   if (!p) return null;
   profileCache = { userId: uid, loginId: p.login_id, nickname: p.nickname, isAdmin: !!p.is_admin };
+  // 화면의 게임 이름을 닉네임 이름으로 (시아집사 → 얀별집사, brand.js)
+  applyNicknameBrand(p.nickname);
   // 동시 접속 확인을 시작한다 (다른 기기에서 로그인하면 여기는 로그아웃)
   void ensureSession();
   return profileCache;
