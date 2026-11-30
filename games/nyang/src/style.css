@@ -447,7 +447,7 @@ button{font:inherit;color:inherit}
 @keyframes peek{0%,88%,100%{transform:scaleY(1)}92%{transform:scaleY(.1)}}
 .furn.occupied .pic{animation:wobble 2.4s ease-in-out infinite;transform-origin:50% 100%}
 .furn.scratching .pic{animation:tap .4s infinite}
-.furn-desk .cup{left:58%;top:-14%}
+.furn-desk .cup{left:56%;top:auto;bottom:64%;width:20%}
 .furn-desk.knocked.flip .cup{transform:translate(-200%,340%) rotate(-100deg)}
 .room[data-time=night] .furn-moon_lamp .pic{filter:drop-shadow(0 0 14px #FFE066) drop-shadow(0 0 30px rgba(255,224,102,.6))}
 .room[data-time=night] .furn-moon_lamp{z-index:2100!important}
