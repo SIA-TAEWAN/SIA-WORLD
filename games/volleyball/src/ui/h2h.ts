@@ -7,7 +7,7 @@ import { esc, state } from './app';
  */
 export function h2hHtml(name: string, h: H2h): string {
   const v = h2hView(name, h);
-  return `<span class="h2h-nm">${esc(v.name)}</span><span class="h2h-rest">${v.particle} <b>${v.record}</b>${v.streak ? ` · <i class="${h.streakWon ? 'up' : 'down'}">${v.streak}</i>` : ''}</span>`;
+  return `<span class="h2h-nm" data-nobrand>${esc(v.name)}</span><span class="h2h-rest">${v.particle} <b>${v.record}</b>${v.streak ? ` · <i class="${h.streakWon ? 'up' : 'down'}">${v.streak}</i>` : ''}</span>`;
 }
 
 /** 그 줄을 비운다 (안 보인다) */

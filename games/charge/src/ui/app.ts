@@ -115,7 +115,7 @@ async function loadTops(region: number): Promise<StageTops | null> {
  */
 function topsParts(t: StageTop): { chips: string; mine: string } {
   const chips = t.top
-    .map((x) => `<em class="${x.me ? 'me' : ''}"><i>${MEDALS[x.place - 1]}</i><u>${esc(x.me ? '나' : x.nickname)}</u><var>${x.troops.toLocaleString()}</var></em>`)
+    .map((x) => `<em class="${x.me ? 'me' : ''}"><i>${MEDALS[x.place - 1]}</i><u data-nobrand>${esc(x.me ? '나' : x.nickname)}</u><var>${x.troops.toLocaleString()}</var></em>`)
     .join('');
   const mine = t.mine && t.mine.place > 3 ? `<strong>나 ${t.mine.place}위 ${t.mine.troops.toLocaleString()}</strong>` : '';
   return { chips: `<bdi class="tc">${chips}</bdi>`, mine };
@@ -510,7 +510,7 @@ async function loadDailyRank(day: string): Promise<DailyRanking | null> {
 
 const DAILY_TOP = 10;
 const dailyRowHtml = (place: number, name: string, meters: number, kills: number, isMe: boolean) =>
-  `<li class="${isMe ? 'me' : ''}"><i>${MEDALS[place - 1] ?? place}</i><u>${esc(name)}</u><var>${meters.toLocaleString()}m</var><small>처치 ${kills.toLocaleString()}</small></li>`;
+  `<li class="${isMe ? 'me' : ''}"><i>${MEDALS[place - 1] ?? place}</i><u data-nobrand>${esc(name)}</u><var>${meters.toLocaleString()}m</var><small>처치 ${kills.toLocaleString()}</small></li>`;
 
 function dailyRankHtml(r: DailyRanking): string {
   if (!r.top.length) return '<p class="soft center">아직 기록이 없어요. 첫 기록을 남겨 보세요!</p>';

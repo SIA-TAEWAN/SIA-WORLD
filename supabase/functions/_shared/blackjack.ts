@@ -576,6 +576,13 @@ export const blackjack: Engine<BjState, BjAction, BjCarry, BjPublic, BjPrivate> 
     // play 단계
     if (action.type === 'bet' || action.type === 'sitout') throw new EngineError('베팅 단계가 아닙니다');
     const turn = s.turn as { seat: number; hand: number };
+    // 지난 차례에 누른 버튼이면 할 수 없는 행동 안내보다 먼저 알린다
+    const hi = turn.hand;
+    const h = st.hands[hi];
+    const seen = action as { hand?: unknown; cards?: unknown };
+    if ((typeof seen.hand === 'number' && seen.hand !== hi) || (typeof seen.cards === 'number' && seen.cards !== h.cards.length)) {
+      throw new EngineError('이미 지난 차례예요');
+    }
     const legal = legalActions(s);
     if (!legal.includes(action.type)) {
       const msg: Record<BjPlayAction, string> = {
@@ -585,12 +592,6 @@ export const blackjack: Engine<BjState, BjAction, BjCarry, BjPublic, BjPrivate> 
         split: '스플릿할 수 없습니다 (같은 점수의 첫 두 장, 한 번만, 금액이 충분해야 함)',
       };
       throw new EngineError(msg[action.type] ?? '알 수 없는 행동이에요');
-    }
-    const hi = turn.hand;
-    const h = st.hands[hi];
-    const seen = action as { hand?: unknown; cards?: unknown };
-    if ((typeof seen.hand === 'number' && seen.hand !== hi) || (typeof seen.cards === 'number' && seen.cards !== h.cards.length)) {
-      throw new EngineError('이미 지난 차례예요');
     }
     switch (action.type) {
       case 'hit': {

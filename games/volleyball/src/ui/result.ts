@@ -30,7 +30,7 @@ export function showResult(result: MatchResult) {
     const ai = reason === 'leave' && leaver === s && !iLeft;
     const w = iLeft ? s !== me : s === winner;
     return `<div class="vs-side s${s} ${w ? 'win' : ''}"><div class="emo-say" id="say${s}"></div><img class="av" src="${zodiacFaceUrl(f.char)}" alt="" />
-      <span class="nm">${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${w ? '승' : '패'}</span></div>`;
+      <span class="nm" data-nobrand>${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${w ? '승' : '패'}</span></div>`;
   };
   const note = !online
     ? 'AI 대전은 도중에 나가면 패배로 기록돼요'

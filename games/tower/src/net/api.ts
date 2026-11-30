@@ -41,6 +41,8 @@ export interface TowerApi {
   pending(): number;
   /** 못 보낸 저장 다시 보내기 → 남은 수 */
   resend(): Promise<number>;
+  /** 마지막 보내기가 'old save' 로 끝났는가 (다른 기기가 더 진행함) — 읽으면 지운다 */
+  takeStale(): boolean;
 }
 
 export interface Store {
@@ -135,6 +137,7 @@ export function createLocalApi(store: Store, key = 'siatower:local'): TowerApi {
     },
     pending: () => 0,
     resend: async () => 0,
+    takeStale: () => false,
   };
 }
 
@@ -227,6 +230,9 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
 
   /** 보관한 저장을 차례대로 보낸다 (층 건너뛰기 확인 때문에 순서가 중요하다). 보낸 것의 답은 done 에 */
   const done = new Map<string, SaveResult | ApiError>();
+  /** 맨 뒤의 '그냥 저장' 이 새 저장으로 바뀌었으면 옛 id → 새 id (밀려난 쪽도 새 저장의 답을 받는다) */
+  const replaced = new Map<string, string>();
+  let stale = false;
   let flushing: Promise<void> | null = null;
   const flush = () => {
     flushing ??= (async () => {
@@ -245,6 +251,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
           if (err.message === 'need login') break;
           if (err.message === 'old save') {
             // 다른 곳(탭·기기)에서 더 진행했다 → 이 기기의 못 보낸 저장은 모두 옛것이다. 다 버린다 (화면은 state() 로 다시 불러온다)
+            stale = true;
             for (const p of readPending()) done.set(p.id, err);
             writePending([]);
             break;
@@ -305,15 +312,23 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     async save(data, cleared = null) {
       const list = readPending();
       // 층을 깬 저장이 아니면 바로 앞의 '그냥 저장' 을 덮어쓴다 (보낼 것을 줄인다. 보내는 중일 수 있는 맨 앞 것은 두고)
-      if (list.length > 1 && list[list.length - 1].cleared == null && cleared == null) list.pop();
       const id = `${Date.now().toString(36)}-${seq++}`;
+      if (list.length > 1 && list[list.length - 1].cleared == null && cleared == null) replaced.set(list.pop()!.id, id);
       list.push({ id, data: JSON.parse(JSON.stringify(data)), cleared: cleared ?? null, at: Date.now() });
       writePending(list);
       // 다른 저장을 보내는 중이면 그것이 끝난 뒤 한 번 더 (내 것까지 보내지게)
       if (flushing) await flushing.catch(() => null);
       await flush().catch(() => null);
-      const r = done.get(id);
-      done.delete(id);
+      // 내 저장이 뒤 저장으로 바뀌었으면 그 답을 받는다 (내 내용도 담겨 들어갔다)
+      let key = id;
+      while (replaced.has(key)) key = replaced.get(key)!;
+      if (key !== id) {
+        if (flushing) await flushing.catch(() => null);
+        if (!done.has(key) && readPending().some((x) => x.id === key)) await flush().catch(() => null);
+        replaced.delete(id);
+      }
+      const r = done.get(key);
+      if (key === id) done.delete(id);
       if (r instanceof ApiError) throw r;
       return r ?? null;
     },
@@ -321,6 +336,11 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     async resend() {
       await flush().catch(() => null);
       return readPending().length;
+    },
+    takeStale() {
+      const s = stale;
+      stale = false;
+      return s;
     },
   };
 }
