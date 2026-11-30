@@ -76,7 +76,12 @@
     .top .logo { font-size: 30px; margin: 0; flex: 1; white-space: nowrap; font-weight: normal; color: var(--primary);
       -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline); }
     .top .logo b { color: var(--white); font-weight: inherit; }
-    .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white); padding: 5px 12px; border-radius: var(--radius-item); }
+    .top .me { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--pill); color: var(--white); padding: 5px 12px; border-radius: var(--radius-item); border: 0; font-family: inherit; cursor: pointer; }
+    .top .me::after { content: ' ✏️'; font-size: 13px; }
+    .nick-box .field { margin-top: 4px; }
+    .nick-box .nick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .nick-box .nick-btns .btn { margin-top: 0; }
+    .nick-box .nick-btns .btn.primary { background: var(--primary-gradient); }
     .small { width: auto; display: inline-block; margin: 0; padding: 5px 12px; font-size: 15px; border-radius: var(--radius-item);
       background: var(--white); color: var(--ink); box-shadow: 0 3px 0 var(--outline); }
     .small:active:not(:disabled) { box-shadow: 0 1px 0 var(--outline); }
@@ -309,7 +314,7 @@
   <div id="lobby-view" class="hidden">
     <header class="top">
       <h1 class="logo">SIA <b>WORLD</b></h1>
-      <span class="me" id="me"></span>
+      <button type="button" class="me" id="me" title="닉네임 바꾸기" aria-label="닉네임 바꾸기"></button>
       <button class="btn small" id="logout">로그아웃</button>
     </header>
     <main class="lobby">
@@ -363,6 +368,20 @@
     </main>
   </div>
 
+  <!-- 내 닉네임을 누르면: 닉네임 바꾸기 (127 set_nickname) -->
+  <div class="who-dim hidden" id="nick-dim">
+    <form class="who-box nick-box" role="dialog" aria-modal="true" aria-labelledby="nick-title" id="nick-form" novalidate>
+      <h2 id="nick-title">✏️ 닉네임 바꾸기</h2>
+      <p class="sub">게임 이름도 새 닉네임으로 보여요 (예: ○○집사)</p>
+      <label class="field" data-f="newnick"><span>새 닉네임 (한글·영문·숫자 2~8자)</span>
+        <input id="nick-input" maxlength="8" autocomplete="nickname" /><p class="msg"></p></label>
+      <div class="nick-btns">
+        <button type="button" class="btn" id="nick-cancel">취소</button>
+        <button type="submit" class="btn primary" id="nick-save">바꾸기</button>
+      </div>
+    </form>
+  </div>
+
   <!-- 게임 카드의 접속 인원을 누르면: 그 게임에 지금 있는 사람 -->
   <div class="who-dim hidden" id="who-dim">
     <div class="who-box" role="dialog" aria-modal="true" aria-labelledby="who-title">
@@ -378,6 +397,7 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
+      changeNickname,
     } from './shared/auth.js';
     import { GAMES, loadGameOpen, setGameOpen } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
@@ -514,6 +534,56 @@
     }
     $('#who-close').addEventListener('click', closeWho);
     $('#who-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWho(); });
+
+    // ---------- 닉네임 바꾸기 (내 닉네임 알약을 누르면) ----------
+    const nickField = () => document.querySelector('#nick-form [data-f="newnick"]');
+    function setNickMsg(text, ok = false) {
+      const el = nickField();
+      el.classList.toggle('bad', !!text && !ok);
+      const m = el.querySelector('.msg');
+      m.textContent = text || '';
+      m.classList.toggle('ok', ok);
+    }
+    let nickBusy = false;
+    function openNick() {
+      if (!lobbyUser) return;
+      $('#nick-input').value = lobbyUser.nickname;
+      setNickMsg('');
+      $('#nick-save').disabled = false;
+      $('#nick-dim').classList.remove('hidden');
+      $('#nick-input').focus();
+      $('#nick-input').select();
+    }
+    function closeNick() {
+      if (nickBusy) return;
+      $('#nick-dim').classList.add('hidden');
+      $('#me').focus();
+    }
+    $('#me').addEventListener('click', openNick);
+    $('#nick-cancel').addEventListener('click', closeNick);
+    $('#nick-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeNick(); });
+    $('#nick-dim').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNick(); });
+    $('#nick-input').addEventListener('input', () => setNickMsg(''));
+    $('#nick-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (nickBusy || !lobbyUser) return;
+      const v = $('#nick-input').value.trim();
+      if (v === lobbyUser.nickname) return closeNick();
+      const prob = nicknameProblem(v);
+      if (prob) return setNickMsg(prob);
+      nickBusy = true;
+      $('#nick-save').disabled = true;
+      try {
+        await changeNickname(v);
+        setNickMsg('닉네임을 바꿨어요', true);
+        // 화면의 게임 이름 · 접속 중 표시까지 새 닉네임으로: 로비를 다시 연다
+        setTimeout(() => location.reload(), 600);
+      } catch (err) {
+        nickBusy = false;
+        $('#nick-save').disabled = false;
+        setNickMsg(err instanceof AuthError ? err.message : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
+      }
+    });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWho(); });
     function paintWorld() {
       paintCounts();

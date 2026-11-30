@@ -98,7 +98,7 @@ export const TWELVE_MODES = [
 /** 시아열두길 지형 이름 (games/twelve/src/data/regions.ts 의 REGION_TABLE 과 같은 순서) */
 export const TWELVE_REGIONS = ['쥐의 들판', '소의 논밭', '호랑이 고개', '토끼의 달동산', '용의 연못', '뱀의 늪', '말의 성문', '양의 뜰', '원숭이의 누각', '닭의 새벽길', '개의 삼도천', '돼지의 염라전'];
 /** 시아의탑: 오른 최고 층 → 레벨 → 먼저 달성한 순 (104_tower.sql 의 tower_ranking). 1층이라도 깬 사람만 */
-const TOWER_INFO = { label: '🗼 시아의탑', note: '오른 최고 층 순 (같으면 레벨이 높은 사람, 그다음 먼저 달성한 사람이 위)' };
+const TOWER_INFO = { label: '🗼 탑', note: '오른 최고 층 순 (같으면 레벨이 높은 사람, 그다음 먼저 달성한 사람이 위)' };
 /**
  * 시아카드배틀: 오늘의 도전 점수(daily_ranking 'card') · 끝없는 모드 최고 칸(112_card.sql 의 card_endless_ranking) 두 가지.
  * 고르기 줄은 디펜스·돌격대·핑거와 같이 쓰고, 첫 단추를 '끝없는 모드'로 바꿔 쓴다 (두 번째 단추는 숨김). 처음 열리는 것은 오늘의 도전
@@ -106,12 +106,12 @@ const TOWER_INFO = { label: '🗼 시아의탑', note: '오른 최고 층 순 (�
 const CARD_INFO = { label: '🃏 카드배틀', note: '끝없는 모드 · 올라간 최고 칸 순 (같으면 먼저 달성한 사람이 위)' };
 export const CARD_MODES = [{ id: 'endless', name: '끝없는 모드' }];
 /** 시아팡팡: 모은 별 → 깬 스테이지 수 → 먼저 달성한 순 (111_pang.sql 의 pang_ranking). 별을 하나라도 모은 사람만 */
-const PANG_INFO = { label: '💖 시아팡팡', note: '모은 별 순 (같으면 깬 스테이지 수, 그다음 먼저 달성한 사람이 위)' };
+const PANG_INFO = { label: '💖 팡팡', note: '모은 별 순 (같으면 깬 스테이지 수, 그다음 먼저 달성한 사람이 위)' };
 /**
  * 시아에이스: 모드마다 따로 (121_ace.sql 의 ace_ranking). 아케이드는 난이도별 점수(이어하기 전 점수만),
  * 보스 러시는 12마리를 다 깬 시간이 짧은 순, 끝없는 모드는 버틴 시간이 긴 순. 고르기 줄은 이 탭에만 (.amodes)
  */
-const ACE_INFO = { label: '✈️ 시아에이스', note: '같으면 먼저 달성한 사람이 위' };
+const ACE_INFO = { label: '✈️ 에이스', note: '같으면 먼저 달성한 사람이 위' };
 export const ACE_MODES = [
   { id: 'arcade_normal', name: '아케이드 보통', note: '아케이드 보통 · 점수 순 (이어하기 전 점수)' },
   { id: 'arcade_easy', name: '쉬움', note: '아케이드 쉬움 · 점수 순 (이어하기 전 점수)' },
@@ -120,11 +120,11 @@ export const ACE_MODES = [
   { id: 'endless', name: '끝없는', note: '끝없는 모드 · 버틴 시간이 긴 순' },
 ];
 /** 시아블록: 각자 최고 점수 → 먼저 달성한 순 (122_block.sql 의 block_ranking). 이번 주(월요일 시작) 랭킹은 block_weekly_ranking */
-const BLOCK_INFO = { label: '🧩 시아블록', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
+const BLOCK_INFO = { label: '🧩 블록', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 const BLOCK_WEEKLY_NOTE = '이번 주(월~일) 최고 점수 순 (같으면 먼저 세운 사람이 위)';
 export const BLOCK_MODES = [{ id: 'all', name: '전체' }, { id: 'weekly', name: '이번 주' }];
 /** 시아집사 집사 랭킹: 고양이들의 친밀도 합 → 돌본 날 수 → 먼저 달성한 순 (123_nyang.sql 의 nyang_ranking). 친밀도는 마지막으로 들른 때까지 */
-const NYANG_INFO = { label: '🐱 시아집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
+const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
 /**
