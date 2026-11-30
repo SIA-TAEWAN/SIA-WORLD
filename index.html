@@ -141,6 +141,9 @@
     .game-card.closed img { filter: grayscale(.8); opacity: .7; }
     .game-card .tag { position: absolute; top: 10px; left: 10px; padding: 2px 12px; border-radius: var(--radius-pill);
       border: var(--line-thin) solid var(--outline); background: var(--pink); color: var(--white); font-size: 14px; }
+    .game-card .tag.new { box-shadow: 0 2px 0 var(--outline); animation: new-bob 1.6s ease-in-out infinite; }
+    @keyframes new-bob { 50% { transform: translateY(-3px); } }
+    @media (prefers-reduced-motion: reduce) { .game-card .tag.new { animation: none; } }
     .admin-box { margin-top: 24px; padding: 14px 16px; background: var(--panel); border: var(--line) solid var(--outline);
       border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
     .admin-box h2 { margin: 0 0 4px; font-size: var(--fs-panel); font-weight: normal; }
@@ -689,10 +692,57 @@
           .sort((a, b) => seen.get(b.id).n - seen.get(a.id).n || seen.get(b.id).at - seen.get(a.id).at)
           .map((g) => g.id);
         localStorage.setItem(ORDER_KEY + userId, JSON.stringify(ids));
+        // 새 게임 표시는 지금 바로 고친다 (순서는 다음에 로비를 열 때)
+        const before = newKey();
+        ids.forEach((id) => seenGames.add(id));
+        seenKnown = true;
+        writeSeen(userId);
+        if (lobbyUser?.userId === userId && newKey() !== before) renderGames(lobbyUser);
       } catch {
         /* 못 받아 오거나 못 적으면 지금 순서 그대로 */
       }
     }
+    // ---------- NEW: 한 번도 들어간 적 없는 게임 ----------
+    // 들어간 게임 = 서버 접속 이력(my_game_visits) + 이 브라우저에서 누른 게임. 이 브라우저에 아무 기록이 없으면
+    // 서버 응답이 올 때까지 NEW 를 띄우지 않는다 (처음 온 기기에서 모든 게임에 NEW 가 번쩍이지 않게)
+    const SEEN_KEY = 'sia-world-game-seen:';
+    let seenGames = new Set();
+    let seenKnown = false;
+    function readSeen(userId) {
+      seenGames = new Set();
+      seenKnown = false;
+      try {
+        const order = localStorage.getItem(ORDER_KEY + userId);
+        const seen = localStorage.getItem(SEEN_KEY + userId);
+        for (const raw of [order, seen]) {
+          if (raw == null) continue;
+          seenKnown = true;
+          const v = JSON.parse(raw);
+          if (Array.isArray(v)) v.forEach((x) => typeof x === 'string' && seenGames.add(x));
+        }
+      } catch {
+        /* 못 읽으면 서버 응답을 기다린다 */
+      }
+    }
+    function writeSeen(userId) {
+      try { localStorage.setItem(SEEN_KEY + userId, JSON.stringify([...seenGames])); } catch { /* 못 적어도 이번 화면은 그대로 */ }
+    }
+    /** 열린 게임 중 한 번도 들어간 적 없는 게임 */
+    const isNew = (g) => seenKnown && !!gameOpen[g.id] && !seenGames.has(g.id);
+    const newKey = () => GAMES.filter(isNew).map((g) => g.id).join(',');
+    /** 게임 카드를 누르면 바로 들어간 게임으로 친다 */
+    function markSeen(ids) {
+      if (!lobbyUser) return;
+      ids.forEach((id) => seenGames.add(id));
+      writeSeen(lobbyUser.userId);
+    }
+    function newTag() {
+      const tag = document.createElement('span');
+      tag.className = 'tag new'; tag.textContent = 'NEW';
+      return tag;
+    }
+    /** NEW 인 것을 앞으로 (그 밖의 순서는 그대로) */
+    const newFirst = (list, fresh) => [...list.filter(fresh), ...list.filter((x) => !fresh(x))];
 
     /** 오픈 여부를 바꾼 횟수 (늦게 온 예전 응답으로 화면을 덮지 않게) */
     let openSeq = 0;
@@ -711,6 +761,7 @@
       a.className = 'game-card' + (games.some((g) => gameOpen[g.id]) ? '' : ' closed');
       a.href = one ? games[0].path : `#g=${c.id}`;
       a.dataset.group = c.id;
+      if (one) a.addEventListener('click', () => markSeen([games[0].id]));
       const pics = games.slice(0, 4);
       const collage = document.createElement('div');
       collage.className = `collage n${pics.length}`;
@@ -734,6 +785,8 @@
         const tag = document.createElement('span');
         tag.className = 'tag'; tag.textContent = '닫힘';
         a.append(tag);
+      } else if (games.some(isNew)) {
+        a.append(newTag());
       }
       // 묶음 안 게임에 지금 있는 사람 수 합 (누르는 버튼이 아니라 표시만)
       const here = document.createElement('span');
@@ -747,12 +800,14 @@
     function renderGames(user) {
       const shown = orderedGames().filter((g) => gameOpen[g.id] || user.isAdmin);
       const rank = new Map(shown.map((g, i) => [g.id, i]));
+      const best = (games) => Math.min(...games.map((g) => rank.get(g.id)));
       // 묶음 순서: 그 묶음에서 내가 가장 많이 들어간 게임의 순서
-      const groups = GROUPS.map((c) => ({ c, games: shown.filter((g) => c.games.includes(g.id)) }))
+      // NEW 가 있는 묶음 · 게임이 맨 앞
+      const groups = newFirst(GROUPS.map((c) => ({ c, games: newFirst(shown.filter((g) => c.games.includes(g.id)), isNew) }))
         .filter((x) => x.games.length > 0)
-        .sort((a, b) => rank.get(a.games[0].id) - rank.get(b.games[0].id));
+        .sort((a, b) => best(a.games) - best(b.games)), (x) => x.games.some(isNew));
       // 어느 묶음에도 없는 게임은 묶음 카드 뒤에 그대로 (새 게임을 GROUPS 에 넣기 전에도 보이게)
-      const loose = shown.filter((g) => !groupOf(g.id));
+      const loose = newFirst(shown.filter((g) => !groupOf(g.id)), isNew);
       const open = groupFromHash();
       const inGroup = open ? groups.find((x) => x.c === open && x.games.length > 1) : null;
       $('#group-back').classList.toggle('hidden', !inGroup);
@@ -764,6 +819,7 @@
           const a = document.createElement('a');
           a.className = 'game-card' + (gameOpen[g.id] ? '' : ' closed');
           a.href = g.path;
+          a.addEventListener('click', () => markSeen([g.id]));
           const img = document.createElement('img');
           img.src = g.image; img.alt = ''; img.loading = 'lazy';
           const info = document.createElement('div');
@@ -776,6 +832,8 @@
             const tag = document.createElement('span');
             tag.className = 'tag'; tag.textContent = '닫힘';
             a.append(tag);
+          } else if (isNew(g)) {
+            a.append(newTag());
           }
           // 지금 들어와 있는 사람 수 (게임마다 최대 30명). 누르면 그 게임에 있는 사람 목록
           const here = document.createElement('button');
@@ -856,6 +914,7 @@
       $('#me').textContent = `${user.nickname}님`;
       $('#admin-err').textContent = '';
       gameOrder = readGameOrder(user.userId);
+      readSeen(user.userId);
       void rememberGameOrder(user.userId);
       renderGames(user);
       show('lobby-view');
