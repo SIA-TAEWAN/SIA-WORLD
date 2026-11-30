@@ -3,6 +3,7 @@ import { getApi } from './net/api';
 import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { startApp } from './ui/app.js';
+import { applySavedTheme, applyTheme } from './ui/theme-shop.js';
 
 const boot = document.getElementById('boot')!;
 function message(html: string) {
@@ -10,6 +11,8 @@ function message(html: string) {
   document.getElementById('main')!.classList.add('hidden');
   boot.innerHTML = html;
 }
+
+applySavedTheme();
 
 async function start() {
   let user: WorldUser | null = null;
@@ -28,7 +31,9 @@ async function start() {
       }
     }
     const api = await getApi(LOCAL_MODE);
-    const state = await api.state();
+    // 테마는 꾸미기라서 불러오지 못해도 지난번 테마(없으면 기본)로 계속
+    const [state, themes] = await Promise.all([api.state(), api.themes().catch(() => null)]);
+    if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
