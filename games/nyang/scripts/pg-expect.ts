@@ -11,6 +11,7 @@ import {
   cloneState, type NyangState,
 } from '../src/game/rules';
 import { FURNITURE, POSE_IDS, SHOP, SELL, STYLES } from '../src/data/balance';
+import { givePraise, homeOf, inboxOf, seenAfter, type PraiseRec } from '../src/game/visit';
 
 const H = 3600;
 let t = 1767193200 + 330 * 86400 + 9 * H;
@@ -331,4 +332,76 @@ t += 2 * H;
 run('state', [false], () => visit(s, false, t));
 // 마지막: 집사 랭킹 줄 (친밀도 합 · 고양이 수 · 돌본 날 수 · 달성 시각)
 steps.push({ op: 'rank', t, args: [], out: { love: loveSum(s), cats: s.cats.length, careDays: s.profile.careDays, at: loveT } });
+
+// ---------- 이웃집 구경 · 칭찬 (135) ----------
+// 사람은 글자로: a = nyang1(고양이 없음 · 집 없음), b = nyang2(위에서 돌본 집 s), c ~ g = nyang3 ~ nyang7 (한 마리씩 입양, 배치 저장 안 함)
+// pg-check 가 글자를 실제 id 로 바꾸고, 서버 답의 id 를 다시 글자로 바꿔 맞춰 본다. 닉네임은 로그인 이름 (signUp)
+const homes: Record<string, NyangState | null> = { a: null, b: s };
+const NICK: Record<string, string> = { a: 'nyang1', b: 'nyang2', c: 'nyang3', d: 'nyang4', e: 'nyang5', f: 'nyang6', g: 'nyang7', z: '' };
+let plog: PraiseRec[] = [];
+const seenAt: Record<string, number | null> = { a: null, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0 };
+function vrun(op: string, args: unknown[], fn: () => Record<string, unknown>) {
+  try {
+    steps.push({ op, t, args, out: fn() });
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    steps.push({ op, t, args, out: { error: e.message } });
+  }
+}
+const homeV = (me: string, who: string) => homeOf(homes[who] ?? null, who, NICK[who], me, plog, t);
+const kits: [string, string, string][] = [['white', 'timid', '나비'], ['gray', 'calm', '회색이'], ['black', 'lazy', '까망'], ['choco', 'playful', '초코'], ['cream', 'glutton', '크림']];
+['c', 'd', 'e', 'f', 'g'].forEach((u, i) => {
+  const [col, per, nm] = kits[i];
+  homes[u] = adopt(newState(), col, per, nm, t).state;
+  steps.push({ op: 'v_adopt', t, args: [u, col, per, nm], out: {} });
+});
+vrun('v_visit', ['a', 'b'], () => ({ ...homeV('a', 'b') }));
+vrun('v_visit', ['b', 'a'], () => ({ ...homeV('b', 'a') }));
+vrun('v_visit', ['a', 'c'], () => ({ ...homeV('a', 'c') }));
+vrun('v_visit', ['b', 'b'], () => ({ ...homeV('b', 'b') }));
+vrun('v_visit', ['a', 'z'], () => ({ ...homeV('a', 'z') }));
+const praise = (me: string, to: string) =>
+  vrun('v_praise', [me, to], () => {
+    plog = givePraise(plog, me, to, !!homes[to]?.cats.length, t);
+    return { visit: homeV(me, to) };
+  });
+const inbox = (me: string) => vrun('v_inbox', [me], () => inboxOf(plog, me, seenAt[me] ?? t, t, (id) => NICK[id]) as unknown as Record<string, unknown>);
+const seenAt0 = (me: string, at: number | null) =>
+  vrun('v_seen', [me, at], () => {
+    if (seenAt[me] == null) return { now: t, seenAt: t };
+    seenAt[me] = seenAfter(seenAt[me]!, at, t);
+    return { now: t, seenAt: seenAt[me] };
+  });
+praise('a', 'a');
+praise('a', 'z');
+praise('a', 'b');
+t += 30;
+praise('a', 'b');
+praise('c', 'b');
+praise('b', 'c');
+for (const u of ['c', 'd', 'e', 'f']) {
+  t += 7;
+  praise('a', u);
+}
+praise('a', 'g');
+vrun('v_visit', ['a', 'g'], () => ({ ...homeV('a', 'g') }));
+inbox('b');
+inbox('a');
+inbox('c');
+t += 60;
+seenAt0('b', t - 100);
+inbox('b');
+seenAt0('b', t + 5000);
+inbox('b');
+seenAt0('b', 5);
+seenAt0('a', t);
+seenAt0('c', -3);
+// 다음 날 (한국 날짜): 다시 칭찬할 수 있다
+t += 86400;
+praise('a', 'b');
+t += 5;
+praise('d', 'b');
+praise('a', 'g');
+inbox('b');
+vrun('v_visit', ['c', 'b'], () => ({ ...homeV('c', 'b') }));
 console.log(JSON.stringify(steps));

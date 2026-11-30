@@ -1,10 +1,11 @@
 import './style.css';
-import { LOCAL_MODE, getApi } from './net/api';
+import { LOCAL_MODE, getApi, localNeighbours } from './net/api';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { showAdopt } from './ui/adopt';
 import { setSound } from './ui/common';
 import { showRoom } from './ui/room';
 import { showGallery } from './ui/gallery';
+import { showVisit } from './ui/home-visit';
 import type { NyangState } from './game/rules';
 
 const app = document.getElementById('app')!;
@@ -51,9 +52,44 @@ async function start() {
       showRoom(app, {
         api, state: st, away: aw, worldHome: worldHome(), fresh, openRanking,
         adoptMore: (cur) => showAdopt(app, api, (s2, slot) => openRoom(s2, 0, slot), { more: cur.cats.length, cancel: () => openRoom(cur, 0) }),
+        visit: goVisit,
+        // 테스트 모드에는 랭킹 창이 없어서 가짜 이웃 목록으로 구경 간다
+        neighbours: LOCAL_MODE ? localNeighbours().map((x) => ({ userId: x.id, nickname: x.nickname, sub: '테스트 모드의 이웃' })) : undefined,
       });
-    if (!state.cats.length) showAdopt(app, api, (st, slot) => openRoom(st, 0, slot));
-    else openRoom(state, away);
+    /** 내 집 (고양이가 없으면 보호소). aw: 떠나 있던 초 (처음 들어올 때만) */
+    const openHome = (st: NyangState, aw = 0) => (st.cats.length ? openRoom(st, aw) : showAdopt(app, api, (s2, slot) => openRoom(s2, 0, slot)));
+    /** 이웃집 구경 (135) → ← 내 집으로 돌아오면 상태를 다시 받아 방을 연다 */
+    let firstAway = away;
+    function goVisit(userId: string) {
+      void showVisit(app, {
+        api, userId,
+        back: async () => {
+          app.innerHTML = '<div class="connecting">집으로 돌아가는 중…</div>';
+          try {
+            const r = await api.state(false);
+            // 처음 들어오자마자 구경 갔으면, 돌아왔을 때 들어올 때의 마중 · 요약을 보여 준다
+            const aw = firstAway;
+            firstAway = 0;
+            openHome(r.state, aw);
+          } catch (e) {
+            console.error(e);
+            failed('고양이 집을 불러오지 못했어요.<br/>잠시 후 다시 시도해 주세요.');
+          }
+        },
+      });
+    }
+    // 랭킹 창(로비 · 이 게임)의 [구경]으로 들어왔으면 그 집부터:  ?visit=<사용자 id> (한 번 — 주소에서 지운다)
+    const want = new URLSearchParams(location.search).get('visit');
+    if (want) {
+      const u = new URL(location.href);
+      u.searchParams.delete('visit');
+      history.replaceState(null, '', u.href);
+    }
+    if (want && want !== meId) goVisit(want);
+    else {
+      firstAway = 0;
+      openHome(state, away);
+    }
   } catch (e) {
     console.error(e);
     failed('고양이 집을 불러오지 못했어요.<br/>잠시 후 다시 시도해 주세요.');

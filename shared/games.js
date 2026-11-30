@@ -55,7 +55,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
-  { id: 'landscape', icon: '📱', name: '가로본능', games: ['tank'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank'] },
 ];
 
 /** 게임이 속한 묶음 (없으면 null) */

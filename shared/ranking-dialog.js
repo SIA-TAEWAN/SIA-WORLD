@@ -9,6 +9,7 @@
 //   시아서바이벌은 맵마다 따로: 생존 시간 → 클리어 → 처치 수 → 먼저 달성한 순. 등급은 그 맵 안의 순위 기준
 //   시아서바이벌 무한 모드는 4분 모드와 따로 (모드 전환 줄): 생존 시간 → 처치 수 → 먼저 달성한 순
 //   시아마을은 번영도 순 → 먼저 달성한 순. 줄마다 [구경]으로 그 마을에 가 볼 수 있다
+//   시아집사도 줄마다 [구경]으로 그 집에 놀러 가 볼 수 있다 (games/nyang/?visit=, 135_nyang_visit.sql)
 //   시아열두길은 레벨 랭킹(레벨 → 경험치 → 먼저 달성한 순)과 끝없는 탑 랭킹(최고 층 → 걸린 시간 → 먼저 달성한 순)이 따로다
 //   오늘의 도전(레이스 · 서바이벌 · 돌격대 · 핑거 · 디펜스): 모드 고르기 줄의 "오늘의 도전" → 그날 순위 상위 50명 + 내 순위 (shared/daily.js, 082_daily.sql). ◀ ▶ 로 30일 전까지
 // 색은 DESIGN.md / shared/theme.css 값을 그대로 적는다 (시아탱크는 --panel 같은 변수 이름을 다른 뜻으로 써서 변수를 빌려 쓸 수 없다).
@@ -581,6 +582,8 @@ export const twelveTime = (sec) => {
 };
 /** 시아마을 주소 (구경: ?visit=<사용자 id>) */
 const villageUrl = (userId) => `${new URL('../games/village/', import.meta.url).href}?visit=${encodeURIComponent(userId)}`;
+/** 시아집사 주소 (이웃집 구경: ?visit=<사용자 id>, 135) */
+const nyangUrl = (userId) => `${new URL('../games/nyang/', import.meta.url).href}?visit=${encodeURIComponent(userId)}`;
 
 /**
  * 시아마을 랭킹 (village_ranking 뷰: 번영도 높은 순 → 먼저 달성한 순).
@@ -1311,7 +1314,8 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">💗 ${r.love.toLocaleString()}<small>${r.cats}마리 · 돌본 날 ${r.days}일${r.at ? ` · ${esc(dateText(r.at))}` : ''}</small></td></tr>`,
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">💗 ${r.love.toLocaleString()}<small>${r.cats}마리 · 돌본 날 ${r.days}일${r.at ? ` · ${esc(dateText(r.at))}` : ''}</small></td>` +
+              `<td class="go">${r.key === meId ? '' : `<a href="${esc(nyangUrl(r.key))}">구경</a>`}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {

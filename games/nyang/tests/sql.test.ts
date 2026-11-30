@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ATTIC_BLOCKED, ATTIC_FURNITURE, BEHAVIORS, BLOCKED, CAT_NEED, CONST, EXCHANGES, FOODS, FURNITURE, LOVE_NEED, PERSONALITIES, PLANTS, POT_PRICES, SELL, SHOP, SQL_IDS, STYLES, TREAT, kstDay, mix } from '../src/data/balance';
+import { PRAISE_LIST_MAX, PRAISE_PER_DAY } from '../src/game/visit';
+import { ATTIC_BLOCKED, ATTIC_FURNITURE, BASE_STYLE, BEHAVIORS, BLOCKED, CAT_NEED, CONST, DEFAULT_ITEMS, EXCHANGES, FOODS, FURNITURE, LOVE_NEED, PERSONALITIES, PLANTS, POT_PRICES, SELL, SHOP, SQL_IDS, STYLES, TREAT, kstDay, mix } from '../src/data/balance';
 
 /**
  * 서버 SQL(supabase/migrations/123_nyang.sql)의 값 · 표가 게임 데이터(src/data/balance.ts)와 같은지 본다.
  * 상태 계산은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql'];
+export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql', '135_nyang_visit.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const sql = FILES.map(read).join('\n');
 
@@ -103,6 +104,25 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
     expect(sql).toContain("alter table public.nyang_profiles add column if not exists attic jsonb not null default '{}'::jsonb;");
   });
 
+  it('이웃집 구경 · 칭찬 (135): 하루 칭찬 수 · 기본 배치 · 기본 무늬 · 목록 수가 visit.ts 와 같다', () => {
+    expect(body('_nyang_praise_per_day')).toContain(`select ${PRAISE_PER_DAY} `);
+    const ri = body('_nyang_room_items');
+    expect([...ri.matchAll(/\((\d+), '(\w+)', (\d+), (\d+)\)/g)].map((m) => ({ id: m[2], x: Number(m[3]), y: Number(m[4]) }))).toEqual(DEFAULT_ITEMS);
+    expect(ri).toContain('public._nyang_owns_furniture(p_user, d.id)');
+    const vj = body('_nyang_visit_json');
+    for (const [k, v] of Object.entries(BASE_STYLE)) expect(vj).toContain(`coalesce(pr.layout->>'${k}', '${v}')`);
+    // 엽전 · 보관함 · 정원은 주지 않는다
+    for (const no of ['pr.coins', 'pr.items', 'pr.furniture', 'nyang_pots', 'fed_at', 'sia_']) expect(vj).not.toContain(no);
+    expect(body('nyang_praise_inbox')).toContain(`limit ${PRAISE_LIST_MAX}`);
+    const pr = body('nyang_praise');
+    expect(pr).toContain("raise exception 'self'");
+    expect(pr).toContain("raise exception 'already praised'");
+    expect(pr).toContain("raise exception 'praise limit'");
+    // 칭찬은 엽전 · 시아코인을 주고받지 않는다
+    expect(pr).not.toMatch(/_grant_sia_coin|_nyang_add|coins/);
+    expect(sql).toContain('create policy nyang_praises_read_own on public.nyang_praises for select using (auth.uid() = from_user_id or auth.uid() = to_user_id);');
+  });
+
   it('행동 도감', () => {
     expect(rows('_nyang_behaviors')).toEqual(BEHAVIORS.map((b) => [b.id, b.level]));
   });
@@ -152,6 +172,7 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
       'nyang_adopt', 'nyang_brush', 'nyang_buy', 'nyang_churu', 'nyang_clean', 'nyang_cure', 'nyang_exchange', 'nyang_expand_pots', 'nyang_feed', 'nyang_gift',
       'nyang_harvest', 'nyang_pet', 'nyang_plant', 'nyang_play', 'nyang_play_start', 'nyang_seen', 'nyang_sell', 'nyang_state', 'nyang_treat', 'nyang_water',
       'nyang_water_pot', 'nyang_place', 'nyang_vase', 'nyang_photo', 'nyang_photo_delete', 'nyang_place_attic',
+      'nyang_visit', 'nyang_praise', 'nyang_praise_inbox', 'nyang_praise_seen',
     ].sort());
     for (const f of fns) {
       expect(sql, f).toMatch(new RegExp(`revoke all on function public\\.${f}\\(`));
@@ -162,7 +183,7 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
         expect(body(f), f).toContain('security definer set search_path = public');
       } else expect(sql, f).not.toMatch(new RegExp(`grant execute on function public\\.${f}\\(`));
     }
-    for (const t of ['nyang_profiles', 'nyang_cats', 'nyang_pots', 'nyang_album']) {
+    for (const t of ['nyang_profiles', 'nyang_cats', 'nyang_pots', 'nyang_album', 'nyang_praises']) {
       expect(sql).toContain(`alter table public.${t} enable row level security;`);
       expect(sql).toContain(`revoke all on public.${t} from anon, authenticated;`);
     }
