@@ -47,7 +47,8 @@ describe('M4: 스테이지 7~12 · 최종 보스', () => {
 describe('M4: 이어하기 · 보스 러시 · 끝없는 모드', () => {
   it('이어하기: 점수 0, 목숨·폭탄 처음처럼, 진행은 그대로', () => {
     const s = new Sim({ seed: 1, ship: 'dragon', waves: STAGES[2], stage: 3, lives: 1 });
-    run(s, 600);
+    // 적이 많아 그냥 두면 600스텝 안에 먼저 맞을 수 있다 — 그동안은 무적
+    for (let i = 0; i < 600; i++) { s.iframes = 2; s.step(NO_INPUT); }
     s.score = 123456; s.iframes = 0; s.power = 3;
     s.addBullet(s.px, s.py, 0, 0);
     s.step(NO_INPUT);
