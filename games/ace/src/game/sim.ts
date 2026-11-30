@@ -31,8 +31,8 @@ export const COIN_STEP = 100;
 export const COIN_MAX = 2000;
 /** 정산 */
 export const BONUS = { bomb: 5000, noMiss: 30000 } as const;
-/** 기본샷 탄속 배율 */
-export const SHOT_SPEED_MUL = 0.9;
+/** 기본샷 · 보조기 탄속 배율 */
+export const SHOT_SPEED_MUL = 0.75;
 /** 바닥이 흐르는 속도 (월드 px/스텝). 지상 목표도 이 속도로 같이 내려온다 */
 export const SCROLL = 2.2;
 /** 차지: 한 칸 차는 데 걸리는 스텝, 최대 3칸 */
@@ -377,8 +377,8 @@ export class Sim {
       return;
     }
     if (t < this.nextSpawn) return;
-    // 2026-11-30 난이도 올림: 편대 간격 약 15% 짧게 (150 - 16/분 → 128 - 14/분)
-    this.nextSpawn = t + Math.max(32, Math.round(128 - min * 14));
+    // 2026-11-30 난이도 올림: 편대 간격 짧게 (150 - 16/분 → 128 - 14/분 → 108 - 12/분)
+    this.nextSpawn = t + Math.max(28, Math.round(108 - min * 12));
     const r = this.rand(), x = 0.15 + this.rand() * 0.7, hp = 1 + min * 0.15, fe = Math.max(50, Math.round(150 - min * 12));
     const g = ++this.groupSeq;
     if (r < 0.5) {
@@ -472,7 +472,7 @@ export class Sim {
   /** ShotSpec 대로 한 발 (a = 위쪽에서 시계 방향 각도) */
   private shotFrom(x: number, y: number, sp: ShotSpec) {
     const kind = sp.kind === 'homing' ? 1 : sp.kind === 'wave' ? 2 : sp.kind === 'bounce' ? 3 : 0;
-    // 내 탄 속도는 10% 느리게 (2026-11-30 — 너무 빨라 보였다). 차지샷 · 보조기 유도탄은 그대로
+    // 기본샷 · 보조기 탄 속도 25% 느리게 (2026-11-30 — 너무 빨라 보였다, 0.9 → 0.75). 차지샷 · 폭탄은 그대로
     const v = (sp.v ?? (kind === 1 ? 17 : kind === 2 ? 22 : 30)) * SHOT_SPEED_MUL, a = sp.a ?? 0;
     this.addShot(x + sp.x, y, Math.sin(a) * v, -Math.cos(a) * v, sp.dmg * this.ship.dmg, kind, !!sp.pierce, sp.r ?? 8, sp.life ?? 0);
   }

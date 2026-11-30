@@ -44,8 +44,8 @@ export function generate(th: Theme, seed = th.id * 7919): StageDef {
   const dense = (t: number) => (t > midAt ? 0.78 : 1) * (1 - (th.id - 2) * 0.05);
   const fe = (base: number, t: number) => Math.round(base * dense(t));
   let carrier = 0;
-  // 편대 사이 간격 평균 2.8초 (2026-11-30 난이도 올림: 예전 3.3초 → 적이 약 18% 더 나온다)
-  for (let t = 2; t < length - 4; t += 2.2 + r() * 1.2) {
+  // 편대 사이 간격 평균 2.3초 (2026-11-30 난이도 올림: 3.3초 → 2.8초 → 2.3초)
+  for (let t = 2; t < length - 4; t += 1.8 + r() * 1.0) {
     const at = Math.round(t * 10) / 10;
     if (at > midAt - 4 && at < midAt + 2) continue;
     const roll = r();
