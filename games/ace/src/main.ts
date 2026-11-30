@@ -228,7 +228,7 @@ function showTitle() {
     <div class="hero">
       <i class="cloud" style="left:4%;top:58%;width:24%;height:9%"></i><i class="cloud" style="right:2%;top:20%;width:20%;height:8%"></i>
       <img class="h-ship" src="${shipArt(progress.ship)}" alt="">
-      <img class="h-foe a" src="${new URL('art/enemy-small.png', location.href).href}" alt=""><img class="h-foe b" src="${new URL('art/enemy-medium.png', location.href).href}" alt="">
+      <img class="h-foe a" src="${new URL('art/enemy-small-forest.png', location.href).href}" alt=""><img class="h-foe b" src="${new URL('art/enemy-medium-fire.png', location.href).href}" alt="">
     </div>
     <div class="modes">
       <button class="mode arcade" type="button" data-mode="arcade"><span class="ic">✈️</span><span class="tx">아케이드<small>스테이지 1~${LAST_STAGE} · 이어하기 1회</small></span><span class="rt">최고<b>${progress.best[progress.difficulty].toLocaleString()}</b></span></button>

@@ -3,7 +3,8 @@
 // 스테이지·기체를 바꿀 때는 restartWith() 로 장면을 다시 만든다 (그 판에 필요한 그림만 읽어 아틀라스를 새로 짠다).
 import Phaser from 'phaser';
 import { BOLT_WARN, CAP, CHARGE_MAX, H, NO_INPUT, SCROLL, Sim, W, type Input, type SimEvent, type SimOptions } from '../game/sim';
-import { artFiles, makeArt, makeSea, makeSky, type BossArt } from './art';
+import { artFiles, makeArt, makeSea, makeSky, type BossArt, type Looks } from './art';
+import { MEDIUM_LOOKS, SMALL_LOOKS, groupLook, stageLook } from '../data/looks';
 import { SHIPS } from '../data/ships';
 import { BOSSES, RUSH } from '../data/bosses';
 import type { StageDef, WaveScript } from '../data/waves';
@@ -82,6 +83,12 @@ export class StageScene extends Phaser.Scene {
   get stage(): WaveScript & Partial<StageDef> { return this.simOpts.waves; }
   get options() { return this.simOpts; }
 
+  /** 잡몹 그림 묶음: 아케이드 · 연습은 스테이지 지역 하나, 보스 러시 · 끝없는 모드는 전부 (편대 번호로 돌려 쓴다) */
+  private looks(): Looks {
+    const l = stageLook(this.stage.id);
+    return l ? { small: [l[0]], medium: [l[1]] } : { small: SMALL_LOOKS, medium: MEDIUM_LOOKS };
+  }
+
   private bossArts(): BossArt[] {
     // 보스 러시 · 끝없는 모드는 스테이지 보스 12마리를 모두 아틀라스에 넣는다
     const ids = this.stage.rush || this.stage.endless ? RUSH : [this.stage.midboss?.id, this.stage.boss].filter((v): v is string => !!v && !!BOSSES[v]);
@@ -100,7 +107,7 @@ export class StageScene extends Phaser.Scene {
     this.load.image('face-' + this.simOpts.ship, shared(`images/zodiac/face/${this.simOpts.ship}.png`));
     const floor = this.stage.floor ?? 'floor-r01';
     this.load.image('floor:' + floor, `art/${floor}.png`);
-    for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts())) this.load.image('img:' + f, `art/${f}.png`);
+    for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts(), this.looks())) this.load.image('img:' + f, `art/${f}.png`);
     // 없는 그림은 코드 그림으로 (오류로 멈추지 않음)
     this.load.on('loaderror', () => {});
   }
@@ -109,7 +116,7 @@ export class StageScene extends Phaser.Scene {
     // 장면을 다시 만들 때 예전 그림 칸 목록은 비운다
     for (const a of [this.cells, this.optImgs, this.ebImgs, this.psImgs, this.enImgs, this.itImgs, this.twImgs, this.zoneImgs, this.boltImgs, this.partImgs]) a.length = 0;
     this.fx = []; this.txt = [];
-    makeArt(this, SHIPS[this.simOpts.ship], this.bossArts(), this.stage.ground ?? 'harbor');
+    makeArt(this, SHIPS[this.simOpts.ship], this.bossArts(), this.stage.ground ?? 'harbor', this.looks());
     makeSea(this);
     makeSky(this);
     // 바닥: 열두길 지형 무늬 / 바다 / 하늘. TileSprite 는 보이는 크기만큼 캔버스를 만들므로 화면 크기 하나 + 바다 띠 하나만
@@ -128,7 +135,7 @@ export class StageScene extends Phaser.Scene {
     }
     const img = (frame: string, depth: number) => this.add.image(-300, -300, 'art', frame).setVisible(false).setDepth(depth);
     for (let i = 0; i < CAP.zone; i++) this.zoneImgs.push(img('zone', 0.8));
-    for (let i = 0; i < CAP.en; i++) this.enImgs.push(img('small', 3));
+    for (let i = 0; i < CAP.en; i++) this.enImgs.push(img('carrier', 3));
     const bk = this.bossArts().map(b => b.key);
     this.bossImg = img(bk[0] ?? 'boom', 2.8);
     for (let i = 0; i < 6; i++) this.partImgs.push(img('partBroken', 2.9));
@@ -392,7 +399,8 @@ export class StageScene extends Phaser.Scene {
       const e = s.en[i], im = this.enImgs[i];
       if (!e.alive) { if (im.visible) im.setVisible(false); continue; }
       const seaSide = this.stage.sea === 'full' || (!!this.stage.sea && (e.x < 200) === (this.stage.sea === 'left'));
-      const fr = e.kind === 'ground' ? (seaSide ? 'groundSea' : 'ground') : e.kind;
+      const look = e.kind === 'small' || e.kind === 'medium' ? (stageLook(this.stage.id) ?? groupLook(e.group)) : null;
+      const fr = e.kind === 'ground' ? (seaSide ? 'groundSea' : 'ground') : e.kind === 'small' ? 'small-' + look![0] : e.kind === 'medium' ? 'medium-' + look![1] : e.kind;
       if (im.frame.name !== fr) im.setFrame(fr).setDepth(e.kind === 'ground' ? 1 : 3);
       // 물·안개에서 솟는 적: 나타날 때·가라앉을 때 흐리게
       const a = e.path === 'rise' ? Math.min(1, e.t / 36, Math.max(0, (366 - e.t) / 36)) : e.path === 'popup' && s.hidden(e) ? 0.4 : 1;

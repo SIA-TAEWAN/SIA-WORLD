@@ -33,6 +33,11 @@ SHEETS = {
     'items': ([['item-p', 'item-b', 'item-coin'],
                ['item-coinbig', 'item-option', 'item-life'],
                ['item-clock', 'item-shield', 'item-star']], (64, 64)),
+    # 잡몹 (2026-11-30, 위에서 본 모습): 지역 묶음 sea · forest · sky · sand · fire (+ 소형 castle = 12스테이지)
+    'enemies-m': ([['enemy-medium-sea', 'enemy-medium-forest', 'enemy-medium-sky'],
+                   ['enemy-medium-sand', 'enemy-medium-fire', 'enemy-carrier']], (192, 192)),
+    'enemies-s': ([['enemy-small-sea', 'enemy-small-forest', 'enemy-small-sky'],
+                   ['enemy-small-sand', 'enemy-small-fire', 'enemy-small-castle']], (128, 128)),
 }
 # 칸보다 작게 둘 것 (작은 엽전 < 큰 엽전)
 SCALE = {'item-coin': 0.82}

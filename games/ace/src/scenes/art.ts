@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { COLOR, css } from '../theme';
 import type { Ship } from '../data/ships';
 import { HULL_ASPECT, type HullKind } from '../data/bosses';
+import type { MediumLook, SmallLook } from '../data/looks';
 
 const INK = css(COLOR.outline);
 const WHITE = css(COLOR.white);
@@ -110,18 +111,22 @@ export function artHeight(scene: Phaser.Scene, name: string, w: number) {
 }
 
 /** 이 판에 필요한 그림 이름 (public/art/<name>.png). 없는 그림은 조용히 코드 그림 */
-export function artFiles(ship: string, ground: string, bosses: BossArt[]) {
+export function artFiles(ship: string, ground: string, bosses: BossArt[], looks: Looks) {
   const files = new Set([
-    'ship-' + ship, 'enemy-small', 'enemy-medium', 'enemy-carrier', 'ground-' + ground, 'ground-gunboat',
+    'ship-' + ship, 'enemy-carrier',
+    ...looks.small.map(l => 'enemy-small-' + l), ...looks.medium.map(l => 'enemy-medium-' + l), 'ground-' + ground, 'ground-gunboat',
     'item-p', 'item-b', 'item-coin', 'item-option',
   ]);
   for (const b of bosses) files.add(b.hull ? 'rider-' + b.rider : b.name);
   return [...files];
 }
 
+/** 이 판에 쓰는 잡몹 그림 묶음 (텍스처 small-<look> · medium-<look>) */
+export interface Looks { small: SmallLook[]; medium: MediumLook[] }
+
 export interface BossArt { key: string; name: string; width: number; hull?: HullKind; rider?: string }
 
-export function makeArt(scene: Phaser.Scene, ship: Ship, bosses: BossArt[] = [], ground = 'harbor') {
+export function makeArt(scene: Phaser.Scene, ship: Ship, bosses: BossArt[] = [], ground = 'harbor', looks: Looks = { small: ['sea'], medium: ['sea'] }) {
   const faceKey = 'face-' + ship.id;
   const face = scene.textures.exists(faceKey) ? (scene.textures.get(faceKey).getSourceImage() as CanvasImageSource) : null;
   either(scene, 'ship', 'ship-' + ship.id, 128, 128, x => drawShip(x, ship, face));
@@ -172,15 +177,16 @@ export function makeArt(scene: Phaser.Scene, ship: Ship, bosses: BossArt[] = [],
       x.beginPath(); x.moveTo(-4, 0); x.lineTo(0, -34); x.lineTo(4, 0); x.closePath(); x.fill(); x.restore();
     }
   });
-  // 적 (임시 도형): 소형 = 빨간 꼬마 요괴, 중형 = 파란 도깨비, 운반기 = 노란 풍선
-  either(scene, 'small', 'enemy-small', 72, 72, x => {
+  // 적: 지역 묶음 그림 (위에서 본 모습). 못 불러오면 코드 도형 — 소형 = 빨간 꼬마 요괴, 중형 = 파란 도깨비, 운반기 = 노란 풍선
+  for (const l of looks.small) either(scene, 'small-' + l, 'enemy-small-' + l, 80, 80, x => {
+    x.translate(4, 4); // 코드 도형은 72 칸 기준
     x.lineWidth = 4; x.strokeStyle = INK; x.fillStyle = css(COLOR.lose);
     x.beginPath(); x.moveTo(22, 20); x.lineTo(16, 4); x.lineTo(32, 14); x.closePath(); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(50, 20); x.lineTo(56, 4); x.lineTo(40, 14); x.closePath(); x.fill(); x.stroke();
     circle(x, 36, 40, 27, css(COLOR.lose), 4);
     eyes(x, 36, 44, 10, 7);
   });
-  either(scene, 'medium', 'enemy-medium', 132, 132, x => {
+  for (const l of looks.medium) either(scene, 'medium-' + l, 'enemy-medium-' + l, 132, 132, x => {
     x.lineWidth = 5; x.strokeStyle = INK; x.fillStyle = GOLD;
     for (const s of [-1, 1]) { x.beginPath(); x.moveTo(66 + s * 26, 30); x.lineTo(66 + s * 40, 4); x.lineTo(66 + s * 46, 36); x.closePath(); x.fill(); x.stroke(); }
     circle(x, 66, 72, 52, css(COLOR.teamA), 5);

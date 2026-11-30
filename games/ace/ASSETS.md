@@ -10,7 +10,7 @@
 | 십이지·고양이 얼굴 13 | `shared/images/zodiac/face/*.png` | ○ 그대로 | 조종석, 목숨 칩, 기체 고르기 칸, 랭킹 |
 | 십이지·고양이 전신 13 | `shared/images/zodiac/full/*.png` | ○ (정면 그림이라 게임판 밖) | 기체 고르기 정보 판, 해금·컷인 |
 | 컷인 13 | `games/card/public/art/cut-*.png` | ○ | 폭탄 컷인 |
-| 요괴 잡몹 약 25종 | `games/{survival,card,twelve}/public/art/e-*.png` | △ 정면 그림 → 위에서 보는 비행 느낌은 아님. 둥근 몸이라 소형·중형기로 충분 | 소형기·중형기·운반기 |
+| 요괴 잡몹 약 25종 (2026-11-30 부터 안 씀 → 아래 잡몹 11) | `games/{survival,card,twelve}/public/art/e-*.png` | △ 정면 그림 → 위에서 보는 비행 느낌은 아님. 둥근 몸이라 소형·중형기로 충분 | 소형기·중형기·운반기 |
 | 보스 12 (+공격·피격 포즈) | `games/{survival,card}/public/art/b-*.png` | △ 중간 보스로 그대로 (구미호·이무기는 스테이지 4·6 보스 몸으로도) | 중간 보스 12, 보스 러시 |
 | 최종 보스 | `games/twelve/public/art/b-final.png` | ○ 요괴왕 본체 | 12스테이지 |
 | 12지형 바닥 | `games/twelve/public/art/floor-r01~r12.png` | △ 땅 무늬만 있음. 바다·구름·화산·하늘성은 코드로 물결·구름·용암 층을 얹는다 | 스테이지 바닥 (흐르는 TileSprite) |
@@ -29,7 +29,14 @@
 | 지상 목표 9 | `ground-<이름>.png` — bamboo sandtank gunboat harbor ice ruin lava swamp castle | 120×132 안, 포신 아래쪽 | 2K 시트 1장 + 그림체 참조 1 | 22 |
 | 아이템 9 | `item-<이름>.png` — p b coin coinbig option life clock shield star | 64×64 안 | 2K 시트 1장 | 14 |
 | 합계 | 41장 | | 시트 10장 | 212 (220 → 남은 8) |
+| 잡몹 11 (2026-11-30) | `enemy-small-<묶음>.png` sea forest sky sand fire castle · `enemy-medium-<묶음>.png` sea forest sky sand fire · `enemy-carrier.png` | 소형 128 · 중형 192 안, 머리가 아래쪽(위에서 본 모습) | 2K 시트 2장 + 그림체 참조 1 | 2 × 22 = 44 |
 
 - 보스의 포대 위치(부술 부위)와 핵 위치: `art/boss-parts.json` (`boss-<n>`: 포대 2~4개, `_core`: 핵). 미리보기의 분홍 동그라미가 그 위치.
 - 조종사는 위에서 본 뒤통수라 얼굴이 안 보인다 (귀·뿔·갈기로 구분). 얼굴이 필요한 곳(기체 고르기 등)은 `shared/images/zodiac/face` 를 같이 쓴다.
 - 구미호·이무기(스테이지 4·6)는 기존 그림 + 코드 비행선 그대로.
+
+## 잡몹 묶음 (2026-11-30)
+
+`src/data/looks.ts`: 스테이지 → 그림 묶음. 1·2 바다(날치 · 거북 포대) / 3·4·6 숲·늪(벚꽃 나비 · 두꺼비 연) / 5·8 하늘(구름 도깨비불 · 뇌공 북 비행선) /
+7·9 사막·얼음(모래 박쥐 · 눈덩이 기구) / 10·11 불(해골 까마귀 · 불 도깨비 비행선) / 12 소형만 부적 요괴. 보스 러시 · 끝없는 모드는 편대 8개마다 다음 묶음.
+판정 크기 · 체력은 그대로. 그림을 못 불러오면 예전 코드 도형.
