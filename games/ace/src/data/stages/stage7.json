@@ -14,75 +14,85 @@
   "waves": [
     { "at": 2, "kind": "small", "path": "swoopL", "x": 0.7242373771499842, "count": 6, "gap": 13
     },
-    { "at": 4.8, "kind": "small", "path": "swoopR", "x": 0.4107923216652125, "count": 8, "gap": 11
+    { "at": 4.4, "kind": "small", "path": "swoopR", "x": 0.4107923216652125, "count": 8, "gap": 11
     },
-    { "at": 7.8, "kind": "ground", "path": "ground", "x": 0.23341342608910054, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
+    { "at": 6.9, "kind": "ground", "path": "ground", "x": 0.23341342608910054, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
     },
-    { "at": 11.3, "kind": "ground", "path": "ground", "x": 0.3602393195498734, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 83
+    { "at": 9.9, "kind": "ground", "path": "ground", "x": 0.3602393195498734, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 14.7, "kind": "small", "path": "dive", "x": 0.5042597512248903, "count": 5, "gap": 11, "fire": "aim1", "fireEvery": 113
+    { "at": 12.8, "kind": "small", "path": "dive", "x": 0.5042597512248903, "count": 5, "gap": 11, "fire": "aim1", "fireEvery": 113
     },
-    { "at": 18.5, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 83
+    { "at": 16, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 21.6, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim1", "fireEvery": 83
+    { "at": 18.6, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim1", "fireEvery": 83
     },
-    { "at": 24.3, "kind": "small", "path": "dive", "x": 0.42419127193279565, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 113
+    { "at": 20.9, "kind": "small", "path": "dive", "x": 0.42419127193279565, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 113
     },
-    { "at": 27.7, "kind": "ground", "path": "ground", "x": 0.733528942312114, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
+    { "at": 23.8, "kind": "ground", "path": "ground", "x": 0.733528942312114, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
     },
-    { "at": 31.2, "kind": "carrier", "path": "cross", "x": 1, "drop": "B"
+    { "at": 26.7, "kind": "carrier", "path": "cross", "x": 1, "drop": "B"
     },
-    { "at": 34.5, "kind": "ground", "path": "ground", "x": 0.30997648087795826, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 83
+    { "at": 29.6, "kind": "ground", "path": "ground", "x": 0.30997648087795826, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 37.5, "kind": "ground", "path": "ground", "x": 0.4741624834947288, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
+    { "at": 32.1, "kind": "ground", "path": "ground", "x": 0.4741624834947288, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
     },
-    { "at": 41.1, "kind": "small", "path": "swoopL", "x": 0.25982608324848117, "count": 5, "gap": 11, "fire": "aim1", "fireEvery": 113
+    { "at": 35.2, "kind": "small", "path": "swoopL", "x": 0.25982608324848117, "count": 5, "gap": 11, "fire": "aim1", "fireEvery": 113
     },
-    { "at": 45, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 83
+    { "at": 38.5, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 47.9, "kind": "ground", "path": "ground", "x": 0.7324616201454773, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
+    { "at": 41, "kind": "ground", "path": "ground", "x": 0.7324616201454773, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 83
     },
-    { "at": 56.2, "kind": "small", "path": "swoopR", "x": 0.4206408359110355, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 88
+    { "at": 43.3, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 60.1, "kind": "small", "path": "swoopR", "x": 0.687624246906489, "count": 8, "gap": 12, "fire": "aim1", "fireEvery": 88
+    { "at": 46.4, "kind": "ground", "path": "ground", "x": 0.6301817846950143, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 83
     },
-    { "at": 63, "kind": "small", "path": "swoopR", "x": 0.7998688109219074, "count": 6, "gap": 13, "fire": "aim1", "fireEvery": 88
+    { "at": 55.7, "kind": "small", "path": "swoopR", "x": 0.33448271998204293, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 66.9, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 59.1, "kind": "carrier", "path": "cross", "x": 1, "drop": "P"
     },
-    { "at": 69.7, "kind": "carrier", "path": "cross", "x": 1, "drop": "B"
+    { "at": 61.5, "kind": "small", "path": "dive", "x": 0.12, "count": 6, "dx": 96, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 72.7, "kind": "small", "path": "swoopL", "x": 0.2755445342510939, "count": 7, "gap": 13, "fire": "aim1", "fireEvery": 88
+    { "at": 64.4, "kind": "small", "path": "dive", "x": 0.12, "count": 6, "dx": 96, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 76.6, "kind": "small", "path": "swoopL", "x": 0.5770166086498648, "count": 6, "gap": 12, "fire": "aim1", "fireEvery": 88
+    { "at": 67.3, "kind": "medium", "path": "hover", "x": 0.3129537785425782, "fire": "fan9", "fireEvery": 41
     },
-    { "at": 79.5, "kind": "medium", "path": "hover", "x": 0.5617862357757986, "fire": "fan9", "fireEvery": 41
+    { "at": 70.4, "kind": "small", "path": "dive", "x": 0.12, "count": 6, "dx": 96, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 82.3, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim1", "fireEvery": 64
+    { "at": 73.4, "kind": "ground", "path": "ground", "x": 0.2870986049994826, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 64
     },
-    { "at": 85.9, "kind": "small", "path": "dive", "x": 0.12, "count": 6, "dx": 96, "fire": "aim1", "fireEvery": 88
+    { "at": 76.4, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim1", "fireEvery": 64
     },
-    { "at": 89.1, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 79, "kind": "ground", "path": "ground", "x": 0.5577332800719886, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 64
     },
-    { "at": 92.4, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 81.6, "kind": "medium", "path": "hover", "x": 0.36813079472631216, "fire": "aim5", "fireEvery": 41
     },
-    { "at": 95, "kind": "ground", "path": "ground", "x": 0.643583590304479, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 64
+    { "at": 84.7, "kind": "medium", "path": "hover", "x": 0.39802690071519464, "fire": "aim5", "fireEvery": 41
     },
-    { "at": 98.4, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim1", "fireEvery": 64
+    { "at": 87.5, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
     },
-    { "at": 102.4, "kind": "ground", "path": "ground", "x": 0.648440378694795, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 90.6, "kind": "ground", "path": "ground", "x": 0.25661102382000534, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 64
     },
-    { "at": 106.3, "kind": "ground", "path": "ground", "x": 0.5794928020099178, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 93.1, "kind": "small", "path": "swoopL", "x": 0.6387172522954643, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 109, "kind": "small", "path": "dive", "x": 0.5856804653536528, "count": 8, "gap": 13, "fire": "aim1", "fireEvery": 88
+    { "at": 96.4, "kind": "ground", "path": "ground", "x": 0.5794928020099178, "count": 1, "dx": 430, "fire": "aim3", "fireEvery": 64
     },
-    { "at": 111.8, "kind": "carrier", "path": "cross", "x": 1, "drop": "B"
+    { "at": 98.7, "kind": "small", "path": "dive", "x": 0.5856804653536528, "count": 8, "gap": 13, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 114.8, "kind": "small", "path": "swoopR", "x": 0.43437759070657195, "count": 7, "gap": 11, "fire": "aim1", "fireEvery": 88
+    { "at": 101.1, "kind": "carrier", "path": "cross", "x": 1, "drop": "B"
     },
-    { "at": 117.6, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 103.7, "kind": "small", "path": "swoopR", "x": 0.43437759070657195, "count": 7, "gap": 11, "fire": "aim1", "fireEvery": 88
     },
-    { "at": 121, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    { "at": 106, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    },
+    { "at": 108.8, "kind": "ground", "path": "ground", "x": 0.2, "count": 2, "dx": 430, "fire": "aim3", "fireEvery": 64
+    },
+    { "at": 111.9, "kind": "small", "path": "swoopR", "x": 0.6041748874355107, "count": 6, "gap": 12, "fire": "aim1", "fireEvery": 88
+    },
+    { "at": 115.2, "kind": "medium", "path": "hover", "x": 0.2677790015004575, "fire": "bigAim", "fireEvery": 41
+    },
+    { "at": 118.5, "kind": "small", "path": "dive", "x": 0.580818800162524, "count": 8, "gap": 12, "fire": "aim1", "fireEvery": 88
+    },
+    { "at": 121.3, "kind": "ground", "path": "ground", "x": 0.2820985203841701, "count": 1, "dx": 430, "fire": "aim1", "fireEvery": 64
     }
   ]
 }
