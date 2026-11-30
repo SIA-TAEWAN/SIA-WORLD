@@ -125,6 +125,10 @@
   {
    "asset_id": "0411434d-defe-4423-95c5-9f27c5762a46",
    "label": "걷기 8칸 애니메이션 (walk-1 원본) → public/art/cat/walk-a0~7.png (walk-3·4 는 안 씀)"
+  },
+  {
+   "asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "label": "창밖 새 시트 (하늘색·분홍 × 날개 위/아래) → public/art/world/objects-bird-*.webp"
   }
  ]
 }

@@ -47,6 +47,9 @@ const presentArt = (kind: string) =>
       : kind === 'coin'
         ? artImg('objects-coin-pouch', presentIcon(kind))
         : artImg('objects-gift-box', presentIcon(kind));
+/** 창밖 새: 날개 위 · 아래 두 칸을 번갈아 (못 불러오면 동그란 코드 새) */
+const birdArt = (c: 'blue' | 'pink') =>
+  `${artImg(`objects-bird-${c}-up`, '<b class="bird-fb"></b>', 'art up')}${artImg(`objects-bird-${c}-down`, '', 'art down')}`;
 /** 창밖 풍경 (시간대) */
 const VIEW: Record<TimeOfDay, WorldArt> = { morning: 'view-morning', day: 'view-day', dusk: 'view-sunset', night: 'view-night' };
 
@@ -95,7 +98,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       <div class="room" id="room">
         <div class="wall">
           <div class="wall-art" id="wallArt"></div>
-          <div class="window" id="window"><div class="sky"></div><div class="view" id="view"></div><div class="sun"></div><i class="bird"></i><i class="bird b2"></i><div class="panes"></div><img class="frame" id="winFrame" alt="" draggable="false"><i class="curtain l"></i><i class="curtain r"></i><i class="rod"></i></div>
+          <div class="window" id="window"><div class="sky"></div><div class="view" id="view"></div><div class="sun"></div><div class="flock" id="flock"><i class="bird">${birdArt('blue')}</i><i class="bird b2">${birdArt('pink')}</i></div><div class="panes"></div><img class="frame" id="winFrame" alt="" draggable="false"><i class="curtain l"></i><i class="curtain r"></i><i class="rod"></i></div>
           <div class="door" id="door"><i></i></div>
           <div class="baseboard"></div>
         </div>
@@ -222,6 +225,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const v = $('#view');
     const [gx, gy, gw, gh] = WINDOW_GLASS;
     v.style.cssText = `left:${gx * 100}%;top:${gy * 100}%;width:${gw * 100}%;height:${gh * 100}%`;
+    // 새는 창유리 안에서만 보이게 (창틀 그림은 overflow:visible 이라 새가 방 벽 위로 날아 나가던 것)
+    $('#flock').style.cssText = v.style.cssText;
   }
   let shownView = '';
   let artScaleWas = 0;

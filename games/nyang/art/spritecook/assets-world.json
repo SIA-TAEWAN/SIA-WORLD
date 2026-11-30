@@ -116,6 +116,13 @@
    "credits": 12,
    "prompt": "3x2 grid of 6 separate cat care items (water pitcher, water bottle, poop bag with paw print, cat-face mug, gift box with ribbon, coin pouch), same thick brown outline pastel style as objects-a/b (style refs)",
    "date": "2026-11-30"
+  },
+  {
+   "asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "prompt": "2x2 grid: cute round sparrow flying right, side view — row 1 sky blue wings up/down, row 2 pink wings up/down; thick brown outline pastel, style refs objects-b, objects-c",
+   "date": "2026-11-30"
   }
  ],
  "room_layout": {
@@ -1325,6 +1332,54 @@
    "sha12": "df965cf7c303",
    "label": "엽전 주머니",
    "use": "엽전 선물"
+  },
+  "objects/bird-blue-up": {
+   "sheet": "_sheets/birds.png",
+   "sheet_asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "file": "objects/bird-blue-up.png",
+   "size": [
+    331,
+    314
+   ],
+   "sha12": "f1ae970c769b",
+   "label": "하늘색 새 (날개 위)",
+   "use": "창밖을 날아가는 새 — 위/아래 두 칸을 번갈아 (네 칸 모두 같은 캔버스, 부리 끝 (324,142) 맞춤)"
+  },
+  "objects/bird-blue-down": {
+   "sheet": "_sheets/birds.png",
+   "sheet_asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "file": "objects/bird-blue-down.png",
+   "size": [
+    331,
+    314
+   ],
+   "sha12": "a5e9f80d3667",
+   "label": "하늘색 새 (날개 아래)",
+   "use": "창밖을 날아가는 새 — 위/아래 두 칸을 번갈아 (네 칸 모두 같은 캔버스, 부리 끝 (324,142) 맞춤)"
+  },
+  "objects/bird-pink-up": {
+   "sheet": "_sheets/birds.png",
+   "sheet_asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "file": "objects/bird-pink-up.png",
+   "size": [
+    331,
+    314
+   ],
+   "sha12": "54f9c033db2b",
+   "label": "분홍 새 (날개 위)",
+   "use": "창밖을 날아가는 새 — 위/아래 두 칸을 번갈아 (네 칸 모두 같은 캔버스, 부리 끝 (324,142) 맞춤)"
+  },
+  "objects/bird-pink-down": {
+   "sheet": "_sheets/birds.png",
+   "sheet_asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
+   "file": "objects/bird-pink-down.png",
+   "size": [
+    331,
+    314
+   ],
+   "sha12": "6ac1daa921af",
+   "label": "분홍 새 (날개 아래)",
+   "use": "창밖을 날아가는 새 — 위/아래 두 칸을 번갈아 (네 칸 모두 같은 캔버스, 부리 끝 (324,142) 맞춤)"
   }
  }
 }
