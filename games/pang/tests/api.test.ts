@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, createLocalApi, LIVES, refill, starsFor } from '../src/net/api';
+import { ApiError, createLocalApi, createSupabaseApi, LIVES, refill, starsFor } from '../src/net/api';
 import LEVELS from '../src/data/levels.json';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -74,5 +74,28 @@ describe('목숨', () => {
     const api = createLocalApi(mem(), 'k', () => 0, true);
     expect((await api.state()).admin).toBe(true);
     for (let i = 0; i < 8; i++) expect((await api.start(100)).lives).toBe(5);
+  });
+});
+
+describe('테마 (테스트 모드)', () => {
+  it('시아코인 50개로 사고, 산 것만 쓸 수 있다', async () => {
+    const api = createLocalApi(mem(), 'k', () => 0, false, 120);
+    expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 50, siaCoins: 120 });
+    await expect(api.setTheme('gem')).rejects.toThrow('not owned');
+    expect(await api.buyTheme('xmas')).toMatchObject({ ok: true, owned: ['xmas'], current: 'xmas', siaCoins: 70 });
+    expect(await api.buyTheme('xmas')).toMatchObject({ ok: false, reason: 'owned', siaCoins: 70 });
+    expect(await api.buyTheme('gem')).toMatchObject({ ok: true, siaCoins: 20, current: 'gem' });
+    expect(await api.buyTheme('neon')).toMatchObject({ ok: false, reason: 'coin', siaCoins: 20 });
+    expect(await api.setTheme('basic')).toBe('basic');
+    expect(await api.setTheme('xmas')).toBe('xmas');
+    await expect(api.buyTheme('nope')).rejects.toThrow('bad theme');
+    expect((await api.state()).siaCoins).toBe(20);
+  });
+  it('서버 답 정리', async () => {
+    const calls: [string, unknown][] = [];
+    const api = createSupabaseApi({ rpc: (fn: string, args?: Record<string, unknown>) => { calls.push([fn, args]); return Promise.resolve({ data: fn === 'pang_buy_theme' ? { ok: false, reason: 'coin', owned: ['wood'], current: 'wood', price: 50, siaCoins: '12' } : { current: 'wood' }, error: null }); } });
+    expect(await api.buyTheme('neon')).toEqual({ ok: false, reason: 'coin', owned: ['wood'], current: 'wood', price: 50, siaCoins: 12 });
+    expect(await api.setTheme('wood')).toBe('wood');
+    expect(calls).toEqual([['pang_buy_theme', { p_theme: 'neon' }], ['pang_set_theme', { p_theme: 'wood' }]]);
   });
 });

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import LEVELS from '../data/levels.json';
+import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.js';
 import { worldSupabase } from './world';
 
 /**
@@ -7,6 +8,7 @@ import { worldSupabase } from './world';
  *   pang_state() → { stars: {스테이지: 별}, best: {스테이지: 최고 점수}, siaCoins, lives, nextLife, admin }
  *   pang_start(p_stage) → { run, lives, nextLife }                 ('locked stage' · 'bad stage' · 'no lives')
  *   pang_finish(p_run, p_won, p_score, p_swaps) → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack }   ('bad run' · 'too fast' · 'bad score')
+ *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
  * 목숨(113_pang_lives.sql): 최대 5개, 판 시작마다 1개, 처음 깬 스테이지면 1개 돌려받음, 20분마다 1개 참. 관리자는 줄지 않고 모든 판이 열린다.
  * 별은 서버가 점수와 스테이지 별 기준(_pang_stage_stars = src/data/levels.json 의 stars)으로 다시 계산한다.
  * 테스트 모드(?local=1)는 같은 규칙으로 이 기기에만 (createLocalApi).
@@ -38,12 +40,19 @@ export interface FinishResult {
   /** 처음 깬 스테이지라 목숨 1개를 돌려받았는지 */
   lifeBack: boolean;
 }
+/** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
+export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
+export interface BuyThemeResult extends ThemeInfo { ok: boolean; reason?: 'owned' | 'coin' }
 export interface PangApi {
   state(): Promise<PangState>;
   /** 판 시작 → 판 번호 (결과를 보낼 때 쓴다) · 목숨 1개를 쓴다 */
   start(stage: number): Promise<StartResult>;
   /** 판 끝. 멈춤에서 나간 판은 보내지 않는다 (시아코인도 없다) */
   finish(run: string, stage: number, won: boolean, score: number, swaps: number): Promise<FinishResult>;
+  themes(): Promise<ThemeInfo>;
+  buyTheme(id: string): Promise<BuyThemeResult>;
+  /** 산 테마로 바꾸기 → 지금 테마 */
+  setTheme(id: string): Promise<string>;
 }
 
 /** 서버와 같은 별 계산 (이기면 1개, 점수가 기준을 넘으면 2·3개) */
@@ -101,13 +110,15 @@ interface LocalRow {
   runs: Record<string, { stage: number; at: number }>;
   lives: number;
   livesAt: number | null;
+  owned?: string[];
+  theme?: string;
 }
-/** admin = 관리자처럼 (목숨이 줄지 않고 모든 판이 열린다 — 테스트 모드 &admin=1) */
-export function createLocalApi(store: Store, key = 'siapang:local', now: () => number = Date.now, admin = false): PangApi {
+/** admin = 관리자처럼 (목숨이 줄지 않고 모든 판이 열린다 — 테스트 모드 &admin=1) · coins = 시험용 시아코인 (&coins=) */
+export function createLocalApi(store: Store, key = 'siapang:local', now: () => number = Date.now, admin = false, coins: number | null = null): PangApi {
   const read = (): LocalRow => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
-      if (v && typeof v === 'object') return { stars: v.stars ?? {}, best: v.best ?? {}, siaCoins: Number(v.siaCoins) || 0, runs: v.runs ?? {}, lives: Number.isFinite(v.lives) ? v.lives : LIVES.max, livesAt: Number.isFinite(v.livesAt) ? v.livesAt : null };
+      if (v && typeof v === 'object') return { stars: v.stars ?? {}, best: v.best ?? {}, siaCoins: Number(v.siaCoins) || 0, runs: v.runs ?? {}, lives: Number.isFinite(v.lives) ? v.lives : LIVES.max, livesAt: Number.isFinite(v.livesAt) ? v.livesAt : null, owned: Array.isArray(v.owned) ? v.owned : [], theme: typeof v.theme === 'string' ? v.theme : 'basic' };
     } catch {
       /* 깨진 기록은 처음부터 */
     }
@@ -122,8 +133,28 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
   };
   const open = (r: LocalRow) => { let n = 1; while (n <= 100 && r.stars[n]) n++; return n; };
   const fill = (r: LocalRow) => { const f = refill(r.lives, r.livesAt, now()); r.lives = f.lives; r.livesAt = f.at; return f.next; };
+  if (coins != null) { const r = read(); r.siaCoins = coins; write(r); }
+  const themeInfo = (r: LocalRow): ThemeInfo => ({ owned: [...(r.owned ?? [])], current: r.theme ?? 'basic', price: THEME_PRICE, siaCoins: r.siaCoins });
+  const isTheme = (id: string) => (THEME_IDS as readonly string[]).includes(id);
   let seq = 0;
   return {
+    async themes() { return themeInfo(read()); },
+    async buyTheme(id) {
+      if (!isTheme(id)) throw new ApiError('bad theme');
+      const r = read();
+      if (r.owned?.includes(id)) return { ...themeInfo(r), ok: false, reason: 'owned' };
+      if (r.siaCoins < THEME_PRICE) return { ...themeInfo(r), ok: false, reason: 'coin' };
+      r.siaCoins -= THEME_PRICE; r.owned = [...(r.owned ?? []), id]; r.theme = id;
+      write(r);
+      return { ...themeInfo(r), ok: true };
+    },
+    async setTheme(id) {
+      if (id !== 'basic' && !isTheme(id)) throw new ApiError('bad theme');
+      const r = read();
+      if (id !== 'basic' && !r.owned?.includes(id)) throw new ApiError('not owned');
+      r.theme = id; write(r);
+      return id;
+    },
     async state() {
       const r = read();
       const next = fill(r);
@@ -178,7 +209,7 @@ export interface RpcClient {
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer>;
 }
 /** 서버가 일부러 거절한 까닭 (raise exception 글자) — 다시 보내도 소용없다 */
-const REJECTS = ['no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login'];
+const REJECTS = ['bad theme', 'not owned', 'no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login'];
 const rejectOf = (msg: string) => REJECTS.find((x) => msg.includes(x)) ?? null;
 const numMap = (v: unknown): Record<string, number> => {
   const out: Record<string, number> = {};
@@ -187,6 +218,15 @@ const numMap = (v: unknown): Record<string, number> => {
 };
 
 const num = (v: unknown, d: number) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+
+export function normalizeThemes(d: unknown): ThemeInfo {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    owned: Array.isArray(o.owned) ? o.owned.filter((v): v is string => typeof v === 'string') : [],
+    current: typeof o.current === 'string' ? o.current : 'basic',
+    price: num(o.price, THEME_PRICE), siaCoins: num(o.siaCoins, 0),
+  };
+}
 
 export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
   const call = async (fn: string, args?: Record<string, unknown>) => {
@@ -204,6 +244,16 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
     }
   };
   return {
+    async themes() { return normalizeThemes(await call('pang_themes')); },
+    async buyTheme(id) {
+      const d = await call('pang_buy_theme', { p_theme: id });
+      const r = d.reason;
+      return { ...normalizeThemes(d), ok: d.ok === true, reason: r === 'owned' || r === 'coin' ? r : undefined };
+    },
+    async setTheme(id) {
+      const d = await call('pang_set_theme', { p_theme: id });
+      return typeof d.current === 'string' ? d.current : id;
+    },
     async state() {
       const d = await call('pang_state');
       return { stars: numMap(d.stars), best: numMap(d.best), siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, LIVES.max), nextLife: num(d.nextLife, 0), admin: d.admin === true };
@@ -221,5 +271,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
 }
 
 export async function getApi(local: boolean): Promise<PangApi> {
-  return local ? createLocalApi(safeStore(), undefined, undefined, /[?&]admin=1\b/.test(location.search)) : createSupabaseApi(await worldSupabase());
+  if (!local) return createSupabaseApi(await worldSupabase());
+  const coins = new URLSearchParams(location.search).get('coins');
+  return createLocalApi(safeStore(), undefined, undefined, /[?&]admin=1\b/.test(location.search), coins ? Math.max(0, Number(coins) || 0) : null);
 }
