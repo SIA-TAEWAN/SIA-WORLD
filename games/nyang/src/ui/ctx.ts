@@ -23,6 +23,8 @@ export interface FurnView {
   at: Spot2;
   /** 쏙 들어가는 상자(상자 · 열린 트렁크): 앞판만 오려 낸 같은 그림 — 안에 든 고양이 앞에 둔다 (room.ts 가 켠다) */
   front?: HTMLElement;
+  /** 좌우로 뒤집어 놓았는지 (배치 항목의 flip — 그림 속 자리 · 옆에 서는 쪽을 거울로) */
+  flip?: boolean;
 }
 export type TimeOfDay = 'morning' | 'day' | 'dusk' | 'night';
 

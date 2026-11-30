@@ -88,8 +88,6 @@ export class CatActor {
   private bubbleDx = 0;
   /** 아플 때: 축 처지고 색이 살짝 푸르스름 */
   sick = false;
-  /** 말풍선이 피할 방 오른쪽 위 단추 자리 (방 안 px: 이 x 보다 오른쪽 · 이 y 보다 위) — room.ts 가 무대 단추(다락방 · 입양)에 맞춘다 */
-  avoid: { x0: number; y1: number } | null = null;
   /** 바닥 → 화면 좌표 (방 크기가 바뀌면 다시 받는다) */
   floor = { left: 0, top: 0, width: 300, height: 300, scale: 0.5 };
   shake = 0;
@@ -327,9 +325,7 @@ export class CatActor {
       const half = this.bubbleW / 2;
       const hx = x + sh + wig;
       const top = Math.max(4, this.headTop().y - hop - 10 - this.bubbleH);
-      // 오른쪽 위 무대 단추 밑에 깔리지 않게 그 왼쪽으로
-      const right = this.avoid && top < this.avoid.y1 ? Math.min(roomW, this.avoid.x0) : roomW;
-      const dx = this.bubbleW ? Math.round(Math.max(6 - (hx - half), Math.min(0, right - 6 - (hx + half)))) : 0;
+      const dx = this.bubbleW ? Math.round(Math.max(6 - (hx - half), Math.min(0, roomW - 6 - (hx + half)))) : 0;
       if (dx !== this.bubbleDx) {
         this.bubbleDx = dx;
         this.bubbleEl.style.setProperty('--tail', `${Math.round(half - dx)}px`);

@@ -250,7 +250,14 @@ const randLayout = (): unknown => {
   if (k === 3) return { items: [null] };
   const items = [];
   const n = rnd2(6);
-  for (let i = 0; i < n; i++) items.push({ id: FIDS[rnd2(FIDS.length)], x: rnd2(9) - (rnd2(15) === 0 ? 1 : 0), y: rnd2(6) });
+  // 136: 좌우 뒤집기 — 대개 true/false/없음, 가끔 불리언이 아닌 값(거절)
+  const FLIPS: unknown[] = [true, false, true, 'yes', null, 1];
+  for (let i = 0; i < n; i++) {
+    const it: Record<string, unknown> = { id: FIDS[rnd2(FIDS.length)], x: rnd2(9) - (rnd2(15) === 0 ? 1 : 0), y: rnd2(6) };
+    const fk = rnd2(12);
+    if (fk < FLIPS.length) it.flip = FLIPS[fk];
+    items.push(it);
+  }
   const out: Record<string, unknown> = { items };
   if (rnd2(3) === 0) out.wall = SIDS[rnd2(SIDS.length)];
   if (rnd2(3) === 0) out.floor = SIDS[rnd2(SIDS.length)];
@@ -265,11 +272,16 @@ for (let i = 0; i < 160; i++) {
 }
 // 확실히 되는 배치 몇 가지
 const GOOD = [
-  { items: [{ id: 'desk', x: 6, y: 0 }, { id: 'vase', x: 3, y: 0 }, { id: 'box', x: 5, y: 4 }, { id: 'hideaway', x: 3, y: 2 }], wall: 'wall_mint', floor: 'floor_pink', window: 'window_lace' },
+  { items: [{ id: 'desk', x: 6, y: 0, flip: true }, { id: 'vase', x: 3, y: 0 }, { id: 'box', x: 5, y: 4, flip: false }, { id: 'hideaway', x: 3, y: 2, flip: true }], wall: 'wall_mint', floor: 'floor_pink', window: 'window_lace' },
   { items: [{ id: 'scratcher', x: 7, y: 4 }, { id: 'cushion', x: 0, y: 4 }], window: 'window_basic' },
   { items: [] },
 ];
 for (const L of GOOD) run('place', [L], () => place(s, L, t));
+// 136: 불리언이 아닌 flip 은 거절 (가지고 있는 가구라도)
+for (const bad of ['yes', null, 1, {}]) {
+  const L = { items: [{ id: 'desk', x: 6, y: 0, flip: bad }] };
+  run('place', [L], () => place(s, L, t));
+}
 setItem('plant:rose', 2);
 setItem('plant:sunflower', 1);
 for (const f of ['rose', 'daisy', 'sunflower', 'sunflower', '', 'rose', 'rose', '']) run('vase', [f], () => vase(s, f, t));
@@ -292,7 +304,7 @@ for (let i = 0; i < 160; i++) {
   else run('place_attic', [L], () => placeAttic(s, L, t));
 }
 const ATTIC_GOOD = [
-  { items: [{ id: 'hammock', x: 0, y: 2 }, { id: 'cat_wheel', x: 5, y: 1 }, { id: 'desk', x: 2, y: 0 }, { id: 'star_lights', x: 0, y: 0 }, { id: 'cat_steps', x: 6, y: 1 }, { id: 'fish_bowl', x: 7, y: 4 }] },
+  { items: [{ id: 'hammock', x: 0, y: 2, flip: true }, { id: 'cat_wheel', x: 5, y: 1 }, { id: 'desk', x: 2, y: 0 }, { id: 'star_lights', x: 0, y: 0 }, { id: 'cat_steps', x: 6, y: 1 }, { id: 'fish_bowl', x: 7, y: 4 }] },
   { items: [{ id: 'sofa', x: 3, y: 3 }, { id: 'vase', x: 0, y: 0 }, { id: 'knit_rug', x: 0, y: 4 }], wall: 'wall_night' },
 ];
 for (const L of ATTIC_GOOD) run('place_attic', [L], () => placeAttic(s, L, t));

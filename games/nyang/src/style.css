@@ -351,11 +351,6 @@ button{font:inherit;color:inherit}
 .choice .cico{min-height:48px;display:grid;place-items:center}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 
-/* 무대 단추: 입양 (벽 오른쪽 위 — 베란다 · 상점 등은 아래 엄지 띠 .nav 로 옮겼다) */
-.stage-ui{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:8px;z-index:4800}
-.stagebtn{width:56px;min-height:56px;padding:2px 0;border-radius:16px;font-size:22px;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.stagebtn small{font-size:11px}
-.stagebtn.ready{animation:breathe 1s ease-in-out infinite;background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 4px var(--primary)}
 
 /* 베란다 */
 .veranda{background:linear-gradient(var(--sky-top),var(--sky-mid) 55%,#E9A48A 55%)}
@@ -441,9 +436,8 @@ button{font:inherit;color:inherit}
 .door.art>img.art{display:block;position:absolute;right:0;bottom:-3.6%;height:103.6%;width:auto;max-width:none;pointer-events:none;-webkit-user-drag:none}
 .door.art>img.open,.door.art.open>img.closed{display:none}
 .door.art.open>img.open{display:block}
-.stage-ui{gap:6px}
-.stagebtn{width:52px;min-height:50px}
-.adoptbtn{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 4px var(--pink);animation:breathe 1s ease-in-out infinite}
+/* 입양 단추 (아래 띠, 입양할 수 있을 때만) */
+.adoptbtn{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--pink);animation:breathe 1s ease-in-out infinite}
 .prop.bowl .alert{width:24px;height:24px;top:-28px;font-size:15px}
 /* 물그릇은 밥그릇 바로 앞이라 ! 를 오른쪽 옆에 (밥그릇 ! 와 겹치지 않게) */
 .prop.bowl.water .alert{left:auto;right:-14px;top:-6px;transform:none;animation-name:bob-side}
@@ -604,8 +598,6 @@ button{font:inherit;color:inherit}
 .navbtn.ready{background:var(--panel-strong);box-shadow:0 3px 0 var(--outline),0 0 0 3px var(--primary);animation:breathe 1s ease-in-out infinite}
 .navbtn.on{background:var(--primary)}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
-/* 놀이 · 츄르 · 빗질 · 꾸미기 중에는 무대 단추(입양)를 치운다 */
-.screen:has(#trayScene:not(.hidden)) .stage-ui{display:none}
 
 /* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
 .xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:4} /* 벽 가구(z 3) 앞, 바닥 가구(z = 화면 y) 뒤 */
@@ -619,7 +611,7 @@ button{font:inherit;color:inherit}
 .attic-view{position:absolute;background-size:cover;background-position:center;background-color:var(--sky-mid);transition:background-image 1s}
 .room.attic .window,.room.attic .door,.room.attic .baseboard,.room.attic .floor-art,.room.attic .prop.bowl,.room.attic #pLitter,.room.attic .xmas-tree,.room.attic .xmas-gift{display:none}
 .room.switching>*:not(.night){transition:opacity .2s;opacity:0}
-.roombtn .rb-ico{position:relative;font-size:22px;line-height:1}
+.roombtn .rb-ico{position:relative;font-size:20px;line-height:1.1}
 .roombtn .rb-lock{position:absolute;right:-12px;bottom:-4px;font-size:13px;font-style:normal}
 .roombtn.locked{background:var(--track)}
 .roombtn.nope{animation:tap .4s}
@@ -635,8 +627,6 @@ button{font:inherit;color:inherit}
 .furn-front.on{display:block}
 .furn-front-box .pic>*{clip-path:polygon(0 36%,50% 55%,100% 36%,100% 100%,0 100%)}
 .furn-front-trunk .pic>*{clip-path:polygon(0 47%,100% 47%,100% 100%,0 100%)}
-/* 다락방: 무대 단추(🛋️ 거실 · 🐱 입양)를 가로로 — 세로로 쌓으면 입양 단추가 벽 가구 칸(w6_1 — 벽 6~7열 아랫줄)을 가렸다 */
-.screen:has(.room.attic) .stage-ui{flex-direction:row-reverse}
 .float.anger{animation:anger 1.4s ease-out forwards;-webkit-text-stroke:0;z-index:4100}
 .float.anger svg{display:block;filter:drop-shadow(0 1px 0 var(--white))}
 .float.tail-tap{font-size:14px;color:var(--ink);-webkit-text-stroke:2px var(--white);animation:up .9s ease-out forwards}
@@ -676,3 +666,19 @@ button{font:inherit;color:inherit}
 .people-row .pp-tx .tag{font-size:12px;padding:0 7px;font-style:normal}
 .people-row .pp-tx small{flex-basis:100%;color:var(--ink-soft);font-size:13px}
 .people-row .btn.small{flex:none;min-width:64px}
+/* 아래 띠에 단추가 많을 때 (다락방 · 랭킹/이웃 · 입양까지 8개): 좁은 화면에서 글자 · 간격을 줄인다 */
+.nav:has(.navbtn:nth-child(8):not(.hidden)) {gap:4px}
+@media (max-width:389px){.nav{gap:4px}.navbtn small{font-size:11px;letter-spacing:-.5px}.navbtn{font-size:18px}}
+/* 가구 좌우 뒤집기 (136): 그림만 거울로 — .pic 에는 흔들기 애니메이션(transform)이 있어 그 안의 그림에 건다 */
+.furn.mirror .pic>*,.furn-front.mirror .pic>*{transform:scaleX(-1)}
+.furn-desk.mirror .cup{left:24%}
+.furn-hideaway.mirror .peek{left:42%}
+/* 꾸미기: 고른 가구 · ↔ 단추 · 그림 겹침(빨강) · 고양이가 쓰러 못 가는 가구(주황) · 갇힌 바닥 · 경고 안내 */
+.room.deco .furn.sel .pic{filter:drop-shadow(0 0 2px var(--white)) drop-shadow(0 0 2px var(--primary-deep))}
+.room.deco .furn.unreach .pic{filter:drop-shadow(0 0 2px #F0A500) drop-shadow(0 0 3px #F0A500)}
+.room.deco .furn.clash .pic{filter:drop-shadow(0 0 2px #E86A5A) drop-shadow(0 0 3px #E86A5A)}
+.deco-flip{position:absolute;left:0;top:0;z-index:4700;border-radius:50%;font-size:22px;background:var(--primary)}
+.deco-grid b.pocket{position:absolute;background:repeating-linear-gradient(45deg,rgba(232,106,90,.75) 0 3px,rgba(232,106,90,.25) 3px 7px)}
+.deco-hint.warn{color:var(--primary)}
+.deco-ghost.mirror>*{transform:scaleX(-1)}
+.deco-bar [data-save].warn{background:linear-gradient(#FFE9B8,#FFD34D)}

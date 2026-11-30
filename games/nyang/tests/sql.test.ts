@@ -9,7 +9,7 @@ import { ATTIC_BLOCKED, ATTIC_FURNITURE, BASE_STYLE, BEHAVIORS, BLOCKED, CAT_NEE
  * 상태 계산은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql', '135_nyang_visit.sql'];
+export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql', '135_nyang_visit.sql', '136_nyang_flip.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const sql = FILES.map(read).join('\n');
 
@@ -74,6 +74,9 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
     expect(pl).toContain("raise exception 'not owned'");
     expect(pl).toContain("public._nyang_place_items(me, p_layout->'items', public._nyang_ids('blocked'))");
     expect(body('_nyang_place_items')).toContain('px + f.w > ncols or py + f.h > nrows');
+    // 136: 좌우 뒤집기는 불리언만, true 일 때만 남긴다
+    expect(body('_nyang_place_items')).toContain("(it ? 'flip' and jsonb_typeof(it->'flip') <> 'boolean')");
+    expect(body('_nyang_place_items')).toContain("if (it->'flip') = 'true'::jsonb then one := one || jsonb_build_object('flip', true); end if;");
     expect(body('nyang_photo')).toContain("public._nyang_const('album_max')");
     expect(sql).toContain('primary key (user_id, id)');
   });

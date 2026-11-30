@@ -1,6 +1,6 @@
 /**
  * 다락방 (두 번째 방, 첫 고양이 친밀도 CONST.attic_need 단계): 방 화면(room.ts)에 붙는 다락방 부분만 모았다.
- * - 무대 오른쪽 위 🪜 단추로 거실 ↔ 다락방 (잠겨 있으면 자물쇠 + "첫 고양이 친밀도 7단계에 열려요")
+ * - 아래 띠(.nav)의 🪜 단추로 거실 ↔ 다락방 (잠겨 있으면 자물쇠 + "첫 고양이 친밀도 7단계에 열려요")
  * - 다락방 벽(박공 그림 attic-wall, 양옆 판자 벽 포함)을 벽 높이에 맞춰 가운데에 두고, 오려 낸 두 창 뒤에 창밖 풍경(view-*)
  * - 고양이들은 집사를 따라 지금 보는 방에 있다 (같은 상태). 밥그릇 · 물그릇 · 화장실은 거실에만 — 다락방에서는 CSS 로 숨기고,
  *   돌봐야 할 때 안내 글은 "거실로 내려가" 로 바꾼다. 다락방 배치는 rules.ts 의 atticItems (꾸미기는 deco.ts 의 where: 'attic').
@@ -37,8 +37,8 @@ export const ATTIC_ART: Record<string, { art: WorldArt; svg: string; w: number }
 export const ATTIC_WALL_HTML = `<div class="attic-wall" id="atticWall">${ATTIC_GLASS.map(() => '<div class="attic-view"></div>').join('')}<div class="attic-wall-art" id="atticWallArt"></div></div>`;
 /** 바닥 안에 넣는 다락방 바닥 층 */
 export const ATTIC_FLOOR_HTML = '<div class="attic-floor" id="atticFloor"></div>';
-/** 무대 단추 */
-export const ATTIC_BTN_HTML = '<button class="btn stagebtn roombtn" id="roomBtn" type="button"></button>';
+/** 방 옮기기 단추 (아래 띠 .nav — 방 위에 두면 키 큰 가구 · 캣타워 위 고양이를 가렸다) */
+export const ATTIC_BTN_HTML = '<button class="btn navbtn roombtn" id="roomBtn" type="button"></button>';
 
 export interface AtticHost {
   root: HTMLElement;

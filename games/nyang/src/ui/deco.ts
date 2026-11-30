@@ -15,6 +15,9 @@ import type { Spot2 } from './cat';
 import { buzz, esc, sfx, toast } from './common';
 import type { FurnView, RoomCtx } from './ctx';
 import { boxFront, cup, cushion, sideTable } from './props';
+import { FURN_PROFILE } from '../data/furn-profile.gen';
+import { ART_TOL, MIN_POCKET, artClashes, type ArtShape, cellAt, checkReach, footRect, type ReachResult } from './furn-geo';
+import type { Rect } from './path';
 
 // ---------- 가구 그림 ----------
 
@@ -52,24 +55,18 @@ export const furnArt = (id: string, cls = 'art') => (ART[id]?.art ? artImg(ART[i
 const vaseFlower = (flower: string | undefined) =>
   flower ? `<span class="vase-flower">${artImg(`plants-${flower}-3` as WorldArt, '', 'art')}</span>` : '';
 
-/** 바닥 격자 칸 → 가구의 발 자리 (가운데 아래) */
-export const cellAt = (f: Furniture, x: number, y: number): Spot2 => ({
-  x: (x + f.w / 2) / CONST.grid_cols,
-  y: (y + f.h) / CONST.grid_rows - 0.05,
-});
+export { cellAt };
+/** 가구 그림 너비 (방 너비 비율, 바닥 가구 — 원근 전) */
+export const furnWidth = (id: string) => ART[id]?.w ?? 0.2;
+/** 가구 그림 모양 (그림 겹침 검사): 너비 · 높이/너비 · 가로 윤곽 (scripts/furn-profile.py) */
+export const furnShape = (id: string): ArtShape => ({ w: furnWidth(id), ratio: furnRatio(id), prof: ART[id]?.art ? FURN_PROFILE[ART[id].art!] : undefined });
+/** 뒤집으면 어색한 가구 (십이지 인형 순서가 거꾸로 된다) — 꾸미기에서 ↔ 단추를 내지 않는다 */
+export const NO_FLIP: ReadonlySet<string> = new Set(['zodiac_shelf']);
 
-/**
- * 바닥 가구가 바닥에서 차지하는 자리 (길 찾기의 막힌 네모, 바닥 좌표) — 러그 · 벽 가구 · 치운 상자는 없음.
- * 가로: 그림 너비의 70% (그림 양옆 투명한 곳 · 둥근 가장자리는 빼고), 세로: 발 자리(그림 아래 끝)에서 칸 깊이의 80% 뒤까지.
- * (너무 넓게 잡으면 가구가 많은 방이 앞뒤로 막혀 고양이가 갇힌다)
- */
+/** 바닥 가구가 바닥에서 차지하는 자리 (길 찾기의 막힌 네모, furn-geo.ts 의 footRect) — 러그 · 벽 가구 · 치운 상자는 없음 */
 export function furnFoot(v: FurnView): import('./path').Rect | null {
-  if (v.f.kind !== 'floor' || v.f.use === 'rug' || v.el.classList.contains('away')) return null;
-  const a = ART[v.id];
-  if (!a) return null;
-  // 그림 너비(방 너비 비율 × 앞뒤 원근) → 바닥 너비(방 너비의 0.88) 비율
-  const half = ((a.w * (0.9 + 0.2 * v.at.y)) / 0.88 / 2) * 0.7;
-  return { x0: v.at.x - half, x1: v.at.x + half, y0: v.at.y - (v.f.h / CONST.grid_rows) * 0.8, y1: v.at.y + 0.01 };
+  if (v.el.classList.contains('away') || !ART[v.id]) return null;
+  return footRect(v.f, v.at, ART[v.id].w);
 }
 
 export interface Geo {
@@ -128,6 +125,10 @@ export class Furnishing {
         }
       }
       v.at = f.kind === 'floor' ? cellAt(f, it.x, it.y) : { x: it.x, y: it.y };
+      // 좌우 뒤집기 (136): 그림만 거울로 (.mirror .pic), 고양이 자리는 behavior.ts 가 v.flip 으로 뒤집는다
+      v.flip = !!it.flip;
+      v.el.classList.toggle('mirror', v.flip);
+      v.front?.classList.toggle('mirror', v.flip);
       (v as FurnView & { cell?: Placed }).el.dataset.x = String(it.x);
       v.el.dataset.y = String(it.y);
       if (f.id === 'vase') {
@@ -236,12 +237,39 @@ export interface DecoHost {
   stage: HTMLElement;
   furnish: Furnishing;
   geo(): Geo;
+  /** 거실의 그릇 줄 · 화장실 발자리 (닿기 검사 — 다락방이면 null) */
+  care?(): { bowls: Rect[]; litter: Rect } | null;
   /** 꾸미기 중 (가구 · 무늬를 미리 보여 준다) / 끝 (state 대로 다시 그린다) */
   preview(items: Placed[], styles: { wall: string; floor: string; window: string }): void;
   done(): void;
 }
 
 type Tab = 'furn' | 'wall' | 'floor' | 'window';
+
+/** 고양이가 쓰러 가는 가구 (닿기 검사) — 러그(위를 걷는다) · 스탠드(장식)는 빼고 */
+const USED = new Set(['bed', 'box', 'desk', 'vase', 'scratch', 'hide', 'tower', 'wheel', 'watch', 'shelf']);
+/** 꼭 닿아야 하는 곳: 거실 문 앞(room.ts 마중의 DOOR 첫 자리) · 다락방에 올라와 모이는 자리(attic.ts ARRIVE 첫 자리) */
+const DOOR_SPOT: Spot2 = { x: 0.86, y: 0.06 };
+const ATTIC_ARRIVE: Spot2 = { x: 0.5, y: 0.86 };
+
+/** 꾸미기 배치 확인 (그림 겹침 · 고양이 닿기) — 순수 계산은 furn-geo.ts */
+export function decoIssues(items: Placed[], attic: boolean, care: { bowls: Rect[]; litter: Rect } | null) {
+  const clash = artClashes(items, (id) => FURNITURE_OF[id], furnShape, ART_TOL);
+  const feet = items
+    .map((it) => {
+      const f = FURNITURE_OF[it.id];
+      return { id: it.id, f, foot: f ? footRect(f, cellAt(f, it.x, it.y), furnWidth(it.id)) : null };
+    })
+    .filter((e): e is { id: string; f: Furniture; foot: Rect } => !!e.foot);
+  const reach: ReachResult = checkReach({
+    blocked: feet.map((e) => e.foot),
+    furn: feet.filter((e) => USED.has(e.f.use)),
+    care: attic ? undefined : care ?? undefined,
+    anchors: [attic ? ATTIC_ARRIVE : DOOR_SPOT],
+    minPocket: MIN_POCKET,
+  });
+  return { clash, reach };
+}
 
 export function openDeco(h: DecoHost) {
   const { ctx, room } = h;
@@ -255,6 +283,11 @@ export function openDeco(h: DecoHost) {
   let tab: Tab = 'furn';
   let armed = '';
   let saving = false;
+  /** 고른 가구 (↔ 뒤집기 단추) */
+  let sel = '';
+  /** 고양이가 못 가는 곳이 있다고 한 번 알렸다 (한 번 더 누르면 저장) */
+  let warned = false;
+  let issues = decoIssues(items, attic, h.care?.() ?? null);
   let offRoom = () => {};
   ctx.setBusy(true);
   room.classList.add('deco');
@@ -262,6 +295,12 @@ export function openDeco(h: DecoHost) {
   const grid = document.createElement('div');
   grid.className = 'deco-grid';
   room.append(grid);
+  const flipBtn = document.createElement('button');
+  flipBtn.type = 'button';
+  flipBtn.className = 'btn iconbtn deco-flip hidden';
+  flipBtn.setAttribute('aria-label', '좌우 뒤집기');
+  flipBtn.textContent = '↔';
+  room.append(flipBtn);
   const bar = document.createElement('div');
   bar.className = 'deco-bar';
   bar.innerHTML = `<button class="btn small" type="button" data-cancel>✕ 취소</button><b>${attic ? '🪜 다락방 꾸미기' : '🛋️ 꾸미기'}</b><button class="btn small primary" type="button" data-save>✓ 저장</button>`;
@@ -297,8 +336,67 @@ export function openDeco(h: DecoHost) {
         const c = wallCell(g, x, y);
         cells.push(`<i class="wall ${used.has(k) ? 'use' : ''}" data-c="${k}" style="left:${c.left}px;top:${c.top}px;width:${c.width}px;height:${c.height}px"></i>`);
       }
+    // 그림이 옆 가구와 겹친 가구의 칸 (빨강) · 고양이가 들어갈 수 없는 빈 바닥 (빨간 빗금)
+    const bad = new Set<string>();
+    for (const it of items) {
+      if (!issues.clash.has(it.id)) continue;
+      const f = FURNITURE_OF[it.id];
+      for (let dx = 0; dx < f.w; dx++) for (let dy = 0; dy < f.h; dy++) bad.add(`${f.kind === 'wall' ? 'w' : 'f'}${it.x + dx}_${it.y + dy}`);
+    }
+    const pg = issues.reach.grid;
+    const pw = g.floor.width / pg.cols;
+    const ph = (g.floor.height * pg.ymax) / pg.rows;
+    for (const cellsOf of issues.reach.pockets)
+      for (const c of cellsOf)
+        cells.push(`<b class="pocket" style="left:${g.floor.left + (c % pg.cols) * pw}px;top:${g.floor.top + Math.floor(c / pg.cols) * ph}px;width:${pw + 0.5}px;height:${ph + 0.5}px"></b>`);
     grid.innerHTML = cells.join('');
+    for (const k of bad) grid.querySelector(`[data-c="${k}"]`)?.classList.add('no');
+    placeFlip();
   }
+  /** 겹침 · 닿기 표시: 가구 테두리 (빨강 = 그림 겹침, 주황 = 고양이가 쓰러 못 감) · 아래 안내 글 · 저장 단추 */
+  function paintIssues() {
+    const { clash, reach } = issues;
+    for (const v of h.furnish.views) {
+      v.el.classList.toggle('clash', clash.has(v.id));
+      v.el.classList.toggle('unreach', !clash.has(v.id) && reach.furn.includes(v.id));
+      v.el.classList.toggle('sel', v.id === sel);
+    }
+    const msg = issueText();
+    hint.classList.toggle('warn', !!msg);
+    if (msg && tab === 'furn') hint.textContent = msg;
+    bar.querySelector('[data-save]')?.classList.toggle('warn', !!msg);
+  }
+  function issueText(): string {
+    const { clash, reach } = issues;
+    if (clash.size) return '⚠ 빨간 가구는 옆 가구와 그림이 겹쳐요 — 한 칸 더 띄워 놓아요';
+    if (reach.bowls || reach.litter) return `⚠ 고양이가 ${reach.bowls ? '밥 자리' : '화장실'}에 못 가요 — 길을 막은 가구를 옮겨요`;
+    if (reach.furn.length) return '⚠ 주황 가구는 고양이가 쓰러 갈 수 없어요 (둘레가 막혔어요)';
+    if (reach.pockets.length) return '⚠ 빨간 바닥은 가구에 갇혀 고양이가 못 가요';
+    if (reach.anchor) return attic ? '⚠ 다락방 앞쪽이 막혀 고양이가 올라올 자리가 없어요' : '⚠ 문 앞이 막혀 고양이가 마중을 못 나가요';
+    return '';
+  }
+  /** ↔ 단추: 고른 가구 그림 위 가운데 (뒤집을 수 없는 가구 · 고르지 않았으면 숨김) */
+  function placeFlip() {
+    const v = sel && !NO_FLIP.has(sel) ? h.furnish.views.find((x) => x.id === sel) : undefined;
+    flipBtn.classList.toggle('hidden', !v);
+    if (!v) return;
+    const r = v.el.getBoundingClientRect();
+    const r0 = room.getBoundingClientRect();
+    const x = Math.max(4, Math.min(r0.width - 48, r.left - r0.left + r.width / 2 - 22));
+    const y = Math.max(4, r.top - r0.top - 50);
+    flipBtn.style.transform = `translate(${x}px, ${y}px)`;
+  }
+  flipBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  flipBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const it = items.find((i) => i.id === sel);
+    if (!it) return;
+    if (it.flip) delete it.flip;
+    else it.flip = true;
+    sfx('toggle');
+    buzz(8);
+    refresh();
+  });
   function paintTray() {
     for (const b of tray.querySelectorAll<HTMLElement>('[data-tab]')) b.classList.toggle('sel', b.dataset.tab === tab);
     const p = ctx.state().profile;
@@ -313,7 +411,7 @@ export function openDeco(h: DecoHost) {
         .join('') + (mine.length < Object.keys(FURNITURE_OF).length ? '<div class="dcard shopcard" data-shop="furniture"><div class="dico">🛒</div><small>가구 사기</small></div>' : '');
       hint.textContent = [...elsewhere].some((id) => !items.some((i) => i.id === id))
         ? `가구를 끌어다 놓아요 · ${attic ? '거실' : '다락방'}에 있는 가구를 놓으면 이쪽으로 옮겨져요`
-        : '가구를 방으로 끌어다 놓아요 · 놓인 가구를 아래로 끌어 오면 치워요';
+        : '가구를 끌어다 놓아요 · 놓인 가구를 누르면 ↔ 로 좌우 뒤집기 · 아래로 끌어 오면 치워요';
     } else {
       list.innerHTML = STYLES.filter((x) => x.kind === tab)
         .map((st) => {
@@ -328,9 +426,13 @@ export function openDeco(h: DecoHost) {
     }
   }
   const refresh = () => {
+    issues = decoIssues(items, attic, h.care?.() ?? null);
+    warned = false;
+    if (sel && !items.some((i) => i.id === sel)) sel = '';
     h.preview(items, styles);
     paintGrid();
     paintTray();
+    paintIssues();
   };
   refresh();
   const ro = new ResizeObserver(() => paintGrid());
@@ -339,8 +441,22 @@ export function openDeco(h: DecoHost) {
   function close(save: boolean) {
     if (saving) return;
     if (!save) return finish();
+    // 그림이 겹친 가구 · 밥 자리 · 화장실에 못 가는 배치는 저장하지 않는다. 그 밖에 못 가는 곳은 한 번 알리고, 한 번 더 누르면 저장
+    const { clash, reach } = issues;
+    if (clash.size || reach.bowls || reach.litter) {
+      sfx('click', { rate: 0.7 });
+      buzz(15);
+      paintIssues();
+      return toast(clash.size ? '빨간 가구가 옆 가구와 겹쳐요 — 옮긴 뒤 저장해요' : `고양이가 ${reach.bowls ? '밥 자리' : '화장실'}에 못 가요 — 가구를 옮겨요`, 2400);
+    }
+    if (issueText() && !warned) {
+      warned = true;
+      sfx('click');
+      return toast('고양이가 못 가는 곳이 있어요 — 그래도 저장하려면 ✓ 를 한 번 더', 2600);
+    }
     saving = true;
-    void (attic ? ctx.api.placeAttic({ items }) : ctx.api.place({ items, ...styles }))
+    const out = items.map((i) => (i.flip ? { id: i.id, x: i.x, y: i.y, flip: true } : { id: i.id, x: i.x, y: i.y }));
+    void (attic ? ctx.api.placeAttic({ items: out }) : ctx.api.place({ items: out, ...styles }))
       .then((r) => {
         ctx.apply(r);
         sfx('nyangGift');
@@ -357,6 +473,8 @@ export function openDeco(h: DecoHost) {
     offRoom();
     ro.disconnect();
     grid.remove();
+    flipBtn.remove();
+    for (const v of h.furnish.views) v.el.classList.remove('clash', 'unreach', 'sel');
     bar.remove();
     room.classList.remove('deco');
     ctx.tray(null);
@@ -422,6 +540,7 @@ export function openDeco(h: DecoHost) {
     ghost.innerHTML = furnArt(id);
     document.body.append(ghost);
     const was = items.find((i) => i.id === id);
+    if (was?.flip) ghost.classList.add('mirror');
     const elOld = h.furnish.views.find((v) => v.id === id)?.el;
     elOld?.classList.add('lifting');
     let target: { x: number; y: number } | null = null;
@@ -429,7 +548,12 @@ export function openDeco(h: DecoHost) {
     const x0 = e.clientX;
     const y0 = e.clientY;
     let moved = false;
-    const free = (x: number, y: number) => {
+    /** 그 칸에 놓으면 그림이 같은 줄 옆 가구 그림과 겹치지 않는지 (칸이 비어도 그림이 칸보다 넓은 가구가 있다) */
+    const artFree = (x: number, y: number) =>
+      !artClashes([...items.filter((i) => i.id !== id), { id, x, y }], (q) => FURNITURE_OF[q], furnShape, ART_TOL).has(id);
+    /** 칸은 비었는데 그림만 겹친다 (안내 글을 다르게) */
+    let artOnly = false;
+    const cellFree = (x: number, y: number) => {
       const cols = f.kind === 'wall' ? CONST.wall_cols : CONST.grid_cols;
       const rows = f.kind === 'wall' ? CONST.wall_rows : CONST.grid_rows;
       if (x < 0 || y < 0 || x + f.w > cols || y + f.h > rows) return false;
@@ -443,6 +567,7 @@ export function openDeco(h: DecoHost) {
       for (let dx = 0; dx < f.w; dx++) for (let dy = 0; dy < f.h; dy++) if (used.has(`${k}${x + dx}_${y + dy}`)) return false;
       return true;
     };
+    const free = (x: number, y: number) => cellFree(x, y) && artFree(x, y);
     const move = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) moved = true;
       const gw = parseFloat(ghost.style.width);
@@ -471,6 +596,7 @@ export function openDeco(h: DecoHost) {
         }
       }
       const ok = target != null && free(target.x, target.y);
+      artOnly = !ok && target != null && cellFree(target.x, target.y);
       ghost.classList.toggle('bad', !toTray && !ok);
       ghost.classList.toggle('away', toTray);
       for (const c of grid.querySelectorAll<HTMLElement>('i')) c.classList.remove('hot', 'no');
@@ -488,6 +614,8 @@ export function openDeco(h: DecoHost) {
       ghost.remove();
       elOld?.classList.remove('lifting');
       if (!moved) {
+        // 놓인 가구를 누르면 고른다 (↔ 뒤집기) · 꽃병은 꽃 고르기도
+        if (was) sel = sel === id && id !== 'vase' ? '' : id;
         if (id === 'vase' && was) chooseVase(ctx);
         return refresh();
       }
@@ -499,9 +627,11 @@ export function openDeco(h: DecoHost) {
         const t = target;
         if (was) Object.assign(was, t);
         else items.push({ id, x: t.x, y: t.y });
+        sel = id;
         sfx('nyangDrop', { rate: 1.3 });
         buzz(12);
-      } else if (!toTray)
+      } else if (!toTray && artOnly) toast('옆 가구와 그림이 겹쳐요 — 한 칸 더 띄워 놓아요');
+      else if (!toTray)
         toast(attic ? (f.kind === 'wall' ? '벽 가구는 창을 피해 걸어요' : '빈 칸에 놓아요') : f.kind === 'wall' ? '벽 가구는 창 왼쪽 벽에 걸어요' : '빈 칸에 놓아요 (밥 자리 · 화장실 자리는 비워 둬요)');
       refresh();
     };

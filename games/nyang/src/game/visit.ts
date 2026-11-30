@@ -51,7 +51,7 @@ export function homeLook(s: NyangState): { layout: HomeLayout; cats: HomeCat[] }
   const p = s.profile;
   return {
     layout: {
-      items: layoutItems(p).map((i) => ({ id: i.id, x: i.x, y: i.y })),
+      items: layoutItems(p).map((i) => (i.flip ? { id: i.id, x: i.x, y: i.y, flip: true } : { id: i.id, x: i.x, y: i.y })),
       wall: p.layout.wall ?? BASE_STYLE.wall, floor: p.layout.floor ?? BASE_STYLE.floor, window: p.layout.window ?? BASE_STYLE.window,
       vase: p.layout.vase ?? null,
     },
