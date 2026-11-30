@@ -1,6 +1,9 @@
 // 시아블록 테마: 판과 블록 모양만 바꾼다 (점수 · 규칙과 상관없음). 정령 9종의 색 구별과 얼굴은 모든 테마에서 그대로.
 // 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import * as SPR from '../../../pang/src/game/spirits.js';
+import { drawSnow, isXmas } from '../../../../shared/season.js';
+/** 12월 꾸미기: 크리스마스 테마가 아니어도 판 위에 눈 */
+const XMAS = isXmas();
 
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
@@ -171,6 +174,7 @@ export function decorateBoard(x: Ctx, W: number, T: number, under: boolean) {
     x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; rr(x, 2.5, 2.5, W - 5, W - 5, 12); x.stroke();
     x.setLineDash([9, 9]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
   }
+  if (XMAS && !th.snow) drawSnow(x, W, W, T, 26, 0.8);
   if (th.snow) {
     x.fillStyle = 'rgba(255,255,255,.8)';
     for (let i = 0; i < 26; i++) {

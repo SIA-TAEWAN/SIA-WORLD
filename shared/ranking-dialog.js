@@ -18,6 +18,7 @@ import { supabase } from './supabase.js';
 import { GAMES, loadGameOpen } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
 import { loadDailyRanking, localDailyDay } from './daily.js';
+import { isXmas, CANDY_STRIPE } from './season.js';
 
 const STYLE_ID = 'sia-ranking-style';
 /** 탭 → 게임 id (shared/games.js). 관리자가 로비에서 연 게임의 탭만 보인다 */
@@ -772,7 +773,8 @@ export function openRanking({ meId = null, first = null } = {}) {
   if (!document.getElementById(STYLE_ID)) {
     const st = document.createElement('style');
     st.id = STYLE_ID;
-    st.textContent = CSS;
+    // 12월 꾸미기: 창 위쪽에 사탕 지팡이 띠
+    st.textContent = CSS + (isXmas() ? `.sia-rank { background: ${CANDY_STRIPE} top / 100% 10px no-repeat, #fff8e8; padding-top: 24px; }` : '');
     document.head.append(st);
   }
   // 전체 랭킹 탭('all')은 판 수와 상관없이 언제나 맨 앞

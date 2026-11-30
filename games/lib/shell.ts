@@ -370,6 +370,17 @@ function loadSound() {
   );
 }
 
+/** 12월 꾸미기: 방 목록 화면에만 눈 (판 화면에서는 카드 위에 얹히지 않게 끈다). shared/season.js 를 실행 중에 불러온다 */
+function loadSeason() {
+  type SeasonModule = { isXmas(): boolean; mountSnow(o: { zIndex?: number; density?: number; when?: () => boolean }): () => void };
+  void import(/* @vite-ignore */ new URL('shared/season.js', worldRoot()).href).then(
+    (m: SeasonModule) => {
+      if (m.isXmas()) m.mountSnow({ zIndex: 40, density: 0.8, when: () => !document.querySelector('.table-page') });
+    },
+    () => undefined,
+  );
+}
+
 /** 이 게임에 지금 들어와 있는 사람 수 (shared/presence.js). 실시간 연결을 못 했으면 null */
 let here: PresenceHandle | null = null;
 let hereMax = 30;
@@ -379,6 +390,7 @@ export async function bootGame(ui: GameUI) {
   linkThemeCss();
   bgmGame = ui.game === 'matgo' ? 'matgo' : 'casino';
   loadSound();
+  loadSeason();
   app().innerHTML = '<div class="center">불러오는 중…</div>';
   let me: WorldUser;
   let mods: Mods;

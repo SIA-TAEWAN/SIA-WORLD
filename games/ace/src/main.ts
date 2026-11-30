@@ -16,6 +16,10 @@ import { StageScene, shared, type HudState } from './scenes/StageScene';
 import { ApiError, LIMITS, getApi, type AceApi, type ServerMode } from './net/api';
 import { LOCAL_MODE } from './net/local';
 import { COLOR, css } from './theme';
+import { isXmas, mountSnow } from '../../../shared/season.js';
+/** 12월 꾸미기: 메뉴 화면에만 눈이 내린다 (싸우는 중에는 적 탄과 헷갈리지 않게 끈다) */
+if (isXmas()) mountSnow({ zIndex: 3, density: 0.8 });
+const menuSnow = (on: boolean) => { const c = document.querySelector<HTMLElement>('.season-snow'); if (c) c.style.display = on ? '' : 'none'; };
 import { enterLobby, loadAuth, loadCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -207,6 +211,7 @@ let viewSeq = 0;
 function showTitle() {
   viewSeq++;
   inGame = false;
+  menuSnow(true);
   closePop();
   $('hud').classList.add('hidden');
   $('weather').className = 'weather hidden';
@@ -248,6 +253,7 @@ function showTitle() {
 
 // ---------------- 기체 · 난이도 고르기 ----------------
 function showSelect() {
+  menuSnow(true);
   $('menu').className = 'menu select';
   let pick: ShipId = shipOpen(progress, progress.ship, ALL) ? progress.ship : 'dragon';
   let diff: Difficulty = progress.difficulty;
@@ -323,6 +329,7 @@ function askBuyCat(done: () => void) {
 
 // ---------------- 스테이지 연습 지도 ----------------
 function showPractice() {
+  menuSnow(true);
   $('menu').className = 'menu practice';
   const open = ALL ? LAST_STAGE : progress.cleared;
   $('menu').innerHTML = `
@@ -374,6 +381,7 @@ function enterGame(st: StageDef) {
   $('windChip').classList.toggle('hidden', !st.wind);
   $<HTMLImageElement>('lifeFace').src = face(progress.ship);
   inGame = true;
+  menuSnow(false);
   slowTicks = 0;
   bgm('main');
 }

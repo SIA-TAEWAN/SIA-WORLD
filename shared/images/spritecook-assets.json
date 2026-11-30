@@ -88,6 +88,26 @@
     {
       "asset_id": "060e6cd3-0273-4d23-8507-c302c59abdfd",
       "label": "트럼프 뒷면 → shared/images/cards/back.png (11-26 바탕을 짙은 먹색 #1f1c1a 로 다시 칠함, 11-26 다시: 12띠 얼굴 빼고 먹색 바탕+흐린 마름모+흰 원+주황 발바닥 단순한 모양으로 PIL 로 새로 그림, scratchpad make_back.py C안)"
+    },
+    {
+      "asset_id": "c8a37587-578a-4ad5-b826-b987949570da",
+      "sha12": "2f040709c01d",
+      "label": "12월 꾸미기 크리스마스 트리 → shared/images/xmas/tree.webp (투명 여백 자르기, 313x512, webp 85)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "prompt": "A single small decorated Christmas fir tree, front view: plump rounded three-tier green fir with a big yellow star on top, red and gold round ornaments, a few small dollops of white snow on the branches, short brown trunk in a small red pot. One object only, centered, simple bold shapes that read clearly at small size, no text, no ground, no shadow.",
+      "date": "2026-11-30"
+    },
+    {
+      "asset_id": "844bedde-1bbb-45da-b21a-3c38b6f65fba",
+      "sha12": "63037e92d746",
+      "label": "12월 꾸미기 로비 크리스마스 배너 → shared/images/xmas/banner.webp (2048x1152 원본에서 y135부터 2.5:1 로 잘라 1200x480, webp 85)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "prompt": "Wide Christmas banner illustration for a casual game lobby, same art style as the reference card. A snowy village at dusk-blue winter daytime with soft falling snow, snow-covered rolling hills and a few small snowy cottages far in the background. In the center a big decorated Christmas tree with a yellow star, red and gold ornaments and string lights, with a pile of colorful gift boxes at its base. Three cute chibi animal mascots wearing red santa hats stand cheerfully around the tree: an orange tiger cub and a white rabbit with pink ears on the left, a small green dragon with yellow horns on the right, all waving and smiling with rosy cheeks. Important: all characters, the tree and gifts are placed in the middle horizontal band of the image, leaving plain snowy sky at the top and plain snow ground at the bottom, so the picture can be cropped to a 3:1 strip. Absolutely no text, no letters, no logo.",
+      "date": "2026-11-30"
     }
   ]
 }

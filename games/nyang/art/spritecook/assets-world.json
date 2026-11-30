@@ -130,6 +130,24 @@
    "credits": 12,
    "prompt": "2 panels: cream wooden room door closed / slightly open showing bright hallway, thick brown outline pastel, style refs room background + furniture sheet",
    "date": "2026-11-30"
+  },
+  {
+   "name": "view-day-snow (12월 창밖 낮 눈) → public/art/world/view-day-snow.webp (1024 → 300x300, sha12 e2df93b7b888)",
+   "asset_id": "00eb299f-583b-45e8-9ac2-85f5d880ea41",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=32b23066-3525-4422-88be-d68d36b2abf0 (room/view-day.png 업로드)",
+   "prompt": "Turn this exact scene into a snowy December winter day. Keep the same composition, framing, houses, windows, trees, clouds and smiling sun in exactly the same positions, same flat pastel cartoon style with soft outlines. Add thick white snow caps on every roof and on top of the round trees (trees become snow-covered), a slightly paler wintry blue sky, and many small soft white snowflakes falling across the whole picture. No text, no border, no new objects.",
+   "date": "2026-11-30"
+  },
+  {
+   "name": "view-night-snow (12월 창밖 밤 눈) → public/art/world/view-night-snow.webp (1024 → 300x300, sha12 716c78ec0151)",
+   "asset_id": "f941fe41-896e-4661-a884-59df3cd0ef8d",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=84f9bc37-2925-420e-b365-0ad8ba001f9e (room/view-night.png 업로드)",
+   "prompt": "Turn this exact scene into a snowy December winter night. Keep the same composition, framing, houses, glowing yellow windows, trees, stars and full moon in exactly the same positions, same flat dark-blue cartoon style with soft outlines. Add thick pale blue-white snow caps on every roof and on top of the round trees, and many small soft white snowflakes falling across the whole picture. No text, no border, no new objects.",
+   "date": "2026-11-30"
   }
  ],
  "room_layout": {

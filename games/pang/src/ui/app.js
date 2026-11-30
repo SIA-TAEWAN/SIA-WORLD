@@ -6,6 +6,9 @@ import * as PangScene from './scene.js';
 import LEVELS from '../data/levels.json';
 import { COLOR, css } from '../theme.js';
 import { theme } from './themes.js';
+import { isXmas } from '../../../../shared/season.js';
+/** 12월 꾸미기 (shared/season.js) */
+const XMAS = isXmas();
 import { openThemes } from './theme-shop.js';
 
 // ---------- 색 (공통 토큰: shared/theme.js 의 PANG · COLOR) ----------
@@ -268,7 +271,7 @@ function showResult(win) {
   let html;
   if (win) {
     const last = id === 100;
-    html = '<h3>' + (last ? '정령왕의 성을 지켰어요!' : '클리어!') + '</h3><div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
+    html = '<h3>' + (last ? '정령왕의 성을 지켰어요!' : '클리어!') + '</h3>' + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
       '<div class="row"><button class="btn" data-a="map">지도</button><button class="btn" data-a="retry">다시 하기</button></div>' + (last ? '' : '<div class="row"><button class="btn primary" data-a="next">다음 스테이지</button></div>');
   } else {
     html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · 이동을 모두 썼어요</div><div class="gl"></div><div class="info coin">기록을 보내는 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';

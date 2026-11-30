@@ -28,6 +28,12 @@ import { blanket, foodBag, foodBowl, litterBox, presentIcon, scoop, toyIcon, tra
 import { openShop } from './shop';
 import { brushCat, giveChuru, giveTreat, refuseChuru } from './treats';
 import { mountVeranda } from './veranda';
+import { isXmas } from '../../../../shared/season.js';
+import { artUrl } from './catart';
+/** 12월 꾸미기 (12월 1일~31일만): 창밖에 눈 내린 풍경 · 방 왼쪽에 트리와 선물 상자 */
+const XMAS = isXmas();
+const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'view-day-snow', dusk: 'view-night-snow', night: 'view-night-snow' };
+const XMAS_TREE = new URL('../../shared/images/xmas/tree.webp', location.href).href;
 
 /** 사료 봉투 그림 (상점 사료는 봉투 위에 표시) */
 const bagArt = () => artImg('objects-food-bag', foodBag);
@@ -105,6 +111,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           <div class="baseboard"></div>
         </div>
         <div class="floor"><div class="floor-art" id="floorArt"></div></div>
+        ${XMAS ? `<img class="xmas-tree" src="${XMAS_TREE}" alt="" draggable="false">${artImg('objects-gift-box', '', 'xmas-gift')}` : ''}
         <div class="prop" id="pLitter" role="button" aria-label="화장실"><div class="pic">${litterArt(0)}</div><span class="alert">!</span><span class="flies"><i></i><i></i></span></div>
         <div class="prop present hidden" id="pPresent" role="button" aria-label="선물"></div>
         <div class="night" id="night"></div>
@@ -510,7 +517,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     room.dataset.time = tod;
     if (shownView !== tod) {
       shownView = tod;
-      bgLayer($('#view'), VIEW[tod]);
+      if (XMAS) $('#view').style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
+      else bgLayer($('#view'), VIEW[tod]);
     }
     bgm();
     paintBag();
