@@ -74,7 +74,13 @@ async function liftTo(v: CatView, to: number, ms: number) {
 export function bedSpot(ctx: RoomCtx, prefer?: FurnView): Spot2 {
   const beds = ctx.furnUse('bed');
   const b = prefer ?? (beds.length ? pick(beds) : undefined);
-  return b ? { x: b.at.x, y: b.at.y - (b.f.w > 1 ? 0.06 : 0.03) } : { x: 0.56, y: 0.92 };
+  if (!b) return { x: 0.56, y: 0.92 };
+  // 도넛 방석: 방석 그림 안쪽 가운데에 눕힌다 (잠든 그림의 기준점은 몸 아래쪽 — 방석 그림 크기 기준으로 맞춘 값)
+  if (b.id === 'cushion') {
+    const r = b.el.getBoundingClientRect();
+    if (r.width > 0) return ctx.toFloor(r.left + r.width * 0.5, r.bottom - r.height * 0.1);
+  }
+  return { x: b.at.x, y: b.at.y - (b.f.w > 1 ? 0.06 : 0.03) };
 }
 /** 잠자리 가구 위에 누웠으면 가구보다 앞에 그린다 (가구 뒤에 파묻혀 보이지 않게) */
 function onBed(ctx: RoomCtx, v: CatView) {

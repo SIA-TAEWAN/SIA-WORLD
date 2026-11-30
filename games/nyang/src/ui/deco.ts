@@ -29,7 +29,8 @@ const pillowSvg = `<svg viewBox="0 0 100 60" aria-hidden="true"><path d="M10 30 
 /** 가구 → 그림 (없으면 코드 그림) · 방 너비에 대한 그림 너비 */
 const ART: Record<string, { art: WorldArt | null; svg: string; w: number; ratio?: number }> = {
   desk: { art: 'furniture-desk', svg: sideTable, w: 0.22 },
-  cushion: { art: 'furniture-cushion', svg: cushion, w: 0.27 },
+  // 잠든 고양이가 안에 쏙 들어가는 크기 (0.27 이면 고양이가 방석을 다 가렸다)
+  cushion: { art: 'furniture-cushion', svg: cushion, w: 0.38 },
   box: { art: 'objects-box', svg: boxFront, w: 0.24 },
   vase: { art: 'furniture-vase', svg: '🏺', w: 0.11 },
   scratcher: { art: 'furniture-scratcher', svg: '🪵', w: 0.15 },
