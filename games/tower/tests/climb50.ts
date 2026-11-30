@@ -60,10 +60,10 @@ export function climb50(seed: number) {
       }
     });
 
-    it('한 층 (일반·정예, 21~49층): 봇 첫 도전 평균 1.5~4분 (사람은 더 느리다 — PROGRESS.md)', () => {
+    it('한 층 (일반·정예, 21~49층): 봇 첫 도전 평균 1.2~4분 (사람은 더 느리다 — PROGRESS.md)', () => {
       const ts = log.floors.filter((f) => f.floor > 20 && f.floor % 10 !== 0 && f.floor % 10 !== 5 && log.floors.find((g) => g.floor === f.floor) === f).map((f) => f.time);
       const avg = ts.reduce((a, b) => a + b, 0) / ts.length;
-      expect(avg).toBeGreaterThanOrEqual(90);
+      expect(avg).toBeGreaterThanOrEqual(70); // 싸움 밖 빨리 걷기(growth.runSpeed) 뒤로 하한 90 → 70초
       expect(avg).toBeLessThanOrEqual(240);
     });
   });

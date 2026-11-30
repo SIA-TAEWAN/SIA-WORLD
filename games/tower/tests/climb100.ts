@@ -73,10 +73,10 @@ export function climbFrom(seed: number, from: number, last: number) {
       }
     });
 
-    it('한 층 (일반·정예): 봇 첫 도전 평균 1.5~3분, 전투방이 많은 x4·x8 층도 평균 3분 안쪽', () => {
+    it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3분, 전투방이 많은 x4·x8 층도 평균 3분 안쪽', () => {
       const firsts = log.floors.filter((f) => f.floor % 10 !== 0 && f.floor % 10 !== 5 && log.floors.find((g) => g.floor === f.floor) === f);
       const avg = (fs: typeof firsts) => fs.reduce((a, b) => a + b.time, 0) / fs.length;
-      expect(avg(firsts)).toBeGreaterThanOrEqual(90);
+      expect(avg(firsts)).toBeGreaterThanOrEqual(70); // 싸움 밖 빨리 걷기(growth.runSpeed) 뒤로 하한 90 → 70초
       expect(avg(firsts)).toBeLessThanOrEqual(180);
       expect(avg(firsts.filter((f) => f.floor % 10 === 4 || f.floor % 10 === 8))).toBeLessThanOrEqual(185);
     });

@@ -76,11 +76,11 @@ describe('봇: 1층 → 10층 골렘 → 체크포인트 11', () => {
     }
   });
 
-  it('한 층 (일반·정예): 봇 첫 도전 평균 1.5~3.5분 (사람은 더 느리다 — PROGRESS.md)', () => {
+  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분 (사람은 더 느리다 — PROGRESS.md)', () => {
     for (const f of [1, 2, 3, 4, 6, 7, 8, 9]) {
       const ts = zone1.map((z) => firstTry(z.log, f).time);
       const avg = ts.reduce((a, b) => a + b, 0) / ts.length;
-      expect(avg, `${f}층`).toBeGreaterThanOrEqual(90);
+      expect(avg, `${f}층`).toBeGreaterThanOrEqual(70); // 싸움 밖 빨리 걷기(growth.runSpeed) 뒤로 하한 90 → 70초
       expect(avg, `${f}층`).toBeLessThanOrEqual(210);
     }
   });
@@ -125,11 +125,11 @@ describe('봇: 11층 → 20층 이끼 이무기 → 체크포인트 21', () => {
     }
   });
 
-  it('한 층 (일반·정예): 봇 첫 도전 평균 1.5~3.5분', () => {
+  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분', () => {
     for (const f of [11, 12, 13, 14, 16, 17, 18, 19]) {
       const ts = zone2.map((z) => firstTry(z.log, f).time);
       const avg = ts.reduce((a, b) => a + b, 0) / ts.length;
-      expect(avg, `${f}층`).toBeGreaterThanOrEqual(90);
+      expect(avg, `${f}층`).toBeGreaterThanOrEqual(70); // 싸움 밖 빨리 걷기(growth.runSpeed) 뒤로 하한 90 → 70초
       expect(avg, `${f}층`).toBeLessThanOrEqual(210);
     }
   });

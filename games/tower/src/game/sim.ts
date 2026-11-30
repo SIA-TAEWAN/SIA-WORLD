@@ -535,8 +535,23 @@ function slide(s: RunState, o: { x: number; y: number }, dx: number, dy: number,
 export const maxHp = (s: RunState) => s.p.stats.hp;
 export const maxMp = (s: RunState) => s.p.stats.mp;
 const atkSpeed = (s: RunState) => (s.p.gale > 0 ? 1.6 : 1);
+/**
+ * 싸움 밖 빨리 걷기: 잠긴 방(싸움)이 없으면 이동 속도 × growth.runSpeed — 이미 치운 방을 지나 상자 · 퍼즐 · 계단으로 가는 길이 길어서.
+ * 발판 퍼즐 방에서는 원래 속도 (시간 안에 밟는 퍼즐이 쉬워지지 않게).
+ */
+export function running(s: RunState) {
+  if (s.locked.size || s.p.hp <= 0) return false;
+  return !plateRooms(s.map).has(s.room) || s.solved.has(s.room);
+}
+const plateRoomCache = new WeakMap<FloorMap, Set<number>>();
+function plateRooms(map: FloorMap): Set<number> {
+  let set = plateRoomCache.get(map);
+  if (!set) plateRoomCache.set(map, (set = new Set(map.objs.filter((o) => o.kind === 'plate').map((o) => o.room))));
+  return set;
+}
 export function moveSpeed(s: RunState) {
   let v = PLAYER_SPEED;
+  if (running(s)) v *= GROWTH.runSpeed ?? 1;
   if (s.p.gale > 0) v *= 1.4;
   if (s.p.giant) v *= 0.65;
   if (s.p.slow > 0) v *= 0.55;
@@ -652,7 +667,8 @@ function updatePlayer(s: RunState, input: Input) {
   const sp = moveSpeed(s) * (p.swing ? 0.3 : 1) * STEP;
   if (p.moving) {
     moveBox(s, p, dx * sp, dy * sp, HALF_W, HALF_H, 'p', true);
-    p.walkT += STEP;
+    // 빨리 걸을 때는 다리도 빨리
+    p.walkT += STEP * (running(s) ? (GROWTH.runSpeed ?? 1) : 1);
   } else p.walkT = 0;
   stepPlates(s);
 
