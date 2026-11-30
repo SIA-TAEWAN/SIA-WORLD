@@ -246,7 +246,11 @@ describe('119: 랭킹 뷰에서 관리자 빼기', () => {
     for (const v of ['twelve_level_ranking', 'twelve_tower_ranking']) {
       const at = t.indexOf(`create or replace view public.${v} as`);
       expect(at, v).toBeGreaterThan(0);
-      expect(t.slice(at, t.indexOf(';', at)), v).toContain('not coalesce(p.is_admin, false)');
+      // 119 에서 뺐던 관리자를 132 에서 다시 넣었다
+      const v132 = read('132_admin_in_ranking.sql');
+      const at2 = v132.indexOf(`create or replace view public.${v} as`);
+      expect(at2, v).toBeGreaterThan(0);
+      expect(v132.slice(at2, v132.indexOf(';', at2)), v).not.toContain('is_admin');
       expect(t).toContain(`grant select on public.${v} to anon, authenticated;`);
     }
     // 레벨 랭킹 지형 열은 097 의 정의 그대로

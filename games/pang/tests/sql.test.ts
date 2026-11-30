@@ -37,7 +37,12 @@ describe('119: pang_start 재시도 · 랭킹에서 관리자 빼기', () => {
     expect(t).toContain('grant execute on function public.pang_start(int) to authenticated;');
   });
   it('pang_ranking 에서 관리자 빼기 (열 그대로)', () => {
-    expect(t).toContain('where r.total_stars > 0 and not coalesce(p.is_admin, false);');
+    // 132 에서 관리자도 다시 넣었다
+    const t132 = lf(readFileSync(new URL('../../../supabase/migrations/132_admin_in_ranking.sql', import.meta.url), 'utf8'));
+    const at = t132.indexOf('create or replace view public.pang_ranking as');
+    expect(at).toBeGreaterThan(0);
+    expect(t132.slice(at, t132.indexOf(';', at))).toContain('where r.total_stars > 0');
+    expect(t132.slice(at, t132.indexOf(';', at))).not.toContain('is_admin');
     expect(t).toContain('grant select on public.pang_ranking to anon, authenticated;');
   });
 });

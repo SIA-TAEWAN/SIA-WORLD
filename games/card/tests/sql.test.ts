@@ -5,6 +5,8 @@ import { ADMIN_START_GOLD, COIN_ACTS, COIN_ACTS_TRUE, DAILY_SCORE, MASTERY_OPEN,
 
 const MIG = new URL('../../../supabase/migrations/', import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, MIG), 'utf8').replace(/\r\n/g, '\n');
+/** 132: 관리자도 랭킹에 — 그 뷰 · 함수 정의 (이름부터 정의 끝까지) */
+const def132 = (src: string, name: string) => { const at = src.indexOf(`public.${name}`); return at < 0 ? '' : src.slice(at, src.indexOf(name.endsWith('_top') || name.endsWith('_tops') || name.endsWith('_bests') ? '$$;' : ';', at)); };
 const shared = (f: string) => readFileSync(new URL(`../../../shared/${f}`, import.meta.url), 'utf8');
 const files = readdirSync(MIG).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
 /** 카드배틀 마이그레이션 (뒤의 것이 앞의 정의를 create or replace 로 바꾼다) */
@@ -115,7 +117,10 @@ describe('112_card.sql · 114_card_tune.sql 과 규칙 코드', () => {
     expect(pr).toContain("status = 'abandoned' and log_len = 0 and acts = 0 and (mode <> 'daily' or day is null or day < public._daily_day())");
     const t117 = read('117_card_cleanup.sql').replace(/\s+/g, ' ');
     expect(t117).toContain('create or replace view public.card_endless_ranking as');
-    expect(t117).toContain('where not coalesce(p.is_admin, false);');
+    // 132 에서 관리자도 넣었다 (끝없는 랭킹)
+    const v132 = def132(read('132_admin_in_ranking.sql'), 'card_endless_ranking');
+    expect(v132).toContain('card_endless_ranking as');
+    expect(v132).not.toContain('is_admin');
     expect(t117).toContain('grant select on public.card_endless_ranking to anon, authenticated;');
   });
 

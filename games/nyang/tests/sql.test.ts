@@ -146,6 +146,11 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
     const view = sql.slice(sql.lastIndexOf('create or replace view public.nyang_ranking'), sql.indexOf('grant select on public.nyang_ranking'));
     expect(view).toContain('order by r.love desc, r.care_days desc, r.achieved_at asc nulls last, r.user_id');
     expect(view).toContain('where r.love > 0 and not coalesce(p.is_admin, false)');
+    // 132 에서 관리자도 넣었다 (친밀도 0 만 뺀다)
+    const t132 = read('132_admin_in_ranking.sql');
+    const v132 = t132.slice(t132.indexOf('create or replace view public.nyang_ranking'), t132.indexOf(';', t132.indexOf('create or replace view public.nyang_ranking')));
+    expect(v132).toContain('where r.love > 0');
+    expect(v132).not.toContain('is_admin');
     expect(sql).toContain('revoke all on public.nyang_ranking from anon, authenticated;\ngrant select on public.nyang_ranking to anon, authenticated;');
     // love_at(먼저 달성한 순)은 친밀도가 오를 때만 바뀐다
     expect(body('_nyang_save')).toContain('love_at = case when c.love > nyang_cats.love then public._nyang_now() else nyang_cats.love_at end');
