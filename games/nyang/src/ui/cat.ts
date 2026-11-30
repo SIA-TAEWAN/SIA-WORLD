@@ -5,7 +5,7 @@
  */
 import type { ColorId } from '../data/balance';
 import { POSE_ART } from '../data/poses.gen';
-import { POSE_IMAGE, catArt, roomArtScale, type ArtName, type Pose } from './catart';
+import { POSE_IMAGE, catArt, roomArtScale, walkPose, type ArtName, type Pose } from './catart';
 
 /** 얼굴 연출: 눈 반짝(츄르를 볼 때) · 혀 낼름(핥기) · 입맛 다시기(다 먹고) */
 export type FaceFx = 'none' | 'sparkle' | 'lick' | 'smack';
@@ -179,7 +179,7 @@ export class CatActor {
       }
       // 다리는 걸은 거리만큼 (천천히 걸으면 천천히, 뛰면 빠르게)
       this.stepPhase += Math.min(step, dist) / (70 * this.floor.scale);
-      pose = Math.floor(this.stepPhase) % 2 ? 'walk2' : 'walk1';
+      pose = walkPose(Math.floor(this.stepPhase));
       hop = Math.abs(Math.sin(this.stepPhase * Math.PI)) * (a.speed > 260 ? 10 : this.perky ? 8 : 5);
     } else if (a.kind === 'pose') {
       pose = a.pose;
@@ -238,7 +238,7 @@ export class CatActor {
       }
     }
     const { x, y, s } = this.screen();
-    const breathe = this.pose === 'walk1' || this.pose === 'walk2' ? 1 : 1 + Math.sin(now / (this.pose === 'sleep' ? 900 : 520)) * (this.sick ? 0.008 : 0.016);
+    const breathe = this.pose.startsWith('walk') ? 1 : 1 + Math.sin(now / (this.pose === 'sleep' ? 900 : 520)) * (this.sick ? 0.008 : 0.016);
     const droop = this.sick ? 0.94 : 1;
     const sh = this.shake > now ? Math.sin(now / 22) * 4 : 0;
     const lift = (meta.anchor === 'air' ? 40 : 0) + this.lift - this.sink;

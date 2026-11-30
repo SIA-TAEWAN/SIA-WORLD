@@ -9,6 +9,7 @@
 import { CONST, PERSONALITY, TOYS, type ToyId } from '../data/balance';
 import { errorText } from '../net/api';
 import { boxFront, feather, yarnBall } from './props';
+import { artImg } from './art';
 import { buzz, floatAt, josa, sfx, toast } from './common';
 import { clamp, sleep, type CatView, type RoomCtx } from './ctx';
 import type { Spot2 } from './cat';
@@ -106,7 +107,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   // 장난감 그림
   const toyEl = document.createElement('div');
   toyEl.className = `play-toy toy-${toy}`;
-  toyEl.innerHTML = toy === 'rod' ? feather : toy === 'ball' ? yarnBall : toy === 'box' ? boxFront : '<i></i>';
+  // 털실 공은 SpriteCook 그림(못 불러오면 코드 그림). 낚싯대는 줄 끝의 깃털만, 상자는 고양이가 고개를 내밀 수 있게 앞면만 그린 코드 그림
+  toyEl.innerHTML = toy === 'rod' ? feather : toy === 'ball' ? artImg('objects-ball', yarnBall) : toy === 'box' ? boxFront : '<i></i>';
   room.append(toyEl);
   const placeToy = (x: number, y: number, z = 4400) => {
     toyEl.style.transform = `translate(${x}px, ${y}px)`;

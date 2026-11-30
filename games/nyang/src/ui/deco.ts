@@ -97,7 +97,7 @@ export class Furnishing {
         const el = document.createElement('div');
         el.className = `prop furn furn-${f.id} use-${f.use}`;
         el.dataset.furn = f.id;
-        el.innerHTML = `<div class="pic">${furnArt(f.id)}</div>${f.id === 'desk' ? `<span class="cup">${cup}</span>` : ''}${f.id === 'hideaway' ? '<span class="peek"><i></i><i></i></span>' : ''}`;
+        el.innerHTML = `<div class="pic">${furnArt(f.id)}</div>${f.id === 'desk' ? `<span class="cup">${artImg('objects-mug', cup)}</span>` : ''}${f.id === 'hideaway' ? '<span class="peek"><i></i><i></i></span>' : ''}`;
         this.room.append(el);
         v = { id: f.id, f, el, at: { x: 0, y: 0 } };
       }
