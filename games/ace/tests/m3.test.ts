@@ -26,7 +26,7 @@ describe('M3: 기체 13종', () => {
       run(s, 120, { ...NO_INPUT, charge: true });
       run(s, 1);
       expect(s.events.some(v => v.t === 'charge') || s.act.t > 0).toBe(true);
-      run(s, 200);
+      run(s, 300);
       expect(e.alive).toBe(false);
       const e2 = s.spawnEnemy('small', 'hover', 200, 400)!;
       run(s, 40);
@@ -65,7 +65,7 @@ describe('M3: 난이도', () => {
     const hard = new Sim({ seed: 1, ship: 'dragon', waves: EMPTY, difficulty: 'hard' });
     const e = hard.spawnEnemy('small', 'hover', hard.px, 300)!;
     e.hp = 0.1;
-    run(hard, 40);
+    run(hard, 60);
     expect(e.alive).toBe(false);
     expect(hard.ebCount).toBeGreaterThan(0);
   });

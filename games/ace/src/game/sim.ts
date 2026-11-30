@@ -32,7 +32,7 @@ export const COIN_MAX = 2000;
 /** 정산 */
 export const BONUS = { bomb: 5000, noMiss: 30000 } as const;
 /** 기본샷 · 보조기 탄속 배율 */
-export const SHOT_SPEED_MUL = 0.75;
+export const SHOT_SPEED_MUL = 0.6;
 /** 바닥이 흐르는 속도 (월드 px/스텝). 지상 목표도 이 속도로 같이 내려온다 */
 export const SCROLL = 2.2;
 /** 차지: 한 칸 차는 데 걸리는 스텝, 최대 3칸 */
@@ -472,9 +472,9 @@ export class Sim {
   /** ShotSpec 대로 한 발 (a = 위쪽에서 시계 방향 각도) */
   private shotFrom(x: number, y: number, sp: ShotSpec) {
     const kind = sp.kind === 'homing' ? 1 : sp.kind === 'wave' ? 2 : sp.kind === 'bounce' ? 3 : 0;
-    // 기본샷 · 보조기 탄 속도 25% 느리게 (2026-11-30 — 너무 빨라 보였다, 0.9 → 0.75). 차지샷 · 폭탄은 그대로
+    // 기본샷 · 보조기 탄 속도 40% 느리게 (2026-11-30 — 너무 빨라 보였다, 0.9 → 0.75 → 0.6). 차지샷 · 폭탄은 그대로
     const v = (sp.v ?? (kind === 1 ? 17 : kind === 2 ? 22 : 30)) * SHOT_SPEED_MUL, a = sp.a ?? 0;
-    this.addShot(x + sp.x, y, Math.sin(a) * v, -Math.cos(a) * v, sp.dmg * this.ship.dmg, kind, !!sp.pierce, sp.r ?? 8, sp.life ?? 0);
+    this.addShot(x + sp.x, y, Math.sin(a) * v, -Math.cos(a) * v, sp.dmg * this.ship.dmg, kind, !!sp.pierce, sp.r ?? 8, sp.life ? Math.round(sp.life / SHOT_SPEED_MUL) : 0); // 수명도 늘려 사거리는 그대로
   }
 
   addShot(x: number, y: number, vx: number, vy: number, dmg: number, kind = 0, pierce = false, r = 8, life = 0, big = false) {
