@@ -1,6 +1,6 @@
 // SIA WORLD 랭킹 창 (로비와 시아탱크가 같이 쓴다).
 //   탭: 💣 시아탱크(승패) · 🎯 백발백중 · 🪙 카지노 · 💰 맞고 · 🏁 시아레이스(오늘의 도전 · 주간 · 최고 기록) · 🏐 시아배구(승수) · 👹 시아서바이벌(맵별 생존 시간)
-//   탭 순서는 내가 많이 한 게임 순 (my_play_counts — 시아코인을 받은 판 수, 115). 로비에서 열면 맨 앞 탭부터
+//   🏆 전체랭킹 탭은 언제나 맨 앞: 열린 게임마다 1등인 것의 합 (getOverallRanking). 그 뒤 게임 탭 순서는 내가 많이 한 게임 순 (my_play_counts — 시아코인을 받은 판 수, 115). 로비에서 열면 맨 앞 탭부터
 //   탭은 관리자가 로비에서 연 게임만 보인다 (shared/games.js 의 game_open). 닫힌 게임 안에서 연 창은 그 게임 탭만 예외
 //   등급: 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (shared/rank.js)
 //   시아레이스 탭은 [오늘의 도전(처음) · 주간 · 최고 기록]. 최고 기록은 순위 기준, 한 명씩: 1위 해 · 2위 달 · 3위 별 · 4위부터 구름 (RACE_TIERS, raceTierOfPlace).
@@ -160,7 +160,7 @@ const shiftDay = (day, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const tabInfo = (g) => (g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
+const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
 
 /** 역대 최고 기록 순위 → 등급 (1위 해 · 2위 달 · 3위 별 · 4위부터와 순위 없음은 구름) */
 export function raceTierOfPlace(place) {
@@ -602,6 +602,66 @@ export async function getVillageRanking(meId = null) {
   }
   return { rows, mine, total };
 }
+
+/**
+ * 전체 랭킹: 게임마다 1등인 것의 합.
+ * 게임(탭) 하나에서 그 게임의 역대 랭킹(모드 · 맵마다 따로인 판 포함) 중 하나라도 1등이면 1점. 오늘의 도전 · 주간처럼 바뀌는 판은 빼고,
+ * 같은 점수면 1등인 판 수 → 닉네임 순. 같은 기록으로 함께 1등이면 모두 1등으로 친다.
+ * tabs: 셀 탭 (열린 게임만) → { rows: [{ key, nickname, games, boards, labels, place }] }
+ */
+export async function getOverallRanking(tabs) {
+  const first = (view, filter = (q) => q) => async () => {
+    const { data, error } = await filter(supabase.from(view).select('user_id,nickname,place')).eq('place', 1).limit(20);
+    if (error) throw error;
+    return (data ?? []).map((r) => ({ key: r.user_id, nickname: r.nickname }));
+  };
+  const fromWallet = (game) => async () => withTiers(await getRanking(game, game === 'tank' ? 1000 : 50), RANKINGS[game].base)
+    .filter((r) => r.place === 1 && r.amount > RANKINGS[game].base)
+    .map((r) => ({ key: r.key, nickname: r.nickname }));
+  const survival = SURVIVAL_MODES.flatMap((m) => SURVIVAL_MAPS.map((map) =>
+    first(m.id === 'endless' ? 'survival_endless_ranking' : m.id === 'hell' ? 'survival_hell_ranking' : 'survival_ranking', (q) => q.eq('map_id', map.id))));
+  /** 탭 → 그 게임의 역대 랭킹 판들 (1등 줄을 읽는 함수) */
+  const BOARDS = {
+    tank: [fromWallet('tank')], target: [fromWallet('target')], casino: [fromWallet('casino')], matgo: [fromWallet('matgo')],
+    race: [first('race_ranking')], volley: [first('volleyball_ranking')], survival,
+    defense: [first('defense_stage_ranking'), first('defense_endless_ranking')],
+    charge: [first('charge_stage_ranking'), first('charge_endless_ranking')],
+    finger: [first('finger_stage_ranking'), first('finger_tower_ranking')],
+    twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking')],
+    village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking')],
+    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], block: [first('block_ranking')],
+    ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
+  };
+  const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
+  const results = await Promise.allSettled(jobs.map((j) => j.load()));
+  if (jobs.length && results.every((r) => r.status === 'rejected')) throw new Error('랭킹을 불러오지 못했어요');
+  const people = new Map();
+  results.forEach((res, i) => {
+    if (res.status !== 'fulfilled') return;
+    const seen = new Set();
+    for (const r of res.value) {
+      if (!r.key || seen.has(r.key)) continue;
+      seen.add(r.key);
+      const p = people.get(r.key) ?? { key: r.key, nickname: r.nickname ?? '?', boards: 0, per: new Map() };
+      p.boards += 1;
+      p.per.set(jobs[i].tab, (p.per.get(jobs[i].tab) ?? 0) + 1);
+      people.set(r.key, p);
+    }
+  });
+  const rows = [...people.values()]
+    .map((p) => ({
+      key: p.key, nickname: p.nickname, games: p.per.size, boards: p.boards,
+      labels: tabs.filter((t) => p.per.has(t)).map((t) => `${tabInfo(t).label}${p.per.get(t) > 1 ? ` ×${p.per.get(t)}` : ''}`),
+    }))
+    .sort((a, b) => b.games - a.games || b.boards - a.boards || String(a.nickname).localeCompare(String(b.nickname), 'ko'));
+  let prev = null;
+  for (const [i, r] of rows.entries()) {
+    r.place = prev && prev.games === r.games && prev.boards === r.boards ? prev.place : i + 1;
+    prev = r;
+  }
+  return { rows };
+}
+const OVERALL_INFO = { label: '🏆 전체랭킹', note: '게임마다 1등인 것의 합 · 한 게임의 여러 랭킹(모드 · 맵) 중 하나라도 1등이면 1점 (같으면 1등인 랭킹 수가 많은 사람이 위) · 오늘의 도전 · 주간은 빼고 셉니다' };
 const CSS = `
 .sia-rank-dim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box;
@@ -669,6 +729,7 @@ const CSS = `
 .sia-rank td.ch img { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #2a1a10; background: #fff; object-fit: cover; }
 .sia-rank td.am small { display: block; font-size: 12px; color: #8a6a4a; }
 .sia-rank td.nm { width: 100%; word-break: break-all; }
+.sia-rank td.nm small.ov { display: block; font-size: 12px; color: #8a6a4a; word-break: keep-all; }
 .sia-rank td.am { white-space: nowrap; text-align: right; color: #f0a500; }
 .sia-rank tr.me { background: #fff4c2; color: #2a1a10; }
 .sia-rank tr.me td.nm { color: #1f6fd1; }
@@ -714,7 +775,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     st.textContent = CSS;
     document.head.append(st);
   }
-  let order = TAB_ORDER.slice();
+  // 전체 랭킹 탭('all')은 판 수와 상관없이 언제나 맨 앞
+  let order = ['all', ...TAB_ORDER];
   let picked = false; // 사람이 탭을 직접 고르면 순서가 바뀌어도 그 탭에 머문다
   const dim = document.createElement('div');
   dim.className = 'sia-rank-dim';
@@ -791,6 +853,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     // 날짜 줄은 오늘의 도전을 볼 때만 (showDaily 가 켠다). 탭을 옮기면 오늘로 돌아간다
     $('.dday').classList.remove('on');
     dailyDay = null;
+    if (game === 'all') return showOverall();
     if (game === 'survival') return showSurvival(survivalMap);
     if (game === 'defense') return showDefense(defenseMode);
     if (game === 'charge') return showCharge(chargeMode);
@@ -1487,6 +1550,37 @@ export function openRanking({ meId = null, first = null } = {}) {
         })
         .join('') || `<tr><td>${day === (dailyToday ?? day) ? '아직 아무도 도전하지 않았어요' : '이날은 아무도 도전하지 않았어요'}</td></tr>`;
   }
+  /** 전체 랭킹: 열린 게임마다 1등인 것의 합 (getOverallRanking). 1등이 하나도 없는 사람은 나오지 않는다 */
+  let overallSeq = 0;
+  let overallOpen = null; // 전체 랭킹을 센 오픈 여부 (서버 값이 오면 다시 센다)
+  async function showOverall() {
+    const seq = ++overallSeq;
+    overallOpen = lastOpen;
+    $('.note').textContent = OVERALL_INFO.note;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    const open = lastOpen ?? Object.fromEntries(GAMES.map((g) => [g.id, g.open]));
+    const tabs = TAB_ORDER.filter((g) => tabInfo(g) && open[gameOfTab(g)]);
+    try {
+      const { rows } = await getOverallRanking(tabs);
+      if (shown !== 'all' || seq !== overallSeq) return;
+      const mine = meId ? rows.find((r) => r.key === meId) : null;
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${rows.length}명 · 🥇 ${mine.games}개 게임 1등`
+        : '아직 1등인 게임이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}<small class="ov">${esc(r.labels.join(' · '))}</small></td>` +
+              `<td class="am">🥇 ${r.games}<small>${r.boards}개 랭킹 1등</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 1등이 없어요</td></tr>';
+    } catch {
+      if (shown === 'all' && seq === overallSeq) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
   /** 시아마을: 번영도 순 상위 100곳 + 내 순위. 줄마다 순위 · 등급 · 닉네임(마을 이름 · 마을 레벨) · 번영도 · [구경] */
   async function showVillage() {
     $('.note').textContent = `${VILLAGE_INFO.note} · 상위 ${VILLAGE_TOP}곳 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
@@ -1511,7 +1605,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
   }
   // 열린 게임만 탭으로 남긴다 (inside 는 예외)
-  const visible = (open) => order.filter((g) => tabInfo(g) && (open[gameOfTab(g)] || g === inside));
+  const visible = (open) => order.filter((g) => tabInfo(g) && (g === 'all' || open[gameOfTab(g)] || g === inside));
   // 오픈 여부(loadGameOpen)와 내 판 수(my_play_counts)는 어느 쪽이 먼저 올지 모른다: 둘 중 늦게 온 쪽에서 맨 앞 탭을 다시 고른다
   let counted = false;
   let lastOpen = null;
@@ -1535,7 +1629,10 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
     // 로비에서 연 창(first 없음)은 내 판 수를 받은 뒤 맨 앞 탭으로 (사람이 직접 고른 뒤에는 그대로)
     if (!tabs.includes(shown) || (!first && !picked && counted && pick !== shown)) void show(pick);
-    else scrollSel();
+    else {
+      scrollSel();
+      if (shown === 'all' && overallOpen !== open) void showOverall();
+    }
   };
   // 서버의 오픈 여부를 받기 전에는 목록의 기본값으로 먼저 보여 준다
   const fallback = Object.fromEntries(GAMES.map((g) => [g.id, g.open]));
@@ -1550,7 +1647,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     Promise.resolve(supabase.rpc('my_play_counts'))
       .then(({ data, error }) => {
         if (error || !data || !dim.isConnected) return;
-        order = sortTabsByPlays(data);
+        order = ['all', ...sortTabsByPlays(data)];
         const box = $('.tabs');
         for (const g of order) {
           const b = box.querySelector(`[data-g="${g}"]`);
@@ -1565,5 +1662,6 @@ export function openRanking({ meId = null, first = null } = {}) {
 
 /** shared/games.js 의 기본 오픈 여부 (서버 값을 받기 전) */
 function defaultOpen(tab) {
+  if (tab === 'all') return true;
   return !!GAMES.find((g) => g.id === gameOfTab(tab))?.open;
 }
