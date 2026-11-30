@@ -6,6 +6,7 @@
  * 5단계: 꾸미기(deco.ts — 가구 배치 · 벽지 · 바닥 · 창문), 가구를 쓰는 고양이(behavior.ts), 추가 입양(첫 고양이 친밀도 4 · 7 · 10),
  *   여러 마리: 밥그릇 · 물그릇은 고양이마다 '밥 자리'에 나란히(그릇 아래 털 색 점), 화장실은 하나에 모두의 똥을 합쳐 보이고 덩어리마다 주인이 있다.
  *   사진(album.ts — 아래 띠 📷 · 정보 창) · 앨범 · 행동 도감 — 베란다 · 상점 · 꾸미기 · 사진 · 앨범 · 랭킹은 아래 엄지 띠(.nav).
+ * 다락방(두 번째 방, 첫 고양이 친밀도 7단계)은 attic.ts — 이 파일에는 연결만 (밥그릇 · 물그릇 · 화장실은 거실에만).
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
@@ -13,12 +14,13 @@ import {
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
 import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
-import { errorText, type CareOut, type NyangApi } from '../net/api';
-import { catRoom, hasToy, itemCount, layoutItems, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
+import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
+import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
 import { flash, openAlbum } from './album';
 import { Furnishing, applyStyles, chooseVase, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
-import { devAct, follow, think } from './behavior';
+import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
+import { clearClaims, devAct, follow, think } from './behavior';
 import { BOWL_GAP, CatActor, catScale, type Act, type Spot2 } from './cat';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
@@ -109,8 +111,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           <div class="window" id="window"><div class="sky"></div><div class="view" id="view"></div><div class="sun"></div><div class="flock" id="flock"><i class="bird">${birdArt('blue')}</i><i class="bird b2">${birdArt('pink')}</i></div><div class="panes"></div><img class="frame" id="winFrame" alt="" draggable="false"><i class="curtain l"></i><i class="curtain r"></i><i class="rod"></i></div>
           <div class="door" id="door"><i></i>${artImg('furniture-door-closed', '', 'art closed')}${artImg('furniture-door-open', '', 'art open')}</div>
           <div class="baseboard"></div>
+          ${ATTIC_WALL_HTML}
         </div>
-        <div class="floor"><div class="floor-art" id="floorArt"></div></div>
+        <div class="floor"><div class="floor-art" id="floorArt"></div>${ATTIC_FLOOR_HTML}</div>
         ${XMAS ? `<img class="xmas-tree" src="${XMAS_TREE}" alt="" draggable="false">${artImg('objects-gift-box', '', 'xmas-gift')}` : ''}
         <div class="prop" id="pLitter" role="button" aria-label="화장실"><div class="pic">${litterArt(0)}</div><span class="alert">!</span><span class="flies"><i></i><i></i></span></div>
         <div class="prop present hidden" id="pPresent" role="button" aria-label="선물"></div>
@@ -119,6 +122,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       <div class="veranda" id="veranda"></div>
       </div>
       <div class="stage-ui">
+        ${ATTIC_BTN_HTML}
         <button class="btn stagebtn adoptbtn hidden" id="adoptBtn" type="button">🐱<small>입양</small></button>
       </div>
       </main>
@@ -210,6 +214,20 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const main = views[0];
   const mainSlot = main.slot;
   const viewOf = (slot: number) => views.find((v) => v.slot === slot) ?? main;
+  // 거실 ↔ 다락방 (개발용 &attic=1 이면 다락방에서 연다)
+  const attic = mountAttic({
+    root, room, views, state: () => state,
+    canSwitch: () => !busy && !decoOn && view === 'room' && !greeting,
+    freeCat: (v) => freeCat(v),
+    later: (fn, ms) => later(fn, ms),
+    // 방을 옮기면 가구 예약을 모두 푼다 (예약은 그 방 가구 id 기준)
+    redraw: () => (clearClaims(ctx), setCamera(false), paintLayout(true), layout(), paint()),
+  }, DEV_ATTIC && atticOpen(state) ? 'attic' : 'living');
+  /** 쏙 들어가는 상자 (장난감 상자 · 열린 트렁크) */
+  const boxOf = () => furnOf('box') ?? furnish.views.find((v) => v.f.use === 'box');
+  /** 고양이가 들어가 있는 상자 (발 자리 가까운 것) */
+  const boxNear = (p: Spot2) => furnish.views.find((v) => v.f.use === 'box' && Math.abs(v.at.x - p.x) < 0.08 && Math.abs(v.at.y - p.y) < 0.1);
+  const boxed = new Set<FurnView>();
 
   // ---------- 배치 ----------
   let W = 300;
@@ -286,6 +304,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         door.style.height = `${free / (aspect * 1.036)}px`;
       }
     }
+    attic.layout(W, wallH);
     const f = floorRect();
     // 방이 아직 0 크기면(숨겨진 동안 등) 배율을 바꾸지 않는다 — 0 배율이면 걷기 칸 계산이 NaN 이 되어 방이 멈췄다
     if (!(W > 0 && H > 0)) return;
@@ -305,7 +324,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     }
     furnish.layout(geo());
     // 상자 속 고양이보다 상자가 앞에
-    const box = furnOf('box');
+    const box = boxOf();
     if (box) box.el.style.zIndex = String(Number(box.el.style.zIndex) + 3);
   }
   const ro = new ResizeObserver(layout);
@@ -374,6 +393,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     giveTreat: (kind) => void giveTreat(ctx, viewOf(sheetSlot), kind),
     treatSlot: () => viewOf(sheetSlot).slot,
     view: () => view,
+    place: () => attic.place(),
     photo: (v) => void takePhoto(v),
   };
 
@@ -389,6 +409,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     $('#trayVeranda').classList.toggle('hidden', to !== 'veranda');
     $('#goBtn').innerHTML = to === 'room' ? '🌱<small>베란다</small>' : '🏠<small>방</small>';
     $('#decoBtn').classList.toggle('hidden', to !== 'room');
+    $('#roomBtn').classList.toggle('hidden', to !== 'room');
     $('#camBtn').classList.toggle('hidden', to !== 'room');
     setCamera(false);
     sfx('click');
@@ -433,16 +454,16 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let lastPoops = -1;
   let lastPresent = '';
   /** 방 배치 · 무늬를 state 대로 (꾸미기 중에는 꾸미기가 미리 보기를 그린다) */
-  function paintLayout() {
+  function paintLayout(force = false) {
     if (decoOn) return;
     const pr = state.profile;
     applyStyles(room, { wall: layoutStyle(pr, 'wall'), floor: layoutStyle(pr, 'floor'), window: layoutStyle(pr, 'window') });
     // 배치가 바뀔 때만 다시 자리를 잡는다 (매 0.5초 paint 에서 레이아웃을 건드리지 않게)
-    if (!furnish.sync(layoutItems(pr), pr.layout.vase)) return;
+    if (!furnish.sync(attic.items(), pr.layout.vase, force)) return;
     layout();
     // 선물은 빈 칸에 (가구와 겹치지 않게)
     const occ = new Set<string>();
-    for (const it of layoutItems(pr)) occ.add(`${it.x}_${it.y}`), occ.add(`${it.x + 1}_${it.y}`);
+    for (const it of attic.items()) occ.add(`${it.x}_${it.y}`), occ.add(`${it.x + 1}_${it.y}`);
     const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [6, 3], [4, 4]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
     props.present.at = { x: (spot[0] + 0.5) / 8, y: (spot[1] + 0.9) / 5 };
     placeProp(props.present);
@@ -529,15 +550,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     void nd;
     void lv;
     const ready = state.pots.filter((p) => potStage(p, t) === 3).length;
-    $('#hint').textContent = hint === '고양이를 문지르면 쓰다듬어요 · 누르면 놀아 주기' && ready ? `베란다에 다 자란 꽃이 ${ready}개 있어요 — 방을 옆으로 밀어요` : hint;
+    $('#hint').textContent = hint === '고양이를 문지르면 쓰다듬어요 · 누르면 놀아 주기' && ready ? `베란다에 다 자란 꽃이 ${ready}개 있어요 — 방을 옆으로 밀어요` : attic.hint(hint, !sickC && !curingC && !!(fC || wC || litterNeed));
     $('#goBtn').classList.toggle('ready', ready > 0 && view === 'room');
     const tod = timeOfDay();
     room.dataset.time = tod;
     if (shownView !== tod) {
       shownView = tod;
-      if (XMAS) $('#view').style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
-      else bgLayer($('#view'), VIEW[tod]);
+      for (const el of [$('#view'), ...attic.viewEls]) {
+        if (XMAS) el.style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
+        else bgLayer(el, VIEW[tod]);
+      }
     }
+    attic.paint();
     bgm();
     paintBag();
     veranda.paint();
@@ -586,10 +610,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       a.front = v.scene === 'churu' || v.scene === 'brush' || v.scene === 'treat';
       if (!v.scene && ((a.act.kind === 'idle' && t >= a.act.until) || (a.act.kind === 'pose' && t >= a.act.until))) think(ctx, v, t);
       a.update(t, dt);
-      // 상자 속 고양이: 상자가 늘 앞에
-      const box = a.sink > 0 && !v.scene ? furnOf('box') : undefined;
-      if (box) box.el.style.zIndex = String((Number(a.el.style.zIndex) || 0) + 5);
+      // 상자 속 고양이: 상자 그림은 고양이 바로 뒤, 앞판만 오린 그림(front)은 고양이 앞 — 머리가 앞판 위로 보인다
+      // (예전엔 상자 그림 전체를 고양이 앞에 두어, 고양이가 0.6배로 작아진 뒤로는 상자 안쪽 벽에 통째로 가려졌다)
+      const box = a.sink > 0 && !v.scene ? boxNear(a.pos) : undefined;
+      if (box?.front) {
+        const z = Number(a.el.style.zIndex) || 0;
+        box.el.style.zIndex = String(z - 2);
+        box.front.style.zIndex = String(z + 5);
+        boxed.add(box);
+      }
     }
+    for (const fv of furnish.views) if (fv.front && fv.front.classList.contains('on') !== boxed.has(fv)) fv.front.classList.toggle('on', boxed.has(fv));
+    boxed.clear();
     for (const v of views) {
       if (!levels(v.slot).curing) continue;
       // 담요: 고양이 몸 위에
@@ -627,6 +659,12 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let bagDrag = false;
   bag.addEventListener('pointerdown', (e) => {
     if (busy || bagDrag || !e.isPrimary) return;
+    // 밥그릇은 거실에만 — 다락방에서는 거실로 내려간다
+    if (attic.place() === 'attic') {
+      e.preventDefault();
+      toast('밥그릇은 거실에 있어요 — 거실로 내려가요');
+      return attic.switchTo('living');
+    }
     bagDrag = true;
     e.preventDefault();
     bag.setPointerCapture(e.pointerId);
@@ -1114,7 +1152,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   // ---------- 바닥을 누르면: 친밀도 4단계부터 따라온다 ----------
   room.addEventListener('pointerdown', (e) => {
     const tgt = e.target as HTMLElement;
-    if (busy || view !== 'room' || !(tgt === room || tgt.classList.contains('floor') || tgt.classList.contains('floor-art'))) return;
+    if (busy || view !== 'room' || !(tgt === room || tgt.classList.contains('floor') || tgt.classList.contains('floor-art') || tgt.classList.contains('attic-floor'))) return;
     const rr = room.getBoundingClientRect();
     if (e.clientY - rr.top < floorRect().top - 10) return;
     const fl = toFloor(e.clientX, e.clientY);
@@ -1343,7 +1381,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     setCamera(false);
     $('.stage-ui').classList.add('hidden');
     openDeco({
-      ctx, room, stage, furnish, geo,
+      ctx, room, stage, furnish, geo, where: attic.place(),
       preview(items, st) {
         furnish.sync(items, state.profile.layout.vase);
         applyStyles(room, st);
@@ -1460,7 +1498,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   } else welcome(o.away, false);
   /** 들어올 때 · 오래 숨겨졌다 돌아왔을 때: 문 앞 마중 · 요약 카드 */
   function welcome(away: number, summary = true) {
-    const calm = !busy && !decoOn && !sheet && view === 'room' && views.every((v) => !v.scene || v.scene === 'social' || v.scene === 'furn');
+    const calm = !busy && !decoOn && !sheet && view === 'room' && attic.place() === 'living' && views.every((v) => !v.scene || v.scene === 'social' || v.scene === 'furn');
     if (calm && !greeting && away >= GREET_SEC && !state.cats.every((c) => levels(c.slot).sick)) {
       for (const v of views) freeCat(v);
       void greet();
@@ -1566,7 +1604,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   bgm();
 
   // 개발용 (?local=1): 콘솔에서 행동 시키기 · 장면 시간 재기
-  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id) };
+  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id), clear: () => clearClaims(ctx) };
   requestAnimationFrame(frame);
   function dispose() {
     alive = false;

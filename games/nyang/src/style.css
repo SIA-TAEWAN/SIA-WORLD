@@ -610,3 +610,34 @@ button{font:inherit;color:inherit}
 /* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
 .xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:4} /* 벽 가구(z 3) 앞, 바닥 가구(z = 화면 y) 뒤 */
 .xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none}
+
+/* 다락방 (attic.ts): 거실 층(창 · 문 · 벽지 · 바닥 · 밥 자리 · 화장실 · 트리)을 숨기고 다락방 벽 · 바닥 층을 보인다 */
+.attic-wall,.attic-floor{display:none;pointer-events:none}
+.room.attic .attic-wall{display:block;position:absolute;z-index:1}
+.room.attic .attic-floor{display:block;position:absolute;inset:0;background-repeat:no-repeat;background-size:100% 100%;background-color:var(--nyang-floor)}
+.attic-wall-art{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}
+.attic-view{position:absolute;background-size:cover;background-position:center;background-color:var(--sky-mid);transition:background-image 1s}
+.room.attic .window,.room.attic .door,.room.attic .baseboard,.room.attic .floor-art,.room.attic .prop.bowl,.room.attic #pLitter,.room.attic .xmas-tree,.room.attic .xmas-gift{display:none}
+.room.switching>*:not(.night){transition:opacity .2s;opacity:0}
+.roombtn .rb-ico{position:relative;font-size:22px;line-height:1}
+.roombtn .rb-lock{position:absolute;right:-12px;bottom:-4px;font-size:13px;font-style:normal}
+.roombtn.locked{background:var(--track)}
+.roombtn.nope{animation:tap .4s}
+.dcard.away{opacity:.8}
+.dcard em.where{background:var(--panel-strong)}
+/* 다락방 가구: 캣휠 흔들 · 어항 톡 · 밤에 켜지는 책 더미 스탠드 · 별 꼬마전구 */
+.furn.spinning .pic{animation:tap .35s infinite}
+.furn.tapped .pic{animation:wobble .7s}
+.room[data-time=night] .furn-book_lamp .pic,.room[data-time=night] .furn-star_lights .pic{filter:drop-shadow(0 0 10px #FFE066) drop-shadow(0 0 22px rgba(255,224,102,.55))}
+.room[data-time=night] .furn-star_lights{z-index:2100!important}
+/* 상자 · 열린 트렁크 안의 고양이 (room.ts): 앞판만 오린 같은 그림을 고양이 앞에 (놀이 상자 .toy-box.front 와 같은 방식) */
+.furn-front{display:none;pointer-events:none}
+.furn-front.on{display:block}
+.furn-front-box .pic>*{clip-path:polygon(0 36%,50% 55%,100% 36%,100% 100%,0 100%)}
+.furn-front-trunk .pic>*{clip-path:polygon(0 47%,100% 47%,100% 100%,0 100%)}
+/* 다락방: 무대 단추(🛋️ 거실 · 🐱 입양)를 가로로 — 세로로 쌓으면 입양 단추가 벽 가구 칸(w6_1 — 벽 6~7열 아랫줄)을 가렸다 */
+.screen:has(.room.attic) .stage-ui{flex-direction:row-reverse}
+.float.anger{animation:anger 1.4s ease-out forwards;-webkit-text-stroke:0;z-index:4100}
+.float.anger svg{display:block;filter:drop-shadow(0 1px 0 var(--white))}
+.float.tail-tap{font-size:14px;color:var(--ink);-webkit-text-stroke:2px var(--white);animation:up .9s ease-out forwards}
+@keyframes anger{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}15%{transform:translate(-50%,-50%) scale(1.25);opacity:1}25%,45%,65%{transform:translate(-50%,-50%) scale(1)}35%,55%{transform:translate(-50%,-50%) scale(1.15)}85%{opacity:1}100%{transform:translate(-50%,-60%) scale(1);opacity:0}}

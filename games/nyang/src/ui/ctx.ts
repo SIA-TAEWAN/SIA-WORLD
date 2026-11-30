@@ -21,6 +21,8 @@ export interface FurnView {
   el: HTMLElement;
   /** 바닥 가구: 바닥 위 발 자리(가운데 아래) · 벽 가구: 쓰지 않음 */
   at: Spot2;
+  /** 쏙 들어가는 상자(상자 · 열린 트렁크): 앞판만 오려 낸 같은 그림 — 안에 든 고양이 앞에 둔다 (room.ts 가 켠다) */
+  front?: HTMLElement;
 }
 export type TimeOfDay = 'morning' | 'day' | 'dusk' | 'night';
 
@@ -74,6 +76,8 @@ export interface RoomCtx {
   /** 풀을 줄 고양이 (마지막으로 정보 창을 연 고양이) */
   treatSlot(): number;
   view(): 'room' | 'veranda';
+  /** 지금 보는 방: 거실 · 다락방 (밥그릇 · 물그릇 · 화장실은 거실에만) */
+  place(): 'living' | 'attic';
   /** 5단계: 사진 찍기 (그 고양이가 지금 하는 행동 · 자세) */
   photo(view: CatView): void;
 }

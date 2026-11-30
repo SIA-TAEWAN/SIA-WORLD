@@ -148,6 +148,42 @@
    "settings": "1:1 include 1K medium, edit_asset_id=84f9bc37-2925-420e-b365-0ad8ba001f9e (room/view-night.png 업로드)",
    "prompt": "Turn this exact scene into a snowy December winter night. Keep the same composition, framing, houses, glowing yellow windows, trees, stars and full moon in exactly the same positions, same flat dark-blue cartoon style with soft outlines. Add thick pale blue-white snow caps on every roof and on top of the round trees, and many small soft white snowflakes falling across the whole picture. No text, no border, no new objects.",
    "date": "2026-11-30"
+  },
+  {
+   "name": "room-attic (다락방 배경)",
+   "asset_id": "af87f323-efc3-4fd4-a894-3099924c07a0",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "9:16 include, style=sit, reference=room",
+   "prompt": "Empty cozy attic room interior background, sloped ceiling with exposed rafters, small window + roof skylight with flat cyan glass, light wood plank floor",
+   "date": "2026-11-30"
+  },
+  {
+   "name": "sheet-a (바닥 가구 6)",
+   "asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, style=sit+furniture-a",
+   "prompt": "Sprite sheet of exactly 6 separate cozy attic cat furniture pieces arranged in a 3 columns x 2 rows grid, one item centered in each cell, wide empty gaps between items, nothing overlapping or touching, transparent background. All drawn from the same straight-on front view (very slightly from above), like a sticker set. Row 1: (1) a cat hammock bed: low light-wood frame with a sagging pastel mint fabric hammock slung between the two ends, wide; (2) a cat exercise wheel: one big round light-wood running wheel on a small wooden stand, seen from the front-side; (3) a small two-seat loveseat sofa in pastel peach-pink fabric with two little cushions, short wooden legs. Row 2: (4) an old worn wooden travel trunk chest with metal corners and leather straps, lid slightly open, wide; (5) a round glass fishbowl with water and exactly two small orange goldfish, sitting on a small round wooden pedestal stand; (6) a wooden rocking chair with a folded pastel plaid lap blanket draped over the seat. No cats, no animals other than the two goldfish, no people, no text, no labels, no floor, no shadows on the ground, no background.",
+   "date": "2026-11-30"
+  },
+  {
+   "name": "sheet-b (다락 소품 6)",
+   "asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, style=sit+furniture-a",
+   "prompt": "Sprite sheet of exactly 6 separate cozy attic room decor items arranged in a 3 columns x 2 rows grid, one item centered in each cell, wide empty gaps between items, nothing overlapping or touching, transparent background. All drawn from the same straight-on front view, like a sticker set. Row 1: (1) wall-mounted cat walkway steps: exactly three small light-wood shelf planks with little brackets, arranged as a rising staircase from lower left to upper right, floating (wall-mounted), wide; (2) a hanging string of warm glowing fairy lights with small yellow star ornaments, draped in a gentle swag curve like a garland, wide; (3) a stack of four or five colorful pastel books with a small table lamp with a cream shade standing on top. Row 2: (4) a small three-tier stair-step wooden plant stand holding exactly three small terracotta pots with little green plants; (5) a round knitted rug in pastel cream, mint and pink concentric rings, seen at a low angle as a wide flat ellipse lying on the floor; (6) a fluffy blanket nest: soft pastel blankets piled and swirled into a round donut-shaped cat bed with a hollow in the middle. No cats, no animals, no people, no text, no labels, no floor, no wall, no shadows on the ground, no background.",
+   "date": "2026-11-30"
+  },
+  {
+   "name": "sheet-c (다시 그린 2개: 별 꼬마전구 · 트렁크)",
+   "asset_id": "8ed7a675-30ad-45fa-98e3-8126e50279db",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, style=sit+furniture-a",
+   "prompt": "Sprite sheet of exactly 2 separate cozy attic room items placed side by side, one in the left half and one in the right half, a wide empty gap between them, nothing overlapping or touching, transparent background. Both drawn from the same straight-on front view (very slightly from above), like a sticker set. LEFT: a string of star fairy lights for a wall: one single THICK dark chocolate-brown cord hanging in one gentle shallow swag curve from left end to right end, with exactly 6 BIG chunky five-pointed star-shaped bulbs hanging evenly along it, each star bright warm yellow with a cream-white center, thick dark brown outline and a soft pale-yellow glow halo around it; stars are large and bold, cord is bold, very simple, no small round bulbs, no thin wires, wide shape. RIGHT: a wooden storage trunk chest in light honey-colored wood (same light warm wood tone as light-wood cat furniture, simple few wood grain lines), its lid swung wide open and leaning back so the inside is clearly visible, a small soft pastel plaid checkered blanket (cream, mint, pink) tucked inside and draped a little over the front edge, looking like a cozy empty spot for a cat to nap in; simple small brass corner pieces and one simple brass latch, no leather straps, no rust, bright and clean, wide shape. No cats, no animals, no people, no text, no labels, no floor, no wall, no shadows on the ground, no background.",
+   "date": "2026-11-30"
   }
  ],
  "room_layout": {
@@ -1429,6 +1465,203 @@
    "sha12": "bf5a8cc0615a",
    "label": "방 문 (열림 — 마중 때)",
    "use": "방 오른쪽 벽 문 — 두 칸 같은 캔버스, 문틀 바닥 = 캔버스 높이 96.6%"
+  },
+  "furniture/hammock": {
+   "sheet": "(nyang-preview) sheet-a.png",
+   "sheet_asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "file": "furniture/hammock.png",
+   "size": [
+    313,
+    199
+   ],
+   "sha12": "b14449030b97",
+   "label": "해먹 침대",
+   "use": "가구 — 해먹 침대 (자기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 140 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/cat-wheel": {
+   "sheet": "(nyang-preview) sheet-a.png",
+   "sheet_asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "file": "furniture/cat-wheel.png",
+   "size": [
+    245,
+    261
+   ],
+   "sha12": "514d90b77800",
+   "label": "캣휠",
+   "use": "가구 — 캣휠 (제자리 달리기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 130 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/sofa": {
+   "sheet": "(nyang-preview) sheet-a.png",
+   "sheet_asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "file": "furniture/sofa.png",
+   "size": [
+    297,
+    223
+   ],
+   "sha12": "1cfbf2c993b1",
+   "label": "2인 소파",
+   "use": "가구 — 2인 소파 (자기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 150 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/trunk": {
+   "sheet": "(nyang-preview) sheet-c.png",
+   "sheet_asset_id": "8ed7a675-30ad-45fa-98e3-8126e50279db",
+   "file": "furniture/trunk.png",
+   "size": [
+    407,
+    393
+   ],
+   "sha12": "415845dcc59f",
+   "label": "열린 트렁크",
+   "use": "가구 — 열린 트렁크 (상자처럼 쏙) — 다락방 가구 (2026-11-30)",
+   "display": "너비 125 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/fish-bowl": {
+   "sheet": "(nyang-preview) sheet-a.png",
+   "sheet_asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "file": "furniture/fish-bowl.png",
+   "size": [
+    180,
+    259
+   ],
+   "sha12": "715482ad19c4",
+   "label": "어항 받침대",
+   "use": "가구 — 어항 받침대 (옆에 앉아 구경) — 다락방 가구 (2026-11-30)",
+   "display": "너비 66 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/rocking-chair": {
+   "sheet": "(nyang-preview) sheet-a.png",
+   "sheet_asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "file": "furniture/rocking-chair.png",
+   "size": [
+    238,
+    287
+   ],
+   "sha12": "ce93e2c9b7b9",
+   "label": "흔들의자",
+   "use": "가구 — 흔들의자 (자기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 88 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/cat-steps": {
+   "sheet": "(nyang-preview) sheet-b.png",
+   "sheet_asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "file": "furniture/cat-steps.png",
+   "size": [
+    303,
+    261
+   ],
+   "sha12": "200b167d0fa4",
+   "label": "벽 캣워크 계단",
+   "use": "벽 가구 — 벽 캣워크 계단 — 다락방 가구 (2026-11-30)",
+   "display": "너비 160 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/star-lights": {
+   "sheet": "(nyang-preview) sheet-c.png",
+   "sheet_asset_id": "8ed7a675-30ad-45fa-98e3-8126e50279db",
+   "file": "furniture/star-lights.png",
+   "size": [
+    521,
+    236
+   ],
+   "sha12": "425e432ae3ab",
+   "label": "별 꼬마전구",
+   "use": "벽 가구 — 별 꼬마전구 (밤에 빛남) — 다락방 가구 (2026-11-30)",
+   "display": "너비 170 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/book-lamp": {
+   "sheet": "(nyang-preview) sheet-b.png",
+   "sheet_asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "file": "furniture/book-lamp.png",
+   "size": [
+    195,
+    291
+   ],
+   "sha12": "c536385828f0",
+   "label": "책 더미 스탠드",
+   "use": "가구 — 책 더미 스탠드 (밤에 빛남) — 다락방 가구 (2026-11-30)",
+   "display": "너비 66 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/plant-stand": {
+   "sheet": "(nyang-preview) sheet-b.png",
+   "sheet_asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "file": "furniture/plant-stand.png",
+   "size": [
+    238,
+    306
+   ],
+   "sha12": "8efc58d392af",
+   "label": "계단 화분대",
+   "use": "가구 — 계단 화분대 (냄새 맡기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 82 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/knit-rug": {
+   "sheet": "(nyang-preview) sheet-b.png",
+   "sheet_asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "file": "furniture/knit-rug.png",
+   "size": [
+    324,
+    162
+   ],
+   "sha12": "aa54c6cb6f16",
+   "label": "니트 러그",
+   "use": "가구 — 니트 러그 (식빵) — 다락방 가구 (2026-11-30)",
+   "display": "너비 150 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "furniture/blanket-nest": {
+   "sheet": "(nyang-preview) sheet-b.png",
+   "sheet_asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "file": "furniture/blanket-nest.png",
+   "size": [
+    276,
+    201
+   ],
+   "sha12": "fa5a8965e82a",
+   "label": "담요 둥지",
+   "use": "가구 — 담요 둥지 (자기) — 다락방 가구 (2026-11-30)",
+   "display": "너비 96 (방 너비 480 기준, 미리보기에 쓴 값)"
   }
+ },
+ "attic_layout": {
+  "_note": "다락방(두 번째 방) 배경 room/room-attic.png — SpriteCook af87f323-efc3-4fd4-a894-3099924c07a0 (2026-11-30). build.py 가 유리를 오리고 양옆에 판자 벽을 덧대 attic-wall(1376×688) · attic-floor 를 만든다",
+  "asset_id": "af87f323-efc3-4fd4-a894-3099924c07a0",
+  "size": [
+   768,
+   1376
+  ],
+  "wall_floor_y": 688,
+  "baseboard_y": [
+   640,
+   688
+  ],
+  "glass_bbox": [
+   [
+    319,
+    214,
+    448,
+    317
+   ],
+   [
+    529,
+    51,
+    701,
+    215
+   ]
+  ],
+  "side_ext": 304,
+  "plank_strip_x": [
+   468,
+   554
+  ],
+  "plank_rows": [
+   450,
+   622
+  ],
+  "shade_rows": 300,
+  "blend_px": [
+   56,
+   30
+  ]
  }
 }

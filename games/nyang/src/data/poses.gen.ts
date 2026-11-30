@@ -14,6 +14,7 @@ export const POSE_ART = {
   'knead': { w: 392, h: 392, fx: 205, fy: 384, anchor: 'feet' },
   'belly': { w: 488, h: 488, fx: 299, fy: 426, anchor: 'body' },
   'drink': { w: 508, h: 508, fx: 255, fy: 407, anchor: 'feet' },
+  'angry': { w: 345, h: 345, fx: 173, fy: 338, anchor: 'feet' },
   'lick-0': { w: 401, h: 401, fx: 183, fy: 395, anchor: 'feet' },
   'lick-1': { w: 401, h: 401, fx: 183, fy: 395, anchor: 'feet' },
   'lick-2': { w: 401, h: 401, fx: 183, fy: 395, anchor: 'feet' },

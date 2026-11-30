@@ -34,14 +34,14 @@ describe('상태 4가지의 시간 계산', () => {
     expect(l).toEqual({ full: 10000, water: 10000, clean: 10000, mood: CONST.start_mood, poops: 0, spoiled: false, sick: false, curing: false });
   });
 
-  it('성격마다 줄어드는 시간 (PRD 3장: 밥 약 8시간 · 물 약 6시간 · 똥 4~6시간 · 기분 약 12시간)', () => {
+  it('성격마다 줄어드는 시간 (PRD 3장: 밥 약 6.4시간 · 물 약 4.8시간 · 똥 3.2~4.8시간 · 기분 약 12시간 — 2026-11-30 밥 · 물 · 똥 0.8배)', () => {
     for (const p of PERSONALITIES) {
-      expect(p.full_sec / H).toBeGreaterThanOrEqual(6.5);
-      expect(p.full_sec / H).toBeLessThanOrEqual(9.5);
-      expect(p.water_sec / H).toBeGreaterThanOrEqual(6);
-      expect(p.water_sec / H).toBeLessThanOrEqual(7);
-      expect(p.poop_sec / H).toBeGreaterThanOrEqual(4);
-      expect(p.poop_sec / H).toBeLessThanOrEqual(6);
+      expect(p.full_sec / H).toBeGreaterThanOrEqual(5.2);
+      expect(p.full_sec / H).toBeLessThanOrEqual(7.6);
+      expect(p.water_sec / H).toBeGreaterThanOrEqual(4.8);
+      expect(p.water_sec / H).toBeLessThanOrEqual(5.6);
+      expect(p.poop_sec / H).toBeGreaterThanOrEqual(3.2);
+      expect(p.poop_sec / H).toBeLessThanOrEqual(4.8);
       expect(p.mood_sec / H).toBeGreaterThanOrEqual(10);
       expect(p.mood_sec / H).toBeLessThanOrEqual(14);
       // 물은 비고 나서 상한다 · 감기를 낫게 하는 동안 다시 바닥이 되지 않는다
@@ -605,6 +605,37 @@ describe('5단계: 꾸미기 · 꽃병 · 앨범 · 추가 입양', () => {
     // 다시 배치해도 꽃은 그대로
     expect(place(s, {}, T0).state.profile.layout.vase).toBe('rose');
     expect(vase(s, '', T0).state.profile.layout.vase).toBeUndefined();
+  });
+
+  it('다락방: 첫 고양이 7단계에 열림 · 가구는 한 방에만 · 다락방 가구는 열린 뒤에 산다', async () => {
+    const { place, placeAttic, atticOpen, atticItems, layoutItems } = await import('../src/game/rules');
+    let s = start();
+    s.profile.coins = 5000;
+    expect(atticOpen(s)).toBe(false);
+    s.cats[0].love = loveAt(CONST.attic_need) - 1;
+    err(() => placeAttic(s, { items: [] }, T0), 'locked');
+    err(() => buy(s, 'furniture:hammock', 1, T0), 'locked');
+    s.cats[0].love = loveAt(CONST.attic_need);
+    expect(atticOpen(s)).toBe(true);
+    // 둘째 고양이의 친밀도는 보지 않는다
+    s = buy(s, 'furniture:hammock', 1, T0).state;
+    s = buy(s, 'furniture:star_lights', 1, T0).state;
+    err(() => placeAttic(s, [1], T0), 'bad layout');
+    err(() => placeAttic(s, { items: [{ id: 'sofa', x: 0, y: 0 }] }, T0), 'not owned');
+    err(() => placeAttic(s, { items: [{ id: 'star_lights', x: 3, y: 0 }] }, T0), 'bad layout'); // 창
+    // 다락방 바닥은 거실의 밥 자리 · 화장실 자리도 비어 있다
+    s = placeAttic(s, { items: [{ id: 'hammock', x: 0, y: 2 }, { id: 'desk', x: 4, y: 0 }, { id: 'star_lights', x: 0, y: 0 }], wall: 'wall_mint' }, T0).state;
+    expect(s.profile.attic).toEqual({ items: [{ id: 'hammock', x: 0, y: 2 }, { id: 'desk', x: 4, y: 0 }, { id: 'star_lights', x: 0, y: 0 }] });
+    expect(s.profile.layout).toEqual({});
+    // 거실은 아직 저장 전 (기본 배치) — 다락방에 올린 책상은 빼고 보인다
+    expect(layoutItems(s.profile).map((i) => i.id)).toEqual(['cushion']);
+    // 거실에 놓으면 다락방에서 빠진다
+    s = place(s, { items: [{ id: 'desk', x: 6, y: 0 }, { id: 'cushion', x: 3, y: 4 }] }, T0).state;
+    expect(atticItems(s.profile).map((i) => i.id)).toEqual(['hammock', 'star_lights']);
+    // 다락방에 놓으면 거실에서 빠진다
+    s = placeAttic(s, { items: [{ id: 'cushion', x: 3, y: 4 }] }, T0).state;
+    expect(s.profile.layout.items).toEqual([{ id: 'desk', x: 6, y: 0 }]);
+    expect(s.profile.attic.items).toEqual([{ id: 'cushion', x: 3, y: 4 }]);
   });
 
   it('사진: 앨범 상한 · 도감 · 같이 찍힌 고양이 · 지우기', async () => {

@@ -1,14 +1,28 @@
 // art/build.py 가 만든다 — 고치지 말 것. 방 · 베란다 그림(public/art/world/<이름>.webp)의 크기와 자리
 export const WORLD_ART = {
+  'attic-floor': [640, 573],
+  'attic-wall': [1376, 688],
   'floor': [640, 573],
+  'furniture-blanket-nest': [260, 189],
+  'furniture-book-lamp': [195, 291],
+  'furniture-cat-steps': [260, 224],
   'furniture-cat-tower': [260, 421],
+  'furniture-cat-wheel': [245, 261],
   'furniture-cushion': [260, 190],
   'furniture-desk': [260, 219],
   'furniture-door-closed': [260, 529],
   'furniture-door-open': [260, 529],
+  'furniture-fish-bowl': [180, 259],
+  'furniture-hammock': [260, 165],
   'furniture-hideaway': [260, 248],
+  'furniture-knit-rug': [260, 130],
   'furniture-moon-lamp': [260, 265],
+  'furniture-plant-stand': [238, 306],
+  'furniture-rocking-chair': [238, 287],
   'furniture-scratcher': [260, 334],
+  'furniture-sofa': [260, 195],
+  'furniture-star-lights': [400, 181],
+  'furniture-trunk': [260, 251],
   'furniture-vase': [188, 225],
   'furniture-zodiac-shelf': [460, 246],
   'objects-ball': [185, 186],
@@ -81,5 +95,7 @@ export const WORLD_ART = {
 export type WorldArt = keyof typeof WORLD_ART;
 /** 창 그림 안의 유리 자리 (창 그림에 대한 비율: 왼쪽 · 위 · 너비 · 높이) */
 export const WINDOW_GLASS = [0.0836, 0.0782, 0.8300, 0.8383] as const;
+/** 다락방 벽 그림(attic-wall) 안의 유리 자리 (가운데 창 · 오른쪽 지붕창 — 벽 그림에 대한 비율: 왼쪽 · 위 · 너비 · 높이) */
+export const ATTIC_GLASS = [[0.4506, 0.3067, 0.0988, 0.1599], [0.6032, 0.0698, 0.1301, 0.2485]] as const;
 /** 베란다 그림(가로 768 · 세로 1376)의 선반 윗단 · 아랫단 화분 바닥 · 타일 바닥 시작 (그림 세로에 대한 비율) */
 export const VERANDA = { w: 768, h: 1376, top: 0.5342, bottom: 0.6722, floor: 0.6940 } as const;

@@ -4,13 +4,14 @@
  * 시아코인으로 사는 것은 두 번 눌러야 산다 (잘못 누름 방지).
  */
 import {
-  CHURU, CONST, EXCHANGES, FOOD, FURNITURE_NAME, PLANT, SELL, SHOP, SEED_NAME, STYLE_OF, TOYS, isPlantId, kstDay,
+  ATTIC_FURNITURE, CHURU, CONST, EXCHANGES, FOOD, FURNITURE_NAME, PLANT, SELL, SHOP, SEED_NAME, STYLE_OF, TOYS, isPlantId, kstDay,
   type ChuruId, type FoodId, type PlantId, type ShopItem, type ToyId,
 } from '../data/balance';
 import type { WorldArt } from '../data/world.gen';
-import { itemCount, topLevel } from '../game/rules';
+import { atticOpen, itemCount, topLevel } from '../game/rules';
 import { errorText } from '../net/api';
 import { artImg } from './art';
+import { ATTIC_ART } from './attic';
 import { buzz, esc, josa, sfx, toast } from './common';
 import type { RoomCtx, ShopTabId } from './ctx';
 import { presentIcon, toyIcon } from './props';
@@ -28,6 +29,7 @@ const TABS: { id: ShopTabId; name: string }[] = [
 const FURNITURE_ART: Record<string, WorldArt> = {
   vase: 'furniture-vase', scratcher: 'furniture-scratcher', hideaway: 'furniture-hideaway', cat_tower: 'furniture-cat-tower',
   zodiac_shelf: 'furniture-zodiac-shelf', moon_lamp: 'furniture-moon-lamp', fish_pillow: 'objects-fish-toy', yarn_basket: 'objects-yarn',
+  ...Object.fromEntries(Object.entries(ATTIC_ART).map(([id, a]) => [id, a.art])),
 };
 const FURNITURE_DESC: Record<string, string> = {
   vase: '해바라기 · 장미를 꽂아 두는 꽃병',
@@ -36,6 +38,19 @@ const FURNITURE_DESC: Record<string, string> = {
   cat_tower: '고양이가 꼭대기까지 올라가요',
   zodiac_shelf: 'SIA WORLD 십이지 인형 12마리 선반 (시아코인 전용)',
   moon_lamp: '보름달꽃 3송이와 바꾸는 특별한 등',
+  // 다락방 가구 (다락방이 열린 뒤에만 보인다 — 거실 · 다락방 어디에나 놓는다)
+  hammock: '고양이가 쏙 들어가 흔들흔들 자요',
+  cat_wheel: '고양이가 올라가 제자리에서 달려요',
+  sofa: '푹신한 자리에서 낮잠을 자요',
+  trunk: '열린 트렁크 속에 쏙 들어가요',
+  fish_bowl: '옆에 앉아 물고기를 구경해요',
+  rocking_chair: '담요 깔린 의자에서 꾸벅꾸벅',
+  cat_steps: '벽에 거는 나무 계단 선반',
+  star_lights: '벽에 거는 별 전구 · 밤에 반짝여요',
+  book_lamp: '책 더미 위 작은 등 · 밤에 켜져요',
+  plant_stand: '작은 화분 셋 · 고양이가 냄새를 맡아요',
+  knit_rug: '고양이가 위에서 식빵을 구워요',
+  blanket_nest: '폭신한 담요 둥지에서 동그랗게 자요',
 };
 const TAB_KEY = 'siaNyang:shopTab';
 
@@ -111,12 +126,14 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
   function rowsShop(): string {
     const s = ctx.state();
     const lv = topLevel(s);
-    const list = SHOP.filter((i) => i.tab === tab);
+    // 다락방 가구는 다락방이 열린 뒤에만 (첫 고양이 친밀도 attic_need 단계)
+    const up = atticOpen(s);
+    const list = SHOP.filter((i) => i.tab === tab && (up || !(ATTIC_FURNITURE as readonly string[]).includes(fid(i.id))));
     const note =
       tab === 'food' ? '<p class="likes">기본 사료는 언제나 공짜예요. 사료 봉투를 누르면 산 사료로 바꿀 수 있어요</p>'
       : tab === 'churu' ? '<p class="likes">츄르는 시아코인으로만 살 수 있어요 (하나에 5개). 돌봐 줄 일이 있을 때 돌보면 시아코인을 받아요</p>'
       : tab === 'seed' ? '<p class="likes">씨앗은 친밀도가 오를수록 더 열려요 (내 고양이 중 가장 높은 단계)</p>'
-      : tab === 'furniture' ? '<p class="likes">가구는 🛋️ 꾸미기에서 방에 놓아요. 고양이가 올라가고 · 숨고 · 긁고 · 자요</p>'
+      : tab === 'furniture' ? `<p class="likes">가구는 🛋️ 꾸미기에서 방에 놓아요. 고양이가 올라가고 · 숨고 · 긁고 · 자요${up ? '' : `<br/>🔒 첫 고양이 친밀도 ${CONST.attic_need}단계에 다락방이 열리면 다락방 가구가 더 생겨요`}</p>`
       : tab === 'style' ? '<p class="likes">벽지 · 바닥 · 커튼을 바꿔요. 엽전이 넉넉할 때 하나씩 모아 보세요</p>' : '';
     return note + list.map((it) => {
       const once = it.once === 1;

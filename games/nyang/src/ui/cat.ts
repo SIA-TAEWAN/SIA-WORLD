@@ -158,6 +158,8 @@ export class CatActor {
     let pose: Pose = 'sit';
     let hop = 0;
     if (a.kind === 'walk') {
+      // 걸을 때는 바닥에 (해먹 · 소파 위에서 자다가 걸어 나가면 내려온다)
+      this.lift = 0;
       const d = { x: a.to.x - this.pos.x, y: a.to.y - this.pos.y };
       // 바닥 비율 → 화면 거리로 재서 같은 빠르기로 걷는다
       const fx = this.floor.width;

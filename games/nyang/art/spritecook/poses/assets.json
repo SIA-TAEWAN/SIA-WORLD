@@ -714,6 +714,31 @@
       "anchor": "feet",
       "scale": 1.346,
       "note": "2026-11-30 추가. foot x · scale 은 walk-2(걷기) / eat(물 마시기)과 같게 맞춤 (자세를 바꿔도 튀지 않게)"
+    },
+    "angry": {
+      "file": "angry.png",
+      "label": "화난 앉기 (잠자리에서 밀려났을 때 — 귀 옆으로 · 찌푸린 눈 · 하악 입 · 부푼 꼬리, 화면 전용)",
+      "asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81",
+      "sha12": "871da0d0e865",
+      "credits": 12,
+      "edit_asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447",
+      "size": [
+        926,
+        926
+      ],
+      "bbox": [
+        2,
+        1,
+        922,
+        923
+      ],
+      "foot": [
+        463,
+        923
+      ],
+      "anchor": "feet",
+      "scale": 1.0,
+      "note": "sit 과 같은 자세 · 발 위치. 발 간격(469px)이 sit(479px)과 거의 같아 scale 1, foot x 는 sit 처럼 아래 3% 띠 가운데 + 27"
     }
   },
   "rejected": [
