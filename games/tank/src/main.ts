@@ -5,6 +5,10 @@ import { showLobby } from './ui/online';
 import { LOCAL_MODE, clientId, setPlayer } from './net';
 import { loadAuth, loadCharacterProgress, loadOwnedCharacters, worldHome, type WorldUser } from './net/world';
 import { initUnlock, openTankOr } from './game/unlock';
+import { isXmas, mountSnow } from '../../../shared/season.js';
+
+// 12월 꾸미기: 메뉴 화면에만 눈 (싸우는 중에는 포탄과 헷갈리지 않게 끈다 — 판 화면이면 body 에 in-game)
+if (isXmas()) mountSnow({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
 
 nav.entry = showEntry;
 nav.setup = showSetup;

@@ -8,6 +8,10 @@ import { showDaily } from './ui/daily';
 import { showCharSelect, showMain, showMapSelect } from './ui/menus';
 import { showResult } from './ui/result';
 import { showUpgrade } from './ui/upgrade';
+import { isXmas, mountSnow } from '../../../shared/season.js';
+
+// 12월 꾸미기: 메뉴 화면에만 눈 (싸우는 중에는 탄과 헷갈리지 않게 끈다 — 판 화면은 .screen.game). 창(.dim, 70)보다 아래
+if (isXmas()) mountSnow({ zIndex: 65, density: 0.8, when: () => !document.querySelector('#app > .screen.game') });
 
 /** 입장 때 프로필을 읽었나. 못 읽었으면(엽전 0·강화 없음으로 보인다) 메인 화면·판 시작 전에 다시 읽는다 */
 let profileOk = false;

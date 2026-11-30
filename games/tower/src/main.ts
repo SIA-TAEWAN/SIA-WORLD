@@ -3,6 +3,10 @@ import { getApi } from './net/api';
 import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
 import { boot, showFirst } from './ui/app';
+import { isXmas, mountSnow } from '../../../shared/season.js';
+
+// 12월 꾸미기: 메뉴 화면에만 눈 (싸우는 중에는 끈다)
+if (isXmas()) mountSnow({ zIndex: 40, density: 0.8, when: () => !document.querySelector('#game canvas') });
 
 function message(html: string) {
   const app = document.getElementById('app')!;

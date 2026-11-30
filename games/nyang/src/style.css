@@ -606,3 +606,7 @@ button{font:inherit;color:inherit}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
 /* 놀이 · 츄르 · 빗질 · 꾸미기 중에는 무대 단추(입양)를 치운다 */
 .screen:has(#trayScene:not(.hidden)) .stage-ui{display:none}
+
+/* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
+.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none}
+.xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none}

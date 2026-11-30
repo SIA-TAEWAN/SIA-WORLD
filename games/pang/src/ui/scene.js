@@ -1,5 +1,10 @@
 // games/block(시아블록)도 이 파일을 그대로 import 한다 — export 를 바꾸면 block 빌드도 확인할 것
 // 정령 마당: 보드 아래 빈 공간에 챕터 배경을 깔고 그 판의 정령들이 뛰어논다. 정령을 터뜨리면 같은 속성 정령이 능력을 쓴다
+import { isXmas, santaHat } from '../../../../shared/season.js';
+/** 12월(한국 시간): 모든 챕터에 눈이 내리고 마당 정령이 산타 모자를 쓴다 */
+const XMAS = isXmas();
+/** 12월 트리 그림 (SIA WORLD 공용 shared/images/xmas, games/<게임>/ 에서 두 단계 위). 못 불러오면 트리 없이 */
+const TREE = XMAS && typeof Image !== 'undefined' ? Object.assign(new Image(), { src: new URL('../../shared/images/xmas/tree.webp', location.href).href }) : null;
 const PI2 = Math.PI * 2;
 const R = Math.random;
 
@@ -120,6 +125,8 @@ function paintBg(x, ch, W, H, gy) {
 function create(canvas, PS) {
   const x = canvas.getContext('2d');
   const st = { ch: 0, kinds: [], W: 0, H: 0, dpr: 1, bg: null, actors: [], parts: [], fx: [], ambient: [], flowers: [], shake: 0, flash: 0, t: 0, on: false };
+  // 트리 그림이 늦게 오면 배경을 다시 그린다
+  if (TREE && !TREE.complete) TREE.addEventListener('load', () => { st.bg = null; }, { once: true });
 
   function setup(ch, kinds) {
     st.ch = ch; st.kinds = kinds.slice(); st.parts = []; st.fx = []; st.flowers = []; st.ambient = [];
@@ -139,7 +146,9 @@ function create(canvas, PS) {
   function size() { return Math.max(0.55, Math.min(1.15, st.H / 190)); }
   function buildBg() {
     const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
-    const bx = c.getContext('2d'); bx.scale(st.dpr, st.dpr); paintBg(bx, st.ch, st.W, st.H, gy()); st.bg = c;
+    const bx = c.getContext('2d'); bx.scale(st.dpr, st.dpr); paintBg(bx, st.ch, st.W, st.H, gy());
+    if (TREE && TREE.complete && TREE.naturalWidth) { const h = st.H * 0.42, w = h * TREE.naturalWidth / TREE.naturalHeight; bx.drawImage(TREE, st.W * 0.9 - w / 2, gy() - h + 4, w, h); }
+    st.bg = c;
   }
   function actorPos(a) { return [a.x * st.W, gy() - 20 * size() - a.y]; }
 
@@ -199,7 +208,7 @@ function create(canvas, PS) {
     }
     // ambient
     const ch = st.ch;
-    if ((ch === 1 || ch === 4) && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
+    if ((ch === 1 || ch === 4 || XMAS) && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
     if ((ch === 0 || ch === 5) && R() < 0.04) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.3 + R() * 0.4, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: ch ? '111,203,82' : '140,210,100', kind: 'leaf', rot: R() * 6 });
     if (ch === 8 && R() < 0.06) st.ambient.push({ x: R() * st.W, y: gy() - R() * st.H * 0.5, vx: (R() - 0.5) * 0.5, vy: (R() - 0.5) * 0.3, z: 2, l: 1, c: '220,255,120', kind: 'fly', ph: R() * 6 });
     if (ch === 7 && R() < 0.08) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });
@@ -278,6 +287,7 @@ function create(canvas, PS) {
       x.save(); x.translate(X, Y - bob + sq * 16 * s); x.scale(s * (1 + sq) * 0.95, s * (1 - sq) * 0.95);
       if (a.busy > 0) { x.globalCompositeOperation = 'lighter'; const gl = x.createRadialGradient(0, 0, 0, 0, 0, 40); gl.addColorStop(0, 'rgba(' + PS.PC[a.k] + ',' + Math.min(0.7, a.busy) + ')'); gl.addColorStop(1, 'rgba(' + PS.PC[a.k] + ',0)'); x.fillStyle = gl; x.beginPath(); x.arc(0, 0, 40, 0, PI2); x.fill(); x.globalCompositeOperation = 'source-over'; }
       PS.draw(x, a.k, a.T * (a.busy > 0 ? 1.6 : 1), null, [a.face * 2.5, 0]);
+      if (XMAS) santaHat(x);
       x.restore();
     }
     // fx in front
