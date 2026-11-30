@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ATTIC_FURNITURE, BASE_FURNITURE, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, POT_START, PRESENT_FURNITURE, SEED_IDS, isPlantId, kstDay, loveAt, shelterKittens } from '../data/balance';
+import { ATTIC_FURNITURE, BASE_FURNITURE, type ColorId, type PersonalityId, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, POT_START, PRESENT_FURNITURE, SEED_IDS, isPlantId, kstDay, loveAt, shelterKittens } from '../data/balance';
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, newState, payLocal, pet, photo, place, placeAttic, plant, play,
   playStart, seen, sell, treat, vase, visit, water, waterPot,
   type AtticLayout, type Cat, type NyangState, type Photo, type Placed, type Pot, type Present, type Profile, type RoomLayout,
 } from '../game/rules';
+import { PRAISE_PER_DAY, givePraise, homeOf, inboxOf, seenAfter, type Home, type HomeCat, type PraiseInbox, type PraiseRec } from '../game/visit';
 import { worldSupabase } from './world';
 
 /**
@@ -65,6 +66,12 @@ export interface NyangApi {
   vase(flower: string): Promise<{ state: NyangState }>;
   photo(slot: number, behavior: string, pose: string, face: number, mate: number, matePose: string): Promise<{ state: NyangState; id: number; added: boolean }>;
   deletePhoto(id: number): Promise<{ state: NyangState }>;
+  // 이웃집 구경 · 칭찬 (135): 다른 집사의 거실을 읽기 전용으로 · 칭찬 · 받은 칭찬
+  visit(userId: string): Promise<Home>;
+  praise(userId: string): Promise<{ visit: Home }>;
+  praiseInbox(): Promise<PraiseInbox>;
+  /** "다 봤음" (at = praiseInbox 의 now) */
+  praiseSeen(at: number): Promise<void>;
 }
 
 // ---------- 서버 ----------
@@ -140,6 +147,33 @@ export function cleanState(raw: unknown): NyangState {
   // 서버 시각 (화면이 늦게 온 옛 상태를 버리는 데 쓴다)
   if (typeof r.now === 'number' || typeof r.now === 'string') out.now = num(r.now);
   return out;
+}
+
+function cleanHome(raw: unknown): Home {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const l = cleanLayout(r.layout);
+  const cats: HomeCat[] = (Array.isArray(r.cats) ? r.cats : []).map((x) => {
+    const c = cleanCat(x);
+    return { slot: c.slot, name: c.name, color: c.color, pattern: c.pattern, personality: c.personality, love: c.love };
+  });
+  return {
+    userId: String(r.userId ?? ''), nickname: String(r.nickname ?? ''), mine: r.mine === true, praised: r.praised === true,
+    praiseLeft: num(r.praiseLeft), praiseCount: num(r.praiseCount), cats,
+    layout: { items: l.items ?? [], wall: l.wall ?? 'wall_cream', floor: l.floor ?? 'floor_wood', window: l.window ?? 'window_basic', vase: l.vase ?? null },
+  };
+}
+function cleanInbox(raw: unknown): PraiseInbox {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const rows = (Array.isArray(r.rows) ? r.rows : [])
+    .map((x) => (x ?? {}) as Record<string, unknown>)
+    .filter((x) => typeof x.userId === 'string' && x.userId)
+    .map((x) => ({ userId: String(x.userId), nickname: String(x.nickname ?? ''), at: num(x.at), fresh: x.fresh === true }));
+  const inList = rows.filter((x) => x.fresh);
+  return {
+    now: num(r.now), seenAt: num(r.seenAt), rows,
+    // 서버의 수가 목록보다 적을 수는 없다
+    fresh: Math.max(num(r.fresh), inList.length), freshUsers: Math.max(num(r.freshUsers), new Set(inList.map((x) => x.userId)).size),
+  };
 }
 
 async function createSupabaseApi(): Promise<NyangApi> {
@@ -259,6 +293,15 @@ async function createSupabaseApi(): Promise<NyangApi> {
       const d = await rpc('nyang_photo_delete', { p_id: id });
       return { state: cleanState(d.state) };
     },
+    visit: async (userId) => cleanHome(await rpc('nyang_visit', { p_user: userId })),
+    async praise(userId) {
+      const d = await rpc('nyang_praise', { p_user: userId });
+      return { visit: cleanHome(d.visit) };
+    },
+    praiseInbox: async () => cleanInbox(await rpc('nyang_praise_inbox')),
+    async praiseSeen(at) {
+      await rpc('nyang_praise_seen', { p_at: at });
+    },
   };
 }
 
@@ -267,6 +310,8 @@ async function createSupabaseApi(): Promise<NyangApi> {
 const KEY = 'siaNyang:local';
 interface LocalSave {
   state: NyangState;
+  /** 이웃집 칭찬 기록 (이웃이 나를 칭찬한 것 + 내가 한 것) · 받은 칭찬을 마지막으로 본 때 */
+  praise?: { log: PraiseRec[]; seenAt: number };
   /** 개발 시계: real0(실제 초)일 때 virt0(게임 초), 그 뒤로 factor 배 빠르게 */
   clock: { real0: number; virt0: number; factor: number };
 }
@@ -397,7 +442,84 @@ function createLocalApi(): NyangApi {
     vase: (flower) => step((st, at) => vase(st, flower, at)),
     photo: (slot, behavior, pose, face, mate, matePose) => step((st, at) => photo(st, slot, behavior, pose, face, mate, matePose, at)),
     deletePhoto: (id) => step((st, at) => deletePhoto(st, id, at)),
+    // 이웃집: 정해 둔 가짜 이웃 두 집 (서버 없이 구경 · 칭찬을 보려고). 내 id 는 'me'
+    visit: (userId) => local(() => homeOf(homeState(userId), userId, nickOf(userId), ME, praises().log, t())),
+    praise: (userId) =>
+      local(() => {
+        const p = praises();
+        p.log = givePraise(p.log, ME, userId, !!homeState(userId)?.cats.length, t());
+        persist();
+        return { visit: homeOf(homeState(userId), userId, nickOf(userId), ME, p.log, t()) };
+      }),
+    praiseInbox: () => local(() => inboxOf(praises().log, ME, praises().seenAt, t(), nickOf)),
+    praiseSeen: (at) =>
+      local(() => {
+        const p = praises();
+        p.seenAt = seenAfter(p.seenAt, at, t());
+        persist();
+      }),
   };
+  /** 서버처럼 조금 기다렸다가, 규칙 거절은 ApiError 로 */
+  async function local<R>(fn: () => R): Promise<R> {
+    await new Promise((r) => setTimeout(r, 60));
+    try {
+      return fn();
+    } catch (e) {
+      if (e instanceof RuleError) throw new ApiError(e.message);
+      throw e;
+    }
+  }
+  /** 칭찬 기록 (처음이면 이웃 하나가 두 시간 전에, 다른 하나가 어제 나를 칭찬한 것으로 시작 — 두 시간 전 것만 새 알림) */
+  function praises() {
+    if (!s.praise) {
+      const t0 = t();
+      s.praise = {
+        seenAt: t0 - 6 * 3600,
+        log: [{ from: 'nb-1', to: ME, day: kstDay(t0 - 2 * 3600), at: t0 - 2 * 3600 }, { from: 'nb-2', to: ME, day: kstDay(t0 - 26 * 3600), at: t0 - 26 * 3600 }],
+      };
+      persist();
+    }
+    return s.praise;
+  }
+  function homeState(id: string): NyangState | null {
+    if (id === ME) return s.state;
+    const nb = NEIGHBOURS.find((x) => x.id === id);
+    return nb ? neighbourState(nb, s.clock.virt0) : null;
+  }
+}
+
+const ME = 'me';
+/** 테스트 모드의 이웃 (닉네임 · 고양이[털 색, 성격, 이름, 친밀도 단계] · 거실 배치) */
+const NEIGHBOURS: { id: string; nickname: string; cats: [ColorId, PersonalityId, string, number][]; layout: RoomLayout; furniture: string[] }[] = [
+  {
+    id: 'nb-1', nickname: '보리언니',
+    cats: [['cheese', 'glutton', '보리', 7], ['gray', 'playful', '쿠키', 4]],
+    layout: {
+      items: [{ id: 'cat_tower', x: 6, y: 0 }, { id: 'vase', x: 3, y: 0 }, { id: 'cushion', x: 3, y: 4 }, { id: 'scratcher', x: 7, y: 4 }, { id: 'paw_rug', x: 4, y: 2 }, { id: 'zodiac_shelf', x: 0, y: 0 }],
+      wall: 'wall_mint', floor: 'floor_maple', window: 'window_lace', vase: 'sunflower',
+    },
+    furniture: ['cat_tower', 'vase', 'scratcher', 'paw_rug', 'zodiac_shelf'],
+  },
+  {
+    id: 'nb-2', nickname: '달빛냥이',
+    cats: [['black', 'calm', '까미', 5], ['white', 'timid', '눈송이', 3], ['choco', 'lazy', '모카', 2]],
+    layout: {
+      items: [{ id: 'desk', x: 6, y: 0 }, { id: 'hideaway', x: 3, y: 2 }, { id: 'moon_lamp', x: 0, y: 0 }, { id: 'yarn_basket', x: 0, y: 4 }, { id: 'fish_pillow', x: 6, y: 4 }],
+      wall: 'wall_night', floor: 'floor_walnut', window: 'window_star',
+    },
+    furniture: ['hideaway', 'moon_lamp', 'yarn_basket', 'fish_pillow'],
+  },
+];
+const nickOf = (id: string) => (id === ME ? '나' : NEIGHBOURS.find((x) => x.id === id)?.nickname ?? '');
+/** 테스트 모드에서 구경 갈 이웃 (서버에서는 SIA WORLD 집사 랭킹 창의 [구경]) */
+export const localNeighbours = () => NEIGHBOURS.map((x) => ({ id: x.id, nickname: x.nickname }));
+function neighbourState(nb: (typeof NEIGHBOURS)[number], t: number): NyangState {
+  let st = newState();
+  // 입양 조건(첫 고양이 친밀도)을 넘기려고 잠깐 10단계로 두고 입양한 뒤 정한 단계로
+  for (const [color, pers, name] of nb.cats) st = adopt({ ...st, cats: st.cats.map((c) => ({ ...c, love: loveAt(10) })) }, color, pers, name, Math.floor(t)).state;
+  st.cats = st.cats.map((c, i) => ({ ...c, love: loveAt(nb.cats[i][3]) }));
+  st.profile = { ...st.profile, furniture: [...nb.furniture], layout: JSON.parse(JSON.stringify(nb.layout)) as RoomLayout };
+  return st;
 }
 
 export async function getApi(): Promise<NyangApi> {
@@ -452,6 +574,10 @@ export function errorText(e: unknown): string {
       'bad pose': '사진을 찍지 못했어요',
       'bad behavior': '사진을 찍지 못했어요',
       'too early': '아직 찍을 수 없어요',
+      'no home': '아직 고양이가 없는 집이에요',
+      'self': '내 집이에요',
+      'already praised': '오늘은 이 집을 이미 칭찬했어요',
+      'praise limit': `칭찬은 하루에 ${PRAISE_PER_DAY}번까지 할 수 있어요`,
     } as Record<string, string>
   )[e.message] ?? '할 수 없어요';
 }

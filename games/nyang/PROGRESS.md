@@ -207,3 +207,12 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - 캣타워 0.32 → 0.35 · 해먹 0.34 → 0.4 · 흔들의자 0.3 → 0.36 (눕는 자리 흔들의자 cx 0.41 · surf 0.33, 소파 surf 0.36 · 같이 자기 두 자리 pair, 해먹 surf 0.28)
 - 개발용: `__nyang.act(slot, 'sleep:<가구 id>')` (`loaf:` · `knead:`) · `__nyang.room('attic' | 'living')` · `__nyang.grid()`
 
+## 이웃집 구경 · 칭찬 (2026-11-30, 135)
+
+- 시아마을 구경(052 · 091)과 같은 방식. SQL `135_nyang_visit.sql`: 새 표 `nyang_praises`(from · to · 한국 날짜 · 초, 기본 키 from+to+day, RLS 내 줄만 읽기) · `nyang_profiles.praise_seen_at`(초, 0부터) · 새 함수 `nyang_visit` · `nyang_praise` · `nyang_praise_inbox` · `nyang_praise_seen` (+ 내부 `_nyang_praise_per_day` · `_nyang_room_items` · `_nyang_visit_json`). 다시 정의한 함수 없음.
+- `nyang_visit` 은 방 그리기에 필요한 것만 (닉네임 · 거실 배치 · 고양이 모습 · 성격 · 친밀도 · 칭찬 정보) — 엽전 · 보관함 · 정원 · 돌보기 기록은 없다. 배치를 저장한 적 없는 집은 기본 배치 중 가진 것 (`layoutItems` 와 같다). 고양이가 없으면 'no home'.
+- 칭찬: 같은 집은 하루 한 번, 모두 하루 5번 ('self' · 'no home' · 'already praised' · 'praise limit'). 마을과 달리 엽전 · 시아코인은 없다. 받은 칭찬은 들어올 때 방 무대 왼쪽 위 한 줄 알림 (한 사람 → 그 집 구경, 여러 사람 → 받은 칭찬 목록), 누르거나 ✕ 면 다 봤음.
+- 규칙 `src/game/visit.ts` (테스트 모드 · PGlite 대조 · `tests/visit.test.ts`), 화면 `src/ui/home-visit.ts`: 내 방과 같은 `Furnishing` · `CatActor` · `think` 를 읽기 전용 `RoomCtx` 로 돌린다 (그릇 가득 · 화장실 깨끗, 고양이는 돌보기가 모두 찬 것으로 — 배고픔 · 감기는 안 보인다). 고양이를 누르면 이름 · 성격 · Lv 말풍선. 다락방은 구경하지 않는다.
+- 들어가는 곳: SIA WORLD 랭킹 창 집사 탭의 줄마다 [구경] (`games/nyang/?visit=<id>`, `shared/ranking-dialog.js`) · 받은 칭찬 알림. 테스트 모드는 랭킹 대신 아래 띠 🏘️ 이웃 (가짜 이웃 '보리언니' · '달빛냥이', `api.ts` 의 `NEIGHBOURS`), `?local=1&visit=nb-1`.
+- PGlite: 사람 7명(a 집 없음 · b 본 집 · c~g 한 마리씩)으로 구경 · 칭찬 · 받은 칭찬 · 다 봤음 · 다음 날을 기기 규칙과 대조 — **1812단계 · 확인 4575개 모두 통과**. 390×844 · 360×640 에서 구경 · 칭찬 · 돌아오기 확인.
+- 남긴 것: 같은 초에 목록을 받은 뒤 들어온 칭찬은 '다 봤음'에 묻힐 수 있다 (초 단위). 구경 중에도 고양이가 '(무릎 위) 골골' 같은 집사 행동을 한다 (화면만).

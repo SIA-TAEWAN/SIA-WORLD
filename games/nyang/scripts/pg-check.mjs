@@ -80,7 +80,7 @@ async function call(uid, sql, params) {
 const u1 = await signUp('nyang1');
 await db.exec(`select set_config('nyang.now', '1795680000', false)`);
 ok((await call(null, 'select public.nyang_state(true) r')).error !== undefined, '로그인 안 하면 거절');
-for (const f of ['nyang_state(true)', "nyang_feed(1, 'basic')", 'nyang_photo_delete(1)', "nyang_place_attic('{}'::jsonb)"]) {
+for (const f of ['nyang_state(true)', "nyang_feed(1, 'basic')", 'nyang_photo_delete(1)', "nyang_place_attic('{}'::jsonb)", 'nyang_visit(gen_random_uuid())', 'nyang_praise(gen_random_uuid())', 'nyang_praise_inbox()', 'nyang_praise_seen(1)']) {
   let err = '';
   try {
     await db.exec('set role anon');
@@ -105,6 +105,18 @@ ok(open.rows[0]?.value === false, 'game_open:nyang = false');
 // ---------- 기기 규칙과 단계마다 대조 ----------
 const steps = JSON.parse(readFileSync(join(pgDir, 'nyang-expect.json'), 'utf8'));
 const u2 = await signUp('nyang2');
+// 135 이웃집 구경: 글자 → 사용자 (a = nyang1 고양이 없음, b = nyang2, c ~ g = nyang3 ~ 7, z = 없는 사람)
+const who = { a: u1, b: u2, z: '00000000-0000-4000-8000-000000000000' };
+for (const [i, k] of ['c', 'd', 'e', 'f', 'g'].entries()) who[k] = await signUp(`nyang${i + 3}`);
+const letterOf = Object.fromEntries(Object.entries(who).map(([k, v]) => [v, k]));
+/** 서버 답의 사용자 id 를 글자로 (userId 칸) */
+const letters = (v) => (Array.isArray(v) ? v.map(letters) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'userId' ? letterOf[x] ?? x : letters(x)])) : v);
+const VCALL = {
+  v_visit: (a) => ['select public.nyang_visit($1) r', [who[a[1]]]],
+  v_praise: (a) => ['select public.nyang_praise($1) r', [who[a[1]]]],
+  v_inbox: () => ['select public.nyang_praise_inbox() r', []],
+  v_seen: (a) => ['select public.nyang_praise_seen($1) r', [a[1]]],
+};
 const CALL = {
   state: 'select public.nyang_state($1) r',
   adopt: 'select public.nyang_adopt($1, $2, $3) r',
@@ -172,6 +184,30 @@ for (const step of steps) {
     await db.query('update public.profiles set is_admin = false where id = $1', [u2]);
     continue;
   }
+  if (step.op === 'v_adopt') {
+    const [u, col, per, nm] = step.args;
+    const r = await call(who[u], 'select public.nyang_adopt($1, $2, $3) r', [col, per, nm]);
+    ok(!r.error, `구경용 입양 ${u} ${nm} ${r.error ?? ''}`);
+    continue;
+  }
+  if (step.op in VCALL) {
+    n++;
+    const key = `${step.op}:${'error' in step.out ? step.out.error : 'ok'}`;
+    kinds[key] = (kinds[key] ?? 0) + 1;
+    const [q, ps] = VCALL[step.op](step.args);
+    const r = await call(who[step.args[0]], q, ps);
+    const label = `${n}. ${step.op}(${step.args.join(', ')}) @${step.t}`;
+    if ('error' in step.out) ok(r.error === step.out.error, `${label} → '${step.out.error}' (서버 ${r.error ?? '성공'})`);
+    else if (r.error) ok(false, `${label} 서버 거절 '${r.error}'`);
+    else {
+      const got = letters(r.ok);
+      const st = same(got, step.out);
+      ok(st, `${label}${st ? '' : `
+     서버 ${JSON.stringify(sortKeys(got))}
+     기대 ${JSON.stringify(sortKeys(step.out))}`}`);
+    }
+    continue;
+  }
   if (step.op === 'setsia') {
     await db.query('update public.wallets set sia_coins = $1 where user_id = $2', [step.args[0], u2]);
     continue;
@@ -208,6 +244,12 @@ const prof = await db.query('select p.sia_paid, p.sia_due, p.buy_seq from public
 const pr = prof.rows[0];
 ok(logs.rows[0].n === pr.sia_paid && logs.rows[0].n > 0, `시아코인 기록 ${logs.rows[0].n}개 = 받은 수 ${pr.sia_paid} (못 받은 것 ${pr.sia_due})`);
 ok(spends.rows[0].n === pr.buy_seq && pr.buy_seq > 0, `시아코인 쓴 기록 ${spends.rows[0].n}개 (${spends.rows[0].a}개) = 산 수 ${pr.buy_seq}`);
+// 135: 칭찬 기록은 직접 쓰지 못하고, 내 줄만 읽는다 (a 는 b · c ~ g 에게 한 칭찬만 보인다)
+ok(/permission denied/.test((await call(u1, 'insert into public.nyang_praises (from_user_id, to_user_id, day, at) values (auth.uid(), auth.uid(), 0, 0) returning 1 r')).error ?? ''), 'nyang_praises 직접 쓰기 거절');
+const seenRows = await as(who.c, 'select count(*)::int r from public.nyang_praises');
+const allRows = (await db.query('select count(*)::int n from public.nyang_praises where from_user_id = $1 or to_user_id = $1', [who.c])).rows[0].n;
+ok(seenRows[0].r === allRows && allRows > 0, `nyang_praises 는 내 줄만 읽기 (${seenRows[0].r} = ${allRows})`);
+ok(/permission denied/.test((await call(u1, "select public._nyang_visit_json(auth.uid(), auth.uid(), 0) r")).error ?? ''), '내부 함수 _nyang_visit_json 거절');
 console.log('단계 종류:', JSON.stringify(kinds));
 console.log(`\n${n}단계 대조 · 확인 ${checks}개 · ${fails ? `실패 ${fails}개` : '모두 통과'}`);
 process.exit(fails ? 1 : 0);

@@ -20,7 +20,7 @@ import { flash, openAlbum } from './album';
 import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
-import { clearClaims, devAct, follow, think } from './behavior';
+import { clearClaims, devAct, follow, freeSpot, think } from './behavior';
 import { BOWL_AREA, BOWL_GAP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
 import { FloorGrid, findPath, type Rect } from './path';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
@@ -31,6 +31,7 @@ import { blanket, foodBag, foodBowl, litterBox, presentIcon, scoop, toyIcon, tra
 import { openShop } from './shop';
 import { brushCat, giveChuru, giveTreat, refuseChuru } from './treats';
 import { mountVeranda } from './veranda';
+import { mountPraiseNote, openPeopleSheet } from './home-visit';
 import { isXmas } from '../../../../shared/season.js';
 import { artUrl } from './catart';
 /** 12월 꾸미기 (12월 1일~31일만): 창밖에 눈 내린 풍경 · 방 왼쪽에 트리와 선물 상자 */
@@ -78,6 +79,10 @@ export interface RoomOpts {
   adoptMore?: (state: NyangState) => void;
   /** 6단계: SIA WORLD 랭킹 창(집사 랭킹 탭). 로컬 모드에는 없다 → 못 열면 false */
   openRanking?: () => Promise<boolean>;
+  /** 이웃집 구경 (135): 방을 닫고 그 집으로 (home-visit.ts). 받은 칭찬 알림에서 답방할 때 */
+  visit?: (userId: string) => void;
+  /** 테스트 모드: 랭킹 창 대신 아래 띠 🏘️ 이웃 목록 */
+  neighbours?: { userId: string; nickname: string; sub: string }[];
 }
 
 export function showRoom(root: HTMLElement, o: RoomOpts) {
@@ -142,7 +147,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           <button class="btn navbtn" id="decoBtn" type="button">🛋️<small>꾸미기</small></button>
           <button class="btn navbtn" id="camBtn" type="button">📷<small>사진</small></button>
           <button class="btn navbtn" id="albumBtn" type="button">📖<small>앨범</small></button>
-          ${o.openRanking ? '<button class="btn navbtn" id="rankBtn" type="button">🏆<small>랭킹</small></button>' : ''}
+          ${o.openRanking ? '<button class="btn navbtn" id="rankBtn" type="button">🏆<small>랭킹</small></button>' : o.neighbours ? '<button class="btn navbtn" id="nbBtn" type="button">🏘️<small>이웃</small></button>' : ''}
         </nav>
       </footer>
     </div>`;
@@ -408,6 +413,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       void api
         .seen(v.slot, id)
         .then((r) => {
+          // 구경 가느라 방을 떠난 뒤 온 답은 버린다 (다음에 들어올 때 상태를 다시 받는다)
+          if (!alive) return;
           apply(r);
           if (r.added) {
             sfx('nyangGift', { volume: 0.5 });
@@ -1480,6 +1487,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (!(await o.openRanking?.())) toast('랭킹을 열지 못했어요');
   });
 
+  // ---------- 이웃집 구경 · 받은 칭찬 알림 (home-visit.ts) ----------
+  const goVisit = (userId: string) => {
+    if (!o.visit || busy || decoOn || greeting) return;
+    dispose();
+    o.visit(userId);
+  };
+  root.querySelector('#nbBtn')?.addEventListener('click', () => {
+    sfx('click');
+    openPeopleSheet('🏘️ 이웃집', o.neighbours ?? [], '이웃의 집에 놀러 가서 고양이들을 구경하고 칭찬해 보세요', goVisit);
+  });
+  if (o.visit) mountPraiseNote({ api, stage, visit: goVisit, calm: () => !busy && !decoOn && !greeting && !sheet });
+
   // ---------- 설정 (배경음 · 효과음 · 진동) ----------
   $('#setBtn').addEventListener('click', () => openSettings());
   function openSettings() {
@@ -1550,6 +1569,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   document.addEventListener('visibilitychange', onVisible);
 
   // ---------- 들어올 때 ----------
+  // 들어올 때마다 고양이들은 방 안 아무 빈 바닥에서 시작한다 (가구와 겹치지 않게)
+  for (const v of views) v.actor.pos = freeSpot(ctx, 0.1, 0.9, 0.35, 0.92);
   const c0 = catOf(mainSlot);
   if (o.fresh) {
     const nv = viewOf(o.fresh);
@@ -1582,9 +1603,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const vs = views.filter((x) => !levels(x.slot).sick);
     const DOOR = [{ x: 0.86, y: 0.06 }, { x: 0.74, y: 0.14 }, { x: 0.94, y: 0.2 }, { x: 0.66, y: 0.24 }];
     greeting = true;
-    vs.forEach((v, i) => {
+    vs.forEach((v) => {
       v.scene = 'greet';
-      v.actor.pos = { x: 0.3 + i * 0.15, y: 0.85 - (i % 2) * 0.15 };
+      v.actor.pos = freeSpot(ctx, 0.1, 0.9, 0.35, 0.92);
       v.actor.act = { kind: 'pose', pose: 'sleep', until: Infinity };
     });
     const door = $('#door');
