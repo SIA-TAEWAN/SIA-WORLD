@@ -178,9 +178,10 @@ export class CatActor {
         this.pos = { x: this.pos.x + (d.x * step) / dist, y: this.pos.y + (d.y * step) / dist };
       }
       // 다리는 걸은 거리만큼 (천천히 걸으면 천천히, 뛰면 빠르게)
-      this.stepPhase += Math.min(step, dist) / (70 * this.floor.scale);
+      this.stepPhase += Math.min(step, dist) / (35 * this.floor.scale);
       pose = walkPose(Math.floor(this.stepPhase));
-      hop = Math.abs(Math.sin(this.stepPhase * Math.PI)) * (a.speed > 260 ? 10 : this.perky ? 8 : 5);
+      // 걷기 칸에 이미 머리 오르내림이 있어 보통 걸음은 튀지 않고, 뛸 때(우다다)와 신날 때만 한 주기에 두 번 통통
+      hop = a.speed > 260 || this.perky ? Math.abs(Math.sin((this.stepPhase / 4) * Math.PI)) * (a.speed > 260 ? 10 : 8) : 0;
     } else if (a.kind === 'pose') {
       pose = a.pose;
       if (now >= a.until) this.act = { kind: 'idle', until: now + 2000 + Math.random() * 3000 };

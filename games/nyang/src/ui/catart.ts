@@ -15,9 +15,15 @@ export const POSE_IMAGE = {
   blink: 'sit-blink',
   walk1: 'walk-1',
   walk2: 'walk-2',
-  // 걷기 4단은 walk1 → walk2 → walk4 → walk3 (3 · 4 는 화면에서만 — 사진 · 서버에는 1 · 2 로 보낸다, photoPose)
-  walk3: 'walk-3',
-  walk4: 'walk-4',
+  // 걷는 동안은 8칸 애니메이션 walkA0~7 (화면에서만 — 사진 · 서버에는 walk1 로 보낸다, photoPose). walk1 · walk2 는 앨범 · 행동 도감 그림
+  walkA0: 'walk-a0',
+  walkA1: 'walk-a1',
+  walkA2: 'walk-a2',
+  walkA3: 'walk-a3',
+  walkA4: 'walk-a4',
+  walkA5: 'walk-a5',
+  walkA6: 'walk-a6',
+  walkA7: 'walk-a7',
   loaf: 'loaf',
   sleep: 'sleep',
   eat: 'eat',
@@ -37,12 +43,12 @@ export const POSE_IMAGE = {
   lick5: 'lick-5',
   lick6: 'lick-6',
   lick7: 'lick-7',
-} as const satisfies Record<PoseId | 'walk3' | 'walk4', ArtName>;
+} as const satisfies Record<PoseId | `walkA${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`, ArtName>;
 /** 사진 · 서버에 남기는 자세 (화면에만 있는 걷기 3 · 4 는 1 · 2 로) */
-export const photoPose = (p: string): string => (p === 'walk3' ? 'walk1' : p === 'walk4' ? 'walk2' : p);
-const WALK_CYCLE = ['walk1', 'walk2', 'walk4', 'walk3'] as const;
-/** 걸음 번호 → 걷기 자세 */
-export const walkPose = (n: number) => WALK_CYCLE[((n % 4) + 4) % 4];
+export const photoPose = (p: string): string => (p.startsWith('walkA') ? 'walk1' : p);
+const WALK_CYCLE = ['walkA0', 'walkA1', 'walkA2', 'walkA3', 'walkA4', 'walkA5', 'walkA6', 'walkA7'] as const;
+/** 걸음 번호 → 걷기 칸 (8칸 한 주기) */
+export const walkPose = (n: number) => WALK_CYCLE[((n % 8) + 8) % 8];
 export const LICK_POSES = ['lick0', 'lick1', 'lick2', 'lick3', 'lick4', 'lick5', 'lick6', 'lick7'] as const;
 export type Pose = keyof typeof POSE_IMAGE;
 
