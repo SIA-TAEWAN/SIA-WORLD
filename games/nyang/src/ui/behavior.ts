@@ -15,6 +15,7 @@ import { BOWL_AREA, type Act, type Spot2 } from './cat';
 import { LICK_POSES, walkPose } from './catart';
 import { Claims, RECENT_MS, paceOf, pickWeight } from './mind';
 import { floatAt, sfx } from './common';
+import { mirrorDx, mirrorFrac, sideOf } from './furn-geo';
 import { clamp, sleep, type CatView, type FurnView, type RoomCtx, type TimeOfDay } from './ctx';
 
 type Pick = { id: string; w: Record<TimeOfDay, number>; ok?: (ctx: RoomCtx, v: CatView) => boolean; run: (ctx: RoomCtx, v: CatView, t: number) => void };
@@ -111,7 +112,8 @@ export function claimFor(ctx: RoomCtx, v: CatView, key: string) {
  * raised: 바닥보다 높은 자리(해먹 · 소파 · 흔들의자 — 발은 가구 바로 뒤 바닥에 두고 그 높이만큼 올린다, 아니면 바닥 그 자리에 눕힌다).
  * 잠든 그림의 기준점은 몸 아래쪽 (CAT_SIZE 0.6 기준으로 맞춘 값). 잠자리마다 한 번에 한 마리.
  */
-export const BED: Record<string, { cx: number; surf: number; raised?: boolean; pair?: [number, number] }> = {
+/** face: 누운 고양이가 바라보는 쪽 (1 오른쪽 · -1 왼쪽, 뒤집지 않은 그림 기준 — 흔들의자는 등받이가 오른쪽이라 왼쪽을 본다). 뒤집힌 가구면 cx · pair · face 를 거울로 */
+export const BED: Record<string, { cx: number; surf: number; raised?: boolean; pair?: [number, number]; face?: 1 | -1 }> = {
   cushion: { cx: 0.5, surf: 0.36 },
   blanket_nest: { cx: 0.52, surf: 0.4 },
   yarn_basket: { cx: 0.5, surf: 0.3 },
@@ -119,7 +121,7 @@ export const BED: Record<string, { cx: number; surf: number; raised?: boolean; p
   hammock: { cx: 0.5, surf: 0.28, raised: true },
   // pair: 두 마리가 나란히 누울 수 있는 잠자리 (같이 자기) — 두 자리의 cx
   sofa: { cx: 0.5, surf: 0.36, raised: true, pair: [0.33, 0.67] },
-  rocking_chair: { cx: 0.41, surf: 0.33, raised: true },
+  rocking_chair: { cx: 0.41, surf: 0.33, raised: true, face: -1 },
 };
 /** 빈 잠자리가 있어도 누가 자는 잠자리로 가 보는 확률 — 도착하면 자리싸움 */
 const BED_CONTEST = 0.12;
@@ -130,7 +132,7 @@ function bedPoint(ctx: RoomCtx, b: FurnView, cx?: number): Spot2 {
   const spec = BED[b.id];
   const r = b.el.getBoundingClientRect();
   if (!spec || !(r.width > 0)) return { x: b.at.x, y: b.at.y - (b.f.w > 1 ? 0.06 : 0.03) };
-  const x = r.left + r.width * (cx ?? spec.cx);
+  const x = r.left + r.width * mirrorFrac(b.flip, cx ?? spec.cx);
   if (spec.raised) return { x: ctx.toFloor(x, r.bottom).x, y: b.at.y - 0.03 };
   return ctx.toFloor(x, r.bottom - r.height * spec.surf);
 }
@@ -270,6 +272,7 @@ function seatOn(ctx: RoomCtx, v: CatView, b: FurnView) {
   const a = v.actor;
   a.bedLift = 60;
   const spec = BED[b.id];
+  if (spec?.face) a.facing = (b.flip ? -spec.face : spec.face) as 1 | -1;
   if (!spec?.raised) return;
   // 발(바닥) 화면 높이 → 그림 속 눕는 면 높이 (다음 think · 걷기가 lift 를 0 으로 되돌린다)
   const r = b.el.getBoundingClientRect();
@@ -400,8 +403,10 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const tb = ctx.furn('desk')!;
       claim(ctx, v, 'desk');
-      const side = tb.at.x > 0.7 ? -1 : 1;
-      ctx.walkTo(v, { x: clamp(tb.at.x + 0.15 * side, 0.03, 0.97), y: tb.at.y + 0.02 }, { kind: 'pose', pose: 'sit', until: 0, ms: 1400, face: side > 0 ? -1 : 1 });
+      // 컵이 놓인 쪽(뒤집지 않은 책상은 오른쪽)에 앉는다 — 그쪽이 방 끝이면 반대쪽. s: 1 = 책상 왼쪽에서 오른쪽을 본다
+      const s = sideOf(tb.at.x, 0.15, -1, tb.flip);
+      const side = -s;
+      ctx.walkTo(v, { x: clamp(tb.at.x - 0.15 * s, 0.03, 0.97), y: tb.at.y + 0.02 }, { kind: 'pose', pose: 'sit', until: 0, ms: 1400, face: s });
       onArrive(v, () => {
         begin(ctx, v, 'knock');
         setTimeout(() => {
@@ -503,7 +508,7 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const tw = ctx.furn('cat_tower')!;
       claim(ctx, v, tw.id);
-      ctx.walkTo(v, { x: tw.at.x - 0.01, y: tw.at.y + 0.012 }, { kind: 'hold', pose: 'sit' });
+      ctx.walkTo(v, { x: tw.at.x + mirrorDx(tw.flip, -0.01), y: tw.at.y + 0.012 }, { kind: 'hold', pose: 'sit' });
       onArrive(v, () => void climbTower(ctx, v, tw));
     },
   },
@@ -513,7 +518,8 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const hd = ctx.furn('hideaway')!;
       claim(ctx, v, hd.id);
-      ctx.walkTo(v, { x: hd.at.x - 0.02, y: hd.at.y + 0.01 }, { kind: 'hold', pose: 'loaf' });
+      // 숨숨집 구멍(그림 왼쪽 — 뒤집으면 오른쪽) 앞
+      ctx.walkTo(v, { x: hd.at.x + mirrorDx(hd.flip, -0.02), y: hd.at.y + 0.01 }, { kind: 'hold', pose: 'loaf' });
       onArrive(v, () => void hideIn(ctx, v, hd));
     },
   },
@@ -523,8 +529,8 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const sc = ctx.furn('scratcher')!;
       claim(ctx, v, sc.id);
-      // 방 가운데 쪽에 서서 스크래처를 본다 (예전엔 반대쪽 — 오른쪽 끝 칸이면 방 밖(x > 1)에 섰다)
-      const side = sc.at.x > 0.5 ? 1 : -1;
+      // 장난감 공이 달린 반대쪽(뒤집지 않으면 왼쪽)에 서서 긁는다 — 그쪽이 방 끝이면 반대쪽 (방 밖에 서지 않게)
+      const side = sideOf(sc.at.x, 0.075, 1, sc.flip);
       ctx.walkTo(v, { x: clamp(sc.at.x - 0.075 * side, 0.03, 0.97), y: sc.at.y + 0.012 }, { kind: 'hold', pose: 'sit' });
       onArrive(v, () => void scratchPost(ctx, v, sc, side as 1 | -1));
     },
@@ -536,8 +542,8 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const vs = pick(sniffables(ctx, v));
       claim(ctx, v, vs.id);
-      // 방 가운데 쪽에서 (예전엔 반대쪽 — 오른쪽 끝 칸이면 방 밖에 섰다)
-      const side = vs.at.x > 0.5 ? 1 : -1;
+      // 뒤집지 않으면 왼쪽(화분대는 낮은 계단 쪽)에서, 뒤집으면 오른쪽에서 — 그쪽이 방 끝이면 반대쪽
+      const side = sideOf(vs.at.x, 0.08, 1, vs.flip);
       ctx.walkTo(v, { x: clamp(vs.at.x - 0.08 * side, 0.03, 0.97), y: vs.at.y + 0.01 }, { kind: 'pose', pose: 'sit', until: 0, ms: 3200, face: side as 1 | -1 });
       onArrive(v, () => {
         begin(ctx, v, 'sit');
@@ -564,8 +570,8 @@ const PICKS: Pick[] = [
     run: (ctx, v) => {
       const fb = ctx.furnUse('watch').find((x) => freeFor(ctx, v, x.id))!;
       claim(ctx, v, fb.id);
-      // 방 가운데 쪽에서 어항을 본다 (예전엔 반대쪽 — 오른쪽 끝이면 방 끝에 눌렸다)
-      const side = fb.at.x > 0.5 ? 1 : -1;
+      // 뒤집지 않으면 어항 왼쪽에서, 뒤집으면 오른쪽에서 본다 — 그쪽이 방 끝이면 반대쪽
+      const side = sideOf(fb.at.x, 0.12, 1, fb.flip);
       ctx.walkTo(v, { x: clamp(fb.at.x - 0.12 * side, 0.03, 0.97), y: fb.at.y + 0.012 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: side as 1 | -1 });
       onArrive(v, () => {
         begin(ctx, v, 'fish');
@@ -649,7 +655,7 @@ async function hideIn(ctx: RoomCtx, v: CatView, hd: FurnView) {
   sfx('click', { rate: 0.8, volume: 0.4 });
   const r = hd.el.getBoundingClientRect();
   const rr = ctx.room.getBoundingClientRect();
-  setTimeout(() => floatAt(ctx.room, r.left - rr.left + r.width * 0.42, r.top - rr.top + r.height * 0.1, '…', 'float heart small'), 1500);
+  setTimeout(() => floatAt(ctx.room, r.left - rr.left + r.width * mirrorFrac(hd.flip, 0.42), r.top - rr.top + r.height * 0.1, '…', 'float heart small'), 1500);
   await sleep(rand(8000, 14000));
   hd.el.classList.remove('occupied');
   if (!mine(v, k)) {

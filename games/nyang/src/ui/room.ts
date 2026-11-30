@@ -127,10 +127,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       </div>
       <div class="veranda" id="veranda"></div>
       </div>
-      <div class="stage-ui">
-        ${ATTIC_BTN_HTML}
-        <button class="btn stagebtn adoptbtn hidden" id="adoptBtn" type="button">🐱<small>입양</small></button>
-      </div>
       </main>
       <footer class="tray" id="tray">
         <div class="tray-main" id="trayRoom">
@@ -142,7 +138,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <div class="tray-scene hidden" id="trayScene"></div>
         <!-- 엄지가 닿는 아래 띠: 자주 쓰는 단추는 모두 여기 (위 띠에는 돌아가기 · 지갑 · 설정만) -->
         <nav class="nav" aria-label="메뉴">
+          <!-- 입양 · 다락방 단추는 방(무대) 밖 여기에 — 방 오른쪽 위에 두면 키 큰 가구 · 캣타워 위 고양이를 가렸다 -->
+          <button class="btn navbtn adoptbtn hidden" id="adoptBtn" type="button">🐱<small>입양</small></button>
           <button class="btn navbtn" id="goBtn" type="button">🌱<small>베란다</small></button>
+          ${ATTIC_BTN_HTML}
           <button class="btn navbtn" id="shopBtn" type="button">🛒<small>상점</small></button>
           <button class="btn navbtn" id="decoBtn" type="button">🛋️<small>꾸미기</small></button>
           <button class="btn navbtn" id="camBtn" type="button">📷<small>사진</small></button>
@@ -317,7 +316,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (!(W > 0 && H > 0)) return;
     const sc = catScale(W, H);
     for (const v of views) v.actor.floor = { ...f, scale: sc };
-    bubbleAvoid();
     // 고양이 그림은 화면에 보이는 크기만큼만 (앞쪽은 1.08배 · 기기 픽셀 배율 · 여유 1.2)
     const k = sc * 1.08 * (window.devicePixelRatio || 1) * 1.2;
     if (Math.abs(k - artScaleWas) > 0.05) {
@@ -362,13 +360,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const BOWL_ZONE = { x1: BOWL_AREA.x1 + 0.12, y0: BOWL_AREA.food - 0.12, y1: BOWL_AREA.water + 0.1 };
   const freeFloor = (p: Spot2) =>
     !floorGrid().isBlocked(p) && !(attic.place() === 'living' && p.x < BOWL_ZONE.x1 && p.y > BOWL_ZONE.y0 && p.y < BOWL_ZONE.y1);
-  /** 말풍선이 오른쪽 위 무대 단추(다락방 · 입양)에 깔리지 않게 — 단추 자리를 고양이에게 알려 준다 (layout · paint 마다) */
-  function bubbleAvoid() {
-    const r0 = room.getBoundingClientRect();
-    const bs = [...root.querySelectorAll<HTMLElement>('.stage-ui .stagebtn')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
-    const avoid = bs.length ? { x0: Math.min(...bs.map((r) => r.left)) - r0.left, y1: Math.max(...bs.map((r) => r.bottom)) - r0.top } : null;
-    for (const v of views) v.actor.avoid = avoid;
-  }
   const ro = new ResizeObserver(layout);
   ro.observe(room);
   layout();
@@ -480,7 +471,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     let on = false;
     stage.addEventListener('pointerdown', (e) => {
       const tg = e.target as HTMLElement;
-      on = !tg.closest('.prop,.pot,.can,.stage-ui,.cat');
+      on = !tg.closest('.prop,.pot,.can,.cat');
       sx = e.clientX;
       sy = e.clientY;
       st = performance.now();
@@ -515,7 +506,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   }
   function paint() {
     grid = null;
-    bubbleAvoid();
     const t = Math.floor(now());
     lvCache.clear();
     for (const c of state.cats) lvCache.set(c.slot, levelsOf(c, t));
@@ -1457,9 +1447,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (view !== 'room') go('room');
     decoOn = true;
     setCamera(false);
-    $('.stage-ui').classList.add('hidden');
     openDeco({
       ctx, room, stage, furnish, geo, where: attic.place(),
+      care: () => (attic.place() === 'living' ? ((r) => ({ bowls: [r[0], r[1]], litter: r[2] }))(careRects()) : null),
       preview(items, st) {
         furnish.sync(items, state.profile.layout.vase);
         applyStyles(room, st);
@@ -1467,7 +1457,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       },
       done() {
         decoOn = false;
-        $('.stage-ui').classList.remove('hidden');
         paint();
         // 가구가 옮겨졌으니 연출 중인 고양이는 놓아준다
         for (const v of views) if (v.scene === 'furn' || v.scene === 'social') freeCat(v), (v.actor.act = { kind: 'idle', until: 0 });

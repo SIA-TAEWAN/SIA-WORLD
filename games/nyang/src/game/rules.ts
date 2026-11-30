@@ -132,6 +132,8 @@ export interface Placed {
   id: string;
   x: number;
   y: number;
+  /** 좌우 뒤집기 (136 — 저장할 때 true 만 남는다) */
+  flip?: boolean;
 }
 export interface RoomLayout {
   items?: Placed[];
@@ -889,7 +891,7 @@ export function place(s0: NyangState, layout: unknown, t: number): { state: Nyan
   return { state: s };
 }
 
-/** 가구 배치 확인 (거실 · 다락방 공통): 모양 · 모르는/두 번 'bad layout' → 없는 것 'not owned' → 격자 밖 · 막힌 칸 · 겹침 'bad layout' */
+/** 가구 배치 확인 (거실 · 다락방 공통, SQL _nyang_place_items — 최신 136): 모양(flip 은 불리언만) · 모르는/두 번 'bad layout' → 없는 것 'not owned' → 격자 밖 · 막힌 칸 · 겹침 'bad layout' */
 function checkItems(p: Profile, raw0: unknown, blocked: readonly string[]): Placed[] {
   const raw = raw0 ?? [];
   if (!Array.isArray(raw) || raw.length > Object.keys(FURNITURE_OF).length) throw new RuleError('bad layout');
@@ -898,6 +900,8 @@ function checkItems(p: Profile, raw0: unknown, blocked: readonly string[]): Plac
   const items: Placed[] = [];
   for (const it of raw) {
     if (!isObj(it) || typeof it.id !== 'string' || typeof it.x !== 'number' || typeof it.y !== 'number') throw new RuleError('bad layout');
+    // 좌우 뒤집기 (136): 있으면 불리언만
+    if ('flip' in it && typeof it.flip !== 'boolean') throw new RuleError('bad layout');
     const f = Object.prototype.hasOwnProperty.call(FURNITURE_OF, it.id) ? FURNITURE_OF[it.id] : undefined;
     if (!f || seenIds.has(f.id)) throw new RuleError('bad layout');
     seenIds.add(f.id);
@@ -913,7 +917,7 @@ function checkItems(p: Profile, raw0: unknown, blocked: readonly string[]): Plac
         if (used.has(cell)) throw new RuleError('bad layout');
         used.add(cell);
       }
-    items.push({ id: f.id, x, y });
+    items.push(it.flip === true ? { id: f.id, x, y, flip: true } : { id: f.id, x, y });
   }
   return items;
 }

@@ -504,7 +504,7 @@ const NEIGHBOURS: { id: string; nickname: string; cats: [ColorId, PersonalityId,
     id: 'nb-2', nickname: '달빛냥이',
     cats: [['black', 'calm', '까미', 5], ['white', 'timid', '눈송이', 3], ['choco', 'lazy', '모카', 2]],
     layout: {
-      items: [{ id: 'desk', x: 6, y: 0 }, { id: 'hideaway', x: 3, y: 2 }, { id: 'moon_lamp', x: 0, y: 0 }, { id: 'yarn_basket', x: 0, y: 4 }, { id: 'fish_pillow', x: 6, y: 4 }],
+      items: [{ id: 'desk', x: 6, y: 0, flip: true }, { id: 'hideaway', x: 3, y: 2, flip: true }, { id: 'moon_lamp', x: 0, y: 0 }, { id: 'yarn_basket', x: 0, y: 4 }, { id: 'fish_pillow', x: 6, y: 4 }],
       wall: 'wall_night', floor: 'floor_walnut', window: 'window_star',
     },
     furniture: ['hideaway', 'moon_lamp', 'yarn_basket', 'fish_pillow'],
