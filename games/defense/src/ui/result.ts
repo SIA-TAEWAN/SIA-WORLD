@@ -186,7 +186,7 @@ export function showResult(r: GameResult) {
     }
     if (r.endless) {
       note.textContent = `넘긴 웨이브마다 ${LIMITS.endless_coin_per_wave}닢 (한 판 ${LIMITS.endless_coin_cap}닢까지)`;
-      root.querySelector('#best')!.textContent = `웨이브 ${s.bestWave}`;
+      if (s.bestWave > 0) root.querySelector('#best')!.textContent = `웨이브 ${s.bestWave}`;
       if (s.newRecord) {
         root.querySelector('#record')!.classList.remove('hidden');
         sfx('newRecord', { delay: 500 });

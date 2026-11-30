@@ -215,7 +215,14 @@ let finishing = null;   // 보내는 중인 결과 (다음 판은 이 답을 받
 let pendingSend = null; // 통신이 끊겨 못 보낸 결과 (결과 창을 떠나도 다음 판 전에 다시 보낸다)
 async function needLife() {
   if (finishing) await finishing;
-  if (pendingSend) { const s = pendingSend; pendingSend = null; s(); if (finishing) await finishing; }
+  if (pendingSend) {
+    const s = pendingSend; pendingSend = null; s(); if (finishing) await finishing;
+    // 다시 보내기도 실패: 새 판을 시작하면 그 결과가 덮여 사라진다 → 먼저 보내게 한다
+    if (pendingSend) {
+      popup('<h3>기록을 아직 못 보냈어요</h3><div class="chap">지난 판 기록을 먼저 보내야 새 판을 시작할 수 있어요.<br>인터넷 연결을 확인하고 다시 시도해 주세요</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); if (G) toMap(); else renderMap(); }; });
+      return false;
+    }
+  }
   tickLives();
   if (admin || lives >= 1) return true;
   await syncLives();   // 화면 시계가 틀렸을 수 있다 (서버가 정한다)
@@ -238,7 +245,7 @@ function showStart(id) {
 }
 function showPause() {
   // 목표를 이룬 뒤(보너스 타임·결과 창 기다림)엔 멈추지 않는다: 이 때 지도로 가면 이긴 판이 서버에 가지 않는다
-  if (!G || phase === 'end' || G.state !== 'play') return;
+  if (!G || phase === 'end' || G.state !== 'play' || starting) return;
   popup('<h3>멈춤</h3><div class="chap">스테이지 ' + L.id + '</div><div class="row"><button class="btn" data-a="map">지도로</button><button class="btn" data-a="retry">다시 하기' + (admin ? '' : ' ❤️-1') + '</button></div><div class="row"><button class="btn" data-a="snd">' + '⚙️ 소리 설정' + '</button><button class="btn primary" data-a="go">계속하기</button></div>', p => {
     p.querySelector('[data-a=go]').onclick = closePop;
     p.querySelector('[data-a=snd]').onclick = openSound;

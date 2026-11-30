@@ -217,6 +217,7 @@ export class OnlineGame implements NetHooks {
     if (r !== 'timeout' && this.scene) {
       this.myHashes.clear();
       this.scene.loadSnapshot(r.snap, r.records, r.elapsed);
+      this.reapplyTaken();
     }
     // 아무도 답하지 않으면(혼자 남았거나 판이 끝남) 가진 상태로 이어 간다
     this.resyncing = false;
@@ -243,6 +244,8 @@ export class OnlineGame implements NetHooks {
     this.scene = scene;
     // 게임을 불러오는 동안 도착한 턴 기록을 넘겨준다
     for (const r of this.records.values()) scene.onRemoteTurn(r);
+    // 판 상태(턴 시작 때 찍은 것)에는 턴 중간에 넘겨받은 AI 가 빠져 있을 수 있다
+    this.reapplyTaken();
     this.tick();
   }
 
@@ -387,6 +390,7 @@ export class OnlineGame implements NetHooks {
         } else if (this.scene && !this.stale && this.trusted(m.from)) {
           this.myHashes.clear();
           this.scene.loadSnapshot(reply.snap, reply.records, reply.elapsed);
+          this.reapplyTaken();
         }
         break;
       }
@@ -403,6 +407,14 @@ export class OnlineGame implements NetHooks {
       if (typeof id !== 'string' || !this.ids.includes(id)) continue;
       if (id !== this.me) this.applyTakeover(id);
       else if (kickMe) this.kick();
+    }
+  }
+
+  /** 판 상태를 다시 불러온 뒤 넘겨받은 탱크를 다시 AI 로 (scene.takeover 는 이미 AI 면 그대로) */
+  private reapplyTaken() {
+    for (const id of this.takenOver) {
+      const i = this.ids.indexOf(id);
+      if (i >= 0) this.scene?.takeover(i);
     }
   }
 

@@ -271,7 +271,7 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
     const tr = t.closest<HTMLElement>('[data-treat]');
     if (tr) {
       const kind = tr.dataset.treat as 'catgrass' | 'catnip';
-      const c = ctx.cat(ctx.views[0].slot);
+      const c = ctx.cat(ctx.treatSlot());
       const n = c.treatDay === kstDay(Math.floor(ctx.now())) ? c.treatN : 0;
       if (n >= CONST.treat_day_max) return toast('오늘은 풀을 그만 먹을래요 (하루 2번)');
       close();

@@ -238,10 +238,11 @@ export function showCharSelect() {
       // 엽전으로 푼다 (원숭이·닭·개)
       if (characterPrice(pick) === null || busy || !state.api) return;
       busy = true;
+      const id = pick; // 기다리는 사이 다른 칸을 눌러도 푼 캐릭터로 안내한다
       try {
-        setProfile(await state.api.unlockCharacter(pick));
+        setProfile(await state.api.unlockCharacter(id));
         sfx('newRecord');
-        toast(`${CHARACTER_BY_ID[pick].nick}와(과) 함께할 수 있어요!`);
+        toast(`${CHARACTER_BY_ID[id].nick}와(과) 함께할 수 있어요!`);
       } catch (e) {
         sfx('toggle');
         toast(whyText(e));

@@ -3,7 +3,7 @@ import { STEP_MS, WIN_SCORE } from '../game/constants';
 import { setPlayer, step, type Input, type Side, type SimEvent } from '../game/sim';
 import { copyHighlight, packHighlight, tally, unpackHighlight, type Highlight } from '../game/highlight';
 import {
-  LINK_WAIT_MS, POS_EVERY, REPREDICT_MAX, SNAP_DIST, SNAP_EVERY, carryOffset, decayOffset, extrapolatePlayer, linkState, makeSnapshot, repredict, snapshotEvents, validPacket,
+  LINK_LOST_MS, LINK_WAIT_MS, POS_EVERY, REPREDICT_MAX, SNAP_DIST, SNAP_EVERY, carryOffset, decayOffset, extrapolatePlayer, linkState, makeSnapshot, repredict, snapshotEvents, validPacket,
   validSnapshot, type OwnFrame, type PlayerPacket, type Pos, type Snapshot,
 } from '../game/sync';
 import type { NetMsg } from '../net/channel';
@@ -264,6 +264,8 @@ export class OnlineMatch extends Match {
     // 바로 '상대가 나갔다'고 보지 않고 기다리는 상태로 두어, 상대가 보낸 소식(taken 포함)을 받을 시간을 준다
     const gap = now - this.lastNow;
     if (gap >= STALL_MS) this.lastHeard = Math.max(this.lastHeard, now - LINK_WAIT_MS);
+    // 상대가 이탈로 볼 만큼(10초↑) 멈춰 있었다: 상대가 이미 이어받았을 것 → 소식이 끝내 안 오면 내가 나간 사람
+    if (gap >= LINK_LOST_MS) this.myDownAt = now;
     if (this.link.online && !this.link.online()) this.myDownAt = now;
 
     if (this.solo) return this.soloUpdate(now);

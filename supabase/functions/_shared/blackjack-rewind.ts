@@ -109,6 +109,8 @@ function undo(p: BjPublic, e: GameEvent) {
       phase = 'bet';
       break;
     case 'reshuffle':
+      // 다시 섞기 직전: 카드 통은 비어 있었다
+      if (p.dealer.cards.length) p.shoeRemaining = 0;
       phase = p.dealer.cards.length ? 'play' : 'bet';
       break;
     default:
