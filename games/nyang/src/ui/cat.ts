@@ -163,7 +163,8 @@ export class CatActor {
       const fx = this.floor.width;
       const fy = this.floor.height;
       const dist = Math.hypot(d.x * fx, d.y * fy);
-      const step = a.speed * dt * this.floor.scale * 2.2;
+      // dt 는 ms (speed 는 초당 걷는 빠르기). 예전엔 ms 를 그대로 곱해 한 프레임에 도착해 버렸다(순간이동)
+      const step = ((a.speed * dt) / 1000) * this.floor.scale * 2.2;
       if (Math.abs(d.x) > 0.002) this.facing = d.x > 0 ? 1 : -1;
       if (dist <= step || dist < 1) {
         this.pos = { ...a.to };
@@ -176,7 +177,8 @@ export class CatActor {
       } else {
         this.pos = { x: this.pos.x + (d.x * step) / dist, y: this.pos.y + (d.y * step) / dist };
       }
-      this.stepPhase += dt * (a.speed > 260 ? 0.026 : 0.017);
+      // 다리는 걸은 거리만큼 (천천히 걸으면 천천히, 뛰면 빠르게)
+      this.stepPhase += Math.min(step, dist) / (70 * this.floor.scale);
       pose = Math.floor(this.stepPhase) % 2 ? 'walk2' : 'walk1';
       hop = Math.abs(Math.sin(this.stepPhase * Math.PI)) * (a.speed > 260 ? 10 : this.perky ? 8 : 5);
     } else if (a.kind === 'pose') {
