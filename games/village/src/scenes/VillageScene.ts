@@ -293,10 +293,12 @@ export class VillageScene extends Phaser.Scene {
     for (const r of s.residents) {
       let w = this.walkers.get(r.id);
       if (!w) {
-        // 마을 회관 앞에서 나타난다
+        // 땅 안의 아무 빈 곳에서 나타난다 (빈 곳을 못 찾으면 마을 회관 앞)
         const hall = s.buildings.find((b) => b.type === 'hall');
-        const x = ((hall?.x ?? x0 + size / 2) + 1) * CELL + (this.walkers.size % 5) * 26 - 52;
-        const y = ((hall?.y ?? x0 + size / 2) + 2.4) * CELL;
+        const { x, y } = this.randomSpot() ?? {
+          x: ((hall?.x ?? x0 + size / 2) + 1) * CELL + (this.walkers.size % 5) * 26 - 52,
+          y: ((hall?.y ?? x0 + size / 2) + 2.4) * CELL,
+        };
         const mark = this.add.text(0, -WALK_H - 4, '!', { fontFamily: FONT, fontSize: '30px', color: css(COLOR.white), backgroundColor: css(COLOR.pink), padding: { x: 10, y: 0 } }).setOrigin(0.5, 1).setResolution(2).setVisible(false);
         const bubble = this.add
           .text(0, -WALK_H - 8, '', { fontFamily: FONT, fontSize: '24px', color: css(COLOR.ink), backgroundColor: css(COLOR.white), padding: { x: 10, y: 6 }, align: 'center', wordWrap: { width: 300 } })
@@ -347,6 +349,19 @@ export class VillageScene extends Phaser.Scene {
       const d = BUILDING[b.type];
       if (b.state === 'stored' || d.kind === 'road') continue;
       if (cx >= b.x && cx < b.x + d.w && cy >= b.y && cy < b.y + d.h) return b;
+    }
+    return null;
+  }
+
+  /** 땅 안에서 건물이 없는 아무 자리 (못 찾으면 null) */
+  private randomSpot(): { x: number; y: number } | null {
+    const { x0, size } = landRect(this.hooks.state().profile.landStage);
+    const lo = x0 * CELL + 30;
+    const hi = (x0 + size) * CELL - 30;
+    for (let i = 0; i < 40; i++) {
+      const x = lo + Math.random() * (hi - lo);
+      const y = lo + 40 + Math.random() * (hi - lo - 40);
+      if (!this.occupied(Math.floor(x / CELL), Math.floor(y / CELL))) return { x, y };
     }
     return null;
   }
