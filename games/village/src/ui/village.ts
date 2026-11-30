@@ -460,7 +460,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     s.profile.landStage = v.landStage;
     s.profile.name = v.name;
     s.profile.prosperity = v.prosperity;
-    s.buildings = v.buildings.map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state, finishAt: null, startAt: null, collectedAt: Number.MAX_SAFE_INTEGER, jobN: 0, banked: 0, accFrom: 0 }));
+    s.buildings = v.buildings.map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state, finishAt: null, startAt: null, collectedAt: Number.MAX_SAFE_INTEGER, jobN: 0, banked: 0, accFrom: 0, ...(b.dir ? { dir: b.dir } : {}) }));
     s.residents = v.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building, gifted: false }));
     return s;
   }
@@ -912,6 +912,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       }
     }
     const canStore = b.type !== 'hall' && b.state === 'done';
+    // 돌담: 방향 고르기 (가로 · 왼쪽 세로 · 오른쪽 세로)
+    if (b.type === 'stonewall') {
+      const dirs = ['가로', '왼쪽 세로', '오른쪽 세로'];
+      up += `<div class="actions">${dirs.map((t, i) => `<button class="btn${(b.dir ?? 0) === i ? ' primary' : ''}" data-turn="${i}" aria-pressed="${(b.dir ?? 0) === i}">${t}</button>`).join('')}</div>`;
+    }
     return `<div class="sheet-head">${art(b.type, b.state === 'building' ? 1 : lookOf(b.level))}<h3>${d.name}${upgradable(b.type) ? ` <small>레벨 ${b.level}</small>` : ''}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
       <div class="b-info">${lines.join('')}</div>${up}
       <div class="actions"><button class="btn" data-move="${b.id}">옮기기</button><button class="btn" data-store="${b.id}" ${canStore ? '' : 'disabled'}>보관</button></div>`;
@@ -989,6 +994,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         sfx('villBuild');
         apply(s);
       }));
+    } else if (d.turn && sheet?.kind === 'building') {
+      const id = sheet.id;
+      const dir = Number(d.turn) as 0 | 1 | 2;
+      if ((state.buildings.find((v) => v.id === id)?.dir ?? 0) === dir) return;
+      void sheetAct(bt, () => api.turn(id, dir), (s) => {
+        sfx('click');
+        apply(s);
+      });
     } else if (d.store) {
       const id = d.store;
       void askLoss(id, '그래도 보관하기').then((yes) => yes && sheetAct(bt, () => api.store(id), (s) => {

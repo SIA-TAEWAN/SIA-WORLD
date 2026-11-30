@@ -26,6 +26,8 @@ const LINE = 3;
 
 /** 건물 그림의 이름. 장식물 · 길은 모습이 하나다 */
 export const texKey = (type: BuildingType, look: number) => `b-${type}-${upgradable(type) ? look : 1}`;
+/** 놓인 건물의 그림 이름: 세로 돌담(dir 1 · 2)은 makeTextures 가 만든 b-stonewall-L / -R */
+export const viewKey = (type: BuildingType, look: number, dir = 0) => (type === 'stonewall' && dir ? `b-stonewall-${dir === 1 ? 'L' : 'R'}` : texKey(type, look));
 /** 건물 그림의 크기 (장면 좌표) */
 export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + RISE * w });
 
@@ -527,6 +529,40 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 export const BUBBLE = 64;
 export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'special'] as const;
 
+/**
+ * 세로 돌담 (한 칸의 왼쪽 · 오른쪽 끝): 땅 둘레 양옆 돌담처럼 돌무더기 w-post 를 위에서 아래로 겹쳐 쌓는다 (아래 것이 위 것을 덮는다).
+ * 위아래로 이어 놓으면 옆 칸의 돌무더기와 맞닿는다. w-post 가 없으면 코드 그림 (돌 토막을 세로로)
+ */
+function makeSideWalls(scene: Phaser.Scene, files: Set<string>) {
+  const sz = texSize(1, 1);
+  const N = 5;
+  for (const side of ['L', 'R'] as const) {
+    const key = `b-stonewall-${side}`;
+    if (scene.textures.exists(key)) continue;
+    const cx = side === 'L' ? 15 : CELL - 15;
+    if (files.has('w-post')) {
+      const ct = scene.textures.createCanvas(key, sz.w * S, sz.h * S);
+      if (!ct) continue;
+      const c = ct.getContext();
+      const src = scene.textures.get('w-post').getSourceImage() as HTMLImageElement;
+      const top = RISE + 14; // 맨 위 돌무더기의 발 (칸 위쪽 끝 조금 아래)
+      const bot = sz.h - 2; // 맨 아래 돌무더기의 발 (칸 아래쪽 끝)
+      for (let i = 0; i < N; i++) {
+        const dw = 32 + ((i * 7 + (side === 'L' ? 0 : 3)) % 5) - 2;
+        const dh = (dw * src.height) / src.width;
+        const x = cx + ((i * 5 + (side === 'L' ? 1 : 4)) % 5) - 2;
+        const y = top + ((bot - top) * i) / (N - 1);
+        c.drawImage(src, (x - dw / 2) * S, (y - dh) * S, dw * S, dh * S);
+      }
+      ct.refresh();
+    } else {
+      make(scene, key, sz.w, sz.h, (g) => {
+        for (let i = 0; i < N; i++) box(g, cx - 13, RISE - 6 + i * 20, 26, 24, 7, i % 2 ? COLOR.lineSoft : ROULETTE.winter, 2.5);
+      });
+    }
+  }
+}
+
 export function makeTextures(scene: Phaser.Scene, files: Set<string> = new Set()) {
   let gifts = 0;
   for (const d of BUILDINGS) {
@@ -539,6 +575,7 @@ export function makeTextures(scene: Phaser.Scene, files: Set<string> = new Set()
     } else if (isMonument(d.id)) make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => MON[d.id]?.(g));
     else make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => DECO[d.id]?.(g));
   }
+  makeSideWalls(scene, files);
   for (const w of [1, 2]) {
     const sz = texSize(w, w);
     make(scene, `site-${w}`, sz.w, sz.h, (g) => drawSite(g, w, w));

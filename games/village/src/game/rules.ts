@@ -40,7 +40,12 @@ export interface Building {
   banked: number;
   /** 쌓기 시작한 시각 (적어 둔 양 banked 가 있을 때만 뜻이 있다. 수확할 때만 바뀐다. 없으면 0) */
   accFrom: number;
+  /** 돌담의 방향: 0(없으면) 가로 · 1 칸 왼쪽 끝 세로 · 2 칸 오른쪽 끝 세로 (SQL 130 village_buildings.dir) */
+  dir?: WallDir;
 }
+
+export type WallDir = 0 | 1 | 2;
+export const wallDir = (v: unknown): WallDir => (v === 1 || v === 2 ? v : 0);
 
 export interface Profile {
   name: string;
@@ -729,6 +734,17 @@ export function store(s: VillageState, id: string, now: number): void {
   for (const r of s.residents) if (r.building === b.id) r.building = null;
 }
 
+/** 돌담 방향 바꾸기 (SQL 130 village_turn): 보관함에 있지 않은 돌담만 */
+export function turn(s: VillageState, id: string, dir: WallDir, now: number): void {
+  settle(s, now);
+  if (![0, 1, 2].includes(dir)) fail('bad dir');
+  const b = s.buildings.find((v) => v.id === id) ?? fail('no building');
+  if (b.type !== 'stonewall') fail('cannot turn');
+  if (b.state === 'stored') fail('stored');
+  if (dir) b.dir = dir;
+  else delete b.dir;
+}
+
 /** 보관함에서 꺼내 놓기 (생산은 놓은 순간부터 다시 쌓인다) */
 export function place(s: VillageState, id: string, x: number, y: number, now: number): void {
   settle(s, now);
@@ -1045,6 +1061,7 @@ export function cleanState(raw: unknown): VillageState {
       jobN: state === 'working' ? int(b.jobN, 0, 1e6, 0) : 0,
       banked: int(b.banked, 0, 1e12, 0),
       accFrom: Number(b.accFrom) || 0,
+      ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}),
     });
   }
   const residents: Resident[] = [];

@@ -6,8 +6,8 @@ import { CAT_LAND_STAGE, CAT_PRICE, isResidentId, type ResidentId } from '../dat
 import { GOALS } from '../data/goals';
 import {
   RuleError, assign, build, claimGoal, cleanState, cloneState, craft, dailyClaim, expand, feast, harvest, move, newVillage, place, praiseGive, praiseLeft, prosperityOf, refresh, rename,
-  adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, sell, settle, store as storeRule, upgrade,
-  type CatBuy, type HarvestResult, type VillageState,
+  adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, sell, settle, store as storeRule, turn, upgrade, wallDir,
+  type CatBuy, type HarvestResult, type VillageState, type WallDir,
 } from '../game/rules';
 import { cleanInbox, localInbox, seenAfter, type LocalPraises, type PraiseInbox } from '../game/praise';
 import { makeShowcase } from '../data/showcase';
@@ -59,7 +59,7 @@ export interface Visit {
   /** 오늘 내가 이 마을을 칭찬했나 · 오늘 더 칭찬할 수 있는 횟수 */
   praised: boolean;
   praiseLeft: number;
-  buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done' }[];
+  buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done'; dir?: WallDir }[];
   residents: { id: ResidentId; affinity: number; building: string | null }[];
 }
 
@@ -70,7 +70,7 @@ export function cleanVisit(raw: unknown): Visit {
   for (const v of Array.isArray(r.buildings) ? r.buildings : []) {
     const b = (v ?? {}) as Record<string, unknown>;
     if (!isBuildingType(b.type) || typeof b.id !== 'string') continue;
-    buildings.push({ id: b.id, type: b.type, level: Math.max(1, Math.min(CONST.building_max_level, num0(b.level))), x: Math.min(19, num0(b.x)), y: Math.min(19, num0(b.y)), state: b.state === 'building' ? 'building' : 'done' });
+    buildings.push({ id: b.id, type: b.type, level: Math.max(1, Math.min(CONST.building_max_level, num0(b.level))), x: Math.min(19, num0(b.x)), y: Math.min(19, num0(b.y)), state: b.state === 'building' ? 'building' : 'done', ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}) });
   }
   const residents: Visit['residents'] = [];
   for (const v of Array.isArray(r.residents) ? r.residents : []) {
@@ -105,6 +105,8 @@ export interface VillageApi {
   /** 보관함에 넣기 · 보관함에서 꺼내 놓기 */
   store(id: string): Promise<VillageState>;
   place(id: string, x: number, y: number): Promise<VillageState>;
+  /** 돌담 방향: 0 가로 · 1 왼쪽 세로 · 2 오른쪽 세로 */
+  turn(id: string, dir: WallDir): Promise<VillageState>;
   /** 땅 넓히기 (시아코인) · 잔치 열기 (떡) */
   expand(): Promise<VillageState>;
   feast(): Promise<VillageState>;
@@ -286,6 +288,9 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     async place(id, x, y) {
       return run((s) => place(s, id, x, y, now())).state;
     },
+    async turn(id, dir) {
+      return run((s) => turn(s, id, dir, now())).state;
+    },
     async expand() {
       return run((s) => expand(s, now())).state;
     },
@@ -451,6 +456,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RP
     },
     store: async (id) => cleanState(await call('village_store', { p_id: id })),
     place: async (id, x, y) => cleanState(await call('village_place', { p_id: id, p_x: x, p_y: y })),
+    turn: async (id, dir) => cleanState(await call('village_turn', { p_id: id, p_dir: dir })),
     expand: async () => cleanState(await call('village_expand')),
     feast: async () => cleanState(await call('village_feast')),
     assign: async (resident, building) => cleanState(await call('village_assign', { p_resident: resident, p_building: building })),
