@@ -126,7 +126,7 @@ function create(canvas, PS) {
   const x = canvas.getContext('2d');
   const st = { ch: 0, kinds: [], W: 0, H: 0, dpr: 1, bg: null, actors: [], parts: [], fx: [], ambient: [], flowers: [], shake: 0, flash: 0, t: 0, on: false };
   // 트리 그림이 늦게 오면 배경을 다시 그린다
-  if (TREE && !TREE.complete) TREE.addEventListener('load', () => { st.bg = null; }, { once: true });
+  if (TREE && !TREE.complete) TREE.addEventListener('load', () => dropBg(), { once: true });
 
   function setup(ch, kinds) {
     st.ch = ch; st.kinds = kinds.slice(); st.parts = []; st.fx = []; st.flowers = []; st.ambient = [];

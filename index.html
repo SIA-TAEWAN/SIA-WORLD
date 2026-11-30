@@ -354,7 +354,7 @@
       </div>
       <section class="online hidden" id="online" aria-labelledby="online-head">
         <p class="online-head" id="online-head">👥 지금 접속 중 <b id="online-n">0명</b></p>
-        <ul class="who-list" id="online-list" data-nobrand></ul>
+        <ul class="who-list" id="online-list"></ul>
       </section>
       <div class="notice hidden" id="attend">🎁 오늘의 출석 보너스를 받았어요!<small id="attend-streak"></small></div>
       <section class="wallet">
@@ -511,7 +511,7 @@
       const li = document.createElement('li');
       li.className = 'who' + (p.id === lobbyUser?.userId ? ' me' : '');
       const nm = document.createElement('span');
-      nm.className = 'nm'; nm.textContent = p.name;
+      nm.className = 'nm'; nm.textContent = p.name; nm.dataset.nobrand = ''; // 남의 닉네임만 지킨다 (게임 이름 '· 시아탱크' 는 내 닉네임으로)
       li.append(nm);
       if (where) {
         const at = document.createElement('span');

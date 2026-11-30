@@ -151,7 +151,7 @@ export function showLobby() {
         const st = r.busy ? '<span class="tag busy">경기중</span>' : '<span class="tag wait">대기중</span>';
         return `<button class="room-row ${r.busy ? 'playing' : ''} ${r.open ? '' : 'full'}" data-code="${esc(r.code)}">
           <img class="av" src="${zodiacFaceUrl(r.hostChar)}" alt="" />
-          <span class="rn">${esc(r.title)}<small>방장 ${esc(r.host)} · 👥 ${r.count}/${SEATS}</small></span>${st}<span class="go">${r.open ? '들어가기 ▶' : ''}</span></button>`;
+          <span class="rn" data-nobrand>${esc(r.title)}<small>방장 ${esc(r.host)} · 👥 ${r.count}/${SEATS}</small></span>${st}<span class="go">${r.open ? '들어가기 ▶' : ''}</span></button>`;
       })
       .join('');
   };
@@ -358,7 +358,7 @@ export function showWaiting() {
       if (!p) return `<div class="${cls}"><div class="av blank">?</div><div class="nm">비어있음</div><div class="st">${i === 0 ? '왼쪽' : '오른쪽'}</div></div>`;
       const st = p.ready ? '<div class="st on">레디!</div>' : '<div class="st">준비 중</div>';
       return `<div class="${cls}">${p.id === host ? '<span class="host" title="방장">👑</span>' : ''}
-        <img class="av" src="${zodiacFaceUrl(isCharId(p.char) ? p.char : 'tiger')}" alt="" /><div class="nm">${esc(p.name)}</div>${st}</div>`;
+        <img class="av" src="${zodiacFaceUrl(isCharId(p.char) ? p.char : 'tiger')}" alt="" /><div class="nm" data-nobrand>${esc(p.name)}</div>${st}</div>`;
     };
     $('#duo').innerHTML = `${seat(0)}<div class="vs-mark">VS</div>${seat(1)}`;
     // 맞대결 전적: 상대가 바뀔 때만 다시 읽는다 (못 읽으면 줄이 보이지 않는다)

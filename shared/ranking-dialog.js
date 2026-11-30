@@ -610,7 +610,8 @@ export async function getVillageRanking(meId = null) {
 /**
  * 전체 랭킹: 게임마다 1등인 것의 합.
  * 게임(탭) 하나에서 그 게임의 역대 랭킹(모드 · 맵마다 따로인 판 포함) 중 하나라도 1등이면 1점. 오늘의 도전 · 주간처럼 바뀌는 판은 빼고,
- * 같은 점수면 1등인 판 수 → 닉네임 순. 같은 기록으로 함께 1등이면 모두 1등으로 친다.
+ * 같은 점수면 1등인 판 수 → 닉네임 순. 랭킹 뷰의 place 는 row_number 라 판마다 1등은 한 명(먼저 달성한 사람)이고,
+ * 지갑 판(탱크·카지노·맞고)만 withTiers 로 같은 기록을 함께 1등으로 친다.
  * tabs: 셀 탭 (열린 게임만) → { rows: [{ key, nickname, games, boards, labels, place }] }
  */
 export async function getOverallRanking(tabs) {

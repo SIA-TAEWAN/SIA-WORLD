@@ -367,7 +367,8 @@ export function mountPraiseNote(h: PraiseHost) {
   note.innerHTML = `<button class="pn-main" type="button"><em>👏</em><b data-nobrand></b><i class="tag"></i></button><button class="pn-x" type="button" aria-label="칭찬 알림 닫기">✕</button>`;
   h.stage.append(note);
   const seen = () => {
-    const at = inbox?.now;
+    // 화면에 보여 준 가장 최근 칭찬 시각까지만 '봤음' — 목록을 받은 같은 초에 온 칭찬을 못 본 채 지우지 않게
+    const at = inbox ? (inbox.rows[0]?.at ?? inbox.seenAt) : undefined;
     inbox = null;
     note.classList.add('hidden');
     if (at != null) void h.api.praiseSeen(at).catch(() => undefined);

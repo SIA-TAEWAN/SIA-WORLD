@@ -73,6 +73,8 @@ interface Ctx {
   /** 마지막 업로드 결과 (결과 화면이 기다린다) */
   /** 'rejected' = 서버가 거절해 보관분도 지웠음 (다시 보내지 않음) */
   lastResult: Promise<FinishResult | null | 'rejected'> | null;
+  /** 마지막 업로드 직전의 영웅 숙련 단계 */
+  masteryBefore?: number;
   /** 지금 보이는 화면 (처음 화면을 서버 상태로 다시 그릴 때) */
   view: string;
 }
@@ -231,12 +233,15 @@ async function refreshOwned(force = false) {
 function uploadRun() {
   const run = ctx.run;
   if (!run || !ctx.api || !ctx.runId) return;
+  // 서버가 돌려주는 mastery 는 영웅이 지금까지 연 최고 단계 — 판 단계가 아니라 올리기 전 영웅 단계와 비교해야 '새로 열림'이다
+  const before = Math.max(run.mastery, ctx.state?.heroes[run.hero]?.mastery ?? 0);
+  ctx.masteryBefore = before;
   const p = ctx.api
     .upload(ctx.runId, run.log)
     .then((res) => {
       if (res?.newCoins) toast(`시아코인 +${res.newCoins}`, 2200);
       // 숨은 4막으로 가는 판은 4막 시작 업로드가 클리어로 셈한다 — 판 끝 결과 화면에는 안 나오니 여기서 알린다
-      if (res?.cleared && !res.over && res.mastery > run.mastery) toast(`숙련 ${res.mastery}단계가 열렸어요!`, 2600);
+      if (res?.cleared && !res.over && res.mastery > before) toast(`숙련 ${res.mastery}단계가 열렸어요!`, 2600);
       return res;
     })
     .catch((e) => {
@@ -1339,7 +1344,7 @@ function showResult(step = 0) {
     showTitle();
   });
   if (!run.practice && ctx.runId && ctx.lastResult) {
-    const mastery = run.mastery;
+    const mastery = ctx.masteryBefore ?? run.mastery;
     void ctx.lastResult.then((r) => {
       const el = s.querySelector<HTMLElement>('.srv');
       if (el?.isConnected) el.innerHTML = serverLine(r, mastery);

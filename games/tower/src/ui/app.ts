@@ -213,6 +213,8 @@ function title() {
   // 다시 보내기가 끝나면 안내를 지운다 (남은 것이 있으면 수만 고친다)
   if (pending)
     void ctx.api.resend().then((n) => {
+      // 다른 기기가 더 진행해 못 보낸 저장을 버렸다 → 옛 진행으로 오르지 않게 서버 상태를 다시 불러온다
+      if (ctx.api.takeStale()) return void reloadNewer();
       const el = document.getElementById('pendingNote');
       if (!el) return;
       if (!n) el.remove();

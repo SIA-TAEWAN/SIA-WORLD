@@ -74,6 +74,8 @@ button{font:inherit;color:inherit}
 .scenewrap{margin-top:12px;padding:6px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
 #board{display:block;width:100%;border-radius:12px;background:var(--board);touch-action:none;cursor:pointer}
 .tip{text-align:center;font-size:13px;color:var(--ink-soft);margin-top:10px}
+/* 어두운 테마 바탕 위에서도 읽히게 */
+body[data-theme=neon] .tip,body[data-theme=gem] .tip,body[data-theme=xmas] .tip{color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
 /* popups */
 .overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:flex-start;justify-content:center;padding:16px;z-index:10;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .pop{width:100%;max-width:360px;margin:auto;padding:18px 18px 20px;text-align:center;animation:pop .22s ease-out}

@@ -460,7 +460,8 @@ function renderRoom(id: string) {
           () => true,
           (e) => (toast(friendly(e)), false),
         );
-        if (kicked) rs.sendChat(`${b.dataset.name}님이 강퇴되었어요`);
+        // 일반 말로 보내면 #124 뒤로 방장 탱크 위 말풍선이 된다 — 내 화면에만 알리고, 다른 사람에게는 '나갔어요' 안내가 간다
+        if (kicked) toast(`${b.dataset.name}님을 강퇴했어요`);
         await sess.refetch();
       }),
     );

@@ -52,5 +52,5 @@ export default defineConfig(({ command }) => ({
   plugins: [siaWorldDev()],
   build: { chunkSizeWarningLimit: 2000 },
   // 몇 초 걸리는 시뮬레이션 테스트가 느린 CI에서 기본 5초를 넘겨 배포 전체를 막지 않게
-  test: { testTimeout: 30000 },
+  test: { testTimeout: 90_000 },
 }));

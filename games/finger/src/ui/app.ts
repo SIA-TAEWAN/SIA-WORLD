@@ -134,6 +134,14 @@ function screen(html: string, bg = '', backdrop = true): HTMLElement {
   return el;
 }
 
+/** 답을 기다리는 사이 같은 종류 화면이 다시 그려졌어도(다른 단추의 답) 그 화면에 있으면 true — 다른 화면(판)으로 갔으면 false */
+function sameView(root: HTMLElement): boolean {
+  if (root.isConnected) return true;
+  const now = app().firstElementChild as HTMLElement | null;
+  return !!now && !!root.dataset.view && now.dataset.view === root.dataset.view;
+}
+const viewScroll = (fallback: number) => (app().firstElementChild as HTMLElement | null)?.scrollTop ?? fallback;
+
 export function toast(text: string, ms = 2200) {
   document.querySelector('.toast')?.remove();
   const t = document.createElement('div');
@@ -395,6 +403,7 @@ function showHeroes(scrollTop = 0) {
     <div class="up-list">${ALL_HERO_IDS.map((id) => heroCard(id, open.includes(id))).join('')}</div>
     <p class="soft center light">레벨마다 체력·공격 +4%, 레벨 10·20·30에 우정 콤보가 한 단계씩 강해져요</p>`);
   root.scrollTop = scrollTop;
+  root.dataset.view = 'heroes';
   root.querySelector('#back')!.addEventListener('click', () => {
     play('click');
     showMain();
@@ -413,7 +422,7 @@ function showHeroes(scrollTop = 0) {
         toast(errText(e));
       }
       // 답을 기다리는 사이 다른 화면(판)으로 갔으면 끌고 오지 않는다
-      if (root.isConnected) showHeroes(y);
+      if (sameView(root)) showHeroes(root.isConnected ? y : viewScroll(y));
     }),
   );
 }
@@ -434,6 +443,7 @@ function showUpgrades() {
         </div>`;
     }).join('')}</div>
     <p class="soft center light">강화는 모든 대원에게 함께 적용돼요. 엽전은 스테이지를 깨면 모여요</p>`);
+  root.dataset.view = 'upgrades';
   root.querySelector('#back')!.addEventListener('click', () => {
     play('click');
     showMain();
@@ -447,7 +457,7 @@ function showUpgrades() {
       } catch (e) {
         toast(errText(e));
       }
-      if (root.isConnected) showUpgrades();
+      if (sameView(root)) showUpgrades();
     }),
   );
 }
