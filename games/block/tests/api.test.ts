@@ -85,3 +85,32 @@ describe('서버 제출', () => {
     expect(store.m.has('siablock:pending:u')).toBe(false);
   });
 });
+
+describe('테마 (테스트 모드)', () => {
+  it('시아코인 50개로 사고, 산 것만 쓸 수 있다', async () => {
+    const st = mem();
+    const api = createLocalApi(st, 'k', () => 0, undefined, 120);
+    expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 50, siaCoins: 120 });
+    await expect(api.setTheme('gem')).rejects.toThrow('not owned');
+    const a = await api.buyTheme('gem');
+    expect(a).toMatchObject({ ok: true, owned: ['gem'], current: 'gem', siaCoins: 70 });
+    expect(await api.buyTheme('gem')).toMatchObject({ ok: false, reason: 'owned', siaCoins: 70 });
+    expect(await api.buyTheme('xmas')).toMatchObject({ ok: true, siaCoins: 20, current: 'xmas' });
+    expect(await api.buyTheme('neon')).toMatchObject({ ok: false, reason: 'coin', siaCoins: 20 });
+    expect(await api.setTheme('basic')).toBe('basic');
+    expect(await api.setTheme('gem')).toBe('gem');
+    await expect(api.buyTheme('nope')).rejects.toThrow('bad theme');
+    expect((await api.state()).siaCoins).toBe(20);
+  });
+  it('서버 답 정리', async () => {
+    const calls: [string, unknown][] = [];
+    const c: ServerClient = {
+      rpc: (fn, args) => { calls.push([fn, args]); return Promise.resolve({ data: fn === 'block_buy_theme' ? { ok: false, reason: 'coin', owned: ['wood'], current: 'wood', price: 50, siaCoins: '12' } : { current: 'wood' }, error: null }); },
+      functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
+    };
+    const api = createSupabaseApi(c, 'u', mem());
+    expect(await api.buyTheme('neon')).toEqual({ ok: false, reason: 'coin', owned: ['wood'], current: 'wood', price: 50, siaCoins: 12 });
+    expect(await api.setTheme('wood')).toBe('wood');
+    expect(calls).toEqual([['block_buy_theme', { p_theme: 'neon' }], ['block_set_theme', { p_theme: 'wood' }]]);
+  });
+});

@@ -2,7 +2,7 @@
 // 판은 기기에서 돌고(src/rules.ts = 서버와 같은 규칙), 끝나면 놓기 기록을 보내 서버가 다시 돌려 점수를 확정한다.
 import * as SPR from '../../../pang/src/game/spirits.js';
 import * as PangScene from '../../../pang/src/ui/scene.js';
-import { COLOR, css, PANG } from '../../../../shared/theme.js';
+import { COLOR, css } from '../../../../shared/theme.js';
 import {
   BLOCK_RULES, canPlace, fitsAnywhere, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
   type BlockState, type Move, type PlaceEvent, type Shape,
@@ -10,8 +10,9 @@ import {
 import { ApiError, type BlockApi, type BlockInfo, type FinishResult } from '../net/api.ts';
 import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
+import { decorateBoard, theme } from './themes.ts';
+import { openThemes } from './theme-shop.ts';
 
-const BOARD_BG = css(PANG.board), CELL = css(PANG.cell), CELL_ALT = css(PANG.cellAlt);
 const GOLD_LIGHT = css(COLOR.primaryLight), CREAM = css(COLOR.panelStrong), WHITE = css(COLOR.white);
 /** 큰 콤보 · 판 비우기 글자 (시아팡팡과 같은 분홍) */
 const TEXT_PINK = '#FFB3C8';
@@ -461,6 +462,10 @@ export function startApp(opts: AppOpts) {
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
+  $('themeBtn').addEventListener('click', () => {
+    sfx('click');
+    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+  });
 
   // ---------- 그리기 ----------
   /** 지금 끌거나 키보드로 고른 조각의 놓일 자리 + 지워질 줄 */
@@ -482,11 +487,13 @@ export function startApp(opts: AppOpts) {
     const x = bx;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, BW, BW);
-    x.fillStyle = BOARD_BG; x.fillRect(0, 0, BW, BW);
+    const th = theme();
+    x.fillStyle = th.board; x.fillRect(0, 0, BW, BW);
     if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= Math.pow(0.86, k); } else shake = 0;
     for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-      x.fillStyle = (r + c) % 2 ? CELL : CELL_ALT;
+      x.fillStyle = (r + c) % 2 ? th.cell : th.cellAlt;
       rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
+      if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
     }
     const a = aim();
     const lineSet = new Set<number>();
@@ -526,6 +533,7 @@ export function startApp(opts: AppOpts) {
         x.restore();
       }
     }
+    decorateBoard(x, BW, T, false);
     // 지워지는 정령: 한 칸씩 차례로 튀어 오르며 사라짐
     pops = pops.filter(p => p.t < 1);
     for (const p of pops) {
