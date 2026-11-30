@@ -399,7 +399,7 @@ function showHeroes(scrollTop = 0) {
     showMain();
   });
   root.querySelectorAll<HTMLButtonElement>('[data-unlock]').forEach((b) =>
-    b.addEventListener('click', () => void askUnlock(b, b.querySelector('span')!, b.dataset.unlock as HeroId, () => showHeroes(root.scrollTop))),
+    b.addEventListener('click', () => void askUnlock(b, b.querySelector('span')!, b.dataset.unlock as HeroId, () => { if (root.isConnected) showHeroes(root.scrollTop); })),
   );
   root.querySelectorAll<HTMLButtonElement>('[data-up]').forEach((b) =>
     b.addEventListener('click', async () => {
@@ -411,7 +411,8 @@ function showHeroes(scrollTop = 0) {
       } catch (e) {
         toast(errText(e));
       }
-      showHeroes(y);
+      // 답을 기다리는 사이 다른 화면(판)으로 갔으면 끌고 오지 않는다
+      if (root.isConnected) showHeroes(y);
     }),
   );
 }
@@ -445,7 +446,7 @@ function showUpgrades() {
       } catch (e) {
         toast(errText(e));
       }
-      showUpgrades();
+      if (root.isConnected) showUpgrades();
     }),
   );
 }

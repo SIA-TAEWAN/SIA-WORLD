@@ -234,6 +234,8 @@ function uploadRun() {
     .upload(ctx.runId, run.log)
     .then((res) => {
       if (res?.newCoins) toast(`시아코인 +${res.newCoins}`, 2200);
+      // 숨은 4막으로 가는 판은 4막 시작 업로드가 클리어로 셈한다 — 판 끝 결과 화면에는 안 나오니 여기서 알린다
+      if (res?.cleared && !res.over && res.mastery > run.mastery) toast(`숙련 ${res.mastery}단계가 열렸어요!`, 2600);
       return res;
     })
     .catch((e) => {

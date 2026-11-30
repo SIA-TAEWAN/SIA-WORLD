@@ -26,6 +26,7 @@ export function toast(msg: string, ms = 2200) {
   stage.querySelector('.toast')?.remove();
   const t = document.createElement('div');
   t.className = 'toast';
+  t.dataset.nobrand = ''; // 남의 닉네임·마을 이름이 들어간다
   t.textContent = msg;
   stage.append(t);
   setTimeout(() => t.remove(), ms);

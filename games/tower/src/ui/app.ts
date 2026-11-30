@@ -838,7 +838,8 @@ function drawHud(s: RunState) {
   });
   hudSet('exp', pct(d.exp, expNeed(d.level)), (v) => ($('.gauge.exp i').style.width = v));
   const orb = equippedOrb(s);
-  hudSet('orb', `${d.equipped}:${canAwaken(s)}`, () => {
+  // 구슬 그림이 늦게 오면 이모지로 남지 않게 '그림 있음' 도 키에 넣는다
+  hudSet('orb', `${d.equipped}:${canAwaken(s)}:${orb && orbIcons.has(orb.id) ? 1 : 0}`, () => {
     $('.orb-slot span').innerHTML = orb ? orbIcon(orb.id) : '';
     $('.orb-slot').classList.toggle('empty', !orb);
     $('.orb-slot').classList.toggle('awake', canAwaken(s));

@@ -8,7 +8,7 @@ import { SHIPS, SHIP_ORDER } from '../src/data/ships';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SQL = readFileSync(ROOT + 'supabase/migrations/121_ace.sql', 'utf8');
 // 121 뒤에 다시 정의한 파일 (마지막 정의가 이긴다)
-const LATER = ['124_review_1127d_sql.sql'].map(f => readFileSync(ROOT + 'supabase/migrations/' + f, 'utf8'));
+const LATER = ['124_review_1127d_sql.sql', '133_review_1130c.sql'].map(f => readFileSync(ROOT + 'supabase/migrations/' + f, 'utf8'));
 const last = (fn: string) => [...LATER].reverse().find(t => t.includes(`function public.${fn}(`)) ?? SQL;
 const CHARS = readFileSync(ROOT + 'shared/characters.js', 'utf8');
 

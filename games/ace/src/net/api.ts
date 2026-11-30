@@ -35,8 +35,8 @@ export interface AceApi {
 
 /** 서버가 확인하는 한계 (121_ace.sql 의 _ace_const 와 같이 고친다 — tests/sql.test.ts) */
 export const LIMITS = {
-  minSecPerStage: 100, scorePerStage: 900000, bossPerStage: 50000, killsPerSec: 6, killsExtra: 60,
-  rushMinSec: 90, rushMaxScore: 8000000, endlessScorePerSec: 12000, endlessScoreExtra: 100000, timeSlack: 15, catNeed: 5,
+  minSecPerStage: 100, scorePerStage: 900000, bossPerStage: 50000, killsPerSec: 9, killsExtra: 60,
+  rushMinSec: 90, rushMaxScore: 8000000, endlessScorePerSec: 20000, endlessScoreExtra: 100000, timeSlack: 15, catNeed: 5,
 };
 /** 아케이드 1 ~ n 스테이지 점수 상한 (SQL _ace_score_cap 과 같다) */
 export const scoreCap = (stage: number) => {

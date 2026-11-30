@@ -129,14 +129,17 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   // 개인 최고 기록 갱신 여부 (서버에 올린 결과)
   if (raced && mine.status === 'finish' && race.record) {
     void race.record.then((rec) => {
-      if (rec.bestMs !== null) state.best = rec.bestMs;
+      // 기기 값은 다른 기기에서 세운 더 빠른 기록을 모른다 — 로비에서 받아 둔 서버 값과 합친다
+      const known = [rec.bestMs, state.best].filter((v): v is number => typeof v === 'number');
+      const best = known.length ? Math.min(...known) : null;
+      if (best !== null) state.best = best;
       const el = root.querySelector('#rec');
       if (!el) return;
       if (rec.improved) {
         el.innerHTML = '<span class="newrec">🎉 개인 최고 기록!</span>';
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
-      } else el.innerHTML = rec.bestMs === null ? '' : `<span class="soft">최고 ${formatTime(rec.bestMs)}초</span>`;
+      } else el.innerHTML = best === null ? '' : `<span class="soft">최고 ${formatTime(best)}초</span>`;
       if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달리는 도중 화면을 가리거나 다른 앱으로 가면 기록이 인정되지 않아요' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }

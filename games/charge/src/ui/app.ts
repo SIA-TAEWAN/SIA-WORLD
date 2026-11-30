@@ -195,7 +195,8 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
         // 기기에 저장한 대장(예: 다른 기기에서 연 고양이)을 이제 고를 수 있으면 되돌린다
         restoreSavedLeader();
         // 메인(대장 고르기)을 보고 있으면 바로 다시 그린다
-        if (!busy && (leadersOf(profile).join() !== was || leader !== wasLeader) && document.querySelector('.leaders')) showMain();
+        // 고양이를 여는 중(buying)이면 그쪽이 끝나며 고른다 — 여기서 먼저 다시 그리면 화면과 고른 대장이 어긋난다
+        if (!busy && !buying && (leadersOf(profile).join() !== was || leader !== wasLeader) && document.querySelector('.leaders')) showMain();
       });
     });
   }

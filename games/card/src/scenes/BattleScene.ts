@@ -208,6 +208,10 @@ export class BattleScene extends Phaser.Scene {
     this.makeHero();
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p));
+    // 캔버스 밖(세로 화면의 위아래 빈 띠)에서 손을 떼면 pointerup 대신 이것이 온다 — 끌던 카드를 손에 되돌린다
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => {
+      if (this.drag?.pid === p.id) { this.drag = null; this.selected = null; this.highlightSel(); this.render(); }
+    });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (!over.length) this.onEmptyTap(p);
     });

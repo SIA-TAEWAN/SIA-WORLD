@@ -64,7 +64,7 @@ export async function openThemes(d: ShopDeps) {
       <div class="tlist">${rows}</div>
       <div class="col"><button class="btn" id="tClose">닫기</button></div>`, el => {
       for (const cv of el.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
-      el.querySelector('#tClose')!.addEventListener('click', d.closePop);
+      el.querySelector('#tClose')!.addEventListener('click', () => { open = false; d.closePop(); });
       for (const b of el.querySelectorAll<HTMLElement>('[data-ask]')) b.addEventListener('click', () => { asking = b.dataset.ask!; render(); });
       for (const b of el.querySelectorAll<HTMLElement>('[data-use]')) b.addEventListener('click', () => void use(b.dataset.use!));
       for (const b of el.querySelectorAll<HTMLElement>('[data-buy]')) b.addEventListener('click', () => void buy(b.dataset.buy!));
@@ -75,21 +75,25 @@ export async function openThemes(d: ShopDeps) {
     busy = true;
     try { info.current = await d.api.setTheme(id); applyTheme(info.current); }
     catch { d.toast('테마를 바꾸지 못했어요. 다시 해 주세요'); }
-    busy = false; asking = ''; render();
+    busy = false; asking = ''; if (open) render();
   };
   const buy = async (id: string) => {
     if (busy) return;
     busy = true;
     try {
       const r = await d.api.buyTheme(id);
-      info = r.ok ? { owned: r.owned, current: r.current, price: r.price, siaCoins: r.siaCoins } : { ...info, siaCoins: r.siaCoins };
+      // 산 것이든 이미 가진 것이든 서버가 준 목록으로 (다른 기기에서 이미 산 테마면 쓰기 단추로 바뀐다)
+      info = { owned: r.owned ?? info.owned, current: r.current ?? info.current, price: r.price ?? info.price, siaCoins: r.siaCoins };
       d.onCoins(r.siaCoins);
       if (r.ok) { applyTheme(r.current); d.sfx('blockClear'); d.toast(`${themeOf(id).name} 테마를 샀어요`); }
       else if (r.reason === 'coin') d.toast(`시아코인이 모자라요 (🪙 ${THEME_PRICE}개 필요)`);
+      else if (r.reason === 'owned') d.toast('이미 산 테마예요');
     } catch (e) {
       d.toast(e instanceof ApiError ? '살 수 없는 테마예요' : '테마를 사지 못했어요. 다시 해 주세요');
     }
-    busy = false; asking = ''; render();
+    busy = false; asking = ''; if (open) render();
   };
+  // 닫기를 누른 뒤 늦게 온 답이 창을 다시 열지 않게
+  let open = true;
   render();
 }

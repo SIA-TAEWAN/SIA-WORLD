@@ -433,7 +433,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const now = api.now();
     const rows = inbox.rows
       .map((r) => `<div class="r-row pr-row ${r.fresh ? 'me' : ''}"><em class="r-pl">👏</em>
-        <div class="p-tx"><b>${esc(r.nickname)}${r.fresh ? ' <i class="tag">새 칭찬</i>' : ''}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · ${agoText(r.at, now)}</span></div>
+        <div class="p-tx" data-nobrand><b>${esc(r.nickname)}${r.fresh ? ' <i class="tag">새 칭찬</i>' : ''}</b><span class="soft">${esc(villageName(r.name, r.nickname))} · ${agoText(r.at, now)}</span></div>
         <button class="btn small" data-visit="${esc(r.userId)}">구경</button></div>`)
       .join('');
     return `<p class="soft note">지금까지 받은 칭찬 <b>${num(state.profile.praiseCount)}번</b> · 한 번에 번영도 +${CONST.praise_points} · 최근 ${PRAISE_LIST_MAX}개까지 보여요. 구경 가서 답방해 보세요</p>
