@@ -1,0 +1,53 @@
+// 화면에 보이는 게임 이름의 '시아'를 내 닉네임으로: 닉네임이 '얀별'이면 시아집사 → 얀별집사, 시아의탑 → 얀별의탑.
+// SIA WORLD · 시아월드 · 시아코인처럼 게임 이름이 아닌 것은 그대로 둔다 (games.js 의 게임 이름만 바꾼다).
+// 로그인한 사용자를 알게 되면(auth.js getCurrentUser) 한 번 켠다. 그 뒤에 그려지는 화면도 MutationObserver 로 따라 바꾼다.
+// 글자(텍스트 노드)와 문서 제목만 바꾼다 — 입력칸 · 그림 속 글자 · 캔버스에 그린 글자는 그대로.
+import { GAMES } from './games.js';
+
+const SUFFIXES = GAMES.map((g) => g.name)
+  .filter((n) => n.startsWith('시아') && n.length > 2)
+  .map((n) => n.slice(2))
+  .sort((a, b) => b.length - a.length);
+// 게임 이름은 한글뿐이라 정규식 특수 문자가 없다
+const NAME_RE = new RegExp(`시아(${SUFFIXES.join('|')})`, 'g');
+
+/** 게임 이름 하나를 닉네임 이름으로 ('시아집사', '얀별' → '얀별집사'). 닉네임이 없으면 그대로 */
+export function brandText(text, nickname) {
+  if (!nickname || typeof text !== 'string' || !text.includes('시아')) return text;
+  return text.replace(NAME_RE, (_, rest) => nickname + rest);
+}
+
+let current = '';
+let observer = null;
+const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'NOSCRIPT']);
+
+function fixNode(node) {
+  const v = node.nodeValue;
+  if (!v || !v.includes('시아')) return;
+  const p = node.parentNode;
+  if (p && SKIP.has(p.nodeName)) return;
+  const next = brandText(v, current);
+  if (next !== v) node.nodeValue = next;
+}
+function fixTree(root) {
+  if (root.nodeType === 3) return fixNode(root);
+  if (root.nodeType !== 1 && root.nodeType !== 9) return;
+  if (root.nodeType === 1 && SKIP.has(root.nodeName)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) fixNode(n);
+}
+
+/** 지금 화면과 앞으로 그려지는 화면의 게임 이름을 닉네임 이름으로 바꾼다 (같은 닉네임이면 한 번만) */
+export function applyNicknameBrand(nickname) {
+  if (typeof document === 'undefined' || !nickname || nickname === current) return;
+  current = nickname;
+  fixTree(document);
+  if (observer) return;
+  observer = new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === 'characterData') fixNode(m.target);
+      else for (const n of m.addedNodes) fixTree(n);
+    }
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+}
