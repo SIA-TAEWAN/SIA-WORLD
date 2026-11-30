@@ -41,6 +41,26 @@ export const GAMES = [
     path: 'games/nyang/', image: 'shared/images/card-nyang.png', open: false },
 ];
 
+/**
+ * 로비 묶음. 로비 첫 화면은 묶음 카드이고, 누르면 그 묶음의 게임 카드가 나온다.
+ * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
+ * 보이는 게임이 없는 묶음은 로비에 나오지 않는다 (가로본능: games/dodge · siege · yokai 가 들어올 자리).
+ */
+export const GROUPS = [
+  { id: 'cards', icon: '🃏', name: '카드·카지노', games: ['matgo', 'casino'] },
+  { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
+  { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge', 'tank'] },
+  { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'defense'] },
+  { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
+  { id: 'landscape', icon: '📱', name: '가로본능', games: [] },
+];
+
+/** 게임이 속한 묶음 (없으면 null) */
+export function groupOf(id) {
+  return GROUPS.find((c) => c.games.includes(id)) ?? null;
+}
+
 const KEY = 'game_open:';
 
 /**
