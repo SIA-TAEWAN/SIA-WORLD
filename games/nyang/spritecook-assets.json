@@ -149,6 +149,10 @@
   {
    "asset_id": "8ed7a675-30ad-45fa-98e3-8126e50279db",
    "label": "다락방 가구 시트 sheet-c (다시 그린 2개: 별 꼬마전구 · 트렁크) → public/art/world/furniture-*.webp"
+  },
+  {
+   "asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81",
+   "label": "자세 angry — 화난 앉기 (잠자리 자리싸움에 졌을 때, 2026-11-30) → public/art/cat/angry.png"
   }
  ]
 }

@@ -34,14 +34,14 @@ describe('상태 4가지의 시간 계산', () => {
     expect(l).toEqual({ full: 10000, water: 10000, clean: 10000, mood: CONST.start_mood, poops: 0, spoiled: false, sick: false, curing: false });
   });
 
-  it('성격마다 줄어드는 시간 (PRD 3장: 밥 약 8시간 · 물 약 6시간 · 똥 4~6시간 · 기분 약 12시간)', () => {
+  it('성격마다 줄어드는 시간 (PRD 3장: 밥 약 6.4시간 · 물 약 4.8시간 · 똥 3.2~4.8시간 · 기분 약 12시간 — 2026-11-30 밥 · 물 · 똥 0.8배)', () => {
     for (const p of PERSONALITIES) {
-      expect(p.full_sec / H).toBeGreaterThanOrEqual(6.5);
-      expect(p.full_sec / H).toBeLessThanOrEqual(9.5);
-      expect(p.water_sec / H).toBeGreaterThanOrEqual(6);
-      expect(p.water_sec / H).toBeLessThanOrEqual(7);
-      expect(p.poop_sec / H).toBeGreaterThanOrEqual(4);
-      expect(p.poop_sec / H).toBeLessThanOrEqual(6);
+      expect(p.full_sec / H).toBeGreaterThanOrEqual(5.2);
+      expect(p.full_sec / H).toBeLessThanOrEqual(7.6);
+      expect(p.water_sec / H).toBeGreaterThanOrEqual(4.8);
+      expect(p.water_sec / H).toBeLessThanOrEqual(5.6);
+      expect(p.poop_sec / H).toBeGreaterThanOrEqual(3.2);
+      expect(p.poop_sec / H).toBeLessThanOrEqual(4.8);
       expect(p.mood_sec / H).toBeGreaterThanOrEqual(10);
       expect(p.mood_sec / H).toBeLessThanOrEqual(14);
       // 물은 비고 나서 상한다 · 감기를 낫게 하는 동안 다시 바닥이 되지 않는다

@@ -10,6 +10,7 @@ import { CONST, PERSONALITY, TOYS, type ToyId } from '../data/balance';
 import { errorText } from '../net/api';
 import { boxFront, feather, yarnBall } from './props';
 import { artImg, ratioOf } from './art';
+import { claimFor } from './behavior';
 import { buzz, floatAt, josa, sfx, toast } from './common';
 import { clamp, sleep, type CatView, type RoomCtx } from './ctx';
 import type { Spot2 } from './cat';
@@ -172,6 +173,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   }
   if (toy === 'box') {
     ctx.furn('box')?.el.classList.add('away');
+    // 상자 가구는 놀이 동안 이 고양이 것 (다른 고양이가 상자 자리로 오지 않게)
+    if (boxFurn) claimFor(ctx, v, boxFurn.id);
     const b = ctx.toScreen(BOXP);
     const bw = W * BOX_W;
     for (const el of [toyEl, boxBack!]) {

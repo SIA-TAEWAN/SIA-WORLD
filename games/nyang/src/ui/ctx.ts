@@ -21,6 +21,8 @@ export interface FurnView {
   el: HTMLElement;
   /** 바닥 가구: 바닥 위 발 자리(가운데 아래) · 벽 가구: 쓰지 않음 */
   at: Spot2;
+  /** 쏙 들어가는 상자(상자 · 열린 트렁크): 앞판만 오려 낸 같은 그림 — 안에 든 고양이 앞에 둔다 (room.ts 가 켠다) */
+  front?: HTMLElement;
 }
 export type TimeOfDay = 'morning' | 'day' | 'dusk' | 'night';
 

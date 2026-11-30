@@ -182,14 +182,30 @@ export type ToyId = (typeof TOY_IDS)[number];
 export const CHURU_IDS = ['tuna', 'salmon', 'chicken'] as const;
 export type ChuruId = (typeof CHURU_IDS)[number];
 
+// full_sec · water_sec · poop_sec 는 2026-11-30 에 0.8배로 (134 의 _nyang_personalities) — mood_sec 은 그대로
 export const PERSONALITIES: Personality[] = [
-  { id: 'playful', name: '장난꾸러기', desc: '놀아 달라고 조르고 금방 심심해해요', full_sec: 28800, water_sec: 21600, poop_sec: 18000, mood_sec: 36000, likes: ['head', 'back'], dislikes: ['belly'], toy: 'laser', churu: 'tuna' },
-  { id: 'calm', name: '얌전이', desc: '느긋하고 기분이 오래가요', full_sec: 30600, water_sec: 23400, poop_sec: 19800, mood_sec: 50400, likes: ['chin', 'back'], dislikes: ['belly'], toy: 'rod', churu: 'chicken' },
-  { id: 'glutton', name: '먹보', desc: '밥을 빨리 먹고 똥도 자주 싸요', full_sec: 23400, water_sec: 21600, poop_sec: 14400, mood_sec: 43200, likes: ['chin', 'head'], dislikes: ['belly'], toy: 'ball', churu: 'salmon' },
-  { id: 'timid', name: '겁쟁이', desc: '머리만 만져 주세요. 상자를 좋아해요', full_sec: 28800, water_sec: 21600, poop_sec: 18000, mood_sec: 39600, likes: ['head'], dislikes: ['belly', 'back'], toy: 'box', churu: 'chicken' },
-  { id: 'lazy', name: '게으름뱅이', desc: '하루 종일 뒹굴어요. 배가 천천히 고파요', full_sec: 34200, water_sec: 25200, poop_sec: 21600, mood_sec: 46800, likes: ['back', 'chin'], dislikes: ['belly'], toy: 'rod', churu: 'tuna' },
+  { id: 'playful', name: '장난꾸러기', desc: '놀아 달라고 조르고 금방 심심해해요', full_sec: 23040, water_sec: 17280, poop_sec: 14400, mood_sec: 36000, likes: ['head', 'back'], dislikes: ['belly'], toy: 'laser', churu: 'tuna' },
+  { id: 'calm', name: '얌전이', desc: '느긋하고 기분이 오래가요', full_sec: 24480, water_sec: 18720, poop_sec: 15840, mood_sec: 50400, likes: ['chin', 'back'], dislikes: ['belly'], toy: 'rod', churu: 'chicken' },
+  { id: 'glutton', name: '먹보', desc: '밥을 빨리 먹고 똥도 자주 싸요', full_sec: 18720, water_sec: 17280, poop_sec: 11520, mood_sec: 43200, likes: ['chin', 'head'], dislikes: ['belly'], toy: 'ball', churu: 'salmon' },
+  { id: 'timid', name: '겁쟁이', desc: '머리만 만져 주세요. 상자를 좋아해요', full_sec: 23040, water_sec: 17280, poop_sec: 14400, mood_sec: 39600, likes: ['head'], dislikes: ['belly', 'back'], toy: 'box', churu: 'chicken' },
+  { id: 'lazy', name: '게으름뱅이', desc: '하루 종일 뒹굴어요. 배가 천천히 고파요', full_sec: 27360, water_sec: 20160, poop_sec: 17280, mood_sec: 46800, likes: ['back', 'chin'], dislikes: ['belly'], toy: 'rod', churu: 'tuna' },
 ];
 export const PERSONALITY: Record<PersonalityId, Personality> = Object.fromEntries(PERSONALITIES.map((p) => [p.id, p])) as Record<PersonalityId, Personality>;
+/**
+ * 방에서 고르는 행동의 성격별 입맛 (behavior.ts 의 PICKS 가중치에 곱한다 — 화면만, 서버와 상관없음). 없는 행동은 1.
+ * 장난꾸러기: 캣휠 · 캣타워 · 우다다 · 스크래처 / 얌전이: 창가 · 잠자리에 올라가 쉬기(rest — 흔들의자 · 소파) · 식빵 /
+ * 먹보: 밥그릇 근처 서성이며 조르기(beg) · 컵 떨어뜨리기 / 겁쟁이: 상자 · 트렁크 · 숨숨집 / 게으름뱅이: 낮잠 · 배 보이기 · 식빵.
+ * 가구는 한 번에 한 마리 · 잠자리는 자리싸움 (behavior.ts 예약) 규칙이 그 위에 얹힌다.
+ */
+export const BEHAVIOR_TASTE: Record<PersonalityId, Partial<Record<string, number>>> = {
+  playful: { wheel: 3, tower: 2.6, zoomies: 2.2, scratch: 1.6, wander: 1.3, nap: 0.5, loaf: 0.5, rest: 0.4, belly: 0.7, beg: 0.6 },
+  calm: { window: 2.4, rest: 3.5, loaf: 1.8, fish: 1.5, nap: 1.1, zoomies: 0.3, wheel: 0.4, tower: 0.6, beg: 0.5 },
+  glutton: { beg: 5, knock: 1.6, sniff: 1.4, lap: 1.3, wander: 1.1 },
+  timid: { hide: 3.5, box: 3.5, window: 0.7, rub: 0.6, lap: 0.8, zoomies: 0.4, beg: 0.6 },
+  lazy: { nap: 2.8, belly: 2.6, loaf: 2, rest: 1.6, stretch: 1.3, zoomies: 0.25, wheel: 0.3, tower: 0.4, wander: 0.5, beg: 0.7 },
+};
+/** 성격별 쉬는 틈 배율 (행동 사이 가만히 있는 시간 — 장난꾸러기는 짧게, 게으름뱅이는 길게) */
+export const BEHAVIOR_PACE: Record<PersonalityId, number> = { playful: 0.7, calm: 1.15, glutton: 0.95, timid: 1.1, lazy: 1.5 };
 export const isPersonalityId = (v: unknown): v is PersonalityId => typeof v === 'string' && (PERSONALITY_IDS as readonly string[]).includes(v);
 
 /**

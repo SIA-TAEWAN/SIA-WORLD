@@ -9,10 +9,26 @@
 -- 새 함수: nyang_place_attic(p_layout) 'locked' · 'bad layout' · 'not owned'. 상태 JSON 에 profile.attic · atticOpen.
 -- 다시 정의하는 함수는 123 의 마지막 정의를 그대로 옮기고 다락방만 더했다 (권한 · security definer · search_path 같음).
 -- 같은 규칙이 games/nyang/src/game/rules.ts (placeAttic · place · buy · atticOpen) 와 src/data/balance.ts 에 있고 tests/sql.test.ts 가 맞춰 본다.
+-- 성격 시간: _nyang_personalities 의 full_sec · water_sec · poop_sec 를 모두 0.8배로 (배고픔 · 목마름 · 똥이 20% 빨리 온다, mood_sec 은 그대로).
+--   기록(fedAt · fedAmount · waterAt · poopAt · poopBase)은 그대로 두고 화면 · 서버가 새 시간으로 계산한다.
 
 alter table public.nyang_profiles add column if not exists attic jsonb not null default '{}'::jsonb;  -- 다락방 배치 { items }
 
 -- ---------- 수치 · 표 (balance.ts 와 같다 — npm run sqlrows) ----------
+
+-- 성격 5종 (123 의 정의에서 full_sec · water_sec · poop_sec 만 0.8배): 상태가 낮아지는 시간(초) · 쓰다듬기 좋아하는 곳 · 싫어하는 곳 · 좋아하는 장난감 · 츄르 맛
+create or replace function public._nyang_personalities()
+returns table (id text, full_sec int, water_sec int, poop_sec int, mood_sec int, likes text, dislikes text, toy text, churu text)
+language sql immutable as $$
+  select * from (values
+    ('playful', 23040, 17280, 14400, 36000, 'head,back', 'belly', 'laser', 'tuna'),
+    ('calm', 24480, 18720, 15840, 50400, 'chin,back', 'belly', 'rod', 'chicken'),
+    ('glutton', 18720, 17280, 11520, 43200, 'chin,head', 'belly', 'ball', 'salmon'),
+    ('timid', 23040, 17280, 14400, 39600, 'head', 'belly,back', 'box', 'chicken'),
+    ('lazy', 27360, 20160, 17280, 46800, 'back,chin', 'belly', 'rod', 'tuna')
+  ) v (id, full_sec, water_sec, poop_sec, mood_sec, likes, dislikes, toy, churu)
+$$;
+revoke all on function public._nyang_personalities() from public, anon, authenticated;
 
 create or replace function public._nyang_const(p_name text) returns int
 language sql immutable as $$

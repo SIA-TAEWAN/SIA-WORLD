@@ -16,19 +16,21 @@ export type Place = 'living' | 'attic';
 
 /** 다락방 가구 그림 · 방 너비에 대한 그림 너비 (deco.ts 의 ART 에 더한다) */
 export const ATTIC_ART: Record<string, { art: WorldArt; svg: string; w: number }> = {
-  // 미리보기에서 방 너비 480 기준으로 정한 크기 · 트렁크는 뚜껑이 열려 세로로 길어 조금 줄였다 (벽 가구는 벽 격자 칸에 맞춘다)
-  hammock: { art: 'furniture-hammock', svg: '🛏️', w: 0.29 },
+  // 고양이(CAT_SIZE 0.6 — 앉은 키 ≈ 방 너비 0.19, 잠든 몸 ≈ 0.22)에 맞춘 크기 (2026-11-30 · 캣타워 0.32 가 고양이 키의 약 2배):
+  // 소파는 고양이 둘이 누울 만큼 · 해먹은 하나가 누울 만큼 · 흔들의자는 사람 의자(고양이보다 큼) · 캣휠은 안에서 달릴 만큼 ·
+  // 트렁크는 고양이가 쏙 들어갈 만큼 · 어항은 고양이 앉은 키 정도 (벽 가구는 벽 격자 칸에 맞춘다)
+  hammock: { art: 'furniture-hammock', svg: '🛏️', w: 0.34 },
   cat_wheel: { art: 'furniture-cat-wheel', svg: '🎡', w: 0.36 },
-  sofa: { art: 'furniture-sofa', svg: '🛋️', w: 0.31 },
-  trunk: { art: 'furniture-trunk', svg: '🧳', w: 0.21 },
+  sofa: { art: 'furniture-sofa', svg: '🛋️', w: 0.42 },
+  trunk: { art: 'furniture-trunk', svg: '🧳', w: 0.27 },
   fish_bowl: { art: 'furniture-fish-bowl', svg: '🐠', w: 0.14 },
-  rocking_chair: { art: 'furniture-rocking-chair', svg: '🪑', w: 0.18 },
+  rocking_chair: { art: 'furniture-rocking-chair', svg: '🪑', w: 0.3 },
   cat_steps: { art: 'furniture-cat-steps', svg: '🪜', w: 0.24 },
   star_lights: { art: 'furniture-star-lights', svg: '⭐', w: 0.24 },
   book_lamp: { art: 'furniture-book-lamp', svg: '📚', w: 0.14 },
   plant_stand: { art: 'furniture-plant-stand', svg: '🪴', w: 0.17 },
   knit_rug: { art: 'furniture-knit-rug', svg: '🧶', w: 0.31 },
-  blanket_nest: { art: 'furniture-blanket-nest', svg: '🧺', w: 0.27 },
+  blanket_nest: { art: 'furniture-blanket-nest', svg: '🧺', w: 0.3 },
 };
 
 /** 벽 안에 넣는 다락방 벽 층 (창밖 풍경 → 유리를 오린 벽 그림) */

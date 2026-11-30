@@ -43,9 +43,11 @@ export const POSE_IMAGE = {
   lick5: 'lick-5',
   lick6: 'lick-6',
   lick7: 'lick-7',
-} as const satisfies Record<PoseId | `walkA${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}`, ArtName>;
-/** 사진 · 서버에 남기는 자세 (화면에만 있는 걷기 3 · 4 는 1 · 2 로) */
-export const photoPose = (p: string): string => (p.startsWith('walkA') ? 'walk1' : p);
+  // 화난 앉기 (잠자리 자리싸움에 졌을 때) — 화면 전용: POSE_IDS(서버 · 사진 자세 목록)에는 없어 사진에는 sit 으로 남긴다 (photoPose)
+  angry: 'angry',
+} as const satisfies Record<PoseId | `walkA${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7}` | 'angry', ArtName>;
+/** 사진 · 서버에 남기는 자세 (화면에만 있는 걷기 8칸은 walk1, 화난 앉기는 sit 으로) */
+export const photoPose = (p: string): string => (p.startsWith('walkA') ? 'walk1' : p === 'angry' ? 'sit' : p);
 const WALK_CYCLE = ['walkA0', 'walkA1', 'walkA2', 'walkA3', 'walkA4', 'walkA5', 'walkA6', 'walkA7'] as const;
 /** 걸음 번호 → 걷기 칸 (8칸 한 주기) */
 export const walkPose = (n: number) => (Number.isFinite(n) ? WALK_CYCLE[((n % 8) + 8) % 8] : WALK_CYCLE[0]);

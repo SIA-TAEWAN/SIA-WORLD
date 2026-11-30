@@ -20,7 +20,7 @@ import { flash, openAlbum } from './album';
 import { Furnishing, applyStyles, chooseVase, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
-import { devAct, follow, think } from './behavior';
+import { clearClaims, devAct, follow, think } from './behavior';
 import { BOWL_GAP, CatActor, catScale, type Act, type Spot2 } from './cat';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
@@ -220,10 +220,14 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     canSwitch: () => !busy && !decoOn && view === 'room' && !greeting,
     freeCat: (v) => freeCat(v),
     later: (fn, ms) => later(fn, ms),
-    redraw: () => (setCamera(false), paintLayout(true), layout(), paint()),
+    // 방을 옮기면 가구 예약을 모두 푼다 (예약은 그 방 가구 id 기준)
+    redraw: () => (clearClaims(ctx), setCamera(false), paintLayout(true), layout(), paint()),
   }, DEV_ATTIC && atticOpen(state) ? 'attic' : 'living');
   /** 쏙 들어가는 상자 (장난감 상자 · 열린 트렁크) */
   const boxOf = () => furnOf('box') ?? furnish.views.find((v) => v.f.use === 'box');
+  /** 고양이가 들어가 있는 상자 (발 자리 가까운 것) */
+  const boxNear = (p: Spot2) => furnish.views.find((v) => v.f.use === 'box' && Math.abs(v.at.x - p.x) < 0.08 && Math.abs(v.at.y - p.y) < 0.1);
+  const boxed = new Set<FurnView>();
 
   // ---------- 배치 ----------
   let W = 300;
@@ -606,10 +610,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       a.front = v.scene === 'churu' || v.scene === 'brush' || v.scene === 'treat';
       if (!v.scene && ((a.act.kind === 'idle' && t >= a.act.until) || (a.act.kind === 'pose' && t >= a.act.until))) think(ctx, v, t);
       a.update(t, dt);
-      // 상자 속 고양이: 상자가 늘 앞에
-      const box = a.sink > 0 && !v.scene ? boxOf() : undefined;
-      if (box) box.el.style.zIndex = String((Number(a.el.style.zIndex) || 0) + 5);
+      // 상자 속 고양이: 상자 그림은 고양이 바로 뒤, 앞판만 오린 그림(front)은 고양이 앞 — 머리가 앞판 위로 보인다
+      // (예전엔 상자 그림 전체를 고양이 앞에 두어, 고양이가 0.6배로 작아진 뒤로는 상자 안쪽 벽에 통째로 가려졌다)
+      const box = a.sink > 0 && !v.scene ? boxNear(a.pos) : undefined;
+      if (box?.front) {
+        const z = Number(a.el.style.zIndex) || 0;
+        box.el.style.zIndex = String(z - 2);
+        box.front.style.zIndex = String(z + 5);
+        boxed.add(box);
+      }
     }
+    for (const fv of furnish.views) if (fv.front && fv.front.classList.contains('on') !== boxed.has(fv)) fv.front.classList.toggle('on', boxed.has(fv));
+    boxed.clear();
     for (const v of views) {
       if (!levels(v.slot).curing) continue;
       // 담요: 고양이 몸 위에
@@ -1592,7 +1604,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   bgm();
 
   // 개발용 (?local=1): 콘솔에서 행동 시키기 · 장면 시간 재기
-  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id) };
+  if (api.kind === 'local') (window as unknown as { __nyang: unknown }).__nyang = { ctx, views, act: (slot: number, id: string) => devAct(ctx, viewOf(slot), id), clear: () => clearClaims(ctx) };
   requestAnimationFrame(frame);
   function dispose() {
     alive = false;

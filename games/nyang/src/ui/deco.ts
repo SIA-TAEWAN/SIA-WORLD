@@ -39,8 +39,9 @@ const ART: Record<string, { art: WorldArt | null; svg: string; w: number; ratio?
   cat_tower: { art: 'furniture-cat-tower', svg: '🗼', w: 0.32 },
   moon_lamp: { art: 'furniture-moon-lamp', svg: '🌕', w: 0.15 },
   paw_rug: { art: null, svg: rugSvg, w: 0.3, ratio: 50 / 120 },
-  fish_pillow: { art: 'objects-fish-toy', svg: pillowSvg, w: 0.15 },
-  yarn_basket: { art: null, svg: basketSvg, w: 0.15, ratio: 0.8 },
+  // 고양이가 올라가 자는 크기 (0.15 이면 잠든 고양이(≈0.22)에 통째로 가려졌다)
+  fish_pillow: { art: 'objects-fish-toy', svg: pillowSvg, w: 0.2 },
+  yarn_basket: { art: null, svg: basketSvg, w: 0.2, ratio: 0.8 },
   zodiac_shelf: { art: 'furniture-zodiac-shelf', svg: '🧸', w: 0.26 },
   ...ATTIC_ART,
 };
@@ -103,6 +104,14 @@ export class Furnishing {
         el.innerHTML = `<div class="pic">${furnArt(f.id)}</div>${f.id === 'desk' ? `<span class="cup">${artImg('objects-mug', cup)}</span>` : ''}${f.id === 'hideaway' ? '<span class="peek"><i></i><i></i></span>' : ''}`;
         this.room.append(el);
         v = { id: f.id, f, el, at: { x: 0, y: 0 } };
+        if (f.use === 'box') {
+          // 상자 안 고양이: 그림 전체(el)는 고양이 뒤, 앞판만 오린 같은 그림(front)은 고양이 앞 (놀이 상자 play.ts 와 같은 방식)
+          const fr = document.createElement('div');
+          fr.className = `prop furn-front furn-front-${f.id}`;
+          fr.innerHTML = `<div class="pic">${furnArt(f.id)}</div>`;
+          this.room.append(fr);
+          v.front = fr;
+        }
       }
       v.at = f.kind === 'floor' ? cellAt(f, it.x, it.y) : { x: it.x, y: it.y };
       (v as FurnView & { cell?: Placed }).el.dataset.x = String(it.x);
@@ -117,7 +126,7 @@ export class Furnishing {
       }
       this.views.push(v);
     }
-    for (const v of old.values()) v.el.remove();
+    for (const v of old.values()) v.el.remove(), v.front?.remove();
     return true;
   }
 
@@ -142,6 +151,11 @@ export class Furnishing {
       v.el.style.width = `${w}px`;
       v.el.style.height = `${w * ratio}px`;
       v.el.style.transform = `translate(${s.x - w / 2}px, ${s.y - w * ratio}px)`;
+      if (v.front) {
+        v.front.style.width = v.el.style.width;
+        v.front.style.height = v.el.style.height;
+        v.front.style.transform = v.el.style.transform;
+      }
       // 러그는 늘 바닥에 깔린다 (고양이 · 물건 아래)
       v.el.style.zIndex = v.f.use === 'rug' ? '2' : String(Math.round(s.y));
     }
