@@ -250,6 +250,8 @@ export function installState() {
     iosHint: !standalone && isIOSSafari && !iosHintClosed(),
     inApp: standalone ? null : IN_APP,
     ios: isIOS,
+    /** 진짜 사파리 (홈 화면에 추가할 수 있는 브라우저) — 가로본능 게임의 설치 안내(shared/orientation.js)가 쓴다 */
+    iosSafari: isIOSSafari,
   };
 }
 

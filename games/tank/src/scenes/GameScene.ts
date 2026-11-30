@@ -741,7 +741,10 @@ export class GameScene extends Phaser.Scene {
     const h = this.viewH;
     const hudH = this.hud?.bottomHeight || (w < 700 ? 150 : 118);
     const short = h < 520 && w > h;
-    // 가로 화면은 맵 높이가 거의 다 보이게, 세로(모바일)·낮은 가로 화면은 둘러보도록 더 확대
+    // 가로 화면은 맵 높이가 거의 다 보이게, 세로(모바일)·낮은 가로 화면은 둘러보도록 더 확대.
+    // 16:9(1280×720 비율)보다 긴 휴대폰(19.5:9 등)은 배율이 높이로 정해져 검은 띠 없이 양옆 하늘·지형이 더 보인다.
+    // 카메라(보여 주는 것)만 바뀌고 물리 · 판 계산 좌표는 화면 크기와 상관없다 → 두 사람 화면 비율이 달라도 결과가 같다
+
     const zoom =
       h > w
         ? Phaser.Math.Clamp(w / 620, 0.45, 1)

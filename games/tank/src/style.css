@@ -2662,3 +2662,261 @@ a.btn { text-decoration: none; text-align: center; }
 
 /* 공용 ⚙️ 소리 설정 창(shared/sound.js)은 body 에 붙는다: 탱크의 남색 --panel 대신 크림 판으로 (글자가 읽히게) */
 .sia-snd-dim { --panel: var(--cream); --primary: var(--sun); }
+
+/* ==========================================================
+   가로본능 (2026-11-30): 가로로 든 휴대폰은 두 손으로 잡는다.
+   왼쪽 아래 = 이동(◀ ▶) + 아이템, 오른쪽 아래 = 발사 · 각도(▲ ▼) + 파워 · 무기 · 각도판.
+   아래 조작판은 띠 대신 양쪽 두 덩어리로 나눠 화면 가운데(포탄 궤적 · 지형)를 비운다.
+   노치가 왼쪽·오른쪽에 와도 가려지지 않게 safe-area 만큼 안쪽으로.
+   ========================================================== */
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-bottom {
+    background: none;
+    border-top: none;
+    pointer-events: none;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 0 calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+    flex-wrap: nowrap;
+  }
+  .hud-bottom > .panel {
+    pointer-events: auto;
+    padding: 3px 5px;
+  }
+  /* 왼쪽 덩어리: 아이템 */
+  .hud-bottom .slots.items {
+    order: 0;
+  }
+  /* 오른쪽 덩어리: 파워 · 체력 · 이동 게이지 → 무기 → 각도판 (가운데는 비움) */
+  .hud-bottom .gauges {
+    order: 1;
+    margin-left: auto;
+    flex: 0 1 190px;
+    min-width: 130px;
+    max-width: 190px;
+  }
+  .hud-bottom .slots.weapons {
+    order: 2;
+  }
+  .hud-bottom .angle-box {
+    order: 3;
+  }
+  .slot {
+    width: 50px;
+    flex: 0 0 50px;
+    height: 48px;
+  }
+  .slot img.ic {
+    width: 22px;
+    height: 22px;
+    margin-top: 6px;
+  }
+  .touch-pad {
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(var(--hud-h, 60px) + 10px);
+  }
+  .tbtn {
+    width: 54px;
+    height: 54px;
+    font-size: 20px;
+  }
+  .tbtn.fire {
+    width: 78px;
+    height: 78px;
+    font-size: 20px;
+  }
+  .tgroup.lr {
+    gap: 10px;
+  }
+  /* 위쪽: 시간 · 바람 · 순서 · ⚙️ 는 노치 안쪽 */
+  .hud-top {
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+  }
+  .emo {
+    right: calc(8px + env(safe-area-inset-right));
+    top: 44px;
+  }
+}
+
+/* 가로본능 메뉴 화면: 가로로 든 휴대폰(높이 520 이하)에서는 페이지가 스크롤되지 않게
+   위 막대 · 가운데 칸들 · 아래 시작 버튼을 한 화면에 고정하고, 칸 안쪽만 스크롤한다 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .screen.lobby,
+  .screen.room,
+  .screen.setup {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0 calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  .screen.lobby .bar,
+  .screen.room .bar,
+  .screen.setup .bar {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    gap: 8px;
+    padding: 6px 0;
+  }
+  .screen.lobby .bar h2,
+  .screen.room .bar h2,
+  .screen.setup .bar h2 {
+    font-size: 20px;
+  }
+  .bar h2 small {
+    font-size: 12px;
+  }
+  .bar .small-btn,
+  .bar .my-points,
+  .lobby-tools .small-btn {
+    font-size: 13px;
+    padding: 4px 10px;
+  }
+  .lobby-tools {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    margin: 0 0 6px;
+    gap: 6px;
+  }
+  .lobby-tools .who-me {
+    font-size: 13px;
+    padding: 2px 10px;
+  }
+  .lobby-grid,
+  .room-grid,
+  .setup-grid {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .lobby-grid > .card,
+  .room-grid > .card,
+  .setup-grid > .card {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
+    border-radius: 16px;
+    grid-column: auto;
+  }
+  .lobby-grid > .card h3,
+  .room-grid > .card h3,
+  .setup-grid > .card h3 {
+    margin-top: 4px;
+    margin-bottom: 6px;
+    font-size: 16px;
+  }
+  /* 대기실: 게임방 | 접속자 · 채팅 */
+  .lobby-grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .people-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .people-card .people {
+    flex: none;
+    max-height: 30%;
+    overflow-y: auto;
+  }
+  .people-card .chat,
+  .chat-card .chat {
+    flex: 1;
+    min-height: 0;
+  }
+  .people-card .chat-log,
+  .chat-card .chat-log {
+    flex: 1;
+    height: auto;
+    min-height: 60px;
+  }
+  .lobby-empty img {
+    max-width: 360px;
+  }
+  /* 게임방: 자리 · 탱크 · 설정 | 상점 위 · 채팅 아래 */
+  .room-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .room-grid > .slots-card {
+    grid-row: 1 / span 2;
+  }
+  .chat-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .slots4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  /* AI 1:1 설정: 탱크 | 상대 · 맵 · 설정 | 상점 */
+  .setup-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .setup-grid > .tanks-card {
+    grid-column: auto;
+  }
+  .setup-grid .zodiac-pick {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
+  .room-grid .zodiac-pick {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  }
+  /* 대기실 채팅 '보내기'가 ⚙️ 버튼에 가리지 않게 */
+  .screen.lobby .people-card .chat-form {
+    padding-right: 40px;
+  }
+  /* 시작 버튼: 화면 아래 고정 띠 대신 맨 아래 한 줄 (칸을 가리지 않게) */
+  .screen.room .start-bar,
+  .screen.setup .start-bar {
+    position: static;
+    flex: none;
+    padding: 6px 60px 0;
+    background: none;
+  }
+  .screen.room .start-bar .btn,
+  .screen.setup .start-bar .btn {
+    font-size: 18px;
+    padding: 6px 16px;
+    max-width: 380px;
+  }
+  /* 메뉴 ⚙️ 버튼은 노치 안쪽 · 작게 */
+  .sound-fab {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+    right: calc(8px + env(safe-area-inset-right));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  /* 게임 설명 · 랭킹 창: 화면 높이 안에서 안쪽만 스크롤 */
+  .rank-modal {
+    padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+  }
+  .rank-box {
+    width: min(560px, 100%);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 10px 14px;
+  }
+  /* 결과 화면: 판이 화면보다 높으면 안에서만 스크롤 */
+  .screen.result {
+    height: 100%;
+    min-height: 0;
+    padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+  }
+  .result-card {
+    max-height: calc(100% - 8px);
+    overflow-y: auto;
+    padding: 12px 16px;
+  }
+}

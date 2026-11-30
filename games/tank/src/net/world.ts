@@ -138,3 +138,37 @@ export async function buyMessage(r: BuyResult, id = 'cat'): Promise<string> {
     return r.ok ? '열었어요!' : '열지 못했어요. 잠시 후 다시 시도해 주세요';
   }
 }
+
+interface OrientationModule {
+  mountLandscape(opts?: { when?: () => boolean; zIndex?: number }): void;
+  enterLandscape(): void;
+  exitLandscape(): void;
+  refreshLandscape(): void;
+}
+/** 불러온 가로 화면 모듈 (전체 화면 요청은 터치 처리 안에서 바로 불러야 해서 미리 받아 둔다) */
+let orientation: OrientationModule | null = null;
+
+/**
+ * 가로본능 공용 가로 화면 처리 (shared/orientation.js): 세로로 들면 '가로로 돌려주세요' 안내,
+ * 아이폰 사파리는 홈 화면 추가 안내 한 번. 못 불러와도 게임은 그대로.
+ */
+export async function mountLandscape(): Promise<void> {
+  try {
+    const mod = (await import(/* @vite-ignore */ new URL('shared/orientation.js', root()).href)) as OrientationModule;
+    orientation = mod;
+    // 메뉴 소리 버튼(50)·토스트보다 위
+    mod.mountLandscape({ zIndex: 200 });
+  } catch {
+    /* 안내 없이 진행 */
+  }
+}
+
+/** 안드로이드: 전체 화면 + 가로 잠금. 버튼 터치 처리 안에서 바로 부른다 (모듈을 아직 못 받았으면 건너뛴다) */
+export function enterLandscape() {
+  orientation?.enterLandscape();
+}
+
+/** 로비로 나갈 때: 가로 잠금 · 전체 화면 풀기 */
+export function exitLandscape() {
+  orientation?.exitLandscape();
+}
