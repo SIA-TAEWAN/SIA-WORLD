@@ -1,5 +1,5 @@
 /**
- * 캐릭터 미리보기 (DOM 캔버스): 레이어 4장(몸 → 얼굴 → 옷 → 머리)을 같은 칸에서 잘라 겹친다.
+ * 캐릭터 미리보기 (DOM 캔버스): 레이어 6장(칼 뒤 → 몸 → 얼굴 → 옷 → 머리 → 칼 앞)을 같은 칸에서 잘라 겹친다.
  * 캐릭터 만들기 화면과 처음 화면이 쓴다 (게임 화면은 Phaser 가 같은 시트를 쓴다).
  */
 import { layerSheets } from '../art/load';
@@ -7,7 +7,7 @@ import { FRAME_H, FRAME_W, frameIndex, layerNames, walkCol, COLS } from '../art/
 import type { Look } from '../game/progress';
 
 export async function lookLayers(look: Look): Promise<HTMLCanvasElement[]> {
-  // 4장 중 하나라도 파일을 못 쓰면 4장 모두 코드 그림 (art/load.ts)
+  // 사람 레이어 4장 중 하나라도 파일을 못 쓰면 모두 코드 그림 (art/load.ts)
   return layerSheets(layerNames(look));
 }
 

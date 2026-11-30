@@ -2,7 +2,7 @@
  * 그림 불러오기: public/art/manifest.json 에 적힌 파일은 그 파일, 없거나 못 읽으면 코드로 그린 플레이스홀더 (sheets.ts, 같은 규격).
  * 그림 주소 뒤에는 빌드 판본(?v=)을 붙인다 — 배포 직후 서비스 워커가 같은 주소의 옛 그림(예: 256×128 옛 캐릭터 시트)을 주지 않게.
  */
-import { COLS, FRAME_H, FRAME_W, ROWS, SHEET_H, SHEET_W, TS, enemySize, placeholderEnemy, placeholderLayer, placeholderTiles } from './sheets';
+import { COLS, FRAME_H, FRAME_W, ROWS, SHEET_H, SHEET_W, TS, enemySize, isWeaponLayer, placeholderEnemy, placeholderLayer, placeholderTiles } from './sheets';
 
 const base = () => `${import.meta.env.BASE_URL}art/`;
 /** 빌드 판본 (vite.config.ts 의 define: 배포에서는 커밋 해시, 그 밖에는 빌드 시각) */
@@ -57,13 +57,15 @@ const layerFile = (name: string) => {
   return p;
 };
 /**
- * 한 캐릭터의 레이어 시트들 (몸 · 얼굴 · 옷 · 머리, sheets.ts 의 layerNames 순서).
+ * 한 캐릭터의 레이어 시트들 (칼(뒤) · 몸 · 얼굴 · 옷 · 머리 · 칼(앞), sheets.ts 의 layerNames 순서).
  * 하나라도 파일을 못 쓰면 모두 코드 그림으로 — 파일 그림과 코드 그림은 모양이 달라 섞으면 어긋난다.
  */
 export async function layerSheets(names: string[]): Promise<HTMLCanvasElement[]> {
   const got = await Promise.all(names.map(layerFile));
-  const files = got.every((cv): cv is HTMLCanvasElement => !!cv);
-  const raw = files ? got : await Promise.all(names.map((name) => once(`char-code/${name}`, async () => placeholderLayer(name))));
+  // 칼 레이어는 따로 판단한다: 사람 레이어가 모두 파일이면 칼도 파일 (없으면 빈 칸 — 코드 칼은 파일 몸의 손과 안 맞는다)
+  const files = got.every((cv, i): cv is HTMLCanvasElement => !!cv || isWeaponLayer(names[i]));
+  const code = (name: string) => once(`char-code/${name}`, async () => placeholderLayer(name));
+  const raw = files ? got.map((cv) => cv ?? emptySheet()) : await Promise.all(names.map(code));
   const fi = names.findIndex((n) => n.startsWith('face_'));
   if (fi < 0) return raw;
   // 2등신 결과는 (레이어, 얼굴) 쌍마다 한 번만 만든다 — 결과는 그 레이어와 얼굴의 턱 높이에만 달려 있다.
@@ -77,6 +79,15 @@ export async function layerSheets(names: string[]): Promise<HTMLCanvasElement[]>
     if (!out) chibiCache.set(key, (out = chibifyOne(cv, chins)));
     return out;
   });
+}
+let empty: HTMLCanvasElement | null = null;
+function emptySheet(): HTMLCanvasElement {
+  if (!empty) {
+    empty = document.createElement('canvas');
+    empty.width = SHEET_W;
+    empty.height = SHEET_H;
+  }
+  return empty;
 }
 const chibiCache = new Map<string, HTMLCanvasElement>();
 const chinCache = new Map<string, number[]>();

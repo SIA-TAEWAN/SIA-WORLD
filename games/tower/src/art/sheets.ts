@@ -4,7 +4,8 @@
  * 캐릭터 레이어 시트: 한 칸 64×80 (화면에는 CHAR_SCALE = 0.5 배로 그린다 → 32×40), 가로 8칸 × 세로 4줄 = 512×320.
  *   발끝이 칸의 맨 아래, 가로 가운데. 코드로 그린 임시 그림은 32×32 로 그려 2배로 키워 칸 아래에 맞춘다.
  *   가로: 0 대기 · 1~4 걷기 · 5~7 공격 /  세로: 0 아래 · 1 왼쪽 · 2 오른쪽 · 3 위.
- *   모든 레이어(몸·얼굴·옷·머리)가 같은 칸에 같은 자세로 그려져 겹치면 한 사람이 된다. 그리는 순서 몸 → 얼굴 → 옷 → 머리.
+ *   모든 레이어(몸·얼굴·옷·머리·칼)가 같은 칸에 같은 자세로 그려져 겹치면 한 사람이 된다.
+ *   그리는 순서 칼(몸 뒤) → 몸 → 얼굴 → 옷 → 머리 → 칼(몸 앞). 칼은 0~4 칸에서 허리에 차고, 5~7 칸에서 손에 쥔다.
  * 타일 시트: 16×16 칸을 가로 한 줄로 (TILE_ORDER 순서).
  * 적 시트: 한 칸 size×size, 가로 4칸 (0·1 걷기, 2 공격 준비, 3 맞음).
  */
@@ -30,9 +31,21 @@ export const walkCol = (t: number) => 1 + (Math.floor(t * 8) % 4);
 /** 공격 칸 (0~1 진행 → 5~7) */
 export const attackCol = (f: number) => 5 + Math.min(2, Math.floor(f * 3));
 
-/** 레이어 파일 이름 (public/art/char/<이름>.png) */
-export const layerNames = (look: Look) => [`body_${look.sex}`, `face_${look.face}`, `outfit_${look.outfit}`, `hair_${look.sex}${look.hair}`];
-export const ALL_LAYERS = ['body_m', 'body_f', ...[0, 1, 2, 3].flatMap((i) => [`face_${i}`, `outfit_${i}`, `hair_m${i}`, `hair_f${i}`])];
+/**
+ * 레이어 파일 이름 (public/art/char/<이름>.png). 칼은 남녀 손 위치가 달라 성별마다 두 장:
+ * swordBack_<성별> = 몸 뒤에 그릴 칼 (위를 볼 때 · 등 뒤로 넘어간 칼), sword_<성별> = 몸 앞에 그릴 칼.
+ */
+export const layerNames = (look: Look) => [
+  `swordBack_${look.sex}`,
+  `body_${look.sex}`,
+  `face_${look.face}`,
+  `outfit_${look.outfit}`,
+  `hair_${look.sex}${look.hair}`,
+  `sword_${look.sex}`,
+];
+/** 칼 레이어: 파일이 없어도 다른 레이어는 파일 그림을 그대로 쓴다 (칼만 빈 칸) */
+export const isWeaponLayer = (name: string) => name.startsWith('sword');
+export const ALL_LAYERS = ['body_m', 'body_f', 'swordBack_m', 'swordBack_f', 'sword_m', 'sword_f', ...[0, 1, 2, 3].flatMap((i) => [`face_${i}`, `outfit_${i}`, `hair_m${i}`, `hair_f${i}`])];
 
 const C = {
   outline: css(COLOR.outline),
@@ -260,6 +273,56 @@ function outfitPaint(v: number): Painter {
   };
 }
 
+/**
+ * 칼 (코드 그림): 0~4 칸은 칼집째 허리에, 5~7 칸은 attackArm 의 손끝에서 뻗는다.
+ * back = 몸 뒤에 그릴 것만 (위를 보는 줄의 휘두르기 · 옆모습의 칼집), 아니면 몸 앞에 그릴 것만.
+ */
+const SWORD = { blade: '#e8eef2', edge: '#9aa7b0', guard: css(COLOR.primary), grip: '#5a3520', sheath: '#3b2a20' };
+function swordPaint(back: boolean): Painter {
+  return (px, p) => {
+    const b = p.bob;
+    const line = (x0: number, y0: number, x1: number, y1: number, c: string) => {
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let i = 0; i <= n; i++) px(Math.round(x0 + ((x1 - x0) * i) / (n || 1)), Math.round(y0 + ((y1 - y0) * i) / (n || 1)), 1, 1, c);
+    };
+    /** 손(hx, hy)에서 (dx, dy) 방향으로: 손잡이 → 코등이 → 칼날 */
+    const held = (hx: number, hy: number, dx: number, dy: number) => {
+      line(hx - dx, hy - dy, hx, hy, SWORD.grip);
+      px(hx + dx - (dy ? 1 : 0), hy + dy - (dx ? 1 : 0), dy ? 3 : 1, dx ? 3 : 1, SWORD.guard);
+      line(hx + dx * 2, hy + dy * 2, hx + dx * 8, hy + dy * 8, SWORD.blade);
+    };
+    if (p.arm < 0) {
+      // 허리에 찬 칼: 앞모습은 왼쪽 허리(보는 쪽에서 오른쪽), 옆모습은 등 뒤로 비스듬히, 뒷모습은 보는 쪽에서 왼쪽
+      if (p.dir === 0 && !back) {
+        line(21, 20 + b, 23, 27 + b, SWORD.sheath);
+        px(20, 19 + b, 2, 1, SWORD.guard);
+      } else if (p.dir === 2 && back) {
+        line(14, 21 + b, 8, 25 + b, SWORD.sheath);
+        line(15, 20 + b, 17, 19 + b, SWORD.grip);
+      } else if (p.dir === 3 && !back) {
+        line(10, 20 + b, 8, 27 + b, SWORD.sheath);
+        px(10, 19 + b, 2, 1, SWORD.guard);
+      }
+      return;
+    }
+    // 휘두르는 칼: 위를 보면 칼이 몸 너머에 있어 뒤에, 그 밖에는 앞에
+    if ((p.dir === 3) !== back) return;
+    if (p.dir === 2) {
+      if (p.arm === 0) held(12, 14 + b, 0, -1);
+      else if (p.arm === 1) held(26, 19 + b, 1, 0);
+      else held(23, 22 + b, 1, 1);
+    } else if (p.dir === 0) {
+      if (p.arm === 0) held(22, 14 + b, 0, -1);
+      else if (p.arm === 1) held(21, 27 + b, 0, 1);
+      else held(17, 23 + b, -1, 1);
+    } else {
+      if (p.arm === 0) held(10, 24 + b, -1, 1);
+      else if (p.arm === 1) held(10, 9 + b, 0, -1);
+      else held(11, 12 + b, -1, -1);
+    }
+  };
+}
+
 function hairPaint(sex: 'm' | 'f', v: number): Painter {
   const c = (sex === 'm' ? HAIR_M : HAIR_F)[v];
   return (px, p) => {
@@ -309,6 +372,7 @@ export function placeholderLayer(name: string): HTMLCanvasElement {
   if ((m = name.match(/^face_(\d)$/))) return sheet(facePaint(Number(m[1])), false);
   if ((m = name.match(/^outfit_(\d)$/))) return sheet(outfitPaint(Number(m[1])), false);
   if ((m = name.match(/^hair_([mf])(\d)$/))) return sheet(hairPaint(m[1] as 'm' | 'f', Number(m[2])));
+  if ((m = name.match(/^sword(Back)?_[mf]$/))) return sheet(swordPaint(!!m[1]));
   throw new Error(`no layer ${name}`);
 }
 
