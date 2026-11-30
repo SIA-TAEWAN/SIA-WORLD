@@ -290,6 +290,8 @@ export const GROWTH = growthJson as {
   enemyRef: { atk: number; atkPerLevel: number };
   /** 싸움 밖 회복 (1초에 최대치의 몇 할) */
   restRegen?: { hp: number; mp: number };
+  /** 싸움 밖(잠긴 방이 없을 때) 이동 속도 배수 (sim.ts running) */
+  runSpeed?: number;
 };
 export const MAX_LEVEL = GROWTH.maxLevel;
 export interface Stats {

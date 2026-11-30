@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { projImage } from '../art/load';
 import { CHAR_SCALE, FRAME_H, FRAME_W, TS, attackCol, enemySize, frameIndex, tileArtIndex, walkCol, type TileArt } from '../art/sheets';
 import { T, TILE } from '../game/floorgen';
-import { BODY_UP, STEP, beamAng, prm, step, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
+import { BODY_UP, STEP, beamAng, prm, running, step, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
 import { COLOR } from '../theme';
 
 /** 캐릭터 머리 위 (p.y 기준): 그림 아래 끝이 p.y + 3 이고 화면 높이는 FRAME_H × CHAR_SCALE (64×80 칸 → 40) */
@@ -62,6 +62,9 @@ export class GameScene extends Phaser.Scene {
   private nums: Num[] = [];
   private numNext = 0;
   private slash: { t: number; face: number; big: boolean } | null = null;
+  /** 싸움 밖 빨리 걷기의 발밑 먼지 */
+  private puffs: { x: number; y: number; t: number }[] = [];
+  private puffNext = 0;
   private shake = 0;
   private zoom = 1;
   /** 어둑시니 3단계: 캐릭터 둘레만 밝은 어둠 */
@@ -82,6 +85,7 @@ export class GameScene extends Phaser.Scene {
     this.nums = [];
     this.heroParts = [];
     this.slash = null;
+    this.puffs = [];
   }
 
   /** 캐릭터 외형이 바뀌었다 (메뉴의 외형 바꾸기) */
@@ -604,6 +608,22 @@ export class GameScene extends Phaser.Scene {
     // 바닥 위: 남는 바닥(서리 · 불) · 공격 예고 · 떨어지는 공격 · 수호 거인
     const g = this.under;
     g.clear();
+    // 빨리 걸을 때 발밑 먼지 (뒤에 남는 작은 흙먼지)
+    if (p.moving && running(s)) {
+      this.puffNext -= dt;
+      if (this.puffNext <= 0) {
+        this.puffNext = 0.09;
+        this.puffs.push({ x: p.x + (this.puffs.length % 2 ? 2 : -2), y: p.y + 2, t: 0.32 });
+      }
+    }
+    for (const f of this.puffs) {
+      f.t -= dt;
+      if (f.t <= 0) continue;
+      const k = f.t / 0.32;
+      g.fillStyle(COLOR.lineSoft, 0.55 * k);
+      g.fillCircle(f.x, f.y - (1 - k) * 2, 1.5 + (1 - k) * 2.5);
+    }
+    this.puffs = this.puffs.filter((f) => f.t > 0);
     for (const h of s.hazards) {
       const fade = Math.min(1, h.t / 0.5);
       const c = h.status.kind === 'slow' ? COLOR.skyMid : h.status.kind === 'burn' ? COLOR.primaryDeep : COLOR.win;
