@@ -801,6 +801,8 @@ export class VillageScene extends Phaser.Scene {
       this.down = null;
       return;
     }
+    // 한 손가락: 남아 있던 확대 상태는 버린다 (놓친 손가락 때문에 확대가 끝나지 않은 채 남지 않게)
+    this.pinch = null;
     const cam = this.cameras.main;
     const c = this.cellAt(p.x, p.y);
     let mode: 'none' | 'ghost' | 'harvest' = 'none';
