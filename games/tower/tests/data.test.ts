@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, FLOORS, INNER_H, INNER_W, ITEMS, LAST_READY, ORBS, ROOMS, enemyDef, expNeed, fitGrid, floorRule, orbAtFloor, orbDef, priceOf, statsAt, zoneData } from '../src/data';
 import { readFileSync } from 'node:fs';
-import { SHEET_H, SHEET_W, TILE_ORDER, TS, enemySize } from '../src/art/sheets';
+import { FILE_SHEET_W, SHEET_H, SHEET_W, isWeaponLayer, TILE_ORDER, TS, enemySize } from '../src/art/sheets';
 
 describe('데이터 (JSON)', () => {
   it('구슬 16개 모두 구현, 획득 층은 PRD 대로, 스킬 값(혼력·재사용)이 있다', () => {
@@ -182,7 +182,8 @@ describe('그림 파일 크기 (art/load.ts 는 크기가 기대와 다르면 �
   it('manifest 에 적힌 캐릭터 · 적 · 투사체 · 타일 그림이 읽는 크기와 같다', () => {
     for (const f of files) {
       const [w, h] = size(f);
-      if (f.startsWith('char/')) expect([w, h], f).toEqual([SHEET_W, SHEET_H]);
+      // 사람 레이어는 64 폭 칸(512×320), 칼 레이어는 96 폭 칸(768×320)
+      if (f.startsWith('char/')) expect([w, h], f).toEqual([isWeaponLayer(f.slice(5)) ? SHEET_W : FILE_SHEET_W, SHEET_H]);
       else if (f.startsWith('enemy/')) {
         const s = enemySize(f.slice(6, -4));
         expect([w, h], f).toEqual([s * 4, s]);

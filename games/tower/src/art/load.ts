@@ -2,7 +2,7 @@
  * 그림 불러오기: public/art/manifest.json 에 적힌 파일은 그 파일, 없거나 못 읽으면 코드로 그린 플레이스홀더 (sheets.ts, 같은 규격).
  * 그림 주소 뒤에는 빌드 판본(?v=)을 붙인다 — 배포 직후 서비스 워커가 같은 주소의 옛 그림(예: 256×128 옛 캐릭터 시트)을 주지 않게.
  */
-import { COLS, FRAME_H, FRAME_W, ROWS, SHEET_H, SHEET_W, TS, enemySize, isWeaponLayer, placeholderEnemy, placeholderLayer, placeholderTiles } from './sheets';
+import { COLS, FILE_FRAME_W, FILE_SHEET_W, FRAME_H, FRAME_PAD, FRAME_W, ROWS, SHEET_H, SHEET_W, TS, enemySize, isWeaponLayer, placeholderEnemy, placeholderLayer, placeholderTiles } from './sheets';
 
 const base = () => `${import.meta.env.BASE_URL}art/`;
 /** 빌드 판본 (vite.config.ts 의 define: 배포에서는 커밋 해시, 그 밖에는 빌드 시각) */
@@ -49,13 +49,30 @@ const once = (key: string, make: () => Promise<HTMLCanvasElement>) => {
   return p;
 };
 
-/** 캐릭터 레이어 시트 파일 (SHEET_W×SHEET_H = 512×320). 없거나 못 읽거나 크기가 다르면 null */
+/**
+ * 캐릭터 레이어 시트 파일 → 넓은 칸(SHEET_W×SHEET_H = 768×320). 없거나 못 읽거나 크기가 다르면 null.
+ * 사람 레이어 파일(512×320)은 칸마다 양옆을 비워 넓히고, 칼 레이어 파일은 처음부터 768×320 이다.
+ */
 const layerFiles = new Map<string, Promise<HTMLCanvasElement | null>>();
 const layerFile = (name: string) => {
   let p = layerFiles.get(name);
-  if (!p) layerFiles.set(name, (p = fromFile(`char/${name}.png`, SHEET_W, SHEET_H)));
+  if (!p) {
+    const path = `char/${name}.png`;
+    p = isWeaponLayer(name) ? fromFile(path, SHEET_W, SHEET_H) : fromFile(path, FILE_SHEET_W, SHEET_H).then((cv) => cv && widen(cv));
+    layerFiles.set(name, p);
+  }
   return p;
 };
+/** 64 폭 칸 시트 → 96 폭 칸 시트 (칸마다 가운데에) */
+function widen(src: HTMLCanvasElement): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = SHEET_W;
+  cv.height = SHEET_H;
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  for (let c = 0; c < COLS; c++) g.drawImage(src, c * FILE_FRAME_W, 0, FILE_FRAME_W, SHEET_H, c * FRAME_W + FRAME_PAD, 0, FILE_FRAME_W, SHEET_H);
+  return cv;
+}
 /**
  * 한 캐릭터의 레이어 시트들 (칼(뒤) · 몸 · 얼굴 · 옷 · 머리 · 칼(앞), sheets.ts 의 layerNames 순서).
  * 하나라도 파일을 못 쓰면 모두 코드 그림으로 — 파일 그림과 코드 그림은 모양이 달라 섞으면 어긋난다.
@@ -128,7 +145,8 @@ function chibifyOne(src: HTMLCanvasElement, chins: number[]): HTMLCanvasElement 
       const x0 = c * FRAME_W;
       const y0 = r * FRAME_H;
       const bodyH = Math.round((FRAME_H - neck) * CHIBI.body);
-      const headW = Math.round(FRAME_W * CHIBI.headX);
+      // 머리는 칸 가운데 64 폭(사람 레이어 파일의 칸)만 키운다 — 넓히기 전과 같은 픽셀 결과 (96 폭을 키우면 반 픽셀 어긋난다)
+      const headW = Math.round(FILE_FRAME_W * CHIBI.headX);
       const headH = Math.round(neck * CHIBI.headY);
       const by = y0 + FRAME_H - bodyH;
       g.save();
@@ -138,7 +156,7 @@ function chibifyOne(src: HTMLCanvasElement, chins: number[]): HTMLCanvasElement 
       // 몸: 칸 너비 그대로, 높이만 줄여 발을 칸 아래에
       g.drawImage(src, x0, y0 + neck, FRAME_W, FRAME_H - neck, x0, by, FRAME_W, bodyH);
       // 머리: 칸 가운데를 축으로 키워 턱 끝 테두리(머리의 맨 아랫줄)가 옷깃 바로 위에 얹히게 — 1px 만 겹친다 (2px 이면 옷깃이 턱 선을 덮는다)
-      g.drawImage(src, x0, y0, FRAME_W, neck, x0 + (FRAME_W - headW) / 2, by - headH + 1, headW, headH);
+      g.drawImage(src, x0 + FRAME_PAD, y0, FILE_FRAME_W, neck, x0 + FRAME_PAD + (FILE_FRAME_W - headW) / 2, by - headH + 1, headW, headH);
       g.restore();
     }
   }

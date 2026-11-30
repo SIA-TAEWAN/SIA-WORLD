@@ -1,7 +1,8 @@
 /**
  * 임시 도트 그림 (코드로 그린 플레이스홀더). 같은 이름의 PNG 가 public/art/ 에 있고 manifest.json 에 적혀 있으면 그 파일을 쓴다 (ASSETS.md).
  *
- * 캐릭터 레이어 시트: 한 칸 64×80 (화면에는 CHAR_SCALE = 0.5 배로 그린다 → 32×40), 가로 8칸 × 세로 4줄 = 512×320.
+ * 캐릭터 레이어 시트: 파일은 한 칸 64×80, 가로 8칸 × 세로 4줄 = 512×320 (칼 레이어만 96×80 칸 = 768×320).
+ *   불러올 때 96×80 칸으로 넓힌다 (FRAME_W). 화면에는 CHAR_SCALE = 0.5 배로 그린다.
  *   발끝이 칸의 맨 아래, 가로 가운데. 코드로 그린 임시 그림은 32×32 로 그려 2배로 키워 칸 아래에 맞춘다.
  *   가로: 0 대기 · 1~4 걷기 · 5~7 공격 /  세로: 0 아래 · 1 왼쪽 · 2 오른쪽 · 3 위.
  *   모든 레이어(몸·얼굴·옷·머리·칼)가 같은 칸에 같은 자세로 그려져 겹치면 한 사람이 된다.
@@ -13,8 +14,14 @@ import { COLOR, MATGO, RACE, ROULETTE, TABLE, css } from '../theme';
 import type { Look } from '../game/progress';
 import { ENEMIES } from '../data';
 
-/** 캐릭터 레이어 한 칸 (그림 파일의 픽셀) */
-export const FRAME_W = 64;
+/**
+ * 캐릭터 레이어 한 칸 (실행 중의 픽셀). 사람 레이어 파일은 칸 너비 FILE_FRAME_W(64)로 그려져 있고,
+ * 불러올 때 칸마다 양옆에 FRAME_PAD 씩 빈 자리를 붙여 FRAME_W(96)로 넓힌다 — 옆으로 휘두르는 칼이 칸 밖으로 잘리지 않게.
+ * 칼 레이어 파일은 처음부터 넓은 칸(96×80, 시트 768×320)으로 그린다.
+ */
+export const FILE_FRAME_W = 64;
+export const FRAME_W = 96;
+export const FRAME_PAD = (FRAME_W - FILE_FRAME_W) / 2;
 export const FRAME_H = 80;
 /** 캐릭터를 화면(월드)에 그리는 배율: 그림은 타일보다 두 배 촘촘하다 */
 export const CHAR_SCALE = 0.5;
@@ -23,6 +30,8 @@ const FRAME = 32;
 export const COLS = 8;
 export const ROWS = 4;
 export const SHEET_W = FRAME_W * COLS;
+/** 사람 레이어 파일 시트 너비 (512) */
+export const FILE_SHEET_W = FILE_FRAME_W * COLS;
 export const SHEET_H = FRAME_H * ROWS;
 export const TS = 16;
 export const frameIndex = (dir: number, col: number) => dir * COLS + col;
@@ -106,16 +115,16 @@ function sheet(paint: Painter, outline = true): HTMLCanvasElement {
       };
       paint(px, poseOf(dir === 1 ? 2 : dir, col));
       if (outline) addOutline(o);
-      // 32×32 임시 그림을 2배로 키워 64×80 칸의 아래 가운데에
-      const k = FRAME_W / FRAME;
+      // 32×32 임시 그림을 2배로 키워 96×80 칸의 아래 가운데에 (가운데 64 폭)
+      const k = FILE_FRAME_W / FRAME;
       const top = dir * FRAME_H + (FRAME_H - FRAME * k);
       g.save();
       g.imageSmoothingEnabled = false;
       if (dir === 1) {
-        g.translate(col * FRAME_W + FRAME_W, top);
+        g.translate(col * FRAME_W + FRAME_PAD + FILE_FRAME_W, top);
         g.scale(-1, 1);
         g.drawImage(one, 0, 0, FRAME * k, FRAME * k);
-      } else g.drawImage(one, col * FRAME_W, top, FRAME * k, FRAME * k);
+      } else g.drawImage(one, col * FRAME_W + FRAME_PAD, top, FRAME * k, FRAME * k);
       g.restore();
     }
   }
