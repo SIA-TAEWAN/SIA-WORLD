@@ -10,7 +10,7 @@ import { VERANDA, type WorldArt } from '../data/world.gen';
 import { potGrown, potReadyAt, potStage, potWet, topLevel, type Pot } from '../game/rules';
 import { errorText } from '../net/api';
 import { artImg, bgLayer } from './art';
-import { CatActor } from './cat';
+import { CatActor, catScale } from './cat';
 import { buzz, floatAt, josa, sfx, toast } from './common';
 import { clamp, sleep, type RoomCtx } from './ctx';
 
@@ -370,7 +370,7 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
     const a = new CatActor(el, c.color, c.pattern, { x: -0.15, y: 0.6 });
     visitor = a;
     const f = floorRect();
-    a.floor = { ...f, scale: Math.min(H * 0.27, W * 0.42) / 381 };
+    a.floor = { ...f, scale: catScale(W, H) };
     const walk = async (to: { x: number; y: number }, speed = 150) => {
       a.act = { kind: 'walk', to, speed };
       while (alive && a.act.kind === 'walk') await sleep(60);

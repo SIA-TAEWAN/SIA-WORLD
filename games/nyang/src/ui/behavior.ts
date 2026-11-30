@@ -9,7 +9,7 @@
  */
 import { BEHAVIOR, CONST } from '../data/balance';
 import { needs } from '../game/rules';
-import type { Act, Spot2 } from './cat';
+import { BOWL_GAP, type Act, type Spot2 } from './cat';
 import { LICK_POSES } from './catart';
 import { floatAt, sfx } from './common';
 import { clamp, sleep, type CatView, type FurnView, type RoomCtx, type TimeOfDay } from './ctx';
@@ -75,10 +75,10 @@ export function bedSpot(ctx: RoomCtx, prefer?: FurnView): Spot2 {
   const beds = ctx.furnUse('bed');
   const b = prefer ?? (beds.length ? pick(beds) : undefined);
   if (!b) return { x: 0.56, y: 0.92 };
-  // 도넛 방석: 방석 그림 안쪽 가운데에 눕힌다 (잠든 그림의 기준점은 몸 아래쪽 — 방석 그림 크기 기준으로 맞춘 값)
+  // 도넛 방석: 방석 그림 안쪽 가운데에 눕힌다 (잠든 그림의 기준점은 몸 아래쪽 — 고양이 크기 0.6배(CAT_SIZE)에 맞춘 값)
   if (b.id === 'cushion') {
     const r = b.el.getBoundingClientRect();
-    if (r.width > 0) return ctx.toFloor(r.left + r.width * 0.5, r.bottom - r.height * 0.1);
+    if (r.width > 0) return ctx.toFloor(r.left + r.width * 0.5, r.bottom - r.height * 0.36);
   }
   return { x: b.at.x, y: b.at.y - (b.f.w > 1 ? 0.06 : 0.03) };
 }
@@ -90,10 +90,17 @@ function onBed(ctx: RoomCtx, v: CatView) {
 export const LAP: Spot2 = { x: 0.5, y: 1.0 };
 /** 여러 마리가 같은 곳으로 갈 때 겹치지 않게 고양이마다 조금씩 비켜 선다 */
 function spread(ctx: RoomCtx, v: CatView, p: Spot2): Spot2 {
-  const n = ctx.views.length;
-  if (n < 2) return p;
-  const i = ctx.views.indexOf(v);
-  return { x: clamp(p.x + (i - (n - 1) / 2) * 0.13, 0.04, 0.96), y: clamp(p.y + (i % 2) * 0.04, 0, 1) };
+  // 이미 그 자리 근처에서 자는(또는 가는) 고양이 수만큼만 옆으로 — 혼자면 가운데 (예전: 고양이 번호마다 늘 비켜 혼자서도 방석 끝에 누웠다)
+  const others = ctx.views.filter((u) => {
+    if (u === v) return false;
+    const act = u.actor.act;
+    // 자고 있거나, 자러 그 근처로 걸어가는 중
+    if (act.kind === 'walk') return act.then?.kind === 'pose' && act.then.pose === 'sleep' && near(act.to, p, 0.15);
+    return u.behavior === 'sleep' && near(u.actor.pos, p, 0.15);
+  }).length;
+  if (!others) return p;
+  const step = [0, 1, -1, 2][Math.min(3, others)] * 0.08;
+  return { x: clamp(p.x + step, 0.04, 0.96), y: clamp(p.y + (others % 2) * 0.03, 0, 1) };
 }
 export const BOX_SPOT = (ctx: RoomCtx): Spot2 | null => {
   const b = ctx.furn('box');
@@ -302,13 +309,14 @@ async function climbTower(ctx: RoomCtx, v: CatView, tw: FurnView) {
   a.facing = Math.random() < 0.5 ? 1 : -1;
   a.act = { kind: 'hold', pose: 'jump' };
   sfx('click', { rate: 1.6, volume: 0.5 });
-  await liftTo(v, h * 0.44, 300);
+  // 그림(furniture-cat-tower) 발판 높이: 가운데 둥근 발판 ≈ 0.6, 꼭대기 방석 ≈ 0.88 (바닥에서 그림 높이 비율)
+  await liftTo(v, h * 0.6, 300);
   if (!mine(v, k)) return;
   a.act = { kind: 'hold', pose: 'sit' };
   await sleep(500);
   if (!mine(v, k)) return;
   a.act = { kind: 'hold', pose: 'jump' };
-  await liftTo(v, h * 0.74, 300);
+  await liftTo(v, h * 0.88, 300);
   if (!mine(v, k)) return;
   a.act = { kind: 'hold', pose: Math.random() < 0.5 ? 'loaf' : 'sit' };
   a.say(pick(['높다옹!', '여기가 내 자리', '다 보인다옹']), 1800);
@@ -493,7 +501,7 @@ export function think(ctx: RoomCtx, v: CatView, t: number) {
     const bw = ctx.bowl(v.slot);
     const target = nd.food ? bw.food : nd.water ? bw.water : ctx.props.litter;
     const isLitter = target === ctx.props.litter;
-    const spot = isLitter ? { x: target.at.x + 0.2, y: target.at.y + 0.08 } : { x: target.at.x + 0.13, y: target.at.y + 0.03 };
+    const spot = isLitter ? { x: target.at.x + 0.2, y: target.at.y + 0.08 } : { x: target.at.x + BOWL_GAP, y: target.at.y + 0.03 };
     if (!near(a.pos, spot)) return ctx.walkTo(v, spot);
     a.facing = -1;
     const words = nd.food ? '배고파옹…' : nd.water ? (lv.spoiled ? '물이 이상해옹' : '목말라옹…') : '화장실이…';

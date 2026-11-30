@@ -268,3 +268,12 @@ export class CatActor {
     }
   }
 }
+
+/**
+ * 방 · 베란다의 고양이 크기 (그림 381px 기준 배율). 가구 · 그릇은 방 너비 비율이라 이 값으로 둘의 크기가 맞는다.
+ * 2026-11-30: 0.6배로 — 고양이가 캣타워보다 크고 물그릇을 덮었다 (그릇 너비의 약 2.5배 몸길이가 되게)
+ */
+export const CAT_SIZE = 0.6;
+export const catScale = (W: number, H: number) => (Math.min(H * 0.27, W * 0.42) / 381) * CAT_SIZE;
+/** 밥 · 물을 먹을 때 그릇에서 오른쪽으로 떨어져 서는 거리 (방 바닥 너비 비율, CAT_SIZE 기준) */
+export const BOWL_GAP = 0.1;
