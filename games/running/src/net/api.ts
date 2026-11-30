@@ -20,6 +20,8 @@ export interface SubmitResult {
   bestMs: number | null;
   /** 이번 기록이 개인 최고 기록인가 */
   improved: boolean;
+  /** 다시 보낸 것이 'bad time' 이라 받았는지 알 수 없다 (첫 요청이 닿았으면 받음) — 화면이 오늘의 도전 기록 결과로 가린다 */
+  unsure?: boolean;
   /** 서버가 잠긴 캐릭터라서 거절했다 ('locked character') */
   locked?: boolean;
   /** 서버가 시간 검사로 거절했다 ('bad time': 도착한 지 한참 뒤에 올라왔다 — 대개 화면을 가렸을 때) */
@@ -253,7 +255,7 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
         // 받은 것으로 보고 오늘의 도전 기록을 해 본다 — race_daily_submit 은 판이 없으면 'no run' 으로 거절한다
         if (i > 0 && error && /bad time/.test(error.message ?? '')) {
           const old = readLocalBest(uid);
-          return { saved: true, bestMs: old, improved: false };
+          return { saved: true, bestMs: old, improved: false, unsure: true };
         }
         // 서버가 검사해서 거절한 것(raise exception)은 다시 해도 같다
         if (!error || error.code === 'P0001') break;

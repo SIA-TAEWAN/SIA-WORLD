@@ -86,9 +86,11 @@ export function mountSnow({ zIndex = 50, density = 1, when = null } = {}) {
     raf = requestAnimationFrame(tick);
   };
   const onVis = () => { cancelAnimationFrame(raf); last = 0; if (!document.hidden && !still) raf = requestAnimationFrame(tick); };
-  let stopAll = () => { cancelAnimationFrame(raf); window.removeEventListener('resize', size); document.removeEventListener('visibilitychange', onVis); cv.remove(); };
+  // 크기를 바꾸면 캔버스가 지워진다 — 움직임 줄이기(still)면 다시 그려 둔다 (화면을 돌리면 멈춘 눈이 사라지던 것)
+  const onResize = () => { size(); if (still) draw(); };
+  let stopAll = () => { cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis); cv.remove(); };
   size();
-  window.addEventListener('resize', size);
+  window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVis);
   if (still) { draw(); if (when) { const id = setInterval(gate, 500); const stop0 = stopAll; stopAll = () => { clearInterval(id); stop0(); }; } }
   else raf = requestAnimationFrame(tick);
