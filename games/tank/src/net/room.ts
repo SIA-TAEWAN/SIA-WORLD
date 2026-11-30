@@ -80,7 +80,7 @@ export class RoomSession {
     this.ch = backend.channel<RoomMeta>(`room:${roomId}`, me.id);
     this.ch.onMessage((m) => {
       if (m.t === 'chat') {
-        this.push({ name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now() });
+        this.push({ name: String(m.name).slice(0, 10), text: String(m.text).slice(0, 120), at: Date.now(), from: typeof m.from === 'string' ? m.from.slice(0, 64) : undefined });
         return;
       }
       if (m.t === 'emote') {
@@ -204,8 +204,8 @@ export class RoomSession {
   sendChat(text: string) {
     const t = text.trim().slice(0, 120);
     if (!t) return;
-    this.ch.send({ t: 'chat', name: this.me.name, text: t });
-    this.push({ name: this.me.name, text: t, at: Date.now() });
+    this.ch.send({ t: 'chat', name: this.me.name, text: t, from: this.me.id });
+    this.push({ name: this.me.name, text: t, at: Date.now(), from: this.me.id });
   }
 
   onChat(fn: () => void) {

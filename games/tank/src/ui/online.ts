@@ -318,6 +318,7 @@ function renderRoom(id: string) {
     <div class="room-grid">
       <section class="card slots-card">
         <div class="slots4" id="slots"></div>
+        <form class="chat-form say-form"><input maxlength="120" placeholder="말하기 · 내 탱크 위에 말풍선으로 나와요" autocomplete="off" aria-label="방 사람들에게 말하기"/><button class="btn small-btn">보내기</button></form>
         <h3>내 탱크 <small id="tank-name"></small></h3>
         <div class="zodiac-pick" id="tank"></div>
         <div id="tank-lock"></div>
@@ -332,13 +333,6 @@ function renderRoom(id: string) {
       <section class="card shop-card">
         <h3>아이템 상점 <small>게임 시작 전까지</small></h3>
         <div id="shop"></div>
-      </section>
-      <section class="card chat-card">
-        <h3>방 채팅 <small>이 방 사람끼리만</small></h3>
-        <div class="chat">
-          <div class="chat-log"></div>
-          <form class="chat-form"><input maxlength="120" placeholder="채팅 입력" autocomplete="off"/><button class="btn small-btn">보내기</button></form>
-        </div>
       </section>
     </div>
     <footer class="start-bar"><button class="btn big primary" id="start">게임 시작 ▶</button></footer>`,
@@ -437,7 +431,8 @@ function renderRoom(id: string) {
       if (!p) return `<div class="pslot empty">빈자리</div>`;
       const away = !rs.present.has(p.id);
       const isHost = p.id === host;
-      return `<div class="pslot ${p.id === clientId() ? 'me' : ''} ${p.ready && !isHost ? 'ready' : ''}" style="--c:${TEAM_COLORS[p.team]}">
+      return `<div class="pslot ${p.id === clientId() ? 'me' : ''} ${p.ready && !isHost ? 'ready' : ''}" data-pid="${escapeHtml(p.id)}" style="--c:${TEAM_COLORS[p.team]}">
+        ${sayHtml(p.id)}
         ${isHost ? '<div class="badge host">👑 방장</div>' : p.ready ? '<div class="badge ready">READY</div>' : '<div class="badge wait">준비 중</div>'}
         <div class="pic">${tankSvg(p.tank, 70, p.team === 1)}</div>
         <div class="pn">${rankedName(p.name, 16, p.id)}${p.id === clientId() ? ' <small>(나)</small>' : ''}</div>
@@ -535,7 +530,46 @@ function renderRoom(id: string) {
       startBtn.disabled = false;
       startBtn.textContent = mineP.ready ? `레디 완료! 방장을 기다리는 중 (${readyN}/${others.length}) · 취소` : '레디!';
     }
-    renderChatLog(root, rs);
+  };
+
+  // 방 채팅: 기록 칸 없이, 보낸 말이 그 사람 자리(탱크 그림 위)에 말풍선으로 잠깐 뜬다
+  const SAY_MS = 5000;
+  const says = new Map<string, { text: string; until: number }>();
+  const sayHtml = (pid: string) => {
+    const s = says.get(pid);
+    return s && s.until > Date.now() ? `<div class="say"><span>${escapeHtml(s.text)}</span></div>` : '';
+  };
+  const seenChat = new WeakSet<object>(rs.chat);
+  const onRoomChat = () => {
+    const room = sess.room(id);
+    for (const m of rs.chat) {
+      if (seenChat.has(m)) continue;
+      seenChat.add(m);
+      if (m.system) continue;
+      const p = room?.players.find((x) => (m.from ? x.id === m.from : x.name === m.name));
+      // 방 명단에 없는 사람(막 나간 사람 등)의 말은 잠깐 알림으로
+      if (!p) {
+        toast(`${m.name}: ${m.text}`);
+        continue;
+      }
+      const until = Date.now() + SAY_MS;
+      says.set(p.id, { text: m.text, until });
+      const slot = [...root.querySelectorAll<HTMLElement>('.pslot[data-pid]')].find((el) => el.dataset.pid === p.id);
+      if (slot) {
+        slot.querySelector('.say')?.remove();
+        const b = document.createElement('div');
+        b.className = 'say pop';
+        const t = document.createElement('span');
+        t.textContent = m.text;
+        b.append(t);
+        slot.prepend(b);
+      }
+      setTimeout(() => {
+        if ((says.get(p.id)?.until ?? 0) > Date.now()) return;
+        says.delete(p.id);
+        [...root.querySelectorAll<HTMLElement>('.pslot[data-pid]')].find((el) => el.dataset.pid === p.id)?.querySelector('.say')?.remove();
+      }, SAY_MS + 50);
+    }
   };
 
   let shopLocked = false;
@@ -554,7 +588,7 @@ function renderRoom(id: string) {
 
   const unsubA = sess.subscribe(draw);
   const unsubB = rs.onPresence(draw);
-  const unsubC = rs.onChat(() => renderChatLog(root, rs));
+  const unsubC = rs.onChat(onRoomChat);
   // 잠긴 고양이: 칸이나 아래 '시아코인 100개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
   // (탱크 칸 클릭은 그릴 때마다 다시 붙어 겹칠 수 있으므로, 열기는 여기서 한 번만 붙인다)
   const unlockHooks: UnlockHooks = {
