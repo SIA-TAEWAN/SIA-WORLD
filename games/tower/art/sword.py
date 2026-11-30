@@ -5,11 +5,14 @@ SpriteCook 크레딧이 생기면 다시 그린다 (art/spritecook/REDRAW-QUEUE.
   python games/tower/art/sword.py            # public/art/char/sword_{m,f}.png · swordBack_{m,f}.png 을 다시 만든다
   python games/tower/art/sword.py <폴더>      # 확인용 확대 그림(sword-*.png: 2등신으로 바꾼 뒤 겹친 모습)도 그 폴더에 만든다
 
-규격은 games/tower/ASSETS.md 의 "칼 레이어": 512×320 (64×80 칸, 가로 8 × 세로 4), 다른 캐릭터 레이어와 같은 칸 · 같은 자세.
+규격은 games/tower/ASSETS.md 의 "칼 레이어": **768×320 (96×80 칸, 가로 8 × 세로 4)** — 사람 레이어(512×320, 64×80 칸)보다 칸이 양옆으로 16px 씩 넓다.
+  코드(src/art/load.ts)가 사람 레이어를 불러올 때 칸마다 양옆에 16px 을 붙여 96 폭 칸의 가운데에 두므로, 칼 시트의 x 는 사람 시트의 x + 16 이다.
+  넓은 칸은 옆으로 휘두르는 칼이 칸 밖으로 잘리지 않게 하려는 것. 같은 칸 · 같은 자세로 겹친다.
   swordBack_<성별> = 몸 뒤에 그릴 칼 (layerNames 의 맨 앞), sword_<성별> = 몸 · 옷 · 머리 위에 그릴 칼 (맨 뒤).
   0~4 칸은 칼집째 허리에 차고, 5~7 칸은 손에 쥐고 휘두른다. 왼쪽 줄(1)은 오른쪽 줄(2)을 뒤집은 것 (몸 · 옷 시트도 그렇다).
 
 시트는 2등신으로 바꾸기 전 좌표다 (src/art/load.ts 의 chibifyOne 이 실행할 때 모든 레이어를 같이 바꾼다: 턱 위는 키우고 아래는 줄인다).
+  턱 위는 칸 가운데 64 폭(x 16~79)만 키우므로 그 밖의 픽셀은 사라진다 (바꾼 뒤에는 x 9~86). 턱 아래는 96 폭을 다 쓴다.
 칼은 곧은 물건이라 그대로 그리면 턱 높이에서 꺾이고 굵기가 달라진다. 그래서 칼의 방향 · 길이는 **바꾼 뒤의 좌표**(화면에 보이는 모습)로 정하고,
 render 가 그 모양이 나오도록 원본 좌표로 되돌려 그린다 — CHIBI 값이나 얼굴의 턱 높이가 바뀌면 이 파일을 다시 돌려야 한다.
 
@@ -25,7 +28,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 CHAR = ROOT / 'games/tower/public/art/char'
-FW, FH, COLS, ROWS = 64, 80, 8, 4
+FW, FH, COLS, ROWS = 96, 80, 8, 4
+FILE_W = 64                 # 사람 레이어 파일의 칸 너비
+PAD = (FW - FILE_W) // 2    # 넓은 칸에서 사람 그림이 시작하는 x (16)
 
 
 def hx(h):
@@ -82,15 +87,17 @@ class Zone:
     def __init__(self, neck):
         self.neck = neck
         self.body_h = js_round((FH - neck) * CHIBI['body'])
-        self.head_w = js_round(FW * CHIBI['headX'])
+        self.head_w = js_round(FILE_W * CHIBI['headX'])
         self.head_h = js_round(neck * CHIBI['headY'])
         self.by = FH - self.body_h
-        self.hx0 = (FW - self.head_w) / 2
+        self.hx0 = PAD + (FILE_W - self.head_w) / 2
         self.hy0 = self.by - self.head_h + 1
 
     def to(self, x, y):
         if y + 0.5 < self.neck:
-            return (self.hx0 + (x + 0.5) * self.head_w / FW - 0.5, self.hy0 + (y + 0.5) * self.head_h / self.neck - 0.5)
+            if not PAD <= x < PAD + FILE_W:
+                return None                 # 턱 위는 가운데 64 폭만 남는다
+            return (self.hx0 + (x - PAD + 0.5) * self.head_w / FILE_W - 0.5, self.hy0 + (y + 0.5) * self.head_h / self.neck - 0.5)
         return (x, self.by + (y + 0.5 - self.neck) * self.body_h / (FH - self.neck) - 0.5)
 
 
@@ -111,12 +118,24 @@ def render(at, zone):
     src = np.zeros((FH, FW, 4), dtype=np.uint8)
     for y in range(FH):
         for x in range(FW):
-            c = at(*zone.to(x, y))
+            to = zone.to(x, y)
+            c = to and at(*to)
             if c:
                 src[y, x] = c
     outline(src)
     for y in range(zone.neck, FH):
         src[y] = after[min(FH - 1, int(math.floor(zone.to(0, y)[1] + 0.5)))]
+    # 턱 바로 윗줄은 키운 뒤 몸의 첫 줄(by) 위에 1px 겹쳐 그려진다 — 그 줄에는 몸 첫 줄의 그림을 그대로 적어, 겹칠 때 테두리가 칼 속을 덮지 않게
+    y = zone.neck - 1
+    for x in range(PAD, PAD + FILE_W):
+        src[y, x] = after[zone.by, min(FW - 1, int(math.floor(zone.to(x, y)[0] + 0.5)))]
+    # 그 윗줄의 테두리는 바꾼 뒤의 그림에도 테두리가 있는 자리만 남긴다 (아랫줄을 바꿔 적어서 생긴 군더더기 점을 지운다)
+    y = zone.neck - 2
+    for x in range(PAD, PAD + FILE_W):
+        cx, cy = zone.to(x, y)
+        cx = min(FW - 1, int(math.floor(cx + 0.5)))
+        if tuple(src[y, x]) == OUT and not after[int(math.floor(cy)), cx, 3]:
+            src[y, x] = 0
     return src
 
 
@@ -172,23 +191,24 @@ def sheath_at(ox, oy, dx, dy, length=15.0):
 #   옆을 볼 때:   손잡이는 허리 뒤쪽 위로(앞), 칼집은 등 뒤로 비스듬히 빠진다(뒤).
 #   위를 볼 때:   등허리에 비스듬히 찬 칼이 통째로 보인다(앞).
 WORN = {
-    0: dict(o=(40, 57), d=(1, 0.9), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (-1, 0), (1, 0), (0, 0)]),
-    2: dict(o=(24, 57), d=(-1, 0.6), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (2, 0), (1, 0), (1, 0)]),
-    3: dict(o=(28, 57), d=(-0.5, 1), L=13, hilt='front', sheath='front', walk=[(0, 0), (-1, 0), (0, 0), (-1, 0), (0, 0)]),
+    0: dict(o=(56, 57), d=(1, 0.9), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (-1, 0), (1, 0), (0, 0)]),
+    2: dict(o=(40, 57), d=(-1, 0.6), L=14, hilt='front', sheath='back', walk=[(0, 0), (2, 0), (2, 0), (1, 0), (1, 0)]),
+    3: dict(o=(44, 57), d=(-0.5, 1), L=13, hilt='front', sheath='front', walk=[(0, 0), (-1, 0), (0, 0), (-1, 0), (0, 0)]),
 }
-# 손에 쥔 칼 (5~7 칸): (줄, 칸) → 손 가운데 (x, y: 원본 시트 좌표, 옷 레이어의 손 픽셀에서 잰 것) · 칼날 방향 · 길이 · 레이어
+# 손에 쥔 칼 (5~7 칸): (줄, 칸) → 손 가운데 (x, y: 사람 시트의 원본 좌표, 옷 레이어의 손 픽셀에서 잰 것 — 칼 시트에서는 x + PAD) · 칼날 방향 · 길이 · 레이어
 #   칼 자국(GameScene.drawSlash)은 보는 쪽 ±63° 를 쓸고 지나간다: 아래 = 오른쪽 → 왼쪽, 옆 = 위 → 아래, 위 = 왼쪽 → 오른쪽.
 #   위를 보는 줄은 칼이 몸 너머에 있어 뒤 레이어 (손이 손잡이를 덮는다). 앞 레이어의 칼은 손 픽셀 자리를 비워 주먹이 손잡이를 쥔다.
+#   칼끝은 칸 가장자리에서 1px 넘게 떨어져 있어야 한다 (check 가 바꾼 뒤의 그림으로 재고, 닿으면 멈춘다).
 HELD = {
     (0, 5): (45.5, 18.5, 0.3, -1, 21, 'front'),     # 머리 옆으로 치켜든 칼
-    (0, 6): (47, 51.5, 0.25, 1, 19, 'front'),       # 앞(아래)으로 내리친 칼
+    (0, 6): (47, 51.5, 0.25, 1, 18, 'front'),       # 앞(아래)으로 내리친 칼
     (0, 7): (47, 52, -1, 0.6, 21, 'front'),         # 몸 앞을 가로질러 왼쪽으로 흘린 칼
     (2, 5): (46, 18, 0.15, -1, 21, 'front'),        # 머리 위로 든 칼
-    (2, 6): (59.5, 36, 0.1, -1, 21, 'front'),       # 뻗은 팔 끝에 세운 칼 (손이 칸 오른쪽 끝이라 앞으로는 못 뻗는다)
-    (2, 7): (48.5, 52.5, 1, 0.9, 19, 'front'),      # 앞 아래로 흘린 칼
+    (2, 6): (59.5, 37, 1, 0.3, 18, 'front'),        # 뻗은 팔 끝에서 앞으로 겨눈 칼 (칼 자국의 한가운데 — 손이 칸 끝 가까이라 조금 짧다)
+    (2, 7): (48.5, 52.5, 1, 0.75, 21, 'front'),     # 앞 아래로 흘린 칼
     (3, 5): (17, 18, -0.3, -1, 21, 'back'),         # 왼쪽 위로 든 칼
     (3, 6): (54, 21, 0.1, -1, 21, 'back'),          # 오른쪽 위로 넘어간 칼
-    (3, 7): (47.5, 53.5, 1, -0.85, 19, 'back'),     # 오른쪽 앞으로 흘린 칼
+    (3, 7): (47.5, 53.5, 1, -0.5, 21, 'back'),      # 오른쪽 앞으로 흘린 칼
 }
 
 
@@ -196,8 +216,16 @@ def load(name):
     return np.array(Image.open(CHAR / f'{name}.png').convert('RGBA'))
 
 
-def frame(sheet, row, col):
-    return sheet[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW]
+def frame(sheet, row, col, w=FW):
+    return sheet[row * FH:(row + 1) * FH, col * w:(col + 1) * w]
+
+
+def widen(sheet):
+    """사람 레이어 시트(64 폭 칸) → 넓은 칸 시트 (load.ts 의 widen: 칸마다 가운데에)"""
+    out = np.zeros((sheet.shape[0], FW * COLS, 4), dtype=np.uint8)
+    for c in range(COLS):
+        out[:, c * FW + PAD:c * FW + PAD + FILE_W] = sheet[:, c * FILE_W:(c + 1) * FILE_W]
+    return out
 
 
 def skin_mask(px):
@@ -218,13 +246,13 @@ def hand_hole(outfits, row, col, hx_, hy, reach=5.5):
 def chins_of(face):
     """칸마다 턱 높이 (얼굴 레이어의 아래 끝 + 1). 위를 보는 줄은 얼굴이 없어 아래를 보는 줄의 같은 칸 값"""
     def chin(col, row):
-        ys = np.nonzero((frame(face, row, col)[..., 3] > 0).any(axis=1))[0]
+        ys = np.nonzero((frame(face, row, col, FILE_W)[..., 3] > 0).any(axis=1))[0]
         return int(ys.max()) + 1 if len(ys) else 0
     return [[chin(c, r) or chin(c, 0) or js_round(FH * 0.42) for c in range(COLS)] for r in range(ROWS)]
 
 
 def build():
-    outfits = [load(f'outfit_{i}') for i in range(4)]
+    outfits = [widen(load(f'outfit_{i}')) for i in range(4)]
     chins = chins_of(load('face_0'))
     for i in range(1, 4):                          # 얼굴 4종의 턱 높이가 같아야 칼 한 장으로 맞는다
         assert chins_of(load(f'face_{i}')) == chins, f'face_{i}: chin differs from face_0'
@@ -245,6 +273,7 @@ def build():
             put(w['hilt'], row, col, render(hilt_at(*o, *w['d']), zone))
     for (row, col), (x, y, dx, dy, length, layer) in HELD.items():
         zone = Zone(chins[row][col])
+        x += PAD
         cell = render(held_at(*zone.to(x, y), dx, dy, length), zone)
         if layer == 'front':
             cell[hand_hole(outfits, row, col, x, y)] = 0
@@ -256,23 +285,37 @@ def build():
 
 
 def chibify(sheet, chins):
-    """확인용: chibifyOne 을 그대로 흉내 낸다 (가장 가까운 픽셀로 늘이고 줄인다)"""
+    """확인용: chibifyOne 을 그대로 흉내 낸다 (가장 가까운 픽셀로 늘이고 줄인다). sheet = 넓은 칸 시트"""
     out = Image.new('RGBA', (FW * COLS, FH * ROWS), (0, 0, 0, 0))
     src = Image.fromarray(sheet)
     for r in range(ROWS):
         for c in range(COLS):
             z = Zone(chins[r][c])
             x0, y0 = c * FW, r * FH
-            cell = Image.new('RGBA', (FW, FH), (0, 0, 0, 0))
+            cell = Image.new('RGBA', (FW, FH * 2), (0, 0, 0, 0))     # 위로 넘치는 머리는 잘린다 (칸 밖)
             body = src.crop((x0, y0 + z.neck, x0 + FW, y0 + FH)).resize((FW, z.body_h), Image.NEAREST)
-            cell.alpha_composite(body, (0, z.by))
-            head = src.crop((x0, y0, x0 + FW, y0 + z.neck)).resize((z.head_w, z.head_h), Image.NEAREST)
-            wide = Image.new('RGBA', (z.head_w, FH * 2), (0, 0, 0, 0))
-            wide.alpha_composite(head, (0, FH + z.hy0))
-            off = int(-z.hx0)
-            cell.alpha_composite(wide.crop((off, FH, off + FW, FH * 2)))
-            out.alpha_composite(cell, (x0, y0))
+            cell.alpha_composite(body, (0, FH + z.by))
+            head = src.crop((x0 + PAD, y0, x0 + PAD + FILE_W, y0 + z.neck)).resize((z.head_w, z.head_h), Image.NEAREST)
+            cell.alpha_composite(head, (int(z.hx0), FH + z.hy0))
+            out.alpha_composite(cell.crop((0, FH, FW, FH * 2)), (x0, y0))
     return out
+
+
+def check(front, back, chins):
+    """바꾼 뒤의 칼이 칸 가장자리 1px 안쪽에 들어오는지 잰다 (칸마다 칼의 범위를 돌려준다). 닿으면 멈춘다."""
+    rows = []
+    for name, sheet in (('sword', front), ('swordBack', back)):
+        after = np.array(chibify(sheet, chins))
+        for r in range(ROWS):
+            for c in range(COLS):
+                a = frame(after, r, c)[..., 3] > 0
+                if not a.any():
+                    continue
+                ys, xs = np.nonzero(a)
+                box = (int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max()))
+                rows.append((name, r, c, box))
+                assert box[0] >= 1 and box[1] <= FW - 2 and box[2] >= 1 and box[3] <= FH - 2, f'{name} row {r} col {c}: touches the cell edge {box}'
+    return rows
 
 
 def preview(folder, front, back):
@@ -282,7 +325,7 @@ def preview(folder, front, back):
     for sex, outfit, hair, face in looks:
         f = load(f'face_{face}')
         chins = chins_of(f)
-        layers = [back, load(f'body_{sex}'), f, load(f'outfit_{outfit}'), load(f'hair_{sex}{hair}'), front]
+        layers = [back, widen(load(f'body_{sex}')), widen(f), widen(load(f'outfit_{outfit}')), widen(load(f'hair_{sex}{hair}')), front]
         im = Image.new('RGBA', (FW * COLS, FH * ROWS), (143, 204, 155, 255))
         raw = im.copy()
         for layer in layers:
@@ -294,10 +337,13 @@ def preview(folder, front, back):
 
 def main():
     front, back = build()
+    boxes = check(front, back, chins_of(load('face_0')))
     for sex in 'mf':
         Image.fromarray(front).save(CHAR / f'sword_{sex}.png')
         Image.fromarray(back).save(CHAR / f'swordBack_{sex}.png')
     print('sword_m/f.png, swordBack_m/f.png', front.shape[1], 'x', front.shape[0])
+    for name, r, c, (x0, x1, y0, y1) in boxes:
+        print(f'  {name:9} row {r} col {c}: x {x0:2}~{x1:2} y {y0:2}~{y1:2}  margin L{x0} R{FW - 1 - x1} T{y0} B{FH - 1 - y1}')
     if len(sys.argv) > 1:
         preview(Path(sys.argv[1]), front, back)
         print('preview:', sys.argv[1])
