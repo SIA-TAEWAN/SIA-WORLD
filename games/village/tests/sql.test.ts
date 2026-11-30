@@ -13,7 +13,7 @@ import { AFF_BONUS, AFF_NEED, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON
  * 자원·시간·경험치는 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
@@ -207,7 +207,7 @@ describe('SQL의 권한 규칙', () => {
   /** 화면이 부르는 함수 (전부) */
   const OPEN = [
     'village_admin_set_state', 'village_assign', 'village_build', 'village_claim_goal', 'village_craft', 'village_daily_claim', 'village_expand', 'village_feast', 'village_harvest', 'village_monuments', 'village_move', 'village_place',
-    'village_praise', 'village_praise_inbox', 'village_praise_seen', 'village_rename', 'village_request_done', 'village_request_skip', 'village_sell', 'village_state', 'village_store', 'village_upgrade', 'village_visit',
+    'village_praise', 'village_praise_inbox', 'village_praise_seen', 'village_rename', 'village_request_done', 'village_request_skip', 'village_sell', 'village_state', 'village_store', 'village_turn', 'village_upgrade', 'village_visit',
   ];
 
   /** 읽기만 하는 함수 (구경 · 기념물 조건 보기) */

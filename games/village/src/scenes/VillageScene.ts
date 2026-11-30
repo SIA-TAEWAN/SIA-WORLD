@@ -4,7 +4,7 @@ import { BUILDING, recipeOf, upgradable, type BuildingType } from '../data/build
 import type { ResidentId } from '../data/residents';
 import { feasting, isFull, landRect, pavilionRange, placeError, ratePct, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
-import { ART_FILES, BUBBLE, CELL, GLOWS, bubbleKey, makeTextures, pickNature, texKey, texSize } from './art';
+import { ART_FILES, BUBBLE, CELL, GLOWS, bubbleKey, makeTextures, pickNature, texKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
 /**
@@ -466,7 +466,7 @@ export class VillageScene extends Phaser.Scene {
     this.place = { type, movingId, x, y, ok: false };
     const d = BUILDING[type];
     const sz = texSize(d.w, d.h);
-    this.ghostImg.setTexture(texKey(type, lookOf(moving?.level ?? 1))).setDisplaySize(sz.w, sz.h).setPosition(0, d.h * CELL);
+    this.ghostImg.setTexture(viewKey(type, lookOf(moving?.level ?? 1), moving?.dir)).setDisplaySize(sz.w, sz.h).setPosition(0, d.h * CELL);
     this.ghost.setVisible(true);
     this.gridHint.setVisible(true);
     if (movingId) this.views.get(movingId)?.box.setAlpha(0.25);
@@ -625,7 +625,7 @@ export class VillageScene extends Phaser.Scene {
 
   private syncView(b: Building) {
     const d = BUILDING[b.type];
-    const sig = `${b.type}|${b.level}|${b.x}|${b.y}|${b.state}`;
+    const sig = `${b.type}|${b.level}|${b.x}|${b.y}|${b.state}|${b.dir ?? 0}`;
     let v = this.views.get(b.id);
     if (!v) {
       const img = this.add.image(0, d.h * CELL, texKey(b.type, 1)).setOrigin(0, 1);
@@ -645,7 +645,7 @@ export class VillageScene extends Phaser.Scene {
     if (v.sig === sig) return;
     v.sig = sig;
     const sz = texSize(d.w, d.h);
-    v.img.setTexture(b.state === 'building' ? `site-${d.w}` : texKey(b.type, lookOf(b.level))).setDisplaySize(sz.w, sz.h);
+    v.img.setTexture(b.state === 'building' ? `site-${d.w}` : viewKey(b.type, lookOf(b.level), b.dir)).setDisplaySize(sz.w, sz.h);
     // 길은 바닥에 깔린다 (다른 것보다 늘 아래)
     v.box.setPosition(b.x * CELL, b.y * CELL).setDepth(d.kind === 'road' ? 1 + b.y : (b.y + d.h) * CELL);
     v.bubble.setPosition((b.x + d.w / 2) * CELL, b.y * CELL + 18).setDepth(40000 + b.y);
