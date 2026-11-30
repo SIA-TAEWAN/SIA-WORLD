@@ -8,7 +8,7 @@ import { BEHAVIORS, BLOCKED, CAT_NEED, CONST, EXCHANGES, FOODS, FURNITURE, LOVE_
  * 상태 계산은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['123_nyang.sql'];
+export const FILES = ['123_nyang.sql', '126_nyang_admin.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const sql = FILES.map(read).join('\n');
 
@@ -118,7 +118,8 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
   });
 
   it('보안: 화면이 부르는 함수만 authenticated 에 열고, 나머지는 막는다', () => {
-    const fns = [...sql.matchAll(/create or replace function public\.(\w+)\(([^)]*)\)/g)].map((m) => m[1]);
+    // 뒤 파일이 다시 정의한 함수(126 nyang_state)는 한 번만
+    const fns = [...new Set([...sql.matchAll(/create or replace function public\.(\w+)\(([^)]*)\)/g)].map((m) => m[1]))];
     const pub = fns.filter((f) => f.startsWith('nyang_'));
     expect(pub.sort()).toEqual([
       'nyang_adopt', 'nyang_brush', 'nyang_buy', 'nyang_churu', 'nyang_clean', 'nyang_cure', 'nyang_exchange', 'nyang_expand_pots', 'nyang_feed', 'nyang_gift',
