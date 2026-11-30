@@ -4,11 +4,14 @@ import * as E from '../game/engine.js';
 import * as SPR from '../game/spirits.js';
 import * as PangScene from './scene.js';
 import LEVELS from '../data/levels.json';
-import { COLOR, PANG, css } from '../theme.js';
+import { COLOR, css } from '../theme.js';
+import { theme } from './themes.js';
+import { openThemes } from './theme-shop.js';
 
 // ---------- 색 (공통 토큰: shared/theme.js 의 PANG · COLOR) ----------
-/** 보드: 밤하늘 바닥 · 칸 두 가지 (theme.css 의 --pang-board · --pang-cell · --pang-cell-alt) */
-const BOARD = { bg: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt) };
+// 보드 바닥 · 칸은 지금 테마(themes.js — 기본은 theme.css 의 --pang-board · --pang-cell · --pang-cell-alt)
+/** 판 위 정령 크기 (칸 50 기준 그림을 이만큼 크게) */
+const SPIRIT_SCALE = 1.08;
 /** 글자·별·외곽선 (DESIGN.md 공통 색) */
 const INK = css(COLOR.outline);
 const GOLD = css(COLOR.primary);
@@ -124,6 +127,7 @@ function renderMap() {
 $('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
 $('worldLink').href = worldHome();
 $('soundBtn').onclick = openSound;
+$('themeBtn').onclick = () => { sfx('click'); void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { if (Number.isFinite(n)) siaCoins = n; if (!G) renderMap(); } }); };
 $('rankBtn').onclick = async () => { sfx('click'); if (!(await openRanking())) toast('랭킹을 불러오지 못했어요'); };
 function toast(msg, ms) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');
@@ -169,10 +173,10 @@ function drawGoalIcon(x, g, T) {
   const W = 34;
   x.clearRect(0, 0, W, W);
   x.save(); x.translate(W / 2, W / 2);
-  if (g.t === 'collect') { x.fillStyle = BOARD.bg; rr(x, -16, -16, 32, 32, 9); x.fill(); x.scale(0.62, 0.62); SPR.draw(x, g.k, T, null); }
-  else if (g.t === 'ice') { x.fillStyle = BOARD.bg; rr(x, -16, -16, 32, 32, 9); x.fill(); drawIce(x, 30, 2); }
+  if (g.t === 'collect') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); x.scale(0.62, 0.62); SPR.draw(x, g.k, T, null); }
+  else if (g.t === 'ice') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawIce(x, 30, 2); }
   else if (g.t === 'box') drawBox(x, 32, 1);
-  else if (g.t === 'vine') { x.fillStyle = BOARD.bg; rr(x, -16, -16, 32, 32, 9); x.fill(); drawVine(x, 30); }
+  else if (g.t === 'vine') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawVine(x, 30); }
   else { x.scale(1.3, 1.3); x.fillStyle = GOLD; x.strokeStyle = INK; x.lineWidth = 1.6; x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4.5 : 11; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); x.stroke(); }
   x.restore();
 }
@@ -619,11 +623,11 @@ function drawBoard(T) {
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.clearRect(0, 0, BW, BH);
   if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= 0.86; } else shake = 0;
+  const th = theme();
   for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
     const e = G.cells[r][c];
     if (e.hole) continue;
-    x.fillStyle = (r + c) % 2 ? BOARD.cell : BOARD.cellAlt;
-    rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
+    th.cell(x, c * S, r * S, S, (r + c) % 2 === 1, T, r, c);
     if (e.ice) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawIce(x, S, e.ice); x.restore(); }
   }
   // hint
@@ -639,7 +643,7 @@ function drawBoard(T) {
   }
   if (sel) { x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 3; rr(x, sel[1] * S + 2, sel[0] * S + 2, S - 4, S - 4, S * 0.18); x.stroke(); }
   x.save(); x.beginPath(); x.rect(0, 0, BW, BH); x.clip();
-  const sc = S / 50;
+  const sc = S / 50 * SPIRIT_SCALE;
   for (const [id, sp] of sprites) {
     const tg = TG.get(id); if (!tg) continue;
     const t = tg[2];
@@ -657,6 +661,7 @@ function drawBoard(T) {
     }
     x.save(); x.translate(X, Y + (1 - sy) * S * 0.3); x.scale(s, s * sy);
     SPR.draw(x, t.sp === 'orb' ? 'orb' : t.k, T + (id % 17) * 0.37, t.sp === 'line' ? 'line' : null);
+    if (th.hat && t.sp !== 'orb') th.hat(x);
     x.restore();
   }
   x.restore();
@@ -665,6 +670,7 @@ function drawBoard(T) {
     if (e.box) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawBox(x, S, e.box); x.restore(); }
     if (e.vine && e.t) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawVine(x, S); x.restore(); }
   }
+  th.over?.(x, BW, BH, T);
   // dying sprites
   dying = dying.filter(d => d.t < 1);
   for (const d of dying) { d.t += 0.09; x.save(); x.globalAlpha = Math.max(0, 1 - d.t); x.translate(d.x, d.y); const s = sc * (1 + d.t * 0.7); x.scale(s, s); SPR.draw(x, d.sp === 'orb' ? 'orb' : d.k, T, null); x.restore(); }

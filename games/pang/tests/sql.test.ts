@@ -41,3 +41,19 @@ describe('119: pang_start 재시도 · 랭킹에서 관리자 빼기', () => {
     expect(t).toContain('grant select on public.pang_ranking to anon, authenticated;');
   });
 });
+
+describe('테마 (130)', () => {
+  const t = lf(readFileSync(new URL('../../../supabase/migrations/130_pang_themes.sql', import.meta.url), 'utf8'));
+  it('테마 목록 · 값이 theme-data.js 와 같다', async () => {
+    const { THEME_IDS, THEME_PRICE } = await import('../src/ui/theme-data.js');
+    const ids = t.match(/_pang_theme_ids\(\)[\s\S]*?array\[(.*?)\]/)![1].match(/'(\w+)'/g)!.map(s => s.slice(1, -1));
+    expect(ids).toEqual([...THEME_IDS]);
+    expect(Number(t.match(/_pang_theme_price\(\)[\s\S]*?select (\d+)/)![1])).toBe(THEME_PRICE);
+  });
+  it('기기에서 부르는 함수만 열고 표는 막는다', () => {
+    for (const f of ['pang_themes()', 'pang_buy_theme(text)', 'pang_set_theme(text)']) expect(t).toContain(`grant execute on function public.${f} to authenticated`);
+    for (const tb of ['pang_owned_themes', 'pang_theme_pick']) expect(t).toContain(`revoke all on public.${tb} from anon, authenticated`);
+    expect(t).not.toMatch(/grant (select|insert|update|delete)/);
+    expect(t).toContain("_spend_sia_coin(me, price, 'pang', 'theme:' || p_theme)");
+  });
+});
