@@ -15,6 +15,7 @@ import { COLOR, css } from '../theme';
 import { bubble, emoteChips, emoteHub, primaryPress, wireChips } from './emote';
 import { sfx } from './sfx';
 import { music } from './music';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 declare global {
   interface Window {
@@ -431,6 +432,7 @@ export function showMatch(setup: MatchSetup) {
       render: { antialias: true, powerPreference: 'high-performance' },
       scene: [],
     });
+    fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
     const data: SceneData = { match, bg: setup.bg, zoom: (w * DPR) / COURT_W, sfx: (name, opts) => sfx(name, opts), onFrame: frame };
     game.scene.add('court', CourtScene, true, data);
     let last = w;

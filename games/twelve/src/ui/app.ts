@@ -55,6 +55,7 @@ import { groundOf, hasArt } from '../scenes/art';
 import { COLOR, css } from '../theme';
 import { createControls, type Controls } from './controls';
 import { IC, icon, itemIcon } from './icons';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /**
  * 메인 → 십이지 지도 → 지형(쉼터 + 맵 8개) → 맵(전투) → 결과 (PRD '화면 구성').
@@ -1074,6 +1075,7 @@ function playRun(run: RunState, o: PlayOpts) {
     scene: [],
     banner: false,
   });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   if (typeof ResizeObserver !== 'undefined') {
     // refresh() 만 부르면 안 된다: 그 안의 가운데 맞추기가 새 자리 크기를 읽어 가 버려서(옛 크기로 그린 채), 그 뒤로는 Phaser 가 '바뀐 것 없음'으로 본다.
     // 자리 크기를 먼저 읽히고 나서 맞춘다 (느린 기기에서 그림판이 화면보다 작게 굳던 문제)

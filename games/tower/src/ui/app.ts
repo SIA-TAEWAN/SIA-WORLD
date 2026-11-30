@@ -16,6 +16,7 @@ import { COLOR } from '../theme';
 import { createControls, potionSvg, type Controls } from './controls';
 import { lookLayers, makePreview, stillImage } from './preview';
 import { music, type BgmScene } from './music';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 interface Ctx {
   api: TowerApi;
@@ -460,6 +461,7 @@ async function play() {
     banner: false,
     scene: [],
   });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   if (LOCAL_MODE) (window as unknown as { __towerGame?: Phaser.Game }).__towerGame = game;
   // 화면을 돌리거나 창 크기가 바뀌면 그림판을 다시 맞춘다 (Phaser 가 창 크기 바뀜을 놓칠 때가 있다 — 시아열두길과 같은 방법)
   if (typeof ResizeObserver !== 'undefined') {

@@ -30,6 +30,7 @@ import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { GameScene, H, W } from '../scenes/GameScene';
 import { TABLE } from '../theme';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /**
  * 메뉴·지역 지도·강화·게임 화면·결과 (PRD 10장).
@@ -836,6 +837,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
     scene: [],
     banner: false,
   });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   const finish = async (s: RunState) => {
     if (sent) return null;
     sent = true;

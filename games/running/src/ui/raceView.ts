@@ -13,6 +13,7 @@ import { DPR } from './dpr';
 import { COLOR, css } from '../theme';
 import { sfx } from './sfx';
 import { music } from './music';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /** 배경음을 보스 곡(마지막 직선)으로 바꾸는 지점: 트랙 길이의 이 비율 */
 const FINAL_STRETCH = 0.7;
@@ -281,6 +282,7 @@ export function showRace(start: SoloStart) {
       render: { antialias: true, powerPreference: 'high-performance' },
       scene: [],
     });
+    fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
     game.scene.add('race', RaceScene, true, data());
     let last = `${w}x${h}`;
     let timer: ReturnType<typeof setTimeout> | null = null;

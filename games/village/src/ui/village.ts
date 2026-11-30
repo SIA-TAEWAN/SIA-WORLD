@@ -20,6 +20,7 @@ import { DPR } from './dpr';
 import { MATGO, css } from '../theme';
 import { icon, menuIcon } from './icons';
 import { bonusOf, claimable, requestsPanel, residentsPanel, workersBox } from './people';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /** 길잡이 캐릭터: 첫 주민 찍찍이 (DESIGN.md: 어느 화면이든 캐릭터가 하나 이상) */
 const GUIDE = 'rat';
@@ -1335,21 +1336,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       render: { antialias: true },
       scene: [],
     });
+    fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
     const data: SceneData = { hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull };
     game.scene.add('village', VillageScene, true, data);
-    // 아이폰: HTML 단추(HUD · 창)를 누르는 사이 단추가 다시 그려지면 그 손가락의 touchend 가 창(window)까지 오지 않아
-    //   Phaser 손가락이 눌린 채로 남는다 → 다음 손가락부터 두 손가락(확대)으로 보거나, 손가락 칸이 다 차서 아무것도 안 눌렸다.
-    //   새 손가락이 닿을 때마다(그 순간 화면에 있는 손가락 목록 = e.touches) 목록에 없는 Phaser 손가락을 놓아 준다.
-    const prune = (e: TouchEvent) => {
-      if (!game) return;
-      const live = new Set(Array.from(e.touches, (t) => t.identifier));
-      const ps = game.input.pointers;
-      for (let i = 1; i < ps.length; i++) {
-        const q = ps[i];
-        if (q.active && !live.has(q.identifier)) Object.assign(q, { active: false, isDown: false, buttons: 0, primaryDown: false });
-      }
-    };
-    window.addEventListener('touchstart', prune, { capture: true, passive: true });
     game.events.once('poststep', () => {
       scene = game!.scene.getScene('village') as VillageScene;
       if (window.__village) Object.assign(window.__village, { scene, game });

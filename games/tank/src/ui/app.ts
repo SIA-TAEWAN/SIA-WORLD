@@ -6,6 +6,7 @@ import { load } from './storage';
 import { music } from './music';
 import { sfx } from './sfx';
 import { DPR } from './dpr';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /** 게임 캔버스 크기 맞추기 (게임 중에만) */
 let onResize: (() => void) | null = null;
@@ -129,6 +130,7 @@ export function launchGame(cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
         input: { keyboard: false },
         banner: false,
       });
+      fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
       g.scene.add('game', GameScene, true, { ...cfg, touch, hudParent: hudEl });
       game = g;
       // 창 크기가 바뀌면 캔버스도 (기기 픽셀 기준으로) 맞춘다
