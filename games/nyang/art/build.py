@@ -35,6 +35,10 @@ for i in range(8):
     a = world['assets'][f'churu/lick-{i}']
     # 8칸이 모두 같은 자리에 서 있도록 0번 칸의 발 기준점을 같이 쓴다 (칸마다 1px 씩 흔들리지 않게)
     items.append((f'lick-{i}', SC / a['file'], world['assets']['churu/lick-0']['foot'], a['scale'], 'feet'))
+# 걷기 8칸 (SpriteCook 애니메이션): 츄르 핥기처럼 a0 의 발 기준점을 8칸 모두에 (칸마다 흔들리지 않게)
+wa = meta['walk_anim']
+for i, fr in enumerate(wa['frames']):
+    items.append((f'walk-a{i}', SRC / fr['file'], wa['foot'], wa['scale'], 'feet'))
 rows = []
 for name, path, foot, scale, anchor in items:
     im = Image.open(path).convert('RGBA')

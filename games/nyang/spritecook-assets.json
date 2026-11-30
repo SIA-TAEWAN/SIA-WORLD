@@ -121,6 +121,10 @@
   {
    "asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
    "label": "물건 시트 c: 물 주전자 · 똥 봉투 · 머그컵 · 선물 상자 · 엽전 주머니 (물병은 안 씀) → public/art/world/objects-*.webp"
+  },
+  {
+   "asset_id": "0411434d-defe-4423-95c5-9f27c5762a46",
+   "label": "걷기 8칸 애니메이션 (walk-1 원본) → public/art/cat/walk-a0~7.png (walk-3·4 는 안 씀)"
   }
  ]
 }
