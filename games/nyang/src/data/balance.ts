@@ -121,6 +121,9 @@ export const CONST = {
   wall_rows: 2,
   /** 앨범에 둘 수 있는 사진 수 (지우면 다시 찍을 수 있다) */
   album_max: 60,
+
+  // ---- 다락방 (두 번째 방): 첫 고양이(1번 자리)의 친밀도가 이 단계 이상이면 열린다 · 다락방 가구도 이때부터 산다 ----
+  attic_need: 7,
 } as const;
 export type ConstName = keyof typeof CONST;
 
@@ -311,7 +314,7 @@ export interface Furniture {
   kind: 'floor' | 'wall';
   w: number;
   h: number;
-  use: 'desk' | 'bed' | 'box' | 'vase' | 'scratch' | 'hide' | 'tower' | 'lamp' | 'rug' | 'shelf';
+  use: 'desk' | 'bed' | 'box' | 'vase' | 'scratch' | 'hide' | 'tower' | 'lamp' | 'rug' | 'shelf' | 'wheel' | 'watch';
 }
 export const FURNITURE: Furniture[] = [
   { id: 'desk', kind: 'floor', w: 2, h: 1, use: 'desk' },
@@ -326,6 +329,19 @@ export const FURNITURE: Furniture[] = [
   { id: 'fish_pillow', kind: 'floor', w: 1, h: 1, use: 'bed' },
   { id: 'yarn_basket', kind: 'floor', w: 1, h: 1, use: 'bed' },
   { id: 'zodiac_shelf', kind: 'wall', w: 2, h: 1, use: 'shelf' },
+  // 다락방 가구 (첫 고양이 친밀도 attic_need 단계부터 상점에서 산다 — 거실 · 다락방 어디에나 놓는다)
+  { id: 'hammock', kind: 'floor', w: 2, h: 1, use: 'bed' },
+  { id: 'cat_wheel', kind: 'floor', w: 2, h: 1, use: 'wheel' },
+  { id: 'sofa', kind: 'floor', w: 2, h: 1, use: 'bed' },
+  { id: 'trunk', kind: 'floor', w: 2, h: 1, use: 'box' },
+  { id: 'fish_bowl', kind: 'floor', w: 1, h: 1, use: 'watch' },
+  { id: 'rocking_chair', kind: 'floor', w: 1, h: 1, use: 'bed' },
+  { id: 'cat_steps', kind: 'wall', w: 2, h: 1, use: 'shelf' },
+  { id: 'star_lights', kind: 'wall', w: 2, h: 1, use: 'shelf' },
+  { id: 'book_lamp', kind: 'floor', w: 1, h: 1, use: 'lamp' },
+  { id: 'plant_stand', kind: 'floor', w: 1, h: 1, use: 'shelf' },
+  { id: 'knit_rug', kind: 'floor', w: 2, h: 1, use: 'rug' },
+  { id: 'blanket_nest', kind: 'floor', w: 1, h: 1, use: 'bed' },
 ];
 export const FURNITURE_OF: Record<string, Furniture> = Object.fromEntries(FURNITURE.map((f) => [f.id, f]));
 /** 처음부터 가진 가구 (상점에서 팔지 않는다). 상자(box)는 장난감 'toy:box' 가 있으면 놓을 수 있다 */
@@ -338,6 +354,14 @@ export const BLOCKED: readonly string[] = [
   'f0_2', 'f1_2', 'f2_2', 'f0_3', 'f1_3', 'f2_3', 'f4_0', 'f5_0',
   ...[2, 3, 4, 5, 6, 7].flatMap((x) => [`w${x}_0`, `w${x}_1`]),
 ];
+/**
+ * 다락방 (두 번째 방): 배치는 거실과 따로 (nyang_profiles.attic = { items }), 벽지 · 바닥 · 창문 꾸미기는 없다.
+ * 같은 가구는 한 방에만 — 한쪽 방에 놓으면 다른 방 배치에서 저절로 빠진다. 밥그릇 · 물그릇 · 화장실은 거실에만 있어 바닥 칸은 모두 비어 있다.
+ * 막힌 칸은 벽의 가운데 창 · 오른쪽 지붕창(벽 격자 3 ~ 6 열의 윗줄 — 방 화면의 가로세로 비가 달라도 창이 이 안에 든다).
+ */
+export const ATTIC_BLOCKED: readonly string[] = ['w3_0', 'w4_0', 'w5_0', 'w6_0'];
+/** 다락방이 열린 뒤에만 상점에 보이고 살 수 있는 가구 */
+export const ATTIC_FURNITURE = ['hammock', 'cat_wheel', 'sofa', 'trunk', 'fish_bowl', 'rocking_chair', 'cat_steps', 'star_lights', 'book_lamp', 'plant_stand', 'knit_rug', 'blanket_nest'] as const;
 /** 꾸미기를 한 번도 저장하지 않았을 때의 배치 (가지고 있는 것만 보인다) */
 export const DEFAULT_ITEMS: { id: string; x: number; y: number }[] = [
   { id: 'desk', x: 0, y: 0 },
@@ -381,6 +405,8 @@ export const FURNITURE_NAME: Record<string, string> = {
   paw_rug: '발바닥 러그', fish_pillow: '생선 쿠션', yarn_basket: '털실 바구니',
   cat_tower: '캣타워', hideaway: '숨숨집', donut_cushion: '도넛 방석', scratcher: '스크래처', desk: '책상', cushion: '방석', vase: '꽃병',
   zodiac_shelf: '십이지 인형 선반', moon_lamp: '보름달 등',
+  hammock: '해먹 침대', cat_wheel: '캣휠', sofa: '2인 소파', trunk: '열린 트렁크', fish_bowl: '어항 받침대', rocking_chair: '흔들의자',
+  cat_steps: '벽 캣워크 계단', star_lights: '별 꼬마전구', book_lamp: '책 더미 스탠드', plant_stand: '계단 화분대', knit_rug: '니트 러그', blanket_nest: '담요 둥지',
 };
 /** 선물로 오는 장난감 (가지고 있지 않은 것 중에서) */
 export const PRESENT_TOYS = ['laser', 'ball', 'box'] as const;
@@ -433,6 +459,9 @@ export const BEHAVIORS: Behavior[] = [
   { id: 'groom', name: '서로 그루밍', level: 1, pose: 'lick2' },
   { id: 'cuddle', name: '꼭 붙어 자기', level: 1, pose: 'sleep' },
   { id: 'chase', name: '잡기 놀이', level: 1, pose: 'jump' },
+  // 다락방 가구 쓰기
+  { id: 'wheel', name: '캣휠 달리기', level: 1, pose: 'walk2' },
+  { id: 'fish', name: '어항 구경', level: 1, pose: 'sit' },
 ];
 export const BEHAVIOR: Record<string, Behavior> = Object.fromEntries(BEHAVIORS.map((b) => [b.id, b]));
 
@@ -451,6 +480,8 @@ export const SQL_IDS: Record<string, readonly string[]> = {
   base_styles: BASE_STYLES,
   blocked: BLOCKED,
   vase_flowers: VASE_FLOWERS,
+  attic_blocked: ATTIC_BLOCKED,
+  attic_furniture: ATTIC_FURNITURE,
 };
 
 // ---------- 4단계: 베란다 정원 · 상점 ----------
@@ -522,6 +553,9 @@ export const SHOP: ShopItem[] = [
   { id: 'furniture:hideaway', tab: 'furniture', price: 200, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:cat_tower', tab: 'furniture', price: 400, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:zodiac_shelf', tab: 'furniture', price: 0, sia: 60, give: 1, once: 1, level: 1 },
+  // 다락방 가구: 다락방이 열린 뒤에만 (ATTIC_FURNITURE — 서버도 확인한다)
+  ...([['hammock', 300], ['cat_wheel', 500], ['sofa', 350], ['trunk', 200], ['fish_bowl', 250], ['rocking_chair', 250], ['cat_steps', 300], ['star_lights', 150],
+    ['book_lamp', 120], ['plant_stand', 150], ['knit_rug', 100], ['blanket_nest', 150]] as const).map(([id, price]): ShopItem => ({ id: `furniture:${id}`, tab: 'furniture', price, sia: 0, give: 1, once: 1, level: 1 })),
   // 5단계: 벽지 · 바닥 · 창문 (보관함 'style:<id>' = 1)
   ...STYLES.filter((x) => x.price > 0).map((x): ShopItem => ({ id: `style:${x.id}`, tab: 'style', price: x.price, sia: 0, give: 1, once: 1, level: 1 })),
 ];

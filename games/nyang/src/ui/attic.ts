@@ -1,0 +1,146 @@
+/**
+ * 다락방 (두 번째 방, 첫 고양이 친밀도 CONST.attic_need 단계): 방 화면(room.ts)에 붙는 다락방 부분만 모았다.
+ * - 무대 오른쪽 위 🪜 단추로 거실 ↔ 다락방 (잠겨 있으면 자물쇠 + "첫 고양이 친밀도 7단계에 열려요")
+ * - 다락방 벽(박공 그림 attic-wall, 양옆 판자 벽 포함)을 벽 높이에 맞춰 가운데에 두고, 오려 낸 두 창 뒤에 창밖 풍경(view-*)
+ * - 고양이들은 집사를 따라 지금 보는 방에 있다 (같은 상태). 밥그릇 · 물그릇 · 화장실은 거실에만 — 다락방에서는 CSS 로 숨기고,
+ *   돌봐야 할 때 안내 글은 "거실로 내려가" 로 바꾼다. 다락방 배치는 rules.ts 의 atticItems (꾸미기는 deco.ts 의 where: 'attic').
+ */
+import { CONST } from '../data/balance';
+import { ATTIC_GLASS, WORLD_ART, type WorldArt } from '../data/world.gen';
+import { atticItems, atticOpen, layoutItems, type NyangState, type Placed } from '../game/rules';
+import { bgLayer } from './art';
+import { buzz, sfx, toast } from './common';
+import type { CatView } from './ctx';
+
+export type Place = 'living' | 'attic';
+
+/** 다락방 가구 그림 · 방 너비에 대한 그림 너비 (deco.ts 의 ART 에 더한다) */
+export const ATTIC_ART: Record<string, { art: WorldArt; svg: string; w: number }> = {
+  // 미리보기에서 방 너비 480 기준으로 정한 크기 · 트렁크는 뚜껑이 열려 세로로 길어 조금 줄였다 (벽 가구는 벽 격자 칸에 맞춘다)
+  hammock: { art: 'furniture-hammock', svg: '🛏️', w: 0.29 },
+  cat_wheel: { art: 'furniture-cat-wheel', svg: '🎡', w: 0.36 },
+  sofa: { art: 'furniture-sofa', svg: '🛋️', w: 0.31 },
+  trunk: { art: 'furniture-trunk', svg: '🧳', w: 0.21 },
+  fish_bowl: { art: 'furniture-fish-bowl', svg: '🐠', w: 0.14 },
+  rocking_chair: { art: 'furniture-rocking-chair', svg: '🪑', w: 0.18 },
+  cat_steps: { art: 'furniture-cat-steps', svg: '🪜', w: 0.24 },
+  star_lights: { art: 'furniture-star-lights', svg: '⭐', w: 0.24 },
+  book_lamp: { art: 'furniture-book-lamp', svg: '📚', w: 0.14 },
+  plant_stand: { art: 'furniture-plant-stand', svg: '🪴', w: 0.17 },
+  knit_rug: { art: 'furniture-knit-rug', svg: '🧶', w: 0.31 },
+  blanket_nest: { art: 'furniture-blanket-nest', svg: '🧺', w: 0.27 },
+};
+
+/** 벽 안에 넣는 다락방 벽 층 (창밖 풍경 → 유리를 오린 벽 그림) */
+export const ATTIC_WALL_HTML = `<div class="attic-wall" id="atticWall">${ATTIC_GLASS.map(() => '<div class="attic-view"></div>').join('')}<div class="attic-wall-art" id="atticWallArt"></div></div>`;
+/** 바닥 안에 넣는 다락방 바닥 층 */
+export const ATTIC_FLOOR_HTML = '<div class="attic-floor" id="atticFloor"></div>';
+/** 무대 단추 */
+export const ATTIC_BTN_HTML = '<button class="btn stagebtn roombtn" id="roomBtn" type="button"></button>';
+
+export interface AtticHost {
+  root: HTMLElement;
+  room: HTMLElement;
+  views: CatView[];
+  state(): NyangState;
+  /** 지금 방을 옮겨도 되는지 (연출 · 꾸미기 · 베란다 · 마중 중이 아님) */
+  canSwitch(): boolean;
+  /** 연출 중이던 고양이를 놓아준다 */
+  freeCat(v: CatView): void;
+  later(fn: () => void, ms: number): void;
+  /** 방을 옮긴 뒤: 가구를 다시 만들고(force) 자리 · 그림을 다시 잡는다 */
+  redraw(): void;
+}
+
+/** 방을 옮기면 고양이들이 방 앞쪽에 모인다 (집사를 따라 올라오고 내려온다) */
+const ARRIVE = [{ x: 0.5, y: 0.86 }, { x: 0.36, y: 0.92 }, { x: 0.64, y: 0.92 }, { x: 0.24, y: 0.8 }];
+
+export function mountAttic(h: AtticHost, start: Place) {
+  let place: Place = start;
+  let switching = false;
+  let btnKey = '';
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => h.root.querySelector<T>(sel)!;
+  const btn = $('#roomBtn');
+  const viewEls = [...h.root.querySelectorAll<HTMLElement>('.attic-view')];
+  h.room.classList.toggle('attic', place === 'attic');
+  bgLayer($('#atticWallArt'), 'attic-wall');
+  bgLayer($('#atticFloor'), 'attic-floor');
+  viewEls.forEach((el, i) => {
+    const [gx, gy, gw, gh] = ATTIC_GLASS[i];
+    el.style.cssText = `left:${gx * 100}%;top:${gy * 100}%;width:${gw * 100}%;height:${gh * 100}%`;
+  });
+
+  function paint() {
+    const open = atticOpen(h.state());
+    const key = `${place}:${open}`;
+    if (key === btnKey) return;
+    btnKey = key;
+    btn.classList.toggle('locked', !open);
+    btn.setAttribute('aria-label', place === 'attic' ? '거실로 내려가기' : open ? '다락방으로 올라가기' : '다락방 (잠김)');
+    btn.innerHTML = place === 'attic'
+      ? '<span class="rb-ico">🛋️</span><small>거실</small>'
+      : `<span class="rb-ico">🪜${open ? '' : '<i class="rb-lock">🔒</i>'}</span><small>다락방</small>`;
+  }
+
+  function switchTo(to: Place) {
+    if (to === place || switching || !h.canSwitch()) return;
+    if (to === 'attic' && !atticOpen(h.state())) {
+      sfx('click', { rate: 0.7 });
+      buzz(15);
+      btn.classList.remove('nope');
+      void btn.offsetWidth;
+      btn.classList.add('nope');
+      toast(`첫 고양이 친밀도 ${CONST.attic_need}단계에 열려요`);
+      return;
+    }
+    switching = true;
+    sfx('click');
+    buzz(10);
+    h.room.classList.add('switching');
+    h.later(() => {
+      place = to;
+      h.room.classList.toggle('attic', to === 'attic');
+      // 고양이들은 집사를 따라 이 방으로 (하던 가구 연출은 놓아주고 앞쪽에 모인다)
+      h.views.forEach((v, i) => {
+        if (v.scene && v.scene !== 'social' && v.scene !== 'furn') return;
+        h.freeCat(v);
+        v.actor.pos = { ...ARRIVE[i % ARRIVE.length] };
+        v.actor.act = { kind: 'pose', pose: 'sit', until: performance.now() + 900 + i * 400 };
+      });
+      h.redraw();
+      paint();
+      h.room.classList.remove('switching');
+      switching = false;
+      if (to === 'attic' && !h.state().profile.attic.items?.length) toast('다락방이에요! 🛋️ 꾸미기로 가구를 놓아 보세요', 2600);
+    }, 220);
+  }
+  btn.addEventListener('click', () => switchTo(place === 'attic' ? 'living' : 'attic'));
+  paint();
+
+  return {
+    place: () => place,
+    switchTo,
+    paint,
+    /** 창밖 풍경 층 (room.ts 가 시간대마다 거실 창과 같이 바꾼다) */
+    viewEls,
+    /** 지금 보는 방에 놓인 가구 */
+    items: (): Placed[] => (place === 'attic' ? atticItems(h.state().profile) : layoutItems(h.state().profile)),
+    /** 벽 층 자리: 그림을 벽 높이에 맞춰 가운데 — 방이 넓으면 너비에 맞추고 위를 조금 자른다 */
+    layout(W: number, wallH: number) {
+      const [iw, ih] = WORLD_ART['attic-wall'];
+      const k = Math.max(W / iw, wallH / ih);
+      const aw = $('#atticWall');
+      aw.style.width = `${iw * k}px`;
+      aw.style.height = `${ih * k}px`;
+      aw.style.left = `${(W - iw * k) / 2}px`;
+      aw.style.top = `${wallH - ih * k}px`;
+    },
+    /** 아래 안내 글: 다락방에서 밥 · 물 · 화장실이 필요하면 거실로 내려가라고 */
+    hint(text: string, care: boolean) {
+      if (place !== 'attic' || !care) return text;
+      const i = text.indexOf(' — ');
+      return `${i > 0 ? text.slice(0, i) : text} — 🛋️ 거실로 내려가 돌봐 줘요`;
+    },
+  };
+}
+export type Attic = ReturnType<typeof mountAttic>;

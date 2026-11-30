@@ -12,7 +12,7 @@
  */
 import {
   BEHAVIOR, CAT_NEED, CONST, EXCHANGES, FOOD, MAX_CATS, NAME_RE, PERSONALITY, PLANT, POT_MAX, POT_PRICES, POT_START, PRESENT_FURNITURE, PRESENT_SEEDS,
-  PRESENT_TOYS, SELL, SHOP_ITEM, TOYS, TREAT, BASE_FURNITURE, BASE_STYLE, BLOCKED, DEFAULT_ITEMS, FURNITURE_OF, POSE_IDS, STYLE_OF, VASE_FLOWERS,
+  PRESENT_TOYS, SELL, SHOP_ITEM, TOYS, TREAT, BASE_FURNITURE, BASE_STYLE, BLOCKED, DEFAULT_ITEMS, FURNITURE_OF, POSE_IDS, STYLE_OF, VASE_FLOWERS, ATTIC_BLOCKED, ATTIC_FURNITURE,
   isChuruId, isColorId, isFoodId, isPersonalityId, isPlantId, isToyId, isTreatId, itemKey, kstDay, loveLevel, mix,
   type ColorId, type FoodId, type PersonalityId, type PlantId, type Spot, type ToyId, SPOTS,
 } from '../data/balance';
@@ -119,6 +119,12 @@ export interface Profile {
   layout: RoomLayout;
   /** 찍은 사진 수 (사진 번호) */
   photoSeq: number;
+  /** 다락방 배치 (한 번도 꾸미지 않았으면 {}) — 열림은 atticOpen (첫 고양이 친밀도) */
+  attic: AtticLayout;
+}
+/** 다락방 배치: 가구만 (벽지 · 바닥 · 창문은 없다) */
+export interface AtticLayout {
+  items?: Placed[];
 }
 
 /** 방에 놓은 가구 하나: 격자 칸 (x, y 는 왼쪽 위 칸) */
@@ -173,7 +179,7 @@ const ceilDiv = (a: number, b: number) => Math.floor((a + b - 1) / b);
 export function newProfile(): Profile {
   return {
     coins: 0, seq: 0, visitAt: 0, bonusDay: -1, careDays: 0, siaDay: -1, siaToday: 0, siaDue: 0, siaPaid: 0, sia: 0, items: {}, furniture: [], pseq: 0,
-    pots: POT_START, buySeq: 0, layout: {}, photoSeq: 0,
+    pots: POT_START, buySeq: 0, layout: {}, photoSeq: 0, attic: {},
   };
 }
 export function newState(): NyangState {
@@ -181,7 +187,10 @@ export function newState(): NyangState {
 }
 const cloneLayout = (l: RoomLayout): RoomLayout => ({ ...l, ...(l.items ? { items: l.items.map((i) => ({ ...i })) } : {}) });
 export const cloneState = (s: NyangState): NyangState => ({
-  profile: { ...s.profile, items: { ...s.profile.items }, furniture: [...s.profile.furniture], layout: cloneLayout(s.profile.layout) },
+  profile: {
+    ...s.profile, items: { ...s.profile.items }, furniture: [...s.profile.furniture], layout: cloneLayout(s.profile.layout),
+    attic: s.profile.attic.items ? { items: s.profile.attic.items.map((i) => ({ ...i })) } : {},
+  },
   cats: s.cats.map(cloneCat),
   pots: s.pots.map((p) => ({ ...p })),
   album: s.album.map((a) => ({ ...a, mate: a.mate ? { ...a.mate } : null })),
@@ -758,6 +767,8 @@ export function buy(s0: NyangState, id: string, n: number, t: number): { state: 
   if (!it) throw new RuleError('bad item');
   if (!Number.isInteger(n) || n < 1 || n > CONST.buy_max || (it.once && n !== 1)) throw new RuleError('bad amount');
   if (topLevel(s) < it.level) throw new RuleError('locked');
+  // 다락방 가구는 다락방이 열린 뒤에만
+  if (id.startsWith('furniture:') && (ATTIC_FURNITURE as readonly string[]).includes(id.slice('furniture:'.length)) && !atticOpen(s)) throw new RuleError('locked');
   const p = s.profile;
   if (it.once && owns(p, id)) throw new RuleError('have it');
   const coins = it.price * n;
@@ -834,10 +845,18 @@ export function ownsFurniture(p: Profile, id: string): boolean {
 /** 가지고 있는 벽지 · 바닥 · 창문인지 (기본은 처음부터, 나머지는 보관함 'style:<id>') */
 export const ownsStyle = (p: Profile, id: string) => STYLE_OF[id]?.price === 0 || itemCount(p, itemKey.style(id)) > 0;
 
-/** 지금 방에 놓인 가구 (한 번도 저장하지 않았으면 기본 배치 중 가진 것) */
+/** 지금 거실에 놓인 가구 (한 번도 저장하지 않았으면 기본 배치 중 가진 것 — 다락방에 놓은 것은 빼고) */
 export function layoutItems(p: Profile): Placed[] {
   if (p.layout.items) return p.layout.items;
-  return DEFAULT_ITEMS.filter((i) => ownsFurniture(p, i.id));
+  const up = new Set((p.attic.items ?? []).map((i) => i.id));
+  return DEFAULT_ITEMS.filter((i) => ownsFurniture(p, i.id) && !up.has(i.id));
+}
+/** 지금 다락방에 놓인 가구 */
+export const atticItems = (p: Profile): Placed[] => p.attic.items ?? [];
+/** 다락방이 열렸는지: 첫 고양이(1번 자리)의 저장된 친밀도가 attic_need 단계 이상 (SQL 의 _nyang_attic_open) */
+export function atticOpen(s: NyangState): boolean {
+  const c = s.cats.find((x) => x.slot === 1);
+  return !!c && loveLevel(c.love).level >= CONST.attic_need;
 }
 /** 지금 벽지 · 바닥 · 창문 */
 export const layoutStyle = (p: Profile, kind: 'wall' | 'floor' | 'window') => p.layout[kind] ?? BASE_STYLE[kind];
@@ -853,9 +872,28 @@ export function place(s0: NyangState, layout: unknown, t: number): { state: Nyan
   const s = cloneState(s0);
   const p = s.profile;
   if (!isObj(layout)) throw new RuleError('bad layout');
-  const raw = layout.items ?? [];
+  const items = checkItems(p, layout.items, BLOCKED);
+  const out: RoomLayout = { items };
+  for (const kind of ['wall', 'floor', 'window'] as const) {
+    const v = layout[kind] ?? BASE_STYLE[kind];
+    if (typeof v !== 'string') throw new RuleError('bad layout');
+    const st = Object.prototype.hasOwnProperty.call(STYLE_OF, v) ? STYLE_OF[v] : undefined;
+    if (!st || st.kind !== kind) throw new RuleError('bad layout');
+    if (!ownsStyle(p, v)) throw new RuleError('not owned');
+    out[kind] = v;
+  }
+  if (p.layout.vase) out.vase = p.layout.vase;
+  p.layout = out;
+  // 같은 가구는 한 방에만: 거실에 놓은 것은 다락방 배치에서 뺀다
+  if (p.attic.items) p.attic.items = p.attic.items.filter((i) => !items.some((x) => x.id === i.id));
+  return { state: s };
+}
+
+/** 가구 배치 확인 (거실 · 다락방 공통): 모양 · 모르는/두 번 'bad layout' → 없는 것 'not owned' → 격자 밖 · 막힌 칸 · 겹침 'bad layout' */
+function checkItems(p: Profile, raw0: unknown, blocked: readonly string[]): Placed[] {
+  const raw = raw0 ?? [];
   if (!Array.isArray(raw) || raw.length > Object.keys(FURNITURE_OF).length) throw new RuleError('bad layout');
-  const used = new Set<string>(BLOCKED);
+  const used = new Set<string>(blocked);
   const seenIds = new Set<string>();
   const items: Placed[] = [];
   for (const it of raw) {
@@ -877,17 +915,22 @@ export function place(s0: NyangState, layout: unknown, t: number): { state: Nyan
       }
     items.push({ id: f.id, x, y });
   }
-  const out: RoomLayout = { items };
-  for (const kind of ['wall', 'floor', 'window'] as const) {
-    const v = layout[kind] ?? BASE_STYLE[kind];
-    if (typeof v !== 'string') throw new RuleError('bad layout');
-    const st = Object.prototype.hasOwnProperty.call(STYLE_OF, v) ? STYLE_OF[v] : undefined;
-    if (!st || st.kind !== kind) throw new RuleError('bad layout');
-    if (!ownsStyle(p, v)) throw new RuleError('not owned');
-    out[kind] = v;
-  }
-  if (p.layout.vase) out.vase = p.layout.vase;
-  p.layout = out;
+  return items;
+}
+
+/**
+ * 다락방 꾸미기 저장: { items } 만 (벽지 · 바닥 · 창문은 없다 — 다른 열쇠는 보지 않는다). 다락방 막힌 칸은 ATTIC_BLOCKED.
+ * 거절: 'locked'(다락방이 아직 안 열림) · 그다음 place 와 같은 'bad layout' · 'not owned'. 다락방에 놓은 것은 거실 배치에서 뺀다.
+ */
+export function placeAttic(s0: NyangState, layout: unknown, t: number): { state: NyangState } {
+  void t;
+  const s = cloneState(s0);
+  const p = s.profile;
+  if (!atticOpen(s)) throw new RuleError('locked');
+  if (!isObj(layout)) throw new RuleError('bad layout');
+  const items = checkItems(p, layout.items, ATTIC_BLOCKED);
+  p.attic = { items };
+  if (p.layout.items) p.layout.items = p.layout.items.filter((i) => !items.some((x) => x.id === i.id));
   return { state: s };
 }
 

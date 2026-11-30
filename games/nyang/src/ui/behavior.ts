@@ -5,12 +5,14 @@
  * 친밀도 단계가 오르면 새 행동이 열린다: 무릎(3) · 따라다니기(4, 바닥을 누르면) · 배 보여 주기(6) · 꾹꾹이(8) · 같이 자기(10).
  * 5단계: 놓인 가구를 실제로 쓴다 — 캣타워 꼭대기로 폴짝 · 숨숨집에 쏙(눈만 반짝) · 방석 · 쿠션 · 바구니에서 자기 · 스크래처 긁기 ·
  *   책상 위 컵 떨어뜨리기 · 꽃병 냄새. 고양이가 둘 이상이면 서로 그루밍 · 꼭 붙어 자기 · 잡기 놀이.
+ * 다락방 가구: 캣휠에서 제자리 달리기 · 어항 옆에 앉아 구경 · 해먹 · 소파 · 흔들의자 · 담요 둥지에서 자기(앉는 자리 높이만큼 올려서) ·
+ *   열린 트렁크에 쏙(상자처럼) · 계단 화분대 냄새. 밥그릇 · 물그릇 · 화장실은 거실에만 있어 다락방에서는 그 자리에서 조르기만 한다.
  * 처음 보는 행동은 ctx.saw 가 행동 도감(서버)에 남긴다. 지금 하는 행동(v.behavior)은 사진에 남는다.
  */
 import { BEHAVIOR, CONST } from '../data/balance';
 import { needs } from '../game/rules';
 import { BOWL_GAP, type Act, type Spot2 } from './cat';
-import { LICK_POSES } from './catart';
+import { LICK_POSES, walkPose } from './catart';
 import { floatAt, sfx } from './common';
 import { clamp, sleep, type CatView, type FurnView, type RoomCtx, type TimeOfDay } from './ctx';
 
@@ -82,10 +84,16 @@ export function bedSpot(ctx: RoomCtx, prefer?: FurnView): Spot2 {
   }
   return { x: b.at.x, y: b.at.y - (b.f.w > 1 ? 0.06 : 0.03) };
 }
+/** 앉는 자리가 바닥보다 높은 잠자리 (가구 그림 높이에 대한 비율) — 그만큼 고양이를 올린다 */
+const SEAT: Record<string, number> = { hammock: 0.3, sofa: 0.3, rocking_chair: 0.32, blanket_nest: 0.08 };
 /** 잠자리 가구 위에 누웠으면 가구보다 앞에 그린다 (가구 뒤에 파묻혀 보이지 않게) */
 function onBed(ctx: RoomCtx, v: CatView) {
   const p = v.actor.pos;
-  if (ctx.furnUse('bed').some((b) => Math.abs(b.at.x - p.x) < 0.1 + b.f.w / 16 && p.y < b.at.y + 0.02 && p.y > b.at.y - 0.2)) v.actor.bedLift = 60;
+  const b = ctx.furnUse('bed').find((x) => Math.abs(x.at.x - p.x) < 0.1 + x.f.w / 16 && p.y < x.at.y + 0.02 && p.y > x.at.y - 0.2);
+  if (!b) return;
+  v.actor.bedLift = 60;
+  // 해먹 · 소파 · 흔들의자: 앉는 자리 높이로 (다음 think 가 lift 를 0 으로 되돌린다)
+  if (SEAT[b.id]) v.actor.lift = b.el.getBoundingClientRect().height * SEAT[b.id];
 }
 export const LAP: Spot2 = { x: 0.5, y: 1.0 };
 /** 여러 마리가 같은 곳으로 갈 때 겹치지 않게 고양이마다 조금씩 비켜 선다 */
@@ -102,9 +110,11 @@ function spread(ctx: RoomCtx, v: CatView, p: Spot2): Spot2 {
   const step = [0, 1, -1, 2][Math.min(3, others)] * 0.08;
   return { x: clamp(p.x + step, 0.04, 0.96), y: clamp(p.y + (others % 2) * 0.03, 0, 1) };
 }
+/** 쏙 들어가는 상자 (장난감 상자 · 열린 트렁크) — 지금 방에 놓인 것 */
+export const boxFurn = (ctx: RoomCtx): FurnView | undefined => ctx.furn('box') ?? ctx.furnUse('box')[0];
 export const BOX_SPOT = (ctx: RoomCtx): Spot2 | null => {
-  const b = ctx.furn('box');
-  return b ? { x: b.at.x, y: b.at.y - 0.03 } : null;
+  const b = boxFurn(ctx);
+  return b ? { x: b.at.x, y: b.at.y - (b.id === 'trunk' ? 0.05 : 0.03) } : null;
 };
 
 function hearts(ctx: RoomCtx, v: CatView, n = 3) {
@@ -202,7 +212,7 @@ const PICKS: Pick[] = [
   },
   {
     id: 'box', w: { morning: 1, day: 2, dusk: 1, night: 0.5 },
-    ok: (ctx) => !!BOX_SPOT(ctx) && !ctx.furn('box')!.el.classList.contains('away'),
+    ok: (ctx) => !!BOX_SPOT(ctx) && !boxFurn(ctx)!.el.classList.contains('away'),
     run: (ctx, v) => {
       ctx.walkTo(v, BOX_SPOT(ctx)!, { kind: 'pose', pose: 'sit', until: 0, ms: rand(8000, 14000), face: 1 });
       onArrive(v, () => {
@@ -282,11 +292,12 @@ const PICKS: Pick[] = [
     },
   },
   {
-    // 꽃병 냄새 (꽃을 꽂아 두었을 때)
+    // 꽃병 냄새 (꽃을 꽂아 두었을 때) · 계단 화분대 냄새
     id: 'sniff', w: { morning: 1.2, day: 1, dusk: 1, night: 0.2 },
-    ok: (ctx) => !!ctx.furn('vase') && !!ctx.state().profile.layout.vase,
+    ok: (ctx) => (!!ctx.furn('vase') && !!ctx.state().profile.layout.vase) || !!ctx.furn('plant_stand'),
     run: (ctx, v) => {
-      const vs = ctx.furn('vase')!;
+      const list = [ctx.state().profile.layout.vase ? ctx.furn('vase') : undefined, ctx.furn('plant_stand')].filter((x): x is FurnView => !!x);
+      const vs = pick(list);
       const side = vs.at.x > 0.5 ? -1 : 1;
       ctx.walkTo(v, { x: vs.at.x - 0.08 * side, y: vs.at.y + 0.01 }, { kind: 'pose', pose: 'sit', until: 0, ms: 3200, face: side as 1 | -1 });
       onArrive(v, () => {
@@ -295,7 +306,67 @@ const PICKS: Pick[] = [
       });
     },
   },
+  // ---------- 다락방 가구 ----------
+  {
+    // 캣휠: 안에 올라가 제자리에서 달린다
+    id: 'wheel', w: { morning: 1.5, day: 2, dusk: 2.5, night: 0.3 },
+    ok: (ctx) => ctx.furnUse('wheel').length > 0 && !occupied(ctx, 'wheel'),
+    run: (ctx, v) => {
+      const wh = ctx.furnUse('wheel')[0];
+      ctx.walkTo(v, { x: wh.at.x, y: wh.at.y + 0.012 }, { kind: 'hold', pose: 'sit' });
+      onArrive(v, () => void runWheel(ctx, v, wh));
+    },
+  },
+  {
+    // 어항: 옆에 앉아 물고기 구경 (가끔 앞발로 톡)
+    id: 'fish', w: { morning: 1.5, day: 1.5, dusk: 1.2, night: 0.3 },
+    ok: (ctx) => ctx.furnUse('watch').length > 0,
+    run: (ctx, v) => {
+      const fb = ctx.furnUse('watch')[0];
+      const side = fb.at.x > 0.5 ? -1 : 1;
+      ctx.walkTo(v, { x: clamp(fb.at.x - 0.09 * side, 0.03, 0.97), y: fb.at.y + 0.012 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: side as 1 | -1 });
+      onArrive(v, () => {
+        begin(ctx, v, 'fish');
+        v.actor.say(pick(['뻐끔뻐끔…', '물고기다옹!', '(초롱초롱)']), 1800);
+        setTimeout(() => {
+          if (v.behavior !== 'fish' || v.actor.act.kind !== 'pose') return;
+          v.actor.act = { kind: 'pose', pose: 'pounce', until: performance.now() + 800, face: side as 1 | -1 };
+          fb.el.classList.add('tapped');
+          setTimeout(() => fb.el.classList.remove('tapped'), 700);
+        }, 3200);
+      });
+    },
+  },
 ];
+
+/** 캣휠: 휠 안 바닥으로 폴짝 → 걷기 칸을 돌려 제자리 달리기 (휠이 흔들린다) → 내려온다 */
+async function runWheel(ctx: RoomCtx, v: CatView, wh: FurnView) {
+  const k = hold(v, 'furn');
+  const a = v.actor;
+  begin(ctx, v, 'wheel');
+  const h = wh.el.getBoundingClientRect().height;
+  a.act = { kind: 'hold', pose: 'jump' };
+  await liftTo(v, h * 0.14, 260);
+  if (!mine(v, k)) return;
+  a.act = { kind: 'hold', pose: 'sit' };
+  a.facing = Math.random() < 0.5 ? 1 : -1;
+  a.bedLift = 60;
+  wh.el.classList.add('spinning');
+  const until = performance.now() + rand(5000, 9000);
+  let i = 0;
+  while (performance.now() < until && mine(v, k) && ctx.furnUse('wheel')[0] === wh) {
+    a.forcePose = walkPose(i++);
+    await sleep(65);
+  }
+  a.forcePose = null;
+  wh.el.classList.remove('spinning');
+  if (!mine(v, k)) return;
+  a.say(pick(['헥헥… 신난다옹', '한 바퀴 더!', '우다다다']), 1400);
+  a.act = { kind: 'hold', pose: 'jump' };
+  await liftTo(v, 0, 260);
+  a.bedLift = 0;
+  release(v, k);
+}
 
 /** 가구를 다른 고양이가 쓰는 중인지 */
 const occupied = (ctx: RoomCtx, behavior: string) => ctx.views.some((u) => u.scene === 'furn' && u.behavior === behavior);
@@ -496,6 +567,17 @@ export function think(ctx: RoomCtx, v: CatView, t: number) {
     a.act = { kind: 'pose', pose: 'loaf', until: t + 5000 + Math.random() * 5000 };
     return;
   }
+  if ((nd.food || nd.water || nd.litter) && ctx.place() === 'attic') {
+    // 다락방에는 그릇 · 화장실이 없다 — 그 자리에서 집사를 보고 조른다 (거실로 내려가 돌봐 준다)
+    a.facing = a.pos.x > 0.5 ? -1 : 1;
+    if (t > v.nextMeow) {
+      a.say(nd.food ? '배고파옹… (거실에)' : nd.water ? '목말라옹… (거실에)' : '화장실이…', 2200, t);
+      sfx('nyangMeow', { rate: 0.9 + Math.random() * 0.2 });
+      v.nextMeow = t + 9000;
+    }
+    a.act = { kind: 'pose', pose: 'sit', until: t + 3500 };
+    return;
+  }
   if (nd.food || nd.water || nd.litter) {
     // 자기 그릇 앞 (그릇 오른쪽에서 왼쪽을 본다) · 화장실 옆
     const bw = ctx.bowl(v.slot);
@@ -516,7 +598,7 @@ export function think(ctx: RoomCtx, v: CatView, t: number) {
   }
   if (nd.mood) {
     // 심심해서 등을 돌리고 식빵 (상자가 있으면 상자 속에서 — 상자 놀이 중이라 상자가 치워졌으면 바닥에서)
-    const bs = ctx.furn('box')?.el.classList.contains('away') ? null : BOX_SPOT(ctx);
+    const bs = boxFurn(ctx)?.el.classList.contains('away') ? null : BOX_SPOT(ctx);
     if (bs && r < 0.5) {
       if (!near(a.pos, bs, 0.03)) return ctx.walkTo(v, bs);
       a.sink = boxSink(v) * 0.7;

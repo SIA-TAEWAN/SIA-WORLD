@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BASE_FURNITURE, CAT_NEED, CHURU_IDS, FURNITURE, MAX_CATS, POT_START, PRESENT_FURNITURE, SEED_IDS, isPlantId, kstDay, loveAt, shelterKittens } from '../data/balance';
+import { ATTIC_FURNITURE, BASE_FURNITURE, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, POT_START, PRESENT_FURNITURE, SEED_IDS, isPlantId, kstDay, loveAt, shelterKittens } from '../data/balance';
 import {
-  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, newState, payLocal, pet, photo, place, plant, play,
+  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, newState, payLocal, pet, photo, place, placeAttic, plant, play,
   playStart, seen, sell, treat, vase, visit, water, waterPot,
-  type Cat, type NyangState, type Photo, type Placed, type Pot, type Present, type Profile, type RoomLayout,
+  type AtticLayout, type Cat, type NyangState, type Photo, type Placed, type Pot, type Present, type Profile, type RoomLayout,
 } from '../game/rules';
 import { worldSupabase } from './world';
 
@@ -15,10 +15,13 @@ import { worldSupabase } from './world';
  *   &toys=1  장난감 모두 (한 번) · &churu=5  츄르 맛마다 5개 더 (한 번) · &gift=1  첫 고양이가 선물을 물어 온 것처럼 (한 번)
  *   4단계: &coins=500 엽전 더 · &sia=50 시아코인 더 · &seeds=3 씨앗 종류마다 3개 더 (모두 한 번)
  *   5단계: &furn=1 가구 모두 · &cats=4 고양이를 그 수까지 바로 입양 (한 번)
+ *   다락방: &attic=1 첫 고양이를 다락방이 열리는 단계(7)까지 올리고 다락방 가구 12개를 주고, 방을 다락방에서 연다 (한 번)
  */
 const loc = typeof location === 'undefined' ? null : location;
 const params = new URLSearchParams(loc?.search ?? '');
 export const LOCAL_MODE = !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
+/** 개발용 &attic=1 (로컬 모드): 방을 다락방에서 연다 — 주소에서 지우기 전에 읽어 둔다 */
+export const DEV_ATTIC = LOCAL_MODE && params.get('attic') === '1';
 
 /** 서버가 거절한 까닭 (SQL 의 raise exception 글자 = RuleError 의 글자). 통신 문제는 Error('network') */
 export class ApiError extends Error {}
@@ -57,6 +60,8 @@ export interface NyangApi {
   treat(slot: number, kind: string): Promise<CareOut & { love: number }>;
   // 5단계: 꾸미기 · 꽃병 · 앨범
   place(layout: RoomLayout): Promise<{ state: NyangState }>;
+  /** 다락방 배치 (가구만) */
+  placeAttic(layout: AtticLayout): Promise<{ state: NyangState }>;
   vase(flower: string): Promise<{ state: NyangState }>;
   photo(slot: number, behavior: string, pose: string, face: number, mate: number, matePose: string): Promise<{ state: NyangState; id: number; added: boolean }>;
   deletePhoto(id: number): Promise<{ state: NyangState }>;
@@ -107,6 +112,10 @@ function cleanLayout(v: unknown): RoomLayout {
   for (const k of ['wall', 'floor', 'window', 'vase'] as const) if (typeof r[k] === 'string') out[k] = r[k] as string;
   return out;
 }
+function cleanAttic(v: unknown): AtticLayout {
+  const l = cleanLayout(v);
+  return l.items ? { items: l.items } : {};
+}
 function cleanPhoto(raw: unknown): Photo {
   const r = (raw ?? {}) as Record<string, unknown>;
   const m = r.mate as Record<string, unknown> | null;
@@ -123,6 +132,7 @@ export function cleanState(raw: unknown): NyangState {
     siaToday: num(p.siaToday), siaDue: num(p.siaDue), siaPaid: num(p.siaPaid), sia: num(p.sia),
     items: cleanItems(p.items), furniture: Array.isArray(p.furniture) ? p.furniture.map(String) : [], pseq: num(p.pseq),
     pots: num(p.pots, POT_START), buySeq: num(p.buySeq), layout: cleanLayout(p.layout), photoSeq: num(p.photoSeq),
+    attic: cleanAttic(p.attic),
   };
   const pots = (Array.isArray(r.pots) ? r.pots : []).map(cleanPot).filter((x): x is Pot => !!x);
   const album = (Array.isArray(r.album) ? r.album : []).map(cleanPhoto);
@@ -233,6 +243,10 @@ async function createSupabaseApi(): Promise<NyangApi> {
       const d = await rpc('nyang_place', { p_layout: layout });
       return { state: cleanState(d.state) };
     },
+    async placeAttic(layout) {
+      const d = await rpc('nyang_place_attic', { p_layout: layout });
+      return { state: cleanState(d.state) };
+    },
     async vase(flower) {
       const d = await rpc('nyang_vase', { p_flower: flower });
       return { state: cleanState(d.state) };
@@ -307,6 +321,10 @@ function createLocalApi(): NyangApi {
     items['toy:box'] = Math.max(1, items['toy:box'] ?? 0);
     for (const f of ['sunflower', 'rose']) items['plant:' + f] = (items['plant:' + f] ?? 0) + 3;
   }
+  if (DEV_ATTIC && s.state.cats.length) {
+    s.state.cats = s.state.cats.map((c) => (c.slot === 1 ? { ...c, love: Math.max(c.love, loveAt(CONST.attic_need)) } : c));
+    for (const id of ATTIC_FURNITURE) if (!s.state.profile.furniture.includes(id)) s.state.profile.furniture.push(id);
+  }
   const wantCats = Math.min(MAX_CATS, Number(params.get('cats')) || 0);
   if (wantCats > s.state.cats.length && s.state.cats.length) {
     const need = CAT_NEED[wantCats - 2];
@@ -320,7 +338,7 @@ function createLocalApi(): NyangApi {
     }
   }
   // 한 번만 쓰는 설정은 주소에서 지운다 (새로 고침해도 다시 걸리지 않게)
-  const ONCE = ['skip', 'love', 'reset', 'toys', 'churu', 'gift', 'coins', 'sia', 'seeds', 'furn', 'cats'];
+  const ONCE = ['skip', 'love', 'reset', 'toys', 'churu', 'gift', 'coins', 'sia', 'seeds', 'furn', 'cats', 'attic'];
   if (loc && ONCE.some((k) => params.has(k))) {
     const u = new URL(loc.href);
     for (const k of ONCE) u.searchParams.delete(k);
@@ -375,6 +393,7 @@ function createLocalApi(): NyangApi {
     exchange: (id) => step((st, at) => exchange(st, id, at)),
     treat: (slot, kind) => step((st, at) => treat(st, slot, kind, at)),
     place: (layout) => step((st, at) => place(st, JSON.parse(JSON.stringify(layout)), at)),
+    placeAttic: (layout) => step((st, at) => placeAttic(st, JSON.parse(JSON.stringify(layout)), at)),
     vase: (flower) => step((st, at) => vase(st, flower, at)),
     photo: (slot, behavior, pose, face, mate, matePose) => step((st, at) => photo(st, slot, behavior, pose, face, mate, matePose, at)),
     deletePhoto: (id) => step((st, at) => deletePhoto(st, id, at)),

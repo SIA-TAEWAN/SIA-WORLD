@@ -74,6 +74,8 @@ export interface RoomCtx {
   /** 풀을 줄 고양이 (마지막으로 정보 창을 연 고양이) */
   treatSlot(): number;
   view(): 'room' | 'veranda';
+  /** 지금 보는 방: 거실 · 다락방 (밥그릇 · 물그릇 · 화장실은 거실에만) */
+  place(): 'living' | 'attic';
   /** 5단계: 사진 찍기 (그 고양이가 지금 하는 행동 · 자세) */
   photo(view: CatView): void;
 }

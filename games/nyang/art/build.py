@@ -14,6 +14,7 @@ _sheets · _rejected · *.html · lick-sheet · lick.webp · card-original 은 �
 """
 import json
 from pathlib import Path
+import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -60,7 +61,9 @@ print('->', GEN)
 # ---------- 2) 방 · 베란다 · 물건 · 식물 · 가구 ----------
 WOUT.mkdir(parents=True, exist_ok=True)
 for old in WOUT.glob('*'):
-    old.unlink()
+    # 12월 창밖 눈 풍경(view-*-snow)은 SpriteCook 에서 바로 만든 사본이라 여기서 다시 만들지 않는다 (지우지 않는다)
+    if not old.name.endswith('-snow.webp'):
+        old.unlink()
 sizes = {}
 
 
@@ -88,6 +91,51 @@ for t in ['morning', 'day', 'sunset', 'night']:
     save(fit(Image.open(SC / 'room' / f'view-{t}.png').convert('RGB'), 300), f'view-{t}', 84)
 save(Image.open(SC / 'veranda' / 'veranda.png').convert('RGB'), 'veranda', 84)
 
+# 다락방 (두 번째 방, 친밀도 7단계): room/room-attic.png (768×1376, 바닥선 688) → 벽 · 바닥 두 조각.
+# 벽은 박공(가운데 창 · 오른쪽 지붕창)이 한 장이라 되풀이할 수 없다 — 양옆에 나무 판자 벽을 304px 씩 덧대 1376×688 로 만들고
+# (방 화면은 벽 높이에 맞춰 가운데를 보여 준다), 두 창의 하늘색 유리는 투명하게 오려 뒤에 창밖 풍경(view-*)이 보이게 한다.
+al = world['attic_layout']
+att = np.array(Image.open(SC / 'room' / 'room-attic.png').convert('RGBA')).astype(np.float32)
+for x0, y0, x1, y1 in al['glass_bbox']:
+    box = att[y0 - 3:y1 + 4, x0 - 3:x1 + 4]
+    # 하늘색일수록 투명하게 (b − r 가 클수록 유리, 테두리 섞인 픽셀은 반투명)
+    k = np.clip((box[..., 2] - box[..., 0] - 20) / 140, 0, 1)
+    box[..., 3] = np.minimum(box[..., 3], 255 * (1 - k))
+aw = att[:wf]
+E = al['side_ext']
+p0, p1 = al['plank_strip_x']
+strip = aw[:, p0:p1]
+band = strip[al['plank_rows'][0]:al['plank_rows'][1]]
+TW = 768 + E * 2
+side = np.zeros((wf, TW, 4), np.float32)
+bb = al['baseboard_y'][0]
+for y in range(bb):
+    for x in range(TW):
+        side[y, x] = band[y % band.shape[0], x % strip.shape[1]]
+for y in range(bb, wf):
+    for x in range(TW):
+        side[y, x] = strip[y, x % strip.shape[1]]
+# 위쪽은 지붕 밑이라 조금 어둡게
+shade = np.clip(1 - (1 - np.arange(bb) / al['shade_rows']) * 0.16, 0.84, 1)[:, None, None]
+side[:bb, :, :3] *= np.where(np.arange(bb)[:, None, None] < al['shade_rows'], shade, 1)
+full = side.copy()
+# 그림 가장자리를 판자 벽에 스며들게 (왼쪽 · 오른쪽 ramp px)
+ramp = np.ones(768, np.float32)
+rl, rr = al['blend_px']
+ramp[:rl] = np.linspace(0, 1, rl)
+ramp[768 - rr:] = np.linspace(1, 0, rr)
+mid = full[:, E:E + 768]
+a = ramp[None, :, None]
+glass_alpha = aw[..., 3:4] / 255
+rgb = aw[..., :3] * a + mid[..., :3] * (1 - a)
+alpha = (glass_alpha * a + (1 - a)) * 255
+full[:, E:E + 768, :3] = rgb
+full[:, E:E + 768, 3:4] = alpha
+save(Image.fromarray(np.clip(full, 0, 255).astype(np.uint8), 'RGBA'), 'attic-wall', 88)
+att_rgb = Image.open(SC / 'room' / 'room-attic.png').convert('RGB')
+save(att_rgb.crop((0, wf, att_rgb.width, att_rgb.height)).resize((640, 573), Image.LANCZOS), 'attic-floor', 84)
+attic_glass = [[(x0 - 3 + E) / full.shape[1], (y0 - 3) / wf, (x1 - x0 + 7) / full.shape[1], (y1 - y0 + 7) / wf] for x0, y0, x1, y1 in al['glass_bbox']]
+
 # 물건 · 식물 · 가구: 게임에서 쓰는 가장 큰 크기의 2배쯤으로
 LIMIT = {'objects': 200, 'plants': 160, 'furniture': 260}
 for key, a in world['assets'].items():
@@ -95,16 +143,19 @@ for key, a in world['assets'].items():
     if folder not in LIMIT:
         continue
     im = Image.open(SC / a['file']).convert('RGBA')
-    lim = 460 if name == 'zodiac-shelf' else LIMIT[folder]
+    lim = {'zodiac-shelf': 460, 'star-lights': 400}.get(name, LIMIT[folder])
     # 식물은 모두 같은 캔버스라 같은 배율로 (화분이 단계마다 움직이지 않게)
     save(fit(im, lim) if folder != 'plants' else im.resize((160, 248), Image.LANCZOS), f'{folder}-{name}', 90)
 
 vl = world['veranda_layout']
+attic_glass_ts = ', '.join('[' + ', '.join(f'{v:.4f}' for v in g) + ']' for g in attic_glass)
 WGEN.write_text(
     '// art/build.py 가 만든다 — 고치지 말 것. 방 · 베란다 그림(public/art/world/<이름>.webp)의 크기와 자리\n'
     'export const WORLD_ART = {\n' + '\n'.join(f"  '{k}': [{w}, {h}]," for k, (w, h) in sorted(sizes.items())) + '\n} as const;\n'
     'export type WorldArt = keyof typeof WORLD_ART;\n'
     f'/** 창 그림 안의 유리 자리 (창 그림에 대한 비율: 왼쪽 · 위 · 너비 · 높이) */\nexport const WINDOW_GLASS = [{", ".join(f"{v:.4f}" for v in glass)}] as const;\n'
+    f'/** 다락방 벽 그림(attic-wall) 안의 유리 자리 (가운데 창 · 오른쪽 지붕창 — 벽 그림에 대한 비율: 왼쪽 · 위 · 너비 · 높이) */\n'
+    f'export const ATTIC_GLASS = [{attic_glass_ts}] as const;\n'
     f'/** 베란다 그림(가로 {vl["size"][0]} · 세로 {vl["size"][1]})의 선반 윗단 · 아랫단 화분 바닥 · 타일 바닥 시작 (그림 세로에 대한 비율) */\n'
     f'export const VERANDA = {{ w: {vl["size"][0]}, h: {vl["size"][1]}, top: {vl["shelf_top_pot_y"] / vl["size"][1]:.4f}, bottom: {vl["shelf_bottom_pot_y"] / vl["size"][1]:.4f}, floor: {vl["floor_y"] / vl["size"][1]:.4f} }} as const;\n',
     encoding='utf8')

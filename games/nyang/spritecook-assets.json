@@ -133,6 +133,22 @@
   {
    "asset_id": "1686fa1b-d6a4-4a80-8234-1e1c13166035",
    "label": "방 문 시트 (닫힘 · 열림) → public/art/world/furniture-door-*.webp"
+  },
+  {
+   "asset_id": "af87f323-efc3-4fd4-a894-3099924c07a0",
+   "label": "다락방 배경 (두 번째 방, 친밀도 7단계) → public/art/world/attic-wall.webp · attic-floor.webp"
+  },
+  {
+   "asset_id": "b22c730c-69b2-492f-b98e-2532eb919458",
+   "label": "다락방 가구 시트 sheet-a (바닥 가구 6) → public/art/world/furniture-*.webp"
+  },
+  {
+   "asset_id": "d4d80def-1231-401a-88d5-e0ec8344fccb",
+   "label": "다락방 가구 시트 sheet-b (다락 소품 6) → public/art/world/furniture-*.webp"
+  },
+  {
+   "asset_id": "8ed7a675-30ad-45fa-98e3-8126e50279db",
+   "label": "다락방 가구 시트 sheet-c (다시 그린 2개: 별 꼬마전구 · 트렁크) → public/art/world/furniture-*.webp"
   }
  ]
 }

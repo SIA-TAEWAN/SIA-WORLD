@@ -5,11 +5,12 @@
  * 꾸미기 모드: 방이 격자로 바뀌고, 아래 띠의 가구를 끌어다 놓기 · 놓인 가구를 끌어 옮기기 · 아래 띠로 끌어 치우기,
  * 벽지 · 바닥 · 창문 고르기(없는 것은 그 자리에서 엽전으로 사기) → [저장] 을 누르면 서버 nyang_place 가 확인하고 저장한다.
  */
-import { BLOCKED, CONST, FURNITURE_NAME, FURNITURE_OF, SEED_NAME, SHOP_ITEM, STYLES, VASE_FLOWERS, type Furniture, type RoomStyle } from '../data/balance';
+import { ATTIC_BLOCKED, BLOCKED, CONST, FURNITURE_NAME, FURNITURE_OF, SEED_NAME, SHOP_ITEM, STYLES, VASE_FLOWERS, type Furniture, type RoomStyle } from '../data/balance';
 import type { WorldArt } from '../data/world.gen';
-import { itemCount, layoutItems, layoutStyle, ownsFurniture, ownsStyle, type Placed } from '../game/rules';
+import { atticItems, itemCount, layoutItems, layoutStyle, ownsFurniture, ownsStyle, type Placed } from '../game/rules';
 import { errorText } from '../net/api';
 import { artImg, ratioOf } from './art';
+import { ATTIC_ART } from './attic';
 import type { Spot2 } from './cat';
 import { buzz, esc, sfx, toast } from './common';
 import type { FurnView, RoomCtx } from './ctx';
@@ -41,6 +42,7 @@ const ART: Record<string, { art: WorldArt | null; svg: string; w: number; ratio?
   fish_pillow: { art: 'objects-fish-toy', svg: pillowSvg, w: 0.15 },
   yarn_basket: { art: null, svg: basketSvg, w: 0.15, ratio: 0.8 },
   zodiac_shelf: { art: 'furniture-zodiac-shelf', svg: '🧸', w: 0.26 },
+  ...ATTIC_ART,
 };
 export const furnRatio = (id: string) => ART[id]?.ratio ?? (ART[id]?.art ? ratioOf(ART[id].art!) : 1);
 export const furnArt = (id: string, cls = 'art') => (ART[id]?.art ? artImg(ART[id].art!, ART[id].svg, cls) : ART[id]?.svg ?? '🎁');
@@ -200,6 +202,8 @@ export function chooseVase(ctx: RoomCtx) {
 
 export interface DecoHost {
   ctx: RoomCtx;
+  /** 꾸밀 방: 거실(가구 · 벽지 · 바닥 · 창문) · 다락방(가구만) */
+  where: 'living' | 'attic';
   room: HTMLElement;
   stage: HTMLElement;
   furnish: Furnishing;
@@ -214,7 +218,11 @@ type Tab = 'furn' | 'wall' | 'floor' | 'window';
 export function openDeco(h: DecoHost) {
   const { ctx, room } = h;
   const s0 = ctx.state();
-  let items: Placed[] = layoutItems(s0.profile).map((i) => ({ ...i }));
+  const attic = h.where === 'attic';
+  const blocked = attic ? ATTIC_BLOCKED : BLOCKED;
+  let items: Placed[] = (attic ? atticItems(s0.profile) : layoutItems(s0.profile)).map((i) => ({ ...i }));
+  /** 다른 방에 놓인 가구 (끌어 오면 이 방으로 옮겨진다 — 저장하면 서버가 그 방 배치에서 뺀다) */
+  const elsewhere = new Set((attic ? layoutItems(s0.profile) : atticItems(s0.profile)).map((i) => i.id));
   const styles = { wall: layoutStyle(s0.profile, 'wall'), floor: layoutStyle(s0.profile, 'floor'), window: layoutStyle(s0.profile, 'window') };
   let tab: Tab = 'furn';
   let armed = '';
@@ -228,10 +236,10 @@ export function openDeco(h: DecoHost) {
   room.append(grid);
   const bar = document.createElement('div');
   bar.className = 'deco-bar';
-  bar.innerHTML = `<button class="btn small" type="button" data-cancel>✕ 취소</button><b>🛋️ 꾸미기</b><button class="btn small primary" type="button" data-save>✓ 저장</button>`;
+  bar.innerHTML = `<button class="btn small" type="button" data-cancel>✕ 취소</button><b>${attic ? '🪜 다락방 꾸미기' : '🛋️ 꾸미기'}</b><button class="btn small primary" type="button" data-save>✓ 저장</button>`;
   h.stage.append(bar);
   const tray = ctx.tray(`<div class="deco-tray"><div class="deco-tabs">
-      <button type="button" data-tab="furn">가구</button><button type="button" data-tab="wall">벽지</button><button type="button" data-tab="floor">바닥</button><button type="button" data-tab="window">창문</button></div>
+      <button type="button" data-tab="furn">가구</button>${attic ? '' : '<button type="button" data-tab="wall">벽지</button><button type="button" data-tab="floor">바닥</button><button type="button" data-tab="window">창문</button>'}</div>
     <div class="deco-list"></div><p class="deco-hint"></p></div>`);
   const list = tray.querySelector<HTMLElement>('.deco-list')!;
   const hint = tray.querySelector<HTMLElement>('.deco-hint')!;
@@ -252,12 +260,12 @@ export function openDeco(h: DecoHost) {
       for (let x = 0; x < CONST.grid_cols; x++) {
         const c = floorCell(g, x, y);
         const k = `f${x}_${y}`;
-        cells.push(`<i class="${BLOCKED.includes(k) ? 'blk' : used.has(k) ? 'use' : ''}" data-c="${k}" style="left:${c.left}px;top:${c.top}px;width:${c.width}px;height:${c.height}px"></i>`);
+        cells.push(`<i class="${blocked.includes(k) ? 'blk' : used.has(k) ? 'use' : ''}" data-c="${k}" style="left:${c.left}px;top:${c.top}px;width:${c.width}px;height:${c.height}px"></i>`);
       }
     for (let y = 0; y < CONST.wall_rows; y++)
       for (let x = 0; x < CONST.wall_cols; x++) {
         const k = `w${x}_${y}`;
-        if (BLOCKED.includes(k)) continue;
+        if (blocked.includes(k)) continue;
         const c = wallCell(g, x, y);
         cells.push(`<i class="wall ${used.has(k) ? 'use' : ''}" data-c="${k}" style="left:${c.left}px;top:${c.top}px;width:${c.width}px;height:${c.height}px"></i>`);
       }
@@ -271,10 +279,13 @@ export function openDeco(h: DecoHost) {
       list.innerHTML = mine
         .map((id) => {
           const on = items.some((i) => i.id === id);
-          return `<div class="dcard ${on ? 'on' : ''}" data-f="${id}"><div class="dico">${furnArt(id)}</div><small>${esc(FURNITURE_NAME[id] ?? (id === 'box' ? '상자' : id))}</small>${on ? '<em>놓음</em>' : ''}</div>`;
+          const away = !on && elsewhere.has(id);
+          return `<div class="dcard ${on ? 'on' : ''} ${away ? 'away' : ''}" data-f="${id}"><div class="dico">${furnArt(id)}</div><small>${esc(FURNITURE_NAME[id] ?? (id === 'box' ? '상자' : id))}</small>${on ? '<em>놓음</em>' : away ? `<em class="where">${attic ? '거실' : '다락방'}</em>` : ''}</div>`;
         })
         .join('') + (mine.length < Object.keys(FURNITURE_OF).length ? '<div class="dcard shopcard" data-shop="furniture"><div class="dico">🛒</div><small>가구 사기</small></div>' : '');
-      hint.textContent = '가구를 방으로 끌어다 놓아요 · 놓인 가구를 아래로 끌어 오면 치워요';
+      hint.textContent = [...elsewhere].some((id) => !items.some((i) => i.id === id))
+        ? `가구를 끌어다 놓아요 · ${attic ? '거실' : '다락방'}에 있는 가구를 놓으면 이쪽으로 옮겨져요`
+        : '가구를 방으로 끌어다 놓아요 · 놓인 가구를 아래로 끌어 오면 치워요';
     } else {
       list.innerHTML = STYLES.filter((x) => x.kind === tab)
         .map((st) => {
@@ -301,13 +312,12 @@ export function openDeco(h: DecoHost) {
     if (saving) return;
     if (!save) return finish();
     saving = true;
-    void ctx.api
-      .place({ items, ...styles })
+    void (attic ? ctx.api.placeAttic({ items }) : ctx.api.place({ items, ...styles }))
       .then((r) => {
         ctx.apply(r);
         sfx('nyangGift');
         buzz([10, 30, 10]);
-        toast('방을 꾸몄어요!');
+        toast(attic ? '다락방을 꾸몄어요!' : '방을 꾸몄어요!');
         finish();
       })
       .catch((e) => {
@@ -396,7 +406,7 @@ export function openDeco(h: DecoHost) {
       const rows = f.kind === 'wall' ? CONST.wall_rows : CONST.grid_rows;
       if (x < 0 || y < 0 || x + f.w > cols || y + f.h > rows) return false;
       const k = f.kind === 'wall' ? 'w' : 'f';
-      const used = new Set<string>(BLOCKED);
+      const used = new Set<string>(blocked);
       for (const it of items) {
         if (it.id === id) continue;
         const o = FURNITURE_OF[it.id];
@@ -463,7 +473,8 @@ export function openDeco(h: DecoHost) {
         else items.push({ id, x: t.x, y: t.y });
         sfx('nyangDrop', { rate: 1.3 });
         buzz(12);
-      } else if (!toTray) toast(f.kind === 'wall' ? '벽 가구는 창 왼쪽 벽에 걸어요' : '빈 칸에 놓아요 (밥 자리 · 화장실 자리는 비워 둬요)');
+      } else if (!toTray)
+        toast(attic ? (f.kind === 'wall' ? '벽 가구는 창을 피해 걸어요' : '빈 칸에 놓아요') : f.kind === 'wall' ? '벽 가구는 창 왼쪽 벽에 걸어요' : '빈 칸에 놓아요 (밥 자리 · 화장실 자리는 비워 둬요)');
       refresh();
     };
     // 손가락(마우스)이 누른 가구 밖으로 나가도 계속 따라가게 화면 전체에서 듣는다 (좌우로 끌다 놓치던 것)

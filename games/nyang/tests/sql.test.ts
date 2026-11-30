@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BEHAVIORS, BLOCKED, CAT_NEED, CONST, EXCHANGES, FOODS, FURNITURE, LOVE_NEED, PERSONALITIES, PLANTS, POT_PRICES, SELL, SHOP, SQL_IDS, STYLES, TREAT, kstDay, mix } from '../src/data/balance';
+import { ATTIC_BLOCKED, ATTIC_FURNITURE, BEHAVIORS, BLOCKED, CAT_NEED, CONST, EXCHANGES, FOODS, FURNITURE, LOVE_NEED, PERSONALITIES, PLANTS, POT_PRICES, SELL, SHOP, SQL_IDS, STYLES, TREAT, kstDay, mix } from '../src/data/balance';
 
 /**
  * 서버 SQL(supabase/migrations/123_nyang.sql)의 값 · 표가 게임 데이터(src/data/balance.ts)와 같은지 본다.
  * 상태 계산은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  * 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['123_nyang.sql', '126_nyang_admin.sql'];
+export const FILES = ['123_nyang.sql', '126_nyang_admin.sql', '134_nyang_attic.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const sql = FILES.map(read).join('\n');
 
@@ -71,9 +71,36 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
     }
     const pl = body('nyang_place');
     expect(pl).toContain("raise exception 'not owned'");
-    expect(pl).toContain('px + f.w > ncols or py + f.h > nrows');
+    expect(pl).toContain("public._nyang_place_items(me, p_layout->'items', public._nyang_ids('blocked'))");
+    expect(body('_nyang_place_items')).toContain('px + f.w > ncols or py + f.h > nrows');
     expect(body('nyang_photo')).toContain("public._nyang_const('album_max')");
     expect(sql).toContain('primary key (user_id, id)');
+  });
+
+  it('다락방: 열리는 단계 · 막힌 칸 · 다락방 가구 · 같은 가구는 한 방에만', () => {
+    expect(CONST.attic_need).toBe(7);
+    expect(body('_nyang_attic_open')).toContain("public._nyang_level(c.love) >= public._nyang_const('attic_need') from public.nyang_cats c where c.user_id = p_user and c.slot = 1");
+    for (const c of ATTIC_BLOCKED) {
+      const m = /^([fw])(\d+)_(\d+)$/.exec(c)!;
+      expect(m, c).toBeTruthy();
+      const [cols, rows] = m[1] === 'f' ? [CONST.grid_cols, CONST.grid_rows] : [CONST.wall_cols, CONST.wall_rows];
+      expect(Number(m[2]) < cols && Number(m[3]) < rows, c).toBe(true);
+    }
+    // 다락방 가구 12개: 가구 표 · 상점(가구 탭, 하나만) 에 있고 처음부터 가진 것이 아니다
+    expect(ATTIC_FURNITURE.length).toBe(12);
+    for (const id of ATTIC_FURNITURE) {
+      expect(FURNITURE.some((f) => f.id === id), id).toBe(true);
+      expect(SHOP.find((i) => i.id === `furniture:${id}`), id).toMatchObject({ tab: 'furniture', once: 1, sia: 0 });
+    }
+    expect(body('nyang_buy')).toContain("if fid = any(public._nyang_ids('attic_furniture')) and not public._nyang_attic_open(me) then raise exception 'locked'; end if;");
+    const pa = body('nyang_place_attic');
+    expect(pa).toContain("if not public._nyang_attic_open(me) then raise exception 'locked'; end if;");
+    expect(pa).toContain("public._nyang_place_items(me, p_layout->'items', public._nyang_ids('attic_blocked'))");
+    expect(pa).toContain('layout = public._nyang_drop_items(layout, placed)');
+    expect(body('nyang_place')).toContain('attic = public._nyang_drop_items(attic, placed)');
+    expect(body('_nyang_json')).toContain("'attic', pr.attic");
+    expect(body('_nyang_json')).toContain("'atticOpen', public._nyang_attic_open(p_user)");
+    expect(sql).toContain("alter table public.nyang_profiles add column if not exists attic jsonb not null default '{}'::jsonb;");
   });
 
   it('행동 도감', () => {
@@ -124,7 +151,7 @@ describe('SQL의 값 · 표가 게임 데이터와 같다', () => {
     expect(pub.sort()).toEqual([
       'nyang_adopt', 'nyang_brush', 'nyang_buy', 'nyang_churu', 'nyang_clean', 'nyang_cure', 'nyang_exchange', 'nyang_expand_pots', 'nyang_feed', 'nyang_gift',
       'nyang_harvest', 'nyang_pet', 'nyang_plant', 'nyang_play', 'nyang_play_start', 'nyang_seen', 'nyang_sell', 'nyang_state', 'nyang_treat', 'nyang_water',
-      'nyang_water_pot', 'nyang_place', 'nyang_vase', 'nyang_photo', 'nyang_photo_delete',
+      'nyang_water_pot', 'nyang_place', 'nyang_vase', 'nyang_photo', 'nyang_photo_delete', 'nyang_place_attic',
     ].sort());
     for (const f of fns) {
       expect(sql, f).toMatch(new RegExp(`revoke all on function public\\.${f}\\(`));

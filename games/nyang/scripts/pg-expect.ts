@@ -4,10 +4,10 @@
  *   node scripts/pg-check.mjs <pg 폴더>
  * (PGlite 는 저장소에 넣지 않는다 — games/twelve/PROGRESS.md 의 'SQL 을 실제로 돌려 보기' 참고)
  */
-import { BEHAVIORS, COLOR_IDS, PERSONALITY_IDS, SPOTS, loveAt } from '../src/data/balance';
+import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, PERSONALITY_IDS, SPOTS, loveAt } from '../src/data/balance';
 import {
-  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, plant, play, playStart, seen, sell, treat, vase,
-  visit, water, waterPot, newState,
+  RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play, playStart, seen, sell, treat, vase,
+  visit, water, waterPot, newState, atticOpen,
   cloneState, type NyangState,
 } from '../src/game/rules';
 import { FURNITURE, POSE_IDS, SHOP, SELL, STYLES } from '../src/data/balance';
@@ -17,7 +17,7 @@ let t = 1767193200 + 330 * 86400 + 9 * H;
 let seed = 12345;
 const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
 
-type Step = { op: string; t: number; args: unknown[]; out: Record<string, unknown> };
+type Step = { op: string; t: number; args: unknown[]; out: Record<string, unknown>; atticOpen?: boolean };
 const steps: Step[] = [];
 let s: NyangState = newState();
 
@@ -29,7 +29,7 @@ function run(op: string, args: unknown[], fn: () => { state: NyangState }) {
     const { state, ...rest } = fn();
     if (loveSum(state) > loveSum(s)) loveT = t;
     s = state;
-    steps.push({ op, t, args, out: { ...rest, state: s } });
+    steps.push({ op, t, args, out: { ...rest, state: s }, atticOpen: atticOpen(s) });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
     steps.push({ op, t, args, out: { error: e.message } });
@@ -273,6 +273,32 @@ setItem('plant:rose', 2);
 setItem('plant:sunflower', 1);
 for (const f of ['rose', 'daisy', 'sunflower', 'sunflower', '', 'rose', 'rose', '']) run('vase', [f], () => vase(s, f, t));
 run('place', [GOOD[0]], () => place(s, GOOD[0], t));
+// 다락방 (134): 첫 고양이 7단계 전에는 잠김 → 열리면 다락방 가구 사기 · 배치 · 같은 가구는 한 방에만 (서버는 love 를 SQL 로 맞춘다)
+const setLove = (lv: number, d = 0) => {
+  steps.push({ op: 'setlove', t, args: [1, loveAt(lv) + d], out: {} });
+  s = { ...s, cats: s.cats.map((c) => (c.slot === 1 ? { ...c, love: loveAt(lv) + d } : c)) };
+};
+setLove(7, -1);
+run('buy', ['furniture:hammock', 1], () => buy(s, 'furniture:hammock', 1, t));
+run('place_attic', [{ items: [] }], () => placeAttic(s, { items: [] }, t));
+setLove(7);
+for (const id of ATTIC_FURNITURE) run('buy', [`furniture:${id}`, 1], () => buy(s, `furniture:${id}`, 1, t));
+run('buy', ['furniture:hammock', 1], () => buy(s, 'furniture:hammock', 1, t));
+for (let i = 0; i < 160; i++) {
+  t += rnd2(600);
+  const L = randLayout();
+  if (rnd2(4) === 0) run('place', [L], () => place(s, L, t));
+  else run('place_attic', [L], () => placeAttic(s, L, t));
+}
+const ATTIC_GOOD = [
+  { items: [{ id: 'hammock', x: 0, y: 2 }, { id: 'cat_wheel', x: 5, y: 1 }, { id: 'desk', x: 2, y: 0 }, { id: 'star_lights', x: 0, y: 0 }, { id: 'cat_steps', x: 6, y: 1 }, { id: 'fish_bowl', x: 7, y: 4 }] },
+  { items: [{ id: 'sofa', x: 3, y: 3 }, { id: 'vase', x: 0, y: 0 }, { id: 'knit_rug', x: 0, y: 4 }], wall: 'wall_night' },
+];
+for (const L of ATTIC_GOOD) run('place_attic', [L], () => placeAttic(s, L, t));
+run('place', [GOOD[0]], () => place(s, GOOD[0], t));
+run('place_attic', [ATTIC_GOOD[0]], () => placeAttic(s, ATTIC_GOOD[0], t));
+run('state', [false], () => visit(s, false, t));
+setLove(10);
 // 셋째 · 넷째 (첫 고양이 10단계)
 run('adopt', ['choco', 'playful', '셋째'], () => adopt(s, 'choco', 'playful', '셋째', t));
 run('adopt', ['cream', 'timid', '넷째'], () => adopt(s, 'cream', 'timid', '넷째', t));
