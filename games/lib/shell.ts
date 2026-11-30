@@ -890,6 +890,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       },
     },
   });
+  // 아이폰: 놓친 손가락이 눌린 채 남아 판이 안 눌리던 것 — shared/phaser-touch.js 를 실행 중에 불러온다 (season.js 와 같은 방식)
+  void import(/* @vite-ignore */ new URL('shared/phaser-touch.js', worldRoot()).href).then((t: { fixStaleTouches: (g: unknown) => unknown }) => t.fixStaleTouches(game)).catch(() => undefined);
   // Phaser 는 시작할 때 document 에 visibilitychange 리스너를 걸고 (VisibilityHandler) 게임을 없애도 떼지 않는다
   // → 방에 들어올 때마다 하나씩 쌓인다 (끝난 게임도 붙들고 있다). 시작하는 동안 건 것을 적어 두었다가 나갈 때 뗀다
   const phaserDocListeners: { type: string; fn: EventListenerOrEventListenerObject; opts?: boolean | AddEventListenerOptions }[] = [];

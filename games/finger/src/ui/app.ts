@@ -60,6 +60,7 @@ import {
   type UpgradeKey,
   FINGER_RULES,
 } from '../sim';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /**
  * 판 밖 화면 (돌격대 app.ts 방식, HTML): 메인 → 십이지 지도 → 스테이지 목록 → 파티 고르기 → 판 → 결과, 대원(레벨) · 강화.
@@ -998,6 +999,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     scene: [],
     banner: false,
   });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   let hinted = false;
   // 손가락을 대자마자 안내 글을 치운다 (조준선 위에 남지 않게). 발사 뒤 onFrame 에서도 한 번 더 치운다
   const dropHint = () => {

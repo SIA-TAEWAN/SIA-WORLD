@@ -24,6 +24,7 @@ import { icon } from './icons';
 import { music } from './music';
 import { sfx, weaponSfx } from './sfx';
 import { whyText } from './upgrade';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 declare global {
   interface Window {
@@ -838,6 +839,7 @@ export function showGame(setup: GameSetup) {
       render: { antialias: true, powerPreference: 'high-performance' },
       scene: [],
     });
+    fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
     if (window.__surv?.run === run) window.__surv.game = game;
     // 점검용: 한 프레임을 계산하고 그리는 데 걸린 시간
     let t0 = 0;

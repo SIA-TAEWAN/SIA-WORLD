@@ -53,6 +53,7 @@ import { addToCodex, loadCodex, saveCodex } from './codex';
 import { shrinkOverflow } from './fit';
 import { COLOR, css } from '../theme';
 import { pickResume, startedRun, type Saved } from './resume';
+import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 interface Ctx {
   user: WorldUser | null;
@@ -1029,6 +1030,7 @@ function showBattle() {
     // 소리는 shared/sound.js 만 쓴다 — Phaser 가 전투마다 AudioContext 를 만들지 않게 (아이폰 배경음과 다툼)
     audio: { noAudio: true },
   });
+  fixStaleTouches(ctx.game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   ctx.game.scene.add('battle', BattleScene, true, { hooks });
   if (LOCAL_MODE) {
     const w = window as unknown as { __cardGame?: Phaser.Game; __cardRun?: () => RunState | null; __cardFit?: () => string[] };

@@ -21,6 +21,7 @@ import { isXmas, mountSnow } from '../../../shared/season.js';
 if (isXmas()) mountSnow({ zIndex: 3, density: 0.8 });
 const menuSnow = (on: boolean) => { const c = document.querySelector<HTMLElement>('.season-snow'); if (c) c.style.display = on ? '' : 'none'; };
 import { enterLobby, loadAuth, loadCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
+import { fixStaleTouches } from '../../../shared/phaser-touch.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -695,6 +696,7 @@ async function boot() {
     render: { antialias: true, powerPreference: 'high-performance' },
     scene: [scene],
   });
+  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   showTitle();
   // 폭탄 버튼: 누르는 순간 (드래그하는 손가락과 따로)
   $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); scene.bomb(); });
