@@ -341,6 +341,25 @@ async function ensureSession() {
 
 let profileCache = null;
 
+/**
+ * 내 닉네임 바꾸기 (127_nickname_change.sql set_nickname). 규칙은 가입과 같다.
+ * 실패하면 AuthError (field 'nickname'). 성공하면 새 닉네임을 돌려준다 — 화면의 게임 이름(brand.js)은 다시 읽어야 새 이름으로 바뀐다.
+ */
+export async function changeNickname(nickname) {
+  nickname = String(nickname ?? '').trim();
+  const prob = nicknameProblem(nickname);
+  if (prob) throw new AuthError(prob, 'nickname');
+  const { data, error } = await supabase.rpc('set_nickname', { p_nickname: nickname });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('nickname taken')) throw new AuthError('이미 있는 닉네임이에요', 'nickname');
+    if (m.includes('bad nickname')) throw new AuthError('닉네임은 한글·영문·숫자 2~8자예요', 'nickname');
+    throw new AuthError(NET_ERROR);
+  }
+  if (profileCache) profileCache = { ...profileCache, nickname: data ?? nickname };
+  return data ?? nickname;
+}
+
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */
 export async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();

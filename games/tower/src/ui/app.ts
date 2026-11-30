@@ -1179,7 +1179,7 @@ function openMenu() {
         <p class="soft center">층 안에서 나가면 이 층은 다음에 처음부터예요 (구슬·소지품 바꾼 것은 저장돼요)</p>`;
     }
     box.innerHTML = `
-      <div class="menu-head"><h3>${s.map.floor}층 · 메뉴</h3><button class="icon-btn" id="close" aria-label="닫기">✕</button></div>
+      <div class="menu-head"><h3>${s.map.floor}층 · 메뉴</h3><div class="head-btns"><button class="btn small" id="exit-top">🚪 로비로</button><button class="icon-btn" id="close" aria-label="닫기">✕</button></div></div>
       <div class="tabs4">${tabs.map(([k, n]) => `<button class="btn small ${k === menuTab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
       <div class="menu-body">${body}</div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
@@ -1242,7 +1242,21 @@ function openMenu() {
     box.querySelector('#rank')?.addEventListener('click', () => openRanking());
     box.querySelector('#sound')?.addEventListener('click', () => ctx.sound?.openSoundSettings());
     box.querySelector('#help')?.addEventListener('click', () => helpBox());
-    box.querySelector('#exit')?.addEventListener('click', () => {
+    // 로비(SIA WORLD)로 나가기: 위쪽 🚪 버튼은 어느 탭에서나 보인다 — 층 진행이 사라지니 한 번 묻는다
+    box.querySelector('#exit-top')?.addEventListener('click', () => {
+      const ask = overlay(`<div class="card pop ask-exit">
+        <h3>🚪 로비로 나갈까요?</h3>
+        <p class="soft">층 안에서 나가면 이 층은 다음에 처음부터예요<br/>(구슬·소지품 바꾼 것은 저장돼요)</p>
+        <div class="row2"><button class="btn" id="ask-no">계속하기</button><button class="btn primary" id="ask-yes">나가기</button></div>
+      </div>`);
+      ask.querySelector('#ask-no')!.addEventListener('click', () => ask.remove());
+      ask.querySelector('#ask-yes')!.addEventListener('click', () => {
+        ask.remove();
+        exitToWorld();
+      });
+    });
+    box.querySelector('#exit')?.addEventListener('click', () => exitToWorld());
+    const exitToWorld = () => {
       window.removeEventListener('keydown', onKey, true);
       const dirty = cur?.dirty;
       ov.remove();
@@ -1252,7 +1266,7 @@ function openMenu() {
         void saveNow(ctx.data).finally(() => (location.href = worldHome()));
       } else location.href = worldHome();
       leavePlay(() => app().innerHTML = '<div class="screen"><div class="connecting"><div class="spinner"></div><p>SIA WORLD로 가는 중…</p></div></div>');
-    });
+    };
   };
   render();
 }

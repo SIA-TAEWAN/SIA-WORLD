@@ -225,6 +225,9 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 /* 메뉴 */
 .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .menu-head h3 { text-align: left !important; }
+.menu-head .head-btns { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.ask-exit { max-width: 300px; text-align: center; }
+.ask-exit .row2 { margin-top: 10px; }
 .tabs4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .tabs4 .btn { padding: 4px 2px; font-size: 14px; white-space: nowrap; }
 .menu-body { display: flex; flex-direction: column; gap: 8px; min-height: 200px; }
