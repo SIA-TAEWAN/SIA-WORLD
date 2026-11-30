@@ -32,14 +32,14 @@ describe('층 만들기', () => {
         for (const [bf, id] of Object.entries(bosses)) expect(m.rooms.some((r) => r.spawns.some((s) => s.def === id)), `${seed}:${f} ${id}`).toBe(f === Number(bf));
         expect(m.stairsHidden).toBe(f % 10 === 0);
         expect(m.objs.some((o) => o.kind === 'wish' && o.hidden)).toBe(f === 100);
-        // 전투방은 무리가 여럿 (한 무리 3~6마리)
+        // 전투방은 무리가 여럿 (한 무리 3~7마리 — 11-30 무리 3번 → 2번, 크기 ×1.5)
         for (const r of m.rooms.filter((x) => x.kind === 'combat')) {
           const waves = new Set(r.spawns.map((s) => s.wave));
           expect(waves.size, `${seed}:${f} 무리`).toBeGreaterThanOrEqual(2);
           for (const w of waves) {
             const k = r.spawns.filter((s) => s.wave === w).length;
             expect(k).toBeGreaterThanOrEqual(3);
-            expect(k).toBeLessThanOrEqual(6);
+            expect(k).toBeLessThanOrEqual(7);
           }
         }
       }
