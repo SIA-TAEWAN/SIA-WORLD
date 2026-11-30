@@ -227,7 +227,7 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     return {
       userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id,
       praised: mine.profile.praisedDay === kstDayOf(now()) && mine.profile.praised.includes(id), praiseLeft: Math.max(0, praiseLeft(mine, now())),
-      buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done' })),
+      buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', ...(b.dir ? { dir: b.dir } : {}) })),
       residents: s.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building })),
     };
   };

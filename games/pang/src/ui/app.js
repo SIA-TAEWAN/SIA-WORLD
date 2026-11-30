@@ -130,7 +130,7 @@ function renderMap() {
 $('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
 $('worldLink').href = worldHome();
 $('soundBtn').onclick = openSound;
-$('themeBtn').onclick = () => { sfx('click'); void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { if (Number.isFinite(n)) siaCoins = n; if (!G) renderMap(); } }); };
+$('themeBtn').onclick = () => { sfx('click'); void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { if (Number.isFinite(n)) siaCoins = n; if (!G) renderMap(); }, busyElsewhere: () => !!G || !$('overlay').classList.contains('hidden') }); };
 $('rankBtn').onclick = async () => { sfx('click'); if (!(await openRanking())) toast('랭킹을 불러오지 못했어요'); };
 function toast(msg, ms) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');

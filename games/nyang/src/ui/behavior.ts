@@ -507,8 +507,8 @@ export function think(ctx: RoomCtx, v: CatView, t: number) {
     return;
   }
   if (nd.mood) {
-    // 심심해서 등을 돌리고 식빵 (상자가 있으면 상자 속에서)
-    const bs = BOX_SPOT(ctx);
+    // 심심해서 등을 돌리고 식빵 (상자가 있으면 상자 속에서 — 상자 놀이 중이라 상자가 치워졌으면 바닥에서)
+    const bs = ctx.furn('box')?.el.classList.contains('away') ? null : BOX_SPOT(ctx);
     if (bs && r < 0.5) {
       if (!near(a.pos, bs, 0.03)) return ctx.walkTo(v, bs);
       a.sink = boxSink(v) * 0.7;

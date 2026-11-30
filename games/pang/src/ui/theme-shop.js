@@ -36,10 +36,15 @@ function preview(th, cv) {
   th.over?.(x, W, H, 1.3);
 }
 
-/** d = { api, popup, closePop, toast, sfx, onCoins(n) } */
+/** d = { api, popup, closePop, toast, sfx, onCoins(n), busyElsewhere() } */
 export async function openThemes(d) {
   let info;
   try { info = await d.api.themes(); } catch { d.toast('테마를 불러오지 못했어요. 다시 해 주세요'); return; }
+  // 기다리는 사이 판을 시작했거나 다른 창을 열었으면 띄우지 않는다
+  if (d.busyElsewhere?.()) return;
+  // 닫기를 누른 뒤 늦게 온 답이 창을 다시 열지 않게
+  let open = true;
+  const stillOpen = () => open && !document.getElementById('overlay')?.classList.contains('hidden') && !!document.querySelector('#pop .tlist');
   applyTheme(info.current);
   let asking = '';
   let busy = false;
@@ -57,7 +62,7 @@ export async function openThemes(d) {
     d.popup('<h3>테마</h3><div class="info">판과 칸 모양만 바뀌어요 · 내 시아코인 <b>🪙 ' + info.siaCoins.toLocaleString('ko-KR') + '</b></div>' +
       '<div class="tlist">' + rows + '</div><div class="row"><button class="btn primary" data-a="close">닫기</button></div>', el => {
       for (const cv of el.querySelectorAll('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
-      el.querySelector('[data-a=close]').addEventListener('click', d.closePop);
+      el.querySelector('[data-a=close]').addEventListener('click', () => { open = false; d.closePop(); });
       for (const b of el.querySelectorAll('[data-ask]')) b.addEventListener('click', () => { asking = b.dataset.ask; render(); });
       for (const b of el.querySelectorAll('[data-use]')) b.addEventListener('click', () => void use(b.dataset.use));
       for (const b of el.querySelectorAll('[data-buy]')) b.addEventListener('click', () => void buy(b.dataset.buy));
@@ -68,21 +73,23 @@ export async function openThemes(d) {
     busy = true;
     try { info.current = await d.api.setTheme(id); applyTheme(info.current); }
     catch { d.toast('테마를 바꾸지 못했어요. 다시 해 주세요'); }
-    busy = false; asking = ''; render();
+    busy = false; asking = ''; if (stillOpen()) render();
   };
   const buy = async id => {
     if (busy) return;
     busy = true;
     try {
       const r = await d.api.buyTheme(id);
-      info = r.ok ? { owned: r.owned, current: r.current, price: r.price, siaCoins: r.siaCoins } : { ...info, siaCoins: r.siaCoins };
+      // 산 것이든 이미 가진 것이든 서버가 준 목록으로 (다른 기기에서 이미 산 테마면 쓰기 단추로 바뀐다)
+      info = { owned: r.owned ?? info.owned, current: r.current ?? info.current, price: r.price ?? info.price, siaCoins: r.siaCoins };
       d.onCoins(r.siaCoins);
       if (r.ok) { applyTheme(r.current); d.sfx('coin'); d.toast(themeOf(id).name + ' 테마를 샀어요'); }
       else if (r.reason === 'coin') d.toast('시아코인이 모자라요 (🪙 ' + THEME_PRICE + '개 필요)');
+      else if (r.reason === 'owned') d.toast('이미 산 테마예요');
     } catch (e) {
       d.toast(e instanceof ApiError ? '살 수 없는 테마예요' : '테마를 사지 못했어요. 다시 해 주세요');
     }
-    busy = false; asking = ''; render();
+    busy = false; asking = ''; if (stillOpen()) render();
   };
   render();
 }

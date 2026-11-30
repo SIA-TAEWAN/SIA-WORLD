@@ -647,6 +647,9 @@
     function stopWorld() {
       stopWatchingWorld();
       lobbyUser = null;
+      // 닉네임 창을 연 채 로그아웃되면 로그인 화면 위에 남지 않게
+      nickBusy = false;
+      $('#nick-dim').classList.add('hidden');
       // 앞 사람 기준으로 보낸 오픈 여부 요청이 늦게 와도 버린다
       openSeq++;
       world = { counts: {}, games: {}, lobby: [], online: [] };

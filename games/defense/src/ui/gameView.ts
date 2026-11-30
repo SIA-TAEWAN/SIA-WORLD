@@ -492,7 +492,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
     dim.className = 'dim pause';
     const paint = (confirm: '' | 'quit' | 'retry') => {
       // 서버와 같은 계산 (엽전 획득 강화 · 돼지 엽전 포함). 서버는 끝낼 때의 강화 단계로 센다
-      const part = quitCoins(s.stage, Math.floor(s.time), s.endless ? 'endless' : 'normal', setup.squad, s.bonus, state.profile.upgrades);
+      const part = quitCoins(s.stage, Math.floor(s.time), s.endless ? 'endless' : 'normal', setup.squad, s.bonus, begun?.upgrades ?? state.profile.upgrades); // 판을 만든 강화 값과 같게
       const quitText = unrecorded
         ? '기록되지 않는 판이에요. 엽전은 받지 못해요'
         : part > 0

@@ -625,11 +625,11 @@ export async function getOverallRanking(tabs) {
   const BOARDS = {
     tank: [fromWallet('tank')], target: [fromWallet('target')], casino: [fromWallet('casino')], matgo: [fromWallet('matgo')],
     race: [first('race_ranking')], volley: [first('volleyball_ranking')], survival,
-    defense: [first('defense_stage_ranking'), first('defense_endless_ranking')],
+    defense: [first('defense_stage_ranking'), first('defense_endless_ranking', (q) => q.gt('best_wave', 0))],
     charge: [first('charge_stage_ranking'), first('charge_endless_ranking')],
     finger: [first('finger_stage_ranking'), first('finger_tower_ranking')],
-    twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking')],
-    village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking')],
+    twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking', (q) => q.gt('best_floor', 0))],
+    village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking', (q) => q.gt('best_floors', 0))],
     pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], block: [first('block_ranking')],
     ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
   };
