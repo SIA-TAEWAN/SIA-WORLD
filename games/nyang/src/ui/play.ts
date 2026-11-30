@@ -155,7 +155,7 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   // (예전엔 늘 방 가운데라 방석 뒤에 가려졌다)
   const boxFurn = ctx.furn('box');
   /** 놀이 상자 너비 (방 너비 비율) — 고양이가 쏙 들어가는 크기, 옆 가구와 덜 겹치게 */
-  const BOX_W = 0.4;
+  const BOX_W = 0.28; // 고양이 크기 0.6배(CAT_SIZE)에 맞춰 0.4 → 0.28
   /** 상자 그림 세로/가로 · 고양이 발이 그림 위에서부터 어디쯤 (안쪽 바닥) · 고개 내밀 때 가라앉는 정도 */
   const BOX_R = ratioOf('objects-box');
   const BOX_FOOT = 0.66;

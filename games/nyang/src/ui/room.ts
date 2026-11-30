@@ -19,7 +19,7 @@ import { flash, openAlbum } from './album';
 import { Furnishing, applyStyles, chooseVase, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { devAct, follow, think } from './behavior';
-import { CatActor, type Act, type Spot2 } from './cat';
+import { BOWL_GAP, CatActor, catScale, type Act, type Spot2 } from './cat';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
 import { clamp, type CatView, type FurnView, type Prop, type PropName, type RoomCtx, type TimeOfDay } from './ctx';
@@ -150,12 +150,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   };
   // ---------- 밥 자리: 고양이마다 밥그릇(뒤) · 물그릇(앞)을 나란히 (격자 0 ~ 2 열, 2 ~ 3 줄) ----------
   const bowls = new Map<number, { food: Prop; water: Prop; foodKey: number; waterKey: string }>();
-  const BOWL_AREA = { x0: 0, x1: 3 / 8, food: 0.58, water: 0.79 };
+  // 그릇은 밥 자리(바닥 0 ~ 2열) 안 왼쪽에 몰아, 오른쪽에 선 고양이(+BOWL_GAP)도 3열(기본 방석 자리)에 들어가지 않게
+  const BOWL_AREA = { x0: 0.01, x1: 0.28, food: 0.58, water: 0.79 };
   for (const c of state.cats) {
     const n = state.cats.length;
     const i = state.cats.indexOf(c);
     const x = BOWL_AREA.x0 + ((i + 0.5) * (BOWL_AREA.x1 - BOWL_AREA.x0)) / n;
-    const w = Math.min(0.2, 0.42 / n);
+    const w = Math.min(0.17, 0.34 / n);
     const dot = `<i class="bowl-dot" style="--dot:rgb(${COLOR[c.color].rgb.join(',')})"></i>`;
     const fEl = document.createElement('div');
     fEl.className = 'prop bowl';
@@ -233,7 +234,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const di = $('#door').querySelector<HTMLImageElement>('img.closed');
     if (di) {
       if (di.complete && di.naturalWidth) $('#door').classList.add('art');
-      else di.addEventListener('load', () => $('#door').classList.add('art'));
+      else di.addEventListener('load', () => { $('#door').classList.add('art'); layout(); });
     }
   }
   winFrame.onerror = () => winFrame.remove();
@@ -262,16 +263,33 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     H = room.clientHeight;
     // 창: 벽 가운데, 벽 높이 안에 들어가게 (그림 비율 그대로). 문은 오른쪽 (왼쪽 벽은 벽 가구 자리)
     const wallH = H * 0.44;
-    const winW = Math.min(W * 0.4, (wallH * 0.74) / ratioOf('window'));
+    // 창은 조금 왼쪽(가운데 0.45)·좁게(0.36) — 오른쪽 문 그림이 제 높이로 들어갈 자리를 남긴다
+    const winW = Math.min(W * 0.36, (wallH * 0.74) / ratioOf('window'));
     const win = $('#window');
     win.style.width = `${winW}px`;
     win.style.height = `${winW * ratioOf('window')}px`;
-    win.style.left = `${W * 0.5 - winW / 2}px`;
+    win.style.left = `${W * 0.45 - winW / 2}px`;
     win.style.top = `${wallH * 0.1}px`;
+    // 문: 그림(문틀 포함)은 칸 높이에 맞춰 가로로 늘어난다 — 창 오른쪽 남은 자리보다 넓으면 높이를 줄여 창과 겹치지 않게
+    {
+      const door = $('#door');
+      const di = door.querySelector<HTMLImageElement>('img.closed');
+      const aspect = di && di.naturalWidth ? di.naturalWidth / di.naturalHeight : 0.49;
+      door.style.top = '';
+      door.style.height = '';
+      const boxH = door.getBoundingClientRect().height;
+      const room0 = room.getBoundingClientRect();
+      const free = room0.right - W * 0.03 - (win.getBoundingClientRect().right + W * 0.03);
+      const imgW = aspect * boxH * 1.036;
+      if (door.classList.contains('art') && boxH > 0 && imgW > free && free > 0) {
+        door.style.top = 'auto';
+        door.style.height = `${free / (aspect * 1.036)}px`;
+      }
+    }
     const f = floorRect();
     // 방이 아직 0 크기면(숨겨진 동안 등) 배율을 바꾸지 않는다 — 0 배율이면 걷기 칸 계산이 NaN 이 되어 방이 멈췄다
     if (!(W > 0 && H > 0)) return;
-    const sc = Math.min(H * 0.27, W * 0.42) / 381;
+    const sc = catScale(W, H);
     for (const v of views) v.actor.floor = { ...f, scale: sc };
     // 고양이 그림은 화면에 보이는 크기만큼만 (앞쪽은 1.08배 · 기기 픽셀 배율 · 여유 1.2)
     const k = sc * 1.08 * (window.devicePixelRatio || 1) * 1.2;
@@ -750,7 +768,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     toast(`${FOOD[food].name}${food === 'basic' ? ' (공짜)' : ` · ${itemCount(state.profile, `food:${food}`)}번 남음`} — ${FOOD[food].desc}`);
   }
   /** 그릇 앞 (그릇 오른쪽에서 왼쪽을 보고 — 밥 자리는 방 왼쪽이라 고양이가 방 쪽에 선다) */
-  const bowlSpot = (p: Prop): Spot2 => ({ x: p.at.x + 0.13, y: p.at.y + 0.03 });
+  // 그릇 오른쪽으로 0.1 (고양이 크기 0.6배 기준: 입이 그릇 가운데 위에 오는 거리)
+  const bowlSpot = (p: Prop): Spot2 => ({ x: p.at.x + BOWL_GAP, y: p.at.y + 0.03 });
   /** 연출 중이던 고양이를 놓아준다 (그루밍 · 숨기 등) */
   const freeCat = (v: CatView) => {
     v.actor.sink = 0;
