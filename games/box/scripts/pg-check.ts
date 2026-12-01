@@ -122,6 +122,9 @@ ok(!!(await call(null, 'select public.box_state() r')).error, '로그인 안 하
 const r1 = (await call(a, 'select public.box_start() r')).ok;
 ok(r1?.stage === 1 && r1.test === false && typeof r1.run === 'string', `시작 ${JSON.stringify(r1)}`);
 ok((await call(a, 'select public.box_start(5) r')).error?.includes('not admin') === true, '관리자가 아니면 판을 못 고름');
+ok((await call(a, 'select public.box_start() r')).ok?.run === r1.run, '같은 판을 다시 시작하면 같은 판 id (이어하기)');
+ok(Number((await db.query('select count(*)::int n from public.box_runs where user_id = $1', [a])).rows[0]['n']) === 1, '판을 새로 만들지 않는다');
+ok((await call(adm, 'select public.box_start(1) r')).ok?.run !== r1.run, '시험 판은 따로');
 const log1 = solLog(1);
 ok((await finish(a, r1.run, 1, log1)).error?.includes('too fast') === true, '너무 빨리 끝냄');
 await backdate(r1.run, 600);

@@ -5,6 +5,7 @@
 --                           stage = 지금 할 판 (stage > lastStage 이면 모든 판을 깸), lastStage = 판 개수 (_box_level_count)
 --   box_start(p_stage)    → { run, stage, test }   판 번호는 서버가 정한다. p_stage 는 관리자만 (시험 판: 진행 · 랭킹 · 시아코인에 안 들어감)
 --                           'all cleared' · 'not admin' · 'no level'
+--                           같은 판의 안 끝난 판(23시간 안)이 있으면 새로 만들지 않고 그 판 id 를 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게)
 --   box_finish_verified(user, run, stage, steps, pushes, log) : Edge Function box-finish 가
 --       supabase/functions/_shared/box 로 그 판을 처음부터 다시 돌려 모든 상자가 목적지에 들어간 것을 확인한 결과만 받는다 (service_role 만).
 --       run 이 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (통신이 끊겼을 때: 시간 검사 없이 지금 판인지만 본다).
@@ -128,6 +129,11 @@ begin
     st := coalesce(st, 1);
     if st > public._box_level_count() then raise exception 'all cleared'; end if;
     perform public._box_pay_owed(me);
+    -- 하던 판 이어하기: 같은 판의 안 끝난 판(24시간 안)이 있으면 그 판을 그대로 (처음 시작한 때를 지켜 '너무 빠름'에 걸리지 않게)
+    select id into rid from public.box_runs
+      where user_id = me and stage = st and not test and finished_at is null and started_at > now() - interval '23 hours'
+      order by started_at desc limit 1;
+    if rid is not null then return jsonb_build_object('run', rid, 'stage', st, 'test', false); end if;
   end if;
   insert into public.box_runs (user_id, stage, test) values (me, st, t) returning box_runs.id into rid;
   return jsonb_build_object('run', rid, 'stage', st, 'test', t);

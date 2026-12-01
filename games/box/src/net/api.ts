@@ -15,6 +15,7 @@ import { worldSupabase } from './world.ts';
  *                                           판 번호는 서버가 정한다. stage 를 주면 관리자 시험 판 (isAdmin 만, 진행 · 랭킹 · 시아코인에 안 들어감).
  *                                           보관한 기록이 남아 있으면(통신이 안 됨) 서버에 묻지 않고 그다음 판을 기기에서 바로 연다 (offline).
  *                                           모든 판을 깼으면 ApiError('all cleared').
+ *                                           같은 판의 안 끝난 판이 서버에 있으면(23시간 안) 같은 run 을 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게).
  *   api.keep(report)                     → 깨는 연출 전에 기록을 먼저 기기에 보관 (연출 중에 앱을 닫아도 남게). 시험 판은 보관하지 않는다.
  *   api.finish(report)                   → FinishResult | null
  *                                           null = 보내지 못함 (보관해 두고 다음에 들어올 때 · 다음 판을 깰 때 순서대로 다시 보낸다 → '나중에 다시 보낼게요').
@@ -180,6 +181,11 @@ export function createLocalApi(store: Store, key = 'siabox:local', opts: LocalOp
       if (test && !admin) throw new ApiError('not admin');
       const st = test ? stage : s.stage;
       if (!Number.isInteger(st) || st < 1 || st > levels.length) throw new ApiError(test ? 'no level' : 'all cleared');
+      // 하던 판 이어하기: 같은 판의 안 끝난 판(23시간 안)은 그대로 (서버 box_start 와 같다)
+      if (!test) {
+        const old = Object.entries(s.runs).find(([, m]) => !m.test && m.stage === st && now() - m.at < 23 * 3600_000);
+        if (old) return { run: old[0], stage: st, test: false, offline: false };
+      }
       const run = 'local-' + now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36);
       s.runs = { [run]: { stage: st, at: now(), test } };
       save(s);

@@ -47,6 +47,22 @@ describe('테스트 모드', () => {
     expect(await api.finish({ ...makeReport(s, sol(1)), rules: BOX_RULES + 1 })).toMatchObject({ verified: false, reason: 'old rules' });
     expect((await api.state()).stage).toBe(1);
   });
+  it('이어하기: 같은 판을 다시 시작하면 같은 판 (처음 시작한 때 그대로)', async () => {
+    let t = 0;
+    const api = createLocalApi(mem(), 'k', { now: () => t });
+    const a = await api.start();
+    t += 600_000;
+    const b = await api.start();
+    expect(b.run).toBe(a.run);
+    // 저장해 둔 걸음으로 이어서 바로 깨도 '너무 빠름'이 아니다
+    t += 100;
+    expect(await api.finish(makeReport(b, sol(1)))).toMatchObject({ verified: true, stage: 2 });
+    const c = await api.start();
+    expect(c.run).not.toBe(a.run);
+    t += 24 * 3600_000;
+    expect((await api.start()).run).not.toBe(c.run);
+    expect((await api.start(3)).run).not.toBe(c.run);
+  });
   it('관리자 시험 판은 진행에 안 들어간다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', { now: () => t });
