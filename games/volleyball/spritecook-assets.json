@@ -1,0 +1,30 @@
+{
+  "note": "시아배구 SpriteCook 그림 (2026-12-01). 원본은 art/*.png, python art/build.py 가 public/art/ 와 shared/images/card-volleyball.png 를 만든다 (sha12 는 build.py 가 적는다, label 은 그림 이름으로 시작). 화풍 참고 = 레이스 로비 카드 3f07cec9-461f-4db7-ad2c-c0461e79d226 (shared/images/spritecook-assets.json).",
+  "assets": [
+    {
+      "asset_id": "ea6259de-4516-4e57-ba1f-ca832646dfa3",
+      "label": "card → shared/images/card-volleyball.png (640x400) · 로비 카드: 해변 코트에서 뛰어올라 공을 치는 어흥이와 막는 깡총이, 응원하는 말·돼지 (gemini-nano-banana-2.1 16:9 1K 를 가운데 16:10 으로 자름 · 화풍 참고 레이스 카드)",
+      "sha12": "2813ac7aeacf"
+    },
+    {
+      "asset_id": "bce5bd8a-e92e-4a9a-b0b7-94c6eb13e539",
+      "label": "bg-0 → public/art/bg-0.webp (1440x1680) · 배경 0 낮의 풀밭 마당 (gemini-nano-banana-2.1 1:1 2K · 화풍 참고 레이스 카드 · 땅 윗선을 바닥 선에 맞춰 6:7 로 자름)",
+      "sha12": "df7257734370"
+    },
+    {
+      "asset_id": "27663cd0-c274-46d6-b536-4f014992605a",
+      "label": "bg-1 → public/art/bg-1.webp (1440x1680) · 배경 1 노을 지는 기와지붕 마을 (gemini-nano-banana-2.1 1:1 2K · 참고 그림 bg-0, 땅 높이 같음)",
+      "sha12": "7249057e5141"
+    },
+    {
+      "asset_id": "8455b614-e930-40fb-bc92-389fa250a74b",
+      "label": "bg-2 → public/art/bg-2.webp (1440x1680) · 배경 2 밤의 달과 등불 (gemini-nano-banana-2.1 1:1 2K · 참고 그림 bg-0, 땅 높이 같음)",
+      "sha12": "8c68012b06e3"
+    },
+    {
+      "asset_id": "a6f23371-9849-4131-b1eb-ae7d15c74edd",
+      "label": "props → public/art/net.png (48x432) · ball.png (192x192) · star.png (128x128) · dust.png (96x96) · spark.png (128x64) · 소품 5개 한 장, 투명 배경 (gpt-image-2.5-flare medium 1:1 1K)",
+      "sha12": "239147fb7697"
+    }
+  ]
+}

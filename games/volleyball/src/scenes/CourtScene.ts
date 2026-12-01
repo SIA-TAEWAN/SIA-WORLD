@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import {
-  BALL_R, CEIL, COURT_H, COURT_W, FLOOR_Y, LEFT, NET_R, NET_TOP, NET_W, NET_X, PLAYER_R, RIGHT, WALL, isCharId,
+  CEIL, COURT_H, COURT_W, FLOOR_Y, LEFT, NET_R, NET_TOP, NET_W, NET_X, PLAYER_R, RIGHT, WALL, isCharId,
 } from '../game/constants';
 import type { Side } from '../game/sim';
 import type { Match, MatchEvent } from '../match/game';
 import { zodiacFaceUrl } from '../assets';
 import { COLOR, FONT, css } from '../theme';
-import { BALL_TEX, ensureArt, preloadArt, zKey } from './art';
+import { ballScale, ensureArt, preloadArt, zKey } from './art';
 import { BG_COUNT, BG_ZODIAC, drawBackdrop, flagKey } from './backdrop';
 
 export interface SceneData {
@@ -78,7 +78,7 @@ export class CourtScene extends Phaser.Scene {
   }
 
   preload() {
-    preloadArt(this, this.match.setup.fighters.map((f) => f.char).filter((c) => isCharId(c)));
+    preloadArt(this, this.match.setup.fighters.map((f) => f.char).filter((c) => isCharId(c)), ((this.bg % BG_COUNT) + BG_COUNT) % BG_COUNT);
     // 배경의 응원 깃발: 이 배경의 십이지 네 마리 얼굴
     for (const id of BG_ZODIAC[((this.bg % BG_COUNT) + BG_COUNT) % BG_COUNT]) if (!this.textures.exists(flagKey(id))) this.load.image(flagKey(id), zodiacFaceUrl(id));
     // 그림을 못 불러와도 게임은 진행한다 (create에서 코드 그림으로 채운다)
@@ -107,7 +107,7 @@ export class CourtScene extends Phaser.Scene {
     this.drawCourt();
 
     this.ballShadow = this.add.image(0, FLOOR_Y + 4, 'shadow').setAlpha(0.22).setDepth(8);
-    this.ball = this.add.image(0, 0, 'ball').setDepth(30).setScale((BALL_R * 2 + 4) / BALL_TEX);
+    this.ball = this.add.image(0, 0, 'ball').setDepth(30).setScale(ballScale(this));
 
     for (const side of [0, 1] as const) {
       const f = this.match.setup.fighters[side];
@@ -147,7 +147,6 @@ export class CourtScene extends Phaser.Scene {
 
   /** 경기장: 배경(3종) + 코트 표시 + 벽·천장 + 네트. 그림 파일이 있으면 그것을, 없으면 코드 그림 */
   private drawCourt() {
-    const painted = this.textures.exists(`bg-${((this.bg % BG_COUNT) + BG_COUNT) % BG_COUNT}`);
     drawBackdrop(this, this.bg);
 
     // 코트 구분: 왼쪽 파랑·오른쪽 빨강 (바닥 띠 + 옅은 빛)
@@ -161,8 +160,8 @@ export class CourtScene extends Phaser.Scene {
     }
     f.fillStyle(COLOR.outline, 1).fillRect(0, FLOOR_Y - 2, COURT_W, 4);
 
-    // 벽·천장 (크림색 판 + 외곽선). 정식 배경 그림에는 벽이 그려져 있다
-    if (!painted) {
+    // 벽·천장 (크림색 판 + 외곽선): 판정 자리라서 정식 배경 그림 위에도 코드로 그린다
+    {
       const w = this.add.graphics().setDepth(45);
       w.fillStyle(COLOR.panel, 1);
       w.fillRect(0, 0, COURT_W, CEIL).fillRect(0, 0, WALL, COURT_H).fillRect(RIGHT, 0, WALL, COURT_H);
@@ -175,7 +174,9 @@ export class CourtScene extends Phaser.Scene {
     // 네트: 기둥 + 둥근 윗면 + 받침
     const nl = NET_X - NET_W / 2;
     if (this.textures.exists('net')) {
-      this.add.image(NET_X, FLOOR_Y, 'net').setOrigin(0.5, 1).setDisplaySize(24, FLOOR_Y - NET_TOP + 16).setDepth(25);
+      // 그림(48×432)은 칸을 꽉 채운다: 기둥이 그림 폭의 절반쯤이라 34 로 놓으면 외곽선까지 약 18 (판정 12 + 외곽선),
+      // 윗면은 판정 윗선(NET_TOP)에 온다 (외곽선만큼 +4)
+      this.add.image(NET_X, FLOOR_Y, 'net').setOrigin(0.5, 1).setDisplaySize(34, FLOOR_Y - NET_TOP + 4).setDepth(25);
       return;
     }
     const n = this.add.graphics().setDepth(25);
@@ -214,7 +215,7 @@ export class CourtScene extends Phaser.Scene {
     this.ball.setRotation(this.spin);
     if (!paused) this.ballSquash += dt;
     const sq = this.ballSquash < 0.12 ? 1 - this.ballSquash / 0.12 : 0;
-    const bs = (BALL_R * 2 + 4) / BALL_TEX;
+    const bs = ballScale(this);
     this.ball.setScale(bs * (1 + sq * 0.16), bs * (1 - sq * 0.14));
     const high = Phaser.Math.Clamp((FLOOR_Y - b.y) / 700, 0, 1);
     this.ballShadow.setPosition(b.x, FLOOR_Y + 4).setScale(1 - high * 0.5, 1 - high * 0.4).setAlpha(0.26 - high * 0.16);

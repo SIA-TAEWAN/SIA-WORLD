@@ -13,7 +13,7 @@
 | 요괴 잡몹 약 25종 (2026-11-30 부터 안 씀 → 아래 잡몹 11) | `games/{survival,card,twelve}/public/art/e-*.png` | △ 정면 그림 → 위에서 보는 비행 느낌은 아님. 둥근 몸이라 소형·중형기로 충분 | 소형기·중형기·운반기 |
 | 보스 12 (+공격·피격 포즈) | `games/{survival,card}/public/art/b-*.png` | △ 중간 보스로 그대로 (구미호·이무기는 스테이지 4·6 보스 몸으로도) | 중간 보스 12, 보스 러시 |
 | 최종 보스 | `games/twelve/public/art/b-final.png` | ○ 요괴왕 본체 | 12스테이지 |
-| 12지형 바닥 | `games/twelve/public/art/floor-r01~r12.png` | △ 땅 무늬만 있음. 바다·구름·화산·하늘성은 코드로 물결·구름·용암 층을 얹는다 | 스테이지 바닥 (흐르는 TileSprite) |
+| 12지형 바닥 | `games/twelve/public/art/floor-r01~r12.png` | △ 땅 무늬만 있음. 바다·구름·화산·하늘성(2·5·11·12)은 2026-12-01 부터 에이스 전용 바닥 (아래 "스테이지 바닥 4"), 그 그림을 못 불러올 때만 예전 방식 | 스테이지 바닥 (흐르는 TileSprite) |
 | 폭발·효과 | `games/card/public/art/fx-*.png` | ○ (boom · coin · shield) | 큰 폭발, 금화 |
 | 엽전 | `games/twelve/public/art/ic-coin.png` | ○ | 금화 아이템 |
 
@@ -30,6 +30,15 @@
 | 아이템 9 | `item-<이름>.png` — p b coin coinbig option life clock shield star | 64×64 안 | 2K 시트 1장 | 14 |
 | 합계 | 41장 | | 시트 10장 | 212 (220 → 남은 8) |
 | 잡몹 11 (2026-11-30) | `enemy-small-<묶음>.png` sea forest sky sand fire castle · `enemy-medium-<묶음>.png` sea forest sky sand fire · `enemy-carrier.png` | 소형 128 · 중형 192 안, 머리가 아래쪽(위에서 본 모습) | 2K 시트 2장 + 그림체 참조 1 | 2 × 22 = 44 |
+
+| 스테이지 바닥 4 (2026-12-01) | `floor-sea.png` (2 넓은 바다 · 1 의 바다 띠) · `floor-cloud.png` (5 구름 위 · 끝없는 모드) · `floor-lava.png` (11 불타는 화산) · `floor-castle.png` (12 요괴 하늘성 · 보스 러시) | 너비 512 (높이 430~503), 위아래·좌우로 이어짐 | 1K 한 장씩, `mode="texture"` · 배경 포함 · 참조 없음 | 4 × 8 = 32 |
+
+### 스테이지 바닥 (2026-12-01)
+
+- 프롬프트 요지: "Seamless tileable top-down texture of … seen from high above, for the scrolling background of a vertical shooter game … cute flat cartoon style, calm and uniform, low contrast, no objects, no shadows, no text". `pixel=false`, `bg_mode="include"`, `smart_crop=false`.
+- 받은 그림은 가장자리가 딱 맞지 않았다 (구름은 위아래 이음매에서 구름이 잘림, 하늘성은 돌판 간격이 어긋남). `art/build.py` 의 `floors()` 가 **가장 닮은 너비만큼 가장자리를 겹쳐 섞어**(`wrap`) 이음매를 없애고, 총알·적이 잘 보이게 한 가지 색을 섞어(`FLOORS` 의 색·정도) 차분하게 한 뒤 256색 PNG 로 줄인다. 만든 뒤 `art/floor-check.png` (2×2 로 이어 붙인 확인용)를 본다.
+- 쓰는 곳: 스테이지의 `floor` 값 (`scripts/stages.ts` 테마 → `npm run stages -- gen`, 러시·끝없는 모드는 `src/data/stages/index.ts`). `StageScene` 이 원래 크기(배율 1)로 흘린다. 못 불러오면 바다 = 코드 물결 무늬, 구름 = 코드 하늘 무늬, 화산·하늘성 = 열두길 `floor-r10` · `floor-r12` (`FLOOR_BACKUP`).
+- 화산의 아래쪽 붉은 기운(`.weather.lava`)은 그림과 어울려 그대로 둔다. 스테이지 연습 칸도 같은 그림을 쓴다.
 
 - 보스의 포대 위치(부술 부위)와 핵 위치: `art/boss-parts.json` (`boss-<n>`: 포대 2~4개, `_core`: 핵). 미리보기의 분홍 동그라미가 그 위치.
 - 조종사는 위에서 본 뒤통수라 얼굴이 안 보인다 (귀·뿔·갈기로 구분). 얼굴이 필요한 곳(기체 고르기 등)은 `shared/images/zodiac/face` 를 같이 쓴다.

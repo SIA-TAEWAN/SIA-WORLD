@@ -4,19 +4,24 @@ import { BALL_R, isCharId, type ZodiacId } from '../game/constants';
 import { zodiacFullUrl } from '../assets';
 
 /**
- * 그림 목록. 지금은 모두 코드로 그린 그림이다 (DESIGN.md 색·외곽선 규칙).
- * 정식 그림은 ASSETS.md 의 파일 이름으로 public/art/<이름>.png 에 넣고, ART_FILES 에 이름을 적으면
- * 그 그림을 먼저 쓰고 못 불러올 때만 코드 그림으로 대신한다 (시아레이스와 같은 방식).
- * 쓸 수 있는 이름: 'bg-0' 'bg-1' 'bg-2'(배경, scenes/backdrop.ts) · 'ball' · 'net' · 'dust' · 'star' · 'spark'
+ * 그림 목록 (SpriteCook, 2026-12-01). public/art/<이름>.<확장자> 를 먼저 쓰고, 못 불러오면 코드 그림으로 대신한다
+ * (ensureArt · scenes/backdrop.ts · CourtScene.drawCourt — 시아레이스와 같은 방식).
+ * 쓸 수 있는 이름: 'bg-0' 'bg-1' 'bg-2'(배경) · 'ball' · 'net' · 'dust' · 'star' · 'spark'
  * (파일이 없는 이름을 적어 두면 경기마다 404 요청이 나가므로, 파일을 넣은 것만 적는다)
+ * 만드는 법: python art/build.py (ASSETS.md)
  */
-export const ART_FILES: readonly string[] = [];
+export const ART_FILES: readonly string[] = ['bg-0', 'bg-1', 'bg-2', 'ball', 'net', 'dust', 'star', 'spark'];
+/** 배경은 webp, 나머지는 PNG */
+const artFile = (k: string) => `${k}.${k.startsWith('bg-') ? 'webp' : 'png'}`;
+/** 배경은 이번 경기의 것 한 장만 받는다 */
+const isOtherBg = (k: string, bg: number) => k.startsWith('bg-') && k !== `bg-${bg}`;
 
 export const zKey = (id: ZodiacId) => `z-${id}`;
 
-export function preloadArt(scene: Phaser.Scene, chars: readonly ZodiacId[]) {
+export function preloadArt(scene: Phaser.Scene, chars: readonly ZodiacId[], bg: number) {
+  // 빌드는 base './' 라서 페이지 주소 기준 상대 경로가 된다 (Phaser 가 문서 주소로 푼다)
   const base = import.meta.env.BASE_URL;
-  for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, `${base}art/${k}.png`);
+  for (const k of ART_FILES) if (!isOtherBg(k, bg) && !scene.textures.exists(k)) scene.load.image(k, `${base}art/${artFile(k)}`);
   for (const id of chars) if (isCharId(id) && !scene.textures.exists(zKey(id))) scene.load.image(zKey(id), zodiacFullUrl(id));
 }
 
@@ -32,8 +37,13 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 
 const line = (g: G, w = 4) => g.lineStyle(w, COLOR.outline, 1);
 
-/** 공 그림 크기 (지름 48을 두 배로 그려 두고 줄여 쓴다) */
+/** 코드로 그리는 공 그림 크기 (지름 48을 두 배로 그려 두고 줄여 쓴다). 정식 그림은 크기가 달라 ballScale 로 맞춘다 */
 export const BALL_TEX = BALL_R * 4;
+
+/** 공을 화면 크기(지름 48 + 외곽선)로 맞추는 배율: 정식 그림이든 코드 그림이든 그림 너비로 계산한다 */
+export function ballScale(scene: Phaser.Scene) {
+  return (BALL_R * 2 + 4) / scene.textures.get('ball').getSourceImage().width;
+}
 
 /** 못 불러온 그림을 코드로 그려 채운다 (외곽선 + 단색, DESIGN.md 임시 그림 규칙) */
 export function ensureArt(scene: Phaser.Scene, chars: readonly ZodiacId[]) {

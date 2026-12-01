@@ -49,6 +49,9 @@ SHEET = {
     'doldam': ('g22', ['w-wall-1', None, 'w-wall-2', 'w-post']),
     # 돌담 발치에 찍는 풀포기 · 들꽃 · 조약돌 (윗줄의 비스듬한 돌담 시안은 쓰지 않는다)
     'yardbits': ('g32', [None, None, None, 'g-tuft', 'g-flowers', 'g-pebbles']),
+    # 다음에 열릴 땅의 자물쇠 팻말 · 강화 중인 건물의 비계 · 망치 · 완성 반짝임 · 널빤지 더미
+    # (첫 칸의 비스듬한 풀밭은 쓰지 않는다 — 잠긴 땅 바닥은 이어 붙는 무늬 locked.png)
+    'vfx': ('g32', [None, 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-spark', 'fx-planks']),
 }
 BIG = {'hall', 'pavilion', 'feast', 'shrine', 'jisin'}
 
@@ -140,6 +143,13 @@ def sprite(name, src):
         return place(src, 192, 104, 1.0, 1.0, 0)
     if name == 'w-post':
         return place(src, 96, 112, 1.0, 1.0, 0)
+    if name == 'g-lock':
+        return place(src, 192, 192, 0.98, 0.98, 2)
+    if name == 'fx-upgrade':
+        # 비계: 건물 그림 위에 덮는다 (1×1 건물 그림과 같은 192×272, 2×2 건물에는 늘려서)
+        return place(src, 192, 272, 1.0, 0.86, 4)
+    if name.startswith('fx-'):
+        return place(src, 128, 128, 0.96, 0.96, 2)
     if name.startswith('g-'):
         return place(src, 96, 96, 0.96, 0.96, 2)
     if name == 'b-road-1':
@@ -219,6 +229,13 @@ def meadow():
     return Image.blend(src, tone, 0.3).convert('RGBA')
 
 
+def locked():
+    """다음 확장으로 열릴 땅의 바닥 무늬: 이어 붙는 384×384 (장면 4칸), 우거진 풀밭. 땅 밖 들판 초록 쪽으로 조금 섞어 튀지 않게"""
+    src = Image.open(os.path.join(SHEETS, 'locked.png')).convert('RGB').resize((384, 384), Image.LANCZOS)
+    tone = Image.new('RGB', src.size, (95, 167, 114))
+    return Image.blend(src, tone, 0.22).convert('RGBA')
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     made = []
@@ -237,6 +254,7 @@ if __name__ == '__main__':
     made.append(save(grass(), 'tile-grass'))
     made.append(save(meadow(), 'tile-meadow'))
     made.append(save(yard(), 'tile-yard'))
+    made.append(save(locked(), 'tile-locked'))
     made.append(card())
     total = sum(os.path.getsize(f) for f in made)
     print(f'{len(made)} files, {total // 1024} KB')

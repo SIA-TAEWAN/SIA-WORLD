@@ -2,7 +2,7 @@
   "id": 2,
   "name": "넓은 바다",
   "animal": "ox",
-  "floor": "floor-r04",
+  "floor": "floor-sea",
   "ground": "gunboat",
   "sea": "full",
   "bulletSpeed": 0.91,

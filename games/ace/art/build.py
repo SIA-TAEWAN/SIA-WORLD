@@ -5,6 +5,9 @@
   가장 넓은 빈 틈을 골라 나누고, 각 그림의 투명 여백을 잘라 낸 뒤 BOX(너비, 높이) 안에 맞춰 줄인다.
 - 원본은 저장소 용량 때문에 2048×2048 WebP(품질 95, 알파 그대로)로 바꿔 둔 것이다.
   처음 받은 PNG 가 필요하면 spritecook-assets.json 의 asset id 로 SpriteCook 에서 다시 받는다.
+- 바닥(FLOORS, floor-*.webp)은 이어 붙이는 그림이라 자르지 않는다. 받은 그림은 위아래·좌우가 딱 맞지 않아서
+  가장자리를 겹쳐 섞어(wrap) 이음매를 없애고, 총알이 잘 보이게 한 가지 색을 섞어(TONE) 차분하게 한 뒤 너비 512 로 줄인다.
+  만든 뒤 art/floor-check.png (2×2 로 이어 붙인 확인용)를 본다.
 - 끝에 art/preview.png (밝은 바탕 + 파일 이름, 보스에는 boss-parts.json 의 부위 점)를 만든다.
 """
 import json
@@ -39,6 +42,14 @@ SHEETS = {
     'enemies-s': ([['enemy-small-sea', 'enemy-small-forest', 'enemy-small-sky'],
                    ['enemy-small-sand', 'enemy-small-fire', 'enemy-small-castle']], (128, 128)),
 }
+# 에이스 전용 바닥 (2026-12-01): 이름 → (섞을 색, 섞는 정도 0~1). 바다 2 · 구름 위 5 · 화산 11 · 하늘성 12 스테이지
+FLOORS = {
+    'floor-sea': ((0x5E, 0x9C, 0xC8), 0.25),
+    'floor-cloud': ((0xA9, 0xD4, 0xEE), 0.4),
+    'floor-lava': ((0x4A, 0x3A, 0x38), 0.3),
+    'floor-castle': ((0x5B, 0x4F, 0x6E), 0.3),
+}
+FLOOR_W = 512
 # 칸보다 작게 둘 것 (작은 엽전 < 큰 엽전)
 SCALE = {'item-coin': 0.82}
 
@@ -73,6 +84,43 @@ def shrink(im, box, k=1.0):
     rgb = np.where(alpha > 0, small[..., :3] * 255.0 / np.maximum(alpha, 1), 0)
     out = np.concatenate([rgb, alpha], axis=-1).clip(0, 255).round().astype(np.uint8)
     return Image.fromarray(out, 'RGBA')
+
+
+def wrap(a, lo=48, hi=220):
+    """세로로 이어지게 한다: 아래 b 줄을 잘라 내 위 b 줄에 부드럽게 섞는다. b 는 겹치는 두 띠가 가장 닮은 값."""
+    n = a.shape[0]
+    b = min(range(lo, hi), key=lambda k: float(np.abs(a[n - k:] - a[:k]).mean()))
+    h = n - b
+    t = np.arange(b, dtype=np.float32) / b
+    t = (t * t * (3 - 2 * t))[:, None, None]
+    out = a[:h].copy()
+    out[:b] = a[h:] * (1 - t) + a[:b] * t
+    return out
+
+
+def floors():
+    tiles = []
+    for name, (colour, amount) in FLOORS.items():
+        src = os.path.join(SRC, name + '.webp')
+        if not os.path.exists(src):
+            continue
+        a = wrap(np.asarray(Image.open(src).convert('RGB'), dtype=np.float32))
+        a = wrap(a.transpose(1, 0, 2)).transpose(1, 0, 2)
+        im = Image.fromarray(a.round().clip(0, 255).astype(np.uint8))
+        im = im.resize((FLOOR_W, round(im.height * FLOOR_W / im.width)), Image.LANCZOS)
+        im = Image.blend(im, Image.new('RGB', im.size, colour), amount)
+        im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(os.path.join(OUT, name + '.png'), optimize=True)
+        tiles.append(im)
+        print(f'{name}.png  {im.width}x{im.height}')
+    if tiles:
+        # 이음매 확인용: 한 장씩 2×2 로 이어 붙인다
+        sheet = Image.new('RGB', (FLOOR_W * 2 * len(tiles), max(t.height for t in tiles) * 2), '#FFF6E0')
+        for i, t in enumerate(tiles):
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    sheet.paste(t, (i * FLOOR_W * 2 + dx * FLOOR_W, dy * t.height))
+        sheet = sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS)
+        sheet.quantize(256, dither=Image.Dither.NONE).save(os.path.join(HERE, 'floor-check.png'), optimize=True)
 
 
 def build():
@@ -135,3 +183,4 @@ if __name__ == '__main__':
     if not os.path.exists(os.path.join(HERE, 'boss-parts.json')):
         open(os.path.join(HERE, 'boss-parts.json'), 'w').close()
     preview(build())
+    floors()

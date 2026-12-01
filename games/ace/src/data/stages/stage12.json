@@ -2,7 +2,7 @@
   "id": 12,
   "name": "요괴 하늘성",
   "animal": "pig",
-  "floor": "floor-r12",
+  "floor": "floor-castle",
   "ground": "castle",
   "bulletSpeed": 1.21,
   "length": 136,

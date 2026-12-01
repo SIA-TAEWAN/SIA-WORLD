@@ -28,6 +28,8 @@ export interface StageHooks {
 const FX_CAP = 48;
 const TXT_CAP = 12;
 const STEP_MS = 1000 / 60;
+/** 에이스 전용 바닥(SpriteCook) → 그 그림이 없을 때 쓰는 열두길 바닥 */
+const FLOOR_BACKUP: Record<string, string | undefined> = { 'floor-lava': 'floor-r10', 'floor-castle': 'floor-r12' };
 /** 보스 그림 칸 이름 */
 const bossKey = (id: string) => 'boss-' + id;
 const DASH = new Set(['dash', 'tigerDash', 'pierceDash']);
@@ -46,6 +48,7 @@ export class StageScene extends Phaser.Scene {
   private simOpts!: SimOptions;
   private acc = 0;
   private bg!: Phaser.GameObjects.TileSprite;
+  private bgScale = 1;
   private sea: Phaser.GameObjects.TileSprite | null = null;
   private ship!: Phaser.GameObjects.Image;
   private flame!: Phaser.GameObjects.Image;
@@ -106,7 +109,8 @@ export class StageScene extends Phaser.Scene {
   preload() {
     this.load.image('face-' + this.simOpts.ship, shared(`images/zodiac/face/${this.simOpts.ship}.png`));
     const floor = this.stage.floor ?? 'floor-r01';
-    this.load.image('floor:' + floor, `art/${floor}.png`);
+    // 에이스 전용 바닥이 안 불러와지면 쓸 열두길 바닥도 같이 (바다·구름은 코드 무늬가 대신한다)
+    for (const f of [floor, FLOOR_BACKUP[floor], this.stage.sea && this.stage.sea !== 'full' ? 'floor-sea' : undefined]) if (f) this.load.image('floor:' + f, `art/${f}.png`);
     for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts(), this.looks())) this.load.image('img:' + f, `art/${f}.png`);
     // 없는 그림은 코드 그림으로 (오류로 멈추지 않음)
     this.load.on('loaderror', () => {});
@@ -119,14 +123,18 @@ export class StageScene extends Phaser.Scene {
     makeArt(this, SHIPS[this.simOpts.ship], this.bossArts(), this.stage.ground ?? 'harbor', this.looks());
     makeSea(this);
     makeSky(this);
-    // 바닥: 열두길 지형 무늬 / 바다 / 하늘. TileSprite 는 보이는 크기만큼 캔버스를 만들므로 화면 크기 하나 + 바다 띠 하나만
+    // 바닥: 에이스 전용 그림(바다·구름·화산·하늘성) 또는 열두길 지형 무늬. 못 불러오면 예전 방식(코드 바다·하늘 / 열두길 바닥).
+    // TileSprite 는 보이는 크기만큼 캔버스를 만들므로 화면 크기 하나 + 바다 띠 하나만
     const st = this.stage;
-    const bgKey = st.sea === 'full' ? 'sea' : st.sky ? 'skyTile' : 'floor:' + (st.floor ?? 'floor-r01');
-    this.bg = this.add.tileSprite(W / 2, H / 2, W, H, this.textures.exists(bgKey) ? bgKey : 'sea').setTileScale(st.sea === 'full' ? 1.4 : 0.9);
+    const has = (k: string) => this.textures.exists(k);
+    const own = 'floor:' + (st.floor ?? 'floor-r01'), back = 'floor:' + FLOOR_BACKUP[st.floor ?? ''];
+    const bgKey = has(own) ? own : st.sea === 'full' ? 'sea' : st.sky ? 'skyTile' : has(back) ? back : 'sea';
+    this.bgScale = bgKey === 'sea' ? 1.4 : bgKey.startsWith('floor:floor-r') || bgKey === 'skyTile' ? 0.9 : 1;
+    this.bg = this.add.tileSprite(W / 2, H / 2, W, H, bgKey).setTileScale(this.bgScale);
     this.sea = null;
     if (st.sea === 'left' || st.sea === 'right') {
       const sw = 190, left = st.sea === 'left';
-      this.sea = this.add.tileSprite(left ? sw / 2 : W - sw / 2, H / 2, sw, H, 'sea').setDepth(0.5);
+      this.sea = this.add.tileSprite(left ? sw / 2 : W - sw / 2, H / 2, sw, H, has('floor:floor-sea') ? 'floor:floor-sea' : 'sea').setDepth(0.5);
       // 모래 해변 + 외곽선 (곧은 띠라 한 번만 그림)
       const g = this.add.graphics().setDepth(0.6);
       const ex = left ? sw : W - sw;
@@ -224,7 +232,7 @@ export class StageScene extends Phaser.Scene {
     }
     if (steps >= 4) this.acc = 0;
     if (this.sim.freezeT <= 0) {
-      this.bg.tilePositionY -= (this.stage.sea === 'full' ? SCROLL / 1.4 : SCROLL / 0.9) * steps;
+      this.bg.tilePositionY -= (SCROLL / this.bgScale) * steps;
       if (this.sea) this.sea.tilePositionY -= SCROLL * steps;
     }
     this.tickFx(steps);

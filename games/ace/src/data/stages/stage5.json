@@ -2,7 +2,7 @@
   "id": 5,
   "name": "구름 위",
   "animal": "dragon",
-  "floor": "floor-r01",
+  "floor": "floor-cloud",
   "ground": "castle",
   "sky": true,
   "bulletSpeed": 1,

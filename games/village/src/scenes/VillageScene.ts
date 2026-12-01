@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { CAPPED, GRID_MAX, lookOf } from '../data/balance';
+import { CAPPED, GRID_MAX, LAND_SIZES, lookOf } from '../data/balance';
 import { BUILDING, recipeOf, upgradable, type BuildingType } from '../data/buildings';
 import type { ResidentId } from '../data/residents';
 import { feasting, isFull, landRect, pavilionRange, placeError, ratePct, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
-import { ART_FILES, BUBBLE, CELL, GLOWS, bubbleKey, makeTextures, pickNature, texKey, texSize, viewKey } from './art';
+import { ART_FILES, BUBBLE, CELL, GLOWS, RISE, bubbleKey, makeTextures, pickNature, texKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
 /**
@@ -72,6 +72,10 @@ interface View {
   bubble: Phaser.GameObjects.Image;
   /** 밤에 켜지는 등불 빛 (없으면 null) */
   glow: Phaser.GameObjects.Image | null;
+  /** 짓는 중 · 강화 중 그림 (fx-upgrade 비계 · fx-planks · fx-hammer. 그림 파일이 없으면 null — 진행 막대만) */
+  fx: Phaser.GameObjects.Image[] | null;
+  /** 앞서 그린 상태 (짓기 · 강화가 끝나는 순간 반짝임을 띄운다) */
+  state: string;
   sig: string;
 }
 
@@ -122,6 +126,9 @@ export class VillageScene extends Phaser.Scene {
   private lane: Phaser.GameObjects.TileSprite | null = null;
   /** 땅 둘레의 돌담 · 발치의 풀 */
   private fence!: Phaser.GameObjects.Container;
+  /** 다음 확장으로 열릴 땅 (지금 땅을 한 칸 두른 띠): 우거진 풀밭 무늬 tile-locked · 자물쇠 팻말 g-lock */
+  private locked!: Phaser.GameObjects.Container;
+  private lockSigns!: Phaser.GameObjects.Container;
   /** 놓을 자리를 고르는 동안에만 보이는 칸 금 */
   private gridHint!: Phaser.GameObjects.Graphics;
   private groundTop!: Phaser.GameObjects.Graphics;
@@ -191,6 +198,9 @@ export class VillageScene extends Phaser.Scene {
     this.groundTop = this.add.graphics().setDepth(-9);
     this.gridHint = this.add.graphics().setDepth(-8.5).setVisible(false);
     this.fence = this.add.container(0, 0).setDepth(-8);
+    // 잠긴 땅의 풀밭은 들판 · 숲 위, 마을 땅 아래. 팻말은 돌담 앞
+    this.locked = this.add.container(0, 0).setDepth(-10.5);
+    this.lockSigns = this.add.container(0, 0).setDepth(-7);
     this.trees = this.add.container(0, 0).setDepth(-5);
     this.ghostTile = this.add.graphics();
     this.ghostImg = this.add.image(0, 0, texKey('paddy', 1)).setOrigin(0, 1).setAlpha(0.8);
@@ -241,6 +251,7 @@ export class VillageScene extends Phaser.Scene {
       if (seen.has(id)) continue;
       // 방울의 흔들림 트윈도 함께 지운다 (구경을 오갈 때마다 쌓이지 않게)
       this.tweens.killTweensOf(v.bubble);
+      if (v.fx) this.tweens.killTweensOf(v.fx);
       v.box.destroy();
       v.bubble.destroy();
       v.glow?.destroy();
@@ -550,6 +561,7 @@ export class VillageScene extends Phaser.Scene {
     const hint = this.gridHint.clear().lineStyle(3, COLOR.panel, 0.7);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) hint.strokeRoundedRect(l + x * CELL + 4, l + y * CELL + 4, CELL - 8, CELL - 8, 14);
     this.drawFence(l, w);
+    this.drawLocked(stage, l, w);
     // 땅 밖: 나무 (자리는 좌표로 정해 늘 같다)
     this.trees.removeAll(true);
     for (let y = NEAR0; y < NEAR1; y++) {
@@ -564,6 +576,38 @@ export class VillageScene extends Phaser.Scene {
           this.trees.add(img.setDisplaySize(CELL * n.size, (CELL * n.size * img.height) / img.width));
         } else this.trees.add(this.add.image(x * CELL + (h % 17) - 8, y * CELL + ((h >> 5) % 17) - 8, 'tree').setOrigin(0, 0).setDisplaySize(CELL, CELL));
       }
+    }
+  }
+
+  /**
+   * 다음 확장으로 열릴 땅: 지금 땅을 한 칸 두른 띠(다음 단계의 땅)에 우거진 풀밭을 깔고 자물쇠 팻말을 세운다.
+   * 그림 파일이 없으면 옅은 띠와 테두리만. 끝까지 넓힌 마을에는 없다
+   */
+  private drawLocked(stage: number, l: number, w: number) {
+    this.locked.removeAll(true);
+    this.lockSigns.removeAll(true);
+    if (stage >= LAND_SIZES.length - 1) return;
+    const n0 = l - CELL;
+    const nw = w + CELL * 2;
+    const g = this.add.graphics();
+    this.locked.add(g);
+    g.fillStyle(COLOR.outline, 1).fillRoundedRect(n0 - 3, n0 - 3, nw + 6, nw + 6, 18);
+    if (this.files.has('tile-locked')) {
+      // 무늬 한 장(384px)이 4칸. 지금 땅에 가려지는 가운데는 비우고 네 띠로 깐다 (시작을 장면 좌표에 맞춰 넓혀도 무늬가 제자리)
+      const k = (CELL * 4) / 384;
+      for (const [x, y, tw, th] of [[n0, n0, nw, CELL], [n0, l + w, nw, CELL], [n0, l, CELL, w], [l + w, l, CELL, w]]) {
+        this.locked.add(fitTile(this.add.tileSprite(0, 0, 1, 1, 'tile-locked').setOrigin(0, 0), tw, th, k).setPosition(x, y).setTilePosition(x / k, y / k));
+      }
+      // 네 귀퉁이를 둥글게 (테두리 색으로 덮는다)
+      const c = this.add.graphics().lineStyle(6, COLOR.outline, 1).strokeRoundedRect(n0 - 3, n0 - 3, nw + 6, nw + 6, 18);
+      this.locked.add(c);
+    } else g.fillStyle(MATGO.matDark, 1).fillRoundedRect(n0, n0, nw, nw, 16).fillStyle(COLOR.outline, 0.25).fillRoundedRect(n0, n0, nw, nw, 16);
+    if (!this.files.has('g-lock')) return;
+    // 팻말: 위 · 양옆 가운데, 아래는 어귀 흙길을 피해 양쪽에 (돌담에 가리지 않는 띠의 바깥쪽)
+    const mid = l + w / 2;
+    const side = Math.min(w / 4, CELL * 2.5);
+    for (const [x, y] of [[mid, l - 44], [l - 70, mid + 30], [l + w + 70, mid + 30], [mid - side, l + w + CELL + 8], [mid + side, l + w + CELL + 8]]) {
+      this.lockSigns.add(this.add.image(x, y, 'g-lock').setOrigin(0.5, 1).setDisplaySize(88, 88));
     }
   }
 
@@ -654,7 +698,7 @@ export class VillageScene extends Phaser.Scene {
       const box = this.add.container(0, 0, [img, bar, label, tag, badge, boost]);
       const bubble = this.add.image(0, 0, bubbleKey(b.type, recipeOf(b.type)?.out ?? null) ?? 'bubble-rice').setOrigin(0.5, 1).setDisplaySize(BUBBLE, BUBBLE + 10).setVisible(false);
       this.tweens.add({ targets: bubble, angle: { from: -7, to: 7 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      v = { box, img, bar, label, badge, tag, boost, bubble, glow: null, sig: '' };
+      v = { box, img, bar, label, badge, tag, boost, bubble, glow: null, fx: null, state: '', sig: '' };
       this.views.set(b.id, v);
     }
     if (v.sig === sig) return;
@@ -677,9 +721,58 @@ export class VillageScene extends Phaser.Scene {
       // 등불은 등이 달린 높이, 건물은 앞쪽 가운데
       v.glow.setPosition((b.x + d.w / 2) * CELL, b.type === 'lantern' ? b.y * CELL - 4 : (b.y + d.h * 0.62) * CELL).setDisplaySize(r, r).setAlpha(this.glowLevel).setVisible(this.glowLevel > 0.02);
     }
+    this.syncFx(b, v);
     const lv = upgradable(b.type) && b.state !== 'building';
     v.badge.setText(String(b.level)).setVisible(lv);
     v.tag.setVisible(lv);
+  }
+
+  /**
+   * 짓는 중 · 강화 중인 건물의 그림 (진행 막대는 그대로): 강화 중에는 건물 앞에 비계와 널빤지 더미, 둘 다 오른쪽 위에서 망치가 뚝딱거린다.
+   * 끝나는 순간에는 반짝임이 터진다. 그림 파일을 못 불러왔으면 아무것도 더하지 않는다
+   */
+  private syncFx(b: Building, v: View) {
+    const d = BUILDING[b.type];
+    const was = v.state;
+    v.state = b.state;
+    if (v.fx) {
+      this.tweens.killTweensOf(v.fx);
+      for (const o of v.fx) o.destroy();
+      v.fx = null;
+    }
+    const W = d.w * CELL;
+    const H = d.h * CELL;
+    const busy = b.state === 'building' || b.state === 'upgrading';
+    if (busy && this.files.has('fx-hammer')) {
+      const fx: Phaser.GameObjects.Image[] = [];
+      if (b.state === 'upgrading' && this.files.has('fx-upgrade')) {
+        // 비계: 건물 그림과 같은 크기로 덮는다 (대나무 틀 사이로 건물이 보인다)
+        const sz = texSize(d.w, d.h);
+        fx.push(this.add.image(0, H, 'fx-upgrade').setOrigin(0, 1).setDisplaySize(sz.w, sz.h));
+        if (this.files.has('fx-planks')) fx.push(this.add.image(W * 0.2, H - 34, 'fx-planks').setOrigin(0.5, 1).setDisplaySize(W * 0.36, W * 0.36));
+      }
+      const hs = Math.min(64, W * 0.5);
+      const hammer = this.add.image(W - hs * 0.42, H * 0.34 - RISE * d.w * 0.5, 'fx-hammer').setOrigin(0.3, 0.85).setDisplaySize(hs, hs).setAngle(18);
+      this.tweens.add({ targets: hammer, angle: { from: 18, to: -34 }, duration: 260, yoyo: true, repeat: -1, repeatDelay: 240, ease: 'Quad.easeIn' });
+      fx.push(hammer);
+      // 그림 바로 위, 진행 막대 · 남은 시간 아래
+      fx.forEach((o, i) => v.box.addAt(o, 1 + i));
+      v.fx = fx;
+    }
+    if (b.state === 'done' && (was === 'building' || was === 'upgrading') && this.files.has('fx-spark')) this.sparkle((b.x + d.w / 2) * CELL, (b.y + d.h * 0.45) * CELL, W);
+  }
+
+  /** 완성 반짝임: 가운데 큰 것 하나와 둘레의 작은 것들이 커졌다 사라진다 */
+  private sparkle(cx: number, cy: number, w: number) {
+    const spots: [number, number, number, number][] = [[0, 0, 1, 0], [-0.38, -0.3, 0.5, 120], [0.4, -0.12, 0.55, 220], [-0.28, 0.34, 0.45, 320], [0.3, 0.4, 0.5, 420]];
+    for (const [dx, dy, k, delay] of spots) {
+      const size = w * 0.9 * k;
+      const img = this.add.image(cx + dx * w, cy + dy * w, 'fx-spark').setDepth(60000).setDisplaySize(size, size).setAlpha(0);
+      const s0 = img.scaleX;
+      img.setScale(s0 * 0.3);
+      this.tweens.add({ targets: img, scale: s0, angle: 20, duration: 320, delay, ease: 'Back.easeOut', onStart: () => img.setAlpha(1) });
+      this.tweens.add({ targets: img, alpha: 0, y: img.y - 26, duration: 420, delay: delay + 520, onComplete: () => img.destroy() });
+    }
   }
 
   /** 시간에 따라 바뀌는 것: 진행 막대 · 남은 시간 · 수확 방울 */

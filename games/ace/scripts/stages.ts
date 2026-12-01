@@ -22,17 +22,17 @@ interface Theme {
   rise?: boolean; groundMany?: boolean; bolts?: boolean; curve?: boolean; popup?: boolean; pillars?: boolean;
 }
 export const THEMES: Theme[] = [
-  { id: 2, name: '넓은 바다', animal: 'ox', floor: 'floor-r04', ground: 'gunboat', sea: 'full', mid: 'diver', boss: 'carrier', medium: ['aim3', 'rise8', 'ring16'], rise: true },
+  { id: 2, name: '넓은 바다', animal: 'ox', floor: 'floor-sea', ground: 'gunboat', sea: 'full', mid: 'diver', boss: 'carrier', medium: ['aim3', 'rise8', 'ring16'], rise: true },
   { id: 3, name: '대나무 숲', animal: 'tiger', floor: 'floor-r05', ground: 'bamboo', mid: 'kites', boss: 'tanuki', medium: ['aim3', 'fan9', 'medMix'], groundMany: true },
   { id: 4, name: '벚꽃 계곡', animal: 'rabbit', floor: 'floor-r08', ground: 'castle', mid: 'petals', boss: 'gumiho', medium: ['petal', 'petalFan', 'aim3'], curve: true },
-  { id: 5, name: '구름 위', animal: 'dragon', floor: 'floor-r01', ground: 'castle', sky: true, mid: 'cloudship', boss: 'raijin', medium: ['aim3', 'ring16', 'aim5'], bolts: true },
+  { id: 5, name: '구름 위', animal: 'dragon', floor: 'floor-cloud', ground: 'castle', sky: true, mid: 'cloudship', boss: 'raijin', medium: ['aim3', 'ring16', 'aim5'], bolts: true },
   { id: 6, name: '독안개 늪', animal: 'snake', floor: 'floor-r06', ground: 'swamp', fog: true, mid: 'fogfort', boss: 'imugi', medium: ['slowRing', 'aim5', 'medMix'], rise: true },
   { id: 7, name: '사막 협곡', animal: 'horse', floor: 'floor-r03', ground: 'sandtank', mid: 'tanks', boss: 'sandworm', medium: ['aim5', 'fan9', 'bigAim'], groundMany: true },
   { id: 8, name: '바람 고원', animal: 'sheep', floor: 'floor-r02', ground: 'castle', wind: 3, mid: 'windmill', boss: 'tornado', medium: ['ring16', 'aim5', 'spiral4'] },
   { id: 9, name: '얼음 산맥', animal: 'monkey', floor: 'floor-r11', ground: 'ice', snow: true, mid: 'snowfog', boss: 'yeti', medium: ['slowRing', 'aim5', 'ring16'] },
   { id: 10, name: '폐허 성곽', animal: 'rooster', floor: 'floor-r07', ground: 'ruin', mid: 'riders', boss: 'skeleton', medium: ['aim5', 'medMix', 'bigAim'], popup: true, groundMany: true },
-  { id: 11, name: '불타는 화산', animal: 'dog', floor: 'floor-r10', ground: 'lava', lava: true, mid: 'lavaship', boss: 'volcano', medium: ['fan9', 'aim5', 'ring16'], pillars: true },
-  { id: 12, name: '요괴 하늘성', animal: 'pig', floor: 'floor-r12', ground: 'castle', mid: 'generals', boss: 'king', medium: ['petal', 'medMix', 'aim5', 'slowRing', 'spiral4'], rise: true, bolts: true, curve: true },
+  { id: 11, name: '불타는 화산', animal: 'dog', floor: 'floor-lava', ground: 'lava', lava: true, mid: 'lavaship', boss: 'volcano', medium: ['fan9', 'aim5', 'ring16'], pillars: true },
+  { id: 12, name: '요괴 하늘성', animal: 'pig', floor: 'floor-castle', ground: 'castle', mid: 'generals', boss: 'king', medium: ['petal', 'medMix', 'aim5', 'slowRing', 'spiral4'], rise: true, bolts: true, curve: true },
 ];
 
 /** 테마로 등장표 만들기. 잡몹 편대 → 중간 보스(약 52초) → 탄이 더 많은 잡몹 → 보스 */
