@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as E from '../src/game/engine.js';
-import { build, LAST, margin, P2, P3 } from './levelgen.mjs';
+import { build, LAST, margin, P2, P3, seasonOf } from './levelgen.mjs';
 
 const N = 36;
 const FILE = new URL('../src/data/levels.json', import.meta.url);
@@ -49,7 +49,7 @@ function calibrate(id) {
       if (wr < tq - 0.12 && M < 50) M++; else if (wr > tq + 0.12 && M > 10) M--; else break;
     }
     if ((M > 34 || wr < tq - 0.2) && thin > 0.3) continue;
-    const fresh = id > 100;   // 시즌1 은 처음 기준(25%·65%)으로 만든 뒤 easystars 로 낮췄다
+    const fresh = seasonOf(id).n > 1;   // 시즌1 은 처음 기준(25%·65%)으로 만든 뒤 easystars 로 낮췄다
     const s2 = Math.round(q(scores, fresh ? P2 : 0.25) / 100) * 100, s3 = Math.round(q(scores, fresh ? P3 : 0.65) / 100) * 100;
     const { intro, ...rest } = L;
     return { ...rest, moves: M + margin(L.chapter), stars: [Math.max(s2, 100), Math.max(s3, s2 + (fresh ? 300 : 500))], intro: intro || undefined, botWin: Math.round(wr * 100) / 100 };

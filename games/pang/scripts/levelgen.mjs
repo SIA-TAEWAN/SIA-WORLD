@@ -90,7 +90,7 @@ function pattern(type, R, C, rnd, ok) {
 
 function build(i, thin) {
   thin = thin || 1;
-  if (i > 100) return buildS2(i, thin);
+  if (seasonOf(i).n === 2) return buildS2(i, thin);
   const ch = Math.floor((i - 1) / 10), j = (i - 1) % 10, boss = j === 9;
   const rnd = E.rng(i * 7919 + 13);
   const size = (ch >= 3 && boss) || ch === 9 ? 9 : 8;

@@ -224,6 +224,33 @@ describe('시즌2 (101~200판)', () => {
     G2.cells[0][0].t.k = 'water';
     expect(E.stepClear(G2)!.painted.length).toBe(0);
   });
+  it('빛 바닥 목표는 색 자물쇠 칸도 처음부터 센다 (풀려도 목표가 늘지 않는다)', () => {
+    const L = { ...open8(), map: ['p.......', '..F.....', ...Array(6).fill('........')], goals: [{ t: 'paint' }, { t: 'lock' }] };
+    const G: any = E.createGame(L, 9);
+    expect(G.goals[0].n).toBe(63);
+    G.cells[1][0].t.sp = 'line'; G.cells[1][0].t.k = 'fire';
+    G.forced = [[1, 0]];
+    E.stepClear(G);
+    expect(G.goals[1].left).toBe(0);
+    expect(G.goals[0].left).toBeLessThanOrEqual(63);
+  });
+  it('땅 강화는 색 자물쇠를 모두 풀고 어둠 안개를 모두 걷는다', () => {
+    const L = { ...open8(['fire', 'water', 'wind', 'leaf', 'earth']), map: ['W......f', ...Array(6).fill('........'), 'f......H'], goals: [{ t: 'lock' }, { t: 'fog' }] };
+    const G: any = E.createGame(L, 10);
+    G.cells[3][3].t.sp = 'line'; G.cells[3][3].t.k = 'earth';
+    G.forced = [[3, 3]];
+    E.stepClear(G);
+    expect(G.goals.map((g: any) => g.left)).toEqual([0, 0]);
+  });
+  it('위에서 새로 떨어진 시한 정령은 그 수에는 숫자가 줄지 않는다', () => {
+    const L = { ...open8(), goals: [{ t: 'bomb', n: 3 }], bombTimer: 5, bombCap: 3 };
+    const G: any = E.createGame(L, 11);
+    G.cells[0][0].t.bomb = 5; G.cells[0][0].t.fresh = true;
+    G.turnDone = false; E.settle(G);
+    expect(G.cells[0][0].t.bomb).toBe(5);
+    G.turnDone = false; E.settle(G);
+    expect(G.cells[0][0].t.bomb).toBe(4);
+  });
   it('시한 정령: 한 수마다 1씩 줄고 0이 되면 실패, 터뜨리면 목표가 준다', () => {
     const L = { ...open8(), map: ['........', '........', '...m....', ...Array(5).fill('........')], goals: [{ t: 'bomb', n: 1 }], bombTimer: 2 };
     const G: any = E.createGame(L, 7);

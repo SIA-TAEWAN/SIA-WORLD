@@ -368,7 +368,7 @@ function showResult(win) {
   let html;
   if (win) {
     // 시즌 마지막 판: 100판 = 시즌1 엔딩 (그대로) · 200판 = 시즌2 엔딩
-    const last = id === S1_LAST || id === LAST;
+    const last = id === LAST;   // 100판 뒤에도 101판이 있으니 '다음 스테이지'는 200판에서만 없앤다
     const title = id === S1_LAST ? '정령왕의 성을 지켰어요!' : id === LAST ? '정령왕의 꿈을 지켰어요!' : '클리어!';
     const sub = id === S1_LAST && !prevStars && LAST > S1_LAST ? '<div class="chap">🎉 시즌2 가 열렸어요! 지도 맨 위 11장에서 이어 가요</div>' : id === LAST ? '<div class="chap">시즌2 완료 — 새 장애물 여섯 가지를 모두 이겼어요</div>' : '';
     html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
