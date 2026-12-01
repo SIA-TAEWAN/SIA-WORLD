@@ -66,6 +66,8 @@ async function liftTo(v: CatView, to: number, ms: number) {
   const from = a.lift;
   const t0 = performance.now();
   for (;;) {
+    // 가구 연출이 끝났으면 (놀아 주기 · 츄르로 데려갔으면) 더 올리지 않는다 — 떠 있는 채로 놀았다
+    if (v.scene !== 'furn' && v.scene !== 'social') return;
     const k = Math.min(1, (performance.now() - t0) / ms);
     a.lift = from + (to - from) * (1 - (1 - k) * (1 - k));
     if (k >= 1) return;
@@ -691,7 +693,9 @@ async function hideIn(ctx: RoomCtx, v: CatView, hd: FurnView) {
   const r = hd.el.getBoundingClientRect();
   const rr = ctx.room.getBoundingClientRect();
   setTimeout(() => floatAt(ctx.room, r.left - rr.left + r.width * mirrorFrac(hd.flip, 0.42), r.top - rr.top + r.height * 0.1, '…', 'float heart small'), 1500);
-  await sleep(rand(8000, 14000));
+  // 놀아 주기 등으로 데려가면 바로 구멍의 눈을 끈다 (고양이가 둘로 보였다)
+  const until = performance.now() + rand(8000, 14000);
+  while (performance.now() < until && mine(v, k)) await sleep(250);
   hd.el.classList.remove('occupied');
   if (!mine(v, k)) {
     v.actor.vanish = false;
