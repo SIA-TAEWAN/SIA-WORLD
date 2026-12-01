@@ -91,13 +91,14 @@ describe('받은 칭찬 (api)', () => {
     const calls: [string, unknown][] = [];
     const sb: RpcClient = {
       rpc: (fn, a) => (calls.push([fn, a]), Promise.resolve({ data: fn === 'village_praise_inbox' ? { now: 5000, seenAt: 100, fresh: 1, freshUsers: 1, rows: [{ userId: 'u1', nickname: '닉', name: '', at: 4000, fresh: true }] } : { now: 5001, seenAt: 5001 }, error: null })),
+      functions: { invoke: () => Promise.reject(new Error('no village-action here')) },
     };
     const api = createSupabaseApi(sb);
     const r = await api.praiseInbox();
     expect(praiseNotice(r)).toEqual({ text: '닉 님이 칭찬했어요', visit: 'u1', count: 1 });
     await api.praiseSeen(r.now);
     expect(calls).toEqual([['village_praise_inbox', undefined], ['village_praise_seen', { p_at: 5000 }]]);
-    const down: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { message: 'fetch failed' } }) };
+    const down: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { message: 'fetch failed' } }), functions: { invoke: () => Promise.reject(new Error('no village-action here')) }, };
     await expect(createSupabaseApi(down).praiseInbox()).rejects.toThrow('network');
   });
 });

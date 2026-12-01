@@ -1,0 +1,93 @@
+/**
+ * village-action: 시아마을의 동작 하나를 서버 시각으로 처리한다 (138_village_action.sql).
+ * 입력 { action, args } (사용자 JWT 로 호출). action 은 예전 RPC 이름에서 'village_' 를 뺀 것 (build · harvest · sell · request_done …),
+ * args 는 그 RPC 인자 순서 그대로 (['paddy', 6, 6] …). 규칙은 _shared/village/rules.ts — 화면 · 테스트 모드와 같은 코드 한 벌.
+ *
+ *   village_load(user) → 규칙(runAction, 서버 시각 t, 새 건물 id = crypto.randomUUID) → village_commit(user, version, …)
+ *   version 이 그사이 바뀌었으면(다른 탭 · 동시에 누름 · 예전 RPC · 칭찬을 받음) 처음부터 다시 (최대 4번)
+ *
+ * 출력: 예전 RPC 와 같은 모양 — 마을 상태(_village_json: now · profile · buildings …)에 덧붙인 칸(id · harvest · sold · gift · stats).
+ * 규칙이 거절하면 400 { error: '<글자>' } (예전 raise exception 글자 그대로), 로그인 안 됨 401, 서버 문제 5xx.
+ * 칭찬 · 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 여기로 오지 않는다 (SQL 그대로).
+ */
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { RuleError } from '../_shared/village/rules.ts';
+import { cleanState, cleanStats } from '../_shared/village/state-json.ts';
+import { isAction, isEntry, runAction } from '../_shared/village/action.ts';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+/** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 · 이미 쓴 기록 등) */
+const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login']);
+/** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
+const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  try {
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const { data: auth, error: authErr } = await sb.auth.getUser(token);
+    const userId = auth?.user?.id;
+    // 인증 서버가 잠깐 안 될 때(5xx · 통신 실패)는 503 — 화면은 '통신 문제'로 다룬다
+    if (!userId) return authErr && !(authErr.status && authErr.status < 500) ? json({ error: 'auth unavailable' }, 503) : json({ error: 'need login' }, 401);
+
+    const body = await req.json().catch(() => null);
+    const action = body?.action;
+    const args = Array.isArray(body?.args) ? body.args : [];
+    if (!isAction(action)) return json({ error: 'bad action' }, 400);
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data: loaded, error: loadErr } = await sb.rpc('village_load', { p_user: userId, p_stats: statsOf(action) });
+      if (loadErr) {
+        if (loadErr.message === 'need login') return json({ error: 'need login' }, 401);
+        throw new Error(loadErr.message);
+      }
+      const t = Number(loaded?.state?.now);
+      if (!Number.isSafeInteger(t)) throw new Error('bad load');
+
+      let r;
+      try {
+        r = runAction(cleanState(loaded.state), action, args, t, {
+          newId: () => crypto.randomUUID(),
+          stats: loaded.stats ? cleanStats(loaded.stats) : undefined,
+        });
+      } catch (e) {
+        if (e instanceof RuleError) return json({ error: e.message }, 400);
+        throw e;
+      }
+
+      const { data: saved, error: saveErr } = await sb.rpc('village_commit', {
+        p_user: userId,
+        p_version: loaded.version,
+        p_t: t,
+        p_state: r.state,
+        p_action: action,
+        p_spend: r.spend?.n ?? 0,
+        p_spend_ref: r.spend?.ref ?? null,
+        p_entry: isEntry(action, args),
+      });
+      if (saveErr) {
+        if (saveErr.message === 'conflict') continue;
+        if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
+        throw new Error(saveErr.message);
+      }
+      return json({ ...saved.state, ...r.out });
+    }
+    // 같은 사람의 요청이 계속 겹칠 때 (거의 없다)
+    return json({ error: 'busy' }, 503);
+  } catch (e) {
+    console.error('village-action', e);
+    return json({ error: 'server error' }, 500);
+  }
+});

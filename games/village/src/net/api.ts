@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { STAT_IDS, noStats, type GameStats, type StatId } from '../data/monuments';
+import { cleanStats } from '../../../../supabase/functions/_shared/village/state-json.ts';
 import { CONST, LEVEL_EXP, RES_IDS } from '../data/balance';
 import { isBuildingType, type BuildingType } from '../data/buildings';
 import { CAT_LAND_STAGE, CAT_PRICE, isResidentId, type ResidentId } from '../data/residents';
@@ -15,7 +16,9 @@ import { worldSupabase } from './world';
 
 /**
  * 서버 연결. 시아마을은 서버가 진실이다 (PRD 3·13장):
- * 짓기 · 옮기기 · 수확 · 업그레이드 · 판매 · 부탁 · 시아코인 쓰기 등 자원이 바뀌는 동작은 모두 서버 함수(supabase/migrations/047 · 049 · 050 · 051)가 서버 시간으로 계산하고,
+ * 짓기 · 옮기기 · 수확 · 업그레이드 · 판매 · 부탁 · 시아코인 쓰기 등 자원이 바뀌는 동작은 모두 Edge Function village-action 이
+ * 규칙(supabase/functions/_shared/village/rules.ts — 이 화면과 같은 코드 한 벌)을 서버 시각으로 돌린다 (138_village_action.sql).
+ * 칭찬 · 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 SQL RPC 그대로 (다른 사람의 마을 · 다른 게임과 얽힌 것).
  * 화면은 돌려받은 상태와 서버 시각(기기 시계와의 차이를 맞춘 now())으로 진행 막대와 쌓인 양을 보여 주기만 한다.
  * 테스트 모드(?local=1, 개발 서버·localhost 전용)는 같은 규칙(game/rules.ts)으로 이 기기에만 저장한다.
  */
@@ -369,6 +372,8 @@ function cleanLocalPraises(raw: unknown): LocalPraises | undefined {
 
 /** 서버 함수 하나를 기다리는 시간 */
 export const RPC_TIMEOUT_MS = 12000;
+/** Edge Function(village-action) 하나를 기다리는 시간 — 차가운 시작이 있어 RPC 보다 길게 (집사 · 블록 · 카드배틀과 같은 20초) */
+export const FN_TIMEOUT_MS = 20000;
 /** 시간 초과 뒤 서버에서 됐는지 다시 읽어 볼 때 기다리는 시간 */
 const RECHECK_TIMEOUT_MS = 5000;
 
@@ -377,9 +382,13 @@ type RpcAnswer = { data: unknown; error: RpcError | null };
 /** createSupabaseApi 가 쓰는 만큼의 서버 연결 (시험에서는 가짜를 넣는다) */
 export interface RpcClient {
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer> & { abortSignal?(signal: AbortSignal): PromiseLike<RpcAnswer> };
+  /** Edge Function 부르기 (supabase-js 의 functions.invoke). 규칙의 거절은 error.context = 400 응답 { error } */
+  functions: { invoke(name: string, opts: { body: unknown }): PromiseLike<{ data: unknown; error: unknown }> };
 }
 
-export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RPC_TIMEOUT_MS, deviceNow: () => number = () => Date.now(), uid = ''): VillageApi {
+export function createSupabaseApi(
+  sb: SupabaseClient | RpcClient, timeoutMs = RPC_TIMEOUT_MS, deviceNow: () => number = () => Date.now(), uid = '', fnTimeoutMs = FN_TIMEOUT_MS,
+): VillageApi {
   /** 서버 시각 − 기기 시각 */
   let offset = 0;
   const call = async (fn: string, args?: Record<string, unknown>, limitMs = timeoutMs): Promise<Record<string, unknown>> => {
@@ -411,7 +420,44 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RP
     if (typeof d.now === 'number') offset = d.now - (sent + got) / 2;
     return d;
   };
-  const load = async (entry = false, limitMs = timeoutMs) => cleanState(await call('village_state', { p_entry: entry }, limitMs));
+  /**
+   * 상태를 바꾸는 동작은 Edge Function village-action 이 규칙을 서버 시각으로 돌린다 (138).
+   * name = 예전 RPC 이름에서 'village_' 를 뺀 것, args = 그 RPC 인자 순서. 답은 예전 RPC 와 같은 모양 (상태 + id · harvest · sold · gift · stats).
+   * 규칙의 거절은 400 { error: '<글자>' } → ApiError(같은 글자). 그 밖(시간 초과 · 5xx · 통신)은 Error('network')
+   */
+  const act = async (name: string, args: unknown[] = [], limitMs = fnTimeoutMs): Promise<Record<string, unknown>> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), limitMs);
+    });
+    const sent = deviceNow();
+    let res: { data: unknown; error: unknown } | 'late';
+    try {
+      res = await Promise.race([Promise.resolve((sb as RpcClient).functions.invoke('village-action', { body: { action: name, args } })), late]);
+    } catch {
+      res = { data: null, error: new Error('network') };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res === 'late') throw new Error('network');
+    if (res.error) {
+      const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+      const status = ctx?.status ?? 0;
+      if (status === 400 || status === 401) {
+        const j = (await Promise.resolve(ctx?.json?.()).catch(() => null)) as { error?: unknown } | null;
+        const m = /^[a-z][a-z ]+$/.exec(typeof j?.error === 'string' ? j.error : '');
+        if (m) throw new ApiError(m[0]);
+      }
+      throw new Error('network');
+    }
+    const d = res.data as Record<string, unknown> | null;
+    if (!d || typeof d !== 'object') throw new Error('network');
+    // 서버 시각은 요청을 보낸 때와 답을 받은 때의 한가운데로 본다
+    const got = deviceNow();
+    if (typeof d.now === 'number') offset = d.now - (sent + got) / 2;
+    return d;
+  };
+  const load = async (entry = false, limitMs = fnTimeoutMs) => cleanState(await act('state', [entry], limitMs));
   return {
     kind: 'supabase',
     now: () => Math.floor(deviceNow() + offset),
@@ -424,7 +470,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RP
         if (e instanceof ApiError) return { result: { ok: false, reason: /need login/.test(e.message) ? 'login' : 'error' }, state: null };
         // 시간 초과 · 통신 끊김: 서버에서는 샀을 수 있으니 마을을 다시 읽어 본다 (buy_character 는 이미 샀으면 owned 라 두 번 빠지지 않는다)
         // 이미 한 번 기다렸으니 다시 읽기는 짧게만 기다린다 (버튼이 너무 오래 막히지 않게)
-        const state = await load(false, Math.min(timeoutMs, RECHECK_TIMEOUT_MS)).catch(() => null);
+        const state = await load(false, Math.min(fnTimeoutMs, RECHECK_TIMEOUT_MS)).catch(() => null);
         if (state?.catOwned) return { result: { ok: true, siaCoins: state.sia, price: CAT_PRICE }, state };
         return { result: { ok: false, reason: 'network' }, state };
       }
@@ -438,34 +484,34 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RP
       return { result, state };
     },
     async build(type, x, y) {
-      const d = await call('village_build', { p_type: type, p_x: x, p_y: y });
+      const d = await act('build', [type, x, y]);
       return { state: cleanState(d), id: String(d.id ?? '') };
     },
-    move: async (id, x, y) => cleanState(await call('village_move', { p_id: id, p_x: x, p_y: y })),
+    move: async (id, x, y) => cleanState(await act('move', [id, x, y])),
     async harvest(ids) {
-      const d = await call('village_harvest', { p_ids: ids });
+      const d = await act('harvest', [ids]);
       const h = (d.harvest ?? {}) as Partial<HarvestResult>;
       return { state: cleanState(d), harvest: { per: h.per ?? {}, gained: h.gained ?? {}, exp: Number(h.exp) || 0, lost: Number(h.lost) || 0, rooster: Number(h.rooster) || 0 } };
     },
-    upgrade: async (id) => cleanState(await call('village_upgrade', { p_id: id })),
-    claimGoal: async () => cleanState(await call('village_claim_goal')),
-    craft: async (id, n) => cleanState(await call('village_craft', { p_id: id, p_n: n })),
+    upgrade: async (id) => cleanState(await act('upgrade', [id])),
+    claimGoal: async () => cleanState(await act('claim_goal', [])),
+    craft: async (id, n) => cleanState(await act('craft', [id, n])),
     async sell(res, n) {
-      const d = await call('village_sell', { p_res: res, p_n: n });
+      const d = await act('sell', [res, n]);
       return { state: cleanState(d), sold: Number(d.sold) || 0 };
     },
-    store: async (id) => cleanState(await call('village_store', { p_id: id })),
-    place: async (id, x, y) => cleanState(await call('village_place', { p_id: id, p_x: x, p_y: y })),
-    turn: async (id, dir) => cleanState(await call('village_turn', { p_id: id, p_dir: dir })),
-    expand: async () => cleanState(await call('village_expand')),
-    feast: async () => cleanState(await call('village_feast')),
-    assign: async (resident, building) => cleanState(await call('village_assign', { p_resident: resident, p_building: building })),
+    store: async (id) => cleanState(await act('store', [id])),
+    place: async (id, x, y) => cleanState(await act('place', [id, x, y])),
+    turn: async (id, dir) => cleanState(await act('turn', [id, dir])),
+    expand: async () => cleanState(await act('expand', [])),
+    feast: async () => cleanState(await act('feast', [])),
+    assign: async (resident, building) => cleanState(await act('assign', [resident, building])),
     async requestDone(slot) {
-      const d = await call('village_request_done', { p_slot: slot });
+      const d = await act('request_done', [slot]);
       return { state: cleanState(d), gift: typeof d.gift === 'string' ? d.gift : null };
     },
-    requestSkip: async (slot) => cleanState(await call('village_request_skip', { p_slot: slot })),
-    dailyClaim: async (slot) => cleanState(await call('village_daily_claim', { p_slot: slot })),
+    requestSkip: async (slot) => cleanState(await act('request_skip', [slot])),
+    dailyClaim: async (slot) => cleanState(await act('daily_claim', [slot])),
     async ranking() {
       // village_ranking 뷰: 번영도 높은 순 → 먼저 달성한 순 (place · total 은 뷰가 센다)
       const cols = 'user_id,nickname,village_name,level,prosperity,place,total';
@@ -502,22 +548,17 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, timeoutMs = RP
     async praiseSeen(at) {
       await call('village_praise_seen', { p_at: at });
     },
-    rename: async (name) => cleanState(await call('village_rename', { p_name: name })),
-    adminSetState: async (state) => cleanState(await call('village_admin_set_state', { p_state: state })),
+    rename: async (name) => cleanState(await act('rename', [name])),
+    adminSetState: async (state) => cleanState(await act('admin_set_state', [state])),
     async monuments() {
-      const d = await call('village_monuments');
+      const d = await act('monuments', []);
       return { state: cleanState(d), stats: cleanStats(d.stats) };
     },
   };
 }
 
-/** 서버가 준 게임 기록을 다듬는다 (없는 값은 0) */
-export function cleanStats(raw: unknown): GameStats {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const out = noStats();
-  for (const k of STAT_IDS) out[k] = Math.max(0, Math.floor(Number(r[k]) || 0));
-  return out;
-}
+/** 서버가 준 게임 기록을 다듬는다 (없는 값은 0. _shared/village/state-json.ts — Edge Function 과 같이 쓴다) */
+export { cleanStats };
 
 let api: VillageApi | null = null;
 export async function getApi(user: { id: string; name: string }): Promise<VillageApi> {

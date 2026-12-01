@@ -439,3 +439,56 @@ describe('SQL의 권한 규칙', () => {
     expect(sql).toContain("insert into public.app_settings (key, value) values ('game_open:village', 'false'::jsonb) on conflict (key) do nothing;");
   });
 });
+
+describe('138: 규칙 한 벌 — Edge Function village-action', () => {
+  const m138 = read('138_village_action.sql');
+  const fn138 = (name: string) => {
+    const at = m138.indexOf(`create or replace function public.${name}(`);
+    expect(at, name).toBeGreaterThanOrEqual(0);
+    return m138.slice(at, m138.indexOf('$$;', at));
+  };
+  const lastOf = (src: string, name: string) => {
+    const at = src.lastIndexOf(`create or replace function public.${name}(`);
+    return src.slice(at, src.indexOf('$$;', at));
+  };
+
+  it('deploy.yml 이 함수를 배포하고, 읽기 · 저장 SQL 은 service_role 만 부른다', () => {
+    const deploy = readFileSync(fileURLToPath(new URL('../../../.github/workflows/deploy.yml', import.meta.url)), 'utf8');
+    expect(deploy).toContain('deploy_fn village-action');
+    for (const fn of ['village_load(uuid, text)', 'village_commit(uuid, bigint, bigint, jsonb, text, int, text, boolean)']) {
+      expect(m138).toContain(`revoke all on function public.${fn} from public, anon, authenticated;`);
+      expect(m138).toContain(`grant execute on function public.${fn} to service_role;`);
+    }
+    expect(m138).not.toMatch(/grant execute on function public\.village_(load|commit)[^;]*to (anon|authenticated)/);
+    for (const f of ['_village_now', '_village_at', '_village_keep', '_village_profile_row', '_village_json', '_village_state_json']) {
+      expect(m138, f).toMatch(new RegExp(`revoke all on function public\\.${f}\\([^;]*\\) from public, anon, authenticated;`));
+      expect(m138, f).not.toMatch(new RegExp(`grant execute on function public\\.${f}\\(`));
+    }
+  });
+
+  it('예전 RPC 가 모두 거치는 _village_profile_row 와 칭찬(받는 쪽)이 version 을 올린다 · 저장은 낡은 version 을 conflict 로', () => {
+    expect(fn138('_village_profile_row')).toContain('update public.village_profiles set version = version + 1 where user_id = p_user returning * into r;');
+    // 칭찬은 052 와 같고 받는 쪽 version 만 더 올린다
+    const old = lastOf(sql, 'village_praise').replace(/\s+/g, ' ');
+    const now = fn138('village_praise').replace(/\s+/g, ' ');
+    expect(now).toBe(old.replace('set praise_count = praise_count + 1 where user_id = p_user;', 'set praise_count = praise_count + 1, version = version + 1 where user_id = p_user;'));
+    const c = fn138('village_commit');
+    expect(c).toContain("if pr.version <> p_version then raise exception 'conflict'; end if;");
+    expect(c.indexOf('for update')).toBeLessThan(c.indexOf("raise exception 'conflict'"));
+    // 시아코인은 예전 RPC 와 같은 도구 · 같은 게임 이름으로 (기록 번호는 action.ts 가 만든다)
+    expect(c).toContain("perform public._spend_sia_coin(p_user, p_spend, 'village', p_spend_ref);");
+    expect(c).not.toContain('praise_count');
+  });
+
+  it('_village_json = 131 의 _village_state_json 에서 번영도 다시 세기만 뺀 것', () => {
+    const old = lastOf(sql, '_village_state_json').replace(/\s+/g, ' ');
+    const now = fn138('_village_json').replace(/\s+/g, ' ');
+    expect(now).toBe(
+      old
+        .replace('_village_state_json(', '_village_json(')
+        .replace('language plpgsql security definer', 'language plpgsql stable security definer')
+        .replace(' perform public._village_refresh(p_user, p_now);', ''),
+    );
+    expect(fn138('_village_state_json')).toContain('perform public._village_refresh(p_user, p_now);');
+  });
+});

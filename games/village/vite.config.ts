@@ -49,5 +49,7 @@ function siaWorldDev(): Plugin {
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/village/' : './',
   plugins: [siaWorldDev()],
+  // 규칙(rules · 수치)은 supabase/functions/_shared/village 에 있다 (서버 village-action 과 같이 쓴다) → 저장소 최상위까지 읽게 한다
+  server: { fs: { allow: [WORLD] } },
   build: { chunkSizeWarningLimit: 2000 },
 }));
