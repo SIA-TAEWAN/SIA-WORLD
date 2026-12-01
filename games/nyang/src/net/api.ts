@@ -105,6 +105,11 @@ function cleanInbox(raw: unknown): PraiseInbox {
   };
 }
 
+/** Edge Function 이 답하지 않을 때 (차가운 시작 · 멈춘 요청) 화면이 끝없이 기다리지 않게 — 블록 · 카드배틀과 같은 20초 */
+const FN_TIMEOUT_MS = 20_000;
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
 async function createSupabaseApi(): Promise<NyangApi> {
   const sb: SupabaseClient = await worldSupabase();
   let offset = 0;
@@ -134,7 +139,7 @@ async function createSupabaseApi(): Promise<NyangApi> {
     const t0 = Date.now() / 1000;
     let res;
     try {
-      res = await sb.functions.invoke('nyang-action', { body: { action, args } });
+      res = await withTimeout(sb.functions.invoke('nyang-action', { body: { action, args } }), FN_TIMEOUT_MS);
     } catch {
       throw new Error('network');
     }

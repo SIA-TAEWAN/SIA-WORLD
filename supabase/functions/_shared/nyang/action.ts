@@ -21,8 +21,8 @@ type Action = (s: NyangState, a: readonly unknown[], t: number) => Result;
 const bad = (): never => {
   throw new RuleError('bad input');
 };
-/** 숫자 인자 (JSON 이라 NaN · Infinity 는 올 수 없다). 값이 맞는지는 규칙이 본다 */
-const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : bad());
+/** 정수 인자 (예전 RPC 의 int 와 같다 — 소수는 'bad input'). 값이 맞는지는 규칙이 본다 */
+const n = (v: unknown): number => (typeof v === 'number' && Number.isSafeInteger(v) ? v : bad());
 const s = (v: unknown): string => (typeof v === 'string' ? v : bad());
 const b = (v: unknown): boolean => v === true;
 

@@ -41,6 +41,7 @@ describe('nyang-action 동작 (규칙 한 벌)', () => {
     const s0 = withCat();
     rejects(() => runAction(s0, 'feed', [9, 'basic'], T), 'no cat');
     rejects(() => runAction(s0, 'feed', ['1', 'basic'], T), 'bad input');
+    rejects(() => runAction(s0, 'play', [1, 2.5], T), 'bad input');
     rejects(() => runAction(s0, 'adopt', [1, PERSONALITY_IDS[0], '나비'], T), 'bad input');
     rejects(() => runAction(s0, 'nope', [], T), 'bad action');
     rejects(() => runAction(s0, 'toString', [], T), 'bad action');
