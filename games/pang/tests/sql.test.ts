@@ -6,11 +6,11 @@ import { SQL_FILE, stageBlock } from '../scripts/sqlrows.mjs';
 
 // 윈도우 체크아웃(CRLF)에서도 같게 비교하도록 줄바꿈을 맞춘다
 const lf = (s: string) => s.replace(/\r\n/g, '\n');
-const latest = lf(readFileSync(SQL_FILE, 'utf8')); // 141_pang_season2.sql — 스테이지 표의 최신 정의
+const latest = lf(readFileSync(SQL_FILE, 'utf8')); // 144_pang_season2.sql — 스테이지 표의 최신 정의
 const lives113 = lf(readFileSync(new URL('../../../supabase/migrations/113_pang_lives.sql', import.meta.url), 'utf8')); // 목숨의 최신 정의
 const first = lf(readFileSync(new URL('../../../supabase/migrations/111_pang.sql', import.meta.url), 'utf8'));
 
-describe('pang SQL (111 + 113 + 141) 이 클라이언트와 같다', () => {
+describe('pang SQL (111 + 113 + 144) 이 클라이언트와 같다', () => {
   it('스테이지 표 (이동 수·별 기준) = src/data/levels.json  (다르면 npm run sqlrows)', () => {
     const block = latest.match(/-- <gen:stages>[\s\S]*?-- <\/gen:stages>/)?.[0];
     expect(block).toBe(stageBlock());
@@ -65,7 +65,7 @@ describe('테마 (130)', () => {
   });
 });
 
-describe('141: 시즌2 (101~200판)', () => {
+describe('144: 시즌2 (101~200판)', () => {
   const body = (name: string) => { const at = latest.indexOf(name); return latest.slice(at, latest.indexOf('$$;', latest.indexOf('$$', at) + 2)).replace(/\s+/g, ' '); };
   it('마지막 판 = LAST_STAGE = levels.json 판 수', () => {
     expect(Number(latest.match(/_pang_last\(\) returns int language sql immutable as \$\$\s*select (\d+)/)![1])).toBe(LAST_STAGE);

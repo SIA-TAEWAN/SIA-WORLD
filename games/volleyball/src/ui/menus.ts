@@ -5,7 +5,7 @@ import { SEATS, cleanTitle } from '../net/seats';
 import { LOCAL_MODE } from '../net/api';
 import { pendingStore, settlePending } from '../net/record';
 import { openWorldRanking, worldHome } from '../net/world';
-import { zodiacFaceUrl, zodiacFullUrl } from '../assets';
+import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { esc, leaveRoom, loadEngine, nav, openSettings, roomLink, saveChar, screen, setRoomInUrl, stage, state, toast } from './app';
 import { sfx } from './sfx';
 import { clearH2h, fillH2h } from './h2h';
@@ -94,6 +94,23 @@ export async function showRanking() {
 
 // ───────────────────────── 로비 ─────────────────────────
 
+/**
+ * 로비 코트 그림: 경기 배경(낮·노을·밤 중 하나) + 그물 · 공 그림.
+ * 배경을 다 불러온 뒤에만 .art 를 붙이고, 그 전이나 못 불러오면 코드 그림(하늘·바닥·흰 그물·흰 공) 그대로다
+ */
+function paintHero(hero: HTMLElement) {
+  const bg = artUrl(`bg-${Math.floor(Math.random() * 3)}.webp`);
+  const img = new Image();
+  img.onload = () => {
+    if (!hero.isConnected) return;
+    hero.style.setProperty('--hero-bg', `url("${bg}")`);
+    hero.style.setProperty('--hero-net', `url("${artUrl('net.png')}")`);
+    hero.style.setProperty('--hero-ball', `url("${artUrl('ball.png')}")`);
+    hero.classList.add('art');
+  };
+  img.src = bg;
+}
+
 export function showLobby() {
   setRoomInUrl(null);
   const lobby = state.lobby;
@@ -104,7 +121,7 @@ export function showLobby() {
       <button class="icon-btn" id="settings" aria-label="설정">⚙️</button></div>
     <h1 class="logo">시아배구</h1>
     <p class="tagline">십이지신 1:1 배구 · ${WIN_SCORE}점 먼저 얻으면 승리</p>
-    <div class="hero"><div class="hero-floor"></div><div class="hero-net"></div><div class="hero-ball"></div>
+    <div class="hero" id="hero"><div class="hero-floor"></div><div class="hero-net"></div><div class="hero-ball"></div>
       <img class="hero-char l" src="${zodiacFullUrl(state.char)}" alt="" /><img class="hero-char r" src="${zodiacFullUrl(others[0])}" alt="" />
     </div>
     <div class="main-actions two"><button class="btn primary big" id="create">방 만들기 ▶</button><button class="btn big" id="ai">AI 대전</button></div>
@@ -115,6 +132,7 @@ export function showLobby() {
     () => off?.(),
   );
   const $ = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
+  paintHero($('#hero'));
   $('#settings').addEventListener('click', () => openSettings());
   $('#ai').addEventListener('click', () => {
     sfx('click');
