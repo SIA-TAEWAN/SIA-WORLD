@@ -1,0 +1,116 @@
+/**
+ * 시아마을 동작 하나 = 규칙 함수 하나 (Edge Function village-action 이 서버 시각으로 부른다, 138_village_action.sql).
+ * 이름과 인자 순서는 예전 SQL RPC(village_build(p_type, p_x, p_y) …)에서 'village_' 를 뺀 것과 같다 — 화면 · PGlite 대조(scripts/pg-expect.ts)가 같은 이름을 쓴다.
+ *
+ *   runAction(state, 'build', ['paddy', 6, 6], t, ctx) → { state, out: { id }, spend }
+ *     state  규칙이 돌려준 새 상태 (번영도까지 다시 센 것. 서버가 village_commit 으로 저장한다)
+ *     out    답에 state 와 함께 실을 것 (예전 RPC 답의 덧붙인 칸: build → id · harvest → harvest · sell → sold · request_done → gift · monuments → stats · claim_goal → claimed)
+ *     spend  이번 동작으로 쓴 시아코인 { n, ref } (특별 건물 'special:<종류>' · 땅 넓히기 'land:<새 단계>') — 지갑은 SQL(_spend_sia_coin)이 줄인다
+ *   ctx.newId  새 건물의 id (서버는 crypto.randomUUID — village_buildings.id 가 uuid 다)
+ *   ctx.stats  다른 게임의 기록 (_village_game_stats, 기념물 조건). village_load 가 state · monuments 동작일 때만 읽어 준다
+ * 규칙이 거절하면 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
+ * 관리자 계정의 '들어올 때 엽전 · 시아코인 1만'(state(true))은 규칙이 아니라 SQL(village_commit 의 p_entry)이 한다.
+ */
+import { noStats, type GameStats } from './monuments.ts';
+import {
+  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, grantMonuments, harvest, move, place,
+  refresh, rename, requestDone, requestSkip, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
+} from './rules.ts';
+
+export interface ActionCtx {
+  newId: () => string;
+  stats?: GameStats;
+}
+type Out = Record<string, unknown>;
+type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
+
+const bad = (): never => {
+  throw new RuleError('bad input');
+};
+/** 정수 인자 (예전 RPC 의 int 와 같다 — 소수 · 글자는 'bad input'). 값이 맞는지는 규칙이 본다 */
+const n = (v: unknown): number => (typeof v === 'number' && Number.isSafeInteger(v) ? v : bad());
+const s = (v: unknown): string => (typeof v === 'string' ? v : bad());
+const sOrNull = (v: unknown): string | null => (v == null ? null : s(v));
+const strs = (v: unknown): string[] => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : bad());
+const b = (v: unknown): boolean => v === true;
+
+export const ACTIONS: Record<string, Action> = {
+  // 내 마을 읽기 (예전 village_state): 마무리 · 관리자(레벨 · 땅 · 기념물) · 조건을 채운 기념물
+  state: (st, _a, t, ctx) => {
+    settle(st, t);
+    if (adminBoost(st)) settle(st, t);
+    adminMonuments(st, t, ctx.newId);
+    grantMonuments(st, ctx.stats ?? noStats(), t, ctx.newId);
+  },
+  build: (st, a, t, ctx) => ({ id: build(st, s(a[0]), n(a[1]), n(a[2]), t, ctx.newId()).id }),
+  move: (st, a, t) => move(st, s(a[0]), n(a[1]), n(a[2]), t),
+  harvest: (st, a, t) => ({ harvest: harvest(st, strs(a[0]), t) }),
+  upgrade: (st, a, t) => upgrade(st, s(a[0]), t),
+  // claimed: 받은 목표의 번호 (예전 village_claim_goal 의 답과 같다)
+  claim_goal: (st, _a, t) => {
+    claimGoal(st, t);
+    return { claimed: st.profile.goal - 1 };
+  },
+  craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t),
+  sell: (st, a, t) => ({ sold: sell(st, s(a[0]), n(a[1]), t) }),
+  store: (st, a, t) => store(st, s(a[0]), t),
+  place: (st, a, t) => place(st, s(a[0]), n(a[1]), n(a[2]), t),
+  turn: (st, a, t) => turn(st, s(a[0]), n(a[1]) as WallDir, t),
+  expand: (st, _a, t) => expand(st, t),
+  feast: (st, _a, t) => feast(st, t),
+  assign: (st, a, t) => assign(st, s(a[0]), sOrNull(a[1]), t),
+  request_done: (st, a, t, ctx) => ({ gift: requestDone(st, n(a[0]), t, ctx.newId())?.id ?? null }),
+  request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
+  daily_claim: (st, a, t) => dailyClaim(st, n(a[0]), t),
+  rename: (st, a, t) => rename(st, s(a[0]), t),
+  // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
+  monuments: (st, _a, t, ctx) => {
+    const stats = ctx.stats ?? noStats();
+    settle(st, t);
+    grantMonuments(st, stats, t, ctx.newId);
+    return { stats };
+  },
+  // 관리자만: 전시 마을로 바꾸기 (건물 · 주민을 통째로 바꾼다 → village_commit 이 p_action 으로 알아서 지운다)
+  admin_set_state: (st, a, t, ctx) => adminSetState(st, (a[0] ?? null) as VillageState, t, ctx.newId),
+};
+
+/** 'state(true)' 처럼 들어올 때 하는 일인가 (village_commit 의 p_entry) */
+export const isEntry = (name: string, args: readonly unknown[]) => name === 'state' && b(args[0]);
+
+export const isAction = (name: unknown): name is string => typeof name === 'string' && Object.prototype.hasOwnProperty.call(ACTIONS, name);
+
+/** 저장해도 되는 상태인지: 숫자는 모두 유한한 정수 (규칙이 실수로 NaN · 소수를 만들면 저장하지 않는다) */
+export function checkState(st: VillageState): void {
+  const walk = (v: unknown, path: string): void => {
+    if (typeof v === 'number') {
+      if (!Number.isSafeInteger(v)) throw new Error(`state ${path} = ${v}`);
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+  };
+  walk(st, 'state');
+}
+
+export interface ActionResult {
+  state: VillageState;
+  out: Out;
+  /** 쓴 시아코인 (없으면 null) */
+  spend: { n: number; ref: string } | null;
+}
+
+export function runAction(st0: VillageState, name: string, args: readonly unknown[], t: number, ctx: ActionCtx): ActionResult {
+  if (!isAction(name)) throw new RuleError('bad action');
+  const st = cloneState(st0);
+  const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, ctx) ?? {};
+  // 서버는 답을 보내기 직전에 번영도를 다시 센다 (예전 _village_state_json 의 _village_refresh)
+  refresh(st, t);
+  checkState(st);
+  const paid = st0.sia - st.sia;
+  let spend: ActionResult['spend'] = null;
+  if (paid > 0) {
+    // 시아코인을 쓰는 동작은 둘뿐 — 기록 번호(ref)는 예전 RPC 와 같다 (한 번 쓴 ref 는 다시 못 쓴다: _spend_sia_coin 'already spent')
+    if (name === 'build') spend = { n: paid, ref: `special:${String(args[0])}` };
+    else if (name === 'expand') spend = { n: paid, ref: `land:${st.profile.landStage}` };
+    else throw new Error(`${name} spent sia coins`);
+  } else if (paid < 0) throw new Error(`${name} gave sia coins`);
+  return { state: st, out, spend };
+}

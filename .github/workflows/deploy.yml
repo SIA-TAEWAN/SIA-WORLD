@@ -208,7 +208,7 @@ jobs:
       - run: supabase db push --remote "$DB_URL" --yes
       - run: supabase migration list --remote "$DB_URL"
 
-  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아집사 동작 nyang-action)
+  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action)
   functions:
     needs: migrate
     runs-on: ubuntu-latest
@@ -242,6 +242,8 @@ jobs:
           deploy_fn block-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아집사 동작(돌보기 · 상점 · 꾸미기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/nyang
           deploy_fn nyang-action --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아마을 동작(짓기 · 수확 · 부탁 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/village
+          deploy_fn village-action --project-ref "$PROJECT_REF" --use-api --yes
 
   deploy:
     needs: [build, migrate, functions]
