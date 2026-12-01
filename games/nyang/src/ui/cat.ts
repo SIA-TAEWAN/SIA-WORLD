@@ -170,20 +170,16 @@ export class CatActor {
    * 왼쪽을 보고 서서 주둥이 끝(EAT_MOUTH)이 방 안 px 점 `mouth` 에 오게 하는 발 자리 (바닥 비율).
    * 크기가 바닥 깊이(y)에 따라 바뀌므로 몇 번 되풀이해 맞춘다.
    */
-  standForMouth(pose: keyof typeof EAT_MOUTH, mouth: { x: number; y: number }): Spot2 {
+  standForMouth(pose: keyof typeof EAT_MOUTH, mouth: { x: number; y: number }, maxY = Infinity): Spot2 {
     const meta = POSE_ART[POSE_IMAGE[pose]];
     const [mx, my] = EAT_MOUTH[pose];
     const f = this.floor;
-    let p = { x: (mouth.x - f.left) / f.width, y: (mouth.y - f.top) / f.height };
-    for (let k = 0; k < 4; k++) {
-      const { s } = this.screen(p);
-      // 왼쪽을 볼 때(facing -1) 주둥이는 발보다 (mx·w − fx)·s 만큼 왼쪽, (fy − my·h)·s 만큼 위
-      p = {
-        x: (mouth.x + (mx * meta.w - meta.fx) * s - f.left) / f.width,
-        y: (mouth.y + (meta.fy - my * meta.h) * s - f.top) / f.height,
-      };
-    }
-    return p;
+    let y = Math.min(maxY, (mouth.y - f.top) / f.height);
+    // 왼쪽을 볼 때(facing -1) 주둥이는 발보다 (mx·w − fx)·s 만큼 왼쪽, (fy − my·h)·s 만큼 위
+    for (let k = 0; k < 4; k++) y = Math.min(maxY, (mouth.y + (meta.fy - my * meta.h) * this.screen({ x: 0, y }).s - f.top) / f.height);
+    // x 는 마지막 깊이(y)의 크기로 — maxY 로 뒤로 밀렸어도 주둥이가 그릇 가운데에 오게
+    const { s } = this.screen({ x: 0, y });
+    return { x: (mouth.x + (mx * meta.w - meta.fx) * s - f.left) / f.width, y };
   }
 
   /**

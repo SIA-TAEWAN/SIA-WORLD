@@ -850,9 +850,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const bowlSpot = (p: Prop, v: CatView, pose: 'eat' | 'drink'): Spot2 => {
     const b = toScreen(p.at);
     const w = W * p.w * (0.9 + 0.2 * p.at.y);
-    const at = v.actor.standForMouth(pose, { x: b.x, y: b.y - w * p.ratio * (1 - BOWL_LIP) });
-    // 발은 그릇 바닥보다 조금이라도 뒤 (그릇이 앞에 그려지게)
-    return { x: clamp(at.x, 0.03, 0.97), y: clamp(Math.min(at.y, p.at.y - 0.01), 0, 1) };
+    // 발은 그릇 바닥보다 조금이라도 뒤 (그릇이 앞에 그려지게) — 발 자리가 그릇 칸 안이어도 walkTo 가 마지막에 들어간다 (enter)
+    const at = v.actor.standForMouth(pose, { x: b.x, y: b.y - w * p.ratio * (1 - BOWL_LIP) }, p.at.y - 0.01);
+    return { x: clamp(at.x, 0.03, 0.97), y: clamp(at.y, 0, 1) };
   };
   /** 연출 중이던 고양이를 놓아준다 (그루밍 · 숨기 등) */
   const freeCat = (v: CatView) => {

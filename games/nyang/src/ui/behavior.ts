@@ -150,6 +150,8 @@ function floorSleepSpot(ctx: RoomCtx, v: CatView): Spot2 {
   for (let i = 0; i < 16; i++) {
     const p = { x: rand(0.12, 0.88), y: rand(0.55, 0.95) };
     if (onFurniture(ctx, p)) continue;
+    // 거실 밥 자리(그릇 줄) 앞은 빼기 — 누운 몸이 밥그릇 · 물그릇을 덮어 누르기 힘들었다 (둘이 같이 자면 왼쪽으로 0.07 더 간다)
+    if (ctx.place() === 'living' && p.x < BOWL_AREA.x1 + 0.16 && p.y > BOWL_AREA.food - 0.06) continue;
     const d = others.length ? Math.min(...others.map((o) => Math.hypot((o.x - p.x) * 1.4, o.y - p.y))) : 1;
     if (d > bestD) (best = p), (bestD = d);
   }
@@ -180,7 +182,7 @@ function lieOn(ctx: RoomCtx, v: CatView, b: FurnView | null, at: Spot2, ms: numb
   onArrive(v, () => {
     begin(ctx, v, pose === 'sleep' ? 'sleep' : pose);
     if (pose === 'knead') v.actor.say('꾹꾹…', 1600);
-    if (b) onBed(ctx, v);
+    if (b) onBed(ctx, v, pose);
   });
 }
 /** 화내기: 화난 앉기 그림(angry) · 머리 위 💢 · 부르르 떨기 · 꼬리 탁 */
@@ -256,7 +258,8 @@ export function goSleep(ctx: RoomCtx, v: CatView, o: { nearest?: boolean; except
   });
 }
 /** 잠자리 가구 위에 누웠으면 가구보다 앞에 그리고, 높은 자리(해먹 · 소파 · 흔들의자)면 그림 속 눕는 면까지 올린다 */
-function onBed(ctx: RoomCtx, v: CatView) {
+/** pose: 막 누운 자세 (lieOn 에서만 — think 가 부를 때는 아직 이전 자세라 넘기지 않는다) */
+function onBed(ctx: RoomCtx, v: CatView, pose?: 'sleep' | 'knead' | 'loaf') {
   const a = v.actor;
   const p = a.pos;
   const b = ctx.furnUse('bed').find((x) => {
@@ -265,10 +268,10 @@ function onBed(ctx: RoomCtx, v: CatView) {
   });
   // 다른 고양이 잠자리면 올라가지 않는다
   if (!b || !claim(ctx, v, b.id)) return;
-  seatOn(ctx, v, b);
+  seatOn(ctx, v, b, pose);
 }
 /** 잠자리 위에 놓기: 가구보다 앞에, 높은 자리(해먹 · 소파 · 흔들의자)면 그림 속 눕는 면까지 올린다 (예약은 하지 않는다) */
-function seatOn(ctx: RoomCtx, v: CatView, b: FurnView) {
+function seatOn(ctx: RoomCtx, v: CatView, b: FurnView, pose?: 'sleep' | 'knead' | 'loaf') {
   const a = v.actor;
   a.bedLift = 60;
   const spec = BED[b.id];
@@ -278,7 +281,6 @@ function seatOn(ctx: RoomCtx, v: CatView, b: FurnView) {
   const r = b.el.getBoundingClientRect();
   const foot = ctx.room.getBoundingClientRect().top + a.screen().y;
   // 해먹의 surf 는 잠든 그림 기준 — 식빵 · 꾹꾹이는 몸 아래가 천을 뚫고 틀까지 내려와서 조금 더 올린다
-  const pose = 'pose' in a.act ? a.act.pose : null;
   const extra = b.id === 'hammock' && (pose === 'loaf' || pose === 'knead') ? 35 * a.screen().s : 0; // 그림 35px ≈ 폰 화면 9px
   a.lift = Math.max(0, foot - (r.bottom - r.height * spec.surf)) + extra;
 }
@@ -320,6 +322,16 @@ export function freeSpot(ctx: RoomCtx, x0: number, x1: number, y0: number, y1: n
   for (let i = 0; i < 20 && onFurniture(ctx, p); i++) p = { x: rand(x0, x1), y: rand(y0, y1) };
   return p;
 }
+/**
+ * 가구 옆에 앉는 자리 (뒤집지 않으면 왼쪽, 뒤집으면 오른쪽 — 그쪽이 방 끝이면 반대쪽).
+ * 그 자리에 다른 가구가 있으면 반대쪽, 그래도 막히면 예전처럼 바짝 붙어(0.08) 선다.
+ */
+function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side: 1 | -1; at: Spot2 } {
+  const s0 = sideOf(f.at.x, gap, 1, f.flip);
+  const spot = (side: 1 | -1, g: number) => ({ side, at: { x: clamp(f.at.x - g * side, 0.03, 0.97), y: f.at.y + dy } });
+  for (const c of [spot(s0, gap), spot(-s0 as 1 | -1, gap)]) if (c.at.x > 0.03 && c.at.x < 0.97 && ctx.freeFloor(c.at)) return c;
+  return spot(s0, 0.08);
+}
 /** 화장실 앞에서 기다리는 자리: 고양이마다 다른 자리 (여럿이 한 점에 겹치지 않게) — 가구가 없는 곳만 */
 function litterWaitSpot(ctx: RoomCtx, v: CatView, at: Spot2): Spot2 {
   const i = Math.max(0, ctx.views.indexOf(v));
@@ -327,7 +339,7 @@ function litterWaitSpot(ctx: RoomCtx, v: CatView, at: Spot2): Spot2 {
   const cands = [[0.2, 0.06], [-0.16, 0.12], [0.36, 0.12], [0.14, 0.22], [-0.24, 0.24], [0.32, 0.28], [0, 0.3]]
     .map(([dx, dy]) => ({ x: clamp(at.x + dx, 0.04, 0.96), y: clamp(at.y + dy, 0, 1) }))
     .filter((p) => ctx.freeFloor(p));
-  return cands.length ? cands[i % cands.length] : { x: at.x + 0.2, y: at.y + 0.08 };
+  return cands.length ? cands[i % cands.length] : { x: clamp(at.x + 0.2, 0.04, 0.96), y: clamp(at.y + 0.08, 0, 1) };
 }
 /**
  * 밥 자리 오른쪽에서 그릇을 보고 조르는 자리 (그릇 앞을 막지 않게 — 그릇 · 물그릇을 누르기 힘들었다).
@@ -549,9 +561,8 @@ const PICKS: Pick[] = [
       claim(ctx, v, vs.id);
       // 뒤집지 않으면 왼쪽(화분대는 낮은 계단 쪽)에서, 뒤집으면 오른쪽에서 — 그쪽이 방 끝이면 반대쪽
       // 앉은 고양이 반폭(≈0.115)보다 멀리 — 0.08 일 때는 꽃병 · 화분대 앞에 앉아 가렸다 (화분대는 그림이 넓어 더)
-      const gap = vs.id === 'plant_stand' ? 0.18 : 0.16;
-      const side = sideOf(vs.at.x, gap, 1, vs.flip);
-      ctx.walkTo(v, { x: clamp(vs.at.x - gap * side, 0.03, 0.97), y: vs.at.y + 0.01 }, { kind: 'pose', pose: 'sit', until: 0, ms: 3200, face: side as 1 | -1 });
+      const { side, at } = besideSpot(ctx, vs, vs.id === 'plant_stand' ? 0.18 : 0.16, 0.01);
+      ctx.walkTo(v, at, { kind: 'pose', pose: 'sit', until: 0, ms: 3200, face: side as 1 | -1 });
       onArrive(v, () => {
         begin(ctx, v, 'sit');
         v.actor.say(pick(['킁킁… 꽃냄새', '좋은 냄새다옹', '킁킁']), 1800);
@@ -578,8 +589,8 @@ const PICKS: Pick[] = [
       const fb = ctx.furnUse('watch').find((x) => freeFor(ctx, v, x.id))!;
       claim(ctx, v, fb.id);
       // 뒤집지 않으면 어항 왼쪽에서, 뒤집으면 오른쪽에서 본다 — 그쪽이 방 끝이면 반대쪽
-      const side = sideOf(fb.at.x, 0.16, 1, fb.flip);
-      ctx.walkTo(v, { x: clamp(fb.at.x - 0.16 * side, 0.03, 0.97), y: fb.at.y + 0.012 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: side as 1 | -1 });
+      const { side, at } = besideSpot(ctx, fb, 0.16, 0.012);
+      ctx.walkTo(v, at, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: side as 1 | -1 });
       onArrive(v, () => {
         begin(ctx, v, 'fish');
         v.actor.say(pick(['뻐끔뻐끔…', '물고기다옹!', '(초롱초롱)']), 1800);
@@ -756,11 +767,14 @@ async function cuddle(ctx: RoomCtx, v: CatView, u: CatView) {
     // 잠자리 가구 앞 바닥 (bedPoint 는 그림 안쪽 · 가구 뒤라 두 마리가 가구 테두리에 가려졌다) — 가구 그림과 겹치지 않게 조금 더 앞에
     const bed = fb ? { x: bedPoint(ctx, fb).x, y: fb.at.y } : floorSleepSpot(ctx, v);
     // 잠자리 앞이 다른 가구로 막혀 있으면 (겹쳐 놓은 배치) 조금씩 더 앞으로 — 가구 뒤에 가려 눕지 않게
+    const pairFree = (c: Spot2, dy: number) => c.y + dy <= 1 && ctx.freeFloor({ x: clamp(c.x - 0.07, 0.03, 0.97), y: c.y + dy }) && ctx.freeFloor({ x: clamp(c.x + 0.07, 0.03, 0.97), y: c.y + dy });
+    let c = bed;
     let dy = 0.07;
-    while (dy < 0.3 && !(ctx.freeFloor({ x: clamp(bed.x - 0.07, 0.03, 0.97), y: clamp(bed.y + dy, 0, 1) }) && ctx.freeFloor({ x: clamp(bed.x + 0.07, 0.03, 0.97), y: clamp(bed.y + dy, 0, 1) }))) dy += 0.05;
-    if (dy >= 0.3) dy = 0.07;
-    ctx.walkTo(v, { x: clamp(bed.x - 0.07, 0.03, 0.97), y: clamp(bed.y + dy, 0, 1) }, { kind: 'hold', pose: 'sleep' });
-    ctx.walkTo(u, { x: clamp(bed.x + 0.07, 0.03, 0.97), y: clamp(bed.y + dy + 0.005, 0, 1) }, { kind: 'hold', pose: 'sleep' });
+    while (dy < 0.3 && !pairFree(c, dy)) dy += 0.05;
+    // 앞이 다 막혔으면 잠자리와 상관없는 빈 바닥에서 같이 잔다
+    if (dy >= 0.3) (c = floorSleepSpot(ctx, v)), (dy = 0.07);
+    ctx.walkTo(v, { x: clamp(c.x - 0.07, 0.03, 0.97), y: clamp(c.y + dy, 0, 1) }, { kind: 'hold', pose: 'sleep' });
+    ctx.walkTo(u, { x: clamp(c.x + 0.07, 0.03, 0.97), y: clamp(c.y + dy + 0.005, 0, 1) }, { kind: 'hold', pose: 'sleep' });
   }
   if (!(await waitStill([v, u], [kv, ku], 15000))) return (release(v, kv), release(u, ku));
   if (pb) {
