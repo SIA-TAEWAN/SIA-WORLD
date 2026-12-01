@@ -773,6 +773,27 @@ describe('무기 정리 (1번 일반탄 · 2번 특수탄)', () => {
     // 파고들수록 아래에서 터진다
     expect(ex[2].y).toBeGreaterThan(ex[0].y);
   });
+  it('땅파기탄이 먼저 땅에서 터진 뒤 적 옆을 스치면 직격 보너스가 다시 붙지 않는다', () => {
+    let worst = 0;
+    for (let tx = 420; tx <= 900; tx += 12) {
+      for (let p = 30; p <= 90; p += 4) {
+        const m = new Match(duo('snake', 'ox'), 'valley', 81);
+        m.startTurn();
+        m.current = 0;
+        m.wind = 0;
+        m.tanks[0].x = 300;
+        m.tanks[0].y = 0;
+        m.settle(m.tanks[0]);
+        m.tanks[1].x = tx;
+        m.tanks[1].y = 0;
+        m.settle(m.tanks[1]);
+        const dm = m.fire(shot({ weapon: 1, angle: 45, power: p, facing: 1 })).events.filter((e) => e.type === 'damage' && e.target === 1) as { amount: number; direct?: boolean }[];
+        // 앞서 맞은 폭발이 있는데 그 뒤 폭발이 직격이면 = 땅 폭발 + 스친 직격 (예전 최대 153 + 216)
+        if (dm.length >= 2 && dm.slice(1).some((e) => e.direct)) worst++;
+      }
+    }
+    expect(worst).toBe(0);
+  });
   it('꿀꿀이 진흙탄은 땅을 쌓으면서 주변 탱크에 피해를 준다', () => {
     const m = setup('pig', 'ox');
     m.tanks[1].x = 330; m.tanks[1].y = 0; m.settle(m.tanks[1]);

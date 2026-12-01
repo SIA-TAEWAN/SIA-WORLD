@@ -42,11 +42,14 @@ export interface ShopDeps {
   sfx(name: string): void;
   /** 시아코인이 바뀌었을 때 (메인 화면 알약) */
   onCoins(n: number): void;
+  /** 아직 메인 화면인가 — 답을 기다리는 사이 판이 시작됐으면 창을 다시 띄우지 않는다 */
+  isHome(): boolean;
 }
 
 export async function openThemes(d: ShopDeps) {
   let info: ThemeInfo;
   try { info = await d.api.themes(); } catch { d.toast('테마를 불러오지 못했어요. 다시 해 주세요'); return; }
+  if (!d.isHome()) return;
   applyTheme(info.current);
   let asking = '';
   let busy = false;
@@ -77,7 +80,7 @@ export async function openThemes(d: ShopDeps) {
     busy = true;
     try { info.current = await d.api.setTheme(id); applyTheme(info.current); }
     catch { d.toast('테마를 바꾸지 못했어요. 다시 해 주세요'); }
-    busy = false; asking = ''; if (open) render();
+    busy = false; asking = ''; if (open && d.isHome()) render();
   };
   const buy = async (id: string) => {
     if (busy) return;
@@ -93,7 +96,7 @@ export async function openThemes(d: ShopDeps) {
     } catch (e) {
       d.toast(e instanceof ApiError ? '살 수 없는 테마예요' : '테마를 사지 못했어요. 다시 해 주세요');
     }
-    busy = false; asking = ''; if (open) render();
+    busy = false; asking = ''; if (open && d.isHome()) render();
   };
   // 닫기를 누른 뒤 늦게 온 답이 창을 다시 열지 않게
   let open = true;

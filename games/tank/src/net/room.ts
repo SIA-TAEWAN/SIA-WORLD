@@ -8,8 +8,9 @@ import { EMOTE_COOLDOWN_MS, EmoteGate, parseEmote } from '../game/emote';
  * 1: 고양이(cat) 탱크 추가
  * 2: 서든데스 (30턴 뒤 물이 차오른다) — 방의 모든 기기가 2 이상일 때만 켠다
  * 3: 무기 정리 (1번 일반탄 · 2번 특수탄, 땅파기 3연폭, 진흙탄 피해, 딜레이 차이) — 예전 탭은 다르게 계산하므로 새로고침을 권한다
+ * 4: 땅파기탄이 파고들다 적 옆을 스치면 직격이 아니라 그 자리 폭발만 (직격 보너스가 두 번째로 붙던 것)
  */
-export const CLIENT_VERSION = 3;
+export const CLIENT_VERSION = 4;
 /** 서든데스를 아는 판본 */
 export const SUDDEN_VERSION = 2;
 

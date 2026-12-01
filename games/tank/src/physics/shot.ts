@@ -372,8 +372,10 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
           handler?.explode(f, s.x, s.y, null, hopScale(s), s.boost, w.hopScale ? hopScale(s) : 1);
           s.hopN++;
         }
-        const t = hitTank(s.x, s.y, s) ?? nearEnemy(s.x, s.y, PROXIMITY);
-        if (t !== null || s.drillLeft <= 0.01 || s.y > terrain.h || s.x < 0 || s.x > terrain.w) {
+        // 몸에 닿아야 직격. 옆을 스친 것은 그 자리에서 터지기만 한다 (직격 보너스 없이 — 이미 땅에서 한 번 터졌다)
+        const t = hitTank(s.x, s.y, s);
+        const grazed = t === null && nearEnemy(s.x, s.y, PROXIMITY) !== null;
+        if (t !== null || grazed || s.drillLeft <= 0.01 || s.y > terrain.h || s.x < 0 || s.x > terrain.w) {
           impact(s, s.x, s.y, t);
         }
         s.track.path.push(s.x, s.y);

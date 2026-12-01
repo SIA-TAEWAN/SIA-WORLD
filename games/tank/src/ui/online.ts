@@ -469,7 +469,7 @@ function renderRoom(id: string) {
     const tankHtml = TANK_IDS.map((t) => {
       const lock = mineP.tank !== t && !isTankOpen(t);
       return `<button data-v="${t}" class="${mineP.tank === t ? 'sel' : ''} ${lock ? 'locked' : ''}" ${locked ? 'disabled' : ''} title="${lock ? lockTitle(t) : `${TANKS[t].name} (${TANKS[t].animal}) · ${TANKS[t].role}`}">${tankSvg(t, 40)}<span>${TANKS[t].name}</span>${lock ? lockBadge : ''}</button>`;
-    }).join('') + `<button data-v="random" class="rand ${mineP.tank === 'random' ? 'sel' : ''}" ${locked ? 'disabled ' : ''}title="게임 시작 때 정해져요 · 20% 확률로 십이지신 '열두빛'"><span class="dice">🎲</span><span>랜덤</span></button>`;
+    }).join('') + `<button data-v="random" class="rand ${mineP.tank === 'random' ? 'sel' : ''}" ${locked ? 'disabled ' : ''}title="게임 시작 때 정해져요 · 10% 확률로 십이지신 '열두빛'"><span class="dice">🎲</span><span>랜덤</span></button>`;
     const tankEl = $(root, '#tank');
     if (tankEl.dataset.html !== tankHtml) {
       tankEl.innerHTML = tankHtml;
@@ -477,7 +477,7 @@ function renderRoom(id: string) {
     }
     $(root, '#tank-lock').innerHTML = lockNote();
     $(root, '#tank-name').textContent =
-      mineP.tank === 'random' ? '랜덤 · 게임 시작 때 정해져요 (20% 확률로 십이지신 열두빛)' : `${TANKS[tankOr(mineP.tank)].name} (${TANKS[tankOr(mineP.tank)].animal}) · ${TANKS[tankOr(mineP.tank)].role}`;
+      mineP.tank === 'random' ? '랜덤 · 게임 시작 때 정해져요 (10% 확률로 십이지신 열두빛)' : `${TANKS[tankOr(mineP.tank)].name} (${TANKS[tankOr(mineP.tank)].animal}) · ${TANKS[tankOr(mineP.tank)].role}`;
     $(root, '#map-note').textContent = (room.map === 'target' ? '🎯 백발백중: 모두 꼬꼬댁 · 깃털탄만 · 개인전 · 과녁(인원 × 5개)을 먼저 맞히면 200점 (높은 층일수록 +50점씩)! · ' : room.map !== 'random' && MAPS[room.map].lockTank ? '🐶 아슬아슬: 모두 멍뭉이 · 땅파기탄(2번)만! · ' : '') + (iAmHost ? '방장만 바꿀 수 있어요' : '방장이 정해요');
     const needTeam = room.map !== 'target' && (room.players.length >= 3 || !teamsOk(room));
     $(root, '#team-box').style.display = needTeam ? '' : 'none';
@@ -531,13 +531,17 @@ function renderRoom(id: string) {
     const others = room.players.filter((p) => p.id !== host);
     const readyN = others.filter((p) => p.ready).length;
     startBtn.classList.toggle('ready-on', !iAmHost && !!mineP.ready);
+    // 예전 탭(무기 규칙이 다른 판본)이 있으면 판이 기기마다 다르게 계산되므로 시작을 막는다.
+    // 방장이 예전 탭이면 그 탭에는 이 막기가 없으니, 새 판본 손님도 레디를 막는다 (모두 레디해야 시작된다)
+    const older = roomSess?.olderNames(room.players.map((p) => p.id)) ?? [];
     if (iAmHost) {
-      // 예전 탭(무기 규칙이 다른 판본)이 있으면 판이 기기마다 다르게 계산되므로 시작을 막는다
-      const older = roomSess?.olderNames(room.players.map((p) => p.id)) ?? [];
       const can = ok && allReady(room) && !older.length;
       startBtn.disabled = !can;
       startBtn.textContent =
         room.players.length < 2 ? '친구를 기다리는 중… (2명부터 시작)' : !ok ? '한 팀에 모두 몰려 있어요' : older.length ? `${older.join(', ')}님이 새로고침해야 시작할 수 있어요` : can ? '게임 시작 ▶' : `모두 레디하면 시작할 수 있어요 (${readyN}/${others.length})`;
+    } else if (older.length && !mineP.ready) {
+      startBtn.disabled = true;
+      startBtn.textContent = `${older.join(', ')}님이 새로고침해야 레디할 수 있어요`;
     } else {
       startBtn.disabled = false;
       startBtn.textContent = mineP.ready ? `레디 완료! 방장을 기다리는 중 (${readyN}/${others.length}) · 취소` : '레디!';

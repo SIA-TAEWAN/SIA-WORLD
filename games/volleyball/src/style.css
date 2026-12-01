@@ -88,8 +88,8 @@ button, input { font: inherit; color: inherit; }
 .hero { container-type: inline-size; }
 .hero.art { background: var(--sky-mid) var(--hero-bg) center bottom / cover no-repeat; }
 .hero.art .hero-floor { display: none; }
-.hero.art .hero-net { bottom: 8.9cqw; width: 14px; left: calc(50% - 7px); height: 44%; background: var(--hero-net) center / 100% 100% no-repeat; border: 0; border-radius: 0; }
-.hero.art .hero-char { bottom: calc(8.9cqw - 2px); }
+.hero.art .hero-net { bottom: 9%; bottom: 8.9cqw; width: 14px; left: calc(50% - 7px); height: 44%; background: var(--hero-net) center / 100% 100% no-repeat; border: 0; border-radius: 0; }
+.hero.art .hero-char { bottom: calc(9% - 2px); bottom: calc(8.9cqw - 2px); }
 .hero.art .hero-ball { width: 30px; height: 30px; margin: -15px; background: var(--hero-ball) center / contain no-repeat; border: 0; border-radius: 0; }
 @keyframes hero-ball-x { to { left: 76%; } }
 @keyframes hero-ball-y { from { top: 40%; } to { top: 12%; } }

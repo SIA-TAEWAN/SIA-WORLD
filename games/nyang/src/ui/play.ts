@@ -27,6 +27,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   const room = ctx.room;
   ctx.setBusy(true);
   v.scene = 'play';
+  // 서버 응답을 기다리는 동안 가던 걸음이 가구에 도착해 연출(hold → scene 'furn')을 시작하지 않게 걸음을 여기서 멈춘다
+  if (a.act.kind === 'walk') a.act = { kind: 'hold', pose: 'sit' };
   try {
     ctx.apply(await ctx.api.playStart(v.slot, toy));
   } catch (e) {
@@ -147,9 +149,10 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   let leapTo: Spot2 = a.pos;
   let aim = { x: 0, y: 0 };
   a.act = { kind: 'hold', pose: 'sit' };
-  // 상자 · 숨숨집 · 캣타워에 있던 고양이도 꺼내서 시작 (몸이 잘리거나 뜬 채 공을 쫓았다). 서버 응답 뒤라 도착 처리가 다시 덮어쓰지 않는다
+  // 상자 · 숨숨집 · 캣타워에 있던 고양이도 꺼내서 시작 (몸이 잘리거나 뜬 채 공을 쫓았다). 걸음은 요청 전에 멈췄으니 도착 처리가 다시 덮어쓰지 않는다
   a.sink = 0;
   a.lift = 0;
+  a.bedLift = 0;
   a.vanish = false;
   a.forcePose = null;
 

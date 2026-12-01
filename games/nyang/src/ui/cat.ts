@@ -307,6 +307,7 @@ export class CatActor {
       this.shown = key;
       void catArt(this.color, art, this.pattern, sc).then(
         (url) => {
+          this.artFails.delete(key);
           if (this.shown === key) this.img.src = url;
         },
         // 그림을 못 불러왔으면 (페이지를 옮기는 중 · 잠깐 끊긴 통신) 2초 뒤 다시, 세 번까지 — 처리 안 된 오류로 남기지 않는다
