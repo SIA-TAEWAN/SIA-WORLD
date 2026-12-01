@@ -110,13 +110,12 @@ export const CARD_MODES = [{ id: 'endless', name: '끝없는 모드' }];
 /** 시아팡팡: 모은 별 → 깬 스테이지 수 → 먼저 달성한 순 (111_pang.sql 의 pang_ranking). 별을 하나라도 모은 사람만 */
 const PANG_INFO = { label: '💖 팡팡', note: '모은 별 순 (같으면 깬 스테이지 수, 그다음 먼저 달성한 사람이 위)' };
 /**
- * 시아에이스: 모드마다 따로 (121_ace.sql 의 ace_ranking). 아케이드는 난이도별 점수(이어하기 전 점수만),
+ * 시아에이스: 모드마다 따로 (121_ace.sql 의 ace_ranking). 아케이드는 난이도별 점수(이어하기 전 점수만, 쉬움은 2026-12-01 에 없앰 — arcade_easy 기록은 남아 있지만 보이지 않는다),
  * 보스 러시는 12마리를 다 깬 시간이 짧은 순, 끝없는 모드는 버틴 시간이 긴 순. 고르기 줄은 이 탭에만 (.amodes)
  */
 const ACE_INFO = { label: '✈️ 에이스', note: '같으면 먼저 달성한 사람이 위' };
 export const ACE_MODES = [
   { id: 'arcade_normal', name: '아케이드 보통', note: '아케이드 보통 · 점수 순 (이어하기 전 점수)' },
-  { id: 'arcade_easy', name: '쉬움', note: '아케이드 쉬움 · 점수 순 (이어하기 전 점수)' },
   { id: 'arcade_hard', name: '어려움', note: '아케이드 어려움 · 점수 순 (이어하기 전 점수)' },
   { id: 'rush', name: '보스 러시', note: '보스 러시 · 12마리를 모두 깬 시간이 짧은 순' },
   { id: 'endless', name: '끝없는', note: '끝없는 모드 · 버틴 시간이 긴 순' },
