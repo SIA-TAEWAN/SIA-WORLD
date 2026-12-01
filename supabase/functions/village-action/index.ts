@@ -32,6 +32,11 @@ const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login'
 /** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
 const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
 
+/** 키 순서와 상관없이 같은 값인지 */
+const sorted = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -65,6 +70,13 @@ Deno.serve(async (req) => {
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
         throw e;
+      }
+
+      // 그냥 읽기(1분마다 다시 읽기 · 타이머)에서 규칙이 아무것도 바꾸지 않았으면 저장하지 않는다:
+      // 건물 · 주민 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다
+      // (last_seen_at 은 적기만 하고 읽는 곳이 없다. 들어올 때(entry)는 관리자 1만 때문에 늘 저장)
+      if (action === 'state' && !isEntry(action, args) && !r.spend && same(r.state, cleanState(loaded.state))) {
+        return json({ ...loaded.state, ...r.out });
       }
 
       const { data: saved, error: saveErr } = await sb.rpc('village_commit', {

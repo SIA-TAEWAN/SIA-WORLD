@@ -374,8 +374,6 @@ function cleanLocalPraises(raw: unknown): LocalPraises | undefined {
 export const RPC_TIMEOUT_MS = 12000;
 /** Edge Function(village-action) 하나를 기다리는 시간 — 차가운 시작이 있어 RPC 보다 길게 (집사 · 블록 · 카드배틀과 같은 20초) */
 export const FN_TIMEOUT_MS = 20000;
-/** 시간 초과 뒤 서버에서 됐는지 다시 읽어 볼 때 기다리는 시간 */
-const RECHECK_TIMEOUT_MS = 5000;
 
 type RpcError = { code?: string; message?: string };
 type RpcAnswer = { data: unknown; error: RpcError | null };
@@ -383,7 +381,7 @@ type RpcAnswer = { data: unknown; error: RpcError | null };
 export interface RpcClient {
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer> & { abortSignal?(signal: AbortSignal): PromiseLike<RpcAnswer> };
   /** Edge Function 부르기 (supabase-js 의 functions.invoke). 규칙의 거절은 error.context = 400 응답 { error } */
-  functions: { invoke(name: string, opts: { body: unknown }): PromiseLike<{ data: unknown; error: unknown }> };
+  functions: { invoke(name: string, opts: { body: unknown; signal?: AbortSignal }): PromiseLike<{ data: unknown; error: unknown }> };
 }
 
 export function createSupabaseApi(
@@ -427,13 +425,18 @@ export function createSupabaseApi(
    */
   const act = async (name: string, args: unknown[] = [], limitMs = fnTimeoutMs): Promise<Record<string, unknown>> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // 시간이 넘으면 요청도 끊는다 (화면이 '통신 문제'를 보인 뒤에 늦게 도착한 요청이 저장되는 일을 줄인다)
+    const ctrl = typeof AbortController === 'undefined' ? null : new AbortController();
     const late = new Promise<'late'>((resolve) => {
-      timer = setTimeout(() => resolve('late'), limitMs);
+      timer = setTimeout(() => {
+        ctrl?.abort();
+        resolve('late');
+      }, limitMs);
     });
     const sent = deviceNow();
     let res: { data: unknown; error: unknown } | 'late';
     try {
-      res = await Promise.race([Promise.resolve((sb as RpcClient).functions.invoke('village-action', { body: { action: name, args } })), late]);
+      res = await Promise.race([Promise.resolve((sb as RpcClient).functions.invoke('village-action', { body: { action: name, args }, ...(ctrl ? { signal: ctrl.signal } : {}) })), late]);
     } catch {
       res = { data: null, error: new Error('network') };
     } finally {
@@ -469,8 +472,8 @@ export function createSupabaseApi(
       } catch (e) {
         if (e instanceof ApiError) return { result: { ok: false, reason: /need login/.test(e.message) ? 'login' : 'error' }, state: null };
         // 시간 초과 · 통신 끊김: 서버에서는 샀을 수 있으니 마을을 다시 읽어 본다 (buy_character 는 이미 샀으면 owned 라 두 번 빠지지 않는다)
-        // 이미 한 번 기다렸으니 다시 읽기는 짧게만 기다린다 (버튼이 너무 오래 막히지 않게)
-        const state = await load(false, Math.min(fnTimeoutMs, RECHECK_TIMEOUT_MS)).catch(() => null);
+        // 다시 읽기는 Edge Function 을 거친다 (차가운 시작 · 다시 하기가 있을 수 있어 함수 시간 제한만큼 기다린다 — 짧으면 샀는데도 '실패'로 보인다)
+        const state = await load(false, fnTimeoutMs).catch(() => null);
         if (state?.catOwned) return { result: { ok: true, siaCoins: state.sia, price: CAT_PRICE }, state };
         return { result: { ok: false, reason: 'network' }, state };
       }
