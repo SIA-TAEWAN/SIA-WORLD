@@ -47,6 +47,7 @@ import { DEV_ACT, DEV_ELITES, DEV_ENDING, DEV_FOES, DEV_GOLD, DEV_HERO, DEV_KIND
 import { ApiError, createApi, friendly, type CardApi, type CardState, type FinishResult, type ServerRun } from '../net/api';
 import { loadCharacters, loadSound, openWorldRanking, worldHome, worldSupabase, type SoundModule, type WorldUser } from '../net/world';
 import { BattleScene, H, W, type BattleHooks } from '../scenes/BattleScene';
+import { RES } from '../scenes/art';
 import { MAP_NODE_FRAME, artState, artUrl, hasArt } from '../art';
 import { artImg, cardHtml, potionHtml, potionIcon, relicHtml, relicIcon } from './cards';
 import { addToCodex, loadCodex, saveCodex } from './codex';
@@ -1025,8 +1026,9 @@ function showBattle() {
   ctx.game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: gameEl(),
-    width: W,
-    height: H,
+    // 기기 픽셀 배율만큼 크게 그리고 화면에 맞춰 줄인다 (BattleScene 이 카메라를 RES 배 확대)
+    width: W * RES,
+    height: H * RES,
     backgroundColor: css(COLOR.skyMid),
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     scene: [],
