@@ -3,7 +3,7 @@
  * 조각은 모두 너비 16칸이고, 위·아래 줄의 가운데 4칸(6~9)이 뚫려 있어 어느 조각끼리도 이어진다.
  * 조각 글자: # 벽 · . 바닥 · ~ 물(느려짐) · E 요괴 무리 자리 · C 숨은 상자 자리(여럿 중 하나만 쓴다) · S 시작 · X 출구 · B 보스
  *
- * 같은 (지형, 맵 번호)는 늘 같은 맵이 나온다. `npm run gen` 이 src/data/maps/rNN.ts 를 다시 쓴다.
+ * 같은 (지형, 맵 번호)는 늘 같은 맵이 나온다. `npm run gen` 이 supabase/functions/_shared/twelve/data/maps/rNN.ts 를 다시 쓴다.
  */
 import { MAP_W } from './balance';
 import { BOSSES } from './bosses';
@@ -901,7 +901,7 @@ export function generateMap(region: number, no: number): MapDef {
 
 export const generateRegion = (region: number): MapDef[] => Array.from({ length: MAPS_PER_REGION }, (_, i) => generateMap(region, i + 1));
 
-/** 지형 파일(src/data/maps/rNN.ts) 내용 */
+/** 지형 파일(supabase/functions/_shared/twelve/data/maps/rNN.ts) 내용 */
 export function regionFile(region: number, maps: MapDef[]): string {
   const nn = String(region).padStart(2, '0');
   const cell = (c: Cell) => `[${c[0]}, ${c[1]}]`;
@@ -926,7 +926,7 @@ ${m.rows.map((r) => `      '${r}',`).join('\n')}
  * ${region}지형 '${regionOf(region).name}' 맵 8개. \`npm run gen\` (scripts/gen-maps.ts → src/data/mapgen.ts) 이 만든 파일이다.
  * 손으로 다듬은 곳은 다시 만들면 사라지니, 다듬은 뒤에는 tests/maps.test.ts 의 '생성 결과와 같다' 검사를 그 맵에서 빼 둔다.
  */
-import type { MapDef } from '../maps';
+import type { MapDef } from '../maps.ts';
 
 export const R${nn}: MapDef[] = [
 ${body}

@@ -4,9 +4,9 @@ import { BOSSES, BOSS_IDS } from '../src/data/bosses';
 import { ENEMIES, ENEMY_IDS } from '../src/data/enemies';
 import { elitesAt, generateRegion, kindsAt, regionFile } from '../src/data/mapgen';
 import { MAPS, mapKillMax, mapOf, mapsOf, nextMap, type MapDef } from '../src/data/maps';
-import { R01 } from '../src/data/maps/r01';
-import { R02 } from '../src/data/maps/r02';
-import { R03 } from '../src/data/maps/r03';
+import { R01 } from '../../../supabase/functions/_shared/twelve/data/maps/r01.ts';
+import { R02 } from '../../../supabase/functions/_shared/twelve/data/maps/r02.ts';
+import { R03 } from '../../../supabase/functions/_shared/twelve/data/maps/r03.ts';
 import { ALL_MAP_IDS, MAPS_PER_REGION, REGIONS, REGIONS_READY, REGION_TABLE, mapId, mapLevel, mapScale, parseMapId } from '../src/data/regions';
 import { readFileSync } from 'node:fs';
 import { createRun } from '../src/game/sim';
@@ -170,7 +170,7 @@ describe('맵 데이터', () => {
   });
 
   it.each(Array.from({ length: REGIONS_READY }, (_, i) => i + 1))('%i지형 파일은 생성 스크립트(npm run gen) 결과와 같다', (r) => {
-    const file = readFileSync(new URL(`../src/data/maps/r${String(r).padStart(2, '0')}.ts`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const file = readFileSync(new URL(`../../../supabase/functions/_shared/twelve/data/maps/r${String(r).padStart(2, '0')}.ts`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     expect(file).toBe(regionFile(r, generateRegion(r)));
   });
 });

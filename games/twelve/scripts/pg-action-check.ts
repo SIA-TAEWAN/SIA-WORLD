@@ -1,0 +1,462 @@
+/**
+ * 139 의 새 길(twelve_load → 규칙 runAction → twelve_commit, Edge Function twelve-action 이 하는 일)을 실제 Postgres(PGlite)에서 돌려
+ * 기기 규칙만 돌린 기대값(pg-expect.ts)과 단계마다 같은지 본다. pg-check.mjs(예전 RPC)와 같은 단계 · 같은 비교.
+ *
+ *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/expect.json
+ *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더> [마이그레이션 폴더]
+ *
+ * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기(판 번호와 함께) → parseServerState → runAction → 저장 (version 이 바뀌었으면 'conflict') → buildReply.
+ * 그 밖에: 두 함수는 로그인한 사용자 · anon 이 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC 도 version 을 올린다 ·
+ * 관리자는 들어올 때 엽전 · 강화석 · 시아코인 1만 · 판 끝 검사(거절 글자) · 시아코인 기록 번호와 수 · 답에 판 씨앗이 없다 ·
+ * 예전 RPC 와 새 길을 섞어 써도 이어진다.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { RuleError, buildReply, loadArgs, runAction } from '../../../supabase/functions/_shared/twelve/action.ts';
+import { parseServerState } from '../../../supabase/functions/_shared/twelve/state-json.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2).filter((a) => a !== '--');
+const pgDir = resolve(argv[0] ?? '.');
+const migDir = resolve(argv[1] ?? join(here, '../../../supabase/migrations'));
+const req = createRequire(join(pgDir, 'x.js'));
+const pglitePath = req.resolve('@electric-sql/pglite');
+const { PGlite } = await import(pathToFileURL(pglitePath).href);
+const pgcrypto = { name: 'pgcrypto', setup: async () => ({ bundlePath: pathToFileURL(join(dirname(pglitePath), 'pgcrypto.tar.gz')) }) };
+
+type Row = Record<string, any>;
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  create schema auth; create schema extensions;
+  grant usage on schema auth to anon, authenticated;
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant execute on function auth.uid() to anon, authenticated;
+  create publication supabase_realtime;
+  create schema cron; create table cron.jobs (name text primary key, sched text, cmd text);
+  create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.jobs values (n, s, c) on conflict (name) do update set sched = excluded.sched, cmd = excluded.cmd returning 1::bigint $$;
+  create schema net; create table net.calls (id serial, url text, headers jsonb, body jsonb);
+  create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into net.calls (url, headers, body) values (url, headers, body) returning id::bigint $$;
+`);
+for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+  try {
+    await db.exec(readFileSync(join(migDir, f), 'utf8').replace(/create extension if not exists pg_(cron|net)[^;]*;/g, ''));
+  } catch (e) {
+    throw new Error(`${f}: ${(e as Error).message}`);
+  }
+}
+console.log(`마이그레이션 적용 끝 (${migDir})`);
+
+let fails = 0;
+let checks = 0;
+const ok = (cond: boolean, msg: string) => {
+  checks++;
+  if (!cond || process.env.VERBOSE) console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
+  if (!cond) fails++;
+};
+const sortKeys = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => (v as Row)[k] !== undefined).map((k) => [k, sortKeys((v as Row)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+const eq = (a: unknown, b: unknown, msg: string) => ok(same(a, b), same(a, b) ? msg : `${msg}\n     서버 ${JSON.stringify(sortKeys(a))}\n     기대 ${JSON.stringify(sortKeys(b))}`);
+const su = async (sql: string, params: unknown[] = []): Promise<Row[]> => {
+  await db.exec('reset role');
+  return (await db.query(sql, params)).rows as Row[];
+};
+const signUp = async (login: string, nick = login.slice(-4)): Promise<string> =>
+  (await su('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: nick }]))[0].id;
+async function as(uid: string | null, sql: string, params: unknown[] = [], role = 'authenticated'): Promise<Row[]> {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false); set role ${role}`);
+  try {
+    return (await db.query(sql, params)).rows as Row[];
+  } finally {
+    await db.exec('reset role');
+  }
+}
+/** service_role(= Edge Function)로 */
+async function svc(sql: string, params: unknown[]): Promise<Row[]> {
+  return as(null, sql, params, 'service_role');
+}
+const load = async (user: string, run: string | null = null, tower: string | null = null) => (await svc('select public.twelve_load($1, $2, $3) r', [user, run, tower]))[0].r;
+const commit = async (user: string, version: number, t: number, state: unknown, grants: string[], entry: boolean) =>
+  (await svc('select public.twelve_commit($1, $2, $3, $4::jsonb, array(select jsonb_array_elements_text($5::jsonb)), $6) r', [user, version, t, JSON.stringify(state), JSON.stringify(grants), entry]))[0].r;
+
+/** 답에 판 씨앗 · 서버만 아는 것이 있으면 적어 둔다 */
+const leaks: string[] = [];
+const HIDDEN = ['"startedAt"', '"near"', '"rand"', '"coinPct"', '"newRun"', '"newTower"'];
+/** Edge Function twelve-action 과 같은 일: 읽기 → 규칙 → 저장 (conflict 면 다시) → 예전 RPC 모양의 답 */
+async function act(user: string, action: string, args: unknown[]): Promise<{ ok?: any; error?: string }> {
+  const ids = loadArgs(action, args);
+  for (let i = 0; i < 4; i++) {
+    let loaded;
+    try {
+      loaded = await load(user, ids.run, ids.tower);
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+    let r;
+    try {
+      r = runAction(parseServerState(loaded.state), action, args);
+    } catch (e) {
+      if (e instanceof RuleError) return { error: e.message };
+      throw e;
+    }
+    try {
+      const saved = await commit(user, loaded.version, loaded.state.now, r.state, r.grants, action === 'state');
+      const reply = buildReply(r, saved) as Row;
+      const text = JSON.stringify(reply);
+      // 씨앗: start · tower_start 만 예전처럼 새 판의 씨앗을 준다. 그 밖의 답에는 'seed' 가 없어야 한다
+      if (action !== 'start' && action !== 'tower_start' && text.includes('"seed"')) leaks.push(`${action}: seed`);
+      for (const h of HIDDEN) if (text.includes(h)) leaks.push(`${action}: ${h}`);
+      if (loaded.state.run && text.includes(`"seed":${loaded.state.run.seed}`)) leaks.push(`${action}: run seed`);
+      return { ok: reply };
+    } catch (e) {
+      const m = (e as Error).message;
+      if (m === 'conflict') continue;
+      return { error: m };
+    }
+  }
+  return { error: 'busy' };
+}
+const actOk = async (user: string, action: string, args: unknown[]) => {
+  const r = await act(user, action, args);
+  if (r.error) throw new Error(r.error);
+  return r.ok;
+};
+const rejects = async (p: Promise<{ ok?: any; error?: string }>, word: string, msg: string) => {
+  const r = await p;
+  ok(r.error === word, `${msg}: ${r.error ?? '거절되지 않음'}`);
+};
+
+/** 서버 기록 → 장비 id 를 순서 번호로 바꾼 모양 (pg-expect.ts 의 canon 과 같다) */
+const canon = (s: Row) => {
+  const list = [...s.items].sort((a: Row, b: Row) => Number(a.id) - Number(b.id));
+  const at = (id: string | null) => (id === null ? null : list.findIndex((it: Row) => it.id === id));
+  const tower = s.tower ? { floor: s.tower.floor, time: s.tower.time, level: s.tower.level, hero: s.tower.hero, cps: s.tower.cps } : null;
+  return { ...s, eq: { weapon: at(s.eq.weapon), armor: at(s.eq.armor), acc: at(s.eq.acc) }, items: list.map((it: Row) => ({ base: it.base, plus: it.plus, lock: it.lock, box: it.box })), codex: [...s.codex].sort(), tower };
+};
+const state = async (u: string) => actOk(u, 'state', []);
+const ids = async (u: string) => ((await state(u)).items as Row[]).map((it) => Number(it.id)).sort((a, b) => a - b);
+const ago = (run: string, sec: number) => su('update public.twelve_runs set started_at = now() - make_interval(secs => $2) where id = $1', [run, sec]);
+const old = (run: string) => su(`update public.twelve_runs set started_at = started_at - interval '1 day', finished_at = finished_at - interval '1 day' where id = $1`, [run]);
+const tAgo = (run: string, sec: number) => su('update public.twelve_tower_runs set floor_at = now() - make_interval(secs => $2) where id = $1', [run, sec]);
+const expect = JSON.parse(readFileSync(join(pgDir, 'expect.json'), 'utf8').replace(/^﻿/, ''));
+const IMP = expect.steps[0].report.kills.imp;
+const R = (o: Row = {}) => ({ time: 100, cleared: true, kills: { imp: IMP }, elites: 0, boss: false, chest: true, deaths: 0, potions: null, ...o });
+
+// ---------- 권한 · 잠금 · 관리자 ----------
+const u0 = await signUp('twelvezero');
+for (const f of ['twelve_load(auth.uid())', "twelve_commit(auth.uid(), 0, 0, '{}'::jsonb, '{}'::text[], false)"]) {
+  for (const role of ['authenticated', 'anon']) {
+    let err = '';
+    try {
+      await as(role === 'anon' ? null : u0, `select public.${f}`, [], role);
+    } catch (e) {
+      err = (e as Error).message;
+    }
+    ok(/permission denied/.test(err), `${role} 는 ${f.split('(')[0]} 직접 못 부름 (${err || '불렀음'})`);
+  }
+}
+ok((await act('00000000-0000-4000-8000-000000000000', 'state', [])).error === 'need login', '없는 사용자는 need login');
+ok((await act(u0, 'nope', [])).error === undefined ? false : true, '없는 동작');
+{
+  const first = await state(u0);
+  eq(canon(first), expect.first, '새 길로 처음 읽기 = 기기의 emptyProfile (처음 장비 · 물약)');
+  eq(canon(await state(u0)), expect.first, '다시 읽어도 처음 장비가 또 생기지 않는다');
+  const l0 = await load(u0);
+  await as(u0, 'select public.twelve_state()'); // 예전 RPC → version + 1
+  const l1 = await load(u0);
+  ok(l1.version === l0.version + 1, `예전 RPC 도 version 을 올림 (${l0.version} → ${l1.version})`);
+  await su('update public.twelve_profiles set coins = 1000 where user_id = $1', [u0]);
+  for (const [fn, args] of [['twelve_buy', "'potion:0:0', 1"], ['twelve_set_hero', "'ox'"], ['twelve_unequip', "'acc'"]] as const) {
+    const a = (await load(u0)).version;
+    await as(u0, `select public.${fn}(${args})`);
+    ok((await load(u0)).version === a + 1, `${fn} 도 version 을 올림`);
+  }
+  // 거절된 예전 RPC 는 되돌려져 version 도 그대로
+  const v = (await load(u0)).version;
+  try {
+    await as(u0, `select public.twelve_buy('w-sword-9', 1)`);
+  } catch {
+    /* not enough coins */
+  }
+  ok((await load(u0)).version === v, '거절된 예전 RPC 는 version 을 올리지 않는다 (되돌림)');
+  let err = '';
+  try {
+    await commit(u0, l0.version, l0.state.now, parseServerState(l0.state), [], false);
+  } catch (e) {
+    err = (e as Error).message;
+  }
+  ok(err === 'conflict', `낡은 version 으로 저장하면 conflict (${err || '저장됨'})`);
+  // 관리자: 들어올 때(state)마다 엽전 · 강화석 · 시아코인 1만 (102 · 103)
+  await su('update public.profiles set is_admin = true where id = $1', [u0]);
+  const a = await state(u0);
+  const w = (await su('select sia_coins from public.wallets where user_id = $1', [u0]))[0].sia_coins;
+  ok(a.coins === 10000 && a.stones === 10000 && w === 10000, `관리자 들어올 때 엽전 · 강화석 · 시아코인 1만 (${a.coins}, ${a.stones}, ${w})`);
+  const b = await actOk(u0, 'buy', ['potion:0:0', 1]);
+  ok(b.coins < 10000, '관리자 · 들어올 때가 아니면 그대로 (사면 줄어든다)');
+  await su('update public.profiles set is_admin = false where id = $1', [u0]);
+}
+
+// ---------- 시작 · 끝 검사 (예전 pg-check.mjs 와 같은 거절 글자) ----------
+const u2 = await signUp('twelvetwo');
+{
+  await rejects(act(u2, 'start', ['1-2', 'normal', 'rat']), 'map locked', '잠긴 맵');
+  await rejects(act(u2, 'start', ['9-9', 'normal', 'rat']), 'bad map', '없는 맵');
+  await rejects(act(u2, 'start', ['final', 'normal', 'rat']), 'map locked', '최종보스맵 잠김');
+  await rejects(act(u2, 'start', ['final', 'hard', 'rat']), 'mode locked', '어려움 최종보스맵 잠김');
+  await rejects(act(u2, 'start', ['1-1', 'easy', 'rat']), 'bad mode', '없는 모드');
+  await rejects(act(u2, 'start', ['1-1', 'normal', 'rabbit']), 'hero locked', '합류 안 한 대원');
+  await rejects(act(u2, 'start', ['1-1', 'normal', 'cat']), 'locked character', '안 산 고양이');
+  await rejects(act(u2, 'start', ['1-1', 'normal', 'lion']), 'bad hero', '없는 대원');
+  await rejects(act(u2, 'set_hero', ['cat']), 'locked character', '대표 대원: 안 산 고양이');
+  await rejects(act(u2, 'set_mode', ['hard']), 'mode locked', '모드: 보통 모드를 끝내기 전');
+  await rejects(act(u2, 'equip', [1.5]), 'bad input', '정수가 아닌 장비 번호');
+  await rejects(act(u2, 'buy', [null, 1]), 'bad item', '살 것이 없음');
+  await rejects(act(u2, 'buy', ['bag', null]), 'bad count', '수가 null');
+  const a = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  ok(typeof a.run === 'string' && Number.isInteger(a.seed) && Object.keys(a).sort().join() === 'run,seed', `시작 → { run, seed } (${JSON.stringify(a)})`);
+  ok((await su('select seed from public.twelve_runs where id = $1', [a.run]))[0].seed === a.seed, '시작 답의 씨앗 = 표에 적힌 씨앗');
+  await rejects(act(u2, 'finish', [a.run, R()]), 'too early', '바로 끝낸 판');
+  await rejects(act(u0, 'finish', [a.run, R()]), 'no run', '남의 판');
+  await rejects(act(u2, 'finish', ['00000000-0000-0000-0000-000000000000', R()]), 'no run', '없는 판');
+  await rejects(act(u2, 'finish', ['not-a-uuid', R()]), 'no run', 'uuid 가 아닌 판 번호');
+  await ago(a.run, 200);
+  await rejects(act(u2, 'finish', [a.run, R({ kills: { imp: IMP + 1 } })]), 'bad kills', '최대치를 넘는 처치 수');
+  await rejects(act(u2, 'finish', [a.run, R({ kills: { club: 1 } })]), 'bad kills', '그 맵에 없는 요괴');
+  await rejects(act(u2, 'finish', [a.run, R({ kills: { club: 0 } })]), 'bad kills', '그 맵에 없는 요괴 (0 마리)');
+  await rejects(act(u2, 'finish', [a.run, R({ kills: { imp: 1.5 } })]), 'bad kills', '정수가 아닌 처치 수');
+  await rejects(act(u2, 'finish', [a.run, R({ kills: [1] })]), 'bad kills', '모양이 다른 처치 수');
+  await rejects(act(u2, 'finish', [a.run, R({ elites: 1 })]), 'bad kills', '없는 정예');
+  await rejects(act(u2, 'finish', [a.run, R({ boss: true })]), 'bad kills', '보스 없는 맵의 보스');
+  await rejects(act(u2, 'finish', [a.run, R({ time: 19 })]), 'too early', '20초 안에 깬 판');
+  await rejects(act(u2, 'finish', [a.run, R({ time: 3601 })]), 'bad time', '너무 긴 판');
+  await rejects(act(u2, 'finish', [a.run, R({ time: 'x' })]), 'bad result', '숫자가 아닌 시간');
+  await rejects(act(u2, 'finish', [a.run, { cleared: true }]), 'bad result', '값이 빠짐');
+  await rejects(act(u2, 'finish', [a.run, R({ kills: { imp: Math.floor(IMP / 2) } })]), 'bad result', '요괴 70% 를 안 잡고 클리어');
+  await rejects(act(u2, 'finish', [a.run, R({ potions: [[1, 0], [0, 0, 0]] })]), 'bad potions', '모양이 다른 물약');
+  await rejects(act(u2, 'finish', [a.run, R({ potions: [[99, 0, 0], [0, 0, 0]] })]), 'bad potions', '너무 많은 물약');
+  const j = await actOk(u2, 'finish', [a.run, R()]);
+  ok(j.result.exp === IMP * 4 && j.result.first === true && j.result.stars === 7, `1-1 클리어: 경험치 ${j.result.exp} · 별 ${j.result.stars}`);
+  ok(Object.keys(j).sort().join() === 'result,state' && Object.keys(j.result).sort().join() === 'coins,exp,first,gift,items,joined,key,level,newStars,potions,siaCoin,starItem,stars,stones,ups',
+    `끝 답의 모양이 예전 twelve_finish 와 같다 (${Object.keys(j.result).sort().join()})`);
+  ok(j.result.siaCoin === true, '100초 판 → 시아코인');
+  eq((await su('select sia_coins from public.wallets where user_id = $1', [u2]))[0].sia_coins, 1, '지갑 시아코인 +1');
+  eq((await su(`select count(*)::int as n from public.sia_coin_logs where game = 'twelve' and ref = $1`, [a.run]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호)");
+  const row = (await su('select time, cleared, exp, coins, finished_at is not null as done, report from public.twelve_runs where id = $1', [a.run]))[0];
+  ok(row.done && row.time === 100 && row.cleared === true && row.exp === IMP * 4 && row.report.kills.imp === IMP, `판 줄에 끝 · 시간 · 결과가 적힌다 (${JSON.stringify({ ...row, report: undefined })})`);
+  await rejects(act(u2, 'finish', [a.run, R()]), 'already finished', '두 번 끝내기');
+  await old(a.run);
+  const b = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  const c = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  await ago(b.run, 300);
+  await ago(c.run, 150);
+  const jc = await actOk(u2, 'finish', [c.run, R({ time: 30 })]);
+  ok(jc.result.siaCoin === false && jc.result.first === false, '30초 판은 시아코인 없음 (60초 미만)');
+  await rejects(act(u2, 'finish', [b.run, R({ time: 200 })]), 'overlap', '먼저 끝난 다른 판과 시간이 겹침 (가)');
+  const b2 = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  await ago(b2.run, 300);
+  ok((await actOk(u2, 'finish', [b2.run, R({ time: 100 })])).result.exp > 0, '늦게 보낸 정상 판 → 받음');
+  await old(c.run);
+  await old(b2.run);
+  const f = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  const g = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  await ago(f.run, 400);
+  await ago(g.run, 300);
+  ok((await actOk(u2, 'finish', [f.run, R({ time: 200 })])).result.exp > 0, '400초 전 시작 · 200초 판 저장');
+  await rejects(act(u2, 'finish', [g.run, R({ time: 30 })]), 'overlap', '먼저 시작해 저장된 판의 시간 안에 시작한 판 (나)');
+  await old(f.run);
+  await su(`update public.twelve_runs set started_at = now() - interval '3 hours' where id = $1`, [b.run]);
+  await rejects(act(u2, 'finish', [b.run, R()]), 'too late', '3시간 지난 판');
+  eq((await state(u2)).maps.normal['1-1'].clears, 4, '끝내지 않은 판은 기록되지 않음');
+  // 레벨 차이: Lv16 이 권장 Lv1 맵을 깨면 시아코인 없음 · 경험치 25%
+  await su('update public.twelve_profiles set level = 16, exp = 0 where user_id = $1', [u2]);
+  await su(`update public.sia_coin_logs set created_at = created_at - interval '1 hour' where user_id = $1`, [u2]);
+  const d = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
+  await ago(d.run, 200);
+  const jd = await actOk(u2, 'finish', [d.run, R()]);
+  ok(jd.result.siaCoin === false && jd.result.exp === Math.floor((IMP * 4 * 25) / 100), `Lv16 → 시아코인 없음 · 경험치 ${jd.result.exp}`);
+  const lv = (await su('select level_at > now() - interval \'1 minute\' as fresh, cleared_maps from public.twelve_profiles where user_id = $1', [u2]))[0];
+  ok(lv.cleared_maps === 1, `깬 맵 수(cleared_maps) ${lv.cleared_maps}`);
+}
+
+// ---------- 기기 규칙과 맞춰 보기 (u1, pg-check.mjs 와 같은 단계) ----------
+const u1 = await signUp('twelveone');
+await state(u1);
+const itemArgs = async (args: Row): Promise<unknown[]> => {
+  const list = await ids(u1);
+  const at = (i: number) => list[i];
+  const fn = args;
+  if ('item' in fn) return 'p_on' in fn ? [at(fn.item), fn.p_on] : [at(fn.item)];
+  if ('items' in fn) return [fn.items.map(at)];
+  if ('p_what' in fn) return [fn.p_what, fn.p_n];
+  if ('p_slot' in fn) return [fn.p_slot];
+  if ('p_mode' in fn) return [fn.p_mode];
+  if ('p_hero' in fn) return [fn.p_hero];
+  throw new Error(`인자 ${JSON.stringify(args)}`);
+};
+let n = 0;
+let diff = 0;
+let towerRun: string | null = null;
+let mixed = 0;
+for (const st of expect.steps) {
+  n++;
+  const name = `#${n} ${st.op} ${st.map ?? st.fn ?? ''} ${st.fn ? JSON.stringify(st.args) : st.floor !== undefined ? `${st.floor}층` : ''}`;
+  if (st.op.startsWith('tower_')) {
+    let r: { ok?: any; error?: string };
+    if (st.op === 'tower_start') {
+      r = await act(u1, 'tower_start', [st.floor, 'rat']);
+      if (!r.error) {
+        towerRun = r.ok.run;
+        ok(Object.keys(r.ok).sort().join() === 'base,run,seed', `${name}: 답 { run, seed, base }`);
+        await su('update public.twelve_tower_runs set seed = $2 where id = $1', [towerRun, st.seed]);
+      }
+    } else if (st.op === 'tower_floor') {
+      await tAgo(towerRun!, st.sec);
+      r = await act(u1, 'tower_floor', [towerRun, st.floor, st.time, st.potions]);
+    } else {
+      r = await act(u1, 'tower_end', [towerRun, st.potions]);
+      if (!r.error) r = { ok: { state: r.ok } };
+    }
+    const why = r.error ?? null;
+    if ((why === null) !== (st.why === null) || (st.why && why !== st.why)) {
+      diff++;
+      ok(false, `${name}: 새 길 ${why ?? '됨'} / 기기 ${st.why ?? '됨'}`);
+    }
+    if (st.op === 'tower_start' && !why && r.ok.base !== st.base) {
+      diff++;
+      ok(false, `${name}: 더해지는 시간 새 길 ${r.ok.base} / 기기 ${st.base}`);
+    }
+    if (st.op === 'tower_floor' && !why) {
+      const res = { ...r.ok.result, siaCoin: undefined, items: r.ok.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
+      if (!same(res, st.result)) {
+        diff++;
+        eq(res, st.result, `${name} 결과`);
+      }
+      // 새 장비 번호는 표의 번호 (상태에 있다)
+      for (const it of r.ok.result.items) if (!r.ok.state.items.some((x: Row) => x.id === it.id && x.base === it.base)) diff++, ok(false, `${name}: 결과의 장비 번호 ${it.id} 가 상태에 없음`);
+    }
+    const got = canon(await state(u1));
+    if (!same(got, st.state)) {
+      diff++;
+      eq(got, st.state, `${name} 뒤 기록`);
+    }
+    continue;
+  }
+  if (st.op === 'pity') {
+    await su(`insert into public.twelve_pity (user_id, mode, region, elite, boss, key) values ($1, 'normal', $2, $3, $4, $5)
+      on conflict (user_id, mode, region) do update set elite = excluded.elite, boss = excluded.boss, key = excluded.key`, [u1, st.region, st.elite, st.boss, st.key]);
+    continue;
+  }
+  if (st.op === 'coins') {
+    await su('update public.twelve_profiles set coins = coins + $2 where user_id = $1', [u1, st.add]);
+    continue;
+  }
+  let got;
+  if (st.op === 'start') {
+    const r = await act(u1, 'start', [st.map, st.mode ?? 'normal', 'rat']);
+    const why = r.error ?? null;
+    if ((why === null) !== (st.why === null) || (st.why && why !== st.why)) {
+      diff++;
+      ok(false, `${name}: 새 길 ${why ?? '됨'} / 기기 ${st.why ?? '됨'}`);
+    }
+    continue;
+  }
+  if (st.op === 'play') {
+    // 열 판마다 하나는 예전 RPC 로 시작해 새 길로 끝낸다 (배포 때 열려 있던 화면 — 섞여도 이어진다)
+    let run: string;
+    if (n % 10 === 0) {
+      mixed++;
+      run = (await as(u1, 'select public.twelve_start($1, $2, $3) as j', [st.map, st.mode ?? 'normal', 'rat']))[0].j.run;
+    } else run = (await actOk(u1, 'start', [st.map, st.mode ?? 'normal', 'rat'])).run;
+    await su('update public.twelve_runs set seed = $2, started_at = now() - make_interval(secs => $3) where id = $1', [run, st.seed, st.report.time + 30]);
+    const j = await actOk(u1, 'finish', [run, st.report]);
+    await old(run);
+    got = canon(j.state);
+    const res = { ...j.result, siaCoin: undefined, items: j.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
+    if (!same(res, st.result)) {
+      diff++;
+      eq(res, st.result, `${name} 결과`);
+    }
+    for (const it of j.result.items) if (!j.state.items.some((x: Row) => x.id === it.id && x.base === it.base)) diff++, ok(false, `${name}: 결과의 장비 번호 ${it.id} 가 상태에 없음`);
+  } else {
+    const args = await itemArgs(st.args);
+    const r = await act(u1, st.fn.replace(/^twelve_/, ''), args);
+    const why = r.error ?? null;
+    got = canon(why ? await state(u1) : r.ok);
+    if ((why === null) !== (st.why === null) || (st.why && why !== st.why)) {
+      diff++;
+      ok(false, `${name}: 새 길 ${why ?? '됨'} / 기기 ${st.why ?? '됨'}`);
+    }
+  }
+  if (!same(got, st.state)) {
+    diff++;
+    eq(got, st.state, `${name} 뒤 기록`);
+  }
+}
+ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 같다 (드랍·확정 보정·열쇠·별 보상·상점·대장간·가방·끝없는 탑, 예전 RPC 로 시작한 판 ${mixed}개 포함)`);
+{
+  const s = await state(u1);
+  ok(s.keys.normal.length === 12 && s.maps.normal.final?.clears === 2 && s.maps.hard.final?.clears === 2, `끝 기록: Lv ${s.level} · 장비 ${s.items.length}개 · 열쇠 ${s.keys.normal.length}+${s.keys.hard.length}`);
+  const logs = (await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve'`, [u1]))[0].n;
+  const towerLogs = (await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref like '%:%'`, [u1]))[0].n;
+  const w = (await su('select sia_coins from public.wallets where user_id = $1', [u1]))[0]?.sia_coins ?? 0;
+  ok(logs > 0 && w === logs, `시아코인 기록 ${logs}개(탑 ${towerLogs}) = 지갑 ${w} (15초 · 하루 한도는 _grant_sia_coin)`);
+  ok((await su(`select count(*)::int as n from public.sia_coin_spends where user_id = $1 and game = 'twelve'`, [u1]))[0].n === 0, '열두길은 시아코인을 쓰지 않는다 (spends 0)');
+  ok((await su(`select count(*)::int as n from public.twelve_tower_runs where user_id = $1 and finished_at is null`, [u1]))[0].n <= 1, '끝나지 않은 탑 판은 많아야 하나');
+}
+// ---------- 끝없는 탑: 검사 · 10층마다 시아코인 · 체크포인트 (u4, pg-check.mjs 와 같은 순서) ----------
+{
+  const u4 = await signUp('twelvefour');
+  await rejects(act(u4, 'tower_start', [11, 'rat']), 'floor locked', '체크포인트 없이 11층');
+  await rejects(act(u4, 'tower_start', [5, 'rat']), 'bad floor', '시작할 수 없는 층');
+  await rejects(act(u4, 'tower_start', [null, 'rat']), 'bad floor', '층이 null');
+  await rejects(act(u4, 'tower_start', [1, 'rabbit']), 'hero locked', '합류 안 한 대원으로 탑');
+  await rejects(act(u4, 'tower_start', [1, 'cat']), 'locked character', '안 산 고양이로 탑');
+  const a = await actOk(u4, 'tower_start', [1, 'rat']);
+  ok(typeof a.run === 'string' && Number.isInteger(a.seed) && a.base === 0, `탑 시작 → { run, seed, base 0 }`);
+  ok((await su('select seed from public.twelve_tower_runs where id = $1', [a.run]))[0].seed === a.seed, '시작 답의 씨앗 = 표에 적힌 씨앗');
+  eq((await state(u4)).tower.floor, 0, '들어가기만 해도 0층 기록');
+  await rejects(act(u4, 'tower_floor', [a.run, 1, 20, null]), 'too early', '바로 보고한 층');
+  await rejects(act(u2, 'tower_floor', [a.run, 1, 20, null]), 'no run', '남의 탑 판');
+  await tAgo(a.run, 20);
+  await rejects(act(u4, 'tower_floor', [a.run, 1, 1, null]), 'too early', '층 최소 시간보다 빠름');
+  await rejects(act(u4, 'tower_floor', [a.run, 2, 20, null]), 'bad floor', '층 건너뛰기');
+  await rejects(act(u4, 'tower_floor', [a.run, 1, null, null]), 'bad time', '시간 없음');
+  await rejects(act(u4, 'tower_floor', [a.run, 1, 20, [[99, 0, 0], [0, 0, 0]]]), 'bad potions', '너무 많은 물약');
+  let j: Row = {};
+  for (let f = 1; f <= 10; f++) {
+    await tAgo(a.run, 20);
+    j = await actOk(u4, 'tower_floor', [a.run, f, f * 20, null]);
+    if (f === 9) ok(j.result.siaCoin === false, '9층: 시아코인 없음');
+  }
+  ok(j.result.siaCoin === true && j.result.best === true && j.result.time === 200, `10층(보스): 시아코인 +1 · 걸린 시간 ${j.result.time}`);
+  ok(Object.keys(j.result).sort().join() === 'best,coins,floor,items,siaCoin,stones,time', `층 답의 모양이 예전 twelve_tower_floor 와 같다 (${Object.keys(j.result).sort().join()})`);
+  eq((await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref = $2`, [u4, `${a.run}:10`]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호:층)");
+  eq((await su('select sia_coins from public.wallets where user_id = $1', [u4]))[0].sia_coins, 1, '지갑 시아코인 +1');
+  const row = (await su('select floor, played, finished_at is null as open from public.twelve_tower_runs where id = $1', [a.run]))[0];
+  ok(row.floor === 10 && row.played === 200 && row.open, `탑 판 줄: ${JSON.stringify(row)}`);
+  ok(j.state.exp === 0 && j.state.coins > 0, `탑은 경험치가 없다 (엽전 ${j.state.coins})`);
+  const e = await actOk(u4, 'tower_end', [a.run, [[1, 0, 0], [0, 0, 0]]]);
+  ok(Array.isArray(e.items) && e.potions[0][0] === 4, `탑 끝 → 새 상태 (쓴 물약이 빠짐: ${JSON.stringify(e.potions)})`);
+  await rejects(act(u4, 'tower_end', [a.run, null]), 'already finished', '두 번 끝내기');
+  await rejects(act(u4, 'tower_floor', [a.run, 11, 220, null]), 'already finished', '끝난 판에 보고');
+  const b = await actOk(u4, 'tower_start', [11, 'rat']);
+  ok(b.base === 200, `11층에서 시작: 더해지는 시간 ${b.base}`);
+  const c = await actOk(u4, 'tower_start', [1, 'rat']);
+  ok((await su('select finished_at is not null as done from public.twelve_tower_runs where id = $1', [b.run]))[0].done && !!c.run, '새 탑 판을 시작하면 끝내지 않은 앞 판은 끝난다');
+  // 예전 RPC 로 시작한 탑 판에 새 길로 보고
+  const d = (await as(u4, 'select public.twelve_tower_start(1, $1) as j', ['rat']))[0].j;
+  await tAgo(d.run, 20);
+  ok((await actOk(u4, 'tower_floor', [d.run, 1, 20, null])).result.floor === 1, '예전 RPC 로 시작한 탑 판도 새 길로 보고된다');
+}
+
+ok(leaks.length === 0,`답에 판 씨앗 · 서버만 아는 값이 없다${leaks.length ? `: ${[...new Set(leaks)].join(', ')}` : ''}`);
+console.log(`\n새 길 ${expect.steps.length}단계 대조 · 확인 ${checks}개 · ${fails ? `실패 ${fails}개` : '모두 통과'}`);
+process.exit(fails ? 1 : 0);

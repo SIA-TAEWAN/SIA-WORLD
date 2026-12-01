@@ -2,7 +2,7 @@
  * 9지형 '원숭이의 누각' 맵 8개. `npm run gen` (scripts/gen-maps.ts → src/data/mapgen.ts) 이 만든 파일이다.
  * 손으로 다듬은 곳은 다시 만들면 사라지니, 다듬은 뒤에는 tests/maps.test.ts 의 '생성 결과와 같다' 검사를 그 맵에서 빼 둔다.
  */
-import type { MapDef } from '../maps';
+import type { MapDef } from '../maps.ts';
 
 export const R09: MapDef[] = [
   {

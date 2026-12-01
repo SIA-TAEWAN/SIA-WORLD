@@ -3,8 +3,8 @@
  * 손으로 만든 맵이다 (npm run gen 이 만들지 않는다): 들머리 → 열두 길의 요괴가 다시 몰려오는 마루 셋 → 봉인의 문 앞 큰 마당(어둑시니).
  * 서버 표에는 12지형의 9번째 줄('final')로 들어간다 — 권장 레벨은 마지막 맵과 같다 (보통 65 · 어려움 99).
  */
-import type { GroupDef, MapDef } from '../maps';
-import { FINAL_MAP, FINAL_NO, REGIONS } from '../regions';
+import type { GroupDef, MapDef } from '../maps.ts';
+import { FINAL_MAP, FINAL_NO, REGIONS } from '../regions.ts';
 
 /** 왼쪽 벽 l 칸 · 오른쪽 벽 r 칸인 줄 (가로 16칸) */
 const row = (l: number, r = l) => '#'.repeat(l) + '.'.repeat(16 - l - r) + '#'.repeat(r);

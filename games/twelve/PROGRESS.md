@@ -146,7 +146,7 @@ PC 키: WASD/방향키 이동, J 공격, K·L 스킬, U 고유 스킬, 스페이
 - **랭킹 뷰:** `twelve_level_ranking`(한 맵이라도 깬 사람) · `twelve_tower_ranking`(탑에 한 번이라도 들어간 사람). 누구나 읽는다 — 랭킹 창이 다른 게임처럼 뷰를 바로 읽는다.
 - **화면이 보내는 것:** 종류별 잡은 수 · 정예 수 · 보스 · 시간 · 상자 · 쓰러진 횟수 · 쓴 물약. 경험치·엽전·드랍·확정 보정·열쇠·별·시아코인은 서버가 계산한다.
 - **표는 손으로 고치지 않는다:** 094 · 109 의 `-- <gen:이름>` 블록은 `npm run sqlgen` 이 만든다 (맵 표는 109, 나머지는 094 — `sqlrows.ts` 의 `blockFile`. 078 의 블록과 094 의 maps 블록은 옛 값 그대로 남는다 — 보지 않는다. 운영에 나간 표를 또 바꾸면 새 번호 파일에 그 함수를 다시 정의하고 `SQL_FILES` · `LATER` 에 더한다). `tests/sql.test.ts` 가 블록마다 대조하므로, `src/data` 숫자를 바꾸고 sqlgen 을 안 돌리면 테스트가 깨진다.
-- **규칙이 두 곳에 있다:** `progress.ts`(checkReport · applyReport) · `drops.ts` · `rules.ts` · `tower.ts` ↔ `twelve_finish` 와 상점·대장간 · 탑 RPC. 한쪽을 바꾸면 다른 쪽도 바꾸고 아래 확인 도구를 돌릴 것.
+- **규칙은 한 벌 (139 부터):** `supabase/functions/_shared/twelve/` 의 `progress.ts`(checkReport · applyReport) · `drops.ts` · `rules.ts` · `tower.ts` 를 서버에서는 Edge Function `twelve-action` 이 돌린다 (맨 아래 '규칙 한 벌로'). 예전 RPC(`twelve_finish` · 상점 · 탑 …)는 139 전에 열린 탭을 위해 아직 남아 있어, 지울 때까지는 규칙을 바꾸면 SQL 도 맞춰야 한다 — 아래 확인 도구를 둘 다 돌릴 것.
 - **맵 표에 줄이 있는 맵만 시작할 수 있다** (`_twelve_maps` — 194줄 = (지형 맵 96 + 최종보스맵 `'final'` = 12지형의 9번째 줄) × 보통·어려움. 권장 레벨 · 별 시간 · 요괴 수 · 보상이 모드마다 다르다). 상점 등급·탑의 레어 목록도 이 표에 맵이 있는 지형까지만 본다(`_twelve_shop_tier`).
 
 ### SQL 을 실제로 돌려 보기 (PGlite)
@@ -597,3 +597,16 @@ node scripts/pg-check.mjs ~/pg                                         # 001~094
   11-7(Lv80, 240마리) 1.3~1.4ms / 8ms · 12-7(181마리, 불길 40~50개) 1.7~2.0ms / 14ms · 어려움 11-7(Lv95, 300마리 넘음) 2.0~2.4ms / 17ms · 최종보스 3단계 0.4~0.6ms, 남은 요괴까지 모으면 1.25ms. 가만히 0.9~1.2ms.
   (머리 없는 WebKit 은 초당 15번쯤만 그려서 한 화면에 3~5걸음을 몰아 계산한다 — 실제 60프레임이면 한 화면 ≈ perStep.) 그림 메모리 맵 8.0MB · 16~17장, 최종보스맵 13.1MB · 21장(바닥 조각 960×960 + `b-final` 512²). 아이폰이 PC 보다 3배 느려도 16.7ms 안이라 고친 것 없음.
 - 소리 추가(레어 드랍은 기존 `newRecord` 를 빠르게 튼다)는 아직.
+
+## 규칙 한 벌로 — Edge Function twelve-action (2026-12-01, 139)
+
+- 규칙 `progress.ts` · `drops.ts` · `rules.ts` · `tower.ts` 와 데이터 `src/data`(맵 파일 `maps/r01~r12.ts` · `final.ts` 포함, `mapgen.ts` · `sqlrows.ts` 는 도구라 그대로)를 `supabase/functions/_shared/twelve/` 로 옮김 (`.ts` 붙은 import — Deno 규칙). 옛 자리는 `export * from …` 다시 내보내기만이라 화면 코드는 그대로다. 별 · 숨은 상자 계산(`chestCoins` · `starBits` · `starCount`)은 `stars.ts` 로 빼서 `sim.ts`(기기 전용)와 같이 쓴다. `npm run gen` 은 `_shared/twelve/data/maps/` 에 쓴다.
+- 서버 JSON ↔ 상태: `_shared/twelve/state-json.ts` — `parseProfile`(서버가 준 그대로, 고치지 않음 — 함수가 다시 저장해도 값이 안 바뀐다) · `normalize`(화면 · 기기 저장용 손질, 예전 `api.ts` 의 것) · `parseServerState`(load 의 숨은 값까지). `tests/action.test.ts` 가 JSON 왕복으로 빠지는 값이 없는지 본다.
+- 동작: `_shared/twelve/action.ts` 의 `ACTIONS` (예전 RPC 이름에서 `twelve_` 를 뺀 16개, 인자 순서 그대로). 정수 인자는 `Number.isSafeInteger` 아니면 `'bad input'`, 모르는 동작은 `'bad action'`, 나머지 거절 글자는 예전 `raise exception` 그대로 (null 인자도 예전 RPC 가 내던 글자로: 장비 null → 'no item', 수 null → 'bad count' …). 판 결과는 `parseReport` 가 예전 SQL 의 `::int` · `::boolean` 처럼 읽는다 (빠지거나 틀리면 'bad result').
+- 숨은 값: 판 씨앗 · 시작 시각 · 엽전 장신구 % 는 `twelve_load`(service_role 만)의 state 에만 있고, 답은 `buildReply` 가 예전 모양으로 만든다 (새 상태 / `{ state, result }` / `{ run, seed[, base] }` — 시작 답의 씨앗은 예전에도 줬다). 새 판 씨앗은 load 가 고른 `rand`(예전과 같은 `floor(random() * 2147483647)`). 강화는 늘 성공이라 무작위가 없고, 드랍은 판 씨앗 그대로.
+- 장비 번호: 규칙은 예전처럼 '가장 큰 번호 + 1' 을 임시 번호로 붙이고, `twelve_commit` 이 표에 없는 번호를 새 장비로 (임시 번호 순서대로) 넣어 표의 번호(identity)를 받는다 → `ids` 로 돌려주고 함수가 결과의 장비 번호를 바꾼다. 있는 줄은 고치기만(같은 번호인데 장비가 다르면 'bad state'), 상태에 없는 줄은 지운다. version 잠금 안에서라 동시에 눌러도 섞이지 않는다.
+- `twelve_commit` 이 하는 일: 프로필(레벨 오르면 `level_at`, `cleared_maps` 다시 세기) · 장비 · 맵 기록 · 열쇠 · 확정 보정(0 인 줄은 지움 — 상태 JSON 은 원래 0 줄을 빼고 준다) · 얻어 본 것 · 탑 기록 · 맵 판(끝냄: 시간 · 결과 · 정리한 보고) · 새 맵 판 · 탑 판(층 · 끝냄) · 새 탑 판(끝내지 않은 앞 판은 끝냄) + 규칙 밖의 일: `_twelve_check_hero`(대표 대원을 바꿨거나 새 판일 때 — 071 의 `_check_character` 포함), `_grant_sia_coin`(예전과 같은 기록 번호: 맵 판 번호 · '탑 판:층'), 관리자 계정이 들어올 때(`state`) 엽전 · 강화석 · 시아코인 1만.
+- 예전 RPC 는 남겨 둠: 모두 거치는 `_twelve_profile_row` 가 `version` 을 올려(139 에서 다시 정의 — 만드는 부분은 `_twelve_profile_init`) 옛 탭이 바꾼 것을 새 길이 덮어쓰지 않는다. 예전 RPC 로 시작한 판도 새 길로 끝낼 수 있다(pg-action-check 가 섞어서 본다).
+- 규칙에서 바뀐 것 (운영 SQL 쪽에 맞춤 — 기기 · 로컬 모드만 달라진다): 안 산 고양이는 'hero locked' 대신 `'locked character'`(예전 `_check_character` 글자), `checkStart` 는 모드부터 봐서 없는 모드는 'bad mode', 처치 수에 **그 맵에 없는 요괴는 0 마리여도 'bad kills'**(예전 SQL 은 늘 거절, 기기 규칙만 0 을 받았다), `applyReport` 의 엽전 장신구 % 는 서버에서 판을 시작할 때 적어 둔 값(`twelve_runs.coin_pct`)을 쓴다(예전 SQL 과 같다; 기기는 지금 착용한 것).
+- PGlite (0.5.17): 바꾸기 전 `pg-check.mjs` **596단계 · 확인 159개 통과** → 새 길 `scripts/pg-action-check.ts` **596단계 같음 · 확인 112개 모두 통과** (권한 · 낡은 version → conflict · 예전 RPC 4종이 version 올림 · 거절된 예전 RPC 는 그대로 · 관리자 1만 · 시작 · 끝 · 겹침 · 탑 거절 글자 · 10층 시아코인 '판:층' · 판 줄 · 탑 판 줄 · 답에 씨앗 없음 · 결과의 새 장비 번호가 상태에 있음 · 예전 RPC 로 시작한 맵 판 · 탑 판을 새 길로 끝냄) → 139 위에서 예전 `pg-check.mjs` 다시 **596단계 · 확인 159개 통과**.
+- 남은 것: 예전 RPC 는 며칠 뒤 마이그레이션으로 지우고 `tests/sql.test.ts` 의 규칙 대조 · `pg-check.mjs` · sqlgen 의 규칙 표(맵 표 등은 예전 RPC 만 읽는다)도 정리. 진짜 Supabase 에서는 아직 함수를 불러 보지 않았다(배포 뒤 관리자 계정으로 맵 한 판 · 탑 몇 층 · 상점 · 강화).

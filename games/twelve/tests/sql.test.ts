@@ -108,7 +108,7 @@ describe('SQL 규칙', () => {
 
   it('판정 종류 번호가 drops.ts 의 TAG 와 같다 (1 일반 · 3~7 정예 · 8~12 보스)', () => {
     const body = fn('twelve_finish');
-    const drops = readFileSync(new URL('../src/game/drops.ts', import.meta.url), 'utf8');
+    const drops = readFileSync(new URL('../../../supabase/functions/_shared/twelve/drops.ts', import.meta.url), 'utf8');
     expect(drops).toContain('const TAG = { normal: 1, normalPick: 2, eliteStone: 3, eliteAcc: 4, eliteAccPick: 5, eliteRare: 6, eliteRarePick: 7, bossAcc: 8, bossAccPick: 9, bossRare: 10, bossRarePick: 11, key: 12 }');
     for (const [tag, n, what] of [[1, 'i', 'drop_potion'], [3, 'i', 'drop_elite_stone'], [4, 'i', 'drop_elite_acc'], [6, 'i', 'drop_elite_rare'], [8, '1', 'drop_boss_acc'], [10, '1', 'drop_boss_rare'], [12, '1', 'drop_key']] as const) {
       expect(body).toContain(`public._twelve_roll(seed, ${tag}, ${n}) % 10000`);
@@ -255,5 +255,49 @@ describe('119: 랭킹 뷰에서 관리자 빼기', () => {
     }
     // 레벨 랭킹 지형 열은 097 의 정의 그대로
     expect(t).toContain("m.clears > 0 and m.map_id ~ '^[0-9]+-8$'), 0) + 1) as region");
+  });
+});
+
+describe('139: 규칙 한 벌 — Edge Function twelve-action', () => {
+  const t = read('139_twelve_action.sql');
+  const body = (name: string) => {
+    const i = t.indexOf(`create or replace function public.${name}(`);
+    return i < 0 ? '' : t.slice(i, t.indexOf('$$;', i));
+  };
+  it('읽기 · 저장 SQL 은 service_role 만 (로그인한 사람 · anon 은 못 부른다)', () => {
+    for (const sig of ['twelve_load(uuid, uuid, uuid)', 'twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean)']) {
+      expect(t).toContain(`revoke all on function public.${sig} from public, anon, authenticated;\ngrant execute on function public.${sig} to service_role;`);
+      expect(t).not.toMatch(new RegExp(`grant execute on function public\\.${sig.split('(')[0]}\\([^)]*\\) to (anon|authenticated)`));
+      expect(body(sig.split('(')[0])).toContain('security definer set search_path = public');
+    }
+    // 안에서만 쓰는 함수는 권한을 뺀다
+    for (const name of ['_twelve_profile_init', '_twelve_profile_row']) expect(t).toMatch(new RegExp(`revoke all on function public\\.${name}\\(uuid\\) from public, anon, authenticated;`));
+    expect(t).not.toMatch(/create table|drop /);
+  });
+  it('낙관적 잠금: version 열 · 낡으면 conflict · 예전 RPC 가 모두 거치는 _twelve_profile_row 가 version 을 올린다', () => {
+    expect(t).toContain('alter table public.twelve_profiles add column if not exists version bigint not null default 0');
+    expect(body('twelve_commit')).toContain("if pr.version <> p_version then raise exception 'conflict'; end if;");
+    expect(body('twelve_commit')).toContain('version = version + 1');
+    expect(body('_twelve_profile_row')).toContain('update public.twelve_profiles set version = version + 1 where user_id = p_user returning * into r;');
+    // 예전 RPC 는 모두 _twelve_profile_row 를 부른다 (그래서 version 이 오른다)
+    for (const name of ['twelve_state', 'twelve_start', 'twelve_finish', 'twelve_set_hero', 'twelve_set_mode', 'twelve_equip', 'twelve_unequip', 'twelve_lock', 'twelve_claim', 'twelve_sell', 'twelve_scrap', 'twelve_enhance', 'twelve_buy', 'twelve_tower_start', 'twelve_tower_floor', 'twelve_tower_end']) {
+      expect(fn(name), name).toContain('public._twelve_profile_row(me)');
+    }
+  });
+  it('저장은 규칙 밖의 일만: 시아코인 · 대원 검사 · 관리자 1만 (예전 SQL 도우미를 그대로 부른다)', () => {
+    const c = body('twelve_commit');
+    expect(c).toContain("sia := public._grant_sia_coin(p_user, 'twelve', ref) or sia;");
+    expect(c).toContain('perform public._twelve_check_hero(p_user, ');
+    expect(c).toContain('if p_entry and exists (select 1 from public.profiles where id = p_user and is_admin) then');
+    expect(c).toContain('update public.twelve_profiles set coins = 10000, stones = 10000 where user_id = p_user;');
+    expect(c).toContain('update public.wallets set sia_coins = 10000 where user_id = p_user;');
+    // 판 씨앗은 읽기(load)의 state 안에만 — 화면에 주는 _twelve_state_json 은 그대로
+    expect(body('twelve_load')).toContain("'seed', rn.seed");
+    expect(fn('_twelve_state_json')).not.toContain('seed');
+  });
+  it('deploy.yml 에 twelve-action 배포 단계가 있다', () => {
+    const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+    expect(deploy).toContain('deploy_fn twelve-action --project-ref "$PROJECT_REF" --use-api --yes');
+    expect(deploy).toMatch(/# Edge Function 배포 \([^\n]*시아열두길 동작 twelve-action\)/);
   });
 });

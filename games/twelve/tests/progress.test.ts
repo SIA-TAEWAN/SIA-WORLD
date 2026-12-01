@@ -199,7 +199,7 @@ describe('대원', () => {
     const p = emptyProfile();
     expect(heroesOf(p)).toEqual(['rat', 'ox', 'tiger']);
     expect(checkStart(p, '1-1', 'normal', 'rabbit')).toBe('hero locked');
-    expect(checkStart(p, '1-1', 'normal', 'cat')).toBe('hero locked');
+    expect(checkStart(p, '1-1', 'normal', 'cat')).toBe('locked character');
     for (let n = 1; n <= 7; n++) expect(applyReport(p, report(`1-${n}`)).joined).toBeNull();
     expect(applyReport(p, report('1-8')).joined).toBe('rabbit');
     expect(applyReport(p, report('1-8')).joined).toBeNull();
@@ -212,7 +212,7 @@ describe('대원', () => {
     expect(p.hero).toBe('tiger');
     expect(setHero(p, 'dragon')).toBe('hero locked');
     expect(setHero(p, 'lion')).toBe('bad hero');
-    expect(setHero(p, 'cat')).toBe('hero locked');
+    expect(setHero(p, 'cat')).toBe('locked character');
     expect(setHero(p, 'cat', true)).toBeNull();
     expect(weaponOf(p)).toBe('sword');
     expect(loadoutOf(p).hero).toBe('cat');

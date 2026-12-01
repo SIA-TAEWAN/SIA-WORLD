@@ -10,7 +10,8 @@ import { roll } from '../src/game/drops';
 import { LIMITS, emptyProfile, type TwelveProfile } from '../src/game/progress';
 import { createRun, scaleOf } from '../src/game/sim';
 import { TOWER_TAG, applyTowerFloor, beginTower, checkTowerFloor, checkTowerStart, endTower, startFloors, towerRareLists, type TowerRun } from '../src/game/tower';
-import { ApiError, createLocalApi, createSupabaseApi, normalize, type RpcClient, type Store } from '../src/net/api';
+import { ApiError, createLocalApi, createSupabaseApi, normalize, type Store } from '../src/net/api';
+import { fnFake } from './helpers';
 import { autoplay } from './bot';
 
 const memStore = (): Store => {
@@ -122,7 +123,7 @@ describe('끝없는 탑 — 기록 규칙', () => {
     expect(checkTowerStart(p, 2, 'rat')).toBe('bad floor');
     expect(checkTowerStart(p, 11, 'rat')).toBe('floor locked');
     expect(checkTowerStart(p, 1, 'rabbit')).toBe('hero locked');
-    expect(checkTowerStart(p, 1, 'cat')).toBe('hero locked');
+    expect(checkTowerStart(p, 1, 'cat')).toBe('locked character');
     expect(checkTowerStart(p, 1, 'lion')).toBe('bad hero');
     const run = begin(p);
     expect(p.tower).toEqual({ floor: 0, time: 0, level: 1, hero: 'rat', at: new Date(T0).toISOString(), cps: {} });
@@ -321,29 +322,15 @@ describe('끝없는 탑 — 테스트 모드(기기 저장)도 같은 규칙', (
 });
 
 describe('끝없는 탑 — 서버 연결', () => {
-  /** 서버 흉내: 부른 것을 적어 두고, 정해 둔 답을 준다 (던지면 그 글자의 오류) */
-  function fake(answers: Record<string, (args?: Record<string, unknown>) => unknown>) {
-    const calls: [string, Record<string, unknown> | undefined][] = [];
-    const sb: RpcClient = {
-      rpc: async (fn, args) => {
-        calls.push([fn, args]);
-        try {
-          return { data: answers[fn]?.(args) ?? null, error: null };
-        } catch (e) {
-          return { data: null, error: { message: (e as Error).message } };
-        }
-      },
-    };
-    return { sb, calls };
-  }
+  const fake = fnFake;
   const none = [[0, 0, 0], [0, 0, 0]];
 
   it('시작 · 층 보고 · 끝이 RPC 로 가고, 서버가 준 기록과 결과를 쓴다', async () => {
     const state = { ...emptyProfile(), coins: 26, tower: { floor: 1, time: 20, level: 1, hero: 'rat', at: '2026-11-23T00:00:00Z', cps: {} } };
     const { sb, calls } = fake({
-      twelve_tower_start: () => ({ run: 'r1', seed: 5, base: 200 }),
-      twelve_tower_floor: () => ({ state, result: { floor: 11, coins: 86, stones: 1, items: [{ id: 9, base: 'a-0', box: true }], siaCoin: true, time: 220, best: true } }),
-      twelve_tower_end: () => state,
+      tower_start: () => ({ run: 'r1', seed: 5, base: 200 }),
+      tower_floor: () => ({ state, result: { floor: 11, coins: 86, stones: 1, items: [{ id: 9, base: 'a-0', box: true }], siaCoin: true, time: 220, best: true } }),
+      tower_end: () => state,
     });
     const api = createSupabaseApi(sb, 'u', memStore());
     expect(await api.towerStart(11, 'rat')).toEqual({ run: 'r1', seed: 5, base: 200 });
@@ -352,18 +339,18 @@ describe('끝없는 탑 — 서버 연결', () => {
     expect(r!.profile.tower).toMatchObject({ floor: 1, time: 20 });
     expect((await api.towerEnd('r1', none))!.coins).toBe(26);
     expect(calls).toEqual([
-      ['twelve_tower_start', { p_floor: 11, p_hero: 'rat' }],
-      ['twelve_tower_floor', { p_run: 'r1', p_floor: 11, p_time: 20, p_potions: none }],
-      ['twelve_tower_end', { p_run: 'r1', p_potions: none }],
+      ['tower_start', [11, 'rat']],
+      ['tower_floor', ['r1', 11, 20, none]],
+      ['tower_end', ['r1', none]],
     ]);
   });
 
   it('거절은 ApiError, 통신 문제는 한 번 더 보내 보고 null', async () => {
     const no = fake({
-      twelve_tower_start: () => {
+      tower_start: () => {
         throw new Error('floor locked');
       },
-      twelve_tower_floor: () => {
+      tower_floor: () => {
         throw new Error('too early');
       },
     });
@@ -372,13 +359,13 @@ describe('끝없는 탑 — 서버 연결', () => {
     await expect(a.towerFloor('r1', 1, 2, none)).rejects.toThrow('too early');
     expect(no.calls.length).toBe(2);
     const down = fake({
-      twelve_tower_start: () => {
+      tower_start: () => {
         throw new Error('Failed to fetch');
       },
-      twelve_tower_floor: () => {
+      tower_floor: () => {
         throw new Error('Failed to fetch');
       },
-      twelve_tower_end: () => {
+      tower_end: () => {
         throw new Error('Failed to fetch');
       },
     });
@@ -386,7 +373,7 @@ describe('끝없는 탑 — 서버 연결', () => {
     // 탑은 기록되지 않는 판으로 시작하지 않는다
     await expect(b.towerStart(1, 'rat')).rejects.not.toBeInstanceOf(ApiError);
     expect(await b.towerFloor('r1', 1, 20, none)).toBeNull();
-    expect(down.calls.filter(([fn]) => fn === 'twelve_tower_floor').length).toBe(2);
+    expect(down.calls.filter(([fn]) => fn === 'tower_floor').length).toBe(2);
     expect(await b.towerEnd('r1', none)).toBeNull();
   });
 
@@ -400,9 +387,9 @@ describe('끝없는 탑 — 서버 연결', () => {
         ? { ...before, coins: 100 + towerCoins(10) + 13, stones: 5, items: [...before.items, { id: '77', base: before.items[0].base, plus: 0, lock: false, box: false }], tower: { floor: 10, time: 260, level: 1, hero: 'rat', at: '', cps: { 10: 260 } } }
         : before;
       return fake({
-        twelve_state: () => (reads++ === 0 ? before : after),
-        twelve_tower_start: () => ({ run: 'r1', seed: 5, base: 200 }),
-        twelve_tower_floor: () => {
+        state: () => (reads++ === 0 ? before : after),
+        tower_start: () => ({ run: 'r1', seed: 5, base: 200 }),
+        tower_floor: () => {
           throw new Error(n++ === 0 ? 'Failed to fetch' : 'bad floor');
         },
       });
@@ -415,7 +402,7 @@ describe('끝없는 탑 — 서버 연결', () => {
     expect(r!.result).toMatchObject({ floor: 10, coins: towerCoins(10) + 13, stones: 3, siaCoin: false, time: 260, best: true });
     expect(r!.result.items.map((it) => it.id)).toEqual(['77']);
     expect(r!.profile.coins).toBe(100 + towerCoins(10) + 13);
-    expect(yes.calls.map(([fn]) => fn)).toEqual(['twelve_state', 'twelve_tower_start', 'twelve_tower_floor', 'twelve_tower_floor', 'twelve_state']);
+    expect(yes.calls.map(([fn]) => fn)).toEqual(['state', 'tower_start', 'tower_floor', 'tower_floor', 'state']);
     // 서버가 받지 않았으면 (엽전이 그대로) 거절 그대로
     const no = server(false);
     const b = createSupabaseApi(no.sb, 'u', memStore());
@@ -424,8 +411,8 @@ describe('끝없는 탑 — 서버 연결', () => {
     await expect(b.towerFloor('r1', 10, 60, none)).rejects.toThrow('bad floor');
     // 처음 보낸 것이 바로 'bad floor' 면 다시 읽지 않는다
     const first = fake({
-      twelve_state: () => before,
-      twelve_tower_floor: () => {
+      state: () => before,
+      tower_floor: () => {
         throw new Error('bad floor');
       },
     });
