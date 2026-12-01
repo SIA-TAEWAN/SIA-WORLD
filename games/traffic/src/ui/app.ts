@@ -70,13 +70,18 @@ const lsStore = {
 /** 오늘 빼낸 친구들 (꾸미기만, 기기에만): 한국 날짜가 바뀌면 새로 */
 const todayKey = (who: string) => `sia:traffic:today:${who}`;
 const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-function loadToday(who: string): string[] {
+/** 오늘 빼낸 친구들: ids = 얼굴 (뒤에서 200개만 기억), n = 오늘 빼낸 수 (얼굴 목록이 잘려도 그대로 센다) */
+interface Today { ids: string[]; n: number }
+function loadToday(who: string): Today {
   try {
-    const v = JSON.parse(store.get(todayKey(who)) ?? 'null') as { day?: string; ids?: unknown } | null;
-    return v && v.day === kstDay() && Array.isArray(v.ids) ? v.ids.filter((s): s is string => typeof s === 'string' && s.length < 12).slice(-200) : [];
-  } catch { return []; }
+    const v = JSON.parse(store.get(todayKey(who)) ?? 'null') as { day?: string; ids?: unknown; n?: unknown } | null;
+    if (!v || v.day !== kstDay() || !Array.isArray(v.ids)) return { ids: [], n: 0 };
+    const ids = v.ids.filter((s): s is string => typeof s === 'string' && s.length < 12).slice(-200);
+    const n = typeof v.n === 'number' && Number.isFinite(v.n) ? Math.max(ids.length, Math.floor(v.n)) : ids.length;
+    return { ids, n };
+  } catch { return { ids: [], n: 0 }; }
 }
-function saveToday(who: string, ids: string[]) { store.set(todayKey(who), JSON.stringify({ day: kstDay(), ids: ids.slice(-200) })); }
+function saveToday(who: string, t: Today) { store.set(todayKey(who), JSON.stringify({ day: kstDay(), ids: t.ids.slice(-200), n: t.n })); }
 
 export function startApp(opts: AppOpts) {
   const { api, local, who } = opts;
@@ -164,12 +169,12 @@ export function startApp(opts: AppOpts) {
   function renderToday() {
     const row = $('todayFaces');
     row.textContent = '';
-    for (const id of today.slice(-40)) row.append(faceImg(id, 24));
-    $('todayNum').textContent = `${today.length.toLocaleString('ko-KR')}마리`;
+    for (const id of today.ids.slice(-40)) row.append(faceImg(id, 24));
+    $('todayNum').textContent = `${today.n.toLocaleString('ko-KR')}마리`;
   }
   function layoutToday() {
     const wrap = $('todayWrap');
-    if (phase === 'home' || !today.length) { wrap.classList.add('hidden'); return; }
+    if (phase === 'home' || !today.n) { wrap.classList.add('hidden'); return; }
     wrap.classList.remove('hidden');
     const top = wrap.getBoundingClientRect().top + scrollY;
     if (innerHeight - top - 12 - safeBottom() < 64) wrap.classList.add('hidden');
@@ -394,7 +399,13 @@ export function startApp(opts: AppOpts) {
     bgm('win');
     fx.sparkle(g.W / 2, g.H / 2, 50, g.S);
     fx.text(PRAISE[Math.floor(Math.random() * PRAISE.length)], g.W / 2, g.H * 0.42, Math.min(g.W * 0.17, 48), TEXT_PINK, 'praise', 0.55);
-    if (run && !run.test) { today = [...today, ...ids]; saveToday(who, today); renderToday(); }
+    // 판에서 빼낸 친구 모두 (행진은 14마리까지만). 날짜가 바뀌었으면 어제 것은 버리고 오늘 것부터 (loadToday 가 날짜를 본다)
+    if (run && !run.test) {
+      const prev = loadToday(who);
+      today = { ids: [...prev.ids, ...exited].slice(-200), n: prev.n + exited.length };
+      saveToday(who, today);
+      renderToday();
+    }
   }
   function showResult() {
     if (!G || !run || phase !== 'clearing') return;
@@ -502,7 +513,7 @@ export function startApp(opts: AppOpts) {
     const X = g.R + a.hx * g.S, Y = g.R + a.hy * g.S;
     shownHearts = Math.max(0, shownHearts - 1);
     shake = 6;
-    sfx('trafficThud'); sfx('trafficHeart', { delay: 0.08 }); vibe([25, 30, 40]);
+    sfx('trafficThud'); sfx('trafficHeart', { delay: 80 }); vibe([25, 30, 40]);
     fx.burst('#FFD34D', X, Y, 10, g.S);
     fx.heartBreak(g.W / 2, g.R * 0.5, g.S);
     if (a.blocker != null) wobble.set(a.blocker, 1);

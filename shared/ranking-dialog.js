@@ -558,11 +558,11 @@ export async function getBlockRanking(meId = null, weekly = false) {
 export async function getBoxRanking(meId = null, weekly = false) {
   return weekBoardRanking('box', 'cleared', meId, weekly);
 }
-/** <game>_ranking · <game>_weekly_ranking 의 col 열을 best 로 읽는다 (시아블록 · 시아상자) */
 /** 시아트래픽 랭킹 (시아상자와 같은 모양: traffic_ranking · traffic_weekly_ranking) */
 export async function getTrafficRanking(meId = null, weekly = false) {
   return weekBoardRanking('traffic', 'cleared', meId, weekly);
 }
+/** <game>_ranking · <game>_weekly_ranking 의 col 열을 best 로 읽는다 (시아블록 · 시아상자 · 시아트래픽) */
 async function weekBoardRanking(game, col, meId, weekly) {
   const cols = `user_id,nickname,${col},achieved_at,place,total`;
   const view = () => supabase.from(weekly ? `${game}_weekly_ranking` : `${game}_ranking`);
