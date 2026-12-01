@@ -338,7 +338,7 @@ function showPractice() {
     <div class="pills"><span class="pill">파워 최대로 시작</span><span class="pill">시아코인 · 랭킹 없음</span></div>
     <div class="stgrid">${STAGES.map((st, i) => {
       const n = i + 1, ok = n <= open, best = progress.practice[n];
-      const bg = st.sea === 'full' || st.sky ? '' : `style="background-image:url(${floorArt(st.floor)})"`;
+      const bg = `style="background-image:url(${floorArt(st.floor)})"`;   // 바다·구름은 그림이 없으면 .sea · .sky 바탕색이 보인다
       return `<button type="button" class="st ${ok ? 'done' : 'lk'}${st.sea === 'full' ? ' sea' : ''}${st.sky ? ' sky' : ''}" data-n="${n}" ${bg}><span class="nm"><b>${n}</b>${st.name}</span><span class="rec">${ok ? (best ? '최고 ' + best.toLocaleString() : '기록 없음') : '아케이드에서 깨면 열려요'}</span></button>`;
     }).join('')}</div>`;
   $('backBtn').addEventListener('click', showSelect);

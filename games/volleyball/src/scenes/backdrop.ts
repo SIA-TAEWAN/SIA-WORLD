@@ -7,7 +7,7 @@ import { COLOR, MATGO, RACE, ROULETTE, TABLE } from '../theme';
  *   0 낮의 풀밭 마당 (쥐·소·호랑이·토끼)
  *   1 노을 지는 기와지붕 마을 (용·뱀·말·양)
  *   2 밤의 달과 등불 (원숭이·닭·개·돼지)
- * 지금은 코드로 그린 그림이다. public/art/bg-<번호>.png 를 넣고 art.ts 의 ART_FILES 에 'bg-0' 처럼 적으면 그 그림을 쓴다.
+ * 정식 그림 public/art/bg-<번호>.webp (art.ts 의 ART_FILES) 를 쓰고, 못 불러오면 아래 코드 그림으로 대신한다.
  * 색은 DESIGN.md(shared/theme.js) 값만 쓴다.
  */
 export const BG_COUNT = 3;
@@ -70,7 +70,7 @@ function lantern(g: G, x: number, y: number, color: number) {
 export function drawBackdrop(scene: Phaser.Scene, bg: number) {
   const n = ((Math.floor(bg) % BG_COUNT) + BG_COUNT) % BG_COUNT;
   if (scene.textures.exists(`bg-${n}`)) {
-    // 정식 그림: 벽·바닥까지 한 장에 그려져 있다 (720×840)
+    // 정식 그림: 하늘·풍경·바닥이 한 장 (720×840, 땅 윗선 = FLOOR_Y). 벽·천장·코트 띠는 CourtScene 이 그 위에 그린다
     scene.add.image(0, 0, `bg-${n}`).setOrigin(0).setDisplaySize(COURT_W, COURT_H).setDepth(0);
     return;
   }

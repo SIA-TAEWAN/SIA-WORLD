@@ -179,6 +179,16 @@
       "label": "art/sheets/jisin.png — 열두 지신 문 모습 1·2·3 → b-jisin-1~3 (첫 시안의 가운데 문에 문짝을 단 것, edit)"
     },
     {
+      "asset_id": "5680bebd-2e57-4287-82f8-9947071d9424",
+      "sha12": "808b0efde5ed",
+      "label": "art/sheets/vfx.png — 잠긴 땅 자물쇠 팻말 · 강화 비계 · 망치 · 완성 반짝임 · 널빤지 더미 (+ 안 쓰는 비스듬한 풀밭 1) → g-lock · fx-upgrade · fx-hammer · fx-spark · fx-planks"
+    },
+    {
+      "asset_id": "d326a986-47c1-46d4-a503-c20286f40eeb",
+      "sha12": "a5d3d7ebbc24",
+      "label": "art/sheets/locked.png — 다음 확장으로 열릴 땅의 우거진 풀밭 무늬 (texture 모드, 512로 줄여 둠) → tile-locked"
+    },
+    {
       "asset_id": "5bbada7d-86fb-430b-a62a-45db032af1ed",
       "sha12": "90b7654ef4b0",
       "label": "art/sheets/giftC.png — 고양이 선물 야옹이의 금관 방석 (한 장) → b-gift_cat-1"

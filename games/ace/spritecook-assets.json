@@ -209,6 +209,50 @@
       "label": "참조(올린 그림) — 보스 그림체: 서바이벌 b-gumiho + 열두길 b-final",
       "source": "art/refs/style-boss.png",
       "files": []
+    },
+    {
+      "asset_id": "c8690c8b-aa5a-4938-bea1-f60857ff9a96",
+      "sha12": "64e402bb0e22",
+      "model": "gpt-image-2.5-flare",
+      "credits": 8,
+      "label": "바닥 — 넓은 바다 (2스테이지, 1스테이지 바다 띠) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
+      "source": "art/spritecook/floor-sea.webp",
+      "files": [
+        "public/art/floor-sea.png"
+      ]
+    },
+    {
+      "asset_id": "95701717-281b-4cbd-8c71-7b590a0373ed",
+      "sha12": "959fe948cb93",
+      "model": "gpt-image-2.5-flare",
+      "credits": 8,
+      "label": "바닥 — 구름 위 (5스테이지 · 끝없는 모드) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
+      "source": "art/spritecook/floor-cloud.webp",
+      "files": [
+        "public/art/floor-cloud.png"
+      ]
+    },
+    {
+      "asset_id": "53b02ea6-b3e7-4e52-8920-f751163ad0dc",
+      "sha12": "d35a13def799",
+      "model": "gpt-image-2.5-flare",
+      "credits": 8,
+      "label": "바닥 — 불타는 화산 (11스테이지) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
+      "source": "art/spritecook/floor-lava.webp",
+      "files": [
+        "public/art/floor-lava.png"
+      ]
+    },
+    {
+      "asset_id": "0fe230d3-e302-4010-b581-1b8b209bd1c8",
+      "sha12": "32297b6609ac",
+      "model": "gpt-image-2.5-flare",
+      "credits": 8,
+      "label": "바닥 — 요괴 하늘성 (12스테이지 · 보스 러시) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
+      "source": "art/spritecook/floor-castle.webp",
+      "files": [
+        "public/art/floor-castle.png"
+      ]
     }
   ]
 }

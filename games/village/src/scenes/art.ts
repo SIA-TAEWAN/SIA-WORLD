@@ -40,6 +40,8 @@ export const ART_FILES: string[] = [
   'w-wall-1', 'w-wall-2', 'w-post', 'g-tuft', 'g-flowers', 'g-pebbles',
   ...['rice', 'wood', 'stone', 'cake', 'special'].map((r) => `bubble-${r}`),
   'n-pine', 'n-tree', 'n-bamboo', 'n-bush', 'n-rocks', 'n-flowers',
+  // 다음에 열릴 땅 (우거진 풀밭 무늬 · 자물쇠 팻말) · 강화 중인 건물의 비계 · 망치 · 널빤지 · 완성 반짝임. 코드 그림은 없다 (못 불러오면 옅은 띠 / 진행 막대만)
+  'tile-locked', 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-planks', 'fx-spark',
 ];
 
 /** 땅 밖 자연물: 그림 이름 · 칸 너비에 대한 크기 · 고르는 비율 (나무가 대부분, 사이사이 덤불 · 바위 · 들꽃) */

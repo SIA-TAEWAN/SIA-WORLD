@@ -17,7 +17,7 @@ import S12 from './stage12.json';
 export const STAGES = [S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12] as unknown as StageDef[];
 
 /** 보스 러시: 스테이지 보스 12마리를 차례로 (바닥은 요괴 하늘성) */
-export const RUSH_STAGE: StageDef = { id: 0, name: '보스 러시', animal: 'pig', floor: 'floor-r12', ground: 'castle', length: 0, waves: [], rush: RUSH, bulletSpeed: 1 };
+export const RUSH_STAGE: StageDef = { id: 0, name: '보스 러시', animal: 'pig', floor: 'floor-castle', ground: 'castle', length: 0, waves: [], rush: RUSH, bulletSpeed: 1 };
 /** 끝없는 모드 (바닥은 구름 위) */
-export const ENDLESS_STAGE: StageDef = { id: 0, name: '끝없는 모드', animal: 'dragon', floor: 'floor-r01', ground: 'castle', sky: true, length: 0, waves: [], endless: true, bulletSpeed: 0.9 };
+export const ENDLESS_STAGE: StageDef = { id: 0, name: '끝없는 모드', animal: 'dragon', floor: 'floor-cloud', ground: 'castle', sky: true, length: 0, waves: [], endless: true, bulletSpeed: 0.9 };
 export type { WaveScript };
