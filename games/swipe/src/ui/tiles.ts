@@ -6,8 +6,11 @@ export { rr };
 const cache = new Map<string, HTMLCanvasElement>();
 const drop = () => { for (const v of cache.values()) { v.width = 0; v.height = 0; } cache.clear(); };
 onTheme(drop);
-// 글꼴(Jua)이 늦게 오면 숫자를 다시 그린다
-try { void document.fonts?.ready.then(drop); } catch { /* 그대로 */ }
+// 글꼴(Jua)이 늦게 오면 숫자를 다시 그린다 (Jua 는 글자 묶음마다 따로 받아서 숫자 묶음을 먼저 부른다)
+try {
+  void document.fonts?.ready.then(drop);
+  void document.fonts?.load(`40px ${FONT}`, '0123456789+점').then(f => { if (f.length) drop(); }).catch(() => {});
+} catch { /* 그대로 */ }
 
 /** 숫자 v 타일 · 칸 크기 s (CSS px) · dpr. grey = 게임 끝 (점수 없는 1 · 2) */
 export function tile(v: number, s: number, dpr: number, grey = false): HTMLCanvasElement {

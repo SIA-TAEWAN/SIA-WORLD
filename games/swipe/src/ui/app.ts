@@ -259,7 +259,7 @@ export function startApp(opts: AppOpts) {
   }
   function showPause() {
     if (phase !== 'play') return;
-    phase = 'paused'; drag = null;
+    phase = 'paused'; drag = null; queue = [];
     popup(`<h3>멈춤</h3>
       <div class="info">지금 점수 <b>${fmt(G?.score ?? 0)}</b></div>
       <div class="col">
