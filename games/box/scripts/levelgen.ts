@@ -8,10 +8,12 @@
  * 4. 난이도 점수(최소 밀기 · 상자 수 · 풀이기가 펼친 상태 수 · 최소 걸음)로 장 안에서 쉬운 판부터 늘어놓는다.
  * 5. supabase/functions/_shared/box/levels.ts 맨 뒤에만 덧붙이고 config.ts 의 BOX_LEVELS 를 올린다. 이미 있는 판은 건드리지 않는다.
  *
+ * 뒤쪽 장(상자 5~7개)은 후보 하나에 1초 가까이 걸린다: 장마다 따로 '--pool <장> <폴더>/ch<장>.json [개수] [시드]' 를 여러 프로세스로 함께 돌린 뒤
+ *   'npm run levels -- <개수> --pools <폴더>' 로 고르면 빠르다 (ch<장>-b.json 처럼 한 장에 여러 파일도 된다. 후보가 모자라면 그 자리에서 더 만든다).
  * 난수는 이 스크립트 안의 시드 난수(지금 판 개수에서 시작)라서 같은 파일에서 돌리면 늘 같은 판이 나온다.
  * 판이 하나도 없으면 1 · 2판(직접 만든 안내 판)부터 넣는다.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, MAX_H, MAX_W, parseLevel, step, toRows, type Dir, type LevelDef } from '../src/rules.ts';
 import { levelStats } from '../src/bot.ts';
@@ -30,23 +32,45 @@ export const TUTORIALS: string[][] = [
 /** 장(10판)마다 조건. 상자 수 · 방 크기(벽 포함) · 최소 밀기 범위 · 방 안 벽 조각 비율 */
 export interface ChapterRule { boxes: [number, number]; w: [number, number]; h: [number, number]; pushes: [number, number]; walls: number }
 export function chapterRule(ch: number): ChapterRule {
+  // 20장(200판): 1장 상자 1~2개 작은 방 → 20장 상자 7개. 방은 가로 10 · 세로 12 칸 안 (벽 포함)
   const T: ChapterRule[] = [
-    { boxes: [1, 2], w: [5, 7], h: [5, 7], pushes: [3, 12], walls: 0.08 },
-    { boxes: [2, 2], w: [6, 8], h: [6, 8], pushes: [7, 18], walls: 0.1 },
-    { boxes: [2, 3], w: [6, 8], h: [6, 9], pushes: [10, 24], walls: 0.12 },
-    { boxes: [3, 3], w: [7, 9], h: [7, 9], pushes: [14, 30], walls: 0.12 },
-    { boxes: [3, 3], w: [7, 9], h: [7, 10], pushes: [18, 36], walls: 0.13 },
-    { boxes: [3, 4], w: [7, 10], h: [8, 10], pushes: [20, 40], walls: 0.13 },
-    { boxes: [4, 4], w: [8, 10], h: [8, 11], pushes: [22, 44], walls: 0.14 },
-    { boxes: [4, 4], w: [8, 10], h: [8, 11], pushes: [26, 50], walls: 0.14 },
-    { boxes: [4, 5], w: [8, 10], h: [9, 12], pushes: [28, 54], walls: 0.14 },
-    { boxes: [5, 5], w: [9, 10], h: [9, 12], pushes: [30, 58], walls: 0.15 },
+    { boxes: [1, 2], w: [5, 7], h: [5, 7], pushes: [3, 10], walls: 0.08 },
+    { boxes: [2, 2], w: [6, 8], h: [6, 8], pushes: [6, 16], walls: 0.1 },
+    { boxes: [2, 3], w: [6, 8], h: [6, 9], pushes: [9, 20], walls: 0.12 },
+    { boxes: [3, 3], w: [7, 8], h: [7, 9], pushes: [12, 24], walls: 0.12 },
+    { boxes: [3, 3], w: [7, 9], h: [7, 9], pushes: [15, 28], walls: 0.13 },
+    { boxes: [3, 4], w: [7, 9], h: [8, 10], pushes: [17, 32], walls: 0.13 },
+    { boxes: [4, 4], w: [8, 9], h: [8, 10], pushes: [19, 36], walls: 0.14 },
+    { boxes: [4, 4], w: [8, 10], h: [8, 10], pushes: [22, 40], walls: 0.14 },
+    { boxes: [4, 4], w: [8, 10], h: [9, 11], pushes: [25, 44], walls: 0.15 },
+    { boxes: [4, 5], w: [8, 10], h: [9, 11], pushes: [27, 48], walls: 0.15 },
+    { boxes: [5, 5], w: [8, 10], h: [9, 11], pushes: [26, 50], walls: 0.15 },
+    { boxes: [5, 5], w: [9, 10], h: [9, 12], pushes: [27, 52], walls: 0.15 },
+    { boxes: [5, 5], w: [9, 10], h: [10, 12], pushes: [28, 56], walls: 0.16 },
+    { boxes: [5, 6], w: [9, 10], h: [10, 12], pushes: [28, 58], walls: 0.16 },
+    { boxes: [6, 6], w: [9, 10], h: [10, 12], pushes: [28, 60], walls: 0.16 },
+    { boxes: [6, 6], w: [9, 10], h: [10, 12], pushes: [30, 64], walls: 0.16 },
+    { boxes: [6, 6], w: [9, 10], h: [10, 12], pushes: [31, 66], walls: 0.17 },
+    { boxes: [6, 7], w: [9, 10], h: [10, 12], pushes: [32, 70], walls: 0.17 },
+    { boxes: [6, 7], w: [9, 10], h: [10, 12], pushes: [33, 74], walls: 0.17 },
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [34, 78], walls: 0.17 },
   ];
-  if (ch <= T.length) return T[ch - 1];
-  // 11장~: 상자 5~7, 방은 가장 크게, 밀기는 조금씩 더
-  const k = ch - T.length;
-  const lo = Math.min(7, 5 + Math.floor(k / 4)), hi = Math.min(7, lo + 1);
-  return { boxes: [lo, hi], w: [9, 10], h: [10, 12], pushes: [30 + 2 * k, 64 + 3 * k], walls: 0.15 };
+  return T[Math.min(ch, T.length) - 1];
+}
+
+/**
+ * 텅 빈 넓은 방은 지루하다: 벽 없는 3×3 빈터 수 · 바닥 칸 수의 상한 (상자 수에 맞춰).
+ * 빈터가 많거나 바닥이 상자에 비해 너무 넓으면 버린다.
+ */
+export function roomTooOpen(W: number, H: number, floor: boolean[], nb: number): boolean {
+  let open = 0;
+  for (let r = 0; r + 2 < H; r++) for (let c = 0; c + 2 < W; c++) {
+    let all = true;
+    for (let dr = 0; dr < 3 && all; dr++) for (let dc = 0; dc < 3; dc++) if (!floor[(r + dr) * W + c + dc]) { all = false; break; }
+    if (all) open++;
+  }
+  const cells = floor.filter(Boolean).length;
+  return open > 1 + Math.floor(nb / 2) || cells > 14 + nb * 7;
 }
 
 /* ---------- 시드 난수 ---------- */
@@ -75,6 +99,12 @@ function makeRoom(rng: Rng, W: number, H: number, wallRate: number): boolean[] |
   }
   // 방 안 벽 조각
   for (let i = 0; i < floor.length; i++) if (floor[i] && rng.next() < wallRate) floor[i] = false;
+  // 벽 없는 3×3 빈터는 대개 가운데나 한쪽에 기둥을 세운다 (텅 빈 넓은 방은 지루하다)
+  for (let r = 0; r + 2 < H; r++) for (let c = 0; c + 2 < W; c++) {
+    let all = true;
+    for (let dr = 0; dr < 3 && all; dr++) for (let dc = 0; dc < 3; dc++) if (!floor[(r + dr) * W + c + dc]) { all = false; break; }
+    if (all && rng.next() < 0.75) floor[(r + rng.int(0, 2)) * W + c + rng.int(0, 2)] = false;
+  }
   // 막다른 한 칸(세 쪽이 벽)은 대개 메운다
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < floor.length; i++) {
@@ -280,9 +310,10 @@ export function tryOne(rng: Rng, rule: ChapterRule, maxNodes = 400_000): Candida
   if (!floor) return no('room');
   const cells = floor.map((f, i) => (f ? i : -1)).filter(i => i >= 0);
   if (cells.length < nb * 3 + 5) return no('small');
+  if (roomTooOpen(W, H, floor, nb)) return no('open');
   const goals: number[] = [];
   while (goals.length < nb) { const g = rng.pick(cells); if (!goals.includes(g)) goals.push(g); }
-  const sc = deepState(rng, W, floor, goals, rule.pushes[0], rule.pushes[1], 80_000);
+  const sc = deepState(rng, W, floor, goals, rule.pushes[0], rule.pushes[1], nb >= 5 ? 120_000 : 80_000);
   if (!sc) return no('shallow');
   const rows = toLevelRows(W, H, floor, goals, sc.boxes, sc.player);
   let st;
@@ -291,7 +322,7 @@ export function tryOne(rng: Rng, rule: ChapterRule, maxNodes = 400_000): Candida
   // 최소 걸음 탐색이 너무 큰 판은 버린다 (npm run solve · 테스트가 모든 판을 금방 다시 풀 수 있게)
   const s = levelStats(st, maxNodes, STEP_NODES);
   if (!s) return no('solver');
-  if (s.minPushes !== sc.depth) throw new Error(`풀이기 ${s.minPushes} ≠ 거꾸로 탐색 ${sc.depth} ${rows.join('/')}`);
+  if (sc.depth >= 0 && s.minPushes !== sc.depth) throw new Error(`풀이기 ${s.minPushes} ≠ 거꾸로 탐색 ${sc.depth} ${rows.join('/')}`);
   if (s.minPushes < rule.pushes[0]) return no('few pushes');
   if (s.minPushes > rule.pushes[1]) return no('many pushes');
   if (nb >= 2 && movedBoxes(rows, s.path) < nb) return no('idle box');
@@ -331,8 +362,29 @@ function fmt(lv: LevelDef): string {
 
 function main() {
   const args = process.argv.slice(2);
+  // 후보만 만들기: --pool <장> <파일> [개수] [시드] (장마다 다른 프로세스로 함께 돌려 시간을 줄인다 → 본 실행에 --pools <폴더>)
+  if (args[0] === '--pool') {
+    const ch = Number(args[1]), out = args[2], want = Number(args[3] ?? 60);
+    const rule = chapterRule(ch);
+    const rng = rngOf(0x5a17 + ch * 104729 + Number(args[4] ?? 0) * 7);
+    const cands: Candidate[] = [];
+    const local = new Set<string>();
+    let tries = 0;
+    const t0 = Date.now();
+    while (cands.length < want && tries < 60000) {
+      tries++;
+      const c = tryOne(rng, rule);
+      if (!c || local.has(c.key)) continue;
+      local.add(c.key); cands.push(c);
+    }
+    writeFileSync(out, JSON.stringify(cands));
+    console.error(`${ch}장 후보 ${cands.length}개 (시도 ${tries}, ${((Date.now() - t0) / 1000).toFixed(0)}초) ${JSON.stringify(REJECT)}`);
+    return;
+  }
   const count = Number(args.find(a => /^\d+$/.test(a)) ?? 10);
   const dry = args.includes('--dry');
+  const pi = args.indexOf('--pools');
+  const pools = pi >= 0 ? args[pi + 1] : '';
   const have = LEVELS.slice();
   const keys = new Set(have.map(l => wallKey(l.rows)));
   const added: LevelDef[] = [];
@@ -355,18 +407,28 @@ function main() {
     const need = Math.min(ch * 10 - n + 1, count - added.length);
     const rule = chapterRule(ch);
     const rng = rngOf(0x5a17 + n * 7919);
-    const floorScore = Math.max(0, ...all().filter(l => Math.ceil(l.n / 10) === ch).map(l => l.score));
+    // 장 안에서는 쉬운 판부터 (이미 있는 판보다 쉬운 후보는 버림), 새 장은 앞 장 아래쪽 30% 판보다 쉽지 않게 (장 경계에서 갑자기 쉬워지지 않게)
+    const prev = all().filter(l => Math.ceil(l.n / 10) === ch - 1 && l.n > TUTORIALS.length).map(l => l.score).sort((x, y) => x - y);
+    const floorScore = Math.max(0, ...all().filter(l => Math.ceil(l.n / 10) === ch).map(l => l.score), prev.length ? prev[Math.floor(prev.length * 0.3)] : 0);
     const cands: Candidate[] = [];
     const local = new Set<string>();
+    // 미리 만든 후보 (--pools <폴더>: 장마다 따로 돌린 --pool 결과 ch<장>.json · ch<장>-<아무거나>.json)
+    const poolFiles = pools ? readdirSync(pools).filter(f => (f === `ch${ch}.json` || f.startsWith(`ch${ch}-`))).map(f => `${pools}/${f}`) : [];
+    for (const f of poolFiles) {
+      for (const c of JSON.parse(readFileSync(f, 'utf8')) as Candidate[]) {
+        if (keys.has(c.key) || local.has(c.key) || c.score < floorScore) continue;
+        local.add(c.key); cands.push(c);
+      }
+    }
     let tries = 0;
-    while (cands.length < need * 8 && tries < 60000) {
+    while (cands.length < need * (poolFiles.length ? 2 : 8) && tries < 60000) {
       tries++;
       const c = tryOne(rng, rule);
       if (!c || keys.has(c.key) || local.has(c.key) || c.score < floorScore) continue;
       local.add(c.key); cands.push(c);
     }
     if (cands.length < need) throw new Error(`${ch}장: 후보 ${cands.length}개뿐 (필요 ${need}, 시도 ${tries})`);
-    for (const c of pickSpread(cands, need, ch === 1 ? 0 : 0.3, 0.97)) {
+    for (const c of pickSpread(cands, need, ch === 1 ? 0 : 0.1, 0.9)) {
       const lv: LevelDef = { n: all().length + 1, rows: c.rows, minSteps: c.minSteps, minPushes: c.minPushes, boxes: c.boxes, score: c.score };
       added.push(lv); keys.add(c.key);
     }

@@ -223,8 +223,9 @@ describe('판 목록', () => {
   it('같은 판이 두 번 나오지 않는다', () => {
     expect(new Set(LEVELS.map(l => l.rows.join('/'))).size).toBe(LEVELS.length);
   });
-  it('풀이기로 다시 풀면 기록된 최소 걸음 · 최소 밀기와 같고, 그 해답은 서버 검증을 통과한다', () => {
-    for (const lv of LEVELS) {
+  // 모든 판을 다시 푸는 검사는 npm run solve (판이 많고 뒤쪽 판은 오래 걸린다). 여기서는 앞쪽 판 + 장마다 한 판
+  it('풀이기로 다시 풀면 기록된 최소 걸음 · 최소 밀기와 같고, 그 해답은 서버 검증을 통과한다 (표본)', () => {
+    for (const lv of LEVELS.filter(l => l.n <= 12 || l.n % 10 === 3)) {
       const s = levelStats(parseLevel(lv.rows));
       expect(s, `${lv.n}판`).not.toBeNull();
       expect([lv.n, s!.minPushes, s!.minSteps]).toEqual([lv.n, lv.minPushes, lv.minSteps]);

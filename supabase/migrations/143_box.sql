@@ -68,7 +68,7 @@ $$;
 revoke all on function public._box_const() from public, anon, authenticated;
 
 -- 판 개수 (supabase/functions/_shared/box/levels.ts 의 LEVELS.length 와 같다 — tests/sql.test.ts, npm run sqlrows)
-create or replace function public._box_level_count() returns int language sql immutable as $$ select 30 $$;
+create or replace function public._box_level_count() returns int language sql immutable as $$ select 200 $$;
 revoke all on function public._box_level_count() from public, anon, authenticated;
 
 -- 이번 주 월요일 (한국 날짜)

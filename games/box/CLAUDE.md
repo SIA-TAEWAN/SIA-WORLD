@@ -13,5 +13,5 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Commands
 
-- `npm run levels -- <n> [--dry]` append n generated levels · `npm run solve [-- <from> <to>]` re-solve every level and compare with the recorded min pushes / steps (vitest re-solves a sample only) · `npm run sqlrows` the `_box_level_count` lines for a new migration · `npm run pgcheck -- <pg folder>` runs every migration on PGlite and checks state/start/finish/ranking/themes/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed).
+- `npm run levels -- <n> [--dry] [--pools <dir>]` append n generated levels (late chapters are slow: build candidate pools per chapter in parallel with `npm run levels -- --pool <ch> <dir>/ch<ch>.json [count] [seed]`, then pass `--pools <dir>`) · `npm run solve [-- <from> <to>]` re-solve every level and compare with the recorded min pushes / steps (vitest re-solves a sample only) · `npm run sqlrows` the `_box_level_count` lines for a new migration · `npm run pgcheck -- <pg folder>` runs every migration on PGlite and checks state/start/finish/ranking/themes/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4 installed).
 - Dev: `?local=1` (+ `&stage=37`, `&coins=500`, `&reset=1`, `&solve=1`, `&xmas=1`).
