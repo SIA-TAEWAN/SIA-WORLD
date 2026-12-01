@@ -131,10 +131,21 @@ export const SOUNDS = {
   nyangSprinkle: [0.3, 0.2, 2400, 0.05, 0.3, 0.25, 4, 0.4, 0, 0, 0, 0, 0, 2.5],
   nyangHarvest: [0.5, 0.05, 330, 0, 0.03, 0.1, 0, 2, 40, 0, 0, 0, 0, 0.3],
   nyangCoin: [0.5, 0, 1480, 0, 0.03, 0.16, 1, 1.6, 0, 0, 370, 0.04],
+  // 시아상자
+  boxStep: [0.22, 0.1, 320, 0, 0.005, 0.03, 1, 2, -6, 0, 0, 0, 0, 0.4],
+  boxBump: [0.45, 0.05, 140, 0, 0.02, 0.08, 1, 1.6, -4, 0, 0, 0, 0, 0.8],
+  boxPush: [0.45, 0.1, 110, 0.005, 0.05, 0.09, 4, 1.4, -1, 0, 0, 0, 0, 1.5],
+  boxIn: [0.55, 0, 880, 0.005, 0.06, 0.2, 0, 1.3, 0, 0, 440, 0.05],
+  boxOut: [0.4, 0, 520, 0.005, 0.04, 0.12, 1, 1.3, -6],
+  boxUndo: [0.3, 0.05, 700, 0, 0.02, 0.06, 1, 1.4, -14],
+  boxRestart: [0.4, 0.05, 400, 0.01, 0.06, 0.14, 1, 1.2, 10],
+  boxClear: [0.7, 0, 659, 0.02, 0.22, 0.45, 0, 1.3, 0, 0, 330, 0.08, 0.08, 0, 12],
+  boxChapter: [0.6, 0, 523, 0.02, 0.15, 0.3, 1, 1.4, 0, 0, 262, 0.07, 0.07],
+  boxTheme: [0.55, 0.05, 660, 0, 0.03, 0.2, 1, 1.5, 0, 0, 330, 0.04],
 };
 
 /** 이름별 최소 간격(ms): 칩 여러 개 → 짧은 간격으로 한 번씩 */
-const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60 };
+const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40 };
 const DEFAULT_GAP = 90;
 const MAX_VOICES = 6;
 
