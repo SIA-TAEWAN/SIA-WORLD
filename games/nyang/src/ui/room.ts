@@ -1363,6 +1363,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   function startPlay(toy: ToyId) {
     const v = viewOf(sheetSlot);
     closeSheet();
+    // 상자 · 숨숨집에 들어가 있던 고양이도 꺼내서 시작 (몸이 가려진 채 공을 쫓았다 — 츄르 · 빗질은 treats.ts 가 이미 한다)
+    freeCat(v);
     void playGame(ctx, v, toy);
   }
   function chooseChuru() {

@@ -75,7 +75,9 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
     countEl.classList.remove('bump');
     void countEl.offsetWidth;
     countEl.classList.add('bump');
-    floatAt(room, x, y - 20, '♥', 'float heart');
+    // 하트는 머리 위에서 (잡은 자리 = 앞발에서 띄우면 떠오르며 얼굴을 지나갔다). 상자 놀이는 고양이가 상자 속이라 잡은 자리 그대로
+    const hp = toy === 'box' ? { x, y: y - 20 } : a.floatPoint();
+    floatAt(room, hp.x, hp.y, '♥', 'float heart');
     sfx('nyangCatch');
     buzz([15, 30, 15]);
     if (catches === 1) ctx.saw(v, toy === 'box' ? 'box' : 'hunt');
