@@ -31,6 +31,7 @@ export const GAME_CHANNELS = {
   pang: ['pang-lobby'],
   ace: ['ace-lobby'],
   block: ['block-lobby'],
+  swipe: ['swipe-lobby'],
   nyang: ['nyang-lobby'],
   box: ['box-lobby'],
 };

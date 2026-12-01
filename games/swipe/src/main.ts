@@ -1,0 +1,54 @@
+import './style.css';
+import { getApi } from './net/api.ts';
+import { BIG_START, LOCAL_BIG, LOCAL_COINS, LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
+import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
+import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
+import { startApp } from './ui/app.ts';
+import { drawLogo } from './ui/logo.ts';
+
+const boot = document.getElementById('boot')!;
+function message(html: string) {
+  boot.classList.remove('hidden');
+  document.getElementById('main')!.classList.add('hidden');
+  boot.innerHTML = html;
+}
+
+applySavedTheme();
+
+async function start() {
+  let user: WorldUser | null = null;
+  try {
+    if (!LOCAL_MODE) {
+      const auth = await loadAuth();
+      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      user = await auth.requireLogin();
+      auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
+      const lobby = await enterLobby(user);
+      if (lobby?.full) {
+        void lobby.leave();
+        message(`지금은 시아스와이프에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+        return;
+      }
+    }
+    const startBoard = LOCAL_BIG ? BIG_START : undefined;
+    const api = await getApi(LOCAL_MODE, user?.userId ?? null, LOCAL_SEED, LOCAL_COINS, startBoard);
+    // 테마는 꾸미기라서 불러오지 못해도 지난번 테마(없으면 기본)로 계속
+    const [info, themes] = await Promise.all([api.state(), api.themes().catch(() => null)]);
+    if (themes) applyTheme(themes.current);
+    boot.classList.add('hidden');
+    document.getElementById('main')!.classList.remove('hidden');
+    const logo = document.getElementById('logoArt') as HTMLCanvasElement;
+    drawLogo(logo);
+    // 글꼴(Jua)이 늦게 오면 숫자를 다시 그린다
+    void document.fonts?.ready.then(() => drawLogo(logo));
+    const meId = user?.userId ?? null;
+    startApp({ api, info, local: LOCAL_MODE, start: startBoard, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
+  } catch {
+    message(`SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
+  }
+}
+
+void start();

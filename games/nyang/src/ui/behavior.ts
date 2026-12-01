@@ -66,6 +66,8 @@ async function liftTo(v: CatView, to: number, ms: number) {
   const from = a.lift;
   const t0 = performance.now();
   for (;;) {
+    // 가구 연출이 끝났으면 (놀아 주기 · 츄르로 데려갔으면) 더 올리지 않는다 — 떠 있는 채로 놀았다
+    if (v.scene !== 'furn' && v.scene !== 'social') return;
     const k = Math.min(1, (performance.now() - t0) / ms);
     a.lift = from + (to - from) * (1 - (1 - k) * (1 - k));
     if (k >= 1) return;
@@ -76,7 +78,9 @@ async function liftTo(v: CatView, to: number, ms: number) {
 // ---------- 가구 · 자리 예약 (mind.ts Claims): 가구 하나 · 잠자리 하나 · 창가 · 무릎 자리에 한 번에 한 마리 ----------
 const claimSets = new WeakMap<RoomCtx, Claims<CatView>>();
 /** 예약 열쇠가 가리키는 자리 (가구는 발 자리, 그 밖은 정해진 자리) */
-const KEY_SPOT: Record<string, Spot2> = { window: { x: 0.5, y: 0.03 }, rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
+/** 창 가운데 아래 바닥 x — room.ts 가 창을 방 너비 0.45 에 두고 바닥은 0.06 ~ 0.94 라 (0.45 − 0.06) / 0.88 */
+const WINDOW_X = (0.45 - 0.06) / 0.88;
+const KEY_SPOT: Record<string, Spot2> = { window: { x: WINDOW_X, y: 0.03 }, rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
 export function claimsOf(ctx: RoomCtx): Claims<CatView> {
   let c = claimSets.get(ctx);
   if (!c) {
@@ -332,6 +336,18 @@ function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side:
   for (const c of [spot(s0, gap), spot(-s0 as 1 | -1, gap)]) if (c.at.x > 0.03 && c.at.x < 0.97 && ctx.freeFloor(c.at)) return c;
   return spot(s0, 0.08);
 }
+/**
+ * 창 아래 바닥 자리: 창 가운데 아래부터 양옆으로 — 그 칸에 가구가 있으면 옆 칸, 다 막혔으면 없음 (창가 행동을 하지 않는다).
+ * (예전엔 늘 x 0.5 로 가서, 거기 가구가 있으면 길 찾기가 밀어낸 엉뚱한 자리에서 "짹짹…?" 했다)
+ */
+function windowSpot(ctx: RoomCtx): Spot2 | null {
+  // 창 너비(방 너비 최대 0.36 = 바닥 ±0.2) 안에서만, 가운데부터 양옆으로
+  for (const dx of [0, -0.08, 0.08, -0.15, 0.15]) {
+    const p = { x: WINDOW_X + dx, y: 0.03 };
+    if (ctx.freeFloor(p)) return p;
+  }
+  return null;
+}
 /** 화장실 앞에서 기다리는 자리: 고양이마다 다른 자리 (여럿이 한 점에 겹치지 않게) — 가구가 없는 곳만 */
 function litterWaitSpot(ctx: RoomCtx, v: CatView, at: Spot2): Spot2 {
   const i = Math.max(0, ctx.views.indexOf(v));
@@ -382,15 +398,18 @@ const PICKS: Pick[] = [
   },
   {
     id: 'window', w: { morning: 3, day: 2, dusk: 3, night: 0.3 },
-    ok: (ctx, v) => freeFor(ctx, v, 'window'),
+    ok: (ctx, v) => freeFor(ctx, v, 'window') && !!windowSpot(ctx),
     run: (ctx, v) => {
       claim(ctx, v, 'window');
-      ctx.walkTo(v, { x: 0.5, y: 0.03 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: 1 });
+      const at = windowSpot(ctx) ?? KEY_SPOT.window;
+      // 창 가운데 쪽을 본다 (창 오른쪽에 앉으면 왼쪽을 보고)
+      const face = at.x > WINDOW_X + 0.01 ? -1 : 1;
+      ctx.walkTo(v, at, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face });
       onArrive(v, () => {
         begin(ctx, v, 'window');
         ctx.room.classList.add('birds');
         setTimeout(() => v.actor.say('짹짹…?', 1800), 700);
-        setTimeout(() => (v.actor.facing = -1), 2600);
+        setTimeout(() => (v.actor.facing = -face as 1 | -1), 2600);
         setTimeout(() => ctx.room.classList.remove('birds'), 6000);
       });
     },
@@ -674,7 +693,9 @@ async function hideIn(ctx: RoomCtx, v: CatView, hd: FurnView) {
   const r = hd.el.getBoundingClientRect();
   const rr = ctx.room.getBoundingClientRect();
   setTimeout(() => floatAt(ctx.room, r.left - rr.left + r.width * mirrorFrac(hd.flip, 0.42), r.top - rr.top + r.height * 0.1, '…', 'float heart small'), 1500);
-  await sleep(rand(8000, 14000));
+  // 놀아 주기 등으로 데려가면 바로 구멍의 눈을 끈다 (고양이가 둘로 보였다)
+  const until = performance.now() + rand(8000, 14000);
+  while (performance.now() < until && mine(v, k)) await sleep(250);
   hd.el.classList.remove('occupied');
   if (!mine(v, k)) {
     v.actor.vanish = false;
