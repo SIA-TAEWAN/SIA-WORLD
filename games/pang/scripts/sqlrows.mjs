@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const LEVELS = JSON.parse(readFileSync(new URL('../src/data/levels.json', import.meta.url), 'utf8'));
-// 스테이지 표의 최신 정의는 141 (111 · 113 은 배포됨 — 그 표는 그대로 둔다)
+// 스테이지 표의 최신 정의는 144 (111 · 113 · 144 는 배포됨). 판을 다시 다듬을 때는 새 번호 마이그레이션을 만들고 SQL_FILE 을 그쪽으로 옮긴다 — 배포된 파일을 고치지 않는다
 export const SQL_FILE = new URL('../../../supabase/migrations/144_pang_season2.sql', import.meta.url);
 
 export function stageRows(levels = LEVELS) {

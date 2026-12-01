@@ -40,6 +40,8 @@ const tokens = new WeakMap<CatView, number>();
 let tokSeq = 0;
 function hold(v: CatView, scene: 'furn' | 'social', mate: number | null = null): number {
   const k = ++tokSeq;
+  // 놀아 주기 · 츄르 · 빗질 같은 돌봄 연출 중인 고양이는 잡지 않는다 (토큰만 받고 mine() 이 거짓이라 연출이 바로 손을 뗀다)
+  if (v.scene && v.scene !== 'furn' && v.scene !== 'social') return k;
   tokens.set(v, k);
   v.scene = scene;
   v.mate = mate;
@@ -645,7 +647,10 @@ async function runWheel(ctx: RoomCtx, v: CatView, wh: FurnView) {
   }
   a.forcePose = null;
   wh.el.classList.remove('spinning');
-  if (!mine(v, k)) return;
+  if (!mine(v, k)) {
+    a.bedLift = 0;
+    return;
+  }
   a.say(pick(['헥헥… 신난다옹', '한 바퀴 더!', '우다다다']), 1400);
   a.act = { kind: 'hold', pose: 'jump' };
   await liftTo(v, 0, 260);

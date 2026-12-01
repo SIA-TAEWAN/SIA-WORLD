@@ -305,7 +305,7 @@ export function startApp(opts: AppOpts) {
       });
     } else sfx('boxRestart', { volume: 0.6 });
     if (resumed) toast('하던 걸음부터 이어서 해요');
-    else if (stale) toast('오래돼서 처음부터 시작해요');
+    else if (stale) toast('하던 판을 이어갈 수 없어서 처음부터 시작해요');
   }
   /** 연출 위치를 지금 상태로 바로 맞춘다 */
   function snapVisual() {
@@ -705,7 +705,7 @@ export function startApp(opts: AppOpts) {
   });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop: () => { closePop(); renderHome(); }, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+    void openThemes({ api, popup, closePop: () => { closePop(); renderHome(); }, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, isHome: () => phase === 'home' });
   });
 
   // 12월: 메뉴 화면(메인 · 결과 · 멈춤)에서만 눈

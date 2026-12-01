@@ -258,7 +258,8 @@ export function startApp(opts: AppOpts) {
     if (!seen) showHowto();
   }
   function showPause() {
-    if (phase !== 'play') return;
+    // 마지막 밀기는 이미 기기에 보관됐다 (keep) — 멈춤에서 나가도 기록되므로 멈추지 않고 끝 연출로 간다
+    if (phase !== 'play' || G?.over) return;
     phase = 'paused'; drag = null; queue = [];
     popup(`<h3>멈춤</h3>
       <div class="info">지금 점수 <b>${fmt(G?.score ?? 0)}</b></div>
@@ -606,9 +607,12 @@ export function startApp(opts: AppOpts) {
       for (const at of spawnCells(G.board, d)) {
         const [X, Y] = xy(at);
         x.fillStyle = `rgba(255,250,220,${0.08 + p * 0.14})`; rr(x, X, Y, TS, TS, TS * 0.16); x.fill();
-        x.globalAlpha = 0.2 + p * 0.25;
-        drawTileAt(x, G.next, X - vx * (C - off), Y - vy * (C - off));
-        x.globalAlpha = 1;
+        // 보너스 타일은 위쪽 미리 보기처럼 범위만 알려 준다 — 실제 숫자를 그리지 않는다
+        if (!G.nextHi) {
+          x.globalAlpha = 0.2 + p * 0.25;
+          drawTileAt(x, G.next, X - vx * (C - off), Y - vy * (C - off));
+          x.globalAlpha = 1;
+        }
       }
     }
     const glow = 0.5 + 0.5 * Math.sin(T * 8);

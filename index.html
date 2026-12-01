@@ -853,7 +853,7 @@
           const here = document.createElement('button');
           here.type = 'button';
           here.className = 'here'; here.dataset.game = g.id;
-          here.setAttribute('aria-label', `${g.name}에 지금 있는 사람 보기`);
+          here.setAttribute('aria-label', `${g.id === 'casino' ? '시아카지노' : g.name}에 지금 있는 사람 보기`);
           here.addEventListener('click', () => openWho(g.id, here));
           const cell = document.createElement('div');
           cell.className = 'game-cell';

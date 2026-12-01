@@ -112,8 +112,8 @@ export function showSetup() {
       // 안 연 고양이는 그림을 보여 주되 자물쇠 (누르면 안내만)
       const lock = state.tank !== id && !isTankOpen(id);
       return `<button data-id="${id}" class="${state.tank === id ? 'sel' : ''} ${lock ? 'locked' : ''}" title="${lock ? lockTitle(id) : `${TANKS[id].name} (${TANKS[id].animal}) · ${TANKS[id].role}`}">${tankSvg(id, 46)}<span>${TANKS[id].name}</span>${lock ? lockBadge : ''}</button>`;
-    }).join('')}<button data-id="random" class="rand ${rnd ? 'sel' : ''}" title="게임 시작 때 정해져요 · 20% 확률로 십이지신 '열두빛'"><span class="dice">🎲</span><span>랜덤</span></button></div>${lockNote()}
-      ${rnd ? `<div class="tank-card sel"><div class="pic">${tankSvg('random', 92)}</div><div class="info"><div class="tn">랜덤 <small>게임을 시작할 때 정해져요</small></div><p>12지신 중 하나가 무작위로 나오고, <b>20% 확률</b>로 전설의 <b>십이지신 '열두빛'</b>(다른 탱크보다 20% 강함)이 나와요.</p></div></div>` : ''}
+    }).join('')}<button data-id="random" class="rand ${rnd ? 'sel' : ''}" title="게임 시작 때 정해져요 · 10% 확률로 십이지신 '열두빛'"><span class="dice">🎲</span><span>랜덤</span></button></div>${lockNote()}
+      ${rnd ? `<div class="tank-card sel"><div class="pic">${tankSvg('random', 92)}</div><div class="info"><div class="tn">랜덤 <small>게임을 시작할 때 정해져요</small></div><p>12지신 중 하나가 무작위로 나오고, <b>10% 확률</b>로 전설의 <b>십이지신 '열두빛'</b>(다른 탱크보다 20% 강함)이 나와요.</p></div></div>` : ''}
       <div class="tank-card sel" style="${rnd ? 'display:none' : ''}">
         <div class="pic">${tankSvg(state.tank, 92)}</div>
         <div class="info">
