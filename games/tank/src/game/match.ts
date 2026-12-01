@@ -87,7 +87,7 @@ export interface MatchOptions {
 
 /** 초보 / 일반 */
 export type GameMode = 'easy' | 'normal';
-/** 초보 모드 유도 세기: 멍뭉이 킁킁 뼈다귀(12)의 4배 */
+/** 초보 모드 유도 세기: 유도탄(깡총이 당근 유도탄 등, 12)의 4배 */
 export const EASY_HOMING = 48;
 
 export class Match {
@@ -670,7 +670,17 @@ export class Match {
             }
           }
         },
-        build: (f, x, y) => {
+        build: (f, x, y, direct = null, boost = 1) => {
+          // 진흙탄: 쌓기 전에 주변 탱크에 피해 (양털 방벽처럼 피해 0이면 쌓기만)
+          if (w.damage > 0 && w.radius > 0 && !this.practice) {
+            for (const o of this.tanks) {
+              if (!o.alive) continue;
+              const c = tankCenter(o);
+              const d = o.idx === direct ? 0 : Math.max(0, Math.hypot(c.x - x, c.y - y) - TANK_HIT_R * 0.5);
+              if (d > w.radius) continue;
+              hurt(f, o, w.damage * damageMul * boost * (1 - d / w.radius) * (o.idx === direct ? DIRECT_BONUS : 1), o.idx === direct);
+            }
+          }
           this.terrain.circle(x, y, w.crater, 1);
           events.push({ f, type: 'build', x, y, r: w.crater });
         },

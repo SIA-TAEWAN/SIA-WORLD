@@ -1472,9 +1472,10 @@ button.my-slot {
   .angle-box {
     width: 56px;
   }
+  /* 칸 안쪽 폭(56 − 좌우 여백 8)보다 작게: 50px 이면 오른쪽 테두리를 넘었다 */
   .dial {
-    width: 50px;
-    height: 50px;
+    width: 46px;
+    height: 46px;
   }
   .angle-num {
     font-size: 13px;

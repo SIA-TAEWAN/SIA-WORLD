@@ -117,7 +117,7 @@ export function decideShot(match: Match, diff: Difficulty, rng: Rng): TurnInput 
 
   let weapon: 0 | 1 | 2 = 0;
   if (match.canUseUlt(me) && rng.next() < sk.ultChance) weapon = 2;
-  else if (rng.next() < sk.special && match.weaponOf(me, 1).behavior !== 'build') weapon = 1;
+  else if (rng.next() < sk.special && (match.weaponOf(me, 1).behavior !== 'build' || match.weaponOf(me, 1).damage > 0)) weapon = 1;
   if (match.weaponLock !== undefined) weapon = match.weaponLock;
   let aim = bestAim(match, me, target, match.weaponOf(me, weapon), wind);
   if (weapon !== 0 && aim.score > 40 && match.weaponLock === undefined) {
