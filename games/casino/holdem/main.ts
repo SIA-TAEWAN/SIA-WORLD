@@ -113,8 +113,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
   // 배경음: 리버(마지막 공용 카드) 베팅은 긴장 곡
   bgmBoss: (pub) => pub.phase === 'river',
   icon: '♥️',
-  back: 'games/casino/',
-  backLabel: '카지노',
+  back: '#g=cards',
+  backLabel: '카드·카지노',
   felt: () => theme().COLOR.skyMid,
   leave: stopAdvice,
 

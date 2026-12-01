@@ -192,8 +192,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
   // 한 장씩 게임하듯이 (내 차례가 끝난 뒤 AI·딜러 카드도 차례로)
   dealGap: 450,
   icon: '🃏',
-  back: 'games/casino/',
-  backLabel: '카지노',
+  back: '#g=cards',
+  backLabel: '카드·카지노',
   felt: () => theme().COLOR.skyMid,
 
   draw(t: Ctx) {
