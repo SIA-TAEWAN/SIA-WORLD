@@ -44,7 +44,7 @@ import { DESC_BOX, DESC_LINE, DESC_MIN, fitDesc } from '../ui/fit';
 
 /** 글자 외곽선 (art.ts txt 와 같은 색) */
 const INK = css(COLOR.ink);
-import { KIND_COLOR, RARITY_RING, STATUS_COLOR, STATUS_SHORT, drawFoe, drawHero, drawIntent, drawKindGlyph, txt } from './art';
+import { KIND_COLOR, RARITY_RING, STATUS_COLOR, STATUS_SHORT, drawFoe, drawHero, drawIntent, drawKindGlyph, RES, txt } from './art';
 
 /** 보스 단계 특성 설명 (요괴를 누르면) */
 const PASSIVE_HELP: Record<string, string> = {
@@ -198,6 +198,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create() {
+    // 캔버스는 W×H 의 RES 배 — 카메라를 RES 배 확대해서 게임 좌표(430×860)는 그대로 쓴다. 손가락 위치는 p.worldX/worldY
+    this.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
     this.makeStatusIcons();
     this.drawBackdrop();
     this.ui = this.add.container(0, 0).setDepth(5);
@@ -251,14 +253,16 @@ export class BattleScene extends Phaser.Scene {
       const out = `sti-${id}`;
       if (!this.textures.exists(key) || this.textures.exists(out)) continue;
       const src = this.textures.get(key).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-      const t = this.textures.createCanvas(out, 48, 48);
+      // 칸 크기 그대로 (화면에서는 setDisplaySize 로 줄인다 — 고해상도 화면에서도 선명하게)
+      const n = ST_CELL;
+      const t = this.textures.createCanvas(out, n, n);
       if (!t) continue;
       const ctx = t.getContext();
       ctx.save();
       ctx.beginPath();
-      ctx.arc(24, 24, 24, 0, Math.PI * 2);
+      ctx.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(src, (ST_FULL % 4) * ST_CELL, Math.floor(ST_FULL / 4) * ST_CELL, ST_CELL, ST_CELL, 0, 0, 48, 48);
+      ctx.drawImage(src, (ST_FULL % 4) * ST_CELL, Math.floor(ST_FULL / 4) * ST_CELL, ST_CELL, ST_CELL, 0, 0, n, n);
       ctx.restore();
       t.refresh();
     }
@@ -626,7 +630,7 @@ export class BattleScene extends Phaser.Scene {
         c.add(glyph);
       }
       c.add(txt(this, 4, T + 13, name, name.length > 5 ? 12 : 14, COLOR.white, 3));
-      c.add(this.add.text(0, 18, cardText(card.id, card.up), { fontFamily: FONT, fontSize: '11px', color: INK, align: 'center', wordWrap: { width: w - 16, useAdvancedWrap: true } }).setOrigin(0.5, 0));
+      c.add(this.add.text(0, 18, cardText(card.id, card.up), { fontFamily: FONT, resolution: RES, fontSize: '11px', color: INK, align: 'center', wordWrap: { width: w - 16, useAdvancedWrap: true } }).setOrigin(0.5, 0));
       const cg = this.add.graphics();
       cg.fillStyle(cost < cardDef(card.id).cost ? COLOR.win : COLOR.primary, 1);
       cg.lineStyle(3, COLOR.outline, 1);
@@ -646,7 +650,7 @@ export class BattleScene extends Phaser.Scene {
   private descText(text: string, y: number): Phaser.GameObjects.Text {
     const box = DESC_BOX.canvas;
     let f = fitDesc(text, box.w, box.h);
-    const t = this.add.text(0, y, '', { fontFamily: FONT, fontSize: `${f.size}px`, color: INK, align: 'center' }).setOrigin(0.5, 0.5);
+    const t = this.add.text(0, y, '', { fontFamily: FONT, resolution: RES, fontSize: `${f.size}px`, color: INK, align: 'center' }).setOrigin(0.5, 0.5);
     const set = () => {
       t.setFontSize(f.size);
       t.setLineSpacing(Math.round(f.size * DESC_LINE) - Math.ceil(f.size * 1.25));
@@ -869,7 +873,7 @@ export class BattleScene extends Phaser.Scene {
   private showTip(s: string) {
     this.tipTimer?.remove();
     this.tip.removeAll(true);
-    const t = this.add.text(W / 2, 108, s, { fontFamily: FONT, fontSize: '14px', color: css(COLOR.white), align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
+    const t = this.add.text(W / 2, 108, s, { fontFamily: FONT, resolution: RES, fontSize: '14px', color: css(COLOR.white), align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
     const g = this.add.graphics();
     g.fillStyle(COLOR.outline, 0.9);
     g.fillRoundedRect(W / 2 - t.width / 2 - 12, 100, t.width + 24, t.height + 16, 12);
@@ -938,7 +942,7 @@ export class BattleScene extends Phaser.Scene {
     }
     // 글 상자 (요괴 아래 · 영웅 머리 위 — 요괴 의도와 손패를 가리지 않게)
     const BY = 368;
-    const t = this.add.text(W / 2, BY + 8, text, { fontFamily: FONT, fontSize: '15px', color: css(COLOR.ink), align: 'center', wordWrap: { width: W - 70 }, lineSpacing: 4 }).setOrigin(0.5, 0);
+    const t = this.add.text(W / 2, BY + 8, text, { fontFamily: FONT, resolution: RES, fontSize: '15px', color: css(COLOR.ink), align: 'center', wordWrap: { width: W - 70 }, lineSpacing: 4 }).setOrigin(0.5, 0);
     const bh = t.height + (next ? 56 : 22);
     const g = this.add.graphics();
     g.fillStyle(COLOR.outline, 1);
@@ -1022,7 +1026,7 @@ export class BattleScene extends Phaser.Scene {
 
   private showBubble(text: string, x: number, y: number, below: boolean) {
     this.bubble.removeAll(true);
-    const t = this.add.text(0, 0, text, { fontFamily: FONT, fontSize: '14px', color: css(COLOR.ink), align: 'center', wordWrap: { width: 230 }, lineSpacing: 3 }).setOrigin(0.5);
+    const t = this.add.text(0, 0, text, { fontFamily: FONT, resolution: RES, fontSize: '14px', color: css(COLOR.ink), align: 'center', wordWrap: { width: 230 }, lineSpacing: 3 }).setOrigin(0.5);
     const w = t.width + 24;
     const h = t.height + 18;
     const cx = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, x));
@@ -1062,21 +1066,21 @@ export class BattleScene extends Phaser.Scene {
     const held = this.drag;
     if (held && held.pid !== p.id && this.input.manager.pointers.some((x) => x.id === held.pid && x.isDown)) return;
     this.potionSel = null;
-    this.drag = { uid, pid: p.id, sx: p.x, sy: p.y, moved: false };
+    this.drag = { uid, pid: p.id, sx: p.worldX, sy: p.worldY, moved: false };
   }
 
   private onMove(p: Phaser.Input.Pointer) {
     if (!this.drag || this.drag.pid !== p.id || !p.isDown || this.battle().pending || this.keepPick) return;
     const v = this.handViews.find((h) => h.card.uid === this.drag!.uid);
     if (!v) return;
-    if (!this.drag.moved && Math.hypot(p.x - this.drag.sx, p.y - this.drag.sy) > 12) {
+    if (!this.drag.moved && Math.hypot(p.worldX - this.drag.sx, p.worldY - this.drag.sy) > 12) {
       this.drag.moved = true;
       this.selected = this.drag.uid;
       this.highlightSel();
     }
     if (this.drag.moved) {
-      v.c.setPosition(p.x, p.y - 30).setRotation(0).setDepth(60).setScale(1);
-      const tgt = this.selectedNeedsTarget() ? this.foeAt(p.x, p.y) : null;
+      v.c.setPosition(p.worldX, p.worldY - 30).setRotation(0).setDepth(60).setScale(1);
+      const tgt = this.selectedNeedsTarget() ? this.foeAt(p.worldX, p.worldY) : null;
       for (const [uid, fv] of this.foeViews) fv.c.setScale(uid === tgt ? 1.12 : 1);
     }
   }
@@ -1114,9 +1118,9 @@ export class BattleScene extends Phaser.Scene {
     }
     // 끌어 놓기
     if (this.selectedNeedsTarget()) {
-      const t = this.foeAt(p.x, p.y);
+      const t = this.foeAt(p.worldX, p.worldY);
       if (t !== null) return this.play(d.uid, t);
-    } else if (p.y < 560) {
+    } else if (p.worldY < 560) {
       return this.play(d.uid);
     }
     this.selected = null;
@@ -1126,12 +1130,12 @@ export class BattleScene extends Phaser.Scene {
   private onEmptyTap(p: Phaser.Input.Pointer) {
     if (this.busy) return;
     // 달빛 구슬 고르기를 그만둔다 (턴은 끝나지 않음)
-    if (this.keepPick && p.y < 560) {
+    if (this.keepPick && p.worldY < 560) {
       this.keepPick = false;
       this.render();
       return;
     }
-    if (p.y < 560 && (this.selected !== null || this.potionSel !== null)) {
+    if (p.worldY < 560 && (this.selected !== null || this.potionSel !== null)) {
       this.selected = null;
       this.potionSel = null;
       this.render();
@@ -1768,13 +1772,13 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: img, scale: img.scale * 1.08, duration: IN + HOLD, ease: 'Sine.easeOut' });
     }
     const tx = 210;
-    box.add(this.add.text(tx, sub ? -48 : -34, name, { fontFamily: FONT, fontSize: '20px', color: css(COLOR.primary), stroke: INK, strokeThickness: 5 }).setOrigin(0, 0.5));
+    box.add(this.add.text(tx, sub ? -48 : -34, name, { fontFamily: FONT, resolution: RES, fontSize: '20px', color: css(COLOR.primary), stroke: INK, strokeThickness: 5 }).setOrigin(0, 0.5));
     box.add(
       this.add
-        .text(tx, sub ? -6 : 10, title, { fontFamily: FONT, fontSize: title.length > 5 ? '28px' : '38px', color: css(COLOR.white), stroke: INK, strokeThickness: 7, wordWrap: { width: W - tx - 14, useAdvancedWrap: true } })
+        .text(tx, sub ? -6 : 10, title, { fontFamily: FONT, resolution: RES, fontSize: title.length > 5 ? '28px' : '38px', color: css(COLOR.white), stroke: INK, strokeThickness: 7, wordWrap: { width: W - tx - 14, useAdvancedWrap: true } })
         .setOrigin(0, 0.5),
     );
-    if (sub) box.add(this.add.text(tx, 38, sub, { fontFamily: FONT, fontSize: '15px', color: css(COLOR.white), stroke: INK, strokeThickness: 4, wordWrap: { width: W - tx - 14, useAdvancedWrap: true } }).setOrigin(0, 0.5));
+    if (sub) box.add(this.add.text(tx, 38, sub, { fontFamily: FONT, resolution: RES, fontSize: '15px', color: css(COLOR.white), stroke: INK, strokeThickness: 4, wordWrap: { width: W - tx - 14, useAdvancedWrap: true } }).setOrigin(0, 0.5));
     box.setAngle(-4);
     this.tweens.add({ targets: rays, angle: 60, duration: IN + HOLD + OUT });
     this.tweens.add({ targets: box, x: 0, duration: IN, ease: 'Back.easeOut' });

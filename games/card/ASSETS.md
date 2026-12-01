@@ -35,6 +35,14 @@
 - 16:9 원본(1376×768)을 가로 4% 줄이고 왼쪽을 잘라 16:10 으로 맞춤 (오른쪽 도깨비불이 잘리지 않게).
 - 다른 로비 카드와 같은 이름 규칙: `shared/images/card-<게임 id>.png`.
 
+## 업스케일 (2026-12-01)
+
+전투 캔버스가 기기 픽셀 배율(최대 3배)로 그려지게 되면서 작은 원본이 흐려 보여, Real-ESRGAN anime 6B (ONNX, 4배) 로 키운 뒤 LANCZOS 로 3배 크기에 맞췄다. 다시 그린 것 아님 — 생김새는 같다.
+투명 그림은 투명 자리를 이웃 색으로 채워 색을 키우고, 알파는 따로 모델로 키웠다 (가장자리 검은 테 방지).
+
+- `bg-bamboo|field|palace|underworld`: 480×270 → 1440×810
+- 128px 요괴 14장 (`e-bamboo|fox|imp|skeleton|spirit|water|wisp` + 각 `-hit`): 128 → 384. 맞은 모습은 `setTexture` 로 바꾸므로 기본·`-hit` 은 늘 같은 크기로 둔다.
+
 ## 기존 그림 (3단계에서 복사)
 
 PRD [그림] 절대로 시아열두길(`games/twelve/public/art`)·시아핑거(`games/finger/public/art`)·공용(`shared/images/cards/back.png`)에서 그대로 복사했다 (바이트가 같음). 같은 이름이 두 게임에 있으면 열두길 것 (`fx-poison` 은 열두길 192px 판, 나머지 겹치는 것은 같은 파일).
@@ -54,7 +62,7 @@ PRD [그림] 절대로 시아열두길(`games/twelve/public/art`)·시아핑거(
 | 효과 19 | `fx-*` | 열두길 14 · 핑거 5 (`boom` `coin` `fang` `heal` `shield`) | 카드 그림 · 카드를 쓸 때 효과 (`fxForCard`) · 맞음 `fx-claw` · 방어 `fx-shield` · 회복 `fx-heal` · 쓰러짐 `fx-pop` · 승리 `fx-coin` |
 | 날아가는 것 7 | `p-*` | 열두길 | 카드·부적 그림 |
 | 상태이상 4 | `st-fire|mud|poison|water` (오토타일셋 4x4, 칸 120) | 열두길 | 꽉 찬 칸(6번)을 동그랗게 잘라 상태 아이콘 (`makeStatusIcons`) — 약화·힘은 코드 그림 |
-| 지역 배경 4 | `bg-<지역>` (480×270) | 핑거 | 전투 배경 (위 580 을 꽉 채움) |
+| 지역 배경 4 | `bg-<지역>` (1440×810, 핑거 480×270 을 3배 업스케일) | 핑거 | 전투 배경 (위 580 을 꽉 채움) |
 | 지도 바닥 4 | `tile-<지역>` (512) | 열두길 | 지도 바탕에 옅게 |
 | 장면 | `shop` · `forge` (720×320) · `story-1~4` · `ending-1~4` · `finale-1~4` (720×400) · `chest` · `exit` | 열두길 | 상점 · 쉼터 · 이야기 · 보물 · 3막 클리어 일반 엔딩 `ending-2` → `ending-3` · 숨은 4막 입구 `ending-4` · 진짜 엔딩 `finale-1` → `finale-2` → `finale-4` · 4막에서 쓰러짐 `finale-1` (4단계). `ending-1` · `finale-3` · `exit` 는 아직 안 씀 |
 | 카드 뒷면 | `back` (360×512) | `shared/images/cards/back.png` | 뽑을 더미 · 카드 보상 아이콘 |
