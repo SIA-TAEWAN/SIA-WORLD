@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "bot": "node --experimental-strip-types scripts/bot.ts"
+    "bot": "node --experimental-strip-types scripts/bot.ts",
+    "pgcheck": "node --experimental-strip-types scripts/pg-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0"
