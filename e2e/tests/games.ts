@@ -1,0 +1,38 @@
+/**
+ * 스모크 테스트할 게임 목록. 새 게임을 만들면 여기에 한 줄 넣는다.
+ *  dir       games/ 아래 폴더 (맞고·카지노는 games/dist 안의 matgo · casino)
+ *  query     주소 뒤에 붙일 것 (기본 '?local=1' — 로그인 없이 도는 테스트 모드, localhost 에서만 켜진다)
+ *  landscape 가로 화면으로 연다
+ *  start     처음 화면에서 차례로 누를 것 (Playwright 선택자). 없으면 처음 화면만 본다
+ *  settle    처음 화면을 기다리는 ms (기본 2500),  play 시작 뒤 돌려 보는 ms (기본 3000)
+ */
+export interface SmokeGame {
+  dir: string;
+  name: string;
+  query?: string;
+  landscape?: boolean;
+  start?: string[];
+  settle?: number;
+  play?: number;
+}
+
+export const GAMES: SmokeGame[] = [
+  // 맞고·카지노는 로그인 없이는 로비로 돌려보낸다 → 열리면서 오류가 없는지만 본다
+  { dir: 'matgo', name: '맞고', query: '' },
+  { dir: 'casino', name: '카지노', query: '' },
+  { dir: 'tank', name: '탱크', landscape: true, start: ['#ai','#start'] },
+  { dir: 'running', name: '레이스', start: ['#run','#go'] },
+  { dir: 'volleyball', name: '배구', start: ['#ai','#start'] },
+  { dir: 'survival', name: '서바이벌', start: ['#go','#next','#start'] },
+  { dir: 'defense', name: '디펜스', start: ['#go','button.region >> nth=0','text=1-1 들판 어귀','#start'] },
+  { dir: 'village', name: '마을', start: ['text=짓기'] },
+  { dir: 'charge', name: '돌격대', start: ['#go','text=쥐의 들판'] },
+  { dir: 'finger', name: '핑거', start: ['#go','button.region >> nth=0','text=들판 입구','#start'] },
+  { dir: 'twelve', name: '열두길', start: ['#skip','#go','text=들머리'] },
+  { dir: 'tower', name: '의탑', start: ['#next','#next','#next','#next','#go'] },
+  { dir: 'card', name: '카드배틀', start: ['#new'] },
+  { dir: 'pang', name: '팡팡', start: ['button.stage.next','button.btn.primary:has-text(\'시작\')'] },
+  { dir: 'ace', name: '에이스', start: ['button.mode.arcade','#goBtn'] },
+  { dir: 'block', name: '블록', start: ['#startBtn'] },
+  { dir: 'nyang', name: '집사', start: ['button.kitten','#adoptGo'] },
+];

@@ -7,3 +7,9 @@ shared/sounds/_candidates/
 
 # 브라우저 확인 스크린샷 (Playwright MCP)
 .playwright-mcp/
+
+# 배포용으로 모은 사이트 (scripts/assemble-site.sh) · E2E 결과
+_site/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

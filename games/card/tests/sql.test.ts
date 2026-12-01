@@ -159,7 +159,8 @@ describe('SIA WORLD 연결', () => {
     expect(shared('ranking-dialog.js')).toContain("card: { game: 'card'");
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
     expect(deploy).toContain('working-directory: games/card');
-    expect(deploy).toContain('cp -r games/card/dist/. _site/games/card/');
+    // 사이트로 복사는 scripts/assemble-site.sh 가 games/*/dist 를 찾아서 한다 → 화면 스모크 테스트 목록에 있는지 본다
+    expect(readFileSync(new URL('../../../e2e/tests/games.ts', import.meta.url), 'utf8')).toContain("dir: 'card'");
     expect(deploy).toContain('deploy_fn card-finish');
   });
   it('index.html PWA head 블록', () => {

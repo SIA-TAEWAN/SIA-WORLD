@@ -1,0 +1,117 @@
+name: PR 검사
+
+# main 으로 가는 PR 마다: 공용 코드 검사 + 바뀐 패키지만 테스트·빌드 + 그 게임들의 화면 스모크 테스트(E2E).
+# 배포(deploy.yml)는 main 에 머지된 뒤에만 돈다 — 머지하기 전에 이 검사가 초록인지 확인한다 (gh pr checks <번호> --watch).
+# 어떤 패키지를 볼지는 scripts/changed-packages.mjs 가 고른다 (shared · 워크플로 · scripts · e2e 가 바뀌면 전부).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.pick.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: pick
+        run: node scripts/changed-packages.mjs "origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+
+  shared:
+    name: 로비·공용 코드 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: |
+          (cd e2e && npm ci)
+          bash scripts/check-shared.sh
+
+  package:
+    name: ${{ matrix.pkg }}
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: ${{ fromJSON(needs.plan.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.pkg }}/package-lock.json
+      - name: 테스트·빌드
+        working-directory: ${{ matrix.pkg }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - id: name
+        run: echo "artifact=dist-$(echo '${{ matrix.pkg }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ matrix.pkg }}/dist
+          retention-days: 3
+
+  e2e:
+    name: 화면 스모크 테스트
+    needs: [plan, package]
+    # 패키지 검사가 다 통과했을 때만 (바뀐 패키지가 없으면 로비만 본다)
+    if: always() && needs.plan.result == 'success' && (needs.package.result == 'success' || needs.package.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.packages != '[]'
+        with:
+          pattern: dist-*
+          path: _dists
+      - name: 빌드 결과를 제자리로 (dist-games_tank → games/tank/dist)
+        run: |
+          shopt -s nullglob
+          for d in _dists/dist-*; do
+            pkg=$(basename "$d" | sed 's/^dist-//; s#_#/#g')
+            mkdir -p "$pkg/dist"
+            cp -r "$d/." "$pkg/dist/"
+          done
+          bash scripts/assemble-site.sh "$GITHUB_SHA"
+      - name: 스모크 테스트
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: 결과 올리기 (실패했을 때)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7

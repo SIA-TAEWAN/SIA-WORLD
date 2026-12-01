@@ -1,0 +1,16 @@
+{
+  // shared/*.js 타입 검사 (scripts/check-shared-types.mjs 가 쓴다). 빌드하지 않고 검사만 한다.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["../shared/*.js", "shared-types.d.ts"]
+}

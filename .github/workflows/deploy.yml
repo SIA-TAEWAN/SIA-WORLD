@@ -17,6 +17,7 @@ name: Deploy to GitHub Pages
 #   /games/ace/    시아에이스 빌드 결과 (games/ace/dist)
 #   /games/block/  시아블록 빌드 결과 (games/block/dist)
 #   /games/nyang/  시아집사 빌드 결과 (games/nyang/dist)
+# 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다. PR 검사는 ci.yml.
 on:
   push:
     branches: [main]
@@ -42,6 +43,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            e2e/package-lock.json
             games/tank/package-lock.json
             games/package-lock.json
             games/running/package-lock.json
@@ -61,80 +63,8 @@ jobs:
       # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
       - name: 로비·공용 코드 문법 검사
         run: |
-          for f in shared/*.js; do node --check "$f" || exit 1; done
-          # 앱(PWA) 서비스 워커: 최상위 sw.js 도 빌드 없이 그대로 올라간다
-          node --check sw.js
-          grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
-          node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
-          # index.html 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import os from 'node:os';
-          import path from 'node:path';
-          import cp from 'node:child_process';
-          const html = fs.readFileSync('index.html', 'utf8');
-          const re = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi;
-          let m;
-          let i = 0;
-          while ((m = re.exec(html))) {
-            const attrs = m[1] ?? '';
-            if (/\ssrc\s*=/.test(attrs) || !m[2].trim()) continue;
-            const ext = /type\s*=\s*["']?module/i.test(attrs) ? 'mjs' : 'cjs';
-            const f = path.join(os.tmpdir(), `index-inline-${i++}.${ext}`);
-            fs.writeFileSync(f, m[2]);
-            cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
-          }
-          if (!i) throw new Error('index.html 에서 인라인 스크립트를 찾지 못했어요');
-          console.log(`index.html 인라인 스크립트 ${i}개 문법 확인`);
-          JS
-          # index.html·shared/*.js 가 이름으로 가져오는 것이 그 공용 파일에 실제로 있는지 (없으면 브라우저에서 모듈 전체가 안 열린다)
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import path from 'node:path';
-          // 이름을 붙여 가져오는 것(import { a, b as c } from './shared/x.js')이 그 파일에 실제로 export 돼 있는지
-          const exportsOf = new Map();
-          const exportNames = (file) => {
-            if (exportsOf.has(file)) return exportsOf.get(file);
-            const src = fs.readFileSync(file, 'utf8');
-            const names = new Set();
-            for (const m of src.matchAll(/^\s*export\s+(?:async\s+)?(?:function\s*\*?|const|let|var|class)\s+([\w$]+)/gm)) names.add(m[1]);
-            for (const m of src.matchAll(/^\s*export\s*\{([^}]*)\}/gm))
-              for (const part of m[1].split(',')) {
-                const p = part.trim().split(/\s+as\s+/);
-                if (p[0]) names.add((p[1] ?? p[0]).trim());
-              }
-            exportsOf.set(file, names);
-            return names;
-          };
-          const sources = [['index.html', fs.readFileSync('index.html', 'utf8')]];
-          for (const f of fs.readdirSync('shared')) if (f.endsWith('.js')) sources.push([`shared/${f}`, fs.readFileSync(`shared/${f}`, 'utf8')]);
-          const bad = [];
-          let n = 0;
-          for (const [from, src] of sources) {
-            const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-            for (const m of code.matchAll(/\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+\.js)['"]/g)) {
-              const target = path.posix.normalize(path.posix.join(path.posix.dirname(from), m[2]));
-              if (!target.startsWith('shared/')) continue;
-              if (!fs.existsSync(target)) {
-                bad.push(`${from}: ${m[2]} 파일이 없어요`);
-                continue;
-              }
-              const names = exportNames(target);
-              for (const part of m[1].split(',')) {
-                const name = part.trim().split(/\s+as\s+/)[0].trim();
-                if (!name) continue;
-                n++;
-                if (!names.has(name)) bad.push(`${from}: '${name}' 이(가) ${target} 에 export 돼 있지 않아요`);
-              }
-            }
-          }
-          if (bad.length) {
-            console.error(bad.join('\n'));
-            process.exit(1);
-          }
-          if (!n) throw new Error('가져오는 이름을 하나도 찾지 못했어요');
-          console.log(`공용 모듈 가져오기 ${n}개 확인`);
-          JS
+          (cd e2e && npm ci)
+          bash scripts/check-shared.sh
       - name: 시아탱크 테스트·빌드
         working-directory: games/tank
         run: |
@@ -232,32 +162,26 @@ jobs:
           npm test
           npm run build
       - name: 사이트 파일 모으기
+        # 로비 + shared + 앱(PWA) 파일 + 각 게임 dist 를 _site/ 에 (scripts/assemble-site.sh — PR 검사와 같은 스크립트)
+        run: bash scripts/assemble-site.sh "$GITHUB_SHA"
+      # 배포될 모양 그대로 띄워 각 게임을 휴대폰 크기로 열고 시작 버튼까지 눌러 본다 (e2e/tests/games.ts).
+      # 잡히지 않은 오류 · 사이트 파일 404 · 빈 화면이면 실패 → 배포하지 않는다. 배포에서는 모든 게임이 빌드돼 있어야 한다.
+      - name: 화면 스모크 테스트 (E2E)
+        working-directory: e2e
+        env:
+          E2E_REQUIRE_ALL: '1'
         run: |
-          mkdir -p _site/games/tank _site/games/running _site/games/volleyball _site/games/survival _site/games/defense _site/games/village _site/games/charge _site/games/finger _site/games/twelve _site/games/tower _site/games/pang _site/games/card _site/games/ace _site/games/block _site/games/nyang
-          cp index.html _site/
-          cp -r shared _site/
-          # 앱(PWA): manifest·오프라인 화면·서비스 워커 (아이콘은 shared/images/app/ 에 있어 위에서 같이 복사된다)
-          cp manifest.webmanifest offline.html _site/
-          # 서비스 워커 판본 = 이번 커밋 → 배포마다 sw.js 내용이 바뀌어 브라우저가 새 판본을 받고 예전 캐시를 지운다
-          sed "s/__SW_VERSION__/${GITHUB_SHA}/" sw.js > _site/sw.js
-          grep -q "$GITHUB_SHA" _site/sw.js
-          test -f _site/shared/images/app/icon-512.png
-          cp -r games/tank/dist/. _site/games/tank/
-          cp -r games/dist/. _site/games/
-          cp -r games/running/dist/. _site/games/running/
-          cp -r games/volleyball/dist/. _site/games/volleyball/
-          cp -r games/survival/dist/. _site/games/survival/
-          cp -r games/defense/dist/. _site/games/defense/
-          cp -r games/village/dist/. _site/games/village/
-          cp -r games/charge/dist/. _site/games/charge/
-          cp -r games/finger/dist/. _site/games/finger/
-          cp -r games/twelve/dist/. _site/games/twelve/
-          cp -r games/tower/dist/. _site/games/tower/
-          cp -r games/card/dist/. _site/games/card/
-          cp -r games/pang/dist/. _site/games/pang/
-          cp -r games/ace/dist/. _site/games/ace/
-          cp -r games/block/dist/. _site/games/block/
-          cp -r games/nyang/dist/. _site/games/nyang/
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: 스모크 테스트 결과 올리기 (실패했을 때)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

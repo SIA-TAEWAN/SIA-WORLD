@@ -101,7 +101,7 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 
 - 로비: `shared/games.js` 에 `nyang`(카드 `shared/images/card-nyang.png`, 기본 닫힘 — `game_open:nyang` = false 는 123 끝에). 닫힌 게임 막기 · 한 계정 한 접속(user_sessions)은 `requireLogin()` 이 한다. 방 위 띠 `← SIA WORLD` 로 로비.
 - 접속 인원: `shared/presence.js` `GAME_CHANNELS.nyang = ['nyang-lobby']`, `main.ts` 가 로그인 뒤 `enterLobby` (정원이 차면 안내 후 들어가지 않는다). 로컬 모드는 하지 않는다.
-- 배포: `deploy.yml` 에 캐시 경로 · 테스트 · 빌드 · `_site/games/nyang` 복사. PWA head 블록은 index.html 에 원래 있다 (`tests/sql.test.ts` 'SIA WORLD 연결' 이 모두 확인).
+- 배포: `deploy.yml` 에 캐시 경로 · 테스트 · 빌드 · 사이트 복사는 `scripts/assemble-site.sh` · 스모크 테스트 목록 `e2e/tests/games.ts`. PWA head 블록은 index.html 에 원래 있다 (`tests/sql.test.ts` 'SIA WORLD 연결' 이 모두 확인).
 - **집사 랭킹**: 뷰 `nyang_ranking` (123 의 6절) = 고양이들의 `love` 합 → `nyang_profiles.care_days`(하루 첫 돌보기를 한 날 수) → 먼저 달성한 순(`max(nyang_cats.love_at)` 이른 순) → user_id. 친밀도 합 0 · 관리자(`profiles.is_admin`, 120 과 같다)는 뺀다. `love_at` 은 `_nyang_save` 가 친밀도가 오를 때 `_nyang_now()` 로 적는다 (기기 규칙에는 없는 서버 전용 열). 친밀도는 들러서 settle 된 만큼만 저장되므로 '마지막으로 들른 때까지'의 값이다. 다른 게임처럼 RPC 가 아니라 뷰(`select` 권한 anon · authenticated)로 두고 `shared/ranking-dialog.js` 의 `getNyangRanking` 이 상위 100명 + 내 줄을 읽는다.
 - 랭킹 창: 탭 `🐱 시아집사` (`TAB_ORDER` 에서 card 앞 — card 는 마지막이어야 한다는 card 테스트가 있다), 줄마다 💗 친밀도 합 · n마리 · 돌본 날 n일 · 달성 날짜, 내 순위 줄. 게임 안에서는 위 띠 🏆(로그인했을 때만)로 이 탭을 바로 연다. 시아코인 기록 게임 id 가 `nyang` 이라 `my_play_counts()` 탭 정렬에 그대로 잡힌다 (`PLAY_TAB` 필요 없음).
 - 소리: PRD 11장 목록 중 없던 물뿌리개(`nyangSprinkle`) · 수확(`nyangHarvest`) · 엽전(`nyangCoin`)을 `shared/sound.js` 에 ZzFX 로 더했다 (나머지는 3단계에 넣은 `nyangPour` · `nyangWater` · `nyangScoop` · `nyangPurr` · `nyangMeow`(상태마다 rate) · `nyangLick` · `nyangSwish`). 시아코인을 받을 때는 공용 `coin` 그대로. `tests/sound.test.ts` 가 화면이 부르는 소리 이름이 모두 있는지 본다.
