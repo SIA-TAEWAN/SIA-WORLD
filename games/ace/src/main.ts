@@ -67,7 +67,7 @@ app.innerHTML = `
     </div>
     <div class="cutin hidden" id="cutin"></div>
     <div class="hud-bot">
-      <span class="chip"><img id="lifeFace" alt="">×<b id="lives">3</b></span>
+      <span class="chip"><img id="lifeFace" alt="">×<b id="lives">2</b></span>
       <span class="chip"><i class="mini p">P</i><b id="power">1</b></span>
       <span class="chip coin" id="coinChip"><i class="mini c"></i>×<b id="coin">0</b><small id="coinNext"></small></span>
       <span class="chip fps hidden" id="fps"></span>
@@ -275,7 +275,7 @@ function showSelect() {
         const ok = shipOpen(progress, id, ALL), u = SHIPS[id].unlock;
         return `<button type="button" class="cell${id === pick ? ' sel' : ''}${ok ? '' : ' lk'}" data-id="${id}" aria-label="${SHIPS[id].name}"><img src="${face(id)}" alt="">${!ok && u === 'buy' ? '<span class="cost">🪙100</span>' : ''}</button>`;
       }).join('')}</div>
-      <div class="seg">${(['easy', 'normal', 'hard'] as Difficulty[]).map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'easy' ? '탄 느림 · 목숨 5' : d === 'normal' ? '기본' : '되받아치기탄'}</small></button>`).join('')}</div>
+      <div class="seg">${(['easy', 'normal', 'hard'] as Difficulty[]).map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'easy' ? '탄 느림' : d === 'normal' ? '기본' : '되받아치기탄'}</small></button>`).join('')}</div>
       <button class="btn primary go" id="goBtn" type="button">${run.mode === 'practice' ? '스테이지 고르기 ▶' : '출격 ▶'}</button>`;
     $('backBtn').addEventListener('click', showTitle);
     $('menu').querySelectorAll<HTMLButtonElement>('.cell').forEach(b => b.addEventListener('click', () => {

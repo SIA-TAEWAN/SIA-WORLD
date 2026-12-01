@@ -52,7 +52,7 @@ describe('시아에이스 시뮬레이션', () => {
     s.power = 3; s.iframes = 0;
     s.addBullet(s.px, s.py, 0, 0);
     s.step(NO_INPUT);
-    expect(s.lives).toBe(2);
+    expect(s.lives).toBe(1);
     expect(s.power).toBe(2);
     expect(s.items.filter(i => i.alive && i.kind === 'P').length).toBe(1);
     expect(s.iframes).toBe(HIT_IFRAMES - 1);
