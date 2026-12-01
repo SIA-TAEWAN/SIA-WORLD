@@ -1,4 +1,5 @@
 import { TILE } from '../src/data/balance';
+import type { FnClient } from '../src/net/api';
 import type { EnemyKind } from '../src/data/enemies';
 import { defaultLoadout, type Loadout } from '../src/data/growth';
 import type { HeroId } from '../src/data/heroes';
@@ -42,3 +43,27 @@ export function place(s: RunState, e: Enemy, dx: number, dy: number, awake = tru
 }
 
 export const alive = (s: RunState) => s.enemies.filter((e) => !e.dead);
+
+/**
+ * 서버 흉내 (Edge Function twelve-action): 부른 동작 [이름, 인자] 를 적어 두고, 정해 둔 답을 준다.
+ * 답 함수가 던지면: 통신 문제 글자(fetch · network · timeout)면 부르기 자체가 실패, 그 밖은 함수의 거절(400 { error: 글자 })
+ */
+export function fnFake(answers: Record<string, (args: unknown[]) => unknown>) {
+  const calls: [string, unknown[]][] = [];
+  const sb: FnClient = {
+    functions: {
+      invoke: async (_name, { body }) => {
+        const { action, args } = body as { action: string; args: unknown[] };
+        calls.push([action, args]);
+        try {
+          return { data: answers[action]?.(args) ?? null, error: null };
+        } catch (e) {
+          const m = (e as Error).message;
+          if (/fetch|network|timeout/i.test(m)) throw new Error(m);
+          return { data: null, error: { context: { status: m === 'need login' ? 401 : 400, json: async () => ({ error: m }) } } };
+        }
+      },
+    },
+  };
+  return { sb, calls };
+}

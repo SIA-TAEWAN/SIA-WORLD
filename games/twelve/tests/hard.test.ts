@@ -32,9 +32,9 @@ import {
 import { forSale, shopTier } from '../src/game/rules';
 import { STAR_TIME, createRun } from '../src/game/sim';
 import { towerRareLists } from '../src/game/tower';
-import { ApiError, createLocalApi, createSupabaseApi, normalize, type RpcClient, type Store } from '../src/net/api';
+import { ApiError, createLocalApi, createSupabaseApi, normalize, type Store } from '../src/net/api';
 import { autoplay } from './bot';
-import { lo } from './helpers';
+import { fnFake, lo } from './helpers';
 
 /**
  * 어려움 모드 (PRD '전체 구조' · '성장'): 보통 모드를 끝내면 열리는 2회차.
@@ -272,21 +272,19 @@ describe('어려움 모드 — 저장', () => {
     expect((await api.setMode('normal')).mode).toBe('normal');
   });
 
-  it('서버: twelve_set_mode 를 부르고, 거절(mode locked)은 ApiError 로', async () => {
-    const calls: [string, Record<string, unknown> | undefined][] = [];
+  it('서버: set_mode 동작을 부르고, 거절(mode locked)은 ApiError 로', async () => {
     let locked = true;
-    const sb: RpcClient = {
-      rpc: async (fn, args) => {
-        calls.push([fn, args]);
-        if (locked) return { data: null, error: { message: 'mode locked' } };
-        return { data: { ...emptyProfile(), mode: 'hard' }, error: null };
+    const { sb, calls } = fnFake({
+      set_mode: () => {
+        if (locked) throw new Error('mode locked');
+        return { ...emptyProfile(), mode: 'hard' };
       },
-    };
+    });
     const api = createSupabaseApi(sb, 'u1', memStore());
     await expect(api.setMode('hard')).rejects.toThrow(ApiError);
     locked = false;
     expect((await api.setMode('hard')).mode).toBe('hard');
-    expect(calls[1]).toEqual(['twelve_set_mode', { p_mode: 'hard' }]);
+    expect(calls[1]).toEqual(['set_mode', ['hard']]);
     expect(normalize({ mode: 'hard' }).mode).toBe('hard');
   });
 

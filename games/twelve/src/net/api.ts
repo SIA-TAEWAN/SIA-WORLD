@@ -1,20 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { BAG, MAX_PLUS, POTION, POTION_SIZES } from '../data/economy';
+import { POTION_SIZES } from '../data/economy';
 import { isHero } from '../data/heroes';
-import { SLOTS, itemDef, type Item } from '../data/items';
-import { REGIONS, type Mode } from '../data/regions';
+import type { Mode } from '../data/regions';
 import { towerCoins } from '../data/tower';
-import type { Pity } from '../game/drops';
-import { applyReport, checkReport, checkStart, emptyProfile, setHero, setMode, type FinishResult, type MapRecord, type RunReport, type TowerRecord, type TwelveProfile } from '../game/progress';
+import { applyReport, checkReport, checkStart, emptyProfile, setHero, setMode, type FinishResult, type RunReport, type TwelveProfile } from '../game/progress';
 import { buy, claim, enhance, equip, scrap, sell, setLock, unequip } from '../game/rules';
 import { applyTowerFloor, beginTower, checkTowerFloor, checkTowerStart, endTower, type TowerFloorResult, type TowerRun } from '../game/tower';
+import { normalize } from '../../../../supabase/functions/_shared/twelve/state-json.ts';
 import { LOCAL_MODE } from './local';
 import { worldSupabase } from './world';
 
 /**
  * 기록 저장 (PRD '저장과 서버'): 맵을 시작할 때 start, 끝날 때 finish, 쉼터에서 사고·강화하고·장비를 바꿀 때마다.
  * - 테스트 모드(?local=1): 같은 규칙(src/game/progress.ts · rules.ts)으로 이 기기에만 저장한다 (createLocalApi).
- * - 서버: 078_twelve.sql 의 RPC (createSupabaseApi). 경험치·엽전·드랍은 서버가 계산한다.
+ * - 서버: Edge Function twelve-action (139_twelve_action.sql, createSupabaseApi) — 같은 규칙 파일(supabase/functions/_shared/twelve)을 서버 시각으로 돌린다.
+ *   동작 이름은 예전 RPC 에서 'twelve_' 를 뺀 것, 인자는 그 RPC 의 순서, 답은 예전 RPC 와 같은 모양. 경험치·엽전·드랍은 서버가 계산한다.
  */
 
 export class ApiError extends Error {}
@@ -87,79 +87,8 @@ export const safeStore = (): Store => {
   }
 };
 
-const int = (v: unknown, min: number, max: number, dflt = min) => (Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Math.floor(Number(v)))) : dflt);
-const recs = (v: unknown): Record<string, MapRecord> => {
-  const out: Record<string, MapRecord> = {};
-  if (typeof v !== 'object' || !v) return out;
-  for (const [id, r] of Object.entries(v as Record<string, Partial<MapRecord>>)) {
-    if (!r || !(Number(r.clears) > 0)) continue;
-    out[id] = { stars: Number(r.stars) & 7, clears: Math.floor(Number(r.clears)), best: Math.max(0, Number(r.best) || 0) };
-  }
-  return out;
-};
-const regions = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= REGIONS))].sort((a, b) => a - b) : []);
-const pities = (v: unknown): Record<string, Pity> => {
-  const out: Record<string, Pity> = {};
-  if (typeof v !== 'object' || !v) return out;
-  for (const [r, c] of Object.entries(v as Record<string, Partial<Pity>>)) {
-    if (!c || !(Number(r) >= 1 && Number(r) <= REGIONS)) continue;
-    const row = { elite: int(c.elite, 0, 9999), boss: int(c.boss, 0, 9999), key: int(c.key, 0, 9999) };
-    if (row.elite || row.boss || row.key) out[String(Number(r))] = row;
-  }
-  return out;
-};
-
-const towerRec = (v: unknown): TowerRecord | null => {
-  if (typeof v !== 'object' || !v) return null;
-  const o = v as Partial<TowerRecord>;
-  const cps: Record<string, number> = {};
-  if (typeof o.cps === 'object' && o.cps) {
-    for (const [f, t] of Object.entries(o.cps)) if (Number.isInteger(Number(f)) && Number(f) > 0 && Number.isFinite(Number(t))) cps[String(Number(f))] = Math.max(0, Math.floor(Number(t)));
-  }
-  return { floor: int(o.floor, 0, 1e6), time: int(o.time, 0, 1e9), level: int(o.level, 1, 99), hero: typeof o.hero === 'string' && isHero(o.hero) ? o.hero : 'rat', at: typeof o.at === 'string' ? o.at : '', cps };
-};
-
-/** 저장된 값(기기·서버)을 프로필 모양으로. 장비가 하나도 없는(처음이거나 깨진) 기록은 처음 장비로 */
-export function normalize(v: unknown): TwelveProfile {
-  const o = (v ?? {}) as Partial<TwelveProfile> & { maps?: Partial<TwelveProfile['maps']>; keys?: Partial<TwelveProfile['keys']>; pity?: Partial<TwelveProfile['pity']> };
-  const e = emptyProfile();
-  const seen = new Set<string>();
-  const items: Item[] = [];
-  for (const it of Array.isArray(o.items) ? (o.items as Partial<Item>[]) : []) {
-    const id = String(it?.id ?? '');
-    if (!it || !id || seen.has(id) || !itemDef(String(it.base))) continue;
-    seen.add(id);
-    items.push({ id, base: String(it.base), plus: int(it.plus, 0, MAX_PLUS), lock: !!it.lock, box: !!it.box });
-  }
-  const fresh = !items.length;
-  const eq = { ...e.eq };
-  if (!fresh) {
-    for (const slot of SLOTS) {
-      const id = o.eq?.[slot] == null ? null : String(o.eq[slot]);
-      const it = items.find((x) => x.id === id);
-      eq[slot] = it && !it.box && itemDef(it.base)!.slot === slot ? it.id : null;
-    }
-    // 무기는 꼭 하나 들고 있어야 한다
-    eq.weapon ??= items.find((x) => !x.box && itemDef(x.base)!.slot === 'weapon')?.id ?? null;
-  }
-  return {
-    level: int(o.level, 1, 99),
-    exp: int(o.exp, 0, 1e12),
-    coins: int(o.coins, 0, 1e12),
-    stones: int(o.stones, 0, 1e9),
-    mode: o.mode === 'hard' ? 'hard' : 'normal',
-    hero: typeof o.hero === 'string' && isHero(o.hero) ? o.hero : e.hero,
-    bag: int(o.bag, BAG.size, BAG.max),
-    potions: [0, 1].map((s) => Array.from({ length: POTION_SIZES }, (_, z) => (Array.isArray(o.potions?.[s]) ? int(o.potions![s][z], 0, POTION.max) : e.potions[s][z]))),
-    eq,
-    items: fresh ? e.items : items,
-    maps: { normal: recs(o.maps?.normal), hard: recs(o.maps?.hard) },
-    keys: { normal: regions(o.keys?.normal), hard: regions(o.keys?.hard) },
-    pity: { normal: pities(o.pity?.normal), hard: pities(o.pity?.hard) },
-    codex: Array.isArray(o.codex) ? [...new Set(o.codex.map(String).filter((b) => itemDef(b)))] : [],
-    tower: towerRec(o.tower),
-  };
-}
+/** 저장된 값(기기·서버)을 프로필 모양으로 — 서버(twelve-action)와 같은 파서 (supabase/functions/_shared/twelve/state-json.ts) */
+export { normalize };
 
 /** 테스트 모드(?local=1)의 고양이: 시아코인이 없으니 구매를 흉내만 낸다 (이 기기에 적어 둔다) */
 export const LOCAL_CAT_KEY = 'sia-twelve-local-cat';
@@ -259,29 +188,22 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
 // ---------- 서버 ----------
 
 const PENDING_MAX = 5;
-const RPC_TIMEOUT_MS = 10_000;
+/** 함수 한 번의 제한 시간 (함수는 읽기 → 규칙 → 저장을 하고, 겹치면 다시 한다) */
+const FN_TIMEOUT_MS = 20_000;
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
-interface RpcAnswer {
+interface FnAnswer {
   data: unknown;
-  error: { message: string } | null;
+  error: unknown;
 }
-export interface RpcClient {
-  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer>;
+/** Edge Function 을 부를 수 있는 것 (SupabaseClient · 테스트의 가짜) */
+export interface FnClient {
+  functions: { invoke(name: string, options: { body: unknown }): PromiseLike<FnAnswer> };
 }
-
-/** 서버가 일부러 거절한 까닭 (raise exception 글자) — 다시 보내도 소용없다 */
-const REJECTS = [
-  'map locked', 'hero locked', 'locked character', 'mode locked', 'not enough coins', 'not enough stones', 'low level', 'locked item', 'equipped', 'bag full',
-  'max plus', 'max bag', 'max potions', 'not for sale', 'no weapon', 'no item', 'floor locked', 'need keys', 'already finished', 'too early', 'too late', 'overlap', 'no run', 'need login', 'bad ',
-];
-/** 거절이면 까닭, 아니면(통신 문제) null */
-const rejectOf = (msg: string) => {
-  const w = REJECTS.find((x) => msg.includes(x));
-  return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad result') : w) : null;
-};
 const nums = (list: string[]) => list.map(Number);
 
-export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, store: Store): TwelveApi {
+export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, store: Store): TwelveApi {
   const pKey = `siatwelve:pending:${uid}`;
   const readPending = (): RunReport[] => {
     try {
@@ -300,26 +222,40 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     }
   };
   const forget = (run: string) => writePending(readPending().filter((r) => r.run !== run));
-  const call = async (fn: string, args?: Record<string, unknown>) => {
-    const timeout = new Promise<RpcAnswer>((_, rej) => setTimeout(() => rej(new Error('timeout')), RPC_TIMEOUT_MS));
-    const res = await Promise.race([Promise.resolve((sb as RpcClient).rpc(fn, args)), timeout]);
+  /**
+   * 동작 하나 (twelve-action). 거절(400 · 401)은 ApiError(예전 raise exception 글자 그대로) — 다시 보내도 소용없다.
+   * 그 밖(통신 실패 · 제한 시간 · 5xx)은 Error: 화면은 통신 문제로 다룬다
+   */
+  const call = async (action: string, args: unknown[] = []): Promise<unknown> => {
+    let res: FnAnswer;
+    try {
+      res = await withTimeout((sb as FnClient).functions.invoke('twelve-action', { body: { action, args } }), FN_TIMEOUT_MS);
+    } catch {
+      throw new Error('network');
+    }
     if (res.error) {
-      const why = rejectOf(res.error.message);
-      throw why ? new ApiError(why) : new Error(res.error.message);
+      const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+      const status = ctx?.status ?? 0;
+      if (status === 400 || status === 401) {
+        const j = (await ctx?.json?.().catch(() => null)) as { error?: unknown } | null;
+        const m = /^[a-z][a-z ]+$/.exec(typeof j?.error === 'string' ? j.error : '');
+        if (m) throw new ApiError(m[0]);
+      }
+      throw new Error('network');
     }
     return res.data;
   };
   /** 서버가 마지막으로 알려 준 프로필 (탑 층 보고를 다시 보냈을 때 '이미 받았는지'를 견줘 보는 데 쓴다) */
   let known: TwelveProfile | null = null;
   const keep = (p: TwelveProfile) => (known = p);
-  const state = async (fn: string, args?: Record<string, unknown>) => keep(normalize(await call(fn, args)));
+  const state = async (action: string, args: unknown[] = []) => keep(normalize(await call(action, args)));
   /** 탑 판마다 체크포인트에서 더해지는 시간 (초) */
   const towerBase = new Map<string, number>();
   const send = async (r: RunReport) => {
-    const data = (await call('twelve_finish', {
-      p_run: r.run,
-      p_report: { time: Math.floor(r.time), cleared: r.cleared, kills: r.kills, elites: r.elites, boss: r.boss, chest: r.chest, deaths: r.deaths, potions: r.potions ?? null },
-    })) as { state: unknown; result: Partial<FinishResult> };
+    const data = (await call('finish', [
+      r.run,
+      { time: Math.floor(r.time), cleared: r.cleared, kills: r.kills, elites: r.elites, boss: r.boss, chest: r.chest, deaths: r.deaths, potions: r.potions ?? null },
+    ])) as { state: unknown; result: Partial<FinishResult> };
     const res = data.result ?? {};
     const result: FinishResult = {
       exp: Number(res.exp) || 0,
@@ -368,7 +304,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     return sending;
   };
   const loadProfile = async () => {
-    const p = await state('twelve_state');
+    const p = await state('state');
     stale = false;
     return p;
   };
@@ -391,7 +327,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
       // 보낸 결과가 있거나 기록을 새로 읽었으면 새 프로필을 함께 돌려준다 (화면의 프로필이 옛것으로 남지 않게)
       const fresh = (sent > 0 || reloaded) && known ? { profile: known } : {};
       try {
-        const d = (await call('twelve_start', { p_map: map, p_mode: mode, p_hero: hero })) as { run?: string; seed?: number };
+        const d = (await call('start', [map, mode, hero])) as { run?: string; seed?: number };
         return { run: String(d.run ?? ''), seed: Number(d.seed) || 0, ...fresh };
       } catch (e) {
         if (e instanceof ApiError) throw e;
@@ -416,18 +352,18 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     },
     resend,
     pending: () => readPending().length,
-    setMode: (mode) => state('twelve_set_mode', { p_mode: mode }),
-    setHero: (hero) => state('twelve_set_hero', { p_hero: hero }),
-    equip: (id) => state('twelve_equip', { p_item: Number(id) }),
-    unequip: (slot) => state('twelve_unequip', { p_slot: slot }),
-    lock: (id, on) => state('twelve_lock', { p_item: Number(id), p_on: on }),
-    claim: (list) => state('twelve_claim', { p_items: nums(list ?? []) }),
-    sell: (list) => state('twelve_sell', { p_items: nums(list) }),
-    scrap: (list) => state('twelve_scrap', { p_items: nums(list) }),
-    enhance: (id) => state('twelve_enhance', { p_item: Number(id) }),
-    buy: (what, n = 1) => state('twelve_buy', { p_what: what, p_n: n }),
+    setMode: (mode) => state('set_mode', [mode]),
+    setHero: (hero) => state('set_hero', [hero]),
+    equip: (id) => state('equip', [Number(id)]),
+    unequip: (slot) => state('unequip', [slot]),
+    lock: (id, on) => state('lock', [Number(id), on]),
+    claim: (list) => state('claim', [nums(list ?? [])]),
+    sell: (list) => state('sell', [nums(list)]),
+    scrap: (list) => state('scrap', [nums(list)]),
+    enhance: (id) => state('enhance', [Number(id)]),
+    buy: (what, n = 1) => state('buy', [what, n]),
     async towerStart(floor, hero) {
-      const d = (await call('twelve_tower_start', { p_floor: floor, p_hero: hero })) as { run?: string; seed?: number; base?: number };
+      const d = (await call('tower_start', [floor, hero])) as { run?: string; seed?: number; base?: number };
       if (!d?.run) throw new Error('no run');
       towerBase.clear();
       towerBase.set(String(d.run), Number(d.base) || 0);
@@ -438,7 +374,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
       // 통신 문제면 한 번 더 보내 본다 (서버는 같은 층을 두 번 받지 않는다: 이미 받았으면 'bad floor')
       for (let i = 0; i < 2; i++) {
         try {
-          const data = (await call('twelve_tower_floor', { p_run: run, p_floor: floor, p_time: Math.floor(time), p_potions: potions })) as { state: unknown; result: Partial<TowerFloorResult> };
+          const data = (await call('tower_floor', [run, floor, Math.floor(time), potions])) as { state: unknown; result: Partial<TowerFloorResult> };
           const res = data.result ?? {};
           return {
             profile: keep(normalize(data.state)),
@@ -458,7 +394,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
           if (i === 0 || e.message !== 'bad floor' || !before) throw e;
           let now: TwelveProfile;
           try {
-            now = normalize(await call('twelve_state'));
+            now = normalize(await call('state'));
           } catch {
             return null;
           }
@@ -494,7 +430,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     },
     async towerEnd(run, potions) {
       try {
-        const p = await state('twelve_tower_end', { p_run: run, p_potions: potions });
+        const p = await state('tower_end', [run, potions]);
         towerBase.delete(run);
         return p;
       } catch (e) {

@@ -283,7 +283,7 @@ describe('고양이 (테스트 모드: 구매를 흉내 낸다)', () => {
     expect(normalDone(await api.loadProfile())).toBe(true);
     expect(localCatOwned(store)).toBe(false);
     await expect(api.setHero('cat')).rejects.toThrow(ApiError);
-    await expect(api.start('1-1', 'normal', 'cat')).rejects.toThrow('hero locked');
+    await expect(api.start('1-1', 'normal', 'cat')).rejects.toThrow('locked character');
     buyLocalCat(store);
     expect(localCatOwned(store)).toBe(true);
     expect((await api.setHero('cat')).hero).toBe('cat');

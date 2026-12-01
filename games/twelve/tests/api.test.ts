@@ -2,27 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { EXP_PENALTY, GROWTH_TARGETS, MAX_LEVEL, expNeed, expPenaltyPct } from '../src/data/growth';
 import { mapLevel } from '../src/data/regions';
 import { LIMITS, emptyProfile, type RunReport } from '../src/game/progress';
-import { ApiError, createSupabaseApi, normalize, type RpcClient, type Store } from '../src/net/api';
+import { ApiError, createSupabaseApi, normalize, type Store } from '../src/net/api';
+import { fnFake as fake } from './helpers';
 
 const memStore = (): Store => {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
 };
-/** 서버 흉내: 부른 것을 적어 두고, 정해 둔 답을 준다 */
-function fake(answers: Record<string, (args?: Record<string, unknown>) => unknown>) {
-  const calls: [string, Record<string, unknown> | undefined][] = [];
-  const sb: RpcClient = {
-    rpc: async (fn, args) => {
-      calls.push([fn, args]);
-      try {
-        return { data: answers[fn]?.(args) ?? null, error: null };
-      } catch (e) {
-        return { data: null, error: { message: (e as Error).message } };
-      }
-    },
-  };
-  return { sb, calls };
-}
 const report = (over: Partial<RunReport> = {}): RunReport => ({ run: 'run-1', map: '1-1', mode: 'normal', hero: 'rat', time: 100.9, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]], ...over });
 /** 서버가 주는 기록 모양 (장비 id 는 글자) */
 const serverState = (over: Record<string, unknown> = {}) => ({ ...emptyProfile(), ...over });
@@ -52,9 +38,9 @@ describe('성장 곡선', () => {
 describe('서버 저장 (createSupabaseApi)', () => {
   it('내 상태 읽기 · 판 시작 · 판 끝', async () => {
     const { sb, calls } = fake({
-      twelve_state: () => serverState({ level: 7, coins: 120 }),
-      twelve_start: () => ({ run: 'run-1', seed: 4242 }),
-      twelve_finish: () => ({
+      state: () => serverState({ level: 7, coins: 120 }),
+      start: () => ({ run: 'run-1', seed: 4242 }),
+      finish: () => ({
         state: serverState({ level: 8 }),
         result: { exp: 50, coins: 30, ups: 1, level: 8, stars: 7, newStars: 7, first: true, joined: 'rabbit', siaCoin: true, items: [{ id: 9, base: 'r-n1-1', box: true }], stones: 3, potions: [[1, 0, 0], [0, 0, 0]], key: true, starItem: null },
       }),
@@ -62,23 +48,23 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const api = createSupabaseApi(sb, 'u1', memStore());
     expect((await api.loadProfile()).level).toBe(7);
     expect(await api.start('1-1', 'normal', 'rat')).toEqual({ run: 'run-1', seed: 4242 });
-    expect(calls[1]).toEqual(['twelve_start', { p_map: '1-1', p_mode: 'normal', p_hero: 'rat' }]);
+    expect(calls[1]).toEqual(['start', ['1-1', 'normal', 'rat']]);
     const out = await api.finish(report());
     // 화면은 잡은 수·시간·상자·쓰러진 횟수·쓴 물약만 보낸다 (경험치·엽전·드랍은 보내지 않는다)
-    expect(calls[2]).toEqual(['twelve_finish', { p_run: 'run-1', p_report: { time: 100, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]] } }]);
+    expect(calls[2]).toEqual(['finish', ['run-1', { time: 100, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]] }]]);
     expect(out!.profile.level).toBe(8);
     expect(out!.result).toMatchObject({ exp: 50, joined: 'rabbit', siaCoin: true, key: true, stones: 3, items: [{ id: '9', base: 'r-n1-1', plus: 0, lock: false, box: true }] });
   });
 
   it('서버가 거절하면 ApiError(까닭), 통신 실패면 기록되지 않는 판', async () => {
     const { sb } = fake({
-      twelve_start: (a) => {
-        throw new Error(a!.p_map === '1-2' ? 'map locked' : 'fetch failed');
+      start: (a) => {
+        throw new Error(a[0] === '1-2' ? 'map locked' : 'fetch failed');
       },
-      twelve_buy: () => {
-        throw new Error('P0001: not enough coins');
+      buy: () => {
+        throw new Error('not enough coins');
       },
-      twelve_equip: () => {
+      equip: () => {
         throw new Error('bad item');
       },
     });
@@ -96,12 +82,12 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const store = memStore();
     let down = true;
     const { sb, calls } = fake({
-      twelve_finish: (a) => {
+      finish: (a) => {
         if (down) throw new Error('fetch failed');
-        if (a!.p_run === 'run-2') throw new Error('already finished');
+        if (a[0] === 'run-2') throw new Error('already finished');
         return { state: serverState(), result: { exp: 1 } };
       },
-      twelve_start: () => ({ run: 'run-9', seed: 1 }),
+      start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
     expect(await api.finish(report())).toBeNull();
@@ -110,7 +96,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
     down = false;
     // 새 판을 시작하기 전에 먼저 보낸다
     await api.start('1-1', 'normal', 'rat');
-    expect(calls.filter((c) => c[0] === 'twelve_finish').length).toBe(4);
+    expect(calls.filter((c) => c[0] === 'finish').length).toBe(4);
     expect(store.getItem('siatwelve:pending:u1')).toBeNull();
     expect(await api.resend()).toBe(0);
   });
@@ -119,11 +105,11 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const store = memStore();
     let down = true;
     const { sb } = fake({
-      twelve_finish: () => {
+      finish: () => {
         if (down) throw new Error('fetch failed');
         return { state: serverState({ level: 9, maps: { normal: { '1-1': { stars: 3, clears: 1, best: 90 } }, hard: {} } }), result: { exp: 1 } };
       },
-      twelve_start: () => ({ run: 'run-9', seed: 1 }),
+      start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
     expect(await api.finish(report())).toBeNull();
@@ -140,12 +126,12 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const store = memStore();
     let down = true;
     const { sb, calls } = fake({
-      twelve_finish: () => {
+      finish: () => {
         // 지난번에 서버에는 들어갔지만 답만 못 받았다
         throw new Error(down ? 'fetch failed' : 'already finished');
       },
-      twelve_state: () => serverState({ level: 11 }),
-      twelve_start: () => ({ run: 'run-9', seed: 1 }),
+      state: () => serverState({ level: 11 }),
+      start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
     expect(await api.finish(report())).toBeNull();
@@ -153,11 +139,11 @@ describe('서버 저장 (createSupabaseApi)', () => {
     down = false;
     const st = await api.start('1-2', 'normal', 'rat');
     expect(api.pending()).toBe(0);
-    expect(calls.filter((c) => c[0] === 'twelve_state').length).toBe(1);
+    expect(calls.filter((c) => c[0] === 'state').length).toBe(1);
     expect(st.profile?.level).toBe(11);
     // 한 번 읽었으면 다음 시작에는 다시 읽지 않는다
     expect((await api.start('1-2', 'normal', 'rat')).profile).toBeUndefined();
-    expect(calls.filter((c) => c[0] === 'twelve_state').length).toBe(1);
+    expect(calls.filter((c) => c[0] === 'state').length).toBe(1);
   });
 
   it('resend 가 이미 받은 판을 만나고 화면의 기록 읽기가 실패했으면, 다음 시작에서 다시 읽어 돌려준다', async () => {
@@ -165,14 +151,14 @@ describe('서버 저장 (createSupabaseApi)', () => {
     let down = true;
     let stateDown = true;
     const { sb, calls } = fake({
-      twelve_finish: () => {
+      finish: () => {
         throw new Error(down ? 'fetch failed' : 'already finished');
       },
-      twelve_state: () => {
+      state: () => {
         if (stateDown) throw new Error('fetch failed');
         return serverState({ level: 13 });
       },
-      twelve_start: () => ({ run: 'run-9', seed: 1 }),
+      start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
     expect(await api.finish(report())).toBeNull();
@@ -187,7 +173,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const st = await api.start('1-2', 'normal', 'rat');
     expect(st.run).toBe('run-9');
     expect(st.profile?.level).toBe(13);
-    expect(calls.filter((c) => c[0] === 'twelve_state').length).toBe(2);
+    expect(calls.filter((c) => c[0] === 'state').length).toBe(2);
     // 한 번 읽었으면 다음 시작에는 다시 읽지 않는다
     expect((await api.start('1-2', 'normal', 'rat')).profile).toBeUndefined();
   });
@@ -196,7 +182,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
     const store = memStore();
     let down = true;
     const { sb } = fake({
-      twelve_finish: () => {
+      finish: () => {
         throw new Error(down ? 'fetch failed' : 'already finished');
       },
     });
@@ -209,7 +195,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
 
   it('최종보스맵 열쇠가 모자라면 need keys 로 거절한다', async () => {
     const { sb } = fake({
-      twelve_start: () => {
+      start: () => {
         throw new Error('need keys');
       },
     });
@@ -231,15 +217,15 @@ describe('서버 저장 (createSupabaseApi)', () => {
     await api.buy('potion:0:1', 5);
     await api.setHero('ox');
     expect(calls).toEqual([
-      ['twelve_sell', { p_items: [3, 4] }],
-      ['twelve_scrap', { p_items: [5] }],
-      ['twelve_enhance', { p_item: 6 }],
-      ['twelve_equip', { p_item: 7 }],
-      ['twelve_unequip', { p_slot: 'acc' }],
-      ['twelve_lock', { p_item: 8, p_on: true }],
-      ['twelve_claim', { p_items: [] }],
-      ['twelve_buy', { p_what: 'potion:0:1', p_n: 5 }],
-      ['twelve_set_hero', { p_hero: 'ox' }],
+      ['sell', [[3, 4]]],
+      ['scrap', [[5]]],
+      ['enhance', [6]],
+      ['equip', [7]],
+      ['unequip', ['acc']],
+      ['lock', [8, true]],
+      ['claim', [[]]],
+      ['buy', ['potion:0:1', 5]],
+      ['set_hero', ['ox']],
     ]);
   });
 

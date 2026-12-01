@@ -54,5 +54,7 @@ export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/twelve/' : './',
   define: { 'import.meta.env.VITE_ART_VER': JSON.stringify(artVersion(command)) },
   plugins: [siaWorldDev()],
+  // 규칙 · 데이터는 supabase/functions/_shared/twelve 에 있다 (서버 twelve-action 과 같이 쓴다) → 저장소 최상위까지 읽게 한다
+  server: { fs: { allow: [WORLD] } },
   build: { chunkSizeWarningLimit: 2000 },
 }));
