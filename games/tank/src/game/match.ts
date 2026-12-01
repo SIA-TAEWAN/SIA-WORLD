@@ -673,6 +673,8 @@ export class Match {
         build: (f, x, y, direct = null, boost = 1) => {
           // 진흙탄: 쌓기 전에 주변 탱크에 피해 (양털 방벽처럼 피해 0이면 쌓기만)
           if (w.damage > 0 && w.radius > 0 && !this.practice) {
+            // 피해가 보이도록 폭발 연출 (땅은 파지 않는다)
+            events.push({ f, type: 'explode', x, y, radius: w.radius, crater: 0, big: false });
             for (const o of this.tanks) {
               if (!o.alive) continue;
               const c = tankCenter(o);

@@ -470,7 +470,14 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
             break;
           }
           if (w.behavior === 'drill' && handler) {
+            // 적 바로 옆에 떨어지면 파고들지 않고 그 자리에서 한 번만 터진다 (거의 같은 자리에서 두 번 맞지 않게)
+            const near = nearEnemy(s.x, s.y, PROXIMITY);
+            if (near !== null) {
+              impact(s, s.x, s.y, null);
+              break;
+            }
             // 땅에 닿은 자리에서 먼저 터지고 파고든다
+            impacts.push({ x: s.x, y: s.y, target: null });
             handler.explode(f, s.x, s.y, null, hopScale(s), s.boost, w.hopScale ? hopScale(s) : 1);
             s.hopN++;
             s.drilling = true;

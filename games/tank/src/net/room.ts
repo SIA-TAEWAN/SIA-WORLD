@@ -166,6 +166,11 @@ export class RoomSession {
     if (this.joined) await this.ch.track(this.meta());
   }
 
+  /** 이 사람들 가운데 접속해 있고 판본이 need 보다 낮은(예전 탭) 사람의 이름. 접속 정보가 안 보이는 사람은 빼고 센다 */
+  olderNames(ids: readonly string[], need = CLIENT_VERSION): string[] {
+    return ids.filter((id) => id !== this.me.id && this.vers.has(id) && (this.vers.get(id) ?? 0) < need).map((id) => this.names.get(id) ?? '누군가');
+  }
+
   /** 이 사람들의 기기가 모두 need 판본 이상인가 (allAtLeast) */
   allAtLeast(ids: readonly string[], need: number): boolean {
     return allAtLeast(ids, this.vers, this.me.id, need);
