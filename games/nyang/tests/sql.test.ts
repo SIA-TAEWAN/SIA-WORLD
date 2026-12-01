@@ -224,6 +224,14 @@ describe('SIA WORLD 연결', () => {
     expect(deploy).toContain('games/nyang/package-lock.json');
     // 사이트로 복사는 scripts/assemble-site.sh 가 games/*/dist 를 찾아서 한다 → 화면 스모크 테스트 목록에 있는지 본다
     expect(readFileSync(new URL('../../../e2e/tests/games.ts', import.meta.url), 'utf8')).toContain("dir: 'nyang'");
+    // 137: 동작은 Edge Function nyang-action (규칙 한 벌) — 배포 단계에 있고, 읽기 · 저장 SQL 은 service_role 만
+    expect(deploy).toContain('deploy_fn nyang-action');
+    const m137 = readFileSync(new URL('../../../supabase/migrations/137_nyang_action.sql', import.meta.url), 'utf8');
+    for (const fn of ['nyang_load(uuid)', 'nyang_commit(uuid, bigint, bigint, jsonb, int, boolean)']) {
+      expect(m137).toContain(`revoke all on function public.${fn} from public, anon, authenticated;`);
+      expect(m137).toContain(`grant execute on function public.${fn} to service_role;`);
+    }
+    expect(m137).not.toMatch(/grant execute on function public\.nyang_(load|commit)[^;]*to authenticated/);
   });
   it('index.html PWA head 블록', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

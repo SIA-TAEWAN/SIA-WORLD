@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ATTIC_FURNITURE, BASE_FURNITURE, type ColorId, type PersonalityId, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, POT_START, PRESENT_FURNITURE, SEED_IDS, isPlantId, kstDay, loveAt, shelterKittens } from '../data/balance';
+import { ATTIC_FURNITURE, BASE_FURNITURE, type ColorId, type PersonalityId, CAT_NEED, CHURU_IDS, CONST, FURNITURE, MAX_CATS, PRESENT_FURNITURE, SEED_IDS, kstDay, loveAt, shelterKittens } from '../data/balance';
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, newState, payLocal, pet, photo, place, placeAttic, plant, play,
   playStart, seen, sell, treat, vase, visit, water, waterPot,
-  type AtticLayout, type Cat, type NyangState, type Photo, type Placed, type Pot, type Present, type Profile, type RoomLayout,
+  type AtticLayout, type NyangState, type Present, type RoomLayout,
 } from '../game/rules';
 import { PRAISE_PER_DAY, givePraise, homeOf, inboxOf, seenAfter, type Home, type HomeCat, type PraiseInbox, type PraiseRec } from '../game/visit';
 import { worldSupabase } from './world';
@@ -76,79 +76,8 @@ export interface NyangApi {
 
 // ---------- 서버 ----------
 
-const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
-const numOrNull = (v: unknown) => (v == null ? null : num(v));
-const strOrNull = (v: unknown) => (typeof v === 'string' ? v : null);
-function cleanPresent(v: unknown): Present | null {
-  const r = v as Record<string, unknown> | null;
-  if (!r || typeof r !== 'object') return null;
-  const kind = String(r.kind);
-  if (kind !== 'coin' && kind !== 'seed' && kind !== 'toy' && kind !== 'furniture') return null;
-  return { kind, id: String(r.id ?? ''), n: num(r.n, 1) };
-}
-function cleanItems(v: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
-  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, n] of Object.entries(v)) if (num(n) > 0) out[k] = num(n);
-  return out;
-}
-function cleanCat(raw: unknown): Cat {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  return {
-    slot: num(r.slot, 1), name: String(r.name ?? ''), color: String(r.color ?? 'white') as Cat['color'], pattern: typeof r.pattern === 'string' ? r.pattern : null,
-    personality: String(r.personality ?? 'calm') as Cat['personality'], adoptedAt: num(r.adoptedAt), calcAt: num(r.calcAt), fedAt: num(r.fedAt), fedAmount: num(r.fedAmount),
-    waterAt: num(r.waterAt), poopBase: num(r.poopBase), poopAt: num(r.poopAt), moodVal: num(r.moodVal), moodAt: num(r.moodAt), love: num(r.love),
-    sickAt: numOrNull(r.sickAt), cureAt: numOrNull(r.cureAt), wellAt: num(r.wellAt), petDay: num(r.petDay, -1), petLove: num(r.petLove), petAt: num(r.petAt),
-    playAt: num(r.playAt), playToy: strOrNull(r.playToy), playDay: num(r.playDay, -1), playLove: num(r.playLove), brushDay: num(r.brushDay, -1),
-    churuDay: num(r.churuDay, -1), churuN: num(r.churuN), presentAt: num(r.presentAt), present: cleanPresent(r.present),
-    seen: Array.isArray(r.seen) ? r.seen.map(String) : [],
-    treatDay: num(r.treatDay, -1), treatN: num(r.treatN), nipAt: num(r.nipAt),
-  };
-}
-function cleanPot(raw: unknown): Pot | null {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  if (!isPlantId(r.plant)) return null;
-  return { slot: num(r.slot, 1), plant: r.plant, plantedAt: num(r.plantedAt), grown: num(r.grown), waterAt: numOrNull(r.waterAt) };
-}
-function cleanLayout(v: unknown): RoomLayout {
-  const r = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const out: RoomLayout = {};
-  if (Array.isArray(r.items))
-    out.items = r.items
-      .map((x): Placed | null => (x && typeof x === 'object' ? { id: String((x as Placed).id ?? ''), x: num((x as Placed).x), y: num((x as Placed).y) } : null))
-      .filter((x): x is Placed => !!x);
-  for (const k of ['wall', 'floor', 'window', 'vase'] as const) if (typeof r[k] === 'string') out[k] = r[k] as string;
-  return out;
-}
-function cleanAttic(v: unknown): AtticLayout {
-  const l = cleanLayout(v);
-  return l.items ? { items: l.items } : {};
-}
-function cleanPhoto(raw: unknown): Photo {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const m = r.mate as Record<string, unknown> | null;
-  return {
-    id: num(r.id), slot: num(r.slot, 1), name: String(r.name ?? ''), color: String(r.color ?? 'white'), behavior: String(r.behavior ?? 'sit'), pose: String(r.pose ?? 'sit'),
-    face: num(r.face, 1) < 0 ? -1 : 1, mate: m && typeof m === 'object' ? { slot: num(m.slot), color: String(m.color ?? 'white'), pose: String(m.pose ?? 'sit') } : null, at: num(r.at),
-  };
-}
-export function cleanState(raw: unknown): NyangState {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const p = (r.profile ?? {}) as Record<string, unknown>;
-  const profile: Profile = {
-    coins: num(p.coins), seq: num(p.seq), visitAt: num(p.visitAt), bonusDay: num(p.bonusDay, -1), careDays: num(p.careDays), siaDay: num(p.siaDay, -1),
-    siaToday: num(p.siaToday), siaDue: num(p.siaDue), siaPaid: num(p.siaPaid), sia: num(p.sia),
-    items: cleanItems(p.items), furniture: Array.isArray(p.furniture) ? p.furniture.map(String) : [], pseq: num(p.pseq),
-    pots: num(p.pots, POT_START), buySeq: num(p.buySeq), layout: cleanLayout(p.layout), photoSeq: num(p.photoSeq),
-    attic: cleanAttic(p.attic),
-  };
-  const pots = (Array.isArray(r.pots) ? r.pots : []).map(cleanPot).filter((x): x is Pot => !!x);
-  const album = (Array.isArray(r.album) ? r.album : []).map(cleanPhoto);
-  const out: NyangState = { profile, cats: (Array.isArray(r.cats) ? r.cats : []).map(cleanCat), pots, album };
-  // 서버 시각 (화면이 늦게 온 옛 상태를 버리는 데 쓴다)
-  if (typeof r.now === 'number' || typeof r.now === 'string') out.now = num(r.now);
-  return out;
-}
-
+import { cleanCat, cleanLayout, cleanPresent, cleanState, num } from '../../../../supabase/functions/_shared/nyang/state-json.ts';
+export { cleanState };
 function cleanHome(raw: unknown): Home {
   const r = (raw ?? {}) as Record<string, unknown>;
   const l = cleanLayout(r.layout);
@@ -197,100 +126,127 @@ async function createSupabaseApi(): Promise<NyangApi> {
     if (st && typeof st.now === 'number') offset = st.now - (t0 + Date.now() / 1000) / 2;
     return data;
   }
+  /**
+   * 상태를 바꾸는 동작은 Edge Function nyang-action 이 규칙(_shared/nyang/rules.ts)을 서버 시각으로 돌린다 (137).
+   * 답은 예전 RPC 와 같은 모양 { state, ...결과 }. 규칙의 거절은 400 { error: '<글자>' } → ApiError(같은 글자).
+   */
+  async function act(action: string, args: unknown[] = []): Promise<Record<string, unknown>> {
+    const t0 = Date.now() / 1000;
+    let res;
+    try {
+      res = await sb.functions.invoke('nyang-action', { body: { action, args } });
+    } catch {
+      throw new Error('network');
+    }
+    if (res.error) {
+      const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+      const status = ctx?.status ?? 0;
+      if (status === 400 || status === 401) {
+        const j = (await ctx?.json?.().catch(() => null)) as { error?: unknown } | null;
+        const m = /^[a-z][a-z ]+$/.exec(typeof j?.error === 'string' ? j.error : '');
+        if (m) throw new ApiError(m[0]);
+      }
+      throw new Error('network');
+    }
+    const data = (res.data ?? {}) as Record<string, unknown>;
+    const st = data.state as Record<string, unknown> | undefined;
+    if (st && typeof st.now === 'number') offset = st.now - (t0 + Date.now() / 1000) / 2;
+    return data;
+  }
   const care = (d: Record<string, unknown>): CareOut => ({ state: cleanState(d.state), bonus: num(d.bonus), sia: d.sia === true });
   return {
     kind: 'supabase',
     now: () => Date.now() / 1000 + offset,
     async state(entry = false) {
-      const d = await rpc('nyang_state', { p_entry: entry });
+      const d = await act('state', [entry]);
       return { state: cleanState(d.state), away: num(d.away) };
     },
     async adopt(color, personality, name) {
-      const d = await rpc('nyang_adopt', { p_color: color, p_personality: personality, p_name: name });
+      const d = await act('adopt', [color, personality, name]);
       return { state: cleanState(d.state), slot: num(d.slot, 1) };
     },
-    feed: async (slot, food = 'basic') => care(await rpc('nyang_feed', { p_slot: slot, p_food: food })),
-    water: async (slot) => care(await rpc('nyang_water', { p_slot: slot })),
+    feed: async (slot, food = 'basic') => care(await act('feed', [slot, food])),
+    water: async (slot) => care(await act('water', [slot])),
     async clean(slot) {
-      const d = await rpc('nyang_clean', { p_slot: slot });
+      const d = await act('clean', [slot]);
       return { ...care(d), gift: num(d.gift), poops: num(d.poops) };
     },
     async pet(slot, spot) {
-      const d = await rpc('nyang_pet', { p_slot: slot, p_spot: spot });
+      const d = await act('pet', [slot, spot]);
       return { ...care(d), kind: d.kind === 'like' || d.kind === 'hate' ? d.kind : 'ok', love: num(d.love) };
     },
     async cure(slot, kind = 'blanket') {
-      const d = await rpc('nyang_cure', { p_slot: slot, p_kind: kind });
+      const d = await act('cure', [slot, kind]);
       return { state: cleanState(d.state) };
     },
     async playStart(slot, toy) {
-      const d = await rpc('nyang_play_start', { p_slot: slot, p_toy: toy });
+      const d = await act('play_start', [slot, toy]);
       return { state: cleanState(d.state) };
     },
     async play(slot, catches) {
-      const d = await rpc('nyang_play', { p_slot: slot, p_catches: Math.max(0, Math.floor(catches)) });
+      const d = await act('play', [slot, Math.max(0, Math.floor(catches))]);
       return { ...care(d), catches: num(d.catches), love: num(d.love), liked: d.liked === true };
     },
     async brush(slot) {
-      const d = await rpc('nyang_brush', { p_slot: slot });
+      const d = await act('brush', [slot]);
       return { ...care(d), fur: num(d.fur), love: num(d.love) };
     },
     async churu(slot, flavor) {
-      const d = await rpc('nyang_churu', { p_slot: slot, p_flavor: flavor });
+      const d = await act('churu', [slot, flavor]);
       return { ...care(d), love: num(d.love), liked: d.liked === true, cured: d.cured === true };
     },
     async gift(slot) {
-      const d = await rpc('nyang_gift', { p_slot: slot });
+      const d = await act('gift', [slot]);
       return { state: cleanState(d.state), present: cleanPresent(d.present) ?? { kind: 'coin', id: 'coin', n: 0 } };
     },
     async seen(slot, behavior) {
-      const d = await rpc('nyang_seen', { p_slot: slot, p_behavior: behavior });
+      const d = await act('seen', [slot, behavior]);
       return { state: cleanState(d.state), added: d.added === true };
     },
-    plant: async (pot, seed) => care(await rpc('nyang_plant', { p_pot: pot, p_seed: seed })),
-    waterPot: async (pot) => care(await rpc('nyang_water_pot', { p_pot: pot })),
+    plant: async (pot, seed) => care(await act('plant', [pot, seed])),
+    waterPot: async (pot) => care(await act('water_pot', [pot])),
     async harvest(pot) {
-      const d = await rpc('nyang_harvest', { p_pot: pot });
+      const d = await act('harvest', [pot]);
       return { ...care(d), plant: String(d.plant ?? '') };
     },
     async expandPots() {
-      const d = await rpc('nyang_expand_pots');
+      const d = await act('expand_pots', []);
       return { state: cleanState(d.state), price: num(d.price) };
     },
     async buy(item, n) {
-      const d = await rpc('nyang_buy', { p_item: item, p_n: n });
+      const d = await act('buy', [item, n]);
       return { state: cleanState(d.state) };
     },
     async sell(item, n) {
-      const d = await rpc('nyang_sell', { p_item: item, p_n: n });
+      const d = await act('sell', [item, n]);
       return { state: cleanState(d.state), coins: num(d.coins) };
     },
     async exchange(id) {
-      const d = await rpc('nyang_exchange', { p_id: id });
+      const d = await act('exchange', [id]);
       return { state: cleanState(d.state) };
     },
     async treat(slot, kind) {
-      const d = await rpc('nyang_treat', { p_slot: slot, p_kind: kind });
+      const d = await act('treat', [slot, kind]);
       return { ...care(d), love: num(d.love) };
     },
     async place(layout) {
-      const d = await rpc('nyang_place', { p_layout: layout });
+      const d = await act('place', [layout]);
       return { state: cleanState(d.state) };
     },
     async placeAttic(layout) {
-      const d = await rpc('nyang_place_attic', { p_layout: layout });
+      const d = await act('place_attic', [layout]);
       return { state: cleanState(d.state) };
     },
     async vase(flower) {
-      const d = await rpc('nyang_vase', { p_flower: flower });
+      const d = await act('vase', [flower]);
       return { state: cleanState(d.state) };
     },
     async photo(slot, behavior, pose, face, mate, matePose) {
-      const d = await rpc('nyang_photo', { p_slot: slot, p_behavior: behavior, p_pose: pose, p_face: face, p_mate: mate, p_mate_pose: matePose });
+      const d = await act('photo', [slot, behavior, pose, face, mate, matePose]);
       return { state: cleanState(d.state), id: num(d.id), added: d.added === true };
     },
     async deletePhoto(id) {
-      const d = await rpc('nyang_photo_delete', { p_id: id });
+      const d = await act('photo_delete', [id]);
       return { state: cleanState(d.state) };
     },
     visit: async (userId) => cleanHome(await rpc('nyang_visit', { p_user: userId })),
