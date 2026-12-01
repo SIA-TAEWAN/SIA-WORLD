@@ -4,7 +4,7 @@
 import { COLOR, CONST, NAME_IDEAS, NAME_RE, PERSONALITY, SPOT_NAME, kstDay, shelterKittens, type ColorId, type PersonalityId } from '../data/balance';
 import { errorText, type NyangApi } from '../net/api';
 import type { NyangState } from '../game/rules';
-import { catArt } from './catart';
+import { artUrl, catArt } from './catart';
 import { buzz, esc, sfx, toast } from './common';
 
 /** more: 이미 함께 사는 고양이 수 (5단계 추가 입양 — 돌아가기 단추가 생긴다) */
@@ -28,7 +28,7 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
     </section>`;
   root.querySelector('#adoptBack')?.addEventListener('click', () => opts.cancel?.());
   root.querySelectorAll<HTMLImageElement>('.kitten img').forEach((im) => {
-    void catArt(im.dataset.color as ColorId, 'sit').then((u) => (im.src = u), () => undefined);
+    void catArt(im.dataset.color as ColorId, 'sit').then((u) => (im.src = u), () => (im.src = artUrl('art/cat/sit.png')));
   });
   const info = root.querySelector<HTMLElement>('#adoptInfo')!;
   const ideas = [...NAME_IDEAS].sort(() => Math.random() - 0.5);

@@ -90,6 +90,8 @@ export class CatActor {
   sick = false;
   /** 바닥 → 화면 좌표 (방 크기가 바뀌면 다시 받는다) */
   floor = { left: 0, top: 0, width: 300, height: 300, scale: 0.5 };
+  /** 그림 불러오기 실패 횟수 (자세 · 색 열쇠마다 — 다시 시도는 세 번까지) */
+  private artFails = new Map<string, number>();
   shake = 0;
 
   constructor(parent: HTMLElement, color: ColorId, pattern: string | null, pos: Spot2) {
@@ -307,8 +309,12 @@ export class CatActor {
         (url) => {
           if (this.shown === key) this.img.src = url;
         },
-        // 그림을 못 불러왔으면 (페이지를 옮기는 중 · 잠깐 끊긴 통신) 2초 뒤 다시 — 처리 안 된 오류로 남기지 않는다
-        () => setTimeout(() => this.shown === key && (this.shown = ''), 2000),
+        // 그림을 못 불러왔으면 (페이지를 옮기는 중 · 잠깐 끊긴 통신) 2초 뒤 다시, 세 번까지 — 처리 안 된 오류로 남기지 않는다
+        () => {
+          const n = (this.artFails.get(key) ?? 0) + 1;
+          this.artFails.set(key, n);
+          if (n <= 3) setTimeout(() => this.shown === key && (this.shown = ''), 2000 * n);
+        },
       );
       this.img.style.width = `${meta.w}px`;
       this.img.style.height = `${meta.h}px`;

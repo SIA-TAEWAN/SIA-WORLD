@@ -76,7 +76,9 @@ async function liftTo(v: CatView, to: number, ms: number) {
 // ---------- 가구 · 자리 예약 (mind.ts Claims): 가구 하나 · 잠자리 하나 · 창가 · 무릎 자리에 한 번에 한 마리 ----------
 const claimSets = new WeakMap<RoomCtx, Claims<CatView>>();
 /** 예약 열쇠가 가리키는 자리 (가구는 발 자리, 그 밖은 정해진 자리) */
-const KEY_SPOT: Record<string, Spot2> = { window: { x: 0.5, y: 0.03 }, rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
+/** 창 가운데 아래 바닥 x — room.ts 가 창을 방 너비 0.45 에 두고 바닥은 0.06 ~ 0.94 라 (0.45 − 0.06) / 0.88 */
+const WINDOW_X = (0.45 - 0.06) / 0.88;
+const KEY_SPOT: Record<string, Spot2> = { window: { x: WINDOW_X, y: 0.03 }, rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
 export function claimsOf(ctx: RoomCtx): Claims<CatView> {
   let c = claimSets.get(ctx);
   if (!c) {
@@ -337,8 +339,9 @@ function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side:
  * (예전엔 늘 x 0.5 로 가서, 거기 가구가 있으면 길 찾기가 밀어낸 엉뚱한 자리에서 "짹짹…?" 했다)
  */
 function windowSpot(ctx: RoomCtx): Spot2 | null {
-  for (const x of [0.5, 0.42, 0.58, 0.34, 0.66]) {
-    const p = { x, y: 0.03 };
+  // 창 너비(방 너비 최대 0.36 = 바닥 ±0.2) 안에서만, 가운데부터 양옆으로
+  for (const dx of [0, -0.08, 0.08, -0.15, 0.15]) {
+    const p = { x: WINDOW_X + dx, y: 0.03 };
     if (ctx.freeFloor(p)) return p;
   }
   return null;
@@ -396,12 +399,15 @@ const PICKS: Pick[] = [
     ok: (ctx, v) => freeFor(ctx, v, 'window') && !!windowSpot(ctx),
     run: (ctx, v) => {
       claim(ctx, v, 'window');
-      ctx.walkTo(v, windowSpot(ctx) ?? { x: 0.5, y: 0.03 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: 1 });
+      const at = windowSpot(ctx) ?? KEY_SPOT.window;
+      // 창 가운데 쪽을 본다 (창 오른쪽에 앉으면 왼쪽을 보고)
+      const face = at.x > WINDOW_X + 0.01 ? -1 : 1;
+      ctx.walkTo(v, at, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face });
       onArrive(v, () => {
         begin(ctx, v, 'window');
         ctx.room.classList.add('birds');
         setTimeout(() => v.actor.say('짹짹…?', 1800), 700);
-        setTimeout(() => (v.actor.facing = -1), 2600);
+        setTimeout(() => (v.actor.facing = -face as 1 | -1), 2600);
         setTimeout(() => ctx.room.classList.remove('birds'), 6000);
       });
     },
