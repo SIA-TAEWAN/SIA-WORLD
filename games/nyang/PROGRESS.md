@@ -225,3 +225,11 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - **좌우 뒤집기**: 꾸미기에서 놓인 가구를 누르면(새로 놓은 가구는 저절로) 위에 ↔ 단추 → 배치 항목 `flip: true`. 서버 `_nyang_place_items`(136)는 불리언만 받고(아니면 'bad layout' — 모양 확인과 같은 때) true 일 때만 남긴다 = rules `checkItems`. 화면은 그림만 거울(`.mirror .pic>*` — `.pic` 의 흔들기 애니메이션과 따로), 책상 컵 · 숨숨집 눈 자리도 거울. 고양이 자리는 `behavior.ts` 가 거울로: 잠자리 `BED` cx · pair, 흔들의자는 바라보는 쪽(`face`)도, 캣타워 발판 x, 숨숨집 입구, 책상(컵 쪽에 앉아 툭), 스크래처(공 반대쪽) · 꽃병 · 화분대(낮은 계단 쪽) · 어항(왼쪽)은 뒤집으면 반대쪽 — 그쪽이 방 끝이면 다시 반대쪽(`sideOf`). 겹침 검사도 뒤집힌 윤곽으로. 십이지 선반은 인형 순서가 거꾸로 되어 ↔ 를 내지 않는다(`NO_FLIP`). 구경 화면(home-visit)도 같은 `Furnishing` 이라 뒤집혀 보인다 (로컬 이웃 '달빛냥이' 의 책상 · 숨숨집이 뒤집힘).
 - PGlite: 무작위 배치에 flip(true/false/없음/'yes'/null/1) · 확실한 배치에 flip · 불리언 아닌 flip 거절 4단계를 더해 **1816단계 · 확인 4519개 모두 통과**.
 - 남긴 것: 화장실 · 밥그릇 그림과 가구 그림의 겹침은 보지 않는다 (예: 캣타워 6~7열 0줄은 화장실 그림 옆에 조금 겹친다).
+
+## 규칙 한 벌로 — Edge Function nyang-action (2026-12-01, 137)
+
+- 규칙 `rules.ts` · 수치 `balance.ts` 를 `supabase/functions/_shared/nyang/` 로 옮김 (`src/game/rules.ts` · `src/data/balance.ts` 는 다시 내보내기만). 서버 JSON → 상태 변환 `cleanState` 도 `_shared/nyang/state-json.ts` 로 (화면 · 함수가 같이 씀).
+- 상태를 바꾸는 26개 동작은 이제 Edge Function `nyang-action`: `nyang_load` → `runAction`(`_shared/nyang/action.ts`, 서버 시각) → `nyang_commit`(version 낙관적 잠금, 'conflict' 면 다시). SQL 에 남은 것은 시아코인 쓰기 · 주기, 랭킹 `love_at`, 관리자 1만 맞추기, 이웃 구경 · 칭찬 · 랭킹 뷰.
+- 고친 버그: 화면의 서버 상태 풀기(`cleanLayout`)가 가구 `flip` 을 버리고 있었다 → 다시 들어오면 뒤집은 가구가 원래 방향으로 보였다. 이제 `flip: true` 를 남긴다 (`tests/action.test.ts` 가 JSON 왕복으로 확인).
+- PGlite: `scripts/pg-action-check.ts` (새 길) **1816단계 · 확인 4494개 모두 통과** (화분 · 앨범까지 비교, 권한 · 낡은 version → conflict · 예전 RPC 도 version 올림 · 관리자 1만 · 시아코인 받은/쓴 기록). 예전 RPC `pg-check.mjs` 도 137 위에서 1816단계 모두 통과. PGlite 는 0.5.x (0.3.x 에는 pgcrypto 묶음이 없다).
+- 남은 것: 예전 RPC(nyang_feed …)는 137 전에 열린 탭을 위해 남겨 둠 → 며칠 뒤 마이그레이션으로 지우고 `tests/sql.test.ts` 의 규칙 대조 · `pg-check.mjs` 도 정리.

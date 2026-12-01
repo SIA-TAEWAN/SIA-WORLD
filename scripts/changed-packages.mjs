@@ -64,7 +64,13 @@ for (const f of files) {
     if (rest[0] === '_shared' && rest.length > 2) key = `_shared/${rest[1]}/`;
     // _shared 바로 아래 파일(rng.ts · 맞고·카지노 엔진)은 게임별 규칙도 안에서 가져다 쓸 수 있어 _shared 를 쓰는 패키지 전부
     else if (rest[0] === '_shared') { key = '_shared/'; pick.add('games'); }
-    else { key = `${rest[0]}/`; pick.add('games'); }
+    else {
+      key = `${rest[0]}/`;
+      // <게임>-finish · <게임>-action 폴더는 그 게임 패키지 (nyang-action → games/nyang), 그 밖(game-action · game-timeout)은 맞고·카지노
+      const g = rest[0].match(/^([a-z]+)-(finish|action)$/)?.[1];
+      if (g && g !== 'game' && fs.existsSync(`games/${g}/package.json`)) pick.add(`games/${g}`);
+      else pick.add('games');
+    }
     for (const p of pkgs) if (textOf(p).includes(key)) pick.add(p);
   }
 }
