@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>시아상자 판 미리 보기</title>
+    <link rel="stylesheet" href="../../../shared/theme.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+    <style>
+      body{margin:0;background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:15px/1.4 var(--font, 'Jua', sans-serif)}
+      header{padding:14px 16px 4px;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
+      header h1{margin:0;font-size:28px}
+      header p{margin:4px 0 0;font-size:15px}
+      h2{margin:18px 16px 6px;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:22px}
+      .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;padding:0 16px}
+      .card{background:var(--panel);border:3px solid var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);padding:8px;cursor:pointer}
+      .card.play{background:var(--panel-strong)}
+      .card b{font-size:18px}
+      .card small{display:block;color:var(--ink-soft)}
+      canvas{display:block;margin:6px auto 4px;background:var(--pang-board);border-radius:10px}
+      footer{padding:20px 16px 40px;color:var(--ink-soft)}
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>시아상자 판 미리 보기</h1>
+      <p id="sum"></p>
+      <p>판을 누르면 풀이기의 최소 걸음 해답을 움직여 보여 줘요 (다시 누르면 멈춤).</p>
+    </header>
+    <main id="list"></main>
+    <footer>npm run levels -- &lt;개수&gt; 로 판을 뒤에 덧붙이고, npm run solve 로 숫자를 다시 확인해요.</footer>
+    <script type="module" src="./levels-preview.ts"></script>
+  </body>
+</html>
