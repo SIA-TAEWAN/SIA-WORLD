@@ -532,10 +532,12 @@ function renderRoom(id: string) {
     const readyN = others.filter((p) => p.ready).length;
     startBtn.classList.toggle('ready-on', !iAmHost && !!mineP.ready);
     if (iAmHost) {
-      const can = ok && allReady(room);
+      // 예전 탭(무기 규칙이 다른 판본)이 있으면 판이 기기마다 다르게 계산되므로 시작을 막는다
+      const older = roomSess?.olderNames(room.players.map((p) => p.id)) ?? [];
+      const can = ok && allReady(room) && !older.length;
       startBtn.disabled = !can;
       startBtn.textContent =
-        room.players.length < 2 ? '친구를 기다리는 중… (2명부터 시작)' : !ok ? '한 팀에 모두 몰려 있어요' : can ? '게임 시작 ▶' : `모두 레디하면 시작할 수 있어요 (${readyN}/${others.length})`;
+        room.players.length < 2 ? '친구를 기다리는 중… (2명부터 시작)' : !ok ? '한 팀에 모두 몰려 있어요' : older.length ? `${older.join(', ')}님이 새로고침해야 시작할 수 있어요` : can ? '게임 시작 ▶' : `모두 레디하면 시작할 수 있어요 (${readyN}/${others.length})`;
     } else {
       startBtn.disabled = false;
       startBtn.textContent = mineP.ready ? `레디 완료! 방장을 기다리는 중 (${readyN}/${others.length}) · 취소` : '레디!';

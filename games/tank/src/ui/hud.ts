@@ -386,8 +386,9 @@ export class Hud {
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const W = 84;
     const cx = W / 2;
-    const cy = W / 2 + 14;
-    const r = 34;
+    // 판(호)과 바늘이 캔버스 가장자리에 닿지 않게 여백을 둔다 (작은 화면에서 칸 테두리를 넘어 보였다)
+    const cy = W / 2 + 12;
+    const r = 30;
     c.clearRect(0, 0, W, W);
     const f = t.facing;
     const toRad = (a: number) => (f > 0 ? -a : -(180 - a)) * (Math.PI / 180);
@@ -407,7 +408,7 @@ export class Hud {
     c.lineWidth = 3;
     c.beginPath();
     c.moveTo(cx, cy);
-    c.lineTo(cx + Math.cos(a) * (r + 6), cy + Math.sin(a) * (r + 6));
+    c.lineTo(cx + Math.cos(a) * (r + 4), cy + Math.sin(a) * (r + 4));
     c.stroke();
     c.fillStyle = '#2a1a10';
     c.beginPath();
