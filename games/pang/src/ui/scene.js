@@ -119,6 +119,89 @@ function paintBg(x, ch, W, H, gy) {
         x.fillStyle = '#2E2550'; x.beginPath(); x.arc(cx, base, w * 0.08, Math.PI, 0); x.fill(); }
       x.fillStyle = '#5A4E8A'; x.fillRect(0, gy, W, H - gy);
       break;
+    // ---------- 시즌2 (11~20장) ----------
+    case 10: // 열매 정원
+      sky(x, W, H, '#CDEBFF', '#FFF3D6');
+      hills(x, W, H, gy - H * 0.2, H * 0.14, '#B9DD8C', 4, 1.2);
+      for (let i = 0; i < 6; i++) {
+        const X = (i + 0.4 + rnd() * 0.3) / 6 * W, h = H * (0.45 + rnd() * 0.15);
+        roundTree(x, X, gy - H * 0.03, h, '#7A4E2C', i % 2 ? '#79B94E' : '#6AAE45', '#9BD06E');
+        x.fillStyle = '#A0622D'; for (let k = 0; k < 4; k++) { x.beginPath(); x.ellipse(X + (rnd() - 0.5) * h * 0.45, gy - H * 0.03 - h * (0.5 + rnd() * 0.3), 2.6, 3.4, 0, 0, PI2); x.fill(); }
+      }
+      x.fillStyle = '#8CC36A'; x.fillRect(0, gy, W, H - gy);
+      x.fillStyle = '#7A4E2C'; for (let i = 0; i < 12; i++) { x.beginPath(); x.ellipse(rnd() * W, gy + 4 + rnd() * (H - gy - 6), 2.5, 3.2, 0, 0, PI2); x.fill(); }
+      break;
+    case 11: // 자물쇠 협곡
+      sky(x, W, H, '#FFD9A8', '#FFF0DA');
+      peaks(x, W, H, gy, H * 0.6, '#C9774A', null, 111, 4);
+      peaks(x, W, H, gy, H * 0.38, '#A85E38', null, 112, 6);
+      x.fillStyle = '#D98F5C'; x.fillRect(0, gy, W, H - gy);
+      for (let i = 0; i < 5; i++) { const X = rnd() * W, s = H * 0.05; x.fillStyle = '#E8B84A'; x.fillRect(X - s * 0.5, gy - s * 0.9, s, s * 0.8); x.strokeStyle = '#8A5A2A'; x.lineWidth = 2; x.beginPath(); x.arc(X, gy - s * 0.9, s * 0.32, Math.PI, 0); x.stroke(); }
+      break;
+    case 12: // 안개 늪
+      sky(x, W, H, '#3E4A5E', '#7E8C88');
+      for (let i = 0; i < 7; i++) { const X = rnd() * W, h = H * (0.35 + rnd() * 0.3); x.fillStyle = '#2E3A36'; x.fillRect(X - 3, gy - h, 6, h); x.beginPath(); x.ellipse(X, gy - h, h * 0.22, h * 0.12, 0, 0, PI2); x.fill(); }
+      x.fillStyle = '#4C5E52'; x.fillRect(0, gy, W, H - gy);
+      x.fillStyle = '#5F7E86'; x.beginPath(); x.ellipse(W * 0.45, gy + (H - gy) * 0.5, W * 0.38, (H - gy) * 0.36, 0, 0, PI2); x.fill();
+      for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(190,170,230,0.22)'; x.beginPath(); x.ellipse(rnd() * W, gy - rnd() * H * 0.3, W * 0.18, H * 0.05, 0, 0, PI2); x.fill(); }
+      for (let i = 0; i < 12; i++) { const X = rnd() * W; x.strokeStyle = '#3C5A3A'; x.lineWidth = 2; x.beginPath(); x.moveTo(X, gy + 6); x.lineTo(X + 3, gy - H * 0.12); x.stroke(); }
+      break;
+    case 13: // 빛의 화원
+      sky(x, W, H, '#FFF6D2', '#FFE7B0');
+      x.fillStyle = 'rgba(255,255,255,0.4)'; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(W * 0.3, -10); x.lineTo(W * (i / 4) - 20, gy); x.lineTo(W * (i / 4) + 20, gy); x.closePath(); x.fill(); }
+      hills(x, W, H, gy - H * 0.12, H * 0.1, '#BFE08E', 7, 1);
+      x.fillStyle = '#A9D47A'; x.fillRect(0, gy, W, H - gy);
+      for (let i = 0; i < 40; i++) { x.fillStyle = ['#FFE14D', '#FFFFFF', '#FFB3C8', '#FFF4A8'][i % 4]; x.beginPath(); x.arc(rnd() * W, gy - 2 + rnd() * (H - gy), 2.6, 0, PI2); x.fill(); }
+      break;
+    case 14: // 시계탑
+      sky(x, W, H, '#6A5A9A', '#F2B48A');
+      hills(x, W, H, gy - H * 0.08, H * 0.08, '#5A4A6E', 2, 1.4);
+      { const cx = W * 0.72, w = Math.max(30, H * 0.22), h = H * 0.62;
+        x.fillStyle = '#4A3E5E'; x.fillRect(cx - w / 2, gy - h, w, h);
+        x.beginPath(); x.moveTo(cx - w * 0.65, gy - h); x.lineTo(cx, gy - h - w * 0.9); x.lineTo(cx + w * 0.65, gy - h); x.closePath(); x.fill();
+        x.fillStyle = '#FFF2C8'; x.beginPath(); x.arc(cx, gy - h * 0.72, w * 0.32, 0, PI2); x.fill();
+        x.strokeStyle = '#4A3E5E'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(cx, gy - h * 0.72); x.lineTo(cx, gy - h * 0.72 - w * 0.24); x.moveTo(cx, gy - h * 0.72); x.lineTo(cx + w * 0.17, gy - h * 0.72); x.stroke(); }
+      x.fillStyle = '#5E4E70'; x.fillRect(0, gy, W, H - gy);
+      break;
+    case 15: // 정령 문
+      sky(x, W, H, '#1E2A5E', '#4A5AA8');
+      for (let i = 0; i < 30; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.3 + rnd() * 0.6) + ')'; x.fillRect(rnd() * W, rnd() * H * 0.6, 1.5, 1.5); }
+      for (let i = 0; i < 3; i++) { const X = (i + 0.5) / 3 * W, r = H * 0.2; x.lineWidth = 6; x.strokeStyle = ['#8FE3FF', '#C9A4FF', '#FFB3E0'][i]; x.beginPath(); x.ellipse(X, gy - r * 1.05, r * 0.6, r, 0, 0, PI2); x.stroke(); x.fillStyle = 'rgba(160,200,255,0.18)'; x.fill(); }
+      x.fillStyle = '#3A4680'; x.fillRect(0, gy, W, H - gy);
+      break;
+    case 16: // 수정 동굴
+      sky(x, W, H, '#1E2440', '#3A3F6A');
+      for (let i = 0; i < 12; i++) { const X = rnd() * W, h = H * (0.08 + rnd() * 0.16), w = 6 + rnd() * 8; x.fillStyle = '#2A2F52'; x.beginPath(); x.moveTo(X - w, 0); x.lineTo(X, h); x.lineTo(X + w, 0); x.closePath(); x.fill(); }
+      x.fillStyle = '#3C3866'; x.fillRect(0, gy, W, H - gy);
+      for (let i = 0; i < 9; i++) { const X = rnd() * W, h = H * (0.1 + rnd() * 0.16); x.fillStyle = ['#8FE3FF', '#C9A4FF', '#9BF0D0'][i % 3]; x.beginPath(); x.moveTo(X - 7, gy + 2); x.lineTo(X - 1, gy - h); x.lineTo(X + 7, gy + 2); x.closePath(); x.fill(); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(X - 2, gy - h * 0.7, 2, h * 0.5); }
+      break;
+    case 17: // 꿈의 바다
+      sky(x, W, H, '#BFD8FF', '#FFD6E8');
+      for (let i = 0; i < 4; i++) cloud(x, rnd() * W, H * (0.15 + rnd() * 0.2), H * 0.07, 'rgba(255,255,255,0.8)');
+      x.fillStyle = '#7FB8E8'; x.fillRect(0, gy - H * 0.12, W, H);
+      x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 2;
+      for (let row = 0; row < 3; row++) { x.beginPath(); for (let X = 0; X <= W; X += 12) x.lineTo(X, gy - H * 0.1 + row * H * 0.06 + Math.sin(X * 0.08 + row) * 3); x.stroke(); }
+      x.fillStyle = '#F2DDB0'; x.fillRect(0, gy + 4, W, H - gy);
+      break;
+    case 18: // 하늘 섬
+      sky(x, W, H, '#7EC4FF', '#E2F4FF');
+      for (let i = 0; i < 4; i++) {
+        const X = (i + 0.5) / 4 * W + (rnd() - 0.5) * 30, Y = H * (0.2 + rnd() * 0.25), w = W * 0.1 + rnd() * 20;
+        x.fillStyle = '#8FCB6A'; x.beginPath(); x.ellipse(X, Y, w, 7, 0, 0, PI2); x.fill();
+        x.fillStyle = '#A9805A'; x.beginPath(); x.moveTo(X - w, Y); x.lineTo(X, Y + w * 0.7); x.lineTo(X + w, Y); x.closePath(); x.fill();
+      }
+      for (let i = 0; i < 9; i++) cloud(x, (i / 8) * W, gy + H * 0.04, H * 0.1, '#FFFFFF');
+      x.fillStyle = '#FFFFFF'; x.fillRect(0, gy + H * 0.04, W, H);
+      break;
+    case 19: // 정령왕의 꿈
+      sky(x, W, H, '#3A2A7A', '#FFB8D8');
+      for (let i = 0; i < 35; i++) { x.fillStyle = 'rgba(255,255,255,' + (0.4 + rnd() * 0.5) + ')'; x.fillRect(rnd() * W, rnd() * H * 0.5, 1.5, 1.5); }
+      for (let i = 0; i < 7; i++) cloud(x, (i / 6) * W, gy - H * 0.04, H * 0.09, 'rgba(255,220,240,0.95)');
+      { const cx = W * 0.5, base = gy - H * 0.1, w = Math.min(W * 0.4, H * 1.1), hh = H * 0.34;
+        x.fillStyle = '#F6E8FF'; x.fillRect(cx - w / 2, base - hh, w, hh);
+        for (const [dx, th] of [[-0.5, 1.4], [0, 1.8], [0.5, 1.4]]) { const tx = cx + dx * w, tw = w * 0.13; x.fillRect(tx - tw / 2, base - hh * th, tw, hh * th); x.fillStyle = '#C9A4FF'; x.beginPath(); x.moveTo(tx - tw * 0.7, base - hh * th); x.lineTo(tx, base - hh * th - tw * 1.4); x.lineTo(tx + tw * 0.7, base - hh * th); x.closePath(); x.fill(); x.fillStyle = '#F6E8FF'; } }
+      x.fillStyle = '#E7C6F0'; x.fillRect(0, gy, W, H - gy);
+      break;
   }
 }
 
@@ -214,6 +297,10 @@ function create(canvas, PS) {
     if (ch === 7 && R() < 0.08) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });
     if (ch === 3 && R() < 0.01) st.ambient.push({ x: -60, y: st.H * (0.15 + R() * 0.3), vx: 0.3 + R() * 0.3, vy: 0, z: st.H * 0.07, l: 1, kind: 'cloud' });
     if (ch === 6 && R() < 0.003) { st.flash = 0.25; st.fx.push({ type: 'bolt', x: R() * st.W, y: gy() - st.H * 0.3, t: 0, dur: 0.25, far: true }); }
+    if ((ch === 10 || ch === 13) && R() < 0.03) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.2 + R() * 0.3, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: ch === 10 ? '150,200,90' : '255,230,120', kind: 'leaf', rot: R() * 6 });
+    if (ch === 12 && R() < 0.01) st.ambient.push({ x: -60, y: gy() - st.H * (0.05 + R() * 0.25), vx: 0.2 + R() * 0.2, vy: 0, z: st.H * 0.06, l: 1, kind: 'cloud' });
+    if ((ch === 15 || ch === 16 || ch === 19) && R() < 0.07) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: ch === 16 ? '170,230,255' : '255,240,255', kind: 'twinkle' });
+    if ((ch === 17 || ch === 18) && R() < 0.008) st.ambient.push({ x: -60, y: st.H * (0.1 + R() * 0.25), vx: 0.25 + R() * 0.3, vy: 0, z: st.H * 0.07, l: 1, kind: 'cloud' });
     if (ch === 9 && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: '255,180,210', kind: 'petal', rot: R() * 6 });
     for (const p of st.ambient) {
       p.x += p.vx * k; p.y += p.vy * k;

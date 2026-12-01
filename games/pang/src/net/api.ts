@@ -9,6 +9,7 @@ import { worldSupabase } from './world';
  *   pang_start(p_stage) → { run, lives, nextLife }                 ('locked stage' · 'bad stage' · 'no lives')
  *   pang_finish(p_run, p_won, p_score, p_swaps) → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack }   ('bad run' · 'too fast' · 'bad score')
  *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
+ * 시즌2(144_pang_season2.sql): 101~200판, 100판을 깨야 101판이 열린다 (판은 차례대로).
  * 목숨(113_pang_lives.sql): 최대 5개, 판 시작마다 1개, 처음 깬 스테이지면 1개 돌려받음, 20분마다 1개 참. 관리자는 줄지 않고 모든 판이 열린다.
  * 별은 서버가 점수와 스테이지 별 기준(_pang_stage_stars = src/data/levels.json 의 stars)으로 다시 계산한다.
  * 테스트 모드(?local=1)는 같은 규칙으로 이 기기에만 (createLocalApi).
@@ -65,6 +66,8 @@ export function starsFor(stage: number, won: boolean, score: number): number {
 export const LIMITS = { maxScore: 3_000_000, secPerSwap: 0.35, extraSwaps: 40 };
 /** 목숨 (113_pang_lives.sql 의 _pang_lives_const 와 같이 고친다 — tests/sql.test.ts) */
 export const LIVES = { max: 5, regenSec: 1200 };
+/** 마지막 판 (144_pang_season2.sql 의 _pang_last — tests/sql.test.ts). 1~100 시즌1 · 101~200 시즌2 */
+export const LAST_STAGE = 200;
 
 /** 시간이 지나 찬 목숨 (서버 _pang_refill 과 같다). at = 다음 목숨이 차기 시작한 때(ms, 다 찼으면 null) */
 export function refill(lives: number, at: number | null, now: number): { lives: number; at: number | null; next: number } {
@@ -131,7 +134,7 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
       /* 저장하지 못해도 게임은 계속 */
     }
   };
-  const open = (r: LocalRow) => { let n = 1; while (n <= 100 && r.stars[n]) n++; return n; };
+  const open = (r: LocalRow) => { let n = 1; while (n <= LAST_STAGE && r.stars[n]) n++; return n; };
   const fill = (r: LocalRow) => { const f = refill(r.lives, r.livesAt, now()); r.lives = f.lives; r.livesAt = f.at; return f.next; };
   if (coins != null) { const r = read(); r.siaCoins = coins; write(r); }
   const themeInfo = (r: LocalRow): ThemeInfo => ({ owned: [...(r.owned ?? [])], current: r.theme ?? 'basic', price: THEME_PRICE, siaCoins: r.siaCoins });
@@ -163,7 +166,7 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
     },
     async start(stage) {
       const r = read();
-      if (!(Number.isInteger(stage) && stage >= 1 && stage <= 100)) throw new ApiError('bad stage');
+      if (!(Number.isInteger(stage) && stage >= 1 && stage <= LAST_STAGE)) throw new ApiError('bad stage');
       const all = admin || (typeof location !== 'undefined' && /[?&]all=1\b/.test(location.search));
       if (!all && stage > open(r)) throw new ApiError('locked stage');
       let next = fill(r);
