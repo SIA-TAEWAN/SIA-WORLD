@@ -29,6 +29,13 @@ const BLOCK = {
   wood: '#C8894A', woodLine: '#5A3A1E',
   metal: '#9AA4B0', metalLine: '#4A5260', rivet: '#E8EDF2',
   vine: '#3E8A2E', vineLight: '#6FCB52',
+  // 시즌2: 열매 · 자물쇠 고리 · 어둠 안개 · 빛 바닥 · 시한 정령 숫자 · 정령 문
+  nut: '#A8672E', nutCap: '#6B4423', nutLine: '#4A2E16',
+  shackle: '#7A6A58',
+  fog: '120,90,170',
+  paint: '255,226,120',
+  bomb: '#E2483C',
+  portal: ['#58C8F2', '#C58AF7'],
 };
 
 export function startApp(opts) {
@@ -46,7 +53,15 @@ opts.loadSound?.().then(m => { snd = m; bgm(bgmScene); }).catch(() => {});
 const PI2 = Math.PI * 2;
 const STAR = '<svg class="star" viewBox="0 0 24 24"><path d="M12 2.5l2.8 6.2 6.7.6-5.1 4.5 1.5 6.6L12 17l-5.9 3.4 1.5-6.6-5.1-4.5 6.7-.6z"/></svg>';
 const STAR_OFF = STAR.replace('class="star"', 'class="star off"');
-const CH_DESC = ['정령들과 처음 만나는 숲', '얼음 위 정령을 터뜨려 얼음을 깨요', '상자는 옆에서 터뜨려 부숴요', '구멍 뚫린 구름 위의 판', '두 겹 얼음이 기다려요', '덩굴에 감긴 정령을 풀어 주세요', '쇠 띠 상자는 두 번 때려야 해요', '얼음과 상자가 함께 나와요', '장애물이 마구 섞여요', '모든 장애물이 모인 9×9 성'];
+const CH_DESC = ['정령들과 처음 만나는 숲', '얼음 위 정령을 터뜨려 얼음을 깨요', '상자는 옆에서 터뜨려 부숴요', '구멍 뚫린 구름 위의 판', '두 겹 얼음이 기다려요', '덩굴에 감긴 정령을 풀어 주세요', '쇠 띠 상자는 두 번 때려야 해요', '얼음과 상자가 함께 나와요', '장애물이 마구 섞여요', '모든 장애물이 모인 9×9 성',
+  // 시즌2
+  '열매를 맨 아래까지 내려 보내요', '같은 색 정령으로 자물쇠를 풀어요', '번지는 어둠 안개를 걷어요', '빛 바닥을 판 가득 칠해요', '시한 정령을 0이 되기 전에!', '정령 문으로 떨어지면 짝 문에서 나와요', '새 장애물이 둘씩 셋씩', '꿈속 바다에 장애물이 가득', '구름 위 섬의 마지막 시험', '모든 새 장애물이 모인 9×9 꿈'];
+/** 판 수 · 장 수 · 시즌 (1~100 시즌1, 101~200 시즌2 — 서버 141_pang_season2.sql 의 _pang_last 와 같다) */
+const LAST = LEVELS.length, CHAPTERS = Math.ceil(LAST / 10), S1_LAST = 100, S1_CHAPTERS = 10;
+/** SpriteCook 지도 그림이 있는 장 수 (public/art/maps/chNN.webp). 없는 장은 색 띠로 그린다 */
+const MAP_ART = 10;
+/** 그림이 없는 장의 지도 카드 색 (위 → 아래) */
+const CH_TINT = [['#DDF2C8', '#FFF1D2'], ['#FFE0B8', '#F6C9A0'], ['#C9C3E0', '#9FB3A8'], ['#FFF4C8', '#FFE3A0'], ['#D8C8F0', '#F6C6A8'], ['#B8C6F2', '#7F8FD0'], ['#BFD2F2', '#9AA2D8'], ['#CFE2FF', '#FFD9EA'], ['#BFE3FF', '#F2FAFF'], ['#D9C8FF', '#FFC8E2']];
 const COMBO = ['', '', '좋아요', '멋져요', '대단해요'];
 
 // ---------- 기록 ----------
@@ -89,34 +104,44 @@ async function syncLives() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !G) void syncLives(); });
 const ALL = admin || (local && /[?&]all=1\b/.test(location.search));
-function unlockedUpTo() { if (ALL) return 100; let n = 1; while (n <= 100 && save.stars[n]) n++; return Math.min(100, n); }
+function unlockedUpTo() { if (ALL) return LAST; let n = 1; while (n <= LAST && save.stars[n]) n++; return Math.min(LAST, n); }
 /** 실제 진행의 다음 판 (관리자도 깜빡임은 여기에) */
-function nextStage() { let n = 1; while (n <= 100 && save.stars[n]) n++; return n; }
+function nextStage() { let n = 1; while (n <= LAST && save.stars[n]) n++; return n; }
 /** 지도에 보이는 챕터 수: 앞 챕터 10판을 모두 깨야 다음 챕터가 보인다 (관리자는 모두) */
 function shownChapters() {
-  if (ALL) return 10;
+  if (ALL) return CHAPTERS;
   let ch = 1;
-  while (ch < 10 && LEVELS.filter(l => l.chapter === ch - 1).every(l => save.stars[l.id])) ch++;
+  while (ch < CHAPTERS && LEVELS.filter(l => l.chapter === ch - 1).every(l => save.stars[l.id])) ch++;
   return ch;
 }
 
 // ---------- map ----------
 /** 챕터 배경 그림의 전체 주소. CSS 변수 안의 상대 주소는 배포 때 CSS 파일(assets/) 기준으로 풀려 404 가 나므로 페이지 주소로 미리 푼다 */
-function mapBg(ch) { return new URL('art/maps/ch' + String(ch + 1).padStart(2, '0') + '.webp', location.href).href; }
+function mapBg(ch) { if (ch >= MAP_ART) return null; return new URL('art/maps/ch' + String(ch + 1).padStart(2, '0') + '.webp', location.href).href; }
 function renderMap() {
   const open = unlockedUpTo();
   let total = 0; for (const k in save.stars) total += save.stars[k];
-  $('totalStars').innerHTML = STAR + ' ' + total + ' / 300';
+  $('totalStars').innerHTML = STAR + ' ' + total + ' / ' + LAST * 3;
   $('coinPill').textContent = '🪙 ' + siaCoins.toLocaleString();
   livesPill();
   let html = '';
   const shown = shownChapters();
   // 새 챕터가 맨 위 (10 - 9 - 8 …): 다음 지도를 하려고 아래로 내려가지 않아도 되게. 아직 안 보이는 챕터 카드도 맨 위에
-  if (shown < 10) html += '<div class="panel chapter hiddench"><h2>' + (shown + 1) + '. ???</h2><p>' + shown + '장의 10판을 모두 깨면 다음 지도가 보여요</p></div>';
+  // 시즌2(11장~)는 한 지도에 이어서 — 100판을 모두 깨면 11장이 열리고, 시즌이 바뀌는 곳에 띠를 하나 둔다
+  const band = n => '<div class="seasonband"><span>시즌' + n + '</span></div>';
+  if (shown < CHAPTERS) {
+    html += shown === S1_CHAPTERS
+      ? '<div class="panel chapter hiddench"><h2>시즌2 · 11. ???</h2><p>' + S1_LAST + '판을 모두 깨면 시즌2 가 열려요</p></div>'
+      : '<div class="panel chapter hiddench"><h2>' + (shown + 1) + '. ???</h2><p>' + shown + '장의 10판을 모두 깨면 다음 지도가 보여요</p></div>';
+  }
+  if (shown > S1_CHAPTERS) html += band(2);
   for (let ch = shown - 1; ch >= 0; ch--) {
+    if (shown > S1_CHAPTERS && ch === S1_CHAPTERS - 1) html += band(1);
     const list = LEVELS.filter(l => l.chapter === ch);
     const got = list.reduce((s, l) => s + (save.stars[l.id] || 0), 0);
-    html += '<div class="panel chapter" style="--bg:url(' + mapBg(ch) + ')"><h2>' + (ch + 1) + '. ' + list[0].name + '<small>' + STAR + ' ' + got + '/30</small></h2><p>' + CH_DESC[ch] + '</p><div class="stages">';
+    const bg = mapBg(ch), tint = CH_TINT[(ch - MAP_ART) % CH_TINT.length];
+    const style = bg ? '--bg:url(' + bg + ')' : '--bg:linear-gradient(160deg,' + tint[0] + ',' + tint[1] + ')';
+    html += '<div class="panel chapter" style="' + style + '"><h2>' + (ch + 1) + '. ' + list[0].name + '<small>' + STAR + ' ' + got + '/30</small></h2><p>' + CH_DESC[ch] + '</p><div class="stages">';
     for (const l of list) {
       const st = save.stars[l.id] || 0, lock = l.id > open, next = l.id === nextStage() && !st;
       const cls = ['stage', l.boss ? 'boss' : '', st ? 'done' : '', lock ? 'lock' : '', next ? 'next' : ''].join(' ');
@@ -172,6 +197,68 @@ function drawVine(x, S) {
   x.fillStyle = BLOCK.vineLight;
   for (const [a, b, r] of [[-0.25, -0.33, 0.6], [0.28, 0.32, -0.5], [0.05, -0.1, 1.2], [-0.3, 0.2, -1]]) { x.save(); x.translate(a * S, b * S); x.rotate(r); x.beginPath(); x.ellipse(0, 0, S * 0.09, S * 0.045, 0, 0, PI2); x.fill(); x.restore(); }
 }
+/** 열매 (도토리): 맞출 수 없고, 길의 맨 아래에 닿으면 모인다 */
+function drawNut(x, S, T) {
+  const s = S / 50, b = Math.sin(T * 3) * 0.6;
+  x.save(); x.rotate(b * 0.06);
+  x.fillStyle = BLOCK.nut; x.strokeStyle = BLOCK.nutLine; x.lineWidth = 2 * s;
+  x.beginPath(); x.ellipse(0, 4 * s, 13 * s, 15 * s, 0, 0, PI2); x.fill(); x.stroke();
+  x.fillStyle = 'rgba(255,230,190,0.45)'; x.beginPath(); x.ellipse(-4 * s, 3 * s, 3.5 * s, 7 * s, -0.3, 0, PI2); x.fill();
+  x.fillStyle = BLOCK.nutCap; x.beginPath(); x.ellipse(0, -8 * s, 15 * s, 8 * s, 0, Math.PI, 0); x.lineTo(15 * s, -6 * s); x.quadraticCurveTo(0, -2 * s, -15 * s, -6 * s); x.closePath(); x.fill(); x.stroke();
+  x.strokeStyle = 'rgba(255,220,170,0.35)'; x.lineWidth = 1.2 * s; x.beginPath(); for (let i = -2; i <= 2; i++) { x.moveTo(i * 5 * s - 3 * s, -12 * s); x.lineTo(i * 5 * s + 3 * s, -5 * s); } x.stroke();
+  x.strokeStyle = BLOCK.nutLine; x.lineWidth = 3 * s; x.lineCap = 'round'; x.beginPath(); x.moveTo(0, -15 * s); x.lineTo(2 * s, -20 * s); x.stroke();
+  x.restore();
+}
+/** 색 자물쇠: 칸을 막는다. 그 색 정령을 옆에서 터뜨리거나 강화 효과에 맞으면 풀린다 */
+function drawLock(x, S, k, T) {
+  const p = S * 0.08, w = S - 2 * p, col = SPR.PC[k] || '220,220,220';
+  x.strokeStyle = BLOCK.shackle; x.lineWidth = Math.max(3, S * 0.09); x.lineCap = 'round';
+  x.beginPath(); x.arc(0, -w * 0.18, w * 0.24, Math.PI, 0); x.stroke();
+  rr(x, -w / 2, -w * 0.2, w, w * 0.7, S * 0.12);
+  x.fillStyle = 'rgb(' + col + ')'; x.fill();
+  x.strokeStyle = INK; x.lineWidth = Math.max(2, S * 0.045); x.stroke();
+  x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(-w / 2 + 4, -w * 0.2 + 3, w - 8, 3);
+  x.save(); x.translate(0, w * 0.15); x.scale(S / 50 * 0.42, S / 50 * 0.42); SPR.draw(x, k, T, null); x.restore();
+}
+/** 어둠 안개: 정령 위에 덮인다 */
+function drawFog(x, S, T, r, c) {
+  const g = x.createRadialGradient(0, 0, S * 0.1, 0, 0, S * 0.62);
+  g.addColorStop(0, 'rgba(' + BLOCK.fog + ',0.62)'); g.addColorStop(1, 'rgba(' + BLOCK.fog + ',0.18)');
+  rr(x, -S / 2 + 1, -S / 2 + 1, S - 2, S - 2, S * 0.2); x.fillStyle = g; x.fill();
+  x.strokeStyle = 'rgba(225,205,255,0.55)'; x.lineWidth = Math.max(1.2, S * 0.03); x.lineCap = 'round';
+  for (let i = 0; i < 2; i++) { const a = T * 1.2 + i * 3 + r + c * 0.7; x.beginPath(); x.arc(Math.cos(a) * S * 0.12, Math.sin(a) * S * 0.1, S * (0.2 + i * 0.1), a, a + 2.2); x.stroke(); }
+}
+/** 칠해진 빛 바닥 (판 칸 위, 정령 아래) */
+function drawPaint(x, S, T, r, c) {
+  // 정령에 가려 칸 가장자리만 보이므로 진하게: 금빛 바닥 + 밝은 테두리
+  const a = 0.55 + 0.1 * Math.sin(T * 2 + r * 0.7 + c * 0.5);
+  rr(x, -S / 2 + 1.5, -S / 2 + 1.5, S - 3, S - 3, S * 0.16);
+  x.fillStyle = 'rgba(' + BLOCK.paint + ',' + a + ')'; x.fill();
+  x.strokeStyle = 'rgba(255,252,225,0.95)'; x.lineWidth = Math.max(2, S * 0.05); x.stroke();
+}
+/** 시한 정령 숫자 (오른쪽 위). 3 이하면 두근거린다 */
+function drawBombBadge(x, S, n, T) {
+  const low = n <= 3, z = S * (0.19 + (low ? 0.03 * Math.abs(Math.sin(T * 6)) : 0));
+  x.save(); x.translate(S * 0.3, -S * 0.3);
+  x.fillStyle = low ? BLOCK.bomb : '#3A3A4A'; x.strokeStyle = WHITE; x.lineWidth = Math.max(1.5, S * 0.04);
+  x.beginPath(); x.arc(0, 0, z, 0, PI2); x.fill(); x.stroke();
+  x.fillStyle = WHITE; x.font = Math.round(z * 1.25) + "px Jua, 'Apple SD Gothic Neo', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(String(n), 0, z * 0.08);
+  x.restore();
+}
+/** 정령 문: a 줄 맨 아래 (들어가는 문) · b 줄 맨 위 (나오는 문) */
+function drawPortalMark(x, S, T, col, down) {
+  x.save();
+  x.strokeStyle = col; x.lineWidth = Math.max(2.5, S * 0.07); x.lineCap = 'round';
+  x.globalAlpha = 0.85;
+  x.beginPath(); x.ellipse(0, 0, S * 0.38, S * 0.11, 0, 0, PI2); x.stroke();
+  x.globalAlpha = 0.5 + 0.3 * Math.sin(T * 4);
+  x.fillStyle = col; x.beginPath(); x.ellipse(0, 0, S * 0.3, S * 0.07, 0, 0, PI2); x.fill();
+  x.globalAlpha = 1; x.fillStyle = col;
+  const y = (down ? 1 : -1) * S * 0.04 + Math.sin(T * 5) * S * 0.03;
+  x.beginPath(); x.moveTo(-S * 0.09, y - S * 0.05); x.lineTo(S * 0.09, y - S * 0.05); x.lineTo(0, y + S * 0.07); x.closePath(); x.fill();
+  x.restore();
+}
 function drawGoalIcon(x, g, T) {
   const W = 34;
   x.clearRect(0, 0, W, W);
@@ -180,6 +267,11 @@ function drawGoalIcon(x, g, T) {
   else if (g.t === 'ice') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawIce(x, 30, 2); }
   else if (g.t === 'box') drawBox(x, 32, 1);
   else if (g.t === 'vine') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawVine(x, 30); }
+  else if (g.t === 'nut') { x.scale(0.62, 0.62); drawNut(x, 50, T); }
+  else if (g.t === 'lock') drawLock(x, 34, 'fire', T);
+  else if (g.t === 'fog') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawFog(x, 32, T, 0, 0); }
+  else if (g.t === 'paint') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); drawPaint(x, 32, T, 0, 0); x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(0, 0, 4, 0, PI2); x.fill(); }
+  else if (g.t === 'bomb') { x.fillStyle = theme().board; rr(x, -16, -16, 32, 32, 9); x.fill(); x.save(); x.scale(0.55, 0.55); SPR.draw(x, 'bolt', T, null); x.restore(); drawBombBadge(x, 34, 3, T); }
   else { x.scale(1.3, 1.3); x.fillStyle = GOLD; x.strokeStyle = INK; x.lineWidth = 1.6; x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4.5 : 11; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); x.stroke(); }
   x.restore();
 }
@@ -188,6 +280,11 @@ function goalText(g) {
   if (g.t === 'ice') return '얼음 모두 깨기 (' + g.n + '겹)';
   if (g.t === 'box') return '상자 모두 부수기 (' + g.n + '번)';
   if (g.t === 'vine') return '덩굴 모두 끊기 (' + g.n + '개)';
+  if (g.t === 'nut') return '열매 ' + g.n + '개 내리기';
+  if (g.t === 'lock') return '자물쇠 모두 풀기 (' + g.n + '개)';
+  if (g.t === 'fog') return '어둠 안개 모두 걷기';
+  if (g.t === 'paint') return '빛 바닥 모두 칠하기 (' + g.n + '칸)';
+  if (g.t === 'bomb') return '시한 정령 ' + g.n + '개 터뜨리기';
   return g.n.toLocaleString() + '점 넘기기';
 }
 const iconCanvases = [];
@@ -266,15 +363,18 @@ function showResult(win) {
   phase = 'end';
   const id = L.id, score = G.score, run = runId, sw = swaps; // 다시 보낼 때도 이 판의 바꾼 수 (다음 판이 swaps 를 0 으로 되돌려도)
   const st = win ? (E.stars(G) || 1) : 0;
-  const prevBest = save.best[id] || 0;
+  const prevBest = save.best[id] || 0, prevStars = save.stars[id] || 0;
   if (win) { save.stars[id] = Math.max(save.stars[id] || 0, st); save.best[id] = Math.max(prevBest, score); }
   let html;
   if (win) {
-    const last = id === 100;
-    html = '<h3>' + (last ? '정령왕의 성을 지켰어요!' : '클리어!') + '</h3>' + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
+    // 시즌 마지막 판: 100판 = 시즌1 엔딩 (그대로) · 200판 = 시즌2 엔딩
+    const last = id === S1_LAST || id === LAST;
+    const title = id === S1_LAST ? '정령왕의 성을 지켰어요!' : id === LAST ? '정령왕의 꿈을 지켰어요!' : '클리어!';
+    const sub = id === S1_LAST && !prevStars && LAST > S1_LAST ? '<div class="chap">🎉 시즌2 가 열렸어요! 지도 맨 위 11장에서 이어 가요</div>' : id === LAST ? '<div class="chap">시즌2 완료 — 새 장애물 여섯 가지를 모두 이겼어요</div>' : '';
+    html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
       '<div class="row"><button class="btn" data-a="map">지도</button><button class="btn" data-a="retry">다시 하기</button></div>' + (last ? '' : '<div class="row"><button class="btn primary" data-a="next">다음 스테이지</button></div>');
   } else {
-    html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · 이동을 모두 썼어요</div><div class="gl"></div><div class="info coin">기록을 보내는 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
+    html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요') + '</div><div class="gl"></div><div class="info coin">기록을 보내는 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
   }
   bgm(win ? 'win' : 'lose');
   if (win) { sfx('win'); if (score > prevBest && prevBest) sfx('newRecord', { delay: 600 }); }
@@ -506,6 +606,10 @@ function eventSounds(ev) {
   if (ev.iceHits.length) sfx('pangIce');
   if (ev.boxHits.length) sfx('pangBox', { rate: ev.boxHits.some(h => h[2]) ? 1.3 : 1 });
   if (ev.vines.length) sfx('pangVine');
+  if (ev.locks?.length) sfx('pangBox', { rate: 1.15 });
+  if (ev.fogs?.length) sfx('pangIce', { rate: 0.8 });
+  if (ev.nuts?.length) sfx('coin');
+  if (ev.bombs?.length) sfx('pangMake', { rate: 0.8 });
   if (ev.combo >= 3 && !bonus) sfx('cutin', { volume: 0.6, rate: Math.min(1.5, 0.9 + ev.combo * 0.08) });
   if (ev.movesAdded) sfx('boost');
 }
@@ -534,6 +638,16 @@ function applyEvent(ev) {
   for (const [r, c, left] of ev.boxHits) { const [X, Y] = cxy(r, c); chips(X, Y, left ? '154,164,176' : '200,137,74', 8, 'rock'); }
   for (const [r, c] of ev.iceHits) { const [X, Y] = cxy(r, c); chips(X, Y, '200,235,255', 6, 'shard'); }
   for (const [r, c] of ev.vines) { const [X, Y] = cxy(r, c); for (let i = 0; i < 5; i++) burst('leaf', X, Y, 1); }
+  for (const [r, c, k] of ev.locks || []) { const [X, Y] = cxy(r, c); chips(X, Y, SPR.PC[k] || '220,220,220', 9, 'rock'); chips(X, Y, '122,106,88', 3, 'rock'); }
+  for (const [r, c] of ev.fogs || []) { const [X, Y] = cxy(r, c); for (let i = 0; i < 6; i++) parts.push({ x: X, y: Y, vx: (Math.random() - 0.5) * 2, vy: -0.5 - Math.random(), g: -0.01, l: 1, d: 0.025, z: (3 + Math.random() * 3) * S / 50, c: BLOCK.fog, kind: 'dot' }); }
+  for (const [r, c] of ev.painted || []) { const [X, Y] = cxy(r, c); if (Math.random() < 0.5) burst('light', X, Y, 1); }
+  for (const [r, c, id] of ev.nuts || []) {
+    const sp = sprites.get(id), X = sp ? (sp.x + 0.5) * S : (c + 0.5) * S, Y = sp ? (sp.y + 0.5) * S : (r + 0.5) * S;
+    sprites.delete(id); dying.push({ x: X, y: Y, k: E.NUT, sp: null, t: 0 });
+    for (let i = 0; i < 10; i++) burst('earth', X, Y, 1);
+    floatText('열매!', X, Math.max(S * 0.4, Y - S * 0.8), 16, GOLD_LIGHT);
+  }
+  for (const [r, c] of ev.bombs || []) { const [X, Y] = cxy(r, c); floatText('휴~', X, Y - S * 0.6, 14, CREAM); }
   const cnt = {};
   for (const c of ev.cleared) if (c.k !== 'orb') cnt[c.k] = (cnt[c.k] || 0) + (c.sp ? 4 : 1);
   for (const b of ev.blasts) if (b.k !== 'orb') cnt[b.k] = (cnt[b.k] || 0) + 6;
@@ -595,7 +709,7 @@ function step(dt) {
   const moving = updateSprites(k);
   if (phase === 'idle') idle += dt;
   if (phase === 'swapping' || phase === 'falling') { if (!moving) phase = 'resolve'; }
-  else if (phase === 'clearing') { wait -= dt; if (wait <= 0) { E.gravity(G); syncSprites(); phase = 'falling'; } }
+  else if (phase === 'clearing') { wait -= dt; if (wait <= 0) { E.gravity(G); for (const id of G.teleports || []) sprites.delete(id); syncSprites(); phase = 'falling'; } }
   else if (phase === 'wait') { wait -= dt; if (wait <= 0) phase = nextPhase; }
   if (phase === 'resolve') {
     const ev = E.stepClear(G);
@@ -607,6 +721,17 @@ function step(dt) {
 let nextPhase = 'idle';
 function later(t, p) { wait = t; nextPhase = p; phase = 'wait'; }
 function afterSettle(r) {
+  if (G.fogSpread) {
+    const [, , tr, tc] = G.fogSpread; G.fogSpread = null;
+    const [X, Y] = cxy(tr, tc);
+    for (let i = 0; i < 8; i++) parts.push({ x: X, y: Y, vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6, g: 0, l: 1, d: 0.03, z: (3 + Math.random() * 3) * S / 50, c: BLOCK.fog, kind: 'dot' });
+    floatText('안개가 번졌어요', BW / 2, BH * 0.5, 18, CREAM); sfx('pangNope');
+  }
+  if (r === 'lose' && G.boom) {
+    const [X, Y] = cxy(G.boom[0], G.boom[1]);
+    shake = 14; for (let i = 0; i < 24; i++) burst('fire', X, Y, 1);
+    floatText('펑!', X, Y, 30, TEXT_PINK); sfx('pangBlast', { rate: 0.7 });
+  }
   if (r === 'idle') { phase = 'idle'; idle = 0; }
   else if (r === 'shuffle') { sfx('deal'); floatText('섞는 중', BW / 2, BH / 2, 28); for (const sp of sprites.values()) sp.pop = 1; later(0.8, 'resolve'); }
   else if (r === 'win') { sfx('goal'); floatText('목표 달성!', BW / 2, BH * 0.4, 34, GOLD_LIGHT); if (G.moves > 0) floatText('보너스 타임', BW / 2, BH * 0.55, 24, CREAM); later(1.1, 'bonus'); }
@@ -631,8 +756,16 @@ function drawBoard(T) {
     const e = G.cells[r][c];
     if (e.hole) continue;
     th.cell(x, c * S, r * S, S, (r + c) % 2 === 1, T, r, c);
+    if (G.paintOn && e.paint && !e.lock) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawPaint(x, S, T, r, c); x.restore(); }
     if (e.ice) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawIce(x, S, e.ice); x.restore(); }
   }
+  // 정령 문 (판 칸 위에 깔리는 자리 표시)
+  (L.portals || []).forEach(([a, b], i) => {
+    const col = BLOCK.portal[i % BLOCK.portal.length];
+    const bot = lastHolding(a), top = firstHolding(b);
+    if (bot != null) { x.save(); x.translate((a + 0.5) * S, (bot + 0.92) * S); drawPortalMark(x, S, T, col, true); x.restore(); }
+    if (top != null) { x.save(); x.translate((b + 0.5) * S, (top + 0.08) * S); drawPortalMark(x, S, T, col, false); x.restore(); }
+  });
   // hint
   if (phase !== 'idle') hintCache = null;
   else if (idle > HINT_AFTER && !hintCache) hintCache = E.hint(G) || 'none';
@@ -663,8 +796,12 @@ function drawBoard(T) {
       s *= 1 + 0.12 * Math.abs(Math.sin(T * 4));
     }
     x.save(); x.translate(X, Y + (1 - sy) * S * 0.3); x.scale(s, s * sy);
-    SPR.draw(x, t.sp === 'orb' ? 'orb' : t.k, T + (id % 17) * 0.37, t.sp === 'line' ? 'line' : null);
-    if (th.hat && t.sp !== 'orb') th.hat(x);
+    if (t.k === E.NUT) drawNut(x, 50, T + (id % 7));
+    else {
+      SPR.draw(x, t.sp === 'orb' ? 'orb' : t.k, T + (id % 17) * 0.37, t.sp === 'line' ? 'line' : null);
+      if (th.hat && t.sp !== 'orb') th.hat(x);
+      if (t.bomb) drawBombBadge(x, 50, t.bomb, T);
+    }
     x.restore();
   }
   x.restore();
@@ -672,15 +809,20 @@ function drawBoard(T) {
     const e = G.cells[r][c];
     if (e.box) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawBox(x, S, e.box); x.restore(); }
     if (e.vine && e.t) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawVine(x, S); x.restore(); }
+    if (e.lock) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawLock(x, S, e.lock, T); x.restore(); }
+    if (e.fog) { x.save(); x.translate((c + 0.5) * S, (r + 0.5) * S); drawFog(x, S, T, r, c); x.restore(); }
   }
   th.over?.(x, BW, BH, T);
   // dying sprites
   dying = dying.filter(d => d.t < 1);
-  for (const d of dying) { d.t += 0.09; x.save(); x.globalAlpha = Math.max(0, 1 - d.t); x.translate(d.x, d.y); const s = sc * (1 + d.t * 0.7); x.scale(s, s); SPR.draw(x, d.sp === 'orb' ? 'orb' : d.k, T, null); x.restore(); }
+  for (const d of dying) { d.t += 0.09; x.save(); x.globalAlpha = Math.max(0, 1 - d.t); x.translate(d.x, d.y); const s = sc * (1 + d.t * 0.7); x.scale(s, s); if (d.k === E.NUT) drawNut(x, 50, T); else SPR.draw(x, d.sp === 'orb' ? 'orb' : d.k, T, null); x.restore(); }
   drawFx(T);
   drawParts();
   drawTexts();
 }
+/** 그 줄에서 정령이 놓이는 맨 아래 · 맨 위 칸 (정령 문 표시 자리) */
+function lastHolding(c) { for (let r = G.rows - 1; r >= 0; r--) { const e = G.cells[r][c]; if (!e.hole) return r; } return null; }
+function firstHolding(c) { for (let r = 0; r < G.rows; r++) { const e = G.cells[r][c]; if (!e.hole) return r; } return null; }
 function jagged(x0, y0, x1, y1, n, amp) { x.moveTo(x0, y0); const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; for (let i = 1; i < n; i++) { const f = i / n, o = (Math.random() - 0.5) * amp * 2; x.lineTo(x0 + dx * f + nx * o, y0 + dy * f + ny * o); } x.lineTo(x1, y1); }
 function drawFx(T) {
   fx = fx.filter(f => f.t < f.dur);

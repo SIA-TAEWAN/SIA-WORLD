@@ -1,4 +1,6 @@
-// 스테이지 100개의 판 모양·장애물·목표를 만든다 (이동 수와 별 기준은 calibrate.mjs 가 자동 플레이로 채운다).
+// 스테이지 200개의 판 모양·장애물·목표를 만든다 (이동 수와 별 기준은 calibrate.mjs 가 자동 플레이로 채운다).
+// 시즌1 = 1~100판 (얼음·상자·덩굴·구멍), 시즌2 = 101~200판 (새 장애물만: 열매·색 자물쇠·어둠 안개·빛 바닥·시한 정령·정령 문, 구멍 칸은 판 모양이라 씀).
+// 시즌3(201판~)은 SEASONS 에 줄을, CHAPTERS 에 장을 더한 뒤 두 시즌의 장애물 이름을 mixStage(ctx, [...]) 에 섞어 넣으면 된다 (PLACE 에 아홉 가지가 다 있다).
 // build(i, thin): thin 이 작을수록 장애물을 덜 깐다 (자동 플레이가 너무 오래 걸리는 판을 줄일 때)
 import * as E from '../src/game/engine.js';
 
@@ -12,8 +14,34 @@ const CHAPTERS = [
   { name: '번개 산', kinds: ['bolt', 'fire', 'earth', 'dark', 'wind', 'light'] },
   { name: '빛의 신전', kinds: ['light', 'heart', 'water', 'bolt', 'leaf', 'dark'] },
   { name: '어둠 숲', kinds: ['dark', 'earth', 'bolt', 'fire', 'heart', 'leaf'] },
-  { name: '정령왕의 성', kinds: null }
+  { name: '정령왕의 성', kinds: null },
+  // 시즌2 (101~200판)
+  { name: '열매 정원', kinds: ['leaf', 'fire', 'water', 'heart', 'earth', 'light'] },
+  { name: '자물쇠 협곡', kinds: ['earth', 'bolt', 'fire', 'water', 'wind', 'heart'] },
+  { name: '안개 늪', kinds: ['dark', 'water', 'leaf', 'light', 'wind', 'heart'] },
+  { name: '빛의 화원', kinds: ['light', 'heart', 'leaf', 'water', 'fire', 'bolt'] },
+  { name: '시계탑', kinds: ['bolt', 'fire', 'dark', 'light', 'earth', 'wind'] },
+  { name: '정령 문', kinds: ['wind', 'water', 'light', 'dark', 'heart', 'bolt'] },
+  { name: '수정 동굴', kinds: ['water', 'light', 'earth', 'dark', 'bolt', 'leaf'] },
+  { name: '꿈의 바다', kinds: ['water', 'heart', 'wind', 'light', 'leaf', 'dark'] },
+  { name: '하늘 섬', kinds: ['wind', 'light', 'bolt', 'fire', 'heart', 'earth'] },
+  { name: '정령왕의 꿈', kinds: null }
 ];
+
+/** 시즌: 판 번호 범위와 그 시즌에 나오는 장애물 (구멍은 판 모양이라 어느 시즌이든 쓴다) */
+const SEASONS = [
+  { n: 1, from: 1, to: 100, obstacles: ['ice', 'box', 'vine'] },
+  { n: 2, from: 101, to: 200, obstacles: ['nut', 'lock', 'fog', 'paint', 'bomb', 'portal'] }
+];
+const LAST = SEASONS[SEASONS.length - 1].to;
+const seasonOf = id => SEASONS.find(s => id >= s.from && id <= s.to);
+/** 사람 몫 추가 이동 (자동 플레이 기준 이동 수에 더한다) */
+function margin(ch) {
+  if (ch >= 10) return ch <= 12 ? 2 : 1;
+  return ch === 0 ? 3 : ch <= 4 ? 2 : 1;
+}
+/** 별 기준: 이긴 판 점수의 하위 10% = 별 2개, 40% = 별 3개 (2026-11-26 쉽게) */
+const P2 = 0.1, P3 = 0.4;
 
 function holeMask(type, R, C) {
   const h = (r, c) => {
@@ -62,6 +90,7 @@ function pattern(type, R, C, rnd, ok) {
 
 function build(i, thin) {
   thin = thin || 1;
+  if (i > 100) return buildS2(i, thin);
   const ch = Math.floor((i - 1) / 10), j = (i - 1) % 10, boss = j === 9;
   const rnd = E.rng(i * 7919 + 13);
   const size = (ch >= 3 && boss) || ch === 9 ? 9 : 8;
@@ -186,4 +215,192 @@ function build(i, thin) {
   return { id: i, chapter: ch, name: CHAPTERS[ch].name, boss, map, kinds, goals, intro };
 }
 
-export { build, CHAPTERS };
+// ---------- 시즌2 (101~200판) · 이후 시즌이 같이 쓰는 장애물 놓기 ----------
+const LOCK_LETTER = { fire: 'F', water: 'W', wind: 'N', bolt: 'T', leaf: 'L', earth: 'E', light: 'G', dark: 'D', heart: 'H' };
+const LOCK_SET = new Set(Object.values(LOCK_LETTER));
+const S2_INTRO = {
+  101: '열매를 맨 아래 줄까지 내려 보내면 모여요',
+  111: '색 자물쇠는 옆에서 같은 색 정령을 터뜨려야 풀려요. 강화 정령 효과로도 풀려요',
+  121: '어둠 안개는 안개 위 정령을 터뜨리면 걷혀요. 한 수 동안 하나도 못 걷으면 옆으로 번져요',
+  131: '빛 바닥이 낀 매치는 그 칸들을 모두 빛 바닥으로 칠해요',
+  141: '시한 정령의 숫자가 0이 되기 전에 터뜨려요. 0이 되면 실패!',
+  151: '정령 문으로 떨어진 정령은 짝 문에서 나와요'
+};
+const NEW_OBS = ['nut', 'lock', 'fog', 'paint', 'bomb'];
+
+/** 장애물 하나를 판에 놓는다. ctx = { grid, R, C, rnd, kinds, goals, level, thin, j, scale } */
+const PLACE = {
+  nut(ctx) {
+    const { grid, C, rnd, j, thin, scale } = ctx;
+    const n = Math.max(1, Math.round((1 + Math.floor(j / 4) + (j === 9 ? 1 : 0)) * scale * thin));
+    // 판에 처음 놓는 열매는 위쪽 네 줄 어딘가 (줄마다 하나), 나머지는 위에서 새로 나온다
+    const cols = []; for (let c = 0; c < C; c++) cols.push(c);
+    const onMap = Math.min(n, 2);
+    for (let q = 0; q < onMap && cols.length; q++) {
+      const c = cols.splice(Math.floor(rnd() * cols.length), 1)[0], r = Math.floor(rnd() * 4);
+      if (grid[r][c] === '.') grid[r][c] = 'n';
+    }
+    ctx.goals.push({ t: 'nut', n });
+  },
+  lock(ctx) {
+    const { grid, R, C, rnd, kinds, thin, scale } = ctx;
+    const colors = [kinds[Math.floor(rnd() * kinds.length)]];
+    if (ctx.j >= 3) { let k2; do { k2 = kinds[Math.floor(rnd() * kinds.length)]; } while (k2 === colors[0]); colors.push(k2); }
+    const pat = pattern(pick(rnd, ['twoRows', 'cols', 'corners4', 'center', 'midrow', 'sparse', 'wall']), R, C, rnd, (r, c) => grid[r][c] === '.' && r > 0);
+    for (const key of pat) { const r = Math.floor(key / 64), c = key % 64; grid[r][c] = LOCK_LETTER[colors[Math.floor(rnd() * colors.length)]]; }
+    trim(ctx, ch => LOCK_SET.has(ch), Math.round(14 * scale * thin));
+    ctx.goals.push({ t: 'lock' });
+  },
+  fog(ctx) {
+    const { grid, R, C, rnd, thin, scale } = ctx;
+    const pat = pattern(pick(rnd, ['bottom2', 'center', 'corners4', 'sparse', 'twoRows', 'checker']), R, C, rnd, (r, c) => grid[r][c] === '.');
+    for (const key of pat) grid[Math.floor(key / 64)][key % 64] = 'f';
+    trim(ctx, ch => ch === 'f', Math.round(12 * scale * thin));
+    ctx.goals.push({ t: 'fog' });
+  },
+  bomb(ctx) {
+    const { grid, R, C, rnd, j, thin, scale, level } = ctx;
+    const n = Math.max(2, Math.round((2 + Math.floor(j / 3) + (j === 9 ? 1 : 0)) * scale * thin));
+    level.bombTimer = Math.max(8, 12 - Math.floor(j / 3)) + (thin < 1 ? 2 : 0) + (thin < 0.5 ? 2 : 0);
+    level.bombCap = 2;
+    // 가장자리·구멍 옆이 아닌 칸 (맞추기 어려운 자리에 두지 않는다)
+    const open = (r, c) => grid[r] && grid[r][c] === '.';
+    const free = []; for (let r = 1; r < Math.ceil(R / 2); r++) for (let c = 1; c < C - 1; c++) if (open(r, c) && open(r - 1, c) && open(r + 1, c) && open(r, c - 1) && open(r, c + 1)) free.push([r, c]);
+    if (free.length) { const [r, c] = free[Math.floor(rnd() * free.length)]; grid[r][c] = 'm'; }
+    ctx.goals.push({ t: 'bomb', n });
+  },
+  paint(ctx) {
+    // 칠해야 할 칸 = 무늬 칸, 나머지 빈 칸은 처음부터 칠해 둔다 (다른 장애물 칸은 칠해야 할 칸)
+    const { grid, R, C, rnd, thin, scale } = ctx;
+    const pat = pattern(pick(rnd, ['bottom3', 'center3', 'frame', 'xcross', 'midrow', 'cols', 'twoRows', 'checker']), R, C, rnd, (r, c) => grid[r][c] !== 'x');
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (grid[r][c] === '.' && !pat.has(r * 64 + c)) grid[r][c] = 'p';
+    const cells = [];
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (grid[r][c] === '.') cells.push([r, c]);
+    const cap = Math.round(24 * scale * thin);
+    while (cells.length > cap) { const [r, c] = cells.splice(Math.floor(rnd() * cells.length), 1)[0]; grid[r][c] = 'p'; }
+    if (!grid.some(row => row.includes('p'))) {
+      for (let r = Math.floor(R / 2); r < R; r++) { const c = Math.floor(C / 2); if (grid[r][c] === '.') { grid[r][c] = 'p'; break; } }
+    }
+    ctx.goals.push({ t: 'paint' });
+  },
+  portal(ctx) {
+    const { C, rnd, j } = ctx;
+    const cols = []; for (let c = 0; c < C; c++) cols.push(c);
+    for (let n = cols.length - 1; n > 0; n--) { const m = Math.floor(rnd() * (n + 1)); [cols[n], cols[m]] = [cols[m], cols[n]]; }
+    const pairs = j >= 5 ? 2 : 1;
+    ctx.level.portals = [];
+    for (let q = 0; q < pairs; q++) ctx.level.portals.push([cols[q * 2], cols[q * 2 + 1]]);
+  },
+  // 시즌1 장애물 (시즌3 섞기용)
+  ice(ctx) {
+    const { grid, R, C, rnd, thin, scale } = ctx;
+    const pat = pattern(pick(rnd, ['bottom3', 'center3', 'checker', 'xcross']), R, C, rnd, (r, c) => grid[r][c] === '.');
+    const two = rnd() < 0.5;
+    for (const key of pat) grid[Math.floor(key / 64)][key % 64] = two ? '2' : '1';
+    trim(ctx, ch => ch === '1' || ch === '2', Math.round(14 * scale * thin));
+    ctx.goals.push({ t: 'ice' });
+  },
+  box(ctx) {
+    const { grid, R, C, rnd, thin, scale } = ctx;
+    const pat = pattern(pick(rnd, ['cols', 'twoRows', 'corners4', 'sparse']), R, C, rnd, (r, c) => grid[r][c] === '.' && r > 0);
+    const two = rnd() < 0.4;
+    for (const key of pat) grid[Math.floor(key / 64)][key % 64] = two ? 'B' : 'b';
+    trim(ctx, ch => ch === 'b' || ch === 'B', Math.round(12 * scale * thin));
+    ctx.goals.push({ t: 'box' });
+  },
+  vine(ctx) {
+    const { grid, R, C, rnd, thin, scale } = ctx;
+    const pat = pattern(pick(rnd, ['midrow', 'sparse', 'wall']), R, C, rnd, (r, c) => grid[r][c] === '.');
+    for (const key of pat) grid[Math.floor(key / 64)][key % 64] = 'v';
+    trim(ctx, ch => ch === 'v', Math.round(10 * scale * thin));
+    ctx.goals.push({ t: 'vine' });
+  }
+};
+function pick(rnd, arr) { return arr[Math.floor(rnd() * arr.length)]; }
+/** test 에 맞는 칸이 cap 보다 많으면 깨기 어려운 칸(구석·구멍 옆)부터 빈 칸으로 */
+function trim(ctx, test, cap) {
+  const { grid, R, C, rnd } = ctx;
+  const cells = [];
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (test(grid[r][c])) {
+    let h = 0; for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, cc = c + dc; if (rr < 0 || cc < 0 || rr >= R || cc >= C || grid[rr][cc] === 'x') h++; }
+    cells.push({ r, c, h: h + rnd() * 0.9 });
+  }
+  cells.sort((a, b) => b.h - a.h);
+  while (cells.length > Math.max(1, cap)) { const { r, c } = cells.shift(); grid[r][c] = '.'; }
+}
+
+/** 장애물 여러 개를 한 판에 (시즌2 섞기 장 · 시즌3) — portal 은 판 글자가 아니라 level.portals */
+function mixStage(ctx, list) {
+  const order = ['lock', 'box', 'vine', 'ice', 'fog', 'nut', 'bomb', 'paint', 'portal'];
+  const n = list.filter(o => o !== 'portal').length;
+  const scale = n >= 3 ? 0.6 : n >= 2 ? 0.8 : 1;
+  for (const o of order) if (list.includes(o)) PLACE[o]({ ...ctx, scale: ctx.scale * scale });
+}
+
+function buildS2(i, thin) {
+  const ch = Math.floor((i - 1) / 10), j = (i - 1) % 10, boss = j === 9, s2 = ch - 10;
+  const rnd = E.rng(i * 7919 + 13);
+  const size = ch === 19 || (boss && s2 >= 5) ? 9 : 8;
+  const R = size, C = size;
+  let kinds;
+  if (ch === 19) {
+    const all = E.KINDS.slice();
+    for (let n = all.length - 1; n > 0; n--) { const m = Math.floor(rnd() * (n + 1)); [all[n], all[m]] = [all[m], all[n]]; }
+    kinds = all.slice(0, 6);
+  } else kinds = CHAPTERS[ch].kinds.slice();
+  const kn = s2 <= 1 ? 5 : s2 <= 3 ? (j % 2 ? 6 : 5) : (j === 0 ? 5 : 6);
+  kinds = kinds.slice(0, kn);
+
+  const holeTypes = ['corners', 'plus', 'notch', 'pillars', 'hourglass', 'ring', 'diamond', 'stairs'];
+  let hole = 'none';
+  if ((s2 >= 1 || j >= 5) && rnd() < 0.45) hole = pick(rnd, holeTypes);
+  if (boss && s2 >= 3) hole = pick(rnd, ['plus', 'diamond', 'corners', 'ring']);
+  const isHole = holeMask(hole, R, C);
+  const grid = [];
+  for (let r = 0; r < R; r++) { const row = []; for (let c = 0; c < C; c++) row.push(isHole(r, c) ? 'x' : '.'); grid.push(row); }
+
+  const goals = [], level = {};
+  const ctx = { grid, R, C, rnd, kinds, goals, level, thin, j, scale: 1 };
+  const base = Math.round(16 + s2 * 1.6 + j * 0.7);
+  const collect = (n, count) => {
+    const ks = kinds.filter(k => !goals.some(g => g.t === 'collect' && g.k === k));
+    for (let q = 0; q < count && ks.length; q++) { const k = ks.splice(Math.floor(rnd() * ks.length), 1)[0]; goals.push({ t: 'collect', k, n: Math.max(4, Math.round(n * thin)) }); }
+  };
+  const rot = arr => arr[j % arr.length];
+  if (s2 === 0) { mixStage(ctx, ['nut']); if (j % 3 === 1 || boss) collect(base, 1); }
+  else if (s2 === 1) { mixStage(ctx, j >= 6 && j % 3 === 2 ? ['lock', 'nut'] : ['lock']); if (j % 3 === 1) collect(base, 1); }
+  else if (s2 === 2) { mixStage(ctx, rot([['fog'], ['fog'], ['fog', 'lock'], ['fog'], ['fog', 'nut']])); if (j % 3 === 1) collect(base, 1); }
+  else if (s2 === 3) { mixStage(ctx, rot([['paint'], ['paint'], ['paint', 'fog'], ['paint'], ['paint', 'lock']])); }
+  else if (s2 === 4) {
+    const other = rot([null, 'collect', 'nut', 'lock', 'fog']);
+    mixStage(ctx, other && other !== 'collect' ? ['bomb', other] : ['bomb']);
+    if (other === 'collect' || boss) collect(base, 1);
+  } else if (s2 === 5) {
+    const other = rot(['nut', 'collect', 'lock', 'fog', 'paint', 'bomb']);
+    mixStage(ctx, other === 'collect' ? ['portal'] : ['portal', other]);
+    if (other === 'collect' || boss) collect(base, boss ? 2 : 1);
+  } else if (s2 <= 8) {
+    // 섞기: 2~3종 + 가끔 정령 문
+    const pool = NEW_OBS.slice();
+    const list = [];
+    for (let q = 0; q < (j < 5 ? 2 : 3); q++) list.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    if (rnd() < 0.4) list.push('portal');
+    mixStage(ctx, list);
+    if (boss) collect(base, 1);
+  } else {
+    // 마지막 장: 9×9, 5종 중 4종 + 정령 문 (보스는 6종 모두)
+    const pool = NEW_OBS.slice();
+    if (!boss) pool.splice(Math.floor(rnd() * pool.length), 1);
+    mixStage(ctx, [...pool, 'portal']);
+  }
+  const map = grid.map(r => r.join(''));
+  const flat = map.join('');
+  const has = { lock: /[FWNTLEGDH]/.test(flat), fog: /f/.test(flat), paint: /[.nmf]/.test(flat), ice: /[12V]/.test(flat), box: /[bB]/.test(flat), vine: /[vV]/.test(flat) };
+  for (let q = goals.length - 1; q >= 0; q--) if (has[goals[q].t] === false) goals.splice(q, 1);
+  if (!goals.length) collect(base, 1);
+  const L = { id: i, chapter: ch, name: CHAPTERS[ch].name, boss, map, kinds, goals };
+  if (S2_INTRO[i]) L.intro = S2_INTRO[i];
+  return Object.assign(L, level);
+}
+
+export { build, CHAPTERS, SEASONS, LAST, seasonOf, margin, P2, P3 };

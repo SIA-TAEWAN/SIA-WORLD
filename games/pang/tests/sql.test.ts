@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LIMITS, LIVES } from '../src/net/api';
+import { LAST_STAGE, LIMITS, LIVES } from '../src/net/api';
+import LEVELS from '../src/data/levels.json';
 import { SQL_FILE, stageBlock } from '../scripts/sqlrows.mjs';
 
 // 윈도우 체크아웃(CRLF)에서도 같게 비교하도록 줄바꿈을 맞춘다
 const lf = (s: string) => s.replace(/\r\n/g, '\n');
-const latest = lf(readFileSync(SQL_FILE, 'utf8')); // 113_pang_lives.sql — 스테이지 표·목숨의 최신 정의
+const latest = lf(readFileSync(SQL_FILE, 'utf8')); // 141_pang_season2.sql — 스테이지 표의 최신 정의
+const lives113 = lf(readFileSync(new URL('../../../supabase/migrations/113_pang_lives.sql', import.meta.url), 'utf8')); // 목숨의 최신 정의
 const first = lf(readFileSync(new URL('../../../supabase/migrations/111_pang.sql', import.meta.url), 'utf8'));
 
-describe('pang SQL (111 + 113) 이 클라이언트와 같다', () => {
+describe('pang SQL (111 + 113 + 141) 이 클라이언트와 같다', () => {
   it('스테이지 표 (이동 수·별 기준) = src/data/levels.json  (다르면 npm run sqlrows)', () => {
     const block = latest.match(/-- <gen:stages>[\s\S]*?-- <\/gen:stages>/)?.[0];
     expect(block).toBe(stageBlock());
@@ -18,7 +20,7 @@ describe('pang SQL (111 + 113) 이 클라이언트와 같다', () => {
     expect(JSON.parse(m![1])).toEqual(LIMITS);
   });
   it('목숨 = LIVES', () => {
-    const m = latest.match(/select '(\{"max"[^']*)'::jsonb/);
+    const m = lives113.match(/select '(\{"max"[^']*)'::jsonb/);
     expect(JSON.parse(m![1])).toEqual(LIVES);
   });
 });
@@ -60,5 +62,27 @@ describe('테마 (130)', () => {
     for (const tb of ['pang_owned_themes', 'pang_theme_pick']) expect(t).toContain(`revoke all on public.${tb} from anon, authenticated`);
     expect(t).not.toMatch(/grant (select|insert|update|delete)/);
     expect(t).toContain("_spend_sia_coin(me, price, 'pang', 'theme:' || p_theme)");
+  });
+});
+
+describe('141: 시즌2 (101~200판)', () => {
+  const body = (name: string) => { const at = latest.indexOf(name); return latest.slice(at, latest.indexOf('$$;', latest.indexOf('$$', at) + 2)).replace(/\s+/g, ' '); };
+  it('마지막 판 = LAST_STAGE = levels.json 판 수', () => {
+    expect(Number(latest.match(/_pang_last\(\) returns int language sql immutable as \$\$\s*select (\d+)/)![1])).toBe(LAST_STAGE);
+    expect(LEVELS.length).toBe(LAST_STAGE);
+  });
+  it('표 제약을 200판 · 별 600개로 넓힌다', () => {
+    expect(latest).toContain('check (stage between 1 and 200)');
+    expect(latest).toContain('check (total_stars between 0 and 600)');
+    expect(latest).toContain('check (cleared between 0 and 200)');
+  });
+  it('pang_start 는 119 그대로 + 100 대신 _pang_last() (재시도 판 돌려주기 유지)', () => {
+    const b = body('create or replace function public.pang_start(p_stage int)');
+    expect(b).toContain('p_stage > public._pang_last()');
+    expect(b).not.toContain('> 100');
+    expect(b).toContain("pr.stage = p_stage and pr.finished_at is null and pr.started_at > now() - interval '2 minutes'");
+    expect(b).toContain('security definer set search_path = public');
+    expect(latest).toContain('grant execute on function public.pang_start(int) to authenticated;');
+    expect(body('create or replace function public._pang_open(p_stars jsonb)')).toContain('last_ int := public._pang_last()');
   });
 });

@@ -6,7 +6,9 @@
 | --- | --- |
 | 정령 9종 · 강화 정령 · 정령왕 구슬 | `src/game/spirits.js` (`draw(ctx, kind, time, special)` · 몸 반지름 약 20) |
 | 얼음 · 상자 · 덩굴 · 보드 칸 · 특수 효과 · 파티클 | `src/ui/app.js` |
-| 챕터 배경 10종 · 정령 마당 | `src/ui/scene.js` (`paintBg`) |
+| 시즌2 장애물: 열매 · 색 자물쇠 · 어둠 안개 · 빛 바닥 · 시한 정령 숫자 · 정령 문 | `src/ui/app.js` (`drawNut` · `drawLock` · `drawFog` · `drawPaint` · `drawBombBadge` · `drawPortalMark`, 색은 `BLOCK`) |
+| 챕터 배경 20종 · 정령 마당 | `src/ui/scene.js` (`paintBg`, 10~19 = 시즌2) |
+| 시즌2 지도 카드 (11~20장) | 아직 그림 없음 — `app.js` 의 `CH_TINT` 색 띠 (그림이 생기면 `MAP_ART` 를 20 으로) |
 | 로비 카드 | `shared/images/card-pang.png` (640×400, 정령 마당 1장 배경 + 정령들. 코드 그림을 캡처했다) |
 
 색: 보드 바닥 밤하늘 `#2B2350`, 칸 `#352B5E` / `#3C3268`, 판 테두리는 DESIGN.md 의 크림 판 + 갈색 외곽선.

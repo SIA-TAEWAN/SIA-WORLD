@@ -17,55 +17,104 @@ function parseLevel(L) {
   return { rows, cols };
 }
 
+// 시즌2 장애물 (101판~) — 판 글자
+//   n 열매 (정령이 아닌 타일: 맞출 수 없고, 길의 맨 아래 칸에 닿으면 모인다)
+//   F W N T L E G D H  색 자물쇠 (칸을 막는다. 옆에서 그 색 정령이 터지거나 강화 효과에 맞으면 풀린다)
+//   f 어둠 안개 (그 칸 정령이 터지면 걷힌다. 한 수 동안 안개를 하나도 못 걷으면 옆 칸으로 하나 번진다)
+//   p 빛 바닥 (처음부터 칠해진 칸. 칠해진 칸이 낀 매치는 그 매치 칸을 모두 칠한다)
+//   m 시한 정령 (L.bombTimer 수 안에 터뜨려야 한다. 0이 되면 그 판은 실패)
+//   L.portals [[a, b], ...] 정령 문: a 줄 맨 아래로 떨어진 정령이 b 줄 맨 위로 나온다
+const LOCK_CH = { F: 'fire', W: 'water', N: 'wind', T: 'bolt', L: 'leaf', E: 'earth', G: 'light', D: 'dark', H: 'heart' };
+const NUT = 'nut';
+
 function createGame(L, seed) {
   const { rows, cols } = parseLevel(L);
   const G = {
     L, R: rng(seed), rows, cols, cells: [], score: 0, moves: L.moves, nextId: 1, combo: 0,
-    goals: [], forced: null, lastSwap: null, state: 'play'
+    goals: [], forced: null, lastSwap: null, state: 'play',
+    turnDone: true, fogHit: false, nutQueue: 0, bombQueue: 0, lanes: null, teleports: null, fogSpread: null, boom: null, loseWhy: null
   };
-  let ice = 0, box = 0, vine = 0;
+  let ice = 0, box = 0, vine = 0, lock = 0, fog = 0, nuts = 0, bombs = 0;
+  const hasGoal = t => L.goals.some(g => g.t === t);
+  G.paintOn = hasGoal('paint');
   for (let r = 0; r < rows; r++) {
     const row = [];
     for (let c = 0; c < cols; c++) {
       const ch = L.map[r][c];
-      const cell = { hole: ch === 'x', ice: 0, box: 0, vine: false, t: null };
+      const cell = { hole: ch === 'x', ice: 0, box: 0, vine: false, lock: null, fog: false, paint: false, t: null };
       if (ch === '1') cell.ice = 1;
       if (ch === '2') cell.ice = 2;
       if (ch === 'b') cell.box = 1;
       if (ch === 'B') cell.box = 2;
       if (ch === 'v') cell.vine = true;
       if (ch === 'V') { cell.vine = true; cell.ice = 1; }
+      if (LOCK_CH[ch]) { cell.lock = LOCK_CH[ch]; lock++; }
+      if (ch === 'f') { cell.fog = true; fog++; }
+      if (ch === 'p') cell.paint = true;
+      if (ch === 'n') nuts++;
+      if (ch === 'm') bombs++;
       ice += cell.ice; box += cell.box; vine += cell.vine ? 1 : 0;
       row.push(cell);
     }
     G.cells.push(row);
   }
+  G.lanes = makeLanes(G, L.portals);
   for (const g of L.goals) {
     if (g.t === 'score') G.goals.push({ t: 'score', n: g.n, left: g.n });
     if (g.t === 'collect') G.goals.push({ t: 'collect', k: g.k, n: g.n, left: g.n });
     if (g.t === 'ice') G.goals.push({ t: 'ice', n: ice, left: ice });
     if (g.t === 'box') G.goals.push({ t: 'box', n: box, left: box });
     if (g.t === 'vine') G.goals.push({ t: 'vine', n: vine, left: vine });
+    if (g.t === 'lock') G.goals.push({ t: 'lock', n: lock, left: lock });
+    if (g.t === 'fog') G.goals.push({ t: 'fog', n: fog, left: fog });
+    if (g.t === 'nut') { const n = Math.max(nuts, g.n || 0); G.nutQueue = n - nuts; G.goals.push({ t: 'nut', n, left: n }); }
+    if (g.t === 'bomb') { const n = Math.max(bombs, g.n || 0); G.bombQueue = n - bombs; G.goals.push({ t: 'bomb', n, left: n }); }
+    if (g.t === 'paint') G.goals.push({ t: 'paint', n: 0, left: 0 });
   }
   let tries = 0;
   do { fillFresh(G); tries++; } while (!hasMoves(G) && tries < 50);
+  const pg = G.goals.find(g => g.t === 'paint');
+  if (pg) { pg.n = pg.left = unpainted(G); }
   return G;
+}
+
+/** 정령이 떨어지는 길: 보통은 줄마다 위→아래. 정령 문이 있으면 a 줄 다음에 b 줄이 이어진다 (b 줄은 따로 채우지 않는다) */
+function makeLanes(G, portals) {
+  const next = new Map(), into = new Set();
+  for (const [a, b] of portals || []) { next.set(a, b); into.add(b); }
+  const lanes = [];
+  for (let c = 0; c < G.cols; c++) {
+    if (into.has(c)) continue;
+    const lane = [];
+    let cc = c, guard = 0;
+    while (cc != null && guard++ < G.cols) { for (let r = 0; r < G.rows; r++) lane.push([r, cc]); cc = next.get(cc); }
+    lanes.push(lane);
+  }
+  return lanes;
 }
 
 function newTile(G, k, sp) { return { id: G.nextId++, k, sp: sp || null }; }
 function randKind(G) { return G.L.kinds[Math.floor(G.R() * G.L.kinds.length)]; }
-function holdsTile(cell) { return !cell.hole && cell.box === 0; }
+function holdsTile(cell) { return !cell.hole && cell.box === 0 && !cell.lock; }
 function movable(cell) { return cell && holdsTile(cell) && cell.t && !cell.vine; }
 function cellAt(G, r, c) { return r >= 0 && c >= 0 && r < G.rows && c < G.cols ? G.cells[r][c] : null; }
-function kindAt(G, r, c) { const e = cellAt(G, r, c); return e && e.t && e.t.k !== 'orb' ? e.t.k : null; }
+function kindAt(G, r, c) { const e = cellAt(G, r, c); return e && e.t && e.t.k !== 'orb' && e.t.k !== NUT ? e.t.k : null; }
+function isNut(t) { return !!t && t.k === NUT; }
+/** 정령(열매·구슬이 아닌 것) */
+function spiritTile(t) { return !!t && t.k !== NUT && t.k !== 'orb'; }
+function unpainted(G) { let n = 0; for (const row of G.cells) for (const e of row) if (holdsTile(e) && !e.paint) n++; return n; }
+function countTiles(G, f) { let n = 0; for (const row of G.cells) for (const e of row) if (e.t && f(e.t)) n++; return n; }
 
 function fillFresh(G) {
   for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
     const e = G.cells[r][c];
     if (!holdsTile(e)) { e.t = null; continue; }
+    const ch = G.L.map[r][c];
+    if (ch === 'n') { e.t = newTile(G, NUT); continue; }
     let k, n = 0;
     do { k = randKind(G); n++; } while (n < 30 && ((kindAt(G, r, c - 1) === k && kindAt(G, r, c - 2) === k) || (kindAt(G, r - 1, c) === k && kindAt(G, r - 2, c) === k)));
     e.t = newTile(G, k);
+    if (ch === 'm') e.t.bomb = G.L.bombTimer || 8;
   }
 }
 
@@ -134,18 +183,20 @@ function swap(G, a, b) {
   if (G.state !== 'play' || !canSwap(G, a, b)) return { ok: false };
   const A = G.cells[a[0]][a[1]].t, B = G.cells[b[0]][b[1]].t;
   G.combo = 0;
+  G.turnDone = false; G.fogHit = false; G.fogSpread = null; G.boom = null;
   if (A.sp === 'orb' || B.sp === 'orb') {
     G.moves--;
     G.lastSwap = [a, b];
     const forced = [];
     if (A.sp === 'orb' && B.sp === 'orb') {
       A.sp = null; B.sp = null;
-      for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { const e = G.cells[r][c]; if (holdsTile(e) && e.t) forced.push([r, c]); else if (e.box) forced.push([r, c]); }
+      for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { const e = G.cells[r][c]; if (holdsTile(e) && e.t) forced.push([r, c]); else if (e.box || e.lock) forced.push([r, c]); }
       G.orbVis = { r: b[0], c: b[1], k: 'all', cells: forced.slice() };
     } else {
       const orbPos = A.sp === 'orb' ? a : b, other = A.sp === 'orb' ? B : A, oPos = A.sp === 'orb' ? b : a;
       G.cells[orbPos[0]][orbPos[1]].t.sp = null;
-      const k = other.k, toLine = other.sp === 'line';
+      // 열매와 바꾸면 판에 가장 많은 정령을 없앤다 (열매는 터지지 않는다)
+      const k = isNut(other) ? mostKind(G) : other.k, toLine = other.sp === 'line';
       forced.push(orbPos);
       const targets = [];
       for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
@@ -170,15 +221,21 @@ function swap(G, a, b) {
   return { ok: true, kind: 'match' };
 }
 
+/** 판에 가장 많은 정령 종류 (구슬·열매 빼고) */
+function mostKind(G) {
+  const count = {};
+  for (const row of G.cells) for (const e of row) if (spiritTile(e.t)) count[e.t.k] = (count[e.t.k] || 0) + 1;
+  let best = null, bn = -1;
+  for (const kk in count) if (count[kk] > bn) { bn = count[kk]; best = kk; }
+  return best;
+}
+
 function effectCells(G, r, c, k, sp) {
   const out = [];
   const add = (rr, cc) => { if (cellAt(G, rr, cc) && !G.cells[rr][cc].hole) out.push([rr, cc]); };
   const extra = {};
   if (sp === 'orb') {
-    const count = {};
-    for (const row of G.cells) for (const e of row) if (e.t && e.t.k !== 'orb') count[e.t.k] = (count[e.t.k] || 0) + 1;
-    let best = null, bn = -1;
-    for (const kk in count) if (count[kk] > bn) { bn = count[kk]; best = kk; }
+    const best = mostKind(G);
     for (let rr = 0; rr < G.rows; rr++) for (let cc = 0; cc < G.cols; cc++) { const e = G.cells[rr][cc]; if (e.t && e.t.k === best) out.push([rr, cc]); }
     extra.k = best;
     return { cells: out, extra };
@@ -199,7 +256,8 @@ function effectCells(G, r, c, k, sp) {
         if (rr === r && cc === c) continue;
         const e = G.cells[rr][cc];
         if (e.hole) continue;
-        const want = e.box > 0 || e.ice > 0 || e.vine || (e.t && G.goals.some(g => g.t === 'collect' && g.left > 0 && g.k === e.t.k));
+        if (isNut(e.t)) continue;
+        const want = e.box > 0 || e.ice > 0 || e.vine || e.lock || e.fog || (G.paintOn && holdsTile(e) && !e.paint) || (e.t && e.t.bomb) || (e.t && G.goals.some(g => g.t === 'collect' && g.left > 0 && g.k === e.t.k));
         if (want) pri.push([rr, cc]); else if (e.t) rest.push([rr, cc]);
       }
       const pick = arr => arr.splice(Math.floor(G.R() * arr.length), 1)[0];
@@ -220,17 +278,30 @@ function goal(G, t, k, n) {
 function stepClear(G) {
   const forced = G.forced || [];
   G.forced = null;
+  const nuts = collectNuts(G);
   const groups = findGroups(G);
-  if (!groups.length && !forced.length) { G.lastSwap = null; return null; }
+  if (!groups.length && !forced.length && !nuts.length) { G.lastSwap = null; return null; }
   G.combo++;
-  const ev = { combo: G.combo, cleared: [], blasts: [], created: [], boxHits: [], iceHits: [], vines: [], gain: 0, movesAdded: 0, quake: false };
-  if (G.orbVis) { ev.blasts.push({ k: 'orb', r: G.orbVis.r, c: G.orbVis.c, cells: G.orbVis.cells, target: G.orbVis.k }); G.orbVis = null; }
+  const ev = { combo: G.combo, cleared: [], blasts: [], created: [], boxHits: [], iceHits: [], vines: [], gain: 0, movesAdded: 0, quake: false, nuts, locks: [], fogs: [], painted: [], bombs: [] };
+  ev.gain += nuts.length * 300;
+  // 빛 바닥: 칠해진 칸이 낀 매치는 그 매치 칸을, 칠해진 칸의 강화 효과는 효과 칸을 모두 칠한다
+  const paint = cells => {
+    if (!G.paintOn) return;
+    for (const [r, c] of cells) { const e = G.cells[r][c]; if (holdsTile(e) && !e.paint) { e.paint = true; ev.painted.push([r, c]); ev.gain += 10; } }
+  };
+  const painted = (r, c) => G.paintOn && G.cells[r][c].paint;
+  if (G.orbVis) {
+    ev.blasts.push({ k: 'orb', r: G.orbVis.r, c: G.orbVis.c, cells: G.orbVis.cells, target: G.orbVis.k });
+    if (painted(G.orbVis.r, G.orbVis.c) || (G.lastSwap && G.lastSwap.some(p => painted(p[0], p[1])))) paint(G.orbVis.cells.concat(G.lastSwap || []));
+    G.orbVis = null;
+  }
   const set = new Map();
-  const matched = new Set();
+  const matched = new Map();   // 매치된 칸 → 정령 종류 (색 자물쇠는 옆에서 같은 색이 터져야 풀린다)
   const addCell = (r, c) => { const key = r * 64 + c; if (!set.has(key)) set.set(key, [r, c]); };
   const creates = [];
   for (const g of groups) {
-    for (const [r, c] of g.cells) { addCell(r, c); matched.add(r * 64 + c); }
+    for (const [r, c] of g.cells) { addCell(r, c); matched.set(r * 64 + c, g.k); }
+    if (g.cells.some(p => painted(p[0], p[1]))) paint(g.cells);
     if (g.sp) {
       let pos = null;
       if (G.lastSwap) for (const p of [G.lastSwap[1], G.lastSwap[0]]) if (g.cells.some(q => q[0] === p[0] && q[1] === p[1])) { pos = p; break; }
@@ -254,6 +325,7 @@ function stepClear(G) {
     triggered.add(e.t.id);
     const { cells, extra } = effectCells(G, r, c, e.t.k, e.t.sp);
     ev.blasts.push({ k: e.t.sp === 'orb' ? 'orb' : e.t.k, r, c, cells, target: extra.k, targets: extra.targets });
+    if (painted(r, c)) paint(cells);
     if (e.t.k === 'heart' && e.t.sp === 'line' && G.state === 'play') { G.moves++; ev.movesAdded++; }
     if (extra.quake) ev.quake = true;
     for (const [rr, cc] of cells) { const key = rr * 64 + cc; if (!set.has(key)) { set.set(key, [rr, cc]); queue.push([rr, cc]); } }
@@ -269,6 +341,11 @@ function stepClear(G) {
     if (e.ice <= 0 || hitIce.has(key)) return;
     hitIce.add(key); e.ice--; goal(G, 'ice', null, 1); ev.gain += 40; ev.iceHits.push([r, c, e.ice]);
   };
+  const doLock = (r, c) => {
+    const e = G.cells[r][c];
+    if (!e.lock) return;
+    ev.locks.push([r, c, e.lock]); e.lock = null; goal(G, 'lock', null, 1); ev.gain += 60;
+  };
   if (ev.quake) {
     for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { doBox(r, c); doIce(r, c); }
   }
@@ -276,7 +353,8 @@ function stepClear(G) {
     const e = G.cells[r][c];
     if (e.hole) continue;
     if (e.box > 0) { doBox(r, c); continue; }
-    if (!e.t) continue;
+    if (e.lock) { doLock(r, c); continue; }
+    if (!e.t || isNut(e.t)) continue;
     if (e.vine) {
       e.vine = false; goal(G, 'vine', null, 1); ev.gain += 60; ev.vines.push([r, c]);
       if (e.t.sp && triggered.has(e.t.id)) e.t.sp = null;
@@ -285,13 +363,21 @@ function stepClear(G) {
     ev.cleared.push({ r, c, k: e.t.k, sp: e.t.sp, id: e.t.id });
     ev.gain += 20 * (G.state === 'bonus' ? 1 : G.combo);
     if (e.t.k !== 'orb') goal(G, 'collect', e.t.k, 1);
+    if (e.t.bomb) { ev.bombs.push([r, c]); goal(G, 'bomb', null, 1); ev.gain += 100; }
     doIce(r, c);
+    if (e.fog) { e.fog = false; G.fogHit = true; ev.fogs.push([r, c]); ev.gain += 40; }
     e.t = null;
   }
-  for (const key of matched) {
+  for (const [key, k] of matched) {
     const r = Math.floor(key / 64), c = key % 64;
-    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = cellAt(G, r + dr, c + dc); if (n && n.box > 0) doBox(r + dr, c + dc); }
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = cellAt(G, r + dr, c + dc);
+      if (n && n.box > 0) doBox(r + dr, c + dc);
+      if (n && n.lock === k) doLock(r + dr, c + dc);
+    }
   }
+  if (ev.fogs.length) fogGoal(G);
+  if (G.paintOn) paintGoal(G);
   for (const cr of creates) {
     const e = G.cells[cr.r][cr.c];
     if (e.t || !holdsTile(e)) continue;
@@ -306,23 +392,50 @@ function stepClear(G) {
 }
 
 function goalScore(G) { for (const g of G.goals) if (g.t === 'score') g.left = Math.max(0, g.n - G.score); }
+function fogGoal(G) { let n = 0; for (const row of G.cells) for (const e of row) if (e.fog) n++; for (const g of G.goals) if (g.t === 'fog') g.left = n; }
+function paintGoal(G) { const n = unpainted(G); for (const g of G.goals) if (g.t === 'paint') g.left = n; }
 
+/** 길의 맨 아래 칸에 닿은 열매를 모은다 → [[r, c, id]] */
+function collectNuts(G) {
+  const out = [];
+  if (!G.goals.some(g => g.t === 'nut')) return out;
+  for (const lane of G.lanes) {
+    for (let i = lane.length - 1; i >= 0; i--) {
+      const [r, c] = lane[i], e = G.cells[r][c];
+      if (!holdsTile(e)) continue;
+      if (isNut(e.t)) { out.push([r, c, e.t.id]); e.t = null; goal(G, 'nut', null, 1); }
+      break;
+    }
+  }
+  return out;
+}
+
+/** 떨어뜨리고 위에서 채운다. 정령 문을 지난 타일은 G.teleports (화면이 문 위에서 다시 떨어뜨린다) */
 function gravity(G) {
   const spawned = [];
-  for (let c = 0; c < G.cols; c++) {
+  G.teleports = [];
+  for (const lane of G.lanes) {
     const slots = [];
-    for (let r = 0; r < G.rows; r++) { const e = G.cells[r][c]; if (holdsTile(e) && !(e.t && e.vine)) slots.push(r); }
-    const tiles = slots.map(r => G.cells[r][c].t).filter(Boolean);
+    for (const [r, c] of lane) { const e = G.cells[r][c]; if (holdsTile(e) && !(e.t && e.vine)) slots.push([r, c]); }
+    const tiles = slots.map(([r, c]) => G.cells[r][c].t).filter(Boolean);
+    const from = new Map();
+    for (const [r, c] of slots) { const t = G.cells[r][c].t; if (t) from.set(t.id, c); }
     let ti = tiles.length - 1;
-    for (let i = slots.length - 1; i >= 0; i--) G.cells[slots[i]][c].t = ti >= 0 ? tiles[ti--] : null;
-    let n = 0;
+    for (let i = slots.length - 1; i >= 0; i--) G.cells[slots[i][0]][slots[i][1]].t = ti >= 0 ? tiles[ti--] : null;
+    let n = 0, top = null;
+    const fresh = [];
     for (let i = slots.length - 1; i >= 0; i--) {
-      const e = G.cells[slots[i]][c];
-      if (!e.t) { e.t = newTile(G, randKind(G)); n++; }
+      const e = G.cells[slots[i][0]][slots[i][1]];
+      if (!e.t) { e.t = newTile(G, randKind(G)); n++; top = e.t; fresh.push(e.t); }
     }
-    if (n) {
-      let order = 0;
-      for (let i = 0; i < slots.length; i++) { const e = G.cells[slots[i]][c]; if (e.t.id >= G.nextId - 1000000 && !e.t._seen) { /* noop */ } void order; }
+    // 열매 · 시한 정령은 정해진 수만큼 위에서 새로 나온다 (판에 너무 많지 않게)
+    if (top && G.nutQueue > 0 && countTiles(G, isNut) < (G.L.nutCap || 2) && G.R() < 0.35) { top.k = NUT; G.nutQueue--; }
+    if (fresh.length && G.bombQueue > 0 && countTiles(G, t => !!t.bomb) < (G.L.bombCap || 2) && G.R() < 0.3) {
+      const t = fresh.find(t => !isNut(t));
+      if (t) { t.bomb = G.L.bombTimer || 8; G.bombQueue--; }
+    }
+    if (G.lanes.length !== G.cols || lane.length > G.rows) {
+      for (const [r, c] of slots) { const t = G.cells[r][c].t; if (t && from.has(t.id) && from.get(t.id) !== c) G.teleports.push(t.id); }
     }
     spawned.push(n);
   }
@@ -352,7 +465,7 @@ function hasMoves(G) {
 
 function shuffle(G) {
   const pos = [];
-  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (movable(G.cells[r][c]) && !G.cells[r][c].t.sp) pos.push([r, c]);
+  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (movable(G.cells[r][c]) && !G.cells[r][c].t.sp && !isNut(G.cells[r][c].t)) pos.push([r, c]);
   for (let tries = 0; tries < 60; tries++) {
     for (const [r, c] of pos) {
       let k, n = 0;
@@ -364,10 +477,38 @@ function shuffle(G) {
   return false;
 }
 
+/** 한 수가 끝난 뒤 (연쇄가 멈춘 뒤 한 번): 시한 정령 숫자 줄이기 · 안개 번지기 */
+function turnEnd(G) {
+  G.fogSpread = null; G.boom = null;
+  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
+    const t = G.cells[r][c].t;
+    if (t && t.bomb) { t.bomb--; if (t.bomb <= 0 && !G.boom) G.boom = [r, c]; }
+  }
+  if (G.boom) { G.state = 'lose'; G.loseWhy = 'bomb'; return; }
+  if (!G.fogHit && G.goals.some(g => g.t === 'fog')) {
+    const from = [];
+    for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
+      if (!G.cells[r][c].fog) continue;
+      const to = [];
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = cellAt(G, r + dr, c + dc); if (n && holdsTile(n) && !n.fog && !isNut(n.t)) to.push([r + dr, c + dc]); }
+      if (to.length) from.push([r, c, to]);
+    }
+    if (from.length) {
+      const [r, c, to] = from[Math.floor(G.R() * from.length)];
+      const [tr, tc] = to[Math.floor(G.R() * to.length)];
+      G.cells[tr][tc].fog = true;
+      G.fogSpread = [r, c, tr, tc];
+      fogGoal(G);
+    }
+  }
+  G.fogHit = false;
+}
+
 // after cascade settles: decide state
 function settle(G) {
   if (G.state === 'play') {
     if (goalsDone(G)) { G.state = 'bonus'; return 'win'; }
+    if (!G.turnDone) { G.turnDone = true; turnEnd(G); if (G.state === 'lose') return 'lose'; }
     if (G.moves <= 0) { G.state = 'lose'; return 'lose'; }
     if (!hasMoves(G)) { shuffle(G); return 'shuffle'; }
     return 'idle';
@@ -384,7 +525,7 @@ function bonusStep(G, n) {
   if (G.moves <= 0) return null;
   n = Math.max(1, Math.min(n || 1, G.moves));
   const pos = [];
-  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { const e = G.cells[r][c]; if (movable(e) && !e.t.sp) pos.push([r, c]); }
+  for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { const e = G.cells[r][c]; if (movable(e) && !e.t.sp && !isNut(e.t)) pos.push([r, c]); }
   const out = [];
   G.forced = [];
   for (let i = 0; i < n; i++) {
@@ -417,15 +558,18 @@ function evalSwap(G, a, b) {
   if (A.sp === 'orb' && B.sp === 'orb') return 60;
   if (A.sp === 'orb' || B.sp === 'orb') {
     const o = A.sp === 'orb' ? B : A;
+    const k = isNut(o) ? mostKind(G) : o.k;
     let n = 0;
-    for (const row of G.cells) for (const e of row) if (e.t && e.t.k === o.k) n++;
+    for (const row of G.cells) for (const e of row) if (e.t && e.t.k === k) n++;
     return n * (o.sp ? 3 : 1.4) + 8;
   }
   if (A.sp && B.sp) return 30;
   swapTiles(G, a, b);
   const groups = findGroups(G);
   let v = 0;
+  const nutGoal = G.goals.some(q => q.t === 'nut' && q.left > 0);
   for (const g of groups) {
+    const lit = G.paintOn && g.cells.some(([r, c]) => G.cells[r][c].paint);
     for (const [r, c] of g.cells) {
       const e = G.cells[r][c];
       v += 1;
@@ -433,13 +577,19 @@ function evalSwap(G, a, b) {
       if (e.vine) v += 2.2;
       if (e.t.sp) v += 7;
       if (G.goals.some(q => q.t === 'collect' && q.left > 0 && q.k === e.t.k)) v += 1.4;
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = cellAt(G, r + dr, c + dc); if (n && n.box > 0) v += 1.8; }
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = cellAt(G, r + dr, c + dc); if (n && n.box > 0) v += 1.8; if (n && n.lock === g.k) v += 2.5; }
+      if (e.fog) v += 1.8;
+      if (e.t.bomb) v += e.t.bomb <= 3 ? 30 : 6 + Math.max(0, 10 - e.t.bomb) * 2;
+      if (lit && !e.paint) v += 1.2;
+      if (nutGoal) for (let rr = r - 1; rr >= 0; rr--) if (isNut(G.cells[rr][c].t)) { v += rr === r - 1 ? 6 : 3.5; break; }
       v += r * 0.04;
     }
     if (g.sp === 'line') v += 5;
     if (g.sp === 'orb') v += 12;
   }
   swapTiles(G, a, b);
+  // 열매를 아래로 내리는 이동
+  if (groups.length && nutGoal && a[1] === b[1]) { if (isNut(A) && b[0] > a[0]) v += 8; if (isNut(B) && a[0] > b[0]) v += 8; }
   return groups.length ? v : -1;
 }
 
@@ -483,6 +633,6 @@ function playBot(L, seed, opts) {
   return { won, used, score: G.score, preBonus, goals: G.goals };
 }
 
-const api = { KINDS, NAME, rng, createGame, swap, canSwap, stepClear, gravity, settle, bonusStep, goalsDone, hasMoves, shuffle, stars, hint, botMove, playBot, resolveAll, findGroups, movable };
+const api = { KINDS, NAME, NUT, LOCK_CH, rng, createGame, swap, canSwap, stepClear, gravity, settle, bonusStep, goalsDone, hasMoves, shuffle, stars, hint, botMove, playBot, resolveAll, findGroups, movable, isNut };
 export default api;
-export { KINDS, NAME, rng, createGame, swap, canSwap, stepClear, gravity, settle, bonusStep, goalsDone, hasMoves, shuffle, stars, hint, botMove, playBot, resolveAll, findGroups, movable };
+export { KINDS, NAME, NUT, LOCK_CH, rng, createGame, swap, canSwap, stepClear, gravity, settle, bonusStep, goalsDone, hasMoves, shuffle, stars, hint, botMove, playBot, resolveAll, findGroups, movable, isNut };

@@ -1,23 +1,25 @@
-// 스테이지 100개를 만들고 자동 플레이로 이동 수·별 기준을 정해 src/data/levels.json 에 쓴다 (몇 분 걸린다).
-//   node scripts/calibrate.mjs            → 전체 (CPU 수만큼 나눠서)
-//   node scripts/calibrate.mjs 11 20      → 그 범위만 계산해서 표준 출력으로 (작업자용)
-// 방법 (PRD '100스테이지 구성'):
-//   1. 목표 클리어율(챕터가 갈수록 낮게, 보스는 12%p 낮게)에 맞는 이동 수를 자동 플레이 36판의 분포에서 고른다
+// 스테이지를 만들고 자동 플레이로 이동 수·별 기준을 정해 src/data/levels.json 에 쓴다 (몇 분 걸린다).
+//   node scripts/calibrate.mjs 101 200    → 그 범위만 다시 만들어 levels.json 에 합친다 (다른 판은 그대로. CPU 수만큼 나눠서)
+//   node scripts/calibrate.mjs            → 1 ~ 마지막 판 전부 (시즌1 판도 다시 만들어진다 — 보통은 범위를 준다)
+// 방법 (PRD '100스테이지 구성' · '시즌2'):
+//   1. 목표 클리어율(장이 갈수록 낮게, 보스는 12%p 낮게)에 맞는 이동 수를 자동 플레이 36판의 분포에서 고른다
 //   2. 자동 플레이가 34수를 넘게 쓰면 장애물을 줄여 다시 (구석·구멍 옆처럼 깨기 어려운 칸부터 뺀다)
-//   3. 사람 몫으로 챕터 1은 +3, 2~5는 +2, 그 뒤는 +1수
-//   4. 별 2개 = 이긴 판 점수의 하위 25%, 별 3개 = 하위 65%
+//   3. 사람 몫 이동 (levelgen 의 margin: 시즌1 챕터 1은 +3, 2~5는 +2, 그 뒤 +1 · 시즌2 11~13장 +2, 그 뒤 +1)
+//   4. 별 기준: 시즌1 은 25%·65% 로 만든 뒤 easystars 로 낮췄다. 새로 만드는 판은 바로 P2·P3 (10%·40%)
 import { fork } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as E from '../src/game/engine.js';
-import { build } from './levelgen.mjs';
+import { build, LAST, margin, P2, P3 } from './levelgen.mjs';
 
 const N = 36;
+const FILE = new URL('../src/data/levels.json', import.meta.url);
 const q = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); if (!a.length) return 0; return a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1) + 0.5)))]; };
 function target(L) {
   const ch = L.chapter, j = (L.id - 1) % 10;
-  let t = 0.95 - ch * 0.04;
+  // 시즌2 는 처음 보는 장애물이라 클리어율을 다시 높게 시작해 장마다 3.5%p 씩 내린다 (20장 ≈ 시즌1 마지막 장)
+  let t = ch >= 10 ? 0.93 - (ch - 10) * 0.035 : 0.95 - ch * 0.04;
   if (j === 0) t += 0.04;
   if (j === 4) t += 0.03;
   if (j === 9) t -= 0.12;
@@ -46,29 +48,35 @@ function calibrate(id) {
       wr = wins / N;
       if (wr < tq - 0.12 && M < 50) M++; else if (wr > tq + 0.12 && M > 10) M--; else break;
     }
-    if (M > 34 && thin > 0.3) continue;
-    const margin = L.chapter === 0 ? 3 : L.chapter <= 4 ? 2 : 1;
-    const s2 = Math.round(q(scores, 0.25) / 100) * 100, s3 = Math.round(q(scores, 0.65) / 100) * 100;
-    return { id: L.id, chapter: L.chapter, name: L.name, boss: L.boss, map: L.map, kinds: L.kinds, goals: L.goals, moves: M + margin, stars: [Math.max(s2, 100), Math.max(s3, s2 + 500)], intro: L.intro || undefined, botWin: Math.round(wr * 100) / 100 };
+    if ((M > 34 || wr < tq - 0.2) && thin > 0.3) continue;
+    const fresh = id > 100;   // 시즌1 은 처음 기준(25%·65%)으로 만든 뒤 easystars 로 낮췄다
+    const s2 = Math.round(q(scores, fresh ? P2 : 0.25) / 100) * 100, s3 = Math.round(q(scores, fresh ? P3 : 0.65) / 100) * 100;
+    const { intro, ...rest } = L;
+    return { ...rest, moves: M + margin(L.chapter), stars: [Math.max(s2, 100), Math.max(s3, s2 + (fresh ? 300 : 500))], intro: intro || undefined, botWin: Math.round(wr * 100) / 100 };
   }
 }
 
 const [a, b] = process.argv.slice(2).map(Number);
-if (a && b) {
+if (process.env.PANG_WORKER) {
   const out = [];
   for (let id = a; id <= b; id++) out.push(calibrate(id));
-  process.send ? process.send(out) : console.log(JSON.stringify(out));
+  process.send(out);
 } else {
-  const W = Math.max(1, Math.min(10, cpus().length));
-  const per = Math.ceil(100 / W);
+  const from = a || 1, to = b || LAST;
+  const W = Math.max(1, Math.min(12, cpus().length));
+  const per = Math.ceil((to - from + 1) / W);
   const jobs = [];
   for (let w = 0; w < W; w++) {
-    const from = w * per + 1, to = Math.min(100, (w + 1) * per);
-    if (from > to) break;
-    jobs.push(new Promise((res, rej) => { const c = fork(fileURLToPath(import.meta.url), [String(from), String(to)]); c.on('message', res); c.on('error', rej); }));
+    const f = from + w * per, t = Math.min(to, from + (w + 1) * per - 1);
+    if (f > t) break;
+    jobs.push(new Promise((res, rej) => { const c = fork(fileURLToPath(import.meta.url), [String(f), String(t)], { env: { ...process.env, PANG_WORKER: '1' } }); c.on('message', res); c.on('error', rej); }));
   }
-  const all = (await Promise.all(jobs)).flat().sort((x, y) => x.id - y.id);
-  for (const L of all) console.log(L.id, L.name, 'moves', L.moves, 'bot', L.botWin, 'stars', L.stars.join('/'));
-  writeFileSync(new URL('../src/data/levels.json', import.meta.url), JSON.stringify(all.map(({ botWin, ...L }) => L)));
-  console.log('src/data/levels.json 에 썼어요');
+  const made = (await Promise.all(jobs)).flat().sort((x, y) => x.id - y.id);
+  for (const L of made) console.log(L.id, L.name, 'moves', L.moves, 'bot', L.botWin, 'stars', L.stars.join('/'), JSON.stringify(L.goals.map(g => g.t + (g.n ? g.n : ''))));
+  let all = [];
+  try { all = JSON.parse(readFileSync(FILE, 'utf8')); } catch { /* 처음 */ }
+  for (const L of made) { const { botWin, ...keep } = L; void botWin; all[L.id - 1] = keep; }
+  all = all.slice(0, LAST);
+  writeFileSync(FILE, JSON.stringify(all));
+  console.log('src/data/levels.json 에 썼어요 (' + from + '~' + to + ')');
 }
