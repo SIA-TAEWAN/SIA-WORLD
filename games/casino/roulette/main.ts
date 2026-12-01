@@ -247,8 +247,8 @@ const ui: GameUI<RoulettePublic, Record<string, never>> = {
   title: '십이지신 룰렛',
   manual: ROULETTE_MANUAL,
   icon: '🎡',
-  back: 'games/casino/',
-  backLabel: '카지노',
+  back: '#g=cards',
+  backLabel: '카드·카지노',
   noAi: true,
   stableControls: false,
   pageClass(t: Ctx) {

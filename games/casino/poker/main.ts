@@ -54,8 +54,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   // 끝난 판(result 있음)은 셸이 긴장 곡을 묻지 않는다
   bgmBoss: (pub) => pub.phase === 'bet7',
   icon: '♠️',
-  back: 'games/casino/',
-  backLabel: '카지노',
+  back: '#g=cards',
+  backLabel: '카드·카지노',
   felt: () => theme().COLOR.skyMid,
 
   draw(t: Ctx) {

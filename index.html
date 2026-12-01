@@ -426,7 +426,7 @@
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
       changeNickname,
     } from './shared/auth.js';
-    import { GAMES, GROUPS, groupOf, loadGameOpen, setGameOpen } from './shared/games.js';
+    import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, refill, canRefill, formatAmount, attendanceStreakText, REFILLS_PER_DAY } from './shared/wallet.js';
     import { openRanking } from './shared/ranking-dialog.js';
@@ -802,7 +802,7 @@
       }
       // 묶음 안 게임에 지금 있는 사람 수 합 (누르는 버튼이 아니라 표시만)
       const here = document.createElement('span');
-      here.className = 'cell-here hidden'; here.dataset.games = games.map((g) => g.id).join(',');
+      here.className = 'cell-here hidden'; here.dataset.games = [...new Set(games.map((g) => g.id))].join(',');
       const cell = document.createElement('div');
       cell.className = 'game-cell';
       cell.append(a, here);
@@ -815,11 +815,12 @@
       const best = (games) => Math.min(...games.map((g) => rank.get(g.id)));
       // 묶음 순서: 그 묶음에서 내가 가장 많이 들어간 게임의 순서
       // NEW 가 있는 묶음 · 게임이 맨 앞
-      const groups = newFirst(GROUPS.map((c) => ({ c, games: newFirst(shown.filter((g) => c.games.includes(g.id)), isNew) }))
+      // 카지노는 세븐포커·홀덤·블랙잭·룰렛 네 카드로 펼친다
+      const groups = newFirst(GROUPS.map((c) => ({ c, games: expandParts(newFirst(shown.filter((g) => c.games.includes(g.id)), isNew)) }))
         .filter((x) => x.games.length > 0)
         .sort((a, b) => best(a.games) - best(b.games)), (x) => x.games.some(isNew));
       // 어느 묶음에도 없는 게임은 묶음 카드 뒤에 그대로 (새 게임을 GROUPS 에 넣기 전에도 보이게)
-      const loose = newFirst(shown.filter((g) => !groupOf(g.id)), isNew);
+      const loose = expandParts(newFirst(shown.filter((g) => !groupOf(g.id)), isNew));
       const open = groupFromHash();
       const inGroup = open ? groups.find((x) => x.c === open && x.games.length > 1) : null;
       $('#group-back').classList.toggle('hidden', !inGroup);

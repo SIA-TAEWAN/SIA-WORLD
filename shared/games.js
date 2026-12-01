@@ -10,7 +10,18 @@ export const GAMES = [
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
     path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
-    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true },
+    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true,
+    // 로비 묶음 안에서는 카지노 카드 대신 이 네 게임 카드로 나온다 (오픈 여부·접속 인원은 casino 하나로 같이)
+    parts: [
+      { name: '세븐포커', desc: '4장 받고 1장 버리기, 7구 히든까지 · 최대 4명',
+        path: 'games/casino/poker/', image: 'shared/images/casino/poker.webp' },
+      { name: '텍사스 홀덤', desc: '내 카드 2장 + 공용 카드 5장, 노리밋 · 최대 4명',
+        path: 'games/casino/holdem/', image: 'shared/images/casino/holdem.webp' },
+      { name: '블랙잭', desc: '딜러와 21을 겨루는 게임 · 최대 4명',
+        path: 'games/casino/blackjack/', image: 'shared/images/casino/blackjack.webp' },
+      { name: '십이지신 룰렛', desc: '띠 ×12 · 이웃 ×6 · 계절 ×4 · 음양 ×2 · 최대 8명',
+        path: 'games/casino/roulette/', image: 'shared/images/casino/roulette.webp' },
+    ] },
   { id: 'race', name: '시아레이스', desc: '십이지신 146m 달리기 · 1위 고스트와 대결',
     path: 'games/running/', image: 'shared/images/card-race.png', open: true },
   { id: 'volleyball', name: '시아배구', desc: '십이지신 1:1 배구 · AI 대전',
@@ -57,6 +68,11 @@ export const GROUPS = [
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank'] },
 ];
+
+/** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
+export function expandParts(games) {
+  return games.flatMap((g) => g.parts ? g.parts.map((p) => ({ ...g, ...p, parts: undefined })) : [g]);
+}
 
 /** 게임이 속한 묶음 (없으면 null) */
 export function groupOf(id) {
