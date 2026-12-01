@@ -16,6 +16,7 @@ name: Deploy to GitHub Pages
 #   /games/pang/   시아팡팡 빌드 결과 (games/pang/dist)
 #   /games/ace/    시아에이스 빌드 결과 (games/ace/dist)
 #   /games/block/  시아블록 빌드 결과 (games/block/dist)
+#   /games/swipe/  시아스와이프 빌드 결과 (games/swipe/dist)
 #   /games/nyang/  시아집사 빌드 결과 (games/nyang/dist)
 # 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다. PR 검사는 ci.yml.
 on:
@@ -59,6 +60,7 @@ jobs:
             games/pang/package-lock.json
             games/ace/package-lock.json
             games/block/package-lock.json
+            games/swipe/package-lock.json
             games/nyang/package-lock.json
       # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
       - name: 로비·공용 코드 문법 검사
@@ -161,6 +163,12 @@ jobs:
           npm ci
           npm test
           npm run build
+      - name: 시아스와이프 테스트·빌드
+        working-directory: games/swipe
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: 시아집사 테스트·빌드
         working-directory: games/nyang
         run: |
@@ -214,7 +222,7 @@ jobs:
       - run: supabase db push --remote "$DB_URL" --yes
       - run: supabase migration list --remote "$DB_URL"
 
-  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
+  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
   functions:
     needs: migrate
     runs-on: ubuntu-latest
@@ -246,6 +254,8 @@ jobs:
           deploy_fn card-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아블록 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로)
           deploy_fn block-finish --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아스와이프 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/swipe
+          deploy_fn swipe-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아집사 동작(돌보기 · 상점 · 꾸미기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/nyang
           deploy_fn nyang-action --project-ref "$PROJECT_REF" --use-api --yes
           # 시아마을 동작(짓기 · 수확 · 부탁 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/village

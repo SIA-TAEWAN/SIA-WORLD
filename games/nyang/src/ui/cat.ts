@@ -90,6 +90,8 @@ export class CatActor {
   sick = false;
   /** 바닥 → 화면 좌표 (방 크기가 바뀌면 다시 받는다) */
   floor = { left: 0, top: 0, width: 300, height: 300, scale: 0.5 };
+  /** 그림 불러오기 실패 횟수 (자세 · 색 열쇠마다 — 다시 시도는 세 번까지) */
+  private artFails = new Map<string, number>();
   shake = 0;
 
   constructor(parent: HTMLElement, color: ColorId, pattern: string | null, pos: Spot2) {
@@ -164,6 +166,22 @@ export class CatActor {
     const lift = (meta.anchor === 'air' ? 40 : 0) + this.lift - this.sink;
     if (!face) return { x, y: y - meta.fy * s * 0.7 - lift };
     return { x: x + (face.mouth[0] * meta.w - meta.fx) * s * this.facing, y: y + (face.mouth[1] * meta.h - meta.fy) * s - lift };
+  }
+
+  /**
+   * 왼쪽을 보고 서서 주둥이 끝(EAT_MOUTH)이 방 안 px 점 `mouth` 에 오게 하는 발 자리 (바닥 비율).
+   * 크기가 바닥 깊이(y)에 따라 바뀌므로 몇 번 되풀이해 맞춘다.
+   */
+  standForMouth(pose: keyof typeof EAT_MOUTH, mouth: { x: number; y: number }, maxY = Infinity): Spot2 {
+    const meta = POSE_ART[POSE_IMAGE[pose]];
+    const [mx, my] = EAT_MOUTH[pose];
+    const f = this.floor;
+    let y = Math.min(maxY, (mouth.y - f.top) / f.height);
+    // 왼쪽을 볼 때(facing -1) 주둥이는 발보다 (mx·w − fx)·s 만큼 왼쪽, (fy − my·h)·s 만큼 위
+    for (let k = 0; k < 4; k++) y = Math.min(maxY, (mouth.y + (meta.fy - my * meta.h) * this.screen({ x: 0, y }).s - f.top) / f.height);
+    // x 는 마지막 깊이(y)의 크기로 — maxY 로 뒤로 밀렸어도 주둥이가 그릇 가운데에 오게
+    const { s } = this.screen({ x: 0, y });
+    return { x: (mouth.x + (mx * meta.w - meta.fx) * s - f.left) / f.width, y };
   }
 
   /**
@@ -287,9 +305,17 @@ export class CatActor {
     const key = `${this.color}:${art}:${sc}`;
     if (this.shown !== key) {
       this.shown = key;
-      void catArt(this.color, art, this.pattern, sc).then((url) => {
-        if (this.shown === key) this.img.src = url;
-      });
+      void catArt(this.color, art, this.pattern, sc).then(
+        (url) => {
+          if (this.shown === key) this.img.src = url;
+        },
+        // 그림을 못 불러왔으면 (페이지를 옮기는 중 · 잠깐 끊긴 통신) 2초 뒤 다시, 세 번까지 — 처리 안 된 오류로 남기지 않는다
+        () => {
+          const n = (this.artFails.get(key) ?? 0) + 1;
+          this.artFails.set(key, n);
+          if (n <= 3) setTimeout(() => this.shown === key && (this.shown = ''), 2000 * n);
+        },
+      );
       this.img.style.width = `${meta.w}px`;
       this.img.style.height = `${meta.h}px`;
       this.img.style.left = `${-meta.fx}px`;
@@ -346,8 +372,14 @@ export class CatActor {
  */
 export const CAT_SIZE = 0.6;
 export const catScale = (W: number, H: number) => (Math.min(H * 0.27, W * 0.42) / 381) * CAT_SIZE;
-/** 밥 · 물을 먹을 때 그릇에서 오른쪽으로 떨어져 서는 거리 (방 바닥 너비 비율, CAT_SIZE 기준) */
-export const BOWL_GAP = 0.1;
+/**
+ * 먹기 · 마시기 그림에서 주둥이 끝 (그림 비율, 오른쪽을 보는 그림 기준 — public/art/cat/eat.png · drink.png 에서 잰 값).
+ * 2026-12-01: 예전엔 그릇에서 오른쪽으로 고정 0.1 떨어져 서서 화면 비율에 따라 머리가 그릇 뒤에 묻히거나 그릇 옆 바닥을 먹었다 →
+ * 이 점이 그릇 뒤쪽 테두리에 오도록 설 자리를 계산한다 (CatActor.standForMouth).
+ */
+export const EAT_MOUTH = { eat: [0.772, 0.655], drink: [0.768, 0.68] } as const;
+/** 그릇 그림에서 주둥이를 댈 높이 (그릇 위 끝에서 그릇 높이의 비율만큼 아래 = 뒤쪽 테두리 안쪽) */
+export const BOWL_LIP = 0.22;
 /** 밥 자리 (바닥 좌표): 고양이마다 밥그릇(food 줄) · 물그릇(water 줄)을 x0 ~ x1 에 나란히 — 꾸미기에서 막힌 칸 0 ~ 2열 × 2 ~ 3줄 안 */
 export const BOWL_AREA = { x0: 0.01, x1: 0.36, food: 0.58, water: 0.79 };
 /** 그릇 너비 (방 너비 비율): 고양이 수만큼 나란히 놓아도 겹치지 않게 */

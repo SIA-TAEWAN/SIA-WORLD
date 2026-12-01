@@ -106,18 +106,19 @@ jobs:
           pattern: dist-*
           path: _dists
       - name: 빌드 결과를 제자리로 (dist-games_tank → games/tank/dist)
-        env:
-          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           shopt -s nullglob
-          dirs=(_dists/dist-*)
-          if [ ${#dirs[@]} -eq 0 ] && [ -d _dists ] && [ -n "$(ls -A _dists)" ]; then
-            # 빌드 결과가 하나뿐이면 download-artifact 가 하위 폴더 없이 _dists 에 바로 푼다
-            pkg=$(node -e 'console.log(JSON.parse(process.argv[1])[0])' "$PACKAGES")
-            mkdir -p "$pkg/dist"
-            cp -r _dists/. "$pkg/dist/"
+          # 받은 빌드가 하나뿐이면 download-artifact 가 dist-<pkg>/ 폴더 없이 _dists 에 바로 푼다 → 그 패키지 이름의 폴더로 옮긴다
+          got=(_dists/dist-*)
+          if [ ${#got[@]} -eq 0 ] && [ -n "$(ls -A _dists 2>/dev/null)" ]; then
+            one=$(echo '${{ needs.plan.outputs.packages }}' | jq -r 'if length == 1 then .[0] else empty end')
+            test -n "$one"
+            tmp=$(mktemp -d)
+            mv _dists/* "$tmp/"
+            mkdir -p "_dists/dist-$(echo "$one" | tr '/' '_')"
+            mv "$tmp"/* "_dists/dist-$(echo "$one" | tr '/' '_')/"
           fi
-          for d in "${dirs[@]}"; do
+          for d in _dists/dist-*; do
             pkg=$(basename "$d" | sed 's/^dist-//; s#_#/#g')
             mkdir -p "$pkg/dist"
             cp -r "$d/." "$pkg/dist/"

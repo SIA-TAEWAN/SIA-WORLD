@@ -103,7 +103,8 @@ export async function giveChuru(ctx: RoomCtx, v: CatView, flavor: ChuruId): Prom
       tube.style.width = `${tw}px`;
       tube.style.height = `${tw * 1.25}px`;
       tube.style.transformOrigin = '78% 8%';
-      tube.style.transform = `translate(${m.x + 10 - tw * 0.78}px, ${m.y - tw * 1.25 * 0.08}px) rotate(${pressing ? 222 : 230}deg)`;
+      // 2026-12-01: 222 · 230도면 몸통이 오른쪽 약간 위로 누워 오른쪽 볼 · 눈을 덮었다 (얼굴은 입의 오른쪽 위) → 오른쪽 약간 아래(턱 선)로
+      tube.style.transform = `translate(${m.x + tw * 0.12 - tw * 0.78}px, ${m.y - tw * 1.25 * 0.08}px) rotate(${pressing ? 256 : 278}deg)`;
       tube.classList.toggle('squeezing', pressing);
       tube.style.zIndex = String(Math.round(ctx.toScreen(a.pos).y) + 405); // 고양이(연출 중 +400)보다 앞
       tube.style.setProperty('--left', String(1 - progress));
