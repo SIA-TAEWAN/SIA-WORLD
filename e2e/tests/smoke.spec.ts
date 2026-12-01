@@ -75,10 +75,14 @@ test('로비 (로그인 화면)', async ({ page }) => {
   expect(seen.broken, '실패한 사이트 파일 요청').toEqual([]);
 });
 
+// PR 검사: 이번에 빌드한 패키지 목록 (["games/tank", "games", …]) — 그 게임은 건너뛰면 안 된다
+const REQUIRED: string[] = (() => { try { return JSON.parse(process.env.E2E_REQUIRE || '[]'); } catch { return []; } })();
+const required = (dir: string) => REQUIRED.includes(dir === 'matgo' || dir === 'casino' ? 'games' : `games/${dir}`);
+
 for (const g of GAMES) {
   test(`${g.name} (${g.dir})`, async ({ page }, info) => {
     // 배포(E2E_REQUIRE_ALL=1)에서는 모든 게임이 있어야 하고, PR 검사에서는 빌드한 게임만 본다
-    if (process.env.E2E_REQUIRE_ALL) expect(built(g.dir), `${g.dir} 빌드 결과가 _site 에 없어요`).toBe(true);
+    if (process.env.E2E_REQUIRE_ALL || required(g.dir)) expect(built(g.dir), `${g.dir} 빌드 결과가 _site 에 없어요`).toBe(true);
     else test.skip(!built(g.dir), `${g.dir} 가 빌드돼 있지 않아요`);
     if (g.landscape) await page.setViewportSize({ width: 915, height: 412 });
     const seen = await watch(page);

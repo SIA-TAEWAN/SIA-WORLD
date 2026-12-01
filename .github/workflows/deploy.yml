@@ -65,6 +65,12 @@ jobs:
         run: |
           (cd e2e && npm ci)
           bash scripts/check-shared.sh
+      # 서버 함수 입구(index.ts)는 게임 패키지 tsc 가 안 본다 — 깨진 채로 가면 migrate 뒤 functions 단계에서 멈춘다
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.x
+      - name: Edge Function 타입 검사
+        run: deno check supabase/functions/*/index.ts
       - name: 시아탱크 테스트·빌드
         working-directory: games/tank
         run: |

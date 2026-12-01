@@ -214,7 +214,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let queue: Promise<unknown> = Promise.resolve();
   /**
    * 서버 일을 줄 세운다. 실패하면 까닭을 알리고 false.
-   * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 12초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다
+   * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 20초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다
    */
   function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true): Promise<boolean> {
     const run = queue.then(async () => {

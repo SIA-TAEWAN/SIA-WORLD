@@ -25,7 +25,7 @@ SIA WORLD: a set of browser games behind one login, served as a static site on G
   - `games/block` (5302) — 시아블록, 1인 8×8 블록 퍼즐. Rules in `supabase/functions/_shared/block/`, re-played by `block-finish`; imports spirit art from `games/pang`.
   - `games/nyang` (5303) — 시아집사, 1인 랜선 고양이 키우기. Rules once in `supabase/functions/_shared/nyang/`, run on the server by the `nyang-action` Edge Function (`137_nyang_action.sql`: `nyang_load` / `nyang_commit`).
   - `games/village` (5294) — 시아마을, 1인 마을 키우기. Rules once in `supabase/functions/_shared/village/`, run on the server by the `village-action` Edge Function (`138_village_action.sql`: `village_load` / `village_commit`); 칭찬 · 구경 · 랭킹 stay SQL.
-- `supabase/migrations/NNN_*.sql` — numbered migrations (currently up to 139; check `ls supabase/migrations` before adding one).
+- `supabase/migrations/NNN_*.sql` — numbered migrations (currently up to 140; check `ls supabase/migrations` before adding one).
 - `supabase/functions/_shared/` — card-game rule engines and round runner; `game-action` and `game-timeout` are the card-game Edge Functions; `finger-finish` (시아핑거), `card-finish` (시아카드배틀) and `block-finish` (시아블록) re-play a run with `_shared/finger/`, `_shared/card/`, `_shared/block/`; `nyang-action` (시아집사), `village-action` (시아마을) and `twelve-action` (시아열두길) run one action with `_shared/nyang/`, `_shared/village/`, `_shared/twelve/`.
 - Each newer game keeps its spec in `games/<name>/PRD.md` and art notes in `ASSETS.md`.
 

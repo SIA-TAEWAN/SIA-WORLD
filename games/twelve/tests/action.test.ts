@@ -178,7 +178,7 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(src).toContain("sb.rpc('twelve_load', { p_user: userId, p_run: ids.run, p_tower: ids.tower })");
     expect(src).toContain("sb.rpc('twelve_commit', {");
     expect(src).toContain('for (let attempt = 0; attempt < 4; attempt++)');
-    expect(src).toContain("if (saveErr.message === 'conflict') continue;");
+    expect(src).toContain("if (saveErr.message === 'conflict') { await pause(attempt); continue; }");
     expect(src).toContain('if (e instanceof RuleError) return json({ error: e.message }, 400);');
     expect(src).toContain('return json(buildReply(r, saved));');
   });
