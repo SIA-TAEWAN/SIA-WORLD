@@ -26,7 +26,7 @@ const STYLE_ID = 'sia-ranking-style';
 const TAB_GAME = { target: 'tank', volley: 'volleyball' };
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
 /** 기본 탭 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
-const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'nyang', 'card'];
+const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'nyang', 'card'];
 /** 시아코인 기록의 게임 id → 탭 (카지노 네 게임은 한 탭) */
 const PLAY_TAB = { volleyball: 'volley', poker: 'casino', holdem: 'casino', blackjack: 'casino', roulette: 'casino' };
 /**
@@ -127,6 +127,8 @@ export const BLOCK_MODES = [{ id: 'all', name: '전체' }, { id: 'weekly', name:
 /** 시아상자: 깬 판 수 → 먼저 달성한 순 (145_box.sql 의 box_ranking). 이번 주(월요일 시작)는 box_weekly_ranking. 탭 모양은 시아블록과 같다 */
 const BOX_INFO = { label: '📦 상자', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼저 달성한 사람이 위)';
+/** 시아트래픽: 시아상자와 같은 모양 (146_traffic.sql 의 traffic_ranking · traffic_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
+const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 시아스와이프: 각자 최고 점수 → 먼저 달성한 순 (142_swipe.sql 의 swipe_ranking). 이번 주(월요일 시작) 랭킹은 swipe_weekly_ranking. 전체 · 이번 주 단추는 BLOCK_MODES 와 같다 */
 const SWIPE_INFO = { label: '🔢 스와이프', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 시아집사 집사 랭킹: 고양이들의 친밀도 합 → 돌본 날 수 → 먼저 달성한 순 (123_nyang.sql 의 nyang_ranking). 친밀도는 마지막으로 들른 때까지 */
@@ -166,7 +168,7 @@ const shiftDay = (day, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
+const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
 
 /** 역대 최고 기록 순위 → 등급 (1위 해 · 2위 달 · 3위 별 · 4위부터와 순위 없음은 구름) */
 export function raceTierOfPlace(place) {
@@ -556,7 +558,11 @@ export async function getBlockRanking(meId = null, weekly = false) {
 export async function getBoxRanking(meId = null, weekly = false) {
   return weekBoardRanking('box', 'cleared', meId, weekly);
 }
-/** <game>_ranking · <game>_weekly_ranking 의 col 열을 best 로 읽는다 (시아블록 · 시아상자) */
+/** 시아트래픽 랭킹 (시아상자와 같은 모양: traffic_ranking · traffic_weekly_ranking) */
+export async function getTrafficRanking(meId = null, weekly = false) {
+  return weekBoardRanking('traffic', 'cleared', meId, weekly);
+}
+/** <game>_ranking · <game>_weekly_ranking 의 col 열을 best 로 읽는다 (시아블록 · 시아상자 · 시아트래픽) */
 async function weekBoardRanking(game, col, meId, weekly) {
   const cols = `user_id,nickname,${col},achieved_at,place,total`;
   const view = () => supabase.from(weekly ? `${game}_weekly_ranking` : `${game}_ranking`);
@@ -617,6 +623,10 @@ export async function getBlockWeeklyLastTop() {
 /** 시아상자 지난주 1~3등 (box_weekly_last_top) → { today, top: [{ place, nickname, best: 깬 판 수 }] }. 못 읽으면 null */
 export async function getBoxWeeklyLastTop() {
   return weekLastTop('box', 'cleared');
+}
+/** 시아트래픽 지난주 1~3등 (traffic_weekly_last_top) → getBoxWeeklyLastTop 과 같은 모양 */
+export async function getTrafficWeeklyLastTop() {
+  return weekLastTop('traffic', 'cleared');
 }
 async function weekLastTop(game, col) {
   try {
@@ -691,7 +701,7 @@ export async function getOverallRanking(tabs) {
     finger: [first('finger_stage_ranking'), first('finger_tower_ranking')],
     twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking', (q) => q.gt('best_floor', 0))],
     village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking', (q) => q.gt('best_floors', 0))],
-    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], swipe: [first('swipe_ranking')],
+    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')],
     ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
@@ -825,7 +835,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'nyang')
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'traffic' | 'nyang')
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -878,7 +888,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const sm = e.target.closest('[data-sm]');
     if (sm) void showSurvival(survivalMap, sm.dataset.sm);
     const dm = e.target.closest('[data-dm]');
-    if (dm && (shown === 'block' || shown === 'box')) void showBlock(dm.dataset.dm === WEEKLY_MODE ? WEEKLY_MODE : 'all');
+    if (dm && (shown === 'block' || shown === 'box' || shown === 'traffic')) void showBlock(dm.dataset.dm === WEEKLY_MODE ? WEEKLY_MODE : 'all');
     else if (dm && shown === 'swipe') void showSwipe(dm.dataset.dm === WEEKLY_MODE ? WEEKLY_MODE : 'all');
     else if (dm && shown === 'race') void showRace(dm.dataset.dm === DAILY_MODE || dm.dataset.dm === WEEKLY_MODE ? dm.dataset.dm : 'best');
     else if (dm) void (shown === 'charge' ? showCharge(dm.dataset.dm) : shown === 'finger' ? showFinger(dm.dataset.dm) : shown === 'twelve' ? showTwelve(dm.dataset.dm) : shown === 'card' ? showCard(dm.dataset.dm) : showDefense(dm.dataset.dm));
@@ -903,16 +913,16 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.subs').classList.toggle('on', game === 'survival');
     $('.modes').classList.toggle('on', game === 'survival');
     // 스테이지 / 끝없는 모드 고르기 줄은 시아디펜스·돌격대·핑거·열두길 탭에서만 보인다 (버튼 글자는 탭마다 바꾼다)
-    $('.dmodes').classList.toggle('on', game === 'defense' || game === 'charge' || game === 'finger' || game === 'twelve' || game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'box');
+    $('.dmodes').classList.toggle('on', game === 'defense' || game === 'charge' || game === 'finger' || game === 'twelve' || game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'box' || game === 'traffic');
     // 시아에이스 모드 고르기 줄 (아케이드 난이도 3 · 보스 러시 · 끝없는)
     $('.amodes').classList.toggle('on', game === 'ace');
     // 레이스는 [오늘의 도전 · 주간 · 최고 기록] 셋 (보이는 순서는 CSS order), 주간 단추는 레이스에만. 열두길은 오늘의 도전이 없다
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
       // 카드배틀은 [끝없는 모드 · 오늘의 도전] 둘 (두 번째 디펜스 단추는 숨김)
-      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'box' : (game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'box') && i > 0);
+      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'box' && game !== 'traffic' : (game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'box' || game === 'traffic') && i > 0);
       // 주간 단추 글자: 시아블록 · 시아스와이프 · 시아상자는 '이번 주'
-      if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'box' ? BLOCK_MODES[1].name : WEEKLY_NAME;
+      if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'box' || game === 'traffic' ? BLOCK_MODES[1].name : WEEKLY_NAME;
       b.style.order = game === 'race' ? String(RACE_MODE_ORDER[dm === DAILY_MODE || dm === WEEKLY_MODE ? dm : 'best']) : '';
     });
     // 주간 줄(남은 날 · 지난주 1~3등)은 레이스 주간에서만 (showRace 가 켠다)
@@ -933,7 +943,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (game === 'card') return showCard(cardMode);
     if (game === 'pang') return showPang();
     if (game === 'nyang') return showNyang();
-    if (game === 'block' || game === 'box') return showBlock(blockMode);
+    if (game === 'block' || game === 'box' || game === 'traffic') return showBlock(blockMode);
     if (game === 'swipe') return showSwipe(swipeMode);
     if (game === 'ace') return showAce(aceMode);
     const info = RANKINGS[game];
@@ -1429,8 +1439,9 @@ export function openRanking({ meId = null, first = null } = {}) {
     blockMode = mode === WEEKLY_MODE ? WEEKLY_MODE : 'all';
     const weekly = blockMode === WEEKLY_MODE;
     const seq = ++blockSeq;
-    const game = shown === 'box' ? 'box' : 'block';
-    const box = game === 'box';
+    const game = shown === 'box' || shown === 'traffic' ? shown : 'block';
+    // 시아상자 · 시아트래픽: 깬 판 수 (같은 모양)
+    const box = game !== 'block';
     const unit = (n) => (box ? `${n.toLocaleString()}판` : `${n.toLocaleString()}점`);
     const current = () => seq === blockSeq && shown === game && blockMode === mode;
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
@@ -1438,7 +1449,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (i === 0) b.textContent = BLOCK_MODES[0].name;
     });
     $('.wk').classList.toggle('on', weekly);
-    $('.note').textContent = `${weekly ? (box ? BOX_WEEKLY_NOTE : BLOCK_WEEKLY_NOTE) : (box ? BOX_INFO : BLOCK_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.note').textContent = `${weekly ? (box ? BOX_WEEKLY_NOTE : BLOCK_WEEKLY_NOTE) : (game === 'traffic' ? TRAFFIC_INFO : box ? BOX_INFO : BLOCK_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     const medals = ['🥇', '🥈', '🥉'];
@@ -1449,10 +1460,10 @@ export function openRanking({ meId = null, first = null } = {}) {
           : '';
       $('.wk').innerHTML = `<span class="left">📅 ${esc(raceWeekLeftText(today))}</span>${lastHtml}`;
     };
-    const lastP = weekly ? (box ? getBoxWeeklyLastTop() : getBlockWeeklyLastTop()) : null;
+    const lastP = weekly ? (game === 'traffic' ? getTrafficWeeklyLastTop() : box ? getBoxWeeklyLastTop() : getBlockWeeklyLastTop()) : null;
     if (weekly) paintWeek(dailyToday ?? localDailyDay(), null);
     try {
-      const { rows, mine, total } = await (box ? getBoxRanking : getBlockRanking)(meId, weekly);
+      const { rows, mine, total } = await (game === 'traffic' ? getTrafficRanking : box ? getBoxRanking : getBlockRanking)(meId, weekly);
       if (!current()) return;
       const tier = (r) => tierOfPlace(r.place, total);
       $('.me-line').innerHTML = mine

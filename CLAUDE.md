@@ -25,15 +25,16 @@ SIA WORLD: a set of browser games behind one login, served as a static site on G
   - `games/block` (5302) — 시아블록, 1인 8×8 블록 퍼즐. Rules in `supabase/functions/_shared/block/`, re-played by `block-finish`; imports spirit art from `games/pang`.
   - `games/swipe` (5304) — 시아스와이프, 1인 4×4 숫자 합치기 퍼즐 (Threes 규칙). Rules in `supabase/functions/_shared/swipe/` (`config.ts` = numbers), re-played by `swipe-finish` (`142_swipe.sql`); themes `src/ui/themes.ts`; `npm test`, `npm run bot -- <runs> [noise]`, `npm run pgcheck -- <pg>`; dev `?local=1&seed=&coins=&big=1`. Imports spirit art from `games/pang`.
   - `games/box` (5305) — 시아상자, 1인 상자 밀기 퍼즐 (소코반 규칙, 판 고르기 없이 한 판씩, 200판). Rules + levels in `supabase/functions/_shared/box/`, re-played by `box-finish` (`145_box.sql`); imports spirit art from `games/pang`.
+  - `games/traffic` (5306) — 시아트래픽, 1인 길 비우기 퍼즐 (자동차 빼기 규칙, 십이지 친구 줄을 눌러 빼기, 시아상자처럼 판 고르기 없이 한 판씩, 200판). Rules + levels in `supabase/functions/_shared/traffic/`, re-played by `traffic-finish` (`146_traffic.sql`); characters = 열두길 hero sheets, floors = 40 floor images of other games, basic theme = 시아마을 art, all imported at build time from those games' `public/art` (not copied).
   - `games/nyang` (5303) — 시아집사, 1인 랜선 고양이 키우기. Rules once in `supabase/functions/_shared/nyang/`, run on the server by the `nyang-action` Edge Function (`137_nyang_action.sql`: `nyang_load` / `nyang_commit`).
   - `games/village` (5294) — 시아마을, 1인 마을 키우기. Rules once in `supabase/functions/_shared/village/`, run on the server by the `village-action` Edge Function (`138_village_action.sql`: `village_load` / `village_commit`); 칭찬 · 구경 · 랭킹 stay SQL.
-- `supabase/migrations/NNN_*.sql` — numbered migrations (currently up to 145; check `ls supabase/migrations` before adding one).
-- `supabase/functions/_shared/` — card-game rule engines and round runner; `game-action` and `game-timeout` are the card-game Edge Functions; `finger-finish` (시아핑거), `card-finish` (시아카드배틀), `block-finish` (시아블록), `swipe-finish` (시아스와이프) and `box-finish` (시아상자) re-play a run with `_shared/finger/`, `_shared/card/`, `_shared/block/`, `_shared/swipe/`, `_shared/box/`; `nyang-action` (시아집사), `village-action` (시아마을) and `twelve-action` (시아열두길) run one action with `_shared/nyang/`, `_shared/village/`, `_shared/twelve/`.
+- `supabase/migrations/NNN_*.sql` — numbered migrations (currently up to 146; check `ls supabase/migrations` before adding one).
+- `supabase/functions/_shared/` — card-game rule engines and round runner; `game-action` and `game-timeout` are the card-game Edge Functions; `finger-finish` (시아핑거), `card-finish` (시아카드배틀), `block-finish` (시아블록), `swipe-finish` (시아스와이프), `box-finish` (시아상자) and `traffic-finish` (시아트래픽) re-play a run with `_shared/finger/`, `_shared/card/`, `_shared/block/`, `_shared/swipe/`, `_shared/box/`, `_shared/traffic/`; `nyang-action` (시아집사), `village-action` (시아마을) and `twelve-action` (시아열두길) run one action with `_shared/nyang/`, `_shared/village/`, `_shared/twelve/`.
 - Each newer game keeps its spec in `games/<name>/PRD.md` and art notes in `ASSETS.md`.
 
 ## Commands
 
-Run inside the package directory (`games`, `games/tank`, `games/running`, `games/volleyball`, `games/survival`, `games/defense`, `games/village`, `games/charge`, `games/finger`, `games/twelve`, `games/tower`, `games/pang`, `games/card`, `games/ace`, `games/block`, `games/swipe`, `games/nyang`, `games/box`):
+Run inside the package directory (`games`, `games/tank`, `games/running`, `games/volleyball`, `games/survival`, `games/defense`, `games/village`, `games/charge`, `games/finger`, `games/twelve`, `games/tower`, `games/pang`, `games/card`, `games/ace`, `games/block`, `games/swipe`, `games/nyang`, `games/box`, `games/traffic`):
 
 ```bash
 npm run dev            # Vite dev server
@@ -49,7 +50,7 @@ npx vitest run <file>  # one test file;  add  -t "<name>"  for one test
 
 ## Deploy
 
-Pushing to `main` runs `.github/workflows/deploy.yml`: shared checks (`scripts/check-shared.sh`) → test + build every package → collect the site (`scripts/assemble-site.sh` → `_site/`) → **E2E smoke test** of every game on the collected site → `supabase db push` (**runs new migrations against production**) → deploy the Edge Functions (game-action, game-timeout, finger-finish, card-finish, block-finish, swipe-finish, box-finish, nyang-action, village-action, twelve-action) → publish Pages. A failing test in any package blocks the whole deploy. Check with `gh run watch`.
+Pushing to `main` runs `.github/workflows/deploy.yml`: shared checks (`scripts/check-shared.sh`) → test + build every package → collect the site (`scripts/assemble-site.sh` → `_site/`) → **E2E smoke test** of every game on the collected site → `supabase db push` (**runs new migrations against production**) → deploy the Edge Functions (game-action, game-timeout, finger-finish, card-finish, block-finish, swipe-finish, box-finish, traffic-finish, nyang-action, village-action, twelve-action) → publish Pages. A failing test in any package blocks the whole deploy. Check with `gh run watch`.
 
 Every PR to `main` runs `.github/workflows/ci.yml` first: the same shared checks, then test + build only the packages the PR touches (`scripts/changed-packages.mjs`; shared / workflow / scripts / e2e changes mean all), then the E2E smoke test for those games. **Merge only when `gh pr checks <n> --watch` is green.**
 

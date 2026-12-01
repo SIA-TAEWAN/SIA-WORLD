@@ -85,7 +85,8 @@ while (grew) {
     for (const q of [...pick]) {
       if (q === 'games') continue;
       const name = q.split('/')[1];
-      if (new RegExp(String.raw`(?:\.\./)+` + name + '/src/').test(textOf(p))) { pick.add(p); grew = true; break; }
+      // src/ 코드든 public/ 그림이든 (트래픽은 ../../twelve/public/art 대원 그림 · 여러 게임의 바닥 그림을 가져온다)
+      if (new RegExp(String.raw`(?:\.\./)+` + name + '/(?:src|public)/').test(textOf(p))) { pick.add(p); grew = true; break; }
     }
   }
 }
