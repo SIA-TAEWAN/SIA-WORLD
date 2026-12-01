@@ -59,8 +59,8 @@ const CH_DESC = ['정령들과 처음 만나는 숲', '얼음 위 정령을 터�
 /** 판 수 · 장 수 · 시즌 (1~100 시즌1, 101~200 시즌2 — 서버 141_pang_season2.sql 의 _pang_last 와 같다) */
 const LAST = LEVELS.length, CHAPTERS = Math.ceil(LAST / 10), S1_LAST = 100, S1_CHAPTERS = 10;
 /** SpriteCook 지도 그림이 있는 장 수 (public/art/maps/chNN.webp). 없는 장은 색 띠로 그린다 */
-const MAP_ART = 10;
-/** 그림이 없는 장의 지도 카드 색 (위 → 아래) */
+const MAP_ART = 20;
+/** 그림이 없는 장의 지도 카드 색 (위 → 아래). 지금은 20장 모두 그림이 있다 — 시즌3 장을 더할 때 그림 전까지 쓴다 */
 const CH_TINT = [['#DDF2C8', '#FFF1D2'], ['#FFE0B8', '#F6C9A0'], ['#C9C3E0', '#9FB3A8'], ['#FFF4C8', '#FFE3A0'], ['#D8C8F0', '#F6C6A8'], ['#B8C6F2', '#7F8FD0'], ['#BFD2F2', '#9AA2D8'], ['#CFE2FF', '#FFD9EA'], ['#BFE3FF', '#F2FAFF'], ['#D9C8FF', '#FFC8E2']];
 const COMBO = ['', '', '좋아요', '멋져요', '대단해요'];
 

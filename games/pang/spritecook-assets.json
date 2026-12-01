@@ -43,44 +43,44 @@
     },
     {
       "asset_id": "d13eba58-4ea2-4345-886d-679cf453262c",
-      "label": "ch11 열매 정원 — 도토리 나무 · 떨어진 열매 · 버섯 → public/art/maps/ch11 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch11 열매 정원 — 도토리 나무 · 떨어진 열매 · 버섯 → public/art/maps/ch11 (시즌2)"
     },
     {
       "asset_id": "43ea2a66-cad4-40e6-84f1-a4f6981499bb",
-      "label": "ch12 자물쇠 협곡 — 주황 바위 절벽 · 금 자물쇠 사슬 → public/art/maps/ch12 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch12 자물쇠 협곡 — 주황 바위 절벽 · 금 자물쇠 사슬 → public/art/maps/ch12 (시즌2)"
     },
     {
       "asset_id": "6dbf82be-a10d-43a5-a743-828fc3e537ef",
-      "label": "ch13 안개 늪 — 버드나무 · 연잎 · 보라 안개 → public/art/maps/ch13 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch13 안개 늪 — 버드나무 · 연잎 · 보라 안개 → public/art/maps/ch13 (시즌2)"
     },
     {
       "asset_id": "d5fcf480-83d3-43e1-bce0-250880bcba37",
-      "label": "ch14 빛의 화원 — 금빛 나무 · 해바라기 · 금빛 바닥 돌 → public/art/maps/ch14 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch14 빛의 화원 — 금빛 나무 · 해바라기 · 금빛 바닥 돌 → public/art/maps/ch14 (시즌2)"
     },
     {
       "asset_id": "87356c65-14a9-4cd4-ae0c-d32f664cf213",
-      "label": "ch15 시계탑 — 시계탑 · 모래시계 (탑이 왼쪽 가운데까지 옴) → public/art/maps/ch15 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch15 시계탑 — 시계탑 · 모래시계 (탑이 왼쪽 가운데까지 옴) → public/art/maps/ch15 (시즌2)"
     },
     {
       "asset_id": "0bb3cd04-7e86-4d3b-9b82-3c229d590bff",
-      "label": "ch16 정령 문 — 파랑·보라 소용돌이 문 · 수정 → public/art/maps/ch16 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch16 정령 문 — 파랑·보라 소용돌이 문 · 수정 → public/art/maps/ch16 (시즌2)"
     },
     {
       "asset_id": "d7f66598-887b-43d4-bd5b-c18486427a8f",
-      "label": "ch17 수정 동굴 — 동굴 바위 · 하늘·보라·민트 수정 → public/art/maps/ch17 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch17 수정 동굴 — 동굴 바위 · 하늘·보라·민트 수정 → public/art/maps/ch17 (시즌2)"
     },
     {
       "asset_id": "9583de73-4695-44e2-a672-a2e3f62b60ca",
-      "label": "ch18 꿈의 바다 — 분홍 구름 · 조개 · 산호 · 물결 → public/art/maps/ch18 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch18 꿈의 바다 — 분홍 구름 · 조개 · 산호 · 물결 → public/art/maps/ch18 (시즌2)"
     },
     {
       "asset_id": "fd4ffedd-e065-4c0d-912a-1f1116e78a33",
-      "label": "ch19 하늘 섬 — 떠 있는 섬 · 폭포 · 구름 → public/art/maps/ch19 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch19 하늘 섬 — 떠 있는 섬 · 폭포 · 구름 → public/art/maps/ch19 (시즌2)"
     },
     {
       "asset_id": "9c12debd-08fd-4646-b7f3-e87a917a5139",
-      "label": "ch20 정령왕의 꿈 — 구름 위 연보라 성 · 초승달 · 별 → public/art/maps/ch20 (시즌2, 미리보기 승인 뒤 적용)"
+      "label": "ch20 정령왕의 꿈 — 구름 위 연보라 성 · 초승달 · 별 → public/art/maps/ch20 (시즌2)"
     }
   ],
-  "_note_s2": "시즌2 지도 카드 11~20장 (2026-12-01). 같은 모델·설정, ch01 을 style_asset_ids 로. 원본 art/spritecook/ch11~ch20.png, 미리보기 python art/build_maps.py --from 11 --to 20 --sheet-only. 승인되면 --sheet-only 없이 돌려 WebP 를 만들고 app.js MAP_ART 를 20 으로."
+  "_note_s2": "시즌2 지도 카드 11~20장 (2026-12-01). 같은 모델·설정, ch01 을 style_asset_ids 로. 원본 art/spritecook/ch11~ch20.png, 미리보기 python art/build_maps.py --from 11 --to 20 --sheet-only. 2026-12-01 승인 → WebP 적용, MAP_ART 20."
 }
