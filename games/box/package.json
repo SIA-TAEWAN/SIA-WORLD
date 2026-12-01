@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "levels": "node --experimental-strip-types scripts/levelgen.ts",
-    "solve": "node --experimental-strip-types scripts/solve.ts"
+    "solve": "node --experimental-strip-types scripts/solve.ts",
+    "sqlrows": "node --experimental-strip-types scripts/sqlrows.ts",
+    "pgcheck": "node --experimental-strip-types scripts/pg-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0"
