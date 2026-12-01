@@ -17,10 +17,9 @@ describe('가구 그림 겹침 (꾸미기)', () => {
     expect((a0 + a1) / 2).toBeCloseTo(0.06 + 0.88 * (1 / 8), 6);
     expect(b1 - b0).toBeGreaterThan(a1 - a0);
   });
-  it('흔들의자(1칸, 그림 0.36)는 한 칸 띄워도 옆 가구와 겹치고, 두 칸 띄우면 괜찮다', () => {
+  it('흔들의자(1칸, 그림 0.36)는 바로 옆 가구와는 겹치고, 한 칸 띄우면 괜찮다 (살짝 겹침은 ART_TOL 까지 봐준다)', () => {
     expect(clash([{ id: 'rocking_chair', x: 3, y: 2 }, { id: 'scratcher', x: 4, y: 2 }]).get('rocking_chair')).toEqual(['scratcher']);
-    expect(clash([{ id: 'rocking_chair', x: 3, y: 2 }, { id: 'scratcher', x: 5, y: 2 }]).get('scratcher')).toEqual(['rocking_chair']);
-    expect(clash([{ id: 'rocking_chair', x: 3, y: 2 }, { id: 'scratcher', x: 6, y: 2 }]).size).toBe(0);
+    expect(clash([{ id: 'rocking_chair', x: 3, y: 2 }, { id: 'scratcher', x: 5, y: 2 }]).size).toBe(0);
   });
   it('해먹 · 소파처럼 큰 2칸 가구도 같은 줄 옆 가구와 겹치면 둘 다 표시', () => {
     const m = clash([{ id: 'sofa', x: 2, y: 3 }, { id: 'hammock', x: 4, y: 3 }]);
@@ -34,21 +33,27 @@ describe('가구 그림 겹침 (꾸미기)', () => {
     expect(clash([{ id: 'desk', x: 0, y: 0 }, { id: 'cushion', x: 3, y: 4 }, { id: 'box', x: 6, y: 3 }]).size).toBe(0);
     expect(clash([{ id: 'desk', x: 0, y: 1 }, { id: 'box', x: 2, y: 1 }]).size).toBe(0);
     expect(clash([{ id: 'vase', x: 0, y: 1 }, { id: 'scratcher', x: 1, y: 1 }]).size).toBe(0);
-    // 방석(그림 0.3 > 2칸)은 바로 옆 책상과 겹치고 한 칸 띄우면 괜찮다
-    expect(clash([{ id: 'desk', x: 0, y: 1 }, { id: 'cushion', x: 2, y: 1 }]).size).toBe(2);
-    expect(clash([{ id: 'desk', x: 0, y: 1 }, { id: 'cushion', x: 3, y: 1 }]).size).toBe(0);
-    expect(ART_TOL).toBeLessThan(0.05);
+    // 책상 바로 옆 방석은 살짝 겹치지만 봐준다 (12-01: 0.02 는 너무 빡빡해서 0.06)
+    expect(clash([{ id: 'desk', x: 0, y: 1 }, { id: 'cushion', x: 2, y: 1 }]).size).toBe(0);
+    // 크게 겹치면 막는다
+    expect(clash([{ id: 'hammock', x: 0, y: 3 }, { id: 'cushion', x: 2, y: 3 }]).size).toBe(2);
+    expect(ART_TOL).toBeGreaterThan(0.05);
+    expect(ART_TOL).toBeLessThan(0.1);
   });
   it('벽 가구는 칸 너비 안에 그려져 나란히 걸어도 겹치지 않는다 · 바닥과 벽은 따로', () => {
     expect(clash([{ id: 'star_lights', x: 0, y: 0 }, { id: 'cat_steps', x: 2, y: 0 }]).size).toBe(0);
     expect(clash([{ id: 'star_lights', x: 0, y: 0 }, { id: 'sofa', x: 0, y: 0 }]).size).toBe(0);
   });
-  it('뒤집으면 윤곽도 거울로 — 캣타워는 상자 쪽(오른쪽)을 왼쪽으로 돌리면 오른쪽 캣휠과 안 겹친다', () => {
-    expect(clash([{ id: 'cat_tower', x: 0, y: 2 }, { id: 'cat_wheel', x: 3, y: 2 }]).size).toBe(2);
-    expect(clash([{ id: 'cat_tower', x: 0, y: 2, flip: true }, { id: 'cat_wheel', x: 3, y: 2 }]).size).toBe(0);
-    // 흔들의자: 뒤집지 않으면 오른쪽(등받이 쪽)이 좁아 오른쪽 상자와 안 겹치고, 뒤집으면 흔들 다리가 오른쪽으로 와서 겹친다
-    expect(clash([{ id: 'rocking_chair', x: 0, y: 2 }, { id: 'box', x: 2, y: 2 }]).size).toBe(0);
-    expect(clash([{ id: 'rocking_chair', x: 0, y: 2, flip: true }, { id: 'box', x: 2, y: 2 }]).size).toBe(2);
+  it('뒤집으면 윤곽도 거울로 — 좌우를 통째로 뒤집은 배치는 겹침 결과가 같다', () => {
+    const cols = 8;
+    const mirror = (i: PlacedLike) => ({ ...i, x: cols - i.x - fOf(i.id).w, flip: !i.flip });
+    const cases: PlacedLike[][] = [
+      [{ id: 'cat_tower', x: 0, y: 2 }, { id: 'cat_wheel', x: 2, y: 2 }],
+      [{ id: 'rocking_chair', x: 0, y: 2 }, { id: 'box', x: 1, y: 2 }],
+      [{ id: 'rocking_chair', x: 0, y: 2 }, { id: 'box', x: 2, y: 2 }],
+      [{ id: 'sofa', x: 1, y: 3 }, { id: 'hammock', x: 4, y: 3 }],
+    ];
+    for (const c of cases) expect([...clash(c.map(mirror)).keys()].sort()).toEqual([...clash(c).keys()].sort());
   });
 });
 
