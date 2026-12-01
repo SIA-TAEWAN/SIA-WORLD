@@ -1,0 +1,276 @@
+/**
+ * PGlite 대조용 기대값 (138): 씨앗이 정해진 무작위 동작 수백 단계를 규칙(action.ts 의 runAction — Edge Function village-action 과 같은 함수)만으로 돌려
+ * 단계마다 결과를 JSON 으로 낸다. scripts/pg-action-check.ts 가 같은 단계를 실제 Postgres(PGlite)에서
+ * 새 길(village_load → runAction → village_commit)과 예전 RPC(village_build …)로 돌려 이 값과 비교한다.
+ *
+ *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/village-expect.json
+ *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
+ *
+ * 사람: a 일반 사용자(주된 단계) · m 관리자 · b 칭찬을 받는 이웃 (규칙 상태는 a · m 만 센다).
+ * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
+ *   buycat(buy_character) · praise(a → b, SQL 칭찬) · praised(b → a)
+ */
+import { RES_IDS, kstDay, type Resources } from '../src/data/balance';
+import { BUILDING, BUILDING_IDS, recipeOf, type BuildingType } from '../src/data/buildings';
+import { noStats, type GameStats } from '../src/data/monuments';
+import { CAT_LAND_STAGE, CAT_PRICE, RESIDENT } from '../src/data/residents';
+import { makeShowcase } from '../src/data/showcase';
+import {
+  RuleError, batchMax, canHaveMore, cleanState, landRect, newVillage, placeError, praiseGive, praiseTake, refresh, standing, stored,
+  type VillageState,
+} from '../src/game/rules';
+import { isEntry, runAction } from '../../../supabase/functions/_shared/village/action.ts';
+
+export const HALL = { a: '00000000-0000-4000-8000-0000000000a1', m: '00000000-0000-4000-8000-0000000000a2' } as const;
+/** 없는 건물 (모양은 uuid — 예전 RPC 도 'no building' 으로 거절하게) */
+export const NO_ID = '00000000-0000-4000-8000-00000000dead';
+
+type Who = 'a' | 'm';
+export interface Step {
+  who: Who | 'b';
+  op: string;
+  t: number;
+  args: unknown[];
+  /** 이 단계에서 규칙이 만든 새 건물 id (확인 쪽 newId 가 같은 차례로 돌려준다) */
+  ids?: string[];
+  out?: Record<string, unknown>;
+  spend?: { n: number; ref: string } | null;
+  /** 예전 RPC 로는 같은 거절을 낼 수 없는 단계 (인자 모양 — 예전에는 형 변환 오류) */
+  newOnly?: boolean;
+}
+
+const H = 3600_000;
+let t = Date.UTC(2026, 11, 1, 0, 30);
+let seed = 20261201;
+const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), Math.floor((seed / 2147483648) * n));
+const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)];
+let idSeq = 0x1000;
+const steps: Step[] = [];
+const st: Record<Who, VillageState> = { a: newVillage(t, HALL.a), m: newVillage(t, HALL.m) };
+st.m.admin = true;
+let stats: GameStats = noStats();
+
+/** 서버가 읽어 주는 모양 (_village_json → cleanState): 칭찬한 마을은 오늘 것만, 칭찬한 날은 그 답의 날 */
+function view(s: VillageState, now: number): VillageState {
+  const j = JSON.parse(JSON.stringify({ ...s, now }));
+  if (s.profile.praisedDay !== kstDay(now)) j.profile.praised = [];
+  delete j.profile.praisedDay;
+  return cleanState(j);
+}
+
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
+function act(who: Who, op: string, args: unknown[], newOnly = false) {
+  const ids: string[] = [];
+  const ctx = {
+    newId: () => {
+      const id = `00000000-0000-4000-8000-${(++idSeq).toString(16).padStart(12, '0')}`;
+      ids.push(id);
+      return id;
+    },
+    // 다른 게임의 기록은 a 에게만 (m 은 기록 없음)
+    stats: op === 'state' || op === 'monuments' ? (who === 'a' ? stats : noStats()) : undefined,
+  };
+  try {
+    const r = runAction(view(st[who], t), op, args, t, ctx);
+    // village_commit: 관리자 계정은 들어올 때 엽전 · 시아코인 1만
+    if (isEntry(op, args) && r.state.admin) {
+      r.state.profile.resources.coin = 10000;
+      r.state.sia = 10000;
+    }
+    st[who] = r.state;
+    // 사본으로 적는다 (뒤의 준비 단계가 st 를 고친다)
+    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state }), spend: r.spend, ...(newOnly ? { newOnly } : {}) });
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}) });
+  }
+}
+/** 서버에서 직접 바꾸는 준비 단계 (규칙 상태에도 똑같이) */
+function setup(who: Who | 'b', op: string, args: unknown[], apply?: (s: VillageState) => void) {
+  if (apply && who !== 'b') apply(st[who as Who]);
+  steps.push({ who, op, t, args });
+}
+const setres = (who: Who, r: Partial<Resources>) => setup(who, 'setres', [r], (s) => Object.assign(s.profile.resources, r));
+const setsia = (who: Who, n: number) => setup(who, 'setsia', [n], (s) => void (s.sia = n));
+const setlevel = (who: Who, lv: number) => setup(who, 'setlevel', [lv], (s) => Object.assign(s.profile, { level: lv, exp: 0 }));
+
+/** 지금 땅에서 그 건물이 들어갈 빈 자리 (무작위 차례로 훑는다) */
+function freeSpot(s: VillageState, type: BuildingType, ignore?: string): [number, number] | null {
+  const { x0, size } = landRect(s.profile.landStage);
+  const cells: [number, number][] = [];
+  for (let y = x0; y < x0 + size; y++) for (let x = x0; x < x0 + size; x++) cells.push([x, y]);
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = rnd(i + 1);
+    [cells[i], cells[j]] = [cells[j], cells[i]];
+  }
+  return cells.find(([x, y]) => placeError(s, type, x, y, ignore) === null) ?? null;
+}
+const BUILDABLE = BUILDING_IDS.filter((b) => !b.startsWith('gift_') && !b.startsWith('mon_') && b !== 'hall');
+const NAMES = ['시아 마을', '하늘', 'Bad!!', '가나다라마바사아자차카타파', ' 앞띄움', '별빛 마을 2'];
+
+function randomAction(who: Who) {
+  const s = st[who];
+  const k = rnd(100);
+  const bs = s.buildings;
+  const anyId = () => (bs.length && rnd(10) > 0 ? pick(bs).id : NO_ID);
+  if (k < 17) {
+    // 짓기: 대개 더 지을 수 있는 것을 빈 자리에, 가끔 아무 것이나 아무 자리에
+    const can = BUILDABLE.filter((b) => canHaveMore(s, b));
+    const type = can.length && rnd(5) > 0 ? pick(can) : rnd(8) === 0 ? pick(['gift_rat', 'mon_tank1', 'hall', 'castle'] as const) : pick(BUILDABLE);
+    const spot = BUILDING[type as BuildingType] ? freeSpot(s, type as BuildingType) : null;
+    const [x, y] = spot && rnd(7) > 0 ? spot : [rnd(22) - 1, rnd(22) - 1];
+    act(who, 'build', [type, x, y]);
+  } else if (k < 35) {
+    const ready = bs.filter((b) => stored(s, b, t) > 0 || b.state === 'working').map((b) => b.id);
+    const r = rnd(10);
+    const ids = r === 0 ? [] : r === 1 ? [...ready, NO_ID] : r === 2 ? ready.filter(() => rnd(2) === 0) : r === 3 ? bs.map((b) => b.id) : ready;
+    act(who, 'harvest', [ids.length || r === 0 ? ids : [anyId()]]);
+  } else if (k < 42) act(who, 'state', [rnd(4) === 0]);
+  else if (k < 50) {
+    const up = bs.filter((b) => b.state === 'done' && (BUILDING[b.type].kind === 'main' || BUILDING[b.type].kind === 'special'));
+    act(who, 'upgrade', [up.length && rnd(5) > 0 ? pick(up).id : anyId()]);
+  } else if (k < 55) {
+    const cr = bs.filter((b) => recipeOf(b.type));
+    const b = cr.length ? pick(cr) : null;
+    act(who, 'craft', [b ? b.id : anyId(), b ? 1 + rnd(batchMax(b.type, b.level) + 1) : 1 + rnd(5)]);
+  } else if (k < 60) act(who, 'sell', [pick([...RES_IDS, 'gold']), 1 + rnd(rnd(3) === 0 ? 3000 : 200)]);
+  else if (k < 66) {
+    const r = s.residents.length ? pick(s.residents) : null;
+    const id = r?.id ?? pick(['rat', 'ox', 'nobody']);
+    const work = r ? RESIDENT[r.id].work : '';
+    const fit = bs.filter((b) => b.type === work && standing(b));
+    const to = rnd(5) === 0 ? null : fit.length && rnd(4) > 0 ? pick(fit).id : rnd(2) ? anyId() : null;
+    act(who, 'assign', [id, to]);
+  } else if (k < 72) act(who, 'request_done', [rnd(4)]);
+  else if (k < 74) act(who, 'request_skip', [rnd(4)]);
+  else if (k < 78) act(who, 'daily_claim', [rnd(4)]);
+  else if (k < 83) act(who, 'claim_goal', []);
+  else if (k < 86) {
+    const can = bs.filter((b) => b.type !== 'hall' && b.state === 'done');
+    act(who, 'store', [can.length && rnd(4) > 0 ? pick(can).id : anyId()]);
+  } else if (k < 89) {
+    const inBox = bs.filter((b) => b.state === 'stored');
+    const b = inBox.length ? pick(inBox) : null;
+    const spot = b ? freeSpot(s, b.type, b.id) : null;
+    act(who, 'place', [b ? b.id : anyId(), ...(spot && rnd(6) > 0 ? spot : [rnd(20), rnd(20)])]);
+  } else if (k < 92) {
+    const b = bs.length ? pick(bs) : null;
+    const spot = b && BUILDING[b.type] ? freeSpot(s, b.type, b.id) : null;
+    act(who, 'move', [b ? b.id : anyId(), ...(spot && rnd(5) > 0 ? spot : [rnd(20), rnd(20)])]);
+  } else if (k < 94) {
+    const walls = bs.filter((b) => b.type === 'stonewall');
+    act(who, 'turn', [walls.length && rnd(4) > 0 ? pick(walls).id : anyId(), rnd(4)]);
+  } else if (k < 96) act(who, rnd(2) ? 'expand' : 'feast', []);
+  else if (k < 97) act(who, 'rename', [pick(NAMES)]);
+  else if (k < 98) act(who, 'monuments', []);
+  else {
+    // 인자 모양이 틀린 것 · 모르는 동작 (새 길만: 예전 RPC 에서는 형 변환 오류)
+    const r = rnd(5);
+    if (r === 0) act(who, 'build', ['paddy', 1.5, 2], true);
+    else if (r === 1) act(who, 'craft', [anyId(), '3'], true);
+    else if (r === 2) act(who, 'harvest', ['not-a-list'], true);
+    else if (r === 3) act(who, 'toString', [], true);
+    else act(who, 'request_done', [null], true);
+  }
+}
+
+// ---------- a: 일반 사용자 ----------
+act('a', 'state', [true]);
+act('a', 'build', ['paddy', 6, 6]);
+act('a', 'build', ['paddy', 6, 6]); // occupied
+act('a', 'build', ['house', 7, 6]);
+act('a', 'admin_set_state', [makeShowcase(t)]); // not admin
+setres('a', { rice: 1500, wood: 1500, stone: 400, cake: 150, coin: 2000 });
+setsia('a', 400);
+for (let i = 0; i < 520; i++) {
+  const g = rnd(100);
+  t += g < 45 ? 1000 + rnd(120_000) : g < 80 ? rnd(2 * H) : g < 96 ? rnd(14 * H) : 20 * H + rnd(30 * H);
+  if (i % 70 === 35) setres('a', rnd(2) ? { rice: 1800, wood: 1800, stone: 600, cake: 200, coin: 3000 } : { rice: 40, wood: 60, stone: 5, cake: 0 });
+  if (i === 90) setlevel('a', 8);
+  if (i === 180) setlevel('a', 14);
+  if (i === 280) setlevel('a', 20);
+  if (i === 380) setlevel('a', 26);
+  if (i % 120 === 60) setsia('a', 300 + rnd(200));
+  if (i === 150) {
+    stats = { ...noStats(), tank_wins: 3, race_plays: 1 };
+    setup('a', 'setstats', [stats]);
+  }
+  if (i === 330) {
+    stats = { ...noStats(), tank_wins: 12, race_plays: 2, twelve_keys: 6, daily_days: 8 };
+    setup('a', 'setstats', [stats]);
+  }
+  const s = st.a;
+  if (!s.catOwned && s.profile.landStage >= CAT_LAND_STAGE && s.sia >= CAT_PRICE && rnd(4) === 0) {
+    setup('a', 'buycat', [], (v) => {
+      v.sia -= CAT_PRICE;
+      v.catOwned = true;
+    });
+    continue;
+  }
+  if (i % 97 === 50) {
+    // a → b 칭찬 (SQL village_praise: a 의 상태를 마무리하고 엽전 + · 오늘 칭찬한 마을)
+    try {
+      const v = view(st.a, t);
+      praiseGive(v, 'a', 'B', t);
+      refresh(v, t);
+      st.a = v;
+      steps.push({ who: 'a', op: 'praise', t, args: [], out: copy({ state: v }) });
+    } catch (e) {
+      if (!(e instanceof RuleError)) throw e;
+      steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
+    }
+    continue;
+  }
+  if (i % 131 === 70) {
+    // b → a 칭찬 (받은 칭찬 수 + 1, 번영도는 SQL 칭찬이 바로 다시 센다)
+    setup('b', 'praised', []);
+    praiseTake(st.a);
+    refresh(st.a, t);
+    continue;
+  }
+  randomAction('a');
+}
+// 같은 날 같은 마을 두 번 칭찬 · 날이 바뀐 다음 날
+t += 1000;
+{
+  const v = view(st.a, t);
+  try {
+    praiseGive(v, 'a', 'B', t);
+    refresh(v, t);
+    st.a = v;
+    steps.push({ who: 'a', op: 'praise', t, args: [], out: copy({ state: v }) });
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
+  }
+  t += 1000;
+  try {
+    const w = view(st.a, t);
+    praiseGive(w, 'a', 'B', t);
+    throw new Error('두 번째 칭찬이 거절되지 않음');
+  } catch (e) {
+    if (!(e instanceof RuleError)) throw e;
+    steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
+  }
+}
+
+// ---------- m: 관리자 ----------
+t += H;
+act('m', 'state', [true]);
+act('m', 'state', [false]);
+act('m', 'build', ['jisin', 3, 3]);
+act('m', 'build', ['hall', 12, 12]);
+for (let i = 0; i < 25; i++) {
+  t += rnd(3 * H);
+  randomAction('m');
+}
+act('m', 'admin_set_state', [{ buildings: [{ type: 'paddy', x: 1, y: 1 }] }]); // 마을 회관 없음 → bad state
+act('m', 'admin_set_state', [makeShowcase(t)]);
+for (let i = 0; i < 30; i++) {
+  t += rnd(3 * H);
+  randomAction('m');
+}
+act('m', 'state', [true]);
+
+process.stdout.write(JSON.stringify({ hall: HALL, steps }));

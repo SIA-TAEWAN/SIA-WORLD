@@ -26,6 +26,9 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+/** 저장(twelve_commit)이 내는 거절 중 화면에 그대로 보낼 것 — 대원이 그사이 잠겼거나(고양이 환불 등) 없는 대원 */
+const COMMIT_REJECTS = new Set(['bad hero', 'hero locked', 'bad character', 'locked character']);
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -70,6 +73,9 @@ Deno.serve(async (req) => {
       if (saveErr) {
         if (saveErr.message === 'conflict') continue;
         if (saveErr.message === 'need login') return json({ error: 'need login' }, 401);
+        // 저장 때 SQL 이 다시 보는 대원 검사(_twelve_check_hero · _check_character)의 거절은 규칙의 거절처럼 400 —
+        // 500 이면 화면이 '통신 문제'로 보고 맵 시작이 기록 안 되는 판(run '')으로 빠진다
+        if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, 400);
         throw new Error(saveErr.message);
       }
       return json(buildReply(r, saved));

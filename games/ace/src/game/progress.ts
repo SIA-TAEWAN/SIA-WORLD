@@ -18,6 +18,8 @@ export interface Progress {
 }
 
 export const LAST_STAGE = 12;
+/** 고를 수 있는 난이도 (쉬움은 2026-12-01 에 없앴다. 예전 기록 칸 best.easy 는 그대로 둔다) */
+export const PLAY_DIFFICULTIES: Difficulty[] = ['normal', 'hard'];
 const KEY = 'ace:progress';
 
 export function emptyProgress(): Progress {
@@ -27,7 +29,11 @@ export function emptyProgress(): Progress {
 export function loadProgress(): Progress {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (v && typeof v === 'object') return { ...emptyProgress(), ...v, best: { ...emptyProgress().best, ...(v.best ?? {}) } };
+    if (v && typeof v === 'object') {
+      const p: Progress = { ...emptyProgress(), ...v, best: { ...emptyProgress().best, ...(v.best ?? {}) } };
+      if (!PLAY_DIFFICULTIES.includes(p.difficulty)) p.difficulty = 'normal'; // 쉬움은 없앴다 (2026-12-01)
+      return p;
+    }
   } catch { /* 처음부터 */ }
   return emptyProgress();
 }

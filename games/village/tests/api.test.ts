@@ -97,17 +97,28 @@ describe('테스트 모드: 기념물', () => {
 
 describe('서버 (SupabaseApi)', () => {
   const answer = (now: number) => ({ now, ...newVillage(now, 'h') });
+  type Reply = { data: unknown; error: unknown };
+  /** 가짜 서버: RPC 는 'village_…' 이름 그대로, Edge Function village-action 은 'act:<동작>' 으로 한 곳에서 답한다 */
+  const fake = (answerOf: (fn: string, args: unknown) => Reply | Promise<Reply>): RpcClient => ({
+    rpc: (fn, args) => Promise.resolve(answerOf(fn, args)) as Promise<{ data: unknown; error: { code?: string; message?: string } | null }>,
+    functions: {
+      invoke: (name, opts) => {
+        const body = opts.body as { action: string; args: unknown[] };
+        return Promise.resolve(answerOf(name === 'village-action' ? `act:${body.action}` : name, body.args));
+      },
+    },
+  });
+  /** Edge Function 의 400 { error } (supabase-js FunctionsHttpError 의 context = 응답) */
+  const rejected = (status: number, error: string): Reply => ({ data: null, error: { context: { status, json: () => Promise.resolve({ error }) } } });
 
-  it('서버 시각으로 기기 시계와의 차이를 맞춘다', async () => {
+  it('서버 시각으로 기기 시계와의 차이를 맞춘다 · 상태를 바꾸는 동작은 village-action (예전 RPC 인자 순서)', async () => {
     let device = 5000;
     const calls: [string, unknown][] = [];
-    const sb: RpcClient = {
-      rpc(fn, args) {
-        calls.push([fn, args]);
-        device += 200; // 오가는 데 200ms
-        return Promise.resolve({ data: { ...answer(100_000), id: 'new', harvest: { per: { a: 3 }, gained: { rice: 3 }, exp: 0, lost: 2 } }, error: null });
-      },
-    };
+    const sb = fake((fn, args) => {
+      calls.push([fn, args]);
+      device += 200; // 오가는 데 200ms
+      return { data: { ...answer(100_000), id: 'new', harvest: { per: { a: 3 }, gained: { rice: 3 }, exp: 0, lost: 2 } }, error: null };
+    });
     const api = createSupabaseApi(sb, 1000, () => device);
     expect(api.now()).toBe(5000);
     const s = await api.load();
@@ -121,45 +132,51 @@ describe('서버 (SupabaseApi)', () => {
     await api.move('a', 1, 2);
     await api.upgrade('a');
     await api.claimGoal();
+    await api.assign('ox', null);
+    await api.visit('u2');
     expect(calls).toEqual([
-      ['village_state', { p_entry: false }],
-      ['village_build', { p_type: 'paddy', p_x: 6, p_y: 7 }],
-      ['village_harvest', { p_ids: ['a'] }],
-      ['village_move', { p_id: 'a', p_x: 1, p_y: 2 }],
-      ['village_upgrade', { p_id: 'a' }],
-      ['village_claim_goal', undefined],
+      ['act:state', [false]],
+      ['act:build', ['paddy', 6, 7]],
+      ['act:harvest', [['a']]],
+      ['act:move', ['a', 1, 2]],
+      ['act:upgrade', ['a']],
+      ['act:claim_goal', []],
+      ['act:assign', ['ox', null]],
+      // 구경 · 칭찬은 SQL 그대로
+      ['village_visit', { p_user: 'u2' }],
     ]);
   });
 
-  it('서버가 거절하면 ApiError(까닭), 통신 문제 · 시간 초과면 network', async () => {
-    const reject: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { code: 'P0001', message: 'not enough' } }) };
-    await expect(createSupabaseApi(reject).upgrade('a')).rejects.toThrow(new ApiError('not enough'));
-    const broken: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { message: 'Failed to fetch' } }) };
-    const e = await createSupabaseApi(broken).load().catch((x: unknown) => x);
-    expect(e).not.toBeInstanceOf(ApiError);
-    expect((e as Error).message).toBe('network');
-    const slow: RpcClient = { rpc: () => new Promise(() => undefined) };
-    await expect(createSupabaseApi(slow, 30).load()).rejects.toThrow('network');
-    const thrown: RpcClient = { rpc: () => Promise.reject(new Error('boom')) };
+  it('규칙이 거절하면 ApiError(까닭), 통신 문제 · 5xx · 시간 초과면 network', async () => {
+    await expect(createSupabaseApi(fake(() => rejected(400, 'not enough'))).upgrade('a')).rejects.toThrow(new ApiError('not enough'));
+    await expect(createSupabaseApi(fake(() => rejected(401, 'need login'))).load()).rejects.toThrow(new ApiError('need login'));
+    for (const bad of [rejected(500, 'server error'), rejected(503, 'busy'), { data: null, error: { message: 'Failed to send a request' } }]) {
+      const e = await createSupabaseApi(fake(() => bad)).load().catch((x: unknown) => x);
+      expect(e).not.toBeInstanceOf(ApiError);
+      expect((e as Error).message).toBe('network');
+    }
+    const slow = fake(() => new Promise<Reply>(() => undefined));
+    await expect(createSupabaseApi(slow, 30, undefined, '', 30).load()).rejects.toThrow('network');
+    const thrown = fake(() => Promise.reject(new Error('boom')));
     await expect(createSupabaseApi(thrown).load()).rejects.toThrow('network');
+    // RPC(칭찬 · 구경)의 거절은 예전처럼 P0001
+    const rpcReject = fake(() => ({ data: null, error: { code: 'P0001', message: 'already praised' } }));
+    await expect(createSupabaseApi(rpcReject).praise('u2')).rejects.toThrow(new ApiError('already praised'));
   });
 
   it('게임에 들어올 때만 entry = true (관리자 10,000 은 그때만, 059)', async () => {
     const args: unknown[] = [];
-    const sb: RpcClient = { rpc: (_fn, a) => (args.push(a), Promise.resolve({ data: answer(1000), error: null })) };
-    const api = createSupabaseApi(sb);
+    const api = createSupabaseApi(fake((_fn, a) => (args.push(a), { data: answer(1000), error: null })));
     await api.load(true);
     await api.load();
     await api.load(false);
-    expect(args).toEqual([{ p_entry: true }, { p_entry: false }, { p_entry: false }]);
+    expect(args).toEqual([[true], [false], [false]]);
   });
 
   it('고양이 사기 (077): buy_character(village, cat) → 샀으면 마을을 다시 읽는다 · 조건 미달은 그대로', async () => {
     const calls: [string, unknown][] = [];
     let reply: Record<string, unknown> = { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 100 };
-    const sb: RpcClient = {
-      rpc: (fn, a) => (calls.push([fn, a]), Promise.resolve({ data: fn === 'buy_character' ? reply : { ...answer(1000), catOwned: true, sia: 0 }, error: null })),
-    };
+    const sb = fake((fn, a) => (calls.push([fn, a]), { data: fn === 'buy_character' ? reply : { ...answer(1000), catOwned: true, sia: 0 }, error: null }));
     const api = createSupabaseApi(sb);
     let r = await api.buyCat();
     expect(r).toEqual({ result: { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 100 }, state: null });
@@ -168,19 +185,17 @@ describe('서버 (SupabaseApi)', () => {
     r = await api.buyCat();
     expect(r.result.ok).toBe(true);
     expect(r.state?.catOwned).toBe(true);
-    expect(calls.map((c) => c[0])).toEqual(['buy_character', 'buy_character', 'village_state']);
-    const bad: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { code: 'P0001', message: 'need login' } }) };
+    expect(calls.map((c) => c[0])).toEqual(['buy_character', 'buy_character', 'act:state']);
+    const bad = fake(() => ({ data: null, error: { code: 'P0001', message: 'need login' } }));
     expect((await createSupabaseApi(bad).buyCat()).result.reason).toBe('login');
   });
 
   it('고양이 사기: 답을 못 받으면(통신 끊김) 마을을 다시 읽어 산 것이 보이면 산 것으로 · 아니면 network', async () => {
     let owned = true;
-    const sb: RpcClient = {
-      rpc: (fn) =>
-        fn === 'buy_character'
-          ? Promise.resolve({ data: null, error: { message: 'Failed to fetch' } })
-          : Promise.resolve({ data: { ...answer(1000), catOwned: owned, sia: owned ? 20 : 120 }, error: null }),
-    };
+    const sb = fake((fn) =>
+      fn === 'buy_character'
+        ? { data: null, error: { message: 'Failed to fetch' } }
+        : { data: { ...answer(1000), catOwned: owned, sia: owned ? 20 : 120 }, error: null });
     const api = createSupabaseApi(sb);
     let r = await api.buyCat();
     expect(r.result).toEqual({ ok: true, siaCoins: 20, price: 100 });
@@ -190,7 +205,7 @@ describe('서버 (SupabaseApi)', () => {
     expect(r.result).toEqual({ ok: false, reason: 'network' });
     expect(r.state).toMatchObject({ catOwned: false, sia: 120 });
     // 다시 읽기도 실패하면 상태 없이 network
-    const down: RpcClient = { rpc: () => Promise.resolve({ data: null, error: { message: 'Failed to fetch' } }) };
+    const down = fake(() => ({ data: null, error: { message: 'Failed to fetch' } }));
     expect(await createSupabaseApi(down).buyCat()).toEqual({ result: { ok: false, reason: 'network' }, state: null });
   });
 
@@ -214,7 +229,7 @@ describe('서버 (SupabaseApi)', () => {
   });
 
   it('시아코인 잔액은 상태에 실려 온다 (서버가 공통 지갑에서 읽는다)', async () => {
-    const ok: RpcClient = { rpc: () => Promise.resolve({ data: { ...answer(1000), sia: 12 }, error: null }) };
+    const ok = fake(() => ({ data: { ...answer(1000), sia: 12 }, error: null }));
     expect((await createSupabaseApi(ok).load()).sia).toBe(12);
     expect((await createSupabaseApi(ok).expand()).sia).toBe(12);
   });

@@ -42,7 +42,7 @@ describe('M3: 기체 13종', () => {
     s.iframes = 0;
     s.addBullet(s.px, s.py, 0, 0);
     s.step(NO_INPUT);
-    expect(s.lives).toBe(3);
+    expect(s.lives).toBe(2);
     expect(s.shieldUp).toBe(false);
   });
 
@@ -58,10 +58,11 @@ describe('M3: 기체 13종', () => {
 });
 
 describe('M3: 난이도', () => {
-  it('쉬움 = 탄 속도 70% · 목숨 5, 어려움 = 되받아치기탄', () => {
+  it('쉬움 = 탄 속도 84% · 목숨 2 · 발사 간격 0.75배, 어려움 = 되받아치기탄', () => {
     const easy = new Sim({ seed: 1, ship: 'dragon', waves: EMPTY, difficulty: 'easy' });
-    expect(easy.lives).toBe(5);
+    expect(easy.lives).toBe(2);
     expect(easy.speedMul).toBeCloseTo(DIFFICULTY.easy.bulletSpeed);
+    expect(easy.fireEvery(80)).toBe(60);
     const hard = new Sim({ seed: 1, ship: 'dragon', waves: EMPTY, difficulty: 'hard' });
     const e = hard.spawnEnemy('small', 'hover', hard.px, 300)!;
     e.hp = 0.1;

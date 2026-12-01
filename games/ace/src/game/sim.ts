@@ -16,9 +16,9 @@ export const CAP = { eb: 400, ps: 200, en: 48, item: 48, zone: 4, bolt: 6 } as c
 
 export const MAX_POWER = 4;
 export const MAX_BOMBS = 5;
-export const START_BOMBS = 2;
+export const START_BOMBS = 1;
 /** 피격 판정 반지름 (기체 가운데 약 6px 점 → 반지름 3, 탄 반지름과 더해 잰다) */
-export const HIT_R = 3;
+export const HIT_R = 5;
 export const PICK_R = 56;
 /** 무적 시간 (프레임) */
 export const HIT_IFRAMES = 120;
@@ -33,6 +33,8 @@ export const COIN_MAX = 2000;
 export const BONUS = { bomb: 5000, noMiss: 30000 } as const;
 /** 기본샷 · 보조기 탄속 배율 */
 export const SHOT_SPEED_MUL = 0.6;
+/** 기본샷 · 보조기 발사 간격 배율 (2026-12-01 탄이 너무 많아 1.25배). 한 발 피해를 간격만큼 올려 초당 피해는 그대로 */
+export const SHOT_EVERY_MUL = 1.25;
 /** 바닥이 흐르는 속도 (월드 px/스텝). 지상 목표도 이 속도로 같이 내려온다 */
 export const SCROLL = 2.2;
 /** 차지: 한 칸 차는 데 걸리는 스텝, 최대 3칸 */
@@ -45,10 +47,11 @@ export const BOLT_WARN = 70;
 export const BOLT_HIT = 22;
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export const DIFFICULTY: Record<Difficulty, { bulletSpeed: number; lives: number; revenge: boolean; label: string }> = {
-  easy: { bulletSpeed: 0.7, lives: 5, revenge: false, label: '쉬움' },
-  normal: { bulletSpeed: 1, lives: 3, revenge: false, label: '보통' },
-  hard: { bulletSpeed: 1, lives: 3, revenge: true, label: '어려움' },
+/** bulletSpeed = 적 탄 속도 배율, fireMul = 적·보스 발사 간격 배율 (작을수록 자주 쏜다). 2026-12-01 모든 난이도 탄 1.2배 → 같은 날 다시 1.5배(1.8) · 간격 0.75배 · 목숨 2 */
+export const DIFFICULTY: Record<Difficulty, { bulletSpeed: number; fireMul: number; lives: number; revenge: boolean; label: string }> = {
+  easy: { bulletSpeed: 1.26, fireMul: 0.75, lives: 2, revenge: false, label: '쉬움' },
+  normal: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: false, label: '보통' },
+  hard: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: true, label: '어려움' },
 };
 
 export type EnemyKind = 'small' | 'medium' | 'carrier' | 'ground';
@@ -267,6 +270,8 @@ export class Sim {
   /** 적 탄 속도: 난이도 × 스테이지 × (반복할수록 조금씩 빨라짐) */
   get speedMul() { return this.opt.bulletSpeed * (this.opt.waves.bulletSpeed ?? 1) * (1 + this.loop * 0.08) * this.endlessMul; }
   /** 끝없는 모드: 1분마다 10%씩 빨라진다 (최대 2배) */
+  /** 난이도의 발사 간격 배율을 입힌 간격 (스텝, 최소 1) */
+  fireEvery(n: number) { return Math.max(1, Math.round(n * DIFFICULTY[this.opt.difficulty].fireMul)); }
   get endlessMul() { return this.opt.waves.endless ? Math.min(2, 1 + (this.stageT / 3600) * 0.1) : 1; }
   get mode(): 'stage' | 'rush' | 'endless' { return this.opt.waves.endless ? 'endless' : this.opt.waves.rush ? 'rush' : 'stage'; }
 
@@ -456,16 +461,17 @@ export class Sim {
     const s = this.ship;
     // 돌진 중에는 기본샷을 쉬고 몸으로 부딪힌다 (돌진이 끝나면 다시 쏜다)
     const dashing = this.act.t > 0 && (this.act.kind === 'dash' || this.act.kind === 'tigerDash' || this.act.kind === 'pierceDash');
-    if (this.frame % s.every !== 0 || dashing) return;
-    for (const sp of s.fire[this.power - 1]) this.shotFrom(this.px, this.py - 40, sp);
-    if (this.power < 3 || this.frame % (s.every * 2) !== 0) return;
+    const every = Math.round(s.every * SHOT_EVERY_MUL), k = every / s.every;
+    if (this.frame % every !== 0 || dashing) return;
+    for (const sp of s.fire[this.power - 1]) this.shotFrom(this.px, this.py - 40, { ...sp, dmg: sp.dmg * k });
+    if (this.power < 3 || this.frame % (every * 2) !== 0) return;
     for (const o of this.opts) {
-      if (s.option === 'clone') for (const sp of s.fire[0]) this.shotFrom(o.x, o.y - 20, { ...sp, dmg: sp.dmg * 0.6 });
+      if (s.option === 'clone') for (const sp of s.fire[0]) this.shotFrom(o.x, o.y - 20, { ...sp, dmg: sp.dmg * 0.6 * k });
       else if (s.option === 'hunter') {
         const tg = this.target(o.x, o.y);
         const a = tg ? Math.atan2(tg.x - o.x, -(tg.y - o.y)) : 0;
-        this.shotFrom(o.x, o.y - 20, { x: 0, a, dmg: 1 });
-      } else this.shotFrom(o.x, o.y - 20, { x: 0, dmg: 1 });
+        this.shotFrom(o.x, o.y - 20, { x: 0, a, dmg: k });
+      } else this.shotFrom(o.x, o.y - 20, { x: 0, dmg: k });
     }
   }
 
@@ -734,9 +740,10 @@ export class Sim {
     if (!e) return null;
     const base = ENEMY_BASE[kind];
     const hp = Math.round(base.hp * hpMul * (1 + this.loop * 0.15) * (1 + (this.opt.stage - 1) * 0.06));
+    const every = fireEvery ? this.fireEvery(fireEvery) : 0;
     Object.assign(e, {
       alive: true, kind, path, x, y, x0: x, y0: y, vx: 0, vy: 0, hp, maxHp: hp, r: base.r, t: 0, flash: 0,
-      group, drop, fire, fireEvery, fireAt: fireEvery ? 40 + Math.floor(this.rand() * fireEvery) : 0,
+      group, drop, fire, fireEvery: every, fireAt: every ? 40 + Math.floor(this.rand() * every) : 0,
     });
     if (path === 'cross') { e.y = 160 + this.rand() * 200; e.x = x < W / 2 ? -50 : W + 50; e.y0 = e.y; e.x0 = e.x; }
     if (path === 'ground' || path === 'popup') e.y = -60;
@@ -874,7 +881,7 @@ export class Sim {
       case 'still': break;
     }
     for (const f of ph.fire) {
-      if ((b.t + (f.delay ?? 0)) % f.every !== 0) continue;
+      if ((b.t + Math.round((f.delay ?? 0) * DIFFICULTY[this.opt.difficulty].fireMul)) % this.fireEvery(f.every) !== 0) continue;
       let x = b.x + def.core.x, y = b.y + def.core.y;
       if (f.from !== 'core') {
         const p = b.parts[f.from];
