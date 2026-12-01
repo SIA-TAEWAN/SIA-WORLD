@@ -32,6 +32,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   } catch (e) {
     toast(errorText(e));
     v.scene = null;
+    // 가구 연출은 scene 이 바뀌어 이미 손을 놓았다 — 그 자세(hold)로 굳지 않게 바닥에 내려 다음 행동을 고르게 한다
+    Object.assign(a, { sink: 0, lift: 0, vanish: false, forcePose: null, act: { kind: 'idle', until: 0 } });
     ctx.setBusy(false);
     return;
   }
@@ -76,8 +78,11 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
     void countEl.offsetWidth;
     countEl.classList.add('bump');
     // 하트는 머리 위에서 (잡은 자리 = 앞발에서 띄우면 떠오르며 얼굴을 지나갔다). 상자 놀이는 고양이가 상자 속이라 잡은 자리 그대로
-    const hp = toy === 'box' ? { x, y: y - 20 } : a.floatPoint();
-    floatAt(room, hp.x, hp.y, '♥', 'float heart');
+    // 다음 장면에 띄운다 (덮치기 직전엔 아직 공중 자세라 머리 위가 40px 높게 잡힌다)
+    setTimeout(() => {
+      const hp = toy === 'box' ? { x, y: y - 20 } : a.floatPoint();
+      floatAt(room, hp.x, hp.y, '♥', 'float heart');
+    }, 40);
     sfx('nyangCatch');
     buzz([15, 30, 15]);
     if (catches === 1) ctx.saw(v, toy === 'box' ? 'box' : 'hunt');
@@ -142,6 +147,11 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   let leapTo: Spot2 = a.pos;
   let aim = { x: 0, y: 0 };
   a.act = { kind: 'hold', pose: 'sit' };
+  // 상자 · 숨숨집 · 캣타워에 있던 고양이도 꺼내서 시작 (몸이 잘리거나 뜬 채 공을 쫓았다). 서버 응답 뒤라 도착 처리가 다시 덮어쓰지 않는다
+  a.sink = 0;
+  a.lift = 0;
+  a.vanish = false;
+  a.forcePose = null;
 
   // 장난감마다의 상태
   const F = { x: W * 0.62, y: H * 0.5 }; // 깃털 · 레이저 점 · 공 (방 px)
