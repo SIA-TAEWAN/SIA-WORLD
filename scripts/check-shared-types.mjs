@@ -43,7 +43,8 @@ if (process.argv.includes('--update')) {
 
 const base = new Map();
 if (fs.existsSync(basePath))
-  for (const line of fs.readFileSync(basePath, 'utf8').split('\n')) {
+  // Windows 체크아웃은 줄 끝이 CRLF 일 수 있다 (core.autocrlf) → \r 까지 떼고 읽는다
+  for (const line of fs.readFileSync(basePath, 'utf8').split(/\r?\n/)) {
     if (!line || line.startsWith('#')) continue;
     const [n, ...rest] = line.split('\t');
     base.set(rest.join('\t'), Number(n));

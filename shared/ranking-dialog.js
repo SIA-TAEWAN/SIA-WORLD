@@ -736,6 +736,9 @@ const CSS = `
 .sia-rank td.nm { width: 100%; word-break: break-all; }
 .sia-rank td.nm small.ov { display: block; font-size: 12px; color: #8a6a4a; word-break: keep-all; }
 .sia-rank td.am { white-space: nowrap; text-align: right; color: #f0a500; }
+/* 줄바꿈해도 되는 오른쪽 칸 (집사): .nw 덩어리 사이에서만 줄을 바꾼다 */
+.sia-rank td.am.wrap { white-space: normal; }
+.sia-rank td.am .nw { white-space: nowrap; }
 .sia-rank tr.me { background: #fff4c2; color: #2a1a10; }
 .sia-rank tr.me td.nm { color: #1f6fd1; }
 .sia-rank .note { font-size: 12px; color: #8a6a4a; text-align: center; margin: 8px 0 0; }
@@ -1315,7 +1318,9 @@ export function openRanking({ meId = null, first = null } = {}) {
           .map(
             (r) =>
               `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
-              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">💗 ${r.love.toLocaleString()}<small>${r.cats}마리 · 돌본 날 ${r.days}일${r.at ? ` · ${esc(dateText(r.at))}` : ''}</small></td>` +
+              // 오른쪽 글은 ' · ' 사이에서만 줄바꿈 (한 줄로 두면 칸이 넓어져 좁은 휴대폰에서 이름이 한 글자씩 세로로 쪼개진다)
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am wrap"><span class="nw">💗 ${r.love.toLocaleString()}</span>` +
+              `<small><span class="nw">${r.cats}마리</span> · <span class="nw">돌본 날 ${r.days}일</span></small>${r.at ? `<small class="nw">${esc(dateText(r.at))}</small>` : ''}</td>` +
               `<td class="go">${r.key === meId ? '' : `<a href="${esc(nyangUrl(r.key))}">구경</a>`}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
