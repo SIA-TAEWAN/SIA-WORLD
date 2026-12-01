@@ -37,6 +37,9 @@ const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
+/** 'conflict' 로 다시 할 때 잠깐 쉰다 (동시에 들어온 요청끼리 같은 박자로 계속 부딪히지 않게) */
+const pause = (attempt: number) => new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -90,7 +93,7 @@ Deno.serve(async (req) => {
         p_entry: isEntry(action, args),
       });
       if (saveErr) {
-        if (saveErr.message === 'conflict') continue;
+        if (saveErr.message === 'conflict') { await pause(attempt); continue; }
         if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
         throw new Error(saveErr.message);
       }

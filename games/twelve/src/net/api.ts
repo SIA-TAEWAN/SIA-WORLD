@@ -240,6 +240,8 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
         const j = (await ctx?.json?.().catch(() => null)) as { error?: unknown } | null;
         const m = /^[a-z][a-z ]+$/.exec(typeof j?.error === 'string' ? j.error : '');
         if (m) throw new ApiError(m[0]);
+        // 게이트웨이가 만료된 JWT 를 막으면 본문이 { code, message } 라 error 글자가 없다 — 그래도 로그인 문제다
+        if (status === 401) throw new ApiError('need login');
       }
       throw new Error('network');
     }

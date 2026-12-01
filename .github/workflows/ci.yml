@@ -43,6 +43,17 @@ jobs:
           (cd e2e && npm ci)
           bash scripts/check-shared.sh
 
+  functions:
+    name: Edge Function 타입 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.x
+      # 서버 함수 입구(index.ts)는 게임 패키지 tsc 가 안 본다 — 여기서 안 보면 배포의 functions 단계에서야 깨진다
+      - run: deno check supabase/functions/*/index.ts
+
   package:
     name: ${{ matrix.pkg }}
     needs: plan
@@ -66,11 +77,14 @@ jobs:
           npm test
           npm run build
       - id: name
-        run: echo "artifact=dist-$(echo '${{ matrix.pkg }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+        env:
+          PKG: ${{ matrix.pkg }}
+        run: echo "artifact=dist-$(echo "$PKG" | tr '/' '_')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: ${{ matrix.pkg }}/dist
+          if-no-files-found: error
           retention-days: 3
 
   e2e:
@@ -102,6 +116,9 @@ jobs:
           bash scripts/assemble-site.sh "$GITHUB_SHA"
       - name: 스모크 테스트
         working-directory: e2e
+        env:
+          # 이번 PR 에서 빌드한 패키지의 게임은 건너뛰지 말고 꼭 본다 (빌드 결과가 사라졌으면 실패)
+          E2E_REQUIRE: ${{ needs.plan.outputs.packages }}
         run: |
           npm ci
           npx playwright install --with-deps chromium

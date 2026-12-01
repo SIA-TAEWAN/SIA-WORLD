@@ -23,7 +23,7 @@ http.createServer((req, res) => {
     return;
   }
   let file = path.join(root, p);
-  if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+  if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
     // GitHub Pages 처럼 /games/tank → /games/tank/ 로 보낸다 (그래야 ./assets/… 상대 주소가 맞는다)
     if (!p.endsWith('/')) {

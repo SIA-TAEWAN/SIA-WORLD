@@ -27,7 +27,15 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 });
 
 /** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 등) */
+/** 키 순서와 상관없이 같은 값인지 */
+const sorted = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login']);
+
+/** 'conflict' 로 다시 할 때 잠깐 쉰다 (동시에 들어온 요청끼리 같은 박자로 계속 부딪히지 않게) */
+const pause = (attempt: number) => new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -61,16 +69,23 @@ Deno.serve(async (req) => {
         throw e;
       }
 
+      // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 시아코인도 없으면 저장하지 않는다
+      // (고양이 · 화분 · 앨범 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다 — 마을과 같다)
+      const entry = action === 'state' && args[0] === true;
+      if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue <= r.state.profile.siaPaid && same(r.state, cleanState(loaded.state))) {
+        return json({ ...r.out, state: loaded.state });
+      }
+
       const { data: saved, error: saveErr } = await sb.rpc('nyang_commit', {
         p_user: userId,
         p_version: loaded.version,
         p_t: t,
         p_state: r.state,
         p_spend: r.spend,
-        p_entry: action === 'state' && args[0] === true,
+        p_entry: entry,
       });
       if (saveErr) {
-        if (saveErr.message === 'conflict') continue;
+        if (saveErr.message === 'conflict') { await pause(attempt); continue; }
         if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
         throw new Error(saveErr.message);
       }

@@ -16,6 +16,8 @@ const ts = require('typescript');
 
 const cfgPath = path.join(here, 'tsconfig.shared.json');
 const cfg = ts.getParsedCommandLineOfConfigFile(cfgPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n')); } });
+if (cfg.errors.length) throw new Error(cfg.errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join('\n'));
+if (!cfg.fileNames.length) throw new Error('타입 검사할 shared 파일을 하나도 찾지 못했어요 (tsconfig.shared.json include)');
 const program = ts.createProgram(cfg.fileNames, cfg.options);
 const diags = ts.getPreEmitDiagnostics(program);
 

@@ -79,3 +79,17 @@ console.log(`공용 모듈 가져오기 ${n}개 확인`);
 JS
 # shared/*.js 타입 검사: 기준선에 없는 새 오류만 막는다 (TypeScript 는 e2e/node_modules — 먼저 cd e2e && npm ci)
 node scripts/check-shared-types.mjs
+# 게임 패키지마다 deploy.yml 에 테스트·빌드 단계와 npm 캐시 줄이 있는지 (빠지면 머지 뒤 배포 E2E 에서야 막힌다)
+node - <<'JS'
+const fs = require('fs');
+const yml = fs.readFileSync('.github/workflows/deploy.yml', 'utf8');
+const pkgs = ['games', ...fs.readdirSync('games').map((d) => 'games/' + d)].filter((p) => fs.existsSync(p + '/package.json') && fs.existsSync(p + '/package-lock.json'));
+const miss = [];
+for (const p of pkgs) {
+  const lines = yml.split(/\r?\n/).map((l) => l.trim());
+  if (!lines.includes('working-directory: ' + p)) miss.push(p + ': 테스트·빌드 단계 (working-directory)');
+  if (!lines.includes(p + '/package-lock.json')) miss.push(p + ': cache-dependency-path');
+}
+if (miss.length) { console.error('deploy.yml 에 빠진 패키지:\n' + miss.join('\n')); process.exit(1); }
+console.log('deploy.yml 패키지 ' + pkgs.length + '개 확인');
+JS

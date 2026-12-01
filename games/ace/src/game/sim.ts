@@ -17,7 +17,7 @@ export const CAP = { eb: 400, ps: 200, en: 48, item: 48, zone: 4, bolt: 6 } as c
 export const MAX_POWER = 4;
 export const MAX_BOMBS = 5;
 export const START_BOMBS = 1;
-/** 피격 판정 반지름 (기체 가운데 약 6px 점 → 반지름 3, 탄 반지름과 더해 잰다) */
+/** 피격 판정 반지름 (기체 가운데 점, 탄 반지름과 더해 잰다 — 12-01 에 3 → 5 로 키움) */
 export const HIT_R = 5;
 export const PICK_R = 56;
 /** 무적 시간 (프레임) */
