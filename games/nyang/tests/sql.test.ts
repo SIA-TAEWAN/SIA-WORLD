@@ -222,8 +222,8 @@ describe('SIA WORLD 연결', () => {
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
     expect(deploy).toContain('working-directory: games/nyang');
     expect(deploy).toContain('games/nyang/package-lock.json');
-    expect(deploy).toContain('_site/games/nyang');
-    expect(deploy).toContain('cp -r games/nyang/dist/. _site/games/nyang/');
+    // 사이트로 복사는 scripts/assemble-site.sh 가 games/*/dist 를 찾아서 한다 → 화면 스모크 테스트 목록에 있는지 본다
+    expect(readFileSync(new URL('../../../e2e/tests/games.ts', import.meta.url), 'utf8')).toContain("dir: 'nyang'");
   });
   it('index.html PWA head 블록', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

@@ -47,10 +47,12 @@ for (const f of files) {
   if (m && fs.existsSync(`games/${m[1]}/package.json`)) pick.add(`games/${m[1]}`);
   else if (f.startsWith('games/')) pick.add('games');
   else if (f.startsWith('supabase/migrations/')) {
-    // 파일 이름에 게임 폴더 이름이 있거나(137_nyang_x.sql) 그 파일을 이름으로 읽는 패키지. 아무도 안 맞으면(검사 묶음 등) 전부
+    // 번호 바로 뒤 첫 낱말이 게임 폴더 이름(137_nyang_x.sql → nyang)이거나 그 파일을 이름으로 읽는 패키지.
+    // 아무도 안 맞으면(137_review_x.sql 같은 검사 묶음) 전부. '_block' 이 '_blocked' 에 걸리지 않게 낱말 단위로 비교한다
     const file = path.basename(f);
-    const hit = pkgs.filter((p) => p !== 'games' && file.includes(`_${p.split('/')[1]}`) || textOf(p).includes(file));
-    if (/_(matgo|casino|poker|holdem|blackjack|roulette)/.test(file)) hit.push('games');
+    const first = file.replace(/\.sql$/, '').split('_')[1] ?? '';
+    const hit = pkgs.filter((p) => (p !== 'games' && p.split('/')[1] === first) || textOf(p).includes(file));
+    if (['matgo', 'casino', 'poker', 'holdem', 'blackjack', 'roulette'].includes(first)) hit.push('games');
     if (hit.length) hit.forEach((p) => pick.add(p));
     else { all = true; break; }
   }

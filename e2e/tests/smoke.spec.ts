@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { GAMES } from './games';
 
@@ -12,12 +13,17 @@ import { GAMES } from './games';
  * Supabase 요청은 막는다 (운영 DB 에 닿지 않게). 대부분의 게임은 ?local=1 로 로그인 없이 돈다.
  */
 
-const SITE = path.resolve(process.env.SITE_DIR ?? '../_site');
+// 어느 폴더에서 돌려도 같은 곳을 보도록 이 파일 기준 (e2e/tests → 저장소 맨 위)
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(REPO, '_site');
 
 const built = (dir: string) => fs.existsSync(path.join(SITE, 'games', dir, 'index.html'));
 
-/** 있으면 쓰고 없으면 ZzFX 로 대신하는 효과음(shared/sound.js)처럼, 일부러 '있는지 물어보는' 요청 */
-const OPTIONAL = [/^\/shared\/sounds\//];
+/**
+ * 일부러 '있는지 물어보는' 요청 — 없으면 다른 것으로 대신한다.
+ * 효과음(shared/sound.js: 파일이 없으면 ZzFX), 배경음(bgmTries: boss → main → common/main, 새 게임은 .gitkeep 만 있다)
+ */
+const OPTIONAL = [/^\/shared\/sounds\//, /^\/shared\/audio\/bgm\//];
 
 async function watch(page: Page) {
   const errors: string[] = [];
@@ -31,8 +37,9 @@ async function watch(page: Page) {
     const u = new URL(r.url());
     if (u.hostname === '127.0.0.1' && r.failure()?.errorText !== 'net::ERR_ABORTED') broken.push(`failed ${u.pathname}`);
   });
-  // 운영 Supabase 에는 닿지 않는다. 막힌 요청은 '네트워크 오류'로 처리돼 화면이 알아서 다룬다.
+  // 운영 Supabase 에는 닿지 않는다 (HTTP 와 Realtime 웹소켓 모두). 막힌 요청은 '네트워크 오류'로 처리돼 화면이 알아서 다룬다.
   await page.route(/supabase\.co/, (r) => r.abort('internetdisconnected'));
+  await page.routeWebSocket(/supabase\.co/, (ws) => ws.close());
   return { errors, broken };
 }
 
@@ -51,6 +58,13 @@ async function somethingDrawn(page: Page) {
     });
   });
 }
+
+test('모든 게임 패키지가 스모크 테스트 목록(games.ts)에 있다', () => {
+  // games/<g>/package.json 이 있는 폴더 = 배포되는 게임. 맞고·카지노는 games/ 패키지 하나라 matgo · casino 로 본다
+  const pkgs = fs.readdirSync(path.join(REPO, 'games')).filter((d) => fs.existsSync(path.join(REPO, 'games', d, 'package.json')));
+  const listed = new Set(GAMES.map((g) => g.dir));
+  expect(pkgs.filter((d) => !listed.has(d)), 'e2e/tests/games.ts 에 없는 게임').toEqual([]);
+});
 
 test('로비 (로그인 화면)', async ({ page }) => {
   const seen = await watch(page);

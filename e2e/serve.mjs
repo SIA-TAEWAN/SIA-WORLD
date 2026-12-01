@@ -15,10 +15,24 @@ const TYPES = {
 };
 
 http.createServer((req, res) => {
-  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let p;
+  try {
+    p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  } catch {
+    res.writeHead(400).end('bad url');
+    return;
+  }
   let file = path.join(root, p);
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
-  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+    // GitHub Pages 처럼 /games/tank → /games/tank/ 로 보낸다 (그래야 ./assets/… 상대 주소가 맞는다)
+    if (!p.endsWith('/')) {
+      const u = new URL(req.url, 'http://x');
+      res.writeHead(301, { location: u.pathname + '/' + u.search }).end();
+      return;
+    }
+    file = path.join(file, 'index.html');
+  }
   if (!fs.existsSync(file)) { res.writeHead(404).end('not found'); return; }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
