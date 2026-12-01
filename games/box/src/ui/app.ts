@@ -5,12 +5,12 @@ import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
 import { isXmas, mountSnow } from '../../../../shared/season.js';
 import {
-  DIRS, FLOOR, LEVELS, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
+  DIRS, FLOOR, LEVELS, logCap, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
   type BoxState, type Dir,
 } from '../rules.ts';
 import { autoPath } from '../bot.ts';
 import { ApiError, makeReport, type BoxApi, type BoxInfo, type FinishResult, type StartResult } from '../net/api.ts';
-import { clearResume, loadResume, saveResume } from '../net/resume.ts';
+import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
@@ -105,6 +105,10 @@ export function startApp(opts: AppOpts) {
   let queueFromPath = false;
   /** 꾹 누르기: 스와이프 · 방향 버튼 · (키는 브라우저 반복) */
   let hold: { dir: Dir; at: number } | null = null;
+  /** 벽에 막힌 방향: 꾹 누르기 · 키 반복으로 계속 부딪히지 않게 (방향을 바꾸거나 새로 누를 때까지) */
+  let wallDir: Dir | null = null;
+  /** 걸음이 기록 상한의 90% 를 넘었다고 알렸나 */
+  let capWarned = false;
   /** 자동 진행 (&solve=1) 남은 걸음 */
   let autoQ = '';
   const timers: { at: number; fn: () => void }[] = [];
@@ -235,7 +239,13 @@ export function startApp(opts: AppOpts) {
     void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); })();
   }
   async function refreshInfo() {
-    try { info = await api.state(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+    try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+  }
+  /** 서버가 받지 않아 버린 보관 기록 알림 (한 번) */
+  function noteLost() {
+    if (!info.lost) return;
+    toast(`기록 ${fmt(info.lost)}개를 서버가 받지 않아 ${fmt(info.stage)}판부터 다시 해요`, 4500);
+    info = { ...info, lost: 0 };
   }
   let starting = false;
   async function startRun(testStage?: number) {
@@ -264,12 +274,15 @@ export function startApp(opts: AppOpts) {
     closePop();
     run = r; stage = r.stage;
     G = parseLevel(lv.rows);
-    let resumed = false;
+    let resumed = false, stale = false;
     if (!r.test) {
-      const log = loadResume(lsStore, who, stage);
-      if (log) { G = replay(G, log); resumed = true; }
+      const saved = loadResume(lsStore, who, stage);
+      // 서버가 같은 판 id 를 다시 줬을 때만 (새 판이면 시작 시각이 새것이라 되살린 걸음으로 깨면 '너무 빠름')
+      if (saved && resumeFits(saved, r)) { G = replay(G, saved.log); resumed = true; }
+      else if (saved) { clearResume(lsStore, who); stale = true; }
     }
     lastResult = null; flyers = []; fx.clear(); queue = []; hold = null; autoQ = ''; mark = null; timers.length = 0;
+    wallDir = null; capWarned = false;
     snapVisual();
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -292,6 +305,7 @@ export function startApp(opts: AppOpts) {
       });
     } else sfx('boxRestart', { volume: 0.6 });
     if (resumed) toast('하던 걸음부터 이어서 해요');
+    else if (stale) toast('오래돼서 처음부터 시작해요');
   }
   /** 연출 위치를 지금 상태로 바로 맞춘다 */
   function snapVisual() {
@@ -361,7 +375,7 @@ export function startApp(opts: AppOpts) {
       let res: FinishResult | null = null;
       try { res = await api.finish(report); } catch { res = null; }
       if (res && !res.test) {
-        info = { ...info, stage: res.stage, cleared: res.cleared, siaCoins: res.siaCoins || info.siaCoins };
+        info = { ...info, stage: res.stage, cleared: res.cleared, siaCoins: res.siaCoins || info.siaCoins, pending: api.pendingCount() };
       } else if (!res && !r.test) {
         // 보관만 함: 다음 판은 기기에서 바로 이어서 (보낸 뒤에 서버 진행과 맞춤)
         info = { ...info, stage: Math.max(info.stage, r.stage + 1), cleared: Math.max(info.cleared, r.stage), pending: api.pendingCount() };
@@ -398,10 +412,12 @@ export function startApp(opts: AppOpts) {
     else if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
     else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
     else if (!res.verified && (res.reason === 'old rules' || res.reason === 'new levels')) line = '<div class="note bad">새 버전이 있어요. 새로 고침해 주세요</div>';
+    else if (!res.verified && (res.lost ?? 0) > 1) line = `<div class="note bad">기록 ${fmt(res.lost!)}개를 서버가 받지 않아 ${fmt(res.stage)}판부터 다시 해요</div>`;
     else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
     else line = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
     const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
-    const last = !r.test && r.stage >= LEVELS.length;
+    // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
+    const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
       <div class="stats">
         <div><small>판</small><b>${fmt(r.stage)}</b></div>
@@ -433,16 +449,29 @@ export function startApp(opts: AppOpts) {
     if (queueFromPath) { queue = []; queueFromPath = false; }
     if (queue.length < max) queue.push(d);
   }
+  /** 이 판 기록 길이 상한 (서버 verifyRun 과 같다) */
+  const capNow = () => { const lv = LEVELS[stage - 1]; return lv ? logCap(lv) : Infinity; };
   function doStep(d: Dir, dur = STEP_T) {
     if (!G || phase !== 'play') return;
     const prev = G;
+    if (G.log.length >= capNow()) {
+      // 상한: 더 걸으면 깨도 서버가 받지 않는다 → 되돌리기 · 처음부터만
+      queue = []; queueFromPath = false; hold = null; autoQ = '';
+      bump = 1; sfx('boxBump'); vibe(8);
+      toast('걸음이 너무 많아요. ↩️ 되돌리기나 🔄 처음부터로 다시 해 주세요', 3500);
+      return;
+    }
     const r = step(G, d);
     facing = DIR_VEC[d];
     if (!r.moved) {
       bump = 1; queue = []; queueFromPath = false;
+      // 꾹 누른 채 벽에 막히면 그만 (방향을 바꾸거나 새로 누를 때까지 계속 부딪히지 않게)
+      if (hold?.dir === d) hold = null;
+      wallDir = d;
       sfx('boxBump'); vibe(8);
       return;
     }
+    wallDir = null;
     G = r.state;
     const w = G.board.w;
     fromR = pr; fromC = pc;
@@ -470,7 +499,13 @@ export function startApp(opts: AppOpts) {
     }
     void prev;
     if (stage === 2 && G.steps >= 8) $('tip').classList.add('hidden');
-    if (!run?.test) saveResume(lsStore, who, stage, logOf(G));
+    if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
+    const cap = capNow();
+    if (G.log.length < cap * 0.85) capWarned = false;
+    else if (!capWarned && G.log.length >= cap * 0.9 && !r.solved) {
+      capWarned = true;
+      toast('걸음이 아주 많아졌어요. 막혔다면 🔄 처음부터 해 보세요', 3500);
+    }
     hud();
     checkStuck(true);
     if (r.solved) onSolved();
@@ -499,7 +534,8 @@ export function startApp(opts: AppOpts) {
     } else boxAnim = null;
     void w;
     sfx('boxUndo'); vibe(6);
-    if (!run?.test) saveResume(lsStore, who, stage, logOf(G));
+    wallDir = null;
+    if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
     hud(); checkStuck(false);
   }
   function doRestart() {
@@ -507,6 +543,7 @@ export function startApp(opts: AppOpts) {
     queue = []; queueFromPath = false; autoQ = '';
     if (!G.log) return;
     G = restart(G);
+    wallDir = null; capWarned = false;
     snapVisual();
     shake = 4;
     sfx('boxRestart'); vibe(12);
@@ -578,7 +615,7 @@ export function startApp(opts: AppOpts) {
       sw.dir = d;
       hold = { dir: d, at: T0 + HOLD_DELAY };
     } else if (Math.hypot(dx, dy) > th * 1.8) {
-      enqueue(d, 1);
+      if (wallDir !== d) enqueue(d, 1);
     } else return;
     sw.ax = e.clientX; sw.ay = e.clientY;
   });
@@ -621,7 +658,7 @@ export function startApp(opts: AppOpts) {
     if (d) {
       e.preventDefault();
       // 꾹 누르면 브라우저가 키를 반복한다: 앞 걸음이 끝났을 때만 받아 지나치지 않게
-      if (e.repeat) { if (!queue.length) enqueue(d, 1); }
+      if (e.repeat) { if (!queue.length && wallDir !== d) enqueue(d, 1); }
       else { if (queueFromPath) queue = []; enqueue(d, 3); }
       return;
     }
@@ -778,8 +815,11 @@ export function startApp(opts: AppOpts) {
     requestAnimationFrame(frame);
   }
   renderHome();
+  noteLost();
   bgm('main');
-  void api.flush().then(n => { if (n) void refreshInfo(); }).catch(() => {});
+  // 보낸 것이 있거나 거절돼 버린 것이 있으면 (보관 수가 줄었으면) 서버 값으로 다시 맞춘다
+  const pendingAtBoot = api.pendingCount();
+  void api.flush().then(n => { if (n || api.pendingCount() < pendingAtBoot) void refreshInfo(); }).catch(() => {});
   requestAnimationFrame(frame);
   if (local) {
     (window as unknown as Record<string, unknown>).__box = {

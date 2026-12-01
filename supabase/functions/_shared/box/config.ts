@@ -18,6 +18,7 @@ export const DIR_KEYS: readonly Dir[] = ['u', 'd', 'l', 'r'];
 
 /**
  * 기록 길이 상한: max(최소 걸음 × mult, 최소 걸음 + extra), 그리고 abs 를 넘지 않음.
- * 되돌린 걸음은 기록에서 빠지므로 사람이 헤매도 이 안에 든다 (눌러서 가기로 돌아다닌 걸음은 남는다 → 넉넉히).
+ * 되돌린 걸음은 기록에서 빠지지만 눌러서 가기 · 헤맨 걸음은 남는다 → 아주 넉넉히.
+ * 기기도 같은 상한을 본다 (90% 에서 🔄 처음부터 안내, 상한에서는 더 못 걷게): 깬 판이 'bad log' 로 거절되는 일이 없게.
  */
-export const LOG_CAP = { mult: 12, extra: 300, abs: 20000 } as const;
+export const LOG_CAP = { mult: 40, extra: 3000, abs: 20000 } as const;

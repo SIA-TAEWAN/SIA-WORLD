@@ -199,6 +199,10 @@ describe('서버 검증', () => {
   it('기록 길이 상한 = 최소 걸음 × 배수 (넉넉히)', () => {
     const cap = logCap(T_LEVELS[1]);
     expect(cap).toBeGreaterThanOrEqual(6 * 10);
+    // max(최소 걸음 × 40, 최소 걸음 + 3000), 20000 을 넘지 않음
+    expect(logCap({ minSteps: 10 })).toBe(3010);
+    expect(logCap({ minSteps: 200 })).toBe(8000);
+    expect(logCap({ minSteps: 1000 })).toBe(20000);
     // 위아래를 오가며 상한을 넘기면 거절
     const wander = 'ud'.repeat(Math.ceil(cap / 2));
     bad(2, rep(2, wander + 'urrdll'), 'bad log');

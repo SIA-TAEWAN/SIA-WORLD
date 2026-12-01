@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LIMITS } from '../src/net/api.ts';
+import { LIMITS, REUSE_HOURS } from '../src/net/api.ts';
 import { BOX_RULES, LEVELS } from '../src/rules.ts';
 import { THEME_IDS, THEME_PRICE } from '../src/ui/theme-data.ts';
 
@@ -23,6 +23,19 @@ describe('서버와 같은 한계', () => {
     const m = latest('_box_const').match(/select '(\{.*?\})'::jsonb/);
     expect(m).toBeTruthy();
     expect(JSON.parse(m![1])).toEqual({ ...LIMITS });
+  });
+  it('box_start 는 12시간 안의 안 끝난 판만 다시 준다 (REUSE_HOURS, 24시간 너무 늦음까지 넉넉히)', () => {
+    expect(latest('box_start')).toContain(`started_at > now() - interval '${REUSE_HOURS} hours'`);
+    expect(REUSE_HOURS * 2).toBeLessThanOrEqual(LIMITS.maxHours);
+  });
+  it('못 준 판 코인은 box_start · box_finish_verified 에서만 (box_state 는 읽기만)', () => {
+    expect(latest('box_state')).not.toContain('_box_pay_owed');
+    expect(latest('box_start')).toContain('_box_pay_owed');
+    expect(latest('box_finish_verified')).toContain('_box_pay_owed');
+  });
+  it('run 없이 깬 판도 시간 검사 (마지막으로 서버에서 시작한 판부터)', () => {
+    const f = latest('box_finish_verified');
+    expect(f).toMatch(/if p_run is null then[\s\S]*not offline[\s\S]*'too fast'/);
   });
   it('_box_level_count 마지막 정의 = 판 개수 (npm run sqlrows)', () => {
     expect(Number(latest('_box_level_count').match(/select (\d+)/)![1])).toBe(LEVELS.length);

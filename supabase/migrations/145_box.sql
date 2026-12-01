@@ -5,16 +5,19 @@
 --                           stage = 지금 할 판 (stage > lastStage 이면 모든 판을 깸), lastStage = 판 개수 (_box_level_count)
 --   box_start(p_stage)    → { run, stage, test }   판 번호는 서버가 정한다. p_stage 는 관리자만 (시험 판: 진행 · 랭킹 · 시아코인에 안 들어감)
 --                           'all cleared' · 'not admin' · 'no level'
---                           같은 판의 안 끝난 판(23시간 안)이 있으면 새로 만들지 않고 그 판 id 를 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게)
+--                           같은 판의 안 끝난 판(12시간 안)이 있으면 새로 만들지 않고 그 판 id 를 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게.
+--                           12시간이 넘은 판은 새로 만든다: 다시 쓴 판도 24시간 '너무 늦음'까지 12시간 넘게 남게. 기기는 run 이 같을 때만 걸음을 되살린다)
 --   box_finish_verified(user, run, stage, steps, pushes, log) : Edge Function box-finish 가
 --       supabase/functions/_shared/box 로 그 판을 처음부터 다시 돌려 모든 상자가 목적지에 들어간 것을 확인한 결과만 받는다 (service_role 만).
---       run 이 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (통신이 끊겼을 때: 시간 검사 없이 지금 판인지만 본다).
+--       run 이 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (통신이 끊겼을 때). 지금 판인지 보고, 시간은
+--       마지막으로 서버에서 시작한 판(offline 아님)의 시작부터 지금까지가 그 판 + 그 뒤 run 없이 깬 판들 + 이번 판 걸음 수 × 0.08초 이상인지 본다.
 --       → { verified, test, stage(다음 판), cleared, rank, weekRank, gotCoin, siaCoins, steps, pushes }
 --       'no run' · 'already finished' · 'too fast' · 'too late' · 'wrong stage' · 'no level' · 'bad result'
 -- 확인: 내 판이고, 안 끝났고, 시작한 지 24시간 안이고, 걸음 수 × 0.08초보다 빨리 끝나지 않음
 --       (games/box/src/net/api.ts 의 LIMITS 와 같이 고친다 — tests/sql.test.ts).
 -- 시아코인: 판을 처음 깰 때마다 1개 (ref 'stage:<판>', 깬 판은 다시 못 하므로 판마다 한 번. _grant_sia_coin 의 15초 · 하루 100개 제한은 그대로).
---   앞쪽 판은 15초 안에 깨기도 해서 그때 못 준 판 코인은 다음 box_state · box_start 때 하나씩 준다 (_box_pay_owed, 112 카드배틀과 같은 방식).
+--   앞쪽 판은 15초 안에 깨기도 해서 그때 못 준 판 코인은 다음 box_start · box_finish_verified 때 하나씩 준다 (_box_pay_owed, 112 카드배틀과 같은 방식.
+--   box_state 는 읽기만: 화면이 자주 부르므로 여기서 주면 15초 규칙이 다른 게임 코인을 막는다).
 -- 랭킹 (관리자도 넣는다, 132 이후 규칙): box_ranking (깬 판 수 → 먼저 달성한 순), box_weekly_ranking (이번 주 깬 판 수, 한국 시간 월요일 시작),
 --       box_weekly_last_top() (지난주 1~3등).
 -- 테마 (129_block_themes.sql 과 같은 모양 · 같은 거절 글자, 구매는 게임마다 따로):
@@ -97,7 +100,6 @@ declare me uuid := auth.uid(); st int; wc int; top record; adm boolean;
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'need login'; end if;
   perform public._ensure_wallet(me);
-  perform public._box_pay_owed(me);
   select stage into st from public.box_profiles where user_id = me;
   st := coalesce(st, 1);
   select cleared into wc from public.box_weekly where week = public._box_week() and user_id = me;
@@ -129,9 +131,10 @@ begin
     st := coalesce(st, 1);
     if st > public._box_level_count() then raise exception 'all cleared'; end if;
     perform public._box_pay_owed(me);
-    -- 하던 판 이어하기: 같은 판의 안 끝난 판(24시간 안)이 있으면 그 판을 그대로 (처음 시작한 때를 지켜 '너무 빠름'에 걸리지 않게)
+    -- 하던 판 이어하기: 같은 판의 안 끝난 판(12시간 안)이 있으면 그 판을 그대로 (처음 시작한 때를 지켜 '너무 빠름'에 걸리지 않게.
+    -- 12시간 안이라 24시간 '너무 늦음'까지 12시간 넘게 남는다)
     select id into rid from public.box_runs
-      where user_id = me and stage = st and not test and finished_at is null and started_at > now() - interval '23 hours'
+      where user_id = me and stage = st and not test and finished_at is null and started_at > now() - interval '12 hours'
       order by started_at desc limit 1;
     if rid is not null then return jsonb_build_object('run', rid, 'stage', st, 'test', false); end if;
   end if;
@@ -145,7 +148,7 @@ create or replace function public.box_finish_verified(p_user uuid, p_run uuid, p
 language plpgsql security definer set search_path = public as $$
 declare
   ru public.box_runs; k jsonb := public._box_const(); cur int; got boolean := false;
-  wk date := public._box_week(); rk int; wrk int; t boolean := false;
+  wk date := public._box_week(); rk int; wrk int; t boolean := false; anc public.box_runs; tot bigint;
 begin
   if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'no run'; end if;
   if p_stage is null or p_stage < 1 or p_steps is null or p_steps < 1 or p_pushes is null or p_pushes < 0 or p_steps < p_pushes then
@@ -167,6 +170,16 @@ begin
     if p_stage <> cur then raise exception 'wrong stage'; end if;
     if p_stage > public._box_level_count() then raise exception 'no level'; end if;
   end if;
+  if p_run is null then
+    -- run 없이 깬 판: 마지막으로 서버에서 시작한 판부터 지금까지, 그 판과 그 뒤 run 없이 깬 판들 + 이번 판 걸음을 걸을 시간이 지났나
+    select * into anc from public.box_runs
+      where user_id = p_user and not test and not offline and finished_at is not null
+      order by finished_at desc limit 1;
+    if anc.id is null then raise exception 'too fast'; end if;
+    select coalesce(sum(steps), 0) into tot from public.box_runs
+      where user_id = p_user and not test and finished_at >= anc.finished_at;
+    if extract(epoch from (now() - anc.started_at)) < (tot + p_steps) * (k->>'secPerStep')::numeric then raise exception 'too fast'; end if;
+  end if;
 
   if p_run is not null then
     update public.box_runs set finished_at = now(), steps = p_steps, pushes = p_pushes, log = left(p_log, 20000) where id = ru.id;
@@ -184,6 +197,8 @@ begin
     delete from public.box_weekly where week <= wk - 35;
     got := public._grant_sia_coin(p_user, 'box', 'stage:' || p_stage);
   end if;
+  -- 15초 규칙 · 하루 한도로 앞서 못 준 판 코인 (이번 판 코인을 줬으면 15초 규칙에 걸려 그대로)
+  if not got then perform public._box_pay_owed(p_user); end if;
 
   select place into rk from public.box_ranking where user_id = p_user;
   select place into wrk from public.box_weekly_ranking where user_id = p_user;

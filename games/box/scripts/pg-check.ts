@@ -124,6 +124,14 @@ ok(r1?.stage === 1 && r1.test === false && typeof r1.run === 'string', `시작 $
 ok((await call(a, 'select public.box_start(5) r')).error?.includes('not admin') === true, '관리자가 아니면 판을 못 고름');
 ok((await call(a, 'select public.box_start() r')).ok?.run === r1.run, '같은 판을 다시 시작하면 같은 판 id (이어하기)');
 ok(Number((await db.query('select count(*)::int n from public.box_runs where user_id = $1', [a])).rows[0]['n']) === 1, '판을 새로 만들지 않는다');
+// 12시간이 넘은 안 끝난 판은 다시 주지 않는다 (다시 준 판도 24시간 '너무 늦음'까지 넉넉히)
+await backdate(r1.run, 11 * 3600);
+ok((await call(a, 'select public.box_start() r')).ok?.run === r1.run, '11시간 된 판은 그대로');
+await backdate(r1.run, 13 * 3600);
+const r1b = (await call(a, 'select public.box_start() r')).ok;
+ok(!!r1b?.run && r1b.run !== r1.run, '13시간 된 판은 새 판');
+await db.query('delete from public.box_runs where id = $1', [r1b.run]);
+await backdate(r1.run, 0);
 ok((await call(adm, 'select public.box_start(1) r')).ok?.run !== r1.run, '시험 판은 따로');
 const log1 = solLog(1);
 ok((await finish(a, r1.run, 1, log1)).error?.includes('too fast') === true, '너무 빨리 끝냄');
@@ -139,19 +147,33 @@ ok((await svc('select public.box_finish_verified($1, $2, 1, $3, 1, $4) r', [a, r
 // 기기에서 이어서 깬 판 (run 없음) — 지금 판이어야 한다
 const log2 = solLog(2);
 ok((await svc('select public.box_finish_verified($1, null, 3, 10, 1, $2) r', [a, 'x'])).error?.includes('wrong stage') === true, 'run 없는 기록도 지금 판만');
+// run 없는 기록의 시간: 마지막으로 서버에서 시작한 판(1판)의 시작부터 1판 + 2판 걸음 × 0.08초
+await backdate(r1.run, (log1.length + log2.length) * 0.08 - 0.5);
+ok((await finish(a, null, 2, log2)).error?.includes('too fast') === true, 'run 없는 기록도 너무 빠르면 거절');
+await backdate(r1.run, 600);
 f = (await finish(a, null, 2, log2)).ok;
 ok(f?.verified === true && f.stage === 3 && f.cleared === 2 && f.gotCoin === false, `run 없이 2판 (15초 안이라 시아코인 없음) ${JSON.stringify(f)}`);
 const offline = (await db.query('select count(*)::int n from public.box_runs where user_id = $1 and offline', [a])).rows[0] as Row;
 ok(offline.n === 1, 'run 없는 기록도 box_runs 에 남는다');
 
-// 15초 규칙으로 못 받은 2판 코인은 다음 상태 · 시작 때
+// 두 번째 run 없는 기록: 1판 시작부터 1 · 2 · 3판 걸음을 다 센다
+const log3 = solLog(3);
+await backdate(r1.run, (log1.length + log2.length + log3.length) * 0.08 - 0.5);
+ok((await finish(a, null, 3, log3)).error?.includes('too fast') === true, 'run 없는 기록이 이어지면 걸음을 모두 센다');
+await backdate(r1.run, 600);
+
+// 15초 규칙으로 못 받은 2판 코인은 다음 시작 · 깨기 때 (box_state 는 읽기만)
 ok((await call(a, 'select public.box_state() r')).ok?.siaCoins === 1, '15초 안이면 아직 못 받음');
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
 s = (await call(a, 'select public.box_state() r')).ok;
-ok(s?.siaCoins === 2, `못 받은 판 코인을 나중에 ${JSON.stringify(s)}`);
+ok(s?.siaCoins === 1, `box_state 는 못 준 판 코인을 주지 않는다 ${JSON.stringify(s)}`);
+const ra3 = (await call(a, 'select public.box_start() r')).ok;
+ok(ra3?.stage === 3, `3판 시작 ${JSON.stringify(ra3)}`);
+s = (await call(a, 'select public.box_state() r')).ok;
+ok(s?.siaCoins === 2, `못 받은 판 코인을 box_start 때 ${JSON.stringify(s)}`);
 ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'box'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
-ok((await call(a, 'select public.box_state() r')).ok?.siaCoins === 2, '더 줄 판 코인이 없으면 그대로');
+ok((await call(a, 'select public.box_start() r')).ok?.run === ra3.run && (await call(a, 'select public.box_state() r')).ok?.siaCoins === 2, '더 줄 판 코인이 없으면 그대로');
 
 // 다른 사람 판으로 보내기
 const rb = (await call(b, 'select public.box_start() r')).ok;
