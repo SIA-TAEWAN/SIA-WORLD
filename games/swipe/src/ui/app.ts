@@ -269,7 +269,8 @@ export function startApp(opts: AppOpts) {
         <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
       </div>
       <div class="note">처음부터 · 메인으로 나가면 이 판은 기록되지 않아요</div>`, el => {
-      el.querySelector('#pResume')!.addEventListener('click', () => { closePop(); phase = 'play'; });
+      // 멈춘 사이 마지막 밀기가 끝나 끝 연출(dying)로 넘어갔으면 판으로 되돌리지 않는다
+      el.querySelector('#pResume')!.addEventListener('click', () => { closePop(); if (phase === 'paused') phase = 'play'; });
       el.querySelector('#pRestart')!.addEventListener('click', () => void startRun());
       el.querySelector('#pHome')!.addEventListener('click', toHome);
       el.querySelector('#pSound')!.addEventListener('click', openSound);
@@ -440,8 +441,11 @@ export function startApp(opts: AppOpts) {
       fx.sparkle(BW / 2, BW * 0.18, 40, TS);
       bgm('boss');
     }
-    if (ev.over) startDying();
-    else if (queue.length) doMove(queue.shift()!);
+    if (ev.over) {
+      // 마지막 밀기가 움직이는 중에 멈췄으면 멈춤 창을 닫고 끝 연출을 보여 준다
+      if (phase === 'paused') closePop();
+      startDying();
+    } else if (queue.length) doMove(queue.shift()!);
   }
 
   // ---------- 끝: 타일이 하나씩 뒤집히며 점수 ----------
@@ -501,9 +505,12 @@ export function startApp(opts: AppOpts) {
   const release = (e: PointerEvent, cancel: boolean) => {
     if (!drag || e.pointerId !== drag.id) return;
     const dr = drag; drag = null;
-    if (cancel || dr.d == null) return;
+    if (cancel) return;
     const dx = e.clientX - dr.x0, dy = e.clientY - dr.y0;
     const along = Math.max(Math.abs(dx), Math.abs(dy));
+    // 아주 빠른 튕기기: pointermove 없이 바로 손을 떼면 뗀 자리로 방향을 정한다
+    if (dr.d == null && Math.hypot(dx, dy) >= 8) dr.d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+    if (dr.d == null) return;
     const fast = along > 18 && performance.now() - dr.t0 < 250;
     if (along > C * 0.3 || fast) {
       if (anim) request(dr.d);

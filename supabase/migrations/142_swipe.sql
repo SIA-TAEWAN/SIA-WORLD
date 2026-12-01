@@ -7,7 +7,7 @@
 --       supabase/functions/_shared/swipe 로 시드부터 밀기 기록을 다시 돌려 얻은 결과만 받는다 (service_role 만).
 --       → { score, verified, best, weekBest, bestTile, newBest, rank, weekRank, gotCoin, siaCoins }
 --       'no run' · 'already finished' · 'too fast' · 'too late' · 'bad result'
--- 확인: 내 판이고, 안 끝났고, 시작한 지 24시간 안이고, 민 횟수 × 0.12초보다 빨리 끝나지 않음
+-- 확인: 내 판이고, 안 끝났고, 시작한 지 24시간 안이고, 민 횟수 × 0.05초보다 빨리 끝나지 않음
 --       (games/swipe/src/net/api.ts 의 LIMITS 와 같이 고친다 — tests/sql.test.ts).
 -- 기기가 보낸 점수가 서버 계산과 다르면 판은 끝내되 기록 · 랭킹 · 시아코인에 넣지 않는다 (verified false).
 -- 시아코인: 끝낸 판마다 1개 (게임 id 'swipe', _grant_sia_coin 의 15초 · 하루 100개 제한은 그대로). 멈춤에서 나간 판은 끝을 보내지 않아 없다.
@@ -66,7 +66,7 @@ revoke all on public.swipe_weekly from anon, authenticated;
 
 -- 한계 (games/swipe/src/net/api.ts 의 LIMITS 와 같다)
 create or replace function public._swipe_const() returns jsonb language sql immutable as $$
-  select '{"secPerMove": 0.12, "maxHours": 24}'::jsonb
+  select '{"secPerMove": 0.05, "maxHours": 24}'::jsonb
 $$;
 revoke all on function public._swipe_const() from public, anon, authenticated;
 

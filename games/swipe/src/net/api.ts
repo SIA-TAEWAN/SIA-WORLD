@@ -64,8 +64,11 @@ export interface SwipeApi {
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-/** 상식 검사: 민 횟수 × 0.12초보다 빨리 끝낼 수 없다 (서버 142_swipe.sql 의 _swipe_const 와 같이 고친다 — tests/sql.test.ts) */
-export const LIMITS = { secPerMove: 0.12, maxHours: 24 } as const;
+/**
+ * 상식 검사: 민 횟수 × 0.05초보다 빨리 끝낼 수 없다 (서버 142_swipe.sql 의 _swipe_const 와 같이 고친다 — tests/sql.test.ts).
+ * 화면은 줄 선 입력을 0.07초(60Hz 에서 약 83ms)에, 끌어서 민 것은 반쯤 진행된 데서 움직이므로 그보다 낮게 둔다.
+ */
+export const LIMITS = { secPerMove: 0.05, maxHours: 24 } as const;
 
 /** 이번 주 (월요일 시작, 한국 시간) 첫날 'YYYY-MM-DD' */
 export function weekOf(ms: number): string {
@@ -116,9 +119,10 @@ export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => 
       if (newBest) { s.best = v.score; s.bestAt = new Date(now()).toISOString(); }
       if (verified && v.score > s.weekBest) s.weekBest = v.score;
       if (verified) s.bestTile = Math.max(s.bestTile ?? 0, v.maxTile);
-      s.coins += 1;
+      // 서버처럼 점수가 맞은 판만 시아코인
+      if (verified) s.coins += 1;
       save(s);
-      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, bestTile: s.bestTile ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins };
+      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, bestTile: s.bestTile ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins };
     },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
