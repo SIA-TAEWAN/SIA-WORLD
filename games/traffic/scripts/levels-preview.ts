@@ -1,14 +1,15 @@
 // 판 미리 보기 (npm run dev 뒤 http://localhost:5306/games/traffic/scripts/levels.html). 주인이 판을 훑어보고 이상한 판을 고르는 곳.
-// 그림 없이 코드로만 그린다: 조각 = 십이지 이모지 줄 (대장 칸은 크게 + 바라보는 쪽 화살표), 바위 = 회색 돌, 양쪽 캐릭터는 양 끝에 화살표.
+// 판 바닥은 게임과 같이 그 판의 바닥(src/ui/floors.ts)으로 깔고, 그 위는 코드로만 그린다: 조각 = 십이지 이모지 줄 (대장 칸은 크게 + 바라보는 쪽 화살표), 바위 = 회색 돌, 양쪽 캐릭터는 양 끝에 화살표.
 import { LEVELS, TRAFFIC_LEVELS, friendOf, heads, parseLevel, tap, type LevelDef, type TrafficState } from '../src/rules.ts';
 import { levelStats, nextTap } from '../src/bot.ts';
+import { floorOf, paintFloor } from '../src/ui/floors.ts';
 
 const CELL = 24;
 const EMOJI: Record<string, string> = {
   rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', sheep: '🐑', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷',
 };
 const ARROW = { u: '▲', d: '▼', l: '◀', r: '▶' } as const;
-const C = { floor: '#fff8e8', floorAlt: '#f6ecd6', rock: '#9a9a9a', rockEdge: '#5a5a5a', ink: '#2a1a10', piece: '#ffe9b8', both: '#d8f0ff' };
+const C = { rock: '#9a9a9a', rockEdge: '#5a5a5a', ink: '#2a1a10', piece: '#ffe9b8', both: '#d8f0ff' };
 
 function draw(cv: HTMLCanvasElement, st: TrafficState, n: number) {
   const { w, h, pieces } = st.board;
@@ -17,9 +18,8 @@ function draw(cv: HTMLCanvasElement, st: TrafficState, n: number) {
   cv.style.width = `${w * CELL}px`; cv.style.height = `${h * CELL}px`;
   const x = cv.getContext('2d')!;
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-    x.fillStyle = (r + c) % 2 ? C.floorAlt : C.floor; x.fillRect(c * CELL, r * CELL, CELL, CELL);
-  }
+  // 그 판의 바닥 (그림이 늦게 오면 다시 그린다)
+  paintFloor(x, floorOf(n), 0, 0, w, h, CELL, () => draw(cv, st, n));
   for (const i of st.board.rocks) {
     const px = (i % w) * CELL, py = Math.floor(i / w) * CELL;
     x.fillStyle = C.rock; x.strokeStyle = C.rockEdge; x.lineWidth = 1.5;
@@ -52,7 +52,7 @@ function card(lv: LevelDef): HTMLElement {
   el.className = 'card';
   const st0 = parseLevel(lv.map, lv.w, lv.h);
   const s = levelStats(st0);
-  el.innerHTML = `<b>${lv.n}판</b> <small>${lv.w}×${lv.h} · 조각 ${lv.pieces} · 바위 ${lv.rocks} · 깊이 ${lv.depth} · 점수 ${lv.score}` +
+  el.innerHTML = `<b>${lv.n}판</b> <small>바닥 ${floorOf(lv.n).id} ${floorOf(lv.n).name} · ${lv.w}×${lv.h} · 조각 ${lv.pieces} · 바위 ${lv.rocks} · 깊이 ${lv.depth} · 점수 ${lv.score}` +
     (s ? ` · 처음 나감 ${s.startFree} · 빈칸 ${Math.round(s.emptyRatio * 100)}% · 함정 ${s.traps}` : ' · 못 풂') + '</small>';
   const cv = document.createElement('canvas');
   el.appendChild(cv);

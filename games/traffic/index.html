@@ -21,7 +21,45 @@
   </head>
   <body>
     <div id="boot" class="connecting">불러오는 중…</div>
-    <div id="main" class="hidden"></div>
+    <div id="main" class="hidden">
+<div id="app">
+  <section id="home">
+    <div class="topbar"><a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span><span class="pill" id="coinPill" title="시아코인"></span><button class="btn rank" id="rankBtn">🏆 랭킹</button></div>
+    <div class="logo">시아트래픽</div>
+    <div class="sub">꽉 막힌 친구들을 하나씩 빼내요</div>
+    <canvas id="logoArt" aria-hidden="true"></canvas>
+    <div class="panel homebox">
+      <div class="line"><small>지금 할 판</small><b><span id="homeStage">1판</span> <em id="homeChapter"></em></b></div>
+      <div class="line"><small>깬 판</small><span id="homeCleared">0판</span></div>
+      <div class="line"><small>이번 주 1등</small><span id="homeWeek">아직 없어요</span></div>
+    </div>
+    <button class="btn primary big" id="startBtn">시작</button>
+    <div class="panel donebox hidden" id="allDone">🎉 모든 판을 깼어요!<br/><small>새 판이 나오면 이어서 할 수 있어요</small></div>
+    <div class="panel donebox hidden" id="reloadBox">새 판이 나왔어요!<br/><button class="btn primary" id="reloadBtn">새로 고침</button></div>
+    <div class="pendnote hidden" id="pendingNote"></div>
+    <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="howBtn" type="button">어떻게 해요?</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button></div>
+    <div class="topline"><button class="pill soundpill hidden" id="adminBtn" type="button">🛠 판 고르기</button></div>
+  </section>
+  <section id="game" class="hidden">
+    <div class="hud">
+      <button class="btn iconbtn" id="pauseBtn" aria-label="멈춤">II</button>
+      <div class="stagebox"><b id="stageNum">1판</b><small id="chapterNum">1장</small></div>
+      <div class="panel statbox"><div><small>하트</small><b class="hearts" id="hearts"><span>❤️</span><span>❤️</span><span>❤️</span></b></div><div><small>남은 친구</small><b id="leftNum">0</b></div></div>
+    </div>
+    <div class="boardwrap" id="boardWrap">
+      <canvas id="board" aria-label="길 비우기 판 — 친구 줄을 눌러 바라보는 쪽으로 빼요 (키보드: R 처음부터, Esc 멈춤)"></canvas>
+      <div class="floortag" id="floorTag"></div>
+    </div>
+    <div class="tip hidden" id="tip"></div>
+    <div class="ctrl"><button class="btn" id="restartBtn">🔄 처음부터</button></div>
+    <div class="keyhint hidden" id="keyHint">친구를 눌러 빼 주세요 · R 처음부터</div>
+    <div class="panel todaywrap hidden" id="todayWrap"><small>오늘 빼낸 친구들 <b id="todayNum"></b></small><div class="todayfaces" id="todayFaces"></div></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+<div id="sab" aria-hidden="true"></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

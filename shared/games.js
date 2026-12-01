@@ -54,6 +54,8 @@ export const GAMES = [
     path: 'games/nyang/', image: 'shared/images/card-nyang.png', open: false },
   { id: 'box', name: '시아상자', desc: '정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐 · 1인용',
     path: 'games/box/', image: 'shared/images/card-box.png', open: false },
+  { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
+    path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
 ];
 
 /**
@@ -68,7 +70,7 @@ export const GROUPS = [
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'defense'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'traffic', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank'] },
 ];
