@@ -21,7 +21,7 @@ import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco'
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
 import { clearClaims, devAct, follow, freeSpot, think } from './behavior';
-import { BOWL_AREA, BOWL_GAP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
+import { BOWL_AREA, BOWL_LIP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
 import { FloorGrid, findPath, type Rect } from './path';
 import { photoPose, preloadColor, roomArtScale, setArtScale } from './catart';
 import { buzz, esc, floatAt, getSound, josa, setVibe, sfx, toast, vibeOn } from './common';
@@ -842,10 +842,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     paintBag();
     toast(`${FOOD[food].name}${food === 'basic' ? ' (공짜)' : ` · ${itemCount(state.profile, `food:${food}`)}번 남음`} — ${FOOD[food].desc}`);
   }
-  /** 그릇 앞 (그릇 오른쪽에서 왼쪽을 보고 — 밥 자리는 방 왼쪽이라 고양이가 방 쪽에 선다) */
-  // 그릇 오른쪽으로 0.1 (고양이 크기 0.6배 기준: 입이 그릇 가운데 위에 오는 거리) · 그릇 줄 바로 뒤에 서서 그릇이 고양이 앞에 그려지게
-  // (예전엔 그릇 앞(+0.03)에 서서 옆 고양이들의 그릇까지 몸으로 덮었다)
-  const bowlSpot = (p: Prop): Spot2 => ({ x: p.at.x + BOWL_GAP, y: p.at.y - 0.012 });
+  /**
+   * 그릇 앞 (그릇 오른쪽에서 왼쪽을 보고 — 밥 자리는 방 왼쪽이라 고양이가 방 쪽에 선다).
+   * 주둥이 끝이 그릇 가운데 · 뒤쪽 테두리에 오는 발 자리 — 발은 그릇 바닥보다 뒤라 그릇이 고양이 앞(턱 아래)에 그려진다.
+   * (2026-12-01: 고정 거리 0.1 이던 때는 머리가 그릇 뒤에 묻히고 입이 그릇 왼쪽에 있었다)
+   */
+  const bowlSpot = (p: Prop, v: CatView, pose: 'eat' | 'drink'): Spot2 => {
+    const b = toScreen(p.at);
+    const w = W * p.w * (0.9 + 0.2 * p.at.y);
+    const at = v.actor.standForMouth(pose, { x: b.x, y: b.y - w * p.ratio * (1 - BOWL_LIP) });
+    // 발은 그릇 바닥보다 조금이라도 뒤 (그릇이 앞에 그려지게)
+    return { x: clamp(at.x, 0.03, 0.97), y: clamp(Math.min(at.y, p.at.y - 0.01), 0, 1) };
+  };
   /** 연출 중이던 고양이를 놓아준다 (그루밍 · 숨기 등) */
   const freeCat = (v: CatView) => {
     v.actor.sink = 0;
@@ -865,7 +873,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       sfx('nyangMeow', { rate: 1.2 });
       freeCat(v);
       v.actor.say('냠냠!', 1500);
-      walkTo(v, bowlSpot(bowlOf(slot).food), { kind: 'pose', pose: 'eat', until: 0, ms: 7000, face: -1 }, true);
+      walkTo(v, bowlSpot(bowlOf(slot).food, v, 'eat'), { kind: 'pose', pose: 'eat', until: 0, ms: 7000, face: -1 }, true);
       const a = v.actor.act;
       if (a.kind === 'walk') a.arrive = () => ((v.behavior = 'eat'), ctx.saw(v, 'eat'));
     } catch (e) {
@@ -909,7 +917,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       apply(r);
       rewards(r);
       freeCat(v);
-      walkTo(v, bowlSpot(bowlOf(slot).water), { kind: 'pose', pose: 'drink', until: 0, ms: 4500, face: -1 }, true);
+      walkTo(v, bowlSpot(bowlOf(slot).water, v, 'drink'), { kind: 'pose', pose: 'drink', until: 0, ms: 4500, face: -1 }, true);
     } catch (e) {
       el.classList.remove('dump');
       toast(errorText(e));

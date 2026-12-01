@@ -167,6 +167,26 @@ export class CatActor {
   }
 
   /**
+   * 왼쪽을 보고 서서 주둥이 끝(EAT_MOUTH)이 방 안 px 점 `mouth` 에 오게 하는 발 자리 (바닥 비율).
+   * 크기가 바닥 깊이(y)에 따라 바뀌므로 몇 번 되풀이해 맞춘다.
+   */
+  standForMouth(pose: keyof typeof EAT_MOUTH, mouth: { x: number; y: number }): Spot2 {
+    const meta = POSE_ART[POSE_IMAGE[pose]];
+    const [mx, my] = EAT_MOUTH[pose];
+    const f = this.floor;
+    let p = { x: (mouth.x - f.left) / f.width, y: (mouth.y - f.top) / f.height };
+    for (let k = 0; k < 4; k++) {
+      const { s } = this.screen(p);
+      // 왼쪽을 볼 때(facing -1) 주둥이는 발보다 (mx·w − fx)·s 만큼 왼쪽, (fy − my·h)·s 만큼 위
+      p = {
+        x: (mouth.x + (mx * meta.w - meta.fx) * s - f.left) / f.width,
+        y: (mouth.y + (meta.fy - my * meta.h) * s - f.top) / f.height,
+      };
+    }
+    return p;
+  }
+
+  /**
    * 그림 속 머리 꼭대기 (방 안 px): 지금 자세 그림의 맨 위 불투명 픽셀 — 크기(원근) · 점프 · lift(잠자리 · 캣타워) · sink(상자) 반영.
    * 말풍선 · 💢 · 하트는 모두 이 점 위에 띄운다.
    */
@@ -346,8 +366,14 @@ export class CatActor {
  */
 export const CAT_SIZE = 0.6;
 export const catScale = (W: number, H: number) => (Math.min(H * 0.27, W * 0.42) / 381) * CAT_SIZE;
-/** 밥 · 물을 먹을 때 그릇에서 오른쪽으로 떨어져 서는 거리 (방 바닥 너비 비율, CAT_SIZE 기준) */
-export const BOWL_GAP = 0.1;
+/**
+ * 먹기 · 마시기 그림에서 주둥이 끝 (그림 비율, 오른쪽을 보는 그림 기준 — public/art/cat/eat.png · drink.png 에서 잰 값).
+ * 2026-12-01: 예전엔 그릇에서 오른쪽으로 고정 0.1 떨어져 서서 화면 비율에 따라 머리가 그릇 뒤에 묻히거나 그릇 옆 바닥을 먹었다 →
+ * 이 점이 그릇 뒤쪽 테두리에 오도록 설 자리를 계산한다 (CatActor.standForMouth).
+ */
+export const EAT_MOUTH = { eat: [0.772, 0.655], drink: [0.768, 0.68] } as const;
+/** 그릇 그림에서 주둥이를 댈 높이 (그릇 위 끝에서 그릇 높이의 비율만큼 아래 = 뒤쪽 테두리 안쪽) */
+export const BOWL_LIP = 0.22;
 /** 밥 자리 (바닥 좌표): 고양이마다 밥그릇(food 줄) · 물그릇(water 줄)을 x0 ~ x1 에 나란히 — 꾸미기에서 막힌 칸 0 ~ 2열 × 2 ~ 3줄 안 */
 export const BOWL_AREA = { x0: 0.01, x1: 0.36, food: 0.58, water: 0.79 };
 /** 그릇 너비 (방 너비 비율): 고양이 수만큼 나란히 놓아도 겹치지 않게 */
