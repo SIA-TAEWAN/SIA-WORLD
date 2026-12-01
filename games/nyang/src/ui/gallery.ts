@@ -11,6 +11,6 @@ export function showGallery(root: HTMLElement) {
     (c) => `<h3>${c.name}</h3><div class="grow">${list.map((a) => `<figure><img data-c="${c.id}" data-a="${a}" alt="${a}"/><figcaption>${a}</figcaption></figure>`).join('')}</div>`,
   ).join('')}</div>`;
   root.querySelectorAll<HTMLImageElement>('img').forEach((im) => {
-    void catArt(im.dataset.c as (typeof COLORS)[number]['id'], im.dataset.a as ArtName).then((u) => (im.src = u));
+    void catArt(im.dataset.c as (typeof COLORS)[number]['id'], im.dataset.a as ArtName).then((u) => (im.src = u), () => undefined);
   });
 }

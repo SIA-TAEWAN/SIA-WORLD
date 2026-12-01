@@ -303,9 +303,13 @@ export class CatActor {
     const key = `${this.color}:${art}:${sc}`;
     if (this.shown !== key) {
       this.shown = key;
-      void catArt(this.color, art, this.pattern, sc).then((url) => {
-        if (this.shown === key) this.img.src = url;
-      });
+      void catArt(this.color, art, this.pattern, sc).then(
+        (url) => {
+          if (this.shown === key) this.img.src = url;
+        },
+        // 그림을 못 불러왔으면 (페이지를 옮기는 중 · 잠깐 끊긴 통신) 2초 뒤 다시 — 처리 안 된 오류로 남기지 않는다
+        () => setTimeout(() => this.shown === key && (this.shown = ''), 2000),
+      );
       this.img.style.width = `${meta.w}px`;
       this.img.style.height = `${meta.h}px`;
       this.img.style.left = `${-meta.fx}px`;

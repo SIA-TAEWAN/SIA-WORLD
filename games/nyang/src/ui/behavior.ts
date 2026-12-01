@@ -332,6 +332,17 @@ function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side:
   for (const c of [spot(s0, gap), spot(-s0 as 1 | -1, gap)]) if (c.at.x > 0.03 && c.at.x < 0.97 && ctx.freeFloor(c.at)) return c;
   return spot(s0, 0.08);
 }
+/**
+ * 창 아래 바닥 자리: 창 가운데 아래부터 양옆으로 — 그 칸에 가구가 있으면 옆 칸, 다 막혔으면 없음 (창가 행동을 하지 않는다).
+ * (예전엔 늘 x 0.5 로 가서, 거기 가구가 있으면 길 찾기가 밀어낸 엉뚱한 자리에서 "짹짹…?" 했다)
+ */
+function windowSpot(ctx: RoomCtx): Spot2 | null {
+  for (const x of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+    const p = { x, y: 0.03 };
+    if (ctx.freeFloor(p)) return p;
+  }
+  return null;
+}
 /** 화장실 앞에서 기다리는 자리: 고양이마다 다른 자리 (여럿이 한 점에 겹치지 않게) — 가구가 없는 곳만 */
 function litterWaitSpot(ctx: RoomCtx, v: CatView, at: Spot2): Spot2 {
   const i = Math.max(0, ctx.views.indexOf(v));
@@ -382,10 +393,10 @@ const PICKS: Pick[] = [
   },
   {
     id: 'window', w: { morning: 3, day: 2, dusk: 3, night: 0.3 },
-    ok: (ctx, v) => freeFor(ctx, v, 'window'),
+    ok: (ctx, v) => freeFor(ctx, v, 'window') && !!windowSpot(ctx),
     run: (ctx, v) => {
       claim(ctx, v, 'window');
-      ctx.walkTo(v, { x: 0.5, y: 0.03 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: 1 });
+      ctx.walkTo(v, windowSpot(ctx) ?? { x: 0.5, y: 0.03 }, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face: 1 });
       onArrive(v, () => {
         begin(ctx, v, 'window');
         ctx.room.classList.add('birds');
