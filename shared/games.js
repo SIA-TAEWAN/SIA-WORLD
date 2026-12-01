@@ -50,6 +50,8 @@ export const GAMES = [
     path: 'games/block/', image: 'shared/images/card-block.png', open: false },
   { id: 'nyang', name: '시아집사', desc: '아기 고양이를 입양해 밥 주고 놀아 주며 친해지기 · 고양이 키우기 · 1인용',
     path: 'games/nyang/', image: 'shared/images/card-nyang.png', open: false },
+  { id: 'box', name: '시아상자', desc: '정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐 · 1인용',
+    path: 'games/box/', image: 'shared/images/card-box.png', open: false },
 ];
 
 /**
@@ -64,7 +66,7 @@ export const GROUPS = [
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'defense'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'box', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank'] },
 ];
