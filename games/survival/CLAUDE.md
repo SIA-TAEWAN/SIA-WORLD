@@ -1,0 +1,13 @@
+# 시아서바이벌 (games/survival)
+
+This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`.
+
+## Notes
+
+- 서바이벌 is single-player: the simulation runs on the device and the server validates results in SQL (`survival_start` / `survival_finish`: elapsed-time check, per-second caps, kill floor, overlap check). The validation constants exist twice — `_survival_const` in SQL and `LIMITS` in `games/survival/src/game/progress.ts` — and `tests/sql.test.ts` reads the migration files to assert they match. A new migration that redefines these functions must be added to the list that test reads.
+
+## Commands
+
+Run inside `games/survival` (`npm run dev` · `npm test` · `npm run build` as everywhere).
+
+- `games/survival`: `npm run balance -- <runs> [dps|chars|maps|endless] [map,map]` runs the balance sweep (9 worker processes, minutes long). `games/tank` has `npm run balance` / `stats`.

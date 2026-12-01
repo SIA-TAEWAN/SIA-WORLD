@@ -1,0 +1,28 @@
+# shared/*.js 타입 검사 기준선 — node scripts/check-shared-types.mjs --update 로만 고친다
+# 개수	파일	오류	메시지
+1	shared/auth.js	TS2339	Property 'loginId' does not exist on type 'AuthError'.
+1	shared/auth.js	TS2339	Property 'toLogin' does not exist on type 'AuthError'.
+1	shared/orientation.js	TS2339	Property 'lock' does not exist on type 'ScreenOrientation'.
+1	shared/orientation.js	TS2339	Property 'when' does not exist on type '{ zIndex?: number; }'.
+1	shared/phaser-touch.js	TS2339	Property 'events' does not exist on type 'T'.
+3	shared/pwa.js	TS2339	Property 'content' does not exist on type 'Element'.
+1	shared/pwa.js	TS2339	Property 'standalone' does not exist on type 'Navigator'.
+1	shared/rank.js	TS2322	Type 'string | number' is not assignable to type 'string'. Type 'number' is not assignable to type 'string'.
+2	shared/rank.js	TS2365	Operator '<' cannot be applied to types 'number' and 'string | number'.
+1	shared/ranking-dialog.js	TS2339	Property 'click' does not exist on type 'Element'.
+7	shared/ranking-dialog.js	TS2339	Property 'closest' does not exist on type 'EventTarget'.
+20	shared/ranking-dialog.js	TS2339	Property 'dataset' does not exist on type 'Element'.
+4	shared/ranking-dialog.js	TS2339	Property 'place' does not exist on type '{ key: any; nickname: any; games: any; boards: any; labels: any; }'.
+1	shared/ranking-dialog.js	TS2339	Property 'style' does not exist on type 'Element'.
+1	shared/room.js	TS2339	Property 'code' does not exist on type 'RoomError'.
+1	shared/room.js	TS2339	Property 'onPrivate' does not exist on type '{}'.
+1	shared/room.js	TS2339	Property 'onResync' does not exist on type '{}'.
+1	shared/room.js	TS2339	Property 'onRoom' does not exist on type '{}'.
+1	shared/room.js	TS2339	Property 'onSeats' does not exist on type '{}'.
+1	shared/room.js	TS2339	Property 'onState' does not exist on type '{}'.
+1	shared/room.js	TS2339	Property 'status' does not exist on type 'RoomError'.
+1	shared/sound.js	TS2339	Property '_siaOnClose' does not exist on type 'Element'.
+2	shared/sound.js	TS2339	Property '_siaOnClose' does not exist on type 'HTMLDivElement'.
+2	shared/sound.js	TS2339	Property 'closest' does not exist on type 'EventTarget'.
+1	shared/sound.js	TS2339	Property 'focus' does not exist on type 'Element'.
+1	shared/sound.js	TS2339	Property 'type' does not exist on type 'HTMLElement'.

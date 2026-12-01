@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# 로비·공용 코드 검사 (deploy.yml · ci.yml 이 같이 쓴다). 저장소 맨 위에서 돈다.
+# shared/*.js · index.html · sw.js 는 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for f in shared/*.js; do node --check "$f" || exit 1; done
+# 앱(PWA) 서비스 워커: 최상위 sw.js 도 빌드 없이 그대로 올라간다
+node --check sw.js
+grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
+node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
+# index.html 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
+node --input-type=module <<'JS'
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import cp from 'node:child_process';
+const html = fs.readFileSync('index.html', 'utf8');
+const re = /<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi;
+let m;
+let i = 0;
+while ((m = re.exec(html))) {
+  const attrs = m[1] ?? '';
+  if (/\ssrc\s*=/.test(attrs) || !m[2].trim()) continue;
+  const ext = /type\s*=\s*["']?module/i.test(attrs) ? 'mjs' : 'cjs';
+  const f = path.join(os.tmpdir(), `index-inline-${i++}.${ext}`);
+  fs.writeFileSync(f, m[2]);
+  cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
+}
+if (!i) throw new Error('index.html 에서 인라인 스크립트를 찾지 못했어요');
+console.log(`index.html 인라인 스크립트 ${i}개 문법 확인`);
+JS
+# index.html·shared/*.js 가 이름으로 가져오는 것이 그 공용 파일에 실제로 있는지 (없으면 브라우저에서 모듈 전체가 안 열린다)
+node --input-type=module <<'JS'
+import fs from 'node:fs';
+import path from 'node:path';
+// 이름을 붙여 가져오는 것(import { a, b as c } from './shared/x.js')이 그 파일에 실제로 export 돼 있는지
+const exportsOf = new Map();
+const exportNames = (file) => {
+  if (exportsOf.has(file)) return exportsOf.get(file);
+  const src = fs.readFileSync(file, 'utf8');
+  const names = new Set();
+  for (const m of src.matchAll(/^\s*export\s+(?:async\s+)?(?:function\s*\*?|const|let|var|class)\s+([\w$]+)/gm)) names.add(m[1]);
+  for (const m of src.matchAll(/^\s*export\s*\{([^}]*)\}/gm))
+    for (const part of m[1].split(',')) {
+      const p = part.trim().split(/\s+as\s+/);
+      if (p[0]) names.add((p[1] ?? p[0]).trim());
+    }
+  exportsOf.set(file, names);
+  return names;
+};
+const sources = [['index.html', fs.readFileSync('index.html', 'utf8')]];
+for (const f of fs.readdirSync('shared')) if (f.endsWith('.js')) sources.push([`shared/${f}`, fs.readFileSync(`shared/${f}`, 'utf8')]);
+const bad = [];
+let n = 0;
+for (const [from, src] of sources) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const m of code.matchAll(/\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+\.js)['"]/g)) {
+    const target = path.posix.normalize(path.posix.join(path.posix.dirname(from), m[2]));
+    if (!target.startsWith('shared/')) continue;
+    if (!fs.existsSync(target)) {
+      bad.push(`${from}: ${m[2]} 파일이 없어요`);
+      continue;
+    }
+    const names = exportNames(target);
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/)[0].trim();
+      if (!name) continue;
+      n++;
+      if (!names.has(name)) bad.push(`${from}: '${name}' 이(가) ${target} 에 export 돼 있지 않아요`);
+    }
+  }
+}
+if (bad.length) {
+  console.error(bad.join('\n'));
+  process.exit(1);
+}
+if (!n) throw new Error('가져오는 이름을 하나도 찾지 못했어요');
+console.log(`공용 모듈 가져오기 ${n}개 확인`);
+JS
+# shared/*.js 타입 검사: 기준선에 없는 새 오류만 막는다 (TypeScript 는 e2e/node_modules — 먼저 cd e2e && npm ci)
+node scripts/check-shared-types.mjs
