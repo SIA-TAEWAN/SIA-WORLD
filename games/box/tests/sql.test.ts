@@ -5,7 +5,7 @@ import { BOX_RULES, LEVELS } from '../src/rules.ts';
 import { THEME_IDS, THEME_PRICE } from '../src/ui/theme-data.ts';
 
 const migDir = new URL('../../../supabase/migrations/', import.meta.url);
-const sql = readFileSync(new URL('143_box.sql', migDir), 'utf8');
+const sql = readFileSync(new URL('145_box.sql', migDir), 'utf8');
 const fn = readFileSync(new URL('../../../supabase/functions/box-finish/index.ts', import.meta.url), 'utf8');
 /** 함수의 마지막 정의 (가장 큰 번호 마이그레이션) */
 const latest = (name: string): string => {

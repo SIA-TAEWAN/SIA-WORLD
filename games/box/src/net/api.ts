@@ -4,7 +4,7 @@ import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
 import { worldSupabase } from './world.ts';
 
 /**
- * 시아상자 서버 통신 (PRD 9, 143_box.sql · box-finish). 화면은 이 파일의 BoxApi 만 쓴다.
+ * 시아상자 서버 통신 (PRD 9, 145_box.sql · box-finish). 화면은 이 파일의 BoxApi 만 쓴다.
  *
  *   getApi(local, uid, opts?)            → BoxApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
  *   api.state()                          → BoxInfo   { stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin, pending }
@@ -108,7 +108,7 @@ export interface BoxApi {
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-/** 상식 검사: 걸음 수 × 0.08초보다 빨리 깰 수 없다 (서버 143_box.sql 의 _box_const 와 같이 고친다 — tests/sql.test.ts) */
+/** 상식 검사: 걸음 수 × 0.08초보다 빨리 깰 수 없다 (서버 145_box.sql 의 _box_const 와 같이 고친다 — tests/sql.test.ts) */
 export const LIMITS = { secPerStep: 0.08, maxHours: 24 } as const;
 
 /** 깬 판 기록 만들기 */

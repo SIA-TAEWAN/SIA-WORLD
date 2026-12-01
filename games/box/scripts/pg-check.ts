@@ -1,5 +1,5 @@
 /**
- * 143_box.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
+ * 145_box.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * box_state · box_start · (box-finish 가 하는 일: 규칙으로 다시 돌리기 → box_finish_verified) · 랭킹 뷰 · 지난주 1등 · 테마 사기/쓰기 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]

@@ -7,8 +7,9 @@ import { EMOTE_COOLDOWN_MS, EmoteGate, parseEmote } from '../game/emote';
  * 방에 더 새 판본의 기기가 있으면 새로고침을 권한다 (예: 고양이 탱크를 모르는 예전 탭).
  * 1: 고양이(cat) 탱크 추가
  * 2: 서든데스 (30턴 뒤 물이 차오른다) — 방의 모든 기기가 2 이상일 때만 켠다
+ * 3: 무기 정리 (1번 일반탄 · 2번 특수탄, 땅파기 3연폭, 진흙탄 피해, 딜레이 차이) — 예전 탭은 다르게 계산하므로 새로고침을 권한다
  */
-export const CLIENT_VERSION = 2;
+export const CLIENT_VERSION = 3;
 /** 서든데스를 아는 판본 */
 export const SUDDEN_VERSION = 2;
 
@@ -163,6 +164,11 @@ export class RoomSession {
     if (this.awayMe === away) return;
     this.awayMe = away;
     if (this.joined) await this.ch.track(this.meta());
+  }
+
+  /** 이 사람들 가운데 접속해 있고 판본이 need 보다 낮은(예전 탭) 사람의 이름. 접속 정보가 안 보이는 사람은 빼고 센다 */
+  olderNames(ids: readonly string[], need = CLIENT_VERSION): string[] {
+    return ids.filter((id) => id !== this.me.id && this.vers.has(id) && (this.vers.get(id) ?? 0) < need).map((id) => this.names.get(id) ?? '누군가');
   }
 
   /** 이 사람들의 기기가 모두 need 판본 이상인가 (allAtLeast) */

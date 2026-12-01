@@ -100,6 +100,10 @@ body[data-theme=neon] .tip,body[data-theme=gem] .tip,body[data-theme=xmas] .tip{
 @media (prefers-reduced-motion:reduce){.stage.next b,.pop,.pop .bigstars .star{animation:none}}
 .chapter.hiddench{opacity:.75;border-style:dashed}
 .chapter.hiddench p{margin:4px 0 0}
+/* 시즌 띠: 한 지도에서 시즌1 · 시즌2 가 바뀌는 곳 */
+.seasonband{display:flex;align-items:center;gap:10px;margin:4px 2px 14px;color:var(--ink-soft);font-size:15px}
+.seasonband::before,.seasonband::after{content:'';flex:1;height:2px;background:var(--line-soft);border-radius:2px}
+.seasonband span{background:var(--panel);border:2px solid var(--line-soft);border-radius:999px;padding:2px 14px}
 
 .soundpill{border:0;font:inherit;cursor:pointer;min-width:44px;min-height:32px;justify-content:center}
 /* 테마 창 */

@@ -124,7 +124,7 @@ export const ACE_MODES = [
 const BLOCK_INFO = { label: '🧩 블록', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 const BLOCK_WEEKLY_NOTE = '이번 주(월~일) 최고 점수 순 (같으면 먼저 세운 사람이 위)';
 export const BLOCK_MODES = [{ id: 'all', name: '전체' }, { id: 'weekly', name: '이번 주' }];
-/** 시아상자: 깬 판 수 → 먼저 달성한 순 (143_box.sql 의 box_ranking). 이번 주(월요일 시작)는 box_weekly_ranking. 탭 모양은 시아블록과 같다 */
+/** 시아상자: 깬 판 수 → 먼저 달성한 순 (145_box.sql 의 box_ranking). 이번 주(월요일 시작)는 box_weekly_ranking. 탭 모양은 시아블록과 같다 */
 const BOX_INFO = { label: '📦 상자', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼저 달성한 사람이 위)';
 /** 시아스와이프: 각자 최고 점수 → 먼저 달성한 순 (142_swipe.sql 의 swipe_ranking). 이번 주(월요일 시작) 랭킹은 swipe_weekly_ranking. 전체 · 이번 주 단추는 BLOCK_MODES 와 같다 */

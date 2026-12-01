@@ -98,10 +98,10 @@ export const ALL_TANK_IDS = Object.keys(TANKS) as TankId[];
 export const tankOr = (id: string): TankId => (Object.prototype.hasOwnProperty.call(TANKS, id) ? (id as TankId) : 'tiger');
 /** 탱크 고르기: 고를 수 있는 탱크 중 하나 또는 '랜덤'(게임 시작 때 정해짐) */
 export type TankChoice = TankId | 'random';
-/** 랜덤 선택: 20% 확률로 십이지신, 나머지는 12지신 12대 중 하나 (alwaysZodiac: 관리자는 언제나 열두빛) */
+/** 랜덤 선택: 10% 확률로 십이지신, 나머지는 12지신 12대 중 하나 (alwaysZodiac: 관리자는 언제나 열두빛) */
 export function randomTank(rand: () => number = Math.random, alwaysZodiac = false): TankId {
   if (alwaysZodiac) return 'zodiac';
-  return rand() < 0.2 ? 'zodiac' : RANDOM_TANK_IDS[Math.floor(rand() * RANDOM_TANK_IDS.length)];
+  return rand() < 0.1 ? 'zodiac' : RANDOM_TANK_IDS[Math.floor(rand() * RANDOM_TANK_IDS.length)];
 }
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 

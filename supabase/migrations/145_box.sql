@@ -1,4 +1,4 @@
--- 143 시아상자 (games/box): 정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐 · 1인용
+-- 145 시아상자 (games/box): 정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐 · 1인용
 --
 -- 판은 기기에서 돌아가고, 서버는 진행 (지금 할 판) · 기록 · 랭킹 · 테마를 맡는다. 판 고르기 · 다시 하기 · 건너뛰기 없음.
 --   box_state()           → { stage, cleared, lastStage, siaCoins, weekCleared, weekTop: { name, cleared } | null, isAdmin }

@@ -13,6 +13,8 @@ const PROXIMITY = 26;
 const ROLL_STEPS = 3;
 const ROLL_CLIMB = 6;
 const ROLL_DROP = 8;
+/** 드릴(땅파기탄): 땅속에서 나아가는 빠르기 (px/s). 펑펑펑 세 번이 눈에 보이게 천천히 */
+const DRILL_SPEED = 150;
 
 export function tankCenter(t: TankState): { x: number; y: number } {
   return { x: t.x, y: t.y - 11 };
@@ -98,7 +100,8 @@ interface Shell {
 export interface ImpactHandler {
   /** 폭발 처리. 실제 시뮬레이션에서만 호출된다. */
   explode(f: number, x: number, y: number, directTarget: number | null, craterScale?: number, boost?: number, dmgScale?: number): void;
-  build(f: number, x: number, y: number): void;
+  /** 땅 쌓기. 피해가 있는 무기(진흙탄)면 주변 탱크도 다친다 */
+  build(f: number, x: number, y: number, directTarget?: number | null, boost?: number): void;
   carveLine(f: number, x1: number, y1: number, x2: number, y2: number, r: number): void;
   /** 착탄 지점에 하늘에서 수직 레이저 */
   laser(f: number, x: number, y: number): void;
@@ -217,7 +220,7 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
       }
       return;
     }
-    if (w.behavior === 'build') handler.build(f, x, y);
+    if (w.behavior === 'build') handler.build(f, x, y, target, s.boost);
     else if (w.behavior === 'laser') {
       handler.laser(f, x, y);
       // 열두빛: 주변에 무작위로 더 내리꽂는다 (좌표로 정해지는 의사난수 → 모든 기기에서 같다)
@@ -357,13 +360,18 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
       if (s.drilling) {
         // 드릴: 중력 없이 직진하며 굴을 판다
         const sp = Math.hypot(s.vx, s.vy) || 1;
-        const step = Math.min(s.drillLeft, sp * DT);
+        const step = Math.min(s.drillLeft, DRILL_SPEED * DT);
         const nx = s.x + (s.vx / sp) * step;
         const ny = s.y + (s.vy / sp) * step;
         handler?.carveLine(f, s.x, s.y, nx, ny, w.drillWidth ?? 8);
         s.x = nx;
         s.y = ny;
         s.drillLeft -= step;
+        // 파고드는 중간에 한 번 더 터진다 (땅에 닿을 때 · 중간 · 끝 → 펑펑펑)
+        if (s.hopN === 1 && s.drillLeft <= (w.drillDistance ?? 0) / 2 && s.drillLeft > 0.01) {
+          handler?.explode(f, s.x, s.y, null, hopScale(s), s.boost, w.hopScale ? hopScale(s) : 1);
+          s.hopN++;
+        }
         const t = hitTank(s.x, s.y, s) ?? nearEnemy(s.x, s.y, PROXIMITY);
         if (t !== null || s.drillLeft <= 0.01 || s.y > terrain.h || s.x < 0 || s.x > terrain.w) {
           impact(s, s.x, s.y, t);
@@ -462,6 +470,16 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
             break;
           }
           if (w.behavior === 'drill' && handler) {
+            // 적 바로 옆에 떨어지면 파고들지 않고 그 자리에서 한 번만 터진다 (거의 같은 자리에서 두 번 맞지 않게)
+            const near = nearEnemy(s.x, s.y, PROXIMITY);
+            if (near !== null) {
+              impact(s, s.x, s.y, null);
+              break;
+            }
+            // 땅에 닿은 자리에서 먼저 터지고 파고든다
+            impacts.push({ x: s.x, y: s.y, target: null });
+            handler.explode(f, s.x, s.y, null, hopScale(s), s.boost, w.hopScale ? hopScale(s) : 1);
+            s.hopN++;
             s.drilling = true;
             break;
           }

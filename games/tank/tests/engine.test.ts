@@ -234,9 +234,9 @@ describe('바람 빠르기·굴러가는 탄·유도탄', () => {
     expect(Math.abs(xs[1] - xs[0])).toBeGreaterThan(15);
   });
 
-  it('유도 뼈다귀는 적 쪽으로 휜다', () => {
+  it('유도탄(깡총이 당근 유도탄)은 적 쪽으로 휜다', () => {
     const plain = new Match(duo('tiger', 'ox'), 'valley', 3);
-    const homing = new Match(duo('dog', 'ox'), 'valley', 3);
+    const homing = new Match(duo('rabbit', 'ox'), 'valley', 3);
     for (const m of [plain, homing]) {
       m.current = 0;
       m.tanks[0].x = 250;
@@ -247,8 +247,8 @@ describe('바람 빠르기·굴러가는 탄·유도탄', () => {
       m.settle(m.tanks[1]);
     }
     const target = homing.tanks[1].x;
-    const a = plain.fire(shot({ angle: 60, power: 62 })).firstImpact!;
-    const b = homing.fire(shot({ angle: 60, power: 62 })).firstImpact!;
+    const a = plain.fire(shot({ angle: 50, power: 62 })).firstImpact!;
+    const b = homing.fire(shot({ weapon: 1, angle: 50, power: 62 })).firstImpact!;
     expect(Math.abs(b.x - target)).toBeLessThan(Math.abs(a.x - target));
   });
 });
@@ -305,14 +305,14 @@ describe('보급 상자·십이지신', () => {
     expect(b.stateHash()).toBe(m.stateHash());
   });
 
-  it('랜덤 선택은 약 20% 확률로 십이지신, 십이지신은 평균보다 20% 튼튼하다', async () => {
+  it('랜덤 선택은 약 10% 확률로 십이지신, 십이지신은 평균보다 20% 튼튼하다', async () => {
     const { randomTank, TANKS, TANK_IDS } = await import('../src/game/data');
     let n = 0;
     let seed = 1;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 5000; i++) if (randomTank(rand) === 'zodiac') n++;
-    expect(n / 5000).toBeGreaterThan(0.17);
-    expect(n / 5000).toBeLessThan(0.23);
+    expect(n / 5000).toBeGreaterThan(0.07);
+    expect(n / 5000).toBeLessThan(0.13);
     const avg = TANK_IDS.reduce((s, id) => s + TANKS[id].hp, 0) / TANK_IDS.length;
     expect(Math.abs(TANKS.zodiac.hp - avg)).toBeLessThan(10);
     expect(randomTank(() => 0.99, true)).toBe('zodiac');
@@ -419,7 +419,7 @@ describe('새 무기 효과', () => {
   });
 
   it('불·독은 초당 2%씩 최대 10%, 체력 1은 남기고, 장판은 쓰이면 사라진다', () => {
-    for (const [tank, slot, kind] of [['dragon', 0, 'fire'], ['snake', 1, 'poison']] as const) {
+    for (const [tank, slot, kind] of [['dragon', 1, 'fire']] as const) {
       // 상대 바로 위로 떨어지는 탄을 찾는다
       let found = false;
       for (let a = 30; a <= 80 && !found; a += 1)
@@ -444,25 +444,18 @@ describe('새 무기 효과', () => {
     }
   });
 
-  it('맞히지 못한 독안개는 남았다가 내 다음 차례에 사라진다', () => {
+  it('스르르 1번 독침탄은 장판을 남기지 않는 일반탄', () => {
     const m = setup('snake', 'ox');
     near(m, 700);
-    m.fire(shot({ weapon: 1, angle: 45, power: 30, facing: 1 }));
-    expect(m.zones.length).toBe(1);
-    const snap = Match.fromSnapshot(m.snapshot());
-    expect(snap.zones.length).toBe(1);
-    m.current = 1;
-    m.tanks[0].delay = 0;
-    m.tanks[1].delay = 999;
-    m.startTurn();
-    expect(m.current).toBe(0);
+    expect(m.weaponOf(m.tanks[0], 0).behavior).toBe('normal');
+    m.fire(shot({ weapon: 0, angle: 45, power: 30, facing: 1 }));
     expect(m.zones.length).toBe(0);
   });
 
-  it('꿀꿀이 왕도토리는 폭발·구덩이가 1.25배', () => {
+  it('꿀꿀이 왕도토리는 폭발이 넓고, 구덩이는 땅 많이 파는 탄 규칙으로 20% 작다', () => {
     const m = setup('pig', 'tiger');
     expect(m.weaponOf(m.tanks[0], 0).radius).toBe(78);
-    expect(m.weaponOf(m.tanks[0], 0).crater).toBe(55);
+    expect(m.weaponOf(m.tanks[0], 0).crater).toBe(44);
   });
 });
 
@@ -505,7 +498,7 @@ describe('필살기·상태 개편', () => {
     let m = setup('dragon', 'ox');
     for (let p = 20; p <= 60; p += 2) {
       m = setup('dragon', 'ox');
-      m.fire(shot({ angle: 45, power: p, facing: 1 }));
+      m.fire(shot({ weapon: 1, angle: 45, power: p, facing: 1 }));
       if (m.zones.length) break;
     }
     expect(m.zones.length).toBe(1);
@@ -695,8 +688,8 @@ describe('벽과 독·불', () => {
       expect(m.tanks[1].poisonMul).toBe(kind === 'amp' ? 1.3 : 1);
     }
   });
-  it('증폭벽을 지난 독안개·불은 넓고 세다', () => {
-    for (const [tank, slot] of [['snake', 1], ['dragon', 0]] as const) {
+  it('증폭벽을 지난 불은 넓고 세다', () => {
+    for (const [tank, slot] of [['dragon', 1]] as const) {
       const plain = fireThrough(tank, slot, null).r.events.find((e) => e.type === 'explode') as { zone?: { r: number } };
       const amp = fireThrough(tank, slot, 'amp').r.events.find((e) => e.type === 'explode') as { zone?: { r: number; mul?: number } };
       expect(amp.zone!.r).toBeGreaterThan(plain.zone!.r);
@@ -741,12 +734,66 @@ describe('뭉게구름·질주탄', () => {
       m.wind = 0;
       m.tanks[0].x = 300; m.tanks[0].y = 0; m.settle(m.tanks[0]);
       m.tanks[1].x = 1400; m.tanks[1].y = 0; m.settle(m.tanks[1]);
-      expect(m.weaponOf(m.tanks[0], 0).wind).toBe(1);
-      ex = m.fire(shot({ angle: 40, power: p, facing: 1 })).events.filter((e) => e.type === 'explode') as { crater: number }[];
+      expect(m.weaponOf(m.tanks[0], 1).wind).toBe(1);
+      ex = m.fire(shot({ weapon: 1, angle: 40, power: p, facing: 1 })).events.filter((e) => e.type === 'explode') as { crater: number }[];
     }
     expect(ex.length).toBe(3);
     expect(ex[1].crater / ex[0].crater).toBeCloseTo(0.75, 1);
     expect(ex[2].crater / ex[0].crater).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe('무기 정리 (1번 일반탄 · 2번 특수탄)', () => {
+  const setup = (a: PlayerSetup['tank'], b: PlayerSetup['tank'], seed = 81) => {
+    const m = new Match(duo(a, b), 'valley', seed);
+    m.startTurn();
+    m.current = 0;
+    m.wind = 0;
+    m.tanks[0].x = 300; m.tanks[0].y = 0; m.settle(m.tanks[0]);
+    m.tanks[1].x = 1400; m.tanks[1].y = 0; m.settle(m.tanks[1]);
+    return m;
+  };
+  it('모든 탱크의 1번은 일반탄, 날아가다 수직으로 떨어지는 탄은 없다', async () => {
+    const { TANKS, WEAPONS, ALL_TANK_IDS } = await import('../src/game/data');
+    for (const id of ALL_TANK_IDS) {
+      expect(WEAPONS[TANKS[id].weapons[0]].behavior, id).toBe('normal');
+      for (const w of TANKS[id].weapons) expect(WEAPONS[w].behavior, w).not.toBe('drop');
+    }
+  });
+  it('땅파기탄(독니탄)은 땅에 닿을 때 · 파고들며 · 끝에서 세 번 터지고 100%·75%·50%', () => {
+    let ex: { crater: number; y: number }[] = [];
+    for (let p = 30; p <= 80 && ex.length !== 3; p += 2) {
+      const m = setup('snake', 'ox');
+      expect(m.weaponOf(m.tanks[0], 1).behavior).toBe('drill');
+      ex = m.fire(shot({ weapon: 1, angle: 40, power: p, facing: 1 })).events.filter((e) => e.type === 'explode') as { crater: number; y: number }[];
+    }
+    expect(ex.length).toBe(3);
+    expect(ex[1].crater / ex[0].crater).toBeCloseTo(0.75, 1);
+    expect(ex[2].crater / ex[0].crater).toBeCloseTo(0.5, 1);
+    // 파고들수록 아래에서 터진다
+    expect(ex[2].y).toBeGreaterThan(ex[0].y);
+  });
+  it('꿀꿀이 진흙탄은 땅을 쌓으면서 주변 탱크에 피해를 준다', () => {
+    const m = setup('pig', 'ox');
+    m.tanks[1].x = 330; m.tanks[1].y = 0; m.settle(m.tanks[1]);
+    const before = m.tanks[1].hp;
+    let r: ReturnType<Match['fire']> | null = null;
+    for (let p = 10; p <= 40; p += 1) {
+      const t = Match.fromSnapshot(m.snapshot());
+      const out = t.fire(shot({ weapon: 1, angle: 70, power: p, facing: 1 }));
+      if (out.events.some((e) => e.type === 'damage' && e.target === 1)) {
+        r = out;
+        expect(t.tanks[1].hp).toBeLessThan(before);
+        break;
+      }
+    }
+    expect(r).not.toBeNull();
+    expect(r!.events.some((e) => e.type === 'build')).toBe(true);
+  });
+  it('딜레이: 가장 빠른 탱크와 가장 느린 탱크는 1.8배 넘게 차이 난다', async () => {
+    const { TANKS, RANDOM_TANK_IDS } = await import('../src/game/data');
+    const ds = RANDOM_TANK_IDS.map((id) => TANKS[id].delay);
+    expect(Math.max(...ds) / Math.min(...ds)).toBeGreaterThan(1.8);
   });
 });
 
