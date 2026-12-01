@@ -141,6 +141,15 @@ ok(f?.verified === true && f.stage === 3 && f.cleared === 2 && f.gotCoin === fal
 const offline = (await db.query('select count(*)::int n from public.box_runs where user_id = $1 and offline', [a])).rows[0] as Row;
 ok(offline.n === 1, 'run 없는 기록도 box_runs 에 남는다');
 
+// 15초 규칙으로 못 받은 2판 코인은 다음 상태 · 시작 때
+ok((await call(a, 'select public.box_state() r')).ok?.siaCoins === 1, '15초 안이면 아직 못 받음');
+await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
+s = (await call(a, 'select public.box_state() r')).ok;
+ok(s?.siaCoins === 2, `못 받은 판 코인을 나중에 ${JSON.stringify(s)}`);
+ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'box'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
+await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
+ok((await call(a, 'select public.box_state() r')).ok?.siaCoins === 2, '더 줄 판 코인이 없으면 그대로');
+
 // 다른 사람 판으로 보내기
 const rb = (await call(b, 'select public.box_start() r')).ok;
 await backdate(rb.run, 600);
@@ -190,7 +199,7 @@ for (const t of ['box_profiles', 'box_runs', 'box_weekly', 'box_owned_themes', '
 
 // 테마
 let th = (await call(a, 'select public.box_themes() r')).ok;
-ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 50 && th.siaCoins === 1, `테마 처음 ${JSON.stringify(th)}`);
+ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 50 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
 th = (await call(a, `select public.box_buy_theme('jelly') r`)).ok;
 ok(th?.ok === false && th.reason === 'coin', '시아코인 모자람');
 ok((await call(a, `select public.box_buy_theme('basic') r`)).error?.includes('bad theme') === true, 'basic 은 못 삼');

@@ -13,6 +13,7 @@
 -- 확인: 내 판이고, 안 끝났고, 시작한 지 24시간 안이고, 걸음 수 × 0.08초보다 빨리 끝나지 않음
 --       (games/box/src/net/api.ts 의 LIMITS 와 같이 고친다 — tests/sql.test.ts).
 -- 시아코인: 판을 처음 깰 때마다 1개 (ref 'stage:<판>', 깬 판은 다시 못 하므로 판마다 한 번. _grant_sia_coin 의 15초 · 하루 100개 제한은 그대로).
+--   앞쪽 판은 15초 안에 깨기도 해서 그때 못 준 판 코인은 다음 box_state · box_start 때 하나씩 준다 (_box_pay_owed, 112 카드배틀과 같은 방식).
 -- 랭킹 (관리자도 넣는다, 132 이후 규칙): box_ranking (깬 판 수 → 먼저 달성한 순), box_weekly_ranking (이번 주 깬 판 수, 한국 시간 월요일 시작),
 --       box_weekly_last_top() (지난주 1~3등).
 -- 테마 (129_block_themes.sql 과 같은 모양 · 같은 거절 글자, 구매는 게임마다 따로):
@@ -75,12 +76,27 @@ create or replace function public._box_week() returns date language sql stable a
 $$;
 revoke all on function public._box_week() from public, anon, authenticated;
 
+-- 15초 규칙 · 하루 한도로 못 준 판 코인 하나 (깬 판 = 지금 판보다 앞 판 전부). 줬으면 true
+create or replace function public._box_pay_owed(p_user uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare st int; o int;
+begin
+  select stage into st from public.box_profiles where user_id = p_user;
+  if st is null or st <= 1 then return false; end if;
+  select min(s) into o from generate_series(1, st - 1) s
+    where not exists (select 1 from public.sia_coin_logs l where l.user_id = p_user and l.game = 'box' and l.ref = 'stage:' || s);
+  if o is null then return false; end if;
+  return public._grant_sia_coin(p_user, 'box', 'stage:' || o);
+end $$;
+revoke all on function public._box_pay_owed(uuid) from public, anon, authenticated;
+
 create or replace function public.box_state() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); st int; wc int; top record; adm boolean;
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'need login'; end if;
   perform public._ensure_wallet(me);
+  perform public._box_pay_owed(me);
   select stage into st from public.box_profiles where user_id = me;
   st := coalesce(st, 1);
   select cleared into wc from public.box_weekly where week = public._box_week() and user_id = me;
@@ -111,6 +127,7 @@ begin
     select stage into st from public.box_profiles where user_id = me;
     st := coalesce(st, 1);
     if st > public._box_level_count() then raise exception 'all cleared'; end if;
+    perform public._box_pay_owed(me);
   end if;
   insert into public.box_runs (user_id, stage, test) values (me, st, t) returning box_runs.id into rid;
   return jsonb_build_object('run', rid, 'stage', st, 'test', t);
