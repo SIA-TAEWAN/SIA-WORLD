@@ -33,6 +33,7 @@ export const GAME_CHANNELS = {
   block: ['block-lobby'],
   swipe: ['swipe-lobby'],
   nyang: ['nyang-lobby'],
+  box: ['box-lobby'],
 };
 
 /** 맞고·카지노 게임 하나의 접속 채널 이름 */

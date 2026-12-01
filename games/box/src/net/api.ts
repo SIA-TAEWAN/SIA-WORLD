@@ -1,0 +1,471 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { BOX_LEVELS, BOX_RULES, LEVELS, VerifyError, verifyRun } from '../rules.ts';
+import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
+import { worldSupabase } from './world.ts';
+
+/**
+ * 시아상자 서버 통신 (PRD 9, 145_box.sql · box-finish). 화면은 이 파일의 BoxApi 만 쓴다.
+ *
+ *   getApi(local, uid, opts?)            → BoxApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
+ *   api.state()                          → BoxInfo   { stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin, pending, lost }
+ *                                           보관한 기록을 먼저 보내 보고, 그래도 남으면 그만큼 앞선 판을 stage 로 알려 준다.
+ *                                           lost = 지난번 알린 뒤로 서버가 받지 않아 버린 보관 기록 수 ('기록 N개를 서버가 받지 않아 M판부터 다시 해요').
+ *                                           보관 기록 하나가 거절되면 그 뒤에 기기에서 이어서 깬 판(run 없음)은 서버가 받을 수 없어 같이 버린다.
+ *                                           stage > lastStage 이면 모든 판을 깬 것 ('모든 판을 깼어요!' 화면).
+ *                                           lastStage > LEVELS.length 이면 기기 판 목록이 옛것 → 새로 고침 안내.
+ *   api.start(stage?)                    → StartResult { run, stage, test, offline }
+ *                                           판 번호는 서버가 정한다. stage 를 주면 관리자 시험 판 (isAdmin 만, 진행 · 랭킹 · 시아코인에 안 들어감).
+ *                                           보관한 기록이 남아 있으면(통신이 안 됨) 서버에 묻지 않고 그다음 판을 기기에서 바로 연다 (offline).
+ *                                           모든 판을 깼으면 ApiError('all cleared').
+ *                                           같은 판의 안 끝난 판이 서버에 있으면(12시간 안) 같은 run 을 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게).
+ *                                           화면은 run 이 저장한 걸음의 run 과 같을 때만 걸음을 되살린다 (resume.ts resumeFits).
+ *   api.keep(report)                     → 깨는 연출 전에 기록을 먼저 기기에 보관 (연출 중에 앱을 닫아도 남게). 시험 판은 보관하지 않는다.
+ *   api.finish(report)                   → FinishResult | null
+ *                                           null = 보내지 못함 (보관해 두고 다음에 들어올 때 · 다음 판을 깰 때 순서대로 다시 보낸다 → '나중에 다시 보낼게요').
+ *                                           서버가 거절하면 throw 하지 않고 { verified: false, reason, lost } (서버 진행으로 stage 를 맞춰 준다).
+ *                                           답만 못 받았던 판을 다시 보내 'already finished' · 'wrong stage' 가 와도 서버 진행이 이미 그 판을 넘었으면 받은 것으로 친다.
+ *   api.flush()                          → 보관한 기록을 순서대로 다시 보내고 보낸 수
+ *   api.pendingCount()                   → 아직 못 보낸 기록 수
+ *   api.themes() / buyTheme(id) / setTheme(id) → 시아블록과 같은 모양 (ThemeInfo · BuyThemeResult · 지금 테마 id)
+ *
+ *   RunReport = { run, stage, log, rules: BOX_RULES, levels: BOX_LEVELS, test? }   log = 'udlr' 한 글자씩 묶은 문자열 (logOf(state))
+ *   makeReport(start, log) 로 만들면 된다.
+ *
+ * 하던 판 이어하기(기기에만)는 ./resume.ts (saveResume · loadResume · clearResume).
+ * 테스트 모드 주소 값(?local=1 &stage= &coins= &reset=1 &solve=1)은 ./local.ts:
+ *   getApi(LOCAL_MODE, user?.userId ?? null, { stage: LOCAL_STAGE, coins: LOCAL_COINS, reset: LOCAL_RESET })
+ * 공통 모듈(로그인 · 랭킹 창 · 소리 · 접속 인원)은 ./world.ts (시아블록과 같은 이름, 랭킹 탭 'box', 채널 'box-lobby').
+ */
+export class ApiError extends Error {}
+
+export interface WeekTop { name: string; cleared: number }
+export interface BoxInfo {
+  /** 지금 할 판 (stage > lastStage 이면 다 깸) */
+  stage: number;
+  /** 지금까지 깬 판 수 */
+  cleared: number;
+  /** 서버에 있는 마지막 판 번호 (= 판 개수) */
+  lastStage: number;
+  siaCoins: number;
+  /** 이번 주에 깬 판 수 */
+  weekCleared: number;
+  /** 이번 주 1등 (아직 없으면 null) */
+  weekTop: WeekTop | null;
+  /** 관리자 (아무 판이나 시험) */
+  isAdmin: boolean;
+  /** 아직 서버에 못 보낸 깬 판 수 (stage · cleared 에는 이미 더해 둠) */
+  pending: number;
+  /** 지난번 알린 뒤로 서버가 받지 않아 버린 보관 기록 수 (한 번만 알려 준다) */
+  lost: number;
+}
+export interface StartResult {
+  run: string;
+  stage: number;
+  /** 관리자 시험 판 (진행 · 랭킹 · 시아코인에 안 들어감) */
+  test: boolean;
+  /** 서버에 묻지 못하고 기기에서 연 판 (앞 판 기록을 보낸 뒤에 서버가 확인) */
+  offline: boolean;
+}
+export interface RunReport {
+  run: string;
+  stage: number;
+  /** 'u' 'd' 'l' 'r' 문자열 */
+  log: string;
+  rules: number;
+  levels: number;
+  test?: boolean;
+}
+export type RejectReason = string;
+export interface FinishResult {
+  /** 서버가 다시 돌려 깬 것을 확인했나 (false 면 reason) */
+  verified: boolean;
+  /** 이제 할 판 (서버 진행) */
+  stage: number;
+  cleared: number;
+  /** 전체 · 이번 주 순위 (없으면 null) */
+  rank: number | null;
+  weekRank: number | null;
+  /** 이번 판으로 시아코인을 받았나 (15초 · 하루 100개 제한으로 못 받을 수 있음) */
+  gotCoin: boolean;
+  siaCoins: number;
+  /** 서버가 서버 계산한 걸음 · 밀기 수 */
+  steps: number;
+  pushes: number;
+  /** 관리자 시험 판 */
+  test: boolean;
+  /** 거절 까닭 ('wrong stage' · 'bad move' · 'not solved' · 'old rules' …) */
+  reason?: RejectReason;
+  /** 거절일 때: 이번 판을 포함해 서버가 받지 않아 버린 보관 기록 수 (앞 판이 거절되면 그 뒤에 이어서 깬 판도 버린다) */
+  lost?: number;
+}
+/** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
+export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
+export interface BuyThemeResult extends ThemeInfo { ok: boolean; reason?: 'owned' | 'coin' }
+
+export interface BoxApi {
+  state(): Promise<BoxInfo>;
+  start(stage?: number): Promise<StartResult>;
+  finish(report: RunReport): Promise<FinishResult | null>;
+  flush(): Promise<number>;
+  keep(report: RunReport): void;
+  pendingCount(): number;
+  themes(): Promise<ThemeInfo>;
+  buyTheme(id: string): Promise<BuyThemeResult>;
+  setTheme(id: string): Promise<string>;
+}
+
+export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+
+/** 상식 검사: 걸음 수 × 0.08초보다 빨리 깰 수 없다 (서버 145_box.sql 의 _box_const 와 같이 고친다 — tests/sql.test.ts) */
+export const LIMITS = { secPerStep: 0.08, maxHours: 24 } as const;
+/** 안 끝난 같은 판을 다시 주는 때 (서버 box_start 의 12시간과 같다. 다시 준 판도 maxHours 까지 넉넉히 남게) */
+export const REUSE_HOURS = 12;
+
+/** 깬 판 기록 만들기 */
+export const makeReport = (start: Pick<StartResult, 'run' | 'stage' | 'test'>, log: string): RunReport =>
+  ({ run: start.run, stage: start.stage, log, rules: BOX_RULES, levels: BOX_LEVELS, ...(start.test ? { test: true } : {}) });
+
+/** 이번 주 (월요일 시작, 한국 시간) 첫날 'YYYY-MM-DD' */
+export function weekOf(ms: number): string {
+  const k = new Date(ms + 9 * 3600_000);
+  const dow = (k.getUTCDay() + 6) % 7;
+  const mon = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() - dow));
+  return mon.toISOString().slice(0, 10);
+}
+
+const memStore = (): Store => { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: k => void m.delete(k) }; };
+
+// ---------- 테스트 모드 (이 기기에만) ----------
+
+export interface LocalOptions {
+  now?: () => number;
+  /** 이 판부터 (&stage=) */
+  stage?: number | null;
+  /** 시아코인 (&coins=) */
+  coins?: number | null;
+  /** 진행 지우기 (&reset=1) */
+  reset?: boolean;
+  /** 관리자처럼 아무 판이나 시험 (기본 true: 테스트 모드는 시험하는 곳) */
+  admin?: boolean;
+  /** 판 목록 (시험용) */
+  levels?: typeof LEVELS;
+}
+
+export function createLocalApi(store: Store, key = 'siabox:local', opts: LocalOptions = {}): BoxApi {
+  const now = opts.now ?? Date.now;
+  const levels = opts.levels ?? LEVELS;
+  const admin = opts.admin ?? true;
+  type Save = {
+    stage: number; clearedAt: string | null; week: string; weekCleared: number; coins: number;
+    coinStages: number[]; runs: Record<string, { stage: number; at: number; test: boolean }>; owned?: string[]; theme?: string;
+  };
+  const fresh = (): Save => ({ stage: 1, clearedAt: null, week: '', weekCleared: 0, coins: 0, coinStages: [], runs: {} });
+  const load = (): Save => {
+    try {
+      const v = JSON.parse(store.getItem(key) ?? 'null');
+      if (v && typeof v === 'object') return { ...fresh(), ...v };
+    } catch { /* 새로 */ }
+    return fresh();
+  };
+  const save = (s: Save) => { try { store.setItem(key, JSON.stringify(s)); } catch { /* 저장 못 해도 계속 */ } };
+  if (opts.reset) { try { store.removeItem(key); } catch { /* 그대로 */ } }
+  if (opts.stage != null || opts.coins != null) {
+    const s = load();
+    if (opts.stage != null) s.stage = Math.max(1, Math.min(levels.length + 1, Math.floor(opts.stage)));
+    if (opts.coins != null) s.coins = opts.coins;
+    save(s);
+  }
+  const themeInfo = (s: Save): ThemeInfo => ({ owned: [...(s.owned ?? [])], current: s.theme ?? 'basic', price: THEME_PRICE, siaCoins: s.coins });
+  const thisWeek = (s: Save) => { const w = weekOf(now()); if (s.week !== w) { s.week = w; s.weekCleared = 0; } return s; };
+  return {
+    async state() {
+      const s = thisWeek(load());
+      return {
+        stage: s.stage, cleared: s.stage - 1, lastStage: levels.length, siaCoins: s.coins, weekCleared: s.weekCleared,
+        weekTop: s.weekCleared ? { name: '나', cleared: s.weekCleared } : null, isAdmin: admin, pending: 0, lost: 0,
+      };
+    },
+    async start(stage) {
+      const s = load();
+      const test = stage != null;
+      if (test && !admin) throw new ApiError('not admin');
+      const st = test ? stage : s.stage;
+      if (!Number.isInteger(st) || st < 1 || st > levels.length) throw new ApiError(test ? 'no level' : 'all cleared');
+      // 하던 판 이어하기: 같은 판의 안 끝난 판(12시간 안)은 그대로 (서버 box_start 와 같다)
+      if (!test) {
+        const old = Object.entries(s.runs).find(([, m]) => !m.test && m.stage === st && now() - m.at < REUSE_HOURS * 3600_000);
+        if (old) return { run: old[0], stage: st, test: false, offline: false };
+      }
+      const run = 'local-' + now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36);
+      s.runs = { [run]: { stage: st, at: now(), test } };
+      save(s);
+      return { run, stage: st, test, offline: false };
+    },
+    async finish(r) {
+      const s = thisWeek(load());
+      const meta = s.runs[r.run];
+      const fail = (reason: string): FinishResult => ({
+        verified: false, reason, stage: s.stage, cleared: s.stage - 1, rank: null, weekRank: null, gotCoin: false, siaCoins: s.coins, steps: 0, pushes: 0, test: !!meta?.test,
+      });
+      if (!meta) return fail('no run');
+      delete s.runs[r.run];
+      save(s);
+      if (!meta.test && meta.stage !== s.stage) return fail('wrong stage');
+      let v;
+      try { v = verifyRun(meta.stage, r, levels); } catch (e) { if (e instanceof VerifyError) return fail(e.message); throw e; }
+      if ((now() - meta.at) / 1000 < v.steps * LIMITS.secPerStep) return fail('too fast');
+      let gotCoin = false;
+      if (!meta.test) {
+        s.stage = meta.stage + 1;
+        s.clearedAt = new Date(now()).toISOString();
+        s.weekCleared += 1;
+        if (!s.coinStages.includes(meta.stage)) { s.coinStages.push(meta.stage); s.coins += 1; gotCoin = true; }
+        save(s);
+      }
+      return {
+        verified: true, stage: s.stage, cleared: s.stage - 1, rank: s.stage > 1 ? 1 : null, weekRank: s.weekCleared ? 1 : null,
+        gotCoin, siaCoins: s.coins, steps: v.steps, pushes: v.pushes, test: meta.test,
+      };
+    },
+    async flush() { return 0; },
+    keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
+    pendingCount() { return 0; },
+    async themes() { return themeInfo(load()); },
+    async buyTheme(id) {
+      if (!(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
+      const s = load();
+      if (s.owned?.includes(id)) return { ...themeInfo(s), ok: false, reason: 'owned' };
+      if (s.coins < THEME_PRICE) return { ...themeInfo(s), ok: false, reason: 'coin' };
+      s.coins -= THEME_PRICE; s.owned = [...(s.owned ?? []), id]; s.theme = id;
+      save(s);
+      return { ...themeInfo(s), ok: true };
+    },
+    async setTheme(id) {
+      if (id !== 'basic' && !(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
+      const s = load();
+      if (id !== 'basic' && !s.owned?.includes(id)) throw new ApiError('not owned');
+      s.theme = id; save(s);
+      return id;
+    },
+  };
+}
+
+// ---------- 서버 ----------
+
+/** 보관 기록은 순서대로 이어지는 판이라 버리지 않고 넉넉히 */
+const PENDING_MAX = 200;
+const RPC_TIMEOUT_MS = 10_000;
+const FN_TIMEOUT_MS = 20_000;
+
+interface Answer {
+  data: unknown;
+  error: { message: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
+}
+/** 시험에서 흉내 낼 수 있는 만큼만 (SupabaseClient 도 맞는다) */
+export interface ServerClient {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<Answer>;
+  functions: { invoke(name: string, opts: { body: unknown }): Promise<Answer> };
+}
+
+/** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
+const REJECTS = [
+  'already finished', 'too fast', 'too late', 'no run', 'old rules', 'new levels', 'wrong stage', 'no level',
+  'after solved', 'not solved', 'not admin', 'all cleared', 'not owned', 'bad ',
+];
+export const rejectOf = (msg: string): string | null => {
+  const w = REJECTS.find(x => msg.includes(x));
+  return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
+};
+
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+const numOrNull = (v: unknown) => (v == null ? null : num(v));
+
+export function normalizeInfo(d: unknown): BoxInfo {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const t = o.weekTop as Record<string, unknown> | null | undefined;
+  return {
+    stage: Math.max(1, num(o.stage, 1)), cleared: num(o.cleared), lastStage: num(o.lastStage, LEVELS.length), siaCoins: num(o.siaCoins),
+    weekCleared: num(o.weekCleared),
+    weekTop: t && num(t.cleared) > 0 ? { name: String(t.name ?? ''), cleared: num(t.cleared) } : null,
+    isAdmin: o.isAdmin === true, pending: 0, lost: 0,
+  };
+}
+export function normalizeFinish(d: unknown): FinishResult {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    verified: o.verified !== false, stage: Math.max(1, num(o.stage, 1)), cleared: num(o.cleared),
+    rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
+    steps: num(o.steps), pushes: num(o.pushes), test: o.test === true,
+    ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
+  };
+}
+export function normalizeThemes(d: unknown): ThemeInfo {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    owned: Array.isArray(o.owned) ? o.owned.filter((v): v is string => typeof v === 'string') : [],
+    current: typeof o.current === 'string' ? o.current : 'basic',
+    price: num(o.price, THEME_PRICE), siaCoins: num(o.siaCoins),
+  };
+}
+
+export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string, store: Store): BoxApi {
+  const c = sb as unknown as ServerClient;
+  const pKey = `siabox:pending:${uid}`;
+  const readPending = (): RunReport[] => {
+    try {
+      const v = JSON.parse(store.getItem(pKey) ?? '[]');
+      return Array.isArray(v) ? v.filter(r => r && typeof r.run === 'string' && Number.isInteger(r.stage) && typeof r.log === 'string') : [];
+    } catch { return []; }
+  };
+  const writePending = (list: RunReport[]) => {
+    try {
+      if (!list.length) store.removeItem(pKey);
+      else store.setItem(pKey, JSON.stringify(list.slice(-PENDING_MAX)));
+    } catch { /* 보관하지 못해도 게임은 계속 */ }
+  };
+  /** 판 번호 순서로 (같은 판은 하나만) */
+  const addPending = (r: RunReport) => writePending([...readPending().filter(x => x.run !== r.run && x.stage !== r.stage), r].sort((a, b) => a.stage - b.stage));
+  const drop = (run: string) => writePending(readPending().filter(x => x.run !== run));
+  const call = async (fn: string, args?: Record<string, unknown>) => {
+    const res = await withTimeout(c.rpc(fn, args), RPC_TIMEOUT_MS);
+    if (res.error) {
+      const why = rejectOf(res.error.message);
+      throw why ? new ApiError(why) : new Error(res.error.message);
+    }
+    return res.data;
+  };
+  const send = async (r: RunReport): Promise<FinishResult> => {
+    const runId = /^[0-9a-f-]{36}$/i.test(r.run) ? r.run : null;
+    const res = await withTimeout(c.functions.invoke('box-finish', { body: { runId, stage: r.stage, log: r.log, rules: r.rules, levels: r.levels } }), FN_TIMEOUT_MS);
+    if (res.error) {
+      const status = res.error.context?.status;
+      let msg = res.error.message;
+      try {
+        const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+        if (j?.error) msg = j.error;
+      } catch { /* 그대로 */ }
+      // 401(로그인 만료)은 다시 로그인한 뒤 보낼 수 있게 보관한다.
+      // 우리 함수가 알려 준 까닭일 때만 버린다. 게이트웨이의 429 · 404(배포 중) 같은 일시 오류는 보관했다 다시 보낸다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
+      throw why ? new ApiError(why) : new Error(msg);
+    }
+    return normalizeFinish(res.data);
+  };
+  /** 보낸 결과 (판 id → 결과 또는 거절 까닭). finish 가 자기 판 결과를 찾는다 */
+  const done = new Map<string, FinishResult | { reject: string }>();
+  /** 서버가 받지 않아 버린 보관 기록 수 (state · finish 가 한 번 알려 주고 0 으로) */
+  let lost = 0;
+  const takeLost = () => { const n = lost; lost = 0; return n; };
+  /** 서버 진행이 이미 그 판을 넘었을 때 (답만 못 받았던 판) 받은 것으로 */
+  const passed = (info: BoxInfo): FinishResult => ({
+    verified: true, stage: info.stage, cleared: info.cleared, rank: null, weekRank: null, gotCoin: false,
+    siaCoins: info.siaCoins, steps: 0, pushes: 0, test: false,
+  });
+  /** 보내기는 한 줄로 (같은 판을 두 번 보내지 않게, 판 번호 순서대로) */
+  let chain: Promise<unknown> = Promise.resolve();
+  const flush = (): Promise<number> => {
+    const p = chain.then(async () => {
+      let n = 0;
+      const list = readPending();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        try { done.set(r.run, await send(r)); drop(r.run); n++; continue; } catch (e) {
+          if (!(e instanceof ApiError)) break;
+          if (e.message === 'already finished' || e.message === 'wrong stage') {
+            // 보냈는데 답만 못 받았던 판일 수 있다: 서버 진행이 이 판을 넘었으면 받은 것
+            let info: BoxInfo;
+            try { info = normalizeInfo(await call('box_state')); } catch { break; }
+            if (info.stage > r.stage) { done.set(r.run, passed(info)); drop(r.run); n++; continue; }
+          }
+          // 정말 거절: 그 뒤에 기기에서 이어서 깬 판(run 없음)은 이 판이 있어야 받을 수 있으므로 보내지 않고 같이 버린다
+          const rest = list.slice(i);
+          for (const x of rest) { done.set(x.run, { reject: e.message }); drop(x.run); }
+          lost += rest.length;
+          break;
+        }
+      }
+      return n;
+    });
+    chain = p.catch(() => 0);
+    return p;
+  };
+  const api: BoxApi = {
+    async state() {
+      if (readPending().length) await flush().catch(() => 0);
+      const info = normalizeInfo(await call('box_state'));
+      info.lost = takeLost();
+      const left = readPending().filter(r => r.stage >= info.stage);
+      if (left.length) {
+        const top = left[left.length - 1].stage + 1;
+        info.pending = left.length;
+        info.cleared += top - info.stage;
+        info.stage = top;
+      }
+      return info;
+    },
+    async start(stage) {
+      if (stage == null) {
+        if (readPending().length) await flush().catch(() => 0);
+        const left = readPending();
+        if (left.length) {
+          // 앞 판 기록을 아직 못 보냄: 기기에서 그다음 판을 바로 연다 (서버는 앞 판을 받은 뒤 이 판을 확인)
+          const next = left[left.length - 1].stage + 1;
+          if (next > LEVELS.length) throw new ApiError('all cleared');
+          return { run: 'offline-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36), stage: next, test: false, offline: true };
+        }
+      }
+      const d = (await call('box_start', stage == null ? {} : { p_stage: stage })) as Record<string, unknown>;
+      const run = String(d?.run ?? '');
+      if (!run) throw new Error('no run');
+      return { run, stage: num(d.stage, 1), test: d.test === true, offline: false };
+    },
+    pendingCount() { return readPending().length; },
+    async themes() { return normalizeThemes(await call('box_themes')); },
+    async buyTheme(id) {
+      const d = (await call('box_buy_theme', { p_theme: id })) as Record<string, unknown>;
+      const r = d?.reason;
+      return { ...normalizeThemes(d), ok: d?.ok === true, reason: r === 'owned' || r === 'coin' ? r : undefined };
+    },
+    async setTheme(id) {
+      const d = (await call('box_set_theme', { p_theme: id })) as Record<string, unknown>;
+      return typeof d?.current === 'string' ? d.current : id;
+    },
+    keep(report) { if (!report.test) addPending(report); },
+    async finish(report) {
+      let out: FinishResult | { reject: string } | undefined;
+      let lostNow = 0;
+      if (report.test) {
+        try { out = await send(report); } catch (e) { if (!(e instanceof ApiError)) return null; out = { reject: e.message }; }
+      } else {
+        addPending(report);
+        await flush().catch(() => 0);
+        out = done.get(report.run);
+        done.delete(report.run);
+        // 이번 판이 거절됐으면 버린 수는 여기서 알린다 (아래 state() 가 가져가지 않게 먼저)
+        if (out && 'reject' in out) lostNow = takeLost();
+        if (!out) return null;
+      }
+      if (!('reject' in out)) return out;
+      // 거절: 서버 진행으로 맞춰 알려 준다
+      let info: BoxInfo | null = null;
+      try { info = await api.state(); } catch { /* 모름 */ }
+      return {
+        verified: false, reason: out.reject, stage: info?.stage ?? report.stage, cleared: info?.cleared ?? report.stage - 1,
+        rank: null, weekRank: null, gotCoin: false, siaCoins: info?.siaCoins ?? 0, steps: 0, pushes: 0, test: !!report.test,
+        ...(lostNow ? { lost: lostNow } : {}),
+      };
+    },
+    flush,
+  };
+  return api;
+}
+
+export async function getApi(local: boolean, uid: string | null, opts: LocalOptions = {}): Promise<BoxApi> {
+  let store: Store;
+  try { store = typeof localStorage !== 'undefined' ? localStorage : memStore(); } catch { store = memStore(); }
+  if (local || !uid) return createLocalApi(store, 'siabox:local', opts);
+  return createSupabaseApi(await worldSupabase(), uid, store);
+}

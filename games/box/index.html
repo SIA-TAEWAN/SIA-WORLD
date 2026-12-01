@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tower/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐" />
+    <title>시아상자</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="boot" class="connecting">불러오는 중…</div>
+    <div id="main" class="hidden">
+<div id="app">
+  <section id="home">
+    <div class="topbar"><a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span><span class="pill" id="coinPill" title="시아코인"></span><button class="btn rank" id="rankBtn">🏆 랭킹</button></div>
+    <div class="logo">시아상자</div>
+    <div class="sub">정령과 함께 상자를 밀어 제자리에</div>
+    <canvas id="logoArt" aria-hidden="true"></canvas>
+    <div class="panel homebox">
+      <div class="line"><small>지금 할 판</small><b><span id="homeStage">1판</span> <em id="homeChapter"></em></b></div>
+      <div class="line"><small>깬 판</small><span id="homeCleared">0판</span></div>
+      <div class="line"><small>이번 주 1등</small><span id="homeWeek">아직 없어요</span></div>
+    </div>
+    <button class="btn primary big" id="startBtn">시작</button>
+    <div class="panel donebox hidden" id="allDone">🎉 모든 판을 깼어요!<br/><small>새 판이 나오면 이어서 할 수 있어요</small></div>
+    <div class="panel donebox hidden" id="reloadBox">새 판이 나왔어요!<br/><button class="btn primary" id="reloadBtn">새로 고침</button></div>
+    <div class="pendnote hidden" id="pendingNote"></div>
+    <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="howBtn" type="button">어떻게 해요?</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button></div>
+    <div class="topline"><button class="pill soundpill hidden" id="adminBtn" type="button">🛠 판 고르기</button></div>
+  </section>
+  <section id="game" class="hidden">
+    <div class="hud">
+      <button class="btn iconbtn" id="pauseBtn" aria-label="멈춤">II</button>
+      <div class="stagebox"><b id="stageNum">1판</b><small id="chapterNum">1장</small></div>
+      <div class="panel statbox"><div><small>걸음</small><b id="stepNum">0</b></div><div><small>밀기</small><b id="pushNum">0</b></div></div>
+    </div>
+    <div class="boardwrap" id="boardWrap">
+      <canvas id="board" aria-label="상자 밀기 판 — 밀거나 눌러서 정령을 움직여요 (키보드: 방향키 · WASD, Z 되돌리기, R 처음부터)"></canvas>
+      <div class="stucktip hidden" id="stuckTip">상자가 구석에 막혔어요 · 되돌리기를 눌러 보세요</div>
+    </div>
+    <div class="tip hidden" id="tip"></div>
+    <div class="ctrl"><button class="btn" id="undoBtn">↩️ 되돌리기</button><button class="btn" id="restartBtn">🔄 처음부터</button></div>
+    <div class="pad hidden" id="pad">
+      <button class="btn padbtn" data-dir="u" style="grid-area:u" aria-label="위">▲</button>
+      <button class="btn padbtn" data-dir="l" style="grid-area:l" aria-label="왼쪽">◀</button>
+      <button class="btn padbtn" data-dir="r" style="grid-area:r" aria-label="오른쪽">▶</button>
+      <button class="btn padbtn" data-dir="d" style="grid-area:d" aria-label="아래">▼</button>
+    </div>
+    <div class="keyhint hidden" id="keyHint">방향키로 움직여요 · Z 되돌리기 · R 처음부터</div>
+    <div class="scenewrap" id="sceneWrap"><canvas id="scene" aria-label="상자에서 구해 낸 정령들이 노는 모습 — 정령을 누르면 스킬을 써요"></canvas></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+<div id="sab" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
