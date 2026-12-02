@@ -43,11 +43,11 @@ const TIPS = [
   '북을 밟으면 아주 높이 튀어 올라요',
   '덩굴에 뛰어 매달리고, 점프 버튼으로 놓아요',
   '굴러오는 통나무를 보고 뛰어넘어요',
-  '긴 연못은 끝까지 달려와서 뛰어야 건너요',
+  '긴 연못은 걸으면서 길게 뛰어야 건너요 (서서 뛰면 제자리)',
   '움직이는 발판에 올라타요',
   '통통 튀는 공은 밑으로 지나거나 넘어요',
   '발판 위를 나는 요괴를 조심해요',
-  '시간이 짧아요! 쉬지 말고 달려요',
+  '시간이 짧아요! 쉬지 말고 걸어요',
   '마지막 축제! 모든 장애물이 나와요',
 ];
 
@@ -212,7 +212,7 @@ export function startApp(opts: AppOpts) {
     }
     box.innerHTML = `<div class="bigpic${ok ? '' : ' locked'}"><img src="${fullUrl(focus)}" alt="" /></div>
       <div class="cname">${NICK[focus]} <small>${ANIMAL[focus]}</small></div>
-      <p class="cdesc">${ok ? '모두 똑같이 달리고 뛰어요. 마음에 드는 친구와 산책해요!' : cond}</p>
+      <p class="cdesc">${ok ? '모두 똑같이 걷고 뛰어요. 마음에 드는 친구와 산책해요!' : cond}</p>
       ${ok ? `<button class="btn primary" id="pickHero" type="button" ${focus === hero ? 'disabled' : ''}>${focus === hero ? '함께 걷는 중' : '이 친구로 ▶'}</button>` : buy}`;
     box.querySelector('#pickHero')?.addEventListener('click', () => {
       sfx('toggle');

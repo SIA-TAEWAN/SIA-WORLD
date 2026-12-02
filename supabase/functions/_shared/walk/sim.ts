@@ -5,7 +5,7 @@
  *   const events = step(run, bits)      // bits: 1 ← · 2 → · 4 점프(누르고 있음). 틱마다 한 번.
  *   run.s = 상태 (JSON 으로 저장 가능, 정수만). run.world = 판 세계 (world.ts, 그리기용 자리 함수 platAt · vineTip · emittedAt · yokaiAt)
  *
- * 규칙 요약: 땅에서만 가로 속도가 바뀐다 (공중 방향 조절 없음). 점프는 누른 순간의 속도로 날아가고, 일찍 떼면 낮게 (jumpCut).
+ * 규칙 요약: 땅에서만 가로 속도가 바뀐다 (공중 방향 조절 없음). 땅에서는 ← → 를 누르는 동안 걷는 속도 그대로, 떼면 바로 멈춘다 (가속 없음, 규칙 3). 점프는 누른 순간의 속도로 날아가고, 일찍 떼면 낮게 (jumpCut).
  * 발판 끝에서 0.1초(COYOTE_TICKS) 안이면 점프 가능. 땅에 닿기 직전 누른 점프는 기억(JUMP_BUFFER).
  * 물에 빠지거나 위험물에 맞으면 마지막 깃발로 (제한시간은 계속, 노미스 보너스 없어짐). 방울이 있으면 위험물 한 번은 막아 준다.
  * 울타리 · 돌담에 걸리면 뒤로 반 칸 밀리고 1.5초 멈칫 (방울은 막아 주지 않는다 — 방울은 위험물만). 시간이 다 되면 실패.
@@ -274,16 +274,10 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
     }
   } else {
     if (s.mode === MODE.ground) {
+      // 걷기: 가속 · 감속 없이 누르는 동안 걷는 속도, 떼면 바로 멈춘다 (규칙 3)
       const dir = R && !L ? 1 : L && !R ? -1 : 0;
-      const max = PHYS.maxSpeed;
-      if (dir === 0) s.vx = s.vx > 0 ? Math.max(0, s.vx - PHYS.friction) : Math.min(0, s.vx + PHYS.friction);
-      else {
-        s.face = dir;
-        const along = dir * s.vx;
-        if (along < 0) s.vx += dir * PHYS.turn;
-        else if (along < max) s.vx = dir * Math.min(along + PHYS.accel, max);
-        else s.vx = dir * Math.max(along - PHYS.friction, max);
-      }
+      s.vx = dir * PHYS.walkSpeed;
+      if (dir) s.face = dir;
       if (s.buf > 0) { takeoff(PHYS.jumpVy, true); emit({ type: 'jump', x: px(), y: py() }); }
     } else if (s.coyote > 0) {
       if (s.buf > 0) { s.y = Math.min(s.y, G); takeoff(PHYS.jumpVy, true); emit({ type: 'jump', x: px(), y: py() }); }

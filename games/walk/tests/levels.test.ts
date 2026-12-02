@@ -5,7 +5,7 @@ import {
   pondRatio, pondWidth, step, tierOf, verifyRun, type ChunkSpec, type Run, type StageDef,
 } from '../src/rules.ts';
 import { INTRO, minSpare } from '../scripts/levelgen.ts';
-import { footprint, needFlat, stoneNeed } from '../scripts/gaps.ts';
+import { RUN_PX, footprint, needFlat, stoneNeed } from '../scripts/gaps.ts';
 
 const BOT = JSON.parse(readFileSync(new URL('./fixtures/bot.json', import.meta.url), 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
 
@@ -36,7 +36,9 @@ describe('36판 목록', () => {
         if (c[0] === 'wallpond') expect(pondRatio(c[4] as number), `${d.n}판`).toBeLessThanOrEqual(cap);
         if (c[0] === 'lift') expect(pondRatio(((c[2] as number) - (c[3] as number)) / 2 + 2 * FOOT_HW), `${d.n}판`).toBeLessThanOrEqual(cap);
         // 점프로는 못 건너는 연못은 덩굴 · 북 · 발판이 있는 조각에만
-        if (c[0] === 'vine' || c[0] === 'drum') expect((c[2] as number) - 2 * FOOT_HW, `${d.n}판`).toBeGreaterThan(JUMP_DIST);
+        // (북은 북 + 연못: 북을 안 밟고는 북 앞에서 떼야 한다, 규칙 3)
+        if (c[0] === 'vine') expect((c[2] as number) - 2 * FOOT_HW, `${d.n}판`).toBeGreaterThan(JUMP_DIST);
+        if (c[0] === 'drum') expect(SIZES.drumW + (c[2] as number) - 2 * FOOT_HW, `${d.n}판`).toBeGreaterThan(JUMP_DIST);
       }
       if (d.region >= 7) {
         const long = d.chunks.filter(c => c[0] === 'pond' && pondRatio(c[2] as number) >= 0.8);
@@ -45,7 +47,7 @@ describe('36판 목록', () => {
     }
   });
 
-  it('착지 후 다음 점프까지 ≥ 0.6 / 0.5 / 0.35초 (최고 속도, scripts/gaps.ts 의 가장 짧게 넘는 점프 기준) — 그보다 길게 두지 않는다', () => {
+  it('착지 후 다음 점프까지 ≥ 0.6 / 0.5 / 0.35초 (걷는 속도, scripts/gaps.ts 의 가장 짧게 넘는 점프 기준) — 그보다 길게 두지 않는다', () => {
     for (const d of STAGES) {
       // 장애물 조각 사이 평지 ≥ 필요한 평지 (앞 착지 넘친 거리 + 다음 도움닫기 + 최소 간격)
       expect(minSpare(d), `${d.n}판`).toBeGreaterThanOrEqual(0);
@@ -69,7 +71,7 @@ describe('36판 목록', () => {
     const R = 2;
     const kinds: ChunkSpec[] = [
       ['pond', 0, pondWidth(40)], ['pond', 0, pondWidth(80)], ['pond', 0, pondWidth(92)], ['fence', 0, SIZES.fenceLow, SIZES.fenceW],
-      ['fence', 0, SIZES.fenceHigh, SIZES.fenceW + 16], ['drum', 0, pondWidth(108)], ['drum', 0, pondWidth(116)], ['drumwall', 0, SIZES.fenceTall],
+      ['fence', 0, SIZES.fenceHigh, SIZES.fenceW + 8], ['drum', 0, pondWidth(80)], ['drum', 0, pondWidth(92)], ['drumwall', 0, SIZES.fenceTall],
     ];
     const lead = (c: ChunkSpec, v: number): ChunkSpec => [c[0], v, ...c.slice(2)] as ChunkSpec;
     const clean = (r: Run) => r.s.misses === 0 && r.s.stumbles === 0 && !r.s.result;
@@ -81,21 +83,21 @@ describe('36판 목록', () => {
         const run = createRun(w);
         const fa = footprint(a);
         const label = `묶음 ${tier}: ${JSON.stringify(A)} → ${JSON.stringify(B)}`;
-        // 최고 속도로 떼는 자리까지 (북은 그냥 달려서 밟는다)
+        // 걷는 속도로 떼는 자리까지 (북은 그냥 걸어서 밟는다)
         const xs = fa.hold ? w.obstacles[0].x0 - fa.runup : w.obstacles[0].x0 - 300;
-        run.s.x = (xs - 20 * 6) * SUB;
-        run.s.vx = PHYS.maxSpeed;
+        run.s.x = (xs - 20 * RUN_PX) * SUB;
+        run.s.vx = PHYS.walkSpeed;
         for (let i = 0; i < 20; i++) step(run, R, null);
         if (fa.hold) for (let i = 0; i < fa.hold; i++) step(run, R | 4, null);
         let n = 0;
         // 앞 조각의 마지막 착지 (북+담은 담 너머)
         while ((run.s.mode !== MODE.ground || run.s.x < (w.obstacles[nA - 1].x1 - FOOT_HW) * SUB) && n++ < 400) step(run, R, null);
         expect(clean(run), label).toBe(true);
-        // 착지한 틱부터 최소 간격 틱 동안 땅 위를 달린다 (북이면 그동안 밟지 않는다)
+        // 착지한 틱부터 최소 간격 틱 동안 땅 위를 걷는다 (북이면 그동안 밟지 않는다)
         for (let i = 0; i < TIER[tier].minGapTicks; i++) { step(run, R, null); expect(run.s.mode, `${label} ${i}틱`).toBe(MODE.ground); }
         expect(clean(run), label).toBe(true);
         expect(run.s.obsIdx, label).toBe(nA);
-        // 그다음: 북이면 달려서, 아니면 누르는 틱 하나를 골라 넘는다
+        // 그다음: 북이면 걸어서, 아니면 누르는 틱 하나를 골라 넘는다
         const ok = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20].some(h => {
           const r: Run = { world: w, s: cloneState(run.s) };
           for (let i = 0; i < h; i++) step(r, R | 4, null);
@@ -159,4 +161,4 @@ describe('봇 기록 (scripts/levelgen.ts 가 남긴 것)', () => {
 });
 
 /** 36판 지문 (판을 바꾸지 않는 한 그대로) */
-const FINGERPRINT = 599556437;
+const FINGERPRINT = -1906279357;

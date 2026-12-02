@@ -168,7 +168,8 @@ export class Scene {
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt);
     if (this.celebrate > 0) this.celebrate += dt;
     const s = this.run.s;
-    if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 26;
+    // 걸음: 40px 마다 한 박자 (걷는 속도 180px/초 → 한 걸음 약 0.44초, 초당 2.25걸음 · 규칙 3 걷기)
+    if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 40;
     for (const p of this.parts) {
       p.life += dt;
       p.x += p.vx * dt * 60;
@@ -918,10 +919,11 @@ export class Scene {
       case MODE.ground: {
         const moving = Math.abs(s.vx) > 80;
         const f = moving ? [0, 1, 2, 1][Math.floor(this.runPhase) % 4] : 0;
-        const bob = moving ? -Math.abs(Math.sin(this.runPhase * Math.PI / 2)) * 3 : 0;
+        // 걷기: 걸음마다 살짝 (2px) 오르내림, 몸은 거의 안 기울인다
+        const bob = moving ? -Math.abs(Math.sin(this.runPhase * Math.PI / 2)) * 2 : 0;
         const breathe = moving ? 1 : 1 + 0.015 * Math.sin(this.T * 3);
         const sq = this.landSquash > 0 ? this.landSquash / LAND_SQUASH : 0;
-        drawHero(ctx, art, x, y + bob, HERO_H, f, face, { sx: 1 + 0.14 * sq, sy: (1 - 0.18 * sq) * breathe, alpha, rot: moving ? face * 0.05 : 0 });
+        drawHero(ctx, art, x, y + bob, HERO_H, f, face, { sx: 1 + 0.14 * sq, sy: (1 - 0.18 * sq) * breathe, alpha, rot: moving ? face * 0.025 : 0 });
         break;
       }
       case MODE.air: {

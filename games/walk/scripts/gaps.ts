@@ -1,8 +1,8 @@
 /**
  * 시아산책 PRD '착지 후 다음 점프까지 최소 간격 0.6 / 0.5 / 0.35초' (규칙 3부터, 1~4지역은 0.8 → 0.6) — 판 생성기와 시험이 같이 쓴다.
  *
- * 간격 = 앞 장애물을 넘은 점프가 땅에 닿은 곳 → 다음 장애물을 넘는 점프를 떼는 곳 (최고 속도 6 px/틱으로 달릴 때).
- * 장애물마다 '가장 짧게 넘는 점프'(최고 속도, 누르는 틱 1~20 중 비행 거리가 가장 짧은 것, 같은 거리면 가장 늦게 떼는 자리)를 시뮬레이션과
+ * 간격 = 앞 장애물을 넘은 점프가 땅에 닿은 곳 → 다음 장애물을 넘는 점프를 떼는 곳 (걷는 속도 3 px/틱으로, 규칙 3부터 가속 없음).
+ * 장애물마다 '가장 짧게 넘는 점프'(걷는 속도, 누르는 틱 1~20 중 비행 거리가 가장 짧은 것, 같은 거리면 가장 늦게 떼는 자리)를 시뮬레이션과
  * 같은 식으로 찾아
  *   runup = 장애물 시작(x0) − 떼는 자리   (웅덩이는 발 끝으로 가장자리에서 뗄 수 있어 음수)
  *   over  = 닿는 자리 − 장애물 끝(x1)    (웅덩이는 발 끝으로 가장자리에 닿을 수 있어 음수)
@@ -15,22 +15,22 @@ import {
   BODY_HW, FOOT_HW, PHYS, SIZES, SUB, TIER, buildChunks, type ChunkSpec, type World,
 } from '../src/rules.ts';
 
-/** 최고 속도 (px/틱) */
-export const RUN_PX = PHYS.maxSpeed / SUB;
+/** 걷는 속도 (px/틱) */
+export const RUN_PX = PHYS.walkSpeed / SUB;
 /** 최소 간격을 땅 길이로 (px) */
 export const gapPx = (tier: 1 | 2 | 3): number => TIER[tier].minGapTicks * RUN_PX;
 
-/** 때를 맞추는 조각의 어림 runup · over (px) */
+/** 때를 맞추는 조각의 어림 runup · over (px). 규칙 3: 걷는 속도가 반이라 달릴 때 값의 반 (같은 시간) */
 export const TIMED: Record<string, { runup: number; over: number }> = {
   // 땅 위 구간: 들어가자마자 · 나가기 직전에 오는 것을 넘는 점프 한 번 몫
-  yokai: { runup: 64, over: 64 },
-  logs: { runup: 64, over: 16 },
-  balls: { runup: 64, over: 16 },
+  yokai: { runup: 32, over: 32 },
+  logs: { runup: 32, over: 8 },
+  balls: { runup: 32, over: 8 },
   // 연못 가장자리에서 떼고, 덩굴 · 발판에서 뛰어 건너편에 닿는다
-  vine: { runup: 0, over: 64 },
-  movers: { runup: 0, over: 64 },
-  lift: { runup: 0, over: 64 },
-  moveryokai: { runup: 0, over: 64 },
+  vine: { runup: 0, over: 32 },
+  movers: { runup: 0, over: 32 },
+  lift: { runup: 0, over: 32 },
+  moveryokai: { runup: 0, over: 32 },
 };
 
 export interface Footprint {
@@ -128,7 +128,7 @@ function compute1(spec: ChunkSpec): Footprint {
   const x1 = w.obstacles[w.obstacles.length - 1].x1;
   if (kind === 'drum' || kind === 'drumwall') {
     const dx = w.drums[0].x;
-    // 발 끝이 북에 닿는 첫 자리: dx − 11 (가장 이름) ~ dx − 6 (가장 늦음, 6px 걸음)
+    // 발 끝이 북에 닿는 첫 자리: dx − 11 (가장 이름) ~ dx − 9 (가장 늦음, 3px 걸음)
     const landAt = (xb: number) => fly(w, DRUM_ARC, xb, x1);
     const first = Array.from({ length: RUN_PX }, (_, i) => landAt(dx - FOOT_HW + 1 + i));
     if (first.every(l => l != null)) return { runup: FOOT_HW - 1, over: Math.max(...first.map(l => l! - x1)) };
@@ -171,7 +171,7 @@ function compute1(spec: ChunkSpec): Footprint {
   return { runup: x0 - best.xs, over: best.land - x1, hold: best.hold, takeoff: best.xs };
 }
 
-/** 두 장애물 조각 사이에 있어야 할 평지 (px). + 5px = 6px 걸음 어긋남 (착지 자리에서 정확히 최소 간격 틱을 달린 자리가 떼는 자리보다 뒤가 아니게) */
+/** 두 장애물 조각 사이에 있어야 할 평지 (px). + 2px = 3px 걸음 어긋남 (착지 자리에서 정확히 최소 간격 틱을 달린 자리가 떼는 자리보다 뒤가 아니게) */
 export function needFlat(prev: ChunkSpec, next: ChunkSpec, tier: 1 | 2 | 3): number {
   return gapPx(tier) + footprint(next).runup + footprint(prev).over + RUN_PX - 1;
 }

@@ -139,7 +139,7 @@ export function yokaiAt(y: Yokai, t: number): { x: number; y: number } {
 
 // ---------- 점프 거리 (모든 수치의 기준) ----------
 
-/** 최고 속도로 끝까지 누른 점프가 땅으로 돌아올 때까지의 틱 · 거리(px) · 높이(px) */
+/** 걷는 속도로 끝까지 누른 점프가 땅으로 돌아올 때까지의 틱 · 거리(px) · 높이(px) */
 function measureJump(vy0: number): { ticks: number; dist: number; height: number } {
   let y = 0;
   let vy = -vy0;
@@ -151,7 +151,7 @@ function measureJump(vy0: number): { ticks: number; dist: number; height: number
     n++;
     top = Math.min(top, y);
   } while (y < 0);
-  return { ticks: n, dist: Math.floor((n * PHYS.maxSpeed) / SUB), height: Math.floor(-top / SUB) };
+  return { ticks: n, dist: Math.floor((n * PHYS.walkSpeed) / SUB), height: Math.floor(-top / SUB) };
 }
 export const JUMP = measureJump(PHYS.jumpVy);
 export const DRUM_JUMP = measureJump(PHYS.drumVy);
@@ -308,7 +308,8 @@ export function buildChunk(b: Builder, spec: ChunkSpec): void {
       b.run(p(0));
       const dx = b.x;
       b.drum(dx);
-      b.run(SIZES.drumW + 64);
+      // 담은 북 바로 뒤 (규칙 3: 64 → DRUMWALL_GAP, 걸어서 밟고 튀어 오른 동안 담 위를 지나게)
+      b.run(SIZES.drumW + DRUMWALL_GAP);
       b.fence(b.x, SIZES.fenceW, p(1));
       b.run(SIZES.fenceW);
       b.obst(dx, b.x, 'drumwall');
@@ -424,11 +425,14 @@ export type ChunkKind = (typeof CHUNK_KINDS)[number];
 export const YOKAI_FLY = 100;
 /** 덩굴: 끝이 가장 낮을 때 땅에서 이만큼 위 (px) · [줄 길이, 흔들폭, 주기] · 연못 폭 (16px 칸: 쉬움 최소, 중간, 어려움 최대) */
 export const VINE_LOW = 64;
-export const VINE = [140, 100, 150] as const;
-export const VINE_W = [14, 15, 17] as const;
+/** 규칙 3 (걷기): [140, 100, 150] → [120, 64, 150] (끝이 가장 빠를 때 약 3.4 px/틱 ≈ 걷는 속도), 폭 14~17 → 9~11칸 */
+export const VINE = [120, 64, 150] as const;
+export const VINE_W = [9, 10, 11] as const;
+/** 북+높은 담: 북 끝 → 담 사이 평지 (px) */
+export const DRUMWALL_GAP = 24;
 
-/** 최소 간격 × 최고 속도 (px). 끝없는 모드 조각의 앞평지 바닥값 · 판 첫 조각 앞평지 (36판의 나머지 앞평지는 생성기가 착지 → 점프 간격으로 정한다) */
-export const minLead = (tier: 1 | 2 | 3): number => Math.ceil((TIER[tier].minGapTicks * PHYS.maxSpeed) / SUB);
+/** 최소 간격 × 걷는 속도 (px). 끝없는 모드 조각의 앞평지 바닥값 · 판 첫 조각 앞평지 (36판의 나머지 앞평지는 생성기가 착지 → 점프 간격으로 정한다) */
+export const minLead = (tier: 1 | 2 | 3): number => Math.ceil((TIER[tier].minGapTicks * PHYS.walkSpeed) / SUB);
 
 /** 조각 하나 (rng 로 인자를 고른다) */
 export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
@@ -440,12 +444,12 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
     case 'pond':
       return ['pond', lead, pondWidth(ratio(Math.max(30, L.ratio - 30)))];
     case 'longpond':
-      // 긴 연못: 최대 점프의 80% 넘게 (달리며 뛰어야만 건넌다, 묶음 상한 안에서)
-      return ['pond', Math.max(lead, 320), pondWidth(rng.int(Math.max(80, L.ratio - 5), Math.max(84, L.ratio)))];
+      // 긴 연못: 최대 점프의 80% 넘게 (걸으며 길게 뛰어야만 건넌다 — 서서 뛰면 제자리, 묶음 상한 안에서)
+      return ['pond', lead, pondWidth(rng.int(Math.max(80, L.ratio - 5), Math.max(84, L.ratio)))];
     case 'fence':
       return ['fence', lead, SIZES.fenceLow, SIZES.fenceW];
     case 'wall':
-      return ['fence', lead, SIZES.fenceHigh, SIZES.fenceW + rng.int(0, 1) * 16];
+      return ['fence', lead, SIZES.fenceHigh, SIZES.fenceW + rng.int(0, 1) * 8];
     case 'wallpond':
       return ['wallpond', lead, SIZES.fenceHigh, rng.int(2, 4) * 16, pondWidth(rng.int(20, 32))];
     case 'stones': {
@@ -454,19 +458,22 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
     }
     case 'yokai':
       // 땅을 걷는 요괴: 높은 점프로 넘는다
-      return ['yokai', lead, rng.int(3, 5) * 64, rng.int(18, 22), rng.int(lo(22, 15), lo(28, 19)) * 10, rng.int(0, 400)];
+      // 규칙 3: 걷는 사람을 덮치지 않게 주기 1.25배 (느리게)
+      return ['yokai', lead, rng.int(3, 5) * 64, rng.int(18, 22), rng.int(lo(28, 19), lo(35, 24)) * 10, rng.int(0, 400)];
     case 'yokaipond':
       // 연못 위를 나는 요괴 (높이 YOKAI_FLY): 낮게 멀리 뛰어 밑으로 (높게 뛰면 머리가 닿는다)
       return ['yokaipond', lead, pondWidth(rng.int(34, 46)), YOKAI_FLY, rng.int(lo(22, 15), lo(26, 18)) * 10, rng.int(0, 400)];
     case 'drum':
-      return ['drum', Math.max(lead, 320), pondWidth(rng.int(lo(100, 108), lo(104, 116)))];
+      // 규칙 3: 북 + 연못이 점프 한 번보다 넓다 (연못만으로는 걸어서 밟은 북이 건네주는 폭, 넓은 쪽은 북 안쪽에 뛰어 올라야)
+      return ['drum', lead, pondWidth(rng.int(lo(72, 80), lo(80, 92)))];
     case 'drumwall':
-      return ['drumwall', Math.max(lead, 240), SIZES.fenceTall];
+      return ['drumwall', lead, SIZES.fenceTall];
     case 'vine':
       // 폭 VINE_W: 점프로는 못 건너고 (최대 JUMP_DIST) 덩굴로는 건넌다
       return ['vine', lead, rng.int(lo(VINE_W[0], VINE_W[1]), lo(VINE_W[1], VINE_W[2])) * 16, VINE[0], VINE[1], VINE[2], rng.int(0, VINE[2] - 1)];
     case 'logs':
-      return ['logs', lead, rng.int(6, 9) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 704), lo(640, 896))];
+      // 규칙 3: 속도 3/4 (1.5~2.5 px/틱) · 주기 1.25배
+      return ['logs', lead, rng.int(6, 9) * 64, rng.int(lo(20, 14), lo(25, 17)) * 10, rng.int(0, 199), rng.int(lo(384, 512), lo(480, 640))];
     case 'movers':
       return ['movers', lead, rng.int(lo(20, 23), lo(23, 26)) * 16, rng.int(lo(8, 6), lo(9, 7)) * 16, rng.int(lo(19, 14), lo(22, 17)) * 10, rng.int(0, 219)];
     case 'lift': {
@@ -477,7 +484,8 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
     case 'moveryokai':
       return ['moveryokai', lead, rng.int(lo(20, 22), lo(22, 25)) * 16, rng.int(7, 9) * 16, rng.int(lo(19, 15), lo(22, 18)) * 10, rng.int(0, 219), YOKAI_FLY, rng.int(22, 27) * 10, rng.int(0, 400)];
     case 'balls':
-      return ['balls', lead, rng.int(6, 9) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 640), lo(576, 768)), rng.int(5, 8) * 8, rng.int(26, 38)];
+      // 규칙 3: 속도 3/4 · 주기 1.25배
+      return ['balls', lead, rng.int(6, 9) * 64, rng.int(lo(20, 14), lo(25, 17)) * 10, rng.int(0, 199), rng.int(lo(384, 480), lo(432, 576)), rng.int(5, 8) * 8, rng.int(26, 38)];
   }
 }
 
@@ -529,8 +537,8 @@ export function extendEndless(w: World, untilX: number): void {
     b.run(96);
     const pct = ENDLESS.parFrom - Math.floor(((ENDLESS.parFrom - ENDLESS.parTo) * Math.min(i, ENDLESS.parSteps)) / ENDLESS.parSteps);
     const timed = ['logs', 'balls', 'movers', 'lift', 'vine', 'yokai', 'yokaipond', 'moveryokai'].includes(spec[0]) ? 90 : 0;
-    // 조각 길이 ÷ 4.5px/틱 × 비율
-    const add = Math.floor(((b.x - x0) * 2 * pct) / 900) + timed;
+    // 조각 길이 ÷ 2.25px/틱 (ENDLESS.parSpeed) × 비율
+    const add = Math.floor(((b.x - x0) * 4 * pct) / 900) + timed;
     w.gates.push({ x: b.x, add });
     w.chunkCount = i + 1;
     b.flush();
