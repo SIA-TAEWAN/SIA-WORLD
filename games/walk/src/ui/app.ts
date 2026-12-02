@@ -9,7 +9,7 @@ import {
   type FinishResult, type StartResult, type WalkApi, type WalkInfo,
 } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { faceUrl, fullUrl, preload, propUrl, regionUrl, sideUrl, yokaiUrl } from '../assets.ts';
+import { faceUrl, fullUrl, preload, propUrl, regionUrl, sideUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { ANIMAL, LOOKS, NICK, lookOf } from './regions.ts';
 import { Play } from './play.ts';
 
@@ -85,7 +85,7 @@ export function startApp(opts: AppOpts) {
   menuBg.setAttribute('aria-hidden', 'true');
   menuBg.style.backgroundImage = `url("${regionUrl(LOOKS[0].bg)}")`;
   document.body.prepend(menuBg);
-  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), propUrl('hurdle'), propUrl('bar'), propUrl('pouch'), propUrl('treasure'), yokaiUrl('wisp')]);
+  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), propUrl('pouch'), propUrl('treasure'), yokaiUrl('wisp'), ...(['drum', 'drum-hit', 'vine-anchor', 'plat-stone', 'plat-pillar', 'plat-raft', 'fence-low', 'fence-high', 'ball'] as const).map(walkArt)]);
 
   // ---------- 공통 ----------
   let toastH = 0;

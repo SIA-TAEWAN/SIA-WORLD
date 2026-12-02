@@ -1,0 +1,57 @@
+{
+ "note": "시아산책 소품 (SpriteCook). 미리보기·원본은 art/spritecook/walk-preview (저장소 밖 로컬 보관)",
+ "generation": {
+  "model": "gpt-image-2.5-flare",
+  "quality": "medium",
+  "resolution": "2K 16:9 (2048x1152)",
+  "pixel": false,
+  "bg_mode": "transparent",
+  "smart_crop": false,
+  "style": "cute chibi cartoon sticker, thick dark brown outlines (#2A1A10), flat cel shading, soft highlights",
+  "style_asset_ids": [
+   "ac8b2027-2dcd-47ee-b6ee-bb7e5cee5bee"
+  ]
+ },
+ "credits": {
+  "spent": 66,
+  "per_job": "2K 14 + 참고 그림 1장 8 = 22",
+  "balance_before": 3142,
+  "balance_after": 3076
+ },
+ "files": {
+  "drum": "public/art/drum.png",
+  "drum-hit": "public/art/drum-hit.png",
+  "vine-anchor": "public/art/vine-anchor.png",
+  "plat-stone": "public/art/plat-stone.png",
+  "plat-pillar": "public/art/plat-pillar.png",
+  "plat-raft": "public/art/plat-raft.png",
+  "fence-low": "public/art/fence-low.png",
+  "fence-high": "public/art/fence-high.png",
+  "ball": "public/art/ball.png"
+ },
+ "assets": [
+  {
+   "asset_id": "ac8b2027-2dcd-47ee-b6ee-bb7e5cee5bee",
+   "label": "참고 업로드: raw/ref-style.png (r01 배경 + 쥐 옆모습 + 레이스 허들 + 보글 복주머니)",
+   "credits": 0
+  },
+  {
+   "asset_id": "58fae568-0568-4a95-918d-9be38cbfe2a2",
+   "job_id": "3291efda-e441-4121-ad7e-4cdd3df0cf09",
+   "label": "소품 5개 시트 → raw/sheet-props.png → drum, drum-hit, ball, fence-low, fence-high",
+   "credits": 22
+  },
+  {
+   "asset_id": "13d1285c-f5b6-481e-bbdc-d7b31f62da88",
+   "job_id": "7b60db59-44e9-4214-a766-6ec746e2de5e",
+   "label": "발판 3개 시트 → raw/sheet-plats.png → plat-stone, plat-raft, plat-pillar",
+   "credits": 22
+  },
+  {
+   "asset_id": "2e3cbc18-ab01-41dc-b3f4-67aec66aebe8",
+   "job_id": "9a8cf110-66ef-4a17-b6d3-b7845db2d142",
+   "label": "덩굴 걸이 → raw/sheet-vine.png → vine-anchor",
+   "credits": 22
+  }
+ ]
+}
