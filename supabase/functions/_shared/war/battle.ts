@@ -32,7 +32,7 @@ export const BTL = {
   maxTicks: 150 * TPS,
   inf: { hp: 1, speed: 10, range: 300, reload: 120, hitMax: 36, hitMin: 6, vsCharge: 34 },
   cav: { hp: 1, charge: 40, back: 24, reach: 16, swing: 30, kill: [50, 50, 85] as readonly number[] },
-  art: { hp: 2, reload: 180, v: 240, g: 4, angMin: 10, angMax: 80, angStart: 45, angTicks: 3, muzzle: 20, kill: [60, 45, 45] as readonly number[], r0: 18, rDiv: 30 },
+  art: { hp: 2, reload: 360, v: 240, g: 4, angMin: 10, angMax: 80, angStart: 45, angTicks: 3, muzzle: 20, kill: [60, 45, 45] as readonly number[], r0: 18, rDiv: 30 },
   forest: { hitPct: 60, cavPct: 70, blastPct: 80 },
   hill: { cx: 480, half: 230, h: 90 },
   bridge: { x0: 430, x1: 530, hp: 3 },
