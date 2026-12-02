@@ -9,7 +9,7 @@ import {
   type FinishResult, type StartResult, type WalkApi, type WalkInfo,
 } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { bgUrl, faceUrl, fullUrl, heroUrl, preload, propUrl, yokaiUrl } from '../assets.ts';
+import { faceUrl, fullUrl, preload, propUrl, regionUrl, sideUrl, yokaiUrl } from '../assets.ts';
 import { ANIMAL, LOOKS, NICK, lookOf } from './regions.ts';
 import { Play } from './play.ts';
 
@@ -24,7 +24,6 @@ export interface AppOpts {
 type Screen = 'title' | 'select' | 'map' | 'play';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
-const abs = (u: string | null) => (u ? new URL(u, location.href).href : '');
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const stageName = (n: number) => `${Math.ceil(n / 3)}-${((n - 1) % 3) + 1}`;
 const HERO_KEY = 'siawalk:hero';
@@ -43,11 +42,11 @@ const TIPS = [
   '북을 밟으면 아주 높이 튀어 올라요',
   '덩굴에 뛰어 매달리고, 점프 버튼으로 놓아요',
   '굴러오는 통나무를 보고 뛰어넘어요',
-  '긴 연못은 끝까지 달려와서 뛰어야 건너요',
+  '긴 연못은 걸으면서 길게 뛰어야 건너요 (서서 뛰면 제자리)',
   '움직이는 발판에 올라타요',
   '통통 튀는 공은 밑으로 지나거나 넘어요',
   '발판 위를 나는 요괴를 조심해요',
-  '시간이 짧아요! 쉬지 말고 달려요',
+  '시간이 짧아요! 쉬지 말고 걸어요',
   '마지막 축제! 모든 장애물이 나와요',
 ];
 
@@ -80,7 +79,7 @@ export function startApp(opts: AppOpts) {
   const fixHero = () => { if (!available(hero)) hero = available(info.character) ? info.character : 'rat'; };
   fixHero();
   void refreshCat().then(() => { const h = store.get(HERO_KEY); if (h && available(h)) hero = h; fixHero(); renderAll(); });
-  preload([heroUrl(hero), ...LOOKS.slice(0, 1).map(l => bgUrl(l.bg)), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
+  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
 
   // ---------- 공통 ----------
   let toastH = 0;
@@ -212,13 +211,13 @@ export function startApp(opts: AppOpts) {
     }
     box.innerHTML = `<div class="bigpic${ok ? '' : ' locked'}"><img src="${fullUrl(focus)}" alt="" /></div>
       <div class="cname">${NICK[focus]} <small>${ANIMAL[focus]}</small></div>
-      <p class="cdesc">${ok ? '모두 똑같이 달리고 뛰어요. 마음에 드는 친구와 산책해요!' : cond}</p>
+      <p class="cdesc">${ok ? '모두 똑같이 걷고 뛰어요. 마음에 드는 친구와 산책해요!' : cond}</p>
       ${ok ? `<button class="btn primary" id="pickHero" type="button" ${focus === hero ? 'disabled' : ''}>${focus === hero ? '함께 걷는 중' : '이 친구로 ▶'}</button>` : buy}`;
     box.querySelector('#pickHero')?.addEventListener('click', () => {
       sfx('toggle');
       hero = focus;
       store.set(HERO_KEY, hero);
-      preload([heroUrl(hero)]);
+      preload([sideUrl(hero)]);
       if (selectFrom === 'map') openMap();
       else { show('title'); renderTitle(); }
     });
@@ -267,9 +266,7 @@ export function startApp(opts: AppOpts) {
       card.style.setProperty('--band', look.band);
       const pic = document.createElement('div');
       pic.className = 'rpic';
-      pic.style.backgroundImage = `url("${abs(bgUrl(look.bg))}")`;
-      if (look.night) pic.classList.add('night');
-      if (look.bg.startsWith('vb')) pic.style.backgroundPosition = 'center 96%';
+      pic.style.backgroundImage = `url("${regionUrl(look.bg)}")`;
       pic.innerHTML = `<span class="rnum">${r}</span><img class="rz" src="${faceUrl(look.zodiac)}" alt="" />${done ? '<span class="rdone">✔</span>' : ''}`;
       card.append(pic);
       const name = document.createElement('div');
@@ -335,7 +332,8 @@ export function startApp(opts: AppOpts) {
   }
 
   // ---------- 판 ----------
-  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean } | null = null;
+  /** hidden = 페이지를 떠나며(pagehide) 보낸 판 (bfcache 로 돌아오면 치운다) */
+  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean } | null = null;
   let starting = false;
 
   /** 판 시작. 시작하지 못했으면 false */
@@ -427,8 +425,20 @@ export function startApp(opts: AppOpts) {
     const p = playing;
     if (!p || p.sent) return;
     p.sent = true;
+    p.hidden = true;
     const log = p.play.log.toString();
     void (p.play.finished ? api.finish(makeReport(p.start, log)) : api.giveUp(makeReport(p.start, log))).catch(() => null);
+  });
+
+  // bfcache 로 되살아나면: 떠날 때 이미 보낸 판은 멈춘 채 남아 끝나도 결과가 안 나오므로 치우고 지도(끝없는 모드는 처음 화면)로
+  addEventListener('pageshow', e => {
+    const p = playing;
+    if (!e.persisted || !p || !p.hidden) return;
+    p.play.destroy();
+    playing = null;
+    closePop();
+    if (p.stage == null) { show('title'); renderTitle(); } else openMap();
+    void refresh();
   });
 
   async function ended(log: string) {
@@ -474,7 +484,9 @@ export function startApp(opts: AppOpts) {
     const clear = s.result === 1;
     if (stage == null) {
       const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
+      const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
       openPop(`<h2>${why === 'quit' ? '산책을 마쳤어요' : '앗, 걸렸어요!'}</h2>
+        ${cause ? `<p class="hint">${cause}</p>` : ''}
         <div class="bignum"><b>${fmt(m)}</b>m</div>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
         <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop');

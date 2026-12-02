@@ -47,6 +47,16 @@ export const HERO_ROWS = { front: 0, side: 1, back: 2 } as const;
 export const HERO_FRAMES = { stand: 0, walkA: 1, walkB: 2, attack: 3, roll: 4 } as const;
 /** 구르기 칸에서 공의 가운데 높이 (art/build.py 의 ROLL_CY ÷ HERO) — 이 점을 축으로 돌린다 */
 export const HERO_ROLL_ORIGIN = 130 / 192;
+/**
+ * 공용 옆모습 동작 시트 (shared/images/side/<id>.png, 칸 HERO_FRAME, 가로 5 × 세로 2, 오른쪽을 본다).
+ * 옆으로 서기 · 달리기 · 공격 · 맞기를 이 시트로 그린다 (앞 · 뒤 줄과 구르기는 hero-<id> 그대로). 칸 번호 = 줄 × HERO_COLS + 칸
+ */
+export const SIDE_FRAMES = { idle: 0, run: [1, 2, 3, 4], hurt: 7, attack: 8 } as const;
+/** 옆모습 시트의 발끝 y (칸 안, art/spritecook/side/notes.json 의 baselineY) — hero-<id> 의 발끝은 189 */
+export const SIDE_FEET = 186;
+export const HERO_FEET = 189;
+/** 옆모습 시트의 서 있는 키는 hero-<id> 옆 줄의 168/186 (뱀은 달리기 칸 폭 때문에 151/186) → 그만큼 키워서 같은 크기로 그린다 */
+export const sideScale = (id: HeroId) => (id === 'snake' ? 186 / 151 : 186 / 168);
 /** 보스 공격 동작 시트의 한 칸 (art/build.py 의 BOSS_ATK) · 칸 = 예고 · 내려치기 */
 export const BOSS_ATK_FRAME = 448;
 

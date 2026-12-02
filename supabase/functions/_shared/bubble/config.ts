@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 3; // 2: 능력 아이템 라운드당 하나 · 3: 십자가 세 가지 + 다이아몬드 간식
+export const BUBBLE_RULES = 4; // 4: 무적 1초 (3: 십자가, 2: 능력 아이템 라운드당 하나)
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -79,7 +79,7 @@ export const TIMES = {
   hurry: 3600, // 60초 뒤 '서둘러!'
   reaperDelay: 180, // 경고 3초 뒤 저승사자
   dead: 120,
-  invuln: 180,
+  invuln: 60, // 규칙 4: 라운드 시작 · 다시 나올 때 무적 1초 (전 3초)
   clockFreeze: 300,
   foodLife: 600,
   itemLife: 900,

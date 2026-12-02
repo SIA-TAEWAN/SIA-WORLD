@@ -1,29 +1,36 @@
 # 시아산책 그림 (ASSETS)
 
-지금은 새로 그린 그림이 없다. 모두 다른 게임의 그림을 빌드할 때 가져온다 (`src/assets.ts`, `import.meta.glob(..., { query: '?url' })` — 복사하지 않음).
-그림을 못 읽으면 그리는 쪽(`src/ui/scene.ts` · `hero.ts`)이 코드 도형으로 대신한다. 땅 · 연못 · 울타리 · 북 · 덩굴 · 발판 · 주머니 · 금주머니 · 결승 아치 · 언덕은 처음부터 코드로 그린다.
+캐릭터 옆모습 · 지역 배경 · 로비 카드는 SpriteCook 으로 새로 그린 **SIA WORLD 공용 그림**이다 (`art/spritecook/side/notes.json`, `art/spritecook/regions/`, `art/spritecook/pack/`). 게임 폴더에 복사하지 않고 실행 중 전체 주소로 읽는다 (`src/assets.ts` 의 `sideUrl` · `regionUrl` · `fullUrl` · `faceUrl`, `new URL('../../shared/images/...', document.baseURI)`).
+요괴 · 소품은 아직 다른 게임의 그림을 빌드할 때 가져온다 (`import.meta.glob(..., { query: '?url' })` — 복사하지 않음).
+그림을 못 읽으면 그리는 쪽(`src/ui/scene.ts` · `hero.ts`)이 대신한다: 옆모습 시트 → 전신 그림 한 장 → 동그란 몸, 배경 → 하늘 그라데이션. 땅 · 연못 · 울타리 · 북 · 덩굴 · 발판 · 주머니 · 금주머니 · 결승 아치 · 언덕은 처음부터 코드로 그린다.
 
-## SpriteCook 으로 바꿀 때
+## 캐릭터 옆모습 (`shared/images/side/<id>.png`, 13종)
 
-새 그림을 `public/art/` 에 넣고 `src/assets.ts` 의 그 이름 주소만 바꾼다. 화면 코드는 이름으로만 부른다.
+- 960×384, 192px 칸 5×2, 오른쪽 보기. 1줄 `idle · run1 · run2 · run3 · run4`, 2줄 `jumpUp · jumpDown · hurt · attack(빈손) · hang` (`hero.ts` 의 `FRAME`). 시아보글 · 시아대전과 같은 그림.
+- 땅 자세의 발끝은 칸 안 y=186, 서 있는 키 168 (닭 152 · 뱀 151 은 그대로 작게). 매달리기는 손이 칸 맨 위(y≈3, `HANG_Y`). 가로는 칸 가운데(96)가 몸 가운데.
+- 화면 키 `HERO_H` 70 = 서 있는 키 168 → 배율 70/168 (모든 캐릭터 같은 배율).
+- 쓰는 곳: 서기 = 멈춤 · 넘어진 뒤 별 · 결승 · 다음 판 기다림 / 달리기 = `run1 → run2 → run3 → run2` (run4 는 머리가 8~14px 낮은 웅크림이라 돌리면 통통 튀어서 착지 순간 0.09초만) / 공중 = 올라갈 때 `jumpUp`, 꼭대기를 지나면 `jumpDown` / 덩굴 = `hang` (손을 덩굴 끝에, 덩굴 각도로 돌림) / 넘어짐 · 물에 빠짐 · 요괴에 부딪힘 = `hurt`. `attack` 은 쓰지 않는다 (공격하는 때가 없다).
+- 뱀: 달리기 = 기어가기, 매달리기 = 꼬리 끝 고리에 머리가 아래. 이 자세가 가늘어 매달리기 칸만 1.4 배로 그린다 (닭 1.1 배, `hero.ts` 의 `HANG_SCALE`; 손 = 덩굴 끝 기준이라 잡은 곳은 그대로).
+
+## 지역 배경 (`shared/images/regions/r01~r12.webp`)
+
+- 1920×960, 좌우가 이어져서 뒤집지 않고 그대로 이어 붙인다 (느린 패럴랙스 0.18). 지역 순서 = `regions.ts` 의 `LOOKS` (`bg` 번호).
+- 그림 아래 20~24% 는 밋밋한 땅 색 띠 → `horizon` (지역마다 잰 띠 윗선 비율) 아래를 잘라 내고, 띠 윗선이 코드 땅 윗면 G + 6 에 오게 키운다. 화면 위가 남으면 그림 맨 윗줄 평균색으로 채운다.
+- 장애물이 잘 보이게 아래로 갈수록 흐림(`haze` 배율: 장터 지붕 1.9 · 축제 광장 1.3 · 대나무숲 1.2). 밤 그림(달빛 언덕 · 밤의 공원)은 그림이 이미 밤이라 세계 위 밤 그늘(`night`)을 0.1 · 0.12 로 옅게, 요괴 뒤에 옅은 달빛 동그라미.
+- 축제 광장(r12)의 큰 북(그림 x 1345~1525)은 놀이의 빨간 튕기는 북과 헷갈려서, 배경 타일을 만들 때 옆 담장 · 나무(그림 x 1245~1345)와 그 좌우 뒤집기로 덮는다 (`regions.ts` 의 `cover`, `scene.ts` 의 `coverPart`, 가장자리는 흐리게 섞음). 공용 그림 파일은 그대로다.
+- 지도 카드(`.rpic`)도 같은 그림 (`background-size: auto 124%` 로 땅 띠를 숨김).
+
+## 로비 카드
+
+- `shared/images/card-walk.png` (640×400, 256색) = `art/spritecook/pack/cards/card-walk.png`. 예전 `scripts/card.html` (놀이 화면을 찍던 도구)은 지웠다.
+
+## 아직 빌린 그림
 
 | 이름 (`assets.ts`) | 지금 쓰는 그림 | 쓰는 곳 | 바꿀 그림 (제안) |
 |---|---|---|---|
-| `heroUrl(id)` 13종 | `games/twelve/public/art/hero-<id>.png` (960×576, 5×3칸 192px, 둘째 줄 오른쪽 옆모습: 걷기 0~2 · 팔 3 · 몸 말기 4) | 달리기 · 점프 · 덩굴 · 넘어짐 · 결승 | 옆모습 달리기 4칸 + 점프(오름 · 내림) + 매달리기 + 넘어짐, 같은 칸 규격 |
 | `yokaiUrl(k)` 12종 | `games/twelve/public/art/e-*.png` (wisp · imp · spirit · fox · bamboo · water · skeleton · club · toad · shade · acorn · bomber) | 지역별 꼬마 요괴 | 지역마다 산책길 요괴 옆모습 2칸 |
-| `bgUrl('vb0')` 1 · 11지역 | `games/volleyball/public/art/bg-0.webp` (아래쪽 띠만, `BG_CROP`) | 들판 마을 · 밤의 공원 | 가로 배경 12장 (지역마다 1장, 2:1 이상, 땅은 비워 두기) |
-| `bgUrl('target')` 2지역 | `games/tank/public/bg/target.jpg` | 논밭 | 〃 |
-| `bgUrl('bamboo')` 3지역 | `games/finger/public/art/bg-bamboo.png` (480×270, 흐림) | 대나무숲 | 〃 |
-| `bgUrl('valley')` 4 · 7지역 | `games/tank/public/bg/valley.jpg` (+ 색) | 달빛 언덕 · 넓은 초원 | 〃 |
-| `bgUrl('garden')` 5지역 | `games/pang/public/art/maps/ch01.webp` | 연못 정원 | 〃 |
-| `bgUrl('ledge')` 6지역 | `games/tank/public/bg/ledge.jpg` | 바위 계곡 | 〃 |
-| `bgUrl('sky')` 8지역 | `games/tank/public/bg/sky.jpg` | 구름 목장 | 〃 |
-| `bgUrl('tower')` 9지역 | `games/finger/public/art/bg-tower.png` (480×270, 흐림) | 산속 사원 | 〃 |
-| `bgUrl('vb1')` 10지역 | `games/volleyball/public/art/bg-1.webp` | 장터 지붕 | 〃 |
-| `bgUrl('vb2')` 12지역 | `games/volleyball/public/art/bg-2.webp` | 축제 광장 | 〃 |
 | `propUrl('goalFlag')` | `games/running/public/art/flag.png` | 결승 깃발 | 결승 아치 + 깃발 |
 | `propUrl('log')` | `games/running/public/art/log.png` | 굴러오는 통나무 · 공 | 통나무 · 공 굴러가는 그림 |
 | `propUrl('bell')` | `games/defense/public/art/fx-bell.png` | 방울(잠깐 무적) | 산책 방울 |
 | `propUrl('clock')` | `games/ace/public/art/item-clock.png` | 모래시계(시간 +) | 모래시계 |
-| `fullUrl` · `faceUrl` | `shared/images/zodiac/full|face/<id>.png` (실행 중 주소) | 친구 고르기 · 지도 얼굴 | 그대로 |
-| 로비 카드 | `shared/images/card-walk.png` = `scripts/card.html` 로 놀이 화면을 찍음 | 로비 | SpriteCook 카드 그림 640×400 |
+| `fullUrl` · `faceUrl` | `shared/images/zodiac/full|face/<id>.png` (실행 중 주소) | 친구 고르기 · 지도 얼굴 · 옆모습 시트가 없을 때 | 그대로 |

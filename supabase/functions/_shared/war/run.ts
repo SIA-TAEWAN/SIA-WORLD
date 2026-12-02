@@ -10,7 +10,8 @@
  *   ['g', 부대a, 부대b]          b 를 a 에 합치기
  *   ['s', 부대, 보병, 기병, 포병]  그만큼 떼어 새 부대
  *   ['e']                       턴 끝
- *   ['b', 0]                    전투를 자동 전투로 · ['b', 1, 입력기록] 직접 싸운 전투 (사람 = 팀 0, 왼쪽)
+ *   ['b', 1, 입력기록]           전투 (사람 = 팀 0, 왼쪽). 화면 안 🤖 자동이 켜진 동안은 자동 AI 가 낸 입력이 그대로 기록된다
+ *   ['b', 0]                    옛 기록만: 계산으로 끝낸 자동 전투 (지금 화면은 만들지 않는다 — 저장된 판 · 옛 기록을 다시 돌리려고 남겨 둔다)
  *   ['f', 입력기록]              요새 공격 (사람이 공격할 때)
  *   ['r', 0|1]                  적 열차를 습격할지 · ['t', 입력기록] 열차 습격
  *   ['q']                       항복
@@ -140,7 +141,7 @@ export class Solo {
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
     const humanAttacks = p.side === this.human;
-    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0 };
+    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region) };
   }
 
   /** 지금 전투의 상대 AI (화면 · 검증이 같은 것을 만든다) */

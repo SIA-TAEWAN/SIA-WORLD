@@ -34,6 +34,7 @@
             <div class="logo">시아대전</div>
             <div class="sub">청군과 홍군, 십이지 대륙을 차지하라!</div>
             <div class="menu">
+              <button class="btn wide rejoin hidden" id="rejoinBtn" type="button"><span>⚔️ 대전으로 돌아가기</span><small id="rejoinNote"></small></button>
               <button class="btn primary big" id="soloBtn" type="button">⚔️ 혼자 하기</button>
               <button class="btn wide hidden" id="resumeBtn" type="button"><span>📜 이어하기</span><small id="resumeNote"></small></button>
               <button class="btn wide" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small id="pvpNote">친구와 한 판</small></button>
@@ -125,14 +126,15 @@
       </section>
 
       <section id="battle" class="hidden">
-        <canvas id="btlCv" aria-label="시아대전 전투 — 1 2 3 병종, → 전진 · 돌진 · 발사, ← 뒤로, ↑ ↓ 포 각도, R 후퇴"></canvas>
+        <canvas id="btlCv" aria-label="시아대전 전투 — 1 2 3 병종, → 전진 · 돌진 · 발사, ← 뒤로, ↑ ↓ 포 각도, R 후퇴, T 자동"></canvas>
         <div class="bhud">
           <div class="force s-me" id="bMe"></div>
-          <div class="bmid"><span id="bTerrain"></span><b id="bTime">2:30</b></div>
+          <div class="bmid"><span id="bTerrain"></span><b id="bTime">2:30</b><small id="bFort" class="hidden"></small></div>
           <div class="force s-foe" id="bFoe"></div>
           <button class="iconbtn" id="bPause" type="button" aria-label="멈춤">⏸</button>
         </div>
         <button class="btn retreat" id="bRetreat" type="button">🏳️ 후퇴</button>
+        <button class="autobtn on" id="bAuto" type="button" aria-pressed="true">🤖 자동 <b>켜짐</b></button>
         <div class="units">
           <button class="ubtn" id="bInf" type="button">🔫<span>보병</span><b id="bInfN">0</b></button>
           <button class="ubtn" id="bCav" type="button">🐎<span>기병</span><b id="bCavN">0</b></button>
@@ -143,8 +145,8 @@
           <div class="angle only-art"><button class="cbtn sm" id="bUp" type="button" aria-label="포 각도 올리기">▲</button><b id="bAng">45°</b><button class="cbtn sm" id="bDown" type="button" aria-label="포 각도 내리기">▼</button></div>
           <button class="cbtn go" id="bGo" type="button">전진 ▶</button>
         </div>
-        <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 각도 · R 후퇴</div>
-        <div class="watchnote">🎲 자동 전투 — 지켜보는 중</div>
+        <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 각도 · R 후퇴 · T 자동</div>
+        <div class="autonote">🤖 자동으로 싸우는 중 · 버튼을 누르면 직접 조종</div>
         <div class="banner" id="bBanner"></div>
       </section>
 

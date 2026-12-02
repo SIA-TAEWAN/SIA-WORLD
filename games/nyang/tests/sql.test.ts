@@ -138,8 +138,7 @@ describe('SIA WORLD 연결', () => {
     expect(shared('ranking-dialog.js')).toContain("supabase.from('nyang_ranking')");
     expect(shared('audio/bgm/README.md')).toMatch(/\| nyang \| 시아집사 \|[^\n]*instrumental[^\n]*instrumental \|/);
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-    expect(deploy).toContain('working-directory: games/nyang');
-    expect(deploy).toContain('games/nyang/package-lock.json');
+    // 테스트 · 빌드는 deploy.yml matrix 가 games/*/package.json 을 저절로 찾는다 (scripts/check-shared.sh 가 확인)
     // 사이트로 복사는 scripts/assemble-site.sh 가 games/*/dist 를 찾아서 한다 → 화면 스모크 테스트 목록에 있는지 본다
     expect(readFileSync(new URL('../../../e2e/tests/games.ts', import.meta.url), 'utf8')).toContain("dir: 'nyang'");
     // 137: 동작은 Edge Function nyang-action (규칙 한 벌) — 배포 단계에 있고, 읽기 · 저장 SQL 은 service_role 만

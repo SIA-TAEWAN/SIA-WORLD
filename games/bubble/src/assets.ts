@@ -1,12 +1,14 @@
 /**
  * 시아보글 그림 — 모든 그림은 이 파일에서 이름(텍스처 키)으로 부른다.
  *
- *  - 캐릭터: 시아열두길 대원 시트 games/twelve/public/art/hero-<id>.png (13종, 고양이 포함)
- *    가로 5칸(서기 · 걷기 A · 걷기 B · 공격 · 구르기) × 세로 3줄(앞 · 옆(오른쪽) · 뒤), 칸 192. 옆 줄(5~9)을 쓴다.
- *  - 요괴 8종 + 저승사자 · 대장 12종: 시아열두길(= 시아카드배틀과 같은 그림) public/art 의 e-* · b-* 그림
- *  둘 다 복사하지 않고 빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일). 실행 중 ../twelve/art/ 주소는 PR 검사에서 404.
- *  그림을 못 불러오면 코드로 그린 대체 그림 (makeFallbacks).
- *  - 거품 · 발판 · 간식 · 아이템 · 적 탄은 코드로 그린다 (makeCodeTextures, drawBoard).
+ *  - 캐릭터: 공용 옆모습 동작 시트 shared/images/side/<id>.png (13종, 고양이 포함, 오른쪽을 봄) — 실행 중 ../../shared/ 에서 부른다.
+ *    칸 192, 가로 5 × 세로 2: 서기 · 달리기 1~4 / 뛰어오르기 · 떨어지기 · 맞음 · 공격(빈손) · 매달리기. 땅 칸은 발끝 y=186.
+ *  - 지역 배경 12장: 공용 shared/images/regions/<bg>.webp (1920×960) — 지역마다 그때 불러온다 (loadRegionBg).
+ *  - 간식 8 · 아이템 6: 이 게임 전용 public/art/*.png (SpriteCook, 96px) → ITEM_ART.
+ *  - 요괴 8종 + 저승사자 · 대장 12종: 시아열두길(= 시아카드배틀과 같은 그림) public/art 의 e-* · b-* 그림.
+ *    복사하지 않고 빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일). 실행 중 ../twelve/art/ 주소는 PR 검사에서 404.
+ *  그림을 못 불러오면 코드로 그린 대체 그림 (makeFallbacks · makeCodeTextures).
+ *  - 거품 · 발판 · 적 탄 · 작은 조각은 코드로 그린다 (makeCodeTextures, drawBoard).
  */
 import Phaser from 'phaser';
 import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } from './rules.ts';
@@ -20,12 +22,17 @@ export const TILE_PX = 20;
 export const BOARD_W = COLS * TILE_PX;
 export const BOARD_H = ROWS * TILE_PX;
 export const HERO_FRAME = 192;
-/** 옆 줄 칸 번호: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 */
-export const SIDE = { stand: 5, walkA: 6, walkB: 7, attack: 8, roll: 9 } as const;
-/** 앞 줄 서기 (정보판 얼굴) */
-export const FRONT = 0;
+/** 옆모습 시트 칸 번호 (shared/images/side, 5 × 2) */
+export const SIDE = { idle: 0, run1: 1, run2: 2, run3: 3, run4: 4, jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8, hang: 9 } as const;
+/** 달리기 한 바퀴: 내딛기 → 웅크리기 → 뜨기 → 반대 발 내딛기 → 웅크리기 → 뜨기 (run4 웅크리기를 발 디딘 뒤에 넣어 통통 튄다) */
+export const RUN_CYCLE: readonly number[] = [SIDE.run1, SIDE.run4, SIDE.run2, SIDE.run3, SIDE.run4, SIDE.run2];
+/** 그릴 때 기준점 y (칸 안 비율): 발끝 186 보다 조금 위 → 발이 발판 윗면에 살짝 묻힌다 */
+export const HERO_ORIGIN_Y = 178 / HERO_FRAME;
 
-const HEROES = import.meta.glob('../../twelve/public/art/hero-*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** SIA WORLD 최상위 (games/bubble/ 에서 두 단계 위) — 공용 그림은 복사하지 않고 실행 중에 부른다 */
+const worldRoot = () => new URL('../../', document.baseURI);
+const sharedImg = (path: string) => new URL(`shared/images/${path}`, worldRoot()).href;
+export const heroUrl = (id: string) => sharedImg(`side/${id}.png`);
 const MONSTERS = import.meta.glob(
   [
     '../../twelve/public/art/e-wisp.png', '../../twelve/public/art/e-acorn.png', '../../twelve/public/art/e-spirit.png', '../../twelve/public/art/e-toad.png',
@@ -37,7 +44,6 @@ const MONSTERS = import.meta.glob(
 const art = (name: string) => MONSTERS[`../../twelve/public/art/${name}.png`] ?? null;
 
 export const CHAR_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig', 'cat'] as const;
-export const heroUrl = (id: string) => HEROES[`../../twelve/public/art/hero-${id}.png`] ?? null;
 
 /** 캐릭터 이름 (shared/zodiac.js nick · 띠) */
 export const CHAR_INFO: Record<string, { nick: string; name: string; emoji: string; color: number }> = {
@@ -73,24 +79,54 @@ export const ENEMY_ART: Record<EnemyType, { art: string; name: string; color: nu
 export const enemyKey = (t: EnemyType) => `mon-${t}`;
 
 /** 지역 1~12: 이름 · 대장 · 발판 색 (DESIGN.md 의 색 값 안에서) */
-export interface RegionLook { name: string; boss: string; bossArt: string; tile: number; top: number; edge: number; glow: number }
+export interface RegionLook { name: string; boss: string; bossArt: string; bg: string; tile: number; top: number; edge: number; glow: number }
 export const REGIONS: RegionLook[] = [
-  { name: '곳간', boss: '큰 도깨비불', bossArt: 'b-bigDokkaebi', tile: 0xc98f58, top: 0xe2b07a, edge: 0x8a5a3a, glow: 0xffd34d },
-  { name: '외양간', boss: '바위 거인', bossArt: 'b-bulgasal', tile: 0xd9a05b, top: 0xf1dfb6, edge: 0x9a6a3a, glow: 0xffe066 },
-  { name: '대나무숲', boss: '구미호', bossArt: 'b-gumiho', tile: 0x4cb86a, top: 0x8fcc9b, edge: 0x2f7a44, glow: 0x7cc08a },
-  { name: '달나라', boss: '방아 요괴', bossArt: 'b-dueoksini', tile: 0xc9d1dd, top: 0xffffff, edge: 0x8a96a8, glow: 0xfff4c2 },
-  { name: '용궁', boss: '이무기', bossArt: 'b-imugi', tile: 0x6cc6b5, top: 0xa9ddc6, edge: 0x3a8a7a, glow: 0x8fd3f5 },
-  { name: '동굴', boss: '불뱀', bossArt: 'b-gangcheori', tile: 0x8a6a4a, top: 0xb59a7a, edge: 0x5a4030, glow: 0xf9a873 },
-  { name: '초원', boss: '바람 요괴', bossArt: 'b-centipede', tile: 0x7cc08a, top: 0xc4e8a0, edge: 0x4a8a5a, glow: 0xa9ddc6 },
-  { name: '구름 목장', boss: '구름 요괴', bossArt: 'b-jangsanbeom', tile: 0x9fd6ff, top: 0xffffff, edge: 0x4aa8ff, glow: 0xffffff },
-  { name: '산속 사원', boss: '손오공 요괴', bossArt: 'b-guardCaptain', tile: 0xe86a5a, top: 0xf7c1a8, edge: 0x9a3a2a, glow: 0xffd34d },
-  { name: '장터 지붕', boss: '번개 닭 요괴', bossArt: 'b-yagwanggwi', tile: 0x4b7fb4, top: 0x7fb8e8, edge: 0x2a4f7a, glow: 0xffe066 },
-  { name: '밤 골목', boss: '그림자 요괴', bossArt: 'b-final', tile: 0x6b5fa5, top: 0x9a8fd0, edge: 0x3a3068, glow: 0xb388ff },
-  { name: '요괴 궁궐', boss: '요괴 왕', bossArt: 'b-yeomra', tile: 0xff4d6d, top: 0xffd34d, edge: 0x9a2040, glow: 0xff9ad5 },
+  { name: '곳간', boss: '큰 도깨비불', bossArt: 'b-bigDokkaebi', bg: 'b01', tile: 0xc98f58, top: 0xe2b07a, edge: 0x8a5a3a, glow: 0xffd34d },
+  { name: '외양간', boss: '바위 거인', bossArt: 'b-bulgasal', bg: 'b02', tile: 0xd9a05b, top: 0xf1dfb6, edge: 0x9a6a3a, glow: 0xffe066 },
+  { name: '대나무숲', boss: '구미호', bossArt: 'b-gumiho', bg: 'r03', tile: 0x4cb86a, top: 0x8fcc9b, edge: 0x2f7a44, glow: 0x7cc08a },
+  { name: '달나라', boss: '방아 요괴', bossArt: 'b-dueoksini', bg: 'r04', tile: 0xc9d1dd, top: 0xffffff, edge: 0x8a96a8, glow: 0xfff4c2 },
+  { name: '용궁', boss: '이무기', bossArt: 'b-imugi', bg: 'b05', tile: 0x6cc6b5, top: 0xa9ddc6, edge: 0x3a8a7a, glow: 0x8fd3f5 },
+  { name: '동굴', boss: '불뱀', bossArt: 'b-gangcheori', bg: 'b06', tile: 0x8a6a4a, top: 0xb59a7a, edge: 0x5a4030, glow: 0xf9a873 },
+  { name: '초원', boss: '바람 요괴', bossArt: 'b-centipede', bg: 'r07', tile: 0x7cc08a, top: 0xc4e8a0, edge: 0x4a8a5a, glow: 0xa9ddc6 },
+  { name: '구름 목장', boss: '구름 요괴', bossArt: 'b-jangsanbeom', bg: 'r08', tile: 0x9fd6ff, top: 0xffffff, edge: 0x4aa8ff, glow: 0xffffff },
+  { name: '산속 사원', boss: '손오공 요괴', bossArt: 'b-guardCaptain', bg: 'r09', tile: 0xe86a5a, top: 0xf7c1a8, edge: 0x9a3a2a, glow: 0xffd34d },
+  { name: '장터 지붕', boss: '번개 닭 요괴', bossArt: 'b-yagwanggwi', bg: 'r10', tile: 0x4b7fb4, top: 0x7fb8e8, edge: 0x2a4f7a, glow: 0xffe066 },
+  { name: '밤 골목', boss: '그림자 요괴', bossArt: 'b-final', bg: 'r11', tile: 0x6b5fa5, top: 0x9a8fd0, edge: 0x3a3068, glow: 0xb388ff },
+  { name: '요괴 궁궐', boss: '요괴 왕', bossArt: 'b-yeomra', bg: 'b12', tile: 0xff4d6d, top: 0xffd34d, edge: 0x9a2040, glow: 0xff9ad5 },
 ];
 export const bossKey = (region: number) => `boss-${region}`;
+/** 지역 배경 텍스처 키 · 주소 (shared/images/regions/<bg>.webp, 1920 × 960, 아래 1/5 쯤은 민무늬 땅) */
+export const bgKey = (region: number) => `bg-${region}`;
+const bgUrl = (region: number) => sharedImg(`regions/${REGIONS[region - 1].bg}.webp`);
+
+/**
+ * 지역 배경을 불러온다 (이미 있으면 바로). 다 되면 done(true), 못 불러오면 done(false) — 그때는 코드 바탕 그대로.
+ * GPU 메모리를 아끼려고 1지역(타이틀) · region · keep 말고는 지운다 (1920 × 960 한 장 ≈ 7MB).
+ */
+export function loadRegionBg(scene: Phaser.Scene, region: number, done: (ok: boolean) => void, keep: number[] = []) {
+  const want = new Set([1, region, ...keep]);
+  for (let r = 1; r <= REGIONS.length; r++) if (!want.has(r) && scene.textures.exists(bgKey(r))) scene.textures.remove(bgKey(r));
+  const key = bgKey(region);
+  if (scene.textures.exists(key)) { done(true); return; }
+  const load = scene.load;
+  const off = () => { load.off(`filecomplete-image-${key}`, ok); load.off('loaderror', bad); };
+  const ok = () => { off(); done(scene.textures.exists(key)); };
+  const bad = (f: Phaser.Loader.File) => { if (f.key === key) { off(); done(false); } };
+  load.once(`filecomplete-image-${key}`, ok);
+  load.on('loaderror', bad);
+  load.image(key, bgUrl(region));
+  if (!load.isLoading()) load.start();
+}
+
+/** 배경을 화면(w × h)에 꽉 차게 (남는 쪽은 가운데 기준으로 잘림) */
+export function coverBg(img: Phaser.GameObjects.Image, w: number, h: number) {
+  const k = Math.max(w / img.width, h / img.height);
+  return img.setOrigin(0.5).setPosition(w / 2, h / 2).setScale(k);
+}
 /** 판 바탕 (시아팡팡 판 색 = theme.js PANG.board) */
 export const BOARD_BG = 0x2b2350;
+/** 지역 배경 위에 판 바탕을 덮는 진하기 */
+const BOARD_DIM = 0.62;
 
 /** 간식 8단계 (값이 클수록 큰 간식): 이름 · 색 */
 export const FOODS = [
@@ -109,13 +145,29 @@ export const foodKey = (value: number) => {
   return `food-${i}`;
 };
 export const itemKey = (k: ItemKind, value: number) => (k === 'food' ? foodKey(value) : `item-${k}`);
+/** 간식 · 아이템 그림 (public/art, SpriteCook 96px): 텍스처 키 → 파일. 못 불러오면 makeCodeTextures 가 코드 그림으로 채운다 */
+export const ITEM_ART: Record<string, string> = {
+  'food-0': 'food-apple',
+  'food-1': 'food-persimmon',
+  'food-2': 'food-chamoe',
+  'food-3': 'food-peach',
+  'food-4': 'food-watermelon',
+  'food-5': 'food-grape',
+  'food-6': 'food-pouch',
+  'food-7': 'food-treasure',
+  'item-shoes': 'item-shoes',
+  'item-candyRange': 'item-candy-blue',
+  'item-candySpeed': 'item-candy-yellow',
+  'item-candyRate': 'item-candy-red',
+  'item-umbrella': 'item-umbrella',
+  'item-clock': 'item-clock',
+};
 
 /** 불러올 그림 (Boot 에서) */
 export function queueArt(load: Phaser.Loader.LoaderPlugin) {
-  for (const id of CHAR_IDS) {
-    const u = heroUrl(id);
-    if (u) load.spritesheet(`hero-${id}`, u, { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
-  }
+  for (const id of CHAR_IDS) load.spritesheet(`hero-${id}`, heroUrl(id), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
+  for (const [key, file] of Object.entries(ITEM_ART)) load.image(key, `art/${file}.png`);
+  load.image(bgKey(1), bgUrl(1)); // 타이틀 배경 · 1지역
   for (const [t, v] of Object.entries(ENEMY_ART)) {
     const u = art(v.art);
     if (u) load.image(enemyKey(t as EnemyType), u);
@@ -144,11 +196,11 @@ export function makeFallbacks(scene: Phaser.Scene) {
     const key = `hero-${id}`;
     if (scene.textures.exists(key)) continue;
     const info = CHAR_INFO[id];
-    const t = scene.textures.createCanvas(key, HERO_FRAME * 5, HERO_FRAME * 3);
+    const t = scene.textures.createCanvas(key, HERO_FRAME * 5, HERO_FRAME * 2);
     if (!t) continue;
     const x = t.getContext();
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
-      const cx = c * HERO_FRAME + 96, cy = r * HERO_FRAME + 110;
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) {
+      const cx = c * HERO_FRAME + 96, cy = r * HERO_FRAME + 116;
       x.fillStyle = hex(info.color); x.strokeStyle = INK; x.lineWidth = 8;
       x.beginPath(); x.arc(cx, cy, 64, 0, Math.PI * 2); x.fill(); x.stroke();
       x.font = '72px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -218,8 +270,9 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     }),
   );
 
-  // 간식: 동그란 과일 + 잎 / 떡 / 복주머니
-  FOODS.forEach((f, i) =>
+  // 간식 · 아이템: 그림(ITEM_ART)을 못 불러온 것만 코드로 — 동그란 과일 + 잎 / 떡 / 복주머니
+  const loaded = (key: string) => scene.textures.exists(key);
+  FOODS.forEach((f, i) => !loaded(`food-${i}`) &&
     canvasTex(scene, `food-${i}`, 48, 48, (x) => {
       x.strokeStyle = INK; x.lineWidth = 3;
       if (i === 6 || i === 7) {
@@ -250,12 +303,12 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     }),
   );
 
-  canvasTex(scene, 'item-shoes', 48, 48, (x) => {
+  if (!loaded('item-shoes')) canvasTex(scene, 'item-shoes', 48, 48, (x) => {
     x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.moveTo(14, 10); x.lineTo(26, 10); x.lineTo(26, 28); x.lineTo(40, 32); x.quadraticCurveTo(44, 40, 38, 40); x.lineTo(10, 40); x.closePath(); x.fill(); x.stroke();
     x.fillStyle = '#fff'; x.fillRect(10, 36, 30, 4);
   });
-  const candy = (key: string, color: number) =>
+  const candy = (key: string, color: number) => !loaded(key) &&
     canvasTex(scene, key, 48, 48, (x) => {
       x.fillStyle = hex(color); x.strokeStyle = INK; x.lineWidth = 3;
       for (const s of [-1, 1]) { x.beginPath(); x.moveTo(24 + s * 10, 24); x.lineTo(24 + s * 22, 14); x.lineTo(24 + s * 22, 34); x.closePath(); x.fill(); x.stroke(); }
@@ -265,12 +318,12 @@ export function makeCodeTextures(scene: Phaser.Scene) {
   candy('item-candyRange', 0x3d8bff);
   candy('item-candySpeed', 0xffd34d);
   candy('item-candyRate', 0xff4d6d);
-  canvasTex(scene, 'item-umbrella', 48, 48, (x) => {
+  if (!loaded('item-umbrella')) canvasTex(scene, 'item-umbrella', 48, 48, (x) => {
     x.fillStyle = '#b388ff'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.arc(24, 24, 18, Math.PI, 0); x.closePath(); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(24, 24); x.lineTo(24, 40); x.quadraticCurveTo(24, 44, 18, 42); x.stroke();
   });
-  canvasTex(scene, 'item-clock', 48, 48, (x) => {
+  if (!loaded('item-clock')) canvasTex(scene, 'item-clock', 48, 48, (x) => {
     x.fillStyle = '#fff8e8'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.arc(24, 26, 16, 0, Math.PI * 2); x.fill(); x.stroke();
     x.fillStyle = '#ffd34d'; x.beginPath(); x.arc(13, 11, 5, 0, Math.PI * 2); x.arc(35, 11, 5, 0, Math.PI * 2); x.fill(); x.stroke();
@@ -378,7 +431,7 @@ export function makeCodeTextures(scene: Phaser.Scene) {
 }
 
 /** 라운드 판 그림 (바탕 + 발판). 같은 캔버스 텍스처 'board' 에 다시 그린다 */
-export function drawBoard(scene: Phaser.Scene, def: RoundDef) {
+export function drawBoard(scene: Phaser.Scene, def: RoundDef, overBg = false) {
   const look = REGIONS[def.region - 1];
   const key = 'board';
   let t = scene.textures.exists(key) ? (scene.textures.get(key) as Phaser.Textures.CanvasTexture) : null;
@@ -388,8 +441,8 @@ export function drawBoard(scene: Phaser.Scene, def: RoundDef) {
   x.setTransform(RES, 0, 0, RES, 0, 0);
   const P = TILE_PX;
   x.clearRect(0, 0, BOARD_W, BOARD_H);
-  // 바탕: 밤하늘 + 지역 빛이 아래에서 은은하게
-  x.fillStyle = hex(BOARD_BG);
+  // 바탕: 밤하늘 + 지역 빛이 아래에서 은은하게. 지역 배경 위(overBg)면 반투명으로 덮어 배경이 비치되 거품 · 요괴가 잘 보이게
+  x.fillStyle = hex(BOARD_BG, overBg ? BOARD_DIM : 1);
   x.fillRect(0, 0, BOARD_W, BOARD_H);
   const g = x.createLinearGradient(0, 0, 0, BOARD_H);
   g.addColorStop(0, hex(look.glow, 0));
@@ -400,7 +453,7 @@ export function drawBoard(scene: Phaser.Scene, def: RoundDef) {
   let seed = def.n * 9301 + 49297;
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   x.fillStyle = 'rgba(255,255,255,.35)';
-  for (let i = 0; i < 40; i++) { x.beginPath(); x.arc(rnd() * BOARD_W, rnd() * BOARD_H * 0.8, 0.6 + rnd() * 1.4, 0, Math.PI * 2); x.fill(); }
+  for (let i = 0; i < (overBg ? 0 : 40); i++) { x.beginPath(); x.arc(rnd() * BOARD_W, rnd() * BOARD_H * 0.8, 0.6 + rnd() * 1.4, 0, Math.PI * 2); x.fill(); }
   // 발판: 칸마다 둥근 블록 + 윗면 밝게 + 아래 그림자
   const solid = (r: number, c: number) => r >= 0 && r < ROWS && c >= 0 && c < COLS && def.rows[r][c] === '#';
   for (let r = 0; r < ROWS; r++) {

@@ -1,13 +1,16 @@
 /**
- * 메뉴 뒤 배경 (타이틀 · 캐릭터 고르기 · 결과): 밤하늘 판 위로 거품이 떠오르고, 바닥 발판 위에서 친구들이 걸으며 거품을 쏜다.
+ * 메뉴 뒤 배경 (타이틀 · 캐릭터 고르기 · 결과): 1지역(곳간) 배경 위로 거품이 떠오르고, 바닥에서 친구들이 달린다.
+ * 배경을 못 불러오면 밤하늘 + 코드 발판.
  * 글자 · 버튼은 HTML (shared/brand.js 가 게임 이름을 바꿀 수 있게) — 이 장면은 그림만.
  */
 import Phaser from 'phaser';
-import { BOARD_BG, CHAR_IDS, ENEMY_ART, REGIONS, SIDE, enemyKey } from '../assets.ts';
+import { BOARD_BG, CHAR_IDS, ENEMY_ART, HERO_ORIGIN_Y, REGIONS, RUN_CYCLE, SIDE, bgKey, coverBg, enemyKey } from '../assets.ts';
 import type { EnemyType } from '../rules.ts';
 import { hiDpi } from '../ui/dpr.ts';
 
 const W = 960, H = 540;
+/** 친구들이 달리는 바닥 높이: 배경이 있으면 배경의 땅 띠, 없으면 코드 발판 위 */
+const GROUND_BG = H - 34, GROUND_CODE = H - 40;
 
 interface Walker { sp: Phaser.GameObjects.Sprite; dir: number; speed: number; t: number }
 
@@ -17,6 +20,7 @@ export class TitleScene extends Phaser.Scene {
   private t = 0;
   /** 고른 캐릭터 (캐릭터 고르기 화면에서 맨 앞 친구를 바꾼다) */
   private lead = 'rat';
+  private ground = GROUND_CODE;
 
   constructor() { super('title'); }
 
@@ -24,22 +28,28 @@ export class TitleScene extends Phaser.Scene {
     hiDpi(this);
     this.walkers = [];
     this.bubbles = [];
-    const g = this.add.graphics();
-    g.fillGradientStyle(BOARD_BG, BOARD_BG, 0x4a3f7a, 0x4a3f7a, 1);
-    g.fillRect(0, 0, W, H);
-    // 별
-    g.fillStyle(0xffffff, 0.35);
-    for (let i = 0; i < 70; i++) g.fillCircle(Phaser.Math.Between(0, W), Phaser.Math.Between(0, H * 0.75), Phaser.Math.FloatBetween(0.6, 2));
-    // 바닥 발판
-    const look = REGIONS[0];
-    for (let x = 0; x < W; x += 20) {
-      g.fillStyle(look.edge, 1); g.fillRect(x, H - 40, 20, 40);
-      g.fillStyle(look.tile, 1); g.fillRoundedRect(x + 1, H - 39, 18, 37, 4);
-      g.fillStyle(look.top, 1); g.fillRect(x + 1, H - 39, 18, 5);
+    const hasBg = this.textures.exists(bgKey(1));
+    this.ground = hasBg ? GROUND_BG : GROUND_CODE;
+    if (hasBg) {
+      coverBg(this.add.image(0, 0, bgKey(1)), W, H);
+    } else {
+      const g = this.add.graphics();
+      g.fillGradientStyle(BOARD_BG, BOARD_BG, 0x4a3f7a, 0x4a3f7a, 1);
+      g.fillRect(0, 0, W, H);
+      // 별
+      g.fillStyle(0xffffff, 0.35);
+      for (let i = 0; i < 70; i++) g.fillCircle(Phaser.Math.Between(0, W), Phaser.Math.Between(0, H * 0.75), Phaser.Math.FloatBetween(0.6, 2));
+      // 바닥 발판
+      const look = REGIONS[0];
+      for (let x = 0; x < W; x += 20) {
+        g.fillStyle(look.edge, 1); g.fillRect(x, H - 40, 20, 40);
+        g.fillStyle(look.tile, 1); g.fillRoundedRect(x + 1, H - 39, 18, 37, 4);
+        g.fillStyle(look.top, 1); g.fillRect(x + 1, H - 39, 18, 5);
+      }
     }
     const picks = ['rat', 'tiger', 'rabbit', 'pig', 'dragon'];
     picks.forEach((id, i) => {
-      const sp = this.add.sprite(120 + i * 180, H - 40, `hero-${id}`, SIDE.stand).setOrigin(0.5, 0.86).setScale(0.36);
+      const sp = this.add.sprite(120 + i * 180, this.ground, `hero-${id}`, SIDE.idle).setOrigin(0.5, HERO_ORIGIN_Y).setScale(0.4);
       this.walkers.push({ sp, dir: i % 2 ? -1 : 1, speed: 0.5 + (i % 3) * 0.2, t: i * 37 });
     });
     this.time.addEvent({ delay: 650, loop: true, callback: () => this.spawnBubble() });
@@ -52,7 +62,7 @@ export class TitleScene extends Phaser.Scene {
   private setLead(id: string) {
     this.lead = id;
     const w = this.walkers[0];
-    if (w && this.textures.exists(`hero-${id}`)) w.sp.setTexture(`hero-${id}`, SIDE.stand);
+    if (w && this.textures.exists(`hero-${id}`)) w.sp.setTexture(`hero-${id}`, SIDE.idle);
   }
 
   private spawnBubble(y = H + 30) {
@@ -82,8 +92,7 @@ export class TitleScene extends Phaser.Scene {
       if (w.sp.x < 40) w.dir = 1;
       if (w.sp.x > W - 40) w.dir = -1;
       w.sp.setFlipX(w.dir < 0);
-      w.sp.setFrame((Math.floor(w.t / 9) & 1) ? SIDE.walkA : SIDE.walkB);
-      w.sp.y = H - 40 - Math.abs(Math.sin(w.t / 9 * Math.PI)) * 3;
+      w.sp.setFrame(RUN_CYCLE[Math.floor(w.t / 6) % RUN_CYCLE.length]);
     }
     this.bubbles = this.bubbles.filter((c) => {
       c.y -= (c.getData('vy') as number) * k;

@@ -5,7 +5,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * 시아대전 1:1 대전: 같은 브라우저의 두 탭(테스트 모드 ?local=1 = BroadcastChannel 방)으로
- * 방 만들기 → 방 목록에서 들어가기 → 진영 고르기 · 준비 → 지도 → 턴 끝이 두 화면에 똑같이 → 항복 → 두 화면 모두 결과.
+ * 방 만들기 → 방 목록에서 들어가기 → 진영 고르기 · 준비 → 지도 → 턴 끝이 두 화면에 똑같이 →
+ * 한 탭 새로고침 → 대전으로 돌아와 같은 지도 상태 → 턴 끝 → 항복 → 두 화면 모두 결과.
  */
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : path.join(REPO, '_site');
@@ -64,6 +65,22 @@ test('대전 1:1 — 두 탭이 방에서 만나 같은 판을 한다', async ({
   await expect.poll(() => acts(a), { timeout: 10_000 }).toBe(1);
   await expect.poll(() => acts(b), { timeout: 10_000 }).toBe(1);
   expect(await state(a)).toBe(await state(b));
+
+  // B 새로고침 → 같은 방 링크로 다시 열려 대전으로 돌아온다 (상대에게 기록을 받아 같은 지도 상태)
+  await b.reload();
+  await expect(b.locator('#map')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => acts(b), { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await state(a)) === (await state(b)), { timeout: 10_000 }).toBe(true);
+  // A 는 상대가 돌아왔으니 끊김 시계가 없다
+  await expect(a.locator('#mClock')).not.toContainText('상대', { timeout: 10_000 });
+  // 돌아온 B 의 차례면 B 가, 아니면 A 가 턴 끝 → 두 화면 모두 한 걸음 더
+  const second = (await myTurn(b)) ? b : a;
+  await second.waitForTimeout(800);
+  await second.click('#endBtn');
+  await expect.poll(() => acts(a), { timeout: 10_000 }).toBe(2);
+  await expect.poll(() => acts(b), { timeout: 10_000 }).toBe(2);
+  expect(await state(a)).toBe(await state(b));
+  await b.screenshot({ path: test.info().outputPath('rejoined-map.png') });
 
   // B(손님) 항복 → 두 화면 모두 결과
   await b.click('#mMenu');

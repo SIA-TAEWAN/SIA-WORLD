@@ -1,0 +1,182 @@
+{
+  "purpose": "산책·보글·대전 공용 옆모습 배경 (최종 그림, 게임 코드에는 아직 안 넣음)",
+  "date": "2026-12-02",
+  "model": "gpt-image-2.5-flare",
+  "quality": "medium",
+  "resolution": "2K 16:9 (2048x1152)",
+  "style_reference": "554f89f0-9b5c-41a1-b4b4-e5c6ce3674a5 (shared-preview bg-r01). 참고 그림 1장당 +8 크레딧이라 밤·실내 그림은 글만으로 만듦",
+  "output": "shared/images/regions/<name>.webp 1920x960, WebP q82",
+  "process": "tools/build.py — 위 64px·아래 128px 잘라 960 높이. r*·w-river: 오른쪽 끝 128px 를 왼쪽 끝에 겹쳐 최소 오차 이음선으로 섞어 좌우가 이어짐(1920). b*: 1920x900 으로 줄이고 아래 맨 바닥 60px 를 늘림(반복 없음)",
+  "ground": "아래 약 20~24% 는 맨 바닥 색 띠 (게임이 땅을 그림)",
+  "prompts": "tools/prompts.json",
+  "credits": {
+    "spent": 340,
+    "jobs": 18,
+    "balance_after": 3608,
+    "note": "잔액은 다른 에이전트 사용분 포함"
+  },
+  "assets": [
+    {
+      "asset_id": "108b0d5c-82cd-4a8c-a5f0-0f4256e266e3",
+      "sha12": "f8e96394e0e4",
+      "label": "r01 들판 마을 → raw/r01-raw.png → shared/images/regions/r01.webp",
+      "credits": 22,
+      "how": "edit(554f89f0): 장승 글자 무늬 지움",
+      "webp_kb": 128,
+      "loop": true
+    },
+    {
+      "asset_id": "639b3e3c-19ce-425f-b6f6-fbcd5837a1db",
+      "sha12": "cedbd1148f2f",
+      "label": "r02 논밭 → raw/r02-raw.png → shared/images/regions/r02.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 135,
+      "loop": true
+    },
+    {
+      "asset_id": "a6239c56-51bb-4180-875a-acb401788c97",
+      "sha12": "fdd8c48ee9d3",
+      "label": "r03 대나무숲 → raw/r03-raw.png → shared/images/regions/r03.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 170,
+      "loop": true
+    },
+    {
+      "asset_id": "88a58d24-57b0-4a87-b3dd-027f2c7c05f1",
+      "sha12": "91dc9dc0ed15",
+      "label": "r04 달빛 언덕 (보글 달나라) → raw/r04-raw.png → shared/images/regions/r04.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 92,
+      "loop": true
+    },
+    {
+      "asset_id": "2005fd68-1ff1-4b26-b60f-cf7ac228d082",
+      "sha12": "b529c2516b1e",
+      "label": "r05 연못 정원 → raw/r05-raw.png → shared/images/regions/r05.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 160,
+      "loop": true
+    },
+    {
+      "asset_id": "e5f269e7-7cc2-4bfe-9ac8-7dd56f2a17ca",
+      "sha12": "a56406865d91",
+      "label": "r06 바위 계곡 → raw/r06-raw.png → shared/images/regions/r06.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 138,
+      "loop": true
+    },
+    {
+      "asset_id": "a5f5566f-1411-48ef-9f79-3050fbdbd4e9",
+      "sha12": "35893886c108",
+      "label": "r07 넓은 초원 → raw/r07-raw.png → shared/images/regions/r07.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 94,
+      "loop": true
+    },
+    {
+      "asset_id": "121ba7f5-1f3c-49ce-a596-f76f00dd63b1",
+      "sha12": "ba666aa32ff2",
+      "label": "r08 구름 목장 → raw/r08-raw.png → shared/images/regions/r08.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 86,
+      "loop": true
+    },
+    {
+      "asset_id": "4c7f8ac2-0b58-4812-b8b8-150d78c55d9b",
+      "sha12": "97f86bab6ec7",
+      "label": "r09 산속 사원 → raw/r09-raw.png → shared/images/regions/r09.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 176,
+      "loop": true
+    },
+    {
+      "asset_id": "991d8259-2dc7-4bfb-9e5f-091e64355840",
+      "sha12": "8736f82a8a32",
+      "label": "r10 장터 지붕 → raw/r10-raw.png → shared/images/regions/r10.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 150,
+      "loop": true
+    },
+    {
+      "asset_id": "28d8e809-9e8e-400c-a3a4-800bbe4e3cd9",
+      "sha12": "35fa82241d4e",
+      "label": "r11 밤 골목 (산책 밤의 공원) → raw/r11-raw.png → shared/images/regions/r11.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 125,
+      "loop": true
+    },
+    {
+      "asset_id": "afc65992-202b-43d1-b9ed-a7a0988c1113",
+      "sha12": "273bdced6d55",
+      "label": "r12 축제 광장 → raw/r12-raw.png → shared/images/regions/r12.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 159,
+      "loop": true
+    },
+    {
+      "asset_id": "fb99e805-3c52-4b92-a08a-1de9d3c8e77f",
+      "sha12": "348eab62fd22",
+      "label": "w-river 대전 강 전장 → raw/w-river-raw.png → shared/images/regions/w-river.webp",
+      "credits": 22,
+      "how": "style",
+      "webp_kb": 84,
+      "loop": true
+    },
+    {
+      "asset_id": "49b82bfb-f2ef-4b2c-bcff-753203fc2804",
+      "sha12": "5b294214cd11",
+      "label": "b01 보글 곳간 → raw/b01-raw.png → shared/images/regions/b01.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 63,
+      "loop": false
+    },
+    {
+      "asset_id": "e10c4a25-2244-46ee-b8e1-a53421a2bf4f",
+      "sha12": "73bedc394eb9",
+      "label": "b02 보글 외양간 → raw/b02-raw.png → shared/images/regions/b02.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 80,
+      "loop": false
+    },
+    {
+      "asset_id": "252593e1-41c0-4133-a999-02149c1729ae",
+      "sha12": "9a241c21ce30",
+      "label": "b05 보글 용궁 → raw/b05-raw.png → shared/images/regions/b05.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 88,
+      "loop": false
+    },
+    {
+      "asset_id": "8f56f8fa-ed13-41c1-83fe-c4f295291efd",
+      "sha12": "7d00d7256448",
+      "label": "b06 보글 동굴 → raw/b06-raw.png → shared/images/regions/b06.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 45,
+      "loop": false
+    },
+    {
+      "asset_id": "8a5e5e2d-6799-475e-bbe2-704a13a689ee",
+      "sha12": "d2dae597c62e",
+      "label": "b12 보글 요괴 궁궐 → raw/b12-raw.png → shared/images/regions/b12.webp",
+      "credits": 14,
+      "how": "글만",
+      "webp_kb": 56,
+      "loop": false
+    }
+  ]
+}

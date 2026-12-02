@@ -1,8 +1,10 @@
 /** 둘이 하기 동기화: 입력 줄 · 손님 입력 줄 서기 · 두 기기(메모리 채널)가 같은 상태 · 방장 기록을 서버처럼 다시 돌리면 같은 결과 */
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
-import { INPUT, TILE, createGame, replayChunk, resultOf } from '../src/rules.ts';
+import { BUBBLE, INPUT, TILE, createGame, replayChunk, resultOf } from '../src/rules.ts';
 import { DT, Run } from '../src/game/run.ts';
+import { Input, fireInfoOf } from '../src/game/input.ts';
+(globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
 import {
   GuestFeed, GuestInputQueue, GuestInputs, HostFeed, PLAYOUT, Playout, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predict, readHostInput, syncHash,
 } from '../src/net/sync.ts';
@@ -48,6 +50,23 @@ describe('GuestInputQueue (방장)', () => {
     const got: number[] = [];
     for (let i = 0; i < QUEUE_MAX; i++) got.push(q.next(0));
     expect(got.some((v) => v & INPUT.FIRE)).toBe(true);
+  });
+  it('거품 연사 줄 (1 · 0 … 반복) 은 4틱 묶음 · 밀려서 버려도 누름 수가 그대로', () => {
+    const gap = BUBBLE.fireCdCandy;
+    const vals = Array.from({ length: 200 }, (_, i) => (i % gap === 0 ? INPUT.FIRE : 0));
+    const edges = (a: number[]) => a.filter((v, i) => v & INPUT.FIRE && !((a[i - 1] ?? 0) & INPUT.FIRE)).length;
+    // 제때 받으면 그대로
+    const q1 = new GuestInputQueue();
+    const got1: number[] = [];
+    for (let k = 3; k < vals.length; k += 4) { q1.push(k, vals.slice(k - 3, k + 1), 0); for (let j = 0; j < 4; j++) got1.push(q1.next(0)); }
+    expect(got1).toEqual(vals);
+    // 방장이 늦게 꺼내 (밀려서 앞을 버림) 도 누름 수는 같다
+    const q2 = new GuestInputQueue();
+    const got2: number[] = [];
+    for (let k = 3; k < vals.length; k += 4) { q2.push(k, vals.slice(k - 3, k + 1), 0); for (let j = 0; j < 2; j++) got2.push(q2.next(0)); }
+    while (q2.size) got2.push(q2.next(0));
+    expect(got2.length).toBeLessThan(vals.length);
+    expect(edges(got2)).toBe(edges(vals));
   });
   it('끊긴 손님은 0', () => {
     const q = new GuestInputQueue();
@@ -96,8 +115,10 @@ function pair(lag: number, drop: (m: NetMsg, from: 'h' | 'g') => boolean = () =>
 function duo(seed: number, lag: number, frames: number, drop?: (m: NetMsg, from: 'h' | 'g') => boolean) {
   const net = pair(lag, drop);
   const chars = [{ character: 'rat' }, { character: 'tiger' }];
-  const hostRun = new Run(createGame({ seed, startRegion: 2, players: chars }));
-  const guestRun = new Run(createGame({ seed, startRegion: 2, players: chars }));
+  // 봇이 일찍 게임오버되지 않게 목숨을 넉넉히 (두 기기 같은 값이라 결정성은 그대로)
+  const game = () => { const g = createGame({ seed, startRegion: 2, players: chars }); for (const p of g.players) p.lives = 99; return g; };
+  const hostRun = new Run(game());
+  const guestRun = new Run(game());
   const host = new HostSession(net.host, 'run1', hostRun, net.clock);
   const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
   const hm = newBotMemo(), gm = newBotMemo();
@@ -116,6 +137,35 @@ function duo(seed: number, lag: number, frames: number, drop?: (m: NetMsg, from:
   return { hostRun, guestRun, host, guest, predicted };
 }
 
+describe('손님 거품 연사 (메모리 채널)', () => {
+  it('손님이 거품을 누르고 있으면 방장 엔진에서도 거의 가장 빠른 간격으로 계속 쏜다', () => {
+    const net = pair(70);
+    const chars = [{ character: 'rat' }, { character: 'ox' }];
+    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
+    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
+    const inp = new Input({ addEventListener() {} } as unknown as Window);
+    inp.enabled = true;
+    inp.fireInfo = () => fireInfoOf(guestRun.s, guest.predictedRaw() ?? guestRun.s.players[1]);
+    inp.set('fire', INPUT.FIRE);
+    const fired: number[] = [];
+    hostRun.onTick = (t) => { if (t.events.some((e) => e.t === 'fire' && e.p === 1)) fired.push(hostRun.s.tick); };
+    for (let f = 0; f < 900 && !hostRun.over; f++) {
+      const dt = f % 4 === 0 ? 20 : DT;
+      guest.frame(dt, () => inp.read());
+      hostRun.update(dt, () => [0, host.guestInput()]);
+      net.advance(dt);
+      guest.update(dt);
+    }
+    const gaps = fired.slice(1).map((v, i) => v - fired[i]);
+    expect(fired.length).toBeGreaterThan(30);
+    // 대부분 가장 빠른 간격 (요괴에 닿아 죽었다 되살아나는 동안 등은 빼고)
+    expect(gaps.filter((g) => g === BUBBLE.fireCd).length / gaps.length).toBeGreaterThan(0.9);
+    expect(Math.min(...gaps)).toBe(BUBBLE.fireCd);
+  });
+});
+
 describe('두 기기 (메모리 채널)', () => {
   it('손님 기기가 방장과 똑같은 상태가 되고, 방장 기록을 서버처럼 다시 돌려도 같다', () => {
     const { hostRun, guestRun, guest, predicted } = duo(42, 70, 3000);
@@ -128,6 +178,7 @@ describe('두 기기 (메모리 채널)', () => {
     expect(hostRun.s.players[1].score + hostRun.s.players[1].x).not.toBe(0);
     const { log } = hostRun.takeChunk();
     const again = createGame({ seed: 42, startRegion: 2, players: [{ character: 'rat' }, { character: 'tiger' }] });
+    for (const p of again.players) p.lives = 99;
     replayChunk(again, log);
     expect(syncHash(again)).toBe(syncHash(hostRun.s));
     expect(resultOf(again).scores).toEqual(resultOf(hostRun.s).scores);
