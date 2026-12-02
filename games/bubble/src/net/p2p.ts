@@ -9,6 +9,9 @@
  *    (상대가 새로고침했거나 늦게 들어와 앞 offer 를 못 받았을 때). sid = offerer 가 시작할 때마다 새로 만드는 값 — 옛 신호는 버린다.
  *  - DataChannel 은 양쪽이 같은 번호로 미리 정해 둔다 (negotiated, id 0, 순서대로 · 다시 보내기 = 기본값).
  *  - 끊기면(failed · closed) 방 채널로 돌아가고, offerer 가 RETRY_MS 뒤 다시 시도한다 (RETRY_MAX 번까지).
+ *  - 잠깐 끊김(connectionState 'disconnected' — Wi-Fi ↔ LTE 바뀜 등)은 'failed' 가 되기까지 오래 걸리고 그동안 DataChannel 은
+ *    'open' 그대로다. 그 사이(또는 보낼 것이 MAX_BUFFERED 넘게 쌓이면) `usable` 이 false → 방 채널로 보낸다. 'connected' 로
+ *    돌아오면 다시 직접. 죽은 길에 쌓였다 사라진 메시지는 GuestFeed 의 'need' → 'full' 이 메운다.
  *  - 바꿔 타는 순간 두 길의 메시지 순서가 섞일 수 있다: 받는 쪽 GuestFeed 가 틈을 보고 'need' → 'full' 로 다시 맞춘다.
  */
 import type { NetMsg } from './channel.ts';
@@ -25,6 +28,8 @@ export const ICE_SERVERS: RTCIceServer[] = [
 export const OPEN_TIMEOUT_MS = 10000;
 export const RETRY_MS = 4000;
 export const RETRY_MAX = 3;
+/** DataChannel 에 아직 못 나간 바이트가 이만큼 넘게 쌓이면 길이 막힌 것으로 보고 방 채널로 (입력 메시지 하나 ≈ 50 B) */
+export const MAX_BUFFERED = 16 * 1024;
 
 export type P2PState = 'connecting' | 'open' | 'failed' | 'closed';
 
@@ -69,6 +74,13 @@ export class P2PLink {
 
   get open() { return this.state === 'open'; }
 
+  /** 열려 있고 지금 실제로 지나갈 수 있다 (잠깐 끊김 'disconnected' · 쌓인 바이트가 많으면 false) */
+  get usable() {
+    if (this.state !== 'open' || !this.dc || this.dc.readyState !== 'open') return false;
+    if (this.pc?.connectionState === 'disconnected') return false;
+    return (this.dc.bufferedAmount ?? 0) <= MAX_BUFFERED;
+  }
+
   start() {
     if (this.state === 'closed') return;
     if (this.offerer) void this.offer();
@@ -77,7 +89,7 @@ export class P2PLink {
 
   /** 열려 있으면 직접 보내고 true. 아니면 false (방 채널로 보낼 것) */
   send(m: NetMsg): boolean {
-    if (this.state !== 'open' || !this.dc || this.dc.readyState !== 'open') return false;
+    if (!this.usable || !this.dc) return false;
     try {
       this.dc.send(JSON.stringify(m));
       return true;

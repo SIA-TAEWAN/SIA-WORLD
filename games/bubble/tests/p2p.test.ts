@@ -1,6 +1,6 @@
 /** 둘이 하기 직접 연결 (WebRTC): 가짜 RTCPeerConnection 으로 신호 주고받기 · 열기 · 실패하면 방 채널 · 방(DuoRoom)이 길을 고르는지 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DIRECT, OPEN_TIMEOUT_MS, P2PLink, RETRY_MAX, RETRY_MS, type PcFactory, type RtcSignal } from '../src/net/p2p.ts';
+import { DIRECT, MAX_BUFFERED, OPEN_TIMEOUT_MS, P2PLink, RETRY_MAX, RETRY_MS, type PcFactory, type RtcSignal } from '../src/net/p2p.ts';
 import { DuoRoom, type RoomMeta } from '../src/duo/room.ts';
 import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 
@@ -8,6 +8,7 @@ import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 
 class FakeDc {
   readyState: 'connecting' | 'open' | 'closed' = 'connecting';
+  bufferedAmount = 0;
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -191,6 +192,31 @@ describe('P2PLink', () => {
     await vi.advanceTimersByTimeAsync(RETRY_MS + 50);
     expect(a.open).toBe(true);
     expect(bb.open).toBe(true);
+  });
+
+  it("잠깐 끊김('disconnected')이나 쌓인 바이트가 많으면 방 채널로 · 다시 이어지면 직접", async () => {
+    const net = fakeNet();
+    const b = bus();
+    const { x: a, mk } = pairLinks(net, b, 'a');
+    const bb = mk('b');
+    bb.start();
+    await settle();
+    expect(a.send({ t: 'in' })).toBe(true);
+    const pcs = [...net.all.values()];
+    // Wi-Fi ↔ LTE: connectionState 'disconnected' 인데 DataChannel 은 'open' 그대로
+    for (const pc of pcs) { pc.connectionState = 'disconnected'; pc.onconnectionstatechange?.(); }
+    expect(a.state).toBe('open');
+    expect(a.usable).toBe(false);
+    expect(a.send({ t: 'in' })).toBe(false);
+    expect(bb.send({ t: 'gi' })).toBe(false);
+    for (const pc of pcs) { pc.connectionState = 'connected'; pc.onconnectionstatechange?.(); }
+    expect(a.send({ t: 'in' })).toBe(true);
+    // 보낼 것이 쌓여 안 나간다
+    const dc = pcs.find((p) => p.dc && p.localDescription?.type === 'offer')!.dc!;
+    dc.bufferedAmount = MAX_BUFFERED + 1;
+    expect(a.send({ t: 'in' })).toBe(false);
+    dc.bufferedAmount = 0;
+    expect(a.send({ t: 'in' })).toBe(true);
   });
 
   it('남의 신호 · 다른 sid 의 옛 신호는 버린다', async () => {

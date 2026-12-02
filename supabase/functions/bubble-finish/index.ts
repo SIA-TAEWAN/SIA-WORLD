@@ -85,6 +85,12 @@ Deno.serve(async (req) => {
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));
+      if (hit?.[0] === 'stale seq') {
+        // 같은 seq 를 다시 보낸 요청이 앞 검사를 지나는 사이 첫 요청이 먼저 저장함 → 지금 서버 seq 를 같이 돌려줘야
+        // 기기(ChunkSender)가 '서버 seq = 보낸 seq + 1' 로 보고 닿은 것으로 친다 (없으면 dead)
+        const { data: now } = await sb.from('bubble_runs').select('seq').eq('id', runId).maybeSingle();
+        return json(typeof now?.seq === 'number' ? { error: 'stale seq', seq: now.seq } : { error: 'stale seq' }, 409);
+      }
       if (hit) return json({ error: hit[0] }, hit[1]);
       throw new Error(error.message);
     }
