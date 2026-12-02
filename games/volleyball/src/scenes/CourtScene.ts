@@ -6,7 +6,7 @@ import type { Side } from '../game/sim';
 import type { Match, MatchEvent } from '../match/game';
 import { zodiacFaceUrl } from '../assets';
 import { COLOR, FONT, css } from '../theme';
-import { ballScale, ensureArt, preloadArt, zKey } from './art';
+import { SIDE_CELL, SIDE_FEET, SIDE_FRAME, ballScale, ensureArt, preloadArt, sideKey, sideStand, zKey } from './art';
 import { BG_COUNT, BG_ZODIAC, drawBackdrop, flagKey } from './backdrop';
 
 export interface SceneData {
@@ -29,17 +29,25 @@ const FX_PER_FRAME = 12;
 /** 캐릭터 그림 높이 (충돌 원 지름 72보다 조금 크게) */
 const CHAR_H = 86;
 const CHAR_MAX_W = 84;
+/** 옆모습 시트로 그릴 때 서 있는 키 (전신 그림 한 장의 CHAR_H 와 비슷한 크기) */
+const SIDE_H = 88;
+/** 공을 친 뒤 공격 칸을 보여 주는 시간 (초) */
+const ATTACK_SEC = 0.2;
+/** 달리기 칸 넘김 (칸/초) */
+const RUN_FPS = 10;
 
 interface Actor {
   side: Side;
-  spr: Phaser.GameObjects.Image;
+  spr: Phaser.GameObjects.Sprite;
+  /** 옆모습 동작 시트로 그리는가 (false = 시트를 못 읽어 전신 그림 한 장을 코드로 움직인다) */
+  sheet: boolean;
   base: number;
   ring: Phaser.GameObjects.Graphics;
   shadow: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Container;
   labelText: Phaser.GameObjects.Text;
   labelBg: Phaser.GameObjects.Graphics;
-  /** 걸음 위상 */
+  /** 걸음 위상 (시트: 달리기 칸 진행, 전신 그림: 통통 튀는 위상) */
   stride: number;
   /** 착지·타격 뒤 흐른 시간 (초) */
   landT: number;
@@ -48,7 +56,7 @@ interface Actor {
 
 /**
  * 경기장 화면. 좌표는 계산(sim)과 같은 720×840이고, 카메라 배율로 실제 화면 크기에 맞춘다.
- * 그림은 임시(코드로 그린 도형 + 십이지 전신 그림을 코드로 움직임).
+ * 선수는 공용 옆모습 동작 시트(shared/images/side)의 칸을 sim 상태로 고른다 (못 읽으면 전신 그림 한 장을 코드로 움직임).
  */
 export class CourtScene extends Phaser.Scene {
   private match!: Match;
@@ -117,17 +125,25 @@ export class CourtScene extends Phaser.Scene {
       const ring = this.add.graphics().setDepth(18);
       ring.fillStyle(COLOR.white, 0.28).fillCircle(0, 0, PLAYER_R);
       ring.lineStyle(3, SIDE_COLOR[side], 0.75).strokeCircle(0, 0, PLAYER_R - 1.5);
-      // 십이지 그림은 모두 오른쪽을 본다: 오른쪽 자리는 뒤집어 네트(왼쪽)를 보게 한다
-      const spr = this.add.image(0, 0, zKey(f.char)).setOrigin(0.5, 1).setDepth(20).setFlipX(side === 1);
-      const tex = spr.texture.getSourceImage();
-      const base = Math.min(CHAR_H / tex.height, CHAR_MAX_W / tex.width);
-      spr.setScale(base);
+      // 그림은 모두 오른쪽을 본다: 오른쪽 자리는 뒤집어 늘 네트(왼쪽)를 보게 한다
+      const sheet = this.textures.exists(sideKey(f.char));
+      let spr: Phaser.GameObjects.Sprite;
+      let base: number;
+      if (sheet) {
+        spr = this.add.sprite(0, 0, sideKey(f.char), SIDE_FRAME.idle).setOrigin(0.5, SIDE_FEET / SIDE_CELL);
+        base = SIDE_H / sideStand(f.char);
+      } else {
+        spr = this.add.sprite(0, 0, zKey(f.char)).setOrigin(0.5, 1);
+        const tex = spr.texture.getSourceImage();
+        base = Math.min(CHAR_H / tex.height, CHAR_MAX_W / tex.width);
+      }
+      spr.setDepth(20).setFlipX(side === 1).setScale(base);
 
       // 이름표: 자리 색 테두리, 내 것은 노란 바탕
       const labelText = this.text(0, 0, f.name, 22);
       const labelBg = this.add.graphics();
       const label = this.add.container(0, 0, [labelBg, labelText]).setDepth(40).setAlpha(0.95);
-      const a: Actor = { side, spr, base, ring, shadow, label, labelText, labelBg, stride: side * 1.7, landT: 9, hitT: 9 };
+      const a: Actor = { side, spr, sheet, base, ring, shadow, label, labelText, labelBg, stride: side * 1.7, landT: 9, hitT: 9 };
       this.paintLabel(a, f.name, mine);
       this.actors.push(a);
     }
@@ -232,47 +248,13 @@ export class CourtScene extends Phaser.Scene {
 
     // 캐릭터
     for (const a of this.actors) {
-      const p = s.players[a.side];
       const v = this.match.playerView(a.side);
       if (!paused) {
         a.landT += dt;
         a.hitT += dt;
       }
-      let sx = 1;
-      let sy = 1;
-      let rot = 0;
-      let oy = 0;
-      if (!p.ground) {
-        // 점프: 올라갈 때 길쭉하게, 내려올 때 조금 납작하게
-        const k = Phaser.Math.Clamp(-p.vy / 14, -1, 1);
-        sy = 1 + 0.16 * k;
-        sx = 1 - 0.1 * k;
-        rot = p.vx * 0.03;
-      } else if (p.vx !== 0 && this.match.phase === 'play' && s.phase === 'play') {
-        // 이동: 가는 쪽으로 기울이고 통통
-        if (!paused) a.stride += dt * 16;
-        const hop = Math.abs(Math.sin(a.stride));
-        oy = -hop * 7;
-        rot = Math.sign(p.vx) * (0.14 + Math.sin(a.stride * 2) * 0.03);
-        sy = 1 + Math.cos(a.stride * 2) * 0.04;
-        sx = 1 - Math.cos(a.stride * 2) * 0.04;
-      } else {
-        // 대기: 살짝 숨쉬기
-        sy = 1 + Math.sin(now * 3 + a.side * 1.3) * 0.025;
-        sx = 1 - Math.sin(now * 3 + a.side * 1.3) * 0.015;
-      }
-      // 착지: 찌그러졌다 돌아온다
-      if (p.ground && a.landT < 0.16) {
-        const k = 1 - a.landT / 0.16;
-        sy -= 0.2 * k;
-        sx += 0.16 * k;
-      }
-      // 공을 친 순간 살짝 커진다
-      if (a.hitT < 0.12) {
-        const k = 1 - a.hitT / 0.12;
-        sx += 0.08 * k;
-        sy += 0.08 * k;
-      }
+      const pose = a.sheet ? this.sheetPose(a, dt, now) : this.fullPose(a, dt, now);
+      const { sx, sy, rot, oy } = pose;
       const feet = v.y + PLAYER_R + 4;
       a.spr.setPosition(v.x, feet + oy).setRotation(rot).setScale(a.base * sx, a.base * sy);
       a.ring.setPosition(v.x, v.y);
@@ -281,6 +263,102 @@ export class CourtScene extends Phaser.Scene {
       const lw = (a.label.getData('w') as number) / 2;
       a.label.setPosition(Phaser.Math.Clamp(v.x, LEFT + lw + 4, RIGHT - lw - 4), v.y - PLAYER_R - 38 + Math.min(0, oy));
     }
+  }
+
+  /**
+   * 옆모습 시트의 칸 고르기: 모두 받은 sim 상태(땅 · 속도 · 득점 멈춤 · 승자)와 sim 알림(타격 · 착지)으로 정해서 두 기기에서 같다.
+   * 서기(숨쉬기) · 달리기1~4(네트를 보고, 뒤로 가면 칸을 거꾸로 = 뒷걸음) · 오름 · 내림 · 공격(공을 친 직후) · 아야(실점 · 패배).
+   */
+  private sheetPose(a: Actor, dt: number, now: number) {
+    const s = this.match.state;
+    const p = s.players[a.side];
+    const paused = this.match.paused;
+    const playing = this.match.phase === 'play' && s.phase === 'play';
+    const lost = (s.phase === 'point' && s.scorer !== a.side) || (s.phase === 'over' && s.winner !== a.side);
+    let frame: number = SIDE_FRAME.idle;
+    let sx = 1;
+    let sy = 1;
+    let oy = 0;
+    if (lost && p.ground) {
+      // 아야 칸은 누운 자세라 땅에서 조금 떠 있다: 살짝 내려 바닥에 붙인다
+      frame = SIDE_FRAME.hurt;
+      oy = 8;
+    } else if (a.hitT < ATTACK_SEC) {
+      frame = SIDE_FRAME.attack;
+    } else if (!p.ground) {
+      frame = p.vy < 0 ? SIDE_FRAME.jumpUp : SIDE_FRAME.jumpDown;
+      // 오를 때 조금 길쭉, 내릴 때 조금 납작 (그림 칸이 자세를 맡으니 약하게)
+      const k = Phaser.Math.Clamp(-p.vy / 14, -1, 1);
+      sy = 1 + 0.06 * k;
+      sx = 1 - 0.04 * k;
+    } else if (p.vx !== 0 && playing) {
+      if (!paused) a.stride += dt * RUN_FPS;
+      const i = Math.floor(a.stride) % 4;
+      // 늘 네트를 본다: 네트 쪽으로 가면 앞으로 달리기, 반대로 가면 칸을 거꾸로 넘겨 뒷걸음
+      const toNet = (p.vx > 0) === (a.side === 0);
+      frame = SIDE_FRAME.run[toNet ? i : 3 - i];
+    } else {
+      // 대기: 살짝 숨쉬기
+      sy = 1 + Math.sin(now * 3 + a.side * 1.3) * 0.02;
+      sx = 1 - Math.sin(now * 3 + a.side * 1.3) * 0.012;
+    }
+    if (String(a.spr.frame.name) !== String(frame)) a.spr.setFrame(frame);
+    // 착지: 찌그러졌다 돌아온다
+    if (p.ground && a.landT < 0.14) {
+      const k = 1 - a.landT / 0.14;
+      sy -= 0.14 * k;
+      sx += 0.1 * k;
+    }
+    // 공을 친 순간 살짝 커진다
+    if (a.hitT < 0.12) {
+      const k = 1 - a.hitT / 0.12;
+      sx += 0.05 * k;
+      sy += 0.05 * k;
+    }
+    return { sx, sy, rot: 0, oy };
+  }
+
+  /** 시트를 못 읽었을 때: 전신 그림 한 장을 기울이고 늘여서 움직인다 (예전 방식) */
+  private fullPose(a: Actor, dt: number, now: number) {
+    const s = this.match.state;
+    const p = s.players[a.side];
+    const paused = this.match.paused;
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
+    let oy = 0;
+    if (!p.ground) {
+      // 점프: 올라갈 때 길쭉하게, 내려올 때 조금 납작하게
+      const k = Phaser.Math.Clamp(-p.vy / 14, -1, 1);
+      sy = 1 + 0.16 * k;
+      sx = 1 - 0.1 * k;
+      rot = p.vx * 0.03;
+    } else if (p.vx !== 0 && this.match.phase === 'play' && s.phase === 'play') {
+      // 이동: 가는 쪽으로 기울이고 통통
+      if (!paused) a.stride += dt * 16;
+      const hop = Math.abs(Math.sin(a.stride));
+      oy = -hop * 7;
+      rot = Math.sign(p.vx) * (0.14 + Math.sin(a.stride * 2) * 0.03);
+      sy = 1 + Math.cos(a.stride * 2) * 0.04;
+      sx = 1 - Math.cos(a.stride * 2) * 0.04;
+    } else {
+      // 대기: 살짝 숨쉬기
+      sy = 1 + Math.sin(now * 3 + a.side * 1.3) * 0.025;
+      sx = 1 - Math.sin(now * 3 + a.side * 1.3) * 0.015;
+    }
+    // 착지: 찌그러졌다 돌아온다
+    if (p.ground && a.landT < 0.16) {
+      const k = 1 - a.landT / 0.16;
+      sy -= 0.2 * k;
+      sx += 0.16 * k;
+    }
+    // 공을 친 순간 살짝 커진다
+    if (a.hitT < 0.12) {
+      const k = 1 - a.hitT / 0.12;
+      sx += 0.08 * k;
+      sy += 0.08 * k;
+    }
+    return { sx, sy, rot, oy };
   }
 
   /** 작은 이펙트 하나: 날아가며 사라진다 */

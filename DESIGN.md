@@ -262,7 +262,7 @@ SIA WORLD의 모든 게임(시아탱크, 시아맞고, 시아카지노, 시아�
 
 **시아배구 (코드 그림, 2026-11-18)** — 만들 그림 목록: `games/volleyball/ASSETS.md`
 - 배경 3종(낮의 풀밭 마당 · 노을 지는 기와지붕 마을 · 밤의 달과 등불), 공, 네트, 이펙트는 모두 코드 그림 (`games/volleyball/src/scenes/backdrop.ts`, `art.ts`). `public/art/bg-0~2.png` 등을 넣으면 그 그림으로 바뀐다
-- 캐릭터는 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다 (대기·이동·점프·착지·타격)
+- 캐릭터는 공용 옆모습 동작 시트 `shared/images/side/<id>.png` 의 칸으로 그린다 (서기·달리기·점프 오름/내림·공격·아야, 늘 네트 쪽을 봄). 시트를 못 읽으면 `shared/images/zodiac/full/*.png` 한 장을 코드로 움직인다
 - 로비 카드 `shared/images/card-volleyball.png`는 임시 그림 (SpriteCook으로 교체 예정)
 - 넓은 면 보조색: 새 색 없이 기존 값만 쓴다 (풀밭 = 맞고 담요 초록, 노을 바닥 = 레이스 트랙 주황, 밤 = `--sky-deep` · `--team-a`, 은빛 바닥 = 룰렛 겨울)
 
