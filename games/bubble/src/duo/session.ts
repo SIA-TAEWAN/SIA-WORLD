@@ -4,14 +4,14 @@
  *
  *  HostSession  (방장): 손님 입력을 받아 틱마다 꺼내 주고(guestInput), 쓴 입력 줄을 'in' 으로 보낸다. 'need' 가 오면 전체 상태('full').
  *  GuestSession (손님): 내 입력을 로컬 60틱으로 모아 'gi' 로 보내고(frame), 받은 줄을 같은 엔진으로 돌린다(update).
- *                       내 캐릭터는 예측해서 그린다(predicted). 내 거품 쏘기 · 점프 소리와 자세도 예측에서 바로(takeLocal).
+ *                       내 캐릭터 · 내 거품(가둔 요괴째)은 예측해서 그린다(predicted · predictedView). 내 거품 쏘기 · 점프 · 가두기 소리와 자세도 예측에서 바로(takeLocal).
  * 둘 다 lastHeard() 로 상대 소식이 끊긴 시간을 알려 준다 (끊김 처리는 화면 쪽).
  */
 import type { NetMsg } from '../net/channel.ts';
 import { H, TILE, type GameEvent, type Player } from '../rules.ts';
 import { DT, type Run } from '../game/run.ts';
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, Playout, combine2, predictTick, readFull, readGuestInput, readHostInput, syncHash,
+  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, Playout, combine2, predictTick, readFull, type PredView, readGuestInput, readHostInput, syncHash,
 } from '../net/sync.ts';
 
 export interface Link {
@@ -91,7 +91,7 @@ export class GuestSession {
   /** 재생 속도 (적응형 완충) */
   readonly playout = new Playout();
   /** 예측 캐시 (확정 틱 · 내 q · 확정 q 가 같으면 다시 돌리지 않는다) */
-  private memo: { key: string; p: Player | null; events: GameEvent[]; q: number } = { key: '', p: null, events: [], q: -1 };
+  private memo: { key: string; p: Player | null; events: GameEvent[]; q: number; view: PredView | null } = { key: '', p: null, events: [], q: -1, view: null };
   /** 예측에서 바로 낸 내 사건 (화면이 가져간다) · 이미 낸 내 틱 */
   private local: GameEvent[] = [];
   private localQ = -1;
@@ -183,13 +183,19 @@ export class GuestSession {
     return { ...p, x: Math.round(sh.x), y: Math.round(sh.y) };
   }
 
+  /** 예측해서 그릴 내 거품 · 살아 있는 요괴 (없으면 null = 확정 판 그대로) */
+  predictedView(): PredView | null {
+    this.predictedRaw();
+    return this.memo.view;
+  }
+
   /** 예측한 내 캐릭터 그대로 (부드럽게 하기 전 — 거품 연사가 fireCd 를 본다) */
   predictedRaw(): Player | null {
     const key = `${this.run.n}:${this.mine.q}:${this.confirmedQ}`;
     if (this.memo.key !== key) {
       const mine = this.mine.after(this.confirmedQ);
       const r = predictTick(this.run.s, this.me, this.hostLast, mine);
-      this.memo = { key, p: r?.p ?? null, events: r?.events ?? [], q: r && mine.length ? this.mine.q : -1 };
+      this.memo = { key, p: r?.p ?? null, events: r?.events ?? [], q: r && mine.length ? this.mine.q : -1, view: r?.view ?? null };
     }
     return this.memo.p;
   }
@@ -218,7 +224,7 @@ export class GuestSession {
       this.feed.reset(f.n);
       this.playout.reset();
       // 같은 틱 번호로 갈아 끼울 수도 있어 예측 캐시를 버린다
-      this.memo = { key: '', p: null, events: [], q: -1 };
+      this.memo = { key: '', p: null, events: [], q: -1, view: null };
       this.started = true;
     } else if (m.t === 'hold') {
       this.lastAt = this.now();
