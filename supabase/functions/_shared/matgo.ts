@@ -20,6 +20,7 @@
  * - 고 판단은 차례를 마친 사람만 한다(상대 차례에 피를 빼앗겨 점수가 바뀌어도 그때는 묻지 않는다).
  * - 뻑 보너스: **첫뻑**은 그 판의 자기 첫 차례에 뻑이 났을 때만 (상대에게서 기본금 ×2), **연뻑**은 첫 차례에 첫뻑을 낸 사람이
  *   바로 다음 자기 차례(둘째 차례)에 또 뻑을 냈을 때만 (기본금 ×3 더). 그 밖의 뻑(판 중간에 난 뻑)은 보너스가 없다.
+ *   **완전 첫뻑**: 그 판의 맨 첫 패(먼저 두는 사람의 첫 차례, 상대는 아직 한 번도 두지 않음)로 난 첫뻑은 축하금 기본금 ×1 을 더 받는다 (×3).
  *   보너스는 판 끝 정산에 합산하고 나가리여도 오간다. 차례는 그 사람이 둔 횟수로 센다: 패 내기·폭탄·폭탄 피 뒤집기가 각각 한 차례
  *   (같은 달 고르기·국진·고/스톱은 그 차례에 딸린 선택이라 세지 않는다).
  *   한 판에 세 번 뻑을 내면 (보너스가 붙었든 아니든 횟수로) 그 자리에서 승리(삼뻑)다. 삼뻑 승리는 7점으로 이긴 것으로 치고
@@ -35,7 +36,7 @@ import type { Engine, GameEvent, Rng, RoundInput, SeatInfo, SeatKind } from './e
  * 화면 표시만 바뀌는 수정에는 올리지 않는다 (올리면 그때 판을 하던 사람이 모두 새로고침해야 한다).
  * 판을 싣지 않는 예전 화면(이 값이 생기기 전에 열린 탭)은 1 로 본다 (solo.ts RULES_BASELINE).
  */
-export const MATGO_RULES = 2; // 2: 자뻑 피 2장
+export const MATGO_RULES = 3; // 2: 자뻑 피 2장 · 3: 완전 첫뻑 축하금 ×1
 
 // ───────────────────────────── 카드 ─────────────────────────────
 
@@ -371,6 +372,8 @@ export interface MatgoSummary {
 
 /** 뻑 보너스 배수: 첫뻑(자기 첫 차례의 뻑) ×2, 연뻑(이어서 둘째 차례에도 뻑) ×3 */
 export const PPEOK_BONUS = [2, 3] as const;
+/** 완전 첫뻑(그 판의 맨 첫 패로 난 첫뻑) 축하금: 첫뻑 ×2 에 더하는 몫 */
+export const PPEOK_OPENING_BONUS = 1;
 /** 삼뻑 승리 점수 */
 export const SAM_PPEOK_SCORE = 7;
 /**
@@ -386,11 +389,12 @@ export function ppeokBonusUnits(count: number): number {
 /**
  * 이번 뻑에 붙는 보너스 (기본금의 몇 배).
  * turn = 그 사람의 몇 번째 차례에 난 뻑인가 (모르면 null), before = 그 사람이 앞서 낸 뻑 횟수, units = 그 사람이 이미 받은 몫
- *   첫 차례의 뻑 → 첫뻑 2 · 첫뻑을 낸 사람의 둘째 차례 뻑 → 연뻑 3 · 그 밖 → 0
+ *   opening = 그 판의 맨 첫 패인가 (상대가 아직 한 번도 두지 않은 첫 차례)
+ *   첫 차례의 뻑 → 첫뻑 2 (맨 첫 패면 완전 첫뻑 2 + 축하금 1) · 첫뻑을 낸 사람의 둘째 차례 뻑 → 연뻑 3 · 그 밖 → 0
  */
-export function ppeokBonusFor(turn: number | null, before: number, units: number): number {
-  if (turn === 1 && before === 0) return PPEOK_BONUS[0];
-  if (turn === 2 && before === 1 && units === PPEOK_BONUS[0]) return PPEOK_BONUS[1];
+export function ppeokBonusFor(turn: number | null, before: number, units: number, opening = false): number {
+  if (turn === 1 && before === 0) return PPEOK_BONUS[0] + (opening ? PPEOK_OPENING_BONUS : 0);
+  if (turn === 2 && before === 1 && units >= PPEOK_BONUS[0]) return PPEOK_BONUS[1];
   return 0;
 }
 
@@ -731,13 +735,16 @@ function finalize(s: MatgoState, me: number): void {
         const counts = s.ppeokCount ?? [0, 0];
         // 예전 저장 상태(새 칸 없음): 이미 난 뻑은 그때 규칙대로 셈해 두고, 차례를 모르므로 이번 뻑에는 보너스가 없다
         const units = s.ppeokUnits ?? counts.map(ppeokBonusUnits);
-        const bonus = ppeokBonusFor(s.turns ? s.turns[me] : null, counts[me], units[me]);
+        // 완전 첫뻑: 내 첫 차례이고 상대는 아직 한 번도 두지 않았다 (그 판의 맨 첫 패)
+        const opening = !!s.turns && s.turns[me] === 1 && s.turns[1 - me] === 0;
+        const bonus = ppeokBonusFor(s.turns ? s.turns[me] : null, counts[me], units[me], opening);
         units[me] += bonus;
         counts[me] += 1;
         s.ppeokCount = counts;
         s.ppeokUnits = units;
-        // count: 이 사람이 이번 판에 낸 몇 번째 뻑인가 (3이면 삼뻑 승리) · bonus: 이번 뻑에 붙은 보너스 (첫뻑 2 · 연뻑 3 · 없으면 0)
-        ev(s, 'ppeok', me, { month: m, count: counts[me], bonus });
+        // count: 이 사람이 이번 판에 낸 몇 번째 뻑인가 (3이면 삼뻑 승리) · bonus: 이번 뻑에 붙은 보너스 (첫뻑 2 · 완전 첫뻑 3 · 연뻑 3 · 없으면 0)
+        // opening: 완전 첫뻑 (축하금 포함)
+        ev(s, 'ppeok', me, { month: m, count: counts[me], bonus, ...(opening && bonus > 0 ? { opening: true } : {}) });
         sam = counts[me] >= 3;
       } else {
         take.push(P, F, ...c.floorBefore);

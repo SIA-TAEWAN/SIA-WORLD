@@ -37,7 +37,7 @@ function hwatu(scene: PhaserNS.Scene, x: number, y: number, id: string | null, w
   const g = scene.add.graphics();
   // 고를 수 있는 패: 노란 테두리로 강조
   if (opts.glow) {
-    // 얇게 (옆 패와 겹치지 않게: 패 사이 간격의 절반보다 작게)
+    // 바깥 테두리는 얇게 (옆 패와 겹치지 않게: 패 사이 간격의 절반보다 작게). 대신 그림 위 안쪽에 두꺼운 노란 테두리를 더 그린다
     const pad = clamp(w * 0.03, 1.5, 3);
     g.fillStyle(C.primary, 1).fillRoundedRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2 + depth, r + pad);
     g.lineStyle(1, C.outline, 1).strokeRoundedRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2 + depth, r + pad);
@@ -48,6 +48,13 @@ function hwatu(scene: PhaserNS.Scene, x: number, y: number, id: string | null, w
   if (scene.textures.exists(art)) {
     // 전통 화투 그림: 테두리·둥근 모서리와 왼쪽 위 종류 표시(光 · 홍/청/초/비 · 열 · 쌍)가 그림에 들어 있다
     c.add(scene.add.image(0, 0, art).setDisplaySize(w, h));
+    if (opts.glow) {
+      // 낼 수 있는 패: 그림의 빨간 테두리 위에 두꺼운 노란 테두리 (카드 안쪽에 그려서 옆 패와 붙지 않는다)
+      const lw = Math.max(2.5, w * 0.06);
+      const gi = scene.add.graphics();
+      gi.lineStyle(lw, C.primary, 1).strokeRoundedRect(-w / 2 + lw / 2, -h / 2 + lw / 2, w - lw, h - lw, Math.max(2, r - lw / 2));
+      c.add(gi);
+    }
     if (opts.onClick) {
       c.setSize(w, h).setInteractive({ useHandCursor: true });
       c.on('pointerdown', opts.onClick);
@@ -428,6 +435,12 @@ function captured(t: Ctx, scene: PhaserNS.Scene, R: Rect, p: MatgoPublic['player
     tx.setPosition(x + 11, ty);
     x += tw + gap;
   }
+}
+
+/** 받은 뻑 보너스 몫(기본금의 몇 배) → 결과 줄 이름: 2 첫뻑 · 3 완전 첫뻑(축하금 포함) · 5 첫뻑+연뻑 · 6 완전 첫뻑+연뻑 */
+function ppeokLabel(units: number) {
+  const first = units === 3 || units === 6 ? '완전 첫뻑 ×3' : '첫뻑 ×2';
+  return units >= 5 ? `${first} + 연뻑 ×3` : first;
 }
 
 /** 고르기 버튼에 넣는 작은 화투 (HTML 그림) */
@@ -1506,11 +1519,11 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     if (!r) return '<p>판이 끝났어요</p>';
     const full = (seat: number) => new URL(`shared/images/zodiac/full/${t.seatAvatar(seat)}.png`, worldRoot()).href;
     const name = (seat: number) => t.pub?.players[seat]?.name ?? t.seatName(seat);
-    // 뻑 보너스 (첫 차례의 첫뻑 기본금 ×2 · 이어서 둘째 차례에도 뻑이면 연뻑 ×3): 뻑을 낸 사람이 상대에게서 받는다.
+    // 뻑 보너스 (첫 차례의 첫뻑 기본금 ×2, 판의 맨 첫 패면 완전 첫뻑 ×3 · 이어서 둘째 차례에도 뻑이면 연뻑 ×3): 뻑을 낸 사람이 상대에게서 받는다.
     // 보너스가 붙지 않은 뻑(판 중간의 뻑)은 줄을 만들지 않는다. 예전 판 결과에는 없거나 몫(units)이 없을 수 있다 (그때는 횟수 기준)
     const ppeoks = (r.ppeoks ?? []).filter((x) => x.bonus > 0);
     const ppeokLines = ppeoks
-      .map((x) => `<li><span>뻑 보너스 · ${esc(name(x.seat))} ${(x.units ?? (x.count >= 2 ? 5 : 2)) >= 5 ? '첫뻑 ×2 + 연뻑 ×3' : '첫뻑 ×2'}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
+      .map((x) => `<li><span>뻑 보너스 · ${esc(name(x.seat))} ${ppeokLabel(x.units ?? (x.count >= 2 ? 5 : 2))}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
       .join('');
     if (r.result === 'nagari') {
       // 나가리여도 뻑 보너스는 오간다
@@ -1592,6 +1605,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
         if (n >= 3) return '삼뻑!';
         // (bonus 칸이 없는 예전 사건은 그때 규칙대로 횟수 기준)
         const bonus = typeof ev.bonus === 'number' ? ev.bonus : n === 2 ? 3 : n === 1 ? 2 : 0;
+        if (ev.opening) return '완전 첫뻑! ×3';
         if (bonus === 3) return '연뻑 ×3';
         if (bonus === 2) return '첫뻑 ×2';
         return '뻑!';
