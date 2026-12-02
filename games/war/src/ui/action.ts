@@ -3,9 +3,11 @@
  * 조종: 화면 버튼 ◀ ▶ · 점프 · 엎드리기 · 주먹 (손가락마다 따로), 키보드 ← → · Space/↑ 점프 · ↓ 엎드리기 · Z/X 주먹 · Esc 멈춤.
  * 요새: SpriteCook 돌벽 타일 · 성가퀴 · 성문 · 깃대 · 통 · 포탄(폭탄) + 창문 사수 · 개(옆모습 시트). 열차: 흐르는 지역 배경 · SpriteCook 화차 · 객차 · 기관차
  * (지붕 높이는 그림 윗선을 따라 그리기만 — 계산의 지붕은 평평) · 지붕 위 적 · 신호 다리(코드). 그림이 없으면 코드 그림.
+ * 열차 올라타기 (규칙 4): 병사는 선로 앞 흙길(GROUND)을 달리고 열차가 뒤(왼쪽)에서 지나간다. 객차 뒤끝 사다리(코드, 폭 = 잡는 칸)는
+ * 손이 닿을 만큼 가까우면 금빛으로 빛나고, 잡으면 jumpUp · jumpDown 칸으로 지붕까지 기어오른다.
  */
 import {
-  ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, FP, LogWriter, SIDE_ZODIAC, TPS, createAction, stepAction,
+  ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, FP, LogWriter, SIDE_ZODIAC, TPS, createAction, grabZone, stepAction,
   type ActionConfig, type ActionSim, type Side,
 } from '../rules.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
@@ -33,6 +35,11 @@ const FLOOR = 410;
 const LEAD = 260;
 /** 열차 바퀴 바닥 (레일) */
 const RAIL = 452;
+/** 올라타기: 선로 앞 흙길 (병사 발) · 카메라는 병사를 화면 오른쪽에 두어 뒤에서 오는 객차가 보이게 */
+const GROUND = 490;
+const LEAD_BOARD = 640;
+/** 열차가 땅 위를 달리는 빠르기 (그리기만, px/초) — 땅 · 배경이 흐르는 속도 */
+const TRAIN_V = 420;
 /** 열차 그림 배율 (객차 지붕 폭 ≈ 계산의 차 길이 260) */
 const TS = 0.55;
 /** 그림이 없을 때 지붕 높이 */
@@ -109,6 +116,8 @@ export class ActionPlay {
   private lastX = 0;
   private prevX = 0;
   private watchBack = false;
+  /** 흐른 땅 거리 (px, 그리기만) */
+  private run = 0;
 
   private net: ActionNet | null;
 
@@ -122,13 +131,18 @@ export class ActionPlay {
     this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
     this.bind();
     this.resize();
-    this.cam = this.a.x / FP - LEAD;
+    this.cam = this.a.x / FP - this.lead();
     const fort = cfg.kind === 'fort';
     $('aTitle').textContent = fort ? '🏰 요새 공격' : '🚂 열차 습격';
-    $('aGoal').textContent = fort ? '깃발까지 달려요!' : '맨 앞 기관차까지!';
-    this.banner(fort ? '요새 공격! 깃발까지 달려요' : '열차 습격! 기관차까지 가요');
+    $('aGoal').textContent = fort ? '깃발까지 달려요!' : '기차 옆을 달리다 손잡이에 맞춰 점프!';
+    this.banner(fort ? '요새 공격! 깃발까지 달려요' : '열차가 와요! 사다리에 맞춰 뛰어올라요');
     hooks.sfx(fort ? 'survBossWarn' : 'raceReady');
     this.ticker.start();
+  }
+
+  /** 카메라가 병사 앞에 두는 거리: 땅에서는 뒤에서 오는 객차가 보이게 오른쪽에 */
+  private lead(): number {
+    return this.a.phase === 'run' ? LEAD : LEAD_BOARD;
   }
 
   resize = (): void => {
@@ -246,6 +260,13 @@ export class ActionPlay {
         case 'shot': this.hooks.sfx('survShot', { volume: 0.4 }); break;
         case 'boom': this.boomFx.push({ x: e.x, t: this.time }); this.hooks.sfx('tankBoom'); break;
         case 'fall': this.hooks.sfx('mud'); this.hooks.vibe(60); break;
+        case 'grab':
+          this.hooks.sfx('survPop');
+          this.hooks.vibe(30);
+          this.banner(e.car === a.cars.length - 2 ? '맨 앞 객차에 탔어요!' : '올라탔어요!');
+          setTimeout(() => { if (!this.ended) $('aBanner').className = 'banner'; }, 900);
+          break;
+        case 'climbed': $('aGoal').textContent = '맨 앞 기관차까지!'; break;
         case 'end': break;
       }
     }
@@ -254,7 +275,8 @@ export class ActionPlay {
       this.ticker.running = false;
       const win = a.result === 'win';
       const fort = a.cfg.kind === 'fort';
-      this.banner(win ? (fort ? '요새를 차지했어요!' : '열차를 세웠어요!') : '시간이 다 됐어요…', win ? 'win' : 'lose');
+      const missed = !fort && a.phase === 'board' && a.t < a.limit;
+      this.banner(win ? (fort ? '요새를 차지했어요!' : '열차를 세웠어요!') : missed ? '열차를 놓쳤어요…' : '시간이 다 됐어요…', win ? 'win' : 'lose');
       this.hooks.sfx(win ? 'goal' : 'lose');
       this.endWait = 1.8;
     }
@@ -279,9 +301,12 @@ export class ActionPlay {
       }
     }
     // 카메라는 병사 따라 (부드럽게)
-    const want = this.a.x / FP - LEAD;
-    this.cam += (want - this.cam) * Math.min(1, dt * 8);
+    const want = this.a.x / FP - this.lead();
+    this.cam += (want - this.cam) * Math.min(1, dt * (this.a.phase === 'run' ? 8 : 4));
     this.dt = dt;
+    // 땅이 흐르는 빠르기: 지붕 · 기어오르는 중 = 열차 빠르기, 땅 = 병사 빠르기 (열차 − 앞지르는 거리), 놓치고 끝나면 멈춤
+    const a = this.a;
+    if (!this.paused && !(a.result && a.phase === 'board')) this.run += dt * (a.phase === 'board' ? TRAIN_V - (a.drift * TPS) / FP : TRAIN_V);
     this.lastX = this.prevX;
     this.draw();
     this.prevX = this.a.x;
@@ -297,8 +322,8 @@ export class ActionPlay {
       $('aTime').classList.toggle('warn', left <= 10);
       if (left <= 5 && left > 0 && !this.ended && this.ticker.running) this.hooks.sfx('tick');
     }
-    const start = a.cfg.kind === 'train' ? ACT.train.start * FP : 40 * FP;
-    const k = Math.max(0, Math.min(1, (a.x - start) / (a.goal - start)));
+    const start = a.cfg.kind === 'train' ? a.cars[0][0] + ACT.train.start * FP : 40 * FP;
+    const k = a.phase !== 'run' ? 0 : Math.max(0, Math.min(1, (a.x - start) / (a.goal - start)));
     $('aProgFill').style.width = `${(k * 100).toFixed(1)}%`;
   }
 
@@ -324,27 +349,34 @@ export class ActionPlay {
   private sx = (fpx: number) => fpx / FP - this.cam;
 
   /** 내 병사 (옆모습 동작 시트). baseY = 발이 닿는 바닥 */
-  private player(baseY: number): void {
+  private player(baseY: number, lift = this.a.y / FP): void {
     const a = this.a;
     const ctx = this.ctx;
     const x = this.sx(a.x);
-    const y = baseY - a.y / FP;
+    const y = baseY - lift;
+    const onGround = a.phase !== 'run';
     const h = 64;
     const blink = a.stunT > 0 && Math.floor(this.time * 16) % 2 === 0;
     const moving = this.pad.on('R') || this.pad.on('L') || (this.net?.watch && Math.abs(a.x - this.lastX) > 0);
     let f: number = SF.idle;
-    if (a.stunT > 0) f = SF.hurt;
+    if (a.phase === 'climb') f = Math.floor(this.time * 8) % 2 ? SF.jumpUp : SF.jumpDown;
+    else if (onGround && a.y > 0) f = a.vy > 0 ? SF.jumpUp : SF.jumpDown;
+    else if (onGround) f = a.result ? SF.idle : RUN[Math.floor(this.time * (6 + (TRAIN_V - (a.drift * TPS) / FP) / 30)) % 4];
+    else if (a.stunT > 0) f = SF.hurt;
     else if (a.duck) f = SF.run4;
     else if (a.punchT > 0) f = SF.attack;
     else if (a.y > 0) f = a.vy > 0 ? SF.jumpUp : SF.jumpDown;
     else if (moving) f = RUN[Math.floor(this.time * 10) % 4];
     // 보는 사람 화면: 움직일 때만 방향을 바꾸고, 멈추면 마지막 방향 그대로
-    if (this.net?.watch && a.x !== this.lastX) this.watchBack = a.x < this.lastX;
-    const back = this.net?.watch ? this.watchBack : this.pad.on('L') && !this.pad.on('R');
-    ctx.fillStyle = 'rgba(42,26,16,.25)';
-    ctx.beginPath();
-    ctx.ellipse(x, baseY, 18, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // 땅에서는 늘 앞(오른쪽)으로 달린다 (열차 기준 x 는 줄어도)
+    if (this.net?.watch && a.x !== this.lastX && !onGround) this.watchBack = a.x < this.lastX;
+    const back = onGround ? false : this.net?.watch ? this.watchBack : this.pad.on('L') && !this.pad.on('R');
+    if (a.phase !== 'climb') {
+      ctx.fillStyle = 'rgba(42,26,16,.25)';
+      ctx.beginPath();
+      ctx.ellipse(x, baseY, 18 - Math.min(10, lift / 8), 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // 엎드리기 = 낮게 웅크린 칸(run4)을 조금 작게
     const dh = a.duck ? h * 0.8 : h;
     drawSide(ctx, this.general, x, y, dh, f, back, blink ? 0.4 : 1);
@@ -692,7 +724,7 @@ export class ActionPlay {
     const ctx = this.ctx;
     const a = this.a;
     // 흐르는 배경 (지역 배경 r07, 열차가 달린다)
-    const run = this.time * 260;
+    const run = this.run;
     drawBackdrop(ctx, 'train', RAIL - 6, H, run * 0.3, this.X0, this.X1);
     // 자갈 · 침목 · 레일 (빠르게)
     ctx.fillStyle = '#B49A72';
@@ -705,6 +737,7 @@ export class ActionPlay {
     ctx.moveTo(this.X0, RAIL);
     ctx.lineTo(this.X1, RAIL);
     ctx.stroke();
+    this.groundPath(run);
     // 객차: 뒤 = 돈자루 화차, 가운데 = 객차, 맨 앞 = 기관차 (SpriteCook, 바퀴 바닥 = 레일)
     const n = a.cars.length;
     a.cars.forEach(([s, e], i) => {
@@ -748,12 +781,14 @@ export class ActionPlay {
       }
       this.codeCar(x0, x1, loco, i);
     });
+    if (a.phase !== 'run') this.ladders();
     // 기관차 위 목표 깃발
     const gx = this.sx(a.goal);
     if (gx > this.X0 - 60 && gx < this.X1 + 60) drawFlag(ctx, this.me, gx, this.roofAt(a.goal), 30, Math.sin(this.time * 5));
     // 내 발밑 지붕 (그리기만): 칸마다 높이가 달라 부드럽게 따라간다
-    const want = this.roofAt(a.x);
-    this.vroof = Number.isNaN(this.vroof) ? want : this.vroof + (want - this.vroof) * Math.min(1, this.dt * 16);
+    // 땅에 있을 때는 지붕에 오를 자리 (객차 뒤끝 + 16) 의 높이
+    const want = this.roofAt(a.phase === 'run' ? a.x : a.boardCar >= 0 ? a.cars[a.boardCar][0] + 16 * FP : a.x);
+    this.vroof = Number.isNaN(this.vroof) || a.phase !== 'run' ? want : this.vroof + (want - this.vroof) * Math.min(1, this.dt * 16);
     // 장애물
     for (const o of a.obs) {
       const killedAt = this.kills.get(o.id);
@@ -791,7 +826,113 @@ export class ActionPlay {
         ctx.stroke();
       }
     }
-    this.player(this.vroof);
+    if (a.phase === 'board') {
+      this.player(GROUND);
+      this.boardHint();
+    } else if (a.phase === 'climb') {
+      // 잡은 높이에서 지붕까지 기어오른다
+      const k = 1 - Math.max(0, a.climbT - 1) / ACT.train.board.climb;
+      const from = GROUND - a.y / FP;
+      this.player(from + (this.vroof - from) * k * k * (3 - 2 * k), 0);
+    } else this.player(this.vroof);
+  }
+
+  /** 선로 앞 흙길 (올라타기 때 병사가 달리는 땅) + 땅과 같이 흐르는 풀 · 돌 */
+  private groundPath(run: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#C9A877';
+    ctx.fillRect(this.X0, RAIL + 14, this.X1 - this.X0, H - RAIL - 14);
+    ctx.fillStyle = '#A9875A';
+    ctx.fillRect(this.X0, GROUND + 6, this.X1 - this.X0, H - GROUND - 6);
+    ctx.strokeStyle = 'rgba(42,26,16,.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(this.X0, RAIL + 14);
+    ctx.lineTo(this.X1, RAIL + 14);
+    ctx.stroke();
+    const step = 90;
+    const first = Math.floor((run + this.X0) / step) - 1;
+    for (let i = first; i * step - run < this.X1 + step; i++) {
+      const x = i * step - run;
+      const h = ((i % 3) + 3) % 3;
+      if (h === 0) {
+        ctx.fillStyle = '#6FA24A';
+        ctx.beginPath();
+        ctx.moveTo(x, RAIL + 32);
+        ctx.lineTo(x + 6, RAIL + 20);
+        ctx.lineTo(x + 10, RAIL + 32);
+        ctx.lineTo(x + 15, RAIL + 22);
+        ctx.lineTo(x + 18, RAIL + 32);
+        ctx.fill();
+      } else if (h === 1) {
+        ctx.fillStyle = '#8E7A62';
+        ctx.beginPath();
+        ctx.ellipse(x + 30, GROUND + 18, 9, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  /** 객차 뒤끝 사다리 (코드). 폭 = 잡는 칸 (앞 객차일수록 좁다), 가까우면 금빛 · 칸 안이면 더 밝게 */
+  private ladders(): void {
+    const ctx = this.ctx;
+    const a = this.a;
+    for (let i = 0; i < a.cars.length - 1; i++) {
+      const z = grabZone(a, i)!;
+      const x0 = this.sx(z[0]);
+      const x1 = Math.max(x0 + 3, this.sx(z[1]));
+      if (x1 < this.X0 - 20 || x0 > this.X1 + 20) continue;
+      const top = this.roofAt(a.cars[i][0] + 12 * FP) + 4;
+      const bot = RAIL - 26;
+      const board = a.phase === 'board';
+      const near = board && a.x >= z[0] - 40 * FP && a.x <= z[1] + 40 * FP;
+      const inZone = board && a.x >= z[0] && a.x <= z[1];
+      if (near) {
+        ctx.fillStyle = inZone ? 'rgba(255,224,102,.6)' : 'rgba(255,224,102,.28)';
+        roundRect(ctx, x0 - 6, top - 6, x1 - x0 + 12, bot - top + 12, 6);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(x0, top);
+      ctx.lineTo(x0, bot);
+      ctx.moveTo(x1, top);
+      ctx.lineTo(x1, bot);
+      for (let y = bot - 4; y > top + 4; y -= 13) {
+        ctx.moveTo(x0, y);
+        ctx.lineTo(x1, y);
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = inZone ? '#FFE066' : '#D9B36A';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // 지붕 위 손잡이
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(x0 + 4, top - 4, 6, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+    }
+  }
+
+  /** 올라타기 도움말 (캔버스 위쪽, 깜빡임) */
+  private boardHint(): void {
+    if (this.ended || this.time % 1.6 > 1.25) return;
+    const ctx = this.ctx;
+    const t = '▶ 나란히 달리다 사다리가 오면 점프!';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(t).width + 32;
+    ctx.fillStyle = 'rgba(255,248,231,.9)';
+    roundRect(ctx, W / 2 - w / 2, 96, w, 40, 20);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.fillText(t, W / 2, 117);
   }
 
   /** 열차 그림이 없을 때: 코드 객차 · 기관차 */

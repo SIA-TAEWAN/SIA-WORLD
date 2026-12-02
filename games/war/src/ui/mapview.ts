@@ -399,7 +399,8 @@ export class MapView {
       ctx.fillText('🚂', r.cx + 34, r.cy + 26);
     }
     // 부대 말
-    const k = Math.min(1, dt * 6);
+    // 지도 말은 천천히 미끄러진다 (약 1.5초에 도착, 사용자 12-02 "지도 이동 천천히")
+    const k = Math.min(1, dt * 2.2);
     const seen = new Set<number>();
     for (const a of s.armies) {
       seen.add(a.id);
