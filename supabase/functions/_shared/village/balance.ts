@@ -97,7 +97,8 @@ export const CONST = {
   /**
    * 낚시 (PRD-fruit-seori 5장): 기력 최대 fish_energy (호수 2개면 fish_energy2), fish_regen_sec 초마다 1 (서버 시각). 던질 때 1 (놓쳐도).
    * 입질은 던진 뒤 fish_bite_min ~ fish_bite_max ms (서버가 뽑는다). 입질 뒤 fish_window ms 안에 누르면 성공 (희귀한 것은 fish_window_rare),
-   * 서버가 받은 시각은 네트워크 여유 fish_slack ms 까지 봐준다. 용궁 석등을 이미 받았으면 용왕의 비늘은 물고기 fish_scale_again 개
+   * 반응은 기기가 잰 dt 로 판정한다 (오가는 시간은 늘 서버 시각에 들어가므로). 서버 시각은 말이 되는지만 본다:
+   * late = now − (at + bite) 가 (dt − bite) − fish_early 이상, window + fish_late_max 이하. 용궁 석등을 이미 받았으면 용왕의 비늘은 물고기 fish_scale_again 개
    */
   fish_energy: 10,
   fish_energy2: 15,
@@ -106,7 +107,8 @@ export const CONST = {
   fish_bite_max: 5000,
   fish_window: 600,
   fish_window_rare: 400,
-  fish_slack: 300,
+  fish_early: 200,
+  fish_late_max: 3000,
   fish_scale_again: 5,
   /** 오늘의 인기 특산품 (popularOf): 장터 값 + popular_pct % */
   popular_pct: 30,

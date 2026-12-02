@@ -102,7 +102,7 @@ describe('호수와 낚시 (163)', () => {
     expect(a.profile.fishN).toBe(0);
   });
 
-  it('챔질: 입질 뒤 0.6초 안 (희귀는 0.4초) + 서버 여유 0.3초. 이르거나 늦으면 놓친다', () => {
+  it('챔질: 기기가 잰 dt 가 입질 뒤 0.6초 안 (희귀는 0.4초). 서버 시각은 말이 되는지만 (dt 보다 0.2초 넘게 이르면 · 허용 + 3초를 넘으면 놓친다)', () => {
     const { s, lake } = village();
     const at = T;
     const at2 = (k: number) => at + k * MIN;
@@ -111,13 +111,19 @@ describe('호수와 낚시 (163)', () => {
     expect(catchOne(s, lake.id, 0, at2(2), 2000, 2600, 300).ok).toBe(true);
     expect(catchOne(s, lake.id, 0, at2(3), 2000, 2601, 0).ok).toBe(false);
     expect(catchOne(s, lake.id, 0, at2(4), 2000, 1999, 0).ok).toBe(false);
-    // 서버 시각: 기기가 잰 것보다 빨리 올 수 없다 (입질 전) · 허용 + 0.3초를 넘으면 늦다
+    // 서버 시각: 기기가 잰 것보다 0.2초 넘게 빨리 올 수 없다 · 허용 + 3초 안 (휴대폰의 느린 오가는 시간은 괜찮다)
     fishCast(s, lake.id, at2(5), 0, 2000);
-    expect(fishReel(s, 2100, at2(5) + 1900, ids).ok).toBe(false);
+    expect(fishReel(s, 2300, at2(5) + 2099, ids).ok).toBe(false); // late 99 < 300 − 200
+    fishCast(s, lake.id, at2(11), 0, 2000);
+    expect(fishReel(s, 2300, at2(11) + 2100, ids).ok).toBe(true); // late 100 = 300 − 200
     fishCast(s, lake.id, at2(6), 0, 2000);
-    expect(fishReel(s, 2100, at2(6) + 2000 + 600 + 300, ids).ok).toBe(true);
+    expect(fishReel(s, 2100, at2(6) + 2000 + 600 + 3000, ids).ok).toBe(true);
     fishCast(s, lake.id, at2(7), 0, 2000);
-    expect(fishReel(s, 2100, at2(7) + 2000 + 600 + 301, ids).ok).toBe(false);
+    expect(fishReel(s, 2100, at2(7) + 2000 + 600 + 3001, ids).ok).toBe(false);
+    // 제때 누른 것은 오가는 시간이 1초여도 잡힌다
+    s.profile.fishN = CONST.fish_energy;
+    s.profile.fishAt = at2(12);
+    expect(catchOne(s, lake.id, 0, at2(12), 2000, 2300, 1000).ok).toBe(true);
     // 금붕어(roll 95): 0.4초
     expect(catchOne(s, lake.id, 95, at2(8), 3000, 3400, 0)).toMatchObject({ ok: true, fish: 'goldfish', n: 5 });
     expect(catchOne(s, lake.id, 95, at2(9), 3000, 3401, 0).ok).toBe(false);

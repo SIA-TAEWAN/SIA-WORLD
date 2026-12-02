@@ -502,11 +502,20 @@ export function goalStatus(s: VillageState): { def: GoalDef; have: number; done:
 }
 
 /** 주민 부탁 하나를 정한다 (번호 · 마을 레벨 · 이사 온 주민으로 정해진다). bonus: 고양이의 보너스 % (엽전 · 경험치에 더한다) */
-export function makeAsk(seq: number, level: number, residents: ResidentId[], bonus = 0): Omit<Ask, 'slot' | 'state' | 'readyAt'> {
+/** 마을이 지금 만들 수 있는 것인가 (그 레시피의 건물이 서 있다: 된장 · 과일청 → 장독대 …) */
+export const canMakeRes = (s: VillageState, res: ResId) =>
+  s.buildings.some((b) => standing(b) && recipesOf(b.type).some((r) => r.out === res));
+
+/** canMake: 좋아하는 특산품 부탁은 마을이 만들 수 있는 것만 — 아니면 보통 부탁으로 (163 검토) */
+export function makeAsk(seq: number, level: number, residents: ResidentId[], bonus = 0, canMake: (res: ResId) => boolean = () => true): Omit<Ask, 'slot' | 'state' | 'readyAt'> {
   const pool = ASKS.filter((a) => a.from <= level);
-  const a = pool[mix(seq, 2) % pool.length];
-  const n = Math.max(1, Math.floor((a.base * (2 + (mix(seq, 3) % 4)) * (20 + level * a.grow)) / 20));
   const resident = residents[mix(seq, 1) % residents.length];
+  let a = pool[mix(seq, 2) % pool.length];
+  if (a.fav && !canMake(SPEC_FAV[resident])) {
+    const plain = pool.filter((x) => !x.fav);
+    a = plain[mix(seq, 8) % plain.length];
+  }
+  const n = Math.max(1, Math.floor((a.base * (2 + (mix(seq, 3) % 4)) * (20 + level * a.grow)) / 20));
   // 좋아하는 특산품 부탁 (163): 그 주민이 좋아하는 것, 값어치는 그 특산품의 장터 기준 값
   const res: ResId = a.fav ? SPEC_FAV[resident] : a.res;
   const v = Math.floor((n * (a.fav ? (PRICES.find((x) => x.res === res)?.base ?? 4000) : a.worth)) / 100);
@@ -629,7 +638,7 @@ export function settle(s: VillageState, now: number): void {
     const bonus = residentPct(s, 'cat');
     for (const q of s.requests) {
       if (q.state !== 'wait' || q.readyAt > now) continue;
-      Object.assign(q, makeAsk(++s.profile.reqSeq, s.profile.level, ids, bonus), { state: 'open', readyAt: 0 });
+      Object.assign(q, makeAsk(++s.profile.reqSeq, s.profile.level, ids, bonus, (res) => canMakeRes(s, res)), { state: 'open', readyAt: 0 });
     }
   }
   // 오늘의 할 일
@@ -1390,7 +1399,8 @@ export function fishReel(s: VillageState, dt: number, now: number, newId: () => 
   p.fishCast = null;
   const win = fishWindow(c.fish);
   const late = now - (c.at + c.bite);
-  const ok = dt >= c.bite && dt <= c.bite + win && late >= 0 && late <= win + CONST.fish_slack;
+  // 반응 판정은 기기의 dt (163 검토: 휴대폰의 오가는 시간 때문에 제때 누른 것이 놓치지 않게). 서버 시각은 말이 되는지만
+  const ok = dt >= c.bite && dt <= c.bite + win && late >= dt - c.bite - CONST.fish_early && late <= win + CONST.fish_late_max;
   const r: FishResult = { ok, fish: c.fish, n: 0, dexNew: false, gifts: [], angler: false };
   if (!ok) return r;
   const prize = (type: BuildingType) => {

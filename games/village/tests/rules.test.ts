@@ -6,7 +6,7 @@ import { BUILDING, BUILDINGS, FREE_N, RECIPES, SPECIALTY_SHOPS, isBuildingType, 
 import { ASKS, CAT_BONUS, RESIDENTS, RESIDENT_IDS, TASKS, affLevel, mix, type ResidentId } from '../src/data/residents';
 import { GOALS, goalText, josa } from '../src/data/goals';
 import {
-  RuleError, addExp, assign, batchMax, build, buildSec, canHaveMore, capSec, countCap, claimGoal, dailyBonus, dailyClaim, makeAsk, makeDaily, marketLimit, pavilionRange, praiseGive, praiseLeft, praiseTake, prosperityOf,
+  RuleError, addExp, canMakeRes, assign, batchMax, build, buildSec, canHaveMore, capSec, countCap, claimGoal, dailyBonus, dailyClaim, makeAsk, makeDaily, marketLimit, pavilionRange, praiseGive, praiseLeft, praiseTake, prosperityOf,
   refresh, rename, requestDone, requestSkip, residentOf,
   residentPct, workersAt, workplace, cleanState, cloneState, countOf, craft, effRate, expand, feast, feasting, goalStatus, nearPavilion, ratePct, harvest, landRect, maxCount, move, newVillage, place, placeError, priceOf,
   ratePerHour, sell, sellCoins, sellLeft, settle, slots, storageCap, store, stored, unitSec, upgrade, upgradeCost, upgradeSec, type Building, type VillageState,
@@ -1047,7 +1047,7 @@ describe('6단계: 주민 이사', () => {
     for (const q of s.requests) Object.assign(q, { state: 'wait', readyAt: T0 });
     settle(s, T0 + SEC);
     const q = s.requests[0];
-    const want = makeAsk(s.profile.reqSeq - 2, s.profile.level, s.residents.map((r) => r.id), CAT_BONUS[4]);
+    const want = makeAsk(s.profile.reqSeq - 2, s.profile.level, s.residents.map((r) => r.id), CAT_BONUS[4], (res) => canMakeRes(s, res));
     expect([q.coin, q.exp]).toEqual([want.coin, want.exp]);
   });
 

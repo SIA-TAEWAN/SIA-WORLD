@@ -775,6 +775,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let craftPick: string | null = null;
   /** 업그레이드에 숯을 낼까 (가마터 · 한과방 · 양조장, 163) */
   let useCoal = true;
+  /** 잔치에 물고기 · 상차림도 낼까 (따로 고른다, 163) */
+  let feastFish = true;
+  let feastTable = true;
   const wrap = $('#sheetwrap');
   const sheetEl = $('#sheet');
   /** 건물 그림 (Phaser 가 그린 임시 그림을 그대로 쓴다) */
@@ -936,25 +939,29 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 관리자는 떡을 내지 않는다 (063)
     const lack = !state.admin && p.resources.cake < CONST.feast_cake;
     const cake = state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span>`;
-    // 물고기를 더 내면 + feast_fish_pct %p (163): 호수가 있거나 물고기가 있을 때만 보인다
+    // 물고기 (+ feast_fish_pct %p) · 상차림 (특산품 종류별 1개, 3 · 5 · 7가지 → + 5 · 10 · 15 %p)은 따로 고른다 (163)
+    const showFish = state.admin || lakeCount(state) > 0 || p.resources.fish > 0;
     const fishLack = !state.admin && p.resources.fish < CONST.feast_fish;
-    const withFish = lakeCount(state) > 0 || p.resources.fish > 0
-      ? `<div class="up-box"><div class="up-tx"><b>물고기도 내고 잔치</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span><span class="cost ${fishLack ? 'lack' : ''}">${icon('fish')}${CONST.feast_fish}</span>`}</span>
-        <span class="soft">${fishLack ? '물고기가 모자라요 (호수에서 낚아요)' : `하루 동안 마을 전체 생산 +${pct + CONST.feast_fish_pct}%`}</span></div>
-      <button class="btn primary" data-feast="fish" ${lack || fishLack ? 'disabled' : ''}>잔치 열기</button></div>`
-      : '';
-    // 상차림 (163): 가진 특산품 종류별로 1개씩, 3 · 5 · 7가지 → + 5 · 10 · 15 %p (물고기와 함께도)
     const kinds = tableKinds(state);
     const tp = tablePct(kinds.length);
-    const fishToo = (lakeCount(state) > 0 || p.resources.fish > 0) && !fishLack;
-    const table = kinds.length > 0 || state.admin
-      ? `<div class="up-box"><div class="up-tx"><b>상차림 잔치${fishToo ? ' (물고기도)' : ''}</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span>${fishToo ? `<span class="cost">${icon('fish')}${CONST.feast_fish}</span>` : ''}${kinds.map((k) => `<span class="cost">${icon(k)}1</span>`).join('')}`}</span>
-        <span class="soft">${tp === 0 ? `특산품이 세 가지 이상 있어야 해요 (지금 ${kinds.length}가지)` : `특산품 ${kinds.length}가지 → 하루 동안 마을 전체 생산 +${pct + tp + (fishToo ? CONST.feast_fish_pct : 0)}%`} <small>(3 · 5 · 7가지 = +5 · 10 · 15%p)</small></span></div>
-      <button class="btn primary" data-feast="${fishToo ? 'fishtable' : 'table'}" ${lack || tp === 0 ? 'disabled' : ''}>잔치 열기</button></div>`
-      : '';
-    return `<div class="up-box"><div class="up-tx"><b>잔치 열기</b><span class="costs">${cake}<span class="cost">${icon('time')}하루</span></span>
-        <span class="soft">${lack ? '떡이 모자라요 (방앗간에서 만들어요)' : `하루 동안 마을 전체 생산 +${pct}%`}</span></div>
-      <button class="btn primary" data-feast ${lack ? 'disabled' : ''}>잔치 열기</button></div>${withFish}${table}`;
+    const showTable = state.admin || kinds.length > 0;
+    const useFish = showFish && feastFish && !fishLack;
+    const useTable = showTable && feastTable && tp > 0;
+    const costs = state.admin
+      ? '<span class="cost pts">관리자 무료</span>'
+      : `${cake}${useFish ? `<span class="cost">${icon('fish')}${CONST.feast_fish}</span>` : ''}${useTable ? kinds.map((k) => `<span class="cost">${icon(k)}1</span>`).join('') : ''}`;
+    const total = pct + (useFish ? CONST.feast_fish_pct : 0) + (useTable ? tp : 0);
+    const opts = [
+      showFish
+        ? `<label class="soft"><input type="checkbox" data-feastopt="fish" ${useFish ? 'checked' : ''} ${fishLack ? 'disabled' : ''}> 물고기 ${CONST.feast_fish}마리도 (+${CONST.feast_fish_pct}%p)${fishLack ? ' — 물고기가 모자라요' : ''}</label>`
+        : '',
+      showTable
+        ? `<label class="soft"><input type="checkbox" data-feastopt="table" ${useTable ? 'checked' : ''} ${tp === 0 ? 'disabled' : ''}> 상차림: 특산품 ${kinds.length}가지 1개씩 (${tp > 0 ? `+${tp}%p` : '세 가지 이상 있어야 해요'}) <small>(3 · 5 · 7가지 = +5 · 10 · 15%p)</small></label>`
+        : '',
+    ].filter(Boolean).join('');
+    return `<div class="up-box"><div class="up-tx"><b>잔치 열기</b><span class="costs">${costs}<span class="cost">${icon('time')}하루</span></span>
+        <span class="soft">${lack ? '떡이 모자라요 (방앗간에서 만들어요)' : `하루 동안 마을 전체 생산 +${total}%`}</span>${opts}</div>
+      <button class="btn primary" data-feast="${useFish ? 'f' : ''}${useTable ? 't' : ''}" ${lack ? 'disabled' : ''}>잔치 열기</button></div>`;
   }
 
   /** 호수: 낚시 기력 · 물고기 도감 · 낚시하기 (163) */
@@ -1296,8 +1303,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   // 업그레이드 '숯으로 내기' (163)
   wrap.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
-    if (el.dataset.coal === undefined) return;
-    useCoal = el.checked;
+    if (el.dataset.feastopt === 'fish') feastFish = el.checked;
+    else if (el.dataset.feastopt === 'table') feastTable = el.checked;
+    else if (el.dataset.coal !== undefined) useCoal = el.checked;
+    else return;
     paintSheet();
   });
   wrap.addEventListener('click', (e) => {
@@ -1457,7 +1466,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       sfx('click');
       startFishing(d.fish);
     } else if (d.feast !== undefined) {
-      sheetAct(bt, () => api.feast(d.feast === 'fish' || d.feast === 'fishtable', d.feast === 'table' || d.feast === 'fishtable'), (s) => {
+      sheetAct(bt, () => api.feast(d.feast!.includes('f'), d.feast!.includes('t')), (s) => {
         sfx('win');
         toast('잔치가 열렸어요! 하루 동안 마을 전체 생산이 늘어나요', 2800);
         apply(s);

@@ -4,7 +4,7 @@ import { BUILDING, FREE_N, RECIPES, SPECIALTY_SHOPS, type BuildingType } from '.
 import { RESIDENT_IDS, SPEC_FAV } from '../src/data/residents';
 import { CONST as C } from '../src/data/balance';
 import {
-  RuleError, build, charcoalFor, isExtra, cleanState, craft, feast, harvest, isFavAsk, isMaster, makeAsk, newVillage, seoriTake, sellCoins, tableKinds, upCost, upgrade, payOf,
+  RuleError, build, canMakeRes, charcoalFor, isExtra, cleanState, craft, feast, harvest, isFavAsk, isMaster, makeAsk, newVillage, seoriTake, sellCoins, tableKinds, upCost, upgrade, payOf,
   type Building, type VillageState,
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
@@ -149,6 +149,17 @@ describe('잔치 상차림 · 좋아하는 특산품 · 숯', () => {
       }
     }
     expect([...seen].sort()).toEqual(['makgeolli', 'yakgwa']);
+    // 만들 수 없는 특산품은 부탁하지 않는다 (보통 부탁으로)
+    for (let q = 1; q < 400; q++) {
+      const b = makeAsk(q, 20, ['rat', 'ox'], 0, (res) => res === 'makgeolli');
+      expect(['yakgwa', 'jam', 'gulbi', 'pottery', 'charcoal']).not.toContain(b.res);
+    }
+    const v = town();
+    expect(canMakeRes(v, 'yakgwa')).toBe(false);
+    put(v, 'hangwa', 3, 3);
+    expect([canMakeRes(v, 'yakgwa'), canMakeRes(v, 'jam')]).toEqual([true, false]);
+    put(v, 'jar', 4, 3);
+    expect([canMakeRes(v, 'special'), canMakeRes(v, 'jam')]).toEqual([true, true]);
     // 된장 부탁(레벨 8부터)은 스르르 · 꼬꼬댁이면 좋아하는 것
     expect(isFavAsk({ resident: 'snake', res: 'special', item: '' })).toBe(true);
     expect(isFavAsk({ resident: 'rat', res: 'special', item: '' })).toBe(false);
