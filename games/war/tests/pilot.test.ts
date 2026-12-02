@@ -3,7 +3,7 @@ import {
   BattleAi, CAV, GO, INF, LogWriter, MapAi, RETREAT, Solo, createBattle, mixSeed, playBattleLog, stepBattle, verifySolo, WAR_RULES,
   type SoloAct, type SoloSetup,
 } from '../src/rules.ts';
-import { PLAYER_AI, Pilot, RemoteSeat, playerAi } from '../src/ui/pilot.ts';
+import { Pilot, RemoteSeat, playerAi } from '../src/ui/pilot.ts';
 import { autoplay } from './helpers.ts';
 
 const BASE = { inf: 6, cav: 3, art: 1 };
@@ -54,8 +54,6 @@ describe('전투 안 🤖 자동 (Pilot)', () => {
     for (let i = 0; i < 120; i++) stepBattle(b2, p2.bits(b2, 0), 0);
     stepBattle(b2, p2.bits(b2, 0, true), 0);
     expect(b2.result).toMatchObject({ winner: 1, why: 'retreat' });
-    // 보통 AI 의 스스로 후퇴는 옵션으로만 꺼진다 (적 AI 는 그대로)
-    expect(PLAYER_AI).toBe('normal');
   });
 
   it("혼자 하기: 전투를 늘 ['b', 1, 기록] 으로 (자동 켜짐 · 중간에 끔) 한 판은 war-finish 검사(verifySolo)로 같은 결과", () => {
@@ -104,6 +102,57 @@ describe('전투 안 🤖 자동 (Pilot)', () => {
     const again = new Solo(setup);
     for (const a of half) again.act(a);
     expect(again.acts).toEqual(half);
+  });
+});
+
+describe('자동 AI (AutoAi) 가 가만히 서 있지 않고 싸운다', () => {
+  const ALONE = (inf: number, cav: number, art: number) => ({ inf, cav, art });
+  it('기병만 · 포만 남아도 돌진 · 사격을 한다', () => {
+    for (const [mine, sel] of [[ALONE(0, 3, 0), CAV], [ALONE(0, 0, 1), 2]] as const) {
+      const b = createBattle({ seed: 3, terrain: 'field', forces: [mine, BASE], defender: 1 });
+      const ai = playerAi(0, 3);
+      const enemy = new BattleAi(1, 'normal', 9);
+      let acted = false;
+      while (!b.result && b.t < 20 * 60) {
+        const v = ai.next(b);
+        if ((v & 3) === sel && v & GO) acted = true;
+        stepBattle(b, v, enemy.next(b));
+      }
+      expect(acted).toBe(true);
+    }
+  });
+  it('무너진 다리 앞에서 걷기만 하지 않고 서서 쏜다 · 보병이 없으면 기병은 적이 쏘지 않아도 돌진한다', () => {
+    const b = createBattle({ seed: 4, terrain: 'river', forces: [ALONE(4, 0, 0), ALONE(0, 0, 1)], defender: 1 });
+    b.bridge = 0;
+    const ai = playerAi(0, 4);
+    let held = 0;
+    for (let i = 0; i < 20 * 60 && !b.result; i++) {
+      const v = ai.next(b);
+      if (b.t > 10 * 60 && !(v & GO)) held++;
+      stepBattle(b, v, 0);
+    }
+    expect(held).toBeGreaterThan(9 * 60);
+    // 적 보병이 멀리 서서 쏘지 않는다 (사거리 밖) — 그래도 내 기병만 남았으면 돌진
+    const c = createBattle({ seed: 2, terrain: 'field', forces: [ALONE(0, 3, 0), ALONE(6, 0, 0)], defender: 1 });
+    const ca = playerAi(0, 2);
+    let charged = false;
+    for (let i = 0; i < 60 && !charged; i++) {
+      const v = ca.next(c);
+      if ((v & 3) === CAV && v & GO) charged = true;
+      stepBattle(c, v, 0);
+    }
+    expect(charged).toBe(true);
+  });
+  it('같은 병력이면 적 AI(어려움)를 대체로 이긴다', () => {
+    let win = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = createBattle({ seed, terrain: 'field', forces: [BASE, BASE], defender: 1 });
+      const ai = playerAi(0, seed);
+      const enemy = new BattleAi(1, 'hard', mixSeed(seed, 1));
+      while (!b.result) stepBattle(b, ai.next(b), enemy.next(b));
+      if (b.result.winner === 0) win++;
+    }
+    expect(win).toBeGreaterThanOrEqual(8);
   });
 });
 
