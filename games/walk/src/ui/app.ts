@@ -85,7 +85,7 @@ export function startApp(opts: AppOpts) {
   menuBg.setAttribute('aria-hidden', 'true');
   menuBg.style.backgroundImage = `url("${regionUrl(LOOKS[0].bg)}")`;
   document.body.prepend(menuBg);
-  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), propUrl('pouch'), propUrl('treasure'), yokaiUrl('wisp'), ...(['drum', 'drum-hit', 'vine-anchor', 'plat-stone', 'plat-pillar', 'plat-raft', 'fence-low', 'fence-high', 'ball'] as const).map(walkArt)]);
+  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), propUrl('pouch'), propUrl('treasure'), yokaiUrl('wisp'), ...(['drum', 'drum-hit', 'vine-anchor', 'plat-stone', 'plat-pillar', 'plat-raft', 'fence-low', 'fence-high', 'ball', 'goal-arch', 'goal-flag', 'checkpoint', 'checkpoint-on', 'mound', 'mound-basket', 'ground-grass', 'ground-grass-edge'] as const).map(walkArt)]);
 
   // ---------- 공통 ----------
   let toastH = 0;

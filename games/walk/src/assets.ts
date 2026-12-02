@@ -45,7 +45,21 @@ export const propUrl = (k: PropArt): string | null => pick(PROPS, PROP_FILE[k]);
  * 시아산책 소품 (이 게임의 public/art/, SpriteCook — games/walk/spritecook-assets.json): 튕기는 북 · 밟힌 북 · 덩굴 걸이 가지 ·
  * 돌 발판 · 돌 기둥 · 뗏목 · 낮은 / 높은 나무 울타리 · 공. 실행 중 전체 주소 (base './' 에서도 맞게)
  */
-export type WalkArt = 'drum' | 'drum-hit' | 'vine-anchor' | 'plat-stone' | 'plat-pillar' | 'plat-raft' | 'fence-low' | 'fence-high' | 'ball';
+export type WalkArt = 'drum' | 'drum-hit' | 'vine-anchor' | 'plat-stone' | 'plat-pillar' | 'plat-raft' | 'fence-low' | 'fence-high' | 'ball'
+  | 'plat-cloud' | 'plat-plank' | 'goal-arch' | 'goal-flag' | 'checkpoint' | 'checkpoint-on' | 'mound' | 'mound-basket'
+  | 'fence-bamboo-low' | 'fence-bamboo-high' | 'fence-stone-low' | 'fence-stone-high'
+  | 'ground-grass' | 'ground-grass-edge' | 'ground-stone' | 'ground-stone-edge' | 'ground-plaza' | 'ground-plaza-edge'
+  | 'ground-cloud' | 'ground-cloud-edge' | 'ground-roof' | 'ground-roof-edge';
+/**
+ * 땅 타일 (256×128, 좌우 이어짐) + 오른쪽 둑 (왼쪽 둑은 오른쪽 절반을 통째로 뒤집어 그림): 밟는 선 y (타일 px) · 그릴 배율 · 타일 아래를 채울 색
+ */
+export const GROUND_ART: Record<'grass' | 'stone' | 'plaza' | 'cloud' | 'roof', { tile: WalkArt; edge: WalkArt; surf: number; k: number; fill: string }> = {
+  grass: { tile: 'ground-grass', edge: 'ground-grass-edge', surf: 8, k: 0.75, fill: '#894A20' },
+  stone: { tile: 'ground-stone', edge: 'ground-stone-edge', surf: 2, k: 0.75, fill: '#545959' },
+  plaza: { tile: 'ground-plaza', edge: 'ground-plaza-edge', surf: 1, k: 0.75, fill: '#A15926' },
+  cloud: { tile: 'ground-cloud', edge: 'ground-cloud-edge', surf: 5, k: 0.6, fill: '#C9DCEF' },
+  roof: { tile: 'ground-roof', edge: 'ground-roof-edge', surf: 18, k: 0.75, fill: '#854719' },
+};
 export const walkArt = (k: WalkArt): string => new URL(`art/${k}.png`, document.baseURI).href;
 /** 덩굴 걸이 그림에서 덩굴이 매달리는 곳 (그림 크기에 대한 비율) */
 export const VINE_KNOT = { x: 0.455, y: 0.8 };

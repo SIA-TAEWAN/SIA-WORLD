@@ -7,7 +7,7 @@ import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { DECO_CELL, VINE_KNOT, decoUrl, img, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
+import { DECO_CELL, GROUND_ART, VINE_KNOT, decoUrl, img, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 
@@ -421,6 +421,10 @@ export class Scene {
     for (let i = first; i < g.length && g[i].x0 < x1; i++) {
       const a = Math.max(g[i].x0, x0 - 10), b = Math.min(g[i].x1, x1 + 10);
       const leftBank = g[i].x0 >= x0 - 10, rightBank = g[i].x1 <= x1 + 10;
+      if (this.drawGroundArt(ctx, g[i].x0, g[i].x1, a, b, bottom)) {
+        this.drawDeco(ctx, g[i].x0, g[i].x1, a, b);
+        continue;
+      }
       // 흙
       ctx.fillStyle = look.dirt;
       ctx.fillRect(a, G, b - a, bottom - G);
@@ -504,6 +508,52 @@ export class Scene {
   }
 
   /**
+   * 땅 그림 (SpriteCook 타일). 땅 조각의 오른쪽 절반 = 오른쪽 둑에서 왼쪽으로 타일을 깐 것, 왼쪽 절반 = 그 오른쪽 절반을 통째로
+   * 좌우로 뒤집은 것 (타일은 둑 바로 앞에서만 이어지게 그려져 있어서). 밟는 선이 G - 2 에 온다. 그림이 없으면 false
+   */
+  private drawGroundArt(ctx: CanvasRenderingContext2D, gx0: number, gx1: number, a: number, b: number, bottom: number): boolean {
+    const ga = GROUND_ART[this.look.ground];
+    const tile = img(walkArt(ga.tile)), edge = img(walkArt(ga.edge));
+    if (!tile || !edge) return false;
+    const k = ga.k;
+    const top = G - 2 - ga.surf * k;
+    const th = tile.naturalHeight * k, tw = tile.naturalWidth * k, ew = edge.naturalWidth * k;
+    const mid = (gx0 + gx1) / 2;
+    // 오른쪽 절반을 세계 좌표 (mid ~ gx1) 에 그리는 함수: 둑은 gx1 - ew ~ gx1, 타일은 그 왼쪽으로
+    const half = (lo: number, hi: number) => {
+      ctx.fillStyle = ga.fill;
+      const f0 = Math.max(lo, mid), f1 = Math.min(hi, gx1 - ew * 0.5);
+      if (f1 > f0 && bottom > top + th - 2) ctx.fillRect(f0, top + th - 2, f1 - f0, bottom - top - th + 2);
+      ctx.drawImage(edge, gx1 - ew, top, ew, th);
+      for (let x = gx1 - ew - tw; x + tw > Math.max(lo, mid) - 1; x -= tw) {
+        if (x > hi) continue;
+        ctx.drawImage(tile, x, top, tw + 0.5, th);
+      }
+    };
+    ctx.save();
+    // 오른쪽 절반
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mid, top - 40, gx1 - mid, bottom - top + 40);
+    ctx.clip();
+    half(Math.max(a, mid), b);
+    ctx.restore();
+    // 왼쪽 절반 = 뒤집기 (x → 2·mid − x)
+    if (a < mid) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gx0, top - 40, mid - gx0, bottom - top + 40);
+      ctx.clip();
+      ctx.translate(2 * mid, 0);
+      ctx.scale(-1, 1);
+      half(Math.max(2 * mid - Math.min(b, mid), mid), 2 * mid - a);
+      ctx.restore();
+    }
+    ctx.restore();
+    return true;
+  }
+
+  /**
    * 땅 위 작은 장식 (열두길 장식 시트, 그리기만). 자리는 x 로 정해져 흔들리지 않는다. 둑 · 울타리 · 북 · 언덕 · 출발 · 결승 둘레는 비워
    * 장애물과 헷갈리지 않게 한다.
    */
@@ -552,6 +602,18 @@ export class Scene {
   }
 
   private drawFlag(ctx: CanvasRenderingContext2D, x: number, passed: boolean, at?: number): void {
+    const fim = img(walkArt(passed ? 'checkpoint-on' : 'checkpoint'));
+    if (fim) {
+      // 깃대 아래 끝 = 땅, 깃대는 그림 왼쪽 약 28%
+      const FH = 112, FW = FH * (fim.naturalWidth / fim.naturalHeight);
+      ctx.drawImage(fim, x - FW * 0.28, G + 2 - FH, FW, FH);
+      if (at != null && this.T - at < 0.6) {
+        ctx.globalAlpha = 1 - (this.T - at) / 0.6;
+        text(ctx, '깃발!', x + 20, G - 132, 22, '#FFFFFF', true);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
     const wave = Math.sin(this.T * 6 + x) * 4;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -578,6 +640,21 @@ export class Scene {
   }
 
   private drawGoal(ctx: CanvasRenderingContext2D, x: number): void {
+    // 결승문 그림 (빈 간판 안쪽 = 그림 x 95~305, y 18~68 / 400×300) + 깃발
+    const gim = img(walkArt('goal-arch'));
+    if (gim) {
+      const AW = 230, AH = AW * (gim.naturalHeight / gim.naturalWidth);
+      const ay = G + 4 - AH;
+      ctx.drawImage(gim, x - AW / 2, ay, AW, AH);
+      text(ctx, '도착', x, ay + (43 / 300) * AH, 26, INK);
+      const fl = img(walkArt('goal-flag'));
+      if (fl) ctx.drawImage(fl, x + AW / 2 - 6, G + 2 - 70, 70 * (fl.naturalWidth / fl.naturalHeight), 70);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 ? '#FFFFFF' : INK;
+        ctx.fillRect(x - 6 + (i % 2) * 6, G - 4 + Math.floor(i / 2) * 8, 6, 8);
+      }
+      return;
+    }
     // 리본 아치
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -705,6 +782,19 @@ export class Scene {
 
   private drawMound(ctx: CanvasRenderingContext2D, x: number, kind: 'ball' | 'log'): void {
     const look = this.look;
+    // 언덕 그림 (굴 구멍이 왼쪽 = 굴러 나오는 쪽이 되게 뒤집음) + 공 바구니
+    const mim = img(walkArt('mound'));
+    if (mim) {
+      const MW = 150, MH = MW * (mim.naturalHeight / mim.naturalWidth);
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(mim, -MW / 2, G + 3 - MH, MW, MH);
+      ctx.restore();
+      const bim = kind === 'ball' ? img(walkArt('mound-basket')) : null;
+      if (bim) ctx.drawImage(bim, x - 26, G - MH - 22, 52, 52 * (bim.naturalHeight / bim.naturalWidth));
+      if (kind !== 'ball' || bim) return;
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.fillStyle = look.grassDark;
@@ -728,14 +818,17 @@ export class Scene {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
-    // 나무 울타리 지역 (SpriteCook): 낮은 울타리 = 통나무 울타리, 높은 울타리 · 북으로 넘는 담 = 싸리 울타리.
+    // 울타리 그림 (SpriteCook, 지역 fence 모양별): 나무 = 통나무 · 싸리, 대나무 = 대나무 낮은 · 높은, 돌 = 돌담 낮은 · 높은 (높은 그림은 44 · 104 담 둘 다).
     // 그림을 가로로 조금 눌러 판정(두께 12)과 너무 차이 나지 않게 한다 (그래도 판정보다 넓다 — 넉넉한 쪽). 그림이 없으면 아래 코드 그림
-    if (look.fence === 'wood') {
+    {
       const low = h <= SIZES.fenceLow;
-      const im = img(walkArt(low ? 'fence-low' : 'fence-high'));
+      const name = look.fence === 'wood' ? (low ? 'fence-low' : 'fence-high')
+        : look.fence === 'bamboo' ? (low ? 'fence-bamboo-low' : 'fence-bamboo-high')
+        : (low ? 'fence-stone-low' : 'fence-stone-high');
+      const im = img(walkArt(name));
       if (im) {
         const H = h + (low ? 8 : 6);
-        const W = low ? H * 1.25 : Math.min(H * (im.naturalWidth / im.naturalHeight), H * 0.5, w + 40);
+        const W = low ? H * 1.25 : Math.min(H * (im.naturalWidth / im.naturalHeight), H * (look.fence === 'stone' ? 0.6 : 0.5), w + 40);
         ctx.drawImage(im, x + w / 2 - W / 2, G + 2 - H, W, H);
         return;
       }
@@ -841,10 +934,13 @@ export class Scene {
     const p = this.run.world.plats[i];
     const at = platAt(p, t);
     const look = this.look;
-    // 그림 (SpriteCook): 오르내리는 돌판 + 돌 기둥, 물 위 뗏목 (구름 목장은 코드 구름판). 양 끝을 늘리지 않는 3조각 그리기
-    const slab = p.dy ? img(walkArt('plat-stone')) : look.ground === 'cloud' ? null : img(walkArt('plat-raft'));
+    // 그림 (SpriteCook): 오르내리는 돌판 + 돌 기둥, 물 위 뗏목. 구름 목장은 구름판 (오르내려도 기둥 없음), 장터 지붕은 널빤지
+    // (지붕 사이에 물결 뗏목이 뜨지 않게). 양 끝을 늘리지 않는 3조각 그리기
+    const cloud = look.ground === 'cloud';
+    const slab = cloud ? img(walkArt('plat-cloud')) : p.dy ? img(walkArt('plat-stone'))
+      : img(walkArt(look.ground === 'roof' ? 'plat-plank' : 'plat-raft'));
     if (slab) {
-      if (p.dy) {
+      if (p.dy && !cloud) {
         const pil = img(walkArt('plat-pillar'));
         if (pil) {
           const PW = 22, cellH = PW * (pil.naturalHeight / 3 / pil.naturalWidth);
@@ -858,7 +954,7 @@ export class Scene {
           ctx.restore();
         }
       }
-      const H = p.dy ? SIZES.platH + 4 : SIZES.platH + 8;
+      const H = p.dy && !cloud ? SIZES.platH + 4 : SIZES.platH + 8;
       threeSlice(ctx, slab, at.x - 3, at.y - 3, p.w + 6, H);
       return;
     }
