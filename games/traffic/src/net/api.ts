@@ -103,8 +103,8 @@ export interface FinishResult {
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
 export interface BuyThemeResult extends ThemeInfo { ok: boolean; reason?: 'owned' | 'coin' }
-/** 다 깬 뒤 밀린 판 코인 받기 (paid = 이번에 하나 받음, owed = 아직 남은 밀린 판 수) */
-export interface OwedResult { paid: boolean; owed: number; siaCoins: number }
+import type { OwedResult } from './owed.ts';
+export type { OwedResult } from './owed.ts';
 
 export interface TrafficApi {
   state(): Promise<TrafficInfo>;

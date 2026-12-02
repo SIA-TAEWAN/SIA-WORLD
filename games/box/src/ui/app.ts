@@ -11,6 +11,7 @@ import {
 import { autoPath } from '../bot.ts';
 import { ApiError, makeReport, type BoxApi, type BoxInfo, type FinishResult, type StartResult } from '../net/api.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
+import { createOwedClaimer } from '../net/owed.ts';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
@@ -240,28 +241,21 @@ export function startApp(opts: AppOpts) {
   }
   async function refreshInfo() {
     try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
-    void claimOwed();
+    claimOwed();
   }
-  /** 다 깬 뒤 밀린 판 시아코인 (15초 · 하루 한도로 못 받았던 것): 홈에 있는 동안 하나씩 받는다 (box_start 를 더 부르지 않으므로) */
-  let claiming = false;
-  let claimH = 0;
-  let claimMiss = 0;
-  async function claimOwed() {
-    if (claiming || phase !== 'home' || !allCleared() || info.pending) return;
-    claiming = true;
-    clearTimeout(claimH);
-    try {
-      const r = await api.claimOwed();
+  /** 다 깬 뒤 밀린 판 시아코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (box_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
+  const owed = createOwedClaimer({
+    claim: () => api.claimOwed(),
+    ready: () => phase === 'home' && allCleared() && !info.pending,
+    visible: () => document.visibilityState === 'visible',
+    onResult: r => {
       info = { ...info, siaCoins: r.siaCoins };
       if (phase === 'home') renderHome();
       if (r.paid) toast('밀린 시아코인 1개를 받았어요');
-      // 더 남았으면 16초 뒤 다시 (15초 규칙). 못 받은 게 두 번 이어지면(하루 한도 등) 다음 홈 때까지 멈춘다
-      claimMiss = r.paid ? 0 : claimMiss + 1;
-      if (r.owed > 0 && claimMiss < 2) claimH = window.setTimeout(() => void claimOwed(), 16_000);
-      else claimMiss = 0;
-    } catch { /* 다음에 */ }
-    claiming = false;
-  }
+    },
+  });
+  const claimOwed = () => owed.kick();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') claimOwed(); else owed.stop(); });
   /** 서버가 받지 않아 버린 보관 기록 알림 (한 번) */
   function noteLost() {
     if (!info.lost) return;
@@ -836,6 +830,8 @@ export function startApp(opts: AppOpts) {
     requestAnimationFrame(frame);
   }
   renderHome();
+  // 다 깬 채로 다시 연 사람도 밀린 코인을 받게 (refreshInfo 를 거치지 않아도)
+  claimOwed();
   noteLost();
   bgm('main');
   // 보낸 것이 있거나 거절돼 버린 것이 있으면 (보관 수가 줄었으면) 서버 값으로 다시 맞춘다
