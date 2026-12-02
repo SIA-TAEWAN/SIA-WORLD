@@ -13,12 +13,8 @@ import {
   bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, itemKey, loadRegionBg,
 } from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
-import type { PredView } from '../net/sync.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import { Particles, chainColor, hex } from './fx.ts';
-
-/** 예측해서 그리는 거품 id 를 확정 거품 id 와 떼어 놓는 값 */
-const PRED_ID = 1e9;
 
 const W = 960;
 /** 판 왼쪽 위 (화면 좌표) */
@@ -46,12 +42,8 @@ export interface PlayHooks {
   regionNote(n: number): string | null;
   /** 이번 틱 입력 (main 이 Input 또는 봇에서). 둘이 하기 방장은 [1P, 2P] */
   input(): Inputs;
-  /** 프레임마다 먼저 (둘이 하기 손님: 내 입력 보내기 + 받은 줄 돌리기). true 를 돌려주면 run.update 를 하지 않는다 */
+  /** 프레임마다 먼저 (둘이 하기 손님: 받은 줄 돌리기 + 내 입력 보내기 + 그릴 판 예측 — 장면의 run 은 예측 판). true 를 돌려주면 run.update 를 하지 않는다 */
   frame?(deltaMs: number): boolean;
-  /** 둘이 하기 손님: 예측에서 먼저 난 내 거품 쏘기 · 점프 (그 소리 · 자세는 확정 사건에서 다시 내지 않는다) */
-  localEvents?(): readonly GameEvent[];
-  /** 둘이 하기 손님: 예측해서 그릴 내 거품 · 예측에서도 살아 있는 요괴 (null = 확정 판 그대로) */
-  view?(): PredView | null;
   best: number;
   /** 둘이 하기: 이 기기 사람 자리 · 두 사람 닉네임 */
   duo?: { me: number; names: string[] };
@@ -87,7 +79,6 @@ export class PlayScene extends Phaser.Scene {
   private drawnRound = 0;
   private fireT = [0, 0];
   /** 이번 프레임 예측 그림 (손님만) */
-  private pred: PredView | null = null;
   private landT = [0, 0];
   private wasGrounded = [true, true];
   private frame = 0;
@@ -352,8 +343,6 @@ export class PlayScene extends Phaser.Scene {
   private onEvent(e: GameEvent, s: GameState, evs: readonly GameEvent[], i: number) {
     const h = this.hooks!;
     const p = 'p' in e ? s.players[e.p] : null;
-    // 손님 내 거품 · 점프는 예측에서 이미 냈다 (advance → localEvents)
-    if ((e.t === 'fire' || e.t === 'jump' || e.t === 'trap') && h.localEvents && e.p === h.duo?.me) return;
     if (e.t === 'fire' || e.t === 'jump') { this.fireJump(e, p); return; }
     switch (e.t) {
       case 'trap': h.sfx('bubbleTrap'); break;
@@ -714,14 +703,7 @@ export class PlayScene extends Phaser.Scene {
     const delta = this.lastNow ? now - this.lastNow : 0;
     this.lastNow = now;
     if (!run || !this.hooks) return false;
-    if (this.hooks.frame?.(delta)) {
-      const me = this.hooks.duo?.me ?? 0;
-      for (const e of this.hooks.localEvents?.() ?? []) {
-        if (e.t === 'fire' || e.t === 'jump') this.fireJump(e, run.s.players[me] ?? null);
-        else if (e.t === 'trap') this.hooks.sfx('bubbleTrap');
-      }
-      return true;
-    }
+    if (this.hooks.frame?.(delta)) return true;
     run.update(delta, () => this.hooks!.input(), maxFrame);
     return true;
   }
@@ -734,9 +716,6 @@ export class PlayScene extends Phaser.Scene {
 
   private render(s: GameState) {
     const run = this.run!;
-    // 손님: 내 거품은 예측에서 (누르자마자 날아간다), 예측에서 갇히거나 죽은 요괴는 감춘다
-    const v = s.phase === 'play' ? this.hooks?.view?.() ?? null : null;
-    this.pred = v && v.round === s.round ? v : null;
     if (this.drawnRound !== s.round) this.roundStart(s.round, false);
     const tick = s.tick + run.alpha;
     this.fx.clear();
@@ -786,8 +765,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private renderFoes(s: GameState, run: Run, tick: number) {
-    const pv = this.pred;
-    this.sync(this.foes, pv ? s.enemies.filter((e) => pv.enemyIds.has(e.id)) : s.enemies, (e: Enemy) => {
+    this.sync(this.foes, s.enemies, (e: Enemy) => {
       const im = this.add.image(0, 0, enemyKey(e.type)).setDepth(3);
       im.setData('base', (e.type === 'reaper' ? FOE_PX + 10 : FOE_PX) / Math.max(im.width, im.height));
       return im;
@@ -847,7 +825,7 @@ export class PlayScene extends Phaser.Scene {
       const ride = this.rideBub[i];
       const tag = this.tags[i];
       if (!sp) return;
-      // 둘이 하기 손님: 내 캐릭터는 예측한 모습 (방장이 아직 받지 않은 내 입력을 먼저 돌려 본 것)
+      // 둘이 하기 손님: 예측이 고쳐진 상대는 몇 프레임에 걸쳐 다가간다 (GuestSession.smoothed)
       const guess = s.phase === 'play' ? run.override?.(i) ?? null : null;
       const pl = guess ?? real;
       if (pl.mode === 'out') { sp.setVisible(false); ride.setVisible(false); tag?.setVisible(false); return; }
@@ -887,16 +865,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private renderBubbles(s: GameState, run: Run, tick: number) {
-    const pv = this.pred, me = this.hooks?.duo?.me ?? -1;
-    // 예측 거품은 id 를 PRED_ID 만큼 띄워 확정 거품과 섞이지 않게 (예측을 다시 돌리면 id 가 달라질 수 있다)
-    const list = pv ? [...s.bubbles.filter((b) => b.owner !== me), ...pv.bubbles.map((b) => ({ ...b, id: b.id + PRED_ID }))] : s.bubbles;
-    this.sync(this.bubbles, list, (b: Bubble) => this.makeBubble(s, b), (c, b) => {
+    this.sync(this.bubbles, s.bubbles, (b: Bubble) => this.makeBubble(s, b), (c, b) => {
       if (c.getData('kind') !== b.kind) {
         // 빈 거품이 요괴를 가뒀다 → 새로
         c.removeAll(true);
         this.fillBubble(c, s, b);
       }
-      const p = b.id >= PRED_ID ? b : run.lerp(`b${b.id}`, b.x, b.y);
+      const p = run.lerp(`b${b.id}`, b.x, b.y);
       let x = sx(p.x + BODY / 2), y = sy(p.y + BODY / 2);
       const grow = b.phase === 'shot' ? 0.55 + 0.45 * Math.min(1, b.age / 8) : 1;
       const wob = Math.sin(tick / 9 + b.id) * 0.045;

@@ -6,7 +6,7 @@ import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
 (globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, PLAYOUT, Playout, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predict, readHostInput, syncHash,
+  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import { canStart, cleanMeta, leaderOf, maxStart, roomsFrom, seatOf, type Mate } from '../src/duo/room.ts';
@@ -125,16 +125,42 @@ function duo(seed: number, lag: number, frames: number, drop?: (m: NetMsg, from:
   let predicted = 0;
   for (let f = 0; f < frames && !hostRun.over; f++) {
     const dt = f % 4 === 0 ? 20 : DT; // 고르지 않은 프레임
-    guest.frame(dt, () => botInput(guest.run.s, 1, gm));
     hostRun.update(dt, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
     net.advance(dt);
     guest.update(dt);
-    if (guest.predicted()) predicted++;
+    guest.frame(dt, () => botInput(guest.view.s, 1, gm));
+    if (guest.ahead > 0) predicted++;
   }
   // 남은 메시지 · 줄을 다 비운다
   host.flush();
   for (let i = 0; i < 200; i++) { net.advance(DT); guest.update(DT); }
   return { hostRun, guestRun, host, guest, predicted };
+}
+
+/** 손님이 f 프레임에 want(f) 를 누르는 한 판 (방장은 가만히) — 손님 화면(view)과 확정 판에서 내 거품이 처음 나온 프레임 */
+function guestPress(lag: number, want: (f: number) => number, frames = 400) {
+  const net = pair(lag);
+  const chars = [{ character: 'rat' }, { character: 'ox' }];
+  const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+  const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+  const host = new HostSession(net.host, 'run1', hostRun, net.clock);
+  const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
+  const shown: { f: number; t: string }[] = [];
+  const confirmed: number[] = [];
+  let f = 0;
+  guest.view.onTick = (t) => { for (const e of t.events) if ('p' in e && e.p === 1) shown.push({ f, t: e.t }); };
+  guestRun.onTick = (t) => { if (t.events.some((e) => e.t === 'fire' && e.p === 1)) confirmed.push(f); };
+  let bubbleAt = -1, x0 = 0, moved = false;
+  for (; f < frames; f++) {
+    hostRun.update(DT, () => [0, host.guestInput()]);
+    net.advance(DT);
+    guest.update(DT);
+    guest.frame(DT, () => want(f));
+    const mine = guest.view.s.bubbles.filter((b) => b.owner === 1);
+    if (bubbleAt < 0 && mine.length) { bubbleAt = f; x0 = mine[0].x; }
+    else if (bubbleAt >= 0 && f === bubbleAt + 5 && mine.length && mine[0].x !== x0) moved = true;
+  }
+  return { shown, confirmed, bubbleAt, moved, guest, guestRun, hostRun };
 }
 
 describe('손님 거품 연사 (메모리 채널)', () => {
@@ -147,16 +173,16 @@ describe('손님 거품 연사 (메모리 채널)', () => {
     const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
     const inp = new Input({ addEventListener() {} } as unknown as Window);
     inp.enabled = true;
-    inp.fireInfo = () => fireInfoOf(guestRun.s, guest.predictedRaw() ?? guestRun.s.players[1]);
+    inp.fireInfo = () => fireInfoOf(guest.view.s, guest.view.s.players[1]);
     inp.set('fire', INPUT.FIRE);
     const fired: number[] = [];
     hostRun.onTick = (t) => { if (t.events.some((e) => e.t === 'fire' && e.p === 1)) fired.push(hostRun.s.tick); };
     for (let f = 0; f < 900 && !hostRun.over; f++) {
       const dt = f % 4 === 0 ? 20 : DT;
-      guest.frame(dt, () => inp.read());
       hostRun.update(dt, () => [0, host.guestInput()]);
       net.advance(dt);
       guest.update(dt);
+      guest.frame(dt, () => inp.read());
     }
     const gaps = fired.slice(1).map((v, i) => v - fired[i]);
     expect(fired.length).toBeGreaterThan(15);
@@ -166,60 +192,29 @@ describe('손님 거품 연사 (메모리 채널)', () => {
   });
 });
 
-describe('손님 내 거품 · 점프는 예측에서 바로 (takeLocal)', () => {
-  it('누른 프레임에 바로 나오고 한 번만 · 확정 판에는 한참 뒤에 생긴다', () => {
-    const net = pair(150); // 방장까지 150 ms (서버가 멀다)
-    const chars = [{ character: 'rat' }, { character: 'ox' }];
-    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
-    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
-    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
-    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
-    let want = 0;
-    const local: { f: number; t: string }[] = [];
-    const confirmed: number[] = [];
-    guestRun.onTick = (t) => { if (t.events.some((e) => e.t === 'fire' && e.p === 1)) confirmed.push(f); };
-    let f = 0;
-    for (; f < 400; f++) {
-      // 시작 글자(intro)가 지난 뒤 한 번 거품
-      want = f >= 200 && f < 203 ? INPUT.FIRE : 0;
-      guest.frame(DT, () => want);
-      hostRun.update(DT, () => [0, host.guestInput()]);
-      net.advance(DT);
-      guest.update(DT);
-      for (const e of guest.takeLocal()) local.push({ f, t: e.t });
-    }
-    const fires = local.filter((x) => x.t === 'fire');
+describe('손님 화면은 예측한 판 전체 (되감아 다시 돌리기)', () => {
+  it('누른 프레임에 내 거품이 손님 화면에 생겨 날아가고 소리 사건도 한 번 · 확정 판에는 한참 뒤', () => {
+    const r = guestPress(150, (f) => (f >= 200 && f < 203 ? INPUT.FIRE : 0)); // 방장까지 150 ms (서버가 멀다)
+    const fires = r.shown.filter((x) => x.t === 'fire');
     expect(fires).toHaveLength(1);
     expect(fires[0].f).toBe(200);
-    expect(confirmed).toHaveLength(1);
-    expect(confirmed[0]).toBeGreaterThan(fires[0].f + 15); // 확정은 왕복 + 완충만큼 뒤
+    expect(r.bubbleAt).toBe(200);
+    expect(r.moved).toBe(true);
+    expect(r.confirmed).toHaveLength(1);
+    expect(r.confirmed[0]).toBeGreaterThan(200 + 15); // 확정은 왕복만큼 뒤
   });
-});
 
-describe('손님 내 거품은 예측에서 바로 그린다 (predictedView)', () => {
-  it('누른 프레임에 예측 거품이 생기고 앞으로 날아간다 · 확정 판에는 한참 뒤 · 요괴는 확정 판과 같다(아무도 안 갇혔을 때)', () => {
-    const net = pair(150);
-    const chars = [{ character: 'rat' }, { character: 'ox' }];
-    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
-    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
-    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
-    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
-    let firstPred = -1, firstConfirmed = -1, x0 = 0, moved = false;
-    for (let f = 0; f < 400; f++) {
-      guest.frame(DT, () => (f >= 200 && f < 203 ? INPUT.FIRE : 0));
-      hostRun.update(DT, () => [0, host.guestInput()]);
-      net.advance(DT);
-      guest.update(DT);
-      const v = guest.predictedView();
-      const mine = v?.bubbles.filter((b) => b.owner === 1) ?? [];
-      if (firstPred < 0 && mine.length) { firstPred = f; x0 = mine[0].x; }
-      else if (firstPred >= 0 && f === firstPred + 5 && mine.length && mine[0].x !== x0) moved = true;
-      if (firstConfirmed < 0 && guestRun.s.bubbles.some((b) => b.owner === 1)) firstConfirmed = f;
-      if (v && f < 200) expect([...v.enemyIds].sort()).toEqual(guestRun.s.enemies.map((e) => e.id).sort());
-    }
-    expect(firstPred).toBe(200);
-    expect(moved).toBe(true);
-    expect(firstConfirmed).toBeGreaterThan(firstPred + 15);
+  it('직접 연결(fast)이면 묶지 않고 틱마다 보낸다 · 서버를 거치면 4틱씩', () => {
+    const sent: NetMsg[] = [];
+    let fast = true;
+    const link: Link = { send: (m) => sent.push(m), onMsg: () => () => {}, fast: () => fast };
+    const g = new GuestSession(link, 'run1', new Run(createGame({ seed: 1, startRegion: 1, players: [{ character: 'rat' }, { character: 'ox' }] })), 1, () => 0);
+    g.frame(DT * 8 + 1, () => 0);
+    expect(sent.filter((m) => m.t === 'gi')).toHaveLength(8);
+    fast = false;
+    sent.length = 0;
+    g.frame(DT * 8, () => 0);
+    expect(sent.filter((m) => m.t === 'gi')).toHaveLength(2);
   });
 });
 
@@ -230,7 +225,7 @@ describe('두 기기 (메모리 채널)', () => {
     expect(guestRun.n).toBe(hostRun.n);
     expect(syncHash(guestRun.s)).toBe(syncHash(hostRun.s));
     expect(guest.desyncs).toBe(0);
-    expect(predicted).toBeGreaterThan(0);
+    expect(predicted).toBeGreaterThan(2500);
     // 2P 도 움직였다 (손님 입력이 방장에게 닿았다)
     expect(hostRun.s.players[1].score + hostRun.s.players[1].x).not.toBe(0);
     const { log } = hostRun.takeChunk();
@@ -251,7 +246,7 @@ describe('두 기기 (메모리 채널)', () => {
 
 /**
  * 실제 같은 망: 메시지마다 40~150 ms 지연, 가끔(2%) 300 ms 튐. 웹소켓은 순서를 지키므로 앞 메시지보다 먼저 닿지 않는다.
- * 프레임도 고르지 않게 (14~20 ms). 손님 프레임마다 돈 틱 수를 모은다.
+ * 프레임도 고르지 않게 (14~20 ms). 손님 화면(view)이 프레임마다 넘어간 틱 수 · 내 캐릭터가 튄 횟수를 모은다.
  */
 function jitterRun(seed: number, frames: number) {
   let now = 0;
@@ -281,94 +276,57 @@ function jitterRun(seed: number, frames: number) {
   const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
   const hm = newBotMemo(), gm = newBotMemo();
   const perFrame: number[] = [];
-  const times: number[] = [];
-  let corrections = 0, last: { x: number; y: number } | null = null;
+  let myJumps = 0, myFires = 0, last: { x: number; y: number } | null = null;
+  guest.view.onTick = (t) => { myFires += t.events.filter((e) => e.t === 'fire' && e.p === 1).length; };
   for (let f = 0; f < frames && !hostRun.over; f++) {
     const dt = 14 + rnd() * 6;
     now += dt;
     hostRun.update(dt, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
     deliver();
-    guest.frame(dt, () => botInput(guest.run.s, 1, gm));
-    perFrame.push(guest.update(dt));
-    times.push(now);
-    const p = guest.predicted();
-    // 예측 캐릭터가 한 프레임에 한 칸 넘게 튀는 일 (되살아남 · 위아래 넘어감 제외)
-    if (p && last && p.mode === 'play' && Math.abs(p.x - last.x) > TILE && Math.abs(p.x - last.x) < 3 * TILE) corrections++;
-    last = p ? { x: p.x, y: p.y } : null;
+    guest.update(dt);
+    const n0 = guest.view.n;
+    guest.frame(dt, () => botInput(guest.view.s, 1, gm));
+    perFrame.push(guest.view.n - n0);
+    const p = guest.view.s.players[1];
+    // 내 캐릭터가 한 틱에 한 칸 넘게 튀는 일 (되살아남 · 위아래 넘어감 제외) = 예측이 크게 고쳐짐
+    if (guest.view.s.phase === 'play' && p.mode === 'play' && last && Math.abs(p.x - last.x) > TILE && Math.abs(p.x - last.x) < 3 * TILE) myJumps++;
+    last = { x: p.x, y: p.y };
   }
   host.flush();
   for (let i = 0; i < 600; i++) { now += DT; deliver(); guest.update(DT); }
-  // 시작 완충이 찬 뒤부터: 멈춘 프레임 줄 · 한 프레임 최대 틱
-  const from = perFrame.findIndex((n) => n > 0);
-  const play = perFrame.slice(from);
-  // 틱이 하나도 안 돈 가장 긴 시간 (ms) · 그런 멈춤(50 ms 넘게)에 쓴 시간의 합
-  let lastTickAt = times[from], longestMs = 0, stallMs = 0;
-  for (let i = from; i < perFrame.length; i++) {
-    if (perFrame[i] > 0) {
-      const gap = times[i] - lastTickAt;
-      longestMs = Math.max(longestMs, gap);
-      if (gap > 50) stallMs += gap;
-      lastTickAt = times[i];
-    }
-  }
-  const span = times[times.length - 1] - times[from];
-  return { hostRun, guestRun, guest, play, longestMs, stall: stallMs / span, maxTicks: Math.max(...play), corrections };
+  return { hostRun, guestRun, guest, perFrame, myJumps, myFires };
 }
 
 describe('흔들리는 망 (40~150 ms + 가끔 300 ms)', () => {
-  it('손님 재생이 고르다 (오래 멈추지 않고, 한꺼번에 몰아 돌리지 않는다) · 끝 상태는 방장과 같다', () => {
+  it('손님 화면은 망이 흔들려도 로컬 시계대로 고르게 넘어가고, 끝 상태는 방장과 같다', () => {
     for (const seed of [11, 12]) {
       const r = jitterRun(seed, 5400); // 약 90초
       expect(r.guestRun.n).toBe(r.hostRun.n);
       expect(syncHash(r.guestRun.s)).toBe(syncHash(r.hostRun.s));
       expect(r.guest.desyncs).toBe(0);
-      // 50 ms 넘게 멈춘 시간은 2% 미만, 가장 긴 멈춤은 300 ms 튐 하나보다 짧다
-      expect(r.stall).toBeLessThan(0.02);
-      expect(r.longestMs).toBeLessThan(250);
-      // 한 프레임에 많아야 3틱 (예전: 줄이 비어 멈췄다가 10틱 넘게 몰아 돌림)
-      expect(r.maxTicks).toBeLessThanOrEqual(3);
-      // 프레임 90% 이상은 1틱 근처 (0 · 2 틱이 섞여도 고르게)
-      expect(r.play.filter((n) => n === 1).length / r.play.length).toBeGreaterThan(0.7);
-      console.log(`seed ${seed}: 목표 ${r.guest.playout.target}틱 · 빈 줄 ${r.guest.playout.underruns}번 · 최장 멈춤 ${r.longestMs.toFixed(0)}ms · 멈춤 ${(r.stall * 100).toFixed(2)}% · 프레임당 최대 ${r.maxTicks}틱 · 1틱 프레임 ${(100 * r.play.filter((n) => n === 1).length / r.play.length).toFixed(1)}% · 예측 튐 ${r.corrections}`);
-      expect(r.guest.playout.target).toBeGreaterThanOrEqual(PLAYOUT.min);
-      expect(r.guest.playout.target).toBeLessThanOrEqual(PLAYOUT.max);
-      expect(r.corrections).toBeLessThan(5);
+      // 프레임(14~20 ms)마다 0~2틱 — 멈췄다 몰아 돌리는 일이 없다
+      const after = r.perFrame.slice(10);
+      expect(Math.max(...after)).toBeLessThanOrEqual(2);
+      let run0 = 0, worst = 0;
+      for (const n of after) { run0 = n ? 0 : run0 + 1; worst = Math.max(worst, run0); }
+      expect(worst).toBeLessThanOrEqual(1);
+      console.log(`seed ${seed}: 내 캐릭터 튐 ${r.myJumps} · 손님 화면 내 거품 ${r.myFires}`);
+      expect(r.myJumps).toBeLessThan(5);
+      expect(r.myFires).toBeGreaterThan(10);
     }
-  });
-  it('완충 목표: 흔들림이 없으면 작게, 크면 크게, 멈추면 늘었다가 천천히 돌아온다', () => {
-    const calm = new Playout();
-    for (let i = 0; i < 60; i++) calm.arrive(i * 4 * DT + 80, i * 4 + 3);
-    expect(calm.target).toBe(PLAYOUT.min);
-    const rough = new Playout();
-    for (let i = 0; i < 60; i++) rough.arrive(i * 4 * DT + 40 + ((i * 37) % 110), i * 4 + 3);
-    expect(rough.target).toBeGreaterThanOrEqual(10);
-    expect(rough.target).toBeLessThanOrEqual(PLAYOUT.max);
-    calm.starve(5000);
-    calm.rate(1, DT, 5001);
-    calm.starve(5002);
-    const raised = calm.target;
-    expect(raised).toBeGreaterThan(PLAYOUT.min);
-    calm.rate(0, DT, 5002 + PLAYOUT.extraDecayMs + 1);
-    expect(calm.target).toBe(raised - 1);
-    // 속도: 목표 근처면 1배 가까이, 조금 모자라면 살짝 느리게, 많이 밀리면 빠르게 (상한 있음)
-    const p = new Playout();
-    expect(p.rate(p.target, DT, 0)).toBeCloseTo(1, 5);
-    const q = new Playout();
-    expect(q.rate(2, DT, 0)).toBeLessThan(1);
-    expect(q.rate(2, DT, 0)).toBeGreaterThanOrEqual(1 - PLAYOUT.fine);
-    expect(new Playout().rate(100, DT, 0)).toBe(4);
-    expect(new Playout().rate(500, DT, 0)).toBe(8);
   });
 });
 
 describe('예측', () => {
-  it('내 입력(오른쪽)을 먼저 돌려 본 캐릭터는 확정 상태보다 오른쪽', () => {
+  it('내 입력(오른쪽)을 먼저 돌려 본 판: 내 캐릭터는 확정 상태보다 오른쪽 · 틱마다 사건 · 원래 상태는 그대로', () => {
     const s = createGame({ seed: 3, startRegion: 1, players: [{ character: 'rat' }, { character: 'ox' }] });
     const run = new Run(s);
     for (let i = 0; i < 120; i++) run.tick([0, 0]); // intro 지나기
-    const p = predict(run.s, 1, 0, Array(20).fill(INPUT.RIGHT))!;
-    expect(p.x).toBeGreaterThan(run.s.players[1].x);
+    const r = predictAll(run.s, run.n, 1, 0, Array(20).fill(INPUT.RIGHT));
+    expect(r.s.players[1].x).toBeGreaterThan(run.s.players[1].x);
+    expect(r.steps.map((x) => x.n)).toEqual(Array.from({ length: 20 }, (_, i) => 121 + i));
     expect(run.n).toBe(120); // 원래 상태는 그대로
+    expect(predictAll(run.s, run.n, 1, 0, []).steps).toHaveLength(0);
     const gi = new GuestInputs();
     for (let i = 0; i < 10; i++) gi.add(i === 9 ? INPUT.FIRE : 0);
     expect(gi.after(7)).toEqual([0, INPUT.FIRE]);
