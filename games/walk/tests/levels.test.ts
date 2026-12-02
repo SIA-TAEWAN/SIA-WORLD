@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   FOOT_HW, JUMP_DIST, MODE, PHYS, REGION_LIMIT, SIZES, STAGES, STAGE_COUNT, SUB, TIER, WALK_RULES, buildChunks, cloneState, createRun, minLead,
-  pondRatio, pondWidth, step, tierOf, verifyRun, type ChunkSpec, type Run, type StageDef,
+  pondRatio, pondWidth, step, tierOf, verifyRun, VINE, VINE2, type ChunkSpec, type Run, type StageDef,
 } from '../src/rules.ts';
 import { INTRO, minSpare } from '../scripts/levelgen.ts';
 import { RUN_PX, footprint, needFlat, stoneNeed } from '../scripts/gaps.ts';
@@ -24,7 +24,7 @@ describe('36판 목록', () => {
     const sig = (ls: readonly StageDef[]) => ls.map(d => JSON.stringify([d.limit, d.chunks, d.items])).join('|');
     let h = 0;
     for (const ch of sig(STAGES)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-    expect([WALK_RULES, h]).toEqual([3, FINGERPRINT]);
+    expect([WALK_RULES, h]).toEqual([4, FINGERPRINT]);
   });
 
   it('연못 폭 ÷ 최대 점프 거리 ≤ 80 / 88 / 92% (덩굴 · 북 · 발판으로 건너는 연못 빼고), 7지역부터 긴 연못', () => {
@@ -38,6 +38,9 @@ describe('36판 목록', () => {
         // 점프로는 못 건너는 연못은 덩굴 · 북 · 발판이 있는 조각에만
         // (북은 북 + 연못: 북을 안 밟고는 북 앞에서 떼야 한다, 규칙 3)
         if (c[0] === 'vine') expect((c[2] as number) - 2 * FOOT_HW, `${d.n}판`).toBeGreaterThan(JUMP_DIST);
+        // 규칙 4: 덩굴 두 번은 VINE2 수치 그대로 (tests/sim.test.ts 가 놓는 때를 확인한 값) · 계단은 3~4칸 오르기, 칸 16~24px
+        if (c[0] === 'vine2') expect(c.slice(2), `${d.n}판`).toEqual([VINE2.gap + 2 * VINE2.side, ...VINE, c[6], VINE2.gap, VINE2.dphase, VINE2.rise]);
+        if (c[0] === 'stairs') expect([c[2] >= 3 && c[2] <= 4, c[3] >= 16 && c[3] <= 24], `${d.n}판 ${JSON.stringify(c)}`).toEqual([true, true]);
         if (c[0] === 'drum') expect(SIZES.drumW + (c[2] as number) - 2 * FOOT_HW, `${d.n}판`).toBeGreaterThan(JUMP_DIST);
       }
       if (d.region >= 7) {
@@ -161,4 +164,4 @@ describe('봇 기록 (scripts/levelgen.ts 가 남긴 것)', () => {
 });
 
 /** 36판 지문 (판을 바꾸지 않는 한 그대로) */
-const FINGERPRINT = -1906279357;
+const FINGERPRINT = -511125626;

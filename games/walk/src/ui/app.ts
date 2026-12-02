@@ -34,14 +34,14 @@ const store = {
 const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 C5 15 1 11.5 1 7 A5.5 5.5 0 0 1 12 4.2 A5.5 5.5 0 0 1 23 7 C23 11.5 19 15 12 21Z"/></svg>';
 const STAR = (on: boolean) => `<i class="st${on ? ' on' : ''}">★</i>`;
 const stars3 = (n: number) => [1, 2, 3].map(i => STAR(i <= n)).join('');
-/** 지역 첫 판 안내 (새로 나오는 것) */
-const TIPS = [
+/** 지역 판 안내 (새로 나오는 것). 여러 줄이면 스테이지마다 돌아가며 (1스테이지 = 첫 줄) */
+const TIPS: (string | string[])[] = [
   '점프 버튼을 길게 누르면 높이, 짧게 누르면 낮게 뛰어요',
   '높은 돌담은 점프를 길게 눌러 넘어요',
-  '꼬마 요괴에 닿지 않게 밑으로 지나거나 넘어요',
+  ['꼬마 요괴에 닿지 않게 밑으로 지나거나 넘어요', '통나무 계단은 한 칸씩 짧게 뛰어 오르내려요'],
   '북을 밟으면 아주 높이 튀어 올라요',
   '덩굴에 뛰어 매달리고, 점프 버튼으로 놓아요',
-  '굴러오는 통나무를 보고 뛰어넘어요',
+  ['굴러오는 통나무를 보고 뛰어넘어요', '덩굴이 둘이면 날아가며 다음 덩굴을 잡아요'],
   '긴 연못은 걸으면서 길게 뛰어야 건너요 (서서 뛰면 제자리)',
   '움직이는 발판에 올라타요',
   '통통 튀는 공은 밑으로 지나거나 넘어요',
@@ -374,7 +374,8 @@ export function startApp(opts: AppOpts) {
     $('hBestNum').textContent = `${fmt(info.endlessBest)}m`;
     const tip = $('tip');
     if (stage != null && (STAGES[stage - 1].stage === 1 || !info.best[String(stage)])) {
-      tip.textContent = `💡 ${TIPS[region - 1]}`;
+      const tips = TIPS[region - 1];
+      tip.textContent = `💡 ${typeof tips === 'string' ? tips : tips[(STAGES[stage - 1].stage - 1) % tips.length]}`;
       tip.classList.remove('hidden');
       setTimeout(() => tip.classList.add('hidden'), 4200);
     } else tip.classList.add('hidden');
