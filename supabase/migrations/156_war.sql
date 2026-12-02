@@ -1,4 +1,4 @@
--- 154 시아대전 (games/war): 십이지 청군 · 홍군 전략 액션 · 지도 턴 + 실시간 전투 + 요새 공격 · 열차 습격 · 혼자 하기(AI) / 1:1 대전
+-- 156 시아대전 (games/war): 십이지 청군 · 홍군 전략 액션 · 지도 턴 + 실시간 전투 + 요새 공격 · 열차 습격 · 혼자 하기(AI) / 1:1 대전
 --
 -- 판은 기기에서 돌아가고(규칙 = supabase/functions/_shared/war, 1초 60틱 정수 시뮬레이션), 서버는 저장 · 기록 · 랭킹 · 시아코인을 맡는다
 -- (규칙 숫자는 SQL 에 없다). 혼자 하기의 끝은 Edge Function war-finish 가 기록을 처음부터 다시 돌려 확인한 결과만 받는다.
@@ -20,7 +20,7 @@
 --                   result 'win' | 'lose' | 'draw', why 'capital' | 'wipe' | 'regions' | 'resign'.
 --                   이김: 그 난이도 첫 승리면 별 하나 (난이도마다 1개, 셋 = 별 3개), 어려움이면 가장 적은 턴 기록.
 --   war_pvp_record_verified(p_room text, p_winner uuid, p_loser uuid, p_turns int)   service_role 만 (3단계 1:1 대전에서 쓴다)
---                 → { recorded, winnerWins }   같은 방 판(p_room)은 한 번만. 이긴 사람 승수 +1, 두 사람 판 수 +1 · 시아코인 1개씩.
+--                 → { recorded, winnerWins, winnerCoin, loserCoin }   같은 방 판(p_room)은 한 번만. 이긴 사람 승수 +1, 두 사람 판 수 +1 · 시아코인 1개씩 (winnerCoin · loserCoin = 받았는가, 두 번째 호출도 sia_coin_logs 로 알려 준다).
 --   시아코인: 끝난 판(이김 · 짐 · 무승부 · 항복)마다 1개 (ref 'run:<id>' / 'pvp:<room>'). _grant_sia_coin 의 15초 · 하루 100개 제한은 그대로,
 --       못 준 혼자 하기 코인은 다음 war_start · war_finish_verified 때 하나씩 _war_pay_owed 가 준다 (3일 안의 판만).
 -- 랭킹 (관리자도 넣는다): war_ranking (mode 'pvp' = 1:1 대전 승수 많은 순, 'hard' = 혼자 하기 어려움 가장 적은 턴 순).
@@ -76,9 +76,10 @@ revoke all on public.war_pvp_results from anon, authenticated;
 
 -- ---------- 상수 · 도우미 ----------
 
--- rules = supabase/functions/_shared/war/config.ts 의 WAR_RULES, logChars = LOG_CAP.json
+-- rules = supabase/functions/_shared/war/config.ts 의 WAR_RULES. logChars = LOG_CAP.json(400000) × 1.5:
+-- 화면은 JSON.stringify 길이를 재지만 jsonb::text 는 ', ' · ': ' 처럼 띄어 쓴 글자가 더 길다 (짧은 행동이 많으면 ~1.4배)
 create or replace function public._war_const() returns jsonb language sql immutable as $$
-  select '{"rules": 1, "turns": 12, "logChars": 400000, "maxDays": 14, "minWinSec": 60, "catNeed": 3}'::jsonb
+  select '{"rules": 1, "turns": 12, "logChars": 600000, "maxDays": 14, "minWinSec": 60, "catNeed": 3}'::jsonb
 $$;
 revoke all on function public._war_const() from public, anon, authenticated;
 
@@ -270,7 +271,7 @@ grant execute on function public.war_finish_verified(uuid, uuid, text, text, int
 
 create or replace function public.war_pvp_record_verified(p_room text, p_winner uuid, p_loser uuid, p_turns int) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare n int; w int;
+declare n int; w int; cref text := 'pvp:' || p_room;
 begin
   if p_room is null or length(p_room) < 1 or length(p_room) > 120 or p_winner is null or p_loser is null or p_winner = p_loser
      or not exists (select 1 from public.profiles where id = p_winner) or not exists (select 1 from public.profiles where id = p_loser)
@@ -280,16 +281,19 @@ begin
   insert into public.war_pvp_results (room_key, winner, loser, turns) values (p_room, p_winner, p_loser, p_turns) on conflict (room_key) do nothing;
   get diagnostics n = row_count;
   if n = 0 then
-    return jsonb_build_object('recorded', false, 'winnerWins', (select pvp_wins from public.war_profiles where user_id = p_winner));
+    -- 다른 기기가 먼저 기록했다: 시아코인을 받았는지는 기록(sia_coin_logs)에서 본다
+    return jsonb_build_object('recorded', false, 'winnerWins', (select pvp_wins from public.war_profiles where user_id = p_winner),
+      'winnerCoin', exists (select 1 from public.sia_coin_logs where user_id = p_winner and game = 'war' and ref = cref),
+      'loserCoin', exists (select 1 from public.sia_coin_logs where user_id = p_loser and game = 'war' and ref = cref));
   end if;
   perform public._war_row(p_winner);
   perform public._war_row(p_loser);
   update public.war_profiles set pvp_wins = pvp_wins + 1, pvp_games = pvp_games + 1, pvp_at = now(), updated_at = now()
     where user_id = p_winner returning pvp_wins into w;
   update public.war_profiles set pvp_games = pvp_games + 1, updated_at = now() where user_id = p_loser;
-  perform public._grant_sia_coin(p_winner, 'war', 'pvp:' || p_room);
-  perform public._grant_sia_coin(p_loser, 'war', 'pvp:' || p_room);
-  return jsonb_build_object('recorded', true, 'winnerWins', w);
+  return jsonb_build_object('recorded', true, 'winnerWins', w,
+    'winnerCoin', public._grant_sia_coin(p_winner, 'war', cref),
+    'loserCoin', public._grant_sia_coin(p_loser, 'war', cref));
 end $$;
 revoke all on function public.war_pvp_record_verified(text, uuid, uuid, int) from public, anon, authenticated;
 grant execute on function public.war_pvp_record_verified(text, uuid, uuid, int) to service_role;

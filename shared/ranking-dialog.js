@@ -114,7 +114,7 @@ const PANG_INFO = { label: '💖 팡팡', note: '모은 별 순 (같으면 깬 �
  * 보스 러시는 12마리를 다 깬 시간이 짧은 순, 끝없는 모드는 버틴 시간이 긴 순. 고르기 줄은 이 탭에만 (.amodes)
  */
 /**
- * 시아대전: 1:1 대전 승수 많은 순 · 혼자 하기 어려움 가장 적은 승리 턴 순 (154_war.sql 의 war_ranking, mode 'pvp' | 'hard'). 고르기 줄은 이 탭에만 (.warmodes)
+ * 시아대전: 1:1 대전 승수 많은 순 · 혼자 하기 어려움 가장 적은 승리 턴 순 (156_war.sql 의 war_ranking, mode 'pvp' | 'hard'). 고르기 줄은 이 탭에만 (.warmodes)
  */
 const WAR_INFO = { label: '⚔️ 대전', note: '같으면 먼저 달성한 사람이 위' };
 export const WAR_MODES = [

@@ -3,7 +3,7 @@ import {
   BattleAi, DUEL_TIME, checkPvpReport, Duel, LogWriter, MapAi, VerifyError, WAR_RULES, actionBot, createAction, createBattle, mixSeed, replayDuel, stepAction, stepBattle, verifyDuel,
   type DuelAct, type Side,
 } from '../src/rules.ts';
-import { DuelSync, TickStream, decodeTicks, encodeTicks, joinBattleLogs, type SyncMsg } from '../src/net/duelSync.ts';
+import { DuelSync, POLL_MS, REQ_RESEND_MS, TickStream, closeOnDecision, decodeTicks, encodeTicks, joinBattleLogs, type SyncMsg } from '../src/net/duelSync.ts';
 import { why } from './helpers.ts';
 
 /** 진영 side 사람 대신 AI 가 낼 결정 (지도 · 습격 · 요새 · 열차) */
@@ -129,10 +129,10 @@ class Bus {
   }
 }
 
-function pair(seed: number, clock: { t: number }) {
+function pair(seed: number, clock: { t: number }, onRefuse?: (a: DuelAct) => void) {
   const bus = new Bus();
   const host = new DuelSync({ gameId: 'room1:1', setup: { seed }, me: 0, send: (m) => bus.send(0, m), now: () => clock.t });
-  const guest = new DuelSync({ gameId: 'room1:1', setup: { seed }, me: 1, send: (m) => bus.send(1, m), now: () => clock.t });
+  const guest = new DuelSync({ gameId: 'room1:1', setup: { seed }, me: 1, send: (m) => bus.send(1, m), now: () => clock.t, onRefuse });
   bus.devs = [host, guest];
   host.setHost(true);
   bus.flush();
@@ -307,6 +307,135 @@ describe('1:1 대전 동기화 (메모리 전송)', () => {
       bus.flush();
     }
     expect(battles).toBe(2);
+  });
+
+  /** 손님(홍군) 차례까지 진행하고, 손님 기기에서 이어서 낼 명령 몇 개 (마지막은 턴 끝) */
+  function guestTurn(seed: number) {
+    const clock = { t: 0 };
+    const refused: DuelAct[] = [];
+    const p = pair(seed, clock, (a) => refused.push(a));
+    if (p.host.duel.actor === 0) {
+      p.host.request(['e']);
+      p.bus.flush();
+    }
+    expect(p.guest.duel.actor).toBe(1);
+    const clone = new Duel({ seed });
+    for (const a of p.guest.duel.acts) clone.act(a);
+    const ai = new MapAi(1, 'hard', mixSeed(seed, 9));
+    const orders: DuelAct[] = [];
+    for (let i = 0; i < 4 && clone.actor === 1 && clone.s.pending.k === 'orders'; i++) {
+      const a = botAct(clone, 1, ai, false);
+      if (a[0] === 'e' && i < 3) continue;
+      clone.act(a);
+      orders.push(a);
+      if (a[0] === 'e') break;
+    }
+    return { ...p, clock, refused, orders };
+  }
+
+  it('손님이 빨리 여러 명령을 내도 하나씩 줄 세워 보내 모두 들어간다', () => {
+    for (const seed of [4, 11, 19]) {
+      const { bus, host, guest, orders } = guestTurn(seed);
+      expect(orders.length).toBeGreaterThanOrEqual(2);
+      const before = host.k;
+      for (const a of orders) expect(guest.request(a)).toBe(true);
+      // 아직 방장 답이 없으니 하나만 나가고 나머지는 줄에
+      expect(bus.q.filter((x) => x.m.t === 'req').length).toBe(1);
+      expect(guest.waiting).toBe(orders.length);
+      bus.flush();
+      expect(host.duel.acts.slice(before)).toEqual(orders);
+      expect(guest.duel.acts).toEqual(host.duel.acts);
+      expect(guest.waiting).toBe(0);
+    }
+  });
+
+  it('줄 선 명령이 그 사이 못 내는 것이 되면 방장이 거절하고(no) 다음으로 넘어간다', () => {
+    const { bus, host, guest, orders, refused } = guestTurn(4);
+    const mv = orders.find((a) => a[0] === 'm');
+    expect(mv).toBeTruthy();
+    const before = host.k;
+    // 같은 부대를 두 번 움직이기 → 두 번째는 방장이 못 넣는다
+    guest.request(mv!);
+    guest.request(mv!);
+    guest.request(['e']);
+    bus.flush();
+    expect(refused).toEqual([mv]);
+    expect(host.duel.acts.slice(before)).toEqual([mv, ['e']]);
+    expect(guest.duel.acts).toEqual(host.duel.acts);
+  });
+
+  it('손님의 명령 · 항복을 잃어도 답이 없으면 다시 보낸다 (같은 명령이 두 번 들어가지는 않는다)', () => {
+    const { bus, host, guest, clock, orders } = guestTurn(11);
+    const before = host.k;
+    bus.cut = true;
+    guest.request(orders[0]);
+    bus.cut = false;
+    bus.flush();
+    expect(host.k).toBe(before);
+    clock.t += REQ_RESEND_MS;
+    guest.tick();
+    bus.flush();
+    expect(host.duel.acts.slice(before)).toEqual([orders[0]]);
+    // 방장의 act 를 잃고 손님이 다시 보내면: 방장은 두 번 넣지 않고 기록을 보내 준다
+    bus.cut = false;
+    guest.request(orders[1] ?? ['e']);
+    const n = host.k;
+    host.receive(bus.q.shift()!.m); // req → 방장이 넣는다
+    bus.q.length = 0; // act 를 잃음
+    expect(host.k).toBe(n + 1);
+    clock.t += REQ_RESEND_MS;
+    guest.tick();
+    bus.flush();
+    expect(host.k).toBe(n + 1);
+    expect(guest.duel.acts).toEqual(host.duel.acts);
+    // 항복: 줄을 건너뛰고 잃어도 다시 보낸다
+    if (guest.duel.actor === 1) {
+      guest.request(['e']);
+      guest.request(['e']);
+    }
+    bus.cut = true;
+    guest.request(['q', 1]);
+    bus.cut = false;
+    clock.t += REQ_RESEND_MS;
+    guest.tick();
+    bus.flush();
+    expect(host.duel.result()).toMatchObject({ winner: 0, why: 'resign' });
+    expect(guest.duel.over).toBe(true);
+  });
+
+  it('판을 끝내는 마지막 act 를 손님이 놓쳐도 몇 초마다 묻기(need)로 끝을 받는다', () => {
+    const clock = { t: 0 };
+    const { bus, host, guest } = pair(13, clock);
+    bus.cut = true;
+    host.request(['q', 0]);
+    bus.cut = false;
+    expect(host.duel.over).toBe(true);
+    expect(guest.duel.over).toBe(false);
+    // 같은 번호면 방장은 답하지 않는다 (기록 전체를 괜히 보내지 않게)
+    guest.receive({ t: 'act', g: 'room1:1', n: 99, a: ['e'] }); // 엉뚱한 번호 → need (방장 답 = sync)
+    bus.q.length = 0;
+    clock.t += POLL_MS;
+    guest.tick();
+    expect(bus.q.some((x) => x.m.t === 'need')).toBe(true);
+    bus.flush();
+    expect(guest.duel.over).toBe(true);
+    expect(guest.duel.acts).toEqual(host.duel.acts);
+    // 끝난 뒤에는 묻지 않는다
+    clock.t += POLL_MS;
+    guest.tick();
+    expect(bus.q.length).toBe(0);
+    // 방장은 같은 번호의 need 에는 답하지 않는다
+    host.receive({ t: 'need', g: 'room1:1', have: host.k });
+    expect(bus.q.length).toBe(0);
+    // 방장의 resendAll (판 끝에 몇 번 더)
+    host.resendAll();
+    expect(bus.q.map((x) => x.m.t)).toEqual(['sync']);
+  });
+
+  it('전투 · 요새 · 열차 화면: 결정이 들어오면 끝 장면이 이미 지나갔어도 닫는다', () => {
+    expect(closeOnDecision(false, false)).toBe(true); // 아직 진행 중 → 닫기
+    expect(closeOnDecision(true, false)).toBe(false); // 끝 장면 중 → onEnd 가 닫는다
+    expect(closeOnDecision(true, true)).toBe(true); // onEnd 가 먼저 불렸다(손님 공격 · 손님 전투) → 지금 닫기
   });
 });
 

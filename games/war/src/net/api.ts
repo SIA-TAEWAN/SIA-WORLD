@@ -3,7 +3,7 @@ import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySol
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
 
 /**
- * 시아대전 서버 통신 (154_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
+ * 시아대전 서버 통신 (156_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
  *
  *   getApi(local, uid)                → WarApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
  *   api.state()                       → WarInfo  별(난이도 목록) · 승수 · 어려움 최단 턴 · 저장한 판(saved) · 시아코인 · 순위.
@@ -86,6 +86,8 @@ export interface PvpReport {
 export interface PvpResult {
   recorded: boolean;
   winnerWins: number | null;
+  /** 이 사람이 이 판으로 시아코인을 받았다 (먼저 기록한 기기든 나중 기기든 같다) */
+  gotCoin: boolean;
   /** 청 0 · 홍 1 · 무승부 -1 */
   winner: -1 | 0 | 1;
   error?: string;
@@ -93,7 +95,7 @@ export interface PvpResult {
 export function normalizePvp(d: unknown): PvpResult {
   const o = (d ?? {}) as Record<string, unknown>;
   const w = num(o.winner, -1);
-  return { recorded: o.recorded === true, winnerWins: numOrNull(o.winnerWins), winner: w === 0 || w === 1 ? w : -1 };
+  return { recorded: o.recorded === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1 };
 }
 
 export interface WarApi {
@@ -279,7 +281,7 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
             const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
             if (j?.error) msg = j.error;
           } catch { /* 그대로 */ }
-          if (status && status < 500 && status !== 401) return { recorded: false, winnerWins: null, winner: -1, error: msg };
+          if (status && status < 500 && status !== 401) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: msg };
         } catch { /* 다시 */ }
         await new Promise(r => setTimeout(r, 1500 * (i + 1)));
       }
@@ -399,18 +401,19 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     },
     async pvpFinish(report, me) {
       const c = checkPvpReport({ mode: 'pvp', rules: WAR_RULES, ...report }, me);
-      if (!c.ok) return { recorded: false, winnerWins: null, winner: -1, error: c.error };
+      if (!c.ok) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: c.error };
       const r = read();
       // 같은 브라우저의 두 탭이 같은 저장소를 쓴다: 방 판마다 한 번만 (서버와 같은 방식)
       const rooms = r.pvpRooms ?? [];
       const winner = c.result.winner;
       const by = (r.pvpBy ??= {});
-      if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, winner };
+      // 이 기기 저장소는 두 탭이 같이 쓴다: 시아코인은 한 번 더하지만 두 사람 모두 받은 것으로
+      if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, gotCoin: !('draw' in c), winner };
       r.pvpRooms = [...rooms, c.room].slice(-50);
       for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
       r.siaCoins++;
       write(r);
-      return { recorded: true, winnerWins: by[c.winner].wins, winner };
+      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner };
     },
     pendingCount: () => 0,
     async ownedCat() { return read().cat; },

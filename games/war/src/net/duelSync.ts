@@ -4,6 +4,8 @@
  * 지도: 방장 기기가 순서를 정한다. 방장은 결정(DuelAct)을 자기 Duel 에 넣어 보고 되면 { t:'act', n } 으로 알린다.
  *   상대(손님)는 결정을 { t:'req' } 로 방장에게 보내고, 받은 'act' 를 번호 순서대로 자기 Duel 에 넣는다 → 두 기기가 같은 엔진으로 같은 상태.
  *   번호가 비면 'need' → 방장이 'sync'(전체 기록)로 답하고, 손님은 다르면 처음부터 다시 돌린다.
+ *   손님의 결정은 한 번에 하나만 보낸다(줄 세우기): 방장의 'act' 가 오면(또는 'no' = 못 넣음) 다음 것을 보낸다. 답이 없으면 다시 보낸다.
+ *   손님은 판이 안 끝났으면 몇 초마다 'need'(가진 번호)를 보낸다 — 마지막 'act' 를 놓쳐도 끝을 받는다. 방장은 번호가 다를 때만 'sync' 로 답한다.
  * 방장 일 (tick): 명령 60초 → ['e'], 습격 고르기 30초 → ['r', 0], 요새 · 열차 110초 → 빈 기록(실패), 상대가 2분 넘게 없으면 ['q', 상대].
  *   전투: 두 사람이 직접 · 자동을 고르고('pick', 20초 안에 안 고르면 자동), 둘 다 자동이면 ['b', 0], 아니면 'bgo' 로 실시간 전투를 연다.
  * 전투 · 액션 틱 입력은 TickStream 으로 쌓고 덩어리(encodeTicks)로 보낸다 — 받는 쪽은 같은 입력으로 같은 시뮬을 돌려 그린다.
@@ -14,6 +16,8 @@ import { DUEL_TIME, Duel, type DuelAct, type DuelSetup, type Side } from '../rul
 export type SyncMsg =
   | { t: 'act'; g: string; n: number; a: DuelAct }
   | { t: 'req'; g: string; n: number; a: DuelAct; side: Side }
+  /** 방장이 손님의 결정 n 을 넣지 못했다 (그 사이 상태가 바뀜) */
+  | { t: 'no'; g: string; n: number }
   | { t: 'need'; g: string; have: number }
   | { t: 'sync'; g: string; acts: DuelAct[] }
   | { t: 'pick'; g: string; k: number; side: Side; auto: boolean }
@@ -127,6 +131,15 @@ export function joinBattleLogs(l0: number[], l1: number[]): number[] {
   return out;
 }
 
+/**
+ * 전투 · 요새 · 열차 화면: 그 결정(k > key)이 기록에 들어왔을 때 지금 닫아야 하는가.
+ * 아직 안 끝난 화면(done false) = 받은 기록으로 끝을 못 그렸으니 닫는다. 끝 장면이 이미 지나갔다(ended = onEnd 가 불렸다) = 닫는다.
+ * 끝 장면 중(done · !ended)이면 기다린다 — onEnd 가 k > key 를 보고 닫는다. (손님 쪽 공격 · 손님 전투는 onEnd 가 먼저 온다)
+ */
+export function closeOnDecision(done: boolean, ended: boolean): boolean {
+  return !done || ended;
+}
+
 // ---------------------------------------------------------------- 지도 동기화
 
 export interface SyncOpts {
@@ -136,7 +149,14 @@ export interface SyncOpts {
   me: Side;
   send(m: SyncMsg): void;
   now(): number;
+  /** 손님: 보낸 결정을 방장이 넣지 못했을 때 */
+  onRefuse?(a: DuelAct): void;
 }
+
+/** 손님: 답이 없으면 같은 결정을 다시 보내는 간격 · 번호 묻기 간격 · 줄 길이 */
+export const REQ_RESEND_MS = 1500;
+export const POLL_MS = 3000;
+const QUEUE_MAX = 8;
 
 type Listener = (a: DuelAct | null) => void;
 
@@ -160,6 +180,10 @@ export class DuelSync {
   private battleFns = new Set<(k: number, auto: [boolean, boolean]) => void>();
   private lastNeed = 0;
   private lastBgo = 0;
+  private lastPoll = 0;
+  /** 손님: 방장의 답을 기다리는 결정 하나 · 그 뒤에 줄 선 결정들 */
+  private inflight: { a: DuelAct; n: number; at: number } | null = null;
+  private queue: DuelAct[] = [];
   private o: SyncOpts;
 
   constructor(o: SyncOpts) {
@@ -237,8 +261,40 @@ export class DuelSync {
     if (this.duel.over) return false;
     if (!this.mayAct(this.me, a)) return false;
     if (this.host) return this.commit(a);
-    this.o.send({ t: 'req', g: this.gameId, n: this.k, a, side: this.me });
+    if (a[0] === 'q') {
+      // 항복은 줄을 건너뛴다 (방장은 번호와 상관없이 받는다)
+      this.queue = [];
+      this.sendReq(a);
+      return true;
+    }
+    if (this.inflight) {
+      if (this.queue.length >= QUEUE_MAX) return false;
+      this.queue.push(a);
+      return true;
+    }
+    this.sendReq(a);
     return true;
+  }
+
+  /** 손님: 방장에게 보냈지만 아직 답이 없는 결정 수 */
+  get waiting(): number {
+    return (this.inflight ? 1 : 0) + this.queue.length;
+  }
+
+  private sendReq(a: DuelAct): void {
+    this.inflight = { a, n: this.k, at: this.o.now() };
+    this.o.send({ t: 'req', g: this.gameId, n: this.k, a, side: this.me });
+  }
+
+  /** 손님: 기록이 늘었으면 기다리던 결정은 끝 — 줄의 다음 것을 (아직 낼 수 있으면) 보낸다 */
+  private advance(): void {
+    if (this.host) return;
+    if (this.inflight && (this.k > this.inflight.n || this.duel.over)) this.inflight = null;
+    if (this.duel.over) { this.queue = []; return; }
+    while (!this.inflight && this.queue.length) {
+      const a = this.queue.shift()!;
+      if (this.mayAct(this.me, a)) this.sendReq(a);
+    }
   }
 
   /** side 가 a 를 낼 수 있는 때인가 (전투 결과는 방장만) */
@@ -254,6 +310,9 @@ export class DuelSync {
     if (h === this.host) return;
     this.host = h;
     if (h) {
+      // 손님 때 줄 세운 결정은 버린다 (방장이 된 뒤에는 바로 넣는다)
+      this.inflight = null;
+      this.queue = [];
       // 새 방장: 내 기록을 알리고 시간을 새로 잰다
       this.since = this.o.now();
       this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
@@ -283,17 +342,35 @@ export class DuelSync {
         if (this.host) return;
         if (m.n === this.k) {
           if (!this.apply(m.a)) this.need();
+          this.advance();
         } else if (m.n > this.k) this.need();
         return;
-      case 'req':
-        if (!this.host || m.side !== this.opp || m.n !== this.k || this.duel.over) return;
-        if (Array.isArray(m.a) && m.a[0] !== 'b' && this.mayAct(this.opp, m.a)) this.commit(m.a);
+      case 'req': {
+        if (!this.host || m.side !== this.opp || this.duel.over || !Array.isArray(m.a)) return;
+        const q = m.a[0] === 'q';
+        // 항복은 번호와 상관없이 (mayAct 가 누구 것인지 본다). 나머지는 지금 번호에 낸 것만
+        if (!q && m.n < this.k) {
+          // 이미 넣었거나 늦은 결정: 손님이 놓친 기록을 다시 보낸다
+          this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+          return;
+        }
+        if (!q && m.n !== this.k) return;
+        if (m.a[0] === 'b' || !this.mayAct(this.opp, m.a) || !this.commit(m.a)) this.o.send({ t: 'no', g: this.gameId, n: m.n });
+        return;
+      }
+      case 'no':
+        if (!this.host && this.inflight && this.inflight.n === m.n && this.k === m.n) {
+          const a = this.inflight.a;
+          this.inflight = null;
+          this.o.onRefuse?.(a);
+          this.advance();
+        }
         return;
       case 'need':
-        if (this.host) this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+        if (this.host && m.have !== this.k) this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
         return;
       case 'sync':
-        if (!this.host) this.adopt(m.acts);
+        if (!this.host) { this.adopt(m.acts); this.advance(); }
         return;
       case 'pick':
         if (this.host && m.k === this.k && m.side === this.opp && this.duel.s.pending.k === 'battle') {
@@ -340,9 +417,30 @@ export class DuelSync {
     this.battleFns.forEach((f) => f(k, this.live!.auto));
   }
 
-  /** 방장 일 (자주 부른다): 시간 제한 · 전투 열기 · 끊긴 상대 */
+  /** 방장: 전체 기록을 다시 알린다 (판이 끝났을 때 손님이 마지막 결정을 놓쳤을 수 있다) */
+  resendAll(): void {
+    if (this.host) this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+  }
+
+  /** 손님 일: 답이 없는 결정 다시 보내기 · 몇 초마다 번호 묻기 (마지막 결정을 놓쳐도 끝을 받는다) */
+  private guestTick(): void {
+    if (this.duel.over) return;
+    const now = this.o.now();
+    const f = this.inflight;
+    if (f && this.k === f.n && now - f.at >= REQ_RESEND_MS) {
+      f.at = now;
+      this.o.send({ t: 'req', g: this.gameId, n: f.n, a: f.a, side: this.me });
+    }
+    if (now - this.lastPoll >= POLL_MS) {
+      this.lastPoll = now;
+      this.o.send({ t: 'need', g: this.gameId, have: this.k });
+    }
+  }
+
+  /** 자주 부른다. 방장 일: 시간 제한 · 전투 열기 · 끊긴 상대. 손님 일: guestTick */
   tick(): void {
-    if (!this.host || this.duel.over) return;
+    if (!this.host) { this.guestTick(); return; }
+    if (this.duel.over) return;
     const now = this.o.now();
     if (this.awaySince !== null && now - this.awaySince >= DUEL_TIME.away) {
       this.commit(['q', this.opp]);

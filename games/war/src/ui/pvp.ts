@@ -11,7 +11,7 @@ import {
 } from '../rules.ts';
 import type { WarApi, WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
-import { DuelSync, TickStream, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
+import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
 import { WarLobby, WarRoom, newRoomCode, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, heroUrl, preload, bgUrl } from '../assets.ts';
@@ -199,6 +199,8 @@ export function createPvp(ctx: PvpCtx) {
   $('rReady').addEventListener('click', () => {
     if (!room) return;
     ctx.sfx('click');
+    // 가로 화면 · 전체 화면은 누른 순간에만 된다 (판은 통신으로 시작된다)
+    if (!room.mine.ready) enterLandscape();
     if (room.mine.side === -1) { ctx.toast('먼저 진영을 골라 주세요'); return; }
     if (!room.opponent()) { ctx.toast('상대를 기다리는 중이에요 — 링크로 초대해 보세요'); }
     room.setReady(!room.mine.ready);
@@ -343,8 +345,8 @@ interface GameHooks {
 }
 
 type View =
-  | { k: 'battle'; key: number; play: BattlePlay; stream: TickStream; remoteIn: number; oppAi: BattleAi | null; lastIn: number; lastInAt: number; lastBneed: number }
-  | { k: 'action'; key: number; play: ActionPlay; stream: TickStream; attacker: boolean; lastNeed: number };
+  | { k: 'battle'; key: number; play: BattlePlay; stream: TickStream; remoteIn: number; oppAi: BattleAi | null; lastIn: number; lastInAt: number; lastBneed: number; ended: boolean }
+  | { k: 'action'; key: number; play: ActionPlay; stream: TickStream; attacker: boolean; lastNeed: number; ended: boolean };
 
 export class DuelGame {
   readonly sync: DuelSync;
@@ -374,7 +376,10 @@ export class DuelGame {
     this.names = ['', ''];
     this.generals = ['rat', 'horse'];
     for (const p of start.players) { this.names[p.side] = p.name; this.generals[p.side] = p.general; }
-    this.sync = new DuelSync({ gameId: `${room.code}:${start.no}`, setup: { seed: start.seed }, me: this.me, send: m => room.send(m), now: () => Date.now() });
+    this.sync = new DuelSync({
+      gameId: `${room.code}:${start.no}`, setup: { seed: start.seed }, me: this.me, send: m => room.send(m), now: () => Date.now(),
+      onRefuse: () => ctx.toast('지금은 할 수 없어요'),
+    });
     this.off.push(this.sync.onChange(a => this.changed(a)), this.sync.onBattle(() => this.render()));
     preload([...SIDE_ZODIAC[0].map(heroUrl), ...SIDE_ZODIAC[1].map(heroUrl), heroUrl(this.generals[0]), heroUrl(this.generals[1]), heroUrl('dog'), bgUrl('field'), bgUrl('sky')]);
     this.map = new MapView(this.sync.duel.s, this.me, this.generals[this.me], {
@@ -542,21 +547,24 @@ export class DuelGame {
   private changed(a: DuelAct | null): void {
     const v = this.view;
     if (v && this.sync.k > v.key) {
-      // 이 화면의 결정이 났다: 받은 기록으로 끝까지 그리고 닫는다 (못 그리면 바로 닫기)
+      // 이 화면의 결정이 났다: 받은 기록으로 끝까지 그리고 닫는다 (못 그리면 바로 닫기).
+      // 끝 장면이 이미 지나갔으면(onEnd 가 먼저 불렸으면 — 손님 쪽 공격 · 손님 전투) 지금 닫는다.
+      // 아직 끝 장면 중이면 onEnd 가 k > key 를 보고 닫는다.
+      const settle = () => { if (this.view === v && closeOnDecision(v.play.done, v.ended)) this.closeView(); };
       if (a === null) this.closeView();
       else if (v.k === 'battle' && a[0] === 'b' && a[1] === 1 && !this.sync.host) {
         try {
           if (v.stream.setAll(joinBattleLogs(expand(a[2]), expand(a[3]))) === 'reset') v.play.restart();
           v.play.drain();
         } catch { /* 그대로 */ }
-        if (!v.play.done) this.closeView();
+        settle();
       } else if (v.k === 'action' && !v.attacker && (a[0] === 'f' || a[0] === 't')) {
         try {
           if (v.stream.setAll(expand(a[1])) === 'reset') { this.closeView(); }
           else v.play.drain();
         } catch { /* 그대로 */ }
-        if (this.view && !v.play.done) this.closeView();
-      } else if (!v.play.done) this.closeView();
+        settle();
+      } else settle();
     }
     if (a && a[0] === 'q' && a[1] !== this.me && this.room.opponentHere(this.oppId)) this.ctx.toast(`${this.names[this.opp]}님이 항복했어요`);
     this.render();
@@ -805,7 +813,7 @@ export class DuelGame {
     const myAuto = live.auto[this.me];
     const oppAuto = live.auto[this.opp];
     const v = {
-      k: 'battle' as const, key, stream, remoteIn: 0, lastIn: -1, lastInAt: 0, lastBneed: 0,
+      k: 'battle' as const, key, stream, remoteIn: 0, lastIn: -1, lastInAt: 0, lastBneed: 0, ended: false,
       oppAi: oppAuto ? new BattleAi(this.opp, 'hard', mixSeed(cfg.seed, 31 + this.opp)) : null,
       play: null as unknown as BattlePlay,
     };
@@ -824,6 +832,7 @@ export class DuelGame {
       onEnd: () => {
         // 방장: 두 팀 기록으로 전투 결과를 넣는다 (손님은 방장의 결정을 기다린다)
         if (this.view !== v) return;
+        v.ended = true;
         if (this.sync.host && this.sync.k === key) this.sync.request(['b', 1, v.play.log.toString(), v.play.log1.toString()]);
         if (this.sync.k > key) this.closeView();
         else this.ctx.mapBanner('결과를 맞추는 중…', 1500);
@@ -860,7 +869,7 @@ export class DuelGame {
     const stream = new TickStream();
     const side = p.side;
     this.ctx.show('action');
-    const v = { k: 'action' as const, key, stream, attacker, lastNeed: 0, play: null as unknown as ActionPlay };
+    const v = { k: 'action' as const, key, stream, attacker, lastNeed: 0, ended: false, play: null as unknown as ActionPlay };
     v.play = new ActionPlay(cfg, side, this.generals[side], {
       sfx: this.ctx.sfx, vibe: this.ctx.vibe,
       onPause: () => {
@@ -872,6 +881,7 @@ export class DuelGame {
       },
       onEnd: (_win, log) => {
         if (this.view !== v) return;
+        v.ended = true;
         if (attacker) {
           this.flush(true);
           if (this.sync.k === key) this.sync.request([cfg.kind === 'fort' ? 'f' : 't', log]);
@@ -895,6 +905,8 @@ export class DuelGame {
     const r = g.result()!;
     const won = r.winner === this.me;
     const draw = r.winner === -1;
+    // 방장: 손님이 마지막 결정을 놓쳤을 수 있다 — 전체 기록을 몇 번 더 보낸다 (손님도 몇 초마다 묻는다)
+    if (this.sync.host) for (const ms of [600, 2000, 5000]) setTimeout(() => { try { this.sync.resendAll(); } catch { /* 방을 나감 */ } }, ms);
     this.ctx.sfx(won ? 'win' : 'lose');
     this.ctx.playEndBgm(won);
     this.ctx.closePop();
@@ -914,7 +926,7 @@ export class DuelGame {
     const info = this.ctx.info();
     const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
       : res.error ? `<p class="hint">기록이 확인되지 않았어요 (${esc(res.error)})</p>`
-        : `${!draw ? '<span class="coin">🪙 시아코인 +1</span>' : '<p class="hint">무승부는 승수에 들어가지 않아요</p>'}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
+        : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
     const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 직접 싸운 전투 ${r.played} · 자동 ${r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
     this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });

@@ -1,5 +1,5 @@
 /**
- * 154_war.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
+ * 156_war.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * war_state · war_start (난이도 · 진영 · 장군 · 고양이) · war_save / war_load · (war-finish 가 하는 일: 규칙으로 다시 돌리기 → war_finish_verified) ·
  * 별 · 어려움 최단 턴 · 시아코인 · 1:1 승수 기록 · 고양이 조건 · 랭킹 뷰 · 권한.
  *
@@ -148,7 +148,14 @@ let ld = (await call(a, 'select public.war_load() r')).ok;
 ok(ld?.run === r1.run && JSON.stringify(ld.acts) === '[["e"]]' && ld.side === 1 && ld.general === 'horse', `이어하기 ${JSON.stringify(ld)}`);
 ok((await call(b, 'select public.war_save($1, $2) r', [r1.run, '[]'])).error?.includes('no run') === true, '남의 판 저장 못 함');
 ok((await call(a, 'select public.war_save($1, $2) r', [r1.run, '{"x":1}'])).error?.includes('bad log') === true, '배열이 아닌 기록');
-ok((await call(a, 'select public.war_save($1, $2) r', [r1.run, JSON.stringify([['x'.repeat(400001)]])])).error?.includes('too long') === true, '너무 긴 기록');
+ok((await call(a, 'select public.war_save($1, $2) r', [r1.run, JSON.stringify([['x'.repeat(600001)]])])).error?.includes('too long') === true, '너무 긴 기록');
+{
+  // 화면 상한(JSON.stringify ≤ 400000)에 맞는 짧은 행동 많은 기록: jsonb::text 는 띄어 써서 더 길지만 받아야 한다
+  const many: unknown[] = [];
+  while (JSON.stringify(many).length < 399_000) many.push(['m', 10, 11]);
+  ok((await call(a, 'select public.war_save($1, $2) r', [r1.run, JSON.stringify(many)])).ok?.ok === true, '화면 상한 안의 기록은 저장 (jsonb 띄어쓰기)');
+  await call(a, 'select public.war_save($1, $2) r', [r1.run, JSON.stringify([['e']])]);
+}
 s = (await call(a, 'select public.war_state() r')).ok;
 ok(s?.saved?.run === r1.run, 'war_state 에도 저장된 판');
 
@@ -195,8 +202,17 @@ ok((await svc(PVP, ['room1', a, a, 5])).error?.includes('bad result') === true, 
 await ageCoins(a);
 await ageCoins(b);
 const p1 = await svc(PVP, ['room1', b, a, 7]);
-ok(p1.ok?.recorded === true && p1.ok.winnerWins === 1, `대전 기록 ${JSON.stringify(p1)}`);
-ok((await svc(PVP, ['room1', b, a, 7])).ok?.recorded === false, '같은 방 판은 한 번만');
+ok(p1.ok?.recorded === true && p1.ok.winnerWins === 1 && p1.ok.winnerCoin === true && p1.ok.loserCoin === true, `대전 기록 ${JSON.stringify(p1)}`);
+const p1b = (await svc(PVP, ['room1', b, a, 7])).ok;
+ok(p1b?.recorded === false && p1b.winnerCoin === true && p1b.loserCoin === true, `같은 방 판은 한 번만 · 받은 시아코인은 알려 줌 ${JSON.stringify(p1b)}`);
+{
+  // 15초 제한으로 못 받은 사람은 false (화면이 +1 을 보이지 않는다)
+  const p2 = (await svc(PVP, ['room2', b, a, 7])).ok;
+  ok(p2?.recorded === true && p2.winnerCoin === false && p2.loserCoin === false, `15초 안 두 번째 판은 시아코인 없음 ${JSON.stringify(p2)}`);
+  await db.query(`delete from public.war_pvp_results where room_key = 'room2'`);
+  await db.query(`update public.war_profiles set pvp_wins = pvp_wins - 1, pvp_games = pvp_games - 1 where user_id = $1`, [b]);
+  await db.query(`update public.war_profiles set pvp_games = pvp_games - 1 where user_id = $1`, [a]);
+}
 const sb = (await call(b, 'select public.war_state() r')).ok;
 ok(sb?.pvpWins === 1 && sb.pvpGames === 1 && sb.pvpRank === 1 && sb.siaCoins === 1, `대전 이긴 사람 상태 ${JSON.stringify(sb)}`);
 const sa = (await call(a, 'select public.war_state() r')).ok;

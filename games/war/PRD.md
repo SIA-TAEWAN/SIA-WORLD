@@ -136,7 +136,7 @@ supabase/functions/_shared/war/   규칙 엔진 (순수 TS, 시드 Rng)
   battle.ts    실시간 전투 (고정 틱, 1인·2인 공통)
   action.ts    요새 공격·열차 습격 (고정 틱)
 supabase/functions/war-finish/   혼자 하기 기록을 다시 돌려 보고 저장
-supabase/migrations/154_war.sql   war_start · war_save/war_load · war_finish_verified · 승수 · _cat_progress_war
+supabase/migrations/156_war.sql   war_start · war_save/war_load · war_finish_verified · 승수 · _cat_progress_war
 games/war/
   src/scenes/  Boot, Title, Side, Lobby(방), Map, Battle, Fort, Train, Result
   src/net/     방·동기화 (시아탱크·시아배구 방식)
@@ -171,7 +171,7 @@ MVP는 "AI를 상대로 전투 한 판을 직접 해보며 보병·기병·포�
 - 고양이: 혼자 하기와 1:1 대전을 합쳐 3승 후 시아코인 100개로 구매
 
 - 이벤트: 배 지원군만 넣고 기본으로 켠다 (진영 차례마다 25%, 씨앗으로 정해짐). 폭풍·요괴 습격은 뺀다.
-- 개발 서버 포트 5309, 마이그레이션 154.
+- 개발 서버 포트 5309, 마이그레이션 156.
 
 ## 1단계에서 정한 규칙 (위 내용과 다르면 이것이 우선)
 

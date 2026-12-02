@@ -125,7 +125,7 @@ export function startApp(opts: AppOpts) {
   }
   $('soloBtn').addEventListener('click', () => { sfx('click'); openSide(); });
   $('resumeBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void resume(); });
-  $('pvpBtn').addEventListener('click', () => { sfx('click'); void pvp.open(); });
+  $('pvpBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void pvp.open(); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('helpBtn').addEventListener('click', () => { sfx('click'); openHelp(); });
   $('tSound').addEventListener('click', () => openSound());
