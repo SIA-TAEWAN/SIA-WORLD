@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAP_W, TILE } from '../src/data/balance';
 import { BOSSES, BOSS_IDS, FINAL_BOSS, type BossMove } from '../src/data/bosses';
@@ -6,7 +5,6 @@ import { FINAL_GIFT } from '../src/data/economy';
 import { ENEMY_IDS } from '../src/data/enemies';
 import { ALL_MAPS, FINAL, MAPS, bossIdOf, envOf, mapKillMax, mapOf, mapsOf, nextMap } from '../src/data/maps';
 import { FINAL_MAP, FINAL_NO, MAPS_PER_REGION, REGIONS, mapLevel, parseMapId } from '../src/data/regions';
-import { mapRows } from '../src/data/sqlrows';
 import { tierAtk } from '../src/data/weapons';
 import {
   applyReport,
@@ -142,16 +140,16 @@ describe('최종보스맵 (final)', () => {
     expect(normalDone(q)).toBe(false);
   });
 
-  it('보상 표: 보스 경험치·엽전은 어둑시니 것, 서버 맵 표에 한 줄 더 (97줄)', () => {
+  it('보상 표: 보스 경험치·엽전은 어둑시니 것, 맵 목록에 한 줄 더 (97줄)', () => {
     const row = mapReward(FINAL, 'normal');
     const sc = createRun(FINAL, 'normal', lo()).boss!;
     expect(row.level).toBe(65);
     expect(row.bossExp).toBe(sc.exp);
     expect(row.bossCoin).toBe(sc.coin);
     expect(row.bossExp).toBeGreaterThan(mapReward(mapOf('12-8')!, 'normal').bossExp);
-    const rows = mapRows();
-    expect(rows.length).toBe(97 * 2); // 보통 + 어려움
-    expect(rows[96].startsWith(`('final', 'normal', 12, 9, 65, ${FINAL.par}, true, `)).toBe(true);
+    expect(ALL_MAPS.length).toBe(97);
+    expect(ALL_MAPS[96]).toBe(FINAL);
+    expect([FINAL.id, FINAL.region, FINAL.no, !!FINAL.boss]).toEqual(['final', 12, 9, true]);
   });
 });
 
@@ -291,35 +289,5 @@ describe('고양이 (테스트 모드: 구매를 흉내 낸다)', () => {
     expect((await api.towerStart(1, 'cat')).run).not.toBe('');
     // 최종보스맵도 고양이로
     expect((await api.start(FINAL_MAP, 'normal', 'cat')).run).not.toBe('');
-  });
-});
-
-describe('SQL (094): 최종보스맵', () => {
-  const sql = readFileSync(new URL('../../../supabase/migrations/094_twelve_full.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const sql078 = readFileSync(new URL('../../../supabase/migrations/078_twelve.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const fn = (name: string) => {
-    const i = sql.lastIndexOf(`create or replace function public.${name}(`);
-    return i < 0 ? '' : sql.slice(i, sql.indexOf('$$;', i));
-  };
-
-  it("twelve_start: 맵 표의 9번째 줄('final')은 열쇠 12개가 있어야 한다", () => {
-    const body = fn('twelve_start');
-    expect(body).toContain("raise exception 'need keys'");
-    expect(body).toContain('from public.twelve_keys k where k.user_id = me and k.mode = p_mode) < 12');
-    expect(body.indexOf("'need keys'")).toBeLessThan(body.indexOf("'map locked'"));
-    expect(body).toContain('perform public._twelve_check_hero(me, p_hero);');
-    expect(sql).toContain("('final', 'normal', 12, 9, 65, ");
-  });
-
-  it('twelve_finish: 최종보스의 선물은 boss_gift_final (12지형 것을 또 주지 않는다)', () => {
-    expect(fn('twelve_finish')).toContain("public._twelve_const('boss_gift_' || case when mp.no > 8 then 'final' else mp.region::text end)");
-    expect(sql).toContain(`when 'boss_gift_final' then ${FINAL_GIFT}`);
-  });
-
-  it("고양이 조건 · 보통 모드 클리어는 078 의 정의 그대로 'final' 기록을 본다", () => {
-    expect(sql078).toContain("select public._twelve_cleared(p_user, 'normal', 'final')");
-    expect(sql078).toContain("jsonb_build_object('have', case when public._twelve_normal_done(p_user) then 1 else 0 end, 'need', 1)");
-    expect(sql).not.toContain('function public._cat_progress_twelve');
-    expect(sql).not.toContain('function public._twelve_normal_done');
   });
 });

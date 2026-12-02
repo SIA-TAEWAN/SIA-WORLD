@@ -1,7 +1,7 @@
 /**
  * 서버 확인용 기대값: `npx vite-node scripts/pg-expect.ts > expect.json`
  * 정해 둔 순서(맵 깨기 · 쓰러지기 · 상점 · 대장간 · 가방 · 끝없는 탑)를 기기 규칙(src/game/progress.ts · rules.ts · drops.ts · tower.ts)으로 돌려,
- * 단계마다의 기록을 JSON 으로 낸다. scripts/pg-check.mjs 가 같은 순서를 078_twelve.sql · 094_twelve_full.sql 의 RPC 로 돌려 맞춰 본다.
+ * 단계마다의 기록을 JSON 으로 낸다. scripts/pg-action-check.ts 가 같은 순서를 twelve_load → 규칙 → twelve_commit 으로 돌려 맞춰 본다.
  * 장비 id 는 서버와 기기가 다르게 붙으므로, 장비는 '번호 순서로 몇 번째인지'로 가리킨다.
  */
 import { regionTier } from '../src/data/economy';
