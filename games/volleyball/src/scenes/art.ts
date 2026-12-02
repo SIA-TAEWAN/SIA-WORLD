@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { COLOR } from '../theme';
 import { BALL_R, isCharId, type ZodiacId } from '../game/constants';
-import { zodiacFullUrl } from '../assets';
+import { sideUrl, zodiacFullUrl } from '../assets';
 
 /**
  * 그림 목록 (SpriteCook, 2026-12-01). public/art/<이름>.<확장자> 를 먼저 쓰고, 못 불러오면 코드 그림으로 대신한다
@@ -16,13 +16,37 @@ const artFile = (k: string) => `${k}.${k.startsWith('bg-') ? 'webp' : 'png'}`;
 /** 배경은 이번 경기의 것 한 장만 받는다 */
 const isOtherBg = (k: string, bg: number) => k.startsWith('bg-') && k !== `bg-${bg}`;
 
+/** 전신 그림 한 장 (옆모습 시트를 못 읽었을 때 대신 쓴다) */
 export const zKey = (id: ZodiacId) => `z-${id}`;
+/** 공용 옆모습 동작 시트 */
+export const sideKey = (id: ZodiacId) => `side-${id}`;
+
+/**
+ * 옆모습 시트 (art/spritecook/side/notes.json): 192px 칸 5×2, 오른쪽을 본다.
+ * 땅 자세(서기 · 달리기1·3·4 · 공격)의 발끝은 칸 안 y=186, 달리기2 는 살짝 뜬 자세, 오름 · 내림 · 아야는 원본 높이 차이 그대로.
+ */
+export const SIDE_CELL = 192;
+export const SIDE_FEET = 186;
+export const SIDE_FRAME = { idle: 0, run: [1, 4, 2, 3, 4, 2], jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8 } as const;
+/** 시트의 서 있는 키 (칸 px). 뱀은 달리기 칸 폭 때문에 작게 그려져 있어 151 로 키를 맞춘다 (열두길 sideScale 과 같이). 닭(152)은 원래 작은 캐릭터라 그대로 */
+export const sideStand = (id: ZodiacId) => (id === 'snake' ? 151 : 168);
 
 export function preloadArt(scene: Phaser.Scene, chars: readonly ZodiacId[], bg: number) {
   // 빌드는 base './' 라서 페이지 주소 기준 상대 경로가 된다 (Phaser 가 문서 주소로 푼다)
   const base = import.meta.env.BASE_URL;
   for (const k of ART_FILES) if (!isOtherBg(k, bg) && !scene.textures.exists(k)) scene.load.image(k, `${base}art/${artFile(k)}`);
-  for (const id of chars) if (isCharId(id) && !scene.textures.exists(zKey(id))) scene.load.image(zKey(id), zodiacFullUrl(id));
+  const ids = chars.filter((id) => isCharId(id));
+  for (const id of ids) {
+    if (!scene.textures.exists(sideKey(id))) scene.load.spritesheet(sideKey(id), sideUrl(id), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });
+  }
+  // 옆모습 시트를 못 읽으면 같은 로더에 전신 그림 한 장을 이어서 받는다 (그것도 없으면 ensureArt 의 동그란 임시 그림)
+  // (불러오는 중에 더한 파일도 같은 로딩에서 받고, 다 받은 뒤에야 create 가 불린다)
+  const onError = (file: Phaser.Loader.File) => {
+    const id = ids.find((c) => sideKey(c) === file.key);
+    if (id && !scene.textures.exists(zKey(id))) scene.load.image(zKey(id), zodiacFullUrl(id));
+  };
+  scene.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onError);
+  scene.load.once(Phaser.Loader.Events.COMPLETE, () => scene.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onError));
 }
 
 type G = Phaser.GameObjects.Graphics;
@@ -82,9 +106,9 @@ export function ensureArt(scene: Phaser.Scene, chars: readonly ZodiacId[]) {
     g.fillStyle(COLOR.white, 1);
     for (const [x, y, r] of [[52, 58, 30], [92, 44, 38], [140, 56, 32], [100, 66, 30]]) g.fillCircle(x, y, r);
   });
-  // 캐릭터 그림을 못 불러오면 동그란 임시 그림
+  // 캐릭터 그림(옆모습 시트 · 전신 그림)을 둘 다 못 불러오면 동그란 임시 그림
   chars.forEach((id, i) =>
-    make(scene, zKey(id), 96, 120, (g) => {
+    !scene.textures.exists(sideKey(id)) && make(scene, zKey(id), 96, 120, (g) => {
       g.fillStyle([COLOR.primary, COLOR.teamA, COLOR.pink, COLOR.win][i % 4], 1).fillRoundedRect(8, 8, 80, 104, 36);
       line(g, 5).strokeRoundedRect(8, 8, 80, 104, 36);
       g.fillStyle(COLOR.outline, 1).fillCircle(36, 48, 6).fillCircle(60, 48, 6);
