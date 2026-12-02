@@ -6,7 +6,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 - 서바이벌 is single-player: the simulation runs on the device and the server validates results in SQL (`survival_start` / `survival_finish`: elapsed-time check, per-second caps, kill floor, overlap check). The validation constants exist twice — `_survival_const` in SQL and `LIMITS` in `games/survival/src/game/progress.ts` — and `tests/sql.test.ts` reads the migration files to assert they match. A new migration that redefines these functions must be added to the list that test reads.
 
-- The player on the field is drawn from the shared side-view action sheet `shared/images/side/<id>.png` (loaded at runtime via `sideUrl`, not copied): idle · run1~4 by distance moved · hurt for 0.3 s after HP drops and when knocked out (tilted). Falls back to the full zodiac image (`z-<id>`, bob/tilt/flip) if the sheet fails to load. Menus · character select · 도감 keep the full/face zodiac art. Details in `ASSETS.md` §1.
+- The player on the field is drawn from the shared side-view action sheet `shared/images/side/<id>.png` (loaded at runtime via `sideUrl`, not copied): idle · run frames in the bubble/race order (1,4,2,3,4,2) by distance moved · hurt for 0.3 s after HP drops and when knocked out (tilted). Falls back to the full zodiac image (`z-<id>`, bob/tilt/flip) if the sheet fails to load. Menus · character select · 도감 keep the full/face zodiac art. Details in `ASSETS.md` §1.
 
 ## Commands
 

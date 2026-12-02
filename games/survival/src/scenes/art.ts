@@ -23,7 +23,7 @@ export const zKey = (id: CharId) => `z-${id}`;
 export const sideKey = (id: CharId) => `side-${id}`;
 /** 옆모습 시트의 한 칸 · 쓰는 칸 번호 · 칸 안의 발끝 y (art/spritecook/side/notes.json 의 cell · frames · baselineY) */
 export const SIDE_CELL = 192;
-export const SIDE_FRAMES = { idle: 0, run: [1, 2, 3, 4], hurt: 7 } as const;
+export const SIDE_FRAMES = { idle: 0, run: [1, 4, 2, 3, 4, 2], hurt: 7 } as const; // run: 시아보글·레이스와 같은 순서 (run2 는 공중 자세)
 export const SIDE_FEET = 186;
 /** 옆모습 시트의 서 있는 키 (뱀은 달리기 칸 폭 때문에 151 로 작게 들어가 있어 키워서 다른 캐릭터와 맞춘다. 닭 152 는 원래 작은 몸) */
 export const sideStand = (id: CharId) => (id === 'snake' ? 151 : 168);

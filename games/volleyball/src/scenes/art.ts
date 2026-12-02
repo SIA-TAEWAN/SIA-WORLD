@@ -27,7 +27,7 @@ export const sideKey = (id: ZodiacId) => `side-${id}`;
  */
 export const SIDE_CELL = 192;
 export const SIDE_FEET = 186;
-export const SIDE_FRAME = { idle: 0, run: [1, 2, 3, 4], jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8 } as const;
+export const SIDE_FRAME = { idle: 0, run: [1, 4, 2, 3, 4, 2], jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8 } as const;
 /** 시트의 서 있는 키 (칸 px). 뱀은 달리기 칸 폭 때문에 작게 그려져 있어 151 로 키를 맞춘다 (열두길 sideScale 과 같이). 닭(152)은 원래 작은 캐릭터라 그대로 */
 export const sideStand = (id: ZodiacId) => (id === 'snake' ? 151 : 168);
 

@@ -398,7 +398,7 @@ export class RaceScene extends Phaser.Scene {
 
       // 화면 밖 상대: 가장자리에 화살표와 거리
       const x = this.sx(v.x);
-      const out = x < -a.spr.displayWidth * 0.3 ? -1 : x > W + a.spr.displayWidth * 0.3 ? 1 : 0;
+      const out = x < -a.bodyW * 0.3 ? -1 : x > W + a.bodyW * 0.3 ? 1 : 0;
       const me = this.race.mySlot >= 0 ? views[this.race.mySlot] : null;
       if (out !== 0 && me && a.slot !== this.race.mySlot) {
         const d = Math.round(v.x - me.x);
@@ -694,7 +694,7 @@ export class RaceScene extends Phaser.Scene {
 
   private stars(a: Actor) {
     const x = a.spr.x;
-    const y = this.groundY(a.row) - a.spr.displayHeight * 0.75;
+    const y = this.groundY(a.row) - a.standH * 0.75;
     for (let i = 0; i < 4; i++) {
       const ang = -Math.PI / 2 + (i - 1.5) * 0.7;
       this.puff('star', x, y, a.row, 0.34, Math.cos(ang) * 120, Math.sin(ang) * 120, 520);
@@ -704,7 +704,7 @@ export class RaceScene extends Phaser.Scene {
   private confetti(a: Actor) {
     const cols = [COLOR.primary, COLOR.pink, COLOR.teamA, COLOR.win, COLOR.white];
     const x = a.spr.x;
-    const y = this.groundY(a.row) - a.spr.displayHeight * 0.6;
+    const y = this.groundY(a.row) - a.standH * 0.6;
     for (let i = 0; i < 16; i++) {
       const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
       const sp = 90 + Math.random() * 160;

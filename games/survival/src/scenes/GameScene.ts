@@ -483,7 +483,7 @@ export class GameScene extends Phaser.Scene {
       sy = this.charBase * (1 + breathe);
       // 쓰러지면 맞기 칸을 뒤로 살짝 기울인다 (보는 방향의 반대쪽)
       if (down) tilt = flip ? 0.35 : -0.35;
-      frame = down || this.hurtT > 0 ? SIDE_FRAMES.hurt : p.moving ? SIDE_FRAMES.run[Math.floor(this.stride) % 4] : SIDE_FRAMES.idle;
+      frame = down || this.hurtT > 0 ? SIDE_FRAMES.hurt : p.moving ? SIDE_FRAMES.run[Math.floor(this.stride) % SIDE_FRAMES.run.length] : SIDE_FRAMES.idle;
       y = p.y + 30;
     } else {
       if (p.moving) this.stride += dt * 13;

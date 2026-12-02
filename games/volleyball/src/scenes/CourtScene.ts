@@ -293,10 +293,11 @@ export class CourtScene extends Phaser.Scene {
       sx = 1 - 0.04 * k;
     } else if (p.vx !== 0 && playing) {
       if (!paused) a.stride += dt * RUN_FPS;
-      const i = Math.floor(a.stride) % 4;
+      const n = SIDE_FRAME.run.length;
+      const i = Math.floor(a.stride) % n;
       // 늘 네트를 본다: 네트 쪽으로 가면 앞으로 달리기, 반대로 가면 칸을 거꾸로 넘겨 뒷걸음
       const toNet = (p.vx > 0) === (a.side === 0);
-      frame = SIDE_FRAME.run[toNet ? i : 3 - i];
+      frame = SIDE_FRAME.run[toNet ? i : n - 1 - i];
     } else {
       // 대기: 살짝 숨쉬기
       sy = 1 + Math.sin(now * 3 + a.side * 1.3) * 0.02;

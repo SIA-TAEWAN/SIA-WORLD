@@ -76,7 +76,7 @@ const WALK_SPEED = 44;
  *   0 idle · 1~4 run1~4 (run2 는 공중 자세) · 5 jumpUp · 6 jumpDown · 7 hurt · 8 attack · 9 hang
  */
 const SIDE_CELL = 192;
-const SIDE = { idle: 0, run: [1, 2, 3, 4], jumpUp: 5, jumpDown: 6, attack: 8 } as const;
+const SIDE = { idle: 0, run: [1, 4, 2, 3, 4, 2], jumpUp: 5, jumpDown: 6, attack: 8 } as const;
 /** 땅을 딛는 칸의 발끝 y (칸 안) */
 const SIDE_FEET = 186;
 /** 시트의 서 있는 키 168 → WALK_H. 닭(152)은 원래 작게 두고, 뱀(151)은 달리기 칸 폭 때문에 줄인 것이라 168 키로 키운다 (열두길 sideScale 과 같음) */
@@ -414,15 +414,17 @@ export class VillageScene extends Phaser.Scene {
     if (this.failed.has(side)) return loadFull();
     if (this.loading.has(side)) return;
     this.loading.add(side);
+    const doneEvent = `filecomplete-spritesheet-${side}`;
     const onError = (file: Phaser.Loader.File) => {
       if (file.key !== side) return;
       this.load.off('loaderror', onError);
+      this.load.off(doneEvent);
       this.loading.delete(side);
       this.failed.add(side);
       loadFull();
     };
     this.load.on('loaderror', onError);
-    this.load.once(`filecomplete-spritesheet-${side}`, () => {
+    this.load.once(doneEvent, () => {
       this.load.off('loaderror', onError);
       this.loading.delete(side);
       if (this.sideOk(side)) return attach();
