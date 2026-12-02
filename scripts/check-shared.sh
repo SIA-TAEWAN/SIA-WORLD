@@ -79,17 +79,18 @@ console.log(`공용 모듈 가져오기 ${n}개 확인`);
 JS
 # shared/*.js 타입 검사: 기준선에 없는 새 오류만 막는다 (TypeScript 는 e2e/node_modules — 먼저 cd e2e && npm ci)
 node scripts/check-shared-types.mjs
-# 게임 패키지마다 deploy.yml 에 테스트·빌드 단계와 npm 캐시 줄이 있는지 (빠지면 머지 뒤 배포 E2E 에서야 막힌다)
+# deploy.yml: 게임 패키지는 matrix 로 저절로 (changed-packages.mjs --all) → 패키지마다 npm ci 할 package-lock.json 이 있는지,
+# Edge Function 폴더마다 배포 줄(deploy_fn <이름>)이 있는지 (빠지면 머지 뒤 배포에서야 막히거나 함수가 안 올라간다)
 node - <<'JS'
 const fs = require('fs');
 const yml = fs.readFileSync('.github/workflows/deploy.yml', 'utf8');
-const pkgs = ['games', ...fs.readdirSync('games').map((d) => 'games/' + d)].filter((p) => fs.existsSync(p + '/package.json') && fs.existsSync(p + '/package-lock.json'));
 const miss = [];
-for (const p of pkgs) {
-  const lines = yml.split(/\r?\n/).map((l) => l.trim());
-  if (!lines.includes('working-directory: ' + p)) miss.push(p + ': 테스트·빌드 단계 (working-directory)');
-  if (!lines.includes(p + '/package-lock.json')) miss.push(p + ': cache-dependency-path');
-}
-if (miss.length) { console.error('deploy.yml 에 빠진 패키지:\n' + miss.join('\n')); process.exit(1); }
-console.log('deploy.yml 패키지 ' + pkgs.length + '개 확인');
+if (!yml.includes('changed-packages.mjs --all')) miss.push('plan: changed-packages.mjs --all 로 패키지 찾기');
+if (!yml.includes('pkg: ${{ fromJSON(needs.plan.outputs.packages) }}')) miss.push('package: matrix pkg');
+const pkgs = ['games', ...fs.readdirSync('games').map((d) => 'games/' + d)].filter((p) => fs.existsSync(p + '/package.json'));
+for (const p of pkgs) if (!fs.existsSync(p + '/package-lock.json')) miss.push(p + ': package-lock.json (npm ci)');
+const fns = fs.readdirSync('supabase/functions').filter((d) => !d.startsWith('_') && fs.existsSync(`supabase/functions/${d}/index.ts`));
+for (const f of fns) if (!new RegExp(`deploy_fn ${f} `).test(yml)) miss.push(`Edge Function ${f}: deploy_fn 줄`);
+if (miss.length) { console.error('deploy.yml 확인 실패:\n' + miss.join('\n')); process.exit(1); }
+console.log(`deploy.yml 확인: 패키지 ${pkgs.length}개 · 함수 ${fns.length}개`);
 JS
