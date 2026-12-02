@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LOG_CAP, STAGES, VerifyError, WALK_RULES, buildEndless, buildStage, createRun, encodeLog, step, endlessChunk, extendEndless, verifyRun } from '../src/rules.ts';
-import { solveHard } from '../src/bot.ts';
+import { LOG_CAP, STAGES, VerifyError, WALK_RULES, createRun, encodeLog, step, endlessChunk, verifyRun } from '../src/rules.ts';
 
 const BOT = JSON.parse(readFileSync(new URL('./fixtures/bot.json', import.meta.url), 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
 const v = (stage: number | null, log: unknown, seed = 0, rules: unknown = WALK_RULES) => verifyRun({ stage, seed }, { log, rules });
@@ -71,24 +70,4 @@ describe('verifyRun', () => {
   });
 });
 
-describe('봇 (지금 돌려 봄)', () => {
-  for (const n of [1, 13, 24, 36]) {
-    it(`${n}판을 노미스로 깬다`, () => {
-      const d = STAGES[n - 1];
-      const r = solveHard(buildStage(d), { maxTicks: d.limit * 60 });
-      expect(r).not.toBeNull();
-      const res = v(n, r!.log);
-      expect([res.result, res.misses]).toEqual(['clear', 0]);
-    });
-  }
-  // 씨앗마다 따로 (한 it 이 오래 쉬지 않고 돌면 vitest 일꾼 RPC 가 시간 초과로 실패한다 — CI 에서 136초 걸려 실패함)
-  for (const seed of [11, 22, 33]) {
-    it(`끝없는 모드 처음 25조각을 한 번도 안 걸리고 시간 안에 간다 (씨앗 ${seed})`, () => {
-      const w = buildEndless(seed);
-      extendEndless(w, 25000);
-      const r = solveHard(w, { goalX: w.gates[24].x, maxTicks: 60 * 60 * 10 });
-      expect(r, `씨앗 ${seed}`).not.toBeNull();
-      expect(r!.state.misses).toBe(0);
-    }, 120_000);
-  }
-});
+// 봇으로 지금 돌려 보는 오래 걸리는 시험은 tests/bot-stages.test.ts · tests/bot-endless.test.ts 에 (파일마다 다른 일꾼에서 나란히)

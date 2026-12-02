@@ -31,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -41,8 +42,10 @@ concurrency:
 
 jobs:
   # 빌드할 패키지(games/ 의 package.json 이 있는 폴더 전부)와 테스트할 패키지를 고른다.
-  # 테스트는 이번 push 로 바뀐 패키지만 (앞 배포 커밋 BEFORE → 지금, scripts/changed-packages.mjs — 공용 파일이 바뀌면 전부).
-  # 나머지는 바뀌지 않았으므로 앞선 배포에서 이미 테스트됐다. 손으로 돌렸거나 BEFORE 가 조상이 아니면(강제 push) 전부.
+  # 테스트는 마지막으로 성공한 배포 커밋(LAST) → 지금 사이에 바뀐 패키지만 (scripts/changed-packages.mjs — 공용 파일이 바뀌면 전부).
+  # github.event.before 를 쓰지 않는 까닭: 앞 배포가 테스트에서 멈췄거나(그 패키지가 다음 push 에서 빠짐)
+  # concurrency 로 가운데 run 이 취소되면 그 사이 패키지가 한 번도 테스트되지 않는다.
+  # 손으로 돌렸거나, 성공한 배포가 없거나, LAST 가 조상이 아니면(강제 push) 전부.
   # 오래 걸리는 봇 시험(SLOW_TESTS)은 직접 바뀐 패키지만 (direct).
   plan:
     runs-on: ubuntu-latest
@@ -62,12 +65,15 @@ jobs:
       - id: test
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
-            node scripts/changed-packages.mjs "$BEFORE" >> "$GITHUB_OUTPUT"
+          LAST=$(gh api "repos/$REPO/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+          echo "마지막 성공 배포: ${LAST:-없음}"
+          if [ "$EVENT" = push ] && [ -n "$LAST" ] && git merge-base --is-ancestor "$LAST" HEAD 2>/dev/null; then
+            node scripts/changed-packages.mjs "$LAST" >> "$GITHUB_OUTPUT"
           else
-            echo "손으로 돌렸거나 앞 커밋이 조상이 아님 — 전부 테스트 (봇 시험 포함)"
+            echo "손으로 돌렸거나 성공한 배포가 없거나 조상이 아님 — 전부 테스트 (봇 시험 포함)"
             all=$(node scripts/changed-packages.mjs --all | grep '^packages=' | cut -d= -f2-)
             echo "packages=$all" >> "$GITHUB_OUTPUT"
             echo "direct=$all" >> "$GITHUB_OUTPUT"

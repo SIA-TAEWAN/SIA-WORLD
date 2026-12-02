@@ -185,7 +185,7 @@ describe('ChunkSender', () => {
     expect(results.at(-1)!.result).toEqual(resultOf(run.s));
   });
 
-  it('통신 오류는 다시 보내고, 못 보낸 조각은 다음 조각과 이어 붙인다', async () => {
+  it('통신 오류는 다시 보내고, 다시 보낼 때는 처음 묶음 그대로 · 그 뒤 줄 선 조각은 다음에', async () => {
     const local = createLocalApi({ coins: 0, locked: true, seed: 9 }); // 규칙 5(연사 절반): 시드 6 은 봇이 1200틱 안에 끝남
     const st = await local.start('rat', 1);
     const { run, chunks } = playTwo(st.seed);
@@ -198,7 +198,7 @@ describe('ChunkSender', () => {
     await sender.push(chunks[1].log, chunks[1].ticks, true); // 멈춘 동안은 줄만 선다
     await sender.retry();
     expect(sender.finished).toBe(true);
-    expect(sent).toEqual([0]); // 두 조각이 한 번에
+    expect(sent).toEqual([0, 1]); // 처음 묶음(조각 0)을 그대로 다시 → 조각 1 은 다음 seq 로
     expect(sender.last!.players[0].score).toBe(run.s.players[0].score);
   });
 
@@ -220,6 +220,58 @@ describe('ChunkSender', () => {
     expect(sender.seq).toBe(1);
     expect(sender.waiting).toBe(false);
     await sender.push(chunks[1].log, chunks[1].ticks, true);
+    expect(sender.finished).toBe(true);
+  });
+
+  it("답을 잃고 다시 보내기 전에 판 끝 조각이 줄 서도, 'stale seq' 는 처음 묶음만 보낸 것으로 친다", async () => {
+    // 검토 재현: 조각 A 는 서버에 닿았는데 답만 잃음 → 기다리는 동안 판 끝 F 가 줄 섬 → 예전엔 A+F 를 seq 0 으로 보내
+    // 'stale seq'(서버 seq 1)를 받고 F 까지 보낸 것으로 쳐서 finished=true 인데 서버 판은 안 끝났다
+    let serverSeq = 0;
+    const got: string[] = [];
+    let call = 0;
+    const api = {
+      async chunk(_r: string, seq: number, log: string, final: boolean) {
+        call++;
+        if (seq !== serverSeq) throw new ApiError('stale seq', serverSeq);
+        serverSeq++;
+        got.push(log + (final ? ' F' : ''));
+        if (call === 1) throw new Error('network'); // 저장은 됐는데 답이 안 옴
+        return { seq: serverSeq, final, round: 1, unlockedRegion: 1, players: [], duoRank: null, result: null } as unknown as ChunkResult;
+      },
+    } as unknown as BubbleApi;
+    let wake: () => void = () => {};
+    const sender = new ChunkSender(api, 'r', { retryMs: [10], sleep: () => new Promise<void>((r) => { wake = r; }) });
+    const p = sender.push('0:a', 10, false);
+    await new Promise((r) => setTimeout(r, 5));
+    sender.push('1:b', 11, true);
+    wake();
+    await p;
+    await sender.idle();
+    expect(got).toEqual(['0:a', '1:b F']);
+    expect(sender.finished).toBe(true);
+    expect(sender.seq).toBe(2);
+    expect(sender.waiting).toBe(false);
+  });
+
+  it("같은 seq 를 두 번 보내 둘째가 'stale seq' 로 거절돼도 (서버 seq = 지금 + 1) 이어서 보낸다", async () => {
+    // bubble-finish 가 SQL 의 'stale seq' 에도 서버 seq 를 돌려줘야 이 길로 온다
+    let serverSeq = 0;
+    const got: string[] = [];
+    let first = true;
+    const api = {
+      async chunk(_r: string, seq: number, log: string, final: boolean) {
+        if (first) { first = false; serverSeq++; got.push(log); throw new Error('timeout'); } // 첫 요청은 저장됨, 답은 시간 초과
+        if (seq !== serverSeq) throw new ApiError('stale seq', serverSeq);
+        serverSeq++;
+        got.push(log + (final ? ' F' : ''));
+        return { seq: serverSeq, final, round: 1, unlockedRegion: 1, players: [], duoRank: null, result: null } as unknown as ChunkResult;
+      },
+    } as unknown as BubbleApi;
+    const sender = new ChunkSender(api, 'r', noSleep);
+    await sender.push('0:a', 10, false);
+    await sender.push('1:b', 11, true);
+    expect(sender.dead).toBe(null);
+    expect(got).toEqual(['0:a', '1:b F']);
     expect(sender.finished).toBe(true);
   });
 

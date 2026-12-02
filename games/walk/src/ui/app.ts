@@ -341,11 +341,14 @@ export function startApp(opts: AppOpts) {
   /** hidden = 페이지를 떠나며(pagehide) 보낸 판 (bfcache 로 돌아오면 치운다) */
   let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean } | null = null;
   let starting = false;
+  /** 판 시작을 보낼 때마다 +1: 늦게 온 finish 답이 그 뒤 시작으로 줄어든 목숨을 덮어쓰지 않게 */
+  let startSeq = 0;
 
   /** 판 시작. 시작하지 못했으면 false */
   async function begin(stage: number | null): Promise<boolean> {
     if (starting) return false;
     starting = true;
+    startSeq++;
     let start: StartResult;
     try {
       start = await api.start(stage, hero);
@@ -416,8 +419,9 @@ export function startApp(opts: AppOpts) {
     p.play.destroy();
     p.sent = true;
     const stage = p.stage;
+    const seq = startSeq;
     const res = await api.giveUp(makeReport(p.start, log)).catch(() => null);
-    applyResult(res);
+    applyResult(res, seq);
     playing = null;
     if (retry) {
       closePop();
@@ -459,16 +463,20 @@ export function startApp(opts: AppOpts) {
     // 결과 창을 먼저 (기기에서 센 점수), 서버 답은 오는 대로 채운다
     const pend = api.finish(makeReport(p.start, log)).catch(() => null);
     showEnd(p.stage, undefined, p.play, why);
+    const seq = startSeq;
     const res = await pend;
-    applyResult(res);
+    applyResult(res, seq);
     if (playing === p) fillServer(p.stage, res);
   }
 
-  function applyResult(res: FinishResult | null | undefined) {
+  /** seq = 보낼 때의 startSeq. 그 사이 새 판을 시작했으면 목숨은 시작 답(더 새것)을 그대로 둔다 */
+  function applyResult(res: FinishResult | null | undefined, seq = startSeq) {
     if (!res || !res.verified) return;
-    info.lives = res.lives;
-    info.nextLife = res.nextLife;
-    infoAt = Date.now();
+    if (seq === startSeq) {
+      info.lives = res.lives;
+      info.nextLife = res.nextLife;
+      infoAt = Date.now();
+    }
     info.cleared = Math.max(info.cleared, res.cleared);
     info.regions = res.regions;
     if (res.unlocked.length) info.unlocked = res.unlocked;
@@ -567,25 +575,33 @@ export function startApp(opts: AppOpts) {
 
   /** 점수 정산: 하나씩 세어 올라간다 */
   function tally(base: number, time: number, noMiss: number, stars: number) {
-    const steps: [string, number][] = [['t1', base], ['t2', time], ['t3', noMiss]];
+    // 창 안의 칸을 처음에 잡아 둔다: 정산 중에 창 내용이 바뀌면(지도 → 다른 판, 다음 판 → 멈춤) 떨어진 칸이라 거기서 그만
+    // (매번 id 로 찾으면 null 오류가 나거나 새 창 칸을 건드리고, 다음 판에서 별 소리가 울리던 것)
+    const t4 = document.getElementById('t4');
+    const starBox = document.getElementById('eStars');
+    if (!t4 || !starBox) return;
+    const steps: [HTMLElement | null, number][] = [[document.getElementById('t1'), base], [document.getElementById('t2'), time], [document.getElementById('t3'), noMiss]];
+    // 창이 닫혀도(지도 · 다시 · 다음 → closePop 은 숨기기만) 그만: 다음 판 도중에 별 소리가 울리지 않게
+    const alive = () => t4.isConnected && !$('overlay').classList.contains('hidden');
     let i = 0;
     let sum = 0;
     const next = () => {
+      if (!alive()) return;
       if (i >= steps.length) {
-        $('t4').textContent = fmt(sum);
-        const st = $('eStars').querySelectorAll('.st');
-        for (let k = 0; k < stars; k++) setTimeout(() => { st[k]?.classList.add('on', 'popin'); sfx('pangPop', { rate: 1 + k * 0.15 }); }, k * 260);
+        t4.textContent = fmt(sum);
+        const st = starBox.querySelectorAll('.st');
+        for (let k = 0; k < stars; k++) setTimeout(() => { if (!alive()) return; st[k]?.classList.add('on', 'popin'); sfx('pangPop', { rate: 1 + k * 0.15 }); }, k * 260);
         return;
       }
-      const [id, v] = steps[i++];
-      const el = document.getElementById(id);
+      const [el, v] = steps[i++];
       if (!el) return;
       const t0 = performance.now();
       const dur = v ? 500 : 120;
       const anim = (now: number) => {
+        if (!alive()) return;
         const u = Math.min(1, (now - t0) / dur);
         el.textContent = fmt(v * u);
-        $('t4').textContent = fmt(sum + v * u);
+        t4.textContent = fmt(sum + v * u);
         if (u < 1) requestAnimationFrame(anim);
         else { sum += v; if (v) sfx('tick', { volume: 0.5 }); setTimeout(next, 120); }
       };

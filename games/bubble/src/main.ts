@@ -594,7 +594,9 @@ function watchDuo() {
   if (document.hidden && !cur.run.paused) play()?.pump();
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
-    if (!here || duo.host!.lastHeard() > 12_000) partnerLost('친구와 연결이 끊겼어요');
+    // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)
+    const quiet = duo.host!.lastHeard();
+    if ((!here && quiet > 4000) || quiet > 12_000) partnerLost('친구와 연결이 끊겼어요');
   } else if (duo.role === 'guest') {
     const quiet = duo.guest!.lastHeard();
     $('netwait').classList.toggle('hidden', quiet < 2500);

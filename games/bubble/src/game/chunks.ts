@@ -4,7 +4,9 @@
  *  - 한 번에 하나만 보낸다. 앞 조각이 아직 못 갔으면 뒤 조각과 이어 붙여 한 번에 보낸다 (기록은 ',' 로 이으면 그대로 이어진다).
  *    붙인 조각은 서버 한계(LIMITS.chunkTicks · chunkChars)를 넘지 않게.
  *  - 통신 오류 · 5xx: 같은 seq 로 조금씩 늦춰 다시 보낸다 (retryMs). 다 실패하면 멈추고 onError(.., false) → 화면이 retry() 로 다시.
- *  - 'stale seq' 인데 서버 seq 가 지금 + 1: 앞서 보낸 것이 닿았는데 답만 못 받은 것 → 보낸 것으로 친다.
+ *    다시 보낼 때는 처음 보낸 묶음(n · log · final)을 그대로 보낸다 — 그 사이 새 조각이 줄에 서도 붙이지 않는다
+ *    (앞 묶음이 서버에 닿았는데 답만 잃었으면, 더 붙인 묶음을 'stale seq' 로 보낸 것으로 쳐서 새 조각이 빠진다).
+ *  - 'stale seq' 인데 서버 seq 가 지금 + 1: 앞서 보낸 묶음이 닿았는데 답만 못 받은 것 → 그 묶음만 보낸 것으로 친다.
  *  - 마지막 조각을 다시 보냈는데 'already finished': 역시 닿은 것으로 친다.
  *  - 그 밖의 거절(4xx)은 되돌릴 수 없다 → dead (이 판은 더 못 보낸다).
  */
@@ -62,6 +64,8 @@ export class ChunkSender {
   onResult: ((r: ChunkResult) => void) | null = null;
   onError: ((e: unknown, fatal: boolean) => void) | null = null;
   private pending: Piece[] = [];
+  /** 지금 seq 로 보내는 중인 묶음 (답을 받거나 닿은 것이 확인될 때까지 바꾸지 않는다) */
+  private inflight: { n: number; log: string; final: boolean } | null = null;
   private busy: Promise<void> | null = null;
   private readonly retryMs: number[];
   private readonly sleep: (ms: number) => Promise<void>;
@@ -110,6 +114,7 @@ export class ChunkSender {
   }
 
   private delivered(n: number, final: boolean) {
+    this.inflight = null;
     this.pending.splice(0, n);
     if (final) { this.finished = true; this.pending = []; }
   }
@@ -117,7 +122,8 @@ export class ChunkSender {
   private async loop() {
     let attempt = 0;
     while (this.pending.length && !this.dead && !this.stalled) {
-      const { n, log, final } = this.take();
+      this.inflight ??= this.take();
+      const { n, log, final } = this.inflight;
       try {
         const res = await this.api.chunk(this.run, this.seq, log, final);
         this.seq = res.seq || this.seq + 1;

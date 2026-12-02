@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLocalApi, normalizeFinish, normalizeInfo, rejectOf, type Store } from '../src/net/api.ts';
-import { MapAi, Solo, mixSeed, type SoloAct } from '../src/rules.ts';
+import { createLocalApi, normalizeFinish, normalizeInfo, packSaved, rejectOf, unpackSaved, type Store } from '../src/net/api.ts';
+import { MapAi, Solo, WAR_RULES, mixSeed, type SoloAct } from '../src/rules.ts';
 
 const mem = (): Store => {
   const m = new Map<string, string>();
@@ -35,6 +35,8 @@ describe('테스트 모드 api', () => {
     expect(await api.save(st.run, g.acts)).toBe(true);
     const info = await api.state();
     expect(info.saved?.run).toBe(st.run);
+    expect(info.saved?.rules).toBe(WAR_RULES);
+    expect(info.saved?.acts).toEqual(g.acts);
     // 이어하기: 저장한 기록을 새 Solo 에 다시 넣으면 같은 상태
     const g2 = new Solo({ seed: info.saved!.seed, difficulty: info.saved!.difficulty, side: info.saved!.side });
     for (const a of info.saved!.acts) g2.act(a);
@@ -63,6 +65,12 @@ describe('테스트 모드 api', () => {
   it('서버 답 정리 · 거절 까닭', () => {
     expect(normalizeInfo({ stars: ['hard', 'x', 'easy'], saved: { run: 'r', side: 1, seed: '5', acts: [['e']] } })).toMatchObject({ stars: ['easy', 'hard'], saved: { run: 'r', side: 1, seed: 5 } });
     expect(normalizeInfo({}).saved).toBeNull();
+    // 이어하기 저장의 규칙 판본: 맨 앞 ['v', 판본], 표시 없는 옛 저장은 0 (화면이 이어 하지 않는다)
+    expect(normalizeInfo({ saved: { run: 'r', acts: packSaved([['e']]) } }).saved).toMatchObject({ acts: [['e']], rules: WAR_RULES });
+    expect(normalizeInfo({ saved: { run: 'r', acts: [['e']] } }).saved).toMatchObject({ acts: [['e']], rules: 0 });
+    expect(unpackSaved(packSaved([['m', 1, 2], ['e']], 3))).toEqual({ acts: [['m', 1, 2], ['e']], rules: 3 });
+    expect(unpackSaved(null)).toEqual({ acts: [], rules: 0 });
+    expect(unpackSaved([])).toEqual({ acts: [], rules: 0 });
     expect(normalizeFinish({ result: 'win', newStar: true }).newStar).toBe(true);
     expect(rejectOf('bad act')).toBe('bad act');
     expect(rejectOf('something else')).toBeNull();
