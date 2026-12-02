@@ -54,6 +54,18 @@ SHEET = {
     'vfx': ('g32', [None, 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-spark', 'fx-planks']),
     # 물고기 도감 6종 (붕어 · 잉어 · 메기 · 금붕어 · 빙어 · 용왕의 비늘, 96×96. 둘레의 작은 반짝임은 clean 이 지운다)
     'fishdex': ('g32', ['fish-crucian', 'fish-carp', 'fish-catfish', 'fish-goldfish', 'fish-smelt', 'fish-scale']),
+    # 과일 · 낚시 · 특산품 (ASSETS.md 6-1): 과수원 · 수박밭(윗줄 덜 익은 · 아랫줄 익은 모습 = ripeKey)
+    'orchard': ('row3', B('orchard')),
+    'melon': ('g32', B('melon') + [f'b-melon-{i}-ripe' for i in (1, 2, 3)]),
+    'decoC': ('g32', ['b-persimmon-1', 'b-hut-1', 'b-straw-1', 'b-jangdok-1', 'b-firewood-1', 'b-laundry-1']),
+    'decoD': ('g32', ['b-coop-1', 'b-fruitbasket-1', 'b-tangerine-1', 'b-prize_angler-1', 'b-prize_lantern-1', 'b-prize_stall-1']),
+    # 호수 2×2 (한 장)
+    'lake': ('one', ['b-lake-1']),
+    # 특산품 건물 5종
+    'kiln': ('row3', B('kiln')), 'drying': ('row3', B('drying')), 'brewery': ('row3', B('brewery')), 'potter': ('row3', B('potter')), 'hangwa': ('row3', B('hangwa')),
+    # 과일 · 물고기 · 특산품 아이콘 (iconsC 는 윗줄 둘만 — 셋째 칸 된장 뚝배기와 아랫줄은 쓰지 않는다, 된장은 icon-special)
+    'iconsB': ('g32', ['icon-fruit', 'icon-fish', 'icon-jam', 'icon-charcoal', 'icon-gulbi', 'icon-makgeolli']),
+    'iconsC': ('g32', ['icon-pottery', 'icon-yakgwa', None, None, None, None]),
 }
 # 칸이 고르지 않은 시트: 이름 → (왼쪽, 위, 오른쪽, 아래) 를 직접 적는다 (extras())
 BOXES = {
@@ -65,7 +77,9 @@ BOXES = {
     # 낚시 창의 찌 (가만히 / 입질). 물방울 · 느낌표가 지워지지 않게 clean 없이 자른다. 연못 바탕은 pond()
     'fishing': {'bobber': (1000, 0, 1376, 374), 'bobber-bite': (1000, 374, 1376, 768)},
 }
-BIG = {'hall', 'pavilion', 'feast', 'shrine', 'jisin'}
+BIG = {'hall', 'pavilion', 'feast', 'shrine', 'jisin', 'lake'}
+# 수확 방울 bubble-<자원> (아이콘 시트의 같은 이름 icon-<자원> 으로)
+BUBBLES = ['rice', 'wood', 'stone', 'cake', 'special', 'fruit', 'fish', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa']
 
 
 def cells(kind, im):
@@ -175,11 +189,20 @@ def sprite(name, src):
     W, H = (384, 544) if big else (192, 272)
     if name.startswith('site-'):
         return place(src, W, H, 0.98, 0.72, 6)
-    if t in ('paddy',):
+    if t in ('paddy', 'melon'):
         return place(src, W, H, 0.98, 0.72, 8)
+    if t == 'orchard':
+        return place(src, W, H, 0.98, 0.8, 8)
+    if t == 'lake':
+        # 호수: 2×2 칸의 바닥을 채운다
+        return place(src, W, H, 0.98, 0.7, 6)
+    if t in ('straw', 'jangdok', 'firewood', 'fruitbasket', 'tangerine'):
+        # 작은 소품
+        return place(src, W, H, 0.62, 0.6, 12)
     if name.startswith('b-gift_') or name.startswith('b-mon_'):
         return place(src, W, H, 0.84, 0.9, 10)
-    kind_deco = t in ('tree', 'haystack', 'flower', 'scarecrow', 'stonewall', 'bench', 'lantern', 'well', 'jangseung', 'sotdae', 'pond', 'stonetower')
+    kind_deco = t in ('tree', 'haystack', 'flower', 'scarecrow', 'stonewall', 'bench', 'lantern', 'well', 'jangseung', 'sotdae', 'pond', 'stonetower',
+                      'persimmon', 'hut', 'laundry', 'coop', 'prize_angler', 'prize_lantern', 'prize_stall')
     if kind_deco:
         return place(src, W, H, 0.86, 0.92, 10)
     return place(src, W, H, 0.98, 0.96, 8)
@@ -284,7 +307,7 @@ if __name__ == '__main__':
             if name.startswith('icon-'):
                 icons[name[5:]] = sp
             made.append(save(sp, name))
-    for res in ['rice', 'wood', 'stone', 'cake', 'special']:
+    for res in BUBBLES:
         made.append(save(bubble(res, trim(icons[res])), f'bubble-{res}'))
     made.append(save(grass(), 'tile-grass'))
     made.append(save(meadow(), 'tile-meadow'))

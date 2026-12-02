@@ -134,7 +134,8 @@ describe('전투', () => {
     for (const f of variants) {
       let w = 0;
       for (let seed = 1; seed <= 20; seed++) if (aiBattle(cfg(seed, 'field', f, BASE, 1), 'normal', 'normal').b.result!.winner === 0) w++;
-      expect(w, JSON.stringify(f)).toBeLessThanOrEqual(7);
+      // 20판 중 절반 미만 (규칙 3: 포 장전 6초로 기병 없는 부대가 8판까지 이김)
+      expect(w, JSON.stringify(f)).toBeLessThanOrEqual(8);
     }
   });
 

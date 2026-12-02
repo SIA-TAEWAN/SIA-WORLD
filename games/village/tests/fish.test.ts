@@ -3,7 +3,7 @@ import { CONST, FISH, NO_SEORI, PRICES, SIDE_MARKET, fishOf } from '../src/data/
 import { BUILDING, isReward, type BuildingType } from '../src/data/buildings';
 import { ASKS, FISH_LOVER } from '../src/data/residents';
 import {
-  RuleError, canHaveMore, cleanState, feast, fishCast, fishEnergy, fishMax, fishReel, isAngler, isFavAsk, makeAsk, newVillage, settle, storageCap, type Building, type VillageState,
+  RuleError, canHaveMore, canMakeRes, cleanState, feast, fishCast, fishEnergy, fishMax, fishReel, isAngler, isFavAsk, makeAsk, newVillage, settle, storageCap, type Building, type VillageState,
 } from '../src/game/rules';
 import { hideCast, runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
@@ -93,6 +93,15 @@ describe('호수와 낚시 (163)', () => {
     put(s, 'lake', 6, 2);
     expect(fishMax(s)).toBe(15);
     expect(fishEnergy(s, T + 20 * HOUR).n).toBe(15);
+    // 가득한 동안 두 번째 호수가 다 지어지면: 묵은 시각으로 한꺼번에 차지 않고 그때부터 30분마다 1 (163 검토)
+    const v = village().s;
+    v.buildings.push({ id: 'lake2', type: 'lake', level: 1, x: 6, y: 2, state: 'building', finishAt: T + 5 * HOUR, startAt: T + 4 * HOUR, collectedAt: T + 4 * HOUR, jobN: 0, banked: 0, accFrom: 0 });
+    settle(v, T + 4 * HOUR);
+    expect(fishEnergy(v, T + 4 * HOUR)).toEqual({ n: 10, max: 10, next: 0 });
+    settle(v, T + 6 * HOUR);
+    expect(fishEnergy(v, T + 6 * HOUR).n).toBe(10);
+    expect(fishEnergy(v, T + 6 * HOUR + 30 * MIN).n).toBe(11);
+    expect(fishEnergy(v, T + 6 * HOUR + 3 * HOUR)).toMatchObject({ n: 15, max: 15 });
     // 관리자는 기력을 쓰지 않는다
     const a = village().s;
     a.admin = true;
@@ -102,7 +111,7 @@ describe('호수와 낚시 (163)', () => {
     expect(a.profile.fishN).toBe(0);
   });
 
-  it('챔질: 기기가 잰 dt 가 입질 뒤 0.6초 안 (희귀는 0.4초). 서버 시각은 말이 되는지만 (dt 보다 0.2초 넘게 이르면 · 허용 + 3초를 넘으면 놓친다)', () => {
+  it('챔질: 기기가 잰 dt 가 입질 뒤 0.6초 안 (희귀는 0.4초). 서버 시각은 말이 되는지만 (dt 보다 0.2초 넘게 이르면 · 허용 + 6초를 넘으면 놓친다)', () => {
     const { s, lake } = village();
     const at = T;
     const at2 = (k: number) => at + k * MIN;
@@ -111,15 +120,15 @@ describe('호수와 낚시 (163)', () => {
     expect(catchOne(s, lake.id, 0, at2(2), 2000, 2600, 300).ok).toBe(true);
     expect(catchOne(s, lake.id, 0, at2(3), 2000, 2601, 0).ok).toBe(false);
     expect(catchOne(s, lake.id, 0, at2(4), 2000, 1999, 0).ok).toBe(false);
-    // 서버 시각: 기기가 잰 것보다 0.2초 넘게 빨리 올 수 없다 · 허용 + 3초 안 (휴대폰의 느린 오가는 시간은 괜찮다)
+    // 서버 시각: 기기가 잰 것보다 0.2초 넘게 빨리 올 수 없다 · 허용 + 6초 안 (콜드 스타트 · 충돌 재시도) (휴대폰의 느린 오가는 시간은 괜찮다)
     fishCast(s, lake.id, at2(5), 0, 2000);
     expect(fishReel(s, 2300, at2(5) + 2099, ids).ok).toBe(false); // late 99 < 300 − 200
     fishCast(s, lake.id, at2(11), 0, 2000);
     expect(fishReel(s, 2300, at2(11) + 2100, ids).ok).toBe(true); // late 100 = 300 − 200
     fishCast(s, lake.id, at2(6), 0, 2000);
-    expect(fishReel(s, 2100, at2(6) + 2000 + 600 + 3000, ids).ok).toBe(true);
+    expect(fishReel(s, 2100, at2(6) + 2000 + 600 + 6000, ids).ok).toBe(true);
     fishCast(s, lake.id, at2(7), 0, 2000);
-    expect(fishReel(s, 2100, at2(7) + 2000 + 600 + 3001, ids).ok).toBe(false);
+    expect(fishReel(s, 2100, at2(7) + 2000 + 600 + 6001, ids).ok).toBe(false);
     // 제때 누른 것은 오가는 시간이 1초여도 잡힌다
     s.profile.fishN = CONST.fish_energy;
     s.profile.fishAt = at2(12);
@@ -179,6 +188,17 @@ describe('호수와 낚시 (163)', () => {
     expect(FISH_LOVER).toBe('cat');
     let cat: ReturnType<typeof makeAsk> | null = null;
     let other: ReturnType<typeof makeAsk> | null = null;
+    // 서 있는 호수가 없으면 물고기 부탁 대신 보통 부탁 (8×8 마을에는 호수 자리가 없다)
+    let fish = 0;
+    for (let seq = 0; seq < 400; seq++) {
+      if (makeAsk(seq, 20, ['cat', 'rat'], 0, () => true).res === 'fish') fish++;
+      expect(makeAsk(seq, 20, ['cat', 'rat'], 0, (r) => r !== 'fish').res).not.toBe('fish');
+    }
+    expect(fish).toBeGreaterThan(0);
+    const { s: v } = village();
+    expect(canMakeRes(v, 'fish')).toBe(true);
+    v.buildings.find((b) => b.type === 'lake')!.state = 'stored';
+    expect(canMakeRes(v, 'fish')).toBe(false);
     for (let seq = 0; seq < 400 && (!cat || !other); seq++) {
       const low = makeAsk(seq, 11, ['cat', 'rat']);
       expect(low.res).not.toBe('fish');

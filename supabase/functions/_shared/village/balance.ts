@@ -108,7 +108,7 @@ export const CONST = {
   fish_window: 600,
   fish_window_rare: 400,
   fish_early: 200,
-  fish_late_max: 3000,
+  fish_late_max: 6000,
   fish_scale_again: 5,
   /** 오늘의 인기 특산품 (popularOf): 장터 값 + popular_pct % */
   popular_pct: 30,

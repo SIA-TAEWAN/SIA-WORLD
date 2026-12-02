@@ -24,8 +24,9 @@ function run(c: BattleConfig) {
 }
 
 describe('요새 · 수도 방어 (규칙 2)', () => {
-  it('규칙 판본은 2', () => {
-    expect(WAR_RULES).toBe(2);
+  it('규칙 판본은 3 (요새 방어는 2부터, 3 = 포 장전 6초)', () => {
+    expect(WAR_RULES).toBe(3);
+    expect(BTL.art.reload).toBe(360);
     expect(BTL.fortBlock).toBe(23);
   });
 

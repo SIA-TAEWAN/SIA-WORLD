@@ -45,7 +45,10 @@ export const specialsIcon = () =>
   `<img class="ico" src="${BASE}icon-specials.png" alt="" aria-hidden="true" draggable="false" onerror="this.onerror=null;this.src='${BASE}icon-special.png'">`;
 /** public/art 그림의 온전한 주소 (인라인 style 의 url 에 쓴다 — 빌드 결과물에서 상대 주소가 어긋나지 않게) */
 export const artUrl = (name: string) => new URL(`${BASE}${name}.png`, location.href).href;
+const svgIcon = (id: IconId) => `<svg class="ico" viewBox="0 0 48 48" aria-hidden="true">${ART[id]}</svg>`;
+/** 속성 값에 넣을 수 있게 (그림을 못 불러오면 그 자리를 SVG 로 바꾼다) */
+const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 export const icon = (id: IconId) =>
   FILES.includes(id)
-    ? `<img class="ico" src="${BASE}icon-${id}.png" alt="" aria-hidden="true" draggable="false">`
-    : `<svg class="ico" viewBox="0 0 48 48" aria-hidden="true">${ART[id]}</svg>`;
+    ? `<img class="ico" src="${BASE}icon-${id}.png" alt="" aria-hidden="true" draggable="false" data-fb="${attr(svgIcon(id))}" onerror="this.onerror=null;this.outerHTML=this.dataset.fb">`
+    : svgIcon(id);
