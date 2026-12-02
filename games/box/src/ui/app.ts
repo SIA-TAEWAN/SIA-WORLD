@@ -25,7 +25,7 @@ const PRAISE = ['좋아요!', '멋져요!', '대단해요!'];
 const FINE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
 const XMAS = isXmas();
 /** 한 걸음 걷는 시간 (초) · 눌러서 가기는 조금 빠르게 */
-const STEP_T = 0.12, PATH_T = 0.085;
+const STEP_T = 0.24, PATH_T = 0.17;
 /** 꾹 누르고 있으면 이만큼 뒤부터 이어서 걷는다 (초) */
 const HOLD_DELAY = 0.28;
 const DIR_VEC: Record<Dir, [number, number]> = { u: [-1, 0], d: [1, 0], l: [0, -1], r: [0, 1] };
