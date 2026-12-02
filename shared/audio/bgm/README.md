@@ -30,5 +30,6 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | nyang | 시아집사 | cozy cute cat lofi instrumental | calm night lullaby piano instrumental |
 | box | 시아상자 | cozy thinking puzzle instrumental | tense puzzle mystery instrumental |
 | traffic | 시아트래픽 | cheerful cartoon town traffic instrumental | tense ticking puzzle instrumental |
+| war | 시아대전 | marching drum strategy instrumental | epic battle drums instrumental |
 
 새 게임을 추가하면 이 표에 한 줄을 추가하고 폴더를 만들어 주세요.
