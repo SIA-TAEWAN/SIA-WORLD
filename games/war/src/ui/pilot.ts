@@ -29,6 +29,10 @@ export class AutoAi {
   private target = BTL.art.angStart;
   private aimX = 0;
   private aimTol = 0;
+  private aimGun = -1;
+  /** 지난 생각 때 맨 앞 보병 자리 (걷는데 못 나아가면 = 무너진 다리 · 막힘 → 서서 쏜다) */
+  private lastFront: number | null = null;
+  private blockedAt: number | null = null;
   private nextT = 0;
   constructor(team: 0 | 1) {
     this.team = team;
@@ -46,7 +50,9 @@ export class AutoAi {
     }
     if (this.plan === 'art') {
       const a = b.angle[this.team];
-      const gun = b.soldiers.find((s) => s.alive && s.team === this.team && s.type === ART && s.cd === 0);
+      // aim() 이 각도를 푼 그 포 기준 (포가 여럿이면 자리마다 떨어지는 곳이 다르다)
+      const gun = b.soldiers.find((s) => s.id === this.aimGun && s.alive && s.cd === 0)
+        ?? b.soldiers.find((s) => s.alive && s.team === this.team && s.type === ART && s.cd === 0);
       // 장전된 포가 있고 지금 각도로도 노린 곳 가까이 떨어지면 바로 쏜다 (움직이는 적을 따라 각도만 돌리다 못 쏘는 일이 없게)
       if (gun && Math.abs(shellLanding(b.cfg.terrain, this.team, gun.x, a) - this.aimX) <= this.aimTol) return ART | GO;
       if (a < this.target) return ART | UP;
@@ -100,7 +106,16 @@ export class AutoAi {
       }
     }
     nearest = Math.trunc(nearest / FP);
-    if (!ahead) {
+    const front = infs.reduce((m, s) => (s.x * dir > m * dir ? s.x : m), infs[0].x);
+    // 무너진 다리(강) 앞: 걷는데 못 나아가면 그 자리를 기억한다 (다른 곳은 적 앞줄에 막혀도 적이 물러나면 다시 걸어야 하니 기억하지 않는다)
+    const gap = b.cfg.terrain === 'river' && b.bridge === 0;
+    if (gap && this.advance && this.lastFront !== null && Math.abs(front - this.lastFront) < FP) this.blockedAt = front;
+    this.lastFront = front;
+    // 막혔던 자리에 그대로 서 있는 동안은 다시 걷지 않는다 (걷다 서다를 되풀이하지 않게)
+    const stuck = gap && this.blockedAt !== null && Math.abs(front - this.blockedAt) < FP * 4;
+    if (!stuck) this.blockedAt = null;
+    // 적이 옆 · 뒤에 있거나, 걷는데 나아가지 못하면(무너진 다리 앞 · 앞이 막힘) 서서 쏜다
+    if (!ahead || stuck) {
       this.advance = false;
       return;
     }
@@ -115,14 +130,17 @@ export class AutoAi {
 
   private cavGo(b: Battle, mine: Soldier[], foes: Soldier[], my: Force, their: Force, foeCharging: boolean): boolean {
     if (their.inf === 0) return true; // 포 · 기병만 남은 적은 바로 친다
+    if (my.inf === 0 && !foeCharging) return true; // 내 보병이 없으면 서 있지 않고 친다
+    const dir = this.team === 0 ? 1 : -1;
     const art = mine.find((s) => s.type === ART);
-    if (art && foes.some((f) => Math.abs(f.x - art.x) < 180 * FP)) return true; // 내 포를 지킨다
+    // 내 포 앞으로 다가온 적 (돌진은 앞으로만 간다 — 옆 · 뒤 적이나 돌아가는 기병은 칠 수 없다)
+    if (art && foes.some((f) => f.st !== ST.ret && (f.x - art.x) * dir > 0 && (f.x - art.x) * dir < 180 * FP)) return true;
     if (foeCharging) return false; // 마주 돌진하면 보병에게 맡긴다
     // 적 보병 절반 넘게가 방금 쏘고 장전 중 → 다가가는 동안 덜 맞는다
     const foeInf = foes.filter((f) => f.type === INF);
     const reloading = foeInf.filter((f) => f.cd > 50).length * 2 > foeInf.length;
     if (!reloading) return false;
-    return my.inf === 0 || their.inf <= my.cav * 2 || their.art > 0 || b.t > 30 * TPS;
+    return their.inf <= my.cav * 2 || their.art > 0 || b.t > 30 * TPS;
   }
 
   /** cx 근처(tol 안)에 떨어지는 각도(낮게 · 높게 두 갈래) 가운데 지금 각도에서 가장 덜 돌리는 것, 없으면 -1.
@@ -139,8 +157,10 @@ export class AutoAi {
 
   private aim(b: Battle, mine: Soldier[], foes: Soldier[]): void {
     const guns = mine.filter((s) => s.type === ART);
-    const gx = guns[0].x;
-    const cd = guns.reduce((m, g) => Math.min(m, g.cd), Infinity);
+    // 장전이 가장 먼저 끝나는 포로 노린다
+    const gun = guns.reduce((m, g) => (g.cd < m.cd ? g : m), guns[0]);
+    const gx = gun.x;
+    const cd = gun.cd;
     // 닿는 곳 가운데 적이 가장 많이 맞을 곳 (터지는 반지름 안 적 수 × 쓰러뜨릴 확률, 돌진 중인 기병은 빼고)
     let best: { x: number; score: number; r: number; a: number } | null = null;
     const tried = new Set<number>();
@@ -176,6 +196,7 @@ export class AutoAi {
     this.target = bestA;
     this.aimX = best.x;
     this.aimTol = Math.trunc((best.r * FP) / 2);
+    this.aimGun = gun.id;
     this.plan = 'art';
   }
 }

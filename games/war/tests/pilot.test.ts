@@ -121,6 +121,28 @@ describe('자동 AI (AutoAi) 가 가만히 서 있지 않고 싸운다', () => {
       expect(acted).toBe(true);
     }
   });
+  it('무너진 다리 앞에서 걷기만 하지 않고 서서 쏜다 · 보병이 없으면 기병은 적이 쏘지 않아도 돌진한다', () => {
+    const b = createBattle({ seed: 4, terrain: 'river', forces: [ALONE(4, 0, 0), ALONE(0, 0, 1)], defender: 1 });
+    b.bridge = 0;
+    const ai = playerAi(0, 4);
+    let held = 0;
+    for (let i = 0; i < 20 * 60 && !b.result; i++) {
+      const v = ai.next(b);
+      if (b.t > 10 * 60 && !(v & GO)) held++;
+      stepBattle(b, v, 0);
+    }
+    expect(held).toBeGreaterThan(9 * 60);
+    // 적 보병이 멀리 서서 쏘지 않는다 (사거리 밖) — 그래도 내 기병만 남았으면 돌진
+    const c = createBattle({ seed: 2, terrain: 'field', forces: [ALONE(0, 3, 0), ALONE(6, 0, 0)], defender: 1 });
+    const ca = playerAi(0, 2);
+    let charged = false;
+    for (let i = 0; i < 60 && !charged; i++) {
+      const v = ca.next(c);
+      if ((v & 3) === CAV && v & GO) charged = true;
+      stepBattle(c, v, 0);
+    }
+    expect(charged).toBe(true);
+  });
   it('같은 병력이면 적 AI(어려움)를 대체로 이긴다', () => {
     let win = 0;
     for (let seed = 1; seed <= 12; seed++) {
