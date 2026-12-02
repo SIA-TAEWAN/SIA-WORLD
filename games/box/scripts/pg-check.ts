@@ -216,6 +216,18 @@ ok(s?.weekTop === null && s.weekCleared === 0, '새 주는 0부터');
 // 모든 판을 깸
 await db.query('update public.box_profiles set stage = $2 where user_id = $1', [b, LEVELS.length + 1]);
 ok((await call(b, 'select public.box_start() r')).error?.includes('all cleared') === true, '다 깼으면 all cleared');
+// 다 깬 뒤 밀린 판 코인 (150 box_claim_owed): box_start 는 던지므로 따로 받는다
+await db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 minute' where user_id = $1`, [b]);
+const owedBefore = (await db.query(`select public._box_owed_count($1) n`, [b])).rows[0] as Row;
+const coinsB = ((await db.query('select sia_coins from public.wallets where user_id = $1', [b])).rows[0] as Row).sia_coins;
+let cl = (await call(b, 'select public.box_claim_owed() r')).ok;
+ok(cl?.paid === true && cl.owed === owedBefore.n - 1 && cl.siaCoins === coinsB + 1, `다 깬 뒤 밀린 코인 하나 ${JSON.stringify(cl)} (전 ${owedBefore.n})`);
+cl = (await call(b, 'select public.box_claim_owed() r')).ok;
+ok(cl?.paid === false && cl.owed === owedBefore.n - 1, `15초 안에는 더 안 줌 ${JSON.stringify(cl)}`);
+cl = (await call(a, 'select public.box_claim_owed() r')).ok;
+ok(cl?.paid === false && cl.owed === 0, `아직 할 판이 있으면 안 줌 (box_start 가 준다) ${JSON.stringify(cl)}`);
+ok((await call(null, 'select public.box_claim_owed() r')).error !== undefined, '로그인 안 하면 못 부름');
+ok((await call(b, `select public._box_owed_count('${b}') r`)).error?.includes('permission') === true, '_box_owed_count 직접 못 부름');
 
 // 표는 막혀 있다
 for (const t of ['box_profiles', 'box_runs', 'box_weekly', 'box_owned_themes', 'box_theme_pick']) {

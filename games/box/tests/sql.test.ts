@@ -32,6 +32,8 @@ describe('서버와 같은 한계', () => {
     expect(latest('box_state')).not.toContain('_box_pay_owed');
     expect(latest('box_start')).toContain('_box_pay_owed');
     expect(latest('box_finish_verified')).toContain('_box_pay_owed');
+    // 다 깬 뒤에는 box_start 가 'all cleared' 를 던져(되돌려져) 못 주므로 따로 받는다 (150)
+    expect(latest('box_claim_owed')).toContain('_box_pay_owed');
   });
   it('run 없이 깬 판도 시간 검사 (마지막으로 서버에서 시작한 판부터)', () => {
     const f = latest('box_finish_verified');
