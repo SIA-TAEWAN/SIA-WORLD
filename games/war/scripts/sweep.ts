@@ -9,7 +9,7 @@
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
  */
 import {
-  BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
+  ACT, BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
 import { Pilot, playerAi } from '../src/ui/pilot.ts';
@@ -87,6 +87,25 @@ for (const kind of ['fort', 'train'] as const) {
     while (!idle.result) stepAction(idle, 0);
     console.log(`${kind.padEnd(5)} ${d.padEnd(6)} 봇 성공 ${pct(w)} · 평균 ${Math.round(t / N / 60)}초 · 가만히 있으면 ${idle.result}`);
   }
+}
+// 열차 올라타기: 맨 앞 객차(가장 짧은 길) · 가운데 · 맨 뒤 객차(가장 긴 길)에 타는 봇
+for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+  const n = ACT.train.cars[d];
+  const parts: string[] = [];
+  for (const [name, skip] of [['맨 앞', 0], ['가운데', (n - 2) >> 1], ['맨 뒤', n - 2]] as const) {
+    let w = 0;
+    let t = 0;
+    let mx = 0;
+    for (let i = 1; i <= N; i++) {
+      const a = createAction({ kind: 'train', seed: i, difficulty: d });
+      while (!a.result) stepAction(a, actionBot(a, skip));
+      if (a.result === 'win') w++;
+      t += a.t;
+      mx = Math.max(mx, a.t);
+    }
+    parts.push(`${name} ${pct(w)} 평균 ${Math.round(t / N / 60)}초 (최대 ${Math.round(mx / 60)})`);
+  }
+  console.log(`train ${d.padEnd(6)} 올라타는 객차: ${parts.join(' · ')} / 제한 ${ACT.train.limit / 60}초`);
 }
 
 /** 사람 자리를 AI 로 (자동 전투) 또는 아무것도 안 함(idle: 턴 끝 · 전투 후퇴 · 액션 실패) */

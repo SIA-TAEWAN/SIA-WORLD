@@ -30,8 +30,8 @@ export const BTL = {
   fieldW: 960,
   edge: 24,
   maxTicks: 150 * TPS,
-  inf: { hp: 1, speed: 10, range: 300, reload: 120, hitMax: 36, hitMin: 6, vsCharge: 34 },
-  cav: { hp: 1, charge: 40, back: 24, reach: 16, swing: 30, kill: [50, 50, 85] as readonly number[] },
+  inf: { hp: 1, speed: 8, range: 300, reload: 150, hitMax: 36, hitMin: 6, vsCharge: 34 },
+  cav: { hp: 1, charge: 32, back: 19, reach: 16, swing: 38, kill: [50, 50, 85] as readonly number[] },
   art: { hp: 2, reload: 360, v: 240, g: 4, angMin: 10, angMax: 80, angStart: 45, angTicks: 3, muzzle: 20, kill: [60, 45, 45] as readonly number[], r0: 18, rDiv: 30 },
   forest: { hitPct: 60, cavPct: 70, blastPct: 80 },
   hill: { cx: 480, half: 230, h: 90 },
@@ -148,9 +148,9 @@ export function createBattle(cfg: BattleConfig): Battle {
         soldiers.push({ id: id++, team, type, x, home: x, lane: i % 4, hp, cd: 0, st: ST.hold, alive: true });
       }
     };
-    place(INF, f.inf, 230, BTL.inf.hp);
-    place(CAV, f.cav, 130, BTL.cav.hp);
-    place(ART, f.art, 60, BTL.art.hp);
+    place(INF, f.inf, 170, BTL.inf.hp);
+    place(CAV, f.cav, 100, BTL.cav.hp);
+    place(ART, f.art, 44, BTL.art.hp);
   }
   // 처음 장전은 엇갈리게 (팀 0 먼저, 같은 순서로 뽑는다)
   for (const s of soldiers) {

@@ -725,7 +725,7 @@ export class DuelGame {
       if (this.popKey === key) return;
       this.popKey = key;
       const pop = this.ctx.openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[p.victim]} 보급 열차(💰${p.amount})가 <b>${REGIONS[p.region].name}</b>을 지나가요.</p>
-        <p class="hint">습격하면 객차 지붕을 넘어 기관차까지 가야 해요 (40초). ${Math.round(DUEL_TIME.raid / 1000)}초 안에 고르지 않으면 보내 줘요.</p>
+        <p class="hint">습격하면 달리는 열차 사다리에 뛰어올라 지붕을 넘어 기관차까지 가야 해요 (50초). ${Math.round(DUEL_TIME.raid / 1000)}초 안에 고르지 않으면 보내 줘요.</p>
         <div class="popbtns"><button class="btn" id="rdNo">보내 주기</button><button class="btn primary" id="rdGo">습격!</button></div>`);
       this.ctx.onBtn(pop, 'rdNo', () => { this.ctx.closePop(); this.act(['r', 0]); });
       this.ctx.onBtn(pop, 'rdGo', () => { this.ctx.closePop(); this.act(['r', 1]); });

@@ -3,8 +3,12 @@
  *
  *   fort  요새 공격: 요새 안을 오른쪽 끝 깃발까지 (45초). 방해 = 창문 사수의 총알(엎드려 피함) · 굴러오는 통(점프) ·
  *         뛰어드는 개(주먹 또는 점프) · 불붙은 폭탄(터지기 전에 지나가거나 물러남).
- *   train 열차 습격: 객차 지붕을 넘어 맨 앞 기관차까지 (40초). 객차 사이는 점프 (빠지면 앞 객차 끝으로 돌아옴) ·
- *         지붕 위 적은 주먹으로 떨어뜨림 · 머리 위로 지나가는 신호 다리는 엎드려 피함.
+ *   train 열차 습격 (50초): ① 올라타기 — 병사는 선로 옆 땅에서 달리고, 더 빠른 열차가 뒤에서 와서 지나간다 (열차 기준
+ *         좌표에서 병사가 뒤로 밀린다: → 빨리 달리면 천천히, ← 느리게 달리면 빨리). 객차 뒤끝 사다리(잡는 곳)에 맞춰 점프해
+ *         점프 높이 grabY 이상에서 잡으면 그 객차 지붕으로 기어오른다. 놓치면 다음 객차, 맨 뒤 객차까지 놓치면 실패.
+ *         앞쪽 객차일수록 사다리가 좁다 (지붕을 덜 넘는 대신 어렵다). 기관차에는 사다리가 없다.
+ *         ② 지붕 달리기 — 객차 지붕을 넘어 맨 앞 기관차까지. 객차 사이는 점프 (빠지면 앞 객차 끝으로 돌아옴) ·
+ *         지붕 위 적은 주먹으로 떨어뜨림 · 머리 위로 지나가는 신호 다리는 엎드려 피함 (나타나는 때는 지붕에 오른 뒤부터 잰다).
  * 맞으면 뒤로 밀리고 잠깐 멈춘다 (죽지 않는다). 시간 안에 끝에 닿으면 성공, 못 닿으면 실패.
  *
  * 입력 비트: RIGHT 1 · LEFT 2 · JUMP 4 (누른 순간만) · DUCK 8 · PUNCH 16 (누른 순간만)
@@ -43,7 +47,7 @@ export const ACT = {
     bombFuse: 80, bombSee: 220, bombR: 60,
   },
   train: {
-    limit: 40 * TPS,
+    limit: 50 * TPS,
     cars: { easy: 6, normal: 7, hard: 8 } as Record<Difficulty, number>,
     enemies: { easy: 3, normal: 5, hard: 7 } as Record<Difficulty, number>,
     beams: { easy: 2, normal: 3, hard: 4 } as Record<Difficulty, number>,
@@ -51,8 +55,34 @@ export const ACT = {
     enemyV: 24, enemySee: 500,
     beamLow: 30, beamV: 96, beamFrom: 760,
     fall: 60,
+    /** 올라타기 (규칙 4) */
+    board: {
+      /** 시작: 병사는 기관차 앞끝보다 lead px 앞 땅에 있다 */
+      lead: 120,
+      /** 틱마다 열차가 병사를 앞지르는 거리 (FP): 그냥 · → 빨리 달림 · ← 느리게 */
+      drift: 64, driftFast: 40, driftSlow: 96,
+      /** 이 높이(px) 이상 뛰어오른 동안 사다리 칸 안이면 잡는다 (점프 꼭대기 ≈ 72) */
+      grabY: 68,
+      /** 사다리 폭 (px, 객차 뒤끝부터): 맨 앞 객차 = zone[난이도], 한 칸 뒤로 갈 때마다 + zoneStep */
+      zone: { easy: 6, normal: 4, hard: 2 } as Record<Difficulty, number>,
+      zoneStep: 10,
+      /** 기어오르는 틱 */
+      climb: 30,
+      /** 맨 뒤 객차 뒤끝보다 이만큼(px) 뒤로 밀리면 놓친 것 = 실패 */
+      miss: 40,
+    },
   },
 };
+
+/** 열차 객차 i (0 = 맨 뒤) 의 사다리 [시작, 끝] (FP). 기관차(맨 앞)는 없음 → null */
+export function grabZone(a: ActionSim, i: number): [number, number] | null {
+  const n = a.cars.length;
+  if (a.cfg.kind !== 'train' || i < 0 || i >= n - 1) return null;
+  const B = ACT.train.board;
+  const w = B.zone[a.cfg.difficulty] + B.zoneStep * (n - 2 - i);
+  const s = a.cars[i][0];
+  return [s, s + w * FP];
+}
 
 export type ObKind = 'shooter' | 'bullet' | 'barrel' | 'dog' | 'bomb' | 'enemy' | 'beam';
 
@@ -76,6 +106,8 @@ export type ActionEvent =
   | { k: 'shot'; x: number }
   | { k: 'boom'; x: number }
   | { k: 'fall' }
+  | { k: 'grab'; car: number }
+  | { k: 'climbed' }
   | { k: 'end'; result: 'win' | 'fail' };
 
 export interface ActionConfig {
@@ -106,6 +138,16 @@ export interface ActionSim {
   nextId: number;
   result: 'win' | 'fail' | null;
   ev: ActionEvent[];
+  /** 열차: 'board' 땅에서 올라타기 · 'climb' 기어오르는 중 · 'run' 지붕(요새는 늘 'run') */
+  phase: 'board' | 'climb' | 'run';
+  /** 올라탄 객차 번호 (아직이면 -1) */
+  boardCar: number;
+  /** 기어오르기 남은 틱 */
+  climbT: number;
+  /** 지붕에 오른 틱 (신호 다리 시간의 기준, 요새 0) */
+  runT: number;
+  /** 지난 틱에 열차가 병사를 앞지른 거리 (FP, 올라타기 때만 — 그리기용) */
+  drift: number;
 }
 
 export function createAction(cfg: ActionConfig): ActionSim {
@@ -144,14 +186,16 @@ export function createAction(cfg: ActionConfig): ActionSim {
     }
     const nb = T.beams[cfg.difficulty];
     for (let i = 0; i < nb; i++) {
-      // 신호 다리: 나타날 틱 (처음 4초 뒤 ~ 30초)
-      const at = 4 * TPS + Math.trunc((i * 26 * TPS) / nb) + rng.int(0, 3 * TPS);
+      // 신호 다리: 나타날 틱 (지붕에 오르고 3초 뒤 ~ 23초, 올라탄 객차가 앞일수록 덜 만난다)
+      const at = 3 * TPS + Math.trunc((i * 20 * TPS) / nb) + rng.int(0, 3 * TPS);
       add('beam', -1000, at);
     }
   }
+  const train = cfg.kind === 'train';
   return {
-    cfg, t: 0, limit, x: (cfg.kind === 'train' ? ACT.train.start : 40) * FP, y: 0, vy: 0, duck: false, punchT: 0, stunT: 0, invT: 0,
+    cfg, t: 0, limit, x: train ? cars[cars.length - 1][1] + ACT.train.board.lead * FP : 40 * FP, y: 0, vy: 0, duck: false, punchT: 0, stunT: 0, invT: 0,
     prev: 0, goal, cars, obs, nextId: id, result: null, ev: [],
+    phase: train ? 'board' : 'run', boardCar: -1, climbT: 0, runT: 0, drift: 0,
   };
 }
 
@@ -187,6 +231,12 @@ export function stepAction(a: ActionSim, bits: number): void {
   a.ev = [];
   const press = bits & ~a.prev;
   a.prev = bits;
+  if (a.phase !== 'run') {
+    stepBoard(a, bits, press);
+    a.t++;
+    if (!a.result && a.t >= a.limit) end(a, 'fail');
+    return;
+  }
   const grounded = a.y === 0 && a.vy === 0;
   if (a.invT > 0) a.invT--;
 
@@ -300,7 +350,7 @@ export function stepAction(a: ActionSim, bits: number): void {
         break;
       }
       case 'beam':
-        if (!o.on && a.t >= o.t) {
+        if (!o.on && a.t - a.runT >= o.t) {
           o.on = true;
           o.x = a.x + T.beamFrom * FP;
         }
@@ -322,6 +372,57 @@ export function stepAction(a: ActionSim, bits: number): void {
   a.t++;
   if (a.x >= a.goal) end(a, 'win');
   else if (a.t >= a.limit) end(a, 'fail');
+}
+
+/** 열차 올라타기 · 기어오르기 (장애물은 아직 움직이지 않는다) */
+function stepBoard(a: ActionSim, bits: number, press: number): void {
+  const B = ACT.train.board;
+  if (a.phase === 'climb') {
+    a.drift = 0;
+    if (--a.climbT <= 0) {
+      a.phase = 'run';
+      a.runT = a.t + 1;
+      a.x = a.cars[a.boardCar][0] + 16 * FP;
+      a.y = 0;
+      a.vy = 0;
+      a.invT = ACT.invuln;
+      a.ev.push({ k: 'climbed' });
+    }
+    return;
+  }
+  const grounded = a.y === 0 && a.vy === 0;
+  a.duck = false;
+  if (press & A_JUMP && grounded) {
+    a.vy = ACT.jumpV;
+    a.ev.push({ k: 'jump' });
+  }
+  const r = (bits & A_RIGHT) !== 0;
+  const l = (bits & A_LEFT) !== 0;
+  a.drift = r && !l ? B.driftFast : l && !r ? B.driftSlow : B.drift;
+  a.x -= a.drift;
+  if (a.vy !== 0 || a.y > 0) {
+    a.y += a.vy;
+    a.vy -= ACT.g;
+    if (a.y <= 0) {
+      a.y = 0;
+      a.vy = 0;
+    }
+  }
+  if (a.y >= B.grabY * FP) {
+    for (let i = a.cars.length - 2; i >= 0; i--) {
+      const z = grabZone(a, i)!;
+      if (a.x >= z[0] && a.x <= z[1]) {
+        a.phase = 'climb';
+        a.boardCar = i;
+        a.climbT = B.climb;
+        a.x = z[0];
+        a.vy = 0;
+        a.ev.push({ k: 'grab', car: i });
+        return;
+      }
+    }
+  }
+  if (a.x < a.cars[0][0] - B.miss * FP) end(a, 'fail');
 }
 
 function end(a: ActionSim, r: 'win' | 'fail'): void {

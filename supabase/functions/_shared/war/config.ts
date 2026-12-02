@@ -7,8 +7,11 @@
  *
  * 같은 입력이 다른 결과를 내게 규칙을 바꾸면 WAR_RULES 를 올리고 SQL(_war_const 의 rules)도 새 마이그레이션으로 같이 올린다.
  */
-/** 1 = 첫 공개 · 2 = 실시간 전투에도 요새 · 수도 방어 (battle.ts BTL.fortBlock, 162_war_rules2.sql) */
-export const WAR_RULES = 3;
+/**
+ * 1 = 첫 공개 · 2 = 실시간 전투에도 요새 · 수도 방어 (battle.ts BTL.fortBlock, 162_war_rules2.sql) ·
+ * 3 = 포 장전 6초 (166) · 4 = 전투 천천히 + 열차 습격 올라타기 구간 (167_war_rules4.sql)
+ */
+export const WAR_RULES = 4;
 
 /** 진영: 0 = 청군(동쪽, 쥐·소·호랑이·토끼·용·뱀) · 1 = 홍군(서쪽, 말·양·원숭이·닭·개·돼지) */
 export type Side = 0 | 1;

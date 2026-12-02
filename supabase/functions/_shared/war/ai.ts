@@ -10,7 +10,7 @@ import { ADJ, CAPITAL, DIST, REGIONS, armiesAt, armiesOf, isFort, mirrorKey, rea
 import { AUTO, forcePower } from './autobattle.ts';
 import { ART, CAV, INF } from './config.ts';
 import { BTL, GO, RETREAT, ST, aliveCount, shellLanding, type Battle } from './battle.ts';
-import { A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, type ActionSim } from './action.ts';
+import { A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, stepAction, type ActionSim } from './action.ts';
 import { Rng } from './rng.ts';
 
 // ---------- 지도 ----------
@@ -235,7 +235,22 @@ export class BattleAi {
 // ---------- 액션 봇 ----------
 
 /** 요새 공격 · 열차 습격을 알아서 하는 입력 (검사용, 꽤 잘한다) */
-export function actionBot(a: ActionSim): number {
+/**
+ * 열차 올라타기: 땅에서는 → 로 달리다가, 지금 뛰면 사다리를 잡는 순간에만 점프 (앞을 내다보는 흉내 계산).
+ * skip = 앞에서부터 그냥 보낼 객차 수 (검사용, 0 = 처음 오는 사다리를 노림).
+ */
+function boardBot(a: ActionSim, skip: number): number {
+  if (a.phase !== 'board' || a.y !== 0 || a.vy !== 0 || a.prev & A_JUMP) return A_RIGHT;
+  const sim = JSON.parse(JSON.stringify(a)) as ActionSim;
+  for (let k = 0; k < 48 && sim.phase === 'board' && !sim.result; k++) {
+    stepAction(sim, k === 0 ? A_RIGHT | A_JUMP : A_RIGHT);
+    if (k > 0 && sim.y === 0) break;
+  }
+  return sim.phase === 'climb' && sim.boardCar <= a.cars.length - 2 - skip ? A_RIGHT | A_JUMP : A_RIGHT;
+}
+
+export function actionBot(a: ActionSim, skip = 0): number {
+  if (a.phase !== 'run') return boardBot(a, skip);
   let bits = A_RIGHT;
   const grounded = a.y === 0 && a.vy === 0;
   for (const o of a.obs) {
