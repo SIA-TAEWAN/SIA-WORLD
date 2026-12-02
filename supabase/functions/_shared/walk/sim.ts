@@ -402,7 +402,8 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
       }
     }
     // 위험물
-    if (s.safe === 0) {
+    // 이 틱에 이미 끝났으면 (끝없는 모드 울타리) 위험물을 또 보지 않는다 — fail 이 두 번 나가고 why 가 hit 로 바뀌던 것
+    if (!s.result && s.safe === 0) {
       let hit = false;
       const bx0 = s.x - BODY_HW * SUB, bx1 = s.x + BODY_HW * SUB, by0 = s.y - BODY_H * SUB, by1 = s.y;
       const touch = (cx: number, cy: number, half: number) =>

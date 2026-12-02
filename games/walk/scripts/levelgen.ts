@@ -262,12 +262,16 @@ async function runAll(only: number[] | null = null): Promise<void> {
   const ns = only ?? Array.from({ length: 36 }, (_, i) => i + 1);
   const made: Made[] = [];
   if (only) {
+    if (!only.length || only.some(n => !Number.isInteger(n) || n < 1 || n > 36)) throw new Error(`--only 판 번호가 잘못됨: ${only.join(',')}`);
     // 나머지 판은 지금 것 그대로
     const bot = JSON.parse(readFileSync(outBot, 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
     for (const b of bot) if (!only.includes(b.n)) {
       const def = STAGES[b.n - 1];
       made[b.n - 1] = { def, log: b.log, ticks: b.ticks, margin: def.limit - b.ticks / 60, score: b.score };
     }
+    // 봇 기록이 빠진 판이 있으면 stages.ts 가 구멍 난 채 써진다
+    const missing = Array.from({ length: 36 }, (_, i) => i + 1).filter(n => !only.includes(n) && !made[n - 1]);
+    if (missing.length) throw new Error(`봇 기록에 없는 판: ${missing.join(',')} — 그 판도 --only 에 넣거나 전부 다시 만드세요`);
   }
   let next = 0;
   const worker = async () => {
@@ -326,7 +330,7 @@ if (!isMain) {
     console.log(`${d.n}판 봇 ${r ? (r.ticks / 60).toFixed(1) : '실패'}초 / ${d.limit}초`);
   }
 } else if (argv[0] === '--only') {
-  await runAll(argv[1].split(',').map(Number));
+  await runAll((argv[1] ?? '').split(',').filter(Boolean).map(Number));
 } else {
   await runAll();
 }
