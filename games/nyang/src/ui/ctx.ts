@@ -82,6 +82,8 @@ export interface RoomCtx {
   view(): 'room' | 'veranda';
   /** 지금 보는 방: 거실 · 다락방 (밥그릇 · 물그릇 · 화장실은 거실에만) */
   place(): 'living' | 'attic';
+  /** 다락방 창 아래 바닥 자리 (x · 창 반 너비, 바닥 좌표). 창이 화면 밖이면 null — 거실 창은 behavior.ts 의 WINDOW_X */
+  atticWindow?(): { x: number; half: number } | null;
   /** 5단계: 사진 찍기 (그 고양이가 지금 하는 행동 · 자세) */
   photo(view: CatView): void;
 }

@@ -430,6 +430,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     treatSlot: () => viewOf(sheetSlot).slot,
     view: () => view,
     place: () => attic.place(),
+    atticWindow: () => attic.windowAt(),
     photo: (v) => void takePhoto(v),
   };
 

@@ -57,7 +57,12 @@ export interface AtticHost {
 /** 방을 옮기면 고양이들이 방 앞쪽에 모인다 (집사를 따라 올라오고 내려온다) */
 const ARRIVE = [{ x: 0.5, y: 0.86 }, { x: 0.36, y: 0.92 }, { x: 0.64, y: 0.92 }, { x: 0.24, y: 0.8 }];
 
+/** 고양이가 올려다보는 다락방 창: 박공 가운데 창 (ATTIC_GLASS 0번 — 1번은 지붕 경사에 난 천창이라 바닥에서 보기 어렵다) */
+const LOOK_GLASS = 0;
+
 export function mountAttic(h: AtticHost, start: Place) {
+  /** 창 아래 바닥 자리 (바닥 좌표 x · 창 반 너비). 창이 방 밖으로 잘렸으면 null — layout() 이 정한다 */
+  let win: { x: number; half: number } | null = null;
   let place: Place = start;
   let switching = false;
   let btnKey = '';
@@ -136,7 +141,14 @@ export function mountAttic(h: AtticHost, start: Place) {
       aw.style.height = `${ih * k}px`;
       aw.style.left = `${(W - iw * k) / 2}px`;
       aw.style.top = `${wallH - ih * k}px`;
+      // 창 가운데 아래 바닥 x (방 바닥은 너비 0.06 ~ 0.94 — room.ts floorRect)
+      const [gx, , gw] = ATTIC_GLASS[LOOK_GLASS];
+      const cx = ((W - iw * k) / 2 + (gx + gw / 2) * iw * k) / W;
+      const x = (cx - 0.06) / 0.88, half = (gw * iw * k) / 2 / W / 0.88;
+      win = W > 0 && x > 0.08 && x < 0.92 ? { x, half } : null;
     },
+    /** 다락방 창 아래 바닥 자리 (behavior.ts 창가 행동) */
+    windowAt: () => win,
     /** 아래 안내 글: 다락방에서 밥 · 물 · 화장실이 필요하면 거실로 내려가라고 */
     hint(text: string, care: boolean) {
       if (place !== 'attic' || !care) return text;
