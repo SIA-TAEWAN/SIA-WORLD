@@ -189,6 +189,8 @@ export class GuestSession {
       this.run.reset(f.s, f.n);
       this.feed.reset(f.n);
       this.playout.reset();
+      // 같은 틱 번호로 갈아 끼울 수도 있어 예측 캐시를 버린다
+      this.memo = { key: '', p: null };
       this.started = true;
     } else if (m.t === 'hold') {
       this.lastAt = this.now();

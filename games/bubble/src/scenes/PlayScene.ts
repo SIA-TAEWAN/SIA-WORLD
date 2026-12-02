@@ -310,15 +310,15 @@ export class PlayScene extends Phaser.Scene {
       for (const it of t.goneItems) if (it.ttl > 1) this.sparkle(sx(it.x + BODY / 2), sy(it.y + BODY / 2));
       this.popped = popped;
     }
-    for (const e of t.events) this.onEvent(e, s);
+    t.events.forEach((e, i) => this.onEvent(e, s, t.events, i));
     for (const e of t.events) h.event(e, s);
   }
   private popped: Bubble[] = [];
-  /** 이번 틱에 먹은 글자 (네 개 완성 연출을 가리려고) · 글자로 라운드를 건너뛴 틱 */
-  private letterAt: { tick: number; p: number } | null = null;
+  /** 글자 네 개로 라운드를 건너뛴 틱 (그 틱의 'skip' 띠는 네 글자 연출이 대신한다) */
   private letterSkip = -1;
 
-  private onEvent(e: GameEvent, s: GameState) {
+  /** evs · i = 이번 틱 사건 줄과 그 안의 자리 (엔진은 네 글자 완성을 letter → extend → (skip) 바로 붙여 넣는다) */
+  private onEvent(e: GameEvent, s: GameState, evs: readonly GameEvent[], i: number) {
     const h = this.hooks!;
     const p = 'p' in e ? s.players[e.p] : null;
     switch (e.t) {
@@ -341,14 +341,19 @@ export class PlayScene extends Phaser.Scene {
         if (p && e.kind !== 'food') this.popup(sx(p.x + BODY / 2), sy(p.y) - 28, ITEM_NAME[e.kind] ?? '', 16, '#ffd34d');
         break;
       case 'item': h.sfx('bubbleItem', { volume: 0.5 }); break;
-      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, '#ffd34d'); this.letterAt = { tick: s.tick, p: e.p }; break;
+      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, '#ffd34d'); break;
       case 'extend':
         h.sfx('bubbleExtend');
-        // 같은 틱에 글자를 먹고 목숨이 늘었다 = 시·아·보·글 네 개 완성 (점수로 늘어난 목숨은 작은 글자)
-        if (this.letterAt?.tick === s.tick && this.letterAt.p === e.p) {
-          this.letterSkip = s.phase === 'clear' && s.next === s.round + 1 ? s.tick : -1;
-          this.lettersFx(e.p, s, this.letterSkip === s.tick);
-        } else this.banner('목숨 +1!', '', '#ff9ad5');
+        // 바로 앞 사건이 같은 사람의 글자 = 시·아·보·글 네 개 완성 (점수로 늘어난 목숨은 작은 글자).
+        // 같은 틱 다른 점수로 늘어난 목숨과 헷갈리지 않게 '바로 앞'만 본다. 건너뜀도 바로 뒤 'skip' 으로만 안다
+        {
+          const prev = evs[i - 1], next = evs[i + 1];
+          if (prev?.t === 'letter' && prev.p === e.p) {
+            const skip = next?.t === 'skip';
+            this.letterSkip = skip ? s.tick : -1;
+            this.lettersFx(e.p, s, skip);
+          } else this.banner('목숨 +1!', '', '#ff9ad5');
+        }
         this.heartPop(e.p);
         break;
       case 'hurry': h.sfx('bubbleHurry'); h.bgm('boss'); this.flashHurry(); break;
