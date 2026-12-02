@@ -1,10 +1,10 @@
 /** 둘이 하기 동기화: 입력 줄 · 손님 입력 줄 서기 · 두 기기(메모리 채널)가 같은 상태 · 방장 기록을 서버처럼 다시 돌리면 같은 결과 */
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
-import { INPUT, createGame, replayChunk, resultOf } from '../src/rules.ts';
+import { INPUT, TILE, createGame, replayChunk, resultOf } from '../src/rules.ts';
 import { DT, Run } from '../src/game/run.ts';
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predict, readHostInput, syncHash,
+  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, PLAYOUT, Playout, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predict, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import { canStart, cleanMeta, leaderOf, maxStart, roomsFrom, seatOf, type Mate } from '../src/duo/room.ts';
@@ -138,6 +138,118 @@ describe('두 기기 (메모리 채널)', () => {
     const { hostRun, guestRun } = duo(7, 40, 1500, (m, from) => from === 'h' && m.t === 'in' && ++n === 50);
     expect(guestRun.n).toBe(hostRun.n);
     expect(syncHash(guestRun.s)).toBe(syncHash(hostRun.s));
+  });
+});
+
+/**
+ * 실제 같은 망: 메시지마다 40~150 ms 지연, 가끔(2%) 300 ms 튐. 웹소켓은 순서를 지키므로 앞 메시지보다 먼저 닿지 않는다.
+ * 프레임도 고르지 않게 (14~20 ms). 손님 프레임마다 돈 틱 수를 모은다.
+ */
+function jitterRun(seed: number, frames: number) {
+  let now = 0;
+  let r = seed;
+  const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 2 ** 32; };
+  const q: { at: number; to: 'h' | 'g'; m: NetMsg }[] = [];
+  const lastAt = { h: 0, g: 0 };
+  const fns = { h: new Set<(m: NetMsg) => void>(), g: new Set<(m: NetMsg) => void>() };
+  const link = (me: 'h' | 'g'): Link => ({
+    send: (m) => {
+      const to = me === 'h' ? 'g' : 'h';
+      const d = rnd() < 0.02 ? 300 : 40 + rnd() * 110;
+      const at = Math.max(lastAt[to], now + d);
+      lastAt[to] = at;
+      q.push({ at, to, m: JSON.parse(JSON.stringify(m)) });
+    },
+    onMsg: (fn) => { fns[me].add(fn); return () => fns[me].delete(fn); },
+  });
+  const deliver = () => {
+    q.sort((a, b) => a.at - b.at);
+    while (q.length && q[0].at <= now) { const x = q.shift()!; fns[x.to].forEach((f) => f(x.m)); }
+  };
+  const chars = [{ character: 'rat' }, { character: 'tiger' }];
+  const hostRun = new Run(createGame({ seed, startRegion: 3, players: chars }));
+  const guestRun = new Run(createGame({ seed, startRegion: 3, players: chars }));
+  const host = new HostSession(link('h'), 'run1', hostRun, () => now);
+  const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
+  const hm = newBotMemo(), gm = newBotMemo();
+  const perFrame: number[] = [];
+  const times: number[] = [];
+  let corrections = 0, last: { x: number; y: number } | null = null;
+  for (let f = 0; f < frames && !hostRun.over; f++) {
+    const dt = 14 + rnd() * 6;
+    now += dt;
+    hostRun.update(dt, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
+    deliver();
+    guest.frame(dt, () => botInput(guest.run.s, 1, gm));
+    perFrame.push(guest.update(dt));
+    times.push(now);
+    const p = guest.predicted();
+    // 예측 캐릭터가 한 프레임에 한 칸 넘게 튀는 일 (되살아남 · 위아래 넘어감 제외)
+    if (p && last && p.mode === 'play' && Math.abs(p.x - last.x) > TILE && Math.abs(p.x - last.x) < 3 * TILE) corrections++;
+    last = p ? { x: p.x, y: p.y } : null;
+  }
+  host.flush();
+  for (let i = 0; i < 600; i++) { now += DT; deliver(); guest.update(DT); }
+  // 시작 완충이 찬 뒤부터: 멈춘 프레임 줄 · 한 프레임 최대 틱
+  const from = perFrame.findIndex((n) => n > 0);
+  const play = perFrame.slice(from);
+  // 틱이 하나도 안 돈 가장 긴 시간 (ms) · 그런 멈춤(50 ms 넘게)에 쓴 시간의 합
+  let lastTickAt = times[from], longestMs = 0, stallMs = 0;
+  for (let i = from; i < perFrame.length; i++) {
+    if (perFrame[i] > 0) {
+      const gap = times[i] - lastTickAt;
+      longestMs = Math.max(longestMs, gap);
+      if (gap > 50) stallMs += gap;
+      lastTickAt = times[i];
+    }
+  }
+  const span = times[times.length - 1] - times[from];
+  return { hostRun, guestRun, guest, play, longestMs, stall: stallMs / span, maxTicks: Math.max(...play), corrections };
+}
+
+describe('흔들리는 망 (40~150 ms + 가끔 300 ms)', () => {
+  it('손님 재생이 고르다 (오래 멈추지 않고, 한꺼번에 몰아 돌리지 않는다) · 끝 상태는 방장과 같다', () => {
+    for (const seed of [11, 12]) {
+      const r = jitterRun(seed, 5400); // 약 90초
+      expect(r.guestRun.n).toBe(r.hostRun.n);
+      expect(syncHash(r.guestRun.s)).toBe(syncHash(r.hostRun.s));
+      expect(r.guest.desyncs).toBe(0);
+      // 50 ms 넘게 멈춘 시간은 2% 미만, 가장 긴 멈춤은 300 ms 튐 하나보다 짧다
+      expect(r.stall).toBeLessThan(0.02);
+      expect(r.longestMs).toBeLessThan(250);
+      // 한 프레임에 많아야 3틱 (예전: 줄이 비어 멈췄다가 10틱 넘게 몰아 돌림)
+      expect(r.maxTicks).toBeLessThanOrEqual(3);
+      // 프레임 90% 이상은 1틱 근처 (0 · 2 틱이 섞여도 고르게)
+      expect(r.play.filter((n) => n === 1).length / r.play.length).toBeGreaterThan(0.7);
+      console.log(`seed ${seed}: 목표 ${r.guest.playout.target}틱 · 빈 줄 ${r.guest.playout.underruns}번 · 최장 멈춤 ${r.longestMs.toFixed(0)}ms · 멈춤 ${(r.stall * 100).toFixed(2)}% · 프레임당 최대 ${r.maxTicks}틱 · 1틱 프레임 ${(100 * r.play.filter((n) => n === 1).length / r.play.length).toFixed(1)}% · 예측 튐 ${r.corrections}`);
+      expect(r.guest.playout.target).toBeGreaterThanOrEqual(PLAYOUT.min);
+      expect(r.guest.playout.target).toBeLessThanOrEqual(PLAYOUT.max);
+      expect(r.corrections).toBeLessThan(5);
+    }
+  });
+  it('완충 목표: 흔들림이 없으면 작게, 크면 크게, 멈추면 늘었다가 천천히 돌아온다', () => {
+    const calm = new Playout();
+    for (let i = 0; i < 60; i++) calm.arrive(i * 4 * DT + 80, i * 4 + 3);
+    expect(calm.target).toBe(PLAYOUT.min);
+    const rough = new Playout();
+    for (let i = 0; i < 60; i++) rough.arrive(i * 4 * DT + 40 + ((i * 37) % 110), i * 4 + 3);
+    expect(rough.target).toBeGreaterThanOrEqual(10);
+    expect(rough.target).toBeLessThanOrEqual(PLAYOUT.max);
+    calm.starve(5000);
+    calm.rate(1, DT, 5001);
+    calm.starve(5002);
+    const raised = calm.target;
+    expect(raised).toBeGreaterThan(PLAYOUT.min);
+    calm.rate(0, DT, 5002 + PLAYOUT.extraDecayMs + 1);
+    expect(calm.target).toBe(raised - 1);
+    // 속도: 목표 근처면 1배 가까이, 조금 모자라면 살짝 느리게, 많이 밀리면 빠르게 (상한 있음)
+    const p = new Playout();
+    expect(p.rate(p.target, DT, 0)).toBeCloseTo(1, 5);
+    const q = new Playout();
+    expect(q.rate(2, DT, 0)).toBeLessThan(1);
+    expect(q.rate(2, DT, 0)).toBeGreaterThanOrEqual(1 - PLAYOUT.fine);
+    expect(new Playout().rate(100, DT, 0)).toBe(4);
+    expect(new Playout().rate(500, DT, 0)).toBe(8);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BELL_SAFE, COYOTE_TICKS, DRUM_JUMP, ENDLESS, GROUND_Y, HOURGLASS_TICKS, JUMP, JUMP_DIST, LogWriter, MODE, PHYS, RESULT, SCORE, STAGES, STUMBLE_PUSH,
   STUMBLE_TICKS, SUB, TICKS_PER_SEC, buildChunks, buildEndless, endlessChunk, cloneState, createRun, decodeLog, encodeLog, extendEndless, pondWidth, step, vineTip,
+  BODY_H, SIZES, VINE,
   type Run, type WalkEvent,
 } from '../src/rules.ts';
 
@@ -22,10 +23,28 @@ function running(chunks: Parameters<typeof buildChunks>[0], ticks = 60, items: P
 }
 
 describe('물리', () => {
-  it('점프 수치: 최고 속도에서 끝까지 누르면 276px · 143px, 북은 426px · 345px', () => {
-    expect(JUMP).toEqual({ ticks: 46, dist: 276, height: 143 });
-    expect(DRUM_JUMP).toEqual({ ticks: 71, dist: 426, height: 345 });
-    expect(JUMP_DIST).toBe(276);
+  it('점프 수치: 최고 속도에서 끝까지 누르면 174px · 68px · 0.48초 (레이스 허들 점프), 북은 276px · 175px', () => {
+    expect(JUMP).toEqual({ ticks: 29, dist: 174, height: 68 });
+    expect(DRUM_JUMP).toEqual({ ticks: 46, dist: 276, height: 175 });
+    expect(JUMP_DIST).toBe(174);
+    // 몸 높이의 1.5 ~ 1.8배, 0.45 ~ 0.5초
+    expect(JUMP.height / BODY_H).toBeGreaterThanOrEqual(1.5);
+    expect(JUMP.height / BODY_H).toBeLessThanOrEqual(1.8);
+    expect(JUMP.ticks).toBeGreaterThanOrEqual(27);
+    expect(JUMP.ticks).toBeLessThanOrEqual(30);
+  });
+
+  it('떠 있지 않기: 꼭대기에서 내려오는 시간이 오르는 시간보다 짧다 (내려올 때 중력 2배)', () => {
+    const run = running([['run', 3000]]);
+    let up = 0, down = 0;
+    for (let i = 0; i < 80; i++) {
+      step(run, i < 30 ? RJ : R, null);
+      if (run.s.mode !== MODE.air) break;
+      if (run.s.vy < 0) up++; else down++;
+    }
+    expect(up + down).toBeGreaterThan(20);
+    expect(PHYS.fallGravity).toBe(2 * PHYS.gravity);
+    expect(down).toBeLessThan(up);
   });
 
   it('달리기: → 를 누르면 가속해서 최고 속도 6px/틱, 놓으면 멈춘다', () => {
@@ -35,7 +54,7 @@ describe('물리', () => {
     expect(run.s.vx).toBe(0);
   });
 
-  it('짧게 누르면 낮은 점프 (약 53px), 길게 누르면 높은 점프 (143px)', () => {
+  it('짧게 누르면 낮은 점프 (1틱 약 21px · 3틱 약 35px), 길게 누르면 높은 점프 (68px)', () => {
     const top = (hold: number) => {
       const run = running([['run', 3000]]);
       let min = run.s.y;
@@ -45,9 +64,11 @@ describe('물리', () => {
       }
       return Math.floor((GROUND_Y * SUB - min) / SUB);
     };
-    expect(top(1)).toBeGreaterThanOrEqual(50);
-    expect(top(1)).toBeLessThan(60);
-    expect(top(30)).toBe(143);
+    expect(top(1)).toBeGreaterThanOrEqual(18);
+    expect(top(1)).toBeLessThan(SIZES.fenceLow);
+    expect(top(3)).toBeGreaterThan(SIZES.fenceLow);
+    expect(top(3)).toBeLessThan(SIZES.fenceHigh);
+    expect(top(30)).toBe(68);
     expect(top(8)).toBeGreaterThan(top(1));
     expect(top(8)).toBeLessThan(top(30));
   });
@@ -58,7 +79,7 @@ describe('물리', () => {
     b.s = cloneState(a.s);
     step(a, RJ, null);
     step(b, RJ, null);
-    for (let i = 0; i < 30; i++) { step(a, 4 | 1, null); step(b, 4 | 2, null); }
+    for (let i = 0; i < 20; i++) { step(a, 4 | 1, null); step(b, 4 | 2, null); }
     expect(a.s.mode).toBe(MODE.air);
     expect(a.s.vx).toBe(PHYS.maxSpeed);
     expect(a.s.x).toBe(b.s.x);
@@ -84,7 +105,7 @@ describe('물리', () => {
 
 describe('장애물', () => {
   it('울타리에 걸리면 반 칸(24px) 뒤로 밀리고 1.5초 멈칫, 점수 없음', () => {
-    const run = running([['fence', 600, 100, 24]], 30);
+    const run = running([['fence', 600, SIZES.fenceHigh, 24]], 30);
     const fx = run.world.fences[0].x;
     const ev = play(run, rep(R, 200));
     const st = ev.find(e => e.type === 'stumble')!;
@@ -92,7 +113,7 @@ describe('장애물', () => {
     expect(st.type === 'stumble' && st.x).toBe(fx - 12 - STUMBLE_PUSH);
     expect(run.s.stumbles).toBe(1);
     // 걸린 뒤 90틱 동안은 제자리
-    const r2 = running([['fence', 600, 100, 24]], 30);
+    const r2 = running([['fence', 600, SIZES.fenceHigh, 24]], 30);
     let at = -1;
     for (let i = 0; i < 200; i++) {
       const e = step(r2, R);
@@ -128,7 +149,7 @@ describe('장애물', () => {
   });
 
   it('덩굴: 잡으면 끝을 따라가고, 점프로 놓으면 끝의 속도로 날아간다', () => {
-    const run = createRun(buildChunks([['vine', 300, 448, 200, 150, 180, 0], ['run', 600]]));
+    const run = createRun(buildChunks([['vine', 300, 240, ...VINE, 0], ['run', 600]]));
     let grabbed = false;
     for (let jt = 0; jt < 200 && !grabbed; jt++) {
       const r = createRun(run.world);
@@ -175,7 +196,7 @@ describe('장애물', () => {
   it('콤보: 착지 후 1초 안에 다음 장애물을 넘으면 ×1.1, ×1.2 …', () => {
     // 울타리 d px 앞에서 h 틱 누르는 점프로 세 개를 연달아 넘는다
     const tryCombo = (d: number, h: number) => {
-      const run = running([['fence', 300, 36, 24], ['fence', 150, 36, 24], ['fence', 150, 36, 24]], 0);
+      const run = running([['fence', 300, SIZES.fenceLow, 24], ['fence', 150, SIZES.fenceLow, 24], ['fence', 150, SIZES.fenceLow, 24]], 0);
       const ev: WalkEvent[] = [];
       let hold = 0;
       for (let i = 0; i < 400 && !run.s.result; i++) {
@@ -186,7 +207,7 @@ describe('장애물', () => {
       }
       return run.s.stumbles ? null : ev.filter(e => e.type === 'obstacle').map(e => e.type === 'obstacle' && e.points);
     };
-    expect(tryCombo(100, 4)).toEqual([50, 55, 60]);
+    expect(tryCombo(50, 4)).toEqual([50, 55, 60]);
   });
 });
 

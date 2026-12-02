@@ -13,6 +13,9 @@ import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } fro
 import { RES } from './ui/dpr.ts';
 
 /** 한 칸 = 20px (판 32 × 26칸 = 640 × 520) */
+/** 글자 거품 H · A · P · P · Y 색 (칸마다 하나: 판 위 거품 · 정보판 글자 칸 · 완성 연출이 함께 쓴다). 두 P 는 초록 · 하늘색으로 다르게 */
+export const LETTER_COLORS: readonly number[] = [0xff4d6d, 0xff9a3c, 0x3fbf5f, 0x3dbdf5, 0xa66bff];
+
 export const TILE_PX = 20;
 export const BOARD_W = COLS * TILE_PX;
 export const BOARD_H = ROWS * TILE_PX;
@@ -207,10 +210,9 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     x.fillStyle = '#ffe066';
     x.beginPath(); x.arc(32, 41, 6, 0, Math.PI * 2); x.fill();
   });
-  const LETTER_COLORS = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
   LETTERS.forEach((ch, i) =>
     bubble(`bub-letter-${i}`, LETTER_COLORS[i], 0xffffff, 0.85, (x) => {
-      x.font = '30px Jua, "Malgun Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '32px Jua, "Malgun Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.lineWidth = 5; x.strokeStyle = '#fff'; x.strokeText(ch, 32, 34);
       x.fillStyle = hex(LETTER_COLORS[i]); x.fillText(ch, 32, 34);
     }),
@@ -302,6 +304,13 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     x.beginPath();
     for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 5 : 11; x.lineTo(12 + Math.cos(a) * r, 12 + Math.sin(a) * r); }
     x.closePath(); x.fill();
+  });
+  // 터짐 고리 · 빛 (연쇄 · 클리어 연출)
+  canvasTex(scene, 'ring', 64, 64, (x) => { x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(32, 32, 28, 0, Math.PI * 2); x.stroke(); });
+  canvasTex(scene, 'flare', 64, 64, (x) => {
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   });
   canvasTex(scene, 'heart', 24, 22, (x) => {
     x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 2.5;

@@ -40,6 +40,9 @@ const hash = (n: number) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
+/** 착지 때 눌리는 시간 (초) — 점프가 0.48초라 짧게 */
+const LAND_SQUASH = 0.09;
+
 export class Scene {
   run: Run;
   look: RegionLook;
@@ -87,7 +90,7 @@ export class Scene {
         this.dust(e.x, e.y, 5);
         break;
       case 'land':
-        this.landSquash = 0.14;
+        this.landSquash = LAND_SQUASH;
         this.dust(e.x, e.y, 6);
         break;
       case 'trampoline': {
@@ -917,13 +920,14 @@ export class Scene {
         const f = moving ? [0, 1, 2, 1][Math.floor(this.runPhase) % 4] : 0;
         const bob = moving ? -Math.abs(Math.sin(this.runPhase * Math.PI / 2)) * 3 : 0;
         const breathe = moving ? 1 : 1 + 0.015 * Math.sin(this.T * 3);
-        const sq = this.landSquash > 0 ? this.landSquash / 0.14 : 0;
+        const sq = this.landSquash > 0 ? this.landSquash / LAND_SQUASH : 0;
         drawHero(ctx, art, x, y + bob, HERO_H, f, face, { sx: 1 + 0.14 * sq, sy: (1 - 0.18 * sq) * breathe, alpha, rot: moving ? face * 0.05 : 0 });
         break;
       }
       case MODE.air: {
         const vy = s.vy / SUB;
-        const stretch = vy < 0 ? Math.min(0.12, -vy * 0.012) : 0;
+        // 점프가 짧고 빨라서 (최고 8.5 px/틱) 오를 때 늘이기를 조금 세게, 내려올 때는 몸을 앞으로 기울인다
+        const stretch = vy < 0 ? Math.min(0.12, -vy * 0.016) : 0;
         const rot = Math.max(-0.35, Math.min(0.35, vy * 0.03)) * face;
         drawHero(ctx, art, x, y, HERO_H, vy < -2 ? 2 : 1, face, { sx: 1 - stretch * 0.6, sy: 1 + stretch, rot, pivot: 0.5, alpha });
         break;

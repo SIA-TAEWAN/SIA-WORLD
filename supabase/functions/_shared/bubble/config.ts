@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 1;
+export const BUBBLE_RULES = 2; // 2: 능력 아이템 라운드당 하나
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -122,9 +122,9 @@ export const ITEM_AT = {
   clock: 6, // 터뜨린 특수 거품 수
 } as const;
 
-/** 글자 거품: 시 · 아 · 보 · 글 */
-export const LETTERS = ['시', '아', '보', '글'] as const;
-export const ALL_LETTERS = 0b1111;
+/** 글자 거품: H · A · P · P · Y (두 P 는 따로 모아야 하는 다른 칸, 2026-12-02 시·아·보·글 → HAPPY) */
+export const LETTERS = ['H', 'A', 'P', 'P', 'Y'] as const;
+export const ALL_LETTERS = (1 << LETTERS.length) - 1;
 
 /** 입력 기록 한계 (서버도 같은 값 — SQL _bubble_const) */
 export const LIMITS = {

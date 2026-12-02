@@ -22,7 +22,7 @@ describe('36판 목록', () => {
     const sig = (ls: readonly StageDef[]) => ls.map(d => JSON.stringify([d.limit, d.chunks, d.items])).join('|');
     let h = 0;
     for (const ch of sig(STAGES)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-    expect([WALK_RULES, h]).toEqual([1, FINGERPRINT]);
+    expect([WALK_RULES, h]).toEqual([2, FINGERPRINT]);
   });
 
   it('연못 폭 ÷ 최대 점프 거리 ≤ 80 / 88 / 92% (덩굴 · 북 · 발판으로 건너는 연못 빼고), 7지역부터 긴 연못', () => {
@@ -106,4 +106,4 @@ describe('봇 기록 (scripts/levelgen.ts 가 남긴 것)', () => {
 });
 
 /** 36판 지문 (판을 바꾸지 않는 한 그대로) */
-const FINGERPRINT = 2131151898;
+const FINGERPRINT = -1870543539;
