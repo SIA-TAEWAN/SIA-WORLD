@@ -307,6 +307,7 @@ export function createDuoUi(ctx: DuoCtx) {
           </div>
           <button class="btn ${r.meta.ready ? '' : 'primary'} go" id="ready" type="button" ${!partner || same ? 'disabled' : ''}>${r.meta.ready ? '준비 풀기' : '준비 ✔'}</button>
           <div class="hint">${hint}</div>
+          ${partner ? `<div class="net ${r.direct === 'open' ? 'on' : ''}">${r.direct === 'open' ? '⚡ 친구와 바로 연결됨' : r.direct === 'connecting' ? '친구와 바로 잇는 중…' : '🌐 서버를 거쳐 연결 (조금 느릴 수 있어요)'}</div>` : ''}
           <div class="emo-row">${emoteChips()}</div>
         </div>
       </div>`, 'duo');

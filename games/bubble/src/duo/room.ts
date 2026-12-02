@@ -8,10 +8,15 @@
  *    방장이 하는 일: 들어온 사람 확인(비밀번호 · 가득 참 → welcome / deny), 시작 지역 고르기, 둘 다 준비면 판 시작(그 기기가 판의 방장).
  *  - 비밀번호: 평문은 방을 만든 사람(과 비밀번호를 넣고 들어온 사람)의 기기에만. Presence 에는 sha-256(코드 · 비밀번호) 앞 16자만 올리고
  *    방장이 자기 값과 비교한다 (친목용 — 가볍게. 채널 이름을 아는 사람이 엿듣는 것까지 막지는 않는다).
+ *  - 직접 연결 (../net/p2p.ts): 두 자리가 다 확인(ok)되면 WebRTC 로 직접 잇는다. 판 진행 메시지(DIRECT)는 열려 있으면 그 길로,
+ *    아니면 방 채널로. 직접 받은 메시지도 방 채널로 받은 것과 똑같이 처리한다. ?p2p=0 이면 쓰지 않는다 (확인용).
  */
 import type { Channel, Member, NetMsg } from '../net/channel.ts';
+import { DIRECT, P2PLink, hasWebRtc, newPc, readSignal, type P2PState, type PcFactory } from '../net/p2p.ts';
 
 export const SEATS = 2;
+/** ?p2p=0: 직접 연결을 쓰지 않는다 (방 채널만 — 비교 · 확인용) */
+const P2P_ON = hasWebRtc() && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('p2p') === '0');
 
 export interface RoomMeta {
   name: string;
@@ -207,12 +212,16 @@ export class DuoRoom {
   private waitFns: ((r: 'ok' | DenyWhy) => void)[] = [];
   /** 기다리기 전에 먼저 온 거절 (채널에 들어가는 사이에 방장이 답할 수 있다) */
   private denied: DenyWhy | null = null;
+  /** 짝과의 직접 연결 (없으면 방 채널만) */
+  private p2p: P2PLink | null = null;
 
   constructor(
     open: ChannelFactory,
     readonly code: string,
     readonly me: { id: string; name: string },
     init: { title: string; char: string; reg: number; creator: boolean; pwHash: string },
+    /** 직접 연결 만들기 (null = 쓰지 않음). 테스트는 가짜를 넣는다 */
+    private makePc: PcFactory | null = P2P_ON ? newPc : null,
   ) {
     this.meta = {
       name: me.name, char: init.char, ready: false, at: init.creator ? Date.now() : JOINING_AT, title: cleanTitle(init.title), lock: !!init.pwHash,
@@ -246,6 +255,8 @@ export class DuoRoom {
   get title() { const h = seated(this.mates)[0]; return h ? cleanTitle(h.title) || `${h.name}의 방` : this.meta.title || `${this.me.name}의 방`; }
   get locked() { return this.mates.some((m) => m.lock) || this.meta.lock; }
   get connected() { return this.ch.connected(); }
+  /** 직접 연결 상태 (null = 짝이 없거나 쓰지 않음) */
+  get direct(): P2PState | null { return this.p2p?.state ?? null; }
 
   set(patch: Partial<RoomMeta>) {
     const next = { ...this.meta, ...patch };
@@ -253,10 +264,15 @@ export class DuoRoom {
     this.meta = next;
     this.mergeMe();
     void this.ch.track(next).catch(() => undefined);
+    this.linkPartner();
     this.emit();
   }
 
-  send(m: NetMsg) { if (!this.left) this.ch.send(m); }
+  send(m: NetMsg) {
+    if (this.left) return;
+    if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
+    this.ch.send(m);
+  }
   onChange(fn: () => void) { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
   onMsg(fn: (m: NetMsg) => void) { this.msgFns.add(fn); return () => { this.msgFns.delete(fn); }; }
 
@@ -265,6 +281,8 @@ export class DuoRoom {
     this.left = true;
     this.changeFns.clear();
     this.msgFns.clear();
+    this.p2p?.close();
+    this.p2p = null;
     await this.ch.leave().catch(() => undefined);
   }
 
@@ -285,7 +303,28 @@ export class DuoRoom {
       }
     }
     if (this.amLeader) this.gatekeep();
+    this.linkPartner();
     this.emit();
+  }
+
+  /** 짝(두 자리 모두 확인됨)이 생기거나 바뀌면 직접 연결을 새로, 없어지면 닫는다 */
+  private linkPartner() {
+    const p = this.partner;
+    const want = this.makePc !== null && this.meta.ok && p?.ok ? p.id : null;
+    if (this.p2p && this.p2p.peer === want) return;
+    this.p2p?.close();
+    this.p2p = null;
+    if (!want) return;
+    const link: P2PLink = new P2PLink(
+      (m) => this.ch.send(m),
+      this.me.id,
+      want,
+      (m) => this.onMessage(m),
+      () => { if (this.p2p === link) this.emit(); },
+      this.makePc!,
+    );
+    this.p2p = link;
+    link.start();
   }
 
   /** 방장: 새로 온 사람 확인 */
@@ -308,6 +347,15 @@ export class DuoRoom {
 
   private onMessage(m: NetMsg) {
     if (this.left || !m || typeof m !== 'object') return;
+    if (m.t === 'rtc') {
+      const sig = readSignal(m);
+      if (sig && sig.to === this.me.id) {
+        // 내가 아직 짝을 못 본 사이에 온 신호: 짝을 다시 확인하고 넘긴다
+        if (!this.p2p) this.linkPartner();
+        this.p2p?.onSignal(sig);
+      }
+      return;
+    }
     if ((m.t === 'welcome' || m.t === 'deny') && m.to === this.me.id) {
       if (m.t === 'welcome') {
         if (!this.meta.ok) this.set({ ok: true });

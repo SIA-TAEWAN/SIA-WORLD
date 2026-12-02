@@ -22,7 +22,7 @@ import { botInput, newBotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice } from './ui/touch.ts';
 import { $, LOCK, closePop, esc, face, full, popOpen, popup, toast } from './ui/dom.ts';
 import { ApiError, createLocalApi, createSupabaseApi, localCanBuyCat, reasonText, type BubbleApi, type BubbleInfo, type ChunkPlayer } from './net/api.ts';
-import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LOCKED, LOCAL_MODE, LOCAL_REGION, LOCAL_ROUND, LOCAL_SEED, ROOM_PARAM, placeLocalItem } from './net/local.ts';
+import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LAG, LOCAL_LOCKED, LOCAL_MODE, LOCAL_REGION, LOCAL_ROUND, LOCAL_SEED, ROOM_PARAM, placeLocalItem } from './net/local.ts';
 import { LocalChannel, SupaChannel } from './net/channel.ts';
 import type { NetMsg } from './net/channel.ts';
 import {
@@ -855,7 +855,7 @@ async function start() {
     if (LOCAL_MODE) {
       api = createLocalApi({ coins: LOCAL_COINS, locked: LOCAL_LOCKED, seed: LOCAL_SEED });
       who = localMe();
-      channel = (name, key) => new LocalChannel(name, key);
+      channel = (name, key) => new LocalChannel(name, key, LOCAL_LAG);
     } else {
       const auth = await loadAuth();
       me = await auth.requireLogin();

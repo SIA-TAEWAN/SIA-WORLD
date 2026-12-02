@@ -7,6 +7,7 @@
  *   &coins=500  시아코인 (고양이 사기 시험, 기본 500)
  *   &lock=1     처음 계정처럼 (1지역 · 쥐만 열림)
  *   &duo=bot    둘이 하기 = 이 기기에서 봇 친구와 (방 없이). 봇 없이 ?local=1 이면 같은 브라우저의 탭끼리 방을 만든다
+ *   &lag=300    탭끼리 방 채널 메시지를 이만큼(ms) 늦게 (먼 서버 흉내 — 직접 연결 WebRTC 는 늦추지 않는다. &p2p=0 이면 직접 연결 끔)
  *   &item=fireCross  판을 시작하자마자 1P 앞에 아이템 하나 (fireCross · waterCross · thunderCross · diamond · clock …, 연출 확인용)
  */
 import { BODY, COLS, SCORE, TILE, WALL, type GameState, type ItemKind } from '../rules.ts';
@@ -24,6 +25,8 @@ export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Numbe
 export const LOCAL_LOCKED = LOCAL_MODE && params.get('lock') === '1';
 /** &duo=bot  둘이 하기를 봇 친구와 (방 없이 이 기기에서만 — 2P 화면 확인용) */
 export const LOCAL_DUO_BOT = LOCAL_MODE && params.get('duo') === 'bot';
+/** &lag=<ms>  테스트 모드 탭끼리 방 채널 지연 (0~2000) */
+export const LOCAL_LAG = LOCAL_MODE && params.get('lag') && /^\d+$/.test(params.get('lag')!) ? Math.min(2000, Number(params.get('lag'))) : 0;
 /** 둘이 하기 초대 링크 (?room=코드) — 테스트 모드에서는 같은 브라우저의 다른 탭끼리 (BroadcastChannel) */
 export const ROOM_PARAM = params.get('room');
 /** &item=<kind>  시작하자마자 1P 오른쪽에 그 아이템 (테스트 모드에서만, jumpToRound 처럼 서버 기록과 맞지 않는다) */
