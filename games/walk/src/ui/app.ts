@@ -1,0 +1,588 @@
+/**
+ * 시아산책 화면: 처음(모험 · 끝없는 산책 · 랭킹 · 친구 · 상점) → 친구 고르기 → 지역 지도(12지역 × 3판, 별 · 최고 점수 · 목숨) →
+ * 판(캔버스 + 점수 · 시간 · 진행 막대 + ← → 점프 버튼) → 결과(점수 정산 · 별 / 실패 / 끝없는 산책 거리).
+ * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 끝나면 입력 기록을 보내 서버(walk-finish)가 다시 돌려 확정한다.
+ */
+import { REGIONS, STAGES, STAGE_COUNT, ZODIAC, createRun, quit, type EndWhy } from '../rules.ts';
+import {
+  ApiError, fmtCountdown, livesNow, makeReport, stageOpen,
+  type FinishResult, type StartResult, type WalkApi, type WalkInfo,
+} from '../net/api.ts';
+import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
+import { bgUrl, faceUrl, fullUrl, heroUrl, preload, propUrl, yokaiUrl } from '../assets.ts';
+import { ANIMAL, LOOKS, NICK, lookOf } from './regions.ts';
+import { Play } from './play.ts';
+
+export interface AppOpts {
+  api: WalkApi;
+  info: WalkInfo;
+  local: boolean;
+  loadSound: () => Promise<SoundModule>;
+  openRanking: () => Promise<boolean>;
+}
+
+type Screen = 'title' | 'select' | 'map' | 'play';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
+const abs = (u: string | null) => (u ? new URL(u, location.href).href : '');
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const stageName = (n: number) => `${Math.ceil(n / 3)}-${((n - 1) % 3) + 1}`;
+const HERO_KEY = 'siawalk:hero';
+const store = {
+  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 저장 못 함 */ } },
+};
+const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 C5 15 1 11.5 1 7 A5.5 5.5 0 0 1 12 4.2 A5.5 5.5 0 0 1 23 7 C23 11.5 19 15 12 21Z"/></svg>';
+const STAR = (on: boolean) => `<i class="st${on ? ' on' : ''}">★</i>`;
+const stars3 = (n: number) => [1, 2, 3].map(i => STAR(i <= n)).join('');
+/** 지역 첫 판 안내 (새로 나오는 것) */
+const TIPS = [
+  '점프 버튼을 길게 누르면 높이, 짧게 누르면 낮게 뛰어요',
+  '높은 돌담은 점프를 길게 눌러 넘어요',
+  '꼬마 요괴에 닿지 않게 밑으로 지나거나 넘어요',
+  '북을 밟으면 아주 높이 튀어 올라요',
+  '덩굴에 뛰어 매달리고, 점프 버튼으로 놓아요',
+  '굴러오는 통나무를 보고 뛰어넘어요',
+  '긴 연못은 끝까지 달려와서 뛰어야 건너요',
+  '움직이는 발판에 올라타요',
+  '통통 튀는 공은 밑으로 지나거나 넘어요',
+  '발판 위를 나는 요괴를 조심해요',
+  '시간이 짧아요! 쉬지 말고 달려요',
+  '마지막 축제! 모든 장애물이 나와요',
+];
+
+export function startApp(opts: AppOpts) {
+  const { api } = opts;
+  let info = opts.info;
+  let infoAt = Date.now();
+  let screen: Screen = 'title';
+  let selectFrom: Screen = 'title';
+
+  // ---------- 소리 · 진동 ----------
+  let snd: SoundModule | null = null;
+  const sfx = (name: string, o?: { volume?: number; rate?: number; delay?: number }) => { try { snd?.play(name, o); } catch { /* 소리 없어도 계속 */ } };
+  let bgmScene = 'main';
+  const bgm = (scene: string) => { bgmScene = scene; try { snd?.playBgm('walk', scene); } catch { /* 배경음 없어도 계속 */ } };
+  opts.loadSound().then(m => { snd = m; bgm(bgmScene); }).catch(() => {});
+  const openSound = (onClose?: () => void) => { try { snd ? snd.openSoundSettings(onClose) : onClose?.(); } catch { onClose?.(); } };
+  const vibe = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* 막힌 기기 */ } };
+
+  // ---------- 캐릭터 ----------
+  let catOwned = false;
+  let catProg: { have: number; need: number } | null = null;
+  const refreshCat = async () => {
+    const [o, p] = await Promise.all([api.ownedCat().catch(() => null), api.catProgress().catch(() => null)]);
+    if (o != null) catOwned = o;
+    catProg = p;
+  };
+  const available = (id: string) => (id === 'cat' ? catOwned : info.unlocked.includes(id));
+  let hero = store.get(HERO_KEY) || info.character || 'rat';
+  const fixHero = () => { if (!available(hero)) hero = available(info.character) ? info.character : 'rat'; };
+  fixHero();
+  void refreshCat().then(() => { const h = store.get(HERO_KEY); if (h && available(h)) hero = h; fixHero(); renderAll(); });
+  preload([heroUrl(hero), ...LOOKS.slice(0, 1).map(l => bgUrl(l.bg)), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
+
+  // ---------- 공통 ----------
+  let toastH = 0;
+  function toast(msg: string, ms = 2400) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastH);
+    toastH = window.setTimeout(() => t.classList.remove('on'), ms);
+  }
+  function openPop(html: string, cls = ''): HTMLElement {
+    const pop = $('pop');
+    pop.className = `panel pop ${cls}`;
+    pop.innerHTML = html;
+    $('overlay').classList.remove('hidden');
+    return pop;
+  }
+  const closePop = () => $('overlay').classList.add('hidden');
+  $('overlay').addEventListener('click', e => {
+    if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
+  });
+
+  function show(s: Screen) {
+    screen = s;
+    for (const id of ['title', 'select', 'map', 'play'] as const) $(id).classList.toggle('hidden', id !== s);
+    document.body.classList.toggle('in-game', s === 'play');
+    if (s !== 'play') bgm('main');
+  }
+
+  const lives = () => (info.isAdmin ? { lives: info.maxLives, next: 0 } : livesNow(info, infoAt, Date.now()));
+  function livesHtml(): string {
+    if (info.isAdmin) return `<span class="hearts">${Array.from({ length: 5 }, () => `<i class="h on">${HEART}</i>`).join('')}</span><small>∞</small>`;
+    const l = lives();
+    const hs = Array.from({ length: info.maxLives }, (_, i) => `<i class="h${i < l.lives ? ' on' : ''}">${HEART}</i>`).join('');
+    return `<span class="hearts" aria-label="목숨 ${l.lives}개">${hs}</span>${l.lives < info.maxLives ? `<small>+1 ${fmtCountdown(l.next)}</small>` : ''}`;
+  }
+  function renderLives() {
+    $('tLives').innerHTML = livesHtml();
+    $('mLives').innerHTML = livesHtml();
+    const wait = document.getElementById('waitNum');
+    if (wait) {
+      const l = lives();
+      if (l.lives > 0) { const go = document.getElementById('goWrap'); if (go) renderStagePopGo(); }
+      else wait.textContent = fmtCountdown(l.next);
+    }
+  }
+  setInterval(() => { if (screen !== 'play') renderLives(); }, 1000);
+  const coinsText = () => `🪙 ${fmt(info.siaCoins)}`;
+
+  // ---------- 처음 ----------
+  function renderTitle() {
+    $('tCoins').textContent = coinsText();
+    renderLives();
+    $('titleHeroImg').setAttribute('src', fullUrl(hero));
+    $('titleHeroName').textContent = NICK[hero] ?? '';
+    const badge = $('titleBadge');
+    badge.textContent = info.title ? `🏅 ${info.title}` : '';
+    badge.classList.toggle('hidden', !info.title);
+    const eb = $<HTMLButtonElement>('endlessBtn');
+    eb.classList.toggle('locked', !info.endlessOpen);
+    $('endlessNote').textContent = info.endlessOpen ? (info.endlessBest ? `최고 ${fmt(info.endlessBest)}m` : '갈수록 빨라져요') : '🔒 36판을 모두 깨면';
+    const pn = $('pendingNote');
+    const pend = api.pendingCount();
+    pn.textContent = pend ? `아직 못 보낸 기록 ${pend}개 — 다음에 다시 보낼게요` : '';
+    pn.classList.toggle('hidden', !pend);
+  }
+  $('advBtn').addEventListener('click', () => { sfx('click'); openMap(); });
+  $('endlessBtn').addEventListener('click', () => {
+    sfx('click');
+    if (!info.endlessOpen) { toast('36판을 모두 깨면 끝없는 산책이 열려요'); return; }
+    if (lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
+    enterLandscape();
+    void begin(null);
+  });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('charBtn').addEventListener('click', () => { sfx('click'); openSelect('title', hero); });
+  $('titleHero').addEventListener('click', () => { sfx('click'); openSelect('title', hero); });
+  $('shopBtn').addEventListener('click', () => { sfx('click'); openSelect('title', 'cat'); });
+  $('tSound').addEventListener('click', () => openSound());
+
+  async function openRank() {
+    if (await opts.openRanking()) return;
+    // 테스트 모드: 이 기기 기록만
+    const [a, e] = await Promise.all([api.rankings('adventure').catch(() => []), api.rankings('endless').catch(() => [])]);
+    const rows = (list: { place: number; nickname: string; value: number }[], unit: string) =>
+      list.length ? list.map(r => `<li><b>${r.place}</b><span data-nobrand>${esc(r.nickname)}</span><em>${fmt(r.value)}${unit}</em></li>`).join('') : '<li class="none">아직 기록이 없어요</li>';
+    const pop = openPop(`<h2>🏆 랭킹</h2><div class="rankcols"><div><h3>모험 총점</h3><ol>${rows(a, '점')}</ol></div><div><h3>끝없는 산책</h3><ol>${rows(e, 'm')}</ol></div></div>
+      <div class="popbtns"><button class="btn" id="popClose">닫기</button></div>`, 'dismiss');
+    pop.querySelector('#popClose')!.addEventListener('click', closePop);
+  }
+
+  // ---------- 친구 고르기 ----------
+  let focus = hero;
+  function openSelect(from: Screen, id: string) {
+    selectFrom = from;
+    focus = id;
+    show('select');
+    renderSelect();
+    void refreshCat().then(() => { if (screen === 'select') renderSelect(); });
+  }
+  $('selBack').addEventListener('click', () => { sfx('click'); if (selectFrom === 'map') openMap(); else { show('title'); renderTitle(); } });
+  const ALL = [...ZODIAC, 'cat'] as string[];
+  function renderSelect() {
+    $('sCoins').textContent = coinsText();
+    const grid = $('charGrid');
+    grid.textContent = '';
+    for (const id of ALL) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `ch${id === focus ? ' sel' : ''}${available(id) ? '' : ' locked'}${id === hero ? ' cur' : ''}${id === 'cat' ? ' cat' : ''}`;
+      b.innerHTML = `<img src="${faceUrl(id)}" alt="" /><span>${NICK[id]}</span>${available(id) ? '' : '<i class="lock">🔒</i>'}`;
+      b.addEventListener('click', () => { sfx('click'); focus = id; renderSelect(); });
+      grid.append(b);
+    }
+    const box = $('charInfo');
+    const ok = available(focus);
+    let cond = '';
+    let buy = '';
+    if (!ok) {
+      if (focus === 'cat') {
+        const have = catProg?.have ?? Math.floor(info.cleared / 3);
+        const need = catProg?.need ?? 3;
+        cond = `3지역(호랑이)까지 깨면 시아코인 100개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
+        buy = `<button class="btn primary" id="buyCat" type="button" ${have >= need ? '' : 'disabled'}>🪙 100개로 데려오기</button>`;
+      } else {
+        const i = ZODIAC.indexOf(focus as (typeof ZODIAC)[number]);
+        cond = `${i + 1}지역 '${LOOKS[i].name}'을 모두 깨면 함께 걸어요`;
+      }
+    }
+    box.innerHTML = `<div class="bigpic${ok ? '' : ' locked'}"><img src="${fullUrl(focus)}" alt="" /></div>
+      <div class="cname">${NICK[focus]} <small>${ANIMAL[focus]}</small></div>
+      <p class="cdesc">${ok ? '모두 똑같이 달리고 뛰어요. 마음에 드는 친구와 산책해요!' : cond}</p>
+      ${ok ? `<button class="btn primary" id="pickHero" type="button" ${focus === hero ? 'disabled' : ''}>${focus === hero ? '함께 걷는 중' : '이 친구로 ▶'}</button>` : buy}`;
+    box.querySelector('#pickHero')?.addEventListener('click', () => {
+      sfx('toggle');
+      hero = focus;
+      store.set(HERO_KEY, hero);
+      preload([heroUrl(hero)]);
+      if (selectFrom === 'map') openMap();
+      else { show('title'); renderTitle(); }
+    });
+    box.querySelector('#buyCat')?.addEventListener('click', async e => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.disabled = true;
+      const r: BuyCharacterResult = await api.buyCat().catch(() => ({ ok: false, reason: 'error' as const }));
+      if (r.ok) {
+        catOwned = true;
+        if (typeof r.siaCoins === 'number') info.siaCoins = r.siaCoins;
+        sfx('coin');
+        toast('야옹이를 데려왔어요!');
+      } else {
+        toast(r.reason === 'coin' ? '시아코인이 모자라요' : r.reason === 'condition' ? '3지역까지 깨면 데려올 수 있어요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '지금은 데려오지 못했어요. 잠시 뒤 다시 해 주세요');
+        if (r.reason === 'owned') catOwned = true;
+      }
+      renderSelect();
+    });
+  }
+
+  // ---------- 지역 지도 ----------
+  function openMap() {
+    show('map');
+    renderMap();
+    // 지금 할 판이 있는 지역으로
+    const r = Math.min(REGIONS, Math.floor(Math.min(info.cleared, STAGE_COUNT - 1) / 3) + 1);
+    const card = $('regions').children[r - 1] as HTMLElement | undefined;
+    if (card) $('regions').scrollLeft = card.offsetLeft - 16;
+  }
+  $('mapBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
+  $('mHero').addEventListener('click', () => { sfx('click'); openSelect('map', hero); });
+  function renderMap() {
+    $('mCoins').textContent = coinsText();
+    $('mHero').innerHTML = `<img src="${faceUrl(hero)}" alt="" />${NICK[hero]}`;
+    renderLives();
+    const wrap = $('regions');
+    wrap.textContent = '';
+    const next = Math.min(STAGE_COUNT, info.cleared + 1);
+    for (let r = 1; r <= REGIONS; r++) {
+      const look = lookOf(r);
+      const first = (r - 1) * 3 + 1;
+      const open = stageOpen(info, first);
+      const done = [0, 1, 2].every(k => (info.stars[String(first + k)] ?? 0) > 0);
+      const card = document.createElement('div');
+      card.className = `region${open ? '' : ' locked'}${done ? ' done' : ''}`;
+      card.style.setProperty('--band', look.band);
+      const pic = document.createElement('div');
+      pic.className = 'rpic';
+      pic.style.backgroundImage = `url("${abs(bgUrl(look.bg))}")`;
+      if (look.night) pic.classList.add('night');
+      if (look.bg.startsWith('vb')) pic.style.backgroundPosition = 'center 96%';
+      pic.innerHTML = `<span class="rnum">${r}</span><img class="rz" src="${faceUrl(look.zodiac)}" alt="" />${done ? '<span class="rdone">✔</span>' : ''}`;
+      card.append(pic);
+      const name = document.createElement('div');
+      name.className = 'rname';
+      name.textContent = `${ANIMAL[look.zodiac]} · ${look.name}`;
+      card.append(name);
+      const row = document.createElement('div');
+      row.className = 'stages';
+      for (let k = 0; k < 3; k++) {
+        const n = first + k;
+        const ok = stageOpen(info, n);
+        const st = info.stars[String(n)] ?? 0;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `stage${ok ? '' : ' locked'}${st ? ' clear' : ''}${n === next && !st ? ' next' : ''}`;
+        b.innerHTML = `<b>${ok ? k + 1 : '🔒'}</b><span class="s3">${stars3(st)}</span><small>${info.best[String(n)] ? fmt(info.best[String(n)]) : ok ? '도전!' : ''}</small>`;
+        b.disabled = !ok;
+        b.addEventListener('click', () => { sfx('click'); openStagePop(n); });
+        row.append(b);
+      }
+      card.append(row);
+      if (!open) {
+        const lk = document.createElement('div');
+        lk.className = 'rlock';
+        lk.textContent = '🔒 앞 지역을 깨면 열려요';
+        card.append(lk);
+      }
+      wrap.append(card);
+    }
+    const rk = info.rank ? ` · ${fmt(info.rank)}위` : '';
+    $('mapTotal').textContent = `모험 총점 ${fmt(info.total)}점${rk} · 깬 판 ${Math.min(info.cleared, STAGE_COUNT)}/${STAGE_COUNT}`;
+  }
+
+  let popStage = 0;
+  function openStagePop(n: number) {
+    popStage = n;
+    const def = STAGES[n - 1];
+    const look = lookOf(def.region);
+    const best = info.best[String(n)] ?? 0;
+    const st = info.stars[String(n)] ?? 0;
+    const pop = openPop(`<h2>${stageName(n)} <small>${esc(look.name)}</small></h2>
+      <div class="sinfo"><span>⏱ ${def.limit}초</span><span class="s3 big">${stars3(st)}</span><span>${best ? `최고 ${fmt(best)}점` : '처음 도전'}</span></div>
+      <p class="hint">★ 깨기 · ★★ 실수 없이 · ★★★ 실수 없이 + 금 복주머니</p>
+      <div id="goWrap"></div>
+      <div class="popbtns"><button class="btn" id="popClose" type="button">닫기</button></div>`, 'stagepop dismiss');
+    pop.querySelector('#popClose')!.addEventListener('click', () => { sfx('click'); closePop(); });
+    renderStagePopGo();
+  }
+  function renderStagePopGo() {
+    const wrap = document.getElementById('goWrap');
+    if (!wrap) return;
+    const l = lives();
+    if (l.lives < 1) {
+      wrap.innerHTML = `<div class="wait">목숨이 없어요 · 다음 목숨까지 <b id="waitNum">${fmtCountdown(l.next)}</b></div>`;
+      return;
+    }
+    wrap.innerHTML = `<button class="btn primary big" id="goBtn" type="button">출발 ▶ <small>${info.isAdmin ? '' : '목숨 1개'}</small></button>`;
+    wrap.querySelector('#goBtn')!.addEventListener('click', () => {
+      // 안드로이드: 이 터치 안에서 전체 화면 + 가로 잠금
+      enterLandscape();
+      void begin(popStage);
+    });
+  }
+
+  // ---------- 판 ----------
+  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean } | null = null;
+  let starting = false;
+
+  async function begin(stage: number | null) {
+    if (starting) return;
+    starting = true;
+    let start: StartResult;
+    try {
+      start = await api.start(stage, hero);
+    } catch (e) {
+      starting = false;
+      const why = e instanceof ApiError ? e.message : '';
+      if (why === 'no lives') toast('목숨이 없어요. 조금 기다려 주세요');
+      else if (why === 'locked character' || why === 'bad character') { toast('아직 함께할 수 없는 친구예요'); hero = 'rat'; }
+      else if (why.startsWith('locked')) toast('아직 열리지 않았어요');
+      else toast('시작하지 못했어요. 인터넷 연결을 확인해 주세요');
+      void refresh();
+      return;
+    }
+    starting = false;
+    closePop();
+    info.lives = start.lives;
+    info.nextLife = start.nextLife;
+    infoAt = Date.now();
+    const run = stage == null ? createRun({ endless: true, seed: start.seed }) : createRun(STAGES[stage - 1]);
+    show('play');
+    const region = stage == null ? 12 : STAGES[stage - 1].region;
+    bgm(region === 12 ? 'boss' : 'main');
+    const play = new Play(run, hero, { sfx, vibe, onEnd: log => void ended(log), onPause: () => pauseRun() });
+    playing = { start, stage, play, sent: false };
+    $('hStage').textContent = stage == null ? '끝없는 산책' : `${stageName(stage)} ${lookOf(region).name}`;
+    $('hBestNum').textContent = `${fmt(info.endlessBest)}m`;
+    const tip = $('tip');
+    if (stage != null && (STAGES[stage - 1].stage === 1 || !info.best[String(stage)])) {
+      tip.textContent = `💡 ${TIPS[region - 1]}`;
+      tip.classList.remove('hidden');
+      setTimeout(() => tip.classList.add('hidden'), 4200);
+    } else tip.classList.add('hidden');
+    $('keyHint').classList.toggle('hidden', !matchMedia('(pointer: fine)').matches);
+    play.start();
+    if (opts.local) (window as unknown as { __walk?: unknown }).__walk = { feed: (log: string) => play.feed(log), run };
+  }
+
+  function pauseRun() {
+    const p = playing;
+    if (!p || p.play.paused || p.play.finished) return;
+    p.play.pause();
+    const pop = openPop(`<h2>잠깐 쉬어요</h2>
+      <div class="popbtns col"><button class="btn primary" id="pResume" type="button">계속하기 ▶</button>
+      <button class="btn" id="pRetry" type="button">처음부터 다시 ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button>
+      <button class="btn" id="pQuit" type="button">그만두기</button>
+      <button class="btn" id="pSound" type="button">⚙️ 소리</button></div>`, 'pausepop');
+    pop.querySelector('#pResume')!.addEventListener('click', () => { sfx('click'); closePop(); p.play.start(); });
+    pop.querySelector('#pSound')!.addEventListener('click', () => openSound());
+    pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); void giveUp(false); });
+    pop.querySelector('#pRetry')!.addEventListener('click', () => {
+      sfx('click');
+      if (lives().lives < 1 + (info.isAdmin ? 0 : 0) && !info.isAdmin) { toast('목숨이 없어요'); return; }
+      enterLandscape();
+      void giveUp(true);
+    });
+  }
+  $('pauseBtn').addEventListener('click', () => pauseRun());
+
+  /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 시아코인 1개) */
+  async function giveUp(retry: boolean) {
+    const p = playing;
+    if (!p) return;
+    const log = p.play.log.toString();
+    quit(p.play.run);
+    p.play.destroy();
+    p.sent = true;
+    const stage = p.stage;
+    const res = await api.giveUp(makeReport(p.start, log)).catch(() => null);
+    applyResult(res);
+    playing = null;
+    if (retry) { closePop(); void begin(stage); return; }
+    showEnd(stage, res, p.play, 'quit');
+  }
+
+  // 페이지를 떠나면 (로비로 · 탭 닫기) 하던 판을 그만둔 것으로 보낸다 (기기에 먼저 적어 두고 보내 본다)
+  addEventListener('pagehide', () => {
+    const p = playing;
+    if (!p || p.sent) return;
+    p.sent = true;
+    const log = p.play.log.toString();
+    void (p.play.finished ? api.finish(makeReport(p.start, log)) : api.giveUp(makeReport(p.start, log))).catch(() => null);
+  });
+
+  async function ended(log: string) {
+    const p = playing;
+    if (!p || p.sent) return;
+    p.sent = true;
+    const s = p.play.run.s;
+    const why = s.why;
+    if (s.result === 1) bgm('win');
+    else bgm('lose');
+    // 결과 창을 먼저 (기기에서 센 점수), 서버 답은 오는 대로 채운다
+    const pend = api.finish(makeReport(p.start, log)).catch(() => null);
+    showEnd(p.stage, undefined, p.play, why);
+    const res = await pend;
+    applyResult(res);
+    if (playing === p) fillServer(p.stage, res);
+  }
+
+  function applyResult(res: FinishResult | null | undefined) {
+    if (!res || !res.verified) return;
+    info.lives = res.lives;
+    info.nextLife = res.nextLife;
+    infoAt = Date.now();
+    info.cleared = Math.max(info.cleared, res.cleared);
+    info.regions = res.regions;
+    if (res.unlocked.length) info.unlocked = res.unlocked;
+    if (res.title) info.title = res.title;
+    info.total = res.total;
+    info.endlessBest = res.endlessBest;
+    info.siaCoins = res.siaCoins;
+    if (res.stage != null) {
+      info.best[String(res.stage)] = res.best;
+      info.stars[String(res.stage)] = res.bestStars;
+    }
+    if (res.rank != null) info.rank = res.rank;
+    if (res.endlessRank != null) info.endlessRank = res.endlessRank;
+    info.endlessOpen = info.endlessOpen || info.cleared >= STAGE_COUNT;
+  }
+
+  /** 결과 창 (res undefined = 서버 답 기다리는 중) */
+  function showEnd(stage: number | null, res: FinishResult | null | undefined, play: Play, why: EndWhy) {
+    const s = play.run.s;
+    const clear = s.result === 1;
+    if (stage == null) {
+      const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
+      openPop(`<h2>${why === 'quit' ? '산책을 마쳤어요' : '앗, 걸렸어요!'}</h2>
+        <div class="bignum"><b>${fmt(m)}</b>m</div>
+        <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop');
+    } else if (clear) {
+      openPop(`<h2>${stageName(stage)} 깼어요!</h2>
+        <div class="s3 huge" id="eStars">${[1, 2, 3].map(() => STAR(false)).join('')}</div>
+        <div class="tally">
+          <div><span>넘기 · 아이템</span><b id="t1">0</b></div>
+          <div><span>남은 시간 보너스</span><b id="t2">0</b></div>
+          <div><span>실수 없이 보너스</span><b id="t3">0</b></div>
+          <div class="sum"><span>합계</span><b id="t4">0</b></div>
+        </div>
+        <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn" id="eAgain" type="button">다시 ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button>${stage < STAGE_COUNT ? '<button class="btn primary" id="eNext" type="button">다음 ▶</button>' : ''}</div>`, 'endpop clear');
+      tally(s.score - s.timeBonus - s.noMissBonus, s.timeBonus, s.noMissBonus, s.stars);
+    } else {
+      const title = why === 'time' ? '시간이 다 됐어요' : '그만뒀어요';
+      openPop(`<h2>${title}</h2>
+        <p class="hint">${why === 'time' ? '실수를 줄이면 시간이 넉넉해요. 다시 해 볼까요?' : '언제든 다시 도전해요!'}</p>
+        <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop fail');
+    }
+    const pop = $('pop');
+    const leave = (to: Screen) => {
+      play.destroy();
+      playing = null;
+      closePop();
+      void refresh();
+      if (to === 'map') openMap();
+      else { show('title'); renderTitle(); }
+    };
+    pop.querySelector('#eMap')?.addEventListener('click', () => { sfx('click'); leave('map'); });
+    pop.querySelector('#eHome')?.addEventListener('click', () => { sfx('click'); leave('title'); });
+    const again = (n: number | null) => {
+      sfx('click');
+      if (lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
+      enterLandscape();
+      play.destroy();
+      playing = null;
+      void begin(n);
+    };
+    pop.querySelector('#eAgain')?.addEventListener('click', () => again(stage));
+    pop.querySelector('#eNext')?.addEventListener('click', () => {
+      const n = (stage ?? 0) + 1;
+      if (!stageOpen({ cleared: Math.max(info.cleared, stage ?? 0), isAdmin: info.isAdmin }, n)) { leave('map'); return; }
+      again(n);
+    });
+    if (res !== undefined) fillServer(stage, res);
+  }
+
+  function fillServer(stage: number | null, res: FinishResult | null) {
+    const box = document.getElementById('srvNotes');
+    if (!box) return;
+    if (!res) { box.innerHTML = '<span class="wait">기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>'; return; }
+    if (!res.verified) { box.innerHTML = `<span class="bad">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</span>`; return; }
+    const notes: string[] = [];
+    if (res.newRecord) notes.push('<span class="tag">신기록!</span>');
+    if (stage == null) {
+      notes.push(`<span>최고 ${fmt(res.endlessBest)}m</span>`);
+      if (res.endlessRank) notes.push(`<span>${fmt(res.endlessRank)}위</span>`);
+    } else if (res.result === 'clear') {
+      notes.push(`<span>최고 ${fmt(res.best)}점</span>`);
+      if (res.lifeBack) notes.push(`<span class="life">${HEART} 목숨 +1</span>`);
+      if (res.rank) notes.push(`<span>총점 ${fmt(res.total)} · ${fmt(res.rank)}위</span>`);
+    }
+    if (res.gotCoin) notes.push('<span class="coin">🪙 시아코인 +1</span>');
+    if (res.newUnlock) notes.push(`<span class="tag pink">새 친구! ${NICK[res.newUnlock] ?? ''}</span>`);
+    if (res.title && stage === 3 && res.result === 'clear') notes.push(`<span class="tag">🏅 ${esc(res.title)}</span>`);
+    box.innerHTML = notes.join('');
+  }
+
+  /** 점수 정산: 하나씩 세어 올라간다 */
+  function tally(base: number, time: number, noMiss: number, stars: number) {
+    const steps: [string, number][] = [['t1', base], ['t2', time], ['t3', noMiss]];
+    let i = 0;
+    let sum = 0;
+    const next = () => {
+      if (i >= steps.length) {
+        $('t4').textContent = fmt(sum);
+        const st = $('eStars').querySelectorAll('.st');
+        for (let k = 0; k < stars; k++) setTimeout(() => { st[k]?.classList.add('on', 'popin'); sfx('pangPop', { rate: 1 + k * 0.15 }); }, k * 260);
+        return;
+      }
+      const [id, v] = steps[i++];
+      const el = document.getElementById(id);
+      if (!el) return;
+      const t0 = performance.now();
+      const dur = v ? 500 : 120;
+      const anim = (now: number) => {
+        const u = Math.min(1, (now - t0) / dur);
+        el.textContent = fmt(v * u);
+        $('t4').textContent = fmt(sum + v * u);
+        if (u < 1) requestAnimationFrame(anim);
+        else { sum += v; if (v) sfx('tick', { volume: 0.5 }); setTimeout(next, 120); }
+      };
+      requestAnimationFrame(anim);
+    };
+    setTimeout(next, 250);
+  }
+
+  async function refresh() {
+    try {
+      info = await api.state();
+      infoAt = Date.now();
+      fixHero();
+      renderAll();
+    } catch { /* 지난 값 그대로 */ }
+  }
+
+  function renderAll() {
+    if (screen === 'title') renderTitle();
+    else if (screen === 'map') renderMap();
+    else if (screen === 'select') renderSelect();
+  }
+
+  show('title');
+  renderTitle();
+}

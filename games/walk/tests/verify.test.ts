@@ -88,5 +88,5 @@ describe('봇 (지금 돌려 봄)', () => {
       expect(r, `씨앗 ${seed}`).not.toBeNull();
       expect(r!.state.misses).toBe(0);
     }
-  });
+  }, 300_000); // 봇 탐색 3번: 바쁜 기계에서 90초 넘게 걸린 적이 있다
 });
