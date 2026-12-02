@@ -27,11 +27,12 @@ describe('verifyRun', () => {
   it('끝난 뒤에 입력이 더 있으면 거절', () => {
     expect(why(() => v(1, b1.log + ',2a'))).toBe('after end');
   });
-  it('입력 하나를 바꾸면 결과가 달라진다 (깸이 아니거나 점수 · 틱이 다름)', () => {
+  it('입력을 바꾸면 결과가 달라진다 (깸이 아니거나 점수 · 틱이 다름)', () => {
+    // 봇은 평지에서도 뛰어 다닐 때가 있어 (빠르기 같음) 점프 하나를 빼면 같을 수 있다 → 중간부터 점프를 모두 뺀다
     const segs = b1.log.split(',');
     const i = segs.findIndex((s, k) => k > 20 && s[0] === '6');
-    segs[i] = '2' + segs[i].slice(1);
-    const r = v(1, segs.join(','));
+    const cut = segs.map((s, k) => (k >= i && s[0] === '6' ? '2' + s.slice(1) : s));
+    const r = v(1, cut.join(','));
     expect(r.result === 'clear' && r.score === b1.score && r.ticks === b1.ticks).toBe(false);
   });
   it('모양이 틀린 기록 · 상한을 넘은 기록 · 옛 규칙 · 없는 판은 거절', () => {

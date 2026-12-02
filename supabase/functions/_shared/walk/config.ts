@@ -36,7 +36,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 판 변경이면 올린다 (SQL _walk_const 의 rules 와 같이 — tests/sql.test.ts) */
-export const WALK_RULES = 1;
+export const WALK_RULES = 2;
 
 export const TICKS_PER_SEC = 60;
 /** 1 px = 256 SUB */
@@ -63,14 +63,17 @@ export const PHYS = {
   friction: 96,
   /** 반대 방향을 누를 때 감속 */
   turn: 128,
-  gravity: 144,
-  /** 점프 처음 속도 (13 px/틱). 끝까지 누르면 약 157 px 높이 · 최고 속도에서 약 277 px 거리 */
-  jumpVy: 3328,
-  /** 점프 버튼을 일찍 떼면 올라가는 속도를 이만큼으로 줄인다 (짧게 = 낮은 점프 약 57 px) */
-  jumpCut: 1792,
+  /** 점프 버튼을 누른 채 오르는 동안의 중력 (북으로 튀어 오를 때도) */
+  gravity: 128,
+  /** 버튼을 뗐거나 내려올 때의 중력 (오를 때의 2배 — 꼭대기에서 떠 있지 않고 툭 떨어진다) */
+  fallGravity: 256,
+  /** 점프 처음 속도 (8.5 px/틱). 끝까지 누르면 약 68 px 높이 (몸 1.7배) · 29틱(0.48초) · 최고 속도에서 약 174 px 거리 — 시아레이스 허들 점프 느낌 */
+  jumpVy: 2176,
+  /** 점프 버튼을 일찍 떼면 올라가는 속도를 이만큼으로 줄인다 (1틱 = 약 21 px, 3틱 = 약 35 px, 5틱 = 약 48 px) */
+  jumpCut: 1408,
   maxFall: 4096,
-  /** 북(트램펄린) 튀는 속도 (20 px/틱 → 약 345 px 높이, 최고 속도에서 약 420 px) */
-  drumVy: 5120,
+  /** 북(트램펄린) 튀는 속도 (13.5 px/틱 → 약 176 px 높이, 최고 속도에서 약 276 px · 46틱) */
+  drumVy: 3456,
   /** 덩굴을 놓을 때 위로 더하는 속도 */
   vineBoost: 512,
 } as const;
@@ -99,10 +102,11 @@ export const BELL_SAFE = 90;
 /** 장애물 · 아이템 크기 (px) */
 export const SIZES = {
   fenceW: 24,
-  fenceLow: 36,
-  fenceHigh: 100,
+  /** 낮은 울타리 = 짧은 점프 (3틱 이상 누름) · 돌담 = 높은 점프 (8틱 이상) */
+  fenceLow: 24,
+  fenceHigh: 48,
   /** 북 위에서 튀어 오른 뒤에야 넘는 담 */
-  fenceTall: 190,
+  fenceTall: 104,
   drumW: 64,
   drumH: 20,
   ballR: 16,
@@ -143,7 +147,8 @@ export const STAGE_COUNT = REGIONS * STAGES_PER_REGION;
 /** 지역 띠 = 그 지역을 깨면 열리는 캐릭터 (1지역 쥐는 처음부터 · 칭호 '첫걸음') */
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'] as const;
 /** 지역 제한시간 (초) */
-export const REGION_LIMIT = [90, 90, 90, 85, 85, 85, 80, 80, 80, 75, 70, 70] as const;
+/** 실수 없이 달린 봇 시간 = 제한시간 − 여유(TIER.marginSec): 1~4지역 37~40초, 5~8지역 40~43초, 9~12지역 42~45초 */
+export const REGION_LIMIT = [62, 63, 64, 65, 58, 59, 60, 61, 54, 55, 56, 57] as const;
 /** 난이도 묶음 1 = 1~4지역, 2 = 5~8, 3 = 9~12 */
 export const tierOf = (region: number): 1 | 2 | 3 => (region <= 4 ? 1 : region <= 8 ? 2 : 3);
 /** 묶음별 (PRD 난이도 표) */

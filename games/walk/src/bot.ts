@@ -31,7 +31,7 @@ export interface BotResult {
   state: WalkState;
 }
 
-const HOLDS = [1, 3, 6, 10, 16, 26];
+const HOLDS = [1, 3, 5, 8, 12, 20];
 
 /** 앞에 장애물이 가까운가 (판단을 촘촘하게) */
 function nearObstacle(w: World, xpx: number): boolean {

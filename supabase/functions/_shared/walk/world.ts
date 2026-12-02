@@ -146,7 +146,7 @@ function measureJump(vy0: number): { ticks: number; dist: number; height: number
   let n = 0;
   let top = 0;
   do {
-    vy = Math.min(vy + PHYS.gravity, PHYS.maxFall);
+    vy = Math.min(vy + (vy < 0 ? PHYS.gravity : PHYS.fallGravity), PHYS.maxFall);
     y += vy;
     n++;
     top = Math.min(top, y);
@@ -258,9 +258,9 @@ export function buildChunk(b: Builder, spec: ChunkSpec): void {
       b.run(p(0));
       return;
     case 'flag':
-      b.run(120);
+      b.run(96);
       b.w.flags.push(b.x);
-      b.run(200);
+      b.run(128);
       return;
     case 'pond': {
       b.run(p(0));
@@ -319,7 +319,7 @@ export function buildChunk(b: Builder, spec: ChunkSpec): void {
       const w = p(1);
       const x = b.gap(w);
       const len = p(2);
-      b.vine({ x: x + Math.floor(w / 2), y: G - 90 - len, len, amp: p(3), period: p(4), phase: p(5) });
+      b.vine({ x: x + Math.floor(w / 2), y: G - VINE_LOW - len, len, amp: p(3), period: p(4), phase: p(5) });
       b.obst(x, x + w, 'vine');
       return;
     }
@@ -396,7 +396,7 @@ export function buildStage(def: StageDef): World {
   w.limit = def.limit * TICKS_PER_SEC;
   const b = new Builder(w, w.startX + 160, -VIEW_W);
   for (const c of def.chunks) buildChunk(b, c);
-  b.run(240);
+  b.run(160);
   w.goal = b.x;
   b.run(VIEW_W + 240);
   b.flush();
@@ -420,6 +420,13 @@ export const CHUNK_KINDS = [
 ] as const;
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
 
+/** 연못 위를 나는 요괴의 가운데 높이 (px): 짧은 점프(약 35 px)의 머리는 밑으로 지나고, 끝까지 누른 점프(68 px)의 머리는 닿는다 */
+export const YOKAI_FLY = 100;
+/** 덩굴: 끝이 가장 낮을 때 땅에서 이만큼 위 (px) · [줄 길이, 흔들폭, 주기] · 연못 폭 (16px 칸: 쉬움 최소, 중간, 어려움 최대) */
+export const VINE_LOW = 64;
+export const VINE = [140, 100, 150] as const;
+export const VINE_W = [14, 15, 17] as const;
+
 /** 난이도 표의 장애물 사이 최소 평지 (px) = 최소 간격 × 최고 속도 */
 export const minLead = (tier: 1 | 2 | 3): number => Math.ceil((TIER[tier].minGapTicks * PHYS.maxSpeed) / SUB);
 
@@ -440,35 +447,37 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
     case 'wall':
       return ['fence', lead, SIZES.fenceHigh, SIZES.fenceW + rng.int(0, 1) * 16];
     case 'wallpond':
-      return ['wallpond', lead, SIZES.fenceHigh, rng.int(3, 6) * 16, pondWidth(rng.int(20, 32))];
+      return ['wallpond', lead, SIZES.fenceHigh, rng.int(2, 4) * 16, pondWidth(rng.int(20, 32))];
     case 'stones': {
       const n = rng.int(2, 3 + Math.floor(h / 50));
       return ['stones', lead, n, L.lead + rng.int(0, 3) * 8, pondWidth(ratio(Math.max(25, L.ratio - 35)) - 10)];
     }
     case 'yokai':
-      return ['yokai', lead, rng.int(4, 7) * 64, rng.int(26, 32), rng.int(lo(28, 18), lo(36, 24)) * 10, rng.int(0, 400)];
+      // 땅을 걷는 요괴: 높은 점프로 넘는다
+      return ['yokai', lead, rng.int(3, 5) * 64, rng.int(18, 22), rng.int(lo(22, 15), lo(28, 19)) * 10, rng.int(0, 400)];
     case 'yokaipond':
-      return ['yokaipond', lead, pondWidth(rng.int(34, 46)), 124, rng.int(lo(26, 18), lo(32, 22)) * 10, rng.int(0, 400)];
+      // 연못 위를 나는 요괴 (높이 YOKAI_FLY): 낮게 멀리 뛰어 밑으로 (높게 뛰면 머리가 닿는다)
+      return ['yokaipond', lead, pondWidth(rng.int(34, 46)), YOKAI_FLY, rng.int(lo(22, 15), lo(26, 18)) * 10, rng.int(0, 400)];
     case 'drum':
       return ['drum', Math.max(lead, 320), pondWidth(rng.int(lo(100, 108), lo(104, 116)))];
     case 'drumwall':
       return ['drumwall', Math.max(lead, 240), SIZES.fenceTall];
     case 'vine':
-      // 폭 400~464: 점프로는 못 건너고 (최대 276) 덩굴로는 건넌다 (봇: 480 부터 못 건넘)
-      return ['vine', lead, rng.int(lo(25, 27), lo(27, 29)) * 16, 200, 150, 180, rng.int(0, 179)];
+      // 폭 VINE_W: 점프로는 못 건너고 (최대 JUMP_DIST) 덩굴로는 건넌다
+      return ['vine', lead, rng.int(lo(VINE_W[0], VINE_W[1]), lo(VINE_W[1], VINE_W[2])) * 16, VINE[0], VINE[1], VINE[2], rng.int(0, VINE[2] - 1)];
     case 'logs':
-      return ['logs', lead, rng.int(8, 12) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 704), lo(640, 896))];
+      return ['logs', lead, rng.int(6, 9) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 704), lo(640, 896))];
     case 'movers':
-      return ['movers', lead, rng.int(lo(26, 30), lo(30, 34)) * 16, rng.int(lo(8, 6), lo(9, 7)) * 16, rng.int(lo(24, 18), lo(28, 22)) * 10, rng.int(0, 279)];
+      return ['movers', lead, rng.int(lo(20, 23), lo(23, 26)) * 16, rng.int(lo(8, 6), lo(9, 7)) * 16, rng.int(lo(19, 14), lo(22, 17)) * 10, rng.int(0, 219)];
     case 'lift': {
       const half = Math.floor((JUMP_DIST * ratio(Math.max(40, L.ratio - 25))) / 100);
       const pw = 96;
-      return ['lift', lead, 2 * half + pw, pw, rng.int(4, 8) * 16, rng.int(lo(14, 10), lo(18, 12)) * 10, rng.int(0, 179)];
+      return ['lift', lead, 2 * half + pw, pw, rng.int(2, 4) * 16, rng.int(lo(12, 9), lo(15, 11)) * 10, rng.int(0, 149)];
     }
     case 'moveryokai':
-      return ['moveryokai', lead, rng.int(lo(26, 29), lo(29, 32)) * 16, rng.int(7, 9) * 16, rng.int(lo(24, 19), lo(28, 23)) * 10, rng.int(0, 279), 124, rng.int(26, 32) * 10, rng.int(0, 400)];
+      return ['moveryokai', lead, rng.int(lo(20, 22), lo(22, 25)) * 16, rng.int(7, 9) * 16, rng.int(lo(19, 15), lo(22, 18)) * 10, rng.int(0, 219), YOKAI_FLY, rng.int(22, 27) * 10, rng.int(0, 400)];
     case 'balls':
-      return ['balls', lead, rng.int(8, 12) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 640), lo(576, 768)), rng.int(5, 8) * 16, rng.int(36, 52)];
+      return ['balls', lead, rng.int(6, 9) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 640), lo(576, 768)), rng.int(5, 8) * 8, rng.int(26, 38)];
   }
 }
 
