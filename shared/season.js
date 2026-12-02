@@ -73,8 +73,12 @@ export function currentTheme(now = Date.now()) {
   return { id: season, name: s.name, emoji: s.emoji, fx: s.fx, season, special: false };
 }
 
-/** 지금 내리는 것 (눈 · 벚꽃잎 · 비눗방울 · 단풍잎) */
-export function seasonFx(now = Date.now()) { return currentTheme(now).fx; }
+let fxCache = { at: -Infinity, fx: /** @type {SeasonFx} */ ('snow') };
+/** 지금 내리는 것 (눈 · 벚꽃잎 · 비눗방울 · 단풍잎). 매 프레임 불려도 되게 1분에 한 번만 다시 센다 */
+export function seasonFx(now = Date.now()) {
+  if (Math.abs(now - fxCache.at) > 60e3) fxCache = { at: now, fx: currentTheme(now).fx };
+  return fxCache.fx;
+}
 
 /** 지금 그 특별 테마 기간인가 */
 export function isSpecial(id, now = Date.now()) { return currentTheme(now).id === id; }
@@ -136,8 +140,20 @@ export function drawSnow(x, W, H, T, n = Math.round((W * H) / 6000), alpha = 0.8
   }
 }
 
+/** 산타 모자 (정령 그림 좌표: 몸 반지름 약 22, 위가 −). 시아팡팡 크리스마스 테마와 같은 모자 */
+export function santaHat(x) {
+  x.save();
+  x.rotate(0.22); x.translate(1, 2); x.scale(0.85, 0.85);
+  x.fillStyle = '#e0303a'; x.strokeStyle = '#7a1010'; x.lineWidth = 1.4;
+  x.beginPath(); x.moveTo(-13, -15); x.quadraticCurveTo(-4, -36, 14, -34); x.quadraticCurveTo(6, -27, 11, -15); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.moveTo(-12, -18); x.arcTo(13, -18, 13, -11.5, 3.2); x.arcTo(13, -11.5, -15, -11.5, 3.2); x.arcTo(-15, -11.5, -15, -18, 3.2); x.arcTo(-15, -18, 13, -18, 3.2); x.closePath(); x.fill();
+  x.beginPath(); x.arc(14.5, -34, 4, 0, PI2); x.fill();
+  x.restore();
+}
+
 /**
- * 캔버스(게임 판 위)에 지금 계절의 것을 옅게 (W×H 안, T 초). n 은 눈 기준 개수 — 다른 것은 COUNT 비율만큼 줄인다.
+ * 캔버스(게임 판 위)에 지금 계절의 것을 옅고 작게 (판 조각과 헷갈리지 않게) (W×H 안, T 초). n 은 눈 기준 개수 — 다른 것은 COUNT 비율만큼 줄인다.
  * 겨울 · 크리스마스는 drawSnow 와 같다.
  */
 export function drawSeason(x, W, H, T, n = Math.round((W * H) / 6000), alpha = 0.8) {
@@ -149,7 +165,7 @@ export function drawSeason(x, W, H, T, n = Math.round((W * H) / 6000), alpha = 0
     const sx = (((i * 73.1) % W) + Math.sin(T * 0.8 + i) * 8 + W) % W;
     const run = (i * 41.7 + T * 12 * (0.6 + (i % 5) * 0.15)) % (H + 20);
     const sy = fx === 'bubble' ? H + 10 - run : run - 10;
-    piece(x, fx, sx, sy, 1.6 + (i % 3) * 0.6, T * (0.6 + (i % 4) * 0.2) + i, i);
+    piece(x, fx, sx, sy, 1 + (i % 3) * 0.4, T * (0.6 + (i % 4) * 0.2) + i, i);
   }
   x.restore();
 }
