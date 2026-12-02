@@ -9,7 +9,7 @@ import {
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { faceUrl, fullUrl, preloadWar } from '../assets.ts';
+import { faceUrl, fullUrl, mountArt, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
@@ -112,6 +112,7 @@ export function startApp(opts: AppOpts) {
   void refreshCat().then(() => { if (screen === 'side') renderSide(); });
 
   // ---------- 처음 ----------
+  mountArt();
   function renderTitle() {
     $('tCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;
     $('tStars').innerHTML = `<span class="stars" style="font-size:16px;letter-spacing:1px">${starHtml(info.stars)}</span>`;
@@ -495,7 +496,7 @@ export function startApp(opts: AppOpts) {
       // AI 차례가 지나갔다: 부대가 움직이는 걸 잠깐 보여 준다
       busy = true;
       if (mapView) mapView.locked = true;
-      mapBanner(`${SIDE_NAME[g.enemy]} 차례…`, 900);
+      mapBanner(`${SIDE_NAME[g.enemy]} 차례…`, 1800);
       sfx('turn', { volume: 0.5 });
       renderMapHud();
       setTimeout(() => {
@@ -503,7 +504,7 @@ export function startApp(opts: AppOpts) {
         busy = false;
         if (mapView) mapView.locked = false;
         next(myTurn);
-      }, 1100);
+      }, 2000);
       return;
     }
     next(myTurn);
@@ -533,7 +534,7 @@ export function startApp(opts: AppOpts) {
     }
     if (w.k === 'raid') {
       const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b>을 지나가요.</p>
-        <p class="hint">습격하면 객차 지붕을 넘어 기관차까지 가야 해요 (40초). 실패해도 잃는 건 없어요.</p>
+        <p class="hint">습격하면 달리는 열차 사다리에 뛰어올라 지붕을 넘어 기관차까지 가야 해요 (50초). 실패해도 잃는 건 없어요.</p>
         <div class="popbtns"><button class="btn" id="rdNo">보내 주기</button><button class="btn primary" id="rdGo">습격!</button></div>`);
       onBtn(pop, 'rdNo', () => { closePop(); doAct(['r', 0]); });
       onBtn(pop, 'rdGo', () => { closePop(); doAct(['r', 1]); });
@@ -680,7 +681,7 @@ export function startApp(opts: AppOpts) {
 
   // 테스트 모드: 자동 점검 스크립트가 판 상태를 읽을 수 있게 (로그인 판에는 없음)
   if (opts.local) (window as unknown as Record<string, unknown>).__war = {
-    game: () => game, map: () => mapView, duel: () => pvp.game(), battle: () => battle,
+    game: () => game, map: () => mapView, duel: () => pvp.game(), battle: () => battle, action: () => action,
     reach: (id: number) => { const a = game?.g.s.armies.find(x => x.id === id); return a && game ? reachable(game.g.s, a).map(x => x[0]) : []; },
   };
   renderTitle();

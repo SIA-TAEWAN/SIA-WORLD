@@ -8,7 +8,7 @@ import { FX, MODE, PROJ, ZONE, type State } from '../game/state';
 import { eachObstacle } from '../game/terrain';
 import type { Run } from '../run/run';
 import { COLOR, css } from '../theme';
-import { BOSS_DRAW, ENEMY_DRAW, ITEM_KEYS, MAP_BG, NUM_FONT, PROJ_KEYS, bossKey, enemyKey, ensureArt, obstacleKey, preloadArt, tileKey, zKey } from './art';
+import { BOSS_DRAW, ENEMY_DRAW, ITEM_KEYS, MAP_BG, NUM_FONT, PROJ_KEYS, SIDE_CELL, SIDE_FEET, SIDE_FRAMES, bossKey, enemyKey, ensureArt, obstacleKey, preloadArt, sideKey, sideStand, tileKey, zKey } from './art';
 
 export interface SceneData {
   run: Run;
@@ -25,6 +25,12 @@ type Img = Phaser.GameObjects.Image;
 /** 캐릭터 그림 높이 (판정 원 지름 32보다 넉넉하게) */
 const CHAR_H = 92;
 const CHAR_MAX_W = 96;
+/** 옆모습 시트로 그릴 때 서 있는 키 (옆모습은 전신 그림보다 폭이 좁아서, 전신 그림 92 보다 조금 크게 해야 비슷해 보인다) */
+const SIDE_CHAR_H = 94;
+/** 달리기 칸 하나를 넘기는 이동 거리 (px) — 기본 속도 190 이면 초당 약 11칸 */
+const SIDE_STEP = 17;
+/** 맞았을 때 맞기 칸을 보여 주는 시간 (초, 무적 0.6초 가운데 앞부분) */
+const HURT_SEC = 0.3;
 /** 그림 깊이 */
 const D = { ground: 0, water: 0.5, zone: 1, aura: 2, item: 3, wall: 3.5, edge: 3.8, enemy: 4, boss: 5, ring: 6, fog: 7, player: 8, proj: 9, fx: 10, bar: 11, num: 12 };
 /** 황천길 안개: 흘러가는 두 겹(속도 · 방향 · 짙기)과 화면 가장자리의 짙은 안개 */
@@ -92,6 +98,11 @@ export class GameScene extends Phaser.Scene {
   private hpFill!: Phaser.GameObjects.Rectangle;
   private charBase = 1;
   private stride = 0;
+  /** 옆모습 동작 시트로 그리나 (못 읽었으면 false: 전신 그림 한 장을 통통·기울여 움직인다) */
+  private sideSheet = false;
+  /** 맞기 칸을 보여 줄 남은 시간(초) · 바로 앞 그림의 체력 (줄었으면 맞은 것) */
+  private hurtT = 0;
+  private lastHp = 0;
   private enemies!: SpritePool;
   private projs!: SpritePool;
   private zones!: SpritePool;
@@ -280,11 +291,21 @@ export class GameScene extends Phaser.Scene {
     // 내 캐릭터: 발밑 원 + 흰 테두리(같은 그림을 흰색으로 네 방향에 겹침) + 그림. 적이 많아도 잘 보이게 가장 위에 그린다
     this.shadow = this.add.image(0, 0, 'shadow').setAlpha(0.25).setDepth(D.ring);
     this.ring = this.add.image(0, 0, 'pring').setDepth(D.ring).setScale((PLAYER.r * 2 + 20) / 128);
-    const key = zKey(s.char.id);
-    const src = this.textures.get(key).getSourceImage();
-    this.charBase = Math.min(CHAR_H / src.height, CHAR_MAX_W / src.width);
-    for (let i = 0; i < 4; i++) this.outline.push(this.add.image(0, 0, key).setOrigin(0.5, 0.9).setDepth(D.player).setTintFill(COLOR.white));
-    this.player = this.add.image(0, 0, key).setOrigin(0.5, 0.9).setDepth(D.player + 1);
+    // 옆모습 동작 시트가 있으면 그것으로 (칸 0 서기 · 1~4 달리기 · 7 맞기), 없으면 전신 그림 한 장
+    const side = sideKey(s.char.id);
+    this.sideSheet = this.textures.exists(side) && this.textures.get(side).has(String(SIDE_FRAMES.hurt));
+    const key = this.sideSheet ? side : zKey(s.char.id);
+    const frame = this.sideSheet ? SIDE_FRAMES.idle : undefined;
+    const oy = this.sideSheet ? SIDE_FEET / SIDE_CELL : 0.9;
+    if (this.sideSheet) this.charBase = SIDE_CHAR_H / sideStand(s.char.id);
+    else {
+      const src = this.textures.get(key).getSourceImage();
+      this.charBase = Math.min(CHAR_H / src.height, CHAR_MAX_W / src.width);
+    }
+    for (let i = 0; i < 4; i++) this.outline.push(this.add.image(0, 0, key, frame).setOrigin(0.5, oy).setDepth(D.player).setTintFill(COLOR.white));
+    this.player = this.add.image(0, 0, key, frame).setOrigin(0.5, oy).setDepth(D.player + 1);
+    this.hurtT = 0;
+    this.lastHp = s.player.hp;
     this.glow = this.add.image(0, 0, 'ring').setDepth(D.fx).setVisible(false);
     // 캐릭터 아래 작은 체력 바
     this.hpBack = this.add.rectangle(0, 0, 60, 11, COLOR.outline).setDepth(D.bar);
@@ -439,18 +460,42 @@ export class GameScene extends Phaser.Scene {
 
   private drawPlayer(s: State, dt: number) {
     const p = s.player;
-    if (p.moving) this.stride += dt * 13;
-    const bob = p.moving ? Math.abs(Math.sin(this.stride)) * 6 : 0;
-    const tilt = p.moving ? Math.sin(this.stride) * 0.09 : 0;
-    const breathe = p.moving ? 0 : Math.sin(this.time.now / 320) * 0.025;
-    const sx = this.charBase * (1 - breathe);
-    const sy = this.charBase * (1 + breathe);
-    const y = p.y + 26 - bob;
-    // 십이지 그림은 모두 오른쪽을 본다: 왼쪽으로 갈 때는 뒤집는다
-    const flip = p.fx < -0.05 ? true : p.fx > 0.05 ? false : this.player.flipX;
     // 무적 중에는 깜빡인다
     const alpha = p.inv > 0 && Math.floor(p.inv / 4) % 2 === 0 ? 0.45 : 1;
+    // 그림은 모두 오른쪽을 본다: 왼쪽으로 갈 때는 뒤집는다 (위아래로만 갈 때는 마지막 가로 방향 그대로)
+    const flip = p.fx < -0.05 ? true : p.fx > 0.05 ? false : this.player.flipX;
+    let bob = 0;
+    let tilt = 0;
+    let sx: number;
+    let sy: number;
+    let y: number;
+    let frame = -1;
+    if (this.sideSheet) {
+      // 체력이 줄었으면 맞은 것 (고양이의 몸놀림 피하기는 체력이 그대로라 맞기 칸을 보이지 않는다)
+      if (p.hp < this.lastHp) this.hurtT = HURT_SEC;
+      this.lastHp = p.hp;
+      this.hurtT = Math.max(0, this.hurtT - dt);
+      const down = s.phase === 'over' || p.hp <= 0;
+      if (p.moving && !down) this.stride += (dt * s.stats.speed * (p.slow > 0 ? 0.5 : 1)) / SIDE_STEP;
+      // 서 있을 때만 숨 쉬듯 조금 (달리기는 칸 그림이 움직인다)
+      const breathe = p.moving || down ? 0 : Math.sin(this.time.now / 320) * 0.02;
+      sx = this.charBase * (1 - breathe);
+      sy = this.charBase * (1 + breathe);
+      // 쓰러지면 맞기 칸을 뒤로 살짝 기울인다 (보는 방향의 반대쪽)
+      if (down) tilt = flip ? 0.35 : -0.35;
+      frame = down || this.hurtT > 0 ? SIDE_FRAMES.hurt : p.moving ? SIDE_FRAMES.run[Math.floor(this.stride) % SIDE_FRAMES.run.length] : SIDE_FRAMES.idle;
+      y = p.y + 30;
+    } else {
+      if (p.moving) this.stride += dt * 13;
+      bob = p.moving ? Math.abs(Math.sin(this.stride)) * 6 : 0;
+      tilt = p.moving ? Math.sin(this.stride) * 0.09 : 0;
+      const breathe = p.moving ? 0 : Math.sin(this.time.now / 320) * 0.025;
+      sx = this.charBase * (1 - breathe);
+      sy = this.charBase * (1 + breathe);
+      y = p.y + 26 - bob;
+    }
     this.player.setPosition(p.x, y).setScale(sx, sy).setRotation(tilt).setFlipX(flip).setAlpha(alpha);
+    if (frame >= 0) this.player.setFrame(frame);
     // 느려졌을 때는 푸르스름하게
     if (p.slow > 0) this.player.setTint(COLOR.skyMid);
     else if (this.player.isTinted) this.player.clearTint();
@@ -462,6 +507,7 @@ export class GameScene extends Phaser.Scene {
         .setRotation(tilt)
         .setFlipX(flip)
         .setAlpha(alpha);
+      if (frame >= 0) this.outline[i].setFrame(frame);
     }
     // 발밑 원은 숨 쉬듯 조금 커졌다 작아진다 (적 사이에서도 내 자리가 눈에 띄게)
     this.ring.setPosition(p.x, p.y + 14).setScale(((PLAYER.r * 2 + 26) / 128) * (1 + Math.sin(this.time.now / 260) * 0.06));

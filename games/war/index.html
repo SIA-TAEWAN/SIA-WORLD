@@ -23,6 +23,7 @@
     <div id="boot" class="boot">불러오는 중…</div>
     <div id="main" class="hidden">
       <section id="title" class="screen">
+        <div class="titlebg" data-art="title" aria-hidden="true"></div>
         <div class="topbar">
           <a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span>
           <span class="pill" id="tStars" title="이긴 난이도"></span><span class="pill" id="tCoins" title="시아코인"></span>
@@ -133,12 +134,12 @@
           <div class="force s-foe" id="bFoe"></div>
           <button class="iconbtn" id="bPause" type="button" aria-label="멈춤">⏸</button>
         </div>
-        <button class="btn retreat" id="bRetreat" type="button">🏳️ 후퇴</button>
-        <button class="autobtn on" id="bAuto" type="button" aria-pressed="true">🤖 자동 <b>켜짐</b></button>
+        <button class="btn retreat" id="bRetreat" type="button"><span class="ico" data-art="icon-retreat" data-emo="🏳️"></span> 후퇴</button>
+        <button class="autobtn on" id="bAuto" type="button" aria-pressed="true"><span class="ico" data-art="icon-auto" data-emo="🤖"></span> 자동 <b>켜짐</b></button>
         <div class="units">
-          <button class="ubtn" id="bInf" type="button">🔫<span>보병</span><b id="bInfN">0</b></button>
-          <button class="ubtn" id="bCav" type="button">🐎<span>기병</span><b id="bCavN">0</b></button>
-          <button class="ubtn" id="bArt" type="button">💣<span>포병</span><b id="bArtN">0</b></button>
+          <button class="ubtn" id="bInf" type="button"><i class="ico" data-art="icon-inf" data-emo="🔫"></i><span>보병</span><b id="bInfN">0</b></button>
+          <button class="ubtn" id="bCav" type="button"><i class="ico" data-art="icon-cav" data-emo="🐎"></i><span>기병</span><b id="bCavN">0</b></button>
+          <button class="ubtn" id="bArt" type="button"><i class="ico" data-art="icon-art" data-emo="💣"></i><span>포병</span><b id="bArtN">0</b></button>
         </div>
         <div class="acts" id="bActs" data-sel="0">
           <button class="cbtn only-inf" id="bBack" type="button">◀ 뒤로</button>

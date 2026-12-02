@@ -10,7 +10,7 @@ import {
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
 import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
-import { worldGameOpen, worldHome, zodiacFace, zodiacFull } from '../net/world';
+import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '../net/world';
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
 import { VillageScene, type SceneData, type SceneHooks } from '../scenes/VillageScene';
 import { texKey } from '../scenes/art';
@@ -287,10 +287,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       if (!old) {
         toast(`${d.nick}${josa(d.nick, '이', '가')} 이사 왔어요! 🎉`, 3000);
         sfx('villWelcome');
+        if (!visiting) scene?.cheer(r.id);
       } else if (affLevel(r.affinity) > affLevel(old.affinity)) {
         const lv = affLevel(r.affinity);
         toast(lv >= 5 && r.gifted && !old.gifted ? `${d.nick}${josa(d.nick, '과', '와')} 단짝이 됐어요! 선물이 보관함에 들어왔어요 🎁` : `${d.nick}${josa(d.nick, '과', '와')} 더 친해졌어요 (♥${lv})`, 3200);
         sfx('win');
+        if (!visiting) scene?.cheer(r.id);
       }
     }
     const fresh = next.monuments.filter((m) => !prev.monuments.includes(m));
@@ -653,6 +655,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         visiting = r.visit;
         viewState = toViewState(r.visit);
         paintVisit();
+        // 칭찬받은 마을의 주민이 다 같이 폴짝
+        scene?.cheer();
       }
     }).finally(() => paintVisit());
   });
@@ -1431,6 +1435,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         if (q?.resident) {
           toast(`${RESIDENT[q.resident].nick}: 고마워요! 엽전 ${num(q.coin)}닢 · 경험치 ${num(q.exp)}`, 2600);
           scene?.say(q.resident, '고마워요! ♥');
+          scene?.cheer(q.resident);
         }
         apply(r.state);
       });
@@ -1727,7 +1732,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-    const data: SceneData = { hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull };
+    const data: SceneData = { hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide };
     game.scene.add('village', VillageScene, true, data);
     game.events.once('poststep', () => {
       scene = game!.scene.getScene('village') as VillageScene;

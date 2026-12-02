@@ -4,6 +4,7 @@
  */
 import { ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, reachable, total, type Army, type MapState, type Side } from '../rules.ts';
 import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
+import { ART, faceUrl, img, propUrl, tinted } from '../assets.ts';
 
 export interface MapHooks {
   /** 고른 부대가 바뀜 (null = 없음) */
@@ -19,6 +20,9 @@ const R = 36;
 const TOKEN = 28;
 const LAND_R = 125;
 const SOFT: Record<number, [number, number, number]> = { 0: [169, 204, 255], 1: [255, 184, 198], [-1]: [243, 230, 196] };
+/** 지도 그림 위에 얹는 진영 색 (r, g, b) · 가장 진한 불투명도 (0~255) */
+const TINT: Record<number, [number, number, number]> = { 0: [40, 110, 255], 1: [255, 50, 90] };
+const TINT_A = 96;
 
 export class MapView {
   /** 지역 r 에 있는 부대 말 자리 (테스트용) */
@@ -164,10 +168,71 @@ export class MapView {
 
   // ---------------------------------------------------------------- 땅 (지역 나누기)
 
+  /** 지도 바탕 그림 (SpriteCook map.webp, 코드 지도와 같은 땅 모양으로 그린 것). 없으면 null → 예전 코드 땅 */
+  private pic: HTMLImageElement | null = null;
+  /** 그림의 바다 색 (960 밖 양옆을 채운다) */
+  private sea = '#4FAEFF';
+
+  /**
+   * 그림 위에 얹는 진영 색 막: 가까운 지역의 주인 색을 반투명으로 (바다 · 강처럼 파란 곳은 비움).
+   * 그림의 지역 경계와 계산한 경계가 몇 px 다를 수 있어, 경계 쪽으로 갈수록 옅어지게 해서 어긋남이 안 보이게 한다. 중립은 그림 그대로.
+   */
+  private buildTint(pic: HTMLImageElement): void {
+    const sw = 480;
+    const sh = 270;
+    const c = this.land ?? document.createElement('canvas');
+    c.width = sw;
+    c.height = sh;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(pic, 0, 0, sw, sh);
+    let src: ImageData;
+    try {
+      src = x.getImageData(0, 0, sw, sh);
+    } catch {
+      // 그림 픽셀을 못 읽으면 (다른 출처) 색 막 없이 그림만
+      x.clearRect(0, 0, sw, sh);
+      this.land = c;
+      return;
+    }
+    const e = src.data;
+    this.sea = `rgb(${e[(135 * sw + 2) * 4]},${e[(135 * sw + 2) * 4 + 1]},${e[(135 * sw + 2) * 4 + 2]})`;
+    const im = x.createImageData(sw, sh);
+    for (let py = 0; py < sh; py++) {
+      for (let px = 0; px < sw; px++) {
+        const o = (py * sw + px) * 4;
+        // 바다 · 강 (파랑이 뚜렷한 곳)은 물들이지 않는다
+        if (e[o + 2] > e[o] + 50 && e[o + 2] > 150) continue;
+        const wx = px * 2 + 1;
+        const wy = py * 2 + 1;
+        let bi = -1;
+        let b1 = 1e9;
+        let b2 = 1e9;
+        for (const r of REGIONS) {
+          const d = (r.cx - wx) ** 2 + (r.cy - wy) ** 2;
+          if (d < b1) { b2 = b1; b1 = d; bi = r.id; } else if (d < b2) b2 = d;
+        }
+        const own = this.s.owner[bi];
+        if (own < 0) continue;
+        // 경계에서 0, 안쪽 26px 부터 다 진하게
+        const edge = Math.min(1, (Math.sqrt(b2) - Math.sqrt(b1)) / 26);
+        const t = TINT[own];
+        im.data[o] = t[0];
+        im.data[o + 1] = t[1];
+        im.data[o + 2] = t[2];
+        im.data[o + 3] = Math.round(TINT_A * (0.35 + 0.65 * edge));
+      }
+    }
+    x.putImageData(im, 0, 0);
+    this.land = c;
+  }
+
   private buildLand(): void {
-    const key = this.s.owner.join(',');
+    const pic = img(propUrl('map'));
+    const key = (pic ? 'p' : 'c') + this.s.owner.join(',');
     if (key === this.landKey && this.land) return;
     this.landKey = key;
+    this.pic = pic;
+    if (pic) return this.buildTint(pic);
     const sw = 480;
     const sh = 270;
     const c = this.land ?? document.createElement('canvas');
@@ -232,15 +297,28 @@ export class MapView {
     this.time += dt;
     const ctx = this.ctx;
     const s = this.s;
-    beginFrame(ctx, this.view, '#4FAEFF');
     this.buildLand();
+    beginFrame(ctx, this.view, this.pic ? this.sea : '#4FAEFF');
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.land!, 0, 0, W, H);
-    // 지형 무늬
-    for (const r of REGIONS) this.terrain(r.terrain, r.cx, r.cy);
+    if (this.pic) {
+      // 그림 지도 (숲 · 산 · 강 · 들이 그려져 있다) + 진영 색 막
+      ctx.drawImage(this.pic, 0, 0, W, H);
+      // 색 막은 'color' 로 섞는다: 그림의 밝기(나무 · 산 무늬)는 그대로, 색만 진영 색 쪽으로
+      ctx.globalCompositeOperation = 'color';
+      ctx.drawImage(this.land!, 0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+      // 그 위에 옅은 색 한 겹 (붉은 쪽 숲이 갈색으로 죽지 않게)
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(this.land!, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.drawImage(this.land!, 0, 0, W, H);
+      // 지형 무늬
+      for (const r of REGIONS) this.terrain(r.terrain, r.cx, r.cy);
+    }
     // 길
     ctx.setLineDash([7, 7]);
-    ctx.strokeStyle = 'rgba(138,90,51,.75)';
+    ctx.strokeStyle = this.pic ? 'rgba(255,248,232,.9)' : 'rgba(138,90,51,.75)';
     ctx.lineWidth = 4;
     for (const r of REGIONS) {
       for (const n of ADJ[r.id]) {
@@ -321,7 +399,8 @@ export class MapView {
       ctx.fillText('🚂', r.cx + 34, r.cy + 26);
     }
     // 부대 말
-    const k = Math.min(1, dt * 6);
+    // 지도 말은 천천히 미끄러진다 (약 1.5초에 도착, 사용자 12-02 "지도 이동 천천히")
+    const k = Math.min(1, dt * 2.2);
     const seen = new Set<number>();
     for (const a of s.armies) {
       seen.add(a.id);
@@ -416,26 +495,61 @@ export class MapView {
       ctx.arc(q.x, q.y, TOKEN + 9 + Math.sin(this.time * 6) * 2, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = TEAM[a.side];
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(q.x, q.y, TOKEN, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(q.x, q.y, TOKEN - 3, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = '#FFF8E8';
-    ctx.fillRect(q.x - TOKEN, q.y - TOKEN, TOKEN * 2, TOKEN * 2);
-    drawHero(ctx, this.armyZodiac(a), q.x, q.y + TOKEN * 1.7, TOKEN * 3.2, 0, 0, a.side === 1);
-    ctx.restore();
-    ctx.strokeStyle = TEAM[a.side];
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(q.x, q.y, TOKEN - 2, 0, Math.PI * 2);
-    ctx.stroke();
+    const base = tinted('token', TEAM[a.side]);
+    const face = img(faceUrl(this.armyZodiac(a)));
+    if (base) {
+      // SpriteCook 말 받침 (흰 메달 → 진영 색) + 기존 얼굴 그림 (공용 얼굴, 아직이면 열두길 앞모습)
+      const T = ART.token;
+      const sc = (TOKEN + 4) / T.outer;
+      const ir = T.inner * sc - 1;
+      ctx.fillStyle = 'rgba(42,26,16,.28)';
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y + (T.h - T.c[1]) * sc - 2, TOKEN * 0.9, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(base, q.x - T.c[0] * sc, q.y - T.c[1] * sc, T.w * sc, T.h * sc);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, ir, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = '#FFF8E8';
+      ctx.fillRect(q.x - ir, q.y - ir, ir * 2, ir * 2);
+      if (face) {
+        // 홍군은 예전처럼 왼쪽(청군 쪽)을 보게 뒤집는다
+        if (a.side === 1) {
+          ctx.translate(q.x * 2, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(face, q.x - ir * 1.12, q.y - ir * 1.06, ir * 2.24, ir * 2.24);
+      }
+      else drawHero(ctx, this.armyZodiac(a), q.x, q.y + ir * 1.9, ir * 3.6, 0, 0, a.side === 1);
+      ctx.restore();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, ir, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = TEAM[a.side];
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, TOKEN, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, TOKEN - 3, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = '#FFF8E8';
+      ctx.fillRect(q.x - TOKEN, q.y - TOKEN, TOKEN * 2, TOKEN * 2);
+      drawHero(ctx, this.armyZodiac(a), q.x, q.y + TOKEN * 1.7, TOKEN * 3.2, 0, 0, a.side === 1);
+      ctx.restore();
+      ctx.strokeStyle = TEAM[a.side];
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, TOKEN - 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // 병력 수
     const n = total(a);
     ctx.fillStyle = mine ? '#FFD34D' : '#FFF8E8';

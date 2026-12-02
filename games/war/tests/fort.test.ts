@@ -24,8 +24,10 @@ function run(c: BattleConfig) {
 }
 
 describe('요새 · 수도 방어 (규칙 2)', () => {
-  it('규칙 판본은 3 (요새 방어는 2부터, 3 = 포 장전 6초)', () => {
-    expect(WAR_RULES).toBe(3);
+  it('규칙 판본은 4 (요새 방어는 2부터, 3 = 포 장전 6초, 4 = 전투 천천히 · 열차 올라타기)', () => {
+    expect(WAR_RULES).toBe(4);
+    expect(BTL.inf.speed).toBe(8);
+    expect(BTL.inf.reload).toBe(150);
     expect(BTL.art.reload).toBe(360);
     expect(BTL.fortBlock).toBe(23);
   });
@@ -35,7 +37,7 @@ describe('요새 · 수도 방어 (규칙 2)', () => {
     let attWinFort = 0;
     let defLeftNo = 0;
     let defLeftFort = 0;
-    const N = 30;
+    const N = 60; // 규칙 4 (시작 간격 넓힘): 30판으로는 남은 수 차이가 우연에 묻힐 때가 있다
     for (let seed = 1; seed <= N; seed++) {
       const terrain: Terrain = (['field', 'mountain', 'river'] as const)[seed % 3];
       const base: BattleConfig = { seed, terrain, forces: [BIG, BASE], defender: 1 };

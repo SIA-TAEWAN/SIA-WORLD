@@ -167,5 +167,164 @@
    136,
    151
   ]
+ },
+ "pack2": {
+  "_note": "2차 (2026-12-02). 기준점은 README.md '2차' · games/war/src/assets.ts ART",
+  "map": "map.webp",
+  "title": "title.webp",
+  "token": "token.png",
+  "stand": "stand.png (안 씀)",
+  "weapons": {
+   "musket": "musket.png",
+   "sabre": "sabre.png",
+   "saddle": "saddle.png",
+   "flag": "flag.png"
+  },
+  "fort": {
+   "loophole": "loophole.png",
+   "floor": "floor.png",
+   "floorSingle": "floor-single.png"
+  },
+  "fx": {
+   "boom": "boom.png",
+   "boomFrames": [
+    "boom1.png",
+    "boom2.png",
+    "boom3.png",
+    "boom4.png"
+   ],
+   "dust": "dust.png",
+   "flash": "flash.png",
+   "slash": "slash.png",
+   "shield": "shield.png",
+   "tracer": "tracer.png",
+   "rocks": "rocks.png (안 씀)"
+  },
+  "icons": {
+   "inf": "icon-inf.png",
+   "cav": "icon-cav.png",
+   "art": "icon-art.png",
+   "auto": "icon-auto.png",
+   "retreat": "icon-retreat.png",
+   "sabres": "icon-sabres.png (안 씀)"
+  },
+  "sizes": {
+   "musket": [
+    224,
+    88
+   ],
+   "sabre": [
+    233,
+    76
+   ],
+   "saddle": [
+    187,
+    136
+   ],
+   "flag": [
+    144,
+    182
+   ],
+   "loophole": [
+    153,
+    187
+   ],
+   "floor": [
+    218,
+    81
+   ],
+   "token": [
+    162,
+    169
+   ],
+   "stand": [
+    128,
+    82
+   ],
+   "boom1": [
+    114,
+    119
+   ],
+   "boom2": [
+    170,
+    147
+   ],
+   "boom3": [
+    185,
+    194
+   ],
+   "boom4": [
+    168,
+    166
+   ],
+   "dust": [
+    152,
+    118
+   ],
+   "flash": [
+    118,
+    90
+   ],
+   "slash": [
+    160,
+    148
+   ],
+   "shield": [
+    162,
+    163
+   ],
+   "tracer": [
+    167,
+    52
+   ],
+   "rocks": [
+    120,
+    139
+   ],
+   "icon-inf": [
+    128,
+    128
+   ],
+   "icon-cav": [
+    128,
+    128
+   ],
+   "icon-art": [
+    128,
+    128
+   ],
+   "icon-auto": [
+    128,
+    128
+   ],
+   "icon-retreat": [
+    128,
+    128
+   ],
+   "icon-sabres": [
+    128,
+    128
+   ],
+   "boom": [
+    740,
+    194
+   ],
+   "boomCell": [
+    185,
+    194
+   ],
+   "map.webp": [
+    1440,
+    810
+   ],
+   "title.webp": [
+    1280,
+    720
+   ],
+   "floor-single": [
+    242,
+    81
+   ]
+  }
  }
 }

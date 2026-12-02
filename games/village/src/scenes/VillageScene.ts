@@ -10,7 +10,8 @@ import { skyAt } from './sky';
 /**
  * 마을 화면: 격자 땅 + 건물. 서버가 준 상태를 그리기만 한다 (계산은 서버, 미리 보기는 game/rules.ts).
  *   끌기 = 이동 · 두 손가락/휠 = 확대축소 · 건물 누르기 = 관리 · 수확 방울 누르기/끌고 지나가기 = 수확 · 주민 누르기 = 한마디/부탁
- *   주민(십이지)은 공용 전신 그림 한 장을 코드로 움직인다: 마을을 걸어 다니고, 일터가 있으면 그 둘레를 맴돈다
+ *   주민(십이지 · 고양이)은 공용 옆모습 동작 시트(shared/images/side)로 그린다: 마을을 걸어 다니고, 일터가 있으면 그 둘레를 맴돌며 일한다
+ *   (시트를 못 읽으면 공용 전신 그림 한 장을 통통 걷기 · 기울이기로 움직인다)
  *   놓을 자리 고르기(짓기 · 옮기기): 칸을 누르거나 건물 그림을 끌어서 옮긴다. 확인/취소는 화면 아래 버튼(DOM)
  */
 export interface SceneHooks {
@@ -36,14 +37,24 @@ export interface SceneData {
   hooks: SceneHooks;
   /** 캔버스 픽셀 ÷ 기준 화면(가로 720) */
   unit: number;
-  /** 십이지 전신 그림의 주소 (shared/images/zodiac/full) */
+  /** 십이지 전신 그림의 주소 (shared/images/zodiac/full) — 옆모습 시트를 못 읽을 때만 */
   zodiacUrl(id: string): string;
+  /** 공용 옆모습 동작 시트의 주소 (shared/images/side) */
+  sideUrl(id: string): string;
 }
 
 /** 걸어 다니는 주민 한 명 */
 interface Walker {
   box: Phaser.GameObjects.Container;
   img: Phaser.GameObjects.Image | null;
+  /** img 가 옆모습 동작 시트다 (false = 전신 그림 한 장, 코드로 흔든다) */
+  sheet: boolean;
+  /** 일터 앞에 멈춰 섰을 때 바라볼 건물 가운데 x (일터 둘레가 아니면 null) */
+  workX: number | null;
+  /** 기쁜 폴짝이 남은 시간 (ms) */
+  joy: number;
+  /** 일하기의 흐른 시간 (ms) */
+  anim: number;
   mark: Phaser.GameObjects.Text;
   bubble: Phaser.GameObjects.Text;
   x: number;
@@ -59,6 +70,25 @@ interface Walker {
 /** 주민의 키 (장면 좌표) · 걷는 빠르기 (초당) */
 const WALK_H = 84;
 const WALK_SPEED = 44;
+
+/**
+ * 공용 옆모습 동작 시트 (art/spritecook/side/notes.json): 192px 칸 5열×2줄, 오른쪽을 본다. 칸 번호 = 줄 × 5 + 칸
+ *   0 idle · 1~4 run1~4 (run2 는 공중 자세) · 5 jumpUp · 6 jumpDown · 7 hurt · 8 attack · 9 hang
+ */
+const SIDE_CELL = 192;
+const SIDE = { idle: 0, run: [1, 4, 2, 3, 4, 2], jumpUp: 5, jumpDown: 6, attack: 8 } as const;
+/** 땅을 딛는 칸의 발끝 y (칸 안) */
+const SIDE_FEET = 186;
+/** 시트의 서 있는 키 168 → WALK_H. 닭(152)은 원래 작게 두고, 뱀(151)은 달리기 칸 폭 때문에 줄인 것이라 168 키로 키운다 (열두길 sideScale 과 같음) */
+const sideScale = (id: string) => WALK_H / (id === 'snake' ? 151 : 168);
+/** 걷기 한 칸의 시간 (ms): 초당 약 7칸. 마을은 천천히 걸으니 달리기 칸을 느리게 넘긴다 */
+const WALK_FRAME_MS = 145;
+/** 일터 앞에서 일하기 한 번 (ms) · 그중 팔을 뻗는 시간 (망치질처럼 attack ↔ idle) */
+const WORK_MS = 900;
+const WORK_HIT_MS = 280;
+/** 기쁜 폴짝 (칭찬 · 고마워요 · 이사 환영 · 친해짐) 의 길이 (ms) · 높이 (장면 좌표) */
+const JOY_MS = 700;
+const JOY_H = 16;
 
 interface View {
   box: Phaser.GameObjects.Container;
@@ -145,8 +175,13 @@ export class VillageScene extends Phaser.Scene {
   /** 구경 중 서리할 수 있는 건물 → 노린 자원 (null 이면 서리 방울 없음. 163) */
   private seoriMap: Map<string, string> | null = null;
   private zodiacUrl: (id: string) => string = () => '';
+  private sideUrl: (id: string) => string = () => '';
   private walkers = new Map<ResidentId, Walker>();
   private loading = new Set<string>();
+  /** 못 읽은 옆모습 시트 (다시 묻지 않고 전신 그림으로) */
+  private failed = new Set<string>();
+  /** 아직 마을에 나타나지 않은 주민에게 줄 폴짝 (이사 환영은 상태가 바뀐 뒤에 주민이 생긴다) */
+  private cheerSoon = new Set<ResidentId>();
   private tick = 0;
   private dueAsked = 0;
 
@@ -168,6 +203,7 @@ export class VillageScene extends Phaser.Scene {
     this.hooks = data.hooks;
     this.unit = data.unit;
     this.zodiacUrl = data.zodiacUrl;
+    this.sideUrl = data.sideUrl;
   }
 
   preload() {
@@ -275,6 +311,7 @@ export class VillageScene extends Phaser.Scene {
   switchVillage() {
     for (const w of this.walkers.values()) w.box.destroy();
     this.walkers.clear();
+    this.cheerSoon.clear();
     this.pending.clear();
   }
 
@@ -326,7 +363,8 @@ export class VillageScene extends Phaser.Scene {
           .setResolution(2)
           .setVisible(false);
         const box = this.add.container(x, y, [mark, bubble]);
-        w = { box, img: null, mark, bubble, x, y, tx: x, ty: y, rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
+        w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
+        if (this.cheerSoon.delete(r.id)) w.joy = JOY_MS;
         this.walkers.set(r.id, w);
         this.loadWalker(r.id);
       }
@@ -334,23 +372,78 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
-  /** 주민 그림을 받아 붙인다 (못 받으면 이름 없는 동그라미 대신 그림 없이 표시만 남는다) */
+  /** 옆모습 시트를 제대로 읽었나 (5×2 = 10칸. frameTotal 에는 통째 칸 __BASE 가 하나 더 있다) */
+  private sideOk(key: string) {
+    return this.textures.exists(key) && this.textures.get(key).frameTotal - 1 >= 10;
+  }
+
+  /**
+   * 주민 그림을 받아 붙인다: 공용 옆모습 동작 시트(side-<id>). 못 받으면 전신 그림 한 장(z-<id>)으로 돌아간다
+   * (그것도 못 받으면 그림 없이 표시만 남는다)
+   */
   private loadWalker(id: ResidentId) {
-    const key = `z-${id}`;
+    const side = `side-${id}`;
+    const full = `z-${id}`;
+    // 그림이 오기 전에 주민이 떠났다 다시 와도(구경 오가기) 그때의 주민에게 붙인다
     const attach = () => {
       const w = this.walkers.get(id);
-      if (!w || w.img || !this.textures.exists(key)) return;
-      const img = this.add.image(0, 0, key).setOrigin(0.5, 0.96);
-      img.setDisplaySize((WALK_H * img.width) / img.height, WALK_H);
+      if (!w || w.img) return;
+      let img: Phaser.GameObjects.Image;
+      if (this.sideOk(side)) {
+        img = this.add.image(0, 0, side, SIDE.idle).setOrigin(0.5, SIDE_FEET / SIDE_CELL).setScale(sideScale(id));
+        w.sheet = true;
+      } else if (this.textures.exists(full)) {
+        img = this.add.image(0, 0, full).setOrigin(0.5, 0.96);
+        img.setDisplaySize((WALK_H * img.width) / img.height, WALK_H);
+      } else return;
       w.img = img;
       w.box.addAt(img, 0);
     };
-    if (this.textures.exists(key)) return attach();
-    if (this.loading.has(key)) return;
-    this.loading.add(key);
-    this.load.image(key, this.zodiacUrl(id));
-    this.load.once(`filecomplete-image-${key}`, attach);
+    const loadFull = () => {
+      if (this.textures.exists(full)) return attach();
+      if (this.loading.has(full)) return;
+      this.loading.add(full);
+      this.load.once(`filecomplete-image-${full}`, () => {
+        this.loading.delete(full);
+        attach();
+      });
+      this.load.image(full, this.zodiacUrl(id));
+      this.load.start();
+    };
+    if (this.sideOk(side)) return attach();
+    if (this.failed.has(side)) return loadFull();
+    if (this.loading.has(side)) return;
+    this.loading.add(side);
+    const doneEvent = `filecomplete-spritesheet-${side}`;
+    const onError = (file: Phaser.Loader.File) => {
+      if (file.key !== side) return;
+      this.load.off('loaderror', onError);
+      this.load.off(doneEvent);
+      this.loading.delete(side);
+      this.failed.add(side);
+      loadFull();
+    };
+    this.load.on('loaderror', onError);
+    this.load.once(doneEvent, () => {
+      this.load.off('loaderror', onError);
+      this.loading.delete(side);
+      if (this.sideOk(side)) return attach();
+      this.failed.add(side);
+      loadFull();
+    });
+    this.load.spritesheet(side, this.sideUrl(id), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });
     this.load.start();
+  }
+
+  /** 기쁜 일: 주민이 폴짝 뛴다 (id 가 없으면 모두). 아직 마을에 나타나지 않은 주민은 나타날 때 뛴다 */
+  cheer(id?: ResidentId) {
+    if (!id) {
+      for (const w of this.walkers.values()) w.joy = JOY_MS;
+      return;
+    }
+    const w = this.walkers.get(id);
+    if (w) w.joy = JOY_MS;
+    else this.cheerSoon.add(id);
   }
 
   /** 주민이 한마디 한다 (2.8초) */
@@ -399,7 +492,9 @@ export class VillageScene extends Phaser.Scene {
         const d = BUILDING[at.type];
         w.tx = (at.x + d.w / 2) * CELL + (Math.random() - 0.5) * (d.w + 1.4) * CELL;
         w.ty = (at.y + d.h) * CELL + 14 + Math.random() * 50;
+        w.workX = (at.x + d.w / 2) * CELL;
       } else {
+        w.workX = null;
         w.tx = lo + Math.random() * (hi - lo);
         w.ty = lo + Math.random() * (hi - lo);
       }
@@ -410,6 +505,7 @@ export class VillageScene extends Phaser.Scene {
     // 빈 칸이 없으면 그 자리에 선다
     w.tx = w.x;
     w.ty = w.y;
+    w.workX = null;
   }
 
   private moveWalkers(dt: number) {
@@ -432,7 +528,11 @@ export class VillageScene extends Phaser.Scene {
         if (dist <= go) {
           w.x = w.tx;
           w.y = w.ty;
-          w.rest = 1200 + Math.random() * 3200;
+          // 일터 앞이면 건물 쪽을 보고 조금 더 오래 일한다
+          const work = w.workX !== null && w.sheet;
+          w.rest = work ? 2600 + Math.random() * 3400 : 1200 + Math.random() * 3200;
+          w.anim = 0;
+          if (work && w.img && Math.abs(w.workX! - w.x) > 6) w.img.setFlipX(w.workX! < w.x);
         } else {
           w.x += (dx / dist) * go;
           w.y += (dy / dist) * go;
@@ -440,11 +540,37 @@ export class VillageScene extends Phaser.Scene {
           if (w.img) w.img.setFlipX(dx < 0);
         }
       }
-      // 통통 걷기
+      if (w.img && w.sheet) {
+        this.poseWalker(w, dt);
+        continue;
+      }
+      // 전신 그림 한 장 (시트를 못 읽었을 때): 통통 걷기 · 기울이기
       const hop = w.rest > 0 ? 0 : Math.abs(Math.sin(w.step / 130)) * 7;
-      w.box.setPosition(w.x, w.y - hop).setDepth(w.y);
+      const jump = w.joy > 0 ? Math.sin(Math.PI * (1 - w.joy / JOY_MS)) * JOY_H : 0;
+      w.joy = Math.max(0, w.joy - dt);
+      w.box.setPosition(w.x, w.y - hop - jump).setDepth(w.y);
       if (w.img) w.img.setAngle(w.rest > 0 ? 0 : Math.sin(w.step / 130) * 5);
     }
+  }
+
+  /** 옆모습 시트의 칸 고르기: 걷기 = run1~4 · 쉬기 = idle · 일터 앞 = attack ↔ idle (망치질) · 기쁨 = jumpUp → jumpDown */
+  private poseWalker(w: Walker, dt: number) {
+    const img = w.img!;
+    let frame: number = SIDE.idle;
+    let lift = 0;
+    if (w.joy > 0) {
+      const t = 1 - w.joy / JOY_MS;
+      w.joy = Math.max(0, w.joy - dt);
+      lift = Math.sin(Math.PI * t) * JOY_H;
+      frame = t < 0.5 ? SIDE.jumpUp : SIDE.jumpDown;
+    } else if (w.rest <= 0) {
+      frame = SIDE.run[Math.floor(w.step / WALK_FRAME_MS) % SIDE.run.length];
+    } else if (w.workX !== null && w.sayLeft <= 0) {
+      w.anim += dt;
+      frame = w.anim % WORK_MS < WORK_HIT_MS ? SIDE.attack : SIDE.idle;
+    }
+    if (String(img.frame.name) !== String(frame)) img.setFrame(frame);
+    w.box.setPosition(w.x, w.y - lift).setDepth(w.y);
   }
 
   /** 그 점 가까이에 있는 주민. 건물 칸 위를 지나가는 주민은 뺀다 (그때는 건물이 눌린다) */

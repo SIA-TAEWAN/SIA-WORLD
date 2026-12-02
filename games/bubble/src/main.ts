@@ -333,7 +333,8 @@ function beginDuo(g: DuoStart) {
   } else {
     const gs = new GuestSession(g.room, g.run, run, g.me);
     duo.guest = gs;
-    run.override = (i) => (i === g.me ? gs.predicted() : null);
+    // 게임 흐름 (지역 클리어 · 끝)은 확정 상태에서만 — 화면은 예측 판(gs.view)을 그린다
+    run.onTick = (t) => { for (const e of t.events) onGameEvent(e, run.s); };
   }
   current = { run, sender, id: g.run, characters: [...g.chars], startRegion: g.region, quit: false, ended: false, bestBefore: info.bestDuo, duo };
   duo.offMsg = g.room.onMsg((m) => onDuoMsg(m));
@@ -359,24 +360,23 @@ function enterPlay() {
   const memo = newBotMemo();
   const memo2 = newBotMemo();
   const read = () => (LOCAL_BOT ? botInput(cur.run.s, duo?.me ?? 0, memo) : input.read());
-  // 거품 연사: 내 캐릭터가 다시 쏠 수 있는 틱을 본다 (손님은 예측한 내 캐릭터)
+  // 거품 연사: 내 캐릭터가 다시 쏠 수 있는 틱을 본다 (손님은 예측 판의 내 캐릭터)
   input.fireInfo = duo?.role === 'guest'
-    ? () => fireInfoOf(cur.run.s, duo.guest!.predictedRaw() ?? cur.run.s.players[duo.me])
+    ? () => { const v = duo.guest!.view.s; return fireInfoOf(v, v.players[duo.me]); }
     : () => fireInfoOf(cur.run.s, cur.run.s.players[duo?.me ?? 0]);
   let inputs: () => Inputs = read;
   if (duo?.role === 'host') inputs = () => [read(), duo.host!.guestInput()];
   else if (duo?.role === 'bot') inputs = () => [read(), botInput(cur.run.s, 1, memo2)];
   const begin = () => {
     const sc = play()!;
-    sc.begin(cur.run, {
+    sc.begin(duo?.role === 'guest' ? duo.guest!.view : cur.run, {
       best: duo ? info.bestDuo : info.bestSolo,
       sfx, bgm,
       input: inputs,
-      frame: duo?.role === 'guest' ? (d) => { duo.guest!.frame(d, read); duo.guest!.update(d); return true; } : undefined,
-      localEvents: duo?.role === 'guest' ? () => duo.guest!.takeLocal() : undefined,
-      view: duo?.role === 'guest' ? () => duo.guest!.predictedView() : undefined,
+      frame: duo?.role === 'guest' ? (d) => { duo.guest!.update(d); duo.guest!.frame(d, read); return true; } : undefined,
       duo: duo ? { me: duo.me, names: duo.names } : undefined,
-      event: (e, s) => onGameEvent(e, s),
+      // 손님은 예측 판을 그리므로 게임 흐름은 확정 상태 쪽(run.onTick)에서
+      event: duo?.role === 'guest' ? () => {} : (e, s) => onGameEvent(e, s),
       regionNote: (n) => {
         if (n === 1) return info.titles.includes('rat_master') ? null : "칭호 '쥐 대장'을 얻었어요!";
         const id = REGION_CHAR[n - 1];
