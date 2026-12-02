@@ -10,13 +10,13 @@
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
  */
 import {
-  DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
+  DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type MapEvent, type Side,
 } from '../rules.ts';
 import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
-import { WarLobby, WarRoom, newRoomCode, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
+import { WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
@@ -146,12 +146,25 @@ export function createPvp(ctx: PvpCtx) {
   });
 
   // ---------------------------------------------------------------- 대기실
+  /** 이 방에서 새로고침 안내 창을 이미 띄웠다 */
+  let reloadAsked = false;
+  /** 규칙 판본이 다르다: 내가 옛 판본이면 새로고침 안내 창 (방마다 한 번), 상대가 옛 판본이면 알림 */
+  function rulesNotice(gap: 'mine' | 'theirs') {
+    if (gap === 'theirs') { ctx.toast('상대 게임이 옛 판본이에요 — 상대에게 새로고침을 부탁해 주세요', 3500); return; }
+    if (reloadAsked) return;
+    reloadAsked = true;
+    const pop = ctx.openPop('<h2>🔄 새 판본이 나왔어요</h2><p class="hint">게임 규칙이 바뀌었어요. 새로고침하면 상대와 같은 판본으로 대전할 수 있어요.</p><div class="popbtns"><button class="btn" id="rvLater">나중에</button><button class="btn primary" id="rvReload">새로고침</button></div>');
+    ctx.onBtn(pop, 'rvLater', ctx.closePop);
+    ctx.onBtn(pop, 'rvReload', () => location.reload());
+  }
   async function enterRoom(code: string, title: string, resume: StartMsg | null = null): Promise<void> {
     if (room) await leaveRoom(false);
     const f = await factory();
     const r = new WarRoom(f, code, ctx.me, myGeneral, title);
     if (resume && !r.resume(resume)) resume = null;
     room = r;
+    reloadAsked = false;
+    r.onRulesRefused = (rules) => { if (room === r) rulesNotice(rules > WAR_RULES ? 'mine' : 'theirs'); };
     roomOff = [
       r.onChange(() => { if (room === r) { renderRoom(); syncLobby(); } }),
       r.onStart(s => startGame(r, s)),
@@ -219,6 +232,8 @@ export function createPvp(ctx: PvpCtx) {
     if (!room.mine.ready) enterLandscape();
     if (room.mine.side === -1) { ctx.toast('먼저 진영을 골라 주세요'); return; }
     if (!room.opponent()) { ctx.toast('상대를 기다리는 중이에요 — 링크로 초대해 보세요'); }
+    const gap = rulesGap(room.members, ctx.me.id);
+    if (gap && !room.mine.ready) { reloadAsked = false; rulesNotice(gap); return; }
     room.setReady(!room.mine.ready);
   });
   $('rEmos').innerHTML = SAYS.map((t, i) => `<button type="button" data-i="${i}">${t}</button>`).join('');
@@ -301,7 +316,9 @@ export function createPvp(ctx: PvpCtx) {
       }));
     }
     const opp = r.opponent();
-    $('rInfo').textContent = !opp ? '상대를 기다리는 중이에요' : mine.side === -1 ? '진영을 골라요' : !mine.ready ? '준비를 누르면 시작해요' : !opp.ready ? '상대가 준비하기를 기다려요' : '곧 시작해요!';
+    const gap = rulesGap(r.members, r.me.id);
+    if (gap === 'mine') rulesNotice('mine');
+    $('rInfo').textContent = !opp ? '상대를 기다리는 중이에요' : gap === 'mine' ? '게임이 새 판본으로 바뀌었어요 — 새로고침해 주세요' : gap === 'theirs' ? '상대 게임이 옛 판본이에요 — 상대가 새로고침해야 시작해요' : mine.side === -1 ? '진영을 골라요' : !mine.ready ? '준비를 누르면 시작해요' : !opp.ready ? '상대가 준비하기를 기다려요' : '곧 시작해요!';
     const rb = $<HTMLButtonElement>('rReady');
     rb.textContent = mine.ready ? '준비 풀기' : '준비!';
     rb.classList.toggle('on', mine.ready);

@@ -215,6 +215,19 @@ ok(p1b?.recorded === false && p1b.winnerCoin === true && p1b.loserCoin === true,
   // 15초 제한으로 못 받은 사람은 false (화면이 +1 을 보이지 않는다)
   const p2 = (await svc(PVP, ['room2', b, a, 7])).ok;
   ok(p2?.recorded === true && p2.winnerCoin === false && p2.loserCoin === false, `15초 안 두 번째 판은 시아코인 없음 ${JSON.stringify(p2)}`);
+  // 169: 못 받은 대전 코인은 나중에 _war_pay_owed 가 준다 (15초가 지난 뒤)
+  await ageCoins(a);
+  await ageCoins(b);
+  const OWED = 'select public._war_pay_owed($1) r';
+  ok((await call(b, OWED, [b])).error?.includes('permission') === true, '_war_pay_owed 직접 못 부름');
+  ok((await svc(OWED, [b])).ok === true, '이긴 사람 밀린 대전 코인');
+  const owed = await db.query(`select user_id from public.sia_coin_logs where ref = 'pvp:room2'`);
+  ok(owed.rows.length === 1, `밀린 대전 코인은 한 번 ${owed.rows.length}`);
+  await ageCoins(b);
+  ok((await svc(OWED, [b])).ok === false, '다 받았으면 더 없음');
+  // 상태 검사를 위해 되돌린다
+  await db.query(`delete from public.sia_coin_logs where ref = 'pvp:room2'`);
+  await db.query('update public.wallets set sia_coins = sia_coins - 1 where user_id = $1', [b]);
   await db.query(`delete from public.war_pvp_results where room_key = 'room2'`);
   await db.query(`update public.war_profiles set pvp_wins = pvp_wins - 1, pvp_games = pvp_games - 1 where user_id = $1`, [b]);
   await db.query(`update public.war_profiles set pvp_games = pvp_games - 1 where user_id = $1`, [a]);

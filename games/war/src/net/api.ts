@@ -29,6 +29,8 @@ export interface SavedRun {
   seed: number;
   acts: SoloAct[];
   savedAt: string | null;
+  /** 저장할 때의 규칙 판본 (WAR_RULES). 판본 표시가 없는 옛 저장은 0 — 다르면 다시 돌리지 않는다 */
+  rules: number;
 }
 export interface WarInfo {
   /** 이긴 난이도 (별) */
@@ -132,13 +134,28 @@ const numOrNull = (v: unknown) => (v == null ? null : num(v));
 const diffs = (v: unknown): Difficulty[] => (Array.isArray(v) ? DIFFS.filter(d => v.includes(d)) : []);
 const diffOf = (v: unknown): Difficulty => (DIFFS.includes(v as Difficulty) ? (v as Difficulty) : 'normal');
 
+/**
+ * 이어하기 저장(war_save)의 맨 앞에 규칙 판본 표시 ['v', WAR_RULES] 를 붙인다 (SQL 은 배열만 확인하니 열을 더하지 않는다).
+ * 규칙이 바뀐 뒤 옛 기록을 다시 돌리면 오류 없이 다른 판(이긴 전투가 진 전투로)이 될 수 있어서, 판본이 다르면 이어 하지 않는다.
+ */
+export const RULES_MARK = 'v';
+export function packSaved(acts: readonly SoloAct[], rules = WAR_RULES): unknown[] {
+  return [[RULES_MARK, rules], ...acts];
+}
+export function unpackSaved(raw: unknown): { acts: SoloAct[]; rules: number } {
+  if (!Array.isArray(raw)) return { acts: [], rules: 0 };
+  const h = raw[0];
+  if (Array.isArray(h) && h[0] === RULES_MARK) return { acts: raw.slice(1) as SoloAct[], rules: Number.isInteger(h[1]) ? (h[1] as number) : 0 };
+  return { acts: raw as SoloAct[], rules: 0 };
+}
+
 export function normalizeSaved(d: unknown): SavedRun | null {
   if (!d || typeof d !== 'object') return null;
   const o = d as Record<string, unknown>;
   if (typeof o.run !== 'string' || !o.run) return null;
   return {
     run: o.run, difficulty: diffOf(o.difficulty), side: num(o.side) === 1 ? 1 : 0, general: typeof o.general === 'string' ? o.general : 'rat',
-    seed: num(o.seed), acts: Array.isArray(o.acts) ? (o.acts as SoloAct[]) : [], savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
+    seed: num(o.seed), ...unpackSaved(o.acts), savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
   };
 }
 export function normalizeInfo(d: unknown, pending = 0): WarInfo {
@@ -259,7 +276,7 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     },
     async save(run, acts) {
       try {
-        await call('war_save', { p_run: run, p_log: acts });
+        await call('war_save', { p_run: run, p_log: packSaved(acts) });
         return true;
       } catch { return false; }
     },
@@ -317,7 +334,8 @@ export interface LocalOptions {
 }
 interface LocalRow {
   stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[]; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
-  runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: SoloAct[]; savedAt: string | null }>;
+  /** acts = 저장한 그대로 (packSaved, 옛 기록은 표시 없음) */
+  runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: unknown[]; savedAt: string | null }>;
 }
 
 export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOptions = {}): WarApi {
@@ -340,7 +358,7 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
   }
   const savedOf = (r: LocalRow): SavedRun | null => {
     const e = Object.entries(r.runs).sort((a, b) => b[1].at - a[1].at)[0];
-    return e ? { run: e[0], difficulty: e[1].difficulty, side: e[1].side, general: e[1].general, seed: e[1].seed, acts: e[1].acts, savedAt: e[1].savedAt } : null;
+    return e ? { run: e[0], difficulty: e[1].difficulty, side: e[1].side, general: e[1].general, seed: e[1].seed, ...unpackSaved(e[1].acts), savedAt: e[1].savedAt } : null;
   };
   return {
     async state() {
@@ -365,8 +383,9 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     async save(run, acts) {
       const r = read();
       const x = r.runs[run];
-      if (!x || JSON.stringify(acts).length > LOG_CAP.json) return false;
-      x.acts = acts;
+      const packed = packSaved(acts);
+      if (!x || JSON.stringify(packed).length > LOG_CAP.json) return false;
+      x.acts = packed;
       x.savedAt = new Date(now()).toISOString();
       write(r);
       return true;
