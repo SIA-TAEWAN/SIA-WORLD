@@ -327,6 +327,8 @@ begin
       on conflict (week, user_id) do update set best = excluded.best, total = excluded.total,
         total_at = case when excluded.total > w.total then now() else w.total_at end;
   elsif ru.stage is null then
+    -- 신기록 = 전 최고 거리보다 멀리 (같으면 아님, 판 점수와 같은 규칙)
+    newrec := p_distance > 0 and p_distance > r.endless_best;
     update public.walk_profiles set
       endless_at = case when p_distance > endless_best then now() else endless_at end,
       endless_best = greatest(endless_best, p_distance), plays = plays + 1, updated_at = now()
@@ -353,7 +355,7 @@ begin
   return jsonb_build_object('verified', true, 'result', p_result, 'stage', ru.stage, 'score', p_score, 'stars', p_stars,
     'best', case when ru.stage is null then r.endless_best else coalesce((r.best->>ru.stage::text)::int, 0) end,
     'bestStars', case when ru.stage is null then 0 else coalesce((r.stars->>ru.stage::text)::int, 0) end,
-    'newRecord', case when ru.stage is null then p_distance > 0 and p_distance >= r.endless_best else newrec end,
+    'newRecord', newrec,
     'cleared', r.cleared, 'regions', r.cleared / 3, 'unlocked', to_jsonb(public._walk_unlocked(r.cleared, adm)), 'newUnlock', unlock,
     'title', case when r.cleared >= 3 then '첫걸음' end, 'total', r.total, 'endlessBest', r.endless_best,
     'lives', lv.o_lives, 'nextLife', lv.o_next, 'lifeBack', back, 'gotCoin', got,

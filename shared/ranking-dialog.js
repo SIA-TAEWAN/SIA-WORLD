@@ -129,7 +129,6 @@ const BOX_INFO = { label: '📦 상자', note: '깬 판 수 순 (같으면 먼�
 const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼저 달성한 사람이 위)';
 /** 시아트래픽: 시아상자와 같은 모양 (146_traffic.sql 의 traffic_ranking · traffic_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
 const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
-/** 시아스와이프: 각자 최고 점수 → 먼저 달성한 순 (142_swipe.sql 의 swipe_ranking). 이번 주(월요일 시작) 랭킹은 swipe_weekly_ranking. 전체 · 이번 주 단추는 BLOCK_MODES 와 같다 */
 /**
  * 시아산책: 모험 총점(판마다 최고 점수의 합) · 끝없는 산책 최고 거리(m), 전체 · 이번 주(월요일 시작) 따로
  * (152_walk.sql 의 walk_ranking · walk_weekly_ranking, mode 'adventure' | 'endless'). 고르기 줄은 이 탭에만 (.wmodes)
@@ -141,6 +140,7 @@ export const WALK_MODES = [
   { id: 'endless', week: false, name: '끝없는 산책', note: '끝없는 산책 · 간 거리 순' },
   { id: 'endless', week: true, name: '끝없는 이번 주', note: '이번 주(월~일) 끝없는 산책 · 간 거리 순' },
 ];
+/** 시아스와이프: 각자 최고 점수 → 먼저 달성한 순 (142_swipe.sql 의 swipe_ranking). 이번 주(월요일 시작) 랭킹은 swipe_weekly_ranking. 전체 · 이번 주 단추는 BLOCK_MODES 와 같다 */
 const SWIPE_INFO = { label: '🔢 스와이프', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 시아집사 집사 랭킹: 고양이들의 친밀도 합 → 돌본 날 수 → 먼저 달성한 순 (123_nyang.sql 의 nyang_ranking). 친밀도는 마지막으로 들른 때까지 */
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };

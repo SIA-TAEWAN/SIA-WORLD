@@ -404,7 +404,7 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
       if (r.lives >= LIVES.max) r.livesAt = null;
       lifeBack = true;
     } else if (run.stage == null) {
-      newRecord = v.distance > 0 && v.distance >= r.endlessBest;
+      newRecord = v.distance > 0 && v.distance > r.endlessBest;
       r.endlessBest = Math.max(r.endlessBest, v.distance);
     }
     r.siaCoins++;

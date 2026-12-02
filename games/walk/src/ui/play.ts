@@ -4,7 +4,7 @@
  * 그리기는 scene.ts, 점수 · 시간 · 진행 막대는 DOM(#hud).
  */
 import {
-  IN_JUMP, IN_LEFT, IN_RIGHT, LogWriter, M_PX, RESULT, SUB, TICKS_PER_SEC, VIEW_H, VIEW_W, WARN_TICKS, decodeLog, endlessDistance, step,
+  IN_JUMP, IN_LEFT, IN_RIGHT, LOG_CAP, LogWriter, M_PX, RESULT, SUB, TICKS_PER_SEC, VIEW_H, VIEW_W, WARN_TICKS, decodeLog, endlessDistance, quit, step,
   type Run, type WalkEvent,
 } from '../rules.ts';
 import { Scene, type ViewBox } from './scene.ts';
@@ -221,11 +221,17 @@ export class Play {
   };
 
   private tick(): void {
-    const bits = this.bits();
-    this.log.push(bits);
-    const ev: WalkEvent[] = [];
-    step(this.run, bits, ev);
-    for (const e of ev) this.onEvent(e);
+    // 기록 상한(LOG_CAP)에 닿으면 여기서 그만둔 것으로 끝낸다 — 넘긴 기록은 서버가 'too long' 으로 버린다
+    const cap = this.run.world.endless ? LOG_CAP.endlessTicks : LOG_CAP.stageTicks;
+    if (this.log.ticks >= cap || this.log.segments >= LOG_CAP.segments - 1) {
+      quit(this.run);
+    } else {
+      const bits = this.bits();
+      this.log.push(bits);
+      const ev: WalkEvent[] = [];
+      step(this.run, bits, ev);
+      for (const e of ev) this.onEvent(e);
+    }
     if (this.run.s.result !== RESULT.none && !this.ended) {
       this.ended = true;
       this.clearInput();

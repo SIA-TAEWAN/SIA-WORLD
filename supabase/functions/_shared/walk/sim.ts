@@ -431,7 +431,8 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
         let points = 0;
         if (it.kind === 'pouch') { points = SCORE.pouch; s.pouches++; }
         else if (it.kind === 'gold') { points = SCORE.gold; s.gold++; }
-        else if (it.kind === 'hourglass') s.timer += HOURGLASS_TICKS;
+        // 끝없는 모드는 시간 문과 같은 상한까지만 (넘겨 두면 다음 시간 문이 상한으로 깎아 시간이 줄어든다)
+        else if (it.kind === 'hourglass') s.timer = w.endless ? Math.min(s.timer + HOURGLASS_TICKS, ENDLESS.maxSec * TICKS_PER_SEC) : s.timer + HOURGLASS_TICKS;
         else if (it.kind === 'bell') s.bell = 1;
         s.score += points;
         emit({ type: 'pickup', kind: it.kind, index: i, x: it.x, y: it.y, points });
@@ -459,7 +460,7 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
     // 끝없는 모드 시간 문
     while (s.gateIdx < w.gates.length && s.x >= w.gates[s.gateIdx].x * SUB) {
       const add = w.gates[s.gateIdx++].add;
-      s.timer = Math.min(s.timer + add, ENDLESS.maxSec * TICKS_PER_SEC);
+      s.timer = Math.max(s.timer, Math.min(s.timer + add, ENDLESS.maxSec * TICKS_PER_SEC));
       emit({ type: 'gate', add });
     }
     const pxx = Math.floor(s.x / SUB);

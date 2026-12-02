@@ -338,8 +338,9 @@ export function startApp(opts: AppOpts) {
   let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean } | null = null;
   let starting = false;
 
-  async function begin(stage: number | null) {
-    if (starting) return;
+  /** 판 시작. 시작하지 못했으면 false */
+  async function begin(stage: number | null): Promise<boolean> {
+    if (starting) return false;
     starting = true;
     let start: StartResult;
     try {
@@ -352,7 +353,7 @@ export function startApp(opts: AppOpts) {
       else if (why.startsWith('locked')) toast('아직 열리지 않았어요');
       else toast('시작하지 못했어요. 인터넷 연결을 확인해 주세요');
       void refresh();
-      return;
+      return false;
     }
     starting = false;
     closePop();
@@ -376,6 +377,7 @@ export function startApp(opts: AppOpts) {
     $('keyHint').classList.toggle('hidden', !matchMedia('(pointer: fine)').matches);
     play.start();
     if (opts.local) (window as unknown as { __walk?: unknown }).__walk = { feed: (log: string) => play.feed(log), run };
+    return true;
   }
 
   function pauseRun() {
@@ -392,7 +394,7 @@ export function startApp(opts: AppOpts) {
     pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); void giveUp(false); });
     pop.querySelector('#pRetry')!.addEventListener('click', () => {
       sfx('click');
-      if (lives().lives < 1 + (info.isAdmin ? 0 : 0) && !info.isAdmin) { toast('목숨이 없어요'); return; }
+      if (!info.isAdmin && lives().lives < 1) { toast('목숨이 없어요'); return; }
       enterLandscape();
       void giveUp(true);
     });
@@ -402,7 +404,8 @@ export function startApp(opts: AppOpts) {
   /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 시아코인 1개) */
   async function giveUp(retry: boolean) {
     const p = playing;
-    if (!p) return;
+    // 이미 보낸 판이면 그만 (그만두기 · 다시를 빨리 두 번 누르면 두 번 보내고 판을 둘 시작하던 것)
+    if (!p || p.sent) return;
     const log = p.play.log.toString();
     quit(p.play.run);
     p.play.destroy();
@@ -411,7 +414,11 @@ export function startApp(opts: AppOpts) {
     const res = await api.giveUp(makeReport(p.start, log)).catch(() => null);
     applyResult(res);
     playing = null;
-    if (retry) { closePop(); void begin(stage); return; }
+    if (retry) {
+      closePop();
+      if (await begin(stage)) return;
+      // 다시 시작하지 못했으면(인터넷 · 목숨) 멈춘 판 화면에 갇히지 않게 결과 창을 띄운다
+    }
     showEnd(stage, res, p.play, 'quit');
   }
 
