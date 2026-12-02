@@ -28,10 +28,10 @@ import { RUN_PX, needFlat, stoneNeed } from './gaps.ts';
 export const INTRO: Record<number, ChunkKind[]> = {
   1: ['pond', 'fence', 'stones'],
   2: ['wall', 'wallpond'],
-  3: ['yokai', 'yokaipond'],
+  3: ['yokai', 'yokaipond', 'stairs'],
   4: ['drum', 'drumwall'],
   5: ['vine'],
-  6: ['logs'],
+  6: ['logs', 'vine2'],
   7: ['longpond'],
   8: ['movers', 'lift'],
   9: ['balls'],
@@ -124,7 +124,8 @@ export function makeStage(n: number): Made {
       const chunks = assemble();
       const w = buildStage({ n, region, stage, limit, chunks, items: [] });
       const r = solveHard(w, { maxTicks: limit * 60 });
-      if (!r) break;
+      // 제한시간 안에 못 깨면 조각을 줄여 다시 (규칙 4: 덩굴 두 번은 조각 하나가 4~5초라 처음 24조각이 제한시간을 넘기도 한다)
+      if (!r) { if (count > 12) { count -= 4; pads = []; continue; } break; }
       const d = target - r.ticks;
       if (Math.abs(d) <= 60) { best = { chunks, log: r.log, bits: r.bits, ticks: r.ticks }; break; }
       const per = r.ticks / count;

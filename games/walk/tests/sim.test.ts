@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   BELL_SAFE, COYOTE_TICKS, DRUM_JUMP, ENDLESS, GROUND_Y, HOURGLASS_TICKS, JUMP, JUMP_DIST, LogWriter, MODE, PHYS, RESULT, SCORE, STAGES, STUMBLE_PUSH,
   STUMBLE_TICKS, SUB, TICKS_PER_SEC, buildChunks, buildEndless, endlessChunk, cloneState, createRun, decodeLog, encodeLog, extendEndless, pondWidth, step, vineTip,
-  BODY_H, SIZES, VINE,
+  BODY_H, SIZES, VINE, VINE2,
   type Run, type WalkEvent,
 } from '../src/rules.ts';
+import { solveHard } from '../src/bot.ts';
 
 const R = 2;
 const RJ = 6;
@@ -197,6 +198,110 @@ describe('장애물', () => {
       }
     }
     expect(grabbed).toBe(true);
+  });
+
+  it('통나무 계단 (규칙 4): 가만히 있는 발판 2n−1 칸이 한 칸씩 올랐다 내려오고, 칸 위에 내려서면 서서 걷고 물에 빠지면 실수', () => {
+    const w = buildChunks([['stairs', 300, 3, 24, 64, 48], ['run', 600]]);
+    expect(w.plats.map(p => [GROUND_Y - p.y, p.w, p.dx, p.dy, p.period, p.step])).toEqual(
+      [24, 48, 72, 48, 24].map(h => [h, 64, 0, 0, 0, 1]),
+    );
+    const o = w.obstacles[0];
+    expect([o.kind, o.x1 - o.x0]).toEqual(['stairs', 5 * 64 + 6 * 48]);
+    // 첫 칸 위로 떨어뜨리면 그 높이에 서고 (support = 발판), 걸으면 가만히 있는 칸 위를 지나 끝에서 떨어진다
+    const p0 = w.plats[0];
+    const run = createRun(w);
+    run.s.x = (p0.x + 20) * SUB;
+    run.s.y = (p0.y - 30) * SUB;
+    run.s.mode = MODE.air;
+    run.s.support = -2;
+    const ev = play(run, rep(0, 20));
+    expect(ev.some(e => e.type === 'land')).toBe(true);
+    expect([run.s.mode, run.s.support, run.s.y]).toEqual([MODE.ground, 0, p0.y * SUB]);
+    const x0 = run.s.x;
+    play(run, rep(R, 5));
+    expect([run.s.mode, run.s.y, run.s.x - x0]).toEqual([MODE.ground, p0.y * SUB, 5 * PHYS.walkSpeed]);
+    // 짧게 뛰어 다음 (더 높은) 칸에 오른다
+    const up = (r: Run): boolean => {
+      for (const h of [3, 4, 5, 6, 8]) for (let walk = 0; walk < 20; walk++) {
+        const c: Run = { world: r.world, s: cloneState(r.s) };
+        play(c, rep(R, walk));
+        const mode = (): number => c.s.mode;
+        if (mode() !== MODE.ground) continue;
+        play(c, rep(RJ, h));
+        let n = 0;
+        while (mode() === MODE.air && n++ < 100) step(c, R, null);
+        if (mode() === MODE.ground && c.s.support === 1 && !c.s.misses) return true;
+      }
+      return false;
+    };
+    expect(up(run)).toBe(true);
+    // 그냥 걸어 나가면 칸 사이 물에 빠진다 (실수)
+    const ev2: WalkEvent[] = [];
+    for (let n = 0; n < 200 && !run.s.misses; n++) step(run, R, ev2);
+    expect([run.s.misses, ev2.some(e => e.type === 'splash')]).toEqual([1, true]);
+  });
+
+  it('통나무 계단 · 덩굴 두 번 (규칙 4): 봇이 노미스로 건넌다 (쉬운 쪽 · 어려운 쪽 모두)', () => {
+    const cases: Parameters<typeof buildChunks>[0][number][] = [
+      ['stairs', 200, 3, 16, 80, 32], ['stairs', 200, 3, 24, 64, 48], ['stairs', 200, 4, 24, 48, 64],
+      ['vine2', 200, VINE2.gap + 2 * VINE2.side, ...VINE, 0, VINE2.gap, VINE2.dphase, VINE2.rise],
+      ['vine2', 200, VINE2.gap + 2 * VINE2.side, ...VINE, 100, VINE2.gap, VINE2.dphase, VINE2.rise],
+    ];
+    for (const c of cases) {
+      const w = buildChunks([c, ['run', 400]], 120);
+      const r = solveHard(w, { maxTicks: 120 * 60 });
+      expect(r, JSON.stringify(c)).not.toBeNull();
+      expect([r!.state.misses, r!.state.stumbles], JSON.stringify(c)).toEqual([0, 0]);
+      // 덩굴 두 번은 두 덩굴을 다 탔다 (점수 +100 둘)
+      if (c[0] === 'vine2') expect(r!.state.usedV).toEqual([3]);
+    }
+  });
+
+  it('덩굴 두 번 (규칙 4): 첫 덩굴을 놓고 공중에서 둘째 덩굴을 잡는다 (vineLock 은 방금 놓은 덩굴만 막는다) · 첫 덩굴만으로는 못 건넌다', () => {
+    const spec = ['vine2', 300, VINE2.gap + 2 * VINE2.side, ...VINE, 0, VINE2.gap, VINE2.dphase, VINE2.rise] as const;
+    const w = buildChunks([spec, ['run', 600]]);
+    expect(w.vines.length).toBe(2);
+    expect(w.vines[1].x - w.vines[0].x).toBe(VINE2.gap);
+    expect(w.vines[1].phase - w.vines[0].phase).toBe(VINE2.dphase);
+    // 첫 덩굴이 rise 만큼 높다 · 가장 가까울 때도 끝 둘이 잡는 범위 밖 (놓으면 날아서 잡는다)
+    expect(w.vines[1].y - w.vines[0].y).toBe(VINE2.rise);
+    expect(VINE2.gap - 2 * VINE[1]).toBeGreaterThan(SIZES.grabX);
+    // 첫 덩굴 잡기
+    let hang: Run | null = null;
+    for (let jt = 0; jt < 300 && !hang; jt++) {
+      const r = createRun(w);
+      for (let i = 0; i < 400 && !r.s.misses; i++) {
+        step(r, i >= jt && i < jt + 26 ? RJ : R, null);
+        if (r.s.mode === MODE.vine) { hang = r; break; }
+      }
+    }
+    expect(hang?.s.vine).toBe(0);
+    // 매달린 채 기다리다 놓는 틱마다: 둘째를 잡나 · 첫 덩굴만으로 건너편에 닿나
+    let caught = 0;
+    let across = 0;
+    let minAir = Infinity;
+    for (let h = 0; h < VINE[2]; h++) {
+      const r: Run = { world: w, s: cloneState(hang!.s) };
+      // 점프를 누른 채 잡았을 수 있어 한 틱은 뗀다 (놓기 = 새로 누르기)
+      play(r, rep(0, h + 1));
+      const ev = play(r, [4]);
+      expect(ev.some(e => e.type === 'vine-release' && e.index === 0)).toBe(true);
+      expect(r.s.vineLock).toBe(0);
+      const ev2: WalkEvent[] = [...ev];
+      let air = 0;
+      for (; air < 200 && r.s.mode === MODE.air; air++) step(r, 0, ev2);
+      if (r.s.mode === MODE.vine) {
+        minAir = Math.min(minAir, air);
+        expect([r.s.vine, ev2.some(e => e.type === 'vine-grab' && e.index === 1)]).toEqual([1, true]);
+        caught++;
+      }
+      if (r.s.mode === MODE.ground && r.s.x >= w.obstacles[0].x1 * SUB) across++;
+    }
+    // 놓는 때가 있지만 (0.15초 넘게) 언제나 되지는 않는다 (때 맞추기) · 놓은 뒤 공중을 날아서 (8틱 넘게) 잡는다
+    expect(caught).toBeGreaterThanOrEqual(9);
+    expect(caught).toBeLessThan(VINE[2] / 6);
+    expect(minAir).toBeGreaterThanOrEqual(7);
+    expect(across).toBe(0);
   });
 
   it('위험물에 맞으면 깃발로, 방울이 있으면 한 번 막아 준다 (무적 1.5초)', () => {

@@ -30,8 +30,9 @@ export interface Seg { x0: number; x1: number }
 export interface Fence { x: number; w: number; h: number }
 /** 북 (트램펄린): x ~ x+w, 높이 SIZES.drumH */
 export interface Drum { x: number; w: number }
-/** 발판 (위에서만 밟힘, 아래에서는 통과). y = 윗면. 움직이면 (dx, dy) 만큼 period 틱마다 갔다 옴 (period 0 = 가만히) */
-export interface Plat { x: number; y: number; w: number; dx: number; dy: number; period: number; phase: number }
+/** 발판 (위에서만 밟힘, 아래에서는 통과). y = 윗면. 움직이면 (dx, dy) 만큼 period 틱마다 갔다 옴 (period 0 = 가만히).
+ *  step = 1 이면 계단 칸 (규칙 4 'stairs', 가만히 있는 통나무 · 돌 기둥 — 판정은 다른 발판과 같고 그리기만 다르다) */
+export interface Plat { x: number; y: number; w: number; dx: number; dy: number; period: number; phase: number; step?: number }
 /** 덩굴: 매단 점 (x, y), 길이 len, 좌우 흔들폭 amp (끝의 x 변화), 주기 period (4의 배수) */
 export interface Vine { x: number; y: number; len: number; amp: number; period: number; phase: number }
 /** 굴러오는 것을 내보내는 곳: x 에서 phase + k·period 틱마다 하나씩 나와 speed(SUB/틱)로 왼쪽으로 range px 가서 사라진다 */
@@ -324,6 +325,37 @@ export function buildChunk(b: Builder, spec: ChunkSpec): void {
       b.obst(x, x + w, 'vine');
       return;
     }
+    case 'vine2': {
+      // 규칙 4: 덩굴 하나로는 못 건너는 넓은 연못 + 덩굴 둘. 첫 덩굴을 놓고 날아가며 둘째 덩굴을 잡는다
+      b.run(p(0));
+      const w = p(1);
+      const len = p(2);
+      const gap = p(6);
+      const x = b.gap(w);
+      const v1 = x + Math.floor((w - gap) / 2);
+      // 첫 덩굴은 rise(인자 8) 만큼 높게 매단다 (놓은 뒤 둘째 덩굴까지 내려가며 날아갈 높이)
+      b.vine({ x: v1, y: G - VINE_LOW - p(8) - len, len, amp: p(3), period: p(4), phase: p(5) });
+      b.vine({ x: v1 + gap, y: G - VINE_LOW - len, len, amp: p(3), period: p(4), phase: p(5) + p(7) });
+      b.obst(x, x + w, 'vine2');
+      return;
+    }
+    case 'stairs': {
+      // 규칙 4: 연못 위 계단 — 칸마다 dh 씩 높아지는 발판 n 개, 꼭대기에서 다시 한 칸씩 내려온다 (모두 2n−1 칸). 칸 사이는 물
+      b.run(p(0));
+      const n = Math.max(1, p(1));
+      const dh = p(2);
+      const sw = p(3);
+      const g = p(4);
+      const k = 2 * n - 1;
+      const w = k * sw + (k + 1) * g;
+      const x = b.gap(w);
+      for (let i = 0; i < k; i++) {
+        const up = i < n ? i + 1 : k - i;
+        b.plat({ x: x + g + i * (sw + g), y: G - up * dh, w: sw, dx: 0, dy: 0, period: 0, phase: 0, step: 1 });
+      }
+      b.obst(x, x + w, 'stairs');
+      return;
+    }
     case 'logs':
     case 'balls': {
       b.run(p(0));
@@ -418,6 +450,8 @@ export interface ChunkLevel { ratio: number; lead: number; heat: number; /** 앞
 
 export const CHUNK_KINDS = [
   'pond', 'fence', 'wall', 'wallpond', 'stones', 'yokai', 'yokaipond', 'drum', 'drumwall', 'vine', 'logs', 'longpond', 'movers', 'lift', 'balls', 'moveryokai',
+  // 규칙 4
+  'stairs', 'vine2',
 ] as const;
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
 
@@ -428,6 +462,14 @@ export const VINE_LOW = 64;
 /** 규칙 3 (걷기): [140, 100, 150] → [120, 64, 150] (끝이 가장 빠를 때 약 3.4 px/틱 ≈ 걷는 속도), 폭 14~17 → 9~11칸 */
 export const VINE = [120, 64, 150] as const;
 export const VINE_W = [9, 10, 11] as const;
+/** 규칙 4 덩굴 두 번 (games/walk/tests/sim.test.ts 가 아래 놓는 때를 확인):
+ *  gap 덩굴 사이 (px) — 끝 둘이 가장 가까울 때도 160 − 2×64 = 32px 떨어져 (잡는 범위 26px 밖) 놓은 뒤 8~14틱 날아가 둘째를 잡는다
+ *    (128 이면 끝이 맞닿아 날지 않고 옮겨 잡기만, 168 이면 놓는 때가 1~2틱뿐).
+ *  side 가장자리 ~ 덩굴 (px, 덩굴 하나 연못의 반폭 9칸과 같다 — 둘째에서 건너편까지 놓는 때 28틱, 80 이면 10틱).
+ *  dphase 둘째 덩굴 위상차 (틱, 반 주기 — 첫 덩굴이 앞으로 가장 멀리 갈 때 둘째가 뒤로 가장 가까이 온다).
+ *  rise 첫 덩굴을 이만큼 높게 매단다 (px — 놓은 뒤 내려가며 날 높이, 끝까지 누른 점프 머리 높이 108px 안이라 땅에서 뛰어 잡힌다).
+ *  첫 덩굴에서 놓는 때 = 주기 150틱 중 약 12틱 (0.2초, 못 맞추면 한 번 더 흔들릴 때까지 매달려 기다리면 된다). 첫 덩굴만으로는 건너편에 못 닿는다 */
+export const VINE2 = { gap: 160, side: 72, dphase: 75, rise: 48 } as const;
 /** 북+높은 담: 북 끝 → 담 사이 평지 (px) */
 export const DRUMWALL_GAP = 24;
 
@@ -483,6 +525,14 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
     }
     case 'moveryokai':
       return ['moveryokai', lead, rng.int(lo(20, 22), lo(22, 25)) * 16, rng.int(7, 9) * 16, rng.int(lo(19, 15), lo(22, 18)) * 10, rng.int(0, 219), YOKAI_FLY, rng.int(22, 27) * 10, rng.int(0, 400)];
+    case 'vine2':
+      // 규칙 4 덩굴 두 번: 수치는 VINE2 (때 맞추기는 위상만 판마다 다르다)
+      return ['vine2', lead, VINE2.gap + 2 * VINE2.side, VINE[0], VINE[1], VINE[2], rng.int(0, VINE[2] - 1), VINE2.gap, VINE2.dphase, VINE2.rise];
+    case 'stairs': {
+      // 규칙 4 통나무 계단: n 칸 오르고 n−1 칸 내려온다 (칸마다 dh). 쉬우면 칸 넓게 · 물 좁게, 어려우면 칸 좁게 · 물 넓게
+      const n = rng.int(3, h >= 50 ? 4 : 3);
+      return ['stairs', lead, n, rng.int(lo(2, 3), 3) * 8, rng.int(lo(4, 3), lo(5, 4)) * 16, rng.int(lo(2, 3), lo(3, 4)) * 16];
+    }
     case 'balls':
       // 규칙 3: 속도 3/4 · 주기 1.25배
       return ['balls', lead, rng.int(6, 9) * 64, rng.int(lo(20, 14), lo(25, 17)) * 10, rng.int(0, 199), rng.int(lo(384, 480), lo(432, 576)), rng.int(5, 8) * 8, rng.int(26, 38)];
@@ -495,6 +545,8 @@ export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
 const ENDLESS_POOL: readonly [number, ChunkKind][] = [
   [0, 'pond'], [0, 'fence'], [2, 'wall'], [4, 'stones'], [5, 'yokai'], [7, 'drum'], [8, 'logs'], [10, 'vine'], [11, 'longpond'],
   [13, 'movers'], [14, 'balls'], [16, 'lift'], [18, 'yokaipond'], [20, 'wallpond'], [22, 'drumwall'], [26, 'moveryokai'],
+  // 규칙 4
+  [6, 'stairs'], [15, 'vine2'],
 ];
 
 /** 끝없는 모드 i 번째 조각 (씨앗 + 번호로만 정해진다) */
@@ -536,7 +588,8 @@ export function extendEndless(w: World, untilX: number): void {
     buildChunk(b, spec);
     b.run(96);
     const pct = ENDLESS.parFrom - Math.floor(((ENDLESS.parFrom - ENDLESS.parTo) * Math.min(i, ENDLESS.parSteps)) / ENDLESS.parSteps);
-    const timed = ['logs', 'balls', 'movers', 'lift', 'vine', 'yokai', 'yokaipond', 'moveryokai'].includes(spec[0]) ? 90 : 0;
+    // 때를 맞추는 조각은 기다릴 시간 1.5초 (덩굴 두 번은 두 번 기다려 2.5초)
+    const timed = spec[0] === 'vine2' ? 150 : ['logs', 'balls', 'movers', 'lift', 'vine', 'yokai', 'yokaipond', 'moveryokai'].includes(spec[0]) ? 90 : 0;
     // 조각 길이 ÷ 2.25px/틱 (ENDLESS.parSpeed) × 비율
     const add = Math.floor(((b.x - x0) * 4 * pct) / 900) + timed;
     w.gates.push({ x: b.x, add });
