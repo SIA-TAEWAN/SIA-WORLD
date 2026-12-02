@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘는 가로 화면 점프 게임" />
+    <title>시아산책</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚶</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="boot" class="boot">불러오는 중…</div>
+    <div id="main" class="hidden">
+      <section id="title" class="screen">
+        <div class="topbar">
+          <a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span>
+          <span class="pill lifepill" id="tLives"></span><span class="pill" id="tCoins" title="시아코인"></span>
+          <button class="iconbtn" id="tSound" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
+        </div>
+        <div class="titlewrap">
+          <div class="titlecol">
+            <div class="logo">시아산책</div>
+            <div class="sub">십이지 친구들과 공원 한 바퀴!</div>
+            <div class="menu">
+              <button class="btn primary big" id="advBtn" type="button">🗺️ 모험 ▶</button>
+              <button class="btn wide" id="endlessBtn" type="button"><span>♾️ 끝없는 산책</span><small id="endlessNote"></small></button>
+              <div class="row">
+                <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
+                <button class="btn" id="charBtn" type="button">🐾 친구</button>
+                <button class="btn" id="shopBtn" type="button">🐱 상점</button>
+              </div>
+            </div>
+          </div>
+          <button class="titlehero" id="titleHero" type="button" aria-label="친구 고르기">
+            <span class="sun"></span>
+            <img id="titleHeroImg" alt="" />
+            <span class="heroname" id="titleHeroName"></span>
+            <span class="herotitle hidden" id="titleBadge"></span>
+          </button>
+        </div>
+        <div class="pendnote hidden" id="pendingNote"></div>
+      </section>
+
+      <section id="select" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="selBack" type="button">← 돌아가기</button><span class="spacer"></span>
+          <h1 class="title">친구 고르기</h1><span class="spacer"></span><span class="pill" id="sCoins"></span>
+        </div>
+        <div class="selwrap">
+          <div class="chargrid" id="charGrid"></div>
+          <div class="panel charinfo" id="charInfo"></div>
+        </div>
+      </section>
+
+      <section id="map" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="mapBack" type="button">← 처음으로</button>
+          <h1 class="title">지역 지도</h1><span class="spacer"></span>
+          <span class="pill lifepill" id="mLives"></span>
+          <button class="pill heropill" id="mHero" type="button"></button>
+          <span class="pill" id="mCoins"></span>
+        </div>
+        <div class="regions" id="regions"></div>
+        <div class="maptotal" id="mapTotal"></div>
+      </section>
+
+      <section id="play" class="hidden">
+        <canvas id="stage" aria-label="시아산책 판 — ← → 로 달리고 Space 로 점프 (길게 누르면 높이), Esc 멈춤"></canvas>
+        <div class="hud" id="hud">
+          <div class="hbox"><small id="hScoreLabel">점수</small><b id="hScore">0</b></div>
+          <div class="hbox timebox" id="timeBox"><small>남은 시간</small><b id="hTime">0:00</b></div>
+          <div class="prog" id="hProg"><div class="fill" id="hProgFill"></div><div class="flags" id="hProgFlags"></div><span class="goal">🏁</span><span class="me" id="hProgMe"></span></div>
+          <div class="hbox hidden" id="hBest"><small>최고</small><b id="hBestNum">0m</b></div>
+          <span class="bellmark hidden" id="hBell" title="방울: 한 번 막아 줘요">🔔</span>
+          <span class="stagetag" id="hStage"></span>
+          <button class="iconbtn pausebtn" id="pauseBtn" type="button" aria-label="멈춤">⏸</button>
+        </div>
+        <div class="tip hidden" id="tip"></div>
+        <div class="banner" id="banner"></div>
+        <div class="controls" id="controls">
+          <div class="dpad"><button class="cbtn" id="cLeft" type="button" aria-label="왼쪽">◀</button><button class="cbtn" id="cRight" type="button" aria-label="오른쪽">▶</button></div>
+          <button class="cbtn jump" id="cJump" type="button" aria-label="점프">점프</button>
+        </div>
+        <div class="keyhint" id="keyHint">← → 달리기 · Space 점프 (길게 = 높이) · Esc 멈춤</div>
+      </section>
+    </div>
+    <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

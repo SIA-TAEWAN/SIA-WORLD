@@ -35,6 +35,8 @@ export const GAME_CHANNELS = {
   nyang: ['nyang-lobby'],
   box: ['box-lobby'],
   traffic: ['traffic-lobby'],
+  walk: ['walk-lobby'],
+  bubble: ['bubble-lobby'],
   war: ['war-lobby'],
 };
 
