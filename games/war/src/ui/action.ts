@@ -275,7 +275,7 @@ export class ActionPlay {
       this.ticker.running = false;
       const win = a.result === 'win';
       const fort = a.cfg.kind === 'fort';
-      const missed = !fort && a.phase === 'board';
+      const missed = !fort && a.phase === 'board' && a.t < a.limit;
       this.banner(win ? (fort ? '요새를 차지했어요!' : '열차를 세웠어요!') : missed ? '열차를 놓쳤어요…' : '시간이 다 됐어요…', win ? 'win' : 'lose');
       this.hooks.sfx(win ? 'goal' : 'lose');
       this.endWait = 1.8;
@@ -880,7 +880,7 @@ export class ActionPlay {
     for (let i = 0; i < a.cars.length - 1; i++) {
       const z = grabZone(a, i)!;
       const x0 = this.sx(z[0]);
-      const x1 = Math.max(x0 + 8, this.sx(z[1]));
+      const x1 = Math.max(x0 + 3, this.sx(z[1]));
       if (x1 < this.X0 - 20 || x0 > this.X1 + 20) continue;
       const top = this.roofAt(a.cars[i][0] + 12 * FP) + 4;
       const bot = RAIL - 26;

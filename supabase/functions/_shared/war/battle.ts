@@ -143,7 +143,7 @@ export function createBattle(cfg: BattleConfig): Battle {
     const place = (type: UnitType, n: number, front: number, hp: number) => {
       for (let i = 0; i < n; i++) {
         const col = Math.trunc(i / 4);
-        const xl = front - col * 18;
+        const xl = Math.max(BTL.edge + 4, front - col * 18); // 큰 부대도 마당 안에서 시작
         const x = (team === 0 ? xl : BTL.fieldW - xl) * FP;
         soldiers.push({ id: id++, team, type, x, home: x, lane: i % 4, hp, cd: 0, st: ST.hold, alive: true });
       }

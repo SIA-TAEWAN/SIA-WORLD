@@ -195,7 +195,7 @@ export function createAction(cfg: ActionConfig): ActionSim {
   return {
     cfg, t: 0, limit, x: train ? cars[cars.length - 1][1] + ACT.train.board.lead * FP : 40 * FP, y: 0, vy: 0, duck: false, punchT: 0, stunT: 0, invT: 0,
     prev: 0, goal, cars, obs, nextId: id, result: null, ev: [],
-    phase: train ? 'board' : 'run', boardCar: -1, climbT: 0, runT: 0, drift: 0,
+    phase: train ? 'board' : 'run', boardCar: -1, climbT: 0, runT: 0, drift: train ? ACT.train.board.drift : 0,
   };
 }
 
@@ -399,6 +399,7 @@ function stepBoard(a: ActionSim, bits: number, press: number): void {
   const r = (bits & A_RIGHT) !== 0;
   const l = (bits & A_LEFT) !== 0;
   a.drift = r && !l ? B.driftFast : l && !r ? B.driftSlow : B.drift;
+  const xBefore = a.x;
   a.x -= a.drift;
   if (a.vy !== 0 || a.y > 0) {
     a.y += a.vy;
@@ -411,7 +412,8 @@ function stepBoard(a: ActionSim, bits: number, press: number): void {
   if (a.y >= B.grabY * FP) {
     for (let i = a.cars.length - 2; i >= 0; i--) {
       const z = grabZone(a, i)!;
-      if (a.x >= z[0] && a.x <= z[1]) {
+      // 이번 틱에 지나간 구간 [a.x, xBefore] 가 사다리에 걸치면 잡는다 (좁은 사다리를 한 틱에 건너뛰지 않게)
+      if (a.x <= z[1] && xBefore >= z[0]) {
         a.phase = 'climb';
         a.boardCar = i;
         a.climbT = B.climb;
