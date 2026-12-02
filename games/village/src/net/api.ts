@@ -18,7 +18,7 @@ import { worldSupabase } from './world';
  * 서버 연결. 시아마을은 서버가 진실이다 (PRD 3·13장):
  * 짓기 · 옮기기 · 수확 · 업그레이드 · 판매 · 부탁 · 시아코인 쓰기 등 자원이 바뀌는 동작은 모두 Edge Function village-action 이
  * 규칙(supabase/functions/_shared/village/rules.ts — 이 화면과 같은 코드 한 벌)을 서버 시각으로 돌린다 (138_village_action.sql).
- * 칭찬 · 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 SQL RPC 그대로 (다른 사람의 마을 · 다른 게임과 얽힌 것).
+ * 칭찬하기도 village-action 이 한다 (148 — 받는 쪽 기록만 SQL). 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 SQL RPC 그대로 (읽기 · 다른 게임과 얽힌 것).
  * 화면은 돌려받은 상태와 서버 시각(기기 시계와의 차이를 맞춘 now())으로 진행 막대와 쌓인 양을 보여 주기만 한다.
  * 테스트 모드(?local=1, 개발 서버·localhost 전용)는 같은 규칙(game/rules.ts)으로 이 기기에만 저장한다.
  */
@@ -546,7 +546,8 @@ export function createSupabaseApi(
     },
     visit: async (id) => cleanVisit(await call('village_visit', { p_user: id })),
     async praise(id) {
-      const d = await call('village_praise', { p_user: id });
+      // 148: 칭찬도 village-action (내 마을은 규칙으로, 받는 쪽 기록은 SQL village_praise_commit). 답 = 내 마을 상태 + visit
+      const d = await act('praise', [id]);
       return { state: cleanState(d), visit: cleanVisit(d.visit) };
     },
     praiseInbox: async () => cleanInbox(await call('village_praise_inbox')),

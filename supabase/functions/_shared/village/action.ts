@@ -8,18 +8,22 @@
  *     spend  이번 동작으로 쓴 시아코인 { n, ref } (특별 건물 'special:<종류>' · 땅 넓히기 'land:<새 단계>') — 지갑은 SQL(_spend_sia_coin)이 줄인다
  *   ctx.newId  새 건물의 id (서버는 crypto.randomUUID — village_buildings.id 가 uuid 다)
  *   ctx.stats  다른 게임의 기록 (_village_game_stats, 기념물 조건). village_load 가 state · monuments 동작일 때만 읽어 준다
+ *   ctx.me     내 사용자 id (praise 의 'self' 거절에만 쓴다)
+ * praise(받는 사람 id): 내 마을만 바꾼다 (마무리 · 엽전 + · 오늘 칭찬한 마을). 받는 쪽 기록(칭찬 수 · 번영도 · version)은
+ *   SQL village_praise_commit 이 저장과 함께 한다 (148). 거기서만 알 수 있는 거절: 'no village' (그런 마을이 없음)
  * 규칙이 거절하면 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
  * 관리자 계정의 '들어올 때 엽전 · 시아코인 1만'(state(true))은 규칙이 아니라 SQL(village_commit 의 p_entry)이 한다.
  */
 import { noStats, type GameStats } from './monuments.ts';
 import {
   RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, grantMonuments, harvest, move, place,
-  refresh, rename, requestDone, requestSkip, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
+  praiseGive, refresh, rename, requestDone, requestSkip, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
 } from './rules.ts';
 
 export interface ActionCtx {
   newId: () => string;
   stats?: GameStats;
+  me?: string;
 }
 type Out = Record<string, unknown>;
 type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
@@ -33,6 +37,8 @@ const s = (v: unknown): string => (typeof v === 'string' ? v : bad());
 const sOrNull = (v: unknown): string | null => (v == null ? null : s(v));
 const strs = (v: unknown): string[] => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : bad());
 const b = (v: unknown): boolean => v === true;
+/** 사용자 id 모양 (village_profiles.user_id 는 uuid) */
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const ACTIONS: Record<string, Action> = {
   // 내 마을 읽기 (예전 village_state): 마무리 · 관리자(레벨 · 땅 · 기념물) · 조건을 채운 기념물
@@ -63,6 +69,13 @@ export const ACTIONS: Record<string, Action> = {
   request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
   daily_claim: (st, a, t) => dailyClaim(st, n(a[0]), t),
   rename: (st, a, t) => rename(st, s(a[0]), t),
+  // 칭찬하기 (예전 village_praise(p_user)): 거절 순서는 예전과 같이 'self' → 'no village'(모양이 틀린 id — 없는 마을은 SQL 이) → 'already praised' → 'praise limit'
+  praise: (st, a, t, ctx) => {
+    const target = typeof a[0] === 'string' ? a[0] : '';
+    const me = ctx.me ?? bad();
+    if (target !== me && !UUID_RE.test(target)) throw new RuleError('no village');
+    praiseGive(st, me, target, t);
+  },
   // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
   monuments: (st, _a, t, ctx) => {
     const stats = ctx.stats ?? noStats();
