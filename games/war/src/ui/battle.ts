@@ -56,9 +56,22 @@ const GROUND = 360;
 const laneY = (lane: number) => GROUND + 12 + lane * 16;
 const RIVER_X0 = BTL.bridge.x0;
 const RIVER_X1 = BTL.bridge.x1;
-/** 배경 그림(w-river, 가운데 맞춤 1080 폭)의 강이 맨땅 띠에 닿는 곳 — 앞쪽 물 · 다리 폭 */
-const RIVER_L = 352;
-const RIVER_R = 640;
+/**
+ * 강 그림(w-river 1920×960 을 높이 540 = 0.5625 배): 그림의 나무다리(그림 x 640~1402, 기둥 머리 y 572, 기둥 끝 y 700)가 코드 다리 뒤에 숨도록
+ * 맨땅 띠 윗선을 RIVER_BG_GROUND 에 두고 RIVER_BG_SHIFT 만큼 왼쪽으로 민다 → 그림 다리 = 화면 x 265~694, y 364~436.
+ * 코드 다리는 그보다 조금 넓게(BRIDGE_L~R), 물은 그림 다리 아래 물이 띠에 닿는 곳(그림 y 740 → 화면 458, x 699~1347 → 298~663)부터.
+ */
+const RIVER_BG_GROUND = 468;
+const RIVER_BG_SHIFT = 35;
+const BRIDGE_L = 258;
+const BRIDGE_R = 702;
+const WATER_Y = 456;
+const WATER_L = 300;
+const WATER_R = 662;
+/** 기병 그리기 크기 배율 (보병 대비) · 줄마다 더 내리는 px · 줄별 앞뒤 엇갈림 px (뒷줄 = 0 이 가장 앞) — 모두 그리기만 */
+const CAV_SIZE = 1.24;
+const CAV_LANE_GAP = 6;
+const CAV_STAGGER = [24, 8, -8, -24];
 /** 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다) */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 
@@ -440,7 +453,8 @@ export class BattlePlay {
       ctx.scale(-1, 1);
     }
     // 지역 배경: 그림 아래 맨땅 띠가 땅 줄(GROUND - 4)에서 시작한다
-    drawBackdrop(ctx, this.bg, GROUND - 4, H, 0, X0, X1);
+    if (terr === 'river') drawBackdrop(ctx, 'river', RIVER_BG_GROUND, H, RIVER_BG_SHIFT, X0, X1);
+    else drawBackdrop(ctx, this.bg, GROUND - 4, H, 0, X0, X1);
     const pic = backdropReady(this.bg);
     if (!pic) {
       // 그림이 없을 때: 코드 땅
@@ -505,7 +519,7 @@ export class BattlePlay {
     for (let i = 0; i < 40; i++) {
       const x = (i * 97) % W;
       const y = GROUND + 20 + ((i * 53) % 110);
-      if (terr === 'river' && x > (pic ? RIVER_L : RIVER_X0) - 26 && x < (pic ? RIVER_R : RIVER_X1) + 26) continue;
+      if (terr === 'river' && x > (pic ? BRIDGE_L : RIVER_X0) - 26 && x < (pic ? BRIDGE_R : RIVER_X1) + 26) continue;
       if (terr === 'mountain' && pic) continue;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -574,79 +588,105 @@ export class BattlePlay {
   }
 
   /**
-   * 강: 배경 그림(w-river)의 강이 맨땅 띠에 닿는 폭(RIVER_L~RIVER_R)으로 앞쪽까지 물을 잇고, 그 위에 줄 4개를 덮는 넓은 나무다리.
-   * 계산에서 못 건너는 곳은 가운데 RIVER_X0~X1 뿐이라, 무너지면 다리 가운데만 빠지고 양쪽 끝은 남는다 (병사가 끊어진 끝에 선다).
-   * 그림이 없으면 예전처럼 좁은 강.
+   * 강: 그림(w-river)을 RIVER_BG 만큼 내리고 옆으로 밀어 그림의 나무다리가 코드 다리(BRIDGE_L~R, 줄 4개를 덮는 판) 바로 뒤에 숨게 한다
+   * → 다리는 하나만 보인다. 그림 다리 아래 물이 맨땅 띠에 닿는 곳(WATER_Y, WATER_L~R)부터 화면 아래까지 코드 물이 잇는다.
+   * 계산에서 못 건너는 곳은 가운데 RIVER_X0~X1 뿐이라, 무너지면 다리 가운데만 빠지고 (그 자리는 물로 덮어 뒤의 그림 다리를 가린다) 양쪽 끝은 남는다.
+   * 그림이 없으면 예전처럼 좁은 강 + 판.
    */
   private river(pic: boolean): void {
     const ctx = this.ctx;
     const b = this.b;
-    const L = pic ? RIVER_L : RIVER_X0 - 6;
-    const R = pic ? RIVER_R : RIVER_X1 + 6;
-    ctx.fillStyle = '#6EC3F0';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
+    const wy = pic ? WATER_Y : GROUND - 4;
+    const L = pic ? WATER_L : RIVER_X0 - 6;
+    const R = pic ? WATER_R : RIVER_X1 + 6;
+    const water = (x0: number, y0: number, x1: number, y1: number, spread: number) => {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, '#8FD3F2');
+      g.addColorStop(1, '#5FB6E6');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y0);
+      ctx.lineTo(x1 + spread, y1);
+      ctx.lineTo(x0 - spread, y1);
+      ctx.closePath();
+      ctx.fill();
+    };
+    water(L, wy, R, H, 20);
+    ctx.strokeStyle = pic ? 'rgba(42,26,16,.55)' : INK;
+    ctx.lineWidth = pic ? 2 : 3;
     ctx.beginPath();
-    ctx.moveTo(L, GROUND - 4);
-    ctx.lineTo(R, GROUND - 4);
-    ctx.lineTo(R + 20, H);
+    ctx.moveTo(L, wy);
     ctx.lineTo(L - 20, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(L, GROUND - 4);
-    ctx.lineTo(L - 20, H);
-    ctx.moveTo(R, GROUND - 4);
+    ctx.moveTo(R, wy);
     ctx.lineTo(R + 20, H);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.7)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 8; i++) {
-      const y = GROUND + 8 + i * 22;
-      const o = (this.time * 20 + i * 37) % Math.max(10, R - L - 40);
-      ctx.beginPath();
-      ctx.moveTo(L + 6 + o, y);
-      ctx.quadraticCurveTo(L + 16 + o, y - 4, L + 26 + o, y);
-      ctx.stroke();
-    }
-    // 다리 판: 줄 4개(GROUND+12 ~ +60)를 덮는다
-    const y0 = GROUND + 2;
-    const y1 = GROUND + 66;
-    const plank = (x0: number, x1: number) => {
-      // 기둥 (물속까지)
-      ctx.fillStyle = '#7A4E2C';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      for (let x = x0 + 10; x < x1 - 6; x += 44) {
-        ctx.fillRect(x, y1, 10, 26);
-        ctx.strokeRect(x, y1, 10, 26);
-      }
-      // 판: 가로질러 놓인 널빤지 (위에서 비스듬히 본 모양)
-      ctx.fillStyle = '#C8925A';
-      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.strokeStyle = 'rgba(42,26,16,.35)';
-      ctx.lineWidth = 1.5;
-      for (let x = x0 + 14; x < x1 - 2; x += 14) {
+    // 물결 (그림 물결처럼 흰 줄)
+    const ripples = (x0: number, x1: number, y0: number, y1: number, n: number) => {
+      ctx.strokeStyle = 'rgba(255,255,255,.75)';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < n; i++) {
+        const y = y0 + ((i + 0.5) * (y1 - y0)) / n;
+        const o = (this.time * 20 + i * 37) % Math.max(10, x1 - x0 - 40);
         ctx.beginPath();
-        ctx.moveTo(x, y0 + 2);
-        ctx.lineTo(x, y1 - 2);
+        ctx.moveTo(x0 + 6 + o, y);
+        ctx.quadraticCurveTo(x0 + 16 + o, y - 3, x0 + 26 + o, y);
         ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,240,200,.25)';
-      ctx.fillRect(x0, y0, x1 - x0, 6);
-      // 앞 들보
-      ctx.fillStyle = '#8A5A33';
-      ctx.fillRect(x0, y1 - 8, x1 - x0, 10);
+      ctx.lineCap = 'butt';
+    };
+    ripples(L, R, wy + 6, H - 4, pic ? 4 : 8);
+    // 다리 판: 줄 4개(GROUND+12 ~ +60)를 덮는다. 색은 그림 다리 나무 (윗면 #CCA472 · 옆 #876646)
+    const y0 = GROUND + 2;
+    const y1 = GROUND + 66;
+    const plank = (x0: number, x1: number, capL: boolean, capR: boolean) => {
+      // 받침 기둥 (물속까지)
+      ctx.fillStyle = '#7A5636';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      for (let x = x0 + 14; x < x1 - 10; x += 52) {
+        ctx.fillRect(x, y1, 11, 24);
+        ctx.strokeRect(x, y1, 11, 24);
+      }
+      // 판: 가로질러 놓인 널빤지 (위에서 비스듬히 본 모양)
+      ctx.fillStyle = '#CCA472';
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = 'rgba(90,58,30,.45)';
+      ctx.lineWidth = 1.5;
+      for (let x = x0 + 16; x < x1 - 2; x += 16) {
+        ctx.beginPath();
+        ctx.moveTo(x, y0 + 2);
+        ctx.lineTo(x, y1 - 10);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,240,200,.3)';
+      ctx.fillRect(x0, y0, x1 - x0, 5);
+      // 앞 들보 (옆면)
+      ctx.fillStyle = '#876646';
+      ctx.fillRect(x0, y1 - 10, x1 - x0, 12);
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.5;
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0 + 2);
       ctx.beginPath();
-      ctx.moveTo(x0, y1 - 8);
-      ctx.lineTo(x1, y1 - 8);
+      ctx.moveTo(x0, y1 - 10);
+      ctx.lineTo(x1, y1 - 10);
       ctx.stroke();
+      // 다리 끝 굵은 기둥 (그림 다리처럼 판 위로 머리가 솟는다)
+      const post = (x: number) => {
+        ctx.fillStyle = '#93693F';
+        ctx.fillRect(x - 7, y0 - 12, 14, y1 - y0 + 34);
+        ctx.strokeRect(x - 7, y0 - 12, 14, y1 - y0 + 34);
+        ctx.fillStyle = 'rgba(255,240,200,.3)';
+        ctx.fillRect(x - 5, y0 - 10, 4, y1 - y0 + 30);
+      };
+      if (capL) post(x0 + 10);
+      if (capR) post(x1 - 10);
     };
+    const BL = pic ? BRIDGE_L : L - 10;
+    const BR = pic ? BRIDGE_R : R + 10;
     if (b.bridge > 0) {
-      plank(L - 10, R + 10);
+      plank(BL, BR, true, true);
       if (b.bridge < BTL.bridge.hp) {
         // 힘이 줄면 가운데에 금이 간다
         ctx.strokeStyle = INK;
@@ -662,12 +702,35 @@ export class BattlePlay {
         }
       }
     } else {
-      // 가운데가 무너짐: 양쪽 끝만 남고 조각이 떠 있다
-      plank(L - 10, RIVER_X0);
-      plank(RIVER_X1, R + 10);
-      ctx.fillStyle = '#8A5A33';
+      // 가운데가 무너짐: 빈 곳은 물 (뒤에 숨은 그림 다리를 가린다), 양쪽 끝만 남고 조각이 떠 있다
+      if (pic) {
+        water(RIVER_X0 - 2, y0 + 4, RIVER_X1 + 2, wy + 2, 0);
+        // 위쪽은 그림 물과 섞이게 옅게
+        const fade = ctx.createLinearGradient(0, y0 - 18, 0, y0 + 4);
+        fade.addColorStop(0, 'rgba(143,211,242,0)');
+        fade.addColorStop(1, 'rgba(143,211,242,1)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(RIVER_X0 - 2, y0 - 18, RIVER_X1 - RIVER_X0 + 4, 22);
+        ripples(RIVER_X0, RIVER_X1, y0 - 8, wy, 5);
+      }
+      plank(BL, RIVER_X0, true, false);
+      plank(RIVER_X1, BR, false, true);
+      // 부러진 끝 (들쭉날쭉)
+      ctx.fillStyle = '#CCA472';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
+      for (const [x, d] of [[RIVER_X0, 1], [RIVER_X1, -1]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(x, y0);
+        ctx.lineTo(x + d * 9, y0 + 12);
+        ctx.lineTo(x + d * 3, y0 + 26);
+        ctx.lineTo(x + d * 11, y0 + 40);
+        ctx.lineTo(x, y1 + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#93693F';
       for (const [dx, dy, r] of [[16, 30, 0.5], [70, 50, -0.4], [44, 14, 0.2]] as const) {
         ctx.save();
         ctx.translate(RIVER_X0 + dx, GROUND + dy + Math.sin(this.time * 2 + dx) * 2);
@@ -731,17 +794,19 @@ export class BattlePlay {
     const b = this.b;
     const side = this.sides[s.team];
     const flip = s.team === 1;
-    const x = s.x / FP;
-    const y = laneY(s.lane) - groundAt(b.cfg.terrain, s.x) / FP;
+    const cav = s.type === CAV;
+    // 기병은 그리기만 엇갈리게: 줄 사이를 조금 더 벌리고 뒷줄일수록 적 쪽으로 앞서게 해서 네 줄이 겹쳐도 말 머리가 하나씩 보인다 (계산 위치는 그대로)
+    const x = s.x / FP + (cav ? CAV_STAGGER[s.lane] * (flip ? -1 : 1) : 0);
+    const y = laneY(s.lane) - groundAt(b.cfg.terrain, s.x) / FP + (cav ? s.lane * CAV_LANE_GAP : 0);
     const scale = 0.86 + s.lane * 0.06;
-    const h = 46 * scale;
+    const h = 46 * scale * (cav ? CAV_SIZE : 1);
     const gen = this.net ? this.generals[s.team] : s.team === 0 ? this.general : '';
     const zodiac = gen && s.type === INF && s.id % 6 === 0 ? gen : SIDE_ZODIAC[side][s.id % 6];
     const deadT = this.dead.get(s.id);
     // 그림자
     ctx.fillStyle = 'rgba(42,26,16,.25)';
     ctx.beginPath();
-    ctx.ellipse(x, y, h * (s.type === CAV ? 0.5 : 0.3), 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, h * (cav ? 0.5 : 0.3), cav ? 5 : 4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     if (deadT !== undefined) {
@@ -756,7 +821,7 @@ export class BattlePlay {
     const runF = RUN[Math.floor(this.time * (s.st === ST.charge ? 12 : 8) + s.id) % 4];
     const face = s.st === ST.ret ? !flip : s.st === ST.back ? !flip : flip;
     const hurt = deadT !== undefined;
-    if (s.type === CAV) {
+    if (cav) {
       this.horse(x, y, h, face, moving, s.st === ST.charge, s.id, side, zodiac, hurt);
     } else if (s.type === ART) {
       const gx = x + (flip ? 16 : -16);
@@ -778,7 +843,7 @@ export class BattlePlay {
       ctx.fillStyle = '#FFD34D';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;
-      const ty = y - h * (s.type === CAV ? 1.3 : 1.05) - 4 + Math.sin(this.time * 6) * 2;
+      const ty = y - h * (cav ? 1.3 : 1.05) - 4 + Math.sin(this.time * 6) * 2;
       ctx.beginPath();
       ctx.moveTo(x - 5, ty - 7);
       ctx.lineTo(x + 5, ty - 7);

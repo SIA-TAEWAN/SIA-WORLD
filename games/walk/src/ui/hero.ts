@@ -13,6 +13,11 @@ const BASE = 186;
 const STAND = 168;
 /** 매달리기 칸에서 손 (칸 안 y) */
 export const HANG_Y = 3;
+/**
+ * 매달리기 칸만 더 크게 그릴 캐릭터 (손 = 덩굴 끝 기준이라 잡은 곳은 그대로): 뱀은 꼬리 고리 + 머리 아래 자세가 가늘어 잘 안 보이고,
+ * 닭은 몸이 작게 그려져 있다 (서 있는 키 152).
+ */
+export const HANG_SCALE: Record<string, number> = { snake: 1.4, rooster: 1.1 };
 
 export const FRAME = {
   idle: 0, run1: 1, run2: 2, run3: 3, run4: 4,
