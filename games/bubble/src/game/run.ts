@@ -45,7 +45,7 @@ export class Run {
   onTick: ((t: TickInfo) => void) | null = null;
   /** 이번 틱에 쓴 입력 (둘이 하기 방장: 손님에게 보낼 줄) */
   afterTick: ((inputs: readonly number[], run: Run) => void) | null = null;
-  /** 그릴 때 이 사람은 엔진 상태 대신 이것으로 (둘이 하기 손님: 내 캐릭터 예측). null = 그대로 */
+  /** 그릴 때 이 사람은 엔진 상태 대신 이것으로 (둘이 하기 손님: 예측이 고쳐진 상대를 부드럽게). null = 그대로 */
   override: ((idx: number) => Player | null) | null = null;
   /** 지금까지 돈 틱 수 (이 Run 이 만든 상태부터 · reset 으로 맞춘다) */
   n = 0;
@@ -98,7 +98,23 @@ export class Run {
     step(this.s, arr);
     this.n++;
     this.afterTick?.(arr, this);
-    const roundChanged = this.s.round !== round;
+    this.emit(this.s.events, this.s.round !== round);
+  }
+
+  /**
+   * 한 틱 넘어간 것처럼 다른 상태로 (둘이 하기 손님 화면: 예측한 판). 위치 보간 · 사라진 것 · 사건은 tick 과 같다.
+   * quiet = 사라진 것을 연출하지 않는다 (전체 상태로 갈아 끼운 뒤).
+   */
+  adopt(next: GameState, events: GameEvent[], quiet = false) {
+    const round = this.s.round;
+    this.snapshot();
+    this.remember();
+    this.s = next;
+    this.n++;
+    this.emit(events, quiet || next.round !== round);
+  }
+
+  private emit(events: GameEvent[], roundChanged: boolean) {
     const gone: Bubble[] = [];
     const goneEnemies: Enemy[] = [];
     const goneItems: Item[] = [];
@@ -108,7 +124,7 @@ export class Run {
     for (const [id, e] of this.enemies) if (!seenE.has(id)) goneEnemies.push(e);
     const seenI = new Set(this.s.items.map((i) => i.id));
     for (const [id, i] of this.items) if (!seenI.has(id)) goneItems.push(i);
-    this.onTick?.({ events: this.s.events, gone, goneEnemies, goneItems, roundChanged });
+    this.onTick?.({ events, gone, goneEnemies, goneItems, roundChanged });
   }
 
   /** 지금까지의 기록을 꺼낸다 (조각) */
