@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { COLOR, RACE } from '../theme';
 import { isCharId, type ZodiacId } from '../game/constants';
-import { ART_FILES, zodiacFullUrl } from '../assets';
+import { ART_FILES, sideUrl, zodiacFullUrl } from '../assets';
 
 export { ART_FILES };
 
@@ -12,11 +12,32 @@ export { ART_FILES };
 export type ArtKey = (typeof ART_FILES)[number];
 
 export const zKey = (id: ZodiacId) => `z-${id}`;
+/** 공용 옆모습 동작 시트 (spritesheet, 칸 번호 = SIDE). 못 읽으면 텍스처가 없고, 장면은 전신 그림(zKey)을 코드로 흔드는 옛 방식으로 그린다 */
+export const sKey = (id: ZodiacId) => `s-${id}`;
+
+/** 옆모습 시트 한 칸 (px) */
+export const SIDE_CELL = 192;
+/** 칸 순서: 1줄 서기 · 달리기1~4, 2줄 오름 · 내림 · 아야 · 공격 · 매달리기 (art/spritecook/side/notes.json) */
+export const SIDE = { idle: 0, run1: 1, run2: 2, run3: 3, run4: 4, jumpUp: 5, jumpDown: 6, hurt: 7, attack: 8, hang: 9 } as const;
+/**
+ * 달리기 한 바퀴 (두 걸음): 내딛기 → 웅크리기 → 뜨기 → 반대 발 내딛기 → 웅크리기 → 뜨기.
+ * run2 는 공중 자세라 칸 안에서 이미 떠 있다 — 시아보글 RUN_CYCLE 과 같은 순서
+ */
+export const SIDE_RUN: readonly number[] = [SIDE.run1, SIDE.run4, SIDE.run2, SIDE.run3, SIDE.run4, SIDE.run2];
+/** 땅 칸의 발끝 y (칸 안) */
+export const SIDE_FEET = 186;
+/** 서 있는 키 (칸 px): 168, 뱀 151 (닭 152 는 원래 작은 몸이라 그대로 둔다 — 시아열두길 sideScale 과 같다) */
+export const sideStand = (id: ZodiacId) => (id === 'snake' ? 151 : 168);
 
 export function preloadArt(scene: Phaser.Scene, chars: readonly ZodiacId[]) {
   const base = import.meta.env.BASE_URL;
   for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, `${base}art/${k}.png`);
-  for (const id of chars) if (isCharId(id) && !scene.textures.exists(zKey(id))) scene.load.image(zKey(id), zodiacFullUrl(id));
+  for (const id of chars) {
+    if (!isCharId(id)) continue;
+    if (!scene.textures.exists(sKey(id))) scene.load.spritesheet(sKey(id), sideUrl(id), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });
+    // 전신 그림: 시트를 못 읽었을 때의 대체 그림 + 화면 밖 얼굴 표시의 대체 그림
+    if (!scene.textures.exists(zKey(id))) scene.load.image(zKey(id), zodiacFullUrl(id));
+  }
 }
 
 type G = Phaser.GameObjects.Graphics;
