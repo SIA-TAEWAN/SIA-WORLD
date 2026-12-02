@@ -76,7 +76,16 @@ export class Play {
     this.cv.style.height = cssH + 'px';
     this.flagsDrawn = false;
     if (this.paused) this.draw();
+    else this.pauseIfUpright();
   };
+
+  /** 터치 기기를 세로로 들면 shared/orientation.js 가 '가로로 돌려주세요' 카드로 덮는다 → 판은 멈춤 창으로 (안 멈추면 시간 · 위험물이 계속 흐른다) */
+  private readonly coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  private pauseIfUpright(): boolean {
+    if (this.paused || this.ended || !this.coarse || window.innerHeight <= window.innerWidth) return false;
+    this.hooks.onPause();
+    return this.paused; // 멈춤 창이 안 떴으면(판이 막 끝남 등) 그대로 돈다
+  }
 
   // ---------------------------------------------------------------- 입력
 
@@ -185,6 +194,7 @@ export class Play {
 
   private frame = (now: number): void => {
     if (this.paused) return;
+    if (this.pauseIfUpright()) return;
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (this.ready > 0) {
@@ -289,10 +299,11 @@ export class Play {
     if (!s.result && s.timer <= WARN_TICKS && sec !== this.lastSec && this.lastSec !== -1) this.hooks.sfx('tick', { volume: 0.5 });
     this.lastSec = sec;
     $('hBell').classList.toggle('hidden', !s.bell);
+    // 끝없는 모드 다음에 모험 판을 하면 최고 거리가 남아 보이던 것: 모드마다 다시 정한다
+    $('hBest').classList.toggle('hidden', !w.endless);
     const prog = $('hProg');
     if (w.endless) {
       prog.classList.add('hidden');
-      $('hBest').classList.remove('hidden');
     } else {
       prog.classList.remove('hidden');
       const span = Math.max(1, w.goal - w.startX);
