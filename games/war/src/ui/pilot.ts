@@ -33,3 +33,39 @@ export class Pilot {
     return retreat ? v | RETREAT : v;
   }
 }
+
+/**
+ * 1:1 방장 기기의 상대(손님) 자리: 손님이 'in' 으로 보낸 입력 · 자동 여부를 받아 틱마다 상대 입력을 정한다.
+ * 손님이 자동이거나 자리에 없으면(나감 · 숨김) 그 자리 자동 AI (후퇴만은 손님이 누른 그대로).
+ * 손님이 사라지면 받은 입력을 버리고 자동으로 돌린다 — 손으로 조종하다 새로고침한 손님이 돌아왔을 때
+ * 예전 버튼 입력(멈춘 채 눌린 전진 등)을 몇 초씩 쓰지 않게, 돌아온 뒤 새 'in' 이 올 때까지 자동.
+ */
+export class RemoteSeat {
+  /** 손님이 보낸 입력 (0~127) */
+  input = 0;
+  /** 손님 자동 켜짐 (처음 켜짐) */
+  auto = true;
+  private here = true;
+  readonly ai: BattleAi;
+  constructor(team: 0 | 1, seed: number) {
+    this.ai = playerAi(team, seed);
+  }
+  /** 손님이 지금 방에 있고 탭을 보고 있는가 (없어지면 받은 입력을 버린다) */
+  present(here: boolean): void {
+    if (!here) {
+      this.input = 0;
+      this.auto = true;
+    }
+    this.here = here;
+  }
+  /** 손님의 'in' (자리에 없을 때 늦게 온 것은 버린다) */
+  receive(bits: number, auto: boolean): void {
+    if (!this.here) return;
+    this.input = bits & 127;
+    this.auto = auto;
+  }
+  /** 이번 틱 상대 입력 */
+  bits(b: Battle): number {
+    return this.auto || !this.here ? (this.ai.next(b) & ~RETREAT) | (this.input & RETREAT) : this.input;
+  }
+}

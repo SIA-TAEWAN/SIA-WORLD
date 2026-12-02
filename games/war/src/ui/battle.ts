@@ -64,7 +64,7 @@ const RIVER_R = 640;
 /** 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다) */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 
-interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number }
+interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number }
 
 export class BattlePlay {
   readonly b: Battle;
@@ -121,6 +121,10 @@ export class BattlePlay {
     this.setSel(INF);
     this.setAuto(true, false);
     $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투`;
+    // 요새 · 수도를 지키는 쪽: 맞아도 23% 를 흙벽이 막는다 (힘 약 130%)
+    const fort = $('bFort');
+    fort.classList.toggle('hidden', !cfg.fort);
+    fort.textContent = !cfg.fort ? '' : cfg.defender === this.my ? '🏰 요새 방어 +30%' : '🏰 적 요새 방어 +30%';
     this.hud();
     this.banner('전투 준비!');
     hooks.sfx('survBossWarn');
@@ -406,6 +410,9 @@ export class BattlePlay {
         case 'charge':
           this.hooks.sfx('raceGo', { volume: 0.6 });
           break;
+        case 'block':
+          this.fx.push({ k: 'block', x: e.x, y: GROUND - 18, t: 0, life: 0.3, team: side });
+          break;
         case 'bridge':
           if (e.hp === 0) { this.hooks.sfx('tankBigBoom'); this.banner('다리가 무너졌어요!', 'small'); setTimeout(() => !this.ended && this.clearBanner(), 1400); }
           break;
@@ -575,6 +582,7 @@ export class BattlePlay {
     // 진영 깃발 (양쪽 끝)
     drawFlag(ctx, this.sides[0], 22, GROUND + 6, 26, Math.sin(this.time * 3));
     drawFlag(ctx, this.sides[1], W - 22, GROUND + 6, 26, Math.sin(this.time * 3 + 1), true);
+    if (b.cfg.fort) this.earthwork(b.cfg.defender);
     this.aim();
     // 병사 (뒤 줄부터)
     const list = b.soldiers.filter(s => s.alive || this.time - (this.dead.get(s.id) ?? -9) < 1.2).sort((a, c) => a.lane - c.lane || a.x - c.x);
@@ -1047,6 +1055,48 @@ export class BattlePlay {
     }
   }
 
+  /** 요새 · 수도를 지키는 쪽 흙벽 (그림만 — 계산은 battle.ts fortBlock): 지키는 팀 진 앞에 낮은 흙더미 + 나무 말뚝 */
+  private earthwork(team: 0 | 1): void {
+    const ctx = this.ctx;
+    const x0 = team === 0 ? 150 : W - 290;
+    const x1 = x0 + 140;
+    const y = GROUND + 30;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    // 흙더미
+    ctx.fillStyle = '#9C7650';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.quadraticCurveTo(x0 + 18, y - 20, x0 + 40, y - 22);
+    ctx.lineTo(x1 - 40, y - 22);
+    ctx.quadraticCurveTo(x1 - 18, y - 20, x1, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 모래주머니 줄
+    ctx.fillStyle = '#D9C49A';
+    for (let x = x0 + 30; x < x1 - 30; x += 16) {
+      ctx.beginPath();
+      ctx.ellipse(x + 8, y - 24, 8, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // 나무 말뚝 (적 쪽으로 기울게)
+    const lean = team === 0 ? 7 : -7;
+    ctx.strokeStyle = '#6B4A2E';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      const x = team === 0 ? x1 - 8 - i * 9 : x0 + 8 + i * 9;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 6);
+      ctx.lineTo(x + lean, y - 30);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private effects(): void {
     const ctx = this.ctx;
     const puff = img(propUrl('puff'));
@@ -1096,6 +1146,19 @@ export class BattlePlay {
           ctx.arc(f.x + Math.cos(a) * r * 1.1, f.y - 10 + Math.sin(a) * r * 1.1 - k * 10, 4, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (f.k === 'block') {
+        // 흙벽이 막았다: 흙먼지 튀기 + 작은 방패 빛
+        ctx.fillStyle = `rgba(150,110,70,${0.8 * (1 - k)})`;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(f.x + (i - 1) * 6, f.y + 12 - k * 10 - i * 2, 4 + k * 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 7 + k * 5, -2.4, -0.7);
+        ctx.stroke();
       } else if (f.k === 'slash') {
         ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
         ctx.lineWidth = 3;

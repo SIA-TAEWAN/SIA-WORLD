@@ -319,6 +319,14 @@ export class WarRoom {
     const h = sortMembers(this.members)[0];
     return h ? cleanTitle(h.title) || `${h.name || '이름 없음'}의 방` : '';
   }
+  /** 방을 만든 사람이 정한 이름 (없으면 '') — 다시 들어올 때 그대로 넣는다 */
+  customTitle(): string {
+    for (const m of sortMembers(this.members)) {
+      const t = cleanTitle(m.title);
+      if (t) return t;
+    }
+    return '';
+  }
   get mine(): PlayerMeta {
     return this.meta;
   }

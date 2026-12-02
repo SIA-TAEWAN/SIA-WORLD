@@ -4,7 +4,7 @@ import {
   type Battle, type DuelAct, type Side,
 } from '../src/rules.ts';
 import { DuelSync, REJOIN_POLL_MS, TickStream, type SyncMsg } from '../src/net/duelSync.ts';
-import { REJOIN_MS, clearMatch, loadMatch, saveMatch, touchMatch, type KV } from '../src/net/rejoin.ts';
+import { BEAT_STALE_MS, REJOIN_MS, canRejoin, clearMatch, loadMatch, saveMatch, tabId, touchMatch, type KV } from '../src/net/rejoin.ts';
 import { Pilot, playerAi } from '../src/ui/pilot.ts';
 import type { StartMsg } from '../src/net/rooms.ts';
 
@@ -100,11 +100,14 @@ describe('1:1 다시 들어오기 (메모리 전송)', () => {
     host.setOpponentPresent(true);
     expect(host.awaySince).toBeNull();
     let resynced = 0;
-    g2.onChange((a) => { if (a === null) resynced++; });
+    let replayed = 0;
+    g2.onChange((a) => { if (a === null) resynced++; else replayed++; });
     g2.tick();
     bus.flush();
     expect(g2.rejoining).toBe(false);
-    expect(resynced).toBeGreaterThan(0);
+    // 조용히 다시 만든다: 지난 결정을 하나씩 알리지 않고(소리 · 소식 줄) 한 번만
+    expect(resynced).toBe(1);
+    expect(replayed).toBe(0);
     expect(g2.duel.acts).toEqual(host.duel.acts);
     expect(JSON.stringify(g2.duel.s)).toBe(JSON.stringify(host.duel.s));
     // 남은 시간은 방장 시계에 맞춘다 (새로 60초가 아니라)
@@ -250,9 +253,9 @@ describe('다시 들어오기 기록 (net/rejoin.ts)', () => {
     saveMatch(A, { code: 'abcd23', start, at: 1000 }, st);
     expect(loadMatch(A, 1000 + REJOIN_MS - 1, st)?.code).toBe('abcd23');
     expect(loadMatch(B, 1000, st)).toBeNull();
-    touchMatch(A, 5, 50_000, st);
+    touchMatch(A, 5, 50_000, { tab: 't1', present: true }, st);
     expect(loadMatch(A, 50_000 + REJOIN_MS - 1, st)?.at).toBe(50_000);
-    touchMatch(A, 6, 90_000, st); // 다른 판 번호는 건드리지 않는다
+    touchMatch(A, 6, 90_000, { tab: 't1', present: true }, st); // 다른 판 번호는 건드리지 않는다
     expect(loadMatch(A, 50_000, st)?.at).toBe(50_000);
     expect(loadMatch(A, 50_000 + REJOIN_MS + 1, st)).toBeNull();
     expect(st.m.size).toBe(0); // 오래된 것은 지운다
@@ -268,5 +271,33 @@ describe('다시 들어오기 기록 (net/rejoin.ts)', () => {
     expect(loadMatch(A, 1000, st)).toBeNull();
     expect(REJOIN_MS).toBeLessThan(DUEL_TIME.away);
   });
-});
 
+  it('숨긴 채 · 다시 들어오는 중에는 at 을 늘리지 않고(beat 만), 떠나면 beat 0 · 방 이름도 남긴다', () => {
+    const st = mem();
+    saveMatch(A, { code: 'abcd23', start, at: 1000, title: '  우리 방  ', tab: 't1', beat: 1000 }, st);
+    expect(loadMatch(A, 1000, st)).toMatchObject({ title: '우리 방', tab: 't1', beat: 1000 });
+    // 탭을 숨겼다 / 다시 들어오는 중 (포기해도 기록은 남는다): 상대의 자리 비움 시계처럼 at 은 그대로
+    touchMatch(A, 5, 20_000, { tab: 't1', present: false }, st);
+    expect(loadMatch(A, 20_000, st)).toMatchObject({ at: 1000, beat: 20_000 });
+    // 그래서 계속 살아 있어도 처음 떠난 때에서 REJOIN_MS 가 지나면 버린다
+    touchMatch(A, 5, 1000 + REJOIN_MS, { tab: 't1', present: false }, st);
+    expect(loadMatch(A, 1000 + REJOIN_MS + 1, st)).toBeNull();
+    saveMatch(A, { code: 'abcd23', start, at: 1000, tab: 't1', beat: 1000 }, st);
+    touchMatch(A, 5, 3000, { tab: 't1', present: true, gone: true }, st);
+    expect(loadMatch(A, 3000, st)).toMatchObject({ at: 3000, beat: 0 });
+  });
+
+  it('같은 계정 다른 탭: 판을 하는 탭이 살아 있으면 돌아가기를 보이지 않고, 같은 탭 새로고침은 바로', () => {
+    const m = { code: 'abcd23', start, at: 10_000, tab: 't1', beat: 10_000 };
+    expect(canRejoin(m, 't1', 10_500)).toBe(true); // 같은 탭 (새로고침)
+    expect(canRejoin(m, 't2', 10_500)).toBe(false); // 다른 탭: 첫 탭이 아직 판 중
+    expect(canRejoin(m, 't2', 10_000 + BEAT_STALE_MS + 1)).toBe(true); // 첫 탭이 조용하다 (닫힘 · 멈춤)
+    expect(canRejoin({ ...m, beat: 0 }, 't2', 10_500)).toBe(true); // 첫 탭이 떠났다 (pagehide)
+    expect(canRejoin({ code: 'abcd23', start, at: 10_000 }, 't2', 10_500)).toBe(true); // 예전 기록
+    // 탭 ID: 같은 sessionStorage = 같은 ID, 다른 것 = 다른 ID
+    const s1 = mem();
+    const s2 = mem();
+    expect(tabId(s1)).toBe(tabId(s1));
+    expect(tabId(s1)).not.toBe(tabId(s2));
+  });
+});

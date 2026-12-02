@@ -12,6 +12,7 @@
  *   RETREAT 64  후퇴 (그 팀이 진다, 남은 병력은 살아서 물러남)
  *
  * 끝: 한 팀이 모두 쓰러짐(wipe) · 후퇴(retreat) · 시간 끝(time, 지키는 팀 cfg.defender 가 이김).
+ * 요새 · 수도에서 지키면(cfg.fort) 지키는 팀 병사가 맞을 때 BTL.fortBlock % 는 흙벽이 막는다 (ev 'block') — 쓰러뜨리려면 약 1.3배를 맞혀야 하니 힘 약 130%.
  * 무작위는 모두 b.rng (전투 씨앗) 하나로, 정해진 순서대로만 뽑는다.
  */
 import { ART, CAV, FP, INF, TPS, cos1024, sin1024, type Force, type Terrain, type UnitType } from './config.ts';
@@ -35,6 +36,8 @@ export const BTL = {
   forest: { hitPct: 60, cavPct: 70, blastPct: 80 },
   hill: { cx: 480, half: 230, h: 90 },
   bridge: { x0: 430, x1: 530, hp: 3 },
+  /** 요새 · 수도를 지키는 병사가 맞아도 막는 비율 (%): 100 / (100 − 23) ≈ 1.3 → 힘 약 130% (자동 전투 AUTO.fortBonus 와 같은 뜻) */
+  fortBlock: 23,
   /** 전진하는 병사가 적 맨 앞줄과 둘 간격 (px) */
   gap: 12,
 };
@@ -76,7 +79,9 @@ export type BattleEvent =
   | { k: 'boom'; team: 0 | 1; x: number; r: number }
   | { k: 'die'; id: number; team: 0 | 1; type: UnitType }
   | { k: 'charge'; team: 0 | 1 }
-  | { k: 'bridge'; hp: number };
+  | { k: 'bridge'; hp: number }
+  /** 요새 흙벽이 막았다 (x = px) */
+  | { k: 'block'; team: 0 | 1; x: number };
 
 export interface BattleConfig {
   seed: number;
@@ -85,6 +90,8 @@ export interface BattleConfig {
   forces: [Force, Force];
   /** 시간이 끝나면 이기는 팀 (지키는 쪽) */
   defender: 0 | 1;
+  /** 지키는 팀이 요새 · 수도에 있다 (맞아도 BTL.fortBlock % 를 막는다). 없으면 false */
+  fort?: boolean;
 }
 
 export type BattleWhy = 'wipe' | 'retreat' | 'time';
@@ -174,6 +181,11 @@ function kill(b: Battle, s: Soldier): void {
 }
 
 function hurt(b: Battle, s: Soldier, dmg: number): void {
+  // 요새 · 수도를 지키는 병사: 흙벽이 막는다 (b.rng 는 요새 전투에서만 더 뽑는다)
+  if (b.cfg.fort && s.team === b.cfg.defender && b.rng.chance(BTL.fortBlock)) {
+    b.ev.push({ k: 'block', team: s.team, x: px(s.x) });
+    return;
+  }
   s.hp -= dmg;
   if (s.hp <= 0) kill(b, s);
 }

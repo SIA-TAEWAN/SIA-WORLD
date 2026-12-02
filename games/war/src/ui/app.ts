@@ -7,7 +7,7 @@ import {
   BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
-import { ApiError, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
+import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
 import { faceUrl, fullUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
@@ -293,7 +293,7 @@ export function startApp(opts: AppOpts) {
     resuming = false;
     if (!sv) { info.saved = null; renderTitle(); toast('이어 할 판이 없어요'); return; }
     if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side }, sv.run, sv.general, sv.acts)) {
-      toast('저장한 판을 이어 하지 못했어요 — 새로 시작해 주세요');
+      toast('저장한 판을 이어 하지 못했어요 (게임이 새 판본으로 바뀌었을 수 있어요) — 새로 시작해 주세요', 3500);
       info.saved = null;
       renderTitle();
     }
@@ -630,7 +630,7 @@ export function startApp(opts: AppOpts) {
         ${res.newRecord ? `<p>🏅 어려움 최단 기록 ${res.turns}턴!</p>` : ''}
         ${res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}`;
     } else if (res && !res.verified) {
-      extra = `<p class="hint">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</p>`;
+      extra = `<p class="hint">${esc(rejectText(res.reason ?? ''))}</p>`;
     } else {
       extra = '<p class="hint">기록을 보내지 못했어요 — 다음에 다시 보낼게요</p>';
     }
@@ -654,7 +654,7 @@ export function startApp(opts: AppOpts) {
     if (kind === 'battle') {
       const terrain = (['field', 'forest', 'mountain', 'river'].includes(params.get('terrain') ?? '') ? params.get('terrain') : 'field') as Terrain;
       const base = MAP.baseForce;
-      const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1 };
+      const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1, fort: params.get('fort') === '1' };
       startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), side, general, won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
     } else if (kind === 'fort' || kind === 'train') {
       runAction({ kind, seed, difficulty: 'normal' }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
@@ -690,6 +690,8 @@ export function startApp(opts: AppOpts) {
     // 판 중이던 방의 링크(새로고침 포함)로 들어오면 바로 대전으로 돌아간다
     const m = pvp.savedMatch();
     if (m && m.code === opts.roomCode) void pvp.rejoin(m);
+    // 같은 계정의 다른 탭이 이 방에서 판을 하는 중: 들어가지 않는다 (그 탭이 닫히면 처음 화면에 돌아가기가 뜬다)
+    else if (pvp.playingElsewhere(opts.roomCode)) toast('다른 탭에서 이 방의 대전을 하고 있어요', 3500);
     else void pvp.open(opts.roomCode);
   }
   // 다른 탭에서 돌아왔을 때: 팝업 없으면 지도 갱신

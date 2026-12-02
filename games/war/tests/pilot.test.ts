@@ -3,7 +3,7 @@ import {
   BattleAi, CAV, GO, INF, LogWriter, MapAi, RETREAT, Solo, createBattle, mixSeed, playBattleLog, stepBattle, verifySolo, WAR_RULES,
   type SoloAct, type SoloSetup,
 } from '../src/rules.ts';
-import { PLAYER_AI, Pilot, playerAi } from '../src/ui/pilot.ts';
+import { PLAYER_AI, Pilot, RemoteSeat, playerAi } from '../src/ui/pilot.ts';
 import { autoplay } from './helpers.ts';
 
 const BASE = { inf: 6, cav: 3, art: 1 };
@@ -104,5 +104,33 @@ describe('전투 안 🤖 자동 (Pilot)', () => {
     const again = new Solo(setup);
     for (const a of half) again.act(a);
     expect(again.acts).toEqual(half);
+  });
+});
+
+describe('1:1 방장의 상대 자리 (RemoteSeat)', () => {
+  it('손으로 조종하던 손님이 사라지면 받은 입력을 버리고 자동 — 돌아와서 새 in 이 올 때까지 자동, 늦게 온 옛 in 은 버린다', () => {
+    const cfg = { seed: 5, terrain: 'field' as const, forces: [BASE, BASE] as [typeof BASE, typeof BASE], defender: 1 as const };
+    const b = createBattle(cfg);
+    const seat = new RemoteSeat(1, cfg.seed);
+    const twin = playerAi(1, cfg.seed);
+    const stale = CAV | GO;
+    seat.present(true);
+    seat.receive(stale, false); // 손님이 자동을 끄고 기병 돌진
+    expect(seat.bits(b)).toBe(stale);
+    // 새로고침: 방에서 사라진다 → 자동 AI (예전 버튼 입력을 쓰지 않는다)
+    seat.present(false);
+    expect(seat.auto).toBe(true);
+    expect(seat.input).toBe(0);
+    seat.receive(stale, false); // 사라진 동안 늦게 온 옛 입력
+    expect(seat.bits(b)).toBe(twin.next(b) & ~RETREAT);
+    // 돌아왔다: 새 in 이 오기 전까지 자동
+    seat.present(true);
+    expect(seat.bits(b)).toBe(twin.next(b) & ~RETREAT);
+    // 새 in (돌아온 화면은 처음 자동 켜짐 → 끄고 보병 전진)
+    seat.receive(INF | GO, false);
+    expect(seat.bits(b)).toBe(INF | GO);
+    // 자동이어도 후퇴는 손님이 누른 그대로
+    seat.receive(RETREAT, true);
+    expect(seat.bits(b) & RETREAT).toBe(RETREAT);
   });
 });

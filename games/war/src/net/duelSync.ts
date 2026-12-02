@@ -373,7 +373,8 @@ export class DuelSync {
         return;
       case 'sync':
         if (this.host) return;
-        this.adopt(m.acts, m.el);
+        // 다시 들어와 처음 받는 기록: 하나씩 알리지 않고 조용히 다시 만든 뒤 한 번만 알린다 (지난 함락 소리 · 소식 줄이 쏟아지지 않게)
+        if (!this.adopt(m.acts, m.el, this.rejoining) && this.rejoining) return;
         if (this.rejoining) {
           this.rejoining = false;
           this.fns.forEach((f) => f(null));
@@ -397,30 +398,34 @@ export class DuelSync {
     this.o.send({ t: 'need', g: this.gameId, have: this.k });
   }
 
-  /** 방장의 전체 기록을 받아들인다 (같은 앞부분이면 뒤만, 다르면 처음부터). el = 지금 결정이 시작된 지 (남은 시간 맞추기) */
-  private adopt(acts: unknown, el?: unknown): void {
-    if (!Array.isArray(acts)) return;
+  /**
+   * 방장의 전체 기록을 받아들인다 (같은 앞부분이면 뒤만, 다르면 처음부터). el = 지금 결정이 시작된 지 (남은 시간 맞추기).
+   * silent = 늘 처음부터 다시 만들고 알리지 않는다 (부른 쪽이 한 번 알린다). 받아들이지 못했으면 false
+   */
+  private adopt(acts: unknown, el?: unknown, silent = false): boolean {
+    if (!Array.isArray(acts)) return false;
     const mine = this.duel.acts;
     const same = mine.length <= acts.length && mine.every((a, i) => JSON.stringify(a) === JSON.stringify(acts[i]));
     const fixSince = () => {
       if (typeof el === 'number' && Number.isFinite(el) && el >= 0 && el < 3_600_000 && this.duel.acts.length === acts.length) this.since = this.o.now() - el;
     };
-    if (same) {
-      for (let i = mine.length; i < acts.length; i++) if (!this.apply(acts[i] as DuelAct)) return;
+    if (same && !silent) {
+      for (let i = mine.length; i < acts.length; i++) if (!this.apply(acts[i] as DuelAct)) return false;
       fixSince();
-      return;
+      return true;
     }
     const d = new Duel(this.duel.setup);
     try {
       for (const a of acts) d.act(a as DuelAct);
     } catch {
-      return;
+      return false;
     }
     this.duel = d;
     this.sinceKey = '';
     this.mark();
     fixSince();
-    this.fns.forEach((f) => f(null));
+    if (!silent) this.fns.forEach((f) => f(null));
+    return true;
   }
 
   private openLive(k: number): void {

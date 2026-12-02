@@ -141,7 +141,7 @@ export class Solo {
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
     const humanAttacks = p.side === this.human;
-    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0 };
+    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region) };
   }
 
   /** 지금 전투의 상대 AI (화면 · 검증이 같은 것을 만든다) */
