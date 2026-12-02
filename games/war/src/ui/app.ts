@@ -1,19 +1,20 @@
 /**
  * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(ui/pvp.ts) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
- * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(직접 · 자동) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
+ * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
   BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
-import { ApiError, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
+import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
 import { faceUrl, fullUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
-import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
+import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
 import { createPvp, type PvpMapHooks } from './pvp.ts';
+import { REJOIN_MS } from '../net/rejoin.ts';
 
 export interface AppOpts {
   api: WarApi;
@@ -119,10 +120,28 @@ export function startApp(opts: AppOpts) {
     const sv = info.saved;
     $('resumeBtn').classList.toggle('hidden', !sv);
     if (sv) $('resumeNote').textContent = `${SIDE_NAME[sv.side]} · ${DIFF_NAME[sv.difficulty]}`;
+    renderRejoin();
     const pend = api.pendingCount();
     $('pendingNote').textContent = pend ? `아직 못 보낸 기록 ${pend}개 — 다음에 다시 보낼게요` : '';
     $('pendingNote').classList.toggle('hidden', !pend);
   }
+  /** 1:1 대전 중에 새로고침 · 닫았다 2분 안에 돌아왔다: '⚔️ 대전으로 돌아가기' (남은 초) */
+  function renderRejoin() {
+    const m = pvp.savedMatch();
+    $('rejoinBtn').classList.toggle('hidden', !m);
+    if (!m) return;
+    const opp = m.start.players.find(p => p.id !== opts.me.id);
+    const left = Math.max(0, Math.ceil((m.at + REJOIN_MS - Date.now()) / 1000));
+    $('rejoinNote').textContent = `vs ${opp?.name ?? ''} · ${left}초 안에`;
+  }
+  setInterval(() => { if (screen === 'title') renderRejoin(); }, 1000);
+  $('rejoinBtn').addEventListener('click', () => {
+    sfx('click');
+    const m = pvp.savedMatch();
+    if (!m) { renderRejoin(); toast('대전이 이미 끝났어요'); return; }
+    enterLandscape();
+    void pvp.rejoin(m);
+  });
   $('soloBtn').addEventListener('click', () => { sfx('click'); openSide(); });
   $('resumeBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void resume(); });
   $('pvpBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void pvp.open(); });
@@ -145,7 +164,7 @@ export function startApp(opts: AppOpts) {
         <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
         <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
         <li>철도역 🚉 을 가지면 2턴마다 돈 💰 이 오고, 돈 ${MAP.unitCost}이면 수도에 새 부대가 생겨요. 적 열차 길에 내 부대가 있으면 <b>열차 습격</b>.</li>
-        <li><b>전투</b>: 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
+        <li><b>전투</b>: 처음엔 🤖 자동이 싸워요. 직접 하려면 [🤖 자동]을 끄거나 버튼을 누르세요 — 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
         <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역이 많은 쪽이 이겨요.</li>
       </ol>
       <div class="popbtns"><button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
@@ -274,7 +293,7 @@ export function startApp(opts: AppOpts) {
     resuming = false;
     if (!sv) { info.saved = null; renderTitle(); toast('이어 할 판이 없어요'); return; }
     if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side }, sv.run, sv.general, sv.acts)) {
-      toast('저장한 판을 이어 하지 못했어요 — 새로 시작해 주세요');
+      toast('저장한 판을 이어 하지 못했어요 (게임이 새 판본으로 바뀌었을 수 있어요) — 새로 시작해 주세요', 3500);
       info.saved = null;
       renderTitle();
     }
@@ -528,32 +547,11 @@ export function startApp(opts: AppOpts) {
     const g = gm.g;
     const p = g.s.pending;
     if (p.k !== 'battle') return;
+    // 전투는 고르기 없이 늘 실시간 전투 화면으로 (안에서 🤖 자동이 처음 켜져 있다 — 끄면 직접 조종)
     const cfg = g.battleConfig();
     const me = gm.setup.side;
-    const attack = p.side === me;
-    const r = REGIONS[p.region];
-    const pop = openPop(`<h2>⚔️ ${attack ? '공격!' : '적이 쳐들어왔어요!'} <small>${esc(r.name)}</small></h2>
-      <div class="vsline"><div class="fc s${me}"><b>${SIDE_NAME[me]} (나)</b>${forceText(cfg.forces[0])}</div><em>⚔️</em><div class="fc s${1 - me}"><b>${SIDE_NAME[g.enemy]}</b>${forceText(cfg.forces[1])}</div></div>
-      <p class="hint">${TERRAIN_TIP[p.terrain as Terrain]}${!attack && r.fort ? ' · 요새에서 지키면 자동 전투가 유리해요' : ''}</p>
-      <div class="popbtns"><button class="btn" id="btAuto">🎲 자동 전투</button><button class="btn primary" id="btGo">⚔️ 직접 싸우기</button></div>`);
-    sfx('survBossWarn', { volume: 0.6 });
-    onBtn(pop, 'btAuto', () => {
-      closePop();
-      const before = g.s.armies.filter(a => a.side === me).reduce((n, a) => n + total(a), 0);
-      doActQuiet(['b', 0]);
-      const last = [...g.s.log].reverse().find(e => e.k === 'battle') as Extract<MapEvent, { k: 'battle' }> | undefined;
-      const won = last ? last.won === attack : false;
-      const after = g.s.armies.filter(a => a.side === me).reduce((n, a) => n + total(a), 0);
-      sfx(won ? 'win' : 'lose');
-      const p2 = openPop(`<h2>${won ? '🎉 이겼어요!' : '😢 졌어요…'}</h2><p>자동 전투 · ${TERRAIN_NAME[p.terrain]} — 내 병력 ${before} → ${after}</p>
-        <div class="popbtns"><button class="btn primary" id="okAuto">확인</button></div>`);
-      onBtn(p2, 'okAuto', () => { closePop(); proceed(); });
-    });
-    onBtn(pop, 'btGo', () => { closePop(); enterLandscape(); startBattle(cfg, g.battleAi(), me, gm.general, (_won, log) => doAct(['b', 1, log])); });
-  }
-  /** 결과 팝업을 먼저 보여 줄 때: 규칙에만 넣는다 (proceed 는 확인 뒤) */
-  function doActQuiet(a: SoloAct) {
-    try { game!.g.act(a); } catch { toast('그렇게 할 수 없어요'); }
+    startBattle(cfg, g.battleAi(), me, gm.general, (_won, log) => doAct(['b', 1, log]));
+    $('bTerrain').textContent = `${REGIONS[p.region].name} · ${TERRAIN_NAME[p.terrain as Terrain]} 전투`;
   }
 
   function startBattle(cfg: BattleConfig, ai: BattleAi, me: Side, general: string, done: (won: boolean, log: string) => void) {
@@ -632,13 +630,13 @@ export function startApp(opts: AppOpts) {
         ${res.newRecord ? `<p>🏅 어려움 최단 기록 ${res.turns}턴!</p>` : ''}
         ${res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}`;
     } else if (res && !res.verified) {
-      extra = `<p class="hint">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</p>`;
+      extra = `<p class="hint">${esc(rejectText(res.reason ?? ''))}</p>`;
     } else {
       extra = '<p class="hint">기록을 보내지 못했어요 — 다음에 다시 보낼게요</p>';
     }
     info.saved = null;
     const pop = openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div>
-      <p>${why}</p><p class="hint">${SIDE_NAME[r.side]} · ${DIFF_NAME[r.difficulty]} · ${r.turns}턴 · 직접 싸운 전투 ${r.played} · 자동 ${r.auto}</p>${extra}</div>
+      <p>${why}</p><p class="hint">${SIDE_NAME[r.side]} · ${DIFF_NAME[r.difficulty]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">처음으로</button><button class="btn primary" id="rsAgain">다시 하기</button></div>`);
     onBtn(pop, 'rsHome', () => { closePop(); leaveGame(); });
     onBtn(pop, 'rsAgain', () => { closePop(); leaveGame(); openSide(); });
@@ -656,7 +654,7 @@ export function startApp(opts: AppOpts) {
     if (kind === 'battle') {
       const terrain = (['field', 'forest', 'mountain', 'river'].includes(params.get('terrain') ?? '') ? params.get('terrain') : 'field') as Terrain;
       const base = MAP.baseForce;
-      const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1 };
+      const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1, fort: params.get('fort') === '1' };
       startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), side, general, won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
     } else if (kind === 'fort' || kind === 'train') {
       runAction({ kind, seed, difficulty: 'normal' }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
@@ -688,7 +686,14 @@ export function startApp(opts: AppOpts) {
   renderTitle();
   show('title');
   if (opts.tryScene) practice(opts.tryScene);
-  else if (opts.roomCode) void pvp.open(opts.roomCode);
+  else if (opts.roomCode) {
+    // 판 중이던 방의 링크(새로고침 포함)로 들어오면 바로 대전으로 돌아간다
+    const m = pvp.savedMatch();
+    if (m && m.code === opts.roomCode) void pvp.rejoin(m);
+    // 같은 계정의 다른 탭이 이 방에서 판을 하는 중: 들어가지 않는다 (그 탭이 닫히면 처음 화면에 돌아가기가 뜬다)
+    else if (pvp.playingElsewhere(opts.roomCode)) toast('다른 탭에서 이 방의 대전을 하고 있어요', 3500);
+    else void pvp.open(opts.roomCode);
+  }
   // 다른 탭에서 돌아왔을 때: 팝업 없으면 지도 갱신
   document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'map' && !popOpen()) renderMapHud(); });
 }

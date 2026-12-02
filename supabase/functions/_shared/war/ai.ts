@@ -132,10 +132,13 @@ export class BattleAi {
   private target = 45;
   team: 0 | 1;
   diff: Difficulty;
-  constructor(team: 0 | 1, diff: Difficulty, seed: number) {
+  /** 힘이 많이 밀리면 스스로 후퇴하는가 (사람 자리를 대신 싸우는 자동 = false — 후퇴는 사람이 정한다) */
+  private canRetreat: boolean;
+  constructor(team: 0 | 1, diff: Difficulty, seed: number, opts: { retreat?: boolean } = {}) {
     this.team = team;
     this.diff = diff;
     this.rng = new Rng(seed);
+    this.canRetreat = opts.retreat ?? true;
   }
 
   /** 이번 틱 입력 (stepBattle 전에 부른다) */
@@ -167,7 +170,7 @@ export class BattleAi {
     const my = aliveCount(b, me);
     const their = aliveCount(b, en);
     const pct = BATTLE_AI.retreatPct[this.diff];
-    if (pct > 0 && b.t > 600 && forcePower(my) * 100 < forcePower(their) * pct) {
+    if (this.canRetreat && pct > 0 && b.t > 600 && forcePower(my) * 100 < forcePower(their) * pct) {
       this.plan = 'retreat';
       return;
     }

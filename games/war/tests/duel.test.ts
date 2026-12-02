@@ -153,10 +153,8 @@ describe('1:1 대전 동기화 (메모리 전송)', () => {
         const d0 = devs[0].duel;
         const p = d0.s.pending;
         if (p.k === 'battle') {
-          if (!devs[0].live) {
-            devs[0].pick(step % 3 === 0);
-            devs[1].pick(false);
-          } else devs[0].request(playBattle(d0));
+          // 전투는 방장 tick 이 바로 연다 (고르기 없음)
+          if (devs[0].live) devs[0].request(playBattle(d0));
         } else {
           const who = (p as { side: Side }).side;
           const dev = devs[who];
@@ -267,38 +265,31 @@ describe('1:1 대전 동기화 (메모리 전송)', () => {
     expect(guest.duel.acts.length).toBe(2);
   });
 
-  it('전투: 둘 다 자동이면 바로 자동 전투, 아니면 실시간 전투를 열고 고르지 않은 쪽은 20초 뒤 자동', () => {
-    // 전투가 날 때까지 진행
+  it('전투: 고르기 없이 방장이 바로 실시간 전투를 열고(bgo), 결과는 두 팀 입력 기록 [\'b\', 1, …]', () => {
     const clock = { t: 0 };
     const { bus, host, guest, devs } = pair(21, clock);
     const ais = [new MapAi(0, 'hard', 1), new MapAi(1, 'hard', 2)];
-    let opened: [boolean, boolean] | null = null;
-    guest.onBattle((_k, auto) => (opened = auto));
+    let opened = -1;
+    guest.onBattle((k) => (opened = k));
     let battles = 0;
     for (let i = 0; i < 3000 && !host.duel.over && battles < 2; i++) {
       const p = host.duel.s.pending;
       if (p.k === 'battle') {
-        if (battles === 0) {
-          host.pick(true);
-          guest.pick(true);
-          bus.flush();
-          expect(host.duel.acts.at(-1)).toEqual(['b', 0]);
-          expect(guest.duel.acts.at(-1)).toEqual(['b', 0]);
-        } else {
-          host.pick(false);
-          bus.flush();
-          expect(host.live).toBeNull();
-          clock.t += DUEL_TIME.battlePick;
-          host.tick();
-          bus.flush();
-          expect(host.live?.auto).toEqual([false, true].map((x, s) => (s === host.me ? false : x)) as [boolean, boolean]);
-          expect(opened).toEqual(host.live!.auto);
-          expect(guest.live).toEqual(host.live);
-          host.request(playBattle(host.duel));
-          bus.flush();
-          expect(guest.duel.acts).toEqual(host.duel.acts);
-          expect(guest.live).toBeNull();
-        }
+        expect(host.live).toBeNull();
+        expect(host.timeLeft()).toBeNull();
+        host.tick();
+        bus.flush();
+        expect(host.live).toEqual({ k: host.k });
+        expect(opened).toBe(host.k);
+        expect(guest.live).toEqual(host.live);
+        // 손님은 전투 결과를 낼 수 없다
+        expect(guest.request(playBattle(guest.duel))).toBe(false);
+        host.request(playBattle(host.duel));
+        bus.flush();
+        expect(guest.duel.acts).toEqual(host.duel.acts);
+        expect(host.duel.acts.at(-1)?.[0]).toBe('b');
+        expect(host.duel.acts.at(-1)?.[1]).toBe(1);
+        expect(guest.live).toBeNull();
         battles++;
         continue;
       }
@@ -307,6 +298,12 @@ describe('1:1 대전 동기화 (메모리 전송)', () => {
       bus.flush();
     }
     expect(battles).toBe(2);
+  });
+
+  it('옛 기록의 [\'b\', 0] (계산 자동 전투) 도 그대로 다시 돌려진다', () => {
+    const d = autoDuel(17, { live: false, actions: false });
+    expect(d.acts.some((a) => a[0] === 'b' && a[1] === 0)).toBe(true);
+    expect(replayDuel({ seed: 17 }, d.acts)).toEqual(d.result());
   });
 
   /** 손님(홍군) 차례까지 진행하고, 손님 기기에서 이어서 낼 명령 몇 개 (마지막은 턴 끝) */

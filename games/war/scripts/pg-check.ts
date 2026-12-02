@@ -125,6 +125,12 @@ async function win(u: string, difficulty: Difficulty, side: Side, general: strin
 const a = await signUp('wara');
 const b = await signUp('warb');
 
+// ---- 규칙 판본 (config.ts WAR_RULES = 마지막 _war_const, 162 에서 2) ----
+{
+  const r = (await db.query(`select (public._war_const()->>'rules')::int as rules`)).rows[0] as Row;
+  ok(r.rules === WAR_RULES, `_war_const.rules = WAR_RULES (${r.rules} / ${WAR_RULES})`);
+}
+
 // ---- 상태 ----
 let s = (await call(a, 'select public.war_state() r')).ok;
 ok(JSON.stringify(s?.stars) === '[]' && s.soloWins === 0 && s.pvpWins === 0 && s.hardBest === null && s.saved === null && s.pvpRank === null,

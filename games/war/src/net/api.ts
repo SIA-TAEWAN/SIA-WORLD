@@ -182,6 +182,9 @@ export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
 };
+/** 거절 까닭 → 화면 글 ('old rules' = 이 탭이 예전 판본: 새로고침하면 새 규칙) */
+export const rejectText = (why: string): string =>
+  why.includes('old rules') ? '게임이 새 판본으로 바뀌어 이 판은 기록되지 않았어요 — 새로고침한 뒤 새로 시작해 주세요' : `기록이 확인되지 않았어요 (${why})`;
 const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
   Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 

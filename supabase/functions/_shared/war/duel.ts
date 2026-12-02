@@ -6,8 +6,8 @@
  * 끝나면 war-finish 가 replayDuel(같은 씨앗 · 같은 acts)로 다시 돌려 이긴 진영을 정한다.
  *
  * 기록 한 줄 (DuelAct) — Solo 의 SoloAct 와 같은 모양에 아래만 다르다:
- *   ['b', 0]                      두 사람 모두 자동 전투
- *   ['b', 1, 입력0, 입력1]          직접 싸운 전투: 팀 0 = 청군(진영 0) · 팀 1 = 홍군(진영 1) 의 틱별 입력 기록 (자동을 고른 쪽은 AI 가 낸 입력 그대로)
+ *   ['b', 1, 입력0, 입력1]          실시간 전투: 팀 0 = 청군(진영 0) · 팀 1 = 홍군(진영 1) 의 틱별 입력 기록 (전투 안 🤖 자동이 켜진 동안은 AI 가 낸 입력 그대로)
+ *   ['b', 0]                      옛 기록만: 계산으로 끝낸 자동 전투 (지금 화면은 늘 실시간 전투라 만들지 않는다 — 다시 돌리기는 그대로 된다)
  *   ['q', 진영]                    그 진영 항복 (끊겨서 2분 넘게 안 돌아온 쪽도 이것으로 진다)
  * 시간이 다 되면 방장이 대신 넣는다: 명령 → ['e'], 습격 고르기 → ['r', 0], 요새 · 열차 → ['f'|'t', ''] (빈 기록 = 실패).
  * 전투 · 액션 씨앗은 지도 상태가 정한다 (pending.seed). 요새 공격은 보통 배치, 수도 요새는 어려움 배치.
@@ -50,8 +50,8 @@ export interface DuelResult {
 
 /** 1:1 대전 요새 배치 (수도는 어려움) */
 export const DUEL_DIFFICULTY: Difficulty = 'normal';
-/** 지도 턴 제한 (ms) · 습격 고르기 제한 · 요새 · 열차 (팝업 + 액션) 제한 · 끊긴 상대를 기다리는 시간 */
-export const DUEL_TIME = { orders: 60_000, raid: 30_000, action: 110_000, battlePick: 20_000, away: 120_000 } as const;
+/** 지도 턴 제한 (ms) · 습격 고르기 제한 · 요새 · 열차 (팝업 + 액션) 제한 · 끊긴 상대를 기다리는 시간 (이 안에 돌아오면 이어서 한다) */
+export const DUEL_TIME = { orders: 60_000, raid: 30_000, action: 110_000, away: 120_000 } as const;
 
 const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const isLog = (v: unknown) => typeof v === 'string' && v.length <= LOG_CAP.chars;
@@ -105,7 +105,7 @@ export class Duel {
     const p = this.s.pending;
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
-    return { seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side };
+    return { seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side, fort: isFort(p.region) };
   }
 
   actionConfig(): ActionConfig {

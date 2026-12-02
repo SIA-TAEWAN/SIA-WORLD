@@ -5,11 +5,14 @@
  *   ③ 전투: 난이도끼리 (어려움 > 보통 > 쉬움)
  *   ④ 액션: 봇이 요새 공격 · 열차 습격을 깨는 비율과 걸린 시간
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
+ *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
+ *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
  */
 import {
   BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
+import { Pilot, playerAi } from '../src/ui/pilot.ts';
 
 const N = Number(process.argv.slice(2).filter((a) => a !== '--')[0] ?? 40);
 const TERRAINS: Terrain[] = ['field', 'forest', 'mountain', 'river'];
@@ -121,4 +124,79 @@ for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
     idleTurns += r.turns;
   }
   console.log(`${d.padEnd(6)} AI 끼리: 청 ${w[1]} · 홍 ${w[2]} · 무 ${w[0]} · 평균 ${(turns / N).toFixed(1)}턴 | 가만히 있는 사람에게 AI 승 ${pct(idleWins)} · 평균 ${(idleTurns / N).toFixed(1)}턴`);
+}
+
+console.log(`\n== ⑥ 전투 안 🤖 자동 (사람 자리 = 보통 AI, 스스로 후퇴 안 함 · ui/pilot.ts), 기본 부대, ${N}판씩 ==`);
+{
+  // 혼자 하기: 내 자동 vs 적 AI 난이도 (지형마다), 1:1: 둘 다 자동
+  for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+    const row: string[] = [];
+    for (const t of TERRAINS) {
+      let w = 0;
+      let ticks = 0;
+      let max = 0;
+      for (let i = 1; i <= N; i++) {
+        const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: (i % 2) as 0 | 1 });
+        const me = new Pilot(0, i);
+        const foe = new BattleAi(1, d, mixSeed(i, 1));
+        while (!b.result) stepBattle(b, me.bits(b, 0), foe.next(b));
+        if (b.result.winner === 0) w++;
+        ticks += b.result.ticks;
+        max = Math.max(max, b.result.ticks);
+      }
+      row.push(`${t} 승 ${pct(w)} ${Math.round(ticks / N / 60)}초(최대 ${Math.round(max / 60)})`);
+    }
+    console.log(`자동 vs ${d.padEnd(6)} ${row.join(' · ')}`);
+  }
+  const row: string[] = [];
+  for (const t of TERRAINS) {
+    let ticks = 0;
+    let max = 0;
+    let timeUp = 0;
+    for (let i = 1; i <= N; i++) {
+      const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: (i % 2) as 0 | 1 });
+      const p0 = new Pilot(0, i);
+      const p1 = playerAi(1, i);
+      while (!b.result) stepBattle(b, p0.bits(b, 0), p1.next(b));
+      ticks += b.result.ticks;
+      max = Math.max(max, b.result.ticks);
+      if (b.result.why === 'time') timeUp++;
+    }
+    row.push(`${t} ${Math.round(ticks / N / 60)}초(최대 ${Math.round(max / 60)}, 시간 끝 ${timeUp})`);
+  }
+  console.log(`1:1 둘 다 자동: ${row.join(' · ')}`);
+}
+
+console.log(`
+== ⑦ 요새 · 수도 방어 (지키는 병사가 맞아도 23% 를 막는다), ${N}판씩: 공격 승률 요새 없이 → 요새 ==`);
+{
+  const FORT_TERRAINS: Terrain[] = ['field', 'mountain', 'river'];
+  const BIG: Force = { inf: 9, cav: 4, art: 2 };
+  const cases: [string, Force, Force, 'auto' | Difficulty, Difficulty][] = [
+    ['같은 병력 · 공격 자동 vs 보통', BASE, BASE, 'auto', 'normal'],
+    ['같은 병력 · 어려움 vs 어려움', BASE, BASE, 'hard', 'hard'],
+    ['1.5배 병력 · 공격 자동 vs 보통', BIG, BASE, 'auto', 'normal'],
+    ['1.5배 병력 · 공격 자동 vs 어려움', BIG, BASE, 'auto', 'hard'],
+    ['1.5배 병력 · 어려움 vs 어려움', BIG, BASE, 'hard', 'hard'],
+  ];
+  for (const [name, fa, fd, da, dd] of cases) {
+    const row: string[] = [];
+    for (const t of FORT_TERRAINS) {
+      const w = [0, 0];
+      const left = [0, 0];
+      for (const [k, fort] of [[0, false], [1, true]] as const) {
+        for (let i = 1; i <= N; i++) {
+          const b = createBattle({ seed: i, terrain: t, forces: [fa, fd], defender: 1, fort });
+          const me = da === 'auto' ? new Pilot(0, i) : null;
+          const a0 = da === 'auto' ? null : new BattleAi(0, da, mixSeed(i, 11));
+          const a1 = new BattleAi(1, dd, mixSeed(i, 12));
+          while (!b.result) stepBattle(b, me ? me.bits(b, 0) : a0!.next(b), a1.next(b));
+          if (b.result.winner === 0) w[k]++;
+          left[k] += b.result.survivors[1].inf + b.result.survivors[1].cav + b.result.survivors[1].art;
+        }
+      }
+      row.push(`${t} ${pct(w[0])}→${pct(w[1])} (지킨 쪽 남음 ${(left[0] / N).toFixed(1)}→${(left[1] / N).toFixed(1)})`);
+    }
+    console.log(`${name.padEnd(28)} ${row.join(' · ')}`);
+  }
 }

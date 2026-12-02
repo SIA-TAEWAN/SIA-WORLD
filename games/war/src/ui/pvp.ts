@@ -1,23 +1,29 @@
 /**
  * 1:1 대전 화면: 방 목록 · 방 만들기 · 링크로 초대 · 대기실(진영 먼저 고른 사람 우선 · 장군 · 준비 · 한마디) → 판.
  * 판: DuelSync(net/duelSync.ts)가 지도 결정을 방장 순서로 맞추고, 이 파일은 그 상태를 지도(MapView) · 전투(BattlePlay net) · 액션(ActionPlay net) 으로 보여 준다.
- *   전투: 방장 기기가 계산하고 틱 입력을 'bt' 로 보낸다 (손님은 같은 입력으로 같은 시뮬을 돌려 그린다 · 손님 입력은 'in').
+ *   전투: 고르기 없이 늘 실시간 전투. 방장 기기가 계산하고 틱 입력을 'bt' 로 보낸다 (손님은 같은 입력으로 같은 시뮬을 돌려 그린다).
+ *     각자 전투 안 🤖 자동 (처음 켜짐). 손님은 'in' 으로 입력과 자동 여부를 보내고, 자동이면 방장 기기가 손님 자리의 자동 AI 를 돌린다
+ *     (방장이 계산하는 바로 그 상태로 AI 가 정하니 늦게 온 입력 때문에 흔들리지 않는다). 손님이 자리를 비워도 그 자리는 자동 AI 가 싸운다.
  *   요새 · 열차: 공격하는 사람이 하고 틱 입력을 'ab' 로 보낸다 (상대는 지켜본다).
+ * 다시 들어오기: 판을 시작하면 net/rejoin.ts 로 이 기기에 적어 두고, 새로고침 · 닫았다 2분 안에 돌아오면 같은 방에 손님으로 들어가
+ *   상대에게 전체 기록을 받아(DuelSync rejoin) 지도 · 전투(처음부터 받은 틱으로 따라감) · 요새 / 열차(받은 틱으로 따라봄)를 이어 간다.
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
  */
 import {
-  BattleAi, DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
+  DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type MapEvent, type Side,
 } from '../rules.ts';
-import type { WarApi, WarInfo } from '../net/api.ts';
+import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
 import { WarLobby, WarRoom, newRoomCode, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
-import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
+import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
+import { RemoteSeat } from './pilot.ts';
+import { TOUCH_MS, canRejoin, clearMatch, loadMatch, saveMatch, tabId, touchMatch, type SavedMatch } from '../net/rejoin.ts';
 
 export interface PvpCtx {
   api: WarApi;
@@ -64,6 +70,10 @@ export const SAYS = ['👍', '😄', '😮', '😭', '🔥', '👏', '잘 부탁
 const FLUSH_MS = 100;
 /** 손님 전투 입력: 바뀌면 바로, 아니어도 이만큼마다 */
 const IN_EVERY_MS = 300;
+/** 다시 들어왔는데 이만큼 기록을 못 받으면 포기 (상대가 나갔거나 판이 끝나고 방도 나감) */
+const REJOIN_GIVEUP_MS = 15_000;
+/** 이 탭 (같은 계정 다른 탭과 다시 들어오기 기록을 나눈다, 새로고침해도 같다) */
+const TAB = tabId();
 
 const expand = (log: string): number[] => {
   const out: number[] = [];
@@ -78,6 +88,8 @@ export function createPvp(ctx: PvpCtx) {
   let roomOff: (() => void)[] = [];
   let myGeneral = ctx.info().general;
   let game: DuelGame | null = null;
+  /** 끝난 판의 기록 — 상대가 다시 들어와 물으면(need) 이걸로 답한다 (내가 이미 방으로 돌아갔어도) */
+  let lastDone: { gameId: string; acts: DuelAct[] } | null = null;
 
   async function factory(): Promise<ChannelFactory> {
     make ??= await channelFactory(ctx.local);
@@ -134,17 +146,20 @@ export function createPvp(ctx: PvpCtx) {
   });
 
   // ---------------------------------------------------------------- 대기실
-  async function enterRoom(code: string, title: string): Promise<void> {
+  async function enterRoom(code: string, title: string, resume: StartMsg | null = null): Promise<void> {
     if (room) await leaveRoom(false);
     const f = await factory();
     const r = new WarRoom(f, code, ctx.me, myGeneral, title);
+    if (resume && !r.resume(resume)) resume = null;
     room = r;
     roomOff = [
       r.onChange(() => { if (room === r) { renderRoom(); syncLobby(); } }),
       r.onStart(s => startGame(r, s)),
       r.onMsg(m => {
         if (m.t === 'emo' && typeof m.i === 'number') showSay(String(m.from ?? ''), m.i);
-        else game?.receive(m as SyncMsg);
+        else if (game) game.receive(m as SyncMsg);
+        // 끝난 판을 상대가 다시 들어와 물으면 끝난 기록으로 답한다 (판 화면을 이미 닫았어도)
+        if (m.t === 'need' && lastDone && m.g === lastDone.gameId && (!game || game.sync.gameId !== m.g)) r.send({ t: 'sync', g: lastDone.gameId, acts: lastDone.acts, el: 0 });
       }),
     ];
     $('pvpList').classList.add('hidden');
@@ -159,6 +174,7 @@ export function createPvp(ctx: PvpCtx) {
     }
     if (room !== r) return;
     history.replaceState(null, '', inviteUrl(code));
+    if (resume) { startGame(r, resume, true); return; }
     // 들어가 보니 자리가 없으면 나온다
     setTimeout(() => {
       if (room === r && r.isFull() && !r.current) { ctx.toast('방이 가득 찼어요'); void leaveRoom(); }
@@ -296,13 +312,28 @@ export function createPvp(ctx: PvpCtx) {
   }
 
   // ---------------------------------------------------------------- 판
-  function startGame(r: WarRoom, s: StartMsg) {
+  function startGame(r: WarRoom, s: StartMsg, rejoin = false) {
     if (room !== r || game) return;
     ctx.closePop();
     enterLandscape();
+    const now = Date.now();
+    saveMatch(ctx.me.id, { code: r.code, start: s, at: now, title: r.customTitle(), tab: TAB, beat: now });
     game = new DuelGame(ctx, r, s, {
       say,
+      ended: (gameId, acts) => {
+        lastDone = { gameId, acts };
+        clearMatch(ctx.me.id, s.no);
+      },
+      giveUp: () => {
+        // 기록은 남긴다: 처음 화면의 '대전으로 돌아가기'로 다시 해 볼 수 있다 (REJOIN_MS 가 지나면 loadMatch 가 버린다)
+        game?.dispose();
+        game = null;
+        r.endGame(false);
+        ctx.setMapHooks(null);
+        void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
+      },
       back: () => {
+        clearMatch(ctx.me.id, s.no);
         game?.dispose();
         game = null;
         r.endGame(true);
@@ -315,6 +346,7 @@ export function createPvp(ctx: PvpCtx) {
         syncLobby();
       },
       leave: () => {
+        clearMatch(ctx.me.id, s.no);
         game?.dispose();
         game = null;
         r.endGame(true);
@@ -322,18 +354,41 @@ export function createPvp(ctx: PvpCtx) {
         void ctx.refreshInfo();
         void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
       },
-    });
+    }, rejoin);
     syncLobby();
   }
+
+  /** 다시 들어오기: 적어 둔 판의 방으로 (손님으로) 들어가 상대에게 기록을 받는다 */
+  async function rejoin(m: SavedMatch): Promise<void> {
+    if (game) return;
+    await open(null);
+    try {
+      await enterRoom(m.code, m.title ?? '', m.start);
+    } catch {
+      ctx.toast('대전으로 돌아가지 못했어요');
+    }
+  }
+  /** 이어서 할 수 있는 판 (처음 화면의 '대전으로 돌아가기') */
+  const savedMatch = () => {
+    const now = Date.now();
+    const m = loadMatch(ctx.me.id, now);
+    return m && canRejoin(m, TAB, now) ? m : null;
+  };
+  /** 같은 계정의 다른 탭이 이 방에서 판을 하고 있다 */
+  const playingElsewhere = (code: string) => {
+    const now = Date.now();
+    const m = loadMatch(ctx.me.id, now);
+    return !!m && m.code === code && !canRejoin(m, TAB, now);
+  };
 
   // 탭 숨김 = 자리 비움 (방장을 넘긴다)
   document.addEventListener('visibilitychange', () => {
     game?.onVisibility(document.hidden);
     room?.setAway(document.hidden);
   });
-  window.addEventListener('pagehide', () => { void room?.leave(); void lobby?.leave(); });
+  window.addEventListener('pagehide', () => { game?.touch(true); void room?.leave(); void lobby?.leave(); });
 
-  return { open, inRoom: () => !!room, game: () => game };
+  return { open, rejoin, savedMatch, playingElsewhere, inRoom: () => !!room, game: () => game };
 }
 
 // ================================================================ 한 판
@@ -342,10 +397,19 @@ interface GameHooks {
   say(i: number): void;
   back(): void;
   leave(): void;
+  /** 판이 끝났다 (다시 들어오기 기록 지우기 · 끝난 기록 남기기) */
+  ended(gameId: string, acts: DuelAct[]): void;
+  /** 다시 들어왔는데 기록을 못 받았다 → 처음 화면으로 */
+  giveUp(): void;
 }
 
 type View =
-  | { k: 'battle'; key: number; play: BattlePlay; stream: TickStream; remoteIn: number; oppAi: BattleAi | null; lastIn: number; lastInAt: number; lastBneed: number; ended: boolean }
+  | {
+    k: 'battle'; key: number; play: BattlePlay; stream: TickStream;
+    /** 상대(손님) 자리: 받은 입력 · 자동 켜짐 (방장이 상대 자리 자동 AI 를 돌린다, 상대가 사라지면 자동으로) */
+    seat: RemoteSeat;
+    lastIn: number; lastAuto: boolean; lastInAt: number; lastBneed: number; ended: boolean;
+  }
   | { k: 'action'; key: number; play: ActionPlay; stream: TickStream; attacker: boolean; lastNeed: number; ended: boolean };
 
 export class DuelGame {
@@ -366,8 +430,11 @@ export class DuelGame {
   private wasHost = false;
   private off: (() => void)[] = [];
   private lastTick = '';
+  private touchedAt = 0;
+  private readonly wasRejoin: boolean;
 
-  constructor(private ctx: PvpCtx, private room: WarRoom, readonly start: StartMsg, private hooks: GameHooks) {
+  constructor(private ctx: PvpCtx, private room: WarRoom, readonly start: StartMsg, private hooks: GameHooks, rejoin = false) {
+    this.wasRejoin = rejoin;
     const mine = start.players.find(p => p.id === ctx.me.id)!;
     const other = start.players.find(p => p.id !== ctx.me.id)!;
     this.me = mine.side;
@@ -379,6 +446,7 @@ export class DuelGame {
     this.sync = new DuelSync({
       gameId: `${room.code}:${start.no}`, setup: { seed: start.seed }, me: this.me, send: m => room.send(m), now: () => Date.now(),
       onRefuse: () => ctx.toast('지금은 할 수 없어요'),
+      rejoin,
     });
     this.off.push(this.sync.onChange(a => this.changed(a)), this.sync.onBattle(() => this.render()));
     preloadWar([...SIDE_ZODIAC[0], ...SIDE_ZODIAC[1], this.generals[0], this.generals[1]]);
@@ -404,8 +472,11 @@ export class DuelGame {
     $('mEmo').addEventListener('click', emo);
     this.off.push(() => $('mEmo').removeEventListener('click', emo));
     ctx.show('map');
-    ctx.mapBanner(`${SIDE_NAME[this.me]} 출전! vs ${this.names[this.opp]}`, 1600);
-    ctx.sfx('turn');
+    if (rejoin) ctx.mapBanner('⚔️ 대전으로 돌아가는 중… 상대 기기에서 판을 받아요', 4000);
+    else {
+      ctx.mapBanner(`${SIDE_NAME[this.me]} 출전! vs ${this.names[this.opp]}`, 1600);
+      ctx.sfx('turn');
+    }
     this.sync.setHost(room.isHost());
     this.wasHost = this.sync.host;
     this.timer = window.setInterval(() => this.loop(), 100);
@@ -424,21 +495,14 @@ export class DuelGame {
   }
 
   private bot: MapAi | null = null;
-  /** 테스트 모드 점검용: 내 차례면 AI 가 대신 한 수 (전투는 직접 싸우기를 고른다) */
+  /** 테스트 모드 점검용: 내 차례면 AI 가 대신 한 수 (전투는 저절로 열린다) */
   botStep(): boolean {
     const s = this.sync.duel.s;
     const p = s.pending;
-    if (this.over || this.view) return false;
+    if (this.over || this.view || this.sync.rejoining) return false;
     if (p.k === 'orders' && p.side === this.me) {
       const o = (this.bot ??= new MapAi(this.me, 'hard', mixSeed(this.start.seed, 70 + this.me))).nextOrder(s);
       return this.sync.request(o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e']);
-    }
-    if (p.k === 'battle' && !this.sync.live && this.sync.picks[this.me] === null) {
-      this.ctx.closePop();
-      this.popKey = '';
-      this.sync.pick(false);
-      this.render();
-      return true;
     }
     if (p.k === 'raid' && p.side === this.me) { this.ctx.closePop(); this.popKey = ''; return this.sync.request(['r', 0]); }
     return false;
@@ -459,6 +523,11 @@ export class DuelGame {
 
   receive(m: SyncMsg): void {
     if (!m || typeof m !== 'object' || m.g !== this.sync.gameId) return;
+    // 끝났거나 포기한 판: 늦게 온 기록은 받지 않는다 (끝난 판은 늦게 다시 들어온 상대의 'need' 에만 답한다)
+    if (this.over) {
+      if (m.t === 'need') this.sync.receive(m);
+      return;
+    }
     const v = this.view;
     switch (m.t) {
       case 'bt':
@@ -472,14 +541,24 @@ export class DuelGame {
         if (v?.k === 'battle' && m.k === v.key && this.sync.host) this.room.send({ t: 'bt', g: this.sync.gameId, k: v.key, from: m.have, d: v.stream.from(m.have) });
         return;
       case 'in':
-        if (v?.k === 'battle' && m.k === v.key && m.side === this.opp && Number.isInteger(m.b)) v.remoteIn = m.b & 127;
+        if (v?.k === 'battle' && m.k === v.key && m.side === this.opp && Number.isInteger(m.b)) {
+          v.seat.present(this.room.opponentHere(this.oppId));
+          v.seat.receive(m.b, m.auto === true);
+        }
         return;
       case 'ab':
         if (v?.k === 'action' && m.k === v.key && !v.attacker) {
-          const r = v.stream.add(m.from, m.d);
-          if (r === 'gap' && Date.now() - v.lastNeed > 500) {
-            v.lastNeed = Date.now();
-            this.room.send({ t: 'aneed', g: this.sync.gameId, k: v.key, have: v.stream.v.length });
+          let r = v.stream.add(m.from, m.d);
+          if (r === 'reset') {
+            // 공격하던 사람이 다시 들어와 처음부터 다시 한다: 보던 화면을 새로 연다
+            this.closeView();
+            const nv = this.view as View | null;
+            r = nv?.k === 'action' && nv.key === m.k && !nv.attacker ? nv.stream.add(m.from, m.d) : 'ok';
+          }
+          const cur = this.view;
+          if (r === 'gap' && cur?.k === 'action' && Date.now() - cur.lastNeed > 500) {
+            cur.lastNeed = Date.now();
+            this.room.send({ t: 'aneed', g: this.sync.gameId, k: cur.key, have: cur.stream.v.length });
           }
         }
         return;
@@ -500,12 +579,33 @@ export class DuelGame {
   onVisibility(hidden: boolean): void {
     // 숨기기 전에 방장이 계산한 전투 틱을 모두 보낸다 (손님이 이어받는다)
     if (hidden) this.flush(true);
+    // 다시 들어오기 기록: 숨기는 때 = 마지막으로 판을 본 때 (상대의 자리 비움 2분도 이때부터)
+    this.touch(false, true);
+  }
+
+  /**
+   * 다시 들어오기 기록: 이 탭이 살아 있다. at(판을 보던 때)은 탭이 보이고 다시 들어오는 중이 아닐 때만 —
+   * 숨긴 채로는 상대의 자리 비움 시간이 흐르니 at 도 멈춘다. gone = 탭을 떠난다 (다른 탭이 바로 돌아갈 수 있게).
+   */
+  touch(gone = false, present = !document.hidden && !this.sync.rejoining): void {
+    if (!this.over) touchMatch(this.ctx.me.id, this.start.no, Date.now(), { tab: TAB, present: present && !this.sync.rejoining, gone });
   }
 
   /** 100ms 마다: 방장 · 상대 있음 갱신, 방장 일, 틱 보내기, 남은 시간 */
   private loop(): void {
     if (this.over) return;
-    const host = this.room.isHost() && !document.hidden;
+    const now = Date.now();
+    if (now - this.touchedAt >= TOUCH_MS) { this.touchedAt = now; this.touch(); }
+    if (this.sync.rejoining && now - this.sync.rejoinAt >= REJOIN_GIVEUP_MS) {
+      // 상대가 답하지 않는다: 이미 나갔거나 판이 끝나고 방도 나갔다
+      clearInterval(this.timer);
+      this.over = true;
+      const pop = this.ctx.openPop(`<h2>⚔️ 대전으로 돌아가지 못했어요</h2><p>상대가 방을 나갔거나 판이 이미 끝났어요.</p>
+        <div class="popbtns"><button class="btn primary" id="rjOk">확인</button></div>`);
+      this.ctx.onBtn(pop, 'rjOk', () => { this.ctx.closePop(); this.hooks.giveUp(); });
+      return;
+    }
+    const host = this.room.isHost() && !document.hidden && !this.sync.rejoining;
     if (host !== this.wasHost) {
       // 역할이 바뀐다: 전투 중이면 받아 둔 틱을 먼저 모두 돌린다
       const v = this.view;
@@ -544,7 +644,16 @@ export class DuelGame {
 
   // ---------------------------------------------------------------- 상태 → 화면
 
+  private rejoined = false;
   private changed(a: DuelAct | null): void {
+    if (this.over) return;
+    if (a === null && this.wasRejoin && !this.rejoined && !this.sync.rejoining) {
+      this.rejoined = true;
+      // 다시 들어옴: 지난 소식 줄 · 함락 소리는 건너뛴다 (지금 상태만 보여 준다)
+      this.logIdx = this.sync.duel.s.log.length;
+      $('mFeed').textContent = '';
+      if (!this.sync.duel.over) { this.ctx.toast('대전으로 돌아왔어요!'); this.ctx.sfx('turn'); }
+    }
     const v = this.view;
     if (v && this.sync.k > v.key) {
       // 이 화면의 결정이 났다: 받은 기록으로 끝까지 그리고 닫는다 (못 그리면 바로 닫기).
@@ -581,12 +690,15 @@ export class DuelGame {
   }
 
   private render(): void {
+    if (this.over) return;
     const g = this.sync.duel;
     const s = g.s;
     this.map.setState(s);
     this.feed();
     this.hud();
     if (this.view) return;
+    // 다시 들어와서 아직 판을 못 받았다: 기다린다
+    if (this.sync.rejoining) { this.map.locked = true; return; }
     if (g.over) { void this.finish(); return; }
     const p = s.pending;
     const key = `${this.sync.k}:${p.k}`;
@@ -603,9 +715,9 @@ export class DuelGame {
     }
     this.map.locked = true;
     if (p.k === 'battle') {
-      if (this.sync.live) { this.dropPop(key, true); this.openBattle(); return; }
-      if (this.popKey === key) return;
-      this.askBattle(key);
+      this.dropPop(key, true);
+      if (this.sync.live) this.openBattle();
+      else this.ctx.mapBanner(`⚔️ ${REGIONS[p.region].name} 전투!`, 1500);
       return;
     }
     if (p.k === 'raid') {
@@ -775,34 +887,6 @@ export class DuelGame {
 
   // ---------------------------------------------------------------- 전투
 
-  private askBattle(key: string): void {
-    const g = this.sync.duel;
-    const p = g.s.pending;
-    if (p.k !== 'battle') return;
-    this.popKey = key;
-    const cfg = g.battleConfig();
-    const attack = p.side === this.me;
-    const r = REGIONS[p.region];
-    if (this.sync.picks[this.me] !== null) {
-      this.ctx.openPop(`<h2>⚔️ ${esc(r.name)} 전투</h2><p>${this.names[this.opp]}님이 고르기를 기다리는 중… (${Math.round(DUEL_TIME.battlePick / 1000)}초 안에 안 고르면 자동)</p>`);
-      return;
-    }
-    const pop = this.ctx.openPop(`<h2>⚔️ ${attack ? '공격!' : '적이 쳐들어왔어요!'} <small>${esc(r.name)}</small></h2>
-      <div class="vsline"><div class="fc s${this.me}"><b>${SIDE_NAME[this.me]} (나)</b>${forceText(cfg.forces[this.me])}</div><em>⚔️</em><div class="fc s${this.opp}"><b data-nobrand>${esc(this.names[this.opp])}</b>${forceText(cfg.forces[this.opp])}</div></div>
-      <p class="hint">${TERRAIN_TIP[p.terrain]} · 둘 다 자동이면 바로 결과, 아니면 실시간 전투 (자동을 고른 쪽은 AI 가 싸워요)</p>
-      <div class="popbtns"><button class="btn" id="btAuto">🎲 자동 전투</button><button class="btn primary" id="btGo">⚔️ 직접 싸우기</button></div>`);
-    this.ctx.sfx('survBossWarn', { volume: 0.6 });
-    const choose = (auto: boolean) => {
-      this.ctx.closePop();
-      if (!auto) enterLandscape();
-      this.sync.pick(auto);
-      this.popKey = '';
-      this.render();
-    };
-    this.ctx.onBtn(pop, 'btAuto', () => choose(true));
-    this.ctx.onBtn(pop, 'btGo', () => choose(false));
-  }
-
   private openBattle(): void {
     const live = this.sync.live;
     const g = this.sync.duel;
@@ -810,11 +894,10 @@ export class DuelGame {
     const cfg = g.battleConfig();
     const key = this.sync.k;
     const stream = new TickStream();
-    const myAuto = live.auto[this.me];
-    const oppAuto = live.auto[this.opp];
     const v = {
-      k: 'battle' as const, key, stream, remoteIn: 0, lastIn: -1, lastInAt: 0, lastBneed: 0, ended: false,
-      oppAi: oppAuto ? new BattleAi(this.opp, 'hard', mixSeed(cfg.seed, 31 + this.opp)) : null,
+      k: 'battle' as const, key, stream, lastIn: -1, lastAuto: true, lastInAt: 0, lastBneed: 0, ended: false,
+      // 상대 자동은 처음 켜짐 (상대가 끄면 'in' 으로 알려 온다)
+      seat: new RemoteSeat(this.opp, cfg.seed),
       play: null as unknown as BattlePlay,
     };
     this.ctx.show('battle');
@@ -841,21 +924,23 @@ export class DuelGame {
       myTeam: this.me,
       generals: this.generals,
       role: () => (this.sync.host ? 'host' : 'guest'),
-      myAi: myAuto ? new BattleAi(this.me, 'hard', mixSeed(cfg.seed, 31 + this.me)) : null,
-      other: b => (v.oppAi ? v.oppAi.next(b) : v.remoteIn),
+      // 상대가 자동이거나 자리를 비웠으면 상대 자리 자동 AI (후퇴만은 상대가 누른 그대로). 자리를 비우면 받은 입력을 버린다
+      other: b => { v.seat.present(this.room.opponentHere(this.oppId)); return v.seat.bits(b); },
       onStep: (b0, b1) => stream.push((b0 & 127) | ((b1 & 127) << 7)),
       pull: () => stream.next(),
       backlog: () => stream.backlog,
-      sendIn: bits => {
+      sendIn: (bits, auto) => {
         const now = Date.now();
-        if (bits === v.lastIn && now - v.lastInAt < IN_EVERY_MS) return;
+        if (bits === v.lastIn && auto === v.lastAuto && now - v.lastInAt < IN_EVERY_MS) return;
         v.lastIn = bits;
+        v.lastAuto = auto;
         v.lastInAt = now;
-        this.room.send({ t: 'in', g: this.sync.gameId, k: key, side: this.me, b: bits });
+        this.room.send({ t: 'in', g: this.sync.gameId, k: key, side: this.me, b: bits, auto });
       },
     });
     this.view = v;
-    $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투 · vs ${this.names[this.opp]}`;
+    const p = g.s.pending;
+    $('bTerrain').textContent = `${p.k === 'battle' ? `${REGIONS[p.region].name} · ` : ''}${TERRAIN_NAME[cfg.terrain]} 전투 · vs ${this.names[this.opp]}`;
   }
 
   // ---------------------------------------------------------------- 요새 · 열차
@@ -903,6 +988,7 @@ export class DuelGame {
     this.hud();
     const g = this.sync.duel;
     const r = g.result()!;
+    this.hooks.ended(this.sync.gameId, g.acts);
     const won = r.winner === this.me;
     const draw = r.winner === -1;
     // 방장: 손님이 마지막 결정을 놓쳤을 수 있다 — 전체 기록을 몇 번 더 보낸다 (손님도 몇 초마다 묻는다)
@@ -925,9 +1011,9 @@ export class DuelGame {
     await this.ctx.refreshInfo().catch(() => undefined);
     const info = this.ctx.info();
     const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
-      : res.error ? `<p class="hint">기록이 확인되지 않았어요 (${esc(res.error)})</p>`
+      : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
         : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
-    const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 직접 싸운 전투 ${r.played} · 자동 ${r.auto}</p>${extra}</div>
+    const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
     this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });
     this.ctx.onBtn(pop, 'rsAgain', () => { this.ctx.closePop(); this.hooks.back(); });
