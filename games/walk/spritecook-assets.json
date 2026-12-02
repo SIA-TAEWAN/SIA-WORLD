@@ -27,7 +27,29 @@
   "plat-raft": "public/art/plat-raft.png",
   "fence-low": "public/art/fence-low.png",
   "fence-high": "public/art/fence-high.png",
-  "ball": "public/art/ball.png"
+  "ball": "public/art/ball.png",
+  "ground-grass": "public/art/ground-grass.png",
+  "ground-grass-edge": "public/art/ground-grass-edge.png",
+  "ground-stone": "public/art/ground-stone.png",
+  "ground-stone-edge": "public/art/ground-stone-edge.png",
+  "ground-plaza": "public/art/ground-plaza.png",
+  "ground-plaza-edge": "public/art/ground-plaza-edge.png",
+  "ground-cloud": "public/art/ground-cloud.png",
+  "ground-cloud-edge": "public/art/ground-cloud-edge.png",
+  "ground-roof": "public/art/ground-roof.png",
+  "ground-roof-edge": "public/art/ground-roof-edge.png",
+  "plat-cloud": "public/art/plat-cloud.png",
+  "plat-plank": "public/art/plat-plank.png",
+  "goal-arch": "public/art/goal-arch.png",
+  "goal-flag": "public/art/goal-flag.png",
+  "checkpoint": "public/art/checkpoint.png",
+  "checkpoint-on": "public/art/checkpoint-on.png",
+  "mound": "public/art/mound.png",
+  "mound-basket": "public/art/mound-basket.png",
+  "fence-bamboo-low": "public/art/fence-bamboo-low.png",
+  "fence-bamboo-high": "public/art/fence-bamboo-high.png",
+  "fence-stone-low": "public/art/fence-stone-low.png",
+  "fence-stone-high": "public/art/fence-stone-high.png"
  },
  "assets": [
   {
@@ -52,6 +74,57 @@
    "job_id": "9a8cf110-66ef-4a17-b6d3-b7845db2d142",
    "label": "덩굴 걸이 → raw/sheet-vine.png → vine-anchor",
    "credits": 22
+  },
+  {
+   "asset_id": "f6b23670-632c-45ed-8e4d-9055ea5c84fb",
+   "job_id": "d0424004-8094-4fbb-aaf0-bb33b059e8f2",
+   "label": "땅 띠 3개 시트 → raw/sheet-ground3.png → ground-grass, ground-stone, ground-plaza (+ 각 -edge)",
+   "credits": 30
+  },
+  {
+   "asset_id": "e9527e5b-548a-46b3-a7d2-95a8218eed87",
+   "job_id": "582236e6-3f30-49dd-9f88-89172d9a58d5",
+   "label": "구름 · 지붕 띠 시트 → raw/sheet-cloudroof.png → ground-cloud, ground-roof (+ 각 -edge)",
+   "credits": 30
+  },
+  {
+   "asset_id": "43f0fbfe-0eed-490e-9ef8-9068c630b602",
+   "job_id": "2f34d311-f6ff-498b-a4fc-5010f4919aef",
+   "label": "발판 · 언덕 시트 → raw/sheet-plats2.png → plat-cloud, plat-plank, mound, mound-basket",
+   "credits": 30
+  },
+  {
+   "asset_id": "2101fee4-5b6a-466e-9aec-0e4d6c7d6480",
+   "job_id": "1791d22b-2374-4820-9095-936686091b2c",
+   "label": "결승 · 깃발 시트 → raw/sheet-goal.png → goal-arch, goal-flag, checkpoint (checkpoint-on 은 깃 색만 금빛으로 바꾼 것)",
+   "credits": 30
+  },
+  {
+   "asset_id": "a4e58fb3-ebff-471e-a79a-3084c6bc840d",
+   "job_id": "fc14345a-d302-4788-bf91-35ba95367e17",
+   "label": "대나무 · 돌 울타리 시트 → raw/sheet-fences2.png → fence-bamboo-low, fence-bamboo-high, fence-stone-low, fence-stone-high",
+   "credits": 30
   }
- ]
+ ],
+ "batch2": {
+  "note": "2차: 땅 타일 5종 + 둑 · 구름/널빤지 발판 · 결승문/깃발 · 중간 깃발 · 언덕/공 바구니 · 대나무/돌 울타리. 미리보기·원본·도구는 art/spritecook/walk-preview2 (저장소 밖 로컬 보관)",
+  "generation": "1차와 같음 (gpt-image-2.5-flare, medium, 2K 16:9, 투명) + style_asset_ids 에 1차 시트 한 장 추가 (땅·발판: 13d1285c…, 결승·울타리: 58fae568…)",
+  "credits": {
+   "spent": 150,
+   "per_job": "2K 14 + 참고 그림 2장 16 = 30",
+   "balance_before": 2972,
+   "balance_after": 2822
+  },
+  "method": "땅 띠는 tools/slice2.py 가 한 칸을 잘라 가장 덜 티 나는 이음선(DP seam)으로 좌우를 잇고, 둑도 같은 방법으로 타일 시작과 이음",
+  "use_notes": {
+   "ground-*": "256x128 타일, 좌우가 이어짐. 밟는 선(그림 안 y) = {\"grass\": 8, \"stone\": 2, \"plaza\": 1, \"cloud\": 5, \"roof\": 18} (풀은 그 위로 풀잎이 조금 올라옴, 구름은 봉우리 0 ~ 골 18, 지붕은 처마 끝 때문에 위 18px 이 빔). 아래 외곽선은 잘라냈으니 아래로 늘리거나 잘라 써도 됨",
+   "ground-*-edge": "오른쪽 둑. 폭 73~114, 높이 128, 타일과 같은 세로 기준. 타일이 한 칸 끝난 바로 뒤(타일 오른쪽 끝 = 둑 왼쪽 끝)에 붙여야 이어짐 → 타일을 둑 기준으로 오른쪽부터 깔기. 왼쪽 둑은 '오른쪽 절반(타일들+둑)을 통째로 좌우 뒤집기' (가운데가 거울이라 길이와 상관없이 안 끊김, preview2.py Scene.ground)",
+   "ground-cloud": "봉우리가 커서 0.7배쯤으로 그리면 어울림 (미리보기는 0.7배 + 아래는 #DCEBFA 채움)",
+   "plat-cloud / plat-plank": "양 끝 20% 그대로 + 가운데 늘리기 (3-slice)",
+   "goal-arch": "400x300, 간판 빈 곳 = 그림의 x 95~305, y 18~68 px 근처 (크림색). 기둥 사이는 비어 있음",
+   "mound": "오른쪽에 굴 구멍 (통나무·공이 나오는 쪽). 왼쪽으로 내보낼 때는 뒤집기",
+   "checkpoint / checkpoint-on": "같은 그림, 깃 색만 분홍 / 금빛",
+   "fence-*-high": "44 높이 울타리와 104 높이 담에 같은 그림을 크기만 바꿔 씀 (나무 울타리와 같음)"
+  }
+ }
 }
