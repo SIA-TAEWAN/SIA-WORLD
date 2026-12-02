@@ -130,7 +130,7 @@ const tintCache = new Map<string, HTMLCanvasElement>();
  * 그림이 아직이면 null (→ 코드 그림). 외곽선(어두운 색)은 multiply 라 그대로 남는다.
  */
 export function tinted(k: PropArt, color: string, clip?: readonly [number, number, number, number]): HTMLCanvasElement | null {
-  const key = `${k}|${color}`;
+  const key = `${k}|${color}|${clip ? clip.join(',') : ''}`;
   const hit = tintCache.get(key);
   if (hit) return hit;
   const im = img(propUrl(k));
@@ -165,13 +165,18 @@ export function tinted(k: PropArt, color: string, clip?: readonly [number, numbe
  */
 export function mountArt(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-art]').forEach(el => {
-    if (el.firstElementChild) return;
+    if (el.firstElementChild || el.dataset.loading) return;
     const im = new Image();
     im.alt = '';
     im.decoding = 'async';
     im.draggable = false;
-    im.onerror = () => im.remove();
+    // 다 읽힌 뒤에만 넣는다 — 그동안은 칸이 비어 있어 data-emo 이모지가 보인다 (못 읽으면 이모지 그대로)
+    el.dataset.loading = '1';
+    im.onload = () => {
+      delete el.dataset.loading;
+      if (!el.firstElementChild) el.appendChild(im);
+    };
+    im.onerror = () => { delete el.dataset.loading; };
     im.src = propUrl(el.dataset.art as PropArt);
-    el.appendChild(im);
   });
 }

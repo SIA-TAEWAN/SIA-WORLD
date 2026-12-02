@@ -512,7 +512,14 @@ export class MapView {
       ctx.clip();
       ctx.fillStyle = '#FFF8E8';
       ctx.fillRect(q.x - ir, q.y - ir, ir * 2, ir * 2);
-      if (face) ctx.drawImage(face, q.x - ir * 1.12, q.y - ir * 1.06, ir * 2.24, ir * 2.24);
+      if (face) {
+        // 홍군은 예전처럼 왼쪽(청군 쪽)을 보게 뒤집는다
+        if (a.side === 1) {
+          ctx.translate(q.x * 2, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(face, q.x - ir * 1.12, q.y - ir * 1.06, ir * 2.24, ir * 2.24);
+      }
       else drawHero(ctx, this.armyZodiac(a), q.x, q.y + ir * 1.9, ir * 3.6, 0, 0, a.side === 1);
       ctx.restore();
       ctx.strokeStyle = INK;
