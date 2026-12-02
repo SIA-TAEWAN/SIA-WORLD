@@ -66,6 +66,8 @@ Consequences:
 - Migration numbers must be unique and pushed in order; when several changes are in flight, don't push a commit history that contains someone's unfinished migration.
 - Client and SQL/Edge Function changes that depend on each other must ship in the same push.
 
+Who merges and deploys (since 2026-12-02): **every session merges and deploys its own PR** — no session collects PRs to merge them together. When `gh pr checks <n> --watch` is green: merge, then follow the deploy with `gh run watch` and report the result. Back-to-back merges cancel the earlier deploy run, which is fine: every run builds all packages and pushes every pending migration, so the last run ships everything. A PR with a migration needs one more step right before merging: `git fetch`, look at the highest number in `origin/main`'s `supabase/migrations`, and if yours is equal or lower, rename it to the next free number (and its number in comments / docs), merge `main` into the branch and wait for green CI again — `supabase db push` fails on a new file numbered below one already applied. After merging, check that the deploy's `migrate` step succeeded. Once a PR is merged, later pushes to its branch are not in it; open a new PR.
+
 ## Architecture notes
 
 ### Card games (맞고·카지노)
