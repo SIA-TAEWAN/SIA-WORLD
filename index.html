@@ -184,7 +184,19 @@
     .pill b { font-size: 24px; font-weight: normal; color: var(--accent); }
     .pill .left { display: block; color: var(--ink-soft); font-size: 12px; }
     .pill .small:disabled { opacity: .45; }
-    #rank-btn { flex: 0 0 auto; align-self: center; }
+    /* 게임 제목 오른쪽 버튼 묶음 (설치 · 초대 · 랭킹). 자리가 모자라면 묶음째 다음 줄 오른쪽으로 */
+    .head-btns { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .head-btns .btn { flex: 0 0 auto; white-space: nowrap; }
+    /* 휴대폰 폭에서는 '📲 설치' · '🔗 초대' 로 줄인다 */
+    @media (max-width: 480px) { .head-btns .lbl-long { display: none; } }
+    /* 초대 링크 복사: 짧은 알림 (화면 아래 가운데, 소리 버튼 위) */
+    .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60; transform: translateX(-50%);
+      max-width: calc(100% - 32px); padding: 9px 16px; border-radius: var(--radius-pill); border: var(--line) solid var(--outline);
+      background: var(--panel-strong); color: var(--ink); font-size: 16px; text-align: center; word-break: keep-all;
+      box-shadow: 0 3px 0 var(--outline); pointer-events: none; animation: pop .25s ease-out; }
+    @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+    .invite-box input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-family: inherit; font-size: 15px; color: var(--ink);
+      background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); }
     /* 13번째 대원: 고양이 소개 (여는 곳은 각 게임 캐릭터 고르기 화면, shared/characters.js) */
     .cat-card { display: flex; align-items: center; gap: 14px; background: var(--panel); border: var(--line) solid var(--outline);
       border-radius: var(--radius-panel); padding: 12px 14px; margin: 0 0 22px; box-shadow: 0 var(--depth-panel) 0 var(--outline); }
@@ -199,6 +211,7 @@
     .games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .games-head { margin-bottom: 12px; }
     main.lobby .games-head h2 { margin: 0 auto 0 0; min-width: 0; overflow-wrap: anywhere; }
+    .games-head { flex-wrap: wrap; }
     /* 묶음 카드: 그림 자리에 그 묶음 게임 카드 그림을 1~4장 나눠 담는다 */
     .collage { display: grid; aspect-ratio: 16 / 10; gap: var(--line-thin); background: var(--outline);
       border-bottom: var(--line) solid var(--outline); overflow: hidden; }
@@ -377,7 +390,7 @@
           <p id="cat-how"></p>
         </div>
       </section>
-      <div class="games-head"><button type="button" class="btn small hidden" id="group-back">← 전체</button><h2 id="games-title">게임</h2><button class="btn small hidden" id="install-btn">📲 앱으로 설치</button><button class="btn small" id="rank-btn">🏆 랭킹</button></div>
+      <div class="games-head"><button type="button" class="btn small hidden" id="group-back">← 전체</button><h2 id="games-title">게임</h2><div class="head-btns"><button class="btn small hidden" id="install-btn" aria-label="앱으로 설치">📲 <span class="lbl-long">앱으로 </span>설치</button><button type="button" class="btn small" id="invite-btn" aria-label="초대 링크 복사">🔗 초대<span class="lbl-long"> 링크 복사</span></button><button class="btn small" id="rank-btn">🏆 랭킹</button></div></div>
       <div class="games" id="games"></div>
       <section class="admin-box hidden" id="admin-box">
         <h2>🔧 관리자 설정</h2>
@@ -407,6 +420,16 @@
         <button type="submit" class="btn primary" id="nick-save">바꾸기</button>
       </div>
     </form>
+  </div>
+
+  <!-- 초대 링크를 복사하지 못했을 때: 링크를 보여 주고 직접 복사하게 -->
+  <div class="who-dim hidden" id="invite-dim">
+    <div class="who-box invite-box" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+      <h2 id="invite-title">🔗 초대 링크</h2>
+      <p class="sub">자동으로 복사하지 못했어요. 아래 링크를 길게 눌러 복사해 친구에게 보내 주세요</p>
+      <input id="invite-url" readonly aria-label="초대 링크" />
+      <button type="button" class="btn" id="invite-close">닫기</button>
+    </div>
   </div>
 
   <!-- 게임 카드의 접속 인원을 누르면: 그 게임에 지금 있는 사람 -->
@@ -1116,6 +1139,78 @@
       $('#cat-intro').textContent = CAT.intro;
       $('#cat-how').textContent = `게임마다 조건(예: 시아탱크 30판, 서바이벌 맵 2개 클리어, 마을 땅 3단계)을 넘으면 그 게임에서 시아코인 ${formatAmount(CAT_PRICE)}개로 열 수 있어요. 게임마다 따로 열어요.`;
     }
+
+    // ---------- 친구 초대: 사이트 첫 화면 주소를 복사 ----------
+    // 하위 경로(GitHub Pages)에서도 맞게 지금 주소 기준 './' (쿼리·해시·index.html 은 빠진다)
+    const inviteUrl = () => new URL('./', location.href).href;
+    let toastTimer = 0;
+    function toast(text) {
+      let el = document.getElementById('toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'toast';
+        el.className = 'toast';
+        el.setAttribute('role', 'status');
+        document.body.append(el);
+      }
+      el.textContent = text;
+      el.classList.remove('hidden');
+      // 같은 알림을 다시 띄울 때도 튀어나오는 움직임이 보이게
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+    // http 주소·권한 거부 등으로 clipboard API 가 안 될 때 쓰는 옛 방식
+    function copyByTextarea(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+      document.body.append(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      ta.remove();
+      return ok;
+    }
+    async function copyInvite() {
+      const url = inviteUrl();
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
+        await navigator.clipboard.writeText(url);
+        return toast('초대 링크를 복사했어요');
+      } catch {
+        /* 아래 대체 수단으로 */
+      }
+      if (copyByTextarea(url)) return toast('초대 링크를 복사했어요');
+      // 복사가 안 되는 휴대폰: 공유 시트가 있으면 그걸로 (취소하면 아무것도 안 함)
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'SIA WORLD', text: 'SIA WORLD 에서 같이 놀아요!', url });
+          return;
+        } catch (e) {
+          if (e?.name === 'AbortError') return;
+        }
+      }
+      document.getElementById('toast')?.classList.add('hidden');
+      $('#invite-url').value = url;
+      $('#invite-dim').classList.remove('hidden');
+      $('#invite-url').focus();
+      $('#invite-url').select();
+    }
+    $('#invite-btn').addEventListener('click', () => void copyInvite());
+    const closeInvite = () => $('#invite-dim').classList.add('hidden');
+    $('#invite-close').addEventListener('click', closeInvite);
+    $('#invite-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeInvite(); });
+    $('#invite-dim').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
+    $('#invite-url').addEventListener('focus', (e) => /** @type {HTMLInputElement} */ (e.target).select());
 
     // ---------- 랭킹 (시아탱크와 같은 창: shared/ranking-dialog.js) ----------
     $('#rank-btn').addEventListener('click', () => openRanking({ meId: me?.userId ?? null }));
