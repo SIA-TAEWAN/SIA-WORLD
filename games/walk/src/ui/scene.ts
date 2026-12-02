@@ -842,9 +842,11 @@ export class Scene {
     const at = platAt(p, t);
     const look = this.look;
     // 그림 (SpriteCook): 오르내리는 돌판 + 돌 기둥, 물 위 뗏목 (구름 목장은 코드 구름판). 양 끝을 늘리지 않는 3조각 그리기
-    const slab = p.dy ? img(walkArt('plat-stone')) : look.ground === 'cloud' ? null : img(walkArt('plat-raft'));
+    // 계단 칸 (규칙 4 'stairs', p.step) = 오르내리는 돌판과 같은 돌판 + 기둥 (물 위에 서 있는 기둥이라 뗏목과 헷갈리지 않게)
+    const pillar = !!(p.dy || p.step);
+    const slab = pillar ? img(walkArt('plat-stone')) : look.ground === 'cloud' ? null : img(walkArt('plat-raft'));
     if (slab) {
-      if (p.dy) {
+      if (pillar) {
         const pil = img(walkArt('plat-pillar'));
         if (pil) {
           const PW = 22, cellH = PW * (pil.naturalHeight / 3 / pil.naturalWidth);
@@ -858,13 +860,19 @@ export class Scene {
           ctx.restore();
         }
       }
-      const H = p.dy ? SIZES.platH + 4 : SIZES.platH + 8;
+      const H = pillar ? SIZES.platH + 4 : SIZES.platH + 8;
       threeSlice(ctx, slab, at.x - 3, at.y - 3, p.w + 6, H);
       return;
     }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
-    if (p.dy) {
+    if (p.step) {
+      // 통나무 계단 칸 (그림이 없을 때): 물에서 솟은 통나무 기둥 + 둥근 통나무 윗면
+      ctx.fillStyle = '#A8723F';
+      ctx.fillRect(at.x + 6, at.y + SIZES.platH - 2, p.w - 12, G + 80 - at.y);
+      ctx.strokeRect(at.x + 6, at.y + SIZES.platH - 2, p.w - 12, G + 80 - at.y);
+      ctx.fillStyle = '#C98E55';
+    } else if (p.dy) {
       // 오르내리는 돌판 + 기둥
       ctx.fillStyle = '#9AA3B2';
       ctx.fillRect(at.x + p.w / 2 - 8, at.y + SIZES.platH, 16, G + 80 - at.y);
@@ -876,7 +884,7 @@ export class Scene {
     ctx.stroke();
     ctx.fillStyle = 'rgba(42,26,16,0.18)';
     ctx.fillRect(at.x + 4, at.y + SIZES.platH - 6, p.w - 8, 3);
-    if (!p.dy) {
+    if (!pillar) {
       // 물결 (뜬 뗏목)
       ctx.strokeStyle = 'rgba(255,255,255,0.8)';
       ctx.beginPath();

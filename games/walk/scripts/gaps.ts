@@ -31,6 +31,10 @@ export const TIMED: Record<string, { runup: number; over: number }> = {
   movers: { runup: 0, over: 32 },
   lift: { runup: 0, over: 32 },
   moveryokai: { runup: 0, over: 32 },
+  // 규칙 4: 덩굴 두 번 = 덩굴과 같다 (마지막은 둘째 덩굴에서 놓아 건너편에)
+  vine2: { runup: 0, over: 32 },
+  // 규칙 4 통나무 계단: 연못 가장자리 가까이서 첫 칸에 뛰어오르고 (봇 −9~60px), 마지막 칸에서 걸어 내려서거나 살짝 뛰어 가장자리에 닿는다 (봇 −5~−3px)
+  stairs: { runup: 8, over: 0 },
 };
 
 export interface Footprint {
