@@ -257,8 +257,8 @@ export class DuoRoom {
   get connected() { return this.ch.connected(); }
   /** 직접 연결 상태 (null = 짝이 없거나 쓰지 않음) */
   get direct(): P2PState | null { return this.p2p?.state ?? null; }
-  /** 직접 연결이 열려 있다 (둘이 하기 판: 입력을 묶지 않고 틱마다 보낸다) */
-  fast() { return this.p2p?.state === 'open'; }
+  /** 직접 연결이 열려 있고 지금 지나갈 수 있다 (둘이 하기 판: 입력을 묶지 않고 틱마다 보낸다) */
+  fast() { return this.p2p?.usable ?? false; }
 
   set(patch: Partial<RoomMeta>) {
     const next = { ...this.meta, ...patch };

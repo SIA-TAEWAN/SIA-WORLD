@@ -66,5 +66,8 @@ describe('153_bubble.sql 과 규칙 코드', () => {
     const fn = root('supabase/functions/bubble-finish/index.ts');
     expect(fn).toContain("from '../_shared/bubble/index.ts'");
     expect(fn).toContain("sb.rpc('bubble_finish_verified'");
+    // SQL 이 낸 'stale seq' 에도 서버 seq 를 다시 읽어 돌려준다 (기기의 '보낸 것으로 치기' 복구용)
+    const after = fn.slice(fn.indexOf("sb.rpc('bubble_finish_verified'"));
+    expect(after).toMatch(/hit\?\.\[0\] === 'stale seq'[\s\S]*from\('bubble_runs'\)\.select\('seq'\)[\s\S]*error: 'stale seq', seq: now\.seq/);
   });
 });
