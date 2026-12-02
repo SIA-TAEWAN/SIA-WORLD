@@ -13,6 +13,37 @@ import { ApiError, type BubbleApi, type ChunkResult } from '../net/api.ts';
 
 interface Piece { log: string; ticks: number; final: boolean }
 
+/**
+ * 기록 조각 하나를 서버 한계(LIMITS.chunkTicks · chunkChars) 안의 조각들로 나눈다 (기록은 ',' 로 이으면 그대로 이어진다).
+ * 긴 한 줄("v:n", n 이 한계보다 큼)은 틱 수를 쪼갠다. 판 끝(final)은 마지막 조각에만.
+ */
+export function splitPiece(log: string, ticks: number, final: boolean): Piece[] {
+  if (ticks <= LIMITS.chunkTicks && log.length <= LIMITS.chunkChars) return [{ log, ticks, final }];
+  const out: Piece[] = [];
+  let parts: string[] = [];
+  let t = 0, chars = 0;
+  const flush = () => {
+    if (!parts.length) return;
+    out.push({ log: parts.join(','), ticks: t, final: false });
+    parts = []; t = 0; chars = 0;
+  };
+  for (const part of log.split(',')) {
+    const i = part.indexOf(':');
+    const v = part.slice(0, i);
+    let n = parseInt(part.slice(i + 1), 36);
+    while (n > 0) {
+      const take = Math.min(n, LIMITS.chunkTicks - t);
+      const s = `${v}:${take.toString(36)}`;
+      if (take <= 0 || chars + s.length + 1 > LIMITS.chunkChars) { flush(); continue; }
+      parts.push(s); t += take; chars += s.length + 1; n -= take;
+    }
+  }
+  flush();
+  if (!out.length) out.push({ log: '', ticks: 0, final: false });
+  out[out.length - 1].final = final;
+  return out;
+}
+
 export interface SenderOptions {
   retryMs?: number[];
   sleep?: (ms: number) => Promise<void>;
@@ -46,7 +77,8 @@ export class ChunkSender {
   /** 조각 하나를 줄에 세우고 보내기 시작. 줄이 빌 때(또는 멈출 때)까지 기다리는 Promise */
   push(log: string, ticks: number, final: boolean): Promise<void> {
     if (this.finished || this.dead) return Promise.resolve();
-    this.pending.push({ log, ticks, final });
+    // 한 지역에 30분 넘게 머문 조각은 서버 한계(chunkTicks · chunkChars)를 넘는다 → 한계 안의 조각 여럿으로 나눈다
+    this.pending.push(...splitPiece(log, ticks, final));
     return this.kick();
   }
 

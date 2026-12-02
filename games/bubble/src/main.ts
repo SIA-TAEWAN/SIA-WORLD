@@ -782,6 +782,11 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
     if (duo.role === 'guest' && !duo.rec) return;
     if (duo.role !== 'guest' && !cur.sender?.finished) { senderTrouble(el, cur.sender, fill); return; }
     const rec = duo.role === 'guest' ? duo.rec! : { ok: true, players: cur.sender!.last?.players ?? [], duoRank: cur.sender!.last?.duoRank ?? null };
+    // 방장: 처음에는 못 보냈다가 '다시 보내기'로 보냈으면 손님에게도 다시 알린다 (손님 화면이 '못 보냈어요'에 멈추지 않게)
+    if (duo.role === 'host' && duo.rec && !duo.rec.ok) {
+      duo.rec = rec;
+      duo.room?.send({ t: 'rec', r: cur.id, ...rec });
+    }
     if (!rec.ok) { el.innerHTML = `<div class="err">기록을 보내지 못했어요<br><small>${esc(rec.why ?? '')}</small></div>`; return; }
     const r = rec.players[duo.me];
     const newBest = r ? r.best > cur.bestBefore && r.best === total : false;

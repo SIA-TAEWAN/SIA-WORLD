@@ -358,10 +358,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public._cat_progress_bubble(uuid) from public, anon, authenticated;
 
--- 121 의 목록에 'bubble' 을 더한다 (shared/characters.js CHARACTER_GAMES 와 같게)
+-- 152(시아산책)의 목록에 'bubble' 을 더한다 (shared/characters.js CHARACTER_GAMES 와 같게). 'walk' 를 빼면 152 가 연 시아산책 고양이 사기가 'bad game' 이 된다
 create or replace function public._character_games() returns text[]
 language sql immutable as $$
-  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','bubble']::text[]
+  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','walk','bubble']::text[]
 $$;
 revoke all on function public._character_games() from public, anon, authenticated;
 

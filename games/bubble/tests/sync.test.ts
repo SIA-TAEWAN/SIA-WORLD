@@ -58,17 +58,17 @@ describe('GuestInputQueue (방장)', () => {
 });
 
 describe('HostFeed · GuestFeed', () => {
-  it('3틱마다 보내고, 놓친 조각은 gap', () => {
+  it('4틱마다 보내고, 놓친 조각은 gap', () => {
     const s = createGame({ seed: 1, startRegion: 1, players: [{ character: 'rat' }, { character: 'ox' }] });
     const hf = new HostFeed();
     const msgs = [];
-    for (let i = 0; i < 9; i++) { const m = hf.add('r', i, i % 4, i, s); if (m) msgs.push(m); }
-    expect(msgs.map((m) => m.k)).toEqual([0, 3, 6]);
+    for (let i = 0; i < 12; i++) { const m = hf.add('r', i, i % 4, i, s); if (m) msgs.push(m); }
+    expect(msgs.map((m) => m.k)).toEqual([0, 4, 8]);
     const gf = new GuestFeed();
     expect(gf.push(readHostInput(msgs[0], 'r')!)).toBe('ok');
     expect(gf.push(readHostInput(msgs[0], 'r')!)).toBe('old');
     expect(gf.push(readHostInput(msgs[2], 'r')!)).toBe('gap');
-    expect(gf.size).toBe(3);
+    expect(gf.size).toBe(4);
     expect(gf.take()!.idx).toBe(0);
     expect(readHostInput({ ...msgs[1], r: 'other' }, 'r')).toBeNull();
   });

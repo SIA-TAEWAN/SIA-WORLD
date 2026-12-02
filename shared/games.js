@@ -56,7 +56,7 @@ export const GAMES = [
     path: 'games/box/', image: 'shared/images/card-box.png', open: false },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
-  { id: 'bubble', name: '시아보글', desc: '거품으로 요괴를 가두고 톡! 터뜨려요 · 십이지 보글보글 · 가로 화면 · 1인용',
+  { id: 'bubble', name: '시아보글', desc: '거품으로 요괴를 가두고 톡! 터뜨려요 · 십이지 보글보글 · 가로 화면 · 혼자 또는 둘이 협동',
     path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false },
 ];
 

@@ -15,10 +15,10 @@
  */
 import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameState, type Player } from '../rules.ts';
 
-/** 방장이 입력 줄을 보내는 간격 (틱) — 초당 20번 */
-export const BATCH_TICKS = 3;
+/** 방장이 입력 줄을 보내는 간격 (틱) — 초당 15번 (realtime eventsPerSecond 20 안에 여유) */
+export const BATCH_TICKS = 4;
 /** 손님이 입력을 보내는 간격 (틱) */
-export const GUEST_BATCH = 3;
+export const GUEST_BATCH = 4;
 /** 상태 지문을 함께 보내는 간격 (틱) */
 export const HASH_EVERY = 120;
 /** 손님 입력 소식이 이만큼 없으면 0 으로 본다 (ms) */

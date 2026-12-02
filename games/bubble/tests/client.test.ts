@@ -1,10 +1,10 @@
 /** 화면 쪽: 고정 틱 Run · 입력 붙잡기 · 조각 보내기(ChunkSender) — 기기에서 쓴 기록을 서버(테스트 모드 api)가 같은 결과로 다시 돌리는지 */
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
-import { INPUT, createGame, hashState, replayChunk, resultOf } from '../src/rules.ts';
+import { INPUT, LIMITS, createGame, decodeLog, hashState, replayChunk, resultOf } from '../src/rules.ts';
 import { DT, Run } from '../src/game/run.ts';
 import { Input } from '../src/game/input.ts';
-import { ChunkSender } from '../src/game/chunks.ts';
+import { ChunkSender, splitPiece } from '../src/game/chunks.ts';
 import { ApiError, createLocalApi, type BubbleApi, type ChunkResult } from '../src/net/api.ts';
 
 const fakeWindow = () => {
@@ -149,5 +149,26 @@ describe('ChunkSender', () => {
     await sender.push('0:1', 1, true);
     expect(sender.dead?.message).toBe('too fast');
     expect(fatal).toBe(true);
+  });
+});
+
+describe('splitPiece', () => {
+  it('서버 한계를 넘는 조각은 한계 안의 조각 여럿으로 나누고, 이으면 원래 기록과 같다 · final 은 마지막에만', () => {
+    const long = LIMITS.chunkTicks * 2 + 5;
+    const log = `0:${long.toString(36)},4:3,8:${(LIMITS.chunkTicks - 1).toString(36)}`;
+    const ticks = long + 3 + LIMITS.chunkTicks - 1;
+    const parts = splitPiece(log, ticks, true);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) {
+      expect(p.ticks).toBeLessThanOrEqual(LIMITS.chunkTicks);
+      expect(decodeLog(p.log, 1).ticks).toBe(p.ticks);
+    }
+    expect(parts.map((p) => p.final)).toEqual([...parts.slice(1).map(() => false), true]);
+    expect(parts.reduce((a, p) => a + p.ticks, 0)).toBe(ticks);
+    const flat = (l: string) => decodeLog(l, 1, { ticks: 1e9, chars: 1e9 }).runs.flatMap(([v, n]) => Array<number>(n).fill(v));
+    expect(parts.flatMap((p) => flat(p.log))).toEqual(flat(log));
+  });
+  it('한계 안이면 그대로', () => {
+    expect(splitPiece('0:a', 10, false)).toEqual([{ log: '0:a', ticks: 10, final: false }]);
   });
 });
