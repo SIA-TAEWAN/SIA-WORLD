@@ -13,6 +13,9 @@ import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } fro
 import { RES } from './ui/dpr.ts';
 
 /** 한 칸 = 20px (판 32 × 26칸 = 640 × 520) */
+/** 글자 거품 H · A · P · P · Y 색 (칸마다 하나: 판 위 거품 · 정보판 글자 칸 · 완성 연출이 함께 쓴다). 두 P 는 초록 · 하늘색으로 다르게 */
+export const LETTER_COLORS: readonly number[] = [0xff4d6d, 0xff9a3c, 0x3fbf5f, 0x3dbdf5, 0xa66bff];
+
 export const TILE_PX = 20;
 export const BOARD_W = COLS * TILE_PX;
 export const BOARD_H = ROWS * TILE_PX;
@@ -207,10 +210,9 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     x.fillStyle = '#ffe066';
     x.beginPath(); x.arc(32, 41, 6, 0, Math.PI * 2); x.fill();
   });
-  const LETTER_COLORS = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
   LETTERS.forEach((ch, i) =>
     bubble(`bub-letter-${i}`, LETTER_COLORS[i], 0xffffff, 0.85, (x) => {
-      x.font = '30px Jua, "Malgun Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '32px Jua, "Malgun Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.lineWidth = 5; x.strokeStyle = '#fff'; x.strokeText(ch, 32, 34);
       x.fillStyle = hex(LETTER_COLORS[i]); x.fillText(ch, 32, 34);
     }),

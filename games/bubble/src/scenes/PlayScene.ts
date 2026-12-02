@@ -8,7 +8,7 @@ import {
   BODY, BOSS_BODY, BUBBLE, LETTERS, REGION_CHAR, TILE, TIMES, roundDef,
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
-import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
+import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, LETTER_COLORS, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import { Particles, chainColor, hex } from './fx.ts';
@@ -24,6 +24,8 @@ const INK = '#2a1a10';
 const BUB_PX = 46;
 const HERO_SCALE = 0.29;
 const FOE_PX = 46;
+/** 정보판 글자 칸 k 의 가운데 x (x0 = 정보판 왼쪽, 폭 144 에 다섯 칸) */
+const letterX = (x0: number, k: number) => x0 + 20 + k * 26;
 
 export interface PlayHooks {
   sfx(name: string, opts?: { rate?: number; volume?: number }): void;
@@ -131,6 +133,7 @@ export class PlayScene extends Phaser.Scene {
     this.makeHud(run.s.players, hooks);
     this.clearPools();
     this.drawnRound = 0;
+    this.livesSeen = run.s.players.map((pl) => pl.lives);
     run.onTick = (t) => this.onTick(t);
     this.roundStart(run.s.round, true);
   }
@@ -179,8 +182,8 @@ export class PlayScene extends Phaser.Scene {
       keep(this.add.image(x0 + 50, 206, 'heart'));
       const lives = t(x0 + 84, 206, '×2', 20, INK, 0);
       const letters = LETTERS.map((ch, k) => {
-        const bg = keep(this.add.circle(x0 + 24 + k * 32, 244, 14, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
-        return { bg, t: t(x0 + 24 + k * 32, 245, ch, 16, '#c9b48e', 0) };
+        const bg = keep(this.add.circle(letterX(x0, k), 244, 12, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
+        return { bg, t: t(letterX(x0, k), 245, ch, 15, '#c9b48e', 0) };
       });
       const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, n) => keep(this.add.image(x0 + 21 + n * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18)));
       const watch = t(x0 + 72, 92, '지켜보는 중', 18, '#ffffff', 5).setDepth(3).setVisible(false);
@@ -255,10 +258,9 @@ export class PlayScene extends Phaser.Scene {
       if (p.lives !== L.lives) { L.lives = p.lives; H.lives.setText(`×${p.lives}`); }
       if (p.letters !== L.letters) {
         L.letters = p.letters;
-        const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
         H.letters.forEach((l, k) => {
           const on = !!(p.letters & (1 << k));
-          l.bg.setFillStyle(on ? cols[k] : 0xeee2c8);
+          l.bg.setFillStyle(on ? LETTER_COLORS[k] : 0xeee2c8);
           l.t.setColor(on ? '#ffffff' : '#c9b48e');
         });
       }
@@ -311,9 +313,12 @@ export class PlayScene extends Phaser.Scene {
       this.popped = popped;
     }
     t.events.forEach((e, i) => this.onEvent(e, s, t.events, i));
+    this.livesSeen = s.players.map((pl) => pl.lives);
     for (const e of t.events) h.event(e, s);
   }
   private popped: Bubble[] = [];
+  /** 지난 틱이 끝났을 때 사람마다 목숨 ('extend' 가 정말 목숨을 늘렸는지 보는 데 쓴다) */
+  private livesSeen: number[] = [];
   /** 글자 네 개로 라운드를 건너뛴 틱 (그 틱의 'skip' 띠는 네 글자 연출이 대신한다) */
   private letterSkip = -1;
 
@@ -341,24 +346,30 @@ export class PlayScene extends Phaser.Scene {
         if (p && e.kind !== 'food') this.popup(sx(p.x + BODY / 2), sy(p.y) - 28, ITEM_NAME[e.kind] ?? '', 16, '#ffd34d');
         break;
       case 'item': h.sfx('bubbleItem', { volume: 0.5 }); break;
-      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, '#ffd34d'); break;
+      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, hex(LETTER_COLORS[e.letter])); break;
       case 'extend':
         h.sfx('bubbleExtend');
-        // 바로 앞 사건이 같은 사람의 글자 = 시·아·보·글 네 개 완성 (점수로 늘어난 목숨은 작은 글자).
-        // 같은 틱 다른 점수로 늘어난 목숨과 헷갈리지 않게 '바로 앞'만 본다. 건너뜀도 바로 뒤 'skip' 으로만 안다
+        // 엔진은 목숨이 이미 MAX_LIVES 여도 'extend' 를 보낸다 → 이번 틱 앞까지 본 목숨(livesSeen)과 비교해 정말 늘었을 때만 '+1'.
+        // (사건 줄에 표시를 넣지 않는 까닭: hashState 가 events 까지 담으므로 엔진 상태를 바꾸지 않는다)
         {
+          const seen = this.livesSeen[e.p] ?? (p ? p.lives - 1 : 0);
+          const gained = !!p && p.lives > seen;
+          if (gained) this.livesSeen[e.p] = seen + 1;
+          // 바로 앞 사건이 같은 사람의 글자 = H·A·P·P·Y 다섯 개 완성 (점수로 늘어난 목숨은 작은 글자).
+          // 같은 틱 다른 점수로 늘어난 목숨과 헷갈리지 않게 '바로 앞'만 본다. 건너뜀도 바로 뒤 'skip' 으로만 안다
           const prev = evs[i - 1], next = evs[i + 1];
           if (prev?.t === 'letter' && prev.p === e.p) {
             const skip = next?.t === 'skip';
             this.letterSkip = skip ? s.tick : -1;
-            this.lettersFx(e.p, s, skip);
-          } else this.banner('목숨 +1!', '', '#ff9ad5');
+            this.lettersFx(e.p, s, skip, gained);
+          } else this.banner(gained ? '목숨 +1!' : '보너스!', '', '#ff9ad5');
+          if (gained) this.heartPop(e.p);
         }
-        this.heartPop(e.p);
         break;
       case 'hurry': h.sfx('bubbleHurry'); h.bgm('boss'); this.flashHurry(); break;
       case 'reaper': h.sfx('survBossWarn'); this.popup(BX + BOARD_W / 2, BY + 60, '저승사자가 와요!', 22, '#ff4d6d'); break;
       case 'die':
+        if (this.livesSeen[e.p] !== undefined) this.livesSeen[e.p]--; // 엔진은 목숨을 줄인 뒤 'die'
         h.sfx('bubbleDie');
         this.cameras.main.shake(220, 0.006);
         if (!roundDef(s.round).boss) h.bgm('main');
@@ -503,12 +514,13 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /**
-   * 시·아·보·글 네 글자 완성: 정보판의 글자 자리에서 네 글자가 판 위쪽 가운데로 날아와 크게 줄 서고, 무지개 빛 · 불꽃,
-   * '보너스! 목숨 +1' (둘이 하기: 누가), 라운드를 건너뛰면 '다음 라운드로!'. 엔진은 1초 뒤 다음 라운드로 가므로
+   * H·A·P·P·Y 다섯 글자 완성: 정보판의 글자 자리에서 다섯 글자가 판 위쪽 가운데로 날아와 크게 줄 서고 (칸마다 LETTER_COLORS), 무지개 빛 · 불꽃,
+   * '보너스! 목숨 +1' (목숨이 이미 가득이면 '+1' 없이, 둘이 하기: 누가), 라운드를 건너뛰면 '다음 라운드로!'. 엔진은 1초 뒤 다음 라운드로 가므로
    * 그 라운드 시작 글자(판 가운데)와 겹치지 않게 위쪽에 두고, 다음 라운드 시작 연출 동안 사라진다.
    */
-  private lettersFx(idx: number, s: GameState, skip: boolean) {
-    const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
+  private lettersFx(idx: number, s: GameState, skip: boolean, gained: boolean) {
+    const cols = LETTER_COLORS;
+    const n = LETTERS.length;
     const rainbow = [0xff4d6d, 0xff9a3c, 0xffd34d, 0x4cb86a, 0x4dd2ff, 0x3d8bff, 0xb388ff];
     const x0 = idx === 0 ? 8 : 808;
     const cx = BX + BOARD_W / 2, cy = BY + 88;
@@ -516,8 +528,8 @@ export class PlayScene extends Phaser.Scene {
     this.time.delayedCall(160, () => this.flashBoard(0.25, 380, 0xffc2e6));
     const objs: Phaser.GameObjects.GameObject[] = [];
     LETTERS.forEach((ch, k) => {
-      const tx = cx + (k - 1.5) * 92;
-      const t = text(this, x0 + 24 + k * 32, 244, ch, 64, hex(cols[k]), 10).setDepth(17).setScale(0.3);
+      const tx = cx + (k - (n - 1) / 2) * 96;
+      const t = text(this, letterX(x0, k), 244, ch, 64, hex(cols[k]), 10).setDepth(17).setScale(0.3);
       objs.push(t);
       this.tweens.add({
         targets: t, x: tx, y: cy, scale: 1, duration: 520, delay: k * 110, ease: 'Back.Out',
@@ -525,7 +537,7 @@ export class PlayScene extends Phaser.Scene {
           this.parts.emit({ key: 'flare', x: tx, y: cy, life: 700, color: cols[k], s0: 1.2, s1: 2.6, alpha: 0.9, add: true });
           this.blast(tx, cy, cols[k], 46, 8, 220);
           // 도착한 뒤 차례로 통통
-          this.tweens.add({ targets: t, y: cy - 16, duration: 160, delay: (3 - k) * 70 + 120, yoyo: true, repeat: 2, ease: 'Sine.Out' });
+          this.tweens.add({ targets: t, y: cy - 16, duration: 160, delay: (n - 1 - k) * 70 + 120, yoyo: true, repeat: 2, ease: 'Sine.Out' });
         },
       });
       // 날아가는 길에 반짝이 꼬리
@@ -543,7 +555,7 @@ export class PlayScene extends Phaser.Scene {
       }
     });
     const who = s.players.length > 1 ? `${idx + 1}P ` : '';
-    const bonus = text(this, cx, cy + 66, `${who}보너스! 목숨 +1`, 30, '#ff9ad5', 7).setDepth(17).setScale(0);
+    const bonus = text(this, cx, cy + 66, gained ? `${who}보너스! 목숨 +1` : `${who}보너스!`, 30, '#ff9ad5', 7).setDepth(17).setScale(0);
     objs.push(bonus);
     this.tweens.add({ targets: bonus, scale: 1, delay: 560, duration: 300, ease: 'Back.Out' });
     if (skip) {

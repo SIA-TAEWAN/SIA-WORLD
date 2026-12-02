@@ -9,7 +9,7 @@
  */
 import {
   BODY, BOSS_BODY, BUBBLE, BUBBLE_RULES, COLS, H, INPUT, ITEM_AT, LIVES, MAX_LIVES, PHYS, REGIONS, ROUND_COUNT,
-  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, chainScore, foodValue, idiv,
+  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, idiv,
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { ROUNDS } from './rounds.ts';
@@ -416,7 +416,7 @@ function pop(s: GameState, b: Bubble, pi: number) {
 
 function letterBubble(s: GameState): Bubble {
   const b = newBubble(s, 'letter', 15 * T, FLOOR_Y - BODY, 'float', 0, 0, -1);
-  b.letter = randInt(s, 4);
+  b.letter = randInt(s, LETTERS.length);
   return b;
 }
 

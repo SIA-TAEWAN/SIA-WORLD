@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
 import {
-  BODY, BUBBLE, CHARACTERS, H, INPUT, LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
+  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, H, INPUT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
   checkRound, createGame, decodeLog, encodeLog, hashState, jumpToRound, replay, replayChunk, resultOf, step,
   type Bubble, type GameState,
 } from '../src/rules.ts';
@@ -291,18 +291,64 @@ describe('목숨', () => {
     expect(p.lives).toBe(LIVES + 1);
     expect(s.events.some((e) => e.t === 'extend')).toBe(true);
   });
-  it('글자 거품 시 · 아 · 보 · 글 네 개 → 목숨 +1, 다음 라운드로 바로', () => {
+  it('글자 거품 H · A · P · P · Y 다섯 개 → 목숨 +1, 다음 라운드로 바로', () => {
+    expect(LETTERS).toEqual(['H', 'A', 'P', 'P', 'Y']);
+    expect(ALL_LETTERS).toBe(0b11111);
     const s = play(solo());
     const p = s.players[0];
-    p.letters = 0b0111;
+    p.letters = 0b01111;
     p.x = 10 * T; p.y = 10 * T; p.grounded = false;
-    bubble(s, 'letter', 10 * T, 10 * T, { letter: 3 });
+    bubble(s, 'letter', 10 * T, 10 * T, { letter: 4 });
     step(s, [0]);
     expect(p.lives).toBe(LIVES + 1);
     expect(p.letters).toBe(0);
+    expect(s.events.map((e) => e.t)).toEqual(expect.arrayContaining(['letter', 'extend', 'skip']));
     expect(s.phase).toBe('clear');
     run(s, 60);
     expect(s.round).toBe(2);
+  });
+  it('두 P 는 따로 모아야 한다: 같은 P 를 두 번 먹어도 완성이 아니다', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.letters = 0b10111; // H A P(첫째) Y — 둘째 P(3) 가 없다
+    p.x = 10 * T; p.y = 10 * T; p.grounded = false;
+    bubble(s, 'letter', 10 * T, 10 * T, { letter: 2 });
+    step(s, [0]);
+    expect(p.letters).toBe(0b10111);
+    expect(p.lives).toBe(LIVES);
+    expect(s.events.some((e) => e.t === 'extend')).toBe(false);
+    expect(s.phase).toBe('play');
+    bubble(s, 'letter', p.x, p.y, { letter: 3 });
+    step(s, [0]);
+    expect(p.letters).toBe(0);
+    expect(p.lives).toBe(LIVES + 1);
+  });
+  it('목숨이 가득일 때 다섯 글자: 목숨은 그대로, extend 사건과 건너뛰기는 그대로', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.lives = MAX_LIVES;
+    p.letters = 0b11110;
+    p.x = 10 * T; p.y = 10 * T; p.grounded = false;
+    bubble(s, 'letter', 10 * T, 10 * T, { letter: 0 });
+    step(s, [0]);
+    expect(p.lives).toBe(MAX_LIVES);
+    expect(s.events.some((e) => e.t === 'extend')).toBe(true);
+    expect(s.phase).toBe('clear');
+  });
+  it('글자 거품의 글자는 다섯 칸 (0~4) 이 모두 나온다', () => {
+    const seen = new Set<number>();
+    for (let seed = 1; seed <= 60 && seen.size < 5; seed++) {
+      const s = play(solo(seed));
+      s.enemies = [];
+      const p = s.players[0];
+      p.x = 10 * T; p.y = 10 * T; p.grounded = false; p.vy = 0;
+      bubble(s, 'trap', 10 * T, 10 * T);
+      bubble(s, 'trap', 12 * T, 10 * T);
+      bubble(s, 'trap', 14 * T, 10 * T);
+      step(s, [0]);
+      for (const b of s.bubbles) if (b.kind === 'letter') { expect(b.letter).toBeGreaterThanOrEqual(0); expect(b.letter).toBeLessThan(5); seen.add(b.letter); }
+    }
+    expect([...seen].sort()).toEqual([0, 1, 2, 3, 4]);
   });
 });
 
