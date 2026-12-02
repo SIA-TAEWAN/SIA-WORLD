@@ -796,8 +796,14 @@ export class BattlePlay {
     const flip = s.team === 1;
     const cav = s.type === CAV;
     // 기병은 그리기만 엇갈리게: 줄 사이를 조금 더 벌리고 뒷줄일수록 적 쪽으로 앞서게 해서 네 줄이 겹쳐도 말 머리가 하나씩 보인다 (계산 위치는 그대로)
-    const x = s.x / FP + (cav ? CAV_STAGGER[s.lane] * (flip ? -1 : 1) : 0);
-    const y = laneY(s.lane) - groundAt(b.cfg.terrain, s.x) / FP + (cav ? s.lane * CAV_LANE_GAP : 0);
+    let x = s.x / FP + (cav ? (CAV_STAGGER[s.lane] ?? 0) * (flip ? -1 : 1) : 0);
+    // 무너진 다리: 엇갈려 그린 말이 끊어진 끝을 넘어 물 위에 서지 않게
+    if (cav && b.bridge === 0) {
+      if (s.x <= RIVER_X0 * FP) x = Math.min(x, RIVER_X0);
+      else if (s.x >= RIVER_X1 * FP) x = Math.max(x, RIVER_X1);
+    }
+    // 땅 높이는 그린 자리 기준 (언덕에서 엇갈린 말이 뜨거나 묻히지 않게)
+    const y = laneY(s.lane) - groundAt(b.cfg.terrain, Math.round(cav ? x * FP : s.x)) / FP + (cav ? s.lane * CAV_LANE_GAP : 0);
     const scale = 0.86 + s.lane * 0.06;
     const h = 46 * scale * (cav ? CAV_SIZE : 1);
     const gen = this.net ? this.generals[s.team] : s.team === 0 ? this.general : '';
