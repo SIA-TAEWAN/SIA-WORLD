@@ -8,10 +8,10 @@
  * 둘 다 lastHeard() 로 상대 소식이 끊긴 시간을 알려 준다 (끊김 처리는 화면 쪽).
  */
 import type { NetMsg } from '../net/channel.ts';
-import type { Player } from '../rules.ts';
+import { H, TILE, type Player } from '../rules.ts';
 import { DT, type Run } from '../game/run.ts';
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, combine2, predict, readFull, readGuestInput, readHostInput, syncHash,
+  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, Playout, combine2, predict, readFull, readGuestInput, readHostInput, syncHash,
 } from '../net/sync.ts';
 
 export interface Link {
@@ -19,10 +19,10 @@ export interface Link {
   onMsg(fn: (m: NetMsg) => void): () => void;
 }
 
-/** 손님: 처음 이만큼(틱) 모이면 그리기 시작 (흔들림 완충) */
-const START_BUFFER = 3;
-/** 손님: 쌓인 줄이 이보다 길면 빨리 따라잡는다 */
-const BACKLOG = 10;
+/** 예측한 내 캐릭터를 고쳐 그릴 때: 한 틱에 남은 차이의 이만큼 다가간다 (나머지는 다음 틱들에) */
+const SMOOTH = 0.45;
+/** 이보다 크게 어긋나면 (되살아남 · 위아래 넘어감 · 라운드 시작) 바로 옮긴다 */
+const SNAP = 3 * TILE;
 
 export class HostSession {
   readonly queue = new GuestInputQueue();
@@ -88,6 +88,12 @@ export class GuestSession {
   private needAt = -Infinity;
   private started = false;
   private localAcc = 0;
+  /** 재생 속도 (적응형 완충) */
+  readonly playout = new Playout();
+  /** 예측 캐시 (확정 틱 · 내 q · 확정 q 가 같으면 다시 돌리지 않는다) */
+  private memo: { key: string; p: Player | null } = { key: '', p: null };
+  /** 화면에 그린 내 캐릭터 위치 (예측이 고쳐질 때 부드럽게) */
+  private shown: { x: number; y: number; at: number } | null = null;
   /** 방장이 마지막으로 쓴 내 q (추정) */
   private confirmedQ = -1;
   private hostLast = 0;
@@ -124,23 +130,40 @@ export class GuestSession {
 
   /** 받은 줄을 돌린다 (프레임마다). 돈 틱 수 */
   update(deltaMs: number): number {
+    const t = this.now();
     if (!this.started) {
-      if (this.feed.size < START_BUFFER && !this.feed.gap) return 0;
+      if (this.feed.size < this.playout.target && !this.feed.gap) return 0;
       this.started = true;
     }
-    const backlog = this.feed.size;
-    const extra = backlog > BACKLOG ? (backlog - START_BUFFER) * DT : 0;
-    return this.run.update(deltaMs + extra, () => {
-      const t = this.feed.take();
-      if (!t) return null;
-      this.hostLast = t.inputs[this.me === 1 ? 0 : 1];
-      return t.inputs;
-    }, extra ? 60_000 : undefined);
+    const rate = this.playout.rate(this.feed.size, deltaMs, t);
+    let dry = false;
+    const n = this.run.update(deltaMs * rate, () => {
+      const x = this.feed.take();
+      if (!x) { dry = true; return null; }
+      this.hostLast = x.inputs[this.me === 1 ? 0 : 1];
+      return x.inputs;
+    }, rate > 2 ? 250 * rate : undefined);
+    if (dry && !this.run.over && !this.run.paused) this.playout.starve(t);
+    return n;
   }
 
-  /** 내 캐릭터 예측 (방장이 아직 쓰지 않은 내 입력을 먼저 돌려 본 모습) */
+  /** 내 캐릭터 예측 (방장이 아직 쓰지 않은 내 입력을 먼저 돌려 본 모습) — 고쳐질 때는 몇 프레임에 걸쳐 다가간다 */
   predicted(): Player | null {
-    return predict(this.run.s, this.me, this.hostLast, this.mine.after(this.confirmedQ));
+    const key = `${this.run.n}:${this.mine.q}:${this.confirmedQ}`;
+    if (this.memo.key !== key) this.memo = { key, p: predict(this.run.s, this.me, this.hostLast, this.mine.after(this.confirmedQ)) };
+    const p = this.memo.p;
+    if (!p) { this.shown = null; return null; }
+    const t = this.now();
+    const sh = this.shown;
+    if (!sh || p.mode !== 'play' || Math.abs(p.x - sh.x) > SNAP || Math.abs(p.y - sh.y) > Math.min(SNAP, H / 2)) {
+      this.shown = { x: p.x, y: p.y, at: t };
+      return p;
+    }
+    const k = 1 - Math.pow(1 - SMOOTH, Math.max(0, t - sh.at) / DT);
+    sh.x += (p.x - sh.x) * k;
+    sh.y += (p.y - sh.y) * k;
+    sh.at = t;
+    return { ...p, x: Math.round(sh.x), y: Math.round(sh.y) };
   }
 
   private askFull(force = false) {
@@ -156,13 +179,18 @@ export class GuestSession {
       const v = readHostInput(m, this.runId);
       if (!v) return;
       this.lastAt = this.now();
-      if (this.feed.push(v) === 'gap') this.askFull();
+      const r = this.feed.push(v);
+      if (r === 'gap') this.askFull();
+      else if (r === 'ok') this.playout.arrive(this.lastAt, v.k + v.values.length - 1);
     } else if (m.t === 'full') {
       const f = readFull(m, this.runId, this.run.s.players.length);
       if (!f) return;
       this.lastAt = this.now();
       this.run.reset(f.s, f.n);
       this.feed.reset(f.n);
+      this.playout.reset();
+      // 같은 틱 번호로 갈아 끼울 수도 있어 예측 캐시를 버린다
+      this.memo = { key: '', p: null };
       this.started = true;
     } else if (m.t === 'hold') {
       this.lastAt = this.now();

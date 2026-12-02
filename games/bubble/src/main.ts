@@ -11,7 +11,7 @@ import './style.css';
 import Phaser from 'phaser';
 import { mountSeason } from '../../../shared/season.js';
 import { CAT_NEED, LETTERS, REGION_CHAR, createGame, jumpToRound, type GameEvent, type GameState } from './rules.ts';
-import { CHAR_IDS, CHAR_INFO, REGIONS } from './assets.ts';
+import { CHAR_IDS, CHAR_INFO, LETTER_COLORS, REGIONS } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { TitleScene } from './scenes/TitleScene.ts';
 import { PlayScene } from './scenes/PlayScene.ts';
@@ -175,7 +175,7 @@ function showHow(onClose?: () => void) {
       <div><span class="key">연쇄</span>붙어 있는 거품은 함께 터져요. 한 번에 많이 터뜨릴수록 점수가 커져요</div>
       <div><span class="key">⤒</span>거품 위에서 점프를 누르고 있으면 거품을 밟고 올라가요</div>
       <div><span class="key">↓</span>바닥 구멍으로 떨어지면 위에서 다시 나와요</div>
-      <div><span class="key">${LETTERS.join('')}</span>글자 거품 네 개를 모으면 목숨 +1</div>
+      <div><span class="key">${LETTERS.map((ch, k) => `<b style="color:#${LETTER_COLORS[k].toString(16).padStart(6, '0')}">${ch}</b>`).join('')}</span>글자 거품 H·A·P·P·Y 다섯 개(P 두 개 따로)를 모으면 목숨 +1, 다음 라운드로</div>
       <div><span class="key">!</span>오래 걸리면 '서둘러!' 뒤에 저승사자가 와요</div>
       <div><span class="key">👫</span>둘이 하기: 목숨은 따로예요. 다 잃으면 친구를 지켜봐요 · 1~0 키로 대화</div>
       <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 · Esc 멈춤</div>
