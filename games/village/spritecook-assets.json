@@ -194,6 +194,66 @@
       "label": "art/sheets/giftC.png — 고양이 선물 야옹이의 금관 방석 (한 장) → b-gift_cat-1"
     },
     {
+      "asset_id": "408a2540-ee25-4c42-b67f-e7b28b7071ff",
+      "sha12": "cc92c0e713a0",
+      "label": "art/sheets/orchard.png — 과수원 모습 1·2·3 (참외 덩굴밭 · 복숭아나무 · 사과·배나무) → b-orchard-1~3"
+    },
+    {
+      "asset_id": "2ee8bcfb-4f67-49f1-9064-e18ac19c0519",
+      "sha12": "03d1440924e2",
+      "label": "art/sheets/melon.png — 수박밭 3×2: 윗줄 덜 익은 모습 1·2·3 → b-melon-1~3, 아랫줄 익은 모습 1·2·3 → b-melon-1~3-ripe"
+    },
+    {
+      "asset_id": "a692522a-fda5-4eb7-95aa-6dc4bf81349f",
+      "sha12": "4ba0f5d4f117",
+      "label": "art/sheets/decoC.png — 감나무 · 원두막 · 짚단 · 장독 · 장작더미 · 빨랫줄 → b-persimmon-1 · b-hut-1 · b-straw-1 · b-jangdok-1 · b-firewood-1 · b-laundry-1"
+    },
+    {
+      "asset_id": "658bcb56-93c9-48b0-8a07-acf7903e175a",
+      "sha12": "3902673bc5f8",
+      "label": "art/sheets/decoD.png — 닭장 · 과일 바구니 · 귤 상자 · 낚시꾼 허수아비 · 용궁 석등 · 명인의 장터 가판 → b-coop-1 · b-fruitbasket-1 · b-tangerine-1 · b-prize_angler-1 · b-prize_lantern-1 · b-prize_stall-1"
+    },
+    {
+      "asset_id": "45bfd121-8bca-4305-81c0-ce3bf029a096",
+      "sha12": "7b944ac5768e",
+      "label": "art/sheets/lake.png — 호수 (2×2, 한 장) → b-lake-1 (384×544)"
+    },
+    {
+      "asset_id": "c1e0dcd7-b203-4158-9c85-4be058e3e82a",
+      "sha12": "71e6972b0d15",
+      "label": "art/sheets/kiln.png — 숯가마 모습 1·2·3 → b-kiln-1~3"
+    },
+    {
+      "asset_id": "ed2906d0-9f91-443a-bf1a-f996f5d22e06",
+      "sha12": "ce47333d69b0",
+      "label": "art/sheets/drying.png — 덕장 모습 1·2·3 → b-drying-1~3"
+    },
+    {
+      "asset_id": "67e435e8-4584-4c27-8051-0b8e21204e4c",
+      "sha12": "442db0bcc7f6",
+      "label": "art/sheets/brewery.png — 양조장 모습 1·2·3 → b-brewery-1~3"
+    },
+    {
+      "asset_id": "67dc7370-61a9-4f99-9b25-923eb8131b1d",
+      "sha12": "a55de24544ed",
+      "label": "art/sheets/potter.png — 가마터 모습 1·2·3 → b-potter-1~3"
+    },
+    {
+      "asset_id": "8ac0711d-99a8-424e-a376-6aef4c333dd3",
+      "sha12": "438b96a28aba",
+      "label": "art/sheets/hangwa.png — 한과방 모습 1·2·3 → b-hangwa-1~3"
+    },
+    {
+      "asset_id": "e962b388-bf48-4c84-9e97-859fb757922b",
+      "sha12": "8c3ca530d5ad",
+      "label": "art/sheets/iconsB.png — 아이콘 과일 · 물고기 · 과일청 · 숯 · 굴비 · 막걸리 → icon-fruit · icon-fish · icon-jam · icon-charcoal · icon-gulbi · icon-makgeolli (+ bubble-*)"
+    },
+    {
+      "asset_id": "48796d1f-1e61-41f7-bc91-ad245939449d",
+      "sha12": "b88fe83f1b4e",
+      "label": "art/sheets/iconsC.png — 아이콘 도자기 · 약과 (+ 안 쓰는 된장 · 떡 · 엽전 · 된장 시안) → icon-pottery · icon-yakgwa (+ bubble-*)"
+    },
+    {
       "asset_id": "a6ba0812-b27d-44dc-8929-40613cda4698",
       "label": "(참고) 고양이 전신 shared/images/zodiac/full/cat.png — 금관 모양 참고"
     },

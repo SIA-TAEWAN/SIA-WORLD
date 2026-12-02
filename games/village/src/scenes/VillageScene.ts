@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { CAPPED, GRID_MAX, LAND_SIZES, lookOf } from '../data/balance';
-import { BUILDING, recipeOf, upgradable, type BuildingType } from '../data/buildings';
+import { BUILDING, upgradable, type BuildingType } from '../data/buildings';
 import type { ResidentId } from '../data/residents';
-import { feasting, isFull, landRect, pavilionRange, placeError, ratePct, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
+import { canHarvest, feasting, isFull, isRipe, ripenSec, landRect, pavilionRange, placeError, ratePct, recipeAt, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
-import { ART_FILES, BUBBLE, CELL, GLOWS, RISE, bubbleKey, makeTextures, pickNature, texKey, texSize, viewKey } from './art';
+import { ART_FILES, BUBBLE, CELL, GLOWS, RISE, bubbleKey, makeTextures, pickNature, ripeKey, texKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
 /**
@@ -142,6 +142,8 @@ export class VillageScene extends Phaser.Scene {
   private views = new Map<string, View>();
   /** 수확을 보내고 답을 기다리는 건물 (방울을 숨긴다) */
   private pending = new Set<string>();
+  /** 구경 중 서리할 수 있는 건물 → 노린 자원 (null 이면 서리 방울 없음. 163) */
+  private seoriMap: Map<string, string> | null = null;
   private zodiacUrl: (id: string) => string = () => '';
   private walkers = new Map<ResidentId, Walker>();
   private loading = new Set<string>();
@@ -260,6 +262,13 @@ export class VillageScene extends Phaser.Scene {
     this.syncWalkers();
     this.tickViews();
     if (this.place) this.updateGhost();
+  }
+
+  /** 구경 중인 마을의 [서리] 방울 (건물 id → 자원). null 이면 없음 */
+  setSeori(items: { id: string; res: string }[] | null) {
+    this.seoriMap = items ? new Map(items.map((x) => [x.id, x.res])) : null;
+    for (const v of this.views.values()) v.label.setVisible(false);
+    this.tickViews();
   }
 
   /** 다른 마을로 바뀌었다 (구경하러 가거나 돌아옴): 주민은 새 마을의 마을 회관 앞에서 다시 나타난다 */
@@ -696,7 +705,7 @@ export class VillageScene extends Phaser.Scene {
       const badge = this.add.text(d.w * CELL - 13, d.h * CELL - 13, '', { fontFamily: FONT, fontSize: '17px', color: css(COLOR.white) }).setOrigin(0.5, 0.5).setResolution(2);
       const boost = this.add.text(4, d.h * CELL - 4, '▲', { fontFamily: FONT, fontSize: '22px', color: css(COLOR.pink), stroke: css(COLOR.outline), strokeThickness: 5 }).setOrigin(0, 1).setResolution(2).setVisible(false);
       const box = this.add.container(0, 0, [img, bar, label, tag, badge, boost]);
-      const bubble = this.add.image(0, 0, bubbleKey(b.type, recipeOf(b.type)?.out ?? null) ?? 'bubble-rice').setOrigin(0.5, 1).setDisplaySize(BUBBLE, BUBBLE + 10).setVisible(false);
+      const bubble = this.add.image(0, 0, bubbleKey(b.type, recipeAt(b)?.out ?? null) ?? 'bubble-rice').setOrigin(0.5, 1).setDisplaySize(BUBBLE, BUBBLE + 10).setVisible(false);
       this.tweens.add({ targets: bubble, angle: { from: -7, to: 7 }, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       v = { box, img, bar, label, badge, tag, boost, bubble, glow: null, fx: null, state: '', sig: '' };
       this.views.set(b.id, v);
@@ -801,13 +810,31 @@ export class VillageScene extends Phaser.Scene {
         if (left <= 0) due = true;
       } else v.label.setVisible(false);
       v.boost.setVisible(b.state === 'done' && !!d.product && (ratePct(s, b) > 0 || feasting(s, now)));
-      const n = this.place || this.pending.has(b.id) ? 0 : stored(s, b, now);
+      // 익는 건물(수박밭): 익으면 큰 수박 그림으로
+      if (ripenSec(b.type) > 0 && b.state === 'done') {
+        const key = isRipe(b, now) ? ripeKey(b.type, lookOf(b.level)) : viewKey(b.type, lookOf(b.level));
+        if (v.img.texture.key !== key && this.textures.exists(key)) {
+          const sz = texSize(d.w, d.h);
+          v.img.setTexture(key).setDisplaySize(sz.w, sz.h);
+        }
+      }
+      // 구경 중: 서리할 수 있는 건물에만 [서리] 방울 (그 자원 그림 + 글자)
+      if (this.seoriMap) {
+        const res = this.seoriMap.get(b.id);
+        const on = !!res && !this.pending.has(b.id);
+        v.bubble.setVisible(on);
+        v.label.setText('서리').setVisible(on);
+        if (on && this.textures.exists(`bubble-${res}`)) v.bubble.setTexture(`bubble-${res}`).setDisplaySize(BUBBLE, BUBBLE + 10).setAlpha(1).setTint(0xffffff);
+        continue;
+      }
+      // 익지 않은 수박밭은 방울이 없다 (거둘 수 없다)
+      const n = this.place || this.pending.has(b.id) || !canHarvest(s, b, now) ? 0 : stored(s, b, now);
       v.bubble.setVisible(n >= 1);
       // 가득 차면 방울이 커진다. 그 자원의 창고가 가득 찼으면 흐리게 (거두면 넘친 만큼은 버려진다)
       if (n >= 1) {
         const k = isFull(s, b, now) ? 1.25 : 1;
         v.bubble.setDisplaySize(BUBBLE * k, (BUBBLE + 10) * k);
-        const res = b.state === 'working' ? recipeOf(b.type)?.out : d.product;
+        const res = b.state === 'working' ? recipeAt(b)?.out : d.product;
         const shut = !!res && CAPPED.includes(res) && s.profile.resources[res] >= cap;
         v.bubble.setAlpha(shut ? 0.45 : 1).setTint(shut ? 0x9a9a9a : 0xffffff);
       }

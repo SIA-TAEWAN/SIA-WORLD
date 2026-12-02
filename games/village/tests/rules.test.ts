@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES, MONUMENTS, noStats } from '../src/data/monuments';
 import { accStart, grantMonuments, isFull, nextUnlock } from '../src/game/rules';
-import { CONST, COST_MUL, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, RATE_MUL, RES_IDS, STORAGE_CAP, UPGRADE_EXP, UPGRADE_SEC, kstDay, lookOf } from '../src/data/balance';
-import { BUILDING, BUILDINGS, RECIPES, isBuildingType, upgradable, type BuildingType } from '../src/data/buildings';
+import { CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, RATE_MUL, RES_IDS, STORAGE_CAP, UPGRADE_EXP, UPGRADE_SEC, kstDay, lookOf } from '../src/data/balance';
+import { BUILDING, BUILDINGS, FREE_N, RECIPES, SPECIALTY_SHOPS, isBuildingType, upgradable, type BuildingType } from '../src/data/buildings';
 import { ASKS, CAT_BONUS, RESIDENTS, RESIDENT_IDS, TASKS, affLevel, mix, type ResidentId } from '../src/data/residents';
 import { GOALS, goalText, josa } from '../src/data/goals';
 import {
-  RuleError, addExp, assign, batchMax, build, buildSec, canHaveMore, capSec, countCap, claimGoal, dailyBonus, dailyClaim, makeAsk, makeDaily, marketLimit, pavilionRange, praiseGive, praiseLeft, praiseTake, prosperityOf,
+  RuleError, addExp, canMakeRes, assign, batchMax, build, buildSec, canHaveMore, capSec, countCap, claimGoal, dailyBonus, dailyClaim, makeAsk, makeDaily, marketLimit, pavilionRange, praiseGive, praiseLeft, praiseTake, prosperityOf,
   refresh, rename, requestDone, requestSkip, residentOf,
   residentPct, workersAt, workplace, cleanState, cloneState, countOf, craft, effRate, expand, feast, feasting, goalStatus, nearPavilion, ratePct, harvest, landRect, maxCount, move, newVillage, place, placeError, priceOf,
   ratePerHour, sell, sellCoins, sellLeft, settle, slots, storageCap, store, stored, unitSec, upgrade, upgradeCost, upgradeSec, type Building, type VillageState,
@@ -71,10 +71,17 @@ describe('수치 표', () => {
       }
     }
     for (const d of BUILDINGS) expect(Math.max(d.rice, d.wood, d.stone)).toBeLessThanOrEqual(HALL_CAP[0]);
+    // 늘어난 만큼 비싸게: 가장 비싼 마지막 건물의 업그레이드도 그 레벨의 창고(마을 회관 + 창고 여섯)에 든다
+    for (const d of BUILDINGS.filter((v) => v.kind === 'main' && v.id !== 'hall')) {
+      for (let lv = 1; lv < CONST.building_max_level; lv++) {
+        const u = upgradeCost(d.id, lv, d.unlock.length);
+        expect(Math.max(u.rice, u.wood, u.stone), `${d.id} ${lv} 마지막`).toBeLessThanOrEqual(HALL_CAP[lv] + 6 * STORAGE_CAP[lv - 1]);
+      }
+    }
     expect(upgradeCost('paddy', 3)).toEqual({ rice: 35, wood: 70, stone: 0, coin: 0 });
-    // 엽전은 레벨 4 부터: (쌀 + 나무) × 배수 × 45 ÷ 1000 (버림)
-    expect(upgradeCost('paddy', 4)).toEqual({ rice: 55, wood: 110, stone: 55, coin: 74 });
-    expect(upgradeCost('hall', 9)).toEqual({ rice: 2800, wood: 2800, stone: 2100, coin: 2520 });
+    // 엽전은 레벨 4 부터: (쌀 + 나무) × 배수 × 35 ÷ 1000 (버림. 163 에서 45 → 35)
+    expect(upgradeCost('paddy', 4)).toEqual({ rice: 55, wood: 110, stone: 55, coin: 57 });
+    expect(upgradeCost('hall', 9)).toEqual({ rice: 2800, wood: 2800, stone: 2100, coin: 1960 });
   });
 
   it('모습 3단계: 레벨 1~3 / 4~7 / 8~10', () => {
@@ -201,7 +208,7 @@ describe('생산과 수확', () => {
   it('수확: 자원 · 경험치, 바로 또 하면 없다, 되다 만 시간은 남는다', () => {
     const { s, b } = withPaddy();
     const r = harvest(s, [b.id], T0 + 30 * 60 * SEC + 45 * SEC);
-    expect(r).toEqual({ per: { [b.id]: 30 }, gained: { rice: 30 }, exp: 1, lost: 0, rooster: 0 });
+    expect(r).toEqual({ per: { [b.id]: 30 }, gained: { rice: 30 }, exp: 1, lost: 0, rooster: 0, master: null });
     expect(s.profile.resources.rice).toBe(45 + 30);
     // 30개 = 1800초만 썼다 → 15초 뒤에 1개가 더 찬다
     expect(b.collectedAt).toBe(T0 + 1800 * SEC);
@@ -215,17 +222,17 @@ describe('생산과 수확', () => {
     let t = T0 + 100 * HOUR;
     const r = harvest(s, [b.id], t);
     expect(storageCap(s)).toBe(300);
-    expect(r).toEqual({ per: { [b.id]: 200 }, gained: { rice: 200 }, exp: 36, lost: 520, rooster: 0 });
+    expect(r).toEqual({ per: { [b.id]: 200 }, gained: { rice: 200 }, exp: Math.floor(720 / CONST.harvest_exp_div), lost: 520, rooster: 0, master: null });
     expect(s.profile.resources.rice).toBe(300);
     // 건물은 비워졌다
     expect(stored(s, b, t)).toBe(0);
-    expect(harvest(s, [b.id], t)).toEqual({ per: {}, gained: {}, exp: 0, lost: 0, rooster: 0 });
+    expect(harvest(s, [b.id], t)).toEqual({ per: {}, gained: {}, exp: 0, lost: 0, rooster: 0, master: null });
     // 창고가 가득 찬 채로 거둬도 건물은 비워지고 경험치와 목표 횟수는 오른다
     t += 2 * HOUR;
     s.profile.goal = GOALS.findIndex((g) => g.kind === 'harvest');
     const exp = s.profile.exp;
-    expect(harvest(s, [b.id], t)).toEqual({ per: { [b.id]: 0 }, gained: {}, exp: 6, lost: 120, rooster: 0 });
-    expect(s.profile).toMatchObject({ exp: exp + 6, goalProgress: 1 });
+    expect(harvest(s, [b.id], t)).toEqual({ per: { [b.id]: 0 }, gained: {}, exp: Math.floor(120 / CONST.harvest_exp_div), lost: 120, rooster: 0, master: null });
+    expect(s.profile).toMatchObject({ exp: exp + Math.floor(120 / CONST.harvest_exp_div), goalProgress: 1 });
     expect(s.profile.resources.rice).toBe(300);
   });
 
@@ -261,8 +268,14 @@ describe('경험치와 레벨', () => {
   });
 
   it('레벨이 오르면 지을 수 있는 개수가 늘어난다', () => {
-    expect([1, 2, 3, 5].map((l) => maxCount('paddy', l))).toEqual([2, 2, 3, 4]);
-    expect([1, 2, 4].map((l) => maxCount('lumber', l))).toEqual([0, 2, 3]);
+    expect([1, 2, 3, 5].map((l) => maxCount('paddy', l))).toEqual([2, 3, 4, 5]);
+    expect([1, 2, 4].map((l) => maxCount('lumber', l))).toEqual([0, 2, 4]);
+    // 163: 건물 제한 완화 (PRD-fruit-seori 3장)
+    expect([maxCount('paddy', 30), maxCount('lumber', 30), maxCount('quarry', 30), maxCount('mill', 30), maxCount('jar', 30), maxCount('orchard', 30), maxCount('melon', 30)]).toEqual([14, 12, 10, 6, 4, 6, 6]);
+    expect([6, 7, 9].map((l) => maxCount('orchard', l))).toEqual([0, 2, 3]);
+    expect([9, 10, 23].map((l) => maxCount('melon', l))).toEqual([0, 2, 6]);
+    expect([maxCount('tree', 1), maxCount('flower', 2), maxCount('stonewall', 3), maxCount('road', 1), maxCount('scarecrow', 3), maxCount('haystack', 2), maxCount('bench', 4), maxCount('lantern', 5)])
+      .toEqual([30, 30, 40, 200, 10, 15, 8, 20]);
     expect(maxCount('house', 30)).toBe(12);
   });
 });
@@ -441,7 +454,7 @@ describe('서버 답 다듬기', () => {
       ],
     });
     expect(s.profile).toMatchObject({ name: '', level: 30, exp: 0, landStage: 6, goal: 0, marketDay: 0, marketSold: 0 });
-    expect(s.profile.resources).toEqual({ rice: 12, wood: 0, stone: 0, cake: 0, coin: 5, special: 0 });
+    expect(s.profile.resources).toEqual({ rice: 12, wood: 0, stone: 0, cake: 0, fruit: 0, fish: 0, coin: 5, special: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 });
     expect(s.buildings).toEqual([
       { id: 'a', type: 'paddy', level: 1, x: 0, y: 19, state: 'done', finishAt: null, startAt: null, collectedAt: 0, jobN: 0, banked: 0, accFrom: 0 },
       { id: 'm', type: 'mill', level: 2, x: 0, y: 0, state: 'working', finishAt: 9, startAt: 4, collectedAt: 0, jobN: 7, banked: 0, accFrom: 0 },
@@ -476,11 +489,11 @@ describe('4단계: 돌 · 엽전, 장식물 · 길, 보관함', () => {
     expect(why(() => build(s, 'gift_rat', 6, 7, T0, id()))).toBe('locked');
     s.profile.resources.coin = 3;
     expect(why(() => build(s, 'road', 6, 7, T0, id()))).toBe('not enough');
-    // 개수: 나무 12그루까지
-    expect(maxCount('tree', 1)).toBe(12);
+    // 개수: 나무 30그루까지 (163)
+    expect(maxCount('tree', 1)).toBe(30);
     expect(maxCount('lantern', 4)).toBe(0);
-    expect(maxCount('lantern', 5)).toBe(8);
-    expect(maxCount('road', 1)).toBe(80);
+    expect(maxCount('lantern', 5)).toBe(20);
+    expect(maxCount('road', 1)).toBe(200);
   });
 
   it('건물 값의 돌 · 엽전', () => {
@@ -577,7 +590,7 @@ describe('4단계: 방앗간 · 장독대 (가공)', () => {
     const exp = s.profile.exp;
     s.profile.goal = GOALS.findIndex((g) => g.kind === 'craft' && g.type === 'mill');
     const r = harvest(s, [m.id], T0 + 1300 * SEC);
-    expect(r).toEqual({ per: { [m.id]: 10 }, gained: { cake: 10 }, exp: 10, lost: 0, rooster: 0 });
+    expect(r).toEqual({ per: { [m.id]: 10 }, gained: { cake: 10 }, exp: 10, lost: 0, rooster: 0, master: null });
     expect(s.profile.resources.cake).toBe(210);
     expect(m).toMatchObject({ state: 'done', jobN: 0, finishAt: null });
     expect(s.profile.goalProgress).toBe(10);
@@ -590,7 +603,7 @@ describe('4단계: 방앗간 · 장독대 (가공)', () => {
     expect(why(() => craft(s, m.id, 10, T0))).toBe('not enough');
     craft(s, m.id, 9, T0);
     s.profile.resources.cake = 295;
-    expect(harvest(s, [m.id], T0 + HOUR)).toEqual({ per: { [m.id]: 5 }, gained: { cake: 5 }, exp: 9, lost: 4, rooster: 0 });
+    expect(harvest(s, [m.id], T0 + HOUR)).toEqual({ per: { [m.id]: 5 }, gained: { cake: 5 }, exp: 9, lost: 4, rooster: 0, master: null });
   });
 
   it('장독대: 떡과 쌀로 특산품을 만든다 (특산품은 창고 용량과 상관없다)', () => {
@@ -604,7 +617,7 @@ describe('4단계: 방앗간 · 장독대 (가공)', () => {
     craft(s, j.id, 2, T0);
     expect(s.profile.resources).toMatchObject({ cake: 294, rice: 280 });
     const r = harvest(s, [j.id], T0 + 2 * HOUR);
-    expect(r).toEqual({ per: { [j.id]: 2 }, gained: { special: 2 }, exp: 30, lost: 0, rooster: 0 });
+    expect(r).toEqual({ per: { [j.id]: 2 }, gained: { special: 2 }, exp: 30, lost: 0, rooster: 0, master: null });
     expect(s.profile.resources.special).toBe(302);
   });
 });
@@ -732,9 +745,12 @@ describe('5단계: 특별 건물', () => {
     expect(s.sia).toBe(110);
   });
 
-  it('시아코인 없이도 일반 건물은 모두 처음 땅에 들어간다', () => {
-    const cells = BUILDINGS.filter((d) => d.kind === 'main').reduce((n, d) => n + d.w * d.h * d.unlock.length, 0);
+  it('시아코인 없이도 일반 건물은 예전 개수(FREE_N)까지 처음 땅에 들어가고, 다 지어도 가장 큰 땅에 들어간다', () => {
+    // 163 의 특산품 가공 건물(숯가마 · 덕장 · 양조장 · 가마터 · 한과방)은 땅을 넓힌 뒤의 것이라 빼고 센다
+    const cells = BUILDINGS.filter((d) => d.kind === 'main' && !SPECIALTY_SHOPS.includes(d.id)).reduce((n, d) => n + d.w * d.h * Math.min(d.unlock.length, FREE_N[d.id] ?? d.unlock.length), 0);
     expect(cells).toBeLessThanOrEqual(64);
+    const all = BUILDINGS.filter((d) => d.kind === 'main' || d.kind === 'special').reduce((n, d) => n + d.w * d.h * (d.cap || d.unlock.length), 0);
+    expect(all).toBeLessThanOrEqual(GRID_MAX * GRID_MAX - 100);
     expect(BUILDINGS.filter((d) => d.kind === 'main').every((d) => d.sia === 0)).toBe(true);
   });
 });
@@ -1031,7 +1047,7 @@ describe('6단계: 주민 이사', () => {
     for (const q of s.requests) Object.assign(q, { state: 'wait', readyAt: T0 });
     settle(s, T0 + SEC);
     const q = s.requests[0];
-    const want = makeAsk(s.profile.reqSeq - 2, s.profile.level, s.residents.map((r) => r.id), CAT_BONUS[4]);
+    const want = makeAsk(s.profile.reqSeq - 2, s.profile.level, s.residents.map((r) => r.id), CAT_BONUS[4], (res) => canMakeRes(s, res));
     expect([q.coin, q.exp]).toEqual([want.coin, want.exp]);
   });
 
@@ -1128,11 +1144,11 @@ describe('6단계: 배치와 보너스', () => {
     const s = town(12);
     const m = put(s, 'market', 5, 5);
     const base = sellCoins(s, 'rice', 1000, T0);
-    expect(marketLimit(s)).toBe(300);
+    expect(marketLimit(s)).toBe(500);
     assign(s, 'horse', m.id, T0);
     assign(s, 'pig', m.id, T0);
     expect(workersAt(s, m)).toEqual(['horse', 'pig']);
-    expect(marketLimit(s)).toBe(330);
+    expect(marketLimit(s)).toBe(550);
     // 쌀 1000개 = 4 × 시세(%) 닢 → 돼지가 있으면 그 110 %
     expect(sellCoins(s, 'rice', 1000, T0)).toBe(Math.floor((base * 110) / 100));
     const got = sell(s, 'rice', 500, T0);
@@ -1165,7 +1181,7 @@ describe('6단계: 배치와 보너스', () => {
     const r = harvest(t, [q.id], T0 + HOUR);
     expect(r).toMatchObject({ per: { [q.id]: 66 }, rooster: 10, exp: Math.floor(66 / CONST.harvest_exp_div) });
     expect(t.profile.roosterDay).toBe(kstDay(T0 + HOUR));
-    expect(harvest(t, [q.id], T0 + 2 * HOUR)).toMatchObject({ per: { [q.id]: 60 }, rooster: 0 });
+    expect(harvest(t, [q.id], T0 + 2 * HOUR)).toMatchObject({ per: { [q.id]: 60 }, rooster: 0, master: null });
     // 거둔 것이 없으면 보너스를 쓰지 않는다. 날이 바뀌면 다시
     const next = T0 + 30 * HOUR;
     expect(harvest(t, [t.buildings[0].id], next).rooster).toBe(0);
@@ -1194,7 +1210,9 @@ describe('6단계: 주민 부탁', () => {
     for (let seq = 1; seq < 200; seq++) expect(makeAsk(seq, 1, ['rat']).res).toBe('rice');
     const kinds = new Set<string>();
     for (let seq = 1; seq < 200; seq++) kinds.add(makeAsk(seq, 30, ['rat', 'ox']).res);
-    expect([...kinds].sort()).toEqual(['cake', 'rice', 'special', 'stone', 'wood']);
+    expect([...kinds].sort()).toEqual(['cake', 'fish', 'fruit', 'makgeolli', 'rice', 'special', 'stone', 'wood', 'yakgwa']);
+    // 과일은 마을 레벨 7 부터
+    for (let seq = 1; seq < 300; seq++) expect(makeAsk(seq, 6, ['rat']).res).not.toBe('fruit');
     // 식: 쌀 30 × (2 … 5) × (20 + 레벨 × 2) ÷ 20
     const a = makeAsk(7, 10, ['rat']);
     const base = ASKS.find((v) => v.res === a.res)!;
@@ -1387,9 +1405,9 @@ describe('6단계: 서버 답 다듬기', () => {
     });
     expect(s.residents).toEqual([{ id: 'rat', affinity: 0, building: null, gifted: true }, { id: 'ox', affinity: 12, building: 'b1', gifted: false }]);
     expect(s.requests).toEqual([
-      { slot: 0, state: 'open', readyAt: 0, resident: 'rat', res: 'rice', n: 30, coin: 20, exp: 9, aff: 3 },
-      { slot: 1, state: 'wait', readyAt: 99, resident: '', res: '', n: 0, coin: 0, exp: 0, aff: 0 },
-      { slot: 2, state: 'wait', readyAt: 0, resident: '', res: '', n: 0, coin: 0, exp: 0, aff: 0 },
+      { slot: 0, state: 'open', readyAt: 0, resident: 'rat', res: 'rice', n: 30, coin: 20, exp: 9, aff: 3, item: '' },
+      { slot: 1, state: 'wait', readyAt: 99, resident: '', res: '', n: 0, coin: 0, exp: 0, aff: 0, item: '' },
+      { slot: 2, state: 'wait', readyAt: 0, resident: '', res: '', n: 0, coin: 0, exp: 0, aff: 0, item: '' },
     ]);
     expect(s.daily).toEqual([{ slot: 0, task: 'harvest', n: 7, progress: 2, claimed: false, coin: 25, exp: 12 }]);
     expect(s.profile).toMatchObject({ reqSeq: 4, dailyDay: 321, dailyBonusDay: 0, roosterDay: 320 });

@@ -16,14 +16,20 @@
  */
 import { noStats, type GameStats } from './monuments.ts';
 import {
-  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, grantMonuments, harvest, move, place,
-  praiseGive, refresh, rename, requestDone, requestSkip, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
+  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, fishCast, fishReel, grantMonuments, harvest, move, place,
+  praiseGive, refresh, rename, requestDone, requestSkip, seori, seoriLook, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
 } from './rules.ts';
 
 export interface ActionCtx {
   newId: () => string;
   stats?: GameStats;
   me?: string;
+  /** 서리 · 서리 보기의 상대 마을 (서버 village_load_target 이 읽은 것. 없는 마을이면 null) — 규칙이 바꾼 것은 ActionResult.other */
+  other?: VillageState | null;
+  /** 서리의 성공 · 낚시에 잡힐 물고기를 가르는 0 ~ 99 (서버가 crypto 로 뽑는다. 기기에서 정하지 않는다) */
+  roll?: number;
+  /** 낚시: 입질까지의 ms (CONST.fish_bite_min ~ fish_bite_max, 서버가 crypto 로 뽑는다) */
+  bite?: number;
 }
 type Out = Record<string, unknown>;
 type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
@@ -50,20 +56,24 @@ export const ACTIONS: Record<string, Action> = {
   },
   build: (st, a, t, ctx) => ({ id: build(st, s(a[0]), n(a[1]), n(a[2]), t, ctx.newId()).id }),
   move: (st, a, t) => move(st, s(a[0]), n(a[1]), n(a[2]), t),
-  harvest: (st, a, t) => ({ harvest: harvest(st, strs(a[0]), t) }),
-  upgrade: (st, a, t) => upgrade(st, s(a[0]), t),
+  // 특산품 도감을 다 채우면 명인의 장터 가판 (ctx.newId)
+  harvest: (st, a, t, ctx) => ({ harvest: harvest(st, strs(a[0]), t, ctx.newId) }),
+  // 둘째 인자(163): true 면 가마터 · 한과방 · 양조장의 엽전 일부를 숯으로
+  upgrade: (st, a, t) => upgrade(st, s(a[0]), t, b(a[1])),
   // claimed: 받은 목표의 번호 (예전 village_claim_goal 의 답과 같다)
   claim_goal: (st, _a, t) => {
     claimGoal(st, t);
     return { claimed: st.profile.goal - 1 };
   },
-  craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t),
+  // 셋째 인자(163): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
+  craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t, sOrNull(a[2])),
   sell: (st, a, t) => ({ sold: sell(st, s(a[0]), n(a[1]), t) }),
   store: (st, a, t) => store(st, s(a[0]), t),
   place: (st, a, t) => place(st, s(a[0]), n(a[1]), n(a[2]), t),
   turn: (st, a, t) => turn(st, s(a[0]), n(a[1]) as WallDir, t),
   expand: (st, _a, t) => expand(st, t),
-  feast: (st, _a, t) => feast(st, t),
+  // 인자(163): [물고기도 낼까, 상차림(특산품 종류별 1개)도 올릴까]
+  feast: (st, a, t) => feast(st, t, b(a[0]), b(a[1])),
   assign: (st, a, t) => assign(st, s(a[0]), sOrNull(a[1]), t),
   request_done: (st, a, t, ctx) => ({ gift: requestDone(st, n(a[0]), t, ctx.newId())?.id ?? null }),
   request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
@@ -77,6 +87,32 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && !UUID_RE.test(target)) throw new RuleError('no village');
     praiseGive(st, me, target, t);
   },
+  // 서리 (163): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
+  // 거절 순서: 'self' → 모양이 틀린 id · 없는 마을 'no village' → (규칙) 'already raided' · 'seori limit' · 'need coin' · 'too small' · 'raided enough' ·
+  // 'no building' · 'nothing to take' · 'storage full'
+  seori: (st, a, t, ctx) => {
+    // 사용자 id 는 소문자로 (대소문자만 다른 id 로 '같은 마을은 하루 한 번'을 넘지 못하게 — auth 의 id 는 소문자)
+    const target = typeof a[0] === 'string' ? a[0].toLowerCase() : '';
+    const me = ctx.me ?? bad();
+    if (target === me) throw new RuleError('self');
+    if (!UUID_RE.test(target) || !ctx.other) throw new RuleError('no village');
+    return { seori: seori(st, me, ctx.other, target, s(a[1]), t, ctx.roll ?? bad()) };
+  },
+  // 서리 보기 (읽기만: 서버는 저장하지 않고 look 만 돌려준다)
+  seori_look: (st, a, t, ctx) => {
+    const target = typeof a[0] === 'string' ? a[0].toLowerCase() : '';
+    const me = ctx.me ?? bad();
+    if (target !== me && (!UUID_RE.test(target) || !ctx.other)) throw new RuleError('no village');
+    return { look: seoriLook(st, me, ctx.other ?? st, target, t) };
+  },
+  // 낚시 (163): [호수 id] → { cast: { bite } } (잡힐 물고기는 상태에만 — 답에서는 hideCast 로 뺀다)
+  fish_cast: (st, a, t, ctx) => ({ cast: fishCast(st, s(a[0]), t, ctx.roll ?? bad(), ctx.bite ?? bad()) }),
+  // [던진 답을 받은 뒤 누를 때까지의 ms] → { fish: FishResult }
+  fish_reel: (st, a, t, ctx) => {
+    const dt = n(a[0]);
+    if (dt < 0 || dt > 600_000) bad();
+    return { fish: fishReel(st, dt, t, ctx.newId) };
+  },
   // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
   monuments: (st, _a, t, ctx) => {
     const stats = ctx.stats ?? noStats();
@@ -87,6 +123,12 @@ export const ACTIONS: Record<string, Action> = {
   // 관리자만: 전시 마을로 바꾸기 (건물 · 주민을 통째로 바꾼다 → village_commit 이 p_action 으로 알아서 지운다)
   admin_set_state: (st, a, t, ctx) => adminSetState(st, (a[0] ?? null) as VillageState, t, ctx.newId),
 };
+
+/** 기기에 보내기 전에 던진 찌의 물고기를 숨긴다 (서버 답 · _village_json 모양의 상태를 그 자리에서 고친다) */
+export function hideCast(state: unknown): void {
+  const p = (state as { profile?: { fishCast?: unknown } } | null)?.profile;
+  if (p && p.fishCast && typeof p.fishCast === 'object') p.fishCast = { ...(p.fishCast as Record<string, unknown>), fish: '' };
+}
 
 /** 'state(true)' 처럼 들어올 때 하는 일인가 (village_commit 의 p_entry) */
 export const isEntry = (name: string, args: readonly unknown[]) => name === 'state' && b(args[0]);
@@ -106,6 +148,8 @@ export function checkState(st: VillageState): void {
 
 export interface ActionResult {
   state: VillageState;
+  /** 서리: 규칙이 바꾼 상대 마을 (번영도까지 다시 센 것. 그 밖의 동작은 null) */
+  other: VillageState | null;
   out: Out;
   /** 쓴 시아코인 (없으면 null) */
   spend: { n: number; ref: string } | null;
@@ -114,7 +158,12 @@ export interface ActionResult {
 export function runAction(st0: VillageState, name: string, args: readonly unknown[], t: number, ctx: ActionCtx): ActionResult {
   if (!isAction(name)) throw new RuleError('bad action');
   const st = cloneState(st0);
-  const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, ctx) ?? {};
+  const other = name === 'seori' && ctx.other ? cloneState(ctx.other) : null;
+  const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, other ? { ...ctx, other } : ctx) ?? {};
+  if (other) {
+    refresh(other, t);
+    checkState(other);
+  }
   // 서버는 답을 보내기 직전에 번영도를 다시 센다 (저장된 번영도는 늘 규칙이 센 값 — 랭킹 뷰 · 칭찬 저장(148)이 이것을 믿는다)
   refresh(st, t);
   checkState(st);
@@ -126,5 +175,5 @@ export function runAction(st0: VillageState, name: string, args: readonly unknow
     else if (name === 'expand') spend = { n: paid, ref: `land:${st.profile.landStage}` };
     else throw new Error(`${name} spent sia coins`);
   } else if (paid < 0) throw new Error(`${name} gave sia coins`);
-  return { state: st, out, spend };
+  return { state: st, out, spend, other };
 }

@@ -26,10 +26,12 @@ describe('본보기 마을 (makeShowcase)', () => {
     expect(s.profile.goal).toBe(GOALS.length);
   });
 
-  it('모든 종류가 최대 개수만큼 놓여 있다 (선물 · 기념물은 하나씩)', () => {
+  it('일반 · 특별 건물은 최대 개수만큼, 장식물 · 길 · 소품은 하나 이상 놓여 있다 (선물 · 기념물은 하나씩)', () => {
     for (const d of BUILDINGS) {
-      const want = isReward(d.id) ? 1 : maxCount(d.id, CONST.max_level);
-      expect([d.id, countOf(s, d.id)]).toEqual([d.id, want]);
+      const max = maxCount(d.id, CONST.max_level);
+      if (isReward(d.id)) expect([d.id, countOf(s, d.id)]).toEqual([d.id, 1]);
+      else if (d.kind === 'main' || d.kind === 'special') expect([d.id, countOf(s, d.id)]).toEqual([d.id, max]);
+      else expect([d.id, countOf(s, d.id) >= 1 && countOf(s, d.id) <= max]).toEqual([d.id, true]);
     }
     expect(s.monuments).toEqual(MONUMENTS.map((m) => m.id));
   });
