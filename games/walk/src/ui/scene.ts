@@ -173,7 +173,8 @@ export class Scene {
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt);
     if (this.celebrate > 0) this.celebrate += dt;
     const s = this.run.s;
-    if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 26;
+    // 걸음: 40px 마다 한 칸 (걷는 속도 180px/초 → 초당 4.5칸 · 규칙 3 걷기)
+    if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 40;
     for (const p of this.parts) {
       p.life += dt;
       p.x += p.vx * dt * 60;
