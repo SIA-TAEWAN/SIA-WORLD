@@ -45,7 +45,7 @@ describe('36판 목록', () => {
     }
   });
 
-  it('착지 후 다음 점프까지 ≥ 0.8 / 0.5 / 0.35초 (최고 속도, scripts/gaps.ts 의 가장 짧게 넘는 점프 기준) — 그보다 길게 두지 않는다', () => {
+  it('착지 후 다음 점프까지 ≥ 0.6 / 0.5 / 0.35초 (최고 속도, scripts/gaps.ts 의 가장 짧게 넘는 점프 기준) — 그보다 길게 두지 않는다', () => {
     for (const d of STAGES) {
       // 장애물 조각 사이 평지 ≥ 필요한 평지 (앞 착지 넘친 거리 + 다음 도움닫기 + 최소 간격)
       expect(minSpare(d), `${d.n}판`).toBeGreaterThanOrEqual(0);
@@ -55,11 +55,11 @@ describe('36판 목록', () => {
       // 첫 조각 앞은 출발해서 속도를 올릴 땅
       const first = d.chunks.find(c => c[0] !== 'run' && c[0] !== 'flag')!;
       expect(first[1] as number).toBeGreaterThanOrEqual(minLead(tier));
-      // 바닥값 + 덤(0~24px) 이상으로 길게 두지 않는다 (시간 맞추기 평지 'run' ≤ 64px 는 따로)
+      // 바닥값 + 덤(0~8px) 이상으로 길게 두지 않는다 (시간 맞추기 평지 'run' ≤ 64px 는 따로)
       let prev: ChunkSpec | null = null;
       for (const c of d.chunks) {
         if (c[0] === 'run' || c[0] === 'flag') continue;
-        if (prev) expect((c[1] as number) - needFlat(prev, c, tier), `${d.n}판 ${JSON.stringify(c)}`).toBeLessThanOrEqual(24);
+        if (prev) expect((c[1] as number) - needFlat(prev, c, tier), `${d.n}판 ${JSON.stringify(c)}`).toBeLessThanOrEqual(8);
         prev = c;
       }
     }
@@ -159,4 +159,4 @@ describe('봇 기록 (scripts/levelgen.ts 가 남긴 것)', () => {
 });
 
 /** 36판 지문 (판을 바꾸지 않는 한 그대로) */
-const FINGERPRINT = -955786588;
+const FINGERPRINT = 599556437;

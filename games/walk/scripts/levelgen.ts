@@ -89,9 +89,9 @@ export function makeStage(n: number): Made {
   const limit = REGION_LIMIT[region - 1];
   const margin = TIER[tier].marginSec;
   const target = (limit - margin) * 60;
-  // 앞평지는 아래 assemble 에서 다시 정한다 (gaps.ts: 앞 장애물 착지 → 다음 점프까지 PRD 최소 간격) + 0~24px (11 · 12지역 0~8px)
+  // 앞평지는 아래 assemble 에서 다시 정한다 (gaps.ts: 앞 장애물 착지 → 다음 점프까지 PRD 최소 간격) + 0~8px (규칙 3: 덤을 줄여 촘촘하게)
   const L = { ratio: ratioMax(region, stage), lead: minLead(tier), heat: Math.floor(((n - 1) * 100) / 35), spread: region >= 11 ? 1 : 3 };
-  const spread = region >= 11 ? 1 : 3;
+  const spread = 1;
   /** 조각 하나 + 앞평지에 더할 몫 (돌다리는 돌 폭도 최소 간격대로) */
   const mk = (k: ChunkKind, rng: Rng): { spec: ChunkSpec; extra: number } => {
     let spec = makeChunk(k, L, rng);

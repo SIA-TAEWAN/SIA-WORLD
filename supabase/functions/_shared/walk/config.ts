@@ -154,7 +154,8 @@ export const tierOf = (region: number): 1 | 2 | 3 => (region <= 4 ? 1 : region <
 /** 묶음별 (PRD 난이도 표) */
 export const TIER = {
   /** minGapTicks = PRD '착지 후 다음 점프까지 최소 간격' (앞 장애물 착지 → 다음 장애물 점프 떼기, 최고 속도로. 규칙 3부터 판 생성기 games/walk/scripts/gaps.ts 가 이대로 앞평지를 정한다) */
-  1: { pondRatio: 0.8, minGapTicks: 48, marginSec: 25 },
+  /** 1~4지역 0.6초 (규칙 3: 0.8 → 0.6, 초반을 촘촘하게) */
+  1: { pondRatio: 0.8, minGapTicks: 36, marginSec: 25 },
   2: { pondRatio: 0.88, minGapTicks: 30, marginSec: 18 },
   3: { pondRatio: 0.92, minGapTicks: 21, marginSec: 12 },
 } as const;
