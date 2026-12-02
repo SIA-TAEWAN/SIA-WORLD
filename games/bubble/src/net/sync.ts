@@ -12,6 +12,8 @@
  *  - 방장 → 손님 'in' { k, l, q, h? }: 틱 k 부터 쓴 입력(1P | 2P<<4) 줄, 그 마지막 틱에 쓴 손님 q, HASH_EVERY 틱마다 상태 지문 h.
  *  - 손님 GuestFeed: 받은 줄을 틱 번호대로 쌓는다. 앞 메시지를 놓쳐 틈이 생기면 'gap' → 'need' 로 전체 상태를 달라고 한다.
  *  - 손님 내 캐릭터 예측(predict): 확정 상태를 복사해, 방장이 아직 쓰지 않은 내 입력(q 다음)을 먼저 돌려 본 내 캐릭터만 그린다.
+ *  - 손님 재생 속도(Playout): 받은 줄을 '완충'만큼 늦게 튼다. 완충 목표는 도착 흔들림(지터)을 재서 정하고(6~14틱),
+ *    멈췄다 몰아 돌리지 않게 재생 속도를 0.9~1.1배로 살살 바꿔 목표에 맞춘다. 많이 밀렸을 때만 2배 · 4배(프레임당 틱 수 상한).
  */
 import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameState, type Player } from '../rules.ts';
 
@@ -25,8 +27,8 @@ export const HASH_EVERY = 120;
 export const STALE_MS = 500;
 /** 방장 쪽 손님 입력 줄이 이보다 길면 앞을 버린다 (틱) */
 export const QUEUE_MAX = 8;
-/** 예측으로 앞서 돌리는 최대 틱 */
-export const PREDICT_MAX = 30;
+/** 예측으로 앞서 돌리는 최대 틱 (손님 완충 + 왕복 지연 ≈ 25~35틱) */
+export const PREDICT_MAX = 40;
 /** 거품 · 점프: 버려지는 값에서도 누름은 살린다 */
 const PRESS = INPUT.JUMP | INPUT.FIRE;
 
@@ -220,6 +222,80 @@ export class GuestFeed {
     this.hashes.clear();
     this.qs.clear();
     this.gap = false;
+  }
+}
+
+// ---------------- 손님: 재생 속도 (적응형 완충) ----------------
+
+export const PLAYOUT = {
+  /** 완충 목표 (틱) 범위 · 처음 값 */
+  min: 6, max: 14, start: 8,
+  /** 도착 흔들림을 재는 창 (ms) */
+  windowMs: 4000,
+  /** 줄이 비어 멈췄을 때 목표에 더하는 틱 (최대 extraMax) · 그것이 1틱씩 줄어드는 간격 (ms) */
+  underrunAdd: 2, extraMax: 6, extraDecayMs: 5000,
+  /** 쌓인 양을 고르게 보는 시간 상수 (ms) — 4틱 묶음의 톱니 모양을 지운다 */
+  levelMs: 300,
+  /** 목표와 1틱 차이마다 속도 조절 · 살살 조절 한도 (±) */
+  gain: 0.025, fine: 0.1,
+} as const;
+
+/**
+ * 손님 재생 속도: arrive(받은 시각, 묶음 마지막 틱 번호) · rate(지금 쌓인 틱 수, 프레임 ms) → 이번 프레임 재생 배속.
+ * 목표 = 최근 도착 흔들림(가장 이른 도착 대비 두 번째로 늦은 도착 — 한 번 튄 것은 빼고) + 4틱 (묶음 반 + 여유),
+ * 줄이 비어 멈출 때마다 +2 (5초마다 1씩 빠진다).
+ */
+export class Playout {
+  target: number = PLAYOUT.start;
+  /** 고르게 본 쌓인 양 (틱) */
+  level = -1;
+  /** 줄이 비어 멈춘 횟수 */
+  underruns = 0;
+  private offs: { t: number; off: number }[] = [];
+  private extra = 0;
+  private extraAt = 0;
+  private dry = false;
+
+  /** 방장 입력 묶음이 도착했다 (t = ms, last = 그 묶음 마지막 틱 번호) */
+  arrive(t: number, last: number) {
+    this.offs.push({ t, off: t - last * (1000 / 60) });
+    while (this.offs.length > 2 && this.offs[0].t < t - PLAYOUT.windowMs) this.offs.shift();
+    this.retarget(t);
+  }
+
+  /** 줄이 비어 재생이 멈췄다 (한 번 멈춘 동안 한 번만 센다) */
+  starve(t: number) {
+    if (this.dry) return;
+    this.dry = true;
+    this.underruns++;
+    this.extra = Math.min(PLAYOUT.extraMax, this.extra + PLAYOUT.underrunAdd);
+    this.extraAt = t;
+    this.retarget(t);
+  }
+
+  /** 전체 상태로 갈아 끼웠다: 쌓인 양 다시 재기 */
+  reset() { this.level = -1; this.dry = false; }
+
+  /** 이번 프레임 재생 배속 (size = 지금 쌓인 틱 수) */
+  rate(size: number, dtMs: number, t: number): number {
+    if (size > 0) this.dry = false;
+    if (this.extra > 0 && t - this.extraAt > PLAYOUT.extraDecayMs) { this.extra--; this.extraAt = t; this.retarget(t); }
+    const k = 1 - Math.exp(-Math.max(dtMs, 0) / PLAYOUT.levelMs);
+    this.level = this.level < 0 ? size : this.level + (size - this.level) * k;
+    const err = this.level - this.target;
+    // 아주 많이 밀림 (숨긴 탭에서 돌아옴 · 긴 끊김 뒤): 빨리, 그래도 프레임당 몇 틱으로 끊어서
+    if (size > 240) return 8;
+    if (size > this.target + 60) return 4;
+    if (err > 8) return Math.min(2, 1 + PLAYOUT.fine + (err - 8) * 0.1);
+    return 1 + Math.max(-PLAYOUT.fine, Math.min(PLAYOUT.fine, err * PLAYOUT.gain));
+  }
+
+  private retarget(_t: number) {
+    const o = this.offs.map((a) => a.off).sort((a, b) => a - b);
+    let jitter = 0;
+    if (o.length >= 2) jitter = (o[Math.max(0, o.length - (o.length >= 8 ? 2 : 1))] - o[0]) / (1000 / 60);
+    const want = Math.ceil(jitter - 0.05) + 4 + this.extra;
+    this.target = Math.max(PLAYOUT.min, Math.min(PLAYOUT.max, want));
   }
 }
 

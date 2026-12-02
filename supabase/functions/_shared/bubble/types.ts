@@ -55,7 +55,7 @@ export interface Player {
   score: number;
   /** 다음 목숨 +1 점수 칸 (SCORE.extend 의 몇 번째) */
   extendIdx: number;
-  /** 모은 글자 (비트 0~3 = 시 아 보 글) */
+  /** 모은 글자 (비트 0~4 = H A P P Y) */
   letters: number;
   fireCd: number;
   /** 지난 틱 입력 (누름 순간 찾기) */
@@ -107,7 +107,7 @@ export interface Bubble {
   owner: number;
   /** 갇힌 요괴 (kind 'trap') */
   enemy: EnemyType | null;
-  /** 글자 거품의 글자 (0~3) */
+  /** 글자 거품의 글자 (0~4 = H A P P Y) */
   letter: number;
 }
 

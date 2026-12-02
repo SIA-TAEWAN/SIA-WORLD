@@ -8,9 +8,10 @@ import {
   BODY, BOSS_BODY, BUBBLE, LETTERS, REGION_CHAR, TILE, TIMES, roundDef,
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
-import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
+import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, LETTER_COLORS, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
+import { Particles, chainColor, hex } from './fx.ts';
 
 const W = 960;
 /** 판 왼쪽 위 (화면 좌표) */
@@ -23,6 +24,8 @@ const INK = '#2a1a10';
 const BUB_PX = 46;
 const HERO_SCALE = 0.29;
 const FOE_PX = 46;
+/** 정보판 글자 칸 k 의 가운데 x (x0 = 정보판 왼쪽, 폭 144 에 다섯 칸) */
+const letterX = (x0: number, k: number) => x0 + 20 + k * 26;
 
 export interface PlayHooks {
   sfx(name: string, opts?: { rate?: number; volume?: number }): void;
@@ -81,6 +84,10 @@ export class PlayScene extends Phaser.Scene {
   private says: ({ box: Phaser.GameObjects.Container; until: number } | undefined)[] = [];
   /** 진짜 시간 (Phaser 의 delta 는 고르게 다듬어져 느린 기기에서 게임 시간이 늦어진다) */
   private lastNow = 0;
+  /** 입자 연출 (돌려 쓰는 이미지) · 판 번쩍임 */
+  private parts = new Particles(this, 13);
+  private flash!: Phaser.GameObjects.Rectangle;
+  private frameMs = 16;
 
   constructor() { super('play'); }
 
@@ -102,6 +109,8 @@ export class PlayScene extends Phaser.Scene {
     this.bossBar = this.add.graphics().setDepth(9);
     this.bossName = text(this, BX + BOARD_W / 2, BY + 14, '', 15, '#ffffff', 4).setDepth(9);
     this.hurryTxt = text(this, BX + BOARD_W / 2, BY + BOARD_H / 2 - 60, '서둘러!', 54, '#ff4d6d', 8).setDepth(12).setVisible(false);
+    this.parts.reset();
+    this.flash = this.add.rectangle(BX, BY, BOARD_W, BOARD_H, 0xffffff, 1).setOrigin(0).setDepth(14).setAlpha(0).setVisible(false);
     this.dim = this.add.rectangle(BX, BY, BOARD_W, BOARD_H, 0x2a1a10, 0.45).setOrigin(0).setDepth(20).setVisible(false);
     // 키보드 안내 (터치 기기는 화면 버튼이 그 자리에 온다 — main 이 setKeysHint)
     this.add.text(80, 455, '← → 이동\nX · ↑ 점프\nZ · Space 거품\nEsc 멈춤', {
@@ -124,6 +133,7 @@ export class PlayScene extends Phaser.Scene {
     this.makeHud(run.s.players, hooks);
     this.clearPools();
     this.drawnRound = 0;
+    this.livesSeen = run.s.players.map((pl) => pl.lives);
     run.onTick = (t) => this.onTick(t);
     this.roundStart(run.s.round, true);
   }
@@ -172,8 +182,8 @@ export class PlayScene extends Phaser.Scene {
       keep(this.add.image(x0 + 50, 206, 'heart'));
       const lives = t(x0 + 84, 206, '×2', 20, INK, 0);
       const letters = LETTERS.map((ch, k) => {
-        const bg = keep(this.add.circle(x0 + 24 + k * 32, 244, 14, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
-        return { bg, t: t(x0 + 24 + k * 32, 245, ch, 16, '#c9b48e', 0) };
+        const bg = keep(this.add.circle(letterX(x0, k), 244, 12, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
+        return { bg, t: t(letterX(x0, k), 245, ch, 15, '#c9b48e', 0) };
       });
       const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, n) => keep(this.add.image(x0 + 21 + n * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18)));
       const watch = t(x0 + 72, 92, '지켜보는 중', 18, '#ffffff', 5).setDepth(3).setVisible(false);
@@ -248,10 +258,9 @@ export class PlayScene extends Phaser.Scene {
       if (p.lives !== L.lives) { L.lives = p.lives; H.lives.setText(`×${p.lives}`); }
       if (p.letters !== L.letters) {
         L.letters = p.letters;
-        const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
         H.letters.forEach((l, k) => {
           const on = !!(p.letters & (1 << k));
-          l.bg.setFillStyle(on ? cols[k] : 0xeee2c8);
+          l.bg.setFillStyle(on ? LETTER_COLORS[k] : 0xeee2c8);
           l.t.setColor(on ? '#ffffff' : '#c9b48e');
         });
       }
@@ -303,12 +312,18 @@ export class PlayScene extends Phaser.Scene {
       for (const it of t.goneItems) if (it.ttl > 1) this.sparkle(sx(it.x + BODY / 2), sy(it.y + BODY / 2));
       this.popped = popped;
     }
-    for (const e of t.events) this.onEvent(e, s);
+    t.events.forEach((e, i) => this.onEvent(e, s, t.events, i));
+    this.livesSeen = s.players.map((pl) => pl.lives);
     for (const e of t.events) h.event(e, s);
   }
   private popped: Bubble[] = [];
+  /** 지난 틱이 끝났을 때 사람마다 목숨 ('extend' 가 정말 목숨을 늘렸는지 보는 데 쓴다) */
+  private livesSeen: number[] = [];
+  /** 글자 네 개로 라운드를 건너뛴 틱 (그 틱의 'skip' 띠는 네 글자 연출이 대신한다) */
+  private letterSkip = -1;
 
-  private onEvent(e: GameEvent, s: GameState) {
+  /** evs · i = 이번 틱 사건 줄과 그 안의 자리 (엔진은 네 글자 완성을 letter → extend → (skip) 바로 붙여 넣는다) */
+  private onEvent(e: GameEvent, s: GameState, evs: readonly GameEvent[], i: number) {
     const h = this.hooks!;
     const p = 'p' in e ? s.players[e.p] : null;
     switch (e.t) {
@@ -321,11 +336,7 @@ export class PlayScene extends Phaser.Scene {
         const at = traps.length ? traps : this.popped;
         let x = p ? sx(p.x + BODY / 2) : BX + BOARD_W / 2, y = p ? sy(p.y) : BY + BOARD_H / 2;
         if (at.length) { x = at.reduce((a, b) => a + sx(b.x + BODY / 2), 0) / at.length; y = at.reduce((a, b) => a + sy(b.y + BODY / 2), 0) / at.length; }
-        if (e.enemies > 0) {
-          this.popup(x, y - 10, `+${e.score.toLocaleString()}`, e.enemies >= 3 ? 26 : 20, e.enemies >= 2 ? '#ffd34d' : '#ffffff');
-          if (e.enemies >= 2) this.popup(x, y - 38, `${e.enemies}연쇄!`, 22, '#ff9ad5');
-          if (e.enemies >= 3) this.cameras.main.shake(120, 0.004);
-        }
+        if (e.enemies > 0) this.chainFx(x, y, e.enemies, e.score);
         break;
       }
       case 'escape': h.sfx('bubbleEscape'); break;
@@ -335,11 +346,30 @@ export class PlayScene extends Phaser.Scene {
         if (p && e.kind !== 'food') this.popup(sx(p.x + BODY / 2), sy(p.y) - 28, ITEM_NAME[e.kind] ?? '', 16, '#ffd34d');
         break;
       case 'item': h.sfx('bubbleItem', { volume: 0.5 }); break;
-      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, '#ffd34d'); break;
-      case 'extend': h.sfx('bubbleExtend'); this.banner('목숨 +1!', '', '#ff9ad5'); break;
+      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, hex(LETTER_COLORS[e.letter])); break;
+      case 'extend':
+        h.sfx('bubbleExtend');
+        // 엔진은 목숨이 이미 MAX_LIVES 여도 'extend' 를 보낸다 → 이번 틱 앞까지 본 목숨(livesSeen)과 비교해 정말 늘었을 때만 '+1'.
+        // (사건 줄에 표시를 넣지 않는 까닭: hashState 가 events 까지 담으므로 엔진 상태를 바꾸지 않는다)
+        {
+          const seen = this.livesSeen[e.p] ?? (p ? p.lives - 1 : 0);
+          const gained = !!p && p.lives > seen;
+          if (gained) this.livesSeen[e.p] = seen + 1;
+          // 바로 앞 사건이 같은 사람의 글자 = H·A·P·P·Y 다섯 개 완성 (점수로 늘어난 목숨은 작은 글자).
+          // 같은 틱 다른 점수로 늘어난 목숨과 헷갈리지 않게 '바로 앞'만 본다. 건너뜀도 바로 뒤 'skip' 으로만 안다
+          const prev = evs[i - 1], next = evs[i + 1];
+          if (prev?.t === 'letter' && prev.p === e.p) {
+            const skip = next?.t === 'skip';
+            this.letterSkip = skip ? s.tick : -1;
+            this.lettersFx(e.p, s, skip, gained);
+          } else this.banner(gained ? '목숨 +1!' : '보너스!', '', '#ff9ad5');
+          if (gained) this.heartPop(e.p);
+        }
+        break;
       case 'hurry': h.sfx('bubbleHurry'); h.bgm('boss'); this.flashHurry(); break;
       case 'reaper': h.sfx('survBossWarn'); this.popup(BX + BOARD_W / 2, BY + 60, '저승사자가 와요!', 22, '#ff4d6d'); break;
       case 'die':
+        if (this.livesSeen[e.p] !== undefined) this.livesSeen[e.p]--; // 엔진은 목숨을 줄인 뒤 'die'
         h.sfx('bubbleDie');
         this.cameras.main.shake(220, 0.006);
         if (!roundDef(s.round).boss) h.bgm('main');
@@ -349,8 +379,8 @@ export class PlayScene extends Phaser.Scene {
       case 'special': h.sfx(e.kind === 'thunder' ? 'bubbleThunder' : e.kind === 'water' ? 'bubbleWater' : 'bubbleFire'); break;
       case 'bossHit': h.sfx('bubbleBossHit'); break;
       case 'bossDown': h.sfx('survBossDown'); this.cameras.main.shake(400, 0.01); this.banner('대장을 물리쳤어요!', `+50,000`, '#ffd34d'); break;
-      case 'clear': h.sfx('bubbleClear'); this.hurryTxt.setVisible(false); break;
-      case 'skip': this.banner(`${e.to}라운드로 휙!`, '', '#9fd6ff'); break;
+      case 'clear': h.sfx('bubbleClear'); this.hurryTxt.setVisible(false); this.clearFx(roundDef(e.round).boss); break;
+      case 'skip': if (this.letterSkip !== s.tick) this.banner(`${e.to}라운드로 휙!`, '', '#9fd6ff'); break;
       case 'round': this.roundStart(e.round, false); break;
       case 'regionClear': {
         h.sfx('newRecord');
@@ -396,8 +426,11 @@ export class PlayScene extends Phaser.Scene {
   private burst(x: number, y: number, color: number, n: number, dist: number) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
-      const d = this.add.image(x, y, i % 2 ? 'dot' : 'star').setTint(color).setDepth(13).setScale(0.5 + Math.random() * 0.5);
-      this.tweens.add({ targets: d, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, scale: 0.2, angle: 180, duration: 380 + Math.random() * 160, ease: 'Cubic.Out', onComplete: () => d.destroy() });
+      const v = dist * 3.2;
+      this.parts.emit({
+        key: i % 2 ? 'dot' : 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.02,
+        life: 380 + Math.random() * 160, color, s0: 0.5 + Math.random() * 0.5, s1: 0.2, spin: 470,
+      });
     }
   }
 
@@ -406,13 +439,160 @@ export class PlayScene extends Phaser.Scene {
     this.tweens.add({ targets: d, scale: { from: 1.4, to: 0 }, angle: 120, duration: 360, onComplete: () => d.destroy() });
   }
 
-  private confetti() {
+  private confetti(n = 40) {
     const cols = [0xff4d6d, 0xffd34d, 0x4cb86a, 0x3d8bff, 0xff9ad5];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < n; i++) {
       const x = BX + Math.random() * BOARD_W;
-      const d = this.add.image(x, BY - 10, 'dot').setTint(cols[i % cols.length]).setDepth(16).setScale(0.6, 0.35);
-      this.tweens.add({ targets: d, y: BY + BOARD_H * (0.6 + Math.random() * 0.4), x: x + (Math.random() - 0.5) * 120, angle: 720, alpha: 0, duration: 1400 + Math.random() * 900, ease: 'Sine.In', onComplete: () => d.destroy() });
+      this.parts.emit({
+        key: i % 3 ? 'dot' : 'star', x, y: BY - 10 - Math.random() * 60, vx: (Math.random() - 0.5) * 90, vy: 60 + Math.random() * 120,
+        g: 140, drag: 0.7, life: 1600 + Math.random() * 1000, color: cols[i % cols.length], s0: 0.55, s1: 0.4, spin: (Math.random() - 0.5) * 720,
+      });
     }
+  }
+
+  /** 판 전체가 잠깐 하얗게 (color 로 다른 빛) */
+  private flashBoard(alpha: number, ms: number, color = 0xffffff) {
+    this.tweens.killTweensOf(this.flash);
+    this.flash.setFillStyle(color, 1).setVisible(true).setAlpha(alpha);
+    this.tweens.add({ targets: this.flash, alpha: 0, duration: ms, ease: 'Quad.Out', onComplete: () => this.flash.setVisible(false) });
+  }
+
+  /** 퍼지는 고리 + 빛 + 불꽃 (x, y 화면 좌표) */
+  private blast(x: number, y: number, color: number, r: number, sparks: number, speed: number) {
+    this.parts.emit({ key: 'flare', x, y, life: 260, color, s0: r / 40, s1: r / 18, alpha: 0.9, add: true });
+    this.parts.emit({ key: 'ring', x, y, life: 420, color, s0: 0.3, s1: r / 28, alpha: 1 });
+    for (let i = 0; i < sparks; i++) {
+      const a = (i / sparks) * Math.PI * 2 + Math.random() * 0.5;
+      const v = speed * (0.55 + Math.random() * 0.6);
+      this.parts.emit({
+        key: i % 3 ? 'dot' : 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.25, g: 420, drag: 0.15,
+        life: 420 + Math.random() * 320, color: i % 4 ? color : 0xffffff, s0: 0.45 + Math.random() * 0.45, s1: 0.1, spin: (Math.random() - 0.5) * 900,
+      });
+    }
+  }
+
+  /**
+   * 한 번에 요괴 n 마리: 1 = 작게 (고리 · 불꽃 몇 개 · 점수), 2부터 'n연쇄!' 글자 · 흔들림 · 색이 커진다.
+   * 4 이상은 번쩍임 + 고리 여러 겹 + 칭찬 한마디.
+   */
+  private chainFx(x: number, y: number, n: number, score: number) {
+    const k = Math.min(n, 7);
+    const col = chainColor(k);
+    this.blast(x, y, col, 26 + k * 14, 6 + k * 5, 150 + k * 45);
+    for (let i = 1; i < Math.min(k - 1, 3); i++) {
+      this.time.delayedCall(90 * i, () => this.parts.emit({ key: 'ring', x, y, life: 460, color: col, s0: 0.4, s1: (34 + k * 16 + i * 14) / 28, alpha: 0.85 }));
+    }
+    const cx = Phaser.Math.Clamp(x, BX + 60, BX + BOARD_W - 60);
+    const cy = Math.max(BY + 70, y);
+    this.popup(cx, cy - 10, `+${score.toLocaleString()}`, 18 + k * 2, k >= 2 ? hex(col) : '#ffffff');
+    if (n >= 2) {
+      const t = text(this, cx, cy - 44, `${n}연쇄!`, 22 + k * 4, hex(col), 5 + Math.min(k, 5)).setDepth(15);
+      this.tweens.add({ targets: t, scale: { from: 0.3, to: 1 }, angle: { from: -12, to: 0 }, duration: 240, ease: 'Back.Out' });
+      this.tweens.add({ targets: t, y: cy - 78, alpha: 0, delay: 520 + k * 60, duration: 420, ease: 'Cubic.In', onComplete: () => t.destroy() });
+      this.cameras.main.shake(70 + k * 30, 0.0015 + k * 0.0012);
+    }
+    if (n >= 4) {
+      this.flashBoard(0.12 + Math.min(k - 4, 3) * 0.06, 260);
+      const word = n >= 6 ? '최고예요!!' : n >= 5 ? '굉장해요!' : '대단해요!';
+      this.popup(cx, cy - 104, word, 20 + k * 2, '#ffffff');
+    }
+  }
+
+  /** 정보판의 목숨 하트가 '퐁' (idx 사람) */
+  private heartPop(idx: number) {
+    const H = this.pHud[idx];
+    if (!H) return;
+    const x0 = idx === 0 ? 8 : 808;
+    const hx = x0 + 50, hy = 206;
+    const heart = this.add.image(hx, hy, 'heart').setDepth(17);
+    this.tweens.add({ targets: heart, scale: { from: 1, to: 3 }, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.Out', onComplete: () => heart.destroy() });
+    this.tweens.add({ targets: H.lives, scale: { from: 1.8, to: 1 }, duration: 420, ease: 'Back.Out' });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      this.parts.emit({ key: i % 2 ? 'star' : 'dot', x: hx, y: hy, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, drag: 0.05, life: 520, color: 0xff6fb0, s0: 0.6, s1: 0.1, spin: 400 });
+    }
+  }
+
+  /**
+   * H·A·P·P·Y 다섯 글자 완성: 정보판의 글자 자리에서 다섯 글자가 판 위쪽 가운데로 날아와 크게 줄 서고 (칸마다 LETTER_COLORS), 무지개 빛 · 불꽃,
+   * '보너스! 목숨 +1' (목숨이 이미 가득이면 '+1' 없이, 둘이 하기: 누가), 라운드를 건너뛰면 '다음 라운드로!'. 엔진은 1초 뒤 다음 라운드로 가므로
+   * 그 라운드 시작 글자(판 가운데)와 겹치지 않게 위쪽에 두고, 다음 라운드 시작 연출 동안 사라진다.
+   */
+  private lettersFx(idx: number, s: GameState, skip: boolean, gained: boolean) {
+    const cols = LETTER_COLORS;
+    const n = LETTERS.length;
+    const rainbow = [0xff4d6d, 0xff9a3c, 0xffd34d, 0x4cb86a, 0x4dd2ff, 0x3d8bff, 0xb388ff];
+    const x0 = idx === 0 ? 8 : 808;
+    const cx = BX + BOARD_W / 2, cy = BY + 88;
+    this.flashBoard(0.45, 480, 0xfff0a8);
+    this.time.delayedCall(160, () => this.flashBoard(0.25, 380, 0xffc2e6));
+    const objs: Phaser.GameObjects.GameObject[] = [];
+    LETTERS.forEach((ch, k) => {
+      const tx = cx + (k - (n - 1) / 2) * 96;
+      const t = text(this, letterX(x0, k), 244, ch, 64, hex(cols[k]), 10).setDepth(17).setScale(0.3);
+      objs.push(t);
+      this.tweens.add({
+        targets: t, x: tx, y: cy, scale: 1, duration: 520, delay: k * 110, ease: 'Back.Out',
+        onComplete: () => {
+          this.parts.emit({ key: 'flare', x: tx, y: cy, life: 700, color: cols[k], s0: 1.2, s1: 2.6, alpha: 0.9, add: true });
+          this.blast(tx, cy, cols[k], 46, 8, 220);
+          // 도착한 뒤 차례로 통통
+          this.tweens.add({ targets: t, y: cy - 16, duration: 160, delay: (n - 1 - k) * 70 + 120, yoyo: true, repeat: 2, ease: 'Sine.Out' });
+        },
+      });
+      // 날아가는 길에 반짝이 꼬리
+      for (let j = 1; j <= 4; j++) {
+        this.time.delayedCall(k * 110 + j * 90, () => this.parts.emit({ key: 'star', x: t.x, y: t.y, life: 380, color: cols[k], s0: 0.8, s1: 0.1, spin: 300 }));
+      }
+    });
+    // 무지개 고리가 차례로 퍼진다
+    rainbow.forEach((c, i) => this.time.delayedCall(560 + i * 70, () => this.parts.emit({ key: 'ring', x: cx, y: cy, life: 620, color: c, s0: 0.6, s1: (150 + i * 26) / 28, alpha: 0.9 })));
+    this.time.delayedCall(600, () => {
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const v = 260 + Math.random() * 200;
+        this.parts.emit({ key: i % 2 ? 'star' : 'dot', x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 380, drag: 0.2, life: 900, color: rainbow[i % rainbow.length], s0: 0.8, s1: 0.15, spin: 600 });
+      }
+    });
+    const who = s.players.length > 1 ? `${idx + 1}P ` : '';
+    const bonus = text(this, cx, cy + 66, gained ? `${who}보너스! 목숨 +1` : `${who}보너스!`, 30, '#ff9ad5', 7).setDepth(17).setScale(0);
+    objs.push(bonus);
+    this.tweens.add({ targets: bonus, scale: 1, delay: 560, duration: 300, ease: 'Back.Out' });
+    if (skip) {
+      const go = text(this, cx, cy + 102, '다음 라운드로!', 24, '#9fd6ff', 6).setDepth(17).setAlpha(0);
+      objs.push(go);
+      this.tweens.add({ targets: go, alpha: 1, x: { from: cx - 40, to: cx }, delay: 850, duration: 260, ease: 'Cubic.Out' });
+    }
+    this.confetti(50);
+    this.cameras.main.shake(200, 0.004);
+    this.tweens.add({ targets: objs, y: '-=30', alpha: 0, delay: 2300, duration: 450, ease: 'Cubic.In', onComplete: () => objs.forEach((o) => o.destroy()) });
+  }
+
+  /** 라운드 클리어: 번쩍 + 'CLEAR!' 도장 + 판 여기저기 불꽃 · 꽃가루. 대장 라운드는 더 크게 (아래 지역 클리어 글자와 겹치지 않게 위쪽에) */
+  private clearFx(boss: boolean) {
+    this.flashBoard(boss ? 0.75 : 0.5, boss ? 520 : 360);
+    const cx = BX + BOARD_W / 2, cy = BY + BOARD_H / 2 - (boss ? 150 : 40);
+    const big = text(this, cx, cy, 'CLEAR!', boss ? 84 : 68, boss ? '#ff6fb0' : '#ffd34d', boss ? 12 : 10).setDepth(16);
+    const small = boss ? null : text(this, cx, cy + 50, '라운드 클리어!', 24, '#ffffff', 6).setDepth(16);
+    const objs = small ? [big, small] : [big];
+    this.tweens.add({ targets: big, scale: { from: 2.6, to: 1 }, angle: { from: -14, to: -4 }, duration: 380, ease: 'Back.Out' });
+    if (small) this.tweens.add({ targets: small, scale: { from: 0, to: 1 }, delay: 160, duration: 260, ease: 'Back.Out' });
+    this.tweens.add({ targets: big, scale: 1.08, delay: 420, duration: 260, yoyo: true, repeat: 1, ease: 'Sine.InOut' });
+    this.tweens.add({ targets: objs, y: `-=40`, alpha: 0, delay: boss ? 1900 : 1500, duration: 420, ease: 'Cubic.In', onComplete: () => objs.forEach((o) => o.destroy()) });
+    // 글자 뒤 빛 + 불꽃
+    this.blast(cx, cy, boss ? 0xff6fb0 : 0xffd34d, boss ? 150 : 110, boss ? 36 : 24, boss ? 420 : 330);
+    // 판 여기저기 터지는 불꽃 (시간차)
+    const cols = [0xffd34d, 0xff6fb0, 0x4dd2ff, 0x4cb86a, 0xb388ff];
+    const n = boss ? 8 : 5;
+    for (let i = 0; i < n; i++) {
+      this.time.delayedCall(140 + i * (boss ? 150 : 170), () => {
+        const x = BX + 70 + Math.random() * (BOARD_W - 140), y = BY + 80 + Math.random() * (BOARD_H - 200);
+        this.blast(x, y, cols[i % cols.length], boss ? 70 : 55, boss ? 14 : 10, boss ? 260 : 210);
+      });
+    }
+    this.confetti(boss ? 70 : 36);
+    if (boss) this.time.delayedCall(600, () => this.flashBoard(0.35, 360));
+    this.cameras.main.shake(boss ? 320 : 160, boss ? 0.008 : 0.003);
   }
 
   private flashHurry() {
@@ -424,7 +604,11 @@ export class PlayScene extends Phaser.Scene {
   // ---------------- 그리기 ----------------
 
   update() {
-    if (!this.advance(250)) return;
+    const t0 = this.lastNow;
+    const ok = this.advance(250);
+    this.frameMs = t0 ? this.lastNow - t0 : 16;
+    this.parts.update(this.frameMs);
+    if (!ok) return;
     this.frame++;
     this.render(this.run!.s);
     if (this.says.length) this.placeSays();
