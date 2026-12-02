@@ -37,7 +37,7 @@ describe('153_bubble.sql 과 규칙 코드', () => {
   });
   it("_character_games 마지막 정의에 'bubble' (shared/characters.js CHARACTER_GAMES 와 같은 목록)", () => {
     const cg = lastDef('_character_games');
-    expect(cg.from).toBe('153_bubble.sql');
+    expect(Number(cg.from.slice(0, 3))).toBeGreaterThanOrEqual(153); // 뒤 게임(156 war …)이 다시 정의해도 bubble 이 남아 있으면 된다
     const sql = words(/array\[([^\]]+)\]/.exec(cg.body)![1]);
     const js = words(/CHARACTER_GAMES = \[([^\]]+)\]/.exec(root('shared/characters.js'))![1]);
     expect(sql).toContain('bubble');
