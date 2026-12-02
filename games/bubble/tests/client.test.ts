@@ -1,9 +1,10 @@
 /** 화면 쪽: 고정 틱 Run · 입력 붙잡기 · 조각 보내기(ChunkSender) — 기기에서 쓴 기록을 서버(테스트 모드 api)가 같은 결과로 다시 돌리는지 */
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
-import { INPUT, LIMITS, createGame, decodeLog, hashState, replayChunk, resultOf } from '../src/rules.ts';
+import { BUBBLE, INPUT, LIMITS, createGame, decodeLog, hashState, replayChunk, resultOf } from '../src/rules.ts';
 import { DT, Run } from '../src/game/run.ts';
-import { Input } from '../src/game/input.ts';
+import { Input, fireInfoOf } from '../src/game/input.ts';
+import { JOY_DEAD, joyBits, joyFollow, joyKnob } from '../src/ui/joystick.ts';
 import { ChunkSender, splitPiece } from '../src/game/chunks.ts';
 import { ApiError, createLocalApi, type BubbleApi, type ChunkResult } from '../src/net/api.ts';
 
@@ -71,6 +72,79 @@ describe('Input', () => {
     inp.enabled = false;
     w.fire('keydown', { code: 'ArrowLeft', repeat: false, preventDefault() {} });
     expect(inp.read()).toBe(0);
+  });
+});
+
+describe('거품 연사 (누르고 있으면 계속)', () => {
+  /** 거품을 누른 채 ticks 틱: 쏜 틱 목록 */
+  const hold = (candy: boolean, ticks: number) => {
+    const run = new Run(createGame({ seed: 7, startRegion: 1, players: [{ character: 'rat' }] }));
+    if (candy) run.s.players[0].candyRate = true;
+    const inp = new Input(fakeWindow() as unknown as Window);
+    inp.enabled = true;
+    inp.fireInfo = () => fireInfoOf(run.s, run.s.players[0]);
+    const fired: number[] = [];
+    run.onTick = (t) => { if (t.events.some((e) => e.t === 'fire')) fired.push(run.s.tick); };
+    inp.set('fire', INPUT.FIRE);
+    for (let i = 0; i < ticks && !run.over; i++) run.tick(inp.read());
+    return { run, fired };
+  };
+  const gaps = (a: number[]) => a.slice(1).map((v, i) => v - a[i]);
+
+  it('쏠 수 있게 되는 틱마다 다시 쏜다 (쉬는 틱 = fireCd) · 기록을 다시 돌리면 같은 상태', () => {
+    const { run, fired } = hold(false, 400);
+    expect(fired.length).toBeGreaterThan(15);
+    expect(new Set(gaps(fired))).toEqual(new Set([BUBBLE.fireCd]));
+    const again = createGame({ seed: 7, startRegion: 1, players: [{ character: 'rat' }] });
+    const c = run.takeChunk();
+    expect(replayChunk(again, c.log)).toBe(c.ticks);
+    expect(hashState(again)).toBe(hashState(run.s));
+  });
+  it('연사 사탕이면 그 짧은 간격으로', () => {
+    const { fired } = hold(true, 300);
+    expect(new Set(gaps(fired))).toEqual(new Set([BUBBLE.fireCdCandy]));
+  });
+  it('키보드 Z 를 누르고 있어도 같다 · 떼면 멈춘다', () => {
+    const w = fakeWindow();
+    const inp = new Input(w as unknown as Window);
+    inp.enabled = true;
+    inp.fireInfo = null; // 상태 없음: 기본 쉬는 틱마다
+    w.fire('keydown', { code: 'KeyZ', repeat: false, preventDefault() {} });
+    const out: number[] = [];
+    for (let i = 0; i < 60; i++) out.push(inp.read() & INPUT.FIRE ? 1 : 0);
+    const presses = out.map((v, i) => (v && !out[i - 1] ? i : -1)).filter((i) => i >= 0);
+    expect(presses).toEqual([0, 14, 28, 42, 56]);
+    w.fire('keyup', { code: 'KeyZ' });
+    expect(inp.read() & INPUT.FIRE).toBe(0);
+    expect(inp.read() & INPUT.FIRE).toBe(0);
+  });
+  it('쏠 수 없을 때(죽음 · 라운드 시작 글자)는 누름을 만들지 않는다', () => {
+    const inp = new Input(fakeWindow() as unknown as Window);
+    inp.enabled = true;
+    inp.fireInfo = () => null;
+    inp.set('fire', INPUT.FIRE);
+    expect(inp.read() & INPUT.FIRE).toBe(INPUT.FIRE); // 처음 누른 틱은 그대로
+    for (let i = 0; i < 30; i++) expect(inp.read() & INPUT.FIRE).toBe(0);
+  });
+});
+
+describe('가상 조이스틱', () => {
+  it('가로로 반지름의 25 % 넘게 밀어야 ← / →, 위아래는 무시', () => {
+    const R = 60;
+    expect(joyBits(0, 0, R)).toBe(0);
+    expect(joyBits(R * JOY_DEAD, 0, R)).toBe(0);
+    expect(joyBits(-R * JOY_DEAD, 0, R)).toBe(0);
+    expect(joyBits(R * JOY_DEAD + 1, 0, R)).toBe(INPUT.RIGHT);
+    expect(joyBits(-R * JOY_DEAD - 1, 0, R)).toBe(INPUT.LEFT);
+    expect(joyBits(5, -R, R)).toBe(0); // 위로 밀어도 점프 없음
+    expect(joyBits(200, 50, R)).toBe(INPUT.RIGHT);
+    expect(joyBits(10, 0, 0)).toBe(0);
+  });
+  it('손잡이는 반지름 안, 받침은 멀리 간 엄지를 따라온다', () => {
+    expect(joyKnob(30, 40, 100)).toEqual({ x: 30, y: 40 });
+    expect(joyKnob(300, 400, 100)).toEqual({ x: 60, y: 80 });
+    expect(joyFollow(0, 0, 50, 0, 60)).toEqual({ x: 0, y: 0 });
+    expect(joyFollow(0, 0, 100, 0, 60)).toEqual({ x: 40, y: 0 });
   });
 });
 
