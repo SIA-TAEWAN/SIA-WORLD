@@ -7,4 +7,5 @@ export * from './action.ts';
 export * from './ai.ts';
 export * from './log.ts';
 export * from './run.ts';
+export * from './duel.ts';
 export { Rng, mixSeed } from './rng.ts';

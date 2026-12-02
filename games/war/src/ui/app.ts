@@ -1,5 +1,5 @@
 /**
- * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(준비 중) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
+ * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(ui/pvp.ts) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
  * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(직접 · 자동) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
@@ -13,6 +13,7 @@ import { faceUrl, fullUrl, heroUrl, preload, bgUrl } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
 import { ActionPlay } from './action.ts';
+import { createPvp, type PvpMapHooks } from './pvp.ts';
 
 export interface AppOpts {
   api: WarApi;
@@ -23,9 +24,13 @@ export interface AppOpts {
   trySeed: number | null;
   loadSound: () => Promise<SoundModule>;
   openRanking: () => Promise<boolean>;
+  /** 1:1 대전에서 쓰는 나 (로그인 사용자 · 테스트 모드는 탭마다 임시) */
+  me: { id: string; name: string };
+  /** 주소의 ?room= (초대 링크로 들어옴) */
+  roomCode: string | null;
 }
 
-type Screen = 'title' | 'side' | 'map' | 'battle' | 'action';
+type Screen = 'title' | 'side' | 'pvp' | 'map' | 'battle' | 'action';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const DIFF_NAME: Record<Difficulty, string> = { easy: '쉬움', normal: '보통', hard: '어려움' };
@@ -88,8 +93,8 @@ export function startApp(opts: AppOpts) {
 
   function show(s: Screen) {
     screen = s;
-    for (const id of ['title', 'side', 'map', 'battle', 'action'] as const) $(id).classList.toggle('hidden', id !== s);
-    document.body.classList.toggle('in-game', s !== 'title' && s !== 'side');
+    for (const id of ['title', 'side', 'pvp', 'map', 'battle', 'action'] as const) $(id).classList.toggle('hidden', id !== s);
+    document.body.classList.toggle('in-game', s !== 'title' && s !== 'side' && s !== 'pvp');
     bgm(s === 'battle' || s === 'action' ? 'boss' : 'main');
   }
   const starHtml = (have: Difficulty[], fresh: Difficulty | null = null) =>
@@ -120,7 +125,7 @@ export function startApp(opts: AppOpts) {
   }
   $('soloBtn').addEventListener('click', () => { sfx('click'); openSide(); });
   $('resumeBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void resume(); });
-  $('pvpBtn').addEventListener('click', () => { sfx('click'); toast('1:1 대전은 준비 중이에요 — 곧 열려요!'); });
+  $('pvpBtn').addEventListener('click', () => { sfx('click'); void pvp.open(); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('helpBtn').addEventListener('click', () => { sfx('click'); openHelp(); });
   $('tSound').addEventListener('click', () => openSound());
@@ -313,19 +318,22 @@ export function startApp(opts: AppOpts) {
   }
   $('mClose').addEventListener('click', () => { sfx('click'); mapView?.select(null); });
   $('mMerge').addEventListener('click', () => {
+    if (pvpMap) { pvpMap.merge(); return; }
     if (!game || mapView?.sel == null) return;
     const a = game.g.s.armies.find(x => x.id === mapView!.sel)!;
     const b = game.g.s.armies.find(x => x.side === a.side && x.region === a.region && x.id !== a.id);
     if (b) { sfx('coin'); doAct(['g', a.id, b.id]); }
   });
-  $('mSplit').addEventListener('click', () => { sfx('click'); if (game && mapView?.sel != null) openSplit(mapView.sel); });
+  $('mSplit').addEventListener('click', () => { sfx('click'); if (pvpMap) { pvpMap.split(); return; } if (game && mapView?.sel != null) openSplit(mapView.sel); });
   $('endBtn').addEventListener('click', () => {
+    if (pvpMap) { sfx('click'); pvpMap.end(); return; }
     if (!game || busy) return;
     sfx('click');
     mapView?.select(null);
     doAct(['e']);
   });
-  $('mMenu').addEventListener('click', () => { sfx('click'); openMapMenu(); });
+  $('mMenu').addEventListener('click', () => { sfx('click'); if (pvpMap) pvpMap.menu(); else openMapMenu(); });
+  $('mClose').addEventListener('click', () => { if (pvpMap) pvpGame()?.deselect(); });
 
   function openSplit(id: number) {
     const a = game!.g.s.armies.find(x => x.id === id);
@@ -653,11 +661,30 @@ export function startApp(opts: AppOpts) {
     }
   }
 
+  // ---------- 1:1 대전 ----------
+  let pvpMap: PvpMapHooks | null = null;
+  const pvp = createPvp({
+    api, local: opts.local, me: opts.me,
+    info: () => info,
+    refreshInfo: async () => { try { const n = await api.state(); info = { ...n, saved: n.saved ?? info.saved }; } catch { /* 그대로 */ } },
+    catOwned: () => catOwned,
+    toast, openPop, closePop, popOpen, onBtn, sfx, vibe, bgm, openSound, openHelp, mapBanner,
+    show: s => show(s),
+    playEndBgm: won => { try { snd?.playBgm('common', won ? 'win' : 'lose'); } catch { /* 그대로 */ } },
+    backToTitle: () => { show('title'); renderTitle(); },
+    setMapHooks: h => { pvpMap = h; },
+  });
+  const pvpGame = () => pvp.game();
+
   // 테스트 모드: 자동 점검 스크립트가 판 상태를 읽을 수 있게 (로그인 판에는 없음)
-  if (opts.local) (window as unknown as Record<string, unknown>).__war = { game: () => game, map: () => mapView, reach: (id: number) => { const a = game?.g.s.armies.find(x => x.id === id); return a && game ? reachable(game.g.s, a).map(x => x[0]) : []; } };
+  if (opts.local) (window as unknown as Record<string, unknown>).__war = {
+    game: () => game, map: () => mapView, duel: () => pvp.game(),
+    reach: (id: number) => { const a = game?.g.s.armies.find(x => x.id === id); return a && game ? reachable(game.g.s, a).map(x => x[0]) : []; },
+  };
   renderTitle();
   show('title');
   if (opts.tryScene) practice(opts.tryScene);
+  else if (opts.roomCode) void pvp.open(opts.roomCode);
   // 다른 탭에서 돌아왔을 때: 팝업 없으면 지도 갱신
   document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'map' && !popOpen()) renderMapHud(); });
 }

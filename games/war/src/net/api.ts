@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, verifySolo, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
+import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySolo, type DuelAct, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
 
 /**
@@ -14,6 +14,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.load()                        → 저장해 둔 안 끝난 판 SavedRun | null (war_load, 이어하기)
  *   api.finish(run, acts)             → FinishResult | null   판이 끝났을 때 (항복 포함). null = 보내지 못함 (기기에 보관, 다음 state() 때 다시)
  *                                        서버가 거절하면 { verified: false, reason }.
+ *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다 (서버가 한 번만 기록). null = 보내지 못함
  *   api.ownedCat() · api.catProgress() · api.buyCat()   고양이 장군 (shared/characters.js, 'war')
  *
  * 테스트 모드(?local=1 &seed=씨앗 &coins=500 &reset=1 &cat=1): LOCAL_MODE · LOCAL_SEED · LOCAL_COINS · LOCAL_RESET · LOCAL_CAT
@@ -73,7 +74,30 @@ interface Report {
   rules: number;
 }
 
+/** 1:1 대전 끝 기록 (war-finish mode 'pvp') */
+export interface PvpReport {
+  /** 방 코드:판 번호 */
+  room: string;
+  seed: number;
+  /** [청군 사용자, 홍군 사용자] */
+  players: [string, string];
+  log: DuelAct[];
+}
+export interface PvpResult {
+  recorded: boolean;
+  winnerWins: number | null;
+  /** 청 0 · 홍 1 · 무승부 -1 */
+  winner: -1 | 0 | 1;
+  error?: string;
+}
+export function normalizePvp(d: unknown): PvpResult {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const w = num(o.winner, -1);
+  return { recorded: o.recorded === true, winnerWins: numOrNull(o.winnerWins), winner: w === 0 || w === 1 ? w : -1 };
+}
+
 export interface WarApi {
+  pvpFinish(report: PvpReport, me: string): Promise<PvpResult | null>;
   state(): Promise<WarInfo>;
   start(difficulty: Difficulty, side: Side, general: string): Promise<StartResult>;
   save(run: string, acts: SoloAct[]): Promise<boolean>;
@@ -244,6 +268,23 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       results.delete(run);
       return out ?? null;
     },
+    async pvpFinish(report) {
+      for (let i = 0; i < 3; i++) {
+        try {
+          const res = await withTimeout(c.functions.invoke('war-finish', { body: { mode: 'pvp', rules: WAR_RULES, ...report } }), FN_TIMEOUT_MS);
+          if (!res.error) return normalizePvp(res.data);
+          const status = res.error.context?.status;
+          let msg = res.error.message;
+          try {
+            const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+            if (j?.error) msg = j.error;
+          } catch { /* 그대로 */ }
+          if (status && status < 500 && status !== 401) return { recorded: false, winnerWins: null, winner: -1, error: msg };
+        } catch { /* 다시 */ }
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+      }
+      return null;
+    },
     pendingCount: () => readPending().length,
     async ownedCat() {
       const m = await loadCharacters();
@@ -264,9 +305,13 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
 
 // ---------- 테스트 모드 (이 기기에만) ----------
 
-export interface LocalOptions { seed?: number | null; coins?: number | null; reset?: boolean; cat?: boolean; now?: () => number }
+export interface LocalOptions {
+  seed?: number | null; coins?: number | null; reset?: boolean; cat?: boolean; now?: () => number;
+  /** 1:1 대전 테스트의 나 (같은 브라우저 두 탭이 저장소를 같이 쓰므로 승수는 사람마다 따로) */
+  me?: string;
+}
 interface LocalRow {
-  stars: Difficulty[]; soloWins: number; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
+  stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[]; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
   runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: SoloAct[]; savedAt: string | null }>;
 }
 
@@ -295,7 +340,8 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
   return {
     async state() {
       const r = read();
-      return { stars: r.stars, soloWins: r.soloWins, pvpWins: 0, pvpGames: 0, hardBest: r.hardBest, plays: r.plays, general: r.general, saved: savedOf(r), siaCoins: r.siaCoins, pvpRank: null, hardRank: null, pending: 0 };
+      const pv = r.pvpBy?.[opts.me ?? ''];
+      return { stars: r.stars, soloWins: r.soloWins, pvpWins: pv?.wins ?? 0, pvpGames: pv?.games ?? 0, hardBest: r.hardBest, plays: r.plays, general: r.general, saved: savedOf(r), siaCoins: r.siaCoins, pvpRank: null, hardRank: null, pending: 0 };
     },
     async start(difficulty, side, general) {
       const r = read();
@@ -350,6 +396,21 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
         verified: true, result, why: v.why, turns: v.turns, difficulty: x.difficulty, stars: [...r.stars], newStar, soloWins: r.soloWins,
         hardBest: r.hardBest, newRecord, gotCoin: true, siaCoins: r.siaCoins, pvpRank: null, hardRank: null,
       };
+    },
+    async pvpFinish(report, me) {
+      const c = checkPvpReport({ mode: 'pvp', rules: WAR_RULES, ...report }, me);
+      if (!c.ok) return { recorded: false, winnerWins: null, winner: -1, error: c.error };
+      const r = read();
+      // 같은 브라우저의 두 탭이 같은 저장소를 쓴다: 방 판마다 한 번만 (서버와 같은 방식)
+      const rooms = r.pvpRooms ?? [];
+      const winner = c.result.winner;
+      const by = (r.pvpBy ??= {});
+      if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, winner };
+      r.pvpRooms = [...rooms, c.room].slice(-50);
+      for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
+      r.siaCoins++;
+      write(r);
+      return { recorded: true, winnerWins: by[c.winner].wins, winner };
     },
     pendingCount: () => 0,
     async ownedCat() { return read().cat; },

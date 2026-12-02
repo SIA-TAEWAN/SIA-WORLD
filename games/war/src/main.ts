@@ -7,6 +7,7 @@ import { mountSeason } from '../../../shared/season.js';
 import { LOCAL_CAT, LOCAL_COINS, LOCAL_MODE, LOCAL_RESET, LOCAL_SEED, LOCAL_TRY, getApi } from './net/api.ts';
 import { enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
+import { cleanRoomCode } from './net/rooms.ts';
 
 // 계절 꾸미기: 메뉴 화면에만 (지도 · 전투 · 액션 중에는 끈다 — 그때는 body 에 in-game)
 mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
@@ -16,6 +17,17 @@ document.addEventListener('click', e => {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
 }, true);
+
+/** 테스트 모드 1:1 대전의 나: 탭마다 임시 ID · 이름 (같은 브라우저의 두 탭이 서로 상대가 된다) */
+function localMe(): { id: string; name: string } {
+  let id = '';
+  try { id = sessionStorage.getItem('siawar:pvp-id') ?? ''; } catch { /* 없음 */ }
+  if (!/^[0-9a-f-]{36}$/.test(id)) {
+    id = crypto.randomUUID();
+    try { sessionStorage.setItem('siawar:pvp-id', id); } catch { /* 저장 못 함 */ }
+  }
+  return { id, name: `손님${parseInt(id.slice(0, 4), 16) % 100}` };
+}
 
 const boot = document.getElementById('boot')!;
 function message(html: string) {
@@ -39,13 +51,16 @@ async function start() {
         return;
       }
     }
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT });
+    const me = user ? { id: user.userId, name: user.nickname } : localMe();
+    const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id });
     const info = await api.state();
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
     startApp({
       api, info, local: LOCAL_MODE, loadSound, tryScene: LOCAL_TRY, trySeed: LOCAL_SEED,
+      me,
+      roomCode: cleanRoomCode(new URLSearchParams(location.search).get('room')) || null,
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
     });
   } catch {

@@ -6,7 +6,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 - **Stage 1 (done)**: rules engine, tests, balance sweep, SQL `154_war.sql`, Edge Function `war-finish`.
 - **Stage 2 (done)**: solo (AI) game screens + site wiring (`shared/games.js` 가로본능, presence `war-lobby`, ranking tab '⚔️ 대전' with `WAR_MODES` pvp · hard + `BOARDS`, `CHARACTER_GAMES`, `deploy.yml` test + build + `war-finish`, E2E line, lobby card `shared/images/card-war.png` = a zoomed battle screenshot).
-- Stage 3: 1:1 room (tank-style rooms, volleyball-style host sim) + `war_pvp_record_verified`. The title's `#pvpBtn` only shows '준비 중'.
+- **Stage 3 (done)**: 1:1 대전 — presence rooms (volleyball style, no SQL), map turns sequenced by the host device, host-computed battles streamed as tick inputs, attacker-played fort / train watched by the other, recording through `war-finish` mode `pvp` → `war_pvp_record_verified`. No SQL change.
 
 ## Screens (`src/`, Canvas 2D + DOM, no Phaser)
 
@@ -19,9 +19,18 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 - `ui/draw.ts` — `fitCanvas` (960×540 centered, side extra drawn as more background), `Ticker` (fixed 60 Hz), `Pad` (hold + latched tap per finger), `drawHero`, `drawBand`, `drawFlag`, `drawBackdrop`.
 - `assets.ts` — 열두길 `hero-*.png` sheets, backgrounds 탱크 target / valley / sky + 핑거 bamboo / palace, imported at build time (not copied). Missing art → code shapes. Notes in `ASSETS.md`.
 
+## 1:1 대전 (stage 3)
+
+- `net/channel.ts` — `SupaChannel` / `LocalChannel` (copied from volleyball; local = BroadcastChannel between tabs of one browser, `?lag=ms`), `channelFactory(local)`.
+- `net/rooms.ts` — `WarLobby` (channel `war-rooms`: everyone in a room tracks `{room, title, at, busy}` → `roomsFrom` list; separate from the `war-lobby` count channel) and `WarRoom` (channel `war:<code>`, presence meta `{name, side, general, ready, at, away, title, busy}`). Side = first come (`sideOwner`: earliest-joined player holding it; `setSide` refuses a taken side, a late duplicate drops itself). Host = earliest-joined player that is not `away` (`hostOf`; hidden tab → `setAway(true)` gives up host — tank rule). Host sends `start {no, seed, players}` (resent 3×) when `canStart` (both ready, sides split); `over {no}` returns both to the room. Invite link = `?room=<code>` (`&local=1` in test mode); `main.ts` passes it to `startApp`.
+- `net/duelSync.ts` — pure, transport/clock injected (`tests/duelSync` cases live in `tests/duel.test.ts` with an in-memory bus). `DuelSync`: host applies each `DuelAct` to its `Duel` and broadcasts `act {n}`; guest sends `req` and applies `act`s in order (`need` → host `sync` with all acts; a different history = rebuild by replay). Host duties in `tick()`: orders 60 s → `['e']`, raid 30 s → `['r',0]`, fort / train 110 s → empty log (fail), battle pick 20 s → missing pick = auto, opponent away ≥ 2 min → `['q', opp]`. Battle: both `pick(auto)`; both auto → `['b',0]`, else host broadcasts `bgo {k, auto}` (resent every 2 s). `TickStream` + `encodeTicks` = run-length tick streams (`bt` battle ticks `b0 | b1<<7` host → guest, `bneed`; `in` guest input bits on change / 300 ms; `ab` / `aneed` action ticks attacker → watcher). On host change the new host sends `sync` and restarts the timer.
+- `ui/pvp.ts` — `createPvp(ctx)`: room list / make / invite / waiting room (side seg, general faces, 준비, 12 fixed `SAYS` = emoji + short phrases, `emo {i}`) and `DuelGame`: `MapView` (+ `foeGeneral`), map buttons through `ctx.setMapHooks` (app.ts delegates 턴 끝 · 합치기 · 나누기 · ☰), `#mClock` (turn timer / opponent away countdown), `#mEmo` / `#mSay`. Battle = `BattlePlay(…, net)`: host steps with its own pad (or `BattleAi` when it picked auto) + remote / AI input for the other team and pushes ticks; guest steps from received ticks (catch-up ×2/×4, 'reset' → `restart()`), drawn mirrored when my side is team 1 (`ctx.scale(-1,1)`, aim with dir −1). On role change mid-battle the new host first `drain()`s what it received. The host's battle end → `['b',1,log0,log1]`; the guest finishes its drawing from those logs. Fort / train: attacker `ActionPlay(…, {onStep})`, watcher `{watch:true, pull}` (`#action.watch` hides controls). No pause in 1:1 (⏸ = sound). End → both devices call `api.pvpFinish` (server records once per `code:no`), result popup → 방으로 / 나가기.
+- Local test (`?local=1`): two tabs of one browser meet through BroadcastChannel; ids are per-tab (`sessionStorage siawar:pvp-id`), the local api keeps pvp wins per id. `window.__war.duel()` = the `DuelGame` (`botStep()` plays one AI move / picks direct battle). E2E: `e2e/tests/war-pvp.spec.ts` (two pages: room → map → end turn → resign → results, in the normal `-g 대전` run) and `war-pvp-battle.spec.ts` (live battle sync, ~3 min, only with `WAR_PVP_BATTLE=1`).
+- Known gaps: a refreshed / closed tab cannot rejoin a running game (the other wins after 2 min); draws are not recorded; spectators are not supported (a third visitor is sent back).
+
 ## Dev URL flags (localhost only)
 
-`?local=1` (no login, this device only) `&seed=<n>` (fixed seed) `&reset=1` `&coins=<n>` `&cat=1` (own the cat) `&try=battle|fort|train|map` (practice scene straight from boot, `&terrain=field|forest|mountain|river` for battle). In local mode `window.__war` exposes `{ game(), map(), reach(id) }` for scripted checks.
+`?local=1` (no login, this device only) `&seed=<n>` (fixed seed) `&reset=1` `&coins=<n>` `&cat=1` (own the cat) `&try=battle|fort|train|map` (practice scene straight from boot, `&terrain=field|forest|mountain|river` for battle). `&room=<code>` (open that 1:1 room, also without local). In local mode `window.__war` exposes `{ game(), map(), reach(id), duel() }` for scripted checks.
 
 ## Rules (`supabase/functions/_shared/war/`, re-exported by `src/rules.ts`)
 
@@ -34,16 +43,17 @@ All sims are integer fixed-tick (60 ticks/s, positions in FP = 1/16 px, integer 
 - `action.ts` — `createAction({kind:'fort'|'train', seed, difficulty})`, `stepAction(a, bits)`; bits `A_RIGHT` 1 · `A_LEFT` 2 · `A_JUMP` 4 (edge) · `A_DUCK` 8 · `A_PUNCH` 16 (edge). Draw with `a.x/y/duck/punchT/stunT`, `a.obs` (shooter, bullet, barrel, dog, bomb, enemy, beam), `a.cars` (train), `a.goal`, `a.ev`.
 - `ai.ts` — `MapAi(side, diff, seed).nextOrder(s)` / `.raid(s)`, `BattleAi(team, diff, seed).next(b)` (call before each `stepBattle`), `actionBot(a)` (test bot).
 - `log.ts` — per-tick input logs: `LogWriter.push(bits)` / `toString()`, `encodeLog`, `decodeLog`, `LogReader` (`'4.1a,0.5'` = value.run-length, both base 36).
+- `duel.ts` — `Duel({seed})`: two humans, no AI; `actor` = side that decides (null for battle / over); `battleConfig()` teams = sides (team 0 청군 left); `actionConfig()` normal (capital hard). `DuelAct` = SoloAct but `['b', 0]` both auto · `['b', 1, log0, log1]` both teams' tick logs · `['q', side]`. Time-outs are inserted as `['e']` · `['r', 0]` · `['f'|'t', '']`. `replayDuel` (unfinished = 'not over') / `verifyDuel` / `checkPvpReport` (war-finish pvp). `DUEL_TIME` = time limits.
 - `run.ts` — `Solo(setup {seed, difficulty, side, events?})`: runs the AI side until the human must decide; `waiting` = the pending the human answers; `act(SoloAct)` records into `acts`. For a battle the screen builds `createBattle(g.battleConfig())` + `g.battleAi()`, records team-0 bits with a `LogWriter` and calls `act(['b', 1, log])` (or `['b', 0]` auto); fort / train: `createAction(g.actionConfig())` → `act(['f'|'t', log])`; raid choice `['r', 0|1]`; orders `['m', army, to]` · `['g', a, b]` · `['s', army, inf, cav, art]` · `['e']`; resign `['q']`. `replaySolo` / `verifySolo(setup, {rules, log})` re-play `acts` from the start (log ending early = resign; acts after the end = 'after end'). Mid-game save = store `acts` (`war_save`), resume = `war_load` → `replaySolo`-style re-feed into a new `Solo`.
 
 ## Server
 
 - `154_war.sql` (header comment = contract): `war_state()`, `war_start(difficulty, side, general)` (general must be of the chosen side's six zodiac or `cat`; `_check_character(..., 'war')`; starting drops the unfinished saved run), `war_save(run, acts)` / `war_load()`, `war_finish_verified` (service role: stars per difficulty on first win, fewest turns on hard win, 1 시아코인 per finished run + `_war_pay_owed`), `war_pvp_record_verified(room, winner, loser, turns)` (service role, once per room, wins + coins), view `war_ranking` (mode `pvp` most wins · `hard` fewest turns), `_cat_progress_war` (solo + pvp wins / 3), `_character_games` (+ walk, bubble, war), `game_open:war` closed.
-- `supabase/functions/war-finish/index.ts`: `{rules, runId, log}` → reads `war_runs`, `verifySolo`, calls `war_finish_verified`.
+- `supabase/functions/war-finish/index.ts`: `{rules, runId, log}` → reads `war_runs`, `verifySolo`, calls `war_finish_verified`. Mode `pvp`: `{mode:'pvp', rules, room:'<code>:<no>', seed, players:[청군 id, 홍군 id], log: DuelAct[]}` → `checkPvpReport` (caller must be a player; `verifyDuel` re-plays) → `war_pvp_record_verified` (once per room key; draw = not recorded).
 
 ## Commands
 
-- `npm test` (vitest: log, battle, autobattle, action, map, run, api), `npm run build`.
+- `npm test` (vitest: log, battle, autobattle, action, map, run, api, duel (engine + sync over an in-memory bus + war-finish pvp check), rooms), `npm run build`.
 - `npm run sweep -- [n]` — balance: hard AI vs idle per terrain, unit-mix win rates, difficulty match-ups, action bot success/time, AI-vs-AI map games (blue/red wins, average turns) and hard AI vs an idle player.
 - `npm run pgcheck -- <pg folder>` — runs every migration on PGlite and checks start/save/load/finish/stars/hard best/pvp/cat/ranking/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4).
 - Dev port 5309.

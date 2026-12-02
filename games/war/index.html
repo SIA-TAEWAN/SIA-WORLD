@@ -36,7 +36,7 @@
             <div class="menu">
               <button class="btn primary big" id="soloBtn" type="button">⚔️ 혼자 하기</button>
               <button class="btn wide hidden" id="resumeBtn" type="button"><span>📜 이어하기</span><small id="resumeNote"></small></button>
-              <button class="btn wide locked" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small>준비 중</small></button>
+              <button class="btn wide" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small id="pvpNote">친구와 한 판</small></button>
               <div class="row">
                 <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
                 <button class="btn" id="helpBtn" type="button">📖 하는 법</button>
@@ -66,6 +66,39 @@
         </div>
       </section>
 
+      <section id="pvp" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="pvpBack" type="button">← 돌아가기</button>
+          <h1 class="title" id="pvpTitle">1:1 대전</h1><span class="spacer"></span>
+          <span class="pill" id="pvpWins" title="1:1 대전 승수"></span>
+        </div>
+        <div class="pvpwrap" id="pvpList">
+          <div class="panel roomlist">
+            <div class="rlhead"><b>방 목록</b><span class="spacer"></span><span class="hint" id="rlStatus"></span></div>
+            <div class="rooms" id="rooms"></div>
+          </div>
+          <div class="panel roommake">
+            <label class="lab2" for="roomName">방 이름</label>
+            <input id="roomName" maxlength="16" placeholder="비우면 '○○의 방'" autocomplete="off" />
+            <button class="btn primary big" id="makeRoom" type="button">방 만들기</button>
+            <p class="hint">방을 만들고 [링크로 초대]로 친구를 불러요.<br/>대화는 이모티콘과 짧은 말만 돼요.</p>
+          </div>
+        </div>
+        <div class="pvpwrap hidden" id="pvpRoom">
+          <div class="seats" id="seats"></div>
+          <div class="panel roomopts">
+            <div class="optrow"><span class="lab">진영</span><div class="seg" id="rSides"></div></div>
+            <div class="optrow"><span class="lab">장군</span><div class="gens" id="rGens"></div></div>
+            <div class="geninfo" id="rInfo"></div>
+            <div class="row2">
+              <button class="btn" id="rInvite" type="button">🔗 링크로 초대</button>
+              <button class="btn primary" id="rReady" type="button">준비!</button>
+            </div>
+            <div class="emos" id="rEmos"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="map" class="hidden">
         <canvas id="mapCv" aria-label="시아대전 지도 — 내 부대를 누르고 갈 지역을 누르세요"></canvas>
         <div class="mapbar">
@@ -73,7 +106,9 @@
           <span class="pill turnpill" id="mTurn"></span>
           <span class="pill sidepill s0" id="mBlue"></span>
           <span class="pill sidepill s1" id="mRed"></span>
+          <span class="pill timepill hidden" id="mClock"></span>
           <span class="spacer"></span>
+          <button class="iconbtn hidden" id="mEmo" type="button" aria-label="한마디">💬</button>
           <button class="btn primary endbtn" id="endBtn" type="button">턴 끝 ▶</button>
         </div>
         <div class="feed" id="mFeed" aria-live="polite"></div>
@@ -85,6 +120,7 @@
           <button class="iconbtn small" id="mClose" type="button" aria-label="고르기 풀기">✕</button>
         </div>
         <div class="maphint" id="mHint"></div>
+        <div class="saybox hidden" id="mSay"></div>
         <div class="banner" id="mBanner"></div>
       </section>
 
@@ -108,6 +144,7 @@
           <button class="cbtn go" id="bGo" type="button">전진 ▶</button>
         </div>
         <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 각도 · R 후퇴</div>
+        <div class="watchnote">🎲 자동 전투 — 지켜보는 중</div>
         <div class="banner" id="bBanner"></div>
       </section>
 
@@ -126,6 +163,7 @@
           <button class="cbtn go" id="aJump" type="button">점프</button>
         </div>
         <div class="keyhint">← → 달리기 · Space 점프 · ↓ 엎드리기 · Z 주먹 · Esc 멈춤</div>
+        <div class="watchnote">👀 상대가 하는 중 — 지켜보는 중</div>
         <div class="banner" id="aBanner"></div>
       </section>
     </div>

@@ -32,6 +32,13 @@ export class LogWriter {
     }
     this.ticks++;
   }
+  /** 처음부터 다시 적기 */
+  reset(): void {
+    this.segs = [];
+    this.cur = -1;
+    this.n = 0;
+    this.ticks = 0;
+  }
   toString(): string {
     return this.n > 0 ? [...this.segs, seg(this.cur, this.n)].join(',') : this.segs.join(',');
   }

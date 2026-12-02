@@ -3,7 +3,7 @@
  * 내 부대를 누르면 고르고, 갈 수 있는 곳이 빛난다 → 그곳을 누르면 hooks.move. 부대 말은 자리를 옮길 때 미끄러지듯 움직인다.
  */
 import { ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, reachable, total, type Army, type MapState, type Side } from '../rules.ts';
-import { H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, toWorld, type View } from './draw.ts';
+import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
 
 export interface MapHooks {
   /** 고른 부대가 바뀜 (null = 없음) */
@@ -94,8 +94,10 @@ export class MapView {
     return { x: r.cx + (col - (inRow - 1) / 2) * 46, y: r.cy - 10 + row * 26 - (here.length > 3 ? 12 : 0) };
   }
 
+  /** 1:1 대전: 상대 장군 (있으면 상대 부대 말도 그 얼굴) */
+  foeGeneral: string | null = null;
   armyZodiac(a: Army): string {
-    return a.side === this.human ? this.general : SIDE_ZODIAC[a.side][a.id % 6];
+    return a.side === this.human ? this.general : this.foeGeneral ?? SIDE_ZODIAC[a.side][a.id % 6];
   }
 
   private targets(): Map<number, 'move' | 'fight' | 'fort'> {
@@ -303,7 +305,6 @@ export class MapView {
         ctx.textBaseline = 'middle';
         ctx.fillText(icons, r.cx, r.cy - R - 6);
       }
-      outlineText(ctx, r.name, r.cx, r.cy + R + 12, 20, own < 0 ? '#FFF8E8' : own === 0 ? '#D8E8FF' : '#FFE0E6');
     }
     // 이번 지역 전투 표시
     const p = s.pending;
@@ -332,6 +333,17 @@ export class MapView {
     for (const id of [...this.pos.keys()]) if (!seen.has(id)) this.pos.delete(id);
     const order = [...s.armies].sort((a, b) => (a.id === this.sel ? 1 : 0) - (b.id === this.sel ? 1 : 0));
     for (const a of order) this.token(a, this.pos.get(a.id)!);
+    // 지역 이름은 부대 말 위에 (말이 이름을 가리지 않게): 반투명 띠 + 테두리 글자
+    for (const r of REGIONS) {
+      const own = s.owner[r.id];
+      const y = r.cy + R + 14;
+      ctx.font = `18px ${FONT}`;
+      const w = ctx.measureText(r.name).width + 16;
+      ctx.fillStyle = 'rgba(42,26,16,.45)';
+      roundRect(ctx, r.cx - w / 2, y - 13, w, 26, 13);
+      ctx.fill();
+      outlineText(ctx, r.name, r.cx, y, 18, own < 0 ? '#FFF8E8' : own === 0 ? '#D8E8FF' : '#FFE0E6');
+    }
   }
 
   private terrain(t: string, cx: number, cy: number): void {

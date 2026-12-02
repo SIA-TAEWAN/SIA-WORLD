@@ -9,6 +9,16 @@ import {
 } from '../rules.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawHero, fitCanvas, roundRect, type View } from './draw.ts';
 
+/**
+ * 1:1 대전: 공격하는 사람은 onStep 으로 틱 입력을 알리고 (멈춤 없음), 보는 사람은 pull 로 받은 입력을 그대로 돌려 그린다 (버튼 없음).
+ */
+export interface ActionNet {
+  watch: boolean;
+  onStep?(bits: number): void;
+  pull?(): number | null;
+  backlog?(): number;
+}
+
 export interface ActionHooks {
   sfx(name: string, o?: { volume?: number; rate?: number }): void;
   vibe(p: number | number[]): void;
@@ -43,8 +53,12 @@ export class ActionPlay {
   private kills = new Map<number, number>();
   private lastSec = -1;
 
-  constructor(cfg: ActionConfig, me: Side, general: string, hooks: ActionHooks) {
+  private net: ActionNet | null;
+
+  constructor(cfg: ActionConfig, me: Side, general: string, hooks: ActionHooks, net: ActionNet | null = null) {
     this.a = createAction(cfg);
+    this.net = net;
+    $('action').classList.toggle('watch', !!net?.watch);
     this.me = me;
     this.general = general;
     this.hooks = hooks;
@@ -104,11 +118,12 @@ export class ActionPlay {
     on(window, 'keyup', e => key(e, false));
     on(window, 'blur', () => this.pad.clear());
     on(window, 'resize', this.resize);
-    on(document, 'visibilitychange', () => { this.pad.clear(); if (document.hidden) this.pause(); });
+    on(document, 'visibilitychange', () => { this.pad.clear(); if (document.hidden && !this.net) this.pause(); });
   }
 
   pause(): void {
     if (this.ended || this.paused) return;
+    if (this.net) { this.hooks.onPause(); return; }
     this.paused = true;
     this.ticker.running = false;
     this.pad.clear();
@@ -136,10 +151,35 @@ export class ActionPlay {
   private tick(): void {
     const a = this.a;
     if (a.result) return;
+    if (this.net?.watch) {
+      const back = this.net.backlog?.() ?? 0;
+      const n = back > 30 ? 4 : back > 8 ? 2 : 1;
+      for (let i = 0; i < n && !a.result; i++) {
+        const v = this.net.pull?.() ?? null;
+        if (v === null) break;
+        this.step(v);
+      }
+      return;
+    }
     const bits = this.bits();
+    this.pad.consumed();
+    this.step(bits);
+    this.net?.onStep?.(bits);
+  }
+
+  /** 보는 사람: 받아 둔 틱을 모두 돌린다 (끝 결정이 왔을 때) */
+  drain(): void {
+    if (!this.net?.watch) return;
+    for (let v = this.net.pull?.() ?? null; v !== null && !this.a.result; v = this.net.pull?.() ?? null) this.step(v);
+  }
+  get done(): boolean {
+    return this.ended;
+  }
+
+  private step(bits: number): void {
+    const a = this.a;
     stepAction(a, bits);
     this.log.push(bits);
-    this.pad.consumed();
     for (const e of a.ev) {
       switch (e.k) {
         case 'jump': this.hooks.sfx('jump', { volume: 0.6 }); break;

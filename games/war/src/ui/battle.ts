@@ -2,6 +2,10 @@
  * 전투 화면: 옆에서 본 전장 (팀 0 = 왼쪽 = 나). 1초 60틱 고정으로 stepBattle, 틱마다 내 입력을 LogWriter 에 적는다.
  * 조종: 병종 버튼(보병 · 기병 · 포병) + 고른 병종의 버튼(보병 전진 · 뒤로 / 기병 돌진 / 포병 ▲ ▼ 발사) + 후퇴.
  * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 포 각도 · R 후퇴 · Esc 멈춤
+ *
+ * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력 + 상대 입력(net.other: 받은 입력 또는 자동 전투 AI)으로 계산하고 net.onStep 으로 알린다.
+ * 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력은 net.sendIn 으로 보낸다. 역할은 판 중에 바뀔 수 있다 (숨긴 탭).
+ * 내 진영이 팀 1 이면 화면을 좌우로 뒤집어 그린다 (내 군대가 늘 왼쪽). 멈춤 없음 (⏸ = 소리 설정).
  */
 import {
   ART, BACK, BTL, CAV, DOWN, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, aliveCount, cos1024, createBattle, groundAt, sin1024, stepBattle,
@@ -17,6 +21,26 @@ export interface BattleHooks {
   /** Esc · 탭 가림 → 멈춤 창 (닫으면 resume) */
   onPause(): void;
   onEnd(r: BattleResult, log: string): void;
+}
+
+/** 1:1 대전 연결 */
+export interface BattleNet {
+  myTeam: 0 | 1;
+  /** [팀 0 장군, 팀 1 장군] */
+  generals: [string, string];
+  role(): 'host' | 'guest';
+  /** 내 팀을 자동 전투 AI 가 맡는다 (나는 보기만) */
+  myAi: BattleAi | null;
+  /** 방장: 상대 팀 이번 틱 입력 */
+  other(b: Battle): number;
+  /** 방장: 한 틱 계산함 (팀0, 팀1 입력) */
+  onStep(b0: number, b1: number): void;
+  /** 손님: 다음 틱 입력 (팀0 | 팀1 << 7), 아직 없으면 null */
+  pull(): number | null;
+  /** 손님: 받아 두고 아직 안 돌린 틱 수 */
+  backlog(): number;
+  /** 손님: 내 입력 (틱마다) */
+  sendIn(bits: number): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -36,8 +60,14 @@ interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke'; x: number; y:
 
 export class BattlePlay {
   readonly b: Battle;
+  /** 팀 0 입력 기록 (혼자 하기 = 내 기록) */
   readonly log = new LogWriter();
+  /** 팀 1 입력 기록 (1:1 대전) */
+  readonly log1 = new LogWriter();
   private ai: BattleAi | null;
+  private net: BattleNet | null;
+  /** 내 팀 (혼자 하기 = 0) */
+  private my: 0 | 1;
   private hooks: BattleHooks;
   private cv = $<HTMLCanvasElement>('btlCv');
   private ctx = this.cv.getContext('2d')!;
@@ -59,12 +89,17 @@ export class BattlePlay {
   private sides: [Side, Side];
   private bg: 'field' | 'mountain' | 'forest' | 'river';
   private lastHud = '';
+  private waitT = 0;
 
-  constructor(cfg: BattleConfig, ai: BattleAi | null, humanSide: Side, general: string, hooks: BattleHooks) {
+  constructor(cfg: BattleConfig, ai: BattleAi | null, humanSide: Side, general: string, hooks: BattleHooks, net: BattleNet | null = null) {
     this.b = createBattle(cfg);
     this.ai = ai;
+    this.net = net;
+    this.my = net?.myTeam ?? 0;
     this.hooks = hooks;
-    this.sides = [humanSide, (1 - humanSide) as Side];
+    this.sides = net ? [0, 1] : [humanSide, (1 - humanSide) as Side];
+    this.generals = net ? net.generals : [general, ''];
+    $('battle').classList.toggle('watch', !!net?.myAi);
     this.bg = cfg.terrain;
     this.general = general;
     this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
@@ -78,6 +113,7 @@ export class BattlePlay {
     this.ticker.start();
   }
   private general: string;
+  private generals: [string, string];
 
   resize = (): void => {
     this.view = fitCanvas(this.cv);
@@ -151,11 +187,13 @@ export class BattlePlay {
     on(window, 'keyup', e => key(e, false));
     on(window, 'blur', () => this.pad.clear());
     on(window, 'resize', this.resize);
-    on(document, 'visibilitychange', () => { this.pad.clear(); if (document.hidden) this.pause(); });
+    on(document, 'visibilitychange', () => { this.pad.clear(); if (document.hidden && !this.net) this.pause(); });
   }
 
   pause(): void {
     if (this.ended || this.paused || this.asking) return;
+    // 1:1 대전은 멈추지 않는다 (소리 설정만)
+    if (this.net) { this.hooks.onPause(); return; }
     this.paused = true;
     this.ticker.running = false;
     this.pad.clear();
@@ -169,14 +207,15 @@ export class BattlePlay {
 
   private async retreat(): Promise<void> {
     if (this.ended || this.asking || this.wantRetreat) return;
+    if (this.net?.myAi) return;
     this.asking = true;
     const was = this.ticker.running;
-    this.ticker.running = false;
+    if (!this.net) this.ticker.running = false;
     this.pad.clear();
     const ok = await this.hooks.askRetreat();
     this.asking = false;
     if (ok) this.wantRetreat = true;
-    if (was || ok) this.ticker.running = true;
+    if (!this.net && (was || ok)) this.ticker.running = true;
   }
 
   dispose(): void {
@@ -191,13 +230,69 @@ export class BattlePlay {
   private tick(): void {
     const b = this.b;
     if (b.result) return;
-    const mine = this.bits();
-    const theirs = this.ai ? this.ai.next(b) : 0;
-    stepBattle(b, mine, theirs);
-    this.log.push(mine);
+    const net = this.net;
+    if (!net) {
+      const mine = this.bits();
+      const theirs = this.ai ? this.ai.next(b) : 0;
+      stepBattle(b, mine, theirs);
+      this.log.push(mine);
+      this.pad.consumed();
+      this.events();
+      if (b.result) this.finish();
+      return;
+    }
+    if (net.role() === 'guest') {
+      net.sendIn(net.myAi ? 0 : this.bits());
+      this.pad.consumed();
+      // 밀린 틱이 많으면 조금 빨리 따라잡는다
+      const back = net.backlog();
+      const n = back > 30 ? 4 : back > 8 ? 2 : 1;
+      for (let i = 0; i < n && !b.result; i++) {
+        const v = net.pull();
+        if (v === null) break;
+        this.step(v & 127, (v >> 7) & 127);
+      }
+      return;
+    }
+    const mine = net.myAi ? net.myAi.next(b) : this.bits();
+    const theirs = net.other(b);
+    const [b0, b1] = this.my === 0 ? [mine, theirs] : [theirs, mine];
     this.pad.consumed();
-    this.events();
+    this.step(b0, b1);
+    net.onStep(b0, b1);
+  }
+
+  private step(b0: number, b1: number, quiet = false): void {
+    const b = this.b;
+    stepBattle(b, b0, b1);
+    this.log.push(b0);
+    this.log1.push(b1);
+    if (!quiet) this.events();
     if (b.result) this.finish();
+  }
+
+  /** 손님: 이미 받아 둔 틱을 모두 돌린다 (방장이 되기 전에 · 끝 결정이 왔을 때 · 처음부터 다시 돌릴 때). 효과 · 소리 없이 */
+  drain(): void {
+    if (!this.net) return;
+    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(v & 127, (v >> 7) & 127, true);
+  }
+  /** 손님: 받은 틱이 달라졌다 → 처음부터 다시 (받아 둔 곳까지 바로 따라간다) */
+  restart(): void {
+    (this as { b: Battle }).b = createBattle(this.b.cfg);
+    this.log.reset();
+    this.log1.reset();
+    this.ended = false;
+    this.endWait = 0;
+    this.fx = [];
+    this.dead.clear();
+    if (this.ready <= 0) this.ticker.running = true;
+    this.drain();
+  }
+  get ticks(): number {
+    return this.b.t;
+  }
+  get done(): boolean {
+    return this.ended;
   }
 
   private events(): void {
@@ -226,7 +321,7 @@ export class BattlePlay {
           break;
         case 'die':
           this.dead.set(e.id, this.time);
-          if (e.team === 0) this.hooks.vibe(15);
+          if (e.team === this.my) this.hooks.vibe(15);
           break;
         case 'charge':
           this.hooks.sfx('raceGo', { volume: 0.6 });
@@ -246,7 +341,7 @@ export class BattlePlay {
     const r = this.b.result!;
     this.ended = true;
     this.ticker.running = false;
-    const won = r.winner === 0;
+    const won = r.winner === this.my;
     const why = r.why === 'retreat' ? (won ? '적이 물러났어요' : '물러났어요') : r.why === 'time' ? '시간이 다 됐어요' : won ? '적을 모두 물리쳤어요' : '모두 쓰러졌어요';
     this.banner(`${won ? '승리!' : '패배…'} ${why}`, won ? 'win' : 'lose');
     this.hooks.sfx(won ? 'win' : 'lose');
@@ -274,6 +369,14 @@ export class BattlePlay {
         return;
       }
     }
+    // 1:1 대전 손님: 방장 기기의 틱을 기다리는 중
+    if (this.net && !this.ended && this.ready <= 0 && this.net.role() === 'guest' && this.net.backlog() === 0) {
+      this.waitT += dt;
+      if (this.waitT > 1.5 && this.waitT - dt <= 1.5) this.banner('상대 기기를 기다리는 중…', 'small');
+    } else if (this.waitT > 0) {
+      if (this.waitT > 1.5) this.clearBanner();
+      this.waitT = 0;
+    }
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter(f => f.t < f.life);
     this.draw();
@@ -282,10 +385,10 @@ export class BattlePlay {
 
   private hud(): void {
     const b = this.b;
-    const m = aliveCount(b, 0);
-    const e = aliveCount(b, 1);
+    const m = aliveCount(b, this.my);
+    const e = aliveCount(b, (1 - this.my) as 0 | 1);
     const left = Math.max(0, Math.ceil((BTL.maxTicks - b.t) / TPS));
-    const key = `${m.inf},${m.cav},${m.art},${e.inf},${e.cav},${e.art},${left},${b.angle[0]}`;
+    const key = `${m.inf},${m.cav},${m.art},${e.inf},${e.cav},${e.art},${left},${b.angle[this.my]}`;
     if (key === this.lastHud) return;
     this.lastHud = key;
     $('bMe').innerHTML = `<i>🔫${m.inf}</i><i>🐎${m.cav}</i><i>💣${m.art}</i>`;
@@ -294,7 +397,7 @@ export class BattlePlay {
     $('bInfN').textContent = String(m.inf);
     $('bCavN').textContent = String(m.cav);
     $('bArtN').textContent = String(m.art);
-    $('bAng').textContent = `${b.angle[0]}°`;
+    $('bAng').textContent = `${b.angle[this.my]}°`;
   }
 
   draw(): void {
@@ -309,6 +412,11 @@ export class BattlePlay {
     ctx.beginPath();
     ctx.rect(X0, 0, X1 - X0, H);
     ctx.clip();
+    // 내가 팀 1 이면 좌우를 뒤집어 그린다 (내 군대가 왼쪽)
+    if (this.my === 1) {
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+    }
     drawBackdrop(ctx, this.bg, GROUND + 10, 0, undefined, X0, X1);
     // 땅
     const gcol = terr === 'forest' ? ['#5FA772', '#4C8F5E'] : terr === 'mountain' ? ['#8FC56A', '#7AAE58'] : ['#8FD06A', '#76B957'];
@@ -490,14 +598,15 @@ export class BattlePlay {
   private aim(): void {
     const b = this.b;
     if (this.sel !== ART) return;
-    const gun = b.soldiers.find(s => s.alive && s.team === 0 && s.type === ART);
+    if (this.net?.myAi) return;
+    const gun = b.soldiers.find(s => s.alive && s.team === this.my && s.type === ART);
     if (!gun) return;
     const ctx = this.ctx;
     const { v, g, muzzle } = BTL.art;
-    const ang = b.angle[0];
+    const ang = b.angle[this.my];
     let x = gun.x;
     let y = muzzle * FP;
-    const vx = Math.trunc((v * cos1024(ang)) / 1024);
+    const vx = Math.trunc((v * cos1024(ang)) / 1024) * (this.my === 0 ? 1 : -1);
     let vy = Math.trunc((v * sin1024(ang)) / 1024);
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     ctx.strokeStyle = INK;
@@ -506,7 +615,7 @@ export class BattlePlay {
       x += vx;
       y += vy;
       vy -= g;
-      if (x > W * FP || y <= groundAt(b.cfg.terrain, x)) break;
+      if (x > W * FP || x < 0 || y <= groundAt(b.cfg.terrain, x)) break;
       if (i % 4 === 0) {
         ctx.beginPath();
         ctx.arc(x / FP, GROUND + 30 - y / FP - 20, 2.4, 0, Math.PI * 2);
@@ -514,7 +623,7 @@ export class BattlePlay {
         ctx.stroke();
       }
     }
-    const lx = Math.min(W - 10, x / FP);
+    const lx = Math.max(10, Math.min(W - 10, x / FP));
     const ly = GROUND + 30 - groundAt(b.cfg.terrain, x) / FP - 6;
     ctx.strokeStyle = '#FF4D6D';
     ctx.lineWidth = 3;
@@ -535,7 +644,8 @@ export class BattlePlay {
     const y = laneY(s.lane) - groundAt(b.cfg.terrain, s.x) / FP;
     const scale = 0.86 + s.lane * 0.06;
     const h = 46 * scale;
-    const zodiac = s.team === 0 && s.type === INF && s.id % 6 === 0 ? this.general : SIDE_ZODIAC[side][s.id % 6];
+    const gen = this.net ? this.generals[s.team] : s.team === 0 ? this.general : '';
+    const zodiac = gen && s.type === INF && s.id % 6 === 0 ? gen : SIDE_ZODIAC[side][s.id % 6];
     const deadT = this.dead.get(s.id);
     // 그림자
     ctx.fillStyle = 'rgba(42,26,16,.25)';
@@ -575,7 +685,7 @@ export class BattlePlay {
     }
     ctx.restore();
     // 내가 고른 병종 표시
-    if (s.alive && s.team === 0 && s.type === this.sel) {
+    if (s.alive && s.team === this.my && s.type === this.sel && !this.net?.myAi) {
       ctx.fillStyle = '#FFD34D';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;

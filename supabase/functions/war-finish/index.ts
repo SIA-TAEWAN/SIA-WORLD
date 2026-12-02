@@ -6,9 +6,15 @@
  * 기록이 판이 끝나기 전에 멈추면 항복(짐)으로 본다 — 항복도 이 함수로 보낸다 (시아코인 1개).
  * 출력: war_finish_verified 의 결과 + { regions, played, auto } (154_war.sql 맨 위 설명)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
+ *
+ * 1:1 대전 (mode 'pvp'): { mode: 'pvp', rules, room: '<방 코드>:<판 번호>', seed, players: [청군 사용자, 홍군 사용자], log: DuelAct[] }
+ *   보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가 기록을 처음부터 다시 돌려 이긴 사람을 정하고
+ *   war_pvp_record_verified(room, winner, loser, turns) 로 저장한다 (같은 방 판은 한 번만 — 두 기기가 다 보내도 된다).
+ *   출력: { recorded, winnerWins, winner(청 0 · 홍 1 · 무승부 -1), why, turns }. 무승부는 기록하지 않는다 (recorded false).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { VerifyError, WAR_RULES, verifySolo } from '../_shared/war/run.ts';
+import { checkPvpReport } from '../_shared/war/duel.ts';
 import type { Difficulty, Side } from '../_shared/war/config.ts';
 
 const CORS = {
@@ -43,6 +49,18 @@ Deno.serve(async (req) => {
     if (!userId) return authErr && !(authErr.status && authErr.status < 500) ? json({ error: 'auth unavailable' }, 503) : json({ error: 'need login' }, 401);
 
     const body = await req.json().catch(() => null);
+    if (body?.mode === 'pvp') {
+      const c = checkPvpReport(body, userId);
+      if (!c.ok) return json({ error: c.error }, c.status);
+      const info = { winner: c.result.winner, why: c.result.why, turns: c.turns };
+      if ('draw' in c) return json({ recorded: false, winnerWins: null, ...info });
+      const { data, error } = await sb.rpc('war_pvp_record_verified', { p_room: c.room, p_winner: c.winner, p_loser: c.loser, p_turns: c.turns });
+      if (error) {
+        if (error.message.includes('bad result')) return json({ error: 'bad result' }, 400);
+        throw new Error(error.message);
+      }
+      return json({ ...data, ...info });
+    }
     if (body?.rules !== WAR_RULES) return json({ error: 'old rules' }, 409);
     const runId = typeof body?.runId === 'string' && /^[0-9a-f-]{36}$/i.test(body.runId) ? (body.runId as string) : null;
     if (!runId) return json({ error: 'bad run' }, 400);
