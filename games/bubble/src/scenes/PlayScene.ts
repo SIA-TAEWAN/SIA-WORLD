@@ -44,6 +44,8 @@ export interface PlayHooks {
   input(): Inputs;
   /** 프레임마다 먼저 (둘이 하기 손님: 내 입력 보내기 + 받은 줄 돌리기). true 를 돌려주면 run.update 를 하지 않는다 */
   frame?(deltaMs: number): boolean;
+  /** 둘이 하기 손님: 예측에서 먼저 난 내 거품 쏘기 · 점프 (그 소리 · 자세는 확정 사건에서 다시 내지 않는다) */
+  localEvents?(): readonly GameEvent[];
   best: number;
   /** 둘이 하기: 이 기기 사람 자리 · 두 사람 닉네임 */
   duo?: { me: number; names: string[] };
@@ -342,13 +344,10 @@ export class PlayScene extends Phaser.Scene {
   private onEvent(e: GameEvent, s: GameState, evs: readonly GameEvent[], i: number) {
     const h = this.hooks!;
     const p = 'p' in e ? s.players[e.p] : null;
+    // 손님 내 거품 · 점프는 예측에서 이미 냈다 (advance → localEvents)
+    if ((e.t === 'fire' || e.t === 'jump') && h.localEvents && e.p === h.duo?.me) return;
+    if (e.t === 'fire' || e.t === 'jump') { this.fireJump(e, p); return; }
     switch (e.t) {
-      case 'fire':
-        this.fireT[e.p] = 10;
-        if (p?.fireCross) h.sfx('bubbleFire', { rate: 1.6, volume: 0.7 });
-        else h.sfx('bubbleShoot', { rate: charRate(p?.character ?? 'rat') });
-        break;
-      case 'jump': h.sfx('jump', { volume: 0.6 }); break;
       case 'trap': h.sfx('bubbleTrap'); break;
       case 'pop': {
         h.sfx('bubblePop', { rate: 1 + Math.min(6, e.enemies) * 0.12 });
@@ -691,6 +690,15 @@ export class PlayScene extends Phaser.Scene {
     if (this.says.length) this.placeSays();
   }
 
+  /** 거품 쏘기 · 점프: 소리 + 쏘는 자세 */
+  private fireJump(e: GameEvent & { t: 'fire' | 'jump' }, p: Player | null) {
+    const h = this.hooks!;
+    if (e.t === 'jump') { h.sfx('jump', { volume: 0.6 }); return; }
+    this.fireT[e.p] = 10;
+    if (p?.fireCross) h.sfx('bubbleFire', { rate: 1.6, volume: 0.7 });
+    else h.sfx('bubbleShoot', { rate: charRate(p?.character ?? 'rat') });
+  }
+
   /** 시간만큼 판을 돌린다 (그리지 않는다). 판이 있으면 true */
   private advance(maxFrame: number): boolean {
     const run = this.run;
@@ -698,7 +706,11 @@ export class PlayScene extends Phaser.Scene {
     const delta = this.lastNow ? now - this.lastNow : 0;
     this.lastNow = now;
     if (!run || !this.hooks) return false;
-    if (this.hooks.frame?.(delta)) return true;
+    if (this.hooks.frame?.(delta)) {
+      const me = this.hooks.duo?.me ?? 0;
+      for (const e of this.hooks.localEvents?.() ?? []) if (e.t === 'fire' || e.t === 'jump') this.fireJump(e, run.s.players[me] ?? null);
+      return true;
+    }
     run.update(delta, () => this.hooks!.input(), maxFrame);
     return true;
   }
