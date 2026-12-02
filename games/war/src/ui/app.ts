@@ -1,0 +1,663 @@
+/**
+ * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(준비 중) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
+ * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(직접 · 자동) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
+ * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
+ */
+import {
+  BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, mixSeed, reachable, regionCount, total,
+  type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
+} from '../rules.ts';
+import { ApiError, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
+import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
+import { faceUrl, fullUrl, heroUrl, preload, bgUrl } from '../assets.ts';
+import { MapView } from './mapview.ts';
+import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
+import { ActionPlay } from './action.ts';
+
+export interface AppOpts {
+  api: WarApi;
+  info: WarInfo;
+  local: boolean;
+  /** 테스트 모드 연습 화면 ('battle' | 'fort' | 'train') */
+  tryScene: string | null;
+  trySeed: number | null;
+  loadSound: () => Promise<SoundModule>;
+  openRanking: () => Promise<boolean>;
+}
+
+type Screen = 'title' | 'side' | 'map' | 'battle' | 'action';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const DIFF_NAME: Record<Difficulty, string> = { easy: '쉬움', normal: '보통', hard: '어려움' };
+const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
+const SEASON = ['봄', '여름', '가을', '겨울'];
+const NAME: Record<string, string> = {
+  rat: '쥐', ox: '소', tiger: '호랑이', rabbit: '토끼', dragon: '용', snake: '뱀', horse: '말', sheep: '양', monkey: '원숭이', rooster: '닭', dog: '개', pig: '돼지', cat: '고양이',
+};
+const forceText = (f: { inf: number; cav: number; art: number }) => `🔫${f.inf} 🐎${f.cav} 💣${f.art}`;
+const turnText = (t: number) => `${Math.min(t, MAP.turns)}/${MAP.turns}턴 · ${Math.ceil(t / 4)}년 ${SEASON[(t - 1) % 4]}`;
+const store = {
+  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 저장 못 함 */ } },
+};
+
+interface Game {
+  g: Solo;
+  run: string;
+  general: string;
+  setup: SoloSetup;
+  logIdx: number;
+}
+
+export function startApp(opts: AppOpts) {
+  const { api } = opts;
+  let info = opts.info;
+  let screen: Screen = 'title';
+
+  // ---------- 소리 · 진동 ----------
+  let snd: SoundModule | null = null;
+  const sfx = (name: string, o?: { volume?: number; rate?: number; delay?: number }) => { try { snd?.play(name, o); } catch { /* 소리 없어도 계속 */ } };
+  let bgmScene = 'main';
+  const bgm = (scene: string) => { if (scene === bgmScene && snd) return; bgmScene = scene; try { snd?.playBgm('war', scene); } catch { /* 배경음 없어도 계속 */ } };
+  opts.loadSound().then(m => { snd = m; try { m.playBgm('war', bgmScene); } catch { /* 그대로 */ } }).catch(() => {});
+  const openSound = (onClose?: () => void) => { try { snd ? snd.openSoundSettings(onClose) : onClose?.(); } catch { onClose?.(); } };
+  const vibe = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* 막힌 기기 */ } };
+
+  // ---------- 공통 ----------
+  let toastH = 0;
+  function toast(msg: string, ms = 2400) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastH);
+    toastH = window.setTimeout(() => t.classList.remove('on'), ms);
+  }
+  function openPop(html: string, cls = ''): HTMLElement {
+    const pop = $('pop');
+    pop.className = `panel pop ${cls}`;
+    pop.innerHTML = html;
+    $('overlay').classList.remove('hidden');
+    return pop;
+  }
+  const closePop = () => $('overlay').classList.add('hidden');
+  const popOpen = () => !$('overlay').classList.contains('hidden');
+  $('overlay').addEventListener('click', e => {
+    if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
+  });
+  const onBtn = (pop: HTMLElement, id: string, fn: () => void) => pop.querySelector(`#${id}`)?.addEventListener('click', () => { sfx('click'); fn(); });
+
+  function show(s: Screen) {
+    screen = s;
+    for (const id of ['title', 'side', 'map', 'battle', 'action'] as const) $(id).classList.toggle('hidden', id !== s);
+    document.body.classList.toggle('in-game', s !== 'title' && s !== 'side');
+    bgm(s === 'battle' || s === 'action' ? 'boss' : 'main');
+  }
+  const starHtml = (have: Difficulty[], fresh: Difficulty | null = null) =>
+    DIFFS.map(d => `<i class="st${have.includes(d) ? ' on' : ''}${d === fresh ? ' new' : ''}" title="${DIFF_NAME[d]}">★</i>`).join('');
+
+  // ---------- 고양이 ----------
+  let catOwned = false;
+  let catProg: { have: number; need: number } | null = null;
+  const refreshCat = async () => {
+    const [o, p] = await Promise.all([api.ownedCat().catch(() => null), api.catProgress().catch(() => null)]);
+    if (o != null) catOwned = o;
+    catProg = p;
+  };
+  void refreshCat().then(() => { if (screen === 'side') renderSide(); });
+
+  // ---------- 처음 ----------
+  function renderTitle() {
+    $('tCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;
+    $('tStars').innerHTML = `<span class="stars" style="font-size:16px;letter-spacing:1px">${starHtml(info.stars)}</span>`;
+    $('tBlue').setAttribute('src', fullUrl('tiger'));
+    $('tRed').setAttribute('src', fullUrl('horse'));
+    const sv = info.saved;
+    $('resumeBtn').classList.toggle('hidden', !sv);
+    if (sv) $('resumeNote').textContent = `${SIDE_NAME[sv.side]} · ${DIFF_NAME[sv.difficulty]}`;
+    const pend = api.pendingCount();
+    $('pendingNote').textContent = pend ? `아직 못 보낸 기록 ${pend}개 — 다음에 다시 보낼게요` : '';
+    $('pendingNote').classList.toggle('hidden', !pend);
+  }
+  $('soloBtn').addEventListener('click', () => { sfx('click'); openSide(); });
+  $('resumeBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void resume(); });
+  $('pvpBtn').addEventListener('click', () => { sfx('click'); toast('1:1 대전은 준비 중이에요 — 곧 열려요!'); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('helpBtn').addEventListener('click', () => { sfx('click'); openHelp(); });
+  $('tSound').addEventListener('click', () => openSound());
+
+  async function openRank() {
+    if (await opts.openRanking()) return;
+    const pop = openPop(`<h2>🏆 내 기록</h2>
+      <p>별 <span class="stars">${starHtml(info.stars)}</span></p>
+      <p>혼자 하기 승리 ${info.soloWins}번 · 어려움 최단 ${info.hardBest ? `${info.hardBest}턴` : '—'}</p>
+      <p class="hint">랭킹은 로그인하면 볼 수 있어요 (1:1 대전 승수 · 어려움 최단 턴)</p>
+      <div class="popbtns"><button class="btn" id="popClose">닫기</button></div>`, 'dismiss');
+    onBtn(pop, 'popClose', closePop);
+  }
+  function openHelp() {
+    const pop = openPop(`<h2>📖 하는 법</h2>
+      <ol class="howto">
+        <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
+        <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
+        <li>철도역 🚉 을 가지면 2턴마다 돈 💰 이 오고, 돈 ${MAP.unitCost}이면 수도에 새 부대가 생겨요. 적 열차 길에 내 부대가 있으면 <b>열차 습격</b>.</li>
+        <li><b>전투</b>: 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
+        <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역이 많은 쪽이 이겨요.</li>
+      </ol>
+      <div class="popbtns"><button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
+    onBtn(pop, 'popClose', closePop);
+  }
+
+  // ---------- 진영 고르기 ----------
+  let pickSide: Side = (Number(store.get('siawar:side')) === 1 ? 1 : 0) as Side;
+  let pickDiff: Difficulty = (DIFFS.includes(store.get('siawar:diff') as Difficulty) ? store.get('siawar:diff') : 'normal') as Difficulty;
+  let pickGen = info.general;
+  const genOk = (id: string) => (id === 'cat' ? catOwned : (SIDE_ZODIAC[pickSide] as readonly string[]).includes(id));
+  function openSide() {
+    show('side');
+    renderSide();
+    void refreshCat().then(() => { if (screen === 'side') renderSide(); });
+  }
+  $('sideBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
+  for (const s of [0, 1] as Side[]) {
+    $(`faces${s}`).innerHTML = SIDE_ZODIAC[s].map(id => `<img src="${faceUrl(id)}" alt="" />`).join('');
+    $(`side${s}`).addEventListener('click', () => { sfx('click'); pickSide = s; renderSide(); });
+  }
+  function renderSide() {
+    $('sCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;
+    for (const s of [0, 1]) $(`side${s}`).classList.toggle('sel', s === pickSide);
+    if (pickGen !== 'cat' && !genOk(pickGen)) pickGen = SIDE_ZODIAC[pickSide][0];
+    if (pickGen === 'cat' && !catOwned) pickGen = SIDE_ZODIAC[pickSide][0];
+    const diffs = $('diffs');
+    diffs.innerHTML = DIFFS.map(d => `<button type="button" data-d="${d}" class="${d === pickDiff ? 'sel' : ''}">${DIFF_NAME[d]}<small>${info.stars.includes(d) ? '★ 이김' : '☆'}</small></button>`).join('');
+    diffs.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.addEventListener('click', () => { sfx('click'); pickDiff = b.dataset.d as Difficulty; renderSide(); }));
+    const gens = $('gens');
+    gens.innerHTML = [...SIDE_ZODIAC[pickSide], 'cat']
+      .map(id => `<button type="button" class="gen${id === pickGen ? ' sel' : ''}${genOk(id) ? '' : ' locked'}" data-g="${id}" aria-label="${NAME[id]}"><img src="${faceUrl(id)}" alt="" />${genOk(id) ? '' : '<i class="lock">🔒</i>'}</button>`)
+      .join('');
+    gens.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.addEventListener('click', () => {
+      sfx('click');
+      const id = b.dataset.g!;
+      if (id === 'cat' && !catOwned) { focusCat = true; renderSide(); return; }
+      focusCat = false;
+      pickGen = id;
+      renderSide();
+    }));
+    const gi = $('genInfo');
+    if (focusCat && !catOwned) {
+      const p = catProg;
+      const can = !p || p.have >= p.need;
+      gi.innerHTML = `🐱 고양이 장군 — 시아코인 100개 ${p ? `(조건: 혼자 하기 + 1:1 대전 ${p.need}승, 지금 ${p.have}승)` : ''}<br/>
+        <button class="btn small" id="buyCat" type="button" ${can ? '' : 'disabled'}>🪙 100개로 열기</button>`;
+      gi.querySelector('#buyCat')?.addEventListener('click', () => void buyCat());
+    } else gi.textContent = `장군: ${NAME[pickGen] ?? pickGen} · ${SIDE_NAME[pickSide]} ${DIFF_NAME[pickDiff]}${info.saved ? ' (저장한 판은 새 판으로 바뀌어요)' : ''}`;
+  }
+  let focusCat = false;
+  async function buyCat() {
+    let r: BuyCharacterResult;
+    try { r = await api.buyCat(); } catch { toast('연결을 확인해 주세요'); return; }
+    if (r.ok) {
+      catOwned = true;
+      if (r.siaCoins != null) info.siaCoins = r.siaCoins;
+      pickGen = 'cat';
+      focusCat = false;
+      sfx('coin');
+      toast('🐱 고양이 장군이 왔어요!');
+    } else toast(r.reason === 'coin' ? '시아코인이 모자라요' : r.reason === 'condition' ? `${r.need ?? 3}번 이기면 살 수 있어요` : r.reason === 'owned' ? '이미 있어요' : '살 수 없어요');
+    renderSide();
+  }
+  let starting = false;
+  $('goBtn').addEventListener('click', () => {
+    if (starting) return;
+    sfx('click');
+    enterLandscape();
+    starting = true;
+    store.set('siawar:side', String(pickSide));
+    store.set('siawar:diff', pickDiff);
+    api.start(pickDiff, pickSide, pickGen)
+      .then(st => {
+        info.saved = null;
+        info.general = pickGen;
+        newGame({ seed: st.seed, difficulty: pickDiff, side: pickSide }, st.run, pickGen, []);
+      })
+      .catch(e => toast(e instanceof ApiError ? (e.message === 'locked character' ? '아직 열지 않은 장군이에요' : e.message === 'wrong side' ? '그 진영의 장군이 아니에요' : '시작할 수 없어요') : '연결을 확인해 주세요'))
+      .finally(() => { starting = false; });
+  });
+
+  // ---------- 판 ----------
+  let game: Game | null = null;
+  let mapView: MapView | null = null;
+  let battle: BattlePlay | null = null;
+  let action: ActionPlay | null = null;
+  let busy = false;
+
+  function newGame(setup: SoloSetup, run: string, general: string, acts: SoloAct[]): boolean {
+    let g: Solo;
+    try {
+      g = new Solo(setup);
+      for (const a of acts) g.act(a);
+    } catch {
+      return false;
+    }
+    game = { g, run, general, setup, logIdx: g.s.log.length };
+    const me = setup.side;
+    preload([heroUrl(general), ...SIDE_ZODIAC[1 - me].map(heroUrl), ...SIDE_ZODIAC[me].map(heroUrl), heroUrl('dog'), bgUrl('field'), bgUrl('sky')]);
+    mapView?.dispose();
+    mapView = new MapView(g.s, me, general, {
+      onSelect: renderPanel,
+      move: (army, to) => doAct(['m', army, to]),
+      hint: msg => toast(msg, 1800),
+      sfx: n => sfx(n),
+    });
+    $('mBlue').classList.toggle('me', me === 0);
+    $('mRed').classList.toggle('me', me === 1);
+    $('mFeed').textContent = '';
+    show('map');
+    mapBanner(`${SIDE_NAME[me]} 출전! ${DIFF_NAME[setup.difficulty]}`);
+    sfx('turn');
+    setTimeout(proceed, 900);
+    renderMapHud();
+    return true;
+  }
+
+  let resuming = false;
+  async function resume() {
+    if (resuming) return;
+    resuming = true;
+    // 서버에 맡긴 가장 최근 기록 (war_load). 못 읽으면 처음 받은 것으로
+    const got = await api.load().catch(() => undefined);
+    const sv = got === undefined ? info.saved : got;
+    resuming = false;
+    if (!sv) { info.saved = null; renderTitle(); toast('이어 할 판이 없어요'); return; }
+    if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side }, sv.run, sv.general, sv.acts)) {
+      toast('저장한 판을 이어 하지 못했어요 — 새로 시작해 주세요');
+      info.saved = null;
+      renderTitle();
+    }
+  }
+
+  let bannerH = 0;
+  function mapBanner(t: string, ms = 1300) {
+    const el = $('mBanner');
+    el.textContent = t;
+    el.className = 'banner on small';
+    clearTimeout(bannerH);
+    bannerH = window.setTimeout(() => (el.className = 'banner'), ms);
+  }
+
+  function renderMapHud() {
+    if (!game) return;
+    const s = game.g.s;
+    $('mTurn').textContent = turnText(s.turn);
+    $('mBlue').textContent = `청군 💰${s.money[0]} · 🚩${regionCount(s, 0)}`;
+    $('mRed').textContent = `홍군 💰${s.money[1]} · 🚩${regionCount(s, 1)}`;
+    const myOrders = s.pending.k === 'orders' && s.pending.side === game.setup.side;
+    const end = $<HTMLButtonElement>('endBtn');
+    end.disabled = !myOrders || busy;
+    const left = s.armies.filter(a => a.side === game!.setup.side && !a.moved).length;
+    end.classList.toggle('glow', myOrders && left === 0);
+    $('mHint').textContent = myOrders && !mapView?.sel ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : '';
+  }
+
+  function renderPanel(a: Army | null) {
+    const p = $('mPanel');
+    if (!a || !game) { p.classList.add('hidden'); renderMapHud(); return; }
+    p.classList.remove('hidden');
+    p.classList.toggle('s1', a.side === 1);
+    $<HTMLImageElement>('mPanelImg').src = faceUrl(game.general);
+    $('mPanelName').textContent = `${REGIONS[a.region].name} 부대${a.moved ? ' 💤' : ''}`;
+    $('mPanelForce').textContent = forceText(a);
+    const others = game.g.s.armies.filter(x => x.side === a.side && x.region === a.region && x.id !== a.id);
+    $('mMerge').classList.toggle('hidden', !others.length);
+    $('mSplit').classList.toggle('hidden', total(a) < 2);
+    $('mHint').textContent = '';
+  }
+  $('mClose').addEventListener('click', () => { sfx('click'); mapView?.select(null); });
+  $('mMerge').addEventListener('click', () => {
+    if (!game || mapView?.sel == null) return;
+    const a = game.g.s.armies.find(x => x.id === mapView!.sel)!;
+    const b = game.g.s.armies.find(x => x.side === a.side && x.region === a.region && x.id !== a.id);
+    if (b) { sfx('coin'); doAct(['g', a.id, b.id]); }
+  });
+  $('mSplit').addEventListener('click', () => { sfx('click'); if (game && mapView?.sel != null) openSplit(mapView.sel); });
+  $('endBtn').addEventListener('click', () => {
+    if (!game || busy) return;
+    sfx('click');
+    mapView?.select(null);
+    doAct(['e']);
+  });
+  $('mMenu').addEventListener('click', () => { sfx('click'); openMapMenu(); });
+
+  function openSplit(id: number) {
+    const a = game!.g.s.armies.find(x => x.id === id);
+    if (!a) return;
+    const f = { inf: Math.floor(a.inf / 2), cav: Math.floor(a.cav / 2), art: Math.floor(a.art / 2) };
+    if (total(f) === 0) f.inf = Math.min(1, a.inf) || 0;
+    const pop = openPop(`<h2>부대 나누기</h2><p class="hint">떼어 낼 병력을 정하세요 (새 부대는 같은 지역에)</p><div class="split" id="spl"></div>
+      <div class="popbtns"><button class="btn" id="spNo">그만두기</button><button class="btn primary" id="spOk">나누기</button></div>`, 'dismiss');
+    const rows: [keyof typeof f, string][] = [['inf', '🔫 보병'], ['cav', '🐎 기병'], ['art', '💣 포병']];
+    const draw = () => {
+      pop.querySelector('#spl')!.innerHTML = rows
+        .map(([k, n]) => `<div class="srow"><span>${n}</span><button type="button" data-k="${k}" data-d="-1">−</button><b>${f[k]} / ${a[k]}</b><button type="button" data-k="${k}" data-d="1">+</button></div>`)
+        .join('');
+      pop.querySelectorAll<HTMLButtonElement>('#spl button').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.k as keyof typeof f;
+        f[k] = Math.max(0, Math.min(a[k], f[k] + Number(b.dataset.d)));
+        sfx('tick');
+        draw();
+      }));
+      const ok = total(f) > 0 && total(f) < total(a);
+      (pop.querySelector('#spOk') as HTMLButtonElement).disabled = !ok;
+    };
+    draw();
+    onBtn(pop, 'spNo', closePop);
+    onBtn(pop, 'spOk', () => {
+      if (game!.g.s.armies.filter(x => x.side === a.side).length >= MAP.maxArmies) { toast(`부대는 ${MAP.maxArmies}개까지예요`); return; }
+      closePop();
+      doAct(['s', a.id, f.inf, f.cav, f.art]);
+    });
+  }
+
+  function openMapMenu() {
+    const pop = openPop(`<h2>메뉴</h2>
+      <div class="popbtns" style="flex-direction:column">
+        <button class="btn primary" id="mmBack">계속하기</button>
+        <button class="btn" id="mmSound">⚙️ 소리 설정</button>
+        <button class="btn" id="mmHelp">📖 하는 법</button>
+        <button class="btn" id="mmSave">💾 저장하고 나가기</button>
+        <button class="btn" id="mmResign">🏳️ 항복</button>
+      </div>`, 'dismiss');
+    onBtn(pop, 'mmBack', closePop);
+    onBtn(pop, 'mmSound', () => { closePop(); openSound(); });
+    onBtn(pop, 'mmHelp', openHelp);
+    onBtn(pop, 'mmSave', () => void saveAndExit());
+    onBtn(pop, 'mmResign', () => {
+      const p2 = openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (시아코인 1개는 받아요).</p>
+        <div class="popbtns"><button class="btn" id="rsNo">아니요</button><button class="btn primary" id="rsYes">항복</button></div>`, 'dismiss');
+      onBtn(p2, 'rsNo', closePop);
+      onBtn(p2, 'rsYes', () => { closePop(); doAct(['q']); });
+    });
+  }
+
+  async function saveAndExit() {
+    if (!game) return;
+    closePop();
+    const gm = game;
+    const ok = await api.save(gm.run, gm.g.acts);
+    toast(ok ? '저장했어요 — 처음 화면에서 이어할 수 있어요' : '저장하지 못했어요 (마지막으로 저장한 턴부터 이어져요)');
+    info.saved = { run: gm.run, difficulty: gm.setup.difficulty, side: gm.setup.side, general: gm.general, seed: gm.setup.seed, acts: [...gm.g.acts], savedAt: null };
+    leaveGame();
+  }
+
+  function leaveGame() {
+    mapView?.dispose();
+    mapView = null;
+    battle?.dispose();
+    battle = null;
+    action?.dispose();
+    action = null;
+    game = null;
+    show('title');
+    renderTitle();
+  }
+
+  /** 사람의 결정 하나 → 규칙에 넣고 다음으로 */
+  function doAct(a: SoloAct) {
+    if (!game) return;
+    const g = game.g;
+    try {
+      g.act(a);
+    } catch {
+      toast('그렇게 할 수 없어요');
+      return;
+    }
+    if (a[0] === 'e') void api.save(game.run, g.acts);
+    if (a[0] === 'm') sfx('step');
+    proceed();
+  }
+
+  const sideName = (s: Side) => SIDE_NAME[s];
+  function feedLine(e: MapEvent): [string, number] | null {
+    const rn = (r: number) => REGIONS[r].name;
+    switch (e.k) {
+      case 'ship': return [`⛵ ${sideName(e.side)} 배 지원군 보병 ${e.inf} (${rn(e.region)})`, e.side];
+      case 'supply': return [`🚂 ${sideName(e.side)} 보급 열차 💰+${e.amount}`, e.side];
+      case 'raided': return [e.ok ? `💥 ${sideName(e.side)}이 열차를 털었어요 💰+${e.amount}` : `🚂 ${sideName(e.side)}의 열차 습격 실패`, e.side];
+      case 'buy': return [`🎖️ ${sideName(e.side)} 새 부대 (${rn(e.region)})`, e.side];
+      case 'capture': return [`🚩 ${sideName(e.side)} ${rn(e.region)} 차지`, e.side];
+      case 'battle': return [`⚔️ ${rn(e.region)} 전투 — ${sideName(e.side)} 공격 ${e.won ? '성공' : '실패'}`, e.side];
+      case 'fort': return [`🏰 ${rn(e.region)} 요새 ${e.ok ? '함락' : '공격 실패'} (${sideName(e.side)})`, e.side];
+      default: return null;
+    }
+  }
+  function drainFeed(): { enemyMoved: boolean; myTurn: number | null } {
+    const gm = game!;
+    const log = gm.g.s.log;
+    const feed = $('mFeed');
+    let enemyMoved = false;
+    let myTurn: number | null = null;
+    for (; gm.logIdx < log.length; gm.logIdx++) {
+      const e = log[gm.logIdx];
+      if (e.k === 'turn') {
+        if (e.side === gm.setup.side) myTurn = e.turn;
+        else enemyMoved = true;
+      }
+      if (e.k === 'move' && e.side !== gm.setup.side) enemyMoved = true;
+      if (e.k === 'capture' && e.side === gm.setup.side) sfx('goal', { volume: 0.6 });
+      const line = feedLine(e);
+      if (!line) continue;
+      const div = document.createElement('div');
+      div.className = `s${line[1]}`;
+      div.textContent = line[0];
+      feed.append(div);
+      while (feed.children.length > 4) feed.firstElementChild!.remove();
+      setTimeout(() => div.remove(), 6000);
+    }
+    return { enemyMoved, myTurn };
+  }
+
+  /** 지금 기다리는 결정에 맞는 화면 · 팝업 */
+  function proceed() {
+    if (!game) return;
+    const gm = game;
+    const g = gm.g;
+    if (screen === 'battle' || screen === 'action') show('map');
+    mapView?.setState(g.s);
+    const { enemyMoved, myTurn } = drainFeed();
+    renderMapHud();
+    if (enemyMoved && screen === 'map') {
+      // AI 차례가 지나갔다: 부대가 움직이는 걸 잠깐 보여 준다
+      busy = true;
+      if (mapView) mapView.locked = true;
+      mapBanner(`${SIDE_NAME[g.enemy]} 차례…`, 900);
+      sfx('turn', { volume: 0.5 });
+      renderMapHud();
+      setTimeout(() => {
+        if (game !== gm) return;
+        busy = false;
+        if (mapView) mapView.locked = false;
+        next(myTurn);
+      }, 1100);
+      return;
+    }
+    next(myTurn);
+  }
+
+  function next(myTurn: number | null) {
+    if (!game) return;
+    const gm = game;
+    const g = gm.g;
+    renderMapHud();
+    if (g.over) { void finishGame(); return; }
+    const w = g.waiting;
+    if (!w) return;
+    if (screen !== 'map') show('map');
+    if (w.k === 'orders') {
+      if (myTurn !== null) { mapBanner(`내 차례 · ${turnText(myTurn)}`); sfx('turn'); }
+      return;
+    }
+    if (w.k === 'battle') return askBattle();
+    if (w.k === 'fort') {
+      const pop = openPop(`<h2>🏰 요새 공격!</h2><p><b>${REGIONS[w.region].name}</b> 요새에 들어가요.${REGIONS[w.region].capital !== undefined ? ' <b>적 수도</b>라서 어려워요!' : ''}</p>
+        <p class="hint">병사 한 명으로 ${45}초 안에 깃발까지 달려요. 실패하면 보병 ${MAP.fortFailInf}명을 잃고 돌아와요.</p>
+        <p class="hint">점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리쳐요!</p>
+        <div class="popbtns"><button class="btn primary" id="goFort">공격 시작!</button></div>`);
+      onBtn(pop, 'goFort', () => { closePop(); startAction(); });
+      return;
+    }
+    if (w.k === 'raid') {
+      const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b>을 지나가요.</p>
+        <p class="hint">습격하면 객차 지붕을 넘어 기관차까지 가야 해요 (40초). 실패해도 잃는 건 없어요.</p>
+        <div class="popbtns"><button class="btn" id="rdNo">보내 주기</button><button class="btn primary" id="rdGo">습격!</button></div>`);
+      onBtn(pop, 'rdNo', () => { closePop(); doAct(['r', 0]); });
+      onBtn(pop, 'rdGo', () => { closePop(); doAct(['r', 1]); });
+      return;
+    }
+    if (w.k === 'train') startAction();
+  }
+
+  function askBattle() {
+    const gm = game!;
+    const g = gm.g;
+    const p = g.s.pending;
+    if (p.k !== 'battle') return;
+    const cfg = g.battleConfig();
+    const me = gm.setup.side;
+    const attack = p.side === me;
+    const r = REGIONS[p.region];
+    const pop = openPop(`<h2>⚔️ ${attack ? '공격!' : '적이 쳐들어왔어요!'} <small>${esc(r.name)}</small></h2>
+      <div class="vsline"><div class="fc s${me}"><b>${SIDE_NAME[me]} (나)</b>${forceText(cfg.forces[0])}</div><em>⚔️</em><div class="fc s${1 - me}"><b>${SIDE_NAME[g.enemy]}</b>${forceText(cfg.forces[1])}</div></div>
+      <p class="hint">${TERRAIN_TIP[p.terrain as Terrain]}${!attack && r.fort ? ' · 요새에서 지키면 자동 전투가 유리해요' : ''}</p>
+      <div class="popbtns"><button class="btn" id="btAuto">🎲 자동 전투</button><button class="btn primary" id="btGo">⚔️ 직접 싸우기</button></div>`);
+    sfx('survBossWarn', { volume: 0.6 });
+    onBtn(pop, 'btAuto', () => {
+      closePop();
+      const before = g.s.armies.filter(a => a.side === me).reduce((n, a) => n + total(a), 0);
+      doActQuiet(['b', 0]);
+      const last = [...g.s.log].reverse().find(e => e.k === 'battle') as Extract<MapEvent, { k: 'battle' }> | undefined;
+      const won = last ? last.won === attack : false;
+      const after = g.s.armies.filter(a => a.side === me).reduce((n, a) => n + total(a), 0);
+      sfx(won ? 'win' : 'lose');
+      const p2 = openPop(`<h2>${won ? '🎉 이겼어요!' : '😢 졌어요…'}</h2><p>자동 전투 · ${TERRAIN_NAME[p.terrain]} — 내 병력 ${before} → ${after}</p>
+        <div class="popbtns"><button class="btn primary" id="okAuto">확인</button></div>`);
+      onBtn(p2, 'okAuto', () => { closePop(); proceed(); });
+    });
+    onBtn(pop, 'btGo', () => { closePop(); enterLandscape(); startBattle(cfg, g.battleAi(), me, gm.general, (_won, log) => doAct(['b', 1, log])); });
+  }
+  /** 결과 팝업을 먼저 보여 줄 때: 규칙에만 넣는다 (proceed 는 확인 뒤) */
+  function doActQuiet(a: SoloAct) {
+    try { game!.g.act(a); } catch { toast('그렇게 할 수 없어요'); }
+  }
+
+  function startBattle(cfg: BattleConfig, ai: BattleAi, me: Side, general: string, done: (won: boolean, log: string) => void) {
+    show('battle');
+    document.documentElement.style.setProperty('--me-color', me === 0 ? 'var(--team-a)' : 'var(--team-b)');
+    document.documentElement.style.setProperty('--foe-color', me === 0 ? 'var(--team-b)' : 'var(--team-a)');
+    battle = new BattlePlay(cfg, ai, me, general, {
+      sfx, vibe,
+      askRetreat: () => new Promise<boolean>(res => {
+        const pop = openPop(`<h2>🏳️ 후퇴할까요?</h2><p>이 전투는 지고, 남은 병력은 살아서 물러나요.</p>
+          <div class="popbtns"><button class="btn" id="rtNo">계속 싸우기</button><button class="btn primary" id="rtYes">후퇴</button></div>`);
+        onBtn(pop, 'rtNo', () => { closePop(); res(false); });
+        onBtn(pop, 'rtYes', () => { closePop(); res(true); });
+      }),
+      onPause: () => {
+        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button></div>`);
+        onBtn(pop, 'psGo', () => { closePop(); battle?.resume(); });
+        onBtn(pop, 'psSnd', () => { closePop(); openSound(() => battle?.resume()); });
+      },
+      onEnd: (r, log) => {
+        battle = null;
+        done(r.winner === 0, log);
+      },
+    });
+  }
+
+  function startAction() {
+    const gm = game!;
+    const g = gm.g;
+    const cfg = g.actionConfig();
+    const kind = cfg.kind;
+    runAction(cfg, gm.setup.side, gm.general, (_win, log) => doAct([kind === 'fort' ? 'f' : 't', log]));
+  }
+
+  function runAction(cfg: ReturnType<Solo['actionConfig']>, me: Side, general: string, done: (win: boolean, log: string) => void) {
+    show('action');
+    action = new ActionPlay(cfg, me, general, {
+      sfx, vibe,
+      onPause: () => {
+        const pop = openPop(`<h2>⏸ 멈춤</h2><div class="popbtns" style="flex-direction:column"><button class="btn primary" id="psGo">계속하기</button><button class="btn" id="psSnd">⚙️ 소리 설정</button><button class="btn" id="psQuit">포기하기 (실패)</button></div>`);
+        onBtn(pop, 'psGo', () => { closePop(); action?.resume(); });
+        onBtn(pop, 'psSnd', () => { closePop(); openSound(() => action?.resume()); });
+        onBtn(pop, 'psQuit', () => { closePop(); action?.giveUp(); });
+      },
+      onEnd: (win, log) => {
+        action = null;
+        done(win, log);
+      },
+    });
+  }
+
+  // ---------- 끝 ----------
+  async function finishGame() {
+    if (!game) return;
+    const gm = game;
+    const r = gm.g.result()!;
+    mapView && (mapView.locked = true);
+    const won = r.playerWon;
+    const draw = r.winner === -1;
+    sfx(won ? 'win' : 'lose');
+    try { snd?.playBgm('common', won ? 'win' : 'lose'); } catch { /* 그대로 */ }
+    openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div><p>기록을 보내는 중…</p></div>`);
+    let res: FinishResult | null = null;
+    try { res = await api.finish(gm.run, gm.g.acts); } catch { res = null; }
+    if (game !== gm) return;
+    const why = r.why === 'capital' ? (won ? '적 수도를 차지했어요!' : '수도를 빼앗겼어요') : r.why === 'wipe' ? (won ? '적 부대를 모두 물리쳤어요!' : '내 부대가 모두 사라졌어요')
+      : r.why === 'resign' ? '항복했어요' : `${MAP.turns}턴이 끝나 지역 수로 정했어요 (청 ${r.regions[0]} : 홍 ${r.regions[1]})`;
+    let extra = '';
+    if (res && res.verified) {
+      info.stars = res.stars;
+      info.soloWins = res.soloWins;
+      info.hardBest = res.hardBest;
+      info.siaCoins = res.siaCoins;
+      extra = `<div class="stars">${starHtml(res.stars, res.newStar ? res.difficulty : null)}</div>
+        ${res.newStar ? `<p>⭐ ${DIFF_NAME[res.difficulty]} 첫 승리!</p>` : ''}
+        ${res.newRecord ? `<p>🏅 어려움 최단 기록 ${res.turns}턴!</p>` : ''}
+        ${res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}`;
+    } else if (res && !res.verified) {
+      extra = `<p class="hint">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</p>`;
+    } else {
+      extra = '<p class="hint">기록을 보내지 못했어요 — 다음에 다시 보낼게요</p>';
+    }
+    info.saved = null;
+    const pop = openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div>
+      <p>${why}</p><p class="hint">${SIDE_NAME[r.side]} · ${DIFF_NAME[r.difficulty]} · ${r.turns}턴 · 직접 싸운 전투 ${r.played} · 자동 ${r.auto}</p>${extra}</div>
+      <div class="popbtns"><button class="btn" id="rsHome">처음으로</button><button class="btn primary" id="rsAgain">다시 하기</button></div>`);
+    onBtn(pop, 'rsHome', () => { closePop(); leaveGame(); });
+    onBtn(pop, 'rsAgain', () => { closePop(); leaveGame(); openSide(); });
+  }
+
+  // ---------- 테스트 모드 연습 ----------
+  function practice(kind: string) {
+    const seed = opts.trySeed ?? 7;
+    const params = new URLSearchParams(location.search);
+    const back = () => { show('title'); renderTitle(); };
+    if (kind === 'battle') {
+      const terrain = (['field', 'forest', 'mountain', 'river'].includes(params.get('terrain') ?? '') ? params.get('terrain') : 'field') as Terrain;
+      const base = MAP.baseForce;
+      const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1 };
+      startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), 0, 'rat', won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
+    } else if (kind === 'fort' || kind === 'train') {
+      runAction({ kind, seed, difficulty: 'normal' }, 0, 'rat', win => { toast(win ? '성공!' : '실패'); back(); });
+    } else if (kind === 'map') {
+      newGame({ seed, difficulty: 'normal', side: 0 }, 'local-try', 'rat', []);
+    }
+  }
+
+  // 테스트 모드: 자동 점검 스크립트가 판 상태를 읽을 수 있게 (로그인 판에는 없음)
+  if (opts.local) (window as unknown as Record<string, unknown>).__war = { game: () => game, map: () => mapView, reach: (id: number) => { const a = game?.g.s.armies.find(x => x.id === id); return a && game ? reachable(game.g.s, a).map(x => x[0]) : []; } };
+  renderTitle();
+  show('title');
+  if (opts.tryScene) practice(opts.tryScene);
+  // 다른 탭에서 돌아왔을 때: 팝업 없으면 지도 갱신
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'map' && !popOpen()) renderMapHud(); });
+}

@@ -15,12 +15,122 @@
     <meta name="description" content="십이지 청군과 홍군이 지도와 전장에서 겨루는 가로 화면 전략 액션 게임" />
     <title>시아대전</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
   </head>
-  <body style="font-family: system-ui, sans-serif; padding: 24px">
-    <a href="../../index.html">← SIA WORLD</a>
-    <h1>시아대전</h1>
-    <p>준비 중이에요.</p>
-    <p id="out"></p>
+  <body>
+    <div id="boot" class="boot">불러오는 중…</div>
+    <div id="main" class="hidden">
+      <section id="title" class="screen">
+        <div class="topbar">
+          <a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span>
+          <span class="pill" id="tStars" title="이긴 난이도"></span><span class="pill" id="tCoins" title="시아코인"></span>
+          <button class="iconbtn" id="tSound" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
+        </div>
+        <div class="titlewrap">
+          <div class="vs"><img id="tBlue" alt="" /><span class="vsmark">VS</span><img id="tRed" alt="" /></div>
+          <div class="titlecol">
+            <div class="logo">시아대전</div>
+            <div class="sub">청군과 홍군, 십이지 대륙을 차지하라!</div>
+            <div class="menu">
+              <button class="btn primary big" id="soloBtn" type="button">⚔️ 혼자 하기</button>
+              <button class="btn wide hidden" id="resumeBtn" type="button"><span>📜 이어하기</span><small id="resumeNote"></small></button>
+              <button class="btn wide locked" id="pvpBtn" type="button"><span>🤝 1:1 대전</span><small>준비 중</small></button>
+              <div class="row">
+                <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
+                <button class="btn" id="helpBtn" type="button">📖 하는 법</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pendnote hidden" id="pendingNote"></div>
+      </section>
+
+      <section id="side" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="sideBack" type="button">← 돌아가기</button>
+          <h1 class="title">진영 고르기</h1><span class="spacer"></span><span class="pill" id="sCoins"></span>
+        </div>
+        <div class="sidewrap">
+          <div class="sides">
+            <button class="sidecard s0" id="side0" type="button" data-side="0"><b>청군</b><small>동쪽 · 쥐 소 호랑이 토끼 용 뱀</small><span class="faces" id="faces0"></span></button>
+            <button class="sidecard s1" id="side1" type="button" data-side="1"><b>홍군</b><small>서쪽 · 말 양 원숭이 닭 개 돼지</small><span class="faces" id="faces1"></span></button>
+          </div>
+          <div class="panel opts">
+            <div class="optrow"><span class="lab">난이도</span><div class="seg" id="diffs"></div></div>
+            <div class="optrow"><span class="lab">장군</span><div class="gens" id="gens"></div></div>
+            <div class="geninfo" id="genInfo"></div>
+            <button class="btn primary big" id="goBtn" type="button">출전! ▶</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="map" class="hidden">
+        <canvas id="mapCv" aria-label="시아대전 지도 — 내 부대를 누르고 갈 지역을 누르세요"></canvas>
+        <div class="mapbar">
+          <button class="iconbtn" id="mMenu" type="button" aria-label="메뉴">☰</button>
+          <span class="pill turnpill" id="mTurn"></span>
+          <span class="pill sidepill s0" id="mBlue"></span>
+          <span class="pill sidepill s1" id="mRed"></span>
+          <span class="spacer"></span>
+          <button class="btn primary endbtn" id="endBtn" type="button">턴 끝 ▶</button>
+        </div>
+        <div class="feed" id="mFeed" aria-live="polite"></div>
+        <div class="armypanel panel hidden" id="mPanel">
+          <img id="mPanelImg" alt="" />
+          <div class="ainfo"><b id="mPanelName"></b><span id="mPanelForce"></span></div>
+          <button class="btn small" id="mMerge" type="button">합치기</button>
+          <button class="btn small" id="mSplit" type="button">나누기</button>
+          <button class="iconbtn small" id="mClose" type="button" aria-label="고르기 풀기">✕</button>
+        </div>
+        <div class="maphint" id="mHint"></div>
+        <div class="banner" id="mBanner"></div>
+      </section>
+
+      <section id="battle" class="hidden">
+        <canvas id="btlCv" aria-label="시아대전 전투 — 1 2 3 병종, → 전진 · 돌진 · 발사, ← 뒤로, ↑ ↓ 포 각도, R 후퇴"></canvas>
+        <div class="bhud">
+          <div class="force s-me" id="bMe"></div>
+          <div class="bmid"><span id="bTerrain"></span><b id="bTime">2:30</b></div>
+          <div class="force s-foe" id="bFoe"></div>
+          <button class="iconbtn" id="bPause" type="button" aria-label="멈춤">⏸</button>
+        </div>
+        <button class="btn retreat" id="bRetreat" type="button">🏳️ 후퇴</button>
+        <div class="units">
+          <button class="ubtn" id="bInf" type="button">🔫<span>보병</span><b id="bInfN">0</b></button>
+          <button class="ubtn" id="bCav" type="button">🐎<span>기병</span><b id="bCavN">0</b></button>
+          <button class="ubtn" id="bArt" type="button">💣<span>포병</span><b id="bArtN">0</b></button>
+        </div>
+        <div class="acts" id="bActs" data-sel="0">
+          <button class="cbtn only-inf" id="bBack" type="button">◀ 뒤로</button>
+          <div class="angle only-art"><button class="cbtn sm" id="bUp" type="button" aria-label="포 각도 올리기">▲</button><b id="bAng">45°</b><button class="cbtn sm" id="bDown" type="button" aria-label="포 각도 내리기">▼</button></div>
+          <button class="cbtn go" id="bGo" type="button">전진 ▶</button>
+        </div>
+        <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 각도 · R 후퇴</div>
+        <div class="banner" id="bBanner"></div>
+      </section>
+
+      <section id="action" class="hidden">
+        <canvas id="actCv" aria-label="시아대전 액션 — ← → 달리기, Space 점프, ↓ 엎드리기, Z 주먹"></canvas>
+        <div class="ahud">
+          <span class="pill" id="aTitle"></span><span class="agoal" id="aGoal"></span>
+          <div class="aprog"><div class="fill" id="aProgFill"></div><span class="flag">🚩</span></div>
+          <span class="pill atime" id="aTime"></span>
+          <button class="iconbtn" id="aPause" type="button" aria-label="멈춤">⏸</button>
+        </div>
+        <div class="dpad"><button class="cbtn" id="aLeft" type="button" aria-label="왼쪽">◀</button><button class="cbtn" id="aRight" type="button" aria-label="오른쪽">▶</button></div>
+        <div class="abtns">
+          <button class="cbtn" id="aDuck" type="button">엎드리기</button>
+          <button class="cbtn" id="aPunch" type="button">주먹</button>
+          <button class="cbtn go" id="aJump" type="button">점프</button>
+        </div>
+        <div class="keyhint">← → 달리기 · Space 점프 · ↓ 엎드리기 · Z 주먹 · Esc 멈춤</div>
+        <div class="banner" id="aBanner"></div>
+      </section>
+    </div>
+    <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+    <div class="toast" id="toast" role="status"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

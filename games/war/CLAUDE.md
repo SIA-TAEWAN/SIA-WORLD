@@ -4,8 +4,24 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Status
 
-- **Stage 1 (done)**: rules engine, tests, balance sweep, SQL `154_war.sql`, Edge Function `war-finish`. `index.html` / `src/main.ts` are only a placeholder (plays one AI-vs-AI game and prints the result) so `npm run build` passes.
-- Stage 2: screens (Title · Side · Map · Battle · Fort · Train · Result), lobby entry (`shared/games.js` 가로본능, presence channel, ranking tab '⚔️ 대전', `CHARACTER_GAMES`), `deploy.yml` (test + build + `war-finish`), E2E line. Stage 3: 1:1 room (tank-style rooms, volleyball-style host sim) + `war_pvp_record_verified`.
+- **Stage 1 (done)**: rules engine, tests, balance sweep, SQL `154_war.sql`, Edge Function `war-finish`.
+- **Stage 2 (done)**: solo (AI) game screens + site wiring (`shared/games.js` 가로본능, presence `war-lobby`, ranking tab '⚔️ 대전' with `WAR_MODES` pvp · hard + `BOARDS`, `CHARACTER_GAMES`, `deploy.yml` test + build + `war-finish`, E2E line, lobby card `shared/images/card-war.png` = a zoomed battle screenshot).
+- Stage 3: 1:1 room (tank-style rooms, volleyball-style host sim) + `war_pvp_record_verified`. The title's `#pvpBtn` only shows '준비 중'.
+
+## Screens (`src/`, Canvas 2D + DOM, no Phaser)
+
+- `main.ts` — login → presence (`war-lobby`) → `api.state()` → `startApp`. Season effect only on menus (`body.in-game` off), `mountLandscape`, `exitLandscape` on the SIA WORLD link.
+- `net/world.ts` (shared modules at runtime, like walk), `net/api.ts` (`WarApi`: `state` · `start` · `save` · `finish` (pending store like walk, re-sent on next `state`) · cat; `createLocalApi` = same contract on this device, re-plays with `verifySolo`).
+- `ui/app.ts` — flow: title → side (진영 · 난이도 · 장군 띠 + cat lock / buy) → map. `doAct(SoloAct)` → `g.act` → `proceed()`: drains `s.log` into the feed, shows the AI turn for ~1 s when enemy armies moved, then by `g.waiting`: orders (map), battle (popup: 직접 = `BattlePlay`, 자동 = `['b',0]`), fort (popup → `ActionPlay`), raid (popup 습격 / 보내 주기), train (`ActionPlay`). `['e']` saves with `war_save`; menu = 저장하고 나가기 · 항복 (`['q']`). Over → `api.finish(run, acts)` → result popup (stars per difficulty, 시아코인 +1, hard record). Resume = new `Solo` + re-feed saved acts.
+- `ui/mapview.ts` — 960×540 map: territory image (nearest region per pixel, owner tint), roads, rail, region badges (👑 🏰 🚉), army tokens (general face from the hero sheet, team ring, troop count, 💤 moved), reachable targets (yellow = move, red = fight / fort). Tokens slide to new places.
+- `ui/battle.ts` — `BattlePlay`: 60 Hz `stepBattle`, team-0 bits recorded with `LogWriter`; soldiers = hero sheet side frames + team band, cavalry on a code horse, cannon + aim preview (same integer arc as `shellLanding`), shells, tracers, booms, bridge, forest, hill. Controls `#bInf/#bCav/#bArt`, `#bGo` (hold), `#bBack`, `#bUp/#bDown`, `#bRetreat` (confirm). Keys 1 2 3 · → / Space · ← · ↑ ↓ · R · Esc.
+- `ui/action.ts` — `ActionPlay` for fort / train (camera follows, code-drawn wall · shooter loophole · barrel · dog (hero sheet) · bomb with blast ring · cars · locomotive · roof enemies · signal beams). Buttons ◀ ▶ 엎드리기 주먹 점프, keys ← → Space/↑ ↓ Z. 포기 = end the log early (= fail).
+- `ui/draw.ts` — `fitCanvas` (960×540 centered, side extra drawn as more background), `Ticker` (fixed 60 Hz), `Pad` (hold + latched tap per finger), `drawHero`, `drawBand`, `drawFlag`, `drawBackdrop`.
+- `assets.ts` — 열두길 `hero-*.png` sheets, backgrounds 탱크 target / valley / sky + 핑거 bamboo / palace, imported at build time (not copied). Missing art → code shapes. Notes in `ASSETS.md`.
+
+## Dev URL flags (localhost only)
+
+`?local=1` (no login, this device only) `&seed=<n>` (fixed seed) `&reset=1` `&coins=<n>` `&cat=1` (own the cat) `&try=battle|fort|train|map` (practice scene straight from boot, `&terrain=field|forest|mountain|river` for battle). In local mode `window.__war` exposes `{ game(), map(), reach(id) }` for scripted checks.
 
 ## Rules (`supabase/functions/_shared/war/`, re-exported by `src/rules.ts`)
 
@@ -27,7 +43,7 @@ All sims are integer fixed-tick (60 ticks/s, positions in FP = 1/16 px, integer 
 
 ## Commands
 
-- `npm test` (vitest: log, battle, autobattle, action, map, run), `npm run build`.
+- `npm test` (vitest: log, battle, autobattle, action, map, run, api), `npm run build`.
 - `npm run sweep -- [n]` — balance: hard AI vs idle per terrain, unit-mix win rates, difficulty match-ups, action bot success/time, AI-vs-AI map games (blue/red wins, average turns) and hard AI vs an idle player.
 - `npm run pgcheck -- <pg folder>` — runs every migration on PGlite and checks start/save/load/finish/stars/hard best/pvp/cat/ranking/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4).
 - Dev port 5309.

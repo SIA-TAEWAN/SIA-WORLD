@@ -56,6 +56,8 @@ export const GAMES = [
     path: 'games/box/', image: 'shared/images/card-box.png', open: false },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
+  { id: 'war', name: '시아대전', desc: '청군 · 홍군 십이지 부대로 지도를 차지하고 옆에서 보는 전투를 벌여요 · 가로 화면 전략 액션 · 1인용',
+    path: 'games/war/', image: 'shared/images/card-war.png', open: false },
 ];
 
 /**
@@ -72,7 +74,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'traffic', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'war'] },
 ];
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */

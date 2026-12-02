@@ -1,23 +1,58 @@
 /**
- * 시아대전 화면 (1단계: 자리만). 화면 · 로비 연결은 2단계에서 만든다.
- * 지금은 규칙 엔진이 브라우저에서 돌아가는지만 보여 준다: AI 끼리 자동 전투로 한 판을 끝까지 돌려 결과를 적는다.
+ * 시아대전 시작: 로그인 → 접속 인원(정원) → 기록 불러오기 → 화면 (ui/app.ts). 못 이으면 연결 실패 화면.
+ * 가로본능: 세로로 들면 '가로로 돌려주세요' 안내 (shared/orientation.js), 시작 버튼 터치 안에서 안드로이드 가로 잠금.
  */
-import { MapAi, Solo, mixSeed, type SoloAct } from './rules.ts';
+import './style.css';
+import { mountSeason } from '../../../shared/season.js';
+import { LOCAL_CAT, LOCAL_COINS, LOCAL_MODE, LOCAL_RESET, LOCAL_SEED, LOCAL_TRY, getApi } from './net/api.ts';
+import { enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
+import { startApp } from './ui/app.ts';
 
-const out = document.getElementById('out')!;
-const seed = 12345;
-const g = new Solo({ seed, difficulty: 'normal', side: 0 });
-const me = new MapAi(0, 'normal', mixSeed(seed, 9));
-while (!g.over) {
-  const p = g.waiting!;
-  let a: SoloAct;
-  if (p.k === 'orders') {
-    const o = me.nextOrder(g.s);
-    a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
-  } else if (p.k === 'battle') a = ['b', 0];
-  else if (p.k === 'raid') a = ['r', 0];
-  else a = [p.k === 'fort' ? 'f' : 't', ''];
-  g.act(a);
+// 계절 꾸미기: 메뉴 화면에만 (지도 · 전투 · 액션 중에는 끈다 — 그때는 body 에 in-game)
+mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
+void mountLandscape();
+// SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게
+document.addEventListener('click', e => {
+  const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+  if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
+}, true);
+
+const boot = document.getElementById('boot')!;
+function message(html: string) {
+  boot.classList.remove('hidden');
+  document.getElementById('main')!.classList.add('hidden');
+  boot.innerHTML = html;
 }
-const r = g.result()!;
-out.textContent = `AI 끼리 한 판: ${r.playerWon ? '청군' : r.winner === 1 ? '홍군' : '무승부'} · ${r.turns}턴 · 지역 ${r.regions.join(' : ')}`;
+
+async function start() {
+  let user: WorldUser | null = null;
+  try {
+    if (!LOCAL_MODE) {
+      const auth = await loadAuth();
+      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      user = await auth.requireLogin();
+      auth.onSignedOut(() => location.replace(auth.loginUrl()));
+      const lobby = await enterLobby(user);
+      if (lobby?.full) {
+        void lobby.leave();
+        message(`지금은 시아대전에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+        return;
+      }
+    }
+    const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT });
+    const info = await api.state();
+    boot.classList.add('hidden');
+    document.getElementById('main')!.classList.remove('hidden');
+    const meId = user?.userId ?? null;
+    startApp({
+      api, info, local: LOCAL_MODE, loadSound, tryScene: LOCAL_TRY, trySeed: LOCAL_SEED,
+      openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
+    });
+  } catch {
+    message(`SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
+  }
+}
+
+void start();
