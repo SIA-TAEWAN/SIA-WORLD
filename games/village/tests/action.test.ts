@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ACTIONS, checkState, isEntry, runAction, type ActionCtx } from '../../../supabase/functions/_shared/village/action.ts';
+import { ACTIONS, checkState, isEntry, runAction, unchanged, type ActionCtx } from '../../../supabase/functions/_shared/village/action.ts';
 import { cleanState, cleanStats } from '../../../supabase/functions/_shared/village/state-json.ts';
 import { noStats } from '../src/data/monuments';
 import { makeShowcase } from '../src/data/showcase';
@@ -194,5 +194,28 @@ describe('서버 JSON → 상태 (state-json, 화면 · 서버가 같이 쓴다)
 
   it('게임 기록 (cleanStats): 모르는 값은 0', () => {
     expect(cleanStats({ tank_wins: '3', bogus: 9, race_plays: -2 })).toEqual({ ...noStats(), tank_wins: 3 });
+  });
+
+  it('낚시 기력이 가득일 때 1분 뒤 그냥 읽기(state)는 저장하지 않는다 (fishAt 만 옮긴 것은 바뀐 것이 아님)', () => {
+    const saved = runAction(grown(), 'state', [], T + 14 * H, ctx()).state;
+    expect(saved.profile.fishN).toBe(CONST.fish_energy);
+    const r = runAction(saved, 'state', [], T + 14 * H + 60_000, ctx());
+    expect(r.state.profile.fishAt).not.toBe(saved.profile.fishAt);
+    expect(unchanged(r.state, saved)).toBe(true);
+    // 다른 칸이 바뀌면 저장한다
+    const moved = cloneState(r.state);
+    moved.profile.resources.rice += 1;
+    expect(unchanged(moved, saved)).toBe(false);
+  });
+
+  it('낚시 기력이 차는 중이면 1이 찬 읽기는 저장한다', () => {
+    const s = grown();
+    s.profile.fishN = 3;
+    s.profile.fishAt = T + 14 * H;
+    const saved = runAction(s, 'state', [], T + 14 * H + 60_000, ctx()).state;
+    expect(unchanged(runAction(saved, 'state', [], T + 14 * H + 120_000, ctx()).state, saved)).toBe(true);
+    const r = runAction(saved, 'state', [], T + 14 * H + CONST.fish_regen_sec * 1000, ctx());
+    expect(r.state.profile.fishN).toBe(4);
+    expect(unchanged(r.state, saved)).toBe(false);
   });
 });

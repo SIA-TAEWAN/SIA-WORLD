@@ -18,8 +18,10 @@ import { LOCAL_MODE } from './net/local';
 import { COLOR, css } from './theme';
 import { mountSeason } from '../../../shared/season.js';
 /** 계절 꾸미기: 메뉴 화면에만 계절 것(눈 · 꽃잎 · 비눗방울 · 단풍)이 내린다 (싸우는 중에는 적 탄과 헷갈리지 않게 끈다) */
-mountSeason({ zIndex: 3, density: 0.8 });
-const menuSnow = (on: boolean) => { const c = document.querySelector<HTMLElement>('.season-fx'); if (c) c.style.display = on ? '' : 'none'; };
+/** 끄면 캔버스를 숨기고 그리기도 건너뛴다 (when — 숨긴 캔버스에 매 프레임 그리지 않게) */
+let menuOn = true;
+mountSeason({ zIndex: 3, density: 0.8, when: () => menuOn });
+const menuSnow = (on: boolean) => { menuOn = on; };
 import { enterLobby, loadAuth, loadCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from './net/world';
 import { fixStaleTouches } from '../../../shared/phaser-touch.js';
 

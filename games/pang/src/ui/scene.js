@@ -295,7 +295,8 @@ function create(canvas, PS) {
     }
     // ambient
     const ch = st.ch;
-    if ((ch === 1 || ch === 4 || FX === 'snow') && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
+    // 겨울 눈은 제 날씨가 없는 챕터에만 (12월 크리스마스는 예전처럼 모든 챕터에)
+    if ((ch === 1 || ch === 4 || XMAS || (FX === 'snow' && !OWN_WEATHER.includes(ch))) && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
     if ((ch === 0 || ch === 5) && R() < 0.04) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.3 + R() * 0.4, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: ch ? '111,203,82' : '140,210,100', kind: 'leaf', rot: R() * 6 });
     if (ch === 8 && R() < 0.06) st.ambient.push({ x: R() * st.W, y: gy() - R() * st.H * 0.5, vx: (R() - 0.5) * 0.5, vy: (R() - 0.5) * 0.3, z: 2, l: 1, c: '220,255,120', kind: 'fly', ph: R() * 6 });
     if (ch === 7 && R() < 0.08) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });

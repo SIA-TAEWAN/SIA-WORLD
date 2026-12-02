@@ -190,7 +190,7 @@
     /* 휴대폰 폭에서는 '📲 설치' · '🔗 초대' 로 줄인다 */
     @media (max-width: 480px) { .head-btns .lbl-long { display: none; } }
     /* 초대 링크 복사: 짧은 알림 (화면 아래 가운데, 소리 버튼 위) */
-    .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60; transform: translateX(-50%);
+    .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 60; translate: -50% 0; /* transform 이 아니라 translate: pop 애니메이션의 transform 이 덮어써 0.25초 오른쪽에 치우치던 것 */
       max-width: calc(100% - 32px); padding: 9px 16px; border-radius: var(--radius-pill); border: var(--line) solid var(--outline);
       background: var(--panel-strong); color: var(--ink); font-size: 16px; text-align: center; word-break: keep-all;
       box-shadow: 0 3px 0 var(--outline); pointer-events: none; animation: pop .25s ease-out; }
