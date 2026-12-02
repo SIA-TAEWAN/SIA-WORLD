@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 4; // 4: 무적 1초 (3: 십자가, 2: 능력 아이템 라운드당 하나)
+export const BUBBLE_RULES = 5; // 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -62,8 +62,8 @@ export const BUBBLE = {
   shotSpeedCandy: 160,
   shotTicks: 12,
   shotTicksCandy: 18,
-  fireCd: 14,
-  fireCdCandy: 7,
+  fireCd: 28, // 쏜 뒤 다시 쏠 수 있을 때까지 틱 (규칙 5: 14 → 28, 연사 절반)
+  fireCdCandy: 14, // 사탕 (규칙 5: 7 → 14)
   floatSpeed: 8,
   emptyLife: 900, // 빈 거품은 15초 뒤 저절로 터짐
   trapLife: 480, // 갇힌 요괴는 8초 뒤 화나서 나옴
