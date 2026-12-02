@@ -3,7 +3,7 @@ import { COLOR, FONT, MATGO, ROULETTE, TABLE, css } from '../theme';
 import { CHAR_IDS, type CharId } from '../data/balance';
 import { BOSSES } from '../data/bosses';
 import { ENEMIES } from '../data/enemies';
-import { zodiacFullUrl } from '../assets';
+import { sideUrl, zodiacFullUrl } from '../assets';
 
 /**
  * 그림 목록. 요괴 9종·보스 12종은 SpriteCook 으로 만든 그림(public/art)을 쓰고, 나머지는 코드로 그린 임시 그림이다 (DESIGN.md 색·외곽선 규칙).
@@ -19,6 +19,14 @@ export const ART_FILES: readonly string[] = [
 ];
 
 export const zKey = (id: CharId) => `z-${id}`;
+/** 공용 옆모습 동작 시트 (판에서 내 캐릭터를 그린다. 못 불러오면 zKey 전신 그림으로 대신한다) */
+export const sideKey = (id: CharId) => `side-${id}`;
+/** 옆모습 시트의 한 칸 · 쓰는 칸 번호 · 칸 안의 발끝 y (art/spritecook/side/notes.json 의 cell · frames · baselineY) */
+export const SIDE_CELL = 192;
+export const SIDE_FRAMES = { idle: 0, run: [1, 2, 3, 4], hurt: 7 } as const;
+export const SIDE_FEET = 186;
+/** 옆모습 시트의 서 있는 키 (뱀은 달리기 칸 폭 때문에 151 로 작게 들어가 있어 키워서 다른 캐릭터와 맞춘다. 닭 152 는 원래 작은 몸) */
+export const sideStand = (id: CharId) => (id === 'snake' ? 151 : 168);
 export const enemyKey = (kind: number) => `e-${ENEMIES[kind].id}`;
 export const bossKey = (boss: number) => `b-${BOSSES[boss].id}`;
 /** 투사체 그림 (state.ts 의 PROJ 순서) */
@@ -36,7 +44,10 @@ export const NUM_FONT = 'nums';
 export function preloadArt(scene: Phaser.Scene, char: CharId) {
   const base = import.meta.env.BASE_URL;
   for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, `${base}art/${k}.png`);
-  if (CHAR_IDS.includes(char) && !scene.textures.exists(zKey(char))) scene.load.image(zKey(char), zodiacFullUrl(char));
+  if (!CHAR_IDS.includes(char)) return;
+  if (!scene.textures.exists(sideKey(char))) scene.load.spritesheet(sideKey(char), sideUrl(char), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });
+  // 전신 그림은 옆모습 시트를 못 읽었을 때의 대체 그림 (작아서 함께 불러 둔다)
+  if (!scene.textures.exists(zKey(char))) scene.load.image(zKey(char), zodiacFullUrl(char));
 }
 
 type G = Phaser.GameObjects.Graphics;
