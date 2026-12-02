@@ -89,6 +89,7 @@ jobs:
           name: ${{ steps.name.outputs.artifact }}
           path: ${{ matrix.pkg }}/dist
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 3
 
   e2e:

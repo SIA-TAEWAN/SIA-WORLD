@@ -41,13 +41,15 @@ concurrency:
 
 jobs:
   # 빌드할 패키지(games/ 의 package.json 이 있는 폴더 전부)와 테스트할 패키지를 고른다.
-  # 테스트: PR 머지로 들어온 push 는 그 PR 검사(ci.yml)가 바뀐 패키지를 이미 테스트했으므로 다시 하지 않는다 (빌드 tsc 와 E2E 는 그대로).
-  #        PR 없이 main 에 바로 올린 push 는 바뀐 패키지만, 손으로 돌린 배포(workflow_dispatch)는 전부 테스트한다.
+  # 테스트는 이번 push 로 바뀐 패키지만 (앞 배포 커밋 BEFORE → 지금, scripts/changed-packages.mjs — 공용 파일이 바뀌면 전부).
+  # 나머지는 바뀌지 않았으므로 앞선 배포에서 이미 테스트됐다. 손으로 돌렸거나 BEFORE 가 조상이 아니면(강제 push) 전부.
+  # 오래 걸리는 봇 시험(SLOW_TESTS)은 직접 바뀐 패키지만 (direct).
   plan:
     runs-on: ubuntu-latest
     outputs:
       packages: ${{ steps.pick.outputs.packages }}
       test: ${{ steps.test.outputs.packages }}
+      slow: ${{ steps.test.outputs.direct }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,23 +58,19 @@ jobs:
         with:
           node-version: 22
       - id: pick
-        run: node scripts/changed-packages.mjs --all >> "$GITHUB_OUTPUT"
+        run: node scripts/changed-packages.mjs --all | grep '^packages=' >> "$GITHUB_OUTPUT"
       - id: test
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
-          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          first=$(printf '%s' "$MESSAGE" | head -n1)
-          if [ "$EVENT" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "손으로 돌렸거나 앞 커밋을 몰라 전부 테스트"
-            node scripts/changed-packages.mjs --all >> "$GITHUB_OUTPUT"
-          elif printf '%s' "$first" | grep -Eq '^Merge pull request #[0-9]+|\(#[0-9]+\)$'; then
-            echo "PR 머지($first) — PR 검사에서 테스트됨, 배포에서는 빌드·E2E 만"
-            echo 'packages=[]' >> "$GITHUB_OUTPUT"
-          else
-            echo "PR 없이 올린 push — 바뀐 패키지만 테스트"
+          if [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
             node scripts/changed-packages.mjs "$BEFORE" >> "$GITHUB_OUTPUT"
+          else
+            echo "손으로 돌렸거나 앞 커밋이 조상이 아님 — 전부 테스트 (봇 시험 포함)"
+            all=$(node scripts/changed-packages.mjs --all | grep '^packages=' | cut -d= -f2-)
+            echo "packages=$all" >> "$GITHUB_OUTPUT"
+            echo "direct=$all" >> "$GITHUB_OUTPUT"
           fi
 
   # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
@@ -123,7 +121,7 @@ jobs:
         if: contains(fromJSON(needs.plan.outputs.test), matrix.pkg)
         working-directory: ${{ matrix.pkg }}
         env:
-          SLOW_TESTS: '1'
+          SLOW_TESTS: ${{ contains(fromJSON(needs.plan.outputs.slow), matrix.pkg) && '1' || '' }}
         run: npm test
       - name: 빌드
         working-directory: ${{ matrix.pkg }}

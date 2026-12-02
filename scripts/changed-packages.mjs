@@ -91,7 +91,7 @@ while (grew) {
   }
 }
 
-// direct = 공용 파일 때문에 '전부'가 되기 전, 실제로 바뀐 패키지(+ 그것을 가져오는 패키지).
+// direct = 공용 파일 때문에 '전부'가 되기 전, 실제로 바뀐 패키지 + 그것을 상대 경로로 가져오는 패키지(블록 → 팡팡).
 // 오래 걸리는 봇 시험(시아의탑 등반)은 이 목록에 든 패키지에서만 돈다 (ci.yml 의 SLOW_TESTS)
 const direct = pkgs.filter((p) => pick.has(p));
 if (all) pkgs.forEach((p) => pick.add(p));

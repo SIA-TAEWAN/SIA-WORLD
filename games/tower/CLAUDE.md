@@ -8,4 +8,4 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Tests
 
-- `tests/bot.test.ts` and `tests/climb*.test.ts` let a bot actually climb floors (1–2 min per file). Locally `npm test` runs them; on GitHub they are skipped unless `SLOW_TESTS` is set (`vite.config.ts` `test.exclude`): `ci.yml` sets it only when the PR changes 시아의탑 itself (`direct` from `scripts/changed-packages.mjs`), and a deploy run that tests sets it always.
+- `tests/bot.test.ts` and `tests/climb*.test.ts` let a bot actually climb floors (1–2 min per file). Locally `npm test` runs them; on GitHub they are skipped unless `SLOW_TESTS` is set (`vite.config.ts` `test.exclude`): `ci.yml` sets it only when the PR changes 시아의탑 itself (`direct` from `scripts/changed-packages.mjs`), and `deploy.yml` the same way for the packages its push changed (all on a manual run). `direct` also includes packages that import a changed one by relative path.
