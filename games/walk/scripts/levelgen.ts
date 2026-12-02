@@ -4,7 +4,7 @@
  *   npm run levels                 36판 모두 (판마다 따로 프로세스, 8개씩)
  *   npm run levels -- --one <n>    한 판만 만들어 JSON 으로 찍는다 (안에서 쓴다)
  *   npm run levels -- --check      지금 판으로 봇만 다시 돌려 시간 여유를 찍는다
- *   npm run levels -- --stats      판 길이 · 봇 시간 · 가장 긴 빈 땅 · 빈 땅 비율 (장애물 앞 최소 평지는 도움닫기로 빼고 잰다)
+ *   npm run levels -- --stats      판 길이 · 봇 시간 · 가장 긴 빈 땅 · 빈 땅 비율 (장애물 앞 최소 평지도 빈 땅에 넣어 잰다)
  *
  * 판 하나: 지역 표(INTRO)의 새 장애물 + 앞 지역 장애물로 조각 목록을 고르고 → 봇(src/bot.ts)이 노미스로 가장 빨리 깬 시간이
  * '제한시간 − 여유(PRD 25/18/12초)' 에 맞을 때까지 조각을 더하거나 빼고 평지를 끼워 넣는다 →
@@ -121,8 +121,10 @@ export function makeStage(n: number): Made {
       else {
         // 한 조각보다 적게 모자라면: 평지를 조각마다 조금씩 (한 곳 PAD_MAX 까지) 나눠 끼운다 — 긴 빈 땅을 만들지 않게
         let px = Math.ceil((d * 6) / 16) * 16;
+        // 건너뛰는 칸 수는 count 와 서로소여야 모든 조각에 고루 돈다 (count 가 7의 배수면 7 대신 다음 소수)
+        const stride = [7, 5, 11, 13].find(s => count % s !== 0) ?? 1;
         for (let j = 0; px > 0 && j < count * 4; j++) {
-          const at = Math.floor(((j % count) * 7 + Math.floor(j / count)) % count);
+          const at = Math.floor(((j % count) * stride + Math.floor(j / count)) % count);
           if ((pads[at] ?? 0) >= PAD_MAX) continue;
           pads[at] = (pads[at] ?? 0) + 16;
           px -= 16;
