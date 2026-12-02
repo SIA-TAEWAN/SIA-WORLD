@@ -1,0 +1,1757 @@
+{
+ "purpose": "공용 옆모습 동작 시트 13마리 (시아보글 · 시아산책 · 시아대전). 승인된 B안(완전 옆모습, 눈 하나) 최종 그림",
+ "date": "2026-12-02",
+ "output": "shared/images/side/<id>.png — 960x384, 192px 칸 5x2, 투명, 256색 팔레트 PNG",
+ "frames": [
+  "idle",
+  "run1",
+  "run2",
+  "run3",
+  "run4",
+  "jumpUp",
+  "jumpDown",
+  "hurt",
+  "attack",
+  "hang"
+ ],
+ "layout": {
+  "cell": 192,
+  "cols": 5,
+  "rows": 2,
+  "baselineY": 186,
+  "ground": "idle · run1 · run3 · run4 · attack 는 발끝 y=186",
+  "run2": "공중 자세. 땅에서 6~20px 떠 있음",
+  "air": "jumpUp · jumpDown · hurt 는 원본 시트에서 공격 칸 발끝과의 높이 차이를 유지 (칸 안에 들어가게만 자름)",
+  "hang": "맨 위(손)가 y=2~4 가 되게 붙임 → 덩굴 끝을 칸 위쪽에 맞추면 됨",
+  "x": "알파 무게중심을 칸 가운데(96)에 맞춤",
+  "scale": "서 있는 키 = 168 x (열두길 옆모습 서기 키 / 186). 닭 152 (열두길에서도 0.90 배), 뱀 151 (달리기 칸 폭이 칸에 들어가야 해서)"
+ },
+ "generation": {
+  "model": "gpt-image-2.5-flare",
+  "quality": "medium",
+  "resolution": "2K 16:9 (2048x1152)",
+  "pixel": false,
+  "smart_crop": false,
+  "style": "cute chibi cartoon sticker, thick dark brown outlines, flat cel shading, soft highlights",
+  "method": "한 장에 10자세(5x2) 정지 그림 → tools/build.py 로 알파 정리 · 자르기 · 배치. animate_game_art 는 쓰지 않음",
+  "reference": "쥐: 열두길 hero-rat 업로드 + 미리보기 B 시트(711793be-…)를 style 로 (참고 2장 = 30크레딧). 나머지: raw/refs/ref-<id>.png 한 장(위 = 열두길 hero-<id>.png, 아래 = 새 쥐 시트를 자세 안내로) = 22크레딧",
+  "prompts": "tools/prompts.py (쥐와 매달리기 시트의 프롬프트는 SpriteCook 에셋 메타데이터에 남아 있음)",
+  "hang": "첫 시트의 매달리기는 머리 큰 캐릭터의 팔이 머리 뒤에 숨어 주먹만 뿔처럼 보여서, 10마리(HANG_IDS)는 매달리기 칸만 한 장(raw/hang-a.png)에 다시 그림: 가까운 팔이 얼굴 앞으로 지나감. 토끼 · 닭 · 뱀은 첫 시트 그대로"
+ },
+ "alpha": "원본 투명 배경의 옅은 갈색 안개(알파 1~60)는 알파 60 이하 → 0, 190 이상 → 255 로 다시 펴서 지움. 몸에서 떨어진 작은 점도 지움. 줄일 때 알파를 미리 곱해 어두운 테가 생기지 않음",
+ "credits": {
+  "spent": 338,
+  "detail": "쥐 30 + 12마리 x 22 = 264 + 용 다시 22 + 매달리기 시트 22",
+  "balanceBefore": 4154,
+  "balanceAfter": 3322,
+  "note": "작업하는 동안 같은 계정의 다른 세션도 크레딧을 썼다 (잔액 차이 832 가운데 이 작업은 338)"
+ },
+ "assets": [
+  {
+   "id": "rat",
+   "asset_id": "25cfeab2-1ba5-4928-b459-78bf7395a737",
+   "ref_asset_id": "776d0d78-4f1c-41bd-81c6-059fa53447c1",
+   "credits": 30,
+   "sha12": "c7a68cc4627c",
+   "label": "rat 동작 시트 → raw/rat.png → shared/images/side/rat.png"
+  },
+  {
+   "id": "ox",
+   "asset_id": "794dbf4d-58d5-4428-8c54-41fd6136cdb6",
+   "ref_asset_id": "1a5cec48-7220-4fa1-92d1-bb08d5ff3249",
+   "credits": 22,
+   "sha12": "9053b8c1ba92",
+   "label": "ox 동작 시트 → raw/ox.png → shared/images/side/ox.png"
+  },
+  {
+   "id": "tiger",
+   "asset_id": "7cf5eede-88ab-41a7-94d7-5df4e1fa239d",
+   "ref_asset_id": "c775d4f7-67f6-4e1a-a487-f73b23652f70",
+   "credits": 22,
+   "sha12": "189ebd0ea617",
+   "label": "tiger 동작 시트 → raw/tiger.png → shared/images/side/tiger.png"
+  },
+  {
+   "id": "rabbit",
+   "asset_id": "310b37f4-9da9-403a-bad1-12099ba94323",
+   "ref_asset_id": "50f9534a-2fb6-4f7a-b36f-8c6fd1aaed0c",
+   "credits": 22,
+   "sha12": "de7b0f481d32",
+   "label": "rabbit 동작 시트 → raw/rabbit.png → shared/images/side/rabbit.png"
+  },
+  {
+   "id": "dragon",
+   "asset_id": "b1c327f8-28b0-492f-a0d7-911121fa08a1",
+   "ref_asset_id": "fb00db52-cdb8-466f-bc62-957346ea4fb5",
+   "credits": 22,
+   "sha12": "e767e00a6f4b",
+   "label": "dragon 동작 시트 → raw/dragon.png → shared/images/side/dragon.png"
+  },
+  {
+   "id": "snake",
+   "asset_id": "01b6a00d-056a-4063-a685-f0f99fd6c5ca",
+   "ref_asset_id": "0fbd2eb0-f661-4011-b01b-3319c9be4d02",
+   "credits": 22,
+   "sha12": "539e214adc6c",
+   "label": "snake 동작 시트 → raw/snake.png → shared/images/side/snake.png"
+  },
+  {
+   "id": "horse",
+   "asset_id": "e4c1176f-5700-4670-9bb5-4b2586769952",
+   "ref_asset_id": "fd646cb4-0575-40c2-a764-77047c699ee3",
+   "credits": 22,
+   "sha12": "dd7e10098be9",
+   "label": "horse 동작 시트 → raw/horse.png → shared/images/side/horse.png"
+  },
+  {
+   "id": "sheep",
+   "asset_id": "c3415ea7-fd23-4a80-b78d-ec7fe86b6525",
+   "ref_asset_id": "dd97b2ab-16e6-46da-a580-0bd58ab568ca",
+   "credits": 22,
+   "sha12": "ef1cdcc4f8b9",
+   "label": "sheep 동작 시트 → raw/sheep.png → shared/images/side/sheep.png"
+  },
+  {
+   "id": "monkey",
+   "asset_id": "616c4f22-5416-4645-984c-44e66086bf39",
+   "ref_asset_id": "8a75f77b-1055-44e9-b496-7cca1b47a5e8",
+   "credits": 22,
+   "sha12": "779a1a99a8d6",
+   "label": "monkey 동작 시트 → raw/monkey.png → shared/images/side/monkey.png"
+  },
+  {
+   "id": "rooster",
+   "asset_id": "7eaeb082-f90c-4693-88f9-45c13eb39ba4",
+   "ref_asset_id": "c488c24c-46de-42c4-8bb6-8ee1989008b1",
+   "credits": 22,
+   "sha12": "1ee1f1f2ee2a",
+   "label": "rooster 동작 시트 → raw/rooster.png → shared/images/side/rooster.png"
+  },
+  {
+   "id": "dog",
+   "asset_id": "6da30d04-0544-4240-bd8b-b382ab87b823",
+   "ref_asset_id": "ac7f1429-0dee-4e31-bd91-ee462e406766",
+   "credits": 22,
+   "sha12": "ddb8bce7ce4d",
+   "label": "dog 동작 시트 → raw/dog.png → shared/images/side/dog.png"
+  },
+  {
+   "id": "pig",
+   "asset_id": "c3da451b-cfb3-4ab4-8715-e5cc8b95647a",
+   "ref_asset_id": "93a3496e-14db-48bd-a9bf-85709c5da66c",
+   "credits": 22,
+   "sha12": "53485e87c6aa",
+   "label": "pig 동작 시트 → raw/pig.png → shared/images/side/pig.png"
+  },
+  {
+   "id": "cat",
+   "asset_id": "7c983630-e97e-4a31-9082-efd9f34d3e5c",
+   "ref_asset_id": "6c6b5ed9-6253-4b51-ba82-59dd374e0041",
+   "credits": 22,
+   "sha12": "f47b963ddb61",
+   "label": "cat 동작 시트 → raw/cat.png → shared/images/side/cat.png"
+  },
+  {
+   "id": "hang",
+   "asset_id": "e50b8a23-be98-4453-8b64-d551edc31137",
+   "ref_asset_id": "033b5ebf-8088-4ba8-9e69-4498d499582a",
+   "credits": 22,
+   "sha12": "f4661a493def",
+   "label": "매달리기 10마리 시트 → raw/hang-a.png (순서: build.py HANG_IDS)"
+  },
+  {
+   "id": "dragon-v1",
+   "asset_id": "336e4f38-a346-4d96-b67e-2307a9dcd4cc",
+   "ref_asset_id": "fb00db52-cdb8-466f-bc62-957346ea4fb5",
+   "credits": 22,
+   "sha12": "e10b32a24cdc",
+   "label": "용 첫 시트 (달리기4 가 겹쳐 보여 버림) → raw/dragon-v1.png"
+  },
+  {
+   "id": "rat-preview-B",
+   "asset_id": "711793be-4067-4aaa-98d5-b0a83f5c5fc3",
+   "credits": 0,
+   "label": "미리보기 때 승인된 쥐 B 시트 (shared-preview, 쥐 새 시트의 style 참고)"
+  }
+ ],
+ "weak": [
+  "달리기4(낮게 웅크린 자세)는 머리가 달리기1·3보다 30~40px 낮다 → 4칸을 그대로 돌리면 통통 튀는 달리기. 덜 튀게 하려면 run1→run2→run3→run2 순서도 가능",
+  "달리기1과 달리기3은 다리 색이 같아 서로 비슷하다 (팔 위치만 다름)",
+  "다시 그린 매달리기(10마리)는 몸이 길게 늘어난 그림이라 머리가 서기보다 6~8% 작다. 돼지는 세로로 12%, 개 4%, 호랑이 2.5% 더 눌렀다",
+  "뱀: 팔다리가 없어 달리기 = 기어가기, 공격 = 머리 내밀기, 매달리기 = 꼬리 끝 고리. 달리기 칸이 넓어(190px) 다른 캐릭터보다 작게 들어감",
+  "닭: 서 있는 키 152 (열두길 비율 그대로). 공격 = 날개 내밀기",
+  "고양이: 회중시계가 칸마다 조금씩 다른 위치에 달려 있다",
+  "256색 팔레트로 줄여 볼 터치 가장자리에 옅은 색 띠가 보일 수 있다 (평균 색 차이 1.8~2.5/255)"
+ ],
+ "tools": {
+  "tools/make_refs.py": "참고 그림(열두길 시트 + 쥐 자세) 만들기",
+  "tools/prompts.py": "캐릭터별 프롬프트",
+  "tools/make_hang_ref.py": "매달리기 다시 그리기용 참고 그림",
+  "tools/fetch.py": "원본 내려받기",
+  "tools/build.py": "raw → shared/images/side + all.png + run.png/run.gif + notes.json sheets",
+  "tools/view.py": "원본 확인용 그림",
+  "tools/write_notes.py": "이 파일의 설명 부분"
+ },
+ "sheets": {
+  "rat": {
+   "file": "shared/images/side/rat.png",
+   "scaleFromRaw": 0.419,
+   "png": "palette256",
+   "colorError": 1.84,
+   "bytes": 46957,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 37,
+     "y": 18,
+     "w": 120,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 28,
+     "y": 26,
+     "w": 130,
+     "h": 160,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 40,
+     "y": 11,
+     "w": 116,
+     "h": 159,
+     "feetY": 170,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 33,
+     "y": 22,
+     "w": 124,
+     "h": 164,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 32,
+     "y": 45,
+     "w": 127,
+     "h": 141,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 38,
+     "y": 2,
+     "w": 116,
+     "h": 177,
+     "feetY": 179,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 34,
+     "y": 8,
+     "w": 127,
+     "h": 172,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 23,
+     "y": 28,
+     "w": 147,
+     "h": 151,
+     "feetY": 179,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 26,
+     "y": 31,
+     "w": 145,
+     "h": 155,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 47,
+     "y": 3,
+     "w": 102,
+     "h": 187,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.941,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "ox": {
+   "file": "shared/images/side/ox.png",
+   "scaleFromRaw": 0.4019,
+   "png": "palette256",
+   "colorError": 2.22,
+   "bytes": 49396,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 42,
+     "y": 18,
+     "w": 109,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 35,
+     "y": 26,
+     "w": 119,
+     "h": 160,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 40,
+     "y": 18,
+     "w": 112,
+     "h": 162,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 33,
+     "y": 28,
+     "w": 123,
+     "h": 158,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 33,
+     "y": 45,
+     "w": 121,
+     "h": 141,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 39,
+     "y": 2,
+     "w": 111,
+     "h": 168,
+     "feetY": 170,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 40,
+     "y": 22,
+     "w": 111,
+     "h": 158,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 28,
+     "y": 44,
+     "w": 141,
+     "h": 142,
+     "feetY": 186,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 37,
+     "y": 42,
+     "w": 129,
+     "h": 144,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 47,
+     "y": 2,
+     "w": 100,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.932,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "tiger": {
+   "file": "shared/images/side/tiger.png",
+   "scaleFromRaw": 0.4068,
+   "png": "palette256",
+   "colorError": 2.26,
+   "bytes": 45285,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 38,
+     "y": 18,
+     "w": 115,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 24,
+     "y": 22,
+     "w": 133,
+     "h": 164,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 41,
+     "y": 13,
+     "w": 111,
+     "h": 167,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 24,
+     "y": 20,
+     "w": 135,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 33,
+     "y": 39,
+     "w": 124,
+     "h": 147,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 45,
+     "y": 3,
+     "w": 107,
+     "h": 174,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 41,
+     "y": 12,
+     "w": 113,
+     "h": 167,
+     "feetY": 179,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 30,
+     "y": 43,
+     "w": 141,
+     "h": 139,
+     "feetY": 182,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 32,
+     "y": 32,
+     "w": 133,
+     "h": 154,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 45,
+     "y": 3,
+     "w": 105,
+     "h": 187,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.92,
+     "squashY": 0.975
+    }
+   ]
+  },
+  "rabbit": {
+   "file": "shared/images/side/rabbit.png",
+   "scaleFromRaw": 0.3844,
+   "png": "palette256",
+   "colorError": 1.92,
+   "bytes": 35632,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 56,
+     "y": 18,
+     "w": 86,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 42,
+     "y": 20,
+     "w": 105,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 53,
+     "y": 10,
+     "w": 91,
+     "h": 170,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 43,
+     "y": 22,
+     "w": 105,
+     "h": 164,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 44,
+     "y": 45,
+     "w": 103,
+     "h": 141,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 44,
+     "y": 11,
+     "w": 103,
+     "h": 172,
+     "feetY": 183,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 51,
+     "y": 19,
+     "w": 95,
+     "h": 164,
+     "feetY": 183,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 28,
+     "y": 48,
+     "w": 134,
+     "h": 129,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 44,
+     "y": 29,
+     "w": 113,
+     "h": 157,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 54,
+     "y": 4,
+     "w": 87,
+     "h": 159,
+     "feetY": 163,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "dragon": {
+   "file": "shared/images/side/dragon.png",
+   "scaleFromRaw": 0.4088,
+   "png": "palette256",
+   "colorError": 2.44,
+   "bytes": 54589,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 40,
+     "y": 18,
+     "w": 116,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 30,
+     "y": 20,
+     "w": 128,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 42,
+     "y": 15,
+     "w": 113,
+     "h": 162,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 30,
+     "y": 20,
+     "w": 130,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 34,
+     "y": 37,
+     "w": 126,
+     "h": 149,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 48,
+     "y": 2,
+     "w": 106,
+     "h": 176,
+     "feetY": 178,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 43,
+     "y": 18,
+     "w": 110,
+     "h": 159,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 37,
+     "y": 50,
+     "w": 127,
+     "h": 135,
+     "feetY": 185,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 35,
+     "y": 34,
+     "w": 129,
+     "h": 152,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 44,
+     "y": 2,
+     "w": 108,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.935,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "snake": {
+   "file": "shared/images/side/snake.png",
+   "scaleFromRaw": 0.4393,
+   "png": "palette256",
+   "colorError": 2.19,
+   "bytes": 43252,
+   "idleH": 151,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 40,
+     "y": 35,
+     "w": 112,
+     "h": 151,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 2,
+     "y": 48,
+     "w": 184,
+     "h": 138,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 0,
+     "y": 68,
+     "w": 190,
+     "h": 112,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 2,
+     "y": 48,
+     "w": 164,
+     "h": 138,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 29,
+     "y": 64,
+     "w": 131,
+     "h": 122,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 16,
+     "y": 6,
+     "w": 146,
+     "h": 179,
+     "feetY": 185,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 33,
+     "y": 34,
+     "w": 129,
+     "h": 125,
+     "feetY": 159,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 38,
+     "y": 65,
+     "w": 119,
+     "h": 121,
+     "feetY": 186,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 14,
+     "y": 61,
+     "w": 173,
+     "h": 125,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 63,
+     "y": 2,
+     "w": 85,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.949,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "horse": {
+   "file": "shared/images/side/horse.png",
+   "scaleFromRaw": 0.4078,
+   "png": "palette256",
+   "colorError": 2.21,
+   "bytes": 43603,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 40,
+     "y": 18,
+     "w": 114,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 28,
+     "y": 25,
+     "w": 133,
+     "h": 161,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 41,
+     "y": 15,
+     "w": 114,
+     "h": 165,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 29,
+     "y": 22,
+     "w": 133,
+     "h": 164,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 31,
+     "y": 41,
+     "w": 125,
+     "h": 145,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 44,
+     "y": 2,
+     "w": 113,
+     "h": 181,
+     "feetY": 183,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 40,
+     "y": 5,
+     "w": 116,
+     "h": 158,
+     "feetY": 163,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 28,
+     "y": 31,
+     "w": 142,
+     "h": 141,
+     "feetY": 172,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 35,
+     "y": 25,
+     "w": 139,
+     "h": 161,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 47,
+     "y": 2,
+     "w": 102,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.922,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "sheep": {
+   "file": "shared/images/side/sheep.png",
+   "scaleFromRaw": 0.4056,
+   "png": "palette256",
+   "colorError": 2.36,
+   "bytes": 53343,
+   "idleH": 167,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 41,
+     "y": 19,
+     "w": 114,
+     "h": 167,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 38,
+     "y": 30,
+     "w": 115,
+     "h": 156,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 42,
+     "y": 14,
+     "w": 110,
+     "h": 166,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 35,
+     "y": 27,
+     "w": 120,
+     "h": 159,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 41,
+     "y": 39,
+     "w": 118,
+     "h": 147,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 42,
+     "y": 2,
+     "w": 113,
+     "h": 175,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 40,
+     "y": 18,
+     "w": 113,
+     "h": 157,
+     "feetY": 175,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 30,
+     "y": 42,
+     "w": 139,
+     "h": 129,
+     "feetY": 171,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 40,
+     "y": 35,
+     "w": 125,
+     "h": 151,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 43,
+     "y": 3,
+     "w": 110,
+     "h": 187,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.974,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "monkey": {
+   "file": "shared/images/side/monkey.png",
+   "scaleFromRaw": 0.4068,
+   "png": "palette256",
+   "colorError": 2.24,
+   "bytes": 43961,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 39,
+     "y": 18,
+     "w": 116,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 30,
+     "y": 25,
+     "w": 124,
+     "h": 161,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 42,
+     "y": 18,
+     "w": 111,
+     "h": 162,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 34,
+     "y": 24,
+     "w": 122,
+     "h": 162,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 30,
+     "y": 45,
+     "w": 127,
+     "h": 141,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 45,
+     "y": 2,
+     "w": 110,
+     "h": 172,
+     "feetY": 174,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 44,
+     "y": 3,
+     "w": 113,
+     "h": 161,
+     "feetY": 164,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 31,
+     "y": 37,
+     "w": 138,
+     "h": 136,
+     "feetY": 173,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 33,
+     "y": 29,
+     "w": 135,
+     "h": 157,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 46,
+     "y": 2,
+     "w": 106,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.947,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "rooster": {
+   "file": "shared/images/side/rooster.png",
+   "scaleFromRaw": 0.3784,
+   "png": "palette256",
+   "colorError": 1.93,
+   "bytes": 38057,
+   "idleH": 152,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 45,
+     "y": 34,
+     "w": 104,
+     "h": 152,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 39,
+     "y": 43,
+     "w": 112,
+     "h": 143,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 48,
+     "y": 23,
+     "w": 99,
+     "h": 146,
+     "feetY": 169,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 40,
+     "y": 40,
+     "w": 109,
+     "h": 146,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 42,
+     "y": 45,
+     "w": 107,
+     "h": 141,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 52,
+     "y": 17,
+     "w": 96,
+     "h": 156,
+     "feetY": 173,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 41,
+     "y": 25,
+     "w": 114,
+     "h": 144,
+     "feetY": 169,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 37,
+     "y": 50,
+     "w": 128,
+     "h": 119,
+     "feetY": 169,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 39,
+     "y": 42,
+     "w": 121,
+     "h": 144,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 51,
+     "y": 4,
+     "w": 90,
+     "h": 163,
+     "feetY": 167,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    }
+   ]
+  },
+  "dog": {
+   "file": "shared/images/side/dog.png",
+   "scaleFromRaw": 0.4286,
+   "png": "palette256",
+   "colorError": 2.19,
+   "bytes": 45531,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 37,
+     "y": 18,
+     "w": 123,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 27,
+     "y": 20,
+     "w": 137,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 32,
+     "y": 4,
+     "w": 131,
+     "h": 176,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 30,
+     "y": 20,
+     "w": 135,
+     "h": 166,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 32,
+     "y": 33,
+     "w": 131,
+     "h": 153,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 36,
+     "y": 2,
+     "w": 120,
+     "h": 175,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 32,
+     "y": 9,
+     "w": 126,
+     "h": 163,
+     "feetY": 172,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 26,
+     "y": 42,
+     "w": 149,
+     "h": 136,
+     "feetY": 178,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 35,
+     "y": 29,
+     "w": 141,
+     "h": 157,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 41,
+     "y": 3,
+     "w": 114,
+     "h": 187,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.92,
+     "squashY": 0.959
+    }
+   ]
+  },
+  "pig": {
+   "file": "shared/images/side/pig.png",
+   "scaleFromRaw": 0.4375,
+   "png": "palette256",
+   "colorError": 1.89,
+   "bytes": 46916,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 34,
+     "y": 18,
+     "w": 130,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 24,
+     "y": 21,
+     "w": 142,
+     "h": 165,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 40,
+     "y": 11,
+     "w": 122,
+     "h": 169,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 22,
+     "y": 19,
+     "w": 146,
+     "h": 167,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 29,
+     "y": 33,
+     "w": 136,
+     "h": 153,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 39,
+     "y": 2,
+     "w": 123,
+     "h": 180,
+     "feetY": 182,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 38,
+     "y": 14,
+     "w": 123,
+     "h": 163,
+     "feetY": 177,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 23,
+     "y": 48,
+     "w": 148,
+     "h": 135,
+     "feetY": 183,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 30,
+     "y": 22,
+     "w": 140,
+     "h": 164,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 40,
+     "y": 3,
+     "w": 120,
+     "h": 187,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.92,
+     "squashY": 0.876
+    }
+   ]
+  },
+  "cat": {
+   "file": "shared/images/side/cat.png",
+   "scaleFromRaw": 0.4019,
+   "png": "palette256",
+   "colorError": 2.46,
+   "bytes": 57092,
+   "idleH": 168,
+   "frames": [
+    {
+     "name": "idle",
+     "x": 38,
+     "y": 18,
+     "w": 114,
+     "h": 168,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run1",
+     "x": 22,
+     "y": 32,
+     "w": 139,
+     "h": 154,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run2",
+     "x": 38,
+     "y": 16,
+     "w": 114,
+     "h": 164,
+     "feetY": 180,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run3",
+     "x": 21,
+     "y": 25,
+     "w": 140,
+     "h": 161,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "run4",
+     "x": 26,
+     "y": 47,
+     "w": 133,
+     "h": 139,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpUp",
+     "x": 43,
+     "y": 2,
+     "w": 113,
+     "h": 185,
+     "feetY": 187,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "jumpDown",
+     "x": 43,
+     "y": 16,
+     "w": 116,
+     "h": 160,
+     "feetY": 176,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hurt",
+     "x": 36,
+     "y": 34,
+     "w": 130,
+     "h": 147,
+     "feetY": 181,
+     "ground": false,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "attack",
+     "x": 30,
+     "y": 33,
+     "w": 137,
+     "h": 153,
+     "feetY": 186,
+     "ground": true,
+     "scale": 1.0,
+     "squashY": 1.0
+    },
+    {
+     "name": "hang",
+     "x": 46,
+     "y": 2,
+     "w": 104,
+     "h": 188,
+     "feetY": 190,
+     "ground": false,
+     "scale": 0.96,
+     "squashY": 1.0
+    }
+   ]
+  }
+ }
+}

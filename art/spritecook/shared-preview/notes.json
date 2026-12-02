@@ -1,0 +1,189 @@
+{
+  "purpose": "공용 옆모습 동작 세트 + 가로 배경 미리보기 (최종 그림 아님, 게임 코드 미적용)",
+  "date": "2026-12-02",
+  "model": "gpt-image-2.5-flare",
+  "quality": "medium",
+  "resolution": "2K 16:9 (2048x1152)",
+  "method": "정지 그림 한 장에 10동작(5x2) → 알파 정리 후 192px 칸으로 잘라 배치. animate_game_art 는 쓰지 않음",
+  "credits": {
+    "before": 4212,
+    "after": 4154,
+    "spent": 58
+  },
+  "assets": [
+    {
+      "asset_id": "776d0d78-4f1c-41bd-81c6-059fa53447c1",
+      "label": "참고용 업로드: games/twelve/public/art/hero-rat.png",
+      "credits": 0,
+      "sha12": "2d795c94335f"
+    },
+    {
+      "asset_id": "3b5bc9eb-6a0e-417a-bbff-6f168e8a1996",
+      "label": "쥐 동작 시트 A (반옆모습, 눈 2개) → raw/rat-sheet-34-raw.png → hero-rat-side-34.png",
+      "credits": 22,
+      "sha12": "f6d9da09d12f"
+    },
+    {
+      "asset_id": "711793be-4067-4aaa-98d5-b0a83f5c5fc3",
+      "label": "쥐 동작 시트 B (완전 옆모습) → raw/rat-sheet-profile-raw.png → hero-rat-side.png",
+      "credits": 22,
+      "sha12": "144e0ae8e63a"
+    },
+    {
+      "asset_id": "554f89f0-9b5c-41a1-b4b4-e5c6ce3674a5",
+      "label": "1지역 들판 마을 배경 → raw/bg-r01-raw.png → bg-r01.png (아래 128px 잘라 2:1, 1920x960)",
+      "credits": 14,
+      "sha12": "07353f75f773"
+    }
+  ],
+  "sheet": {
+    "file": "hero-rat-side.png",
+    "size": "960x384",
+    "cell": 192,
+    "cols": 5,
+    "rows": 2,
+    "frames": [
+      "idle",
+      "run1",
+      "run2",
+      "run3",
+      "run4",
+      "jumpUp",
+      "jumpDown",
+      "hurt",
+      "attack",
+      "hang"
+    ],
+    "baselineY": 186,
+    "note": "땅을 딛는 칸(idle·run1·run3·run4·attack)은 발끝 y=186. 공중 칸은 원본 시트의 높이 차이를 유지",
+    "scaleFromRaw": {
+      "B": 0.425,
+      "A": 0.39826839826839827
+    },
+    "framesB": [
+      {
+        "name": "idle",
+        "w": 122,
+        "h": 170,
+        "feetY": 186
+      },
+      {
+        "name": "run1",
+        "w": 125,
+        "h": 160,
+        "feetY": 186
+      },
+      {
+        "name": "run2",
+        "w": 119,
+        "h": 152,
+        "feetY": 167
+      },
+      {
+        "name": "run3",
+        "w": 122,
+        "h": 165,
+        "feetY": 186
+      },
+      {
+        "name": "run4",
+        "w": 125,
+        "h": 150,
+        "feetY": 186
+      },
+      {
+        "name": "jumpUp",
+        "w": 114,
+        "h": 170,
+        "feetY": 172
+      },
+      {
+        "name": "jumpDown",
+        "w": 126,
+        "h": 178,
+        "feetY": 182
+      },
+      {
+        "name": "hurt",
+        "w": 147,
+        "h": 149,
+        "feetY": 175
+      },
+      {
+        "name": "attack",
+        "w": 136,
+        "h": 159,
+        "feetY": 186
+      },
+      {
+        "name": "hang",
+        "w": 112,
+        "h": 172,
+        "feetY": 178
+      }
+    ],
+    "framesA": [
+      {
+        "name": "idle",
+        "w": 116,
+        "h": 159,
+        "feetY": 186
+      },
+      {
+        "name": "run1",
+        "w": 123,
+        "h": 152,
+        "feetY": 186
+      },
+      {
+        "name": "run2",
+        "w": 120,
+        "h": 151,
+        "feetY": 177
+      },
+      {
+        "name": "run3",
+        "w": 120,
+        "h": 151,
+        "feetY": 186
+      },
+      {
+        "name": "run4",
+        "w": 125,
+        "h": 137,
+        "feetY": 186
+      },
+      {
+        "name": "jumpUp",
+        "w": 114,
+        "h": 161,
+        "feetY": 166
+      },
+      {
+        "name": "jumpDown",
+        "w": 119,
+        "h": 170,
+        "feetY": 184
+      },
+      {
+        "name": "hurt",
+        "w": 141,
+        "h": 139,
+        "feetY": 180
+      },
+      {
+        "name": "attack",
+        "w": 135,
+        "h": 148,
+        "feetY": 186
+      },
+      {
+        "name": "hang",
+        "w": 114,
+        "h": 184,
+        "feetY": 191
+      }
+    ]
+  },
+  "alpha": "원본 투명 배경에 옅은 안개(알파 1~60)가 깔려 있어 알파 60 이하를 0, 190 이상을 255 로 다시 폄"
+}

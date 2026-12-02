@@ -1,0 +1,171 @@
+{
+ "_note": "시아대전 소품. 전부 옆모습 · 오른쪽 보기 · 투명 PNG. 원본의 0.5배(게임 표시 크기의 약 3~5배). 자세한 기준점은 README.md",
+ "horse": {
+  "sheet": "horse.png",
+  "cell": [
+   288,
+   256
+  ],
+  "frames": [
+   "idle",
+   "run1",
+   "run2",
+   "run3",
+   "run4"
+  ],
+  "files": [
+   "horse-idle.png",
+   "horse-run1.png",
+   "horse-run2.png",
+   "horse-run3.png",
+   "horse-run4.png"
+  ],
+  "extra": {
+   "rear": "horse-rear.png"
+  },
+  "saddle": [
+   128,
+   150
+  ],
+  "groundY": 236
+ },
+ "cannon": {
+  "sheet": "cannon-sheet.png",
+  "cell": [
+   241,
+   148
+  ],
+  "frames": [
+   "idle",
+   "fire"
+  ],
+  "files": [
+   "cannon.png",
+   "cannon-fire.png"
+  ],
+  "parts": {
+   "barrel": "cannon-barrel.png",
+   "wheel": "cannon-wheel.png"
+  },
+  "ball": "ball.png",
+  "puff": "puff.png"
+ },
+ "fort": {
+  "wall": "wall.png",
+  "wallSlit": "wall-slit.png",
+  "wallSingle": "wall-single.png",
+  "wallSlitSingle": "wall-slit-single.png",
+  "gate": "gate.png",
+  "battlement": "battlement.png",
+  "flagpole": "flagpole.png",
+  "barrel": "barrel.png"
+ },
+ "train": {
+  "loco": "train-loco.png",
+  "passenger": "train-passenger.png",
+  "cargo": "train-cargo.png",
+  "order": "뒤(왼쪽) cargo · passenger … loco 앞(오른쪽)"
+ },
+ "sizes": {
+  "ball.png": [
+   110,
+   110
+  ],
+  "barrel.png": [
+   124,
+   149
+  ],
+  "battlement.png": [
+   163,
+   124
+  ],
+  "cannon-barrel.png": [
+   184,
+   90
+  ],
+  "cannon-fire.png": [
+   241,
+   148
+  ],
+  "cannon-sheet.png": [
+   482,
+   148
+  ],
+  "cannon-wheel.png": [
+   134,
+   136
+  ],
+  "cannon.png": [
+   241,
+   148
+  ],
+  "flagpole.png": [
+   122,
+   170
+  ],
+  "gate.png": [
+   180,
+   169
+  ],
+  "horse-idle.png": [
+   288,
+   256
+  ],
+  "horse-rear.png": [
+   288,
+   256
+  ],
+  "horse-run1.png": [
+   288,
+   256
+  ],
+  "horse-run2.png": [
+   288,
+   256
+  ],
+  "horse-run3.png": [
+   288,
+   256
+  ],
+  "horse-run4.png": [
+   288,
+   256
+  ],
+  "horse.png": [
+   1440,
+   256
+  ],
+  "puff.png": [
+   162,
+   136
+  ],
+  "train-cargo.png": [
+   521,
+   282
+  ],
+  "train-loco.png": [
+   534,
+   302
+  ],
+  "train-passenger.png": [
+   508,
+   256
+  ],
+  "wall-single.png": [
+   150,
+   151
+  ],
+  "wall-slit-single.png": [
+   148,
+   151
+  ],
+  "wall-slit.png": [
+   134,
+   151
+  ],
+  "wall.png": [
+   136,
+   151
+  ]
+ }
+}
