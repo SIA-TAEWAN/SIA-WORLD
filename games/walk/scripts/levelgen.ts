@@ -4,6 +4,7 @@
  *   npm run levels                 36판 모두 (판마다 따로 프로세스, 8개씩)
  *   npm run levels -- --one <n>    한 판만 만들어 JSON 으로 찍는다 (안에서 쓴다)
  *   npm run levels -- --check      지금 판으로 봇만 다시 돌려 시간 여유를 찍는다
+ *   npm run levels -- --stats      판 길이 · 봇 시간 · 가장 긴 빈 땅 · 빈 땅 비율 (장애물 앞 최소 평지는 도움닫기로 빼고 잰다)
  *
  * 판 하나: 지역 표(INTRO)의 새 장애물 + 앞 지역 장애물로 조각 목록을 고르고 → 봇(src/bot.ts)이 노미스로 가장 빨리 깬 시간이
  * '제한시간 − 여유(PRD 25/18/12초)' 에 맞을 때까지 조각을 더하거나 빼고 평지를 끼워 넣는다 →
@@ -12,7 +13,7 @@
  * 이미 내보낸 판을 바꾸면 tests/levels.test.ts 지문이 깨진다 — 판을 고치려면 WALK_RULES 를 올리고 지문도 새로 적는다.
  */
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -73,6 +74,9 @@ function pickKinds(region: number, stage: number, count: number, rng: Rng): Chun
   return out;
 }
 
+/** 시간 맞추기로 조각 앞에 더하는 평지 한 곳 상한 (px) */
+const PAD_MAX = 64;
+
 interface Made { def: StageDef; log: string; ticks: number; margin: number; score: number }
 
 /** 판 하나 만들기 */
@@ -83,12 +87,13 @@ export function makeStage(n: number): Made {
   const limit = REGION_LIMIT[region - 1];
   const margin = TIER[tier].marginSec;
   const target = (limit - margin) * 60;
-  const L = { ratio: ratioMax(region, stage), lead: minLead(tier), heat: Math.floor(((n - 1) * 100) / 35), spread: region >= 11 ? 2 : 6 };
+  // 앞평지 = PRD 최소 간격(바닥값) + 0~48px (11 · 12지역은 0~16px) — 빈 땅이 길게 이어지지 않게
+  const L = { ratio: ratioMax(region, stage), lead: minLead(tier), heat: Math.floor(((n - 1) * 100) / 35), spread: region >= 11 ? 1 : 3 };
   const withFlag = !(tier === 3 && stage === 3);
 
   for (let attempt = 0; attempt < 40; attempt++) {
     const rng = new Rng(n * 7919 + attempt * 104729);
-    let count = 14;
+    let count = 24;
     let pads: number[] = [];
     let kinds = pickKinds(region, stage, 40, rng);
     const specs = kinds.map(k => makeChunk(k, L, rng));
@@ -102,7 +107,7 @@ export function makeStage(n: number): Made {
       return list;
     };
     let best: { chunks: ChunkSpec[]; log: string; bits: number[]; ticks: number } | null = null;
-    for (let it = 0; it < 14; it++) {
+    for (let it = 0; it < 16; it++) {
       if (count > specs.length) { kinds = [...kinds, ...pickKinds(region, stage, 20, rng)]; specs.push(...kinds.slice(specs.length).map(k => makeChunk(k, L, rng))); }
       const chunks = assemble();
       const w = buildStage({ n, region, stage, limit, chunks, items: [] });
@@ -110,17 +115,19 @@ export function makeStage(n: number): Made {
       if (!r) break;
       const d = target - r.ticks;
       if (Math.abs(d) <= 60) { best = { chunks, log: r.log, bits: r.bits, ticks: r.ticks }; break; }
-      if (d > 600) count += Math.max(1, Math.floor(d / Math.max(60, r.ticks / count)));
+      const per = r.ticks / count;
+      if (d > per) { count += Math.max(1, Math.floor(d / per)); pads = []; }
       else if (d < -60) { count--; pads = []; }
       else {
-        // 남은 시간만큼 평지를 조각 사이에 나눠 끼운다 (한 곳 240px 까지)
-        const px = d * 6;
-        const k = Math.min(count, Math.ceil(px / 240));
-        pads = pads.length ? pads : [];
-        for (let j = 0; j < k; j++) {
-          const at = Math.floor(((j + 1) * count) / (k + 1));
-          pads[at] = (pads[at] ?? 0) + Math.floor(px / k / 16) * 16;
+        // 한 조각보다 적게 모자라면: 평지를 조각마다 조금씩 (한 곳 PAD_MAX 까지) 나눠 끼운다 — 긴 빈 땅을 만들지 않게
+        let px = Math.ceil((d * 6) / 16) * 16;
+        for (let j = 0; px > 0 && j < count * 4; j++) {
+          const at = Math.floor(((j % count) * 7 + Math.floor(j / count)) % count);
+          if ((pads[at] ?? 0) >= PAD_MAX) continue;
+          pads[at] = (pads[at] ?? 0) + 16;
+          px -= 16;
         }
+        if (px > 0) { count++; pads = []; }
       }
     }
     if (!best) continue;
@@ -183,6 +190,29 @@ function placeItems(n: number, region: number, stage: number, chunks: ChunkSpec[
   return items.sort((a, b) => a[1] - b[1]);
 }
 
+/**
+ * 빈 땅 재기: 장애물 구간 · 아이템 · 깃발 · 결승이 하나도 없는 평지 구간 (px). 가장 긴 것과, 판 전체(출발 ~ 결승)에서 빈 땅이 차지하는 비율.
+ * minLead (PRD 최소 간격) 는 바닥값일 뿐이라 빈 땅에 그대로 넣어 잰다.
+ */
+export function emptyStats(d: StageDef): { longest: number; share: number } {
+  const w = buildStage(d);
+  const marks: [number, number][] = w.obstacles.map(o => [o.x0, o.x1]);
+  for (const it of w.items) marks.push([it.x - 24, it.x + 24]);
+  for (const f of w.flags) marks.push([f, f]);
+  marks.push([w.goal, w.goal]);
+  marks.sort((a, b) => a[0] - b[0]);
+  let at = w.startX;
+  let longest = 0;
+  let empty = 0;
+  for (const [a, b] of marks) {
+    const gap = Math.max(0, a - at);
+    longest = Math.max(longest, gap);
+    empty += gap;
+    at = Math.max(at, b);
+  }
+  return { longest, share: empty / (w.goal - w.startX) };
+}
+
 // ---------- 실행 ----------
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -237,6 +267,14 @@ if (!isMain) {
 } else if (argv[0] === '--one') {
   const m = makeStage(Number(argv[1]));
   process.stdout.write(JSON.stringify(m) + '\n');
+} else if (argv[0] === '--stats') {
+  const bot = JSON.parse(readFileSync(outBot, 'utf8')) as { n: number; ticks: number }[];
+  for (const d of STAGES) {
+    const e = emptyStats(d);
+    const b = bot.find(x => x.n === d.n)!;
+    const w = buildStage(d);
+    console.log(`${d.n}판 (${d.region}-${d.stage}) 길이 ${((w.goal - w.startX) / 960).toFixed(1)}화면 · 봇 ${(b.ticks / 60).toFixed(1)}초 / ${d.limit}초 · 가장 긴 빈 땅 ${e.longest}px (${(e.longest / 360).toFixed(2)}초) · 빈 땅 ${(e.share * 100).toFixed(0)}%`);
+  }
 } else if (argv[0] === '--check') {
   for (const d of STAGES) {
     const r = solveHard(buildStage(d), { maxTicks: d.limit * 60 });

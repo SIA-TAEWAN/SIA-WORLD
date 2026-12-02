@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ApiError, createLocalApi, createSupabaseApi, fmtCountdown, livesNow, makeReport, refill, unlockedZodiac, type ServerClient, type Store } from '../src/net/api.ts';
-import { LIVES } from '../src/rules.ts';
+import { LIVES, WALK_RULES } from '../src/rules.ts';
 
 const BOT = JSON.parse(readFileSync(new URL('./fixtures/bot.json', import.meta.url), 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
 const mem = (): Store => { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: k => void m.delete(k) }; };
@@ -103,13 +103,13 @@ describe('서버 API (createSupabaseApi)', () => {
     const s = await api.state();
     expect(s.pending).toBe(0);
     expect(calls.filter(x => x.fn === 'walk-finish')).toHaveLength(2);
-    expect(calls.find(x => x.fn === 'walk-finish')?.args).toEqual({ runId: 'r1', log: '2a', rules: 1 });
+    expect(calls.find(x => x.fn === 'walk-finish')?.args).toEqual({ runId: 'r1', log: '2a', rules: WALK_RULES });
     expect((await api.rankings('endless', true))[0]).toEqual({ place: 1, userId: 'u', nickname: '가', value: 10, achievedAt: null });
   });
   it('서버가 거절하면 보관하지 않고 { verified: false, reason }', async () => {
     const { c } = fake(() => ({ data: null, error: { message: 'x', context: { status: 400, json: async () => ({ error: 'too fast' }) } } }));
     const api = createSupabaseApi(c, 'u', mem());
-    const r = await api.finish({ run: 'r1', log: '2a', rules: 1 });
+    const r = await api.finish({ run: 'r1', log: '2a', rules: WALK_RULES });
     expect(r).toMatchObject({ verified: false, reason: 'too fast' });
     expect(api.pendingCount()).toBe(0);
   });
