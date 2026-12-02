@@ -4,7 +4,7 @@
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, mixSeed, reachable, regionCount, total,
+  BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, WAR_RULES, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
@@ -293,6 +293,13 @@ export function startApp(opts: AppOpts) {
     const sv = got === undefined ? info.saved : got;
     resuming = false;
     if (!sv) { info.saved = null; renderTitle(); toast('이어 할 판이 없어요'); return; }
+    // 다른 규칙 판본으로 저장한 판: 다시 돌리면 오류 없이 다른 판(이긴 전투가 진 전투로)이 될 수 있다 → 이어 하지 않는다
+    if (sv.rules !== WAR_RULES) {
+      toast('게임 규칙이 바뀌어 저장한 판을 이어 할 수 없어요 — 새로 시작해 주세요', 3500);
+      info.saved = null;
+      renderTitle();
+      return;
+    }
     if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side }, sv.run, sv.general, sv.acts)) {
       toast('저장한 판을 이어 하지 못했어요 (게임이 새 판본으로 바뀌었을 수 있어요) — 새로 시작해 주세요', 3500);
       info.saved = null;
@@ -412,7 +419,7 @@ export function startApp(opts: AppOpts) {
     const gm = game;
     const ok = await api.save(gm.run, gm.g.acts);
     toast(ok ? '저장했어요 — 처음 화면에서 이어할 수 있어요' : '저장하지 못했어요 (마지막으로 저장한 턴부터 이어져요)');
-    info.saved = { run: gm.run, difficulty: gm.setup.difficulty, side: gm.setup.side, general: gm.general, seed: gm.setup.seed, acts: [...gm.g.acts], savedAt: null };
+    info.saved = { run: gm.run, difficulty: gm.setup.difficulty, side: gm.setup.side, general: gm.general, seed: gm.setup.seed, acts: [...gm.g.acts], savedAt: null, rules: WAR_RULES };
     leaveGame();
   }
 

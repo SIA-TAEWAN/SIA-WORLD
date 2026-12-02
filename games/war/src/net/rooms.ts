@@ -7,9 +7,11 @@
  *   진영은 먼저 고른 사람 것 (같은 진영을 동시에 고르면 먼저 들어온 사람). 둘 다 준비 + 진영이 갈리면 방장이 'start' 를 알린다.
  *   방장 = 두 사람 중 자리 비움이 아닌 먼저 들어온 사람 (숨긴 탭은 방장을 맡지 않는다 — 시아탱크 규칙).
  *   판 중 메시지(SyncMsg · emo)는 onMsg 로 그대로 넘긴다.
+ * 규칙 판본(WAR_RULES): presence meta 와 'start' 에 싣는다. 두 사람 판본이 다르면 시작하지 않는다
+ *   (같은 기록을 다른 규칙으로 다시 돌리면 두 기기 지도가 어긋난다) — 옛 판본 쪽에 새로고침 안내 (rulesGap).
  */
 import type { Channel, Member, NetMsg } from './channel.ts';
-import type { Side } from '../rules.ts';
+import { WAR_RULES, type Side } from '../rules.ts';
 
 export const SEATS = 2;
 
@@ -26,6 +28,8 @@ export interface PlayerMeta {
   title: string;
   /** 판 중 (방 목록에 '대전 중') */
   busy: boolean;
+  /** 규칙 판본 (WAR_RULES) — 옛 탭은 이 칸이 없다 */
+  rules?: number;
 }
 export interface MemberInfo extends PlayerMeta {
   id: string;
@@ -55,13 +59,26 @@ export function hostOf(members: readonly MemberInfo[]): string | undefined {
 export function sideOwner(members: readonly MemberInfo[], side: Side): string | undefined {
   return playersOf(members).find((m) => m.side === side)?.id;
 }
-/** 시작할 수 있는가: 두 사람 · 둘 다 준비 · 진영이 갈림 */
+/** 시작할 수 있는가: 두 사람 · 둘 다 준비 · 같은 규칙 판본 · 진영이 갈림 */
 export function canStart(members: readonly MemberInfo[]): boolean {
   const p = playersOf(members);
   if (p.length < SEATS || !p.every((m) => m.ready)) return false;
+  if (!p.every((m) => Number.isInteger(m.rules) && m.rules === p[0].rules)) return false;
   const o0 = sideOwner(members, 0);
   const o1 = sideOwner(members, 1);
   return !!o0 && !!o1 && o0 !== o1 && p.every((m) => m.id === o0 || m.id === o1);
+}
+
+/**
+ * 두 사람 규칙 판본이 다른가 (나 me 기준): 'mine' = 내 판본이 옛것 (내가 새로고침),
+ * 'theirs' = 상대가 옛 판본이거나 판본을 싣지 않는 옛 탭 (상대가 새로고침), null = 같거나 상대가 없다.
+ */
+export function rulesGap(members: readonly MemberInfo[], me: string): 'mine' | 'theirs' | null {
+  const p = playersOf(members);
+  const mine = p.find((m) => m.id === me);
+  const opp = p.find((m) => m.id !== me);
+  if (!mine || !opp || opp.rules === mine.rules) return null;
+  return Number.isInteger(opp.rules) && (opp.rules as number) > (mine.rules ?? 0) ? 'mine' : 'theirs';
 }
 
 export interface StartPlayer {
@@ -76,6 +93,8 @@ export interface StartMsg {
   no: number;
   seed: number;
   players: StartPlayer[];
+  /** 방장의 규칙 판본 (WAR_RULES, 옛 메시지는 0) — 내 판본과 다르면 시작하지 않는다 */
+  rules: number;
 }
 
 export function cleanStart(raw: unknown): StartMsg | null {
@@ -83,7 +102,7 @@ export function cleanStart(raw: unknown): StartMsg | null {
   if (!m || m.t !== 'start' || !Number.isInteger(m.no) || !Number.isInteger(m.seed) || !Array.isArray(m.players) || m.players.length !== 2) return null;
   const ps = m.players.map((p) => ({ id: String(p?.id ?? ''), name: String(p?.name ?? '').slice(0, 12), side: p?.side === 1 ? 1 : 0, general: String(p?.general ?? 'rat') })) as StartPlayer[];
   if (ps[0].side === ps[1].side || !ps[0].id || ps[0].id === ps[1].id) return null;
-  return { t: 'start', no: m.no!, seed: m.seed!, players: ps };
+  return { t: 'start', no: m.no!, seed: m.seed!, players: ps, rules: Number.isInteger(m.rules) ? m.rules! : 0 };
 }
 
 // ---------------------------------------------------------------- 방 목록
@@ -201,6 +220,10 @@ export class WarRoom {
   private changeFns = new Set<() => void>();
   private msgFns = new Set<(m: NetMsg) => void>();
   private startFns = new Set<(s: StartMsg) => void>();
+  /** 판본이 달라 받지 않은 'start' 의 판 번호 (같은 판 다시 보내기는 한 번만 알린다) */
+  private refusedNo = 0;
+  /** 판본이 다른 'start' 를 받았다 (방장 판본) */
+  onRulesRefused: ((rules: number) => void) | null = null;
   private left = false;
   private joined = false;
   /** 지금 판 (없으면 null) */
@@ -208,8 +231,8 @@ export class WarRoom {
   private lastNo = 0;
   private resend: ReturnType<typeof setTimeout>[] = [];
 
-  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now()) {
-    this.meta = { name: me.name, side: -1, general, ready: false, at: 0, away: false, title: cleanTitle(title), busy: false };
+  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now(), readonly rules: number = WAR_RULES) {
+    this.meta = { name: me.name, side: -1, general, ready: false, at: 0, away: false, title: cleanTitle(title), busy: false, rules };
     this.ch = make<PlayerMeta>(`war:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));
     this.ch.onMessage((m) => this.onMessage(m));
@@ -252,6 +275,15 @@ export class WarRoom {
   private applyStart(raw: unknown): void {
     const s = cleanStart(raw);
     if (!s || s.no <= this.lastNo || !s.players.some((p) => p.id === this.me.id)) return;
+    if (s.rules !== this.rules) {
+      // 다른 규칙으로 돌리면 지도가 어긋난다: 받지 않고 준비를 푼다 (화면이 새로고침 안내)
+      if (s.no !== this.refusedNo) {
+        this.refusedNo = s.no;
+        if (this.meta.ready) this.update({ ready: false });
+        this.onRulesRefused?.(s.rules);
+      }
+      return;
+    }
     this.current = s;
     this.lastNo = s.no;
     this.update({ ready: false, busy: true });
@@ -264,7 +296,7 @@ export class WarRoom {
    */
   resume(s: StartMsg): boolean {
     const mine = s.players.find((p) => p.id === this.me.id);
-    if (!mine || this.joined) return false;
+    if (!mine || this.joined || s.rules !== this.rules) return false;
     this.current = s;
     this.lastNo = Math.max(this.lastNo, s.no);
     this.meta = { ...this.meta, side: mine.side, general: mine.general, ready: false, busy: true };
@@ -290,6 +322,7 @@ export class WarRoom {
       no: Math.max(Math.floor(this.now()), this.lastNo + 1),
       seed: Math.floor(Math.random() * 0x7fffffff),
       players: p.map((m) => ({ id: m.id, name: m.name, side: m.side as Side, general: m.general })),
+      rules: this.rules,
     };
     this.ch.send(msg);
     for (const ms of START_RESEND_MS) this.resend.push(setTimeout(() => { if (!this.left && this.current?.no === msg.no) this.ch.send(msg); }, ms));

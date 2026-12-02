@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DUEL_TIME, Duel, LogWriter, MapAi, createBattle, mixSeed, replayDuel, stepBattle,
+  DUEL_TIME, Duel, LogWriter, WAR_RULES, MapAi, createBattle, mixSeed, replayDuel, stepBattle,
   type Battle, type DuelAct, type Side,
 } from '../src/rules.ts';
 import { DuelSync, REJOIN_POLL_MS, TickStream, type SyncMsg } from '../src/net/duelSync.ts';
@@ -247,7 +247,7 @@ describe('다시 들어오기 기록 (net/rejoin.ts)', () => {
   };
   const A = '11111111-1111-4111-8111-111111111111';
   const B = '22222222-2222-4222-8222-222222222222';
-  const start: StartMsg = { t: 'start', no: 5, seed: 99, players: [{ id: A, name: '가', side: 0, general: 'rat' }, { id: B, name: '나', side: 1, general: 'horse' }] };
+  const start: StartMsg = { t: 'start', no: 5, seed: 99, players: [{ id: A, name: '가', side: 0, general: 'rat' }, { id: B, name: '나', side: 1, general: 'horse' }], rules: WAR_RULES };
 
   it('적고 · 읽고 · 시간이 지나면 버리고 · 끝나면 지운다 (사용자마다 따로)', () => {
     const st = mem();
@@ -271,6 +271,15 @@ describe('다시 들어오기 기록 (net/rejoin.ts)', () => {
     st.setItem(`siawar:match:${A}`, '{bad');
     expect(loadMatch(A, 1000, st)).toBeNull();
     expect(REJOIN_MS).toBeLessThan(DUEL_TIME.away);
+    // 규칙 판본이 다른 판 (새로고침으로 새 판본이 됐다 · 판본이 없는 옛 기록)은 이어 하지 않고 버린다
+    saveMatch(A, { code: 'abcd23', start: { ...start, rules: WAR_RULES - 1 }, at: 1000 }, st);
+    expect(loadMatch(A, 1000, st)).toBeNull();
+    expect(st.m.size).toBe(0);
+    const { rules: _r, ...noRules } = start;
+    saveMatch(A, { code: 'abcd23', start: noRules as StartMsg, at: 1000 }, st);
+    expect(loadMatch(A, 1000, st)).toBeNull();
+    saveMatch(A, { code: 'abcd23', start, at: 1000 }, st);
+    expect(loadMatch(A, 1000, st, WAR_RULES + 1)).toBeNull();
   });
 
   it('숨긴 채 · 다시 들어오는 중에는 at 을 늘리지 않고(beat 만), 떠나면 beat 0 · 방 이름도 남긴다', () => {
