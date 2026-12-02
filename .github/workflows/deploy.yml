@@ -197,6 +197,10 @@ jobs:
           npm run build
       - name: 시아산책 테스트·빌드
         working-directory: games/walk
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: 시아보글 테스트·빌드
         working-directory: games/bubble
         run: |
