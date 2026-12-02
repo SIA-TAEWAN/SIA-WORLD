@@ -832,6 +832,9 @@ export class VillageScene extends Phaser.Scene {
       v.bubble.setVisible(n >= 1);
       // 가득 차면 방울이 커진다. 그 자원의 창고가 가득 찼으면 흐리게 (거두면 넘친 만큼은 버려진다)
       if (n >= 1) {
+        // 그림은 그때그때 (장독대의 된장 ↔ 과일청 레시피가 바뀌거나, 서리 방울에서 돌아왔을 때)
+        const want = bubbleKey(b.type, recipeAt(b)?.out ?? null) ?? 'bubble-rice';
+        if (v.bubble.texture.key !== want && this.textures.exists(want)) v.bubble.setTexture(want);
         const k = isFull(s, b, now) ? 1.25 : 1;
         v.bubble.setDisplaySize(BUBBLE * k, (BUBBLE + 10) * k);
         const res = b.state === 'working' ? recipeAt(b)?.out : d.product;

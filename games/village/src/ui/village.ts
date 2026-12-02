@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { ANGLER_TITLE, SEORI_TITLES, CAPPED, CONST, FISH, HALL_NEED, MASTER_TITLE, SPECIALTIES, isSpecialty, popularOf, tablePct, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, seoriTitle, type FishId, type ResId } from '../data/balance';
-import { BUILDING, BUILDINGS, ONLY_MONTH, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
+import { BUILDING, BUILDINGS, ONLY_MONTH, PROP_TOTAL, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
 import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
   batchMax, buildSec, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
-  newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
+  newVillage, nextResident, praiseLeft, propLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
 import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
@@ -26,8 +26,11 @@ import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 const GUIDE = 'rat';
 
 /** 서버가 거절한 까닭 → 화면 문구 */
-function reason(e: unknown, s: VillageState): string {
+function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish'): string {
   if (!(e instanceof ApiError)) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요';
+  // 같은 낱말이라도 서리 · 낚시에서는 다르게 (163 검토)
+  if (ctx === 'seori' && e.message === 'self') return '내 마을은 서리할 수 없어요';
+  if (ctx === 'fish' && e.message === 'storage full') return '물고기 칸이 가득해요. 장터에 팔거나 부탁 · 잔치에 써 주세요';
   const map: Record<string, string> = {
     'not enough': '자원이 모자라요',
     'no slot': `한 번에 ${slots(s)}개까지만 지을 수 있어요`,
@@ -82,6 +85,7 @@ function reason(e: unknown, s: VillageState): string {
     'not ready': '다 지은 뒤에 할 수 있어요',
     // 163 특산품
     'need lake': '호수가 있어야 지을 수 있어요',
+    'prop limit': `소품은 모두 합쳐 ${PROP_TOTAL}개까지 가질 수 있어요 (보관함에 든 것도 세요)`,
   };
   return map[e.message] ?? '지금은 할 수 없어요';
 }
@@ -244,7 +248,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
    * 서버 일을 줄 세운다. 실패하면 까닭을 알리고 false.
    * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 20초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다
    */
-  function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true): Promise<boolean> {
+  function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true, ctx?: 'seori' | 'fish'): Promise<boolean> {
     const run = queue.then(async () => {
       try {
         const out = await job();
@@ -252,7 +256,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         return true;
       } catch (e) {
         if (!quiet) {
-          toast(reason(e, state), 2600);
+          toast(reason(e, state, ctx), 2600);
           sfx('fold');
         }
         if (resync && !(e instanceof ApiError)) void reload();
@@ -528,14 +532,17 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     markSeen();
   });
 
-  /** 구경하는 마을을 장면이 그릴 수 있는 모양으로 (수확 방울 · 진행 막대는 뜨지 않는다) */
+  /**
+   * 구경하는 마을을 장면이 그릴 수 있는 모양으로 (수확 방울 · 진행 막대는 뜨지 않는다 — 구경 중에는 서리 방울만).
+   * 익는 건물(수박밭)은 서버가 준 쌓기 시작한 시각(accAt)을 그대로: 익었으면 익은 그림으로 보인다 (163 검토)
+   */
   function toViewState(v: Visit): VillageState {
     const s = newVillage(api.now());
     s.profile.level = v.level;
     s.profile.landStage = v.landStage;
     s.profile.name = v.name;
     s.profile.prosperity = v.prosperity;
-    s.buildings = v.buildings.map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state, finishAt: null, startAt: null, collectedAt: Number.MAX_SAFE_INTEGER, jobN: 0, banked: 0, accFrom: 0, ...(b.dir ? { dir: b.dir } : {}) }));
+    s.buildings = v.buildings.map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state, finishAt: null, startAt: null, collectedAt: ripenSec(b.type) > 0 && b.accAt > 0 ? b.accAt : Number.MAX_SAFE_INTEGER, jobN: 0, banked: 0, accFrom: 0, ...(b.dir ? { dir: b.dir } : {}) }));
     s.residents = v.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building, gifted: false }));
     return s;
   }
@@ -560,7 +567,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const v = visiting;
     if (!v || !look) return void scene?.harvested([id], {});
     if (look.block) {
-      toast(reason(new ApiError(look.block), state), 2600);
+      toast(reason(new ApiError(look.block), state, 'seori'), 2600);
       return void scene?.harvested([id], {});
     }
     void act(() => api.seori(v.userId, id), (r) => {
@@ -578,7 +585,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         viewState = toViewState(r.visit);
         scene?.refresh();
       }
-    }).finally(() => {
+    }, false, true, 'seori').finally(() => {
       scene?.harvested([id], {});
       if (visiting?.userId === v.userId) loadLook(v.userId);
     });
@@ -894,10 +901,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           if (!season) side = `<span class="lock">🍊 ${ONLY_MONTH[d.id]}월에만</span>`;
           else if (more) side = `<button class="btn small primary" data-build="${d.id}">${d.kind === 'deco' || d.kind === 'road' ? '놓기' : '짓기'}</button>`;
           else if (next !== null && next > p.level) side = `<span class="lock">🔒 마을 레벨 ${next}</span>`;
-          else side = '<span class="lock">모두 가졌어요</span>';
+          else side = `<span class="lock">${isProp(d.id) && propLeft(state) <= 0 ? `소품 ${PROP_TOTAL}개를 다 가졌어요` : '모두 가졌어요'}</span>`;
           const total = d.cap > 0 ? d.cap : Math.max(max, have);
-          // 소품은 개수 제한이 없다 (땅이 허락하는 만큼)
-          const count = state.admin || isProp(d.id) ? `${have}개` : `${have}/${total}`;
+          // 소품은 종류마다의 제한 없이 모두 합쳐 PROP_TOTAL 개까지: 남은 몫을 보여 준다
+          const count = state.admin ? `${have}개` : isProp(d.id) ? `${have}개 · 소품 ${propLeft(state)}개 더` : `${have}/${total}`;
           // 관리자: 개수 제한 · 값이 없다
           const costs = state.admin ? '<span class="cost pts">관리자 무료</span>' : `${siaHtml(d.sia, state.sia)}${costHtml(nextCost(state, d.id), p.resources)}`;
           return `<div class="b-row ${more ? '' : 'off'}">
@@ -986,6 +993,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   // ───────────────────────── 낚시 (163): 찌 던지기 → 흔들리면 챔질 ─────────────────────────
   let fishing = false;
+  /** 낚시하는 동안 오른 레벨: 낚시 창을 닫은 뒤에 레벨업 창을 띄운다 (낚시 창을 덮어 지우지 않게) */
+  let levelWait: { from: number; to: number } | null = null;
   function startFishing(lakeId: string) {
     if (fishing) return;
     fishing = true;
@@ -1008,14 +1017,29 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       timers.forEach(clearTimeout);
       timers = [];
     };
-    const close = () => {
+    // 낚시 창이 어떻게 사라지든 (닫기 · 다른 창이 덮어 지움 · 화면 바뀜) 타이머를 멈추고 낚시를 끝낸다
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      watch.disconnect();
       stop();
-      dim.remove();
       fishing = false;
+      const lv = levelWait;
+      levelWait = null;
+      if (lv) levelUp(lv.from, lv.to);
+    };
+    const watch = new MutationObserver(() => {
+      if (!dim.isConnected) end();
+    });
+    watch.observe(stage, { childList: true });
+    const close = () => {
+      dim.remove();
+      end();
       paintSheet();
     };
     const fail = (e: unknown) => {
-      toast(reason(e, state), 2600);
+      toast(reason(e, state, 'fish'), 2600);
       sfx('fold');
       if (!(e instanceof ApiError)) void reload();
       close();
@@ -1567,6 +1591,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   // ───────────────────────── 레벨업 ─────────────────────────
 
   function levelUp(from: number, to: number) {
+    // 낚시 중이면 낚시 창을 닫은 뒤에 (두 번 오르면 처음 레벨부터 한 번에)
+    if (fishing) {
+      levelWait = { from: Math.min(levelWait?.from ?? from, from), to: Math.max(levelWait?.to ?? to, to) };
+      return;
+    }
     sfx('villLevel');
     const opened: string[] = [];
     for (const d of BUILDINGS) {

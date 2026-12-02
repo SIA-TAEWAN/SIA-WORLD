@@ -6,7 +6,7 @@ import { isBuildingType, type BuildingType } from '../data/buildings';
 import { CAT_LAND_STAGE, CAT_PRICE, isResidentId, type ResidentId } from '../data/residents';
 import { GOALS } from '../data/goals';
 import {
-  RuleError, assign, build, claimGoal, cleanState, cloneState, craft, dailyClaim, expand, feast, fishCast, fishReel, harvest, move, newVillage, place, praiseGive, praiseLeft, prosperityOf, refresh, rename,
+  RuleError, accStart, assign, build, claimGoal, cleanState, cloneState, craft, dailyClaim, expand, feast, fishCast, fishReel, harvest, move, newVillage, place, praiseGive, praiseLeft, prosperityOf, refresh, rename,
   adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, seori, seoriLook, sell, settle, store as storeRule, turn, upgrade, wallDir,
   type CatBuy, type FishResult, type HarvestResult, type SeoriLook, type SeoriResult, type VillageState, type WallDir,
 } from '../game/rules';
@@ -68,7 +68,8 @@ export interface Visit {
   fishDex: number;
   /** 특산품 도감 칸 수 (163, 칭호 팔도 명인) */
   specDex: number;
-  buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done'; dir?: WallDir }[];
+  /** accAt: 쌓기 시작한 시각 (ms, 165 — 구경하는 수박밭이 익었는지. 예전 서버는 0) */
+  buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done'; accAt: number; dir?: WallDir }[];
   residents: { id: ResidentId; affinity: number; building: string | null }[];
 }
 
@@ -79,7 +80,7 @@ export function cleanVisit(raw: unknown): Visit {
   for (const v of Array.isArray(r.buildings) ? r.buildings : []) {
     const b = (v ?? {}) as Record<string, unknown>;
     if (!isBuildingType(b.type) || typeof b.id !== 'string') continue;
-    buildings.push({ id: b.id, type: b.type, level: Math.max(1, Math.min(CONST.building_max_level, num0(b.level))), x: Math.min(19, num0(b.x)), y: Math.min(19, num0(b.y)), state: b.state === 'building' ? 'building' : 'done', ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}) });
+    buildings.push({ id: b.id, type: b.type, level: Math.max(1, Math.min(CONST.building_max_level, num0(b.level))), x: Math.min(19, num0(b.x)), y: Math.min(19, num0(b.y)), state: b.state === 'building' ? 'building' : 'done', accAt: num0(b.accAt), ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}) });
   }
   const residents: Visit['residents'] = [];
   for (const v of Array.isArray(r.residents) ? r.residents : []) {
@@ -272,7 +273,7 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     return {
       userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id, seoriWins: s.profile.seoriWins, fishDex: s.profile.fishDex.length, specDex: s.profile.specDex.length,
       praised: mine.profile.praisedDay === kstDayOf(now()) && mine.profile.praised.includes(id), praiseLeft: Math.max(0, praiseLeft(mine, now())),
-      buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', ...(b.dir ? { dir: b.dir } : {}) })),
+      buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', accAt: accStart(b), ...(b.dir ? { dir: b.dir } : {}) })),
       residents: s.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building })),
     };
   };
