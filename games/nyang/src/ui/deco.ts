@@ -53,7 +53,7 @@ export const furnArt = (id: string, cls = 'art') => (ART[id]?.art ? artImg(ART[i
 
 /** 꽃병의 꽃 (수확한 꽃 그림의 윗부분만) */
 const vaseFlower = (flower: string | undefined) =>
-  flower ? `<span class="vase-flower">${artImg(`plants-${flower}-3` as WorldArt, '', 'art')}</span>` : '';
+  flower ? `<span class="vase-flower vf-${flower}">${artImg(`plants-${flower}-3` as WorldArt, '', 'art')}</span>` : '';
 
 export { cellAt };
 /** 가구 그림 너비 (방 너비 비율, 바닥 가구 — 원근 전) */
