@@ -4,10 +4,10 @@ import { getApi } from './net/api';
 import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
 import { boot, showMain, startGame } from './ui/app';
-import { isXmas, mountSnow } from '../../../shared/season.js';
+import { mountSeason } from '../../../shared/season.js';
 
 // 12월 꾸미기: 메뉴 화면에만 눈 (판 안에서는 끈다 — 결과 창이 뜨면 다시 내린다). 창(.overlay 50)보다는 아래
-if (isXmas()) mountSnow({ zIndex: 30, density: 0.8, when: () => !document.querySelector('#app > #game') || !!document.querySelector('#app > .overlay .result') });
+mountSeason({ zIndex: 30, density: 0.8, when: () => !document.querySelector('#app > #game') || !!document.querySelector('#app > .overlay .result') });
 
 const params = new URLSearchParams(location.search);
 

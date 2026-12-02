@@ -32,10 +32,12 @@ import { openShop } from './shop';
 import { brushCat, giveChuru, giveTreat, refuseChuru } from './treats';
 import { mountVeranda } from './veranda';
 import { mountPraiseNote, openPeopleSheet } from './home-visit';
-import { isXmas } from '../../../../shared/season.js';
+import { isXmas, seasonFx } from '../../../../shared/season.js';
 import { artUrl } from './catart';
 /** 12월 꾸미기 (12월 1일~31일만): 창밖에 눈 내린 풍경 · 방 왼쪽에 트리와 선물 상자 */
 const XMAS = isXmas();
+/** 계절 꾸미기: 겨울(눈 내리는 철)이면 창밖이 눈 풍경 */
+const SNOW_VIEW = seasonFx() === 'snow';
 const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'view-day-snow', dusk: 'view-night-snow', night: 'view-night-snow' };
 const XMAS_TREE = new URL('../../shared/images/xmas/tree.webp', location.href).href;
 
@@ -595,7 +597,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (shownView !== tod) {
       shownView = tod;
       for (const el of [$('#view'), ...attic.viewEls]) {
-        if (XMAS) el.style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
+        if (SNOW_VIEW) el.style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
         else bgLayer(el, VIEW[tod]);
       }
     }

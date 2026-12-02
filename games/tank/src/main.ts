@@ -5,10 +5,10 @@ import { showLobby } from './ui/online';
 import { LOCAL_MODE, clientId, setPlayer } from './net';
 import { enterLandscape, exitLandscape, loadAuth, loadCharacterProgress, loadOwnedCharacters, mountLandscape, worldHome, type WorldUser } from './net/world';
 import { initUnlock, openTankOr } from './game/unlock';
-import { isXmas, mountSnow } from '../../../shared/season.js';
+import { mountSeason } from '../../../shared/season.js';
 
 // 12월 꾸미기: 메뉴 화면에만 눈 (싸우는 중에는 포탄과 헷갈리지 않게 끈다 — 판 화면이면 body 에 in-game)
-if (isXmas()) mountSnow({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
+mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
 
 // 가로본능: 시아탱크는 가로 화면 전용. 세로로 들면 '가로로 돌려주세요' 안내 (shared/orientation.js)
 void mountLandscape();

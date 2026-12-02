@@ -2,7 +2,7 @@
 // 판은 기기에서 돌고(src/rules.ts = 서버와 같은 규칙), 깨면 누르기 기록을 보내 서버(traffic-finish)가 다시 돌려 확정한다.
 // 누르면 규칙에는 바로 반영하고(빠르게 연달아 눌러도 씹히지 않게), 걸어 나가기 · 부딪히기 연출은 따로 뒤따라간다.
 import { COLOR, css } from '../../../../shared/theme.js';
-import { isXmas, mountSnow } from '../../../../shared/season.js';
+import { mountSeason } from '../../../../shared/season.js';
 import {
   HEARTS, LEVELS, dirFor, friendOf, heads, logOf, parseLevel, pieceAt, replay, restart, tap,
   type Dir, type TrafficState,
@@ -24,7 +24,6 @@ const TEXT_PINK = '#FFB3C8';
 const PRAISE = ['좋아요!', '멋져요!', '대단해요!'];
 /** 마우스 쓰는 기기: 판 아래에 키 안내 */
 const FINE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
-const XMAS = isXmas();
 /** 걸어 나가는 빠르기 (칸 / 초) · 부딪히러 가는 빠르기 · 튕겨 돌아오는 빠르기 */
 const EXIT_V = 9, BUMP_V = 10, BACK_V = 6;
 /** 부딪힌 뒤 멈춰 있는 시간 (초) */
@@ -628,7 +627,7 @@ export function startApp(opts: AppOpts) {
   });
 
   // 12월: 메뉴 화면(메인 · 결과 · 멈춤 · 실패)에서만 눈
-  if (XMAS) mountSnow({ zIndex: 9, when: () => phase === 'home' || phase === 'paused' || phase === 'result' || phase === 'failed' });
+  mountSeason({ zIndex: 9, when: () => phase === 'home' || phase === 'paused' || phase === 'result' || phase === 'failed' });
 
   // ---------- 그리기 ----------
   function drawBoard(T: number, k: number, dt: number) {

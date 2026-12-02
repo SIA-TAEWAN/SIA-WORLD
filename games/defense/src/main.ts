@@ -14,10 +14,10 @@ import { showCodex } from './ui/codex';
 import { showResult } from './ui/result';
 import { DAY_CHANGED_TEXT, NO_DAY_TEXT, showDaily, todayChallenge } from './ui/daily';
 import { showChars } from './ui/roster';
-import { isXmas, mountSnow } from '../../../shared/season.js';
+import { mountSeason } from '../../../shared/season.js';
 
 // 12월 꾸미기: 메뉴 화면에만 눈 (싸우는 중에는 끈다 — 적 · 탄과 헷갈리지 않게). 창(.dim 70)보다는 아래
-if (isXmas()) mountSnow({ zIndex: 30, density: 0.8, when: () => !app.querySelector('.screen.game') });
+mountSeason({ zIndex: 30, density: 0.8, when: () => !app.querySelector('.screen.game') });
 
 nav.main = () => {
   showMain();

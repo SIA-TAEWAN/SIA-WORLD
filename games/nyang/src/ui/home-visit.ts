@@ -19,9 +19,11 @@ import { clamp, type CatView, type FurnView, type Prop, type RoomCtx, type TimeO
 import { Furnishing, applyStyles, furnFoot } from './deco';
 import { FloorGrid, findPath, type Rect } from './path';
 import { foodBowl, litterBox, waterBowl } from './props';
-import { isXmas } from '../../../../shared/season.js';
+import { isXmas, seasonFx } from '../../../../shared/season.js';
 
 const XMAS = isXmas();
+/** 계절 꾸미기: 겨울(눈 내리는 철)이면 창밖이 눈 풍경 */
+const SNOW_VIEW = seasonFx() === 'snow';
 const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'view-day-snow', dusk: 'view-night-snow', night: 'view-night-snow' };
 const VIEW: Record<TimeOfDay, WorldArt> = { morning: 'view-morning', day: 'view-day', dusk: 'view-sunset', night: 'view-night' };
 
@@ -113,7 +115,7 @@ function mountVisit(root: HTMLElement, o: VisitOpts, first: Home) {
     room.dataset.time = tod;
     if (tod === shownView) return;
     shownView = tod;
-    if (XMAS) $('#view').style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
+    if (SNOW_VIEW) $('#view').style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
     else bgLayer($('#view'), VIEW[tod]);
   };
 
