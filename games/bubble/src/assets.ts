@@ -330,6 +330,65 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     x.beginPath(); x.moveTo(24, 26); x.lineTo(24, 15); x.moveTo(24, 26); x.lineTo(32, 28); x.stroke();
   });
 
+  // 십자가 세 가지 (규칙 3): 빛 무리 + 둥근 십자가 + 가운데 무늬. 색이 확 다르게 (불 빨강 · 물 파랑 · 천둥 노랑)
+  const cross = (key: string, glow: number, fill: number, deco: (x: Ctx) => void) =>
+    canvasTex(scene, key, 48, 48, (x) => {
+      const g = x.createRadialGradient(24, 24, 4, 24, 24, 24);
+      g.addColorStop(0, hex(glow, 0.9)); g.addColorStop(0.55, hex(glow, 0.35)); g.addColorStop(1, hex(glow, 0));
+      x.fillStyle = g; x.fillRect(0, 0, 48, 48);
+      x.fillStyle = hex(fill); x.strokeStyle = INK; x.lineWidth = 3; x.lineJoin = 'round';
+      x.beginPath();
+      x.moveTo(18, 5); x.lineTo(30, 5); x.lineTo(30, 16); x.lineTo(42, 16); x.lineTo(42, 28); x.lineTo(30, 28);
+      x.lineTo(30, 43); x.lineTo(18, 43); x.lineTo(18, 28); x.lineTo(6, 28); x.lineTo(6, 16); x.lineTo(18, 16); x.closePath();
+      x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(20, 7, 3, 8); x.fillRect(8, 18, 8, 3);
+      deco(x);
+    });
+  cross('item-fireCross', 0xff8a3a, 0xff4d3d, (x) => {
+    x.fillStyle = '#ffe066';
+    x.beginPath(); x.moveTo(24, 13); x.bezierCurveTo(31, 20, 30, 29, 24, 30); x.bezierCurveTo(18, 29, 17, 22, 21, 18); x.bezierCurveTo(21, 23, 24, 22, 24, 13); x.fill();
+  });
+  cross('item-waterCross', 0x5ec8ff, 0x2f7fff, (x) => {
+    x.fillStyle = '#d8f4ff';
+    x.beginPath(); x.moveTo(24, 13); x.bezierCurveTo(30, 21, 30, 28, 24, 29); x.bezierCurveTo(18, 28, 18, 21, 24, 13); x.fill();
+  });
+  cross('item-thunderCross', 0xfff07a, 0xf0b400, (x) => {
+    x.fillStyle = '#fffbe0'; x.strokeStyle = INK; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(26, 11); x.lineTo(19, 23); x.lineTo(24, 23); x.lineTo(21, 33); x.lineTo(30, 19); x.lineTo(25, 19); x.lineTo(28, 11); x.closePath(); x.fill(); x.stroke();
+  });
+  // 다이아몬드 간식 (십자가로 없앤 요괴, 10,000점): 반짝이는 보석
+  canvasTex(scene, 'item-diamond', 48, 48, (x) => {
+    const g = x.createRadialGradient(24, 24, 2, 24, 24, 24);
+    g.addColorStop(0, 'rgba(200,250,255,.9)'); g.addColorStop(1, 'rgba(120,220,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 48, 48);
+    x.strokeStyle = INK; x.lineWidth = 2.5; x.lineJoin = 'round';
+    const top = 16, mid = 22, bot = 42;
+    x.fillStyle = '#7fe3ff';
+    x.beginPath(); x.moveTo(12, top); x.lineTo(36, top); x.lineTo(44, mid); x.lineTo(24, bot); x.lineTo(4, mid); x.closePath(); x.fill();
+    x.fillStyle = '#c9f6ff';
+    x.beginPath(); x.moveTo(12, top); x.lineTo(24, top); x.lineTo(18, mid); x.lineTo(4, mid); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(24, top); x.lineTo(36, top); x.lineTo(30, mid); x.closePath(); x.fill();
+    x.fillStyle = '#3db6e6';
+    x.beginPath(); x.moveTo(30, mid); x.lineTo(44, mid); x.lineTo(24, bot); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(12, top); x.lineTo(36, top); x.lineTo(44, mid); x.lineTo(24, bot); x.lineTo(4, mid); x.closePath(); x.stroke();
+    x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(4, mid); x.lineTo(44, mid); x.moveTo(18, mid); x.lineTo(24, bot); x.lineTo(30, mid); x.moveTo(24, top); x.lineTo(18, mid); x.moveTo(24, top); x.lineTo(30, mid); x.stroke();
+    // 반짝 별
+    x.fillStyle = '#fff';
+    const star = (cx: number, cy: number, r: number) => { x.beginPath(); x.moveTo(cx, cy - r); x.lineTo(cx + r * 0.25, cy - r * 0.25); x.lineTo(cx + r, cy); x.lineTo(cx + r * 0.25, cy + r * 0.25); x.lineTo(cx, cy + r); x.lineTo(cx - r * 0.25, cy + r * 0.25); x.lineTo(cx - r, cy); x.lineTo(cx - r * 0.25, cy - r * 0.25); x.closePath(); x.fill(); };
+    star(38, 9, 6); star(10, 36, 4);
+  });
+  // 불십자가 불꽃 (오른쪽으로 날아가는 모양, 왼쪽이면 뒤집어 그린다)
+  canvasTex(scene, 'fireball', 72, 40, (x) => {
+    const g = x.createLinearGradient(0, 0, 72, 0);
+    g.addColorStop(0, 'rgba(255,77,61,0)'); g.addColorStop(0.45, 'rgba(255,110,50,.85)'); g.addColorStop(1, 'rgba(255,200,80,1)');
+    x.fillStyle = g;
+    x.beginPath(); x.moveTo(0, 20); x.quadraticCurveTo(24, 2, 52, 6); x.quadraticCurveTo(72, 10, 70, 20); x.quadraticCurveTo(72, 30, 52, 34); x.quadraticCurveTo(24, 38, 0, 20); x.fill();
+    const c = x.createRadialGradient(52, 20, 2, 52, 20, 14);
+    c.addColorStop(0, '#fffbe0'); c.addColorStop(0.6, '#ffe066'); c.addColorStop(1, 'rgba(255,224,102,0)');
+    x.fillStyle = c; x.beginPath(); x.arc(52, 20, 14, 0, Math.PI * 2); x.fill();
+  });
+
   // 적 탄
   canvasTex(scene, 'shot-rock', 32, 32, (x) => {
     x.fillStyle = '#9a8c7e'; x.strokeStyle = INK; x.lineWidth = 3;

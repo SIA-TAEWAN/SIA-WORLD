@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 2; // 2: 능력 아이템 라운드당 하나
+export const BUBBLE_RULES = 3; // 2: 능력 아이템 라운드당 하나 · 3: 십자가 세 가지 + 다이아몬드 간식
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -87,6 +87,14 @@ export const TIMES = {
   bossSpecialEvery: 240,
   bonusFoodAt: 600,
   fireLife: 300,
+  /** 물십자가: 물이 위에서 아래까지 차오르는 틱 (이 동안 물에 잠긴 요괴가 사라진다) · 물이 빠지는 연출까지 */
+  flood: 75,
+  floodEnd: 120,
+  /** 천둥십자가: 번개가 떨어지는 시간 · 간격 · 경고 뒤 내리침 · 번개가 보이는 틱 */
+  storm: 300,
+  strikeEvery: 20,
+  strikeWarn: 24,
+  strikeShow: 14,
 } as const;
 
 /** 점수 (PRD 표) */
@@ -101,6 +109,10 @@ export const SCORE = {
   bossFood: 10000,
   letter: 500,
   item: 100,
+  /** 십자가(불 · 물 · 천둥)로 없앤 요괴 한 마리 (연쇄 점수 없이 마리마다) */
+  crossKill: 1000,
+  /** 십자가로 없앤 요괴가 떨어뜨리는 다이아몬드 간식 */
+  diamond: 10000,
   /** 이 점수를 넘으면 목숨 +1 */
   extend: [300000, 600000],
 } as const;
@@ -120,6 +132,17 @@ export const ITEM_AT = {
   candyRate: 35, // 터뜨린 거품 수
   umbrella: 3, // 터뜨린 물 거품 수
   clock: 6, // 터뜨린 특수 거품 수
+  cross: 5, // 같은 종류 특수 거품 (불 → 불십자가 · 물 → 물십자가 · 번개 → 천둥십자가). 대장전 라운드에는 안 나온다
+} as const;
+
+/** 십자가 세 가지 (Player.crossPops 의 칸 순서) */
+export const CROSSES = ['fireCross', 'waterCross', 'thunderCross'] as const;
+/** 십자가 수치 (단위/틱 · 단위) */
+export const CROSS = {
+  /** 불십자가 불꽃 속도 (거품 112 보다 빠르게, 벽까지 뚫고 날아간다) */
+  fireSpeed: 160,
+  /** 천둥십자가 번개 기둥 폭 (3칸) */
+  strikeW: 3 * TILE,
 } as const;
 
 /** 글자 거품: H · A · P · P · Y (두 P 는 따로 모아야 하는 다른 칸, 2026-12-02 시·아·보·글 → HAPPY) */

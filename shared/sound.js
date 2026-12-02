@@ -181,10 +181,14 @@ export const SOUNDS = {
   bubbleFire: [0.6, 0.2, 200, 0.02, 0.2, 0.35, 4, 1.6, -1, 0, 0, 0, 0, 1.6],
   bubbleBossHit: [0.6, 0.05, 180, 0, 0.03, 0.14, 2, 1.8, -4, 0, 0, 0, 0, 0.8],
   bubbleClear: [0.65, 0, 659, 0.02, 0.2, 0.4, 0, 1.3, 0, 0, 330, 0.07, 0.07, 0, 12],
+  // 시아보글 십자가 (규칙 3): 십자가 먹음 (맑은 종소리) · 대홍수 (긴 물소리) · 번개 기둥 (날카로운 우르릉)
+  bubbleCross: [0.6, 0, 784, 0.01, 0.15, 0.45, 0, 1.3, 0, 0, 392, 0.06, 0.06, 0, 10],
+  bubbleFlood: [0.6, 0.3, 220, 0.12, 0.5, 0.7, 4, 0.5, -1, 0, 0, 0, 0, 1.5],
+  bubbleStrike: [0.8, 0.1, 90, 0, 0.08, 0.5, 4, 2.6, -0.3, 0, 0, 0, 0, 3],
 };
 
 /** 이름별 최소 간격(ms): 칩 여러 개 → 짧은 간격으로 한 번씩 */
-const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, walkPouch: 50, walkVine: 80, walkFlag: 120, bubbleShoot: 50, bubblePop: 40, bubbleTrap: 50, bubbleEat: 50, bubbleBossHit: 70, bubbleEscape: 120 };
+const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, walkPouch: 50, walkVine: 80, walkFlag: 120, bubbleShoot: 50, bubblePop: 40, bubbleTrap: 50, bubbleEat: 50, bubbleBossHit: 70, bubbleEscape: 120, bubbleStrike: 60 };
 const DEFAULT_GAP = 90;
 const MAX_VOICES = 6;
 
