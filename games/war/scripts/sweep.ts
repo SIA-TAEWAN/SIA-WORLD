@@ -5,11 +5,13 @@
  *   ③ 전투: 난이도끼리 (어려움 > 보통 > 쉬움)
  *   ④ 액션: 봇이 요새 공격 · 열차 습격을 깨는 비율과 걸린 시간
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
+ *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  */
 import {
   BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
+import { Pilot, playerAi } from '../src/ui/pilot.ts';
 
 const N = Number(process.argv.slice(2).filter((a) => a !== '--')[0] ?? 40);
 const TERRAINS: Terrain[] = ['field', 'forest', 'mountain', 'river'];
@@ -121,4 +123,45 @@ for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
     idleTurns += r.turns;
   }
   console.log(`${d.padEnd(6)} AI 끼리: 청 ${w[1]} · 홍 ${w[2]} · 무 ${w[0]} · 평균 ${(turns / N).toFixed(1)}턴 | 가만히 있는 사람에게 AI 승 ${pct(idleWins)} · 평균 ${(idleTurns / N).toFixed(1)}턴`);
+}
+
+console.log(`\n== ⑥ 전투 안 🤖 자동 (사람 자리 = 보통 AI, 스스로 후퇴 안 함 · ui/pilot.ts), 기본 부대, ${N}판씩 ==`);
+{
+  // 혼자 하기: 내 자동 vs 적 AI 난이도 (지형마다), 1:1: 둘 다 자동
+  for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+    const row: string[] = [];
+    for (const t of TERRAINS) {
+      let w = 0;
+      let ticks = 0;
+      let max = 0;
+      for (let i = 1; i <= N; i++) {
+        const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: (i % 2) as 0 | 1 });
+        const me = new Pilot(0, i);
+        const foe = new BattleAi(1, d, mixSeed(i, 1));
+        while (!b.result) stepBattle(b, me.bits(b, 0), foe.next(b));
+        if (b.result.winner === 0) w++;
+        ticks += b.result.ticks;
+        max = Math.max(max, b.result.ticks);
+      }
+      row.push(`${t} 승 ${pct(w)} ${Math.round(ticks / N / 60)}초(최대 ${Math.round(max / 60)})`);
+    }
+    console.log(`자동 vs ${d.padEnd(6)} ${row.join(' · ')}`);
+  }
+  const row: string[] = [];
+  for (const t of TERRAINS) {
+    let ticks = 0;
+    let max = 0;
+    let timeUp = 0;
+    for (let i = 1; i <= N; i++) {
+      const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: (i % 2) as 0 | 1 });
+      const p0 = new Pilot(0, i);
+      const p1 = playerAi(1, i);
+      while (!b.result) stepBattle(b, p0.bits(b, 0), p1.next(b));
+      ticks += b.result.ticks;
+      max = Math.max(max, b.result.ticks);
+      if (b.result.why === 'time') timeUp++;
+    }
+    row.push(`${t} ${Math.round(ticks / N / 60)}초(최대 ${Math.round(max / 60)}, 시간 끝 ${timeUp})`);
+  }
+  console.log(`1:1 둘 다 자동: ${row.join(' · ')}`);
 }

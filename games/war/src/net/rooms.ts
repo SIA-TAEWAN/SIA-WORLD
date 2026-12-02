@@ -258,6 +258,19 @@ export class WarRoom {
     this.startFns.forEach((f) => f(s));
   }
 
+  /**
+   * 다시 들어오기: join 전에 부른다. 하던 판(s)을 지금 판으로 두고 내 진영 · 장군 · 판 중으로 들어간다
+   * (들어온 시각은 지금이라 남아 있던 상대가 먼저 들어온 사람 = 방장, 나는 손님으로 돌아온다).
+   */
+  resume(s: StartMsg): boolean {
+    const mine = s.players.find((p) => p.id === this.me.id);
+    if (!mine || this.joined) return false;
+    this.current = s;
+    this.lastNo = Math.max(this.lastNo, s.no);
+    this.meta = { ...this.meta, side: mine.side, general: mine.general, ready: false, busy: true };
+    return true;
+  }
+
   /** 판이 끝났다 (방으로 돌아온다) */
   endGame(tell = false): void {
     if (!this.current) return;

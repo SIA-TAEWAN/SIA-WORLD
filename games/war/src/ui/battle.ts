@@ -1,16 +1,20 @@
 /**
  * 전투 화면: 옆에서 본 전장 (팀 0 = 왼쪽 = 나). 1초 60틱 고정으로 stepBattle, 틱마다 내 입력을 LogWriter 에 적는다.
  * 조종: 병종 버튼(보병 · 기병 · 포병) + 고른 병종의 버튼(보병 전진 · 뒤로 / 기병 돌진 / 포병 ▲ ▼ 발사) + 후퇴.
- * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 포 각도 · R 후퇴 · Esc 멈춤
+ * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 포 각도 · R 후퇴 · T 자동 켜기/끄기 · Esc 멈춤
+ * 🤖 자동 (ui/pilot.ts): 처음 켜져 있고 그동안은 자동 AI 가 내 진영 입력을 낸다 (버튼은 흐리게, 고른 병종 표시는 AI 를 따라간다).
+ *   [🤖 자동] 을 누르거나 병종 · 이동 버튼 · 키를 누르면 꺼지고 내가 조종한다. 다시 누르면 켜진다. 기록에는 실제로 쓴 입력이 들어간다.
  *
- * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력 + 상대 입력(net.other: 받은 입력 또는 자동 전투 AI)으로 계산하고 net.onStep 으로 알린다.
- * 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력은 net.sendIn 으로 보낸다. 역할은 판 중에 바뀔 수 있다 (숨긴 탭).
+ * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력(Pilot) + 상대 입력(net.other: 받은 입력, 상대가 자동이면 방장이 돌리는 상대 자동 AI)으로
+ * 계산하고 net.onStep 으로 알린다. 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력 · 자동 여부는 net.sendIn 으로 보낸다.
+ * 역할은 판 중에 바뀔 수 있다 (숨긴 탭).
  * 내 진영이 팀 1 이면 화면을 좌우로 뒤집어 그린다 (내 군대가 늘 왼쪽). 멈춤 없음 (⏸ = 소리 설정).
  */
 import {
   ART, BACK, BTL, CAV, DOWN, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, aliveCount, cos1024, createBattle, groundAt, sin1024, stepBattle,
   type Battle, type BattleAi, type BattleConfig, type BattleResult, type Side, type Terrain,
 } from '../rules.ts';
+import { Pilot } from './pilot.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
 import { HORSE, SF, SIDE_FEET, bgGround, img, propUrl, sideHand } from '../assets.ts';
 
@@ -30,8 +34,6 @@ export interface BattleNet {
   /** [팀 0 장군, 팀 1 장군] */
   generals: [string, string];
   role(): 'host' | 'guest';
-  /** 내 팀을 자동 전투 AI 가 맡는다 (나는 보기만) */
-  myAi: BattleAi | null;
   /** 방장: 상대 팀 이번 틱 입력 */
   other(b: Battle): number;
   /** 방장: 한 틱 계산함 (팀0, 팀1 입력) */
@@ -40,8 +42,8 @@ export interface BattleNet {
   pull(): number | null;
   /** 손님: 받아 두고 아직 안 돌린 틱 수 */
   backlog(): number;
-  /** 손님: 내 입력 (틱마다) */
-  sendIn(bits: number): void;
+  /** 손님: 내 입력 · 자동 켜짐 (틱마다 — 자동이면 방장이 내 자리의 자동 AI 를 돌린다) */
+  sendIn(bits: number, auto: boolean): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -71,6 +73,8 @@ export class BattlePlay {
   /** 팀 1 입력 기록 (1:1 대전) */
   readonly log1 = new LogWriter();
   private ai: BattleAi | null;
+  /** 🤖 자동 (내 진영 입력) */
+  readonly pilot: Pilot;
   private net: BattleNet | null;
   /** 내 팀 (혼자 하기 = 0) */
   private my: 0 | 1;
@@ -105,16 +109,17 @@ export class BattlePlay {
     this.ai = ai;
     this.net = net;
     this.my = net?.myTeam ?? 0;
+    this.pilot = new Pilot(this.my, cfg.seed);
     this.hooks = hooks;
     this.sides = net ? [0, 1] : [humanSide, (1 - humanSide) as Side];
     this.generals = net ? net.generals : [general, ''];
-    $('battle').classList.toggle('watch', !!net?.myAi);
     this.bg = cfg.terrain;
     this.general = general;
     this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
     this.bind();
     this.resize();
     this.setSel(INF);
+    this.setAuto(true, false);
     $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투`;
     this.hud();
     this.banner('전투 준비!');
@@ -143,6 +148,7 @@ export class BattlePlay {
     $('bGo').textContent = t === INF ? '전진 ▶' : t === CAV ? '돌진!' : '발사!';
   }
 
+  /** 내가 누른 버튼 입력 (후퇴 빼고) */
   private bits(): number {
     const p = this.pad;
     let v: number = this.sel;
@@ -150,8 +156,36 @@ export class BattlePlay {
     if (this.sel === INF && p.on('back')) v |= BACK;
     if (this.sel === ART && p.on('up')) v |= UP;
     if (this.sel === ART && p.on('down')) v |= DOWN;
-    if (this.wantRetreat) v |= RETREAT;
     return v;
+  }
+  /** 이번 틱 내 진영 입력: 자동이면 자동 AI, 아니면 버튼 (+ 후퇴) */
+  private myBits(): number {
+    return this.pilot.bits(this.b, this.bits(), this.wantRetreat);
+  }
+
+  /** 🤖 자동 켜기 · 끄기 */
+  setAuto(on: boolean, sound = true): void {
+    const was = this.pilot.auto;
+    this.pilot.auto = on;
+    const btn = $('bAuto');
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.innerHTML = on ? '🤖 자동 <b>켜짐</b>' : '🤖 자동 <b>꺼짐</b>';
+    $('battle').classList.toggle('auto', on);
+    if (on) this.pad.clear();
+    if (sound && was !== on) {
+      this.hooks.sfx('click');
+      if (this.ready <= 0 && !this.ended) {
+        this.banner(on ? '🤖 자동으로 싸워요' : '✋ 직접 조종해요', 'small');
+        clearTimeout(this.autoBannerT);
+        this.autoBannerT = window.setTimeout(() => { if (!this.ended) this.clearBanner(); }, 1100);
+      }
+    }
+  }
+  private autoBannerT = 0;
+  /** 자동 중에 조종 버튼 · 키를 누르면 바로 직접 조종 (누른 것도 그대로 들어간다) */
+  private takeOver(): void {
+    if (this.pilot.auto && !this.ended) this.setAuto(false);
   }
 
   private bind(): void {
@@ -159,12 +193,20 @@ export class BattlePlay {
       t.addEventListener(ev, fn as EventListener);
       this.off.push(() => t.removeEventListener(ev, fn as EventListener));
     };
+    const autoBtn = (e: Event) => { e.preventDefault(); this.setAuto(!this.pilot.auto); };
+    $('bAuto').addEventListener('click', autoBtn);
+    this.off.push(() => $('bAuto').removeEventListener('click', autoBtn));
+    const take = () => this.takeOver();
+    for (const id of ['bGo', 'bBack', 'bUp', 'bDown']) {
+      $(id).addEventListener('pointerdown', take);
+      this.off.push(() => $(id).removeEventListener('pointerdown', take));
+    }
     this.pad.bind($('bGo'), 'go');
     this.pad.bind($('bBack'), 'back');
     this.pad.bind($('bUp'), 'up');
     this.pad.bind($('bDown'), 'down');
     for (const [id, k] of [['bInf', INF], ['bCav', CAV], ['bArt', ART]] as const) {
-      const fn = (e: Event) => { e.preventDefault(); this.setSel(k); this.hooks.sfx('click'); };
+      const fn = (e: Event) => { e.preventDefault(); this.takeOver(); this.setSel(k); this.hooks.sfx('click'); };
       $(id).addEventListener('pointerdown', fn);
       this.off.push(() => $(id).removeEventListener('pointerdown', fn));
     }
@@ -181,14 +223,16 @@ export class BattlePlay {
       };
       if (map[k]) {
         e.preventDefault();
+        if (down && !e.repeat) this.takeOver();
         if (down) this.pad.keys.add(map[k]);
         else this.pad.keys.delete(map[k]);
         return;
       }
       if (!down || e.repeat) return;
-      if (k === '1' || k === 'q' || k === 'Q') this.setSel(INF);
-      else if (k === '2' || k === 'e' || k === 'E') this.setSel(CAV);
-      else if (k === '3' || k === 'f' || k === 'F') this.setSel(ART);
+      if (k === '1' || k === 'q' || k === 'Q') { this.takeOver(); this.setSel(INF); }
+      else if (k === '2' || k === 'e' || k === 'E') { this.takeOver(); this.setSel(CAV); }
+      else if (k === '3' || k === 'f' || k === 'F') { this.takeOver(); this.setSel(ART); }
+      else if (k === 't' || k === 'T') this.setAuto(!this.pilot.auto);
       else if (k === 'r' || k === 'R') void this.retreat();
       else if (k === 'Escape' || k === 'p' || k === 'P') this.pause();
     };
@@ -216,7 +260,6 @@ export class BattlePlay {
 
   private async retreat(): Promise<void> {
     if (this.ended || this.asking || this.wantRetreat) return;
-    if (this.net?.myAi) return;
     this.asking = true;
     const was = this.ticker.running;
     if (!this.net) this.ticker.running = false;
@@ -241,21 +284,28 @@ export class BattlePlay {
     if (b.result) return;
     const net = this.net;
     if (!net) {
-      const mine = this.bits();
+      const mine = this.myBits();
       const theirs = this.ai ? this.ai.next(b) : 0;
       stepBattle(b, mine, theirs);
       this.noteFire();
       this.log.push(mine);
+      this.followAi(mine);
       this.pad.consumed();
       this.events();
       if (b.result) this.finish();
       return;
     }
     if (net.role() === 'guest') {
-      net.sendIn(net.myAi ? 0 : this.bits());
+      const retreat = this.wantRetreat ? RETREAT : 0;
+      net.sendIn(this.pilot.auto ? retreat : this.bits() | retreat, this.pilot.auto);
       this.pad.consumed();
-      // 밀린 틱이 많으면 조금 빨리 따라잡는다
-      const back = net.backlog();
+      // 아주 많이 밀렸으면(다시 들어와 처음부터 받음) 효과 없이 바로 따라가고, 조금 밀리면 빨리 따라잡는다
+      let back = net.backlog();
+      for (; back > 180 && !b.result; back--) {
+        const v = net.pull();
+        if (v === null) break;
+        this.step(v & 127, (v >> 7) & 127, true);
+      }
       const n = back > 30 ? 4 : back > 8 ? 2 : 1;
       for (let i = 0; i < n && !b.result; i++) {
         const v = net.pull();
@@ -264,7 +314,7 @@ export class BattlePlay {
       }
       return;
     }
-    const mine = net.myAi ? net.myAi.next(b) : this.bits();
+    const mine = this.myBits();
     const theirs = net.other(b);
     const [b0, b1] = this.my === 0 ? [mine, theirs] : [theirs, mine];
     this.pad.consumed();
@@ -278,8 +328,16 @@ export class BattlePlay {
     this.noteFire();
     this.log.push(b0);
     this.log1.push(b1);
+    this.followAi(this.my === 0 ? b0 : b1);
     if (!quiet) this.events();
     if (b.result) this.finish();
+  }
+
+  /** 자동 중: 고른 병종 표시가 AI 가 움직이는 병종을 따라간다 */
+  private followAi(mine: number): void {
+    if (!this.pilot.auto) return;
+    const t = mine & 3;
+    if (t <= ART && t !== this.sel) this.setSel(t as 0 | 1 | 2);
   }
 
   /** 그리기 전용: 쿨다운이 늘어난 병사 = 방금 쐈다 · 휘둘렀다 */
@@ -683,7 +741,7 @@ export class BattlePlay {
   private aim(): void {
     const b = this.b;
     if (this.sel !== ART) return;
-    if (this.net?.myAi) return;
+    if (this.pilot.auto) return;
     const gun = b.soldiers.find(s => s.alive && s.team === this.my && s.type === ART);
     if (!gun) return;
     const ctx = this.ctx;
@@ -774,7 +832,7 @@ export class BattlePlay {
     }
     ctx.restore();
     // 내가 고른 병종 표시
-    if (s.alive && s.team === this.my && s.type === this.sel && !this.net?.myAi) {
+    if (s.alive && s.team === this.my && s.type === this.sel) {
       ctx.fillStyle = '#FFD34D';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;

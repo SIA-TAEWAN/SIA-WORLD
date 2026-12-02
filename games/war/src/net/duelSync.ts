@@ -7,7 +7,10 @@
  *   손님의 결정은 한 번에 하나만 보낸다(줄 세우기): 방장의 'act' 가 오면(또는 'no' = 못 넣음) 다음 것을 보낸다. 답이 없으면 다시 보낸다.
  *   손님은 판이 안 끝났으면 몇 초마다 'need'(가진 번호)를 보낸다 — 마지막 'act' 를 놓쳐도 끝을 받는다. 방장은 번호가 다를 때만 'sync' 로 답한다.
  * 방장 일 (tick): 명령 60초 → ['e'], 습격 고르기 30초 → ['r', 0], 요새 · 열차 110초 → 빈 기록(실패), 상대가 2분 넘게 없으면 ['q', 상대].
- *   전투: 두 사람이 직접 · 자동을 고르고('pick', 20초 안에 안 고르면 자동), 둘 다 자동이면 ['b', 0], 아니면 'bgo' 로 실시간 전투를 연다.
+ *   전투: 고르기 없이 늘 실시간 전투 — 방장이 'bgo' 로 연다 (전투 안 🤖 자동은 화면이 맡는다: ui/pvp.ts · ui/pilot.ts).
+ * 다시 들어오기 (rejoin): 새로고침 · 닫았다가 2분 안에 돌아온 기기는 rejoin 으로 만든다. 방장 자리를 맡지 않고(손님)
+ *   1초마다 'need'(re) 를 보내 상대에게 전체 기록('sync', el = 지금 결정이 시작된 지 ms)을 받으면 그때부터 보통 손님이 된다.
+ *   're' 묻기에는 방장이 아니어도 답한다 (상대가 숨긴 탭이라 둘 다 손님일 때도 이어지게). 다시 들어오는 중인 기기는 답하지 않는다.
  * 전투 · 액션 틱 입력은 TickStream 으로 쌓고 덩어리(encodeTicks)로 보낸다 — 받는 쪽은 같은 입력으로 같은 시뮬을 돌려 그린다.
  * 방장이 바뀌면(숨긴 탭은 방장을 넘긴다) 새 방장이 'sync' 를 보내고 시간 재기를 이어받는다.
  */
@@ -18,15 +21,16 @@ export type SyncMsg =
   | { t: 'req'; g: string; n: number; a: DuelAct; side: Side }
   /** 방장이 손님의 결정 n 을 넣지 못했다 (그 사이 상태가 바뀜) */
   | { t: 'no'; g: string; n: number }
-  | { t: 'need'; g: string; have: number }
-  | { t: 'sync'; g: string; acts: DuelAct[] }
-  | { t: 'pick'; g: string; k: number; side: Side; auto: boolean }
-  | { t: 'bgo'; g: string; k: number; auto: [boolean, boolean] }
+  /** 가진 기록 수 (re = 다시 들어와서 묻는다: 누구든 전체 기록으로 답한다) */
+  | { t: 'need'; g: string; have: number; re?: boolean }
+  /** 전체 기록 · el = 지금 결정이 시작된 지 (ms, 보낸 기기 시계) */
+  | { t: 'sync'; g: string; acts: DuelAct[]; el?: number }
+  | { t: 'bgo'; g: string; k: number }
   /** 전투 틱 (팀0 | 팀1 << 7) 방장 → 손님 */
   | { t: 'bt'; g: string; k: number; from: number; d: string }
   | { t: 'bneed'; g: string; k: number; have: number }
-  /** 손님의 전투 입력 */
-  | { t: 'in'; g: string; k: number; side: Side; b: number }
+  /** 손님의 전투 입력 · auto = 전투 안 🤖 자동이 켜짐 (방장이 손님 자리 자동 AI 를 돌린다) */
+  | { t: 'in'; g: string; k: number; side: Side; b: number; auto?: boolean }
   /** 액션 틱 (공격하는 사람 → 보는 사람) */
   | { t: 'ab'; g: string; k: number; from: number; d: string }
   | { t: 'aneed'; g: string; k: number; have: number };
@@ -151,11 +155,15 @@ export interface SyncOpts {
   now(): number;
   /** 손님: 보낸 결정을 방장이 넣지 못했을 때 */
   onRefuse?(a: DuelAct): void;
+  /** 다시 들어온 기기 (상대에게 전체 기록을 받을 때까지 방장을 맡지 않는다) */
+  rejoin?: boolean;
 }
 
 /** 손님: 답이 없으면 같은 결정을 다시 보내는 간격 · 번호 묻기 간격 · 줄 길이 */
 export const REQ_RESEND_MS = 1500;
 export const POLL_MS = 3000;
+/** 다시 들어온 기기: 전체 기록을 묻는 간격 */
+export const REJOIN_POLL_MS = 1000;
 const QUEUE_MAX = 8;
 
 type Listener = (a: DuelAct | null) => void;
@@ -171,13 +179,14 @@ export class DuelSync {
   private sinceKey = '';
   /** 상대가 없어진 때 (있으면 null) */
   awaySince: number | null = null;
-  /** 전투 고르기: [청군, 홍군] (k = 그 전투의 기록 번호) */
-  picks: [boolean | null, boolean | null] = [null, null];
-  private pickK = -1;
-  /** 실시간 전투가 열렸다 (k, 자동 여부) */
-  live: { k: number; auto: [boolean, boolean] } | null = null;
+  /** 실시간 전투가 열렸다 (k = 그 전투의 기록 번호) */
+  live: { k: number } | null = null;
+  /** 다시 들어와서 상대의 전체 기록을 아직 못 받았다 (이동안은 방장을 맡지 않는다) */
+  rejoining: boolean;
+  /** 다시 들어오기 시작한 때 */
+  readonly rejoinAt: number;
   private fns = new Set<Listener>();
-  private battleFns = new Set<(k: number, auto: [boolean, boolean]) => void>();
+  private battleFns = new Set<(k: number) => void>();
   private lastNeed = 0;
   private lastBgo = 0;
   private lastPoll = 0;
@@ -193,6 +202,8 @@ export class DuelSync {
     this.opp = (1 - o.me) as Side;
     this.duel = new Duel(o.setup);
     this.since = o.now();
+    this.rejoining = !!o.rejoin;
+    this.rejoinAt = o.now();
     this.mark();
   }
 
@@ -202,7 +213,7 @@ export class DuelSync {
     return () => this.fns.delete(fn);
   }
   /** 실시간 전투가 열렸다 */
-  onBattle(fn: (k: number, auto: [boolean, boolean]) => void): () => void {
+  onBattle(fn: (k: number) => void): () => void {
     this.battleFns.add(fn);
     return () => this.battleFns.delete(fn);
   }
@@ -221,19 +232,14 @@ export class DuelSync {
     if (key !== this.sinceKey) {
       this.sinceKey = key;
       this.since = this.o.now();
-      if (p.k === 'battle' && this.pickK !== this.k) {
-        this.pickK = this.k;
-        this.picks = [null, null];
-        if (this.live && this.live.k !== this.k) this.live = null;
-      }
+      if (this.live && this.live.k !== this.k) this.live = null;
     }
   }
 
   /** 지금 결정의 남은 시간 (ms, 시간 제한이 없으면 null) */
   timeLeft(): number | null {
     const p = this.duel.s.pending;
-    const lim = p.k === 'orders' ? DUEL_TIME.orders : p.k === 'raid' ? DUEL_TIME.raid : p.k === 'fort' || p.k === 'train' ? DUEL_TIME.action
-      : p.k === 'battle' && !this.live ? DUEL_TIME.battlePick : null;
+    const lim = p.k === 'orders' ? DUEL_TIME.orders : p.k === 'raid' ? DUEL_TIME.raid : p.k === 'fort' || p.k === 'train' ? DUEL_TIME.action : null;
     return lim === null ? null : Math.max(0, lim - (this.o.now() - this.since));
   }
 
@@ -307,6 +313,8 @@ export class DuelSync {
 
   /** 방장 자리를 맡거나 내려놓는다 */
   setHost(h: boolean): void {
+    // 다시 들어와 아직 기록을 못 받은 기기는 방장을 맡지 않는다 (빈 기록으로 판을 덮어쓰지 않게)
+    if (this.rejoining) h = false;
     if (h === this.host) return;
     this.host = h;
     if (h) {
@@ -315,8 +323,8 @@ export class DuelSync {
       this.queue = [];
       // 새 방장: 내 기록을 알리고 시간을 새로 잰다
       this.since = this.o.now();
-      this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
-      if (this.live) this.o.send({ t: 'bgo', g: this.gameId, k: this.live.k, auto: this.live.auto });
+      this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts, el: 0 });
+      if (this.live) this.o.send({ t: 'bgo', g: this.gameId, k: this.live.k });
     }
   }
 
@@ -324,15 +332,6 @@ export class DuelSync {
   setOpponentPresent(p: boolean): void {
     if (p) this.awaySince = null;
     else this.awaySince ??= this.o.now();
-  }
-
-  /** 전투 직접(false) · 자동(true) 고르기 */
-  pick(auto: boolean): void {
-    const p = this.duel.s.pending;
-    if (p.k !== 'battle' || this.live) return;
-    this.picks[this.me] = auto;
-    if (!this.host) this.o.send({ t: 'pick', g: this.gameId, k: this.k, side: this.me, auto });
-    this.tick();
   }
 
   receive(m: SyncMsg): void {
@@ -351,7 +350,7 @@ export class DuelSync {
         // 항복은 번호와 상관없이 (mayAct 가 누구 것인지 본다). 나머지는 지금 번호에 낸 것만
         if (!q && m.n < this.k) {
           // 이미 넣었거나 늦은 결정: 손님이 놓친 기록을 다시 보낸다
-          this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+          this.sendSync();
           return;
         }
         if (!q && m.n !== this.k) return;
@@ -367,21 +366,28 @@ export class DuelSync {
         }
         return;
       case 'need':
-        if (this.host && m.have !== this.k) this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+        // 다시 들어오는 중인 기기는 답하지 않는다 (빈 기록을 퍼뜨리지 않게).
+        // re = 다시 들어와서 묻는다 → 방장이 아니어도 답한다. 그 밖에는 방장이 (또는 상대가 나보다 덜 가졌을 때) 답한다
+        if (this.rejoining) return;
+        if (m.re || (m.have !== this.k && (this.host || m.have < this.k))) this.sendSync();
         return;
       case 'sync':
-        if (!this.host) { this.adopt(m.acts); this.advance(); }
-        return;
-      case 'pick':
-        if (this.host && m.k === this.k && m.side === this.opp && this.duel.s.pending.k === 'battle') {
-          this.picks[this.opp] = !!m.auto;
-          this.tick();
+        if (this.host) return;
+        this.adopt(m.acts, m.el);
+        if (this.rejoining) {
+          this.rejoining = false;
+          this.fns.forEach((f) => f(null));
         }
+        this.advance();
         return;
       case 'bgo':
-        if (!this.host && m.k === this.k && this.duel.s.pending.k === 'battle' && !this.live) this.openLive(m.k, m.auto);
+        if (!this.host && m.k === this.k && this.duel.s.pending.k === 'battle' && !this.live) this.openLive(m.k);
         return;
     }
+  }
+
+  private sendSync(): void {
+    this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts, el: Math.max(0, this.o.now() - this.since) });
   }
 
   private need(): void {
@@ -391,13 +397,17 @@ export class DuelSync {
     this.o.send({ t: 'need', g: this.gameId, have: this.k });
   }
 
-  /** 방장의 전체 기록을 받아들인다 (같은 앞부분이면 뒤만, 다르면 처음부터) */
-  private adopt(acts: unknown): void {
+  /** 방장의 전체 기록을 받아들인다 (같은 앞부분이면 뒤만, 다르면 처음부터). el = 지금 결정이 시작된 지 (남은 시간 맞추기) */
+  private adopt(acts: unknown, el?: unknown): void {
     if (!Array.isArray(acts)) return;
     const mine = this.duel.acts;
     const same = mine.length <= acts.length && mine.every((a, i) => JSON.stringify(a) === JSON.stringify(acts[i]));
+    const fixSince = () => {
+      if (typeof el === 'number' && Number.isFinite(el) && el >= 0 && el < 3_600_000 && this.duel.acts.length === acts.length) this.since = this.o.now() - el;
+    };
     if (same) {
       for (let i = mine.length; i < acts.length; i++) if (!this.apply(acts[i] as DuelAct)) return;
+      fixSince();
       return;
     }
     const d = new Duel(this.duel.setup);
@@ -409,23 +419,32 @@ export class DuelSync {
     this.duel = d;
     this.sinceKey = '';
     this.mark();
+    fixSince();
     this.fns.forEach((f) => f(null));
   }
 
-  private openLive(k: number, auto: [boolean, boolean]): void {
-    this.live = { k, auto: [!!auto[0], !!auto[1]] };
-    this.battleFns.forEach((f) => f(k, this.live!.auto));
+  private openLive(k: number): void {
+    this.live = { k };
+    this.battleFns.forEach((f) => f(k));
   }
 
   /** 방장: 전체 기록을 다시 알린다 (판이 끝났을 때 손님이 마지막 결정을 놓쳤을 수 있다) */
   resendAll(): void {
-    if (this.host) this.o.send({ t: 'sync', g: this.gameId, acts: this.duel.acts });
+    if (this.host) this.sendSync();
   }
 
   /** 손님 일: 답이 없는 결정 다시 보내기 · 몇 초마다 번호 묻기 (마지막 결정을 놓쳐도 끝을 받는다) */
   private guestTick(): void {
-    if (this.duel.over) return;
     const now = this.o.now();
+    if (this.rejoining) {
+      // 다시 들어옴: 전체 기록을 받을 때까지 자주 묻는다 (판이 이미 끝났어도 상대가 끝난 기록으로 답한다)
+      if (now - this.lastPoll >= REJOIN_POLL_MS) {
+        this.lastPoll = now;
+        this.o.send({ t: 'need', g: this.gameId, have: this.k, re: true });
+      }
+      return;
+    }
+    if (this.duel.over) return;
     const f = this.inflight;
     if (f && this.k === f.n && now - f.at >= REQ_RESEND_MS) {
       f.at = now;
@@ -452,24 +471,16 @@ export class DuelSync {
     else if (p.k === 'raid' && late(DUEL_TIME.raid)) this.commit(['r', 0]);
     else if ((p.k === 'fort' || p.k === 'train') && late(DUEL_TIME.action)) this.commit([p.k === 'fort' ? 'f' : 't', '']);
     else if (p.k === 'battle' && this.live) {
-      // 손님이 열림 알림을 놓쳤을 수 있다: 가끔 다시 알린다
+      // 손님이 열림 알림을 놓쳤을 수 있다 (다시 들어온 손님도): 가끔 다시 알린다
       if (now - this.lastBgo >= 2000) {
         this.lastBgo = now;
-        this.o.send({ t: 'bgo', g: this.gameId, k: this.live.k, auto: this.live.auto });
+        this.o.send({ t: 'bgo', g: this.gameId, k: this.live.k });
       }
-    } else if (p.k === 'battle' && !this.live) {
-      const timeUp = late(DUEL_TIME.battlePick);
-      if (this.picks[0] === null || this.picks[1] === null) {
-        if (!timeUp) return;
-        this.picks = [this.picks[0] ?? true, this.picks[1] ?? true];
-      }
-      const auto: [boolean, boolean] = [this.picks[0]!, this.picks[1]!];
-      if (auto[0] && auto[1]) this.commit(['b', 0]);
-      else {
-        this.lastBgo = now;
-        this.o.send({ t: 'bgo', g: this.gameId, k: this.k, auto });
-        this.openLive(this.k, auto);
-      }
+    } else if (p.k === 'battle') {
+      // 고르기 없이 바로 실시간 전투
+      this.lastBgo = now;
+      this.o.send({ t: 'bgo', g: this.gameId, k: this.k });
+      this.openLive(this.k);
     }
   }
 }
