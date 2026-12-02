@@ -26,6 +26,8 @@ import { worldSupabase } from './world.ts';
  *                                           답만 못 받았던 판을 다시 보내 'already finished' · 'wrong stage' 가 와도 서버 진행이 이미 그 판을 넘었으면 받은 것으로 친다.
  *   api.flush()                          → 보관한 기록을 순서대로 다시 보내고 보낸 수
  *   api.pendingCount()                   → 아직 못 보낸 기록 수
+ *   api.claimOwed()                      → OwedResult { paid, owed, siaCoins } (151_traffic_pay_owed.sql traffic_claim_owed: 다 깬 뒤 밀린 판 코인 하나씩.
+ *                                           15초 · 하루 100개 한도로 못 받으면 paid = false, owed = 남은 밀린 판 수)
  *   api.themes() / buyTheme(id) / setTheme(id) → 시아블록과 같은 모양 (ThemeInfo · BuyThemeResult · 지금 테마 id)
  *
  *   RunReport = { run, stage, log, rules: TRAFFIC_RULES, levels: TRAFFIC_LEVELS, test? }   log = '0r,3u' 꼴 누르기 기록 (logOf(state), 형식은 _shared/traffic/config.ts)
@@ -101,6 +103,8 @@ export interface FinishResult {
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
 export interface BuyThemeResult extends ThemeInfo { ok: boolean; reason?: 'owned' | 'coin' }
+/** 다 깬 뒤 밀린 판 코인 받기 (paid = 이번에 하나 받음, owed = 아직 남은 밀린 판 수) */
+export interface OwedResult { paid: boolean; owed: number; siaCoins: number }
 
 export interface TrafficApi {
   state(): Promise<TrafficInfo>;
@@ -109,6 +113,7 @@ export interface TrafficApi {
   flush(): Promise<number>;
   keep(report: RunReport): void;
   pendingCount(): number;
+  claimOwed(): Promise<OwedResult>;
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   setTheme(id: string): Promise<string>;
@@ -230,6 +235,7 @@ export function createLocalApi(store: Store, key = 'siatraffic:local', opts: Loc
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
     pendingCount() { return 0; },
+    async claimOwed() { return { paid: false, owed: 0, siaCoins: load().coins }; },
     async themes() { return themeInfo(load()); },
     async buyTheme(id) {
       if (!(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
@@ -423,6 +429,10 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return { run, stage: num(d.stage, 1), test: d.test === true, offline: false };
     },
     pendingCount() { return readPending().length; },
+    async claimOwed() {
+      const d = (await call('traffic_claim_owed')) as Record<string, unknown>;
+      return { paid: d?.paid === true, owed: num(d?.owed), siaCoins: num(d?.siaCoins) };
+    },
     async themes() { return normalizeThemes(await call('traffic_themes')); },
     async buyTheme(id) {
       const d = (await call('traffic_buy_theme', { p_theme: id })) as Record<string, unknown>;
