@@ -871,26 +871,36 @@ describe('뻑 보너스 · 삼뻑', () => {
   const ppeokEvents = (s: MatgoState) => s.events.filter((e) => e.t === 'ppeok').map((e) => [e.seat, e.count, e.bonus]);
   const playAll = (s: MatgoState, moves: [number, string][]) => moves.reduce((st, [seat, card]) => play(st, seat, card), s);
 
-  it('첫뻑: 자기 첫 차례에 난 뻑은 기본금 ×2', () => {
+  it('완전 첫뻑: 그 판의 맨 첫 패로 난 첫뻑은 축하금 ×1 을 더해 기본금 ×3', () => {
     let s = threePpeok();
     expect(s.turns).toEqual([0, 0]);
     s = play(s, 0, 'm03-pi1');
     expect(s.turns).toEqual([1, 0]);
     expect(s.ppeokCount).toEqual([1, 0]);
-    expect(s.ppeokUnits).toEqual([2, 0]);
-    expect(ppeokEvents(s)).toEqual([[0, 1, 2]]);
+    expect(s.ppeokUnits).toEqual([3, 0]);
+    expect(ppeokEvents(s)).toEqual([[0, 1, 3]]);
+    expect(s.events.find((e) => e.t === 'ppeok')?.opening).toBe(true);
     const me = matgo.view(s).public.players[0];
-    expect([me.ppeok, me.ppeokBonus, me.turns]).toEqual([1, 2, 1]);
+    expect([me.ppeok, me.ppeokBonus, me.turns]).toEqual([1, 3, 1]);
+  });
+
+  it('완전 첫뻑은 맨 첫 패만: 상대가 한 번이라도 둔 뒤의 첫 차례 뻑은 그냥 첫뻑 ×2', () => {
+    const s = playAll(
+      makeTestState({ hands: [['m12-yeol', 'm01-pi2'], ['m03-pi1', 'm08-pi1']], floor: ['m03-tti'], pile: ['m10-pi1', 'm03-pi2', 'm11-pi1'] }),
+      [[0, 'm12-yeol'], [1, 'm03-pi1']],
+    );
+    expect(s.events.find((e) => e.t === 'ppeok')?.opening).toBeUndefined();
+    expect(s.ppeokUnits).toEqual([0, 2]);
   });
 
   it('연뻑: 첫 차례에 첫뻑을 낸 사람이 둘째 차례에 또 뻑을 내면 기본금 ×3 을 더 받는다', () => {
     const s = playAll(threePpeok(), [[0, 'm03-pi1'], [1, 'm06-pi1'], [0, 'm05-pi1']]);
     expect(s.turns).toEqual([2, 1]);
     expect(s.ppeokCount).toEqual([2, 0]);
-    expect(s.ppeokUnits).toEqual([5, 0]);
-    expect(ppeokEvents(s)).toEqual([[0, 1, 2], [0, 2, 3]]);
+    expect(s.ppeokUnits).toEqual([6, 0]);
+    expect(ppeokEvents(s)).toEqual([[0, 1, 3], [0, 2, 3]]);
     expect(matgo.done(s)).toBe(false);
-    expect(matgo.view(s).public.players[0].ppeokBonus).toBe(5);
+    expect(matgo.view(s).public.players[0].ppeokBonus).toBe(6);
     expect(matgo.view(s).public.players[1]).toMatchObject({ ppeok: 0, ppeokBonus: 0, turns: 1 });
   });
 
@@ -974,21 +984,21 @@ describe('뻑 보너스 · 삼뻑', () => {
     expect(c.turns).toEqual([1, 0]);
   });
 
-  it('세 번째 뻑은 그 자리에서 승리: 7점, 다른 배수 없이 기본금 ×7 + 앞서 받은 뻑 보너스(첫뻑 ×2 + 연뻑 ×3)', () => {
+  it('세 번째 뻑은 그 자리에서 승리: 7점, 다른 배수 없이 기본금 ×7 + 앞서 받은 뻑 보너스(완전 첫뻑 ×3 + 연뻑 ×3)', () => {
     let s = threePpeok({ nagariMul: 4 });
     s = playAll(s, [[0, 'm03-pi1'], [1, 'm06-pi1'], [0, 'm05-pi1'], [1, 'm08-pi1'], [0, 'm07-pi1']]);
     expect(matgo.done(s)).toBe(true);
     expect(matgo.pending(s)).toEqual([]);
     expect(s.winner).toBe(0);
-    expect(ppeokEvents(s)).toEqual([[0, 1, 2], [0, 2, 3], [0, 3, 0]]);
+    expect(ppeokEvents(s)).toEqual([[0, 1, 3], [0, 2, 3], [0, 3, 0]]);
     expect(types(s)).toContain('samppeok');
     expect(types(s)).not.toContain('stop');
     const st = matgo.settle(s);
     const sum = st.summary as MatgoSummary;
-    expect(sum).toMatchObject({ result: 'win', winner: 0, loser: 1, samPpeok: true, chongtong: false, score: 7, multipliers: [], multiplier: 1, amount: 700, paid: 1200 });
+    expect(sum).toMatchObject({ result: 'win', winner: 0, loser: 1, samPpeok: true, chongtong: false, score: 7, multipliers: [], multiplier: 1, amount: 700, paid: 1300 });
     expect(sum.breakdown).toEqual([{ label: '삼뻑', points: 7 }]);
-    expect(sum.ppeoks).toEqual([{ seat: 0, count: 3, bonus: 500, units: 5 }]);
-    expect(st.deltas).toEqual({ 0: 1200, 1: -1200 });
+    expect(sum.ppeoks).toEqual([{ seat: 0, count: 3, bonus: 600, units: 6 }]);
+    expect(st.deltas).toEqual({ 0: 1300, 1: -1300 });
     expect(st.carry).toEqual({ first: 0, nagari: 1 });
     // 화면에도 같은 결과
     expect(matgo.view(s).public.result).toEqual(sum);

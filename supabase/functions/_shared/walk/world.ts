@@ -1,0 +1,538 @@
+/**
+ * 시아산책 판 데이터 → 세계 (땅 · 장애물 · 위험물 · 아이템). 판(stages.ts)과 끝없는 모드가 같은 조각(chunk)을 쓴다.
+ * 조각 형식은 config.ts 맨 위 설명. 모든 값은 px 정수 (시뮬레이션 안에서는 × SUB).
+ * 움직이는 것(발판 · 덩굴 · 공 · 통나무 · 요괴)의 자리는 판 시작부터 센 틱 t 만의 함수 (아래 *At 함수, 화면도 같은 함수로 그린다).
+ */
+import {
+  ENDLESS, GROUND_Y, HOURGLASS_TICKS, PHYS, REGION_LIMIT, SIZES, SUB, TICKS_PER_SEC, TIER, VIEW_W, FOOT_HW, tierOf,
+} from './config.ts';
+import { Rng, mixSeed } from './rng.ts';
+
+export type ItemKind = 'pouch' | 'gold' | 'hourglass' | 'bell';
+export type ChunkSpec = readonly [string, ...number[]];
+export type ItemSpec = readonly [ItemKind, number, number];
+
+export interface StageDef {
+  /** 1~36 */
+  n: number;
+  region: number;
+  /** 지역 안 1~3 */
+  stage: number;
+  /** 제한시간 (초) */
+  limit: number;
+  chunks: readonly ChunkSpec[];
+  items: readonly ItemSpec[];
+}
+
+/** 땅 (x0 ~ x1, 윗면 GROUND_Y). 땅 사이는 물 (웅덩이 · 연못) */
+export interface Seg { x0: number; x1: number }
+/** 울타리 · 돌담: x ~ x+w, 땅에서 h 높이 */
+export interface Fence { x: number; w: number; h: number }
+/** 북 (트램펄린): x ~ x+w, 높이 SIZES.drumH */
+export interface Drum { x: number; w: number }
+/** 발판 (위에서만 밟힘, 아래에서는 통과). y = 윗면. 움직이면 (dx, dy) 만큼 period 틱마다 갔다 옴 (period 0 = 가만히) */
+export interface Plat { x: number; y: number; w: number; dx: number; dy: number; period: number; phase: number }
+/** 덩굴: 매단 점 (x, y), 길이 len, 좌우 흔들폭 amp (끝의 x 변화), 주기 period (4의 배수) */
+export interface Vine { x: number; y: number; len: number; amp: number; period: number; phase: number }
+/** 굴러오는 것을 내보내는 곳: x 에서 phase + k·period 틱마다 하나씩 나와 speed(SUB/틱)로 왼쪽으로 range px 가서 사라진다 */
+export interface Emitter { kind: 'ball' | 'log'; x: number; period: number; phase: number; speed: number; range: number; hop: number; hopT: number; r: number }
+/** 꼬마 요괴: x0 ~ x1 을 period 틱마다 오가고, 가운데가 땅에서 h 높이 (위아래로 조금 흔들림) */
+export interface Yokai { x0: number; x1: number; h: number; period: number; phase: number }
+export interface Item { kind: ItemKind; x: number; y: number }
+/** 점수 단위 장애물: x1 을 처음 지날 때 (그 안에서 실수 없으면) +50 */
+export interface Obstacle { x0: number; x1: number; kind: string }
+/** 끝없는 모드: x 를 지나면 시간 add 틱 */
+export interface Gate { x: number; add: number }
+
+interface Bin { f: number[]; d: number[]; p: number[]; v: number[]; e: number[]; y: number[]; i: number[] }
+export const BIN = 256;
+
+export interface World {
+  endless: boolean;
+  seed: number;
+  /** 판 번호 (끝없는 모드 0) */
+  n: number;
+  region: number;
+  stage: number;
+  startX: number;
+  /** 왼쪽 끝 (더 못 감) */
+  minX: number;
+  /** 결승 깃발 x (끝없는 모드 -1) */
+  goal: number;
+  /** 처음 제한시간 (틱) */
+  limit: number;
+  ground: Seg[];
+  fences: Fence[];
+  drums: Drum[];
+  plats: Plat[];
+  vines: Vine[];
+  emitters: Emitter[];
+  yokai: Yokai[];
+  items: Item[];
+  obstacles: Obstacle[];
+  /** 중간 깃발 x */
+  flags: number[];
+  gates: Gate[];
+  /** 지금까지 만든 오른쪽 끝 (끝없는 모드는 늘어난다) */
+  builtTo: number;
+  chunkCount: number;
+  /** 아래부터 계산용 (상태 아님) */
+  bins: Bin[];
+  binOff: number;
+}
+
+// ---------- 움직이는 것의 자리 (틱 t 의 함수) ----------
+
+/** 0 → 1 → 0 삼각파: 0 ≤ 값 ≤ period/2 */
+const tri = (t: number, period: number, phase: number): number => {
+  const u = (((t + phase) % period) + period) % period;
+  return u * 2 < period ? u : period - u;
+};
+
+/** 발판의 지금 왼쪽 위 (px) */
+export function platAt(p: Plat, t: number): { x: number; y: number } {
+  if (!p.period) return { x: p.x, y: p.y };
+  const f = tri(t, p.period, p.phase);
+  return { x: p.x + Math.floor((p.dx * 2 * f) / p.period), y: p.y + Math.floor((p.dy * 2 * f) / p.period) };
+}
+
+const VS = 4096;
+/** 덩굴 끝 (px). 흔들림은 조각난 포물선(사인 비슷), 높이는 sqrt (IEEE 에서 정확) */
+export function vineTip(v: Vine, t: number): { x: number; y: number } {
+  const P = v.period;
+  const q = (((t + v.phase) % P) + P) % P;
+  const P2 = P * P;
+  let c: number;
+  if (q * 4 < P) c = VS - Math.floor((16 * VS * q * q) / P2);
+  else if (q * 4 < 3 * P) { const r = q * 2 - P; c = -VS + Math.floor((4 * VS * r * r) / P2); }
+  else { const r = P - q; c = VS - Math.floor((16 * VS * r * r) / P2); }
+  // c: q=0 → +VS (오른쪽 끝), q=P/2 → -VS (왼쪽 끝)
+  const dx = Math.floor((v.amp * c) / VS);
+  const dy = Math.floor(Math.sqrt(v.len * v.len - dx * dx));
+  return { x: v.x + dx, y: v.y + dy };
+}
+
+/** 내보내는 곳에서 나온 것들 (지금 화면에 있는 것): 가운데 x, 바닥 y (px), 번호 k */
+export function emittedAt(e: Emitter, t: number): { k: number; x: number; y: number }[] {
+  const out: { k: number; x: number; y: number }[] = [];
+  if (t < e.phase) return out;
+  const maxAge = Math.floor((e.range * SUB) / e.speed);
+  for (let k = Math.floor((t - e.phase) / e.period); k >= 0; k--) {
+    const age = t - (e.phase + k * e.period);
+    if (age > maxAge) break;
+    out.push({ k, x: e.x - Math.floor((e.speed * age) / SUB), y: GROUND_Y - hopOf(e, age) });
+  }
+  return out;
+}
+const hopOf = (e: Emitter, age: number): number => {
+  if (!e.hop) return 0;
+  const u = age % e.hopT;
+  return Math.floor((4 * e.hop * u * (e.hopT - u)) / (e.hopT * e.hopT));
+};
+
+/** 요괴 가운데 (px) */
+export function yokaiAt(y: Yokai, t: number): { x: number; y: number } {
+  const f = tri(t, y.period, y.phase);
+  const bob = tri(t, 60, y.phase) - 15; // -15 ~ +15 → ±7px 정도
+  return { x: y.x0 + Math.floor(((y.x1 - y.x0) * 2 * f) / y.period), y: GROUND_Y - y.h + Math.floor(bob / 2) };
+}
+
+// ---------- 점프 거리 (모든 수치의 기준) ----------
+
+/** 최고 속도로 끝까지 누른 점프가 땅으로 돌아올 때까지의 틱 · 거리(px) · 높이(px) */
+function measureJump(vy0: number): { ticks: number; dist: number; height: number } {
+  let y = 0;
+  let vy = -vy0;
+  let n = 0;
+  let top = 0;
+  do {
+    vy = Math.min(vy + PHYS.gravity, PHYS.maxFall);
+    y += vy;
+    n++;
+    top = Math.min(top, y);
+  } while (y < 0);
+  return { ticks: n, dist: Math.floor((n * PHYS.maxSpeed) / SUB), height: Math.floor(-top / SUB) };
+}
+export const JUMP = measureJump(PHYS.jumpVy);
+export const DRUM_JUMP = measureJump(PHYS.drumVy);
+/** 최대 점프 거리 (px) = 연못 폭 비율의 기준 */
+export const JUMP_DIST = JUMP.dist;
+/** 웅덩이 폭: 비율(%) × 최대 점프 거리 + 발 판정 여유 (양쪽 발 끝) */
+export const pondWidth = (pct: number): number => Math.floor((JUMP_DIST * pct) / 100) + 2 * FOOT_HW;
+/** 폭 → 비율 (시험용) */
+export const pondRatio = (w: number): number => (w - 2 * FOOT_HW) / JUMP_DIST;
+
+// ---------- 세계 만들기 ----------
+
+function newWorld(endless: boolean, seed: number): World {
+  return {
+    endless, seed, n: 0, region: 0, stage: 0, startX: 160, minX: 40, goal: -1, limit: 0,
+    ground: [], fences: [], drums: [], plats: [], vines: [], emitters: [], yokai: [], items: [], obstacles: [], flags: [], gates: [],
+    builtTo: 0, chunkCount: 0, bins: [], binOff: 8,
+  };
+}
+
+function binAdd(w: World, key: keyof Bin, idx: number, x0: number, x1: number): void {
+  const a = Math.floor(x0 / BIN) + w.binOff;
+  const b = Math.floor(x1 / BIN) + w.binOff;
+  for (let i = Math.max(0, a); i <= b; i++) {
+    let bin = w.bins[i];
+    if (!bin) bin = w.bins[i] = { f: [], d: [], p: [], v: [], e: [], y: [], i: [] };
+    bin[key].push(idx);
+  }
+}
+
+/** 조각을 이어 붙이는 도구 */
+class Builder {
+  segStart: number;
+  w: World;
+  x: number;
+  constructor(w: World, x: number, segStart: number) {
+    this.w = w;
+    this.x = x;
+    this.segStart = segStart;
+  }
+  private open(): void {
+    const last = this.w.ground[this.w.ground.length - 1];
+    if (last && last.x0 === this.segStart) last.x1 = this.x;
+    else if (this.x > this.segStart) this.w.ground.push({ x0: this.segStart, x1: this.x });
+  }
+  run(len: number): void {
+    this.x += len;
+  }
+  /** 물 (폭 width) → 물 시작 x */
+  gap(width: number): number {
+    this.open();
+    const a = this.x;
+    this.x += width;
+    this.segStart = this.x;
+    return a;
+  }
+  flush(): void {
+    this.open();
+    this.w.builtTo = this.x;
+  }
+  obst(x0: number, x1: number, kind: string): void {
+    this.w.obstacles.push({ x0, x1, kind });
+  }
+  fence(x: number, w: number, h: number): void {
+    const i = this.w.fences.push({ x, w, h }) - 1;
+    binAdd(this.w, 'f', i, x, x + w);
+  }
+  drum(x: number): void {
+    const i = this.w.drums.push({ x, w: SIZES.drumW }) - 1;
+    binAdd(this.w, 'd', i, x, x + SIZES.drumW);
+  }
+  plat(p: Plat): void {
+    const i = this.w.plats.push(p) - 1;
+    binAdd(this.w, 'p', i, p.x + Math.min(0, p.dx), p.x + p.w + Math.max(0, p.dx));
+  }
+  vine(v: Vine): void {
+    const i = this.w.vines.push(v) - 1;
+    binAdd(this.w, 'v', i, v.x - v.amp - 40, v.x + v.amp + 40);
+  }
+  emit(e: Emitter): void {
+    const i = this.w.emitters.push(e) - 1;
+    binAdd(this.w, 'e', i, e.x - e.range - e.r - 8, e.x + e.r + 8);
+  }
+  yokai(y: Yokai): void {
+    const i = this.w.yokai.push(y) - 1;
+    binAdd(this.w, 'y', i, y.x0 - SIZES.yokaiR - 8, y.x1 + SIZES.yokaiR + 8);
+  }
+}
+
+export function addItem(w: World, it: Item): void {
+  const i = w.items.push(it) - 1;
+  binAdd(w, 'i', i, it.x - SIZES.itemR - 8, it.x + SIZES.itemR + 8);
+}
+
+const num = (v: number | undefined, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : d);
+
+/** 조각 하나를 펼친다 (모르는 종류면 throw) */
+export function buildChunk(b: Builder, spec: ChunkSpec): void {
+  const [kind, ...a] = spec;
+  const p = (i: number, d = 0) => num(a[i], d);
+  const G = GROUND_Y;
+  switch (kind) {
+    case 'run':
+      b.run(p(0));
+      return;
+    case 'flag':
+      b.run(120);
+      b.w.flags.push(b.x);
+      b.run(200);
+      return;
+    case 'pond': {
+      b.run(p(0));
+      const x = b.gap(p(1));
+      b.obst(x, x + p(1), 'pond');
+      return;
+    }
+    case 'fence': {
+      b.run(p(0));
+      const x = b.x;
+      b.fence(x, p(2, SIZES.fenceW), p(1));
+      b.run(p(2, SIZES.fenceW));
+      b.obst(x, b.x, p(1) > SIZES.fenceLow ? 'wall' : 'fence');
+      return;
+    }
+    case 'wallpond': {
+      b.run(p(0));
+      const fx = b.x;
+      b.fence(fx, SIZES.fenceW, p(1));
+      b.run(SIZES.fenceW + p(2));
+      const x = b.gap(p(3));
+      b.obst(fx, x + p(3), 'wallpond');
+      return;
+    }
+    case 'stones': {
+      b.run(p(0));
+      const n = p(1);
+      for (let i = 0; i <= n; i++) {
+        const x = b.gap(p(3));
+        b.obst(x, x + p(3), 'pond');
+        if (i < n) b.run(p(2));
+      }
+      return;
+    }
+    case 'drum': {
+      b.run(p(0));
+      const dx = b.x;
+      b.drum(dx);
+      b.run(SIZES.drumW);
+      const x = b.gap(p(1));
+      b.obst(dx, x + p(1), 'drum');
+      return;
+    }
+    case 'drumwall': {
+      b.run(p(0));
+      const dx = b.x;
+      b.drum(dx);
+      b.run(SIZES.drumW + 64);
+      b.fence(b.x, SIZES.fenceW, p(1));
+      b.run(SIZES.fenceW);
+      b.obst(dx, b.x, 'drumwall');
+      return;
+    }
+    case 'vine': {
+      b.run(p(0));
+      const w = p(1);
+      const x = b.gap(w);
+      const len = p(2);
+      b.vine({ x: x + Math.floor(w / 2), y: G - 90 - len, len, amp: p(3), period: p(4), phase: p(5) });
+      b.obst(x, x + w, 'vine');
+      return;
+    }
+    case 'logs':
+    case 'balls': {
+      b.run(p(0));
+      const z0 = b.x;
+      b.run(p(1));
+      const log = kind === 'logs';
+      b.emit({
+        kind: log ? 'log' : 'ball', x: b.x, range: p(1), period: p(2), phase: p(3), speed: p(4),
+        hop: log ? 0 : p(5), hopT: log ? 1 : Math.max(2, p(6)), r: log ? SIZES.logR : SIZES.ballR,
+      });
+      // 내보내는 곳(언덕 · 문)을 지나 조금 더
+      b.run(48);
+      b.obst(z0, b.x, kind);
+      return;
+    }
+    case 'movers': {
+      b.run(p(0));
+      const w = p(1);
+      const pw = p(2);
+      const x = b.gap(w);
+      b.plat({ x: x + 40, y: G, w: pw, dx: w - 80 - pw, dy: 0, period: p(3), phase: p(4) });
+      b.obst(x, x + w, 'movers');
+      return;
+    }
+    case 'moveryokai': {
+      b.run(p(0));
+      const w = p(1);
+      const pw = p(2);
+      const x = b.gap(w);
+      b.plat({ x: x + 40, y: G, w: pw, dx: w - 80 - pw, dy: 0, period: p(3), phase: p(4) });
+      b.yokai({ x0: x - 40, x1: x + w + 40, h: p(5), period: p(6), phase: p(7) });
+      b.obst(x, x + w, 'moveryokai');
+      return;
+    }
+    case 'lift': {
+      b.run(p(0));
+      const w = p(1);
+      const pw = p(2);
+      const x = b.gap(w);
+      b.plat({ x: x + Math.floor((w - pw) / 2), y: G + 12, w: pw, dx: 0, dy: -p(3), period: p(4), phase: p(5) });
+      b.obst(x, x + w, 'lift');
+      return;
+    }
+    case 'yokai': {
+      b.run(p(0));
+      const z0 = b.x;
+      b.run(p(1));
+      b.yokai({ x0: z0, x1: b.x, h: p(2), period: p(3), phase: p(4) });
+      b.obst(z0, b.x, 'yokai');
+      return;
+    }
+    case 'yokaipond': {
+      b.run(p(0));
+      const w = p(1);
+      const x = b.gap(w);
+      b.yokai({ x0: x - 40, x1: x + w + 40, h: p(2), period: p(3), phase: p(4) });
+      b.obst(x, x + w, 'yokaipond');
+      return;
+    }
+    default:
+      throw new Error(`unknown chunk ${kind}`);
+  }
+}
+
+/** 판 하나의 세계 */
+export function buildStage(def: StageDef): World {
+  const w = newWorld(false, 0);
+  w.n = def.n;
+  w.region = def.region;
+  w.stage = def.stage;
+  w.limit = def.limit * TICKS_PER_SEC;
+  const b = new Builder(w, w.startX + 160, -VIEW_W);
+  for (const c of def.chunks) buildChunk(b, c);
+  b.run(240);
+  w.goal = b.x;
+  b.run(VIEW_W + 240);
+  b.flush();
+  w.chunkCount = def.chunks.length;
+  for (const [kind, x, y] of def.items) addItem(w, { kind, x, y });
+  return w;
+}
+
+/** 시험용: 조각 목록만으로 세계 (제한시간 limit 초) */
+export function buildChunks(chunks: readonly ChunkSpec[], limit = 600, items: readonly ItemSpec[] = []): World {
+  return buildStage({ n: 0, region: 1, stage: 1, limit, chunks, items });
+}
+
+// ---------- 조각 만들기 (판 생성기 · 끝없는 모드 공용) ----------
+
+/** 조각 난이도: 연못 최대 비율(%) · 장애물 사이 최소 평지(px) · 위험물 세기 0~100 */
+export interface ChunkLevel { ratio: number; lead: number; heat: number; /** 앞평지에 더할 수 있는 16px 칸 수 (기본 6, 촘촘한 판은 작게) */ spread?: number }
+
+export const CHUNK_KINDS = [
+  'pond', 'fence', 'wall', 'wallpond', 'stones', 'yokai', 'yokaipond', 'drum', 'drumwall', 'vine', 'logs', 'longpond', 'movers', 'lift', 'balls', 'moveryokai',
+] as const;
+export type ChunkKind = (typeof CHUNK_KINDS)[number];
+
+/** 난이도 표의 장애물 사이 최소 평지 (px) = 최소 간격 × 최고 속도 */
+export const minLead = (tier: 1 | 2 | 3): number => Math.ceil((TIER[tier].minGapTicks * PHYS.maxSpeed) / SUB);
+
+/** 조각 하나 (rng 로 인자를 고른다) */
+export function makeChunk(kind: ChunkKind, L: ChunkLevel, rng: Rng): ChunkSpec {
+  const lead = L.lead + rng.int(0, L.spread ?? 6) * 16;
+  const h = Math.max(0, Math.min(100, L.heat));
+  const lo = (a: number, b: number) => a + Math.floor(((b - a) * h) / 100);
+  const ratio = (from: number) => rng.int(Math.min(from, L.ratio), L.ratio);
+  switch (kind) {
+    case 'pond':
+      return ['pond', lead, pondWidth(ratio(Math.max(30, L.ratio - 30)))];
+    case 'longpond':
+      // 긴 연못: 최대 점프의 80% 넘게 (달리며 뛰어야만 건넌다, 묶음 상한 안에서)
+      return ['pond', Math.max(lead, 320), pondWidth(rng.int(Math.max(80, L.ratio - 5), Math.max(84, L.ratio)))];
+    case 'fence':
+      return ['fence', lead, SIZES.fenceLow, SIZES.fenceW];
+    case 'wall':
+      return ['fence', lead, SIZES.fenceHigh, SIZES.fenceW + rng.int(0, 1) * 16];
+    case 'wallpond':
+      return ['wallpond', lead, SIZES.fenceHigh, rng.int(3, 6) * 16, pondWidth(rng.int(20, 32))];
+    case 'stones': {
+      const n = rng.int(2, 3 + Math.floor(h / 50));
+      return ['stones', lead, n, L.lead + rng.int(0, 3) * 8, pondWidth(ratio(Math.max(25, L.ratio - 35)) - 10)];
+    }
+    case 'yokai':
+      return ['yokai', lead, rng.int(4, 7) * 64, rng.int(26, 32), rng.int(lo(28, 18), lo(36, 24)) * 10, rng.int(0, 400)];
+    case 'yokaipond':
+      return ['yokaipond', lead, pondWidth(rng.int(34, 46)), 124, rng.int(lo(26, 18), lo(32, 22)) * 10, rng.int(0, 400)];
+    case 'drum':
+      return ['drum', Math.max(lead, 320), pondWidth(rng.int(lo(100, 108), lo(104, 116)))];
+    case 'drumwall':
+      return ['drumwall', Math.max(lead, 240), SIZES.fenceTall];
+    case 'vine':
+      // 폭 400~464: 점프로는 못 건너고 (최대 276) 덩굴로는 건넌다 (봇: 480 부터 못 건넘)
+      return ['vine', lead, rng.int(lo(25, 27), lo(27, 29)) * 16, 200, 150, 180, rng.int(0, 179)];
+    case 'logs':
+      return ['logs', lead, rng.int(8, 12) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 704), lo(640, 896))];
+    case 'movers':
+      return ['movers', lead, rng.int(lo(26, 30), lo(30, 34)) * 16, rng.int(lo(8, 6), lo(9, 7)) * 16, rng.int(lo(24, 18), lo(28, 22)) * 10, rng.int(0, 279)];
+    case 'lift': {
+      const half = Math.floor((JUMP_DIST * ratio(Math.max(40, L.ratio - 25))) / 100);
+      const pw = 96;
+      return ['lift', lead, 2 * half + pw, pw, rng.int(4, 8) * 16, rng.int(lo(14, 10), lo(18, 12)) * 10, rng.int(0, 179)];
+    }
+    case 'moveryokai':
+      return ['moveryokai', lead, rng.int(lo(26, 29), lo(29, 32)) * 16, rng.int(7, 9) * 16, rng.int(lo(24, 19), lo(28, 23)) * 10, rng.int(0, 279), 124, rng.int(26, 32) * 10, rng.int(0, 400)];
+    case 'balls':
+      return ['balls', lead, rng.int(8, 12) * 64, rng.int(lo(16, 11), lo(20, 13)) * 10, rng.int(0, 199), rng.int(lo(512, 640), lo(576, 768)), rng.int(5, 8) * 16, rng.int(36, 52)];
+  }
+}
+
+// ---------- 끝없는 모드 ----------
+
+/** 끝없는 모드 i 번째 조각의 종류 후보 (갈수록 늘어난다) */
+const ENDLESS_POOL: readonly [number, ChunkKind][] = [
+  [0, 'pond'], [0, 'fence'], [2, 'wall'], [4, 'stones'], [5, 'yokai'], [7, 'drum'], [8, 'logs'], [10, 'vine'], [11, 'longpond'],
+  [13, 'movers'], [14, 'balls'], [16, 'lift'], [18, 'yokaipond'], [20, 'wallpond'], [22, 'drumwall'], [26, 'moveryokai'],
+];
+
+/** 끝없는 모드 i 번째 조각 (씨앗 + 번호로만 정해진다) */
+export function endlessChunk(seed: number, i: number): { spec: ChunkSpec; hourglass: boolean } {
+  const rng = new Rng(mixSeed(seed, i));
+  const tier = i < 10 ? 1 : i < 25 ? 2 : 3;
+  const L: ChunkLevel = { ratio: Math.min(TIER[3].pondRatio * 100, 55 + i), lead: minLead(tier as 1 | 2 | 3), heat: Math.min(100, i * 2) };
+  const pool = ENDLESS_POOL.filter(([from]) => from <= i).map(([, k]) => k);
+  const kind = rng.pick(pool);
+  return { spec: makeChunk(kind, L, rng), hourglass: i > 0 && i % 6 === 0 };
+}
+
+/** 끝없는 모드 세계 (처음 몇 조각). 더 가면 extendEndless 로 늘린다 */
+export function buildEndless(seed: number): World {
+  const w = newWorld(true, seed >>> 0);
+  w.limit = ENDLESS.startSec * TICKS_PER_SEC;
+  const b = new Builder(w, w.startX + ENDLESS.lead, -VIEW_W);
+  b.flush();
+  endlessBuilders.set(w, b);
+  extendEndless(w, w.startX + 3 * VIEW_W);
+  return w;
+}
+
+const endlessBuilders = new WeakMap<World, Builder>();
+
+/** 끝없는 모드: 오른쪽 끝이 untilX 를 넘을 때까지 조각을 더한다 (같은 씨앗이면 언제 늘려도 같은 세계) */
+export function extendEndless(w: World, untilX: number): void {
+  const b = endlessBuilders.get(w);
+  if (!b) return;
+  while (w.builtTo < untilX) {
+    const i = w.chunkCount;
+    const { spec, hourglass } = endlessChunk(w.seed, i);
+    const x0 = b.x;
+    if (hourglass) {
+      b.run(96);
+      addItem(w, { kind: 'hourglass', x: b.x, y: GROUND_Y - 24 });
+      b.run(96);
+    }
+    buildChunk(b, spec);
+    b.run(96);
+    const pct = ENDLESS.parFrom - Math.floor(((ENDLESS.parFrom - ENDLESS.parTo) * Math.min(i, ENDLESS.parSteps)) / ENDLESS.parSteps);
+    const timed = ['logs', 'balls', 'movers', 'lift', 'vine', 'yokai', 'yokaipond', 'moveryokai'].includes(spec[0]) ? 90 : 0;
+    // 조각 길이 ÷ 4.5px/틱 × 비율
+    const add = Math.floor(((b.x - x0) * 2 * pct) / 900) + timed;
+    w.gates.push({ x: b.x, add });
+    w.chunkCount = i + 1;
+    b.flush();
+  }
+}
+
+/** 판 하나의 최대 틱 (제한시간 + 모래시계) */
+export function maxTicks(w: World): number {
+  return w.limit + w.items.filter(i => i.kind === 'hourglass').length * HOURGLASS_TICKS;
+}
+
+/** 지역 · 스테이지 → 제한시간 (초) */
+export const stageLimit = (region: number): number => REGION_LIMIT[region - 1];
+export { tierOf };

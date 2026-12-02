@@ -56,6 +56,8 @@ export const GAMES = [
     path: 'games/box/', image: 'shared/images/card-box.png', open: false },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
+  { id: 'walk', name: '시아산책', desc: '십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘어요 · 가로 화면 점프 · 1인용',
+    path: 'games/walk/', image: 'shared/images/card-walk.png', open: false },
   { id: 'bubble', name: '시아보글', desc: '거품으로 요괴를 가두고 톡! 터뜨려요 · 십이지 보글보글 · 가로 화면 · 혼자 또는 둘이 협동',
     path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false },
 ];
@@ -74,7 +76,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'traffic', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'bubble'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble'] },
 ];
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
