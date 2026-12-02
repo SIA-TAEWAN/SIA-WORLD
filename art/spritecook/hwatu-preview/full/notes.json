@@ -1,0 +1,306 @@
+{
+  "date": "2026-12-02",
+  "purpose": "맞고 화투 새 그림 전체 미리보기 (48장 + 뒷면). shared/images/hwatu 와 shared/images/spritecook-assets.json 은 아직 그대로 — 적용할 때 asset_id 를 옮긴다.",
+  "settings": "model gpt-image-2.5-flare, pixel=false, bg_mode=include, aspect_ratio=9:16, resolution=2K (1152x2048), quality=medium, smart_crop=false, style='casual flat vector cartoon, thick rounded outlines, mobile card game art', style_asset_ids=[시안 1월 광 raw e4215187-0e52-4ce9-9044-8ed0203fc45e]",
+  "layout": "달마다 한 장에 2x2 네 칸(가운데 세로·가로 가름선). 칸 순서 = 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래 = matgo.ts 카드 순서. ../build.py 가 가름선을 찾아 자르고 240x372 로 만든다.",
+  "prompt_note": "시트 프롬프트 = prompt_head + 칸 설명(영어, panels_ko 는 그 요약) + prompt_tail. 띠 칸 공통 문장: one big bold solid vivid <RED|GREEN (#4CB86A)|BLUE (#3D8BFF)|BROWN (#8A6A4A)> paper ribbon strip, a tall plain blank rectangle about one third of the panel width, slightly tilted, crossing most of the panel height in the center. 전체 영어 원문은 SpriteCook 의 asset 에 남아 있다(get_asset_metadata).",
+  "credits_total": 374,
+  "credits_note": "1차: 시트 12장 + 뒷면 286. 2차: 1·8·11·12월 시트 다시 그리기 88. 한 장 22(2K medium 14 + 참고 그림 8). 시안 3장 58 은 ../notes.json. 끝난 뒤 잔액 4192.",
+  "marking": "../build.py(PIL): 바깥선 3 + 빨간 테두리 8 + 안선 3(광만 금색). 왼쪽 위 원 표시 — 광: 지름 84 빨강 원+금테+흰 光 / 쌍피: 지름 84 먹색 원+크림테+금색 쌍 / 열끗: 지름 64 금색(#f0a500) 원+크림테+먹색 열 / 띠: 지름 64 리본색 원+크림테+흰 글자 홍(#E0352B)·청(#2F6FE8)·초(#2FA35A)·비(#8A6A4A) / 피: 없음",
+  "post": "좌우 뒤집기: m01~07·09·10 의 pi2(그림이 오른쪽에 몰려 겹친 손패에서 빈 카드로 보여서). 세로 자르기 위치는 build.py ANCHOR. 쓰는 시트는 build.py SHEET (1·8·11·12월 = v2).",
+  "assets": [
+    {
+      "id": "m01-sheet-v2",
+      "asset_id": "84adf03e-1781-45fd-9254-97e6664cb1c5",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m01-sheet-v2.png",
+      "sha12": "e33c65a798c1",
+      "cards": [
+        "m01-gwang",
+        "m01-tti",
+        "m01-pi1",
+        "m01-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of January (pine), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 광: 두루미 + 해 + 솔(전과 같은 구성) / TR 홍단: 리본을 칸 폭 1/4 로 좁히고 위아래 여백, 뒤에 깔끔한 솔 한 그루 / BL 피: 솔나무 / BR 피: 옆에서 들어오는 솔가지",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m02-sheet",
+      "asset_id": "adcc83f8-8e9d-46fb-b79f-64b15b9a43b8",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m02-sheet.png",
+      "sha12": "600b9d78eccd",
+      "cards": [
+        "m02-yeol",
+        "m02-tti",
+        "m02-pi1",
+        "m02-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of February (plum blossom), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 매화 가지에 앉은 꾀꼬리(연두 새) / TR 홍단: 빨간 띠 + 매화 / BL·BR 피: 붉은 매화 가지",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m03-sheet",
+      "asset_id": "d088b584-61c0-4f86-97d6-52e7ddcae375",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m03-sheet.png",
+      "sha12": "19f884b8ff5b",
+      "cards": [
+        "m03-gwang",
+        "m03-tti",
+        "m03-pi1",
+        "m03-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of March (cherry blossom), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 광: 벚꽃 + 아래 줄무늬 만막(빨강·크림·보라) / TR 홍단: 빨간 띠 + 벚꽃 / BL·BR 피: 분홍 벚꽃 가지",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m04-sheet",
+      "asset_id": "a74b1144-a29f-492b-8242-11ec99ffdb85",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m04-sheet.png",
+      "sha12": "b768a1cfad48",
+      "cards": [
+        "m04-yeol",
+        "m04-tti",
+        "m04-pi1",
+        "m04-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of April (black bush clover / wisteria), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 나는 두견새 + 빨간 초승달 + 검은 싸리 / TR 초단: 초록 띠(#4CB86A) + 검은 싸리 / BL·BR 피: 검은 잎 줄기",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m05-sheet",
+      "asset_id": "7199de61-7951-474a-8521-0ccec86c1f2d",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m05-sheet.png",
+      "sha12": "6d1bb57d7519",
+      "cards": [
+        "m05-yeol",
+        "m05-tti",
+        "m05-pi1",
+        "m05-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of May (iris), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 노란 지그재그 나무다리 + 보라 난초(붓꽃) / TR 초단: 초록 띠 + 난초 / BL·BR 피: 보라 난초",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m06-sheet",
+      "asset_id": "4b812b7f-56eb-4b11-91f0-130fbcb4f837",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m06-sheet.png",
+      "sha12": "62ce91f13961",
+      "cards": [
+        "m06-yeol",
+        "m06-tti",
+        "m06-pi1",
+        "m06-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of June (peony), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 노란 나비 두 마리 + 빨간 모란 / TR 청단: 파란 띠(#3D8BFF) + 모란 / BL·BR 피: 빨간 모란",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m07-sheet",
+      "asset_id": "539bb62c-fc58-47c8-a83b-7950473e6752",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m07-sheet.png",
+      "sha12": "fdf4412c0987",
+      "cards": [
+        "m07-yeol",
+        "m07-tti",
+        "m07-pi1",
+        "m07-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of July (red bush clover), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 갈색 멧돼지 + 홍싸리 / TR 초단: 초록 띠 + 홍싸리 / BL·BR 피: 홍싸리 줄기",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m08-sheet-v2",
+      "asset_id": "96923117-6659-4759-ad6c-4a782d1d9acf",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m08-sheet-v2.png",
+      "sha12": "b5b68af7672f",
+      "cards": [
+        "m08-gwang",
+        "m08-yeol",
+        "m08-pi1",
+        "m08-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of August (bare mountain with full moon), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 광: 빨간 하늘, 보름달을 가운데 오른쪽 안쪽에(가장자리와 떨어지게) / TR 열끗: 기러기 세 마리 / BL·BR 피: 검은 산 + 크림색 억새",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m09-sheet",
+      "asset_id": "259a1c2b-4341-4b84-a46a-821e5dba6baa",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m09-sheet.png",
+      "sha12": "a560cf284cfb",
+      "cards": [
+        "m09-yeol",
+        "m09-tti",
+        "m09-pi1",
+        "m09-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of September (chrysanthemum), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗(국진): 빨간 술잔(글자 없음) + 노란 국화 / TR 청단: 파란 띠 + 국화 / BL·BR 피: 노란 국화",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m10-sheet",
+      "asset_id": "dd97ba7a-1e0a-4acb-b278-cd72a0891647",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m10-sheet.png",
+      "sha12": "796044beda8c",
+      "cards": [
+        "m10-yeol",
+        "m10-tti",
+        "m10-pi1",
+        "m10-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of October (maple), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 열끗: 돌아보는 사슴 + 단풍 / TR 청단: 파란 띠 + 단풍 / BL·BR 피: 빨강·주황 단풍 가지",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m11-sheet-v2",
+      "asset_id": "6e8ecc1b-ad84-4e73-80ed-da812e1efc35",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m11-sheet-v2.png",
+      "sha12": "3179d792d9ca",
+      "cards": [
+        "m11-gwang",
+        "m11-ssangpi",
+        "m11-pi1",
+        "m11-pi2"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of November (paulownia, the Korean \"ddong-gwang\" set), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "전통 '똥광' 한 벌, 보라 꽃 없음. TL 광: 먹색 오동잎 덩어리가 아래 3/4 을 채우고 오른쪽 가운데에 노란 봉황(닭) 머리 + 꼬리깃 끝 / TR 쌍피: 맨 위 빨강·주황·빨강 띠줄 + 아래 절반 오동잎 덩어리 / BL 피: 아래 절반 오동잎 덩어리 / BR 피: 왼쪽 아래 작은 오동잎 + 맨 아래 빨간 줄",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "m12-sheet-v2",
+      "asset_id": "6a415a7a-ca2d-49e4-aa0e-2509092afce0",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/m12-sheet-v2.png",
+      "sha12": "d3f48314bfdc",
+      "cards": [
+        "m12-gwang",
+        "m12-yeol",
+        "m12-tti",
+        "m12-ssangpi"
+      ],
+      "prompt_head": "A sheet of FOUR separate vertical illustrations for Korean hwatu (hanafuda) flower cards of December (rain and willow), arranged as a 2x2 grid. The image is split into four equal rectangular panels by one thin straight dark-brown vertical line down the exact center and one thin straight dark-brown horizontal line across the exact middle. Each panel is its own complete full-bleed picture on a plain warm cream background (#FBF3DC); nothing crosses the divider lines. ",
+      "panels_ko": "TL 비광: 사람·우산을 가운데~오른쪽 아래로, 왼쪽 위 1/3 비움 + 청개구리 + 버들 / TR 열끗: 제비 + 버들 / BL 비띠: 갈색 띠(폭 1/4) + 버들 / BR 쌍피: 칸 전체 먹색 바탕 + 아래·오른쪽 빨간 띠 + 빨간 문 + 노란 번개 둘(전통 비 쌍피 쪽)",
+      "prompt_tail": "Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat bright colors, no gradients, no shading, no texture. Big bold simple shapes readable at tiny thumbnail size, few elements, main subject large. Keep the top-left corner of every panel empty cream. No text, no letters, no numbers, no stamps, no card borders, no rounded card frames, no outer margin."
+    },
+    {
+      "id": "back",
+      "asset_id": "b7938eea-b483-400c-8762-08484172e4f6",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "style_asset_ids": [
+        "e4215187-0e52-4ce9-9044-8ed0203fc45e"
+      ],
+      "raw": "raw/back-raw.png",
+      "sha12": "0c411512d00a",
+      "cards": [
+        "back"
+      ],
+      "prompt": "Full-bleed vertical pattern for the BACK of a Korean hwatu (hanafuda) flower card, casual and cute. Flat solid vivid hwatu red (#D8322A) filling the whole image edge to edge, with a simple regular diagonal lattice of small darker-red rounded diamond shapes, and in the exact center one medium round cream medallion with a thick dark-brown outline containing a single simple five-petal red plum blossom. Symmetrical, calm, very few elements. Same art style as the style image: thick rounded dark-brown outlines of uniform weight, flat colors, no gradients, no shading, no texture. No text, no letters, no numbers, no animals, no border, no frame, no card edge, no outer margin."
+    }
+  ],
+  "superseded": [
+    {
+      "id": "m01-sheet",
+      "asset_id": "1932b0a3-0f8e-48e9-a965-0044d3d96afc",
+      "raw": "raw/m01-sheet.png",
+      "sha12": "09cd8d95fcf3",
+      "credits": 22,
+      "panels_ko": "TL 광: 흰 두루미 + 빨간 해 + 솔 / TR 홍단: 빨간 띠 + 솔 / BL 피: 솔나무 / BR 피: 옆에서 들어오는 솔가지",
+      "replaced_because": "띠 솔가지 얼룩 · 리본이 너무 넓음"
+    },
+    {
+      "id": "m08-sheet",
+      "asset_id": "d5f6499c-fea4-41da-ae2c-c413b16a566a",
+      "raw": "raw/m08-sheet.png",
+      "sha12": "198d8ab03419",
+      "credits": 22,
+      "panels_ko": "모든 칸 아래 1/3 은 검은 둥근 산. TL 광: 빨간 하늘 + 큰 흰 보름달 / TR 열끗: 크림 하늘에 기러기 세 마리 / BL·BR 피: 검은 산 + 크림색 억새 몇 줄",
+      "replaced_because": "광 보름달이 테두리에 잘림"
+    },
+    {
+      "id": "m11-sheet",
+      "asset_id": "4a422692-a69c-41b8-a95b-3538937ffb37",
+      "raw": "raw/m11-sheet.png",
+      "sha12": "d1ee2e35ef8a",
+      "credits": 22,
+      "panels_ko": "TL 광: 봉황(빨강·금색, 긴 꼬리) + 검은 오동잎 / TR 쌍피: 맨 위 빨강·주황·빨강 띠줄 + 오동잎 + 보라 꽃대 셋 / BL·BR 피: 검은 오동잎 + 보라 꽃대",
+      "replaced_because": "사용자 요청: 화려한 봉황 전신 대신 전통 똥광 느낌"
+    },
+    {
+      "id": "m12-sheet",
+      "asset_id": "fb4f03c4-15c2-4cdf-9d2c-4bbd332f79ac",
+      "raw": "raw/m12-sheet.png",
+      "sha12": "51b07b4e9731",
+      "credits": 22,
+      "panels_ko": "TL 비광: 파란 도포·갓 쓴 사람 + 주황 우산 + 청개구리 + 버들 / TR 열끗: 제비 + 버들 / BL 비띠: 갈색 띠(#8A6A4A) + 버들 / BR 쌍피: 먹색 문 모양 + 빨간 띠 + 노란 번개 둘",
+      "replaced_because": "광 우산이 光 표시에 닿음, 쌍피를 전통 쪽으로"
+    }
+  ]
+}

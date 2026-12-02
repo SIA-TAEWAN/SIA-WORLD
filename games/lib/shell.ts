@@ -1482,7 +1482,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     cutinUntil = Math.max(cutinUntil, performance.now() + CUTIN_MS);
     const av = typeof e.seat === 'number' ? c.seatAvatar(e.seat) : null;
     const el = $(root, '#cutin');
-    el.innerHTML = `<div>${av ? `<img src="${m.z.fullUrl(av)}" alt=""/>` : ''}<span>${esc(text)}</span></div>`;
+    el.innerHTML = `<div>${av ? `<img src="${m.z.fullUrl(av)}" alt=""/>` : ''}<span style="--n:${Math.max(4, [...text].length)}">${esc(text)}</span></div>`;
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');
