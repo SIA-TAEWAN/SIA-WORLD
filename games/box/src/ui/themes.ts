@@ -1,12 +1,10 @@
 // 시아상자 테마: 판 · 벽 · 바닥 · 상자 모양만 바꾼다 (규칙과 상관없음).
 // 정령 얼굴, 목적지(정령 둥지), 목적지 위 상자의 빛 · 열린 뚜껑은 모든 테마에서 그대로 (art.ts).
 // 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
-import { drawSnow, isXmas } from '../../../../shared/season.js';
+import { drawSeason, drawSnow } from '../../../../shared/season.js';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
-/** 12월 꾸미기: 크리스마스 테마가 아니어도 판 위에 눈 (시아블록과 같게) */
-const XMAS = isXmas();
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -154,6 +152,6 @@ export function decorateBoard(x: Ctx, W: number, H: number, T: number) {
     x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; rr(x, 2.5, 2.5, W - 5, H - 5, 12); x.stroke();
     x.setLineDash([9, 9]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
   }
-  if (XMAS && !th.snow) drawSnow(x, W, H, T, Math.round((W * H) / 9000), 0.7);
+  if (!th.snow) drawSeason(x, W, H, T, Math.round((W * H) / 9000), 0.7); // 계절 꾸미기 (shared/season.js): 파는 눈 테마가 아니면 계절 것을 옅게
   if (th.snow) drawSnow(x, W, H, T, Math.round((W * H) / 5000), 0.85);
 }

@@ -3,7 +3,7 @@
 import * as SPR from '../../../pang/src/game/spirits.js';
 import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
-import { isXmas, mountSnow } from '../../../../shared/season.js';
+import { mountSeason } from '../../../../shared/season.js';
 import {
   canMove, encodeLog, move, newGame, slide, spawnCells, SIZE, SWIPE_RULES, tileScore,
   type Dir, type MoveEvent, type SwipeState,
@@ -74,7 +74,7 @@ export function startApp(opts: AppOpts) {
   let lastResult: FinishResult | null = null;
 
   // 12월: 메뉴 화면(메인 · 결과 · 멈춤)에서만 눈
-  if (isXmas()) mountSnow({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
+  mountSeason({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
 
   // ---------- 판 크기 ----------
   const cv = $<HTMLCanvasElement>('board'), bx = cv.getContext('2d')!;

@@ -1,13 +1,11 @@
 // 시아스와이프 테마: 판과 타일 모양만 바꾼다 (점수 · 규칙과 상관없음). 정령의 색 구별 · 얼굴 · 숫자 읽기 쉬움은 모든 테마에서 그대로.
 // 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import * as SPR from '../../../pang/src/game/spirits.js';
-import { drawSnow, isXmas } from '../../../../shared/season.js';
+import { drawSeason } from '../../../../shared/season.js';
 import { COLOR, css, PANG } from '../../../../shared/theme.js';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
-/** 12월 꾸미기: 크리스마스 테마가 아니어도 판 위에 눈 */
-const XMAS = isXmas();
 
 /** 칸 바탕 색 [밝은 위, 아래, 외곽선] (시아블록과 같은 값 — 시아팡팡 정령 빛 색 PC 를 진하게) */
 export const TILE: Record<string, [string, string, string]> = {
@@ -215,7 +213,7 @@ export function decorateBoard(x: Ctx, W: number, T: number) {
     x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; rr(x, 2.5, 2.5, W - 5, W - 5, 12); x.stroke();
     x.setLineDash([9, 9]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
   }
-  if (XMAS && !th.snow) drawSnow(x, W, W, T, 18, 0.6);
+  if (!th.snow) drawSeason(x, W, W, T, 18, 0.6); // 계절 꾸미기 (shared/season.js): 파는 눈 테마가 아니면 계절 것을 옅게
   if (th.snow) {
     x.fillStyle = 'rgba(255,255,255,.8)';
     for (let i = 0; i < 26; i++) {

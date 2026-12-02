@@ -2,12 +2,10 @@
 // 판 바닥은 테마와 상관없이 floors.ts 대로 판마다 돌아가고, 캐릭터 그림 · 바라보는 방향은 모든 테마에서 그대로.
 // 바위는 어느 테마에서나 '회색 돌' 이 바탕이라 캐릭터와 헷갈리지 않는다.
 // 기본 '마을 마당' 은 시아마을 그림(tile-yard · n-rocks · n-tree · n-pine · n-flowers · n-bush)을 복사하지 않고 빌드 때 가져다 쓴다.
-import { drawSnow, isXmas } from '../../../../shared/season.js';
+import { drawSeason, drawSnow } from '../../../../shared/season.js';
 import { THEME_NAMES, type ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
-/** 12월 꾸미기: 크리스마스 테마가 아니어도 판 위에 눈 (시아상자와 같게) */
-const XMAS = isXmas();
 
 type Ctx = CanvasRenderingContext2D;
 const PI2 = Math.PI * 2;
@@ -244,6 +242,6 @@ export function decorateBoard(x: Ctx, W: number, H: number, T: number) {
     x.save(); x.lineWidth = 6; x.strokeStyle = '#ffffff'; rr(x, 3, 3, W - 6, H - 6, 14); x.stroke();
     x.setLineDash([10, 10]); x.lineDashOffset = -T * 6; x.strokeStyle = '#e0303a'; x.stroke(); x.restore();
   }
-  if (XMAS && !th.snow) drawSnow(x, W, H, T, Math.round((W * H) / 9000), 0.7);
+  if (!th.snow) drawSeason(x, W, H, T, Math.round((W * H) / 9000), 0.7); // 계절 꾸미기 (shared/season.js): 파는 눈 테마가 아니면 계절 것을 옅게
   if (th.snow) drawSnow(x, W, H, T, Math.round((W * H) / 5000), 0.85);
 }

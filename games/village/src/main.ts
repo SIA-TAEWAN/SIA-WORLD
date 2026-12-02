@@ -4,10 +4,10 @@ import { LobbyFullError, enterLobby } from './net/lobby';
 import { loadAuth, worldHome, worldSupabase, type WorldUser } from './net/world';
 import { screen } from './ui/app';
 import { showVillage } from './ui/village';
-import { isXmas, mountSnow } from '../../../shared/season.js';
+import { mountSeason } from '../../../shared/season.js';
 
 // 12월 꾸미기: 싸움이 없는 마을이라 마을 화면에도 눈 (누를 곳이 많아 옅게). 건물을 놓는 중에만 끈다. 창(.sheet-wrap 40)보다는 아래
-if (isXmas()) mountSnow({ zIndex: 30, density: 0.4, when: () => !document.querySelector('.place-bar:not(.hidden)') });
+mountSeason({ zIndex: 30, density: 0.4, when: () => !document.querySelector('.place-bar:not(.hidden)') });
 
 /** 테스트 모드(?local=1): 로그인 없이 임시 사용자 (?name= 으로 이름 지정) */
 function localUser(): WorldUser {

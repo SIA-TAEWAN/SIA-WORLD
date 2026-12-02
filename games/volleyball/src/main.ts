@@ -7,10 +7,10 @@ import { initUnlock } from './game/unlock';
 import { loadChar, loadEngine, nav, screen, state, toast } from './ui/app';
 import { enterRoom, showCharSelect, showLobby, showWaiting } from './ui/menus';
 import { showResult } from './ui/result';
-import { isXmas, mountSnow } from '../../../shared/season.js';
+import { mountSeason } from '../../../shared/season.js';
 
 // 12월 꾸미기: 메뉴 화면에만 눈 (경기 중에는 공과 헷갈리지 않게 끈다 — 경기 화면은 .screen.match). 창(.dim, 70)보다 아래
-if (isXmas()) mountSnow({ zIndex: 65, density: 0.8, when: () => !document.querySelector('#app > .screen.match') });
+mountSeason({ zIndex: 65, density: 0.8, when: () => !document.querySelector('#app > .screen.match') });
 
 nav.lobby = showLobby;
 nav.select = showCharSelect;

@@ -370,12 +370,12 @@ function loadSound() {
   );
 }
 
-/** 12월 꾸미기: 방 목록 화면에만 눈 (판 화면에서는 카드 위에 얹히지 않게 끈다). shared/season.js 를 실행 중에 불러온다 */
+/** 계절 꾸미기: 방 목록 화면에만 눈 · 꽃잎 · 비눗방울 · 단풍 (판 화면에서는 카드 위에 얹히지 않게 끈다). shared/season.js 를 실행 중에 불러온다 */
 function loadSeason() {
-  type SeasonModule = { isXmas(): boolean; mountSnow(o: { zIndex?: number; density?: number; when?: () => boolean }): () => void };
+  type SeasonModule = { mountSeason(o: { zIndex?: number; density?: number; when?: () => boolean }): () => void };
   void import(/* @vite-ignore */ new URL('shared/season.js', worldRoot()).href).then(
     (m: SeasonModule) => {
-      if (m.isXmas()) m.mountSnow({ zIndex: 40, density: 0.8, when: () => !document.querySelector('.table-page') });
+      m.mountSeason({ zIndex: 40, density: 0.8, when: () => !document.querySelector('.table-page') });
     },
     () => undefined,
   );

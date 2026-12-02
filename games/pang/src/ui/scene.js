@@ -1,8 +1,11 @@
 // games/block(시아블록)도 이 파일을 그대로 import 한다 — export 를 바꾸면 block 빌드도 확인할 것
 // 정령 마당: 보드 아래 빈 공간에 챕터 배경을 깔고 그 판의 정령들이 뛰어논다. 정령을 터뜨리면 같은 속성 정령이 능력을 쓴다
-import { isXmas, santaHat } from '../../../../shared/season.js';
+import { isXmas, santaHat, seasonFx } from '../../../../shared/season.js';
 /** 12월(한국 시간): 모든 챕터에 눈이 내리고 마당 정령이 산타 모자를 쓴다 */
 const XMAS = isXmas();
+/** 계절 꾸미기: 마당에 내리는 것 (눈 · 벚꽃잎 · 비눗방울 · 단풍잎) */
+const FX = seasonFx();
+const AUTUMN = ['232,86,42', '240,140,42', '242,182,48', '200,64,42'];
 /** 12월 트리 그림 (SIA WORLD 공용 shared/images/xmas, games/<게임>/ 에서 두 단계 위). 못 불러오면 트리 없이 */
 const TREE = XMAS && typeof Image !== 'undefined' ? Object.assign(new Image(), { src: new URL('../../shared/images/xmas/tree.webp', location.href).href }) : null;
 const PI2 = Math.PI * 2;
@@ -291,7 +294,7 @@ function create(canvas, PS) {
     }
     // ambient
     const ch = st.ch;
-    if ((ch === 1 || ch === 4 || XMAS) && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
+    if ((ch === 1 || ch === 4 || FX === 'snow') && R() < 0.5) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.4, vy: 0.5 + R() * 0.8, z: 1 + R() * 2, l: 1, c: '255,255,255', kind: 'snow' });
     if ((ch === 0 || ch === 5) && R() < 0.04) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.3 + R() * 0.4, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: ch ? '111,203,82' : '140,210,100', kind: 'leaf', rot: R() * 6 });
     if (ch === 8 && R() < 0.06) st.ambient.push({ x: R() * st.W, y: gy() - R() * st.H * 0.5, vx: (R() - 0.5) * 0.5, vy: (R() - 0.5) * 0.3, z: 2, l: 1, c: '220,255,120', kind: 'fly', ph: R() * 6 });
     if (ch === 7 && R() < 0.08) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });
@@ -301,6 +304,9 @@ function create(canvas, PS) {
     if (ch === 12 && R() < 0.01) st.ambient.push({ x: -60, y: gy() - st.H * (0.05 + R() * 0.25), vx: 0.2 + R() * 0.2, vy: 0, z: st.H * 0.06, l: 1, kind: 'cloud' });
     if ((ch === 15 || ch === 16 || ch === 19) && R() < 0.07) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: ch === 16 ? '170,230,255' : '255,240,255', kind: 'twinkle' });
     if ((ch === 17 || ch === 18) && R() < 0.008) st.ambient.push({ x: -60, y: st.H * (0.1 + R() * 0.25), vx: 0.25 + R() * 0.3, vy: 0, z: st.H * 0.07, l: 1, kind: 'cloud' });
+    if (FX === 'petal' && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: 0.1 + R() * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: R() < 0.6 ? '255,190,214' : '255,224,234', kind: 'petal', rot: R() * 6 });
+    if (FX === 'leaf' && R() < 0.04) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.2 + R() * 0.4, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: AUTUMN[Math.floor(R() * AUTUMN.length)], kind: 'leaf', rot: R() * 6 });
+    if (FX === 'bubble' && R() < 0.03) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });
     if (ch === 9 && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: '255,180,210', kind: 'petal', rot: R() * 6 });
     for (const p of st.ambient) {
       p.x += p.vx * k; p.y += p.vy * k;

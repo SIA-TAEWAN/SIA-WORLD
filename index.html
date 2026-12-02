@@ -233,10 +233,10 @@
       .top .logo { font-size: 24px; }
       .brand h1 { font-size: 40px; }
     }
-    /* 12월 꾸미기 (shared/season.js) */
+    /* 계절 꾸미기 (shared/season.js): 로고 옆 계절 그림 글자 · 크리스마스는 카드 사탕 지팡이 띠 + 맨 위 그림 */
+    .top .logo[data-season]::after { content: ' ' attr(data-season); font-size: .8em; }
     .xmas .game-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; z-index: 1;
       background: repeating-linear-gradient(-45deg, #e0303a 0 8px, #fff 8px 16px); border-bottom: 2px solid var(--outline); }
-    .xmas .top .logo::after { content: ' 🎅'; font-size: .8em; }
     .xmas-banner { position: relative; margin: 0 0 16px; border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
       overflow: hidden; box-shadow: 0 var(--depth-panel) 0 var(--outline); background: var(--sky-mid); }
     .xmas-banner img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
@@ -433,11 +433,17 @@
     import { watchWorld, GAME_MAX } from './shared/presence.js';
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
     import { CAT, CAT_PRICE } from './shared/characters.js';
-    import { isXmas, mountSnow } from './shared/season.js';
-    // 12월 꾸미기 (12월 1일~31일만): 눈 내리기 · 게임 카드 사탕 지팡이 띠 · 인사 한 줄
+    import { currentTheme, isXmas, mountSeason } from './shared/season.js';
+    // 계절 꾸미기: 봄 벚꽃잎 · 여름 비눗방울 · 가을 단풍잎 · 겨울 눈 (특별 기간 테마가 먼저) + 로고 옆 그림 글자
+    {
+      const theme = currentTheme();
+      document.documentElement.classList.add('season-' + theme.id);
+      document.querySelector('.top .logo')?.setAttribute('data-season', theme.emoji);
+      mountSeason({ zIndex: 30 });
+    }
+    // 크리스마스 기간: 게임 카드 사탕 지팡이 띠 · 맨 위 그림 · 인사 한 줄
     if (isXmas()) {
       document.documentElement.classList.add('xmas');
-      mountSnow({ zIndex: 30 });
       // 로비 맨 위 크리스마스 그림 (글자는 그림 위에 얹는다)
       const fig = document.createElement('figure');
       fig.className = 'xmas-banner';

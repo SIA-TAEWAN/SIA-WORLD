@@ -98,9 +98,11 @@ Consequences:
 
 Either way: add the function to the deploy step in `deploy.yml`, test the rules with vitest in the game package, and keep SQL to storage, permissions and money.
 
-### 12월 꾸미기 (season)
+### 계절 꾸미기 (season)
 
-- `shared/season.js`: `isXmas()` is true only Dec 1–31 KST (`?xmas=1` / `?xmas=0` force it for previews), `mountSnow({ zIndex, density, when })` (full-screen snow canvas, clicks pass through; `when` = show only while true — every game passes "a menu screen is showing" so snow is off during play), `drawSnow`, `santaHat`, `CANDY_STRIPE`. Looks only, no SQL. Lobby (banner `shared/images/xmas/banner.webp` + snow + candy stripe on cards), ranking dialog stripe, pang/block spirit yard (`scene.js`: snow, santa hats, `shared/images/xmas/tree.webp`), 집사 (window views `view-*-snow.webp`, tree + gift prop), every other game's menus (each `src/main.ts`; 맞고·카지노 load it at runtime in `games/lib/shell.ts`, off on the table page). Separate from the 팡팡·블록 '크리스마스' theme, which is sold all year.
+- `shared/season.js`, looks only, no SQL. `currentTheme()` → `{ id, name, emoji, fx, season, special }` by KST date: base seasons in `SEASONS` (봄 3–5월 벚꽃잎 `petal` · 여름 6–8월 비눗방울 `bubble` · 가을 9–11월 단풍잎 `leaf` · 겨울 12–2월 눈 `snow`); a special-period theme in `SPECIALS` (`{ id, name, emoji, fx, from: 'MM-DD', to: 'MM-DD' }`, may wrap the year; first match wins) **overrides** the season. Currently only `xmas` (12/1–12/31). Previews: `?season=spring|summer|autumn|winter` (turns specials off), `?special=<id>|none`, old `?xmas=1|0`.
+- Every season: `mountSeason({ zIndex, density, when })` (full-screen canvas of the current `fx`, clicks pass through; `when` = show only while true — every game passes "a menu screen is showing" so it is off during play; `mountSnow` is an old alias), `drawSeason` on the block/box/swipe/traffic boards (skipped when a sold theme has its own snow), pang/block spirit yard (`scene.js` ambient by `seasonFx()`), 집사 window views `view-*-snow.webp` whenever `fx === 'snow'`, lobby logo emoji (`data-season`) + `html.season-<id>`. 맞고·카지노 load it at runtime in `games/lib/shell.ts`, off on the table page.
+- Special-only extras check `isSpecial('<id>')` (`isXmas()`): lobby banner `shared/images/xmas/banner.webp` + candy stripe on cards, ranking dialog stripe, santa hats (`santaHat`), `shared/images/xmas/tree.webp` (yard, 집사 room), pang clear greeting. A new special = one `SPECIALS` row + its own extras behind `isSpecial`. Separate from the 팡팡·블록 '크리스마스' theme, which is sold all year.
 
 ### Sound effects from Freesound
 

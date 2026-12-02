@@ -3,7 +3,7 @@
 import * as SPR from '../../../pang/src/game/spirits.js';
 import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
-import { isXmas, mountSnow } from '../../../../shared/season.js';
+import { isXmas, mountSeason } from '../../../../shared/season.js';
 import {
   DIRS, FLOOR, LEVELS, logCap, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
   type BoxState, type Dir,
@@ -724,7 +724,7 @@ export function startApp(opts: AppOpts) {
   });
 
   // 12월: 메뉴 화면(메인 · 결과 · 멈춤)에서만 눈
-  if (XMAS) mountSnow({ zIndex: 9, when: () => phase === 'home' || phase === 'paused' || phase === 'result' });
+  mountSeason({ zIndex: 9, when: () => phase === 'home' || phase === 'paused' || phase === 'result' });
 
   // ---------- 그리기 ----------
   function drawBoard(T: number, k: number, dt: number) {
