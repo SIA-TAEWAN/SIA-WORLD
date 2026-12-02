@@ -19,7 +19,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { RuleError, cleanState, cleanStats, type VillageState } from '../src/game/rules';
+import { RuleError, accStart, cleanState, cleanStats, type VillageState } from '../src/game/rules';
 import { noStats } from '../src/data/monuments';
 import { CONST } from '../src/data/balance';
 import { isEntry, runAction } from '../../../supabase/functions/_shared/village/action.ts';
@@ -181,11 +181,11 @@ const versionOf = async (u: string) => Number((await db.query('select version fr
     '_village_praise_per_day()', '_village_residents()', '_village_visit_json(uuid,uuid,timestamp with time zone)',
     'village_commit(uuid,bigint,bigint,jsonb,text,integer,text,boolean)', 'village_load(uuid,text)', 'village_praise_commit(uuid,bigint,bigint,jsonb,uuid,integer)',
     'village_load_target(uuid)', 'village_seori_commit(uuid,bigint,bigint,jsonb,uuid,bigint,jsonb)',
-    'village_praise(uuid)', 'village_praise_inbox()', 'village_praise_seen(double precision)', 'village_visit(uuid)',
+    'village_praise_inbox()', 'village_praise_seen(double precision)', 'village_visit(uuid)',
   ];
   want.sort();
   left.sort();
-  ok(same(left, want), `148 · 163 뒤 남은 마을 함수`, same(left, want) ? '' : diff(left, want));
+  ok(same(left, want), `148 · 163 · 165 뒤 남은 마을 함수`, same(left, want) ? '' : diff(left, want));
 }
 
 // ---------- 권한 · 잠금 ----------
@@ -210,19 +210,9 @@ for (const f of ['village_visit(gen_random_uuid())', 'village_praise_inbox()', '
 }
 ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error === 'need login', '없는 사용자는 need login');
 {
-  // 148: 예전 칭찬 RPC 는 거절만 한다 (138 ~ 147 의 탭)
+  // 165: 148 이 남긴 칭찬 껍데기를 지웠다
   const r = await call(u0, 'select public.village_praise(gen_random_uuid()) r', []);
-  ok(r.error === '새 버전이 있어요. 새로고침해 주세요', `예전 village_praise 는 거절만 (${r.error ?? '성공'})`);
-  let err = '';
-  try {
-    await db.exec('set role anon');
-    await db.query('select public.village_praise(gen_random_uuid())');
-  } catch (e) {
-    err = (e as Error).message;
-  } finally {
-    await db.exec('reset role');
-  }
-  ok(/permission denied/.test(err), 'anon 은 village_praise 못 부름');
+  ok(/does not exist/.test(r.error ?? ''), `예전 village_praise 는 없다 (${r.error ?? '성공'})`);
 }
 {
   const first = await act(u0, 'state', [true]);
@@ -473,6 +463,15 @@ for (const w of ['a', 'm', 'r'] as const) {
   // 구경 화면의 서리 성공 누적
   const vis = await call(users.r, 'select public.village_visit($1) r', [users.a]);
   ok(vis.ok?.seoriWins === (await load(users.a)).state.profile.seoriWins, `구경 화면의 seoriWins (${vis.ok?.seoriWins})`);
+  // 165: 구경 화면 건물의 accAt = 규칙의 accStart (구경하는 수박밭이 익었는지)
+  {
+    const own = (await load(users.a)).state as VillageState;
+    const bad = (vis.ok?.buildings ?? []).filter((b: Row) => {
+      const o = own.buildings.find((x) => x.id === b.id);
+      return !o || b.accAt !== accStart(o);
+    });
+    ok(bad.length === 0 && (vis.ok?.buildings ?? []).length > 0, `구경 화면의 accAt = accStart (${bad.length}개 다름)`);
+  }
 }
 console.log('단계 종류:', JSON.stringify(kinds));
 console.log(`\n${n}단계 대조 · 확인 ${checks}개 · ${fails ? `실패 ${fails}개` : '모두 통과'}`);

@@ -15,16 +15,17 @@ import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
  *   · 권한 (security definer · revoke / grant · RLS)
  * 를 본다. 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql', '165_village_review.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
 const readVillage = (f: string) => (f === '101_overlap_village_fix.sql' ? read(f).slice(read(f).indexOf(MARK_101)) : read(f));
 const sql = FILES.map(readVillage).join('\n');
 const m148 = read('148_village_drop_old_rpcs.sql');
+const m165 = read('165_village_review.sql');
 
-/** 148 이 지운 함수 */
-const DROPPED = [...m148.matchAll(/^drop function if exists public\.(\w+)\(/gm)].map((m) => m[1]);
+/** 148 이 지운 함수 + 165 가 지운 칭찬 껍데기 */
+const DROPPED = [...(m148 + m165).matchAll(/^drop function if exists public\.(\w+)\(/gm)].map((m) => m[1]);
 /** 지금 있는 함수 (만든 적이 있고 148 이 지우지 않은 것) */
 const LIVE = [...sql.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]).filter((f, i, a) => a.indexOf(f) === i && !DROPPED.includes(f));
 
@@ -49,9 +50,8 @@ const rows = (name: string) =>
 const OPEN = ['village_praise_inbox', 'village_praise_seen', 'village_visit'];
 /** Edge Function village-action(service_role)만 부르는 함수 */
 const SERVICE = ['village_commit', 'village_load', 'village_load_target', 'village_praise_commit', 'village_seori_commit'];
-/** 138 ~ 147 의 화면이 부르는 칭찬 RPC — 148 이 거절만 하는 껍데기로 바꿨다 (다음 마이그레이션에서 지운다) */
+/** 138 ~ 147 의 화면이 부르던 칭찬 RPC — 148 이 거절만 하는 껍데기로 바꿨고 165 가 지웠다 */
 const STUB = ['village_praise'];
-const STUB_WORDS = '새 버전이 있어요. 새로고침해 주세요';
 /** 안에서만 쓰는 함수 */
 const INNER = [
   '_cat_progress_village', '_spend_sia_coin', '_village_admin', '_village_at', '_village_cat_owned', '_village_game_stats', '_village_json', '_village_keep', '_village_kst_day',
@@ -60,7 +60,7 @@ const INNER = [
 
 describe('148: 예전 RPC · SQL 규칙을 지웠다', () => {
   it('남은 함수는 정해진 것뿐이다 (그 밖에 마을 SQL 이 만든 함수는 모두 148 이 지운다)', () => {
-    expect([...LIVE].sort()).toEqual([...OPEN, ...SERVICE, ...INNER, ...STUB].sort());
+    expect([...LIVE].sort()).toEqual([...OPEN, ...SERVICE, ...INNER].sort());
     // 예전 RPC (화면이 부르던 것)는 모두 지웠다
     for (const f of ['village_state', 'village_build', 'village_move', 'village_harvest', 'village_upgrade', 'village_claim_goal', 'village_craft', 'village_sell', 'village_store', 'village_place',
       'village_turn', 'village_expand', 'village_feast', 'village_assign', 'village_request_done', 'village_request_skip', 'village_daily_claim', 'village_rename', 'village_monuments',
@@ -83,19 +83,16 @@ describe('148: 예전 RPC · SQL 규칙을 지웠다', () => {
   it('지우는 줄 뒤에 지운 이름을 다시 만들지 않는다', () => {
     const firstDrop = m148.indexOf('drop function if exists');
     const made = [...m148.slice(firstDrop).matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]);
+    // 148 이 다시 만든 것은 거절만 하는 칭찬 껍데기 하나 (165 가 지웠다). 165 는 지운 뒤 지운 이름을 다시 만들지 않는다
     expect(made).toEqual(STUB);
-    for (const f of made) expect(DROPPED).not.toContain(f);
+    const made165 = [...m165.matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]);
+    for (const f of made165) expect(DROPPED).not.toContain(f);
   });
 
-  it('village_praise 는 지우지 않고 거절만 한다 (지금 열린 138 ~ 147 탭: 404 통신 문제 대신 P0001 → 거절 문구)', () => {
-    const b = body('village_praise');
-    expect(b).toContain('security definer set search_path = public');
-    expect(b).toContain(`raise exception '${STUB_WORDS}';`);
-    expect(b).not.toMatch(/(insert|update|delete|perform|select)/);
-    const at = m148.indexOf('create or replace function public.village_praise(');
-    expect(m148.slice(at)).toContain('revoke all on function public.village_praise(uuid) from public, anon;');
-    expect(m148.slice(at)).toContain('grant execute on function public.village_praise(uuid) to authenticated;');
-    // 지금 화면은 부르지 않는다
+  it('148 이 남긴 칭찬 껍데기 village_praise(uuid) 는 165 가 지웠다 (지금 화면은 부르지 않는다)', () => {
+    expect(m165).toContain('drop function if exists public.village_praise(uuid);');
+    expect(DROPPED).toContain('village_praise');
+    expect(LIVE).not.toContain('village_praise');
     const api = readFileSync(fileURLToPath(new URL('../src/net/api.ts', import.meta.url)), 'utf8');
     expect(api).not.toContain("'village_praise'");
   });
@@ -285,6 +282,8 @@ describe('SQL 의 권한 규칙', () => {
     for (const no of ['resources', 'sia_coins', 'village_requests', 'goal', 'market_', 'exp', 'fish_cast', 'fish_n']) expect(vj, no).not.toContain(no);
     // 도감은 칸 수만 (칭호 강태공)
     expect(vj).toContain("'fishDex', jsonb_array_length(v.fish_dex)");
+    // 165: 쌓기 시작한 시각 (구경하는 수박밭이 익었는지 — 규칙 accStart 와 같은 식, 익는 시간은 SQL 에 없다)
+    expect(vj).toContain("'accAt', coalesce(public._village_ms(case when b.banked > 0 and b.acc_from is not null then b.acc_from else b.last_collected_at end), 0)");
     expect(sql).toContain('check (from_user_id <> to_user_id)');
   });
 

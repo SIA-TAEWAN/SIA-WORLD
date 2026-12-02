@@ -135,6 +135,23 @@ describe('잔치 상차림 · 좋아하는 특산품 · 숯', () => {
     expect([s.profile.resources.jam, s.profile.resources.gulbi, s.profile.resources.pottery]).toEqual([1, 0, 2]);
   });
 
+  it('상차림은 닿은 단계만큼만, 장터 값이 싼 것부터 낸다 (4가지 → 3가지, 6가지 → 5가지)', () => {
+    const s = town();
+    put(s, 'feast', 4, 4);
+    for (const k of SPECIALTIES) s.profile.resources[k] = 1;
+    s.profile.resources.makgeolli = 0;
+    s.profile.resources.yakgwa = 0;
+    s.profile.resources.charcoal = 0;
+    // 된장 4000 · 과일청 5000 · 굴비 4000 · 도자기 9000 → 싼 셋
+    expect(tableKinds(s)).toEqual(['special', 'jam', 'gulbi']);
+    s.profile.resources.makgeolli = 1;
+    s.profile.resources.yakgwa = 1;
+    // 여섯 가지 → 다섯: 도자기(9000)는 남는다
+    expect(tableKinds(s)).toEqual(['special', 'jam', 'gulbi', 'makgeolli', 'yakgwa']);
+    feast(s, T, false, true);
+    expect(SPECIALTIES.map((k) => s.profile.resources[k])).toEqual(SPECIALTIES.map((k) => (k === 'pottery' ? 1 : 0)));
+  });
+
   it('레벨 14부터 주민이 좋아하는 특산품을 부탁하고, 들어주면 친밀도 + 50%', () => {
     expect(RESIDENT_IDS.every((id) => SPEC_FAV[id])).toBe(true);
     const seen = new Set<string>();

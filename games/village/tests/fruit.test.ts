@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, MARKET_LIMIT, PRICES, START_RES, kstMonth } from '../src/data/balance';
-import { BUILDING, FREE_N, isProp, recipeOf, type BuildingType } from '../src/data/buildings';
+import { BUILDING, FREE_N, PROP_TOTAL, isProp, recipeOf, type BuildingType } from '../src/data/buildings';
 import { RESIDENT, type ResidentId } from '../src/data/residents';
 import {
-  RuleError, build, buildCost, canHarvest, cleanState, cloneState, costPct, craft, goalStatus, harvest, isFavAsk, isRipe, limitOf, makeAsk, newVillage, nextCost, prosperityOf,
+  RuleError, build, buildCost, canHarvest, canHaveMore, propLeft, cleanState, cloneState, costPct, craft, goalStatus, harvest, isFavAsk, isRipe, limitOf, makeAsk, newVillage, nextCost, prosperityOf,
   requestDone, sell, sellCoins, sellLeft, settle, store, stored, upCost, upgrade, upgradeCost, type Building, type VillageState,
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
@@ -104,6 +104,23 @@ describe('건물 제한 완화: 늘어난 만큼 비싸게', () => {
     s.profile.goal = 0;
     const g = goalStatus(s);
     if (g?.def.kind === 'deco') expect(g.have).toBe(0);
+  });
+
+  it('소품은 모두 합쳐 100개까지 (보관함에 든 것도 센다, 관리자는 제한 없음)', () => {
+    expect(PROP_TOTAL).toBe(100);
+    const s = town(NOV, 1e7);
+    s.profile.landStage = 6;
+    for (let i = 0; i < 99; i++) put(s, i % 2 ? 'straw' : 'jangdok', i % 18, 1 + Math.floor(i / 18), NOV);
+    s.buildings[s.buildings.length - 1].state = 'stored';
+    expect(propLeft(s)).toBe(1);
+    build(s, 'firewood', 0, 12, NOV, id());
+    expect(propLeft(s)).toBe(0);
+    expect(canHaveMore(s, 'coop')).toBe(false);
+    expect(why(() => build(s, 'coop', 1, 12, NOV, id()))).toBe('prop limit');
+    // 소품이 아닌 장식물은 따로
+    expect(canHaveMore(s, 'tree')).toBe(true);
+    s.admin = true;
+    expect(why(() => build(s, 'coop', 1, 12, NOV, id()))).toBe(null);
   });
 });
 
