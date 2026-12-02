@@ -1,12 +1,12 @@
 /**
  * 137 의 새 길(nyang_load → 규칙 runAction → nyang_commit, Edge Function nyang-action 이 하는 일)을 실제 Postgres(PGlite)에서 돌려
- * 기기 규칙만 돌린 기대값(pg-expect.ts)과 단계마다 같은지 본다. pg-check.mjs(예전 RPC)와 같은 단계 · 같은 비교.
+ * 기기 규칙만 돌린 기대값(pg-expect.ts)과 단계마다 같은지 본다 (마이그레이션은 모두 — 147 옛 RPC 지우기까지).
  *
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/nyang-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더> [마이그레이션 폴더]
  *
  * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기 → cleanState → runAction(서버 시각 t) → 저장 (version 이 바뀌었으면 'conflict').
- * 그 밖에: 두 함수는 로그인한 사용자가 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC 도 version 을 올린다 ·
+ * 그 밖에: 두 함수는 로그인한 사용자가 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC · 규칙 SQL 은 147 에서 지워졌다 ·
  * 관리자는 들어올 때 엽전 · 시아코인 1만 · 시아코인 쓴 기록 = 산 수.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -142,11 +142,19 @@ for (const f of ['nyang_load(auth.uid())', "nyang_commit(auth.uid(), 0, 0, '{}':
 }
 ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error === 'need login', '없는 사용자는 need login');
 {
+  // 147: 예전 RPC · 규칙 SQL(수치 · 계산 도우미)은 없다 — 남은 nyang 함수는 저장 · 권한 · 돈 · 구경뿐
+  const left = (await db.query(`select p.proname n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+    where s.nspname = 'public' and p.proname ~ '^_?nyang_'`)).rows.map((r: unknown) => (r as Row).n as string).sort();
+  const KEEP = ['_nyang_day', '_nyang_json', '_nyang_now', '_nyang_pay', '_nyang_praise_per_day', '_nyang_room_items', '_nyang_visit_json',
+    'nyang_commit', 'nyang_load', 'nyang_praise', 'nyang_praise_inbox', 'nyang_praise_seen', 'nyang_visit'];
+  ok(same(left, KEEP), `147 뒤 남은 nyang 함수 ${JSON.stringify(left)}`);
+  ok(/does not exist/.test((await call(u0, 'select public.nyang_state(false) r', [])).error ?? ''), '예전 RPC nyang_state 는 없다');
   const l0 = (await svc('select public.nyang_load($1) r', [u0]))[0].r;
   const st = cleanState(l0.state);
-  await call(u0, 'select public.nyang_state(false) r', []); // 예전 RPC → version + 1
+  ok(!('atticOpen' in l0.state), '상태 JSON 에 atticOpen 이 없다 (규칙이 계산한다)');
+  await act(u0, 'state', [true]); // 새 길로 한 번 저장 → version + 1
   const l1 = (await svc('select public.nyang_load($1) r', [u0]))[0].r;
-  ok(l1.version === l0.version + 1, `예전 RPC 도 version 을 올림 (${l0.version} → ${l1.version})`);
+  ok(l1.version === l0.version + 1, `저장하면 version 이 오름 (${l0.version} → ${l1.version})`);
   let err = '';
   try {
     await svc('select public.nyang_commit($1, $2, $3, $4::jsonb, 0, false) r', [u0, l0.version, l0.state.now, JSON.stringify(st)]);
@@ -163,8 +171,8 @@ ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error ==
   await db.query('update public.profiles set is_admin = false where id = $1', [u0]);
 }
 
-// ---------- 기기 규칙과 단계마다 대조 (pg-check.mjs 와 같은 단계) ----------
-const steps = JSON.parse(readFileSync(join(pgDir, 'nyang-expect.json'), 'utf8')) as { op: string; t: number; args: any[]; out: Row; atticOpen?: boolean }[];
+// ---------- 기기 규칙과 단계마다 대조 ----------
+const steps = JSON.parse(readFileSync(join(pgDir, 'nyang-expect.json'), 'utf8')) as { op: string; t: number; args: any[]; out: Row }[];
 const u2 = await signUp('nyang2');
 const who: Record<string, string> = { a: u1, b: u2, z: '00000000-0000-4000-8000-000000000000' };
 for (const [i, k] of ['c', 'd', 'e', 'f', 'g'].entries()) who[k] = await signUp(`nyang${i + 3}`);
@@ -245,9 +253,7 @@ for (const step of steps) {
   const { state: es, ...erest } = step.out;
   const { state: gs, ...grest } = r.ok;
   ok(gs.now === step.t, `${label} 서버 시각`);
-  ok(gs.atticOpen === step.atticOpen, `${label} 다락방 열림 ${gs.atticOpen} = 기대 ${step.atticOpen}`);
   delete gs.now;
-  delete gs.atticOpen;
   const st = same(fixSia(gs), fixSia(es));
   ok(st, `${label} 상태${st ? '' : `\n     서버 ${JSON.stringify(sortKeys(fixSia(gs)))}\n     기대 ${JSON.stringify(sortKeys(fixSia(es)))}`}`);
   const rs = same(grest, erest);

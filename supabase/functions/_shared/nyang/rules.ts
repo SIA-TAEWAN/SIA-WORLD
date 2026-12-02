@@ -1,7 +1,7 @@
 /**
- * 시아집사의 규칙 (PRD 3 · 4 · 7장). 서버(supabase/migrations/123_nyang.sql)의 RPC 와 같은 계산을 한다:
- * 로컬 모드(?local=1)는 이 함수들로 기기 안에서 돌리고, 서버 모드에서는 화면이 서버가 준 상태를 서버 시각으로 풀어 보여 주는 데 쓴다.
- * 모든 함수는 순수하다 — 시각 t(초)는 인자로 받는다. 정수 계산만 쓴다 (SQL 과 똑같이 나와야 한다).
+ * 시아집사의 규칙 (PRD 3 · 4 · 7장) — 한 벌뿐이다. 서버에서는 Edge Function nyang-action 이 이 함수들을 서버 시각으로 돌리고(action.ts),
+ * 로컬 모드(?local=1)는 기기 안에서 돌리고, 서버 모드의 화면은 서버가 준 상태를 서버 시각으로 풀어 보여 주는 데 쓴다.
+ * 모든 함수는 순수하다 — 시각 t(초)는 인자로 받는다. 정수 계산만 쓴다.
  *
  * 상태 4가지는 '마지막으로 돌본 때'의 기록으로부터 언제든 바로 계산한다 (쌓아 두지 않으니 자주 계산해도 어긋나지 않는다):
  *   배부름 = fedAmount 에서 fedAt 부터 성격의 full_sec 동안 0 까지 일정하게 준다
@@ -17,7 +17,7 @@ import {
   type ColorId, type FoodId, type PersonalityId, type PlantId, type Spot, type ToyId, SPOTS,
 } from './balance.ts';
 
-/** 서버가 거절한 까닭과 같은 글자 (SQL 의 raise exception) */
+/** 규칙이 거절한 까닭 (nyang-action 이 400 { error } 로 그 글자 그대로 돌려준다) */
 export class RuleError extends Error {}
 
 export interface Cat {
@@ -509,7 +509,7 @@ export function needs(c: Cat, t: number) {
 // ---------- 3단계: 보관함 · 놀아 주기 · 빗질 · 츄르 · 선물 · 행동 도감 ----------
 
 export const itemCount = (p: Profile, key: string) => p.items[key] ?? 0;
-/** 보관함에 n 개 더하기 (0 개 이하가 되면 열쇠를 지운다 — SQL 도 같다) */
+/** 보관함에 n 개 더하기 (0 개 이하가 되면 열쇠를 지운다) */
 export function addItem(p: Profile, key: string, n: number) {
   const v = itemCount(p, key) + n;
   if (v <= 0) delete p.items[key];
@@ -855,7 +855,7 @@ export function layoutItems(p: Profile): Placed[] {
 }
 /** 지금 다락방에 놓인 가구 */
 export const atticItems = (p: Profile): Placed[] => p.attic.items ?? [];
-/** 다락방이 열렸는지: 첫 고양이(1번 자리)의 저장된 친밀도가 attic_need 단계 이상 (SQL 의 _nyang_attic_open) */
+/** 다락방이 열렸는지: 첫 고양이(1번 자리)의 저장된 친밀도가 attic_need 단계 이상 */
 export function atticOpen(s: NyangState): boolean {
   const c = s.cats.find((x) => x.slot === 1);
   return !!c && loveLevel(c.love).level >= CONST.attic_need;
@@ -891,7 +891,7 @@ export function place(s0: NyangState, layout: unknown, t: number): { state: Nyan
   return { state: s };
 }
 
-/** 가구 배치 확인 (거실 · 다락방 공통, SQL _nyang_place_items — 최신 136): 모양(flip 은 불리언만) · 모르는/두 번 'bad layout' → 없는 것 'not owned' → 격자 밖 · 막힌 칸 · 겹침 'bad layout' */
+/** 가구 배치 확인 (거실 · 다락방 공통): 모양(flip 은 불리언만) · 모르는/두 번 'bad layout' → 없는 것 'not owned' → 격자 밖 · 막힌 칸 · 겹침 'bad layout' */
 function checkItems(p: Profile, raw0: unknown, blocked: readonly string[]): Placed[] {
   const raw = raw0 ?? [];
   if (!Array.isArray(raw) || raw.length > Object.keys(FURNITURE_OF).length) throw new RuleError('bad layout');

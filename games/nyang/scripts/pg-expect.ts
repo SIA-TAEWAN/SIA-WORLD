@@ -1,13 +1,13 @@
 /**
  * PGlite 대조용 기대값: 정해 둔 순서(씨앗이 정해진 무작위 돌보기 400단계 + 둘째 입양)를 기기 규칙(src/game/rules.ts)으로 돌려 단계마다 결과를 낸다.
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/nyang-expect.json
- *   node scripts/pg-check.mjs <pg 폴더>
+ *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  * (PGlite 는 저장소에 넣지 않는다 — games/twelve/PROGRESS.md 의 'SQL 을 실제로 돌려 보기' 참고)
  */
 import { ATTIC_FURNITURE, BEHAVIORS, COLOR_IDS, PERSONALITY_IDS, SPOTS, loveAt } from '../src/data/balance';
 import {
   RuleError, adopt, brush, buy, churu, clean, cure, deletePhoto, exchange, expandPots, feed, gift, harvest, pet, photo, place, placeAttic, plant, play, playStart, seen, sell, treat, vase,
-  visit, water, waterPot, newState, atticOpen,
+  visit, water, waterPot, newState,
   cloneState, type NyangState,
 } from '../src/game/rules';
 import { FURNITURE, POSE_IDS, SHOP, SELL, STYLES } from '../src/data/balance';
@@ -18,11 +18,11 @@ let t = 1767193200 + 330 * 86400 + 9 * H;
 let seed = 12345;
 const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
 
-type Step = { op: string; t: number; args: unknown[]; out: Record<string, unknown>; atticOpen?: boolean };
+type Step = { op: string; t: number; args: unknown[]; out: Record<string, unknown> };
 const steps: Step[] = [];
 let s: NyangState = newState();
 
-// 집사 랭킹(nyang_ranking): 친밀도 합이 마지막으로 오른 때 (SQL 은 _nyang_save 가 love_at 에 적는다)
+// 집사 랭킹(nyang_ranking): 친밀도 합이 마지막으로 오른 때 (SQL 은 nyang_commit 이 love_at 에 적는다)
 const loveSum = (st: NyangState) => st.cats.reduce((a, c) => a + c.love, 0);
 let loveT: number | null = null;
 function run(op: string, args: unknown[], fn: () => { state: NyangState }) {
@@ -30,7 +30,7 @@ function run(op: string, args: unknown[], fn: () => { state: NyangState }) {
     const { state, ...rest } = fn();
     if (loveSum(state) > loveSum(s)) loveT = t;
     s = state;
-    steps.push({ op, t, args, out: { ...rest, state: s }, atticOpen: atticOpen(s) });
+    steps.push({ op, t, args, out: { ...rest, state: s } });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
     steps.push({ op, t, args, out: { error: e.message } });
@@ -347,7 +347,7 @@ steps.push({ op: 'rank', t, args: [], out: { love: loveSum(s), cats: s.cats.leng
 
 // ---------- 이웃집 구경 · 칭찬 (135) ----------
 // 사람은 글자로: a = nyang1(고양이 없음 · 집 없음), b = nyang2(위에서 돌본 집 s), c ~ g = nyang3 ~ nyang7 (한 마리씩 입양, 배치 저장 안 함)
-// pg-check 가 글자를 실제 id 로 바꾸고, 서버 답의 id 를 다시 글자로 바꿔 맞춰 본다. 닉네임은 로그인 이름 (signUp)
+// pg-action-check 가 글자를 실제 id 로 바꾸고, 서버 답의 id 를 다시 글자로 바꿔 맞춰 본다. 닉네임은 로그인 이름 (signUp)
 const homes: Record<string, NyangState | null> = { a: null, b: s };
 const NICK: Record<string, string> = { a: 'nyang1', b: 'nyang2', c: 'nyang3', d: 'nyang4', e: 'nyang5', f: 'nyang6', g: 'nyang7', z: '' };
 let plog: PraiseRec[] = [];

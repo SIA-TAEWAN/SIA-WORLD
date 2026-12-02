@@ -232,4 +232,12 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - 상태를 바꾸는 26개 동작은 이제 Edge Function `nyang-action`: `nyang_load` → `runAction`(`_shared/nyang/action.ts`, 서버 시각) → `nyang_commit`(version 낙관적 잠금, 'conflict' 면 다시). SQL 에 남은 것은 시아코인 쓰기 · 주기, 랭킹 `love_at`, 관리자 1만 맞추기, 이웃 구경 · 칭찬 · 랭킹 뷰.
 - 고친 버그: 화면의 서버 상태 풀기(`cleanLayout`)가 가구 `flip` 을 버리고 있었다 → 다시 들어오면 뒤집은 가구가 원래 방향으로 보였다. 이제 `flip: true` 를 남긴다 (`tests/action.test.ts` 가 JSON 왕복으로 확인).
 - PGlite: `scripts/pg-action-check.ts` (새 길) **1816단계 · 확인 4494개 모두 통과** (화분 · 앨범까지 비교, 권한 · 낡은 version → conflict · 예전 RPC 도 version 올림 · 관리자 1만 · 시아코인 받은/쓴 기록). 예전 RPC `pg-check.mjs` 도 137 위에서 1816단계 모두 통과. PGlite 는 0.5.x (0.3.x 에는 pgcrypto 묶음이 없다).
-- 남은 것: 예전 RPC(nyang_feed …)는 137 전에 열린 탭을 위해 남겨 둠 → 며칠 뒤 마이그레이션으로 지우고 `tests/sql.test.ts` 의 규칙 대조 · `pg-check.mjs` 도 정리.
+- 남은 것: 예전 RPC(nyang_feed …)는 137 전에 열린 탭을 위해 남겨 둠 → 147 에서 지웠다 (아래).
+
+## 2026-12-02 예전 RPC 지우기 (`147_nyang_drop_old_rpcs.sql`, chore/nyang-drop-old-rpcs)
+
+- 137 전 탭용으로 남겨 둔 예전 RPC 26개(`nyang_state` · `nyang_feed` … `nyang_place_attic`)와 규칙 SQL(수치 · 표 함수 13개, 계산 도우미 23개: `_nyang_me` · `_nyang_settle` · `_nyang_care` · `_nyang_roll_present` · `_nyang_place_items` …)을 지웠다. 규칙 · 수치는 `_shared/nyang/` 한 벌뿐 — 값을 바꿔도 마이그레이션이 필요 없다.
+- 다시 정의: `_nyang_json`(`atticOpen` 뺌 — 화면 · 함수는 읽지 않고 규칙 `atticOpen` 으로 계산) · `_nyang_room_items`(구경의 기본 배치, 가진 가구 확인을 `_nyang_owns_furniture` 없이 풀어 씀 = rules `ownsFurniture`).
+- 남은 SQL: 표 5개 · `nyang_load` · `nyang_commit` · `_nyang_json` · `_nyang_pay` · `_nyang_now` · `_nyang_day` · 구경 · 칭찬(135) · 랭킹 뷰.
+- 지운 도구: `scripts/pg-check.mjs`(예전 RPC 대조) · `scripts/sqlrows.ts`(`npm run sqlrows`) · `balance.ts` 의 `SQL_IDS`. `tests/sql.test.ts` 는 남은 SQL(147 이 KEEP 밖의 함수를 같은 인자로 모두 지우는지, 남은 함수가 지운 함수를 안 부르는지, 구경 값 · 돈 · 권한 · 랭킹 뷰)만 본다.
+- PGlite `pg-action-check.ts`: 147 까지 적용, **1816단계 · 확인 3610개 모두 통과** (147 뒤 남은 nyang 함수 목록 · 예전 RPC 없음 · 상태 JSON 에 atticOpen 없음도 확인).
