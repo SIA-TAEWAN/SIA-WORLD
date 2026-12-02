@@ -15,7 +15,7 @@
  *  - 손님 재생 속도(Playout): 받은 줄을 '완충'만큼 늦게 튼다. 완충 목표는 도착 흔들림(지터)을 재서 정하고(6~14틱),
  *    멈췄다 몰아 돌리지 않게 재생 속도를 0.9~1.1배로 살살 바꿔 목표에 맞춘다. 많이 밀렸을 때만 2배 · 4배(프레임당 틱 수 상한).
  */
-import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameState, type Player } from '../rules.ts';
+import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameEvent, type GameState, type Player } from '../rules.ts';
 
 /** 방장이 입력 줄을 보내는 간격 (틱) — 초당 15번 (realtime eventsPerSecond 20 안에 여유) */
 export const BATCH_TICKS = 4;
@@ -333,6 +333,11 @@ export class GuestInputs {
  * 판이 끝났거나 내가 없으면 null.
  */
 export function predict(s: GameState, me: number, other: number, mine: readonly number[]): Player | null {
+  return predictTick(s, me, other, mine)?.p ?? null;
+}
+
+/** predict + 마지막(= 지금 내 틱) 틱에 난 내 사건 (거품 쏘기 · 점프 — 손님 기기에서 바로 소리 · 자세) */
+export function predictTick(s: GameState, me: number, other: number, mine: readonly number[]): { p: Player; events: GameEvent[] } | null {
   if (!mine.length || isOver(s) || !s.players[me]) return null;
   const c = structuredClone(s);
   const inp = [0, 0];
@@ -342,5 +347,5 @@ export function predict(s: GameState, me: number, other: number, mine: readonly 
     step(c, inp);
     if (isOver(c)) break;
   }
-  return c.players[me];
+  return { p: c.players[me], events: c.events.filter((e) => (e.t === 'fire' || e.t === 'jump') && e.p === me) };
 }

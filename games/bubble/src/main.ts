@@ -373,6 +373,7 @@ function enterPlay() {
       sfx, bgm,
       input: inputs,
       frame: duo?.role === 'guest' ? (d) => { duo.guest!.frame(d, read); duo.guest!.update(d); return true; } : undefined,
+      localEvents: duo?.role === 'guest' ? () => duo.guest!.takeLocal() : undefined,
       duo: duo ? { me: duo.me, names: duo.names } : undefined,
       event: (e, s) => onGameEvent(e, s),
       regionNote: (n) => {
