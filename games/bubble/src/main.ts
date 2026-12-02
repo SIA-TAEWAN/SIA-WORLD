@@ -5,7 +5,7 @@
  * SIA WORLD 연동 (153_bubble.sql · bubble-finish): 통합 로그인 · 진행(해금)과 최고 점수는 서버 · 판마다 시아코인 +1 ·
  * 고양이는 시아코인 100개(3지역 클리어 후) · 랭킹은 공용 랭킹 창 '🫧 보글'.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
- * 테스트 모드 주소 값은 ./net/local.ts (?local=1 &region= &round= &seed= &bot=1 &coins= &lock=1 &duo=bot).
+ * 테스트 모드 주소 값은 ./net/local.ts (?local=1 &region= &round= &seed= &bot=1 &coins= &lock=1 &duo=bot &item=).
  */
 import './style.css';
 import Phaser from 'phaser';
@@ -22,7 +22,7 @@ import { botInput, newBotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice } from './ui/touch.ts';
 import { $, LOCK, closePop, esc, face, full, popOpen, popup, toast } from './ui/dom.ts';
 import { ApiError, createLocalApi, createSupabaseApi, localCanBuyCat, reasonText, type BubbleApi, type BubbleInfo, type ChunkPlayer } from './net/api.ts';
-import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LOCKED, LOCAL_MODE, LOCAL_REGION, LOCAL_ROUND, LOCAL_SEED, ROOM_PARAM } from './net/local.ts';
+import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LOCKED, LOCAL_MODE, LOCAL_REGION, LOCAL_ROUND, LOCAL_SEED, ROOM_PARAM, placeLocalItem } from './net/local.ts';
 import { LocalChannel, SupaChannel } from './net/channel.ts';
 import type { NetMsg } from './net/channel.ts';
 import {
@@ -176,6 +176,7 @@ function showHow(onClose?: () => void) {
       <div><span class="key">⤒</span>거품 위에서 점프를 누르고 있으면 거품을 밟고 올라가요</div>
       <div><span class="key">↓</span>바닥 구멍으로 떨어지면 위에서 다시 나와요</div>
       <div><span class="key">${LETTERS.map((ch, k) => `<b style="color:#${LETTER_COLORS[k].toString(16).padStart(6, '0')}">${ch}</b>`).join('')}</span>글자 거품 H·A·P·P·Y 다섯 개(P 두 개 따로)를 모으면 목숨 +1, 다음 라운드로</div>
+      <div><span class="key">✚</span>같은 특수 거품을 5개 터뜨리면 십자가가 나와요 (대장전 빼고) · 🔥 불십자가: 그 라운드 동안 불꽃 발사 · 💧 물십자가: 대홍수로 요괴 모두 · ⚡ 천둥십자가: 5초 동안 번개 기둥. 사라진 요괴는 💎 다이아몬드(10,000점)를 남겨요</div>
       <div><span class="key">!</span>오래 걸리면 '서둘러!' 뒤에 저승사자가 와요</div>
       <div><span class="key">👫</span>둘이 하기: 목숨은 따로예요. 다 잃으면 친구를 지켜봐요 · 1~0 키로 대화</div>
       <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 · Esc 멈춤</div>
@@ -285,6 +286,7 @@ async function startRun(character: string, startRegion: number) {
     const st = await api.start(character, startRegion);
     const s = createGame({ seed: st.seed, startRegion: st.startRegion, players: [{ character }] });
     if (LOCAL_MODE && LOCAL_ROUND) jumpToRound(s, LOCAL_ROUND);
+    if (LOCAL_MODE) placeLocalItem(s);
     const run = new Run(s);
     current = { run, sender: new ChunkSender(api, st.run), id: st.run, characters: [character], startRegion: st.startRegion, quit: false, ended: false, bestBefore: info.bestSolo, duo: null };
     current.sender!.onError = (e, fatal) => { if (current && !current.ended && fatal) toast(`기록을 보내지 못했어요 · ${reasonText(e)}`, 3200); };
@@ -307,6 +309,7 @@ async function startBotDuo(character: string, startRegion: number) {
     api.partnerJoined(st.run, partner);
     const s = createGame({ seed: st.seed, startRegion: st.startRegion, players: [{ character }, { character: partner }] });
     if (LOCAL_ROUND) jumpToRound(s, LOCAL_ROUND);
+    placeLocalItem(s);
     current = {
       run: new Run(s), sender: new ChunkSender(api, st.run), id: st.run, characters: [character, partner], startRegion: st.startRegion, quit: false, ended: false, bestBefore: info.bestDuo,
       duo: { role: 'bot', me: 0, names: ['나', '봇 친구'], ids: ['local-me', 'local-partner'], chars: [character, partner], room: null, host: null, guest: null, lost: false, rec: null, onRec: null, offMsg: null, timer: 0 },
