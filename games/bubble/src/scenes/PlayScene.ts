@@ -192,7 +192,7 @@ export class PlayScene extends Phaser.Scene {
       t(x0 + 32, 32, `${i + 1}P`, 16, '#ffffff', 3);
       const name = duo ? hooks.duo!.names[i] ?? '' : CHAR_INFO[p.character]?.nick ?? '';
       const nick = t(x0 + 96, 32, name.length > 6 ? `${name.slice(0, 6)}…` : name, 15, INK, 0);
-      const face = keep(this.add.image(x0 + 72, 88, `hero-${p.character}`, SIDE.idle).setScale(0.44));
+      const face = keep(this.add.image(x0 + 72, 80, `hero-${p.character}`, SIDE.idle).setScale(0.4));
       t(x0 + 72, 146, '점수', 14, '#8a6a4a', 0);
       const score = t(x0 + 72, 170, '0', 26, '#ffd34d', 5);
       keep(this.add.image(x0 + 50, 206, 'heart'));
