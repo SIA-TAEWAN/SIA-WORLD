@@ -7,7 +7,7 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 
 | 파일 | 하는 일 |
 |---|---|
-| `src/data/balance.ts` | 모든 수치: `CONST`(SQL `_nyang_const`) · `LOVE_NEED` · `CAT_NEED`(`_nyang_table`) · 성격 5종 `PERSONALITIES`(`_nyang_personalities`) · 털 색 `COLORS`(`_nyang_ids('colors')`) · 사료 `FOODS`(`_nyang_foods`) · `SPOTS` · `kstDay` · `mix` · `shelterKittens` · 이름 규칙 |
+| `src/data/balance.ts` | 모든 수치: `CONST` · `LOVE_NEED` · `CAT_NEED` · 성격 5종 `PERSONALITIES` · 털 색 `COLORS` · 사료 `FOODS` · `SPOTS` · `kstDay` · `mix` · `shelterKittens` · 이름 규칙 (147 부터 SQL 사본 없음 — 구경 · 칭찬 값만 SQL 에 있다) |
 | `src/data/poses.gen.ts` | `art/build.py` 가 만든 자세 그림 크기 · 발 기준점 (츄르 핥기 `lick-0~7` 포함, 손으로 고치지 않는다) |
 | `src/data/world.gen.ts` | `art/build.py` 가 만든 방 · 베란다 · 물건 그림 크기(`WORLD_ART`) · 창 유리 자리(`WINDOW_GLASS`) · 베란다 선반 자리(`VERANDA`) |
 | `src/game/rules.ts` | 순수 규칙 (시각 t 는 인자, 초 단위 정수). SQL RPC 와 1:1 |
@@ -32,9 +32,11 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 | `src/ui/album.ts` | 5단계 앨범(사진 다시 그리기 `photoHtml`: 찍은 시각의 하늘 + 바닥 + 자세 그림 · 같이 찍힌 고양이) · 크게 보기 · 지우기(두 번) · 행동 도감(모든 고양이가 본 것의 합, 못 본 것은 같은 자세의 까만 그림자 · 친밀도가 모자라면 'n단계') · `flash` |
 | `src/ui/shop.ts` | 4단계 상점 · 보관함: 탭(사료 · 간식 · 츄르 · 씨앗 · 장난감 · 가구 · 보관함), 시아코인은 두 번 눌러야 삼, 보관함에서 팔기 · 고양이에게 주기(캣그라스/캣닢) · 보름달 등 바꾸기 |
 | `art/build.py` | `art/spritecook/poses/*.png` + `assets.json`(foot · scale) → `public/art/cat/<자세>.png`(같은 배율 · 여백) + `poses.gen.ts` |
-| `scripts/pace.ts` · `sqlrows.ts` · `pg-expect.ts` · `pg-check.mjs` | 친밀도 곡선 · SQL 줄 뽑기 · PGlite 대조 |
+| `scripts/pace.ts` · `pg-expect.ts` · `pg-action-check.ts` | 친밀도 곡선 · PGlite 대조 (새 길, 147 까지) — `sqlrows.ts` · `pg-check.mjs` 는 147 에서 지움 |
 
 ## 상태 모델 (rules.ts ↔ 123_nyang.sql)
+
+> 기록용: 아래 표의 SQL 쪽(`_nyang_settle` · `_nyang_care` · 옛 RPC …)은 137 에서 Edge Function `nyang-action` 으로 바뀌고 147 에서 지웠다. 지금 규칙은 `_shared/nyang/rules.ts` 한 벌뿐이다.
 
 상태 4가지는 저장하지 않고 '마지막으로 돌본 기록'에서 계산한다 (0~10000):
 배부름 `lin(fedAmount, fedAt, full_sec)` · 목마름 `lin(10000, waterAt, water_sec)`(waterAt+12h 면 상함) · 청결 `(4 − 똥) × 2500`, 똥 = `min(4, poopBase + ⌊(t−poopAt)/poop_sec⌋)` · 기분 `lin(moodVal, moodAt, mood_sec)`.
@@ -88,6 +90,8 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 
 ## 마이그레이션 `supabase/migrations/123_nyang.sql` (아직 push 안 함 — 뒤 단계 함수도 이 파일에 이어서 쓴다)
 
+> 기록용: 여기 적힌 내부 함수 · 옛 RPC 는 147 에서 지웠다 (남은 것은 아래 '2026-12-02 예전 RPC 지우기').
+
 - 표: `nyang_profiles`(엽전 coins, items · furniture · layout jsonb 는 4·5단계용, visit_at, bonus_day, care_days, sia_*), `nyang_cats`(user_id+slot 키, color, **pattern(나중 무늬, 지금 null)**, 돌보기 기록, love, love_at(랭킹용 예약), sick_at/cure_at, pet_*, seen jsonb(도감 예약)), `nyang_pots`(4단계), `nyang_album`(5단계). 모두 RLS + revoke, 직접 쓰기 없음.
 - 내부: `_nyang_const` · `_nyang_table` · `_nyang_ids`(colors · spots · toys · free_toys · churus · present_*) · `_nyang_personalities` · `_nyang_foods` · `_nyang_behaviors` · `_nyang_item` · `_nyang_add_item` · `_nyang_has_toy` · `_nyang_roll_present` · `_nyang_now`(서버 시각, 이것만 씀) · `_nyang_day` · `_nyang_mix` · `_nyang_lin/_half_at/_zero_at` · `_nyang_levels` · `_nyang_settle` · `_nyang_level` · `_nyang_spot_kind` · `_nyang_me`(프로필 만들고 잠금) · `_nyang_cat`(잠그고 settle) · `_nyang_save` · `_nyang_pay` · `_nyang_care` · `_nyang_json`.
 - 화면용(authenticated): `nyang_state` · `nyang_adopt` · `nyang_feed` · `nyang_water` · `nyang_clean` · `nyang_pet` · `nyang_cure` · `nyang_play_start` · `nyang_play` · `nyang_brush` · `nyang_churu` · `nyang_gift` · `nyang_seen` · 4단계 `nyang_plant` · `nyang_water_pot` · `nyang_harvest` · `nyang_expand_pots` · `nyang_buy` · `nyang_sell` · `nyang_exchange` · `nyang_treat`. `game_open:nyang` = false.
@@ -109,7 +113,7 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 
 ## 검사
 
-- `npm test`: `rules.test.ts`(시간 계산 · 친밀도 · 쓰다듬기 · 돌보기 · 감기 · 입양) · `sql.test.ts`(SQL 값 · 표 · 식 · 권한이 데이터와 같은지 — 새 마이그레이션이 함수를 다시 정의하면 `FILES` 에 더한다) · `recolor.test.ts`.
+- `npm test`: `rules.test.ts`(시간 계산 · 친밀도 · 쓰다듬기 · 돌보기 · 감기 · 입양) · `sql.test.ts`(147 뒤: 남은 SQL — 구경 · 칭찬 값 · 돈 · 권한 · 랭킹 뷰, 새 마이그레이션이 함수를 다시 정의하면 `FILES` 에 더한다) · `balance.test.ts`(수치끼리 맞는지) · `recolor.test.ts`.
 - PGlite (저장소 밖에 설치): `npx vite-node scripts/pg-expect.ts > <pg>/nyang-expect.json && node scripts/pg-check.mjs <pg>` — 001~123 적용 후 권한 · `game_open` · **1600단계를 기기 규칙과 대조 + 마지막 `rank` 단계(집사 랭킹 줄 = 기기 규칙의 친밀도 합 · 고양이 수 · 돌본 날 · 친밀도가 마지막으로 오른 시각, 로그인 안 해도 읽기, 관리자 빠짐)(확인 3335개 모두 통과 — 5단계 꾸미기 무작위 배치 160번 · 꽃병 · 셋째/넷째 입양 · 사진 90번 · 지우기 · 약 간식으로 나은 뒤 다시 감기 · anon 실행 권한 없음 포함, 2026-11-27)**. 엽전 · 시아코인 잔액은 `setcoins` · `setsia` 단계로 SQL 에서 맞추고, 끝에 `sia_coin_spends`('nyang') 수 = `buy_seq` 를 본다. 보관함은 `setitem` 단계로 SQL 에서 맞춘다. `_nyang_now()` 를 설정 값 `nyang.now` 로 바꿔 시각을 맞춘다. 새 RPC 는 `pg-expect.ts` 의 순서와 `pg-check.mjs` 의 `CALL` 에 더한다.
 - `npm run pace`: 성격 5종 × 하루 1 · 2 · 3번 × 츄르 0 · 2개(1번은 0 · 1개). 들를 때마다 밥 · 물 · 똥 · 놀이 한 판(낚싯대 10마리) · 쓰다듬기 3번, 하루 한 번 빗질. 들르는 시각은 정해진 무작위로 흔든다(하루 1번은 8~23시 아무 때, 2 · 3번은 ±1.5시간). 감기는 무작위 3가지의 합.
   4단계부터 정원도 돌린다: 들를 때마다 수확 → 모두 팔기 → '하루 들르는 횟수 안에 다 자랄 수 있는 것' 중 이익이 큰 씨앗을 사서 심기 → 물, 엽전이 '다음 칸 값 + 씨앗 값'보다 많으면 화분을 늘린다.
@@ -150,14 +154,14 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - **감기**: 약 간식 · 츄르로 나은 뒤에도 상태가 바닥이면 바로 다시 걸리던 것 → `nyang_cats.well_at`(rules `wellAt`, 마지막으로 나은 때)을 두고 '바닥인 채 sick_sec' 를 `max(바닥 시각, well_at)` 부터 센다 (나눠 불러도 같다).
 - **하루 상한**: 날짜 비교를 `<`(빗질은 `>=`)로 — 서버 시각이 거꾸로 가도 하루 첫 돌보기 엽전 · 시아코인 · 쓰다듬기 · 놀이 · 빗질 · 츄르 · 풀 상한이 풀리지 않는다.
 - **선물**: 가구도 아직 없는 것에서만(다 있으면 엽전). 줍는 사이 같은 장난감 · 가구가 생겼으면(다른 고양이의 선물 · 상점) 엽전 `present_coin_min + 단계×2` 로 바꿔 준다.
-- **권한**: 화면용 RPC 25개 모두 `revoke all … from public, anon` (`sql.test.ts` · `pg-check.mjs` 가 확인).
+- **권한**: 화면용 RPC 25개 모두 `revoke all … from public, anon` (당시 `sql.test.ts` · `pg-check.mjs` 가 확인 — 147 에서 옛 RPC 는 지웠다).
 - **화면**: 늦게 온 상태는 버린다(state 의 서버 시각 `now` 가 더 작으면 · 60초 refresh 는 그사이 다른 답이 왔으면). 탭이 3시간 넘게 숨겨졌다 돌아오면 `state(true)` + 마중 · 요약. 밤 배경음 전환은 `paint` 가 시간대마다 `bgm()`(마지막으로 튼 곡과 비교). 봉투는 첫 손가락만, 약 간식 · 꽃병 · 화분 늘리기 · 물 주기 연타 막기, 똥 퍼내기 통신 실패면 덩어리를 되돌림, 옛 배율 고양이 그림 objectURL 해제, 방을 닫으면 베란다 rAF · 방문 타이머 · 마중 타이머 정리, `overscroll-behavior:none` · `-webkit-touch-callout:none`.
 - **남긴 것**: 랭킹 `love_at` 은 '친밀도가 마지막으로 오른 때'라 동점 기준 '먼저 달성한 순'과 엄밀히는 다르다 — 친밀도 합이 같은 사람이 사실상 없어 그대로 둔다. 4마리 + 가구가 많으면 밥 자리 앞(캣타워 등)에 놓인 가구가 그릇을 가릴 수 있다(배치는 집사 선택).
 
 ## 다락방 (두 번째 방, 2026-11-30 · `134_nyang_attic.sql`)
 
-- **열림**: 첫 고양이(1번 자리)의 저장된 친밀도가 `CONST.attic_need`(7) 단계 이상 — rules `atticOpen` = SQL `_nyang_attic_open`. 상태 JSON 에 `atticOpen`(맨 위) · `profile.attic`. 잠겨 있으면 무대 단추 🪜 에 🔒, 누르면 "첫 고양이 친밀도 7단계에 열려요".
-- **배치**: `nyang_profiles.attic = { items }` (벽지 · 바닥 · 창문 없음) — `nyang_place_attic(p_layout)` ('locked' → 'bad layout' · 'not owned', 가구 확인은 거실과 같은 `_nyang_place_items` = rules `checkItems`). 같은 가구는 한 방에만: 다락방에 놓으면 거실 `layout.items` 에서, 거실(`nyang_place`)에 놓으면 다락방에서 빠진다(`_nyang_drop_items`). 거실을 한 번도 저장하지 않았으면(기본 배치) 화면의 `layoutItems` 가 다락방에 놓인 것을 뺀다.
+- **열림**: 첫 고양이(1번 자리)의 저장된 친밀도가 `CONST.attic_need`(7) 단계 이상 — rules `atticOpen` (147 부터 이것뿐: SQL `_nyang_attic_open` 과 상태 JSON 의 `atticOpen` 은 지웠다). 상태 JSON 에는 `profile.attic`. 잠겨 있으면 무대 단추 🪜 에 🔒, 누르면 "첫 고양이 친밀도 7단계에 열려요".
+- **배치**: `nyang_profiles.attic = { items }` (벽지 · 바닥 · 창문 없음) — 동작 `place_attic` ('locked' → 'bad layout' · 'not owned', 가구 확인은 거실과 같은 rules `checkItems`). 같은 가구는 한 방에만: 다락방에 놓으면 거실 `layout.items` 에서, 거실(`place`)에 놓으면 다락방에서 빠진다. (134 의 SQL `nyang_place_attic` · `_nyang_place_items` · `_nyang_drop_items` 는 147 에서 지웠다.) 거실을 한 번도 저장하지 않았으면(기본 배치) 화면의 `layoutItems` 가 다락방에 놓인 것을 뺀다.
 - **막힌 칸** `ATTIC_BLOCKED` = 벽 `w3_0 · w4_0 · w5_0 · w6_0` (가운데 창 · 오른쪽 지붕창 — 방 화면 가로세로 비 1.5~2.1 에서 두 창이 늘 이 칸 안). 바닥 칸은 모두 빈다(그릇 · 화장실 없음, 사다리 그림 없음 — 방 옮기기는 무대 단추).
 - **가구 12개** (`ATTIC_FURNITURE`, 상점 '가구' 탭은 다락방이 열린 뒤에만 보이고 서버 `nyang_buy` 도 'locked'): 해먹 침대 2×1 bed 300 · 캣휠 2×1 **wheel**(새: 휠 안으로 폴짝 → 걷기 칸을 돌려 제자리 달리기, 휠이 흔들림) 500 · 2인 소파 2×1 bed 350 · 열린 트렁크 2×1 box(상자처럼 쏙 — `boxFurn`) 200 · 어항 받침대 1×1 **watch**(새: 옆에 앉아 구경하다 앞발로 톡) 250 · 흔들의자 1×1 bed 250 · 벽 캣워크 계단 벽 2×1 shelf 300 · 별 꼬마전구 벽 2×1 shelf 150(밤에 빛남) · 책 더미 스탠드 1×1 lamp 120(밤에 빛남) · 계단 화분대 1×1 shelf 150(꽃병처럼 냄새 맡기) · 니트 러그 2×1 rug 100 · 담요 둥지 1×1 bed 150. 잘 때 자리는 `behavior.ts` 의 `BED`(그림 속 눕는 면 `surf` · 가로 `cx`, 해먹 · 소파 · 흔들의자는 `raised` — 가구 바로 뒤 바닥에 발을 두고 눕는 면 높이만큼 올린다, 걸으면 내려온다). 도감에 `wheel`(캣휠 달리기) · `fish`(어항 구경) 2개를 더해 30개.
 - **화면**: 다락방 코드는 `src/ui/attic.ts` (단추 · 방 옮기기 · 벽 층 자리 · 안내 글 · 가구 그림 `ATTIC_ART`), `room.ts` 에는 연결만. 고양이들은 집사를 따라 지금 보는 방에(같은 상태) — 옮기면 연출을 놓아주고 방 앞쪽에 모인다. 다락방에서는 밥그릇 · 물그릇 · 화장실 · 문 · 거실 창 · 트리를 CSS 로 숨기고, 돌봐야 하면 고양이는 그 자리에서 조르고(`think`) 안내 글은 "🛋️ 거실로 내려가 돌봐 줘요", 사료 봉투를 누르면 거실로 내려간다. 마중은 거실에서만. 꾸미기는 `openDeco({ where })` — 다락방이면 가구 탭만, 다른 방에 놓인 가구에 '거실' / '다락방' 표가 붙고 끌어 오면 옮겨진다.
@@ -239,5 +243,6 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - 137 전 탭용으로 남겨 둔 예전 RPC 26개(`nyang_state` · `nyang_feed` … `nyang_place_attic`)와 규칙 SQL(수치 · 표 함수 13개, 계산 도우미 23개: `_nyang_me` · `_nyang_settle` · `_nyang_care` · `_nyang_roll_present` · `_nyang_place_items` …)을 지웠다. 규칙 · 수치는 `_shared/nyang/` 한 벌뿐 — 값을 바꿔도 마이그레이션이 필요 없다.
 - 다시 정의: `_nyang_json`(`atticOpen` 뺌 — 화면 · 함수는 읽지 않고 규칙 `atticOpen` 으로 계산) · `_nyang_room_items`(구경의 기본 배치, 가진 가구 확인을 `_nyang_owns_furniture` 없이 풀어 씀 = rules `ownsFurniture`).
 - 남은 SQL: 표 5개 · `nyang_load` · `nyang_commit` · `_nyang_json` · `_nyang_pay` · `_nyang_now` · `_nyang_day` · 구경 · 칭찬(135) · 랭킹 뷰.
-- 지운 도구: `scripts/pg-check.mjs`(예전 RPC 대조) · `scripts/sqlrows.ts`(`npm run sqlrows`) · `balance.ts` 의 `SQL_IDS`. `tests/sql.test.ts` 는 남은 SQL(147 이 KEEP 밖의 함수를 같은 인자로 모두 지우는지, 남은 함수가 지운 함수를 안 부르는지, 구경 값 · 돈 · 권한 · 랭킹 뷰)만 본다.
-- PGlite `pg-action-check.ts`: 147 까지 적용, **1816단계 · 확인 3610개 모두 통과** (147 뒤 남은 nyang 함수 목록 · 예전 RPC 없음 · 상태 JSON 에 atticOpen 없음도 확인).
+- 구경 · 칭찬은 아직 SQL 이라 값 몇 개가 SQL 에도 있다: `DEFAULT_ITEMS` · `BASE_FURNITURE` · 상자 소유(`_nyang_room_items`, 147) · `BASE_STYLE`(`_nyang_visit_json`) · `PRAISE_PER_DAY` · `PRAISE_LIST_MAX`(135). 바꾸면 새 마이그레이션.
+- 지운 도구: `scripts/pg-check.mjs`(예전 RPC 대조 — 그 안의 권한 · RLS 확인은 `pg-action-check.ts` 로 옮김) · `scripts/sqlrows.ts`(`npm run sqlrows`) · `balance.ts` 의 `SQL_IDS`. `tests/sql.test.ts` 는 남은 SQL(147 이 KEEP 밖의 함수를 같은 인자로 모두 지우는지, 남은 함수가 지운 함수를 안 부르는지 — `public.` 없이 부른 것도, 구경 값 · 돈 · 권한 · 랭킹 뷰)만 보고, 수치끼리 맞는지(화분 값 수 · 막힌 칸 · 다락방 가구 · 츄르 값 · 기본 사료 · attic_need)는 `tests/balance.test.ts`.
+- PGlite `pg-action-check.ts`: 147 까지 적용, **1816단계 · 확인 3631개 모두 통과** (147 뒤 남은 nyang 함수 목록 · 예전 RPC 없음 · 상태 JSON 에 atticOpen 없음 · anon 권한 · 표 직접 읽기/쓰기 거절 · 내부 함수 거절 · 칭찬 표 내 줄만 · 랭킹 로그인 없이 읽기 · game_open 도 확인).

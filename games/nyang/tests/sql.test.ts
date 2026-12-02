@@ -44,9 +44,15 @@ describe('147: 예전 RPC · 규칙 SQL 을 지웠다', () => {
   it('남은 함수 · 랭킹 뷰가 지운 함수를 부르지 않는다', () => {
     const gone = [...m147.matchAll(/^drop function if exists public\.(\w+)\(/gm)].map((m) => m[1]);
     expect(gone.length).toBeGreaterThan(50);
-    for (const f of KEEP) for (const g of gone) expect(body(f), `${f} → ${g}`).not.toContain(`public.${g}(`);
-    const t132 = read('132_admin_in_ranking.sql');
-    for (const g of gone) expect(t132, g).not.toContain(`public.${g}(`);
+    // public. 를 붙이지 않고 부른 것(search_path = public)도 — 이름 앞뒤가 글자 · 숫자 · _ 가 아닐 때
+    //   SQL 주석(-- …)은 빼고 본다
+    const call = (g: string) => new RegExp(`(?<!\\w)${g}(?!\\w)`);
+    const code = (s: string) => s.replace(/--[^\n]*/g, '');
+    expect('select _nyang_ids(1)').toMatch(call('_nyang_ids'));
+    expect('select x_nyang_ids(1)').not.toMatch(call('_nyang_ids'));
+    for (const f of KEEP) for (const g of gone) expect(code(body(f)), `${f} → ${g}`).not.toMatch(call(g));
+    const t132 = code(read('132_admin_in_ranking.sql'));
+    for (const g of gone) expect(t132, g).not.toMatch(call(g));
   });
 
   it('상태 JSON: atticOpen 은 빼고 (규칙이 계산) 다락방 배치는 그대로', () => {
