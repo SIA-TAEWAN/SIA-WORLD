@@ -1,0 +1,185 @@
+/**
+ * 시아산책 수치 · 형식. 화면(games/walk)과 서버(walk-finish)가 같이 쓴다 (Deno 규칙: 상대 경로 + .ts, npm 없음).
+ *
+ * ── 판 시뮬레이션 ──
+ * 1초 60틱 고정. 모든 상태 값은 정수 (위치 · 속도는 1/256 px = SUB 단위, 시간은 틱). + − × ÷ 와 Math.floor/abs/min/max/sqrt 만 쓰므로
+ * 아이폰(JavaScriptCore)과 서버(V8)에서 같은 입력이 비트 단위로 같은 결과를 낸다. 난수는 끝없는 모드의 조각 순서에만 (rng.ts, 씨앗).
+ * 좌표: x 오른쪽 +, y 아래 + (화면과 같음). 땅 윗면 y = GROUND_Y. 기준 화면 960×540, 화면은 VIEW_W 만큼만 보여 준다 (넓은 폰도 더 멀리 못 봄).
+ *
+ * ── 판 데이터 (levels/stages.ts) ──
+ * StageDef = { n, region, stage, limit(초), chunks: ChunkSpec[], items: ItemSpec[] }
+ *   chunks = 조각 목록. 조각 하나 = [종류, ...정수 인자] (world.ts buildChunk 가 땅 · 장애물로 펼친다). 같은 조각을 끝없는 모드도 쓴다.
+ *     ['run', 길이]                                          평지
+ *     ['flag']                                               중간 깃발 (앞뒤 평지 포함)
+ *     ['pond', 앞평지, 폭]                                   웅덩이 · 연못 (폭이 넓으면 연못)
+ *     ['fence', 앞평지, 높이, 두께]                          울타리(낮음) · 돌담(높음)
+ *     ['wallpond', 앞평지, 높이, 사이, 폭]                   돌담 바로 뒤 웅덩이 (높게 짧게)
+ *     ['stones', 앞평지, 개수, 돌폭, 물폭]                   돌다리 (연속 점프)
+ *     ['drum', 앞평지, 연못폭]                               북(트램펄린) + 그 뒤 넓은 연못
+ *     ['drumwall', 앞평지, 높이]                             북 + 그냥은 못 넘는 높은 담
+ *     ['vine', 앞평지, 연못폭, 줄길이, 흔들폭, 주기, 위상]    덩굴 그네가 걸린 넓은 연못
+ *     ['logs', 앞평지, 구간, 주기, 위상, 속도]               언덕에서 굴러오는 통나무 (속도 SUB/틱)
+ *     ['movers', 앞평지, 연못폭, 발판폭, 주기, 위상]          연못 위를 좌우로 오가는 발판
+ *     ['lift', 앞평지, 연못폭, 발판폭, 오르내림, 주기, 위상]  연못 가운데 오르내리는 발판
+ *     ['balls', 앞평지, 구간, 주기, 위상, 속도, 튀는높이, 튀는틱] 통통 튀며 다가오는 공
+ *     ['yokai', 앞평지, 구간, 높이, 주기, 위상]              일정 높이로 오가는 꼬마 요괴
+ *     ['yokaipond', 앞평지, 폭, 높이, 주기, 위상]            연못 위를 나는 요괴 (낮게 멀리)
+ *     ['moveryokai', 앞평지, 연못폭, 발판폭, 주기, 위상, 요괴높이, 요괴주기, 요괴위상]  움직이는 발판 + 위를 나는 요괴
+ *   items = [종류, x, y] (px, 가운데 점). 종류 'pouch' 복주머니 · 'gold' 금 복주머니 · 'hourglass' 모래시계 · 'bell' 방울.
+ *   이미 내보낸 판은 고치지 않는다 (tests/levels.test.ts 지문). 판을 바꾸면 WALK_RULES 를 올린다.
+ *
+ * ── 입력 기록 (서버로 보내는 것) ──
+ * 틱마다 입력 비트 (1 = ←, 2 = →, 4 = 점프 누르고 있음). 같은 값이 이어지는 구간을 `${비트 한 글자}${틱 수 36진법}` 으로 쓰고 ',' 로 잇는다.
+ *   예) '2a,6c,2u' = → 10틱, →+점프 12틱, → 30틱.   빈 문자열 = 0틱 (시작하자마자 포기).
+ * 판이 끝난(깸 · 시간 끝 · 끝없는 모드에서 걸림) 뒤의 입력은 넣지 않는다 (서버가 'after end' 로 거절).
+ * 상한: LOG_CAP (구간 수 · 글자 수 · 틱 수).
+ */
+
+/** 같은 입력의 결과가 달라지는 규칙 · 판 변경이면 올린다 (SQL _walk_const 의 rules 와 같이 — tests/sql.test.ts) */
+export const WALK_RULES = 1;
+
+export const TICKS_PER_SEC = 60;
+/** 1 px = 256 SUB */
+export const SUB = 256;
+
+/** 기준 화면 (px) */
+export const VIEW_W = 960;
+export const VIEW_H = 540;
+/** 플레이어가 화면 왼쪽에서 이만큼에 오도록 카메라를 둔다 (화면 그리기용 권장값) */
+export const CAMERA_LEAD = 320;
+/** 땅 윗면 y (px) */
+export const GROUND_Y = 456;
+/** 타일 · 1m (px). 끝없는 모드 거리 = px / M_PX */
+export const TILE = 48;
+export const M_PX = 48;
+
+/** 물리 (SUB / 틱, SUB / 틱²) */
+export const PHYS = {
+  /** 땅에서 → 를 누르는 동안 가속 (0 → 최고 속도 약 0.64초) */
+  accel: 40,
+  /** 최고 달리기 속도 1536 = 6 px/틱 = 360 px/초 */
+  maxSpeed: 1536,
+  /** 아무것도 안 누를 때 땅 마찰 */
+  friction: 96,
+  /** 반대 방향을 누를 때 감속 */
+  turn: 128,
+  gravity: 144,
+  /** 점프 처음 속도 (13 px/틱). 끝까지 누르면 약 157 px 높이 · 최고 속도에서 약 277 px 거리 */
+  jumpVy: 3328,
+  /** 점프 버튼을 일찍 떼면 올라가는 속도를 이만큼으로 줄인다 (짧게 = 낮은 점프 약 57 px) */
+  jumpCut: 1792,
+  maxFall: 4096,
+  /** 북(트램펄린) 튀는 속도 (20 px/틱 → 약 345 px 높이, 최고 속도에서 약 420 px) */
+  drumVy: 5120,
+  /** 덩굴을 놓을 때 위로 더하는 속도 */
+  vineBoost: 512,
+} as const;
+
+/** 발판 끝에서 떨어진 뒤에도 점프를 받아 주는 틱 (0.1초) */
+export const COYOTE_TICKS = 6;
+/** 땅에 닿기 직전에 누른 점프를 기억하는 틱 */
+export const JUMP_BUFFER = 5;
+
+/** 판정 상자 (그림보다 작게, px). 몸: x ± BODY_HW, 발에서 위로 BODY_H. 발: x ± FOOT_HW */
+export const BODY_HW = 12;
+export const BODY_H = 40;
+export const FOOT_HW = 12;
+/** 물에 빠졌다고 보는 깊이 (발이 땅보다 이만큼 아래) */
+export const SINK_DEPTH = 24;
+
+/** 울타리에 걸림: 뒤로 반 칸 밀리고 1.5초 멈칫 */
+export const STUMBLE_PUSH = TILE / 2;
+export const STUMBLE_TICKS = 90;
+/** 빠지거나 맞은 뒤 깃발로 돌아가기까지 (연출) */
+export const DEAD_TICKS = 50;
+/** 깃발에서 다시 달릴 때 · 방울이 막아 준 뒤 무적 틱 */
+export const RESPAWN_SAFE = 60;
+export const BELL_SAFE = 90;
+
+/** 장애물 · 아이템 크기 (px) */
+export const SIZES = {
+  fenceW: 24,
+  fenceLow: 36,
+  fenceHigh: 100,
+  /** 북 위에서 튀어 오른 뒤에야 넘는 담 */
+  fenceTall: 190,
+  drumW: 64,
+  drumH: 20,
+  ballR: 16,
+  logR: 18,
+  yokaiR: 18,
+  /** 위험물 판정은 그림 반지름에서 이만큼 작게 */
+  hazardShrink: 4,
+  itemR: 18,
+  platH: 16,
+  /** 덩굴 끝을 잡는 범위 (손 = 몸 꼭대기 가운데) */
+  grabX: 26,
+  grabY: 30,
+} as const;
+
+/** 점수 (PRD) */
+export const SCORE = {
+  obstacle: 50,
+  /** 북 · 덩굴 성공 */
+  special: 100,
+  pouch: 100,
+  gold: 500,
+  perSec: 20,
+  noMiss: 1000,
+  /** 콤보: 착지 후 이 틱 안에 뛰어서 다음 장애물을 넘으면 콤보 +1 (×1.1씩, 최대 ×2 = 콤보 10) */
+  comboTicks: 60,
+  comboMax: 10,
+} as const;
+
+/** 모래시계 */
+export const HOURGLASS_TICKS = 10 * TICKS_PER_SEC;
+/** 남은 시간 경고 */
+export const WARN_TICKS = 10 * TICKS_PER_SEC;
+
+/** 지역 (1~12) */
+export const REGIONS = 12;
+export const STAGES_PER_REGION = 3;
+export const STAGE_COUNT = REGIONS * STAGES_PER_REGION;
+/** 지역 띠 = 그 지역을 깨면 열리는 캐릭터 (1지역 쥐는 처음부터 · 칭호 '첫걸음') */
+export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'] as const;
+/** 지역 제한시간 (초) */
+export const REGION_LIMIT = [90, 90, 90, 85, 85, 85, 80, 80, 80, 75, 70, 70] as const;
+/** 난이도 묶음 1 = 1~4지역, 2 = 5~8, 3 = 9~12 */
+export const tierOf = (region: number): 1 | 2 | 3 => (region <= 4 ? 1 : region <= 8 ? 2 : 3);
+/** 묶음별 (PRD 난이도 표) */
+export const TIER = {
+  1: { pondRatio: 0.8, minGapTicks: 48, marginSec: 25 },
+  2: { pondRatio: 0.88, minGapTicks: 30, marginSec: 18 },
+  3: { pondRatio: 0.92, minGapTicks: 21, marginSec: 12 },
+} as const;
+
+/** 끝없는 모드: 처음 시간과 조각마다 더해 주는 시간 (조각 길이 ÷ 기준 속도 × 비율, 갈수록 줄어 빨라진다) */
+export const ENDLESS = {
+  startSec: 30,
+  /** 기준 속도 px/틱 (최고 속도의 3/4) */
+  parSpeed: 4.5,
+  /** 조각 시간 비율 (%): 처음 → 마지막 */
+  parFrom: 130,
+  parTo: 100,
+  parSteps: 60,
+  /** 남은 시간은 이만큼까지만 쌓인다 (초) — 앞에서 아낀 시간으로 끝까지 버티지 못하게 */
+  maxSec: 45,
+  /** 출발 평지 */
+  lead: 480,
+} as const;
+
+/** 목숨 (SQL _walk_const 와 같다 — tests/sql.test.ts) */
+export const LIVES = { max: 5, regenSec: 1200 } as const;
+
+/** 기록 상한: 구간 수 · 글자 수 · 틱 수 (끝없는 모드는 60분) */
+export const LOG_CAP = { segments: 40000, chars: 300000, stageTicks: 3 * 60 * TICKS_PER_SEC, endlessTicks: 60 * 60 * TICKS_PER_SEC } as const;
+
+/** 서버 상식 검사: 실제 걸린 시간 ≥ 틱 수 × secPerTick (1/60초의 90%) */
+export const SEC_PER_TICK_MIN = 0.015;
+/** 점수 상한 (서버 상식 검사) */
+export const MAX_STAGE_SCORE = 50000;
+
+/** 입력 비트 */
+export const IN_LEFT = 1;
+export const IN_RIGHT = 2;
+export const IN_JUMP = 4;

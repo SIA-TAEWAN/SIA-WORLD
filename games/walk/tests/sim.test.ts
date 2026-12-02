@@ -1,0 +1,266 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BELL_SAFE, COYOTE_TICKS, DRUM_JUMP, ENDLESS, GROUND_Y, HOURGLASS_TICKS, JUMP, JUMP_DIST, LogWriter, MODE, PHYS, RESULT, SCORE, STAGES, STUMBLE_PUSH,
+  STUMBLE_TICKS, SUB, TICKS_PER_SEC, buildChunks, buildEndless, endlessChunk, cloneState, createRun, decodeLog, encodeLog, extendEndless, pondWidth, step, vineTip,
+  type Run, type WalkEvent,
+} from '../src/rules.ts';
+
+const R = 2;
+const RJ = 6;
+/** 입력 목록대로 돌리고 사건을 모은다 */
+function play(run: Run, bits: readonly number[]): WalkEvent[] {
+  const ev: WalkEvent[] = [];
+  for (const b of bits) step(run, b, ev);
+  return ev;
+}
+const rep = (b: number, n: number) => Array<number>(n).fill(b);
+/** 땅에서 최고 속도가 될 때까지 달린 판 */
+function running(chunks: Parameters<typeof buildChunks>[0], ticks = 60, items: Parameters<typeof buildChunks>[2] = []): Run {
+  const run = createRun(buildChunks(chunks, 120, items));
+  play(run, rep(R, ticks));
+  return run;
+}
+
+describe('물리', () => {
+  it('점프 수치: 최고 속도에서 끝까지 누르면 276px · 143px, 북은 426px · 345px', () => {
+    expect(JUMP).toEqual({ ticks: 46, dist: 276, height: 143 });
+    expect(DRUM_JUMP).toEqual({ ticks: 71, dist: 426, height: 345 });
+    expect(JUMP_DIST).toBe(276);
+  });
+
+  it('달리기: → 를 누르면 가속해서 최고 속도 6px/틱, 놓으면 멈춘다', () => {
+    const run = running([['run', 3000]], 60);
+    expect(run.s.vx).toBe(PHYS.maxSpeed);
+    play(run, rep(0, 20));
+    expect(run.s.vx).toBe(0);
+  });
+
+  it('짧게 누르면 낮은 점프 (약 53px), 길게 누르면 높은 점프 (143px)', () => {
+    const top = (hold: number) => {
+      const run = running([['run', 3000]]);
+      let min = run.s.y;
+      for (let i = 0; i < 80; i++) {
+        step(run, i < hold ? RJ : R, null);
+        min = Math.min(min, run.s.y);
+      }
+      return Math.floor((GROUND_Y * SUB - min) / SUB);
+    };
+    expect(top(1)).toBeGreaterThanOrEqual(50);
+    expect(top(1)).toBeLessThan(60);
+    expect(top(30)).toBe(143);
+    expect(top(8)).toBeGreaterThan(top(1));
+    expect(top(8)).toBeLessThan(top(30));
+  });
+
+  it('공중에서는 방향 입력이 가로 속도를 바꾸지 않는다', () => {
+    const a = running([['run', 3000]]);
+    const b = createRun(a.world);
+    b.s = cloneState(a.s);
+    step(a, RJ, null);
+    step(b, RJ, null);
+    for (let i = 0; i < 30; i++) { step(a, 4 | 1, null); step(b, 4 | 2, null); }
+    expect(a.s.mode).toBe(MODE.air);
+    expect(a.s.vx).toBe(PHYS.maxSpeed);
+    expect(a.s.x).toBe(b.s.x);
+  });
+
+  it('발판 끝에서 0.1초(6틱) 안에는 아직 점프할 수 있다', () => {
+    // 물 바로 앞에서 → 만 누르다 떨어지기 시작한 뒤 k 틱에 점프
+    const tryJump = (k: number) => {
+      const run = createRun(buildChunks([['pond', 400, pondWidth(40)]]));
+      let air = -1;
+      for (let i = 0; i < 300 && !run.s.misses && !run.s.result; i++) {
+        const b = air >= 0 && i >= air + k && i < air + k + 10 ? RJ : R;
+        step(run, b, null);
+        if (air < 0 && run.s.mode === MODE.air) air = i;
+      }
+      return run.s.result === RESULT.clear && run.s.misses === 0;
+    };
+    expect(tryJump(1)).toBe(true);
+    expect(tryJump(COYOTE_TICKS - 1)).toBe(true);
+    expect(tryJump(COYOTE_TICKS + 3)).toBe(false);
+  });
+});
+
+describe('장애물', () => {
+  it('울타리에 걸리면 반 칸(24px) 뒤로 밀리고 1.5초 멈칫, 점수 없음', () => {
+    const run = running([['fence', 600, 100, 24]], 30);
+    const fx = run.world.fences[0].x;
+    const ev = play(run, rep(R, 200));
+    const st = ev.find(e => e.type === 'stumble')!;
+    expect(st).toBeTruthy();
+    expect(st.type === 'stumble' && st.x).toBe(fx - 12 - STUMBLE_PUSH);
+    expect(run.s.stumbles).toBe(1);
+    // 걸린 뒤 90틱 동안은 제자리
+    const r2 = running([['fence', 600, 100, 24]], 30);
+    let at = -1;
+    for (let i = 0; i < 200; i++) {
+      const e = step(r2, R);
+      if (e.some(x => x.type === 'stumble')) { at = i; break; }
+    }
+    const x0 = r2.s.x;
+    play(r2, rep(R, STUMBLE_TICKS - 1));
+    expect(r2.s.x).toBe(x0);
+    expect(r2.s.mode).toBe(MODE.stumble);
+    step(r2, R);
+    expect(r2.s.mode).toBe(MODE.ground);
+    expect(at).toBeGreaterThan(0);
+  });
+
+  it('웅덩이에 빠지면 깃발로 돌아가고(시간은 계속) 노미스 보너스가 없다', () => {
+    const run = running([['flag'], ['pond', 300, 400], ['run', 300]], 10);
+    const ev = play(run, rep(R, 400));
+    expect(ev.some(e => e.type === 'flag')).toBe(true);
+    expect(ev.some(e => e.type === 'splash')).toBe(true);
+    expect(ev.some(e => e.type === 'respawn' && e.x === run.world.flags[0])).toBe(true);
+    expect(run.s.misses).toBeGreaterThan(0);
+    expect(run.s.timer).toBe(run.world.limit - run.s.t);
+  });
+
+  it('북을 밟으면 크게 튀어 넓은 연못을 건넌다 (+100 · +50)', () => {
+    const run = running([['drum', 400, pondWidth(110)], ['run', 600]], 10);
+    const ev = play(run, rep(R, 300));
+    expect(ev.filter(e => e.type === 'trampoline')).toHaveLength(1);
+    expect(run.s.misses).toBe(0);
+    const t = ev.find(e => e.type === 'trampoline');
+    expect(t?.type === 'trampoline' && t.points).toBe(SCORE.special);
+    expect(ev.some(e => e.type === 'obstacle' && e.kind === 'drum')).toBe(true);
+  });
+
+  it('덩굴: 잡으면 끝을 따라가고, 점프로 놓으면 끝의 속도로 날아간다', () => {
+    const run = createRun(buildChunks([['vine', 300, 448, 200, 150, 180, 0], ['run', 600]]));
+    let grabbed = false;
+    for (let jt = 0; jt < 200 && !grabbed; jt++) {
+      const r = createRun(run.world);
+      for (let i = 0; i < 300 && !r.s.misses; i++) {
+        step(r, i >= jt && i < jt + 26 ? RJ : R, null);
+        if (r.s.mode === MODE.vine) {
+          grabbed = true;
+          const tip = vineTip(r.world.vines[0], r.s.t);
+          expect(r.s.x).toBe(tip.x * SUB);
+          step(r, 0, null);
+          const ev = play(r, [4]);
+          expect(ev.some(e => e.type === 'vine-release')).toBe(true);
+          expect(r.s.mode).toBe(MODE.air);
+          break;
+        }
+      }
+    }
+    expect(grabbed).toBe(true);
+  });
+
+  it('위험물에 맞으면 깃발로, 방울이 있으면 한 번 막아 준다 (무적 1.5초)', () => {
+    const chunks: Parameters<typeof buildChunks>[0] = [['yokai', 300, 400, 28, 200, 0]];
+    const hit = running(chunks, 0);
+    const ev = play(hit, rep(R, 300));
+    expect(ev.some(e => e.type === 'hit')).toBe(true);
+    const saved = running(chunks, 0, [['bell', 200, GROUND_Y - 20]]);
+    const ev2 = play(saved, rep(R, 300));
+    expect(ev2.some(e => e.type === 'pickup' && e.kind === 'bell')).toBe(true);
+    const save = ev2.findIndex(e => e.type === 'bell-save');
+    expect(save).toBeGreaterThanOrEqual(0);
+    expect(saved.s.saves).toBe(1);
+    expect(BELL_SAFE).toBe(90);
+  });
+
+  it('모래시계는 10초, 복주머니 +100 · 금 복주머니 +500', () => {
+    const items: Parameters<typeof buildChunks>[2] = [['hourglass', 300, GROUND_Y - 20], ['pouch', 400, GROUND_Y - 20], ['gold', 500, GROUND_Y - 20]];
+    const run = running([['run', 2000]], 0, items);
+    const ev = play(run, rep(R, 100));
+    expect(ev.filter(e => e.type === 'pickup').map(e => e.type === 'pickup' && [e.kind, e.points])).toEqual([['hourglass', 0], ['pouch', 100], ['gold', 500]]);
+    expect(run.s.timer).toBe(run.world.limit + HOURGLASS_TICKS - 100);
+    expect(run.s.score).toBe(600);
+  });
+
+  it('콤보: 착지 후 1초 안에 다음 장애물을 넘으면 ×1.1, ×1.2 …', () => {
+    // 울타리 d px 앞에서 h 틱 누르는 점프로 세 개를 연달아 넘는다
+    const tryCombo = (d: number, h: number) => {
+      const run = running([['fence', 300, 36, 24], ['fence', 150, 36, 24], ['fence', 150, 36, 24]], 0);
+      const ev: WalkEvent[] = [];
+      let hold = 0;
+      for (let i = 0; i < 400 && !run.s.result; i++) {
+        const fx = run.world.fences.find(f => f.x * SUB > run.s.x);
+        if (run.s.mode === MODE.ground && fx && fx.x * SUB - run.s.x < d * SUB && !hold) hold = h;
+        step(run, hold > 0 ? RJ : R, ev);
+        if (hold > 0) hold--;
+      }
+      return run.s.stumbles ? null : ev.filter(e => e.type === 'obstacle').map(e => e.type === 'obstacle' && e.points);
+    };
+    expect(tryCombo(100, 4)).toEqual([50, 55, 60]);
+  });
+});
+
+describe('판 끝', () => {
+  it('결승: 남은 초 × 20 + 노미스 1000, 별 (금 복주머니 없으면 ★★)', () => {
+    const run = running([['run', 300]], 0);
+    const ev = play(run, rep(R, 400));
+    const c = ev.find(e => e.type === 'clear');
+    expect(run.s.result).toBe(RESULT.clear);
+    expect(c?.type === 'clear' && [c.noMissBonus, c.stars]).toEqual([1000, 2]);
+    expect(run.s.timeBonus).toBe(Math.floor(run.s.timer / TICKS_PER_SEC) * 20);
+    // 끝난 뒤에는 아무 일도 없다
+    const t = run.s.t;
+    step(run, R);
+    expect(run.s.t).toBe(t);
+  });
+
+  it('시간이 다 되면 실패', () => {
+    const run = createRun(buildChunks([['run', 3000]], 2));
+    const ev = play(run, rep(0, 2 * 60));
+    expect(ev.some(e => e.type === 'fail' && e.why === 'time')).toBe(true);
+    expect(run.s.result).toBe(RESULT.fail);
+  });
+
+  it('같은 입력이면 같은 결과, 상태는 JSON 으로 저장했다 이어 돌려도 같다', () => {
+    const def = STAGES[14];
+    const bits = Array.from({ length: 1500 }, (_, i) => (i % 37 < 9 ? RJ : i % 53 === 0 ? 0 : R));
+    const a = createRun(def);
+    play(a, bits);
+    const b = createRun(def);
+    play(b, bits.slice(0, 700));
+    b.s = JSON.parse(JSON.stringify(b.s));
+    play(b, bits.slice(700));
+    expect(b.s).toEqual(a.s);
+    for (const v of Object.values(a.s)) if (typeof v === 'number') expect(Number.isInteger(v)).toBe(true);
+  });
+});
+
+describe('입력 기록', () => {
+  it('묶고 풀면 그대로 (LogWriter = encodeLog)', () => {
+    const bits = [2, 2, 2, 6, 6, 0, 1, 1, 1, 1, 7, ...rep(2, 100)];
+    const w = new LogWriter();
+    for (const b of bits) w.push(b);
+    expect(w.toString()).toBe(encodeLog(bits));
+    expect(w.ticks).toBe(bits.length);
+    expect(encodeLog(bits)).toBe('23,62,01,14,71,22s');
+    const back = decodeLog(encodeLog(bits), 1000).flatMap(([b, n]) => rep(b, n));
+    expect(back).toEqual(bits);
+    expect(decodeLog('', 10)).toEqual([]);
+  });
+});
+
+describe('끝없는 모드', () => {
+  it('같은 씨앗이면 같은 세계 (늘린 때와 상관없이), 다른 씨앗이면 다르다', () => {
+    const a = buildEndless(7);
+    extendEndless(a, 20000);
+    const b = buildEndless(7);
+    extendEndless(b, 8000);
+    extendEndless(b, 20000);
+    expect(b.ground.slice(0, 20)).toEqual(a.ground.slice(0, 20));
+    expect(b.gates.slice(0, 10)).toEqual(a.gates.slice(0, 10));
+    const c = buildEndless(8);
+    extendEndless(c, 20000);
+    expect(JSON.stringify(c.gates.slice(0, 10))).not.toBe(JSON.stringify(a.gates.slice(0, 10)));
+  });
+
+  it('한 번 빠지면 바로 끝, 점수 = 간 거리 (m), 남은 시간은 45초까지만 쌓임', () => {
+    let seed = 1;
+    while (endlessChunk(seed, 0).spec[0] !== 'pond') seed++;
+    const run = createRun({ endless: true, seed });
+    const ev = play(run, rep(R, 2000));
+    expect(run.s.result).toBe(RESULT.fail);
+    expect(ev.filter(e => e.type === 'splash' || e.type === 'hit')).toHaveLength(1);
+    expect(run.s.score).toBe(Math.floor((run.s.maxX - run.world.startX) / 48));
+    expect(run.s.timer).toBeLessThanOrEqual(ENDLESS.maxSec * 60);
+  });
+});

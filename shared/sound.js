@@ -156,10 +156,19 @@ export const SOUNDS = {
   trafficThud: [0.6, 0.05, 90, 0, 0.03, 0.14, 1, 1.8, -3, 0, 0, 0, 0, 1.4],
   trafficHeart: [0.45, 0, 880, 0, 0.03, 0.16, 1, 1.5, -20, 0, -220, 0.05],
   trafficFail: [0.55, 0, 392, 0.02, 0.16, 0.5, 1, 1.2, -2, 0, -98, 0.12],
+  // 시아산책: 북(트램펄린) 둥 · 덩굴 잡기 · 복주머니 · 울타리에 걸림 · 풍덩 · 깃발 · 시간 경고 · 방울 (점프 · 착지는 레이스 jump · land, 도착은 goal)
+  walkDrum: [0.7, 0, 110, 0.005, 0.06, 0.3, 0, 1.4, 6, 0, 0, 0, 0, 0.2],
+  walkVine: [0.4, 0.05, 520, 0, 0.03, 0.1, 4, 1.6, -9, 0, 0, 0, 0, 0.9],
+  walkPouch: [0.5, 0, 1320, 0, 0.03, 0.14, 1, 1.5, 0, 0, 660, 0.04],
+  walkStumble: [0.6, 0.05, 200, 0, 0.04, 0.2, 2, 1.6, -2, 0, 0, 0, 0, 0.8],
+  walkSplash: [0.6, 0.3, 300, 0.01, 0.1, 0.35, 4, 1, -1.5, 0, 0, 0, 0, 2.5],
+  walkFlag: [0.55, 0, 659, 0.01, 0.08, 0.2, 1, 1.4, 0, 0, 330, 0.05],
+  walkWarn: [0.6, 0, 880, 0.01, 0.08, 0.12, 1, 1.2, 0, 0, -220, 0.08, 1],
+  walkBell: [0.45, 0, 1760, 0, 0.05, 0.35, 0, 1.2, 0, 0, 0, 0, 0, 0, 12],
 };
 
 /** 이름별 최소 간격(ms): 칩 여러 개 → 짧은 간격으로 한 번씩 */
-const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80 };
+const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, walkPouch: 50, walkVine: 80, walkFlag: 120 };
 const DEFAULT_GAP = 90;
 const MAX_VOICES = 6;
 
