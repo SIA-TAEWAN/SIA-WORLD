@@ -682,7 +682,7 @@ export function startApp(opts: AppOpts) {
 
   // 테스트 모드: 자동 점검 스크립트가 판 상태를 읽을 수 있게 (로그인 판에는 없음)
   if (opts.local) (window as unknown as Record<string, unknown>).__war = {
-    game: () => game, map: () => mapView, duel: () => pvp.game(),
+    game: () => game, map: () => mapView, duel: () => pvp.game(), battle: () => battle,
     reach: (id: number) => { const a = game?.g.s.armies.find(x => x.id === id); return a && game ? reachable(game.g.s, a).map(x => x[0]) : []; },
   };
   renderTitle();

@@ -12,6 +12,11 @@ export interface RegionLook {
   /** 배경 위 흐림 세기 (1 = 보통, 복잡한 그림은 더 — 장애물이 잘 보이게) · 세계 위에 얹을 밤 그늘 (0~1, 배경 그림이 이미 밤이라 옅게) */
   haze: number;
   night: number;
+  /**
+   * 배경 그림에서 지울 곳 (그림 px): 놀이의 물건과 헷갈리는 큰 그림(축제 광장의 큰 북 ↔ 튕기는 빨간 북)을 옆 그림(from 부터 w/2 폭)과
+   * 그 좌우 뒤집기로 덮는다. 가장자리는 흐리게 섞는다. 그리기만.
+   */
+  cover?: { x: number; w: number; y0: number; y1: number; from: number };
   ground: GroundStyle;
   grass: string;
   grassDark: string;
@@ -38,7 +43,7 @@ export const LOOKS: RegionLook[] = [
   { name: '산속 사원', zodiac: 'monkey', bg: 9, horizon: 0.828, haze: 1, night: 0, ground: 'stone', ...G, grass: '#E2D3B5', grassDark: '#C9B48E', dirt: '#9A8C7E', dirtDark: '#7E7266', fence: 'stone', yokai: 'club', band: '#F7C1A8' },
   { name: '장터 지붕', zodiac: 'rooster', bg: 10, horizon: 0.85, haze: 1.9, night: 0, ground: 'roof', ...G, grass: '#6A7A96', grassDark: '#4E5C78', dirt: '#E8DCC8', dirtDark: '#C9B9A0', fence: 'wood', yokai: 'bomber', band: '#F9A873' },
   { name: '밤의 공원', zodiac: 'dog', bg: 11, horizon: 0.845, haze: 1, night: 0.12, ground: 'grass', ...G, grass: '#6FA88A', grassDark: '#4E8068', dirt: '#8C6A50', dirtDark: '#6C503C', fence: 'wood', yokai: 'shade', band: '#3D5A9A' },
-  { name: '축제 광장', zodiac: 'pig', bg: 12, horizon: 0.803, haze: 1.3, night: 0, ground: 'plaza', ...G, grass: '#E2B07A', grassDark: '#C98F58', dirt: '#D9A05B', dirtDark: '#B07A4A', fence: 'stone', yokai: 'imp', band: '#FF8FA8' },
+  { name: '축제 광장', zodiac: 'pig', bg: 12, horizon: 0.803, haze: 1.3, night: 0, cover: { x: 1335, w: 200, y0: 500, y1: 771, from: 1245 }, ground: 'plaza', ...G, grass: '#E2B07A', grassDark: '#C98F58', dirt: '#D9A05B', dirtDark: '#B07A4A', fence: 'stone', yokai: 'imp', band: '#FF8FA8' },
 ];
 
 export const lookOf = (region: number): RegionLook => LOOKS[Math.max(0, Math.min(11, region - 1))];
