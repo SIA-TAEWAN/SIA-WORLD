@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { artUrl, heroFullUrl } from '../assets';
+import { artUrl, heroFullUrl, heroSideUrl } from '../assets';
 import type { Shape } from '../data/acts';
 import { MAP_W, PLAYER_R, TILE } from '../data/balance';
 import { itemDef } from '../data/items';
@@ -9,7 +9,7 @@ import type { Drop } from '../game/drops';
 import { eunNeun, iGa } from '../game/progress';
 import { STEP, sightOf, step, type Enemy, type Input, type RunState, type SimEvent, type Warn } from '../game/sim';
 import { COLOR, css } from '../theme';
-import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
+import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
 
 /** 기준 화면 크기 (세로 9:16). 더 긴 화면(아이폰 19.5:9 등)은 위아래로 더 보여 준다 — 띠를 남기지 않게 */
 export const W = 720;
@@ -96,6 +96,9 @@ export class GameScene extends Phaser.Scene {
   private faceLeft = false;
   /** 대원 시트(앞 · 옆 · 뒤)를 받았는지. 못 받았으면 공용 전신 그림 한 장을 쓴다 */
   private heroSheet = false;
+  /** 공용 옆모습 동작 시트의 텍스처 키 (못 받았으면 null — 옆 줄도 hero-<id> 로 그린다) */
+  private sideKey: string | null = null;
+  private sideScale = 1;
   private exitMark!: Phaser.GameObjects.Text;
   /** 출구 그림 (잠김 · 열림 두 칸). 없으면 동그라미 + 글자 그림 */
   private exitImg: Phaser.GameObjects.Image | null = null;
@@ -169,6 +172,8 @@ export class GameScene extends Phaser.Scene {
     if (hasArt(`hero-${id}`)) {
       this.load.spritesheet('hero', artUrl(`hero-${id}`), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
       backup.set('hero', ['hero', heroFullUrl(id)]);
+      // 옆으로 서기 · 달리기 · 공격 · 맞기는 공용 옆모습 시트 (못 읽으면 hero-<id> 의 옆 줄 그대로)
+      this.load.spritesheet(`side-${id}`, heroSideUrl(id), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
     } else this.load.image('hero', heroFullUrl(id));
     const region = this.run.map.region;
     for (const [set, pattern] of [[wallTiles(region), wallArt(region)], [slowTiles(region), slowArt(region)]] as const) if (set && pattern) backup.set(set, [pattern, artUrl(pattern)]);
@@ -204,6 +209,9 @@ export class GameScene extends Phaser.Scene {
       ? this.add.image(s.chestX, s.chestY, 'chest').setDisplaySize(64, 64).setDepth(3)
       : this.add.text(s.chestX, s.chestY, '🎁', { fontFamily: FONT, fontSize: '40px' }).setOrigin(0.5).setDepth(3);
     this.heroSheet = this.textures.exists('hero') && this.textures.get('hero').has(String(HERO_COLS * 3 - 1));
+    const side = `side-${s.hero.id}`;
+    this.sideKey = this.heroSheet && this.textures.exists(side) && this.textures.get(side).has(String(SIDE_FRAMES.attack)) ? side : null;
+    this.sideScale = sideScale(s.hero.id);
     this.hero = this.add.image(s.p.x, s.p.y, this.textures.exists('hero') ? 'hero' : 'hero-fallback', this.heroSheet ? 0 : undefined).setOrigin(0.5, 0.86);
     if (this.textures.exists(`ic-u-${s.hero.id}`)) this.uniquePop = this.add.image(0, 0, `ic-u-${s.hero.id}`).setDepth(64).setVisible(false);
     this.heroScale = (this.heroSheet ? 98 : 92) / this.hero.height;
@@ -576,23 +584,36 @@ export class GameScene extends Phaser.Scene {
     else if (p.fx > 0.2) this.faceLeft = false;
     const dead = s.phase === 'dead';
     const rolling = p.rollT > 0;
-    const bob = p.moving && !rolling ? Math.abs(Math.sin(now * 12)) * (this.heroSheet ? 3 : 5) : 0;
+    let bob = p.moving && !rolling ? Math.abs(Math.sin(now * 12)) * (this.heroSheet ? 3 : 5) : 0;
     // 시트가 있으면 바라보는 쪽의 줄(위아래가 뚜렷하면 뒤 · 앞, 아니면 옆 — 왼쪽은 뒤집는다)에서 동작에 맞는 칸을 쓴다
     let rollLift = 0;
+    let scale = this.heroScale;
+    let sideDead = false;
     if (this.heroSheet) {
       const row = Math.abs(p.fy) > Math.abs(p.fx) * 1.3 ? (p.fy > 0 ? HERO_ROWS.front : HERO_ROWS.back) : HERO_ROWS.side;
-      const walk = [HERO_FRAMES.walkA, HERO_FRAMES.stand, HERO_FRAMES.walkB, HERO_FRAMES.stand][Math.floor(now * 9) % 4];
-      const col = dead ? HERO_FRAMES.stand : rolling ? HERO_FRAMES.roll : p.swing > 0 ? HERO_FRAMES.attack : p.moving ? walk : HERO_FRAMES.stand;
-      // 구르기 칸은 공의 가운데를 축으로 돌린다
-      this.hero.setFrame(row * HERO_COLS + col).setOrigin(0.5, rolling ? HERO_ROLL_ORIGIN : 0.86);
-      if (rolling) rollLift = (0.86 - HERO_ROLL_ORIGIN) * HERO_FRAME * this.heroScale;
+      if (row === HERO_ROWS.side && !rolling && this.sideKey) {
+        // 옆을 볼 때(구르기 밖)는 공용 옆모습 시트: 서기 · 달리기 4칸 · 공격 · 맞기(쓰러짐도)
+        const f = dead || p.hurt > 0 ? SIDE_FRAMES.hurt : p.swing > 0 ? SIDE_FRAMES.attack : p.moving ? SIDE_FRAMES.run[Math.floor(now * 12) % 4] : SIDE_FRAMES.idle;
+        scale = this.heroScale * this.sideScale;
+        // 발끝이 hero-<id> 와 같은 곳에 오게: 기준점 아래 발끝까지 = (189 - 0.86 × 192) × heroScale
+        const oy = (SIDE_FEET - (HERO_FEET - 0.86 * HERO_FRAME) / this.sideScale) / HERO_FRAME;
+        this.hero.setTexture(this.sideKey, f).setOrigin(0.5, oy);
+        sideDead = dead;
+        bob = 0; // 달리기 칸이 스스로 뛰어오른다
+      } else {
+        const walk = [HERO_FRAMES.walkA, HERO_FRAMES.stand, HERO_FRAMES.walkB, HERO_FRAMES.stand][Math.floor(now * 9) % 4];
+        const col = dead ? HERO_FRAMES.stand : rolling ? HERO_FRAMES.roll : p.swing > 0 ? HERO_FRAMES.attack : p.moving ? walk : HERO_FRAMES.stand;
+        // 구르기 칸은 공의 가운데를 축으로 돌린다
+        this.hero.setTexture('hero', row * HERO_COLS + col).setOrigin(0.5, rolling ? HERO_ROLL_ORIGIN : 0.86);
+        if (rolling) rollLift = (0.86 - HERO_ROLL_ORIGIN) * HERO_FRAME * this.heroScale;
+      }
     }
     this.hero
       .setPosition(p.x, p.y + PLAYER_R - bob - rollLift)
       .setFlipX(this.faceLeft)
       .setDepth(10 + p.y / 100000)
-      .setRotation(dead ? Math.PI / 2 : rolling ? (1 - p.rollT / 0.28) * Math.PI * 2 * (this.faceLeft ? -1 : 1) : p.swing > 0 && !this.heroSheet ? (this.faceLeft ? -0.18 : 0.18) : 0)
-      .setScale(this.heroScale * (p.dashT > 0 ? 1.1 : 1))
+      .setRotation(sideDead ? (this.faceLeft ? 1 : -1) * 0.35 : dead ? Math.PI / 2 : rolling ? (1 - p.rollT / 0.28) * Math.PI * 2 * (this.faceLeft ? -1 : 1) : p.swing > 0 && !this.heroSheet ? (this.faceLeft ? -0.18 : 0.18) : 0)
+      .setScale(scale * (p.dashT > 0 ? 1.1 : 1))
       .setAlpha(p.invuln > 0 && !rolling && Math.floor(now * 20) % 2 ? 0.45 : 1);
     if (p.hurt > 0) this.hero.setTint(COLOR.pink);
     else if (p.buff.atkT > 0 || p.buff.speedT > 0 || p.buff.guardT > 0 || p.buff.critT > 0) this.hero.setTint(COLOR.primaryLight);

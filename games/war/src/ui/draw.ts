@@ -1,8 +1,8 @@
 /**
- * 캔버스 공용: 960×540 화면 맞추기 · 고정 틱 루프 · 캐릭터(열두길 시트) · 진영 색 띠 · 배경.
+ * 캔버스 공용: 960×540 화면 맞추기 · 고정 틱 루프 · 캐릭터(옆모습 동작 시트 · 지도는 열두길 앞모습) · 진영 색 띠 · 배경.
  * 그림을 못 읽으면 동그라미 얼굴 같은 코드 그림으로 대신한다.
  */
-import { HERO_CELL, heroUrl, img, bgUrl, type BgArt } from '../assets.ts';
+import { HERO_CELL, SIDE_CELL, SIDE_FEET, SIDE_STAND, bgBand, bgGround, bgUrl, heroUrl, img, sideHand, sideUrl, type BgArt } from '../assets.ts';
 
 export const W = 960;
 export const H = 540;
@@ -68,10 +68,7 @@ export class Ticker {
   }
 }
 
-/**
- * 캐릭터 한 칸 그리기. (x, y) = 발 가운데, h = 그릴 높이, row 0 앞 · 1 옆(오른쪽), col 0~4, flip = 왼쪽 보기.
- * 시트가 없으면 동그라미 얼굴.
- */
+/** 지도 말: 열두길 시트 한 칸. (x, y) = 발 가운데, h = 그릴 높이, row 0 앞 · 1 옆, col 0~4, flip = 왼쪽 보기. 시트가 없으면 동그라미 얼굴 */
 export function drawHero(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, h: number, row: number, col: number, flip = false, alpha = 1): void {
   const im = img(heroUrl(id));
   ctx.save();
@@ -82,17 +79,84 @@ export function drawHero(ctx: CanvasRenderingContext2D, id: string, x: number, y
     const c = HERO_CELL;
     // 칸 아래쪽에 여백이 조금 있다 → 발이 y 에 오게 살짝 내림
     ctx.drawImage(im, col * c, row * c, c, c, -h / 2, -h * 0.96, h, h);
+  } else faceBlob(ctx, h);
+  ctx.restore();
+}
+
+function faceBlob(ctx: CanvasRenderingContext2D, h: number): void {
+  ctx.fillStyle = '#FFE9B8';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, -h * 0.55, h * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillRect(h * 0.08, -h * 0.6, 2, 3);
+}
+
+/** 옆모습 시트의 1 칸 px 이 화면에서 몇 px 인지 (h = 예전 열두길 칸 높이 기준 — 서 있는 키 ≈ 0.964h 를 그대로 둔다) */
+export const sideScale = (h: number): number => (h * 0.964) / SIDE_STAND;
+
+/**
+ * 옆모습 동작 시트 한 칸 (shared/images/side). (x, y) = 발 가운데, h = 크기 (예전 drawHero 와 같은 뜻: 서 있는 키 ≈ 0.964h),
+ * frame = SF (0~9), flip = 왼쪽 보기. 시트가 없으면 동그라미 얼굴.
+ */
+export function drawSide(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, h: number, frame: number, flip = false, alpha = 1): void {
+  const im = img(sideUrl(id));
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  if (im) {
+    const c = SIDE_CELL;
+    const k = sideScale(h);
+    ctx.drawImage(im, (frame % 5) * c, Math.floor(frame / 5) * c, c, c, -96 * k, -SIDE_FEET * k, c * k, c * k);
+  } else faceBlob(ctx, h);
+  ctx.restore();
+}
+
+/** 총 (코드 그림): 쏠 때는 뻗은 손으로 겨누고(몸 다음에 그림), 아니면 등에 멘다(몸보다 먼저 그림) */
+export function drawMusket(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, h: number, flip: boolean, aim: boolean): void {
+  const k = sideScale(h);
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  ctx.lineCap = 'round';
+  let ax: number, ay: number, bx: number, by: number;
+  if (aim) {
+    const [hx, hy] = sideHand(id);
+    ax = (hx - 96 - 64) * k;
+    ay = (hy - SIDE_FEET + 12) * k;
+    bx = (hx - 96 + 24) * k;
+    by = (hy - SIDE_FEET - 2) * k;
   } else {
-    ctx.fillStyle = '#FFE9B8';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, -h * 0.55, h * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.fillRect(h * 0.08, -h * 0.6, 2, 3);
+    // 등에 멘 총 (몸 그림보다 먼저 그려 머리 뒤로 끝만 보인다)
+    ax = 14 * k;
+    ay = -46 * k;
+    bx = -44 * k;
+    by = -170 * k;
   }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.6;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  const mx = ax + (bx - ax) * 0.42;
+  const my = ay + (by - ay) * 0.42;
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = '#A0693A';
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(mx, my);
+  ctx.stroke();
+  ctx.strokeStyle = '#6A6A78';
+  ctx.beginPath();
+  ctx.moveTo(mx, my);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
   ctx.restore();
 }
 
@@ -137,27 +201,39 @@ export function drawFlag(ctx: CanvasRenderingContext2D, side: number, x: number,
 export const sideExtra = (v: View): number => Math.max(0, v.ox / v.s);
 
 /**
- * 배경 그림을 (x0,0)-(x1,hh) 에 꽉 차게 (비율 유지, 위아래를 잘라냄). shiftX = 옆으로 흐르는 배경 (이어 그리기). 없으면 하늘 그라데이션
+ * 지역 배경 (1920×960, 좌우 이어짐): 그림 아래 맨땅 띠가 groundY 에서 시작하게 높이 hh 로 그리고, 옆으로 이어 붙인다.
+ * 그림 아래(hh 밖)는 맨땅 띠 줄을 늘려 채운다. shiftX = 옆으로 흐르는 배경. 그림이 없으면 하늘 그라데이션 + 땅 색.
  */
-export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, hh: number, shiftX = 0, sky: [string, string] = ['#4AA8FF', '#FFE9B8'], x0 = 0, x1 = W): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, groundY: number, hh = H, shiftX = 0, x0 = 0, x1 = W, sky: [string, string] = ['#4AA8FF', '#FFE9B8']): void {
   const im = img(bgUrl(k));
-  const w = x1 - x0;
   if (im) {
-    const sw = im.naturalWidth;
-    const sh = Math.min(im.naturalHeight, (sw * hh) / w);
-    if (shiftX) {
-      const off = ((shiftX % w) + w) % w;
-      ctx.drawImage(im, 0, 0, sw, sh, x0 - off, 0, w, hh);
-      ctx.drawImage(im, 0, 0, sw, sh, x0 + w - off, 0, w, hh);
-    } else ctx.drawImage(im, 0, 0, sw, sh, x0, 0, w, hh);
+    const iw = im.naturalWidth;
+    const ih = im.naturalHeight;
+    const dw = (iw * hh) / ih;
+    const top = groundY - bgBand(k) * hh;
+    // 가운데(480)에 그림 가운데가 오게, 양옆으로 이어 그린다
+    const base = W / 2 - dw / 2 - (((shiftX % dw) + dw) % dw);
+    let sx = base;
+    while (sx > x0) sx -= dw;
+    for (; sx < x1; sx += dw) {
+      ctx.drawImage(im, 0, 0, iw, ih, sx, top, dw + 0.5, hh);
+      // 그림 위(하늘)가 모자라면 맨 윗줄을 늘려 채운다
+      if (top > 0) ctx.drawImage(im, 0, 0, iw, 4, sx, 0, dw + 0.5, top + 1);
+      if (top + hh < H) ctx.drawImage(im, 0, ih - 24, iw, 20, sx, top + hh - 1, dw + 0.5, H - top - hh + 1);
+    }
     return;
   }
-  const g = ctx.createLinearGradient(0, 0, 0, hh);
+  const g = ctx.createLinearGradient(0, 0, 0, groundY);
   g.addColorStop(0, sky[0]);
   g.addColorStop(1, sky[1]);
   ctx.fillStyle = g;
-  ctx.fillRect(x0, 0, w, hh);
+  ctx.fillRect(x0, 0, x1 - x0, groundY);
+  ctx.fillStyle = bgGround(k);
+  ctx.fillRect(x0, groundY, x1 - x0, H - groundY);
 }
+
+/** 배경 그림이 준비됐나 (코드 땅 · 나무를 덜 그릴지) */
+export const backdropReady = (k: BgArt): boolean => !!img(bgUrl(k));
 
 /** 외곽선 글자 */
 export function outlineText(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, fill = '#fff', align: CanvasTextAlign = 'center'): void {

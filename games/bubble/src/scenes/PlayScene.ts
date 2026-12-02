@@ -8,7 +8,10 @@ import {
   BODY, BOSS_BODY, BUBBLE, CROSS, LETTERS, REGION_CHAR, SCORE, TILE, TIMES, roundDef,
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
-import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, LETTER_COLORS, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
+import {
+  BOARD_H, BOARD_W, CHAR_INFO, HERO_ORIGIN_Y, LETTER_COLORS, REGIONS, RUN_CYCLE, SIDE, TILE_PX,
+  bgKey, bossKey, charRate, coverBg, drawBoard, enemyKey, itemKey, loadRegionBg,
+} from '../assets.ts';
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import { Particles, chainColor, hex } from './fx.ts';
@@ -22,7 +25,10 @@ const sy = (y: number) => BY + y * PX;
 const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const INK = '#2a1a10';
 const BUB_PX = 46;
-const HERO_SCALE = 0.29;
+/** 옆모습 시트(서 있는 키 168)를 화면에서 54px 쯤 (열두길 시트 0.29 배 때와 같은 키) */
+const HERO_SCALE = 0.32;
+/** 캐릭터 머리 위 '나' · '1P' 표시 높이 */
+const TAG_DY = 66;
 const FOE_PX = 46;
 /** 정보판 글자 칸 k 의 가운데 x (x0 = 정보판 왼쪽, 폭 144 에 다섯 칸) */
 const letterX = (x0: number, k: number) => x0 + 20 + k * 26;
@@ -75,6 +81,11 @@ export class PlayScene extends Phaser.Scene {
   private landT = [0, 0];
   private wasGrounded = [true, true];
   private frame = 0;
+  /** 지역 배경 (shared/images/regions) — 못 불러오면 숨기고 하늘 그라데이션 그대로 */
+  private bgImg!: Phaser.GameObjects.Image;
+  private bgShade!: Phaser.GameObjects.Rectangle;
+  private bgRegion = 0;
+  private wantRegion = 0;
   // 정보판 (판마다 새로: 혼자 / 둘이 모양이 다르다)
   private hudObjs: Phaser.GameObjects.GameObject[] = [];
   private pHud: PlayerHud[] = [];
@@ -102,9 +113,13 @@ export class PlayScene extends Phaser.Scene {
     const bg = this.add.graphics();
     bg.fillGradientStyle(0x4aa8ff, 0x4aa8ff, 0xffe9b8, 0xffe9b8, 1);
     bg.fillRect(0, 0, W, 540);
-    // 판 테두리
+    // 지역 배경 (판 뒤까지 꽉 차게, 판 안은 drawBoard 가 반투명으로 덮는다) + 판 밖 글자가 읽히게 살짝 어둡게
+    this.bgImg = this.add.image(W / 2, 270, '__DEFAULT').setVisible(false);
+    this.bgShade = this.add.rectangle(0, 0, W, 540, 0x2a1a10, 0.12).setOrigin(0).setVisible(false);
+    this.bgRegion = 0; this.wantRegion = 0;
+    // 판 테두리 (안쪽은 비워 둔다: 배경이 판 바탕 너머로 비친다)
     const frame = this.add.graphics();
-    frame.fillStyle(0x2a1a10, 1).fillRoundedRect(BX - 6, BY - 6, BOARD_W + 12, BOARD_H + 12, 12);
+    frame.lineStyle(6, 0x2a1a10, 1).strokeRoundedRect(BX - 3, BY - 3, BOARD_W + 6, BOARD_H + 6, 9);
     this.boardImg = this.add.image(BX, BY, '__DEFAULT').setOrigin(0);
     this.fx = this.add.graphics().setDepth(6);
     this.bossBar = this.add.graphics().setDepth(9);
@@ -115,7 +130,7 @@ export class PlayScene extends Phaser.Scene {
     this.dim = this.add.rectangle(BX, BY, BOARD_W, BOARD_H, 0x2a1a10, 0.45).setOrigin(0).setDepth(20).setVisible(false);
     // 키보드 안내 (터치 기기는 화면 버튼이 그 자리에 온다 — main 이 setKeysHint)
     this.add.text(80, 455, '← → 이동\nX · ↑ 점프\nZ · Space 거품\nEsc 멈춤', {
-      fontFamily: FONT, fontSize: '14px', color: '#2a1a10', align: 'center', lineSpacing: 6,
+      fontFamily: FONT, fontSize: '14px', color: '#ffffff', align: 'center', lineSpacing: 6, stroke: INK, strokeThickness: 4,
     }).setOrigin(0.5).setName('keysHint').setVisible(false);
   }
 
@@ -128,7 +143,7 @@ export class PlayScene extends Phaser.Scene {
     for (const t of this.tags) t.destroy();
     for (const b of this.says) b?.box.destroy();
     this.says = [];
-    this.heroes = run.s.players.map((p) => this.add.sprite(0, 0, `hero-${p.character}`, SIDE.stand).setOrigin(0.5, 0.86).setScale(HERO_SCALE).setDepth(4));
+    this.heroes = run.s.players.map((p) => this.add.sprite(0, 0, `hero-${p.character}`, SIDE.idle).setOrigin(0.5, HERO_ORIGIN_Y).setScale(HERO_SCALE).setDepth(4));
     this.rideBub = run.s.players.map((p) => this.add.image(0, 0, `bub-${p.character}`).setDisplaySize(64, 64).setDepth(5).setVisible(false));
     this.tags = hooks.duo ? run.s.players.map((_, i) => text(this, 0, 0, i === hooks.duo!.me ? '나' : `${i + 1}P`, 13, i === 0 ? '#9fd0ff' : '#ffb3d9', 4).setDepth(7)) : [];
     this.makeHud(run.s.players, hooks);
@@ -177,7 +192,7 @@ export class PlayScene extends Phaser.Scene {
       t(x0 + 32, 32, `${i + 1}P`, 16, '#ffffff', 3);
       const name = duo ? hooks.duo!.names[i] ?? '' : CHAR_INFO[p.character]?.nick ?? '';
       const nick = t(x0 + 96, 32, name.length > 6 ? `${name.slice(0, 6)}…` : name, 15, INK, 0);
-      const face = keep(this.add.image(x0 + 72, 92, `hero-${p.character}`, FRONT).setScale(0.42));
+      const face = keep(this.add.image(x0 + 72, 80, `hero-${p.character}`, SIDE.idle).setScale(0.4));
       t(x0 + 72, 146, '점수', 14, '#8a6a4a', 0);
       const score = t(x0 + 72, 170, '0', 26, '#ffd34d', 5);
       keep(this.add.image(x0 + 50, 206, 'heart'));
@@ -433,7 +448,8 @@ export class PlayScene extends Phaser.Scene {
 
   private roundStart(n: number, first: boolean) {
     const def = roundDef(n);
-    if (this.drawnRound !== n) { drawBoard(this, def); this.boardImg.setTexture('board').setDisplaySize(BOARD_W, BOARD_H); this.drawnRound = n; }
+    if (this.drawnRound !== n) { this.drawRoundBoard(n); this.drawnRound = n; }
+    this.showRegionBg(def.region, def.boss);
     this.clearPools();
     this.hurryTxt.setVisible(false);
     this.hooks?.bgm(def.boss ? 'boss' : 'main');
@@ -441,6 +457,30 @@ export class PlayScene extends Phaser.Scene {
     if (def.boss) this.banner('대장전!', look.boss, '#ff4d6d', 1600);
     else if (first || (n - 1) % 8 === 0) this.banner(`${def.region}지역 · ${look.name}`, `라운드 ${n}`, '#ffd34d', 1600);
     else this.banner(`라운드 ${n}`, '', '#ffffff', 1200);
+  }
+
+  /** 판 그림 (지역 배경이 지금 보이면 판 바탕을 반투명으로) */
+  private drawRoundBoard(n: number) {
+    const def = roundDef(n);
+    drawBoard(this, def, this.bgRegion === def.region && this.bgImg.visible);
+    this.boardImg.setTexture('board').setDisplaySize(BOARD_W, BOARD_H);
+  }
+
+  /** 지역 배경 보이기 (처음이면 불러온 뒤). 대장전이면 다음 지역 배경도 미리 불러 둔다 */
+  private showRegionBg(region: number, boss: boolean) {
+    if (this.bgRegion !== region) {
+      this.wantRegion = region;
+      // 지금 보이는 배경(this.bgRegion)은 새 배경이 올 때까지 지우지 않는다
+      loadRegionBg(this, region, (ok) => {
+        if (this.wantRegion !== region || !this.bgImg.active) return;
+        this.bgRegion = region;
+        if (ok) coverBg(this.bgImg.setTexture(bgKey(region)).setVisible(true), W, 540);
+        else this.bgImg.setVisible(false);
+        this.bgShade.setVisible(ok);
+        if (this.drawnRound && roundDef(this.drawnRound).region === region) this.drawRoundBoard(this.drawnRound);
+      }, [this.bgRegion]);
+    }
+    if (boss && region < REGIONS.length) loadRegionBg(this, region + 1, () => {}, [region, this.bgRegion]);
   }
 
   // ---------------- 연출 조각 ----------------
@@ -787,7 +827,7 @@ export class PlayScene extends Phaser.Scene {
       sp.setVisible(true);
       const p = guess ? { x: guess.x, y: guess.y } : run.lerp(`p${i}`, pl.x, pl.y);
       let x = sx(p.x + BODY / 2), y = sy(p.y + BODY) + 1;
-      let frame: number = SIDE.stand;
+      let frame: number = SIDE.idle;
       let scx = 1, scy = 1, angle = 0, alpha = 1;
       ride.setVisible(false);
       if (s.phase === 'intro') {
@@ -796,26 +836,26 @@ export class PlayScene extends Phaser.Scene {
         const e = 1 - Math.pow(1 - k, 3);
         y = BY - 30 + (y - (BY - 30)) * e;
         ride.setVisible(k < 0.98).setPosition(x, y - 18).setAlpha(1 - k * 0.6);
+        if (k < 0.98) frame = SIDE.jumpDown;
       } else if (pl.mode === 'dead') {
-        frame = SIDE.roll;
-        angle = (tick * 18) % 360;
+        frame = SIDE.hurt;
+        angle = Math.sin(tick / 3) * 14 * (pl.dir < 0 ? -1 : 1);
         const k = 1 - pl.timer / TIMES.dead;
         y -= Math.sin(Math.min(1, k * 2) * Math.PI) * 30;
         alpha = pl.timer < 30 ? pl.timer / 30 : 1;
       } else {
         const moving = pl.vx !== 0;
         if (this.fireT[i] > 0) frame = SIDE.attack;
-        else if (!pl.grounded) frame = SIDE.walkB;
-        else if (moving) frame = Math.floor(tick / 7) & 1 ? SIDE.walkA : SIDE.walkB;
+        else if (!pl.grounded) frame = pl.vy < 0 ? SIDE.jumpUp : SIDE.jumpDown;
+        else if (moving) frame = RUN_CYCLE[Math.floor(tick / 5) % RUN_CYCLE.length];
         if (!pl.grounded) { const up = pl.vy < 0; scy = up ? 1.08 : 1.02; scx = up ? 0.94 : 0.98; }
         if (this.landT[i] > 0) { const k = this.landT[i] / 8; scy = 1 - 0.14 * k; scx = 1 + 0.12 * k; }
-        if (pl.grounded && moving) y -= Math.abs(Math.sin(tick / 7 * Math.PI / 2)) * 2;
         if (pl.invuln > 0 && (Math.floor(tick) >> 2) & 1) alpha = 0.35;
-        if (pl.carried) { angle = Math.sin(tick / 3) * 20; }
+        if (pl.carried) { frame = SIDE.hurt; angle = Math.sin(tick / 3) * 20; }
       }
       sp.setFrame(frame).setPosition(x, y).setScale(HERO_SCALE * scx, HERO_SCALE * scy).setAngle(angle).setAlpha(alpha);
       sp.setFlipX(pl.dir < 0);
-      tag?.setVisible(true).setPosition(x, y - 50).setAlpha(alpha);
+      tag?.setVisible(true).setPosition(x, y - TAG_DY).setAlpha(alpha);
     });
   }
 
