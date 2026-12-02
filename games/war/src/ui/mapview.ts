@@ -1,0 +1,470 @@
+/**
+ * 지도 그리기 · 누르기: 12지역(가까운 지역으로 나눈 땅, 진영 색), 길 · 철도, 수도 👑 · 요새 🏰 · 철도역 🚉, 부대 말(장군 얼굴 + 진영 색 + 병력 수).
+ * 내 부대를 누르면 고르고, 갈 수 있는 곳이 빛난다 → 그곳을 누르면 hooks.move. 부대 말은 자리를 옮길 때 미끄러지듯 움직인다.
+ */
+import { ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, reachable, total, type Army, type MapState, type Side } from '../rules.ts';
+import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
+
+export interface MapHooks {
+  /** 고른 부대가 바뀜 (null = 없음) */
+  onSelect(army: Army | null): void;
+  move(army: number, to: number): void;
+  /** 고르지 못하는 것을 누름 (안내) */
+  hint(msg: string): void;
+  sfx(name: string): void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const R = 36;
+const TOKEN = 28;
+const LAND_R = 125;
+const SOFT: Record<number, [number, number, number]> = { 0: [169, 204, 255], 1: [255, 184, 198], [-1]: [243, 230, 196] };
+
+export class MapView {
+  /** 지역 r 에 있는 부대 말 자리 (테스트용) */
+  tokenAt(id: number): { x: number; y: number; sx: number; sy: number } | null {
+    const a = this.s.armies.find(x => x.id === id);
+    if (!a) return null;
+    const q = this.slot(a);
+    const v = this.view;
+    return { x: q.x, y: q.y, sx: v.ox + q.x * v.s, sy: v.oy + q.y * v.s };
+  }
+  regionAt(r: number): { sx: number; sy: number } {
+    const v = this.view;
+    return { sx: v.ox + REGIONS[r].cx * v.s, sy: v.oy + REGIONS[r].cy * v.s };
+  }
+  private cv = $<HTMLCanvasElement>('mapCv');
+  private ctx = this.cv.getContext('2d')!;
+  private view: View = { s: 1, ox: 0, oy: 0, dpr: 1, cw: W, ch: H };
+  private ticker: Ticker;
+  private land: HTMLCanvasElement | null = null;
+  private landKey = '';
+  private pos = new Map<number, { x: number; y: number }>();
+  private time = 0;
+  sel: number | null = null;
+  /** 입력 막기 (AI 차례 연출 · 팝업) */
+  locked = false;
+  private s: MapState;
+  private off: (() => void)[] = [];
+
+  constructor(s: MapState, private human: Side, private general: string, private hooks: MapHooks) {
+    this.s = s;
+    this.ticker = new Ticker(() => {}, dt => this.frame(dt));
+    this.resize();
+    const tap = (e: PointerEvent) => this.tap(e);
+    this.cv.addEventListener('pointerdown', tap);
+    window.addEventListener('resize', this.resize);
+    this.off.push(() => this.cv.removeEventListener('pointerdown', tap), () => window.removeEventListener('resize', this.resize));
+    this.ticker.start();
+  }
+
+  resize = (): void => {
+    this.view = fitCanvas(this.cv, 34, 0);
+  };
+
+  setState(s: MapState): void {
+    this.s = s;
+    const a = this.sel == null ? null : s.armies.find(x => x.id === this.sel);
+    if (!a || a.side !== this.human) this.select(null);
+    else this.hooks.onSelect(a);
+  }
+
+  dispose(): void {
+    this.ticker.stop();
+    this.off.forEach(f => f());
+    this.off = [];
+  }
+
+  select(id: number | null): void {
+    this.sel = id;
+    this.hooks.onSelect(id == null ? null : this.s.armies.find(a => a.id === id) ?? null);
+  }
+
+  /** 부대 말이 놓일 자리 (같은 지역에 여럿이면 둘레에) */
+  private slot(a: Army): { x: number; y: number } {
+    const r = REGIONS[a.region];
+    const here = this.s.armies.filter(x => x.region === a.region);
+    const i = here.indexOf(a);
+    if (here.length === 1) return { x: r.cx, y: r.cy - 6 };
+    // 여럿이면 옆으로 나란히 (이름표를 가리지 않게), 넷부터는 두 줄
+    const cols = Math.min(3, here.length);
+    const row = Math.floor(i / 3);
+    const col = i % 3;
+    const inRow = row < Math.floor(here.length / 3) ? 3 : here.length - row * 3 || cols;
+    return { x: r.cx + (col - (inRow - 1) / 2) * 46, y: r.cy - 10 + row * 26 - (here.length > 3 ? 12 : 0) };
+  }
+
+  /** 1:1 대전: 상대 장군 (있으면 상대 부대 말도 그 얼굴) */
+  foeGeneral: string | null = null;
+  armyZodiac(a: Army): string {
+    return a.side === this.human ? this.general : this.foeGeneral ?? SIDE_ZODIAC[a.side][a.id % 6];
+  }
+
+  private targets(): Map<number, 'move' | 'fight' | 'fort'> {
+    const out = new Map<number, 'move' | 'fight' | 'fort'>();
+    if (this.sel == null || this.s.pending.k !== 'orders' || this.s.pending.side !== this.human) return out;
+    const a = this.s.armies.find(x => x.id === this.sel);
+    if (!a || a.moved) return out;
+    const enemy = 1 - a.side;
+    for (const [to] of reachable(this.s, a)) {
+      const fight = this.s.armies.some(x => x.region === to && x.side === enemy);
+      out.set(to, fight ? 'fight' : this.s.owner[to] === enemy && REGIONS[to].fort ? 'fort' : 'move');
+    }
+    return out;
+  }
+
+  private tap(e: PointerEvent): void {
+    e.preventDefault();
+    if (this.locked) return;
+    const r = this.cv.getBoundingClientRect();
+    const p = toWorld(this.view, e.clientX - r.left, e.clientY - r.top);
+    const s = this.s;
+    const myTurn = s.pending.k === 'orders' && s.pending.side === this.human;
+    // 1) 갈 수 있는 지역 (고른 부대가 있을 때 먼저)
+    const tg = this.targets();
+    const regionAt = REGIONS.find(rg => Math.hypot(rg.cx - p.x, rg.cy - p.y) < R + 22);
+    // 2) 부대 말
+    let best: Army | null = null;
+    let bd = TOKEN + 8;
+    for (const a of s.armies) {
+      const q = this.pos.get(a.id) ?? this.slot(a);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bd) { bd = d; best = a; }
+    }
+    if (regionAt && tg.has(regionAt.id) && this.sel != null) {
+      this.hooks.move(this.sel, regionAt.id);
+      return;
+    }
+    if (best && best.side === this.human) {
+      if (!myTurn) return this.hooks.hint('지금은 상대 차례예요');
+      this.hooks.sfx('click');
+      this.select(best.id === this.sel ? null : best.id);
+      return;
+    }
+    if (best && best.side !== this.human) {
+      this.hooks.hint(`적 부대 — 보병 ${best.inf} · 기병 ${best.cav} · 포병 ${best.art}`);
+      return;
+    }
+    if (regionAt) {
+      const mine = s.armies.filter(a => a.region === regionAt.id && a.side === this.human);
+      if (mine.length && myTurn) {
+        const i = mine.findIndex(a => a.id === this.sel);
+        this.hooks.sfx('click');
+        this.select(mine[(i + 1) % mine.length].id);
+        return;
+      }
+      if (this.sel != null) {
+        const a = s.armies.find(x => x.id === this.sel);
+        this.hooks.hint(a?.moved ? '이 부대는 이번 턴에 이미 움직였어요' : '이웃한 지역(철도는 두 칸)으로만 갈 수 있어요');
+      }
+      return;
+    }
+    this.select(null);
+  }
+
+  // ---------------------------------------------------------------- 땅 (지역 나누기)
+
+  private buildLand(): void {
+    const key = this.s.owner.join(',');
+    if (key === this.landKey && this.land) return;
+    this.landKey = key;
+    const sw = 480;
+    const sh = 270;
+    const c = this.land ?? document.createElement('canvas');
+    c.width = sw;
+    c.height = sh;
+    const x = c.getContext('2d')!;
+    const im = x.createImageData(sw, sh);
+    const near = new Int8Array(sw * sh).fill(-1);
+    for (let py = 0; py < sh; py++) {
+      for (let px = 0; px < sw; px++) {
+        const wx = px * 2 + 1;
+        const wy = py * 2 + 1;
+        let bi = -1;
+        let bd = 1e9;
+        for (const r of REGIONS) {
+          const d = (r.cx - wx) ** 2 + (r.cy - wy) ** 2;
+          if (d < bd) { bd = d; bi = r.id; }
+        }
+        // 바다: 가장 가까운 지역에서 멀거나 가장자리 (물결 모양 해안)
+        const wob = Math.sin(wx / 37) * 9 + Math.cos(wy / 29) * 9;
+        if (Math.sqrt(bd) > LAND_R + wob || wx < 14 + wob / 2 || wx > W - 14 - wob / 2 || wy < 14 || wy > H - 10) continue;
+        near[py * sw + px] = bi;
+      }
+    }
+    for (let py = 0; py < sh; py++) {
+      for (let px = 0; px < sw; px++) {
+        const i = py * sw + px;
+        const r = near[i];
+        const o = i * 4;
+        if (r < 0) {
+          // 바다
+          im.data[o] = 79;
+          im.data[o + 1] = 174;
+          im.data[o + 2] = 255;
+          im.data[o + 3] = 255;
+          continue;
+        }
+        let edge = false;
+        let coast = false;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = px + dx;
+          const ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= sw || ny >= sh) continue;
+          const n = near[ny * sw + nx];
+          if (n < 0) coast = true;
+          else if (n !== r) edge = true;
+        }
+        const col = coast ? [42, 26, 16] : edge ? [120, 96, 70] : SOFT[this.s.owner[r]];
+        im.data[o] = col[0];
+        im.data[o + 1] = col[1];
+        im.data[o + 2] = col[2];
+        im.data[o + 3] = 255;
+      }
+    }
+    x.putImageData(im, 0, 0);
+    this.land = c;
+  }
+
+  // ---------------------------------------------------------------- 그리기
+
+  private frame(dt: number): void {
+    this.time += dt;
+    const ctx = this.ctx;
+    const s = this.s;
+    beginFrame(ctx, this.view, '#4FAEFF');
+    this.buildLand();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.land!, 0, 0, W, H);
+    // 지형 무늬
+    for (const r of REGIONS) this.terrain(r.terrain, r.cx, r.cy);
+    // 길
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = 'rgba(138,90,51,.75)';
+    ctx.lineWidth = 4;
+    for (const r of REGIONS) {
+      for (const n of ADJ[r.id]) {
+        if (n < r.id) continue;
+        ctx.beginPath();
+        ctx.moveTo(r.cx, r.cy);
+        ctx.lineTo(REGIONS[n].cx, REGIONS[n].cy);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    // 철도
+    ctx.strokeStyle = '#5A4632';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    RAIL_LINE.forEach((id, i) => ctx[i ? 'lineTo' : 'moveTo'](REGIONS[id].cx, REGIONS[id].cy + 18));
+    ctx.stroke();
+    ctx.strokeStyle = '#C9B48E';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < RAIL_LINE.length - 1; i++) {
+      const a = REGIONS[RAIL_LINE[i]];
+      const b = REGIONS[RAIL_LINE[i + 1]];
+      const len = Math.hypot(b.cx - a.cx, b.cy - a.cy);
+      const nx = (b.cy - a.cy) / len;
+      const ny = -(b.cx - a.cx) / len;
+      for (let t = 10; t < len; t += 14) {
+        const px = a.cx + ((b.cx - a.cx) * t) / len;
+        const py = a.cy + 18 + ((b.cy - a.cy) * t) / len;
+        ctx.beginPath();
+        ctx.moveTo(px + nx * 6, py + ny * 6);
+        ctx.lineTo(px - nx * 6, py - ny * 6);
+        ctx.stroke();
+      }
+    }
+    // 갈 수 있는 곳
+    const tg = this.targets();
+    const pulse = 0.5 + Math.sin(this.time * 5) * 0.5;
+    for (const [id, k] of tg) {
+      const r = REGIONS[id];
+      ctx.strokeStyle = k === 'move' ? `rgba(255,211,77,${0.6 + pulse * 0.4})` : `rgba(255,77,109,${0.6 + pulse * 0.4})`;
+      ctx.lineWidth = 5;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(r.cx, r.cy, R + 12 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // 지역 표시
+    for (const r of REGIONS) {
+      const own = s.owner[r.id];
+      ctx.fillStyle = own < 0 ? 'rgba(255,248,232,.85)' : own === 0 ? 'rgba(61,139,255,.35)' : 'rgba(255,77,109,.35)';
+      ctx.strokeStyle = own === -1 ? '#8A6A4A' : TEAM_DARK[own];
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r.cx, r.cy, R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const icons = `${r.capital !== undefined ? '👑' : ''}${r.fort ? '🏰' : ''}${r.station ? '🚉' : ''}`;
+      if (icons) {
+        ctx.font = '22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(icons, r.cx, r.cy - R - 6);
+      }
+    }
+    // 이번 지역 전투 표시
+    const p = s.pending;
+    if (p.k === 'battle' || p.k === 'fort') {
+      const r = REGIONS[p.region];
+      ctx.font = '30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.k === 'battle' ? '⚔️' : '🏰', r.cx + 30, r.cy - 30 - pulse * 4);
+    }
+    if (p.k === 'raid' || p.k === 'train') {
+      const r = REGIONS[p.region];
+      ctx.font = '28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🚂', r.cx + 34, r.cy + 26);
+    }
+    // 부대 말
+    const k = Math.min(1, dt * 6);
+    const seen = new Set<number>();
+    for (const a of s.armies) {
+      seen.add(a.id);
+      const want = this.slot(a);
+      const cur = this.pos.get(a.id) ?? want;
+      const q = { x: cur.x + (want.x - cur.x) * k, y: cur.y + (want.y - cur.y) * k };
+      this.pos.set(a.id, q);
+    }
+    for (const id of [...this.pos.keys()]) if (!seen.has(id)) this.pos.delete(id);
+    const order = [...s.armies].sort((a, b) => (a.id === this.sel ? 1 : 0) - (b.id === this.sel ? 1 : 0));
+    for (const a of order) this.token(a, this.pos.get(a.id)!);
+    // 지역 이름은 부대 말 위에 (말이 이름을 가리지 않게): 반투명 띠 + 테두리 글자
+    for (const r of REGIONS) {
+      const own = s.owner[r.id];
+      const y = r.cy + R + 14;
+      ctx.font = `18px ${FONT}`;
+      const w = ctx.measureText(r.name).width + 16;
+      ctx.fillStyle = 'rgba(42,26,16,.45)';
+      roundRect(ctx, r.cx - w / 2, y - 13, w, 26, 13);
+      ctx.fill();
+      outlineText(ctx, r.name, r.cx, y, 18, own < 0 ? '#FFF8E8' : own === 0 ? '#D8E8FF' : '#FFE0E6');
+    }
+  }
+
+  private terrain(t: string, cx: number, cy: number): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = 'rgba(42,26,16,.45)';
+    ctx.lineWidth = 2;
+    const spots = [[-58, -34], [52, -40], [-50, 40], [56, 34]];
+    for (const [dx, dy] of spots) {
+      const x = cx + dx;
+      const y = cy + dy;
+      if (t === 'forest') {
+        ctx.fillStyle = '#4C9F64';
+        ctx.beginPath();
+        ctx.moveTo(x - 9, y + 6);
+        ctx.lineTo(x, y - 12);
+        ctx.lineTo(x + 9, y + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (t === 'mountain') {
+        ctx.fillStyle = '#B7A58A';
+        ctx.beginPath();
+        ctx.moveTo(x - 13, y + 7);
+        ctx.lineTo(x - 2, y - 12);
+        ctx.lineTo(x + 12, y + 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y - 4);
+        ctx.lineTo(x - 2, y - 12);
+        ctx.lineTo(x + 3, y - 4);
+        ctx.closePath();
+        ctx.fill();
+      } else if (t === 'river') {
+        ctx.strokeStyle = '#3C8FD0';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x - 14, y);
+        ctx.quadraticCurveTo(x - 5, y - 8, x, y);
+        ctx.quadraticCurveTo(x + 5, y + 8, x + 14, y);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(42,26,16,.45)';
+        ctx.lineWidth = 2;
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y + 4);
+        ctx.lineTo(x - 3, y - 4);
+        ctx.moveTo(x, y + 4);
+        ctx.lineTo(x + 1, y - 6);
+        ctx.moveTo(x + 6, y + 4);
+        ctx.lineTo(x + 4, y - 4);
+        ctx.stroke();
+      }
+    }
+  }
+
+  private token(a: Army, q: { x: number; y: number }): void {
+    const ctx = this.ctx;
+    const mine = a.side === this.human;
+    const myTurn = this.s.pending.k === 'orders' && this.s.pending.side === this.human;
+    const tired = mine && a.moved;
+    const selected = a.id === this.sel;
+    ctx.save();
+    ctx.globalAlpha = tired ? 0.7 : 1;
+    if (selected) {
+      ctx.fillStyle = 'rgba(255,211,77,.55)';
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, TOKEN + 9 + Math.sin(this.time * 6) * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = TEAM[a.side];
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, TOKEN, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, TOKEN - 3, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#FFF8E8';
+    ctx.fillRect(q.x - TOKEN, q.y - TOKEN, TOKEN * 2, TOKEN * 2);
+    drawHero(ctx, this.armyZodiac(a), q.x, q.y + TOKEN * 1.7, TOKEN * 3.2, 0, 0, a.side === 1);
+    ctx.restore();
+    ctx.strokeStyle = TEAM[a.side];
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, TOKEN - 2, 0, Math.PI * 2);
+    ctx.stroke();
+    // 병력 수
+    const n = total(a);
+    ctx.fillStyle = mine ? '#FFD34D' : '#FFF8E8';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(q.x + TOKEN * 0.8, q.y + TOKEN * 0.7, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = `16px 'Jua', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(n), q.x + TOKEN * 0.8, q.y + TOKEN * 0.72);
+    if (tired) {
+      ctx.font = '13px sans-serif';
+      ctx.fillText('💤', q.x - TOKEN * 0.8, q.y - TOKEN * 0.8);
+    } else if (mine && myTurn && !selected) {
+      // 움직일 수 있는 부대: 통통
+      ctx.fillStyle = '#FFD34D';
+      ctx.beginPath();
+      const by = q.y - TOKEN - 8 + Math.sin(this.time * 5 + a.id) * 2;
+      ctx.moveTo(q.x - 6, by - 6);
+      ctx.lineTo(q.x + 6, by - 6);
+      ctx.lineTo(q.x, by + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}

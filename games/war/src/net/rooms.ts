@@ -1,0 +1,371 @@
+/**
+ * 1:1 대전 방 (시아배구 net/lobby.ts · net/room.ts 방식: 서버 표 없이 Realtime Presence + Broadcast).
+ *
+ * 방 목록 채널 'war-rooms': 방에 들어간 사람이 자기 방 정보를 Presence 로 올린다 → 같은 방 코드끼리 묶어 목록 (아무도 없는 방은 저절로 사라진다).
+ *   (접속 인원 채널 'war-lobby'(shared/presence.js)와는 따로 둔다)
+ * 방 채널 'war:<코드>': 두 사람의 진영 · 장군 · 준비 · 들어온 시각 · 자리 비움(away). 먼저 들어온 사람이 왼쪽.
+ *   진영은 먼저 고른 사람 것 (같은 진영을 동시에 고르면 먼저 들어온 사람). 둘 다 준비 + 진영이 갈리면 방장이 'start' 를 알린다.
+ *   방장 = 두 사람 중 자리 비움이 아닌 먼저 들어온 사람 (숨긴 탭은 방장을 맡지 않는다 — 시아탱크 규칙).
+ *   판 중 메시지(SyncMsg · emo)는 onMsg 로 그대로 넘긴다.
+ */
+import type { Channel, Member, NetMsg } from './channel.ts';
+import type { Side } from '../rules.ts';
+
+export const SEATS = 2;
+
+export interface PlayerMeta {
+  name: string;
+  /** 고른 진영 (-1 = 아직) */
+  side: -1 | Side;
+  general: string;
+  ready: boolean;
+  /** 방에 들어온 시각 (ms) */
+  at: number;
+  /** 탭을 숨겼다 (방장을 맡지 않는다 · 상대에게는 자리 비움) */
+  away: boolean;
+  title: string;
+  /** 판 중 (방 목록에 '대전 중') */
+  busy: boolean;
+}
+export interface MemberInfo extends PlayerMeta {
+  id: string;
+}
+
+export const cleanTitle = (raw: unknown) => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
+export const cleanRoomCode = (raw: string | null) => (raw ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
+export const validRoomCode = (c: string) => /^[a-z0-9]{4,24}$/.test(c);
+export function newRoomCode(): string {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+export function sortMembers(list: readonly MemberInfo[]): MemberInfo[] {
+  return [...list].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+/** 두 자리 (먼저 들어온 둘) */
+export const playersOf = (members: readonly MemberInfo[]) => sortMembers(members).slice(0, SEATS);
+/** 방장: 자리 비움이 아닌 사람 중 먼저 들어온 사람 (모두 비웠으면 먼저 들어온 사람) */
+export function hostOf(members: readonly MemberInfo[]): string | undefined {
+  const p = playersOf(members);
+  return (p.find((m) => !m.away) ?? p[0])?.id;
+}
+/** 진영 주인: 그 진영을 고른 사람 중 먼저 들어온 사람 */
+export function sideOwner(members: readonly MemberInfo[], side: Side): string | undefined {
+  return playersOf(members).find((m) => m.side === side)?.id;
+}
+/** 시작할 수 있는가: 두 사람 · 둘 다 준비 · 진영이 갈림 */
+export function canStart(members: readonly MemberInfo[]): boolean {
+  const p = playersOf(members);
+  if (p.length < SEATS || !p.every((m) => m.ready)) return false;
+  const o0 = sideOwner(members, 0);
+  const o1 = sideOwner(members, 1);
+  return !!o0 && !!o1 && o0 !== o1 && p.every((m) => m.id === o0 || m.id === o1);
+}
+
+export interface StartPlayer {
+  id: string;
+  name: string;
+  side: Side;
+  general: string;
+}
+export interface StartMsg {
+  t: 'start';
+  /** 판 번호 (방 코드와 묶어 기록 키) */
+  no: number;
+  seed: number;
+  players: StartPlayer[];
+}
+
+export function cleanStart(raw: unknown): StartMsg | null {
+  const m = raw as Partial<StartMsg> | null;
+  if (!m || m.t !== 'start' || !Number.isInteger(m.no) || !Number.isInteger(m.seed) || !Array.isArray(m.players) || m.players.length !== 2) return null;
+  const ps = m.players.map((p) => ({ id: String(p?.id ?? ''), name: String(p?.name ?? '').slice(0, 12), side: p?.side === 1 ? 1 : 0, general: String(p?.general ?? 'rat') })) as StartPlayer[];
+  if (ps[0].side === ps[1].side || !ps[0].id || ps[0].id === ps[1].id) return null;
+  return { t: 'start', no: m.no!, seed: m.seed!, players: ps };
+}
+
+// ---------------------------------------------------------------- 방 목록
+
+export interface LobbyMeta {
+  name: string;
+  room: string | null;
+  title: string;
+  at: number;
+  busy: boolean;
+}
+export interface RoomInfo {
+  code: string;
+  title: string;
+  host: string;
+  count: number;
+  busy: boolean;
+  open: boolean;
+  at: number;
+}
+
+export function roomsFrom(members: readonly Member<LobbyMeta>[]): RoomInfo[] {
+  const by = new Map<string, Member<LobbyMeta>[]>();
+  for (const m of members) {
+    const code = m.meta?.room;
+    if (typeof code !== 'string' || !validRoomCode(code)) continue;
+    by.set(code, [...(by.get(code) ?? []), m]);
+  }
+  const rooms: RoomInfo[] = [];
+  for (const [code, list] of by) {
+    list.sort((a, b) => (Number(a.meta.at) || 0) - (Number(b.meta.at) || 0) || (a.key < b.key ? -1 : 1));
+    const host = list[0].meta;
+    const name = String(host.name ?? '').slice(0, 12) || '이름 없음';
+    const count = Math.min(SEATS, list.length);
+    const busy = list.some((m) => m.meta.busy === true);
+    rooms.push({ code, title: cleanTitle(host.title) || `${name}의 방`, host: name, count, busy, open: !busy && count < SEATS, at: Number(host.at) || 0 });
+  }
+  const rank = (r: RoomInfo) => (r.open ? 0 : r.busy ? 1 : 2);
+  return rooms.sort((a, b) => rank(a) - rank(b) || a.at - b.at || (a.code < b.code ? -1 : 1));
+}
+
+export type ChannelFactory = <M>(name: string, key: string) => Channel<M>;
+
+export class WarLobby {
+  private ch: Channel<LobbyMeta> | null = null;
+  private meta: LobbyMeta;
+  private fns = new Set<() => void>();
+  rooms: RoomInfo[] = [];
+  status: 'connecting' | 'ok' | 'error' = 'connecting';
+  private joining: Promise<void> | null = null;
+
+  constructor(private make: ChannelFactory, readonly me: { id: string; name: string }) {
+    this.meta = { name: me.name, room: null, title: '', at: 0, busy: false };
+  }
+
+  join(): Promise<void> {
+    if (this.status === 'ok') return Promise.resolve();
+    this.joining ??= (async () => {
+      this.status = 'connecting';
+      this.emit();
+      const ch = this.make<LobbyMeta>('war-rooms', this.me.id);
+      ch.onPresence((list) => {
+        this.rooms = roomsFrom(list);
+        this.emit();
+      });
+      try {
+        await ch.join(this.meta);
+        this.ch = ch;
+        this.status = 'ok';
+        void ch.track(this.meta);
+      } catch {
+        void ch.leave().catch(() => undefined);
+        this.status = 'error';
+      } finally {
+        this.joining = null;
+        this.emit();
+      }
+    })();
+    return this.joining;
+  }
+
+  setRoom(room: { code: string; title: string; at: number; busy: boolean } | null): void {
+    const next: LobbyMeta = room ? { name: this.me.name, room: room.code, title: room.title, at: room.at, busy: room.busy } : { name: this.me.name, room: null, title: '', at: 0, busy: false };
+    if (JSON.stringify(next) === JSON.stringify(this.meta)) return;
+    this.meta = next;
+    void this.ch?.track(next);
+  }
+
+  onChange(fn: () => void): () => void {
+    this.fns.add(fn);
+    return () => this.fns.delete(fn);
+  }
+  private emit(): void {
+    this.fns.forEach((f) => f());
+  }
+  async leave(): Promise<void> {
+    const ch = this.ch;
+    this.ch = null;
+    this.status = 'connecting';
+    this.fns.clear();
+    await ch?.leave().catch(() => undefined);
+  }
+}
+
+// ---------------------------------------------------------------- 방
+
+const START_RESEND_MS = [400, 1200, 2400] as const;
+
+export class WarRoom {
+  private ch: Channel<PlayerMeta>;
+  members: MemberInfo[] = [];
+  /** 채널에 지금 있는 사람 (presence) */
+  readonly present = new Set<string>();
+  private meta: PlayerMeta;
+  private changeFns = new Set<() => void>();
+  private msgFns = new Set<(m: NetMsg) => void>();
+  private startFns = new Set<(s: StartMsg) => void>();
+  private left = false;
+  private joined = false;
+  /** 지금 판 (없으면 null) */
+  current: StartMsg | null = null;
+  private lastNo = 0;
+  private resend: ReturnType<typeof setTimeout>[] = [];
+
+  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now()) {
+    this.meta = { name: me.name, side: -1, general, ready: false, at: 0, away: false, title: cleanTitle(title), busy: false };
+    this.ch = make<PlayerMeta>(`war:${code}`, me.id);
+    this.ch.onPresence((list) => this.onPresence(list));
+    this.ch.onMessage((m) => this.onMessage(m));
+  }
+
+  async join(): Promise<void> {
+    if (this.joined) return;
+    this.joined = true;
+    this.meta = { ...this.meta, at: this.now() };
+    this.members = [{ id: this.me.id, ...this.meta }];
+    this.present.add(this.me.id);
+    await this.ch.join(this.meta);
+  }
+
+  private onPresence(list: Member<PlayerMeta>[]): void {
+    if (this.left) return;
+    const others = list.filter((m) => m.key !== this.me.id && m.meta && Number.isFinite(m.meta.at)).map((m) => ({ id: m.key, ...m.meta }));
+    this.members = sortMembers([...others, { id: this.me.id, ...this.meta }]);
+    this.present.clear();
+    this.members.forEach((m) => this.present.add(m.id));
+    // 내 진영을 먼저 고른 사람이 있으면 내 것은 내려놓는다
+    if (this.meta.side !== -1 && sideOwner(this.members, this.meta.side) !== this.me.id && !this.current) this.update({ side: -1, ready: false });
+    this.emit();
+    this.check();
+  }
+
+  private onMessage(m: NetMsg): void {
+    if (this.left || !m || typeof m !== 'object') return;
+    if (m.t === 'start') {
+      this.applyStart(m);
+      return;
+    }
+    if (m.t === 'over') {
+      if (this.current && this.current.no === Number(m.no)) this.endGame();
+      return;
+    }
+    this.msgFns.forEach((f) => f(m));
+  }
+
+  private applyStart(raw: unknown): void {
+    const s = cleanStart(raw);
+    if (!s || s.no <= this.lastNo || !s.players.some((p) => p.id === this.me.id)) return;
+    this.current = s;
+    this.lastNo = s.no;
+    this.update({ ready: false, busy: true });
+    this.startFns.forEach((f) => f(s));
+  }
+
+  /** 판이 끝났다 (방으로 돌아온다) */
+  endGame(tell = false): void {
+    if (!this.current) return;
+    const no = this.current.no;
+    this.current = null;
+    this.resend.forEach((t) => clearTimeout(t));
+    this.resend = [];
+    if (tell) this.ch.send({ t: 'over', no });
+    this.update({ busy: false });
+  }
+
+  private check(): void {
+    if (this.left || this.current || !this.isHost() || !canStart(this.members)) return;
+    const p = playersOf(this.members);
+    const msg: StartMsg = {
+      t: 'start',
+      no: Math.max(Math.floor(this.now()), this.lastNo + 1),
+      seed: Math.floor(Math.random() * 0x7fffffff),
+      players: p.map((m) => ({ id: m.id, name: m.name, side: m.side as Side, general: m.general })),
+    };
+    this.ch.send(msg);
+    for (const ms of START_RESEND_MS) this.resend.push(setTimeout(() => { if (!this.left && this.current?.no === msg.no) this.ch.send(msg); }, ms));
+    this.applyStart(msg);
+  }
+
+  isHost(): boolean {
+    return hostOf(this.members) === this.me.id;
+  }
+  seat(): number {
+    return playersOf(this.members).findIndex((m) => m.id === this.me.id);
+  }
+  isFull(): boolean {
+    return this.seat() < 0;
+  }
+  players(): MemberInfo[] {
+    return playersOf(this.members);
+  }
+  opponent(): MemberInfo | undefined {
+    return this.players().find((m) => m.id !== this.me.id);
+  }
+  /** 상대가 방에 있고 탭을 보고 있는가 */
+  opponentHere(id: string): boolean {
+    return this.present.has(id) && !this.members.find((m) => m.id === id)?.away;
+  }
+  title(): string {
+    const h = sortMembers(this.members)[0];
+    return h ? cleanTitle(h.title) || `${h.name || '이름 없음'}의 방` : '';
+  }
+  get mine(): PlayerMeta {
+    return this.meta;
+  }
+  get joinedAt(): number {
+    return this.meta.at;
+  }
+
+  /** 진영 고르기: 이미 다른 사람이 가진 진영이면 false */
+  setSide(side: -1 | Side, general: string): boolean {
+    if (side !== -1) {
+      const owner = sideOwner(this.members, side);
+      if (owner && owner !== this.me.id) return false;
+    }
+    this.update({ side, general, ready: side === -1 ? false : this.meta.ready });
+    return true;
+  }
+  setReady(ready: boolean): void {
+    if (ready && this.meta.side === -1) return;
+    this.update({ ready });
+  }
+  setAway(away: boolean): void {
+    if (away !== this.meta.away) this.update({ away });
+  }
+
+  private update(patch: Partial<PlayerMeta>): void {
+    this.meta = { ...this.meta, ...patch };
+    this.members = sortMembers(this.members.map((m) => (m.id === this.me.id ? { id: m.id, ...this.meta } : m)));
+    void this.ch.track(this.meta);
+    this.emit();
+    this.check();
+  }
+
+  private emit(): void {
+    this.changeFns.forEach((f) => f());
+  }
+  onChange(fn: () => void): () => void {
+    this.changeFns.add(fn);
+    return () => this.changeFns.delete(fn);
+  }
+  onStart(fn: (s: StartMsg) => void): () => void {
+    this.startFns.add(fn);
+    return () => this.startFns.delete(fn);
+  }
+  onMsg(fn: (m: NetMsg) => void): () => void {
+    this.msgFns.add(fn);
+    return () => this.msgFns.delete(fn);
+  }
+  send(m: NetMsg): void {
+    if (!this.left) this.ch.send(m);
+  }
+  online(): boolean {
+    return this.ch.connected() && (typeof navigator === 'undefined' || navigator.onLine !== false);
+  }
+  async leave(): Promise<void> {
+    if (this.left) return;
+    this.left = true;
+    this.resend.forEach((t) => clearTimeout(t));
+    this.changeFns.clear();
+    this.msgFns.clear();
+    this.startFns.clear();
+    await this.ch.leave().catch(() => undefined);
+  }
+}

@@ -22,6 +22,7 @@ name: Deploy to GitHub Pages
 #   /games/traffic/ 시아트래픽 빌드 결과 (games/traffic/dist)
 #   /games/walk/   시아산책 빌드 결과 (games/walk/dist)
 #   /games/bubble/ 시아보글 빌드 결과 (games/bubble/dist)
+#   /games/war/    시아대전 빌드 결과 (games/war/dist)
 # 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다. PR 검사는 ci.yml.
 on:
   push:
@@ -70,6 +71,7 @@ jobs:
             games/traffic/package-lock.json
             games/walk/package-lock.json
             games/bubble/package-lock.json
+            games/war/package-lock.json
       # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
       - name: 로비·공용 코드 문법 검사
         run: |
@@ -207,6 +209,12 @@ jobs:
           npm ci
           npm test
           npm run build
+      - name: 시아대전 테스트·빌드
+        working-directory: games/war
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: 사이트 파일 모으기
         # 로비 + shared + 앱(PWA) 파일 + 각 게임 dist 를 _site/ 에 (scripts/assemble-site.sh — PR 검사와 같은 스크립트)
         run: bash scripts/assemble-site.sh "$GITHUB_SHA"
@@ -254,7 +262,7 @@ jobs:
       - run: supabase db push --remote "$DB_URL" --yes
       - run: supabase migration list --remote "$DB_URL"
 
-  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
+  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아대전 판 검증 war-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
   functions:
     needs: migrate
     runs-on: ubuntu-latest
@@ -296,6 +304,8 @@ jobs:
           deploy_fn walk-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아보글 판 기록 조각: 방장 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 라운드는 _shared/bubble
           deploy_fn bubble-finish --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아대전 혼자 하기 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/war
+          deploy_fn war-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아집사 동작(돌보기 · 상점 · 꾸미기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/nyang
           deploy_fn nyang-action --project-ref "$PROJECT_REF" --use-api --yes
           # 시아마을 동작(짓기 · 수확 · 부탁 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/village
