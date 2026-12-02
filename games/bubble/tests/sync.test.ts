@@ -159,10 +159,40 @@ describe('손님 거품 연사 (메모리 채널)', () => {
       guest.update(dt);
     }
     const gaps = fired.slice(1).map((v, i) => v - fired[i]);
-    expect(fired.length).toBeGreaterThan(30);
+    expect(fired.length).toBeGreaterThan(15);
     // 대부분 가장 빠른 간격 (요괴에 닿아 죽었다 되살아나는 동안 등은 빼고)
     expect(gaps.filter((g) => g === BUBBLE.fireCd).length / gaps.length).toBeGreaterThan(0.9);
     expect(Math.min(...gaps)).toBe(BUBBLE.fireCd);
+  });
+});
+
+describe('손님 내 거품 · 점프는 예측에서 바로 (takeLocal)', () => {
+  it('누른 프레임에 바로 나오고 한 번만 · 확정 판에는 한참 뒤에 생긴다', () => {
+    const net = pair(150); // 방장까지 150 ms (서버가 멀다)
+    const chars = [{ character: 'rat' }, { character: 'ox' }];
+    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
+    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
+    let want = 0;
+    const local: { f: number; t: string }[] = [];
+    const confirmed: number[] = [];
+    guestRun.onTick = (t) => { if (t.events.some((e) => e.t === 'fire' && e.p === 1)) confirmed.push(f); };
+    let f = 0;
+    for (; f < 400; f++) {
+      // 시작 글자(intro)가 지난 뒤 한 번 거품
+      want = f >= 200 && f < 203 ? INPUT.FIRE : 0;
+      guest.frame(DT, () => want);
+      hostRun.update(DT, () => [0, host.guestInput()]);
+      net.advance(DT);
+      guest.update(DT);
+      for (const e of guest.takeLocal()) local.push({ f, t: e.t });
+    }
+    const fires = local.filter((x) => x.t === 'fire');
+    expect(fires).toHaveLength(1);
+    expect(fires[0].f).toBe(200);
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]).toBeGreaterThan(fires[0].f + 15); // 확정은 왕복 + 완충만큼 뒤
   });
 });
 

@@ -106,6 +106,22 @@
 - 이 그림들은 `art/build.py` 의 `trim` · `place` · `save` · `bubble` 을 그대로 써서 새 파일만 만들었다 (`build.py` 의 `SHEET` 에는 아직 줄이 없다). 다시 만들 일이 생기면 위 표의 시트 · 칸 순서를 `SHEET` 에, `lake` 를 `BIG` 에, 위 크기를 `sprite()` 에, 새 아이콘을 방울 목록에 더한다.
 - 코드에서 쓰려면: `src/scenes/art.ts` 의 `NO_FILE` 에서 해당 종류를 빼고(특산품 건물 · `prize_stall` 도 그림 이름이 종류 id 와 같다), 아이콘은 `src/ui/icons.ts` 의 `FILES` 에 `fruit` `fish` `jam` `charcoal` `gulbi` `makgeolli` `pottery` `yakgwa` 를 더하고, 수확 방울은 `ART_FILES` 의 `bubble-*` 목록에 더한다. 용궁 석등은 밤에 빛나게 `GLOWS` 에 넣을 만하다.
 
+## 6-2. 물고기 · 낚시 창 · 칭호 배지 (2026-12-02) — SpriteCook 완료
+
+시트 3장 · 36 크레딧, 버린 시안 없음 (같은 모델 Nano Banana 2.1 · 16:9 · 1K · smart_crop 끔). 화풍 참고는 `icons` · `iconsB` · `iconsC` · `menu` (물고기 · 배지), `lake` · `decoB` · `icons` (낚시).
+
+| 이름 | 시트 | 내용 |
+|---|---|---|
+| `fish-crucian` `fish-carp` `fish-catfish` `fish-goldfish` `fish-smelt` `fish-scale` | `fishdex` (3×2) | 물고기 도감 6종 96×96: 붕어 · 잉어 · 메기 · 금붕어 · 빙어(눈송이) · 용왕의 비늘(비취 · 금빛 무지개 비늘). 호수 판의 도감 칸(34px)과 낚시 결과(52px) — `icons.ts` 의 `fishIcon`, 못 불러오면 `FISH_MARK` 그림 글자 |
+| `pond` | `fishing` (왼쪽 둥근 네모의 안쪽) | 낚시 창 `.pond-view` 의 연못 바탕 640×394: 잔물결 · 부들 · 돌 · 연잎 · 연꽃 · 물고기 그림자. 인라인 `background-image` 에 온전한 주소(`artUrl`)로 넣고 그 뒤에 예전 CSS 그라데이션을 남겼다 (cover, 세로 62% 자리) |
+| `bobber` `bobber-bite` | `fishing` (오른쪽 위 · 아래) | 찌 128×128: 가만히 선 모습 / 입질(기울어 잠기며 물보라 · 노란 느낌표). `.bobber` 안의 `<img>` 둘 — 불러오면 `.art` 가 붙어 CSS 로 그린 찌를 대신하고, `.biting` 일 때 입질 그림으로 바뀐다. 흔들림 · 물결 동작은 CSS 그대로 |
+| `title-seori1` `title-seori2` `title-seori3` | `badges` (윗줄) | 서리 칭호 3단계 96×96: 참외 한 개 든 대바구니 → 과일이 넘치는 자루 → 왕관 쓴 수박 금바구니(붉은 리본) |
+| `title-angler` `title-master` | `badges` | 강태공(삿갓 · 대나무 낚싯대 · 물고기) · 팔도 명인(금메달을 건 청자와 월계수). 구경 화면 머리의 칭호 · 소식 탭 · 도감 제목 (`titleIcon`, 22px, 못 불러오면 🧺 · 🎣 · 🏺) |
+| `menu-news` | `badges` | 소식 탭 · 마을 소식 제목의 신문 아이콘 (`menuIcon('news', '📰')`) |
+| `icon-specials` | `badges` | 특산품 모둠(소반 위 옹기 · 청자 병 · 약과 · 굴비): HUD 의 특산품 알약 (`specialsIcon`, 못 불러오면 `icon-special`) |
+
+- `art/build.py`: `fishdex` 는 `SHEET` 에, 칸이 고르지 않은 `badges` · `fishing` 은 `BOXES`(이름 → 자를 네모)에, 연못 바탕은 `pond()` 에 있다 (`extras()` 가 만든다). 이번에는 `build.py` 를 통째로 돌리지 않고 `sprite` · `extras` 만 불러 새 파일만 만들었다. 찌는 물방울 · 느낌표가 지워지지 않게 `clean` 없이 자른다.
+
 ## 7. 낮 · 저녁 · 밤
 
 - 서버 시각을 한국 시간으로 보고(`src/scenes/sky.ts`), 마을 위에 곱하기로 색을 덮는다: 낮(7~17시) 없음 · 저녁(17~19시, 새벽 5~7시) 노을빛 · 밤(20~5시) 남색. 시간 사이는 부드럽게 바뀐다.

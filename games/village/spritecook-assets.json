@@ -254,6 +254,21 @@
       "label": "art/sheets/iconsC.png — 아이콘 도자기 · 약과 (+ 안 쓰는 된장 · 떡 · 엽전 · 된장 시안) → icon-pottery · icon-yakgwa (+ bubble-*)"
     },
     {
+      "asset_id": "d06f9dc5-5947-4b4f-ab81-d59a0a98ac2f",
+      "sha12": "2e2e524ebe19",
+      "label": "art/sheets/fishdex.png — 물고기 도감 붕어 · 잉어 · 메기 · 금붕어 · 빙어 · 용왕의 비늘 → fish-crucian · fish-carp · fish-catfish · fish-goldfish · fish-smelt · fish-scale"
+    },
+    {
+      "asset_id": "17ad4140-e440-4a16-8e73-13a6c8767076",
+      "sha12": "aac717b2a5b5",
+      "label": "art/sheets/fishing.png — 낚시 창의 연못 바탕 (왼쪽 둥근 네모의 안쪽) · 찌 가만히 · 찌 입질 → pond · bobber · bobber-bite"
+    },
+    {
+      "asset_id": "699e7882-3681-48b5-8cdc-feea83bee978",
+      "sha12": "1931f041e619",
+      "label": "art/sheets/badges.png — 칭호 배지 서리 새내기 · 서리꾼 · 전설의 서리꾼 · 강태공 / 팔도 명인 · 소식 메뉴 아이콘 · 특산품 모둠 → title-seori1~3 · title-angler · title-master · menu-news · icon-specials"
+    },
+    {
       "asset_id": "a6ba0812-b27d-44dc-8929-40613cda4698",
       "label": "(참고) 고양이 전신 shared/images/zodiac/full/cat.png — 금관 모양 참고"
     },

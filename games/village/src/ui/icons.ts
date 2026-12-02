@@ -32,8 +32,19 @@ export type IconId = keyof typeof ART;
 const FILES: readonly IconId[] = ['rice', 'wood', 'stone', 'cake', 'coin', 'special', 'fruit', 'fish', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'];
 const BASE = `${import.meta.env.BASE_URL}art/`;
 /** 아래 메뉴 아이콘 (SpriteCook, public/art/menu-<이름>.png). 그림을 못 불러오면 그림 글자로 바꾼다 */
-export const menuIcon = (id: 'build' | 'residents' | 'requests' | 'monuments' | 'ranking', fallback: string) =>
+export const menuIcon = (id: 'build' | 'residents' | 'requests' | 'monuments' | 'ranking' | 'news', fallback: string) =>
   `<img class="mico" src="${BASE}menu-${id}.png" alt="" aria-hidden="true" draggable="false" onerror="this.replaceWith('${fallback}')">`;
+/** 물고기 도감 그림 (public/art/fish-<id>.png). 못 불러오면 그림 글자 */
+export const fishIcon = (id: string, fallback: string) =>
+  `<img class="fico" src="${BASE}fish-${id}.png" alt="" aria-hidden="true" draggable="false" onerror="this.replaceWith('${fallback}')">`;
+/** 칭호 배지 (public/art/title-<id>.png: seori1~3 · angler · master). 못 불러오면 그림 글자 */
+export const titleIcon = (id: 'seori1' | 'seori2' | 'seori3' | 'angler' | 'master', fallback: string) =>
+  `<img class="tico" src="${BASE}title-${id}.png" alt="" aria-hidden="true" draggable="false" onerror="this.replaceWith('${fallback}')">`;
+/** 특산품 모둠 (HUD 알약). 못 불러오면 된장 항아리 아이콘 */
+export const specialsIcon = () =>
+  `<img class="ico" src="${BASE}icon-specials.png" alt="" aria-hidden="true" draggable="false" onerror="this.onerror=null;this.src='${BASE}icon-special.png'">`;
+/** public/art 그림의 온전한 주소 (인라인 style 의 url 에 쓴다 — 빌드 결과물에서 상대 주소가 어긋나지 않게) */
+export const artUrl = (name: string) => new URL(`${BASE}${name}.png`, location.href).href;
 export const icon = (id: IconId) =>
   FILES.includes(id)
     ? `<img class="ico" src="${BASE}icon-${id}.png" alt="" aria-hidden="true" draggable="false">`

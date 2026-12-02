@@ -298,6 +298,18 @@ img.ico { width: 1em; height: 1em; border: 0; border-radius: 0; background: none
 .biting .pond-view .bobber { animation: bite 0.16s linear infinite; }
 .biting .pond-view .ripple { animation-duration: 0.5s; }
 .caught .pond-view .bobber { display: none; }
+/* 그림 (SpriteCook): 물고기 · 찌 · 연못 바탕 · 칭호 배지 · 소식 아이콘. 못 불러오면 위의 CSS 그림 · 그림 글자 */
+.pond-view { background-size: cover; background-position: 50% 62%; }
+.pond-view .bobber img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.pond-view .bobber:not(.art) img, .pond-view .bobber .b-bite { display: none; }
+.pond-view .bobber.art { width: 64px; height: 64px; margin: -40px 0 0 -32px; border: 0; border-radius: 0; background: none; }
+.biting .pond-view .bobber.art .b-bite { display: block; }
+.biting .pond-view .bobber.art .b-idle:not(:only-child) { display: none; }
+.fico { width: 34px; height: 34px; display: block; object-fit: contain; -webkit-user-drag: none; }
+.dex i:has(.fico) { line-height: 0; }
+.fish-got .fico { display: inline-block; width: 52px; height: 52px; vertical-align: middle; }
+img.tico, .visit-top img.tico, .goal img.tico { width: 22px; height: 22px; display: inline-block; vertical-align: -5px; border: 0; border-radius: 0; background: none; object-fit: contain; -webkit-user-drag: none; }
+.seg .mico { width: 20px; height: 20px; display: inline-block; vertical-align: -4px; }
 .fish-say { margin: 10px 0 0 !important; min-height: 2.8em; font-size: 16px; }
 .fish-got { font-weight: normal; font-size: 22px; color: var(--accent); }
 @keyframes bob { 50% { transform: translateY(-4px); } }

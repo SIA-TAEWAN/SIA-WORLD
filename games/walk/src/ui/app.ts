@@ -79,7 +79,13 @@ export function startApp(opts: AppOpts) {
   const fixHero = () => { if (!available(hero)) hero = available(info.character) ? info.character : 'rat'; };
   fixHero();
   void refreshCat().then(() => { const h = store.get(HERO_KEY); if (h && available(h)) hero = h; fixHero(); renderAll(); });
-  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
+  // 메뉴 화면 뒤: 첫 지역 그림이 천천히 흐른다 (전체 주소 — CSS 변수 상대 url 함정 피함). 판 화면(in-game)에서는 숨김
+  const menuBg = document.createElement('div');
+  menuBg.className = 'menubg';
+  menuBg.setAttribute('aria-hidden', 'true');
+  menuBg.style.backgroundImage = `url("${regionUrl(LOOKS[0].bg)}")`;
+  document.body.prepend(menuBg);
+  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), propUrl('hurdle'), propUrl('bar'), propUrl('pouch'), propUrl('treasure'), yokaiUrl('wisp')]);
 
   // ---------- 공통 ----------
   let toastH = 0;
