@@ -427,7 +427,7 @@ export const VINE_LOW = 64;
 export const VINE = [140, 100, 150] as const;
 export const VINE_W = [14, 15, 17] as const;
 
-/** 난이도 표의 장애물 사이 최소 평지 (px) = 최소 간격 × 최고 속도 */
+/** 최소 간격 × 최고 속도 (px). 끝없는 모드 조각의 앞평지 바닥값 · 판 첫 조각 앞평지 (36판의 나머지 앞평지는 생성기가 착지 → 점프 간격으로 정한다) */
 export const minLead = (tier: 1 | 2 | 3): number => Math.ceil((TIER[tier].minGapTicks * PHYS.maxSpeed) / SUB);
 
 /** 조각 하나 (rng 로 인자를 고른다) */

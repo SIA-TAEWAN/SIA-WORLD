@@ -335,7 +335,8 @@ export function startApp(opts: AppOpts) {
   }
 
   // ---------- 판 ----------
-  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean } | null = null;
+  /** hidden = 페이지를 떠나며(pagehide) 보낸 판 (bfcache 로 돌아오면 치운다) */
+  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean } | null = null;
   let starting = false;
 
   /** 판 시작. 시작하지 못했으면 false */
@@ -427,8 +428,20 @@ export function startApp(opts: AppOpts) {
     const p = playing;
     if (!p || p.sent) return;
     p.sent = true;
+    p.hidden = true;
     const log = p.play.log.toString();
     void (p.play.finished ? api.finish(makeReport(p.start, log)) : api.giveUp(makeReport(p.start, log))).catch(() => null);
+  });
+
+  // bfcache 로 되살아나면: 떠날 때 이미 보낸 판은 멈춘 채 남아 끝나도 결과가 안 나오므로 치우고 지도(끝없는 모드는 처음 화면)로
+  addEventListener('pageshow', e => {
+    const p = playing;
+    if (!e.persisted || !p || !p.hidden) return;
+    p.play.destroy();
+    playing = null;
+    closePop();
+    if (p.stage == null) { show('title'); renderTitle(); } else openMap();
+    void refresh();
   });
 
   async function ended(log: string) {
@@ -474,7 +487,9 @@ export function startApp(opts: AppOpts) {
     const clear = s.result === 1;
     if (stage == null) {
       const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
+      const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
       openPop(`<h2>${why === 'quit' ? '산책을 마쳤어요' : '앗, 걸렸어요!'}</h2>
+        ${cause ? `<p class="hint">${cause}</p>` : ''}
         <div class="bignum"><b>${fmt(m)}</b>m</div>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
         <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop');

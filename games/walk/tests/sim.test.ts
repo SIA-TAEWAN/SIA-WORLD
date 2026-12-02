@@ -274,6 +274,24 @@ describe('끝없는 모드', () => {
     expect(JSON.stringify(c.gates.slice(0, 10))).not.toBe(JSON.stringify(a.gates.slice(0, 10)));
   });
 
+  it('울타리 · 돌담에 걸려도 바로 끝 (why fence, 규칙 3) — 모험 모드는 그대로 멈칫', () => {
+    let seed = 1;
+    while (endlessChunk(seed, 0).spec[0] !== 'fence') seed++;
+    const run = createRun({ endless: true, seed });
+    const ev = play(run, rep(R, 2000));
+    expect(run.s.result).toBe(RESULT.fail);
+    expect(run.s.why).toBe('fence');
+    expect(ev.filter(e => e.type === 'stumble')).toHaveLength(1);
+    expect(ev.at(-1)).toEqual({ type: 'fail', why: 'fence' });
+    expect(run.s.score).toBe(Math.floor((run.s.maxX - run.world.startX) / 48));
+    expect(run.s.score).toBeGreaterThan(0);
+    // 방울은 울타리를 막지 않는다 (모험 모드와 같다): 방울을 쥐여 줘도 끝
+    const r2 = createRun({ endless: true, seed });
+    r2.s.bell = 1;
+    play(r2, rep(R, 2000));
+    expect([r2.s.why, r2.s.bell, r2.s.saves]).toEqual(['fence', 1, 0]);
+  });
+
   it('한 번 빠지면 바로 끝, 점수 = 간 거리 (m), 남은 시간은 45초까지만 쌓임', () => {
     let seed = 1;
     while (endlessChunk(seed, 0).spec[0] !== 'pond') seed++;

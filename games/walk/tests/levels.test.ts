@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  FOOT_HW, JUMP_DIST, REGION_LIMIT, SIZES, STAGES, STAGE_COUNT, TIER, WALK_RULES, buildStage, minLead, pondRatio, tierOf, verifyRun, type StageDef,
+  FOOT_HW, JUMP_DIST, MODE, PHYS, REGION_LIMIT, SIZES, STAGES, STAGE_COUNT, SUB, TIER, WALK_RULES, buildChunks, cloneState, createRun, minLead,
+  pondRatio, pondWidth, step, tierOf, verifyRun, type ChunkSpec, type Run, type StageDef,
 } from '../src/rules.ts';
-import { INTRO } from '../scripts/levelgen.ts';
+import { INTRO, minSpare } from '../scripts/levelgen.ts';
+import { footprint, needFlat, stoneNeed } from '../scripts/gaps.ts';
 
 const BOT = JSON.parse(readFileSync(new URL('./fixtures/bot.json', import.meta.url), 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
 
@@ -22,7 +24,7 @@ describe('36판 목록', () => {
     const sig = (ls: readonly StageDef[]) => ls.map(d => JSON.stringify([d.limit, d.chunks, d.items])).join('|');
     let h = 0;
     for (const ch of sig(STAGES)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
-    expect([WALK_RULES, h]).toEqual([2, FINGERPRINT]);
+    expect([WALK_RULES, h]).toEqual([3, FINGERPRINT]);
   });
 
   it('연못 폭 ÷ 최대 점프 거리 ≤ 80 / 88 / 92% (덩굴 · 북 · 발판으로 건너는 연못 빼고), 7지역부터 긴 연못', () => {
@@ -43,15 +45,66 @@ describe('36판 목록', () => {
     }
   });
 
-  it('착지 후 다음 장애물까지 평지 ≥ 0.8 / 0.5 / 0.35초 × 최고 속도', () => {
+  it('착지 후 다음 점프까지 ≥ 0.8 / 0.5 / 0.35초 (최고 속도, scripts/gaps.ts 의 가장 짧게 넘는 점프 기준) — 그보다 길게 두지 않는다', () => {
     for (const d of STAGES) {
-      const w = buildStage(d);
-      const lead = minLead(tierOf(d.region));
-      for (let i = 1; i < w.obstacles.length; i++) {
-        expect(w.obstacles[i].x0 - w.obstacles[i - 1].x1, `${d.n}판 ${i}번째 장애물 앞`).toBeGreaterThanOrEqual(lead);
+      // 장애물 조각 사이 평지 ≥ 필요한 평지 (앞 착지 넘친 거리 + 다음 도움닫기 + 최소 간격)
+      expect(minSpare(d), `${d.n}판`).toBeGreaterThanOrEqual(0);
+      const tier = tierOf(d.region);
+      // 돌다리 돌 위에서도 같은 간격
+      for (const c of d.chunks) if (c[0] === 'stones') expect(c[3] as number, `${d.n}판 돌`).toBeGreaterThanOrEqual(stoneNeed(c[4] as number, tier));
+      // 첫 조각 앞은 출발해서 속도를 올릴 땅
+      const first = d.chunks.find(c => c[0] !== 'run' && c[0] !== 'flag')!;
+      expect(first[1] as number).toBeGreaterThanOrEqual(minLead(tier));
+      // 바닥값 + 덤(0~24px) 이상으로 길게 두지 않는다 (시간 맞추기 평지 'run' ≤ 64px 는 따로)
+      let prev: ChunkSpec | null = null;
+      for (const c of d.chunks) {
+        if (c[0] === 'run' || c[0] === 'flag') continue;
+        if (prev) expect((c[1] as number) - needFlat(prev, c, tier), `${d.n}판 ${JSON.stringify(c)}`).toBeLessThanOrEqual(24);
+        prev = c;
       }
-      // 돌다리 돌 폭도 같은 기준
-      for (const c of d.chunks) if (c[0] === 'stones') expect(c[3] as number).toBeGreaterThanOrEqual(lead);
+    }
+  });
+
+  it('간격 계산이 시뮬레이션과 맞다: 앞 장애물을 가장 짧게 넘어 착지 → 최소 간격 틱만 달리고 → 뛰어 다음 장애물을 넘는다', () => {
+    const R = 2;
+    const kinds: ChunkSpec[] = [
+      ['pond', 0, pondWidth(40)], ['pond', 0, pondWidth(80)], ['pond', 0, pondWidth(92)], ['fence', 0, SIZES.fenceLow, SIZES.fenceW],
+      ['fence', 0, SIZES.fenceHigh, SIZES.fenceW + 16], ['drum', 0, pondWidth(108)], ['drum', 0, pondWidth(116)], ['drumwall', 0, SIZES.fenceTall],
+    ];
+    const lead = (c: ChunkSpec, v: number): ChunkSpec => [c[0], v, ...c.slice(2)] as ChunkSpec;
+    const clean = (r: Run) => r.s.misses === 0 && r.s.stumbles === 0 && !r.s.result;
+    for (const tier of [1, 2, 3] as const) {
+      for (const A of kinds) for (const B of kinds) {
+        const a = lead(A, 400);
+        const w = buildChunks([a, lead(B, needFlat(a, B, tier))], 600);
+        const nA = buildChunks([a]).obstacles.length;
+        const run = createRun(w);
+        const fa = footprint(a);
+        const label = `묶음 ${tier}: ${JSON.stringify(A)} → ${JSON.stringify(B)}`;
+        // 최고 속도로 떼는 자리까지 (북은 그냥 달려서 밟는다)
+        const xs = fa.hold ? w.obstacles[0].x0 - fa.runup : w.obstacles[0].x0 - 300;
+        run.s.x = (xs - 20 * 6) * SUB;
+        run.s.vx = PHYS.maxSpeed;
+        for (let i = 0; i < 20; i++) step(run, R, null);
+        if (fa.hold) for (let i = 0; i < fa.hold; i++) step(run, R | 4, null);
+        let n = 0;
+        // 앞 조각의 마지막 착지 (북+담은 담 너머)
+        while ((run.s.mode !== MODE.ground || run.s.x < (w.obstacles[nA - 1].x1 - FOOT_HW) * SUB) && n++ < 400) step(run, R, null);
+        expect(clean(run), label).toBe(true);
+        // 착지한 틱부터 최소 간격 틱 동안 땅 위를 달린다 (북이면 그동안 밟지 않는다)
+        for (let i = 0; i < TIER[tier].minGapTicks; i++) { step(run, R, null); expect(run.s.mode, `${label} ${i}틱`).toBe(MODE.ground); }
+        expect(clean(run), label).toBe(true);
+        expect(run.s.obsIdx, label).toBe(nA);
+        // 그다음: 북이면 달려서, 아니면 누르는 틱 하나를 골라 넘는다
+        const ok = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20].some(h => {
+          const r: Run = { world: w, s: cloneState(run.s) };
+          for (let i = 0; i < h; i++) step(r, R | 4, null);
+          let k = 0;
+          while (r.s.obsIdx < w.obstacles.length && clean(r) && k++ < 400) step(r, R, null);
+          return clean(r) && r.s.obsIdx === w.obstacles.length;
+        });
+        expect(ok, label).toBe(true);
+      }
     }
   });
 
@@ -106,4 +159,4 @@ describe('봇 기록 (scripts/levelgen.ts 가 남긴 것)', () => {
 });
 
 /** 36판 지문 (판을 바꾸지 않는 한 그대로) */
-const FINGERPRINT = -1870543539;
+const FINGERPRINT = -955786588;

@@ -8,7 +8,8 @@
  * 규칙 요약: 땅에서만 가로 속도가 바뀐다 (공중 방향 조절 없음). 점프는 누른 순간의 속도로 날아가고, 일찍 떼면 낮게 (jumpCut).
  * 발판 끝에서 0.1초(COYOTE_TICKS) 안이면 점프 가능. 땅에 닿기 직전 누른 점프는 기억(JUMP_BUFFER).
  * 물에 빠지거나 위험물에 맞으면 마지막 깃발로 (제한시간은 계속, 노미스 보너스 없어짐). 방울이 있으면 위험물 한 번은 막아 준다.
- * 울타리 · 돌담에 걸리면 뒤로 반 칸 밀리고 1.5초 멈칫. 시간이 다 되면 실패. 끝없는 모드는 한 번 걸리면 끝.
+ * 울타리 · 돌담에 걸리면 뒤로 반 칸 밀리고 1.5초 멈칫 (방울은 막아 주지 않는다 — 방울은 위험물만). 시간이 다 되면 실패.
+ * 끝없는 모드는 한 번 걸리면 끝: 빠짐('fall') · 위험물('hit') · 울타리 · 돌담('fence', 규칙 3부터) 모두.
  */
 import {
   BELL_SAFE, BODY_H, ENDLESS, TICKS_PER_SEC, BODY_HW, COYOTE_TICKS, DEAD_TICKS, FOOT_HW, GROUND_Y, HOURGLASS_TICKS, JUMP_BUFFER, M_PX, PHYS, RESPAWN_SAFE,
@@ -22,7 +23,8 @@ import {
 export const MODE = { ground: 0, air: 1, vine: 2, stumble: 3, dead: 4 } as const;
 /** 판 결과 */
 export const RESULT = { none: 0, clear: 1, fail: 2 } as const;
-export type EndWhy = '' | 'clear' | 'time' | 'fall' | 'hit' | 'quit';
+/** 끝 까닭: fall 빠짐 · hit 위험물 · fence 울타리 · 돌담에 걸림 (fall · hit · fence 는 끝없는 모드에서만 끝이 된다) */
+export type EndWhy = '' | 'clear' | 'time' | 'fall' | 'hit' | 'fence' | 'quit';
 
 export interface WalkState {
   /** 판 시작부터 센 틱 (움직이는 것의 자리 = t 의 함수) */
@@ -365,6 +367,8 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
           s.y = G; s.vx = 0; s.vy = 0; s.mode = MODE.stumble; s.stun = STUMBLE_TICKS; s.support = -1; s.holding = 0;
           s.stumbles++; s.spoiled = s.obsIdx; resetCombo();
           emit({ type: 'stumble', x: px(), y: py() });
+          // 끝없는 모드: 울타리에 걸려도 끝 (방울은 울타리를 막지 않는다 — 모험 모드와 같다)
+          if (w.endless) finish(RESULT.fail, 'fence');
           break;
         }
       }

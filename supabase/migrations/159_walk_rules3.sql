@@ -1,0 +1,11 @@
+-- 시아산책 규칙 판본 3: 끝없는 모드에서 울타리 · 돌담에 걸려도 끝 (why 'fence', PRD '한 번 걸리면 끝'),
+-- 36판을 PRD 최소 간격 '착지 후 다음 점프까지 0.8 / 0.5 / 0.35초' 대로 다시 만들었다 (앞 장애물 착지 → 다음 점프 떼기, games/walk/scripts/gaps.ts).
+-- SQL 이 아는 것은 규칙 판본뿐이라 _walk_const 의 rules 만 2 → 3 (walk-finish 가 같은 판본만 받는다).
+-- 점수 상한 50000 · 틱당 최소 시간 0.015초 · 끝없는 모드 거리 ≤ 틱 ÷ 4 m 는 그대로 맞다 (제한시간 · 최고 속도는 그대로).
+-- 저장된 기록(walk_profiles · walk_runs · walk_weekly)은 건드리지 않는다.
+
+-- rules = supabase/functions/_shared/walk/config.ts 의 WALK_RULES, 나머지는 games/walk/src/net/api.ts 의 LIMITS · LIVES (tests/sql.test.ts)
+create or replace function public._walk_const() returns jsonb language sql immutable as $$
+  select '{"rules": 3, "stages": 36, "maxScore": 50000, "secPerTick": 0.015, "maxHours": 6, "catNeed": 3, "livesMax": 5, "regenSec": 1200}'::jsonb
+$$;
+revoke all on function public._walk_const() from public, anon, authenticated;

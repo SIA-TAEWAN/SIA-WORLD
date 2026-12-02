@@ -3,6 +3,7 @@
  *
  *   npm run levels                 36판 모두 (판마다 따로 프로세스, 8개씩)
  *   npm run levels -- --one <n>    한 판만 만들어 JSON 으로 찍는다 (안에서 쓴다)
+ *   npm run levels -- --only 3,13  그 판들만 다시 만들고 나머지는 지금 것 그대로 쓴다
  *   npm run levels -- --check      지금 판으로 봇만 다시 돌려 시간 여유를 찍는다
  *   npm run levels -- --stats      판 길이 · 봇 시간 · 가장 긴 빈 땅 · 빈 땅 비율 (장애물 앞 최소 평지도 빈 땅에 넣어 잰다)
  *
@@ -21,6 +22,7 @@ import {
   type ChunkKind, type ChunkSpec, type ItemSpec, type StageDef,
 } from '../src/rules.ts';
 import { solveHard, trace } from '../src/bot.ts';
+import { needFlat, stoneNeed } from './gaps.ts';
 
 /** 지역마다 새로 나오는 것 (PRD 지역 표) */
 export const INTRO: Record<number, ChunkKind[]> = {
@@ -87,8 +89,15 @@ export function makeStage(n: number): Made {
   const limit = REGION_LIMIT[region - 1];
   const margin = TIER[tier].marginSec;
   const target = (limit - margin) * 60;
-  // 앞평지 = PRD 최소 간격(바닥값) + 0~48px (11 · 12지역은 0~16px) — 빈 땅이 길게 이어지지 않게
+  // 앞평지는 아래 assemble 에서 다시 정한다 (gaps.ts: 앞 장애물 착지 → 다음 점프까지 PRD 최소 간격) + 0~24px (11 · 12지역 0~8px)
   const L = { ratio: ratioMax(region, stage), lead: minLead(tier), heat: Math.floor(((n - 1) * 100) / 35), spread: region >= 11 ? 1 : 3 };
+  const spread = region >= 11 ? 1 : 3;
+  /** 조각 하나 + 앞평지에 더할 몫 (돌다리는 돌 폭도 최소 간격대로) */
+  const mk = (k: ChunkKind, rng: Rng): { spec: ChunkSpec; extra: number } => {
+    let spec = makeChunk(k, L, rng);
+    if (spec[0] === 'stones') spec = ['stones', spec[1], spec[2], stoneNeed(spec[4], tier) + rng.int(0, 3) * 8, spec[4]];
+    return { spec, extra: rng.int(0, spread) * 8 };
+  };
   const withFlag = !(tier === 3 && stage === 3);
 
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -96,19 +105,22 @@ export function makeStage(n: number): Made {
     let count = 24;
     let pads: number[] = [];
     let kinds = pickKinds(region, stage, 40, rng);
-    const specs = kinds.map(k => makeChunk(k, L, rng));
+    const specs = kinds.map(k => mk(k, rng));
     const assemble = (): ChunkSpec[] => {
       const list: ChunkSpec[] = [];
       for (let i = 0; i < count; i++) {
         if (withFlag && i === Math.floor(count / 2)) list.push(['flag']);
         if (pads[i]) list.push(['run', pads[i]]);
-        list.push(specs[i]);
+        // 첫 조각은 출발해서 속도를 올릴 땅 (예전 바닥값), 그다음은 앞 조각 착지 → 이 조각 점프까지 최소 간격
+        const { spec, extra } = specs[i];
+        const lead = i === 0 ? minLead(tier) : needFlat(specs[i - 1].spec, spec, tier);
+        list.push([spec[0], lead + extra, ...spec.slice(2)] as ChunkSpec);
       }
       return list;
     };
     let best: { chunks: ChunkSpec[]; log: string; bits: number[]; ticks: number } | null = null;
     for (let it = 0; it < 16; it++) {
-      if (count > specs.length) { kinds = [...kinds, ...pickKinds(region, stage, 20, rng)]; specs.push(...kinds.slice(specs.length).map(k => makeChunk(k, L, rng))); }
+      if (count > specs.length) { kinds = [...kinds, ...pickKinds(region, stage, 20, rng)]; specs.push(...kinds.slice(specs.length).map(k => mk(k, rng))); }
       const chunks = assemble();
       const w = buildStage({ n, region, stage, limit, chunks, items: [] });
       const r = solveHard(w, { maxTicks: limit * 60 });
@@ -132,7 +144,8 @@ export function makeStage(n: number): Made {
         if (px > 0) { count++; pads = []; }
       }
     }
-    if (!best) continue;
+    // 모든 판에 돌다리 (조각 수가 줄어 pickKinds 가 넣은 돌다리가 잘려 나가면 다시)
+    if (!best || !best.chunks.some(c => c[0] === 'stones')) continue;
     const items = placeItems(n, region, stage, best.chunks, best.bits);
     const def: StageDef = { n, region, stage, limit, chunks: best.chunks, items };
     const v = verifyRun({ stage: n, seed: 0 }, { log: best.log, rules: WALK_RULES }, [...Array(n - 1).fill(def), def]);
@@ -215,6 +228,23 @@ export function emptyStats(d: StageDef): { longest: number; share: number } {
   return { longest, share: empty / (w.goal - w.startX) };
 }
 
+/** 장애물 조각 사이 평지 − 필요한 평지 (gaps.ts) 의 가장 작은 값 (px, 0 이상이어야 한다) */
+export function minSpare(d: StageDef): number {
+  const tier = tierOf(d.region);
+  let prev: ChunkSpec | null = null;
+  let flat = 0;
+  let min = Infinity;
+  for (const c of d.chunks) {
+    if (c[0] === 'run') { flat += c[1] as number; continue; }
+    if (c[0] === 'flag') { flat += 224; continue; }
+    flat += c[1] as number;
+    if (prev) min = Math.min(min, flat - needFlat(prev, c, tier));
+    prev = c;
+    flat = 0;
+  }
+  return min;
+}
+
 // ---------- 실행 ----------
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -228,9 +258,17 @@ function fmtStage(d: StageDef): string {
   return `  {\n    n: ${d.n}, region: ${d.region}, stage: ${d.stage}, limit: ${d.limit},\n    chunks: [${c}],\n    items: [${it}],\n  },`;
 }
 
-async function runAll(): Promise<void> {
-  const ns = Array.from({ length: 36 }, (_, i) => i + 1);
+async function runAll(only: number[] | null = null): Promise<void> {
+  const ns = only ?? Array.from({ length: 36 }, (_, i) => i + 1);
   const made: Made[] = [];
+  if (only) {
+    // 나머지 판은 지금 것 그대로
+    const bot = JSON.parse(readFileSync(outBot, 'utf8')) as { n: number; ticks: number; score: number; log: string }[];
+    for (const b of bot) if (!only.includes(b.n)) {
+      const def = STAGES[b.n - 1];
+      made[b.n - 1] = { def, log: b.log, ticks: b.ticks, margin: def.limit - b.ticks / 60, score: b.score };
+    }
+  }
   let next = 0;
   const worker = async () => {
     while (next < ns.length) {
@@ -271,17 +309,24 @@ if (!isMain) {
   process.stdout.write(JSON.stringify(m) + '\n');
 } else if (argv[0] === '--stats') {
   const bot = JSON.parse(readFileSync(outBot, 'utf8')) as { n: number; ticks: number }[];
+  const sum: Record<number, { share: number; longest: number; k: number }> = {};
   for (const d of STAGES) {
     const e = emptyStats(d);
     const b = bot.find(x => x.n === d.n)!;
     const w = buildStage(d);
-    console.log(`${d.n}판 (${d.region}-${d.stage}) 길이 ${((w.goal - w.startX) / 960).toFixed(1)}화면 · 봇 ${(b.ticks / 60).toFixed(1)}초 / ${d.limit}초 · 가장 긴 빈 땅 ${e.longest}px (${(e.longest / 360).toFixed(2)}초) · 빈 땅 ${(e.share * 100).toFixed(0)}%`);
+    const t = tierOf(d.region);
+    const g = (sum[t] ??= { share: 0, longest: 0, k: 0 });
+    g.share += e.share; g.longest = Math.max(g.longest, e.longest); g.k++;
+    console.log(`${d.n}판 (${d.region}-${d.stage}) 길이 ${((w.goal - w.startX) / 960).toFixed(1)}화면 · 봇 ${(b.ticks / 60).toFixed(1)}초 / ${d.limit}초 · 가장 긴 빈 땅 ${e.longest}px (${(e.longest / 360).toFixed(2)}초) · 빈 땅 ${(e.share * 100).toFixed(0)}% · 간격 남는 땅 최소 ${minSpare(d)}px`);
   }
+  for (const [t, g] of Object.entries(sum)) console.log(`묶음 ${t}: 빈 땅 평균 ${((g.share / g.k) * 100).toFixed(0)}% · 가장 긴 빈 땅 ${g.longest}px (${(g.longest / 360).toFixed(2)}초)`);
 } else if (argv[0] === '--check') {
   for (const d of STAGES) {
     const r = solveHard(buildStage(d), { maxTicks: d.limit * 60 });
     console.log(`${d.n}판 봇 ${r ? (r.ticks / 60).toFixed(1) : '실패'}초 / ${d.limit}초`);
   }
+} else if (argv[0] === '--only') {
+  await runAll(argv[1].split(',').map(Number));
 } else {
   await runAll();
 }
