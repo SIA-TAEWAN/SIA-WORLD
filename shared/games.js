@@ -58,13 +58,15 @@ export const GAMES = [
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
   { id: 'walk', name: '시아산책', desc: '십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘어요 · 가로 화면 점프 · 1인용',
     path: 'games/walk/', image: 'shared/images/card-walk.png', open: false },
+  { id: 'bubble', name: '시아보글', desc: '거품으로 요괴를 가두고 톡! 터뜨려요 · 십이지 보글보글 · 가로 화면 · 혼자 또는 둘이 협동',
+    path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false },
 ];
 
 /**
  * 로비 묶음. 로비 첫 화면은 묶음 카드이고, 누르면 그 묶음의 게임 카드가 나온다.
  * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
  * 보이는 게임이 없는 묶음은 로비에 나오지 않는다.
- * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임이고 games/dodge · siege · yokai 가 들어올 자리.
+ * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아보글이 두 번째이고 games/dodge · siege · yokai 가 들어올 자리.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
  */
 export const GROUPS = [
@@ -74,7 +76,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'traffic', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble'] },
 ];
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */

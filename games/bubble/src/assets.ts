@@ -1,0 +1,353 @@
+/**
+ * 시아보글 그림 — 모든 그림은 이 파일에서 이름(텍스처 키)으로 부른다.
+ *
+ *  - 캐릭터: 시아열두길 대원 시트 games/twelve/public/art/hero-<id>.png (13종, 고양이 포함)
+ *    가로 5칸(서기 · 걷기 A · 걷기 B · 공격 · 구르기) × 세로 3줄(앞 · 옆(오른쪽) · 뒤), 칸 192. 옆 줄(5~9)을 쓴다.
+ *  - 요괴 8종 + 저승사자 · 대장 12종: 시아열두길(= 시아카드배틀과 같은 그림) public/art 의 e-* · b-* 그림
+ *  둘 다 복사하지 않고 빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일). 실행 중 ../twelve/art/ 주소는 PR 검사에서 404.
+ *  그림을 못 불러오면 코드로 그린 대체 그림 (makeFallbacks).
+ *  - 거품 · 발판 · 간식 · 아이템 · 적 탄은 코드로 그린다 (makeCodeTextures, drawBoard).
+ */
+import Phaser from 'phaser';
+import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } from './rules.ts';
+import { RES } from './ui/dpr.ts';
+
+/** 한 칸 = 20px (판 32 × 26칸 = 640 × 520) */
+export const TILE_PX = 20;
+export const BOARD_W = COLS * TILE_PX;
+export const BOARD_H = ROWS * TILE_PX;
+export const HERO_FRAME = 192;
+/** 옆 줄 칸 번호: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 */
+export const SIDE = { stand: 5, walkA: 6, walkB: 7, attack: 8, roll: 9 } as const;
+/** 앞 줄 서기 (정보판 얼굴) */
+export const FRONT = 0;
+
+const HEROES = import.meta.glob('../../twelve/public/art/hero-*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const MONSTERS = import.meta.glob(
+  [
+    '../../twelve/public/art/e-wisp.png', '../../twelve/public/art/e-acorn.png', '../../twelve/public/art/e-spirit.png', '../../twelve/public/art/e-toad.png',
+    '../../twelve/public/art/e-shade.png', '../../twelve/public/art/e-fox.png', '../../twelve/public/art/e-bomber.png', '../../twelve/public/art/e-guard.png',
+    '../../twelve/public/art/b-*.png', '!**/b-*-atk.png',
+  ],
+  { query: '?url', import: 'default', eager: true },
+) as Record<string, string>;
+const art = (name: string) => MONSTERS[`../../twelve/public/art/${name}.png`] ?? null;
+
+export const CHAR_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig', 'cat'] as const;
+export const heroUrl = (id: string) => HEROES[`../../twelve/public/art/hero-${id}.png`] ?? null;
+
+/** 캐릭터 이름 (shared/zodiac.js nick · 띠) */
+export const CHAR_INFO: Record<string, { nick: string; name: string; emoji: string; color: number }> = {
+  rat: { nick: '찍찍이', name: '쥐', emoji: '🐭', color: 0x7fd3ff },
+  ox: { nick: '우직이', name: '소', emoji: '🐮', color: 0x9be27a },
+  tiger: { nick: '어흥이', name: '호랑이', emoji: '🐯', color: 0xffb347 },
+  rabbit: { nick: '깡총이', name: '토끼', emoji: '🐰', color: 0xff9ad5 },
+  dragon: { nick: '여의룡', name: '용', emoji: '🐲', color: 0x6fe0c8 },
+  snake: { nick: '스르르', name: '뱀', emoji: '🐍', color: 0xc6ec6a },
+  horse: { nick: '따각이', name: '말', emoji: '🐴', color: 0xffd34d },
+  sheep: { nick: '몽실이', name: '양', emoji: '🐑', color: 0xd9c7ff },
+  monkey: { nick: '재롱이', name: '원숭이', emoji: '🐵', color: 0xffa07a },
+  rooster: { nick: '꼬꼬댁', name: '닭', emoji: '🐔', color: 0xff7a7a },
+  dog: { nick: '멍뭉이', name: '개', emoji: '🐶', color: 0xe0b98a },
+  pig: { nick: '꿀꿀이', name: '돼지', emoji: '🐷', color: 0xffb6c1 },
+  cat: { nick: '야옹이', name: '고양이', emoji: '🐱', color: 0xb388ff },
+};
+/** 거품 쏘는 소리 높낮이 (캐릭터마다 조금씩) */
+export const charRate = (id: string) => 0.85 + (Math.max(0, CHAR_IDS.indexOf(id as (typeof CHAR_IDS)[number])) % 7) * 0.05;
+
+/** 요괴 → 그림 · 이름 · 대체 그림 색 */
+export const ENEMY_ART: Record<EnemyType, { art: string; name: string; color: number }> = {
+  wisp: { art: 'e-wisp', name: '도깨비불', color: 0x6fb8ff },
+  rock: { art: 'e-acorn', name: '돌던지기 요괴', color: 0x9a6a3a },
+  ghost: { art: 'e-spirit', name: '떠도는 귀신', color: 0xcfe8ff },
+  spring: { art: 'e-toad', name: '용수철 요괴', color: 0x9ab04a },
+  wing: { art: 'e-shade', name: '날개 요괴', color: 0x4a4a8a },
+  fire: { art: 'e-fox', name: '불뿜기 요괴', color: 0xff8a3a },
+  bottle: { art: 'e-bomber', name: '술병 요괴', color: 0xff5a4a },
+  laser: { art: 'e-guard', name: '레이저 요괴', color: 0x9aa4b0 },
+  reaper: { art: 'b-reaper', name: '저승사자', color: 0x2a1a10 },
+};
+export const enemyKey = (t: EnemyType) => `mon-${t}`;
+
+/** 지역 1~12: 이름 · 대장 · 발판 색 (DESIGN.md 의 색 값 안에서) */
+export interface RegionLook { name: string; boss: string; bossArt: string; tile: number; top: number; edge: number; glow: number }
+export const REGIONS: RegionLook[] = [
+  { name: '곳간', boss: '큰 도깨비불', bossArt: 'b-bigDokkaebi', tile: 0xc98f58, top: 0xe2b07a, edge: 0x8a5a3a, glow: 0xffd34d },
+  { name: '외양간', boss: '바위 거인', bossArt: 'b-bulgasal', tile: 0xd9a05b, top: 0xf1dfb6, edge: 0x9a6a3a, glow: 0xffe066 },
+  { name: '대나무숲', boss: '구미호', bossArt: 'b-gumiho', tile: 0x4cb86a, top: 0x8fcc9b, edge: 0x2f7a44, glow: 0x7cc08a },
+  { name: '달나라', boss: '방아 요괴', bossArt: 'b-dueoksini', tile: 0xc9d1dd, top: 0xffffff, edge: 0x8a96a8, glow: 0xfff4c2 },
+  { name: '용궁', boss: '이무기', bossArt: 'b-imugi', tile: 0x6cc6b5, top: 0xa9ddc6, edge: 0x3a8a7a, glow: 0x8fd3f5 },
+  { name: '동굴', boss: '불뱀', bossArt: 'b-gangcheori', tile: 0x8a6a4a, top: 0xb59a7a, edge: 0x5a4030, glow: 0xf9a873 },
+  { name: '초원', boss: '바람 요괴', bossArt: 'b-centipede', tile: 0x7cc08a, top: 0xc4e8a0, edge: 0x4a8a5a, glow: 0xa9ddc6 },
+  { name: '구름 목장', boss: '구름 요괴', bossArt: 'b-jangsanbeom', tile: 0x9fd6ff, top: 0xffffff, edge: 0x4aa8ff, glow: 0xffffff },
+  { name: '산속 사원', boss: '손오공 요괴', bossArt: 'b-guardCaptain', tile: 0xe86a5a, top: 0xf7c1a8, edge: 0x9a3a2a, glow: 0xffd34d },
+  { name: '장터 지붕', boss: '번개 닭 요괴', bossArt: 'b-yagwanggwi', tile: 0x4b7fb4, top: 0x7fb8e8, edge: 0x2a4f7a, glow: 0xffe066 },
+  { name: '밤 골목', boss: '그림자 요괴', bossArt: 'b-final', tile: 0x6b5fa5, top: 0x9a8fd0, edge: 0x3a3068, glow: 0xb388ff },
+  { name: '요괴 궁궐', boss: '요괴 왕', bossArt: 'b-yeomra', tile: 0xff4d6d, top: 0xffd34d, edge: 0x9a2040, glow: 0xff9ad5 },
+];
+export const bossKey = (region: number) => `boss-${region}`;
+/** 판 바탕 (시아팡팡 판 색 = theme.js PANG.board) */
+export const BOARD_BG = 0x2b2350;
+
+/** 간식 8단계 (값이 클수록 큰 간식): 이름 · 색 */
+export const FOODS = [
+  { at: 0, color: 0xff6b6b, leaf: true }, // 사과
+  { at: 1000, color: 0xffb347, leaf: true }, // 귤
+  { at: 2000, color: 0xffe066, leaf: false }, // 바나나떡
+  { at: 3000, color: 0xff9ad5, leaf: true }, // 복숭아
+  { at: 5000, color: 0x9be27a, leaf: true }, // 수박
+  { at: 7000, color: 0xb388ff, leaf: true }, // 포도
+  { at: 10000, color: 0xffd34d, leaf: false }, // 복주머니
+  { at: 50000, color: 0xff4d6d, leaf: false }, // 대장 보물
+];
+export const foodKey = (value: number) => {
+  let i = 0;
+  for (let k = 0; k < FOODS.length; k++) if (value >= FOODS[k].at) i = k;
+  return `food-${i}`;
+};
+export const itemKey = (k: ItemKind, value: number) => (k === 'food' ? foodKey(value) : `item-${k}`);
+
+/** 불러올 그림 (Boot 에서) */
+export function queueArt(load: Phaser.Loader.LoaderPlugin) {
+  for (const id of CHAR_IDS) {
+    const u = heroUrl(id);
+    if (u) load.spritesheet(`hero-${id}`, u, { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
+  }
+  for (const [t, v] of Object.entries(ENEMY_ART)) {
+    const u = art(v.art);
+    if (u) load.image(enemyKey(t as EnemyType), u);
+  }
+  REGIONS.forEach((r, i) => {
+    const u = art(r.bossArt);
+    if (u) load.image(bossKey(i + 1), u);
+  });
+}
+
+type Ctx = CanvasRenderingContext2D;
+const hex = (c: number, a = 1) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
+const INK = '#2a1a10';
+
+function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (x: Ctx) => void) {
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  const t = scene.textures.createCanvas(key, w, h);
+  if (!t) return;
+  draw(t.getContext());
+  t.refresh();
+}
+
+/** 그림을 못 불러온 것만 코드 그림으로 (동그라미 + 얼굴) */
+export function makeFallbacks(scene: Phaser.Scene) {
+  for (const id of CHAR_IDS) {
+    const key = `hero-${id}`;
+    if (scene.textures.exists(key)) continue;
+    const info = CHAR_INFO[id];
+    const t = scene.textures.createCanvas(key, HERO_FRAME * 5, HERO_FRAME * 3);
+    if (!t) continue;
+    const x = t.getContext();
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+      const cx = c * HERO_FRAME + 96, cy = r * HERO_FRAME + 110;
+      x.fillStyle = hex(info.color); x.strokeStyle = INK; x.lineWidth = 8;
+      x.beginPath(); x.arc(cx, cy, 64, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.font = '72px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(info.emoji, cx, cy + 4);
+      t.add(r * 5 + c, 0, c * HERO_FRAME, r * HERO_FRAME, HERO_FRAME, HERO_FRAME);
+    }
+    t.refresh();
+  }
+  const blob = (key: string, size: number, color: number) => {
+    if (scene.textures.exists(key)) return;
+    canvasTex(scene, key, size, size, (x) => {
+      const r = size * 0.4;
+      x.fillStyle = hex(color); x.strokeStyle = INK; x.lineWidth = size / 24;
+      x.beginPath(); x.arc(size / 2, size / 2 + size * 0.05, r, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.fillStyle = '#fff';
+      for (const s of [-1, 1]) { x.beginPath(); x.arc(size / 2 + s * r * 0.35, size / 2 - r * 0.1, r * 0.2, 0, Math.PI * 2); x.fill(); }
+      x.fillStyle = INK;
+      for (const s of [-1, 1]) { x.beginPath(); x.arc(size / 2 + s * r * 0.35, size / 2 - r * 0.05, r * 0.1, 0, Math.PI * 2); x.fill(); }
+    });
+  };
+  for (const [t, v] of Object.entries(ENEMY_ART)) blob(enemyKey(t as EnemyType), 128, v.color);
+  REGIONS.forEach((r, i) => blob(bossKey(i + 1), 256, r.tile));
+}
+
+/** 코드로 그리는 그림 (거품 · 간식 · 아이템 · 적 탄 · 작은 조각) */
+export function makeCodeTextures(scene: Phaser.Scene) {
+  const S = 64; // 거품 그림 크기 (화면에서는 44px 쯤으로 줄여 그린다)
+  const bubble = (key: string, ring: number, fill: number, fillA: number, deco?: (x: Ctx) => void) =>
+    canvasTex(scene, key, S, S, (x) => {
+      const c = S / 2, r = S / 2 - 4;
+      const g = x.createRadialGradient(c - 8, c - 10, 4, c, c, r);
+      g.addColorStop(0, hex(0xffffff, Math.min(1, fillA + 0.25)));
+      g.addColorStop(0.6, hex(fill, fillA));
+      g.addColorStop(1, hex(fill, Math.min(1, fillA + 0.25)));
+      x.fillStyle = g;
+      x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = hex(ring); x.lineWidth = 4;
+      x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke();
+      deco?.(x);
+      // 반짝임
+      x.fillStyle = 'rgba(255,255,255,.9)';
+      x.beginPath(); x.ellipse(c - 11, c - 13, 7, 4, -0.7, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.arc(c + 12, c + 11, 2.5, 0, Math.PI * 2); x.fill();
+    });
+  for (const id of CHAR_IDS) bubble(`bub-${id}`, CHAR_INFO[id].color, CHAR_INFO[id].color, 0.22);
+  bubble('bub-trap', 0xffffff, 0xbff0ff, 0.18);
+  bubble('bub-warn', 0xff4d6d, 0xff9ad5, 0.25);
+  bubble('bub-water', 0x3d8bff, 0x8fd3f5, 0.55, (x) => {
+    x.fillStyle = '#3d8bff';
+    x.beginPath(); x.moveTo(32, 16); x.bezierCurveTo(44, 32, 42, 44, 32, 46); x.bezierCurveTo(22, 44, 20, 32, 32, 16); x.fill();
+  });
+  bubble('bub-thunder', 0xf0a500, 0xffe066, 0.55, (x) => {
+    x.fillStyle = '#fff4c2'; x.strokeStyle = INK; x.lineWidth = 2.5;
+    x.beginPath(); x.moveTo(36, 12); x.lineTo(22, 34); x.lineTo(31, 34); x.lineTo(26, 52); x.lineTo(43, 28); x.lineTo(33, 28); x.lineTo(38, 12); x.closePath(); x.fill(); x.stroke();
+  });
+  bubble('bub-fire', 0xe86a5a, 0xf9a873, 0.55, (x) => {
+    x.fillStyle = '#ff4d6d';
+    x.beginPath(); x.moveTo(32, 12); x.bezierCurveTo(46, 28, 46, 48, 32, 50); x.bezierCurveTo(18, 48, 18, 30, 26, 22); x.bezierCurveTo(26, 32, 32, 30, 32, 12); x.fill();
+    x.fillStyle = '#ffe066';
+    x.beginPath(); x.arc(32, 41, 6, 0, Math.PI * 2); x.fill();
+  });
+  const LETTER_COLORS = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
+  LETTERS.forEach((ch, i) =>
+    bubble(`bub-letter-${i}`, LETTER_COLORS[i], 0xffffff, 0.85, (x) => {
+      x.font = '30px Jua, "Malgun Gothic", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = 5; x.strokeStyle = '#fff'; x.strokeText(ch, 32, 34);
+      x.fillStyle = hex(LETTER_COLORS[i]); x.fillText(ch, 32, 34);
+    }),
+  );
+
+  // 간식: 동그란 과일 + 잎 / 떡 / 복주머니
+  FOODS.forEach((f, i) =>
+    canvasTex(scene, `food-${i}`, 48, 48, (x) => {
+      x.strokeStyle = INK; x.lineWidth = 3;
+      if (i === 6 || i === 7) {
+        // 복주머니
+        x.fillStyle = hex(f.color);
+        x.beginPath(); x.moveTo(14, 18); x.quadraticCurveTo(4, 42, 24, 44); x.quadraticCurveTo(44, 42, 34, 18); x.closePath(); x.fill(); x.stroke();
+        x.fillStyle = i === 7 ? '#ffd34d' : '#ff4d6d';
+        x.beginPath(); x.ellipse(24, 16, 12, 5, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+        x.fillStyle = '#fff'; x.font = '14px sans-serif'; x.textAlign = 'center'; x.fillText('福', 24, 36);
+        return;
+      }
+      if (i === 2) {
+        // 떡
+        x.fillStyle = '#fff8e8';
+        x.beginPath(); x.ellipse(24, 30, 17, 11, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+        x.fillStyle = hex(f.color);
+        x.beginPath(); x.ellipse(24, 24, 15, 9, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+        return;
+      }
+      x.fillStyle = hex(f.color);
+      x.beginPath(); x.arc(24, 27, 15, 0, Math.PI * 2); x.fill(); x.stroke();
+      if (i === 4) { x.strokeStyle = '#2f7a44'; x.lineWidth = 2; for (const dx of [-7, 0, 7]) { x.beginPath(); x.moveTo(24 + dx, 13); x.quadraticCurveTo(24 + dx * 1.6, 27, 24 + dx, 41); x.stroke(); } x.strokeStyle = INK; }
+      x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(18, 21, 4, 0, Math.PI * 2); x.fill();
+      if (f.leaf) {
+        x.fillStyle = '#4cb86a';
+        x.beginPath(); x.ellipse(29, 10, 7, 3.5, -0.5, 0, Math.PI * 2); x.fill(); x.lineWidth = 2; x.stroke();
+      }
+    }),
+  );
+
+  canvasTex(scene, 'item-shoes', 48, 48, (x) => {
+    x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(14, 10); x.lineTo(26, 10); x.lineTo(26, 28); x.lineTo(40, 32); x.quadraticCurveTo(44, 40, 38, 40); x.lineTo(10, 40); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = '#fff'; x.fillRect(10, 36, 30, 4);
+  });
+  const candy = (key: string, color: number) =>
+    canvasTex(scene, key, 48, 48, (x) => {
+      x.fillStyle = hex(color); x.strokeStyle = INK; x.lineWidth = 3;
+      for (const s of [-1, 1]) { x.beginPath(); x.moveTo(24 + s * 10, 24); x.lineTo(24 + s * 22, 14); x.lineTo(24 + s * 22, 34); x.closePath(); x.fill(); x.stroke(); }
+      x.beginPath(); x.arc(24, 24, 11, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(24, 24, 5, 0.5, 4); x.stroke();
+    });
+  candy('item-candyRange', 0x3d8bff);
+  candy('item-candySpeed', 0xffd34d);
+  candy('item-candyRate', 0xff4d6d);
+  canvasTex(scene, 'item-umbrella', 48, 48, (x) => {
+    x.fillStyle = '#b388ff'; x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.arc(24, 24, 18, Math.PI, 0); x.closePath(); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(24, 24); x.lineTo(24, 40); x.quadraticCurveTo(24, 44, 18, 42); x.stroke();
+  });
+  canvasTex(scene, 'item-clock', 48, 48, (x) => {
+    x.fillStyle = '#fff8e8'; x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.arc(24, 26, 16, 0, Math.PI * 2); x.fill(); x.stroke();
+    x.fillStyle = '#ffd34d'; x.beginPath(); x.arc(13, 11, 5, 0, Math.PI * 2); x.arc(35, 11, 5, 0, Math.PI * 2); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(24, 26); x.lineTo(24, 15); x.moveTo(24, 26); x.lineTo(32, 28); x.stroke();
+  });
+
+  // 적 탄
+  canvasTex(scene, 'shot-rock', 32, 32, (x) => {
+    x.fillStyle = '#9a8c7e'; x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(6, 18); x.lineTo(12, 6); x.lineTo(24, 7); x.lineTo(28, 20); x.lineTo(18, 28); x.closePath(); x.fill(); x.stroke();
+  });
+  canvasTex(scene, 'shot-bottle', 32, 32, (x) => {
+    x.fillStyle = '#7cc08a'; x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.roundRect(9, 12, 14, 17, 4); x.fill(); x.stroke();
+    x.fillStyle = '#c98f58'; x.fillRect(13, 4, 6, 9); x.strokeRect(13, 4, 6, 9);
+  });
+  canvasTex(scene, 'shot-fire', 96, 32, (x) => {
+    const g = x.createLinearGradient(0, 0, 96, 0);
+    g.addColorStop(0, 'rgba(255,224,102,.95)'); g.addColorStop(0.6, 'rgba(255,138,58,.95)'); g.addColorStop(1, 'rgba(255,77,109,.2)');
+    x.fillStyle = g;
+    x.beginPath(); x.moveTo(0, 16); x.quadraticCurveTo(30, 0, 96, 6); x.quadraticCurveTo(60, 16, 96, 26); x.quadraticCurveTo(30, 32, 0, 16); x.fill();
+  });
+  canvasTex(scene, 'shot-orb', 32, 32, (x) => {
+    const g = x.createRadialGradient(16, 16, 2, 16, 16, 14);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#b388ff'); g.addColorStop(1, 'rgba(107,95,165,.2)');
+    x.fillStyle = g; x.beginPath(); x.arc(16, 16, 14, 0, Math.PI * 2); x.fill();
+  });
+  canvasTex(scene, 'dot', 16, 16, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(8, 8, 7, 0, Math.PI * 2); x.fill(); });
+  canvasTex(scene, 'star', 24, 24, (x) => {
+    x.fillStyle = '#fff';
+    x.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 5 : 11; x.lineTo(12 + Math.cos(a) * r, 12 + Math.sin(a) * r); }
+    x.closePath(); x.fill();
+  });
+  canvasTex(scene, 'heart', 24, 22, (x) => {
+    x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 2.5;
+    x.beginPath(); x.moveTo(12, 20); x.bezierCurveTo(-4, 9, 4, -2, 12, 6); x.bezierCurveTo(20, -2, 28, 9, 12, 20); x.fill(); x.stroke();
+  });
+}
+
+/** 라운드 판 그림 (바탕 + 발판). 같은 캔버스 텍스처 'board' 에 다시 그린다 */
+export function drawBoard(scene: Phaser.Scene, def: RoundDef) {
+  const look = REGIONS[def.region - 1];
+  const key = 'board';
+  let t = scene.textures.exists(key) ? (scene.textures.get(key) as Phaser.Textures.CanvasTexture) : null;
+  if (!t) t = scene.textures.createCanvas(key, BOARD_W * RES, BOARD_H * RES);
+  if (!t) return;
+  const x = t.getContext();
+  x.setTransform(RES, 0, 0, RES, 0, 0);
+  const P = TILE_PX;
+  x.clearRect(0, 0, BOARD_W, BOARD_H);
+  // 바탕: 밤하늘 + 지역 빛이 아래에서 은은하게
+  x.fillStyle = hex(BOARD_BG);
+  x.fillRect(0, 0, BOARD_W, BOARD_H);
+  const g = x.createLinearGradient(0, 0, 0, BOARD_H);
+  g.addColorStop(0, hex(look.glow, 0));
+  g.addColorStop(1, hex(look.glow, 0.22));
+  x.fillStyle = g;
+  x.fillRect(0, 0, BOARD_W, BOARD_H);
+  // 작은 별 (라운드마다 같은 자리)
+  let seed = def.n * 9301 + 49297;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  x.fillStyle = 'rgba(255,255,255,.35)';
+  for (let i = 0; i < 40; i++) { x.beginPath(); x.arc(rnd() * BOARD_W, rnd() * BOARD_H * 0.8, 0.6 + rnd() * 1.4, 0, Math.PI * 2); x.fill(); }
+  // 발판: 칸마다 둥근 블록 + 윗면 밝게 + 아래 그림자
+  const solid = (r: number, c: number) => r >= 0 && r < ROWS && c >= 0 && c < COLS && def.rows[r][c] === '#';
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!solid(r, c)) continue;
+      const px = c * P, py = r * P;
+      x.fillStyle = hex(look.edge);
+      x.fillRect(px, py, P, P);
+      x.fillStyle = hex(look.tile);
+      x.beginPath(); x.roundRect(px + 1, py + 1, P - 2, P - 3, 4); x.fill();
+      if (!solid(r - 1, c)) { x.fillStyle = hex(look.top); x.fillRect(px + 1, py + 1, P - 2, 5); }
+      x.fillStyle = 'rgba(255,255,255,.25)';
+      x.fillRect(px + 4, py + 8, 3, 3);
+      if (!solid(r + 1, c)) { x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(px, py + P, P, 3); }
+    }
+  }
+  t.refresh();
+}
