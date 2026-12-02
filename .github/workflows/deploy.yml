@@ -40,7 +40,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # 빌드할 패키지(games/ 의 package.json 이 있는 폴더 전부)와 테스트할 패키지를 고른다.
+  # 테스트는 이번 push 로 바뀐 패키지만 (앞 배포 커밋 BEFORE → 지금, scripts/changed-packages.mjs — 공용 파일이 바뀌면 전부).
+  # 나머지는 바뀌지 않았으므로 앞선 배포에서 이미 테스트됐다. 손으로 돌렸거나 BEFORE 가 조상이 아니면(강제 push) 전부.
+  # 오래 걸리는 봇 시험(SLOW_TESTS)은 직접 바뀐 패키지만 (direct).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.pick.outputs.packages }}
+      test: ${{ steps.test.outputs.packages }}
+      slow: ${{ steps.test.outputs.direct }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: pick
+        run: node scripts/changed-packages.mjs --all | grep '^packages=' >> "$GITHUB_OUTPUT"
+      - id: test
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            node scripts/changed-packages.mjs "$BEFORE" >> "$GITHUB_OUTPUT"
+          else
+            echo "손으로 돌렸거나 앞 커밋이 조상이 아님 — 전부 테스트 (봇 시험 포함)"
+            all=$(node scripts/changed-packages.mjs --all | grep '^packages=' | cut -d= -f2-)
+            echo "packages=$all" >> "$GITHUB_OUTPUT"
+            echo "direct=$all" >> "$GITHUB_OUTPUT"
+          fi
+
+  # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
+  shared:
+    name: 로비·공용 코드 검사
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,176 +83,88 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            e2e/package-lock.json
-            games/tank/package-lock.json
-            games/package-lock.json
-            games/running/package-lock.json
-            games/volleyball/package-lock.json
-            games/survival/package-lock.json
-            games/defense/package-lock.json
-            games/village/package-lock.json
-            games/charge/package-lock.json
-            games/finger/package-lock.json
-            games/twelve/package-lock.json
-            games/tower/package-lock.json
-            games/card/package-lock.json
-            games/pang/package-lock.json
-            games/ace/package-lock.json
-            games/block/package-lock.json
-            games/swipe/package-lock.json
-            games/nyang/package-lock.json
-            games/box/package-lock.json
-            games/traffic/package-lock.json
-            games/walk/package-lock.json
-            games/bubble/package-lock.json
-            games/war/package-lock.json
-      # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
-      - name: 로비·공용 코드 문법 검사
-        run: |
+          cache-dependency-path: e2e/package-lock.json
+      - run: |
           (cd e2e && npm ci)
           bash scripts/check-shared.sh
-      # 서버 함수 입구(index.ts)는 게임 패키지 tsc 가 안 본다 — 깨진 채로 가면 migrate 뒤 functions 단계에서 멈춘다
+
+  # 서버 함수 입구(index.ts)는 게임 패키지 tsc 가 안 본다 — 깨진 채로 가면 migrate 뒤 functions 단계에서 멈춘다
+  function-check:
+    name: Edge Function 타입 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
       - uses: denoland/setup-deno@v2
         with:
           deno-version: 2.x
-      - name: Edge Function 타입 검사
-        run: deno check supabase/functions/*/index.ts
-      - name: 시아탱크 테스트·빌드
-        working-directory: games/tank
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아맞고·시아카지노 규칙 엔진 테스트·빌드
-        working-directory: games
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아레이스 테스트·빌드
-        working-directory: games/running
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아배구 테스트·빌드
-        working-directory: games/volleyball
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아서바이벌 테스트·빌드
-        working-directory: games/survival
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아디펜스 테스트·빌드
-        working-directory: games/defense
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아마을 테스트·빌드
-        working-directory: games/village
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아돌격대 테스트·빌드
-        working-directory: games/charge
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아핑거 테스트·빌드
-        working-directory: games/finger
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아열두길 테스트·빌드
-        working-directory: games/twelve
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아의탑 테스트·빌드
-        working-directory: games/tower
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아카드배틀 테스트·빌드
-        working-directory: games/card
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아팡팡 테스트·빌드
-        working-directory: games/pang
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아에이스 테스트·빌드
-        working-directory: games/ace
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아블록 테스트·빌드
-        working-directory: games/block
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아스와이프 테스트·빌드
-        working-directory: games/swipe
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아집사 테스트·빌드
-        working-directory: games/nyang
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아상자 테스트·빌드
-        working-directory: games/box
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아트래픽 테스트·빌드
-        working-directory: games/traffic
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아산책 테스트·빌드
-        working-directory: games/walk
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아보글 테스트·빌드
-        working-directory: games/bubble
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - name: 시아대전 테스트·빌드
-        working-directory: games/war
-        run: |
-          npm ci
-          npm test
-          npm run build
+      - run: deno check supabase/functions/*/index.ts
+
+  # 게임 패키지마다 따로 (동시에) 빌드한다. 새 게임은 games/<이름>/package.json 만 있으면 저절로 들어온다.
+  package:
+    name: ${{ matrix.pkg }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        pkg: ${{ fromJSON(needs.plan.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.pkg }}/package-lock.json
+      - run: npm ci
+        working-directory: ${{ matrix.pkg }}
+      - name: 테스트
+        if: contains(fromJSON(needs.plan.outputs.test), matrix.pkg)
+        working-directory: ${{ matrix.pkg }}
+        env:
+          SLOW_TESTS: ${{ contains(fromJSON(needs.plan.outputs.slow), matrix.pkg) && '1' || '' }}
+        run: npm test
+      - name: 빌드
+        working-directory: ${{ matrix.pkg }}
+        run: npm run build
+      - id: name
+        env:
+          PKG: ${{ matrix.pkg }}
+        run: echo "artifact=dist-$(echo "$PKG" | tr '/' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: ${{ matrix.pkg }}/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  build:
+    name: 사이트 모으기 · 화면 스모크 테스트
+    needs: [plan, shared, function-check, package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: _dists
       - name: 사이트 파일 모으기
         # 로비 + shared + 앱(PWA) 파일 + 각 게임 dist 를 _site/ 에 (scripts/assemble-site.sh — PR 검사와 같은 스크립트)
-        run: bash scripts/assemble-site.sh "$GITHUB_SHA"
+        run: |
+          bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
+          bash scripts/assemble-site.sh "$GITHUB_SHA"
+      # 브라우저 내려받기는 Playwright 판본마다 캐시한다 (시스템 라이브러리는 매번 설치)
+      - id: pw
+        run: echo "version=$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       # 배포될 모양 그대로 띄워 각 게임을 휴대폰 크기로 열고 시작 버튼까지 눌러 본다 (e2e/tests/games.ts).
       # 잡히지 않은 오류 · 사이트 파일 404 · 빈 화면이면 실패 → 배포하지 않는다. 배포에서는 모든 게임이 빌드돼 있어야 한다.
       - name: 화면 스모크 테스트 (E2E)
@@ -225,6 +172,7 @@ jobs:
         env:
           E2E_REQUIRE_ALL: '1'
         run: |
+          npm ci
           npx playwright install --with-deps chromium
           npx playwright test
       - name: 스모크 테스트 결과 올리기 (실패했을 때)
