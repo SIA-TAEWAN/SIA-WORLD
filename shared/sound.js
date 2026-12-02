@@ -156,10 +156,26 @@ export const SOUNDS = {
   trafficThud: [0.6, 0.05, 90, 0, 0.03, 0.14, 1, 1.8, -3, 0, 0, 0, 0, 1.4],
   trafficHeart: [0.45, 0, 880, 0, 0.03, 0.16, 1, 1.5, -20, 0, -220, 0.05],
   trafficFail: [0.55, 0, 392, 0.02, 0.16, 0.5, 1, 1.2, -2, 0, -98, 0.12],
+  // 시아보글: 거품 쏘기(캐릭터마다 rate) · 가두기 · 터뜨리기(연쇄마다 rate 올림) · 빠져나옴 · 간식 · 아이템 · 글자 · 목숨 +1 · 서둘러 · 쓰러짐 · 특수 거품 3 · 대장 맞음 · 라운드 클리어 (점프는 jump)
+  bubbleShoot: [0.35, 0.05, 520, 0, 0.02, 0.07, 0, 1.4, 14, 0, 0, 0, 0, 0.2],
+  bubbleTrap: [0.45, 0.03, 700, 0.005, 0.05, 0.14, 0, 1.2, -8, 0, 350, 0.04],
+  bubblePop: [0.5, 0.05, 900, 0, 0.015, 0.08, 1, 1.8, 0, 0, 450, 0.02],
+  bubbleEscape: [0.45, 0.05, 260, 0.01, 0.06, 0.16, 2, 1.4, 6],
+  bubbleEat: [0.4, 0, 1200, 0, 0.03, 0.1, 1, 1.5, 0, 0, 600, 0.03],
+  bubbleItem: [0.5, 0, 784, 0.01, 0.08, 0.2, 0, 1.3, 0, 0, 392, 0.05, 0.05],
+  bubbleLetter: [0.55, 0, 1047, 0.01, 0.1, 0.25, 0, 1.3, 0, 0, 523, 0.06],
+  bubbleExtend: [0.7, 0, 523, 0.02, 0.25, 0.45, 0, 1.3, 0, 0, 262, 0.07, 0.07, 0, 12],
+  bubbleHurry: [0.65, 0, 880, 0.01, 0.12, 0.12, 2, 1, 0, 0, 0, 0, 0.12],
+  bubbleDie: [0.6, 0, 440, 0.02, 0.2, 0.45, 1, 1.3, -3, 0, -110, 0.1],
+  bubbleThunder: [0.75, 0.1, 120, 0, 0.1, 0.4, 4, 2.4, -0.4, 0, 0, 0, 0, 2.4],
+  bubbleWater: [0.5, 0.3, 400, 0.05, 0.25, 0.3, 4, 0.5, -2, 0, 0, 0, 0, 1.2],
+  bubbleFire: [0.6, 0.2, 200, 0.02, 0.2, 0.35, 4, 1.6, -1, 0, 0, 0, 0, 1.6],
+  bubbleBossHit: [0.6, 0.05, 180, 0, 0.03, 0.14, 2, 1.8, -4, 0, 0, 0, 0, 0.8],
+  bubbleClear: [0.65, 0, 659, 0.02, 0.2, 0.4, 0, 1.3, 0, 0, 330, 0.07, 0.07, 0, 12],
 };
 
 /** 이름별 최소 간격(ms): 칩 여러 개 → 짧은 간격으로 한 번씩 */
-const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80 };
+const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, bubbleShoot: 50, bubblePop: 40, bubbleTrap: 50, bubbleEat: 50, bubbleBossHit: 70, bubbleEscape: 120 };
 const DEFAULT_GAP = 90;
 const MAX_VOICES = 6;
 

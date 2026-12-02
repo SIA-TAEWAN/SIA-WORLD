@@ -1,0 +1,622 @@
+/**
+ * 게임 화면: 가운데 판(32 × 26칸, 한 칸 20px) + 왼쪽 1P 정보판 · 오른쪽 라운드 정보판.
+ * 엔진은 Run 이 고정 60틱으로 돌리고, 여기서는 prev → 지금 사이를 보간해 그린다 (run.lerp).
+ * 소리 · 배경음 · 지역 클리어 조각 보내기 · 게임 끝은 hooks 로 바깥(main.ts)에 알린다.
+ */
+import Phaser from 'phaser';
+import {
+  BODY, BOSS_BODY, BUBBLE, LETTERS, REGION_CHAR, TILE, TIMES, roundDef,
+  type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
+} from '../rules.ts';
+import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
+import type { Run, TickInfo } from '../game/run.ts';
+
+const W = 960;
+/** 판 왼쪽 위 (화면 좌표) */
+export const BX = 160, BY = 10;
+const PX = TILE_PX / TILE;
+const sx = (x: number) => BX + x * PX;
+const sy = (y: number) => BY + y * PX;
+const FONT = 'Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const INK = '#2a1a10';
+const BUB_PX = 46;
+const HERO_SCALE = 0.29;
+const FOE_PX = 46;
+
+export interface PlayHooks {
+  sfx(name: string, opts?: { rate?: number; volume?: number }): void;
+  bgm(scene: 'main' | 'boss'): void;
+  /** 엔진 사건 (게임 흐름: regionClear · over · ending) */
+  event(e: GameEvent, s: GameState): void;
+  /** 지역 n 을 깼을 때 배너 아랫줄 (새로 열린 친구 등). 없으면 null */
+  regionNote(n: number): string | null;
+  /** 이번 틱 입력 (main 이 Input 또는 봇에서) */
+  input(): number;
+  best: number;
+}
+
+type Txt = Phaser.GameObjects.Text;
+const text = (scene: Phaser.Scene, x: number, y: number, s: string, size: number, color = '#ffffff', stroke = 5) =>
+  scene.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: INK, strokeThickness: stroke }).setOrigin(0.5);
+
+export class PlayScene extends Phaser.Scene {
+  run: Run | null = null;
+  hooks: PlayHooks | null = null;
+  private boardImg!: Phaser.GameObjects.Image;
+  private fx!: Phaser.GameObjects.Graphics;
+  private heroes: Phaser.GameObjects.Sprite[] = [];
+  private rideBub: Phaser.GameObjects.Image[] = [];
+  private bubbles = new Map<number, Phaser.GameObjects.Container>();
+  private foes = new Map<number, Phaser.GameObjects.Image>();
+  private items = new Map<number, Phaser.GameObjects.Image>();
+  private shots = new Map<number, Phaser.GameObjects.Image>();
+  private boss: Phaser.GameObjects.Image | null = null;
+  private bossBar!: Phaser.GameObjects.Graphics;
+  private bossName!: Txt;
+  private hurryTxt!: Txt;
+  private dim!: Phaser.GameObjects.Rectangle;
+  private drawnRound = 0;
+  private fireT = [0, 0];
+  private landT = [0, 0];
+  private wasGrounded = [true, true];
+  private frame = 0;
+  // 정보판
+  private hud!: {
+    face: Phaser.GameObjects.Image; nick: Txt; score: Txt; lives: Txt; heart: Phaser.GameObjects.Image;
+    letters: { bg: Phaser.GameObjects.Arc; t: Txt }[]; items: Phaser.GameObjects.Image[];
+    round: Txt; region: Txt; best: Txt; bossLine: Txt; keys: Txt;
+  };
+  private last = { score: -1, lives: -1, letters: -1, round: -1, items: '' };
+
+  constructor() { super('play'); }
+
+  create() {
+    this.bubbles.clear(); this.foes.clear(); this.items.clear(); this.shots.clear();
+    this.boss = null; this.drawnRound = 0; this.heroes = []; this.rideBub = [];
+    this.last = { score: -1, lives: -1, letters: -1, round: -1, items: '' };
+    this.cameras.main.setBackgroundColor('#9fd6ff');
+    // 바탕 (판 밖): 하늘 그라데이션
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x4aa8ff, 0x4aa8ff, 0xffe9b8, 0xffe9b8, 1);
+    bg.fillRect(0, 0, W, 540);
+    // 판 테두리
+    const frame = this.add.graphics();
+    frame.fillStyle(0x2a1a10, 1).fillRoundedRect(BX - 6, BY - 6, BOARD_W + 12, BOARD_H + 12, 12);
+    this.boardImg = this.add.image(BX, BY, '__DEFAULT').setOrigin(0);
+    this.fx = this.add.graphics().setDepth(6);
+    this.bossBar = this.add.graphics().setDepth(9);
+    this.bossName = text(this, BX + BOARD_W / 2, BY + 14, '', 15, '#ffffff', 4).setDepth(9);
+    this.hurryTxt = text(this, BX + BOARD_W / 2, BY + BOARD_H / 2 - 60, '서둘러!', 54, '#ff4d6d', 8).setDepth(12).setVisible(false);
+    this.dim = this.add.rectangle(BX, BY, BOARD_W, BOARD_H, 0x2a1a10, 0.45).setOrigin(0).setDepth(20).setVisible(false);
+    this.makeHud();
+  }
+
+  /** 새 판 (run 을 받은 뒤) */
+  begin(run: Run, hooks: PlayHooks) {
+    this.run = run;
+    this.hooks = hooks;
+    for (const h of this.heroes) h.destroy();
+    for (const b of this.rideBub) b.destroy();
+    this.heroes = run.s.players.map((p) => this.add.sprite(0, 0, `hero-${p.character}`, SIDE.stand).setOrigin(0.5, 0.86).setScale(HERO_SCALE).setDepth(4));
+    this.rideBub = run.s.players.map((p) => this.add.image(0, 0, `bub-${p.character}`).setDisplaySize(64, 64).setDepth(5).setVisible(false));
+    const p0 = run.s.players[0];
+    this.hud.face.setTexture(`hero-${p0.character}`, FRONT);
+    this.hud.nick.setText(CHAR_INFO[p0.character]?.nick ?? '');
+    this.hud.best.setText(hooks.best.toLocaleString());
+    this.clearPools();
+    this.drawnRound = 0;
+    run.onTick = (t) => this.onTick(t);
+    this.roundStart(run.s.round, true);
+  }
+
+  setPaused(on: boolean) { this.dim.setVisible(on); }
+
+  private clearPools() {
+    for (const m of [this.bubbles, this.foes, this.items, this.shots] as Map<number, Phaser.GameObjects.GameObject>[]) {
+      for (const o of m.values()) o.destroy();
+      m.clear();
+    }
+    this.boss?.destroy();
+    this.boss = null;
+  }
+
+  // ---------------- 정보판 ----------------
+
+  private panel(x: number, y: number, w: number, h: number) {
+    const g = this.add.graphics();
+    g.fillStyle(0x2a1a10, 1).fillRoundedRect(x, y + 5, w, h, 18);
+    g.fillStyle(0xfff8e8, 1).fillRoundedRect(x, y, w, h, 18);
+    g.lineStyle(3, 0x2a1a10, 1).strokeRoundedRect(x, y, w, h, 18);
+    return g;
+  }
+
+  private makeHud() {
+    // 1P (왼쪽)
+    this.panel(8, 10, 144, 300);
+    const pill = this.add.graphics();
+    pill.fillStyle(0x3d8bff, 1).fillRoundedRect(20, 20, 40, 24, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(20, 20, 40, 24, 12);
+    text(this, 40, 32, '1P', 16, '#ffffff', 3);
+    const nick = text(this, 104, 32, '', 15, INK, 0);
+    const face = this.add.image(80, 92, 'hero-rat', FRONT).setScale(0.42);
+    text(this, 80, 146, '점수', 14, '#8a6a4a', 0);
+    const score = text(this, 80, 170, '0', 26, '#ffd34d', 5);
+    const heart = this.add.image(58, 206, 'heart');
+    const lives = text(this, 92, 206, '×2', 20, INK, 0);
+    const letters = LETTERS.map((ch, i) => {
+      const bg = this.add.circle(32 + i * 32, 244, 14, 0xeee2c8).setStrokeStyle(2, 0x2a1a10);
+      const t = text(this, 32 + i * 32, 245, ch, 16, '#c9b48e', 0);
+      return { bg, t };
+    });
+    const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, i) => this.add.image(29 + i * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18));
+    // 오른쪽: 라운드
+    this.panel(808, 64, 144, 246);
+    text(this, 880, 86, '라운드', 15, '#8a6a4a', 0);
+    const round = text(this, 880, 118, '1', 40, '#ffffff', 6);
+    const region = text(this, 880, 158, '', 16, INK, 0);
+    const bossLine = text(this, 880, 182, '', 14, '#ff4d6d', 0);
+    text(this, 880, 222, '최고 점수', 14, '#8a6a4a', 0);
+    const best = text(this, 880, 246, '0', 20, INK, 0);
+    const keys = this.add.text(880, 286, '', { fontFamily: FONT, fontSize: '12px', color: '#8a6a4a', align: 'center' }).setOrigin(0.5);
+    this.hud = { face, nick, score, lives, heart, letters, items, round, region, best, bossLine, keys };
+    // 키보드 안내 (터치 기기는 화면 버튼이 그 자리에 온다 — main 이 setKeysHint)
+    const hint = this.add.text(80, 420, '← → 이동\nX · ↑ 점프\nZ · Space 거품\nEsc 멈춤', {
+      fontFamily: FONT, fontSize: '14px', color: '#2a1a10', align: 'center', lineSpacing: 6,
+    }).setOrigin(0.5).setName('keysHint');
+    hint.setVisible(false);
+  }
+
+  /** 키보드 안내 보이기 (터치 기기가 아니면) */
+  setKeysHint(on: boolean) {
+    (this.children.getByName('keysHint') as Txt | null)?.setVisible(on);
+  }
+
+  private updateHud(s: GameState) {
+    const p = s.players[0];
+    const L = this.last;
+    if (p.score !== L.score) {
+      if (L.score >= 0) this.tweens.add({ targets: this.hud.score, scale: { from: 1.18, to: 1 }, duration: 160 });
+      L.score = p.score;
+      this.hud.score.setText(p.score.toLocaleString());
+    }
+    if (p.lives !== L.lives) { L.lives = p.lives; this.hud.lives.setText(`×${p.lives}`); }
+    if (p.letters !== L.letters) {
+      L.letters = p.letters;
+      const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
+      this.hud.letters.forEach((l, i) => {
+        const on = !!(p.letters & (1 << i));
+        l.bg.setFillStyle(on ? cols[i] : 0xeee2c8);
+        l.t.setColor(on ? '#ffffff' : '#c9b48e');
+      });
+    }
+    const it = `${+p.shoes}${+p.candyRange}${+p.candySpeed}${+p.candyRate}`;
+    if (it !== L.items) {
+      L.items = it;
+      [p.shoes, p.candyRange, p.candySpeed, p.candyRate].forEach((on, i) => this.hud.items[i].setAlpha(on ? 1 : 0.18));
+    }
+    if (s.round !== L.round) {
+      L.round = s.round;
+      const def = roundDef(s.round);
+      this.hud.round.setText(String(s.round));
+      this.hud.region.setText(`${def.region}지역 · ${REGIONS[def.region - 1].name}`);
+      this.hud.bossLine.setText(def.boss ? `대장전 · ${REGIONS[def.region - 1].boss}` : `${def.region}-${((s.round - 1) % 8) + 1}`);
+      this.hud.bossLine.setColor(def.boss ? '#ff4d6d' : '#8a6a4a');
+    }
+    if (this.hooks && p.score > this.hooks.best) this.hud.best.setText(p.score.toLocaleString());
+  }
+
+  // ---------------- 사건 ----------------
+
+  private onTick(t: TickInfo) {
+    const s = this.run!.s;
+    const h = this.hooks!;
+    s.players.forEach((pl, i) => {
+      if (this.fireT[i] > 0) this.fireT[i]--;
+      if (this.landT[i] > 0) this.landT[i]--;
+      if (pl.mode === 'play' && pl.grounded && !this.wasGrounded[i]) this.landT[i] = 8;
+      this.wasGrounded[i] = pl.grounded;
+    });
+    if (!t.roundChanged) {
+      const popped: Bubble[] = [];
+      for (const b of t.gone) {
+        const big = b.kind !== 'empty';
+        if (b.age >= (b.kind === 'trap' ? 99999 : BUBBLE.emptyLife) - 1) continue; // 저절로 사라진 것은 작게
+        this.burst(sx(b.x + BODY / 2), sy(b.y + BODY / 2), b.kind === 'trap' ? 0xffd34d : b.kind === 'empty' ? CHAR_INFO[s.players[Math.max(0, b.owner)]?.character ?? 'rat']?.color ?? 0xffffff : 0xffffff, big ? 9 : 5, big ? 34 : 22);
+        popped.push(b);
+      }
+      for (const e of t.goneEnemies) if (e.type !== 'reaper') this.burst(sx(e.x + BODY / 2), sy(e.y + BODY / 2), 0xffffff, 8, 30);
+      for (const it of t.goneItems) if (it.ttl > 1) this.sparkle(sx(it.x + BODY / 2), sy(it.y + BODY / 2));
+      this.popped = popped;
+    }
+    for (const e of t.events) this.onEvent(e, s);
+    for (const e of t.events) h.event(e, s);
+  }
+  private popped: Bubble[] = [];
+
+  private onEvent(e: GameEvent, s: GameState) {
+    const h = this.hooks!;
+    const p = 'p' in e ? s.players[e.p] : null;
+    switch (e.t) {
+      case 'fire': this.fireT[e.p] = 10; h.sfx('bubbleShoot', { rate: charRate(p?.character ?? 'rat') }); break;
+      case 'jump': h.sfx('jump', { volume: 0.6 }); break;
+      case 'trap': h.sfx('bubbleTrap'); break;
+      case 'pop': {
+        h.sfx('bubblePop', { rate: 1 + Math.min(6, e.enemies) * 0.12 });
+        const traps = this.popped.filter((b) => b.kind === 'trap');
+        const at = traps.length ? traps : this.popped;
+        let x = p ? sx(p.x + BODY / 2) : BX + BOARD_W / 2, y = p ? sy(p.y) : BY + BOARD_H / 2;
+        if (at.length) { x = at.reduce((a, b) => a + sx(b.x + BODY / 2), 0) / at.length; y = at.reduce((a, b) => a + sy(b.y + BODY / 2), 0) / at.length; }
+        if (e.enemies > 0) {
+          this.popup(x, y - 10, `+${e.score.toLocaleString()}`, e.enemies >= 3 ? 26 : 20, e.enemies >= 2 ? '#ffd34d' : '#ffffff');
+          if (e.enemies >= 2) this.popup(x, y - 38, `${e.enemies}연쇄!`, 22, '#ff9ad5');
+          if (e.enemies >= 3) this.cameras.main.shake(120, 0.004);
+        }
+        break;
+      }
+      case 'escape': h.sfx('bubbleEscape'); break;
+      case 'eat':
+        h.sfx(e.kind === 'food' ? 'bubbleEat' : 'bubbleItem', { rate: e.kind === 'food' ? 1 + Math.min(e.value, 10000) / 20000 : 1 });
+        if (p && e.value > 0) this.popup(sx(p.x + BODY / 2), sy(p.y) - 6, `+${e.value.toLocaleString()}`, 16, '#ffffff');
+        if (p && e.kind !== 'food') this.popup(sx(p.x + BODY / 2), sy(p.y) - 28, ITEM_NAME[e.kind] ?? '', 16, '#ffd34d');
+        break;
+      case 'item': h.sfx('bubbleItem', { volume: 0.5 }); break;
+      case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, '#ffd34d'); break;
+      case 'extend': h.sfx('bubbleExtend'); this.banner('목숨 +1!', '', '#ff9ad5'); break;
+      case 'hurry': h.sfx('bubbleHurry'); h.bgm('boss'); this.flashHurry(); break;
+      case 'reaper': h.sfx('survBossWarn'); this.popup(BX + BOARD_W / 2, BY + 60, '저승사자가 와요!', 22, '#ff4d6d'); break;
+      case 'die':
+        h.sfx('bubbleDie');
+        this.cameras.main.shake(220, 0.006);
+        if (!roundDef(s.round).boss) h.bgm('main');
+        this.hurryTxt.setVisible(false);
+        break;
+      case 'out': break;
+      case 'special': h.sfx(e.kind === 'thunder' ? 'bubbleThunder' : e.kind === 'water' ? 'bubbleWater' : 'bubbleFire'); break;
+      case 'bossHit': h.sfx('bubbleBossHit'); break;
+      case 'bossDown': h.sfx('survBossDown'); this.cameras.main.shake(400, 0.01); this.banner('대장을 물리쳤어요!', `+50,000`, '#ffd34d'); break;
+      case 'clear': h.sfx('bubbleClear'); this.hurryTxt.setVisible(false); break;
+      case 'skip': this.banner(`${e.to}라운드로 휙!`, '', '#9fd6ff'); break;
+      case 'round': this.roundStart(e.round, false); break;
+      case 'regionClear': {
+        h.sfx('newRecord');
+        const note = h.regionNote(e.region);
+        this.banner(`${e.region}지역 클리어!`, note ?? `${REGIONS[e.region - 1].name}의 요괴를 모두 물리쳤어요`, '#ffd34d', 2600);
+        this.confetti();
+        break;
+      }
+      case 'over': break;
+      case 'ending': this.confetti(); break;
+    }
+  }
+
+  private roundStart(n: number, first: boolean) {
+    const def = roundDef(n);
+    if (this.drawnRound !== n) { drawBoard(this, def); this.boardImg.setTexture('board'); this.drawnRound = n; }
+    this.clearPools();
+    this.hurryTxt.setVisible(false);
+    this.hooks?.bgm(def.boss ? 'boss' : 'main');
+    const look = REGIONS[def.region - 1];
+    if (def.boss) this.banner('대장전!', look.boss, '#ff4d6d', 1600);
+    else if (first || (n - 1) % 8 === 0) this.banner(`${def.region}지역 · ${look.name}`, `라운드 ${n}`, '#ffd34d', 1600);
+    else this.banner(`라운드 ${n}`, '', '#ffffff', 1200);
+  }
+
+  // ---------------- 연출 조각 ----------------
+
+  private banner(big: string, small: string, color: string, ms = 1400) {
+    const cx = BX + BOARD_W / 2, cy = BY + BOARD_H / 2 - 30;
+    const a = text(this, cx, cy, big, 44, color, 8).setDepth(15);
+    const b = small ? text(this, cx, cy + 44, small, 20, '#ffffff', 5).setDepth(15) : null;
+    const objs = b ? [a, b] : [a];
+    this.tweens.add({ targets: objs, scale: { from: 0.4, to: 1 }, duration: 260, ease: 'Back.Out' });
+    this.tweens.add({ targets: objs, alpha: 0, delay: ms, duration: 300, onComplete: () => objs.forEach((o) => o.destroy()) });
+  }
+
+  private popup(x: number, y: number, s: string, size: number, color: string) {
+    if (!s) return;
+    const t = text(this, x, y, s, size, color, 4).setDepth(14);
+    this.tweens.add({ targets: t, y: y - 34, alpha: { from: 1, to: 0 }, duration: 900, ease: 'Cubic.Out', onComplete: () => t.destroy() });
+  }
+
+  private burst(x: number, y: number, color: number, n: number, dist: number) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const d = this.add.image(x, y, i % 2 ? 'dot' : 'star').setTint(color).setDepth(13).setScale(0.5 + Math.random() * 0.5);
+      this.tweens.add({ targets: d, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, scale: 0.2, angle: 180, duration: 380 + Math.random() * 160, ease: 'Cubic.Out', onComplete: () => d.destroy() });
+    }
+  }
+
+  private sparkle(x: number, y: number) {
+    const d = this.add.image(x, y, 'star').setTint(0xffe066).setDepth(13);
+    this.tweens.add({ targets: d, scale: { from: 1.4, to: 0 }, angle: 120, duration: 360, onComplete: () => d.destroy() });
+  }
+
+  private confetti() {
+    const cols = [0xff4d6d, 0xffd34d, 0x4cb86a, 0x3d8bff, 0xff9ad5];
+    for (let i = 0; i < 40; i++) {
+      const x = BX + Math.random() * BOARD_W;
+      const d = this.add.image(x, BY - 10, 'dot').setTint(cols[i % cols.length]).setDepth(16).setScale(0.6, 0.35);
+      this.tweens.add({ targets: d, y: BY + BOARD_H * (0.6 + Math.random() * 0.4), x: x + (Math.random() - 0.5) * 120, angle: 720, alpha: 0, duration: 1400 + Math.random() * 900, ease: 'Sine.In', onComplete: () => d.destroy() });
+    }
+  }
+
+  private flashHurry() {
+    this.hurryTxt.setVisible(true).setAlpha(1).setScale(1);
+    this.tweens.add({ targets: this.hurryTxt, scale: { from: 1.3, to: 1 }, duration: 300, yoyo: false });
+    this.tweens.add({ targets: this.hurryTxt, alpha: 0, delay: 1600, duration: 300, onComplete: () => this.hurryTxt.setVisible(false) });
+  }
+
+  // ---------------- 그리기 ----------------
+
+  /** 진짜 시간 (Phaser 의 delta 는 고르게 다듬어져 느린 기기에서 게임 시간이 늦어진다) */
+  private lastNow = 0;
+
+  update() {
+    const run = this.run;
+    const now = performance.now();
+    const delta = this.lastNow ? now - this.lastNow : 0;
+    this.lastNow = now;
+    if (!run || !this.hooks) return;
+    run.update(delta, () => this.hooks!.input());
+    this.frame++;
+    this.render(run.s);
+  }
+
+  private render(s: GameState) {
+    const run = this.run!;
+    if (this.drawnRound !== s.round) this.roundStart(s.round, false);
+    const tick = s.tick + run.alpha;
+    this.fx.clear();
+    this.renderItems(s, run);
+    this.renderFoes(s, run, tick);
+    this.renderBoss(s, run, tick);
+    this.renderPlayers(s, run, tick);
+    this.renderBubbles(s, run, tick);
+    this.renderShots(s, run, tick);
+    this.renderEffects(s, tick);
+    this.updateHud(s);
+    if (s.hurry && s.phase === 'play' && !this.hurryTxt.visible && (s.tick % 120) < 2) {
+      // 서둘러 중에는 판 테두리가 붉게 깜빡
+      this.fx.lineStyle(4, 0xff4d6d, 0.8).strokeRect(BX + 2, BY + 2, BOARD_W - 4, BOARD_H - 4);
+    }
+  }
+
+  private sync<T extends { id: number }, O extends Phaser.GameObjects.GameObject>(
+    pool: Map<number, O>, list: readonly T[], make: (v: T) => O, draw: (o: O, v: T) => void,
+  ) {
+    const seen = new Set<number>();
+    for (const v of list) {
+      seen.add(v.id);
+      let o = pool.get(v.id);
+      if (!o) { o = make(v); pool.set(v.id, o); }
+      draw(o, v);
+    }
+    for (const [id, o] of pool) if (!seen.has(id)) { o.destroy(); pool.delete(id); }
+  }
+
+  private renderItems(s: GameState, run: Run) {
+    this.sync(this.items, s.items, (it: Item) => this.add.image(0, 0, itemKey(it.kind, it.value)).setDepth(2).setDisplaySize(30, 30), (o, it) => {
+      const p = run.lerp(`i${it.id}`, it.x, it.y);
+      o.setPosition(sx(p.x + BODY / 2), sy(p.y + BODY / 2) + 2 + (it.grounded ? Math.sin((s.tick + it.id * 7) / 10) * 1.5 : 0));
+      o.setAlpha(it.ttl < 120 && (s.tick >> 2) & 1 ? 0.35 : 1);
+    });
+  }
+
+  private renderFoes(s: GameState, run: Run, tick: number) {
+    this.sync(this.foes, s.enemies, (e: Enemy) => {
+      const im = this.add.image(0, 0, enemyKey(e.type)).setDepth(3);
+      im.setData('base', (e.type === 'reaper' ? FOE_PX + 10 : FOE_PX) / Math.max(im.width, im.height));
+      return im;
+    }, (o, e) => {
+      const p = run.lerp(`e${e.id}`, e.x, e.y);
+      const base = o.getData('base') as number;
+      const flyer = e.type === 'ghost' || e.type === 'wing' || e.type === 'wisp' || e.type === 'laser' || e.type === 'reaper';
+      const ph = tick / 6 + e.id;
+      let sxk = 1, syk = 1, dy = 0;
+      if (s.freeze > 0) { /* 멈춤 */ } else if (flyer) dy = Math.sin(ph / 1.5) * 2.5;
+      else if (e.grounded && e.vx !== 0) { const k = Math.abs(Math.sin(ph)); syk = 1 - 0.08 * k; sxk = 1 + 0.06 * k; dy = -k * 2; }
+      else if (!e.grounded) { syk = 1.08; sxk = 0.94; }
+      o.setPosition(sx(p.x + BODY / 2), sy(p.y + BODY) - (FOE_PX / 2) * syk + 2 + dy);
+      o.setScale(base * sxk, base * syk);
+      o.setFlipX(e.dir < 0);
+      if (s.freeze > 0) o.setTint(0x9fd6ff);
+      else if (e.type === 'reaper') { o.clearTint(); o.setAlpha(0.75 + Math.sin(tick / 5) * 0.2); }
+      else if (e.angry) o.setTint((tick >> 3) & 1 ? 0xff6a6a : 0xff9a9a);
+      else o.clearTint();
+    });
+  }
+
+  private renderBoss(s: GameState, run: Run, tick: number) {
+    const bo = s.boss;
+    this.bossBar.clear();
+    if (!bo) {
+      if (this.boss) { this.boss.destroy(); this.boss = null; }
+      this.bossName.setText('');
+      return;
+    }
+    if (!this.boss) {
+      this.boss = this.add.image(0, 0, bossKey(bo.region)).setDepth(3);
+      this.boss.setData('base', (BOSS_BODY * PX * 1.3) / Math.max(this.boss.width, this.boss.height));
+    }
+    const im = this.boss;
+    const p = run.lerp('boss', bo.x, bo.y);
+    const base = im.getData('base') as number;
+    const wob = Math.sin(tick / 8) * 0.04;
+    im.setPosition(sx(p.x + BOSS_BODY / 2), sy(p.y + BOSS_BODY / 2));
+    im.setScale(base * (1 + wob), base * (1 - wob));
+    im.setFlipX(bo.vx < 0);
+    if (bo.dying) { im.setAngle(bo.dying * 6); im.setAlpha(Math.max(0, 1 - bo.dying / 120)); }
+    else { im.setAngle(Math.sin(tick / 20) * 4); im.setAlpha(1); }
+    if (bo.flash > 0) im.setTintFill(0xffffff); else if (s.freeze > 0) im.setTint(0x9fd6ff); else im.clearTint();
+    // 체력 줄 (판 위쪽)
+    const w = 260, x = BX + (BOARD_W - w) / 2, y = BY + 26;
+    this.bossBar.fillStyle(0x2a1a10, 0.85).fillRoundedRect(x - 3, y - 3, w + 6, 16, 8);
+    this.bossBar.fillStyle(0xeee2c8, 1).fillRoundedRect(x, y, w, 10, 5);
+    const k = bo.maxHp ? bo.hp / bo.maxHp : 0;
+    if (k > 0) this.bossBar.fillStyle(0xff4d6d, 1).fillRoundedRect(x, y, Math.max(10, w * k), 10, 5);
+    this.bossName.setText(REGIONS[bo.region - 1].boss).setPosition(BX + BOARD_W / 2, BY + 14);
+  }
+
+  private renderPlayers(s: GameState, run: Run, tick: number) {
+    s.players.forEach((pl: Player, i) => {
+      const sp = this.heroes[i];
+      const ride = this.rideBub[i];
+      if (!sp) return;
+      if (pl.mode === 'out') { sp.setVisible(false); ride.setVisible(false); return; }
+      sp.setVisible(true);
+      const p = run.lerp(`p${i}`, pl.x, pl.y);
+      let x = sx(p.x + BODY / 2), y = sy(p.y + BODY) + 1;
+      let frame: number = SIDE.stand;
+      let scx = 1, scy = 1, angle = 0, alpha = 1;
+      ride.setVisible(false);
+      if (s.phase === 'intro') {
+        // 거품을 타고 위에서 내려온다
+        const k = Math.min(1, (s.phaseT + run.alpha) / TIMES.intro);
+        const e = 1 - Math.pow(1 - k, 3);
+        y = BY - 30 + (y - (BY - 30)) * e;
+        ride.setVisible(k < 0.98).setPosition(x, y - 18).setAlpha(1 - k * 0.6);
+      } else if (pl.mode === 'dead') {
+        frame = SIDE.roll;
+        angle = (tick * 18) % 360;
+        const k = 1 - pl.timer / TIMES.dead;
+        y -= Math.sin(Math.min(1, k * 2) * Math.PI) * 30;
+        alpha = pl.timer < 30 ? pl.timer / 30 : 1;
+      } else {
+        const moving = pl.vx !== 0;
+        if (this.fireT[i] > 0) frame = SIDE.attack;
+        else if (!pl.grounded) frame = SIDE.walkB;
+        else if (moving) frame = Math.floor(tick / 7) & 1 ? SIDE.walkA : SIDE.walkB;
+        if (!pl.grounded) { const up = pl.vy < 0; scy = up ? 1.08 : 1.02; scx = up ? 0.94 : 0.98; }
+        if (this.landT[i] > 0) { const k = this.landT[i] / 8; scy = 1 - 0.14 * k; scx = 1 + 0.12 * k; }
+        if (pl.grounded && moving) y -= Math.abs(Math.sin(tick / 7 * Math.PI / 2)) * 2;
+        if (pl.invuln > 0 && (Math.floor(tick) >> 2) & 1) alpha = 0.35;
+        if (pl.carried) { angle = Math.sin(tick / 3) * 20; }
+      }
+      sp.setFrame(frame).setPosition(x, y).setScale(HERO_SCALE * scx, HERO_SCALE * scy).setAngle(angle).setAlpha(alpha);
+      sp.setFlipX(pl.dir < 0);
+    });
+  }
+
+  private renderBubbles(s: GameState, run: Run, tick: number) {
+    this.sync(this.bubbles, s.bubbles, (b: Bubble) => this.makeBubble(s, b), (c, b) => {
+      if (c.getData('kind') !== b.kind) {
+        // 빈 거품이 요괴를 가뒀다 → 새로
+        c.removeAll(true);
+        this.fillBubble(c, s, b);
+      }
+      const p = run.lerp(`b${b.id}`, b.x, b.y);
+      let x = sx(p.x + BODY / 2), y = sy(p.y + BODY / 2);
+      const grow = b.phase === 'shot' ? 0.55 + 0.45 * Math.min(1, b.age / 8) : 1;
+      const wob = Math.sin(tick / 9 + b.id) * 0.045;
+      let warn = false;
+      if (b.kind === 'empty' && b.age > BUBBLE.emptyLife - 150) warn = true;
+      if (b.kind === 'trap' && b.age > BUBBLE.trapLife - 150) { warn = true; x += Math.sin(tick * 1.7) * 1.6; }
+      c.setPosition(x, y).setScale(grow * (1 + wob), grow * (1 - wob));
+      const ring = c.getData('ring') as Phaser.GameObjects.Image;
+      if (b.kind === 'empty' || b.kind === 'trap') {
+        const key = warn && (Math.floor(tick) >> 3) & 1 ? 'bub-warn' : (c.getData('ringKey') as string);
+        if (ring.texture.key !== key) ring.setTexture(key);
+      }
+      const foe = c.getData('foe') as Phaser.GameObjects.Image | undefined;
+      if (foe) {
+        foe.setAngle(Math.sin(tick / 7 + b.id) * 12);
+        if (warn) foe.setTint(0xff9a9a); else foe.clearTint();
+      }
+    });
+  }
+
+  private makeBubble(s: GameState, b: Bubble) {
+    const c = this.add.container(0, 0).setDepth(5);
+    this.fillBubble(c, s, b);
+    return c;
+  }
+
+  private fillBubble(c: Phaser.GameObjects.Container, s: GameState, b: Bubble) {
+    c.setData('kind', b.kind);
+    c.setData('foe', undefined);
+    let key: string;
+    if (b.kind === 'trap') {
+      key = 'bub-trap';
+      const foe = this.add.image(0, 0, enemyKey(b.enemy ?? 'wisp'));
+      foe.setScale((BUB_PX * 0.72) / Math.max(foe.width, foe.height));
+      c.add(foe);
+      c.setData('foe', foe);
+    } else if (b.kind === 'letter') key = `bub-letter-${b.letter}`;
+    else if (b.kind === 'empty') key = `bub-${s.players[b.owner]?.character ?? 'rat'}`;
+    else key = `bub-${b.kind}`;
+    const ring = this.add.image(0, 0, key).setDisplaySize(BUB_PX, BUB_PX);
+    c.add(ring);
+    c.setData('ring', ring);
+    c.setData('ringKey', key);
+  }
+
+  private renderShots(s: GameState, run: Run, tick: number) {
+    this.sync(this.shots, s.shots.filter((o) => o.kind !== 'laser'), (o) => {
+      const im = this.add.image(0, 0, `shot-${o.kind}`).setDepth(6);
+      if (o.kind === 'fire') im.setDisplaySize(o.w * PX * 1.1, o.h * PX * 1.8);
+      else im.setDisplaySize(Math.max(o.w, o.h) * PX * 1.2, Math.max(o.w, o.h) * PX * 1.2);
+      return im;
+    }, (im, o) => {
+      const p = run.lerp(`s${o.id}`, o.x, o.y);
+      im.setPosition(sx(p.x + o.w / 2), sy(p.y + o.h / 2));
+      if (o.kind === 'fire') { im.setFlipX(o.vx < 0); im.setAlpha(0.8 + Math.sin(tick) * 0.2); }
+      else if (o.kind === 'orb') im.setScale(im.scaleX, im.scaleX).setAngle(tick * 8);
+      else im.setAngle(tick * (o.vx >= 0 ? 12 : -12));
+    });
+    // 레이저: 기둥
+    for (const o of s.shots) {
+      if (o.kind !== 'laser') continue;
+      const x = sx(o.x), y = sy(o.y), w = o.w * PX, h = o.h * PX;
+      this.fx.fillStyle(0xff4d6d, 0.35).fillRect(x - 3, y, w + 6, h);
+      this.fx.fillStyle(0xffffff, 0.9).fillRect(x + w * 0.3, y, w * 0.4, h);
+    }
+  }
+
+  private renderEffects(s: GameState, tick: number) {
+    const g = this.fx;
+    for (const w of s.waters) {
+      for (let i = 0; i < w.trail.length; i += 2) {
+        const x = sx(w.trail[i] + BODY / 2), y = sy(w.trail[i + 1] + BODY / 2) + 6;
+        g.fillStyle(0x3d8bff, 0.55).fillCircle(x, y, 12);
+        g.fillStyle(0x8fd3f5, 0.8).fillCircle(x - 2, y - 3, 7);
+      }
+      g.fillStyle(0xffffff, 0.9).fillCircle(sx(w.x + BODY / 2) - 3, sy(w.y + BODY / 2) + 2, 4);
+    }
+    for (const b of s.bolts) {
+      const x = sx(b.x), y = sy(b.y + BODY / 2), len = BODY * PX;
+      g.lineStyle(6, 0xf0a500, 0.6);
+      this.zigzag(g, x, y, len, tick);
+      g.lineStyle(3, 0xfff4c2, 1);
+      this.zigzag(g, x, y, len, tick);
+    }
+    for (const f of s.flames) {
+      if (f.falling) {
+        const x = sx(f.x + BODY / 2), y = sy(f.y + BODY / 2);
+        g.fillStyle(0xff8a3a, 0.9).fillCircle(x, y, 10);
+        g.fillStyle(0xffe066, 1).fillCircle(x, y + 2, 5);
+      } else {
+        const x0 = sx(f.x), y0 = sy(f.y + 2 * TILE), w = f.w * PX;
+        const n = Math.max(1, Math.round(w / 10));
+        for (let i = 0; i < n; i++) {
+          const fx = x0 + (i + 0.5) * (w / n);
+          const hgt = 14 + Math.sin(tick / 3 + i * 1.7) * 5;
+          g.fillStyle(0xff4d6d, 0.85).fillTriangle(fx - 6, y0, fx + 6, y0, fx, y0 - hgt);
+          g.fillStyle(0xffe066, 0.95).fillTriangle(fx - 3, y0, fx + 3, y0, fx, y0 - hgt * 0.55);
+        }
+      }
+    }
+  }
+
+  private zigzag(g: Phaser.GameObjects.Graphics, x: number, y: number, len: number, tick: number) {
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let i = 1; i <= 6; i++) g.lineTo(x + (len * i) / 6, y + ((i + Math.floor(tick / 2)) % 2 ? -7 : 7));
+    g.strokePath();
+  }
+}
+
+const ITEM_NAME: Record<string, string> = {
+  shoes: '빨라졌어요!', candyRange: '거품이 멀리!', candySpeed: '거품이 빨리!', candyRate: '연사!', umbrella: '라운드 건너뛰기!', clock: '요괴가 멈췄어요!',
+};
+
+/** 지역 n 을 깨면 열리는 띠 캐릭터 id (1지역은 칭호) */
+export const regionUnlock = (n: number) => (n === 1 ? null : REGION_CHAR[n - 1]);

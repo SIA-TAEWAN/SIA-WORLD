@@ -38,6 +38,5 @@ export const GAMES: SmokeGame[] = [
   { dir: 'nyang', name: '집사', start: ['button.kitten','#adoptGo'] },
   { dir: 'box', name: '상자', start: ['#startBtn','canvas#board'] },
   { dir: 'traffic', name: '트래픽', start: ['#startBtn','canvas#board'] },
-  // 1단계: 엔진 확인 화면 (2단계 Phaser 화면이 오면 시작 경로를 바꾼다)
-  { dir: 'bubble', name: '보글', landscape: true, start: ['#startBtn'] },
+  { dir: 'bubble', name: '보글', landscape: true, start: ['#solo', '#go'] },
 ];

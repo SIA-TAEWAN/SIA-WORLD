@@ -26,7 +26,7 @@ const STYLE_ID = 'sia-ranking-style';
 const TAB_GAME = { target: 'tank', volley: 'volleyball' };
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
 /** 기본 탭 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
-const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'nyang', 'card'];
+const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'bubble', 'nyang', 'card'];
 /** 시아코인 기록의 게임 id → 탭 (카지노 네 게임은 한 탭) */
 const PLAY_TAB = { volleyball: 'volley', poker: 'casino', holdem: 'casino', blackjack: 'casino', roulette: 'casino' };
 /**
@@ -132,6 +132,15 @@ const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으�
 /** 시아스와이프: 각자 최고 점수 → 먼저 달성한 순 (142_swipe.sql 의 swipe_ranking). 이번 주(월요일 시작) 랭킹은 swipe_weekly_ranking. 전체 · 이번 주 단추는 BLOCK_MODES 와 같다 */
 const SWIPE_INFO = { label: '🔢 스와이프', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 시아집사 집사 랭킹: 고양이들의 친밀도 합 → 돌본 날 수 → 먼저 달성한 순 (123_nyang.sql 의 nyang_ranking). 친밀도는 마지막으로 들른 때까지 */
+/**
+ * 시아보글: 혼자(bubble_solo_ranking 각자 최고 점수 → 도달 라운드 → 먼저) · 둘이(bubble_duo_ranking 두 사람 팀 최고 합 점수) 두 판 (153_bubble.sql).
+ * 고르기 줄은 이 탭에만 (.bmodes)
+ */
+const BUBBLE_INFO = { label: '🫧 보글', note: '같으면 도달 라운드가 높은 쪽, 그다음 먼저 달성한 쪽이 위' };
+export const BUBBLE_MODES = [
+  { id: 'solo', name: '혼자', note: '혼자 하기 · 최고 점수 순' },
+  { id: 'duo', name: '둘이', note: '둘이 하기 · 두 사람 합 점수 순 (팀마다 최고 기록)' },
+];
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
@@ -168,7 +177,7 @@ const shiftDay = (day, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
+const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'bubble' ? BUBBLE_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
 
 /** 역대 최고 기록 순위 → 등급 (1위 해 · 2위 달 · 3위 별 · 4위부터와 순위 없음은 구름) */
 export function raceTierOfPlace(place) {
@@ -545,6 +554,48 @@ export async function getAceRanking(mode, meId = null) {
   return { rows, mine, total };
 }
 /**
+ * 시아보글 랭킹. mode 'solo': bubble_solo_ranking → rows [{ key, users: [id], nickname, score, round, at, place }]
+ * mode 'duo': bubble_duo_ranking (두 사람 팀) → rows [{ key: 'a:b', users: [a, b], nickname: 'A · B', score, round, at, place }]
+ * mine: 내 줄 (둘이는 내가 든 팀 중 가장 높은 것, 100위 밖이어도) | null, total
+ */
+export async function getBubbleRanking(mode, meId = null) {
+  if (mode === 'duo') {
+    const cols = 'user_a,nickname_a,user_b,nickname_b,score,round,achieved_at,place,total';
+    const view = () => supabase.from('bubble_duo_ranking').select(cols);
+    const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
+    if (error) throw new Error('랭킹을 불러오지 못했어요');
+    const map = (r) => ({ key: `${r.user_a}:${r.user_b}`, users: [r.user_a, r.user_b], nickname: `${r.nickname_a ?? '?'} · ${r.nickname_b ?? '?'}`,
+      score: Number(r.score ?? 0), round: Number(r.round ?? 0), at: r.achieved_at, place: Number(r.place) });
+    const rows = (data ?? []).map(map);
+    let mine = meId ? (rows.find((r) => r.users.includes(meId)) ?? null) : null;
+    let total = Number(data?.[0]?.total ?? 0);
+    if (meId && !mine && rows.length >= DEFENSE_TOP) {
+      const res = await view().or(`user_a.eq.${meId},user_b.eq.${meId}`).order('place', { ascending: true }).limit(1);
+      if (res.data?.[0]) {
+        mine = map(res.data[0]);
+        total = Number(res.data[0].total);
+      }
+    }
+    return { rows, mine, total };
+  }
+  const cols = 'user_id,nickname,score,round,achieved_at,place,total';
+  const view = () => supabase.from('bubble_solo_ranking').select(cols);
+  const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({ key: r.user_id, users: [r.user_id], nickname: r.nickname, score: Number(r.score ?? 0), round: Number(r.round ?? 0), at: r.achieved_at, place: Number(r.place) });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await view().eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
  * 시아블록 랭킹 (weekly false: block_ranking 각자 최고 점수 · true: block_weekly_ranking 이번 주).
  * → { rows: 상위 100명 [{ key, nickname, best, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
@@ -703,6 +754,12 @@ export async function getOverallRanking(tabs) {
     village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking', (q) => q.gt('best_floors', 0))],
     pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')],
     ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
+    // 둘이 하기 1등 팀은 두 사람 모두 1점
+    bubble: [first('bubble_solo_ranking'), async () => {
+      const { data, error } = await supabase.from('bubble_duo_ranking').select('user_a,nickname_a,user_b,nickname_b,place').eq('place', 1).limit(20);
+      if (error) throw error;
+      return (data ?? []).flatMap((r) => [{ key: r.user_a, nickname: r.nickname_a }, { key: r.user_b, nickname: r.nickname_b }]);
+    }],
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
   const results = await Promise.allSettled(jobs.map((j) => j.load()));
@@ -770,11 +827,11 @@ const CSS = `
   background: #fff; border: 2px solid #2a1a10; border-radius: 12px; padding: 4px 6px; }
 .sia-rank .dmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .dmodes button[hidden] { display: none; }
-.sia-rank .amodes { display: none; gap: 6px; margin-bottom: 6px; }
-.sia-rank .amodes.on { display: flex; flex-wrap: wrap; }
-.sia-rank .amodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+.sia-rank .amodes, .sia-rank .bmodes { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .amodes.on, .sia-rank .bmodes.on { display: flex; flex-wrap: wrap; }
+.sia-rank .amodes button, .sia-rank .bmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
-.sia-rank .amodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .amodes button.sel, .sia-rank .bmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
 .sia-rank .dday { display: none; align-items: center; gap: 6px; margin-bottom: 2px; }
 .sia-rank .dday.on { display: flex; }
 .sia-rank .dday span { flex: 1; min-width: 0; text-align: center; font-size: 14px; color: #2a1a10; }
@@ -835,7 +892,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'traffic' | 'nyang')
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'traffic' | 'bubble' | 'nyang')
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -865,6 +922,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="subs">${SURVIVAL_MAPS.map((m) => `<button type="button" data-m="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dmodes">${DEFENSE_MODES.map((m) => `<button type="button" data-dm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-dm="${DAILY_MODE}">${DAILY_NAME}</button><button type="button" data-dm="${WEEKLY_MODE}" hidden>${WEEKLY_NAME}</button></div>
     <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dday"><button type="button" data-dd="-1" aria-label="하루 전" disabled>◀</button><span></span><button type="button" data-dd="1" aria-label="하루 뒤" disabled>▶</button></div>
     <p class="wk"></p>
     <p class="me-line"></p>
@@ -896,6 +954,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (dd && !dd.disabled) moveDaily(Number(dd.dataset.dd));
     const am = e.target.closest('[data-am]');
     if (am) void showAce(am.dataset.am);
+    const bm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-bm]'));
+    if (bm) void showBubble(bm.dataset.bm);
   });
 
   let shown = '';
@@ -916,6 +976,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.dmodes').classList.toggle('on', game === 'defense' || game === 'charge' || game === 'finger' || game === 'twelve' || game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'box' || game === 'traffic');
     // 시아에이스 모드 고르기 줄 (아케이드 난이도 3 · 보스 러시 · 끝없는)
     $('.amodes').classList.toggle('on', game === 'ace');
+    // 시아보글 혼자 / 둘이 고르기 줄
+    $('.bmodes').classList.toggle('on', game === 'bubble');
     // 레이스는 [오늘의 도전 · 주간 · 최고 기록] 셋 (보이는 순서는 CSS order), 주간 단추는 레이스에만. 열두길은 오늘의 도전이 없다
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
@@ -946,6 +1008,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (game === 'block' || game === 'box' || game === 'traffic') return showBlock(blockMode);
     if (game === 'swipe') return showSwipe(swipeMode);
     if (game === 'ace') return showAce(aceMode);
+    if (game === 'bubble') return showBubble(bubbleMode);
     const info = RANKINGS[game];
     $('.note').textContent = `${info.note} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (${info.cloud ?? `${formatAmount(info.base)}${info.unit} 이하는 구름`})`;
     const amountText = (r) => r.text ?? `${formatAmount(r.amount)}${info.unit}`;
@@ -1427,6 +1490,37 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
       if (shown === 'ace' && aceMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 시아보글: 혼자 / 둘이 상위 100줄 + 내 순위 (점수 · 도달 라운드 · 달성 날짜). 둘이는 팀 두 사람 이름 */
+  let bubbleMode = BUBBLE_MODES[0].id;
+  async function showBubble(mode = bubbleMode) {
+    const m = BUBBLE_MODES.find((v) => v.id === mode) ?? BUBBLE_MODES[0];
+    bubbleMode = m.id;
+    const duo = m.id === 'duo';
+    /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.bmodes button')).forEach((b) => b.classList.toggle('sel', b.dataset.bm === m.id));
+    $('.note').textContent = `${m.note} · ${BUBBLE_INFO.note} · 상위 ${DEFENSE_TOP}${duo ? '팀' : '명'} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    try {
+      const { rows, mine, total } = await getBubbleRanking(m.id, meId);
+      if (shown !== 'bubble' || bubbleMode !== m.id) return;
+      const tier = (r) => tierOfPlace(r.place, total);
+      const val = (r) => `${r.score.toLocaleString('ko-KR')}점`;
+      $('.me-line').innerHTML = mine
+        ? `${duo ? '우리 팀' : '내'} 순위 <b>${mine.place}위</b> / ${total}${duo ? '팀' : '명'} · ${tierSvg(tier(mine), 20)} · ${val(mine)}`
+        : duo ? '아직 둘이 하기 기록이 없어요' : '아직 기록이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${meId && r.users.includes(meId) ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
+              `<td class="am">${val(r)}<small>${r.round}라운드 · ${esc(dateText(r.at))}</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (shown === 'bubble' && bubbleMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /**
