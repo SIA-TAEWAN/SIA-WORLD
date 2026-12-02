@@ -5,7 +5,7 @@
  */
 import Phaser from 'phaser';
 import {
-  BODY, BOSS_BODY, BUBBLE, CROSS, LETTERS, REGION_CHAR, TILE, TIMES, roundDef,
+  BODY, BOSS_BODY, BUBBLE, CROSS, LETTERS, REGION_CHAR, SCORE, TILE, TIMES, roundDef,
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
 import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, LETTER_COLORS, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
@@ -371,7 +371,7 @@ export class PlayScene extends Phaser.Scene {
         h.sfx('bubblePop', { rate: 1.6, volume: 0.6 });
         this.parts.emit({ key: 'flare', x, y, life: 360, color: 0xbff4ff, s0: 1.2, s1: 2.2, alpha: 0.9, add: true });
         this.burst(x, y, 0x9fefff, 8, 30);
-        this.popup(x, y - 14, '+1,000', 14, '#bff4ff');
+        this.popup(x, y - 14, `+${SCORE.crossKill.toLocaleString()}`, 14, '#bff4ff');
         break;
       }
       case 'strike':

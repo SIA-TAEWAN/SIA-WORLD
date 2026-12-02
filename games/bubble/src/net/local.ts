@@ -9,7 +9,7 @@
  *   &duo=bot    둘이 하기 = 이 기기에서 봇 친구와 (방 없이). 봇 없이 ?local=1 이면 같은 브라우저의 탭끼리 방을 만든다
  *   &item=fireCross  판을 시작하자마자 1P 앞에 아이템 하나 (fireCross · waterCross · thunderCross · diamond · clock …, 연출 확인용)
  */
-import type { GameState, ItemKind } from '../rules.ts';
+import { BODY, COLS, SCORE, TILE, WALL, type GameState, type ItemKind } from '../rules.ts';
 
 const loc = typeof location !== 'undefined' ? location : null;
 const params = new URLSearchParams(loc?.search ?? '');
@@ -32,5 +32,8 @@ export const LOCAL_ITEM = LOCAL_MODE && ITEM_KINDS.includes(params.get('item') a
 export function placeLocalItem(s: GameState) {
   if (!LOCAL_ITEM) return;
   const p = s.players[0];
-  s.items.push({ id: s.nextId++, kind: LOCAL_ITEM, x: p.x + p.dir * 768, y: p.y - 512, vx: 0, vy: 0, grounded: false, value: LOCAL_ITEM === 'diamond' ? 10000 : 0, ttl: 6000 });
+  // 벽 안쪽으로 (시작 자리가 벽 가까이면 벽 속에 생기지 않게) · 우산은 건너뛸 라운드 수가 있어야 효과가 보인다
+  const x = Math.min(Math.max(p.x + p.dir * 3 * TILE, WALL * TILE), (COLS - WALL) * TILE - BODY);
+  const value = LOCAL_ITEM === 'diamond' ? SCORE.diamond : LOCAL_ITEM === 'umbrella' ? 3 : 0;
+  s.items.push({ id: s.nextId++, kind: LOCAL_ITEM, x, y: p.y - 2 * TILE, vx: 0, vy: 0, grounded: false, value, ttl: 6000 });
 }
