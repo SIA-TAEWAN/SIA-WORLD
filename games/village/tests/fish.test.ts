@@ -7,7 +7,7 @@ import {
 } from '../src/game/rules';
 import { hideCast, runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-/** PRD-fruit-seori 5장 (160): 호수와 낚시 */
+/** PRD-fruit-seori 5장 (163): 호수와 낚시 */
 const HOUR = 3600_000;
 const MIN = 60_000;
 /** 2026-11-15 12:00 KST (12월이 아니다) */
@@ -45,7 +45,7 @@ function catchOne(s: VillageState, lake: string, roll: number, at: number, bite 
   return fishReel(s, dt, at + dt + lag, ids);
 }
 
-describe('호수와 낚시 (160)', () => {
+describe('호수와 낚시 (163)', () => {
   it('자원 · 장터 · 서리 · 호수 건물', () => {
     expect(PRICES.find((p) => p.res === 'fish')?.base).toBe(150);
     expect(SIDE_MARKET).toEqual(['fruit', 'fish']);
@@ -222,7 +222,7 @@ describe('호수와 낚시 (160)', () => {
     expect(r.out.fish).toMatchObject({ ok: true, fish: 'carp', n: 3 });
     expect(() => runAction(c.state, 'fish_reel', [-1], T + 1700, ctx)).toThrow('bad input');
     expect(() => runAction(c.state, 'fish_reel', [1.5], T + 1700, ctx)).toThrow('bad input');
-    // 처음 상태(160 전)의 JSON: 기력은 가득, 도감 · 찌 없음
+    // 처음 상태(163 전)의 JSON: 기력은 가득, 도감 · 찌 없음
     const old = cleanState({ profile: { level: 3 } });
     expect([old.profile.fishN, old.profile.fishAt, old.profile.fishDex, old.profile.fishCast, old.profile.resources.fish]).toEqual([10, 0, [], null, 0]);
   });

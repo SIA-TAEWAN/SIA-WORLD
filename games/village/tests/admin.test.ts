@@ -11,7 +11,7 @@ import { ApiError, createLocalApi, type Store } from '../src/net/api';
 /** 관리자 계정 (062): 최고 레벨 · 제한 없음 · 값 없음 · 전시 마을. SQL 은 supabase/migrations/062_village_admin.sql */
 
 const T = 1_800_000_000_000;
-const zero = (s: VillageState) => Object.assign(s.profile.resources, { rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0 });
+const zero = (s: VillageState) => Object.assign(s.profile.resources, { rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 });
 const memStore = (): Store => {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
@@ -77,7 +77,7 @@ describe('관리자 규칙', () => {
     for (const t of ['gift_rat', 'mon_def12', 'stonetower'] as const) build(s, t, x++, 0, T, t);
     expect(s.buildings.filter((b) => b.type === 'paddy')).toHaveLength(10);
     expect(s.buildings.filter((b) => b.state === 'building').length).toBeGreaterThan(3);
-    expect(s.profile.resources).toEqual({ rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0 });
+    expect(s.profile.resources).toEqual({ rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 });
     expect(s.sia).toBe(0);
     expect(() => build(s, 'hall', 0, 18, T, 'h2')).toThrow(new RuleError('limit'));
     expect(() => build(s, 'paddy', 0, 0, T, 'dup')).toThrow(new RuleError('occupied'));
@@ -151,7 +151,7 @@ describe('관리자 규칙', () => {
     const a = mk(true);
     craft(a, idOf(a, 'mill'), 10, T);
     craft(a, idOf(a, 'jar'), 2, T);
-    expect(a.profile.resources).toEqual({ rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0 });
+    expect(a.profile.resources).toEqual({ rice: 0, wood: 0, stone: 0, cake: 0, coin: 0, special: 0, fruit: 0, fish: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 });
     expect(a.buildings.find((b) => b.type === 'mill')!).toMatchObject({ state: 'working', jobN: 10 });
     const u = mk(false);
     expect(() => craft(u, idOf(u, 'mill'), 10, T)).toThrow(new RuleError('not enough'));

@@ -12,7 +12,7 @@
  * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기 → cleanState → runAction(서버 시각 t, 새 id 는 기대값과 같은 차례, me = 사용자 id) → 저장 ('conflict' 면 다시).
  * 그 밖에: 148 이 예전 RPC · SQL 규칙을 모두 지웠고 남은 마을 함수가 정해진 것뿐 · service_role 전용 함수의 권한 · 낡은 version 은 'conflict' ·
  * 칭찬받은 쪽 version · 칭찬 수 · 번영도 · 다른 사람의 건물 id 는 'bad state' · 시아코인 쓴 기록(ref) = 기대값 · 답의 덧붙인 칸.
- * 160 서리: 상대 마을은 village_load_target 으로 읽고 village_seori_commit 으로 함께 저장 (단계의 roll 을 서버가 뽑은 값 대신) —
+ * 163 서리: 상대 마을은 village_load_target 으로 읽고 village_seori_commit 으로 함께 저장 (단계의 roll 을 서버가 뽑은 값 대신) —
  * 단계마다 상대 마을도 기대값과 대조, 두 version 중 어느 쪽이 바뀌어도 'conflict' 로 다시, 권한.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -185,7 +185,7 @@ const versionOf = async (u: string) => Number((await db.query('select version fr
   ];
   want.sort();
   left.sort();
-  ok(same(left, want), `148 · 160 뒤 남은 마을 함수`, same(left, want) ? '' : diff(left, want));
+  ok(same(left, want), `148 · 163 뒤 남은 마을 함수`, same(left, want) ? '' : diff(left, want));
 }
 
 // ---------- 권한 · 잠금 ----------
@@ -426,7 +426,7 @@ for (const w of ['a', 'm', 'r'] as const) {
   const refs = (await db.query("select ref from public.sia_coin_spends where user_id = $1 and game = 'village' order by ref", [users[w]])).rows.map((x: Row) => x.ref);
   ok(same(refs, [...expSpends[w]].sort()), `${w}: 시아코인 쓴 기록 ${JSON.stringify(refs)} = 기대 ${JSON.stringify([...expSpends[w]].sort())}`);
 }
-// ---------- 160: 서리 저장의 두 version ----------
+// ---------- 163: 서리 저장의 두 version ----------
 {
   const last = steps[steps.length - 1].t;
   await setNow(last + 3 * 24 * 3600_000);

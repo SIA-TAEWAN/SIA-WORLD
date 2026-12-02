@@ -8,7 +8,7 @@ import {
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-/** PRD-fruit-seori 1 · 3 · 4장 (160): 과일 · 건물 제한 완화 · 엽전 조정 */
+/** PRD-fruit-seori 1 · 3 · 4장 (163): 과일 · 건물 제한 완화 · 엽전 조정 */
 const SEC = 1000;
 const HOUR = 3600 * SEC;
 /** 2026-11-15 12:00 KST (11월) · 2026-12-15 12:00 KST (12월) */
@@ -179,7 +179,7 @@ describe('과수원 · 수박밭', () => {
 describe('장독대 레시피 고르기', () => {
   it('된장(떡 3 + 쌀 10) · 과일청(과일 20 + 떡 1), 둘 다 1시간에 특산품 1개. 고른 레시피는 건물에 남는다', () => {
     expect(recipeOf('jar')!.id).toBe('doenjang');
-    expect(recipeOf('jar', 'fruitjam')).toMatchObject({ in1: 'fruit', n1: 20, in2: 'cake', n2: 1, out: 'special', sec: 3600 });
+    expect(recipeOf('jar', 'fruitjam')).toMatchObject({ in1: 'fruit', n1: 20, in2: 'cake', n2: 1, out: 'jam', sec: 3600 });
     const s = town(NOV, 1000);
     const j = put(s, 'jar', 2, 2, NOV);
     const before = { ...s.profile.resources };
@@ -187,7 +187,7 @@ describe('장독대 레시피 고르기', () => {
     expect(j.recipe).toBe('fruitjam');
     expect([before.fruit - s.profile.resources.fruit, before.cake - s.profile.resources.cake, before.rice - s.profile.resources.rice]).toEqual([40, 2, 0]);
     const done = NOV + 2 * HOUR;
-    expect(harvest(s, [j.id], done).gained.special).toBe(2);
+    expect(harvest(s, [j.id], done).gained.jam).toBe(2);
     // 레시피를 주지 않으면 건물에 남은 것 (과일청)
     const b2 = { ...s.profile.resources };
     craft(s, j.id, 1, done);

@@ -1,12 +1,12 @@
 import {
   CAPPED, CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, NO_SEORI, PRICES, RATE_MUL, RES_IDS, SIDE_MARKET, START_RES, STORAGE_CAP,
-  UPGRADE_EXP, UPGRADE_SEC, FISH, fishOf, kstDay, kstMonth, pricePct, seoriCap, type FishId, type ResId, type Resources,
+  UPGRADE_EXP, UPGRADE_SEC, FISH, SPECIALTIES, fishOf, isSpecialty, popularOf, tablePct, kstDay, kstMonth, pricePct, seoriCap, type FishId, type ResId, type Resources, type SpecialtyId,
 } from './balance.ts';
 import { MONUMENTS, type GameStats } from './monuments.ts';
-import { BUILDING, FREE_N, ONLY_MONTH, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
+import { BUILDING, CHARCOAL_PAY, FREE_N, NEEDS, ONLY_MONTH, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
 import { COUNTED, GOALS, type GoalDef } from './goals.ts';
 import {
-  AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FISH_LOVER, FRUIT_IDS, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
+  AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FISH_LOVER, FRUIT_IDS, SPEC_FAV, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
   type TaskKind,
 } from './residents.ts';
 
@@ -44,7 +44,7 @@ export interface Building {
   accFrom: number;
   /** 돌담의 방향: 0(없으면) 가로 · 1 칸 왼쪽 끝 세로 · 2 칸 오른쪽 끝 세로 (SQL 130 village_buildings.dir) */
   dir?: WallDir;
-  /** 고른 레시피 (레시피가 여럿인 가공 건물: 장독대. 없으면 첫 레시피. SQL 160 village_buildings.recipe) */
+  /** 고른 레시피 (레시피가 여럿인 가공 건물: 장독대. 없으면 첫 레시피. SQL 163 village_buildings.recipe) */
   recipe?: string;
 }
 
@@ -73,9 +73,9 @@ export interface Profile {
   /** 장터: 마지막으로 판 날(kstDay)과 그날 번 엽전 */
   marketDay: number;
   marketSold: number;
-  /** 그날(marketDay) 과일·물고기 한도(SIDE_MARKET)로 번 엽전 (160) */
+  /** 그날(marketDay) 과일·물고기 한도(SIDE_MARKET)로 번 엽전 (163) */
   marketSideSold: number;
-  /** 서리 (160): 내가 서리한 날(kstDay)과 그날 서리한 마을들 · 성공 누적 (칭호) */
+  /** 서리 (163): 내가 서리한 날(kstDay)과 그날 서리한 마을들 · 성공 누적 (칭호) */
   seoriDay: number;
   seoriDone: string[];
   seoriWins: number;
@@ -84,13 +84,15 @@ export interface Profile {
   raidN: number;
   /** 마을 소식 (새것이 앞, 최근 CONST.news_max 개) */
   news: News[];
-  /** 낚시 (160, PRD-fruit-seori 5장): 기력은 fishAt 에 fishN 이었다 (그 뒤 CONST.fish_regen_sec 초마다 1 — fishEnergy) */
+  /** 낚시 (163, PRD-fruit-seori 5장): 기력은 fishAt 에 fishN 이었다 (그 뒤 CONST.fish_regen_sec 초마다 1 — fishEnergy) */
   fishN: number;
   fishAt: number;
   /** 도감: 잡은 적 있는 물고기 (FISH 순서) */
   fishDex: FishId[];
   /** 던져 둔 찌 (없으면 null). fish 는 서버만 안다 — Edge Function 이 답에서 뺀다 (hideCast) */
   fishCast: FishCast | null;
+  /** 특산품 도감 (163, 6장): 한 번이라도 만들어 거둔 특산품 (SPECIALTIES 순서) */
+  specDex: SpecialtyId[];
   /** 잔치: 시작 · 끝 시각과 보너스(%). 연 적이 없으면 0 */
   feastFrom: number;
   feastUntil: number;
@@ -438,7 +440,11 @@ function bankAll(s: VillageState, now: number) {
 export const priceOf = (s: VillageState, res: ResId, now: number) => sellCoins(s, res, 100, now);
 export function sellCoins(s: VillageState, res: ResId, n: number, now: number): number {
   const p = PRICES.find((v) => v.res === res);
-  return p ? Math.floor((n * p.base * pricePct(kstDay(now), p.idx) * (100 + residentPct(s, 'pig'))) / 1000000) : 0;
+  if (!p) return 0;
+  const day = kstDay(now);
+  const v = Math.floor((n * p.base * pricePct(day, p.idx) * (100 + residentPct(s, 'pig'))) / 1000000);
+  // 오늘의 인기 특산품 (163): + popular_pct %
+  return popularOf(day) === res ? Math.floor((v * (100 + CONST.popular_pct)) / 100) : v;
 }
 export const market = (s: VillageState) => s.buildings.find((b) => b.type === 'market' && b.state === 'done') ?? null;
 export function marketLimit(s: VillageState): number {
@@ -500,23 +506,27 @@ export function makeAsk(seq: number, level: number, residents: ResidentId[], bon
   const pool = ASKS.filter((a) => a.from <= level);
   const a = pool[mix(seq, 2) % pool.length];
   const n = Math.max(1, Math.floor((a.base * (2 + (mix(seq, 3) % 4)) * (20 + level * a.grow)) / 20));
-  const v = Math.floor((n * a.worth) / 100);
   const resident = residents[mix(seq, 1) % residents.length];
+  // 좋아하는 특산품 부탁 (163): 그 주민이 좋아하는 것, 값어치는 그 특산품의 장터 기준 값
+  const res: ResId = a.fav ? SPEC_FAV[resident] : a.res;
+  const v = Math.floor((n * (a.fav ? (PRICES.find((x) => x.res === res)?.base ?? 4000) : a.worth)) / 100);
   // 과일 부탁: 반쯤은 그 주민이 좋아하는 과일, 아니면 아무 과일. 좋아하는 과일이면 친밀도 FAV_PCT % 더 (값은 부탁에 적어 둔다)
   const item = a.res === 'fruit' ? (mix(seq, 6) % 100 < FAV_CHANCE ? RESIDENT[resident].fruit : FRUIT_IDS[mix(seq, 7) % FRUIT_IDS.length]) : '';
   const aff = 2 + (mix(seq, 4) % 3);
   return {
-    resident, res: a.res, n,
+    resident, res, n,
     coin: Math.floor(((Math.floor((v * 3) / 2) + 10) * (100 + bonus)) / 100),
     exp: Math.floor(((Math.floor((v * CONST.req_exp_pct) / 100) + 5 + level * 2) * (100 + bonus)) / 100),
-    aff: (item !== '' && item === RESIDENT[resident].fruit) || (a.res === 'fish' && resident === FISH_LOVER) ? Math.floor((aff * (100 + FAV_PCT)) / 100) : aff,
+    aff: isFavAsk({ resident, res, item }) ? Math.floor((aff * (100 + FAV_PCT)) / 100) : aff,
     item,
   };
 }
 
-/** 좋아하는 것 부탁인가 (과일: 그 주민이 좋아하는 과일 · 물고기: 야옹이) */
-export const isFavAsk = (q: Pick<Ask, 'resident' | 'res' | 'item'>) =>
-  (q.res === 'fruit' && q.resident !== '' && q.item === RESIDENT[q.resident].fruit) || (q.res === 'fish' && q.resident === FISH_LOVER);
+/** 좋아하는 것 부탁인가 (과일: 그 주민이 좋아하는 과일 · 물고기: 야옹이 · 특산품: 그 주민이 좋아하는 특산품 — 163 전의 된장 부탁도 스르르 · 꼬꼬댁이면) */
+export function isFavAsk(q: Pick<Ask, 'resident' | 'res' | 'item'>): boolean {
+  if (q.resident === '') return false;
+  return (q.res === 'fruit' && q.item === RESIDENT[q.resident].fruit) || (q.res === 'fish' && q.resident === FISH_LOVER) || (q.res !== '' && q.res === SPEC_FAV[q.resident]);
+}
 
 /** 오늘의 할 일 셋을 정한다 (날짜 · 마을 레벨로 정해진다) */
 export function makeDaily(day: number, level: number): DailyTask[] {
@@ -542,7 +552,7 @@ export function newVillage(now: number, hallId = 'hall'): VillageState {
       name: '', level: 1, exp: 0, resources: { ...START_RES }, landStage: 0, prosperity: 0, prosperityAt: now, praiseCount: 0, praisedDay: 0, praised: [], goal: 0, goalProgress: 0, marketDay: 0, marketSold: 0, marketSideSold: 0,
       feastFrom: 0, feastUntil: 0, feastPct: 0, reqSeq: 0, dailyDay: 0, dailyBonusDay: 0, roosterDay: 0,
       seoriDay: 0, seoriDone: [], seoriWins: 0, raidDay: 0, raidN: 0, news: [],
-      fishN: CONST.fish_energy, fishAt: 0, fishDex: [], fishCast: null,
+      fishN: CONST.fish_energy, fishAt: 0, fishDex: [], fishCast: null, specDex: [],
     },
     nickname: '',
     buildings: [{ id: hallId, type: 'hall', level: 1, x: HALL_AT.x, y: HALL_AT.y, state: 'done', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 }],
@@ -644,6 +654,9 @@ export function build(s: VillageState, type: string, x: number, y: number, now: 
   if (!canHaveMore(s, type)) fail(have === 0 ? 'locked' : 'limit');
   // 기간 한정(귤 상자 = 12월)은 서버 날짜로 (관리자는 언제나)
   if (!s.admin && !inSeason(type, now)) fail('out of season');
+  // 덕장은 호수가 있어야 (서 있는 것)
+  const need = NEEDS[type];
+  if (need && !s.admin && !s.buildings.some((b) => b.type === need && standing(b))) fail(`need ${need}`);
   if (d.buildSec > 0 && !slotFree(s)) fail('no slot');
   const why = placeError(s, type, x, y);
   if (why) fail(why);
@@ -692,6 +705,11 @@ function collect(s: VillageState, b: Building, now: number, cap: number, bonus =
     const have = b.jobN;
     const got = Math.max(0, Math.min(have, room(r.out)));
     s.profile.resources[r.out] += got;
+    // 특산품 도감: 처음 거둔 특산품 (SPECIALTIES 순서로)
+    if (have > 0 && isSpecialty(r.out) && !s.profile.specDex.includes(r.out)) {
+      const dex = [...s.profile.specDex, r.out];
+      s.profile.specDex = SPECIALTIES.filter((x) => dex.includes(x));
+    }
     b.state = 'done';
     b.finishAt = null;
     b.startAt = null;
@@ -722,16 +740,33 @@ export interface HarvestResult {
   lost: number;
   /** 닭의 첫 수확 보너스 (%. 받지 않았으면 0) */
   rooster: number;
+  /** 특산품 도감을 다 채워 받은 장식물(명인의 장터 가판)의 id (없으면 null) */
+  master: string | null;
 }
 
-export function harvest(s: VillageState, ids: string[], now: number): HarvestResult {
+/** 같은 종류 가운데 예전 최대 개수(FREE_N)를 넘는 것인가 (지은 차례 = s.buildings 의 차례) */
+export function isExtra(s: VillageState, b: Building): boolean {
+  const free = FREE_N[b.type];
+  if (free === undefined) return false;
+  let i = 0;
+  for (const v of s.buildings) {
+    if (v === b) return i >= free;
+    if (v.type === b.type) i++;
+  }
+  return false;
+}
+
+/** 특산품 도감을 다 채웠나 (칭호 MASTER_TITLE) */
+export const isMaster = (dexN: number) => dexN >= SPECIALTIES.length;
+
+export function harvest(s: VillageState, ids: string[], now: number, newId?: () => string): HarvestResult {
   settle(s, now);
   if (ids.length === 0 || ids.length > CONST.harvest_max) fail('bad request');
   const cap = storageCap(s);
   const day = kstDay(now);
   // 닭: 그날의 첫 수확에 보너스
   const bonus = s.profile.roosterDay !== day ? residentPct(s, 'rooster') : 0;
-  const out: HarvestResult = { per: {}, gained: {}, exp: 0, lost: 0, rooster: 0 };
+  const out: HarvestResult = { per: {}, gained: {}, exp: 0, lost: 0, rooster: 0, master: null };
   let total = 0;
   let jobExp = 0;
   let count = 0;
@@ -749,7 +784,8 @@ export function harvest(s: VillageState, ids: string[], now: number): HarvestRes
       jobExp += have * recipeAt(b)!.exp;
       progress(s, 'craft', b.type, have);
     } else {
-      total += have;
+      // 예전 최대 개수(FREE_N)를 넘는 생산 건물은 경험치를 CONST.extra_exp_pct % 만 (163: 땅을 넓혀 많이 지은 마을이 너무 빨라지지 않게)
+      total += have * (isExtra(s, b) ? CONST.extra_exp_pct : 100);
       count++;
     }
     progress(s, 'harvest', '', 1);
@@ -759,12 +795,24 @@ export function harvest(s: VillageState, ids: string[], now: number): HarvestRes
     s.profile.roosterDay = day;
     out.rooster = bonus;
   }
-  out.exp = Math.floor(total / CONST.harvest_exp_div) + jobExp;
+  out.exp = Math.floor(total / (100 * CONST.harvest_exp_div)) + jobExp;
   addExp(s.profile, out.exp);
+  // 특산품 도감을 다 채웠으면 명인의 장터 가판 (하나만 — 가진 적이 없을 때)
+  if (newId && isMaster(s.profile.specDex.length) && !s.buildings.some((b) => b.type === 'prize_stall')) {
+    const id = newId();
+    s.buildings.push({ id, type: 'prize_stall', level: 1, x: 0, y: 0, state: 'stored', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 });
+    out.master = id;
+  }
   return out;
 }
 
-export function upgrade(s: VillageState, id: string, now: number): void {
+/** 숯으로 낼 수 있는 업그레이드인가 (가마터 · 한과방 · 양조장을 레벨 charcoal_from 이상으로) — 낼 수 있는 숯의 수 (엽전 몫까지, 가진 만큼) */
+export function charcoalFor(s: VillageState, b: Building): number {
+  if (s.admin || !CHARCOAL_PAY.includes(b.type) || b.level + 1 < CONST.charcoal_from) return 0;
+  return Math.max(0, Math.min(s.profile.resources.charcoal, Math.floor(upCost(s, b).coin / CONST.charcoal_coin)));
+}
+
+export function upgrade(s: VillageState, id: string, now: number, useCharcoal = false): void {
   settle(s, now);
   const b = s.buildings.find((v) => v.id === id) ?? fail('no building');
   if (!upgradable(b.type)) fail('no upgrade');
@@ -773,11 +821,15 @@ export function upgrade(s: VillageState, id: string, now: number): void {
   const gate = upgradeGate(s, b);
   if (gate) fail(gate);
   if (!slotFree(s)) fail('no slot');
-  const c = payOf(s, upCost(s, b));
+  const c0 = payOf(s, upCost(s, b));
+  // 숯으로 엽전 일부를 (163): 숯 1개 = 엽전 charcoal_coin 닢
+  const coal = useCharcoal ? charcoalFor(s, b) : 0;
+  const c = { ...c0, coin: c0.coin - coal * CONST.charcoal_coin };
   if (!canPay(s.profile, c)) fail('not enough');
   // 쌓여 있던 것은 먼저 거둔다 (창고에 들어가는 만큼, 넘친 것은 버린다. 경험치·목표 횟수는 없다)
   collect(s, b, now, storageCap(s));
   pay(s.profile, c);
+  s.profile.resources.charcoal -= coal;
   const sec = upgradeSec(s, b.type, b.level);
   b.state = 'upgrading';
   b.startAt = now;
@@ -1011,23 +1063,30 @@ export function adminSetState(s: VillageState, input: VillageState, now: number,
 }
 
 /** 잔치 열기: 떡을 내면 하루 동안 마을 전체 생산이 늘어난다 */
-export function feast(s: VillageState, now: number, withFish = false): void {
+/** 잔치 상차림에 올릴 특산품 (가진 것 하나 이상인 종류. 관리자는 일곱 가지 모두, 내지 않는다) */
+export const tableKinds = (s: VillageState): SpecialtyId[] => (s.admin ? [...SPECIALTIES] : SPECIALTIES.filter((k) => s.profile.resources[k] >= 1));
+
+export function feast(s: VillageState, now: number, withFish = false, table = false): void {
   settle(s, now);
   const f = s.buildings.find((b) => b.type === 'feast' && b.state === 'done') ?? fail('no feast');
   const p = s.profile;
   if (now < p.feastUntil) fail('feast active');
   // 관리자는 떡을 내지 않는다 (063)
   const cake = s.admin ? 0 : CONST.feast_cake;
-  // 물고기를 더 내면 보너스 + feast_fish_pct %p (160, 고를 수 있다)
+  // 물고기를 더 내면 보너스 + feast_fish_pct %p (163, 고를 수 있다)
   const fish = withFish && !s.admin ? CONST.feast_fish : 0;
   if (p.resources.cake < cake || p.resources.fish < fish) fail('not enough');
+  // 상차림 (163): 종류별로 1개씩, 3 · 5 · 7가지 → + 5 · 10 · 15 %p. 3가지가 안 되면 'not enough'
+  const kinds = table ? tableKinds(s) : [];
+  if (table && tablePct(kinds.length) === 0) fail('not enough');
   // 지난 잔치의 몫까지 쌓인 양을 적어 둔 다음에 새 잔치를 연다
   bankAll(s, now);
   p.resources.cake -= cake;
   p.resources.fish -= fish;
+  if (!s.admin) for (const k of kinds) p.resources[k] -= 1;
   p.feastFrom = now;
   p.feastUntil = now + CONST.feast_sec * 1000;
-  p.feastPct = CONST.feast_pct + CONST.feast_pct_per * (f.level - 1) + (withFish ? CONST.feast_fish_pct : 0);
+  p.feastPct = CONST.feast_pct + CONST.feast_pct_per * (f.level - 1) + (withFish ? CONST.feast_fish_pct : 0) + tablePct(kinds.length);
   addExp(p, CONST.feast_exp);
 }
 
@@ -1149,7 +1208,7 @@ export function praiseTake(s: VillageState): void {
   s.profile.praiseCount++;
 }
 
-// ───────────────────────── 서리 (160, PRD-fruit-seori 2장) ─────────────────────────
+// ───────────────────────── 서리 (163, PRD-fruit-seori 2장) ─────────────────────────
 
 /** 서리 성공 확률 (%): 기본에서 지키는 장식물(SEORI_GUARDS)만큼 빼고 최소 seori_min_pct */
 export function seoriChance(v: VillageState): number {
@@ -1257,7 +1316,7 @@ export function seori(s: VillageState, me: string, v: VillageState, target: stri
   return { ok: false, res: take.res, n: 0, fine: CONST.seori_fine, chance };
 }
 
-// ───────────────────────── 호수와 낚시 (160, PRD-fruit-seori 5장) ─────────────────────────
+// ───────────────────────── 호수와 낚시 (163, PRD-fruit-seori 5장) ─────────────────────────
 
 /** 서 있는 호수의 수 (보관함 · 짓는 중은 세지 않는다) */
 export const lakeCount = (s: VillageState) => s.buildings.filter((b) => b.type === 'lake' && standing(b)).length;
@@ -1370,7 +1429,7 @@ export function claimGoal(s: VillageState, now: number): GoalDef {
 export const cloneState = (s: VillageState): VillageState => ({
   ...s,
   profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised], seoriDone: [...s.profile.seoriDone], news: s.profile.news.map((v) => ({ ...v })),
-    fishDex: [...s.profile.fishDex], fishCast: s.profile.fishCast ? { ...s.profile.fishCast } : null },
+    fishDex: [...s.profile.fishDex], fishCast: s.profile.fishCast ? { ...s.profile.fishCast } : null, specDex: [...s.profile.specDex] },
   buildings: s.buildings.map((b) => ({ ...b })),
   residents: s.residents.map((r) => ({ ...r })),
   requests: s.requests.map((q) => ({ ...q })),

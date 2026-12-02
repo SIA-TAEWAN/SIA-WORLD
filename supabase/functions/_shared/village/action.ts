@@ -56,22 +56,24 @@ export const ACTIONS: Record<string, Action> = {
   },
   build: (st, a, t, ctx) => ({ id: build(st, s(a[0]), n(a[1]), n(a[2]), t, ctx.newId()).id }),
   move: (st, a, t) => move(st, s(a[0]), n(a[1]), n(a[2]), t),
-  harvest: (st, a, t) => ({ harvest: harvest(st, strs(a[0]), t) }),
-  upgrade: (st, a, t) => upgrade(st, s(a[0]), t),
+  // 특산품 도감을 다 채우면 명인의 장터 가판 (ctx.newId)
+  harvest: (st, a, t, ctx) => ({ harvest: harvest(st, strs(a[0]), t, ctx.newId) }),
+  // 둘째 인자(163): true 면 가마터 · 한과방 · 양조장의 엽전 일부를 숯으로
+  upgrade: (st, a, t) => upgrade(st, s(a[0]), t, b(a[1])),
   // claimed: 받은 목표의 번호 (예전 village_claim_goal 의 답과 같다)
   claim_goal: (st, _a, t) => {
     claimGoal(st, t);
     return { claimed: st.profile.goal - 1 };
   },
-  // 셋째 인자(160): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
+  // 셋째 인자(163): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
   craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t, sOrNull(a[2])),
   sell: (st, a, t) => ({ sold: sell(st, s(a[0]), n(a[1]), t) }),
   store: (st, a, t) => store(st, s(a[0]), t),
   place: (st, a, t) => place(st, s(a[0]), n(a[1]), n(a[2]), t),
   turn: (st, a, t) => turn(st, s(a[0]), n(a[1]) as WallDir, t),
   expand: (st, _a, t) => expand(st, t),
-  // 인자(160): true 면 물고기도 내서 보너스 + feast_fish_pct %p
-  feast: (st, a, t) => feast(st, t, b(a[0])),
+  // 인자(163): [물고기도 낼까, 상차림(특산품 종류별 1개)도 올릴까]
+  feast: (st, a, t) => feast(st, t, b(a[0]), b(a[1])),
   assign: (st, a, t) => assign(st, s(a[0]), sOrNull(a[1]), t),
   request_done: (st, a, t, ctx) => ({ gift: requestDone(st, n(a[0]), t, ctx.newId())?.id ?? null }),
   request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
@@ -85,7 +87,7 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && !UUID_RE.test(target)) throw new RuleError('no village');
     praiseGive(st, me, target, t);
   },
-  // 서리 (160): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
+  // 서리 (163): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
   // 거절 순서: 'self' → 모양이 틀린 id · 없는 마을 'no village' → (규칙) 'already raided' · 'seori limit' · 'need coin' · 'too small' · 'raided enough' ·
   // 'no building' · 'nothing to take' · 'storage full'
   seori: (st, a, t, ctx) => {
@@ -102,7 +104,7 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && (!UUID_RE.test(target) || !ctx.other)) throw new RuleError('no village');
     return { look: seoriLook(st, me, ctx.other ?? st, target, t) };
   },
-  // 낚시 (160): [호수 id] → { cast: { bite } } (잡힐 물고기는 상태에만 — 답에서는 hideCast 로 뺀다)
+  // 낚시 (163): [호수 id] → { cast: { bite } } (잡힐 물고기는 상태에만 — 답에서는 hideCast 로 뺀다)
   fish_cast: (st, a, t, ctx) => ({ cast: fishCast(st, s(a[0]), t, ctx.roll ?? bad(), ctx.bite ?? bad()) }),
   // [던진 답을 받은 뒤 누를 때까지의 ms] → { fish: FishResult }
   fish_reel: (st, a, t, ctx) => {

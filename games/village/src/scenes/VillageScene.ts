@@ -142,7 +142,7 @@ export class VillageScene extends Phaser.Scene {
   private views = new Map<string, View>();
   /** 수확을 보내고 답을 기다리는 건물 (방울을 숨긴다) */
   private pending = new Set<string>();
-  /** 구경 중 서리할 수 있는 건물 → 노린 자원 (null 이면 서리 방울 없음. 160) */
+  /** 구경 중 서리할 수 있는 건물 → 노린 자원 (null 이면 서리 방울 없음. 163) */
   private seoriMap: Map<string, string> | null = null;
   private zodiacUrl: (id: string) => string = () => '';
   private walkers = new Map<ResidentId, Walker>();

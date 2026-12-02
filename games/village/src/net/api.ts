@@ -66,6 +66,8 @@ export interface Visit {
   seoriWins: number;
   /** 물고기 도감 칸 수 (다 채우면 칭호 강태공 — isAngler) */
   fishDex: number;
+  /** 특산품 도감 칸 수 (163, 칭호 팔도 명인) */
+  specDex: number;
   buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done'; dir?: WallDir }[];
   residents: { id: ResidentId; affinity: number; building: string | null }[];
 }
@@ -86,7 +88,7 @@ export function cleanVisit(raw: unknown): Visit {
   }
   return {
     userId: String(r.userId ?? ''), nickname: String(r.nickname ?? ''), name: typeof r.name === 'string' ? r.name : '', level: Math.max(1, Math.min(CONST.max_level, num0(r.level))),
-    prosperity: num0(r.prosperity), landStage: Math.min(6, num0(r.landStage)), mine: r.mine === true, praised: r.praised === true, praiseLeft: num0(r.praiseLeft), seoriWins: num0(r.seoriWins), fishDex: num0(r.fishDex), buildings, residents,
+    prosperity: num0(r.prosperity), landStage: Math.min(6, num0(r.landStage)), mine: r.mine === true, praised: r.praised === true, praiseLeft: num0(r.praiseLeft), seoriWins: num0(r.seoriWins), fishDex: num0(r.fishDex), specDex: num0(r.specDex), buildings, residents,
   };
 }
 
@@ -129,7 +131,8 @@ export interface VillageApi {
   build(type: string, x: number, y: number): Promise<{ state: VillageState; id: string }>;
   move(id: string, x: number, y: number): Promise<VillageState>;
   harvest(ids: string[]): Promise<{ state: VillageState; harvest: HarvestResult }>;
-  upgrade(id: string): Promise<VillageState>;
+  /** charcoal(163): 가마터 · 한과방 · 양조장을 레벨 6 이상으로 올릴 때 엽전 일부를 숯으로 */
+  upgrade(id: string, charcoal?: boolean): Promise<VillageState>;
   claimGoal(): Promise<VillageState>;
   /** 가공 시작 (방앗간 · 장독대): n개 */
   /** recipe: 레시피가 여럿인 건물(장독대)에서 고른 것 (없으면 건물에 저장된 것) */
@@ -143,9 +146,9 @@ export interface VillageApi {
   turn(id: string, dir: WallDir): Promise<VillageState>;
   /** 땅 넓히기 (시아코인) · 잔치 열기 (떡) */
   expand(): Promise<VillageState>;
-  /** withFish: 물고기도 내서 보너스 + CONST.feast_fish_pct %p (160) */
-  feast(withFish?: boolean): Promise<VillageState>;
-  /** 낚시 (160): 찌 던지기 → 입질까지의 ms (잡힐 물고기는 서버만 안다) · 챔질(dt = 던진 답을 받은 뒤 누를 때까지 ms) → 결과 */
+  /** withFish: 물고기도 내서 보너스 + CONST.feast_fish_pct %p · table: 상차림 (특산품 종류별 1개, 163) */
+  feast(withFish?: boolean, table?: boolean): Promise<VillageState>;
+  /** 낚시 (163): 찌 던지기 → 입질까지의 ms (잡힐 물고기는 서버만 안다) · 챔질(dt = 던진 답을 받은 뒤 누를 때까지 ms) → 결과 */
   fishCast(lakeId: string): Promise<{ state: VillageState; bite: number }>;
   fishReel(dt: number): Promise<{ state: VillageState; fish: FishResult }>;
   /** 주민 배치 (building 이 null 이면 쉬게 한다) */
@@ -161,7 +164,7 @@ export interface VillageApi {
   visit(userId: string): Promise<Visit>;
   /** 칭찬하기 → 내 새 상태와 그 마을의 새 모습 */
   praise(userId: string): Promise<{ state: VillageState; visit: Visit }>;
-  /** 서리 보기 (160): 그 마을에서 서리할 수 있는 건물 · 확률 · 못 하는 까닭 (아무것도 바꾸지 않는다) */
+  /** 서리 보기 (163): 그 마을에서 서리할 수 있는 건물 · 확률 · 못 하는 까닭 (아무것도 바꾸지 않는다) */
   seoriLook(userId: string): Promise<SeoriLook>;
   /** 서리하기 (성공은 서버가 정한다) → 내 새 상태 · 그 마을의 새 모습 · 결과 */
   seori(userId: string, buildingId: string): Promise<{ state: VillageState; visit: Visit; seori: SeoriResult }>;
@@ -267,7 +270,7 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     if (!s) throw new ApiError('no village');
     const mine = open().state;
     return {
-      userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id, seoriWins: s.profile.seoriWins, fishDex: s.profile.fishDex.length,
+      userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id, seoriWins: s.profile.seoriWins, fishDex: s.profile.fishDex.length, specDex: s.profile.specDex.length,
       praised: mine.profile.praisedDay === kstDayOf(now()) && mine.profile.praised.includes(id), praiseLeft: Math.max(0, praiseLeft(mine, now())),
       buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', ...(b.dir ? { dir: b.dir } : {}) })),
       residents: s.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building })),
@@ -308,11 +311,11 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
       return run((s) => move(s, id, x, y, now())).state;
     },
     async harvest(ids) {
-      const r = run((s) => harvest(s, ids, now()));
+      const r = run((s, d) => harvest(s, ids, now(), () => `local-${++d.seq}`));
       return { state: r.state, harvest: r.out };
     },
-    async upgrade(id) {
-      return run((s) => upgrade(s, id, now())).state;
+    async upgrade(id, charcoal) {
+      return run((s) => upgrade(s, id, now(), charcoal === true)).state;
     },
     async claimGoal() {
       return run((s) => void claimGoal(s, now())).state;
@@ -336,8 +339,8 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     async expand() {
       return run((s) => expand(s, now())).state;
     },
-    async feast(withFish) {
-      return run((s) => feast(s, now(), withFish === true)).state;
+    async feast(withFish, table) {
+      return run((s) => feast(s, now(), withFish === true, table === true)).state;
     },
     async fishCast(lakeId) {
       const r = run((s) => fishCast(s, lakeId, now(), Math.floor(Math.random() * 100), CONST.fish_bite_min + Math.floor(Math.random() * (CONST.fish_bite_max - CONST.fish_bite_min + 1))));
@@ -568,9 +571,9 @@ export function createSupabaseApi(
     async harvest(ids) {
       const d = await act('harvest', [ids]);
       const h = (d.harvest ?? {}) as Partial<HarvestResult>;
-      return { state: cleanState(d), harvest: { per: h.per ?? {}, gained: h.gained ?? {}, exp: Number(h.exp) || 0, lost: Number(h.lost) || 0, rooster: Number(h.rooster) || 0 } };
+      return { state: cleanState(d), harvest: { per: h.per ?? {}, gained: h.gained ?? {}, exp: Number(h.exp) || 0, lost: Number(h.lost) || 0, rooster: Number(h.rooster) || 0, master: typeof h.master === 'string' ? h.master : null } };
     },
-    upgrade: async (id) => cleanState(await act('upgrade', [id])),
+    upgrade: async (id, charcoal) => cleanState(await act('upgrade', charcoal ? [id, true] : [id])),
     claimGoal: async () => cleanState(await act('claim_goal', [])),
     craft: async (id, n, recipe) => cleanState(await act('craft', recipe ? [id, n, recipe] : [id, n])),
     async sell(res, n) {
@@ -581,7 +584,7 @@ export function createSupabaseApi(
     place: async (id, x, y) => cleanState(await act('place', [id, x, y])),
     turn: async (id, dir) => cleanState(await act('turn', [id, dir])),
     expand: async () => cleanState(await act('expand', [])),
-    feast: async (withFish) => cleanState(await act('feast', withFish ? [true] : [])),
+    feast: async (withFish, table) => cleanState(await act('feast', table ? [withFish === true, true] : withFish ? [true] : [])),
     async fishCast(lakeId) {
       const d = await act('fish_cast', [lakeId]);
       return { state: cleanState(d), bite: num0((d.cast as { bite?: unknown } | undefined)?.bite) };
@@ -630,7 +633,7 @@ export function createSupabaseApi(
       const d = await act('praise', [id]);
       return { state: cleanState(d), visit: cleanVisit(d.visit) };
     },
-    // 160: 서리도 village-action (두 마을을 규칙으로, 저장은 SQL village_seori_commit — 두 version 을 본다). 성공은 서버가 뽑는다
+    // 163: 서리도 village-action (두 마을을 규칙으로, 저장은 SQL village_seori_commit — 두 version 을 본다). 성공은 서버가 뽑는다
     seoriLook: async (id) => cleanSeoriLook((await act('seori_look', [id])).look),
     async seori(id, buildingId) {
       const d = await act('seori', [id, buildingId]);

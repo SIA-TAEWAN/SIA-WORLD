@@ -6,7 +6,7 @@
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/village-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  *
- * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (160) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
+ * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (163) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
  * 서리(seori)는 두 마을을 바꾼다: 단계에 roll(서버가 뽑는 값 대신 정한 값)과 상대 마을의 기대 상태(out.other)를 적는다.
  * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
  *   buycat(buy_character) · praised(b → a: b 의 칭찬 동작, a 는 받은 칭찬 수 + 1 → 번영도)
@@ -155,7 +155,7 @@ function randomAction(who: Who) {
   } else if (k < 55) {
     const cr = bs.filter((b) => recipeOf(b.type));
     const b = cr.length ? pick(cr) : null;
-    // 160: 레시피가 여럿인 건물(장독대)은 레시피도 (가끔 틀린 것 · 다른 건물의 것)
+    // 163: 레시피가 여럿인 건물(장독대)은 레시피도 (가끔 틀린 것 · 다른 건물의 것)
     const rc = b && recipesOf(b.type).length > 1 && rnd(3) > 0 ? [rnd(6) === 0 ? pick(['cake', 'nope']) : pick(recipesOf(b.type)).id] : [];
     act(who, 'craft', [b ? b.id : anyId(), b ? 1 + rnd(batchMax(b.type, b.level) + 1) : 1 + rnd(5), ...rc]);
   } else if (k < 60) act(who, 'sell', [pick([...RES_IDS, 'gold']), 1 + rnd(rnd(3) === 0 ? 3000 : 200)]);
@@ -207,7 +207,7 @@ act('a', 'build', ['house', 7, 6]);
 act('a', 'admin_set_state', [makeShowcase(t)]); // not admin
 setres('a', { rice: 1500, wood: 1500, stone: 400, cake: 150, fruit: 300, coin: 2000 });
 setsia('a', 400);
-// 160: 귤 상자는 12월에만 (t 는 12월 1일에서 시작)
+// 163: 귤 상자는 12월에만 (t 는 12월 1일에서 시작)
 act('a', 'build', ['tangerine', 2, 2]);
 for (let i = 0; i < 520; i++) {
   const g = rnd(100);
@@ -248,14 +248,14 @@ for (let i = 0; i < 520; i++) {
   }
   randomAction('a');
 }
-// 160: 12월이 아니면 귤 상자는 'out of season' · 과일 팔기 (과일·물고기 한도는 따로)
+// 163: 12월이 아니면 귤 상자는 'out of season' · 과일 팔기 (과일·물고기 한도는 따로)
 t = Math.max(t, Date.UTC(2027, 0, 5, 3)) + 1000;
 setres('a', { rice: 900, wood: 900, stone: 300, fruit: 3000, coin: 3000 });
 act('a', 'build', ['tangerine', 3, 3]);
 act('a', 'sell', ['fruit', 2000]);
 act('a', 'sell', ['fruit', 100]);
 act('a', 'sell', ['rice', 300]);
-// ---------- 160: 서리 (a ↔ r, 두 마을 저장) ----------
+// ---------- 163: 서리 (a ↔ r, 두 마을 저장) ----------
 {
   const day = () => kstDay(t);
   const spot = (type: BuildingType) => freeSpot(st.r, type) ?? [0, 0];
@@ -365,7 +365,7 @@ for (let i = 0; i < 30; i++) {
 }
 act('m', 'state', [true]);
 
-// ---------- 160: 호수와 낚시 (a, 12월 — 빙어가 나온다) ----------
+// ---------- 163: 호수와 낚시 (a, 12월 — 빙어가 나온다) ----------
 {
   t = Math.max(t, Date.UTC(2027, 11, 10, 3)) + 1000;
   setres('a', { wood: 2000, stone: 2000, coin: 20000, cake: 300, fish: 0 });
@@ -425,6 +425,56 @@ act('m', 'state', [true]);
     t += 1500;
   }
   act('m', 'fish_reel', [1300]);
+}
+
+// ---------- 163: 특산품 여러 가지 (a: 공방 다섯 · 도감 · 인기 특산품 · 상차림 · 숯 · 좋아하는 특산품 부탁) ----------
+{
+  t += 2 * 24 * H;
+  setlevel('a', 24);
+  setres('a', { rice: 3000, wood: 3000, stone: 3000, cake: 500, fruit: 500, fish: 200, coin: 40000 });
+  setsia('a', 1000);
+  act('a', 'state', [false]);
+  const shops = ['kiln', 'drying', 'brewery', 'potter', 'hangwa'] as const;
+  for (const type of shops) {
+    act('a', 'build', [type, ...(freeSpot(st.a, type) ?? [0, 0])]);
+    t += 31 * 60_000;
+  }
+  t += H;
+  act('a', 'state', [false]);
+  const one = (type: string) => st.a.buildings.find((b) => b.type === type && b.state === 'done')?.id ?? NO_ID;
+  const jar = st.a.buildings.filter((b) => b.type === 'jar' && b.state === 'done').map((b) => b.id);
+  for (const type of shops) act('a', 'craft', [one(type), 2]);
+  if (jar[0]) act('a', 'craft', [jar[0], 1, 'doenjang']);
+  if (jar[1]) act('a', 'craft', [jar[1], 1, 'fruitjam']);
+  t += 4 * H;
+  act('a', 'harvest', [st.a.buildings.filter((b) => b.state === 'working' || b.jobN > 0).map((b) => b.id)]);
+  // 과일청까지 만들면 도감이 다 찬다 → 명인의 장터 가판 (새 id)
+  if (jar[0]) {
+    act('a', 'craft', [jar[0], 1, 'fruitjam']);
+    t += 2 * H;
+    act('a', 'harvest', [[jar[0]]]);
+    act('a', 'harvest', [[jar[0]]]); // 두 번 받지 않는다
+  }
+  // 장터: 특산품은 일반 한도 (인기 특산품은 +30%)
+  for (const res of ['special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa']) act('a', 'sell', [res, 1]);
+  // 상차림 잔치 (+ 물고기)
+  t += 2 * 24 * H;
+  setres('a', { cake: 300, fish: 100, jam: 2, gulbi: 2, makgeolli: 1, pottery: 1, yakgwa: 1, special: 1, charcoal: 1 });
+  act('a', 'feast', [false, true]);
+  t += 2 * 24 * H;
+  setres('a', { jam: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0, special: 1, charcoal: 1 });
+  act('a', 'feast', [true, true]); // 두 가지뿐 → not enough
+  // 숯: 레벨 6 아래면 쓰지 않는다 · 인자 모양
+  setres('a', { charcoal: 20 });
+  act('a', 'upgrade', [one('potter'), true]);
+  act('a', 'upgrade', [one('hangwa'), 'yes'], true);
+  t += 2 * H;
+  act('a', 'state', [false]);
+  // 덕장은 호수가 있어야 (r 은 호수가 없다)
+  setlevel('r', 24);
+  setres('r', { wood: 3000, stone: 3000, coin: 40000 });
+  act('r', 'build', ['drying', ...(freeSpot(st.r, 'drying') ?? [0, 0])]);
+  act('r', 'state', [false]);
 }
 
 process.stdout.write(JSON.stringify({ hall: HALL, steps }));

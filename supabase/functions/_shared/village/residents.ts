@@ -1,4 +1,4 @@
-import type { ResId } from './balance.ts';
+import type { ResId, SpecialtyId } from './balance.ts';
 import type { BuildingType } from './buildings.ts';
 
 /**
@@ -98,7 +98,8 @@ export const REQ = {
 } as const;
 
 /** 부탁에 나오는 자원: 기준 개수, 마을 레벨에 따라 늘어나는 정도(÷20), 나오기 시작하는 마을 레벨, 하나의 값어치(엽전 ×100) */
-export const ASKS: { res: ResId; base: number; grow: number; from: number; worth: number }[] = [
+/** fav: 그 주민이 좋아하는 특산품(SPEC_FAV) 부탁 — res 는 자리표시, 값어치는 그 특산품의 장터 기준 값 */
+export const ASKS: { res: ResId; base: number; grow: number; from: number; worth: number; fav?: true }[] = [
   { res: 'rice', base: 20, grow: 2, from: 1, worth: 40 },
   { res: 'wood', base: 16, grow: 2, from: 2, worth: 50 },
   { res: 'stone', base: 14, grow: 2, from: 4, worth: 90 },
@@ -107,7 +108,14 @@ export const ASKS: { res: ResId; base: number; grow: number; from: number; worth
   { res: 'fruit', base: 12, grow: 2, from: 7, worth: 120 },
   // 물고기 부탁 (PRD-fruit-seori 5장): 호수가 열리는 마을 레벨 12부터. 야옹이(고양이)는 들어주면 친밀도 FAV_PCT % 더 (FISH_LOVER)
   { res: 'fish', base: 4, grow: 1, from: 12, worth: 150 },
+  // 좋아하는 특산품 부탁 (6장): 마을 레벨 14부터, 들어주면 친밀도 FAV_PCT % 더
+  { res: 'special', base: 1, grow: 0, from: 14, worth: 0, fav: true },
 ];
+/** 주민마다 좋아하는 특산품 (PRD-fruit-seori 6장) */
+export const SPEC_FAV: Record<ResidentId, SpecialtyId> = {
+  rat: 'yakgwa', ox: 'makgeolli', tiger: 'gulbi', rabbit: 'jam', dragon: 'pottery', snake: 'special', horse: 'makgeolli',
+  sheep: 'jam', monkey: 'yakgwa', rooster: 'special', dog: 'gulbi', pig: 'yakgwa', cat: 'gulbi',
+};
 /** 물고기 부탁을 좋아하는 주민 */
 export const FISH_LOVER: ResidentId = 'cat';
 

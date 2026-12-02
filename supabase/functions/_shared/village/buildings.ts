@@ -11,6 +11,8 @@ export type BuildingKind = 'main' | 'special' | 'deco' | 'road';
 
 export const BUILDING_IDS = [
   'hall', 'paddy', 'house', 'lumber', 'storage', 'market', 'quarry', 'mill', 'jar', 'orchard', 'melon',
+  // 특산품 가공 건물 (PRD-fruit-seori 6장): 숯가마 · 덕장(호수가 있어야) · 양조장 · 가마터 · 한과방
+  'kiln', 'drying', 'brewery', 'potter', 'hangwa',
   'pavilion', 'feast', 'jisin', 'shrine',
   'tree', 'haystack', 'flower', 'scarecrow', 'stonewall', 'bench', 'lantern', 'well', 'jangseung', 'sotdae', 'pond', 'stonetower', 'persimmon', 'hut',
   // 호수 (PRD-fruit-seori 5장): 2×2 장식물, 업그레이드 없음. 눌러서 낚시
@@ -22,6 +24,8 @@ export const BUILDING_IDS = [
   'gift_rat', 'gift_ox', 'gift_tiger', 'gift_rabbit', 'gift_dragon', 'gift_snake', 'gift_horse', 'gift_sheep', 'gift_monkey', 'gift_rooster', 'gift_dog', 'gift_pig', 'gift_cat',
   // 낚시로 받는 장식물 (지을 수 없다: 보관함으로 들어온다): 도감을 다 채우면 낚시꾼 허수아비 · 용왕의 비늘을 처음 낚으면 용궁 석등
   'prize_angler', 'prize_lantern',
+  // 특산품 도감을 다 채우면: 명인의 장터 가판
+  'prize_stall',
   // 기념물: 다른 게임의 성과로 열린다 (지을 수 없다: 보관함으로 들어온다. 조건은 monuments.ts)
   'mon_tank1', 'mon_tank10', 'mon_volley1', 'mon_volley10', 'mon_race1', 'mon_race2', 
   'mon_surv_field', 'mon_surv_bamboo', 'mon_surv_palace', 'mon_surv_underworld', 'mon_def3', 'mon_def6', 'mon_def9', 'mon_def12', 'mon_matgo', 'mon_casino',
@@ -79,6 +83,11 @@ const ROWS: Row[] = [
   ['jar', 'main', '장독대', '떡과 쌀로 된장을, 과일과 떡으로 과일청을 담가 비싼 특산품을 만들어요', 1, 1, 0, 100, 60, 50, 0, 15, 300, null, 0, 60, 0, 0, [8, 12, 17, 22]],
   ['orchard', 'main', '과수원', '과일을 길러요. 레벨이 오르면 참외 → 복숭아 → 사과·배', 1, 1, 40, 60, 10, 0, 0, 8, 120, 'fruit', 20, 30, 0, 0, [7, 7, 9, 11, 14, 18]],
   ['melon', 'main', '수박밭', '수박을 길러요. 거둔 뒤 6시간이 지나 익어야 다시 거둘 수 있지만 과수원보다 많이 열려요', 1, 1, 60, 40, 20, 0, 0, 8, 180, 'fruit', 30, 40, 0, 0, [10, 10, 12, 15, 19, 23]],
+  ['kiln', 'main', '숯가마', '나무를 구워 숯을 만들어요. 숯은 가마터 · 한과방 · 양조장 업그레이드에 엽전 대신 낼 수 있어요', 1, 1, 0, 80, 60, 100, 0, 8, 600, null, 0, 60, 0, 0, [11, 15, 20]],
+  ['drying', 'main', '덕장', '물고기를 말려 굴비를 만들어요 (호수가 있어야 지을 수 있어요)', 1, 1, 0, 120, 20, 150, 0, 8, 600, null, 0, 60, 0, 0, [13, 19]],
+  ['brewery', 'main', '양조장', '쌀과 떡으로 막걸리를 빚어요', 1, 1, 60, 120, 40, 200, 0, 10, 1200, null, 0, 80, 0, 0, [14, 20]],
+  ['potter', 'main', '가마터', '돌과 나무로 도자기를 구워요', 1, 1, 0, 80, 160, 300, 0, 15, 1800, null, 0, 90, 0, 0, [16, 22]],
+  ['hangwa', 'main', '한과방', '떡과 과일로 약과를 만들어요', 1, 1, 80, 120, 60, 400, 0, 12, 1800, null, 0, 100, 0, 0, [18, 24]],
   ['pavilion', 'special', '정자', '둘레의 생산 건물이 더 많이 만들어요', 2, 2, 100, 100, 0, 0, 20, 20, 600, null, 0, 150, 0, 20, [6]],
   ['feast', 'special', '잔치 마당', '떡을 모아 잔치를 열면 하루 동안 마을 전체의 생산이 늘어요', 2, 2, 150, 150, 50, 0, 40, 20, 1800, null, 0, 300, 0, 40, [10]],
   ['jisin', 'special', '열두 지신 문', '열두 지신을 새긴 원판이 달린 문. 번영도가 크게 올라요', 2, 2, 180, 180, 80, 0, 50, 25, 2400, null, 0, 450, 0, 60, [12]],
@@ -121,6 +130,7 @@ const ROWS: Row[] = [
   ['gift_cat', 'deco', '야옹이의 금관 방석', '야옹이가 준 선물', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 12, [99]],
   ['prize_angler', 'deco', '낚시꾼 허수아비', '물고기 도감을 다 채운 강태공의 허수아비', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
   ['prize_lantern', 'deco', '용궁 석등', '용왕의 비늘을 낚은 기념. 세상에 하나뿐', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
+  ['prize_stall', 'deco', '명인의 장터 가판', '특산품 일곱 가지를 모두 만든 팔도 명인의 가판', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
   ['mon_tank1', 'deco', '낡은 대포', '시아탱크 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
   ['mon_tank10', 'deco', '황금 대포', '시아탱크 10승 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 40, [99]],
   ['mon_volley1', 'deco', '배구 네트', '시아배구 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
@@ -175,7 +185,13 @@ export const isProp = (t: BuildingType) => BUILDING[t].kind === 'deco' && BUILDI
  * 늘어난 만큼 비싸게 (PRD-fruit-seori 3장): 같은 생산 건물을 이 개수보다 더 지으면, 넘는 것부터 짓는 값(과 업그레이드 값)이 앞 것의 CONST.grow_pct % 씩.
  * 논 · 벌목장 · 채석장 · 방앗간 · 장독대는 예전 최대 개수. 과수원 · 수박밭은 예전 개수가 없어 절반(3)을 넘으면 오른다. 없는 건물은 오르지 않는다
  */
-export const FREE_N: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 3, melon: 3 };
+export const FREE_N: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 3, melon: 3, kiln: 3, drying: 2, brewery: 2, potter: 2, hangwa: 2 };
+/** 특산품 가공 건물 (163, 6장) */
+export const SPECIALTY_SHOPS: readonly BuildingType[] = ['kiln', 'drying', 'brewery', 'potter', 'hangwa'];
+/** 지으려면 서 있는 건물이 있어야 하는 것 (덕장 → 호수). 없으면 'need lake' */
+export const NEEDS: Partial<Record<BuildingType, BuildingType>> = { drying: 'lake' };
+/** 레벨 CONST.charcoal_from 이상으로 올릴 때 엽전 일부를 숯으로 낼 수 있는 건물 */
+export const CHARCOAL_PAY: readonly BuildingType[] = ['potter', 'hangwa', 'brewery'];
 /** 익는 시간 (초): 쌓기 시작한 뒤(마지막 수확 뒤) 이만큼 지나야 거둘 수 있다 (수박밭 6시간) */
 export const RIPEN_SEC: Partial<Record<BuildingType, number>> = { melon: 21600 };
 /** 그 달(한국 시간)에만 살 수 있는 것 (이미 놓은 것은 그대로 남는다). 귤 상자 = 12월 (shared/season.js 의 isXmas 기간과 같다) */
@@ -211,12 +227,17 @@ export interface Recipe {
 }
 /**
  * 한 건물 종류에 레시피가 여럿이면(장독대: 된장 · 과일청) 가공을 시작할 때 고르고 건물에 저장한다 (Building.recipe). 고른 적이 없으면 첫 레시피.
- * 지금은 둘 다 특산품(special)이 나온다 — 특산품을 나눌 때(6장) out 만 바꾸고 레시피를 더하면 된다.
+ * 163(6장): 특산품이 일곱 가지 — 된장은 예전 special, 과일청은 jam. 새 가공 건물은 레시피 하나씩.
  */
 export const RECIPES: Recipe[] = [
   { id: 'cake', name: '떡', type: 'mill', in1: 'rice', n1: 3, in2: '', n2: 0, out: 'cake', sec: 120, exp: 1, base: 10, per: 10 },
   { id: 'doenjang', name: '된장', type: 'jar', in1: 'cake', n1: 3, in2: 'rice', n2: 10, out: 'special', sec: 3600, exp: 15, base: 2, per: 1 },
-  { id: 'fruitjam', name: '과일청', type: 'jar', in1: 'fruit', n1: 20, in2: 'cake', n2: 1, out: 'special', sec: 3600, exp: 15, base: 2, per: 1 },
+  { id: 'fruitjam', name: '과일청', type: 'jar', in1: 'fruit', n1: 20, in2: 'cake', n2: 1, out: 'jam', sec: 3600, exp: 15, base: 2, per: 1 },
+  { id: 'charcoal', name: '숯', type: 'kiln', in1: 'wood', n1: 40, in2: '', n2: 0, out: 'charcoal', sec: 3600, exp: 15, base: 2, per: 1 },
+  { id: 'gulbi', name: '굴비', type: 'drying', in1: 'fish', n1: 10, in2: '', n2: 0, out: 'gulbi', sec: 3600, exp: 15, base: 2, per: 1 },
+  { id: 'makgeolli', name: '막걸리', type: 'brewery', in1: 'rice', n1: 30, in2: 'cake', n2: 2, out: 'makgeolli', sec: 3600, exp: 15, base: 2, per: 1 },
+  { id: 'pottery', name: '도자기', type: 'potter', in1: 'stone', n1: 30, in2: 'wood', n2: 20, out: 'pottery', sec: 7200, exp: 30, base: 2, per: 1 },
+  { id: 'yakgwa', name: '약과', type: 'hangwa', in1: 'cake', n1: 5, in2: 'fruit', n2: 5, out: 'yakgwa', sec: 5400, exp: 22, base: 2, per: 1 },
 ];
 /** 그 건물 종류의 레시피들 (없으면 빈 목록) */
 export const recipesOf = (t: BuildingType) => RECIPES.filter((r) => r.type === t);

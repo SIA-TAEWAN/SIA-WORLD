@@ -33,23 +33,21 @@ export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + R
 
 /**
  * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
- * 160(과일 업데이트)의 과수원 · 수박밭 · 감나무 · 원두막 · 소품은 디자인 작업 전까지 코드 그림이다.
+ * 지금은 모든 건물에 그림 파일이 있다 (163 업데이트의 과수원 · 수박밭 · 소품 · 호수 · 특산품 공방 · 상 장식물까지). 코드 그림은 못 불러올 때 쓴다.
  * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
  */
-const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([
-  'orchard', 'melon', 'persimmon', 'hut', 'straw', 'jangdok', 'firewood', 'laundry', 'coop', 'fruitbasket', 'tangerine',
-  // 160 낚시: 호수(2×2, public/art/b-lake-1.png 를 넣으면 여기서 뺀다) · 낚시꾼 허수아비 · 용궁 석등
-  'lake', 'prize_angler', 'prize_lantern',
-]);
+const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([]);
 /** 익는 건물(수박밭)의 익은 모습 그림 이름 */
 export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
+/** 수확 방울이 있는 자원 (그림 파일 public/art/bubble-<자원>.png, 없으면 코드 그림) */
+export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'] as const;
 /** 그림 파일로 먼저 채우는 텍스처 이름 (public/art/<이름>.png) */
 export const ART_FILES: string[] = [
   ...BUILDINGS.filter((d) => !NO_FILE.has(d.id)).flatMap((d) => (upgradable(d.id) ? [1, 2, 3] : [1]).map((look) => texKey(d.id, look))),
   ...(NO_FILE.has('melon') ? [] : [1, 2, 3].map((look) => ripeKey('melon', look))),
   'site-1', 'site-2', 'tile-yard', 'tile-meadow',
   'w-wall-1', 'w-wall-2', 'w-post', 'g-tuft', 'g-flowers', 'g-pebbles',
-  ...['rice', 'wood', 'stone', 'cake', 'special'].map((r) => `bubble-${r}`),
+  ...BUBBLE_RES.map((r) => `bubble-${r}`),
   'n-pine', 'n-tree', 'n-bamboo', 'n-bush', 'n-rocks', 'n-flowers',
   // 다음에 열릴 땅 (우거진 풀밭 무늬 · 자물쇠 팻말) · 강화 중인 건물의 비계 · 망치 · 널빤지 · 완성 반짝임. 코드 그림은 없다 (못 불러오면 옅은 띠 / 진행 막대만)
   'tile-locked', 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-planks', 'fx-spark',
@@ -75,7 +73,7 @@ export function pickNature(h: number, files: Set<string>): { key: string; size: 
   return null;
 }
 /** 밤에 빛나는 것: 종류 → 모습 몇부터 (등불 · 사당의 돌 등 · 잔치 마당의 초롱 · 정자의 등 · 기와집의 등) */
-export const GLOWS: Partial<Record<BuildingType, number>> = { lantern: 1, shrine: 1, feast: 1, pavilion: 2, jisin: 2, house: 3, hall: 3, mon_twelve_tower: 1 };
+export const GLOWS: Partial<Record<BuildingType, number>> = { lantern: 1, shrine: 1, feast: 1, pavilion: 2, jisin: 2, house: 3, hall: 3, mon_twelve_tower: 1, prize_lantern: 1 };
 
 function box(g: G, x: number, y: number, w: number, h: number, r: number, fill: number, line = LINE) {
   g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, r);
@@ -331,7 +329,7 @@ function drawJisin(g: G, look: number) {
   else box(g, W / 2 - 20, base - 110, 40, 12, 3, COLOR.panel, 2);
 }
 
-// ───────────────────────── 과일 (160) ─────────────────────────
+// ───────────────────────── 과일 (163) ─────────────────────────
 
 /** 잎 덩어리 */
 function leaves(g: G, cx: number, cy: number, r: number, fill = COLOR.win) {
@@ -473,7 +471,7 @@ const DECO: Partial<Record<BuildingType, (g: G) => void>> = {
       box(g, x - r, y - 8, r * 2, 20, 9, i % 2 ? COLOR.lineSoft : ROULETTE.winter, 2.5);
     });
   },
-  // 160: 감나무 · 원두막 · 소품
+  // 163: 감나무 · 원두막 · 소품
   persimmon(g) {
     box(g, 42, BASE - 34, 12, 34, 3, COLOR.inkSoft, 2.5);
     leaves(g, 48, BASE - 58, 28, TABLE.matgo);
@@ -643,10 +641,15 @@ function statue(g: G, fill: number) {
   seg(g, 42, BASE - 54, 54, BASE - 54, 3);
 }
 
+// 명인의 장터 가판 (163): 그림 파일을 못 불러오면 원두막 모양으로
+DECO.prize_stall = DECO.hut;
+
 const MAIN: Partial<Record<BuildingType, (g: G, look: number) => void>> = {
   hall: drawHall, paddy: drawPaddy, house: drawHouse, lumber: drawLumber, storage: drawStorage, market: drawMarket, quarry: drawQuarry, mill: drawMill, jar: drawJar,
   pavilion: drawPavilion, feast: drawFeast, jisin: drawJisin, shrine: drawShrine,
   orchard: drawOrchard, melon: (g, look) => drawMelon(g, look, false),
+  // 특산품 공방 (163): 그림 파일을 못 불러오면 방앗간 모양으로
+  kiln: drawMill, drying: drawMill, brewery: drawMill, potter: drawMill, hangwa: drawMill,
 };
 
 /** 짓는 중인 터: 다진 흙바닥 + 말뚝과 줄 + 쌓아 둔 널빤지와 삽 */
@@ -711,7 +714,6 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 }
 
 export const BUBBLE = 64;
-export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'fruit', 'special'] as const;
 
 /**
  * 세로 돌담 (한 칸의 왼쪽 · 오른쪽 끝): 땅 둘레 양옆 돌담처럼 돌무더기 w-post 를 위에서 아래로 겹쳐 쌓는다 (아래 것이 위 것을 덮는다).

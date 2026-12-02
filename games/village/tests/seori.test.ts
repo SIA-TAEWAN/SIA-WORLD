@@ -6,7 +6,7 @@ import {
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-/** PRD-fruit-seori 2장 (160): 서리 */
+/** PRD-fruit-seori 2장 (163): 서리 */
 const HOUR = 3600_000;
 /** 2026-12-15 12:00 KST */
 const T = Date.UTC(2026, 11, 15, 3);
@@ -55,7 +55,7 @@ function victim() {
   return { v, paddy, mill, ripe, green, jar, small };
 }
 
-describe('서리 (160)', () => {
+describe('서리 (163)', () => {
   it('서리할 수 있는 건물은 건물 표에서 정해진다: 생산 건물 · 레시피가 있는 가공 건물 전부 (새 가공 건물도 레시피만 넣으면)', () => {
     const can = BUILDINGS.filter((d) => canSeoriType(d.id)).map((d) => d.id).sort();
     const want = [...new Set([...BUILDINGS.filter((d) => d.product).map((d) => d.id), ...RECIPES.map((r) => r.type)])].sort();
@@ -76,7 +76,7 @@ describe('서리 (160)', () => {
     expect(seoriTake(v, ripe, T)?.res).toBe('fruit');
     expect(seoriTake(v, green, T)).toBeNull();
     // 장독대 4개 → 10% 는 0 이지만 적어도 1, 특산품은 1까지
-    expect(seoriTake(v, jar, T)).toEqual({ res: 'special', n: 1 });
+    expect(seoriTake(v, jar, T)).toEqual({ res: 'jam', n: 1 });
     expect(stored(v, small, T)).toBeLessThan(CONST.seori_min_have);
     expect(seoriTake(v, small, T)).toBeNull();
     expect(seoriTake(v, v.buildings[0], T)).toBeNull();

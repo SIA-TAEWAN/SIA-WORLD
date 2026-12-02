@@ -101,7 +101,7 @@ function askSay(res: string, n: number, item: string, d: ResidentDef, fav: boole
     const say = fav ? d.fruitLine : `${name}${josa(name, '이', '가')} 먹고 싶어요`;
     return `“${say}” ${icon(r)} 과일 ${num(n)}개${fav ? ` <small class="bonus">❤ 좋아하는 과일 · 친밀도 +${FAV_PCT}%</small>` : ''}`;
   }
-  // 물고기 부탁 (160): 야옹이는 물고기를 좋아해서 친밀도가 더 오른다
+  // 물고기 부탁 (163): 야옹이는 물고기를 좋아해서 친밀도가 더 오른다
   if (res === 'fish') return fav ? `“생선 냄새… 야옹! 물고기 주세요” ${icon(r)} 물고기 ${num(n)}개 <small class="bonus">❤ 좋아하는 물고기 · 친밀도 +${FAV_PCT}%</small>` : `“호수에서 물고기 좀 낚아 줄래요?” ${icon(r)} 물고기 ${num(n)}개`;
   return `${icon(r)} ${RES_NAME[r]} ${num(n)}개만 구해 줘!`;
 }

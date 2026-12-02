@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { ANGLER_TITLE, CAPPED, CONST, FISH, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, seoriTitle, type FishId, type ResId } from '../data/balance';
+import { ANGLER_TITLE, CAPPED, CONST, FISH, HALL_NEED, MASTER_TITLE, SPECIALTIES, isSpecialty, popularOf, tablePct, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, seoriTitle, type FishId, type ResId } from '../data/balance';
 import { BUILDING, BUILDINGS, ONLY_MONTH, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
 import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
-  batchMax, buildSec, fishEnergy, isAngler, lakeCount, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
+  batchMax, buildSec, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
   newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
@@ -67,7 +67,7 @@ function reason(e: unknown, s: VillageState): string {
     'bad state': '전시 마을의 모양이 올바르지 않아요',
     'out of season': '지금은 살 수 없는 때예요 (12월에만)',
     'bad recipe': '이 건물에서 만들 수 없는 것이에요',
-    // 160 서리
+    // 163 서리
     'already raided': '오늘은 이 마을에서 이미 서리했어요',
     'seori limit': `서리는 하루에 ${CONST.seori_per_day}번까지 할 수 있어요`,
     'need coin': `엽전이 ${CONST.seori_need_coin}닢은 있어야 서리할 수 있어요 (들키면 물어줘야 해요)`,
@@ -76,10 +76,12 @@ function reason(e: unknown, s: VillageState): string {
     'nothing to take': '가져갈 것이 없어요',
     'storage full': '내 창고가 가득해서 가져올 수 없어요',
     'no building': '없는 건물이에요',
-    // 160 낚시
+    // 163 낚시
     'no energy': `낚시 기력이 없어요. ${CONST.fish_regen_sec / 60}분마다 1씩 차요`,
     'no cast': '던져 둔 찌가 없어요',
     'not ready': '다 지은 뒤에 할 수 있어요',
+    // 163 특산품
+    'need lake': '호수가 있어야 지을 수 있어요',
   };
   return map[e.message] ?? '지금은 할 수 없어요';
 }
@@ -88,6 +90,8 @@ const COST_KEYS = ['rice', 'wood', 'stone', 'coin'] as const;
 /** 도감 · 낚시 결과의 물고기 그림 (그림 파일이 생기기 전까지 이모지) */
 const FISH_MARK: Record<FishId, string> = { crucian: '🐟', carp: '🎏', catfish: '🐡', goldfish: '🐠', smelt: '❄️', scale: '🐉' };
 const fishName = (id: FishId) => FISH.find((f) => f.id === id)?.name ?? '';
+/** 가진 특산품의 합 (알약 하나) */
+const specTotal = (r: Record<ResId, number>) => SPECIALTIES.reduce((n, k) => n + r[k], 0);
 /** 값 표시 (모자란 것은 빨갛게) */
 const costHtml = (c: Partial<Cost>, have?: Record<ResId, number>) =>
   COST_KEYS.filter((k) => (c[k] ?? 0) > 0)
@@ -162,8 +166,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const cap = storageCap(state);
     // 특산품은 생긴 뒤에만 · 물고기는 호수가 생기거나 가진 뒤에만 보인다
     $('#res').innerHTML =
-      RES_IDS.filter((k) => (k !== 'special' || p.resources.special > 0) && (k !== 'fish' || p.resources.fish > 0 || lakeCount(state) > 0))
+      RES_IDS.filter((k) => !isSpecialty(k) && (k !== 'fish' || p.resources.fish > 0 || lakeCount(state) > 0))
         .map((k) => `<div class="pill ${CAPPED.includes(k) && p.resources[k] >= cap ? 'full' : ''}" title="${RES_NAME[k]}">${icon(k)}<b>${num(p.resources[k])}</b></div>`)
+        // 특산품 일곱 가지는 한 알약에 합쳐서 (163)
+        .concat(specTotal(p.resources) > 0 ? [`<div class="pill" title="특산품 (${SPECIALTIES.filter((k) => p.resources[k] > 0).map((k) => `${RES_NAME[k]} ${num(p.resources[k])}`).join(' · ')})">${icon('special')}<b>${num(specTotal(p.resources))}</b></div>`] : [])
         // 창고 · 번영도는 한 묶음 (좁은 화면에서 번영도만 혼자 다음 줄로 내려가지 않게)
         .join('') + `<div class="caps"><div class="cap">창고 ${num(cap)}</div><div class="cap pros" title="번영도">🏵 ${num(p.prosperity)}</div></div>` + (feasting(state, api.now()) ? `<div class="cap feast" id="feasttx"></div>` : '');
     $('#sia').textContent = num(state.sia);
@@ -394,7 +400,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     );
   }
 
-  // ───────────────────────── 마을 소식 (160 서리): 누가 서리해 갔나 · [되갚아 주기] ─────────────────────────
+  // ───────────────────────── 마을 소식 (163 서리): 누가 서리해 갔나 · [되갚아 주기] ─────────────────────────
 
   const NEWS_KEY = 'siavillage:newsSeen';
   const newsSeen = () => Number(localStorage.getItem(NEWS_KEY)) || 0;
@@ -528,7 +534,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     s.residents = v.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building, gifted: false }));
     return s;
   }
-  /** 구경 중인 마을의 서리 보기 (160) */
+  /** 구경 중인 마을의 서리 보기 (163) */
   let look: SeoriLook | null = null;
   const SEORI_SHORT: Record<string, string> = {
     'already raided': '오늘 서리함', 'seori limit': '오늘 서리 끝', 'need coin': '엽전 부족', 'too small': '서리 못 함', 'raided enough': '서리 못 함',
@@ -579,7 +585,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     $('#visitbar').classList.toggle('hidden', !v);
     if (!v) return;
     $('#visittop').innerHTML = `<img src="${zodiacFace(GUIDE)}" alt="" /><span class="g-tx"><small>${esc(v.nickname)} 님의 마을을 구경하는 중</small><b>${esc(villageName(v.name, v.nickname))}</b></span>
-      <span class="g-side"><i class="g-n">레벨 ${v.level}</i><i class="g-n">🏵 ${num(v.prosperity)}</i>${seoriTitle(v.seoriWins) ? `<i class="g-n">🧺 ${seoriTitle(v.seoriWins)}</i>` : ''}${isAngler(v.fishDex) ? `<i class="g-n">🎣 ${ANGLER_TITLE}</i>` : ''}${
+      <span class="g-side"><i class="g-n">레벨 ${v.level}</i><i class="g-n">🏵 ${num(v.prosperity)}</i>${seoriTitle(v.seoriWins) ? `<i class="g-n">🧺 ${seoriTitle(v.seoriWins)}</i>` : ''}${isAngler(v.fishDex) ? `<i class="g-n">🎣 ${ANGLER_TITLE}</i>` : ''}${isMaster(v.specDex) ? `<i class="g-n">🏺 ${MASTER_TITLE}</i>` : ''}${
         !v.mine && look ? `<i class="g-n">${look.block ? SEORI_SHORT[look.block] ?? '서리 못 함' : `서리 ${look.chance}% · ${look.left}번 남음`}</i>` : ''}</span>`;
     const bt = $<HTMLButtonElement>('#visitpraise');
     bt.disabled = v.mine || v.praised || v.praiseLeft <= 0;
@@ -763,6 +769,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let craftN = 1;
   /** 고른 레시피 (레시피가 여럿인 건물. null 이면 건물에 저장된 것) */
   let craftPick: string | null = null;
+  /** 업그레이드에 숯을 낼까 (가마터 · 한과방 · 양조장, 163) */
+  let useCoal = true;
   const wrap = $('#sheetwrap');
   const sheetEl = $('#sheet');
   /** 건물 그림 (Phaser 가 그린 임시 그림을 그대로 쓴다) */
@@ -924,19 +932,28 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 관리자는 떡을 내지 않는다 (063)
     const lack = !state.admin && p.resources.cake < CONST.feast_cake;
     const cake = state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span>`;
-    // 물고기를 더 내면 + feast_fish_pct %p (160): 호수가 있거나 물고기가 있을 때만 보인다
+    // 물고기를 더 내면 + feast_fish_pct %p (163): 호수가 있거나 물고기가 있을 때만 보인다
     const fishLack = !state.admin && p.resources.fish < CONST.feast_fish;
     const withFish = lakeCount(state) > 0 || p.resources.fish > 0
       ? `<div class="up-box"><div class="up-tx"><b>물고기도 내고 잔치</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span><span class="cost ${fishLack ? 'lack' : ''}">${icon('fish')}${CONST.feast_fish}</span>`}</span>
         <span class="soft">${fishLack ? '물고기가 모자라요 (호수에서 낚아요)' : `하루 동안 마을 전체 생산 +${pct + CONST.feast_fish_pct}%`}</span></div>
       <button class="btn primary" data-feast="fish" ${lack || fishLack ? 'disabled' : ''}>잔치 열기</button></div>`
       : '';
+    // 상차림 (163): 가진 특산품 종류별로 1개씩, 3 · 5 · 7가지 → + 5 · 10 · 15 %p (물고기와 함께도)
+    const kinds = tableKinds(state);
+    const tp = tablePct(kinds.length);
+    const fishToo = (lakeCount(state) > 0 || p.resources.fish > 0) && !fishLack;
+    const table = kinds.length > 0 || state.admin
+      ? `<div class="up-box"><div class="up-tx"><b>상차림 잔치${fishToo ? ' (물고기도)' : ''}</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : `<span class="cost ${lack ? 'lack' : ''}">${icon('cake')}${CONST.feast_cake}</span>${fishToo ? `<span class="cost">${icon('fish')}${CONST.feast_fish}</span>` : ''}${kinds.map((k) => `<span class="cost">${icon(k)}1</span>`).join('')}`}</span>
+        <span class="soft">${tp === 0 ? `특산품이 세 가지 이상 있어야 해요 (지금 ${kinds.length}가지)` : `특산품 ${kinds.length}가지 → 하루 동안 마을 전체 생산 +${pct + tp + (fishToo ? CONST.feast_fish_pct : 0)}%`} <small>(3 · 5 · 7가지 = +5 · 10 · 15%p)</small></span></div>
+      <button class="btn primary" data-feast="${fishToo ? 'fishtable' : 'table'}" ${lack || tp === 0 ? 'disabled' : ''}>잔치 열기</button></div>`
+      : '';
     return `<div class="up-box"><div class="up-tx"><b>잔치 열기</b><span class="costs">${cake}<span class="cost">${icon('time')}하루</span></span>
         <span class="soft">${lack ? '떡이 모자라요 (방앗간에서 만들어요)' : `하루 동안 마을 전체 생산 +${pct}%`}</span></div>
-      <button class="btn primary" data-feast ${lack ? 'disabled' : ''}>잔치 열기</button></div>${withFish}`;
+      <button class="btn primary" data-feast ${lack ? 'disabled' : ''}>잔치 열기</button></div>${withFish}${table}`;
   }
 
-  /** 호수: 낚시 기력 · 물고기 도감 · 낚시하기 (160) */
+  /** 호수: 낚시 기력 · 물고기 도감 · 낚시하기 (163) */
   function lakeBox(b: Building): string {
     if (b.state !== 'done') return '<p class="soft">다 지으면 호수에서 낚시를 할 수 있어요</p>';
     const p = state.profile;
@@ -952,7 +969,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       <button class="btn primary fish-go" data-fish="${b.id}" ${none ? 'disabled' : ''}>🎣 낚시하기</button>`;
   }
 
-  // ───────────────────────── 낚시 (160): 찌 던지기 → 흔들리면 챔질 ─────────────────────────
+  // ───────────────────────── 낚시 (163): 찌 던지기 → 흔들리면 챔질 ─────────────────────────
   let fishing = false;
   function startFishing(lakeId: string) {
     if (fishing) return;
@@ -1077,7 +1094,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 관리자는 하루 한도가 없고 판 자원이 줄지 않는다 (063)
     const left = state.admin ? Infinity : sellLeft(state, now);
     const day = kstDay(now);
-    const rows = PRICES.filter((v) => state.admin || v.res !== 'special' || p.resources.special > 0)
+    // 특산품은 가진 것 · 오늘의 인기 특산품만 (163)
+    const hot = popularOf(day);
+    const rows = PRICES.filter((v) => state.admin || !isSpecialty(v.res) || p.resources[v.res] > 0 || v.res === hot)
       .map((v) => {
         const pct = pricePct(day, v.idx);
         const have = p.resources[v.res];
@@ -1090,8 +1109,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           const coins = sellCoins(state, v.res, n, now);
           return `<button class="btn small" data-sell="${v.res}" data-n="${n}" ${n < 1 || (!state.admin && n > have) || coins < 1 || coins > left ? 'disabled' : ''}>${label}</button>`;
         };
-        const unit = v.res === 'special' ? 1 : 100;
-        return `<div class="m-row">${icon(v.res)}<div class="m-tx"><b>${RES_NAME[v.res]} <small>${num(have)}개</small></b>
+        const unit = isSpecialty(v.res) ? 1 : 100;
+        return `<div class="m-row">${icon(v.res)}<div class="m-tx"><b>${RES_NAME[v.res]} <small>${num(have)}개</small>${v.res === hot ? ` <i class="tag">🔥 오늘의 인기 +${CONST.popular_pct}%</i>` : ''}</b>
           <span class="cost ${pct >= 110 ? 'up' : pct <= 90 ? 'down' : ''}">${unit}개 = ${icon('coin')}${num(sellCoins(state, v.res, unit, now))} <small>${pct >= 110 ? '▲ 비싸요' : pct <= 90 ? '▼ 싸요' : '보통'}</small></span></div>
           ${btn(unit, `${unit}개`)}${btn(all, '전부')}</div>`;
       })
@@ -1100,7 +1119,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const limit = state.admin
       ? '관리자 무료 · 하루 한도 없음 · 판 자원은 줄지 않아요'
       : `오늘 더 벌 수 있는 엽전 <b>${num(left)}</b> / ${num(marketLimit(state))} · 과일·물고기 따로 <b>${num(sellLeft(state, now, 'fruit'))}</b> / ${num(limitOf(state, 'fruit'))}`;
-    return `<p>${limit} <small class="soft">(시세는 날마다 바뀌어요)</small>${pig ? ` <small class="bonus">${RESIDENT.pig.nick} 값 +${pig}%</small>` : ''}</p><div class="m-list">${rows}</div>`;
+    return `<p>${limit} <small class="soft">(시세는 날마다 바뀌어요 · 오늘의 인기 특산품 ${RES_NAME[hot]})</small>${pig ? ` <small class="bonus">${RESIDENT.pig.nick} 값 +${pig}%</small>` : ''}</p><div class="m-list">${rows}</div>`;
   }
 
   /**
@@ -1117,8 +1136,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       ? `<div class="seg wide">${all.map((v) => `<button data-recipe="${v.id}" class="${v.id === r.id ? 'sel' : ''}">${v.name}</button>`).join('')}</div>`
       : '';
     const recipe = `${pick}<p>${all.length > 1 ? `<b>${r.name}</b> ` : ''}${icon(r.in1)}${r.n1}${r.in2 ? ` + ${icon(r.in2)}${r.n2}` : ''} → ${icon(r.out)}1 <small class="soft">(하나에 ${duration(unit)})</small></p>`;
-    if (b.state === 'working') return `${recipe}<p class="live"><span data-live="job"></span></p>`;
-    if (b.state !== 'done') return recipe;
+    const dex = isSpecialty(r.out) ? specDexHtml() : '';
+    if (b.state === 'working') return `${recipe}<p class="live"><span data-live="job"></span></p>${dex}`;
+    if (b.state !== 'done') return recipe + dex;
     // 관리자는 재료를 내지 않는다 (063)
     const afford = state.admin ? Infinity : Math.min(Math.floor(p.resources[r.in1] / r.n1), r.in2 ? Math.floor(p.resources[r.in2] / r.n2) : Infinity);
     const max = Math.min(batchMax(b.type, b.level, r.id), afford);
@@ -1126,7 +1146,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     return `${recipe}<div class="up-box"><div class="up-tx"><b>${all.length > 1 ? r.name : RES_NAME[r.out]} 만들기${state.admin ? ' <small class="soft">관리자 무료</small>' : ''}</b>
         <span class="stepper"><button class="btn small" data-step="-1" ${craftN <= 1 ? 'disabled' : ''}>−</button><b>${craftN}개</b><button class="btn small" data-step="1" ${craftN >= max ? 'disabled' : ''}>+</button><button class="btn small" data-step="max" ${craftN >= max ? 'disabled' : ''}>최대</button></span>
         <span class="soft">${max < 1 ? '재료가 모자라요' : `한 번에 ${batchMax(b.type, b.level, r.id)}개까지 · ${duration(unit * craftN)}`}</span></div>
-      <button class="btn primary" data-craft="${b.id}" ${max < 1 ? 'disabled' : ''}>만들기</button></div>`;
+      <button class="btn primary" data-craft="${b.id}" ${max < 1 ? 'disabled' : ''}>만들기</button></div>${dex}`;
+  }
+
+  /** 특산품 도감 (163): 한 번씩 만든 특산품 · 다 채우면 칭호 팔도 명인 + 명인의 장터 가판 */
+  function specDexHtml(): string {
+    const got = state.profile.specDex;
+    const cells = SPECIALTIES.map((k) => `<span class="dex ${got.includes(k) ? 'got' : ''}"><i>${got.includes(k) ? icon(k) : '?'}</i><small>${got.includes(k) ? RES_NAME[k] : '???'}</small></span>`).join('');
+    return `<div class="dex-box"><b>특산품 도감 ${got.length} / ${SPECIALTIES.length}${isMaster(got.length) ? ` · 칭호 「${MASTER_TITLE}」` : ' · 다 만들면 칭호 「팔도 명인」과 명인의 장터 가판'}</b><div class="dex-row">${cells}</div></div>`;
   }
 
   function buildingPanel(b: Building): string {
@@ -1171,7 +1198,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       if (b.level >= CONST.building_max_level) up = '<p class="up-note">최고 레벨이에요</p>';
       else {
         // 관리자는 레벨 조건 · 건설 슬롯 · 값이 없다
-        const c = payOf(state, upCost(state, b));
+        // 숯으로 엽전 일부를 (163): 쓸 수 있는 만큼 (켜 두면)
+        const coalCan = charcoalFor(state, b);
+        const coal = useCoal ? coalCan : 0;
+        const c0 = payOf(state, upCost(state, b));
+        const c = { ...c0, coin: c0.coin - coal * CONST.charcoal_coin };
         const gate = upgradeGate(state, b);
         let block = '';
         if (gate === 'village level') block = `마을 레벨 ${HALL_NEED[b.level - 1]}이 되면 올릴 수 있어요`;
@@ -1188,7 +1219,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
                 ? ` · 한 번에 ${batchMax(b.type, b.level + 1, b.recipe)}개, 더 빨리`
                 : '';
         up = `<div class="up-box"><div class="up-tx"><b>레벨 ${b.level + 1}로 올리기</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : costHtml(c, p.resources)}<span class="cost">${icon('time')}${duration(upgradeSec(state, b.type, b.level))}</span></span>
-          <span class="soft">${block || `레벨 ${b.level + 1}${gain}`}</span></div>
+          <span class="soft">${block || `레벨 ${b.level + 1}${gain}`}</span>
+          ${coalCan > 0 ? `<label class="soft"><input type="checkbox" data-coal ${useCoal ? 'checked' : ''}> 숯으로 내기 (${icon('charcoal')}${coal || coalCan}개 = ${icon('coin')}${num((coal || coalCan) * CONST.charcoal_coin)})</label>` : ''}</div>
           <button class="btn primary" data-upgrade="${b.id}" ${block ? 'disabled' : ''}>업그레이드</button></div>`;
       }
     }
@@ -1232,7 +1264,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       const max = normalMax(state, b);
       st.textContent = `${num(n)} / ${num(n > max ? storedMax(state, b) : max)}${isFull(state, b, now) ? ' · 가득' : ''}`;
     }
-    // 낚시 기력 (160): 차는 대로 숫자 · 다음까지 남은 시간 · 버튼
+    // 낚시 기력 (163): 차는 대로 숫자 · 다음까지 남은 시간 · 버튼
     const fn = sheetEl.querySelector('[data-live="fishn"]');
     if (fn) {
       const e = fishEnergy(state, now);
@@ -1256,6 +1288,13 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     }
   }
 
+  // 업그레이드 '숯으로 내기' (163)
+  wrap.addEventListener('change', (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.dataset.coal === undefined) return;
+    useCoal = el.checked;
+    paintSheet();
+  });
   wrap.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;
     if (el === wrap || el.closest('[data-close]')) {
@@ -1285,7 +1324,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       if (b) startPlacing(b.type, b.id);
     } else if (d.upgrade) {
       const id = d.upgrade;
-      void askLoss(id, '그래도 올리기').then((yes) => yes && sheetAct(bt, () => api.upgrade(id), (s) => {
+      void askLoss(id, '그래도 올리기').then((yes) => yes && sheetAct(bt, () => api.upgrade(id, useCoal && charcoalFor(state, state.buildings.find((v) => v.id === id)!) > 0), (s) => {
         sfx('villBuild');
         apply(s);
       }));
@@ -1413,7 +1452,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       sfx('click');
       startFishing(d.fish);
     } else if (d.feast !== undefined) {
-      sheetAct(bt, () => api.feast(d.feast === 'fish'), (s) => {
+      sheetAct(bt, () => api.feast(d.feast === 'fish' || d.feast === 'fishtable', d.feast === 'table' || d.feast === 'fishtable'), (s) => {
         sfx('win');
         toast('잔치가 열렸어요! 하루 동안 마을 전체 생산이 늘어나요', 2800);
         apply(s);
@@ -1581,7 +1620,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       scene?.say(id, lines[Math.floor(Math.random() * lines.length)]);
     },
     harvest(id) {
-      // 구경 중: 방울은 [서리] (160)
+      // 구경 중: 방울은 [서리] (163)
       if (visiting) return doSeori(id);
       const b = state.buildings.find((v) => v.id === id);
       const o = b ? lossOf(b, true) : null;
@@ -1675,7 +1714,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   paintHud();
   // 받은 칭찬: 들어왔을 때 한 번, 그리고 화면으로 돌아왔을 때
   void loadInbox();
-  // 160: 들어왔을 때 새 마을 소식(서리당함)이 있으면 한 번 알린다
+  // 163: 들어왔을 때 새 마을 소식(서리당함)이 있으면 한 번 알린다
   setTimeout(tellNews, 1500);
   // 판의 남은 시간 · 쌓인 양, 잔치의 남은 시간
   setInterval(() => {

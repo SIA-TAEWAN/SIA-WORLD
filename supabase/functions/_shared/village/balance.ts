@@ -13,12 +13,24 @@ export const GRID_MAX = 20;
 /** 확장 단계별 한 변의 칸 수 (0단계 = 처음) */
 export const LAND_SIZES = [8, 10, 12, 14, 16, 18, 20];
 
-export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'coin', 'special'] as const;
+export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'coin', 'special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'] as const;
 export type ResId = (typeof RES_IDS)[number];
 export type Resources = Record<ResId, number>;
 /** 창고 용량 제한을 받는 자원 (엽전 · 특산품은 제한 없음) */
 export const CAPPED: readonly ResId[] = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish'];
-export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', fruit: '과일', fish: '물고기', coin: '엽전', special: '특산품' };
+export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', fruit: '과일', fish: '물고기', coin: '엽전', special: '된장', jam: '과일청', charcoal: '숯', gulbi: '굴비', makgeolli: '막걸리', pottery: '도자기', yakgwa: '약과' };
+/**
+ * 특산품 일곱 가지 (PRD-fruit-seori 6장): 창고 제한 없음 · 일반 장터 한도. 된장은 예전 '특산품'(special) 그대로 — id 는 바꾸지 않았다 (저장된 마을 · 부탁 · 기록과 이어진다).
+ * 이 순서 = 특산품 도감 · 오늘의 인기 특산품 · 잔치 상차림의 순서
+ */
+export const SPECIALTIES = ['special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'] as const satisfies readonly ResId[];
+export type SpecialtyId = (typeof SPECIALTIES)[number];
+export const isSpecialty = (v: unknown): v is SpecialtyId => (SPECIALTIES as readonly unknown[]).includes(v);
+/** 그날(kstDay)의 인기 특산품: 장터에서 CONST.popular_pct % 더 비싸다. 날짜로만 정한다 (아직 못 만드는 것도 된다) */
+export const popularOf = (day: number): SpecialtyId => SPECIALTIES[((((day * 7919 + 4243) % 1000003) + 1000003) % 1000003) % SPECIALTIES.length];
+/** 특산품 도감을 다 채우면 받는 칭호 (장식 '명인의 장터 가판' prize_stall 도) */
+export const MASTER_TITLE = '팔도 명인';
+
 /**
  * 장터에서 하루 한도와 따로 '과일·물고기 한도'(그날 장터 한도의 side_market_pct %)를 쓰는 자원 (PRD-fruit-seori 4장 3번).
  * 과일 · 물고기(5장)가 한도 하나를 같이 쓴다 (Profile.marketSideSold)
@@ -26,9 +38,17 @@ export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', st
 export const SIDE_MARKET: readonly ResId[] = ['fruit', 'fish'];
 
 /** 새 마을이 가지고 시작하는 자원 */
-export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, fruit: 0, fish: 0, coin: 0, special: 0 };
+export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, fruit: 0, fish: 0, coin: 0, special: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 };
 /** 새 마을의 마을 회관 자리 (땅 한가운데 2×2) */
 export const HALL_AT = { x: 9, y: 9 };
+
+/** 잔치 상차림: 특산품을 종류별로 1개씩 올린 가짓수 → 보너스 %p (가장 큰 것 하나. 물고기 보너스와 따로 더한다) */
+export const FEAST_TABLE: readonly { kinds: number; pct: number }[] = [
+  { kinds: 7, pct: 15 },
+  { kinds: 5, pct: 10 },
+  { kinds: 3, pct: 5 },
+];
+export const tablePct = (kinds: number) => FEAST_TABLE.find((t) => kinds >= t.kinds)?.pct ?? 0;
 
 /** 판마다 쓰는 기준 값 (praise_per_day 만 SQL _village_praise_per_day 에도 있다) */
 export const CONST = {
@@ -42,8 +62,8 @@ export const CONST = {
   base_slots: 2,
   /** 마을 회관이 이 레벨이 되면 동시에 3개 */
   slots3_hall: 5,
-  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림). 160 에서 20 → 23: 과일 · 엽전 조정으로 빨라진 만큼 (npm run pace, 레벨 30 ≈ 55일) */
-  harvest_exp_div: 23,
+  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림). 163 에서 20 → 22: 과일 · 엽전 조정으로 빨라진 만큼, 예전 최대 개수를 넘는 건물은 extra_exp_pct % 만 (npm run pace: 레벨 30 ≈ 58일, PACE_LAND=1 ≈ 57일) */
+  harvest_exp_div: 22,
   /** 한 번에 수확을 요청할 수 있는 건물 수 */
   harvest_max: 64,
   /** 마을 회관의 업그레이드 시간·경험치 배수 */
@@ -88,6 +108,13 @@ export const CONST = {
   fish_window_rare: 400,
   fish_slack: 300,
   fish_scale_again: 5,
+  /** 오늘의 인기 특산품 (popularOf): 장터 값 + popular_pct % */
+  popular_pct: 30,
+  /** 예전 최대 개수(FREE_N)를 넘는 생산 건물의 수확 경험치 % (isExtra, 163) */
+  extra_exp_pct: 30,
+  /** 숯으로 업그레이드 엽전 내기: 숯 1개 = 엽전 charcoal_coin 닢. 가마터 · 한과방 · 양조장을 레벨 charcoal_from 이상으로 올릴 때 (CHARCOAL_PAY) */
+  charcoal_coin: 50,
+  charcoal_from: 6,
   /** 보너스(잔치 등)로 더 쌓일 수 있는 여유: 건물에 쌓이는 양의 상한 = 12시간 분량 × (100 + bonus_room_pct) % */
   bonus_room_pct: 40,
   /** 주민 부탁의 경험치 = 부탁한 것의 값어치(엽전) × req_exp_pct % + 5 + 마을 레벨 × 2 */
@@ -206,6 +233,12 @@ export const PRICES: { res: ResId; base: number; idx: number }[] = [
   { res: 'special', base: 4000, idx: 5 },
   { res: 'fruit', base: 120, idx: 6 },
   { res: 'fish', base: 150, idx: 7 },
+  { res: 'jam', base: 5000, idx: 8 },
+  { res: 'charcoal', base: 5000, idx: 9 },
+  { res: 'gulbi', base: 4000, idx: 10 },
+  { res: 'makgeolli', base: 5000, idx: 11 },
+  { res: 'pottery', base: 9000, idx: 12 },
+  { res: 'yakgwa', base: 6000, idx: 13 },
 ];
 
 /** 서버 날짜: 한국 시간 2026-01-01 부터 센 날 수 (하루 한 번 바뀌는 것들의 기준) */

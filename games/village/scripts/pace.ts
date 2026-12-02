@@ -14,12 +14,12 @@
  *     없으면 처음 땅 8×8 그대로라, 일반 건물은 PLAN8 의 개수까지만 짓는다 (땅이 모자라서).
  *   PACE_SKIP=ox 처럼 주면 그 주민은 이사 오되 힘을 내지 않는다 (그 주민이 얼마나 도움이 되는지 견주어 볼 때).
  */
-import { CAPPED, CONST, HALL_NEED, LAND_NEED, LEVEL_EXP, UPGRADE_EXP, MARKET_LIMIT } from '../src/data/balance';
-import { BUILDING, BUILDINGS, isProp, recipesOf, upgradable, type BuildingType } from '../src/data/buildings';
+import { CAPPED, CONST, HALL_NEED, LAND_NEED, LEVEL_EXP, SPECIALTIES, UPGRADE_EXP, MARKET_LIMIT } from '../src/data/balance';
+import { BUILDING, BUILDINGS, SPECIALTY_SHOPS, isProp, recipesOf, upgradable, type BuildingType } from '../src/data/buildings';
 import { GOALS } from '../src/data/goals';
 import { CAT_LAND_STAGE, RESIDENT, isResidentId } from '../src/data/residents';
 import {
-  RuleError, assign, batchMax, build, busyCount, canHarvest, nextCost, upCost, canPay, claimGoal, countCap, countOf, craft, dailyClaim, fishCast, fishEnergy, fishReel, goalStatus, harvest, hallLevel, lakeCount, market, maxCount, newVillage, placeError, requestDone, requestSkip, sell,
+  RuleError, assign, batchMax, charcoalFor, build, busyCount, canHarvest, nextCost, upCost, canPay, claimGoal, countCap, countOf, craft, dailyClaim, fishCast, fishEnergy, fishReel, goalStatus, harvest, hallLevel, lakeCount, market, maxCount, newVillage, placeError, requestDone, requestSkip, sell,
   sellCoins, sellLeft, standing, workplace,
   landRect, settle, slots, storageCap, store, upgrade, type VillageState,
 } from '../src/game/rules';
@@ -30,13 +30,15 @@ if (process.env.PACE_UP) UPGRADE_EXP.splice(0, UPGRADE_EXP.length, ...process.en
 if (process.env.PACE_COIN) (CONST as { up_coin_pct: number }).up_coin_pct = Number(process.env.PACE_COIN);
 if (process.env.PACE_MKT) MARKET_LIMIT.splice(0, MARKET_LIMIT.length, ...process.env.PACE_MKT.split(',').map(Number));
 if (process.env.PACE_DIV) (CONST as { harvest_exp_div: number }).harvest_exp_div = Number(process.env.PACE_DIV);
+// PACE_EXTRA=50: 예전 최대 개수를 넘는 생산 건물의 수확 경험치 %
+if (process.env.PACE_EXTRA) (CONST as { extra_exp_pct: number }).extra_exp_pct = Number(process.env.PACE_EXTRA);
 // PACE_GROW=150: 늘어난 만큼 비싸게의 % · PACE_FRUIT=80: 과수원 · 수박밭 생산량을 그 % 로
 if (process.env.PACE_GROW) (CONST as { grow_pct: number }).grow_pct = Number(process.env.PACE_GROW);
 if (process.env.PACE_FRUIT) for (const t of ['orchard', 'melon'] as const) BUILDING[t].rate = Math.floor((BUILDING[t].rate * Number(process.env.PACE_FRUIT)) / 100);
 const PACE_CAT = process.env.PACE_CAT === '1' || process.env.PACE_CAT === 'land';
 const PACE_LAND = process.env.PACE_LAND === '1';
 /** 8×8 땅에서 지을 일반 건물의 개수 (예전 최대 개수 — 건물 제한을 풀기 전과 같은 땅 쓰임. 과일 건물은 남는 칸에 조금) */
-const PLAN8: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 2, melon: 1 } as Partial<Record<string, number>>;
+const PLAN8: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 2, melon: 1, kiln: 0, drying: 0, brewery: 0, potter: 0, hangwa: 0 } as Partial<Record<string, number>>;
 const planOf = (type: BuildingType) => (PACE_LAND ? BUILDING[type].unlock.length : Math.min(BUILDING[type].unlock.length, PLAN8[type] ?? 99));
 // PACE_SKIP: 그 주민은 이사 오지만 힘을 내지 않는다 (일터를 이 흉내에서 짓지 않는 사당으로 바꾼다. 개의 15시간은 이사 오기만 해도 되므로 견줄 수 없다)
 for (const id of (process.env.PACE_SKIP ?? '').split(',')) if (isResidentId(id)) Object.assign(RESIDENT[id], { work: 'shrine' });
@@ -97,8 +99,11 @@ function tryBuild(type: BuildingType): boolean {
 function tryUpgrade(id: string): boolean {
   const b = s.buildings.find((v) => v.id === id)!;
   if (b.state !== 'done' || !upgradable(b.type) || b.level >= CONST.building_max_level || busyCount(s) >= slots(s)) return false;
-  if (!canPay(s.profile, upCost(s, b))) return false;
-  return coinOf('upgrade', () => tryDo(() => upgrade(s, id, now)));
+  // 숯이 있으면 엽전 대신 (가마터 · 한과방 · 양조장 레벨 6부터)
+  const coal = charcoalFor(s, b);
+  const c = upCost(s, b);
+  if (!canPay(s.profile, { ...c, coin: c.coin - coal * CONST.charcoal_coin })) return false;
+  return coinOf('upgrade', () => tryDo(() => upgrade(s, id, now, true)));
 }
 
 /** 한 번 손을 댄다 (5초마다 부른다) → 무언가 했으면 true */
@@ -130,7 +135,7 @@ function act(): boolean {
     }
     for (const d of BUILDINGS) if (d.kind === 'deco' && d.w === 1 && d.coin > 0 && !isProp(d.id) && tryBuild(d.id)) return true;
   }
-  for (const type of ['paddy', 'lumber', 'quarry', 'storage', 'house', 'market', 'mill', 'jar', 'orchard', 'melon'] as BuildingType[]) if (tryBuild(type)) return true;
+  for (const type of ['paddy', 'lumber', 'quarry', 'storage', 'house', 'market', 'mill', 'jar', 'orchard', 'melon', ...SPECIALTY_SHOPS] as BuildingType[]) if (tryBuild(type)) return true;
   const hall = s.buildings.find((b) => b.type === 'hall')!;
   const hallOpen = hall.level < CONST.building_max_level && s.profile.level >= HALL_NEED[hall.level - 1];
   if (hallOpen && tryUpgrade(hall.id)) return true;
@@ -156,7 +161,7 @@ function chores() {
     const b = s.buildings.filter((x) => x.type === work && standing(x)).sort((a, c) => c.level - a.level)[0];
     if (b) tryDo(() => assign(s, v.id, b.id, now));
   }
-  // 호수 (160): 남는 칸이 넉넉하면 짓고, 들를 때마다 기력을 다 써서 낚는다 (열에 여덟은 성공). 호수가 없으면 물고기 부탁은 넘긴다
+  // 호수 (163): 남는 칸이 넉넉하면 짓고, 들를 때마다 기력을 다 써서 낚는다 (열에 여덟은 성공). 호수가 없으면 물고기 부탁은 넘긴다
   if (lakeCount(s) === 0 && freeCells() - reserve() >= 4 && r.coin >= BUILDING.lake.coin * 2) tally('build', () => tryBuild('lake'));
   const lake = s.buildings.find((b) => b.type === 'lake' && standing(b));
   if (lake) {
@@ -168,6 +173,9 @@ function chores() {
       tryDo(() => void fishReel(s, dt, now, () => `b${++seq}`));
     }
   } else for (const q of s.requests) if (q.state === 'open' && q.res === 'fish') tryDo(() => requestSkip(s, q.slot, now));
+  // 만들 공방이 없는 특산품 부탁은 넘긴다 (163: 좋아하는 특산품 부탁)
+  const makes = (res: string) => s.buildings.some((b) => standing(b) && recipesOf(b.type).some((rc) => rc.out === res));
+  for (const q of s.requests) if (q.state === 'open' && q.res && (SPECIALTIES as readonly string[]).includes(q.res) && r[q.res] < q.n && !makes(q.res)) tryDo(() => requestSkip(s, q.slot, now));
   // 부탁: 가진 것으로 들어줄 수 있으면 들어준다. 오늘의 할 일: 받을 수 있는 보상을 받는다
   for (const q of s.requests.map((v) => ({ ...v }))) {
     if (q.state === 'open' && q.res && r[q.res] >= q.n) coinOf('request', () => tally('other', () => tryDo(() => void requestDone(s, q.slot, now, `g${++seq}`))));
@@ -179,6 +187,13 @@ function chores() {
     const can = recipesOf('jar').map((rc) => ({ id: rc.id, n: Math.min(batchMax(b.type, b.level, rc.id), Math.floor(r[rc.in1] / rc.n1), rc.in2 ? Math.floor(r[rc.in2] / rc.n2) : 99) }));
     const best = can.sort((a, c) => c.n - a.n)[0];
     if (best.n >= 1) tryDo(() => craft(s, b.id, best.n, now, best.id));
+  }
+  // 특산품 공방 (163): 재료가 창고의 40% 를 넘는 만큼만 (덕장은 물고기를 다)
+  for (const b of s.buildings.filter((v) => SPECIALTY_SHOPS.includes(v.type) && v.state === 'done')) {
+    const rc = recipesOf(b.type)[0];
+    const keep = (k: string) => (k === 'fish' || k === 'cake' || k === 'fruit' ? 0 : cap * 0.4);
+    const n = Math.min(batchMax(b.type, b.level), Math.floor((r[rc.in1] - keep(rc.in1)) / rc.n1), rc.in2 ? Math.floor((r[rc.in2] - keep(rc.in2)) / rc.n2) : 99);
+    if (n >= 1) tryDo(() => craft(s, b.id, n, now));
   }
   for (const b of s.buildings.filter((v) => v.type === 'mill' && v.state === 'done')) {
     const n = Math.min(batchMax(b.type, b.level), Math.floor((r.rice - cap * 0.4) / 3));
@@ -192,9 +207,14 @@ function chores() {
       while (n > 0 && sellCoins(s, k, n, now) > sellLeft(s, now, k)) n = Math.floor(n * 0.8);
       if (n > 0 && sellCoins(s, k, n, now) >= 1) coinOf('sell', () => tryDo(() => void sell(s, k, n, now)));
     }
-    let n = r.special;
-    while (n > 0 && sellCoins(s, 'special', n, now) > sellLeft(s, now, 'special')) n--;
-    if (n > 0) coinOf('sell', () => tryDo(() => void sell(s, 'special', n, now)));
+    // 숯은 업그레이드에 쓰려고 남긴다 (가마터 · 한과방 · 양조장이 있을 때)
+    const keepCoal = s.buildings.some((b) => b.type === 'potter' || b.type === 'hangwa' || b.type === 'brewery');
+    for (const k of SPECIALTIES) {
+      if (k === 'charcoal' && keepCoal) continue;
+      let n = r[k];
+      while (n > 0 && sellCoins(s, k, n, now) > sellLeft(s, now, k)) n--;
+      if (n > 0) coinOf('sell', () => tryDo(() => void sell(s, k, n, now)));
+    }
   }
   // 엽전이 값의 두 배를 넘으면 장식물을 하나 놓는다 (비싼 것부터)
   const decos = BUILDINGS.filter((d) => d.kind === 'deco' && d.w === 1 && d.coin > 0 && !isProp(d.id)).sort((a, b) => b.coin - a.coin);
@@ -213,7 +233,7 @@ function chores() {
 function harvestAll() {
   tally('build', () => settle(s, now));
   const ids = s.buildings.filter((b) => canHarvest(s, b, now)).map((b) => b.id);
-  if (ids.length > 0) tally('harvest', () => harvest(s, ids, now));
+  for (let i = 0; i < ids.length; i += CONST.harvest_max) tally('harvest', () => harvest(s, ids.slice(i, i + CONST.harvest_max), now));
 }
 
 const rows: string[] = [];
