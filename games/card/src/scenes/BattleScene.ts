@@ -1108,7 +1108,10 @@ export class BattleScene extends Phaser.Scene {
       if (this.selected === d.uid) {
         // 대상이 필요한 카드: 요괴를 고르지 않고 다시 누르면 체력이 가장 적은 요괴에게
         if (!this.selectedNeedsTarget()) this.play(d.uid);
-        else this.play(d.uid, this.weakestFoe());
+        else {
+          const t = this.weakestFoe();
+          if (t !== null) this.play(d.uid, t);
+        }
       } else {
         this.selected = d.uid;
         this.highlightSel();
@@ -1191,7 +1194,8 @@ export class BattleScene extends Phaser.Scene {
     const d = potionDef(id);
     if (this.potionSel === i) {
       if (d.target === 'none') return this.usePotion(i);
-      return this.usePotion(i, this.weakestFoe());
+      const t = this.weakestFoe();
+      return t === null ? undefined : this.usePotion(i, t);
     }
     this.potionSel = i;
     this.showTip(`${d.name}: ${d.text} — 한 번 더 누르면 사용`);
