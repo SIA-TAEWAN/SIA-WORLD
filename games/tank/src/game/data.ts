@@ -4,7 +4,7 @@ import itemsJson from '../data/items.json';
 
 export type TankId = 'rat' | 'ox' | 'tiger' | 'rabbit' | 'dragon' | 'snake' | 'horse' | 'sheep' | 'monkey' | 'rooster' | 'dog' | 'pig' | 'cat' | 'zodiac';
 export type ItemId = 'double' | 'power' | 'repair' | 'teleport';
-export type Behavior = 'normal' | 'drill' | 'drop' | 'laser' | 'bounce' | 'build' | 'push' | 'split' | 'roll' | 'homing' | 'skip' | 'meteor' | 'firework';
+export type Behavior = 'normal' | 'drill' | 'laser' | 'build' | 'push' | 'split' | 'roll' | 'homing' | 'skip' | 'meteor' | 'firework';
 
 export interface TankDef {
   name: string;
@@ -44,7 +44,6 @@ export interface WeaponDef {
   delay: number;
   drillDistance?: number;
   drillWidth?: number;
-  bounces?: number;
   knockback?: number;
   /** 날아가는 포탄 그림 (치즈·당근·달걀…) */
   look?: string;

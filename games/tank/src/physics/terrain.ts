@@ -75,25 +75,6 @@ export class Terrain {
     return this.groundBelow(x, 0);
   }
 
-  /** 지형 표면의 바깥쪽 법선 (탄 튕김용) */
-  normal(x: number, y: number): { nx: number; ny: number } {
-    let nx = 0;
-    let ny = 0;
-    const R = 5;
-    for (let dy = -R; dy <= R; dy++) {
-      for (let dx = -R; dx <= R; dx++) {
-        if (dx * dx + dy * dy > R * R) continue;
-        if (this.solid(x + dx, y + dy)) {
-          nx -= dx;
-          ny -= dy;
-        }
-      }
-    }
-    const l = Math.hypot(nx, ny);
-    if (l < 1e-6) return { nx: 0, ny: -1 };
-    return { nx: nx / l, ny: ny / l };
-  }
-
   /** 지형 지문 (기기 간 화면 일치 확인용) */
   hash(): number {
     let h = 0x811c9dc5;

@@ -14,7 +14,6 @@ export const TRAIL: Record<string, number> = {
   fire: 0xff8a3a,
   pearl: 0xa8f0ff,
   fang: 0xd9ff9a,
-  mist: 0xc7a6ff,
   shoe: 0xe0e4ee,
   wool: 0xffffff,
   banana: 0xfff27a,
@@ -32,9 +31,9 @@ export const TRAIL: Record<string, number> = {
 const OUT = 0x3a2a1e;
 
 /** SpriteCook으로 만든 포탄 그림 (public/shells/*.png) */
-export const SHELL_LOOKS = ['shell', 'cheese', 'horn', 'drill', 'claw', 'carrot', 'hop', 'fire', 'pearl', 'fang', 'mist', 'shoe', 'wool', 'banana', 'egg', 'feather', 'bone', 'acorn', 'mud', 'moon', 'sun', 'coconut'];
+export const SHELL_LOOKS = ['shell', 'cheese', 'horn', 'drill', 'claw', 'carrot', 'hop', 'fire', 'pearl', 'fang', 'shoe', 'wool', 'banana', 'egg', 'feather', 'bone', 'acorn', 'mud', 'moon', 'sun', 'coconut'];
 /** 진행 방향 대신 빙글빙글 도는 포탄 */
-export const SPIN_LOOKS = new Set(['cheese', 'claw', 'hop', 'pearl', 'mist', 'shoe', 'wool', 'banana', 'egg', 'bone', 'mud', 'moon', 'sun', 'coconut']);
+export const SPIN_LOOKS = new Set(['cheese', 'claw', 'hop', 'pearl', 'shoe', 'wool', 'banana', 'egg', 'bone', 'mud', 'moon', 'sun', 'coconut']);
 
 /**
  * 포탄을 날아가는 방향(dx,dy 단위벡터)으로 그린다.
@@ -127,10 +126,6 @@ export function drawShell(g: G, look: string, x: number, y: number, dx: number, 
       circ(0, 0, 6, 0x6fd8ff);
       circ(-1.8, -1.8, 2.2, 0xffffff, false);
       g.lineStyle(1.5, 0xffd23a, 0.9).strokeCircle(x, y, 8.5 * k);
-      break;
-    case 'mist':
-      for (const [u, v, r] of [[0, 0, 5.5], [-4, 3, 3.5], [-4, -3, 3.5], [3, 2, 3]] as const) circ(u, v, r, 0xa77bff, false);
-      circ(1, -1, 2, 0xe6d6ff, false);
       break;
     case 'shoe': {
       const r = spin(t * 10);
