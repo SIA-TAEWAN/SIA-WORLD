@@ -619,6 +619,7 @@ export class Scene {
     const v = this.run.world.vines[i];
     const tip = vineTip(v, t);
     // 큰 가지: 화면 위 밖의 나무에서 내려온다 (가지 · 잎 뭉치가 공중에 떠 보이지 않게)
+    ctx.save();
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(v.x - 90, v.y);
@@ -638,7 +639,10 @@ export class Scene {
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
     // 가지
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
     ctx.fillStyle = '#9A6A3A';
     roundRect(ctx, v.x - 110, v.y - 10, 220, 18, 9);
     ctx.fill();
