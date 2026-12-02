@@ -7,7 +7,7 @@ import { CONST, GRID_MAX, LAND_SIZES, RES_IDS, kstDay, type ResId, type Resource
 import { isBuildingType, isRecipe } from './buildings.ts';
 import { MONUMENTS, STAT_IDS, noStats, type GameStats } from './monuments.ts';
 import { RESIDENTS, TASKS, isFruitId, isResidentId, type ResidentId, type TaskKind } from './residents.ts';
-import { wallDir, type Ask, type Building, type BuildingState, type DailyTask, type Resident, type VillageState } from './rules.ts';
+import { wallDir, type Ask, type Building, type BuildingState, type DailyTask, type News, type Resident, type VillageState } from './rules.ts';
 
 const int = (v: unknown, min: number, max: number, d: number) => {
   const n = Math.floor(Number(v));
@@ -18,7 +18,7 @@ const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.ma
 
 /** 서버(또는 기기 저장소)가 준 상태를 믿을 수 있는 모양으로 */
 export function cleanState(raw: unknown): VillageState {
-  const r = (raw ?? {}) as { profile?: Record<string, unknown>; buildings?: unknown; residents?: unknown; requests?: unknown; daily?: unknown; sia?: unknown; catOwned?: unknown; now?: unknown; monuments?: unknown; admin?: unknown };
+  const r = (raw ?? {}) as { nickname?: unknown; profile?: Record<string, unknown>; buildings?: unknown; residents?: unknown; requests?: unknown; daily?: unknown; sia?: unknown; catOwned?: unknown; now?: unknown; monuments?: unknown; admin?: unknown };
   const p = r.profile ?? {};
   const res = (p.resources ?? {}) as Record<string, unknown>;
   const resources = Object.fromEntries(RES_IDS.map((k) => [k, int(res[k], 0, 1e12, 0)])) as Resources;
@@ -67,7 +67,15 @@ export function cleanState(raw: unknown): VillageState {
     daily.push({ slot: int(v.slot, 0, 9, 0), task: v.task as TaskKind, n: int(v.n, 1, 1e9, 1), progress: int(v.progress, 0, 1e9, 0), claimed: v.claimed === true, coin: int(v.coin, 0, 1e9, 0), exp: int(v.exp, 0, 1e9, 0) });
   }
   daily.sort((a, b) => a.slot - b.slot);
+  // 마을 소식 (159 서리). 모양이 틀린 줄은 버린다
+  const news: News[] = [];
+  for (const v of list(p.news)) {
+    if ((v.kind !== 'took' && v.kind !== 'caught') || typeof v.who !== 'string') continue;
+    news.push({ t: int(v.t, 0, 1e15, 0), kind: v.kind, who: v.who, nick: typeof v.nick === 'string' ? v.nick : '', res: RES_IDS.includes(v.res as ResId) ? (v.res as ResId) : '', n: int(v.n, 0, 1e9, 0) });
+    if (news.length >= CONST.news_max) break;
+  }
   return {
+    nickname: typeof r.nickname === 'string' ? r.nickname : '',
     profile: {
       name: typeof p.name === 'string' ? p.name : '', level: int(p.level, 1, CONST.max_level, 1), exp: int(p.exp, 0, 1e9, 0), resources,
       landStage: int(p.landStage, 0, LAND_SIZES.length - 1, 0), prosperity: int(p.prosperity, 0, 1e9, 0), prosperityAt: int(p.prosperityAt, 0, 1e15, 0), praiseCount: int(p.praiseCount, 0, 1e9, 0),
@@ -78,6 +86,8 @@ export function cleanState(raw: unknown): VillageState {
       marketDay: int(p.marketDay, -1e6, 1e6, 0), marketSold: int(p.marketSold, 0, 1e9, 0), marketSideSold: int(p.marketSideSold, 0, 1e9, 0),
       feastFrom: int(p.feastFrom, 0, 1e15, 0), feastUntil: int(p.feastUntil, 0, 1e15, 0), feastPct: int(p.feastPct, 0, 1000, 0),
       reqSeq: int(p.reqSeq, 0, 1e9, 0), dailyDay: int(p.dailyDay, -1e6, 1e6, 0), dailyBonusDay: int(p.dailyBonusDay, -1e6, 1e6, 0), roosterDay: int(p.roosterDay, -1e6, 1e6, 0),
+      seoriDay: int(p.seoriDay, -1e6, 1e6, 0), seoriDone: Array.isArray(p.seoriDone) ? p.seoriDone.filter((x): x is string => typeof x === 'string').slice(0, CONST.seori_per_day) : [],
+      seoriWins: int(p.seoriWins, 0, 1e9, 0), raidDay: int(p.raidDay, -1e6, 1e6, 0), raidN: int(p.raidN, 0, 1e6, 0), news,
     },
     buildings,
     sia: int(r.sia, 0, 1e12, 0),

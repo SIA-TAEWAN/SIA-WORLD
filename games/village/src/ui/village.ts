@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
-import { CAPPED, CONST, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, type ResId } from '../data/balance';
+import { CAPPED, CONST, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, seoriTitle, type ResId } from '../data/balance';
 import { BUILDING, BUILDINGS, ONLY_MONTH, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
 import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
   batchMax, buildSec, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
-  newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type VillageState,
+  newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
 import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
@@ -67,6 +67,15 @@ function reason(e: unknown, s: VillageState): string {
     'bad state': '전시 마을의 모양이 올바르지 않아요',
     'out of season': '지금은 살 수 없는 때예요 (12월에만)',
     'bad recipe': '이 건물에서 만들 수 없는 것이에요',
+    // 159 서리
+    'already raided': '오늘은 이 마을에서 이미 서리했어요',
+    'seori limit': `서리는 하루에 ${CONST.seori_per_day}번까지 할 수 있어요`,
+    'need coin': `엽전이 ${CONST.seori_need_coin}닢은 있어야 서리할 수 있어요 (들키면 물어줘야 해요)`,
+    'too small': `마을 레벨 ${CONST.seori_victim_level} 미만인 마을은 서리할 수 없어요`,
+    'raided enough': '이 마을은 오늘 서리를 많이 당했어요. 내일 와요',
+    'nothing to take': '가져갈 것이 없어요',
+    'storage full': '내 창고가 가득해서 가져올 수 없어요',
+    'no building': '없는 건물이에요',
   };
   return map[e.message] ?? '지금은 할 수 없어요';
 }
@@ -87,7 +96,7 @@ declare global {
 }
 
 type Tab = 'main' | 'deco' | 'special' | 'stored';
-type Sheet = { kind: 'build'; tab: Tab } | { kind: 'building'; id: string } | { kind: 'residents' } | { kind: 'requests' } | { kind: 'ranking'; praise?: boolean } | { kind: 'monuments' } | null;
+type Sheet = { kind: 'build'; tab: Tab } | { kind: 'building'; id: string } | { kind: 'residents' } | { kind: 'requests' } | { kind: 'ranking'; praise?: boolean; news?: boolean } | { kind: 'monuments' } | null;
 
 export function showVillage(api: VillageApi, user: { id: string; name: string }, first: VillageState) {
   let state = first;
@@ -241,6 +250,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   function apply(next: VillageState) {
     const prev = state;
     state = next;
+    if (next.profile.news[0]?.t !== prev.profile.news[0]?.t) setTimeout(tellNews, 0);
     if (window.__village) window.__village.state = state;
     for (const b of next.buildings) {
       const old = prev.buildings.find((v) => v.id === b.id);
@@ -343,9 +353,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let viewState: VillageState | null = null;
   const villageName = (name: string, nick: string) => name || `${nick}네 마을`;
 
-  function rankingPanel(praise: boolean): string {
-    const head = `<div class="sheet-head"><h3>${praise ? '👏 받은 칭찬' : `${menuIcon('ranking', '🏆')} 번영도 랭킹`}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
-      <div class="seg wide"><button data-rtab="rank" class="${praise ? '' : 'sel'}">🏆 순위</button><button data-rtab="praise" class="${praise ? 'sel' : ''}">👏 받은 칭찬</button></div>`;
+  function rankingPanel(praise: boolean, news = false): string {
+    const head = `<div class="sheet-head"><h3>${news ? '📰 마을 소식' : praise ? '👏 받은 칭찬' : `${menuIcon('ranking', '🏆')} 번영도 랭킹`}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
+      <div class="seg wide"><button data-rtab="rank" class="${praise || news ? '' : 'sel'}">🏆 순위</button><button data-rtab="praise" class="${praise && !news ? 'sel' : ''}">👏 받은 칭찬</button><button data-rtab="news" class="${news ? 'sel' : ''}">📰 소식${freshNews() ? ` <i class="tag">${freshNews()}</i>` : ''}</button></div>`;
+    if (news) return head + newsBody();
     if (praise) return head + praiseBody();
     if (rankingFailed) return `${head}<p class="soft empty">랭킹을 불러오지 못했어요</p>`;
     if (!ranking) return `${head}<p class="soft empty">불러오는 중…</p>`;
@@ -374,6 +385,49 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         paintSheet();
       },
     );
+  }
+
+  // ───────────────────────── 마을 소식 (159 서리): 누가 서리해 갔나 · [되갚아 주기] ─────────────────────────
+
+  const NEWS_KEY = 'siavillage:newsSeen';
+  const newsSeen = () => Number(localStorage.getItem(NEWS_KEY)) || 0;
+  /** 마지막으로 소식을 본 뒤에 생긴 소식 수 */
+  const freshNews = () => state.profile.news.filter((x) => x.t > newsSeen()).length;
+  function newsText(x: News): string {
+    const who = `<b data-nobrand>${esc(x.nick || '누군가')}</b>님이`;
+    if (x.kind === 'caught') return `${who} 서리하다 들켜 엽전 ${num(x.n)}닢을 물어줬어요`;
+    const name = x.res ? RES_NAME[x.res] : '무언가';
+    return `${who} ${name}${josa(name, '을', '를')} ${num(x.n)}개 서리해 갔어요`;
+  }
+  function newsBody(): string {
+    const now = api.now();
+    const seen = newsSeen();
+    const p = state.profile;
+    const title = seoriTitle(p.seoriWins);
+    const rows = p.news
+      .map((x) => `<div class="r-row pr-row ${x.t > seen ? 'me' : ''}"><em class="r-pl">${x.kind === 'took' ? '🧺' : '🪙'}</em>
+        <div class="p-tx"><span>${newsText(x)}${x.t > seen ? ' <i class="tag">새 소식</i>' : ''}</span><span class="soft">${agoText(x.t, now)}</span></div>
+        ${x.who && x.who !== user.id ? `<button class="btn small" data-visit="${esc(x.who)}">되갚아 주기</button>` : ''}</div>`)
+      .join('');
+    return `<p class="soft note">서리 성공 <b>${num(p.seoriWins)}번</b>${title ? ` · 칭호 <b>${title}</b>` : ''} · 다른 마을을 구경할 때 건물 위의 [서리]를 눌러요 (하루 ${CONST.seori_per_day}번). 자주 거두면 서리당할 것이 줄어요</p>
+      <div class="b-list">${rows || '<p class="soft empty">아직 소식이 없어요</p>'}</div>`;
+  }
+  function openNews() {
+    openSheet({ kind: 'ranking', news: true });
+    // 본 것으로 적는다 ("새 소식" 표시는 판을 다시 열 때까지 남는다)
+    const top = state.profile.news[0]?.t ?? 0;
+    if (top > newsSeen()) localStorage.setItem(NEWS_KEY, String(top));
+  }
+  /** 들어왔을 때 새 소식이 있으면 한 번 알린다 */
+  let newsToldAt = 0;
+  function tellNews() {
+    const x = state.profile.news[0];
+    if (!x || x.t <= newsSeen() || x.t <= newsToldAt) return;
+    newsToldAt = x.t;
+    const n = freshNews();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = newsText(x);
+    toast(`📰 ${tmp.textContent}${n > 1 ? ` 외 ${n - 1}개 — [랭킹] → 소식` : ' — [랭킹] → 소식'}`, 4200);
   }
 
   // ───────────────────────── 받은 칭찬: 접속했을 때의 알림 · 목록 · 답방 ─────────────────────────
@@ -467,6 +521,50 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     s.residents = v.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building, gifted: false }));
     return s;
   }
+  /** 구경 중인 마을의 서리 보기 (159) */
+  let look: SeoriLook | null = null;
+  const SEORI_SHORT: Record<string, string> = {
+    'already raided': '오늘 서리함', 'seori limit': '오늘 서리 끝', 'need coin': '엽전 부족', 'too small': '서리 못 함', 'raided enough': '서리 못 함',
+  };
+  function loadLook(id: string) {
+    void api.seoriLook(id).then(
+      (l) => {
+        if (visiting?.userId !== id) return;
+        look = l;
+        scene?.setSeori(l.block ? [] : l.items);
+        paintVisit();
+      },
+      () => undefined,
+    );
+  }
+  /** [서리] 방울을 눌렀다 */
+  function doSeori(id: string) {
+    const v = visiting;
+    if (!v || !look) return void scene?.harvested([id], {});
+    if (look.block) {
+      toast(reason(new ApiError(look.block), state), 2600);
+      return void scene?.harvested([id], {});
+    }
+    void act(() => api.seori(v.userId, id), (r) => {
+      apply(r.state);
+      const x = r.seori;
+      if (x.ok) {
+        sfx('villHarvest');
+        toast(`🧺 서리 성공! ${RES_NAME[x.res]} ${num(x.n)}개를 몰래 가져왔어요${seoriTitle(r.state.profile.seoriWins) !== seoriTitle(r.state.profile.seoriWins - 1) ? ` · 칭호 「${seoriTitle(r.state.profile.seoriWins)}」` : ''}`, 3000);
+      } else {
+        sfx('fold');
+        toast(`😳 들켰어요! ${esc(v.nickname)} 님에게 엽전 ${num(x.fine)}닢을 물어줬어요`, 3000);
+      }
+      if (visiting?.userId === r.visit.userId) {
+        visiting = r.visit;
+        viewState = toViewState(r.visit);
+        scene?.refresh();
+      }
+    }).finally(() => {
+      scene?.harvested([id], {});
+      if (visiting?.userId === v.userId) loadLook(v.userId);
+    });
+  }
   function paintVisit() {
     const v = visiting;
     for (const sel of ['.hud', '#menu', '#sound']) $(sel).classList.toggle('hidden', !!v);
@@ -474,7 +572,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     $('#visitbar').classList.toggle('hidden', !v);
     if (!v) return;
     $('#visittop').innerHTML = `<img src="${zodiacFace(GUIDE)}" alt="" /><span class="g-tx"><small>${esc(v.nickname)} 님의 마을을 구경하는 중</small><b>${esc(villageName(v.name, v.nickname))}</b></span>
-      <span class="g-side"><i class="g-n">레벨 ${v.level}</i><i class="g-n">🏵 ${num(v.prosperity)}</i></span>`;
+      <span class="g-side"><i class="g-n">레벨 ${v.level}</i><i class="g-n">🏵 ${num(v.prosperity)}</i>${seoriTitle(v.seoriWins) ? `<i class="g-n">🧺 ${seoriTitle(v.seoriWins)}</i>` : ''}${
+        !v.mine && look ? `<i class="g-n">${look.block ? SEORI_SHORT[look.block] ?? '서리 못 함' : `서리 ${look.chance}% · ${look.left}번 남음`}</i>` : ''}</span>`;
     const bt = $<HTMLButtonElement>('#visitpraise');
     bt.disabled = v.mine || v.praised || v.praiseLeft <= 0;
     bt.textContent = v.mine ? '내 마을이에요' : v.praised ? '오늘 칭찬했어요 👏' : v.praiseLeft <= 0 ? '오늘 칭찬을 다 했어요' : `👏 칭찬하기 (${v.praiseLeft}번 남음)`;
@@ -485,6 +584,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const other = visiting?.userId !== v.userId;
     visiting = v;
     viewState = toViewState(v);
+    if (other) {
+      look = null;
+      scene?.setSeori([]);
+    }
+    if (!v.mine) loadLook(v.userId);
     paintVisit();
     // 다른 마을: 주민은 그 마을 회관 앞에서 새로 나타난다 (앞 마을의 자리에서 걸어 들어오지 않게)
     if (other) scene?.switchVillage();
@@ -500,6 +604,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   function endVisit() {
     visiting = null;
     viewState = null;
+    look = null;
+    scene?.setSeori(null);
     paintVisit();
     scene?.switchVillage();
     scene?.refresh();
@@ -685,7 +791,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       sheet.kind === 'build' ? buildMenu(sheet.tab)
       : sheet.kind === 'residents' ? residentsPanel(state)
       : sheet.kind === 'requests' ? requestsPanel(state)
-      : sheet.kind === 'ranking' ? rankingPanel(sheet.praise === true)
+      : sheet.kind === 'ranking' ? rankingPanel(sheet.praise === true, sheet.news === true)
       : sheet.kind === 'monuments' ? monumentsPanel()
       : buildingPanel(state.buildings.find((b) => b.id === (sheet as { id: string }).id)!);
     sheetEl.scrollTop = top;
@@ -1004,7 +1110,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (d.rtab) {
       sfx('click');
       sheetEl.scrollTop = 0;
-      if (d.rtab === 'praise') openPraises();
+      if (d.rtab === 'news') openNews();
+      else if (d.rtab === 'praise') openPraises();
       else if (ranking) openSheet({ kind: 'ranking' });
       else openRanking();
     } else if (d.tab) {
@@ -1313,8 +1420,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       scene?.say(id, lines[Math.floor(Math.random() * lines.length)]);
     },
     harvest(id) {
-      // 구경 중에는 거두지 않는다 (방울도 뜨지 않는다)
-      if (visiting) return void scene?.harvested([id], {});
+      // 구경 중: 방울은 [서리] (159)
+      if (visiting) return doSeori(id);
       const b = state.buildings.find((v) => v.id === id);
       const o = b ? lossOf(b, true) : null;
       if (o) planned.set(id, { res: o.res, n: o.have });
@@ -1407,6 +1514,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   paintHud();
   // 받은 칭찬: 들어왔을 때 한 번, 그리고 화면으로 돌아왔을 때
   void loadInbox();
+  // 159: 들어왔을 때 새 마을 소식(서리당함)이 있으면 한 번 알린다
+  setTimeout(tellNews, 1500);
   // 판의 남은 시간 · 쌓인 양, 잔치의 남은 시간
   setInterval(() => {
     tickSheet();

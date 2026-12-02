@@ -1,14 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { STAT_IDS, noStats, type GameStats, type StatId } from '../data/monuments';
 import { cleanStats } from '../../../../supabase/functions/_shared/village/state-json.ts';
-import { CONST, LEVEL_EXP, RES_IDS } from '../data/balance';
+import { CONST, LEVEL_EXP, RES_IDS, type ResId } from '../data/balance';
 import { isBuildingType, type BuildingType } from '../data/buildings';
 import { CAT_LAND_STAGE, CAT_PRICE, isResidentId, type ResidentId } from '../data/residents';
 import { GOALS } from '../data/goals';
 import {
   RuleError, assign, build, claimGoal, cleanState, cloneState, craft, dailyClaim, expand, feast, harvest, move, newVillage, place, praiseGive, praiseLeft, prosperityOf, refresh, rename,
-  adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, sell, settle, store as storeRule, turn, upgrade, wallDir,
-  type CatBuy, type HarvestResult, type VillageState, type WallDir,
+  adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, seori, seoriLook, sell, settle, store as storeRule, turn, upgrade, wallDir,
+  type CatBuy, type HarvestResult, type SeoriLook, type SeoriResult, type VillageState, type WallDir,
 } from '../game/rules';
 import { cleanInbox, localInbox, seenAfter, type LocalPraises, type PraiseInbox } from '../game/praise';
 import { makeShowcase } from '../data/showcase';
@@ -62,6 +62,8 @@ export interface Visit {
   /** 오늘 내가 이 마을을 칭찬했나 · 오늘 더 칭찬할 수 있는 횟수 */
   praised: boolean;
   praiseLeft: number;
+  /** 서리 성공 누적 (칭호 — seoriTitle) */
+  seoriWins: number;
   buildings: { id: string; type: BuildingType; level: number; x: number; y: number; state: 'building' | 'done'; dir?: WallDir }[];
   residents: { id: ResidentId; affinity: number; building: string | null }[];
 }
@@ -82,8 +84,25 @@ export function cleanVisit(raw: unknown): Visit {
   }
   return {
     userId: String(r.userId ?? ''), nickname: String(r.nickname ?? ''), name: typeof r.name === 'string' ? r.name : '', level: Math.max(1, Math.min(CONST.max_level, num0(r.level))),
-    prosperity: num0(r.prosperity), landStage: Math.min(6, num0(r.landStage)), mine: r.mine === true, praised: r.praised === true, praiseLeft: num0(r.praiseLeft), buildings, residents,
+    prosperity: num0(r.prosperity), landStage: Math.min(6, num0(r.landStage)), mine: r.mine === true, praised: r.praised === true, praiseLeft: num0(r.praiseLeft), seoriWins: num0(r.seoriWins), buildings, residents,
   };
+}
+
+const isRes = (v: unknown): v is ResId => RES_IDS.includes(v as ResId);
+/** 서버가 준 서리 보기 */
+export function cleanSeoriLook(raw: unknown): SeoriLook {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const items: SeoriLook['items'] = [];
+  for (const v of Array.isArray(r.items) ? r.items : []) {
+    const x = (v ?? {}) as Record<string, unknown>;
+    if (typeof x.id === 'string' && isRes(x.res)) items.push({ id: x.id, res: x.res, n: num0(x.n) });
+  }
+  return { block: typeof r.block === 'string' ? r.block : null, chance: num0(r.chance), left: num0(r.left), items };
+}
+/** 서버가 준 서리 결과 */
+export function cleanSeoriResult(raw: unknown): SeoriResult {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return { ok: r.ok === true, res: isRes(r.res) ? r.res : 'rice', n: num0(r.n), fine: num0(r.fine), chance: num0(r.chance) };
 }
 
 export interface VillageApi {
@@ -127,6 +146,10 @@ export interface VillageApi {
   visit(userId: string): Promise<Visit>;
   /** 칭찬하기 → 내 새 상태와 그 마을의 새 모습 */
   praise(userId: string): Promise<{ state: VillageState; visit: Visit }>;
+  /** 서리 보기 (159): 그 마을에서 서리할 수 있는 건물 · 확률 · 못 하는 까닭 (아무것도 바꾸지 않는다) */
+  seoriLook(userId: string): Promise<SeoriLook>;
+  /** 서리하기 (성공은 서버가 정한다) → 내 새 상태 · 그 마을의 새 모습 · 결과 */
+  seori(userId: string, buildingId: string): Promise<{ state: VillageState; visit: Visit; seori: SeoriResult }>;
   /** 받은 칭찬: 최근 20개와 새로 받은 수 (마지막으로 본 뒤) */
   praiseInbox(): Promise<PraiseInbox>;
   /** 받은 칭찬을 다 봤음 (at = 그 목록의 now. 그 뒤에 온 칭찬은 새 것으로 남는다) */
@@ -229,7 +252,7 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     if (!s) throw new ApiError('no village');
     const mine = open().state;
     return {
-      userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id,
+      userId: id, nickname: bot?.nick ?? me.name, name: s.profile.name, level: s.profile.level, prosperity: prosperityOf(s), landStage: s.profile.landStage, mine: id === me.id, seoriWins: s.profile.seoriWins,
       praised: mine.profile.praisedDay === kstDayOf(now()) && mine.profile.praised.includes(id), praiseLeft: Math.max(0, praiseLeft(mine, now())),
       buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', ...(b.dir ? { dir: b.dir } : {}) })),
       residents: s.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building })),
@@ -333,6 +356,26 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
       const bot = bots.find((b) => b.id === id)!;
       bot.state.profile.praiseCount++;
       return { state: r.state, visit: visitOf(id) };
+    },
+    async seoriLook(id) {
+      const bot = bots.find((b) => b.id === id);
+      if (id !== me.id && !bot) throw new ApiError('no village');
+      const mine = open().state;
+      return seoriLook(mine, me.id, bot?.state ?? mine, id, now());
+    },
+    async seori(id, buildingId) {
+      const bot = bots.find((b) => b.id === id);
+      if (id === me.id) throw new ApiError('self');
+      if (!bot) throw new ApiError('no village');
+      // 이웃 마을은 이 기기의 기억에만 있다 (거절되면 바꾸지 않는다)
+      const v = cloneState(bot.state);
+      const r = run((s) => {
+        s.nickname = me.name;
+        return seori(s, me.id, v, id, buildingId, now(), Math.floor(Math.random() * 100));
+      });
+      refresh(v, now());
+      bot.state = v;
+      return { state: r.state, visit: visitOf(id), seori: r.out };
     },
     async praiseInbox() {
       const d = open();
@@ -550,6 +593,12 @@ export function createSupabaseApi(
       // 148: 칭찬도 village-action (내 마을은 규칙으로, 받는 쪽 기록은 SQL village_praise_commit). 답 = 내 마을 상태 + visit
       const d = await act('praise', [id]);
       return { state: cleanState(d), visit: cleanVisit(d.visit) };
+    },
+    // 159: 서리도 village-action (두 마을을 규칙으로, 저장은 SQL village_seori_commit — 두 version 을 본다). 성공은 서버가 뽑는다
+    seoriLook: async (id) => cleanSeoriLook((await act('seori_look', [id])).look),
+    async seori(id, buildingId) {
+      const d = await act('seori', [id, buildingId]);
+      return { state: cleanState(d), visit: cleanVisit(d.visit), seori: cleanSeoriResult(d.seori) };
     },
     praiseInbox: async () => cleanInbox(await call('village_praise_inbox')),
     async praiseSeen(at) {

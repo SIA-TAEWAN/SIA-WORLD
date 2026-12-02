@@ -10,13 +10,17 @@
  * 규칙이 거절하면 400 { error: '<글자>' } (예전 raise exception 글자 그대로), 로그인 안 됨 401, 서버 문제 5xx.
  * 칭찬(praise, 148): 내 마을은 규칙(praiseGive)으로, 저장은 village_commit 대신 village_praise_commit — 받는 쪽의 칭찬 수 · 번영도 · version 도
  * 같은 거래에서 바꾸고, 답에 visit(받는 쪽 구경 화면)을 더한다 (예전 village_praise 와 같은 모양).
+ * 서리(seori, 159): [상대 id, 상대 건물 id]. 상대 마을은 village_load_target 으로 읽고(없으면 null → 'no village'), 성공을 가르는 0 ~ 99 는 여기서
+ * crypto 로 한 번 뽑는다 (다시 할 때도 같은 값). 규칙(seori)이 두 마을을 바꾸고 village_seori_commit 이 두 version 을 보고 함께 저장한다 — 어느 한쪽이라도
+ * 그사이 바뀌었으면 'conflict' → 둘 다 다시 읽는다. 답 = 내 마을 상태 + seori(결과) + visit(상대 구경 화면).
+ * 서리 보기(seori_look): 같은 읽기 + 규칙 seoriLook, 저장하지 않고 { look } 만.
  * 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 여기로 오지 않는다 (SQL 그대로).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError } from '../_shared/village/rules.ts';
 import { cleanState, cleanStats } from '../_shared/village/state-json.ts';
 import { CONST } from '../_shared/village/balance.ts';
-import { isAction, isEntry, runAction } from '../_shared/village/action.ts';
+import { UUID_RE, isAction, isEntry, runAction } from '../_shared/village/action.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -32,6 +36,10 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 /** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 · 이미 쓴 기록 등) */
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login', 'self', 'no village', 'already praised', 'praise limit']);
+/** 두 마을을 읽는 동작 (159 서리) */
+const TWO = new Set(['seori', 'seori_look']);
+/** 서리의 성공을 가르는 0 ~ 99 (서버에서만 뽑는다) */
+const roll100 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 100;
 /** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
 const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
 
@@ -57,6 +65,8 @@ Deno.serve(async (req) => {
     const action = body?.action;
     const args = Array.isArray(body?.args) ? body.args : [];
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
+    const roll = action === 'seori' ? roll100() : undefined;
+    const target = TWO.has(action) && typeof args[0] === 'string' && UUID_RE.test(args[0]) && args[0] !== userId ? args[0] : null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('village_load', { p_user: userId, p_stats: statsOf(action) });
@@ -67,12 +77,22 @@ Deno.serve(async (req) => {
       const t = Number(loaded?.state?.now);
       if (!Number.isSafeInteger(t)) throw new Error('bad load');
 
+      // 서리: 상대 마을 (없는 마을이면 null)
+      let other: { state: unknown; version: number } | null = null;
+      if (target) {
+        const { data, error } = await sb.rpc('village_load_target', { p_user: target });
+        if (error) throw new Error(error.message);
+        other = data ?? null;
+      }
+
       let r;
       try {
         r = runAction(cleanState(loaded.state), action, args, t, {
           newId: () => crypto.randomUUID(),
           me: userId,
           stats: loaded.stats ? cleanStats(loaded.stats) : undefined,
+          other: other ? cleanState(other.state) : null,
+          roll,
         });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
@@ -86,7 +106,20 @@ Deno.serve(async (req) => {
         return json({ ...loaded.state, ...r.out });
       }
 
-      const { data: saved, error: saveErr } = action === 'praise'
+      // 서리 보기는 읽기만
+      if (action === 'seori_look') return json({ look: r.out.look });
+
+      const { data: saved, error: saveErr } = action === 'seori'
+        ? await sb.rpc('village_seori_commit', {
+          p_user: userId,
+          p_version: loaded.version,
+          p_t: t,
+          p_state: r.state,
+          p_target: target,
+          p_target_version: other!.version,
+          p_target_state: r.other,
+        })
+        : action === 'praise'
         ? await sb.rpc('village_praise_commit', {
           p_user: userId,
           p_version: loaded.version,
@@ -110,7 +143,7 @@ Deno.serve(async (req) => {
         if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
         throw new Error(saveErr.message);
       }
-      return json({ ...saved.state, ...r.out, ...(action === 'praise' ? { visit: saved.visit } : {}) });
+      return json({ ...saved.state, ...r.out, ...(action === 'praise' || action === 'seori' ? { visit: saved.visit } : {}) });
     }
     // 같은 사람의 요청이 계속 겹칠 때 (거의 없다)
     return json({ error: 'busy' }, 503);

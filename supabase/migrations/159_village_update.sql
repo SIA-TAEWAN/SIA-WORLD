@@ -1,6 +1,6 @@
--- 159: 시아마을 업데이트 (games/village/PRD-fruit-seori.md) — 저장만. 규칙(수치 · 건물 · 레시피 · 부탁)은 supabase/functions/_shared/village/ 에만 있다.
+-- 159: 시아마을 업데이트 (games/village/PRD-fruit-seori.md) — 저장 · 권한 · 돈만. 규칙(수치 · 건물 · 레시피 · 부탁 · 서리)은 supabase/functions/_shared/village/ 에만 있다.
 --
--- 이 파일은 단계마다 아래에 이어 붙인다 (PRD 8장 순서). 지금 들어 있는 것:
+-- 이 파일은 단계마다 이어 붙인다 (PRD 8장 순서. 아직 배포 전이라 _village_json · village_commit 은 한 번만 — 단계마다 칸을 더한다). 지금 들어 있는 것:
 --   1. 과일 · 건물 제한 완화 · 엽전 조정 (1 · 3 · 4장)
 --        새 자원 과일(fruit): 새 마을의 자원 기본값(= START_RES, tests/sql.test.ts) · 있는 마을에 fruit 0 · 0 이상 제약
 --        장터의 과일·물고기 한도(그날 장터 한도의 50%)로 번 엽전: village_profiles.market_side_sold
@@ -10,6 +10,13 @@
 --        자원은 규칙이 보낸 칸을 모두 저장한다 (있던 칸에 덮어쓴다 — 새 자원이 생겨도 이 함수를 고치지 않아도 되고,
 --        배포 중에 새 칸을 모르는 옛 함수가 저장해도 그 칸은 지워지지 않는다)
 --   새 건물 종류(과수원 · 수박밭 · 감나무 · 원두막 · 소품)는 SQL 에 목록이 없어 고칠 것이 없다 (village_buildings.type 에 제약 없음, 148 에서 _village_types 를 지움).
+--   2. 서리 (2장)
+--        내가 서리한 날 · 그날 서리한 마을들(사용자 id 목록) · 성공 누적: village_profiles.seori_day · seori_done · seori_wins
+--        서리당한 날 · 그날 당한 횟수: raid_day · raid_n · 마을 소식(최근 30개, 새것이 앞): news (jsonb 목록 — 읽을 때 한꺼번에 쓰는 값이라 표 대신 칸 하나)
+--        _village_json: 위 칸들 + 주인의 닉네임(nickname, 소식에 남긴다) · _village_visit_json: 서리 성공 누적(칭호)
+--        village_load_target (service_role): 서리당하는 마을 읽기 (없는 마을이면 null — village_load 처럼 새 마을을 만들지 않는다)
+--        village_seori_commit (service_role): 두 마을을 한 거래로 저장 — 두 줄을 작은 user_id 부터 잠그고, 두 version 을 다 보고('conflict' → 함수가 다시 한다),
+--          상대 마을 · 내 마을을 village_commit 으로. 서리 성공을 가르는 값은 Edge Function 이 crypto 로 뽑는다 (기기가 정하지 않는다)
 
 -- ---------- 1. 과일 · 건물 제한 완화 · 엽전 조정 ----------
 
@@ -24,7 +31,20 @@ alter table public.village_buildings add column if not exists recipe text;
 alter table public.village_buildings drop constraint if exists village_buildings_recipe_check;
 alter table public.village_buildings add constraint village_buildings_recipe_check check (recipe is null or recipe ~ '^[a-z_]{1,20}$');
 
--- 화면에 보내는 마을 모양 (138 + 과일 · 과일·물고기 한도 · 고른 레시피)
+-- ---------- 2. 서리 (칸만. 함수는 아래 _village_json · village_commit · 끝의 village_load_target · village_seori_commit) ----------
+
+alter table public.village_profiles add column if not exists seori_day int not null default 0;
+alter table public.village_profiles add column if not exists seori_done jsonb not null default '[]'::jsonb;
+alter table public.village_profiles add column if not exists seori_wins int not null default 0;
+alter table public.village_profiles add column if not exists raid_day int not null default 0;
+alter table public.village_profiles add column if not exists raid_n int not null default 0;
+alter table public.village_profiles add column if not exists news jsonb not null default '[]'::jsonb;
+alter table public.village_profiles drop constraint if exists village_profiles_seori_ok;
+alter table public.village_profiles add constraint village_profiles_seori_ok check (
+  seori_wins >= 0 and raid_n >= 0 and jsonb_typeof(seori_done) = 'array' and jsonb_array_length(seori_done) <= 10
+  and jsonb_typeof(news) = 'array' and jsonb_array_length(news) <= 30);
+
+-- 화면에 보내는 마을 모양 (138 + 과일 · 과일·물고기 한도 · 고른 레시피 · 서리 칸 · 주인 닉네임)
 create or replace function public._village_json(p_user uuid, p_now timestamptz) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare res jsonb;
@@ -34,6 +54,7 @@ begin
     'admin', public._village_admin(p_user),
     'sia', coalesce((select w.sia_coins from public.wallets w where w.user_id = p_user), 0),
     'catOwned', public._village_cat_owned(p_user),
+    'nickname', coalesce((select x.nickname from public.profiles x where x.id = p_user), ''),
     'profile', jsonb_build_object(
       'name', p.village_name, 'level', p.level, 'exp', p.exp,
       'resources', jsonb_build_object('special', 0, 'fruit', 0) || p.resources, 'landStage', p.land_stage,
@@ -43,7 +64,8 @@ begin
       'goal', p.goal, 'goalProgress', p.goal_progress,
       'marketDay', p.market_day, 'marketSold', p.market_sold, 'marketSideSold', p.market_side_sold,
       'feastFrom', coalesce(public._village_ms(p.feast_from), 0), 'feastUntil', coalesce(public._village_ms(p.feast_until), 0), 'feastPct', p.feast_pct,
-      'reqSeq', p.req_seq, 'dailyDay', p.daily_day, 'dailyBonusDay', p.daily_bonus_day, 'roosterDay', p.rooster_day),
+      'reqSeq', p.req_seq, 'dailyDay', p.daily_day, 'dailyBonusDay', p.daily_bonus_day, 'roosterDay', p.rooster_day,
+      'seoriDay', p.seori_day, 'seoriDone', p.seori_done, 'seoriWins', p.seori_wins, 'raidDay', p.raid_day, 'raidN', p.raid_n, 'news', p.news),
     'buildings', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', b.id, 'type', b.type, 'level', b.level, 'x', coalesce(b.x, 0), 'y', coalesce(b.y, 0), 'state', b.state,
@@ -70,7 +92,8 @@ begin
 end $$;
 revoke all on function public._village_json(uuid, timestamptz) from public, anon, authenticated;
 
--- 저장 (138 + 자원은 보낸 칸 모두 · 과일·물고기 한도 · 고른 레시피 · 부탁의 item). 나머지는 138 과 같다
+-- 저장 (138 + 자원은 보낸 칸 모두 · 과일·물고기 한도 · 고른 레시피 · 부탁의 item · 서리 칸). 나머지는 138 과 같다.
+-- 서리 칸은 보낸 것이 있을 때만 (159 전의 함수 · 상태가 보내지 않으면 그대로 둔다). p_action 'seori_victim' = 서리당한 마을 (village_seori_commit)
 create or replace function public.village_commit(p_user uuid, p_version bigint, p_t bigint, p_state jsonb, p_action text, p_spend int, p_spend_ref text, p_entry boolean)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -94,6 +117,10 @@ begin
     land_stage = (p->>'landStage')::int, prosperity = (p->>'prosperity')::int, prosperity_at = public._village_keep(prosperity_at, (p->>'prosperityAt')::bigint),
     goal = (p->>'goal')::int, goal_progress = (p->>'goalProgress')::int, market_day = (p->>'marketDay')::int, market_sold = (p->>'marketSold')::int,
     market_side_sold = coalesce((p->>'marketSideSold')::int, 0),
+    seori_day = coalesce((p->>'seoriDay')::int, seori_day), seori_wins = coalesce((p->>'seoriWins')::int, seori_wins),
+    seori_done = case when jsonb_typeof(p->'seoriDone') = 'array' then p->'seoriDone' else seori_done end,
+    raid_day = coalesce((p->>'raidDay')::int, raid_day), raid_n = coalesce((p->>'raidN')::int, raid_n),
+    news = case when jsonb_typeof(p->'news') = 'array' then p->'news' else news end,
     feast_from = public._village_keep(feast_from, nullif((p->>'feastFrom')::bigint, 0)), feast_until = public._village_keep(feast_until, nullif((p->>'feastUntil')::bigint, 0)),
     feast_pct = (p->>'feastPct')::int, req_seq = (p->>'reqSeq')::int, daily_day = (p->>'dailyDay')::int, daily_bonus_day = (p->>'dailyBonusDay')::int, rooster_day = (p->>'roosterDay')::int,
     last_seen_at = case when p_action = 'state' then t else last_seen_at end, updated_at = now(), version = version + 1
@@ -176,3 +203,63 @@ begin
 end $$;
 revoke all on function public.village_commit(uuid, bigint, bigint, jsonb, text, int, text, boolean) from public, anon, authenticated;
 grant execute on function public.village_commit(uuid, bigint, bigint, jsonb, text, int, text, boolean) to service_role;
+
+-- ---------- 2. 서리: 두 마을 읽기 · 저장 (service_role 만: Edge Function village-action 의 seori · seori_look 동작) ----------
+
+-- 서리당하는 마을 읽기: village_load 와 같은 모양 { state, version }. 마을이 없으면 null (새로 만들지 않는다)
+create or replace function public.village_load_target(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz := public._village_now(); v bigint;
+begin
+  select version into v from public.village_profiles where user_id = p_user;
+  if not found then return null; end if;
+  return jsonb_build_object('state', public._village_json(p_user, t), 'version', v);
+end $$;
+revoke all on function public.village_load_target(uuid) from public, anon, authenticated;
+grant execute on function public.village_load_target(uuid) to service_role;
+
+-- 서리 저장: 내 마을(p_state)과 서리당한 마을(p_target_state, 규칙이 같은 시각 p_t 로 바꾼 것)을 한 거래로.
+--   두 줄을 user_id 가 작은 쪽부터 잠근다 (서로 서리해도 물리지 않게 — 칭찬과 같다). 두 version 이 읽을 때와 같아야 한다 → 아니면 'conflict'
+--   (함수가 두 마을을 다시 읽어 규칙부터 다시 한다). 값 확인(하루 횟수 · 레벨 · 엽전 …)은 규칙이 했다 — 여기서는 저장만.
+--   답: 내 마을 상태 + visit(서리당한 마을의 구경 화면)
+create or replace function public.village_seori_commit(p_user uuid, p_version bigint, p_t bigint, p_state jsonb, p_target uuid, p_target_version bigint, p_target_state jsonb)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz := public._village_at(p_t); v bigint; tv bigint; res jsonb;
+begin
+  if t is null or p_target is null or p_target_state is null then raise exception 'bad state'; end if;
+  if p_target = p_user then raise exception 'self'; end if;
+  if p_target < p_user then perform 1 from public.village_profiles where user_id = p_target for update; end if;
+  select version into v from public.village_profiles where user_id = p_user for update;
+  if not found then raise exception 'need login'; end if;
+  select version into tv from public.village_profiles where user_id = p_target for update;
+  if not found then raise exception 'no village'; end if;
+  if v <> p_version or tv <> p_target_version then raise exception 'conflict'; end if;
+  perform public.village_commit(p_target, p_target_version, p_t, p_target_state, 'seori_victim', 0, null, false);
+  res := public.village_commit(p_user, p_version, p_t, p_state, 'seori', 0, null, false);
+  return res || jsonb_build_object('visit', public._village_visit_json(p_user, p_target, t));
+end $$;
+revoke all on function public.village_seori_commit(uuid, bigint, bigint, jsonb, uuid, bigint, jsonb) from public, anon, authenticated;
+grant execute on function public.village_seori_commit(uuid, bigint, bigint, jsonb, uuid, bigint, jsonb) to service_role;
+
+-- 구경 화면 (148 과 같고 서리 성공 누적 seoriWins 만 더했다 — 칭호는 화면이 규칙의 SEORI_TITLES 로)
+create or replace function public._village_visit_json(p_me uuid, p_user uuid, p_now timestamptz) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'userId', v.user_id, 'nickname', p.nickname, 'name', v.village_name, 'level', v.level, 'prosperity', v.prosperity,
+    'landStage', v.land_stage, 'mine', v.user_id = p_me, 'seoriWins', v.seori_wins,
+    'praised', exists (select 1 from public.village_praises x where x.from_user_id = p_me and x.to_user_id = p_user and x.day = public._village_kst_day(p_now)),
+    'praiseLeft', greatest(0, public._village_praise_per_day()
+      - (select count(*) from public.village_praises x where x.from_user_id = p_me and x.day = public._village_kst_day(p_now)))::int,
+    'buildings', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', b.id, 'type', b.type, 'x', b.x, 'y', b.y,
+        'level', b.level + case when b.state = 'upgrading' and b.finish_at <= p_now then 1 else 0 end,
+        'state', case when b.state = 'building' and b.finish_at > p_now then 'building' else 'done' end, 'dir', b.dir) order by b.created_at, b.id)
+      from public.village_buildings b where b.user_id = p_user and b.state <> 'stored'), '[]'::jsonb),
+    'residents', coalesce((
+      select jsonb_agg(jsonb_build_object('id', r.resident, 'affinity', r.affinity, 'building', r.building_id) order by d.ord)
+      from public.village_residents r join public._village_residents() d on d.id = r.resident where r.user_id = p_user), '[]'::jsonb))
+  from public.village_profiles v join public.profiles p on p.id = v.user_id where v.user_id = p_user
+$$;
+revoke all on function public._village_visit_json(uuid, uuid, timestamptz) from public, anon, authenticated;

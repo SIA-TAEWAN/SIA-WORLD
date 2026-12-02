@@ -1,9 +1,9 @@
 import {
-  CAPPED, CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RATE_MUL, RES_IDS, SIDE_MARKET, START_RES, STORAGE_CAP,
-  UPGRADE_EXP, UPGRADE_SEC, kstDay, kstMonth, pricePct, type ResId, type Resources,
+  CAPPED, CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, NO_SEORI, PRICES, RATE_MUL, RES_IDS, SIDE_MARKET, START_RES, STORAGE_CAP,
+  UPGRADE_EXP, UPGRADE_SEC, kstDay, kstMonth, pricePct, seoriCap, type ResId, type Resources,
 } from './balance.ts';
 import { MONUMENTS, type GameStats } from './monuments.ts';
-import { BUILDING, FREE_N, ONLY_MONTH, RIPEN_SEC, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
+import { BUILDING, FREE_N, ONLY_MONTH, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
 import { COUNTED, GOALS, type GoalDef } from './goals.ts';
 import {
   AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FRUIT_IDS, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
@@ -75,6 +75,15 @@ export interface Profile {
   marketSold: number;
   /** 그날(marketDay) 과일·물고기 한도(SIDE_MARKET)로 번 엽전 (159) */
   marketSideSold: number;
+  /** 서리 (159): 내가 서리한 날(kstDay)과 그날 서리한 마을들 · 성공 누적 (칭호) */
+  seoriDay: number;
+  seoriDone: string[];
+  seoriWins: number;
+  /** 서리당한 날과 그날 당한 횟수 (성공 · 실패 합쳐서) */
+  raidDay: number;
+  raidN: number;
+  /** 마을 소식 (새것이 앞, 최근 CONST.news_max 개) */
+  news: News[];
   /** 잔치: 시작 · 끝 시각과 보너스(%). 연 적이 없으면 0 */
   feastFrom: number;
   feastUntil: number;
@@ -85,6 +94,19 @@ export interface Profile {
   dailyDay: number;
   dailyBonusDay: number;
   roosterDay: number;
+}
+
+/**
+ * 마을 소식 한 줄 (서리당함): took 가져감(res · n) · caught 들켜서 엽전 n 닢을 물어줌.
+ * who = 서리한 사람(사용자 id, [되갚아 주기]로 구경 간다) · nick = 그때의 닉네임
+ */
+export interface News {
+  t: number;
+  kind: 'took' | 'caught';
+  who: string;
+  nick: string;
+  res: ResId | '';
+  n: number;
 }
 
 /** 이사 온 주민 */
@@ -125,6 +147,8 @@ export interface DailyTask {
 }
 
 export interface VillageState {
+  /** 이 마을 주인의 닉네임 (서버 profiles.nickname. 서리 소식에 남긴다) */
+  nickname: string;
   profile: Profile;
   buildings: Building[];
   /** 시아코인 잔액 (SIA WORLD 공통 지갑) */
@@ -500,7 +524,9 @@ export function newVillage(now: number, hallId = 'hall'): VillageState {
     profile: {
       name: '', level: 1, exp: 0, resources: { ...START_RES }, landStage: 0, prosperity: 0, prosperityAt: now, praiseCount: 0, praisedDay: 0, praised: [], goal: 0, goalProgress: 0, marketDay: 0, marketSold: 0, marketSideSold: 0,
       feastFrom: 0, feastUntil: 0, feastPct: 0, reqSeq: 0, dailyDay: 0, dailyBonusDay: 0, roosterDay: 0,
+      seoriDay: 0, seoriDone: [], seoriWins: 0, raidDay: 0, raidN: 0, news: [],
     },
+    nickname: '',
     buildings: [{ id: hallId, type: 'hall', level: 1, x: HALL_AT.x, y: HALL_AT.y, state: 'done', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 }],
     sia: 0,
     catOwned: false,
@@ -1102,6 +1128,114 @@ export function praiseTake(s: VillageState): void {
   s.profile.praiseCount++;
 }
 
+// ───────────────────────── 서리 (159, PRD-fruit-seori 2장) ─────────────────────────
+
+/** 서리 성공 확률 (%): 기본에서 지키는 장식물(SEORI_GUARDS)만큼 빼고 최소 seori_min_pct */
+export function seoriChance(v: VillageState): number {
+  let pct: number = CONST.seori_base_pct;
+  for (const [type, cut] of Object.entries(SEORI_GUARDS)) if (v.buildings.some((b) => b.type === type && standing(b))) pct -= cut ?? 0;
+  return Math.max(CONST.seori_min_pct, pct);
+}
+/**
+ * 그 건물에서 서리로 가져갈 수 있는 것 (없으면 null): 생산 · 가공 건물(canSeoriType)에 거둘 수 있게 쌓인 것(익은 수박밭 · 다 끝난 가공 묶음)이
+ * seori_min_have 개 이상이면 그 seori_take_pct % (적어도 1, 자원별 최대 SEORI_CAP). 엽전 등 NO_SEORI 자원은 안 된다
+ */
+export function seoriTake(v: VillageState, b: Building, now: number): { res: ResId; n: number } | null {
+  if (!canSeoriType(b.type) || !canHarvest(v, b, now)) return null;
+  const res = b.state === 'working' ? recipeAt(b)?.out : BUILDING[b.type].product;
+  if (!res || NO_SEORI.includes(res)) return null;
+  const have = stored(v, b, now);
+  if (have < CONST.seori_min_have) return null;
+  return { res, n: Math.min(seoriCap(res), Math.max(1, Math.floor((have * CONST.seori_take_pct) / 100))) };
+}
+/** 오늘 더 서리할 수 있는 횟수 · 오늘 서리당한 횟수 */
+export const seoriLeft = (s: VillageState, now: number) => CONST.seori_per_day - (s.profile.seoriDay === kstDay(now) ? s.profile.seoriDone.length : 0);
+export const raidedToday = (v: VillageState, now: number) => (v.profile.raidDay === kstDay(now) ? v.profile.raidN : 0);
+
+/** 그 마을에 서리를 못 하는 까닭 (null = 할 수 있다). 거절 글자 그대로 */
+export function seoriBlock(s: VillageState, me: string, v: VillageState, target: string, now: number): string | null {
+  if (target === me) return 'self';
+  const done = s.profile.seoriDay === kstDay(now) ? s.profile.seoriDone : [];
+  if (done.includes(target)) return 'already raided';
+  if (done.length >= CONST.seori_per_day) return 'seori limit';
+  if (s.profile.resources.coin < CONST.seori_need_coin) return 'need coin';
+  if (v.profile.level < CONST.seori_victim_level) return 'too small';
+  if (raidedToday(v, now) >= CONST.seori_victim_per_day) return 'raided enough';
+  return null;
+}
+
+export interface SeoriLook {
+  /** 서리를 못 하는 까닭 (null 이면 할 수 있다) */
+  block: string | null;
+  /** 성공 확률 (%) · 오늘 더 할 수 있는 횟수 */
+  chance: number;
+  left: number;
+  /** 서리할 수 있는 건물과 성공하면 가져올 것 */
+  items: { id: string; res: ResId; n: number }[];
+}
+/** 구경 화면의 [서리] 버튼: 두 마을을 바꾸지 않고 본다 */
+export function seoriLook(s0: VillageState, me: string, v0: VillageState, target: string, now: number): SeoriLook {
+  const s = cloneState(s0);
+  const v = cloneState(v0);
+  settle(s, now);
+  settle(v, now);
+  const items: SeoriLook['items'] = [];
+  for (const b of v.buildings) {
+    const x = seoriTake(v, b, now);
+    if (x) items.push({ id: b.id, ...x });
+  }
+  return { block: seoriBlock(s, me, v, target, now), chance: seoriChance(v), left: Math.max(0, seoriLeft(s, now)), items };
+}
+
+export interface SeoriResult {
+  ok: boolean;
+  /** 노린 자원 · 가져온 개수 (실패면 0) · 물어준 엽전 (성공이면 0) · 성공 확률 */
+  res: ResId;
+  n: number;
+  fine: number;
+  chance: number;
+}
+/**
+ * 서리 (s = 내 마을, v = 서리당하는 마을, 둘 다 바꾼다): roll 은 서버가 뽑은 0 ~ 99 (기기가 정하지 않는다) — roll < 성공 확률이면 성공.
+ * 성공: 그 건물에 쌓인 것에서 가져온다 (내 창고가 가득하면 들어갈 만큼만). 실패: 엽전 seori_fine 닢을 주인에게. 어느 쪽이든 그 마을 소식에 남는다
+ */
+export function seori(s: VillageState, me: string, v: VillageState, target: string, id: string, now: number, roll: number): SeoriResult {
+  if (target === me) fail('self');
+  settle(s, now);
+  settle(v, now);
+  const why = seoriBlock(s, me, v, target, now);
+  if (why) fail(why);
+  const b = v.buildings.find((x) => x.id === id) ?? fail('no building');
+  const take = seoriTake(v, b, now) ?? fail('nothing to take');
+  const room = CAPPED.includes(take.res) ? storageCap(s) - s.profile.resources[take.res] : Infinity;
+  if (room < 1) fail('storage full');
+  if (!Number.isSafeInteger(roll) || roll < 0 || roll > 99) throw new Error(`seori roll ${roll}`);
+  const chance = seoriChance(v);
+  const day = kstDay(now);
+  s.profile.seoriDone = [...(s.profile.seoriDay === day ? s.profile.seoriDone : []), target];
+  s.profile.seoriDay = day;
+  v.profile.raidN = raidedToday(v, now) + 1;
+  v.profile.raidDay = day;
+  const news = (e: News) => void (v.profile.news = [e, ...v.profile.news].slice(0, CONST.news_max));
+  if (roll < chance) {
+    const n = Math.min(take.n, room);
+    if (b.state === 'working') b.jobN -= n;
+    else {
+      // 생산 건물: 쌓인 양을 적어 두고 거기서 뺀다 (쌓기 시작한 시각은 그대로 — 익은 수박밭은 익은 채로)
+      bank(v, b, now);
+      b.banked -= n;
+    }
+    s.profile.resources[take.res] += n;
+    s.profile.seoriWins++;
+    news({ t: now, kind: 'took', who: me, nick: s.nickname, res: take.res, n });
+    return { ok: true, res: take.res, n, fine: 0, chance };
+  }
+  s.profile.resources.coin -= CONST.seori_fine;
+  v.profile.resources.coin += CONST.seori_fine;
+  news({ t: now, kind: 'caught', who: me, nick: s.nickname, res: take.res, n: CONST.seori_fine });
+  return { ok: false, res: take.res, n: 0, fine: CONST.seori_fine, chance };
+}
+
 export function claimGoal(s: VillageState, now: number): GoalDef {
   settle(s, now);
   const g = goalStatus(s) ?? fail('no goal');
@@ -1116,7 +1250,7 @@ export function claimGoal(s: VillageState, now: number): GoalDef {
 
 export const cloneState = (s: VillageState): VillageState => ({
   ...s,
-  profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised] },
+  profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised], seoriDone: [...s.profile.seoriDone], news: s.profile.news.map((v) => ({ ...v })) },
   buildings: s.buildings.map((b) => ({ ...b })),
   residents: s.residents.map((r) => ({ ...r })),
   requests: s.requests.map((q) => ({ ...q })),

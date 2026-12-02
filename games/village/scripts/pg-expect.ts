@@ -6,7 +6,8 @@
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/village-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  *
- * 사람: a 일반 사용자(주된 단계) · m 관리자 · b 칭찬을 받는 이웃 (규칙 상태는 a · m 만 센다).
+ * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (159) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
+ * 서리(seori)는 두 마을을 바꾼다: 단계에 roll(서버가 뽑는 값 대신 정한 값)과 상대 마을의 기대 상태(out.other)를 적는다.
  * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
  *   buycat(buy_character) · praised(b → a: b 의 칭찬 동작, a 는 받은 칭찬 수 + 1 → 번영도)
  * 칭찬(a → b)은 규칙 동작 praise 다. 사용자 id 는 ME · B (확인 쪽이 실제 id 로 바꾼다)
@@ -17,16 +18,16 @@ import { noStats, type GameStats } from '../src/data/monuments';
 import { CAT_LAND_STAGE, CAT_PRICE, RESIDENT } from '../src/data/residents';
 import { makeShowcase } from '../src/data/showcase';
 import {
-  RuleError, batchMax, canHaveMore, cleanState, landRect, newVillage, placeError, praiseTake, refresh, standing, stored,
+  RuleError, batchMax, canHaveMore, cleanState, landRect, newVillage, placeError, praiseTake, refresh, seoriLook, standing, stored,
   type VillageState,
 } from '../src/game/rules';
 import { isEntry, runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-import { B, HALL, ME, NEIGHBORS, NO_ID } from './pg-ids';
+import { B, HALL, ME, NEIGHBORS, NICK, NO_ID } from './pg-ids';
 
 export { HALL, NO_ID };
 
-type Who = 'a' | 'm';
+type Who = 'a' | 'm' | 'r';
 export interface Step {
   who: Who | 'b';
   op: string;
@@ -38,6 +39,8 @@ export interface Step {
   spend?: { n: number; ref: string } | null;
   /** 인자 모양이 틀린 단계 (예전 RPC 에서는 형 변환 오류였던 것 — 지금은 표시만) */
   newOnly?: boolean;
+  /** 서리: 서버가 뽑는 0 ~ 99 대신 쓸 값 */
+  roll?: number;
 }
 
 const H = 3600_000;
@@ -47,8 +50,11 @@ const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), M
 const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)];
 let idSeq = 0x1000;
 const steps: Step[] = [];
-const st: Record<Who, VillageState> = { a: newVillage(t, HALL.a), m: newVillage(t, HALL.m) };
+const st: Record<Who, VillageState> = { a: newVillage(t, HALL.a), m: newVillage(t, HALL.m), r: newVillage(t, HALL.r) };
 st.m.admin = true;
+for (const w of ['a', 'm', 'r'] as const) st[w].nickname = NICK[w];
+/** 사용자 id 자리 → 사람 */
+const whoOf = (id: unknown): Who | null => (['a', 'm', 'r'] as const).find((w) => ME[w] === id) ?? null;
 let stats: GameStats = noStats();
 
 /** 서버가 읽어 주는 모양 (_village_json → cleanState): 칭찬한 마을은 오늘 것만, 칭찬한 날은 그 답의 날 */
@@ -61,8 +67,11 @@ function view(s: VillageState, now: number): VillageState {
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-function act(who: Who, op: string, args: unknown[], newOnly = false) {
+function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: number) {
   const ids: string[] = [];
+  // 서리: 상대 마을 (규칙 상태가 있는 사람만. 내 마을 · 없는 마을이면 null)
+  const two = op === 'seori' || op === 'seori_look';
+  const target = two ? whoOf(args[0]) : null;
   const ctx = {
     newId: () => {
       const id = `00000000-0000-4000-8000-${(++idSeq).toString(16).padStart(12, '0')}`;
@@ -72,20 +81,28 @@ function act(who: Who, op: string, args: unknown[], newOnly = false) {
     // 다른 게임의 기록은 a 에게만 (m 은 기록 없음)
     stats: op === 'state' || op === 'monuments' ? (who === 'a' ? stats : noStats()) : undefined,
     me: ME[who],
+    other: target && target !== who ? view(st[target], t) : null,
+    roll,
   };
   try {
     const r = runAction(view(st[who], t), op, args, t, ctx);
+    // 서리 보기는 읽기만 (서버는 저장하지 않고 look 만 돌려준다)
+    if (op === 'seori_look') {
+      steps.push({ who, op, t, args, ids, out: copy(r.out) });
+      return;
+    }
     // village_commit: 관리자 계정은 들어올 때 엽전 · 시아코인 1만
     if (isEntry(op, args) && r.state.admin) {
       r.state.profile.resources.coin = 10000;
       r.state.sia = 10000;
     }
     st[who] = r.state;
+    if (r.other && target) st[target] = r.other;
     // 사본으로 적는다 (뒤의 준비 단계가 st 를 고친다)
-    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state }), spend: r.spend, ...(newOnly ? { newOnly } : {}) });
+    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state, ...(r.other ? { other: r.other } : {}) }), spend: r.spend, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}) });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
-    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}) });
+    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}) });
   }
 }
 /** 서버에서 직접 바꾸는 준비 단계 (규칙 상태에도 똑같이) */
@@ -235,6 +252,72 @@ act('a', 'build', ['tangerine', 3, 3]);
 act('a', 'sell', ['fruit', 2000]);
 act('a', 'sell', ['fruit', 100]);
 act('a', 'sell', ['rice', 300]);
+// ---------- 159: 서리 (a ↔ r, 두 마을 저장) ----------
+{
+  const day = () => kstDay(t);
+  const spot = (type: BuildingType) => freeSpot(st.r, type) ?? [0, 0];
+  const idOf = (type: BuildingType, i = 0) => st.r.buildings.filter((b) => b.type === type)[i]?.id ?? NO_ID;
+  /** 그 마을에서 지금 서리할 수 있는 건물 (없으면 NO_ID) */
+  const item = (from: Who, to: Who, res?: string) => seoriLook(view(st[from], t), ME[from], view(st[to], t), ME[to], t).items.find((x) => !res || x.res === res)?.id ?? NO_ID;
+  t += H;
+  act('r', 'state', [true]);
+  setres('r', { rice: 3000, wood: 3000, stone: 1500, cake: 200, fruit: 300, coin: 500 });
+  setlevel('r', 4);
+  for (const type of ['paddy', 'paddy', 'lumber'] as const) {
+    act('r', 'build', [type, ...spot(type)]);
+    t += H;
+  }
+  act('a', 'seori', [ME.r, idOf('paddy')], false, 0); // 레벨 5 미만 → too small
+  act('a', 'seori_look', [ME.r]);
+  setlevel('r', 10);
+  for (const type of ['mill', 'orchard', 'melon'] as const) {
+    act('r', 'build', [type, ...spot(type)]);
+    t += H;
+  }
+  act('r', 'craft', [idOf('mill'), 10]);
+  setres('r', { rice: 100, wood: 100, stone: 100, cake: 0, fruit: 0, coin: 500 });
+  t += 3 * H;
+  act('a', 'seori', [ME.a, idOf('paddy')], false, 0); // self
+  act('a', 'seori', [NO_ID, idOf('paddy')], false, 0); // 없는 마을
+  act('a', 'seori', ['B', idOf('paddy')], false, 0); // 모양이 틀린 id
+  act('a', 'seori', [ME.r, NO_ID], false, 0); // 없는 건물
+  act('a', 'seori', [ME.r, idOf('melon')], false, 0); // 덜 익은 수박밭 → nothing to take
+  act('a', 'seori', [ME.r, st.r.buildings[0].id], false, 0); // 마을 회관 → nothing to take
+  act('a', 'seori', [ME.r, 5], false, 0); // 인자 모양
+  act('a', 'seori_look', [ME.r]);
+  act('a', 'seori', [ME.r, idOf('paddy')], false, 0); // 성공
+  act('a', 'seori', [ME.r, idOf('paddy', 1)], false, 0); // 같은 마을 → already raided
+  act('r', 'seori', [ME.a, item('r', 'a', 'rice')], false, 99); // 실패: a 에게 엽전 20 (잠금 순서가 반대인 쪽)
+  act('r', 'seori_look', [ME.a]);
+  // 오늘 이미 세 마을 → seori limit (서버 칸을 직접 채운다)
+  const three = [NEIGHBORS[0], NEIGHBORS[1], NEIGHBORS[2]];
+  setup('a', 'setseori', [day(), three], (s) => Object.assign(s.profile, { seoriDay: day(), seoriDone: three }));
+  act('r', 'seori', [ME.a, item('r', 'a', 'wood')], false, 0); // r 은 아직 한 번 → 성공 (a 는 오늘 두 번째로 당함)
+  setup('r', 'setseori', [day(), []], (s) => Object.assign(s.profile, { seoriDay: day(), seoriDone: [] }));
+  t += 1000;
+  act('a', 'seori', [ME.r, idOf('lumber')], false, 0);
+  // 다음 날: 엽전이 모자라면 · 내 창고가 가득하면 (과일) · 허수아비 55% 에 roll 60 은 실패
+  t += 24 * H;
+  setres('a', { coin: 10 });
+  act('a', 'seori', [ME.r, idOf('paddy')], false, 0);
+  setres('a', { coin: 3000, fruit: 999999 });
+  act('a', 'seori', [ME.r, item('a', 'r', 'fruit')], false, 0);
+  setres('a', { fruit: 0 });
+  act('r', 'build', ['scarecrow', ...spot('scarecrow')]);
+  t += H;
+  act('a', 'seori_look', [ME.r]);
+  act('a', 'seori', [ME.r, item('a', 'r', 'cake')], false, 60);
+  // 하루 다섯 번 당한 마을 (서버 칸을 직접 채운다)
+  t += 24 * H;
+  setup('r', 'setraid', [day(), 5], (s) => Object.assign(s.profile, { raidDay: day(), raidN: 5 }));
+  act('a', 'seori', [ME.r, idOf('paddy')], false, 0);
+  // 다음 날: 익은 수박밭 성공 · r → a 성공
+  t += 24 * H;
+  act('a', 'seori', [ME.r, item('a', 'r', 'fruit')], false, 0);
+  act('r', 'seori', [ME.a, item('r', 'a')], false, 0);
+  act('a', 'state', [false]);
+  act('r', 'state', [false]);
+}
 // 칭찬: 같은 날 같은 마을 두 번 · 내 마을 · 모양이 틀린 id · 없는 마을 (SQL 만 아는 거절)
 t += 1000;
 act('a', 'praise', [B]);

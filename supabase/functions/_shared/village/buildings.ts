@@ -171,6 +171,13 @@ export const FREE_N: Partial<Record<BuildingType, number>> = { paddy: 8, lumber:
 export const RIPEN_SEC: Partial<Record<BuildingType, number>> = { melon: 21600 };
 /** 그 달(한국 시간)에만 살 수 있는 것 (이미 놓은 것은 그대로 남는다). 귤 상자 = 12월 (shared/season.js 의 isXmas 기간과 같다) */
 export const ONLY_MONTH: Partial<Record<BuildingType, number>> = { tangerine: 12 };
+/**
+ * 서리할 수 있는 건물 (PRD-fruit-seori 2장): 생산 건물(product) · 가공 건물(RECIPES 가 있는 것) 전부.
+ * 목록이 아니라 건물 표에서 정해지므로, 새 가공 건물(6장)은 RECIPES 에 레시피만 넣으면 서리할 수 있게 된다.
+ */
+export const canSeoriType = (t: BuildingType) => !!BUILDING[t].product || recipesOf(t).length > 0;
+/** 서리 성공 확률을 낮추는 장식물 (%p): 허수아비 · 멍뭉이의 집(개 주민 선물) */
+export const SEORI_GUARDS: Partial<Record<BuildingType, number>> = { scarecrow: 15, gift_dog: 20 };
 
 /** 가공: 재료를 넣고 기다리면 물건이 나온다 (방앗간 · 장독대) */
 export interface Recipe {

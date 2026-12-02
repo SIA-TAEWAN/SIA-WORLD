@@ -17,13 +17,17 @@
 import { noStats, type GameStats } from './monuments.ts';
 import {
   RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, grantMonuments, harvest, move, place,
-  praiseGive, refresh, rename, requestDone, requestSkip, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
+  praiseGive, refresh, rename, requestDone, requestSkip, seori, seoriLook, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
 } from './rules.ts';
 
 export interface ActionCtx {
   newId: () => string;
   stats?: GameStats;
   me?: string;
+  /** 서리 · 서리 보기의 상대 마을 (서버 village_load_target 이 읽은 것. 없는 마을이면 null) — 규칙이 바꾼 것은 ActionResult.other */
+  other?: VillageState | null;
+  /** 서리의 성공을 가르는 0 ~ 99 (서버가 crypto 로 뽑는다. 기기에서 정하지 않는다) */
+  roll?: number;
 }
 type Out = Record<string, unknown>;
 type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
@@ -78,6 +82,23 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && !UUID_RE.test(target)) throw new RuleError('no village');
     praiseGive(st, me, target, t);
   },
+  // 서리 (159): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
+  // 거절 순서: 'self' → 모양이 틀린 id · 없는 마을 'no village' → (규칙) 'already raided' · 'seori limit' · 'need coin' · 'too small' · 'raided enough' ·
+  // 'no building' · 'nothing to take' · 'storage full'
+  seori: (st, a, t, ctx) => {
+    const target = typeof a[0] === 'string' ? a[0] : '';
+    const me = ctx.me ?? bad();
+    if (target === me) throw new RuleError('self');
+    if (!UUID_RE.test(target) || !ctx.other) throw new RuleError('no village');
+    return { seori: seori(st, me, ctx.other, target, s(a[1]), t, ctx.roll ?? bad()) };
+  },
+  // 서리 보기 (읽기만: 서버는 저장하지 않고 look 만 돌려준다)
+  seori_look: (st, a, t, ctx) => {
+    const target = typeof a[0] === 'string' ? a[0] : '';
+    const me = ctx.me ?? bad();
+    if (target !== me && (!UUID_RE.test(target) || !ctx.other)) throw new RuleError('no village');
+    return { look: seoriLook(st, me, ctx.other ?? st, target, t) };
+  },
   // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
   monuments: (st, _a, t, ctx) => {
     const stats = ctx.stats ?? noStats();
@@ -107,6 +128,8 @@ export function checkState(st: VillageState): void {
 
 export interface ActionResult {
   state: VillageState;
+  /** 서리: 규칙이 바꾼 상대 마을 (번영도까지 다시 센 것. 그 밖의 동작은 null) */
+  other: VillageState | null;
   out: Out;
   /** 쓴 시아코인 (없으면 null) */
   spend: { n: number; ref: string } | null;
@@ -115,7 +138,12 @@ export interface ActionResult {
 export function runAction(st0: VillageState, name: string, args: readonly unknown[], t: number, ctx: ActionCtx): ActionResult {
   if (!isAction(name)) throw new RuleError('bad action');
   const st = cloneState(st0);
-  const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, ctx) ?? {};
+  const other = name === 'seori' && ctx.other ? cloneState(ctx.other) : null;
+  const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, other ? { ...ctx, other } : ctx) ?? {};
+  if (other) {
+    refresh(other, t);
+    checkState(other);
+  }
   // 서버는 답을 보내기 직전에 번영도를 다시 센다 (저장된 번영도는 늘 규칙이 센 값 — 랭킹 뷰 · 칭찬 저장(148)이 이것을 믿는다)
   refresh(st, t);
   checkState(st);
@@ -127,5 +155,5 @@ export function runAction(st0: VillageState, name: string, args: readonly unknow
     else if (name === 'expand') spend = { n: paid, ref: `land:${st.profile.landStage}` };
     else throw new Error(`${name} spent sia coins`);
   } else if (paid < 0) throw new Error(`${name} gave sia coins`);
-  return { state: st, out, spend };
+  return { state: st, out, spend, other };
 }

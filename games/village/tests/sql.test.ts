@@ -15,7 +15,7 @@ import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
  *   · 권한 (security definer · revoke / grant · RLS)
  * 를 본다. 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '159_village_fruit.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '159_village_update.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
@@ -48,7 +48,7 @@ const rows = (name: string) =>
 /** 화면(로그인한 사람)이 부르는 함수 */
 const OPEN = ['village_praise_inbox', 'village_praise_seen', 'village_visit'];
 /** Edge Function village-action(service_role)만 부르는 함수 */
-const SERVICE = ['village_commit', 'village_load', 'village_praise_commit'];
+const SERVICE = ['village_commit', 'village_load', 'village_load_target', 'village_praise_commit', 'village_seori_commit'];
 /** 138 ~ 147 의 화면이 부르는 칭찬 RPC — 148 이 거절만 하는 껍데기로 바꿨다 (다음 마이그레이션에서 지운다) */
 const STUB = ['village_praise'];
 const STUB_WORDS = '새 버전이 있어요. 새로고침해 주세요';
@@ -334,5 +334,35 @@ describe('138 · 148: Edge Function village-action', () => {
     expect(fnSrc).toContain("sb.rpc('village_praise_commit'");
     expect(fnSrc).toContain('p_points: CONST.praise_points');
     for (const why of ['self', 'no village', 'already praised', 'praise limit']) expect(fnSrc).toContain(`'${why}'`);
+  });
+
+  it('서리 저장 (159): 두 줄을 작은 id 부터 잠그고, 두 version 을 다 본 뒤, 상대 마을 · 내 마을을 village_commit 으로', () => {
+    const p = body('village_seori_commit').replace(/\s+/g, ' ');
+    const i = (x: string) => {
+      const at = p.indexOf(x);
+      expect(at, x).toBeGreaterThan(0);
+      return at;
+    };
+    const order = [
+      i("if p_target = p_user then raise exception 'self'; end if;"),
+      i('if p_target < p_user then perform 1 from public.village_profiles where user_id = p_target for update; end if;'),
+      i('select version into v from public.village_profiles where user_id = p_user for update;'),
+      i('select version into tv from public.village_profiles where user_id = p_target for update;'),
+      i("if not found then raise exception 'no village'; end if;"),
+      i("if v <> p_version or tv <> p_target_version then raise exception 'conflict'; end if;"),
+      i("perform public.village_commit(p_target, p_target_version, p_t, p_target_state, 'seori_victim', 0, null, false);"),
+      i("res := public.village_commit(p_user, p_version, p_t, p_state, 'seori', 0, null, false);"),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(p).toContain("jsonb_build_object('visit', public._village_visit_json(p_user, p_target, t))");
+    // 상대 마을 읽기는 새 마을을 만들지 않는다
+    expect(body('village_load_target')).not.toMatch(/insert/);
+    // 성공을 가르는 값은 함수가 crypto 로 뽑는다 (기기에서 받지 않는다)
+    expect(fnSrc).toContain('crypto.getRandomValues');
+    expect(fnSrc).toContain("sb.rpc('village_seori_commit'");
+    expect(fnSrc).toContain("sb.rpc('village_load_target'");
+    // 저장은 서리 칸을 보낸 것만 (예전 상태는 그대로)
+    const c = body('village_commit').replace(/\s+/g, ' ');
+    expect(c).toContain("news = case when jsonb_typeof(p->'news') = 'array' then p->'news' else news end");
   });
 });

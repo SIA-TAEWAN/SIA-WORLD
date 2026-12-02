@@ -142,6 +142,8 @@ export class VillageScene extends Phaser.Scene {
   private views = new Map<string, View>();
   /** 수확을 보내고 답을 기다리는 건물 (방울을 숨긴다) */
   private pending = new Set<string>();
+  /** 구경 중 서리할 수 있는 건물 → 노린 자원 (null 이면 서리 방울 없음. 159) */
+  private seoriMap: Map<string, string> | null = null;
   private zodiacUrl: (id: string) => string = () => '';
   private walkers = new Map<ResidentId, Walker>();
   private loading = new Set<string>();
@@ -260,6 +262,13 @@ export class VillageScene extends Phaser.Scene {
     this.syncWalkers();
     this.tickViews();
     if (this.place) this.updateGhost();
+  }
+
+  /** 구경 중인 마을의 [서리] 방울 (건물 id → 자원). null 이면 없음 */
+  setSeori(items: { id: string; res: string }[] | null) {
+    this.seoriMap = items ? new Map(items.map((x) => [x.id, x.res])) : null;
+    for (const v of this.views.values()) v.label.setVisible(false);
+    this.tickViews();
   }
 
   /** 다른 마을로 바뀌었다 (구경하러 가거나 돌아옴): 주민은 새 마을의 마을 회관 앞에서 다시 나타난다 */
@@ -808,6 +817,15 @@ export class VillageScene extends Phaser.Scene {
           const sz = texSize(d.w, d.h);
           v.img.setTexture(key).setDisplaySize(sz.w, sz.h);
         }
+      }
+      // 구경 중: 서리할 수 있는 건물에만 [서리] 방울 (그 자원 그림 + 글자)
+      if (this.seoriMap) {
+        const res = this.seoriMap.get(b.id);
+        const on = !!res && !this.pending.has(b.id);
+        v.bubble.setVisible(on);
+        v.label.setText('서리').setVisible(on);
+        if (on && this.textures.exists(`bubble-${res}`)) v.bubble.setTexture(`bubble-${res}`).setDisplaySize(BUBBLE, BUBBLE + 10).setAlpha(1).setTint(0xffffff);
+        continue;
       }
       // 익지 않은 수박밭은 방울이 없다 (거둘 수 없다)
       const n = this.place || this.pending.has(b.id) || !canHarvest(s, b, now) ? 0 : stored(s, b, now);

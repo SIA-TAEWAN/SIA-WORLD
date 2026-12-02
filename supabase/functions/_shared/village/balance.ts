@@ -85,7 +85,38 @@ export const CONST = {
   praise_coin: 10,
   /** 마을 이름의 최대 글자 수 */
   name_max: 12,
+  /**
+   * 서리 (PRD-fruit-seori 2장): 하루 seori_per_day 번 · 같은 마을은 하루 한 번 · 엽전 seori_need_coin 닢 이상 있어야 한다.
+   * 당하는 쪽은 하루 seori_victim_per_day 번까지, 마을 레벨 seori_victim_level 미만은 당하지 않는다.
+   * 성공 확률 seori_base_pct % (SEORI_GUARDS 장식물이 있으면 낮아지고 seori_min_pct % 밑으로는 안 간다).
+   * 성공: 쌓인 것의 seori_take_pct % (적어도 1개, SEORI_CAP 까지) — 쌓인 것이 seori_min_have 개 이상일 때만. 실패: 주인에게 엽전 seori_fine 닢
+   */
+  seori_per_day: 3,
+  seori_victim_per_day: 5,
+  seori_victim_level: 5,
+  seori_need_coin: 20,
+  seori_fine: 20,
+  seori_base_pct: 70,
+  seori_min_pct: 30,
+  seori_take_pct: 10,
+  seori_min_have: 2,
+  /** 마을 소식은 최근 news_max 개까지 */
+  news_max: 30,
 } as const;
+
+/** 서리로 한 번에 가져가는 최대 개수 (자원마다). 여기 없는 자원(앞으로 생길 특산품)은 SEORI_CAP_OTHER */
+export const SEORI_CAP: Partial<Record<ResId, number>> = { rice: 20, wood: 20, stone: 20, fruit: 20, cake: 5, special: 1 };
+export const SEORI_CAP_OTHER = 1;
+/** 서리로 못 가져가는 자원 (엽전. 물고기가 생기면 여기에) */
+export const NO_SEORI: readonly string[] = ['coin'];
+export const seoriCap = (res: ResId) => SEORI_CAP[res] ?? SEORI_CAP_OTHER;
+/** 서리 성공 누적 횟수로 받는 칭호 (번영도 · 랭킹에는 넣지 않는다) */
+export const SEORI_TITLES = [
+  { wins: 10, name: '서리 새내기' },
+  { wins: 50, name: '서리꾼' },
+  { wins: 200, name: '전설의 서리꾼' },
+] as const;
+export const seoriTitle = (wins: number): string | null => [...SEORI_TITLES].reverse().find((t) => wins >= t.wins)?.name ?? null;
 
 /** 마을 레벨 n → n+1 에 필요한 경험치 (n = 1 … 29). 레벨이 오르면 경험치는 0부터 다시 센다 */
 export const LEVEL_EXP = [
