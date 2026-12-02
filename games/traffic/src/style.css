@@ -111,7 +111,10 @@ button{font:inherit;color:inherit}
 .todaywrap{margin:12px auto 0;max-width:456px;padding:6px 10px;text-align:center}
 .todaywrap small{display:block;font-size:13px;color:var(--ink-soft)}
 .todaywrap small b{font-weight:normal;color:var(--primary-deep)}
-.todayfaces{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-height:56px;overflow:hidden;margin-top:2px}
+.todayfaces{--fs:24px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin-top:2px}
+.todayfaces::-webkit-scrollbar{display:none}
+.todayfaces img{width:var(--fs);height:var(--fs)}
+.todayfaces .facefb{font-size:calc(var(--fs) * .8)!important}
 .todayfaces img,.pop .faces img{display:block;border-radius:50%}
 .facefb{display:inline-block;line-height:1}
 .pop .faces{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:10px 0 2px}

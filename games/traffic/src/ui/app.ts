@@ -169,15 +169,35 @@ export function startApp(opts: AppOpts) {
   function renderToday() {
     const row = $('todayFaces');
     row.textContent = '';
-    for (const id of today.ids.slice(-40)) row.append(faceImg(id, 24));
+    for (const id of today.ids) row.append(faceImg(id, 24));
     $('todayNum').textContent = `${today.n.toLocaleString('ko-KR')}마리`;
+    layoutToday();
   }
+  /** 얼굴 크기 후보 (px): 판 아래 남은 높이에 다 들어가는 가장 큰 크기. 가장 작아도 넘치면 이 띠만 스크롤 (새 친구가 보이게 맨 아래로) */
+  const TODAY_SIZES = [24, 20, 16], TODAY_GAP = 2;
   function layoutToday() {
-    const wrap = $('todayWrap');
+    const wrap = $('todayWrap'), row = $('todayFaces');
     if (phase === 'home' || !today.n) { wrap.classList.add('hidden'); return; }
     wrap.classList.remove('hidden');
-    const top = wrap.getBoundingClientRect().top + scrollY;
-    if (innerHeight - top - 12 - safeBottom() < 64) wrap.classList.add('hidden');
+    row.style.maxHeight = '';
+    const rowTop = row.getBoundingClientRect().top + scrollY;
+    // 띠 아래 테두리 · 안쪽 여백 (얼굴 줄 아래로 남는 높이)
+    const under = wrap.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom;
+    const avail = innerHeight - rowTop - under - 20 - safeBottom(); // 20 = 띠 그림자 · 아래 여백
+    if (avail < TODAY_SIZES[TODAY_SIZES.length - 1]) { wrap.classList.add('hidden'); return; }
+    const count = row.children.length, cw = row.clientWidth;
+    const heightOf = (s: number) => {
+      const perRow = Math.max(1, Math.floor((cw + TODAY_GAP) / (s + TODAY_GAP)));
+      const rows = Math.ceil(count / perRow);
+      return rows * s + (rows - 1) * TODAY_GAP;
+    };
+    const size = TODAY_SIZES.find((s) => heightOf(s) <= avail) ?? TODAY_SIZES[TODAY_SIZES.length - 1];
+    row.style.setProperty('--fs', size + 'px');
+    if (heightOf(size) > avail) {
+      const rows = Math.max(1, Math.floor((avail + TODAY_GAP) / (size + TODAY_GAP)));
+      row.style.maxHeight = rows * size + (rows - 1) * TODAY_GAP + 'px';
+      row.scrollTop = row.scrollHeight;
+    }
   }
 
   // ---------- 화면 띠 ----------
