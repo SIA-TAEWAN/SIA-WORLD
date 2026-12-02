@@ -20,7 +20,8 @@ const cardUrl = (id: string) => new URL(`shared/images/hwatu/cards/${id}.png`, w
 const ANIMAL_KEY = ['', 'rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'];
 
 /**
- * 화투 한 장 (id가 null이면 뒷면). 가운데 기준. DESIGN.md 7장:
+ * 화투 한 장 (id가 null이면 뒷면). 가운데 기준. 보통은 shared/images/hwatu/cards 그림을 그대로 쓴다.
+ * 아래 코드 그림은 그림을 못 불러올 때만 (DESIGN.md 7장 예전 모양):
  * 크림 바탕, 모서리 8px(가로 60px 기준), 외곽선 2px · 광: --accent 테두리 + '광' 도장 · 띠: 홍·청·초단 색 띠 · 열끗: 캐릭터 크게 · 피: 발자국
  */
 function hwatu(scene: PhaserNS.Scene, x: number, y: number, id: string | null, w: number, opts: { lift?: boolean; glow?: boolean; onClick?: () => void } = {}) {
@@ -45,22 +46,8 @@ function hwatu(scene: PhaserNS.Scene, x: number, y: number, id: string | null, w
   c.add(g);
   const art = cardKey(id ?? 'back');
   if (scene.textures.exists(art)) {
-    // 전통 화투 그림 (그림 자체에 테두리·둥근 모서리가 있다)
+    // 전통 화투 그림: 테두리·둥근 모서리와 왼쪽 위 종류 표시(光 · 홍/청/초/비 · 열 · 쌍)가 그림에 들어 있다
     c.add(scene.add.image(0, 0, art).setDisplaySize(w, h));
-    if (id && cardById(id).kind === 'gwang') {
-      // 광: 오른쪽 위 작은 '광' 도장 (처음 하는 사람도 알아보게)
-      const stampR = (cardW: number) => Math.max(6, cardW * 0.13);
-      const sr = stampR(w);
-      const off = sr + w * 0.06;
-      const g3 = scene.add.graphics();
-      g3.fillStyle(C.white, 1).fillCircle(-off, off, sr);
-      g3.lineStyle(Math.max(1.5, w * 0.025), C.cardRed, 1).strokeCircle(-off, off, sr);
-      const tx = scene.add.text(-off, off, '광', { fontFamily: T.FONT, fontSize: `${Math.round(sr * 1.2)}px`, color: tc('cardRed') }).setOrigin(0.5);
-      // 패의 오른쪽 위 모서리를 기준으로 한 묶음 (크기를 맞출 때 모서리에 붙어 있게)
-      const stamp = scene.add.container(w / 2, -h / 2, [g3, tx]);
-      c.add(stamp);
-      steadyStamp(scene, c, stamp, w, stampR);
-    }
     if (opts.onClick) {
       c.setSize(w, h).setInteractive({ useHandCursor: true });
       c.on('pointerdown', opts.onClick);
