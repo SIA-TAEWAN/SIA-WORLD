@@ -610,3 +610,10 @@ node scripts/pg-check.mjs ~/pg                                         # 001~094
 - 규칙에서 바뀐 것 (운영 SQL 쪽에 맞춤 — 기기 · 로컬 모드만 달라진다): 안 산 고양이는 'hero locked' 대신 `'locked character'`(예전 `_check_character` 글자), `checkStart` 는 모드부터 봐서 없는 모드는 'bad mode', 처치 수에 **그 맵에 없는 요괴는 0 마리여도 'bad kills'**(예전 SQL 은 늘 거절, 기기 규칙만 0 을 받았다), `applyReport` 의 엽전 장신구 % 는 서버에서 판을 시작할 때 적어 둔 값(`twelve_runs.coin_pct`)을 쓴다(예전 SQL 과 같다; 기기는 지금 착용한 것).
 - PGlite (0.5.17): 바꾸기 전 `pg-check.mjs` **596단계 · 확인 159개 통과** → 새 길 `scripts/pg-action-check.ts` **596단계 같음 · 확인 112개 모두 통과** (권한 · 낡은 version → conflict · 예전 RPC 4종이 version 올림 · 거절된 예전 RPC 는 그대로 · 관리자 1만 · 시작 · 끝 · 겹침 · 탑 거절 글자 · 10층 시아코인 '판:층' · 판 줄 · 탑 판 줄 · 답에 씨앗 없음 · 결과의 새 장비 번호가 상태에 있음 · 예전 RPC 로 시작한 맵 판 · 탑 판을 새 길로 끝냄) → 139 위에서 예전 `pg-check.mjs` 다시 **596단계 · 확인 159개 통과**.
 - 남은 것: 예전 RPC 는 며칠 뒤 마이그레이션으로 지우고 `tests/sql.test.ts` 의 규칙 대조 · `pg-check.mjs` · sqlgen 의 규칙 표(맵 표 등은 예전 RPC 만 읽는다)도 정리. 진짜 Supabase 에서는 아직 함수를 불러 보지 않았다(배포 뒤 관리자 계정으로 맵 한 판 · 탑 몇 층 · 상점 · 강화).
+
+## 옛 RPC · 규칙 표 지우기 (2026-12-02, 149)
+
+- `149_twelve_drop_old_rpcs.sql`: 예전 RPC 16개(`twelve_state` · `start` · `finish` · `set_hero` · `set_mode` · 장비 · 상점 · 강화 · `tower_*`)와 그것만 쓰던 도우미(`_twelve_profile_row` · `_twelve_roll` · `_twelve_region_open` …), sqlgen 이 채우던 표 함수 15개(`_twelve_const` · `_twelve_maps` · `_twelve_levels` · `_twelve_items` …)를 지웠다. 표(장비 · 맵 기록 · 판 · 탑 판 …)와 뷰는 그대로.
+- 남는 함수가 부르던 값은 그 자리에 적었다: `_twelve_profile_init`(가방 40 · 처음 물약 · 처음 장비) · `twelve_load`(겹침 범위 3600 + 60) · `_twelve_check_hero`(대원 · 합류 지형) · `_cat_progress_twelve`(보통 'final' 클리어). `tests/sql.test.ts` 가 규칙 파일과 같은지 본다 — 그 값이 바뀌면 새 마이그레이션에서 그 함수를 다시 정의한다.
+- 지운 도구: `npm run sqlgen` · `src/data/sqlrows.ts` · `scripts/pg-check.mjs` · 예전 SQL 본문을 대조하던 테스트(tower · hard · final 의 SQL 묶음). 078 · 094 · 109 의 gen 블록은 기록으로 남는다.
+- PGlite (0.5.17, 001~149): `pg-action-check.ts` **596단계 같음 · 확인 132개 모두 통과** (예전 RPC 는 없다 · 남은 열두길 함수 목록 · SQL 대원 검사 · 고양이 조건 0/1 → 1/1 · 구매 · 고양이로 시작 · 레벨 / 탑 랭킹 줄 포함, 예전 RPC 와 섞어 쓰는 검사는 뺐다).

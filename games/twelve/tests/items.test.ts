@@ -11,7 +11,7 @@ import { playerStats } from '../src/data/growth';
 import { arena, at, group, place, play, run } from './helpers';
 import { createRun, PICK_DIST } from '../src/game/sim';
 
-/** 씨앗·종류·순번 → 값. 서버(_twelve_roll)도 같은 값을 내야 한다 (scripts/pg-check.mjs) */
+/** 씨앗·종류·순번 → 값. 서버(twelve-action)도 같은 규칙 파일을 쓴다 */
 export const ROLL_VECTORS = [3867720813, 1989341573, 3474315949, 1758990476];
 const ctx = (over: Partial<DropCtx> = {}): DropCtx => ({ seed: 1, region: 1, mode: 'normal', pity: noPity(), codex: [], hasKey: false, ...over });
 const report = (map: string, over: Partial<RunReport> = {}): RunReport => {
@@ -90,7 +90,7 @@ describe('드랍 판정', () => {
     const a = JSON.stringify(Array.from({ length: 30 }, (_, i) => rollRun(ctx({ seed: i + 1 }), 60, 2, true)));
     const b = JSON.stringify(Array.from({ length: 30 }, (_, i) => rollRun(ctx({ seed: i + 1000 }), 60, 2, true)));
     expect(a).not.toBe(b);
-    // SQL 의 _twelve_roll 과 맞춰 보는 값 (scripts/pg-check.mjs 가 서버에서 같은 값을 확인한다)
+    // 정해 둔 값 (씨앗이 같으면 드랍이 같다 — 이미 시작한 판의 씨앗도 그대로 이어진다)
     expect([roll(1, 1, 1), roll(123456789, 12, 1), roll(2147483647, 7, 250), roll(0, 3, 2)]).toEqual(ROLL_VECTORS);
     for (const [s, t, n] of [[1, 1, 1], [5, 2, 9], [2147483647, 12, 300]]) {
       const v = roll(s, t, n);

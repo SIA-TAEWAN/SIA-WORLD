@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAP_W } from '../src/data/balance';
 import { BOSSES } from '../src/data/bosses';
@@ -420,47 +419,5 @@ describe('끝없는 탑 — 서버 연결', () => {
     await c.loadProfile();
     await expect(c.towerFloor('r1', 10, 60, none)).rejects.toThrow('bad floor');
     expect(first.calls.length).toBe(2);
-  });
-});
-
-describe('끝없는 탑 — SQL (078_twelve.sql)', () => {
-  const sql = readFileSync(new URL('../../../supabase/migrations/078_twelve.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const fn = (name: string) => {
-    const i = sql.indexOf(`function public.${name}(`);
-    return i < 0 ? '' : sql.slice(i, sql.indexOf('$$;', i));
-  };
-
-  it('판정 종류 번호가 tower.ts 의 TOWER_TAG 와 같다 (순번은 층)', () => {
-    const body = fn('twelve_tower_floor');
-    expect(TOWER_TAG).toEqual({ stone: 20, gear: 21, gearPick: 22, acc: 23, accPick: 24, rare: 25, rareRegion: 26, rarePick: 27 });
-    for (const [tag, what] of [[20, "public._twelve_const('tower_stone_rate')"], [21, "public._twelve_const('tower_gear')"], [23, "public._twelve_const(case when kind = 'boss' then 'tower_acc_boss' else 'tower_acc_elite' end)"], [25, 'rate']] as const) {
-      expect(body).toContain(`public._twelve_roll(seed, ${tag}, p_floor) % 10000 < ${what}`);
-    }
-    for (const tag of [22, 24, 26, 27]) expect(body).toContain(`public._twelve_roll(seed, ${tag}, p_floor) %`);
-  });
-
-  it('층 최소 시간 · 서버가 잰 시간 검사 · 엽전 식 · 10층마다 시아코인', () => {
-    const body = fn('twelve_tower_floor');
-    expect(body).toContain("if p_floor is null or p_floor <> rn.floor + 1 then raise exception 'bad floor'; end if;");
-    expect(body).toContain("if ft < public._twelve_const(case when kind = 'boss' then 'tower_boss_min_time' else 'tower_min_time' end) then raise exception 'too early'; end if;");
-    expect(body).toContain("if elapsed < ft - public._twelve_const('time_slack') then raise exception 'too early'; end if;");
-    expect(body).toContain('n_coins := floor(n_coins * (100 + rn.coin_pct) / 100.0);');
-    expect(body).toContain("got_coin := public._grant_sia_coin(me, 'twelve', p_run::text || ':' || p_floor::text);");
-    expect(body).toContain('tier := public._twelve_shop_tier(me);');
-    expect(fn('_twelve_tower_kind')).toContain("p_floor % public._twelve_const('tower_cp')::int = 0 then 'boss'");
-  });
-
-  it('탑 시작은 대원을 검사하고, 체크포인트가 있어야 위에서 시작한다', () => {
-    const body = fn('twelve_tower_start');
-    expect(body).toContain('perform public._twelve_check_hero(me, p_hero);');
-    expect(body).toContain("if p_floor is null or p_floor < 1 or (p_floor - 1) % cp <> 0 then raise exception 'bad floor'; end if;");
-    expect(body).toContain("raise exception 'floor locked'");
-    expect(body).toContain('insert into public.twelve_tower (user_id, level, hero) values (me, pr.level, p_hero) on conflict (user_id) do nothing;');
-  });
-
-  it('랭킹 뷰: 최고 층 → 걸린 시간 → 먼저 달성한 순', () => {
-    expect(sql).toContain('(row_number() over (order by r.best_floor desc, r.best_time asc, r.achieved_at asc, r.user_id))::int as place');
-    expect(sql).toContain('(row_number() over (order by r.level desc, r.exp desc, r.level_at asc, r.user_id))::int as place');
-    expect(sql).toContain('grant select on public.twelve_tower_ranking to anon, authenticated;');
   });
 });
