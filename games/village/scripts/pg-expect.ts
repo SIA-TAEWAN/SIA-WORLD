@@ -1,14 +1,15 @@
 /**
- * PGlite 대조용 기대값 (138): 씨앗이 정해진 무작위 동작 수백 단계를 규칙(action.ts 의 runAction — Edge Function village-action 과 같은 함수)만으로 돌려
+ * PGlite 대조용 기대값 (138 · 148): 씨앗이 정해진 무작위 동작 수백 단계를 규칙(action.ts 의 runAction — Edge Function village-action 과 같은 함수)만으로 돌려
  * 단계마다 결과를 JSON 으로 낸다. scripts/pg-action-check.ts 가 같은 단계를 실제 Postgres(PGlite)에서
- * 새 길(village_load → runAction → village_commit)과 예전 RPC(village_build …)로 돌려 이 값과 비교한다.
+ * village_load → runAction → village_commit (칭찬은 village_praise_commit) 으로 돌려 이 값과 비교한다.
  *
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/village-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  *
  * 사람: a 일반 사용자(주된 단계) · m 관리자 · b 칭찬을 받는 이웃 (규칙 상태는 a · m 만 센다).
  * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
- *   buycat(buy_character) · praise(a → b, SQL 칭찬) · praised(b → a)
+ *   buycat(buy_character) · praised(b → a: b 의 칭찬 동작, a 는 받은 칭찬 수 + 1 → 번영도)
+ * 칭찬(a → b)은 규칙 동작 praise 다. 사용자 id 는 ME · B (확인 쪽이 실제 id 로 바꾼다)
  */
 import { RES_IDS, kstDay, type Resources } from '../src/data/balance';
 import { BUILDING, BUILDING_IDS, recipeOf, type BuildingType } from '../src/data/buildings';
@@ -16,14 +17,14 @@ import { noStats, type GameStats } from '../src/data/monuments';
 import { CAT_LAND_STAGE, CAT_PRICE, RESIDENT } from '../src/data/residents';
 import { makeShowcase } from '../src/data/showcase';
 import {
-  RuleError, batchMax, canHaveMore, cleanState, landRect, newVillage, placeError, praiseGive, praiseTake, refresh, standing, stored,
+  RuleError, batchMax, canHaveMore, cleanState, landRect, newVillage, placeError, praiseTake, refresh, standing, stored,
   type VillageState,
 } from '../src/game/rules';
 import { isEntry, runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-export const HALL = { a: '00000000-0000-4000-8000-0000000000a1', m: '00000000-0000-4000-8000-0000000000a2' } as const;
-/** 없는 건물 (모양은 uuid — 예전 RPC 도 'no building' 으로 거절하게) */
-export const NO_ID = '00000000-0000-4000-8000-00000000dead';
+import { B, HALL, ME, NEIGHBORS, NO_ID } from './pg-ids';
+
+export { HALL, NO_ID };
 
 type Who = 'a' | 'm';
 export interface Step {
@@ -35,7 +36,7 @@ export interface Step {
   ids?: string[];
   out?: Record<string, unknown>;
   spend?: { n: number; ref: string } | null;
-  /** 예전 RPC 로는 같은 거절을 낼 수 없는 단계 (인자 모양 — 예전에는 형 변환 오류) */
+  /** 인자 모양이 틀린 단계 (예전 RPC 에서는 형 변환 오류였던 것 — 지금은 표시만) */
   newOnly?: boolean;
 }
 
@@ -70,6 +71,7 @@ function act(who: Who, op: string, args: unknown[], newOnly = false) {
     },
     // 다른 게임의 기록은 a 에게만 (m 은 기록 없음)
     stats: op === 'state' || op === 'monuments' ? (who === 'a' ? stats : noStats()) : undefined,
+    me: ME[who],
   };
   try {
     const r = runAction(view(st[who], t), op, args, t, ctx);
@@ -209,17 +211,8 @@ for (let i = 0; i < 520; i++) {
     continue;
   }
   if (i % 97 === 50) {
-    // a → b 칭찬 (SQL village_praise: a 의 상태를 마무리하고 엽전 + · 오늘 칭찬한 마을)
-    try {
-      const v = view(st.a, t);
-      praiseGive(v, 'a', 'B', t);
-      refresh(v, t);
-      st.a = v;
-      steps.push({ who: 'a', op: 'praise', t, args: [], out: copy({ state: v }) });
-    } catch (e) {
-      if (!(e instanceof RuleError)) throw e;
-      steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
-    }
+    // a → b 칭찬 (규칙: 내 마을을 마무리하고 엽전 + · 오늘 칭찬한 마을. b 의 기록은 SQL village_praise_commit)
+    act('a', 'praise', [B]);
     continue;
   }
   if (i % 131 === 70) {
@@ -231,28 +224,30 @@ for (let i = 0; i < 520; i++) {
   }
   randomAction('a');
 }
-// 같은 날 같은 마을 두 번 칭찬 · 날이 바뀐 다음 날
+// 칭찬: 같은 날 같은 마을 두 번 · 내 마을 · 모양이 틀린 id · 없는 마을 (SQL 만 아는 거절)
 t += 1000;
+act('a', 'praise', [B]);
+t += 1000;
+act('a', 'praise', [B]);
+act('a', 'praise', [ME.a]);
+act('a', 'praise', ['B'], true);
 {
-  const v = view(st.a, t);
+  // 없는 마을: 규칙은 받아들이고(엽전 +) 저장할 때 SQL 이 'no village' → 아무것도 바뀌지 않는다
+  let error = 'no village';
   try {
-    praiseGive(v, 'a', 'B', t);
-    refresh(v, t);
-    st.a = v;
-    steps.push({ who: 'a', op: 'praise', t, args: [], out: copy({ state: v }) });
+    runAction(view(st.a, t), 'praise', [NO_ID], t, { newId: () => 'x', me: ME.a });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
-    steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
+    error = e.message;
   }
+  steps.push({ who: 'a', op: 'praise', t, args: [NO_ID], ids: [], out: { error } });
+}
+// 다음 날: 다시 칭찬할 수 있고, 하루 다섯 번까지 (여섯 번째는 praise limit)
+t += 24 * H;
+act('a', 'praise', [B]);
+for (const n of NEIGHBORS) {
   t += 1000;
-  try {
-    const w = view(st.a, t);
-    praiseGive(w, 'a', 'B', t);
-    throw new Error('두 번째 칭찬이 거절되지 않음');
-  } catch (e) {
-    if (!(e instanceof RuleError)) throw e;
-    steps.push({ who: 'a', op: 'praise', t, args: [], out: { error: e.message } });
-  }
+  act('a', 'praise', [n]);
 }
 
 // ---------- m: 관리자 ----------

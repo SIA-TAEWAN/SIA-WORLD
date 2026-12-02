@@ -1,7 +1,7 @@
 /**
  * 시아마을의 수치 (PRD 1장: 수치는 모두 데이터 파일로).
- * 서버(supabase/migrations/047_village.sql)에 같은 표가 있고, tests/sql.test.ts 가 두 곳이 같은지 본다.
- * 표를 고치면 새 마이그레이션으로 SQL 쪽도 함께 고친다.
+ * 규칙의 수치는 여기 한 벌뿐이다 (148 에서 SQL 의 _village_const · _village_table · _village_prices 를 지웠다 — 고쳐도 마이그레이션은 필요 없다).
+ * SQL 에 남은 수는 둘: 새 마을의 자원(village_profiles.resources 의 기본값 = START_RES)과 하루 칭찬 수(_village_praise_per_day = CONST.praise_per_day) — tests/sql.test.ts 가 본다.
  */
 
 /** 기준 화면 (세로 9:16) */
@@ -25,7 +25,7 @@ export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, coi
 /** 새 마을의 마을 회관 자리 (땅 한가운데 2×2) */
 export const HALL_AT = { x: 9, y: 9 };
 
-/** 판마다 쓰는 기준 값 (SQL 의 _village_const) */
+/** 판마다 쓰는 기준 값 (praise_per_day 만 SQL _village_praise_per_day 에도 있다) */
 export const CONST = {
   /** 마을 레벨 상한 */
   max_level: 30,
@@ -110,7 +110,7 @@ export const lookOf = (level: number): 1 | 2 | 3 => (level >= 8 ? 3 : level >= 4
 /** 장터의 하루 판매 한도 (엽전, 장터 레벨 1 … 10) */
 export const MARKET_LIMIT = [300, 450, 650, 900, 1200, 1600, 2000, 2300, 2600, 2900];
 
-/** 장터에서 파는 자원: 100개의 기준 값(엽전)과 시세를 가르는 번호. SQL 의 _village_prices */
+/** 장터에서 파는 자원: 100개의 기준 값(엽전)과 시세를 가르는 번호 */
 export const PRICES: { res: ResId; base: number; idx: number }[] = [
   { res: 'rice', base: 40, idx: 1 },
   { res: 'wood', base: 50, idx: 2 },
@@ -128,5 +128,5 @@ export const pricePct = (day: number, idx: number) => CONST.price_min_pct + ((((
 export const LAND_PRICE = [10, 20, 30, 50, 70, 100];
 export const LAND_NEED = [3, 6, 9, 13, 17, 22];
 
-/** 마을 이름에 쓸 수 있는 글자: 한글 · 영문 · 숫자 · 띄어쓰기 (앞뒤 띄어쓰기 · 연속 띄어쓰기 없음). SQL 의 village_rename 과 같은 식 */
+/** 마을 이름에 쓸 수 있는 글자: 한글 · 영문 · 숫자 · 띄어쓰기 (앞뒤 띄어쓰기 · 연속 띄어쓰기 없음). (예전 SQL village_rename 과 같은 식) */
 export const NAME_RE = /^[가-힣a-zA-Z0-9]+( [가-힣a-zA-Z0-9]+)*$/;

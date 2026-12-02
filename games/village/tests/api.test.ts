@@ -134,6 +134,8 @@ describe('서버 (SupabaseApi)', () => {
     await api.claimGoal();
     await api.assign('ox', null);
     await api.visit('u2');
+    const pr = await api.praise('u2');
+    expect(pr.visit.userId).toBe('');
     expect(calls).toEqual([
       ['act:state', [false]],
       ['act:build', ['paddy', 6, 7]],
@@ -142,8 +144,9 @@ describe('서버 (SupabaseApi)', () => {
       ['act:upgrade', ['a']],
       ['act:claim_goal', []],
       ['act:assign', ['ox', null]],
-      // 구경 · 칭찬은 SQL 그대로
+      // 구경은 SQL 그대로, 칭찬은 village-action (148)
       ['village_visit', { p_user: 'u2' }],
+      ['act:praise', ['u2']],
     ]);
   });
 
@@ -159,9 +162,13 @@ describe('서버 (SupabaseApi)', () => {
     await expect(createSupabaseApi(slow, 30, undefined, '', 30).load()).rejects.toThrow('network');
     const thrown = fake(() => Promise.reject(new Error('boom')));
     await expect(createSupabaseApi(thrown).load()).rejects.toThrow('network');
-    // RPC(칭찬 · 구경)의 거절은 예전처럼 P0001
-    const rpcReject = fake(() => ({ data: null, error: { code: 'P0001', message: 'already praised' } }));
-    await expect(createSupabaseApi(rpcReject).praise('u2')).rejects.toThrow(new ApiError('already praised'));
+    // RPC(구경)의 거절은 예전처럼 P0001
+    const rpcReject = fake(() => ({ data: null, error: { code: 'P0001', message: 'no village' } }));
+    await expect(createSupabaseApi(rpcReject).visit('u2')).rejects.toThrow(new ApiError('no village'));
+    // 칭찬(148: village-action)의 거절은 400 { error } — 글자는 예전 village_praise 와 같다
+    for (const why of ['self', 'no village', 'already praised', 'praise limit']) {
+      await expect(createSupabaseApi(fake(() => rejected(400, why))).praise('u2')).rejects.toThrow(new ApiError(why));
+    }
   });
 
   it('게임에 들어올 때만 entry = true (관리자 10,000 은 그때만, 059)', async () => {
