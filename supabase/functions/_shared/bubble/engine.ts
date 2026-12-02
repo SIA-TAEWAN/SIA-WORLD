@@ -705,7 +705,8 @@ function spawnItems(s: GameState, g: Uint8Array) {
   if (s.phaseT === TIMES.bonusFoodAt) spawnItem(s, g, 'food', SCORE.bonusFood);
   for (const p of s.players) {
     if (p.mode !== 'play') continue;
-    const can = (k: string) => !s.roundItems.includes(k);
+    // 한 라운드에 능력 아이템은 하나만 (간식 제외). 조건 · 확률은 그대로 — 이미 하나 나왔으면 다음 라운드로 미룬다
+    const can = (_k: string) => !s.roundItems.some((k) => k !== 'food');
     if (!p.shoes && p.walkT >= ITEM_AT.shoes && can('shoes')) { p.walkT = 0; spawnItem(s, g, 'shoes', 0); }
     if (!p.candyRange && p.fired >= ITEM_AT.candyRange && can('candyRange')) { p.fired = 0; spawnItem(s, g, 'candyRange', 0); }
     if (!p.candySpeed && p.jumps >= ITEM_AT.candySpeed && can('candySpeed')) { p.jumps = 0; spawnItem(s, g, 'candySpeed', 0); }

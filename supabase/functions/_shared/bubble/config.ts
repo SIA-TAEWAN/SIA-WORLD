@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 1;
+export const BUBBLE_RULES = 2; // 2: 능력 아이템 라운드당 하나
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;

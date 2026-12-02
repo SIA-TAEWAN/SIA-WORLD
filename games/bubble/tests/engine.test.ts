@@ -351,6 +351,29 @@ describe('특수 거품 · 아이템', () => {
     step(s, [0]);
     expect(s.items.some((i) => i.kind === 'candyRange')).toBe(true);
   });
+  it('능력 아이템은 한 라운드에 하나만 (조건을 여럿 채워도) — 남은 조건은 다음 라운드에 나온다', () => {
+    const power = (s: GameState) => s.items.filter((i) => i.kind !== 'food').map((i) => i.kind);
+    const s = play(duo());
+    const [a, b] = s.players;
+    a.fired = 35; a.jumps = 35; a.pops = 35;
+    b.fired = 35; b.walkT = 1800;
+    step(s, [0, 0]);
+    expect(power(s)).toEqual(['candyRange']);
+    run(s, 30);
+    expect(power(s)).toEqual(['candyRange']);
+    // 막힌 조건의 수는 그대로 남는다
+    expect(a.jumps).toBeGreaterThanOrEqual(35);
+    expect(a.pops).toBeGreaterThanOrEqual(35);
+    expect(b.fired).toBeGreaterThanOrEqual(35);
+    // 다음 라운드: 또 하나만
+    jumpToRound(s, 2);
+    play(s);
+    step(s, [0, 0]);
+    expect(power(s)).toHaveLength(1);
+    expect(['candySpeed', 'candyRate', 'candyRange', 'shoes']).toContain(power(s)[0]);
+    // 간식은 이 제한과 따로
+    expect(s.roundItems.filter((k) => k !== 'food')).toHaveLength(1);
+  });
 });
 
 describe('대장전 · 엔딩', () => {

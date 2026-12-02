@@ -303,6 +303,13 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 5 : 11; x.lineTo(12 + Math.cos(a) * r, 12 + Math.sin(a) * r); }
     x.closePath(); x.fill();
   });
+  // 터짐 고리 · 빛 (연쇄 · 클리어 연출)
+  canvasTex(scene, 'ring', 64, 64, (x) => { x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(32, 32, 28, 0, Math.PI * 2); x.stroke(); });
+  canvasTex(scene, 'flare', 64, 64, (x) => {
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  });
   canvasTex(scene, 'heart', 24, 22, (x) => {
     x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 2.5;
     x.beginPath(); x.moveTo(12, 20); x.bezierCurveTo(-4, 9, 4, -2, 12, 6); x.bezierCurveTo(20, -2, 28, 9, 12, 20); x.fill(); x.stroke();
