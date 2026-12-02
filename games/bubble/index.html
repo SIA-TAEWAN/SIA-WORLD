@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tower/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="십이지 친구들이 거품으로 요괴를 가두고 터뜨리는 보글보글풍 액션" />
+    <title>시아보글</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫧</text></svg>" />
+  </head>
+  <body>
+    <!-- 1단계: 규칙 엔진 확인용 화면 (2단계에서 Phaser 화면으로 바꾼다). 키보드 ← → / X·↑ 점프 / Z·Space 거품 -->
+    <div id="home">
+      <h1>시아보글</h1>
+      <p>준비 중이에요 · 엔진 확인 화면</p>
+      <button id="startBtn">시작</button>
+    </div>
+    <canvas id="board" width="512" height="416" hidden></canvas>
+    <pre id="hud"></pre>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

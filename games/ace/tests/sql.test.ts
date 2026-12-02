@@ -1,6 +1,6 @@
 // 121_ace.sql 과 클라이언트가 같은 규칙을 쓰는지 (한계값 · 기체 해금 · 고양이 게임 목록) + 테스트 모드 API 흐름
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LIMITS, SHIP_BY_STAGE, createLocalApi, scoreCap, type Store } from '../src/net/api';
 import { SHIPS, SHIP_ORDER } from '../src/data/ships';
@@ -36,7 +36,10 @@ describe('121_ace.sql 과 같은 규칙', () => {
   });
 
   it("고양이를 살 수 있는 게임 목록에 'ace' (SQL · shared/characters.js 둘 다)", () => {
-    const sql = SQL.match(/_character_games\(\)[\s\S]*?array\[([^\]]+)\]/)![1];
+    // 121 뒤에 게임이 더해지면(153 시아보글 …) 마지막 정의가 이긴다
+    const lastGames = readdirSync(ROOT + 'supabase/migrations').filter(f => f.endsWith('.sql')).sort()
+      .map(f => readFileSync(ROOT + 'supabase/migrations/' + f, 'utf8')).filter(t => t.includes('function public._character_games()')).pop()!;
+    const sql = lastGames.match(/_character_games\(\)[\s\S]*?array\[([^\]]+)\]/)![1];
     const js = CHARS.match(/CHARACTER_GAMES = \[([^\]]+)\]/)![1];
     const list = (s: string) => s.split(',').map(v => v.trim().replace(/'/g, ''));
     expect(list(sql)).toContain('ace');
