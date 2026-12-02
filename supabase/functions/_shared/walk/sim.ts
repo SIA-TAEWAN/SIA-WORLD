@@ -41,7 +41,7 @@ export interface WalkState {
   buf: number;
   /** 발판 끝 점프 남은 틱 */
   coyote: number;
-  /** 점프 버튼을 누른 채 오르는 중 (떼면 낮은 점프) */
+  /** 약한 중력으로 오르는 중: 1 = 점프 버튼을 누른 채 (떼면 낮은 점프), 2 = 북 (꼭대기까지) */
   holding: number;
   /** 밟고 있는 것: -1 땅, 0 이상 발판 번호, -2 공중 */
   support: number;
@@ -297,10 +297,11 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
     }
     if (s.mode === MODE.air) {
       if (s.holding) {
-        if (!J) { s.holding = 0; if (s.vy < -PHYS.jumpCut) s.vy = -PHYS.jumpCut; }
+        if (s.holding === 1 && !J) { s.holding = 0; if (s.vy < -PHYS.jumpCut) s.vy = -PHYS.jumpCut; }
         else if (s.vy >= 0) s.holding = 0;
       }
-      s.vy = Math.min(s.vy + PHYS.gravity, PHYS.maxFall);
+      // 누르고 오르는 동안만 약한 중력, 떼거나 내려올 때는 강한 중력 (꼭대기에서 떠 있지 않게)
+      s.vy = Math.min(s.vy + (s.holding && s.vy < 0 ? PHYS.gravity : PHYS.fallGravity), PHYS.maxFall);
     }
     const prevFeet = s.y;
     s.x += s.vx;
@@ -375,6 +376,7 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
         if (footOver(s.x, d.x, d.x + d.w) && s.y >= (GROUND_Y - SIZES.drumH) * SUB && s.y <= G + SUB) {
           s.y = (GROUND_Y - SIZES.drumH) * SUB;
           takeoff(PHYS.drumVy, false);
+          s.holding = 2;
           let points = 0;
           if (!has(s.usedD, i)) { mark(s.usedD, i); points = SCORE.special; s.score += points; }
           emit({ type: 'trampoline', index: i, points });
