@@ -12,7 +12,7 @@ const YOKAI = import.meta.glob(
 ) as Record<string, string>;
 const PROPS = import.meta.glob(
   ['../../running/public/art/flag.png', '../../running/public/art/log.png', '../../defense/public/art/fx-bell.png', '../../ace/public/art/item-clock.png',
-    '../../running/public/art/hurdle.png', '../../running/public/art/bar.png', '../../bubble/public/art/food-pouch.png', '../../bubble/public/art/food-treasure.png'],
+    '../../bubble/public/art/food-pouch.png', '../../bubble/public/art/food-treasure.png'],
   { query: '?url', import: 'default', eager: true },
 ) as Record<string, string>;
 
@@ -31,15 +31,24 @@ export type YokaiArt = 'wisp' | 'imp' | 'spirit' | 'fox' | 'bamboo' | 'water' | 
 export const yokaiUrl = (k: YokaiArt): string | null => pick(YOKAI, `/e-${k}.png`);
 
 /**
- * 소품: 결승 깃발 · 굴러오는 통나무(마구리) · 방울 · 모래시계(시계) · 낮은 / 높은 나무 울타리(레이스 허들 · 막대) · 주머니 · 금주머니(보글 복주머니 · 보물상자)
- * 그림 크기: hurdle 200×161 · bar 241×320 · pouch / treasure 96×96 (그리는 쪽이 비율을 맞춘다)
+ * 소품: 결승 깃발 · 굴러오는 통나무(마구리) · 방울 · 모래시계(시계) · 주머니 · 금주머니(보글 복주머니 · 보물상자)
+ * 그림 크기: pouch / treasure 96×96 (그리는 쪽이 비율을 맞춘다)
  */
-export type PropArt = 'goalFlag' | 'log' | 'bell' | 'clock' | 'hurdle' | 'bar' | 'pouch' | 'treasure';
+export type PropArt = 'goalFlag' | 'log' | 'bell' | 'clock' | 'pouch' | 'treasure';
 const PROP_FILE: Record<PropArt, string> = {
   goalFlag: '/running/public/art/flag.png', log: '/running/public/art/log.png', bell: '/defense/public/art/fx-bell.png', clock: '/ace/public/art/item-clock.png',
-  hurdle: '/running/public/art/hurdle.png', bar: '/running/public/art/bar.png', pouch: '/bubble/public/art/food-pouch.png', treasure: '/bubble/public/art/food-treasure.png',
+  pouch: '/bubble/public/art/food-pouch.png', treasure: '/bubble/public/art/food-treasure.png',
 };
 export const propUrl = (k: PropArt): string | null => pick(PROPS, PROP_FILE[k]);
+
+/**
+ * 시아산책 소품 (이 게임의 public/art/, SpriteCook — games/walk/spritecook-assets.json): 튕기는 북 · 밟힌 북 · 덩굴 걸이 가지 ·
+ * 돌 발판 · 돌 기둥 · 뗏목 · 낮은 / 높은 나무 울타리 · 공. 실행 중 전체 주소 (base './' 에서도 맞게)
+ */
+export type WalkArt = 'drum' | 'drum-hit' | 'vine-anchor' | 'plat-stone' | 'plat-pillar' | 'plat-raft' | 'fence-low' | 'fence-high' | 'ball';
+export const walkArt = (k: WalkArt): string => new URL(`art/${k}.png`, document.baseURI).href;
+/** 덩굴 걸이 그림에서 덩굴이 매달리는 곳 (그림 크기에 대한 비율) */
+export const VINE_KNOT = { x: 0.455, y: 0.8 };
 
 // ---------- 불러오기 ----------
 

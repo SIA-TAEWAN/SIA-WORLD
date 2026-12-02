@@ -7,7 +7,7 @@ import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { DECO_CELL, decoUrl, img, propUrl, regionUrl, yokaiUrl } from '../assets.ts';
+import { DECO_CELL, VINE_KNOT, decoUrl, img, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 
@@ -618,41 +618,55 @@ export class Scene {
   private drawVine(ctx: CanvasRenderingContext2D, i: number, t: number): void {
     const v = this.run.world.vines[i];
     const tip = vineTip(v, t);
-    // 큰 가지: 화면 위 밖의 나무에서 내려온다 (가지 · 잎 뭉치가 공중에 떠 보이지 않게)
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(v.x - 90, v.y);
-    ctx.quadraticCurveTo(v.x - 150, v.y - 30, v.x - 170, v.y - 420);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 15;
-    ctx.stroke();
-    ctx.strokeStyle = '#9A6A3A';
-    ctx.lineWidth = 9;
-    ctx.stroke();
-    ctx.fillStyle = '#5FA772';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    for (const [dx, dy, r] of [[-150, -110, 16]]) {
+    // 가지 그림 (SpriteCook): 매듭(VINE_KNOT)을 덩굴 뿌리(v.x, v.y)에. 그림이 없으면 코드 그림
+    const anchor = img(walkArt('vine-anchor'));
+    if (anchor) {
+      const AW = 300, AH = AW * (anchor.naturalHeight / anchor.naturalWidth);
+      const ax = v.x - VINE_KNOT.x * AW, ay = v.y - VINE_KNOT.y * AH;
+      // 그림 윗변(왼쪽 0~60/440)에서 잘린 가지를 화면 위 밖까지 같은 색 · 굵기로 잇는다
+      const k = AW / anchor.naturalWidth;
+      ctx.fillStyle = INK;
+      ctx.fillRect(ax, ay - 600, 61 * k, 602);
+      ctx.fillStyle = '#9C6236';
+      ctx.fillRect(ax + 4 * k, ay - 600, 52 * k, 602);
+      ctx.drawImage(anchor, ax, ay, AW, AH);
+    } else {
+      // 큰 가지: 화면 위 밖의 나무에서 내려온다 (가지 · 잎 뭉치가 공중에 떠 보이지 않게)
+      ctx.save();
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(v.x + dx, v.y + dy, r, 0, Math.PI * 2);
+      ctx.moveTo(v.x - 90, v.y);
+      ctx.quadraticCurveTo(v.x - 150, v.y - 30, v.x - 170, v.y - 420);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 15;
+      ctx.stroke();
+      ctx.strokeStyle = '#9A6A3A';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.fillStyle = '#5FA772';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      for (const [dx, dy, r] of [[-150, -110, 16]]) {
+        ctx.beginPath();
+        ctx.arc(v.x + dx, v.y + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      // 가지
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.fillStyle = '#9A6A3A';
+      roundRect(ctx, v.x - 110, v.y - 10, 220, 18, 9);
       ctx.fill();
       ctx.stroke();
-    }
-    ctx.restore();
-    // 가지
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.fillStyle = '#9A6A3A';
-    roundRect(ctx, v.x - 110, v.y - 10, 220, 18, 9);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#5FA772';
-    for (const [dx, dy, r] of [[-96, -14, 22], [-60, -24, 26], [-20, -18, 22], [24, -26, 28], [66, -16, 24], [100, -10, 18]]) {
-      ctx.beginPath();
-      ctx.arc(v.x + dx, v.y + dy, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = '#5FA772';
+      for (const [dx, dy, r] of [[-96, -14, 22], [-60, -24, 26], [-20, -18, 22], [24, -26, 28], [66, -16, 24], [100, -10, 18]]) {
+        ctx.beginPath();
+        ctx.arc(v.x + dx, v.y + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     // 줄
     const mx = (v.x + tip.x) / 2 + (tip.x - v.x) * 0.08;
@@ -714,13 +728,14 @@ export class Scene {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
-    // 나무 울타리 지역: 낮은 울타리 = 레이스 허들, 높은 울타리 = 레이스 막대 (그림이 판정보다 조금 넓다 — 넉넉한 쪽). 그림이 없으면 아래 코드 그림
-    if (look.fence === 'wood' && h <= SIZES.fenceHigh) {
+    // 나무 울타리 지역 (SpriteCook): 낮은 울타리 = 통나무 울타리, 높은 울타리 · 북으로 넘는 담 = 싸리 울타리.
+    // 그림을 가로로 조금 눌러 판정(두께 12)과 너무 차이 나지 않게 한다 (그래도 판정보다 넓다 — 넉넉한 쪽). 그림이 없으면 아래 코드 그림
+    if (look.fence === 'wood') {
       const low = h <= SIZES.fenceLow;
-      const im = img(propUrl(low ? 'hurdle' : 'bar'));
+      const im = img(walkArt(low ? 'fence-low' : 'fence-high'));
       if (im) {
         const H = h + (low ? 8 : 6);
-        const W = H * (im.naturalWidth / im.naturalHeight);
+        const W = low ? H * 1.25 : Math.min(H * (im.naturalWidth / im.naturalHeight), H * 0.5, w + 40);
         ctx.drawImage(im, x + w / 2 - W / 2, G + 2 - H, W, H);
         return;
       }
@@ -784,6 +799,14 @@ export class Scene {
     const sq = 1 - 0.35 * Math.sin(e * Math.PI) * (1 - e);
     const h = SIZES.drumH * sq;
     const x = d.x, w = d.w;
+    // 북 그림 (SpriteCook): 가죽 윗면 = 판정 윗면 (G - drumH - 4), 다리는 땅에 살짝 묻힌다. 밟힌 뒤 0.25초는 밟힌 그림
+    const art = img(walkArt(e < 1 ? 'drum-hit' : 'drum'));
+    if (art) {
+      const W = w + 8;
+      const H = W * (art.naturalHeight / art.naturalWidth);
+      ctx.drawImage(art, x + w / 2 - W / 2, G - h - 6, W, H * (h / SIZES.drumH));
+      return;
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     // 다리
@@ -818,6 +841,27 @@ export class Scene {
     const p = this.run.world.plats[i];
     const at = platAt(p, t);
     const look = this.look;
+    // 그림 (SpriteCook): 오르내리는 돌판 + 돌 기둥, 물 위 뗏목 (구름 목장은 코드 구름판). 양 끝을 늘리지 않는 3조각 그리기
+    const slab = p.dy ? img(walkArt('plat-stone')) : look.ground === 'cloud' ? null : img(walkArt('plat-raft'));
+    if (slab) {
+      if (p.dy) {
+        const pil = img(walkArt('plat-pillar'));
+        if (pil) {
+          const PW = 22, cellH = PW * (pil.naturalHeight / 3 / pil.naturalWidth);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(at.x + p.w / 2 - PW / 2 - 2, at.y + SIZES.platH - 4, PW + 4, G + 120 - at.y);
+          ctx.clip();
+          for (let y = at.y + SIZES.platH - 4; y < G + 120; y += cellH - 1) {
+            ctx.drawImage(pil, 0, 0, pil.naturalWidth, pil.naturalHeight / 3, at.x + p.w / 2 - PW / 2, y, PW, cellH);
+          }
+          ctx.restore();
+        }
+      }
+      const H = p.dy ? SIZES.platH + 4 : SIZES.platH + 8;
+      threeSlice(ctx, slab, at.x - 3, at.y - 3, p.w + 6, H);
+      return;
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     if (p.dy) {
@@ -923,10 +967,20 @@ export class Scene {
           ctx.stroke();
         }
       } else {
-        // 통통 공 (빨강 · 흰 줄)
+        // 통통 공 (SpriteCook 그림, 없으면 빨강 · 흰 줄 코드 공)
         const sq = o.y >= GROUND_Y - 1 ? 0.85 : 1;
         ctx.scale(1 / sq, sq);
         ctx.rotate(-((e.x - o.x) / e.r));
+        const bim = img(walkArt('ball'));
+        if (bim) {
+          ctx.drawImage(bim, -e.r - 2, -e.r - 2, (e.r + 2) * 2, (e.r + 2) * 2);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(42,26,16,0.2)';
+          ctx.beginPath();
+          ctx.ellipse(o.x, G + 2, e.r * 0.8, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
         ctx.fillStyle = '#FF4D6D';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 3;
@@ -1195,4 +1249,14 @@ function coverPart(x: CanvasRenderingContext2D, im: HTMLImageElement, c: NonNull
   p.fillStyle = gy;
   p.fillRect(0, 0, half * 2, h);
   x.drawImage(cv, c.x * f, c.y0 * f, half * 2 * f, h * f);
+}
+
+/** 가로로 긴 판 그림을 양 끝(그림 폭의 20%)은 비율 그대로, 가운데만 늘려 그린다 */
+function threeSlice(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number): void {
+  const iw = im.naturalWidth, ih = im.naturalHeight;
+  const cap = Math.round(iw * 0.2);
+  const capW = Math.min(w / 2, cap * (h / ih));
+  ctx.drawImage(im, 0, 0, cap, ih, x, y, capW, h);
+  ctx.drawImage(im, iw - cap, 0, cap, ih, x + w - capW, y, capW, h);
+  if (w - capW * 2 > 0.5) ctx.drawImage(im, cap, 0, iw - cap * 2, ih, x + capW, y, w - capW * 2, h);
 }

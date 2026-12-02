@@ -148,6 +148,7 @@ describe('1:1 다시 들어오기 (메모리 전송)', () => {
       const l0 = new LogWriter();
       const l1 = new LogWriter();
       const hostStep = () => {
+        if (hb.result) return; // 끝난 뒤 틱은 기록하지 않는다 (자동끼리 빨리 끝날 수 있다)
         const x = mine.bits(hb, 0);
         const y = oppAi.next(hb);
         stepBattle(hb, x, y);
