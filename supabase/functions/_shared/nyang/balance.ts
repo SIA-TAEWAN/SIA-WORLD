@@ -45,7 +45,7 @@ export const CONST = {
   /** 이 단계부터 싫어하지 않는 곳은 모두 좋아하는 곳 (쓰다듬기를 좋아하는 곳이 늘어남) */
   like_all_level: 6,
   /** 하루 첫 돌보기 보너스 엽전 */
-  day_bonus: 20,
+  day_bonus: 40,
   /** 똥을 퍼낼 때 모래 속 선물(엽전)이 나올 확률 (%) · 엽전 = gift_min + (0 … gift_span-1) */
   gift_pct: 20,
   gift_min: 3,
@@ -499,10 +499,10 @@ export interface Plant {
   use: string;
 }
 export const PLANTS: Plant[] = [
-  { id: 'daisy', grow_sec: 3600, water_sec: 3600, level: 1, seed: 4, sell: 8, use: '팔면 엽전' },
-  { id: 'catgrass', grow_sec: 7200, water_sec: 7200, level: 1, seed: 5, sell: 7, use: '고양이에게 주면 기분이 크게 올라요' },
-  { id: 'sunflower', grow_sec: 14400, water_sec: 7200, level: 2, seed: 10, sell: 24, use: '팔기 · 꽃병 장식(꾸미기)' },
-  { id: 'catnip', grow_sec: 21600, water_sec: 10800, level: 3, seed: 15, sell: 32, use: '고양이에게 주면 10분 동안 신나서 우다다' },
+  { id: 'daisy', grow_sec: 3600, water_sec: 3600, level: 1, seed: 4, sell: 12, use: '팔면 엽전' },
+  { id: 'catgrass', grow_sec: 7200, water_sec: 7200, level: 1, seed: 5, sell: 10, use: '고양이에게 주면 기분이 크게 올라요' },
+  { id: 'sunflower', grow_sec: 14400, water_sec: 7200, level: 2, seed: 10, sell: 32, use: '팔기 · 꽃병 장식(꾸미기)' },
+  { id: 'catnip', grow_sec: 21600, water_sec: 10800, level: 3, seed: 15, sell: 40, use: '고양이에게 주면 10분 동안 신나서 우다다' },
   { id: 'rose', grow_sec: 28800, water_sec: 14400, level: 5, seed: 25, sell: 50, use: '비싸게 팔기 · 꽃병 장식(꾸미기)' },
   { id: 'moonflower', grow_sec: 43200, water_sec: 21600, level: 7, seed: 50, sell: 0, use: '3송이를 모으면 보름달 등과 바꿔요' },
 ];
@@ -546,8 +546,8 @@ export const SHOP: ShopItem[] = [
   { id: 'toy:box', tab: 'toy', price: 30, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:vase', tab: 'furniture', price: 40, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:scratcher', tab: 'furniture', price: 150, sia: 0, give: 1, once: 1, level: 1 },
-  { id: 'furniture:hideaway', tab: 'furniture', price: 200, sia: 0, give: 1, once: 1, level: 1 },
-  { id: 'furniture:cat_tower', tab: 'furniture', price: 400, sia: 0, give: 1, once: 1, level: 1 },
+  { id: 'furniture:hideaway', tab: 'furniture', price: 150, sia: 0, give: 1, once: 1, level: 1 },
+  { id: 'furniture:cat_tower', tab: 'furniture', price: 300, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:zodiac_shelf', tab: 'furniture', price: 0, sia: 60, give: 1, once: 1, level: 1 },
   // 다락방 가구: 다락방이 열린 뒤에만 (ATTIC_FURNITURE — 서버도 확인한다)
   ...([['hammock', 300], ['cat_wheel', 500], ['sofa', 350], ['trunk', 200], ['fish_bowl', 250], ['rocking_chair', 250], ['cat_steps', 300], ['star_lights', 150],
