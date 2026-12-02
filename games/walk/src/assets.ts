@@ -11,9 +11,15 @@ const YOKAI = import.meta.glob(
   { query: '?url', import: 'default', eager: true },
 ) as Record<string, string>;
 const PROPS = import.meta.glob(
-  ['../../running/public/art/flag.png', '../../running/public/art/log.png', '../../defense/public/art/fx-bell.png', '../../ace/public/art/item-clock.png'],
+  ['../../running/public/art/flag.png', '../../running/public/art/log.png', '../../defense/public/art/fx-bell.png', '../../ace/public/art/item-clock.png',
+    '../../running/public/art/hurdle.png', '../../running/public/art/bar.png', '../../bubble/public/art/food-pouch.png', '../../bubble/public/art/food-treasure.png'],
   { query: '?url', import: 'default', eager: true },
 ) as Record<string, string>;
+
+/** 땅 장식 (시아열두길 장식 시트 deco-r01~r12: 4×4 · 칸 128px, 앞 8칸 = 작은 바닥 장식) */
+const DECO = import.meta.glob('../../twelve/public/art/deco-r*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+export const decoUrl = (sheet: number): string | null => pick(DECO, `/deco-r${String(sheet).padStart(2, '0')}.png`);
+export const DECO_CELL = 128;
 
 const pick = (m: Record<string, string>, tail: string): string | null => {
   for (const [k, v] of Object.entries(m)) if (k.endsWith(tail)) return v;
@@ -24,9 +30,15 @@ const pick = (m: Record<string, string>, tail: string): string | null => {
 export type YokaiArt = 'wisp' | 'imp' | 'spirit' | 'fox' | 'bamboo' | 'water' | 'skeleton' | 'club' | 'toad' | 'shade' | 'acorn' | 'bomber';
 export const yokaiUrl = (k: YokaiArt): string | null => pick(YOKAI, `/e-${k}.png`);
 
-/** 소품: 결승 깃발 · 굴러오는 통나무(마구리) · 방울 · 모래시계(시계) */
-export type PropArt = 'goalFlag' | 'log' | 'bell' | 'clock';
-const PROP_FILE: Record<PropArt, string> = { goalFlag: '/running/public/art/flag.png', log: '/running/public/art/log.png', bell: '/defense/public/art/fx-bell.png', clock: '/ace/public/art/item-clock.png' };
+/**
+ * 소품: 결승 깃발 · 굴러오는 통나무(마구리) · 방울 · 모래시계(시계) · 낮은 / 높은 나무 울타리(레이스 허들 · 막대) · 주머니 · 금주머니(보글 복주머니 · 보물상자)
+ * 그림 크기: hurdle 200×161 · bar 241×320 · pouch / treasure 96×96 (그리는 쪽이 비율을 맞춘다)
+ */
+export type PropArt = 'goalFlag' | 'log' | 'bell' | 'clock' | 'hurdle' | 'bar' | 'pouch' | 'treasure';
+const PROP_FILE: Record<PropArt, string> = {
+  goalFlag: '/running/public/art/flag.png', log: '/running/public/art/log.png', bell: '/defense/public/art/fx-bell.png', clock: '/ace/public/art/item-clock.png',
+  hurdle: '/running/public/art/hurdle.png', bar: '/running/public/art/bar.png', pouch: '/bubble/public/art/food-pouch.png', treasure: '/bubble/public/art/food-treasure.png',
+};
 export const propUrl = (k: PropArt): string | null => pick(PROPS, PROP_FILE[k]);
 
 // ---------- 불러오기 ----------

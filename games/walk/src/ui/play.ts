@@ -68,7 +68,8 @@ export class Play {
     const cssH = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const s = Math.min(cssH / VIEW_H, cssW / VIEW_W);
-    this.view = { s, offX: (cssW - VIEW_W * s) / 2, offY: (cssH - VIEW_H * s) / 2, cssW, cssH, dpr };
+    // 960 창은 오른쪽 끝에 붙인다: 남는 폭은 전부 왼쪽(지나온 길)에 가서, 앞을 더 보여 주지 않으면서 화면이 끝까지 찬다
+    this.view = { s, offX: cssW - VIEW_W * s, offY: (cssH - VIEW_H * s) / 2, cssW, cssH, dpr };
     const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
     if (this.cv.width !== pw || this.cv.height !== ph) { this.cv.width = pw; this.cv.height = ph; }
     this.cv.style.width = cssW + 'px';
