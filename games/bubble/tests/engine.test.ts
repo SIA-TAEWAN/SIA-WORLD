@@ -464,9 +464,10 @@ describe('대장전 · 엔딩', () => {
 });
 
 describe('자동 플레이', () => {
-  it('봇이 1 · 2라운드를 깬다 (몇 시드 중 하나 이상)', () => {
+  it('봇이 1라운드를 깬다 (몇 시드 중 하나 이상)', () => {
+    // 규칙 5 (연사 절반) 부터 이 단순한 봇은 2라운드에서 막힌다 — 봇 실력 검사가 아니라 엔진이 끝까지 도는지 보는 것
     const best = Math.max(...[1000, 1001, 1002, 1003, 1004, 1005].map((seed) => botRun(solo(seed), 60 * 60 * 5).round));
-    expect(best).toBeGreaterThanOrEqual(3);
+    expect(best).toBeGreaterThanOrEqual(2);
   });
   it('2인 봇도 돈다 · 기록을 다시 돌리면 같은 결과', () => {
     const log = new LogWriter();

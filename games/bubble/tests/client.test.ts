@@ -93,7 +93,7 @@ describe('거품 연사 (누르고 있으면 계속)', () => {
 
   it('쏠 수 있게 되는 틱마다 다시 쏜다 (쉬는 틱 = fireCd) · 기록을 다시 돌리면 같은 상태', () => {
     const { run, fired } = hold(false, 400);
-    expect(fired.length).toBeGreaterThan(15);
+    expect(fired.length).toBeGreaterThan(6);
     expect(new Set(gaps(fired))).toEqual(new Set([BUBBLE.fireCd]));
     const again = createGame({ seed: 7, startRegion: 1, players: [{ character: 'rat' }] });
     const c = run.takeChunk();
@@ -111,9 +111,9 @@ describe('거품 연사 (누르고 있으면 계속)', () => {
     inp.fireInfo = null; // 상태 없음: 기본 쉬는 틱마다
     w.fire('keydown', { code: 'KeyZ', repeat: false, preventDefault() {} });
     const out: number[] = [];
-    for (let i = 0; i < 60; i++) out.push(inp.read() & INPUT.FIRE ? 1 : 0);
+    for (let i = 0; i < 60; i++) out.push(inp.read() & INPUT.FIRE ? 1 : 0); // 60틱 = 1초
     const presses = out.map((v, i) => (v && !out[i - 1] ? i : -1)).filter((i) => i >= 0);
-    expect(presses).toEqual([0, 14, 28, 42, 56]);
+    expect(presses).toEqual([0, 1, 2, 3, 4].map((k) => k * BUBBLE.fireCd).filter((t) => t < 60));
     w.fire('keyup', { code: 'KeyZ' });
     expect(inp.read() & INPUT.FIRE).toBe(0);
     expect(inp.read() & INPUT.FIRE).toBe(0);
@@ -186,7 +186,7 @@ describe('ChunkSender', () => {
   });
 
   it('통신 오류는 다시 보내고, 못 보낸 조각은 다음 조각과 이어 붙인다', async () => {
-    const local = createLocalApi({ coins: 0, locked: true, seed: 6 });
+    const local = createLocalApi({ coins: 0, locked: true, seed: 9 }); // 규칙 5(연사 절반): 시드 6 은 봇이 1200틱 안에 끝남
     const st = await local.start('rat', 1);
     const { run, chunks } = playTwo(st.seed);
     let fail = 3;

@@ -159,7 +159,7 @@ describe('손님 거품 연사 (메모리 채널)', () => {
       guest.update(dt);
     }
     const gaps = fired.slice(1).map((v, i) => v - fired[i]);
-    expect(fired.length).toBeGreaterThan(30);
+    expect(fired.length).toBeGreaterThan(15);
     // 대부분 가장 빠른 간격 (요괴에 닿아 죽었다 되살아나는 동안 등은 빼고)
     expect(gaps.filter((g) => g === BUBBLE.fireCd).length / gaps.length).toBeGreaterThan(0.9);
     expect(Math.min(...gaps)).toBe(BUBBLE.fireCd);
