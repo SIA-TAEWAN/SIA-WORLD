@@ -276,8 +276,9 @@ input:focus { outline: var(--line) solid var(--primary); }
   -webkit-mask: radial-gradient(circle, #000 25%, transparent 65%);
   mask: radial-gradient(circle, #000 25%, transparent 65%);
 }
-.cutin div img { width: clamp(100px, 24vw, 190px); }
-.cutin div span { font-size: clamp(42px, 11vw, 96px); color: var(--white); -webkit-text-stroke: var(--line) var(--outline); paint-order: stroke fill; }
+.cutin div img { width: clamp(120px, 30vw, 230px); }
+/* 글자 수(--n, showCutin 이 넣는다)가 많으면 화면 너비에 맞게 줄인다 ('완전 첫뻑! ×3' 처럼 긴 것도 한 줄) */
+.cutin div span { font-size: min(clamp(52px, 14vw, 124px), calc(88vw / var(--n, 4))); white-space: nowrap; color: var(--white); -webkit-text-stroke: calc(var(--line) * 1.25) var(--outline); paint-order: stroke fill; }
 .cutin.show div { animation: cutin 1.2s ease-out forwards; }
 @keyframes cutin {
   0% { opacity: 0; transform: scale(0.3); }
