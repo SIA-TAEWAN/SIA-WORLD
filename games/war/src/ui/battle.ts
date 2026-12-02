@@ -16,7 +16,7 @@ import {
 } from '../rules.ts';
 import { Pilot } from './pilot.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
-import { HORSE, SF, SIDE_FEET, bgGround, img, propUrl, sideHand } from '../assets.ts';
+import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, propUrl, sideHand, tinted } from '../assets.ts';
 
 export interface BattleHooks {
   sfx(name: string, o?: { volume?: number; rate?: number }): void;
@@ -77,7 +77,7 @@ const CAV_STAGGER = [24, 8, -8, -24];
 /** 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다) */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 
-interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number }
+interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number; /** 향하는 쪽 (1 오른쪽 · −1 왼쪽) */ d?: number }
 
 export class BattlePlay {
   readonly b: Battle;
@@ -187,7 +187,8 @@ export class BattlePlay {
     const btn = $('bAuto');
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
-    btn.innerHTML = on ? '🤖 자동 <b>켜짐</b>' : '🤖 자동 <b>꺼짐</b>';
+    const lab = btn.querySelector('b');
+    if (lab) lab.textContent = on ? '켜짐' : '꺼짐';
     $('battle').classList.toggle('auto', on);
     if (on) this.pad.clear();
     if (sound && was !== on) {
@@ -400,12 +401,12 @@ export class BattlePlay {
         case 'shot': {
           const y = GROUND + 12 - 24;
           this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, t: 0, life: 0.12, team: side });
-          this.fx.push({ k: 'flash', x: e.x + (e.team === 0 ? 10 : -10), y, t: 0, life: 0.08, team: side });
+          this.fx.push({ k: 'flash', x: e.x + (e.team === 0 ? 10 : -10), y, t: 0, life: 0.1, team: side, d: e.team === 0 ? 1 : -1 });
           this.hooks.sfx('survShot', { volume: 0.35 });
           break;
         }
         case 'slash':
-          this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team });
+          this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team, d: e.team === 0 ? 1 : -1 });
           this.hooks.sfx('survSlash', { volume: 0.5 });
           break;
         case 'fire':
@@ -941,13 +942,17 @@ export class BattlePlay {
       ctx.translate(x, y);
       if (flip) ctx.scale(-1, 1);
       ctx.drawImage(im, run * HORSE.w, 0, HORSE.w, HORSE.h, -HORSE.saddle[0] * kh, -HORSE.ground * kh, HORSE.w * kh, HORSE.h * kh);
-      // 진영 색 안장 깔개 (안장 아래)
-      ctx.fillStyle = TEAM[side];
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.2;
-      roundRect(ctx, -34 * kh, -saddleUp + 6 * kh, 62 * kh, 34 * kh, 8 * kh);
-      ctx.fill();
-      ctx.stroke();
+      // 진영 색 안장 깔개 (안장 아래): SpriteCook 흰 깔개를 진영 색으로, 없으면 코드 네모
+      const cloth = tinted('saddle', TEAM[side]);
+      if (cloth) ctx.drawImage(cloth, -35 * kh, -saddleUp + 3 * kh, 64 * kh, (64 * kh * 136) / 187);
+      else {
+        ctx.fillStyle = TEAM[side];
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, -34 * kh, -saddleUp + 6 * kh, 62 * kh, 34 * kh, 8 * kh);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     } else this.codeHorse(x, y, h, flip, moving ? this.time * (charge ? 16 : 9) + id : 0, side);
     // 기수: 발이 안장보다 아래, 안장 아래는 잘라 낸다
@@ -966,7 +971,7 @@ export class BattlePlay {
     if (!hurt && out) this.sabre(zodiac, x - (flip ? -2 : 2), riderFeet, rh, flip, slash);
   }
 
-  /** 기병 칼 (코드 그림): 돌진 · 휘두를 때만 뻗은 손에 (서 있을 때는 칼집에) */
+  /** 기병 칼 (SpriteCook sabre, 없으면 코드 그림): 돌진 · 휘두를 때만 뻗은 손에 (서 있을 때는 칼집에) */
   private sabre(id: string, x: number, y: number, h: number, flip: boolean, swing: boolean): void {
     const ctx = this.ctx;
     const k = sideScale(h);
@@ -977,6 +982,15 @@ export class BattlePlay {
     ctx.translate((hx - 96) * k, (hy - SIDE_FEET) * k);
     ctx.rotate(swing ? 0.5 : -0.7);
     const len = h * 0.62;
+    const blade = img(propUrl('sabre'));
+    if (blade) {
+      // SpriteCook 칼: 자루(grip)를 손에, 칼끝이 앞으로
+      const S = PIC.sabre;
+      const sc = (len * 1.25) / S.w;
+      ctx.drawImage(blade, -S.grip[0] * sc, -S.grip[1] * sc, S.w * sc, S.h * sc);
+      ctx.restore();
+      return;
+    }
     ctx.lineCap = 'round';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3.6;
@@ -1168,12 +1182,36 @@ export class BattlePlay {
     ctx.restore();
   }
 
+  /** 그림 한 장을 (x, y) 가운데에 폭 w 로 (d = −1 이면 좌우 뒤집기, rot = 돌리기) */
+  private sprite(im: HTMLImageElement, x: number, y: number, w: number, alpha: number, d = 1, rot = 0): void {
+    const ctx = this.ctx;
+    const hh = (w * im.naturalHeight) / im.naturalWidth;
+    ctx.save();
+    ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
+    ctx.translate(x, y);
+    if (d < 0) ctx.scale(-1, 1);
+    if (rot) ctx.rotate(rot);
+    ctx.drawImage(im, -w / 2, -hh / 2, w, hh);
+    ctx.restore();
+  }
+
+  /** 효과: SpriteCook 그림(총알 줄 · 총구 불꽃 · 포탄 터짐 4칸 · 흙먼지 · 방패 빛 · 칼 빛), 못 읽은 것은 예전 코드 그림 */
   private effects(): void {
     const ctx = this.ctx;
     const puff = img(propUrl('puff'));
+    const tracer = img(propUrl('tracer'));
+    const flash = img(propUrl('flash'));
+    const boom = img(propUrl('boom'));
+    const dust = img(propUrl('dust'));
+    const shield = img(propUrl('shield'));
+    const slash = img(propUrl('slash'));
     for (const f of this.fx) {
       const k = f.t / f.life;
-      if (f.k === 'tracer') {
+      if (f.k === 'tracer' && tracer) {
+        const dir = f.x2! > f.x ? 1 : -1;
+        const a = f.x + (f.x2! - f.x) * Math.min(1, k * 2);
+        this.sprite(tracer, a + dir * 4, f.y, 26, 1.3 - k, dir);
+      } else if (f.k === 'tracer') {
         ctx.strokeStyle = `rgba(255,240,150,${1 - k})`;
         ctx.lineWidth = 2;
         const a = f.x + (f.x2! - f.x) * Math.min(1, k * 2);
@@ -1181,6 +1219,9 @@ export class BattlePlay {
         ctx.moveTo(a, f.y);
         ctx.lineTo(a + (f.x2! > f.x ? 14 : -14), f.y);
         ctx.stroke();
+      } else if (f.k === 'flash' && flash) {
+        const dir = f.d ?? 1;
+        this.sprite(flash, f.x + dir * 6, f.y, 16 + k * 8, 1.4 - k, dir);
       } else if (f.k === 'flash') {
         ctx.fillStyle = `rgba(255,210,77,${1 - k})`;
         ctx.beginPath();
@@ -1200,6 +1241,16 @@ export class BattlePlay {
           ctx.arc(f.x + i * 6 - 6, f.y - k * 20 - i * 4, 8 + k * 10, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (f.k === 'boom' && boom) {
+        // 터짐 4칸: 번쩍 → 불꽃 → 불꽃 + 연기 → 연기 고리 (마지막 칸에서 흐려진다)
+        const B = PIC.boom;
+        const i = Math.min(B.n - 1, Math.floor(k * B.n));
+        const w = (f.r ?? 20) * (2.1 + k * 0.9);
+        const hh = (w * B.h) / B.cell;
+        ctx.save();
+        ctx.globalAlpha *= i === B.n - 1 ? Math.max(0, (1 - k) * B.n) : 1;
+        ctx.drawImage(boom, i * B.cell, 0, B.cell, B.h, f.x - w / 2, f.y - 10 - hh / 2 - k * 6, w, hh);
+        ctx.restore();
       } else if (f.k === 'boom') {
         const r = (f.r ?? 20) * (0.4 + k);
         ctx.fillStyle = `rgba(255,170,60,${0.9 * (1 - k)})`;
@@ -1217,6 +1268,10 @@ export class BattlePlay {
           ctx.arc(f.x + Math.cos(a) * r * 1.1, f.y - 10 + Math.sin(a) * r * 1.1 - k * 10, 4, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if (f.k === 'block' && dust && shield) {
+        // 흙벽이 막았다: 흙먼지 + 방패 빛
+        this.sprite(dust, f.x, f.y + 10 - k * 6, 22 + k * 12, 1 - k * 0.8);
+        this.sprite(shield, f.x, f.y - 2, 16 + k * 8, 1.2 - k);
       } else if (f.k === 'block') {
         // 흙벽이 막았다: 흙먼지 튀기 + 작은 방패 빛
         ctx.fillStyle = `rgba(150,110,70,${0.8 * (1 - k)})`;
@@ -1230,6 +1285,9 @@ export class BattlePlay {
         ctx.beginPath();
         ctx.arc(f.x, f.y, 7 + k * 5, -2.4, -0.7);
         ctx.stroke();
+      } else if (f.k === 'slash' && slash) {
+        const dir = f.d ?? 1;
+        this.sprite(slash, f.x + dir * (4 + k * 8), f.y - 28, 34 + k * 8, 1.3 - k, dir, -0.5 + k * 0.9);
       } else if (f.k === 'slash') {
         ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
         ctx.lineWidth = 3;

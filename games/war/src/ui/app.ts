@@ -9,7 +9,7 @@ import {
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { faceUrl, fullUrl, preloadWar } from '../assets.ts';
+import { faceUrl, fullUrl, mountArt, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
@@ -112,6 +112,7 @@ export function startApp(opts: AppOpts) {
   void refreshCat().then(() => { if (screen === 'side') renderSide(); });
 
   // ---------- 처음 ----------
+  mountArt();
   function renderTitle() {
     $('tCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;
     $('tStars').innerHTML = `<span class="stars" style="font-size:16px;letter-spacing:1px">${starHtml(info.stars)}</span>`;

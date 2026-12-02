@@ -76,5 +76,54 @@
     "war": "war/*.png + map.json + README.md",
     "cards": "cards/card-bubble.png · card-walk.png · card-war.png (640x400)",
     "contact": "all.png"
+  },
+  "pack2": {
+    "purpose": "시아대전 그림 2차 (2026-12-02, art/war-pack2): 코드로 그리던 지도 · 총칼 · 효과 · 버튼 · 타이틀",
+    "model": "gpt-image-2.5-flare",
+    "quality": "medium",
+    "credits": {
+      "spent": 104,
+      "per_job": "2K 14 + 참고 1장 8 = 22 (지도 · 소품 · 효과 · 타이틀), 1K 8 + 참고 8 = 16 (버튼 그림)",
+      "retries": 0
+    },
+    "method": "시트를 줄(투명 빈 줄) → 칸으로 잘라 0.5배. 효과 시트는 조각(불티)이 떨어져 있어 5칸 격자의 칸 가운데 기준으로 묶음. 돌바닥은 양옆 외곽선을 자르고 왼쪽 절반을 거울로 붙여 이어지는 타일로. 지도는 코드 지도와 같은 땅 모양 그림을 reference 로 줘서 지역 자리를 맞춤",
+    "assets": [
+      {
+        "asset_id": "6e8c61d7-aa5d-4c2e-a184-77ca6ce7c901",
+        "label": "참고 업로드 (2차): 코드 지도와 같은 땅 모양 · 지형 배치 그림 1920×1080 — 지도 바탕의 배치 참고",
+        "credits": 0,
+        "sha12": "83d481d6c43f"
+      },
+      {
+        "asset_id": "787885c0-ba53-4745-b7a3-32b567f9c2a1",
+        "label": "2차 지도 바탕 (12지역 보드게임 지도, 2048×1152) → war/map.webp (1440×810) → public/art/map.webp",
+        "credits": 22,
+        "sha12": "e1f5852949ea"
+      },
+      {
+        "asset_id": "5f76f76c-c6e7-4ae0-8b14-cf16acec3572",
+        "label": "2차 소품 8개 시트 (총 · 칼 · 안장 깔개 · 깃발 · 총구멍 · 돌바닥 · 말 받침 · 받침대) → war/musket sabre saddle flag loophole floor token stand",
+        "credits": 22,
+        "sha12": "2a0d386c533f"
+      },
+      {
+        "asset_id": "6f536a97-fd82-4b3d-a938-5bb93107d7e6",
+        "label": "2차 효과 10개 시트 (터짐 4칸 · 흙먼지 · 총구 불꽃 · 칼 빛 · 방패 빛 · 총알 줄 · 돌조각) → war/boom* dust flash slash shield tracer rocks",
+        "credits": 22,
+        "sha12": "cd78c5dbdfd4"
+      },
+      {
+        "asset_id": "18bae8ac-963d-423c-808a-cca93439c56e",
+        "label": "2차 버튼 그림 6개 시트 (보병 · 기병 · 포병 · 자동 · 후퇴 · 칼 두 자루, 1K) → war/icon-*.png (128×128)",
+        "credits": 16,
+        "sha12": "359ade42e033"
+      },
+      {
+        "asset_id": "e32a46ce-d8e1-47d8-b887-7cee58fbc6ef",
+        "label": "2차 타이틀 바탕 (청군 · 홍군 진영, 캐릭터 없음, 2048×1152) → war/title.webp (1280×720) → public/art/title.webp",
+        "credits": 22,
+        "sha12": "a83b252dcccc"
+      }
+    ]
   }
 }

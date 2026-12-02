@@ -2,7 +2,7 @@
  * 캔버스 공용: 960×540 화면 맞추기 · 고정 틱 루프 · 캐릭터(옆모습 동작 시트 · 지도는 열두길 앞모습) · 진영 색 띠 · 배경.
  * 그림을 못 읽으면 동그라미 얼굴 같은 코드 그림으로 대신한다.
  */
-import { HERO_CELL, SIDE_CELL, SIDE_FEET, SIDE_STAND, bgBand, bgGround, bgUrl, heroUrl, img, sideHand, sideUrl, type BgArt } from '../assets.ts';
+import { ART, HERO_CELL, SIDE_CELL, SIDE_FEET, SIDE_STAND, bgBand, bgGround, bgUrl, heroUrl, img, propUrl, sideHand, sideUrl, tinted, type BgArt } from '../assets.ts';
 
 export const W = 960;
 export const H = 540;
@@ -116,7 +116,10 @@ export function drawSide(ctx: CanvasRenderingContext2D, id: string, x: number, y
   ctx.restore();
 }
 
-/** 총 (코드 그림): 쏠 때는 뻗은 손으로 겨누고(몸 다음에 그림), 아니면 등에 멘다(몸보다 먼저 그림) */
+/**
+ * 총: 쏠 때는 뻗은 손으로 겨누고(몸 다음에 그림), 아니면 등에 멘다(몸보다 먼저 그림).
+ * SpriteCook musket 그림을 (ax,ay)=개머리 → (bx,by)=총구 줄에 맞춰 놓는다 (손 끝 sideHand 기준 — 예전 코드 총과 같은 자리). 그림이 없으면 코드 총.
+ */
 export function drawMusket(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, h: number, flip: boolean, aim: boolean): void {
   const k = sideScale(h);
   ctx.save();
@@ -136,6 +139,20 @@ export function drawMusket(ctx: CanvasRenderingContext2D, id: string, x: number,
     ay = -46 * k;
     bx = -44 * k;
     by = -170 * k;
+  }
+  const gun = img(propUrl('musket'));
+  if (gun) {
+    // 그림의 총열 줄(y 27)을 개머리 → 총구 줄에 맞춘다. 길이는 코드 총보다 조금 길게 (개머리 판이 줄 밖으로 나온다)
+    const M = ART.musket;
+    const len = Math.hypot(bx - ax, by - ay);
+    const sc = (len * 1.12) / M.w;
+    ctx.translate(bx, by);
+    ctx.rotate(Math.atan2(by - ay, bx - ax));
+    // 등에 멘 총은 방아쇠가 위로 뒤집혀 보이지 않게 위아래를 바로잡는다
+    if (!aim) ctx.scale(1, -1);
+    ctx.drawImage(gun, -M.w * sc, -M.barrelY * sc, M.w * sc, M.h * sc);
+    ctx.restore();
+    return;
   }
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3.6;
@@ -175,8 +192,24 @@ export function drawBand(ctx: CanvasRenderingContext2D, side: number, x: number,
   ctx.restore();
 }
 
-/** 작은 깃발 (진영 색) */
+/**
+ * 작은 깃발 (진영 색): (x, y) = 깃대 아래, 깃대 높이 1.6 × size, 천 폭 = size, flip = 천이 왼쪽으로.
+ * SpriteCook flag (흰 천 → 진영 색 multiply, 받침돌은 잘라 내고 깃대만)를 살짝 흔들어 그린다. 그림이 없으면 코드 깃발.
+ */
 export function drawFlag(ctx: CanvasRenderingContext2D, side: number, x: number, y: number, size: number, wave = 0, flip = false): void {
+  const im = tinted('flag', TEAM[side], ART.flag.cloth);
+  if (im) {
+    const F = ART.flag;
+    const cut = 150; // 받침돌 위까지만 (깃대 + 천)
+    const sc = (size * 1.6) / cut;
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.rotate(wave * 0.035);
+    ctx.drawImage(im, 0, 0, F.w, cut, -F.pole * sc, -cut * sc, F.w * sc, cut * sc);
+    ctx.restore();
+    return;
+  }
   const d = flip ? -1 : 1;
   ctx.strokeStyle = INK;
   ctx.lineWidth = Math.max(1.5, size * 0.08);
