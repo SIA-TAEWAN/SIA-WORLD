@@ -7,7 +7,7 @@ import type { Obstacle } from '../game/track';
 import type { RaceEvent, RaceGame, RunnerView } from '../race/game';
 import { COLOR, FONT, css } from '../theme';
 import { zodiacFaceUrl } from '../assets';
-import { ensureArt, preloadArt, zKey } from './art';
+import { SIDE, SIDE_CELL, SIDE_FEET, SIDE_RUN, ensureArt, preloadArt, sKey, sideStand, zKey } from './art';
 
 export interface SceneData {
   race: RaceGame;
@@ -54,6 +54,12 @@ interface Actor {
   lastArrow: string;
   logSpr: Phaser.GameObjects.Image | null;
   logLastX: number;
+  /** 공용 옆모습 시트로 그리는지 (false = 시트를 못 읽어 전신 그림 한 장을 코드로 흔든다) */
+  side: boolean;
+  /** 서 있는 키 (화면 px) */
+  standH: number;
+  /** 서 있을 때 몸 너비 (화면 px, 그림자 크기) */
+  bodyW: number;
 }
 
 interface ObSprite {
@@ -249,11 +255,16 @@ export class RaceScene extends Phaser.Scene {
       const mine = r.slot === this.race.mySlot;
       const depth = 15 + row * 10;
       const shadow = this.add.image(0, this.groundY(row), 'shadow').setAlpha(0.22).setDepth(depth - 1);
-      const spr = this.add.image(0, this.groundY(row), zKey(r.char)).setOrigin(0.5, 1).setDepth(depth);
-      const tex = spr.texture.getSourceImage();
+      // 옆모습 시트가 있으면 칸 한 장(발끝 = 레인 바닥), 없으면 전신 그림 한 장. 서 있는 키는 둘 다 레인 높이의 74%
+      const side = this.textures.exists(sKey(r.char));
       const h = this.laneH * 0.74;
-      spr.setScale(h / tex.height);
-      shadow.setDisplaySize(spr.displayWidth * 0.8, this.laneH * 0.14);
+      const spr = side
+        ? this.add.image(0, this.groundY(row), sKey(r.char), SIDE.idle).setOrigin(0.5, SIDE_FEET / SIDE_CELL).setDepth(depth)
+        : this.add.image(0, this.groundY(row), zKey(r.char)).setOrigin(0.5, 1).setDepth(depth);
+      spr.setScale(side ? h / sideStand(r.char) : h / spr.texture.getSourceImage().height);
+      // 옆모습 몸 너비 ≈ 서 있는 키의 0.65 (전신 그림 너비와 비슷)
+      const bodyW = side ? h * 0.65 : spr.displayWidth;
+      shadow.setDisplaySize(bodyW * 0.8, this.laneH * 0.14);
       // 고스트: 반투명 (이름표는 읽히게 그대로)
       if (this.isGhost(r.slot)) {
         spr.setAlpha(0.5);
@@ -297,6 +308,7 @@ export class RaceScene extends Phaser.Scene {
       this.actors.push({
         slot: r.slot, row, char: r.char, spr, shadow, label, labelText, labelBg, rankText, arrow, arrowText, arrowBg,
         stride: r.slot * 1.7, lastX: 0, state: 'wait', since: 0, dustT: 0, ghostT: 0, mudT: 0, lastRank: 0, lastArrow: '', logSpr, logLastX: logO?.x ?? 0,
+        side, standH: h, bodyW,
       });
     }
     this.draw(0);
@@ -419,9 +431,12 @@ export class RaceScene extends Phaser.Scene {
     a.arrow.x = side > 0 ? this.W - w / 2 - tip - 3 : w / 2 + tip + 3;
   }
 
-  /** 캐릭터 동작 (그림 한 장을 코드로 움직인다): 달리기 흔들림·점프·슬라이딩·넘어짐·미끄러짐·골인 */
+  /**
+   * 캐릭터 동작: 달리기·점프·슬라이딩·넘어짐·미끄러짐·골인.
+   * 옆모습 시트가 있으면 칸을 넘기고(poseSide), 없으면 전신 그림 한 장을 코드로 흔든다 (아래 switch)
+   */
   private pose(a: Actor, v: RunnerView, phase: string, now: number, dt: number) {
-    const h = a.spr.displayHeight;
+    const h = a.standH;
     const gy = this.groundY(a.row);
     const base = a.spr.getData('s') ?? a.spr.scaleX;
     a.spr.setData('s', base);
@@ -434,7 +449,8 @@ export class RaceScene extends Phaser.Scene {
     const dx = v.x - a.lastX;
     a.lastX = v.x;
 
-    switch (v.state) {
+    if (a.side) ({ oy, ox, rot, sx, sy, shadowK } = this.poseSide(a, v, phase, now, dx));
+    else switch (v.state) {
       case 'wait':
         if (phase === 'ready' || phase === 'go') {
           // 준비: 몸을 낮추고 앞으로 기울인다
@@ -526,7 +542,7 @@ export class RaceScene extends Phaser.Scene {
     else if (v.boost) a.spr.setTint(0xfff2b0);
     else a.spr.clearTint();
     a.shadow.setPosition(x, gy + this.laneH * 0.02);
-    a.shadow.setScale((a.spr.displayWidth * 0.8 * shadowK) / 64, (this.laneH * 0.14 * shadowK) / 24);
+    a.shadow.setScale((a.bodyW * sx * 0.8 * shadowK) / 64, (this.laneH * 0.14 * shadowK) / 24);
     const vis = x > -h && x < this.W + h;
     a.spr.setVisible(vis);
     a.shadow.setVisible(vis);
@@ -555,12 +571,112 @@ export class RaceScene extends Phaser.Scene {
       a.ghostT -= dt;
       if (a.ghostT <= 0) {
         a.ghostT = 0.06;
-        const gimg = this.add.image(a.spr.x, a.spr.y, a.spr.texture.key).setOrigin(0.5, 1).setDepth(a.spr.depth - 1);
+        const gimg = this.add.image(a.spr.x, a.spr.y, a.spr.texture.key, a.spr.frame.name).setOrigin(a.spr.originX, a.spr.originY).setDepth(a.spr.depth - 1);
         gimg.setScale(a.spr.scaleX, a.spr.scaleY).setRotation(a.spr.rotation).setTintFill(COLOR.primary).setAlpha(0.45 * a.spr.alpha);
         this.tweens.add({ targets: gimg, alpha: 0, x: gimg.x - 26, duration: 260, onComplete: () => gimg.destroy() });
         if (Math.random() < 0.5) this.puff('spark', x - h * 0.4, gy - h * (0.2 + Math.random() * 0.6), a.row, 0.5, -90, 0, 220);
       }
     }
+  }
+
+  /**
+   * 옆모습 시트 칸 고르기 + 칸 위에 얹는 작은 코드 움직임 (기준점 = 발끝, 서 있는 키 h).
+   * 대기 = 서기 · 달리기 = run 칸을 달린 거리만큼 넘김 · 점프 = 오름 → 내림 · 슬라이딩 = 웅크리기 → 아야 칸을 뒤로 눕혀 낮게 ·
+   * 넘어짐 · 미끄러짐 = 아야 · 골인 = 서기 ↔ 오름 폴짝 · 실격 = 서기 (회색)
+   */
+  private poseSide(a: Actor, v: RunnerView, phase: string, now: number, dx: number) {
+    const h = a.standH;
+    let frame: number = SIDE.idle;
+    let oy = 0;
+    let ox = 0;
+    let rot = 0;
+    let sx = 1;
+    let sy = 1;
+    let shadowK = 1;
+    switch (v.state) {
+      case 'wait':
+        if (phase === 'ready' || phase === 'go') {
+          // 준비: 웅크린 달리기 칸으로 몸을 낮추고 앞으로 기울인다
+          frame = SIDE.run4;
+          sy = 0.97 + Math.sin(now * 16 + a.slot) * 0.01;
+          rot = 0.08;
+        } else sy = 1 + Math.sin(now * 3 + a.slot) * 0.015;
+        break;
+      case 'run': {
+        // 한 걸음 ≈ 서 있는 키의 0.55 → 칸 셋 (SIDE_RUN 한 바퀴 = 두 걸음). 최고 속도에서 초당 12칸쯤
+        a.stride += (Math.max(0, dx) * this.ppm * 3) / (h * 0.55);
+        frame = SIDE_RUN[Math.floor(a.stride) % SIDE_RUN.length];
+        rot = 0.04;
+        if (v.mud) {
+          // 진흙: 발이 묻힌다
+          oy += h * 0.06;
+          rot = 0;
+        }
+        // 막 착지했을 때 살짝 납작
+        if (a.since < 0.12) {
+          const k = 1 - a.since / 0.12;
+          sy -= 0.1 * k;
+          sx += 0.08 * k;
+        }
+        if (frame === SIDE.run2) shadowK = 0.88;
+        break;
+      }
+      case 'jump': {
+        const p = Math.min(1, v.jumpT / JUMP_TIME);
+        const arc = 4 * p * (1 - p);
+        frame = p < 0.5 ? SIDE.jumpUp : SIDE.jumpDown;
+        oy = -arc * this.laneH * 0.5;
+        rot = -0.1 + p * 0.2;
+        shadowK = 1 - arc * 0.45;
+        break;
+      }
+      case 'slide': {
+        // 슬라이딩: 전용 칸이 없어 웅크리기(run4)로 들어가 아야 칸을 뒤로 눕히고 납작하게 눌러 낮게 미끄러진다 (막대 밑)
+        const p = Math.min(1, v.slideT / SLIDE_TIME);
+        const k = Math.min(1, p / 0.18, (1 - p) / 0.2);
+        frame = k < 0.4 ? SIDE.run4 : SIDE.hurt;
+        rot = -0.32 * k;
+        sy = 1 - 0.3 * k;
+        sx = 1 + 0.08 * k;
+        ox = h * 0.1 * k;
+        oy = h * 0.04 * k + Math.sin(now * 40 + a.slot) * h * 0.006;
+        shadowK = 1 + 0.25 * k;
+        break;
+      }
+      case 'fall': {
+        // 걸려 넘어짐: 아야 칸이 앞으로 고꾸라졌다가 일어난다 (일어날 때 서기 칸)
+        const inK = Math.min(1, a.since / 0.16);
+        const outK = v.stunT < 0.22 ? 1 - v.stunT / 0.22 : 0;
+        frame = outK > 0.6 ? SIDE.idle : SIDE.hurt;
+        rot = 0.55 * inK * (1 - outK);
+        oy = -h * 0.08 * Math.sin(inK * Math.PI) + h * 0.03 * inK * (1 - outK);
+        ox = h * 0.14 * inK * (1 - outK);
+        break;
+      }
+      case 'slip': {
+        // 미끄러짐: 아야 칸이 뒤로 벌렁
+        const inK = Math.min(1, a.since / 0.2);
+        const outK = v.stunT < 0.2 ? 1 - v.stunT / 0.2 : 0;
+        frame = outK > 0.6 ? SIDE.idle : SIDE.hurt;
+        rot = -0.6 * inK * (1 - outK);
+        oy = -h * 0.22 * Math.sin(inK * Math.PI) + h * 0.02 * inK * (1 - outK);
+        ox = -h * 0.1 * inK * (1 - outK);
+        break;
+      }
+      case 'done': {
+        // 골인: 오름 칸으로 폴짝폴짝
+        const s = Math.abs(Math.sin(a.since * 7));
+        frame = s > 0.12 ? SIDE.jumpUp : SIDE.idle;
+        oy = -s * h * 0.2;
+        shadowK = 1 - s * 0.3;
+        break;
+      }
+      case 'foul':
+        sy = 0.97;
+        break;
+    }
+    if (String(a.spr.frame.name) !== String(frame)) a.spr.setFrame(frame);
+    return { oy, ox, rot, sx, sy, shadowK };
   }
 
   /** 작은 이펙트 하나: 날아가며 사라진다 */
