@@ -10,6 +10,7 @@
  */
 import Phaser from 'phaser';
 import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } from './rules.ts';
+import { RES } from './ui/dpr.ts';
 
 /** 한 칸 = 20px (판 32 × 26칸 = 640 × 520) */
 export const TILE_PX = 20;
@@ -313,9 +314,10 @@ export function drawBoard(scene: Phaser.Scene, def: RoundDef) {
   const look = REGIONS[def.region - 1];
   const key = 'board';
   let t = scene.textures.exists(key) ? (scene.textures.get(key) as Phaser.Textures.CanvasTexture) : null;
-  if (!t) t = scene.textures.createCanvas(key, BOARD_W, BOARD_H);
+  if (!t) t = scene.textures.createCanvas(key, BOARD_W * RES, BOARD_H * RES);
   if (!t) return;
   const x = t.getContext();
+  x.setTransform(RES, 0, 0, RES, 0, 0);
   const P = TILE_PX;
   x.clearRect(0, 0, BOARD_W, BOARD_H);
   // 바탕: 밤하늘 + 지역 빛이 아래에서 은은하게

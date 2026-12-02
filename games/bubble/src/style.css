@@ -159,3 +159,81 @@ button{font:inherit;color:inherit}
   .pick .note{display:none}
 }
 .m-resultv{background:rgba(42,26,16,.62)}
+/* ---------- 둘이 하기: 방 목록 · 대기실 ---------- */
+.m-duo{background:rgba(42,26,16,.35)}
+.duo-list{flex:1;display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:stretch;max-width:900px;width:100%;margin:8px auto 0;min-height:0}
+.duo-list .rooms{padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+.duo-list .empty{margin:auto;text-align:center;color:var(--ink-soft);padding:12px}
+.room-row{display:flex;align-items:center;gap:10px;background:var(--white);border:var(--line) solid var(--outline);border-radius:var(--radius-item);box-shadow:0 3px 0 var(--outline);padding:4px 10px;cursor:pointer;text-align:left;min-height:52px}
+.room-row:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
+.room-row img{width:40px;height:40px;flex:none}
+.room-row .rt{flex:1;display:flex;flex-direction:column;font-size:17px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.room-row .rt small{font-size:12px;color:var(--ink-soft)}
+.room-row .rl .lock{width:18px;height:18px;color:var(--outline)}
+.room-row .rc{background:var(--pill);color:var(--white);border-radius:999px;padding:2px 10px;font-size:14px;flex:none}
+.room-row.closed{opacity:.6;cursor:default}
+.duo-list .side{display:flex;flex-direction:column;gap:10px;justify-content:center;align-items:stretch}
+.duo-list .note{background:var(--panel);border:var(--line-thin) solid var(--outline);border-radius:var(--radius-item);padding:8px 10px;font-size:14px;color:var(--ink-soft)}
+.duo-list .people{align-self:center}
+.form{display:flex;flex-direction:column;gap:8px;text-align:left}
+.form label{display:flex;flex-direction:column;gap:2px;font-size:15px}
+.form label small{color:var(--ink-soft);font-size:12px}
+.form input,.linkbox{font:inherit;font-size:17px;border:var(--line) solid var(--outline);border-radius:var(--radius-item);padding:6px 10px;background:var(--white);-webkit-user-select:text;user-select:text;width:100%}
+.pop h3 small.d{display:block;font-size:13px;color:var(--ink-soft)}
+
+.duo-room{flex:1;display:grid;grid-template-columns:1fr 1.3fr;gap:12px;align-items:stretch;max-width:920px;width:100%;margin:6px auto 0;min-height:0}
+.seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.seat{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 6px;text-align:center;min-height:0}
+.seat img{height:min(110px,24vh);width:auto;max-width:100%;object-fit:contain}
+.seat .nm{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.seat .nm small{color:var(--ink-soft);font-size:12px}
+.seat .cn{font-size:13px;color:var(--ink-soft)}
+.seat .st{margin-top:4px;font-size:13px;background:var(--track);border-radius:999px;padding:1px 10px}
+.seat.ready{background:var(--panel-strong)}
+.seat.ready .st{background:var(--win);color:var(--white)}
+.seat .crown{position:absolute;top:4px;left:8px;font-size:20px}
+.seat.empty{border-style:dashed;gap:8px}
+.seat.empty .wait{color:var(--ink-soft);font-size:15px}
+.seat .say{position:absolute;top:-6px;left:50%;transform:translate(-50%,-50%) scale(.6);background:var(--white);border:var(--line-thin) solid var(--outline);border-radius:12px;padding:2px 10px;font-size:16px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:2}
+.seat .say.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.roompick{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 10px;min-height:0;overflow:auto}
+.roompick .rtitle{font-size:18px;display:flex;align-items:center;gap:4px}
+.roompick .rtitle .lock{width:16px;height:16px}
+.grid.sm{grid-template-columns:repeat(7,min(46px,10vh));gap:5px}
+.ch.sm{max-height:min(46px,10vh);max-width:min(46px,10vh);border-width:var(--line-thin);padding:2px;border-radius:var(--radius-item)}
+.ch.sm .lk small{display:none}
+.ch.taken img{opacity:.35}
+.ch .tk{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);font-size:10px;background:var(--pink);color:var(--white);border-radius:999px;padding:0 5px;white-space:nowrap}
+.ch:disabled{cursor:default}
+.roompick .go{width:100%}
+.roompick .hint{font-size:13px;color:var(--ink-soft)}
+.emo-row{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.emo-chip{font:inherit;font-size:14px;background:var(--white);border:var(--line-thin) solid var(--outline);border-radius:999px;padding:2px 9px;min-height:30px;cursor:pointer;box-shadow:0 2px 0 var(--outline)}
+.emo-chip:active{transform:translateY(2px);box-shadow:none}
+
+/* 판 위: 대화 · 기다림 */
+.iconbtn.chat{pointer-events:auto;position:absolute;top:max(8px,env(safe-area-inset-top));right:calc(max(10px,env(safe-area-inset-right)) + 54px);width:46px;height:46px;border-radius:50%;border:var(--line) solid var(--outline);background:var(--white);box-shadow:0 3px 0 var(--outline);font-size:20px;cursor:pointer;display:grid;place-items:center}
+.play-ui .chips{pointer-events:auto;position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 54px);right:max(10px,env(safe-area-inset-right));max-width:min(380px,60vw);display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;background:rgba(255,248,232,.92);border:var(--line) solid var(--outline);border-radius:var(--radius-item);padding:6px}
+.netwait{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--white);border-radius:999px;padding:5px 14px;font-size:15px;pointer-events:none}
+
+/* 둘이 하기: 오른쪽 위는 2P 정보판이라 버튼은 그 아래 (터치 버튼보다 위) */
+.play-ui.duo .iconbtn.pause,.play-ui.duo .iconbtn.chat{top:56%}
+.play-ui.duo .chips{top:auto;bottom:calc(44% + 8px)}
+
+/* 둘이 하기 결과 */
+.duo-ps{display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:4px 0}
+.duo-p{display:flex;flex-direction:column;align-items:center;min-width:0}
+.duo-p img{height:min(90px,17vh);width:auto}
+.duo-p .nm{font-size:14px;max-width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.duo-p .sc{font-size:18px;color:var(--accent);-webkit-text-stroke:1px var(--outline);paint-order:stroke fill}
+.duo-p.me .nm{color:var(--primary-deep)}
+.duo-ps .plus{font-size:24px;align-self:center;color:var(--ink-soft)}
+.res-card.true-end{background:linear-gradient(var(--panel),#fff1b8);box-shadow:0 var(--depth-big) 0 var(--outline),0 0 0 6px rgba(255,211,77,.55)}
+.res-card.true-end .head{color:var(--primary)}
+.small-note{font-size:12px;color:var(--white);text-align:center;-webkit-text-stroke:0}
+@media (max-height:440px){
+  .seat img{height:min(84px,20vh)}
+  .emo-chip{font-size:13px;min-height:26px;padding:1px 7px}
+  .room-row{min-height:44px}
+}
+

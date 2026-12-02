@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { BOARD_BG, CHAR_IDS, ENEMY_ART, REGIONS, SIDE, enemyKey } from '../assets.ts';
 import type { EnemyType } from '../rules.ts';
+import { hiDpi } from '../ui/dpr.ts';
 
 const W = 960, H = 540;
 
@@ -20,6 +21,7 @@ export class TitleScene extends Phaser.Scene {
   constructor() { super('title'); }
 
   create() {
+    hiDpi(this);
     this.walkers = [];
     this.bubbles = [];
     const g = this.add.graphics();

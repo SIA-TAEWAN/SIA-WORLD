@@ -1,5 +1,5 @@
 /**
- * 게임 화면: 가운데 판(32 × 26칸, 한 칸 20px) + 왼쪽 1P 정보판 · 오른쪽 라운드 정보판.
+ * 게임 화면: 가운데 판(32 × 26칸, 한 칸 20px) + 왼쪽 1P 정보판 · 오른쪽 라운드 정보판 (둘이 하기: 오른쪽은 2P, 라운드는 왼쪽 아래 작은 판).
  * 엔진은 Run 이 고정 60틱으로 돌리고, 여기서는 prev → 지금 사이를 보간해 그린다 (run.lerp).
  * 소리 · 배경음 · 지역 클리어 조각 보내기 · 게임 끝은 hooks 로 바깥(main.ts)에 알린다.
  */
@@ -9,7 +9,8 @@ import {
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
 import { BOARD_H, BOARD_W, CHAR_INFO, FRONT, REGIONS, SIDE, TILE_PX, bossKey, charRate, drawBoard, enemyKey, itemKey } from '../assets.ts';
-import type { Run, TickInfo } from '../game/run.ts';
+import type { Inputs, Run, TickInfo } from '../game/run.ts';
+import { hiDpi } from '../ui/dpr.ts';
 
 const W = 960;
 /** 판 왼쪽 위 (화면 좌표) */
@@ -30,9 +31,19 @@ export interface PlayHooks {
   event(e: GameEvent, s: GameState): void;
   /** 지역 n 을 깼을 때 배너 아랫줄 (새로 열린 친구 등). 없으면 null */
   regionNote(n: number): string | null;
-  /** 이번 틱 입력 (main 이 Input 또는 봇에서) */
-  input(): number;
+  /** 이번 틱 입력 (main 이 Input 또는 봇에서). 둘이 하기 방장은 [1P, 2P] */
+  input(): Inputs;
+  /** 프레임마다 먼저 (둘이 하기 손님: 내 입력 보내기 + 받은 줄 돌리기). true 를 돌려주면 run.update 를 하지 않는다 */
+  frame?(deltaMs: number): boolean;
   best: number;
+  /** 둘이 하기: 이 기기 사람 자리 · 두 사람 닉네임 */
+  duo?: { me: number; names: string[] };
+}
+
+interface PlayerHud {
+  face: Phaser.GameObjects.Image; nick: Txt; score: Txt; lives: Txt;
+  letters: { bg: Phaser.GameObjects.Arc; t: Txt }[]; items: Phaser.GameObjects.Image[]; watch: Txt;
+  last: { score: number; lives: number; letters: number; items: string; mode: string };
 }
 
 type Txt = Phaser.GameObjects.Text;
@@ -60,20 +71,24 @@ export class PlayScene extends Phaser.Scene {
   private landT = [0, 0];
   private wasGrounded = [true, true];
   private frame = 0;
-  // 정보판
-  private hud!: {
-    face: Phaser.GameObjects.Image; nick: Txt; score: Txt; lives: Txt; heart: Phaser.GameObjects.Image;
-    letters: { bg: Phaser.GameObjects.Arc; t: Txt }[]; items: Phaser.GameObjects.Image[];
-    round: Txt; region: Txt; best: Txt; bossLine: Txt; keys: Txt;
-  };
-  private last = { score: -1, lives: -1, letters: -1, round: -1, items: '' };
+  // 정보판 (판마다 새로: 혼자 / 둘이 모양이 다르다)
+  private hudObjs: Phaser.GameObjects.GameObject[] = [];
+  private pHud: PlayerHud[] = [];
+  private rHud!: { round: Txt; region: Txt; bossLine: Txt; best: Txt | null };
+  private lastRound = -1;
+  /** 캐릭터 위 1P · 2P 표시와 말풍선 (둘이 하기) */
+  private tags: Txt[] = [];
+  private says: ({ box: Phaser.GameObjects.Container; until: number } | undefined)[] = [];
+  /** 진짜 시간 (Phaser 의 delta 는 고르게 다듬어져 느린 기기에서 게임 시간이 늦어진다) */
+  private lastNow = 0;
 
   constructor() { super('play'); }
 
   create() {
+    hiDpi(this);
     this.bubbles.clear(); this.foes.clear(); this.items.clear(); this.shots.clear();
-    this.boss = null; this.drawnRound = 0; this.heroes = []; this.rideBub = [];
-    this.last = { score: -1, lives: -1, letters: -1, round: -1, items: '' };
+    this.boss = null; this.drawnRound = 0; this.heroes = []; this.rideBub = []; this.tags = []; this.says = [];
+    this.hudObjs = []; this.pHud = []; this.lastRound = -1; this.lastNow = 0;
     this.cameras.main.setBackgroundColor('#9fd6ff');
     // 바탕 (판 밖): 하늘 그라데이션
     const bg = this.add.graphics();
@@ -88,7 +103,10 @@ export class PlayScene extends Phaser.Scene {
     this.bossName = text(this, BX + BOARD_W / 2, BY + 14, '', 15, '#ffffff', 4).setDepth(9);
     this.hurryTxt = text(this, BX + BOARD_W / 2, BY + BOARD_H / 2 - 60, '서둘러!', 54, '#ff4d6d', 8).setDepth(12).setVisible(false);
     this.dim = this.add.rectangle(BX, BY, BOARD_W, BOARD_H, 0x2a1a10, 0.45).setOrigin(0).setDepth(20).setVisible(false);
-    this.makeHud();
+    // 키보드 안내 (터치 기기는 화면 버튼이 그 자리에 온다 — main 이 setKeysHint)
+    this.add.text(80, 455, '← → 이동\nX · ↑ 점프\nZ · Space 거품\nEsc 멈춤', {
+      fontFamily: FONT, fontSize: '14px', color: '#2a1a10', align: 'center', lineSpacing: 6,
+    }).setOrigin(0.5).setName('keysHint').setVisible(false);
   }
 
   /** 새 판 (run 을 받은 뒤) */
@@ -97,12 +115,13 @@ export class PlayScene extends Phaser.Scene {
     this.hooks = hooks;
     for (const h of this.heroes) h.destroy();
     for (const b of this.rideBub) b.destroy();
+    for (const t of this.tags) t.destroy();
+    for (const b of this.says) b?.box.destroy();
+    this.says = [];
     this.heroes = run.s.players.map((p) => this.add.sprite(0, 0, `hero-${p.character}`, SIDE.stand).setOrigin(0.5, 0.86).setScale(HERO_SCALE).setDepth(4));
     this.rideBub = run.s.players.map((p) => this.add.image(0, 0, `bub-${p.character}`).setDisplaySize(64, 64).setDepth(5).setVisible(false));
-    const p0 = run.s.players[0];
-    this.hud.face.setTexture(`hero-${p0.character}`, FRONT);
-    this.hud.nick.setText(CHAR_INFO[p0.character]?.nick ?? '');
-    this.hud.best.setText(hooks.best.toLocaleString());
+    this.tags = hooks.duo ? run.s.players.map((_, i) => text(this, 0, 0, i === hooks.duo!.me ? '나' : `${i + 1}P`, 13, i === 0 ? '#9fd0ff' : '#ffb3d9', 4).setDepth(7)) : [];
+    this.makeHud(run.s.players, hooks);
     this.clearPools();
     this.drawnRound = 0;
     run.onTick = (t) => this.onTick(t);
@@ -130,39 +149,57 @@ export class PlayScene extends Phaser.Scene {
     return g;
   }
 
-  private makeHud() {
-    // 1P (왼쪽)
-    this.panel(8, 10, 144, 300);
-    const pill = this.add.graphics();
-    pill.fillStyle(0x3d8bff, 1).fillRoundedRect(20, 20, 40, 24, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(20, 20, 40, 24, 12);
-    text(this, 40, 32, '1P', 16, '#ffffff', 3);
-    const nick = text(this, 104, 32, '', 15, INK, 0);
-    const face = this.add.image(80, 92, 'hero-rat', FRONT).setScale(0.42);
-    text(this, 80, 146, '점수', 14, '#8a6a4a', 0);
-    const score = text(this, 80, 170, '0', 26, '#ffd34d', 5);
-    const heart = this.add.image(58, 206, 'heart');
-    const lives = text(this, 92, 206, '×2', 20, INK, 0);
-    const letters = LETTERS.map((ch, i) => {
-      const bg = this.add.circle(32 + i * 32, 244, 14, 0xeee2c8).setStrokeStyle(2, 0x2a1a10);
-      const t = text(this, 32 + i * 32, 245, ch, 16, '#c9b48e', 0);
-      return { bg, t };
-    });
-    const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, i) => this.add.image(29 + i * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18));
-    // 오른쪽: 라운드
-    this.panel(808, 64, 144, 246);
-    text(this, 880, 86, '라운드', 15, '#8a6a4a', 0);
-    const round = text(this, 880, 118, '1', 40, '#ffffff', 6);
-    const region = text(this, 880, 158, '', 16, INK, 0);
-    const bossLine = text(this, 880, 182, '', 14, '#ff4d6d', 0);
-    text(this, 880, 222, '최고 점수', 14, '#8a6a4a', 0);
-    const best = text(this, 880, 246, '0', 20, INK, 0);
-    const keys = this.add.text(880, 286, '', { fontFamily: FONT, fontSize: '12px', color: '#8a6a4a', align: 'center' }).setOrigin(0.5);
-    this.hud = { face, nick, score, lives, heart, letters, items, round, region, best, bossLine, keys };
-    // 키보드 안내 (터치 기기는 화면 버튼이 그 자리에 온다 — main 이 setKeysHint)
-    const hint = this.add.text(80, 420, '← → 이동\nX · ↑ 점프\nZ · Space 거품\nEsc 멈춤', {
-      fontFamily: FONT, fontSize: '14px', color: '#2a1a10', align: 'center', lineSpacing: 6,
-    }).setOrigin(0.5).setName('keysHint');
-    hint.setVisible(false);
+  private makeHud(players: readonly Player[], hooks: PlayHooks) {
+    for (const o of this.hudObjs) o.destroy();
+    this.hudObjs = [];
+    const keep = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.hudObjs.push(o); return o; };
+    const t = (x: number, y: number, str: string, size: number, color = '#ffffff', stroke = 5) => keep(text(this, x, y, str, size, color, stroke));
+    const panel = (x: number, y: number, w: number, h: number) => keep(this.panel(x, y, w, h));
+    const duo = !!hooks.duo;
+    // 사람 정보판: 1P 왼쪽 · 2P 오른쪽
+    const playerPanel = (i: number, x0: number) => {
+      const p = players[i];
+      panel(x0, 10, 144, 300);
+      const pill = keep(this.add.graphics());
+      const col = i === 0 ? 0x3d8bff : 0xff6fb0;
+      pill.fillStyle(col, 1).fillRoundedRect(x0 + 12, 20, 40, 24, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(x0 + 12, 20, 40, 24, 12);
+      t(x0 + 32, 32, `${i + 1}P`, 16, '#ffffff', 3);
+      const name = duo ? hooks.duo!.names[i] ?? '' : CHAR_INFO[p.character]?.nick ?? '';
+      const nick = t(x0 + 96, 32, name.length > 6 ? `${name.slice(0, 6)}…` : name, 15, INK, 0);
+      const face = keep(this.add.image(x0 + 72, 92, `hero-${p.character}`, FRONT).setScale(0.42));
+      t(x0 + 72, 146, '점수', 14, '#8a6a4a', 0);
+      const score = t(x0 + 72, 170, '0', 26, '#ffd34d', 5);
+      keep(this.add.image(x0 + 50, 206, 'heart'));
+      const lives = t(x0 + 84, 206, '×2', 20, INK, 0);
+      const letters = LETTERS.map((ch, k) => {
+        const bg = keep(this.add.circle(x0 + 24 + k * 32, 244, 14, 0xeee2c8).setStrokeStyle(2, 0x2a1a10));
+        return { bg, t: t(x0 + 24 + k * 32, 245, ch, 16, '#c9b48e', 0) };
+      });
+      const items = ['item-shoes', 'item-candyRange', 'item-candySpeed', 'item-candyRate'].map((k, n) => keep(this.add.image(x0 + 21 + n * 34, 284, k).setDisplaySize(28, 28).setAlpha(0.18)));
+      const watch = t(x0 + 72, 92, '지켜보는 중', 18, '#ffffff', 5).setDepth(3).setVisible(false);
+      this.pHud.push({ face, nick, score, lives, letters, items, watch, last: { score: -1, lives: -1, letters: -1, items: '', mode: '' } });
+    };
+    this.pHud = [];
+    playerPanel(0, 8);
+    if (duo) {
+      playerPanel(1, 808);
+      // 라운드: 왼쪽 아래 작은 판
+      panel(8, 320, 144, 84);
+      const round = t(80, 342, '라운드 1', 20, '#ffffff', 5);
+      const region = t(80, 368, '', 14, INK, 0);
+      const bossLine = t(80, 389, '', 13, '#ff4d6d', 0);
+      this.rHud = { round, region, bossLine, best: null };
+    } else {
+      panel(808, 64, 144, 246);
+      t(880, 86, '라운드', 15, '#8a6a4a', 0);
+      const round = t(880, 118, '1', 40, '#ffffff', 6);
+      const region = t(880, 158, '', 16, INK, 0);
+      const bossLine = t(880, 182, '', 14, '#ff4d6d', 0);
+      t(880, 222, '최고 점수', 14, '#8a6a4a', 0);
+      const best = t(880, 246, hooks.best.toLocaleString(), 20, INK, 0);
+      this.rHud = { round, region, bossLine, best };
+    }
+    this.lastRound = -1;
   }
 
   /** 키보드 안내 보이기 (터치 기기가 아니면) */
@@ -170,38 +207,77 @@ export class PlayScene extends Phaser.Scene {
     (this.children.getByName('keysHint') as Txt | null)?.setVisible(on);
   }
 
+  /** 둘이 하기 대화: idx 사람 캐릭터 위에 말풍선 (지켜보는 중이면 그 사람 정보판 위) */
+  say(idx: number, msg: string) {
+    this.says[idx]?.box.destroy();
+    const tx = this.add.text(0, 0, msg, { fontFamily: FONT, fontSize: '17px', color: INK }).setOrigin(0.5);
+    const w = Math.max(40, tx.width + 20), h = 30;
+    const g = this.add.graphics();
+    g.fillStyle(0xffffff, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 12).lineStyle(2, 0x2a1a10, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 12);
+    g.fillStyle(0xffffff, 1).fillTriangle(-6, h / 2 - 1, 6, h / 2 - 1, 0, h / 2 + 8);
+    g.lineStyle(2, 0x2a1a10, 1).lineBetween(-6, h / 2, 0, h / 2 + 8).lineBetween(6, h / 2, 0, h / 2 + 8);
+    const box = this.add.container(0, 0, [g, tx]).setDepth(18);
+    this.tweens.add({ targets: box, scale: { from: 0.5, to: 1 }, duration: 180, ease: 'Back.Out' });
+    this.says[idx] = { box, until: performance.now() + 2500 };
+    this.placeSays();
+  }
+
+  private placeSays() {
+    const s = this.run?.s;
+    const now = performance.now();
+    this.says.forEach((b, i) => {
+      if (!b) return;
+      if (now > b.until) { b.box.destroy(); this.says[i] = undefined; return; }
+      const sp = this.heroes[i];
+      const pl = s?.players[i];
+      if (sp && sp.visible && pl && pl.mode !== 'out') b.box.setPosition(Phaser.Math.Clamp(sp.x, BX + 50, BX + BOARD_W - 50), Math.max(BY + 20, sp.y - 64));
+      else b.box.setPosition(i === 0 ? 80 : 880, 64);
+    });
+  }
+
   private updateHud(s: GameState) {
-    const p = s.players[0];
-    const L = this.last;
-    if (p.score !== L.score) {
-      if (L.score >= 0) this.tweens.add({ targets: this.hud.score, scale: { from: 1.18, to: 1 }, duration: 160 });
-      L.score = p.score;
-      this.hud.score.setText(p.score.toLocaleString());
-    }
-    if (p.lives !== L.lives) { L.lives = p.lives; this.hud.lives.setText(`×${p.lives}`); }
-    if (p.letters !== L.letters) {
-      L.letters = p.letters;
-      const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
-      this.hud.letters.forEach((l, i) => {
-        const on = !!(p.letters & (1 << i));
-        l.bg.setFillStyle(on ? cols[i] : 0xeee2c8);
-        l.t.setColor(on ? '#ffffff' : '#c9b48e');
-      });
-    }
-    const it = `${+p.shoes}${+p.candyRange}${+p.candySpeed}${+p.candyRate}`;
-    if (it !== L.items) {
-      L.items = it;
-      [p.shoes, p.candyRange, p.candySpeed, p.candyRate].forEach((on, i) => this.hud.items[i].setAlpha(on ? 1 : 0.18));
-    }
-    if (s.round !== L.round) {
-      L.round = s.round;
+    s.players.forEach((p, i) => {
+      const H = this.pHud[i];
+      if (!H) return;
+      const L = H.last;
+      if (p.score !== L.score) {
+        if (L.score >= 0) this.tweens.add({ targets: H.score, scale: { from: 1.18, to: 1 }, duration: 160 });
+        L.score = p.score;
+        H.score.setText(p.score.toLocaleString());
+      }
+      if (p.lives !== L.lives) { L.lives = p.lives; H.lives.setText(`×${p.lives}`); }
+      if (p.letters !== L.letters) {
+        L.letters = p.letters;
+        const cols = [0xff4d6d, 0xf0a500, 0x4cb86a, 0x3d8bff];
+        H.letters.forEach((l, k) => {
+          const on = !!(p.letters & (1 << k));
+          l.bg.setFillStyle(on ? cols[k] : 0xeee2c8);
+          l.t.setColor(on ? '#ffffff' : '#c9b48e');
+        });
+      }
+      const it = `${+p.shoes}${+p.candyRange}${+p.candySpeed}${+p.candyRate}`;
+      if (it !== L.items) {
+        L.items = it;
+        [p.shoes, p.candyRange, p.candySpeed, p.candyRate].forEach((on, k) => H.items[k].setAlpha(on ? 1 : 0.18));
+      }
+      if (p.mode !== L.mode) {
+        L.mode = p.mode;
+        const out = p.mode === 'out' && s.players.length > 1;
+        H.watch.setVisible(out);
+        H.face.setAlpha(out ? 0.35 : 1);
+      }
+    });
+    if (s.round !== this.lastRound) {
+      this.lastRound = s.round;
       const def = roundDef(s.round);
-      this.hud.round.setText(String(s.round));
-      this.hud.region.setText(`${def.region}지역 · ${REGIONS[def.region - 1].name}`);
-      this.hud.bossLine.setText(def.boss ? `대장전 · ${REGIONS[def.region - 1].boss}` : `${def.region}-${((s.round - 1) % 8) + 1}`);
-      this.hud.bossLine.setColor(def.boss ? '#ff4d6d' : '#8a6a4a');
+      const R = this.rHud;
+      R.round.setText(R.best ? String(s.round) : `라운드 ${s.round}`);
+      R.region.setText(`${def.region}지역 · ${REGIONS[def.region - 1].name}`);
+      R.bossLine.setText(def.boss ? `대장전 · ${REGIONS[def.region - 1].boss}` : `${def.region}-${((s.round - 1) % 8) + 1}`);
+      R.bossLine.setColor(def.boss ? '#ff4d6d' : '#8a6a4a');
     }
-    if (this.hooks && p.score > this.hooks.best) this.hud.best.setText(p.score.toLocaleString());
+    const p0 = s.players[0];
+    if (this.rHud.best && this.hooks && p0.score > this.hooks.best) this.rHud.best.setText(p0.score.toLocaleString());
   }
 
   // ---------------- 사건 ----------------
@@ -290,7 +366,7 @@ export class PlayScene extends Phaser.Scene {
 
   private roundStart(n: number, first: boolean) {
     const def = roundDef(n);
-    if (this.drawnRound !== n) { drawBoard(this, def); this.boardImg.setTexture('board'); this.drawnRound = n; }
+    if (this.drawnRound !== n) { drawBoard(this, def); this.boardImg.setTexture('board').setDisplaySize(BOARD_W, BOARD_H); this.drawnRound = n; }
     this.clearPools();
     this.hurryTxt.setVisible(false);
     this.hooks?.bgm(def.boss ? 'boss' : 'main');
@@ -347,19 +423,30 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------------- 그리기 ----------------
 
-  /** 진짜 시간 (Phaser 의 delta 는 고르게 다듬어져 느린 기기에서 게임 시간이 늦어진다) */
-  private lastNow = 0;
-
   update() {
+    if (!this.advance(250)) return;
+    this.frame++;
+    this.render(this.run!.s);
+    if (this.says.length) this.placeSays();
+  }
+
+  /** 시간만큼 판을 돌린다 (그리지 않는다). 판이 있으면 true */
+  private advance(maxFrame: number): boolean {
     const run = this.run;
     const now = performance.now();
     const delta = this.lastNow ? now - this.lastNow : 0;
     this.lastNow = now;
-    if (!run || !this.hooks) return;
-    run.update(delta, () => this.hooks!.input());
-    this.frame++;
-    this.render(run.s);
+    if (!run || !this.hooks) return false;
+    if (this.hooks.frame?.(delta)) return true;
+    run.update(delta, () => this.hooks!.input(), maxFrame);
+    return true;
   }
+
+  /**
+   * 탭을 숨겨 Phaser 가 멈춘 동안 (둘이 하기 방장): 바깥 타이머가 불러 판을 계속 돌린다 — 손님 화면이 멈추지 않게.
+   * 숨긴 탭의 타이머는 1초에 한 번쯤만 불리므로 한 번에 1초까지 따라잡는다.
+   */
+  pump() { this.advance(1000); }
 
   private render(s: GameState) {
     const run = this.run!;
@@ -457,13 +544,17 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private renderPlayers(s: GameState, run: Run, tick: number) {
-    s.players.forEach((pl: Player, i) => {
+    s.players.forEach((real: Player, i) => {
       const sp = this.heroes[i];
       const ride = this.rideBub[i];
+      const tag = this.tags[i];
       if (!sp) return;
-      if (pl.mode === 'out') { sp.setVisible(false); ride.setVisible(false); return; }
+      // 둘이 하기 손님: 내 캐릭터는 예측한 모습 (방장이 아직 받지 않은 내 입력을 먼저 돌려 본 것)
+      const guess = s.phase === 'play' ? run.override?.(i) ?? null : null;
+      const pl = guess ?? real;
+      if (pl.mode === 'out') { sp.setVisible(false); ride.setVisible(false); tag?.setVisible(false); return; }
       sp.setVisible(true);
-      const p = run.lerp(`p${i}`, pl.x, pl.y);
+      const p = guess ? { x: guess.x, y: guess.y } : run.lerp(`p${i}`, pl.x, pl.y);
       let x = sx(p.x + BODY / 2), y = sy(p.y + BODY) + 1;
       let frame: number = SIDE.stand;
       let scx = 1, scy = 1, angle = 0, alpha = 1;
@@ -493,6 +584,7 @@ export class PlayScene extends Phaser.Scene {
       }
       sp.setFrame(frame).setPosition(x, y).setScale(HERO_SCALE * scx, HERO_SCALE * scy).setAngle(angle).setAlpha(alpha);
       sp.setFlipX(pl.dir < 0);
+      tag?.setVisible(true).setPosition(x, y - 50).setAlpha(alpha);
     });
   }
 

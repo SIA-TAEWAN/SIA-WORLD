@@ -7,15 +7,20 @@
  *   run.alpha                     // 0~1: prev → 지금 사이 그리기 비율
  *   run.takeChunk()               // 지금까지 기록 (조각 보내기)
  *
+ * 둘이 하기: input 이 [1P, 2P] 를 돌려준다 (방장). 손님 기기는 방장이 보낸 입력 줄을 같은 엔진으로 돌린다 —
+ * 줄이 비면 input 이 null 을 돌려주고 기다린다 (../duo/guest.ts). afterTick = 이번 틱에 쓴 입력 (방장이 손님에게 보낸다).
+ *
  * 입력은 프레임 사이에 눌렀다 뗀 것도 놓치지 않게 Input 쪽에서 한 틱 동안 붙잡아 준다 (input.ts latch).
  */
-import { H, LogWriter, TPS, isOver, step, type Bubble, type Enemy, type GameEvent, type GameState, type Item } from '../rules.ts';
+import { H, LogWriter, TPS, isOver, step, type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player } from '../rules.ts';
 
 export const DT = 1000 / TPS;
 /** 한 프레임에 따라잡는 최대 시간 (탭을 오래 비웠다 돌아와도 한꺼번에 몰아 돌리지 않는다) */
 const MAX_FRAME = 250;
 
 export interface Pos { x: number; y: number }
+/** 한 틱 입력: 혼자면 숫자 하나, 둘이면 [1P, 2P] */
+export type Inputs = number | readonly number[];
 export interface TickInfo {
   events: GameEvent[];
   /** 이번 틱에 없어진 거품 (터짐 · 저절로 사라짐) */
@@ -38,34 +43,61 @@ export class Run {
   private enemies = new Map<number, Enemy>();
   private items = new Map<number, Item>();
   onTick: ((t: TickInfo) => void) | null = null;
+  /** 이번 틱에 쓴 입력 (둘이 하기 방장: 손님에게 보낼 줄) */
+  afterTick: ((inputs: readonly number[], run: Run) => void) | null = null;
+  /** 그릴 때 이 사람은 엔진 상태 대신 이것으로 (둘이 하기 손님: 내 캐릭터 예측). null = 그대로 */
+  override: ((idx: number) => Player | null) | null = null;
+  /** 지금까지 돈 틱 수 (이 Run 이 만든 상태부터 · reset 으로 맞춘다) */
+  n = 0;
+  /** 기록을 남긴다 (손님 기기는 남기지 않는다 — 기록은 방장이 보낸다) */
+  record = true;
 
-  constructor(readonly s: GameState) {
+  constructor(public s: GameState) {
     this.snapshot();
   }
 
   get alpha() { return Math.min(1, this.acc / DT); }
   get over() { return isOver(this.s); }
+  /** 그림용 틱 (흔들림 · 깜빡임) */
+  get renderTick() { return this.s.tick + this.alpha; }
 
-  /** deltaMs 만큼 시간을 보내며 돈 틱 수. input = 이번 틱 입력 (틱마다 부른다: 붙잡은 누름을 한 틱 뒤에 놓게) */
-  update(deltaMs: number, input: () => number): number {
+  /**
+   * deltaMs 만큼 시간을 보내며 돈 틱 수. input = 이번 틱 입력 (틱마다 부른다: 붙잡은 누름을 한 틱 뒤에 놓게).
+   * input 이 null 이면 (손님: 받은 줄이 비었다) 거기서 기다린다. maxFrame = 한 프레임에 따라잡는 최대 시간.
+   */
+  update(deltaMs: number, input: () => Inputs | null, maxFrame = MAX_FRAME): number {
     if (this.paused || this.over) { this.acc = 0; return 0; }
-    this.acc += Math.min(Math.max(deltaMs, 0), MAX_FRAME);
+    this.acc += Math.min(Math.max(deltaMs, 0), maxFrame);
     let n = 0;
     while (this.acc >= DT && !this.over) {
+      const v = input();
+      if (v === null) { this.acc = Math.min(this.acc, DT); break; }
       this.acc -= DT;
-      this.tick(input());
+      this.tick(v);
       n++;
     }
     return n;
   }
 
+  /** 다른 상태로 갈아 끼운다 (손님: 방장이 보낸 전체 상태). n = 그 상태까지 돈 틱 수 */
+  reset(s: GameState, n: number) {
+    this.s = s;
+    this.n = n;
+    this.acc = 0;
+    this.snapshot();
+    this.remember();
+  }
+
   /** 한 틱 (기록 + 엔진 + 사라진 것 찾기) */
-  tick(inp: number) {
+  tick(inp: Inputs) {
+    const arr = typeof inp === 'number' ? [inp] : inp;
     const round = this.s.round;
     this.snapshot();
     this.remember();
-    this.log.push([inp]);
-    step(this.s, [inp]);
+    if (this.record) this.log.push(arr);
+    step(this.s, arr);
+    this.n++;
+    this.afterTick?.(arr, this);
     const roundChanged = this.s.round !== round;
     const gone: Bubble[] = [];
     const goneEnemies: Enemy[] = [];

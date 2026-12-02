@@ -39,4 +39,6 @@ export const GAMES: SmokeGame[] = [
   { dir: 'box', name: '상자', start: ['#startBtn','canvas#board'] },
   { dir: 'traffic', name: '트래픽', start: ['#startBtn','canvas#board'] },
   { dir: 'bubble', name: '보글', landscape: true, start: ['#solo', '#go'] },
+  // 둘이 하기 화면(2P 정보판 · 두 캐릭터): Supabase 가 막혀 있으니 테스트 모드의 봇 친구로
+  { dir: 'bubble', name: '보글 둘이(봇)', landscape: true, query: '?local=1&duo=bot', start: ['#duo', '#go'] },
 ];

@@ -6,6 +6,7 @@
  *   &bot=1      자동 플레이 (src/bot.ts — 연출 · 소리 확인용)
  *   &coins=500  시아코인 (고양이 사기 시험, 기본 500)
  *   &lock=1     처음 계정처럼 (1지역 · 쥐만 열림)
+ *   &duo=bot    둘이 하기 = 이 기기에서 봇 친구와 (방 없이). 봇 없이 ?local=1 이면 같은 브라우저의 탭끼리 방을 만든다
  */
 const loc = typeof location !== 'undefined' ? location : null;
 const params = new URLSearchParams(loc?.search ?? '');
@@ -18,3 +19,7 @@ export const LOCAL_SEED = LOCAL_MODE && params.get('seed') && /^\d+$/.test(param
 export const LOCAL_BOT = LOCAL_MODE && params.get('bot') === '1';
 export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Number(params.get('coins')) || 0) : 500;
 export const LOCAL_LOCKED = LOCAL_MODE && params.get('lock') === '1';
+/** &duo=bot  둘이 하기를 봇 친구와 (방 없이 이 기기에서만 — 2P 화면 확인용) */
+export const LOCAL_DUO_BOT = LOCAL_MODE && params.get('duo') === 'bot';
+/** 둘이 하기 초대 링크 (?room=코드) — 테스트 모드에서는 같은 브라우저의 다른 탭끼리 (BroadcastChannel) */
+export const ROOM_PARAM = params.get('room');
