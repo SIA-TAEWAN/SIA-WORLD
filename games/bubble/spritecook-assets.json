@@ -1,0 +1,36 @@
+{
+  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json.",
+  "model": "gpt-image-2.5-flare",
+  "assets": [
+    {
+      "asset_id": "507ccc31-fe1f-4e2a-b01f-9d7d7d08f087",
+      "label": "참고 업로드: raw/ref-zodiac.png (card-twelve + card-village + 십이지 full 12) — 카드 3장의 스타일 참고",
+      "credits": 0,
+      "sha12": "70f018dec436"
+    },
+    {
+      "asset_id": "02a82c32-6009-41f2-b5e2-4abe8778f424",
+      "label": "보글 간식·아이템 18개 시트 → raw/bubble-sheet.png → bubble/*.png",
+      "credits": 22,
+      "sha12": "2058bc53f91b"
+    },
+    {
+      "asset_id": "181598f0-b7e4-4e6e-aa2b-3954162de2df",
+      "label": "로비 카드 시아보글 → raw/card-bubble.png → cards/card-bubble.png",
+      "credits": 22,
+      "sha12": "6a292736ff1e"
+    },
+    {
+      "asset_id": "3b34402e-aee4-478f-9aef-d717a7fdd089",
+      "label": "로비 카드 시아산책 → raw/card-walk.png → cards/card-walk.png",
+      "credits": 22,
+      "sha12": "1161e1046dc6"
+    },
+    {
+      "asset_id": "25f7456d-1fee-425f-800d-07ae21c782fb",
+      "label": "로비 카드 시아대전 → raw/card-war.png → cards/card-war.png",
+      "credits": 22,
+      "sha12": "e5c0c88ea8d7"
+    }
+  ]
+}

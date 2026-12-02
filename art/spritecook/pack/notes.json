@@ -1,80 +1,80 @@
 {
- "purpose": "최종 소품 그림 묶음 (시아보글 간식·아이템, 시아대전 소품, 로비 카드 3장). 게임 코드 미적용, 커밋 안 함",
- "date": "2026-12-02",
- "model": "gpt-image-2.5-flare",
- "quality": "medium",
- "resolution": "2K",
- "method": "여러 개를 한 장 시트로 뽑아 투명 빈칸 기준으로 스크립트로 자름 (auto_slice_asset 은 쓰지 않음). 카드는 16:9 → 16:10 으로 잘라 640x400, 256색 PNG",
- "credits": {
-  "spent": 154,
-  "per_job": "2K 14 + 참고 그림 1장 8 = 22",
-  "refunded": 22,
-  "note": "요새 시트 첫 시도는 안전 검사에 막혀 22 환불, 낱말을 순하게 바꿔 다시 뽑음. 잔액은 다른 에이전트가 같이 써서 내 몫만 적음"
- },
- "assets": [
-  {
-   "asset_id": "776d0d78-4f1c-41bd-81c6-059fa53447c1",
-   "label": "참고(기존 업로드): twelve hero-rat.png — 소품 4장의 스타일 참고",
-   "credits": 0
+  "purpose": "보글 간식·아이템, 대전 소품, 로비 카드 (2026-12-02). 게임에 적용됨 (feat/art-pack).",
+  "date": "2026-12-02",
+  "model": "gpt-image-2.5-flare",
+  "quality": "medium",
+  "resolution": "2K",
+  "method": "여러 개를 한 장 시트로 뽑아 투명 빈칸 기준으로 스크립트로 자름 (auto_slice_asset 은 쓰지 않음). 카드는 16:9 → 16:10 으로 잘라 640x400, 256색 PNG",
+  "credits": {
+    "spent": 154,
+    "per_job": "2K 14 + 참고 그림 1장 8 = 22",
+    "refunded": 22,
+    "note": "요새 시트 첫 시도는 안전 검사에 막혀 22 환불, 낱말을 순하게 바꿔 다시 뽑음. 잔액은 다른 에이전트가 같이 써서 내 몫만 적음"
   },
-  {
-   "asset_id": "507ccc31-fe1f-4e2a-b01f-9d7d7d08f087",
-   "label": "참고 업로드: raw/ref-zodiac.png (card-twelve + card-village + 십이지 full 12) — 카드 3장의 스타일 참고",
-   "credits": 0,
-   "sha12": "70f018dec436"
-  },
-  {
-   "asset_id": "02a82c32-6009-41f2-b5e2-4abe8778f424",
-   "label": "보글 간식·아이템 18개 시트 → raw/bubble-sheet.png → bubble/*.png",
-   "credits": 22,
-   "sha12": "2058bc53f91b"
-  },
-  {
-   "asset_id": "8085329f-1ffe-41e4-8e78-5ac81bdbeb92",
-   "label": "대전 말 6자세 시트 → raw/horse-sheet.png → war/horse*.png",
-   "credits": 22,
-   "sha12": "e1f3c75e9fdc"
-  },
-  {
-   "asset_id": "a5143399-409b-459d-b4a3-7ef8da99438f",
-   "label": "대전 대포·요새 12개 시트 → raw/fort-sheet.png → war/cannon* wall* gate …",
-   "credits": 22,
-   "sha12": "ecbde6c36519"
-  },
-  {
-   "asset_id": "a291df0d-38ba-4ad0-8518-748fac852da1",
-   "label": "대전 열차 3량 시트 → raw/train-sheet.png → war/train-*.png",
-   "credits": 22,
-   "sha12": "13e85032c52e"
-  },
-  {
-   "asset_id": "181598f0-b7e4-4e6e-aa2b-3954162de2df",
-   "label": "로비 카드 시아보글 → raw/card-bubble.png → cards/card-bubble.png",
-   "credits": 22,
-   "sha12": "6a292736ff1e"
-  },
-  {
-   "asset_id": "3b34402e-aee4-478f-9aef-d717a7fdd089",
-   "label": "로비 카드 시아산책 → raw/card-walk.png → cards/card-walk.png",
-   "credits": 22,
-   "sha12": "1161e1046dc6"
-  },
-  {
-   "asset_id": "25f7456d-1fee-425f-800d-07ae21c782fb",
-   "label": "로비 카드 시아대전 → raw/card-war.png → cards/card-war.png",
-   "credits": 22,
-   "sha12": "e5c0c88ea8d7"
-  },
-  {
-   "job_id": "77d1a061-78b1-46df-a5e8-d610f1896266",
-   "label": "대포·요새 시트 첫 시도 — content_policy_violation, 환불",
-   "credits": 0
+  "assets": [
+    {
+      "asset_id": "776d0d78-4f1c-41bd-81c6-059fa53447c1",
+      "label": "참고(기존 업로드): twelve hero-rat.png — 소품 4장의 스타일 참고",
+      "credits": 0
+    },
+    {
+      "asset_id": "507ccc31-fe1f-4e2a-b01f-9d7d7d08f087",
+      "label": "참고 업로드: raw/ref-zodiac.png (card-twelve + card-village + 십이지 full 12) — 카드 3장의 스타일 참고",
+      "credits": 0,
+      "sha12": "70f018dec436"
+    },
+    {
+      "asset_id": "02a82c32-6009-41f2-b5e2-4abe8778f424",
+      "label": "보글 간식·아이템 18개 시트 → raw/bubble-sheet.png → bubble/*.png",
+      "credits": 22,
+      "sha12": "2058bc53f91b"
+    },
+    {
+      "asset_id": "8085329f-1ffe-41e4-8e78-5ac81bdbeb92",
+      "label": "대전 말 6자세 시트 → raw/horse-sheet.png → war/horse*.png",
+      "credits": 22,
+      "sha12": "e1f3c75e9fdc"
+    },
+    {
+      "asset_id": "a5143399-409b-459d-b4a3-7ef8da99438f",
+      "label": "대전 대포·요새 12개 시트 → raw/fort-sheet.png → war/cannon* wall* gate …",
+      "credits": 22,
+      "sha12": "ecbde6c36519"
+    },
+    {
+      "asset_id": "a291df0d-38ba-4ad0-8518-748fac852da1",
+      "label": "대전 열차 3량 시트 → raw/train-sheet.png → war/train-*.png",
+      "credits": 22,
+      "sha12": "13e85032c52e"
+    },
+    {
+      "asset_id": "181598f0-b7e4-4e6e-aa2b-3954162de2df",
+      "label": "로비 카드 시아보글 → raw/card-bubble.png → cards/card-bubble.png",
+      "credits": 22,
+      "sha12": "6a292736ff1e"
+    },
+    {
+      "asset_id": "3b34402e-aee4-478f-9aef-d717a7fdd089",
+      "label": "로비 카드 시아산책 → raw/card-walk.png → cards/card-walk.png",
+      "credits": 22,
+      "sha12": "1161e1046dc6"
+    },
+    {
+      "asset_id": "25f7456d-1fee-425f-800d-07ae21c782fb",
+      "label": "로비 카드 시아대전 → raw/card-war.png → cards/card-war.png",
+      "credits": 22,
+      "sha12": "e5c0c88ea8d7"
+    },
+    {
+      "job_id": "77d1a061-78b1-46df-a5e8-d610f1896266",
+      "label": "대포·요새 시트 첫 시도 — content_policy_violation, 환불",
+      "credits": 0
+    }
+  ],
+  "outputs": {
+    "bubble": "bubble/*.png (96px) + bubble/2x (192px) + bubble/map.json",
+    "war": "war/*.png + map.json + README.md",
+    "cards": "cards/card-bubble.png · card-walk.png · card-war.png (640x400)",
+    "contact": "all.png"
   }
- ],
- "outputs": {
-  "bubble": "bubble/*.png (96px) + bubble/2x (192px) + bubble/map.json",
-  "war": "war/*.png + map.json + README.md",
-  "cards": "cards/card-bubble.png · card-walk.png · card-war.png (640x400)",
-  "contact": "all.png"
- }
 }

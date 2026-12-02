@@ -108,6 +108,7 @@ export class ActionPlay {
   /** 보는 사람 화면: 지난 그리기의 내 병사 x (달리는 모습 · 방향) */
   private lastX = 0;
   private prevX = 0;
+  private watchBack = false;
 
   private net: ActionNet | null;
 
@@ -337,7 +338,9 @@ export class ActionPlay {
     else if (a.punchT > 0) f = SF.attack;
     else if (a.y > 0) f = a.vy > 0 ? SF.jumpUp : SF.jumpDown;
     else if (moving) f = RUN[Math.floor(this.time * 10) % 4];
-    const back = this.net?.watch ? a.x < this.lastX : this.pad.on('L') && !this.pad.on('R');
+    // 보는 사람 화면: 움직일 때만 방향을 바꾸고, 멈추면 마지막 방향 그대로
+    if (this.net?.watch && a.x !== this.lastX) this.watchBack = a.x < this.lastX;
+    const back = this.net?.watch ? this.watchBack : this.pad.on('L') && !this.pad.on('R');
     ctx.fillStyle = 'rgba(42,26,16,.25)';
     ctx.beginPath();
     ctx.ellipse(x, baseY, 18, 4, 0, 0, Math.PI * 2);
@@ -478,9 +481,11 @@ export class ActionPlay {
           ctx.clip();
           const id = this.enemyZodiac(o.id);
           const aim = o.t < 14;
+          // 겨누지 않을 때는 등에 멘 총이라 몸보다 먼저 (전투 병사와 같은 순서)
+          if (!aim) drawMusket(ctx, id, x + 6, FLOOR + 4, 60, true, false);
           drawSide(ctx, id, x + 6, FLOOR + 4, 60, aim ? SF.attack : SF.idle, true);
           drawBand(ctx, 1 - this.me, x + 6, FLOOR + 4, 60, true);
-          drawMusket(ctx, id, x + 6, FLOOR + 4, 60, true, aim);
+          if (aim) drawMusket(ctx, id, x + 6, FLOOR + 4, 60, true, true);
           ctx.restore();
           // 돌 테두리
           ctx.strokeStyle = '#B8A27A';

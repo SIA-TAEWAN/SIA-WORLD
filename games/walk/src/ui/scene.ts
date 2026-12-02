@@ -276,13 +276,18 @@ export class Scene {
       const cv = document.createElement('canvas');
       cv.width = Math.round(tileW * res);
       cv.height = Math.round(H * res);
-      const x = cv.getContext('2d', { willReadFrequently: true })!;
+      const x = cv.getContext('2d')!;
       x.scale(res, res);
       x.drawImage(im, 0, 0, sw, sh, 0, 0, tileW, H);
-      // 위쪽 빈 하늘 색 (맨 윗줄 평균)
+      // 위쪽 빈 하늘 색 (맨 윗줄 평균) — 작은 캔버스에서 읽는다 (큰 배경 캔버스를 willReadFrequently 로 만들면 GPU 가속이 꺼져 매 프레임 그리기가 느려진다)
       let topColor = '#9FD6FF';
       try {
-        const d = x.getImageData(0, 0, cv.width, 1).data;
+        const probe = document.createElement('canvas');
+        probe.width = 64;
+        probe.height = 1;
+        const px = probe.getContext('2d', { willReadFrequently: true })!;
+        px.drawImage(im, 0, 0, sw, 1, 0, 0, 64, 1);
+        const d = px.getImageData(0, 0, 64, 1).data;
         let r = 0, g = 0, b = 0;
         const n = d.length / 4;
         for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
