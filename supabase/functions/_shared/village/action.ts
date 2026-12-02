@@ -91,7 +91,8 @@ export const ACTIONS: Record<string, Action> = {
   // 거절 순서: 'self' → 모양이 틀린 id · 없는 마을 'no village' → (규칙) 'already raided' · 'seori limit' · 'need coin' · 'too small' · 'raided enough' ·
   // 'no building' · 'nothing to take' · 'storage full'
   seori: (st, a, t, ctx) => {
-    const target = typeof a[0] === 'string' ? a[0] : '';
+    // 사용자 id 는 소문자로 (대소문자만 다른 id 로 '같은 마을은 하루 한 번'을 넘지 못하게 — auth 의 id 는 소문자)
+    const target = typeof a[0] === 'string' ? a[0].toLowerCase() : '';
     const me = ctx.me ?? bad();
     if (target === me) throw new RuleError('self');
     if (!UUID_RE.test(target) || !ctx.other) throw new RuleError('no village');
@@ -99,7 +100,7 @@ export const ACTIONS: Record<string, Action> = {
   },
   // 서리 보기 (읽기만: 서버는 저장하지 않고 look 만 돌려준다)
   seori_look: (st, a, t, ctx) => {
-    const target = typeof a[0] === 'string' ? a[0] : '';
+    const target = typeof a[0] === 'string' ? a[0].toLowerCase() : '';
     const me = ctx.me ?? bad();
     if (target !== me && (!UUID_RE.test(target) || !ctx.other)) throw new RuleError('no village');
     return { look: seoriLook(st, me, ctx.other ?? st, target, t) };

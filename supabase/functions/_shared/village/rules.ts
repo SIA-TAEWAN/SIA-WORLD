@@ -719,6 +719,8 @@ function collect(s: VillageState, b: Building, now: number, cap: number, bonus =
   }
   const res = BUILDING[b.type].product;
   if (!res || b.state !== 'done') return none;
+  // 익지 않은 수박밭은 거두지 않는다 — 수확뿐 아니라 업그레이드 · 보관(먼저 거두기)도 (보관 → 다시 놓기로 익는 시간을 건너뛰지 못하게)
+  if (!isRipe(b, now)) return none;
   const a = accrued(s, b, now);
   if (a.units <= 0) return none;
   const have = a.units + Math.floor((a.units * bonus) / 100);

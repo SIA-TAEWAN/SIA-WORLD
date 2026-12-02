@@ -402,7 +402,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   // ───────────────────────── 마을 소식 (163 서리): 누가 서리해 갔나 · [되갚아 주기] ─────────────────────────
 
-  const NEWS_KEY = 'siavillage:newsSeen';
+  // 기기 하나를 여러 계정이 쓰면 섞이지 않게 사용자마다
+  const NEWS_KEY = `siavillage:newsSeen:${user.id}`;
   const newsSeen = () => Number(localStorage.getItem(NEWS_KEY)) || 0;
   /** 마지막으로 소식을 본 뒤에 생긴 소식 수 */
   const freshNews = () => state.profile.news.filter((x) => x.t > newsSeen()).length;
@@ -566,7 +567,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         toast(`🧺 서리 성공! ${RES_NAME[x.res]} ${num(x.n)}개를 몰래 가져왔어요${seoriTitle(r.state.profile.seoriWins) !== seoriTitle(r.state.profile.seoriWins - 1) ? ` · 칭호 「${seoriTitle(r.state.profile.seoriWins)}」` : ''}`, 3000);
       } else {
         sfx('fold');
-        toast(`😳 들켰어요! ${esc(v.nickname)} 님에게 엽전 ${num(x.fine)}닢을 물어줬어요`, 3000);
+        toast(`😳 들켰어요! ${v.nickname} 님에게 엽전 ${num(x.fine)}닢을 물어줬어요`, 3000);
       }
       if (visiting?.userId === r.visit.userId) {
         visiting = r.visit;
@@ -670,11 +671,13 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   const planned = new Map<string, { res: ResId; n: number }>();
 
   /** 그 건물에 쌓인 것을 지금 거두면 넘쳐서 버려지는 양 (창고 용량이 있는 자원만. harvest: 닭의 첫 수확 보너스까지) */
-  function lossOf(b: Building, harvesting: boolean): { res: ResId; have: number; lost: number } | null {
+  function lossOf(b: Building, harvesting: boolean): { res: ResId; have: number; lost: number; unripe?: boolean } | null {
     const res = b.state === 'working' ? recipeAt(b)?.out : BUILDING[b.type].product;
     const now = api.now();
     let have = stored(state, b, now);
     if (!res || have <= 0) return null;
+    // 익지 않은 수박밭: 업그레이드 · 보관은 거두지 못하고 쌓인 것을 버린다
+    if (!harvesting && b.state === 'done' && !isRipe(b, now)) return { res, have, lost: have, unripe: true };
     if (harvesting && b.state === 'done' && state.profile.roosterDay !== kstDay(now)) have += Math.floor((have * residentPct(state, 'rooster')) / 100);
     if (!CAPPED.includes(res)) return { res, have, lost: 0 };
     let room = storageCap(state) - state.profile.resources[res];
@@ -736,6 +739,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const b = state.buildings.find((v) => v.id === id);
     const o = b ? lossOf(b, false) : null;
     if (!o || o.lost <= 0) return Promise.resolve(true);
+    if (o.unripe) return ask('아직 덜 익었어요', `쌓여 있던 ${RES_NAME[o.res]} ${num(o.have)}개는 아직 익지 않아 거두지 못하고 <b>버려져요</b>`, okLabel);
     return ask('창고가 가득해요', `쌓여 있던 ${RES_NAME[o.res]} ${num(o.have)}개를 먼저 거두는데, 창고가 가득해서 <b>${num(o.lost)}개</b>는 버려져요`, okLabel);
   }
 
@@ -1012,8 +1016,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       say.textContent = '찌를 던지는 중…';
       actions.innerHTML = '<button class="btn" data-close>그만두기</button><button class="btn primary" data-reel disabled>챔질!</button>';
       api.fishCast(lakeId).then((r) => {
-        if (!dim.isConnected) return;
+        // 창을 닫았어도 서버는 기력을 썼다: 상태는 늘 받는다
         apply(r.state);
+        if (!dim.isConnected) return;
         sfx('click');
         t0 = performance.now();
         phase = 'wait';

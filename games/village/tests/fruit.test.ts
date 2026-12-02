@@ -4,7 +4,7 @@ import { BUILDING, FREE_N, isProp, recipeOf, type BuildingType } from '../src/da
 import { RESIDENT, type ResidentId } from '../src/data/residents';
 import {
   RuleError, build, buildCost, canHarvest, cleanState, cloneState, costPct, craft, goalStatus, harvest, isFavAsk, isRipe, limitOf, makeAsk, newVillage, nextCost, prosperityOf,
-  requestDone, sell, sellCoins, sellLeft, settle, stored, upCost, upgrade, upgradeCost, type Building, type VillageState,
+  requestDone, sell, sellCoins, sellLeft, settle, store, stored, upCost, upgrade, upgradeCost, type Building, type VillageState,
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
@@ -173,6 +173,19 @@ describe('과수원 · 수박밭', () => {
     // 과수원은 익는 시간이 없다
     const o = put(s, 'orchard', 5, 5, NOV);
     expect(canHarvest(s, o, NOV + HOUR)).toBe(true);
+  });
+
+  it('익지 않은 수박은 보관 · 업그레이드로도 거두지 못한다 (보관 → 다시 놓기로 익는 시간을 건너뛰지 못하게)', () => {
+    const s = town(NOV);
+    s.profile.resources.fruit = 0;
+    const m = put(s, 'melon', 3, 3, NOV);
+    const t5 = NOV + 5 * HOUR;
+    expect(stored(s, m, t5)).toBe(150);
+    store(s, m.id, t5);
+    expect(s.profile.resources.fruit).toBe(0);
+    const m2 = put(s, 'melon', 5, 5, NOV);
+    upgrade(s, m2.id, t5);
+    expect(s.profile.resources.fruit).toBe(0);
   });
 });
 

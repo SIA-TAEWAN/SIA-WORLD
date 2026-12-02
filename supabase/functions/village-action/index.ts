@@ -71,7 +71,8 @@ Deno.serve(async (req) => {
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
     const roll = action === 'seori' || action === 'fish_cast' ? roll100() : undefined;
     const bite = action === 'fish_cast' ? biteMs() : undefined;
-    const target = TWO.has(action) && typeof args[0] === 'string' && UUID_RE.test(args[0]) && args[0] !== userId ? args[0] : null;
+    const arg0 = typeof args[0] === 'string' ? args[0].toLowerCase() : '';
+    const target = TWO.has(action) && UUID_RE.test(arg0) && arg0 !== userId ? arg0 : null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const { data: loaded, error: loadErr } = await sb.rpc('village_load', { p_user: userId, p_stats: statsOf(action) });
