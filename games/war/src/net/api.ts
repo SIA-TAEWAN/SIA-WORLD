@@ -1,0 +1,444 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySolo, type DuelAct, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
+import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
+
+/**
+ * 시아대전 서버 통신 (156_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
+ *
+ *   getApi(local, uid)                → WarApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
+ *   api.state()                       → WarInfo  별(난이도 목록) · 승수 · 어려움 최단 턴 · 저장한 판(saved) · 시아코인 · 순위.
+ *                                        보관한 끝 기록이 있으면 먼저 보내 본다.
+ *   api.start(difficulty, side, general) → StartResult { run, seed }   (저장해 둔 안 끝난 판은 서버가 버린다)
+ *                                        거절은 ApiError: 'bad character' · 'locked character' · 'wrong side' · 'bad difficulty' · 'bad side'
+ *   api.save(run, acts)               → 이어하기용 중간 저장 (실패해도 throw 하지 않고 false)
+ *   api.load()                        → 저장해 둔 안 끝난 판 SavedRun | null (war_load, 이어하기)
+ *   api.finish(run, acts)             → FinishResult | null   판이 끝났을 때 (항복 포함). null = 보내지 못함 (기기에 보관, 다음 state() 때 다시)
+ *                                        서버가 거절하면 { verified: false, reason }.
+ *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다 (서버가 한 번만 기록). null = 보내지 못함
+ *   api.ownedCat() · api.catProgress() · api.buyCat()   고양이 장군 (shared/characters.js, 'war')
+ *
+ * 테스트 모드(?local=1 &seed=씨앗 &coins=500 &reset=1 &cat=1): LOCAL_MODE · LOCAL_SEED · LOCAL_COINS · LOCAL_RESET · LOCAL_CAT
+ */
+export class ApiError extends Error {}
+
+export interface SavedRun {
+  run: string;
+  difficulty: Difficulty;
+  side: Side;
+  general: string;
+  seed: number;
+  acts: SoloAct[];
+  savedAt: string | null;
+}
+export interface WarInfo {
+  /** 이긴 난이도 (별) */
+  stars: Difficulty[];
+  soloWins: number;
+  pvpWins: number;
+  pvpGames: number;
+  /** 어려움 가장 적은 승리 턴 */
+  hardBest: number | null;
+  plays: number;
+  general: string;
+  saved: SavedRun | null;
+  siaCoins: number;
+  pvpRank: number | null;
+  hardRank: number | null;
+  /** 아직 못 보낸 끝 기록 수 */
+  pending: number;
+}
+export interface StartResult {
+  run: string;
+  seed: number;
+}
+export interface FinishResult {
+  verified: boolean;
+  reason?: string;
+  result: 'win' | 'lose' | 'draw';
+  why: EndWhy | '';
+  turns: number;
+  difficulty: Difficulty;
+  stars: Difficulty[];
+  newStar: boolean;
+  soloWins: number;
+  hardBest: number | null;
+  newRecord: boolean;
+  gotCoin: boolean;
+  siaCoins: number;
+  pvpRank: number | null;
+  hardRank: number | null;
+}
+interface Report {
+  run: string;
+  log: SoloAct[];
+  rules: number;
+}
+
+/** 1:1 대전 끝 기록 (war-finish mode 'pvp') */
+export interface PvpReport {
+  /** 방 코드:판 번호 */
+  room: string;
+  seed: number;
+  /** [청군 사용자, 홍군 사용자] */
+  players: [string, string];
+  log: DuelAct[];
+}
+export interface PvpResult {
+  recorded: boolean;
+  winnerWins: number | null;
+  /** 이 사람이 이 판으로 시아코인을 받았다 (먼저 기록한 기기든 나중 기기든 같다) */
+  gotCoin: boolean;
+  /** 청 0 · 홍 1 · 무승부 -1 */
+  winner: -1 | 0 | 1;
+  error?: string;
+}
+export function normalizePvp(d: unknown): PvpResult {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const w = num(o.winner, -1);
+  return { recorded: o.recorded === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1 };
+}
+
+export interface WarApi {
+  pvpFinish(report: PvpReport, me: string): Promise<PvpResult | null>;
+  state(): Promise<WarInfo>;
+  start(difficulty: Difficulty, side: Side, general: string): Promise<StartResult>;
+  save(run: string, acts: SoloAct[]): Promise<boolean>;
+  /** 저장해 둔 안 끝난 판 (war_load, 없으면 null) */
+  load(): Promise<SavedRun | null>;
+  finish(run: string, acts: SoloAct[]): Promise<FinishResult | null>;
+  pendingCount(): number;
+  ownedCat(): Promise<boolean | null>;
+  catProgress(): Promise<{ have: number; need: number } | null>;
+  buyCat(): Promise<BuyCharacterResult>;
+}
+
+export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+
+const loc = typeof location !== 'undefined' ? location : null;
+const params = new URLSearchParams(loc?.search ?? '');
+/** 테스트 모드(?local=1): 개발 서버·내 컴퓨터에서만 로그인 없이, 진행은 이 기기에만 */
+export const LOCAL_MODE = !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
+export const LOCAL_SEED = LOCAL_MODE && params.get('seed') ? Math.abs(Math.trunc(Number(params.get('seed')) || 0)) % 2147483647 : null;
+export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Number(params.get('coins')) || 0) : null;
+export const LOCAL_RESET = LOCAL_MODE && params.get('reset') === '1';
+/** 테스트 모드: 고양이를 산 것으로 (&cat=1) */
+export const LOCAL_CAT = LOCAL_MODE && params.get('cat') === '1';
+/** 테스트 모드: 바로 연습 화면 (&try=battle | fort | train) — 기록은 남지 않는다 */
+export const LOCAL_TRY = LOCAL_MODE ? params.get('try') : null;
+
+const DIFFS: Difficulty[] = ['easy', 'normal', 'hard'];
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+const numOrNull = (v: unknown) => (v == null ? null : num(v));
+const diffs = (v: unknown): Difficulty[] => (Array.isArray(v) ? DIFFS.filter(d => v.includes(d)) : []);
+const diffOf = (v: unknown): Difficulty => (DIFFS.includes(v as Difficulty) ? (v as Difficulty) : 'normal');
+
+export function normalizeSaved(d: unknown): SavedRun | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (typeof o.run !== 'string' || !o.run) return null;
+  return {
+    run: o.run, difficulty: diffOf(o.difficulty), side: num(o.side) === 1 ? 1 : 0, general: typeof o.general === 'string' ? o.general : 'rat',
+    seed: num(o.seed), acts: Array.isArray(o.acts) ? (o.acts as SoloAct[]) : [], savedAt: typeof o.savedAt === 'string' ? o.savedAt : null,
+  };
+}
+export function normalizeInfo(d: unknown, pending = 0): WarInfo {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    stars: diffs(o.stars), soloWins: num(o.soloWins), pvpWins: num(o.pvpWins), pvpGames: num(o.pvpGames), hardBest: numOrNull(o.hardBest),
+    plays: num(o.plays), general: typeof o.general === 'string' ? o.general : 'rat', saved: normalizeSaved(o.saved), siaCoins: num(o.siaCoins),
+    pvpRank: numOrNull(o.pvpRank), hardRank: numOrNull(o.hardRank), pending,
+  };
+}
+export function normalizeFinish(d: unknown): FinishResult {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    verified: o.verified !== false, result: o.result === 'win' ? 'win' : o.result === 'draw' ? 'draw' : 'lose',
+    why: (typeof o.why === 'string' ? o.why : '') as EndWhy, turns: num(o.turns), difficulty: diffOf(o.difficulty), stars: diffs(o.stars),
+    newStar: o.newStar === true, soloWins: num(o.soloWins), hardBest: numOrNull(o.hardBest), newRecord: o.newRecord === true,
+    gotCoin: o.gotCoin === true, siaCoins: num(o.siaCoins), pvpRank: numOrNull(o.pvpRank), hardRank: numOrNull(o.hardRank),
+    ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
+  };
+}
+const rejected = (reason: string): FinishResult => ({ ...normalizeFinish({}), verified: false, reason });
+
+// ---------- 서버 ----------
+
+const RPC_TIMEOUT_MS = 10_000;
+const FN_TIMEOUT_MS = 30_000;
+const PENDING_MAX = 5;
+
+interface Answer {
+  data: unknown;
+  error: { message: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
+}
+interface ServerClient {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<Answer>;
+  functions: { invoke(name: string, opts: { body: unknown }): Promise<Answer> };
+}
+
+/** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
+const REJECTS = ['already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
+export const rejectOf = (msg: string): string | null => {
+  const w = REJECTS.find(x => msg.includes(x));
+  return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
+};
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string, store: Store): WarApi {
+  const c = sb as unknown as ServerClient;
+  const pKey = `siawar:pending:${uid}`;
+  const readPending = (): Report[] => {
+    try {
+      const v = JSON.parse(store.getItem(pKey) ?? '[]');
+      return Array.isArray(v) ? v.filter(r => r && typeof r.run === 'string' && Array.isArray(r.log)) : [];
+    } catch { return []; }
+  };
+  const writePending = (list: Report[]) => {
+    try {
+      if (!list.length) store.removeItem(pKey);
+      else store.setItem(pKey, JSON.stringify(list.slice(-PENDING_MAX)));
+    } catch { /* 보관하지 못해도 게임은 계속 */ }
+  };
+  const call = async (fn: string, args?: Record<string, unknown>) => {
+    const res = await withTimeout(c.rpc(fn, args), RPC_TIMEOUT_MS);
+    if (res.error) {
+      const why = rejectOf(res.error.message);
+      throw why ? new ApiError(why) : new Error(res.error.message);
+    }
+    return res.data;
+  };
+  const send = async (r: Report): Promise<FinishResult> => {
+    const res = await withTimeout(c.functions.invoke('war-finish', { body: { runId: r.run, log: r.log, rules: r.rules } }), FN_TIMEOUT_MS);
+    if (res.error) {
+      const status = res.error.context?.status;
+      let msg = res.error.message;
+      try {
+        const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+        if (j?.error) msg = j.error;
+      } catch { /* 그대로 */ }
+      // 401(로그인 만료)은 다시 로그인한 뒤 보낼 수 있게 보관한다. 우리 함수가 알려 준 까닭일 때만 버린다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
+      throw why ? new ApiError(why) : new Error(msg);
+    }
+    return normalizeFinish(res.data);
+  };
+  let chain: Promise<unknown> = Promise.resolve();
+  const results = new Map<string, FinishResult>();
+  const flush = (): Promise<number> => {
+    const p = chain.then(async () => {
+      let n = 0;
+      for (const r of readPending()) {
+        try {
+          results.set(r.run, await send(r));
+          n++;
+        } catch (e) {
+          if (!(e instanceof ApiError)) break;
+          results.set(r.run, rejected(e.message));
+        }
+        writePending(readPending().filter(x => x.run !== r.run));
+      }
+      return n;
+    });
+    chain = p.catch(() => 0);
+    return p;
+  };
+  return {
+    async state() {
+      if (readPending().length) await flush().catch(() => 0);
+      return normalizeInfo(await call('war_state'), readPending().length);
+    },
+    async start(difficulty, side, general) {
+      const d = (await call('war_start', { p_difficulty: difficulty, p_side: side, p_general: general })) as Record<string, unknown>;
+      const run = String(d?.run ?? '');
+      if (!run) throw new Error('no run');
+      return { run, seed: num(d.seed) };
+    },
+    async save(run, acts) {
+      try {
+        await call('war_save', { p_run: run, p_log: acts });
+        return true;
+      } catch { return false; }
+    },
+    async load() {
+      return normalizeSaved(await call('war_load'));
+    },
+    async finish(run, acts) {
+      writePending([...readPending().filter(x => x.run !== run), { run, log: acts, rules: WAR_RULES }]);
+      await flush().catch(() => 0);
+      const out = results.get(run);
+      results.delete(run);
+      return out ?? null;
+    },
+    async pvpFinish(report) {
+      for (let i = 0; i < 3; i++) {
+        try {
+          const res = await withTimeout(c.functions.invoke('war-finish', { body: { mode: 'pvp', rules: WAR_RULES, ...report } }), FN_TIMEOUT_MS);
+          if (!res.error) return normalizePvp(res.data);
+          const status = res.error.context?.status;
+          let msg = res.error.message;
+          try {
+            const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+            if (j?.error) msg = j.error;
+          } catch { /* 그대로 */ }
+          if (status && status < 500 && status !== 401) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: msg };
+        } catch { /* 다시 */ }
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+      }
+      return null;
+    },
+    pendingCount: () => readPending().length,
+    async ownedCat() {
+      const m = await loadCharacters();
+      const list = await m.loadOwnedCharacters('war', true);
+      return list == null ? null : list.includes('cat');
+    },
+    async catProgress() {
+      const m = await loadCharacters();
+      const p = await m.loadCharacterProgress('war');
+      return p ? { have: p.have, need: p.need } : null;
+    },
+    async buyCat() {
+      const m = await loadCharacters();
+      return m.buyCharacter('war', 'cat');
+    },
+  };
+}
+
+// ---------- 테스트 모드 (이 기기에만) ----------
+
+export interface LocalOptions {
+  seed?: number | null; coins?: number | null; reset?: boolean; cat?: boolean; now?: () => number;
+  /** 1:1 대전 테스트의 나 (같은 브라우저 두 탭이 저장소를 같이 쓰므로 승수는 사람마다 따로) */
+  me?: string;
+}
+interface LocalRow {
+  stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[]; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
+  runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: SoloAct[]; savedAt: string | null }>;
+}
+
+export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOptions = {}): WarApi {
+  const now = opts.now ?? (() => Date.now());
+  const fresh = (): LocalRow => ({ stars: [], soloWins: 0, hardBest: null, plays: 0, general: 'rat', siaCoins: 0, cat: false, runs: {} });
+  const read = (): LocalRow => {
+    try {
+      const v = JSON.parse(store.getItem(key) ?? 'null');
+      if (v && typeof v === 'object') return { ...fresh(), ...v };
+    } catch { /* 새로 */ }
+    return fresh();
+  };
+  const write = (r: LocalRow) => { try { store.setItem(key, JSON.stringify(r)); } catch { /* 그대로 */ } };
+  if (opts.reset) store.removeItem(key);
+  if (opts.coins != null || opts.cat) {
+    const r = read();
+    if (opts.coins != null) r.siaCoins = opts.coins;
+    if (opts.cat) r.cat = true;
+    write(r);
+  }
+  const savedOf = (r: LocalRow): SavedRun | null => {
+    const e = Object.entries(r.runs).sort((a, b) => b[1].at - a[1].at)[0];
+    return e ? { run: e[0], difficulty: e[1].difficulty, side: e[1].side, general: e[1].general, seed: e[1].seed, acts: e[1].acts, savedAt: e[1].savedAt } : null;
+  };
+  return {
+    async state() {
+      const r = read();
+      const pv = r.pvpBy?.[opts.me ?? ''];
+      return { stars: r.stars, soloWins: r.soloWins, pvpWins: pv?.wins ?? 0, pvpGames: pv?.games ?? 0, hardBest: r.hardBest, plays: r.plays, general: r.general, saved: savedOf(r), siaCoins: r.siaCoins, pvpRank: null, hardRank: null, pending: 0 };
+    },
+    async start(difficulty, side, general) {
+      const r = read();
+      if (!DIFFS.includes(difficulty)) throw new ApiError('bad difficulty');
+      if (side !== 0 && side !== 1) throw new ApiError('bad side');
+      if (general === 'cat') { if (!r.cat) throw new ApiError('locked character'); }
+      else if (!(SIDE_ZODIAC.flat() as string[]).includes(general)) throw new ApiError('bad character');
+      else if (!(SIDE_ZODIAC[side] as readonly string[]).includes(general)) throw new ApiError('wrong side');
+      const run = 'local-' + now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
+      const seed = opts.seed ?? Math.floor(Math.random() * 2147483647);
+      r.runs = { [run]: { difficulty, side, general, seed, at: now(), acts: [], savedAt: null } };
+      r.general = general;
+      write(r);
+      return { run, seed };
+    },
+    async save(run, acts) {
+      const r = read();
+      const x = r.runs[run];
+      if (!x || JSON.stringify(acts).length > LOG_CAP.json) return false;
+      x.acts = acts;
+      x.savedAt = new Date(now()).toISOString();
+      write(r);
+      return true;
+    },
+    async load() {
+      return savedOf(read());
+    },
+    async finish(run, acts) {
+      const r = read();
+      const x = r.runs[run];
+      if (!x) return rejected('no run');
+      let v;
+      try {
+        v = verifySolo({ seed: x.seed, difficulty: x.difficulty, side: x.side }, { rules: WAR_RULES, log: acts });
+      } catch (e) {
+        if (e instanceof VerifyError) { delete r.runs[run]; write(r); return rejected(e.message); }
+        throw e;
+      }
+      delete r.runs[run];
+      const result = v.winner === -1 ? 'draw' : v.playerWon ? 'win' : 'lose';
+      let newStar = false;
+      let newRecord = false;
+      if (result === 'win') {
+        r.soloWins++;
+        if (!r.stars.includes(x.difficulty)) { r.stars.push(x.difficulty); newStar = true; }
+        if (x.difficulty === 'hard' && (r.hardBest == null || v.turns < r.hardBest)) { r.hardBest = v.turns; newRecord = true; }
+      }
+      r.plays++;
+      r.siaCoins++;
+      write(r);
+      return {
+        verified: true, result, why: v.why, turns: v.turns, difficulty: x.difficulty, stars: [...r.stars], newStar, soloWins: r.soloWins,
+        hardBest: r.hardBest, newRecord, gotCoin: true, siaCoins: r.siaCoins, pvpRank: null, hardRank: null,
+      };
+    },
+    async pvpFinish(report, me) {
+      const c = checkPvpReport({ mode: 'pvp', rules: WAR_RULES, ...report }, me);
+      if (!c.ok) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: c.error };
+      const r = read();
+      // 같은 브라우저의 두 탭이 같은 저장소를 쓴다: 방 판마다 한 번만 (서버와 같은 방식)
+      const rooms = r.pvpRooms ?? [];
+      const winner = c.result.winner;
+      const by = (r.pvpBy ??= {});
+      // 이 기기 저장소는 두 탭이 같이 쓴다: 시아코인은 한 번 더하지만 두 사람 모두 받은 것으로
+      if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, gotCoin: !('draw' in c), winner };
+      r.pvpRooms = [...rooms, c.room].slice(-50);
+      for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
+      r.siaCoins++;
+      write(r);
+      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner };
+    },
+    pendingCount: () => 0,
+    async ownedCat() { return read().cat; },
+    async catProgress() { return { have: Math.min(3, read().soloWins), need: 3 }; },
+    async buyCat() {
+      const r = read();
+      if (r.cat) return { ok: false, reason: 'owned', siaCoins: r.siaCoins, price: 100 };
+      if (r.soloWins < 3) return { ok: false, reason: 'condition', have: r.soloWins, need: 3, siaCoins: r.siaCoins, price: 100 };
+      if (r.siaCoins < 100) return { ok: false, reason: 'coin', siaCoins: r.siaCoins, price: 100 };
+      r.siaCoins -= 100;
+      r.cat = true;
+      write(r);
+      return { ok: true, siaCoins: r.siaCoins, price: 100 };
+    },
+  };
+}
+
+const memStore = (): Store => {
+  const m = new Map<string, string>();
+  return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: k => void m.delete(k) };
+};
+
+export async function getApi(local: boolean, uid: string | null, opts: LocalOptions = {}): Promise<WarApi> {
+  let store: Store;
+  try { store = typeof localStorage !== 'undefined' ? localStorage : memStore(); } catch { store = memStore(); }
+  if (local || !uid) return createLocalApi(store, 'siawar:local', opts);
+  return createSupabaseApi(await worldSupabase(), uid, store);
+}

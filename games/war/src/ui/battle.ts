@@ -1,0 +1,847 @@
+/**
+ * 전투 화면: 옆에서 본 전장 (팀 0 = 왼쪽 = 나). 1초 60틱 고정으로 stepBattle, 틱마다 내 입력을 LogWriter 에 적는다.
+ * 조종: 병종 버튼(보병 · 기병 · 포병) + 고른 병종의 버튼(보병 전진 · 뒤로 / 기병 돌진 / 포병 ▲ ▼ 발사) + 후퇴.
+ * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 포 각도 · R 후퇴 · Esc 멈춤
+ *
+ * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력 + 상대 입력(net.other: 받은 입력 또는 자동 전투 AI)으로 계산하고 net.onStep 으로 알린다.
+ * 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력은 net.sendIn 으로 보낸다. 역할은 판 중에 바뀔 수 있다 (숨긴 탭).
+ * 내 진영이 팀 1 이면 화면을 좌우로 뒤집어 그린다 (내 군대가 늘 왼쪽). 멈춤 없음 (⏸ = 소리 설정).
+ */
+import {
+  ART, BACK, BTL, CAV, DOWN, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, aliveCount, cos1024, createBattle, groundAt, sin1024, stepBattle,
+  type Battle, type BattleAi, type BattleConfig, type BattleResult, type Side, type Terrain,
+} from '../rules.ts';
+import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawHero, fitCanvas, type View } from './draw.ts';
+
+export interface BattleHooks {
+  sfx(name: string, o?: { volume?: number; rate?: number }): void;
+  vibe(p: number | number[]): void;
+  /** 후퇴할지 묻기 (멈춘 채로) */
+  askRetreat(): Promise<boolean>;
+  /** Esc · 탭 가림 → 멈춤 창 (닫으면 resume) */
+  onPause(): void;
+  onEnd(r: BattleResult, log: string): void;
+}
+
+/** 1:1 대전 연결 */
+export interface BattleNet {
+  myTeam: 0 | 1;
+  /** [팀 0 장군, 팀 1 장군] */
+  generals: [string, string];
+  role(): 'host' | 'guest';
+  /** 내 팀을 자동 전투 AI 가 맡는다 (나는 보기만) */
+  myAi: BattleAi | null;
+  /** 방장: 상대 팀 이번 틱 입력 */
+  other(b: Battle): number;
+  /** 방장: 한 틱 계산함 (팀0, 팀1 입력) */
+  onStep(b0: number, b1: number): void;
+  /** 손님: 다음 틱 입력 (팀0 | 팀1 << 7), 아직 없으면 null */
+  pull(): number | null;
+  /** 손님: 받아 두고 아직 안 돌린 틱 수 */
+  backlog(): number;
+  /** 손님: 내 입력 (틱마다) */
+  sendIn(bits: number): void;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const TERRAIN_NAME: Record<Terrain, string> = { field: '들판', forest: '숲', mountain: '산', river: '강' };
+export const TERRAIN_TIP: Record<Terrain, string> = {
+  field: '탁 트인 들판 — 기병 돌진이 잘 통해요',
+  forest: '숲 — 총알이 잘 안 맞고 기병이 느려요',
+  mountain: '산 — 가운데 언덕을 오를 땐 느려요. 포탄이 언덕에 막혀요',
+  river: '강 — 다리를 포탄으로 무너뜨리면 건널 수 없어요',
+};
+const GROUND = 360;
+const laneY = (lane: number) => GROUND + 12 + lane * 16;
+const RIVER_X0 = BTL.bridge.x0;
+const RIVER_X1 = BTL.bridge.x1;
+
+interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number }
+
+export class BattlePlay {
+  readonly b: Battle;
+  /** 팀 0 입력 기록 (혼자 하기 = 내 기록) */
+  readonly log = new LogWriter();
+  /** 팀 1 입력 기록 (1:1 대전) */
+  readonly log1 = new LogWriter();
+  private ai: BattleAi | null;
+  private net: BattleNet | null;
+  /** 내 팀 (혼자 하기 = 0) */
+  private my: 0 | 1;
+  private hooks: BattleHooks;
+  private cv = $<HTMLCanvasElement>('btlCv');
+  private ctx = this.cv.getContext('2d')!;
+  private view: View = { s: 1, ox: 0, oy: 0, dpr: 1, cw: W, ch: H };
+  private ticker: Ticker;
+  private pad = new Pad();
+  private sel: 0 | 1 | 2 = INF;
+  private fx: Fx[] = [];
+  private dead = new Map<number, number>();
+  private time = 0;
+  private wantRetreat = false;
+  private ended = false;
+  private endWait = 0;
+  private ready = 1.2;
+  private asking = false;
+  paused = false;
+  private off: (() => void)[] = [];
+  /** 진영 (색 · 띠): [팀 0, 팀 1] */
+  private sides: [Side, Side];
+  private bg: 'field' | 'mountain' | 'forest' | 'river';
+  private lastHud = '';
+  private waitT = 0;
+
+  constructor(cfg: BattleConfig, ai: BattleAi | null, humanSide: Side, general: string, hooks: BattleHooks, net: BattleNet | null = null) {
+    this.b = createBattle(cfg);
+    this.ai = ai;
+    this.net = net;
+    this.my = net?.myTeam ?? 0;
+    this.hooks = hooks;
+    this.sides = net ? [0, 1] : [humanSide, (1 - humanSide) as Side];
+    this.generals = net ? net.generals : [general, ''];
+    $('battle').classList.toggle('watch', !!net?.myAi);
+    this.bg = cfg.terrain;
+    this.general = general;
+    this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
+    this.bind();
+    this.resize();
+    this.setSel(INF);
+    $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투`;
+    this.hud();
+    this.banner('전투 준비!');
+    hooks.sfx('survBossWarn');
+    this.ticker.start();
+  }
+  private general: string;
+  private generals: [string, string];
+
+  resize = (): void => {
+    this.view = fitCanvas(this.cv);
+  };
+
+  private banner(t: string, cls = ''): void {
+    const el = $('bBanner');
+    el.textContent = t;
+    el.className = `banner on ${cls}`;
+  }
+
+  // ---------------------------------------------------------------- 입력
+
+  private setSel(t: 0 | 1 | 2): void {
+    this.sel = t;
+    for (const [id, k] of [['bInf', INF], ['bCav', CAV], ['bArt', ART]] as const) $(id).classList.toggle('sel', k === t);
+    $('bActs').dataset.sel = String(t);
+    $('bGo').textContent = t === INF ? '전진 ▶' : t === CAV ? '돌진!' : '발사!';
+  }
+
+  private bits(): number {
+    const p = this.pad;
+    let v: number = this.sel;
+    if (p.on('go')) v |= GO;
+    if (this.sel === INF && p.on('back')) v |= BACK;
+    if (this.sel === ART && p.on('up')) v |= UP;
+    if (this.sel === ART && p.on('down')) v |= DOWN;
+    if (this.wantRetreat) v |= RETREAT;
+    return v;
+  }
+
+  private bind(): void {
+    const on = <K extends keyof WindowEventMap | 'visibilitychange'>(t: Window | Document, ev: K, fn: (e: K extends keyof WindowEventMap ? WindowEventMap[K] : Event) => void) => {
+      t.addEventListener(ev, fn as EventListener);
+      this.off.push(() => t.removeEventListener(ev, fn as EventListener));
+    };
+    this.pad.bind($('bGo'), 'go');
+    this.pad.bind($('bBack'), 'back');
+    this.pad.bind($('bUp'), 'up');
+    this.pad.bind($('bDown'), 'down');
+    for (const [id, k] of [['bInf', INF], ['bCav', CAV], ['bArt', ART]] as const) {
+      const fn = (e: Event) => { e.preventDefault(); this.setSel(k); this.hooks.sfx('click'); };
+      $(id).addEventListener('pointerdown', fn);
+      this.off.push(() => $(id).removeEventListener('pointerdown', fn));
+    }
+    const ret = () => void this.retreat();
+    $('bRetreat').addEventListener('click', ret);
+    this.off.push(() => $('bRetreat').removeEventListener('click', ret));
+    const pause = () => this.pause();
+    $('bPause').addEventListener('click', pause);
+    this.off.push(() => $('bPause').removeEventListener('click', pause));
+    const key = (e: KeyboardEvent, down: boolean) => {
+      const k = e.key;
+      const map: Record<string, string> = {
+        ArrowRight: 'go', d: 'go', D: 'go', ' ': 'go', ArrowLeft: 'back', a: 'back', A: 'back', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down',
+      };
+      if (map[k]) {
+        e.preventDefault();
+        if (down) this.pad.keys.add(map[k]);
+        else this.pad.keys.delete(map[k]);
+        return;
+      }
+      if (!down || e.repeat) return;
+      if (k === '1' || k === 'q' || k === 'Q') this.setSel(INF);
+      else if (k === '2' || k === 'e' || k === 'E') this.setSel(CAV);
+      else if (k === '3' || k === 'f' || k === 'F') this.setSel(ART);
+      else if (k === 'r' || k === 'R') void this.retreat();
+      else if (k === 'Escape' || k === 'p' || k === 'P') this.pause();
+    };
+    on(window, 'keydown', e => key(e, true));
+    on(window, 'keyup', e => key(e, false));
+    on(window, 'blur', () => this.pad.clear());
+    on(window, 'resize', this.resize);
+    on(document, 'visibilitychange', () => { this.pad.clear(); if (document.hidden && !this.net) this.pause(); });
+  }
+
+  pause(): void {
+    if (this.ended || this.paused || this.asking) return;
+    // 1:1 대전은 멈추지 않는다 (소리 설정만)
+    if (this.net) { this.hooks.onPause(); return; }
+    this.paused = true;
+    this.ticker.running = false;
+    this.pad.clear();
+    this.hooks.onPause();
+  }
+  resume(): void {
+    if (this.ended) return;
+    this.paused = false;
+    if (this.ready <= 0) this.ticker.running = true;
+  }
+
+  private async retreat(): Promise<void> {
+    if (this.ended || this.asking || this.wantRetreat) return;
+    if (this.net?.myAi) return;
+    this.asking = true;
+    const was = this.ticker.running;
+    if (!this.net) this.ticker.running = false;
+    this.pad.clear();
+    const ok = await this.hooks.askRetreat();
+    this.asking = false;
+    if (ok) this.wantRetreat = true;
+    if (!this.net && (was || ok)) this.ticker.running = true;
+  }
+
+  dispose(): void {
+    this.ticker.stop();
+    this.pad.dispose();
+    this.off.forEach(f => f());
+    this.off = [];
+  }
+
+  // ---------------------------------------------------------------- 틱
+
+  private tick(): void {
+    const b = this.b;
+    if (b.result) return;
+    const net = this.net;
+    if (!net) {
+      const mine = this.bits();
+      const theirs = this.ai ? this.ai.next(b) : 0;
+      stepBattle(b, mine, theirs);
+      this.log.push(mine);
+      this.pad.consumed();
+      this.events();
+      if (b.result) this.finish();
+      return;
+    }
+    if (net.role() === 'guest') {
+      net.sendIn(net.myAi ? 0 : this.bits());
+      this.pad.consumed();
+      // 밀린 틱이 많으면 조금 빨리 따라잡는다
+      const back = net.backlog();
+      const n = back > 30 ? 4 : back > 8 ? 2 : 1;
+      for (let i = 0; i < n && !b.result; i++) {
+        const v = net.pull();
+        if (v === null) break;
+        this.step(v & 127, (v >> 7) & 127);
+      }
+      return;
+    }
+    const mine = net.myAi ? net.myAi.next(b) : this.bits();
+    const theirs = net.other(b);
+    const [b0, b1] = this.my === 0 ? [mine, theirs] : [theirs, mine];
+    this.pad.consumed();
+    this.step(b0, b1);
+    net.onStep(b0, b1);
+  }
+
+  private step(b0: number, b1: number, quiet = false): void {
+    const b = this.b;
+    stepBattle(b, b0, b1);
+    this.log.push(b0);
+    this.log1.push(b1);
+    if (!quiet) this.events();
+    if (b.result) this.finish();
+  }
+
+  /** 손님: 이미 받아 둔 틱을 모두 돌린다 (방장이 되기 전에 · 끝 결정이 왔을 때 · 처음부터 다시 돌릴 때). 효과 · 소리 없이 */
+  drain(): void {
+    if (!this.net) return;
+    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(v & 127, (v >> 7) & 127, true);
+  }
+  /** 손님: 받은 틱이 달라졌다 → 처음부터 다시 (받아 둔 곳까지 바로 따라간다) */
+  restart(): void {
+    (this as { b: Battle }).b = createBattle(this.b.cfg);
+    this.log.reset();
+    this.log1.reset();
+    this.ended = false;
+    this.endWait = 0;
+    this.fx = [];
+    this.dead.clear();
+    if (this.ready <= 0) this.ticker.running = true;
+    this.drain();
+  }
+  get ticks(): number {
+    return this.b.t;
+  }
+  get done(): boolean {
+    return this.ended;
+  }
+
+  private events(): void {
+    const b = this.b;
+    for (const e of b.ev) {
+      const side = 'team' in e ? this.sides[e.team] : 0;
+      switch (e.k) {
+        case 'shot': {
+          const y = GROUND + 12 - 24;
+          this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, t: 0, life: 0.12, team: side });
+          this.fx.push({ k: 'flash', x: e.x + (e.team === 0 ? 10 : -10), y, t: 0, life: 0.08, team: side });
+          this.hooks.sfx('survShot', { volume: 0.35 });
+          break;
+        }
+        case 'slash':
+          this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team });
+          this.hooks.sfx('survSlash', { volume: 0.5 });
+          break;
+        case 'fire':
+          this.fx.push({ k: 'smoke', x: e.x + (e.team === 0 ? 18 : -18), y: GROUND - 6, t: 0, life: 0.6, team: side });
+          this.hooks.sfx('tankFire', { volume: 0.6 });
+          break;
+        case 'boom':
+          this.fx.push({ k: 'boom', x: e.x, y: GROUND + 30 - groundAt(b.cfg.terrain, e.x * FP) / FP, r: e.r, t: 0, life: 0.5, team: side });
+          this.hooks.sfx('tankBoom', { volume: 0.6 });
+          break;
+        case 'die':
+          this.dead.set(e.id, this.time);
+          if (e.team === this.my) this.hooks.vibe(15);
+          break;
+        case 'charge':
+          this.hooks.sfx('raceGo', { volume: 0.6 });
+          break;
+        case 'bridge':
+          if (e.hp === 0) { this.hooks.sfx('tankBigBoom'); this.banner('다리가 무너졌어요!', 'small'); setTimeout(() => !this.ended && this.clearBanner(), 1400); }
+          break;
+      }
+    }
+  }
+
+  private clearBanner(): void {
+    $('bBanner').className = 'banner';
+  }
+
+  private finish(): void {
+    const r = this.b.result!;
+    this.ended = true;
+    this.ticker.running = false;
+    const won = r.winner === this.my;
+    const why = r.why === 'retreat' ? (won ? '적이 물러났어요' : '물러났어요') : r.why === 'time' ? '시간이 다 됐어요' : won ? '적을 모두 물리쳤어요' : '모두 쓰러졌어요';
+    this.banner(`${won ? '승리!' : '패배…'} ${why}`, won ? 'win' : 'lose');
+    this.hooks.sfx(won ? 'win' : 'lose');
+    this.endWait = 1.8;
+  }
+
+  // ---------------------------------------------------------------- 그리기
+
+  private frame(dt: number): void {
+    this.time += dt;
+    if (this.ready > 0 && !this.paused) {
+      this.ready -= dt;
+      if (this.ready <= 0) {
+        this.banner('공격!');
+        setTimeout(() => !this.ended && this.clearBanner(), 700);
+        this.hooks.sfx('raceGo');
+        if (!this.asking) this.ticker.running = true;
+      }
+    }
+    if (this.ended && this.endWait > 0) {
+      this.endWait -= dt;
+      if (this.endWait <= 0) {
+        this.dispose();
+        this.hooks.onEnd(this.b.result!, this.log.toString());
+        return;
+      }
+    }
+    // 1:1 대전 손님: 방장 기기의 틱을 기다리는 중
+    if (this.net && !this.ended && this.ready <= 0 && this.net.role() === 'guest' && this.net.backlog() === 0) {
+      this.waitT += dt;
+      if (this.waitT > 1.5 && this.waitT - dt <= 1.5) this.banner('상대 기기를 기다리는 중…', 'small');
+    } else if (this.waitT > 0) {
+      if (this.waitT > 1.5) this.clearBanner();
+      this.waitT = 0;
+    }
+    for (const f of this.fx) f.t += dt;
+    this.fx = this.fx.filter(f => f.t < f.life);
+    this.draw();
+    this.hud();
+  }
+
+  private hud(): void {
+    const b = this.b;
+    const m = aliveCount(b, this.my);
+    const e = aliveCount(b, (1 - this.my) as 0 | 1);
+    const left = Math.max(0, Math.ceil((BTL.maxTicks - b.t) / TPS));
+    const key = `${m.inf},${m.cav},${m.art},${e.inf},${e.cav},${e.art},${left},${b.angle[this.my]}`;
+    if (key === this.lastHud) return;
+    this.lastHud = key;
+    $('bMe').innerHTML = `<i>🔫${m.inf}</i><i>🐎${m.cav}</i><i>💣${m.art}</i>`;
+    $('bFoe').innerHTML = `<i>🔫${e.inf}</i><i>🐎${e.cav}</i><i>💣${e.art}</i>`;
+    $('bTime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('bInfN').textContent = String(m.inf);
+    $('bCavN').textContent = String(m.cav);
+    $('bArtN').textContent = String(m.art);
+    $('bAng').textContent = `${b.angle[this.my]}°`;
+  }
+
+  draw(): void {
+    const ctx = this.ctx;
+    const b = this.b;
+    const terr = b.cfg.terrain;
+    beginFrame(ctx, this.view, '#2A1A10');
+    const ex = sideExtra(this.view);
+    const X0 = -ex;
+    const X1 = W + ex;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(X0, 0, X1 - X0, H);
+    ctx.clip();
+    // 내가 팀 1 이면 좌우를 뒤집어 그린다 (내 군대가 왼쪽)
+    if (this.my === 1) {
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+    }
+    drawBackdrop(ctx, this.bg, GROUND + 10, 0, undefined, X0, X1);
+    // 땅
+    const gcol = terr === 'forest' ? ['#5FA772', '#4C8F5E'] : terr === 'mountain' ? ['#8FC56A', '#7AAE58'] : ['#8FD06A', '#76B957'];
+    const gg = ctx.createLinearGradient(0, GROUND - 10, 0, H);
+    gg.addColorStop(0, gcol[0]);
+    gg.addColorStop(1, gcol[1]);
+    ctx.fillStyle = gg;
+    ctx.fillRect(X0, GROUND - 4, X1 - X0, H - GROUND + 4);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    if (terr === 'mountain') {
+      // 가운데 언덕
+      ctx.fillStyle = '#A7C76A';
+      ctx.beginPath();
+      ctx.moveTo(X0, GROUND + 70);
+      ctx.lineTo(X0, GROUND + 4);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, GROUND + 4 - groundAt('mountain', x * FP) / FP);
+      ctx.lineTo(X1, GROUND + 4);
+      ctx.lineTo(X1, GROUND + 70);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(X0, GROUND + 4);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, GROUND + 4 - groundAt('mountain', x * FP) / FP);
+      ctx.lineTo(X1, GROUND + 4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(X0, GROUND - 4);
+      ctx.lineTo(X1, GROUND - 4);
+      ctx.stroke();
+    }
+    if (terr === 'forest') this.trees(false);
+    if (terr === 'river') this.river();
+    // 풀 무늬
+    ctx.strokeStyle = 'rgba(42,26,16,.18)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 97) % W;
+      const y = GROUND + 20 + ((i * 53) % 110);
+      if (terr === 'river' && x > RIVER_X0 - 6 && x < RIVER_X1 + 6) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 3, y - 6);
+      ctx.moveTo(x + 6, y);
+      ctx.lineTo(x + 8, y - 5);
+      ctx.stroke();
+    }
+    // 진영 깃발 (양쪽 끝)
+    drawFlag(ctx, this.sides[0], 22, GROUND + 6, 26, Math.sin(this.time * 3));
+    drawFlag(ctx, this.sides[1], W - 22, GROUND + 6, 26, Math.sin(this.time * 3 + 1), true);
+    this.aim();
+    // 병사 (뒤 줄부터)
+    const list = b.soldiers.filter(s => s.alive || this.time - (this.dead.get(s.id) ?? -9) < 1.2).sort((a, c) => a.lane - c.lane || a.x - c.x);
+    for (const s of list) this.soldier(s);
+    // 포탄
+    for (const sh of b.shells) {
+      const x = sh.x / FP;
+      const y = GROUND + 30 - sh.y / FP - 20;
+      ctx.fillStyle = '#3A3A44';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      ctx.beginPath();
+      ctx.arc(x - 2, y - 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (terr === 'forest') this.trees(true);
+    this.effects();
+    ctx.restore();
+  }
+
+  private trees(front: boolean): void {
+    const ctx = this.ctx;
+    const xs = front ? [60, 300, 640, 900] : [140, 400, 520, 760, 860];
+    for (const [i, x] of xs.entries()) {
+      const y = front ? H + 30 : GROUND + 4;
+      const h = front ? 70 : 90 + (i % 2) * 20;
+      ctx.fillStyle = '#8A5A33';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(x - 5, y - h * 0.35, 10, h * 0.35);
+      ctx.strokeRect(x - 5, y - h * 0.35, 10, h * 0.35);
+      ctx.fillStyle = front ? 'rgba(46,120,70,.85)' : '#3F9A5C';
+      for (let k = 0; k < 3; k++) {
+        const ty = y - h * 0.3 - k * h * 0.22;
+        const tw = h * (0.42 - k * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(x - tw, ty);
+        ctx.lineTo(x, ty - h * 0.36);
+        ctx.lineTo(x + tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+
+  private river(): void {
+    const ctx = this.ctx;
+    const b = this.b;
+    ctx.fillStyle = '#6EC3F0';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(RIVER_X0 + 6, GROUND - 4);
+    ctx.lineTo(RIVER_X1 - 6, GROUND - 4);
+    ctx.lineTo(RIVER_X1 + 14, H);
+    ctx.lineTo(RIVER_X0 - 14, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.7)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const y = GROUND + 18 + i * 22;
+      const o = (this.time * 20 + i * 13) % 30;
+      ctx.beginPath();
+      ctx.moveTo(RIVER_X0 + 4 + o, y);
+      ctx.quadraticCurveTo(RIVER_X0 + 14 + o, y - 4, RIVER_X0 + 24 + o, y);
+      ctx.stroke();
+    }
+    if (b.bridge > 0) {
+      // 다리 (힘이 줄면 금이 간다)
+      const y = GROUND + 6;
+      ctx.fillStyle = '#B9814A';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(RIVER_X0 - 6, y, RIVER_X1 - RIVER_X0 + 12, 14);
+      ctx.strokeRect(RIVER_X0 - 6, y, RIVER_X1 - RIVER_X0 + 12, 14);
+      for (let x = RIVER_X0; x < RIVER_X1; x += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 14);
+        ctx.stroke();
+      }
+      for (const px of [RIVER_X0 + 4, RIVER_X1 - 4]) {
+        ctx.fillStyle = '#8A5A33';
+        ctx.fillRect(px - 4, y + 14, 8, 40);
+        ctx.strokeRect(px - 4, y + 14, 8, 40);
+      }
+      if (b.bridge < BTL.bridge.hp) {
+        ctx.strokeStyle = '#2A1A10';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < BTL.bridge.hp - b.bridge; k++) {
+          const cx = RIVER_X0 + 25 + k * 30;
+          ctx.beginPath();
+          ctx.moveTo(cx, y);
+          ctx.lineTo(cx + 5, y + 7);
+          ctx.lineTo(cx - 3, y + 14);
+          ctx.stroke();
+        }
+      }
+    } else {
+      // 무너진 다리 조각
+      ctx.fillStyle = '#8A5A33';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.translate(RIVER_X0 + 10, GROUND + 20);
+      ctx.rotate(0.5);
+      ctx.fillRect(0, 0, 30, 10);
+      ctx.strokeRect(0, 0, 30, 10);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(RIVER_X1 - 30, GROUND + 26);
+      ctx.rotate(-0.4);
+      ctx.fillRect(0, 0, 26, 10);
+      ctx.strokeRect(0, 0, 26, 10);
+      ctx.restore();
+    }
+  }
+
+  /** 포 조준선: 내 포병이 고른 각도로 쏘면 날아갈 길 (실제 포탄과 같은 정수 계산) */
+  private aim(): void {
+    const b = this.b;
+    if (this.sel !== ART) return;
+    if (this.net?.myAi) return;
+    const gun = b.soldiers.find(s => s.alive && s.team === this.my && s.type === ART);
+    if (!gun) return;
+    const ctx = this.ctx;
+    const { v, g, muzzle } = BTL.art;
+    const ang = b.angle[this.my];
+    let x = gun.x;
+    let y = muzzle * FP;
+    const vx = Math.trunc((v * cos1024(ang)) / 1024) * (this.my === 0 ? 1 : -1);
+    let vy = Math.trunc((v * sin1024(ang)) / 1024);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 400; i++) {
+      x += vx;
+      y += vy;
+      vy -= g;
+      if (x > W * FP || x < 0 || y <= groundAt(b.cfg.terrain, x)) break;
+      if (i % 4 === 0) {
+        ctx.beginPath();
+        ctx.arc(x / FP, GROUND + 30 - y / FP - 20, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    const lx = Math.max(10, Math.min(W - 10, x / FP));
+    const ly = GROUND + 30 - groundAt(b.cfg.terrain, x) / FP - 6;
+    ctx.strokeStyle = '#FF4D6D';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(lx - 8, ly - 8);
+    ctx.lineTo(lx + 8, ly + 8);
+    ctx.moveTo(lx + 8, ly - 8);
+    ctx.lineTo(lx - 8, ly + 8);
+    ctx.stroke();
+  }
+
+  private soldier(s: Battle['soldiers'][number]): void {
+    const ctx = this.ctx;
+    const b = this.b;
+    const side = this.sides[s.team];
+    const flip = s.team === 1;
+    const x = s.x / FP;
+    const y = laneY(s.lane) - groundAt(b.cfg.terrain, s.x) / FP;
+    const scale = 0.86 + s.lane * 0.06;
+    const h = 46 * scale;
+    const gen = this.net ? this.generals[s.team] : s.team === 0 ? this.general : '';
+    const zodiac = gen && s.type === INF && s.id % 6 === 0 ? gen : SIDE_ZODIAC[side][s.id % 6];
+    const deadT = this.dead.get(s.id);
+    // 그림자
+    ctx.fillStyle = 'rgba(42,26,16,.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, h * (s.type === CAV ? 0.5 : 0.3), 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    if (deadT !== undefined) {
+      const k = Math.min(1, (this.time - deadT) / 0.35);
+      ctx.globalAlpha = 1 - Math.max(0, (this.time - deadT - 0.6) / 0.6);
+      ctx.translate(x, y);
+      ctx.rotate((flip ? 1 : -1) * k * 1.4);
+      ctx.translate(-x, -y);
+    }
+    const moving = s.st === ST.walk || s.st === ST.back || s.st === ST.charge || s.st === ST.ret;
+    const step = moving ? Math.floor(this.time * (s.st === ST.charge ? 14 : 8) + s.id) % 3 : 0;
+    const face = s.st === ST.ret ? !flip : s.st === ST.back ? !flip : flip;
+    if (s.type === CAV) {
+      this.horse(x, y, h, face, moving ? this.time * (s.st === ST.charge ? 16 : 9) + s.id : 0, side);
+      drawHero(ctx, zodiac, x - (face ? -4 : 4), y - h * 0.5, h * 0.8, 1, 0, face);
+      drawBand(ctx, side, x - (face ? -4 : 4), y - h * 0.5, h * 0.8, face);
+    } else if (s.type === ART) {
+      drawHero(ctx, zodiac, x + (flip ? 14 : -14), y, h, 1, 3, flip);
+      drawBand(ctx, side, x + (flip ? 14 : -14), y, h, flip);
+      this.cannon(x, y, h, flip, b.angle[s.team], s.cd, side);
+    } else {
+      drawHero(ctx, zodiac, x, y + (moving ? -Math.abs(Math.sin(this.time * 10 + s.id)) * 2 : 0), h, 1, step, face);
+      drawBand(ctx, side, x, y, h, face);
+      // 총
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const d = face ? -1 : 1;
+      ctx.moveTo(x + d * h * 0.05, y - h * 0.42);
+      ctx.lineTo(x + d * h * 0.42, y - h * 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 내가 고른 병종 표시
+    if (s.alive && s.team === this.my && s.type === this.sel && !this.net?.myAi) {
+      ctx.fillStyle = '#FFD34D';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      const ty = y - h * (s.type === CAV ? 1.4 : 1.05) - 4 + Math.sin(this.time * 6) * 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 5, ty - 7);
+      ctx.lineTo(x + 5, ty - 7);
+      ctx.lineTo(x, ty);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  private horse(x: number, y: number, h: number, flip: boolean, phase: number, side: number): void {
+    const ctx = this.ctx;
+    const d = flip ? -1 : 1;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    // 다리
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const lx = x + d * (-h * 0.32 + i * h * 0.2);
+      const sw = Math.sin(phase + i * 1.6) * h * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(lx, y - h * 0.32);
+      ctx.lineTo(lx + sw, y);
+      ctx.stroke();
+    }
+    // 몸
+    ctx.fillStyle = '#B97A45';
+    ctx.beginPath();
+    ctx.ellipse(x, y - h * 0.4, h * 0.45, h * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // 안장 (진영 색)
+    ctx.fillStyle = TEAM[side];
+    ctx.fillRect(x - h * 0.15, y - h * 0.56, h * 0.3, h * 0.1);
+    ctx.strokeRect(x - h * 0.15, y - h * 0.56, h * 0.3, h * 0.1);
+    // 목 · 꼬리
+    ctx.strokeStyle = '#8A5A33';
+    ctx.lineWidth = h * 0.12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x + d * h * 0.32, y - h * 0.44);
+    ctx.lineTo(x + d * h * 0.46, y - h * 0.62);
+    ctx.stroke();
+    ctx.lineWidth = h * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(x - d * h * 0.42, y - h * 0.44);
+    ctx.quadraticCurveTo(x - d * h * 0.6, y - h * 0.4, x - d * h * 0.56, y - h * 0.22);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    // 머리
+    ctx.fillStyle = '#B97A45';
+    ctx.beginPath();
+    ctx.ellipse(x + d * h * 0.5, y - h * 0.6, h * 0.14, h * 0.09, d * -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(x + d * h * 0.53, y - h * 0.63, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineCap = 'butt';
+  }
+
+  private cannon(x: number, y: number, h: number, flip: boolean, angle: number, cd: number, side: number): void {
+    const ctx = this.ctx;
+    const d = flip ? -1 : 1;
+    const len = h * 0.75;
+    ctx.save();
+    ctx.translate(x, y - h * 0.28);
+    ctx.scale(d, 1);
+    ctx.rotate((-angle * Math.PI) / 180);
+    ctx.fillStyle = '#4A4A56';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-4, -h * 0.1, len, h * 0.2);
+    ctx.strokeRect(-4, -h * 0.1, len, h * 0.2);
+    ctx.fillStyle = TEAM_DARK[side];
+    ctx.fillRect(len - 10, -h * 0.12, 6, h * 0.24);
+    ctx.restore();
+    // 바퀴
+    ctx.fillStyle = '#8A5A33';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y - h * 0.2, h * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y - h * 0.2, h * 0.05, 0, Math.PI * 2);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    // 장전 막대
+    if (cd > 0) {
+      const k = 1 - cd / BTL.art.reload;
+      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.fillRect(x - 14, y + 6, 28, 5);
+      ctx.fillStyle = '#FFD34D';
+      ctx.fillRect(x - 14, y + 6, 28 * k, 5);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - 14, y + 6, 28, 5);
+    }
+  }
+
+  private effects(): void {
+    const ctx = this.ctx;
+    for (const f of this.fx) {
+      const k = f.t / f.life;
+      if (f.k === 'tracer') {
+        ctx.strokeStyle = `rgba(255,240,150,${1 - k})`;
+        ctx.lineWidth = 2;
+        const a = f.x + (f.x2! - f.x) * Math.min(1, k * 2);
+        ctx.beginPath();
+        ctx.moveTo(a, f.y);
+        ctx.lineTo(a + (f.x2! > f.x ? 14 : -14), f.y);
+        ctx.stroke();
+      } else if (f.k === 'flash') {
+        ctx.fillStyle = `rgba(255,210,77,${1 - k})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 6 * (1 - k) + 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.k === 'smoke') {
+        ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - k)})`;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(f.x + i * 6 - 6, f.y - k * 20 - i * 4, 8 + k * 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (f.k === 'boom') {
+        const r = (f.r ?? 20) * (0.4 + k);
+        ctx.fillStyle = `rgba(255,170,60,${0.9 * (1 - k)})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y - 10, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,240,160,${1 - k})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y - 10, r * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(90,70,60,${0.6 * (1 - k)})`;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI - Math.PI;
+          ctx.beginPath();
+          ctx.arc(f.x + Math.cos(a) * r * 1.1, f.y - 10 + Math.sin(a) * r * 1.1 - k * 10, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (f.k === 'slash') {
+        ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y - 30, 16, -1.2 + k, 0.4 + k);
+        ctx.stroke();
+      }
+    }
+  }
+}
