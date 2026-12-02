@@ -8,12 +8,12 @@
  * 모든 계산은 정수 (config.ts). 상태는 JSON 으로 저장했다 되살려도 그대로 이어진다 (서버가 지역마다 저장).
  */
 import {
-  BODY, BOSS_BODY, BUBBLE, BUBBLE_RULES, COLS, H, INPUT, ITEM_AT, LIVES, MAX_LIVES, PHYS, REGIONS, ROUND_COUNT,
+  BODY, BOSS_BODY, BUBBLE, BUBBLE_RULES, COLS, CROSS, CROSSES, H, INPUT, ITEM_AT, LIVES, MAX_LIVES, PHYS, REGIONS, ROUND_COUNT,
   ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, idiv,
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { ROUNDS } from './rounds.ts';
-import type { Bolt, Boss, Bubble, BubbleKind, Enemy, EnemyType, Flame, GameState, Item, ItemKind, Player, RoundDef, Shot, ShotKind, Water } from './types.ts';
+import type { Bolt, Boss, Bubble, BubbleKind, Enemy, EnemyType, Fireball, Flame, GameState, Item, ItemKind, Player, RoundDef, Shot, ShotKind, Strike, Water } from './types.ts';
 import { SPAWNS, WALKERS } from './validate.ts';
 
 export interface GameOptions {
@@ -27,6 +27,8 @@ const MIN_X = WALL * T;
 const MAX_X = (COLS - WALL) * T;
 /** 나는 것들이 내려갈 수 있는 가장 아래 (바닥 위) */
 const FLOOR_Y = (ROWS - 1) * T;
+/** 판 전체 폭 (단위) */
+const W_ALL = COLS * T;
 
 // ---------- 판 칸 ----------
 
@@ -95,7 +97,8 @@ export function createGame(opts: GameOptions): GameState {
     rules: BUBBLE_RULES, seed: opts.seed, rng: seedState(opts.seed), tick: 0, startRegion: opts.startRegion,
     round: 0, phase: 'intro', phaseT: 0, hurryT: 0, hurry: false, next: 0, freeze: 0, nextId: 1,
     players: opts.players.map((p, idx) => newPlayer(idx, p.character)),
-    enemies: [], bubbles: [], items: [], shots: [], waters: [], bolts: [], flames: [], boss: null,
+    enemies: [], bubbles: [], items: [], shots: [], waters: [], bolts: [], flames: [],
+    fireballs: [], flood: null, storm: null, strikes: [], boss: null,
     regionsCleared: [], ending: 'none', roundItems: [], specialT: 0, events: [],
   };
   goRound(s, (opts.startRegion - 1) * ROUNDS_PER_REGION + 1);
@@ -109,7 +112,7 @@ function newPlayer(idx: number, character: string): Player {
     idx, character, x: sp.x * T, y: sp.y * T, vx: 0, vy: 0, dir: sp.dir, grounded: true, mode: 'play', timer: 0, invuln: 0,
     lives: LIVES, score: 0, extendIdx: 0, letters: 0, fireCd: 0, prev: 0,
     shoes: false, candyRange: false, candySpeed: false, candyRate: false,
-    walkT: 0, fired: 0, jumps: 0, pops: 0, waterPops: 0, specialPops: 0, carried: 0,
+    walkT: 0, fired: 0, jumps: 0, pops: 0, waterPops: 0, specialPops: 0, crossPops: [0, 0, 0], fireCross: false, carried: 0,
   };
 }
 
@@ -129,6 +132,9 @@ function goRound(s: GameState, n: number) {
   const def = roundDef(n);
   s.phase = 'intro'; s.phaseT = 0; s.hurryT = 0; s.hurry = false; s.freeze = 0; s.next = 0; s.specialT = 0;
   s.bubbles = []; s.items = []; s.shots = []; s.waters = []; s.bolts = []; s.flames = []; s.roundItems = [];
+  // 십자가 효과는 그 라운드에서만
+  s.fireballs = []; s.flood = null; s.storm = null; s.strikes = [];
+  for (const p of s.players) p.fireCross = false;
   s.enemies = def.enemies.map((e) => newEnemy(s, e.type, e.x * T, e.y * T, e.dir, false));
   s.boss = def.boss ? newBoss(def.region) : null;
   for (const p of s.players) {
@@ -177,6 +183,7 @@ export function step(s: GameState, inputs: readonly number[]): GameState {
   updateWaters(s, g);
   updateBolts(s);
   updateFlames(s, g);
+  updateCrosses(s);
   updateItems(s, g);
   collide(s);
   if (s.phase === 'play') {
@@ -229,6 +236,17 @@ function updatePlayer(s: GameState, g: Uint8Array, p: Player, inp: number) {
 }
 
 function fire(s: GameState, p: Player) {
+  if (p.fireCross && !roundDef(s.round).boss) {
+    // 불십자가: 거품 대신 불꽃 (거품 수 제한과 상관없이)
+    p.fireCd = p.candyRate ? BUBBLE.fireCdCandy : BUBBLE.fireCd;
+    p.fired++;
+    const x = Math.min(Math.max(p.x + p.dir * T, MIN_X - T), MAX_X - T);
+    const f: Fireball = { id: s.nextId++, x, y: p.y, vx: p.dir * CROSS.fireSpeed, owner: p.idx };
+    s.fireballs.push(f);
+    s.events.push({ t: 'fire', p: p.idx });
+    crossKillIn(s, f.x, f.y, BODY, BODY, p.idx);
+    return;
+  }
   if (s.bubbles.length >= BUBBLE.max) {
     const old = s.bubbles.findIndex((b) => b.kind === 'empty' && b.phase === 'float');
     if (old < 0) return;
@@ -388,6 +406,8 @@ function pop(s: GameState, b: Bubble, pi: number) {
   s.bubbles.splice(s.bubbles.indexOf(b), 1);
   p.pops++;
   p.specialPops++;
+  const ci = b.kind === 'fire' ? 0 : b.kind === 'water' ? 1 : b.kind === 'thunder' ? 2 : -1;
+  if (ci >= 0) p.crossPops[ci]++;
   s.events.push({ t: 'special', kind: b.kind, p: pi });
   if (b.kind === 'water') {
     p.waterPops++;
@@ -420,9 +440,9 @@ function letterBubble(s: GameState): Bubble {
   return b;
 }
 
-function dropFood(s: GameState, x: number, y: number, value: number) {
+function dropFood(s: GameState, x: number, y: number, value: number, kind: 'food' | 'diamond' = 'food') {
   const vx = (randInt(s, 2) ? 1 : -1) * (16 + randInt(s, 32));
-  s.items.push({ id: s.nextId++, kind: 'food', x, y, vx, vy: -96, grounded: false, value, ttl: TIMES.foodLife });
+  s.items.push({ id: s.nextId++, kind, x, y, vx, vy: -96, grounded: false, value, ttl: TIMES.foodLife });
 }
 
 // ---------- 요괴 ----------
@@ -672,6 +692,78 @@ function updateFlames(s: GameState, g: Uint8Array) {
   });
 }
 
+// ---------- 십자가 ----------
+
+/**
+ * 십자가로 (x, y, w, h) 안의 요괴 · 갇힌 요괴를 없앤다 (저승사자는 빼고). 마리마다 SCORE.crossKill (연쇄 점수 없음) + 다이아몬드 간식.
+ * 없앤 수를 돌려준다.
+ */
+function crossKillIn(s: GameState, x: number, y: number, w: number, h: number, pi: number): number {
+  let n = 0;
+  const hit = (ex: number, ey: number) => {
+    n++;
+    addScore(s, pi, SCORE.crossKill);
+    dropFood(s, ex, ey, SCORE.diamond, 'diamond');
+    s.events.push({ t: 'crossKill', p: pi, x: ex, y: ey });
+  };
+  s.enemies = s.enemies.filter((e) => {
+    if (e.type === 'reaper' || !overlap(x, y, w, h, e.x, e.y, BODY, BODY, 32)) return true;
+    hit(e.x, e.y);
+    return false;
+  });
+  s.bubbles = s.bubbles.filter((b) => {
+    if (b.kind !== 'trap' || !overlap(x, y, w, h, b.x, b.y, BODY, BODY, 32)) return true;
+    hit(b.x, b.y);
+    return false;
+  });
+  return n;
+}
+
+function updateCrosses(s: GameState) {
+  // 불꽃: 곧게 날아가며 닿는 요괴를 모두 없앤다 (뚫고 지나감), 옆 벽에서 사라짐. 발판은 지나간다
+  s.fireballs = s.fireballs.filter((f: Fireball) => {
+    f.x += f.vx;
+    if (f.x < MIN_X - BODY || f.x > MAX_X) return false;
+    crossKillIn(s, f.x, f.y, BODY, BODY, f.owner);
+    return true;
+  });
+  // 대홍수: 물이 위에서부터 차올라 잠긴 요괴가 사라진다. 마지막 틱에는 판 전체
+  const fl = s.flood;
+  if (fl) {
+    fl.t++;
+    if (fl.t <= TIMES.flood) {
+      const level = fl.t === TIMES.flood ? 3 * H : idiv(H * fl.t, TIMES.flood);
+      crossKillIn(s, -W_ALL, -H, 3 * W_ALL, H + level, fl.owner);
+    }
+    if (fl.t >= TIMES.floodEnd) s.flood = null;
+  }
+  // 번개 폭풍: TIMES.strikeEvery 마다 번개 하나 (홀수 번째는 요괴 하나를 노리고, 짝수 번째는 아무 데나). 경고 뒤 세로 기둥 전체를 내리친다
+  const st = s.storm;
+  if (st) {
+    st.t++;
+    if (st.t <= TIMES.storm && (st.t - 1) % TIMES.strikeEvery === 0) {
+      st.n++;
+      const foes = s.enemies.filter((e) => e.type !== 'reaper');
+      let x: number;
+      if (st.n % 2 === 1 && foes.length) {
+        const e = foes[randInt(s, foes.length)];
+        x = e.x + idiv(BODY - CROSS.strikeW, 2);
+      } else x = (WALL + randInt(s, COLS - 2 * WALL - 2)) * T;
+      x = Math.min(Math.max(x, MIN_X), MAX_X - CROSS.strikeW);
+      s.strikes.push({ id: s.nextId++, x, t: 0, owner: st.owner });
+    }
+    if (st.t > TIMES.storm && s.strikes.length === 0) s.storm = null;
+  }
+  s.strikes = s.strikes.filter((k: Strike) => {
+    k.t++;
+    if (k.t === TIMES.strikeWarn) {
+      s.events.push({ t: 'strike', x: k.x });
+      crossKillIn(s, k.x, -H, CROSS.strikeW, 3 * H, k.owner);
+    }
+    return k.t < TIMES.strikeWarn + TIMES.strikeShow;
+  });
+}
+
 // ---------- 간식 · 아이템 ----------
 
 function updateItems(s: GameState, g: Uint8Array) {
@@ -707,6 +799,12 @@ function spawnItems(s: GameState, g: Uint8Array) {
     if (p.mode !== 'play') continue;
     // 한 라운드에 능력 아이템은 하나만 (간식 제외). 조건 · 확률은 그대로 — 이미 하나 나왔으면 다음 라운드로 미룬다
     const can = (_k: string) => !s.roundItems.some((k) => k !== 'food');
+    // 십자가: 같은 종류 특수 거품 5개. 대장전 라운드에는 안 나온다 (수는 남아 다음 라운드에). 다른 아이템보다 먼저 본다
+    if (!roundDef(s.round).boss) {
+      for (let i = 0; i < CROSSES.length; i++) {
+        if (p.crossPops[i] >= ITEM_AT.cross && can(CROSSES[i])) { p.crossPops[i] = 0; spawnItem(s, g, CROSSES[i], 0); }
+      }
+    }
     if (!p.shoes && p.walkT >= ITEM_AT.shoes && can('shoes')) { p.walkT = 0; spawnItem(s, g, 'shoes', 0); }
     if (!p.candyRange && p.fired >= ITEM_AT.candyRange && can('candyRange')) { p.fired = 0; spawnItem(s, g, 'candyRange', 0); }
     if (!p.candySpeed && p.jumps >= ITEM_AT.candySpeed && can('candySpeed')) { p.jumps = 0; spawnItem(s, g, 'candySpeed', 0); }
@@ -721,7 +819,7 @@ function spawnItems(s: GameState, g: Uint8Array) {
 
 function eat(s: GameState, p: Player, it: Item) {
   s.items.splice(s.items.indexOf(it), 1);
-  const v = it.kind === 'food' ? it.value : SCORE.item;
+  const v = it.kind === 'food' || it.kind === 'diamond' ? it.value : SCORE.item;
   addScore(s, p.idx, v);
   s.events.push({ t: 'eat', p: p.idx, kind: it.kind, value: v });
   if (it.kind === 'shoes') p.shoes = true;
@@ -729,6 +827,13 @@ function eat(s: GameState, p: Player, it: Item) {
   else if (it.kind === 'candySpeed') p.candySpeed = true;
   else if (it.kind === 'candyRate') p.candyRate = true;
   else if (it.kind === 'clock') s.freeze = TIMES.clockFreeze;
+  else if (it.kind === 'fireCross' || it.kind === 'waterCross' || it.kind === 'thunderCross') {
+    // 십자가는 대장전 라운드에서는 아무 일도 하지 않는다 (나오지도 않지만)
+    if (roundDef(s.round).boss) return;
+    if (it.kind === 'fireCross') p.fireCross = true;
+    else if (it.kind === 'waterCross') s.flood = { t: 0, owner: p.idx };
+    else s.storm = { t: 0, n: 0, owner: p.idx };
+  }
   else if (it.kind === 'umbrella' && s.phase === 'play') {
     // 우산: 대장전 라운드는 건너뛰지 않는다
     const to = Math.min(s.round + it.value, bossRoundOf(s.round));

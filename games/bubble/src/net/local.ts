@@ -7,7 +7,10 @@
  *   &coins=500  시아코인 (고양이 사기 시험, 기본 500)
  *   &lock=1     처음 계정처럼 (1지역 · 쥐만 열림)
  *   &duo=bot    둘이 하기 = 이 기기에서 봇 친구와 (방 없이). 봇 없이 ?local=1 이면 같은 브라우저의 탭끼리 방을 만든다
+ *   &item=fireCross  판을 시작하자마자 1P 앞에 아이템 하나 (fireCross · waterCross · thunderCross · diamond · clock …, 연출 확인용)
  */
+import type { GameState, ItemKind } from '../rules.ts';
+
 const loc = typeof location !== 'undefined' ? location : null;
 const params = new URLSearchParams(loc?.search ?? '');
 const posInt = (v: string | null, max: number) => (v && /^\d+$/.test(v) && Number(v) >= 1 ? Math.min(Number(v), max) : null);
@@ -23,3 +26,11 @@ export const LOCAL_LOCKED = LOCAL_MODE && params.get('lock') === '1';
 export const LOCAL_DUO_BOT = LOCAL_MODE && params.get('duo') === 'bot';
 /** 둘이 하기 초대 링크 (?room=코드) — 테스트 모드에서는 같은 브라우저의 다른 탭끼리 (BroadcastChannel) */
 export const ROOM_PARAM = params.get('room');
+/** &item=<kind>  시작하자마자 1P 오른쪽에 그 아이템 (테스트 모드에서만, jumpToRound 처럼 서버 기록과 맞지 않는다) */
+const ITEM_KINDS: readonly ItemKind[] = ['fireCross', 'waterCross', 'thunderCross', 'diamond', 'shoes', 'candyRange', 'candySpeed', 'candyRate', 'umbrella', 'clock'];
+export const LOCAL_ITEM = LOCAL_MODE && ITEM_KINDS.includes(params.get('item') as ItemKind) ? (params.get('item') as ItemKind) : null;
+export function placeLocalItem(s: GameState) {
+  if (!LOCAL_ITEM) return;
+  const p = s.players[0];
+  s.items.push({ id: s.nextId++, kind: LOCAL_ITEM, x: p.x + p.dir * 768, y: p.y - 512, vx: 0, vy: 0, grounded: false, value: LOCAL_ITEM === 'diamond' ? 10000 : 0, ttl: 6000 });
+}

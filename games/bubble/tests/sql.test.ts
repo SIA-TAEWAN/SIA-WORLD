@@ -25,7 +25,11 @@ describe('153_bubble.sql 과 규칙 코드', () => {
     expect(files.filter((f) => f.startsWith('153_'))).toEqual(['153_bubble.sql']);
   });
   it('_bubble_const = BUBBLE_RULES · LIMITS · CAT_NEED', () => {
-    const m = /select '(\{.*?\})'::jsonb/.exec(lastDef('_bubble_const').body);
+    const k = lastDef('_bubble_const');
+    // 규칙을 올릴 때마다 새 마이그레이션으로 다시 정의한다 (마지막 정의가 지금 규칙)
+    expect(k.from).toMatch(/^\d{3}_bubble_rules\d+\.sql$/);
+    expect(k.from).toContain(`_bubble_rules${BUBBLE_RULES}.sql`);
+    const m = /select '(\{.*?\})'::jsonb/.exec(k.body);
     expect(JSON.parse(m![1])).toEqual({
       rules: BUBBLE_RULES, regions: REGIONS, catNeed: CAT_NEED, chunkTicks: LIMITS.chunkTicks, runTicks: LIMITS.runTicks, maxHours: LIMITS.maxHours,
     });
