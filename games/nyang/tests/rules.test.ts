@@ -514,7 +514,7 @@ describe('4단계: 베란다 정원', () => {
     err(() => sell(s, 'plant:moonflower', 1, T0), 'bad item');
     err(() => sell(s, 'plant:daisy', 4, T0), 'no item');
     const r = sell(s, 'plant:daisy', 3, T0);
-    expect(r.coins).toBe(3 * 8);
+    expect(r.coins).toBe(3 * 12);
     s = r.state;
     s.profile.items['plant:moonflower'] = 3;
     s = exchange(s, 'moon_lamp', T0).state;
