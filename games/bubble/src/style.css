@@ -214,6 +214,8 @@ button{font:inherit;color:inherit}
 .ch:disabled{cursor:default}
 .roompick .go{width:100%}
 .roompick .hint{font-size:13px;color:var(--ink-soft)}
+.roompick .net{font-size:12px;color:var(--ink-soft)}
+.roompick .net.on{color:var(--win);font-weight:700}
 .emo-row{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
 .emo-chip{font:inherit;font-size:14px;background:var(--white);border:var(--line-thin) solid var(--outline);border-radius:999px;padding:2px 9px;min-height:30px;cursor:pointer;box-shadow:0 2px 0 var(--outline)}
 .emo-chip:active{transform:translateY(2px);box-shadow:none}
