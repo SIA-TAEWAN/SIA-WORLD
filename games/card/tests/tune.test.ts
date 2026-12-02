@@ -29,7 +29,9 @@ describe('강해진 요괴 (e-*-elite 그림)', () => {
     for (const e of strong) {
       const b = enemyDef(e.strong!);
       expect(e.name).toBe(`사나운 ${b.name}`);
-      expect(e.art).toMatch(/^e-\w+-elite$/);
+      // 저승 원귀는 정예 그림이 없어 자기 그림(e-shade) 그대로 — 궁궐 원혼 정예와 겹치지 않게
+      if (b.id === 'spirit3') expect(e.art).toBe('e-shade');
+      else expect(e.art).toMatch(/^e-\w+-elite$/);
       expect(hasArt(e.art)).toBe(true);
       expect(e.hp).toEqual([Math.round(b.hp[0] * STRONG_HP), Math.round(b.hp[1] * STRONG_HP)]);
       e.phase1.moves.forEach((m, i) =>

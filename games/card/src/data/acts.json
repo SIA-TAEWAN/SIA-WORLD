@@ -271,7 +271,7 @@
       "id": "abyss",
       "name": "어둠의 끝",
       "tile": "tile-underworld",
-      "bg": "bg-underworld",
+      "bg": "bg-abyss",
       "ready": true,
       "hidden": true,
       "bosses": [

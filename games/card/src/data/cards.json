@@ -1625,7 +1625,7 @@
         }
       ]
     },
-    "art": "ic-u-rat",
+    "art": "cut-rat",
     "hero": "rat",
     "text": "이번 턴 뽑은 카드당 모든 적 피해 2",
     "textUp": "이번 턴 뽑은 카드당 모든 적 피해 3"
@@ -1675,7 +1675,7 @@
         }
       ]
     },
-    "art": "ic-u-ox",
+    "art": "cut-ox",
     "hero": "ox"
   },
   {
@@ -1721,7 +1721,7 @@
     "up": {
       "cost": 0
     },
-    "art": "ic-u-tiger",
+    "art": "cut-tiger",
     "hero": "tiger"
   },
   {
@@ -1781,7 +1781,7 @@
         }
       ]
     },
-    "art": "ic-u-rabbit",
+    "art": "cut-rabbit",
     "hero": "rabbit",
     "text": "피해4, 남은 기력1당 +4",
     "textUp": "피해6, 남은 기력1당 +6"
@@ -1849,7 +1849,7 @@
         }
       ]
     },
-    "art": "ic-u-dragon",
+    "art": "cut-dragon",
     "hero": "dragon",
     "text": "피해25, 화상인 적 +10",
     "textUp": "피해34, 화상인 적 +14"
@@ -1901,7 +1901,7 @@
         }
       ]
     },
-    "art": "ic-u-snake",
+    "art": "cut-snake",
     "hero": "snake"
   },
   {
@@ -1951,7 +1951,7 @@
     "up": {
       "cost": 1
     },
-    "art": "ic-u-horse",
+    "art": "cut-horse",
     "hero": "horse"
   },
   {
@@ -2019,7 +2019,7 @@
         }
       ]
     },
-    "art": "ic-u-sheep",
+    "art": "cut-sheep",
     "hero": "sheep",
     "text": "방어를 모두 없애고 그만큼 모든 적 피해",
     "textUp": "방어를 모두 없애고 1.5배만큼 모든 적 피해"
@@ -2060,7 +2060,7 @@
     "up": {
       "cost": 1
     },
-    "art": "ic-u-monkey",
+    "art": "cut-monkey",
     "hero": "monkey"
   },
   {
@@ -2116,7 +2116,7 @@
     "up": {
       "cost": 0
     },
-    "art": "ic-u-rooster",
+    "art": "cut-rooster",
     "hero": "rooster"
   },
   {
@@ -2180,7 +2180,7 @@
         }
       ]
     },
-    "art": "ic-u-dog",
+    "art": "cut-dog",
     "hero": "dog"
   },
   {
@@ -2243,7 +2243,7 @@
         }
       ]
     },
-    "art": "ic-u-pig",
+    "art": "cut-pig",
     "hero": "pig"
   },
   {
@@ -2307,7 +2307,7 @@
         }
       ]
     },
-    "art": "ic-u-cat",
+    "art": "cut-cat",
     "hero": "cat"
   },
   {

@@ -7,7 +7,7 @@
 export const HERO_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig', 'cat'] as const;
 export const BOSS_ARTS = ['gumiho', 'jangsanbeom', 'centipede', 'bigDokkaebi', 'bulgasal', 'gangcheori', 'guardCaptain', 'dueoksini', 'imugi', 'reaper', 'yagwanggwi', 'yeomra'] as const;
 /** 일반 요괴 그림 (4지역) · 정예 모습(-elite)이 있는 것 · 맞은 모습(-hit)이 있는 것 */
-export const ENEMY_ARTS = ['bamboo', 'fox', 'acorn', 'lynx', 'club', 'imp', 'wisp', 'firecart', 'guard', 'spirit', 'water', 'catfish', 'skeleton', 'ferryman', 'bomber'] as const;
+export const ENEMY_ARTS = ['bamboo', 'fox', 'acorn', 'lynx', 'club', 'imp', 'wisp', 'firecart', 'guard', 'spirit', 'water', 'catfish', 'skeleton', 'ferryman', 'bomber', 'shade'] as const;
 const ELITE_ARTS = ['bamboo', 'fox', 'lynx', 'club', 'wisp', 'guard', 'spirit', 'water', 'skeleton'] as const;
 const HIT_ARTS = ['bamboo', 'fox', 'club', 'imp', 'wisp', 'guard', 'spirit', 'water', 'skeleton'] as const;
 
@@ -20,6 +20,7 @@ export const FX_ARTS = [
 ] as const;
 const P_ARTS = ['arrow', 'burr', 'fire', 'foxorb', 'orb', 'pollen', 'spear'] as const;
 export const REGION_IDS = ['bamboo', 'field', 'palace', 'underworld'] as const;
+const EVENT_ARTS = ['jangseung', 'jumak', 'well', 'painter', 'seonang', 'ginseng', 'gut', 'monk', 'gatekeeper'] as const;
 
 export const ART_FILES: ReadonlySet<string> = new Set<string>([
   ...HERO_IDS.flatMap((h) => [`hero-${h}`, `cut-${h}`, `ic-u-${h}`]),
@@ -35,7 +36,12 @@ export const ART_FILES: ReadonlySet<string> = new Set<string>([
   ...P_ARTS.map((n) => `p-${n}`),
   ...(['fire', 'mud', 'poison', 'water'] as const).map((n) => `st-${n}`),
   ...REGION_IDS.flatMap((r) => [`tile-${r}`, `bg-${r}`]),
-  ...[1, 2, 3, 4].flatMap((i) => [`story-${i}`, `ending-${i}`, `finale-${i}`]),
+  'bg-abyss',
+  ...[1, 2, 3, 4].flatMap((i) => [`ending-${i}`, `finale-${i}`]),
+  'story-4',
+  // 이야기 사건 장면 (공용 지역 배경 shared/images/regions 를 잘라 만든 것 — ASSETS.md '다른 게임 그림으로 채움')
+  ...EVENT_ARTS.map((e) => `ev-${e}`),
+  'ic-pot-swift',
   'shop',
   'forge',
   'chest',

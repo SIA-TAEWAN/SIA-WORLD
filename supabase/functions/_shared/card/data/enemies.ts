@@ -458,7 +458,7 @@ const BASE: EnemyDef[] = [
     id: 'spirit3',
     name: '저승 원귀',
     hp: [62, 68],
-    art: 'e-spirit',
+    art: 'e-shade',
     phase1: {
       moves: [
         { id: 'touch', name: '서늘한 손', intent: 'atk', ops: [{ op: 'dmg', n: 17 }] },
@@ -657,7 +657,7 @@ const STRONG: EnemyDef[] = [
   strongOf('spirit', 'e-spirit-elite'),
   strongOf('water', 'e-water-elite'),
   strongOf('skeleton', 'e-skeleton-elite'),
-  strongOf('spirit3', 'e-spirit-elite'),
+  strongOf('spirit3', 'e-shade'),
 ];
 
 export const ENEMIES: EnemyDef[] = [...BASE, ...STRONG];

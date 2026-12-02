@@ -43,6 +43,16 @@
 - `bg-bamboo|field|palace|underworld`: 480×270 → 1440×810
 - 128px 요괴 14장 (`e-bamboo|fox|imp|skeleton|spirit|water|wisp` + 각 `-hit`): 128 → 384. 맞은 모습은 `setTexture` 로 바꾸므로 기본·`-hit` 은 늘 같은 크기로 둔다.
 
+## 다른 게임 그림으로 채움 (2026-12-02, 크레딧 0)
+
+새로 그리지 않고 다른 게임·공용 그림으로 바꿨다.
+
+- **전투 배경** `bg-bamboo|field|palace|underworld|abyss` (840×960): 핑거 지역 그림(작은 섬 모양)을 공용 지역 배경 `shared/images/regions/*.webp` (1920×960) 의 가운데를 세로로 잘라 PNG 로 바꿈 — 대나무숲 r03 · 들판 r02 · 궁궐 r09 · 저승 b12 · 숨은 4막 '어둠의 끝' b06(오른쪽 굴·물웅덩이 쪽, 전에는 저승 그림을 같이 씀). 화면은 위 580 에 꽉 채운다.
+- **이야기 장면** `ev-<사건>` (720×400): 같은 지역 배경의 위 82% 를 1.8:1 로 잘라 줄임 — 장승 r01 · 주막 r11 · 우물 속 목소리 b05 · 떠돌이 화가 r05 · 서낭당 r04 · 산삼 밭 r06 · 무당의 굿 r12 · 탁발승 r09 · 저승 문지기 b12. 도깨비 씨름 = 열두길 `finale-3`, 갈림길의 여우 = `story-4`, 대장간 = `forge` 그대로. 안 쓰게 된 `story-1~3` 은 뺐다.
+- **영웅 전용2 카드** = 핑거 컷인 `cut-<영웅>` (전용1 은 `ic-u-<영웅>` 그대로) — 두 장이 같은 그림이던 것.
+- **저승 원귀** (`spirit3`, 사나운 판 포함) = 열두길 `e-shade` (전에는 궁궐 원혼 `e-spirit` 과 같은 그림).
+- **날쌘 물약** `ic-pot-swift` = 기력 물약 `ic-mp` 의 물빛을 연두로 바꾼 것 (전에는 흰 유리 풍경 `ic-acc-speed` 라 흰 상점 칸에서 하얀 덩어리로 보였다; 부적·카드의 `ic-acc-speed` 는 그대로).
+
 ## 기존 그림 (3단계에서 복사)
 
 PRD [그림] 절대로 시아열두길(`games/twelve/public/art`)·시아핑거(`games/finger/public/art`)·공용(`shared/images/cards/back.png`)에서 그대로 복사했다 (바이트가 같음). 같은 이름이 두 게임에 있으면 열두길 것 (`fx-poison` 은 열두길 192px 판, 나머지 겹치는 것은 같은 파일).
@@ -69,7 +79,7 @@ PRD [그림] 절대로 시아열두길(`games/twelve/public/art`)·시아핑거(
 
 ### 스펙 목록에 있는데 원본에 없는 그림 (코드로 대신함)
 
-- 맞은 모습 없음: `e-acorn-hit` · `e-lynx-hit` · `e-firecart-hit` · `e-catfish-hit` · `e-ferryman-hit` · `e-bomber-hit` → 맞으면 분홍으로 물들임.
+- 맞은 모습 없음: `e-acorn-hit` · `e-lynx-hit` · `e-firecart-hit` · `e-catfish-hit` · `e-ferryman-hit` · `e-bomber-hit` (+ 정예 `e-*-elite` · `e-shade` · `b-final`) → 맞으면 하얗게 번쩍(70ms) + 찌그러졌다 돌아옴 (`BattleScene.foeHurt`, 2026-12-02 전에는 분홍으로 물들임).
 - 정예 모습 없음: `e-acorn-elite` · `e-imp-elite` · `e-firecart-elite` · `e-catfish-elite` · `e-ferryman-elite` · `e-bomber-elite` (지금은 정예 모습을 쓰지 않는다).
 - 의도 시트에 '방해' 칸만 있고 약화·힘 상태 아이콘 그림은 없다 → 코드 그림(글자 동그라미).
 
