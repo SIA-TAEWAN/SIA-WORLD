@@ -15,7 +15,7 @@
  *  - 손님 재생 속도(Playout): 받은 줄을 '완충'만큼 늦게 튼다. 완충 목표는 도착 흔들림(지터)을 재서 정하고(6~14틱),
  *    멈췄다 몰아 돌리지 않게 재생 속도를 0.9~1.1배로 살살 바꿔 목표에 맞춘다. 많이 밀렸을 때만 2배 · 4배(프레임당 틱 수 상한).
  */
-import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameEvent, type GameState, type Player } from '../rules.ts';
+import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type Bubble, type GameEvent, type GameState, type Player } from '../rules.ts';
 
 /** 방장이 입력 줄을 보내는 간격 (틱) — 초당 15번 (realtime eventsPerSecond 20 안에 여유) */
 export const BATCH_TICKS = 4;
@@ -27,8 +27,8 @@ export const HASH_EVERY = 120;
 export const STALE_MS = 500;
 /** 방장 쪽 손님 입력 줄이 이보다 길면 앞을 버린다 (틱) */
 export const QUEUE_MAX = 8;
-/** 예측으로 앞서 돌리는 최대 틱 (손님 완충 + 왕복 지연 ≈ 25~35틱) */
-export const PREDICT_MAX = 40;
+/** 예측으로 앞서 돌리는 최대 틱 (직접 연결 ≈ 10~20틱, 시드니 서버를 거치면 40~60틱) */
+export const PREDICT_MAX = 90;
 /** 거품 · 점프: 버려지는 값에서도 누름은 살린다 */
 const PRESS = INPUT.JUMP | INPUT.FIRE;
 
@@ -336,8 +336,17 @@ export function predict(s: GameState, me: number, other: number, mine: readonly 
   return predictTick(s, me, other, mine)?.p ?? null;
 }
 
-/** predict + 마지막(= 지금 내 틱) 틱에 난 내 사건 (거품 쏘기 · 점프 — 손님 기기에서 바로 소리 · 자세) */
-export function predictTick(s: GameState, me: number, other: number, mine: readonly number[]): { p: Player; events: GameEvent[] } | null {
+/** 예측해서 그릴 것: 내 거품 (가둔 요괴째) · 예측에서도 살아 있는 요괴 id (예측에서 갇히거나 죽은 요괴는 확정 판에서도 감춘다) */
+export interface PredView { round: number; bubbles: Bubble[]; enemyIds: Set<number> }
+
+/** 내 사건으로 손님 기기에서 바로 내는 것 (소리 · 자세) */
+const LOCAL_EVENTS = new Set(['fire', 'jump', 'trap']);
+
+/**
+ * predict + 마지막(= 지금 내 틱) 틱에 난 내 사건 (거품 쏘기 · 점프 · 가두기 — 손님 기기에서 바로 소리 · 자세)
+ * + 그릴 것(view: 판이 진행 중이고 확정 판과 같은 라운드일 때만).
+ */
+export function predictTick(s: GameState, me: number, other: number, mine: readonly number[]): { p: Player; events: GameEvent[]; view: PredView | null } | null {
   if (!mine.length || isOver(s) || !s.players[me]) return null;
   const c = structuredClone(s);
   const inp = [0, 0];
@@ -347,5 +356,8 @@ export function predictTick(s: GameState, me: number, other: number, mine: reado
     step(c, inp);
     if (isOver(c)) break;
   }
-  return { p: c.players[me], events: c.events.filter((e) => (e.t === 'fire' || e.t === 'jump') && e.p === me) };
+  const view = c.phase === 'play' && s.phase === 'play' && c.round === s.round
+    ? { round: c.round, bubbles: c.bubbles.filter((b) => b.owner === me), enemyIds: new Set(c.enemies.map((e) => e.id)) }
+    : null;
+  return { p: c.players[me], events: c.events.filter((e) => LOCAL_EVENTS.has(e.t) && 'p' in e && e.p === me), view };
 }

@@ -374,6 +374,7 @@ function enterPlay() {
       input: inputs,
       frame: duo?.role === 'guest' ? (d) => { duo.guest!.frame(d, read); duo.guest!.update(d); return true; } : undefined,
       localEvents: duo?.role === 'guest' ? () => duo.guest!.takeLocal() : undefined,
+      view: duo?.role === 'guest' ? () => duo.guest!.predictedView() : undefined,
       duo: duo ? { me: duo.me, names: duo.names } : undefined,
       event: (e, s) => onGameEvent(e, s),
       regionNote: (n) => {
@@ -899,6 +900,12 @@ async function start() {
     scene: [BootScene, TitleScene, PlayScene],
   });
   await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
+  // 화면을 돌리거나 주소창이 줄 때: 아이폰은 크기를 늦게 알려 줘서 바로 한 번 · 조금 뒤 두 번 더 맞춘다 (안 하면 위아래가 잘린 채 남는다)
+  const refit = () => { try { game.scale.refresh(); } catch { /* 아직 없음 */ } };
+  const refitSoon = () => { refit(); setTimeout(refit, 150); setTimeout(refit, 600); };
+  window.addEventListener('resize', refitSoon);
+  window.addEventListener('orientationchange', refitSoon);
+  window.visualViewport?.addEventListener('resize', refitSoon);
   (window as unknown as { __bubble?: unknown }).__bubble = LOCAL_MODE ? {
     get state() { return current?.run.s ?? null; }, get sender() { return current?.sender ?? null; }, get duo() { return current?.duo ?? null; },
   } : undefined;

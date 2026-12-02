@@ -126,7 +126,7 @@ for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
   console.log(`${d.padEnd(6)} AI 끼리: 청 ${w[1]} · 홍 ${w[2]} · 무 ${w[0]} · 평균 ${(turns / N).toFixed(1)}턴 | 가만히 있는 사람에게 AI 승 ${pct(idleWins)} · 평균 ${(idleTurns / N).toFixed(1)}턴`);
 }
 
-console.log(`\n== ⑥ 전투 안 🤖 자동 (사람 자리 = 보통 AI, 스스로 후퇴 안 함 · ui/pilot.ts), 기본 부대, ${N}판씩 ==`);
+console.log(`\n== ⑥ 전투 안 🤖 자동 (사람 자리 = AutoAi, 스스로 후퇴 안 함 · ui/pilot.ts), 기본 부대, ${N}판씩 ==`);
 {
   // 혼자 하기: 내 자동 vs 적 AI 난이도 (지형마다), 1:1: 둘 다 자동
   for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {

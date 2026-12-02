@@ -3,7 +3,7 @@
     "id": "jangseung",
     "name": "길가의 장승",
     "acts": [],
-    "art": "story-1",
+    "art": "ev-jangseung",
     "text": "길가에 우뚝 선 장승이 무섭게 노려본다. 정성을 바치면 힘을 빌려줄 것 같다.",
     "choices": [
       {
@@ -31,7 +31,7 @@
     "acts": [
       1
     ],
-    "art": "story-1",
+    "art": "finale-3",
     "text": "도깨비가 씨름 한 판 하자며 소매를 걷어붙인다. 이기면 엽전을 준단다.",
     "choices": [
       {
@@ -67,7 +67,7 @@
     "id": "jumak",
     "name": "주막",
     "acts": [],
-    "art": "story-2",
+    "art": "ev-jumak",
     "text": "구수한 국밥 냄새가 나는 주막이다. 주모가 반갑게 맞는다.",
     "choices": [
       {
@@ -104,7 +104,7 @@
     "id": "well",
     "name": "우물 속 목소리",
     "acts": [],
-    "art": "story-3",
+    "art": "ev-well",
     "text": "오래된 우물 속에서 누군가 속삭인다. 필요 없는 걸 버리렴… 아니면 물을 마시렴…",
     "choices": [
       {
@@ -131,7 +131,7 @@
     "id": "painter",
     "name": "떠돌이 화가",
     "acts": [],
-    "art": "story-2",
+    "art": "ev-painter",
     "text": "붓을 든 떠돌이 화가가 그 카드를 똑같이 그려 주겠다고 한다.",
     "choices": [
       {
@@ -158,7 +158,7 @@
     "id": "seonang",
     "name": "서낭당",
     "acts": [],
-    "art": "story-3",
+    "art": "ev-seonang",
     "text": "오색 천이 걸린 서낭당. 돌무더기 위에 반짝이는 부적이 놓여 있다.",
     "choices": [
       {
@@ -191,7 +191,7 @@
     "acts": [
       1
     ],
-    "art": "story-1",
+    "art": "ev-ginseng",
     "text": "깊은 숲속에서 산삼 밭을 찾았다!",
     "choices": [
       {
@@ -221,7 +221,7 @@
       2,
       3
     ],
-    "art": "story-4",
+    "art": "ev-gut",
     "text": "무당이 방울을 흔들며 굿판을 벌이고 있다.",
     "choices": [
       {
@@ -263,7 +263,7 @@
       1,
       2
     ],
-    "art": "story-2",
+    "art": "story-4",
     "text": "갈림길에서 꼬리 달린 여우가 길을 막는다. 자기를 이기면 큰 상을 준단다.",
     "choices": [
       {
@@ -319,7 +319,7 @@
     "id": "monk",
     "name": "탁발승",
     "acts": [],
-    "art": "story-4",
+    "art": "ev-monk",
     "text": "목탁을 두드리는 스님이 시주를 청한다. 복을 빌어 주겠다고 한다.",
     "choices": [
       {
@@ -348,7 +348,7 @@
     "acts": [
       3
     ],
-    "art": "story-4",
+    "art": "ev-gatekeeper",
     "text": "저승 문지기가 목숨 한 줌을 내면 귀한 것을 주겠다며 손을 내민다.",
     "choices": [
       {

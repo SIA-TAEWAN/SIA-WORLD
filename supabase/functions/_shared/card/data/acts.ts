@@ -34,7 +34,7 @@ export const REGIONS: RegionDef[] = [
     normal: [['skeleton', 'spirit3'], ['ferryman', 'bomber'], ['skeleton', 'bomber'], ['spirit3', 'spirit3'], ['ferryman', 'spirit3'], ['skeleton', 'skeleton'], ['bomber', 'bomber', 'spirit3']],
   },
   /** 숨은 4막: 지도 없이 어둑시니 한 칸 (그림은 저승 것을 쓴다) */
-  { id: 'abyss', name: '어둠의 끝', tile: 'tile-underworld', bg: 'bg-underworld', ready: true, hidden: true, bosses: ['final'], enemies: [], easy: [], normal: [] },
+  { id: 'abyss', name: '어둠의 끝', tile: 'tile-underworld', bg: 'bg-abyss', ready: true, hidden: true, bosses: ['final'], enemies: [], easy: [], normal: [] },
 ];
 
 export const ACTS: ActDef[] = [

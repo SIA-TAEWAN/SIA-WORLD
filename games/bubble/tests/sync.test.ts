@@ -196,6 +196,33 @@ describe('손님 내 거품 · 점프는 예측에서 바로 (takeLocal)', () =>
   });
 });
 
+describe('손님 내 거품은 예측에서 바로 그린다 (predictedView)', () => {
+  it('누른 프레임에 예측 거품이 생기고 앞으로 날아간다 · 확정 판에는 한참 뒤 · 요괴는 확정 판과 같다(아무도 안 갇혔을 때)', () => {
+    const net = pair(150);
+    const chars = [{ character: 'rat' }, { character: 'ox' }];
+    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
+    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
+    let firstPred = -1, firstConfirmed = -1, x0 = 0, moved = false;
+    for (let f = 0; f < 400; f++) {
+      guest.frame(DT, () => (f >= 200 && f < 203 ? INPUT.FIRE : 0));
+      hostRun.update(DT, () => [0, host.guestInput()]);
+      net.advance(DT);
+      guest.update(DT);
+      const v = guest.predictedView();
+      const mine = v?.bubbles.filter((b) => b.owner === 1) ?? [];
+      if (firstPred < 0 && mine.length) { firstPred = f; x0 = mine[0].x; }
+      else if (firstPred >= 0 && f === firstPred + 5 && mine.length && mine[0].x !== x0) moved = true;
+      if (firstConfirmed < 0 && guestRun.s.bubbles.some((b) => b.owner === 1)) firstConfirmed = f;
+      if (v && f < 200) expect([...v.enemyIds].sort()).toEqual(guestRun.s.enemies.map((e) => e.id).sort());
+    }
+    expect(firstPred).toBe(200);
+    expect(moved).toBe(true);
+    expect(firstConfirmed).toBeGreaterThan(firstPred + 15);
+  });
+});
+
 describe('두 기기 (메모리 채널)', () => {
   it('손님 기기가 방장과 똑같은 상태가 되고, 방장 기록을 서버처럼 다시 돌려도 같다', () => {
     const { hostRun, guestRun, guest, predicted } = duo(42, 70, 3000);
