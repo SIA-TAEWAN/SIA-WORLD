@@ -26,6 +26,16 @@ export function joyKnob(dx: number, dy: number, radius: number): { x: number; y:
 }
 
 /**
+ * 처음 댄 자리 t 에 받침을 놓되 [lo, hi] 안으로 당긴다 (가장자리에서 받침이 화면 밖으로 나가지 않게).
+ * 단 데드존보다 덜 당긴다 — 많이 당기면 닿자마자 그쪽으로 걸어 버린다.
+ */
+export function joyStart(t: number, lo: number, hi: number, radius: number, dead = JOY_DEAD): number {
+  const m = Math.max(0, radius * dead * 0.8);
+  const want = Math.min(Math.max(t, lo), hi);
+  return Math.min(Math.max(want, t - m), t + m);
+}
+
+/**
  * 엄지가 반지름보다 멀리 가면 받침이 따라온다 (반대로 꺾을 때 바로 반대로 가게).
  * 돌려주는 것 = 새 받침 가운데.
  */

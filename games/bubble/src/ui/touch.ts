@@ -7,7 +7,7 @@
  */
 import { INPUT } from '../rules.ts';
 import type { Input } from '../game/input.ts';
-import { joyBits, joyFollow, joyKnob } from './joystick.ts';
+import { joyBits, joyFollow, joyKnob, joyStart } from './joystick.ts';
 
 export function mountTouch(parent: HTMLElement, input: Input): HTMLElement {
   const root = document.createElement('div');
@@ -59,8 +59,8 @@ export function mountTouch(parent: HTMLElement, input: Input): HTMLElement {
     const R = radius();
     const t = local(e);
     const r = zone.getBoundingClientRect();
-    // 받침이 화면 밖으로 나가지 않게
-    place(Math.min(Math.max(t.x, R + 4), r.width - R - 4), Math.min(Math.max(t.y, R + 4), r.height - R - 4));
+    // 받침이 화면 밖으로 나가지 않게 (가로는 데드존 안에서만 당긴다 — 가장자리에 닿자마자 걷지 않게)
+    place(joyStart(t.x, R + 4, r.width - R - 4, R), Math.min(Math.max(t.y, R + 4), r.height - R - 4));
     joy.classList.add('on');
     move(e);
   });

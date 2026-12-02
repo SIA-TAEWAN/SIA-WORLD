@@ -4,7 +4,7 @@ import { botInput, newBotMemo } from '../src/bot.ts';
 import { BUBBLE, INPUT, LIMITS, createGame, decodeLog, hashState, replayChunk, resultOf } from '../src/rules.ts';
 import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
-import { JOY_DEAD, joyBits, joyFollow, joyKnob } from '../src/ui/joystick.ts';
+import { JOY_DEAD, joyBits, joyFollow, joyKnob, joyStart } from '../src/ui/joystick.ts';
 import { ChunkSender, splitPiece } from '../src/game/chunks.ts';
 import { ApiError, createLocalApi, type BubbleApi, type ChunkResult } from '../src/net/api.ts';
 
@@ -145,6 +145,14 @@ describe('가상 조이스틱', () => {
     expect(joyKnob(300, 400, 100)).toEqual({ x: 60, y: 80 });
     expect(joyFollow(0, 0, 50, 0, 60)).toEqual({ x: 0, y: 0 });
     expect(joyFollow(0, 0, 100, 0, 60)).toEqual({ x: 40, y: 0 });
+  });
+  it('가장자리에 댄 엄지: 받침은 데드존 안에서만 당겨져 닿자마자 걷지 않는다', () => {
+    const R = 66;
+    for (const t of [0, 5, 20, 50, 300, 320]) {
+      const b = joyStart(t, R + 4, 320 - R - 4, R);
+      expect(joyBits(t - b, 0, R)).toBe(0);
+    }
+    expect(joyStart(150, R + 4, 320 - R - 4, R)).toBe(150);
   });
 });
 

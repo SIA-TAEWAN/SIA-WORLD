@@ -69,16 +69,21 @@ export class Input {
     if (!this.enabled) { this.latched = 0; this.lastOut = 0; return 0; }
     const held = this.held;
     let v = held | this.latched;
+    let info: FireInfo | null | undefined;
+    const fi = () => (info === undefined ? (info = this.fireInfo ? this.fireInfo() : { cd: 0, gap: BUBBLE.fireCd }) : info);
     // 거품을 누르고 있다 (이번 틱 새로 누른 것 말고): 쏠 수 있는 틱에만 다시 누른다
     if (held & INPUT.FIRE && !(this.latched & INPUT.FIRE)) {
       v &= ~INPUT.FIRE;
       if (!(this.lastOut & INPUT.FIRE)) {
-        const f = this.fireInfo ? this.fireInfo() : { cd: 0, gap: BUBBLE.fireCd };
+        const f = fi();
         if (f && f.cd <= 1 && this.sinceFire >= f.gap) v |= INPUT.FIRE;
       }
     }
     this.latched = 0;
-    this.sinceFire = v & INPUT.FIRE && !(this.lastOut & INPUT.FIRE) ? 1 : this.sinceFire + 1;
+    // 쉬는 틱 세기는 실제로 쏠 수 있었던 누름부터 (쉬는 중에 톡 친 것이 연사를 늦추지 않게)
+    const edge = v & INPUT.FIRE && !(this.lastOut & INPUT.FIRE);
+    const f = edge ? fi() : null;
+    this.sinceFire = f && f.cd <= 1 ? 1 : this.sinceFire + 1;
     this.lastOut = v;
     return v;
   }
