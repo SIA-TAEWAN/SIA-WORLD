@@ -9,7 +9,7 @@ import {
   type ActionConfig, type ActionSim, type Side,
 } from '../rules.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
-import { SF, SIDE_FEET, img, propUrl, sideHand, type PropArt } from '../assets.ts';
+import { ART, SF, SIDE_FEET, img, propUrl, sideHand, type PropArt } from '../assets.ts';
 
 /**
  * 1:1 대전: 공격하는 사람은 onStep 으로 틱 입력을 알리고 (멈춤 없음), 보는 사람은 pull 로 받은 입력을 그대로 돌려 그린다 (버튼 없음).
@@ -442,17 +442,26 @@ export class ActionPlay {
       ctx.lineTo(this.X1, wallTop);
       ctx.stroke();
     }
-    // 바닥
-    ctx.fillStyle = '#8A6A4A';
-    ctx.fillRect(this.X0, FLOOR, this.X1 - this.X0, H - FLOOR);
-    ctx.fillStyle = '#A88560';
-    for (let x = this.X0 - (this.cam % 40) - 40; x < this.X1; x += 40) ctx.fillRect(x, FLOOR + 6, 30, 8);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(this.X0, FLOOR);
-    ctx.lineTo(this.X1, FLOOR);
-    ctx.stroke();
+    // 바닥: SpriteCook 돌바닥 타일 (가로로 이어짐, 윗선 = FLOOR) + 아래는 흙, 없으면 코드 바닥
+    const floor = img(propUrl('floor'));
+    if (floor) {
+      const fh = 46;
+      const fw = (floor.naturalWidth * fh) / floor.naturalHeight;
+      ctx.fillStyle = '#73401E';
+      ctx.fillRect(this.X0, FLOOR + fh - 6, this.X1 - this.X0, H - FLOOR - fh + 6);
+      this.tiles(fw, (_i, x) => ctx.drawImage(floor, x, FLOOR - 3, fw + 0.6, fh));
+    } else {
+      ctx.fillStyle = '#8A6A4A';
+      ctx.fillRect(this.X0, FLOOR, this.X1 - this.X0, H - FLOOR);
+      ctx.fillStyle = '#A88560';
+      for (let x = this.X0 - (this.cam % 40) - 40; x < this.X1; x += 40) ctx.fillRect(x, FLOOR + 6, 30, 8);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.X0, FLOOR);
+      ctx.lineTo(this.X1, FLOOR);
+      ctx.stroke();
+    }
     // 목표: 성문 + 진영 깃발
     const gx = this.sx(a.goal);
     if (gx > this.X0 - 160 && gx < this.X1 + 160) {
@@ -469,6 +478,34 @@ export class ActionPlay {
       if (!o.alive && this.time - (killedAt ?? 0) > 0.6) continue;
       switch (o.k) {
         case 'shooter': {
+          const hole = img(propUrl('loophole'));
+          if (hole) {
+            // SpriteCook 돌 총구멍 (아래 = 바닥). 적은 뚫린 곳 안에만 보이고, 총 높이 ≈ 총알 높이가 되게 돌 턱 위에 선다
+            const L = ART.loophole;
+            const sc = 96 / L.h;
+            const lx = x - (L.w * sc) / 2;
+            const ly = FLOOR - L.h * sc;
+            ctx.drawImage(hole, lx, ly, L.w * sc, L.h * sc);
+            ctx.save();
+            const [hx0, hy0, hx1, hy1] = L.hole;
+            const hw = (hx1 - hx0) * sc;
+            ctx.beginPath();
+            ctx.moveTo(lx + hx0 * sc, ly + hy1 * sc);
+            ctx.lineTo(lx + hx0 * sc, ly + hy0 * sc + hw / 2);
+            ctx.arc(lx + hx0 * sc + hw / 2, ly + hy0 * sc + hw / 2, hw / 2, Math.PI, 0);
+            ctx.lineTo(lx + hx1 * sc, ly + hy1 * sc);
+            ctx.closePath();
+            ctx.clip();
+            const id = this.enemyZodiac(o.id);
+            const aim = o.t < 14;
+            const fy = FLOOR - 10;
+            if (!aim) drawMusket(ctx, id, x + 4, fy, 56, true, false);
+            drawSide(ctx, id, x + 4, fy, 56, aim ? SF.attack : SF.idle, true);
+            drawBand(ctx, 1 - this.me, x + 4, fy, 56, true);
+            if (aim) drawMusket(ctx, id, x + 4, fy, 56, true, true);
+            ctx.restore();
+            break;
+          }
           // 벽 아래 총구멍 + 적 (총알은 이 높이로 날아온다)
           ctx.fillStyle = '#3A2A1C';
           ctx.strokeStyle = INK;
@@ -500,6 +537,16 @@ export class ActionPlay {
         }
         case 'bullet': {
           const y = FLOOR - ACT.fort.bulletH;
+          const tr = img(propUrl('tracer'));
+          if (tr) {
+            // 왼쪽으로 날아오는 총알 (그림은 오른쪽 보기 → 뒤집기)
+            ctx.save();
+            ctx.translate(x, y - 4);
+            ctx.scale(-1, 1);
+            ctx.drawImage(tr, -34, -7, 44, (44 * 52) / 167);
+            ctx.restore();
+            break;
+          }
           ctx.fillStyle = '#FFE066';
           ctx.strokeStyle = INK;
           ctx.lineWidth = 2;
@@ -787,9 +834,22 @@ export class ActionPlay {
   private booms(floor: number): void {
     const ctx = this.ctx;
     this.boomFx = this.boomFx.filter(b => this.time - b.t < 0.6);
+    const boom = img(propUrl('boom'));
     for (const b of this.boomFx) {
       const k = (this.time - b.t) / 0.6;
       const x = b.x - this.cam;
+      if (boom) {
+        // SpriteCook 터짐 4칸
+        const B = ART.boom;
+        const i = Math.min(B.n - 1, Math.floor(k * B.n));
+        const w = ACT.fort.bombR * (1.9 + k * 0.7);
+        const hh = (w * B.h) / B.cell;
+        ctx.save();
+        ctx.globalAlpha *= i === B.n - 1 ? Math.max(0, (1 - k) * B.n) : 1;
+        ctx.drawImage(boom, i * B.cell, 0, B.cell, B.h, x - w / 2, floor - 24 - hh / 2 - k * 8, w, hh);
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = `rgba(255,170,60,${0.9 * (1 - k)})`;
       ctx.beginPath();
       ctx.arc(x, floor - 20, ACT.fort.bombR * (0.5 + k * 0.6), 0, Math.PI * 2);
