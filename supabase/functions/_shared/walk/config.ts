@@ -36,7 +36,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 판 변경이면 올린다 (SQL _walk_const 의 rules 와 같이 — tests/sql.test.ts) */
-export const WALK_RULES = 2;
+export const WALK_RULES = 3;
 
 export const TICKS_PER_SEC = 60;
 /** 1 px = 256 SUB */
@@ -55,24 +55,18 @@ export const M_PX = 48;
 
 /** 물리 (SUB / 틱, SUB / 틱²) */
 export const PHYS = {
-  /** 땅에서 → 를 누르는 동안 가속 (0 → 최고 속도 약 0.64초) */
-  accel: 40,
-  /** 최고 달리기 속도 1536 = 6 px/틱 = 360 px/초 */
-  maxSpeed: 1536,
-  /** 아무것도 안 누를 때 땅 마찰 */
-  friction: 96,
-  /** 반대 방향을 누를 때 감속 */
-  turn: 128,
+  /** 걷는 속도 768 = 3 px/틱 = 180 px/초 (규칙 3: 달리기 6 px/틱 → 걷기). 가속 · 감속 없음: ← → 를 누르는 첫 틱부터 이 속도, 떼면 (땅에서) 바로 멈춘다 */
+  walkSpeed: 768,
   /** 점프 버튼을 누른 채 오르는 동안의 중력 (북으로 튀어 오를 때도) */
   gravity: 128,
   /** 버튼을 뗐거나 내려올 때의 중력 (오를 때의 2배 — 꼭대기에서 떠 있지 않고 툭 떨어진다) */
   fallGravity: 256,
-  /** 점프 처음 속도 (8.5 px/틱). 끝까지 누르면 약 68 px 높이 (몸 1.7배) · 29틱(0.48초) · 최고 속도에서 약 174 px 거리 — 시아레이스 허들 점프 느낌 */
+  /** 점프 처음 속도 (8.5 px/틱). 끝까지 누르면 약 68 px 높이 (몸 1.7배) · 29틱(0.48초) · 걷는 속도로 약 87 px 거리 — 시아레이스 허들 점프 느낌 */
   jumpVy: 2176,
   /** 점프 버튼을 일찍 떼면 올라가는 속도를 이만큼으로 줄인다 (1틱 = 약 21 px, 3틱 = 약 35 px, 5틱 = 약 48 px) */
   jumpCut: 1408,
   maxFall: 4096,
-  /** 북(트램펄린) 튀는 속도 (13.5 px/틱 → 약 176 px 높이, 최고 속도에서 약 276 px · 46틱) */
+  /** 북(트램펄린) 튀는 속도 (13.5 px/틱 → 약 175 px 높이, 걷는 속도로 약 138 px · 46틱) */
   drumVy: 3456,
   /** 덩굴을 놓을 때 위로 더하는 속도 */
   vineBoost: 512,
@@ -101,13 +95,16 @@ export const BELL_SAFE = 90;
 
 /** 장애물 · 아이템 크기 (px) */
 export const SIZES = {
-  fenceW: 24,
-  /** 낮은 울타리 = 짧은 점프 (3틱 이상 누름) · 돌담 = 높은 점프 (8틱 이상) */
+  /** 두께: 걷는 속도로 4틱 (규칙 3: 24 → 12, 달릴 때 6 px/틱 × 4틱과 같은 시간) */
+  fenceW: 12,
+  /** 낮은 울타리 = 짧은 점프 (4틱 이상 누름) · 돌담 = 높은 점프 (8틱 이상, 두꺼운 돌담 20px 은 약 12틱).
+   *  규칙 3: 돌담 48 → 44 (걸으면 몸이 울타리 위를 지나는 틱이 길어, 48 이면 끝까지 눌러도 2~3틱 틈뿐) */
   fenceLow: 24,
-  fenceHigh: 48,
+  fenceHigh: 44,
   /** 북 위에서 튀어 오른 뒤에야 넘는 담 */
   fenceTall: 104,
-  drumW: 64,
+  /** 규칙 3: 64 → 40 (걸어서 밟아도 북 뒤 연못을 건너게) */
+  drumW: 40,
   drumH: 20,
   ballR: 16,
   logR: 18,
@@ -153,7 +150,9 @@ export const REGION_LIMIT = [62, 63, 64, 65, 58, 59, 60, 61, 54, 55, 56, 57] as 
 export const tierOf = (region: number): 1 | 2 | 3 => (region <= 4 ? 1 : region <= 8 ? 2 : 3);
 /** 묶음별 (PRD 난이도 표) */
 export const TIER = {
-  1: { pondRatio: 0.8, minGapTicks: 48, marginSec: 25 },
+  /** minGapTicks = PRD '착지 후 다음 점프까지 최소 간격' (앞 장애물 착지 → 다음 장애물 점프 떼기, 걷는 속도로. 규칙 3부터 판 생성기 games/walk/scripts/gaps.ts 가 이대로 앞평지를 정한다) */
+  /** 1~4지역 0.6초 (규칙 3: 0.8 → 0.6, 초반을 촘촘하게) */
+  1: { pondRatio: 0.8, minGapTicks: 36, marginSec: 25 },
   2: { pondRatio: 0.88, minGapTicks: 30, marginSec: 18 },
   3: { pondRatio: 0.92, minGapTicks: 21, marginSec: 12 },
 } as const;
@@ -161,16 +160,16 @@ export const TIER = {
 /** 끝없는 모드: 처음 시간과 조각마다 더해 주는 시간 (조각 길이 ÷ 기준 속도 × 비율, 갈수록 줄어 빨라진다) */
 export const ENDLESS = {
   startSec: 30,
-  /** 기준 속도 px/틱 (최고 속도의 3/4) */
-  parSpeed: 4.5,
+  /** 기준 속도 px/틱 (걷는 속도의 3/4, 규칙 3: 4.5 → 2.25) */
+  parSpeed: 2.25,
   /** 조각 시간 비율 (%): 처음 → 마지막 */
   parFrom: 130,
   parTo: 100,
   parSteps: 60,
   /** 남은 시간은 이만큼까지만 쌓인다 (초) — 앞에서 아낀 시간으로 끝까지 버티지 못하게 */
   maxSec: 45,
-  /** 출발 평지 */
-  lead: 480,
+  /** 출발 평지 (규칙 3: 480 → 240, 걷는 속도로 약 1.3초) */
+  lead: 240,
 } as const;
 
 /** 목숨 (SQL _walk_const 와 같다 — tests/sql.test.ts) */
