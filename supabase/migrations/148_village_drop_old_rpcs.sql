@@ -1,7 +1,7 @@
 -- 148: 시아마을 — 규칙 한 벌 전환 2단계: 예전 RPC 와 SQL 규칙을 지운다 (138 의 다음 단계)
 --
 -- 138 부터 마을의 모든 동작은 Edge Function village-action(_shared/village/action.ts, village_load / village_commit)이 한다.
--- 예전 RPC(village_build … 047 ~ 131)는 138 전에 열린 탭을 위해 남겨 두었던 것이라 이제 지운다.
+-- 예전 RPC(village_build … 047 ~ 131)는 138 전에 열린 탭을 위해 남겨 두었던 것이라 이제 지운다 (village_praise 만 아래 3. 에서 거절만 하는 껍데기로 남긴다).
 -- 칭찬(village_praise)도 주는 쪽 마을을 SQL 규칙(_village_settle · _village_refresh)으로 마무리했으므로 village-action 으로 옮긴다:
 --   함수가 내 마을을 읽고(village_load) 규칙(praiseGive: 마무리 · 'self' · 'already praised' · 'praise limit' · 엽전 +)을 돌린 뒤
 --   village_praise_commit(아래)으로 저장한다. SQL 은 받는 쪽 기록만 한다 — 칭찬 줄(하루 한 마을 한 번 · 하루 _village_praise_per_day 번),
@@ -63,8 +63,9 @@ begin
   if exists (select 1 from public.village_praises x where x.from_user_id = p_user and x.to_user_id = p_target and x.day = today) then raise exception 'already praised'; end if;
   if (select count(*) from public.village_praises x where x.from_user_id = p_user and x.day = today) >= public._village_praise_per_day() then raise exception 'praise limit'; end if;
   insert into public.village_praises (from_user_id, to_user_id, day, created_at) values (p_user, p_target, today, t);
-  update public.village_profiles set praise_count = praise_count + 1, prosperity = prosperity + p_points, prosperity_at = t,
-    updated_at = now(), version = version + 1
+  -- 번영도가 바뀔 때만 달성 시각을 고친다 (규칙의 refresh 와 같다: 같은 번영도는 먼저 달성한 사람이 위)
+  update public.village_profiles set praise_count = praise_count + 1, prosperity = prosperity + p_points,
+    prosperity_at = case when p_points > 0 then t else prosperity_at end, updated_at = now(), version = version + 1
   where user_id = p_target;
   -- 내 마을 (엽전 + · 마무리된 상태). 오늘 칭찬한 마을(praised)은 위의 village_praises 줄에서 읽힌다
   res := public.village_commit(p_user, p_version, p_t, p_state, 'praise', 0, null, false);
@@ -95,7 +96,19 @@ drop function if exists public.village_daily_claim(int);
 drop function if exists public.village_rename(text);
 drop function if exists public.village_monuments();
 drop function if exists public.village_admin_set_state(jsonb);
-drop function if exists public.village_praise(uuid);
+
+-- 칭찬만은 지우지 않고 막아 둔다: 지금 열려 있는 138 ~ 147 의 화면은 칭찬을 아직 rpc('village_praise') 로 부른다.
+-- 함수가 없으면 404 → 화면은 '서버에 연결하지 못했어요' 를 띄우고 마을을 다시 읽는다. 대신 P0001(raise exception)로 거절하면
+-- 그 화면은 글자를 ApiError 로 받아 문구표(village.ts 의 reason)에 없는 글자라 '지금은 할 수 없어요' 를 띄운다 (통신 문제로 보이지 않는다).
+-- 새 화면(148 뒤)은 이 함수를 부르지 않는다. 배포마다 뜨는 '새 버전이 있어요' 배너(shared/pwa.js)로 새로 고치면 칭찬은 village-action 으로 된다.
+-- 다음 마이그레이션에서 지운다 (그때까지 쓰지 않는다).
+create or replace function public.village_praise(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  raise exception '새 버전이 있어요. 새로고침해 주세요';
+end $$;
+revoke all on function public.village_praise(uuid) from public, anon;
+grant execute on function public.village_praise(uuid) to authenticated;
 
 -- ---------- 4. SQL 규칙 (예전 RPC 만 쓰던 도구 · 상수 · 표) ----------
 drop function if exists public._village_profile_row(uuid);

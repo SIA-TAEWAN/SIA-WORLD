@@ -69,7 +69,8 @@ export const ACTIONS: Record<string, Action> = {
   request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
   daily_claim: (st, a, t) => dailyClaim(st, n(a[0]), t),
   rename: (st, a, t) => rename(st, s(a[0]), t),
-  // 칭찬하기 (예전 village_praise(p_user)): 거절 순서는 예전과 같이 'self' → 'no village'(모양이 틀린 id — 없는 마을은 SQL 이) → 'already praised' → 'praise limit'
+  // 칭찬하기 (예전 village_praise(p_user)): 거절 글자는 예전과 같다. 순서는 'self' → 모양이 틀린 id 'no village' → 'already praised' → 'praise limit' →
+  // (저장할 때 SQL) 없는 마을 'no village' — 예전은 없는 마을을 'already praised' · 'praise limit' 보다 먼저 거절했다 (둘이 겹칠 때만 다르다, 받아들인 차이)
   praise: (st, a, t, ctx) => {
     const target = typeof a[0] === 'string' ? a[0] : '';
     const me = ctx.me ?? bad();
@@ -114,13 +115,13 @@ export function runAction(st0: VillageState, name: string, args: readonly unknow
   if (!isAction(name)) throw new RuleError('bad action');
   const st = cloneState(st0);
   const out = ACTIONS[name](st, Array.isArray(args) ? args : [], t, ctx) ?? {};
-  // 서버는 답을 보내기 직전에 번영도를 다시 센다 (예전 _village_state_json 의 _village_refresh)
+  // 서버는 답을 보내기 직전에 번영도를 다시 센다 (저장된 번영도는 늘 규칙이 센 값 — 랭킹 뷰 · 칭찬 저장(148)이 이것을 믿는다)
   refresh(st, t);
   checkState(st);
   const paid = st0.sia - st.sia;
   let spend: ActionResult['spend'] = null;
   if (paid > 0) {
-    // 시아코인을 쓰는 동작은 둘뿐 — 기록 번호(ref)는 예전 RPC 와 같다 (한 번 쓴 ref 는 다시 못 쓴다: _spend_sia_coin 'already spent')
+    // 시아코인을 쓰는 동작은 둘뿐 — 기록 번호(ref)는 지운 예전 RPC 가 쓰던 것과 같은 모양이다 (예전에 쓴 기록과도 이어진다: 한 번 쓴 ref 는 다시 못 쓴다, _spend_sia_coin 'already spent')
     if (name === 'build') spend = { n: paid, ref: `special:${String(args[0])}` };
     else if (name === 'expand') spend = { n: paid, ref: `land:${st.profile.landStage}` };
     else throw new Error(`${name} spent sia coins`);

@@ -49,6 +49,9 @@ const rows = (name: string) =>
 const OPEN = ['village_praise_inbox', 'village_praise_seen', 'village_visit'];
 /** Edge Function village-action(service_role)만 부르는 함수 */
 const SERVICE = ['village_commit', 'village_load', 'village_praise_commit'];
+/** 138 ~ 147 의 화면이 부르는 칭찬 RPC — 148 이 거절만 하는 껍데기로 바꿨다 (다음 마이그레이션에서 지운다) */
+const STUB = ['village_praise'];
+const STUB_WORDS = '새 버전이 있어요. 새로고침해 주세요';
 /** 안에서만 쓰는 함수 */
 const INNER = [
   '_cat_progress_village', '_spend_sia_coin', '_village_admin', '_village_at', '_village_cat_owned', '_village_game_stats', '_village_json', '_village_keep', '_village_kst_day',
@@ -57,11 +60,11 @@ const INNER = [
 
 describe('148: 예전 RPC · SQL 규칙을 지웠다', () => {
   it('남은 함수는 정해진 것뿐이다 (그 밖에 마을 SQL 이 만든 함수는 모두 148 이 지운다)', () => {
-    expect([...LIVE].sort()).toEqual([...OPEN, ...SERVICE, ...INNER].sort());
+    expect([...LIVE].sort()).toEqual([...OPEN, ...SERVICE, ...INNER, ...STUB].sort());
     // 예전 RPC (화면이 부르던 것)는 모두 지웠다
     for (const f of ['village_state', 'village_build', 'village_move', 'village_harvest', 'village_upgrade', 'village_claim_goal', 'village_craft', 'village_sell', 'village_store', 'village_place',
       'village_turn', 'village_expand', 'village_feast', 'village_assign', 'village_request_done', 'village_request_skip', 'village_daily_claim', 'village_rename', 'village_monuments',
-      'village_admin_set_state', 'village_praise', '_village_settle', '_village_refresh', '_village_prosperity', '_village_state_json', '_village_profile_row', '_village_const', '_village_types']) {
+      'village_admin_set_state', '_village_settle', '_village_refresh', '_village_prosperity', '_village_state_json', '_village_profile_row', '_village_const', '_village_types']) {
       expect(DROPPED, f).toContain(f);
     }
     // 표는 지우지 않는다
@@ -77,9 +80,24 @@ describe('148: 예전 RPC · SQL 규칙을 지웠다', () => {
     expect(body('_village_visit_json')).toContain('greatest(0, public._village_praise_per_day()');
   });
 
-  it('지우는 줄 뒤에 같은 이름을 다시 만들지 않는다 (지우기는 파일 끝)', () => {
+  it('지우는 줄 뒤에 지운 이름을 다시 만들지 않는다', () => {
     const firstDrop = m148.indexOf('drop function if exists');
-    expect(m148.slice(firstDrop)).not.toContain('create or replace function');
+    const made = [...m148.slice(firstDrop).matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]);
+    expect(made).toEqual(STUB);
+    for (const f of made) expect(DROPPED).not.toContain(f);
+  });
+
+  it('village_praise 는 지우지 않고 거절만 한다 (지금 열린 138 ~ 147 탭: 404 통신 문제 대신 P0001 → 거절 문구)', () => {
+    const b = body('village_praise');
+    expect(b).toContain('security definer set search_path = public');
+    expect(b).toContain(`raise exception '${STUB_WORDS}';`);
+    expect(b).not.toMatch(/(insert|update|delete|perform|select)/);
+    const at = m148.indexOf('create or replace function public.village_praise(');
+    expect(m148.slice(at)).toContain('revoke all on function public.village_praise(uuid) from public, anon;');
+    expect(m148.slice(at)).toContain('grant execute on function public.village_praise(uuid) to authenticated;');
+    // 지금 화면은 부르지 않는다
+    const api = readFileSync(fileURLToPath(new URL('../src/net/api.ts', import.meta.url)), 'utf8');
+    expect(api).not.toContain("'village_praise'");
   });
 });
 
@@ -303,7 +321,7 @@ describe('138 · 148: Edge Function village-action', () => {
     const already = i("raise exception 'already praised'");
     const limit = i(">= public._village_praise_per_day() then raise exception 'praise limit'");
     const ins = i('insert into public.village_praises (from_user_id, to_user_id, day, created_at) values (p_user, p_target, today, t);');
-    const bump = i('update public.village_profiles set praise_count = praise_count + 1, prosperity = prosperity + p_points, prosperity_at = t, updated_at = now(), version = version + 1 where user_id = p_target;');
+    const bump = i('update public.village_profiles set praise_count = praise_count + 1, prosperity = prosperity + p_points, prosperity_at = case when p_points > 0 then t else prosperity_at end, updated_at = now(), version = version + 1 where user_id = p_target;');
     const save = i("res := public.village_commit(p_user, p_version, p_t, p_state, 'praise', 0, null, false);");
     expect([lockTarget, lockMe, conflict, noVillage, already, limit, ins, bump, save]).toEqual([lockTarget, lockMe, conflict, noVillage, already, limit, ins, bump, save].sort((a, b) => a - b));
     expect(p).toContain("jsonb_build_object('visit', public._village_visit_json(p_user, p_target, t))");

@@ -166,8 +166,10 @@ const versionOf = async (u: string) => Number((await db.query('select version fr
     '_village_keep(timestamp with time zone,bigint)', '_village_kst_day(timestamp with time zone)', '_village_monument_defs()', '_village_ms(timestamp with time zone)', '_village_now()',
     '_village_praise_per_day()', '_village_residents()', '_village_visit_json(uuid,uuid,timestamp with time zone)',
     'village_commit(uuid,bigint,bigint,jsonb,text,integer,text,boolean)', 'village_load(uuid,text)', 'village_praise_commit(uuid,bigint,bigint,jsonb,uuid,integer)',
-    'village_praise_inbox()', 'village_praise_seen(double precision)', 'village_visit(uuid)',
+    'village_praise(uuid)', 'village_praise_inbox()', 'village_praise_seen(double precision)', 'village_visit(uuid)',
   ];
+  want.sort();
+  left.sort();
   ok(same(left, want), `148 뒤 남은 마을 함수`, same(left, want) ? '' : diff(left, want));
 }
 
@@ -191,6 +193,21 @@ for (const f of ['village_visit(gen_random_uuid())', 'village_praise_inbox()', '
   ok(!/permission denied/.test((await call(u0, `select public.${f} r`, [])).error ?? ''), `로그인한 사용자는 ${f} 부를 수 있다`);
 }
 ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error === 'need login', '없는 사용자는 need login');
+{
+  // 148: 예전 칭찬 RPC 는 거절만 한다 (138 ~ 147 의 탭)
+  const r = await call(u0, 'select public.village_praise(gen_random_uuid()) r', []);
+  ok(r.error === '새 버전이 있어요. 새로고침해 주세요', `예전 village_praise 는 거절만 (${r.error ?? '성공'})`);
+  let err = '';
+  try {
+    await db.exec('set role anon');
+    await db.query('select public.village_praise(gen_random_uuid())');
+  } catch (e) {
+    err = (e as Error).message;
+  } finally {
+    await db.exec('reset role');
+  }
+  ok(/permission denied/.test(err), 'anon 은 village_praise 못 부름');
+}
 {
   const first = await act(u0, 'state', [true]);
   ok(!!first.ok && first.ok.buildings?.length === 1 && first.ok.buildings[0].type === 'hall', '처음 읽으면 마을과 마을 회관이 생긴다');

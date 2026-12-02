@@ -12,7 +12,7 @@ import {
 /**
  * 시아마을의 규칙 (순수 함수) — 한 벌뿐이다. 서버에서는 Edge Function village-action 이 이 코드를 서버 시각으로 돌리고
  * (action.ts · 138_village_action.sql), 테스트 모드(LocalApi)와 화면의 미리 보기(쌓인 양·진행 막대·살 수 있는지)도 같은 코드를 쓴다.
- * 거절 까닭(RuleError 의 글자)은 예전 SQL RPC(047 ~ 131)의 raise exception 글자와 같다 — 138 전에 열린 탭이 부르는 예전 RPC 와 같은 규칙.
+ * 거절 까닭(RuleError 의 글자)은 예전 SQL RPC(047 ~ 131, 148 에서 지움)의 raise exception 글자와 같다 — 화면(village.ts 의 reason)이 이 글자로 문구를 고른다.
  * Deno 규칙: 상대 import 는 .ts 까지, import.meta.env · DOM 은 쓰지 않는다.
  * 시각은 모두 ms (서버 시각 기준).
  */

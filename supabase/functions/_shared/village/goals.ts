@@ -15,7 +15,7 @@ import { RESIDENT } from './residents.ts';
  *   craft    그 건물(방앗간 · 장독대)에서 만든 것을 n개 거두기
  *   request  주민 부탁 n번 들어주기
  *   assign   주민을 건물에 배치하기 (n번)
- * SQL 의 _village_goals 와 같아야 한다 (tests/sql.test.ts). 문구는 화면에서만 쓴다.
+ * 목표 표는 여기 한 벌뿐이다 (148 에서 SQL 의 _village_goals 를 지웠다). 문구는 화면에서만 쓴다.
  */
 export type GoalKind = 'build' | 'upgrade' | 'harvest' | 'level' | 'sell' | 'craft' | 'deco' | 'resident' | 'request' | 'assign';
 /** 그 목표가 시작된 뒤의 횟수(goalProgress)로 세는 종류 */
