@@ -8,7 +8,7 @@ import {
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
 import { img, propUrl, regionUrl, yokaiUrl } from '../assets.ts';
-import { FRAME, HANG_Y, drawHero, heroArt } from './hero.ts';
+import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 
 const INK = '#2A1A10';
@@ -280,6 +280,7 @@ export class Scene {
       const x = cv.getContext('2d')!;
       x.scale(res, res);
       x.drawImage(im, 0, 0, sw, sh, 0, 0, tileW, H);
+      if (look.cover) coverPart(x, im, look.cover, H / sh);
       // 위쪽 빈 하늘 색 (맨 윗줄 평균) — 작은 캔버스에서 읽는다 (큰 배경 캔버스를 willReadFrequently 로 만들면 GPU 가속이 꺼져 매 프레임 그리기가 느려진다)
       let topColor = '#9FD6FF';
       try {
@@ -967,7 +968,7 @@ export class Scene {
         const tip = v ? vineTip(v, t) : { x, y: y - BODY_H };
         const ang = v ? Math.atan2(tip.x - v.x, tip.y - v.y) : 0;
         // 매달리기 칸: 손(칸 맨 위)을 덩굴 끝에
-        drawHero(ctx, art, tip.x, tip.y - 2, HERO_H, FRAME.hang, face, { rot: -ang, anchorY: HANG_Y, alpha });
+        drawHero(ctx, art, tip.x, tip.y - 2, HERO_H * (art.sheet ? HANG_SCALE[this.hero] ?? 1 : 1), FRAME.hang, face, { rot: -ang, anchorY: HANG_Y, alpha });
         break;
       }
       case MODE.stumble: {
@@ -1093,4 +1094,40 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+}
+
+/**
+ * 배경 그림의 한 곳(cover.x ~ x+w, y0 ~ y1, 그림 px)을 옆 그림 반 폭(from ~ from+w/2)과 그 좌우 뒤집기로 덮는다.
+ * 좌우 14px · 위 30px 는 흐리게 섞는다. f = 그림 px → 배경 타일 px.
+ */
+function coverPart(x: CanvasRenderingContext2D, im: HTMLImageElement, c: NonNullable<RegionLook['cover']>, f: number): void {
+  const half = Math.round(c.w / 2);
+  const h = Math.min(c.y1, Math.round(im.naturalHeight)) - c.y0;
+  if (h <= 0 || half <= 0) return;
+  const cv = document.createElement('canvas');
+  cv.width = half * 2;
+  cv.height = h;
+  const p = cv.getContext('2d')!;
+  p.drawImage(im, c.from, c.y0, half, h, 0, 0, half, h);
+  p.save();
+  p.translate(half * 2, 0);
+  p.scale(-1, 1);
+  p.drawImage(im, c.from, c.y0, half, h, 0, 0, half, h);
+  p.restore();
+  p.globalCompositeOperation = 'destination-in';
+  const F = 14 / (half * 2);
+  const gx = p.createLinearGradient(0, 0, half * 2, 0);
+  gx.addColorStop(0, 'rgba(0,0,0,0)');
+  gx.addColorStop(F, 'rgba(0,0,0,1)');
+  gx.addColorStop(1 - F, 'rgba(0,0,0,1)');
+  gx.addColorStop(1, 'rgba(0,0,0,0)');
+  p.fillStyle = gx;
+  p.fillRect(0, 0, half * 2, h);
+  const gy = p.createLinearGradient(0, 0, 0, h);
+  gy.addColorStop(0, 'rgba(0,0,0,0)');
+  gy.addColorStop(Math.min(1, 30 / h), 'rgba(0,0,0,1)');
+  gy.addColorStop(1, 'rgba(0,0,0,1)');
+  p.fillStyle = gy;
+  p.fillRect(0, 0, half * 2, h);
+  x.drawImage(cv, c.x * f, c.y0 * f, half * 2 * f, h * f);
 }
