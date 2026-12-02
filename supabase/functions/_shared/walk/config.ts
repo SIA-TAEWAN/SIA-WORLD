@@ -38,7 +38,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 판 변경이면 올린다 (SQL _walk_const 의 rules 와 같이 — tests/sql.test.ts).
- *  규칙 4 (167): 새 조각 'stairs' 통나무 계단 · 'vine2' 덩굴 두 번, 36판 다시 만듦, 끝없는 모드 조각 후보에도 */
+ *  규칙 4 (168): 새 조각 'stairs' 통나무 계단 · 'vine2' 덩굴 두 번, 36판 다시 만듦, 끝없는 모드 조각 후보에도 */
 export const WALK_RULES = 4;
 
 export const TICKS_PER_SEC = 60;
