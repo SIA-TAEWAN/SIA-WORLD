@@ -6,7 +6,6 @@ import { itemDef, itemLevel, regionRares, starReward } from '../src/data/items';
 import { ALL_MAPS, FINAL, MAPS, mapKillMax, mapOf, mapPar } from '../src/data/maps';
 import { EXP_CURVE, EXP_HARD, MAX_LEVEL, expNeed } from '../src/data/growth';
 import { FINAL_MAP, HARD, HARD_READY, MAPS_PER_REGION, REGIONS, levelScale, mapLevel, mapScale } from '../src/data/regions';
-import { mapRows } from '../src/data/sqlrows';
 import { TIER_LEVELS, tierAtk } from '../src/data/weapons';
 import {
   applyReport,
@@ -38,7 +37,7 @@ import { fnFake, lo } from './helpers';
 
 /**
  * 어려움 모드 (PRD '전체 구조' · '성장'): 보통 모드를 끝내면 열리는 2회차.
- * 레벨·장비는 그대로, 맵 진행·열쇠·별은 모드마다 따로. 서버 쪽은 scripts/pg-check.mjs 가 실제로 돌려 본다.
+ * 레벨·장비는 그대로, 맵 진행·열쇠·별은 모드마다 따로. 서버 쪽은 scripts/pg-action-check.ts 가 실제로 돌려 본다.
  */
 
 /** 보통 모드를 끝낸 기록 */
@@ -60,12 +59,11 @@ const memStore = (): Store => {
 };
 
 describe('어려움 모드 — 열림과 전환', () => {
-  it('준비됐다 (서버 맵 표에 어려움 줄 97개)', () => {
+  it('준비됐다 (어려움도 같은 97맵, 권장 레벨 66 ~ 최종보스 99)', () => {
     expect(HARD_READY).toBe(true);
-    const rows = mapRows().filter((r) => r.includes("'hard'"));
-    expect(rows.length).toBe(97);
-    expect(rows[0].startsWith("('1-1', 'hard', 1, 1, 66, ")).toBe(true);
-    expect(rows[96].startsWith(`('final', 'hard', 12, 9, 99, ${mapPar(FINAL, 'hard')}, true, `)).toBe(true);
+    expect(ALL_MAPS.length).toBe(97);
+    expect(mapReward(mapOf('1-1')!, 'hard').level).toBe(66);
+    expect(mapReward(FINAL, 'hard').level).toBe(99);
   });
 
   it('보통 모드를 끝내기 전에는 잠겨 있다: 맵 · 지형 · 모드 바꾸기', () => {
@@ -286,20 +284,6 @@ describe('어려움 모드 — 저장', () => {
     expect((await api.setMode('hard')).mode).toBe('hard');
     expect(calls[1]).toEqual(['set_mode', ['hard']]);
     expect(normalize({ mode: 'hard' }).mode).toBe('hard');
-  });
-
-  it('SQL: 어려움은 보통 모드를 끝낸 뒤에만 (시작 · 모드 바꾸기 · 지형 열림), 랭킹의 👑 는 어려움 최종보스 기록', () => {
-    const sql = ['078_twelve.sql', '094_twelve_full.sql'].map((n) => readFileSync(new URL(`../../../supabase/migrations/${n}`, import.meta.url), 'utf8')).join('\n');
-    const fn = (name: string) => {
-      const i = sql.lastIndexOf(`create or replace function public.${name}(`);
-      return sql.slice(i, sql.indexOf('$$;', i));
-    };
-    for (const name of ['twelve_start', 'twelve_set_mode']) expect(fn(name)).toContain("if p_mode = 'hard' and not public._twelve_normal_done(me) then raise exception 'mode locked'; end if;");
-    expect(fn('twelve_set_mode')).toContain('update public.twelve_profiles set mode = p_mode');
-    expect(fn('_twelve_region_open')).toContain("(p_mode <> 'hard' or public._twelve_normal_done(p_user))");
-    expect(sql).toContain("m.mode = 'hard' and m.map_id = 'final') as hard_done");
-    // 시아코인: 권장 레벨(어려움 66~99)보다 15 이상 높으면 없다 — 맵 표의 레벨을 쓴다
-    expect(fn('twelve_finish')).toContain("pr.level - mp.level < public._twelve_const('coin_level_gap')");
   });
 });
 

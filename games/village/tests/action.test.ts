@@ -4,6 +4,7 @@ import { ACTIONS, checkState, isEntry, runAction, type ActionCtx } from '../../.
 import { cleanState, cleanStats } from '../../../supabase/functions/_shared/village/state-json.ts';
 import { noStats } from '../src/data/monuments';
 import { makeShowcase } from '../src/data/showcase';
+import { CONST, kstDay } from '../src/data/balance';
 import { RuleError, build, cloneState, harvest, newVillage, refresh, settle, type VillageState } from '../src/game/rules';
 
 const T = Date.UTC(2026, 11, 1, 3);
@@ -37,13 +38,14 @@ function grown(): VillageState {
 }
 
 describe('village-action 동작 (규칙 한 벌)', () => {
-  it('화면이 부르는 동작이 모두 있고(빠진 것 · 남는 것 없음), 칭찬 · 구경 · 고양이 사기(SQL)는 없다', () => {
+  it('화면이 부르는 동작이 모두 있고(빠진 것 · 남는 것 없음), 구경 · 받은 칭찬 · 고양이 사기(SQL)는 없다', () => {
     const api = readFileSync(new URL('../src/net/api.ts', import.meta.url), 'utf8');
     const used = [...api.matchAll(/act\('(\w+)'/g)].map((m) => m[1]);
     expect([...new Set(used)].sort()).toEqual(Object.keys(ACTIONS).sort());
-    for (const sqlOnly of ['praise', 'visit', 'praise_inbox', 'praise_seen', 'buy_character']) expect(Object.keys(ACTIONS)).not.toContain(sqlOnly);
-    // 상태를 바꾸는 예전 RPC 는 화면에서 더 부르지 않는다 (138 전에 열린 탭만)
-    expect(api).not.toMatch(/call\('village_(state|build|harvest|move|upgrade|claim_goal|craft|sell|store|place|turn|expand|feast|assign|request_done|request_skip|daily_claim|rename|monuments|admin_set_state)'/);
+    for (const sqlOnly of ['visit', 'praise_inbox', 'praise_seen', 'buy_character']) expect(Object.keys(ACTIONS)).not.toContain(sqlOnly);
+    // 상태를 바꾸는 예전 RPC 는 148 에서 지웠다 — 화면이 부르는 SQL RPC 는 읽기 · 내 표시 · 고양이 사기뿐
+    const rpcs = [...api.matchAll(/call\('(\w+)'/g)].map((m) => m[1]);
+    expect([...new Set(rpcs)].sort()).toEqual(['buy_character', 'village_praise_inbox', 'village_praise_seen', 'village_visit']);
   });
 
   it('규칙 함수를 그대로 부른 것과 같다 (상태 · 덧붙인 칸) · 넘긴 상태는 그대로 둔다', () => {
@@ -121,6 +123,35 @@ describe('village-action 동작 (규칙 한 벌)', () => {
     const r = runAction(s0, 'claim_goal', [], T + 13 * H, ctx());
     expect(r.out).toEqual({ claimed: g });
     expect(r.state.profile.goal).toBe(g + 1);
+  });
+
+  it('praise (148): 내 마을만 바꾼다 (마무리 · 엽전 + · 오늘 칭찬한 마을), 거절 글자는 예전 village_praise 와 같다', () => {
+    const me = '00000000-0000-4000-8000-0000000000a1';
+    const you = '00000000-0000-4000-8000-0000000000b1';
+    const s0 = grown();
+    const t = T + 20 * H;
+    const r = runAction(s0, 'praise', [you], t, { ...ctx(), me });
+    const s1 = cloneState(s0);
+    settle(s1, t);
+    s1.profile.resources.coin += CONST.praise_coin;
+    s1.profile.praisedDay = kstDay(t);
+    s1.profile.praised = [you];
+    refresh(s1, t);
+    expect(r.state).toEqual(s1);
+    expect(r.out).toEqual({});
+    expect(r.spend).toBeNull();
+    // 받는 쪽은 바꾸지 않는다 (SQL village_praise_commit 이 칭찬 수 · 번영도 · version)
+    expect(r.state.profile.praiseCount).toBe(s0.profile.praiseCount);
+    rejects(() => runAction(s0, 'praise', [me], t, { ...ctx(), me }), 'self');
+    rejects(() => runAction(r.state, 'praise', [you], t + 1000, { ...ctx(), me }), 'already praised');
+    for (const bad of [null, 5, 'B', '']) rejects(() => runAction(s0, 'praise', [bad], t, { ...ctx(), me }), 'no village');
+    // 하루 다섯 번 · 다음 날은 다시
+    let s = s0;
+    for (let i = 0; i < CONST.praise_per_day; i++) s = runAction(s, 'praise', [`00000000-0000-4000-8000-00000000000${i}`], t, { ...ctx(), me }).state;
+    rejects(() => runAction(s, 'praise', [you], t, { ...ctx(), me }), 'praise limit');
+    expect(runAction(s, 'praise', [you], t + 24 * H, { ...ctx(), me }).state.profile.praised).toEqual([you]);
+    // 내 id 를 모르면 (서버가 넘기지 않음) bad input
+    rejects(() => runAction(s0, 'praise', [you], t, ctx()), 'bad input');
   });
 
   it('숫자가 정수가 아닌 상태는 저장하지 않는다', () => {

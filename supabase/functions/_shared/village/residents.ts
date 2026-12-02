@@ -64,7 +64,7 @@ export const affLevel = (points: number) => AFF_NEED.filter((n) => points >= n).
 /** 생산량을 올리는 주민 (배치 · 친밀도가 바뀌면 그때까지 쌓인 양을 적어 둔다) */
 export const RATE_WORKERS: readonly ResidentId[] = ['ox', 'tiger', 'monkey'];
 
-/** 주민 부탁 · 오늘의 할 일의 기준 값 (SQL 의 _village_const 에도 있다) */
+/** 주민 부탁 · 오늘의 할 일의 기준 값 */
 export const REQ = {
   /** 부탁 칸 수 */
   slots: 3,
@@ -79,7 +79,7 @@ export const REQ = {
   sheep_range: 1,
 } as const;
 
-/** 부탁에 나오는 자원: 기준 개수, 마을 레벨에 따라 늘어나는 정도(÷20), 나오기 시작하는 마을 레벨, 하나의 값어치(엽전 ×100). SQL 의 _village_asks */
+/** 부탁에 나오는 자원: 기준 개수, 마을 레벨에 따라 늘어나는 정도(÷20), 나오기 시작하는 마을 레벨, 하나의 값어치(엽전 ×100) */
 export const ASKS: { res: ResId; base: number; grow: number; from: number; worth: number }[] = [
   { res: 'rice', base: 20, grow: 2, from: 1, worth: 40 },
   { res: 'wood', base: 16, grow: 2, from: 2, worth: 50 },
@@ -88,7 +88,7 @@ export const ASKS: { res: ResId; base: number; grow: number; from: number; worth
   { res: 'special', base: 1, grow: 0, from: 8, worth: 4000 },
 ];
 
-/** 오늘의 할 일의 종류와 나오기 시작하는 마을 레벨. SQL 의 _village_tasks */
+/** 오늘의 할 일의 종류와 나오기 시작하는 마을 레벨 */
 export type TaskKind = 'harvest' | 'construct' | 'request' | 'sell' | 'craft';
 export const TASKS: { task: TaskKind; from: number; base: number; per: number; text: string }[] = [
   { task: 'harvest', from: 1, base: 6, per: 1, text: '수확 {n}번 하기' },

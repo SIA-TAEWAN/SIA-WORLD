@@ -1,13 +1,12 @@
 /**
  * 시아집사의 수치 (PRD 1장: 상태가 줄어드는 속도 · 친밀도 · 값은 모두 데이터 파일로).
- * 서버(supabase/migrations/123_nyang.sql)에 같은 값 · 표가 있고, tests/sql.test.ts 가 두 곳이 같은지 본다.
- * 값을 고치면 `npm run sqlrows` 로 SQL 줄을 뽑아 마이그레이션 쪽도 함께 고친다 (이미 올라간 마이그레이션이면 새 번호로).
+ * 값은 여기 한 곳에만 있다: 화면 · 로컬 모드와 서버(Edge Function nyang-action)가 같이 쓴다 (SQL 사본은 147 에서 지웠다).
  *
  * 단위: 상태 4가지는 0 ~ 10000 (= 0 ~ 100 %), 시간은 초 (서버 시각, 1970 부터의 초), 친밀도는 점수 (좋은 상태 1초 = 1점).
  * 기준: 하루 2~3번 들어오는 사람 (npm run pace).
  */
 
-/** 기준 값 (SQL 의 _nyang_const) */
+/** 기준 값 */
 export const CONST = {
   /** 상태 가득 */
   max: 10000,
@@ -128,11 +127,11 @@ export const CONST = {
 export type ConstName = keyof typeof CONST;
 
 /**
- * 친밀도 단계 (1 ~ 10): n 단계에서 n+1 단계로 가는 데 드는 점수 (SQL 의 _nyang_table('love_need')).
+ * 친밀도 단계 (1 ~ 10): n 단계에서 n+1 단계로 가는 데 드는 점수.
  * 좋은 상태(네 상태 모두 절반 이상) 1초 = 1점. 하루 2~3번이면 하루 약 6~9시간이 좋은 상태 → 10단계까지 약 2달 (npm run pace).
  */
 export const LOVE_NEED = [30000, 135000, 230000, 310000, 380000, 490000, 620000, 810000, 1135000];
-/** 두 번째 · 세 번째 · 네 번째 고양이를 입양할 수 있는 첫 고양이의 친밀도 단계 (SQL 의 _nyang_table('cat_need')) */
+/** 두 번째 · 세 번째 · 네 번째 고양이를 입양할 수 있는 첫 고양이의 친밀도 단계 */
 export const CAT_NEED = [4, 7, 10];
 export const MAX_CATS = CAT_NEED.length + 1;
 
@@ -154,7 +153,7 @@ export type Spot = (typeof SPOTS)[number];
 export const SPOT_NAME: Record<Spot, string> = { head: '머리', chin: '턱', back: '등', belly: '배' };
 
 /**
- * 성격 5종 (SQL 의 _nyang_personalities): 상태가 낮아지는 시간과 좋아하는 것.
+ * 성격 5종: 상태가 낮아지는 시간과 좋아하는 것.
  *   full_sec  : 꽉 찬 밥을 다 먹는 시간 (배부름 100 → 0)
  *   water_sec : 물그릇이 비는 시간 (목마름 100 → 0)
  *   poop_sec  : 똥이 하나 생기는 간격
@@ -182,7 +181,7 @@ export type ToyId = (typeof TOY_IDS)[number];
 export const CHURU_IDS = ['tuna', 'salmon', 'chicken'] as const;
 export type ChuruId = (typeof CHURU_IDS)[number];
 
-// full_sec · water_sec · poop_sec 는 2026-11-30 에 0.8배로 (134 의 _nyang_personalities) — mood_sec 은 그대로
+// full_sec · water_sec · poop_sec 는 2026-11-30 에 0.8배로 — mood_sec 은 그대로
 export const PERSONALITIES: Personality[] = [
   { id: 'playful', name: '장난꾸러기', desc: '놀아 달라고 조르고 금방 심심해해요', full_sec: 23040, water_sec: 17280, poop_sec: 14400, mood_sec: 36000, likes: ['head', 'back'], dislikes: ['belly'], toy: 'laser', churu: 'tuna' },
   { id: 'calm', name: '얌전이', desc: '느긋하고 기분이 오래가요', full_sec: 24480, water_sec: 18720, poop_sec: 15840, mood_sec: 50400, likes: ['chin', 'back'], dislikes: ['belly'], toy: 'rod', churu: 'chicken' },
@@ -232,7 +231,7 @@ export const COLOR: Record<ColorId, FurColor> = Object.fromEntries(COLORS.map((c
 export const isColorId = (v: unknown): v is ColorId => typeof v === 'string' && (COLOR_IDS as readonly string[]).includes(v);
 
 /**
- * 사료 (SQL 의 _nyang_foods): 한 번에 채우는 배부름 · 함께 오르는 기분 · 상점에서 한 번 살 때 받는 그릇 수(pack) · 값(엽전, pack 하나).
+ * 사료: 한 번에 채우는 배부름 · 함께 오르는 기분 · 상점에서 한 번 살 때 받는 그릇 수(pack) · 값(엽전, pack 하나).
  * 기본 사료는 공짜 · 무제한이다 — 엽전이 0 이어도 밥은 언제나 줄 수 있다 (PRD 1장: 숙제 · 결핍감 없게). 나머지는 보관함의 'food:<id>' 하나를 쓴다.
  */
 export interface Food {
@@ -321,7 +320,7 @@ export const PRESENT_FURNITURE = ['paw_rug', 'fish_pillow', 'yarn_basket'] as co
 // ---------- 5단계: 꾸미기 (방 배치 · 벽지 · 바닥 · 창문) ----------
 
 /**
- * 방에 놓을 수 있는 가구 (SQL 의 _nyang_furniture). kind: 바닥(floor) · 벽(wall) 격자, w · h: 차지하는 칸.
+ * 방에 놓을 수 있는 가구. kind: 바닥(floor) · 벽(wall) 격자, w · h: 차지하는 칸.
  * 바닥 격자는 CONST.grid_cols × grid_rows (x 0 = 왼쪽, y 0 = 벽 쪽), 벽 격자는 wall_cols × wall_rows (y 0 = 위).
  * use: 고양이가 가구를 쓰는 방법 (화면 — ui/behavior.ts)
  */
@@ -386,7 +385,7 @@ export const DEFAULT_ITEMS: { id: string; x: number; y: number }[] = [
 ];
 
 /**
- * 벽지 · 바닥 · 창문 (SQL 의 _nyang_styles). 그림을 새로 그리지 않고 코드(CSS 색 · 무늬)로 그린다 (ui/deco.ts).
+ * 벽지 · 바닥 · 창문. 그림을 새로 그리지 않고 코드(CSS 색 · 무늬)로 그린다 (ui/deco.ts).
  * price: 엽전 (0 = 처음부터). 4단계 pace: 정원을 돌리면 한 달 뒤 엽전이 남는다 → 이 값들이 그 엽전을 쓰는 곳 (합 12,500냥 — 하루 2번이면 30일 뒤부터 한 달쯤, 하루 1번이면 넉 달쯤 모아야 다 산다)
  */
 export interface RoomStyle {
@@ -481,29 +480,10 @@ export const BEHAVIORS: Behavior[] = [
 ];
 export const BEHAVIOR: Record<string, Behavior> = Object.fromEntries(BEHAVIORS.map((b) => [b.id, b]));
 
-/** SQL 의 _nyang_ids 에 들어가는 목록 (tests/sql.test.ts 가 맞춰 본다) */
-export const SQL_IDS: Record<string, readonly string[]> = {
-  colors: COLOR_IDS,
-  spots: SPOTS,
-  toys: TOY_IDS,
-  free_toys: TOY_IDS.filter((t) => TOYS[t].free),
-  churus: CHURU_IDS,
-  present_seeds: PRESENT_SEEDS,
-  present_toys: PRESENT_TOYS,
-  present_furniture: PRESENT_FURNITURE,
-  poses: POSE_IDS,
-  base_furniture: BASE_FURNITURE,
-  base_styles: BASE_STYLES,
-  blocked: BLOCKED,
-  vase_flowers: VASE_FLOWERS,
-  attic_blocked: ATTIC_BLOCKED,
-  attic_furniture: ATTIC_FURNITURE,
-};
-
 // ---------- 4단계: 베란다 정원 · 상점 ----------
 
 /**
- * 식물 6종 (PRD 6장 표, SQL 의 _nyang_plants).
+ * 식물 6종 (PRD 6장 표).
  *   grow_sec  : 다 자라는 데 드는 '물이 있는 동안'의 시간 (물이 마르면 성장이 멈추기만 하고 시들지 않는다)
  *   water_sec : 물 한 번에 자라는 시간 (물을 주면 이 시간 동안만 자란다)
  *   level     : 씨앗을 살 수 있는 친밀도 단계 (내 고양이 중 가장 높은 단계)
@@ -542,7 +522,7 @@ export type TreatId = keyof typeof TREAT;
 export const isTreatId = (v: unknown): v is TreatId => v === 'catgrass' || v === 'catnip';
 
 /**
- * 상점 (PRD 7 · 8장, SQL 의 _nyang_shop). id 는 보관함 열쇠 (가구는 'furniture:<id>').
+ * 상점 (PRD 7 · 8장). id 는 보관함 열쇠 (가구는 'furniture:<id>').
  *   price : 엽전 (하나 살 때) · sia : 시아코인 (하나 살 때) · give : 하나 사면 보관함에 들어가는 개수
  *   once  : 1 이면 하나만 가질 수 있다 (장난감 · 가구) · level : 이 친밀도 단계부터 (씨앗)
  */
@@ -577,10 +557,10 @@ export const SHOP: ShopItem[] = [
 ];
 export const SHOP_ITEM: Record<string, ShopItem> = Object.fromEntries(SHOP.map((i) => [i.id, i]));
 
-/** 팔 수 있는 것 (보관함 열쇠 → 하나에 엽전, SQL 의 _nyang_sell) */
+/** 팔 수 있는 것 (보관함 열쇠 → 하나에 엽전) */
 export const SELL: Record<string, number> = {
   ...Object.fromEntries(PLANTS.filter((p) => p.sell > 0).map((p) => [`plant:${p.id}`, p.sell])),
   fur: 2,
 };
-/** 수확물과 바꾸는 특별 가구 (SQL 의 _nyang_exchanges) */
+/** 수확물과 바꾸는 특별 가구 */
 export const EXCHANGES: { id: string; need: string; n: number }[] = [{ id: 'moon_lamp', need: 'plant:moonflower', n: 3 }];

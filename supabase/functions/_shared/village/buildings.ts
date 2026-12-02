@@ -1,8 +1,7 @@
 import type { ResId } from './balance.ts';
 
 /**
- * 건물 · 장식물 · 길 (PRD 5장). SQL 의 _village_types 와 같아야 한다 (tests/sql.test.ts).
- * 표를 고치면 `npm run sqlrows` 로 SQL 줄을 뽑아 새 마이그레이션에 넣는다.
+ * 건물 · 장식물 · 길 (PRD 5장). 규칙의 표는 여기 한 벌뿐이다 (148 에서 SQL 의 _village_types 를 지웠다 — 고쳐도 마이그레이션은 필요 없다).
  *   main    일반 건물 (업그레이드 최대 10레벨)
  *   special 특별 건물 (시아코인으로 사고 하나씩만. 업그레이드는 일반 자원)
  *   deco    장식물 (엽전. 업그레이드 없음, 번영도 점수)
@@ -144,7 +143,7 @@ export const isMonument = (t: BuildingType) => t.startsWith('mon_');
 /** 지을 수 없고 받아서만 생기는 것 (주민 선물 · 기념물) */
 export const isReward = (t: BuildingType) => isGift(t) || isMonument(t);
 
-/** 가공: 재료를 넣고 기다리면 물건이 나온다 (방앗간 · 장독대). SQL 의 _village_recipes */
+/** 가공: 재료를 넣고 기다리면 물건이 나온다 (방앗간 · 장독대) */
 export interface Recipe {
   type: BuildingType;
   /** 하나를 만드는 재료 */

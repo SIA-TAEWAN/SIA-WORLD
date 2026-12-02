@@ -118,8 +118,8 @@ SIA-WORLD 저장소에 새 게임 **시아집사**를 `games/nyang`으로 추가
 - 물건을 기울이거나 퍼낼 때 짧은 진동 (설정에서 끄기). PC는 마우스 클릭·드래그로 같게
 
 ## 9. 서버와 데이터
-- 시아마을 방식: 상태를 바꾸는 것은 전부 서버 시간으로 계산하는 `security definer` 함수 (`nyang_state`, `nyang_adopt`, `nyang_feed`, `nyang_water`, `nyang_clean`, `nyang_play`, `nyang_churu`, `nyang_plant`, `nyang_harvest`, `nyang_buy`, `nyang_place` 등). 클라이언트는 테이블에 직접 쓰지 않음
-- 같은 규칙을 `src/game/rules.ts`에도 두고(로컬 모드와 미리 보기용), `tests/sql.test.ts`가 SQL과 데이터를 비교
+- 시아마을 방식: 상태를 바꾸는 것은 전부 서버 시간으로 계산하는 `security definer` 함수 (`nyang_state`, `nyang_adopt`, `nyang_feed`, `nyang_water`, `nyang_clean`, `nyang_play`, `nyang_churu`, `nyang_plant`, `nyang_harvest`, `nyang_buy`, `nyang_place` 등). 클라이언트는 테이블에 직접 쓰지 않음 — 지금은 이 RPC 들 대신 Edge Function `nyang-action`(137, 옛 RPC 는 147 에서 지움)
+- 같은 규칙을 `src/game/rules.ts`에도 두고(로컬 모드와 미리 보기용), `tests/sql.test.ts`가 SQL과 데이터를 비교 — **바뀜 (2026-12-01 · 12-02)**: 규칙은 `supabase/functions/_shared/nyang/` 한 벌만 두고 Edge Function `nyang-action` 이 서버 시각으로 돌린다(137). SQL 규칙 사본 · 옛 RPC 는 147 에서 지웠고, SQL 에는 저장 · 권한 · 돈 · 구경 · 칭찬만 남았다
 - 테이블: `nyang_profiles`(엽전, 가구, 방 배치), `nyang_cats`(고양이별 상태·마지막 계산 시각·친밀도·털 색(`color`)·무늬(`pattern`, 나중 단계 — 지금은 비어 있음)·성격·감기), `nyang_pots`(화분별 식물·심은 시각·물 준 시각), `nyang_album`
 - 츄르 구매는 시아코인 지갑에서 차감 (서버 함수 안에서 한 번에 처리)
 - 마이그레이션 번호는 `ls supabase/migrations`로 확인하고 다음 번호로. 이미 올라간 마이그레이션은 고치지 않음

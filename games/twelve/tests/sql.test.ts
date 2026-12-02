@@ -1,243 +1,117 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SQL_FILES, blockFile, blockIn, fillBlocks, itemRows, levelRows, mapRows, regionRows, sqlBlocks } from '../src/data/sqlrows';
-import { ALL_MAPS } from '../src/data/maps';
-import { TIER_LEVELS } from '../src/data/weapons';
+import { BAG, POTION } from '../src/data/economy';
+import { HEROES } from '../src/data/heroes';
+import { LIMITS, STARTER_ITEMS } from '../src/game/progress';
 
 /**
- * 서버(078_twelve.sql + 094_twelve_full.sql + 101 · 107 의 twelve_finish + 102 · 103 의 twelve_state + 109 의 _twelve_maps)의 표와 기준 값이 게임 데이터와 같은지 확인한다.
- * 078 · 094 는 운영에 있어 고치지 않는다. 표(gen 블록)는 094 가 create or replace 로 다시 정의하고, 맵 표는 109 가 한 번 더 정의한다 —
- * 블록마다 마지막 정의가 있는 파일(sqlrows.ts 의 blockFile: maps 는 109, 나머지는 094)의 블록을 대조한다 (094 의 maps 블록은 옛 값 그대로).
- * 함수는 파일들을 합친 것에서 마지막 정의(= 운영에 남는 정의)를 본다. 다르면 `npm run sqlgen` 으로 gen 블록을 다시 만든다.
- * 위 파일들만 읽는다 (071~077 의 고양이 함수는 보지 않는다). SQL 을 실제로 돌려 보는 것은 scripts/pg-check.mjs.
+ * 열두길 서버 SQL 중 지금 살아 있는 것만 본다 (149 부터 규칙은 supabase/functions/_shared/twelve/ 한 벌, SQL 은 저장 · 권한 · 돈).
+ *   078 의 표(twelve_*) · _twelve_state_json · 139 의 twelve_load · twelve_commit · 132 의 랭킹 뷰 ·
+ *   149 가 다시 정의한 _twelve_profile_init · twelve_load · _twelve_check_hero · _cat_progress_twelve (규칙 파일의 값을 그 자리에 적었다)
+ * 옛 RPC 와 규칙 표 함수(078 · 094 · 101 · 102 · 103 · 107 · 109)는 149 가 지웠다. SQL 을 실제로 돌려 보는 것은 scripts/pg-action-check.ts.
  */
 const read = (name: string) => readFileSync(new URL(`../../../supabase/migrations/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const sql078 = read('078_twelve.sql');
-const sql094 = read('094_twelve_full.sql');
-/** 101 은 돌격대 · 열두길 · 마을 함수를 함께 다시 정의한다 — 열두길 부분(twelve_finish 의 겹침)만 본다 */
-const file101 = read('101_overlap_village_fix.sql');
-const sql101 = file101.slice(file101.indexOf('-- ---------- 2. 시아열두길'), file101.indexOf('-- ---------- 3. '));
-/** 102 는 돌격대 · 핑거 · 열두길의 들어올 때 함수를 함께 다시 정의한다 — 열두길 부분(twelve_state 의 관리자 갈래)만 본다 */
-const file102 = read('102_admin_coins.sql');
-const sql102 = file102.slice(file102.indexOf('-- ---------- 3. 시아열두길'));
-/** 103 은 열두길 twelve_state 하나만 다시 정의한다 (관리자 갈래에 강화석을 더함) */
-const sql103 = read('103_twelve_admin_stones.sql');
-/** 107 은 배구 · 시아의탑 · 돌격대 · 열두길 함수를 함께 다시 정의한다 — 열두길 부분(twelve_finish 의 잠금 순서)만 본다 */
-const file107 = read('107_review_1125.sql');
-const sql107 = file107.slice(file107.indexOf('-- ---------- 4. 시아열두길'));
-/** 109 는 맵 표 _twelve_maps 하나만 다시 정의한다 (맵 길이 20% 줄임 — 요괴 수 · 별 시간이 바뀐 맵 표) */
-const sql109 = read('109_twelve_short_maps.sql');
-const sql = `${sql078}\n${sql094}\n${sql101}\n${sql102}\n${sql103}\n${sql107}\n${sql109}`;
-const fn = (name: string) => {
-  const i = sql.lastIndexOf(`create or replace function public.${name}(`);
-  return i < 0 ? '' : sql.slice(i, sql.indexOf('$$;', i));
+const sql149 = read('149_twelve_drop_old_rpcs.sql');
+const of = (t: string, name: string) => {
+  const i = t.lastIndexOf(`create or replace function public.${name}(`);
+  return i < 0 ? '' : t.slice(i, t.indexOf('$$;', i));
 };
 
-describe('SQL 표 (npm run sqlgen 이 만든 블록)', () => {
-  const blocks = sqlBlocks();
-  for (const name of Object.keys(blocks)) {
-    it(`${name} 블록이 src/data 와 같다 (${blockFile(name)})`, () => expect(blockIn(read(blockFile(name)), name)).toBe(blocks[name]));
-  }
-  for (const f of SQL_FILES) it(`${f} 전체가 다시 만들어도 그대로다`, () => expect(fillBlocks(read(f), f)).toBe(read(f)));
+describe('149: 옛 RPC · 규칙 표 지우기', () => {
+  const OLD_RPCS = [
+    'twelve_state()', 'twelve_start(text, text, text)', 'twelve_finish(uuid, jsonb)', 'twelve_set_hero(text)', 'twelve_set_mode(text)',
+    'twelve_equip(bigint)', 'twelve_unequip(text)', 'twelve_lock(bigint, boolean)', 'twelve_claim(bigint[])', 'twelve_sell(bigint[])',
+    'twelve_scrap(bigint[])', 'twelve_enhance(bigint)', 'twelve_buy(text, int)', 'twelve_tower_start(int, text)',
+    'twelve_tower_floor(uuid, int, int, jsonb)', 'twelve_tower_end(uuid, jsonb)',
+  ];
+  const LIVE = ['_twelve_state_json', '_twelve_profile_init', '_twelve_check_hero', '_cat_progress_twelve', 'twelve_load', 'twelve_commit'];
+  const OLD_FILES = ['078_twelve.sql', '094_twelve_full.sql', '101_overlap_village_fix.sql', '102_admin_coins.sql', '103_twelve_admin_stones.sql', '107_review_1125.sql', '109_twelve_short_maps.sql'];
 
-  it('109 는 094 의 _twelve_maps 하나만 같은 모양으로 다시 정의한다 (권한 빼기 · 표 바꾸기 없음 · 094 의 maps 블록은 그대로)', () => {
-    const fnOf = (t: string) => {
-      const i = t.indexOf('create or replace function public._twelve_maps(');
-      const end = 'revoke all on function public._twelve_maps() from public, anon, authenticated;';
-      const f = t.slice(i, t.indexOf(end, i) + end.length);
-      const a = f.indexOf('-- <gen:maps>');
-      const b = f.indexOf('-- </gen:maps>');
-      expect(a).toBeGreaterThan(0);
-      expect(b).toBeGreaterThan(a);
-      return f.slice(0, a) + f.slice(b);
-    };
-    expect(fnOf(sql109)).toBe(fnOf(sql094));
-    expect(sql109.match(/create or replace function public\.\w+/g)).toEqual(['create or replace function public._twelve_maps']);
-    expect(sql109).not.toMatch(/create table|drop |alter table|grant /);
-    // 운영에 남는 맵 표는 109 의 것
-    expect(fn('_twelve_maps')).toBe(sql109.slice(sql109.indexOf('create or replace function public._twelve_maps('), sql109.indexOf('$$;')));
-    // 094 의 maps 블록은 운영에 나간 옛 값 그대로 (sqlgen 이 쓰지 않는다) — 줄 수(맵 수)는 같다
-    expect(blockIn(sql094, 'maps')).not.toBe(blocks.maps);
-    expect(blockIn(sql094, 'maps')!.split('\n')).toHaveLength(blocks.maps.split('\n').length);
-  });
-
-  it('094 는 078 의 함수를 같은 모양으로 다시 정의한다 (create or replace · 표 함수는 권한 빼기, RPC 는 로그인한 사람만)', () => {
-    const head = (s: string, name: string) => {
-      const i = s.indexOf(`create or replace function public.${name}(`);
-      return i < 0 ? '' : s.slice(i, s.indexOf('$$', i));
-    };
-    const NEW_IN_094 = ['twelve_set_mode'];
-    const names = [...new Set(sql094.match(/create or replace function public\.\w+/g)!.map((s) => s.split('public.')[1]))];
-    expect(names.length).toBeGreaterThanOrEqual(Object.keys(blocks).length);
-    for (const name of names) {
-      // 094 에서 새로 만든 함수(어려움 모드의 twelve_set_mode)는 078 에 없다
-      if (head(sql078, name)) expect(head(sql094, name), name).toBe(head(sql078, name));
-      else expect(NEW_IN_094, name).toContain(name);
-      if (name.startsWith('_')) expect(sql094).toMatch(new RegExp(`revoke all on function public\\.${name}\\([^)]*\\) from public, anon, authenticated;`));
-      else {
-        expect(sql094).toMatch(new RegExp(`revoke all on function public\\.${name}\\([^)]*\\) from public, anon;`));
-        expect(sql094).toMatch(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to authenticated;`));
-        expect(head(sql094, name)).toContain('security definer set search_path = public');
-      }
+  it('예전에 만든 열두길 함수는 살아 있는 6개 말고 모두 지운다 (인자 모양까지 정확히)', () => {
+    const made = new Set<string>();
+    for (const f of [...OLD_FILES, '139_twelve_action.sql']) {
+      for (const m of read(f).matchAll(/create or replace function public\.(_?twelve_\w+)\(/g)) made.add(m[1]);
     }
-    expect(sql094).not.toMatch(/create table|drop |alter table/);
+    const dropped = [...sql149.matchAll(/drop function if exists public\.(\w+)\(([^)]*)\);/g)];
+    const names = dropped.map((m) => m[1]);
+    expect(new Set(names).size).toBe(names.length);
+    expect([...made].filter((n) => !LIVE.includes(n)).sort()).toEqual([...names].sort());
+    for (const n of LIVE) expect(names).not.toContain(n);
+    for (const sig of OLD_RPCS) expect(sql149).toContain(`drop function if exists public.${sig};`);
+    // 인자 모양은 마지막 정의와 같아야 지워진다 (다르면 if exists 가 조용히 넘어간다)
+    const all = OLD_FILES.map(read).join('\n');
+    const norm = (t: string) =>
+      t.replace(/\binteger\b/g, 'int').replace(/\s+default\s+[^,]+/g, '').split(',').map((a) => a.trim().split(/\s+/).pop()).filter(Boolean).join(', ');
+    for (const [, name, args] of dropped) {
+      const i = all.lastIndexOf(`create or replace function public.${name}(`);
+      expect(i, name).toBeGreaterThanOrEqual(0);
+      const head = all.slice(all.indexOf('(', i) + 1, all.indexOf(') returns', i));
+      expect(norm(args), name).toBe(norm(head));
+    }
+    // 표 · 뷰는 지우지 않는다
+    expect(sql149).not.toMatch(/drop (table|view)|alter table|create table/);
   });
 
-  it('줄 수: 맵(지형 맵 96 + 최종보스맵, 보통·어려움) · 레벨 1~98 · 장비 216 · 지형 24', () => {
-    expect(mapRows().length).toBe(ALL_MAPS.length * 2);
-    expect(mapRows().filter((r) => r.includes("'hard'")).length).toBe(97);
-    expect(levelRows().length).toBe(98);
-    expect(itemRows().length).toBe(216);
-    expect(regionRows().length).toBe(24);
+  it('남는 함수는 지운 함수를 부르지 않는다 · 권한은 그대로', () => {
+    const dropped = [...sql149.matchAll(/drop function if exists public\.(\w+)\(/g)].map((m) => m[1]);
+    const live = [of(sql078, '_twelve_state_json'), of(sql149, '_twelve_profile_init'), of(sql149, 'twelve_load'), of(sql149, '_twelve_check_hero'),
+      of(sql149, '_cat_progress_twelve'), of(read('139_twelve_action.sql'), 'twelve_commit')];
+    for (const body of live) {
+      expect(body.length).toBeGreaterThan(100);
+      for (const d of dropped) expect(body, d).not.toContain(`public.${d}(`);
+    }
+    expect(sql149).toContain('revoke all on function public.twelve_load(uuid, uuid, uuid) from public, anon, authenticated;\ngrant execute on function public.twelve_load(uuid, uuid, uuid) to service_role;');
+    for (const sig of ['_twelve_profile_init(uuid)', '_twelve_check_hero(uuid, text)', '_cat_progress_twelve(uuid)']) {
+      expect(sql149).toContain(`revoke all on function public.${sig} from public, anon, authenticated;`);
+    }
+    expect(sql149).not.toMatch(/grant execute on function public\.\w+\([^)]*\) to (anon|authenticated)/);
+    for (const n of ['_twelve_profile_init', 'twelve_load', '_twelve_check_hero', '_cat_progress_twelve']) expect(of(sql149, n), n).toContain('security definer set search_path = public');
+  });
+
+  it('twelve_load 는 139 그대로, 판 최대 시간만 값으로', () => {
+    const now = of(sql149, 'twelve_load');
+    const win = `win int := ${LIMITS.maxTime} + 60;`;
+    expect(now).toContain(win);
+    expect(now.replace(win, '')).toBe(of(read('139_twelve_action.sql'), 'twelve_load').replace("win int := public._twelve_const('max_time')::int + 60;", ''));
+  });
+
+  it('처음 프로필: 가방 · 물약 · 장비가 규칙 파일(emptyProfile)과 같다', () => {
+    const body = of(sql149, '_twelve_profile_init');
+    expect(body).toContain(`values (p_user, ${BAG.size}, '${JSON.stringify(POTION.start)}'::jsonb)`);
+    expect(body).toContain(`foreach b in array array[${STARTER_ITEMS.map((b) => `'${b}'`).join(', ')}]::text[] loop`);
+    expect(body).toContain('update public.twelve_profiles set eq_weapon = first_id, eq_armor = last_id where user_id = p_user;');
+  });
+
+  it('대원 검사: 대원 · 합류 지형이 HEROES 와 같고, 고양이는 071 의 _check_character', () => {
+    const body = of(sql149, '_twelve_check_hero');
+    const rows = [...body.matchAll(/\('(\w+)', (-?\d+)\)/g)].map((m) => [m[1], Number(m[2])]);
+    expect(rows).toEqual(HEROES.map((h) => [h.id, h.hidden ? -1 : h.join]));
+    expect(body).toContain("if not found then raise exception 'bad hero'; end if;");
+    expect(body).toContain("perform public._check_character(p_user, p_hero, 'twelve');");
+    expect(body).toContain("m.map_id = j::text || '-8' and m.clears > 0");
+    expect(body).toContain("raise exception 'hero locked'");
+  });
+
+  it("고양이 조건: 보통 모드 최종보스맵 'final' 을 깼는지 (1/1)", () => {
+    const body = of(sql149, '_cat_progress_twelve');
+    expect(body).toContain("m.mode = 'normal' and m.map_id = 'final' and m.clears > 0");
+    expect(body).toContain("'need', 1");
   });
 });
 
-describe('SQL 규칙', () => {
-  it('착용 레벨 식이 TIER_LEVELS 와 같다', () => {
-    expect(fn('_twelve_tier_level')).toContain('select greatest(1, 9 * p_tier)');
-    TIER_LEVELS.forEach((lv, t) => expect(Math.max(1, 9 * t)).toBe(lv));
-  });
-
-  it('드랍 무작위 계산이 drops.ts 의 roll 과 같은 상수를 쓴다', () => {
-    const body = fn('_twelve_roll');
-    expect(body).toContain(String(0x9e3779b1));
-    expect(body).toContain(String(0x85ebca6b));
-    expect(body.split(String(0x45d9f3b)).length - 1).toBe(2);
-    expect(body).toContain('& 4294967295');
-  });
-
-  it('판정 종류 번호가 drops.ts 의 TAG 와 같다 (1 일반 · 3~7 정예 · 8~12 보스)', () => {
-    const body = fn('twelve_finish');
-    const drops = readFileSync(new URL('../../../supabase/functions/_shared/twelve/drops.ts', import.meta.url), 'utf8');
-    expect(drops).toContain('const TAG = { normal: 1, normalPick: 2, eliteStone: 3, eliteAcc: 4, eliteAccPick: 5, eliteRare: 6, eliteRarePick: 7, bossAcc: 8, bossAccPick: 9, bossRare: 10, bossRarePick: 11, key: 12 }');
-    for (const [tag, n, what] of [[1, 'i', 'drop_potion'], [3, 'i', 'drop_elite_stone'], [4, 'i', 'drop_elite_acc'], [6, 'i', 'drop_elite_rare'], [8, '1', 'drop_boss_acc'], [10, '1', 'drop_boss_rare'], [12, '1', 'drop_key']] as const) {
-      expect(body).toContain(`public._twelve_roll(seed, ${tag}, ${n}) % 10000`);
-      expect(body).toContain(`public._twelve_const('${what}')`);
-    }
-    for (const [tag, n] of [[2, 'i'], [5, 'i'], [7, 'i'], [9, '1'], [11, '1']] as const) expect(body).toContain(`public._twelve_roll(seed, ${tag}, ${n}) %`);
-  });
-
-  it('판 끝 겹침은 두 판의 최소 판 시간이 실제로 겹칠 때만 (101 — 보관했다 늦게 보낸 판을 거절하지 않는다)', () => {
-    const body = fn('twelve_finish');
-    expect(sql101).toContain('create or replace function public.twelve_finish(');
-    expect(body).toContain("if elapsed < v_time - public._twelve_const('time_slack') then raise exception 'too early'; end if;");
-    expect(body).not.toContain("o.finished_at > rn.started_at + interval '2 seconds'");
-    expect(body).toContain("(o.started_at > rn.started_at\n          and rn.started_at + make_interval(secs => v_time - public._twelve_const('time_slack')) > o.started_at)");
-    expect(body).toContain("or (o.started_at <= rn.started_at\n          and o.started_at + make_interval(secs => coalesce(o.time, 0) - public._twelve_const('time_slack')) > rn.started_at)");
-  });
-
-  it('twelve_finish 101 은 094 를 그대로 옮기고 겹침 조건과 그 주석만 다르다 (권한 줄까지 같다)', () => {
-    const fnOf = (t: string) => {
-      const i = t.indexOf('create or replace function public.twelve_finish(');
-      const end = 'grant execute on function public.twelve_finish(uuid, jsonb) to authenticated;';
-      const f = t.slice(i, t.indexOf(end, i) + end.length);
-      const a = f.indexOf("  if elapsed > public._twelve_const('max_age')");
-      const b = f.indexOf("  ) then raise exception 'overlap'; end if;");
-      expect(a).toBeGreaterThan(0);
-      expect(b).toBeGreaterThan(a);
-      return f.slice(0, a) + f.slice(b);
-    };
-    expect(fnOf(sql101)).toBe(fnOf(sql094));
-    expect(fnOf(sql101)).toContain('language plpgsql security definer set search_path = public as $$');
-    expect(fnOf(sql101)).toContain('revoke all on function public.twelve_finish(uuid, jsonb) from public, anon;');
-  });
-
-  it('twelve_finish 107 은 101 을 그대로 옮기고 프로필 잠금만 겹침 검사 앞으로 옮긴다 (운영에 남는 정의)', () => {
-    const whole = (t: string) => {
-      const i = t.indexOf('create or replace function public.twelve_finish(');
-      const end = 'grant execute on function public.twelve_finish(uuid, jsonb) to authenticated;';
-      return t.slice(i, t.indexOf(end, i) + end.length);
-    };
-    const now = whole(sql107);
-    const lock = '  pr := public._twelve_profile_row(me);\n';
-    expect(now.split(lock)).toHaveLength(2);
-    // 잠금은 겹침 검사 앞, 경험치 계산 앞
-    expect(now.indexOf(lock)).toBeLessThan(now.indexOf("raise exception 'overlap'"));
-    expect(now.indexOf(lock)).toBeLessThan(now.indexOf('select e.pct into pct'));
-    const strip = (t: string) => t.replace(/  -- 107: [^\n]*\n/, '').replace(lock, '');
-    expect(strip(now)).toBe(strip(whole(sql101)));
-    expect(fn('twelve_finish')).toBe(now.slice(0, now.indexOf('$$;')));
-  });
-
-  it('경험치·엽전·시아코인 식', () => {
-    const body = fn('twelve_finish');
-    expect(body).toContain('n_exp := floor(raw_exp * coalesce(pct, 100) / 100.0);');
-    expect(body).toContain('n_coins := case when v_cleared then floor(raw_coin * (100 + rn.coin_pct) / 100.0) else 0 end;');
-    expect(body).toContain("normals + v_elites < ceil(mp.total * public._twelve_const('exit_pct') / 100.0)");
-    expect(body).toContain("if v_time >= public._twelve_const('coin_min_time') and pr.level - mp.level < public._twelve_const('coin_level_gap') then");
-    expect(body).toContain("got_coin := public._grant_sia_coin(me, 'twelve', p_run::text);");
-  });
-
-  it('판 시작은 대원을 _check_character 로 검사한다 (고양이는 071 의 것을 그대로 쓴다)', () => {
-    expect(fn('_twelve_check_hero')).toContain("perform public._check_character(p_user, p_hero, 'twelve');");
-    expect(fn('twelve_start')).toContain('perform public._twelve_check_hero(me, p_hero);');
-    expect(fn('twelve_set_hero')).toContain('perform public._twelve_check_hero(me, p_hero);');
-    expect(sql).not.toMatch(/create table[^;]*owned_characters/);
-    expect(sql).not.toContain('function public.buy_character');
-    expect(sql).not.toContain('function public._check_character');
-  });
-
-  it('고양이 조건 함수: _cat_progress_twelve(uuid) → {have, need}, 안에서만 부른다', () => {
-    expect(sql).toContain('create or replace function public._cat_progress_twelve(p_user uuid) returns jsonb');
-    expect(fn('_cat_progress_twelve')).toContain('security definer set search_path = public');
-    expect(fn('_cat_progress_twelve')).toContain("'need', 1");
-    expect(sql).toContain('revoke all on function public._cat_progress_twelve(uuid) from public, anon, authenticated;');
-  });
-
-  it('화면이 부르는 함수는 security definer + search_path + 로그인한 사람만', () => {
-    const rpcs = [...new Set(sql.match(/create or replace function public\.twelve_\w+/g)!.map((s) => s.split('public.')[1]))];
-    expect(rpcs.sort()).toEqual(['twelve_buy', 'twelve_claim', 'twelve_enhance', 'twelve_equip', 'twelve_finish', 'twelve_lock', 'twelve_scrap', 'twelve_sell', 'twelve_set_hero', 'twelve_set_mode', 'twelve_start', 'twelve_state', 'twelve_tower_end', 'twelve_tower_floor', 'twelve_tower_start', 'twelve_unequip']);
-    for (const name of rpcs) {
-      expect(fn(name)).toContain('security definer set search_path = public');
-      expect(fn(name)).toContain("raise exception 'need login'");
-      expect(sql).toMatch(new RegExp(`revoke all on function public\\.${name}\\([^)]*\\) from public, anon;\\ngrant execute on function public\\.${name}\\([^)]*\\) to authenticated;`));
-    }
-    // 안에서만 쓰는 함수는 모두 권한을 뺀다
-    const inner = [...new Set(sql.match(/create or replace function public\._\w+/g)!.map((s) => s.split('public.')[1]))];
-    for (const name of inner) expect(sql).toMatch(new RegExp(`revoke all on function public\\.${name}\\([^)]*\\) from public, anon, authenticated;`));
-  });
-
-  it('표는 RLS 를 켜고 직접 쓰지 못한다', () => {
-    const tables = [...new Set(sql.match(/create table if not exists public\.(twelve_\w+)/g)!.map((s) => s.split('public.')[1]))];
+describe('078: 표는 RLS 를 켜고 직접 쓰지 못한다', () => {
+  it('표 9개', () => {
+    const tables = [...new Set(sql078.match(/create table if not exists public\.(twelve_\w+)/g)!.map((s) => s.split('public.')[1]))];
     expect(tables.sort()).toEqual(['twelve_codex', 'twelve_items', 'twelve_keys', 'twelve_maps', 'twelve_pity', 'twelve_profiles', 'twelve_runs', 'twelve_tower', 'twelve_tower_runs']);
     for (const t of tables) {
-      expect(sql).toContain(`alter table public.${t} enable row level security;`);
-      expect(sql).toContain(`revoke all on public.${t} from anon, authenticated;`);
-      expect(sql).not.toMatch(new RegExp(`grant (insert|update|delete|all)[^;]*on public\\.${t} `));
+      expect(sql078).toContain(`alter table public.${t} enable row level security;`);
+      expect(sql078).toContain(`revoke all on public.${t} from anon, authenticated;`);
+      expect(sql078).not.toMatch(new RegExp(`grant (insert|update|delete|all)[^;]*on public\\.${t} `));
     }
   });
-
-  it('twelve_state 103 은 078 을 그대로 옮기고 관리자 갈래(엽전 · 강화석 · 시아코인 1만)만 더한다 (권한 줄까지 같다)', () => {
-    const fnOf = (f: string) => {
-      const t = readFileSync(new URL(`../../../supabase/migrations/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-      const i = t.lastIndexOf('create or replace function public.twelve_state()');
-      const end = 'grant execute on function public.twelve_state() to authenticated;';
-      return t.slice(i, t.indexOf(end, i) + end.length);
-    };
-    const now = fnOf('103_twelve_admin_stones.sql');
-    // 운영에 남는 정의는 103 이다
-    expect(fn('twelve_state')).toBe(now.slice(0, now.indexOf('$$;')));
-    const a = now.indexOf('  -- 관리자 계정(시험용)');
-    const b = now.indexOf('  end if;\n', a) + '  end if;\n'.length;
-    expect(a).toBeGreaterThan(0);
-    const admin = now.slice(a, b);
-    expect(now.slice(0, a) + now.slice(b)).toBe(fnOf('078_twelve.sql'));
-    expect(admin).toContain('if exists (select 1 from public.profiles where id = me and is_admin) then');
-    expect(admin).toContain('update public.twelve_profiles set coins = 10000, stones = 10000 where user_id = me;');
-    expect(admin).toContain('perform public._ensure_wallet(me);');
-    expect(admin).toContain('update public.wallets set sia_coins = 10000 where user_id = me;');
-    // 바꾸는 것은 엽전 · 강화석 열과 시아코인뿐
-    expect(admin.match(/update public\.\w+ set [^;]*? where/g)).toEqual(['update public.twelve_profiles set coins = 10000, stones = 10000 where', 'update public.wallets set sia_coins = 10000 where']);
-    // 102 와는 관리자 갈래(주석 · 강화석)만 다르다
-    const old = fnOf('102_admin_coins.sql');
-    const oa = old.indexOf('  -- 관리자 계정(시험용)');
-    const ob = old.indexOf('  end if;\n', oa) + '  end if;\n'.length;
-    expect(old.slice(0, oa) + old.slice(ob)).toBe(now.slice(0, a) + now.slice(b));
-    expect(now).toContain('language plpgsql security definer set search_path = public as $$');
-    expect(now).toContain('revoke all on function public.twelve_state() from public, anon;');
-  });
-
-  it('게임 오픈 여부는 닫힌 채로 추가', () => expect(sql).toContain("('game_open:twelve', 'false'::jsonb)"));
+  it('화면에 주는 _twelve_state_json 에는 판 씨앗이 없다', () => expect(of(sql078, '_twelve_state_json')).not.toContain('seed'));
+  it('게임 오픈 여부는 닫힌 채로 추가', () => expect(sql078).toContain("('game_open:twelve', 'false'::jsonb)"));
 });
 
 describe('119: 랭킹 뷰에서 관리자 빼기', () => {
@@ -271,18 +145,13 @@ describe('139: 규칙 한 벌 — Edge Function twelve-action', () => {
       expect(body(sig.split('(')[0])).toContain('security definer set search_path = public');
     }
     // 안에서만 쓰는 함수는 권한을 뺀다
-    for (const name of ['_twelve_profile_init', '_twelve_profile_row']) expect(t).toMatch(new RegExp(`revoke all on function public\\.${name}\\(uuid\\) from public, anon, authenticated;`));
+    for (const name of ['_twelve_profile_init']) expect(t).toMatch(new RegExp(`revoke all on function public\\.${name}\\(uuid\\) from public, anon, authenticated;`));
     expect(t).not.toMatch(/create table|drop /);
   });
-  it('낙관적 잠금: version 열 · 낡으면 conflict · 예전 RPC 가 모두 거치는 _twelve_profile_row 가 version 을 올린다', () => {
+  it('낙관적 잠금: version 열 · 낡으면 conflict · 저장마다 version + 1', () => {
     expect(t).toContain('alter table public.twelve_profiles add column if not exists version bigint not null default 0');
     expect(body('twelve_commit')).toContain("if pr.version <> p_version then raise exception 'conflict'; end if;");
     expect(body('twelve_commit')).toContain('version = version + 1');
-    expect(body('_twelve_profile_row')).toContain('update public.twelve_profiles set version = version + 1 where user_id = p_user returning * into r;');
-    // 예전 RPC 는 모두 _twelve_profile_row 를 부른다 (그래서 version 이 오른다)
-    for (const name of ['twelve_state', 'twelve_start', 'twelve_finish', 'twelve_set_hero', 'twelve_set_mode', 'twelve_equip', 'twelve_unequip', 'twelve_lock', 'twelve_claim', 'twelve_sell', 'twelve_scrap', 'twelve_enhance', 'twelve_buy', 'twelve_tower_start', 'twelve_tower_floor', 'twelve_tower_end']) {
-      expect(fn(name), name).toContain('public._twelve_profile_row(me)');
-    }
   });
   it('저장은 규칙 밖의 일만: 시아코인 · 대원 검사 · 관리자 1만 (예전 SQL 도우미를 그대로 부른다)', () => {
     const c = body('twelve_commit');
@@ -293,7 +162,7 @@ describe('139: 규칙 한 벌 — Edge Function twelve-action', () => {
     expect(c).toContain('update public.wallets set sia_coins = 10000 where user_id = p_user;');
     // 판 씨앗은 읽기(load)의 state 안에만 — 화면에 주는 _twelve_state_json 은 그대로
     expect(body('twelve_load')).toContain("'seed', rn.seed");
-    expect(fn('_twelve_state_json')).not.toContain('seed');
+    expect(of(sql078, '_twelve_state_json')).not.toContain('seed');
   });
   it('deploy.yml 에 twelve-action 배포 단계가 있다', () => {
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');

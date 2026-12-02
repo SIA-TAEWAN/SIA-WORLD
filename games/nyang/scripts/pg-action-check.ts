@@ -1,12 +1,12 @@
 /**
  * 137 의 새 길(nyang_load → 규칙 runAction → nyang_commit, Edge Function nyang-action 이 하는 일)을 실제 Postgres(PGlite)에서 돌려
- * 기기 규칙만 돌린 기대값(pg-expect.ts)과 단계마다 같은지 본다. pg-check.mjs(예전 RPC)와 같은 단계 · 같은 비교.
+ * 기기 규칙만 돌린 기대값(pg-expect.ts)과 단계마다 같은지 본다 (마이그레이션은 모두 — 147 옛 RPC 지우기까지).
  *
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/nyang-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더> [마이그레이션 폴더]
  *
  * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기 → cleanState → runAction(서버 시각 t) → 저장 (version 이 바뀌었으면 'conflict').
- * 그 밖에: 두 함수는 로그인한 사용자가 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC 도 version 을 올린다 ·
+ * 그 밖에: 두 함수는 로그인한 사용자가 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC · 규칙 SQL 은 147 에서 지워졌다 ·
  * 관리자는 들어올 때 엽전 · 시아코인 1만 · 시아코인 쓴 기록 = 산 수.
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -141,12 +141,43 @@ for (const f of ['nyang_load(auth.uid())', "nyang_commit(auth.uid(), 0, 0, '{}':
   ok(/permission denied/.test(err), `anon 은 ${f} 못 부름`);
 }
 ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error === 'need login', '없는 사용자는 need login');
+// 화면이 부르는 구경 · 칭찬 함수: anon 은 실행 권한 없음
+for (const f of ['nyang_visit(gen_random_uuid())', 'nyang_praise(gen_random_uuid())', 'nyang_praise_inbox()', 'nyang_praise_seen(1)']) {
+  let err = '';
+  try {
+    await db.exec('set role anon');
+    await db.query(`select public.${f}`);
+  } catch (e) {
+    err = (e as Error).message;
+  } finally {
+    await db.exec('reset role');
+  }
+  ok(/permission denied/.test(err), `anon 은 ${f} 실행 권한 없음`);
+}
+// 표는 직접 읽기 · 쓰기 거절 (모두 security definer 함수로만)
+for (const t of ['nyang_profiles', 'nyang_cats', 'nyang_pots', 'nyang_album']) {
+  ok(/permission denied/.test((await call(u1, `select count(*) r from public.${t}`, [])).error ?? ''), `${t} 직접 읽기 거절`);
+  ok(/permission denied/.test((await call(u1, `delete from public.${t} returning 1 r`, [])).error ?? ''), `${t} 직접 쓰기 거절`);
+}
+// 내부 함수는 로그인한 사용자가 못 부른다
+for (const f of ['_nyang_pay(auth.uid())', '_nyang_now()', '_nyang_visit_json(auth.uid(), auth.uid(), 0)', '_nyang_json(auth.uid(), 0)', '_nyang_room_items(auth.uid())']) {
+  ok(/permission denied/.test((await call(u1, `select public.${f} r`, [])).error ?? ''), `내부 함수 ${f} 거절`);
+}
+ok((await db.query("select value from public.app_settings where key = 'game_open:nyang'")).rows[0]?.value === false, 'game_open:nyang = false');
 {
+  // 147: 예전 RPC · 규칙 SQL(수치 · 계산 도우미)은 없다 — 남은 nyang 함수는 저장 · 권한 · 돈 · 구경뿐
+  const left = (await db.query(`select p.proname n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+    where s.nspname = 'public' and p.proname ~ '^_?nyang_'`)).rows.map((r: unknown) => (r as Row).n as string).sort();
+  const KEEP = ['_nyang_day', '_nyang_json', '_nyang_now', '_nyang_pay', '_nyang_praise_per_day', '_nyang_room_items', '_nyang_visit_json',
+    'nyang_commit', 'nyang_load', 'nyang_praise', 'nyang_praise_inbox', 'nyang_praise_seen', 'nyang_visit'];
+  ok(same(left, KEEP), `147 뒤 남은 nyang 함수 ${JSON.stringify(left)}`);
+  ok(/does not exist/.test((await call(u0, 'select public.nyang_state(false) r', [])).error ?? ''), '예전 RPC nyang_state 는 없다');
   const l0 = (await svc('select public.nyang_load($1) r', [u0]))[0].r;
   const st = cleanState(l0.state);
-  await call(u0, 'select public.nyang_state(false) r', []); // 예전 RPC → version + 1
+  ok(!('atticOpen' in l0.state), '상태 JSON 에 atticOpen 이 없다 (규칙이 계산한다)');
+  await act(u0, 'state', [true]); // 새 길로 한 번 저장 → version + 1
   const l1 = (await svc('select public.nyang_load($1) r', [u0]))[0].r;
-  ok(l1.version === l0.version + 1, `예전 RPC 도 version 을 올림 (${l0.version} → ${l1.version})`);
+  ok(l1.version === l0.version + 1, `저장하면 version 이 오름 (${l0.version} → ${l1.version})`);
   let err = '';
   try {
     await svc('select public.nyang_commit($1, $2, $3, $4::jsonb, 0, false) r', [u0, l0.version, l0.state.now, JSON.stringify(st)]);
@@ -163,8 +194,8 @@ ok((await act('00000000-0000-4000-8000-000000000000', 'state', [true])).error ==
   await db.query('update public.profiles set is_admin = false where id = $1', [u0]);
 }
 
-// ---------- 기기 규칙과 단계마다 대조 (pg-check.mjs 와 같은 단계) ----------
-const steps = JSON.parse(readFileSync(join(pgDir, 'nyang-expect.json'), 'utf8')) as { op: string; t: number; args: any[]; out: Row; atticOpen?: boolean }[];
+// ---------- 기기 규칙과 단계마다 대조 ----------
+const steps = JSON.parse(readFileSync(join(pgDir, 'nyang-expect.json'), 'utf8')) as { op: string; t: number; args: any[]; out: Row }[];
 const u2 = await signUp('nyang2');
 const who: Record<string, string> = { a: u1, b: u2, z: '00000000-0000-4000-8000-000000000000' };
 for (const [i, k] of ['c', 'd', 'e', 'f', 'g'].entries()) who[k] = await signUp(`nyang${i + 3}`);
@@ -209,6 +240,11 @@ for (const step of steps) {
     const row = (await as(u2, 'select love, cats, care_days, extract(epoch from achieved_at)::bigint at, place, total from public.nyang_ranking where user_id = $1', [u2]))[0];
     ok(!!row && Number(row.love) === e.love && row.cats === e.cats && row.care_days === e.careDays && Number(row.at) === e.at && row.place === 1,
       `집사 랭킹 줄 ${JSON.stringify(row)} = 기대 ${JSON.stringify(e)} (love_at 은 nyang_commit 이 적는다)`);
+    // 로그인 안 해도 읽기 · 고양이 없는 사람(nyang0 · nyang1)은 없음
+    await db.exec('set role anon');
+    const anonN = (await db.query('select count(*)::int n from public.nyang_ranking')).rows[0] as Row | undefined;
+    await db.exec('reset role');
+    ok(anonN?.n === 1, `집사 랭킹: 로그인 안 해도 읽기 · 고양이 없는 사람은 없음 (${anonN?.n}줄)`);
     continue;
   }
   if (step.op === 'v_adopt') {
@@ -245,13 +281,19 @@ for (const step of steps) {
   const { state: es, ...erest } = step.out;
   const { state: gs, ...grest } = r.ok;
   ok(gs.now === step.t, `${label} 서버 시각`);
-  ok(gs.atticOpen === step.atticOpen, `${label} 다락방 열림 ${gs.atticOpen} = 기대 ${step.atticOpen}`);
   delete gs.now;
-  delete gs.atticOpen;
   const st = same(fixSia(gs), fixSia(es));
   ok(st, `${label} 상태${st ? '' : `\n     서버 ${JSON.stringify(sortKeys(fixSia(gs)))}\n     기대 ${JSON.stringify(sortKeys(fixSia(es)))}`}`);
   const rs = same(grest, erest);
   ok(rs, `${label} 결과${rs ? '' : `\n     서버 ${JSON.stringify(grest)}\n     기대 ${JSON.stringify(erest)}`}`);
+}
+// 칭찬 표: 직접 쓰기 거절 · 내 줄(준 것 · 받은 것)만 읽기
+ok(/permission denied/.test((await call(u1, 'insert into public.nyang_praises (from_user_id, to_user_id, day, at) values (auth.uid(), auth.uid(), 0, 0) returning 1 r', [])).error ?? ''), 'nyang_praises 직접 쓰기 거절');
+{
+  const seenRows = (await as(who.c, 'select count(*)::int r from public.nyang_praises'))[0].r;
+  const allRows = ((await db.query('select count(*)::int n from public.nyang_praises where from_user_id = $1 or to_user_id = $1', [who.c])).rows[0] as Row).n;
+  const total = ((await db.query('select count(*)::int n from public.nyang_praises')).rows[0] as Row).n;
+  ok(seenRows === allRows && allRows > 0 && total > allRows, `nyang_praises 는 내 줄만 읽기 (${seenRows} = ${allRows}, 전체 ${total})`);
 }
 const logs = await db.query("select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'nyang'", [u2]);
 const spends = await db.query("select count(*)::int n from public.sia_coin_spends where user_id = $1 and game = 'nyang'", [u2]);
