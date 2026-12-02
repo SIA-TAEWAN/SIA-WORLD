@@ -73,10 +73,8 @@ interface Shell {
   vx: number;
   vy: number;
   age: number;
-  bounces: number;
   drillLeft: number;
   drilling: boolean;
-  dropped: boolean;
   /** 분열탄에서 갈라져 나온 탄 */
   child: boolean;
   /** 굴러가는 탄 상태 */
@@ -246,10 +244,8 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
         vx: p.facing * Math.cos(a) * speed,
         vy: -Math.sin(a) * speed,
         age: 0,
-        bounces: w.bounces ?? 0,
         drillLeft: w.drillDistance ?? 0,
         drilling: false,
-        dropped: false,
         child: false,
         rolling: false,
         rolled: false,
@@ -383,12 +379,7 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
         continue;
       }
 
-      if (w.behavior === 'drop' && !s.dropped && s.vy >= 0) {
-        s.dropped = true;
-        s.vx = 0;
-      }
-      const wm = s.dropped ? 0 : w.wind;
-      s.vx += windAcc * wm * DT;
+      s.vx += windAcc * w.wind * DT;
       s.vy += GRAVITY * DT;
 
       // 유도탄: 꼭대기를 지나면 가장 가까운 적 쪽으로 조금씩 꺾는다
@@ -436,24 +427,7 @@ export function fly(world: ShotWorld, p: ShotParams, handler: ImpactHandler | nu
           impact(s, s.x, s.y, null);
           break;
         }
-        if (w.behavior === 'bounce' && s.bounces < (w.bounces ?? 0) && nearEnemy(s.x, s.y, PROXIMITY) !== null) {
-          impact(s, s.x, s.y, null);
-          break;
-        }
         if (terrain.solid(s.x, s.y)) {
-          if (w.behavior === 'bounce' && s.bounces > 0) {
-            const nrm = terrain.normal(s.x, s.y);
-            const dot = s.vx * nrm.nx + s.vy * nrm.ny;
-            if (dot < 0) {
-              s.vx = (s.vx - 2 * dot * nrm.nx) * 0.62;
-              s.vy = (s.vy - 2 * dot * nrm.ny) * 0.62;
-            }
-            s.x = px;
-            s.y = py;
-            s.bounces--;
-            if (Math.hypot(s.vx, s.vy) < 70) impact(s, px, py, null);
-            break;
-          }
           if (w.behavior === 'skip' && s.hopsLeft > 0) {
             // 터지고 앞으로 다시 튀어 오른다
             impacts.push({ x: s.x, y: s.y, target: null });

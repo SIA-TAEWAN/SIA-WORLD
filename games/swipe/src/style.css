@@ -59,6 +59,8 @@ button{font:inherit;color:inherit}
 .howrow p{margin:0;font-size:15px}
 .howrow b{font-weight:normal;color:var(--primary-deep);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
 #game{margin:0 auto}
+/* 아이폰 사파리: 화면 왼쪽 끝에서 시작한 밀기가 '뒤로 가기'가 되지 않게 좁은 화면에서는 판을 가장자리에서 더 띄운다 (app.ts 가장자리 touchstart 막기와 같이) */
+@media (max-width:520px){#game{padding:0 10px}}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 #scene{display:block;width:100%;border-radius:12px;cursor:pointer;touch-action:manipulation}
 .scenewrap{margin-top:6px;padding:6px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}

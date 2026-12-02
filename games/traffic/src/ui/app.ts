@@ -10,6 +10,7 @@ import {
 import { nextTap } from '../bot.ts';
 import { ApiError, makeReport, type FinishResult, type StartResult, type TrafficApi, type TrafficInfo } from '../net/api.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
+import { createOwedClaimer } from '../net/owed.ts';
 import { drawDizzy, drawFriend, faceImg, preloadFriends } from './art.ts';
 import { geoOf, LEAD_SIZE, paintStatic, pushPiece, ROAD, VEC, type Geo, type Sprite } from './board.ts';
 import { floorOf, preloadFloor } from './floors.ts';
@@ -246,8 +247,22 @@ export function startApp(opts: AppOpts) {
     void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); })();
   }
   async function refreshInfo() {
-    try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+    try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
+    claimOwed();
   }
+  /** 다 깬 뒤 밀린 판 시아코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (traffic_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
+  const owed = createOwedClaimer({
+    claim: () => api.claimOwed(),
+    ready: () => phase === 'home' && allCleared() && !info.pending,
+    visible: () => document.visibilityState === 'visible',
+    onResult: r => {
+      info = { ...info, siaCoins: r.siaCoins };
+      if (phase === 'home') renderHome();
+      if (r.paid) toast('밀린 시아코인 1개를 받았어요');
+    },
+  });
+  const claimOwed = () => owed.kick();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') claimOwed(); else owed.stop(); });
   /** 서버가 받지 않아 버린 보관 기록 알림 (한 번) */
   function noteLost() {
     if (!info.lost) return;
@@ -734,6 +749,8 @@ export function startApp(opts: AppOpts) {
     requestAnimationFrame(frame);
   }
   renderHome();
+  // 다 깬 채로 다시 연 사람도 밀린 코인을 받게 (refreshInfo 를 거치지 않아도)
+  claimOwed();
   renderToday();
   noteLost();
   bgm('main');

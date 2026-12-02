@@ -753,11 +753,11 @@ describe('무기 정리 (1번 일반탄 · 2번 특수탄)', () => {
     m.tanks[1].x = 1400; m.tanks[1].y = 0; m.settle(m.tanks[1]);
     return m;
   };
-  it('모든 탱크의 1번은 일반탄, 날아가다 수직으로 떨어지는 탄은 없다', async () => {
+  it('모든 탱크의 1번은 일반탄, 날아가다 수직으로 떨어지는 탄(옛 drop)은 없다', async () => {
     const { TANKS, WEAPONS, ALL_TANK_IDS } = await import('../src/game/data');
     for (const id of ALL_TANK_IDS) {
       expect(WEAPONS[TANKS[id].weapons[0]].behavior, id).toBe('normal');
-      for (const w of TANKS[id].weapons) expect(WEAPONS[w].behavior, w).not.toBe('drop');
+      for (const w of TANKS[id].weapons) expect(WEAPONS[w].behavior as string, w).not.toBe('drop');
     }
   });
   it('땅파기탄(독니탄)은 땅에 닿을 때 · 파고들며 · 끝에서 세 번 터지고 100%·75%·50%', () => {

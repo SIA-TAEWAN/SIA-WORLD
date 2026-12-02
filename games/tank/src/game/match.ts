@@ -604,6 +604,13 @@ export class Match {
     const fresh = new Set<number>();
     let result: ShotResult;
     {
+      /** 폭발 둘레 피해: 가운데 100% → 반지름 끝 0%, 직격은 DIRECT_BONUS (폭발 · 진흙탄 쌓기가 같이 쓴다). 반지름 밖이면 null */
+      const splash = (o: TankState, x: number, y: number, direct: number | null, boost: number, dmgScale: number) => {
+        const c = tankCenter(o);
+        const d = o.idx === direct ? 0 : Math.max(0, Math.hypot(c.x - x, c.y - y) - TANK_HIT_R * 0.5);
+        if (d > w.radius) return null;
+        return { c, d, raw: w.damage * damageMul * boost * dmgScale * (1 - d / w.radius) * (o.idx === direct ? DIRECT_BONUS : 1) };
+      };
       const handler: ImpactHandler = {
         explode: (f, x, y, direct, scale = 1, boost = 1, dmgScale = 1) => {
           if (this.practice) {
@@ -644,10 +651,9 @@ export class Match {
           events.push({ f, type: 'explode', x, y, radius: w.radius, crater: cr, big: slot === 2, fx: w.fx, zone: zone ? { ...zone } : undefined });
           for (const o of this.tanks) {
             if (!o.alive) continue;
-            const c = tankCenter(o);
-            const d = o.idx === direct ? 0 : Math.max(0, Math.hypot(c.x - x, c.y - y) - TANK_HIT_R * 0.5);
-            if (d > w.radius) continue;
-            const raw = w.damage * damageMul * boost * dmgScale * (1 - d / w.radius) * (o.idx === direct ? DIRECT_BONUS : 1);
+            const sp = splash(o, x, y, direct, boost, dmgScale);
+            if (!sp) continue;
+            const { c, d, raw } = sp;
             const wasAlive = o.alive;
             hurt(f, o, raw, o.idx === direct);
             // 중독: 맞은 탱크의 다음 차례 3번 동안 피해
@@ -677,10 +683,8 @@ export class Match {
             events.push({ f, type: 'explode', x, y, radius: w.radius, crater: 0, big: false });
             for (const o of this.tanks) {
               if (!o.alive) continue;
-              const c = tankCenter(o);
-              const d = o.idx === direct ? 0 : Math.max(0, Math.hypot(c.x - x, c.y - y) - TANK_HIT_R * 0.5);
-              if (d > w.radius) continue;
-              hurt(f, o, w.damage * damageMul * boost * (1 - d / w.radius) * (o.idx === direct ? DIRECT_BONUS : 1), o.idx === direct);
+              const sp = splash(o, x, y, direct, boost, 1);
+              if (sp) hurt(f, o, sp.raw, o.idx === direct);
             }
           }
           this.terrain.circle(x, y, w.crater, 1);

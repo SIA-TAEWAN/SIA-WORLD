@@ -42,7 +42,12 @@ function calibrate(id) {
       for (let s = 0; s < N; s++) { const r = E.playBot(L, 1000 + s, { moves: 300 }); used.push(r.won ? r.used : 300); }
       M = Math.max(10, Math.min(50, q(used, tq)));
     }
+    // 시한 정령 수가 이동 수 이상이면 터질 일이 없다 (141·156·171 이 그랬다): 사람 몫까지 더한 이동 수보다 2 이상 작게.
+    // 클리어율 · 별 기준을 재기 전에 (이동 수가 바뀌면 다시) 맞춘다
+    const timer0 = L.bombTimer;
+    const capTimer = () => { if (timer0) L.bombTimer = Math.min(timer0, M + margin(L.chapter) - 2); };
     for (let it = 0; it < 4; it++) {
+      capTimer();
       let wins = 0; scores = [];
       for (let s = 0; s < N; s++) { const r = E.playBot(L, 5000 + s + it * 100, { moves: M }); if (r.won) { wins++; scores.push(r.score); } }
       wr = wins / N;
@@ -51,6 +56,7 @@ function calibrate(id) {
     if ((M > 34 || wr < tq - 0.2) && thin > 0.3) continue;
     const fresh = seasonOf(id).n > 1;   // 시즌1 은 처음 기준(25%·65%)으로 만든 뒤 easystars 로 낮췄다
     const s2 = Math.round(q(scores, fresh ? P2 : 0.25) / 100) * 100, s3 = Math.round(q(scores, fresh ? P3 : 0.65) / 100) * 100;
+    capTimer();   // 마지막 반복에서 이동 수가 바뀌었을 때도 한계 안으로
     const { intro, ...rest } = L;
     return { ...rest, moves: M + margin(L.chapter), stars: [Math.max(s2, 100), Math.max(s3, s2 + (fresh ? 300 : 500))], intro: intro || undefined, botWin: Math.round(wr * 100) / 100 };
   }

@@ -522,6 +522,16 @@ export function startApp(opts: AppOpts) {
   area.addEventListener('pointerup', e => release(e, false));
   area.addEventListener('pointercancel', e => release(e, true));
   area.addEventListener('lostpointercapture', e => release(e, true));
+  // 아이폰 사파리: 화면 왼쪽 · 오른쪽 끝에서 시작한 밀기는 브라우저 '뒤로 · 앞으로 가기'가 된다.
+  // 판을 하는 동안 가장자리(EDGE px)에서 시작한 손가락은 기본 동작을 막는다 (버튼 · 링크는 그대로 눌리게). 포인터 이벤트는 그대로 온다
+  const EDGE = 28;
+  document.addEventListener('touchstart', e => {
+    if (phase !== 'play' || overlayOpen() || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX > EDGE && t.clientX < innerWidth - EDGE) return;
+    if ((e.target as Element | null)?.closest?.('button, a, input, select, label, [role="button"]')) return;
+    e.preventDefault();
+  }, { passive: false, capture: true });
 
   addEventListener('keydown', e => {
     if (document.querySelector('.sia-snd-dim')) return;   // 소리 설정 창이 열려 있으면 키는 그 창 몫

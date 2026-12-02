@@ -2,6 +2,7 @@
 // 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import * as SPR from '../../../pang/src/game/spirits.js';
 import { drawSnow, isXmas } from '../../../../shared/season.js';
+import { COLOR, css, PANG } from '../../../../shared/theme.js';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
@@ -150,7 +151,7 @@ function xmas(x: Ctx, pal: Pal, px: number) {
 const neonInk = (_pal: Pal, k: string): [string, string] => ['#ffffff', 'rgb(' + (SPR.PC as Record<string, string>)[k] + ')'];
 
 export const THEMES: Theme[] = [
-  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 크림색 숫자 카드', board: '#2b2350', cell: '#352b5e', cellAlt: '#3c3268', cardWhite: 0.86, body: basic, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
+  { id: 'basic', name: '기본', icon: '✨', desc: '밤하늘 판에 크림색 숫자 카드', board: css(PANG.board), cell: css(PANG.cell), cellAlt: css(PANG.cellAlt), cardWhite: 0.86, body: basic, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'jelly', name: '젤리 사탕', icon: '🍬', desc: '말랑하고 동글동글한 젤리 타일', board: '#5a3a78', cell: '#6a4688', cellAlt: '#744f92', page: 'linear-gradient(180deg,#ffb8d9 0,#e7c8ff 300px,#ffe6f2 100%)', cardWhite: 0.62, body: jelly, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'gem', name: '보석함', icon: '💎', desc: '깎은 보석 타일과 금테 벨벳 판', board: '#141634', cell: '#1d2048', cellAlt: '#222552', frame: '#d9b45a', page: 'linear-gradient(180deg,#2c2f6e 0,#5a3f8c 300px,#8a6bb0 100%)', cardWhite: 0.55, body: gem, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
   { id: 'wood', name: '원목 장난감', icon: '🪵', desc: '색칠한 나무 숫자 블록과 원목 판', board: '#6b4428', cell: '#d9b58a', cellAlt: '#cfa87c', page: 'linear-gradient(180deg,#8fcf8a 0,#cfe8c2 300px,#f3e2bf 100%)', cardWhite: 0.55, body: wood, ink: (p, _k, card) => (card ? darkInk(p) : whiteInk(p)) },
@@ -201,8 +202,8 @@ export function drawCrown(x: Ctx, X: number, Y: number, w: number) {
   x.beginPath();
   x.moveTo(X - w, Y); x.lineTo(X - w, Y - w * 0.7); x.lineTo(X - w * 0.5, Y - w * 0.25); x.lineTo(X, Y - w * 0.95); x.lineTo(X + w * 0.5, Y - w * 0.25); x.lineTo(X + w, Y - w * 0.7); x.lineTo(X + w, Y);
   x.closePath();
-  x.fillStyle = '#FFD34D'; x.fill(); x.lineWidth = Math.max(1, w * 0.14); x.strokeStyle = '#2A1A10'; x.stroke();
-  x.fillStyle = '#FF4D6D'; x.beginPath(); x.arc(X, Y - w * 0.35, w * 0.14, 0, 7); x.fill();
+  x.fillStyle = css(COLOR.primary); x.fill(); x.lineWidth = Math.max(1, w * 0.14); x.strokeStyle = css(COLOR.ink); x.stroke();
+  x.fillStyle = css(COLOR.pink); x.beginPath(); x.arc(X, Y - w * 0.35, w * 0.14, 0, 7); x.fill();
   x.restore();
 }
 

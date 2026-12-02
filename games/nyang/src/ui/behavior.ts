@@ -82,14 +82,28 @@ const claimSets = new WeakMap<RoomCtx, Claims<CatView>>();
 /** 예약 열쇠가 가리키는 자리 (가구는 발 자리, 그 밖은 정해진 자리) */
 /** 창 가운데 아래 바닥 x — room.ts 가 창을 방 너비 0.45 에 두고 바닥은 0.06 ~ 0.94 라 (0.45 − 0.06) / 0.88 */
 const WINDOW_X = (0.45 - 0.06) / 0.88;
-const KEY_SPOT: Record<string, Spot2> = { window: { x: WINDOW_X, y: 0.03 }, rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
+const KEY_SPOT: Record<string, Spot2> = { rub: { x: 0.5, y: 0.96 }, lap: { x: 0.5, y: 1.0 } };
+/**
+ * 지금 방의 창 (바닥 x · 창 반 너비 · 창밖 새 떼가 있나). 거실은 room.ts 의 창(가운데 0.45, 바닥 ±0.2),
+ * 다락방은 박공 가운데 창(attic.ts windowAt — 새 떼 그림은 거실 창에만 있다). 다락방 창이 화면 밖이면 null
+ */
+function windowOf(ctx: RoomCtx): { x: number; half: number; birds: boolean } | null {
+  if (ctx.place() !== 'attic') return { x: WINDOW_X, half: 0.2, birds: true };
+  const w = ctx.atticWindow?.();
+  return w ? { ...w, birds: false } : null;
+}
+const keySpot = (ctx: RoomCtx, key: string): Spot2 | undefined => {
+  if (key !== 'window') return KEY_SPOT[key];
+  const w = windowOf(ctx);
+  return w ? { x: w.x, y: 0.03 } : undefined;
+};
 export function claimsOf(ctx: RoomCtx): Claims<CatView> {
   let c = claimSets.get(ctx);
   if (!c) {
     // 예약한 고양이가 연출 중이거나 그 자리 근처(가는 중이면 가는 곳)에 있으면 유지 — 다른 데로 가 버렸으면 저절로 풀린다
     c = new Claims<CatView>((v, key) => {
       if (v.scene) return true;
-      const at = KEY_SPOT[key] ?? ctx.furn(key)?.at;
+      const at = keySpot(ctx, key) ?? ctx.furn(key)?.at;
       if (!at) return false;
       const act = v.actor.act;
       const p = act.kind === 'walk' ? act.to : v.actor.pos;
@@ -334,7 +348,8 @@ export function freeSpot(ctx: RoomCtx, x0: number, x1: number, y0: number, y1: n
  */
 function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side: 1 | -1; at: Spot2 } {
   const s0 = sideOf(f.at.x, gap, 1, f.flip);
-  const spot = (side: 1 | -1, g: number) => ({ side, at: { x: clamp(f.at.x - g * side, 0.03, 0.97), y: f.at.y + dy } });
+  // y 도 방 안으로 (방 맨 앞 가구 옆이면 바닥 밖으로 나갔다)
+  const spot = (side: 1 | -1, g: number) => ({ side, at: { x: clamp(f.at.x - g * side, 0.03, 0.97), y: clamp(f.at.y + dy, 0, 1) } });
   for (const c of [spot(s0, gap), spot(-s0 as 1 | -1, gap)]) if (c.at.x > 0.03 && c.at.x < 0.97 && ctx.freeFloor(c.at)) return c;
   return spot(s0, 0.08);
 }
@@ -343,9 +358,11 @@ function besideSpot(ctx: RoomCtx, f: FurnView, gap: number, dy: number): { side:
  * (예전엔 늘 x 0.5 로 가서, 거기 가구가 있으면 길 찾기가 밀어낸 엉뚱한 자리에서 "짹짹…?" 했다)
  */
 function windowSpot(ctx: RoomCtx): Spot2 | null {
-  // 창 너비(방 너비 최대 0.36 = 바닥 ±0.2) 안에서만, 가운데부터 양옆으로
-  for (const dx of [0, -0.08, 0.08, -0.15, 0.15]) {
-    const p = { x: WINDOW_X + dx, y: 0.03 };
+  // 창 너비 안에서만, 가운데부터 양옆으로 (거실: 방 너비 최대 0.36 = 바닥 ±0.2 → 0 · ±0.08 · ±0.15)
+  const w = windowOf(ctx);
+  if (!w) return null;
+  for (const k of [0, -0.4, 0.4, -0.75, 0.75]) {
+    const p = { x: w.x + k * w.half, y: 0.03 };
     if (ctx.freeFloor(p)) return p;
   }
   return null;
@@ -403,16 +420,18 @@ const PICKS: Pick[] = [
     ok: (ctx, v) => freeFor(ctx, v, 'window') && !!windowSpot(ctx),
     run: (ctx, v) => {
       claim(ctx, v, 'window');
-      const at = windowSpot(ctx) ?? KEY_SPOT.window;
+      const w = windowOf(ctx) ?? { x: WINDOW_X, half: 0.2, birds: false };
+      const at = windowSpot(ctx) ?? { x: w.x, y: 0.03 };
       // 창 가운데 쪽을 본다 (창 오른쪽에 앉으면 왼쪽을 보고)
-      const face = at.x > WINDOW_X + 0.01 ? -1 : 1;
+      const face = at.x > w.x + 0.01 ? -1 : 1;
       ctx.walkTo(v, at, { kind: 'pose', pose: 'sit', until: 0, ms: 6500, face });
       onArrive(v, () => {
         begin(ctx, v, 'window');
-        ctx.room.classList.add('birds');
-        setTimeout(() => v.actor.say('짹짹…?', 1800), 700);
+        // 새 떼는 거실 창에만 (다락방 창은 하늘만 보인다)
+        if (w.birds) ctx.room.classList.add('birds');
+        setTimeout(() => v.actor.say(w.birds ? '짹짹…?' : '구름이다…', 1800), 700);
         setTimeout(() => (v.actor.facing = -face as 1 | -1), 2600);
-        setTimeout(() => ctx.room.classList.remove('birds'), 6000);
+        if (w.birds) setTimeout(() => ctx.room.classList.remove('birds'), 6000);
       });
     },
   },
