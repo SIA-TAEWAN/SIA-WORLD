@@ -14,7 +14,7 @@ import { channelFactory } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
 import { WarLobby, WarRoom, newRoomCode, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
-import { faceUrl, heroUrl, preload, bgUrl } from '../assets.ts';
+import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
 import { ActionPlay } from './action.ts';
@@ -381,7 +381,7 @@ export class DuelGame {
       onRefuse: () => ctx.toast('지금은 할 수 없어요'),
     });
     this.off.push(this.sync.onChange(a => this.changed(a)), this.sync.onBattle(() => this.render()));
-    preload([...SIDE_ZODIAC[0].map(heroUrl), ...SIDE_ZODIAC[1].map(heroUrl), heroUrl(this.generals[0]), heroUrl(this.generals[1]), heroUrl('dog'), bgUrl('field'), bgUrl('sky')]);
+    preloadWar([...SIDE_ZODIAC[0], ...SIDE_ZODIAC[1], this.generals[0], this.generals[1]]);
     this.map = new MapView(this.sync.duel.s, this.me, this.generals[this.me], {
       onSelect: a => this.panel(a),
       move: (army, to) => this.act(['m', army, to]),

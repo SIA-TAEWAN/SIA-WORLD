@@ -11,7 +11,8 @@ import {
   ART, BACK, BTL, CAV, DOWN, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, aliveCount, cos1024, createBattle, groundAt, sin1024, stepBattle,
   type Battle, type BattleAi, type BattleConfig, type BattleResult, type Side, type Terrain,
 } from '../rules.ts';
-import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawHero, fitCanvas, type View } from './draw.ts';
+import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
+import { HORSE, SF, SIDE_FEET, bgGround, img, propUrl, sideHand } from '../assets.ts';
 
 export interface BattleHooks {
   sfx(name: string, o?: { volume?: number; rate?: number }): void;
@@ -55,6 +56,11 @@ const GROUND = 360;
 const laneY = (lane: number) => GROUND + 12 + lane * 16;
 const RIVER_X0 = BTL.bridge.x0;
 const RIVER_X1 = BTL.bridge.x1;
+/** 배경 그림(w-river, 가운데 맞춤 1080 폭)의 강이 맨땅 띠에 닿는 곳 — 앞쪽 물 · 다리 폭 */
+const RIVER_L = 352;
+const RIVER_R = 640;
+/** 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다) */
+const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 
 interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number }
 
@@ -77,6 +83,9 @@ export class BattlePlay {
   private sel: 0 | 1 | 2 = INF;
   private fx: Fx[] = [];
   private dead = new Map<number, number>();
+  /** 병사별 마지막으로 쏘거나 휘두른 때 (그리기 시간) — 쿨다운이 다시 늘어난 것을 보고 안다 */
+  private fired = new Map<number, number>();
+  private lastCd = new Map<number, number>();
   private time = 0;
   private wantRetreat = false;
   private ended = false;
@@ -235,6 +244,7 @@ export class BattlePlay {
       const mine = this.bits();
       const theirs = this.ai ? this.ai.next(b) : 0;
       stepBattle(b, mine, theirs);
+      this.noteFire();
       this.log.push(mine);
       this.pad.consumed();
       this.events();
@@ -265,10 +275,20 @@ export class BattlePlay {
   private step(b0: number, b1: number, quiet = false): void {
     const b = this.b;
     stepBattle(b, b0, b1);
+    this.noteFire();
     this.log.push(b0);
     this.log1.push(b1);
     if (!quiet) this.events();
     if (b.result) this.finish();
+  }
+
+  /** 그리기 전용: 쿨다운이 늘어난 병사 = 방금 쐈다 · 휘둘렀다 */
+  private noteFire(): void {
+    for (const s of this.b.soldiers) {
+      const was = this.lastCd.get(s.id) ?? s.cd;
+      if (s.cd > was + 1) this.fired.set(s.id, this.time);
+      this.lastCd.set(s.id, s.cd);
+    }
   }
 
   /** 손님: 이미 받아 둔 틱을 모두 돌린다 (방장이 되기 전에 · 끝 결정이 왔을 때 · 처음부터 다시 돌릴 때). 효과 · 소리 없이 */
@@ -285,6 +305,8 @@ export class BattlePlay {
     this.endWait = 0;
     this.fx = [];
     this.dead.clear();
+    this.fired.clear();
+    this.lastCd.clear();
     if (this.ready <= 0) this.ticker.running = true;
     this.drain();
   }
@@ -417,19 +439,23 @@ export class BattlePlay {
       ctx.translate(W, 0);
       ctx.scale(-1, 1);
     }
-    drawBackdrop(ctx, this.bg, GROUND + 10, 0, undefined, X0, X1);
-    // 땅
-    const gcol = terr === 'forest' ? ['#5FA772', '#4C8F5E'] : terr === 'mountain' ? ['#8FC56A', '#7AAE58'] : ['#8FD06A', '#76B957'];
-    const gg = ctx.createLinearGradient(0, GROUND - 10, 0, H);
-    gg.addColorStop(0, gcol[0]);
-    gg.addColorStop(1, gcol[1]);
-    ctx.fillStyle = gg;
-    ctx.fillRect(X0, GROUND - 4, X1 - X0, H - GROUND + 4);
+    // 지역 배경: 그림 아래 맨땅 띠가 땅 줄(GROUND - 4)에서 시작한다
+    drawBackdrop(ctx, this.bg, GROUND - 4, H, 0, X0, X1);
+    const pic = backdropReady(this.bg);
+    if (!pic) {
+      // 그림이 없을 때: 코드 땅
+      const gcol = terr === 'forest' ? ['#5FA772', '#4C8F5E'] : terr === 'mountain' ? ['#8FC56A', '#7AAE58'] : ['#8FD06A', '#76B957'];
+      const gg = ctx.createLinearGradient(0, GROUND - 10, 0, H);
+      gg.addColorStop(0, gcol[0]);
+      gg.addColorStop(1, gcol[1]);
+      ctx.fillStyle = gg;
+      ctx.fillRect(X0, GROUND - 4, X1 - X0, H - GROUND + 4);
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     if (terr === 'mountain') {
-      // 가운데 언덕
-      ctx.fillStyle = '#A7C76A';
+      // 가운데 언덕 (계산과 같은 높이) — 그림 맨땅 띠 색
+      ctx.fillStyle = pic ? bgGround('mountain') : '#A7C76A';
       ctx.beginPath();
       ctx.moveTo(X0, GROUND + 70);
       ctx.lineTo(X0, GROUND + 4);
@@ -442,22 +468,45 @@ export class BattlePlay {
       ctx.moveTo(X0, GROUND + 4);
       for (let x = 0; x <= W; x += 8) ctx.lineTo(x, GROUND + 4 - groundAt('mountain', x * FP) / FP);
       ctx.lineTo(X1, GROUND + 4);
+      if (pic) {
+        // 언덕 등성이 풀
+        ctx.save();
+        ctx.strokeStyle = '#8DBA5A';
+        ctx.lineWidth = 9;
+        ctx.lineJoin = 'round';
+        ctx.translate(0, 3);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.stroke();
-    } else {
+      if (pic) {
+        // 언덕 돌 무늬
+        ctx.fillStyle = 'rgba(120,104,84,.35)';
+        for (let i = 0; i < 14; i++) {
+          const x = BTL.hill.cx - BTL.hill.half + 30 + i * 31;
+          const top = GROUND + 4 - groundAt('mountain', x * FP) / FP;
+          const y = top + 10 + ((i * 37) % Math.max(8, GROUND + 4 - top));
+          ctx.beginPath();
+          ctx.ellipse(x, Math.min(y, GROUND), 6, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (!pic) {
       ctx.beginPath();
       ctx.moveTo(X0, GROUND - 4);
       ctx.lineTo(X1, GROUND - 4);
       ctx.stroke();
     }
-    if (terr === 'forest') this.trees(false);
-    if (terr === 'river') this.river();
+    if (terr === 'forest' && !pic) this.trees(false);
+    if (terr === 'river') this.river(pic);
     // 풀 무늬
     ctx.strokeStyle = 'rgba(42,26,16,.18)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 40; i++) {
       const x = (i * 97) % W;
       const y = GROUND + 20 + ((i * 53) % 110);
-      if (terr === 'river' && x > RIVER_X0 - 6 && x < RIVER_X1 + 6) continue;
+      if (terr === 'river' && x > (pic ? RIVER_L : RIVER_X0) - 26 && x < (pic ? RIVER_R : RIVER_X1) + 26) continue;
+      if (terr === 'mountain' && pic) continue;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + 3, y - 6);
@@ -473,9 +522,14 @@ export class BattlePlay {
     const list = b.soldiers.filter(s => s.alive || this.time - (this.dead.get(s.id) ?? -9) < 1.2).sort((a, c) => a.lane - c.lane || a.x - c.x);
     for (const s of list) this.soldier(s);
     // 포탄
+    const ball = img(propUrl('ball'));
     for (const sh of b.shells) {
       const x = sh.x / FP;
       const y = GROUND + 30 - sh.y / FP - 20;
+      if (ball) {
+        ctx.drawImage(ball, x - 7, y - 7, 14, 14);
+        continue;
+      }
       ctx.fillStyle = '#3A3A44';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
@@ -488,7 +542,7 @@ export class BattlePlay {
       ctx.arc(x - 2, y - 2, 2, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (terr === 'forest') this.trees(true);
+    if (terr === 'forest' && !pic) this.trees(true);
     this.effects();
     ctx.restore();
   }
@@ -519,78 +573,109 @@ export class BattlePlay {
     }
   }
 
-  private river(): void {
+  /**
+   * 강: 배경 그림(w-river)의 강이 맨땅 띠에 닿는 폭(RIVER_L~RIVER_R)으로 앞쪽까지 물을 잇고, 그 위에 줄 4개를 덮는 넓은 나무다리.
+   * 계산에서 못 건너는 곳은 가운데 RIVER_X0~X1 뿐이라, 무너지면 다리 가운데만 빠지고 양쪽 끝은 남는다 (병사가 끊어진 끝에 선다).
+   * 그림이 없으면 예전처럼 좁은 강.
+   */
+  private river(pic: boolean): void {
     const ctx = this.ctx;
     const b = this.b;
+    const L = pic ? RIVER_L : RIVER_X0 - 6;
+    const R = pic ? RIVER_R : RIVER_X1 + 6;
     ctx.fillStyle = '#6EC3F0';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(RIVER_X0 + 6, GROUND - 4);
-    ctx.lineTo(RIVER_X1 - 6, GROUND - 4);
-    ctx.lineTo(RIVER_X1 + 14, H);
-    ctx.lineTo(RIVER_X0 - 14, H);
+    ctx.moveTo(L, GROUND - 4);
+    ctx.lineTo(R, GROUND - 4);
+    ctx.lineTo(R + 20, H);
+    ctx.lineTo(L - 20, H);
     ctx.closePath();
     ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(L, GROUND - 4);
+    ctx.lineTo(L - 20, H);
+    ctx.moveTo(R, GROUND - 4);
+    ctx.lineTo(R + 20, H);
     ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,.7)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 6; i++) {
-      const y = GROUND + 18 + i * 22;
-      const o = (this.time * 20 + i * 13) % 30;
+    for (let i = 0; i < 8; i++) {
+      const y = GROUND + 8 + i * 22;
+      const o = (this.time * 20 + i * 37) % Math.max(10, R - L - 40);
       ctx.beginPath();
-      ctx.moveTo(RIVER_X0 + 4 + o, y);
-      ctx.quadraticCurveTo(RIVER_X0 + 14 + o, y - 4, RIVER_X0 + 24 + o, y);
+      ctx.moveTo(L + 6 + o, y);
+      ctx.quadraticCurveTo(L + 16 + o, y - 4, L + 26 + o, y);
       ctx.stroke();
     }
-    if (b.bridge > 0) {
-      // 다리 (힘이 줄면 금이 간다)
-      const y = GROUND + 6;
-      ctx.fillStyle = '#B9814A';
+    // 다리 판: 줄 4개(GROUND+12 ~ +60)를 덮는다
+    const y0 = GROUND + 2;
+    const y1 = GROUND + 66;
+    const plank = (x0: number, x1: number) => {
+      // 기둥 (물속까지)
+      ctx.fillStyle = '#7A4E2C';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.5;
-      ctx.fillRect(RIVER_X0 - 6, y, RIVER_X1 - RIVER_X0 + 12, 14);
-      ctx.strokeRect(RIVER_X0 - 6, y, RIVER_X1 - RIVER_X0 + 12, 14);
-      for (let x = RIVER_X0; x < RIVER_X1; x += 14) {
+      for (let x = x0 + 10; x < x1 - 6; x += 44) {
+        ctx.fillRect(x, y1, 10, 26);
+        ctx.strokeRect(x, y1, 10, 26);
+      }
+      // 판: 가로질러 놓인 널빤지 (위에서 비스듬히 본 모양)
+      ctx.fillStyle = '#C8925A';
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = 'rgba(42,26,16,.35)';
+      ctx.lineWidth = 1.5;
+      for (let x = x0 + 14; x < x1 - 2; x += 14) {
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + 14);
+        ctx.moveTo(x, y0 + 2);
+        ctx.lineTo(x, y1 - 2);
         ctx.stroke();
       }
-      for (const px of [RIVER_X0 + 4, RIVER_X1 - 4]) {
-        ctx.fillStyle = '#8A5A33';
-        ctx.fillRect(px - 4, y + 14, 8, 40);
-        ctx.strokeRect(px - 4, y + 14, 8, 40);
-      }
+      ctx.fillStyle = 'rgba(255,240,200,.25)';
+      ctx.fillRect(x0, y0, x1 - x0, 6);
+      // 앞 들보
+      ctx.fillStyle = '#8A5A33';
+      ctx.fillRect(x0, y1 - 8, x1 - x0, 10);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0 + 2);
+      ctx.beginPath();
+      ctx.moveTo(x0, y1 - 8);
+      ctx.lineTo(x1, y1 - 8);
+      ctx.stroke();
+    };
+    if (b.bridge > 0) {
+      plank(L - 10, R + 10);
       if (b.bridge < BTL.bridge.hp) {
-        ctx.strokeStyle = '#2A1A10';
+        // 힘이 줄면 가운데에 금이 간다
+        ctx.strokeStyle = INK;
         ctx.lineWidth = 2;
         for (let k = 0; k < BTL.bridge.hp - b.bridge; k++) {
           const cx = RIVER_X0 + 25 + k * 30;
           ctx.beginPath();
-          ctx.moveTo(cx, y);
-          ctx.lineTo(cx + 5, y + 7);
-          ctx.lineTo(cx - 3, y + 14);
+          ctx.moveTo(cx, y0);
+          ctx.lineTo(cx + 6, y0 + 20);
+          ctx.lineTo(cx - 4, y0 + 40);
+          ctx.lineTo(cx + 3, y1);
           ctx.stroke();
         }
       }
     } else {
-      // 무너진 다리 조각
+      // 가운데가 무너짐: 양쪽 끝만 남고 조각이 떠 있다
+      plank(L - 10, RIVER_X0);
+      plank(RIVER_X1, R + 10);
       ctx.fillStyle = '#8A5A33';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
-      ctx.save();
-      ctx.translate(RIVER_X0 + 10, GROUND + 20);
-      ctx.rotate(0.5);
-      ctx.fillRect(0, 0, 30, 10);
-      ctx.strokeRect(0, 0, 30, 10);
-      ctx.restore();
-      ctx.save();
-      ctx.translate(RIVER_X1 - 30, GROUND + 26);
-      ctx.rotate(-0.4);
-      ctx.fillRect(0, 0, 26, 10);
-      ctx.strokeRect(0, 0, 26, 10);
-      ctx.restore();
+      for (const [dx, dy, r] of [[16, 30, 0.5], [70, 50, -0.4], [44, 14, 0.2]] as const) {
+        ctx.save();
+        ctx.translate(RIVER_X0 + dx, GROUND + dy + Math.sin(this.time * 2 + dx) * 2);
+        ctx.rotate(r);
+        ctx.fillRect(-14, -4, 28, 8);
+        ctx.strokeRect(-14, -4, 28, 8);
+        ctx.restore();
+      }
     }
   }
 
@@ -635,6 +720,12 @@ export class BattlePlay {
     ctx.stroke();
   }
 
+  /** 방금 쐈나 · 휘둘렀나 (초) */
+  private since(id: number): number {
+    const t = this.fired.get(id);
+    return t === undefined ? 99 : this.time - t;
+  }
+
   private soldier(s: Battle['soldiers'][number]): void {
     const ctx = this.ctx;
     const b = this.b;
@@ -657,31 +748,29 @@ export class BattlePlay {
       const k = Math.min(1, (this.time - deadT) / 0.35);
       ctx.globalAlpha = 1 - Math.max(0, (this.time - deadT - 0.6) / 0.6);
       ctx.translate(x, y);
-      ctx.rotate((flip ? 1 : -1) * k * 1.4);
+      ctx.rotate((flip ? 1 : -1) * k * 1.2);
       ctx.translate(-x, -y);
     }
     const moving = s.st === ST.walk || s.st === ST.back || s.st === ST.charge || s.st === ST.ret;
-    const step = moving ? Math.floor(this.time * (s.st === ST.charge ? 14 : 8) + s.id) % 3 : 0;
+    // 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다)
+    const runF = RUN[Math.floor(this.time * (s.st === ST.charge ? 12 : 8) + s.id) % 4];
     const face = s.st === ST.ret ? !flip : s.st === ST.back ? !flip : flip;
+    const hurt = deadT !== undefined;
     if (s.type === CAV) {
-      this.horse(x, y, h, face, moving ? this.time * (s.st === ST.charge ? 16 : 9) + s.id : 0, side);
-      drawHero(ctx, zodiac, x - (face ? -4 : 4), y - h * 0.5, h * 0.8, 1, 0, face);
-      drawBand(ctx, side, x - (face ? -4 : 4), y - h * 0.5, h * 0.8, face);
+      this.horse(x, y, h, face, moving, s.st === ST.charge, s.id, side, zodiac, hurt);
     } else if (s.type === ART) {
-      drawHero(ctx, zodiac, x + (flip ? 14 : -14), y, h, 1, 3, flip);
-      drawBand(ctx, side, x + (flip ? 14 : -14), y, h, flip);
+      const gx = x + (flip ? 16 : -16);
+      const shot = this.since(s.id) < 0.4;
+      drawSide(ctx, zodiac, gx, y, h, hurt ? SF.hurt : shot ? SF.attack : SF.idle, flip);
+      drawBand(ctx, side, gx, y, h, flip);
       this.cannon(x, y, h, flip, b.angle[s.team], s.cd, side);
     } else {
-      drawHero(ctx, zodiac, x, y + (moving ? -Math.abs(Math.sin(this.time * 10 + s.id)) * 2 : 0), h, 1, step, face);
+      const shot = !moving && this.since(s.id) < 0.35;
+      const f = hurt ? SF.hurt : moving ? runF : shot ? SF.attack : SF.idle;
+      if (!hurt && !shot) drawMusket(ctx, zodiac, x, y, h, face, false);
+      drawSide(ctx, zodiac, x, y, h, f, face);
       drawBand(ctx, side, x, y, h, face);
-      // 총
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      const d = face ? -1 : 1;
-      ctx.moveTo(x + d * h * 0.05, y - h * 0.42);
-      ctx.lineTo(x + d * h * 0.42, y - h * 0.5);
-      ctx.stroke();
+      if (!hurt && shot) drawMusket(ctx, zodiac, x, y, h, face, true);
     }
     ctx.restore();
     // 내가 고른 병종 표시
@@ -689,7 +778,7 @@ export class BattlePlay {
       ctx.fillStyle = '#FFD34D';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.5;
-      const ty = y - h * (s.type === CAV ? 1.4 : 1.05) - 4 + Math.sin(this.time * 6) * 2;
+      const ty = y - h * (s.type === CAV ? 1.3 : 1.05) - 4 + Math.sin(this.time * 6) * 2;
       ctx.beginPath();
       ctx.moveTo(x - 5, ty - 7);
       ctx.lineTo(x + 5, ty - 7);
@@ -700,7 +789,81 @@ export class BattlePlay {
     }
   }
 
-  private horse(x: number, y: number, h: number, flip: boolean, phase: number, side: number): void {
+  /**
+   * 기병: SpriteCook 말(안장 가운데 = 칸 (128,150), 땅 = 칸 y 236)에 십이지 기수를 앉힌다. 기수는 안장 아래를 잘라 앉은 것처럼 보이게.
+   * 돌진하면 기수가 팔을 뻗고(공격 칸) 칼(코드)을 앞으로. 안장에 진영 색 깔개. 말 그림이 없으면 코드 말.
+   */
+  private horse(x: number, y: number, h: number, flip: boolean, moving: boolean, charge: boolean, id: number, side: number, zodiac: string, hurt: boolean): void {
+    const ctx = this.ctx;
+    const im = img(propUrl('horse'));
+    const kh = h * 0.0046;
+    const run = moving ? 1 + (Math.floor(this.time * (charge ? 14 : 9) + id) % 4) : 0;
+    const saddleUp = im ? (HORSE.ground - HORSE.saddle[1]) * kh : h * 0.5;
+    if (im) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(im, run * HORSE.w, 0, HORSE.w, HORSE.h, -HORSE.saddle[0] * kh, -HORSE.ground * kh, HORSE.w * kh, HORSE.h * kh);
+      // 진영 색 안장 깔개 (안장 아래)
+      ctx.fillStyle = TEAM[side];
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, -34 * kh, -saddleUp + 6 * kh, 62 * kh, 34 * kh, 8 * kh);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else this.codeHorse(x, y, h, flip, moving ? this.time * (charge ? 16 : 9) + id : 0, side);
+    // 기수: 발이 안장보다 아래, 안장 아래는 잘라 낸다
+    const slash = this.since(id) < 0.3;
+    const rh = h * 0.74;
+    const seat = y - saddleUp;
+    const riderFeet = seat + rh * 0.34;
+    const out = charge || slash;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - h * 2, seat - h * 3, h * 4, h * 3 + 2);
+    ctx.clip();
+    drawSide(ctx, zodiac, x - (flip ? -2 : 2), riderFeet, rh, hurt ? SF.hurt : out ? SF.attack : SF.idle, flip);
+    drawBand(ctx, side, x - (flip ? -2 : 2), riderFeet, rh, flip);
+    ctx.restore();
+    if (!hurt && out) this.sabre(zodiac, x - (flip ? -2 : 2), riderFeet, rh, flip, slash);
+  }
+
+  /** 기병 칼 (코드 그림): 돌진 · 휘두를 때만 뻗은 손에 (서 있을 때는 칼집에) */
+  private sabre(id: string, x: number, y: number, h: number, flip: boolean, swing: boolean): void {
+    const ctx = this.ctx;
+    const k = sideScale(h);
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    const [hx, hy] = sideHand(id);
+    ctx.translate((hx - 96) * k, (hy - SIDE_FEET) * k);
+    ctx.rotate(swing ? 0.5 : -0.7);
+    const len = h * 0.62;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#E8EEF5';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(3, 0);
+    ctx.lineTo(len - 1, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#FFD34D';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(3, -3.5);
+    ctx.lineTo(3, 3.5);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.restore();
+  }
+
+  private codeHorse(x: number, y: number, h: number, flip: boolean, phase: number, side: number): void {
     const ctx = this.ctx;
     const d = flip ? -1 : 1;
     ctx.strokeStyle = INK;
@@ -753,34 +916,66 @@ export class BattlePlay {
     ctx.lineCap = 'butt';
   }
 
+  /**
+   * 대포: SpriteCook 부품(포신 184×90, 돌림 축 (61,45) · 바퀴 134×136)을 각도대로 돌려 그린다.
+   * 쏜 직후 포신이 뒤로 밀렸다 돌아온다(코드 반동). 포신에 진영 색 띠. 그림이 없으면 코드 대포.
+   */
   private cannon(x: number, y: number, h: number, flip: boolean, angle: number, cd: number, side: number): void {
     const ctx = this.ctx;
     const d = flip ? -1 : 1;
-    const len = h * 0.75;
-    ctx.save();
-    ctx.translate(x, y - h * 0.28);
-    ctx.scale(d, 1);
-    ctx.rotate((-angle * Math.PI) / 180);
-    ctx.fillStyle = '#4A4A56';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    ctx.fillRect(-4, -h * 0.1, len, h * 0.2);
-    ctx.strokeRect(-4, -h * 0.1, len, h * 0.2);
-    ctx.fillStyle = TEAM_DARK[side];
-    ctx.fillRect(len - 10, -h * 0.12, 6, h * 0.24);
-    ctx.restore();
-    // 바퀴
-    ctx.fillStyle = '#8A5A33';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(x, y - h * 0.2, h * 0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y - h * 0.2, h * 0.05, 0, Math.PI * 2);
-    ctx.fillStyle = INK;
-    ctx.fill();
+    const barrel = img(propUrl('cannon-barrel'));
+    const wheel = img(propUrl('cannon-wheel'));
+    const since = BTL.art.reload - cd;
+    const recoil = cd > 0 && since < 20 ? (1 - since / 20) * 7 : 0;
+    if (barrel && wheel) {
+      const D = h * 0.46;
+      const wy = y - D / 2;
+      const bs = (D * 0.9) / 90;
+      ctx.save();
+      ctx.translate(x, wy - D * 0.1);
+      ctx.scale(d, 1);
+      ctx.rotate((-angle * Math.PI) / 180);
+      ctx.translate(-recoil, 0);
+      ctx.drawImage(barrel, -61 * bs, -45 * bs, 184 * bs, 90 * bs);
+      // 진영 색 띠
+      ctx.fillStyle = TEAM[side];
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(70 * bs, -33 * bs, 14 * bs, 66 * bs);
+      ctx.strokeRect(70 * bs, -33 * bs, 14 * bs, 66 * bs);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(x - d * recoil * 0.4, wy);
+      ctx.rotate(-d * recoil * 0.08);
+      ctx.drawImage(wheel, -D / 2, -D / 2, D, D);
+      ctx.restore();
+    } else {
+      const len = h * 0.75;
+      ctx.save();
+      ctx.translate(x, y - h * 0.28);
+      ctx.scale(d, 1);
+      ctx.rotate((-angle * Math.PI) / 180);
+      ctx.translate(-recoil, 0);
+      ctx.fillStyle = '#4A4A56';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-4, -h * 0.1, len, h * 0.2);
+      ctx.strokeRect(-4, -h * 0.1, len, h * 0.2);
+      ctx.fillStyle = TEAM_DARK[side];
+      ctx.fillRect(len - 10, -h * 0.12, 6, h * 0.24);
+      ctx.restore();
+      ctx.fillStyle = '#8A5A33';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y - h * 0.2, h * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y - h * 0.2, h * 0.05, 0, Math.PI * 2);
+      ctx.fillStyle = INK;
+      ctx.fill();
+    }
     // 장전 막대
     if (cd > 0) {
       const k = 1 - cd / BTL.art.reload;
@@ -796,6 +991,7 @@ export class BattlePlay {
 
   private effects(): void {
     const ctx = this.ctx;
+    const puff = img(propUrl('puff'));
     for (const f of this.fx) {
       const k = f.t / f.life;
       if (f.k === 'tracer') {
@@ -811,6 +1007,13 @@ export class BattlePlay {
         ctx.beginPath();
         ctx.arc(f.x, f.y, 6 * (1 - k) + 2, 0, Math.PI * 2);
         ctx.fill();
+      } else if (f.k === 'smoke' && puff) {
+        // 포구 연기 (SpriteCook puff): 커지며 떠올라 사라진다
+        const sz = 24 + k * 22;
+        ctx.save();
+        ctx.globalAlpha *= 1 - k;
+        ctx.drawImage(puff, f.x - sz / 2, f.y - sz * 0.6 - k * 16, sz, (sz * 136) / 162);
+        ctx.restore();
       } else if (f.k === 'smoke') {
         ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - k)})`;
         for (let i = 0; i < 3; i++) {

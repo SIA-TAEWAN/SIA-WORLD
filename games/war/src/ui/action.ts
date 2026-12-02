@@ -1,13 +1,15 @@
 /**
  * 요새 공격 · 열차 습격 화면: 병사 한 명 (내 장군). 1초 60틱 고정으로 stepAction, 틱마다 입력을 LogWriter 에 적는다.
  * 조종: 화면 버튼 ◀ ▶ · 점프 · 엎드리기 · 주먹 (손가락마다 따로), 키보드 ← → · Space/↑ 점프 · ↓ 엎드리기 · Z/X 주먹 · Esc 멈춤.
- * 요새: 돌벽 · 창문 사수 · 통 · 개 · 폭탄 · 깃발 (코드 그림). 열차: 흐르는 배경 · 객차 · 기관차 · 지붕 위 적 · 신호 다리 (코드 그림).
+ * 요새: SpriteCook 돌벽 타일 · 성가퀴 · 성문 · 깃대 · 통 · 포탄(폭탄) + 창문 사수 · 개(옆모습 시트). 열차: 흐르는 지역 배경 · SpriteCook 화차 · 객차 · 기관차
+ * (지붕 높이는 그림 윗선을 따라 그리기만 — 계산의 지붕은 평평) · 지붕 위 적 · 신호 다리(코드). 그림이 없으면 코드 그림.
  */
 import {
   ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, FP, LogWriter, SIDE_ZODIAC, TPS, createAction, stepAction,
   type ActionConfig, type ActionSim, type Side,
 } from '../rules.ts';
-import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawHero, fitCanvas, roundRect, type View } from './draw.ts';
+import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
+import { SF, SIDE_FEET, img, propUrl, sideHand, type PropArt } from '../assets.ts';
 
 /**
  * 1:1 대전: 공격하는 사람은 onStep 으로 틱 입력을 알리고 (멈춤 없음), 보는 사람은 pull 로 받은 입력을 그대로 돌려 그린다 (버튼 없음).
@@ -28,8 +30,56 @@ export interface ActionHooks {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const FLOOR = 410;
-const ROOF = 320;
 const LEAD = 260;
+/** 열차 바퀴 바닥 (레일) */
+const RAIL = 452;
+/** 열차 그림 배율 (객차 지붕 폭 ≈ 계산의 차 길이 260) */
+const TS = 0.55;
+/** 그림이 없을 때 지붕 높이 */
+const CAR_FALLBACK = 132;
+/** 달리기 run1 → run2 → run3 → run2 */
+const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
+type CarArt = 'train-passenger' | 'train-loco' | 'train-cargo';
+/** 뒤(왼쪽) 첫 칸 = 돈자루 화차, 맨 앞 = 기관차, 나머지 객차 */
+const carKind = (i: number, n: number): CarArt => (i === n - 1 ? 'train-loco' : i === 0 ? 'train-cargo' : 'train-passenger');
+/**
+ * 차 그림의 윗선 높이 (바닥에서, 그림 px, 8px 마다). 양 끝 연결 고리 · 기관차 굴뚝은 밟지 않게 고쳤고, 화차는 자루 꼭대기를 이어 붙였다.
+ * 계산의 지붕은 평평하므로 그리기에만 쓴다 (병사 · 지붕 위 적 · 깃발 발밑).
+ */
+const PROFILE: Record<CarArt, number[]> = {
+  'train-passenger': [229, 229, 229, 241, 249, 253, ...Array(51).fill(255), 253, 249, 241, 229, 229, 229],
+  'train-loco': [284, 284, 284, 292, ...Array(21).fill(294), 293, 288, 226, 232, 232, 232, 228, 225, 225, 225, 225, 225, 225, 225, 230, 232,
+    232, 232, 232, 232, 232, 232, 232, 232, 232, 232, 232, 232, 232, 232, 226, 222, 214, 198, 194, 189, 189, 189, 189, 189, 189, 189],
+  'train-cargo': [149, 149, 153, 163, 168, 169, 169, 183, 229, 232, 235, 241, 244, 244, 244, 244, 244, 244, 244, 244, 242, 242, 241, 265, 269, 269, 274,
+    279, 281, 282, 282, 282, 282, 282, 282, 282, 281, 277, 277, 276, 269, 228, 239, 241, 241, 243, 243, 243, 243, 243, 243, 243, 243, 242, 238,
+    233, 231, 186, 171, 171, 170, 167, 158, 152, 149],
+};
+
+/** 흰 깃발 그림을 진영 색으로 물들인 것 (깃발 부분만 multiply, 깃대 · 금색 공은 그대로) */
+const flagCache: (HTMLCanvasElement | null)[] = [null, null];
+function tintedFlag(side: number): HTMLCanvasElement | null {
+  if (flagCache[side]) return flagCache[side];
+  const im = img(propUrl('flagpole' satisfies PropArt));
+  if (!im) return null;
+  const c = document.createElement('canvas');
+  c.width = im.naturalWidth;
+  c.height = im.naturalHeight;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.drawImage(im, 0, 0);
+  g.save();
+  g.beginPath();
+  g.rect(36, 0, c.width - 36, 104);
+  g.clip();
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = TEAM[side];
+  g.fillRect(0, 0, c.width, c.height);
+  g.restore();
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(im, 0, 0);
+  flagCache[side] = c;
+  return c;
+}
 
 export class ActionPlay {
   readonly a: ActionSim;
@@ -52,6 +102,12 @@ export class ActionPlay {
   private boomFx: { x: number; t: number }[] = [];
   private kills = new Map<number, number>();
   private lastSec = -1;
+  /** 열차: 내 발밑 지붕 (화면 y, 부드럽게 따라감) */
+  private vroof = NaN;
+  private dt = 0;
+  /** 보는 사람 화면: 지난 그리기의 내 병사 x (달리는 모습 · 방향) */
+  private lastX = 0;
+  private prevX = 0;
 
   private net: ActionNet | null;
 
@@ -224,7 +280,10 @@ export class ActionPlay {
     // 카메라는 병사 따라 (부드럽게)
     const want = this.a.x / FP - LEAD;
     this.cam += (want - this.cam) * Math.min(1, dt * 8);
+    this.dt = dt;
+    this.lastX = this.prevX;
     this.draw();
+    this.prevX = this.a.x;
     this.hud();
   }
 
@@ -263,6 +322,7 @@ export class ActionPlay {
   private X1 = W;
   private sx = (fpx: number) => fpx / FP - this.cam;
 
+  /** 내 병사 (옆모습 동작 시트). baseY = 발이 닿는 바닥 */
   private player(baseY: number): void {
     const a = this.a;
     const ctx = this.ctx;
@@ -270,24 +330,31 @@ export class ActionPlay {
     const y = baseY - a.y / FP;
     const h = 64;
     const blink = a.stunT > 0 && Math.floor(this.time * 16) % 2 === 0;
-    let col = 0;
-    if (a.duck) col = 4;
-    else if (a.punchT > 0) col = 3;
-    else if (a.y > 0) col = 1;
-    else if (this.pad.on('R') || this.pad.on('L')) col = Math.floor(this.time * 10) % 3;
-    const back = this.pad.on('L') && !this.pad.on('R');
+    const moving = this.pad.on('R') || this.pad.on('L') || (this.net?.watch && Math.abs(a.x - this.lastX) > 0);
+    let f: number = SF.idle;
+    if (a.stunT > 0) f = SF.hurt;
+    else if (a.duck) f = SF.run4;
+    else if (a.punchT > 0) f = SF.attack;
+    else if (a.y > 0) f = a.vy > 0 ? SF.jumpUp : SF.jumpDown;
+    else if (moving) f = RUN[Math.floor(this.time * 10) % 4];
+    const back = this.net?.watch ? a.x < this.lastX : this.pad.on('L') && !this.pad.on('R');
     ctx.fillStyle = 'rgba(42,26,16,.25)';
     ctx.beginPath();
     ctx.ellipse(x, baseY, 18, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawHero(ctx, this.general, x, y + (a.duck ? 6 : 0), a.duck ? h * 0.85 : h, 1, col, back, blink ? 0.4 : 1);
-    if (!a.duck) drawBand(ctx, this.me, x, y, h, back);
+    // 엎드리기 = 낮게 웅크린 칸(run4)을 조금 작게
+    const dh = a.duck ? h * 0.8 : h;
+    drawSide(ctx, this.general, x, y, dh, f, back, blink ? 0.4 : 1);
+    drawBand(ctx, this.me, x, y + (a.duck ? 8 : 0), dh, back);
     if (a.punchT > 0 && ACT.punch.total - a.punchT <= ACT.punch.from + 4) {
+      const [hx, hy] = sideHand(this.general);
+      const k = sideScale(dh);
+      const d = back ? -1 : 1;
       ctx.fillStyle = '#FFE066';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x + 30, y - 34, 8, 0, Math.PI * 2);
+      ctx.arc(x + d * ((hx - 96) * k + 6), y + (hy - SIDE_FEET) * k, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -306,65 +373,89 @@ export class ActionPlay {
     return SIDE_ZODIAC[1 - this.me][id % 6];
   }
 
+  /** 세계 x(px)에 붙은 타일을 화면에 깔기: 타일 번호 i 와 화면 x 를 돌려준다 */
+  private tiles(tw: number, fn: (i: number, x: number) => void): void {
+    const first = Math.floor((this.X0 + this.cam) / tw) - 1;
+    for (let i = first; i * tw - this.cam < this.X1 + tw; i++) fn(i, i * tw - this.cam);
+  }
+
   private drawFort(): void {
     const ctx = this.ctx;
     const a = this.a;
-    // 하늘 + 멀리 성
-    drawBackdrop(ctx, 'fort', 200, 0, ['#9FD6FF', '#FFE9B8'], this.X0, this.X1);
-    ctx.fillStyle = 'rgba(42,26,16,.25)';
-    ctx.fillRect(this.X0, 0, this.X1 - this.X0, 200);
-    // 돌벽 (카메라의 절반 속도로 흐름)
+    // 하늘 + 멀리 궁궐 (지역 배경 r09, 천천히 흐름)
     const wallTop = 150;
-    ctx.fillStyle = '#C9B48E';
-    ctx.fillRect(this.X0, wallTop, this.X1 - this.X0, FLOOR - wallTop);
-    ctx.strokeStyle = 'rgba(42,26,16,.35)';
-    ctx.lineWidth = 2;
-    const bw = 64;
-    const bh = 32;
-    const off = (this.cam * 0.999) % bw;
-    for (let r = 0; r * bh < FLOOR - wallTop; r++) {
-      const y = wallTop + r * bh;
-      ctx.beginPath();
-      ctx.moveTo(this.X0, y);
-      ctx.lineTo(this.X1, y);
-      ctx.stroke();
-      const shift = r % 2 ? bw / 2 : 0;
-      for (let x = this.X0 - off - bw + shift; x < this.X1; x += bw) {
+    drawBackdrop(ctx, 'fort', wallTop + 60, 360, this.cam * 0.25, this.X0, this.X1, ['#9FD6FF', '#FFE9B8']);
+    // 돌벽: SpriteCook 타일 두 줄 (가로로 이어짐), 윗줄 다섯 칸마다 총구멍 타일
+    const wall = img(propUrl('wall'));
+    const slit = img(propUrl('wall-slit'));
+    const rowH = (FLOOR - wallTop) / 2;
+    const tw = (136 * rowH) / 151;
+    if (wall) {
+      for (let r = 0; r < 2; r++) {
+        this.tiles(tw, (i, x) => {
+          const t = r === 0 && slit && ((i % 5) + 5) % 5 === 2 ? slit : wall;
+          ctx.drawImage(t, x, wallTop + r * rowH, tw + 0.6, rowH + (r === 0 ? 1 : 0));
+        });
+      }
+    } else {
+      ctx.fillStyle = '#C9B48E';
+      ctx.fillRect(this.X0, wallTop, this.X1 - this.X0, FLOOR - wallTop);
+      ctx.strokeStyle = 'rgba(42,26,16,.35)';
+      ctx.lineWidth = 2;
+      const bw = 64;
+      const bh = 32;
+      const off = this.cam % bw;
+      for (let r = 0; r * bh < FLOOR - wallTop; r++) {
+        const y = wallTop + r * bh;
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + bh);
+        ctx.moveTo(this.X0, y);
+        ctx.lineTo(this.X1, y);
         ctx.stroke();
+        const shift = r % 2 ? bw / 2 : 0;
+        for (let x = this.X0 - off - bw + shift; x < this.X1; x += bw) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + bh);
+          ctx.stroke();
+        }
       }
     }
-    // 성가퀴
-    ctx.fillStyle = '#B8A27A';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    for (let x = this.X0 - (this.cam % 80) - 80; x < this.X1 + 80; x += 80) {
-      ctx.fillRect(x, wallTop - 26, 44, 28);
-      ctx.strokeRect(x, wallTop - 26, 44, 28);
+    // 성가퀴 (벽 위)
+    const bat = img(propUrl('battlement'));
+    if (bat) {
+      const bh = 40;
+      const bw = (163 * bh) / 124;
+      this.tiles(bw - 3, (_i, x) => ctx.drawImage(bat, x, wallTop - bh + 8, bw, bh));
+    } else {
+      ctx.fillStyle = '#B8A27A';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      for (let x = this.X0 - (this.cam % 80) - 80; x < this.X1 + 80; x += 80) {
+        ctx.fillRect(x, wallTop - 26, 44, 28);
+        ctx.strokeRect(x, wallTop - 26, 44, 28);
+      }
+      ctx.beginPath();
+      ctx.moveTo(this.X0, wallTop);
+      ctx.lineTo(this.X1, wallTop);
+      ctx.stroke();
     }
-    ctx.beginPath();
-    ctx.moveTo(this.X0, wallTop);
-    ctx.lineTo(this.X1, wallTop);
-    ctx.stroke();
     // 바닥
     ctx.fillStyle = '#8A6A4A';
     ctx.fillRect(this.X0, FLOOR, this.X1 - this.X0, H - FLOOR);
     ctx.fillStyle = '#A88560';
     for (let x = this.X0 - (this.cam % 40) - 40; x < this.X1; x += 40) ctx.fillRect(x, FLOOR + 6, 30, 8);
     ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(this.X0, FLOOR);
     ctx.lineTo(this.X1, FLOOR);
     ctx.stroke();
-    // 깃발 (목표)
+    // 목표: 성문 + 진영 깃발
     const gx = this.sx(a.goal);
-    if (gx > this.X0 - 60 && gx < this.X1 + 60) {
-      ctx.fillStyle = '#8A5A33';
-      ctx.fillRect(gx - 4, FLOOR - 150, 8, 150);
-      ctx.strokeRect(gx - 4, FLOOR - 150, 8, 150);
-      drawFlag(ctx, this.me, gx, FLOOR - 70, 40, Math.sin(this.time * 4));
+    if (gx > this.X0 - 160 && gx < this.X1 + 160) {
+      const gate = img(propUrl('gate'));
+      if (gate) ctx.drawImage(gate, gx + 20, FLOOR - 150, (180 * 150) / 169, 150);
+      this.goalFlag(gx, FLOOR, 150);
     }
     // 장애물
     for (const o of a.obs) {
@@ -385,9 +476,21 @@ export class ActionPlay {
           ctx.save();
           roundRect(ctx, x - 30, FLOOR - 84, 60, 84, 26);
           ctx.clip();
-          drawHero(ctx, this.enemyZodiac(o.id), x + 6, FLOOR + 4, 60, 1, o.t < 14 ? 3 : 0, true);
+          const id = this.enemyZodiac(o.id);
+          const aim = o.t < 14;
+          drawSide(ctx, id, x + 6, FLOOR + 4, 60, aim ? SF.attack : SF.idle, true);
           drawBand(ctx, 1 - this.me, x + 6, FLOOR + 4, 60, true);
+          drawMusket(ctx, id, x + 6, FLOOR + 4, 60, true, aim);
           ctx.restore();
+          // 돌 테두리
+          ctx.strokeStyle = '#B8A27A';
+          ctx.lineWidth = 4;
+          roundRect(ctx, x - 33, FLOOR - 87, 66, 87, 28);
+          ctx.stroke();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2;
+          roundRect(ctx, x - 35, FLOOR - 89, 70, 89, 30);
+          ctx.stroke();
           break;
         }
         case 'bullet': {
@@ -408,22 +511,29 @@ export class ActionPlay {
         }
         case 'barrel': {
           const r = 18;
+          const im = img(propUrl('barrel'));
           ctx.save();
-          ctx.translate(x, FLOOR - r);
+          ctx.translate(x, FLOOR - r - 2);
           ctx.rotate(-o.x / FP / r);
-          ctx.fillStyle = '#B97A45';
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(0, 0, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(-r, 0);
-          ctx.lineTo(r, 0);
-          ctx.moveTo(0, -r);
-          ctx.lineTo(0, r);
-          ctx.stroke();
+          if (im) {
+            // 세워 둔 통 그림을 가운데 기준으로 돌린다 (굴러오는 통)
+            const bh = 2 * r + 6;
+            ctx.drawImage(im, (-bh * 124) / 149 / 2, -bh / 2, (bh * 124) / 149, bh);
+          } else {
+            ctx.fillStyle = '#B97A45';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-r, 0);
+            ctx.lineTo(r, 0);
+            ctx.moveTo(0, -r);
+            ctx.lineTo(0, r);
+            ctx.stroke();
+          }
           ctx.restore();
           break;
         }
@@ -436,28 +546,33 @@ export class ActionPlay {
             ctx.rotate((this.time - killedAt!) * 8);
             ctx.translate(-x, -(FLOOR - 20));
           }
-          drawHero(ctx, 'dog', x, FLOOR, 48, 1, o.on ? Math.floor(this.time * 12) % 3 : 0, true);
+          drawSide(ctx, 'dog', x, FLOOR, 48, dead ? SF.hurt : o.on ? RUN[Math.floor(this.time * 12) % 4] : SF.idle, true);
           ctx.restore();
           break;
         }
         case 'bomb': {
-          ctx.fillStyle = '#2A2A33';
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 3;
+          const ball = img(propUrl('ball'));
           const lit = o.on && Math.floor(this.time * (o.t < 30 ? 14 : 6)) % 2 === 0;
-          ctx.beginPath();
-          ctx.arc(x, FLOOR - 16, 16, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          if (lit) {
-            ctx.fillStyle = 'rgba(255,77,109,.6)';
+          if (ball) ctx.drawImage(ball, x - 17, FLOOR - 34, 34, 34);
+          else {
+            ctx.fillStyle = '#2A2A33';
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.arc(x, FLOOR - 16, 16, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
+          }
+          if (lit) {
+            ctx.fillStyle = 'rgba(255,77,109,.55)';
+            ctx.beginPath();
+            ctx.arc(x, FLOOR - 17, 16, 0, Math.PI * 2);
+            ctx.fill();
           }
           ctx.strokeStyle = '#8A6A4A';
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(x + 6, FLOOR - 30);
+          ctx.moveTo(x + 6, FLOOR - 31);
           ctx.quadraticCurveTo(x + 14, FLOOR - 42, x + 8, FLOOR - 46);
           ctx.stroke();
           if (o.on) {
@@ -481,119 +596,112 @@ export class ActionPlay {
     this.player(FLOOR);
   }
 
+  /** 목표 깃대 (SpriteCook 흰 깃발을 내 진영 색으로 물들임). (x, y) = 받침 아래 가운데, h = 높이 */
+  private goalFlag(x: number, y: number, h: number): void {
+    const ctx = this.ctx;
+    const im = tintedFlag(this.me);
+    if (im) {
+      const k = h / 170;
+      ctx.drawImage(im, x - 29 * k, y - h, 122 * k, h);
+      return;
+    }
+    ctx.fillStyle = '#8A5A33';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.fillRect(x - 4, y - h, 8, h);
+    ctx.strokeRect(x - 4, y - h, 8, h);
+    drawFlag(ctx, this.me, x, y - h * 0.47, h * 0.27, Math.sin(this.time * 4));
+  }
+
+  /** 열차 지붕 높이 (화면 y): 차 그림의 윗선을 따라간다 (계산의 지붕은 평평 — 그리기만) */
+  private roofAt(fx: number): number {
+    const a = this.a;
+    const n = a.cars.length;
+    for (let i = 0; i < n; i++) {
+      const [s, e] = a.cars[i];
+      if (fx < s - 4 * FP || fx > e + 4 * FP) continue;
+      const car = carKind(i, n);
+      const im = img(propUrl(car));
+      if (!im) return RAIL - CAR_FALLBACK;
+      const prof = PROFILE[car];
+      const iw = prof.length * 8;
+      const cx = (s + e) / 2 / FP;
+      const lx = (fx / FP - cx) / TS + iw / 2;
+      const j = Math.max(0, Math.min(prof.length - 1, lx / 8));
+      const j0 = Math.floor(j);
+      const j1 = Math.min(prof.length - 1, j0 + 1);
+      const top = prof[j0] + (prof[j1] - prof[j0]) * (j - j0);
+      return RAIL - top * TS;
+    }
+    return RAIL - PROFILE['train-passenger'][30] * TS;
+  }
+
   private drawTrain(): void {
     const ctx = this.ctx;
     const a = this.a;
-    // 흐르는 배경 (열차가 달린다)
+    // 흐르는 배경 (지역 배경 r07, 열차가 달린다)
     const run = this.time * 260;
-    drawBackdrop(ctx, 'sky', 300, run * 0.15, undefined, this.X0, this.X1);
-    // 먼 언덕
-    ctx.fillStyle = '#7CC08A';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(this.X0, 310);
-    for (let x = this.X0; x <= this.X1 + 20; x += 20) ctx.lineTo(x, 270 + Math.sin((x + run * 0.4) / 90) * 18);
-    ctx.lineTo(this.X1, 310);
-    ctx.closePath();
-    ctx.fill();
-    // 땅 (빠르게)
-    ctx.fillStyle = '#C9A56A';
-    ctx.fillRect(this.X0, 440, this.X1 - this.X0, H - 440);
-    ctx.fillStyle = '#8FC56A';
-    ctx.fillRect(this.X0, 300, this.X1 - this.X0, 140);
+    drawBackdrop(ctx, 'train', RAIL - 6, H, run * 0.3, this.X0, this.X1);
+    // 자갈 · 침목 · 레일 (빠르게)
+    ctx.fillStyle = '#B49A72';
+    ctx.fillRect(this.X0, RAIL - 4, this.X1 - this.X0, 18);
     ctx.fillStyle = '#6B4A2F';
-    for (let x = this.X0 - (run % 50); x < this.X1; x += 50) ctx.fillRect(x, 438, 30, 8);
+    for (let x = this.X0 - (run % 50); x < this.X1; x += 50) ctx.fillRect(x, RAIL + 2, 30, 8);
     ctx.strokeStyle = '#555';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(this.X0, 434);
-    ctx.lineTo(this.X1, 434);
+    ctx.moveTo(this.X0, RAIL);
+    ctx.lineTo(this.X1, RAIL);
     ctx.stroke();
-    // 객차
+    // 객차: 뒤 = 돈자루 화차, 가운데 = 객차, 맨 앞 = 기관차 (SpriteCook, 바퀴 바닥 = 레일)
     const n = a.cars.length;
     a.cars.forEach(([s, e], i) => {
       const x0 = this.sx(s);
       const x1 = this.sx(e);
-      if (x1 < this.X0 - 40 || x0 > this.X1 + 40) return;
-      const loco = i === n - 1;
-      ctx.fillStyle = loco ? '#3A3A44' : i % 2 ? '#B9482E' : '#8A3A28';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      roundRect(ctx, x0, ROOF, x1 - x0, 100, 8);
-      ctx.fill();
-      ctx.stroke();
-      // 지붕
-      ctx.fillStyle = loco ? '#2A2A33' : '#6B2A1E';
-      ctx.fillRect(x0 - 4, ROOF - 6, x1 - x0 + 8, 10);
-      ctx.strokeRect(x0 - 4, ROOF - 6, x1 - x0 + 8, 10);
-      if (!loco) {
-        ctx.fillStyle = '#FFF4C2';
-        for (let wx = x0 + 22; wx < x1 - 40; wx += 56) {
-          ctx.fillRect(wx, ROOF + 22, 34, 30);
-          ctx.strokeRect(wx, ROOF + 22, 34, 30);
-        }
-        ctx.fillStyle = TEAM[1 - this.me];
-        ctx.fillRect(x0, ROOF + 66, x1 - x0, 8);
-      } else {
-        // 기관차: 굴뚝 + 연기 + 진영 표시
-        ctx.fillStyle = '#2A2A33';
-        ctx.fillRect(x1 - 60, ROOF - 50, 26, 46);
-        ctx.strokeRect(x1 - 60, ROOF - 50, 26, 46);
-        for (let k = 0; k < 4; k++) {
-          const t = (this.time * 1.5 + k / 4) % 1;
-          ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - t)})`;
-          ctx.beginPath();
-          ctx.arc(x1 - 47 - t * 120, ROOF - 60 - t * 50, 10 + t * 16, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = TEAM_DARK[1 - this.me];
-        ctx.beginPath();
-        ctx.arc(x0 + 60, ROOF + 46, 20, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FFD34D';
-        ctx.beginPath();
-        ctx.moveTo(x1, ROOF + 60);
-        ctx.lineTo(x1 + 22, ROOF + 100);
-        ctx.lineTo(x1, ROOF + 100);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      // 바퀴
-      ctx.fillStyle = '#2A2A33';
-      for (const wx of [x0 + 30, x0 + 70, x1 - 70, x1 - 30]) {
-        ctx.beginPath();
-        ctx.arc(wx, ROOF + 104, 12, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = '#999';
-        ctx.lineWidth = 2;
-        const r = this.time * 20;
-        ctx.beginPath();
-        ctx.moveTo(wx + Math.cos(r) * 10, ROOF + 104 + Math.sin(r) * 10);
-        ctx.lineTo(wx - Math.cos(r) * 10, ROOF + 104 - Math.sin(r) * 10);
-        ctx.stroke();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-      }
+      if (x1 < this.X0 - 60 || x0 > this.X1 + 60) return;
+      const kind = carKind(i, n);
+      const im = img(propUrl(kind));
+      const loco = kind === 'train-loco';
+      const shake = Math.sin(this.time * 22 + i * 1.7) * 0.6;
       // 이음새
       if (i < n - 1) {
         const nx = this.sx(a.cars[i + 1][0]);
-        ctx.strokeStyle = '#555';
+        ctx.strokeStyle = '#3A3A44';
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.moveTo(x1, ROOF + 86);
-        ctx.lineTo(nx, ROOF + 86);
+        ctx.moveTo(x1 - 4, RAIL - 34 * TS * 2);
+        ctx.lineTo(nx + 4, RAIL - 34 * TS * 2);
         ctx.stroke();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
       }
+      if (im) {
+        const w = im.naturalWidth * TS;
+        const hgt = im.naturalHeight * TS;
+        ctx.drawImage(im, (x0 + x1) / 2 - w / 2, RAIL - hgt + shake, w, hgt);
+        if (loco) {
+          // 굴뚝 연기
+          const chimX = (x0 + x1) / 2 - w / 2 + 380 * TS;
+          const chimY = RAIL - 302 * TS;
+          for (let k = 0; k < 4; k++) {
+            const t = (this.time * 1.5 + k / 4) % 1;
+            ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - t)})`;
+            ctx.beginPath();
+            ctx.arc(chimX - t * 120, chimY - 8 - t * 50, 10 + t * 16, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        // 적 진영 깃발 (기관차 앞 · 화차 뒤)
+        if (loco) drawFlag(ctx, 1 - this.me, x1 - 6, RAIL - 120 * TS, 18, Math.sin(this.time * 6), false);
+        if (i === 0) drawFlag(ctx, 1 - this.me, x0 + 6, RAIL - 150 * TS, 18, Math.sin(this.time * 6 + 1), true);
+        return;
+      }
+      this.codeCar(x0, x1, loco, i);
     });
     // 기관차 위 목표 깃발
     const gx = this.sx(a.goal);
-    if (gx > this.X0 - 60 && gx < this.X1 + 60) drawFlag(ctx, this.me, gx, ROOF - 6, 30, Math.sin(this.time * 5));
+    if (gx > this.X0 - 60 && gx < this.X1 + 60) drawFlag(ctx, this.me, gx, this.roofAt(a.goal), 30, Math.sin(this.time * 5));
+    // 내 발밑 지붕 (그리기만): 칸마다 높이가 달라 부드럽게 따라간다
+    const want = this.roofAt(a.x);
+    this.vroof = Number.isNaN(this.vroof) ? want : this.vroof + (want - this.vroof) * Math.min(1, this.dt * 16);
     // 장애물
     for (const o of a.obs) {
       const killedAt = this.kills.get(o.id);
@@ -601,20 +709,22 @@ export class ActionPlay {
       const x = this.sx(o.x);
       if (x < this.X0 - 120 || x > this.X1 + 120) continue;
       if (o.k === 'enemy') {
+        const ry = this.roofAt(o.x);
         ctx.save();
         if (!o.alive) {
           const k = this.time - killedAt!;
           ctx.globalAlpha = Math.max(0, 1 - k / 0.8);
-          ctx.translate(x, ROOF - 6 + k * k * 600);
+          ctx.translate(x, ry + k * k * 600);
           ctx.rotate(k * 6);
-          ctx.translate(-x, -(ROOF - 6));
+          ctx.translate(-x, -ry);
         }
-        drawHero(ctx, this.enemyZodiac(o.id), x, ROOF - 6, 60, 1, o.on ? Math.floor(this.time * 8) % 3 : 0, true);
-        drawBand(ctx, 1 - this.me, x, ROOF - 6, 60, true);
+        const id = this.enemyZodiac(o.id);
+        drawSide(ctx, id, x, ry, 60, !o.alive ? SF.hurt : o.on ? RUN[Math.floor(this.time * 8 + o.id) % 4] : SF.idle, true);
+        drawBand(ctx, 1 - this.me, x, ry, 60, true);
         ctx.restore();
       } else if (o.k === 'beam' && o.on) {
-        // 신호 다리: 기둥 두 개 + 가로 들보 (아래 끝 = 지붕에서 beamLow 위)
-        const bottom = ROOF - 6 - ACT.train.beamLow;
+        // 신호 다리: 기둥 두 개 + 가로 들보 (아래 끝 = 내 발밑 지붕에서 beamLow 위)
+        const bottom = this.vroof - ACT.train.beamLow;
         ctx.fillStyle = '#5A6070';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 3;
@@ -629,7 +739,44 @@ export class ActionPlay {
         ctx.stroke();
       }
     }
-    this.player(ROOF - 6);
+    this.player(this.vroof);
+  }
+
+  /** 열차 그림이 없을 때: 코드 객차 · 기관차 */
+  private codeCar(x0: number, x1: number, loco: boolean, i: number): void {
+    const ctx = this.ctx;
+    const top = RAIL - CAR_FALLBACK;
+    ctx.fillStyle = loco ? '#3A3A44' : i % 2 ? '#B9482E' : '#8A3A28';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    roundRect(ctx, x0, top + 6, x1 - x0, 100, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = loco ? '#2A2A33' : '#6B2A1E';
+    ctx.fillRect(x0 - 4, top, x1 - x0 + 8, 10);
+    ctx.strokeRect(x0 - 4, top, x1 - x0 + 8, 10);
+    if (!loco) {
+      ctx.fillStyle = '#FFF4C2';
+      for (let wx = x0 + 22; wx < x1 - 40; wx += 56) {
+        ctx.fillRect(wx, top + 28, 34, 30);
+        ctx.strokeRect(wx, top + 28, 34, 30);
+      }
+      ctx.fillStyle = TEAM[1 - this.me];
+      ctx.fillRect(x0, top + 72, x1 - x0, 8);
+    } else {
+      ctx.fillStyle = TEAM_DARK[1 - this.me];
+      ctx.beginPath();
+      ctx.arc(x0 + 60, top + 52, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#2A2A33';
+    for (const wx of [x0 + 30, x0 + 70, x1 - 70, x1 - 30]) {
+      ctx.beginPath();
+      ctx.arc(wx, RAIL - 12, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   private booms(floor: number): void {
