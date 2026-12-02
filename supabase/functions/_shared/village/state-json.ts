@@ -4,9 +4,9 @@
  * 규칙이 만든 상태는 JSON 으로 보냈다가 읽어도 그대로다 (tests/action.test.ts). 모르는 값은 기본값으로.
  */
 import { CONST, GRID_MAX, LAND_SIZES, RES_IDS, kstDay, type ResId, type Resources } from './balance.ts';
-import { isBuildingType } from './buildings.ts';
+import { isBuildingType, isRecipe } from './buildings.ts';
 import { MONUMENTS, STAT_IDS, noStats, type GameStats } from './monuments.ts';
-import { RESIDENTS, TASKS, isResidentId, type ResidentId, type TaskKind } from './residents.ts';
+import { RESIDENTS, TASKS, isFruitId, isResidentId, type ResidentId, type TaskKind } from './residents.ts';
 import { wallDir, type Ask, type Building, type BuildingState, type DailyTask, type Resident, type VillageState } from './rules.ts';
 
 const int = (v: unknown, min: number, max: number, d: number) => {
@@ -38,6 +38,8 @@ export function cleanState(raw: unknown): VillageState {
       // 적어 둔 양이 없으면 쌓기 시작한 시각은 뜻이 없다 (서버도 0 으로 보낸다)
       accFrom: banked > 0 ? Number(b.accFrom) || 0 : 0,
       ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}),
+      // 고른 레시피 (159. 그 건물 종류의 레시피가 아니면 버린다 — 없으면 첫 레시피)
+      ...(isRecipe(b.type, b.recipe) ? { recipe: b.recipe } : {}),
     });
   }
   const residents: Resident[] = [];
@@ -54,6 +56,8 @@ export function cleanState(raw: unknown): VillageState {
       slot: int(v.slot, 0, 9, 0), state: open ? 'open' : 'wait', readyAt: open ? 0 : Number(v.readyAt) || 0,
       resident: open ? (v.resident as ResidentId) : '', res: open ? (v.res as ResId) : '', n: open ? int(v.n, 0, 1e9, 0) : 0,
       coin: open ? int(v.coin, 0, 1e9, 0) : 0, exp: open ? int(v.exp, 0, 1e9, 0) : 0, aff: open ? int(v.aff, 0, 1000, 0) : 0,
+      // 159 전의 부탁 · 과일이 아닌 부탁은 ''
+      item: open && v.res === 'fruit' && isFruitId(v.item) ? v.item : '',
     });
   }
   requests.sort((a, b) => a.slot - b.slot);
@@ -71,7 +75,7 @@ export function cleanState(raw: unknown): VillageState {
       praisedDay: p.praisedDay !== undefined ? int(p.praisedDay, -1e6, 1e6, 0) : typeof r.now === 'number' ? kstDay(r.now) : 0,
       praised: Array.isArray(p.praised) ? p.praised.filter((x): x is string => typeof x === 'string') : [],
       goal: int(p.goal, 0, 9999, 0), goalProgress: int(p.goalProgress, 0, 1e9, 0),
-      marketDay: int(p.marketDay, -1e6, 1e6, 0), marketSold: int(p.marketSold, 0, 1e9, 0),
+      marketDay: int(p.marketDay, -1e6, 1e6, 0), marketSold: int(p.marketSold, 0, 1e9, 0), marketSideSold: int(p.marketSideSold, 0, 1e9, 0),
       feastFrom: int(p.feastFrom, 0, 1e15, 0), feastUntil: int(p.feastUntil, 0, 1e15, 0), feastPct: int(p.feastPct, 0, 1000, 0),
       reqSeq: int(p.reqSeq, 0, 1e9, 0), dailyDay: int(p.dailyDay, -1e6, 1e6, 0), dailyBonusDay: int(p.dailyBonusDay, -1e6, 1e6, 0), roosterDay: int(p.roosterDay, -1e6, 1e6, 0),
     },

@@ -31,11 +31,20 @@ export const viewKey = (type: BuildingType, look: number, dir = 0) => (type === 
 /** 건물 그림의 크기 (장면 좌표) */
 export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + RISE * w });
 
-/** 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (지금은 없다) */
-const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([]);
+/**
+ * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
+ * 159(과일 업데이트)의 과수원 · 수박밭 · 감나무 · 원두막 · 소품은 디자인 작업 전까지 코드 그림이다.
+ * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
+ */
+const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([
+  'orchard', 'melon', 'persimmon', 'hut', 'straw', 'jangdok', 'firewood', 'laundry', 'coop', 'fruitbasket', 'tangerine',
+]);
+/** 익는 건물(수박밭)의 익은 모습 그림 이름 */
+export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
 /** 그림 파일로 먼저 채우는 텍스처 이름 (public/art/<이름>.png) */
 export const ART_FILES: string[] = [
   ...BUILDINGS.filter((d) => !NO_FILE.has(d.id)).flatMap((d) => (upgradable(d.id) ? [1, 2, 3] : [1]).map((look) => texKey(d.id, look))),
+  ...(NO_FILE.has('melon') ? [] : [1, 2, 3].map((look) => ripeKey('melon', look))),
   'site-1', 'site-2', 'tile-yard', 'tile-meadow',
   'w-wall-1', 'w-wall-2', 'w-post', 'g-tuft', 'g-flowers', 'g-pebbles',
   ...['rice', 'wood', 'stone', 'cake', 'special'].map((r) => `bubble-${r}`),
@@ -320,6 +329,65 @@ function drawJisin(g: G, look: number) {
   else box(g, W / 2 - 20, base - 110, 40, 12, 3, COLOR.panel, 2);
 }
 
+// ───────────────────────── 과일 (159) ─────────────────────────
+
+/** 잎 덩어리 */
+function leaves(g: G, cx: number, cy: number, r: number, fill = COLOR.win) {
+  dot(g, cx, cy, r, fill);
+  dot(g, cx - r * 0.35, cy - r * 0.3, r * 0.25, MATGO.matLight, 0);
+}
+/** 과일 나무 한 그루 (줄기 · 잎 · 열매) */
+function fruitTree(g: G, cx: number, fruit: number, n: number, small = false) {
+  const r = small ? 18 : 22;
+  box(g, cx - 5, BASE - 26, 10, 26, 3, COLOR.inkSoft, 2.5);
+  leaves(g, cx, BASE - 26 - r + 4, r);
+  const spots = [[-10, -8], [8, -14], [-2, 4], [12, 2], [-14, 6], [2, -20]];
+  for (let i = 0; i < n; i++) dot(g, cx + spots[i][0], BASE - 26 - r + 4 + spots[i][1], small ? 4 : 5, fruit, 2);
+}
+/**
+ * 과수원: 모습 1 참외 덩굴 · 2 복숭아나무 · 3 사과나무와 배나무 (PRD-fruit-seori 1장)
+ */
+function drawOrchard(g: G, look: number) {
+  box(g, 6, RISE + 8, CELL - 12, CELL - 16, 12, COLOR.inkSoft, 2.5);
+  box(g, 12, RISE + 14, CELL - 24, CELL - 28, 9, MATGO.matLight, 2);
+  if (look === 1) {
+    for (const [x, y] of [[26, BASE - 26], [60, BASE - 34], [40, BASE - 10], [72, BASE - 12]]) {
+      g.lineStyle(3, TABLE.matgo, 1).lineBetween(x - 12, y + 4, x + 12, y - 4);
+      dot(g, x - 8, y - 2, 6, COLOR.win, 2);
+      g.fillStyle(COLOR.primary, 1).fillEllipse(x + 4, y, 18, 12);
+      g.lineStyle(2.5, COLOR.outline, 1).strokeEllipse(x + 4, y, 18, 12);
+      g.lineStyle(1.5, COLOR.white, 1).lineBetween(x, y - 4, x, y + 4).lineBetween(x + 6, y - 4, x + 6, y + 4);
+    }
+  } else if (look === 2) {
+    fruitTree(g, 30, COLOR.pink, 4, true);
+    fruitTree(g, 66, COLOR.pink, 5);
+  } else {
+    fruitTree(g, 30, COLOR.cardRed, 5, true);
+    fruitTree(g, 66, COLOR.primaryLight, 5);
+  }
+}
+/** 수박밭: 덩굴 (모습이 오를수록 덩굴이 무성하다). 익으면 큰 줄무늬 수박이 열린다 */
+function drawMelon(g: G, look: number, ripe: boolean) {
+  box(g, 6, RISE + 8, CELL - 12, CELL - 16, 12, COLOR.inkSoft, 2.5);
+  box(g, 12, RISE + 14, CELL - 24, CELL - 28, 9, MATGO.matLight, 2);
+  const vines = look + 1;
+  for (let i = 0; i < vines; i++) {
+    const y = RISE + 26 + i * (52 / vines);
+    g.lineStyle(3, TABLE.matgo, 1).beginPath().moveTo(16, y).lineTo(34, y - 6).lineTo(52, y + 4).lineTo(78, y - 4).strokePath();
+    for (const x of [24, 46, 68]) dot(g, x, y - 2, 5, COLOR.win, 1.5);
+  }
+  const spots: [number, number][] = look === 1 ? [[36, BASE - 22], [64, BASE - 34]] : look === 2 ? [[30, BASE - 20], [64, BASE - 20], [48, BASE - 44]] : [[28, BASE - 18], [66, BASE - 18], [46, BASE - 40], [72, BASE - 50]];
+  for (const [x, y] of spots) {
+    const r = ripe ? 13 : 7;
+    dot(g, x, y, r, ripe ? TABLE.matgo : COLOR.win, 2.5);
+    if (ripe) {
+      g.lineStyle(2, COLOR.outline, 0.8);
+      g.beginPath().arc(x, y, r * 0.55, Math.PI * 1.15, Math.PI * 1.85).strokePath();
+      g.beginPath().arc(x, y, r * 0.9, Math.PI * 1.2, Math.PI * 1.8).strokePath();
+    }
+  }
+}
+
 // ───────────────────────── 장식물 · 길 ─────────────────────────
 
 const DECO: Partial<Record<BuildingType, (g: G) => void>> = {
@@ -403,6 +471,69 @@ const DECO: Partial<Record<BuildingType, (g: G) => void>> = {
       box(g, x - r, y - 8, r * 2, 20, 9, i % 2 ? COLOR.lineSoft : ROULETTE.winter, 2.5);
     });
   },
+  // 159: 감나무 · 원두막 · 소품
+  persimmon(g) {
+    box(g, 42, BASE - 34, 12, 34, 3, COLOR.inkSoft, 2.5);
+    leaves(g, 48, BASE - 58, 28, TABLE.matgo);
+    for (const [x, y] of [[34, BASE - 64], [58, BASE - 70], [46, BASE - 48], [64, BASE - 52], [30, BASE - 46]]) dot(g, x, y, 5, COLOR.accent, 2);
+    // 곶감 줄
+    seg(g, 14, BASE - 40, 30, BASE - 40, 2);
+    for (const y of [BASE - 34, BASE - 26, BASE - 18]) dot(g, 20, y, 4, COLOR.primaryDeep, 1.5);
+  },
+  hut(g) {
+    for (const x of [16, 78]) box(g, x - 4, BASE - 44, 8, 44, 2, COLOR.inkSoft, 2.5);
+    box(g, 8, BASE - 48, 80, 10, 3, COLOR.emptyLine);
+    seg(g, 30, BASE, 40, BASE - 38, 3);
+    seg(g, 38, BASE, 48, BASE - 38, 3);
+    for (const y of [BASE - 10, BASE - 22]) seg(g, 32, y, 44, y, 2);
+    poly(g, [4, BASE - 66, 48, BASE - 96, 92, BASE - 66, 84, BASE - 58, 12, BASE - 58], COLOR.primary);
+    g.lineStyle(2, COLOR.primaryDeep, 1).lineBetween(26, BASE - 64, 48, BASE - 88).lineBetween(70, BASE - 64, 48, BASE - 88);
+    dot(g, 66, BASE - 54, 7, TABLE.matgo, 2);
+  },
+  straw(g) {
+    poly(g, [30, BASE, 36, BASE - 44, 60, BASE - 44, 66, BASE], COLOR.primary);
+    box(g, 30, BASE - 26, 36, 6, 2, COLOR.inkSoft, 2);
+    g.lineStyle(2, COLOR.primaryDeep, 1).lineBetween(42, BASE - 4, 44, BASE - 40).lineBetween(54, BASE - 4, 52, BASE - 40);
+  },
+  jangdok(g) {
+    g.fillStyle(COLOR.inkSoft, 1).fillEllipse(48, BASE - 22, 44, 40);
+    g.lineStyle(LINE, COLOR.outline, 1).strokeEllipse(48, BASE - 22, 44, 40);
+    box(g, 34, BASE - 46, 28, 8, 4, COLOR.emptyLine, 2.5);
+    g.lineStyle(2, COLOR.lineSoft, 1).lineBetween(36, BASE - 30, 42, BASE - 34);
+  },
+  firewood(g) {
+    for (const [x, y] of [[30, BASE - 10], [50, BASE - 10], [70, BASE - 10], [40, BASE - 26], [60, BASE - 26], [50, BASE - 42]]) {
+      dot(g, x, y, 9, COLOR.inkSoft, 2.5);
+      dot(g, x, y, 4, COLOR.panel, 1.5);
+    }
+  },
+  laundry(g) {
+    for (const x of [14, 82]) seg(g, x, BASE, x, BASE - 66, 4);
+    g.lineStyle(2, COLOR.outline, 1).lineBetween(14, BASE - 60, 82, BASE - 60);
+    box(g, 22, BASE - 60, 18, 24, 3, COLOR.white, 2);
+    box(g, 44, BASE - 60, 16, 30, 3, COLOR.teamA, 2);
+    box(g, 64, BASE - 60, 12, 20, 3, COLOR.pink, 2);
+  },
+  coop(g) {
+    box(g, 16, BASE - 46, 64, 46, 5, COLOR.emptyLine);
+    poly(g, [10, BASE - 44, 48, BASE - 70, 86, BASE - 44], COLOR.cardRed);
+    g.lineStyle(1.5, COLOR.inkSoft, 1);
+    for (let x = 24; x < 80; x += 8) g.lineBetween(x, BASE - 40, x, BASE - 4);
+    dot(g, 48, BASE - 18, 8, COLOR.white, 2);
+    poly(g, [44, BASE - 30, 48, BASE - 34, 52, BASE - 30], COLOR.cardRed, 1.5);
+  },
+  fruitbasket(g) {
+    for (const [x, y, c] of [[36, BASE - 30, COLOR.cardRed], [50, BASE - 34, COLOR.pink], [62, BASE - 28, COLOR.primary], [44, BASE - 24, COLOR.accent]] as const) dot(g, x, y, 8, c, 2);
+    poly(g, [22, BASE - 24, 74, BASE - 24, 66, BASE, 30, BASE], COLOR.primaryDeep);
+    g.lineStyle(1.5, COLOR.inkSoft, 1).lineBetween(28, BASE - 14, 68, BASE - 14);
+  },
+  tangerine(g) {
+    for (const [x, y] of [[34, BASE - 36], [48, BASE - 40], [62, BASE - 36], [41, BASE - 32], [55, BASE - 32]]) dot(g, x, y, 8, COLOR.accent, 2);
+    dot(g, 48, BASE - 47, 3, COLOR.win, 1);
+    box(g, 20, BASE - 30, 56, 30, 4, COLOR.emptyLine);
+    box(g, 32, BASE - 22, 32, 12, 3, COLOR.white, 2);
+    dot(g, 48, BASE - 16, 3, COLOR.accent, 0);
+  },
   road(g) {
     box(g, 3, RISE + 3, CELL - 6, CELL - 6, 12, COLOR.lineSoft, 0);
     for (const [x, y, r] of [[22, 22, 9], [58, 18, 7], [78, 44, 8], [36, 52, 10], [66, 72, 9], [20, 76, 7]]) dot(g, x, RISE + y, r, COLOR.emptyLine, 0);
@@ -471,6 +602,7 @@ function statue(g: G, fill: number) {
 const MAIN: Partial<Record<BuildingType, (g: G, look: number) => void>> = {
   hall: drawHall, paddy: drawPaddy, house: drawHouse, lumber: drawLumber, storage: drawStorage, market: drawMarket, quarry: drawQuarry, mill: drawMill, jar: drawJar,
   pavilion: drawPavilion, feast: drawFeast, jisin: drawJisin, shrine: drawShrine,
+  orchard: drawOrchard, melon: (g, look) => drawMelon(g, look, false),
 };
 
 /** 짓는 중인 터: 다진 흙바닥 + 말뚝과 줄 + 쌓아 둔 널빤지와 삽 */
@@ -512,6 +644,12 @@ function drawRes(g: G, res: string, cx: number, cy: number) {
   } else if (res === 'cake') {
     box(g, cx - 14, cy - 10, 28, 20, 9, COLOR.white, 2.5);
     dot(g, cx, cy, 4.5, COLOR.pink, 1.5);
+  } else if (res === 'fruit') {
+    // 과일: 복숭아 하나와 잎
+    dot(g, cx, cy + 2, 13, COLOR.pink, 2.5);
+    g.lineStyle(2, COLOR.cardRed, 1).lineBetween(cx, cy - 8, cx + 2, cy + 8);
+    g.fillStyle(COLOR.win, 1).fillEllipse(cx + 8, cy - 12, 12, 7);
+    g.lineStyle(2, COLOR.outline, 1).strokeEllipse(cx + 8, cy - 12, 12, 7);
   } else {
     // 특산품: 작은 항아리
     box(g, cx - 11, cy - 9, 22, 22, 9, COLOR.inkSoft, 2.5);
@@ -529,7 +667,7 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 }
 
 export const BUBBLE = 64;
-export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'special'] as const;
+export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'fruit', 'special'] as const;
 
 /**
  * 세로 돌담 (한 칸의 왼쪽 · 오른쪽 끝): 땅 둘레 양옆 돌담처럼 돌무더기 w-post 를 위에서 아래로 겹쳐 쌓는다 (아래 것이 위 것을 덮는다).
@@ -571,6 +709,7 @@ export function makeTextures(scene: Phaser.Scene, files: Set<string> = new Set()
     const sz = texSize(d.w, d.h);
     const main = MAIN[d.id];
     if (main) for (const look of [1, 2, 3]) make(scene, texKey(d.id, look), sz.w, sz.h, (g) => main(g, look));
+    if (d.id === 'melon') for (const look of [1, 2, 3]) make(scene, ripeKey(d.id, look), sz.w, sz.h, (g) => drawMelon(g, look, true));
     else if (isGift(d.id)) {
       const i = gifts++;
       make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => drawGift(g, i));

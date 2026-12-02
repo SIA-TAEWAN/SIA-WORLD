@@ -102,7 +102,8 @@ export interface VillageApi {
   upgrade(id: string): Promise<VillageState>;
   claimGoal(): Promise<VillageState>;
   /** 가공 시작 (방앗간 · 장독대): n개 */
-  craft(id: string, n: number): Promise<VillageState>;
+  /** recipe: 레시피가 여럿인 건물(장독대)에서 고른 것 (없으면 건물에 저장된 것) */
+  craft(id: string, n: number, recipe?: string): Promise<VillageState>;
   /** 장터에서 팔기 → 받은 엽전 */
   sell(res: string, n: number): Promise<{ state: VillageState; sold: number }>;
   /** 보관함에 넣기 · 보관함에서 꺼내 놓기 */
@@ -278,8 +279,8 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
     async claimGoal() {
       return run((s) => void claimGoal(s, now())).state;
     },
-    async craft(id, n) {
-      return run((s) => craft(s, id, n, now())).state;
+    async craft(id, n, recipe) {
+      return run((s) => craft(s, id, n, now(), recipe ?? null)).state;
     },
     async sell(res, n) {
       const r = run((s) => sell(s, res, n, now()));
@@ -500,7 +501,7 @@ export function createSupabaseApi(
     },
     upgrade: async (id) => cleanState(await act('upgrade', [id])),
     claimGoal: async () => cleanState(await act('claim_goal', [])),
-    craft: async (id, n) => cleanState(await act('craft', [id, n])),
+    craft: async (id, n, recipe) => cleanState(await act('craft', recipe ? [id, n, recipe] : [id, n])),
     async sell(res, n) {
       const d = await act('sell', [res, n]);
       return { state: cleanState(d), sold: Number(d.sold) || 0 };

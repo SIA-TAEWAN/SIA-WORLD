@@ -57,7 +57,8 @@ export const ACTIONS: Record<string, Action> = {
     claimGoal(st, t);
     return { claimed: st.profile.goal - 1 };
   },
-  craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t),
+  // 셋째 인자(159): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
+  craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t, sOrNull(a[2])),
   sell: (st, a, t) => ({ sold: sell(st, s(a[0]), n(a[1]), t) }),
   store: (st, a, t) => store(st, s(a[0]), t),
   place: (st, a, t) => place(st, s(a[0]), n(a[1]), n(a[2]), t),

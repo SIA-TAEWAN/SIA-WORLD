@@ -10,16 +10,18 @@
  * 규칙은 게임과 같은 함수(src/game/rules.ts)를 그대로 쓴다.
  * 주민 비교: PACE_CAT=1 이면 땅 3단계를 열 수 있는 마을 레벨(LAND_NEED[2])이 되는 순간 땅을 3단계로 넓히고 고양이를 산 것으로 한다 (시아코인은 따로 셈하지 않는다).
  *   PACE_CAT=land 는 땅만 넓힌다 (고양이가 없는 같은 조건).
+ *   PACE_LAND=1 이면 땅 넓히기 조건(LAND_NEED)이 되는 순간마다 땅을 넓힌다 (시아코인은 따로 셈하지 않는다 — 다른 게임에서 코인을 모으는 사람).
+ *     없으면 처음 땅 8×8 그대로라, 일반 건물은 PLAN8 의 개수까지만 짓는다 (땅이 모자라서).
  *   PACE_SKIP=ox 처럼 주면 그 주민은 이사 오되 힘을 내지 않는다 (그 주민이 얼마나 도움이 되는지 견주어 볼 때).
  */
 import { CAPPED, CONST, HALL_NEED, LAND_NEED, LEVEL_EXP, UPGRADE_EXP, MARKET_LIMIT } from '../src/data/balance';
-import { BUILDING, BUILDINGS, recipeOf, upgradable, type BuildingType } from '../src/data/buildings';
+import { BUILDING, BUILDINGS, isProp, recipesOf, upgradable, type BuildingType } from '../src/data/buildings';
 import { GOALS } from '../src/data/goals';
 import { CAT_LAND_STAGE, RESIDENT, isResidentId } from '../src/data/residents';
 import {
-  RuleError, assign, batchMax, build, buildCost, busyCount, canPay, claimGoal, countCap, countOf, craft, dailyClaim, goalStatus, harvest, hallLevel, market, maxCount, newVillage, placeError, requestDone, sell,
+  RuleError, assign, batchMax, build, busyCount, canHarvest, nextCost, upCost, canPay, claimGoal, countCap, countOf, craft, dailyClaim, goalStatus, harvest, hallLevel, market, maxCount, newVillage, placeError, requestDone, sell,
   sellCoins, sellLeft, standing, workplace,
-  settle, slots, storageCap, store, stored, upgrade, upgradeCost, type VillageState,
+  landRect, settle, slots, storageCap, store, upgrade, type VillageState,
 } from '../src/game/rules';
 
 // 수치를 바꿔 보는 실험용 (파일을 고치기 전에): PACE_EXP='40,70,…' 레벨 표 · PACE_DIV=20 수확 경험치 나누는 값 · PACE_UP='15,30,…' 업그레이드 경험치
@@ -28,7 +30,14 @@ if (process.env.PACE_UP) UPGRADE_EXP.splice(0, UPGRADE_EXP.length, ...process.en
 if (process.env.PACE_COIN) (CONST as { up_coin_pct: number }).up_coin_pct = Number(process.env.PACE_COIN);
 if (process.env.PACE_MKT) MARKET_LIMIT.splice(0, MARKET_LIMIT.length, ...process.env.PACE_MKT.split(',').map(Number));
 if (process.env.PACE_DIV) (CONST as { harvest_exp_div: number }).harvest_exp_div = Number(process.env.PACE_DIV);
+// PACE_GROW=150: 늘어난 만큼 비싸게의 % · PACE_FRUIT=80: 과수원 · 수박밭 생산량을 그 % 로
+if (process.env.PACE_GROW) (CONST as { grow_pct: number }).grow_pct = Number(process.env.PACE_GROW);
+if (process.env.PACE_FRUIT) for (const t of ['orchard', 'melon'] as const) BUILDING[t].rate = Math.floor((BUILDING[t].rate * Number(process.env.PACE_FRUIT)) / 100);
 const PACE_CAT = process.env.PACE_CAT === '1' || process.env.PACE_CAT === 'land';
+const PACE_LAND = process.env.PACE_LAND === '1';
+/** 8×8 땅에서 지을 일반 건물의 개수 (예전 최대 개수 — 건물 제한을 풀기 전과 같은 땅 쓰임. 과일 건물은 남는 칸에 조금) */
+const PLAN8: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 2, melon: 1 } as Partial<Record<string, number>>;
+const planOf = (type: BuildingType) => (PACE_LAND ? BUILDING[type].unlock.length : Math.min(BUILDING[type].unlock.length, PLAN8[type] ?? 99));
 // PACE_SKIP: 그 주민은 이사 오지만 힘을 내지 않는다 (일터를 이 흉내에서 짓지 않는 사당으로 바꾼다. 개의 15시간은 이사 오기만 해도 되므로 견줄 수 없다)
 for (const id of (process.env.PACE_SKIP ?? '').split(',')) if (isResidentId(id)) Object.assign(RESIDENT[id], { work: 'shrine' });
 const DAYS = Number(process.argv[2]) || 60;
@@ -68,8 +77,9 @@ const tryDo = (fn: () => void): boolean => {
 };
 /** 빈 칸 수 · 앞으로 지을 일반 건물에 남겨 둘 칸 수 (처음 땅 8×8 기준) */
 const cellsOf = (kind?: string) => s.buildings.filter((b) => b.state !== 'stored' && (!kind || BUILDING[b.type].kind === kind)).reduce((n, b) => n + BUILDING[b.type].w * BUILDING[b.type].h, 0);
-const freeCells = () => 64 - cellsOf();
-const MAIN_CELLS = BUILDINGS.filter((d) => d.kind === 'main').reduce((n, d) => n + d.w * d.h * d.unlock.length, 0);
+const landCells = () => landRect(s.profile.landStage).size ** 2;
+const freeCells = () => landCells() - cellsOf();
+const MAIN_CELLS = BUILDINGS.filter((d) => d.kind === 'main').reduce((n, d) => n + d.w * d.h * planOf(d.id), 0);
 const reserve = () => MAIN_CELLS - cellsOf('main');
 const spot = (type: BuildingType) => {
   for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) if (!placeError(s, type, x, y)) return { x, y };
@@ -80,14 +90,14 @@ let now = 0;
 let catAt = -1;
 function tryBuild(type: BuildingType): boolean {
   const d = BUILDING[type];
-  if (d.sia > 0 || countOf(s, type) >= countCap(s, type) || !canPay(s.profile, buildCost(type)) || (d.buildSec > 0 && busyCount(s) >= slots(s))) return false;
+  if (d.sia > 0 || countOf(s, type) >= countCap(s, type) || (d.kind === 'main' && countOf(s, type) >= planOf(type)) || !canPay(s.profile, nextCost(s, type)) || (d.buildSec > 0 && busyCount(s) >= slots(s))) return false;
   const at = spot(type);
   return !!at && coinOf('build', () => tryDo(() => void build(s, type, at.x, at.y, now, `b${++seq}`)));
 }
 function tryUpgrade(id: string): boolean {
   const b = s.buildings.find((v) => v.id === id)!;
   if (b.state !== 'done' || !upgradable(b.type) || b.level >= CONST.building_max_level || busyCount(s) >= slots(s)) return false;
-  if (!canPay(s.profile, upgradeCost(b.type, b.level))) return false;
+  if (!canPay(s.profile, upCost(s, b))) return false;
   return coinOf('upgrade', () => tryDo(() => upgrade(s, id, now)));
 }
 
@@ -99,6 +109,7 @@ function act(): boolean {
     s.catOwned = process.env.PACE_CAT !== 'land';
     catAt = now;
   }
+  while (PACE_LAND && s.profile.landStage < LAND_NEED.length && s.profile.level >= LAND_NEED[s.profile.landStage]) s.profile.landStage++;
   tally('build', () => settle(s, now));
   const g = goalStatus(s);
   if (g?.done) {
@@ -117,16 +128,16 @@ function act(): boolean {
       const placed = s.buildings.find((b) => BUILDING[b.type].kind === 'deco' && b.state === 'done');
       if (placed) tryDo(() => store(s, placed.id, now));
     }
-    for (const d of BUILDINGS) if (d.kind === 'deco' && d.coin > 0 && tryBuild(d.id)) return true;
+    for (const d of BUILDINGS) if (d.kind === 'deco' && d.coin > 0 && !isProp(d.id) && tryBuild(d.id)) return true;
   }
-  for (const type of ['paddy', 'lumber', 'quarry', 'storage', 'house', 'market', 'mill', 'jar'] as BuildingType[]) if (tryBuild(type)) return true;
+  for (const type of ['paddy', 'lumber', 'quarry', 'storage', 'house', 'market', 'mill', 'jar', 'orchard', 'melon'] as BuildingType[]) if (tryBuild(type)) return true;
   const hall = s.buildings.find((b) => b.type === 'hall')!;
   const hallOpen = hall.level < CONST.building_max_level && s.profile.level >= HALL_NEED[hall.level - 1];
   if (hallOpen && tryUpgrade(hall.id)) return true;
   // 마을 회관을 올릴 수 있는데 자원만 모자라면 다른 데 쓰지 않고 모은다
   if (hallOpen && hall.state === 'done') return false;
-  const price = (b: { type: BuildingType; level: number }) => {
-    const c = upgradeCost(b.type, b.level);
+  const price = (b: (typeof s.buildings)[number]) => {
+    const c = upCost(s, b);
     return c.rice + c.wood + c.stone;
   };
   const ups = s.buildings.filter((b) => b.type !== 'hall' && upgradable(b.type) && b.state === 'done' && b.level < hallLevel(s)).sort((a, b) => price(a) - price(b));
@@ -151,11 +162,11 @@ function chores() {
   }
   for (const t of s.daily.map((v) => ({ ...v }))) if (!t.claimed && t.progress >= t.n) coinOf('daily', () => tally('other', () => tryDo(() => dailyClaim(s, t.slot, now))));
   coinOf('daily', () => tally('other', () => tryDo(() => dailyClaim(s, 3, now))));
-  // 떡이 있으면 특산품, 쌀이 넉넉하면 떡
+  // 떡이 있으면 특산품 (장독대: 된장 · 과일청 가운데 더 많이 만들 수 있는 것), 쌀이 넉넉하면 떡
   for (const b of s.buildings.filter((v) => v.type === 'jar' && v.state === 'done')) {
-    const rc = recipeOf('jar')!;
-    const n = Math.min(batchMax(b.type, b.level), Math.floor(r.cake / rc.n1), Math.floor(r.rice / rc.n2));
-    if (n >= 1) tryDo(() => craft(s, b.id, n, now));
+    const can = recipesOf('jar').map((rc) => ({ id: rc.id, n: Math.min(batchMax(b.type, b.level, rc.id), Math.floor(r[rc.in1] / rc.n1), rc.in2 ? Math.floor(r[rc.in2] / rc.n2) : 99) }));
+    const best = can.sort((a, c) => c.n - a.n)[0];
+    if (best.n >= 1) tryDo(() => craft(s, b.id, best.n, now, best.id));
   }
   for (const b of s.buildings.filter((v) => v.type === 'mill' && v.state === 'done')) {
     const n = Math.min(batchMax(b.type, b.level), Math.floor((r.rice - cap * 0.4) / 3));
@@ -166,15 +177,15 @@ function chores() {
     for (const k of CAPPED) {
       if (r[k] < cap * 0.9) continue;
       let n = Math.floor(r[k] * 0.3);
-      while (n > 0 && sellCoins(s, k, n, now) > sellLeft(s, now)) n = Math.floor(n * 0.8);
+      while (n > 0 && sellCoins(s, k, n, now) > sellLeft(s, now, k)) n = Math.floor(n * 0.8);
       if (n > 0 && sellCoins(s, k, n, now) >= 1) coinOf('sell', () => tryDo(() => void sell(s, k, n, now)));
     }
     let n = r.special;
-    while (n > 0 && sellCoins(s, 'special', n, now) > sellLeft(s, now)) n--;
+    while (n > 0 && sellCoins(s, 'special', n, now) > sellLeft(s, now, 'special')) n--;
     if (n > 0) coinOf('sell', () => tryDo(() => void sell(s, 'special', n, now)));
   }
   // 엽전이 값의 두 배를 넘으면 장식물을 하나 놓는다 (비싼 것부터)
-  const decos = BUILDINGS.filter((d) => d.kind === 'deco' && d.coin > 0).sort((a, b) => b.coin - a.coin);
+  const decos = BUILDINGS.filter((d) => d.kind === 'deco' && d.coin > 0 && !isProp(d.id)).sort((a, b) => b.coin - a.coin);
   for (const d of decos) {
     if (r.coin < d.coin * 2 || countOf(s, d.id) >= maxCount(d.id, s.profile.level)) continue;
     // 자리가 없으면 놓여 있는 가장 싼 장식물을 보관함에 넣고 더 좋은 것을 놓는다
@@ -189,7 +200,7 @@ function chores() {
 
 function harvestAll() {
   tally('build', () => settle(s, now));
-  const ids = s.buildings.filter((b) => stored(s, b, now) >= 1).map((b) => b.id);
+  const ids = s.buildings.filter((b) => canHarvest(s, b, now)).map((b) => b.id);
   if (ids.length > 0) tally('harvest', () => harvest(s, ids, now));
 }
 
@@ -215,7 +226,7 @@ for (let day = 0; day < DAYS; day++) {
       .join(' / ');
     const decos = s.buildings.filter((b) => BUILDING[b.type].kind === 'deco').length;
     rows.push(
-      `${String(day + 1).padStart(3)}일째 끝  레벨 ${String(s.profile.level).padStart(2)}  누적 경험치 ${String(total()).padStart(6)}  주민 ${String(s.residents.length).padStart(2)}  (목표 ${String(s.profile.goal).padStart(3)}/${GOALS.length}, 쌀 ${r.rice} 나무 ${r.wood} 돌 ${r.stone} 떡 ${r.cake} 엽전 ${r.coin} / 창고 ${storageCap(s)}, 장식물 ${decos})  ${kinds}`,
+      `${String(day + 1).padStart(3)}일째 끝  레벨 ${String(s.profile.level).padStart(2)}  누적 경험치 ${String(total()).padStart(6)}  주민 ${String(s.residents.length).padStart(2)}  (목표 ${String(s.profile.goal).padStart(3)}/${GOALS.length}, 쌀 ${r.rice} 나무 ${r.wood} 돌 ${r.stone} 떡 ${r.cake} 과일 ${r.fruit} 엽전 ${r.coin} / 창고 ${storageCap(s)}, 장식물 ${decos})  ${kinds}`,
     );
   }
 }
@@ -234,7 +245,7 @@ const pct = (n: number) => `${Math.round((n / sum) * 100)}%`;
 console.log(`\n경험치 출처: 건설·업그레이드 ${pct(exp.build)} · 수확·가공 ${pct(exp.harvest)} · 마을 목표 ${pct(exp.goal)}${exp.other ? ` · 부탁·오늘의 할 일 ${pct(exp.other)}` : ''}  (합 ${sum})`);
 const cells = s.buildings.filter((b) => b.state !== 'stored').reduce((n, b) => n + BUILDING[b.type].w * BUILDING[b.type].h, 0);
 const decoStored = s.buildings.filter((b) => b.state === 'stored').length;
-console.log(`쓴 칸 ${cells}/64 (처음 땅 8×8): 일반 건물 ${cellsOf('main')}칸 (다 지으면 ${MAIN_CELLS}칸) · 장식물 ${cellsOf('deco')}칸 · 길 ${cellsOf('road')}칸 · 보관함 ${decoStored}개`);
+console.log(`쓴 칸 ${cells}/${landCells()} (땅 ${landRect(s.profile.landStage).size}×${landRect(s.profile.landStage).size}): 일반 건물 ${cellsOf('main')}칸 (다 지으면 ${MAIN_CELLS}칸) · 장식물 ${cellsOf('deco')}칸 · 길 ${cellsOf('road')}칸 · 보관함 ${decoStored}개`);
 const got = coins.goal + coins.request + coins.daily + coins.sell;
 console.log(`엽전 수지 (${DAYS}일): 번 것 ${got} = 목표 ${coins.goal} + 부탁 ${coins.request} + 오늘의 할 일 ${coins.daily} + 장터 ${coins.sell}  ·  쓴 것 ${-(coins.upgrade + coins.build)} = 업그레이드 ${-coins.upgrade} + 건설·장식물 ${-coins.build}  ·  남은 것 ${s.profile.resources.coin}`);
 if (PACE_CAT) console.log(`${s.catOwned ? '고양이' : '땅 3단계(고양이 없음)'}: ${catAt < 0 ? '못 함' : `${((catAt - 9 * HOUR) / (24 * HOUR)).toFixed(1)}일째부터`}`);

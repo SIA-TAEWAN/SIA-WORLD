@@ -2,8 +2,8 @@ import { RES_NAME } from '../data/balance';
 import { BUILDING } from '../data/buildings';
 import { josa } from '../data/goals';
 import { LAND_SIZES } from '../data/balance';
-import { AFF_BONUS, AFF_NEED, CAT_BONUS, CAT_PRICE, DRAGON_BONUS, RESIDENT, RESIDENTS, TASKS, affLevel, type ResidentDef, type ResidentId } from '../data/residents';
-import { catProgress, dailyBonus, nextResident, residentOf, standing, workplace, type Building, type DailyTask, type VillageState } from '../game/rules';
+import { AFF_BONUS, AFF_NEED, CAT_BONUS, CAT_PRICE, DRAGON_BONUS, FAV_PCT, FRUITS, RESIDENT, RESIDENTS, TASKS, affLevel, isFruitId, type ResidentDef, type ResidentId } from '../data/residents';
+import { catProgress, dailyBonus, isFavAsk, nextResident, residentOf, standing, workplace, type Building, type DailyTask, type VillageState } from '../game/rules';
 import { zodiacFace } from '../net/world';
 import { num } from './app';
 import { icon, menuIcon } from './icons';
@@ -93,6 +93,17 @@ const reward = (coin: number, exp: number, aff = 0) =>
   `<span class="costs"><span class="cost">${icon('coin')}${num(coin)}</span><span class="cost">${icon('exp')}${num(exp)}</span>${aff ? `<span class="cost aff">♥${aff}</span>` : ''}</span>`;
 
 /** [부탁]: 주민 부탁 셋 + 오늘의 할 일 셋 */
+/** 부탁 한마디: 과일 부탁은 과일 이름으로 (좋아하는 과일이면 그 주민의 말투 + 친밀도 표시), 그 밖에는 자원 이름 */
+function askSay(res: string, n: number, item: string, d: ResidentDef, fav: boolean): string {
+  const r = res as keyof typeof RES_NAME;
+  if (res === 'fruit' && isFruitId(item)) {
+    const name = FRUITS[item];
+    const say = fav ? d.fruitLine : `${name}${josa(name, '이', '가')} 먹고 싶어요`;
+    return `“${say}” ${icon(r)} 과일 ${num(n)}개${fav ? ` <small class="bonus">❤ 좋아하는 과일 · 친밀도 +${FAV_PCT}%</small>` : ''}`;
+  }
+  return `${icon(r)} ${RES_NAME[r]} ${num(n)}개만 구해 줘!`;
+}
+
 export function requestsPanel(s: VillageState): string {
   const p = s.profile;
   let asks: string;
@@ -107,7 +118,7 @@ export function requestsPanel(s: VillageState): string {
         const lack = !s.admin && have < q.n;
         const need = s.admin ? '<small class="soft">(관리자 무료)</small>' : `<small class="${lack ? 'lack' : 'soft'}">(${num(Math.min(have, q.n))}/${num(q.n)})</small>`;
         return `<div class="q-row">${face(d.id)}<div class="p-tx"><b>${d.nick}</b>
-            <span class="q-say">${icon(q.res)} ${RES_NAME[q.res]} ${num(q.n)}개만 구해 줘! ${need}</span>${reward(q.coin, q.exp, q.aff)}</div>
+            <span class="q-say">${askSay(q.res, q.n, q.item, d, isFavAsk(q))} ${need}</span>${reward(q.coin, q.exp, q.aff)}</div>
           <span class="q-btns"><button class="btn small primary" data-done="${q.slot}" ${lack ? 'disabled' : ''}>들어주기</button><button class="btn small" data-skip="${q.slot}">넘기기</button></span></div>`;
       })
       .join('');

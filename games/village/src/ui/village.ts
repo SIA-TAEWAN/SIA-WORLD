@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { CAPPED, CONST, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, type ResId } from '../data/balance';
-import { BUILDING, BUILDINGS, isReward, recipeOf, upgradable, type BuildingType } from '../data/buildings';
+import { BUILDING, BUILDINGS, ONLY_MONTH, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
 import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
-  batchMax, buildCost, buildSec, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
-  newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeCost, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type VillageState,
+  batchMax, buildSec, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
+  newVillage, nextResident, praiseLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
 import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
@@ -65,6 +65,8 @@ function reason(e: unknown, s: VillageState): string {
     'need login': '로그인이 필요해요',
     'not admin': '관리자만 할 수 있어요',
     'bad state': '전시 마을의 모양이 올바르지 않아요',
+    'out of season': '지금은 살 수 없는 때예요 (12월에만)',
+    'bad recipe': '이 건물에서 만들 수 없는 것이에요',
   };
   return map[e.message] ?? '지금은 할 수 없어요';
 }
@@ -550,7 +552,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   /** 그 건물에 쌓인 것을 지금 거두면 넘쳐서 버려지는 양 (창고 용량이 있는 자원만. harvest: 닭의 첫 수확 보너스까지) */
   function lossOf(b: Building, harvesting: boolean): { res: ResId; have: number; lost: number } | null {
-    const res = b.state === 'working' ? recipeOf(b.type)?.out : BUILDING[b.type].product;
+    const res = b.state === 'working' ? recipeAt(b)?.out : BUILDING[b.type].product;
     const now = api.now();
     let have = stored(state, b, now);
     if (!res || have <= 0) return null;
@@ -646,6 +648,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let askedAt = 0;
   /** 가공에 넣을 개수 (건물 판에서 고른 값) */
   let craftN = 1;
+  /** 고른 레시피 (레시피가 여럿인 건물. null 이면 건물에 저장된 것) */
+  let craftPick: string | null = null;
   const wrap = $('#sheetwrap');
   const sheetEl = $('#sheet');
   /** 건물 그림 (Phaser 가 그린 임시 그림을 그대로 쓴다) */
@@ -661,7 +665,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   }
 
   function openSheet(s: Sheet) {
-    if (s?.kind === 'building' && (sheet?.kind !== 'building' || sheet.id !== s.id)) craftN = 0;
+    if (s?.kind === 'building' && (sheet?.kind !== 'building' || sheet.id !== s.id)) {
+      craftN = 0;
+      craftPick = null;
+    }
     sheet = s;
     paintSheet();
   }
@@ -747,17 +754,22 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           // 고양이를 산 마을은 주민 집 한 채 더 (countCap)
           const max = countCap(state, d.id);
           const next = nextUnlock(state, d.id);
-          const more = canHaveMore(state, d.id);
+          // 기간 한정(귤 상자 = 12월): 그 달이 아니면 살 수 없다 (서버 날짜. 관리자는 언제나)
+          const season = state.admin || inSeason(d.id, api.now());
+          const more = canHaveMore(state, d.id) && season;
           let side: string;
-          if (more) side = `<button class="btn small primary" data-build="${d.id}">${d.kind === 'deco' || d.kind === 'road' ? '놓기' : '짓기'}</button>`;
+          if (!season) side = `<span class="lock">🍊 ${ONLY_MONTH[d.id]}월에만</span>`;
+          else if (more) side = `<button class="btn small primary" data-build="${d.id}">${d.kind === 'deco' || d.kind === 'road' ? '놓기' : '짓기'}</button>`;
           else if (next !== null && next > p.level) side = `<span class="lock">🔒 마을 레벨 ${next}</span>`;
           else side = '<span class="lock">모두 가졌어요</span>';
           const total = d.cap > 0 ? d.cap : Math.max(max, have);
+          // 소품은 개수 제한이 없다 (땅이 허락하는 만큼)
+          const count = state.admin || isProp(d.id) ? `${have}개` : `${have}/${total}`;
           // 관리자: 개수 제한 · 값이 없다
-          const costs = state.admin ? '<span class="cost pts">관리자 무료</span>' : `${siaHtml(d.sia, state.sia)}${costHtml(buildCost(d.id), p.resources)}`;
+          const costs = state.admin ? '<span class="cost pts">관리자 무료</span>' : `${siaHtml(d.sia, state.sia)}${costHtml(nextCost(state, d.id), p.resources)}`;
           return `<div class="b-row ${more ? '' : 'off'}">
             ${art(d.id, 1)}
-            <div class="b-tx"><b>${d.name} <small>${state.admin ? `${have}개` : `${have}/${total}`}</small></b><span class="soft">${d.desc}</span>
+            <div class="b-tx"><b>${d.name} <small>${count}</small></b><span class="soft">${d.desc}</span>
               <span class="costs">${costs}${d.buildSec ? `<span class="cost">${icon('time')}${duration(buildSec(state, d.id))}</span>` : ''}${d.points ? `<span class="cost pts">번영도 +${d.points}</span>` : ''}</span></div>
             ${side}
           </div>`;
@@ -816,6 +828,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       .map((v) => {
         const pct = pricePct(day, v.idx);
         const have = p.resources[v.res];
+        // 과일은 따로 센 과일·물고기 한도
+        const left = state.admin ? Infinity : sellLeft(state, now, v.res);
         // 한도 안에서 팔 수 있는 가장 많은 개수
         let all = state.admin ? Math.min(have, 1000000) : have;
         while (all > 0 && sellCoins(state, v.res, all, now) > left) all = Math.floor(all * 0.9);
@@ -830,25 +844,35 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       })
       .join('');
     const pig = residentPct(state, 'pig');
-    const limit = state.admin ? '관리자 무료 · 하루 한도 없음 · 판 자원은 줄지 않아요' : `오늘 더 벌 수 있는 엽전 <b>${num(left)}</b> / ${num(marketLimit(state))}`;
+    const limit = state.admin
+      ? '관리자 무료 · 하루 한도 없음 · 판 자원은 줄지 않아요'
+      : `오늘 더 벌 수 있는 엽전 <b>${num(left)}</b> / ${num(marketLimit(state))} · 과일 따로 <b>${num(sellLeft(state, now, 'fruit'))}</b> / ${num(limitOf(state, 'fruit'))}`;
     return `<p>${limit} <small class="soft">(시세는 날마다 바뀌어요)</small>${pig ? ` <small class="bonus">${RESIDENT.pig.nick} 값 +${pig}%</small>` : ''}</p><div class="m-list">${rows}</div>`;
   }
 
-  /** 방앗간 · 장독대: 재료를 넣고 만들기 */
+  /**
+   * 방앗간 · 장독대: 재료를 넣고 만들기. 레시피가 여럿인 건물(장독대: 된장 · 과일청)은 고르는 단추가 있고,
+   * 고른 레시피(craftPick, 판을 열 때 건물에 저장된 것)로 만든다 — 서버가 건물에 저장해 다음에도 그대로다
+   */
   function craftBox(b: Building): string {
-    const r = recipeOf(b.type)!;
     const p = state.profile;
-    const unit = unitSec(state, b);
-    const recipe = `<p>${icon(r.in1)}${r.n1}${r.in2 ? ` + ${icon(r.in2)}${r.n2}` : ''} → ${icon(r.out)}1 <small class="soft">(하나에 ${duration(unit)})</small></p>`;
+    const all = recipesOf(b.type);
+    // 만드는 중이면 그 레시피, 아니면 고른 것
+    const r = b.state === 'working' ? recipeAt(b)! : recipeOf(b.type, craftPick ?? b.recipe)!;
+    const unit = unitSec(state, b, r.id);
+    const pick = all.length > 1 && b.state === 'done'
+      ? `<div class="seg wide">${all.map((v) => `<button data-recipe="${v.id}" class="${v.id === r.id ? 'sel' : ''}">${v.name}</button>`).join('')}</div>`
+      : '';
+    const recipe = `${pick}<p>${all.length > 1 ? `<b>${r.name}</b> ` : ''}${icon(r.in1)}${r.n1}${r.in2 ? ` + ${icon(r.in2)}${r.n2}` : ''} → ${icon(r.out)}1 <small class="soft">(하나에 ${duration(unit)})</small></p>`;
     if (b.state === 'working') return `${recipe}<p class="live"><span data-live="job"></span></p>`;
     if (b.state !== 'done') return recipe;
     // 관리자는 재료를 내지 않는다 (063)
     const afford = state.admin ? Infinity : Math.min(Math.floor(p.resources[r.in1] / r.n1), r.in2 ? Math.floor(p.resources[r.in2] / r.n2) : Infinity);
-    const max = Math.min(batchMax(b.type, b.level), afford);
+    const max = Math.min(batchMax(b.type, b.level, r.id), afford);
     if (craftN < 1 || craftN > max) craftN = Math.max(1, max);
-    return `${recipe}<div class="up-box"><div class="up-tx"><b>${RES_NAME[r.out]} 만들기${state.admin ? ' <small class="soft">관리자 무료</small>' : ''}</b>
+    return `${recipe}<div class="up-box"><div class="up-tx"><b>${all.length > 1 ? r.name : RES_NAME[r.out]} 만들기${state.admin ? ' <small class="soft">관리자 무료</small>' : ''}</b>
         <span class="stepper"><button class="btn small" data-step="-1" ${craftN <= 1 ? 'disabled' : ''}>−</button><b>${craftN}개</b><button class="btn small" data-step="1" ${craftN >= max ? 'disabled' : ''}>+</button><button class="btn small" data-step="max" ${craftN >= max ? 'disabled' : ''}>최대</button></span>
-        <span class="soft">${max < 1 ? '재료가 모자라요' : `한 번에 ${batchMax(b.type, b.level)}개까지 · ${duration(unit * craftN)}`}</span></div>
+        <span class="soft">${max < 1 ? '재료가 모자라요' : `한 번에 ${batchMax(b.type, b.level, r.id)}개까지 · ${duration(unit * craftN)}`}</span></div>
       <button class="btn primary" data-craft="${b.id}" ${max < 1 ? 'disabled' : ''}>만들기</button></div>`;
   }
 
@@ -867,6 +891,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         .join(' · ');
       lines.push(`<p>${icon(d.product)} 한 시간에 <b>${num(effRate(state, b))}</b>개${bonus ? ` <small class="bonus">${bonus}</small>` : ''} · 최대 ${capSec(state) / 3600}시간 분량까지 쌓여요</p>`);
       if (b.state === 'done') lines.push(`<p class="live">지금 쌓인 양 <b data-live="stored"></b></p>`);
+      // 수박밭: 거둔 뒤 익는 시간
+      if (ripenSec(b.type) > 0) lines.push(`<p class="live">🍉 거둔 뒤 ${ripenSec(b.type) / 3600}시간이 지나 익어야 거둘 수 있어요${b.state === 'done' ? ' · <b data-live="ripe"></b>' : ''}</p>`);
     }
     if (b.type === 'pavilion') lines.push(`<p>둘레 ${pavilionRange(state)}칸 안의 생산 건물이 <b>${CONST.pavilion_pct + CONST.pavilion_pct_per * (b.level - 1)}%</b> 더 만들어요${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p>`);
     if (b.type === 'feast') lines.push(feastBox(b));
@@ -891,7 +917,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       if (b.level >= CONST.building_max_level) up = '<p class="up-note">최고 레벨이에요</p>';
       else {
         // 관리자는 레벨 조건 · 건설 슬롯 · 값이 없다
-        const c = payOf(state, upgradeCost(b.type, b.level));
+        const c = payOf(state, upCost(state, b));
         const gate = upgradeGate(state, b);
         let block = '';
         if (gate === 'village level') block = `마을 레벨 ${HALL_NEED[b.level - 1]}이 되면 올릴 수 있어요`;
@@ -905,7 +931,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
             : b.type === 'market'
               ? ` · 하루 ${num(MARKET_LIMIT[b.level])}닢까지`
               : recipeOf(b.type)
-                ? ` · 한 번에 ${batchMax(b.type, b.level + 1)}개, 더 빨리`
+                ? ` · 한 번에 ${batchMax(b.type, b.level + 1, b.recipe)}개, 더 빨리`
                 : '';
         up = `<div class="up-box"><div class="up-tx"><b>레벨 ${b.level + 1}로 올리기</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : costHtml(c, p.resources)}<span class="cost">${icon('time')}${duration(upgradeSec(state, b.type, b.level))}</span></span>
           <span class="soft">${block || `레벨 ${b.level + 1}${gain}`}</span></div>
@@ -952,13 +978,16 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       const max = normalMax(state, b);
       st.textContent = `${num(n)} / ${num(n > max ? storedMax(state, b) : max)}${isFull(state, b, now) ? ' · 가득' : ''}`;
     }
+    const rp = sheetEl.querySelector('[data-live="ripe"]');
+    if (rp) rp.textContent = isRipe(b, now) ? '다 익었어요!' : `${duration((ripeAt(b) - now) / 1000)} 뒤에 익어요`;
     const fe = sheetEl.querySelector('[data-live="feast"]');
     if (fe) fe.textContent = state.profile.feastUntil > now ? `${duration((state.profile.feastUntil - now) / 1000)} 남았어요` : '잔치가 끝났어요';
     const left = sheetEl.querySelector('[data-live="left"]');
     if (left && b.finishAt !== null) left.textContent = `${b.state === 'building' ? '짓는 중' : `레벨 ${b.level + 1}로 올리는 중`} · ${b.finishAt > now ? `${duration((b.finishAt - now) / 1000)} 남음` : '곧 끝나요'}`;
     const job = sheetEl.querySelector('[data-live="job"]');
     if (job && b.finishAt !== null) {
-      const out = RES_NAME[recipeOf(b.type)!.out];
+      const rc = recipeAt(b)!;
+      const out = recipesOf(b.type).length > 1 ? rc.name : RES_NAME[rc.out];
       job.textContent = b.finishAt > now ? `${out} ${b.jobN}개 만드는 중 · ${duration((b.finishAt - now) / 1000)} 남음` : `${out} ${b.jobN}개가 다 됐어요! 건물 위의 방울을 눌러 거두세요`;
     }
   }
@@ -1010,6 +1039,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         toast('보관함에 넣었어요 ([짓기] → 보관함에서 다시 놓을 수 있어요)', 2600);
         apply(s);
       }));
+    } else if (d.recipe) {
+      sfx('click');
+      craftPick = d.recipe;
+      craftN = 0;
+      paintSheet();
     } else if (d.step) {
       sfx('click');
       craftN = d.step === 'max' ? 9999 : craftN + Number(d.step);
@@ -1017,7 +1051,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     } else if (d.craft) {
       const id = d.craft;
       const n = craftN;
-      sheetAct(bt, () => api.craft(id, n), (s) => {
+      const rc = state.buildings.find((v) => v.id === id);
+      const pick = rc && recipesOf(rc.type).length > 1 ? recipeOf(rc.type, craftPick ?? rc.recipe)!.id : undefined;
+      sheetAct(bt, () => api.craft(id, n, pick), (s) => {
         sfx('villBuild');
         apply(s);
       });
@@ -1160,7 +1196,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         stopPlacing();
         apply(s);
         // 길은 이어서 놓는다 (더 놓을 수 있고 값이 있으면)
-        if (!movingId && BUILDING[type].kind === 'road' && canHaveMore(s, type) && canPay(s.profile, payOf(s, buildCost(type)))) startPlacing(type, null);
+        if (!movingId && BUILDING[type].kind === 'road' && canHaveMore(s, type) && canPay(s.profile, payOf(s, nextCost(s, type)))) startPlacing(type, null);
       },
     ).finally(() => (ok.disabled = false));
   });

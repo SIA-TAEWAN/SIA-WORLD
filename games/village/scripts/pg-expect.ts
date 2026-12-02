@@ -12,7 +12,7 @@
  * 칭찬(a → b)은 규칙 동작 praise 다. 사용자 id 는 ME · B (확인 쪽이 실제 id 로 바꾼다)
  */
 import { RES_IDS, kstDay, type Resources } from '../src/data/balance';
-import { BUILDING, BUILDING_IDS, recipeOf, type BuildingType } from '../src/data/buildings';
+import { BUILDING, BUILDING_IDS, recipeOf, recipesOf, type BuildingType } from '../src/data/buildings';
 import { noStats, type GameStats } from '../src/data/monuments';
 import { CAT_LAND_STAGE, CAT_PRICE, RESIDENT } from '../src/data/residents';
 import { makeShowcase } from '../src/data/showcase';
@@ -135,7 +135,9 @@ function randomAction(who: Who) {
   } else if (k < 55) {
     const cr = bs.filter((b) => recipeOf(b.type));
     const b = cr.length ? pick(cr) : null;
-    act(who, 'craft', [b ? b.id : anyId(), b ? 1 + rnd(batchMax(b.type, b.level) + 1) : 1 + rnd(5)]);
+    // 159: 레시피가 여럿인 건물(장독대)은 레시피도 (가끔 틀린 것 · 다른 건물의 것)
+    const rc = b && recipesOf(b.type).length > 1 && rnd(3) > 0 ? [rnd(6) === 0 ? pick(['cake', 'nope']) : pick(recipesOf(b.type)).id] : [];
+    act(who, 'craft', [b ? b.id : anyId(), b ? 1 + rnd(batchMax(b.type, b.level) + 1) : 1 + rnd(5), ...rc]);
   } else if (k < 60) act(who, 'sell', [pick([...RES_IDS, 'gold']), 1 + rnd(rnd(3) === 0 ? 3000 : 200)]);
   else if (k < 66) {
     const r = s.residents.length ? pick(s.residents) : null;
@@ -183,12 +185,14 @@ act('a', 'build', ['paddy', 6, 6]);
 act('a', 'build', ['paddy', 6, 6]); // occupied
 act('a', 'build', ['house', 7, 6]);
 act('a', 'admin_set_state', [makeShowcase(t)]); // not admin
-setres('a', { rice: 1500, wood: 1500, stone: 400, cake: 150, coin: 2000 });
+setres('a', { rice: 1500, wood: 1500, stone: 400, cake: 150, fruit: 300, coin: 2000 });
 setsia('a', 400);
+// 159: 귤 상자는 12월에만 (t 는 12월 1일에서 시작)
+act('a', 'build', ['tangerine', 2, 2]);
 for (let i = 0; i < 520; i++) {
   const g = rnd(100);
   t += g < 45 ? 1000 + rnd(120_000) : g < 80 ? rnd(2 * H) : g < 96 ? rnd(14 * H) : 20 * H + rnd(30 * H);
-  if (i % 70 === 35) setres('a', rnd(2) ? { rice: 1800, wood: 1800, stone: 600, cake: 200, coin: 3000 } : { rice: 40, wood: 60, stone: 5, cake: 0 });
+  if (i % 70 === 35) setres('a', rnd(2) ? { rice: 1800, wood: 1800, stone: 600, cake: 200, fruit: 400, coin: 3000 } : { rice: 40, wood: 60, stone: 5, cake: 0, fruit: 10 });
   if (i === 90) setlevel('a', 8);
   if (i === 180) setlevel('a', 14);
   if (i === 280) setlevel('a', 20);
@@ -224,6 +228,13 @@ for (let i = 0; i < 520; i++) {
   }
   randomAction('a');
 }
+// 159: 12월이 아니면 귤 상자는 'out of season' · 과일 팔기 (과일·물고기 한도는 따로)
+t = Math.max(t, Date.UTC(2027, 0, 5, 3)) + 1000;
+setres('a', { rice: 900, wood: 900, stone: 300, fruit: 3000, coin: 3000 });
+act('a', 'build', ['tangerine', 3, 3]);
+act('a', 'sell', ['fruit', 2000]);
+act('a', 'sell', ['fruit', 100]);
+act('a', 'sell', ['rice', 300]);
 // 칭찬: 같은 날 같은 마을 두 번 · 내 마을 · 모양이 틀린 id · 없는 마을 (SQL 만 아는 거절)
 t += 1000;
 act('a', 'praise', [B]);

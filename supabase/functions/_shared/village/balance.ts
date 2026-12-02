@@ -13,15 +13,20 @@ export const GRID_MAX = 20;
 /** 확장 단계별 한 변의 칸 수 (0단계 = 처음) */
 export const LAND_SIZES = [8, 10, 12, 14, 16, 18, 20];
 
-export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'coin', 'special'] as const;
+export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'fruit', 'coin', 'special'] as const;
 export type ResId = (typeof RES_IDS)[number];
 export type Resources = Record<ResId, number>;
 /** 창고 용량 제한을 받는 자원 (엽전 · 특산품은 제한 없음) */
-export const CAPPED: readonly ResId[] = ['rice', 'wood', 'stone', 'cake'];
-export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', coin: '엽전', special: '특산품' };
+export const CAPPED: readonly ResId[] = ['rice', 'wood', 'stone', 'cake', 'fruit'];
+export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', fruit: '과일', coin: '엽전', special: '특산품' };
+/**
+ * 장터에서 하루 한도와 따로 '과일·물고기 한도'(그날 장터 한도의 side_market_pct %)를 쓰는 자원 (PRD-fruit-seori 4장 3번).
+ * 물고기(5장)가 생기면 여기에 더한다 — 한도 하나를 같이 쓴다 (Profile.marketSideSold)
+ */
+export const SIDE_MARKET: readonly ResId[] = ['fruit'];
 
 /** 새 마을이 가지고 시작하는 자원 */
-export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, coin: 0, special: 0 };
+export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, fruit: 0, coin: 0, special: 0 };
 /** 새 마을의 마을 회관 자리 (땅 한가운데 2×2) */
 export const HALL_AT = { x: 9, y: 9 };
 
@@ -37,8 +42,8 @@ export const CONST = {
   base_slots: 2,
   /** 마을 회관이 이 레벨이 되면 동시에 3개 */
   slots3_hall: 5,
-  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림) */
-  harvest_exp_div: 20,
+  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림). 159 에서 20 → 23: 과일 · 엽전 조정으로 빨라진 만큼 (npm run pace, 레벨 30 ≈ 55일) */
+  harvest_exp_div: 23,
   /** 한 번에 수확을 요청할 수 있는 건물 수 */
   harvest_max: 64,
   /** 마을 회관의 업그레이드 시간·경험치 배수 */
@@ -48,7 +53,11 @@ export const CONST = {
   stone_from: 4,
   /** 건물 레벨이 이 값 이상이면 업그레이드에 엽전도 든다: (짓는 값의 쌀 + 나무) x cost_mul x up_coin_pct / 1000 */
   coin_from: 4,
-  up_coin_pct: 45,
+  up_coin_pct: 35,
+  /** 생산 건물을 예전 최대 개수(buildings.ts 의 FREE_N)보다 더 지으면, 넘는 것부터 짓는 값이 앞 것의 grow_pct % 씩 (업그레이드 값도 같이) */
+  grow_pct: 130,
+  /** 과일·물고기 한도 = 그날 장터 한도(말 보너스 포함)의 이 % (SIDE_MARKET) */
+  side_market_pct: 50,
   /** 장터 시세: 기준 값의 price_min_pct % 부터 price_span 가지 (80 ~ 130 %) */
   price_min_pct: 80,
   price_span: 51,
@@ -108,7 +117,7 @@ export const HALL_NEED = [2, 4, 6, 9, 12, 15, 19, 23, 27];
 export const lookOf = (level: number): 1 | 2 | 3 => (level >= 8 ? 3 : level >= 4 ? 2 : 1);
 
 /** 장터의 하루 판매 한도 (엽전, 장터 레벨 1 … 10) */
-export const MARKET_LIMIT = [300, 450, 650, 900, 1200, 1600, 2000, 2300, 2600, 2900];
+export const MARKET_LIMIT = [500, 750, 1000, 1200, 1400, 1700, 2000, 2300, 2600, 2900];
 
 /** 장터에서 파는 자원: 100개의 기준 값(엽전)과 시세를 가르는 번호 */
 export const PRICES: { res: ResId; base: number; idx: number }[] = [
@@ -117,10 +126,13 @@ export const PRICES: { res: ResId; base: number; idx: number }[] = [
   { res: 'stone', base: 90, idx: 3 },
   { res: 'cake', base: 300, idx: 4 },
   { res: 'special', base: 4000, idx: 5 },
+  { res: 'fruit', base: 120, idx: 6 },
 ];
 
 /** 서버 날짜: 한국 시간 2026-01-01 부터 센 날 수 (하루 한 번 바뀌는 것들의 기준) */
 export const kstDay = (ms: number) => Math.floor((ms + 9 * 3600_000) / 86400_000) - 20454;
+/** 서버 날짜의 달 (한국 시간, 1 … 12). 기간 한정 장식물(귤 상자 = 12월, shared/season.js 의 isXmas 와 같은 기간)을 가른다 */
+export const kstMonth = (ms: number) => new Date(ms + 9 * 3600_000).getUTCMonth() + 1;
 /** 그날의 시세 (%) */
 export const pricePct = (day: number, idx: number) => CONST.price_min_pct + ((((day * 7919 + idx * 104729 + 12345) % CONST.price_span) + CONST.price_span) % CONST.price_span);
 
