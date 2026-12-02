@@ -220,10 +220,18 @@ function drawLock(x, S, k, T) {
   x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(-w / 2 + 4, -w * 0.2 + 3, w - 8, 3);
   x.save(); x.translate(0, w * 0.15); x.scale(S / 50 * 0.42, S / 50 * 0.42); SPR.draw(x, k, T, null); x.restore();
 }
+const fogGrad = new WeakMap();   // 캔버스 → Map(칸 크기 → 그라디언트): 매 프레임 다시 만들지 않는다 (칸 가운데로 옮긴 뒤 그리므로 좌표가 같다)
 /** 어둠 안개: 정령 위에 덮인다 */
 function drawFog(x, S, T, r, c) {
-  const g = x.createRadialGradient(0, 0, S * 0.1, 0, 0, S * 0.62);
-  g.addColorStop(0, 'rgba(' + BLOCK.fog + ',0.62)'); g.addColorStop(1, 'rgba(' + BLOCK.fog + ',0.18)');
+  let m = fogGrad.get(x);
+  if (!m) { m = new Map(); fogGrad.set(x, m); }
+  let g = m.get(S);
+  if (!g) {
+    g = x.createRadialGradient(0, 0, S * 0.1, 0, 0, S * 0.62);
+    g.addColorStop(0, 'rgba(' + BLOCK.fog + ',0.62)'); g.addColorStop(1, 'rgba(' + BLOCK.fog + ',0.18)');
+    if (m.size > 8) m.clear();
+    m.set(S, g);
+  }
   rr(x, -S / 2 + 1, -S / 2 + 1, S - 2, S - 2, S * 0.2); x.fillStyle = g; x.fill();
   x.strokeStyle = 'rgba(225,205,255,0.55)'; x.lineWidth = Math.max(1.2, S * 0.03); x.lineCap = 'round';
   for (let i = 0; i < 2; i++) { const a = T * 1.2 + i * 3 + r + c * 0.7; x.beginPath(); x.arc(Math.cos(a) * S * 0.12, Math.sin(a) * S * 0.1, S * (0.2 + i * 0.1), a, a + 2.2); x.stroke(); }

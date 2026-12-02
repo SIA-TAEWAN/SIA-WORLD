@@ -52,6 +52,8 @@ function calibrate(id) {
     const fresh = seasonOf(id).n > 1;   // 시즌1 은 처음 기준(25%·65%)으로 만든 뒤 easystars 로 낮췄다
     const s2 = Math.round(q(scores, fresh ? P2 : 0.25) / 100) * 100, s3 = Math.round(q(scores, fresh ? P3 : 0.65) / 100) * 100;
     const { intro, ...rest } = L;
+    // 시한 정령 수가 이동 수 이상이면 터질 일이 없다 (141·156·171 이 그랬다): 이동 수보다 2 이상 작게
+    if (rest.bombTimer) rest.bombTimer = Math.min(rest.bombTimer, M + margin(L.chapter) - 2);
     return { ...rest, moves: M + margin(L.chapter), stars: [Math.max(s2, 100), Math.max(s3, s2 + (fresh ? 300 : 500))], intro: intro || undefined, botWin: Math.round(wr * 100) / 100 };
   }
 }

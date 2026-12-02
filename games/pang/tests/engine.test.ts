@@ -128,6 +128,9 @@ describe('스테이지 진행', () => {
 // ---------- 시즌2 장애물 ----------
 const S1_CH = /[12bBvV]/;
 describe('시즌2 (101~200판)', () => {
+  it('시한 정령 수는 이동 수보다 확실히 작다 (같거나 크면 터질 일이 없다)', () => {
+    for (const L of LEVELS as any[]) if (L.bombTimer) expect(L.bombTimer, `${L.id}판`).toBeLessThanOrEqual(L.moves - 2);
+  });
   it('시즌2 판에는 얼음·상자·덩굴이 없고, 새 장애물 목표만 (구멍은 쓴다)', () => {
     for (const L of LEVELS.slice(100) as any[]) {
       expect(L.map.join('')).not.toMatch(S1_CH);
