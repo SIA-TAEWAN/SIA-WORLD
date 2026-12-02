@@ -19,7 +19,7 @@ import { BUILDING, BUILDINGS, isProp, recipesOf, upgradable, type BuildingType }
 import { GOALS } from '../src/data/goals';
 import { CAT_LAND_STAGE, RESIDENT, isResidentId } from '../src/data/residents';
 import {
-  RuleError, assign, batchMax, build, busyCount, canHarvest, nextCost, upCost, canPay, claimGoal, countCap, countOf, craft, dailyClaim, goalStatus, harvest, hallLevel, market, maxCount, newVillage, placeError, requestDone, sell,
+  RuleError, assign, batchMax, build, busyCount, canHarvest, nextCost, upCost, canPay, claimGoal, countCap, countOf, craft, dailyClaim, fishCast, fishEnergy, fishReel, goalStatus, harvest, hallLevel, lakeCount, market, maxCount, newVillage, placeError, requestDone, requestSkip, sell,
   sellCoins, sellLeft, standing, workplace,
   landRect, settle, slots, storageCap, store, upgrade, type VillageState,
 } from '../src/game/rules';
@@ -128,7 +128,7 @@ function act(): boolean {
       const placed = s.buildings.find((b) => BUILDING[b.type].kind === 'deco' && b.state === 'done');
       if (placed) tryDo(() => store(s, placed.id, now));
     }
-    for (const d of BUILDINGS) if (d.kind === 'deco' && d.coin > 0 && !isProp(d.id) && tryBuild(d.id)) return true;
+    for (const d of BUILDINGS) if (d.kind === 'deco' && d.w === 1 && d.coin > 0 && !isProp(d.id) && tryBuild(d.id)) return true;
   }
   for (const type of ['paddy', 'lumber', 'quarry', 'storage', 'house', 'market', 'mill', 'jar', 'orchard', 'melon'] as BuildingType[]) if (tryBuild(type)) return true;
   const hall = s.buildings.find((b) => b.type === 'hall')!;
@@ -156,6 +156,18 @@ function chores() {
     const b = s.buildings.filter((x) => x.type === work && standing(x)).sort((a, c) => c.level - a.level)[0];
     if (b) tryDo(() => assign(s, v.id, b.id, now));
   }
+  // 호수 (160): 남는 칸이 넉넉하면 짓고, 들를 때마다 기력을 다 써서 낚는다 (열에 여덟은 성공). 호수가 없으면 물고기 부탁은 넘긴다
+  if (lakeCount(s) === 0 && freeCells() - reserve() >= 4 && r.coin >= BUILDING.lake.coin * 2) tally('build', () => tryBuild('lake'));
+  const lake = s.buildings.find((b) => b.type === 'lake' && standing(b));
+  if (lake) {
+    for (let e = fishEnergy(s, now).n; e > 0; e--) {
+      const dt = ++seq % 5 === 0 ? 100 : 2100;
+      if (!tryDo(() => void fishCast(s, lake.id, now, (seq * 37) % 100, 2000))) break;
+      // 오가는 시간 없이: 던진 시각을 지금 − dt 로 (기기 안의 테스트 모드와 같다)
+      s.profile.fishCast!.at = now - dt;
+      tryDo(() => void fishReel(s, dt, now, () => `b${++seq}`));
+    }
+  } else for (const q of s.requests) if (q.state === 'open' && q.res === 'fish') tryDo(() => requestSkip(s, q.slot, now));
   // 부탁: 가진 것으로 들어줄 수 있으면 들어준다. 오늘의 할 일: 받을 수 있는 보상을 받는다
   for (const q of s.requests.map((v) => ({ ...v }))) {
     if (q.state === 'open' && q.res && r[q.res] >= q.n) coinOf('request', () => tally('other', () => tryDo(() => void requestDone(s, q.slot, now, `g${++seq}`))));
@@ -185,7 +197,7 @@ function chores() {
     if (n > 0) coinOf('sell', () => tryDo(() => void sell(s, 'special', n, now)));
   }
   // 엽전이 값의 두 배를 넘으면 장식물을 하나 놓는다 (비싼 것부터)
-  const decos = BUILDINGS.filter((d) => d.kind === 'deco' && d.coin > 0 && !isProp(d.id)).sort((a, b) => b.coin - a.coin);
+  const decos = BUILDINGS.filter((d) => d.kind === 'deco' && d.w === 1 && d.coin > 0 && !isProp(d.id)).sort((a, b) => b.coin - a.coin);
   for (const d of decos) {
     if (r.coin < d.coin * 2 || countOf(s, d.id) >= maxCount(d.id, s.profile.level)) continue;
     // 자리가 없으면 놓여 있는 가장 싼 장식물을 보관함에 넣고 더 좋은 것을 놓는다

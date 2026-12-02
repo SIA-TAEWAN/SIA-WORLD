@@ -280,3 +280,26 @@ img.ico { width: 1em; height: 1em; border: 0; border-radius: 0; background: none
 .pr-row .btn.small { min-height: 38px; }
 .pr-row .p-tx b .tag { vertical-align: 1px; margin-left: 2px; }
 .pr-row .p-tx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 낚시 (160): 호수 판의 도감 · 낚시 창 (찌 · 입질 흔들림) */
+.dex-box { background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 6px 8px; margin: 4px 0 8px; }
+.dex-box > b { font-weight: normal; font-size: 14px; }
+.dex-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 4px; }
+.dex { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 0; border-radius: var(--radius-item); background: var(--track); color: var(--ink-soft); }
+.dex i { font-style: normal; font-size: 20px; line-height: 1.2; }
+.dex small { font-size: 10px; white-space: nowrap; }
+.dex.got { background: var(--sky-mid); color: var(--outline); }
+.fish-go { width: 100%; }
+.fish-box { text-align: center; }
+.pond-view { position: relative; height: 150px; border-radius: var(--radius-panel); border: var(--line) solid var(--outline); background: radial-gradient(ellipse at 50% 55%, var(--sky-mid), var(--team-a)); overflow: hidden; cursor: pointer; touch-action: manipulation; }
+.pond-view .bobber { position: absolute; left: 50%; top: 50%; width: 22px; height: 30px; margin: -15px 0 0 -11px; border: var(--line-thin) solid var(--outline); border-radius: 50% 50% 45% 45%; background: linear-gradient(var(--pink) 0 50%, var(--white) 50%); animation: bob 1.6s ease-in-out infinite; }
+.pond-view .ripple { position: absolute; left: 50%; top: 50%; width: 60px; height: 18px; margin: 6px 0 0 -30px; border: 2px solid var(--white); border-radius: 50%; opacity: 0.6; animation: ripple 2s ease-out infinite; }
+.casting .pond-view .bobber { animation: none; opacity: 0.3; }
+.biting .pond-view .bobber { animation: bite 0.16s linear infinite; }
+.biting .pond-view .ripple { animation-duration: 0.5s; }
+.caught .pond-view .bobber { display: none; }
+.fish-say { margin: 10px 0 0 !important; min-height: 2.8em; font-size: 16px; }
+.fish-got { font-weight: normal; font-size: 22px; color: var(--accent); }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+@keyframes bite { 0%, 100% { transform: translate(0, 6px) rotate(-8deg); } 50% { transform: translate(0, 10px) rotate(8deg); } }
+@keyframes ripple { from { transform: scale(0.5); opacity: 0.8; } to { transform: scale(2); opacity: 0; } }

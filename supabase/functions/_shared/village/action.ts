@@ -16,7 +16,7 @@
  */
 import { noStats, type GameStats } from './monuments.ts';
 import {
-  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, grantMonuments, harvest, move, place,
+  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, fishCast, fishReel, grantMonuments, harvest, move, place,
   praiseGive, refresh, rename, requestDone, requestSkip, seori, seoriLook, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
 } from './rules.ts';
 
@@ -26,8 +26,10 @@ export interface ActionCtx {
   me?: string;
   /** 서리 · 서리 보기의 상대 마을 (서버 village_load_target 이 읽은 것. 없는 마을이면 null) — 규칙이 바꾼 것은 ActionResult.other */
   other?: VillageState | null;
-  /** 서리의 성공을 가르는 0 ~ 99 (서버가 crypto 로 뽑는다. 기기에서 정하지 않는다) */
+  /** 서리의 성공 · 낚시에 잡힐 물고기를 가르는 0 ~ 99 (서버가 crypto 로 뽑는다. 기기에서 정하지 않는다) */
   roll?: number;
+  /** 낚시: 입질까지의 ms (CONST.fish_bite_min ~ fish_bite_max, 서버가 crypto 로 뽑는다) */
+  bite?: number;
 }
 type Out = Record<string, unknown>;
 type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
@@ -61,14 +63,15 @@ export const ACTIONS: Record<string, Action> = {
     claimGoal(st, t);
     return { claimed: st.profile.goal - 1 };
   },
-  // 셋째 인자(159): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
+  // 셋째 인자(160): 고른 레시피 (장독대 된장 · 과일청). 없으면 건물에 저장된 것
   craft: (st, a, t) => craft(st, s(a[0]), n(a[1]), t, sOrNull(a[2])),
   sell: (st, a, t) => ({ sold: sell(st, s(a[0]), n(a[1]), t) }),
   store: (st, a, t) => store(st, s(a[0]), t),
   place: (st, a, t) => place(st, s(a[0]), n(a[1]), n(a[2]), t),
   turn: (st, a, t) => turn(st, s(a[0]), n(a[1]) as WallDir, t),
   expand: (st, _a, t) => expand(st, t),
-  feast: (st, _a, t) => feast(st, t),
+  // 인자(160): true 면 물고기도 내서 보너스 + feast_fish_pct %p
+  feast: (st, a, t) => feast(st, t, b(a[0])),
   assign: (st, a, t) => assign(st, s(a[0]), sOrNull(a[1]), t),
   request_done: (st, a, t, ctx) => ({ gift: requestDone(st, n(a[0]), t, ctx.newId())?.id ?? null }),
   request_skip: (st, a, t) => requestSkip(st, n(a[0]), t),
@@ -82,7 +85,7 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && !UUID_RE.test(target)) throw new RuleError('no village');
     praiseGive(st, me, target, t);
   },
-  // 서리 (159): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
+  // 서리 (160): [상대 사용자 id, 상대 건물 id]. 두 마을을 바꾼다 — 상대 마을은 village_seori_commit 이 두 version 을 보고 함께 저장한다.
   // 거절 순서: 'self' → 모양이 틀린 id · 없는 마을 'no village' → (규칙) 'already raided' · 'seori limit' · 'need coin' · 'too small' · 'raided enough' ·
   // 'no building' · 'nothing to take' · 'storage full'
   seori: (st, a, t, ctx) => {
@@ -99,6 +102,14 @@ export const ACTIONS: Record<string, Action> = {
     if (target !== me && (!UUID_RE.test(target) || !ctx.other)) throw new RuleError('no village');
     return { look: seoriLook(st, me, ctx.other ?? st, target, t) };
   },
+  // 낚시 (160): [호수 id] → { cast: { bite } } (잡힐 물고기는 상태에만 — 답에서는 hideCast 로 뺀다)
+  fish_cast: (st, a, t, ctx) => ({ cast: fishCast(st, s(a[0]), t, ctx.roll ?? bad(), ctx.bite ?? bad()) }),
+  // [던진 답을 받은 뒤 누를 때까지의 ms] → { fish: FishResult }
+  fish_reel: (st, a, t, ctx) => {
+    const dt = n(a[0]);
+    if (dt < 0 || dt > 600_000) bad();
+    return { fish: fishReel(st, dt, t, ctx.newId) };
+  },
   // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
   monuments: (st, _a, t, ctx) => {
     const stats = ctx.stats ?? noStats();
@@ -109,6 +120,12 @@ export const ACTIONS: Record<string, Action> = {
   // 관리자만: 전시 마을로 바꾸기 (건물 · 주민을 통째로 바꾼다 → village_commit 이 p_action 으로 알아서 지운다)
   admin_set_state: (st, a, t, ctx) => adminSetState(st, (a[0] ?? null) as VillageState, t, ctx.newId),
 };
+
+/** 기기에 보내기 전에 던진 찌의 물고기를 숨긴다 (서버 답 · _village_json 모양의 상태를 그 자리에서 고친다) */
+export function hideCast(state: unknown): void {
+  const p = (state as { profile?: { fishCast?: unknown } } | null)?.profile;
+  if (p && p.fishCast && typeof p.fishCast === 'object') p.fishCast = { ...(p.fishCast as Record<string, unknown>), fish: '' };
+}
 
 /** 'state(true)' 처럼 들어올 때 하는 일인가 (village_commit 의 p_entry) */
 export const isEntry = (name: string, args: readonly unknown[]) => name === 'state' && b(args[0]);

@@ -79,7 +79,7 @@ describe('수치 표', () => {
       }
     }
     expect(upgradeCost('paddy', 3)).toEqual({ rice: 35, wood: 70, stone: 0, coin: 0 });
-    // 엽전은 레벨 4 부터: (쌀 + 나무) × 배수 × 35 ÷ 1000 (버림. 159 에서 45 → 35)
+    // 엽전은 레벨 4 부터: (쌀 + 나무) × 배수 × 35 ÷ 1000 (버림. 160 에서 45 → 35)
     expect(upgradeCost('paddy', 4)).toEqual({ rice: 55, wood: 110, stone: 55, coin: 57 });
     expect(upgradeCost('hall', 9)).toEqual({ rice: 2800, wood: 2800, stone: 2100, coin: 1960 });
   });
@@ -270,7 +270,7 @@ describe('경험치와 레벨', () => {
   it('레벨이 오르면 지을 수 있는 개수가 늘어난다', () => {
     expect([1, 2, 3, 5].map((l) => maxCount('paddy', l))).toEqual([2, 3, 4, 5]);
     expect([1, 2, 4].map((l) => maxCount('lumber', l))).toEqual([0, 2, 4]);
-    // 159: 건물 제한 완화 (PRD-fruit-seori 3장)
+    // 160: 건물 제한 완화 (PRD-fruit-seori 3장)
     expect([maxCount('paddy', 30), maxCount('lumber', 30), maxCount('quarry', 30), maxCount('mill', 30), maxCount('jar', 30), maxCount('orchard', 30), maxCount('melon', 30)]).toEqual([14, 12, 10, 6, 4, 6, 6]);
     expect([6, 7, 9].map((l) => maxCount('orchard', l))).toEqual([0, 2, 3]);
     expect([9, 10, 23].map((l) => maxCount('melon', l))).toEqual([0, 2, 6]);
@@ -454,7 +454,7 @@ describe('서버 답 다듬기', () => {
       ],
     });
     expect(s.profile).toMatchObject({ name: '', level: 30, exp: 0, landStage: 6, goal: 0, marketDay: 0, marketSold: 0 });
-    expect(s.profile.resources).toEqual({ rice: 12, wood: 0, stone: 0, cake: 0, fruit: 0, coin: 5, special: 0 });
+    expect(s.profile.resources).toEqual({ rice: 12, wood: 0, stone: 0, cake: 0, fruit: 0, fish: 0, coin: 5, special: 0 });
     expect(s.buildings).toEqual([
       { id: 'a', type: 'paddy', level: 1, x: 0, y: 19, state: 'done', finishAt: null, startAt: null, collectedAt: 0, jobN: 0, banked: 0, accFrom: 0 },
       { id: 'm', type: 'mill', level: 2, x: 0, y: 0, state: 'working', finishAt: 9, startAt: 4, collectedAt: 0, jobN: 7, banked: 0, accFrom: 0 },
@@ -489,7 +489,7 @@ describe('4단계: 돌 · 엽전, 장식물 · 길, 보관함', () => {
     expect(why(() => build(s, 'gift_rat', 6, 7, T0, id()))).toBe('locked');
     s.profile.resources.coin = 3;
     expect(why(() => build(s, 'road', 6, 7, T0, id()))).toBe('not enough');
-    // 개수: 나무 30그루까지 (159)
+    // 개수: 나무 30그루까지 (160)
     expect(maxCount('tree', 1)).toBe(30);
     expect(maxCount('lantern', 4)).toBe(0);
     expect(maxCount('lantern', 5)).toBe(20);
@@ -1209,7 +1209,7 @@ describe('6단계: 주민 부탁', () => {
     for (let seq = 1; seq < 200; seq++) expect(makeAsk(seq, 1, ['rat']).res).toBe('rice');
     const kinds = new Set<string>();
     for (let seq = 1; seq < 200; seq++) kinds.add(makeAsk(seq, 30, ['rat', 'ox']).res);
-    expect([...kinds].sort()).toEqual(['cake', 'fruit', 'rice', 'special', 'stone', 'wood']);
+    expect([...kinds].sort()).toEqual(['cake', 'fish', 'fruit', 'rice', 'special', 'stone', 'wood']);
     // 과일은 마을 레벨 7 부터
     for (let seq = 1; seq < 300; seq++) expect(makeAsk(seq, 6, ['rat']).res).not.toBe('fruit');
     // 식: 쌀 30 × (2 … 5) × (20 + 레벨 × 2) ÷ 20

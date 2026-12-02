@@ -13,11 +13,15 @@ export const BUILDING_IDS = [
   'hall', 'paddy', 'house', 'lumber', 'storage', 'market', 'quarry', 'mill', 'jar', 'orchard', 'melon',
   'pavilion', 'feast', 'jisin', 'shrine',
   'tree', 'haystack', 'flower', 'scarecrow', 'stonewall', 'bench', 'lantern', 'well', 'jangseung', 'sotdae', 'pond', 'stonetower', 'persimmon', 'hut',
+  // 호수 (PRD-fruit-seori 5장): 2×2 장식물, 업그레이드 없음. 눌러서 낚시
+  'lake',
   // 소품 (PRD-fruit-seori 3장): 1칸 · 싸고 개수 제한 없음(cap 400) · 번영도 점수 0 · 경험치 0
   'straw', 'jangdok', 'firewood', 'laundry', 'coop', 'fruitbasket', 'tangerine',
   'road',
   // 주민이 친밀도 선물로 주는 전용 장식물 (지을 수 없다: 보관함으로 들어온다)
   'gift_rat', 'gift_ox', 'gift_tiger', 'gift_rabbit', 'gift_dragon', 'gift_snake', 'gift_horse', 'gift_sheep', 'gift_monkey', 'gift_rooster', 'gift_dog', 'gift_pig', 'gift_cat',
+  // 낚시로 받는 장식물 (지을 수 없다: 보관함으로 들어온다): 도감을 다 채우면 낚시꾼 허수아비 · 용왕의 비늘을 처음 낚으면 용궁 석등
+  'prize_angler', 'prize_lantern',
   // 기념물: 다른 게임의 성과로 열린다 (지을 수 없다: 보관함으로 들어온다. 조건은 monuments.ts)
   'mon_tank1', 'mon_tank10', 'mon_volley1', 'mon_volley10', 'mon_race1', 'mon_race2', 
   'mon_surv_field', 'mon_surv_bamboo', 'mon_surv_palace', 'mon_surv_underworld', 'mon_def3', 'mon_def6', 'mon_def9', 'mon_def12', 'mon_matgo', 'mon_casino',
@@ -93,6 +97,7 @@ const ROWS: Row[] = [
   ['stonetower', 'deco', '돌탑', '소원을 담아 쌓은 돌탑', 1, 1, 0, 0, 0, 8000, 0, 0, 0, null, 0, 20, 2, 18, [12]],
   ['persimmon', 'deco', '감나무', '곶감이 주렁주렁 걸린 감나무', 1, 1, 0, 0, 0, 300, 0, 0, 0, null, 0, 6, 10, 4, [7]],
   ['hut', 'deco', '원두막', '수박밭을 지키며 쉬어 가는 원두막', 1, 1, 0, 0, 0, 800, 0, 0, 0, null, 0, 10, 4, 6, [10]],
+  ['lake', 'deco', '호수', '물고기가 사는 큰 호수. 눌러서 낚시를 해요', 2, 2, 0, 100, 200, 2000, 0, 0, 1800, null, 0, 100, 0, 10, [12, 20]],
   ['straw', 'deco', '짚단', '묶어 세운 짚단 (소품)', 1, 1, 0, 0, 0, 10, 0, 0, 0, null, 0, 0, PROP_CAP, 0, [1]],
   ['jangdok', 'deco', '장독', '반질반질한 장독 하나 (소품)', 1, 1, 0, 0, 0, 15, 0, 0, 0, null, 0, 0, PROP_CAP, 0, [3]],
   ['firewood', 'deco', '장작더미', '겨울을 날 장작 (소품)', 1, 1, 0, 0, 0, 20, 0, 0, 0, null, 0, 0, PROP_CAP, 0, [4]],
@@ -114,6 +119,8 @@ const ROWS: Row[] = [
   ['gift_dog', 'deco', '멍뭉이의 집', '멍뭉이가 준 선물', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 12, [99]],
   ['gift_pig', 'deco', '꿀꿀이의 복주머니', '꿀꿀이가 준 선물', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 12, [99]],
   ['gift_cat', 'deco', '야옹이의 금관 방석', '야옹이가 준 선물', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 12, [99]],
+  ['prize_angler', 'deco', '낚시꾼 허수아비', '물고기 도감을 다 채운 강태공의 허수아비', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['prize_lantern', 'deco', '용궁 석등', '용왕의 비늘을 낚은 기념. 세상에 하나뿐', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
   ['mon_tank1', 'deco', '낡은 대포', '시아탱크 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
   ['mon_tank10', 'deco', '황금 대포', '시아탱크 10승 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 40, [99]],
   ['mon_volley1', 'deco', '배구 네트', '시아배구 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
@@ -156,8 +163,10 @@ export const upgradable = (t: BuildingType) => BUILDING[t].kind === 'main' || BU
 /** 선물 장식물인가 (지을 수 없다) */
 export const isGift = (t: BuildingType) => t.startsWith('gift_');
 export const isMonument = (t: BuildingType) => t.startsWith('mon_');
-/** 지을 수 없고 받아서만 생기는 것 (주민 선물 · 기념물) */
-export const isReward = (t: BuildingType) => isGift(t) || isMonument(t);
+/** 낚시로 받는 장식물 */
+export const isPrize = (t: BuildingType) => t.startsWith('prize_');
+/** 지을 수 없고 받아서만 생기는 것 (주민 선물 · 기념물 · 낚시 상) */
+export const isReward = (t: BuildingType) => isGift(t) || isMonument(t) || isPrize(t);
 
 /** 소품인가 (번영도 점수 0 인 장식물 — 마을 목표의 '장식물 n개'에 세지 않는다) */
 export const isProp = (t: BuildingType) => BUILDING[t].kind === 'deco' && BUILDING[t].points === 0 && !isReward(t);

@@ -10,9 +10,11 @@
  * 규칙이 거절하면 400 { error: '<글자>' } (예전 raise exception 글자 그대로), 로그인 안 됨 401, 서버 문제 5xx.
  * 칭찬(praise, 148): 내 마을은 규칙(praiseGive)으로, 저장은 village_commit 대신 village_praise_commit — 받는 쪽의 칭찬 수 · 번영도 · version 도
  * 같은 거래에서 바꾸고, 답에 visit(받는 쪽 구경 화면)을 더한다 (예전 village_praise 와 같은 모양).
- * 서리(seori, 159): [상대 id, 상대 건물 id]. 상대 마을은 village_load_target 으로 읽고(없으면 null → 'no village'), 성공을 가르는 0 ~ 99 는 여기서
+ * 서리(seori, 160): [상대 id, 상대 건물 id]. 상대 마을은 village_load_target 으로 읽고(없으면 null → 'no village'), 성공을 가르는 0 ~ 99 는 여기서
  * crypto 로 한 번 뽑는다 (다시 할 때도 같은 값). 규칙(seori)이 두 마을을 바꾸고 village_seori_commit 이 두 version 을 보고 함께 저장한다 — 어느 한쪽이라도
  * 그사이 바뀌었으면 'conflict' → 둘 다 다시 읽는다. 답 = 내 마을 상태 + seori(결과) + visit(상대 구경 화면).
+ * 낚시(fish_cast, 160): 잡힐 물고기(0 ~ 99)와 입질까지의 ms 를 여기서 crypto 로 뽑아 규칙에 넘긴다. 상태에 저장된 찌의 물고기는 답에서 뺀다(hideCast) —
+ *   기기는 입질까지의 ms(cast.bite)만 안다 (친목용: 가볍게). 챔질(fish_reel)은 서버 시각으로도 입질 뒤 · 허용 시간 + 0.3초 안인지 본다.
  * 서리 보기(seori_look): 같은 읽기 + 규칙 seoriLook, 저장하지 않고 { look } 만.
  * 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 여기로 오지 않는다 (SQL 그대로).
  */
@@ -20,7 +22,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError } from '../_shared/village/rules.ts';
 import { cleanState, cleanStats } from '../_shared/village/state-json.ts';
 import { CONST } from '../_shared/village/balance.ts';
-import { UUID_RE, isAction, isEntry, runAction } from '../_shared/village/action.ts';
+import { UUID_RE, hideCast, isAction, isEntry, runAction } from '../_shared/village/action.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -36,10 +38,12 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 /** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 · 이미 쓴 기록 등) */
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login', 'self', 'no village', 'already praised', 'praise limit']);
-/** 두 마을을 읽는 동작 (159 서리) */
+/** 두 마을을 읽는 동작 (160 서리) */
 const TWO = new Set(['seori', 'seori_look']);
-/** 서리의 성공을 가르는 0 ~ 99 (서버에서만 뽑는다) */
+/** 서리의 성공 · 낚시에 잡힐 물고기를 가르는 0 ~ 99 (서버에서만 뽑는다) */
 const roll100 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 100;
+/** 낚시의 입질까지 ms (서버에서만 뽑는다) */
+const biteMs = () => CONST.fish_bite_min + (crypto.getRandomValues(new Uint32Array(1))[0] % (CONST.fish_bite_max - CONST.fish_bite_min + 1));
 /** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
 const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
 
@@ -65,7 +69,8 @@ Deno.serve(async (req) => {
     const action = body?.action;
     const args = Array.isArray(body?.args) ? body.args : [];
     if (!isAction(action)) return json({ error: 'bad action' }, 400);
-    const roll = action === 'seori' ? roll100() : undefined;
+    const roll = action === 'seori' || action === 'fish_cast' ? roll100() : undefined;
+    const bite = action === 'fish_cast' ? biteMs() : undefined;
     const target = TWO.has(action) && typeof args[0] === 'string' && UUID_RE.test(args[0]) && args[0] !== userId ? args[0] : null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -93,6 +98,7 @@ Deno.serve(async (req) => {
           stats: loaded.stats ? cleanStats(loaded.stats) : undefined,
           other: other ? cleanState(other.state) : null,
           roll,
+          bite,
         });
       } catch (e) {
         if (e instanceof RuleError) return json({ error: e.message }, 400);
@@ -103,6 +109,7 @@ Deno.serve(async (req) => {
       // 건물 · 주민 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다
       // (last_seen_at 은 적기만 하고 읽는 곳이 없다. 들어올 때(entry)는 관리자 1만 때문에 늘 저장)
       if (action === 'state' && !isEntry(action, args) && !r.spend && same(r.state, cleanState(loaded.state))) {
+        hideCast(loaded.state);
         return json({ ...loaded.state, ...r.out });
       }
 
@@ -143,6 +150,8 @@ Deno.serve(async (req) => {
         if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
         throw new Error(saveErr.message);
       }
+      // 던진 찌의 물고기는 챔질(fish_reel) 전까지 기기에 보내지 않는다
+      hideCast(saved.state);
       return json({ ...saved.state, ...r.out, ...(action === 'praise' || action === 'seori' ? { visit: saved.visit } : {}) });
     }
     // 같은 사람의 요청이 계속 겹칠 때 (거의 없다)

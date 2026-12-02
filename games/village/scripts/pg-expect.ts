@@ -6,7 +6,7 @@
  *   npx vite-node scripts/pg-expect.ts > <pg 폴더>/village-expect.json
  *   npx vite-node scripts/pg-action-check.ts -- <pg 폴더>
  *
- * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (159) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
+ * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (160) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
  * 서리(seori)는 두 마을을 바꾼다: 단계에 roll(서버가 뽑는 값 대신 정한 값)과 상대 마을의 기대 상태(out.other)를 적는다.
  * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
  *   buycat(buy_character) · praised(b → a: b 의 칭찬 동작, a 는 받은 칭찬 수 + 1 → 번영도)
@@ -39,8 +39,10 @@ export interface Step {
   spend?: { n: number; ref: string } | null;
   /** 인자 모양이 틀린 단계 (예전 RPC 에서는 형 변환 오류였던 것 — 지금은 표시만) */
   newOnly?: boolean;
-  /** 서리: 서버가 뽑는 0 ~ 99 대신 쓸 값 */
+  /** 서리 · 낚시: 서버가 뽑는 0 ~ 99 대신 쓸 값 */
   roll?: number;
+  /** 낚시(fish_cast): 서버가 뽑는 입질까지 ms 대신 쓸 값 */
+  bite?: number;
 }
 
 const H = 3600_000;
@@ -67,7 +69,7 @@ function view(s: VillageState, now: number): VillageState {
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: number) {
+function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: number, bite?: number) {
   const ids: string[] = [];
   // 서리: 상대 마을 (규칙 상태가 있는 사람만. 내 마을 · 없는 마을이면 null)
   const two = op === 'seori' || op === 'seori_look';
@@ -83,6 +85,7 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
     me: ME[who],
     other: target && target !== who ? view(st[target], t) : null,
     roll,
+    bite,
   };
   try {
     const r = runAction(view(st[who], t), op, args, t, ctx);
@@ -99,10 +102,10 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
     st[who] = r.state;
     if (r.other && target) st[target] = r.other;
     // 사본으로 적는다 (뒤의 준비 단계가 st 를 고친다)
-    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state, ...(r.other ? { other: r.other } : {}) }), spend: r.spend, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}) });
+    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state, ...(r.other ? { other: r.other } : {}) }), spend: r.spend, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
-    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}) });
+    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
   }
 }
 /** 서버에서 직접 바꾸는 준비 단계 (규칙 상태에도 똑같이) */
@@ -152,7 +155,7 @@ function randomAction(who: Who) {
   } else if (k < 55) {
     const cr = bs.filter((b) => recipeOf(b.type));
     const b = cr.length ? pick(cr) : null;
-    // 159: 레시피가 여럿인 건물(장독대)은 레시피도 (가끔 틀린 것 · 다른 건물의 것)
+    // 160: 레시피가 여럿인 건물(장독대)은 레시피도 (가끔 틀린 것 · 다른 건물의 것)
     const rc = b && recipesOf(b.type).length > 1 && rnd(3) > 0 ? [rnd(6) === 0 ? pick(['cake', 'nope']) : pick(recipesOf(b.type)).id] : [];
     act(who, 'craft', [b ? b.id : anyId(), b ? 1 + rnd(batchMax(b.type, b.level) + 1) : 1 + rnd(5), ...rc]);
   } else if (k < 60) act(who, 'sell', [pick([...RES_IDS, 'gold']), 1 + rnd(rnd(3) === 0 ? 3000 : 200)]);
@@ -182,7 +185,7 @@ function randomAction(who: Who) {
   } else if (k < 94) {
     const walls = bs.filter((b) => b.type === 'stonewall');
     act(who, 'turn', [walls.length && rnd(4) > 0 ? pick(walls).id : anyId(), rnd(4)]);
-  } else if (k < 96) act(who, rnd(2) ? 'expand' : 'feast', []);
+  } else if (k < 96) act(who, rnd(2) ? 'expand' : 'feast', rnd(3) === 0 ? [true] : []);
   else if (k < 97) act(who, 'rename', [pick(NAMES)]);
   else if (k < 98) act(who, 'monuments', []);
   else {
@@ -204,7 +207,7 @@ act('a', 'build', ['house', 7, 6]);
 act('a', 'admin_set_state', [makeShowcase(t)]); // not admin
 setres('a', { rice: 1500, wood: 1500, stone: 400, cake: 150, fruit: 300, coin: 2000 });
 setsia('a', 400);
-// 159: 귤 상자는 12월에만 (t 는 12월 1일에서 시작)
+// 160: 귤 상자는 12월에만 (t 는 12월 1일에서 시작)
 act('a', 'build', ['tangerine', 2, 2]);
 for (let i = 0; i < 520; i++) {
   const g = rnd(100);
@@ -245,14 +248,14 @@ for (let i = 0; i < 520; i++) {
   }
   randomAction('a');
 }
-// 159: 12월이 아니면 귤 상자는 'out of season' · 과일 팔기 (과일·물고기 한도는 따로)
+// 160: 12월이 아니면 귤 상자는 'out of season' · 과일 팔기 (과일·물고기 한도는 따로)
 t = Math.max(t, Date.UTC(2027, 0, 5, 3)) + 1000;
 setres('a', { rice: 900, wood: 900, stone: 300, fruit: 3000, coin: 3000 });
 act('a', 'build', ['tangerine', 3, 3]);
 act('a', 'sell', ['fruit', 2000]);
 act('a', 'sell', ['fruit', 100]);
 act('a', 'sell', ['rice', 300]);
-// ---------- 159: 서리 (a ↔ r, 두 마을 저장) ----------
+// ---------- 160: 서리 (a ↔ r, 두 마을 저장) ----------
 {
   const day = () => kstDay(t);
   const spot = (type: BuildingType) => freeSpot(st.r, type) ?? [0, 0];
@@ -361,5 +364,67 @@ for (let i = 0; i < 30; i++) {
   randomAction('m');
 }
 act('m', 'state', [true]);
+
+// ---------- 160: 호수와 낚시 (a, 12월 — 빙어가 나온다) ----------
+{
+  t = Math.max(t, Date.UTC(2027, 11, 10, 3)) + 1000;
+  setres('a', { wood: 2000, stone: 2000, coin: 20000, cake: 300, fish: 0 });
+  act('a', 'state', [false]);
+  const lakeId = () => st.a.buildings.find((b) => b.type === 'lake' && standing(b))?.id ?? NO_ID;
+  if (lakeId() === NO_ID) {
+    act('a', 'build', ['lake', ...(freeSpot(st.a, 'lake') ?? [0, 0])]);
+    t += H;
+    act('a', 'state', [false]);
+  }
+  const lake = lakeId();
+  /** 던지고 dt(기기가 잰 ms) 뒤에, 서버에는 lag 만큼 늦게 닿는다 */
+  const fish = (roll: number, bite: number, dt: number, lag = 120) => {
+    act('a', 'fish_cast', [lake], false, roll, bite);
+    t += dt + lag;
+    act('a', 'fish_reel', [dt]);
+    t += 1000;
+  };
+  act('a', 'fish_reel', [1000]); // no cast
+  act('a', 'fish_cast', [NO_ID], false, 0, 1000); // no building
+  act('a', 'fish_cast', [st.a.buildings[0].id], false, 0, 1000); // no building (마을 회관)
+  fish(0, 2000, 2100); // 붕어
+  fish(99, 3000, 3200); // 용왕의 비늘 → 용궁 석등
+  fish(99, 1000, 1100); // 다시: 물고기 5
+  fish(60, 1500, 1100); // 이르다 (잉어 놓침)
+  fish(95, 4000, 4300, 500); // 금붕어: 기기는 0.3초 · 서버는 0.8초 > 0.4 + 0.3 → 놓침
+  fish(95, 4000, 4300, 300); // 금붕어
+  fish(60, 1000, 1500, 100); // 잉어
+  fish(85, 5000, 5300); // 메기
+  fish(45, 2500, 2700); // 빙어 → 도감 완성: 강태공 · 낚시꾼 허수아비
+  act('a', 'fish_reel', ['soon'], true);
+  act('a', 'fish_reel', [-5], true);
+  // 기력이 바닥날 때까지 (놓쳐도 쓴다)
+  for (let i = 0; i < 16; i++) fish(rnd(100), 1000 + rnd(4001), rnd(6000), rnd(400));
+  t += 31 * 60_000;
+  fish(0, 1000, 1200);
+  // 물고기 칸이 가득하면 던질 수 없다 · 팔기(과일·물고기 한도) · 잔치에 물고기
+  setres('a', { fish: 999_999 });
+  act('a', 'fish_cast', [lake], false, 0, 1000);
+  act('a', 'sell', ['fish', 60]);
+  act('a', 'sell', ['fish', 5000]);
+  setres('a', { fish: 19, cake: 300, rice: 2000, wood: 2000, stone: 2000 });
+  t += 2 * 24 * H;
+  if (!st.a.buildings.some((b) => b.type === 'feast' && standing(b))) {
+    setsia('a', 100);
+    act('a', 'build', ['feast', ...(freeSpot(st.a, 'feast') ?? [0, 0])]);
+    t += H;
+  }
+  act('a', 'feast', [true]); // 물고기가 모자라다
+  setres('a', { fish: 25 });
+  act('a', 'feast', [true]);
+  act('a', 'state', [false]);
+  // 관리자는 기력을 쓰지 않는다
+  const ml = st.m.buildings.find((b) => b.type === 'lake' && standing(b))?.id ?? NO_ID;
+  for (let i = 0; i < 12; i++) {
+    act('m', 'fish_cast', [ml], false, rnd(100), 1000 + rnd(4001));
+    t += 1500;
+  }
+  act('m', 'fish_reel', [1300]);
+}
 
 process.stdout.write(JSON.stringify({ hall: HALL, steps }));

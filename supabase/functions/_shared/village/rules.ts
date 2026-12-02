@@ -1,12 +1,12 @@
 import {
   CAPPED, CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, NO_SEORI, PRICES, RATE_MUL, RES_IDS, SIDE_MARKET, START_RES, STORAGE_CAP,
-  UPGRADE_EXP, UPGRADE_SEC, kstDay, kstMonth, pricePct, seoriCap, type ResId, type Resources,
+  UPGRADE_EXP, UPGRADE_SEC, FISH, fishOf, kstDay, kstMonth, pricePct, seoriCap, type FishId, type ResId, type Resources,
 } from './balance.ts';
 import { MONUMENTS, type GameStats } from './monuments.ts';
 import { BUILDING, FREE_N, ONLY_MONTH, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
 import { COUNTED, GOALS, type GoalDef } from './goals.ts';
 import {
-  AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FRUIT_IDS, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
+  AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FISH_LOVER, FRUIT_IDS, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
   type TaskKind,
 } from './residents.ts';
 
@@ -44,7 +44,7 @@ export interface Building {
   accFrom: number;
   /** 돌담의 방향: 0(없으면) 가로 · 1 칸 왼쪽 끝 세로 · 2 칸 오른쪽 끝 세로 (SQL 130 village_buildings.dir) */
   dir?: WallDir;
-  /** 고른 레시피 (레시피가 여럿인 가공 건물: 장독대. 없으면 첫 레시피. SQL 159 village_buildings.recipe) */
+  /** 고른 레시피 (레시피가 여럿인 가공 건물: 장독대. 없으면 첫 레시피. SQL 160 village_buildings.recipe) */
   recipe?: string;
 }
 
@@ -73,9 +73,9 @@ export interface Profile {
   /** 장터: 마지막으로 판 날(kstDay)과 그날 번 엽전 */
   marketDay: number;
   marketSold: number;
-  /** 그날(marketDay) 과일·물고기 한도(SIDE_MARKET)로 번 엽전 (159) */
+  /** 그날(marketDay) 과일·물고기 한도(SIDE_MARKET)로 번 엽전 (160) */
   marketSideSold: number;
-  /** 서리 (159): 내가 서리한 날(kstDay)과 그날 서리한 마을들 · 성공 누적 (칭호) */
+  /** 서리 (160): 내가 서리한 날(kstDay)과 그날 서리한 마을들 · 성공 누적 (칭호) */
   seoriDay: number;
   seoriDone: string[];
   seoriWins: number;
@@ -84,6 +84,13 @@ export interface Profile {
   raidN: number;
   /** 마을 소식 (새것이 앞, 최근 CONST.news_max 개) */
   news: News[];
+  /** 낚시 (160, PRD-fruit-seori 5장): 기력은 fishAt 에 fishN 이었다 (그 뒤 CONST.fish_regen_sec 초마다 1 — fishEnergy) */
+  fishN: number;
+  fishAt: number;
+  /** 도감: 잡은 적 있는 물고기 (FISH 순서) */
+  fishDex: FishId[];
+  /** 던져 둔 찌 (없으면 null). fish 는 서버만 안다 — Edge Function 이 답에서 뺀다 (hideCast) */
+  fishCast: FishCast | null;
   /** 잔치: 시작 · 끝 시각과 보너스(%). 연 적이 없으면 0 */
   feastFrom: number;
   feastUntil: number;
@@ -107,6 +114,15 @@ export interface News {
   nick: string;
   res: ResId | '';
   n: number;
+}
+
+/** 던진 찌: 호수 · 던진 시각 · 입질까지(ms) · 잡힐 물고기 */
+export interface FishCast {
+  lake: string;
+  at: number;
+  bite: number;
+  /** '' = 숨긴 것 (화면이 받은 상태 — 서버는 늘 안다) */
+  fish: FishId | '';
 }
 
 /** 이사 온 주민 */
@@ -493,13 +509,14 @@ export function makeAsk(seq: number, level: number, residents: ResidentId[], bon
     resident, res: a.res, n,
     coin: Math.floor(((Math.floor((v * 3) / 2) + 10) * (100 + bonus)) / 100),
     exp: Math.floor(((Math.floor((v * CONST.req_exp_pct) / 100) + 5 + level * 2) * (100 + bonus)) / 100),
-    aff: item !== '' && item === RESIDENT[resident].fruit ? Math.floor((aff * (100 + FAV_PCT)) / 100) : aff,
+    aff: (item !== '' && item === RESIDENT[resident].fruit) || (a.res === 'fish' && resident === FISH_LOVER) ? Math.floor((aff * (100 + FAV_PCT)) / 100) : aff,
     item,
   };
 }
 
-/** 좋아하는 것 부탁인가 (과일: 그 주민이 좋아하는 과일) */
-export const isFavAsk = (q: Pick<Ask, 'resident' | 'res' | 'item'>) => q.res === 'fruit' && q.resident !== '' && q.item === RESIDENT[q.resident].fruit;
+/** 좋아하는 것 부탁인가 (과일: 그 주민이 좋아하는 과일 · 물고기: 야옹이) */
+export const isFavAsk = (q: Pick<Ask, 'resident' | 'res' | 'item'>) =>
+  (q.res === 'fruit' && q.resident !== '' && q.item === RESIDENT[q.resident].fruit) || (q.res === 'fish' && q.resident === FISH_LOVER);
 
 /** 오늘의 할 일 셋을 정한다 (날짜 · 마을 레벨로 정해진다) */
 export function makeDaily(day: number, level: number): DailyTask[] {
@@ -525,6 +542,7 @@ export function newVillage(now: number, hallId = 'hall'): VillageState {
       name: '', level: 1, exp: 0, resources: { ...START_RES }, landStage: 0, prosperity: 0, prosperityAt: now, praiseCount: 0, praisedDay: 0, praised: [], goal: 0, goalProgress: 0, marketDay: 0, marketSold: 0, marketSideSold: 0,
       feastFrom: 0, feastUntil: 0, feastPct: 0, reqSeq: 0, dailyDay: 0, dailyBonusDay: 0, roosterDay: 0,
       seoriDay: 0, seoriDone: [], seoriWins: 0, raidDay: 0, raidN: 0, news: [],
+      fishN: CONST.fish_energy, fishAt: 0, fishDex: [], fishCast: null,
     },
     nickname: '',
     buildings: [{ id: hallId, type: 'hall', level: 1, x: HALL_AT.x, y: HALL_AT.y, state: 'done', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 }],
@@ -993,20 +1011,23 @@ export function adminSetState(s: VillageState, input: VillageState, now: number,
 }
 
 /** 잔치 열기: 떡을 내면 하루 동안 마을 전체 생산이 늘어난다 */
-export function feast(s: VillageState, now: number): void {
+export function feast(s: VillageState, now: number, withFish = false): void {
   settle(s, now);
   const f = s.buildings.find((b) => b.type === 'feast' && b.state === 'done') ?? fail('no feast');
   const p = s.profile;
   if (now < p.feastUntil) fail('feast active');
   // 관리자는 떡을 내지 않는다 (063)
   const cake = s.admin ? 0 : CONST.feast_cake;
-  if (p.resources.cake < cake) fail('not enough');
+  // 물고기를 더 내면 보너스 + feast_fish_pct %p (160, 고를 수 있다)
+  const fish = withFish && !s.admin ? CONST.feast_fish : 0;
+  if (p.resources.cake < cake || p.resources.fish < fish) fail('not enough');
   // 지난 잔치의 몫까지 쌓인 양을 적어 둔 다음에 새 잔치를 연다
   bankAll(s, now);
   p.resources.cake -= cake;
+  p.resources.fish -= fish;
   p.feastFrom = now;
   p.feastUntil = now + CONST.feast_sec * 1000;
-  p.feastPct = CONST.feast_pct + CONST.feast_pct_per * (f.level - 1);
+  p.feastPct = CONST.feast_pct + CONST.feast_pct_per * (f.level - 1) + (withFish ? CONST.feast_fish_pct : 0);
   addExp(p, CONST.feast_exp);
 }
 
@@ -1128,7 +1149,7 @@ export function praiseTake(s: VillageState): void {
   s.profile.praiseCount++;
 }
 
-// ───────────────────────── 서리 (159, PRD-fruit-seori 2장) ─────────────────────────
+// ───────────────────────── 서리 (160, PRD-fruit-seori 2장) ─────────────────────────
 
 /** 서리 성공 확률 (%): 기본에서 지키는 장식물(SEORI_GUARDS)만큼 빼고 최소 seori_min_pct */
 export function seoriChance(v: VillageState): number {
@@ -1236,6 +1257,104 @@ export function seori(s: VillageState, me: string, v: VillageState, target: stri
   return { ok: false, res: take.res, n: 0, fine: CONST.seori_fine, chance };
 }
 
+// ───────────────────────── 호수와 낚시 (160, PRD-fruit-seori 5장) ─────────────────────────
+
+/** 서 있는 호수의 수 (보관함 · 짓는 중은 세지 않는다) */
+export const lakeCount = (s: VillageState) => s.buildings.filter((b) => b.type === 'lake' && standing(b)).length;
+/** 낚시 기력의 최대 (호수 2개면 더 많이) */
+export const fishMax = (s: VillageState) => (lakeCount(s) >= 2 ? CONST.fish_energy2 : CONST.fish_energy);
+
+/** 지금의 낚시 기력과 다음 1이 차는 시각 (가득이면 next 0). 최대보다 많이 남아 있으면(호수를 치웠을 때) 그대로, 차지 않는다 */
+export function fishEnergy(s: VillageState, now: number): { n: number; max: number; next: number } {
+  const p = s.profile;
+  const max = fishMax(s);
+  if (p.fishN >= max) return { n: p.fishN, max, next: 0 };
+  const per = CONST.fish_regen_sec * 1000;
+  const k = Math.max(0, Math.floor((now - p.fishAt) / per));
+  const n = Math.min(max, p.fishN + k);
+  return { n, max, next: n >= max ? 0 : p.fishAt + (k + 1) * per };
+}
+
+/**
+ * 찌 던지기: 호수(서 있는 것)를 고르고 기력 1을 쓴다 (관리자는 쓰지 않는다). roll(0 ~ 99)로 잡힐 물고기 · bite(ms)로 입질 시각을 정해 둔다 —
+ * 둘 다 서버가 뽑는다. 이미 던져 둔 찌가 있으면 버리고 새로 던진다. 물고기 칸이 가득하면 'storage full'. 돌려주는 것은 입질까지의 시간뿐
+ */
+export function fishCast(s: VillageState, lakeId: string, now: number, roll: number, bite: number): { bite: number } {
+  settle(s, now);
+  const lake = s.buildings.find((b) => b.id === lakeId && b.type === 'lake') ?? fail('no building');
+  if (!standing(lake)) fail('not ready');
+  if (s.profile.resources.fish >= storageCap(s)) fail('storage full');
+  const e = fishEnergy(s, now);
+  if (!s.admin) {
+    if (e.n < 1) fail('no energy');
+    const per = CONST.fish_regen_sec * 1000;
+    // 가득했으면 지금부터 다시 찬다. 아니면 찬 만큼만 시각을 옮긴다 (남은 몫은 이어진다)
+    s.profile.fishAt = e.n >= e.max ? now : s.profile.fishAt + Math.max(0, Math.floor((now - s.profile.fishAt) / per)) * per;
+    s.profile.fishN = e.n - 1;
+  }
+  if (!Number.isSafeInteger(roll) || roll < 0 || roll > 99) throw new Error(`fish roll ${roll}`);
+  if (!Number.isSafeInteger(bite) || bite < CONST.fish_bite_min || bite > CONST.fish_bite_max) throw new Error(`fish bite ${bite}`);
+  s.profile.fishCast = { lake: lake.id, at: now, bite, fish: fishOf(roll, kstMonth(now)) };
+  return { bite };
+}
+
+export interface FishResult {
+  ok: boolean;
+  /** 잡은(놓쳤으면 달아난) 물고기 */
+  fish: FishId;
+  /** 창고에 들어간 물고기 수 */
+  n: number;
+  /** 처음 잡아 도감에 오른 것인가 */
+  dexNew: boolean;
+  /** 보관함에 들어온 장식물 id (용궁 석등 · 낚시꾼 허수아비) */
+  gifts: string[];
+  /** 이번에 도감을 다 채웠나 (칭호 강태공) */
+  angler: boolean;
+}
+
+/** 입질 뒤 허용 시간 (ms) */
+export const fishWindow = (fish: FishId) => (FISH.find((f) => f.id === fish)?.rare ? CONST.fish_window_rare : CONST.fish_window);
+
+/**
+ * 챔질: dt = 기기가 잰, 던진 답을 받은 뒤 누를 때까지의 ms. 성공 = dt 가 입질부터 허용 시간 안 + 서버 시각으로도 입질 뒤 · 허용 시간 + 네트워크 여유 안.
+ * 서버 시각은 기기가 잰 것보다 늘 늦다(오가는 시간) — 그래서 서버 쪽은 입질 전에 온 챔질을 막는 것과 너무 늦은 것만 본다 (친목용, 조작 방지는 가볍게).
+ * 성공이든 아니든 찌는 거둔다. newId = 상으로 줄 장식물의 id (둘까지)
+ */
+export function fishReel(s: VillageState, dt: number, now: number, newId: () => string): FishResult {
+  settle(s, now);
+  const p = s.profile;
+  const c0 = p.fishCast ?? fail('no cast');
+  if (c0.fish === '') throw new Error('hidden cast');
+  const c = { ...c0, fish: c0.fish };
+  p.fishCast = null;
+  const win = fishWindow(c.fish);
+  const late = now - (c.at + c.bite);
+  const ok = dt >= c.bite && dt <= c.bite + win && late >= 0 && late <= win + CONST.fish_slack;
+  const r: FishResult = { ok, fish: c.fish, n: 0, dexNew: false, gifts: [], angler: false };
+  if (!ok) return r;
+  const prize = (type: BuildingType) => {
+    const id = newId();
+    s.buildings.push({ id, type, level: 1, x: 0, y: 0, state: 'stored', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 });
+    r.gifts.push(id);
+  };
+  r.dexNew = !p.fishDex.includes(c.fish);
+  if (r.dexNew) p.fishDex = FISH.map((f) => f.id).filter((id) => id === c.fish || p.fishDex.includes(id));
+  const def = FISH.find((f) => f.id === c.fish)!;
+  // 용왕의 비늘: 처음이면 용궁 석등 (하나만 — 가진 적이 있으면 물고기로)
+  const want = c.fish === 'scale' ? (r.dexNew && !s.buildings.some((b) => b.type === 'prize_lantern') ? 0 : CONST.fish_scale_again) : def.n;
+  if (c.fish === 'scale' && want === 0) prize('prize_lantern');
+  r.n = Math.max(0, Math.min(want, storageCap(s) - p.resources.fish));
+  p.resources.fish += r.n;
+  if (r.dexNew && p.fishDex.length === FISH.length && !s.buildings.some((b) => b.type === 'prize_angler')) {
+    r.angler = true;
+    prize('prize_angler');
+  }
+  return r;
+}
+
+/** 도감을 다 채웠나 (칭호 ANGLER_TITLE) */
+export const isAngler = (dexN: number) => dexN >= FISH.length;
+
 export function claimGoal(s: VillageState, now: number): GoalDef {
   settle(s, now);
   const g = goalStatus(s) ?? fail('no goal');
@@ -1250,7 +1369,8 @@ export function claimGoal(s: VillageState, now: number): GoalDef {
 
 export const cloneState = (s: VillageState): VillageState => ({
   ...s,
-  profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised], seoriDone: [...s.profile.seoriDone], news: s.profile.news.map((v) => ({ ...v })) },
+  profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised], seoriDone: [...s.profile.seoriDone], news: s.profile.news.map((v) => ({ ...v })),
+    fishDex: [...s.profile.fishDex], fishCast: s.profile.fishCast ? { ...s.profile.fishCast } : null },
   buildings: s.buildings.map((b) => ({ ...b })),
   residents: s.residents.map((r) => ({ ...r })),
   requests: s.requests.map((q) => ({ ...q })),

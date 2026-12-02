@@ -12,7 +12,7 @@ import { newVillage, refresh, type Building, type VillageState } from '../game/r
  * 지켜야 할 것 (tests/showcase.test.ts 가 본다):
  *   - 건물 id 는 'show-000' … 처럼 놓인 순서대로 (마을 회관이 show-000). 주민의 일터(building)는 이 id 를 가리킨다
  *   - 모두 다 지어진 상태(done)이고 보관함에 든 것이 없다. 겹치지 않고 땅 안에 있다
- *   - 일반 · 특별 건물은 그 마을 레벨에서 가질 수 있는 개수(maxCount)를 꽉 채운다. 장식물 · 길 · 소품은 하나 이상 (159 에서 개수 제한을 늘려 땅에 다 들어가지 않는다)
+ *   - 일반 · 특별 건물은 그 마을 레벨에서 가질 수 있는 개수(maxCount)를 꽉 채운다. 장식물 · 길 · 소품은 하나 이상 (160 에서 개수 제한을 늘려 땅에 다 들어가지 않는다)
  *   - 주민 13명(십이지 + 고양이)이 모두 이사 와 있고, 친밀도는 5단계 · 선물은 받은 것으로 · 일터가 있는 주민은 일터에 배치
  *
  * 서버로 보낼 때 (관리자 [전시 마을로 꾸미기] → village_admin_set_state, supabase/migrations/062_village_admin.sql):
@@ -29,7 +29,7 @@ import { newVillage, refresh, type Building, type VillageState } from '../game/r
  * 마을의 짜임 (위가 북쪽, 마을 어귀는 아래 가운데):
  *   한가운데  마을 회관. 어귀에서 올라오는 큰길(두 칸 너비)이 회관 앞에서 동서로 난 마을 길과 만난다
  *   북쪽      큰길 끝의 십이지 사당 (돌탑 · 십이지 탑 · 누각). 사당으로 가는 길 양쪽은 기념물과 꽃밭이 번갈아 서는 기념 길
- *   북서      숲 가장자리의 벌목장        북동  돌담을 두른 채석장
+ *   북서      숲 가장자리의 벌목장과 호수 (낚시꾼 허수아비 · 용궁 석등)        북동  돌담을 두른 채석장
  *   서쪽      주민 집 열두 채 (골목 양쪽 · 우물 · 장독대 · 개집 · 횃대)
  *   동쪽      쉼터: 정자 · 연못 · 꽃밭 · 평상, 그 아래 놀이 마당 (그네 · 배구 네트 · 깃발)
  *   남서      들녘: 논 여덟 마지기 · 허수아비 · 볏가리 · 솟대, 그 아래 방앗간 · 논 여섯 마지기 · 과수원 여섯 (과일 바구니)
@@ -44,8 +44,8 @@ const MAP = [
   //0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
   'tr .. tr LB LB LB LB .. tr .. .. tr .. .. .. .. .. .. .. ..', // 0
   '.. LB LB LB .. LB LB md tw SH ## tw mc QR QR .. QR QR QR ..', // 1
-  'tr zf .. .. .. .. .. .. .. ## ## .. .. .. .. QR QR QR .. sw', // 2
-  'g2 LB LB .. .. LB .. .. m6 == == m7 sw sw sw .. .. QR QR sw', // 3
+  'tr zf .. LK ## .. pa pl .. ## ## .. .. .. .. QR QR QR .. sw', // 2
+  'g2 LB LB ## ## LB .. .. m6 == == m7 sw sw sw .. .. QR QR sw', // 3
   'sw sw sw .. == sw sw sw fl == == fl .. .. .. == sw sw sw ..', // 4
   'HS HS HS .. == HS HS .. m8 == == m9 .. tr fl == fl g7 fl tr', // 5
   'g9 .. .. .. == .. .. wl fl == == fl gc pn pn == PV ## .. fl', // 6
@@ -68,7 +68,9 @@ const CODES: Record<string, BuildingType> = {
   HL: 'hall', PD: 'paddy', HS: 'house', LB: 'lumber', ST: 'storage', MK: 'market', QR: 'quarry', ML: 'mill', JR: 'jar',
   OR: 'orchard', WM: 'melon',
   PV: 'pavilion', FE: 'feast', JS: 'jisin', SH: 'shrine',
-  gt: 'persimmon', wd: 'hut',
+  gt: 'persimmon', wd: 'hut', LK: 'lake',
+  // 낚시 상: 낚시꾼 허수아비 · 용궁 석등
+  pa: 'prize_angler', pl: 'prize_lantern',
   // 소품: 짚단 · 장독 · 장작더미 · 빨랫줄 · 닭장 · 과일 바구니 · 귤 상자 (하나씩)
   zs: 'straw', zj: 'jangdok', zf: 'firewood', zl: 'laundry', zc: 'coop', zb: 'fruitbasket', zt: 'tangerine',
   tr: 'tree', hy: 'haystack', fl: 'flower', sc: 'scarecrow', sw: 'stonewall', bn: 'bench', ln: 'lantern', wl: 'well', jg: 'jangseung', sd: 'sotdae', pn: 'pond', tw: 'stonetower',
@@ -93,7 +95,7 @@ export function makeShowcase(now: number): VillageState {
   const s = newVillage(now, 'show-000');
   const top = CONST.building_max_level;
   Object.assign(s.profile, { name: '시아마을', level: CONST.max_level, exp: 0, landStage: LAND_SIZES.length - 1, goal: GOALS.length, goalProgress: 0 });
-  Object.assign(s.profile.resources, { rice: 9999, wood: 9999, stone: 9999, cake: 999, fruit: 999, coin: 99999, special: 99 });
+  Object.assign(s.profile.resources, { rice: 9999, wood: 9999, stone: 9999, cake: 999, fruit: 999, fish: 999, coin: 99999, special: 99 });
   s.sia = 10000;
   s.buildings = showcasePlan().map(({ type, x, y }, i): Building => {
     const kind = BUILDING[type].kind;

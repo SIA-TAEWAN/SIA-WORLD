@@ -27,7 +27,7 @@ const rejects = (f: () => unknown, msg: string) => {
 /** 논 둘 · 집 하나를 지어 하루 지난 마을 (주민 · 부탁 · 오늘의 할 일 · 쌓인 쌀) */
 function grown(): VillageState {
   const s = newVillage(T, 'hall-0');
-  s.profile.resources = { rice: 500, wood: 500, stone: 100, cake: 0, coin: 500, special: 0, fruit: 0 };
+  s.profile.resources = { rice: 500, wood: 500, stone: 100, cake: 0, coin: 500, special: 0, fruit: 0, fish: 0 };
   build(s, 'paddy', 6, 6, T, 'p1');
   build(s, 'paddy', 7, 6, T, 'p2');
   build(s, 'house', 8, 6, T + 60_000, 'h1');
@@ -89,7 +89,7 @@ describe('village-action 동작 (규칙 한 벌)', () => {
     const s0 = grown();
     s0.sia = 100;
     s0.profile.level = 30;
-    s0.profile.resources = { rice: 9000, wood: 9000, stone: 9000, cake: 0, coin: 9000, special: 0, fruit: 0 };
+    s0.profile.resources = { rice: 9000, wood: 9000, stone: 9000, cake: 0, coin: 9000, special: 0, fruit: 0, fish: 0 };
     s0.buildings.find((b) => b.type === 'hall')!.level = 10;
     const land = runAction(s0, 'expand', [], T, ctx());
     expect(land.spend).toEqual({ n: 10, ref: 'land:1' });
@@ -168,7 +168,7 @@ describe('서버 JSON → 상태 (state-json, 화면 · 서버가 같이 쓴다)
     let s = grown();
     const c = { newId: ids(), stats: noStats() };
     s.profile.level = 20;
-    s.profile.resources = { rice: 9000, wood: 9000, stone: 9000, cake: 300, coin: 9000, special: 0, fruit: 0 };
+    s.profile.resources = { rice: 9000, wood: 9000, stone: 9000, cake: 300, coin: 9000, special: 0, fruit: 0, fish: 0 };
     s.buildings.find((b) => b.type === 'hall')!.level = 10;
     // 짓기는 관리자처럼 한꺼번에 (건설 슬롯 · 해금 없이), 그 뒤는 일반 사용자
     s.admin = true;

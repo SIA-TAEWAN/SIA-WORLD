@@ -8,7 +8,7 @@ import {
 } from '../src/game/rules';
 import { runAction } from '../../../supabase/functions/_shared/village/action.ts';
 
-/** PRD-fruit-seori 1 · 3 · 4장 (159): 과일 · 건물 제한 완화 · 엽전 조정 */
+/** PRD-fruit-seori 1 · 3 · 4장 (160): 과일 · 건물 제한 완화 · 엽전 조정 */
 const SEC = 1000;
 const HOUR = 3600 * SEC;
 /** 2026-11-15 12:00 KST (11월) · 2026-12-15 12:00 KST (12월) */

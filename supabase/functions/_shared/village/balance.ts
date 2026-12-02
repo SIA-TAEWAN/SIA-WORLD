@@ -13,20 +13,20 @@ export const GRID_MAX = 20;
 /** 확장 단계별 한 변의 칸 수 (0단계 = 처음) */
 export const LAND_SIZES = [8, 10, 12, 14, 16, 18, 20];
 
-export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'fruit', 'coin', 'special'] as const;
+export const RES_IDS = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'coin', 'special'] as const;
 export type ResId = (typeof RES_IDS)[number];
 export type Resources = Record<ResId, number>;
 /** 창고 용량 제한을 받는 자원 (엽전 · 특산품은 제한 없음) */
-export const CAPPED: readonly ResId[] = ['rice', 'wood', 'stone', 'cake', 'fruit'];
-export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', fruit: '과일', coin: '엽전', special: '특산품' };
+export const CAPPED: readonly ResId[] = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish'];
+export const RES_NAME: Record<ResId, string> = { rice: '쌀', wood: '나무', stone: '돌', cake: '떡', fruit: '과일', fish: '물고기', coin: '엽전', special: '특산품' };
 /**
  * 장터에서 하루 한도와 따로 '과일·물고기 한도'(그날 장터 한도의 side_market_pct %)를 쓰는 자원 (PRD-fruit-seori 4장 3번).
- * 물고기(5장)가 생기면 여기에 더한다 — 한도 하나를 같이 쓴다 (Profile.marketSideSold)
+ * 과일 · 물고기(5장)가 한도 하나를 같이 쓴다 (Profile.marketSideSold)
  */
-export const SIDE_MARKET: readonly ResId[] = ['fruit'];
+export const SIDE_MARKET: readonly ResId[] = ['fruit', 'fish'];
 
 /** 새 마을이 가지고 시작하는 자원 */
-export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, fruit: 0, coin: 0, special: 0 };
+export const START_RES: Resources = { rice: 50, wood: 50, stone: 0, cake: 0, fruit: 0, fish: 0, coin: 0, special: 0 };
 /** 새 마을의 마을 회관 자리 (땅 한가운데 2×2) */
 export const HALL_AT = { x: 9, y: 9 };
 
@@ -42,7 +42,7 @@ export const CONST = {
   base_slots: 2,
   /** 마을 회관이 이 레벨이 되면 동시에 3개 */
   slots3_hall: 5,
-  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림). 159 에서 20 → 23: 과일 · 엽전 조정으로 빨라진 만큼 (npm run pace, 레벨 30 ≈ 55일) */
+  /** 수확 경험치 = 건물에 쌓여 있던 양 ÷ 이 값 (버림). 160 에서 20 → 23: 과일 · 엽전 조정으로 빨라진 만큼 (npm run pace, 레벨 30 ≈ 55일) */
   harvest_exp_div: 23,
   /** 한 번에 수확을 요청할 수 있는 건물 수 */
   harvest_max: 64,
@@ -71,6 +71,23 @@ export const CONST = {
   feast_pct: 20,
   feast_pct_per: 2,
   feast_exp: 30,
+  /** 잔치에 물고기를 feast_fish 개 더 내면 보너스 + feast_fish_pct %p (PRD-fruit-seori 5장) */
+  feast_fish: 20,
+  feast_fish_pct: 5,
+  /**
+   * 낚시 (PRD-fruit-seori 5장): 기력 최대 fish_energy (호수 2개면 fish_energy2), fish_regen_sec 초마다 1 (서버 시각). 던질 때 1 (놓쳐도).
+   * 입질은 던진 뒤 fish_bite_min ~ fish_bite_max ms (서버가 뽑는다). 입질 뒤 fish_window ms 안에 누르면 성공 (희귀한 것은 fish_window_rare),
+   * 서버가 받은 시각은 네트워크 여유 fish_slack ms 까지 봐준다. 용궁 석등을 이미 받았으면 용왕의 비늘은 물고기 fish_scale_again 개
+   */
+  fish_energy: 10,
+  fish_energy2: 15,
+  fish_regen_sec: 1800,
+  fish_bite_min: 1000,
+  fish_bite_max: 5000,
+  fish_window: 600,
+  fish_window_rare: 400,
+  fish_slack: 300,
+  fish_scale_again: 5,
   /** 보너스(잔치 등)로 더 쌓일 수 있는 여유: 건물에 쌓이는 양의 상한 = 12시간 분량 × (100 + bonus_room_pct) % */
   bonus_room_pct: 40,
   /** 주민 부탁의 경험치 = 부탁한 것의 값어치(엽전) × req_exp_pct % + 5 + 마을 레벨 × 2 */
@@ -108,9 +125,39 @@ export const CONST = {
 export const SEORI_CAP: Partial<Record<ResId, number>> = { rice: 20, wood: 20, stone: 20, fruit: 20, cake: 5, special: 1 };
 export const SEORI_CAP_OTHER = 1;
 /** 서리로 못 가져가는 자원 (엽전. 물고기가 생기면 여기에) */
-export const NO_SEORI: readonly string[] = ['coin'];
+export const NO_SEORI: readonly string[] = ['coin', 'fish'];
 export const seoriCap = (res: ResId) => SEORI_CAP[res] ?? SEORI_CAP_OTHER;
 /** 서리 성공 누적 횟수로 받는 칭호 (번영도 · 랭킹에는 넣지 않는다) */
+/**
+ * 물고기 (PRD-fruit-seori 5장): 도감 순서 = 이 순서. pct = 확률(%), december = 12월(한국 시간)의 확률 — 빙어가 붕어 몫 20%p 를 가져간다.
+ * n = 얻는 물고기(자원). 용왕의 비늘은 처음엔 희귀 장식 '용궁 석등'(prize_lantern), 그 뒤로는 물고기 CONST.fish_scale_again 개. rare = 짧은 입질 창
+ */
+export const FISH = [
+  { id: 'crucian', name: '붕어', pct: 60, december: 40, n: 1, rare: false },
+  { id: 'carp', name: '잉어', pct: 25, december: 25, n: 3, rare: false },
+  { id: 'catfish', name: '메기', pct: 10, december: 10, n: 5, rare: false },
+  { id: 'goldfish', name: '금붕어', pct: 4, december: 4, n: 5, rare: true },
+  { id: 'smelt', name: '빙어', pct: 0, december: 20, n: 2, rare: false },
+  { id: 'scale', name: '용왕의 비늘', pct: 1, december: 1, n: 0, rare: true },
+] as const;
+export type FishId = (typeof FISH)[number]['id'];
+export const FISH_IDS: readonly FishId[] = FISH.map((f) => f.id);
+export const isFishId = (v: unknown): v is FishId => typeof v === 'string' && (FISH_IDS as readonly string[]).includes(v);
+/** roll 을 나누는 순서: 빙어는 붕어 바로 뒤 (12월에 붕어 몫을 나눠 가져서, 잉어 · 메기 · 금붕어 · 비늘의 roll 구간은 어느 달이든 같다) */
+const ROLL_ORDER: readonly FishId[] = ['crucian', 'smelt', 'carp', 'catfish', 'goldfish', 'scale'];
+/** 0 ~ 99 의 roll 로 잡힐 물고기 (month = 한국 시간의 달) */
+export function fishOf(roll: number, month: number): FishId {
+  let acc = 0;
+  for (const id of ROLL_ORDER) {
+    const f = FISH.find((x) => x.id === id)!;
+    acc += month === 12 ? f.december : f.pct;
+    if (roll < acc) return f.id;
+  }
+  return 'crucian';
+}
+/** 도감을 다 채우면 받는 칭호 */
+export const ANGLER_TITLE = '강태공';
+
 export const SEORI_TITLES = [
   { wins: 10, name: '서리 새내기' },
   { wins: 50, name: '서리꾼' },
@@ -158,6 +205,7 @@ export const PRICES: { res: ResId; base: number; idx: number }[] = [
   { res: 'cake', base: 300, idx: 4 },
   { res: 'special', base: 4000, idx: 5 },
   { res: 'fruit', base: 120, idx: 6 },
+  { res: 'fish', base: 150, idx: 7 },
 ];
 
 /** 서버 날짜: 한국 시간 2026-01-01 부터 센 날 수 (하루 한 번 바뀌는 것들의 기준) */

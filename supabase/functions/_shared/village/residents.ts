@@ -105,7 +105,11 @@ export const ASKS: { res: ResId; base: number; grow: number; from: number; worth
   { res: 'cake', base: 5, grow: 1, from: 5, worth: 300 },
   { res: 'special', base: 1, grow: 0, from: 8, worth: 4000 },
   { res: 'fruit', base: 12, grow: 2, from: 7, worth: 120 },
+  // 물고기 부탁 (PRD-fruit-seori 5장): 호수가 열리는 마을 레벨 12부터. 야옹이(고양이)는 들어주면 친밀도 FAV_PCT % 더 (FISH_LOVER)
+  { res: 'fish', base: 4, grow: 1, from: 12, worth: 150 },
 ];
+/** 물고기 부탁을 좋아하는 주민 */
+export const FISH_LOVER: ResidentId = 'cat';
 
 /** 오늘의 할 일의 종류와 나오기 시작하는 마을 레벨 */
 export type TaskKind = 'harvest' | 'construct' | 'request' | 'sell' | 'craft';

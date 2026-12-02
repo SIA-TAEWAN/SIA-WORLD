@@ -1,4 +1,4 @@
--- 159: 시아마을 업데이트 (games/village/PRD-fruit-seori.md) — 저장 · 권한 · 돈만. 규칙(수치 · 건물 · 레시피 · 부탁 · 서리)은 supabase/functions/_shared/village/ 에만 있다.
+-- 160: 시아마을 업데이트 (games/village/PRD-fruit-seori.md) — 저장 · 권한 · 돈만. 규칙(수치 · 건물 · 레시피 · 부탁 · 서리)은 supabase/functions/_shared/village/ 에만 있다.
 --
 -- 이 파일은 단계마다 이어 붙인다 (PRD 8장 순서. 아직 배포 전이라 _village_json · village_commit 은 한 번만 — 단계마다 칸을 더한다). 지금 들어 있는 것:
 --   1. 과일 · 건물 제한 완화 · 엽전 조정 (1 · 3 · 4장)
@@ -17,10 +17,15 @@
 --        village_load_target (service_role): 서리당하는 마을 읽기 (없는 마을이면 null — village_load 처럼 새 마을을 만들지 않는다)
 --        village_seori_commit (service_role): 두 마을을 한 거래로 저장 — 두 줄을 작은 user_id 부터 잠그고, 두 version 을 다 보고('conflict' → 함수가 다시 한다),
 --          상대 마을 · 내 마을을 village_commit 으로. 서리 성공을 가르는 값은 Edge Function 이 crypto 로 뽑는다 (기기가 정하지 않는다)
+--   3. 호수와 낚시 (5장)
+--        새 자원 물고기(fish): 새 마을의 자원 기본값 · 있는 마을에 fish 0 · 0 이상 제약 (호수 · 낚시 상 장식물은 건물 종류라 SQL 에 고칠 것 없음)
+--        낚시 기력 · 그 시각(ms) · 도감 · 던진 찌(물고기 · 입질 시각 — 서버만 읽는다, Edge Function 이 답에서 물고기를 뺀다):
+--          village_profiles.fish_n · fish_at · fish_dex · fish_cast. 잡힐 물고기 · 입질 시각은 Edge Function 이 crypto 로 뽑는다
+--        _village_visit_json: 도감 칸 수(fishDex, 칭호 강태공)
 
 -- ---------- 1. 과일 · 건물 제한 완화 · 엽전 조정 ----------
 
-alter table public.village_profiles alter column resources set default '{"rice":50,"wood":50,"stone":0,"cake":0,"fruit":0,"coin":0}'::jsonb;
+alter table public.village_profiles alter column resources set default '{"rice":50,"wood":50,"stone":0,"cake":0,"fruit":0,"fish":0,"coin":0}'::jsonb;
 update public.village_profiles set resources = resources || '{"fruit":0}'::jsonb where not (resources ? 'fruit');
 alter table public.village_profiles drop constraint if exists village_profiles_fruit_ok;
 alter table public.village_profiles add constraint village_profiles_fruit_ok check (coalesce((resources->>'fruit')::bigint, 0) >= 0);
@@ -44,6 +49,20 @@ alter table public.village_profiles add constraint village_profiles_seori_ok che
   seori_wins >= 0 and raid_n >= 0 and jsonb_typeof(seori_done) = 'array' and jsonb_array_length(seori_done) <= 10
   and jsonb_typeof(news) = 'array' and jsonb_array_length(news) <= 30);
 
+-- ---------- 3. 호수와 낚시 (칸만) ----------
+
+update public.village_profiles set resources = resources || '{"fish":0}'::jsonb where not (resources ? 'fish');
+alter table public.village_profiles drop constraint if exists village_profiles_fish_ok;
+alter table public.village_profiles add constraint village_profiles_fish_ok check (coalesce((resources->>'fish')::bigint, 0) >= 0);
+alter table public.village_profiles add column if not exists fish_n int not null default 10;
+alter table public.village_profiles add column if not exists fish_at bigint not null default 0;
+alter table public.village_profiles add column if not exists fish_dex jsonb not null default '[]'::jsonb;
+alter table public.village_profiles add column if not exists fish_cast jsonb;
+alter table public.village_profiles drop constraint if exists village_profiles_fishing_ok;
+alter table public.village_profiles add constraint village_profiles_fishing_ok check (
+  fish_n >= 0 and fish_at >= 0 and jsonb_typeof(fish_dex) = 'array' and jsonb_array_length(fish_dex) <= 6
+  and (fish_cast is null or jsonb_typeof(fish_cast) = 'object'));
+
 -- 화면에 보내는 마을 모양 (138 + 과일 · 과일·물고기 한도 · 고른 레시피 · 서리 칸 · 주인 닉네임)
 create or replace function public._village_json(p_user uuid, p_now timestamptz) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -57,7 +76,7 @@ begin
     'nickname', coalesce((select x.nickname from public.profiles x where x.id = p_user), ''),
     'profile', jsonb_build_object(
       'name', p.village_name, 'level', p.level, 'exp', p.exp,
-      'resources', jsonb_build_object('special', 0, 'fruit', 0) || p.resources, 'landStage', p.land_stage,
+      'resources', jsonb_build_object('special', 0, 'fruit', 0, 'fish', 0) || p.resources, 'landStage', p.land_stage,
       'prosperity', p.prosperity, 'prosperityAt', public._village_ms(p.prosperity_at), 'praiseCount', p.praise_count,
       'praised', coalesce((select jsonb_agg(x.to_user_id order by x.created_at, x.to_user_id) from public.village_praises x
                            where x.from_user_id = p_user and x.day = public._village_kst_day(p_now)), '[]'::jsonb),
@@ -65,7 +84,8 @@ begin
       'marketDay', p.market_day, 'marketSold', p.market_sold, 'marketSideSold', p.market_side_sold,
       'feastFrom', coalesce(public._village_ms(p.feast_from), 0), 'feastUntil', coalesce(public._village_ms(p.feast_until), 0), 'feastPct', p.feast_pct,
       'reqSeq', p.req_seq, 'dailyDay', p.daily_day, 'dailyBonusDay', p.daily_bonus_day, 'roosterDay', p.rooster_day,
-      'seoriDay', p.seori_day, 'seoriDone', p.seori_done, 'seoriWins', p.seori_wins, 'raidDay', p.raid_day, 'raidN', p.raid_n, 'news', p.news),
+      'seoriDay', p.seori_day, 'seoriDone', p.seori_done, 'seoriWins', p.seori_wins, 'raidDay', p.raid_day, 'raidN', p.raid_n, 'news', p.news,
+      'fishN', p.fish_n, 'fishAt', p.fish_at, 'fishDex', p.fish_dex, 'fishCast', p.fish_cast),
     'buildings', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', b.id, 'type', b.type, 'level', b.level, 'x', coalesce(b.x, 0), 'y', coalesce(b.y, 0), 'state', b.state,
@@ -93,7 +113,7 @@ end $$;
 revoke all on function public._village_json(uuid, timestamptz) from public, anon, authenticated;
 
 -- 저장 (138 + 자원은 보낸 칸 모두 · 과일·물고기 한도 · 고른 레시피 · 부탁의 item · 서리 칸). 나머지는 138 과 같다.
--- 서리 칸은 보낸 것이 있을 때만 (159 전의 함수 · 상태가 보내지 않으면 그대로 둔다). p_action 'seori_victim' = 서리당한 마을 (village_seori_commit)
+-- 서리 칸은 보낸 것이 있을 때만 (160 전의 함수 · 상태가 보내지 않으면 그대로 둔다). p_action 'seori_victim' = 서리당한 마을 (village_seori_commit)
 create or replace function public.village_commit(p_user uuid, p_version bigint, p_t bigint, p_state jsonb, p_action text, p_spend int, p_spend_ref text, p_entry boolean)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -121,6 +141,9 @@ begin
     seori_done = case when jsonb_typeof(p->'seoriDone') = 'array' then p->'seoriDone' else seori_done end,
     raid_day = coalesce((p->>'raidDay')::int, raid_day), raid_n = coalesce((p->>'raidN')::int, raid_n),
     news = case when jsonb_typeof(p->'news') = 'array' then p->'news' else news end,
+    fish_n = coalesce((p->>'fishN')::int, fish_n), fish_at = coalesce((p->>'fishAt')::bigint, fish_at),
+    fish_dex = case when jsonb_typeof(p->'fishDex') = 'array' then p->'fishDex' else fish_dex end,
+    fish_cast = case when p ? 'fishCast' then nullif(p->'fishCast', 'null'::jsonb) else fish_cast end,
     feast_from = public._village_keep(feast_from, nullif((p->>'feastFrom')::bigint, 0)), feast_until = public._village_keep(feast_until, nullif((p->>'feastUntil')::bigint, 0)),
     feast_pct = (p->>'feastPct')::int, req_seq = (p->>'reqSeq')::int, daily_day = (p->>'dailyDay')::int, daily_bonus_day = (p->>'dailyBonusDay')::int, rooster_day = (p->>'roosterDay')::int,
     last_seen_at = case when p_action = 'state' then t else last_seen_at end, updated_at = now(), version = version + 1
@@ -242,12 +265,12 @@ end $$;
 revoke all on function public.village_seori_commit(uuid, bigint, bigint, jsonb, uuid, bigint, jsonb) from public, anon, authenticated;
 grant execute on function public.village_seori_commit(uuid, bigint, bigint, jsonb, uuid, bigint, jsonb) to service_role;
 
--- 구경 화면 (148 과 같고 서리 성공 누적 seoriWins 만 더했다 — 칭호는 화면이 규칙의 SEORI_TITLES 로)
+-- 구경 화면 (148 과 같고 서리 성공 누적 seoriWins · 도감 칸 수 fishDex 만 더했다 — 칭호는 화면이 규칙의 SEORI_TITLES · ANGLER_TITLE 로)
 create or replace function public._village_visit_json(p_me uuid, p_user uuid, p_now timestamptz) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'userId', v.user_id, 'nickname', p.nickname, 'name', v.village_name, 'level', v.level, 'prosperity', v.prosperity,
-    'landStage', v.land_stage, 'mine', v.user_id = p_me, 'seoriWins', v.seori_wins,
+    'landStage', v.land_stage, 'mine', v.user_id = p_me, 'seoriWins', v.seori_wins, 'fishDex', jsonb_array_length(v.fish_dex),
     'praised', exists (select 1 from public.village_praises x where x.from_user_id = p_me and x.to_user_id = p_user and x.day = public._village_kst_day(p_now)),
     'praiseLeft', greatest(0, public._village_praise_per_day()
       - (select count(*) from public.village_praises x where x.from_user_id = p_me and x.day = public._village_kst_day(p_now)))::int,

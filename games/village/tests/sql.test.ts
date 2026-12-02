@@ -15,7 +15,7 @@ import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
  *   · 권한 (security definer · revoke / grant · RLS)
  * 를 본다. 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '159_village_update.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '160_village_update.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
@@ -138,10 +138,10 @@ describe('SQL 에 남은 목록 · 표가 게임 데이터와 같다', () => {
   it('새 마을: 자원 · 마을 회관 자리 · 표의 제약', () => {
     const { special, ...rest } = START_RES;
     expect(special).toBe(0);
-    // 마지막으로 정한 기본값 (159 에서 과일을 더했다. 특산품은 _village_json 이 0 으로 채운다)
+    // 마지막으로 정한 기본값 (160 에서 과일을 더했다. 특산품은 _village_json 이 0 으로 채운다)
     const defaults = [...sql.matchAll(/resources (?:jsonb not null|set) default '([^']+)'::jsonb/g)].map((m) => m[1]);
     expect(defaults.at(-1)).toBe(JSON.stringify(rest));
-    expect(body('_village_json')).toContain("'resources', jsonb_build_object('special', 0, 'fruit', 0) || p.resources");
+    expect(body('_village_json')).toContain("'resources', jsonb_build_object('special', 0, 'fruit', 0, 'fish', 0) || p.resources");
     // 저장은 규칙이 보낸 자원 칸을 모두 (새 자원이 생겨도 village_commit 을 고치지 않는다)
     expect(body('village_commit')).toContain("resources = resources || coalesce((select jsonb_object_agg(e.k, (e.v #>> '{}')::bigint)");
     expect(body('village_load')).toContain(`values (p_user, 'hall', ${HALL_AT.x}, ${HALL_AT.y}, 'done', t, t)`);
@@ -282,7 +282,9 @@ describe('SQL 의 권한 규칙', () => {
     expect(av).toContain('grant select on public.village_admin_villages to authenticated;');
     // 구경: 자원 · 시아코인 · 부탁은 보내지 않는다
     const vj = body('_village_visit_json');
-    for (const no of ['resources', 'sia_coins', 'village_requests', 'goal', 'market_', 'exp']) expect(vj, no).not.toContain(no);
+    for (const no of ['resources', 'sia_coins', 'village_requests', 'goal', 'market_', 'exp', 'fish_cast', 'fish_n']) expect(vj, no).not.toContain(no);
+    // 도감은 칸 수만 (칭호 강태공)
+    expect(vj).toContain("'fishDex', jsonb_array_length(v.fish_dex)");
     expect(sql).toContain('check (from_user_id <> to_user_id)');
   });
 
@@ -336,7 +338,19 @@ describe('138 · 148: Edge Function village-action', () => {
     for (const why of ['self', 'no village', 'already praised', 'praise limit']) expect(fnSrc).toContain(`'${why}'`);
   });
 
-  it('서리 저장 (159): 두 줄을 작은 id 부터 잠그고, 두 version 을 다 본 뒤, 상대 마을 · 내 마을을 village_commit 으로', () => {
+  it('낚시 (160): 기력 · 도감 · 찌는 상태 칸으로 저장하고, 잡힐 물고기 · 입질은 함수가 crypto 로 뽑아 답에서 물고기를 뺀다', () => {
+    const j = body('_village_json').replace(/\s+/g, ' ');
+    expect(j).toContain("'fishN', p.fish_n, 'fishAt', p.fish_at, 'fishDex', p.fish_dex, 'fishCast', p.fish_cast");
+    const c = body('village_commit').replace(/\s+/g, ' ');
+    expect(c).toContain("fish_cast = case when p ? 'fishCast' then nullif(p->'fishCast', 'null'::jsonb) else fish_cast end");
+    expect(sql).toContain('jsonb_array_length(fish_dex) <= 6');
+    expect(fnSrc).toContain("action === 'seori' || action === 'fish_cast' ? roll100()");
+    expect(fnSrc).toContain("const bite = action === 'fish_cast' ? biteMs() : undefined;");
+    // 답 두 곳(바뀐 것 없음 · 저장한 뒤) 모두 hideCast
+    expect(fnSrc.match(/hideCast\((loaded|saved)\.state\)/g)).toHaveLength(2);
+  });
+
+  it('서리 저장 (160): 두 줄을 작은 id 부터 잠그고, 두 version 을 다 본 뒤, 상대 마을 · 내 마을을 village_commit 으로', () => {
     const p = body('village_seori_commit').replace(/\s+/g, ' ');
     const i = (x: string) => {
       const at = p.indexOf(x);

@@ -33,11 +33,13 @@ export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + R
 
 /**
  * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
- * 159(과일 업데이트)의 과수원 · 수박밭 · 감나무 · 원두막 · 소품은 디자인 작업 전까지 코드 그림이다.
+ * 160(과일 업데이트)의 과수원 · 수박밭 · 감나무 · 원두막 · 소품은 디자인 작업 전까지 코드 그림이다.
  * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
  */
 const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([
   'orchard', 'melon', 'persimmon', 'hut', 'straw', 'jangdok', 'firewood', 'laundry', 'coop', 'fruitbasket', 'tangerine',
+  // 160 낚시: 호수(2×2, public/art/b-lake-1.png 를 넣으면 여기서 뺀다) · 낚시꾼 허수아비 · 용궁 석등
+  'lake', 'prize_angler', 'prize_lantern',
 ]);
 /** 익는 건물(수박밭)의 익은 모습 그림 이름 */
 export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
@@ -329,7 +331,7 @@ function drawJisin(g: G, look: number) {
   else box(g, W / 2 - 20, base - 110, 40, 12, 3, COLOR.panel, 2);
 }
 
-// ───────────────────────── 과일 (159) ─────────────────────────
+// ───────────────────────── 과일 (160) ─────────────────────────
 
 /** 잎 덩어리 */
 function leaves(g: G, cx: number, cy: number, r: number, fill = COLOR.win) {
@@ -471,7 +473,7 @@ const DECO: Partial<Record<BuildingType, (g: G) => void>> = {
       box(g, x - r, y - 8, r * 2, 20, 9, i % 2 ? COLOR.lineSoft : ROULETTE.winter, 2.5);
     });
   },
-  // 159: 감나무 · 원두막 · 소품
+  // 160: 감나무 · 원두막 · 소품
   persimmon(g) {
     box(g, 42, BASE - 34, 12, 34, 3, COLOR.inkSoft, 2.5);
     leaves(g, 48, BASE - 58, 28, TABLE.matgo);
@@ -533,6 +535,48 @@ const DECO: Partial<Record<BuildingType, (g: G) => void>> = {
     box(g, 20, BASE - 30, 56, 30, 4, COLOR.emptyLine);
     box(g, 32, BASE - 22, 32, 12, 3, COLOR.white, 2);
     dot(g, 48, BASE - 16, 3, COLOR.accent, 0);
+  },
+  // 호수 (2×2): 물가 풀 · 맑은 물 · 연잎 · 갈대 · 나무 발판
+  lake(g) {
+    const W = CELL * 2;
+    const top = RISE * 2;
+    box(g, 6, top + 8, W - 12, CELL * 2 - 18, 60, COLOR.win);
+    box(g, 16, top + 18, W - 32, CELL * 2 - 40, 52, ROULETTE.winter, 2.5);
+    box(g, 26, top + 28, W - 52, CELL * 2 - 62, 44, TABLE.blackjack, 0);
+    g.lineStyle(2, COLOR.white, 0.7).lineBetween(54, top + 70, 84, top + 70).lineBetween(110, top + 120, 140, top + 120).lineBetween(70, top + 140, 92, top + 140);
+    for (const [x, y] of [[60, top + 104], [132, top + 74]]) {
+      dot(g, x, y, 11, COLOR.win, 2);
+      dot(g, x + 4, y - 3, 3, COLOR.pink, 0);
+    }
+    for (const x of [22, 30, 38]) {
+      seg(g, x, top + 160, x + 2, top + 118, 3, COLOR.inkSoft);
+      box(g, x - 2, top + 116, 6, 16, 3, COLOR.primaryDeep, 1.5);
+    }
+    // 발판과 찌
+    box(g, W - 70, top + 140, 52, 16, 4, COLOR.emptyLine);
+    for (const x of [W - 62, W - 30]) seg(g, x, top + 156, x, top + 170, 5);
+    dot(g, W - 96, top + 112, 5, COLOR.cardRed, 2);
+  },
+  // 낚시꾼 허수아비: 삿갓 · 낚싯대 · 매달린 물고기
+  prize_angler(g) {
+    seg(g, 44, BASE, 44, BASE - 58, 5);
+    seg(g, 22, BASE - 40, 66, BASE - 40, 5);
+    poly(g, [28, BASE - 48, 60, BASE - 48, 56, BASE - 18, 32, BASE - 18], COLOR.teamA, 2.5);
+    dot(g, 44, BASE - 60, 11, COLOR.panel, 2.5);
+    poly(g, [20, BASE - 66, 68, BASE - 66, 44, BASE - 84], COLOR.primaryLight, 2.5);
+    seg(g, 64, BASE - 40, 88, BASE - 92, 3, COLOR.inkSoft);
+    g.lineStyle(1.5, COLOR.outline, 1).lineBetween(88, BASE - 92, 88, BASE - 52);
+    poly(g, [80, BASE - 50, 96, BASE - 50, 92, BASE - 36, 84, BASE - 36], ROULETTE.winter, 2);
+  },
+  // 용궁 석등: 푸른 돌 등과 안의 불빛 · 비늘 무늬
+  prize_lantern(g) {
+    box(g, 26, BASE - 14, 44, 14, 5, ROULETTE.winter);
+    box(g, 40, BASE - 44, 16, 32, 3, ROULETTE.winter, 2.5);
+    box(g, 28, BASE - 74, 40, 32, 6, TABLE.blackjack);
+    box(g, 38, BASE - 66, 20, 18, 4, COLOR.primary, 2);
+    poly(g, [18, BASE - 74, 78, BASE - 74, 48, BASE - 96], ROULETTE.winter, 2.5);
+    dot(g, 48, BASE - 100, 5, COLOR.primary, 2);
+    for (const x of [32, 44, 56]) dot(g, x + 4, BASE - 30 + (x % 8), 3, COLOR.white, 1);
   },
   road(g) {
     box(g, 3, RISE + 3, CELL - 6, CELL - 6, 12, COLOR.lineSoft, 0);
