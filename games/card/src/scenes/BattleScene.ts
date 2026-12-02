@@ -97,6 +97,8 @@ interface FoeView {
   /** 그림 이름 (없으면 코드 그림) */
   art: string | null;
   size: number;
+  /** 맞은 그림이 없는 요괴의 찌그러짐 (다시 맞으면 멈추고 새로) */
+  squash?: Phaser.Tweens.Tween;
   hpBar: Phaser.GameObjects.Graphics;
   hpText: Phaser.GameObjects.Text;
   name: Phaser.GameObjects.Text;
@@ -273,7 +275,7 @@ export class BattleScene extends Phaser.Scene {
     const bg = regionDef(this.run().map.region).bg;
     const g = this.add.graphics();
     if (this.textures.exists(bg)) {
-      // 지역 배경 (480×270) 을 위쪽 580 에 꽉 채움 — 가운데를 남기고 양옆을 자른다
+      // 지역 배경 (공용 지역 배경을 세로로 자른 840×960) 을 위쪽 580 에 꽉 채움 — 가운데를 남기고 양옆을 자른다
       const img = this.add.image(W / 2, 290, bg).setDepth(-1);
       img.setScale(Math.max(W / img.width, 580 / img.height));
       g.fillStyle(COLOR.outline, 0.12);
@@ -1104,12 +1106,9 @@ export class BattleScene extends Phaser.Scene {
     if (!d.moved) {
       // 탭: 고르기 / 이미 고른 카드를 다시 탭하면 쓰기
       if (this.selected === d.uid) {
+        // 대상이 필요한 카드: 요괴를 고르지 않고 다시 누르면 체력이 가장 적은 요괴에게
         if (!this.selectedNeedsTarget()) this.play(d.uid);
-        else {
-          const alive = aliveFoes(this.battle());
-          if (alive.length === 1) this.play(d.uid, alive[0].uid);
-          else this.showTip('요괴를 눌러 대상을 고르세요');
-        }
+        else this.play(d.uid, this.weakestFoe());
       } else {
         this.selected = d.uid;
         this.highlightSel();
@@ -1140,6 +1139,12 @@ export class BattleScene extends Phaser.Scene {
       this.potionSel = null;
       this.render();
     }
+  }
+
+  /** 체력이 가장 적은 살아 있는 요괴 (같으면 왼쪽) — 대상을 고르지 않고 카드·물약을 다시 눌렀을 때 */
+  private weakestFoe(): number {
+    const alive = aliveFoes(this.battle());
+    return alive.reduce((a, f) => (f.hp < a.hp ? f : a), alive[0]).uid;
   }
 
   private foeAt(x: number, y: number): number | null {
@@ -1186,9 +1191,7 @@ export class BattleScene extends Phaser.Scene {
     const d = potionDef(id);
     if (this.potionSel === i) {
       if (d.target === 'none') return this.usePotion(i);
-      const alive = aliveFoes(this.battle());
-      if (alive.length === 1) return this.usePotion(i, alive[0].uid);
-      return this.showTip('요괴를 눌러 대상을 고르세요');
+      return this.usePotion(i, this.weakestFoe());
     }
     this.potionSel = i;
     this.showTip(`${d.name}: ${d.text} — 한 번 더 누르면 사용`);
@@ -1609,7 +1612,7 @@ export class BattleScene extends Phaser.Scene {
     this.time.delayedCall(180, () => this.heroSprite?.clearTint());
   }
 
-  /** 요괴가 맞음: -hit 그림으로 잠깐 바꾸고(없으면 분홍으로 물들임) 흔들린다 */
+  /** 요괴가 맞음: -hit 그림으로 잠깐 바꾼다. 맞은 그림이 없으면 하얗게 번쩍 + 찌그러졌다 돌아온다 */
   private foeHurt(v: FoeView) {
     if (!(v.body instanceof Phaser.GameObjects.Image) || !v.art) {
       this.tweens.add({ targets: v.body, alpha: 0.4, duration: 60, yoyo: true, repeat: 1 });
@@ -1618,10 +1621,18 @@ export class BattleScene extends Phaser.Scene {
     const img = v.body;
     const hit = `${v.art}-hit`;
     v.back?.remove(false);
-    if (this.textures.exists(hit)) {
-      img.setTexture(hit);
-      fit(img, v.size);
-    } else img.setTint(COLOR.pink);
+    v.squash?.stop();
+    img.clearTint();
+    img.setTexture(this.textures.exists(hit) ? hit : v.art);
+    fit(img, v.size);
+    if (!this.textures.exists(hit)) {
+      img.setTintFill(COLOR.white);
+      this.time.delayedCall(70, () => img.active && img.clearTint());
+      const sx = img.scaleX;
+      const sy = img.scaleY;
+      img.setScale(sx * 1.12, sy * 0.86);
+      v.squash = this.tweens.add({ targets: img, scaleX: sx, scaleY: sy, duration: 220, ease: 'Back.easeOut' });
+    }
     v.back = this.time.delayedCall(260, () => {
       if (!img.active) return;
       img.clearTint();
