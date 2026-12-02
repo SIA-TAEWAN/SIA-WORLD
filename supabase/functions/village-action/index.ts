@@ -22,7 +22,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError } from '../_shared/village/rules.ts';
 import { cleanState, cleanStats } from '../_shared/village/state-json.ts';
 import { CONST } from '../_shared/village/balance.ts';
-import { UUID_RE, hideCast, isAction, isEntry, runAction } from '../_shared/village/action.ts';
+import { UUID_RE, hideCast, isAction, isEntry, runAction, unchanged } from '../_shared/village/action.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -46,11 +46,6 @@ const roll100 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 100;
 const biteMs = () => CONST.fish_bite_min + (crypto.getRandomValues(new Uint32Array(1))[0] % (CONST.fish_bite_max - CONST.fish_bite_min + 1));
 /** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
 const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
-
-/** 키 순서와 상관없이 같은 값인지 */
-const sorted = (v: unknown): unknown =>
-  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
-const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 /** 'conflict' 로 다시 할 때 잠깐 쉰다 (동시에 들어온 요청끼리 같은 박자로 계속 부딪히지 않게) */
 const pause = (attempt: number) => new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
@@ -107,9 +102,9 @@ Deno.serve(async (req) => {
       }
 
       // 그냥 읽기(1분마다 다시 읽기 · 타이머)에서 규칙이 아무것도 바꾸지 않았으면 저장하지 않는다:
-      // 건물 · 주민 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다
+      // 건물 · 주민 줄을 매분 다시 쓰지 않고 (가득한 낚시 기력의 fishAt 만 옮긴 것은 바뀐 것으로 보지 않는다 — unchanged), 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다
       // (last_seen_at 은 적기만 하고 읽는 곳이 없다. 들어올 때(entry)는 관리자 1만 때문에 늘 저장)
-      if (action === 'state' && !isEntry(action, args) && !r.spend && same(r.state, cleanState(loaded.state))) {
+      if (action === 'state' && !isEntry(action, args) && !r.spend && unchanged(r.state, cleanState(loaded.state))) {
         hideCast(loaded.state);
         return json({ ...loaded.state, ...r.out });
       }

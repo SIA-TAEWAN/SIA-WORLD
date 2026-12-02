@@ -1144,9 +1144,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** 체력이 가장 적은 살아 있는 요괴 (같으면 왼쪽) — 대상을 고르지 않고 카드·물약을 다시 눌렀을 때 */
-  private weakestFoe(): number {
+  /** 체력이 가장 적은 살아 있는 요괴 (같으면 왼쪽, 없으면 null) — 대상을 고르지 않고 카드·물약을 다시 눌렀을 때 */
+  private weakestFoe(): number | null {
     const alive = aliveFoes(this.battle());
+    if (!alive.length) return null;
     return alive.reduce((a, f) => (f.hp < a.hp ? f : a), alive[0]).uid;
   }
 

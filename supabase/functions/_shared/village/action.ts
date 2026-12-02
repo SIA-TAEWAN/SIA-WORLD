@@ -16,7 +16,7 @@
  */
 import { noStats, type GameStats } from './monuments.ts';
 import {
-  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, fishCast, fishReel, grantMonuments, harvest, move, place,
+  RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, fishCast, fishMax, fishReel, grantMonuments, harvest, move, place,
   praiseGive, refresh, rename, requestDone, requestSkip, seori, seoriLook, sell, settle, store, turn, upgrade, type VillageState, type WallDir,
 } from './rules.ts';
 
@@ -128,6 +128,23 @@ export const ACTIONS: Record<string, Action> = {
 export function hideCast(state: unknown): void {
   const p = (state as { profile?: { fishCast?: unknown } } | null)?.profile;
   if (p && p.fishCast && typeof p.fishCast === 'object') p.fishCast = { ...(p.fishCast as Record<string, unknown>), fish: '' };
+}
+
+/** 키 순서와 상관없이 같은 값인지 */
+const sorted = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+/**
+ * 규칙이 저장할 만한 것을 바꾸지 않았나 (그냥 읽기 'state' 를 저장하지 않을지 — village-action).
+ * 낚시 기력이 가득이면 fishBank 가 fishAt 을 매번 지금으로 옮기지만, 가득한 동안 fishAt 은 아무 데도 쓰이지 않고
+ * 다음 동작의 settle 이 먼저 fishBank 로 다시 적으므로 (최대가 바뀌기 전에) 그 차이만으로는 저장하지 않는다 — 안 그러면 접속한 마을마다 매분 village_commit 이 돈다
+ */
+export function unchanged(after: VillageState, before: VillageState): boolean {
+  if (after.profile.fishN >= fishMax(after) && after.profile.fishAt !== before.profile.fishAt) {
+    return same({ ...after, profile: { ...after.profile, fishAt: before.profile.fishAt } }, before);
+  }
+  return same(after, before);
 }
 
 /** 'state(true)' 처럼 들어올 때 하는 일인가 (village_commit 의 p_entry) */
