@@ -85,7 +85,7 @@ export interface FinishResult {
   verified: boolean;
   reason?: string;
   result: 'clear' | 'fail';
-  /** 'clear' · 'time' · 'fall' · 'hit' · 'quit' */
+  /** 'clear' · 'time' · 'fall' · 'hit' · 'fence' (끝없는 모드 울타리, 규칙 3) · 'quit' */
   why: EndWhy;
   stage: number | null;
   /** 판: 이번 점수 (실패는 0). 끝없는 모드: 거리 m */

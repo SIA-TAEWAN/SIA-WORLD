@@ -115,8 +115,10 @@ function pair(lag: number, drop: (m: NetMsg, from: 'h' | 'g') => boolean = () =>
 function duo(seed: number, lag: number, frames: number, drop?: (m: NetMsg, from: 'h' | 'g') => boolean) {
   const net = pair(lag, drop);
   const chars = [{ character: 'rat' }, { character: 'tiger' }];
-  const hostRun = new Run(createGame({ seed, startRegion: 2, players: chars }));
-  const guestRun = new Run(createGame({ seed, startRegion: 2, players: chars }));
+  // 봇이 일찍 게임오버되지 않게 목숨을 넉넉히 (두 기기 같은 값이라 결정성은 그대로)
+  const game = () => { const g = createGame({ seed, startRegion: 2, players: chars }); for (const p of g.players) p.lives = 99; return g; };
+  const hostRun = new Run(game());
+  const guestRun = new Run(game());
   const host = new HostSession(net.host, 'run1', hostRun, net.clock);
   const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
   const hm = newBotMemo(), gm = newBotMemo();
@@ -176,6 +178,7 @@ describe('두 기기 (메모리 채널)', () => {
     expect(hostRun.s.players[1].score + hostRun.s.players[1].x).not.toBe(0);
     const { log } = hostRun.takeChunk();
     const again = createGame({ seed: 42, startRegion: 2, players: [{ character: 'rat' }, { character: 'tiger' }] });
+    for (const p of again.players) p.lives = 99;
     replayChunk(again, log);
     expect(syncHash(again)).toBe(syncHash(hostRun.s));
     expect(resultOf(again).scores).toEqual(resultOf(hostRun.s).scores);
