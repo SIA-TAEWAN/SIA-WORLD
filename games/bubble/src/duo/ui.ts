@@ -1,5 +1,5 @@
 /**
- * 둘이 하기 화면: 방 목록 → 방 만들기(이름 · 비밀번호) / 들어가기 / 링크(?room=) → 대기실(캐릭터 · 시작 지역 · 준비 · 대화) → 시작 맞추기.
+ * 둘이 하기 화면: 방 목록 → 방 만들기(이름 · 비밀번호) / 들어가기 / 링크(?room=) → 대기실(캐릭터 · 준비 · 대화, 언제나 1지역부터) → 시작 맞추기.
  * 판이 시작되면 main.ts 의 beginGame 으로 넘기고, 판이 끝나면 main 이 back() / again() / leave() 로 돌려준다.
  *
  * 시작 맞추기 (방장 = 대기실 방장):
@@ -48,6 +48,8 @@ export interface DuoCtx {
   enterLandscape(): void;
   /** 테스트 모드 &round= (시작하자마자 그 라운드로) */
   jump: number | null;
+  /** 시작 지역: 언제나 1 (테스트 모드 &region= 만 다르다 — 둘 다 연 지역까지) */
+  startRegion: number;
 }
 
 const GO_RESEND_MS = 1000;
@@ -247,17 +249,12 @@ export function createDuoUi(ctx: DuoCtx) {
     syncLobby();
   }
 
-  /** 내 캐릭터 · 시작 지역 정리 (상대와 같으면 준비 풀기, 방장이면 지역을 둘 다 연 곳까지) */
+  /** 내 캐릭터 정리 (상대와 같으면 준비 풀기) */
   function fixMe() {
     const r = room;
     if (!r) return;
     const p = r.partner;
     if (p && p.char === r.meta.char && r.meta.ready && r.seat === 1) r.set({ ready: false });
-    if (r.amLeader) {
-      const max = maxStart(r.mates);
-      const want = Math.min(max, Math.max(1, r.meta.start || max));
-      if (want !== r.meta.start) r.set({ start: want });
-    }
   }
 
   function seatCard(m: Mate | undefined, leaderId: string | undefined) {
@@ -281,10 +278,7 @@ export function createDuoUi(ctx: DuoCtx) {
     const mates = seated(r.mates);
     const leaderId = leaderOf(r.mates);
     const partner = r.partner;
-    const amLeader = leaderId === ctx.me.id;
-    const max = maxStart(r.mates);
-    const leader = r.mates.find((m) => m.id === leaderId);
-    const start = Math.min(max, Math.max(1, leader?.start ?? 1));
+    const start = Math.min(maxStart(r.mates), Math.max(1, ctx.startRegion));
     const myChar = r.meta.char;
     const ch = (id: string) => {
       const open = ctx.isOpen(id);
@@ -309,9 +303,7 @@ export function createDuoUi(ctx: DuoCtx) {
           <div class="rtitle" data-nobrand>${r.locked ? LOCK : ''}${esc(r.title)}</div>
           <div class="grid sm">${CHAR_IDS.map(ch).join('')}</div>
           <div class="reg">
-            ${amLeader ? `<button class="arrow" type="button" data-r="-1" ${start <= 1 || r.meta.ready ? 'disabled' : ''} aria-label="앞 지역">◀</button>` : ''}
-            <div class="rn"><b>${start}지역 · ${REGIONS[start - 1].name}</b><small>${amLeader ? `시작 지역 · 둘 다 연 ${max}지역까지` : '방장이 고른 시작 지역'}</small></div>
-            ${amLeader ? `<button class="arrow" type="button" data-r="1" ${start >= max || r.meta.ready ? 'disabled' : ''} aria-label="다음 지역">▶</button>` : ''}
+            <div class="rn"><b>${start}지역 · ${REGIONS[start - 1].name}부터</b><small>${start === 1 ? '언제나 라운드 1부터 96까지' : `테스트: 라운드 ${(start - 1) * 8 + 1}부터`}</small></div>
           </div>
           <button class="btn ${r.meta.ready ? '' : 'primary'} go" id="ready" type="button" ${!partner || same ? 'disabled' : ''}>${r.meta.ready ? '준비 풀기' : '준비 ✔'}</button>
           <div class="hint">${hint}</div>
@@ -327,10 +319,6 @@ export function createDuoUi(ctx: DuoCtx) {
       if (partner?.char === id) { toast('친구가 고른 캐릭터예요'); return; }
       ctx.setPick(id);
       r.set({ char: id });
-    }));
-    m.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => {
-      ctx.sfx('toggle');
-      r.set({ start: Math.min(max, Math.max(1, start + Number(b.dataset.r))) });
     }));
     m.querySelector('#ready')!.addEventListener('click', () => {
       // 시작은 이 터치 뒤에 올 수 있다: 안드로이드 전체 화면 + 가로 잠금은 지금
@@ -401,8 +389,7 @@ export function createDuoUi(ctx: DuoCtx) {
     const partner = r.partner;
     if (!partner) return;
     starting = 'pending';
-    const max = maxStart(r.mates);
-    const region = Math.min(max, Math.max(1, r.meta.start));
+    const region = Math.min(maxStart(r.mates), Math.max(1, ctx.startRegion));
     r.set({ busy: true });
     message('판을 여는 중…');
     let st;

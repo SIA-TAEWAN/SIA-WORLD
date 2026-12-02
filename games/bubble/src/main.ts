@@ -17,7 +17,7 @@ import { TitleScene } from './scenes/TitleScene.ts';
 import { PlayScene } from './scenes/PlayScene.ts';
 import { Run, type Inputs } from './game/run.ts';
 import { ChunkSender } from './game/chunks.ts';
-import { Input } from './game/input.ts';
+import { Input, fireInfoOf } from './game/input.ts';
 import { botInput, newBotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice } from './ui/touch.ts';
 import { $, LOCK, closePop, esc, face, full, popOpen, popup, toast } from './ui/dom.ts';
@@ -74,6 +74,7 @@ let me: WorldUser | null = null;
 let info: BubbleInfo;
 let catOwned = false;
 let pick = 'rat';
+/** 시작 지역: 언제나 1 (테스트 모드 &region= 만 다르다) */
 let region = 1;
 let game: Phaser.Game;
 let duoUi: DuoUi | null = null;
@@ -179,7 +180,8 @@ function showHow(onClose?: () => void) {
       <div><span class="key">✚</span>같은 특수 거품을 5개 터뜨리면 십자가가 나와요 (대장전 빼고) · 🔥 불십자가: 그 라운드 동안 불꽃 발사 · 💧 물십자가: 대홍수로 요괴 모두 · ⚡ 천둥십자가: 5초 동안 번개 기둥. 사라진 요괴는 💎 다이아몬드(10,000점)를 남겨요</div>
       <div><span class="key">!</span>오래 걸리면 '서둘러!' 뒤에 저승사자가 와요</div>
       <div><span class="key">👫</span>둘이 하기: 목숨은 따로예요. 다 잃으면 친구를 지켜봐요 · 1~0 키로 대화</div>
-      <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 · Esc 멈춤</div>
+      <div><span class="key">📱</span>왼쪽 아무 데나 엄지를 대고 좌우로 밀면 이동 (조이스틱) · 오른쪽 ⤒ 점프 · 🫧 거품은 누르고 있으면 계속 쏴요</div>
+      <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 (누르고 있으면 계속) · Esc 멈춤</div>
     </div>
     <button class="btn primary" id="howOk" type="button">알겠어요</button>`, (el) => el.querySelector('#howOk')!.addEventListener('click', () => { closePop(); onClose?.(); }));
 }
@@ -189,7 +191,6 @@ function showHow(onClose?: () => void) {
 function showSelect(mode: 'solo' | 'bot' = 'solo') {
   toTitleScene();
   if (!isOpen(pick)) pick = 'rat';
-  region = Math.min(Math.max(1, region || info.unlockedRegion), info.unlockedRegion);
   const render = () => {
     const card = (id: string) => {
       const open = isOpen(id);
@@ -207,9 +208,7 @@ function showSelect(mode: 'solo' | 'bot' = 'solo') {
           <div class="nm">${c.nick} <small>${c.name}</small></div>
           <div class="note">능력은 모두 같아요 · 거품 색과 소리만 달라요</div>
           <div class="reg">
-            <button class="arrow" type="button" data-r="-1" ${region <= 1 ? 'disabled' : ''} aria-label="앞 지역">◀</button>
-            <div class="rn"><b>${regionName(region)}</b><small>${region === info.unlockedRegion ? '이어서 하기' : '깬 지역부터'} · 라운드 ${(region - 1) * 8 + 1}</small></div>
-            <button class="arrow" type="button" data-r="1" ${region >= info.unlockedRegion ? 'disabled' : ''} aria-label="다음 지역">▶</button>
+            <div class="rn"><b>${regionName(region)}부터</b><small>${region === 1 ? '언제나 라운드 1부터 96까지' : `테스트: 라운드 ${(region - 1) * 8 + 1}부터`} · 깬 지역 ${info.cleared.length} / 12</small></div>
           </div>
           <button class="btn primary go" id="go" type="button">시작 ▶</button>
         </div>
@@ -221,11 +220,6 @@ function showSelect(mode: 'solo' | 'bot' = 'solo') {
       if (!isOpen(id)) { lockedInfo(id, render); return; }
       pick = id;
       game.events.emit('bubble-lead', id);
-      render();
-    }));
-    m.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => {
-      region = Math.min(info.unlockedRegion, Math.max(1, region + Number(b.dataset.r)));
-      sfx('toggle');
       render();
     }));
     // 시작: 안드로이드 전체 화면 + 가로 잠금은 이 터치 안에서 바로
@@ -365,6 +359,10 @@ function enterPlay() {
   const memo = newBotMemo();
   const memo2 = newBotMemo();
   const read = () => (LOCAL_BOT ? botInput(cur.run.s, duo?.me ?? 0, memo) : input.read());
+  // 거품 연사: 내 캐릭터가 다시 쏠 수 있는 틱을 본다 (손님은 예측한 내 캐릭터)
+  input.fireInfo = duo?.role === 'guest'
+    ? () => fireInfoOf(cur.run.s, duo.guest!.predictedRaw() ?? cur.run.s.players[duo.me])
+    : () => fireInfoOf(cur.run.s, cur.run.s.players[duo?.me ?? 0]);
   let inputs: () => Inputs = read;
   if (duo?.role === 'host') inputs = () => [read(), duo.host!.guestInput()];
   else if (duo?.role === 'bot') inputs = () => [read(), botInput(cur.run.s, 1, memo2)];
@@ -873,7 +871,8 @@ async function start() {
       channel = (name, key) => new SupaChannel(sb, name, key);
     }
     info = await api.state();
-    region = LOCAL_MODE ? Math.min(LOCAL_REGION ?? 1, info.unlockedRegion) : info.unlockedRegion;
+    // 언제나 1지역부터 (2026-12-02). &region= 은 테스트 모드에서만
+    region = LOCAL_MODE ? Math.min(LOCAL_REGION ?? 1, info.unlockedRegion) : 1;
     if (!api.local) { const owned = await loadOwnedCharacters(true); catOwned = !!owned?.includes('cat'); }
   } catch (e) {
     message(`SIA WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
@@ -883,7 +882,7 @@ async function start() {
   }
   duoUi = createDuoUi({
     me: who, api, channel, info: () => info, isOpen, pick: () => pick, setPick: (id) => { pick = id; }, setMenu, topbar, sfx,
-    showTitle: () => { showTitle(); }, lockedInfo, beginGame: beginDuo, enterLandscape, jump: LOCAL_MODE ? LOCAL_ROUND : null,
+    showTitle: () => { showTitle(); }, lockedInfo, beginGame: beginDuo, enterLandscape, jump: LOCAL_MODE ? LOCAL_ROUND : null, startRegion: LOCAL_MODE ? (LOCAL_REGION ?? 1) : 1,
   });
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
   game = new Phaser.Game({

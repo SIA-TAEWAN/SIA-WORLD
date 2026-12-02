@@ -149,9 +149,7 @@ export class GuestSession {
 
   /** 내 캐릭터 예측 (방장이 아직 쓰지 않은 내 입력을 먼저 돌려 본 모습) — 고쳐질 때는 몇 프레임에 걸쳐 다가간다 */
   predicted(): Player | null {
-    const key = `${this.run.n}:${this.mine.q}:${this.confirmedQ}`;
-    if (this.memo.key !== key) this.memo = { key, p: predict(this.run.s, this.me, this.hostLast, this.mine.after(this.confirmedQ)) };
-    const p = this.memo.p;
+    const p = this.predictedRaw();
     if (!p) { this.shown = null; return null; }
     const t = this.now();
     const sh = this.shown;
@@ -164,6 +162,13 @@ export class GuestSession {
     sh.y += (p.y - sh.y) * k;
     sh.at = t;
     return { ...p, x: Math.round(sh.x), y: Math.round(sh.y) };
+  }
+
+  /** 예측한 내 캐릭터 그대로 (부드럽게 하기 전 — 거품 연사가 fireCd 를 본다) */
+  predictedRaw(): Player | null {
+    const key = `${this.run.n}:${this.mine.q}:${this.confirmedQ}`;
+    if (this.memo.key !== key) this.memo = { key, p: predict(this.run.s, this.me, this.hostLast, this.mine.after(this.confirmedQ)) };
+    return this.memo.p;
   }
 
   private askFull(force = false) {
