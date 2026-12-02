@@ -52,6 +52,18 @@ SHEET = {
     # 다음에 열릴 땅의 자물쇠 팻말 · 강화 중인 건물의 비계 · 망치 · 완성 반짝임 · 널빤지 더미
     # (첫 칸의 비스듬한 풀밭은 쓰지 않는다 — 잠긴 땅 바닥은 이어 붙는 무늬 locked.png)
     'vfx': ('g32', [None, 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-spark', 'fx-planks']),
+    # 물고기 도감 6종 (붕어 · 잉어 · 메기 · 금붕어 · 빙어 · 용왕의 비늘, 96×96. 둘레의 작은 반짝임은 clean 이 지운다)
+    'fishdex': ('g32', ['fish-crucian', 'fish-carp', 'fish-catfish', 'fish-goldfish', 'fish-smelt', 'fish-scale']),
+}
+# 칸이 고르지 않은 시트: 이름 → (왼쪽, 위, 오른쪽, 아래) 를 직접 적는다 (extras())
+BOXES = {
+    # 칭호 3단계(서리 새내기 · 서리꾼 · 전설의 서리꾼) · 강태공 / 팔도 명인 · 소식 메뉴 · 특산품 모둠
+    'badges': {
+        'title-seori1': (0, 0, 390, 400), 'title-seori2': (390, 0, 690, 400), 'title-seori3': (690, 0, 1000, 400), 'title-angler': (1000, 0, 1376, 400),
+        'title-master': (0, 400, 430, 768), 'menu-news': (430, 400, 900, 768), 'icon-specials': (900, 400, 1376, 768),
+    },
+    # 낚시 창의 찌 (가만히 / 입질). 물방울 · 느낌표가 지워지지 않게 clean 없이 자른다. 연못 바탕은 pond()
+    'fishing': {'bobber': (1000, 0, 1376, 374), 'bobber-bite': (1000, 374, 1376, 768)},
 }
 BIG = {'hall', 'pavilion', 'feast', 'shrine', 'jisin'}
 
@@ -134,7 +146,7 @@ def place(src, W, H, fit_w, fit_h, bottom):
 
 def sprite(name, src):
     src = trim(src)
-    if name.startswith('icon-') or name.startswith('menu-'):
+    if name.startswith(('icon-', 'menu-', 'fish-', 'title-')):
         return place(src, 96, 96, 0.92, 0.92, 4)
     if name.startswith('n-'):
         return place(src, 192, 272, 0.92, 0.96, 6)
@@ -236,6 +248,29 @@ def locked():
     return Image.blend(src, tone, 0.22).convert('RGBA')
 
 
+def pond():
+    """낚시 창(.pond-view)의 연못 바탕 640×394: fishing 시트 왼쪽 둥근 네모의 안쪽만 (테두리 · 둥근 모서리는 CSS 가 그린다)"""
+    src = Image.open(os.path.join(SHEETS, 'fishing.png')).convert('RGBA').crop((96, 142, 909, 642))
+    bg = Image.new('RGBA', src.size, (120, 196, 194, 255))
+    bg.alpha_composite(src)
+    return bg.resize((640, 394), Image.LANCZOS)
+
+
+def extras():
+    """BOXES 의 그림 + 연못 바탕"""
+    made = []
+    for sheet, boxes in BOXES.items():
+        im = Image.open(os.path.join(SHEETS, sheet + '.png')).convert('RGBA')
+        for name, box in boxes.items():
+            cell = im.crop(box)
+            if name.startswith('bobber'):
+                made.append(save(place(cell.crop(cell.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox()), 128, 128, 0.98, 0.98, 1), name))
+            else:
+                made.append(save(sprite(name, cell), name))
+    made.append(save(pond(), 'pond'))
+    return made
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     made = []
@@ -255,6 +290,7 @@ if __name__ == '__main__':
     made.append(save(meadow(), 'tile-meadow'))
     made.append(save(yard(), 'tile-yard'))
     made.append(save(locked(), 'tile-locked'))
+    made += extras()
     made.append(card())
     total = sum(os.path.getsize(f) for f in made)
     print(f'{len(made)} files, {total // 1024} KB')
