@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
 import {
-  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, H, INPUT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
+  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, CROSS, CROSSES, H, INPUT, ITEM_AT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
   checkRound, createGame, decodeLog, encodeLog, hashState, jumpToRound, replay, replayChunk, resultOf, step,
-  type Bubble, type GameState,
+  type Bubble, type Enemy, type EnemyType, type GameEvent, type GameState, type ItemKind,
 } from '../src/rules.ts';
 
 const T = TILE;
@@ -476,5 +476,238 @@ describe('자동 플레이', () => {
   it('캐릭터 목록 = 십이지 + 고양이, 시작은 쥐', () => {
     expect(CHARACTERS).toHaveLength(13);
     expect(START_CHAR).toBe('rat');
+  });
+});
+
+describe('십자가 (규칙 3)', () => {
+  /** 요괴 하나 놓기 (멈춰 있게 하려면 s.freeze) */
+  const foe = (s: GameState, type: EnemyType, x: number, y: number): Enemy => {
+    const e: Enemy = { id: s.nextId++, type, x, y, vx: 0, vy: 0, dir: 1, grounded: false, angry: false, t: 0, cd: 1000, base: type === 'reaper' ? 8 : 1000 };
+    s.enemies.push(e);
+    return e;
+  };
+  /** 사람 발밑에 아이템 → 다음 틱에 먹는다 */
+  const give = (s: GameState, kind: ItemKind, pi = 0) => {
+    const p = s.players[pi];
+    s.items.push({ id: s.nextId++, kind, x: p.x, y: p.y, vx: 0, vy: 0, grounded: true, value: 0, ttl: 1000 });
+  };
+  const power = (s: GameState) => s.items.filter((i) => i.kind !== 'food' && i.kind !== 'diamond').map((i) => i.kind);
+  /** n 틱 돌리며 사건 모으기 */
+  const collect = (s: GameState, n: number, inp: number[] = [0]) => {
+    const evs: GameEvent[] = [];
+    for (let i = 0; i < n; i++) { step(s, inp); evs.push(...s.events); }
+    return evs;
+  };
+  const ovl = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number) =>
+    ax + 32 < bx + BODY - 32 && bx + 32 < ax + aw - 32 && ay + 32 < by + BODY - 32 && by + 32 < ay + ah - 32;
+
+  it('같은 종류 특수 거품을 터뜨리면 그 십자가 수가 늘고, 5개면 그 십자가가 나온다', () => {
+    expect(ITEM_AT.cross).toBe(5);
+    for (const [kind, i] of [['fire', 0], ['water', 1], ['thunder', 2], ['letter', -1]] as const) {
+      const s = play(solo());
+      const p = s.players[0];
+      p.invuln = 100000;
+      s.freeze = 100000;
+      bubble(s, kind, p.x, p.y);
+      step(s, [0]);
+      expect(p.crossPops).toEqual([0, 1, 2].map((k) => (k === i ? 1 : 0)));
+      expect(p.specialPops).toBe(1);
+    }
+    CROSSES.forEach((kind, i) => {
+      const t = play(solo(20 + i));
+      t.players[0].crossPops[i] = 5;
+      step(t, [0]);
+      expect(power(t)).toEqual([kind]);
+      expect(t.players[0].crossPops[i]).toBe(0);
+    });
+  });
+  it('십자가도 능력 아이템이라 라운드당 하나 (시계 조건과 같이 채워도) — 남은 것은 다음 라운드에', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.crossPops = [5, 5, 5];
+    p.specialPops = ITEM_AT.clock;
+    step(s, [0]);
+    expect(power(s)).toEqual(['fireCross']);
+    run(s, 30);
+    expect(power(s)).toEqual(['fireCross']);
+    expect(p.crossPops).toEqual([0, 5, 5]);
+    expect(p.specialPops).toBe(ITEM_AT.clock);
+    jumpToRound(s, 2); play(s); step(s, [0]);
+    expect(power(s)).toEqual(['waterCross']);
+    jumpToRound(s, 3); play(s); step(s, [0]);
+    expect(power(s)).toEqual(['thunderCross']);
+    jumpToRound(s, 4); play(s); step(s, [0]);
+    expect(power(s)).toEqual(['clock']);
+  });
+  it('대장전 라운드에는 십자가가 나오지 않고 (수는 남는다), 먹어도 아무 일 없다', () => {
+    const s = solo();
+    jumpToRound(s, 8);
+    play(s);
+    const p = s.players[0];
+    p.invuln = 100000;
+    s.boss!.cd = 100000; s.boss!.vx = 0; s.boss!.vy = 0;
+    p.crossPops = [5, 5, 5];
+    run(s, 5);
+    expect(power(s)).toEqual([]);
+    expect(p.crossPops).toEqual([5, 5, 5]);
+    for (const k of CROSSES) give(s, k);
+    step(s, [0]);
+    expect(p.fireCross).toBe(false);
+    expect(s.flood).toBeNull();
+    expect(s.storm).toBeNull();
+    step(s, [INPUT.FIRE]);
+    expect(s.fireballs).toHaveLength(0);
+    expect(s.bubbles.some((b) => b.kind === 'empty')).toBe(true);
+    jumpToRound(s, 9); play(s); step(s, [0]);
+    expect(power(s)).toEqual(['fireCross']);
+  });
+  it('불십자가: 거품 대신 불꽃 — 곧게 날아가 닿는 요괴를 모두 없앤다 (뚫고 지나감, 저승사자는 그대로)', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.x = 4 * T; p.y = 10 * T; p.dir = 1; p.invuln = 100000;
+    s.enemies = [];
+    s.freeze = 100000;
+    const a = foe(s, 'ghost', 12 * T, 10 * T);
+    const r = foe(s, 'reaper', 17 * T, 10 * T);
+    const b = foe(s, 'ghost', 22 * T, 10 * T);
+    foe(s, 'ghost', 22 * T, 2 * T); // 다른 높이: 남아서 라운드가 끝나지 않게
+    give(s, 'fireCross');
+    step(s, [0]);
+    expect(p.fireCross).toBe(true);
+    const before = p.score;
+    step(s, [INPUT.FIRE]);
+    expect(s.fireballs).toHaveLength(1);
+    expect(s.bubbles.filter((o) => o.kind === 'empty')).toHaveLength(0);
+    const evs = collect(s, 45);
+    expect(s.fireballs).toHaveLength(0); // 벽에서 사라짐
+    expect(s.enemies.map((e) => e.id)).not.toContain(a.id);
+    expect(s.enemies.map((e) => e.id)).not.toContain(b.id);
+    expect(s.enemies.map((e) => e.id)).toContain(r.id);
+    expect(s.enemies).toHaveLength(2);
+    expect(evs.filter((e) => e.t === 'crossKill')).toHaveLength(2);
+    // 마리마다 1,000점 (연쇄 점수 없음) + 다이아몬드 간식 10,000
+    expect(p.score - before).toBe(2 * SCORE.crossKill);
+    const dia = s.items.filter((i) => i.kind === 'diamond');
+    expect(dia).toHaveLength(2);
+    expect(dia.every((i) => i.value === SCORE.diamond && SCORE.diamond === 10000)).toBe(true);
+  });
+  it('불십자가는 쓰러져도 라운드가 끝날 때까지, 다음 라운드에는 다시 거품', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    give(s, 'fireCross');
+    step(s, [0]);
+    expect(p.fireCross).toBe(true);
+    p.invuln = 0;
+    s.shots.push({ id: s.nextId++, kind: 'rock', x: p.x, y: p.y, w: T, h: T, vx: 0, vy: 0, ax: 0, t: 0 });
+    step(s, [0]);
+    expect(p.mode).toBe('dead');
+    run(s, TIMES.dead + 2);
+    expect(p.mode).toBe('play');
+    expect(p.fireCross).toBe(true);
+    jumpToRound(s, 2);
+    expect(p.fireCross).toBe(false);
+    expect(s.fireballs).toEqual([]);
+  });
+  it('갇힌 요괴도 십자가에 사라진다 (다이아몬드)', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.x = 4 * T; p.y = 10 * T; p.dir = 1; p.invuln = 100000; p.fireCross = true;
+    s.enemies = [];
+    s.freeze = 100000;
+    foe(s, 'ghost', 22 * T, 2 * T);
+    const tb = bubble(s, 'trap', 9 * T, 10 * T, { age: -100000 });
+    step(s, [INPUT.FIRE]);
+    const evs = collect(s, 10);
+    expect(s.bubbles.map((o) => o.id)).not.toContain(tb.id);
+    expect(evs.filter((e) => e.t === 'crossKill')).toHaveLength(1);
+    expect(s.items.some((i) => i.kind === 'diamond')).toBe(true);
+  });
+  it('물십자가: 대홍수가 위에서부터 차올라 화면의 요괴가 모두 사라진다 (저승사자 · 사람은 그대로)', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    p.x = 26 * T; p.y = 23 * T; p.invuln = 100000;
+    s.enemies = [];
+    s.freeze = 100000;
+    const top = foe(s, 'ghost', 6 * T, 2 * T);
+    const mid = foe(s, 'ghost', 10 * T, 12 * T);
+    const low = foe(s, 'rock', 14 * T, 22 * T);
+    const reaper = foe(s, 'reaper', 20 * T, 3 * T);
+    give(s, 'waterCross');
+    step(s, [0]);
+    expect(s.flood).not.toBeNull();
+    const lives = p.lives;
+    let evs = collect(s, 30);
+    let ids = s.enemies.map((e) => e.id);
+    expect(ids).not.toContain(top.id);
+    expect(ids).toContain(mid.id);
+    expect(ids).toContain(low.id);
+    expect(ids).toContain(reaper.id);
+    evs = evs.concat(collect(s, TIMES.flood - 30));
+    const kills = evs.filter((e) => e.t === 'crossKill');
+    expect(kills).toHaveLength(3);
+    expect(kills.some((k) => k.t === 'crossKill' && k.x === reaper.x && k.y === reaper.y)).toBe(false);
+    ids = s.enemies.map((e) => e.id);
+    expect(ids.filter((id) => id !== reaper.id)).toEqual([]);
+    expect(s.phase).toBe('clear'); // 다 사라졌으니 간식 시간
+    expect(p.mode).toBe('play');
+    expect(p.lives).toBe(lives);
+    run(s, TIMES.floodEnd);
+    expect(s.flood).toBeNull();
+  });
+  it('천둥십자가: 몇 초 동안 번개 기둥이 떨어지고, 기둥 안의 요괴만 사라진다 — 같은 시드면 같은 자리', () => {
+    const setup = (seed: number) => {
+      const s = play(solo(seed));
+      const p = s.players[0];
+      p.invuln = 100000;
+      s.enemies = [];
+      s.freeze = 100000;
+      for (let c = 2; c <= 28; c += 2) foe(s, 'ghost', c * T, (c % 4 ? 6 : 16) * T);
+      foe(s, 'reaper', 15 * T, 3 * T);
+      give(s, 'thunderCross');
+      step(s, [0]);
+      return s;
+    };
+    const go = (s: GameState) => collect(s, TIMES.storm + TIMES.strikeWarn + TIMES.strikeShow + 2);
+    const s = setup(31);
+    expect(s.storm).not.toBeNull();
+    const foes = s.enemies.filter((e) => e.type !== 'reaper').map((e) => ({ x: e.x, y: e.y }));
+    const evs = go(s);
+    const xs = evs.flatMap((e) => (e.t === 'strike' ? [e.x] : []));
+    expect(xs).toHaveLength(Math.ceil(TIMES.storm / TIMES.strikeEvery));
+    expect(s.storm).toBeNull();
+    expect(s.strikes).toEqual([]);
+    const killed = new Set(evs.flatMap((e) => (e.t === 'crossKill' ? [`${e.x},${e.y}`] : [])));
+    for (const f of foes) {
+      const inStrike = xs.some((x) => ovl(x, -H, CROSS.strikeW, 3 * H, f.x, f.y));
+      expect(killed.has(`${f.x},${f.y}`), `${f.x / T},${f.y / T}`).toBe(inStrike);
+    }
+    expect(killed.size).toBeGreaterThan(0);
+    // 사람은 다치지 않는다
+    expect(s.players[0].lives).toBe(LIVES);
+    // 같은 시드 → 같은 번개 자리 · 같은 상태
+    const s2 = setup(31);
+    const xs2 = go(s2).flatMap((e) => (e.t === 'strike' ? [e.x] : []));
+    expect(xs2).toEqual(xs);
+    expect(hashState(s2)).toBe(hashState(s));
+  });
+  it('다이아몬드 간식: 10,000점', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    s.items.push({ id: s.nextId++, kind: 'diamond', x: p.x, y: p.y, vx: 0, vy: 0, grounded: true, value: SCORE.diamond, ttl: 100 });
+    step(s, [0]);
+    expect(p.score).toBe(10000);
+    expect(s.events.some((e) => e.t === 'eat' && e.kind === 'diamond' && e.value === 10000)).toBe(true);
+  });
+  it('십자가 효과 도중 JSON 으로 저장했다 이어도 같은 결과', () => {
+    const s = play(solo(44));
+    s.players[0].invuln = 100000;
+    give(s, 'thunderCross');
+    run(s, 50);
+    s.players[0].fireCross = true;
+    s.flood = { t: 10, owner: 0 };
+    const copy = JSON.parse(JSON.stringify(s)) as GameState;
+    const inp = [INPUT.FIRE];
+    for (let i = 0; i < 300; i++) { step(s, i % 20 < 2 ? inp : [0]); step(copy, i % 20 < 2 ? inp : [0]); }
+    expect(hashState(copy)).toBe(hashState(s));
   });
 });

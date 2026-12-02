@@ -10,7 +10,9 @@ export type EnemyType = 'wisp' | 'rock' | 'ghost' | 'spring' | 'wing' | 'fire' |
 /** 라운드에서 흘러나오는 특수 거품 */
 export type SpecialKind = 'none' | 'water' | 'thunder' | 'fire' | 'letter';
 export type BubbleKind = 'empty' | 'trap' | 'water' | 'thunder' | 'fire' | 'letter';
-export type ItemKind = 'food' | 'shoes' | 'candyRange' | 'candySpeed' | 'candyRate' | 'umbrella' | 'clock';
+export type CrossKind = 'fireCross' | 'waterCross' | 'thunderCross';
+/** 'diamond' = 십자가로 없앤 요괴가 떨어뜨리는 간식 (value 10,000) */
+export type ItemKind = 'food' | 'diamond' | 'shoes' | 'candyRange' | 'candySpeed' | 'candyRate' | 'umbrella' | 'clock' | CrossKind;
 export type ShotKind = 'rock' | 'fire' | 'bottle' | 'laser' | 'orb';
 
 export interface EnemySpawn {
@@ -71,6 +73,10 @@ export interface Player {
   pops: number;
   waterPops: number;
   specialPops: number;
+  /** 십자가 조건: 터뜨린 [불, 물, 번개] 거품 수 (CROSSES 순서) */
+  crossPops: number[];
+  /** 불십자가를 먹었다: 이 라운드가 끝날 때까지 거품 대신 불꽃을 쏜다 (쓰러져도 그대로) */
+  fireCross: boolean;
   /** 물에 휩쓸리는 중 (물 id, 0 = 아님) */
   carried: number;
 }
@@ -172,6 +178,36 @@ export interface Flame {
   kills: number;
 }
 
+/** 불십자가 불꽃: 곧게 날아가 닿는 요괴를 모두 없애고 (뚫고 지나감) 옆 벽에서 사라진다 */
+export interface Fireball {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  owner: number;
+}
+
+/** 물십자가 대홍수: t 틱 동안 물이 위에서부터 차오른다 (TIMES.flood 에 판 전체) */
+export interface Flood {
+  t: number;
+  owner: number;
+}
+
+/** 천둥십자가 번개 폭풍: t 틱째, n 번째 번개까지 정함 */
+export interface Storm {
+  t: number;
+  n: number;
+  owner: number;
+}
+
+/** 번개 한 줄기: x 부터 CROSS.strikeW 폭의 세로 기둥. t < TIMES.strikeWarn 동안 경고, 그 틱에 내리친다 */
+export interface Strike {
+  id: number;
+  x: number;
+  t: number;
+  owner: number;
+}
+
 export interface Boss {
   region: number;
   x: number;
@@ -204,6 +240,8 @@ export type GameEvent =
   | { t: 'die'; p: number }
   | { t: 'out'; p: number }
   | { t: 'special'; kind: BubbleKind; p: number }
+  | { t: 'crossKill'; p: number; x: number; y: number }
+  | { t: 'strike'; x: number }
   | { t: 'bossHit'; hp: number }
   | { t: 'bossDown'; p: number }
   | { t: 'clear'; round: number }
@@ -242,6 +280,11 @@ export interface GameState {
   waters: Water[];
   bolts: Bolt[];
   flames: Flame[];
+  /** 십자가 효과 (라운드가 바뀌면 사라진다) */
+  fireballs: Fireball[];
+  flood: Flood | null;
+  storm: Storm | null;
+  strikes: Strike[];
   boss: Boss | null;
   /** 이 판에서 깬 지역 */
   regionsCleared: number[];

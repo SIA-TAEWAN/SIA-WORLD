@@ -9,7 +9,7 @@ import {
 } from '../rules.ts';
 import { ApiError, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { faceUrl, fullUrl, heroUrl, preload, bgUrl } from '../assets.ts';
+import { faceUrl, fullUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME, TERRAIN_TIP } from './battle.ts';
 import { ActionPlay } from './action.ts';
@@ -245,7 +245,7 @@ export function startApp(opts: AppOpts) {
     }
     game = { g, run, general, setup, logIdx: g.s.log.length };
     const me = setup.side;
-    preload([heroUrl(general), ...SIDE_ZODIAC[1 - me].map(heroUrl), ...SIDE_ZODIAC[me].map(heroUrl), heroUrl('dog'), bgUrl('field'), bgUrl('sky')]);
+    preloadWar([general, ...SIDE_ZODIAC[1 - me], ...SIDE_ZODIAC[me]]);
     mapView?.dispose();
     mapView = new MapView(g.s, me, general, {
       onSelect: renderPanel,
@@ -649,15 +649,19 @@ export function startApp(opts: AppOpts) {
     const seed = opts.trySeed ?? 7;
     const params = new URLSearchParams(location.search);
     const back = () => { show('title'); renderTitle(); };
+    // 그림 확인용: &side=0|1 (내 진영) &general=<띠|cat>
+    const side = (params.get('side') === '1' ? 1 : 0) as Side;
+    const general = params.get('general') || SIDE_ZODIAC[side][0];
+    preloadWar([general, ...SIDE_ZODIAC[0], ...SIDE_ZODIAC[1]]);
     if (kind === 'battle') {
       const terrain = (['field', 'forest', 'mountain', 'river'].includes(params.get('terrain') ?? '') ? params.get('terrain') : 'field') as Terrain;
       const base = MAP.baseForce;
       const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1 };
-      startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), 0, 'rat', won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
+      startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), side, general, won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
     } else if (kind === 'fort' || kind === 'train') {
-      runAction({ kind, seed, difficulty: 'normal' }, 0, 'rat', win => { toast(win ? '성공!' : '실패'); back(); });
+      runAction({ kind, seed, difficulty: 'normal' }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
     } else if (kind === 'map') {
-      newGame({ seed, difficulty: 'normal', side: 0 }, 'local-try', 'rat', []);
+      newGame({ seed, difficulty: 'normal', side }, 'local-try', general, []);
     }
   }
 

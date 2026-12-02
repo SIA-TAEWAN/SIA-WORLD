@@ -9,7 +9,7 @@ import {
   type FinishResult, type StartResult, type WalkApi, type WalkInfo,
 } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { bgUrl, faceUrl, fullUrl, heroUrl, preload, propUrl, yokaiUrl } from '../assets.ts';
+import { faceUrl, fullUrl, preload, propUrl, regionUrl, sideUrl, yokaiUrl } from '../assets.ts';
 import { ANIMAL, LOOKS, NICK, lookOf } from './regions.ts';
 import { Play } from './play.ts';
 
@@ -24,7 +24,6 @@ export interface AppOpts {
 type Screen = 'title' | 'select' | 'map' | 'play';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
-const abs = (u: string | null) => (u ? new URL(u, location.href).href : '');
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const stageName = (n: number) => `${Math.ceil(n / 3)}-${((n - 1) % 3) + 1}`;
 const HERO_KEY = 'siawalk:hero';
@@ -80,7 +79,7 @@ export function startApp(opts: AppOpts) {
   const fixHero = () => { if (!available(hero)) hero = available(info.character) ? info.character : 'rat'; };
   fixHero();
   void refreshCat().then(() => { const h = store.get(HERO_KEY); if (h && available(h)) hero = h; fixHero(); renderAll(); });
-  preload([heroUrl(hero), ...LOOKS.slice(0, 1).map(l => bgUrl(l.bg)), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
+  preload([sideUrl(hero), regionUrl(LOOKS[0].bg), propUrl('goalFlag'), propUrl('bell'), propUrl('clock'), propUrl('log'), yokaiUrl('wisp')]);
 
   // ---------- 공통 ----------
   let toastH = 0;
@@ -218,7 +217,7 @@ export function startApp(opts: AppOpts) {
       sfx('toggle');
       hero = focus;
       store.set(HERO_KEY, hero);
-      preload([heroUrl(hero)]);
+      preload([sideUrl(hero)]);
       if (selectFrom === 'map') openMap();
       else { show('title'); renderTitle(); }
     });
@@ -267,9 +266,7 @@ export function startApp(opts: AppOpts) {
       card.style.setProperty('--band', look.band);
       const pic = document.createElement('div');
       pic.className = 'rpic';
-      pic.style.backgroundImage = `url("${abs(bgUrl(look.bg))}")`;
-      if (look.night) pic.classList.add('night');
-      if (look.bg.startsWith('vb')) pic.style.backgroundPosition = 'center 96%';
+      pic.style.backgroundImage = `url("${regionUrl(look.bg)}")`;
       pic.innerHTML = `<span class="rnum">${r}</span><img class="rz" src="${faceUrl(look.zodiac)}" alt="" />${done ? '<span class="rdone">✔</span>' : ''}`;
       card.append(pic);
       const name = document.createElement('div');

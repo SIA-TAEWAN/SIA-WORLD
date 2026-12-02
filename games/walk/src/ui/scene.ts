@@ -7,8 +7,8 @@ import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { BG_CROP, bgUrl, img, propUrl, yokaiUrl } from '../assets.ts';
-import { drawHero, heroArt } from './hero.ts';
+import { img, propUrl, regionUrl, yokaiUrl } from '../assets.ts';
+import { FRAME, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 
 const INK = '#2A1A10';
@@ -40,6 +40,11 @@ const hash = (n: number) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
+/**
+ * 달리기 칸 순서 (hero.ts FRAME): 내딛기 → 떠오름 → 내딛기 → 떠오름. 달리기4(낮게 웅크림)를 넣으면 머리가 8~14px 오르내려
+ * 통통 튀어 보여서 빼고, 웅크림은 착지 때 한 번 쓴다.
+ */
+const RUN_CYCLE = [FRAME.run1, FRAME.run2, FRAME.run3, FRAME.run2];
 /** 착지 때 눌리는 시간 (초) — 점프가 0.48초라 짧게 */
 const LAND_SQUASH = 0.09;
 
@@ -61,7 +66,7 @@ export class Scene {
   private flagT = new Map<number, number>();
   /** 결승 뒤 제자리 점프 세 번 (초, 0 = 아님) */
   celebrate = 0;
-  private bgCache: { key: string; cv: HTMLCanvasElement; tileW: number } | null = null;
+  private bgCache = new Map<string, { cv: HTMLCanvasElement; tileW: number; topColor: string }>();
   private endlessLook = 0;
   private lookFade = 0;
   private prevLook: RegionLook | null = null;
@@ -168,7 +173,7 @@ export class Scene {
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt);
     if (this.celebrate > 0) this.celebrate += dt;
     const s = this.run.s;
-    // 걸음: 40px 마다 한 박자 (걷는 속도 180px/초 → 한 걸음 약 0.44초, 초당 2.25걸음 · 규칙 3 걷기)
+    // 걸음: 40px 마다 한 칸 (걷는 속도 180px/초 → 초당 4.5칸 · 규칙 3 걷기)
     if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 40;
     for (const p of this.parts) {
       p.life += dt;
@@ -188,7 +193,6 @@ export class Scene {
         this.endlessLook = k;
         this.look = lookOf(k + 1);
         this.lookFade = 1;
-        this.bgCache = null;
       }
       if (this.lookFade > 0) this.lookFade = Math.max(0, this.lookFade - dt);
     }
@@ -255,51 +259,64 @@ export class Scene {
     }
   }
 
-  /** 배경 그림 (느린 패럴랙스, 좌우 뒤집어 이어 붙임) */
+  /**
+   * 배경 그림 (느린 패럴랙스). 지역 그림은 좌우가 이어지게 그려져 있어 그대로 이어 붙인다.
+   * 그림 아래의 땅 색 띠(horizon 아래)는 잘라 내고, 그 위 끝이 코드 땅 윗면(G) 바로 아래에 오게 키운다. 화면 위가 남으면 그림 맨 윗줄 색으로 채운다.
+   */
   private drawBg(ctx: CanvasRenderingContext2D, look: RegionLook, left: number, right: number, top: number, k: number, alpha: number): void {
-    const im = img(bgUrl(look.bg));
+    const im = img(regionUrl(look.bg));
     if (!im) return;
     const res = Math.min(2, Math.max(1, k));
-    const key = `${look.bg}:${look.tint}:${res}`;
-    let c = this.bgCache;
-    if (!c || c.key !== key) {
-      const crop = BG_CROP[look.bg] ?? [0, 0, 1, 1];
-      const sx = crop[0] * im.naturalWidth, sy = crop[1] * im.naturalHeight, sw = crop[2] * im.naturalWidth, sh = crop[3] * im.naturalHeight;
-      const H = 560;
+    const key = `${look.bg}:${res}`;
+    // 보여 줄 높이 (세계 px): 그림의 땅 띠 윗선이 G + 6 (풀 줄 아래)에 오게
+    const H = G + 6;
+    let c = this.bgCache.get(key);
+    if (!c) {
+      const sw = im.naturalWidth, sh = Math.round(im.naturalHeight * look.horizon);
       const tileW = Math.round((sw / sh) * H);
       const cv = document.createElement('canvas');
-      cv.width = Math.round(tileW * 2 * res);
+      cv.width = Math.round(tileW * res);
       cv.height = Math.round(H * res);
       const x = cv.getContext('2d')!;
       x.scale(res, res);
-      x.drawImage(im, sx, sy, sw, sh, 0, 0, tileW, H);
-      x.save();
-      x.translate(tileW * 2, 0);
-      x.scale(-1, 1);
-      x.drawImage(im, sx, sy, sw, sh, 0, 0, tileW, H);
-      x.restore();
-      if (look.tint) {
-        x.globalCompositeOperation = 'multiply';
-        x.fillStyle = look.tint;
-        x.fillRect(0, 0, tileW * 2, H);
-        x.globalCompositeOperation = 'source-over';
-      }
-      // 멀리 있는 그림이라 살짝 흐리게 (배경 속 섬 · 지붕을 밟을 수 있는 땅으로 착각하지 않게): 아래로 갈수록 더
+      x.drawImage(im, 0, 0, sw, sh, 0, 0, tileW, H);
+      // 위쪽 빈 하늘 색 (맨 윗줄 평균) — 작은 캔버스에서 읽는다 (큰 배경 캔버스를 willReadFrequently 로 만들면 GPU 가속이 꺼져 매 프레임 그리기가 느려진다)
+      let topColor = '#9FD6FF';
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 64;
+        probe.height = 1;
+        const px = probe.getContext('2d', { willReadFrequently: true })!;
+        px.drawImage(im, 0, 0, sw, 1, 0, 0, 64, 1);
+        const d = px.getImageData(0, 0, 64, 1).data;
+        let r = 0, g = 0, b = 0;
+        const n = d.length / 4;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+        topColor = `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`;
+      } catch { /* 읽지 못하면 기본 하늘색 */ }
+      // 멀리 있는 그림이라 살짝 흐리게 (배경 속 지붕 · 바위를 밟을 수 있는 땅으로 착각하지 않게, 장애물이 잘 보이게): 아래로 갈수록 더
       const haze = x.createLinearGradient(0, 0, 0, H);
       const hz = look.night > 0 ? '20,28,80' : '255,255,255';
-      haze.addColorStop(0, `rgba(${hz},0.08)`);
-      haze.addColorStop(1, `rgba(${hz},0.34)`);
+      haze.addColorStop(0, `rgba(${hz},${0.04 * look.haze})`);
+      haze.addColorStop(0.55, `rgba(${hz},${0.1 * look.haze})`);
+      haze.addColorStop(1, `rgba(${hz},${0.26 * look.haze})`);
       x.fillStyle = haze;
-      x.fillRect(0, 0, tileW * 2, H);
-      c = this.bgCache = { key, cv, tileW };
+      x.fillRect(0, 0, tileW, H);
+      c = { cv, tileW, topColor };
+      if (this.bgCache.size > 3) this.bgCache.clear();
+      this.bgCache.set(key, c);
     }
-    const span = c.tileW * 2;
+    const span = c.tileW;
     const scroll = this.cam * 0.18;
     ctx.save();
     ctx.globalAlpha *= alpha;
-    for (let x = Math.floor((left + scroll) / span) * span - scroll; x < right; x += span) ctx.drawImage(c.cv, x, -10, span, 560);
+    if (top < 0) {
+      ctx.fillStyle = c.topColor;
+      ctx.fillRect(left, top, right - left, -top + 1);
+    }
+    // 이음매에 머리카락 같은 틈이 보이지 않게 1px 겹친다
+    for (let x = Math.floor((left + scroll) / span) * span - scroll; x < right; x += span) ctx.drawImage(c.cv, x, 0, span + 1, H);
     ctx.restore();
-    void top;
   }
 
   /** 가까운 언덕 줄 (중간 패럴랙스) */
@@ -878,6 +895,16 @@ export class Scene {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(face, 1);
+    if (im && this.look.night > 0) {
+      // 밤 배경 그림이 어두워서 (그림자 요괴는 거의 같은 색) 뒤에 옅은 달빛 동그라미
+      const g = ctx.createRadialGradient(0, -2, 4, 0, -2, sz * 0.62);
+      g.addColorStop(0, 'rgba(255,244,214,0.75)');
+      g.addColorStop(1, 'rgba(255,244,214,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -2, sz * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (im) ctx.drawImage(im, -sz / 2, -sz / 2 - 2, sz, sz);
     else {
       ctx.fillStyle = '#9FD6FF';
@@ -912,40 +939,42 @@ export class Scene {
     if (this.celebrate > 0) {
       const c = this.celebrate;
       const hop = c < 1.5 ? Math.abs(Math.sin((c / 0.5) * Math.PI)) * 36 : 0;
-      drawHero(ctx, art, x, y - hop, HERO_H, hop > 4 ? 2 : 0, 1, { sy: hop > 4 ? 1.06 : 1 });
+      drawHero(ctx, art, x, y - hop, HERO_H, hop > 4 ? FRAME.jumpUp : FRAME.idle, 1, { sy: hop > 4 ? 1.04 : 1 });
       return;
     }
     switch (s.mode) {
       case MODE.ground: {
         const moving = Math.abs(s.vx) > 80;
-        const f = moving ? [0, 1, 2, 1][Math.floor(this.runPhase) % 4] : 0;
-        // 걷기: 걸음마다 살짝 (2px) 오르내림, 몸은 거의 안 기울인다
-        const bob = moving ? -Math.abs(Math.sin(this.runPhase * Math.PI / 2)) * 2 : 0;
-        const breathe = moving ? 1 : 1 + 0.015 * Math.sin(this.T * 3);
+        // 달리기 칸은 그림 자체가 오르내린다 (달리기2 = 공중, 달리기4 = 낮게 웅크림) → 코드로 더 흔들지 않는다
         const sq = this.landSquash > 0 ? this.landSquash / LAND_SQUASH : 0;
-        drawHero(ctx, art, x, y + bob, HERO_H, f, face, { sx: 1 + 0.14 * sq, sy: (1 - 0.18 * sq) * breathe, alpha, rot: moving ? face * 0.025 : 0 });
+        // 착지 순간은 웅크림(달리기4) 칸 + 살짝 눌림
+        const f = sq > 0 ? FRAME.run4 : moving ? RUN_CYCLE[Math.floor(this.runPhase) % RUN_CYCLE.length] : FRAME.idle;
+        const breathe = moving ? 1 : 1 + 0.015 * Math.sin(this.T * 3);
+        drawHero(ctx, art, x, y, HERO_H, f, face, { sx: 1 + 0.06 * sq, sy: (1 - 0.08 * sq) * breathe, alpha });
         break;
       }
       case MODE.air: {
         const vy = s.vy / SUB;
         // 점프가 짧고 빨라서 (최고 8.5 px/틱) 오를 때 늘이기를 조금 세게, 내려올 때는 몸을 앞으로 기울인다
-        const stretch = vy < 0 ? Math.min(0.12, -vy * 0.016) : 0;
-        const rot = Math.max(-0.35, Math.min(0.35, vy * 0.03)) * face;
-        drawHero(ctx, art, x, y, HERO_H, vy < -2 ? 2 : 1, face, { sx: 1 - stretch * 0.6, sy: 1 + stretch, rot, pivot: 0.5, alpha });
+        // 오를 때 = 오름 칸, 꼭대기를 지나면 내림 칸 (그림이 자세를 보여 주니 늘이기 · 기울이기는 살짝만)
+        const stretch = vy < 0 ? Math.min(0.06, -vy * 0.008) : 0;
+        const rot = Math.max(-0.15, Math.min(0.15, vy * 0.015)) * face;
+        drawHero(ctx, art, x, y, HERO_H, vy < 0 ? FRAME.jumpUp : FRAME.jumpDown, face, { sx: 1 - stretch * 0.6, sy: 1 + stretch, rot, pivot: 0.5, alpha });
         break;
       }
       case MODE.vine: {
         const v = this.run.world.vines[s.vine];
         const tip = v ? vineTip(v, t) : { x, y: y - BODY_H };
         const ang = v ? Math.atan2(tip.x - v.x, tip.y - v.y) : 0;
-        drawHero(ctx, art, tip.x, tip.y + 4, HERO_H, 3, face, { rot: -ang, pivot: 1, alpha });
+        // 매달리기 칸: 손(칸 맨 위)을 덩굴 끝에
+        drawHero(ctx, art, tip.x, tip.y - 2, HERO_H, FRAME.hang, face, { rot: -ang, anchorY: HANG_Y, alpha });
         break;
       }
       case MODE.stumble: {
         const e = STUMBLE_TICKS - s.stun;
-        if (e < 26) drawHero(ctx, art, x, y, HERO_H * 0.8, 4, face, { rot: -face * (e / 26) * Math.PI * 2, pivot: 0.5 });
+        if (e < 26) drawHero(ctx, art, x, y, HERO_H, FRAME.hurt, face, { rot: -face * (e / 26) * Math.PI * 2, pivot: 0.45 });
         else {
-          drawHero(ctx, art, x, y, HERO_H, 0, face, { sy: 0.92 });
+          drawHero(ctx, art, x, y, HERO_H, FRAME.idle, face, { sy: 0.92 });
           // 빙글빙글 별
           for (let k = 0; k < 3; k++) {
             const a = this.T * 5 + (k * Math.PI * 2) / 3;
@@ -961,16 +990,16 @@ export class Scene {
           ctx.beginPath();
           ctx.rect(this.deathX - 80, -400, 160, WATER_Y + 400);
           ctx.clip();
-          drawHero(ctx, art, this.deathX, WATER_Y + 10 + e * 1.6, HERO_H, 1, face, { alpha: Math.max(0, 1 - e / DEAD_TICKS), rot: 0.2 * Math.sin(e / 3) });
+          drawHero(ctx, art, this.deathX, WATER_Y + 10 + e * 1.6, HERO_H, FRAME.hurt, face, { alpha: Math.max(0, 1 - e / DEAD_TICKS), rot: 0.2 * Math.sin(e / 3) });
           ctx.restore();
         } else {
           const up = e * 5 - e * e * 0.16;
-          drawHero(ctx, art, this.deathX - face * e * 1.5, this.deathY - up, HERO_H, 4, face, { rot: -face * e * 0.25, pivot: 0.5, alpha: Math.max(0, 1 - e / DEAD_TICKS) });
+          drawHero(ctx, art, this.deathX - face * e * 1.5, this.deathY - up, HERO_H, FRAME.hurt, face, { rot: -face * e * 0.25, pivot: 0.5, alpha: Math.max(0, 1 - e / DEAD_TICKS) });
         }
         break;
       }
       default:
-        drawHero(ctx, art, x, y, HERO_H, 0, face, { alpha });
+        drawHero(ctx, art, x, y, HERO_H, FRAME.idle, face, { alpha });
     }
     // 방울 (한 번 막아 줌)
     if (s.bell && s.mode !== MODE.dead) {
