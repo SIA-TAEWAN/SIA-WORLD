@@ -83,8 +83,7 @@ button{font:inherit;color:inherit}
 /* 지도 */
 .regions{flex:1;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;align-items:center;padding:6px 4px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;min-height:0}
 .region{flex:none;width:clamp(168px,22vw,210px);scroll-snap-align:start;display:flex;flex-direction:column;background:var(--panel);border:3px solid var(--ink);border-radius:20px;box-shadow:0 5px 0 var(--ink);overflow:hidden;position:relative}
-.rpic{position:relative;height:clamp(86px,30vh,150px);background-size:cover;background-position:center 75%;border-bottom:3px solid var(--ink)}
-.rpic.night::after{content:'';position:absolute;inset:0;background:rgba(20,28,80,.32)}
+.rpic{position:relative;height:clamp(86px,30vh,150px);background-size:auto 124%;background-position:center top;border-bottom:3px solid var(--ink)}
 .rnum{position:absolute;left:8px;top:6px;z-index:1;width:30px;height:30px;border-radius:50%;background:var(--band);border:3px solid var(--ink);display:grid;place-items:center;font-size:17px}
 .rz{position:absolute;right:6px;bottom:-14px;z-index:1;width:46px;height:46px;border-radius:50%;background:var(--white);border:3px solid var(--ink)}
 .rdone{position:absolute;left:44px;top:8px;z-index:1;background:var(--win);color:var(--white);border:2px solid var(--ink);border-radius:999px;padding:0 8px;font-size:14px}
