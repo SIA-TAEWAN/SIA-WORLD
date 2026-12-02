@@ -10,8 +10,10 @@ import path from 'node:path';
 import cp from 'node:child_process';
 
 // 확인용: node scripts/changed-packages.mjs --files games/pang/src/x.js supabase/migrations/137_nyang_x.sql
+// 전부: node scripts/changed-packages.mjs --all   (배포 deploy.yml 이 모든 패키지를 빌드할 때)
 const args = process.argv.slice(2);
-const files = args[0] === '--files'
+const files = args[0] === '--all' ? []
+  : args[0] === '--files'
   ? args.slice(1)
   : cp.execFileSync('git', ['diff', '--name-only', `${args[0] ?? 'origin/main'}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean);
 
@@ -40,9 +42,9 @@ function textOf(pkg) {
 }
 
 const pick = new Set();
-let all = false;
+let all = args[0] === '--all';
 for (const f of files) {
-  if (ALL.some((re) => re.test(f))) { all = true; break; }
+  if (ALL.some((re) => re.test(f))) { all = true; continue; }
   const m = f.match(/^games\/([^/]+)\//);
   if (m && fs.existsSync(`games/${m[1]}/package.json`)) pick.add(`games/${m[1]}`);
   else if (f.startsWith('games/')) pick.add('games');
@@ -54,7 +56,7 @@ for (const f of files) {
     const hit = pkgs.filter((p) => (p !== 'games' && p.split('/')[1] === first) || textOf(p).includes(file));
     if (['matgo', 'casino', 'poker', 'holdem', 'blackjack', 'roulette'].includes(first)) hit.push('games');
     if (hit.length) hit.forEach((p) => pick.add(p));
-    else { all = true; break; }
+    else all = true;
   }
   else if (f.startsWith('supabase/functions/')) {
     // _shared/<게임>/… → '_shared/<게임>/' 을 가져오는 패키지, _shared/<파일>.ts(맞고·카지노 엔진 등) → 'games' + 그 이름을 가져오는 패키지,
@@ -74,8 +76,6 @@ for (const f of files) {
     for (const p of pkgs) if (textOf(p).includes(key)) pick.add(p);
   }
 }
-if (all) pkgs.forEach((p) => pick.add(p));
-
 // 다른 패키지를 상대 경로로 가져오는 패키지도 (블록 → 팡팡)
 let grew = true;
 while (grew) {
@@ -91,6 +91,12 @@ while (grew) {
   }
 }
 
+// direct = 공용 파일 때문에 '전부'가 되기 전, 실제로 바뀐 패키지(+ 그것을 가져오는 패키지).
+// 오래 걸리는 봇 시험(시아의탑 등반)은 이 목록에 든 패키지에서만 돈다 (ci.yml 의 SLOW_TESTS)
+const direct = pkgs.filter((p) => pick.has(p));
+if (all) pkgs.forEach((p) => pick.add(p));
+
 const list = pkgs.filter((p) => pick.has(p));
-console.error(`바뀐 파일 ${files.length}개 → ${all ? '모두에 닿는 파일이 있어 전부' : list.join(' ') || '(테스트할 패키지 없음)'}`);
+console.error(`바뀐 파일 ${files.length}개 → ${all ? '모두에 닿는 파일이 있어 전부' : list.join(' ') || '(테스트할 패키지 없음)'}${all && direct.length ? ` (직접: ${direct.join(' ')})` : ''}`);
 console.log(`packages=${JSON.stringify(list)}`);
+console.log(`direct=${JSON.stringify(direct)}`);
