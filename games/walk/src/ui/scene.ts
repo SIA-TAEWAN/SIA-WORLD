@@ -1,13 +1,13 @@
 /**
  * 판 그리기 (캔버스 2D). 세계 좌표 = 규칙과 같은 px (기준 화면 960×540, 땅 윗면 GROUND_Y).
  * 움직이는 것은 규칙의 자리 함수(platAt · vineTip · emittedAt · yokaiAt)를 같은 틱 t 로 불러 그린다 → 보이는 것과 판정이 같다.
- * 넓은 화면은 960 창 양옆에 배경만 더 보여 준다 (앞을 더 멀리 보면 안 되니까 양옆 띠에는 장애물을 그리지 않는다).
+ * 넓은 화면은 960 창을 오른쪽 끝에 붙이고 남는 왼쪽에 지나온 길을 그린다 (앞은 더 멀리 보여 주지 않는다).
  */
 import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { img, propUrl, regionUrl, yokaiUrl } from '../assets.ts';
+import { DECO_CELL, decoUrl, img, propUrl, regionUrl, yokaiUrl } from '../assets.ts';
 import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
 
@@ -225,33 +225,25 @@ export class Scene {
       ctx.restore();
     }
     this.drawHills(ctx, look, left, right);
-    // 창 안: 세계 전부
+    // 세계: 960 창은 화면 오른쪽 끝에 붙어 있다 (play.ts resize) → 남는 왼쪽 폭은 지나온 길이라 그대로 그린다.
+    // 오른쪽은 창 끝(VIEW_W)에서 자른다 — 앞을 CAMERA_LEAD 이상 더 보여 주지 않는다.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, top, VIEW_W, bottom - top);
+    ctx.rect(left, top, VIEW_W - left, bottom - top);
     ctx.clip();
     ctx.translate(-this.cam, 0);
-    const x0 = this.cam - 40;
+    const x0 = this.cam + left - 40;
     const x1 = this.cam + VIEW_W + 40;
     this.drawWorld(ctx, x0, x1, bottom);
     ctx.restore();
-    // 양옆 띠: 그냥 땅 + 어둡게 (앞을 더 보여 주지 않는다)
-    if (v.offX > 1) {
-      for (const [a, b] of [[left, 0], [VIEW_W, right]] as const) {
-        ctx.fillStyle = look.dirt;
-        ctx.fillRect(a, G, b - a, bottom - G);
-        ctx.fillStyle = look.grass;
-        ctx.fillRect(a, G - 4, b - a, 14);
-      }
-      const veil = (a: number, b: number, fromLeft: boolean) => {
-        const g = ctx.createLinearGradient(fromLeft ? b : a, 0, fromLeft ? a : b, 0);
-        g.addColorStop(0, 'rgba(42,26,16,0.25)');
-        g.addColorStop(1, 'rgba(42,26,16,0.5)');
-        ctx.fillStyle = g;
-        ctx.fillRect(a, top, b - a, bottom - top);
-      };
-      veil(left, 0, true);
-      veil(VIEW_W, right, false);
+    // 오른쪽 띠 (창보다 넓은데 오른쪽이 남는 일은 없지만, 혹시 남으면 땅만 + 어둡게)
+    if (right > VIEW_W + 1) {
+      ctx.fillStyle = look.dirt;
+      ctx.fillRect(VIEW_W, G, right - VIEW_W, bottom - G);
+      ctx.fillStyle = look.grass;
+      ctx.fillRect(VIEW_W, G - 4, right - VIEW_W, 14);
+      ctx.fillStyle = 'rgba(42,26,16,0.4)';
+      ctx.fillRect(VIEW_W, top, right - VIEW_W, bottom - top);
     }
     if (look.night > 0) {
       ctx.fillStyle = `rgba(20,28,80,${look.night})`;
@@ -352,7 +344,7 @@ export class Scene {
     // 물 (땅 사이는 모두 물)
     this.drawWater(ctx, x0, x1, bottom);
     // 출발 · 깃발 · 결승 (땅 뒤)
-    this.drawStartSign(ctx, w.startX);
+    if (w.startX > x0 - 100 && w.startX < x1 + 100) this.drawStartSign(ctx, w.startX);
     w.flags.forEach((fx, i) => { if (fx > x0 - 60 && fx < x1 + 60) this.drawFlag(ctx, fx, i < s.flagIdx, this.flagT.get(i)); });
     if (w.goal >= 0 && w.goal > x0 - 120 && w.goal < x1 + 120) this.drawGoal(ctx, w.goal);
     if (w.endless) this.drawMilestones(ctx, x0, x1);
@@ -507,11 +499,45 @@ export class Scene {
       ctx.lineTo(b, ty);
       if (rightBank) ctx.lineTo(b, bottom);
       ctx.stroke();
+      this.drawDeco(ctx, g[i].x0, g[i].x1, a, b);
     }
   }
 
+  /**
+   * 땅 위 작은 장식 (열두길 장식 시트, 그리기만). 자리는 x 로 정해져 흔들리지 않는다. 둑 · 울타리 · 북 · 언덕 · 출발 · 결승 둘레는 비워
+   * 장애물과 헷갈리지 않게 한다.
+   */
+  private drawDeco(ctx: CanvasRenderingContext2D, gx0: number, gx1: number, a: number, b: number): void {
+    const d = this.look.deco;
+    if (!d || !d.cells.length) return;
+    const im = img(decoUrl(d.sheet));
+    if (!im) return;
+    const w = this.run.world;
+    const STEP = 64, SZ = 24;
+    for (let x = Math.ceil(a / STEP) * STEP; x < b; x += STEP) {
+      const h = hash(x * 7 + d.sheet);
+      if (h > 0.45) continue;
+      const cx = x + 40 * hash(x + 13);
+      if (cx < gx0 + 24 || cx > gx1 - 24) continue;
+      if (this.busy(cx, w)) continue;
+      const c = d.cells[Math.floor(hash(x + 29) * d.cells.length) % d.cells.length];
+      const sx = (c % 4) * DECO_CELL, sy = Math.floor(c / 4) * DECO_CELL;
+      ctx.drawImage(im, sx, sy, DECO_CELL, DECO_CELL, cx - SZ / 2, G - SZ + 4, SZ, SZ);
+    }
+  }
+
+  /** 장식을 두면 안 되는 곳 (장애물 · 표지 둘레) */
+  private busy(x: number, w: World): boolean {
+    for (const f of w.fences) if (x > f.x - 36 && x < f.x + f.w + 36) return true;
+    for (const d of w.drums) if (x > d.x - 30 && x < d.x + d.w + 30) return true;
+    for (const e of w.emitters) if (x > e.x - 90 && x < e.x + 90) return true;
+    if (Math.abs(x - (w.startX - 70)) < 50) return true;
+    if (w.goal >= 0 && Math.abs(x - w.goal) < 110) return true;
+    for (const fx of w.flags) if (Math.abs(x - fx) < 20) return true;
+    return false;
+  }
+
   private drawStartSign(ctx: CanvasRenderingContext2D, x: number): void {
-    if (x < this.cam - 100 || x > this.cam + VIEW_W + 100) return;
     const px = x - 70;
     ctx.fillStyle = '#C98F58';
     ctx.strokeStyle = INK;
@@ -592,6 +618,28 @@ export class Scene {
   private drawVine(ctx: CanvasRenderingContext2D, i: number, t: number): void {
     const v = this.run.world.vines[i];
     const tip = vineTip(v, t);
+    // 큰 가지: 화면 위 밖의 나무에서 내려온다 (가지 · 잎 뭉치가 공중에 떠 보이지 않게)
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(v.x - 90, v.y);
+    ctx.quadraticCurveTo(v.x - 150, v.y - 30, v.x - 170, v.y - 420);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 15;
+    ctx.stroke();
+    ctx.strokeStyle = '#9A6A3A';
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.fillStyle = '#5FA772';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    for (const [dx, dy, r] of [[-150, -110, 16]]) {
+      ctx.beginPath();
+      ctx.arc(v.x + dx, v.y + dy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
     // 가지
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -666,6 +714,17 @@ export class Scene {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
+    // 나무 울타리 지역: 낮은 울타리 = 레이스 허들, 높은 울타리 = 레이스 막대 (그림이 판정보다 조금 넓다 — 넉넉한 쪽). 그림이 없으면 아래 코드 그림
+    if (look.fence === 'wood' && h <= SIZES.fenceHigh) {
+      const low = h <= SIZES.fenceLow;
+      const im = img(propUrl(low ? 'hurdle' : 'bar'));
+      if (im) {
+        const H = h + (low ? 8 : 6);
+        const W = H * (im.naturalWidth / im.naturalHeight);
+        ctx.drawImage(im, x + w / 2 - W / 2, G + 2 - H, W, H);
+        return;
+      }
+    }
     if (h <= SIZES.fenceLow) {
       if (look.fence === 'bamboo') {
         ctx.fillStyle = '#9CCB6A';
@@ -800,6 +859,12 @@ export class Scene {
         ctx.arc(x, y, 26, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      }
+      const art = img(propUrl(gold ? 'treasure' : 'pouch'));
+      if (art) {
+        const sz = gold ? 42 : 36;
+        ctx.drawImage(art, x - sz / 2, y - sz / 2 + 1, sz, sz);
+        return;
       }
       ctx.fillStyle = gold ? '#FFD34D' : '#FF4D6D';
       ctx.beginPath();
