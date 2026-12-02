@@ -128,7 +128,7 @@ function compute1(spec: ChunkSpec): Footprint {
   const x1 = w.obstacles[w.obstacles.length - 1].x1;
   if (kind === 'drum' || kind === 'drumwall') {
     const dx = w.drums[0].x;
-    // 발 끝이 북에 닿는 첫 자리: dx − 11 (가장 이름) ~ dx − 9 (가장 늦음, 3px 걸음)
+    // 발 끝이 북에 닿는 첫 자리: dx − 10 (가장 이름) ~ dx − 8 (가장 늦음, 3px 걸음)
     const landAt = (xb: number) => fly(w, DRUM_ARC, xb, x1);
     const first = Array.from({ length: RUN_PX }, (_, i) => landAt(dx - FOOT_HW + 1 + i));
     if (first.every(l => l != null)) return { runup: FOOT_HW - 1, over: Math.max(...first.map(l => l! - x1)) };
