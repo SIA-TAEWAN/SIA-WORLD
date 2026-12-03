@@ -3,7 +3,8 @@ import { artUrl, zodiacFullUrl } from '../assets';
 import { BOSS_ART, CRATE_HP, DRAW_MAX, ENEMIES, MOVE_SPEED, OBSTACLES, ROAD_W, bossArt, crowdRadius } from '../data/balance';
 import { groundOf } from '../data/growth';
 import { autopilot } from '../game/autopilot';
-import { CRATE_HALF, STEP, isGood, obstacleX, setTarget, step, type Gate, type Horde, type RunState, type SimEvent } from '../game/sim';
+import { LogWriter, aimOf, tick } from '../game/replay';
+import { CRATE_HALF, STEP, isGood, obstacleX, setTarget, type Gate, type Horde, type RunState, type SimEvent } from '../game/sim';
 import { DEV_AUTO, DEV_SPEED } from '../net/local';
 import { CHARGE, COLOR, FONT, css } from '../theme';
 
@@ -81,6 +82,8 @@ function seed(i: number): [number, number] {
 export class GameScene extends Phaser.Scene {
   private run!: RunState;
   private hooks!: SceneHooks;
+  /** 입력 기록 (틱마다 손가락 위치, 판이 끝나면 서버가 이것으로 다시 돌린다) */
+  private log!: LogWriter;
   private acc = 0;
   paused = false;
   private ended = false;
@@ -120,9 +123,10 @@ export class GameScene extends Phaser.Scene {
     super('game');
   }
 
-  init(data: { run: RunState; hooks: SceneHooks }) {
+  init(data: { run: RunState; hooks: SceneHooks; log: LogWriter }) {
     this.run = data.run;
     this.hooks = data.hooks;
+    this.log = data.log;
     this.acc = 0;
     this.ended = false;
     // paused 는 여기서 되돌리지 않는다: 판마다 새 장면이라 기본값이 false 이고, 장면이 뜨기 전에 숨기기로 멈춘 것을 지우면 안 된다
@@ -221,7 +225,10 @@ export class GameScene extends Phaser.Scene {
       this.acc = Math.min(this.acc + (deltaMs / 1000) * DEV_SPEED, 0.25 * DEV_SPEED);
       while (this.acc >= STEP) {
         if (DEV_AUTO) setTarget(s, autopilot(s));
-        step(s);
+        // 손가락 위치를 정수 px 로 맞춰 한 틱 (서버가 기록대로 똑같이 다시 돌린다)
+        const aim = aimOf(s.targetX);
+        tick(s, aim);
+        this.log.push(aim);
         this.acc -= STEP;
         for (const e of s.events) {
           this.onEvent(e);

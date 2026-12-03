@@ -217,7 +217,7 @@ jobs:
       - run: supabase db push --remote "$DB_URL" --yes
       - run: supabase migration list --remote "$DB_URL"
 
-  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아대전 판 검증 war-finish, 시아던전 판 검증 dungeon-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
+  # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아대전 판 검증 war-finish, 시아던전 판 검증 dungeon-finish, 시아돌격대 판 검증 charge-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
   functions:
     needs: migrate
     runs-on: ubuntu-latest
@@ -263,6 +263,8 @@ jobs:
           deploy_fn war-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아던전 판 기록 조각 (장마다): 방장 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 장은 _shared/dungeon
           deploy_fn dungeon-finish --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아돌격대 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 스테이지는 _shared/charge
+          deploy_fn charge-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아집사 동작(돌보기 · 상점 · 꾸미기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/nyang
           deploy_fn nyang-action --project-ref "$PROJECT_REF" --use-api --yes
           # 시아마을 동작(짓기 · 수확 · 부탁 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/village

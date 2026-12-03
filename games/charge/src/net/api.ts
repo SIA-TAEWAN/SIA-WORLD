@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { UpgradeKey } from '../data/growth';
+import type { UpgradeKey, Upgrades } from '../data/growth';
+import { CHARGE_RULES, ReplayError, courseOf, verifyWhole } from '../game/replay';
 import {
   applyReport,
   buyUpgrade,
@@ -14,20 +15,28 @@ import { LOCAL_MODE } from './local';
 import { worldSupabase } from './world';
 
 /**
- * 기록 저장 (PRD 12장): 판을 시작할 때 charge_start, 끝날 때 charge_finish 로 한 번에.
+ * 기록 저장 (PRD 12장): 판을 시작할 때 charge_start, 끝날 때 Edge Function charge-finish 로 입력 기록을 보낸다
+ * (서버가 같은 규칙으로 다시 돌려 결과를 정한다, 183_charge_verify.sql).
  * 못 올린 결과는 기기에 보관했다가 다음에 다시 보낸다 (시아디펜스 net/pending.ts 와 같은 방식).
- * 테스트 모드(?local=1)는 같은 규칙(src/game/progress.ts)으로 이 기기에만 저장한다.
+ * 테스트 모드(?local=1)는 같은 규칙(입력 기록을 다시 돌림 + src/game/progress.ts)으로 이 기기에만 저장한다.
  */
 
 export class ApiError extends Error {}
 
+/** 판 시작 답: 판 번호('' = 서버에 못 알린 판, 기록되지 않는다) · 이 판을 돌리는 강화 (서버가 판에 적은 값, 모르면 null) */
+export interface RunTicket {
+  run: string;
+  upgrades: Upgrades | null;
+}
+
 export interface ChargeApi {
   loadProfile(): Promise<ChargeProfile>;
   /**
-   * 판 시작 → 판 번호 (서버가 거절하면 ApiError, 통신 실패면 '' = 기록되지 않는 판).
+   * 판 시작 → 판 번호 · 강화 (서버가 거절하면 ApiError, 통신 실패면 run '' = 기록되지 않는 판).
    * day = 오늘의 길에서 코스를 만든 날짜: 서버가 그 날짜로 기록한다 (서버의 오늘과 다르면 'bad day', 088)
+   * 서버 규칙 판본이 이 화면과 다르면 ApiError('old rules') (183)
    */
-  start(stage: string, leader: string, mode: RunMode, day?: string): Promise<string>;
+  start(stage: string, leader: string, mode: RunMode, day?: string): Promise<RunTicket>;
   /** 판 결과 → 새 프로필과 결과 (통신 실패면 null: 보관했다가 다시 보낸다) */
   finish(report: RunReport): Promise<{ profile: ChargeProfile; result: FinishResult } | null>;
   /** 보관해 둔 결과 다시 보내기 → 올라간 판 수 */
@@ -109,18 +118,38 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
   };
   const save = (p: ChargeProfile) => store.setItem(key, JSON.stringify(p));
   let n = 0;
+  /** 시작한 판 (서버의 charge_runs 처럼: 입력 기록을 같은 규칙으로 다시 돌려 결과를 정한다) */
+  const runs = new Map<string, { stage: string; leader: string; mode: RunMode; day?: string; upgrades: Upgrades }>();
   return {
     async loadProfile() {
       return load();
     },
-    async start(stage, leader, mode) {
-      const why = checkStart(load(), stage, leader, mode);
+    async start(stage, leader, mode, day) {
+      const p = load();
+      const why = checkStart(p, stage, leader, mode);
       if (why) throw new ApiError(why);
-      return `local-${Date.now()}-${n++}`;
+      const run = `local-${Date.now()}-${n++}`;
+      runs.set(run, { stage, leader, mode, day, upgrades: { ...p.upgrades } });
+      return { run, upgrades: { ...p.upgrades } };
     },
     async finish(report) {
       const p = load();
-      const result = applyReport(p, report);
+      const t = runs.get(report.run);
+      let r = report;
+      if (t && typeof report.log === 'string') {
+        // 서버(charge-finish)와 같이: 기록을 다시 돌린 값으로 적는다
+        const course = courseOf(t.stage, t.mode, t.day ?? null);
+        if (!course) throw new ApiError('bad stage');
+        try {
+          const v = verifyWhole(course, t.leader, t.upgrades, report.log);
+          r = { ...report, time: v.time, cleared: v.cleared, troops: v.troops, kills: v.kills, progress: v.progress, meters: v.meters, bosses: v.bosses, crate: v.crate };
+        } catch (e) {
+          if (e instanceof ReplayError) throw new ApiError(e.message);
+          throw e;
+        }
+      }
+      runs.delete(report.run);
+      const result = applyReport(p, r);
       save(p);
       return { profile: p, result };
     },
@@ -145,17 +174,23 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
 const PENDING_MAX = 5;
 const RPC_TIMEOUT_MS = 10_000;
 
+const FN_TIMEOUT_MS = 20_000;
+
 interface RpcAnswer {
   data: unknown;
-  error: { message: string } | null;
+  error: { message: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
 }
 
 export interface RpcClient {
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer>;
+  functions?: { invoke(name: string, opts: { body: unknown }): Promise<RpcAnswer> };
 }
 
-/** 서버가 일부러 거절한 까닭 (raise exception 글자) — 다시 보내도 소용없다 */
-const REJECTS = ['stage locked', 'leader locked', 'locked character', 'endless locked', 'not enough coins', 'max level', 'already finished', 'too early', 'too late', 'overlap', 'no run', 'need login', 'bad '];
+/** 서버가 일부러 거절한 까닭 (raise exception 글자 · charge-finish 의 4xx) — 다시 보내도 소용없다 */
+const REJECTS = [
+  'stage locked', 'leader locked', 'locked character', 'endless locked', 'not enough coins', 'max level', 'already finished', 'too early', 'too late',
+  'overlap', 'no run', 'need login', 'old rules', 'after end', 'too long', 'bad ',
+];
 /** 거절이면 까닭, 아니면(통신 문제) null */
 const rejectOf = (msg: string) => {
   const w = REJECTS.find((x) => msg.includes(x));
@@ -167,7 +202,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
   const readPending = (): RunReport[] => {
     try {
       const v = JSON.parse(store.getItem(pKey) ?? '[]');
-      return Array.isArray(v) ? v.filter((r) => r && typeof r.run === 'string' && r.run) : [];
+      // 183 전에 보관한 판(입력 기록 없음)은 서버가 확인할 수 없어 버린다
+      return Array.isArray(v) ? v.filter((r) => r && typeof r.run === 'string' && r.run && typeof r.log === 'string') : [];
     } catch {
       return [];
     }
@@ -195,12 +231,33 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     }
     return res.data;
   };
-  const args = (r: RunReport) => ({
-    p_run: r.run, p_time: Math.floor(r.time), p_cleared: r.cleared, p_troops: Math.floor(r.troops), p_kills: Math.floor(r.kills),
-    p_progress: Math.round(r.progress * 1000) / 1000, p_meters: Math.floor(r.meters), p_bosses: Math.floor(r.bosses), p_crate: Math.floor(r.crate),
-  });
+  /** 입력 기록을 charge-finish 로: 서버가 다시 돌려 결과를 정하고 기록한다 */
   const send = async (r: RunReport) => {
-    const data = (await call('charge_finish', args(r))) as { profile: unknown; result: FinishResult };
+    const fns = (sb as RpcClient).functions;
+    if (!fns) throw new Error('no functions');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<RpcAnswer>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), FN_TIMEOUT_MS)));
+    let res: RpcAnswer;
+    try {
+      res = await Promise.race([fns.invoke('charge-finish', { body: { runId: r.run, log: r.log, rules: r.rules } }), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.error) {
+      const status = res.error.context?.status;
+      let msg = res.error.message;
+      try {
+        const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+        if (j?.error) msg = j.error;
+      } catch {
+        /* 그대로 */
+      }
+      // 401(로그인 만료)·5xx·통신 실패는 보관했다 다시 보낸다. 우리 함수가 알려 준 거절일 때만 버린다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
+      throw why ? new ApiError(why) : new Error(msg);
+    }
+    const data = (res.data ?? {}) as { profile: unknown; result: FinishResult };
+    if (!data.result) throw new Error('bad answer');
     return { profile: normalize(data.profile), result: { ...data.result, newLeaders: data.result.newLeaders ?? [] } as FinishResult };
   };
   let sending: Promise<number> | null = null;
@@ -209,12 +266,14 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
       return normalize(await call('charge_profile'));
     },
     async start(stage, leader, mode, day) {
+      let d: unknown;
       try {
-        return String(await call('charge_start', { p_stage: stage, p_leader: leader, p_mode: mode, ...(mode === 'daily' && day ? { p_day: day } : {}) }));
+        d = await call('charge_start', { p_stage: stage, p_leader: leader, p_mode: mode, ...(mode === 'daily' && day ? { p_day: day } : {}) });
       } catch (e) {
         if (e instanceof ApiError) throw e;
-        return '';
+        return { run: '', upgrades: null };
       }
+      return ticketOf(d);
     },
     async finish(report) {
       if (!report.run) return null;
@@ -259,6 +318,15 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
       return normalizeTops(await call('charge_stage_tops', { p_region: region }));
     },
   };
+}
+
+/** charge_start 답 { run, upgrades, rules } → 판 시작 답 (규칙 판본이 다르면 'old rules': 새로고침해야 한다) */
+export function ticketOf(d: unknown): RunTicket {
+  if (typeof d === 'string') return { run: d, upgrades: null };
+  const o = (d ?? {}) as { run?: unknown; upgrades?: unknown; rules?: unknown };
+  if (o.rules !== undefined && Number(o.rules) !== CHARGE_RULES) throw new ApiError('old rules');
+  const up = o.upgrades && typeof o.upgrades === 'object' ? (o.upgrades as Upgrades) : null;
+  return { run: typeof o.run === 'string' ? o.run : '', upgrades: up };
 }
 
 let api: ChargeApi | null = null;
