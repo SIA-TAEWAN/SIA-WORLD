@@ -7,7 +7,7 @@
  * ace_runs 에서 판(주인 · 서버가 고른 씨앗 · 모드 · 기체 · 앞 조각까지의 상태)을 읽고 → 같은 시뮬레이션으로 이 조각을 이어서 돌려
  * (_shared/ace/replay.ts) → ace_finish_verified(service_role 만)로 상태 · 깬 스테이지(기체 해금) · (끝이면) 기록 · 시아코인을 저장한다.
  * 기기가 계산한 점수는 받지 않는다.
- * 출력 { seq, final, cleared, unlocked, gotCoin, siaCoins, best, result }
+ * 출력 { seq, final, cleared, unlocked: 새로 연 기체 배열, gotCoin, siaCoins, best, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 같은 seq 로 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';

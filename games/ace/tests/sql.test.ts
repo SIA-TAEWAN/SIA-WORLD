@@ -80,7 +80,7 @@ describe('테스트 모드 API (서버와 같은 흐름)', () => {
     await expect(api.chunk(run, 0, bot.chunks[0], false)).rejects.toThrow('too fast');
     t = (res.ticks / 60) * 1000;
     const a = await api.chunk(run, 0, bot.chunks[0], false);
-    expect(a).toMatchObject({ seq: 1, cleared: 1, unlocked: 'tiger', gotCoin: false });
+    expect(a).toMatchObject({ seq: 1, cleared: 1, unlocked: ['tiger'], gotCoin: false });
     expect(a.result?.score).toBe(res.score);
     // 같은 seq 를 다시 보내면 stale
     await expect(api.chunk(run, 0, bot.chunks[0], false)).rejects.toThrow('stale seq');
@@ -90,6 +90,20 @@ describe('테스트 모드 API (서버와 같은 흐름)', () => {
     expect([s.cleared, s.best.normal]).toEqual([1, res.rankScore]);
     await expect(api.start('arcade', 'normal', 'tiger', 1)).resolves.toBeTruthy();
   }, 60_000);
+
+  it('클리어 둘을 묶은 조각이면 그 사이 기체를 모두 알린다', async () => {
+    let t = 0;
+    const api = createLocalApi(mem(), 'k', () => t);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.25);
+    const { run, seed } = await api.start('arcade', 'normal', 'dragon', 1);
+    const info: RunInfo = { mode: 'arcade', seed, ship: 'dragon', difficulty: 'normal', firstStage: 1 };
+    const bot = botPlay(info, { maxTicks: 60 * 60 * 12, untilStage: 2, every: 8, useContinue: true });
+    expect(bot.live.result().cleared).toBe(2);
+    t = (bot.live.ticks / 60) * 1000;
+    const a = await api.chunk(run, 0, bot.chunks.join(','), false);
+    expect(a).toMatchObject({ cleared: 2, unlocked: ['tiger', 'rabbit'] });
+    expect((await api.chunk(run, 1, '', false)).unlocked).toEqual([]);
+  }, 120_000);
 
   it('지어낸 기록은 거절되거나 서버가 센 낮은 점수만 남는다', async () => {
     let t = 0;

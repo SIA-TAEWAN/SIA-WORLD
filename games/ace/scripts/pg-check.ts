@@ -141,7 +141,7 @@ const tooFast = await finish(a, run, 0, bot.chunks[0], false);
 ok(tooFast.error?.includes('too fast') ?? false, `실제 시간보다 긴 게임 시간 거절 (${tooFast.error})`);
 await backdate(run, res.ticks / 60 + 5);
 const c1 = await finish(a, run, 0, bot.chunks[0], false);
-ok(c1.ok?.seq === 1 && c1.ok?.cleared === 1 && c1.ok?.unlocked === 'tiger' && c1.ok?.gotCoin === false, `스테이지 1 조각 → 호랑이호 ${JSON.stringify(c1.ok ?? c1.error)}`);
+ok(c1.ok?.seq === 1 && c1.ok?.cleared === 1 && JSON.stringify(c1.ok?.unlocked) === '["tiger"]' && c1.ok?.gotCoin === false, `스테이지 1 조각 → 호랑이호 ${JSON.stringify(c1.ok ?? c1.error)}`);
 ok((await finish(a, run, 0, bot.chunks[0], false)).error === 'stale seq', '같은 seq 다시 → stale seq');
 const stored = (await db.query('select state, ticks, stage_at from public.ace_runs where id = $1', [run])).rows[0] as Row;
 ok(stored.state?.v === ACE_RULES && stored.ticks === res.ticks && stored.stage_at === 2, `상태 저장 (ticks ${stored.ticks}, stage_at ${stored.stage_at})`);
@@ -175,6 +175,17 @@ await backdate(st3.run, er.ticks / 60 + 1);
 const ef = await finish(b, st3.run, 0, '0*' + er.ticks.toString(36), true);
 ok(er.over && ef.ok?.final === true && ef.ok?.best === er.seconds, `끝없는 모드 ${er.seconds}초 기록 ${JSON.stringify(ef.ok ?? ef.error)}`);
 ok(ef.ok?.gotCoin === (er.ticks >= VERIFY.coinMinSec * 60), `끝없는 모드 시아코인 (${er.ticks}스텝)`);
+
+// 다시 보낸 조각이 클리어 둘을 묶어 옴 → 그 사이 기체 둘 다 알림
+const c = await signUp('acec');
+const st5 = (await call(c, `select public.ace_start('arcade', 'normal', 'dragon', 1) r`)).ok;
+const bot2 = botPlay(await infoOf(st5.run), { maxTicks: 60 * 60 * 12, untilStage: 2, every: 8, useContinue: true });
+ok(bot2.live.result().cleared === 2, `봇이 스테이지 2 까지 깸 (조각 ${bot2.chunks.length})`);
+await backdate(st5.run, bot2.live.ticks / 60 + 5);
+const both = await finish(c, st5.run, 0, bot2.chunks.join(','), false);
+ok(both.ok?.cleared === 2 && JSON.stringify(both.ok?.unlocked) === '["tiger","rabbit"]', `두 클리어 한 조각 → 호랑이호 · 토끼호 ${JSON.stringify(both.ok ?? both.error)}`);
+const none = await finish(c, st5.run, 1, '', false);
+ok(JSON.stringify(none.ok?.unlocked) === '[]', `새로 연 기체 없음 → [] ${JSON.stringify(none.ok?.unlocked ?? none.error)}`);
 
 // 조각 한도
 const st4 = (await call(b, `select public.ace_start('endless', 'normal', 'rat', 1) r`)).ok;

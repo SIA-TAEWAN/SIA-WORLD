@@ -37,7 +37,8 @@ export interface ChunkAnswer {
   /** 서버에 남은 깬 스테이지 (전체) */
   cleared: number;
   /** 이 조각으로 새로 열린 기체 */
-  unlocked: ShipId | null;
+  /** 이 조각으로 새로 열린 기체 (조각 여럿이 묶여 오면 둘 이상) */
+  unlocked: ShipId[];
   gotCoin: boolean;
   siaCoins: number;
   best: number;
@@ -118,8 +119,8 @@ export function createLocalApi(store: Store, key = 'ace:local', now: () => numbe
       }
       if (!all && rp.ticks / 60 > (now() - ru.at) / 1000 + SERVER.timeSlack) throw new ApiError('too fast');
       const res = rp.result(), s = r.state;
-      let unlocked: ShipId | null = null;
-      if (ru.info.mode === 'arcade' && res.cleared > s.cleared) { unlocked = SHIP_BY_STAGE[res.cleared - 1] ?? null; s.cleared = res.cleared; }
+      let unlocked: ShipId[] = [];
+      if (ru.info.mode === 'arcade' && res.cleared > s.cleared) { unlocked = SHIP_BY_STAGE.slice(s.cleared, res.cleared); s.cleared = res.cleared; }
       if (res.cleared >= LAST_STAGE) s.allClear = true;
       let best = 0, gotCoin = false;
       if (final) {
@@ -163,7 +164,7 @@ const withTimeout = <T,>(p: PromiseLike<T>, ms: number) => {
 export function normalizeChunk(d: unknown): ChunkAnswer {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
-    seq: n0(o.seq), final: o.final === true, cleared: n0(o.cleared), unlocked: typeof o.unlocked === 'string' ? (o.unlocked as ShipId) : null,
+    seq: n0(o.seq), final: o.final === true, cleared: n0(o.cleared), unlocked: Array.isArray(o.unlocked) ? (o.unlocked.filter((x) => typeof x === 'string') as ShipId[]) : [],
     gotCoin: o.gotCoin === true, siaCoins: n0(o.siaCoins), best: n0(o.best),
     result: o.result && typeof o.result === 'object' ? (o.result as RunResult) : null,
   };

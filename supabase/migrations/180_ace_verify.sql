@@ -7,7 +7,7 @@
 --   ace-finish 가 supabase/functions/_shared/ace/ (기기와 같은 시뮬레이션) 로 앞 조각까지의 상태(ace_runs.state)에서 이어 돌려
 --   점수 · 격추 · 시간 · 깬 스테이지 · 보스 러시 완주를 스스로 세고 ace_finish_verified(service_role 만)로 남긴다.
 --   ace_finish_verified(p_user, p_run, p_seq, p_ticks, p_state, p_log, p_final, p_result)
---     → { seq, final, cleared, unlocked, gotCoin, siaCoins, best }
+--     → { seq, final, cleared, unlocked (새로 연 기체 배열), gotCoin, siaCoins, best }
 --     'no run' · 'already finished' · 'old rules' · 'stale seq' · 'too late' · 'too fast' · 'bad result'
 --   ace_clear · ace_finish (기기 숫자를 믿던 함수)는 지운다.
 -- 기록 · 랭킹 · 해금 · 시아코인 규칙은 124 의 ace_finish · 121 의 ace_clear 와 같다. 바뀐 것: 싸우는 중에 끝낸 판(그만하기)은 기록 · 시아코인 없음,
@@ -82,7 +82,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   k jsonb := public._ace_verify_const(); ru public.ace_runs; r public.ace_profiles;
   v_score int; v_rank int; v_kills int; v_sec int; v_stage int; v_cleared int; v_done boolean; v_playing boolean;
-  newly text := null; rmode text := null; val int := null; got boolean := false; best int := 0; old int;
+  newly jsonb := null; rmode text := null; val int := null; got boolean := false; best int := 0; old int;
 begin
   select * into ru from public.ace_runs where id = p_run for update;
   if ru.id is null or ru.user_id <> p_user then raise exception 'no run'; end if;
@@ -109,7 +109,8 @@ begin
     r := public._ace_row(p_user);
     select * into r from public.ace_profiles where user_id = p_user for update;
     if v_cleared > r.cleared then
-      newly := (select s from unnest(array['tiger','rabbit','snake','horse','sheep','monkey','rooster','dog','pig']) with ordinality as t(s, i) where i = v_cleared);
+      -- 다시 보낸 조각이 클리어 둘 이상을 묶어 와도 그 사이 기체를 모두 알린다
+      newly := (select jsonb_agg(s order by i) from unnest(array['tiger','rabbit','snake','horse','sheep','monkey','rooster','dog','pig']) with ordinality as t(s, i) where i > r.cleared and i <= v_cleared);
       update public.ace_profiles set cleared = v_cleared, all_clear = all_clear or v_cleared >= 12, updated_at = now() where user_id = p_user;
     elsif v_cleared >= 12 and not r.all_clear then
       update public.ace_profiles set all_clear = true, updated_at = now() where user_id = p_user;
@@ -145,7 +146,7 @@ begin
   end if;
 
   return jsonb_build_object('seq', p_seq + 1, 'final', coalesce(p_final, false), 'cleared', (select cleared from public.ace_profiles where user_id = p_user),
-    'unlocked', newly, 'gotCoin', got, 'best', best,
+    'unlocked', coalesce(newly, '[]'::jsonb), 'gotCoin', got, 'best', best,
     'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0));
 end $$;
 revoke all on function public.ace_finish_verified(uuid, uuid, int, int, jsonb, text, boolean, jsonb) from public, anon, authenticated;
