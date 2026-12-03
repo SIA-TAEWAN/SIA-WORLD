@@ -129,13 +129,13 @@ export function orderAct(o: Order): ['m', number, number] | ['g', number, number
 /** 명령 기록 한 줄 → 명령 (모양이 틀리면 null) */
 export function actOrder(a: readonly unknown[]): Order | null {
   if (a[0] === 'e' && a.length === 1) return { t: 'end' };
-  if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'move', army: a[1] as number, to: a[2] as number };
+  if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, REGIONS.length - 1)) return { t: 'move', army: a[1] as number, to: a[2] as number };
   if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) return { t: 'merge', a: a[1] as number, b: a[2] as number };
   if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99))) {
     return { t: 'split', army: a[1] as number, f: { inf: a[2] as number, cav: a[3] as number, art: a[4] as number } };
   }
-  if (a[0] === 'p' && a.length === 3 && isInt(a[1], 0, 11) && isInt(a[2], 0, 3)) return { t: 'buy', region: a[1] as number, kind: a[2] as 0 | 1 | 2 | 3 };
-  if (a[0] === 'h' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'ship', army: a[1] as number, to: a[2] as number };
+  if (a[0] === 'p' && a.length === 3 && isInt(a[1], 0, REGIONS.length - 1) && isInt(a[2], 0, 3)) return { t: 'buy', region: a[1] as number, kind: a[2] as 0 | 1 | 2 | 3 };
+  if (a[0] === 'h' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, REGIONS.length - 1)) return { t: 'ship', army: a[1] as number, to: a[2] as number };
   return null;
 }
 

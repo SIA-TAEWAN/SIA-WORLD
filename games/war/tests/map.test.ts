@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADJ, CAPITAL, FACTION_MAP, MAP, MIRROR, RAIL_LINE, REGIONS, armiesAt, armiesOf, battleForces, createMap, decideRaid, firstSide, isRail, order, reachable,
-  regionCount, resign, resolveBattle, resolveFort, resolveTrain, trainRoute, type MapState, type Side,
+  regionCount, resign, resolveBattle, supplyAmount, resolveFort, resolveTrain, trainRoute, type MapState, type Side,
 } from '../src/rules.ts';
 import { why } from './helpers.ts';
 
@@ -12,27 +12,56 @@ function seedFirst(side: Side): number {
 const endTurn = (s: MapState) => order(s, (s.pending as { side: Side }).side, { t: 'end' });
 
 describe('지도', () => {
-  it('12지역 · 이웃은 서로 · 동서 거울 대칭 · 철도는 이웃끼리', () => {
-    expect(REGIONS.length).toBe(12);
+  it('17지역 · 이웃은 서로 · 동서 거울 대칭 · 철도는 이웃끼리', () => {
+    expect(REGIONS.length).toBe(17);
+    expect(MIRROR.length).toBe(17);
     for (const r of REGIONS) {
       for (const n of ADJ[r.id]) expect(ADJ[n]).toContain(r.id);
       const m = REGIONS[MIRROR[r.id]];
       expect(m.terrain).toBe(r.terrain);
+      expect(!!m.coast).toBe(!!r.coast);
+      expect(!!m.mine).toBe(!!r.mine);
+      expect(m.owner0).toBe(r.owner0 < 0 ? -1 : 1 - r.owner0);
       expect(ADJ[m.id].map((x) => MIRROR[x]).sort((a, b) => a - b)).toEqual([...ADJ[r.id]]);
     }
     for (let i = 1; i < RAIL_LINE.length; i++) expect(ADJ[RAIL_LINE[i]]).toContain(RAIL_LINE[i - 1]);
     expect(REGIONS.filter((r) => r.station).length).toBe(3);
     expect(REGIONS.filter((r) => r.fort && r.capital === undefined).length).toBe(4);
     expect(CAPITAL).toEqual([10, 1]);
+    // 규칙 6: 북쪽 줄 (철도 없음) · 광산 하나 · 바닷가 여섯
+    expect(REGIONS.filter((r) => r.mine).map((r) => r.id)).toEqual([14]);
+    expect(REGIONS.filter((r) => r.coast).map((r) => r.id)).toEqual([0, 2, 9, 11, 12, 16]);
+    for (const r of [12, 13, 14, 15, 16]) expect(RAIL_LINE).not.toContain(r);
+    expect(ADJ[14]).toEqual([5, 13, 15]);
+    expect(ADJ[13]).toEqual([3, 12, 14]);
   });
 
-  it('처음: 청 5 · 홍 5 · 주인 없음 2, 부대 셋씩, 나중에 하는 쪽은 돈 · 병력을 더 받는다', () => {
+  it('규칙 6: 광산 주인은 보급 때 💰 더 (청군 산업은 광산에도 +), 겨울에는 북쪽 산(13 · 14 · 15)에 못 간다', () => {
+    const s = createMap(seedFirst(0), { events: false });
+    const base1 = supplyAmount(s, 1, 2);
+    s.owner[14] = 1;
+    expect(supplyAmount(s, 1, 2)).toBe(base1 + MAP.mineMoney + FACTION_MAP.stationBonus[1]);
+    s.owner[14] = 0;
+    expect(supplyAmount(s, 0, 2) - supplyAmount(s, 1, 2)).toBe(MAP.mineMoney + FACTION_MAP.stationBonus[0] + FACTION_MAP.stationBonus[0]);
+    const a = armiesAt(s, 7, 0)[0];
+    expect(reachable(s, a).map(([t]) => t)).toContain(15);
+    s.turn = 4; // 겨울
+    expect(reachable(s, a).map(([t]) => t)).not.toContain(15);
+    a.region = 16;
+    s.turn = 1;
+    expect(reachable(s, a).map(([t]) => t).sort((x, y) => x - y)).toEqual([9, 15]);
+    s.turn = 4;
+    expect(reachable(s, a).map(([t]) => t)).toEqual([9]);
+  });
+
+  it('처음: 청 7 · 홍 7 · 주인 없음 3, 부대 셋씩, 나중에 하는 쪽은 돈 · 병력을 더 받는다', () => {
     for (const first of [0, 1] as Side[]) {
       const s = createMap(seedFirst(first));
-      expect(regionCount(s, 0)).toBe(5);
-      expect(regionCount(s, 1)).toBe(5);
+      expect(regionCount(s, 0)).toBe(7);
+      expect(regionCount(s, 1)).toBe(7);
       expect(s.owner[5]).toBe(-1);
       expect(s.owner[6]).toBe(-1);
+      expect(s.owner[14]).toBe(-1);
       expect(armiesOf(s, 0).length).toBeGreaterThanOrEqual(3);
       expect(s.pending).toEqual({ k: 'orders', side: first });
       expect(s.money[1 - first]).toBe(MAP.startMoney + FACTION_MAP.startMoney[1 - first] + MAP.secondMoney);

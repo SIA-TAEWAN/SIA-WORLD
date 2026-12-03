@@ -79,7 +79,7 @@ describe('진영 특성 · 보급선', () => {
 
   it('보급선: 수도에서 내 땅으로 이어진 곳만, 끊긴 부대는 겨울 차례 처음에 병사를 잃는다 (0명이면 사라짐)', () => {
     const s = createMap(seedFirst(0), { events: false });
-    expect(linked(s, 0).map((v, i) => (v ? i : -1)).filter((i) => i >= 0)).toEqual([7, 8, 9, 10, 11]);
+    expect(linked(s, 0).map((v, i) => (v ? i : -1)).filter((i) => i >= 0)).toEqual([7, 8, 9, 10, 11, 15, 16]);
     // 청군 부대 둘을 홍군 땅 너머 서북 숲(0)에 둔다 (테스트용으로 직접): 하나는 1명
     const far = armiesAt(s, 7, 0)[0];
     far.region = 0;
@@ -159,7 +159,7 @@ describe('배', () => {
     order(s, 0, { t: 'move', army: a.id, to: 11 });
     expect(shipTargets(s, a)).toEqual([]); // 이미 움직임
     goTo(s, 2, 0);
-    expect(shipTargets(s, a)).toEqual([0, 2, 9]);
+    expect(shipTargets(s, a)).toEqual([0, 2, 9, 12, 16]);
     order(s, 0, { t: 'ship', army: a.id, to: 2 });
     expect(s.armies.includes(a)).toBe(false);
     expect(s.sea.map((x) => [x.id, x.to])).toEqual([[a.id, 2]]);
@@ -232,6 +232,26 @@ describe('열차 시간표 · 매복', () => {
 });
 
 describe('AI · 기록', () => {
+  it('규칙 6: 어려움 AI 는 가운데가 막히면 북쪽 산길로 돌아가고, 광산을 차지하러 간다', () => {
+    const s = createMap(seedFirst(1), { events: false });
+    s.money = [0, 0];
+    const mine = armiesOf(s, 1);
+    const go = mine.find((a) => a.region === 3)!;
+    // 홍군 부대는 수도(1, 지키느라 안 움직임) · 서쪽 고개(3), 청군은 아주 센 부대로 가운데 역(5) · 서쪽 강(4)을 막는다
+    s.armies = s.armies.filter((a) => a === go || a.region === 1 || a.side === 0);
+    const big = { inf: 16, cav: 8, art: 4 };
+    Object.assign(armiesAt(s, 7, 0)[0], { region: 5, ...big });
+    Object.assign(armiesAt(s, 8, 0)[0], { region: 4, ...big });
+    const o = new MapAi(1, 'hard', 1).nextOrder(s);
+    expect(o).toEqual({ t: 'move', army: go.id, to: 13 });
+    // 보통은 그런 판단 없이 멈춘다
+    expect(new MapAi(1, 'normal', 1).nextOrder(s)).toEqual({ t: 'end' });
+    // 서북 고원(13)에 오면 바로 옆 광산(14)을 차지하러 간다
+    order(s, 1, { t: 'move', army: go.id, to: 13 });
+    go.moved = false;
+    expect(new MapAi(1, 'normal', 1).nextOrder(s)).toEqual({ t: 'move', army: go.id, to: 14 });
+  });
+
   it('AI 끼리 한 판은 끝나고, 모병 · 배를 쓴다', () => {
     let buys = 0;
     let sails = 0;

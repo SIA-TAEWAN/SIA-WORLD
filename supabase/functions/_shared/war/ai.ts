@@ -165,12 +165,31 @@ export class MapAi {
       if (isFort(to)) dp = Math.trunc((dp * AUTO.fortBonus) / 100);
       return dp > 0 ? Math.trunc((myP * 100) / dp) : 999;
     };
+    // 어려움: 이길 수 없는 적 부대가 막은 곳을 빼고 잰 적 수도까지 걸음 — 가운데가 막히면 북쪽 산길(규칙 6)로 돌아간다
+    let dGo: readonly number[] = dE;
+    if (this.diff === 'hard') {
+      const blocked = new Set(REGIONS.filter((r) => r.id !== capE && armiesAt(s, r.id, enemy).length && ratioAt(r.id) < MAP_AI.attackNeed[this.diff]).map((r) => r.id));
+      if (blocked.size) {
+        const d = REGIONS.map(() => 99);
+        d[capE] = 0;
+        const q = [capE];
+        while (q.length) {
+          const x = q.shift()!;
+          for (const n of ADJ[x]) if (!blocked.has(n) && d[n] > d[x] + 1) {
+            d[n] = d[x] + 1;
+            q.push(n);
+          }
+        }
+        if (d[a.region] < 99) dGo = d;
+      }
+    }
     let best: { to: number; ship: boolean } | null = null;
     let bestScore = 10;
     // 같은 점수면 적 수도에 가까운 곳 → 위쪽(거울 대칭 번호가 작은 곳) 먼저: 두 진영이 똑같이 판단하게
     const order = reachable(s, a).map(([t]) => t).sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y));
     for (const to of order) {
-      const st = REGIONS[to].station ? 20 : 0;
+      // 철도역 20 · 광산(규칙 6, 보급 때 💰2) 14
+      const st = REGIONS[to].station ? 20 : REGIONS[to].mine ? 14 : 0;
       const def = armiesAt(s, to, enemy);
       let score: number;
       if (def.length) {
@@ -181,7 +200,7 @@ export class MapAi {
       else if (s.owner[to] === enemy && isFort(to)) score = 25 + Math.trunc(MAP.aiFortPct[this.diff] / 3) + st;
       else if (s.owner[to] !== side) score = 45 + st + (st ? 5 : 0) + (s.owner[to] === enemy ? 10 : 0);
       else {
-        const progress = dE[a.region] - dE[to];
+        const progress = dGo[a.region] - dGo[to];
         score = to === capM && capEmpty && threat > 0 && this.diff !== 'easy' ? 200 : progress > 0 ? 8 * progress + 4 : -1;
         if (score < 0) continue;
       }
@@ -202,7 +221,8 @@ export class MapAi {
     const ships = guard ? [] : shipTargets(s, a);
     if (ships.length && MAP_AI.shipPct[this.diff] > 0 && this.rng.chance(MAP_AI.shipPct[this.diff])) {
       for (const to of ships.sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y))) {
-        if (s.owner[to] === side) continue;
+        // 적 수도 옆 바닷가로만 (규칙 6 의 북쪽 끝 설원은 배로 가 봐야 산길 끝이라 헛걸음 — 예전 12지역과 같은 판단)
+        if (s.owner[to] === side || dE[to] > 1) continue;
         if (armiesAt(s, to, enemy).length && ratioAt(to) < MAP_AI.attackNeed[this.diff] + 30) continue;
         const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
         if (near * 100 > myP * 80) continue;

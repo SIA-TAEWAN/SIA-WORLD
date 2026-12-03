@@ -168,8 +168,9 @@ export function startApp(opts: AppOpts) {
         <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
         <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
         <li>철도역 🚉 마다 차례마다 보급 열차가 돈 💰 ${MAP.moneyPerStation}을 실어 와요. <b>🎖️ 모병</b>으로 수도나 수도와 이어진 철도역에서 병사를 사요 (보병 2명 ${BUY[0].cost} · 기병 ${BUY[1].cost} · 포병 ${BUY[2].cost} · 새 부대 ${BUY[3].cost}).</li>
+        <li><b>북쪽 산길</b>: 맨 위 줄(설원 · 고원)은 철도가 없는 느린 길이에요. 가운데가 막히면 돌아가는 길! ⛏️ <b>북쪽 광산</b>을 가지면 보급 때 💰+${MAP.mineMoney}.</li>
         <li>적 열차 길(철도) 위나 바로 옆에 내 부대가 있으면 <b>열차 습격</b>! 지도 위 안내 줄에 다음 적 열차가 나와요.</li>
-        <li><b>계절</b>: 한 턴이 한 계절. 🌸 봄엔 강 다리가 약하고, 🍂 가을엔 수확 💰+${MAP.harvest}, ❄️ 겨울엔 산 · 철도 두 칸 이동을 못 해요.</li>
+        <li><b>계절</b>: 한 턴이 한 계절. 🌸 봄엔 강 다리가 약하고, 🍂 가을엔 수확 💰+${MAP.harvest}, ❄️ 겨울엔 산(고개 · 고원 · 광산) · 철도 두 칸 이동을 못 해요.</li>
         <li><b>보급선</b>: 수도에서 내 땅으로 이어지지 않은 부대(⚠️)는 모병을 못 받고 겨울마다 병사를 잃어요.</li>
         <li><b>배</b> ⛵: 바닷가 부대를 고르면 다른 바닷가가 파랗게 빛나요. 배를 타면 다음 내 차례 처음에 내려요 (적이 있으면 상륙 전투).</li>
         <li><b>요새 공격</b>: 점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리치며 깃발까지! <b>열차 습격</b>: 나란히 달리다 사다리에 맞춰 점프, 지붕을 넘어 기관차까지.</li>
@@ -179,7 +180,7 @@ export function startApp(opts: AppOpts) {
         <li>보병은 <b>모여</b>(명중 +25%, 포탄에 약함) · <b>흩어져</b>(포탄 피해 −50%, 명중 −15%), <b>일제 사격</b>(장전된 보병이 모두 쏨, 명중 +20%, 다음 장전 1.5배).</li>
         <li>[🤖 자동]을 켜면 부관이 대신 싸워요. 다만 <b>자동 전투 중에는 사격·장전 속도가 줄어들어요 (90%)</b>.</li>
         <li>진영 특성: 청군은 포 장전이 15% 빠르고 기병 돌진이 10% 느려요. 홍군은 기병 돌진이 10% 빨라요.</li>
-        <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역이 많은 쪽이 이겨요.</li>
+        <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역(${REGIONS.length}곳 중)이 많은 쪽이 이겨요.</li>
       </ol>
       <div class="popbtns"><button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
     onBtn(pop, 'popClose', closePop);
@@ -197,7 +198,7 @@ export function startApp(opts: AppOpts) {
   }
   $('sideBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
   // 진영 특성 (지도)
-  $('trait0').textContent = `🏭 산업: 보급 때 철도역마다 💰+${FACTION_MAP.stationBonus[0]}`;
+  $('trait0').textContent = `🏭 산업: 보급 때 철도역 · 광산마다 💰+${FACTION_MAP.stationBonus[0]}`;
   $('trait1').textContent = `🐎 기마: 처음 부대마다 기병 +${FACTION_MAP.startCav[1]}${FACTION_MAP.supplyCut[1] ? ` · 보급 💰−${FACTION_MAP.supplyCut[1]}` : ''}`;
   for (const s of [0, 1] as Side[]) {
     $(`faces${s}`).innerHTML = SIDE_ZODIAC[s].map(id => `<img src="${faceUrl(id)}" alt="" />`).join('');

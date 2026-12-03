@@ -61,7 +61,7 @@ export type PropArt =
   | 'wall' | 'wall-slit' | 'battlement' | 'gate' | 'flagpole' | 'barrel'
   | 'train-loco' | 'train-passenger' | 'train-cargo'
   // 그림 2차 (2026-12-02): 지도 바탕 · 지도 말 받침 · 총칼 · 깔개 · 깃발 · 효과 · 요새 총구멍 / 바닥 · 버튼 그림 · 타이틀
-  | 'map' | 'title' | 'token' | 'musket' | 'sabre' | 'saddle' | 'flag' | 'loophole' | 'floor'
+  | 'map' | 'map2' | 'title' | 'token' | 'musket' | 'sabre' | 'saddle' | 'flag' | 'loophole' | 'floor'
   | 'boom' | 'dust' | 'flash' | 'slash' | 'shield' | 'tracer'
   | 'icon-inf' | 'icon-cav' | 'icon-art' | 'icon-auto' | 'icon-retreat'
   // 그림 3차 (2026-12-03): 산 언덕 · 방어 흙벽 · 강 다리 · 물 · 열차 선로 / 흙길 / 사다리 / 신호 기둥 · 지도 표시 · 메뉴 / HUD 그림
@@ -72,7 +72,12 @@ export type PropArt =
   | 'icon-crown' | 'icon-fort' | 'icon-station' | 'icon-battle' | 'icon-train'
   | 'icon-duel' | 'icon-trophy' | 'icon-book' | 'icon-scroll' | 'icon-money' | 'icon-flag' | 'icon-medal' | 'icon-ship'
   | 'icon-sleep' | 'icon-chat' | 'icon-clock' | 'icon-link';
-const WEBP: ReadonlySet<PropArt> = new Set<PropArt>(['map', 'title']);
+const WEBP: ReadonlySet<PropArt> = new Set<PropArt>(['map', 'map2', 'title']);
+/**
+ * 지도 바탕 그림. 규칙 6 (17지역)부터 예전 map.webp (12지역 땅 모양)는 맞지 않아 쓰지 않는다 → null = 코드로 그린 지도.
+ * 17지역 그림 public/art/map2.webp (1440×810, 지역 자리 = REGIONS cx/cy × 1.5) 가 생기면 이 줄만 'map2' 로 바꾼다.
+ */
+export const MAP_ART: PropArt | null = null;
 export const propUrl = (k: PropArt): string => own(`art/${k}.${WEBP.has(k) ? 'webp' : 'png'}`);
 /**
  * 새 소품 기준점 (그림 px). 원본 · 자르기: art/spritecook/pack/war/README.md
@@ -124,7 +129,7 @@ export const preload = (urls: (string | null)[]) => urls.forEach(u => img(u));
 export const PROPS: PropArt[] = [
   'horse', 'cannon-barrel', 'cannon-wheel', 'ball', 'puff', 'wall', 'wall-slit', 'battlement', 'gate', 'flagpole', 'barrel',
   'train-loco', 'train-passenger', 'train-cargo',
-  'map', 'token', 'musket', 'sabre', 'saddle', 'flag', 'loophole', 'floor', 'boom', 'dust', 'flash', 'slash', 'shield', 'tracer',
+  ...(MAP_ART ? [MAP_ART] : []), 'token', 'musket', 'sabre', 'saddle', 'flag', 'loophole', 'floor', 'boom', 'dust', 'flash', 'slash', 'shield', 'tracer',
   'soil', 'grass-edge', 'mound', 'stakes', 'boulders', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'bridge', 'bridge-broken', 'plank1', 'plank2', 'plank3', 'water',
   'track', 'dirt', 'ladder', 'signal', 'pebbles', 'steam', 'plate', 'road', 'rail',
   'icon-crown', 'icon-fort', 'icon-station', 'icon-battle', 'icon-train', 'icon-sleep',
