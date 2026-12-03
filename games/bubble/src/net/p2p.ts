@@ -8,10 +8,6 @@
  *  - id 가 작은 쪽이 offer 를 만든다(offerer). 다른 쪽은 처음에 'hi' 를 보내고, offerer 는 'hi' 를 받을 때마다 새로 시작한다
  *    (상대가 새로고침했거나 늦게 들어와 앞 offer 를 못 받았을 때). sid = offerer 가 시작할 때마다 새로 만드는 값 — 옛 신호는 버린다.
  *  - DataChannel 은 양쪽이 같은 번호로 미리 정해 둔다 (negotiated, id 0, 순서대로 · 다시 보내기 = 기본값).
- *  - 빠른 길 (id 1, 순서 없음 · 다시 보내기 없음): 틱마다 가는 'in' · 'gi' 는 이 길로. 순서대로 · 다시 보내는 길은 패킷 하나가
- *    빠지면 그것이 다시 올 때까지 뒤 메시지가 모두 기다려(0.2~1초 멈춤) 휴대폰 망 · Wi-Fi 에서 뚝뚝 끊긴다. 빠른 길은 기다리지 않고,
- *    메시지마다 앞 틱들을 겹쳐 보내(sync.ts REDUNDANT_*) 빠진 것을 다음 메시지가 메운다. 상대가 옛 버전이면(빠른 길을 만들지 않음)
- *    쓰지 않는다: 믿을 수 있는 길로 'fastok' 을 받은 뒤에만 쓴다 (`lossy`).
  *  - 끊기면(failed · closed) 방 채널로 돌아가고, offerer 가 RETRY_MS 뒤 다시 시도한다 (RETRY_MAX 번까지).
  *  - 잠깐 끊김(connectionState 'disconnected' — Wi-Fi ↔ LTE 바뀜 등)은 'failed' 가 되기까지 오래 걸리고 그동안 DataChannel 은
  *    'open' 그대로다. 그 사이(또는 보낼 것이 MAX_BUFFERED 넘게 쌓이면) `usable` 이 false → 방 채널로 보낸다. 'connected' 로
@@ -22,15 +18,6 @@ import type { NetMsg } from './channel.ts';
 
 /** 직접 연결로 보내는 메시지 (판 진행 중 잦은 것만). 나머지(시작 · 결과 · 대화 · 들어오기)는 언제나 방 채널 */
 export const DIRECT = new Set(['in', 'gi', 'need', 'full', 'hold']);
-/** 그 가운데 빠른 길(잃을 수 있는 길)로 보내는 것: 틱마다 가고, 겹쳐 보내서 하나쯤 빠져도 되는 것 */
-export const FAST = new Set(['in', 'gi']);
-/**
- * 빠른 길을 쓸지. 2026-12-03 배포 뒤 실제 기기 두 대에서 판이 바로 끊긴다는 보고가 있어 기본은 끔 —
- * 주소에 ?fastp=1 을 붙인 기기끼리만 쓴다 (둘 다 붙여야 'fastok' 이 오간다). 테스트는 이 값을 직접 켠다.
- */
-export const P2P_OPTS = {
-  fast: typeof location !== 'undefined' && new URLSearchParams(location.search).get('fastp') === '1',
-};
 
 /** 공개 STUN (서로의 바깥 주소 찾기). TURN(중계)은 쓰지 않는다 — 직접 안 되면 방 채널이 중계다 */
 export const ICE_SERVERS: RTCIceServer[] = [
@@ -66,10 +53,6 @@ export class P2PLink {
   readonly offerer: boolean;
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
-  /** 빠른 길 (순서 없음 · 다시 보내기 없음) */
-  private fdc: RTCDataChannel | null = null;
-  /** 상대도 빠른 길을 열었다 ('fastok' 을 받음) */
-  private peerFast = false;
   private sid = '';
   private ice: RTCIceCandidateInit[] = [];
   /** answerer: offer 보다 먼저 온 새 sid 의 ice (신호 순서는 보장되지 않는다) */
@@ -98,28 +81,17 @@ export class P2PLink {
     return (this.dc.bufferedAmount ?? 0) <= MAX_BUFFERED;
   }
 
-  /** 'in' · 'gi' 가 지금 빠른 길(잃을 수 있는 길)로 간다 → 보내는 쪽이 앞 틱을 겹쳐 넣는다 */
-  get lossy() {
-    return this.usable && this.peerFast && this.fdc?.readyState === 'open';
-  }
-
   start() {
     if (this.state === 'closed') return;
     if (this.offerer) void this.offer();
     else this.signal({ t: 'rtc', k: 'hi', to: this.peer, from: this.me });
   }
 
-  /**
-   * 열려 있으면 직접 보내고 true. 아니면 false (방 채널로 보낼 것).
-   * loose = 잃어도 되는 메시지 (앞 틱을 겹쳐 실은 틱마다의 'in' · 'gi') — 빠른 길로. 판의 마지막 줄처럼 뒤따라 메워 줄
-   * 메시지가 없는 것은 loose 없이 보내 믿을 수 있는 길로 간다.
-   */
-  send(m: NetMsg, loose = false): boolean {
+  /** 열려 있으면 직접 보내고 true. 아니면 false (방 채널로 보낼 것) */
+  send(m: NetMsg): boolean {
     if (!this.usable || !this.dc) return false;
     try {
-      const text = JSON.stringify(m);
-      if (loose && FAST.has(m.t) && this.lossy && text.length < 1000) this.fdc!.send(text);
-      else this.dc.send(text);
+      this.dc.send(JSON.stringify(m));
       return true;
     } catch {
       return false;
@@ -206,31 +178,14 @@ export class P2PLink {
     };
     const dc = pc.createDataChannel('bubble', { negotiated: true, id: 0 });
     this.dc = dc;
-    this.peerFast = false;
-    let fdc: RTCDataChannel | null = null;
-    if (P2P_OPTS.fast) {
-      try { fdc = pc.createDataChannel('bubble-fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }); } catch { fdc = null; }
-    }
-    this.fdc = fdc;
-    dc.onopen = () => {
-      if (dc !== this.dc) return;
-      this.clearTimer();
-      this.tries = 0;
-      // 빠른 길을 만든 버전이라고 알린다 (믿을 수 있는 길로 한 번)
-      if (fdc) { try { dc.send('{"t":"fastok"}'); } catch { /* 닫히는 중 */ } }
-      this.setState('open');
-    };
+    dc.onopen = () => { if (dc === this.dc) { this.clearTimer(); this.tries = 0; this.setState('open'); } };
     dc.onclose = () => { if (dc === this.dc) this.fail(); };
-    const onmessage = (from: RTCDataChannel) => (e: MessageEvent) => {
+    dc.onmessage = (e) => {
       if (dc !== this.dc || typeof e.data !== 'string' || e.data.length > 200_000) return;
       let m: unknown;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (!m || typeof m !== 'object' || typeof (m as NetMsg).t !== 'string') return;
-      if ((m as NetMsg).t === 'fastok') { if (from === dc) this.peerFast = true; return; }
-      this.deliver(m as NetMsg);
+      if (m && typeof m === 'object' && typeof (m as NetMsg).t === 'string') this.deliver(m as NetMsg);
     };
-    dc.onmessage = onmessage(dc);
-    if (fdc) fdc.onmessage = onmessage(fdc);
     this.clearTimer();
     this.timer = setTimeout(() => { if (pc === this.pc && this.state === 'connecting') this.fail(); }, OPEN_TIMEOUT_MS);
     return pc;
@@ -255,12 +210,9 @@ export class P2PLink {
 
   private teardown() {
     this.clearTimer();
-    const pc = this.pc, dc = this.dc, fdc = this.fdc;
+    const pc = this.pc, dc = this.dc;
     this.pc = null;
     this.dc = null;
-    this.fdc = null;
-    this.peerFast = false;
-    if (fdc) { fdc.onmessage = null; try { fdc.close(); } catch { /* 이미 닫힘 */ } }
     if (dc) { dc.onopen = dc.onclose = dc.onmessage = null; try { dc.close(); } catch { /* 이미 닫힘 */ } }
     if (pc) { pc.onicecandidate = null; pc.onconnectionstatechange = null; try { pc.close(); } catch { /* 이미 닫힘 */ } }
     if (this.state === 'closed' && this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }

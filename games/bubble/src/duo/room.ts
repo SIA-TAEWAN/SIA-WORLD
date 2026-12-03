@@ -259,8 +259,6 @@ export class DuoRoom {
   get direct(): P2PState | null { return this.p2p?.state ?? null; }
   /** 직접 연결이 열려 있고 지금 지나갈 수 있다 (둘이 하기 판: 입력을 묶지 않고 틱마다 보낸다) */
   fast() { return this.p2p?.usable ?? false; }
-  /** 'in' · 'gi' 가 잃을 수 있는 빠른 길로 간다 (보내는 쪽이 앞 틱을 겹쳐 넣는다) */
-  lossy() { return this.p2p?.lossy ?? false; }
 
   set(patch: Partial<RoomMeta>) {
     const next = { ...this.meta, ...patch };
@@ -272,10 +270,9 @@ export class DuoRoom {
     this.emit();
   }
 
-  /** loose = 잃어도 되는 메시지 (겹쳐 실은 틱마다의 입력) — 직접 연결의 빠른 길로 갈 수 있다 */
-  send(m: NetMsg, loose = false) {
+  send(m: NetMsg) {
     if (this.left) return;
-    if (DIRECT.has(m.t) && this.p2p?.send(m, loose)) return;
+    if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
     this.ch.send(m);
   }
   onChange(fn: () => void) { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
