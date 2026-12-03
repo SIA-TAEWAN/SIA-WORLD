@@ -74,10 +74,9 @@ export type PropArt =
   | 'icon-sleep' | 'icon-chat' | 'icon-clock' | 'icon-link';
 const WEBP: ReadonlySet<PropArt> = new Set<PropArt>(['map', 'map2', 'title']);
 /**
- * 지도 바탕 그림. 규칙 6 (17지역)부터 예전 map.webp (12지역 땅 모양)는 맞지 않아 쓰지 않는다 → null = 코드로 그린 지도.
- * 17지역 그림 public/art/map2.webp (1440×810, 지역 자리 = REGIONS cx/cy × 1.5) 가 생기면 이 줄만 'map2' 로 바꾼다.
+ * 지도 바탕 그림. 17지역 그림 map2.webp (1440×810, 지역 자리 = REGIONS cx/cy × 1.5). null 이면 코드로 그린 지도. 예전 map.webp (12지역 땅 모양)는 쓰지 않는다.
  */
-export const MAP_ART: PropArt | null = null;
+export const MAP_ART: PropArt | null = 'map2';
 export const propUrl = (k: PropArt): string => own(`art/${k}.${WEBP.has(k) ? 'webp' : 'png'}`);
 /**
  * 새 소품 기준점 (그림 px). 원본 · 자르기: art/spritecook/pack/war/README.md

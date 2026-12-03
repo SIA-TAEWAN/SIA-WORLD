@@ -104,6 +104,22 @@
       "asset_id": "29fef8e3-1c4e-4bfb-bbc8-778ee3b0979b",
       "label": "3차 메뉴 · HUD 그림 12개 시트 (1K) → war/icon-duel trophy book scroll money flag medal ship sleep chat clock link",
       "credits": 16
+    },
+    {
+      "asset_id": "cf8ff532-ebfd-48b6-a958-3bdd89114f31",
+      "label": "17지역 지도 배치 도면 (코드로 만든 지형별 색 + 자리 동그라미 1440×810, 올린 그림 — 지도 다시 그릴 때 edit 원본으로)",
+      "credits": 0
+    },
+    {
+      "asset_id": "225dfa73-1dee-4ed3-a3df-b9aa50ad9ad1",
+      "label": "17지역 지도 1차 시도 (도면을 참고 그림으로만 → 예전 12지역 배치를 따라감, 안 씀)",
+      "credits": 18
+    },
+    {
+      "asset_id": "ebe04a85-acb8-46af-bf0e-212bc87b842d",
+      "label": "17지역 지도 바탕 (도면 edit + 예전 지도 스타일, nano-banana-2.1 2K 2752×1536) → public/art/map2.webp (1440×810)",
+      "credits": 18,
+      "sha12": "cacad98cbf02"
     }
   ]
 }
