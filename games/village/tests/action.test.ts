@@ -173,12 +173,18 @@ describe('서버 JSON → 상태 (state-json, 화면 · 서버가 같이 쓴다)
     // 짓기는 관리자처럼 한꺼번에 (건설 슬롯 · 해금 없이), 그 뒤는 일반 사용자
     s.admin = true;
     for (const [op, args] of [
-      ['build', ['stonewall', 10, 6]], ['build', ['pavilion', 6, 8]], ['build', ['market', 12, 6]], ['build', ['mill', 12, 8]], ['build', ['feast', 12, 10]],
+      ['build', ['stonewall', 10, 6]], ['build', ['flower', 11, 6]], ['build', ['pavilion', 6, 8]], ['build', ['market', 12, 6]], ['build', ['mill', 12, 8]], ['build', ['feast', 12, 10]],
     ] as const) s = runAction(s, op, [...args], T + 14 * H, c).state;
     s.admin = false;
     let t = T + 20 * H;
     const wall = s.buildings.find((b) => b.type === 'stonewall')!.id;
     s = runAction(s, 'turn', [wall, 2], t, c).state;
+    // 다른 장식은 좌우만 (0 · 1), 장식이 아니면 돌릴 수 없다
+    const flower = s.buildings.find((b) => b.type === 'flower')!.id;
+    s = runAction(s, 'turn', [flower, 1], t, c).state;
+    expect(s.buildings.find((b) => b.id === flower)!.dir).toBe(1);
+    rejects(() => runAction(s, 'turn', [flower, 2], t, c), 'bad dir');
+    rejects(() => runAction(s, 'turn', [s.buildings.find((b) => b.type === 'market')!.id, 1], t, c), 'cannot turn');
     s = runAction(s, 'store', ['p2'], t, c).state;
     t += 3 * H;
     s = runAction(s, 'feast', [], t, c).state;

@@ -5,7 +5,7 @@ import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
-  batchMax, buildSec, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
+  batchMax, buildSec, dirMax, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
   newVillage, nextResident, praiseLeft, propLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
@@ -13,7 +13,7 @@ import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type
 import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '../net/world';
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
 import { VillageScene, type SceneData, type SceneHooks } from '../scenes/VillageScene';
-import { texKey } from '../scenes/art';
+import { flipOf, texKey } from '../scenes/art';
 import { kstHour } from '../scenes/sky';
 import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
@@ -797,14 +797,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   const sheetEl = $('#sheet');
   /** 건물 그림 (Phaser 가 그린 임시 그림을 그대로 쓴다) */
   const artCache = new Map<string, string>();
-  function art(type: BuildingType, look: number): string {
+  function art(type: BuildingType, look: number, flip = false): string {
     const key = texKey(type, look);
     let src = artCache.get(key);
     if (!src && scene?.textures.exists(key)) {
       src = scene.textures.getBase64(key);
       artCache.set(key, src);
     }
-    return src ? `<img class="b-art" src="${src}" alt="" />` : '<span class="b-art"></span>';
+    return src ? `<img class="b-art" src="${src}" alt=""${flip ? ' style="transform:scaleX(-1)"' : ''} />` : '<span class="b-art"></span>';
   }
 
   function openSheet(s: Sheet) {
@@ -1269,12 +1269,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       }
     }
     const canStore = b.type !== 'hall' && b.state === 'done';
-    // 돌담: 방향 고르기 (가로 · 왼쪽 세로 · 오른쪽 세로)
-    if (b.type === 'stonewall') {
-      const dirs = ['가로', '왼쪽 세로', '오른쪽 세로'];
+    // 장식 방향 고르기: 돌담은 가로 · 왼쪽 세로 · 오른쪽 세로, 다른 장식은 좌우 (dirMax)
+    if (dirMax(b.type) > 0) {
+      const dirs = b.type === 'stonewall' ? ['가로', '왼쪽 세로', '오른쪽 세로'] : ['◀ 원래 방향', '반대 방향 ▶'];
       up += `<div class="actions">${dirs.map((t, i) => `<button class="btn${(b.dir ?? 0) === i ? ' primary' : ''}" data-turn="${i}" aria-pressed="${(b.dir ?? 0) === i}">${t}</button>`).join('')}</div>`;
     }
-    return `<div class="sheet-head">${art(b.type, b.state === 'building' ? 1 : lookOf(b.level))}<h3>${d.name}${upgradable(b.type) ? ` <small>레벨 ${b.level}</small>` : ''}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
+    return `<div class="sheet-head">${art(b.type, b.state === 'building' ? 1 : lookOf(b.level), b.state !== 'building' && flipOf(b.type, b.dir))}<h3>${d.name}${upgradable(b.type) ? ` <small>레벨 ${b.level}</small>` : ''}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
       <div class="b-info">${lines.join('')}</div>${up}
       <div class="actions"><button class="btn" data-move="${b.id}">옮기기</button><button class="btn" data-store="${b.id}" ${canStore ? '' : 'disabled'}>보관</button></div>`;
   }

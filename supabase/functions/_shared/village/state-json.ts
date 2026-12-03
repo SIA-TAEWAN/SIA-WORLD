@@ -7,7 +7,7 @@ import { CONST, FISH_IDS, GRID_MAX, LAND_SIZES, RES_IDS, SPECIALTIES, isFishId, 
 import { isBuildingType, isRecipe } from './buildings.ts';
 import { MONUMENTS, STAT_IDS, noStats, type GameStats } from './monuments.ts';
 import { RESIDENTS, TASKS, isFruitId, isResidentId, type ResidentId, type TaskKind } from './residents.ts';
-import { wallDir, type Ask, type Building, type BuildingState, type DailyTask, type FishCast, type News, type Resident, type VillageState } from './rules.ts';
+import { dirMax, wallDir, type Ask, type Building, type BuildingState, type DailyTask, type FishCast, type News, type Resident, type VillageState, type WallDir } from './rules.ts';
 
 const int = (v: unknown, min: number, max: number, d: number) => {
   const n = Math.floor(Number(v));
@@ -28,6 +28,8 @@ export function cleanState(raw: unknown): VillageState {
     const state: BuildingState = STATES.includes(b.state as BuildingState) ? (b.state as BuildingState) : 'done';
     const timed = state === 'building' || state === 'upgrading' || state === 'working';
     const banked = int(b.banked, 0, 1e12, 0);
+    // 방향: 돌담 0 ~ 2 · 다른 장식 0 · 1 (좌우) · 나머지는 없음
+    const dir = Math.min(wallDir(b.dir), dirMax(b.type));
     buildings.push({
       id: b.id, type: b.type, level: int(b.level, 1, CONST.building_max_level, 1), x: int(b.x, 0, GRID_MAX - 1, 0), y: int(b.y, 0, GRID_MAX - 1, 0), state,
       finishAt: timed ? Number(b.finishAt) || 0 : null,
@@ -37,7 +39,7 @@ export function cleanState(raw: unknown): VillageState {
       banked,
       // 적어 둔 양이 없으면 쌓기 시작한 시각은 뜻이 없다 (서버도 0 으로 보낸다)
       accFrom: banked > 0 ? Number(b.accFrom) || 0 : 0,
-      ...(wallDir(b.dir) ? { dir: wallDir(b.dir) } : {}),
+      ...(dir ? { dir: dir as WallDir } : {}),
       // 고른 레시피 (163. 그 건물 종류의 레시피가 아니면 버린다 — 없으면 첫 레시피)
       ...(isRecipe(b.type, b.recipe) ? { recipe: b.recipe } : {}),
     });

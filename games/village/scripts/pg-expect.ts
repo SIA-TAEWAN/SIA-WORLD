@@ -183,8 +183,9 @@ function randomAction(who: Who) {
     const spot = b && BUILDING[b.type] ? freeSpot(s, b.type, b.id) : null;
     act(who, 'move', [b ? b.id : anyId(), ...(spot && rnd(5) > 0 ? spot : [rnd(20), rnd(20)])]);
   } else if (k < 94) {
-    const walls = bs.filter((b) => b.type === 'stonewall');
-    act(who, 'turn', [walls.length && rnd(4) > 0 ? pick(walls).id : anyId(), rnd(4)]);
+    // 돌담(0 ~ 2) · 다른 장식(0 · 1 좌우) · 아닌 것 · 없는 id
+    const decos = bs.filter((b) => BUILDING[b.type]?.kind === 'deco');
+    act(who, 'turn', [decos.length && rnd(5) > 0 ? pick(decos).id : rnd(2) && bs.length ? pick(bs).id : anyId(), rnd(4)]);
   } else if (k < 96) act(who, rnd(2) ? 'expand' : 'feast', rnd(3) === 0 ? [true] : []);
   else if (k < 97) act(who, 'rename', [pick(NAMES)]);
   else if (k < 98) act(who, 'monuments', []);
