@@ -5,12 +5,12 @@
  *  - caster: 거리를 두고 불 · 얼음, 가끔 순간 이동 · wisp: 천천히 따라옴 (보스가 부름) · boss: bossStep
  */
 import {
-  COMBAT, DEPTH, ENEMIES, FOE, GIMMICK, HERO_BODY, LIMITS, P, ROCK, clamp, idiv, pct, sign,
+  BOLT_OFF, COMBAT, DEPTH, ENEMIES, FOE, GIMMICK, HERO_BODY, LIMITS, P, ROCK, clamp, idiv, pct, sign,
   type BossDef, type EnemyKind,
 } from './config.ts';
 import { randInt } from './rng.ts';
 import {
-  G, VIEW_W, active, bdef, bossPhase, edef, emit, enemySolid, hurtHero, killEnemy, newEnemyBase, onScreen, setAct, tip, tryMove, u10, yMinAt,
+  VIEW_W, active, bdef, bossPhase, clampHero, edef, emit, enemySolid, gOf, hurtHero, killEnemy, newEnemyBase, onScreen, setAct, tip, tryMove, u10, yMinAt,
 } from './core.ts';
 import { enemyShot } from './magic.ts';
 import type { Enemy, GameState, Hero } from './types.ts';
@@ -70,7 +70,7 @@ export function enemyStep(s: GameState, e: Enemy) {
   // 공중 · 넘어짐 · 쓰러짐
   if (e.st === 'air' || (e.st === 'dying' && e.z > 0)) {
     e.x += e.vx;
-    e.vz -= G;
+    e.vz -= gOf(s);
     e.z += e.vz;
     // 승강대 밖으로 밀려나면 떨어져 바로 쓰러짐 (큰 요괴는 가장자리에서 멈춤)
     if (s.lift && !s.lift.arrived && e.st === 'air') {
@@ -117,7 +117,7 @@ export function enemyStep(s: GameState, e: Enemy) {
   if (e.st === 'enter') {
     if (e.z > 0 && d.ai !== 'winged') {
       // 위에서 떨어짐 (그림자 예고) — 깔린 사람은 조금 다침
-      e.vz -= G;
+      e.vz -= gOf(s);
       e.z = Math.max(0, e.z + e.vz);
       if (e.z === 0) {
         e.vz = 0;
@@ -217,7 +217,8 @@ export function enemyStep(s: GameState, e: Enemy) {
     return;
   }
   // 다가가 휘두르기 (졸개 · 방패 · 대장 · 망령 · 늪 · 그림자 무사 · 석상 요괴 · 방망이)
-  const wantX = h.x + side * (d.atk.reach - 18) * P;
+  // 설 자리는 화면 안쪽 (화면 끝에 몰려 '화면 밖'으로 남으면 영영 휘두르지 못하므로)
+  const wantX = clamp(h.x + side * (d.atk.reach - 18) * P, s.camX + 30 * P, s.camX + VIEW_W - 30 * P);
   let dx = wantX - e.x;
   const dy = h.y - e.y;
   if (!onScreen(s, e.x, 10 * P)) dx = e.x < s.camX ? speedX * 4 : -speedX * 4;
@@ -330,6 +331,32 @@ function casterTele(s: GameState, e: Enemy) {
 
 const paced = (v: number, pacePct?: number) => (pacePct ? idiv(v * pacePct, 100) : v);
 
+function toGap(e: Enemy, gap: number, pace?: number) {
+  e.st = 'bGap';
+  e.t = 0;
+  e.left = paced(gap, pace);
+}
+
+/** 번개 자리 (가운데 = 기술을 시작할 때 노린 사람 자리 aimX/aimY) — 화면이 예고 그림자를 그릴 때도 이것을 쓴다 */
+export function boltSpots(s: GameState, e: Enemy): { x: number; y: number }[] {
+  const b = bdef(e);
+  const n = b?.bolt?.n ?? 0;
+  const out: { x: number; y: number }[] = [];
+  const y0 = yMinAt(s, e.aimX) + 10 * P;
+  for (let i = 0; i < n && i < BOLT_OFF.length; i++) {
+    out.push({
+      x: clamp(e.aimX + BOLT_OFF[i][0] * P, s.camX + 60 * P, s.camX + VIEW_W - 60 * P),
+      y: clamp(e.aimY + BOLT_OFF[i][1] * P, y0, DEPTH - 10 * P),
+    });
+  }
+  return out;
+}
+
+/** 보스 탄 한 발 (줄 y 로) */
+function bossShot(s: GameState, e: Enemy, kind: 'efire' | 'eice' | 'rock', speed: number, dmg: number, y: number) {
+  enemyShot(s, e, kind, speed, dmg, clamp(y, yMinAt(s, e.x) + 6 * P, DEPTH - 6 * P));
+}
+
 export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   const d = edef(e);
   if (e.stagCd > 0 && e.st !== 'bStag') e.stagCd--;
@@ -409,6 +436,105 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
     case 'bGap':
       if (e.t >= e.left) { e.st = 'chase'; e.t = 0; e.left = 0; }
       return;
+    case 'bVolley': {
+      // 탄 여러 발: 한꺼번에 부채꼴 (every 0) 또는 every 틱마다 그때 사람 줄로
+      const v = b.volley!;
+      const wind = paced(v.wind, pace);
+      const k = e.t - wind;
+      // 방향 · 줄은 기술을 시작할 때 정한 것 그대로 (예고를 보고 줄을 바꾸면 피할 수 있게)
+      if (k >= 0 && k < v.n * Math.max(1, v.every) && (v.every === 0 ? k === 0 : k % v.every === 0)) {
+        if (v.every === 0) for (let i = 0; i < v.n; i++) bossShot(s, e, v.kind, v.speed, v.dmg, e.aimY + (i - idiv(v.n - 1, 2)) * v.spread * P);
+        else bossShot(s, e, v.kind, v.speed, v.dmg, e.aimY + VOLLEY_STEP[idiv(k, v.every) % VOLLEY_STEP.length] * v.spread * P);
+        emit(s, { t: 'rock', e: e.id });
+      }
+      if (e.t >= wind + (v.every === 0 ? 1 : v.n * v.every) + 10) toGap(e, v.gap, pace);
+      return;
+    }
+    case 'bBlink': {
+      // 사라졌다가 (맞지 않음) 노리는 사람 등 뒤에 나타나 앞을 벤다
+      const k = b.blink!;
+      if (e.t === k.out) {
+        e.aimX = 0;
+        if (h) {
+          e.x = clamp(h.x - h.dir * k.dist * P, minX, maxX);
+          e.y = clamp(h.y, y0, y1);
+          e.dir = h.x >= e.x ? 1 : -1;
+        }
+        emit(s, { t: 'eTele', e: e.id });
+      }
+      const at = k.out + paced(k.wind, pace);
+      if (e.t === at) {
+        for (const p of s.players) {
+          if (!active(p)) continue;
+          const fx = (p.x - e.x) * e.dir;
+          if (fx >= -20 * P && fx <= (k.reach + d.bw) * P && Math.abs(p.y - e.y) <= (COMBAT.tol + HERO_BODY.bd + d.bd) * P && p.z < 70 * P) hurtHero(s, p, k.dmg, e.x, { down: true });
+        }
+      }
+      if (e.t >= at + 10) toGap(e, k.gap, pace);
+      return;
+    }
+    case 'bBolt': {
+      // 번개: 예고한 자리마다 (점프로는 못 피함)
+      const k = b.bolt!;
+      const warn = paced(k.warn, pace);
+      if (e.t === warn) {
+        const r = k.radius * P, ry = idiv(r * 60, 100);
+        const spots = boltSpots(s, e);
+        for (const q of spots) emit(s, { t: 'bolt', x: q.x, y: q.y });
+        for (const p of s.players) {
+          if (!active(p)) continue;
+          if (spots.some((q) => Math.abs(p.x - q.x) <= r && Math.abs(p.y - q.y) <= ry)) hurtHero(s, p, k.dmg, p.x - p.dir * P, { down: true, unblockable: true });
+        }
+      }
+      if (e.t >= warn + 12) toGap(e, k.gap, pace);
+      return;
+    }
+    case 'bBreath': {
+      // 줄 불길: 예고 뒤 그 줄 화면 끝까지 (점프로 넘거나 다른 줄로). 부른 졸개도 맞는다
+      const k = b.breath!;
+      const warn = paced(k.warn, pace);
+      if (e.t === warn) {
+        const x = e.x + e.dir * d.bw * P;
+        s.hazards.push({ id: s.nextId++, kind: 'breath', x, y: e.y, t: 0, life: k.len, dir: e.dir, lane: 0, r: VIEW_W / P + 200, hitP: 0, hitE: [], dmg: k.dmg });
+        emit(s, { t: 'bossBreath', x, y: e.y, dir: e.dir });
+      }
+      if (e.t >= warn + k.len) toGap(e, k.gap, pace);
+      return;
+    }
+    case 'bGust': {
+      // 회오리 바람: 사람을 보스 반대쪽으로 민다 (막기는 절반)
+      const k = b.gust!;
+      const warn = paced(k.warn, pace);
+      if (e.t === warn) {
+        emit(s, { t: 'gust', dir: e.dir });
+        for (const p of s.players) if (active(p) && (p.x - e.x) * e.dir > 0 && Math.abs(p.x - e.x) <= 400 * P) hurtHero(s, p, k.dmg, e.x);
+      }
+      if (e.t > warn && e.t <= warn + k.len) {
+        for (const p of s.players) {
+          if (!active(p) || p.act === 'grabbed') continue;
+          const away = p.x >= e.x ? 1 : -1;
+          const push = (p.act === 'guard' ? idiv(k.push, 2) : k.push) * P;
+          tryMove(s, 0, p.idx, p, away * push, 0, HERO_BODY.bw * P, HERO_BODY.bd * P, HERO_BODY.h * P, 0, true);
+          clampHero(s, p);
+        }
+      }
+      if (e.t >= warn + k.len) toGap(e, k.gap, pace);
+      return;
+    }
+    case 'bSweep': {
+      // 꼬리 · 날개 휩쓸기: 둘레 땅에 있는 사람은 넘어짐 (점프로 피함)
+      const k = b.sweep!;
+      const warn = paced(k.warn, pace);
+      if (e.t === warn) {
+        emit(s, { t: 'sweep', x: e.x, y: e.y });
+        for (const p of s.players) {
+          if (!active(p) || p.z > 24 * P) continue;
+          if (Math.abs(p.x - e.x) <= (k.radius + HERO_BODY.bw) * P && Math.abs(p.y - e.y) <= 70 * P) hurtHero(s, p, k.dmg, e.x, { down: true, unblockable: true });
+        }
+      }
+      if (e.t >= warn + 12) toGap(e, k.gap, pace);
+      return;
+    }
     case 'bSummon':
       if (e.t === 24 && ph.summon) {
         emit(s, { t: 'summon' });
@@ -462,11 +588,25 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
     // 사람이 있는 줄에서 굴린다
     e.y = clamp(h.y, y0, y1);
     emit(s, { t: 'bossWarn', kind: 'throw' });
-  } else {
+  } else if (move === 'stomp') {
     e.st = 'bStomp';
     emit(s, { t: 'bossWarn', kind: 'stomp' });
+  } else {
+    // 3장부터의 기술: 기술 숫자가 없는 보스면 걷기 다음으로 (표 실수 방지)
+    if (!b[move]) { e.t = paced(b.idle, pace) - 10; return; }
+    e.st = MOVE_ST[move];
+    e.aimX = move === 'blink' ? 1 : clamp(h.x, minX - 200 * P, maxX + 200 * P);
+    e.aimY = clamp(h.y, y0, y1);
+    if (move === 'breath') e.y = clamp(h.y, y0, y1);
+    if (move === 'volley') e.dir = h.x >= e.x ? 1 : -1;
+    emit(s, { t: 'bossWarn', kind: move });
   }
 }
+
+/** 차례로 쏘는 탄의 줄 (가운데 → 앞 → 뒤 …, spread 배) */
+const VOLLEY_STEP = [0, 1, -1, 2, -2];
+
+const MOVE_ST = { volley: 'bVolley', blink: 'bBlink', bolt: 'bBolt', breath: 'bBreath', gust: 'bGust', sweep: 'bSweep' } as const;
 
 /** 장 데이터의 kind 가 맞는지 (검사용) */
 export const knownEnemy = (k: string): k is EnemyKind => k in ENEMIES;

@@ -16,14 +16,15 @@ import {
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { CHAPTER_COUNT, ROUTES, chapterById, hasChapter } from './chapters/index.ts';
+import { endingOf } from './chapters/endings.ts';
 import {
-  active, alive, chapterOf, clampHero, duoNow, emit, fixSel, gainXp, giveItem, isBoss, laneOf, makeHoly, maxHpOf, refillSpells, revive, separate,
-  setAct, spellMax,
+  active, alive, bdef, chapterOf, clampHero, duoNow, emit, fixSel, gainXp, giveItem, isBoss, laneOf, makeHoly, maxHpOf, refillSpells, revive, separate,
+  setAct, spellMax, tip,
 } from './core.ts';
 import { heroStep, dropStep } from './hero.ts';
 import { enemyStep } from './foes.ts';
 import { resolveSpell, shotStep } from './magic.ts';
-import { cameraStep, enterBoss, hazardStep, placeProps, roomStep, sectionStep, spawnStep, takeStairs } from './stage.ts';
+import { cameraStep, enterBoss, hazardStep, placeProps, roomStep, sectionStep, spawnBoss, spawnStep, takeStairs } from './stage.ts';
 import type { Command, GameState, Hero } from './types.ts';
 
 export interface GameOptions {
@@ -76,7 +77,7 @@ export function createGame(o: GameOptions): GameState {
     plan: (o.plan ?? []).slice(0, CHAPTER_COUNT), section: 0, wave: 0, lock: 0, go: 0, camX: 0, bossRoom: 0, floor: 0,
     players, enemies: [], shots: [], drops: [], props: [], statues: [], hazards: [], spawns: [], freeze: null, lift: null, solved: 0,
     spellLock: 0, noHit: 0, straggle: 0, continues: players.length === 2 ? LIVES.continuesDuo : LIVES.continuesSolo, continuesUsed: 0,
-    best: 0, chapterT: 0, chapterStart: [], result: null, routeOpts: [], tips: [], won: 0, god: o.god ? 1 : 0, duo: players.length,
+    best: 0, chapterT: 0, chapterStart: [], result: null, routeOpts: [], tips: [], won: 0, trueEnd: 0, ending: '', god: o.god ? 1 : 0, duo: players.length,
     nextId: 1, events: [],
   };
   startChapter(s, start);
@@ -163,6 +164,8 @@ function clearChapter(s: GameState) {
 }
 
 function toShop(s: GameState) {
+  // 마지막 장 뒤에는 상점 없이 엔딩으로
+  if (s.chapter >= CHAPTER_COUNT) { toRoute(s); return; }
   s.phase = 'shop';
   s.phaseT = 0;
   for (const p of s.players) { p.shopDone = p.mode === 'gone' ? 1 : 0; if (p.mode === 'play') setAct(p, 'none'); }
@@ -208,7 +211,8 @@ function endRun(s: GameState, won: boolean) {
   s.phase = 'end';
   s.phaseT = 0;
   s.won = won ? 1 : 0;
-  emit(s, { t: 'end', won });
+  if (won) s.ending = endingOf(s.path);
+  emit(s, { t: 'end', won, ending: s.ending, trueEnd: s.trueEnd === 1 });
 }
 
 function gameOver(s: GameState) {
@@ -358,13 +362,23 @@ function playTick(s: GameState, inputs: readonly number[]) {
   s.players.forEach((p, i) => heroStep(s, p, inputs[i] ?? 0));
   for (const e of s.enemies) enemyStep(s, e);
   let bossGone = false;
+  let nextBoss: GameState['enemies'][number]['kind'] | undefined;
   s.enemies = s.enemies.filter((e) => {
     if (e.st !== 'dying') return true;
     const len = isBoss(e) ? 120 : 40;
     if (e.t < len) return true;
-    if (isBoss(e)) bossGone = true;
+    if (isBoss(e)) {
+      // 보스 연전 (요괴 궁궐): 다음 보스가 있으면 장은 아직 안 끝남
+      const nx = bdef(e)?.next;
+      if (nx && !e.noReward) nextBoss = nx; else bossGone = true;
+    }
     return false;
   });
+  if (nextBoss) {
+    spawnBoss(s, nextBoss);
+    emit(s, { t: 'bossNext', kind: nextBoss });
+    tip(s, 'bossNext');
+  }
   spawnStep(s);
   shotStep(s);
   hazardStep(s);
@@ -376,6 +390,8 @@ function playTick(s: GameState, inputs: readonly number[]) {
   for (const p of s.players) if (active(p)) clampHero(s, p);
   if (bossGone) {
     for (const e of s.enemies) if (e.st !== 'dying') { e.st = 'dying'; e.t = 0; e.noReward = 1; }
+    // 진짜 엔딩: 둘이 하기에서 지켜보는 사람 없이 둘이 함께 최종 보스를 깸
+    if (s.chapter >= CHAPTER_COUNT && s.players.length === 2 && s.players.every((p) => p.mode === 'play')) s.trueEnd = 1;
     clearChapter(s);
     return;
   }

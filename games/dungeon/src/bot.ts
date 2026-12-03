@@ -5,9 +5,18 @@
  * 명령(이어하기 · 장 결과 건너뛰기 · 상점 · 갈림길 · 저주 무기)은 botCommands 가 낸다.
  */
 import {
-  CLASSES, COMBAT, ENEMIES, INPUT, P, RING_KINDS, SHOP, VIEW_W, isCast, ringIndex, spellMax,
-  type Command, type Enemy, type GameState, type Hero, type RingKind,
+  BOSSES, CLASSES, COMBAT, ENEMIES, INPUT, P, RING_KINDS, SHOP, VIEW_W, bossPhase, boltSpots, isCast, ringIndex, spellMax,
+  type BossDef, type Command, type Enemy, type GameState, type Hero, type RingKind,
 } from './rules.ts';
+
+/** 봇이 고르는 본길 (PRD M3a 한 길): 곳간 → 외양간 → 동굴 → 용궁 → 초원 → 산속 사원 → 밤 골목 → 요괴 궁궐 */
+export const MAIN_PATH = ['rat', 'ox', 'snake', 'dragon', 'horse', 'monkey', 'dog', 'pig'];
+
+/** 보스 단계의 빠르기를 넣은 틱 */
+function pacedOf(e: Enemy, b: BossDef, v: number) {
+  const pace = bossPhase(e, b).ph.pacePct;
+  return pace ? Math.trunc((v * pace) / 100) : v;
+}
 
 export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number }
 export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0 });
@@ -25,14 +34,18 @@ export function botCommands(s: GameState, pi: number, m: BotMemo): Command[] {
   if (s.phase === 'clear' && s.phaseT === 60 && pi === 0) c('skip', 0);
   if (s.phase === 'shop' && !p.shopDone) {
     // 살 것: 무기 · 갑옷 → 포션 → 그 직업에 맞는 반지
-    const want = ['weapon2', 'armor2', 'weapon1', 'armor1', 'potion', 'potion', 'dagger5', 'bigPotion'];
+    const hasW = p.wpn, hasA = p.arm;
+    const want = [
+      ...(hasW < 2 ? ['weapon2'] : []), ...(hasA < 2 ? ['armor2'] : []), ...(hasW < 1 ? ['weapon1'] : []), ...(hasA < 1 ? ['armor1'] : []),
+      ...(p.feather ? [] : ['feather']), ...(p.acc.includes('hpRing') ? [] : ['acc:hpRing']), 'bigPotion', 'potion', 'potion', 'dagger5',
+    ];
     const code = want.find((w, i) => i >= m.bought && SHOP.some((it) => it.code === w && it.price <= p.gold && s.chapter >= it.from));
     if (code && s.phaseT % 5 === pi) { m.bought = want.indexOf(code) + 1; c('buy', SHOP.findIndex((it) => it.code === code)); }
     else if (s.phaseT > 20) { c('shopDone', 0); m.bought = 0; }
   }
   if (s.phase === 'route' && p.routePick < 0 && s.phaseT > 10) {
-    const i = s.routeOpts.findIndex((id) => id !== 'tiger');
-    c('route', Math.max(0, i));
+    const want = s.plan[s.chapter] ?? MAIN_PATH[s.chapter];
+    c('route', Math.max(0, s.routeOpts.indexOf(want)));
   }
   // 저주받은 무기는 집는다 (봇은 금화보다 힘)
   if (s.phase === 'play' && p.mode === 'play' && s.tick % 30 === 5 && s.drops.some((d) => d.kind === 'cursed' && Math.abs(d.x - p.x) < 50 * P && Math.abs(d.y - p.y) < 30 * P)) c('curse', 1);
@@ -40,6 +53,9 @@ export function botCommands(s: GameState, pi: number, m: BotMemo): Command[] {
 }
 
 function ringAt(p: Hero, kind: RingKind) { return p.ring[ringIndex(kind)]; }
+
+/** 봇이 보스를 칠 때 (그 밖에는 피하기가 먼저) */
+const BOSS_OPEN: readonly string[] = ['bGap', 'bStag', 'bDizzy', 'chase', 'bSummon', 'bVolley', 'bBreath', 'bGust', 'bBolt'];
 
 export function botInput(s: GameState, pi: number, m: BotMemo): number {
   m.t++;
@@ -78,11 +94,31 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     const eta = ahead / Math.max(1, Math.abs(o.vx));
     if (ahead > 0 && eta >= (o.kind === 'boulder' ? 4 : 8) && eta <= (o.kind === 'boulder' ? 12 : 16) && Math.abs(o.y - p.y) < (o.kind === 'boulder' ? 40 : 30) * P && p.z === 0 && (p.act === 'none' || p.act === 'shoot')) { v = 0; tap(INPUT.JUMP); return done(); }
   }
-  // 황소 줄 피하기
+  // 황소 · 말 탄 요괴 줄 피하기
   for (const h of s.hazards) {
-    if (h.kind !== 'bull' || Math.abs(h.y - p.y) > 30 * P) continue;
+    if ((h.kind !== 'bull' && h.kind !== 'rider') || Math.abs(h.y - p.y) > 30 * P) continue;
     v |= h.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
     return done();
+  }
+  // 불길 (불 뿜는 석상 · 보스 불길) 줄에서 비킴
+  for (const h of s.hazards) {
+    if (h.kind !== 'breath' || h.hitP & (1 << p.idx)) continue;
+    const ahead = (p.x - h.x) * h.dir;
+    if (ahead > -20 * P && ahead <= h.r * P + 30 * P && Math.abs(p.y - h.y) <= 34 * P) {
+      v |= h.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
+      return done();
+    }
+  }
+  // 불 뿜는 석상 앞 줄: 곧 뿜으면 그 줄에 들어가지 않음
+  for (const pr of s.props) {
+    if (pr.kind !== 'fireStatue' || pr.broken) continue;
+    const every = Math.max(30, pr.every);
+    const soon = every - (s.tick % every);
+    const ahead = (p.x - pr.x) * pr.dir;
+    if (soon < 50 && ahead > 0 && ahead <= pr.range * P + 30 * P && Math.abs(p.y - pr.y) <= 34 * P) {
+      v |= pr.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
+      return done();
+    }
   }
 
   const foes = s.enemies.filter((e) => e.st !== 'dying' && e.st !== 'sleep' && e.x > s.camX - 20 * P && e.x < s.camX + VIEW_W + 20 * P);
@@ -108,6 +144,50 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     }
     // 땅 울리기: 점프
     if (boss.st === 'bStomp' && boss.t >= 40 && p.z === 0) { tap(INPUT.JUMP); return done(); }
+    const b = BOSSES[boss.kind];
+    if (b) {
+      // 줄 불길: 예고 동안 보스 줄에서 비킴
+      if (boss.st === 'bBreath' && Math.abs(boss.y - p.y) < 50 * P) {
+        v |= boss.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
+        if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
+        if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
+        return done();
+      }
+      // 탄 여러 발: 보스 앞이면 줄을 바꾸며 등 뒤로 (돌아서는 동안 등을 친다)
+      if (boss.st === 'bVolley' && (p.x - boss.x) * boss.dir > 0 && Math.abs(boss.y - p.y) < 90 * P) {
+        v |= p.y >= boss.y ? INPUT.DOWN : INPUT.UP;
+        if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
+        if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
+        if (Math.abs(p.x - boss.x) < 200 * P) v |= boss.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
+        return done();
+      }
+      // 번개: 예고 자리에서 벗어남
+      if (boss.st === 'bBolt' && b.bolt) {
+        const r = (b.bolt.radius + 26) * P;
+        const spot = boltSpots(s, boss).find((q) => Math.abs(p.x - q.x) <= r && Math.abs(p.y - q.y) <= Math.trunc(r * 70 / 100));
+        if (spot) {
+          v |= p.x >= spot.x ? INPUT.RIGHT : INPUT.LEFT;
+          if (p.x < s.camX + 80 * P) v = (v & ~INPUT.LEFT) | INPUT.RIGHT;
+          if (p.x > s.camX + VIEW_W - 80 * P) v = (v & ~INPUT.RIGHT) | INPUT.LEFT;
+          v |= p.y >= spot.y ? INPUT.DOWN : INPUT.UP;
+          return done();
+        }
+      }
+      // 휩쓸기: 때맞춰 점프
+      if (boss.st === 'bSweep' && b.sweep && Math.abs(p.x - boss.x) <= (b.sweep.radius + 60) * P && Math.abs(p.y - boss.y) <= 80 * P) {
+        const warn = pacedOf(boss, b, b.sweep.warn);
+        if (boss.t >= warn - 12 && p.z === 0) { tap(INPUT.JUMP); return done(); }
+        if (boss.t < warn - 12) return done();
+      }
+      // 사라졌다 등 뒤에서 베기: 나타나면 거리를 벌림
+      if (boss.st === 'bBlink' && b.blink && boss.aimX === 0 && boss.t < b.blink.out + pacedOf(boss, b, b.blink.wind) + 2) {
+        if (cls.special.kind === 'guard' && Math.abs(boss.y - p.y) < 40 * P) { v |= INPUT.SPECIAL; if ((boss.x - p.x) * p.dir < 0) v |= boss.x > p.x ? INPUT.RIGHT : INPUT.LEFT; return done(); }
+        v |= boss.y >= p.y ? INPUT.UP : INPUT.DOWN;
+        if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
+        if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
+        return done();
+      }
+    }
   }
 
   // 주문: 요괴가 많거나 보스 빈틈
@@ -137,7 +217,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   }
   // 도적: 상자 따기
   if (p.cls === 'thief' && !tgt) {
-    const chest = s.props.find((o) => !o.broken && o.kind === 'chest' && !o.alt && Math.abs(o.x - p.x) < 300 * P && o.x > s.camX && o.x < s.camX + VIEW_W);
+    const chest = s.props.find((o) => !o.broken && o.kind === 'chest' && !o.alt && !o.sealed && Math.abs(o.x - p.x) < 300 * P && o.x > s.camX && o.x < s.camX + VIEW_W);
     if (chest) {
       if (Math.abs(chest.x - p.x) < 70 * P && Math.abs(chest.y - p.y) < 24 * P) { if (p.act !== 'pick') tap(INPUT.SPECIAL); return done(); }
       v |= chest.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
@@ -208,7 +288,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   if (cls.special.kind === 'guard' && tgt.st === 'wind' && inRange && aligned && facing && d.atk.dmg >= 14 && !d.guardFront) { v |= INPUT.SPECIAL; return done(); }
   if (aligned && inRange && (!wantBack || Math.abs(dx) < 24 * P || (tgt.st !== 'idle' && tgt.st !== 'chase'))) {
     if (!facing) v |= tgt.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
-    if (!isBoss || tgt.st === 'bGap' || tgt.st === 'bStag' || tgt.st === 'bDizzy' || tgt.st === 'chase' || tgt.st === 'bSummon') v |= INPUT.ATTACK;
+    if (!isBoss || BOSS_OPEN.includes(tgt.st)) v |= INPUT.ATTACK;
     return done();
   }
   if (Math.abs(dx) > 6 * P) v |= dx > 0 ? INPUT.RIGHT : INPUT.LEFT;

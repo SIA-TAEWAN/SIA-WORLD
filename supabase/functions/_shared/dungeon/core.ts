@@ -17,6 +17,12 @@ export const VIEW_W = SCREEN_W * P;
 export const NONE = -2147483647;
 export const u10 = (v10: number) => idiv(v10 * P, 10);
 export const G = u10(JUMP.g10);
+/** 지금 자리의 중력 (달나라 낮은 중력: 구간 gravityPct · 보스방 bossGravityPct) */
+export function gOf(s: GameState): number {
+  const ch = chapterById(s.region);
+  const g = s.bossRoom ? ch.bossGravityPct : ch.sections[s.section]?.gravityPct;
+  return g ? Math.max(1, idiv(G * g, 100)) : G;
+}
 
 export const chapterOf = (s: GameState): ChapterDef => chapterById(s.region);
 export const cdef = (p: Hero): ClassDef => CLASSES[p.cls];
@@ -95,7 +101,8 @@ export function statuePos(s: GameState, st: { sec: number; c: number; r: number 
 export const heroSolid = (p: Hero) =>
   active(p) && p.act !== 'tele' && p.act !== 'down' && p.act !== 'dead' && p.act !== 'grabbed' && !(p.act === 'slide' && cdef(p).slide.roll);
 export const enemySolid = (e: Enemy) =>
-  !edef(e).ghost && e.st !== 'down' && e.st !== 'dying' && e.st !== 'air' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee';
+  !edef(e).ghost && e.st !== 'down' && e.st !== 'dying' && e.st !== 'air' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee' &&
+  !(e.st === 'bBlink' && e.aimX === 1);
 
 /** 소품 몸 칸 반 폭 (px). 0 = 몸 칸 없음 */
 export const PROP_BODY: Record<Prop['kind'], { bw: number; bd: number; h: number }> = {
@@ -408,7 +415,7 @@ export interface HitOpts {
 
 export const enemyHittable = (e: Enemy) =>
   e.st !== 'down' && e.st !== 'getup' && e.st !== 'dying' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee' &&
-  !(e.st === 'air' && e.juggle >= COMBAT.juggleMax);
+  !(e.st === 'air' && e.juggle >= COMBAT.juggleMax) && !(e.st === 'bBlink' && e.aimX === 1);
 
 /** 때린 쪽이 요괴 등 뒤에 있음 */
 export const behind = (e: Enemy, srcX: number) => srcX !== e.x && sign(srcX - e.x) === -e.dir;
@@ -416,7 +423,8 @@ export const behind = (e: Enemy, srcX: number) => srcX !== e.x && sign(srcX - e.
 export function openTo(e: Enemy, srcX: number): boolean {
   if (behind(e, srcX)) return true;
   if (e.weak > 0 || e.st === 'held') return true;
-  return e.st === 'wind' || e.st === 'recover' || e.st === 'gwind' || e.st === 'swoop' || e.st === 'bGap' || e.st === 'bDizzy' || e.st === 'bStag';
+  return e.st === 'wind' || e.st === 'recover' || e.st === 'gwind' || e.st === 'swoop' || e.st === 'bGap' || e.st === 'bDizzy' || e.st === 'bStag' ||
+    e.st === 'bVolley' || e.st === 'bBreath' || e.st === 'bGust';
 }
 
 /** 보스의 지금 단계 */
@@ -596,7 +604,9 @@ function leaveStatue(s: GameState, e: Enemy) {
 /** 새 요괴 (둘이 하기 체력 ×1.5 — 싸우는 사람이 둘일 때) */
 export function newEnemyBase(s: GameState, kind: EnemyKind, x: number, y: number, alert: number): Enemy {
   const d = ENEMIES[kind];
-  const hp = activeCount(s) >= 2 ? idiv(d.hp * 3, 2) : d.hp;
+  // 장 난이도 (보스 빼고): 뒤 장일수록 체력 % 를 올린다
+  const base = BOSSES[kind] ? d.hp : idiv(d.hp * (chapterById(s.region).foeHpPct ?? 100), 100);
+  const hp = activeCount(s) >= 2 ? idiv(base * 3, 2) : base;
   return {
     id: s.nextId++, kind, x, y, z: 0, vz: 0, vx: 0, dir: -1, hp, maxHp: hp, st: 'enter', t: 0, cd: 30, alert, target: 0, postX: x, postY: y,
     juggle: 0, hitT: -1, stagAcc: 0, stagCd: 0, aimX: 0, aimY: 0, pat: 0, left: 0, summons: 0, life: 0, noReward: 0,
@@ -629,7 +639,9 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
   if (p.act === 'cast' && p.actT < 16) emit(s, { t: 'castCancel', p: p.idx });
   let red = EQUIP.armPct[clamp(p.arm, 0, 2)];
   if (p.bless > 0) red += SPELL.bless.defPct;
-  const dmg = Math.max(1, idiv(dmg0 * (100 - Math.min(80, red)), 100));
+  // 장 난이도: 요괴 · 보스 · 장치 피해 %
+  const scaled = idiv(dmg0 * (chapterById(s.region).foeDmgPct ?? 100), 100);
+  const dmg = Math.max(1, idiv(scaled * (100 - Math.min(80, red)), 100));
   p.hp -= dmg;
   if (o.noKill && p.hp < 1) p.hp = 1;
   if (s.god && p.hp < 1) p.hp = 1;

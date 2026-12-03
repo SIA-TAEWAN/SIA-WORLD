@@ -5,7 +5,10 @@
  */
 export type EnemyKind =
   | 'goblin' | 'thrower' | 'shield' | 'captain' | 'club' | 'winged' | 'undead' | 'caster' | 'slime' | 'shadow' | 'statueFoe' | 'wisp'
-  | 'bigWisp' | 'rockGiant';
+  | 'bigWisp' | 'rockGiant'
+  // 3장부터의 보스 (대나무숲 구미호는 2장 다른 길)
+  | 'gumiho' | 'mortar' | 'fireSnake' | 'imugi' | 'windYokai' | 'cloudYokai' | 'monkeyKing' | 'thunderRooster' | 'shadowBoss'
+  | 'yokaiKing' | 'shadowDragon';
 
 /** 요괴가 하는 것 (엔진 foes.ts 의 동작 갈래) */
 export type EnemyAi = 'melee' | 'thrower' | 'club' | 'winged' | 'caster' | 'wisp' | 'boss';
@@ -123,7 +126,38 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     kind: 'rockGiant', name: '바위 거인', ai: 'boss', hp: 950, bw: 64, bd: 20, h: 290, walk10: 13, walkY10: 10, aggro: 2000,
     atk: { reach: 130, wind: 60, recover: 60, dmg: 20, cd: 40 }, stun: 30, xp: 150, score: 5000, heavy: true, ghost: false, big: true,
   }),
+  // ---- 3장부터의 보스: 체력 = 그 장 목표 레벨 · 장비(KIT_AT_CHAPTER) 기사 콤보 × 콤보 수 (PRD 곡선 1장 18 · 2장 28 → 3장 32 · 4장 36 · 5장 36 · 6장 40 · 7장 42 · 8장 26 + 36) ----
+  /** 2장(대나무숲) 구미호: 콤보 28번 (Lv3 37 × 28) — 사라졌다 등 뒤에서 할퀴기 · 여우불 세 갈래 · 달려들기 */
+  gumiho: B('gumiho', '구미호', 850, 62, 18, 250, 18, 150, 5000),
+  /** 3장(달나라) 방아 요괴: 콤보 32번 (Lv5 무기+1 47 × 32) — 방아 찧기 · 떡 굴리기 · 쿵쿵 · 절구 휘두르기 */
+  mortar: B('mortar', '방아 요괴', 1150, 66, 20, 280, 13, 260, 7000),
+  /** 3장(동굴) 불뱀: 콤보 32번 — 줄 불길 · 꼬리 휩쓸기 · 미끄러져 돌진, 30% 아래 불비늘 (앞 피해 절반) */
+  fireSnake: B('fireSnake', '불뱀', 1100, 70, 18, 250, 15, 260, 7000),
+  /** 4장(용궁) 이무기: 콤보 36번 (Lv7 무기+1 51 × 36) — 중간 보스 장 */
+  imugi: B('imugi', '이무기', 1350, 72, 20, 300, 14, 420, 9000),
+  /** 5장(초원) 바람 요괴: 콤보 36번 (Lv10 무기+1 57 × 36) — 회오리 바람 · 날리는 돌 · 두 번 돌진 */
+  windYokai: B('windYokai', '바람 요괴', 1450, 70, 20, 270, 17, 480, 10000),
+  /** 5장(구름 목장) 구름 요괴: 콤보 36번 — 번개 세 줄기 · 우박 · 구름째 내려앉기 */
+  cloudYokai: B('cloudYokai', '구름 요괴', 1450, 68, 20, 300, 12, 480, 10000),
+  /** 6장(산속 사원) 손오공 요괴: 콤보 40번 (Lv12 무기+2 69 × 40) — 순간 이동 · 여의봉 내려찍기 · 여의봉 던지기 · 근두운 돌진 · 털 분신 */
+  monkeyKing: B('monkeyKing', '손오공 요괴', 1750, 60, 18, 270, 18, 620, 12000),
+  /** 6장(장터 지붕) 번개 닭 요괴: 콤보 40번 — 번개 · 두 번 돌진 · 날개 휩쓸기 · 불꽃 깃털 */
+  thunderRooster: B('thunderRooster', '번개 닭 요괴', 1750, 64, 18, 280, 17, 620, 12000),
+  /** 7장(밤 골목) 그림자 요괴: 콤보 42번 (Lv15 무기+2 75 × 42) — 그림자 (성스러운 무기 · 메이스 ×1.5) */
+  shadowBoss: B('shadowBoss', '그림자 요괴', 2000, 70, 20, 300, 15, 720, 14000, { shadow: true }),
+  /** 8장(요괴 궁궐) 요괴 왕: 콤보 26번 (Lv17 무기+2 80 × 26) → 쓰러지면 그림자 용 */
+  yokaiKing: B('yokaiKing', '요괴 왕', 1250, 66, 20, 320, 14, 500, 15000),
+  /** 8장 2단계 그림자 용: 콤보 36번 — 그림자 (성스러운 무기 · 메이스 ×1.5), 최종 보스 */
+  shadowDragon: B('shadowDragon', '그림자 용', 1750, 80, 22, 330, 14, 900, 30000, { shadow: true }),
 };
+
+/** 보스 요괴 칸 (공격 숫자는 BOSSES 표가 씀) */
+function B(kind: EnemyKind, name: string, hp: number, bw: number, bd: number, h: number, walk10: number, xp: number, score: number, more: Partial<EnemyDef> = {}): EnemyDef {
+  return {
+    kind, name, ai: 'boss', hp, bw, bd, h, walk10, walkY10: 11, aggro: 2000,
+    atk: { reach: 130, wind: 60, recover: 60, dmg: 20, cd: 40 }, stun: 30, xp, score, heavy: true, ghost: false, big: true, ...more,
+  };
+}
 
 /** 돌(밤송이) — 낮게 날아온다: 점프로 넘는다 */
 export const ROCK = { speed: 6, z: 34, h: 26, life: 200 } as const;
@@ -156,7 +190,7 @@ export const FOE = {
 // ---------------- 보스 ----------------
 
 /** 보스 기술 (bossStep 의 갈래) */
-export type BossMove = 'charge' | 'slam' | 'throw' | 'stomp';
+export type BossMove = 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep';
 export interface BossPhase {
   /** 체력이 이 % 이하일 때부터 (첫 단계는 100) */
   fromPct: number;
@@ -186,6 +220,24 @@ export interface BossDef {
   throw: { wind: number; speed: number; dmg: number; gap: number };
   /** 땅 울리기: 예고 · 피해 (점프 중이 아니면 넘어짐) · 빈틈 */
   stomp: { warn: number; dmg: number; gap: number };
+  /**
+   * 3장부터의 기술 (쓰는 보스만 적는다):
+   *  volley 탄 n발 (kind: efire 불 · eice 얼음 · rock 돌) — 줄은 기술을 시작할 때 사람이 있던 줄 (aimY) 기준.
+   *         every 0 이면 한꺼번에 spread px 간격 부채꼴, 아니면 every 틱마다 aimY → +spread → -spread … 차례로. 낮게 날아와 점프로 넘음
+   *  blink  out 틱 사라졌다가 노리는 사람 등 뒤 dist px 에 나타나 wind 틱 뒤 앞을 벰 (넘어짐)
+   *  bolt   노리는 사람 둘레 n 자리 (boltSpots) 에 그림자 예고 warn 틱 → 번개 (점프로 못 피함 — 자리를 벗어나야)
+   *  breath 사람 줄에서 화면 끝까지 줄 불길 (warn 틱 예고 뒤 len 틱, 점프로 넘거나 다른 줄로)
+   *  gust   warn 틱 뒤 len 틱 동안 사람을 push px/틱 으로 밀어냄 (막기는 절반), 앞쪽 400px 안이면 dmg
+   *  sweep  꼬리 · 날개 휩쓸기: 둘레 radius px 안 땅에 있는 사람은 넘어짐 (점프로 피함)
+   */
+  volley?: { wind: number; n: number; kind: 'efire' | 'eice' | 'rock'; speed: number; dmg: number; every: number; spread: number; gap: number };
+  blink?: { out: number; dist: number; wind: number; reach: number; dmg: number; gap: number };
+  bolt?: { n: number; warn: number; radius: number; dmg: number; gap: number };
+  breath?: { warn: number; len: number; dmg: number; gap: number };
+  gust?: { warn: number; len: number; push: number; dmg: number; gap: number };
+  sweep?: { warn: number; radius: number; dmg: number; gap: number };
+  /** 보스 연전: 쓰러지면 이 보스가 이어서 나온다 (장 클리어는 마지막 보스) */
+  next?: EnemyKind;
   /** 패턴 사이 걷기 · 부르기 동작 */
   idle: number;
   summonLen: number;
@@ -226,6 +278,161 @@ export const BOSSES: Partial<Record<EnemyKind, BossDef>> = {
     idle: 50, summonLen: 50, staggerPct: 8, staggerLen: 40, staggerCd: 60, summonLife: 0,
   },
 };
+/** 3장부터 보스 공통 (기술 숫자만 다르게) */
+const BASE: Omit<BossDef, 'kind' | 'margin' | 'weakBackPct' | 'phases'> = {
+  charge: { warn: 60, speed: 12, dmg: 18, gap: 50, dizzy: 0 },
+  slam: { up: 18, warn: 60, gap: 60, radius: 130, dmg: 20 },
+  throw: { wind: 40, speed: 7, dmg: 16, gap: 45 },
+  stomp: { warn: 50, dmg: 8, gap: 50 },
+  idle: 50, summonLen: 50, staggerPct: 8, staggerLen: 40, staggerCd: 60, summonLife: 480,
+};
+const boss = (o: Partial<BossDef> & Pick<BossDef, 'kind' | 'margin' | 'weakBackPct' | 'phases'>): BossDef => ({ ...BASE, ...o });
+
+Object.assign(BOSSES, {
+  /** 대나무숲 구미호: 사라졌다 등 뒤에서 할퀴기 · 여우불 세 갈래 · 달려들기 → 50% 여우불(도깨비불) 부르기 → 25% 빨라지고 두 번 달려듦 */
+  gumiho: boss({
+    kind: 'gumiho', margin: 150, weakBackPct: 120,
+    phases: [
+      { fromPct: 100, moves: ['blink', 'volley', 'charge'] },
+      { fromPct: 50, moves: ['blink', 'volley', 'charge', 'blink'], summon: { e: 'wisp', n: 3, times: 2 } },
+      { fromPct: 25, moves: ['blink', 'volley', 'charge'], doubleCharge: true, pacePct: 75 },
+    ],
+    charge: { warn: 50, speed: 13, dmg: 16, gap: 55, dizzy: 0 },
+    volley: { wind: 36, n: 3, kind: 'efire', speed: 7, dmg: 12, every: 0, spread: 64, gap: 50 },
+    blink: { out: 36, dist: 130, wind: 30, reach: 120, dmg: 16, gap: 60 },
+  }),
+  /** 달나라 방아 요괴 (보스방도 낮은 중력): 방아 찧기 · 떡 굴리기 · 쿵쿵 → 50% 절구 휘두르기 + 날개 요괴 2 → 30% 빨라짐 */
+  mortar: boss({
+    kind: 'mortar', margin: 160, weakBackPct: 150,
+    phases: [
+      { fromPct: 100, moves: ['slam', 'throw', 'stomp'] },
+      { fromPct: 50, moves: ['slam', 'sweep', 'throw', 'stomp'], summon: { e: 'winged', n: 2, times: 1 } },
+      { fromPct: 30, moves: ['slam', 'sweep', 'throw', 'stomp'], pacePct: 75 },
+    ],
+    slam: { up: 20, warn: 60, gap: 70, radius: 140, dmg: 20 },
+    throw: { wind: 40, speed: 7, dmg: 16, gap: 45 },
+    sweep: { warn: 45, radius: 210, dmg: 16, gap: 55 },
+  }),
+  /** 동굴 불뱀: 줄 불길 · 꼬리 휩쓸기 · 미끄러져 돌진 → 50% 불덩이 세 발 → 30% 불비늘 (앞 피해 절반) · 빨라짐 */
+  fireSnake: boss({
+    kind: 'fireSnake', margin: 170, weakBackPct: 150,
+    phases: [
+      { fromPct: 100, moves: ['breath', 'sweep', 'charge'] },
+      { fromPct: 50, moves: ['breath', 'volley', 'sweep', 'charge'] },
+      { fromPct: 30, moves: ['breath', 'volley', 'sweep', 'charge'], armorFront: 50, pacePct: 75 },
+    ],
+    charge: { warn: 55, speed: 12, dmg: 18, gap: 60, dizzy: 0 },
+    breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
+    sweep: { warn: 45, radius: 220, dmg: 16, gap: 55 },
+    volley: { wind: 30, n: 3, kind: 'efire', speed: 7, dmg: 12, every: 24, spread: 44, gap: 45 },
+  }),
+  /** 용궁 이무기 (중간 보스): 꼬리 휩쓸기 · 물덩이 굴리기 · 물줄기 → 50% 늪 요괴 2 + 돌진 → 25% 빨라짐 */
+  imugi: boss({
+    kind: 'imugi', margin: 170, weakBackPct: 130,
+    phases: [
+      { fromPct: 100, moves: ['sweep', 'throw', 'breath'] },
+      { fromPct: 50, moves: ['sweep', 'charge', 'throw', 'breath'], summon: { e: 'slime', n: 2, times: 1 } },
+      { fromPct: 25, moves: ['sweep', 'charge', 'breath', 'throw'], pacePct: 70 },
+    ],
+    charge: { warn: 55, speed: 12, dmg: 18, gap: 60, dizzy: 90 },
+    throw: { wind: 40, speed: 8, dmg: 16, gap: 45 },
+    breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
+    sweep: { warn: 45, radius: 230, dmg: 16, gap: 55 },
+  }),
+  /** 초원 바람 요괴: 회오리 바람 · 돌진 · 날리는 돌 → 50% 두 번 돌진 + 날개 요괴 → 30% 꼬리 휩쓸기까지 빨라짐 */
+  windYokai: boss({
+    kind: 'windYokai', margin: 170, weakBackPct: 140,
+    phases: [
+      { fromPct: 100, moves: ['gust', 'charge', 'volley'] },
+      { fromPct: 50, moves: ['gust', 'charge', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 2 } },
+      { fromPct: 30, moves: ['gust', 'charge', 'sweep', 'volley'], doubleCharge: true, pacePct: 75 },
+    ],
+    charge: { warn: 50, speed: 14, dmg: 18, gap: 50, dizzy: 0 },
+    gust: { warn: 45, len: 80, push: 5, dmg: 10, gap: 40 },
+    volley: { wind: 30, n: 4, kind: 'rock', speed: 8, dmg: 12, every: 22, spread: 44, gap: 45 },
+    sweep: { warn: 45, radius: 220, dmg: 16, gap: 55 },
+  }),
+  /** 구름 목장 구름 요괴: 번개 세 줄기 · 구름째 내려앉기 · 우박 → 50% 날개 요괴 2 → 30% 빨라짐 */
+  cloudYokai: boss({
+    kind: 'cloudYokai', margin: 160, weakBackPct: 140,
+    phases: [
+      { fromPct: 100, moves: ['bolt', 'slam', 'volley'] },
+      { fromPct: 50, moves: ['bolt', 'slam', 'volley', 'bolt'], summon: { e: 'winged', n: 2, times: 2 } },
+      { fromPct: 30, moves: ['bolt', 'slam', 'volley', 'bolt'], pacePct: 70 },
+    ],
+    slam: { up: 18, warn: 60, gap: 60, radius: 140, dmg: 20 },
+    bolt: { n: 3, warn: 60, radius: 70, dmg: 18, gap: 50 },
+    volley: { wind: 30, n: 5, kind: 'eice', speed: 8, dmg: 10, every: 22, spread: 40, gap: 45 },
+  }),
+  /** 산속 사원 손오공 요괴: 순간 이동 베기 · 여의봉 내려찍기 · 여의봉 던지기 → 50% 근두운 두 번 돌진 + 털 분신 3 → 30% 돌갑옷 · 빨라짐 */
+  monkeyKing: boss({
+    kind: 'monkeyKing', margin: 150, weakBackPct: 140,
+    phases: [
+      { fromPct: 100, moves: ['blink', 'slam', 'throw'] },
+      { fromPct: 50, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, summon: { e: 'goblin', n: 3, times: 2 } },
+      { fromPct: 30, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, armorFront: 60, pacePct: 70 },
+    ],
+    charge: { warn: 50, speed: 14, dmg: 18, gap: 55, dizzy: 0 },
+    slam: { up: 18, warn: 55, gap: 60, radius: 130, dmg: 20 },
+    throw: { wind: 36, speed: 9, dmg: 16, gap: 45 },
+    blink: { out: 30, dist: 130, wind: 26, reach: 130, dmg: 18, gap: 55 },
+  }),
+  /** 장터 지붕 번개 닭 요괴: 번개 · 돌진 · 날개 휩쓸기 → 50% 두 번 돌진 + 불꽃 깃털 + 날개 요괴 → 30% 빨라짐 */
+  thunderRooster: boss({
+    kind: 'thunderRooster', margin: 160, weakBackPct: 140,
+    phases: [
+      { fromPct: 100, moves: ['bolt', 'charge', 'sweep'] },
+      { fromPct: 50, moves: ['bolt', 'charge', 'volley', 'sweep'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 } },
+      { fromPct: 30, moves: ['bolt', 'charge', 'volley', 'sweep'], doubleCharge: true, pacePct: 70 },
+    ],
+    charge: { warn: 50, speed: 15, dmg: 18, gap: 50, dizzy: 0 },
+    bolt: { n: 3, warn: 55, radius: 70, dmg: 18, gap: 50 },
+    sweep: { warn: 40, radius: 220, dmg: 16, gap: 50 },
+    volley: { wind: 30, n: 3, kind: 'efire', speed: 8, dmg: 12, every: 0, spread: 64, gap: 45 },
+  }),
+  /** 밤 골목 그림자 요괴: 그림자 넘기 · 어둠 구슬 · 휩쓸기 → 50% 망령 3 + 어둠 기둥 → 25% 그림자 갑옷 · 빨라짐 */
+  shadowBoss: boss({
+    kind: 'shadowBoss', margin: 160, weakBackPct: 130,
+    phases: [
+      { fromPct: 100, moves: ['blink', 'volley', 'sweep'] },
+      { fromPct: 50, moves: ['blink', 'bolt', 'volley', 'sweep'], summon: { e: 'undead', n: 3, times: 2 } },
+      { fromPct: 25, moves: ['blink', 'bolt', 'volley', 'sweep'], armorFront: 50, pacePct: 70 },
+    ],
+    volley: { wind: 30, n: 3, kind: 'eice', speed: 8, dmg: 12, every: 0, spread: 64, gap: 45 },
+    blink: { out: 30, dist: 130, wind: 26, reach: 130, dmg: 18, gap: 55 },
+    bolt: { n: 3, warn: 60, radius: 70, dmg: 18, gap: 50 },
+    sweep: { warn: 40, radius: 220, dmg: 16, gap: 50 },
+  }),
+  /** 요괴 궁궐 요괴 왕: 돌진 · 내려찍기 · 땅 울리기 · 바위 → 50% 그림자 무사 2 + 불길 → 30% 돌갑옷 · 빨라짐 → 쓰러지면 그림자 용 */
+  yokaiKing: boss({
+    kind: 'yokaiKing', margin: 160, weakBackPct: 140, next: 'shadowDragon',
+    phases: [
+      { fromPct: 100, moves: ['charge', 'slam', 'stomp', 'throw'] },
+      { fromPct: 50, moves: ['charge', 'slam', 'breath', 'stomp', 'throw'], summon: { e: 'shadow', n: 2, times: 1 } },
+      { fromPct: 30, moves: ['charge', 'slam', 'breath', 'stomp', 'throw'], armorFront: 50, pacePct: 75 },
+    ],
+    charge: { warn: 55, speed: 13, dmg: 18, gap: 55, dizzy: 100 },
+    breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
+  }),
+  /** 그림자 용 (최종): 불길 · 휩쓸기 · 번개 → 60% 어둠 구슬 · 돌진 + 망령 2 → 30% 두 번 돌진 · 빨라짐 */
+  shadowDragon: boss({
+    kind: 'shadowDragon', margin: 180, weakBackPct: 130,
+    phases: [
+      { fromPct: 100, moves: ['breath', 'sweep', 'bolt'] },
+      { fromPct: 60, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], summon: { e: 'undead', n: 2, times: 2 } },
+      { fromPct: 30, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], doubleCharge: true, pacePct: 65 },
+    ],
+    charge: { warn: 55, speed: 13, dmg: 18, gap: 55, dizzy: 0 },
+    breath: { warn: 55, len: 55, dmg: 20, gap: 55 },
+    sweep: { warn: 42, radius: 240, dmg: 18, gap: 50 },
+    bolt: { n: 4, warn: 60, radius: 70, dmg: 18, gap: 50 },
+    volley: { wind: 30, n: 3, kind: 'eice', speed: 8, dmg: 12, every: 0, spread: 64, gap: 45 },
+  }),
+} satisfies Partial<Record<EnemyKind, BossDef>>);
+
+/** 번개 자리 (가운데 aimX/aimY 에서 px 만큼) — 화면이 예고 그림자를 그릴 때도 foes.ts boltSpots 로 같은 자리 */
+export const BOLT_OFF: readonly (readonly [number, number])[] = [[0, 0], [-180, -30], [180, 30], [-90, 45], [90, -45], [-270, 0], [270, 0]];
+
 /** 굴러오는 바위 (보스) — 높이 */
 export const BOULDER = { z: 0, h: 44, life: 400 } as const;
 export const isBossKind = (k: EnemyKind) => !!BOSSES[k];

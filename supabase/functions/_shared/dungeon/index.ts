@@ -3,6 +3,8 @@ export * from './config.ts';
 export * from './types.ts';
 export { randInt, seedState } from './rng.ts';
 export * from './chapters/index.ts';
+export * from './chapters/endings.ts';
+export { boltSpots } from './foes.ts';
 export {
   PROP_BODY, VIEW_W, bossPhase, bossStart, chapterOf, depthAt, laneOf, sectionIndexAt, sectionStart, spellMax, statuePos, yMinAt,
 } from './core.ts';

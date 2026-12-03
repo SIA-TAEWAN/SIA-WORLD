@@ -4,9 +4,22 @@
  */
 import { CH01_RAT } from './ch01_rat.ts';
 import { CH02_OX } from './ch02_ox.ts';
+import { CH02_TIGER } from './ch02_tiger.ts';
+import { CH03_RABBIT } from './ch03_rabbit.ts';
+import { CH03_SNAKE } from './ch03_snake.ts';
+import { CH04_DRAGON } from './ch04_dragon.ts';
+import { CH05_HORSE } from './ch05_horse.ts';
+import { CH05_SHEEP } from './ch05_sheep.ts';
+import { CH06_MONKEY } from './ch06_monkey.ts';
+import { CH06_ROOSTER } from './ch06_rooster.ts';
+import { CH07_DOG } from './ch07_dog.ts';
+import { CH08_PIG } from './ch08_pig.ts';
 import type { ChapterDef } from './types.ts';
 
-export const CHAPTER_LIST: ChapterDef[] = [CH01_RAT, CH02_OX];
+/** 12지역 모두 (장 번호 순). 한 판은 ROUTES 의 갈림길로 이 가운데 8곳을 지난다 (길 16가지) */
+export const CHAPTER_LIST: ChapterDef[] = [
+  CH01_RAT, CH02_OX, CH02_TIGER, CH03_RABBIT, CH03_SNAKE, CH04_DRAGON, CH05_HORSE, CH05_SHEEP, CH06_MONKEY, CH06_ROOSTER, CH07_DOG, CH08_PIG,
+];
 const BY_ID: Record<string, ChapterDef> = {};
 for (const c of CHAPTER_LIST) BY_ID[c.id] = c;
 
@@ -24,6 +37,13 @@ export const REGIONS: Readonly<Record<string, { name: string; zodiac: string; bg
 };
 
 export const hasChapter = (id: string) => !!BY_ID[id];
+
+/** 갈 수 있는 길 전부 (장 id 8개씩, 16가지) — 시험 · 봇 · 지도 */
+export function allPaths(): string[][] {
+  let out: string[][] = [[]];
+  for (const opts of ROUTES) out = out.flatMap((p) => opts.map((id) => [...p, id]));
+  return out;
+}
 export function chapterById(id: string): ChapterDef {
   const c = BY_ID[id];
   if (!c) throw new Error(`unknown chapter ${id}`);

@@ -300,10 +300,10 @@ function shotTouches(s: GameState, o: Shot, e: Enemy, tolShot: number): boolean 
 }
 
 /** 요괴가 쏘는 것 */
-export function enemyShot(s: GameState, e: Enemy, kind: ShotKind, speed: number, dmg: number) {
+export function enemyShot(s: GameState, e: Enemy, kind: ShotKind, speed: number, dmg: number, y = e.y) {
   if (s.shots.length >= LIMITS.shots) return;
   const z = kind === 'boulder' ? BOULDER.z : kind === 'rock' ? ROCK.z * P : 40 * P;
-  s.shots.push({ id: s.nextId++, kind, x: e.x + e.dir * (edef(e).bw + 10) * P, y: e.y, z, vx: e.dir * speed * P, vz: 0, owner: -1, dmg, life: kind === 'boulder' ? BOULDER.life : ROCK.life + 100, ret: 0, dist: 0, hits: [] });
+  s.shots.push({ id: s.nextId++, kind, x: e.x + e.dir * (edef(e).bw + 10) * P, y, z, vx: e.dir * speed * P, vz: 0, owner: -1, dmg, life: kind === 'boulder' ? BOULDER.life : ROCK.life + 100, ret: 0, dist: 0, hits: [] });
 }
 
 export { addDrop, EDGE, FOE };

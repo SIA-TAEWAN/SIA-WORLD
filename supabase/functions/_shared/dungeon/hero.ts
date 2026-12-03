@@ -7,7 +7,7 @@ import {
   type RingKind,
 } from './config.ts';
 import {
-  NONE, G, active, airborne, atkOf, cdef, clampHero, edef, emit, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
+  NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
   setAct, tip, tryMove, turnRing, u10, walkPct, type HitOpts, PROP_BODY,
 } from './core.ts';
 import { itemEffect, spawnShot, turnUndead } from './magic.ts';
@@ -122,7 +122,7 @@ const canMega = (p: Hero) => p.hp * 100 > p.maxHp * cdef(p).mega.minPct;
 function chestNear(s: GameState, p: Hero): Prop | null {
   if (p.cls !== 'thief' || p.where !== 'main') return null;
   for (const pr of s.props) {
-    if (pr.broken || pr.kind !== 'chest') continue;
+    if (pr.broken || pr.kind !== 'chest' || pr.sealed) continue;
     if (Math.abs(pr.x - p.x) <= PERKS.pickReach * P && Math.abs(pr.y - p.y) <= 30 * P && Math.abs(p.z - pr.alt * P) <= 70 * P) return pr;
   }
   return null;
@@ -196,7 +196,7 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
     if (p.act !== 'downAtk' && ax !== 0) p.dir = ax > 0 ? 1 : -1;
     if (p.act !== 'downAtk') tryMove(s, 0, p.idx, p, ax * vx, ay * idiv(vy, 2), bw, bd, hh, 0, true);
     if (p.act === 'jatk' && p.actT >= c.jumpAtk.from) swingHit(s, p, c.jumpAtk.reach, atkOf(p, c.jumpAtk.dmg), { kind: 'jatk', over: true });
-    p.vz -= G;
+    p.vz -= gOf(s);
     p.z += p.vz;
     if (p.z <= 0) {
       p.z = 0; p.vz = 0; p.jatkUsed = 0;
@@ -450,7 +450,7 @@ function useRing(s: GameState, p: Hero, k: number, kind: RingKind): boolean {
 
 export function dropStep(s: GameState) {
   for (const d of s.drops) {
-    if (d.z > 0 || d.vz > 0) { d.vz -= G; d.z = Math.max(0, d.z + d.vz); if (d.z === 0) d.vz = 0; }
+    if (d.z > 0 || d.vz > 0) { d.vz -= gOf(s); d.z = Math.max(0, d.z + d.vz); if (d.z === 0) d.vz = 0; }
     if (d.life > 0) { d.life--; if (d.life === 0) d.value = -1; }
     if (d.value < 0) continue;
     // 저주받은 무기는 저절로 줍지 않는다 (화면이 묻고 'curse' 명령)

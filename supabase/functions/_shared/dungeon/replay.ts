@@ -113,11 +113,14 @@ export interface RunResult {
   chapters: number;
   path: string[];
   won: boolean;
+  /** 엔딩 id (chapters/endings.ts) · 둘이 함께 깬 진짜 엔딩 */
+  ending: string;
+  trueEnd: boolean;
 }
 export function resultOf(s: GameState): RunResult {
   return {
     phase: s.phase, scores: s.players.map((p) => p.score), best: s.best, levels: s.players.map((p) => p.lv), ticks: s.tick,
-    continuesUsed: s.continuesUsed, chapters: chaptersCleared(s), path: s.path.slice(), won: s.won === 1,
+    continuesUsed: s.continuesUsed, chapters: chaptersCleared(s), path: s.path.slice(), won: s.won === 1, ending: s.ending, trueEnd: s.trueEnd === 1,
   };
 }
 

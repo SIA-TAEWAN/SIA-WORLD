@@ -7,9 +7,10 @@ import {
 } from './config.ts';
 import {
   NONE, VIEW_W, active, activeCount, bossStart, chapterOf, dropItem, edef, emit, enemyHittable, hitEnemy,
-  hurtHero, isBoss, laneOf, newEnemyBase, sectionStart, setAct, spellMax, statuePos, tip, yMinAt,
+  hurtHero, isBoss, laneOf, newEnemyBase, sectionStart, setAct, spellMax, statuePos, tip, u10, yMinAt,
 } from './core.ts';
 import type { ChapterDef, PuzzleDef, SectionDef, WaveDef } from './chapters/types.ts';
+import type { EnemyKind } from './data/enemies.ts';
 import type { GameState, Hero, Prop } from './types.ts';
 
 /** 소품 맞는 횟수 (0 = 안 부서짐) */
@@ -26,24 +27,35 @@ export function placeProps(s: GameState, ch: ChapterDef) {
     const x0 = sectionStart(ch, i);
     for (const pd of sec.props) {
       if ((pd.solo && duo) || (pd.duo && !duo)) continue;
-      s.props.push({
-        id: s.nextId++, kind: pd.t, x: x0 + pd.x * P, y: laneOf(ch, i, pd.y), hp: PROP_HP[pd.t], items: [...(pd.items ?? [])],
+      const pr: Prop = {
+        id: s.nextId++, kind: pd.t, x: x0 + pd.x * P, y: laneOf(ch, i, pd.y), hp: pd.sealed ? 0 : PROP_HP[pd.t], items: [...(pd.items ?? [])],
         glint: pd.glint || pd.hidden ? 1 : 0, hidden: pd.hidden ? 1 : 0, trap: pd.trap === 'gas' ? 1 : pd.trap === 'boom' ? 2 : 0,
         alt: pd.alt ?? 0, fuel: pd.fuel ? 1 : 0, dir: pd.dir ?? -1, every: pd.every ?? 180, range: pd.range ?? 300, sec: i, broken: 0, hitT: -1,
-      });
+      };
+      if (pd.sealed) pr.sealed = 1;
+      s.props.push(pr);
     }
     const pz = sec.puzzle;
     if (pz) {
       const statues = (duo ? pz.duo?.statues : pz.solo?.statues) ?? pz.statues;
       for (const [c, r] of statues) s.statues.push({ id: s.nextId++, sec: i, c, r, c0: c, r0: r });
-      for (const [c, r] of pz.wake ?? []) {
-        const e = newEnemyBase(s, 'statueFoe', x0 + (pz.x + c * GIMMICK.cell + idiv(GIMMICK.cell, 2)) * P, laneOf(ch, i, r), 0);
-        e.st = 'sleep';
-        e.wave = -2;
-        s.enemies.push(e);
-      }
     }
   });
+  placeWake(s, 0);
+}
+
+/** 깨어나는 석상 요괴: 그 구간에 들어설 때 놓는다 (앞 구간의 무리가 한 화면 10마리 한도를 나눠 쓰지 않게) */
+function placeWake(s: GameState, i: number) {
+  const ch = chapterOf(s);
+  const pz = ch.sections[i]?.puzzle;
+  if (!pz) return;
+  const x0 = sectionStart(ch, i);
+  for (const [c, r] of pz.wake ?? []) {
+    const e = newEnemyBase(s, 'statueFoe', x0 + (pz.x + c * GIMMICK.cell + idiv(GIMMICK.cell, 2)) * P, laneOf(ch, i, r), 0);
+    e.st = 'sleep';
+    e.wave = -2;
+    s.enemies.push(e);
+  }
 }
 
 export const platesOf = (s: GameState, pz: PuzzleDef) => (s.players.length === 2 ? pz.duo?.plates : pz.solo?.plates) ?? pz.plates;
@@ -120,14 +132,16 @@ export function hazardStep(s: GameState) {
   }
   for (const h of s.hazards) {
     h.t++;
-    if (h.kind === 'bull') {
-      if (h.t === -GIMMICK.bullWarn) emit(s, { t: 'bull', lane: h.lane, dir: h.dir });
+    if (h.kind === 'bull' || h.kind === 'rider') {
+      if (h.t === -GIMMICK.bullWarn) emit(s, { t: 'bull', lane: h.lane, dir: h.dir, rider: h.kind === 'rider' });
       if (h.t < 0) { h.x = h.dir > 0 ? s.camX - 120 * P : s.camX + VIEW_W + 120 * P; h.y = laneOf(ch, Math.min(s.section, ch.sections.length - 1), h.lane); continue; }
       h.x += h.dir * GIMMICK.bullSpeed * P;
       for (const p of s.players) {
         if (h.hitP & (1 << p.idx) || !active(p) || p.z > 50 * P) continue;
         if (Math.abs(p.x - h.x) < 60 * P && Math.abs(p.y - h.y) < 22 * P) { h.hitP |= 1 << p.idx; hurtHero(s, p, GIMMICK.bullDmg, h.x - h.dir * 40 * P, { down: true, unblockable: true }); }
       }
+      // 말 탄 요괴는 요괴 편 — 사람만
+      if (h.kind === 'rider') { if ((h.dir > 0 && h.x > s.camX + VIEW_W + 160 * P) || (h.dir < 0 && h.x < s.camX - 160 * P)) h.life = 0; continue; }
       for (const e of s.enemies) {
         if (h.hitE.includes(e.id) || isBoss(e) || !enemyHittable(e) || e.z > 50 * P) continue;
         if (Math.abs(e.x - h.x) < (40 + edef(e).bw) * P && Math.abs(e.y - h.y) < 22 * P) { h.hitE.push(e.id); hitEnemy(s, -1, e, GIMMICK.bullFoeDmg, { down: true, kind: 'bull', dir: h.dir as 1 | -1, srcX: h.x - h.dir * 40 * P, over: true }); }
@@ -139,7 +153,8 @@ export function hazardStep(s: GameState) {
     if (h.kind === 'breath') {
       // 사람 · 요괴 모두 (한 번씩)
       const inside = (x: number, y: number) => (x - h.x) * h.dir > 0 && (x - h.x) * h.dir <= h.r * P && Math.abs(y - h.y) <= 20 * P;
-      for (const p of s.players) if (!(h.hitP & (1 << p.idx)) && active(p) && p.z < 60 * P && inside(p.x, p.y)) { h.hitP |= 1 << p.idx; hurtHero(s, p, GIMMICK.breathDmg, h.x, { unblockable: true }); }
+      const dmg = h.dmg ?? GIMMICK.breathDmg;
+      for (const p of s.players) if (!(h.hitP & (1 << p.idx)) && active(p) && p.z < 60 * P && inside(p.x, p.y)) { if (hurtHero(s, p, dmg, h.x, { unblockable: true })) h.hitP |= 1 << p.idx; }
       for (const e of s.enemies) if (!h.hitE.includes(e.id) && !isBoss(e) && enemyHittable(e) && inside(e.x, e.y)) { h.hitE.push(e.id); hitEnemy(s, -1, e, GIMMICK.breathDmg * 2, { kind: 'fire', dir: h.dir as 1 | -1, srcX: h.x, over: true }); }
       continue;
     }
@@ -158,8 +173,8 @@ export function hazardStep(s: GameState) {
 function addBulls(s: GameState, sec: SectionDef, wave: number, when: 'start' | 'clear') {
   for (const b of sec.bulls ?? []) {
     if (b.wave !== wave || b.when !== when) continue;
-    s.hazards.push({ id: s.nextId++, kind: 'bull', x: 0, y: 0, t: -b.delay - GIMMICK.bullWarn, life: 1, dir: b.from === 'left' ? 1 : -1, lane: b.lane, r: 0, hitP: 0, hitE: [] });
-    tip(s, 'bull');
+    s.hazards.push({ id: s.nextId++, kind: b.rider ? 'rider' : 'bull', x: 0, y: 0, t: -b.delay - GIMMICK.bullWarn, life: 1, dir: b.from === 'left' ? 1 : -1, lane: b.lane, r: 0, hitP: 0, hitE: [] });
+    tip(s, b.rider ? 'rider' : 'bull');
   }
 }
 
@@ -192,7 +207,17 @@ function checkPlates(s: GameState, sec: number) {
   if (on < plates.length) return;
   s.solved |= 1 << sec;
   const props = s.props.filter((pr) => pr.sec === sec);
-  for (const i of pz.unlock) { const pr = props[i]; if (pr) pr.broken = 1; }
+  for (const i of pz.unlock) {
+    const pr = props[i];
+    if (!pr) continue;
+    if (pr.sealed) {
+      // 봉인된 상자: 봉인이 풀리며 안의 것이 모두 나온다 (덫 없음)
+      pr.sealed = 0;
+      pr.broken = 1;
+      emit(s, { t: 'unseal', prop: pr.id });
+      scatter(s, pr, pr.items);
+    } else pr.broken = 1;
+  }
   emit(s, { t: 'solved', sec });
 }
 
@@ -288,6 +313,7 @@ function nextSection(s: GameState) {
   s.wave = 0;
   s.lift = null;
   emit(s, { t: 'section', section: s.section });
+  placeWake(s, s.section);
 }
 
 export function sectionStep(s: GameState) {
@@ -348,7 +374,12 @@ export function sectionStep(s: GameState) {
   if (s.wave >= sec.waves.length && (last || sec.exit)) {
     if (sec.exitTip && lx >= end - 520 * P) tip(s, sec.exitTip);
     if (s.players.every((p) => !active(p) || p.x >= end - 110 * P)) {
-      if (last) { s.phase = 'door'; s.phaseT = 0; s.go = 0; }
+      if (last && sec.exit) {
+        // 보스방으로 가는 큰 계단 (요괴 궁궐): 문 대신 계단 연출, 층 +1
+        s.phase = 'door'; s.phaseT = 0; s.go = 0;
+        s.floor += sec.exit === 'stairsDown' ? -1 : 1;
+        emit(s, { t: 'stairs', dir: sec.exit === 'stairsDown' ? 'down' : 'up' });
+      } else if (last) { s.phase = 'door'; s.phaseT = 0; s.go = 0; }
       else { s.phase = 'stairs'; s.phaseT = 0; s.go = 0; emit(s, { t: 'stairs', dir: sec.exit === 'stairsDown' ? 'down' : 'up' }); }
     }
   }
@@ -536,6 +567,8 @@ export function cameraStep(s: GameState) {
   let max = sectionStart(ch, s.section) + (sec ? sec.length * P : 0) - VIEW_W;
   // 안 열린 문 앞에서 멈춤
   for (const pr of s.props) if (pr.kind === 'gate' && !pr.broken && pr.sec === s.section) max = Math.min(max, pr.x + 60 * P - VIEW_W);
+  // 지붕 위 추격: 무리와 싸우지 않는 동안 화면이 저절로 간다 (뒤처진 사람은 왼쪽 끝에 밀려 따라옴)
+  if (sec?.scroll && !s.lift) want = Math.max(want, s.camX + u10(sec.scroll));
   if (want > s.camX) s.camX = Math.min(want, Math.max(s.camX, max));
   if (s.go && s.camX > 0) {
     const w = sec?.waves[s.wave];
@@ -568,14 +601,21 @@ export function enterBoss(s: GameState) {
       meditate(s, p);
     }
   }
-  const b = newEnemyBase(s, ch.boss.e, x0 + 720 * P, laneOf(ch, ch.sections.length, 2), 1);
+  spawnBoss(s, ch.boss.e);
+  emit(s, { t: 'boss' });
+  tip(s, 'boss');
+}
+
+/** 보스를 보스방 오른쪽에 (연전의 다음 보스도) */
+export function spawnBoss(s: GameState, kind: EnemyKind) {
+  const ch = chapterOf(s);
+  const b = newEnemyBase(s, kind, bossStart(ch) + 720 * P, laneOf(ch, ch.sections.length, 2), 1);
   b.st = 'chase';
   b.t = 0;
   b.dir = -1;
   b.cd = 0;
   s.enemies.push(b);
-  emit(s, { t: 'boss' });
-  tip(s, 'boss');
+  return b;
 }
 
 function meditate(s: GameState, p: Hero) {

@@ -394,8 +394,6 @@ describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
     run(s, 2, 0, [cmd('shopDone')]);
     expect(s.phase).toBe('route');
     expect(s.routeOpts).toEqual(['ox', 'tiger']);
-    run(s, 1, 0, [cmd('route', 1)]); // 대나무숲은 아직 없음
-    expect(s.phase).toBe('route');
     run(s, 2, 0, [cmd('route', 0)]);
     expect(s.region).toBe('ox');
     expect(s.chapter).toBe(2);
@@ -413,8 +411,6 @@ describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
     expect(s.phase).toBe('shop');
     run(s, SHOP_RULES.duoTicks + 2, 0);
     expect(s.phase).toBe('route');
-    // 다른 장이 있게: 대나무숲 자리에 시험용 장
-    registerChapter({ ...chapterById('ox'), id: 'tiger', name: '시험 대나무숲' });
     const a = cloneState(s), b = cloneState(s), c = cloneState(s);
     run(a, 2, 0, [cmd('route', 1, 0), cmd('route', 1, 1)]);
     expect(a.region).toBe('tiger');
@@ -423,17 +419,28 @@ describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
     run(c, 1, 0, [cmd('route', 1, 1)]);
     run(c, GIMMICK.routeTicks, 0);
     expect(c.region).toBe('tiger');
-    registerChapter({ ...chapterById('ox'), id: 'tiger', name: '-' });
   });
-  it('다음 장이 하나도 없으면 판이 끝난다 (end)', () => {
+  it('?ch= 는 그 장의 목표 레벨로 시작', () => {
     const s = createGame({ seed: 7, players: [{ cls: 'knight' }], start: 'ox' });
     expect(s.chapter).toBe(2);
-    expect(s.players[0].lv).toBe(3); // ?ch= 는 목표 레벨로
+    expect(s.players[0].lv).toBe(3);
+  });
+  it('8장 요괴 궁궐: 요괴 왕 → 그림자 용 연전, 쓰러뜨리면 판이 끝나고 지나온 길로 엔딩', () => {
+    const s = createGame({ seed: 7, players: [{ cls: 'knight' }], start: 'pig' });
+    expect(s.chapter).toBe(8);
     toClear(s);
+    expect(s.phase).toBe('play'); // 왕을 쓰러뜨려도 끝이 아님
+    const dragon = s.enemies.find((e) => e.kind === 'shadowDragon')!;
+    expect(dragon).toBeTruthy();
+    dragon.hp = 1; dragon.st = 'bGap'; dragon.left = 999; dragon.x = s.players[0].x + 90 * P; dragon.y = s.players[0].y; dragon.dir = -1;
+    s.players[0].dir = 1;
+    for (let i = 0; i < 400 && (s.phase as string) === 'play'; i++) run(s, 1, i % 2 ? INPUT.ATTACK : 0);
+    expect(s.phase).toBe('clear');
     run(s, 1, 0, [cmd('skip')]);
-    run(s, 2, 0, [cmd('shopDone')]);
     expect(s.phase).toBe('end');
     expect(isOver(s)).toBe(true);
+    expect(s.won).toBe(1);
+    expect(s.ending).toBe('moon-shrine'); // ?ch=pig 는 앞 길이 없어 기본 엔딩
   });
 });
 

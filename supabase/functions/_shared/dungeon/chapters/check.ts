@@ -14,7 +14,7 @@ import type { ChapterDef, PuzzleDef, SpawnDef } from './types.ts';
 
 const DROP_CODES = ['gold', 'bigGold', 'pouch', 'gem', 'bigGem', 'food', 'bigFood', 'cursed', 'holy', 'weapon1', 'weapon2', 'armor1', 'armor2', 'feather'];
 /** 엔진이 스스로 띄우는 팁 id (장 tips 에 글이 없으면 안 보임 — 알림) */
-export const ENGINE_TIPS = ['ring', 'spell', 'trap', 'bull', 'fuel', 'loft', 'statue', 'lift', 'ledge', 'boss', 'pick', 'break', 'mega'];
+export const ENGINE_TIPS = ['ring', 'spell', 'trap', 'bull', 'rider', 'fuel', 'loft', 'statue', 'lift', 'ledge', 'boss', 'pick', 'break', 'mega'];
 
 export function knownItem(code: string): boolean {
   if (DROP_CODES.includes(code) || ringItemOf(code)) return true;
@@ -25,7 +25,8 @@ export interface ChapterReport { id: string; errors: string[]; notes: string[]; 
 
 /** 혼자 하기 기준 경험치 합 (무리 + 깨어나는 석상 + 보스 + 클리어) */
 export function chapterXp(ch: ChapterDef): number {
-  let xp = ch.clearXp + (ENEMIES[ch.boss.e]?.xp ?? 0);
+  let xp = ch.clearXp;
+  for (let k: EnemyKind | undefined = ch.boss.e, n = 0; k && n < 4; k = BOSSES[k]?.next, n++) xp += ENEMIES[k]?.xp ?? 0;
   for (const sec of ch.sections) {
     for (const w of sec.waves) for (const g of waveGroups(w, false)) xp += (ENEMIES[g.e]?.xp ?? 0) * g.n;
     xp += (sec.puzzle?.wake?.length ?? 0) * ENEMIES.statueFoe.xp;
@@ -40,9 +41,20 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
   const tipOk = (id: string | undefined, where: string) => { if (id && !(id in ch.tips) && id !== 'mega' && id !== 'special') err(`${where}: 팁 '${id}' 글이 tips 에 없음`); };
   if (!ch.sections.length) err('구간이 없음');
   if (ch.no < 1 || ch.no > 8) err(`no ${ch.no} 는 1~8`);
+  if (!ch.intro.length) err('들어가기 대사가 없음');
+  for (const k of ['foeHpPct', 'foeDmgPct', 'bossGravityPct'] as const) { const v = ch[k]; if (v !== undefined && (v < 30 || v > 400)) err(`${k} ${v} 는 30~400`); }
   const boss = BOSSES[ch.boss.e];
   if (!boss) err(`보스 '${ch.boss.e}' 가 BOSSES 에 없음`);
-  else for (const ph of boss.phases) if (ph.summon && ph.summon.n + 1 > LIMITS.enemies) err('보스 부르기가 한도를 넘음');
+  else {
+    for (let b = boss as typeof boss | undefined; b; b = b.next ? BOSSES[b.next] : undefined) {
+      for (const ph of b.phases) {
+        if (ph.summon && ph.summon.n + 1 > LIMITS.enemies) err('보스 부르기가 한도를 넘음');
+        for (const mv of ph.moves) if (mv !== 'charge' && mv !== 'slam' && mv !== 'throw' && mv !== 'stomp' && !b[mv]) err(`보스 '${b.kind}' 기술 '${mv}' 숫자가 없음`);
+      }
+      if (b.next && !BOSSES[b.next]) err(`보스 '${b.kind}' 다음 보스 '${b.next}' 가 BOSSES 에 없음`);
+      if (!b.next) break;
+    }
+  }
   const seenFoes = new Set<string>();
   const checkSpawns = (list: readonly SpawnDef[], where: string) => {
     for (const g of list) {
@@ -62,7 +74,9 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
     if (sec.ledge && !lift) err(`${at}: 절벽 턱은 승강 구간에만`);
     if (sec.ledge && (sec.ledge.afterWave < 0 || sec.ledge.afterWave >= sec.waves.length)) err(`${at}: 절벽 턱 afterWave 가 무리 번호 밖`);
     for (const it of sec.ledge?.room ?? []) if (!knownItem(it)) err(`${at}: 숨은 방 물건 '${it}' 모름`);
-    if (si === ch.sections.length - 1 && sec.exit) err(`${at}: 마지막 구간은 보스방 문으로 끝남 (exit 빼기)`);
+    if (si === ch.sections.length - 1 && sec.exit && sec.exit !== 'stairsUp') err(`${at}: 마지막 구간의 계단은 stairsUp (보스방으로 가는 큰 계단) 만`);
+    if (sec.gravityPct !== undefined && (sec.gravityPct < 30 || sec.gravityPct > 100)) err(`${at}: gravityPct ${sec.gravityPct} 는 30~100`);
+    if (sec.scroll !== undefined && (lift || sec.scroll < 1 || sec.scroll > 40)) err(`${at}: scroll 은 걷는 구간에서 1~40`);
     let lastAt = -1;
     sec.waves.forEach((w, wi) => {
       const wat = `${at} 무리 ${wi + 1}`;
@@ -88,6 +102,8 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
       if (pd.y < 0 || pd.y > 4) err(`${pat}: 줄 ${pd.y} 는 0~4`);
       for (const it of pd.items ?? []) if (!knownItem(it)) err(`${pat}: 물건 '${it}' 모름`);
       if (pd.trap && pd.t !== 'chest') err(`${pat}: 덫은 상자만`);
+      if (pd.sealed && (pd.t !== 'chest' || pd.trap)) err(`${pat}: 봉인은 덫 없는 상자만`);
+      if (pd.sealed && !sec.puzzle?.unlock.some((i) => sec.props[i] === pd)) err(`${pat}: 봉인된 상자를 여는 석상 기믹(unlock)이 없음`);
       if (pd.fuel && pd.t !== 'hay') notes.push(`${pat}: 건초가 아닌데 fuel`);
     });
     for (const b of sec.bulls ?? []) {
@@ -96,7 +112,7 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
     }
     if (sec.puzzle) {
       const pz = sec.puzzle;
-      const pzErr = checkPuzzle(pz, sec.props.map((p) => p.t));
+      const pzErr = checkPuzzle(pz, sec.props.map((p) => (p.sealed ? 'sealed' : p.t)));
       for (const e of pzErr) err(`${at} 석상: ${e}`);
       if (pz.x < 0 || pz.x + pz.cols * 56 > sec.length) err(`${at} 석상: 칸이 구간 밖`);
     }
@@ -118,7 +134,7 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
 /** 석상 기믹이 풀리는지: 석상 칸을 한 칸씩 미는 너비 우선 찾기 (사람은 퍼즐 칸 밖 어디든 갈 수 있다고 봄 — 가로로 밀려면 반대쪽 칸이 비어야, 세로는 왼쪽이나 오른쪽 칸이 비어야) */
 export function checkPuzzle(pz: PuzzleDef, propKinds: readonly string[]): string[] {
   const out: string[] = [];
-  for (const i of pz.unlock) if (propKinds[i] !== 'gate') out.push(`unlock ${i} 가 gate 가 아님`);
+  for (const i of pz.unlock) if (propKinds[i] !== 'gate' && propKinds[i] !== 'sealed') out.push(`unlock ${i} 가 gate · 봉인된 상자가 아님`);
   const variants: [string, readonly (readonly [number, number])[], readonly (readonly [number, number])[]][] = [
     ['혼자', pz.solo?.statues ?? pz.statues, pz.solo?.plates ?? pz.plates],
     ['둘이', pz.duo?.statues ?? pz.statues, pz.duo?.plates ?? pz.plates],

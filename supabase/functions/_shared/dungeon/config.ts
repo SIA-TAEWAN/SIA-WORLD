@@ -12,7 +12,7 @@ export * from './data/levels.ts';
 export * from './data/combat.ts';
 
 /** 규칙 버전 — 같은 입력이 다른 결과를 내는 변경이면 올린다 (서버 SQL 과 같이, M4부터) */
-export const DUNGEON_RULES = 2;
+export const DUNGEON_RULES = 3;
 
 /** 1초 = 60틱 */
 export const TPS = 60;

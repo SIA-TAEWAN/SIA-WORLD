@@ -33,24 +33,34 @@
  *   hidden: 숨은 보물 (도적에게만 반짝임). glint: 도적에게 반짝임만 (숨은 보물 맛보기). alt: 높이 px (다락 상자 — 점프 공격으로,
  *   수레 옆에서 뛰면 높이 뜀). fuel: 불(기름병 · 화염구)이 닿으면 3초 타며 둘레 요괴에게 피해 (건초 — 사람은 안 데임).
  *   fireStatue: dir(1 오른쪽 · -1 왼쪽) 으로 every 틱마다 range px 불을 뿜음 (사람 · 요괴 모두). 밀 수 있는 석상이 그 줄 앞에 있으면 막힘.
+ *   sealed: 봉인된 상자 (석상 기믹을 풀어야 열림 — 부술 수도 딸 수도 없음, 길은 막지 않는 '숨은 방' 보물). 산속 사원 성검 · 용궁 장비 상자.
  *   solo / duo: true 면 그 사람 수일 때만 놓는다.
  *
  * ─ 장치 ─
  *   bulls: 성난 황소 돌진 — wave 번호의 무리가 'start'(나올 때) / 'clear'(다 물리쳤을 때) 부터 delay 틱 뒤, lane 줄을 from 쪽에서
  *     화면 끝까지 (경고 1초). 사람 · 요괴 모두 맞음. 시드 난수 없이 정해진 때 · 줄.
+ *     rider: true 면 황소 대신 '말 탄 요괴' (초원) — 같은 돌진이지만 사람만 맞는다 (요괴 편이라).
+ *   gravityPct: 그 구간 중력 % (달나라 낮은 중력 60 — 점프가 높고 길다, 띄운 요괴도 오래 뜸). 보스방은 장의 bossGravityPct.
+ *   scroll: 지붕 위 추격 (장터 지붕) — 무리와 싸우지 않는 동안 화면이 이 빠르기(px/틱 × 10)로 저절로 오른쪽으로 간다.
+ *     뒤처진 사람은 화면 왼쪽 끝에 밀려 따라온다.
  *   puzzle: 석상 기믹 (구간에 하나). x = 칸 0 의 왼쪽 px, cols = 가로 칸 수 (줄은 0~4 다섯). statues = 미는 석상 칸,
- *     plates = 발판 칸 (모두 눌리면 unlock 의 소품(gate)이 열림), wake = 깨어나는 석상 요괴 칸 (도적에게 반짝임),
+ *     plates = 발판 칸 (모두 눌리면 unlock 의 소품이 열림 — gate 는 문이 열리고, sealed 상자는 봉인이 풀려 안의 것이 나옴), wake = 깨어나는 석상 요괴 칸 (도적에게 반짝임),
  *     bell = 종 칸 (치면 석상이 처음 자리로). solo / duo 에 statues · plates 를 따로 적을 수 있다 (둘이: 발판 하나 더, 혼자: 석상 하나 더).
  *     ⚔️ 한 대 = 한 칸 (대시 공격 두 칸), 공격할 때 ↑/↓ 를 누르고 있으면 앞뒤로 민다. 벽 · 다른 석상에서 멈춤.
  *   ledge: 동굴 절벽 턱 (승강 구간만). afterWave 번째 무리를 물리친 직후 240틱 동안 오른쪽 끝에서 오른쪽으로 점프하면 숨은 방.
  *     숨은 방 = 작은 고정 화면, room 에 놓을 물건 (보통 ['cursed']). 혼자 · 둘 다 뛰면 남은 무리는 건너뜀.
  *
  * ─ 구간 모양 ─
- *   kind 'walk'(기본) | 'lift' (dir 'up' | 'down') · exit 'stairsUp' | 'stairsDown' (구간 끝 계단 → 1초 세로로 넘어가 다음 구간) ·
+ *   kind 'walk'(기본) | 'lift' (dir 'up' | 'down') · exit 'stairsUp' | 'stairsDown' (구간 끝 계단 → 1초 세로로 넘어가 다음 구간.
+ *     마지막 구간에 적으면 보스방으로 가는 큰 계단 — 문 대신 계단 연출, 층 +1) ·
  *   depth: 걷는 폭 px (기본 156, 좁은 실내는 100 안팎) · dark: 배경 어둡게 0~100 (화면만).
  *
  * ─ 보스 ─  boss.e = data/enemies.ts 의 보스 kind (패턴 · 약점 · 갑옷 · 부르기는 BOSSES 표). 보스방 = 화면 하나, 들어서면 바로 알아봄.
  *   마법사는 보스방 문 앞에서 주문 횟수 절반이 다시 찬다(명상) — 장 데이터에 적을 것 없음.
+ *   보스 연전 (요괴 궁궐): BOSSES 의 next 로 — 첫 보스가 쓰러지면 쉬지 않고 다음 보스가 나온다.
+ *
+ * ─ 장 난이도 ─  foeHpPct · foeDmgPct: 이 장 요괴(보스 빼고) 체력 % · 요괴 · 보스 · 장치 피해 % (기본 100).
+ *   레벨 · 장비가 오른 만큼 '졸개 = 콤보 1번' 을 지키려고 뒤 장일수록 올린다. 보스 체력은 ENEMIES 표에 장 레벨 기준으로 직접.
  */
 import type { ClassId } from '../data/classes.ts';
 import type { EnemyKind } from '../data/enemies.ts';
@@ -98,9 +108,11 @@ export interface PropDef {
   range?: number;
   solo?: boolean;
   duo?: boolean;
+  /** 봉인된 상자 (석상 기믹의 unlock 으로만 열림) */
+  sealed?: boolean;
 }
 
-export interface BullDef { wave: number; when: 'start' | 'clear'; delay: number; lane: number; from: 'left' | 'right' }
+export interface BullDef { wave: number; when: 'start' | 'clear'; delay: number; lane: number; from: 'left' | 'right'; rider?: boolean }
 
 export interface PuzzleDef {
   x: number;
@@ -132,6 +144,10 @@ export interface SectionDef {
   bulls?: readonly BullDef[];
   puzzle?: PuzzleDef;
   ledge?: LedgeDef;
+  /** 중력 % (달나라 낮은 중력) */
+  gravityPct?: number;
+  /** 저절로 가는 화면 (px/틱 × 10, 지붕 위 추격) */
+  scroll?: number;
   /** 끝(출구) 가까이에서 보여 줄 팁 id */
   exitTip?: string;
 }
@@ -154,6 +170,11 @@ export interface ChapterDef {
   boss: { e: EnemyKind };
   /** 보스방 걷는 폭 (px, 기본 156) */
   bossDepth?: number;
+  /** 보스방 중력 % (기본 100) */
+  bossGravityPct?: number;
+  /** 요괴 체력 % · 피해 % (기본 100) — 위 「장 난이도」 */
+  foeHpPct?: number;
+  foeDmgPct?: number;
   /** 팁 글 (id → 한 줄). 화면이 보여 준다. 요괴 첫 등장 팁은 'foe:<kind>' */
   tips: Readonly<Record<string, string>>;
   /** 특수 버튼 팁 (직업마다) */

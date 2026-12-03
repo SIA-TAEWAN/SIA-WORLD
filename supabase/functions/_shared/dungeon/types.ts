@@ -99,7 +99,9 @@ export interface Hero {
 export type EnemyState =
   | 'enter' | 'sleep' | 'idle' | 'chase' | 'turn' | 'wind' | 'recover' | 'hurt' | 'air' | 'down' | 'getup' | 'dying' | 'flee'
   | 'gwind' | 'grab' | 'swoop' | 'rise' | 'tele' | 'held'
-  | 'bWarn' | 'bCharge' | 'bDizzy' | 'bGap' | 'bUp' | 'bAir' | 'bThrow' | 'bStomp' | 'bSummon' | 'bStag';
+  | 'bWarn' | 'bCharge' | 'bDizzy' | 'bGap' | 'bUp' | 'bAir' | 'bThrow' | 'bStomp' | 'bSummon' | 'bStag'
+  /** 보스 기술 (3장부터): 탄 여러 발 · 사라졌다 등 뒤에서 베기 (aimX 1 = 사라진 중) · 번개 자리 (aimX/aimY 가운데) · 줄 불길 · 바람 · 꼬리 휩쓸기 */
+  | 'bVolley' | 'bBlink' | 'bBolt' | 'bBreath' | 'bGust' | 'bSweep';
 
 export interface Enemy {
   id: number;
@@ -209,6 +211,8 @@ export interface Prop {
   /** 구간 번호 */
   sec: number;
   broken: number;
+  /** 봉인된 상자 (석상 기믹을 풀면 열림, 그 전에는 부서지지도 따지지도 않음) — 없으면 0 */
+  sealed?: number;
   hitT: number;
 }
 
@@ -225,7 +229,8 @@ export interface Statue {
 /** 장치: 황소 돌진 · 기름병 불길 · 불붙은 건초 · 불 뿜기 · 덫 */
 export interface Hazard {
   id: number;
-  kind: 'bull' | 'fire' | 'burn' | 'breath' | 'trap';
+  /** rider = 말 탄 요괴 돌진 (초원, 사람만 맞음) · breath 는 불 뿜는 석상과 보스 불길 (보스 것은 r 이 화면 폭) */
+  kind: 'bull' | 'fire' | 'burn' | 'breath' | 'trap' | 'rider';
   x: number;
   y: number;
   /** 지난 틱 (음수 = 아직 기다림) */
@@ -239,6 +244,8 @@ export interface Hazard {
   /** 이미 맞은 사람 (비트) · 요괴 id */
   hitP: number;
   hitE: number[];
+  /** 피해 (없으면 장치 기본값 — 보스 불길만 씀) */
+  dmg?: number;
 }
 
 /** 아직 안 나온 요괴 (무리에서 차례로) */
@@ -329,14 +336,21 @@ export type GameEvent =
   | { t: 'escape'; p: number }
   | { t: 'thrown'; p: number }
   | { t: 'eTele'; e: number }
-  | { t: 'bossWarn'; kind: 'charge' | 'slam' | 'throw' | 'stomp' }
+  | { t: 'bossWarn'; kind: 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep' }
+  /** 번개가 떨어진 자리 · 보스 불길 시작 · 바람 (dir 쪽으로 밀림) · 꼬리 휩쓸기 · 다음 보스 (연전) */
+  | { t: 'bolt'; x: number; y: number }
+  | { t: 'bossBreath'; x: number; y: number; dir: number }
+  | { t: 'gust'; dir: number }
+  | { t: 'sweep'; x: number; y: number }
+  | { t: 'bossNext'; kind: EnemyKind }
+  | { t: 'unseal'; prop: number }
   | { t: 'bossSlam'; x: number; y: number }
   | { t: 'stomp'; x: number; y: number }
   | { t: 'dizzy' }
   | { t: 'summon' }
   | { t: 'stagger' }
   | { t: 'phase'; n: number }
-  | { t: 'bull'; lane: number; dir: number }
+  | { t: 'bull'; lane: number; dir: number; rider?: boolean }
   | { t: 'breath'; prop: number }
   | { t: 'push'; statue: number }
   | { t: 'plates'; sec: number; on: number; all: number }
@@ -368,7 +382,7 @@ export type GameEvent =
   | { t: 'routed'; id: string; random: boolean }
   | { t: 'chapter'; no: number; id: string }
   | { t: 'leave'; p: number }
-  | { t: 'end'; won: boolean }
+  | { t: 'end'; won: boolean; ending: string; trueEnd: boolean }
   | { t: 'over' };
 
 export type Phase = 'intro' | 'play' | 'door' | 'stairs' | 'dead' | 'clear' | 'shop' | 'route' | 'end' | 'over';
@@ -435,6 +449,10 @@ export interface GameState {
   tips: string[];
   /** 끝: 1 = 8장까지 다 깸 */
   won: number;
+  /** 1 = 진짜 엔딩 (둘이 하기에서 지켜보는 사람 없이 둘이 함께 최종 보스를 깸) */
+  trueEnd: number;
+  /** 엔딩 그림 · 글 id (chapters/endings.ts ENDINGS, 지나온 길로 정함). 다 깨기 전에는 '' */
+  ending: string;
   /** 시험용: 안 죽음 (?god=1, 테스트 모드만 — 기록에도 같이 남는다) */
   god: number;
   /** 처음 사람 수 (둘이 하기 = 2, 한 명이 나가도 그대로) */
