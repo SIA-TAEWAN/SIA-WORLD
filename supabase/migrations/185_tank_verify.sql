@@ -7,12 +7,14 @@
 -- 이제 (판 규칙은 supabase/functions/_shared/tank, 다시 돌리기는 tank-finish Edge Function):
 --   온라인 판
 --     start_game          서버가 씨앗을 정하고(기기가 보낸 p_seed 는 쓰지 않는다) 그 판의 사람 · 탱크 · 아이템 · 맵 · 모드 · 바람을
---                         tank_matches 에 남긴다. 탱크(열두빛 · 잠긴 고양이) · 아이템 값도 여기서 다시 본다.
+--                         tank_matches 에 남긴다. 규칙 밖 자리(열두빛 · 잠긴 고양이 · 넘친 아이템)는 막지 않고 고쳐서(_tank_clean_seat)
+--                         방과 판에 같이 쓴다 (185 전에 앉은 자리로도 시작할 수 있게).
 --     tank-finish         판이 끝나면 각 기기가 처음부터의 턴 기록을 보낸다 → 같은 규칙으로 다시 돌려 이긴 팀을 정하고
 --                         tank_match_report_verified(service_role 만)로 넘긴다.
 --     tank_match_report_verified
 --                         · 진 팀 사람이 보낸 결과는 바로 기록한다 (진 쪽은 거짓으로 질 까닭이 없다).
 --                         · 이긴 팀 사람만 보냈으면 pending_min 분 기다린다 (그 사이 다른 결과가 오면 disputed).
+--                           기다린 판은 1분마다 cron(sia-tank-settle)과 누구의 탱크 함수 부름에서든 기록된다 (_tank_match_settle_due).
 --                         · 사람마다 결과가 다르거나 한 사람이 처음과 다른 결과를 또 보내면 disputed (아무것도 남기지 않는다).
 --                         · 무승부는 기록하지 않는다 (전처럼). 판이 min_sec 초보다 짧으면 받지 않는다 (전처럼 20초).
 --                         · 승패는 판의 모든 사람(나간 사람 포함, 전처럼), 시아코인 · 고양이 판 수는 결과를 보낸 사람(= 끝까지 남은 사람)에게.
@@ -63,6 +65,36 @@ begin
   if total > public._tank_const('budget') then raise exception 'bad items'; end if;
 end $$;
 revoke all on function public._tank_check_player(uuid, text, jsonb) from public, anon, authenticated;
+
+-- 판을 시작할 때 자리 하나를 규칙 안으로 고친다 (185 전에 앉은 자리 · 그 사이 잠긴 캐릭터 등 — 시작을 막지 않는다):
+--   탱크: 열두빛 · 못 쓰는 캐릭터 · 모르는 값 → 'random' (랜덤은 판 씨앗으로 정해진다)
+--   아이템: 아는 것만, 3칸까지, 값 합이 1,000 안에서 앞에서부터 (넘치는 것은 건너뛴다 — replay.ts cleanItems 와 같다)
+create or replace function public._tank_clean_seat(e jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare tk text := coalesce(e->>'tank', ''); out_items jsonb := '[]'::jsonb; spent int := 0; it jsonb; pr int;
+begin
+  if tk = 'zodiac' then
+    tk := 'random';
+  elsif tk <> 'random' then
+    begin
+      perform public._check_character((e->>'id')::uuid, tk, 'tank');
+    exception when others then
+      tk := 'random';
+    end;
+  end if;
+  if jsonb_typeof(e->'items') = 'array' then
+    for it in select * from jsonb_array_elements(e->'items') loop
+      exit when jsonb_array_length(out_items) >= public._tank_const('slots');
+      continue when jsonb_typeof(it) <> 'string';
+      pr := public._tank_item_price(it #>> '{}');
+      continue when pr is null or spent + pr > public._tank_const('budget');
+      spent := spent + pr;
+      out_items := out_items || jsonb_build_array(it);
+    end loop;
+  end if;
+  return e || jsonb_build_object('tank', tk, 'items', out_items);
+end $$;
+revoke all on function public._tank_clean_seat(jsonb) from public, anon, authenticated;
 
 -- ---------- 1. 방에 들어가는 플레이어 검사 (072 그대로 + 열두빛 · 아이템 값) ----------
 
@@ -155,11 +187,30 @@ begin
 end $$;
 revoke all on function public._tank_match_record(uuid, int), public._tank_match_pay(uuid, uuid) from public, anon, authenticated;
 
--- 이긴 쪽만 보내고 pending_min 분이 지난 판을 기록한다 (그 사람이 낀 판, 한 번에 몇 판만)
+-- 이긴 쪽만 보내고 pending_min 분이 지난 판을 기록한다 (누구의 판이든 오래된 것부터 p_limit 판).
+-- 1분마다 cron(sia-tank-settle)이 부르고, 탱크 함수(start_game · end_game · tank_ai_start · tank_target_start · report)도 부른다
+create or replace function public._tank_match_settle_due(p_limit int) returns void
+language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  for r in
+    select id, claims from public.tank_matches
+      where state = 'open' and not practice and claim_at is not null
+        and claim_at < now() - make_interval(mins => public._tank_const('pending_min'))
+      order by claim_at limit greatest(coalesce(p_limit, 5), 0)
+      for update skip locked
+  loop
+    perform public._tank_match_record(r.id, (select min(value::int) from jsonb_each_text(r.claims)));
+  end loop;
+end $$;
+revoke all on function public._tank_match_settle_due(int) from public, anon, authenticated;
+
+-- 그 사람이 낀 판을 먼저, 그다음 누구의 판이든 몇 판 더 (이긴 사람이 다시 오지 않아도 기록되게)
 create or replace function public._tank_match_settle(p_user uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare r record;
 begin
+  perform public._tank_match_settle_due(5);
   if p_user is null then return; end if;
   for r in
     select id, claims from public.tank_matches
@@ -175,23 +226,27 @@ begin
 end $$;
 revoke all on function public._tank_match_settle(uuid) from public, anon, authenticated;
 
+-- 아무도 탱크 함수를 부르지 않아도 기다린 판이 기록되게 (019 sia-world-tick 과 따로, 1분마다 · 한 번에 20판)
+select cron.schedule('sia-tank-settle', '* * * * *', 'select public._tank_match_settle_due(20)');
+
 -- ---------- 3. 게임 시작 (036 겉 함수 + 서버 씨앗 · 판 남기기) ----------
 
 create or replace function public.start_game(p_id uuid, p_host text, p_seed bigint) returns public.rooms
 language plpgsql security definer set search_path = public as $$
-declare r public.rooms; sd bigint; e jsonb;
+declare r public.rooms; sd bigint; e jsonb; seats jsonb := '[]'::jsonb;
 begin
   perform public._tank_me(p_host);
   perform public._tank_match_settle(auth.uid());
   -- 씨앗은 서버가 정한다 (기기가 보낸 p_seed 는 쓰지 않는다: 미리 고른 판을 다시 열지 못하게)
   sd := 1 + floor(random() * 2147483646)::bigint;
   r := public._start_game_unchecked(p_id, p_host, sd);
-  update public.rooms set started_at = now() where id = p_id returning * into r;
-  -- 방에 앉은 뒤에 바뀐 것(예전에 들어온 자리 등)도 다시 본다: 틀리면 시작 전체를 되돌린다
+  -- 방에 앉은 뒤에 바뀐 것(185 전에 들어온 자리 · 그 사이 잠긴 캐릭터 · 넘친 아이템)은 막지 않고 고쳐서 시작한다 (_tank_clean_seat).
+  -- 고친 자리를 방에도 써서 모든 기기와 tank_matches(다시 돌리기)가 같은 자리로 판을 만든다
   for e in select * from jsonb_array_elements(r.players) loop
     if (e->>'id') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'bad player'; end if;
-    perform public._tank_check_player((e->>'id')::uuid, e->>'tank', e->'items');
+    seats := seats || jsonb_build_array(public._tank_clean_seat(e));
   end loop;
+  update public.rooms set started_at = now(), players = seats where id = p_id returning * into r;
   -- 치우기: 사흘 지난 판 (승패는 player_points 에 남는다)
   delete from public.tank_matches where created_at < now() - interval '3 days';
   insert into public.tank_matches (room_id, game_no, seed, rules, map, mode, wind, players, practice)

@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AI_RNG_SALT, aiGame, replayAi, type AiGame, type AiProgress, replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
+import { AI_RNG_SALT, aiGame, cleanItems, replayAi, type AiGame, type AiProgress, replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
 import { botPlay } from '../tests/bot';
 import { Rng } from '../src/game/rng';
 
@@ -189,6 +189,48 @@ ok(r2.ok?.pending === true && r2.ok.recorded === false && (await points(winner2)
 await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g2.match.id]);
 await call(winner2, 'select public.end_game($1, $2, $3, $4) r', [g2.room.id, g2.room.game_no, [a, b], null]);
 ok((await points(winner2)).wins === before2.wins + 1, '기다린 뒤 (다음 부름에서) 기록');
+
+// ---- 이긴 쪽만 보낸 판: 다른 사람의 부름 · cron 으로도 기록된다 ----
+ok((await db.query(`select cmd from cron.jobs where name = 'sia-tank-settle'`)).rows[0]?.cmd?.includes('_tank_match_settle_due') === true, '1분마다 cron 이 기다린 판을 기록');
+for (const [label, poke] of [
+  ['판에 없는 사람의 tank_target_start', async () => void (await call(c, 'select public.tank_target_start(1) r'))],
+  ['cron (_tank_match_settle_due)', async () => void (await db.query('select public._tank_match_settle_due(20)'))],
+] as const) {
+  await ageCoins();
+  const g = await openGame(a, b);
+  await backdate(g.match.id);
+  const pl = playRoom(g.room, 3);
+  const w = teamOf(a, g.room) === pl.match.winner ? a : b;
+  const before = await points(w);
+  const r = await finishMatch(w, g.room.id, g.room.game_no, pl.log);
+  ok(r.ok?.pending === true, `${label}: 이긴 쪽만 보냄 → 기다림`);
+  await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g.match.id]);
+  await poke();
+  const st = (await db.query('select state from public.tank_matches where id = $1', [g.match.id])).rows[0]?.state;
+  ok(st === 'recorded' && (await points(w)).wins === before.wins + 1, `${label} 로 기록 (${st})`);
+}
+
+// ---- 185 전에 앉은 자리(열두빛 · 잠긴 고양이 · 넘친 아이템)도 시작은 된다: 고쳐서 방과 판에 같이 쓴다 ----
+{
+  const room = (await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'old', seat(a, 'tiger')])).ok;
+  await call(b, 'select (public.join_room($1, $2)).id r', [room, seat(b, 'random')]);
+  const pl = (await db.query('select players from public.rooms where id = $1', [room])).rows[0].players as Row[];
+  const old = pl.map((p) =>
+    p.id === a ? { ...p, tank: 'zodiac', items: ['double', 'double', 'power', 'nuke'] } : { ...p, tank: 'cat', items: ['power', 'power', 'power', 'repair'], ready: true },
+  );
+  await db.query('update public.rooms set players = $2 where id = $1', [room, JSON.stringify(old)]);
+  const s0 = await call(a, 'select row_to_json(public.start_game($1, $2, $3)) r', [room, a, 1]);
+  ok(!s0.error, `예전 자리도 시작된다 ${s0.error ?? ''}`);
+  const rp = (await db.query('select players from public.rooms where id = $1', [room])).rows[0].players as Row[];
+  const mp = (await db.query('select players from public.tank_matches where room_id = $1', [room])).rows[0]?.players as Row[];
+  const pa = rp.find((p) => p.id === a)!;
+  const pb = rp.find((p) => p.id === b)!;
+  // SQL _tank_clean_seat = TS cleanItems (replay.ts)
+  ok(pa.tank === 'random' && JSON.stringify(pa.items) === JSON.stringify(cleanItems(['double', 'double', 'power', 'nuke'])), `열두빛 → 랜덤, 아이템 1,000 안으로 ${JSON.stringify(pa)}`);
+  ok(pb.tank === 'random' && JSON.stringify(pb.items) === JSON.stringify(cleanItems(['power', 'power', 'power', 'repair'])), `잠긴 고양이 → 랜덤, 3칸 ${JSON.stringify(pb)}`);
+  ok(JSON.stringify(mp) === JSON.stringify(rp), '방 자리 = 다시 돌릴 판 자리');
+  ok(pb.ready === true && pa.team !== undefined, '다른 칸(레디 · 팀)은 그대로');
+}
 
 // ---- 판 3: 결과가 어긋나면 기록하지 않는다 ----
 await ageCoins();
