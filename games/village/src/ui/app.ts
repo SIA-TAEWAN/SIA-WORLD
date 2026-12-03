@@ -29,7 +29,8 @@ export function toast(msg: string, ms = 2200) {
   t.dataset.nobrand = ''; // 남의 닉네임·마을 이름이 들어간다
   t.textContent = msg;
   stage.append(t);
-  setTimeout(() => t.remove(), ms);
+  // 긴 문구는 다 읽을 만큼 더 오래 (한 글자에 0.07초, 적어도 ms)
+  setTimeout(() => t.remove(), Math.max(ms, 1200 + msg.length * 70));
 }
 
 // ---------- 효과음: SIA WORLD 공용(shared/sound.js) + 마을 전용(vsound.ts, 코드로 만든 소리) ----------
