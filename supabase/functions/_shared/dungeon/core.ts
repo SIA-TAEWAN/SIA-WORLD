@@ -111,6 +111,8 @@ export const propBreakable = (pr: Prop) => pr.hp > 0;
  * selfKind 0 = 사람 (self = idx), 1 = 요괴 (self = id). 이미 겹쳐 있던 것에서 멀어지는 움직임은 막지 않는다.
  */
 export function blocker(s: GameState, selfKind: 0 | 1, self: number, x: number, y: number, z: number, bw: number, bd: number, h: number, ox = x, oy = y): number {
+  // 숨은 방 안의 사람은 길의 것에 안 막힌다 (방에는 막는 것이 없음)
+  if (selfKind === 0 && s.players[self] && s.players[self].where !== 'main') return NONE;
   const hits = (cx: number, cy: number, w: number, d: number) =>
     Math.abs(cx - x) < bw + w && Math.abs(cy - y) < bd + d &&
     !(Math.abs(cx - ox) < bw + w && Math.abs(cy - oy) < bd + d && Math.abs(cx - x) >= Math.abs(cx - ox) && Math.abs(cy - y) >= Math.abs(cy - oy));
@@ -152,7 +154,7 @@ export function tryMove(s: GameState, kind: 0 | 1, self: number, m: Mover, dx: n
     if (b === NONE) { m.x = nx; moved = true; } else if (dy === 0 && slide > 0) dy = b >= m.y ? -slide : slide;
   }
   if (dy !== 0) {
-    const y0 = yMinAt(s, m.x);
+    const y0 = kind === 0 && s.players[self] && s.players[self].where !== 'main' ? 0 : yMinAt(s, m.x);
     const ny = clamp(m.y + dy, y0 + bd, DEPTH - bd);
     if (ny !== m.y && (!solid || blocker(s, kind, self, m.x, ny, m.z, bw, bd, h, m.x, m.y) === NONE)) { m.y = ny; moved = true; }
   }

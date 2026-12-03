@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "bot": "node scripts/bot-run.ts"
+    "bot": "node scripts/bot-run.ts",
+    "chapters": "node scripts/chapters-check.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

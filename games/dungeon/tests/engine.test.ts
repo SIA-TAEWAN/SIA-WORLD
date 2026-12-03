@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { botInput, newBotMemo } from '../src/bot.ts';
+import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import {
   CHAPTERS, CLASSES, COMBAT, DEPTH, ENEMIES, INPUT, LIMITS, LIVES, LogWriter, P, RING_KINDS, SPELL, cloneState, createGame, decodeCommands,
   encodeCommands, hashState, laneY, replay, sectionStart, step,
-  type Command, type Enemy, type EnemyKind, type GameEvent, type GameState,
+  type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameState,
 } from '../src/rules.ts';
 
-const solo = (cls: 'knight' | 'mage' = 'knight', seed = 7, lv = 1) => createGame({ seed, players: [{ cls }], lv });
+const solo = (cls: ClassId = 'knight', seed = 7, lv = 1) => createGame({ seed, players: [{ cls }], lv });
 /** 들어가기 대사를 건너뛰고 바로 */
 const play = (s: GameState) => { s.phase = 'play'; s.phaseT = 0; return s; };
 const run = (s: GameState, n: number, inp = 0, cmds: Command[] = []) => {
@@ -21,19 +21,20 @@ function foe(s: GameState, kind: EnemyKind, dxPx: number, dyPx = 0, alert = 1): 
   const e: Enemy = {
     id: s.nextId++, kind, x: p.x + dxPx * P, y: p.y + dyPx * P, z: 0, vz: 0, vx: 0, dir: dxPx >= 0 ? -1 : 1, hp: d.hp, maxHp: d.hp, st: 'idle', t: 0, cd: 999,
     alert, target: 0, postX: p.x + dxPx * P, postY: p.y + dyPx * P, juggle: 0, hitT: -1, stagAcc: 0, stagCd: 0, aimX: 0, aimY: 0, pat: 0, left: 0, summons: 0, life: 0, noReward: 0,
+    weak: 0, hold: 0, revived: 0, wave: -1, blockT: -99,
   };
   s.enemies.push(e);
   s.lock = 1; // 무리와 싸우는 중처럼 (다음 무리가 나오지 않게)
   return e;
 }
 /** 봇으로 장 끝까지 (기록도 같이) */
-function botRun(seed: number, cls: 'knight' | 'mage' = 'knight', maxTicks = 60 * 60 * 12) {
+function botRun(seed: number, cls: ClassId = 'knight', maxTicks = 60 * 60 * 12) {
   const opts = { seed, players: [{ cls }] };
   const s = createGame(opts);
   const memo = newBotMemo();
   const log = new LogWriter();
   while (s.phase !== 'over' && s.phase !== 'clear' && s.tick < maxTicks) {
-    const cmds: Command[] = s.phase === 'dead' ? [{ tick: s.tick, p: 0, kind: 'continue', value: 1 }] : [];
+    const cmds: Command[] = botCommands(s, 0, memo);
     const inp = [botInput(s, 0, memo)];
     log.push(inp, cmds);
     step(s, inp, cmds);
