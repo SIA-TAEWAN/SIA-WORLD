@@ -596,9 +596,11 @@ export class BattleScene extends Phaser.Scene {
       const D = FRAME.desc;
       g2.fillStyle(COLOR.white, 1);
       g2.fillRoundedRect(L + (D.x + 5) * s, T + (D.y + 5) * s, (D.w - 10) * s, (D.h - 10) * s, 6);
-      // 등급 테두리
-      g2.lineStyle(3, RARITY_RING[d.rarity] ?? COLOR.white, 1);
-      g2.strokeRoundedRect(L + 1, T + 1, w - 2, h - 2, 9);
+      // 등급 테두리 (기본·일반은 없음 · 고급부터 굵게, 내림카드는 회색)
+      if (d.rarity !== 'basic' && d.rarity !== 'common') {
+        g2.lineStyle(5, RARITY_RING[d.rarity] ?? COLOR.white, 1);
+        g2.strokeRoundedRect(L, T, w, h, 10);
+      }
       c.add(g2);
       const cx = L + FRAME.cost.x * s;
       const cy = T + FRAME.cost.y * s;
@@ -606,6 +608,7 @@ export class BattleScene extends Phaser.Scene {
       c.add(txt(this, cx, cy, `${cost}`, 15, cost < cardDef(card.id).cost ? COLOR.win : COLOR.white, 3));
       c.add(txt(this, 0, T + FRAME.name.y * s - 1, name, name.length > 5 ? 11 : 13, card.up ? COLOR.primaryLight : COLOR.white, 3));
       c.add(this.descText(cardText(card.id, card.up), T + (D.y + D.h / 2) * s));
+      this.rarityMark(c, d.rarity, -L - 16, T + 17, w, h);
     } else {
       const g = this.add.graphics();
       g.fillStyle(COLOR.outline, 1);
@@ -616,8 +619,10 @@ export class BattleScene extends Phaser.Scene {
       g.fillRoundedRect(L + 6, T + 26, w - 12, h - 32, 8);
       g.lineStyle(3, COLOR.outline, 1);
       g.strokeRoundedRect(L, T, w, h, 12);
-      g.lineStyle(2, RARITY_RING[d.rarity] ?? COLOR.white, 1);
-      g.strokeRoundedRect(L + 3, T + 3, w - 6, h - 6, 10);
+      if (d.rarity !== 'basic' && d.rarity !== 'common') {
+        g.lineStyle(4, RARITY_RING[d.rarity] ?? COLOR.white, 1);
+        g.strokeRoundedRect(L + 3, T + 3, w - 6, h - 6, 10);
+      }
       c.add(g);
       if (this.textures.exists(d.art)) {
         const img = this.add.image(0, T + 50, d.art);
@@ -640,9 +645,55 @@ export class BattleScene extends Phaser.Scene {
       cg.strokeCircle(L + 6, T + 6, 13);
       c.add(cg);
       c.add(txt(this, L + 6, T + 6, `${cost}`, 16, COLOR.ink));
+      this.rarityMark(c, d.rarity, -L - 6, T + 6, w, h);
     }
     if (!playable) c.setAlpha(0.6);
     return c;
+  }
+
+  /** 등급 보석 (오른쪽 위 마름모: 일반 회색 · 고급 파랑 · 전설 금 · 전용 분홍) — 전설은 보석이 깜빡이고 빛이 한 번씩 스친다 */
+  private rarityMark(c: Phaser.GameObjects.Container, rarity: string, x: number, y: number, w: number, h: number) {
+    if (rarity === 'basic' || rarity === 'curse') return;
+    const r = rarity === 'legend' ? 10 : 8.5;
+    const gem = this.add.graphics();
+    gem.setPosition(x, y);
+    const diamond = (k: number) => [new Phaser.Geom.Point(0, -k), new Phaser.Geom.Point(k, 0), new Phaser.Geom.Point(0, k), new Phaser.Geom.Point(-k, 0)];
+    gem.fillStyle(COLOR.outline, 1);
+    gem.fillPoints(diamond(r + 2.5), true);
+    gem.fillStyle(RARITY_RING[rarity] ?? COLOR.white, 1);
+    gem.fillPoints(diamond(r), true);
+    gem.fillStyle(COLOR.white, 0.55);
+    gem.fillPoints([new Phaser.Geom.Point(0, -r), new Phaser.Geom.Point(0, -r * 0.35), new Phaser.Geom.Point(-r * 0.35, 0), new Phaser.Geom.Point(-r, 0)], true);
+    c.add(gem);
+    if (rarity !== 'legend') return;
+    const shine = this.add.graphics();
+    const sw = 16;
+    const lean = 14;
+    shine.fillStyle(COLOR.white, 1);
+    shine.fillPoints([new Phaser.Geom.Point(lean, -h / 2 + 3), new Phaser.Geom.Point(lean + sw, -h / 2 + 3), new Phaser.Geom.Point(sw, h / 2 - 3), new Phaser.Geom.Point(0, h / 2 - 3)], true);
+    shine.setAlpha(0);
+    c.add(shine);
+    const from = -w / 2 + 2;
+    const to = w / 2 - lean - sw - 2;
+    const tweens = [
+      this.tweens.add({ targets: gem, scale: 1.2, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: 750,
+        repeat: -1,
+        repeatDelay: 1900,
+        onUpdate: (tw) => {
+          const t = tw.getValue() ?? 0;
+          shine.setX(from + (to - from) * t);
+          shine.setAlpha(Math.sin(Math.PI * t) * 0.5);
+        },
+      }),
+    ];
+    // 손패를 다시 그릴 때 카드가 사라지면 움직임도 같이 지운다
+    c.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.sys.isActive()) tweens.forEach((t) => t.remove()); // 장면이 닫힐 때는 장면이 이미 다 지웠다
+    });
   }
 
   /**
