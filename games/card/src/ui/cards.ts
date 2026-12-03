@@ -80,17 +80,18 @@ export function relicIcon(id: string, cls = 'relic-dot'): string {
   return `<span class="${cls} has-art">${artImg(r.art, r.name.slice(0, 1))}</span>`;
 }
 
-export function relicHtml(id: string, extra = ''): string {
+/** tail = 칸 안 오른쪽 끝에 붙일 것 (상점 가격) */
+export function relicHtml(id: string, extra = '', tail = ''): string {
   const r = relicDef(id);
   const tag = r.rarity === 'boss' ? '<em class="tag">보스</em>' : r.rarity === 'uncommon' ? '<em class="tag blue">고급</em>' : '';
-  return `<div class="item" ${extra}>${relicIcon(id)}<span class="item-main"><b>${r.name} ${tag}</b><small>${r.text}</small></span></div>`;
+  return `<div class="item" ${extra}>${relicIcon(id)}<span class="item-main"><b>${r.name} ${tag}</b><small>${r.text}</small></span>${tail}</div>`;
 }
 
 export function potionIcon(id: string, cls = 'potion-dot'): string {
   return `<span class="${cls} has-art">${artImg(potionDef(id).art, '🧪')}</span>`;
 }
 
-export function potionHtml(id: string, extra = ''): string {
+export function potionHtml(id: string, extra = '', tail = ''): string {
   const p = potionDef(id);
-  return `<div class="item" ${extra}>${potionIcon(id)}<span class="item-main"><b>${p.name}</b><small>${p.text}</small></span></div>`;
+  return `<div class="item" ${extra}>${potionIcon(id)}<span class="item-main"><b>${p.name}</b><small>${p.text}</small></span>${tail}</div>`;
 }
