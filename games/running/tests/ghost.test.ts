@@ -9,12 +9,13 @@ import { lineup } from '../src/game/lineup';
 import { formatTime } from '../src/game/ranking';
 import { newRunner, stepRunner, type Press } from '../src/game/sim';
 import type { Obstacle } from '../src/game/track';
+import { RACE_MAX_PRESSES, RACE_RULES, verifyRun } from '../../../supabase/functions/_shared/race/verify.ts';
 
 // RaceGame 은 서버 시각을 쓴다: 손으로 돌리는 시계로
 const clock = { now: 5_000_000 };
 vi.mock('../src/net/api', () => ({ serverNow: () => clock.now, GO_GAP_MS: 4000, GoTooSoonError: class extends Error {} }));
 const { RaceGame } = await import('../src/race/game');
-const { soloRoster, ghostRunOf, submitGhost, SoloSession } = await import('../src/net/solo');
+const { soloRoster, ghostRunOf, submitRun, SoloSession } = await import('../src/net/solo');
 type Api = import('../src/net/api').RaceApi;
 
 const DAYS = ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-12-01'];
@@ -104,6 +105,8 @@ describe('고스트 기록 → 재생 (같은 트랙이면 같은 도착 기록)
       const g = race.myGhost(mine!);
       expect(g).not.toBeNull();
       expect(replayGhost(g!, obs).finishMs).toBe(mine);
+      // 서버(race-finish)도 같은 누름으로 같은 기록을 얻는다
+      expect(verifyRun({ rules: RACE_RULES, day, presses: g!.presses, ms: mine }).ms).toBe(mine);
     }
   });
 
@@ -149,13 +152,17 @@ describe('이상한 고스트 거르기', () => {
     // 고양이(내가 안 연 캐릭터여도) 고스트로는 받는다
     expect(parseGhost(bad({ char: 'cat' }))?.char).toBe('cat');
   });
-  it('개수 초과: 200개 넘게 적으면 고스트를 만들지 않고, 받은 것도 버린다', () => {
+  it('개수 초과: 200개 넘게 적으면 고스트를 만들지 않고(검증 기록은 400개까지), 받은 것도 버린다', () => {
     const r = new GhostRecorder();
     for (let i = 1; i <= GHOST_MAX_PRESSES; i++) r.recordPress(i * 3, 1);
     expect(r.build(day, 'ox', 30000)).not.toBeNull();
     r.recordPress(9999, 1);
-    expect(r.overflow).toBe(true);
+    expect(r.overflow).toBe(false);
+    expect(r.log()).toHaveLength(GHOST_MAX_PRESSES + 1);
     expect(r.build(day, 'ox', 30000)).toBeNull();
+    for (let i = 0; i < RACE_MAX_PRESSES; i++) r.recordPress(10000 + i, 1);
+    expect(r.overflow).toBe(true);
+    expect(r.log()).toBeNull();
     const many = Array.from({ length: GHOST_MAX_PRESSES + 1 }, (_, i) => [i + 1, 1]);
     expect(parseGhost(bad({ presses: many }))).toBeNull();
   });
@@ -212,34 +219,28 @@ describe('고스트가 있을 때·없을 때 4명 구성', () => {
   });
 });
 
-describe('고스트 올리기 (race_daily_submit 이 된 판만, 실패하면 한 번 더)', () => {
+describe('완주 기록 올리기 (race-finish 한 번: 기록 · 오늘의 도전 · 고스트)', () => {
   const day = '2026-11-23';
   const obs = dailyTrack(day);
   const { ms, rec } = recordRun(obs, goodPlan(obs));
-  const g = rec.build(day, 'tiger', ms!)!;
-  it('그날 기록이 들어갔으면 올리고, 못 들어갔거나 날짜가 다르면 올리지 않는다', async () => {
+  it('누름 기록을 함께 보내고, 결과를 기록 · 그날 · 고스트로 나눠 준다', async () => {
     const api = fakeApi({ kind: 'supabase' });
-    expect(await submitGhost(api, 'k', 1, g, Promise.resolve(day), 0)).toBe(true);
-    expect(await submitGhost(api, 'k', 1, g, Promise.resolve(null), 0)).toBe(false);
-    expect(await submitGhost(api, 'k', 1, g, Promise.resolve('2026-11-22'), 0)).toBe(false);
-    expect(await submitGhost(api, 'k', 1, g, null, 0)).toBe(false);
-    expect(api.calls.filter((c) => c.startsWith('ghost:'))).toEqual(['ghost:k:1']);
+    const r = submitRun(api, { room: 'k', round: 1, day, char: 'tiger', ms: ms!, presses: rec.log() });
+    expect((await r.record).saved).toBe(true);
+    expect(await r.dailySaved).toBe(day);
+    expect(await r.ghostSaved).toBe(true);
+    expect(api.calls).toEqual([`finish:k:1:${day}:${ms}:${rec.presses.length}`]);
   });
-  it('통신 실패면 한 번 더, 서버가 거절하면 그만', async () => {
-    let n = 0;
-    const api = fakeApi({ kind: 'supabase', ghostSubmit: async () => (n++ === 0 ? 'retry' : 'ok') });
-    expect(await submitGhost(api, 'k', 1, g, Promise.resolve(day), 0)).toBe(true);
-    expect(n).toBe(2);
-    let m = 0;
-    const no = fakeApi({ kind: 'supabase', ghostSubmit: async () => (m++, 'rejected') });
-    expect(await submitGhost(no, 'k', 1, g, Promise.resolve(day), 0)).toBe(false);
-    expect(m).toBe(1);
-    const down = fakeApi({ kind: 'supabase', ghostSubmit: async () => Promise.reject(new Error('net')) });
-    expect(await submitGhost(down, 'k', 1, g, Promise.resolve(day), 0)).toBe(false);
-  });
-  it('테스트 모드(local)는 서버 기록 없이 바로 (기기에 둔다)', async () => {
-    const api = fakeApi({ kind: 'local' });
-    expect(await submitGhost(api, 'k', 1, g, null, 0)).toBe(true);
+  it('누름 기록이 없으면(넘침) 보내지 않는다 · 통신이 끝내 실패해도 조용히 못 올림', async () => {
+    const api = fakeApi({ kind: 'supabase' });
+    const r = submitRun(api, { room: 'k', round: 1, day, char: 'tiger', ms: ms!, presses: null });
+    expect((await r.record).saved).toBe(false);
+    expect(await r.dailySaved).toBeNull();
+    expect(api.calls).toEqual([]);
+    const down = fakeApi({ kind: 'supabase', finish: async () => Promise.reject(new Error('net')) });
+    const d = submitRun(down, { room: 'k', round: 1, day, char: 'tiger', ms: ms!, presses: rec.log() });
+    expect((await d.record).saved).toBe(false);
+    expect(await d.ghostSaved).toBe(false);
   });
 });
 
@@ -269,12 +270,13 @@ function fakeApi(over: Partial<Api> = {}): Api & { calls: string[] } {
     calls,
     syncClock: async () => undefined,
     go: async () => ({ round: 7, readyAt: clock.now + 1200, goAt: clock.now + 3000 }),
-    submit: async (_r, _n, ms) => ({ saved: true, bestMs: ms, improved: true }),
+    finish: async (f) => {
+      calls.push(`finish:${f.room}:${f.round}:${f.day}:${f.ms}:${f.presses.length}`);
+      return { record: { saved: true, bestMs: f.ms, improved: true }, day: f.day, ghostSaved: true };
+    },
     myBest: async () => null,
     places: async () => ({}),
-    dailySubmit: async (_r, _n, day) => day,
     ghostTop: async () => null,
-    ghostSubmit: async (room, round) => (calls.push(`ghost:${room}:${round}`), 'ok'),
     weeklyPlace: async () => undefined,
     ...over,
   } as Api & { calls: string[] };

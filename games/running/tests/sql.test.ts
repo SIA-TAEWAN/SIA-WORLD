@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DT, END_AFTER_GO, MIN_VALID_MS } from '../src/game/constants';
 import { GHOST_MAX_PRESSES, GHOST_MAX_STEP } from '../src/game/ghost';
+import { RACE_RULES } from '../../../supabase/functions/_shared/race/verify.ts';
 
 // 서버(SQL)와 기기가 따로 들고 있는 값이 어긋나지 않는지 본다 (서버는 바꾸지 않고 읽기만)
 const MIG = new URL('../../../supabase/migrations/', import.meta.url);
@@ -52,5 +53,25 @@ describe('095_race_ghost.sql 과 기기 상수', () => {
     expect(Number(step?.[1])).toBe(10800);
     expect(GHOST_MAX_STEP).toBe(10800);
     expect(Math.ceil(END_AFTER_GO / DT)).toBe(10800);
+  });
+});
+
+describe('182_race_verify.sql 과 기록 검증 (race-finish)', () => {
+  const s = sql('182_race_verify.sql');
+  it('규칙 판본 _race_rules() = RACE_RULES', () => {
+    expect(Number(s.match(/function public\._race_rules\(\)[\s\S]*?select (\d+)/)?.[1])).toBe(RACE_RULES);
+  });
+  it('race_finish_verified 는 service_role 만, 예전 길(race_submit · race_daily_submit · race_ghost_submit)은 막힌다', () => {
+    expect(s).toMatch(/revoke all on function public\.race_finish_verified\([^)]*\) from public, anon, authenticated;/);
+    expect(s).toMatch(/grant execute on function public\.race_finish_verified\([^)]*\) to service_role;/);
+    for (const f of ['race_submit\\(text, int, int, text\\)', 'race_daily_submit\\(text, int, text\\)', 'race_ghost_submit\\(text, int, jsonb\\)'])
+      expect(s).toMatch(new RegExp(`revoke all on function public\\.${f} from public, anon, authenticated;`));
+  });
+  it('고스트로 남기는 누름은 200개까지 (기기 GHOST_MAX_PRESSES)', () => {
+    expect(Number(s.match(/jsonb_array_length\(p_presses\) <= (\d+)/)?.[1])).toBe(GHOST_MAX_PRESSES);
+  });
+  it('deploy.yml 이 race-finish 를 배포한다', () => {
+    const y = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+    expect(y).toMatch(/deploy_fn race-finish /);
   });
 });

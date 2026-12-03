@@ -7,6 +7,7 @@ import { makeRng } from '../src/game/rng';
 import { aiPress, type AiPlan } from '../src/game/ai';
 import { newRunner, stepRunner } from '../src/game/sim';
 import { makeTrack } from '../src/game/track';
+import { RACE_RULES, verifyRun } from '../../../supabase/functions/_shared/race/verify.ts';
 
 // 오늘의 도전 판(SoloSession · RaceGame)은 서버 시각을 쓴다: 시험에서는 손으로 돌리는 시계로 바꾼다
 const clock = { now: 1_000_000 };
@@ -25,6 +26,7 @@ type Api = import('../src/net/api').RaceApi;
 
 const me = { id: 'u1', name: '시아' };
 
+let lastFinish: import('../src/net/api').FinishInput | null = null;
 function fakeApi(over: Partial<Api> = {}): Api & { calls: string[] } {
   const calls: string[] = [];
   return {
@@ -35,16 +37,13 @@ function fakeApi(over: Partial<Api> = {}): Api & { calls: string[] } {
       calls.push(`go:${room}`);
       return { round: 7, readyAt: clock.now + 1200, goAt: clock.now + 3000 };
     },
-    submit: async (room, round, ms, ch) => {
-      calls.push(`submit:${room}:${round}:${ms}:${ch}`);
-      return { saved: true, bestMs: ms, improved: true };
+    finish: async (f) => {
+      calls.push(`finish:${f.room}:${f.round}:${f.ms}:${f.char}:${f.day}`);
+      lastFinish = f;
+      return { record: { saved: true, bestMs: f.ms, improved: true }, day: f.day, ghostSaved: true };
     },
     myBest: async () => null,
     places: async () => ({}),
-    dailySubmit: async (room, round, day) => {
-      calls.push(`daily:${room}:${round}:${day}`);
-      return day;
-    },
     ...over,
   } as Api & { calls: string[] };
 }
@@ -156,16 +155,15 @@ describe('오늘의 도전 판 열기 (SoloSession)', () => {
   });
 });
 
-describe('기록 올리기 (race_submit → race_daily_submit)', () => {
-  it('서버가 받은 완주 기록만 그날 기록으로 넣는다', async () => {
+describe('기록 올리기 (race-finish)', () => {
+  it('서버가 받은 결과의 날짜가 그날 기록, 받지 않으면 null', async () => {
     const api = fakeApi();
-    const r = submitRun(api, 'dailyabcd2345', 3, 31234, 'tiger', '2026-11-23');
+    const r = submitRun(api, { room: 'dailyabcd2345', round: 3, day: '2026-11-23', char: 'tiger', ms: 31234, presses: [[20, 0]] });
     expect((await r.record).saved).toBe(true);
     expect(await r.dailySaved).toBe('2026-11-23');
-    expect(api.calls).toEqual(['submit:dailyabcd2345:3:31234:tiger', 'daily:dailyabcd2345:3:2026-11-23']);
-    const no = fakeApi({ submit: async (_k, _r, ms) => ({ saved: false, bestMs: ms, improved: false }) });
-    expect(await submitRun(no, 'dailyabcd2345', 3, 31234, 'tiger', '2026-11-23').dailySaved).toBeNull();
-    expect(no.calls.some((c) => c.startsWith('daily:'))).toBe(false);
+    expect(api.calls).toEqual(['finish:dailyabcd2345:3:31234:tiger:2026-11-23']);
+    const no = fakeApi({ finish: async () => ({ record: { saved: false, bestMs: null, improved: false }, day: null, ghostSaved: false }) });
+    expect(await submitRun(no, { room: 'dailyabcd2345', round: 3, day: '2026-11-23', char: 'tiger', ms: 31234, presses: [[20, 0]] }).dailySaved).toBeNull();
   });
 });
 
@@ -238,7 +236,9 @@ describe('혼자 판 진행 (RaceGame: 나 + AI)', () => {
     expect(mine.status).toBe('finish');
     expect(race.record).not.toBeNull();
     expect(await race.dailySaved).toBe('2026-11-23');
-    expect(api.calls).toContain(`submit:dailyabcd2345:1:${mine.timeMs}:tiger`);
+    expect(api.calls).toContain(`finish:dailyabcd2345:1:${mine.timeMs}:tiger:2026-11-23`);
+    // 보낸 누름 기록을 서버와 같은 검증(race-finish)에 넣으면 같은 기록이 나온다
+    expect(verifyRun({ rules: RACE_RULES, day: lastFinish!.day, presses: lastFinish!.presses, ms: lastFinish!.ms }).ms).toBe(mine.timeMs);
     const first = Math.min(...race.results!.map((r) => r.timeMs ?? Infinity));
     expect(t / 1000).toBeLessThanOrEqual(first / 1000 + END_AFTER_FIRST + DT + 0.1);
   });

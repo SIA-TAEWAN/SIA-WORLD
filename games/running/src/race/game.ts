@@ -7,7 +7,7 @@ import { foul, newRunner, stepRunner, type Press, type RunState, type Runner, ty
 import { makeTrack, type Obstacle } from '../game/track';
 import { GhostPlayer, GhostRecorder, pressKindOf, replayGhost, type DayRow, type Ghost } from '../game/ghost';
 import { serverNow, type RaceApi, type SubmitResult } from '../net/api';
-import { submitGhost, submitRun, type GhostRun, type RosterEntry, type SoloStart } from '../net/solo';
+import { submitRun, type GhostRun, type RosterEntry, type SoloStart } from '../net/solo';
 
 /** 화면에 그릴 주자 한 명의 지금 모습 */
 export interface RunnerView {
@@ -36,7 +36,8 @@ export type RaceEvent = { slot: number; ev: SimEvent | 'foul' };
  *   → 프레임 간격이 커도 반응 시간·점프 자리가 실제로 누른 시각에 맞는다.
  * - GO 전에 누르면 실격. 모두 도착(또는 내가 실격)하거나, 1등 도착 뒤 15초 · GO 뒤 90초에 끝난다.
  * - 고스트 자리(role 'ghost'): 그날 1위가 누른 걸음 기록(start.ghost)을 같은 고정 걸음 루프에서 그대로 다시 누른다.
- * - 내가 누른 것은 걸음 번호(GO 뒤 첫 걸음 = 1)로 적어 두었다가(GhostRecorder), 완주하면 고스트로 올린다.
+ * - 내가 누른 것은 걸음 번호(GO 뒤 첫 걸음 = 1)로 적어 두었다가(GhostRecorder), 완주하면 race-finish 로 보낸다
+ *   (서버가 그날 트랙에서 다시 달려 기록을 정하고, 그 누름을 그날 고스트로 남긴다).
  */
 export class RaceGame {
   readonly obs: Obstacle[];
@@ -284,12 +285,11 @@ export class RaceGame {
   private submit(ms: number) {
     const char = this.myChar();
     if (!char) return;
-    const r = submitRun(this.api, this.key, this.round, ms, char, this.dailyDay);
+    // 누름 기록을 서버(race-finish)가 그날 트랙에서 다시 달려 본다. 그날 고스트도 서버가 이 기록으로 남긴다
+    const r = submitRun(this.api, { room: this.key, round: this.round, day: this.dailyDay, char, ms, presses: this.recorder.log() });
     this.record = r.record;
     this.dailySaved = r.dailySaved;
-    // 내 고스트: 다시 달려 같은 기록이 나올 때만 (오늘의 도전 기록이 들어간 판만 올린다)
-    const g = this.myGhost(ms);
-    if (g) this.ghostSaved = submitGhost(this.api, this.key, this.round, g, this.dailySaved).catch(() => false);
+    this.ghostSaved = r.ghostSaved;
   }
 
   /** 이번 판의 내 고스트 (완주했을 때). 기록이 넘쳤거나 다시 달린 기록이 다르면 null */

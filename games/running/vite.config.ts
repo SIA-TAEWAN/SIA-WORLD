@@ -50,6 +50,8 @@ function siaWorldDev(): Plugin {
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/games/running/' : './',
   plugins: [siaWorldDev()],
+  // 규칙(달리기 계산 · 트랙 · 검증)은 supabase/functions/_shared/race 에 있다 (서버 race-finish 와 같이 쓴다) → 저장소 최상위까지 읽게 한다
+  server: { fs: { allow: [WORLD, resolve(process.cwd(), '../..')] } },
   build: { chunkSizeWarningLimit: 2000 },
   // 몇 초 걸리는 시뮬레이션 테스트가 느린 CI에서 기본 5초를 넘겨 배포 전체를 막지 않게
   test: { testTimeout: 90_000 },
