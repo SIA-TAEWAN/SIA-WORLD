@@ -115,7 +115,16 @@ ok((await call(a, 'select public.pang_start(2) r')).error?.includes('locked stag
 const r1 = (await call(a, 'select public.pang_start(1) r')).ok;
 ok(typeof r1?.run === 'string' && Number.isInteger(r1.seed) && r1.seed >= 0 && r1.seed <= 4294967295 && r1.lives === 4, `시작 + 서버 시드 ${JSON.stringify(r1)}`);
 const again = (await call(a, 'select public.pang_start(1) r')).ok;
-ok(again?.run === r1.run && again.seed === r1.seed && again.lives === 4, '2분 안 재시도는 같은 판 · 같은 시드 · 목숨 그대로');
+ok(again?.run === r1.run && again.seed !== r1.seed && again.lives === 4, `2분 안 재시도는 같은 판 · 목숨 그대로 · 새 시드 ${r1.seed} → ${again?.seed}`);
+const seeds = new Set([r1.seed, again.seed]);
+for (let i = 0; i < 4; i++) seeds.add((await call(a, 'select public.pang_start(1) r')).ok?.seed);
+ok(seeds.size === 6 && Number((await db.query('select lives from public.pang_profiles where user_id = $1', [a])).rows[0]['lives']) === 4, '다시 시작할 때마다 다른 판 (같은 판을 공짜로 거듭 보지 못함)');
+const stale = play(1, r1.seed, true);
+r1.seed = Number((await db.query('select seed from public.pang_runs where id = $1', [r1.run])).rows[0]['seed']);
+await backdate(r1.run, 600);
+const staleRes = (await finish(a, r1.run, stale.log)).error;
+ok(staleRes !== undefined, `옛 시드로 둔 기록은 거절 (${staleRes})`);
+await backdate(r1.run, 0);
 const win1 = play(1, r1.seed, true);
 ok((await call(a, 'select public.pang_finish_verified($1, $2, $3, null, null) r', [a, r1.run, { stage: 1, won: true, score: 3000000, swaps: 5 }])).error?.includes('permission') === true, '사용자는 pang_finish_verified 를 못 부름');
 ok((await finish(a, r1.run, win1.log)).error?.includes('too fast') === true, '너무 빨리 끝냄');
