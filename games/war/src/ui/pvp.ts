@@ -15,7 +15,7 @@ import {
 } from '../rules.ts';
 import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
-import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, type SyncMsg } from '../net/duelSync.ts';
+import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, packTick, type SyncMsg } from '../net/duelSync.ts';
 import { WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
@@ -943,7 +943,7 @@ export class DuelGame {
       role: () => (this.sync.host ? 'host' : 'guest'),
       // 상대가 자동이거나 자리를 비웠으면 상대 자리 자동 AI (후퇴만은 상대가 누른 그대로). 자리를 비우면 받은 입력을 버린다
       other: b => { v.seat.present(this.room.opponentHere(this.oppId)); return v.seat.bits(b); },
-      onStep: (b0, b1) => stream.push((b0 & 127) | ((b1 & 127) << 7)),
+      onStep: (b0, b1) => stream.push(packTick(b0, b1)),
       pull: () => stream.next(),
       backlog: () => stream.backlog,
       sendIn: (bits, auto) => {

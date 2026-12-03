@@ -15,6 +15,7 @@ import {
   type Battle, type BattleAi, type BattleConfig, type BattleResult, type Side, type Terrain,
 } from '../rules.ts';
 import { Pilot } from './pilot.ts';
+import { unpackTick } from '../net/duelSync.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
 import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, pattern, propUrl, sideHand, tinted, type PropArt } from '../assets.ts';
 
@@ -38,7 +39,7 @@ export interface BattleNet {
   other(b: Battle): number;
   /** 방장: 한 틱 계산함 (팀0, 팀1 입력) */
   onStep(b0: number, b1: number): void;
-  /** 손님: 다음 틱 입력 (팀0 | 팀1 << 7), 아직 없으면 null */
+  /** 손님: 다음 틱 입력 packTick(팀0, 팀1), 아직 없으면 null */
   pull(): number | null;
   /** 손님: 받아 두고 아직 안 돌린 틱 수 */
   backlog(): number;
@@ -324,13 +325,13 @@ export class BattlePlay {
       for (; back > 180 && !b.result; back--) {
         const v = net.pull();
         if (v === null) break;
-        this.step(v & 127, (v >> 7) & 127, true);
+        this.step(...unpackTick(v), true);
       }
       const n = back > 30 ? 4 : back > 8 ? 2 : 1;
       for (let i = 0; i < n && !b.result; i++) {
         const v = net.pull();
         if (v === null) break;
-        this.step(v & 127, (v >> 7) & 127);
+        this.step(...unpackTick(v));
       }
       return;
     }
@@ -372,7 +373,7 @@ export class BattlePlay {
   /** 손님: 이미 받아 둔 틱을 모두 돌린다 (방장이 되기 전에 · 끝 결정이 왔을 때 · 처음부터 다시 돌릴 때). 효과 · 소리 없이 */
   drain(): void {
     if (!this.net) return;
-    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(v & 127, (v >> 7) & 127, true);
+    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(...unpackTick(v), true);
   }
   /** 손님: 받은 틱이 달라졌다 → 처음부터 다시 (받아 둔 곳까지 바로 따라간다) */
   restart(): void {
