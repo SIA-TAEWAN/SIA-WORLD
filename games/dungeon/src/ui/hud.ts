@@ -27,8 +27,8 @@ export class Hud {
   private n = 0;
   constructor(private root: HTMLElement, private onSlot: () => void) {}
 
-  /** 판을 시작할 때: 사람 수만큼 판을 만든다 */
-  setup(s: GameState) {
+  /** 판을 시작할 때: 사람 수만큼 판을 만든다 (me = 이 기기 사람 — 둘이 하기 손님은 1) */
+  setup(s: GameState, me = 0) {
     this.n = s.players.length;
     this.cache = {};
     this.root.innerHTML = `${PANEL(0)}
@@ -39,8 +39,8 @@ export class Hud {
     s.players.forEach((p, i) => {
       const c = this.root.querySelector<HTMLElement>(`#card${i}`)!;
       c.querySelector<HTMLImageElement>('img')!.src = faceUrl(p.cls);
-      c.querySelector('.cls')!.textContent = i === 1 ? `${CLASSES[p.cls].name}` : CLASSES[p.cls].name;
-      if (i === 0) c.querySelector('.slot')!.addEventListener('click', () => this.onSlot());
+      c.querySelector('.cls')!.textContent = this.n > 1 && i === me ? `${CLASSES[p.cls].name} (나)` : CLASSES[p.cls].name;
+      if (i === me) c.querySelector('.slot')!.addEventListener('click', () => this.onSlot());
       else c.querySelector<HTMLButtonElement>('.slot')!.disabled = true;
     });
   }

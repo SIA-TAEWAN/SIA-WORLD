@@ -294,3 +294,104 @@ button{font:inherit;color:inherit}
 .bossbar{top:calc(max(6px,env(safe-area-inset-top)) + 82px)}
 .hud.duo ~ .bossbar{top:calc(max(6px,env(safe-area-inset-top)) + 82px)}
 @media (max-height:420px){.bossbar{top:calc(max(6px,env(safe-area-inset-top)) + 70px)}}
+
+/* ---------- 둘이 하기 (방): 방 목록 · 대기실 — 시아보글 style.css 에서 옮김 ---------- */
+.m-duo{background:rgba(42,26,16,.35)}
+.duo-list{flex:1;display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:stretch;max-width:900px;width:100%;margin:4px auto 0;min-height:0}
+.duo-list .rooms{padding:8px;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+.duo-list .empty{margin:auto;text-align:center;color:var(--ink-soft);padding:12px}
+.room-row{font:inherit;display:flex;align-items:center;gap:10px;background:var(--white);border:var(--line) solid var(--outline);border-radius:var(--radius-item);box-shadow:0 3px 0 var(--outline);padding:4px 10px;cursor:pointer;text-align:left;min-height:52px}
+.room-row:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
+.room-row img{width:40px;height:40px;flex:none;border-radius:10px;object-fit:cover;background:#cfe7ff}
+.room-row .rt{flex:1;display:flex;flex-direction:column;font-size:17px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.room-row .rt small{font-size:12px;color:var(--ink-soft)}
+.room-row .rl .lock{width:18px;height:18px;color:var(--outline)}
+.room-row .rc{background:var(--pill);color:var(--white);border-radius:999px;padding:2px 10px;font-size:14px;flex:none}
+.room-row.closed{opacity:.6;cursor:default}
+.duo-list .side{display:flex;flex-direction:column;gap:10px;justify-content:center;align-items:stretch}
+.duo-list .note{background:var(--panel);border:var(--line-thin) solid var(--outline);border-radius:var(--radius-item);padding:8px 10px;font-size:14px;color:var(--ink-soft)}
+.duo-list .people{align-self:center}
+.connecting{margin:auto;color:var(--white);font-size:20px;-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
+.form{display:flex;flex-direction:column;gap:8px;text-align:left}
+.form label{display:flex;flex-direction:column;gap:2px;font-size:15px}
+.form label small{color:var(--ink-soft);font-size:12px}
+.form input,.linkbox{font:inherit;font-size:17px;border:var(--line) solid var(--outline);border-radius:var(--radius-item);padding:6px 10px;background:var(--white);-webkit-user-select:text;user-select:text;width:100%;box-sizing:border-box}
+.pop h3 small.d{display:block;font-size:13px;color:var(--ink-soft)}
+
+.duo-room{flex:1;display:grid;grid-template-columns:1fr 1.3fr;gap:12px;align-items:stretch;max-width:920px;width:100%;margin:4px auto 0;min-height:0}
+.seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+.seat{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 6px;text-align:center;min-height:0}
+.seat img{height:min(96px,22vh);width:auto;max-width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;border:2px solid var(--outline);background:#cfe7ff}
+.seat .nm{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.seat .nm small{color:var(--ink-soft);font-size:12px}
+.seat .cn{font-size:13px;color:var(--ink-soft)}
+.seat .st{margin-top:4px;font-size:13px;background:var(--track);border-radius:999px;padding:1px 10px}
+.seat.ready{background:var(--panel-strong)}
+.seat.ready .st{background:var(--win);color:var(--white)}
+.seat .crown{position:absolute;top:4px;left:8px;font-size:20px}
+.seat.empty{border-style:dashed;gap:8px}
+.seat.empty .wait{color:var(--ink-soft);font-size:15px}
+.seat .say{position:absolute;top:-6px;left:50%;transform:translate(-50%,-50%) scale(.6);background:var(--white);border:var(--line-thin) solid var(--outline);border-radius:12px;padding:2px 10px;font-size:16px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:2}
+.seat .say.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.roompick{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:8px 10px;min-height:0;overflow:auto}
+.roompick .rtitle{font-size:18px;display:flex;align-items:center;justify-content:center;gap:4px}
+.roompick .rtitle .lock{width:16px;height:16px}
+.roompick .grid.sm{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ch.sm{padding:2px 2px 3px;box-shadow:0 3px 0 var(--outline)}
+.ch.sm img{max-width:52px}
+.ch.sm .nm{font-size:13px}
+.ch.taken img{opacity:.35}
+.ch .tk{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);font-size:10px;background:var(--pink);color:var(--white);border-radius:999px;padding:0 5px;white-space:nowrap}
+.ch:disabled{cursor:default}
+.roompick .btnrow{display:flex;gap:8px}
+.roompick .btnrow .rgo{flex:1}
+.roompick .resume{display:flex;gap:6px}
+.roompick .resume .btn{flex:1;flex-direction:column;gap:0;line-height:1.15}
+.roompick .resume small{font-size:11px;opacity:.8}
+.roompick .hint{font-size:13px;color:var(--ink-soft);text-align:center}
+.roompick .net{font-size:12px;color:var(--ink-soft);text-align:center}
+.roompick .net.on{color:var(--win);font-weight:700}
+.emo-row{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.emo-chip{font:inherit;font-size:14px;background:var(--white);border:var(--line-thin) solid var(--outline);border-radius:999px;padding:2px 9px;min-height:30px;cursor:pointer;box-shadow:0 2px 0 var(--outline)}
+.emo-chip:active{transform:translateY(2px);box-shadow:none}
+
+/* 판 위: 대화 · 기다림 (정보판 아래 오른쪽, 터치 버튼보다 위) */
+.play-ui .iconbtn.chat{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + 84px);right:max(10px,env(safe-area-inset-right));z-index:13}
+.play-ui .chips{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + 134px);right:max(10px,env(safe-area-inset-right));max-width:min(380px,56vw);display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;background:rgba(255,248,232,.92);border:var(--line) solid var(--outline);border-radius:var(--radius-item);padding:6px;z-index:13}
+.netwait{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + 64px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--white);border-radius:999px;padding:5px 14px;font-size:15px;pointer-events:none!important;z-index:13}
+@media (max-height:440px){
+  .seat img{height:min(76px,19vh)}
+  .emo-chip{font-size:13px;min-height:26px;padding:1px 7px}
+  .room-row{min-height:44px}
+  .ch.sm img{max-width:40px}
+  .ch.sm .nm{font-size:12px}
+  .play-ui .iconbtn.chat{top:calc(max(6px,env(safe-area-inset-top)) + 72px);width:40px;height:40px;font-size:18px}
+  .play-ui .chips{top:calc(max(6px,env(safe-area-inset-top)) + 116px)}
+}
+
+/* ---------- 끝 화면: 지나온 길 · 엔딩 글 ---------- */
+.routemap.mini{justify-content:flex-start;padding:2px 0}
+.routemap.mini .col{min-width:34px;font-size:10px}
+.routemap.mini .node{font-size:15px;padding:1px 2px}
+.routemap.mini .node small{font-size:8px}
+.routemap.mini .link{width:5px}
+.node.stop{border-style:dashed;background:#ffd9d9}
+.res-card .pathrow{grid-column:1 / -1}
+.ending{align-self:start;justify-self:start;max-width:min(430px,100%);background:rgba(255,248,231,.9);border:var(--line) solid var(--outline);border-radius:18px;box-shadow:0 4px 0 var(--outline);padding:10px 16px;display:flex;flex-direction:column;gap:4px}
+.ending .e-kind{align-self:flex-start;background:var(--accent);border:2px solid var(--outline);border-radius:999px;padding:0 12px;font-size:14px}
+.ending .e-title{font-size:26px;color:#d98a00;line-height:1.15}
+.ending .e-lines p{margin:2px 0;font-size:15px;line-height:1.35;opacity:0;animation:endLine .8s forwards}
+.ending .e-lines p.true{color:#7a5cff}
+.ending .e-extra{font-size:22px;letter-spacing:4px}
+@keyframes endLine{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (max-height:420px){
+  .ending{padding:6px 12px;gap:2px}
+  .ending .e-title{font-size:20px}
+  .ending .e-lines p{font-size:13px;line-height:1.25}
+  .ending .e-extra{font-size:18px}
+  .res-card .head{font-size:20px}
+  .res-card .rows{font-size:13px}
+}
+/* 보스 체력 막대가 보이면 팁은 그 아래로 */
+.bossbar:not(.hidden) ~ .tipbox{top:calc(max(6px,env(safe-area-inset-top)) + 112px)}
+@media (max-height:420px){.bossbar:not(.hidden) ~ .tipbox{top:calc(max(6px,env(safe-area-inset-top)) + 96px)}}

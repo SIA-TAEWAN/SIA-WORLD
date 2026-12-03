@@ -33,6 +33,8 @@ export interface PlayOpts {
   sfx: (name: string, o?: { rate?: number; volume?: number }) => void;
   event: (e: GameEvent, s: GameState) => void;
   frame: () => void;
+  /** 이 기기 사람 (둘이 하기 손님 = 1): 숨은 방 화면은 이 사람 기준 */
+  me?: number;
 }
 
 type Spr = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
@@ -290,7 +292,7 @@ export class PlayScene extends Phaser.Scene {
     this.overlay.setDepth(D_FX - 1);
     this.stage.clear();
     const tick = s.tick + run.alpha;
-    const me = s.players[0];
+    const me = s.players[this.opts?.me ?? 0] ?? s.players[0];
     this.roomView = me.where === 'room';
     const cam = this.roomView ? 0 : run.lerp('cam', s.camX, 0, 0).x;
     const camPx = cam / P;
@@ -911,7 +913,7 @@ export class PlayScene extends Phaser.Scene {
     const run = this.run!;
     const s = run.s;
     const o = this.opts!;
-    const me = s.players[0];
+    const me = s.players[o.me ?? 0] ?? s.players[0];
     const inRoom = me.where === 'room';
     const camPx = inRoom ? 0 : s.camX / P;
     const X = (x: number) => x / P - camPx;

@@ -7,7 +7,7 @@
  * 명령은 queue(p, kind, value) 로 (다음 틱에 적용).
  */
 import {
-  GIMMICK, ITEMS, MAGIC_RINGS, REGIONS, ROUTES, SHOP, SHOP_RULES, chapterOf, hasChapter, isMagicRing, ringIndex, ringItemOf,
+  CHAPTER_COUNT, ENDINGS, GIMMICK, ITEMS, MAGIC_RINGS, REGIONS, ROUTES, SHOP, SHOP_RULES, chapterOf, endingExtra, endingOf, hasChapter, isMagicRing, ringIndex, ringItemOf,
   type CommandKind, type GameState, type Hero, type ShopItem,
 } from '../rules.ts';
 import { bgUrl, faceUrl } from '../assets.ts';
@@ -39,16 +39,18 @@ export function shopBlock(_s: GameState, p: Hero, it: ShopItem): string {
 export class PhaseScreens {
   private key = '';
   private shown = '';
+  /** 이 기기 사람 (둘이 하기 손님은 1) — 명령은 이 사람 것으로 */
+  me = 0;
   constructor(private el: HTMLElement, ctx: ScreenCtx) {
     el.addEventListener('click', (e) => {
       const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act],[data-buy],[data-route]') : null;
       if (!b || (b as HTMLButtonElement).disabled) return;
-      if (b.dataset.buy !== undefined) { ctx.queue(0, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); return; }
-      if (b.dataset.route !== undefined) { ctx.queue(0, 'route', Number(b.dataset.route)); ctx.sfx('click'); this.picked = Number(b.dataset.route); this.key = ''; return; }
+      if (b.dataset.buy !== undefined) { ctx.queue(this.me, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); return; }
+      if (b.dataset.route !== undefined) { ctx.queue(this.me, 'route', Number(b.dataset.route)); ctx.sfx('click'); this.picked = Number(b.dataset.route); this.key = ''; return; }
       const a = b.dataset.act;
       ctx.sfx('click');
-      if (a === 'skip') ctx.queue(0, 'skip', 0);
-      if (a === 'done') ctx.queue(0, 'shopDone', 0);
+      if (a === 'skip') ctx.queue(this.me, 'skip', 0);
+      if (a === 'done') ctx.queue(this.me, 'shopDone', 0);
     });
   }
   private picked = -1;
@@ -99,17 +101,17 @@ export class PhaseScreens {
           <div class="row"><span>얻은 금화</span><b>🪙 +${n(r.gold)}</b></div>
         </div>
         <div class="lvs">${lv}</div>
-        <button class="btn primary" type="button" data-act="skip">상점으로 ▶ <small>${left}</small></button>
+        <button class="btn primary" type="button" data-act="skip">${s.chapter >= CHAPTER_COUNT ? '엔딩으로' : '상점으로'} ▶ <small>${left}</small></button>
       </div>`;
     });
   }
 
   // ---------------- 상점 ----------------
   private shop(s: GameState) {
-    const me = s.players[0];
+    const me = s.players[this.me] ?? s.players[0];
     const duo = s.players.length === 2;
     const left = duo ? Math.max(0, Math.ceil((SHOP_RULES.duoTicks - s.phaseT) / 60)) : -1;
-    const fr = duo ? s.players[1] : null;
+    const fr = duo ? s.players[1 - this.me] : null;
     const items = SHOP.map((it, i) => ({ it, i })).filter((o) => s.chapter >= o.it.from);
     const blocks = items.map((o) => shopBlock(s, me, o.it));
     const key = ['s', me.gold, me.ring.join(','), me.wpn, me.arm, me.acc.join(','), me.feather, me.feathersBought, me.shopDone, me.named, left,
@@ -137,8 +139,9 @@ export class PhaseScreens {
   // ---------------- 갈림길 ----------------
   private route(s: GameState) {
     const left = Math.max(0, Math.ceil((GIMMICK.routeTicks - s.phaseT) / 60));
-    const fr = s.players.length === 2 ? s.players[1] : null;
-    const mine = s.players[0].routePick >= 0 ? s.players[0].routePick : this.picked;
+    const fr = s.players.length === 2 ? s.players[1 - this.me] : null;
+    const myPick = (s.players[this.me] ?? s.players[0]).routePick;
+    const mine = myPick >= 0 ? myPick : this.picked;
     const key = `r|${left}|${mine}|${fr ? fr.routePick : ''}`;
     this.put(key, () => {
       const col = s.chapter; // 다음 장 번호 - 1
@@ -169,4 +172,33 @@ export class PhaseScreens {
       </div>`;
     });
   }
+}
+
+// ---------------- 끝 화면 조각 (main.ts showResult 가 끼워 넣는다) ----------------
+
+/** 지나온 길: 8장 지도에 이번 판에 간 지역을 칠한다 (cleared = 깬 장 수 — 그다음 칸은 '여기서 끝남') */
+export function pathMapHtml(s: GameState, cleared: number): string {
+  const map = ROUTES.map((ids, i) => {
+    const nodes = ids.map((id) => {
+      const went = s.path[i] === id;
+      const cls = went ? (i < cleared ? 'visited' : 'choice stop') : '';
+      return `<span class="node ${cls}" title="${REGIONS[id]?.name ?? id}">${ZODIAC_EMOJI[id] ?? '•'}<small>${REGIONS[id]?.name ?? id}</small></span>`;
+    }).join('');
+    return `<div class="col ${i < cleared ? 'past' : ''}"><b>${i + 1}장</b>${nodes}</div>`;
+  }).join('<i class="link"></i>');
+  return `<div class="routemap mini" aria-label="지나온 길">${map}</div>`;
+}
+
+/** 엔딩 글 (다 깼을 때만): 지나온 길로 정해진 엔딩 제목 · 글 · 진짜 엔딩 한 줄. 그림은 TitleScene 이 뒤에 그린다 */
+export function endingHtml(s: GameState): string {
+  const e = s.won === 1 ? ENDINGS[s.ending || endingOf(s.path)] : null;
+  if (!e) return '<div></div>';
+  const extra = endingExtra(s.path).map((id) => ZODIAC_EMOJI[id] ?? '').join(' ');
+  return `<div class="ending">
+    <div class="e-kind">${s.trueEnd ? '✨ 진짜 엔딩' : '엔딩'}</div>
+    <div class="e-title">${esc(e.title)}</div>
+    <div class="e-lines">${e.lines.map((l, i) => `<p style="animation-delay:${0.5 + i * 1.1}s">${esc(l)}</p>`).join('')}
+      ${s.trueEnd ? `<p class="true" style="animation-delay:${0.5 + e.lines.length * 1.1}s">✨ ${esc(e.trueLine)}</p>` : ''}</div>
+    <div class="e-extra" title="함께 지나온 친구들">${extra}</div>
+  </div>`;
 }

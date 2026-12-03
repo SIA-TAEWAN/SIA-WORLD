@@ -8,7 +8,11 @@
  *   &seed=123         시드 고정 (없으면 무작위)
  *   &god=1            안 죽음 (엔진 상태에 남아 기록과 같이 다시 돌려도 같다)
  *   &duo=bot          둘이 하기 규칙: 2P 자리에 자동 플레이 봇 (&class2= 로 직업, 없으면 1P 와 다른 직업)
- *   &bot=1            1P 도 자동 플레이 (src/bot.ts — 연출 확인용)
+ *   &bot=1            1P 도 자동 플레이 (src/bot.ts — 연출 확인용). 둘이 하기 방에서는 '내' 캐릭터를 봇이 움직인다 (두 창 확인용)
+ *   &lag=300          둘이 하기 방 채널(BroadcastChannel)을 이만큼 늦게 (먼 서버 흉내 — 직접 연결 WebRTC 는 안 늦춤)
+ *   &p2p=0            직접 연결을 쓰지 않는다 (서버 모드에서도)
+ *   &rooms=1          바로 둘이 하기 방 목록 (&bot=1 이어도 혼자 판을 바로 시작하지 않는다) · &room=<코드> 는 그 방으로 (초대 링크)
+ * &duo=bot 이 없으면 테스트 모드의 [둘이 하기]는 방 목록 — 같은 브라우저 창 두 개가 BroadcastChannel 로 방 · 판을 주고받는다.
  */
 import { CLASS_IDS, ROUTES, hasChapter, type ClassId } from '../rules.ts';
 
@@ -26,6 +30,7 @@ export const LOCAL_LV = LOCAL_MODE && int(params.get('lv')) ? Math.min(20, Math.
 export const LOCAL_GOLD = LOCAL_MODE ? int(params.get('gold')) : null;
 export const LOCAL_BOT = LOCAL_MODE && params.get('bot') === '1';
 export const LOCAL_DUO = LOCAL_MODE && params.get('duo') === 'bot';
+export const LOCAL_LAG = LOCAL_MODE ? int(params.get('lag')) ?? 0 : 0;
 /** 시작 장: 지역 id 또는 장 번호 (1~8 → 그 번호의 첫 열린 지역) */
 export const LOCAL_START: string | null = (() => {
   if (!LOCAL_MODE) return null;
