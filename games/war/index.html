@@ -129,7 +129,7 @@
       </section>
 
       <section id="battle" class="hidden">
-        <canvas id="btlCv" aria-label="시아대전 전투 — 1 2 3 병종, → 전진 · 돌진 · 발사, ← 뒤로, ↑ ↓ 포 각도, R 후퇴, T 자동"></canvas>
+        <canvas id="btlCv" aria-label="시아대전 전투 — 1 2 3 병종, → 전진 · 돌진 · 발사, ← 뒤로, ↑ ↓ 줄 옮기기 · 포 각도, Z X 포탄 줄, C 모여, V 흩어져, G 일제 사격, R 후퇴, T 자동"></canvas>
         <div class="bhud">
           <div class="force s-me" id="bMe"></div>
           <div class="bmid"><span id="bTerrain"></span><b id="bTime">2:30</b><small id="bFort" class="hidden"></small></div>
@@ -137,7 +137,7 @@
           <button class="iconbtn" id="bPause" type="button" aria-label="멈춤">⏸</button>
         </div>
         <button class="btn retreat" id="bRetreat" type="button"><span class="ico" data-art="icon-retreat" data-emo="🏳️"></span> 후퇴</button>
-        <button class="autobtn on" id="bAuto" type="button" aria-pressed="true"><span class="ico" data-art="icon-auto" data-emo="🤖"></span> 자동 <b>켜짐</b></button>
+        <button class="autobtn" id="bAuto" type="button" aria-pressed="false"><span class="ico" data-art="icon-auto" data-emo="🤖"></span> 자동 <b>꺼짐</b></button>
         <div class="units">
           <button class="ubtn" id="bInf" type="button"><i class="ico" data-art="icon-inf" data-emo="🔫"></i><span>보병</span><b id="bInfN">0</b></button>
           <button class="ubtn" id="bCav" type="button"><i class="ico" data-art="icon-cav" data-emo="🐎"></i><span>기병</span><b id="bCavN">0</b></button>
@@ -145,11 +145,25 @@
         </div>
         <div class="acts" id="bActs" data-sel="0">
           <button class="cbtn only-inf" id="bBack" type="button">◀ 뒤로</button>
-          <div class="angle only-art"><button class="cbtn sm" id="bUp" type="button" aria-label="포 각도 올리기">▲</button><b id="bAng">45°</b><button class="cbtn sm" id="bDown" type="button" aria-label="포 각도 내리기">▼</button></div>
+          <div class="angle only-inf"><button class="cbtn sm form" id="bClose" type="button" aria-label="모여 (2줄, 명중 +25% · 포탄 피해 +30%)">🫂 모여</button><button class="cbtn sm form" id="bOpen" type="button" aria-label="흩어져 (4줄, 포탄 피해 −50% · 명중 −15%)">↔️ 흩어져</button></div>
+          <div class="angle"><button class="cbtn sm" id="bUp" type="button" aria-label="한 줄 위로">▲</button><b id="bAng">줄</b><button class="cbtn sm" id="bDown" type="button" aria-label="한 줄 아래로">▼</button></div>
+          <div class="angle only-art"><button class="cbtn sm" id="bTlUp" type="button" aria-label="포탄 줄 위로">▲</button><b id="bTL">🎯2줄</b><button class="cbtn sm" id="bTlDown" type="button" aria-label="포탄 줄 아래로">▼</button></div>
+          <button class="cbtn only-inf volley" id="bVolley" type="button">💥 일제<br />사격</button>
           <button class="cbtn go" id="bGo" type="button">전진 ▶</button>
         </div>
-        <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 각도 · R 후퇴 · T 자동</div>
-        <div class="autonote">🤖 자동으로 싸우는 중 · 버튼을 누르면 직접 조종</div>
+        <div class="keyhint">1 2 3 병종 · → 전진/돌진/발사 · ← 뒤로 · ↑↓ 줄 옮기기 · 포 각도 · Z X 포탄 줄 · C 모여 · V 흩어져 · G 일제 사격 · R 후퇴 · T 자동</div>
+        <div class="autonote">🤖 자동 전투 중에는 사격·장전 속도가 줄어들어요 (90%) · 버튼을 누르면 직접 조종</div>
+        <div class="bhint panel hidden" id="bHint" role="note">
+          <b>⚔️ 이렇게 싸워요</b>
+          <ol>
+            <li>왼쪽 아래에서 <b>병종</b>(보병 · 기병 · 포병)을 골라요</li>
+            <li><b>▶ 전진</b> · 돌진 · 발사로 움직이고, <b>▲▼</b>로 한 <b>줄</b>씩 옮겨요 (포병은 각도, 🎯 줄은 포탄이 떨어질 줄)</li>
+            <li>보병은 <b>모여</b>(잘 맞히지만 포탄에 약함) · <b>흩어져</b>(포탄에 강함)와 <b>일제 사격</b>을 써요</li>
+            <li>적 보병이 없는 줄로 기병이 달리면 적 포까지 닿아요. 빨간 그림자 = 적 포탄이 떨어질 곳!</li>
+            <li>🤖 자동을 켜면 부관이 대신 싸우지만 사격·장전 속도가 줄어들어요 (90%)</li>
+          </ol>
+          <small>눌러서 닫기</small>
+        </div>
         <div class="banner" id="bBanner"></div>
       </section>
 

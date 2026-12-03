@@ -106,7 +106,9 @@ export class Duel {
     const p = this.s.pending;
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
-    return { seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side, fort: isFort(p.region), bridgeHp: p.bridgeHp };
+    return {
+      seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side, fort: isFort(p.region), sides: [0, 1], bridgeHp: p.bridgeHp,
+    };
   }
 
   actionConfig(): ActionConfig {

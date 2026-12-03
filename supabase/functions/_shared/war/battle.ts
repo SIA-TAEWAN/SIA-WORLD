@@ -2,20 +2,31 @@
  * 시아대전 실시간 전투 (옆에서 본 전장, 1인 · 2인 공통, 1초 60틱 정수 시뮬레이션).
  *
  * 팀 0 = 왼쪽(오른쪽으로 전진), 팀 1 = 오른쪽(왼쪽으로 전진). 혼자 하기는 사람이 늘 팀 0 이다.
- * 틱마다 두 팀의 입력(0~127)을 받아 stepBattle(b, in0, in1) 로 한 틱 나아간다. 끝나면 b.result 가 생긴다.
+ * 틱마다 두 팀의 입력(0~16383, BITS_MASK)을 받아 stepBattle(b, in0, in1) 로 한 틱 나아간다. 끝나면 b.result 가 생긴다.
  *
  * 입력 비트 (팀마다):
  *   bit 0~1 (SEL 3) 조종할 병종 0 보병 · 1 기병 · 2 포병 (3 은 보병으로 본다). 고르지 않은 병종은 제자리에서 지킨다
  *   GO 4      보병: 누르는 동안 전진 (떼면 멈춰서 사격) · 기병: 돌진 시작 (돌진 중엔 방향을 못 바꿈) · 포병: 쏘기 (장전된 포 모두)
  *   BACK 8    보병: 뒤로 걷기
- *   UP 16 / DOWN 32  포병 각도 올리기 · 내리기 (3틱에 1도, 10~80도)
+ *   UP 16 / DOWN 32  포병: 각도 올리기 · 내리기 (누르는 동안 3틱에 1도, 10~80도) ·
+ *                    보병 · 기병: 누른 순간 그 병종 모두 한 줄 위(UP = 줄 번호 −1) · 아래로 (BTL.lane.move 틱 동안 옮기며 쏘지 · 걷지 · 돌진하지 못한다)
  *   RETREAT 64  후퇴 (그 팀이 진다, 남은 병력은 살아서 물러남)
+ *   VOLLEY 128  누른 순간 일제 사격: 장전된 보병 모두 (걷는 중이어도) 명중 ×1.2 로 쏘고, 그 장전은 1.5배
+ *   AUTO 256    🤖 자동(부관)이 이 팀을 조종하는 중: 이 팀 사격 · 장전 · 칼질 간격 ×100/90 (90% 빠르기)
+ *   FORM 512·1024 (2비트, 값 v = (bits >> 9) & 3) 보병 대형 정하기: 0 그대로 · 1 기본 · 2 모여(2줄) · 3 흩어져
+ *   TLANE 2048·4096·8192 (3비트, v = (bits >> 11) & 7) 포탄이 떨어질 줄 정하기: 0 그대로 · 1~4 = 줄 0~3 (5~7 무시)
+ *
+ * 줄(lane 0~3, 0 = 화면 맨 위 = 뒤): 보병 · 기병은 slot(처음 i % 4) + 병종별 옮김(off, −3~3)을 0~3 에 가둔 줄에 선다 (모여 = 1~2 줄).
+ *   포탄은 떨어진 줄 100% · 옆 줄 40% · 그 밖 0. 보병은 가장 잘 맞힐 적을 쏘는데, 줄이 하나 다를 때마다 명중 ×(100 − 30)%.
+ *   기병 돌진은 같은 줄의 적 보병에 막혀 붙어 싸우고 (BTL.cav.engage 틱 뒤 돌아감), 적 보병이 없는 줄로 달리면 뒤의 포까지 간다.
+ *   기병 칼은 같은 줄 적 · 아무 줄의 포를 친다.
+ * 진영 특성 (cfg.sides, config.ts FACTION_BATTLE): 기병 돌진 빠르기 · 포 장전 시간 %.
  *
  * 끝: 한 팀이 모두 쓰러짐(wipe) · 후퇴(retreat) · 시간 끝(time, 지키는 팀 cfg.defender 가 이김).
  * 요새 · 수도에서 지키면(cfg.fort) 지키는 팀 병사가 맞을 때 BTL.fortBlock % 는 흙벽이 막는다 (ev 'block') — 쓰러뜨리려면 약 1.3배를 맞혀야 하니 힘 약 130%.
  * 무작위는 모두 b.rng (전투 씨앗) 하나로, 정해진 순서대로만 뽑는다.
  */
-import { ART, CAV, FP, INF, TPS, cos1024, sin1024, type Force, type Terrain, type UnitType } from './config.ts';
+import { ART, CAV, FACTION_BATTLE, FP, INF, TPS, cos1024, sin1024, type Force, type Side, type Terrain, type UnitType } from './config.ts';
 import { Rng } from './rng.ts';
 
 export const SEL = 3;
@@ -24,15 +35,36 @@ export const BACK = 8;
 export const UP = 16;
 export const DOWN = 32;
 export const RETREAT = 64;
+export const VOLLEY = 128;
+export const AUTO_BIT = 256;
+/** 보병 대형 값 (FORM 칸): 1 기본 · 2 모여 · 3 흩어져 */
+export const FORM_SHIFT = 9;
+/** 포탄 줄 값 (TLANE 칸): 1~4 = 줄 0~3 */
+export const TLANE_SHIFT = 11;
+/** 한 틱 입력이 쓰는 비트 (14비트) */
+export const BITS_MASK = 16383;
+/** 대형: 0 기본 · 1 모여 · 2 흩어져 */
+export const FORM = { normal: 0, closed: 1, open: 2 } as const;
+export const formBits = (f: number): number => (f + 1) << FORM_SHIFT;
+export const tlaneBits = (lane: number): number => (lane + 1) << TLANE_SHIFT;
 
 /** 전투 숫자 (px 단위는 그대로, 속도는 FP/틱) */
 export const BTL = {
   fieldW: 960,
   edge: 24,
   maxTicks: 150 * TPS,
-  inf: { hp: 1, speed: 8, range: 300, reload: 150, hitMax: 36, hitMin: 6, vsCharge: 34 },
-  cav: { hp: 1, charge: 32, back: 19, reach: 16, swing: 38, kill: [50, 50, 85] as readonly number[] },
-  art: { hp: 2, reload: 360, v: 240, g: 4, angMin: 10, angMax: 80, angStart: 45, angTicks: 3, muzzle: 20, kill: [60, 45, 45] as readonly number[], r0: 18, rDiv: 30 },
+  inf: { hp: 1, speed: 8, range: 300, reload: 150, hitMax: 26, hitMin: 6, vsCharge: 34 },
+  /** engage = 같은 줄 적 보병에 막힌 돌진이 붙어 싸우는 틱 (그 뒤 돌아간다) */
+  cav: { hp: 1, charge: 32, back: 19, reach: 16, swing: 38, kill: [50, 50, 85] as readonly number[], engage: 120 },
+  art: { hp: 2, reload: 360, v: 240, g: 4, angMin: 10, angMax: 80, angStart: 45, angTicks: 3, muzzle: 20, kill: [60, 45, 45] as readonly number[], r0: 14, rDiv: 30, lane: 1 },
+  /** 줄: 한 줄 옮기는 틱 · 포탄 줄 차이별 % · 다른 줄을 쏠 때 줄 하나당 명중 −% (곱하기) */
+  lane: { move: 24, shellPct: [100, 40, 0, 0] as readonly number[], shotPenalty: 30 },
+  /** 보병 대형 (%, 곱하기): 모여 = 명중 125 · 포탄 130, 흩어져 = 명중 85 · 포탄 50 */
+  form: { hit: [100, 125, 85] as readonly number[], shell: [100, 130, 50] as readonly number[] },
+  /** 일제 사격: 명중 % · 그 장전 % */
+  volley: { hitPct: 120, reloadPct: 150 },
+  /** 🤖 자동(부관)이 조종하는 팀: 사격 · 장전 · 칼질 빠르기 % (간격 ×100/90) */
+  autoSpeedPct: 90,
   forest: { hitPct: 60, cavPct: 70, blastPct: 80 },
   hill: { cx: 480, half: 230, h: 90 },
   bridge: { x0: 430, x1: 530, hp: 3 },
@@ -53,8 +85,14 @@ export interface Soldier {
   x: number;
   /** 집 자리 (FP, 기병이 돌아올 곳) */
   home: number;
-  /** 화면 줄 (깊이, 0~3) — 계산에는 안 쓴다 */
+  /** 줄 (깊이 0~3, 0 = 화면 위) — 지금 서 있는 줄 (옮기는 중에는 떠난 줄) */
   lane: number;
+  /** 가는 줄 (옮기는 중이 아니면 lane 과 같다) */
+  to: number;
+  /** 처음 자리 번호 (병종 안 순서 % 4) — 줄 = slot + 옮김 */
+  slot: number;
+  /** 기병: 적 보병에 막혀 붙어 싸운 틱 */
+  eng: number;
   hp: number;
   /** 재장전 · 칼 휘두르기 남은 틱 */
   cd: number;
@@ -70,13 +108,18 @@ export interface Shell {
   vy: number;
   /** 쏜 자리 (FP) */
   x0: number;
+  /** 떨어질 줄 */
+  lane: number;
 }
 
 export type BattleEvent =
-  | { k: 'shot'; team: 0 | 1; x: number; tx: number; hit: boolean }
-  | { k: 'slash'; team: 0 | 1; x: number; hit: boolean }
+  /** lane = 쏜 병사 줄 · tl = 맞힐 적 줄 */
+  | { k: 'shot'; team: 0 | 1; x: number; tx: number; hit: boolean; lane: number; tl: number }
+  | { k: 'slash'; team: 0 | 1; x: number; hit: boolean; lane: number }
   | { k: 'fire'; team: 0 | 1; x: number }
-  | { k: 'boom'; team: 0 | 1; x: number; r: number }
+  | { k: 'boom'; team: 0 | 1; x: number; r: number; lane: number }
+  /** 일제 사격을 눌렀다 */
+  | { k: 'volley'; team: 0 | 1 }
   | { k: 'die'; id: number; team: 0 | 1; type: UnitType }
   | { k: 'charge'; team: 0 | 1 }
   | { k: 'bridge'; hp: number }
@@ -94,6 +137,8 @@ export interface BattleConfig {
   fort?: boolean;
   /** 강 지형 다리의 처음 힘 (지도 봄 = MAP.springBridge). 없으면 BTL.bridge.hp */
   bridgeHp?: number;
+  /** [팀 0, 팀 1] 진영 — 진영 전투 특성(FACTION_BATTLE)을 쓴다. 없으면 특성 없음 */
+  sides?: [Side, Side];
 }
 
 export type BattleWhy = 'wipe' | 'retreat' | 'time';
@@ -117,6 +162,21 @@ export interface Battle {
   angT: [number, number];
   /** 팀별 지금 고른 병종 */
   sel: [UnitType, UnitType];
+  /** 팀별 지난 틱 입력 (누른 순간 찾기) */
+  prev: [number, number];
+  /** 팀별 [보병, 기병] 줄 옮김 (−3~3) */
+  off: [[number, number], [number, number]];
+  /** 팀별 [보병, 기병] 줄 옮기기 남은 틱 · 그 옮기기 전체 틱 (그리기용) */
+  lm: [[number, number], [number, number]];
+  lmLen: [[number, number], [number, number]];
+  /** 팀별 보병 대형 (FORM) */
+  form: [number, number];
+  /** 팀별 포탄 줄 */
+  tgt: [number, number];
+  /** 팀별 🤖 자동(부관) 켜짐 (지난 입력의 AUTO_BIT) */
+  auto: [boolean, boolean];
+  /** 팀별 이번 틱에 일제 사격을 눌렀다 */
+  vol: [boolean, boolean];
   /** 다리 남은 힘 (강 지형만, 0 = 무너짐, 다른 지형은 -1) */
   bridge: number;
   result: BattleResult | null;
@@ -147,7 +207,7 @@ export function createBattle(cfg: BattleConfig): Battle {
         const col = Math.trunc(i / 4);
         const xl = Math.max(BTL.edge + 4, front - col * 18); // 큰 부대도 마당 안에서 시작
         const x = (team === 0 ? xl : BTL.fieldW - xl) * FP;
-        soldiers.push({ id: id++, team, type, x, home: x, lane: i % 4, hp, cd: 0, st: ST.hold, alive: true });
+        soldiers.push({ id: id++, team, type, x, home: x, lane: i % 4, to: i % 4, slot: i % 4, eng: 0, hp, cd: 0, st: ST.hold, alive: true });
       }
     };
     place(INF, f.inf, 170, BTL.inf.hp);
@@ -161,6 +221,8 @@ export function createBattle(cfg: BattleConfig): Battle {
   }
   return {
     cfg, t: 0, rng, soldiers, shells: [], angle: [BTL.art.angStart, BTL.art.angStart], angT: [0, 0], sel: [INF, INF],
+    prev: [0, 0], off: [[0, 0], [0, 0]], lm: [[0, 0], [0, 0]], lmLen: [[0, 0], [0, 0]], form: [FORM.normal, FORM.normal],
+    tgt: [BTL.art.lane, BTL.art.lane], auto: [false, false], vol: [false, false],
     bridge: cfg.terrain === 'river' ? (cfg.bridgeHp ?? BTL.bridge.hp) : -1, result: null, ev: [],
   };
 }
@@ -202,19 +264,102 @@ function enemyFront(b: Battle, team: 0 | 1): number | null {
   return best;
 }
 
-/** 가장 가까운 산 적 (거리 FP) */
-function nearestEnemy(b: Battle, s: Soldier): [Soldier | null, number] {
+/** 줄 n 을 0~3 에 가둔다 */
+const clampLane = (n: number) => Math.max(0, Math.min(3, n));
+
+/** 병사가 설 줄 (대형 · 옮김을 따른다) */
+export function laneFor(b: Battle, s: Soldier): number {
+  if (s.type === ART) return s.slot;
+  if (s.type === INF) {
+    const base = b.form[s.team] === FORM.closed ? 1 + (s.slot & 1) : s.slot;
+    return clampLane(base + b.off[s.team][0]);
+  }
+  return clampLane(s.slot + b.off[s.team][1]);
+}
+
+/** 팀 team 의 병종 k(0 보병 · 1 기병)를 새 줄로 옮기기 시작 (가장 먼 병사 기준 줄 하나당 BTL.lane.move 틱) */
+function relane(b: Battle, team: 0 | 1, k: 0 | 1): void {
+  let far = 0;
+  for (const s of b.soldiers) {
+    if (!s.alive || s.team !== team || s.type !== k) continue;
+    s.to = laneFor(b, s);
+    far = Math.max(far, Math.abs(s.to - s.lane));
+  }
+  b.lm[team][k] = far * BTL.lane.move;
+  b.lmLen[team][k] = b.lm[team][k];
+  if (far === 0) for (const s of b.soldiers) if (s.team === team && s.type === k) s.lane = s.to;
+}
+
+/** 줄을 옮기는 중인가 (보병 · 기병) */
+const moving = (b: Battle, s: Soldier) => s.type !== ART && b.lm[s.team][s.type] > 0;
+
+/** 팀 진영 특성 */
+const trait = (b: Battle, team: 0 | 1) => (b.cfg.sides ? FACTION_BATTLE[b.cfg.sides[team]] : null);
+
+/** 쏘기 · 장전 · 칼질 간격: 자동(부관)이 조종하는 팀은 ×100/90 */
+const pace = (b: Battle, team: 0 | 1, cd: number) => (b.auto[team] ? Math.trunc((cd * 100) / BTL.autoSpeedPct) : cd);
+
+/** 보병 s 가 적 o 를 맞힐 확률 (%) — 거리 · 숲 · 돌진 기병 · 줄 차이 · 대형 · 일제 사격 */
+function shotPct(b: Battle, s: Soldier, o: Soldier, d: number, volley: boolean): number {
+  const { hitMax, hitMin, range, vsCharge } = BTL.inf;
+  let pct = hitMax - Math.trunc(((hitMax - hitMin) * Math.trunc(d / FP)) / range);
+  if (b.cfg.terrain === 'forest') pct = Math.trunc((pct * BTL.forest.hitPct) / 100);
+  if (o.type === CAV && o.st === ST.charge) pct += vsCharge;
+  const dl = Math.abs(o.lane - s.lane);
+  if (dl) pct = Math.trunc((pct * Math.max(0, 100 - BTL.lane.shotPenalty * dl)) / 100);
+  pct = Math.trunc((pct * BTL.form.hit[b.form[s.team]]) / 100);
+  if (volley) pct = Math.trunc((pct * BTL.volley.hitPct) / 100);
+  return pct;
+}
+
+/** 보병이 쏠 적: 사거리 안에서 맞힐 확률이 가장 높은 적 (같으면 가까운 적 · 먼저 온 적). [적, 거리, 확률] */
+function infTarget(b: Battle, s: Soldier, volley: boolean): [Soldier | null, number, number] {
   let best: Soldier | null = null;
   let bd = 0;
+  let bp = -1;
+  const rf = BTL.inf.range * FP;
   for (const o of b.soldiers) {
     if (!o.alive || o.team === s.team) continue;
     const d = Math.abs(o.x - s.x);
+    if (d > rf) continue;
+    const p = shotPct(b, s, o, d, volley);
+    if (p > bp || (p === bp && d < bd)) {
+      best = o;
+      bd = d;
+      bp = p;
+    }
+  }
+  return [best, bd, bp];
+}
+
+/** 기병 칼이 닿는 적: 같은 줄의 가장 가까운 적, 또는 아무 줄의 포 (닿는 거리 안) */
+function cavTarget(b: Battle, s: Soldier): Soldier | null {
+  let best: Soldier | null = null;
+  let bd = 0;
+  const reach = BTL.cav.reach * FP;
+  for (const o of b.soldiers) {
+    if (!o.alive || o.team === s.team) continue;
+    if (o.lane !== s.lane && o.type !== ART) continue;
+    const d = Math.abs(o.x - s.x);
+    if (d > reach) continue;
     if (best === null || d < bd) {
       best = o;
       bd = d;
     }
   }
-  return [best, bd];
+  return best;
+}
+
+/** 돌진하는 기병 s 앞(진행 방향)의 같은 줄 적 보병 가운데 가장 가까운 자리 (FP), 없으면 null */
+function laneInfFront(b: Battle, s: Soldier): number | null {
+  const dir = dirOf(s.team);
+  let best: number | null = null;
+  for (const o of b.soldiers) {
+    if (!o.alive || o.team === s.team || o.type !== INF || o.lane !== s.lane) continue;
+    if ((o.x - s.x) * dir < 0) continue;
+    if (best === null || (o.x - best) * dir < 0) best = o.x;
+  }
+  return best;
 }
 
 const riverBroken = (b: Battle) => b.bridge === 0;
@@ -271,12 +416,17 @@ function explode(b: Battle, sh: Shell): void {
   const dist = Math.abs(sh.x - sh.x0) / FP;
   let r = BTL.art.r0 + Math.trunc(dist / BTL.art.rDiv);
   if (b.cfg.terrain === 'forest') r = Math.trunc((r * BTL.forest.blastPct) / 100);
-  b.ev.push({ k: 'boom', team: sh.team, x: px(sh.x), r });
+  b.ev.push({ k: 'boom', team: sh.team, x: px(sh.x), r, lane: sh.lane });
   const rf = r * FP;
   for (const o of b.soldiers) {
     if (!o.alive || o.team === sh.team) continue;
     if (Math.abs(o.x - sh.x) > rf) continue;
-    if (b.rng.chance(BTL.art.kill[o.type])) hurt(b, o, 1);
+    // 떨어진 줄 100% · 옆 줄 40% · 그 밖 0, 보병은 대형 (모여 130% · 흩어져 50%)
+    const lp = BTL.lane.shellPct[Math.abs(o.lane - sh.lane)];
+    if (!lp) continue;
+    let pct = Math.trunc((BTL.art.kill[o.type] * lp) / 100);
+    if (o.type === INF) pct = Math.trunc((pct * BTL.form.shell[b.form[o.team]]) / 100);
+    if (b.rng.chance(pct)) hurt(b, o, 1);
   }
   if (b.bridge > 0 && sh.x >= BTL.bridge.x0 * FP && sh.x <= BTL.bridge.x1 * FP) {
     b.bridge--;
@@ -290,21 +440,48 @@ function explode(b: Battle, sh: Shell): void {
   }
 }
 
-function teamInput(b: Battle, team: 0 | 1, bits: number): void {
+function teamInput(b: Battle, team: 0 | 1, raw: number): void {
+  const bits = raw & BITS_MASK;
+  const pressed = bits & ~b.prev[team];
+  b.prev[team] = bits;
+  b.auto[team] = (bits & AUTO_BIT) !== 0;
   const sel = (bits & SEL) === 3 ? INF : ((bits & SEL) as UnitType);
   b.sel[team] = sel;
   const go = (bits & GO) !== 0;
+  // 대형 · 포탄 줄
+  const fv = (bits >> FORM_SHIFT) & 3;
+  if (fv && fv - 1 !== b.form[team]) {
+    b.form[team] = fv - 1;
+    relane(b, team, INF);
+  }
+  const tv = (bits >> TLANE_SHIFT) & 7;
+  if (tv >= 1 && tv <= 4) b.tgt[team] = tv - 1;
+  // 보병 · 기병 줄 옮기기 (누른 순간, 옮기는 중이 아닐 때 · 기병은 모두 제자리일 때)
+  if ((sel === INF || sel === CAV) && pressed & (UP | DOWN) && (bits & (UP | DOWN)) !== (UP | DOWN)) {
+    const k = sel as 0 | 1;
+    const idle = b.lm[team][k] === 0 && (k === INF || b.soldiers.every((s) => !s.alive || s.team !== team || s.type !== CAV || s.st === ST.hold));
+    const o = Math.max(-3, Math.min(3, b.off[team][k] + (pressed & UP ? -1 : 1)));
+    if (idle && o !== b.off[team][k]) {
+      b.off[team][k] = o;
+      relane(b, team, k);
+    }
+  }
   // 보병 상태 · 기병 돌진 시작
   let charged = false;
+  const infMove = b.lm[team][INF] > 0;
+  const cavMove = b.lm[team][CAV] > 0;
   for (const s of b.soldiers) {
     if (!s.alive || s.team !== team) continue;
-    if (s.type === INF) s.st = sel === INF && go ? ST.walk : sel === INF && bits & BACK ? ST.back : ST.hold;
-    else if (s.type === CAV && sel === CAV && go && s.st === ST.hold) {
+    if (s.type === INF) s.st = infMove ? ST.hold : sel === INF && go ? ST.walk : sel === INF && bits & BACK ? ST.back : ST.hold;
+    else if (s.type === CAV && sel === CAV && go && s.st === ST.hold && !cavMove) {
       s.st = ST.charge;
+      s.eng = 0;
       charged = true;
     }
   }
   if (charged) b.ev.push({ k: 'charge', team });
+  b.vol[team] = (pressed & VOLLEY) !== 0;
+  if (b.vol[team]) b.ev.push({ k: 'volley', team });
   // 포 각도
   if (sel === ART && (bits & (UP | DOWN)) && (bits & (UP | DOWN)) !== (UP | DOWN)) {
     b.angT[team]++;
@@ -318,14 +495,16 @@ function teamInput(b: Battle, team: 0 | 1, bits: number): void {
   if (sel === ART && go) {
     const { v } = BTL.art;
     const ang = b.angle[team];
+    const tr = trait(b, team);
+    const reload = tr ? Math.trunc((BTL.art.reload * tr.artReloadPct) / 100) : BTL.art.reload;
     for (const s of b.soldiers) {
       if (!s.alive || s.team !== team || s.type !== ART || s.cd > 0) continue;
       const dir = dirOf(team);
       b.shells.push({
-        team, x: s.x, y: BTL.art.muzzle * FP, x0: s.x,
+        team, x: s.x, y: BTL.art.muzzle * FP, x0: s.x, lane: b.tgt[team],
         vx: Math.trunc((v * cos1024(ang)) / 1024) * dir, vy: Math.trunc((v * sin1024(ang)) / 1024),
       });
-      s.cd = BTL.art.reload;
+      s.cd = pace(b, team, reload);
       b.ev.push({ k: 'fire', team, x: px(s.x) });
     }
   }
@@ -345,6 +524,14 @@ export function stepBattle(b: Battle, in0: number, in1: number): void {
   teamInput(b, 1, in1);
   const fronts: [number | null, number | null] = [enemyFront(b, 0), enemyFront(b, 1)];
 
+  // 줄 옮기기
+  for (const team of [0, 1] as const) {
+    for (const k of [INF, CAV] as const) {
+      if (b.lm[team][k] <= 0) continue;
+      if (--b.lm[team][k] === 0) for (const s of b.soldiers) if (s.team === team && s.type === k) s.lane = s.to;
+    }
+  }
+
   // 움직임
   for (const s of b.soldiers) {
     if (!s.alive) continue;
@@ -353,9 +540,22 @@ export function stepBattle(b: Battle, in0: number, in1: number): void {
       const d = s.st === ST.walk ? dir : -dir;
       [s.x] = clampMove(b, s, s.x + stepLen(b, s, BTL.inf.speed, d), fronts[s.team], s.st === ST.back);
     } else if (s.type === CAV && s.st === ST.charge) {
-      const [nx, blocked] = clampMove(b, s, s.x + stepLen(b, s, BTL.cav.charge, dir), null, true);
+      const tr = trait(b, s.team);
+      const speed = tr ? Math.trunc((BTL.cav.charge * tr.cavChargePct) / 100) : BTL.cav.charge;
+      let [nx, blocked] = clampMove(b, s, s.x + stepLen(b, s, speed, dir), null, true);
+      // 같은 줄 적 보병에 막힌다 (붙어 싸우다 BTL.cav.engage 틱 뒤 돌아간다)
+      const f = laneInfFront(b, s);
+      let engaged = false;
+      if (f !== null) {
+        const stop = f - dir * BTL.gap * FP;
+        if ((nx - stop) * dir > 0) {
+          nx = (s.x - stop) * dir > 0 ? s.x : stop;
+          engaged = true;
+        }
+      }
       s.x = nx;
-      if (blocked) s.st = ST.ret;
+      if (engaged && ++s.eng >= BTL.cav.engage) s.st = ST.ret;
+      if (blocked && !engaged) s.st = ST.ret;
     } else if (s.type === CAV && s.st === ST.ret) {
       const back = -dir;
       const [nx, blocked] = clampMove(b, s, s.x + stepLen(b, s, BTL.cav.back, back), null, true);
@@ -376,24 +576,24 @@ export function stepBattle(b: Battle, in0: number, in1: number): void {
     if (s.cd > 0) s.cd--;
     if (s.cd > 0) continue;
     if (s.type === INF) {
-      if (s.st !== ST.hold) continue;
-      const [o, d] = nearestEnemy(b, s);
-      if (!o || d > BTL.inf.range * FP) continue;
-      const { hitMax, hitMin, range, reload, vsCharge } = BTL.inf;
-      let pct = hitMax - Math.trunc(((hitMax - hitMin) * Math.trunc(d / FP)) / range);
-      if (b.cfg.terrain === 'forest') pct = Math.trunc((pct * BTL.forest.hitPct) / 100);
-      if (o.type === CAV && o.st === ST.charge) pct += vsCharge;
+      const volley = b.vol[s.team] && s.st !== ST.back;
+      if ((s.st !== ST.hold && !volley) || moving(b, s)) continue;
+      const [o, , pct] = infTarget(b, s, volley);
+      if (!o) continue;
       const hit = b.rng.chance(pct);
-      b.ev.push({ k: 'shot', team: s.team, x: px(s.x), tx: px(o.x), hit });
+      b.ev.push({ k: 'shot', team: s.team, x: px(s.x), tx: px(o.x), hit, lane: s.lane, tl: o.lane });
       if (hit) hurt(b, o, 1);
-      s.cd = reload + b.rng.int(0, 30);
+      let cd = BTL.inf.reload + b.rng.int(0, 30);
+      if (volley) cd = Math.trunc((cd * BTL.volley.reloadPct) / 100);
+      s.cd = pace(b, s.team, cd);
     } else if (s.type === CAV) {
-      const [o, d] = nearestEnemy(b, s);
-      if (!o || d > BTL.cav.reach * FP) continue;
+      if (moving(b, s)) continue;
+      const o = cavTarget(b, s);
+      if (!o) continue;
       const hit = b.rng.chance(BTL.cav.kill[o.type]);
-      b.ev.push({ k: 'slash', team: s.team, x: px(s.x), hit });
+      b.ev.push({ k: 'slash', team: s.team, x: px(s.x), hit, lane: s.lane });
       if (hit) hurt(b, o, o.type === ART ? 2 : 1);
-      s.cd = BTL.cav.swing;
+      s.cd = pace(b, s.team, BTL.cav.swing);
     }
   }
 
@@ -415,6 +615,61 @@ export function stepBattle(b: Battle, in0: number, in1: number): void {
   const a1 = b.soldiers.some((s) => s.alive && s.team === 1);
   if (!a0 || !a1) finish(b, !a0 && !a1 ? b.cfg.defender : a0 ? 0 : 1, 'wipe');
   else if (b.t >= BTL.maxTicks) finish(b, b.cfg.defender, 'time');
+}
+
+// ---------------------------------------------------------------- AI · 화면 도우미 (규칙은 바꾸지 않는다)
+
+/** 보병(k 0) · 기병(k 1) 병사 slot 이 옮김 off · 대형 form 일 때 설 줄 */
+export function laneWith(slot: number, k: 0 | 1, off: number, form: number): number {
+  const base = k === INF && form === FORM.closed ? 1 + (slot & 1) : slot;
+  return clampLane(base + off);
+}
+
+/** 포탄이 쏜 자리에서 dist px 날아가 터질 때 반지름 (px) */
+export function blastRadius(terrain: Terrain, distPx: number): number {
+  let r = BTL.art.r0 + Math.trunc(distPx / BTL.art.rDiv);
+  if (terrain === 'forest') r = Math.trunc((r * BTL.forest.blastPct) / 100);
+  return r;
+}
+
+/** 날고 있는 포탄이 떨어질 자리 (FP) · 남은 틱 · 반지름 (px). 마당 밖이면 null */
+export function shellFall(b: Battle, sh: Shell): { x: number; ticks: number; r: number } | null {
+  let { x, y, vy } = sh;
+  for (let i = 1; i < 2000; i++) {
+    x += sh.vx;
+    y += vy;
+    vy -= BTL.art.g;
+    if (x < 0 || x > BTL.fieldW * FP) return null;
+    if (y <= groundAt(b.cfg.terrain, x)) return { x, ticks: i, r: blastRadius(b.cfg.terrain, Math.trunc(Math.abs(x - sh.x0) / FP)) };
+  }
+  return null;
+}
+
+/** 포탄을 줄 lane 에 떨어뜨리면 foes 가운데 몇이 맞을지 (쓰러뜨릴 확률 합, %) — 가장 많이 모인 줄 고르기용 */
+export function laneScore(b: Battle, foes: Soldier[], lane: number): number {
+  let n = 0;
+  for (const o of foes) {
+    const lp = BTL.lane.shellPct[Math.abs(o.lane - lane)];
+    if (!lp) continue;
+    let p = Math.trunc((BTL.art.kill[o.type] * lp) / 100);
+    if (o.type === INF) p = (p * BTL.form.shell[b.form[o.team]]) / 100;
+    n += Math.trunc(p);
+  }
+  return n;
+}
+
+/** foes 가 가장 많이 맞을 줄 (같으면 BTL.art.lane 에 가까운 줄) */
+export function densestLane(b: Battle, foes: Soldier[]): number {
+  let best = BTL.art.lane;
+  let bs = laneScore(b, foes, best);
+  for (const l of [0, 2, 3]) {
+    const v = laneScore(b, foes, l);
+    if (v > bs) {
+      bs = v;
+      best = l;
+    }
+  }
+  return best;
 }
 
 function finish(b: Battle, winner: 0 | 1, why: BattleWhy): void {

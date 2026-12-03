@@ -3,7 +3,7 @@ import { orderAct,
   DUEL_TIME, Duel, LogWriter, WAR_RULES, MapAi, createBattle, mixSeed, replayDuel, stepBattle,
   type Battle, type DuelAct, type Side,
 } from '../src/rules.ts';
-import { DuelSync, REJOIN_POLL_MS, TickStream, type SyncMsg } from '../src/net/duelSync.ts';
+import { DuelSync, REJOIN_POLL_MS, TickStream, packTick, unpackTick, type SyncMsg } from '../src/net/duelSync.ts';
 import { BEAT_STALE_MS, REJOIN_MS, canRejoin, clearMatch, loadMatch, saveMatch, tabId, touchMatch, type KV } from '../src/net/rejoin.ts';
 import { Pilot, playerAi } from '../src/ui/pilot.ts';
 import type { StartMsg } from '../src/net/rooms.ts';
@@ -154,7 +154,7 @@ describe('1:1 다시 들어오기 (메모리 전송)', () => {
         stepBattle(hb, x, y);
         l0.push(x);
         l1.push(y);
-        stream.push(x | (y << 7));
+        stream.push(packTick(x, y));
       };
       for (let i = 0; i < 400; i++) hostStep();
       // 손님이 나가고(그동안도 전투는 흐른다) 돌아온다
@@ -176,7 +176,7 @@ describe('1:1 다시 들어오기 (메모리 전송)', () => {
       const gs = new TickStream();
       expect(gs.add(0, stream.from(0))).toBe('ok');
       const gb: Battle = createBattle(cfg);
-      for (let v = gs.next(); v !== null; v = gs.next()) stepBattle(gb, v & 127, (v >> 7) & 127);
+      for (let v = gs.next(); v !== null; v = gs.next()) stepBattle(gb, ...unpackTick(v));
       expect(gb.t).toBe(hb.t);
       expect(JSON.stringify(gb.soldiers)).toBe(JSON.stringify(hb.soldiers));
       // 끝까지

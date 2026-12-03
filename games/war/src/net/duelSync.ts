@@ -14,7 +14,10 @@
  * 전투 · 액션 틱 입력은 TickStream 으로 쌓고 덩어리(encodeTicks)로 보낸다 — 받는 쪽은 같은 입력으로 같은 시뮬을 돌려 그린다.
  * 방장이 바뀌면(숨긴 탭은 방장을 넘긴다) 새 방장이 'sync' 를 보내고 시간 재기를 이어받는다.
  */
-import { DUEL_TIME, Duel, type DuelAct, type DuelSetup, type Side } from '../rules.ts';
+import { BITS_MASK, DUEL_TIME, Duel, type DuelAct, type DuelSetup, type Side } from '../rules.ts';
+
+/** 틱 값 상한 (전투 = 두 팀 14비트씩) */
+const TICK_MAX = (BITS_MASK + 1) * (BITS_MASK + 1);
 
 export type SyncMsg =
   | { t: 'act'; g: string; n: number; a: DuelAct }
@@ -26,7 +29,7 @@ export type SyncMsg =
   /** 전체 기록 · el = 지금 결정이 시작된 지 (ms, 보낸 기기 시계) */
   | { t: 'sync'; g: string; acts: DuelAct[]; el?: number }
   | { t: 'bgo'; g: string; k: number }
-  /** 전투 틱 (팀0 | 팀1 << 7) 방장 → 손님 */
+  /** 전투 틱 packTick(팀0, 팀1) = 팀0 + 팀1 × 16384 방장 → 손님 */
   | { t: 'bt'; g: string; k: number; from: number; d: string }
   | { t: 'bneed'; g: string; k: number; have: number }
   /** 손님의 전투 입력 · auto = 전투 안 🤖 자동이 켜짐 (방장이 손님 자리 자동 AI 를 돌린다) */
@@ -37,7 +40,7 @@ export type SyncMsg =
 
 // ---------------------------------------------------------------- 틱 묶음
 
-/** 틱 값들 → '값.개수' (36진수) 를 ',' 로 이은 글자 (값은 0~16383) */
+/** 틱 값들 → '값.개수' (36진수) 를 ',' 로 이은 글자 (값은 0 ~ 2^28 − 1: 전투 = 두 팀 14비트씩, 액션 = 한 사람 입력) */
 export function encodeTicks(v: ArrayLike<number>, from = 0, to = v.length): string {
   const out: string[] = [];
   let cur = -1;
@@ -58,11 +61,11 @@ export function decodeTicks(s: unknown, max = 20000): number[] | null {
   if (s === '') return [];
   const out: number[] = [];
   for (const p of s.split(',')) {
-    const m = /^([0-9a-z]{1,3})\.([0-9a-z]{1,4})$/.exec(p);
+    const m = /^([0-9a-z]{1,6})\.([0-9a-z]{1,4})$/.exec(p);
     if (!m) return null;
     const v = parseInt(m[1], 36);
     const n = parseInt(m[2], 36);
-    if (!(v >= 0 && v < 16384) || !(n >= 1) || out.length + n > max) return null;
+    if (!(v >= 0 && v < TICK_MAX) || !(n >= 1) || out.length + n > max) return null;
     for (let i = 0; i < n; i++) out.push(v);
   }
   return out;
@@ -127,11 +130,15 @@ export class TickStream {
   }
 }
 
-/** 두 팀 입력 기록(LogWriter 글자) → 틱마다 (팀0 | 팀1 << 7) */
+/** 전투 한 틱 두 팀 입력 (14비트씩) → 한 값 · 거꾸로 */
+export const packTick = (b0: number, b1: number): number => (b0 & BITS_MASK) + (b1 & BITS_MASK) * (BITS_MASK + 1);
+export const unpackTick = (v: number): [number, number] => [v & BITS_MASK, Math.trunc(v / (BITS_MASK + 1)) & BITS_MASK];
+
+/** 두 팀 입력 기록(LogWriter 글자) → 틱마다 packTick(팀0, 팀1) */
 export function joinBattleLogs(l0: number[], l1: number[]): number[] {
   const n = Math.min(l0.length, l1.length);
   const out = new Array<number>(n);
-  for (let i = 0; i < n; i++) out[i] = (l0[i] & 127) | ((l1[i] & 127) << 7);
+  for (let i = 0; i < n; i++) out[i] = packTick(l0[i], l1[i]);
   return out;
 }
 

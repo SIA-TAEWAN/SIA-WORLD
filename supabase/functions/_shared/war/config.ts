@@ -131,3 +131,12 @@ export const cos1024 = (deg: number): number => SIN1024[90 - deg];
 
 export const total = (f: Force): number => f.inf + f.cav + f.art;
 export const cloneForce = (f: Force): Force => ({ inf: f.inf, cav: f.cav, art: f.art });
+
+/**
+ * 진영별 실시간 전투 특성 (battle.ts, BattleConfig.sides 가 있을 때만): 청군(0) = 산업 — 포 장전 85% 시간 · 기병 돌진 90% 빠르기,
+ * 홍군(1) = 기마 — 기병 돌진 110% 빠르기. 지도 경제 쪽 특성은 map.ts 가 따로 정한다.
+ */
+export const FACTION_BATTLE: readonly { cavChargePct: number; artReloadPct: number }[] = [
+  { cavChargePct: 90, artReloadPct: 85 },
+  { cavChargePct: 110, artReloadPct: 100 },
+];

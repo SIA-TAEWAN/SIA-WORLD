@@ -16,7 +16,10 @@ import {
 } from './map.ts';
 import { AUTO, autoBattle, forcePower } from './autobattle.ts';
 import { ART, CAV, INF } from './config.ts';
-import { BTL, GO, RETREAT, ST, aliveCount, shellLanding, type Battle } from './battle.ts';
+import {
+  BTL, DOWN, FORM, GO, RETREAT, ST, UP, VOLLEY, aliveCount, densestLane, formBits, laneWith, shellFall, shellLanding, tlaneBits,
+  type Battle, type Shell, type Soldier,
+} from './battle.ts';
 import { ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, stepAction, type ActionSim, type Obstacle } from './action.ts';
 import { Rng, mixSeed } from './rng.ts';
 
@@ -245,12 +248,28 @@ export const BATTLE_AI = {
   retreatPct: { easy: 0, normal: 20, hard: 25 } as Record<Difficulty, number>,
 };
 
+const ICAV = 1;
+
+/**
+ * 적 전투 AI. 난이도별 줄 쓰기:
+ *   쉬움   포탄 줄은 그대로(줄 1) · 대형 · 일제 사격 · 피하기 · 돌아 들어가기 없음
+ *   보통   포탄을 적이 가장 많이 모인 줄에 · 적 포가 있으면 흩어져 · 다가가며 일제 사격 · 기병이 이미 빈 줄에 있으면 돌진
+ *   어려움 + 날아오는 포탄을 보고 보병 줄을 옮겨 피하고 · 적 포가 있으면 흩어져, 포 · 기병이 없으면 모여 ·
+ *          기병을 적 보병이 없는 줄로 옮겨 돌아 들어가 포를 친다
+ * 줄 옮기기 · 일제 사격은 누른 순간만 쓰이므로 한 틱만 누르고(pulse) 앞 틱과 겹치면 한 틱 쉬었다 누른다.
+ */
 export class BattleAi {
   rng: Rng;
   private nextT = 0;
   private plan: 'inf' | 'cav' | 'art' | 'retreat' = 'inf';
   private advance = false;
   private target = 45;
+  /** 포탄 줄 · 보병 대형 (늘 같이 보낸다, 쉬움은 안 보냄) */
+  private lane = BTL.art.lane;
+  private form: number = FORM.normal;
+  /** 한 틱만 누를 입력 (줄 옮기기 · 일제 사격) */
+  private pulse = 0;
+  private last = 0;
   team: 0 | 1;
   diff: Difficulty;
   /** 힘이 많이 밀리면 스스로 후퇴하는가 (사람 자리를 대신 싸우는 자동 = false — 후퇴는 사람이 정한다) */
@@ -268,20 +287,35 @@ export class BattleAi {
       this.decide(b);
       this.nextT = b.t + BATTLE_AI.think[this.diff];
     }
+    const v = this.core(b);
+    this.last = v;
+    return v;
+  }
+
+  private core(b: Battle): number {
+    const keep = this.diff === 'easy' ? 0 : tlaneBits(this.lane) | formBits(this.form);
+    if (this.pulse) {
+      const edge = this.pulse & (UP | DOWN | VOLLEY);
+      // 앞 틱에 같은 비트가 눌려 있었으면 '누른 순간'이 안 되니 한 틱 떼었다 누른다
+      if (this.last & edge) return (this.pulse & 3) | keep;
+      const p = this.pulse;
+      this.pulse = 0;
+      return p | keep;
+    }
     switch (this.plan) {
       case 'retreat':
         return RETREAT;
       case 'cav':
         this.plan = 'inf';
-        return CAV | GO;
+        return CAV | GO | keep;
       case 'art': {
         const a = b.angle[this.team];
-        if (a < this.target) return ART | 16;
-        if (a > this.target) return ART | 32;
-        return ART | GO;
+        if (a < this.target) return ART | UP | keep;
+        if (a > this.target) return ART | DOWN | keep;
+        return ART | GO | keep;
       }
       default:
-        return INF | (this.advance ? GO : 0);
+        return INF | (this.advance ? GO : 0) | keep;
     }
   }
 
@@ -298,20 +332,47 @@ export class BattleAi {
     const dir = me === 0 ? 1 : -1;
     const mine = b.soldiers.filter((s) => s.alive && s.team === me);
     const foes = b.soldiers.filter((s) => s.alive && s.team === en);
-    // 적 기병이 돌진해 오면 보병을 세워 쏜다 (걷는 보병은 쏘지 못한다)
+    const easy = this.diff === 'easy';
+    const hard = this.diff === 'hard';
+    // 대형
+    if (!easy) {
+      this.form = hard
+        ? their.art > 0 ? FORM.open : their.cav === 0 ? FORM.closed : FORM.normal
+        : their.art > 0 ? FORM.open : FORM.normal;
+    }
+    // 날아오는 포탄 피하기 (어려움)
+    if (hard && my.inf > 0 && b.lm[me][INF] === 0 && this.dodge(b, mine)) return;
+    // 적 기병이 돌진해 오면 보병을 세워 쏜다 (걷는 보병은 쏘지 못한다), 가까우면 일제 사격
     if (my.inf > 0 && foes.some((f) => f.type === CAV && f.st === ST.charge)) {
       this.plan = 'inf';
       this.advance = false;
+      const close = foes.some((f) => f.type === CAV && f.st === ST.charge && mine.some((s) => s.type === INF && Math.abs(s.x - f.x) < 90 * FP));
+      if (!easy && close && this.loaded(mine) * 2 >= my.inf) this.pulse = INF | VOLLEY;
       return;
     }
+    // 기병: 어려움은 적 보병이 없는 줄로 옮겨 돌아 들어간다
+    const cavIdle = my.cav > 0 && b.lm[me][ICAV] === 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold);
+    let flankOk = false;
+    if (!easy && cavIdle && their.inf > 0) {
+      if (hard) {
+        const want = this.flankOff(b, mine, foes);
+        const cur = b.off[me][ICAV];
+        if (want !== cur) {
+          this.pulse = CAV | (want < cur ? UP : DOWN);
+          return;
+        }
+      }
+      // 보통은 옮기지 않고, 기병 절반 넘게가 이미 적 보병 없는 줄에 있으면 돌진한다
+      const cav = mine.filter((s) => s.type === CAV);
+      flankOk = cav.filter((s) => !foes.some((f) => f.type === INF && f.lane === s.lane)).length * 2 >= cav.length;
+    }
     // 기병 돌진
-    const cavReady = my.cav > 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold);
-    if (cavReady) {
+    if (cavIdle) {
       const art = mine.find((s) => s.type === ART);
       const closeToArt = art && foes.some((f) => Math.abs(f.x - art.x) < 160 * FP);
       const go =
-        this.diff === 'hard' ? their.inf <= my.cav * 2 || !!closeToArt || (their.art > 0 && their.inf <= 3)
-        : this.diff === 'normal' ? their.inf <= my.cav || !!closeToArt
+        hard ? their.inf <= my.cav * 2 || !!closeToArt || (their.art > 0 && their.inf <= 3) || (flankOk && (their.art > 0 || b.t > 600))
+        : this.diff === 'normal' ? their.inf <= my.cav || !!closeToArt || (flankOk && b.t > 600)
         : b.t > 240 && this.rng.chance(15);
       if (go) {
         this.plan = 'cav';
@@ -337,11 +398,12 @@ export class BattleAi {
         }
         const err = BATTLE_AI.aimErr[this.diff];
         this.target = Math.max(BTL.art.angMin, Math.min(BTL.art.angMax, bestA + this.rng.int(-err, err)));
+        if (!easy) this.lane = densestLane(b, pool);
         this.plan = 'art';
         return;
       }
     }
-    // 보병: 사거리 85% 안으로 다가가서 쏜다
+    // 보병: 사거리 85% 안으로 다가가서 쏜다 (보통 · 어려움은 가까워지면 다가가며 일제 사격)
     this.plan = 'inf';
     const front = mine.filter((s) => s.type === INF).reduce<number | null>((m, s) => (m === null || s.x * dir > m * dir ? s.x : m), null);
     if (front === null) {
@@ -350,6 +412,65 @@ export class BattleAi {
     }
     const nearest = foes.reduce((m, f) => Math.min(m, Math.abs(f.x - front)), Infinity);
     this.advance = nearest > Math.trunc((BTL.inf.range * FP * 85) / 100);
+    if (!easy && this.advance && nearest < Math.trunc((BTL.inf.range * FP * (hard ? 95 : 90)) / 100) && this.loaded(mine) * 3 >= my.inf * 2) {
+      this.pulse = INF | GO | VOLLEY;
+    }
+  }
+
+  /** 장전된 보병 수 */
+  private loaded(mine: Soldier[]): number {
+    return mine.filter((s) => s.type === INF && s.cd === 0).length;
+  }
+
+  /** 날아오는 적 포탄이 내 보병에 떨어지면 줄을 하나 옮겨 피한다 (옮길 시간이 있을 때만). 옮겼으면 true */
+  private dodge(b: Battle, mine: Soldier[]): boolean {
+    const me = this.team;
+    const infs = mine.filter((s) => s.type === INF);
+    const off = b.off[me][INF];
+    const cost = (o: number, sh: Shell, x: number, r: number) =>
+      infs.reduce((n, s) => (Math.abs(s.x - x) > r * FP ? n : n + BTL.lane.shellPct[Math.abs(laneWith(s.slot, INF, o, b.form[me]) - sh.lane)]), 0);
+    for (const sh of b.shells) {
+      if (sh.team === me) continue;
+      const f = shellFall(b, sh);
+      if (!f || f.ticks <= BTL.lane.move + 2) continue;
+      const now = cost(off, sh, f.x, f.r);
+      if (now < 100) continue;
+      let best = off;
+      let bc = now;
+      for (const o of [off - 1, off + 1]) {
+        if (o < -3 || o > 3) continue;
+        const c = cost(o, sh, f.x, f.r);
+        if (c + 30 < bc) {
+          bc = c;
+          best = o;
+        }
+      }
+      if (best !== off) {
+        this.plan = 'inf';
+        this.advance = false;
+        this.pulse = INF | (best < off ? UP : DOWN);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 기병이 적 보병 없는 줄에 가장 많이 서는 옮김 (같으면 지금에 가까운 것) */
+  private flankOff(b: Battle, mine: Soldier[], foes: Soldier[]): number {
+    const blocked = [0, 1, 2, 3].map((l) => foes.some((f) => f.type === INF && f.lane === l));
+    const cav = mine.filter((s) => s.type === CAV);
+    const cur = b.off[this.team][ICAV];
+    let best = cur;
+    let bn = -1;
+    for (let o = -3; o <= 3; o++) {
+      const n = cav.filter((s) => !blocked[laneWith(s.slot, ICAV, o, FORM.normal)]).length;
+      if (n > bn || (n === bn && Math.abs(o - cur) < Math.abs(best - cur))) {
+        bn = n;
+        best = o;
+      }
+    }
+    // 빈 줄이 없으면 그대로
+    return bn > 0 ? best : cur;
   }
 }
 

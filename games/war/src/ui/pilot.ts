@@ -14,10 +14,16 @@
  *   기병 — 적 보병이 막 일제 사격을 해 장전 중일 때 · 적 포에 다가갈 때 · 내 보병이 없을 때 돌진한다 (서 있지 않는다).
  *   보병 — 힘이 비슷하거나 앞서면 사거리 55% 까지, 밀리면 80% 까지 다가가 쏜다. 적 보병이 없으면 끝까지 밀고 간다.
  */
-import { ART, BTL, CAV, DOWN, FP, GO, INF, RETREAT, ST, TPS, UP, aliveCount, shellLanding, sin1024, type Battle, type Force, type Soldier } from '../rules.ts';
+import {
+  ART, AUTO_BIT, VOLLEY, BITS_MASK, BTL, CAV, DOWN, FP, GO, INF, RETREAT, ST, TPS, UP, Rng, aliveCount, densestLane, shellLanding, sin1024, tlaneBits,
+  type Battle, type Force, type Soldier,
+} from '../rules.ts';
 
 /** 자동이 다시 생각하는 간격 (틱) */
 const THINK = 6;
+/** 부관(자동)은 사람보다 조금 서툴다: 포 각도 오차 ±도 (씨앗으로 정해짐) · 기병 돌진을 늦추는 틱 (0.5초) */
+export const AUTO_AIM_ERR = 4;
+export const AUTO_CAV_DELAY = 30;
 /** 힘 (보병 1 · 기병 2 · 포 3) */
 const power = (f: Force) => f.inf + f.cav * 2 + f.art * 3;
 
@@ -34,12 +40,25 @@ export class AutoAi {
   private lastFront: number | null = null;
   private blockedAt: number | null = null;
   private nextT = 0;
-  constructor(team: 0 | 1) {
+  /** 포탄 줄 (가장 많이 모인 줄) */
+  private lane = BTL.art.lane;
+  /** 기병 돌진을 정한 뒤 실제로 돌진할 틱 (null = 아직 안 정함) */
+  private cavAt: number | null = null;
+  private rng: Rng;
+  /** 서툶 없이 (검사 · 밸런스용 '잘하는 사람' 흉내: 조준 오차 · 돌진 늦춤 없음) */
+  private sharp: boolean;
+  constructor(team: 0 | 1, seed = 0, sharp = false) {
     this.team = team;
+    this.rng = new Rng(seed);
+    this.sharp = sharp;
   }
 
   /** 이번 틱 입력 (stepBattle 전에 부른다). RETREAT 는 내지 않는다 */
   next(b: Battle): number {
+    return this.core(b) | tlaneBits(this.lane);
+  }
+
+  private core(b: Battle): number {
     if (b.t >= this.nextT) {
       this.decide(b);
       this.nextT = b.t + THINK;
@@ -77,11 +96,15 @@ export class AutoAi {
     const foeCharging = foes.some((f) => f.type === CAV && f.st === ST.charge);
     if (foeCharging && my.inf > 0) this.advance = false;
 
-    // 기병 돌진
+    // 기병 돌진 (정하고 AUTO_CAV_DELAY 틱 뒤에)
     if (my.cav > 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold) && this.cavGo(b, mine, foes, my, their, foeCharging)) {
-      this.plan = 'cav';
-      return;
-    }
+      if (this.cavAt === null) this.cavAt = b.t + (this.sharp ? 0 : AUTO_CAV_DELAY);
+      if (b.t >= this.cavAt) {
+        this.cavAt = null;
+        this.plan = 'cav';
+        return;
+      }
+    } else this.cavAt = null;
     // 포: 장전이 거의 끝났으면 가장 많이 모인 적을 노린다
     if (my.art > 0 && !(foeCharging && my.inf > 0)) this.aim(b, mine, foes);
   }
@@ -190,7 +213,11 @@ export class AutoAi {
       best = { x: tx, score, r, a: bestA };
     }
     if (!best) return;
-    const bestA = best.a;
+    // 부관의 조준 오차 (씨앗으로 정해짐): 각도를 틀고 그 각도가 떨어지는 곳을 노린다
+    const err = this.sharp ? 0 : this.rng.int(-AUTO_AIM_ERR, AUTO_AIM_ERR);
+    const bestA = Math.max(BTL.art.angMin, Math.min(BTL.art.angMax, best.a + err));
+    if (bestA !== best.a) best.x = shellLanding(b.cfg.terrain, this.team, gx, bestA);
+    this.lane = densestLane(b, foes.filter((o) => Math.abs(o.x - best!.x) <= best!.r * FP));
     const turn = Math.abs(bestA - b.angle[this.team]) * BTL.art.angTicks;
     if (cd > turn + THINK) return; // 아직 장전 중 — 그동안 보병을 움직인다
     this.target = bestA;
@@ -201,22 +228,22 @@ export class AutoAi {
   }
 }
 
-/** 내 진영(team)을 대신 싸우는 자동 AI. seed 는 예전 호출과 맞추려고 받기만 한다 (자동은 무작위를 쓰지 않는다) */
-export function playerAi(team: 0 | 1, _seed: number): AutoAi {
-  return new AutoAi(team);
+/** 내 진영(team)을 대신 싸우는 자동 AI (조준 오차는 seed 로 정해진다) */
+export function playerAi(team: 0 | 1, seed: number): AutoAi {
+  return new AutoAi(team, seed);
 }
 
 export class Pilot {
-  /** 자동 켜짐 (처음 켜짐) */
+  /** 자동 켜짐 (화면은 꺼짐으로 시작한다) */
   auto = true;
   readonly ai: AutoAi;
   constructor(team: 0 | 1, seed: number, auto = true) {
     this.ai = playerAi(team, seed);
     this.auto = auto;
   }
-  /** 이번 틱 내 입력: 자동이면 AI, 아니면 manual. retreat = 후퇴를 눌렀다 */
+  /** 이번 틱 내 입력: 자동이면 AI(+ AUTO_BIT = 부관 벌칙), 아니면 manual. retreat = 후퇴를 눌렀다 */
   bits(b: Battle, manual: number, retreat = false): number {
-    const v = this.auto ? this.ai.next(b) & ~RETREAT : manual;
+    const v = this.auto ? (this.ai.next(b) & ~RETREAT) | AUTO_BIT : manual & ~AUTO_BIT;
     return retreat ? v | RETREAT : v;
   }
 }
@@ -228,8 +255,10 @@ export class Pilot {
  * 예전 버튼 입력(멈춘 채 눌린 전진 등)을 몇 초씩 쓰지 않게, 돌아온 뒤 새 'in' 이 올 때까지 자동.
  */
 export class RemoteSeat {
-  /** 손님이 보낸 입력 (0~127) */
+  /** 손님이 보낸 입력 (0~BITS_MASK) */
   input = 0;
+  /** 받았지만 아직 안 쓴 '누른 순간' 비트 (줄 옮기기 · 일제 사격) — 빨리 눌렀다 뗀 것도 한 틱은 쓴다 */
+  private taps = 0;
   /** 손님 자동 켜짐 (처음 켜짐) */
   auto = true;
   private here = true;
@@ -241,6 +270,7 @@ export class RemoteSeat {
   present(here: boolean): void {
     if (!here) {
       this.input = 0;
+      this.taps = 0;
       this.auto = true;
     }
     this.here = here;
@@ -248,11 +278,19 @@ export class RemoteSeat {
   /** 손님의 'in' (자리에 없을 때 늦게 온 것은 버린다) */
   receive(bits: number, auto: boolean): void {
     if (!this.here) return;
-    this.input = bits & 127;
+    this.input = bits & BITS_MASK;
+    this.taps |= this.input & (UP | DOWN | VOLLEY);
     this.auto = auto;
   }
-  /** 이번 틱 상대 입력 */
+  /** 이번 틱 상대 입력 (자동 = AUTO_BIT 와 함께) */
   bits(b: Battle): number {
-    return this.auto || !this.here ? (this.ai.next(b) & ~RETREAT) | (this.input & RETREAT) : this.input;
+    if (this.auto || !this.here) {
+      this.taps = 0;
+      return (this.ai.next(b) & ~RETREAT) | AUTO_BIT | (this.input & RETREAT);
+    }
+    // 누른 비트는 이번 틱에 한 번 쓴다 (다음 틱은 지금 누르고 있는 것만)
+    const v = (this.input | this.taps) & ~AUTO_BIT;
+    this.taps = 0;
+    return v;
   }
 }

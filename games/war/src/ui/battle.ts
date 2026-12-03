@@ -1,9 +1,13 @@
 /**
  * 전투 화면: 옆에서 본 전장 (팀 0 = 왼쪽 = 나). 1초 60틱 고정으로 stepBattle, 틱마다 내 입력을 LogWriter 에 적는다.
- * 조종: 병종 버튼(보병 · 기병 · 포병) + 고른 병종의 버튼(보병 전진 · 뒤로 / 기병 돌진 / 포병 ▲ ▼ 발사) + 후퇴.
- * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 포 각도 · R 후퇴 · T 자동 켜기/끄기 · Esc 멈춤
- * 🤖 자동 (ui/pilot.ts): 처음 켜져 있고 그동안은 자동 AI 가 내 진영 입력을 낸다 (버튼은 흐리게, 고른 병종 표시는 AI 를 따라간다).
- *   [🤖 자동] 을 누르거나 병종 · 이동 버튼 · 키를 누르면 꺼지고 내가 조종한다. 다시 누르면 켜진다. 기록에는 실제로 쓴 입력이 들어간다.
+ * 조종: 병종 버튼(보병 · 기병 · 포병) + 고른 병종의 버튼(보병 전진 · 뒤로 · 줄 ▲▼ · 모여/흩어져 · 일제 사격 / 기병 돌진 · 줄 ▲▼ /
+ *   포병 각도 ▲▼ · 🎯 포탄 줄 ▲▼ · 발사) + 후퇴. 대형 · 포탄 줄은 화면이 들고 있다가 틱마다 입력 칸(FORM · TLANE)으로 늘 보낸다.
+ * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 줄 옮기기(보병 · 기병) · 포 각도(포병) · Z X 포탄 줄 ▲▼ ·
+ *   C 모여 · V 흩어져 · G 일제 사격 · R 후퇴 · T 자동 켜기/끄기 · Esc 멈춤
+ * 🤖 자동 (ui/pilot.ts): 처음엔 꺼져 있다 (직접 조종). 켜면 자동 AI(부관)가 내 진영 입력을 낸다 (버튼은 흐리게, 고른 병종 · 대형 · 포탄 줄 표시는 AI 를 따라간다).
+ *   자동 중에는 AUTO 비트가 함께 기록되어 내 병사의 사격 · 장전이 90% 빠르기 (battle.ts BTL.autoSpeedPct).
+ *   [🤖 자동] 을 누르거나 병종 · 이동 버튼 · 키를 누르면 꺼지고 내가 조종한다. 기록에는 실제로 쓴 입력이 들어간다.
+ * 처음 전투(이 기기 localStorage siawar:battleHint)에는 하는 법 안내 #bHint 를 띄운다.
  *
  * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력(Pilot) + 상대 입력(net.other: 받은 입력, 상대가 자동이면 방장이 돌리는 상대 자동 AI)으로
  * 계산하고 net.onStep 으로 알린다. 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력 · 자동 여부는 net.sendIn 으로 보낸다.
@@ -11,10 +15,12 @@
  * 내 진영이 팀 1 이면 화면을 좌우로 뒤집어 그린다 (내 군대가 늘 왼쪽). 멈춤 없음 (⏸ = 소리 설정).
  */
 import {
-  ART, BACK, BTL, CAV, DOWN, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, aliveCount, cos1024, createBattle, groundAt, sin1024, stepBattle,
+  ART, BACK, BTL, CAV, DOWN, FORM, FP, GO, INF, LogWriter, RETREAT, SIDE_ZODIAC, ST, TPS, UP, VOLLEY, aliveCount, cos1024, createBattle, formBits,
+  groundAt, shellFall, sin1024, stepBattle, tlaneBits,
   type Battle, type BattleAi, type BattleConfig, type BattleResult, type Side, type Terrain,
 } from '../rules.ts';
 import { Pilot } from './pilot.ts';
+import { unpackTick } from '../net/duelSync.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
 import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, pattern, propUrl, sideHand, tinted, type PropArt } from '../assets.ts';
 
@@ -38,7 +44,7 @@ export interface BattleNet {
   other(b: Battle): number;
   /** 방장: 한 틱 계산함 (팀0, 팀1 입력) */
   onStep(b0: number, b1: number): void;
-  /** 손님: 다음 틱 입력 (팀0 | 팀1 << 7), 아직 없으면 null */
+  /** 손님: 다음 틱 입력 packTick(팀0, 팀1), 아직 없으면 null */
   pull(): number | null;
   /** 손님: 받아 두고 아직 안 돌린 틱 수 */
   backlog(): number;
@@ -78,8 +84,10 @@ const CAV_LANE_GAP = 6;
 const CAV_STAGGER = [24, 8, -8, -24];
 /** 달리기 run1 → run2 → run3 → run2 (run4 는 낮게 웅크린 자세라 넣으면 너무 튄다) */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
+/** 쓰러진 기병 그리기 시간 (초): 기수는 뒤로 튕겨 떨어지고, 빈 말은 제 진영 쪽으로 달아난다 (열차 습격의 맞아 떨어지는 적처럼) */
+const CAV_FALL = 2.4;
 
-interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; r?: number; t: number; life: number; team: number; /** 향하는 쪽 (1 오른쪽 · −1 왼쪽) */ d?: number }
+interface Fx { k: 'tracer' | 'boom' | 'slash' | 'flash' | 'smoke' | 'block'; x: number; y: number; x2?: number; y2?: number; r?: number; t: number; life: number; team: number; /** 향하는 쪽 (1 오른쪽 · −1 왼쪽) */ d?: number }
 
 export class BattlePlay {
   readonly b: Battle;
@@ -100,6 +108,9 @@ export class BattlePlay {
   private ticker: Ticker;
   private pad = new Pad();
   private sel: 0 | 1 | 2 = INF;
+  /** 내가 정한 보병 대형 · 포탄 줄 (틱마다 입력 칸으로 보낸다, 자동 중에는 AI 를 따라간다) */
+  private form: number = FORM.normal;
+  private tlane: number = BTL.art.lane;
   private fx: Fx[] = [];
   private dead = new Map<number, number>();
   /** 병사별 마지막으로 쏘거나 휘두른 때 (그리기 시간) — 쿨다운이 다시 늘어난 것을 보고 안다 */
@@ -134,7 +145,10 @@ export class BattlePlay {
     this.bind();
     this.resize();
     this.setSel(INF);
-    this.setAuto(true, false);
+    this.setForm(this.b.form[this.my]);
+    this.setTlane(this.b.tgt[this.my]);
+    this.setAuto(false, false);
+    this.firstHint();
     $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투`;
     // 요새 · 수도를 지키는 쪽: 맞아도 23% 를 흙벽이 막는다 (힘 약 130%)
     const fort = $('bFort');
@@ -165,16 +179,45 @@ export class BattlePlay {
     for (const [id, k] of [['bInf', INF], ['bCav', CAV], ['bArt', ART]] as const) $(id).classList.toggle('sel', k === t);
     $('bActs').dataset.sel = String(t);
     $('bGo').textContent = t === INF ? '전진 ▶' : t === CAV ? '돌진!' : '발사!';
+    $('bUp').setAttribute('aria-label', t === ART ? '포 각도 올리기' : '한 줄 위로');
+    $('bDown').setAttribute('aria-label', t === ART ? '포 각도 내리기' : '한 줄 아래로');
+    this.lastHud = '';
+  }
+
+  /** 보병 대형 (FORM): 같은 것을 다시 누르면 기본 */
+  private setForm(f: number): void {
+    this.form = f;
+    $('bClose').classList.toggle('sel', f === FORM.closed);
+    $('bOpen').classList.toggle('sel', f === FORM.open);
+  }
+  private setTlane(l: number): void {
+    this.tlane = Math.max(0, Math.min(3, l));
+    $('bTL').textContent = `🎯${this.tlane + 1}줄`;
+  }
+
+  /** 처음 전투: 하는 법 안내 (누르거나 10초 뒤 닫힘) */
+  private firstHint(): void {
+    const el = $('bHint');
+    let seen = true;
+    try { seen = localStorage.getItem('siawar:battleHint') === '1'; } catch { /* 저장 못 함 = 안 보임 */ }
+    if (seen) { el.classList.add('hidden'); return; }
+    try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
+    el.classList.remove('hidden');
+    const close = () => el.classList.add('hidden');
+    el.addEventListener('pointerdown', close, { once: true });
+    window.setTimeout(close, 10000);
   }
 
   /** 내가 누른 버튼 입력 (후퇴 빼고) */
   private bits(): number {
     const p = this.pad;
-    let v: number = this.sel;
+    let v: number = this.sel | formBits(this.form) | tlaneBits(this.tlane);
     if (p.on('go')) v |= GO;
     if (this.sel === INF && p.on('back')) v |= BACK;
-    if (this.sel === ART && p.on('up')) v |= UP;
-    if (this.sel === ART && p.on('down')) v |= DOWN;
+    // 포병 = 각도 (누르는 동안), 보병 · 기병 = 한 줄 옮기기 (누른 순간)
+    if (p.on('up')) v |= UP;
+    if (p.on('down')) v |= DOWN;
+    if (p.on('volley')) v |= VOLLEY;
     return v;
   }
   /** 이번 틱 내 진영 입력: 자동이면 자동 AI, 아니면 버튼 (+ 후퇴) */
@@ -217,7 +260,7 @@ export class BattlePlay {
     $('bAuto').addEventListener('click', autoBtn);
     this.off.push(() => $('bAuto').removeEventListener('click', autoBtn));
     const take = () => this.takeOver();
-    for (const id of ['bGo', 'bBack', 'bUp', 'bDown']) {
+    for (const id of ['bGo', 'bBack', 'bUp', 'bDown', 'bVolley']) {
       $(id).addEventListener('pointerdown', take);
       this.off.push(() => $(id).removeEventListener('pointerdown', take));
     }
@@ -225,6 +268,16 @@ export class BattlePlay {
     this.pad.bind($('bBack'), 'back');
     this.pad.bind($('bUp'), 'up');
     this.pad.bind($('bDown'), 'down');
+    this.pad.bind($('bVolley'), 'volley');
+    const tap = (id: string, fn: () => void) => {
+      const h = (e: Event) => { e.preventDefault(); this.takeOver(); fn(); this.hooks.sfx('click'); };
+      $(id).addEventListener('pointerdown', h);
+      this.off.push(() => $(id).removeEventListener('pointerdown', h));
+    };
+    tap('bClose', () => this.setForm(this.form === FORM.closed ? FORM.normal : FORM.closed));
+    tap('bOpen', () => this.setForm(this.form === FORM.open ? FORM.normal : FORM.open));
+    tap('bTlUp', () => this.setTlane(this.tlane - 1));
+    tap('bTlDown', () => this.setTlane(this.tlane + 1));
     for (const [id, k] of [['bInf', INF], ['bCav', CAV], ['bArt', ART]] as const) {
       const fn = (e: Event) => { e.preventDefault(); this.takeOver(); this.setSel(k); this.hooks.sfx('click'); };
       $(id).addEventListener('pointerdown', fn);
@@ -252,6 +305,11 @@ export class BattlePlay {
       if (k === '1' || k === 'q' || k === 'Q') { this.takeOver(); this.setSel(INF); }
       else if (k === '2' || k === 'e' || k === 'E') { this.takeOver(); this.setSel(CAV); }
       else if (k === '3' || k === 'f' || k === 'F') { this.takeOver(); this.setSel(ART); }
+      else if (k === 'z' || k === 'Z') { this.takeOver(); this.setTlane(this.tlane - 1); }
+      else if (k === 'x' || k === 'X') { this.takeOver(); this.setTlane(this.tlane + 1); }
+      else if (k === 'c' || k === 'C') { this.takeOver(); this.setForm(this.form === FORM.closed ? FORM.normal : FORM.closed); }
+      else if (k === 'v' || k === 'V') { this.takeOver(); this.setForm(this.form === FORM.open ? FORM.normal : FORM.open); }
+      else if (k === 'g' || k === 'G') { this.takeOver(); this.pad.tap('volley'); }
       else if (k === 't' || k === 'T') this.setAuto(!this.pilot.auto);
       else if (k === 'r' || k === 'R') void this.retreat();
       else if (k === 'Escape' || k === 'p' || k === 'P') this.pause();
@@ -324,13 +382,13 @@ export class BattlePlay {
       for (; back > 180 && !b.result; back--) {
         const v = net.pull();
         if (v === null) break;
-        this.step(v & 127, (v >> 7) & 127, true);
+        this.step(...unpackTick(v), true);
       }
       const n = back > 30 ? 4 : back > 8 ? 2 : 1;
       for (let i = 0; i < n && !b.result; i++) {
         const v = net.pull();
         if (v === null) break;
-        this.step(v & 127, (v >> 7) & 127);
+        this.step(...unpackTick(v));
       }
       return;
     }
@@ -353,11 +411,13 @@ export class BattlePlay {
     if (b.result) this.finish();
   }
 
-  /** 자동 중: 고른 병종 표시가 AI 가 움직이는 병종을 따라간다 */
+  /** 자동 중: 고른 병종 · 대형 · 포탄 줄 표시가 AI 를 따라간다 (끄면 그 자리에서 이어서 조종) */
   private followAi(mine: number): void {
     if (!this.pilot.auto) return;
     const t = mine & 3;
     if (t <= ART && t !== this.sel) this.setSel(t as 0 | 1 | 2);
+    if (this.b.form[this.my] !== this.form) this.setForm(this.b.form[this.my]);
+    if (this.b.tgt[this.my] !== this.tlane) this.setTlane(this.b.tgt[this.my]);
   }
 
   /** 그리기 전용: 쿨다운이 늘어난 병사 = 방금 쐈다 · 휘둘렀다 */
@@ -372,7 +432,7 @@ export class BattlePlay {
   /** 손님: 이미 받아 둔 틱을 모두 돌린다 (방장이 되기 전에 · 끝 결정이 왔을 때 · 처음부터 다시 돌릴 때). 효과 · 소리 없이 */
   drain(): void {
     if (!this.net) return;
-    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(v & 127, (v >> 7) & 127, true);
+    for (let v = this.net.pull(); v !== null && !this.b.result; v = this.net.pull()) this.step(...unpackTick(v), true);
   }
   /** 손님: 받은 틱이 달라졌다 → 처음부터 다시 (받아 둔 곳까지 바로 따라간다) */
   restart(): void {
@@ -401,8 +461,8 @@ export class BattlePlay {
       const side = 'team' in e ? this.sides[e.team] : 0;
       switch (e.k) {
         case 'shot': {
-          const y = GROUND + 12 - 24;
-          this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, t: 0, life: 0.12, team: side });
+          const y = laneY(e.lane) - 24;
+          this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, y2: laneY(e.tl) - 24, t: 0, life: 0.12, team: side });
           this.fx.push({ k: 'flash', x: e.x + (e.team === 0 ? 10 : -10), y, t: 0, life: 0.1, team: side, d: e.team === 0 ? 1 : -1 });
           this.hooks.sfx('survShot', { volume: 0.35 });
           break;
@@ -416,7 +476,7 @@ export class BattlePlay {
           this.hooks.sfx('tankFire', { volume: 0.6 });
           break;
         case 'boom':
-          this.fx.push({ k: 'boom', x: e.x, y: GROUND + 30 - groundAt(b.cfg.terrain, e.x * FP) / FP, r: e.r, t: 0, life: 0.5, team: side });
+          this.fx.push({ k: 'boom', x: e.x, y: laneY(e.lane) + 2 - groundAt(b.cfg.terrain, e.x * FP) / FP, r: e.r, t: 0, life: 0.5, team: side });
           this.hooks.sfx('tankBoom', { volume: 0.6 });
           break;
         case 'die':
@@ -425,6 +485,9 @@ export class BattlePlay {
           break;
         case 'charge':
           this.hooks.sfx('raceGo', { volume: 0.6 });
+          break;
+        case 'volley':
+          if (e.team === this.my) this.hooks.vibe(20);
           break;
         case 'block':
           this.fx.push({ k: 'block', x: e.x, y: GROUND - 18, t: 0, life: 0.3, team: side });
@@ -491,7 +554,7 @@ export class BattlePlay {
     const m = aliveCount(b, this.my);
     const e = aliveCount(b, (1 - this.my) as 0 | 1);
     const left = Math.max(0, Math.ceil((BTL.maxTicks - b.t) / TPS));
-    const key = `${m.inf},${m.cav},${m.art},${e.inf},${e.cav},${e.art},${left},${b.angle[this.my]}`;
+    const key = `${m.inf},${m.cav},${m.art},${e.inf},${e.cav},${e.art},${left},${b.angle[this.my]},${this.sel},${b.off[this.my]},${b.auto[this.my]}`;
     if (key === this.lastHud) return;
     this.lastHud = key;
     $('bMe').innerHTML = `<i>🔫${m.inf}</i><i>🐎${m.cav}</i><i>💣${m.art}</i>`;
@@ -500,7 +563,7 @@ export class BattlePlay {
     $('bInfN').textContent = String(m.inf);
     $('bCavN').textContent = String(m.cav);
     $('bArtN').textContent = String(m.art);
-    $('bAng').textContent = `${b.angle[this.my]}°`;
+    $('bAng').textContent = this.sel === ART ? `${b.angle[this.my]}°` : '줄';
   }
 
   draw(): void {
@@ -636,7 +699,8 @@ export class BattlePlay {
     if (b.cfg.fort) this.earthwork(b.cfg.defender);
     this.aim();
     // 병사 (뒤 줄부터)
-    const list = b.soldiers.filter(s => s.alive || this.time - (this.dead.get(s.id) ?? -9) < 1.2).sort((a, c) => a.lane - c.lane || a.x - c.x);
+    this.laneMarks();
+    const list = b.soldiers.filter(s => s.alive || this.time - (this.dead.get(s.id) ?? -9) < (s.type === CAV ? CAV_FALL : 1.2)).sort((a, c) => this.drawLane(a) - this.drawLane(c) || a.x - c.x);
     for (const s of list) this.soldier(s);
     // 포탄
     const ball = img(propUrl('ball'));
@@ -928,7 +992,7 @@ export class BattlePlay {
       }
     }
     const lx = Math.max(10, Math.min(W - 10, x / FP));
-    const ly = GROUND + 30 - groundAt(b.cfg.terrain, x) / FP - 6;
+    const ly = laneY(this.tlane) - groundAt(b.cfg.terrain, x) / FP - 2;
     ctx.strokeStyle = '#FF4D6D';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -937,6 +1001,53 @@ export class BattlePlay {
     ctx.moveTo(lx + 8, ly - 8);
     ctx.lineTo(lx - 8, ly + 8);
     ctx.stroke();
+  }
+
+  /** 그릴 줄 (옮기는 중이면 사이 값) */
+  private drawLane(s: Battle['soldiers'][number]): number {
+    if (s.lane === s.to || s.type === ART) return s.lane;
+    const k = s.type as 0 | 1;
+    const len = this.b.lmLen[s.team][k];
+    const left = this.b.lm[s.team][k];
+    if (!len || !left) return s.to;
+    const p = 1 - left / len;
+    return s.lane + (s.to - s.lane) * p;
+  }
+
+  /** 줄 표시: 내 포탄이 떨어질 줄(포병을 고르면 진하게) · 날아오는 적 포탄이 떨어질 곳(빨간 그림자) */
+  private laneMarks(): void {
+    const b = this.b;
+    const ctx = this.ctx;
+    // 날아오는 적 포탄: 떨어질 자리 · 줄에 빨간 그림자 (피하라고)
+    for (const sh of b.shells) {
+      if (sh.team === this.my) continue;
+      const f = shellFall(b, sh);
+      if (!f) continue;
+      const x = f.x / FP;
+      const k = Math.max(0.25, Math.min(1, 1 - f.ticks / 120));
+      for (const [dl, a] of [[0, 0.45], [-1, 0.18], [1, 0.18]] as const) {
+        const l = sh.lane + dl;
+        if (l < 0 || l > 3) continue;
+        const y = laneY(l) - groundAt(b.cfg.terrain, f.x) / FP;
+        ctx.fillStyle = `rgba(220,40,60,${a * k})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, f.r, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 내 포탄 줄 (포가 있을 때): 내 쪽 끝에 🎯 줄 표시, 포병을 고르면 조준 x 표시도 그 줄에
+    if (this.pilot.auto || !b.soldiers.some(s => s.alive && s.team === this.my && s.type === ART)) return;
+    const y = laneY(this.tlane);
+    ctx.save();
+    ctx.globalAlpha = this.sel === ART ? 0.9 : 0.45;
+    ctx.strokeStyle = '#FFD34D';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** 방금 쐈나 · 휘둘렀나 (초) */
@@ -952,19 +1063,26 @@ export class BattlePlay {
     const flip = s.team === 1;
     const cav = s.type === CAV;
     // 기병은 그리기만 엇갈리게: 줄 사이를 조금 더 벌리고 뒷줄일수록 적 쪽으로 앞서게 해서 네 줄이 겹쳐도 말 머리가 하나씩 보인다 (계산 위치는 그대로)
-    let x = s.x / FP + (cav ? (CAV_STAGGER[s.lane] ?? 0) * (flip ? -1 : 1) : 0);
+    // 줄을 옮기는 중이면 떠난 줄 → 가는 줄 사이 (그리기만)
+    const lane = this.drawLane(s);
+    const li = Math.round(lane);
+    let x = s.x / FP + (cav ? (CAV_STAGGER[li] ?? 0) * (flip ? -1 : 1) : 0);
     // 무너진 다리: 엇갈려 그린 말이 끊어진 끝을 넘어 물 위에 서지 않게
     if (cav && b.bridge === 0) {
       if (s.x <= RIVER_X0 * FP) x = Math.min(x, RIVER_X0);
       else if (s.x >= RIVER_X1 * FP) x = Math.max(x, RIVER_X1);
     }
     // 땅 높이는 그린 자리 기준 (언덕에서 엇갈린 말이 뜨거나 묻히지 않게)
-    const y = laneY(s.lane) - groundAt(b.cfg.terrain, Math.round(cav ? x * FP : s.x)) / FP + (cav ? s.lane * CAV_LANE_GAP : 0);
-    const scale = 0.86 + s.lane * 0.06;
+    const y = laneY(lane) - groundAt(b.cfg.terrain, Math.round(cav ? x * FP : s.x)) / FP + (cav ? lane * CAV_LANE_GAP : 0);
+    const scale = 0.86 + lane * 0.06;
     const h = 46 * scale * (cav ? CAV_SIZE : 1);
     const gen = this.net ? this.generals[s.team] : s.team === 0 ? this.general : '';
     const zodiac = gen && s.type === INF && s.id % 6 === 0 ? gen : SIDE_ZODIAC[side][s.id % 6];
     const deadT = this.dead.get(s.id);
+    if (cav && deadT !== undefined) {
+      this.cavFall(s, x, y, h, flip, side, zodiac, this.time - deadT);
+      return;
+    }
     // 그림자
     ctx.fillStyle = 'rgba(42,26,16,.25)';
     ctx.beginPath();
@@ -1020,7 +1138,48 @@ export class BattlePlay {
    * 기병: SpriteCook 말(안장 가운데 = 칸 (128,150), 땅 = 칸 y 236)에 십이지 기수를 앉힌다. 기수는 안장 아래를 잘라 앉은 것처럼 보이게.
    * 돌진하면 기수가 팔을 뻗고(공격 칸) 칼(코드)을 앞으로. 안장에 진영 색 깔개. 말 그림이 없으면 코드 말.
    */
-  private horse(x: number, y: number, h: number, flip: boolean, moving: boolean, charge: boolean, id: number, side: number, zodiac: string, hurt: boolean): void {
+  /**
+   * 쓰러진 기병 (그리기만, 병사 id 로 정해짐): 기수는 맞은 쪽 반대(뒤)로 튕겨 올랐다가 빙글 돌며 땅에 떨어져 다친 모습으로 흐려지고,
+   * 기수 없는 말은 돌아서 제 진영 끝 쪽으로 달려 나가며 사라진다.
+   */
+  private cavFall(s: Battle['soldiers'][number], x: number, y: number, h: number, flip: boolean, side: number, zodiac: string, k: number): void {
+    const ctx = this.ctx;
+    const back = flip ? 1 : -1; // 제 진영 쪽 (팀 0 = 왼쪽)
+    const v = 230 + (s.id % 5) * 18;
+    // 빈 말: 0.15초 멈칫한 뒤 돌아서 달아난다, 화면 끝을 지나면 안 그림
+    const hx = x + back * Math.max(0, k - 0.15) * v;
+    if (hx > -80 && hx < W + 80) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (CAV_FALL - k) / 0.5));
+      ctx.fillStyle = 'rgba(42,26,16,.25)';
+      ctx.beginPath();
+      ctx.ellipse(hx, y, h * 0.5, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      this.horse(hx, y, h, k < 0.15 ? flip : !flip, k >= 0.15, true, s.id, side, zodiac, false, false);
+      ctx.restore();
+    }
+    // 기수: 안장 높이에서 뒤 · 위로 튕겨 포물선, 돌며 떨어져 땅에 닿으면 멈추고 흐려진다
+    const rh = h * 0.74;
+    const seat = y - h * 0.5;
+    const up = 260 + (s.id % 3) * 30;
+    const t = k;
+    let ry = seat - up * t + 900 * t * t;
+    const land = (up + Math.sqrt(up * up + 3600 * (y - seat))) / 1800; // 땅에 닿는 때
+    const tt = Math.min(t, land);
+    const rx = x + back * (90 + (s.id % 4) * 12) * tt;
+    if (t >= land) ry = y;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - land - 0.8) / 0.7);
+    ctx.translate(rx, ry);
+    // 한 바퀴 반 돌아 옆으로 누운 채 떨어진다
+    ctx.rotate(back * -(tt / land) * Math.PI * 1.5);
+    ctx.translate(-rx, -ry);
+    drawSide(ctx, zodiac, rx, ry, rh, SF.hurt, flip);
+    drawBand(ctx, side, rx, ry, rh, flip);
+    ctx.restore();
+  }
+
+  private horse(x: number, y: number, h: number, flip: boolean, moving: boolean, charge: boolean, id: number, side: number, zodiac: string, hurt: boolean, rider = true): void {
     const ctx = this.ctx;
     const im = img(propUrl('horse'));
     const kh = h * 0.0046;
@@ -1044,6 +1203,7 @@ export class BattlePlay {
       }
       ctx.restore();
     } else this.codeHorse(x, y, h, flip, moving ? this.time * (charge ? 16 : 9) + id : 0, side);
+    if (!rider) return;
     // 기수: 발이 안장보다 아래, 안장 아래는 잘라 낸다
     const slash = this.since(id) < 0.3;
     const rh = h * 0.74;
@@ -1316,15 +1476,18 @@ export class BattlePlay {
       const k = f.t / f.life;
       if (f.k === 'tracer' && tracer) {
         const dir = f.x2! > f.x ? 1 : -1;
-        const a = f.x + (f.x2! - f.x) * Math.min(1, k * 2);
-        this.sprite(tracer, a + dir * 4, f.y, 26, 1.3 - k, dir);
+        const q = Math.min(1, k * 2);
+        const a = f.x + (f.x2! - f.x) * q;
+        this.sprite(tracer, a + dir * 4, f.y + ((f.y2 ?? f.y) - f.y) * q, 26, 1.3 - k, dir);
       } else if (f.k === 'tracer') {
         ctx.strokeStyle = `rgba(255,240,150,${1 - k})`;
         ctx.lineWidth = 2;
-        const a = f.x + (f.x2! - f.x) * Math.min(1, k * 2);
+        const q = Math.min(1, k * 2);
+        const a = f.x + (f.x2! - f.x) * q;
+        const ty = f.y + ((f.y2 ?? f.y) - f.y) * q;
         ctx.beginPath();
-        ctx.moveTo(a, f.y);
-        ctx.lineTo(a + (f.x2! > f.x ? 14 : -14), f.y);
+        ctx.moveTo(a, ty);
+        ctx.lineTo(a + (f.x2! > f.x ? 14 : -14), ty);
         ctx.stroke();
       } else if (f.k === 'flash' && flash) {
         const dir = f.d ?? 1;
