@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EXP_PENALTY, GROWTH_TARGETS, MAX_LEVEL, expNeed, expPenaltyPct } from '../src/data/growth';
 import { mapLevel } from '../src/data/regions';
 import { LIMITS, emptyProfile, type RunReport } from '../src/game/progress';
-import { ApiError, createSupabaseApi, normalize, type Store } from '../src/net/api';
+import { ApiError, createSupabaseApi, normalize, type RunSubmit, type Store } from '../src/net/api';
+import { InputLog, REPLAY, TWELVE_REPLAY, decodeLog } from '../src/game/replay';
+import { noInput } from '../src/game/sim';
 import { fnFake as fake } from './helpers';
 
 const memStore = (): Store => {
@@ -10,6 +12,18 @@ const memStore = (): Store => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
 };
 const report = (over: Partial<RunReport> = {}): RunReport => ({ run: 'run-1', map: '1-1', mode: 'normal', hero: 'rat', time: 100.9, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]], ...over });
+/** 입력 기록 (n 간격 — 몇 번씩 방향을 바꾼다) */
+const logOf = (n: number) => {
+  const rec = new InputLog();
+  for (let i = 0; i < n; i++) rec.push({ ...noInput(), mx: Math.floor(i / 97) % 2 ? 1 : -0.5, attack: i % 13 === 0 });
+  return rec;
+};
+const LOG = logOf(300).encode();
+/** 화면이 보내는 판: 입력 기록 + 같은 결과(화면용) */
+const submit = (over: Partial<RunReport> = {}, log = LOG, from = 0): RunSubmit => {
+  const r = report(over);
+  return { run: r.run, v: TWELVE_REPLAY, from, log, deaths: r.deaths, report: r };
+};
 /** 서버가 주는 기록 모양 (장비 id 는 글자) */
 const serverState = (over: Record<string, unknown> = {}) => ({ ...emptyProfile(), ...over });
 
@@ -49,9 +63,9 @@ describe('서버 저장 (createSupabaseApi)', () => {
     expect((await api.loadProfile()).level).toBe(7);
     expect(await api.start('1-1', 'normal', 'rat')).toEqual({ run: 'run-1', seed: 4242 });
     expect(calls[1]).toEqual(['start', ['1-1', 'normal', 'rat']]);
-    const out = await api.finish(report());
-    // 화면은 잡은 수·시간·상자·쓰러진 횟수·쓴 물약만 보낸다 (경험치·엽전·드랍은 보내지 않는다)
-    expect(calls[2]).toEqual(['finish', ['run-1', { time: 100, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]] }]]);
+    const out = await api.finish(submit());
+    // 화면은 입력 기록 · 쓰러진 횟수만 보낸다 (처치 수 · 시간 · 경험치 · 엽전 · 드랍은 서버가 다시 돌려 센다)
+    expect(calls[2]).toEqual(['finish', ['run-1', { v: TWELVE_REPLAY, from: 0, log: LOG, deaths: 0 }]]);
     expect(out!.profile.level).toBe(8);
     expect(out!.result).toMatchObject({ exp: 50, joined: 'rabbit', siaCoin: true, key: true, stones: 3, items: [{ id: '9', base: 'r-n1-1', plus: 0, lock: false, box: true }] });
   });
@@ -72,7 +86,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
     await expect(api.start('1-2', 'normal', 'rat')).rejects.toThrow('map locked');
     const st = await api.start('1-1', 'normal', 'rat');
     expect(st.run).toBe('');
-    expect(await api.finish(report({ run: '' }))).toBeNull();
+    expect(await api.finish(submit({ run: '' }))).toBeNull();
     await expect(api.buy('bag')).rejects.toBeInstanceOf(ApiError);
     await expect(api.buy('bag')).rejects.toThrow('not enough coins');
     await expect(api.equip('3')).rejects.toThrow('bad item');
@@ -90,8 +104,8 @@ describe('서버 저장 (createSupabaseApi)', () => {
       start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
-    expect(await api.finish(report())).toBeNull();
-    expect(await api.finish(report({ run: 'run-2' }))).toBeNull();
+    expect(await api.finish(submit())).toBeNull();
+    expect(await api.finish(submit({ run: 'run-2' }))).toBeNull();
     expect(JSON.parse(store.getItem('siatwelve:pending:u1')!).length).toBe(2);
     down = false;
     // 새 판을 시작하기 전에 먼저 보낸다
@@ -112,7 +126,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
       start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
-    expect(await api.finish(report())).toBeNull();
+    expect(await api.finish(submit())).toBeNull();
     down = false;
     const st = await api.start('1-2', 'normal', 'rat');
     expect(st.run).toBe('run-9');
@@ -134,7 +148,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
       start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
-    expect(await api.finish(report())).toBeNull();
+    expect(await api.finish(submit())).toBeNull();
     expect(api.pending()).toBe(1);
     down = false;
     const st = await api.start('1-2', 'normal', 'rat');
@@ -161,7 +175,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
       start: () => ({ run: 'run-9', seed: 1 }),
     });
     const api = createSupabaseApi(sb, 'u1', store);
-    expect(await api.finish(report())).toBeNull();
+    expect(await api.finish(submit())).toBeNull();
     down = false;
     // 화면이 먼저 다시 보낸다 → 이미 받은 판 (기록을 새로 읽어야 한다)
     expect(await api.resend()).toBe(1);
@@ -187,7 +201,7 @@ describe('서버 저장 (createSupabaseApi)', () => {
       },
     });
     const api = createSupabaseApi(sb, 'u1', store);
-    expect(await api.finish(report())).toBeNull();
+    expect(await api.finish(submit())).toBeNull();
     down = false;
     expect(await api.resend()).toBe(1);
     expect(api.pending()).toBe(0);
@@ -234,5 +248,85 @@ describe('서버 저장 (createSupabaseApi)', () => {
     expect(p.items).toEqual([{ id: '11', base: 'w-bow-0', plus: 2, lock: true, box: false }, { id: '12', base: 'a-0', plus: 0, lock: false, box: true }]);
     expect(p.eq).toEqual({ weapon: '11', armor: null, acc: null });
     expect([p.bag, p.potions, p.keys.normal, p.pity.normal, p.codex]).toEqual([48, [[1, 2, 3], [4, 5, 20]], [1, 3], { 1: { elite: 5, boss: 0, key: 0 } }, ['r-n1-1']]);
+  });
+
+  it('시작 답의 init(전투를 만드는 데 쓸 것)을 그대로 넘긴다', async () => {
+    const init = { v: TWELVE_REPLAY, lo: { hero: 'rat', level: 3, weapon: 'sword', weaponAtk: 2, armorHp: 0, armorDef: 0 }, stock: [[5, 0, 0], [3, 0, 0]] };
+    const { sb } = fake({ start: () => ({ run: 'run-1', seed: 7, init }), tower_start: () => ({ run: 'tw', seed: 8, base: 0, init }) });
+    const api = createSupabaseApi(sb, 'u1', memStore());
+    expect((await api.start('1-1', 'normal', 'rat')).init).toEqual(init);
+    expect((await api.towerStart(1, 'rat')).init).toEqual(init);
+  });
+
+  it('입력이 한 번에 받는 만큼보다 길면 조각(run_chunk)으로 먼저 보내고 끝을 보낸다 — 보관한 것도 그만큼 줄인다', async () => {
+    const store = memStore();
+    const long = logOf(REPLAY.chunkTicks * 3 + 500);
+    let ticks = 1000;
+    let fail = true;
+    const { sb, calls } = fake({
+      run_chunk: (a) => {
+        const n = decodeLog(a[2]).ticks;
+        if (a[1] !== ticks) throw new Error('bad tick');
+        ticks += n;
+        // 두 번째 조각을 보낼 때 한 번 끊긴다
+        if (ticks > 1000 + REPLAY.chunkTicks && fail) {
+          fail = false;
+          throw new Error('fetch failed');
+        }
+        return { ticks };
+      },
+      finish: () => ({ state: serverState(), result: { exp: 1 } }),
+    });
+    const api = createSupabaseApi(sb, 'u1', store);
+    // 서버는 앞서 1000 간격을 받았다
+    expect(await api.finish(submit({}, long.encode(1000), 1000))).toBeNull();
+    const kept = JSON.parse(store.getItem('siatwelve:pending:u1')!)[0];
+    expect(kept.from).toBe(1000 + REPLAY.chunkTicks);
+    expect(decodeLog(kept.log, REPLAY.maxTicks).ticks).toBe(long.ticks - 1000 - REPLAY.chunkTicks);
+    expect(kept.report).toBeUndefined();
+    // 다시 보내기: 끊겼던 조각은 서버에 들어가 있다 (from 이 앞서 있다) — 서버가 받은 간격 수로 이어 간다
+    const fixed = fake({
+      run_chunk: (a) => {
+        const n = decodeLog(a[2]).ticks;
+        // 같은 조각을 다시 받으면 이미 돌렸다고 답한다 (action.ts 의 run_chunk)
+        if ((a[1] as number) + n === ticks) return { ticks };
+        if (a[1] !== ticks) throw new Error('bad tick');
+        ticks += n;
+        return { ticks };
+      },
+      finish: (a) => {
+        const o = a[1] as { from: number; log: string };
+        expect(o.from + decodeLog(o.log).ticks).toBe(long.ticks);
+        return { state: serverState(), result: { exp: 1 } };
+      },
+    });
+    const again = createSupabaseApi(fixed.sb, 'u1', store);
+    expect(await again.resend()).toBe(1);
+    expect(fixed.calls.map((c) => c[0])).toEqual(['run_chunk', 'finish']);
+    expect(store.getItem('siatwelve:pending:u1')).toBeNull();
+    expect(calls.filter((c) => c[0] === 'run_chunk').length).toBe(2);
+  });
+
+  it('184 전에 보관된 결과(예전 보고 모양)는 예전 모양 그대로 보낸다', async () => {
+    const store = memStore();
+    store.setItem('siatwelve:pending:u1', JSON.stringify([report({ run: 'old-run' })]));
+    const { sb, calls } = fake({ finish: () => ({ state: serverState(), result: { exp: 1 } }) });
+    const api = createSupabaseApi(sb, 'u1', store);
+    expect(await api.resend()).toBe(1);
+    expect(calls[0]).toEqual(['finish', ['old-run', { time: 100, cleared: true, kills: { imp: 30 }, elites: 0, boss: false, chest: true, deaths: 0, potions: [[1, 0, 0], [0, 0, 0]] }]]);
+  });
+
+  it('탑: 층 · 끝은 그 층의 입력을 보낸다', async () => {
+    const { sb, calls } = fake({
+      tower_floor: () => ({ state: serverState(), result: { floor: 1, coins: 5, stones: 0, items: [], siaCoin: false, time: 20, best: true } }),
+      tower_end: () => serverState(),
+    });
+    const api = createSupabaseApi(sb, 'u1', memStore());
+    await api.towerFloor('tw', 1, 20, [[0, 0, 0], [0, 0, 0]], LOG);
+    await api.towerEnd('tw', [[1, 0, 0], [0, 0, 0]], '');
+    expect(calls).toEqual([
+      ['tower_floor', ['tw', 1, { v: TWELVE_REPLAY, log: LOG }]],
+      ['tower_end', ['tw', { v: TWELVE_REPLAY, log: '' }]],
+    ]);
   });
 });

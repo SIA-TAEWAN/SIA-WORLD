@@ -13,6 +13,7 @@ import { SLOTS, itemDef, type Item, type Slot } from './data/items.ts';
 import { REGIONS, type Mode } from './data/regions.ts';
 import type { Pity } from './drops.ts';
 import { emptyProfile, type MapRecord, type TowerRecord, type TwelveProfile } from './progress.ts';
+import type { MapSim, TowerSim } from './replay.ts';
 import type { TowerRun } from './tower.ts';
 
 export const num = (v: unknown, d = 0) =>
@@ -169,6 +170,8 @@ export interface MapRun {
   exp?: number;
   coins?: number;
   report?: Record<string, unknown>;
+  /** 서버가 다시 돌려 보는 전투 (replay.ts — 184 부터. null = 184 전에 시작한 판: 예전처럼 보고를 받는다) */
+  sim: MapSim | null;
 }
 /** 새로 시작하는 맵 판 (twelve_commit 이 줄을 만들고 판 번호를 정한다) */
 export interface NewRun {
@@ -178,6 +181,7 @@ export interface NewRun {
   seed: number;
   level: number;
   coinPct: number;
+  sim: MapSim;
 }
 /** 겹침 검사에 쓰는, 끝난 다른 판 (시작 시각 ms · 판 시간 초) */
 export interface NearRun {
@@ -206,6 +210,19 @@ export interface TwelveServerState {
   newTower: TowerRun | null;
 }
 
+/** 판 줄의 sim (twelve_runs.sim) — 서버가 적은 것이라 모양만 본다 */
+function parseMapSim(v: unknown): MapSim | null {
+  const o = obj(v);
+  if (!o.init || typeof o.init !== 'object') return null;
+  return { init: o.init as MapSim['init'], ticks: num(o.ticks), snap: typeof o.snap === 'string' ? o.snap : null };
+}
+function parseTowerSim(v: unknown): TowerSim | null {
+  const o = obj(v);
+  if (!o.init || typeof o.init !== 'object' || !Array.isArray(o.stock)) return null;
+  const c = o.carry && typeof o.carry === 'object' ? obj(o.carry) : null;
+  return { init: o.init as TowerSim['init'], stock: o.stock as number[][], carry: c ? { hp: num(c.hp), mp: num(c.mp) } : null };
+}
+
 function parseRun(v: unknown): MapRun | null {
   if (!v || typeof v !== 'object') return null;
   const o = obj(v);
@@ -219,6 +236,7 @@ function parseRun(v: unknown): MapRun | null {
     coinPct: num(o.coinPct),
     startedAt: num(o.startedAt),
     done: o.done === true,
+    sim: parseMapSim(o.sim),
   };
   if (o.time !== undefined && o.time !== null) r.time = num(o.time);
   if (typeof o.cleared === 'boolean') r.cleared = o.cleared;
@@ -230,7 +248,7 @@ function parseRun(v: unknown): MapRun | null {
 function parseNewRun(v: unknown): NewRun | null {
   if (!v || typeof v !== 'object') return null;
   const o = obj(v);
-  return { map: String(o.map ?? ''), mode: modeOf(o.mode), hero: String(o.hero ?? ''), seed: num(o.seed), level: num(o.level, 1), coinPct: num(o.coinPct) };
+  return { map: String(o.map ?? ''), mode: modeOf(o.mode), hero: String(o.hero ?? ''), seed: num(o.seed), level: num(o.level, 1), coinPct: num(o.coinPct), sim: parseMapSim(o.sim)! };
 }
 function parseTowerRun(v: unknown): TowerRun | null {
   if (!v || typeof v !== 'object') return null;
@@ -245,6 +263,8 @@ function parseTowerRun(v: unknown): TowerRun | null {
     played: num(o.played),
     at: num(o.at),
     done: o.done === true,
+    startedAt: num(o.startedAt),
+    sim: parseTowerSim(o.sim),
   };
 }
 

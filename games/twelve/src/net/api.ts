@@ -3,7 +3,8 @@ import { POTION_SIZES } from '../data/economy';
 import { isHero } from '../data/heroes';
 import type { Mode } from '../data/regions';
 import { towerCoins } from '../data/tower';
-import { applyReport, checkReport, checkStart, emptyProfile, setHero, setMode, type FinishResult, type RunReport, type TwelveProfile } from '../game/progress';
+import { applyReport, checkReport, checkStart, dropCtx, emptyProfile, loadoutOf, setHero, setMode, type FinishResult, type RunReport, type TwelveProfile } from '../game/progress';
+import { TWELVE_REPLAY, decodeLog, splitLog, type RunInit } from '../game/replay';
 import { buy, claim, enhance, equip, scrap, sell, setLock, unequip } from '../game/rules';
 import { applyTowerFloor, beginTower, checkTowerFloor, checkTowerStart, endTower, type TowerFloorResult, type TowerRun } from '../game/tower';
 import { normalize } from '../../../../supabase/functions/_shared/twelve/state-json.ts';
@@ -22,10 +23,25 @@ export class ApiError extends Error {}
 export interface StartInfo {
   /** 판 번호 ('' = 기록되지 않는 판) */
   run: string;
-  /** 드랍 씨앗 (전투 화면이 무엇이 떨어질지 미리 안다. 판정은 서버가 다시 한다) */
+  /** 서버 씨앗 (드랍 · 전투 무작위가 여기서 나온다 — 서버가 같은 씨앗으로 판을 다시 돌려 본다) */
   seed: number;
+  /** 전투를 만드는 데 쓸 것 (서버가 적어 둔 장비 능력치 · 물약 · 드랍 판정 상태. 통신 실패로 기록되지 않는 판은 없다) */
+  init?: RunInit;
   /** 시작 전에 못 보낸 결과를 먼저 보냈으면 그 뒤의 새 프로필 (화면이 이것으로 바꾼다) */
   profile?: TwelveProfile;
+}
+
+/**
+ * 판 하나를 서버에 보내는 것: 서버가 다시 돌려 본다 (replay.ts).
+ * from = 서버가 이미 받은(run_chunk) 간격 수, log = 그 뒤 끝까지의 입력. report = 기기가 낸 같은 결과 (테스트 모드 · 화면용)
+ */
+export interface RunSubmit {
+  run: string;
+  v: number;
+  from: number;
+  log: string;
+  deaths: number;
+  report: RunReport;
 }
 
 export interface TwelveApi {
@@ -33,7 +49,9 @@ export interface TwelveApi {
   /** 판 시작 (거절이면 ApiError, 통신 실패면 run '' = 기록되지 않는 판) */
   start(map: string, mode: Mode, hero: string): Promise<StartInfo>;
   /** 판 결과 → 새 프로필과 결과 (통신 실패면 null: 보관해 두었다가 resend 로 다시 보낸다) */
-  finish(report: RunReport): Promise<{ profile: TwelveProfile; result: FinishResult } | null>;
+  finish(sub: RunSubmit): Promise<{ profile: TwelveProfile; result: FinishResult } | null>;
+  /** 판 도중 입력 조각 (from 간격부터) → 서버가 지금까지 돌린 간격 수. 거절이면 ApiError, 통신 실패면 Error */
+  chunk(run: string, from: number, log: string): Promise<number>;
   /** 못 보낸 결과 다시 보내기 → 서버에 들어간 수 (서버가 이미 받아 둔 판 'already finished' 도 센다: 기록을 다시 읽어야 한다) */
   resend(): Promise<number>;
   /** 보관해 둔 (못 보낸) 결과 수 */
@@ -54,11 +72,11 @@ export interface TwelveApi {
   buy(what: string, n?: number): Promise<TwelveProfile>;
   /** 끝없는 탑에 들어간다 (floor = 1 또는 깬 보스 층의 다음 층). 거절이면 ApiError, 통신 실패면 Error */
   towerStart(floor: number, hero: string): Promise<TowerStart>;
-  /** 깬 층 보고. time = 이 판에서 지금까지 논 시간(초), potions = 그 층에서 쓴 물약 (통신 실패면 null).
+  /** 깬 층 보고. log = 그 층의 입력 (서버가 다시 돌려 본다). time · potions = 기기가 낸 같은 값 (테스트 모드 · 답을 못 받았을 때). 통신 실패면 null.
    * 답을 못 받아 다시 보냈는데 서버가 이미 받은 층이면 상태를 다시 읽어 결과를 맞춰 돌려준다 */
-  towerFloor(run: string, floor: number, time: number, potions: number[][]): Promise<{ profile: TwelveProfile; result: TowerFloorResult } | null>;
-  /** 탑 판 끝 (쓰러졌거나 그만뒀다). potions = 마지막 층에서 쓴 물약 (통신 실패면 null) */
-  towerEnd(run: string, potions: number[][]): Promise<TwelveProfile | null>;
+  towerFloor(run: string, floor: number, time: number, potions: number[][], log: string): Promise<{ profile: TwelveProfile; result: TowerFloorResult } | null>;
+  /** 탑 판 끝 (쓰러졌거나 그만뒀다). log = 마지막 층의 입력 (서버는 그 층에서 쓴 물약을 뺀다), potions = 기기가 낸 같은 값 (통신 실패면 null) */
+  towerEnd(run: string, potions: number[][], log: string): Promise<TwelveProfile | null>;
 }
 
 export interface TowerStart {
@@ -67,6 +85,8 @@ export interface TowerStart {
   seed: number;
   /** 체크포인트에서 시작했을 때 더해지는 시간 (초) */
   base: number;
+  /** 전투를 만드는 데 쓸 것 (서버가 적어 둔 장비 능력치 · 물약) */
+  init?: RunInit;
 }
 
 export interface Store {
@@ -126,9 +146,14 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
       const run = `local-${Date.now()}-${n++}`;
       const seed = Math.floor(Math.random() * 0x7fffffff);
       seeds.set(run, seed);
-      return { run, seed };
+      const p = load();
+      return { run, seed, init: { v: TWELVE_REPLAY, lo: loadoutOf(p, hero as TwelveProfile['hero']), stock: p.potions.map((r) => [...r]), drops: dropCtx(p, map, mode, seed) } };
     },
-    async finish(report) {
+    // 테스트 모드는 기기가 낸 결과를 그대로 쓴다 (다시 돌려 보지 않는다): 받은 간격 수만 센다
+    async chunk(_run, from, log) {
+      return from + decodeLog(log).ticks;
+    },
+    async finish({ report }) {
       const why = checkReport(report);
       if (why) throw new ApiError(why);
       const p = load();
@@ -157,10 +182,11 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
       if (why) throw new ApiError(why);
       // 한 번에 한 판: 끝내지 않은 앞 판은 여기서 끝난 것으로 한다
       for (const r of towers.values()) r.done = true;
+      const init: RunInit = { v: TWELVE_REPLAY, lo: loadoutOf(p, hero as TowerRun['hero']), stock: p.potions.map((r) => [...r]) };
       const run = beginTower(p, floor, hero as TowerRun['hero'], `tower-${clock()}-${n++}`, Math.floor(Math.random() * 0x7fffffff), clock());
       towers.set(run.id, run);
       save(p);
-      return { run: run.id, seed: run.seed, base: run.base };
+      return { run: run.id, seed: run.seed, base: run.base, init };
     },
     async towerFloor(id, floor, time, potions) {
       const run = towers.get(id);
@@ -187,6 +213,10 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
 
 // ---------- 서버 ----------
 
+/** 보관해 둔(못 보낸) 판: 184 부터는 입력(RunSubmit 에서 report 를 뺀 것), 그 전에 보관된 것은 예전 보고(RunReport) */
+type Pending = Omit<RunSubmit, 'report'> | RunReport;
+const isSubmit = (r: Pending): r is Omit<RunSubmit, 'report'> => typeof (r as { log?: unknown }).log === 'string';
+
 const PENDING_MAX = 5;
 /** 함수 한 번의 제한 시간 (함수는 읽기 → 규칙 → 저장을 하고, 겹치면 다시 한다) */
 const FN_TIMEOUT_MS = 20_000;
@@ -205,7 +235,7 @@ const nums = (list: string[]) => list.map(Number);
 
 export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, store: Store): TwelveApi {
   const pKey = `siatwelve:pending:${uid}`;
-  const readPending = (): RunReport[] => {
+  const readPending = (): Pending[] => {
     try {
       const v = JSON.parse(store.getItem(pKey) ?? '[]');
       return Array.isArray(v) ? v.filter((r) => r && typeof r.run === 'string' && r.run) : [];
@@ -213,7 +243,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       return [];
     }
   };
-  const writePending = (list: RunReport[]) => {
+  const writePending = (list: Pending[]) => {
     try {
       if (!list.length) store.removeItem(pKey);
       else store.setItem(pKey, JSON.stringify(list.slice(-PENDING_MAX)));
@@ -253,11 +283,31 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
   const state = async (action: string, args: unknown[] = []) => keep(normalize(await call(action, args)));
   /** 탑 판마다 체크포인트에서 더해지는 시간 (초) */
   const towerBase = new Map<string, number>();
-  const send = async (r: RunReport) => {
-    const data = (await call('finish', [
-      r.run,
-      { time: Math.floor(r.time), cleared: r.cleared, kills: r.kills, elites: r.elites, boss: r.boss, chest: r.chest, deaths: r.deaths, potions: r.potions ?? null },
-    ])) as { state: unknown; result: Partial<FinishResult> };
+  /** 판 도중 입력 조각 (twelve-action run_chunk) → 서버가 지금까지 돌린 간격 수 */
+  const chunk = async (run: string, from: number, log: string) => {
+    const d = (await call('run_chunk', [run, from, log])) as { ticks?: unknown };
+    const t = Number(d?.ticks);
+    if (!Number.isSafeInteger(t)) throw new Error('network');
+    return t;
+  };
+  /** 보관한 판 하나를 보낸다: 쌓인 입력이 한 번에 받는 만큼보다 길면 조각으로 먼저 보내고(보관한 것도 그만큼 줄인다) 끝을 보낸다 */
+  const finishArgs = async (r: Pending): Promise<unknown> => {
+    // 184 전에 시작해 보관된 판: 예전 모양 그대로 (서버는 그 판만 예전처럼 받는다)
+    if (!isSubmit(r)) {
+      return { time: Math.floor(r.time), cleared: r.cleared, kills: r.kills, elites: r.elites, boss: r.boss, chest: r.chest, deaths: r.deaths, potions: r.potions ?? null };
+    }
+    let { from, log } = r;
+    const parts = splitLog(log);
+    while (parts.length > 1) {
+      const piece = parts.shift()!;
+      from = await chunk(r.run, from, piece);
+      log = parts.join(',');
+      writePending(readPending().map((x) => (x.run === r.run ? { ...r, from, log } : x)));
+    }
+    return { v: r.v, from, log: parts[0], deaths: r.deaths };
+  };
+  const send = async (r: Pending) => {
+    const data = (await call('finish', [r.run, await finishArgs(r)])) as { state: unknown; result: Partial<FinishResult> };
     const res = data.result ?? {};
     const result: FinishResult = {
       exp: Number(res.exp) || 0,
@@ -329,24 +379,26 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       // 보낸 결과가 있거나 기록을 새로 읽었으면 새 프로필을 함께 돌려준다 (화면의 프로필이 옛것으로 남지 않게)
       const fresh = (sent > 0 || reloaded) && known ? { profile: known } : {};
       try {
-        const d = (await call('start', [map, mode, hero])) as { run?: string; seed?: number };
-        return { run: String(d.run ?? ''), seed: Number(d.seed) || 0, ...fresh };
+        const d = (await call('start', [map, mode, hero])) as { run?: string; seed?: number; init?: RunInit };
+        return { run: String(d.run ?? ''), seed: Number(d.seed) || 0, init: d.init && typeof d.init === 'object' ? d.init : undefined, ...fresh };
       } catch (e) {
         if (e instanceof ApiError) throw e;
         return { run: '', seed: Math.floor(Math.random() * 0x7fffffff), ...fresh };
       }
     },
-    async finish(report) {
-      if (!report.run) return null;
-      // 보내기 전에 먼저 보관 (보내는 도중 창이 닫혀도 남게)
-      writePending([...readPending().filter((r) => r.run !== report.run), report]);
+    chunk,
+    async finish(sub) {
+      if (!sub.run) return null;
+      // 보내기 전에 먼저 보관 (보내는 도중 창이 닫혀도 남게). 화면용 report 는 빼고 둔다
+      const keep: Pending = { run: sub.run, v: sub.v, from: sub.from, log: sub.log, deaths: sub.deaths };
+      writePending([...readPending().filter((r) => r.run !== sub.run), keep]);
       try {
-        const out = await send(report);
-        forget(report.run);
+        const out = await send(keep);
+        forget(sub.run);
         return out;
       } catch (e) {
         if (e instanceof ApiError) {
-          if (e.message !== 'need login') forget(report.run);
+          if (e.message !== 'need login') forget(sub.run);
           throw e;
         }
         return null;
@@ -365,18 +417,18 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
     enhance: (id) => state('enhance', [Number(id)]),
     buy: (what, n = 1) => state('buy', [what, n]),
     async towerStart(floor, hero) {
-      const d = (await call('tower_start', [floor, hero])) as { run?: string; seed?: number; base?: number };
+      const d = (await call('tower_start', [floor, hero])) as { run?: string; seed?: number; base?: number; init?: RunInit };
       if (!d?.run) throw new Error('no run');
       towerBase.clear();
       towerBase.set(String(d.run), Number(d.base) || 0);
-      return { run: String(d.run), seed: Number(d.seed) || 0, base: Number(d.base) || 0 };
+      return { run: String(d.run), seed: Number(d.seed) || 0, base: Number(d.base) || 0, init: d.init && typeof d.init === 'object' ? d.init : undefined };
     },
-    async towerFloor(run, floor, time, potions) {
+    async towerFloor(run, floor, time, _potions, log) {
       const before = known;
       // 통신 문제면 한 번 더 보내 본다 (서버는 같은 층을 두 번 받지 않는다: 이미 받았으면 'bad floor')
       for (let i = 0; i < 2; i++) {
         try {
-          const data = (await call('tower_floor', [run, floor, Math.floor(time), potions])) as { state: unknown; result: Partial<TowerFloorResult> };
+          const data = (await call('tower_floor', [run, floor, { v: TWELVE_REPLAY, log }])) as { state: unknown; result: Partial<TowerFloorResult> };
           const res = data.result ?? {};
           return {
             profile: keep(normalize(data.state)),
@@ -430,9 +482,9 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       }
       return null;
     },
-    async towerEnd(run, potions) {
+    async towerEnd(run, _potions, log) {
       try {
-        const p = await state('tower_end', [run, potions]);
+        const p = await state('tower_end', [run, { v: TWELVE_REPLAY, log }]);
         towerBase.delete(run);
         return p;
       } catch (e) {
