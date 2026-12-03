@@ -1,0 +1,252 @@
+/**
+ * 186_volleyball_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
+ * volleyball_open (방장 정하기 · 너무 잦음 · 잠긴 캐릭터) · volleyball_join · (volleyball-finish 가 하는 일:
+ * volleyball_part_verified → decide(다시 돌리기) → volleyball_record_verified) · volleyball_settle · 이탈 · 무효 · 권한.
+ * 몫(part)은 tests/play.ts 의 두 기기 가짜 경기에서 만든다.
+ *
+ *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
+ *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { play } from '../tests/play';
+import { decide } from '../../../supabase/functions/_shared/volleyball/finish.ts';
+import type { Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2).filter((a) => a !== '--');
+const pgDir = resolve(argv[0] ?? '.');
+const migDir = resolve(argv[1] ?? join(here, '../../../supabase/migrations'));
+const req = createRequire(join(pgDir, 'x.js'));
+const pglitePath = req.resolve('@electric-sql/pglite');
+const { PGlite } = await import(pathToFileURL(pglitePath).href);
+const pgcrypto = { name: 'pgcrypto', setup: async () => ({ bundlePath: pathToFileURL(join(dirname(pglitePath), 'pgcrypto.tar.gz')) }) };
+
+type Row = Record<string, any>;
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  create schema auth; create schema extensions;
+  grant usage on schema auth to anon, authenticated;
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant execute on function auth.uid() to anon, authenticated;
+  create publication supabase_realtime;
+  create schema cron; create table cron.jobs (name text primary key, sched text, cmd text);
+  create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.jobs values (n, s, c) on conflict (name) do update set sched = excluded.sched, cmd = excluded.cmd returning 1::bigint $$;
+  create schema net; create table net.calls (id serial, url text, headers jsonb, body jsonb);
+  create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into net.calls (url, headers, body) values (url, headers, body) returning id::bigint $$;
+`);
+for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+  try {
+    await db.exec(readFileSync(join(migDir, f), 'utf8').replace(/create extension if not exists pg_(cron|net)[^;]*;/g, ''));
+  } catch (e) {
+    throw new Error(`${f}: ${(e as Error).message}`);
+  }
+}
+console.log(`마이그레이션 적용 끝 (${migDir})`);
+
+let fails = 0;
+let checks = 0;
+const ok = (cond: boolean, msg: string) => {
+  checks++;
+  if (!cond || process.env.VERBOSE) console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
+  if (!cond) fails++;
+};
+const signUp = async (login: string): Promise<string> =>
+  (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+async function as(uid: string | null, sql: string, params: unknown[] = []): Promise<Row[]> {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`);
+  await db.exec(uid ? 'set role authenticated' : 'set role anon');
+  try {
+    return (await db.query(sql, params)).rows as Row[];
+  } finally {
+    await db.exec('reset role');
+  }
+}
+async function call(uid: string | null, sql: string, params: unknown[] = []): Promise<{ ok?: any; error?: string }> {
+  try {
+    return { ok: (await as(uid, sql, params))[0]?.r };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+async function svc(sql: string, params: unknown[] = []): Promise<{ ok?: any; error?: string }> {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role service_role`);
+  try {
+    return { ok: ((await db.query(sql, params)).rows as Row[])[0]?.r };
+  } catch (e) {
+    return { error: (e as Error).message };
+  } finally {
+    await db.exec('reset role');
+  }
+}
+const open = (u: string, room: string, opp: string, ch = 'tiger') => call(u, 'select public.volleyball_open($1, $2, $3) r', [room, opp, ch]);
+const join2 = (u: string, m: string, ch = 'pig') => call(u, 'select public.volleyball_join($1, $2) r', [m, ch]);
+const settle = (u: string, m: string) => call(u, 'select public.volleyball_settle($1) r', [m]);
+const rank = async (u: string) => (await db.query('select wins, losses from public.volleyball_rankings where user_id = $1', [u])).rows[0] as Row | undefined ?? { wins: 0, losses: 0 };
+const matchRow = async (m: string) => (await db.query('select * from public.volleyball_matches where id = $1', [m])).rows[0] as Row;
+/** 같은 사람의 판 열기 간격(0.8초)을 넘기도록 그 사람의 판을 과거로 */
+const age = (u: string, sec = 30) =>
+  db.query(`update public.volleyball_matches set created_at = created_at - make_interval(secs => $2), live_at = live_at - make_interval(secs => $2) where left_user_id = $1 or right_user_id = $1`, [u, sec]);
+
+/** volleyball-finish 가 하는 일 (몫 남기기 → 정하기 → 기록) */
+async function finish(user: string, match: string, part: Part): Promise<{ ok?: any; error?: string }> {
+  const put = await svc('select public.volleyball_part_verified($1, $2, $3) r', [match, user, part]);
+  if (put.error) return put;
+  const r = put.ok;
+  if (r.status !== 'live') return { ok: r.result };
+  const d = decide(Number(r.seed), Number(r.live_ms), r.host_part, r.guest_part, Date.now());
+  if (!d) return { ok: { status: 'waiting' } };
+  return svc('select public.volleyball_record_verified($1, $2, $3, $4, $5, $6, $7) r', [match, user, d.kind, d.left, d.right, d.winner, d.leaver]);
+}
+/** 방장 a 가 열고 b 가 들어온 판 → { id, seed } */
+async function startMatch(a: string, b: string, room: string): Promise<{ id: string; seed: number }> {
+  await age(a);
+  await age(b);
+  const o = await open(a, room, b);
+  if (o.error) throw new Error(`open: ${o.error}`);
+  const j = await join2(b, o.ok.match);
+  if (j.error) throw new Error(`join: ${j.error}`);
+  // 경기 길이만큼 시간이 흐른 것으로 (방장 기록이 흐른 시간보다 길면 무효)
+  await db.query(`update public.volleyball_matches set live_at = live_at - interval '10 minutes', created_at = created_at - interval '10 minutes' where id = $1`, [o.ok.match]);
+  return { id: o.ok.match, seed: o.ok.seed };
+}
+
+const a = await signUp('volleya');
+const b = await signUp('volleyb');
+const c = await signUp('volleyc');
+
+// ---- 예전 길은 닫혔다 ----
+ok(/permission denied/.test((await call(a, "select public.volleyball_begin('room1', 1, 0, $1, 'tiger') r", [b])).error ?? ''), 'volleyball_begin 못 부름');
+ok(/permission denied/.test((await call(a, "select public.volleyball_report(gen_random_uuid(), 3, 0, 'normal') r")).error ?? ''), 'volleyball_report 못 부름');
+ok(/permission denied/.test((await call(a, "select public.volleyball_part_verified(gen_random_uuid(), $1, '{}'::jsonb) r", [a])).error ?? ''), '기기는 volleyball_part_verified 못 부름');
+ok(/permission denied/.test((await call(a, "select public.volleyball_record_verified(gen_random_uuid(), $1, 'normal', 3, 0, 0, null) r", [a])).error ?? ''), '기기는 volleyball_record_verified 못 부름');
+ok(!!(await call(null, "select public.volleyball_open('room1', $1, 'tiger') r", [b])).error, '로그인 안 하면 open 못 부름');
+
+// ---- 판 열기 · 방장 정하기 ----
+let o = await open(a, 'room1', b);
+ok(!!o.ok?.match && Number.isInteger(o.ok.seed) && o.ok.rules === 1 && o.ok.no > 0, `a 가 판을 연다 ${JSON.stringify(o)}`);
+ok((await open(b, 'room1', a)).error?.includes('opponent hosts') === true, 'a 가 먼저 열었으면 b 는 방장이 아니다 (opponent hosts)');
+ok((await open(a, 'room1', b)).error?.includes('too soon') === true, '0.8초 안에 다시 열면 too soon');
+ok((await open(a, 'room1', a)).error?.includes('bad opponent') === true, '나 자신과는 못 연다');
+ok((await open(a, 'room1', b, 'nope')).error !== undefined, '없는 캐릭터는 거절');
+ok((await join2(c, o.ok.match)).error?.includes('no match') === true, '지목받지 않은 사람은 들어갈 수 없다');
+ok((await join2(a, o.ok.match)).error?.includes('no match') === true, '방장은 자기 판에 상대로 들어갈 수 없다');
+ok((await finish(a, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [] } as Part)).error?.includes('not live') === true, '상대가 들어오기 전에는 몫을 받지 않는다');
+let j = await join2(b, o.ok.match);
+ok(j.ok?.seed === o.ok.seed && j.ok.no === o.ok.no, `b 가 들어간다 (같은 씨앗) ${JSON.stringify(j)}`);
+ok(JSON.stringify((await join2(b, o.ok.match)).ok) === JSON.stringify(j.ok), '다시 들어가도 같은 답');
+ok((await matchRow(o.ok.match)).status === 'live', '판이 live');
+ok((await settle(a, o.ok.match)).ok?.status === 'waiting', 'settle 은 기다리는 중이라고만');
+ok((await settle(c, o.ok.match)).error?.includes('not in match') === true, '남의 판 settle 못 부름');
+ok((await finish(c, o.ok.match, { v: 1, side: 1, end: 10, pk: [], sn: [] } as Part)).error?.includes('not in match') === true, '남의 판에 몫을 못 올린다');
+ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [] } as Part)).error?.includes('bad part') === true, '상대가 방장 몫을 올리면 bad part');
+
+// ---- 정상 경기: 두 몫 → 다시 돌려 그 점수 ----
+// 실제 경기를 두 기기 가짜 통신으로 만든다 (서버가 정한 씨앗으로)
+{
+  const { id, seed } = await startMatch(a, b, 'room2');
+  const g = play(seed, 80, 40, 0.02);
+  const res = g.results[0]!;
+  const r0a = await rank(a), r0b = await rank(b);
+  const fa = await finish(a, id, g.hostPart);
+  const winnerIsHost = res.winner === 0;
+  // 방장 몫만: 방장이 이겼으면 기다리고, 졌으면 바로 기록
+  ok(winnerIsHost ? fa.ok?.status === 'waiting' : fa.ok?.status === 'done', `방장 몫만 (승자 ${res.winner}) → ${JSON.stringify(fa.ok)}`);
+  const fb = await finish(b, id, g.guestPart);
+  ok(fb.ok?.status === 'done' && fb.ok.left_score === res.score[0] && fb.ok.right_score === res.score[1], `두 몫 → 기록 ${JSON.stringify(fb.ok)} / 화면 ${res.score}`);
+  const m = await matchRow(id);
+  ok(m.winner_id === (res.winner === 0 ? a : b) && m.ended_reason === 'normal', '승자 · 끝난 까닭');
+  const r1a = await rank(a), r1b = await rank(b);
+  ok(r1a.wins + r1a.losses === r0a.wins + r0a.losses + 1 && r1b.wins + r1b.losses === r0b.wins + r0b.losses + 1, '두 사람 전적 한 판씩');
+  ok((await settle(a, id)).ok?.status === 'done', 'settle → done');
+  const again = await finish(a, id, g.hostPart);
+  ok(again.ok?.status === 'done', '끝난 판에 다시 올리면 결과만 알려 준다');
+  ok(JSON.stringify(await rank(a)) === JSON.stringify(r1a), '다시 올려도 두 번 세지 않는다');
+}
+
+// ---- 방장 몫만 있고 방장이 이긴 경기는 기록하지 않는다 · 상대 몫이 고쳐졌으면 무효 ----
+{
+  // 방장이 이기는 씨앗을 찾는다
+  let gm = null as ReturnType<typeof play> | null;
+  let mt = null as { id: string; seed: number } | null;
+  for (let i = 0; i < 8 && !gm; i++) {
+    const s = await startMatch(a, b, `room3x${i}`);
+    const g = play(s.seed, 60, 20, 0);
+    if (g.results[0]!.winner === 0) {
+      gm = g;
+      mt = s;
+    } else await db.query(`update public.volleyball_matches set status = 'void' where id = $1`, [s.id]);
+  }
+  ok(!!gm, '방장이 이긴 경기를 찾았다');
+  if (gm && mt) {
+    const before = await rank(a);
+    ok((await finish(a, mt.id, gm.hostPart)).ok?.status === 'waiting', '방장이 이긴 경기는 방장 몫만으로 기록하지 않는다');
+    ok(JSON.stringify(await rank(a)) === JSON.stringify(before), '방장 전적 그대로');
+    // 상대 몫의 패킷 하나를 바꿨다 → 방장이 쓴 것과 다름 → 무효
+    const gp = JSON.parse(JSON.stringify(gm.guestPart));
+    gp.pk[Math.floor(gp.pk.length / 2)][2] += 64 * 30;
+    const fv = await finish(b, mt.id, gp);
+    ok(fv.ok?.status === 'void', `어긋난 몫 → 무효 ${JSON.stringify(fv.ok)}`);
+    ok(JSON.stringify(await rank(a)) === JSON.stringify(before), '무효 판은 전적에 없다');
+  }
+}
+
+// ---- 이탈: 나간 사람이 스스로 알린 것만 ----
+{
+  const { id } = await startMatch(a, b, 'room4');
+  const ra = await rank(a), rb = await rank(b);
+  // 방장이 '상대가 나갔다'고 지어낸 몫(left 는 자기 몫에만 쓸 수 있다): 방장 몫의 left 는 방장 자신이 나간 것
+  const fl = await finish(b, id, { v: 1, side: 1, end: 900, pk: [], sn: [], left: 900, oppWins: true, sc: [2, 1] } as Part);
+  ok(fl.ok?.status === 'done' && fl.ok.reason === 'leave' && fl.ok.leaver_id === b, `b 가 스스로 나감 → 이탈 ${JSON.stringify(fl.ok)}`);
+  const m = await matchRow(id);
+  ok(m.winner_id === a && m.leaver_id === b, '남은 a 승, 나간 b 패');
+  const ra2 = await rank(a), rb2 = await rank(b);
+  ok(ra2.wins === ra.wins + 1 && rb2.losses === rb.losses + 1, `전적: a 승 +1, b 패 +1`);
+}
+{
+  const { id } = await startMatch(a, b, 'room5');
+  const rb = await rank(b);
+  const fl = await finish(a, id, { v: 1, side: 0, end: 900, inp: [], sw: [], pk: [], left: 900, oppWins: false, sc: [0, 1] } as Part);
+  ok(fl.ok?.status === 'done' && (await matchRow(id)).winner_id === null, `AI와 혼자 하다 나감 → 나간 사람 패만 ${JSON.stringify(fl.ok)}`);
+  ok(JSON.stringify(await rank(b)) === JSON.stringify(rb), '그때 b 전적은 그대로');
+}
+{
+  // AI 가 이어받았다는 방장 몫 + 아무도 나갔다고 하지 않는 상대 몫 → 무효
+  const { id, seed } = await startMatch(a, b, 'room6');
+  const g = play(seed, 60, 0, 0);
+  ok((await finish(a, id, { ...g.hostPart, take: 300 })).ok?.status === 'waiting', 'AI 가 이어받은 방장 몫만으로는 기록하지 않는다');
+  ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '상대 몫이 와도 누가 나갔는지 모르면 무효');
+}
+
+// ---- 시간 ----
+{
+  const { id, seed } = await startMatch(a, b, 'room7');
+  const g = play(seed, 60, 0, 0);
+  await db.query(`update public.volleyball_matches set live_at = now() - interval '5 seconds' where id = $1`, [id]);
+  await finish(a, id, g.hostPart);
+  ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '흐른 시간보다 긴 경기 기록 → 무효');
+}
+{
+  const o2 = await (async () => {
+    await age(a);
+    await age(c);
+    return open(a, 'room8', c);
+  })();
+  await db.query(`update public.volleyball_matches set created_at = now() - interval '2 minutes' where id = $1`, [o2.ok.match]);
+  ok((await join2(c, o2.ok.match)).error?.includes('too late') === true, '90초 지나 들어가면 too late');
+  // 상대 c 가 이 방에서 a 를 상대로 연 판이 20초 넘게 지났으면 a 가 다시 열 수 있다
+  await age(a);
+  ok(!!(await open(a, 'room8', c)).ok?.match, '오래된 판은 방장 정하기를 막지 않는다');
+  ok((await db.query(`select count(*)::int n from public.volleyball_matches where left_user_id = $1 and status = 'pending'`, [a])).rows[0].n === 1, '새로 열면 내 다른 pending 판은 무효');
+}
+
+console.log(`${checks - fails}/${checks} 통과`);
+if (fails) process.exit(1);

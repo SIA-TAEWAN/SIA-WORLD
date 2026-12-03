@@ -28,6 +28,8 @@ export interface MatchSetup {
   bg: number;
   /** 온라인: 경기 번호와 시작 시각 (서버 시각 ms) */
   matchNo?: number;
+  /** 온라인: 서버가 연 경기 id (186_volleyball_verify.sql volleyball_open). 없으면 기록되지 않는 경기 */
+  matchId?: string;
   startAt?: number;
 }
 
@@ -51,11 +53,12 @@ export interface MatchResult {
 /** 결과 저장이 어떻게 됐는가 */
 export interface RecordOutcome {
   /**
-   * saved 기록됨 · void 두 기기의 결과가 달라 기록 안 됨 · failed 올리지 못함 · none 올릴 것이 없음(테스트 모드)
-   * · left 내가 나간 경기(상대가 보고한다) · limit 같은 상대와 하루 30판을 채워 기록되지 않음
+   * saved 기록됨 · void 서버 확인이 맞지 않아 기록 안 됨 · failed 올리지 못함 · none 올릴 것이 없음(테스트 모드)
+   * · left 내가 나간 경기 (내 기기가 서버에 알린다) · waiting 상대 기록(또는 상대가 나간 것의 확인)을 아직 기다린다
+   * · limit 같은 상대와 하루 30판을 채워 기록되지 않음
    * · locked 잠긴 캐릭터(안 연 고양이)라서 서버가 거절해 기록되지 않음
    */
-  state: 'saved' | 'void' | 'failed' | 'none' | 'left' | 'limit' | 'locked';
+  state: 'saved' | 'void' | 'failed' | 'none' | 'left' | 'waiting' | 'limit' | 'locked';
   /** 내 전적 (읽을 수 있었으면) */
   wins?: number;
   losses?: number;

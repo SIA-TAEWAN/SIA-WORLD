@@ -14,8 +14,10 @@ export interface StartMsg {
   t: 'start';
   /** 경기 번호: 방장이 서버 시각(ms)으로 만든 숫자. 결과 저장 때 방 코드와 함께 이 경기를 가리킨다 */
   matchNo: number;
-  /** 첫 서브를 정하는 시드 */
+  /** 첫 서브를 정하는 시드 (서버가 연 경기는 서버가 정한 값) */
   seed: number;
+  /** 서버가 연 경기 id (186 volleyball_open). 없으면 기록되지 않는 경기 (테스트 모드 · 서버에 열지 못함) */
+  id?: string;
   /** 배경 번호 0~2 */
   bg: number;
   /** 카운트다운이 끝나고 경기가 시작되는 시각 (서버 시각 ms) — 두 기기가 같은 순간에 시작한다 */
@@ -56,6 +58,7 @@ export function cleanStart(raw: unknown, now: number): StartMsg | null {
   }
   if (ps[0].id === ps[1].id) return null;
   const bg = fin(s.bg) ? ((Math.floor(s.bg) % 3) + 3) % 3 : 0;
-  return { t: 'start', matchNo: Math.floor(s.matchNo), seed: Math.floor(Math.abs(s.seed)) % 0x7fffffff, bg, startAt: s.startAt, players: [ps[0], ps[1]] };
+  const id = typeof s.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.id) ? s.id : undefined;
+  return { t: 'start', matchNo: Math.floor(s.matchNo), seed: Math.floor(Math.abs(s.seed)) % 0x7fffffff, bg, startAt: s.startAt, players: [ps[0], ps[1]], ...(id ? { id } : {}) };
 }
 
