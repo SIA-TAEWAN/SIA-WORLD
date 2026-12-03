@@ -39,6 +39,11 @@ button{font:inherit;color:inherit}
 .title-side{display:flex;flex-direction:column;align-items:stretch;gap:10px}
 .logo{font-size:clamp(44px,13vh,72px);text-align:center;color:var(--accent);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;line-height:1.05;text-shadow:0 6px 0 var(--outline)}
 .sub{text-align:center;color:var(--white);font-size:16px;-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
+.best{text-align:center;color:var(--accent);font-size:15px;-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
+.menu-btns .btn small{font-size:13px;opacity:.85;margin-left:4px}
+.msgbox{margin:auto;padding:18px 22px;text-align:center;font-size:17px;line-height:1.5;max-width:min(520px,92vw)}
+.res-card #srv{grid-column:1 / -1}
+.res-card #srv .btn.sm{padding:2px 10px;font-size:13px}
 .menu-btns{display:flex;flex-direction:column;gap:10px}
 .menu-btns .row{display:flex;gap:10px}
 .menu-btns .row .btn{flex:1}

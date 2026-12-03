@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bot": "node scripts/bot-run.ts",
-    "chapters": "node scripts/chapters-check.ts"
+    "chapters": "node scripts/chapters-check.ts",
+    "boss": "node scripts/boss-run.ts",
+    "pgcheck": "node scripts/pg-check.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

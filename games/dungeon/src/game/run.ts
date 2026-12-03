@@ -5,6 +5,7 @@
  *   run.update(deltaMs, input)  // 프레임마다. 돈 틱의 사건은 onTick 으로
  *   run.alpha                   // 0~1: prev → 지금 사이 그리기 비율
  *   run.queue(cmd)              // 다음 틱에 적용할 명령 (링 바로 고르기 · 이어하기 · 건너뛰기)
+ *   run.cut()                   // 지금까지의 기록 조각을 떼어 낸다 (서버로 보내는 조각 — 새 기록은 다음 틱부터)
  *
  * M2(둘이 하기)는 시아보글처럼 input 이 [1P, 2P] 를 돌려주고, 손님은 방장이 보낸 줄을 같은 엔진으로 돌린다.
  */
@@ -17,7 +18,7 @@ export interface Pos { x: number; y: number; z: number }
 export type Inputs = number | readonly number[];
 
 export class Run {
-  readonly log = new LogWriter();
+  log = new LogWriter();
   acc = 0;
   paused = false;
   /** 한 틱 전 위치: 'p<idx>' · 'e<id>' · 's<id>' · 'd<id>' · 'cam' */
@@ -56,6 +57,13 @@ export class Run {
     step(this.s, arr, cmds);
     this.usPerTick = this.usPerTick * 0.95 + (performance.now() - t0) * 1000 * 0.05;
     this.onTick?.(this.s.events);
+  }
+
+  /** 기록 조각 떼어 내기 (서버 dungeon-finish 로 보낼 것): 입력 · 명령(절대 틱) · 틱 수. 아직 안 돈 명령(queue)은 다음 조각에 들어간다 */
+  cut(): { log: string; cmds: string; ticks: number } {
+    const w = this.log;
+    this.log = new LogWriter();
+    return { log: w.toString(), cmds: w.commandsText(), ticks: w.ticks };
   }
 
   /** 그릴 위치: prev → 지금 사이 (크게 뛴 것은 건너뜀 — 순간 이동 · 보스방) */

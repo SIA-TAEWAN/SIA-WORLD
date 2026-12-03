@@ -2,7 +2,10 @@
  * 시아던전: 타이틀 → 직업 고르기 → 판 (Phaser PlayScene + HTML 정보판 · 장 사이 화면) → 끝 (엔딩 / 아직 없는 장 / 게임오버).
  * 화면 글자 · 버튼 · 정보판은 HTML(#app) — shared/brand.js 가 게임 이름을 닉네임으로 바꿀 수 있게. Phaser 캔버스(#game)는 그림만.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
- * 아직 서버 연결이 없다 (로그인 · 저장 · 랭킹 · 시아코인은 M4). 둘이 하기는 테스트 모드 ?duo=bot (2P = 봇) 만. 주소 값은 ./net/local.ts.
+ * 서버 (M4, 176_dungeon.sql · dungeon-finish): 로그인(shared/auth.js — 닫힌 게임이면 로비로) → dungeon_start 가 정한 시드로 판 →
+ * 장을 깰 때 · 다음 장을 시작할 때(저장 지점) · 끝날 때 기록 조각을 ./net/chunks.ts 로 보낸다 (서버가 같은 엔진으로 다시 돌려 시아코인 · 최고 점수).
+ * 나갔다 오면 타이틀의 [이어하기] 로 저장한 장 처음부터 (dungeon_load). 둘이 하기 방은 M2 (서버 모드에서는 '준비 중').
+ * 테스트 모드 ?local=1 (localhost) 은 서버 없이 그대로 — 둘이 하기는 ?duo=bot (2P = 봇). 주소 값은 ./net/local.ts.
  */
 import './style.css';
 import Phaser from 'phaser';
@@ -25,7 +28,13 @@ import { ringIconHtml } from './ui/icons.ts';
 import {
   LOCAL_BOT, LOCAL_CLASS, LOCAL_DUO, LOCAL_GOD, LOCAL_GOLD, LOCAL_LV, LOCAL_MODE, LOCAL_ROUTE, LOCAL_SEED, LOCAL_START, partnerOf,
 } from './net/local.ts';
-import { enterLandscape, exitLandscape, loadSound, mountLandscape, worldHome, type SoundModule } from './net/world.ts';
+import {
+  enterLandscape, enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, worldSupabase, type SoundModule, type WorldUser,
+} from './net/world.ts';
+import { ApiError, createServerApi, reasonText, type ChunkAnswer, type DungeonApi, type DungeonInfo } from './net/api.ts';
+import { ChunkSender } from './net/chunks.ts';
+import { DUNGEON_RULES, SERVER, newRunState } from '../../../supabase/functions/_shared/dungeon/server.ts';
+import { mountSeason } from '../../../shared/season.js';
 import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
 
 // ---------------- 화면 틀 ----------------
@@ -46,6 +55,9 @@ app.innerHTML = `
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
   <div class="toast" id="toast"></div>`;
 
+let menuOpen = true;
+// 계절 꾸미기: 메뉴 화면에만 (판에서는 끈다)
+mountSeason({ zIndex: 3, density: 0.8, when: () => menuOpen });
 void mountLandscape();
 // SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
 document.addEventListener('click', (e) => {
@@ -56,8 +68,12 @@ window.addEventListener('pagehide', () => exitLandscape());
 
 // ---------------- 소리 ----------------
 let snd: SoundModule | null = null;
+let bgmScene = 'main';
 const sfx = (name: string, o?: { rate?: number; volume?: number }) => { try { snd?.play(name, o); } catch { /* 소리 없이 */ } };
-void loadSound().then((m) => { snd = m; }).catch(() => {});
+/** 배경음: shared/audio/bgm/dungeon/main.mp3 (길) · boss.mp3 (보스방), 끝 화면은 common/win · lose */
+function bgm(scene: string) { if (bgmScene === scene && snd) return; bgmScene = scene; try { snd?.playBgm('dungeon', scene); } catch { /* 배경음 없이 */ } }
+void loadSound().then((m) => { snd = m; try { m.playBgm('dungeon', bgmScene); } catch { /* 배경음 없이 */ } }).catch(() => {});
+window.addEventListener('pointerdown', () => { try { snd?.playBgm('dungeon', bgmScene); } catch { /* 배경음 없이 */ } }, { once: true });
 function openSound(onClose?: () => void) { try { snd ? snd.openSoundSettings(onClose) : toast('소리 설정을 열지 못했어요'); } catch { toast('소리 설정을 열지 못했어요'); } }
 
 // ---------------- 상태 ----------------
@@ -65,7 +81,13 @@ let game: Phaser.Game;
 let pick: ClassId = LOCAL_CLASS ?? 'knight';
 const input = new Input();
 let touchOn = isTouchDevice();
-interface Current { run: Run; cls: ClassId; duo: boolean; ended: boolean; endTimer: number }
+/** 서버 (테스트 모드면 null) */
+let api: DungeonApi | null = null;
+let me: WorldUser | null = null;
+let info: DungeonInfo | null = null;
+/** 서버 판: 기록 조각 보내기 · 이 판에서 받은 시아코인 · 마지막 답 */
+interface NetRun { run: string; sender: ChunkSender; coins: number; answer: ChunkAnswer | null; quit: boolean }
+interface Current { run: Run; cls: ClassId; duo: boolean; ended: boolean; endTimer: number; net: NetRun | null }
 let current: Current | null = null;
 const touch: TouchUi = mountTouch(app, input, () => openRing());
 window.addEventListener('touchstart', () => { if (!touchOn) { touchOn = true; if (current) showTouch(true); } }, { passive: true, once: true });
@@ -89,6 +111,7 @@ const spellList = (c: ClassId) => (CLASSES[c].spells.length ? CLASSES[c].spells.
 
 // ---------------- 메뉴 ----------------
 function setMenu(html: string, cls: string) {
+  menuOpen = true;
   $('playUi').classList.add('hidden');
   showTouch(false);
   const m = $('menu');
@@ -99,7 +122,8 @@ function setMenu(html: string, cls: string) {
 }
 function topbar(back: 'world' | 'title', title = '') {
   const left = back === 'world' ? `<a class="back" href="${worldHome()}">← SIA WORLD</a>` : '<button class="back" type="button" data-back>← 뒤로</button>';
-  return `<div class="topbar">${left}<span class="ttl">${title}</span><span class="sp"></span>${LOCAL_MODE ? '<span class="pill">테스트 모드</span>' : ''}</div>`;
+  const coins = info && !LOCAL_MODE ? `<span class="pill">🪙 ${info.siaCoins.toLocaleString()}</span>` : '';
+  return `<div class="topbar">${left}<span class="ttl">${title}</span><span class="sp"></span>${coins}${LOCAL_MODE ? '<span class="pill">테스트 모드</span>' : ''}</div>`;
 }
 function toTitleScene() {
   if (!game) return;
@@ -111,7 +135,11 @@ function toTitleScene() {
 
 function showTitle() {
   toTitleScene();
+  bgm('main');
   game.events.emit('dungeon-lead', '', 'left');
+  const sv = !LOCAL_MODE ? info?.saved ?? null : null;
+  const best = !LOCAL_MODE && info && info.bestSolo > 0
+    ? `<div class="best">최고 ${info.bestSolo.toLocaleString()}점 · ${info.bestSoloChapter}장${info.soloRank ? ` · 혼자 랭킹 ${info.soloRank}위` : ''}</div>` : '';
   const m = setMenu(`
     ${topbar('world')}
     <div class="title-main">
@@ -119,19 +147,36 @@ function showTitle() {
       <div class="title-side">
         <div class="logo">시아던전</div>
         <div class="sub">다섯 모험가가 요괴에게 빼앗긴 십이지 땅을 되찾아요</div>
+        ${best}
         <div class="menu-btns">
-          <button class="btn primary big" id="solo" type="button">혼자 하기 ▶</button>
+          ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
+          <button class="btn ${sv ? '' : 'primary big'}" id="solo" type="button">${sv ? '새로 하기' : '혼자 하기 ▶'}</button>
           ${LOCAL_MODE
     ? '<button class="btn" id="duo" type="button">둘이 하기 👫 <small class="tag">봇 친구</small></button>'
     : '<button class="btn soon" id="duo" type="button" disabled>둘이 하기 👫 <small>준비 중</small></button>'}
           <div class="row">
             <button class="btn" id="howBtn" type="button">🎮 조작법</button>
+            ${LOCAL_MODE ? '' : '<button class="btn" id="rankBtn" type="button">🏆 랭킹</button>'}
             <button class="btn" id="soundBtn" type="button">⚙️ 설정</button>
           </div>
         </div>
       </div>
     </div>`, 'title');
-  m.querySelector('#solo')!.addEventListener('click', () => { sfx('click'); showSelect(LOCAL_DUO); });
+  m.querySelector('#solo')!.addEventListener('click', () => {
+    sfx('click');
+    // 저장한 판이 있는데 새로 하면 그 판은 닫힌다 (저장은 한 사람에 하나)
+    if (sv) {
+      popup(`<h3>새로 할까요?</h3><p class="msg">저장한 ${sv.chapter}장 판은 더 이어할 수 없게 돼요.</p>
+        <div class="btns"><button class="btn" id="nNo" type="button">아니요</button><button class="btn primary" id="nYes" type="button">새로 하기</button></div>`, (el) => {
+        el.querySelector('#nNo')!.addEventListener('click', () => closePop());
+        el.querySelector('#nYes')!.addEventListener('click', () => { closePop(); showSelect(false); });
+      });
+      return;
+    }
+    showSelect(LOCAL_DUO);
+  });
+  m.querySelector('#resume')?.addEventListener('click', () => { enterLandscape(); sfx('click'); if (sv) void startServerRun(sv.cls, sv.run); });
+  m.querySelector('#rankBtn')?.addEventListener('click', async () => { sfx('click'); if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
   m.querySelector('#duo')!.addEventListener('click', () => { sfx('click'); showSelect(true); });
   m.querySelector('#howBtn')!.addEventListener('click', () => { sfx('click'); showHow(pick); });
   m.querySelector('#soundBtn')!.addEventListener('click', () => openSound());
@@ -168,6 +213,7 @@ function showHow(cls: ClassId, onClose?: () => void) {
 }
 
 const startChapterId = () => LOCAL_START ?? 'rat';
+const chapterName = (id: string) => { try { return chapterById(id).name; } catch { return id; } };
 function showSelect(duo: boolean) {
   toTitleScene();
   const render = () => {
@@ -217,19 +263,105 @@ function planOf(ids: string[]): string[] {
 }
 
 function startRun(cls: ClassId, duo: boolean) {
+  if (api) { void startServerRun(cls); return; }
   const seed = LOCAL_SEED ?? Math.floor(Math.random() * 2 ** 31);
   const players = duo ? [{ cls }, { cls: partnerOf(cls) }] : [{ cls }];
   const s = createGame({
     seed, players, start: startChapterId(), lv: LOCAL_LV ?? undefined, gold: LOCAL_GOLD ?? undefined, plan: planOf(LOCAL_ROUTE), god: LOCAL_GOD,
   });
+  beginRun(s, cls, duo, null);
+}
+
+function beginRun(s: GameState, cls: ClassId, duo: boolean, net: NetRun | null) {
   const run = new Run(s);
   window.clearTimeout(current?.endTimer ?? 0);
-  current = { run, cls, duo, ended: false, endTimer: 0 };
+  current = { run, cls, duo, ended: false, endTimer: 0, net };
   enterPlay();
+}
+
+/** 서버 판 시작 (resumeRun 이 있으면 그 판을 저장 지점부터 이어하기) */
+let starting = false;
+async function startServerRun(cls: ClassId, resumeRun?: string) {
+  if (!api || starting) return;
+  starting = true;
+  const btns = document.querySelectorAll<HTMLButtonElement>('#go, #resume, #again');
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const st = resumeRun ? await api.load(resumeRun) : await api.start(cls, 'solo');
+    const classes = st.classes.length ? st.classes : [cls];
+    // 서버(dungeon-finish)가 만드는 것과 똑같이: 시드 + 직업만 (테스트 모드 값은 쓰지 않는다)
+    const s = st.state ?? newRunState(st.seed, classes);
+    s.events = [];
+    const sender = new ChunkSender(api, st.run, st.seq);
+    const net: NetRun = { run: st.run, sender, coins: 0, answer: null, quit: false };
+    sender.onResult = (r) => onChunkAnswer(net, r);
+    sender.onError = (e, fatal) => onChunkError(e, fatal);
+    if (info) info.saved = null;
+    beginRun(s, classes[0], false, net);
+  } catch (e) {
+    toast(reasonText(e));
+    // 이어할 수 없는 판 (규칙이 바뀜 · 너무 오래됨 · 이미 끝남) → 타이틀을 다시 그린다
+    if (resumeRun && e instanceof ApiError) { await refreshInfo(); showTitle(); }
+  } finally {
+    starting = false;
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+/** 서버 기록 상태 다시 읽기 (실패하면 그대로) */
+async function refreshInfo() {
+  if (!api) return;
+  try { info = await api.state(); } catch { /* 그대로 */ }
+}
+
+/** 지금까지의 기록 조각을 떼어 서버로 (장 깸 · 장 시작 = 저장 지점 · 끝 · 10분) */
+function sendPiece(cur: Current, kind: 'mid' | 'save' | 'final') {
+  const net = cur.net;
+  if (!net) return;
+  const c = cur.run.cut();
+  void net.sender.push({ ...c, final: kind === 'final', save: kind === 'save' });
+}
+
+function onChunkAnswer(net: NetRun, r: ChunkAnswer) {
+  net.answer = r;
+  const mine = r.players[0];
+  if (mine?.coins) {
+    net.coins += mine.coins;
+    toast(`🪙 시아코인 +${mine.coins} (${r.cleared}장까지 깸)`);
+  }
+  if (info && mine?.siaCoins != null) info.siaCoins = mine.siaCoins;
+  if (r.final) void refreshInfo();
+  paintServerLine();
+}
+
+function onChunkError(e: unknown, fatal: boolean) {
+  if (fatal) toast(`${reasonText(e)} — 이 판은 더 기록되지 않아요`);
+  else toast('서버에 기록을 보내지 못했어요. 다음 장에서 다시 보낼게요');
+  if (e instanceof ApiError && e.message === 'old rules') toast('게임이 새로 바뀌었어요. 새로 고침해 주세요');
+  paintServerLine();
+}
+
+/** 끝 화면의 서버 기록 줄 */
+let resultNet: NetRun | null = null;
+function paintServerLine() {
+  const el = document.getElementById('srv');
+  const net = resultNet;
+  if (!el || !net) return;
+  const s = net.sender;
+  const mine = net.answer?.players[0];
+  let html: string;
+  if (s.dead) html = `<span>서버 기록</span><b>${esc(reasonText(s.dead))}</b>`;
+  else if (s.waiting && s.stalled) html = '<span>서버 기록</span><b>보내지 못했어요 <button class="btn sm" id="srvRetry" type="button">다시 보내기</button></b>';
+  else if (s.waiting) html = '<span>서버 기록</span><b>보내는 중…</b>';
+  else if (mine) html = `<span>서버 기록 ✔</span><b>🪙 +${net.coins} · 최고 ${mine.best.toLocaleString()}점${mine.rank ? ` · 혼자 랭킹 ${mine.rank}위` : ''}</b>`;
+  else html = '<span>서버 기록</span><b>깬 장이 없어요</b>';
+  el.innerHTML = html;
+  el.querySelector('#srvRetry')?.addEventListener('click', () => { void s.retry().then(paintServerLine); paintServerLine(); });
 }
 
 function enterPlay() {
   const cur = current!;
+  menuOpen = false;
   $('menu').classList.add('hidden');
   closePop();
   $('playUi').classList.remove('hidden');
@@ -335,10 +467,13 @@ function askCurse(drop: number) {
 function endRun() {
   const cur = current;
   if (!cur) return;
+  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장한 장 처음부터 이어할 수 있다)
+  if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, 'mid'); }
   cur.ended = true;
   window.clearTimeout(cur.endTimer);
   input.enabled = false;
   touch.reset();
+  resultNet = cur.net;
   showResult(cur.run.s, cur.cls, cur.duo);
   current = null;
 }
@@ -379,6 +514,12 @@ function onGameEvent(e: GameEvent, s: GameState) {
   if (e.t === 'cursed' && e.p === 0) toast('🩸 저주받은 무기를 들었어요');
   if (e.t === 'holyWeapon' && e.p === 0) toast('🌟 성스러운 무기가 되었어요!');
   if (e.t === 'chapter') { tipQueue.length = 0; }
+  // 서버 기록 조각: 이 틱까지 (장 깸 → 시아코인 · 장 시작 → 저장 지점 · 끝)
+  if (cur.net) {
+    if (e.t === 'clear') sendPiece(cur, 'mid');
+    else if (e.t === 'chapter') sendPiece(cur, 'save');
+    else if (e.t === 'end' || e.t === 'over') sendPiece(cur, 'final');
+  }
   if (e.t === 'end' || e.t === 'over') {
     // 연출을 조금 보여 주고 끝 화면으로
     cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, e.t === 'end' ? 1800 : 1600);
@@ -397,6 +538,9 @@ function frame() {
   const me = s.players[0];
   const ch = chapterOf(s);
   hud.update(s);
+  // 한 장에서 오래 머물면 조각을 잘라 보낸다 (서버 한 번 다시 돌리기가 짧게)
+  if (cur.net && cur.run.log.ticks >= SERVER.cutTicks) sendPiece(cur, 'mid');
+  bgm(s.bossRoom && (s.phase === 'play' || s.phase === 'dead') ? 'boss' : 'main');
   updateBossBar($('bossbar'), s, bossCache);
   screens.update(s);
   const between = !!screens.active;
@@ -461,6 +605,11 @@ function frame() {
 
 // ---------------- 끝 화면 (엔딩 · 아직 없는 장 · 게임오버 · 그만두기) ----------------
 function showResult(s: GameState, cls: ClassId, duo: boolean) {
+  const net = resultNet;
+  // 서버 판을 도중에 그만둠 → [이어하기] (저장한 장 처음부터, dungeon_load)
+  const quit = !!net && net.quit && !net.sender.dead;
+  // 저장 지점은 장 시작이라, 장을 깬 뒤 상점 · 갈림길에서 그만둬도 그 장 처음부터
+  const saveCh = Math.max(1, s.chapter);
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;
@@ -484,17 +633,67 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
           <div class="row"><span>이번 장 시간</span><b>${Math.floor(sec / 60)}분 ${sec % 60}초</b></div>
           <div class="row"><span>이어하기</span><b>${s.continuesUsed}번</b></div>
           ${rows}
+          ${net ? '<div class="row" id="srv"></div>' : ''}
         </div>
-        <div class="btns"><button class="btn" id="toTitle" type="button">타이틀</button><button class="btn primary" id="again" type="button">다시 하기 ▶</button></div>
+        ${quit ? `<div class="small">저장한 ${saveCh}장 처음부터 이어할 수 있어요</div>` : ''}
+        <div class="btns"><button class="btn" id="toTitle" type="button">타이틀</button><button class="btn primary" id="again" type="button">${quit ? '이어하기 ▶' : '다시 하기 ▶'}</button></div>
       </div>
     </div>`, 'result');
   sfx(won || open ? 'win' : 'lose');
-  m.querySelector('#toTitle')!.addEventListener('click', () => { sfx('click'); showTitle(); });
-  m.querySelector('#again')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(cls, duo); });
+  bgm(quit ? 'main' : won || open ? 'win' : 'lose');
+  paintServerLine();
+  m.querySelector('#toTitle')!.addEventListener('click', async () => {
+    sfx('click');
+    if (net) { await net.sender.idle(); await refreshInfo(); }
+    showTitle();
+  });
+  m.querySelector('#again')!.addEventListener('click', async () => {
+    enterLandscape();
+    sfx('click');
+    if (quit && net) { await net.sender.idle(); void startServerRun(cls, net.run); return; }
+    startRun(cls, duo);
+  });
 }
 
 // ---------------- 시작 ----------------
+/** 연결 못 함 · 사람이 많음 같은 안내만 있는 화면 */
+function message(html: string) {
+  const m = $('menu');
+  m.className = 'menu m-title';
+  m.innerHTML = `<div class="panel msgbox">${html}</div>`;
+}
+
+/** 서버 모드: 로그인(닫힌 게임이면 shared/auth.js 가 로비로) · 접속 인원 · 기록 읽기 */
+async function connect(): Promise<boolean> {
+  try {
+    const auth = await loadAuth();
+    me = await auth.requireLogin();
+    auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    const lobby = await enterLobby(me);
+    if (lobby?.full) {
+      void lobby.leave();
+      message(`지금은 시아던전에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+      return false;
+    }
+    api = createServerApi(await worldSupabase());
+    info = await api.state();
+    if (info.rules && info.rules !== DUNGEON_RULES) {
+      message(`게임이 새로 바뀌었어요.<br/>새로 고침해 주세요.<br/><br/><button class="btn primary" id="reload" type="button">새로 고침</button>`);
+      document.getElementById('reload')?.addEventListener('click', () => location.reload());
+      return false;
+    }
+    if (info.staleSave) toast('게임이 새로워져서 저장한 판은 이어할 수 없어요');
+    return true;
+  } catch (e) {
+    message(`SIA WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
+      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    document.getElementById('retry')?.addEventListener('click', () => location.reload());
+    return false;
+  }
+}
+
 async function main() {
+  if (!LOCAL_MODE && !(await connect())) return;
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
   game = new Phaser.Game({
     type: Phaser.AUTO,
