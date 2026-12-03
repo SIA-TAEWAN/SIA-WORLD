@@ -177,7 +177,7 @@ export type Order =
 export function createMap(seed: number, opts: { events?: boolean } = {}): MapState {
   const first = (new Rng(mixSeed(seed, 5)).u32() & 1) as Side;
   const s: MapState = {
-    seed: seed >>> 0, rng: mixSeed(seed, 7), events: opts.events ?? true, turn: 1, first, side: first, money: [MAP.startMoney, MAP.startMoney],
+    seed: seed >>> 0, rng: mixSeed(seed, 7), events: opts.events ?? true, turn: 1, first, side: first, money: [MAP.startMoney + FACTION_MAP.startMoney[0], MAP.startMoney + FACTION_MAP.startMoney[1]],
     owner: REGIONS.map((r) => r.owner0), armies: [], sea: [], nextId: 1, seq: 0, step: 0, pending: { k: 'orders', side: first }, winner: null, why: null, log: [],
   };
   // 처음 부대: 수도 + 요새 두 곳 (홍군 기마 특성: 부대마다 기병을 더)

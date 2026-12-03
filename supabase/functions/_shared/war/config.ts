@@ -9,9 +9,10 @@
  */
 /**
  * 1 = 첫 공개 · 2 = 실시간 전투에도 요새 · 수도 방어 (battle.ts BTL.fortBlock, 162_war_rules2.sql) ·
- * 3 = 포 장전 6초 (166) · 4 = 전투 천천히 + 열차 습격 올라타기 구간 (167_war_rules4.sql)
+ * 3 = 포 장전 6초 (166) · 4 = 전투 천천히 + 열차 습격 올라타기 구간 (167_war_rules4.sql) ·
+ * 5 = 4줄 전투 · 대형 · 일제 사격 · 부관 벌칙 · 진영 특성, 계절 · 모병 · 배 · 보급선 · 매 차례 열차 · 매복, 요새 · 열차 지키기 (170_war_rules5.sql)
  */
-export const WAR_RULES = 4;
+export const WAR_RULES = 5;
 
 /** 진영: 0 = 청군(동쪽, 쥐·소·호랑이·토끼·용·뱀) · 1 = 홍군(서쪽, 말·양·원숭이·닭·개·돼지) */
 export type Side = 0 | 1;
@@ -106,6 +107,8 @@ export const FACTION_MAP = {
   stationBonus: [1, 0] as [number, number],
   supplyCut: [0, 0] as [number, number],
   startCav: [0, 2] as [number, number],
+  /** 처음 돈 더 (진영별) — 홍군은 철도역 보급이 적은 만큼 */
+  startMoney: [0, 1] as [number, number],
 };
 
 /** 기록 상한 */

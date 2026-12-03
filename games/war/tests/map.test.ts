@@ -35,7 +35,7 @@ describe('지도', () => {
       expect(s.owner[6]).toBe(-1);
       expect(armiesOf(s, 0).length).toBeGreaterThanOrEqual(3);
       expect(s.pending).toEqual({ k: 'orders', side: first });
-      expect(s.money[1 - first]).toBe(MAP.startMoney + MAP.secondMoney);
+      expect(s.money[1 - first]).toBe(MAP.startMoney + FACTION_MAP.startMoney[1 - first] + MAP.secondMoney);
       const second = (1 - first) as Side;
       const bonus = armiesAt(s, first === 0 ? 3 : 7, second)[0];
       expect(bonus.inf).toBe(MAP.baseForce.inf + MAP.secondForce.inf);
@@ -180,7 +180,7 @@ describe('지도', () => {
     expect(s.log.find((e) => e.k === 'supply')).toEqual({ k: 'supply', side: 0, amount: MAP.moneyPerStation + FACTION_MAP.stationBonus[0] });
     expect(s.money[0]).toBe(MAP.startMoney + 4);
     endTurn(s);
-    expect(s.money[1]).toBe(MAP.startMoney + MAP.moneyPerStation - FACTION_MAP.supplyCut[1]);
+    expect(s.money[1]).toBe(MAP.startMoney + FACTION_MAP.startMoney[1] + MAP.moneyPerStation - FACTION_MAP.supplyCut[1]);
     expect(trainRoute(s, 0)).toEqual([10]);
     // 홍군이 가운데 역(5)을 갖고 그 위에 청군 부대가 있으면 (테스트용으로 직접) → 홍군 다음 보급 때 청군이 습격할지 고른다
     const s2 = createMap(seedFirst(1), { events: false });
