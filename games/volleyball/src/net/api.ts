@@ -173,7 +173,7 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): VolleyApi {
 }
 
 /**
- * AI 대전 전적 기록용 서버 함수 (056_ai_matches.sql). 테스트 모드는 null (서버를 부르지 않는다).
+ * AI 대전 전적 기록용 서버 함수 (056_ai_matches.sql 의 판 표, 188_volleyball_ai_verify.sql · volleyball-finish). 테스트 모드는 null (서버를 부르지 않는다).
  * 연결하지 못하면 예외 → 그 경기는 기록하지 못한 것으로 끝난다. character: 내 캐릭터 (랭킹에 보인다)
  */
 export async function getAiRpc(character: ZodiacId): Promise<AiRpc | null> {
@@ -185,8 +185,28 @@ export async function getAiRpc(character: ZodiacId): Promise<AiRpc | null> {
     return data as unknown;
   };
   return {
-    start: async () => parseStart(await rpc('ai_match_start', { p_game: 'volleyball', p_difficulty: 'normal', p_character: character })),
-    finish: async (id, won) => parseFinish(await rpc('ai_match_finish', { p_id: id, p_won: won })),
+    // 188: 서버가 씨앗을 정해 판을 연다 (ai_match_start + 씨앗)
+    start: async () => parseStart(await rpc('volleyball_ai_start', { p_character: character })),
+    // 승패는 보내지 않는다: 서버(volleyball-finish)가 내 조작 기록을 다시 돌려 정한다. 거절이면 그 까닭을 message 로 (aiRecord.ts rejected · too early)
+    finish: async (id, _won, part) => {
+      // 기록 없는 결과(188 전에 맡겨 둔 것)는 서버가 받지 않는다: 거절로 보고 버린다
+      if (!part) throw new Error('bad result');
+      const call = sb.functions.invoke('volleyball-finish', { body: { ai: id, part } });
+      const res = await Promise.race([call, new Promise<null>((r) => setTimeout(() => r(null), FN_TIMEOUT_MS))]);
+      if (!res) throw new Error('timeout');
+      if (res.error) {
+        const ctx = (res.error as { context?: { json?: () => Promise<unknown> } }).context;
+        let msg = res.error.message;
+        try {
+          const j = (await ctx?.json?.()) as { error?: string } | undefined;
+          if (j?.error) msg = j.error;
+        } catch {
+          /* 그대로 */
+        }
+        throw new Error(msg);
+      }
+      return parseFinish(res.data);
+    },
     cancel: async (id) => parseCancel(await rpc('ai_match_cancel', { p_id: id })),
   };
 }

@@ -2,6 +2,7 @@ import { STEP_MS } from '../src/game/constants';
 import { aiInput, makeAi } from '../src/game/ai';
 import { makeRng } from '../src/game/rng';
 import { NO_INPUT } from '../src/game/sim';
+import { Match } from '../src/match/game';
 import type { NetMsg } from '../src/net/channel';
 import type { MatchResult, MatchSetup } from '../src/match/game';
 import { OnlineMatch } from '../src/match/online';
@@ -54,4 +55,37 @@ export function play(seed: number, lag: number, jitter = 0, drop = 0) {
   host.dispose();
   guest.dispose();
   return out;
+}
+
+const aiSetup = (seed: number): MatchSetup => ({
+  mode: 'ai', mySide: 0, seed, bg: 0,
+  fighters: [{ name: '나', char: 'tiger', ai: false }, { name: 'AI', char: 'pig', ai: true }],
+});
+
+/**
+ * 화면처럼 들쭉날쭉한 프레임 간격(8~40ms, 가끔 멈춤)으로 AI 대전 한 판을 끝까지 한다. 사람 자리는 다른 AI 가 누른다.
+ * reseed: 카운트다운 중에 서버 씨앗으로 바꾼다 (matchView 와 같은 순서: hold → 씨앗 → reseed → 풀기)
+ */
+export function playAi(seed: number, opts: { reseed?: number; quitAt?: number } = {}) {
+  const m = new Match(aiSetup(seed));
+  const me = makeAi(0, seed * 7 + 3);
+  const rng = makeRng(seed + 99);
+  let now = 0;
+  let res: MatchResult | null = null;
+  m.onOver = (r) => (res = r);
+  if (opts.reseed !== undefined) m.hold = true;
+  for (let f = 0; f < 200_000 && !res; f++) {
+    now += rng() < 0.02 ? 300 : 8 + rng() * 32;
+    if (opts.reseed !== undefined && f === 400) {
+      if (m.phase !== 'countdown' || !m.reseed(opts.reseed)) throw new Error('reseed failed');
+      m.hold = false;
+    }
+    if (opts.quitAt !== undefined && m.state.tick >= opts.quitAt) {
+      m.quit();
+      break;
+    }
+    Object.assign(m.input, m.phase === 'play' ? aiInput(me, m.state) : NO_INPUT);
+    m.update(now);
+  }
+  return { result: res as MatchResult | null, part: m.aiPart(), match: m };
 }

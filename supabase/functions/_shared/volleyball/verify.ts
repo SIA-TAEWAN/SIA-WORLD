@@ -17,6 +17,7 @@
 import { GROUND_Y } from './constants.ts';
 import { NO_INPUT, createState, setPlayer, step, type Input, type Side, type SimState } from './sim.ts';
 import { Q, bitsIn, decodePacket, extrapolatePlayer, type PacketRow, type PlayerPacket } from './net.ts';
+import { aiInput, makeAi } from './ai.ts';
 
 /** 규칙 판본: SQL public._volleyball_rules() 와 같아야 한다 */
 export const VOLLEY_RULES = 1;
@@ -193,5 +194,63 @@ export function replayMatch(seed: number, hostRaw: unknown, guestRaw: unknown | 
   if (s.phase !== 'over' || s.winner === -1) throw new VerifyError('not over');
   if (j < sn.length) throw new VerifyError('snapshot mismatch');
   if (guest && (sn.length === 0 || sn[sn.length - 5] < end - END_SAMPLE_GAP)) throw new VerifyError('too few snapshots');
+  return { winner: s.winner, score: [s.score[0], s.score[1]], ticks: end };
+}
+
+// ---------- AI 대전 (188_volleyball_ai_verify.sql) ----------
+
+/** AI 대전에서 AI 의 난수 씨앗 (match/game.ts Match 가 같은 것을 쓴다) */
+export const aiSeedOf = (seed: number) => (seed ^ 0x9e3779b9) >>> 0;
+
+/**
+ * AI 대전 기록: 나는 왼쪽(0), AI 는 오른쪽(1). 서버가 판을 열 때 정한 씨앗과 내 조작이 바뀐 틱들만 있으면
+ * 공 · AI · 점수가 모두 다시 나온다 (AI 의 난수도 그 씨앗에서 나온다: aiSeedOf).
+ */
+export interface AiPart {
+  /** 규칙 판본 (VOLLEY_RULES) */
+  v: number;
+  mode: 'ai';
+  /** 내 기기가 계산한 틱 수 */
+  end: number;
+  /** 내 조작이 바뀐 틱과 3비트: [틱, 비트, …] (틱이 늘어나는 순서) */
+  inp: number[];
+  /** 내가 [나가기]로 나간 틱 (나간 경기는 다시 돌려 보지 않고 패배로만 기록한다) */
+  left?: number;
+}
+
+/** AI 대전 기록의 모양 검사 (이상하면 VerifyError) */
+export function checkAiPart(raw: unknown): AiPart {
+  const p = raw as AiPart | null;
+  if (!p || typeof p !== 'object' || p.mode !== 'ai') throw new VerifyError('bad part');
+  if (p.v !== VOLLEY_RULES) throw new VerifyError('old rules');
+  if (!isInt(p.end, 0, MAX_TICKS)) throw new VerifyError('bad part');
+  if (p.left !== undefined && p.left !== null && !isInt(p.left, 0, MAX_TICKS)) throw new VerifyError('bad part');
+  const inp = p.inp;
+  if (!Array.isArray(inp) || inp.length % 2 !== 0 || inp.length > MAX_ROWS * 2) throw new VerifyError('bad log');
+  for (let i = 0; i < inp.length; i += 2) {
+    if (!isInt(inp[i], 0, p.end - 1) || !isInt(inp[i + 1], 0, 7)) throw new VerifyError('bad log');
+    if (i > 0 && inp[i] <= inp[i - 2]) throw new VerifyError('bad log');
+  }
+  return p;
+}
+
+/** AI 대전을 처음부터 다시 돌린다. 끝(3점)까지, 기록의 끝 틱에서 정확히 끝난 경기만 결과가 있다 → 아니면 VerifyError */
+export function replayAi(seed: number, raw: unknown): Outcome {
+  const p = checkAiPart(raw);
+  if (p.left != null) throw new VerifyError('not normal');
+  const s = createState(seed);
+  const ai = makeAi(1, aiSeedOf(seed));
+  const { inp, end } = p;
+  let ii = 0;
+  let me: Input = NO_INPUT;
+  for (let t = 0; t < end; t++) {
+    if (ii < inp.length && inp[ii] === t) {
+      me = bitsIn(inp[ii + 1]);
+      ii += 2;
+    }
+    step(s, [me, aiInput(ai, s)]);
+    if (s.phase === 'over' && t + 1 !== end) throw new VerifyError('bad end');
+  }
+  if (s.phase !== 'over' || s.winner === -1) throw new VerifyError('not over');
   return { winner: s.winner, score: [s.score[0], s.score[1]], ticks: end };
 }

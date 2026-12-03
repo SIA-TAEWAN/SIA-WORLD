@@ -10,11 +10,12 @@
  *   3) 방장 몫만 있고 다시 돌린 결과가 방장의 패배 → 기록 (진 쪽은 거짓으로 질 까닭이 없다)
  *   그 밖에는 { status: 'waiting' } — 화면이 volleyball_settle 로 다시 물어본다.
  * 출력 _volleyball_result 모양 { status: 'waiting' | 'done' | 'void', wins, losses, … }
+ * AI 대전은 입력 { ai: '<ai_matches id>', part: AiPart } (188, 아래 finishAi).
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { decide } from '../_shared/volleyball/finish.ts';
-import { VOLLEY_RULES, VerifyError, checkPart, type Part } from '../_shared/volleyball/verify.ts';
+import { decide, decideAi } from '../_shared/volleyball/finish.ts';
+import { VOLLEY_RULES, VerifyError, checkAiPart, checkPart, type AiPart, type Part } from '../_shared/volleyball/verify.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -41,6 +42,51 @@ const REJECTS: [string, number][] = [
   ['bad result', 400],
 ];
 
+/** ai_match_finish_verified 가 raise 하는 거절 → 상태 코드 (화면 aiRecord.ts 가 같은 글자로 판단한다) */
+const AI_REJECTS: [string, number][] = [
+  ['no match', 404],
+  ['already finished', 409],
+  ['too early', 409],
+  ['too late', 400],
+  ['bad result', 400],
+];
+
+/**
+ * AI 대전 (188_volleyball_ai_verify.sql): 입력 { ai: '<ai_matches id>', part: AiPart }.
+ * 서버가 판을 열 때 정한 씨앗으로 내 조작 기록을 다시 돌려(AI 의 난수도 그 씨앗) 승패를 정하고 ai_match_finish_verified 로 기록한다.
+ * 내가 나간 판(part.left)은 패배로만. 맞지 않으면 400 { error: 'bad record' } (기록 없음)
+ */
+async function finishAi(userId: string, id: string, raw: unknown): Promise<Response> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'no match' }, 404);
+  let part: AiPart;
+  try {
+    part = checkAiPart(raw);
+  } catch (e) {
+    if (e instanceof VerifyError) return json({ error: e.message === 'old rules' ? 'old rules' : 'bad result' }, e.message === 'old rules' ? 409 : 400);
+    throw e;
+  }
+  const { data: row, error: loadErr } = await sb.rpc('volleyball_ai_load', { p_user: userId, p_id: id });
+  if (loadErr) {
+    if (loadErr.message.includes('no match')) return json({ error: 'no match' }, 404);
+    throw new Error(loadErr.message);
+  }
+  const r = row as { seed: number | null; started_ms: number; finished: boolean };
+  if (r.finished) return json({ error: 'already finished' }, 409);
+  if (r.seed == null) return json({ error: 'no match' }, 404);
+  const d = decideAi(Number(r.seed), Number(r.started_ms), part, Date.now());
+  if ('reject' in d) {
+    console.warn(`[volleyball-finish] AI ${id} 거절: ${d.reject}`);
+    return json({ error: 'bad result', detail: d.reject }, 400);
+  }
+  const { data, error } = await sb.rpc('ai_match_finish_verified', { p_user: userId, p_id: id, p_won: d.won });
+  if (error) {
+    const hit = AI_REJECTS.find(([w]) => error.message.includes(w));
+    if (hit) return json({ error: hit[0] }, hit[1]);
+    throw new Error(error.message);
+  }
+  return json(data);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -59,6 +105,7 @@ Deno.serve(async (req) => {
     } catch {
       return json({ error: 'bad part' }, 400);
     }
+    if (typeof (body as { ai?: unknown } | null)?.ai === 'string') return await finishAi(userId, (body as { ai: string }).ai, body?.part);
     const match = typeof body?.match === 'string' ? body.match : '';
     if (!/^[0-9a-f-]{36}$/i.test(match)) return json({ error: 'no match' }, 404);
     let part: Part;
