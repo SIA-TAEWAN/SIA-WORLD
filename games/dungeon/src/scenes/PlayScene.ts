@@ -204,7 +204,13 @@ export class PlayScene extends Phaser.Scene {
       const a = Math.max(0, sp.x0), b = Math.min(W, sp.x1);
       if (b <= a) continue;
       if (sp.scroll) this.drawRoof(s, a, b, camPx, tick, sp.i);
-      if (sp.dark > 0) { g.fillStyle(0x0a0618, Math.min(0.8, sp.dark / 100 * 0.85)); g.fillRect(a, 0, b - a, H); }
+      if (sp.dark > 0) {
+        const da = Math.min(0.8, sp.dark / 100 * 0.85);
+        g.fillStyle(0x0a0618, da); g.fillRect(a, 0, b - a, H);
+        // 구간 끝은 서서히 밝아진다 (세로로 딱 잘린 선이 보이던 것)
+        const litL = spans.some((o) => o.i === sp.i - 1 && o.dark > 0), litR = spans.some((o) => o.i === sp.i + 1 && o.dark > 0);
+        for (let q = 0; q < 8; q++) { g.fillStyle(0x0a0618, da * (1 - (q + 1) / 9)); if (sp.x0 > 0 && !litL) g.fillRect(sp.x0 - (q + 1) * 14, 0, 14, H); if (sp.x1 < W && !litR) g.fillRect(sp.x1 + q * 14, 0, 14, H); }
+      }
       if (sp.lift) this.drawLift(s, a, b, sp.dir, tick);
       if (sp.depth < DEPTH_PX) {
         // 뒤쪽 막힌 곳: 판자벽
@@ -502,7 +508,8 @@ export class PlayScene extends Phaser.Scene {
     this.transA = want > this.transA ? want : Math.max(want, this.transA - 0.05);
     this.trans.setAlpha(this.transA);
     if (text) this.transText.setText(text);
-    this.transText.setAlpha(this.transA > 0.5 ? (this.transA - 0.5) * 2 : 0);
+    // 밝아지는 동안에는 글자를 거둔다 (보스 이름 띠와 겹치던 것)
+    this.transText.setAlpha(want > 0 && this.transA > 0.5 ? (this.transA - 0.5) * 2 : 0);
   }
 
   // ---------------- 사람 ----------------

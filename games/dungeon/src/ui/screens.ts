@@ -186,7 +186,7 @@ export function pathMapHtml(s: GameState, cleared: number): string {
     }).join('');
     return `<div class="col"><b>${i + 1}장</b>${nodes}</div>`;
   }).join('<i class="link"></i>');
-  return `<div class="routemap mini" aria-label="지나온 길">${map}</div>`;
+  return `<div class="routemap pathmap" aria-label="지나온 길">${map}</div>`;
 }
 
 /** 엔딩 글 (다 깼을 때만): 지나온 길로 정해진 엔딩 제목 · 글 · 진짜 엔딩 한 줄. 그림은 TitleScene 이 뒤에 그린다 */

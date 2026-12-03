@@ -370,11 +370,11 @@ button{font:inherit;color:inherit}
 }
 
 /* ---------- 끝 화면: 지나온 길 · 엔딩 글 ---------- */
-.routemap.mini{justify-content:flex-start;padding:2px 0}
-.routemap.mini .col{min-width:34px;font-size:10px}
-.routemap.mini .node{font-size:15px;padding:1px 2px}
-.routemap.mini .node small{font-size:8px}
-.routemap.mini .link{width:5px}
+.routemap.pathmap{justify-content:flex-start;padding:2px 0}
+.routemap.pathmap .col{min-width:34px;font-size:10px}
+.routemap.pathmap .node{font-size:15px;padding:1px 2px}
+.routemap.pathmap .node small{font-size:8px}
+.routemap.pathmap .link{width:5px}
 .node.stop{border-style:dashed;background:#ffd9d9}
 .res-card .pathrow{grid-column:1 / -1}
 .ending{align-self:start;justify-self:start;max-width:min(430px,100%);background:rgba(255,248,231,.9);border:var(--line) solid var(--outline);border-radius:18px;box-shadow:0 4px 0 var(--outline);padding:10px 16px;display:flex;flex-direction:column;gap:4px}
@@ -395,3 +395,16 @@ button{font:inherit;color:inherit}
 /* 보스 체력 막대가 보이면 팁은 그 아래로 */
 .bossbar:not(.hidden) ~ .tipbox{top:calc(max(6px,env(safe-area-inset-top)) + 112px)}
 @media (max-height:420px){.bossbar:not(.hidden) ~ .tipbox{top:calc(max(6px,env(safe-area-inset-top)) + 96px)}}
+@media (max-height:420px){
+  .routemap.pathmap .col{min-width:27px}
+  .routemap.pathmap .node{font-size:13px}
+  .routemap.pathmap .node small{display:none}
+  .routemap.pathmap .link{width:3px}
+}
+.res-card .row:has(img.mini){grid-column:1 / -1}
+@media (max-height:420px){
+  .res-card{padding:8px 14px;gap:3px}
+  .res-card .head{font-size:17px;white-space:nowrap}
+  .res-card .score{font-size:26px}
+  .res-card .btns .btn{min-height:38px;font-size:17px}
+}
