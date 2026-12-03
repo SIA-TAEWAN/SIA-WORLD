@@ -272,7 +272,9 @@ h2.lose { color: var(--lose); }
 .shop-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 8px; padding-top: 8px; }
 .shop-card { background: none; border: 0; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit; }
 .shop-card.sold .gcard { opacity: 0.4; }
-.shop-row .item { flex: 1; }
+/* 부적·물약·카드 없애기 모두 가격이 칸 안 오른쪽 끝에 */
+.shop-row .item { flex: 1; box-shadow: 0 3px 0 var(--outline); }
+.shop-row .price, .shop-row .sold { flex: none; white-space: nowrap; }
 .rest-fire .fire, .treasure .chest { font-size: 56px; display: block; }
 .rest-hero { height: 120px; display: block; margin: 6px auto 0; }
 .choice { justify-content: flex-start; text-align: left; white-space: normal; }

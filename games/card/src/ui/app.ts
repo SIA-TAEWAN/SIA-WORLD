@@ -1227,15 +1227,15 @@ function showReward() {
 function showShop() {
   const run = ctx.run!;
   const sh = run.shop!;
-  const price = (p: number, sold?: boolean) => (sold ? '<em class="sold">팔림</em>' : `<b class="price${run.gold < p ? ' short' : ''}">${p}</b>`);
+  const price = (p: number, sold?: boolean) => (sold ? '<em class="sold">팔림</em>' : `<b class="price${run.gold < p ? ' short' : ''}">${p}전</b>`);
   const s = screen(`${runBar('상점')}
     <div class="card scene-card">${artImg('shop', '<span class="keeper-face">🏮</span>', 'scene-art')}<p class="scene-say">어서 오시오! 좋은 물건 많소.</p></div>
     <div class="card"><h3>카드</h3><div class="shop-cards">
       ${sh.cards.map((c, i) => `<button class="shop-card${c.sold ? ' sold' : ''}" data-buy="card" data-i="${i}" ${c.sold ? 'disabled' : ''}>${cardHtml(c.id, c.up)}${price(c.price, c.sold)}</button>`).join('')}
     </div></div>
     <div class="card"><h3>부적 · 물약</h3><div class="btns">
-      ${sh.relics.map((r, i) => `<button class="btn-item shop-row" data-buy="relic" data-i="${i}" ${r.sold ? 'disabled' : ''}>${relicHtml(r.id)}${price(r.price, r.sold)}</button>`).join('')}
-      ${sh.potions.map((p, i) => `<button class="btn-item shop-row" data-buy="potion" data-i="${i}" ${p.sold ? 'disabled' : ''}>${potionHtml(p.id)}${price(p.price, p.sold)}</button>`).join('')}
+      ${sh.relics.map((r, i) => `<button class="btn-item shop-row" data-buy="relic" data-i="${i}" ${r.sold ? 'disabled' : ''}>${relicHtml(r.id, '', price(r.price, r.sold))}</button>`).join('')}
+      ${sh.potions.map((p, i) => `<button class="btn-item shop-row" data-buy="potion" data-i="${i}" ${p.sold ? 'disabled' : ''}>${potionHtml(p.id, '', price(p.price, p.sold))}</button>`).join('')}
       <button class="item btn-item shop-row" id="remove" ${sh.removed || run.deck.length <= MIN_DECK ? 'disabled' : ''}><span class="relic-dot">✂</span><span class="item-main"><b>카드 없애기</b><small>덱에서 한 장 (덱 최소 ${MIN_DECK}장)</small></span>${price(removePrice(run), sh.removed)}</button>
     </div></div>
     <button class="btn primary big" id="leave">지도로 ▶</button>`);
