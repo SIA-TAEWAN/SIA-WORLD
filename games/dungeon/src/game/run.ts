@@ -6,12 +6,32 @@
  *   run.alpha                   // 0~1: prev → 지금 사이 그리기 비율
  *   run.queue(cmd)              // 다음 틱에 적용할 명령 (링 바로 고르기 · 이어하기 · 건너뛰기)
  *   run.cut()                   // 지금까지의 기록 조각을 떼어 낸다 (서버로 보내는 조각 — 새 기록은 다음 틱부터)
+ *   run.onPiece = (kind) => …   // 조각을 자를 때 (장 깸 · 장 시작 · 끝 · cutTicks — 틱 안에서 정함)
  *
  * 둘이 하기 (시아보글 game/run.ts 와 같은 고리): 방장은 input 이 [1P, 2P] 를 돌려주고 afterTick 으로 쓴 입력 · 명령을 손님에게 보낸다
  * (beforeTick = 손님 명령을 이번 틱에 넣을 때). 손님 기기의 확정 판은 tick(입력, 명령) 으로 방장 줄을 그대로 돌리고(record=false),
  * 손님 화면의 판은 adopt(예측한 상태) 로 한 틱씩 넘어간다 (../duo/session.ts).
  */
 import { LogWriter, TPS, isOver, step, type Command, type CommandKind, type GameEvent, type GameState } from '../rules.ts';
+import { SERVER } from '../../../../supabase/functions/_shared/dungeon/server.ts';
+
+/** 서버 기록 조각의 종류: mid = 장 깸 · 10분 · 그만두기, save = 다음 장 시작 (저장 지점), final = 판 끝 */
+export type PieceKind = 'mid' | 'save' | 'final';
+
+/**
+ * 이 틱 뒤에 기록 조각을 자를지 (화면 프레임 · 숨긴 탭 watchDuo · 테스트가 모두 Run.tick 안에서 이것 하나로 정한다).
+ * 판 끝 > 저장 지점 > 장 깸 > 기록이 cutTicks 에 닿음 (한 장에서 오래 머묾 — 서버 한계 SERVER.chunkTicks 를 넘지 않게).
+ */
+export function pieceAfterTick(events: readonly GameEvent[], logTicks: number, cutTicks: number = SERVER.cutTicks): PieceKind | null {
+  let kind: PieceKind | null = null;
+  for (const e of events) {
+    if (e.t === 'end' || e.t === 'over') return 'final';
+    if (e.t === 'chapter') kind = 'save';
+    else if (e.t === 'clear' && kind !== 'save') kind = 'mid';
+  }
+  if (kind) return kind;
+  return logTicks >= cutTicks ? 'mid' : null;
+}
 
 export const DT = 1000 / TPS;
 const MAX_FRAME = 250;
@@ -32,6 +52,11 @@ export class Run {
   afterTick: ((inputs: readonly number[], cmds: readonly Command[], run: Run) => void) | null = null;
   /** 기록을 남긴다 (손님 기기는 남기지 않는다 — 기록은 방장이 보낸다) */
   record = true;
+  /**
+   * 서버 기록 조각을 자를 때 (기록하는 판만, 틱마다 pieceAfterTick 으로). 받는 쪽이 cut() 해서 보낸다.
+   * 틱 안에서 정하므로 그리는 프레임(Phaser)이든 숨긴 탭에서 판을 돌리는 watchDuo 든 같은 길로 잘린다.
+   */
+  onPiece: ((kind: PieceKind) => void) | null = null;
   private pending: Command[] = [];
   /** 테스트 · 확인용: 지난 틱 계산 시간 (µs, 이동 평균) */
   usPerTick = 0;
@@ -72,6 +97,10 @@ export class Run {
     this.usPerTick = this.usPerTick * 0.95 + (performance.now() - t0) * 1000 * 0.05;
     this.afterTick?.(arr, cmds, this);
     this.onTick?.(this.s.events);
+    if (this.record && this.onPiece) {
+      const k = pieceAfterTick(this.s.events, this.log.ticks);
+      if (k) this.onPiece(k);
+    }
   }
 
   /** 다른 상태로 갈아 끼운다 (손님: 방장이 보낸 전체 상태) */

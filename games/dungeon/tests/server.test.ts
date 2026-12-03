@@ -16,6 +16,7 @@ import {
 } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { ApiError, type ChunkAnswer, type DungeonApi } from '../src/net/api.ts';
 import { ChunkSender, type Piece } from '../src/net/chunks.ts';
+import { Run, pieceAfterTick } from '../src/game/run.ts';
 
 const same = (a: GameState, b: GameState) => hashState(viaJson(a)) === hashState(viaJson(b));
 
@@ -217,5 +218,62 @@ describe('ChunkSender', () => {
     const d = new ChunkSender(b.api, 'r', 0, noSleep);
     await d.push(piece(5));
     expect(d.dead?.message).toBe('bad log');
+  });
+});
+
+describe('숨긴 방장 탭 (watchDuo 가 판을 돌림 — 화면 프레임 없음)', () => {
+  it('오래 돌아도 조각이 Run 안에서 잘려 서버 한계 안 · 서버가 받아 이어 돌린 판 = 살아 있는 판', async () => {
+    const seed = 777;
+    const classes: ClassId[] = ['knight', 'mage'];
+    const run = new Run(newRunState(seed, classes));
+    const pieces: Piece[] = [];
+    run.onPiece = (kind) => { pieces.push({ ...run.cut(), final: kind === 'final', save: kind === 'save' }); };
+    // 처음 ~80,000틱은 아무도 안 누름 (탭을 숨긴 채 두 사람 다 자리를 비움), 그 뒤는 봇이 논다
+    const memos = classes.map(() => newBotMemo());
+    let botOn = false;
+    const inputs = () => {
+      const s = run.s;
+      if (!botOn) return classes.map(() => 0);
+      classes.forEach((_, pi) => { for (const c of botCommands(s, pi, memos[pi])) run.queue(pi, c.kind, c.value); });
+      return classes.map((_, pi) => botInput(s, pi, memos[pi]));
+    };
+    // watchDuo 처럼: 0.4초마다 최대 1초를 200ms 씩 (Phaser 프레임 · frame() 은 돌지 않는다)
+    while (!run.over && run.s.tick < 130_000) {
+      botOn = run.s.tick >= 80_000;
+      let ms = 1000;
+      while (ms > 0) { const d = Math.min(ms, 200); run.update(d, inputs); ms -= d; }
+    }
+    if (!run.over) pieces.push({ ...run.cut(), final: false, save: false });
+    expect(pieces.length).toBeGreaterThan(3);
+    for (const p of pieces) expect(p.ticks).toBeLessThanOrEqual(SERVER.cutTicks);
+    expect(pieces.filter((p) => p.ticks === SERVER.cutTicks).length).toBeGreaterThanOrEqual(2);
+
+    // dungeon-finish 처럼 받는 가짜 서버 (조각마다 jsonb 상태에서 이어 돌림 · 한계를 넘으면 'bad log')
+    let stored: GameState | null = null;
+    const sizes: number[] = [];
+    const api = {
+      async chunk(_run: string, seq: number, log: string, cmds: string, final: boolean): Promise<ChunkAnswer> {
+        const state = stored ? viaJson(stored) : newRunState(seed, classes);
+        try { sizes.push(replayChunk(state, log, cmds)); } catch (e) { throw new ApiError((e as Error).message); }
+        state.events = [];
+        stored = viaJson(state);
+        return { seq: seq + 1, final: final || isOver(state), saved: isSavePoint(state), chapter: state.chapter, cleared: 0, players: [], duoRank: null };
+      },
+    } as unknown as DungeonApi;
+    const sender = new ChunkSender(api, 'r', 0, { sleep: async () => {} });
+    for (const p of pieces) void sender.push(p);
+    await sender.idle();
+    expect(sender.dead).toBeNull();
+    expect(sender.waiting).toBe(false);
+    for (const n of sizes) expect(n).toBeLessThanOrEqual(SERVER.chunkTicks);
+    expect(same(stored!, run.s)).toBe(true);
+  }, 120_000);
+
+  it('pieceAfterTick: 끝 > 저장 지점 > 장 깸 > cutTicks', () => {
+    expect(pieceAfterTick([{ t: 'clear' }, { t: 'chapter' }] as never, 10)).toBe('save');
+    expect(pieceAfterTick([{ t: 'chapter' }, { t: 'over' }] as never, 10)).toBe('final');
+    expect(pieceAfterTick([{ t: 'clear' }] as never, 10)).toBe('mid');
+    expect(pieceAfterTick([], SERVER.cutTicks - 1)).toBeNull();
+    expect(pieceAfterTick([], SERVER.cutTicks)).toBe('mid');
   });
 });
