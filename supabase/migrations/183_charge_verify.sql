@@ -77,7 +77,8 @@ revoke all on function public.charge_start(text, text, text, text) from public, 
 grant execute on function public.charge_start(text, text, text, text) to authenticated;
 
 -- 판 끝 (charge-finish Edge Function 만 부른다): 120 의 charge_finish 그대로, 다만
---   me = p_user (Edge Function 이 JWT 로 확인한 사용자), 판 시간 = 다시 돌린 틱 ÷ 60, 규칙 판본 확인, 틱 수 저장.
+--   me = p_user (Edge Function 이 JWT 로 확인한 사용자), 판 시간 = 다시 돌린 틱 ÷ 60, 규칙 판본 확인, 틱 수 저장,
+--   엽전 강화 배율은 판에 적힌 강화(charge_runs.upgrades, 시작할 때의 값)로.
 --   나머지 인자(클리어 · 대원 · 처치 · 진행도 · 거리 · 보스 · 상자 엽전)는 서버가 다시 돌려 얻은 값이다.
 create or replace function public.charge_finish_verified(
   p_user uuid, p_run uuid, p_rules int, p_ticks int, p_cleared boolean, p_troops int, p_kills int, p_progress numeric, p_meters int, p_bosses int, p_crate int
@@ -148,7 +149,8 @@ begin
   ) then raise exception 'overlap'; end if;
 
   before_leaders := public._charge_unlocked(me);
-  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((pr.upgrades ->> 'coin')::int, 0)));
+  -- 183: 엽전 강화도 판을 시작할 때의 값으로 (다시 돌린 강화와 같게. 판 도중 다른 탭에서 산 강화는 이 판에 안 든다)
+  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((rn.upgrades ->> 'coin')::int, 0)));
   select l.coin_mul into leader_mul from public._charge_leaders() l where l.id = rn.leader;
   leader_mul := coalesce(leader_mul, 1);
 

@@ -159,9 +159,16 @@ describe('183: 서버가 다시 돌려 본 결과만 기록', () => {
           "  if p_rules is null or rn.rules is distinct from p_rules or p_rules <> public._charge_const('rules') then raise exception 'old rules'; end if;\n" +
           "  if p_ticks is null or p_ticks < 0 then raise exception 'bad result'; end if;\n",
       )
+      .replace(
+        "  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((pr.upgrades ->> 'coin')::int, 0)));\n",
+        '  -- 183: 엽전 강화도 판을 시작할 때의 값으로 (다시 돌린 강화와 같게. 판 도중 다른 탭에서 산 강화는 이 판에 안 든다)\n' +
+          "  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((rn.upgrades ->> 'coin')::int, 0)));\n",
+      )
       .replace('coins_earned = n_coins where id = rn.id;', 'coins_earned = n_coins, ticks = p_ticks where id = rn.id;');
     expect(now).toBe(want);
     expect(now).not.toContain('auth.uid()');
+    // 강화에서 나오는 값은 모두 판에 적힌 강화로 (지금 프로필의 강화를 읽지 않는다)
+    expect(now).not.toContain('pr.upgrades');
   });
 
   it('권한: 검증된 판 끝은 service_role 만, 기기 값을 믿던 charge_finish 는 지운다', () => {

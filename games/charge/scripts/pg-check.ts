@@ -184,6 +184,22 @@ await db.query(`update public.charge_profiles set upgrades = '{}'::jsonb where u
 f = await finish(a, t3.run, bot12.log);
 ok(!f.error && f.v!.troops === bot12.s.troops && f.v!.cleared === true, `시작할 때의 강화로 다시 돌림 (${f.v?.troops}명) ${f.error ?? ''}`);
 
+// ---- 엽전 강화: 판을 시작할 때의 값으로 (판 도중 다른 탭에서 산 강화는 이 판 엽전에 안 든다) ----
+await db.query(`update public.charge_profiles set upgrades = '{}'::jsonb where user_id = $1`, [a]);
+const t4 = (await start(a, '1-1')).ok;
+const bot4 = botLog(courseOf('1-1', 'normal')!, 'rat', {});
+await backdate(t4.run);
+await db.query(`update public.charge_profiles set upgrades = '{"coin": 5}'::jsonb where user_id = $1`, [a]);
+f = await finish(a, t4.run, bot4.log);
+const base4 = 15 + 5 * 1 + 5 * f.v!.stars;
+ok(!f.error && f.ok.result.coins === base4, `판 도중 산 엽전 강화는 무시 (${f.ok?.result?.coins} = ${base4}) ${f.error ?? ''}`);
+const t5 = (await start(a, '1-1')).ok;
+ok(t5?.upgrades?.coin === 5, '다음 판은 새 강화로 시작');
+await backdate(t5.run);
+await db.query(`update public.charge_profiles set upgrades = '{}'::jsonb where user_id = $1`, [a]);
+f = await finish(a, t5.run, bot4.log);
+ok(!f.error && f.ok.result.coins === Math.floor(base4 * 1.25), `시작할 때 엽전 강화 5 → ×1.25 (${f.ok?.result?.coins}) ${f.error ?? ''}`);
+
 // ---- 끝없는 길 ----
 ok((await start(b, 'endless', 'rat', 'endless')).error?.includes('endless locked') === true, '1-5 전에는 끝없는 길 잠김');
 await db.query(`insert into public.charge_stages (user_id, stage_id, stars) values ($1, '1-5', 1)`, [b]);
