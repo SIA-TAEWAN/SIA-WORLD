@@ -57,6 +57,8 @@ export default defineConfig(({ command }) => ({
   // 판 시뮬레이션은 supabase/functions/_shared/bubble 에 있다 (서버와 같이 쓴다) → 저장소 최상위까지 읽게 한다
   server: { fs: { allow: [worldOf(fileURLToPath(new URL('.', import.meta.url))), worldOf(process.cwd())] } },
   build: { chunkSizeWarningLimit: 2000 },
+  // 확인용 표시(src/ui/debug.ts)에 보이는 버전: 배포한 커밋 앞 7자
+  define: { __BUILD__: JSON.stringify((process.env.GITHUB_SHA ?? 'dev').slice(0, 7)) },
   
   test: { testTimeout: 60_000 },
 }));
