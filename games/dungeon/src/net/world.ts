@@ -3,7 +3,9 @@
  * → 로비와 같은 Supabase 클라이언트 · 로그인 세션. 랭킹 탭 'dungeon', 접속 인원 채널 'dungeon-lobby'.
  * 로그인(auth.js) · Supabase(supabase.js) · 랭킹 창(ranking-dialog.js) · 접속 인원(presence.js) · 효과음 · 배경음(sound.js) · 가로 화면(orientation.js).
  */
-const root = () => new URL('../../', document.baseURI);
+import type { RealtimeClient } from './channel.ts';
+
+const root = () =>new URL('../../', document.baseURI);
 const shared = (path: string) => new URL(`shared/${path}`, root()).href;
 
 /** SIA WORLD 로비 주소 */
@@ -45,7 +47,12 @@ export async function worldSupabase(): Promise<ServerClient> {
   return (await supaMod()).supabase;
 }
 
-const rankMod = lazy<{ openRanking(opts: { meId?: string | null; first?: string }): () => void }>('ranking-dialog.js');
+/** 같은 클라이언트의 실시간 채널 (둘이 하기 방 — ./channel.ts SupaChannel) */
+export async function worldRealtime(): Promise<RealtimeClient> {
+  return (await supaMod()).supabase as unknown as RealtimeClient;
+}
+
+const rankMod =lazy<{ openRanking(opts: { meId?: string | null; first?: string }): () => void }>('ranking-dialog.js');
 /** 로비와 같은 랭킹 창을 시아던전 탭으로 연다. 못 불러오면 false */
 export async function openWorldRanking(meId: string | null): Promise<boolean> {
   try {

@@ -7,7 +7,9 @@
  *   run.queue(cmd)              // 다음 틱에 적용할 명령 (링 바로 고르기 · 이어하기 · 건너뛰기)
  *   run.cut()                   // 지금까지의 기록 조각을 떼어 낸다 (서버로 보내는 조각 — 새 기록은 다음 틱부터)
  *
- * M2(둘이 하기)는 시아보글처럼 input 이 [1P, 2P] 를 돌려주고, 손님은 방장이 보낸 줄을 같은 엔진으로 돌린다.
+ * 둘이 하기 (시아보글 game/run.ts 와 같은 고리): 방장은 input 이 [1P, 2P] 를 돌려주고 afterTick 으로 쓴 입력 · 명령을 손님에게 보낸다
+ * (beforeTick = 손님 명령을 이번 틱에 넣을 때). 손님 기기의 확정 판은 tick(입력, 명령) 으로 방장 줄을 그대로 돌리고(record=false),
+ * 손님 화면의 판은 adopt(예측한 상태) 로 한 틱씩 넘어간다 (../duo/session.ts).
  */
 import { LogWriter, TPS, isOver, step, type Command, type CommandKind, type GameEvent, type GameState } from '../rules.ts';
 
@@ -24,6 +26,12 @@ export class Run {
   /** 한 틱 전 위치: 'p<idx>' · 'e<id>' · 's<id>' · 'd<id>' · 'cam' */
   prev = new Map<string, Pos>();
   onTick: ((events: GameEvent[]) => void) | null = null;
+  /** 둘이 하기 방장: 이번 틱 명령을 꺼내기 직전 (손님 명령을 queue 에 넣는다) */
+  beforeTick: (() => void) | null = null;
+  /** 둘이 하기 방장: 이번 틱에 쓴 입력 · 명령 (손님에게 보낼 줄) */
+  afterTick: ((inputs: readonly number[], cmds: readonly Command[], run: Run) => void) | null = null;
+  /** 기록을 남긴다 (손님 기기는 남기지 않는다 — 기록은 방장이 보낸다) */
+  record = true;
   private pending: Command[] = [];
   /** 테스트 · 확인용: 지난 틱 계산 시간 (µs, 이동 평균) */
   usPerTick = 0;
@@ -47,16 +55,37 @@ export class Run {
     return n;
   }
 
-  tick(inp: Inputs) {
+  /** 한 틱. cmds 를 주면 (손님 확정 판: 방장이 매긴 명령) queue 대신 그것을 쓴다 */
+  tick(inp: Inputs, given?: readonly Command[]) {
     const arr = typeof inp === 'number' ? [inp] : inp;
-    const cmds = this.pending.map((c) => ({ ...c, tick: this.s.tick }));
-    this.pending = [];
+    let cmds: Command[];
+    if (given) cmds = given.map((c) => ({ ...c, tick: this.s.tick }));
+    else {
+      this.beforeTick?.();
+      cmds = this.pending.map((c) => ({ ...c, tick: this.s.tick }));
+      this.pending = [];
+    }
     this.snapshot();
-    this.log.push(arr, cmds);
+    if (this.record) this.log.push(arr, cmds);
     const t0 = performance.now();
     step(this.s, arr, cmds);
     this.usPerTick = this.usPerTick * 0.95 + (performance.now() - t0) * 1000 * 0.05;
+    this.afterTick?.(arr, cmds, this);
     this.onTick?.(this.s.events);
+  }
+
+  /** 다른 상태로 갈아 끼운다 (손님: 방장이 보낸 전체 상태) */
+  reset(s: GameState) {
+    this.s = s;
+    this.acc = 0;
+    this.snapshot();
+  }
+
+  /** 한 틱 넘어간 것처럼 다른 상태로 (둘이 하기 손님 화면: 예측한 판). 위치 보간 · 사건은 tick 과 같다 */
+  adopt(next: GameState, events: GameEvent[]) {
+    this.snapshot();
+    this.s = next;
+    this.onTick?.(events);
   }
 
   /** 기록 조각 떼어 내기 (서버 dungeon-finish 로 보낼 것): 입력 · 명령(절대 틱) · 틱 수. 아직 안 돈 명령(queue)은 다음 조각에 들어간다 */
