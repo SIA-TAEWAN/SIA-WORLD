@@ -1,5 +1,5 @@
 /**
- * 시아대전 지도 규칙: 12지역, 부대 이동 · 합치기 · 나누기, 철도 2칸, 계절, 보급 열차 · 열차 습격(매복), 모병, 배 이동, 보급선, 배 지원군, 승리 판정.
+ * 시아대전 지도 규칙: 17지역 (규칙 6: 맨 위 북쪽 줄 5지역 + 가운데 광산), 부대 이동 · 합치기 · 나누기, 철도 2칸, 계절, 보급 열차 · 열차 습격(매복), 모병, 배 이동, 보급선, 배 지원군, 승리 판정.
  * 상태(MapState)는 JSON 으로 그대로 저장할 수 있고, 무작위는 s.rng(숫자 하나)로만 뽑는다.
  *
  * 차례: 첫 턴에 먼저 할 진영(first)은 씨앗이 정하고, 홀수 턴은 first 먼저 · 짝수 턴은 반대 진영 먼저 (firstSide). 한 턴 = 계절 하나 (seasonOf: 1턴 봄).
@@ -17,8 +17,9 @@
  *   resolveTrain(s, ok)        열차 습격 결과
  *   resign(s, side)            항복
  * 수도에도 요새가 있다 (빈 수도도 요새 공격으로만 차지).
- * 계절: 봄 = 강 지역 전투의 다리가 약함 (pending.bridgeHp) · 가을 = 보급에 수확 더 · 겨울 = 산 지역에 못 들어가고 철도 두 칸 이동 없음 + ①.
- * 끝: 적 수도 차지(capital) · 적 부대 전멸(wipe, 바다 위 부대도 센다) · 12턴 끝에 지역이 많은 쪽(regions, 같으면 병력 수, 그래도 같으면 무승부 -1) · 항복(resign).
+ * 광산 (규칙 6, 북쪽 광산 14): 주인이 자기 보급 때 MAP.mineMoney 를 더 받는다 (supplyAmount, 열차에 함께 실린다).
+ * 계절: 봄 = 강 지역 전투의 다리가 약함 (pending.bridgeHp) · 가을 = 보급에 수확 더 · 겨울 = 산 지역(3 · 7 · 13 · 14 · 15)에 못 들어가고 철도 두 칸 이동 없음 + ①.
+ * 끝: 적 수도 차지(capital) · 적 부대 전멸(wipe, 바다 위 부대도 센다) · MAP.turns 턴 끝에 지역이 많은 쪽(regions, 17지역 중, 같으면 병력 수, 그래도 같으면 무승부 -1) · 항복(resign).
  */
 import { BUY, BUY_ARMY, FACTION_MAP, MAP, cloneForce, seasonOf, total, type BuyKind, type Force, type Side, type Terrain } from './config.ts';
 import { Rng, mixSeed } from './rng.ts';
@@ -37,27 +38,40 @@ export interface Region {
   fort?: boolean;
   station?: boolean;
   coast?: boolean;
+  /** 광산: 주인이 자기 보급 때 MAP.mineMoney 를 더 받는다 (규칙 6) */
+  mine?: boolean;
 }
 
-/** 청군(0) = 동쪽(7~11), 홍군(1) = 서쪽(0~4), 가운데 5 · 6 은 처음에 주인 없음 */
+/**
+ * 청군(0) = 동쪽(7~11 · 15 · 16), 홍군(1) = 서쪽(0~4 · 12 · 13), 가운데 5 · 6 · 14 는 처음에 주인 없음.
+ * 규칙 6 (2026-12-03): 맨 위에 북쪽 줄 12~16 (설원 숲 · 고원 산 · 광산 산) — 철도 없는 느린 산길. 번호 0~11 은 그대로.
+ * 그림 자리 (960×540): 북쪽 줄 y 72~88 · 위 줄 y 200 · 수도 줄 y 320 · 아래 줄 y 390~455
+ */
 export const REGIONS: readonly Region[] = [
-  { id: 0, name: '서북 숲', cx: 110, cy: 110, terrain: 'forest', owner0: 1, coast: true },
-  { id: 1, name: '홍도', cx: 100, cy: 270, terrain: 'field', owner0: 1, capital: 1, fort: true, station: true },
-  { id: 2, name: '서남 들', cx: 110, cy: 430, terrain: 'field', owner0: 1, coast: true },
-  { id: 3, name: '서쪽 고개', cx: 290, cy: 180, terrain: 'mountain', owner0: 1, fort: true },
-  { id: 4, name: '서쪽 강', cx: 290, cy: 370, terrain: 'river', owner0: 1, fort: true },
-  { id: 5, name: '가운데 역', cx: 480, cy: 180, terrain: 'field', owner0: -1, station: true },
-  { id: 6, name: '가운데 숲', cx: 480, cy: 370, terrain: 'forest', owner0: -1 },
-  { id: 7, name: '동쪽 고개', cx: 670, cy: 180, terrain: 'mountain', owner0: 0, fort: true },
-  { id: 8, name: '동쪽 강', cx: 670, cy: 370, terrain: 'river', owner0: 0, fort: true },
-  { id: 9, name: '동북 숲', cx: 850, cy: 110, terrain: 'forest', owner0: 0, coast: true },
-  { id: 10, name: '청도', cx: 860, cy: 270, terrain: 'field', owner0: 0, capital: 0, fort: true, station: true },
-  { id: 11, name: '동남 들', cx: 850, cy: 430, terrain: 'field', owner0: 0, coast: true },
+  { id: 0, name: '서북 숲', cx: 110, cy: 196, terrain: 'forest', owner0: 1, coast: true },
+  { id: 1, name: '홍도', cx: 100, cy: 322, terrain: 'field', owner0: 1, capital: 1, fort: true, station: true },
+  { id: 2, name: '서남 들', cx: 120, cy: 458, terrain: 'field', owner0: 1, coast: true },
+  { id: 3, name: '서쪽 고개', cx: 290, cy: 214, terrain: 'mountain', owner0: 1, fort: true },
+  { id: 4, name: '서쪽 강', cx: 290, cy: 396, terrain: 'river', owner0: 1, fort: true },
+  { id: 5, name: '가운데 역', cx: 480, cy: 214, terrain: 'field', owner0: -1, station: true },
+  { id: 6, name: '가운데 숲', cx: 480, cy: 396, terrain: 'forest', owner0: -1 },
+  { id: 7, name: '동쪽 고개', cx: 670, cy: 214, terrain: 'mountain', owner0: 0, fort: true },
+  { id: 8, name: '동쪽 강', cx: 670, cy: 396, terrain: 'river', owner0: 0, fort: true },
+  { id: 9, name: '동북 숲', cx: 850, cy: 196, terrain: 'forest', owner0: 0, coast: true },
+  { id: 10, name: '청도', cx: 860, cy: 322, terrain: 'field', owner0: 0, capital: 0, fort: true, station: true },
+  { id: 11, name: '동남 들', cx: 840, cy: 458, terrain: 'field', owner0: 0, coast: true },
+  { id: 12, name: '북서 설원', cx: 110, cy: 72, terrain: 'forest', owner0: 1, coast: true },
+  { id: 13, name: '서북 고원', cx: 300, cy: 88, terrain: 'mountain', owner0: 1 },
+  { id: 14, name: '북쪽 광산', cx: 480, cy: 88, terrain: 'mountain', owner0: -1, mine: true },
+  { id: 15, name: '동북 고원', cx: 660, cy: 88, terrain: 'mountain', owner0: 0 },
+  { id: 16, name: '북동 설원', cx: 850, cy: 72, terrain: 'forest', owner0: 0, coast: true },
 ];
 
 const EDGES: [number, number][] = [
   [0, 1], [1, 2], [0, 3], [1, 3], [1, 4], [2, 4], [3, 4], [3, 5], [4, 6], [5, 6],
   [5, 7], [6, 8], [7, 8], [7, 9], [7, 10], [8, 10], [8, 11], [9, 10], [10, 11],
+  // 규칙 6: 북쪽 줄 (철도 없음)
+  [12, 0], [12, 13], [13, 3], [13, 14], [14, 5], [14, 15], [15, 7], [15, 16], [16, 9],
 ];
 /** 철도 (서 → 동). 이어진 두 지역 사이 + 철도로 두 칸 이동 */
 export const RAIL_LINE = [1, 3, 5, 7, 10] as const;
@@ -87,7 +101,7 @@ export const DIST: readonly (readonly number[])[] = REGIONS.map((r) => {
   return d;
 });
 /** 동서 거울 대칭 (청군 지역 ↔ 홍군 지역). 두 진영이 똑같이 고르게 하는 순서 */
-export const MIRROR = [9, 10, 11, 7, 8, 5, 6, 3, 4, 0, 1, 2] as const;
+export const MIRROR = [9, 10, 11, 7, 8, 5, 6, 3, 4, 0, 1, 2, 16, 15, 14, 13, 12] as const;
 export const mirrorKey = (side: Side, r: number): number => (side === 0 ? r : MIRROR[r]);
 
 export interface Army extends Force {
@@ -220,6 +234,8 @@ export const armyById = (s: MapState, id: number): Army | undefined => s.armies.
 export const regionCount = (s: MapState, side: Side): number => s.owner.filter((o) => o === side).length;
 export const stationsOf = (s: MapState, side: Side): number => REGIONS.filter((r) => r.station && s.owner[r.id] === side).length;
 export const isFort = (r: number): boolean => !!REGIONS[r].fort;
+/** 가진 광산 수 (규칙 6) */
+export const minesOf = (s: MapState, side: Side): number => REGIONS.filter((r) => r.mine && s.owner[r.id] === side).length;
 /** 진영 부대 수 (바다 위 포함) */
 export const armyCount = (s: MapState, side: Side): number => armiesOf(s, side).length + s.sea.filter((a) => a.side === side).length;
 export const fits = (a: Force, b: Force): boolean => a.inf + b.inf <= MAP.cap.inf && a.cav + b.cav <= MAP.cap.cav && a.art + b.art <= MAP.cap.art;
@@ -261,12 +277,12 @@ export function ambushRegions(s: MapState, victim: Side): number[] {
   return REGIONS.map((r) => r.id).filter((r) => !route.includes(r) && run.some((x) => ADJ[x].includes(r)));
 }
 
-/** side 가 그 턴(turn) 보급에서 받는 돈 (철도역 · 진영 특성 · 가을 수확). 철도역이 없으면 0 */
+/** side 가 그 턴(turn) 보급에서 받는 돈 (철도역 · 진영 특성 · 가을 수확 · 광산, 광산 돈도 열차에 실려 습격당할 수 있다). 철도역이 없으면 0 */
 export function supplyAmount(s: MapState, side: Side, turn = s.turn): number {
   const st = stationsOf(s, side);
   if (!st) return 0;
   const base = Math.max(0, st * (MAP.moneyPerStation + FACTION_MAP.stationBonus[side]) - FACTION_MAP.supplyCut[side]);
-  return base + (seasonOf(turn) === 2 ? MAP.harvest : 0);
+  return base + (seasonOf(turn) === 2 ? MAP.harvest : 0) + minesOf(s, side) * (MAP.mineMoney + FACTION_MAP.stationBonus[side]);
 }
 
 /**

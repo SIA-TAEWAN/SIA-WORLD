@@ -10,9 +10,10 @@
 /**
  * 1 = 첫 공개 · 2 = 실시간 전투에도 요새 · 수도 방어 (battle.ts BTL.fortBlock, 162_war_rules2.sql) ·
  * 3 = 포 장전 6초 (166) · 4 = 전투 천천히 + 열차 습격 올라타기 구간 (167_war_rules4.sql) ·
- * 5 = 4줄 전투 · 대형 · 일제 사격 · 부관 벌칙 · 진영 특성, 계절 · 모병 · 배 · 보급선 · 매 차례 열차 · 매복, 요새 · 열차 지키기 (171_war_rules5.sql)
+ * 5 = 4줄 전투 · 대형 · 일제 사격 · 부관 벌칙 · 진영 특성, 계절 · 모병 · 배 · 보급선 · 매 차례 열차 · 매복, 요새 · 열차 지키기 (171_war_rules5.sql) ·
+ * 6 = 지도 17지역: 맨 위 북쪽 줄 5지역 (설원 · 고원 · 북쪽 광산) (172_war_rules6.sql)
  */
-export const WAR_RULES = 5;
+export const WAR_RULES = 6;
 
 /** 진영: 0 = 청군(동쪽, 쥐·소·호랑이·토끼·용·뱀) · 1 = 홍군(서쪽, 말·양·원숭이·닭·개·돼지) */
 export type Side = 0 | 1;
@@ -56,6 +57,8 @@ export const MAP = {
   maxArmies: 6,
   /** 보급 열차: 진영 차례마다 처음에, 철도역 하나당 돈 (진영 특성 · 가을 수확은 그 위에) */
   moneyPerStation: 3,
+  /** 북쪽 광산 (규칙 6): 광산 주인이 자기 보급 때 더 받는 돈 */
+  mineMoney: 2,
   /** 가을 수확: 가을 보급에 더 오는 돈 */
   harvest: 5,
   /** 처음 돈 (두 진영, 첫 차례에 바로 새 부대 하나) */
@@ -99,16 +102,18 @@ export const seasonOf = (turn: number): Season => (((Math.max(1, turn) - 1) % 4)
 
 /**
  * 진영 지도 특성 (전투 특성은 battle.ts 쪽): [청군, 홍군]
- *   청군 산업: 보급 때 철도역마다 돈 stationBonus 더
+ *   청군 산업: 보급 때 철도역마다 · 광산마다(규칙 6) 돈 stationBonus 더
  *   홍군 기마: 처음 부대마다 기병 startCav 더 · 보급 때 돈 supplyCut 덜 (0 아래로는 안 감)
  * AI 끼리 400판 (sweep ⑧)으로 맞춘 값: 청 +1/역 · 홍 기병 +2 · 덜 받기 0 에서 청군 승률 약 50% (처음 안 +2/역 · 기병 +1 · −1 은 청군 약 70%).
+ * 규칙 6 (17지역 · 광산): 광산에도 청군 산업 +1, 홍군 처음 돈 +1 은 없앰 — AI 끼리 1200판에서 청군 어려움 49 % · 보통 50 %
+ * (홍군 +1 을 두면 보통 47 %, 광산에 산업 +1 이 없으면 보통 43~44 %: 더 센 홍군 기마 부대가 가운데 역 옆 광산을 먼저 차지한다).
  */
 export const FACTION_MAP = {
   stationBonus: [1, 0] as [number, number],
   supplyCut: [0, 0] as [number, number],
   startCav: [0, 2] as [number, number],
-  /** 처음 돈 더 (진영별) — 홍군은 철도역 보급이 적은 만큼 */
-  startMoney: [0, 1] as [number, number],
+  /** 처음 돈 더 (진영별) — 규칙 5 는 홍군 +1, 규칙 6 부터 0 */
+  startMoney: [0, 0] as [number, number],
 };
 
 /** 기록 상한 */

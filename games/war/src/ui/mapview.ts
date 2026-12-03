@@ -1,5 +1,5 @@
 /**
- * 지도 그리기 · 누르기: 12지역(가까운 지역으로 나눈 땅, 진영 색), 길 · 철도, 수도 👑 · 요새 🏰 · 철도역 🚉, 부대 말(장군 얼굴 + 진영 색 + 병력 수).
+ * 지도 그리기 · 누르기: 17지역(가까운 지역으로 나눈 땅, 진영 색), 길 · 철도, 수도 👑 · 요새 🏰 · 철도역 🚉 · 광산 ⛏️, 부대 말(장군 얼굴 + 진영 색 + 병력 수).
  * 내 부대를 누르면 고르고, 갈 수 있는 곳이 빛난다 → 그곳을 누르면 hooks.move (바닷가 부대는 다른 바닷가가 파랗게 → hooks.ship). 부대 말은 자리를 옮길 때 미끄러지듯 움직인다.
  * 그 밖에: 다음 적 열차 길(적 색 띠 + 🚂), 바다 위 배(⛵ + 병력, 떠난 곳에서 점선), 보급이 끊긴 부대(흐리게 + ⚠️), 겨울 산(❄️).
  */
@@ -7,7 +7,7 @@ import {
   ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, linked, nextTrain, reachable, seasonOf, shipTargets, total, type Army, type MapState, type Side,
 } from '../rules.ts';
 import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
-import { ART, faceUrl, img, propUrl, tinted, type PropArt } from '../assets.ts';
+import { ART, MAP_ART, faceUrl, img, propUrl, tinted, type PropArt } from '../assets.ts';
 
 export interface MapHooks {
   /** 고른 부대가 바뀜 (null = 없음) */
@@ -100,7 +100,8 @@ export class MapView {
     const row = Math.floor(i / 3);
     const col = i % 3;
     const inRow = row < Math.floor(here.length / 3) ? 3 : here.length - row * 3 || cols;
-    return { x: r.cx + (col - (inRow - 1) / 2) * 46, y: r.cy - 10 + row * 26 - (here.length > 3 ? 12 : 0) };
+    // 맨 위 줄(규칙 6)은 위로 올리지 않는다 (안내 줄 #mInfo 에 가리지 않게)
+    return { x: r.cx + (col - (inRow - 1) / 2) * 46, y: r.cy - 10 + row * 26 - (here.length > 3 && r.cy > 100 ? 12 : 0) };
   }
 
   /** 1:1 대전: 상대 장군 (있으면 상대 부대 말도 그 얼굴) */
@@ -176,7 +177,7 @@ export class MapView {
 
   // ---------------------------------------------------------------- 땅 (지역 나누기)
 
-  /** 지도 바탕 그림 (SpriteCook map.webp, 코드 지도와 같은 땅 모양으로 그린 것). 없으면 null → 예전 코드 땅 */
+  /** 지도 바탕 그림 (assets.ts MAP_ART, 코드 지도와 같은 땅 모양으로 그린 것). 없거나 꺼져 있으면 null → 코드 땅 */
   private pic: HTMLImageElement | null = null;
   /** 그림의 바다 색 (960 밖 양옆을 채운다) */
   private sea = '#4FAEFF';
@@ -235,7 +236,7 @@ export class MapView {
   }
 
   private buildLand(): void {
-    const pic = img(propUrl('map'));
+    const pic = MAP_ART ? img(propUrl(MAP_ART)) : null;
     const key = (pic ? 'p' : 'c') + this.s.owner.join(',');
     if (key === this.landKey && this.land) return;
     this.landKey = key;
@@ -324,11 +325,12 @@ export class MapView {
       // 지형 무늬
       for (const r of REGIONS) this.terrain(r.terrain, r.cx, r.cy);
     }
-    // 길 · 철도 · 지역 표시: SpriteCook 3차 그림 (돌길 조각 · 선로 조각 · 받침 · 왕관 / 성 / 역), 하나라도 아직이면 예전 코드 그림
-    const road = this.pic ? img(propUrl('road')) : null;
-    const rail = this.pic ? img(propUrl('rail')) : null;
-    const plate = this.pic ? img(propUrl('plate')) : null;
-    const badge = (k: PropArt) => (this.pic ? img(propUrl(k)) : null);
+    // 길 · 철도 · 지역 표시: SpriteCook 3차 그림 (돌길 조각 · 선로 조각 · 받침 · 왕관 / 성 / 역), 하나라도 아직이면 예전 코드 그림.
+    // 땅 모양과 상관없는 조각이라 바탕 그림이 꺼진 코드 지도(규칙 6)에서도 쓴다
+    const road = img(propUrl('road'));
+    const rail = img(propUrl('rail'));
+    const plate = img(propUrl('plate'));
+    const badge = (k: PropArt) => img(propUrl(k));
     const marks = { crown: badge('icon-crown'), fort: badge('icon-fort'), station: badge('icon-station'), battle: badge('icon-battle'), train: badge('icon-train') };
     /** 조각 그림을 a → b 줄을 따라 step 마다 놓는다 (조각 폭 w, 양 끝 pad 는 비움) */
     const along = (im: HTMLImageElement, ax: number, ay: number, bx: number, by: number, w: number, step: number, pad: number) => {
@@ -427,7 +429,7 @@ export class MapView {
       ctx.font = '26px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const r of REGIONS) if (r.terrain === 'mountain') ctx.fillText('❄️', r.cx + R + 2, r.cy - R + 6);
+      for (const r of REGIONS) if (r.terrain === 'mountain') ctx.fillText('❄️', r.mine ? r.cx - R - 2 : r.cx + R + 2, r.cy - R + 6);
     }
     // 이번 지역 전투 표시
     const p = s.pending;
@@ -472,6 +474,13 @@ export class MapView {
       roundRect(ctx, r.cx - w / 2, y - 13, w, 26, 13);
       ctx.fill();
       outlineText(ctx, r.name, r.cx, y, 18, own < 0 ? '#FFF8E8' : own === 0 ? '#D8E8FF' : '#FFE0E6');
+      if (r.mine) {
+        // 광산 (규칙 6): 이름표 오른쪽 끝에 ⛏️ (맨 위 줄이라 받침 위쪽은 안내 줄 #mInfo 에, 옆은 부대 말에 가린다)
+        ctx.font = '22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⛏️', r.cx + w / 2 + 12, y);
+      }
     }
   }
 

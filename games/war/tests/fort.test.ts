@@ -24,8 +24,8 @@ function run(c: BattleConfig) {
 }
 
 describe('요새 · 수도 방어 (규칙 2)', () => {
-  it('규칙 판본은 5 (요새 방어는 2부터, 3 = 포 장전 6초, 4 = 전투 천천히 · 열차 올라타기, 5 = 줄 전투 · 지도 깊게 · 지키기)', () => {
-    expect(WAR_RULES).toBe(5);
+  it('규칙 판본은 6 (요새 방어는 2부터, 3 = 포 장전 6초, 4 = 전투 천천히 · 열차 올라타기, 5 = 줄 전투 · 지도 깊게 · 지키기, 6 = 17지역 지도)', () => {
+    expect(WAR_RULES).toBe(6);
     expect(BTL.inf.speed).toBe(8);
     expect(BTL.inf.reload).toBe(150);
     expect(BTL.art.reload).toBe(360);
