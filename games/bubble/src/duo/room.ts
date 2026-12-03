@@ -259,8 +259,6 @@ export class DuoRoom {
   get direct(): P2PState | null { return this.p2p?.state ?? null; }
   /** 직접 연결이 열려 있고 지금 지나갈 수 있다 (둘이 하기 판: 입력을 묶지 않고 틱마다 보낸다) */
   fast() { return this.p2p?.usable ?? false; }
-  /** 'in' · 'gi' 가 잃을 수 있는 빠른 길로 간다 (보내는 쪽이 앞 틱을 겹쳐 넣는다) */
-  lossy() { return this.p2p?.lossy ?? false; }
 
   set(patch: Partial<RoomMeta>) {
     const next = { ...this.meta, ...patch };

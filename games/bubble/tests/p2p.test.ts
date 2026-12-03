@@ -30,7 +30,7 @@ class FakeDc {
 }
 
 /** 가짜 망: blocked 이면 신호는 오가도 끝내 이어지지 않는다 (직접 연결이 막힌 휴대폰 망 흉내) */
-function fakeNet(opts: { blocked?: boolean; old?: (n: number) => boolean } = {}) {
+function fakeNet(opts: { blocked?: boolean } = {}) {
   const all = new Map<string, FakePc>();
   let n = 0;
   class FakePc {
@@ -42,15 +42,9 @@ function fakeNet(opts: { blocked?: boolean; old?: (n: number) => boolean } = {})
     onicecandidate: ((e: { candidate: { toJSON(): RTCIceCandidateInit } | null }) => void) | null = null;
     onconnectionstatechange: (() => void) | null = null;
     dc: FakeDc | null = null;
-    /** 빠른 길 (id 1). opts.old 면 만들지 않는 옛 버전 흉내 — 받는 쪽이 없어 보낸 것이 사라진다 */
-    fdc: FakeDc | null = null;
     gotIce = false;
     constructor() { all.set(this.id, this); }
-    createDataChannel(_label: string, o: { id?: number } = {}) {
-      const d = new FakeDc();
-      if (o.id === 1) this.fdc = d; else this.dc = d;
-      return d;
-    }
+    createDataChannel() { this.dc = new FakeDc(); return this.dc; }
     async createOffer() { return { type: 'offer', sdp: this.id }; }
     async createAnswer() { return { type: 'answer', sdp: this.id }; }
     async setLocalDescription(d: { type: string; sdp: string }) {
@@ -72,33 +66,15 @@ function fakeNet(opts: { blocked?: boolean; old?: (n: number) => boolean } = {})
       const a = this.dc!, b = o.dc!;
       a.peer = b; b.peer = a;
       a.readyState = b.readyState = 'open';
-      const fa = this.fdc, fb = o.fdc;
-      if (fa) { fa.readyState = 'open'; fa.peer = fb; }
-      if (fb) { fb.readyState = 'open'; fb.peer = fa; }
       queueMicrotask(() => { a.onopen?.(); b.onopen?.(); });
     }
     close() {
       this.connectionState = 'closed';
       this.dc?.close();
-      this.fdc?.close();
       all.delete(this.id);
     }
   }
-  const make: PcFactory = () => {
-    const pc = new FakePc();
-    // 옛 버전 기기: 빠른 길을 만들지 않고 'fastok' 도 보내지 않는다
-    if (opts.old?.(n)) {
-      const real = pc.createDataChannel.bind(pc);
-      pc.createDataChannel = (label, o = {}) => {
-        if (o.id === 1) return new FakeDc();
-        const d = real(label, o);
-        const send = d.send.bind(d);
-        d.send = (x: string) => { if (x !== '{"t":"fastok"}') send(x); };
-        return d;
-      };
-    }
-    return pc as unknown as RTCPeerConnection;
-  };
+  const make: PcFactory = () => new FakePc() as unknown as RTCPeerConnection;
   return { make, all };
 }
 
@@ -141,41 +117,6 @@ describe('P2PLink', () => {
     expect(bb.offerer).toBe(false);
     expect(a.state).toBe('open');
     expect(bb.state).toBe('open');
-    expect(a.send({ t: 'in', k: 0 })).toBe(true);
-    expect(bb.send({ t: 'gi', q: 3 })).toBe(true);
-    await settle();
-    expect(got.b).toEqual([{ t: 'in', k: 0 }]);
-    expect(got.a).toEqual([{ t: 'gi', q: 3 }]);
-  });
-
-  it("틱마다 가는 'in' · 'gi' 는 빠른 길로, 나머지는 믿을 수 있는 길로 (둘 다 새 버전일 때만)", async () => {
-    const net = fakeNet();
-    const b = bus();
-    const { got, x: a, mk } = pairLinks(net, b, 'a');
-    const bb = mk('b');
-    bb.start();
-    await settle();
-    expect(a.lossy).toBe(true);
-    expect(bb.lossy).toBe(true);
-    const pcs = [...net.all.values()];
-    const before = pcs.map((p) => [p.dc!.sent, p.fdc!.sent]);
-    a.send({ t: 'in', k: 0 });
-    a.send({ t: 'full', n: 1 });
-    await settle();
-    expect(got.b).toEqual([{ t: 'in', k: 0 }, { t: 'full', n: 1 }]);
-    const diff = pcs.map((p, i) => [p.dc!.sent - before[i][0], p.fdc!.sent - before[i][1]]);
-    expect(diff.sort()).toEqual([[0, 0], [1, 1]]);
-  });
-
-  it('상대가 옛 버전(빠른 길 없음)이면 빠른 길을 쓰지 않는다 — 메시지는 그대로 간다', async () => {
-    const net = fakeNet({ old: (n) => n === 2 });
-    const b = bus();
-    const { got, x: a, mk } = pairLinks(net, b, 'a');
-    const bb = mk('b');
-    bb.start();
-    await settle();
-    expect(a.state).toBe('open');
-    expect(a.lossy).toBe(false);
     expect(a.send({ t: 'in', k: 0 })).toBe(true);
     expect(bb.send({ t: 'gi', q: 3 })).toBe(true);
     await settle();

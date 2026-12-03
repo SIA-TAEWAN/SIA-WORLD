@@ -5,14 +5,14 @@
  *  HostSession  (방장): 손님 입력을 받아 틱마다 꺼내 주고(guestInput), 쓴 입력 줄을 'in' 으로 보낸다. 'need' 가 오면 전체 상태('full').
  *  GuestSession (손님): 받은 줄을 오는 대로 같은 엔진으로 돌리고(update — 확정 상태 run), 내 입력을 로컬 60틱으로 'gi' 로 보내며(frame),
  *                       로컬 틱마다 확정 상태에서 아직 확정 안 된 내 입력까지 앞질러 돌린 판을 view 에 넣는다(되감아 다시 돌리기).
- *                       화면은 view 를 그린다 — 내 조작은 혼자 할 때처럼 바로, 상대 캐릭터는 확정된 실제 움직임을 고르게(RemoteTrack).
+ *                       화면은 view 를 그린다 — 내 조작은 혼자 할 때처럼 바로, 상대는 예측이 고쳐질 때 부드럽게(smoothed).
  * 둘 다 lastHeard() 로 상대 소식이 끊긴 시간을 알려 준다 (끊김 처리는 화면 쪽).
  */
 import type { NetMsg } from '../net/channel.ts';
-import type { GameEvent } from '../rules.ts';
+import { H, TILE, type GameEvent, type Player } from '../rules.ts';
 import { DT, Run } from '../game/run.ts';
 import {
-  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, REDUNDANT_GI, REDUNDANT_IN, RemoteTrack, combine2, predictAll, readFull, readGuestInput, readHostInput, syncHash,
+  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, combine2, predictAll, readFull, readGuestInput, readHostInput, syncHash,
 } from '../net/sync.ts';
 
 export interface Link {
@@ -20,12 +20,14 @@ export interface Link {
   onMsg(fn: (m: NetMsg) => void): () => void;
   /** 직접 연결(WebRTC)이면 true — 묶지 않고 틱마다 보낸다 (서버를 거치면 초당 20번 한도) */
   fast?(): boolean;
-  /** 지금 가는 길이 메시지를 잃거나 순서를 바꿀 수 있다 (다시 보내기 없는 DataChannel) — 앞 틱을 겹쳐 보낸다 */
-  lossy?(): boolean;
 }
 
 /** 한 프레임에 돌리는 확정 틱 최대 (숨긴 탭에서 돌아왔을 때 나눠서) */
 const CATCHUP_MAX = 600;
+/** 예측이 고쳐진 상대 캐릭터를 그릴 때: 한 틱에 남은 차이의 이만큼 다가간다 (나머지는 다음 틱들에) */
+const SMOOTH = 0.45;
+/** 이보다 크게 어긋나면 (되살아남 · 위아래 넘어감 · 라운드 시작) 바로 옮긴다 */
+const SNAP = 3 * TILE;
 
 export class HostSession {
   readonly queue = new GuestInputQueue();
@@ -37,7 +39,7 @@ export class HostSession {
     this.off = link.onMsg((m) => this.onMsg(m));
     this.queue.touch(now());
     run.afterTick = (arr, r) => {
-      const msg = this.feed.add(runId, r.n - 1, combine2(arr[0] ?? 0, arr[1] ?? 0), this.queue.usedQ, r.s, false, link.fast?.() ? 1 : BATCH_TICKS, link.lossy?.() ? REDUNDANT_IN : 0);
+      const msg = this.feed.add(runId, r.n - 1, combine2(arr[0] ?? 0, arr[1] ?? 0), this.queue.usedQ, r.s, false, link.fast?.() ? 1 : BATCH_TICKS);
       if (msg) link.send(msg);
       if (this.needFull) this.sendFull();
     };
@@ -103,10 +105,8 @@ export class GuestSession {
   private frontier = 0;
   /** 전체 상태로 갈아 끼웠다: 다음 예측에서 사라진 것을 연출하지 않는다 */
   private quiet = false;
-  /** 상대 캐릭터: 확정된 틱의 실제 위치를 고르게 틀어 준다 (예측하지 않는다) */
-  readonly track = new RemoteTrack();
-  /** 이번 update 에서 틱을 돌린 시각 */
-  private ranAt = 0;
+  /** 화면에 그린 상대 캐릭터 위치 (예측이 고쳐질 때 부드럽게) */
+  private shown: ({ x: number; y: number; at: number } | null)[] = [];
   /** 방장이 마지막으로 쓴 내 q (추정) */
   private confirmedQ = -1;
   private hostLast = 0;
@@ -122,7 +122,7 @@ export class GuestSession {
     this.view.record = false;
     this.view.n = run.n;
     this.frontier = run.n;
-    this.view.override = (i) => (i === this.me ? null : this.track.sample(this.now()));
+    this.view.override = (i) => (i === this.me ? null : this.smoothed(i));
     this.off = link.onMsg((m) => this.onMsg(m));
     run.afterTick = (_arr, r) => {
       const idx = r.n - 1;
@@ -130,8 +130,6 @@ export class GuestSession {
       if (h && h !== syncHash(r.s)) { this.desyncs++; this.askFull(true); }
       const q = this.feed.qAt(idx);
       this.confirmedQ = q ?? this.confirmedQ + 1;
-      const other = r.s.players[1 - this.me];
-      if (other) this.track.push(r.n, other, this.ranAt);
       if (r.n > this.frontier && r.s.events.length) this.pending.push({ n: r.n, events: r.s.events.slice() });
     };
   }
@@ -147,7 +145,7 @@ export class GuestSession {
     while (this.localAcc >= DT) {
       this.localAcc -= DT;
       ticks++;
-      const out = this.mine.add(this.sending ? read() : 0, batch, this.link.lossy?.() ? REDUNDANT_GI : 0);
+      const out = this.mine.add(this.sending ? read() : 0, batch);
       if (out && this.sending) this.link.send({ t: 'gi', r: this.runId, q: out.q, l: out.l });
     }
     if (ticks && this.started) this.repredict();
@@ -157,7 +155,6 @@ export class GuestSession {
   /** 받은 줄을 오는 대로 확정 상태에 돌린다 (완충 없음 — 늦게 온 만큼은 예측이 덮는다). 돈 틱 수 */
   update(_deltaMs = 0): number {
     let n = 0;
-    this.ranAt = this.now();
     while (n < CATCHUP_MAX && !this.run.over && !this.run.paused) {
       const x = this.feed.take();
       if (!x) break;
@@ -192,6 +189,25 @@ export class GuestSession {
     this.quiet = false;
   }
 
+  /** 상대 캐릭터 그릴 위치: 예측이 고쳐지면 몇 프레임에 걸쳐 다가간다 (되살아남 · 위아래 넘어감처럼 크게 어긋나면 바로) */
+  private smoothed(i: number): Player | null {
+    const v = this.view;
+    const p = v.s.players[i];
+    if (!p) return null;
+    const at = v.lerp(`p${i}`, p.x, p.y);
+    const t = this.now();
+    const sh = this.shown[i];
+    if (!sh || p.mode !== 'play' || Math.abs(at.x - sh.x) > SNAP || Math.abs(at.y - sh.y) > Math.min(SNAP, H / 2)) {
+      this.shown[i] = { x: at.x, y: at.y, at: t };
+      return { ...p, x: Math.round(at.x), y: Math.round(at.y) };
+    }
+    const k = 1 - Math.pow(1 - SMOOTH, Math.max(0, t - sh.at) / DT);
+    sh.x += (at.x - sh.x) * k;
+    sh.y += (at.y - sh.y) * k;
+    sh.at = t;
+    return { ...p, x: Math.round(sh.x), y: Math.round(sh.y) };
+  }
+
   private askFull(force = false) {
     const t = this.now();
     if (!force && t - this.needAt < 1000) return;
@@ -212,7 +228,6 @@ export class GuestSession {
       this.lastAt = this.now();
       this.run.reset(f.s, f.n);
       this.feed.reset(f.n);
-      this.track.reset();
       // 같은 틱 번호로 갈아 끼울 수도 있어 낸 사건 기록을 버린다
       this.fired.clear();
       this.pending = [];
