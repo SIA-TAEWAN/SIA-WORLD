@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AiMatchRecorder, EARLY_MARGIN_MS, EARLY_RETRY_MS, localPending, parseCancel, parseDraw, rejected, aiRanked, outcomeText, parseFinish, parseStart, type AiFinish, type AiRpc, type PendingResult, type PendingStore } from '../src/net/aiRecord';
+import { AiMatchRecorder, EARLY_MARGIN_MS, EARLY_RETRY_MS, localPending, parseCancel, parseDraw, parseForfeit, rejected, aiRanked, outcomeText, parseFinish, parseStart, type AiFinish, type AiRpc, type PendingResult, type PendingStore } from '../src/net/aiRecord';
 
 /** 가짜 시계: sleep 을 부르면 그만큼 시간이 흐른다 */
 function clock() {
@@ -506,5 +506,70 @@ describe('검토 반영: 무승부 · 나가는 순간 판단 · 다시 올리�
     expect(() => parseCancel({})).toThrow();
     expect(() => parseDraw({ status: 'draw' })).not.toThrow();
     expect(() => parseDraw(null)).toThrow();
+  });
+});
+
+describe('서버가 다시 돌려 보는 AI 판 (187)', () => {
+  it('서버가 정한 씨앗을 알려 주고, 결과와 함께 턴 기록을 올린다 (못 올리면 기록째 맡겨 둔다)', async () => {
+    const c = clock();
+    const got: unknown[] = [];
+    const saved: (PendingResult | null)[] = [];
+    let cell: PendingResult | null = null;
+    const store: PendingStore = { get: () => cell, set: (v) => { cell = v; saved.push(v); } };
+    const { rpc } = fakeRpc({
+      async start() {
+        return { id: 'm1', minSec: MIN, seed: 4242 };
+      },
+      async finish(_id, _won, log) {
+        got.push(log);
+        return done();
+      },
+    });
+    const rec = new AiMatchRecorder(rpc, { ...c, store });
+    expect(await rec.seed()).toBe(4242);
+    c.pass(120_000);
+    const log = [{ turn: 1, runs: [], input: null, facing: 1 }];
+    expect((await rec.finish(true, log)).state).toBe('saved');
+    expect(got).toEqual([log]);
+    expect(saved[0]).toEqual({ id: 'm1', won: true, log });
+    expect(cell).toBeNull();
+  });
+
+  it('씨앗을 받지 못한 판 · 테스트 모드는 null', async () => {
+    expect(await new AiMatchRecorder(null).seed()).toBeNull();
+    const { rpc } = fakeRpc();
+    expect(await new AiMatchRecorder(rpc).seed()).toBeNull();
+    const bad = fakeRpc({ async start() { throw new Error('network'); } });
+    expect(await new AiMatchRecorder(bad.rpc).seed()).toBeNull();
+  });
+
+  it('맡겨 둔 기록은 다음 판 전에 기록째 다시 올린다', async () => {
+    const calls: unknown[] = [];
+    const log = [{ turn: 1 }];
+    let cell: PendingResult | null = { id: 'old', won: false, log };
+    const store: PendingStore = { get: () => cell, set: (v) => { cell = v; } };
+    const { rpc } = fakeRpc({
+      async finish(id, won, l) {
+        calls.push([id, won, l]);
+        return done();
+      },
+    });
+    const rec = new AiMatchRecorder(rpc, { store });
+    await rec.seed();
+    expect(calls).toEqual([['old', false, log]]);
+    expect(cell).toBeNull();
+  });
+
+  it('서버 답 읽기: 씨앗 · 나가기', () => {
+    expect(parseStart({ id: 'x', min_sec: 20, seed: 4000000000 })).toEqual({ id: 'x', minSec: 20, seed: 4000000000 });
+    expect(parseStart({ id: 'x', min_sec: 20, seed: -1 })).toEqual({ id: 'x', minSec: 20 });
+    expect(parseForfeit({ status: 'lost', wins: 2, losses: 5 })).toEqual({ counted: true, coin: false, wins: 2, losses: 5, perDay: 0 });
+    expect(parseForfeit({ status: 'cancelled' }).counted).toBe(false);
+    expect(() => parseForfeit({ status: 'none' })).toThrow('no match');
+  });
+
+  it('다시 돌려 본 거절 · 예전 함수 거절은 다시 올리지 않는다', () => {
+    for (const m of ['use tank-finish', 'bad ai turn', 'log changed', 'not finished', 'bad log', 'old rules']) expect(rejected(new Error(m))).toBe(true);
+    expect(rejected(new Error('Failed to fetch'))).toBe(false);
   });
 });

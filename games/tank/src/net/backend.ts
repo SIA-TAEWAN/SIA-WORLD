@@ -111,6 +111,11 @@ export interface Backend {
   finishTarget(runId: string, log: TurnLog[]): Promise<TargetFinish>;
   /** 온라인 판 끝: 내가 본 턴 기록을 tank-finish 가 다시 돌려 결과를 정한다 (판은 서버가 start_game 에서 연 tank_matches) */
   finishMatch(roomId: string, gameNo: number, log: TurnLog[]): Promise<MatchFinish>;
+  /**
+   * AI 1:1 판 끝 (187_tank_ai_verify.sql): tank-finish 가 내 턴은 기록대로, AI 턴은 직접 돌려 맞는지 보고 결과를 정한다.
+   * 긴 판은 여러 번 나눠 부른다 (한 번에 AI 턴 10개). → ai_match_finish_verified 의 답 ({ status: 'done' | 'draw', ... })
+   */
+  finishAi(id: string, log: TurnLog[]): Promise<Record<string, unknown>>;
   /** 백발백중 랭킹 (최고 점수 높은 순) */
   getTargetRanking(): Promise<TargetEntry[]>;
   /** 게임 중 나가기 (모두 나가면 방이 사라진다) */
