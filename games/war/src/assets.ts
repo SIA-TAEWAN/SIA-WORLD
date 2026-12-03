@@ -202,6 +202,8 @@ export function mountArt(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-art]').forEach(el => {
     if (el.firstElementChild || el.dataset.loading) return;
     const src = propUrl(el.dataset.art as PropArt);
+    // 못 읽은 그림은 다시 받지 않는다 (글자가 바뀔 때마다 되풀이해 요청하지 않게) — 이모지 그대로
+    if (artFailed.has(src)) return;
     const im = new Image();
     im.alt = '';
     im.decoding = 'async';
@@ -219,11 +221,15 @@ export function mountArt(root: ParentNode = document): void {
       artReady.add(src);
       if (!el.firstElementChild) el.appendChild(im);
     };
-    im.onerror = () => { delete el.dataset.loading; };
+    im.onerror = () => {
+      delete el.dataset.loading;
+      artFailed.add(src);
+    };
     im.src = src;
   });
 }
 const artReady = new Set<string>();
+const artFailed = new Set<string>();
 
 /**
  * 글자 속 이모지 → 그림 (3차). 화면 글자는 예전대로 이모지로 쓰고, 여기서 한꺼번에 `<i class="ico" data-art data-emo>` 로 바꾼다
