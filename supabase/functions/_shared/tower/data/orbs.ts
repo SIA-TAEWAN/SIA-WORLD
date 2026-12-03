@@ -1,4 +1,5 @@
-{
+// 시아의탑 데이터 (예전 src/data/orbs.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
+export default {
   "_note": "basic/awaken: mp 혼력 · cd 재사용(초) · mul 공격력 배수 · dur 지속(초). params = 스킬마다 세부 값 (sim.ts 가 읽는다)",
   "shardsToAwaken": 5,
   "orbs": [
@@ -65,4 +66,4 @@
       "awaken": {"name": "청룡승천", "desc": "화면 전체에 폭풍을 일으킨다", "mp": 60, "cd": 120, "dur": 0},
       "params": {"speed": 90, "life": 1.4, "tick": 0.25, "push": 10, "r": 9, "stormMul": 4, "stun": 1} }
   ]
-}
+};

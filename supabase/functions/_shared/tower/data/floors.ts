@@ -1,4 +1,5 @@
-{
+// 시아의탑 데이터 (예전 src/data/floors.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
+export default {
   "_note": "구역(10층) 하나는 pattern 을 그대로 되풀이한다. 층 n 의 기준 레벨 = n. ready 가 false 인 구역은 구조만 있고 아직 들어갈 수 없다. combat = 큰 길 전투방 수 [최소, 최대], waves = 전투방마다 몰려오는 무리 수 [최소, 최대] (11-30: 3번 → 2번, 무리 크기 ×1.5 로 방 하나의 적 수는 그대로), pack = 한 무리의 적 수 [최소, 최대] (템플릿의 적 자리 중에서 고른다), side = 곁방 (모두 붙인다. 퍼즐 템플릿이 없으면 보물방). 구역 expMul = 경험치 배수(6구역~ 레벨이 층을 너무 앞서지 않게), coinMul = 엽전 배수(구역마다 회복약(대) 10개쯤), combatCap = 큰 길 전투방 수 최대 (한 층 3분 안쪽)",
   "totalFloors": 100,
   "zoneSize": 10,
@@ -26,4 +27,4 @@
     {"zone": 9, "name": "칠성 폭풍단", "theme": "storm", "ready": true, "enemies": ["stormimp", "hailjar", "starshard", "hawk"], "elite": "jangseung", "boss": "heukryong", "desc": "북두칠성 제단에 몰아치는 폭풍", "expMul": 0.74, "coinMul": 0.78, "combatCap": 3},
     {"zone": 10, "name": "소원의 정상", "theme": "wish", "ready": true, "enemies": ["skysoldier", "crane", "lantern", "jadelion"], "elite": "skygeneral", "boss": "eodugsini", "desc": "탑 꼭대기 옥빛 궁궐, 소원을 들어주는 구슬", "expMul": 0.74, "coinMul": 0.78, "combatCap": 3}
   ]
-}
+};
