@@ -104,7 +104,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .goal img { flex: none; width: 38px; height: 38px; border-radius: 50%; border: var(--line-thin) solid var(--outline); background: var(--white); object-fit: cover; }
 .g-tx { flex: 1; min-width: 0; }
 .g-tx small { display: block; font-size: 13px; color: var(--ink-soft); line-height: 1.1; }
-.g-tx b { display: block; font-weight: normal; font-size: 15px; line-height: 1.2; }
+.g-tx b { display: block; font-weight: normal; font-size: 15px; line-height: 1.2; word-break: keep-all; }
 .g-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .g-n { font-style: normal; font-size: 14px; color: var(--ink-soft); }
 .g-rw, .costs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -167,6 +167,8 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .cost.down { color: var(--lose); }
 .cost small { font-size: 13px; margin-left: 3px; }
 .goal .cost { font-size: 13px; }
+.goal .g-side { flex: 0 1 auto; max-width: 48%; }
+.goal .g-rw { justify-content: flex-end; gap: 2px 5px; }
 .m-list { display: flex; flex-direction: column; gap: 5px; width: 100%; }
 .m-row { display: flex; align-items: center; gap: 6px; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 4px 6px; }
 .m-row > .ico { font-size: 26px; }

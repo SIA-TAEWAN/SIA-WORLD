@@ -4,6 +4,7 @@ import { BUILDING, upgradable, type BuildingType } from '../data/buildings';
 import type { ResidentId } from '../data/residents';
 import { canHarvest, feasting, isFull, isRipe, ripenSec, landRect, pavilionRange, placeError, ratePct, recipeAt, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
+import { faceLeft, stepWalk } from './walk';
 import { ART_FILES, BUBBLE, CELL, GLOWS, RISE, bubbleKey, flipOf, makeTextures, pickNature, ripeKey, texKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
@@ -61,6 +62,10 @@ interface Walker {
   y: number;
   tx: number;
   ty: number;
+  /** 향한 쪽 (라디안) · 지금 빠르기 · 왼쪽을 보는지 (walk.ts: 둥글게 돌고, 천천히 출발 · 멈추고, 옆으로 충분히 갈 때만 뒤집는다) */
+  head: number;
+  spd: number;
+  faceL: boolean;
   /** 서 있는 시간 (ms) · 걸음 흔들림 */
   rest: number;
   step: number;
@@ -363,7 +368,7 @@ export class VillageScene extends Phaser.Scene {
           .setResolution(2)
           .setVisible(false);
         const box = this.add.container(x, y, [mark, bubble]);
-        w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
+        w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, head: Math.random() * Math.PI * 2, spd: 0, faceL: Math.random() < 0.5, rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
         if (this.cheerSoon.delete(r.id)) w.joy = JOY_MS;
         this.walkers.set(r.id, w);
         this.loadWalker(r.id);
@@ -454,6 +459,7 @@ export class VillageScene extends Phaser.Scene {
     w.mark.setVisible(false);
     w.sayLeft = 2800;
     w.rest = Math.max(w.rest, 2800);
+    w.spd = 0;
   }
 
   /** 그 칸에 서 있는 건물 (길은 밟고 다닌다 · 보관함은 없다) */
@@ -521,25 +527,19 @@ export class VillageScene extends Phaser.Scene {
         w.rest -= dt;
         if (w.rest <= 0) this.nextSpot(id, w);
       } else {
-        const dx = w.tx - w.x;
-        const dy = w.ty - w.y;
-        const dist = Math.hypot(dx, dy);
-        const go = (WALK_SPEED * dt) / 1000;
-        if (dist <= go) {
-          w.x = w.tx;
-          w.y = w.ty;
+        if (stepWalk(w, dt, WALK_SPEED)) {
           // 일터 앞이면 건물 쪽을 보고 조금 더 오래 일한다
           const work = w.workX !== null && w.sheet;
           w.rest = work ? 2600 + Math.random() * 3400 : 1200 + Math.random() * 3200;
           w.anim = 0;
-          if (work && w.img && Math.abs(w.workX! - w.x) > 6) w.img.setFlipX(w.workX! < w.x);
+          if (work && Math.abs(w.workX! - w.x) > 6) w.faceL = w.workX! < w.x;
         } else {
-          w.x += (dx / dist) * go;
-          w.y += (dy / dist) * go;
-          w.step += dt;
-          if (w.img) w.img.setFlipX(dx < 0);
+          // 발걸음은 빠르기만큼 (천천히 출발할 때는 걸음도 느리게)
+          w.step += (dt * w.spd) / WALK_SPEED;
+          w.faceL = faceLeft(w, w.faceL);
         }
       }
+      if (w.img && w.img.flipX !== w.faceL) w.img.setFlipX(w.faceL);
       if (w.img && w.sheet) {
         this.poseWalker(w, dt);
         continue;
