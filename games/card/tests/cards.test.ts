@@ -1,6 +1,6 @@
 /** 공용 카드 60장 중 4단계에 더한 카드의 새 효과 (PRD [공용 카드 60장]) */
 import { describe, expect, it } from 'vitest';
-import { CARDS, apply, cardText, enterTestBattle, newRun, type Battle, type RunState } from '../src/game/rules';
+import { CARDS, STATUS_NAME, apply, cardKeywords, cardText, enterTestBattle, keywordsOf, newRun, type Battle, type RunState } from '../src/game/rules';
 import { runInput } from './bot';
 
 function setup(foes = ['bamboo', 'bamboo'], hero = 'pig') {
@@ -231,5 +231,31 @@ describe('전설 카드', () => {
     apply(run, { t: 'end' });
     expect(run.hp).toBe(Math.floor(run.maxHp * 0.1));
     expect(b.over).toBeNull();
+  });
+});
+
+describe('낱말 풀이 (소멸 · 젖음 …)', () => {
+  const names = (id: string, up?: boolean) => cardKeywords(id, up).map((k) => k.name);
+  it('카드에 나오는 낱말만 풀이한다', () => {
+    expect(names('thunderGeneral')).toEqual(['젖음']);
+    expect(names('herb')).toEqual(['소멸']);
+    expect(names('counter')).toEqual(['반격']);
+    expect(names('ascend')).toEqual(['화상']);
+    expect(names('prank')).toEqual(['내림', '소멸']);
+    expect(names('slash')).toEqual([]);
+  });
+  it('설명 글에 상태이상·소멸이 나오는 카드는 모두 그 풀이가 있다', () => {
+    for (const d of CARDS)
+      for (const up of [false, true]) {
+        const text = cardText(d.id, up);
+        const got = names(d.id, up);
+        for (const n of ['화상', '젖음', '진흙', '약화', '소멸']) if (text.includes(n)) expect(got, `${d.name}${up ? '+' : ''} ${n}`).toContain(n);
+        if (/(?:^|[^가-힣])독(?![가-힣])/.test(text)) expect(got, `${d.name} 독`).toContain(STATUS_NAME.poison);
+      }
+  });
+  it('여러 카드 · 부적 글에서 겹치지 않게 모은다', () => {
+    const list = keywordsOf([{ id: 'herb' }, { id: 'herb', up: true }, { id: 'thunderGeneral' }], ['전투 시작 모든 적 독2', '독사 이빨']).map((k) => k.name);
+    expect(list).toEqual(['독', '젖음', '소멸']);
+    expect(keywordsOf([], ['독사 이빨'])).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ import {
   CARDS,
   POTIONS,
   aliveFoes,
+  cardKeywords,
   canPlay,
   cardDef,
   cardName,
@@ -340,7 +341,14 @@ export class BattleScene extends Phaser.Scene {
     this.drawBar(this.heroHp, W / 2, 548, 150, d.hp, run.maxHp, d.block);
     this.heroHpText.setPosition(W / 2, 548).setText(`${Math.max(0, d.hp)}/${run.maxHp}`);
     this.heroSt.removeAll(true);
+    const st = (Object.entries(this.battle().st) as [StatusId, number][]).filter(([, n]) => n > 0);
     this.statusRow(this.heroSt, W / 2, 570, this.battle().st, 0);
+    // 내 상태이상 아이콘을 누르면 풀이
+    if (st.length) {
+      const z = this.add.zone(W / 2, 570, st.length * 30 + 14, 34).setInteractive();
+      z.on('pointerdown', () => !this.busy && this.showTip(st.map(([k, n]) => `${STATUS_NAME[k]}${n}: ${STATUS_HELP[k]}`).join('\n')));
+      this.heroSt.add(z);
+    }
   }
 
   private drawBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, hp: number, max: number, block: number) {
@@ -923,16 +931,28 @@ export class BattleScene extends Phaser.Scene {
     this.tip.add(txt(this, W / 2, H - 40, '아무 곳이나 누르면 닫혀요', 14, COLOR.white, 3));
   }
 
-  private showTip(s: string) {
+  /** 고른 카드에 나오는 낱말 풀이 (소멸 · 젖음 …) — 연습 전투에서는 안내와 겹치지 않게 쓰지 않는다 */
+  private showCardWords(uid: number) {
+    if (this.hooks.tutorial) return;
+    const c = this.battle().hand.find((x) => x.uid === uid);
+    const words = c ? cardKeywords(c.id, c.up) : [];
+    if (words.length) this.showTip(words.map((k) => `${k.name}: ${k.help}`).join('\n'), 528);
+  }
+
+  /** bottom 을 주면 그 높이를 바닥으로 위로 쌓는다 (카드 낱말 풀이: 요괴 의도·말풍선과 겹치지 않게 영웅 체력 줄 위) */
+  private showTip(s: string, bottom?: number) {
     this.tipTimer?.remove();
     this.tip.removeAll(true);
-    const t = this.add.text(W / 2, 108, s, { fontFamily: FONT, resolution: RES, fontSize: '14px', color: css(COLOR.white), align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
+    const t = this.add.text(W / 2, 0, s, { fontFamily: FONT, resolution: RES, fontSize: '14px', color: css(COLOR.white), align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 0);
+    const top = bottom === undefined ? 100 : bottom - t.height - 16;
+    t.setY(top + 8);
     const g = this.add.graphics();
     g.fillStyle(COLOR.outline, 0.9);
-    g.fillRoundedRect(W / 2 - t.width / 2 - 12, 100, t.width + 24, t.height + 16, 12);
+    g.fillRoundedRect(W / 2 - t.width / 2 - 12, top, t.width + 24, t.height + 16, 12);
     this.tip.add(g);
     this.tip.add(t);
-    this.tipTimer = this.time.delayedCall(2600, () => {
+    // 여러 줄이면 읽을 시간을 더 준다
+    this.tipTimer = this.time.delayedCall(2600 + (s.split('\n').length - 1) * 1200, () => {
       this.tipTimer = null;
       this.tip.removeAll(true);
     });
@@ -1166,6 +1186,7 @@ export class BattleScene extends Phaser.Scene {
       } else {
         this.selected = d.uid;
         this.highlightSel();
+        this.showCardWords(d.uid);
       }
       return;
     }
@@ -1191,6 +1212,7 @@ export class BattleScene extends Phaser.Scene {
     if (p.worldY < 560 && (this.selected !== null || this.potionSel !== null)) {
       this.selected = null;
       this.potionSel = null;
+      this.hideTip();
       this.render();
     }
   }
@@ -1254,8 +1276,15 @@ export class BattleScene extends Phaser.Scene {
     this.render();
   }
 
+  private hideTip() {
+    this.tipTimer?.remove();
+    this.tipTimer = null;
+    this.tip.removeAll(true);
+  }
+
   private play(uid: number, target?: number) {
     this.selected = null;
+    this.hideTip(); // 고른 카드의 낱말 풀이를 치운다
     this.send({ t: 'play', uid, target });
   }
   private usePotion(slot: number, target?: number) {

@@ -3,7 +3,7 @@
  * 카드 틀(card-frame)을 읽었으면: 카드 그림 → 틀(그림 칸은 투명) → 종류색 곱하기 → 설명 칸·기력 구슬·글자 순서로 겹친다.
  * 틀을 못 읽었으면 코드 카드(종류색 바탕 + 글자 그림). 그림 하나하나도 못 읽으면 글자로 바뀐다.
  */
-import { KIND_NAME, RARITY_NAME, cardCost, cardDef, cardName, cardText, potionDef, relicDef } from '../game/rules';
+import { KIND_NAME, RARITY_NAME, cardCost, cardDef, cardName, cardText, keywordsOf, potionDef, relicDef } from '../game/rules';
 import { artState, artUrl, hasArt } from '../art';
 import { COLOR, css } from '../theme';
 import { DESC_BOX, DESC_LINE, fitDesc } from './fit';
@@ -72,6 +72,13 @@ export function cardHtml(id: string, up?: boolean, extra = ''): string {
     <span class="gc-kind">${KIND_NAME[d.kind]} · ${RARITY_NAME[d.rarity]}</span>
     ${descHtml(id, up)}
   </div>`;
+}
+
+/** 카드 묶음 아래 낱말 풀이 (소멸 · 젖음 …) — 나오는 낱말이 없으면 빈 글. relics·potions = 같이 보여 주는 부적·물약 */
+export function keywordsHtml(cards: { id: string; up?: boolean }[], relics: string[] = [], potions: string[] = []): string {
+  const list = keywordsOf(cards, [...relics.map((id) => relicDef(id).text), ...potions.map((id) => potionDef(id).text)]);
+  if (!list.length) return '';
+  return `<ul class="kw-list">${list.map((k) => `<li><b>${k.name}</b>${k.help}</li>`).join('')}</ul>`;
 }
 
 /** 부적 동그라미 (그림 · 못 읽으면 첫 글자) */

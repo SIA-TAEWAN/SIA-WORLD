@@ -50,7 +50,7 @@ import { loadCharacters, loadSound, openWorldRanking, worldHome, worldSupabase, 
 import { BattleScene, H, W, type BattleHooks } from '../scenes/BattleScene';
 import { RES } from '../scenes/art';
 import { MAP_NODE_FRAME, artState, artUrl, hasArt } from '../art';
-import { artImg, cardHtml, potionHtml, potionIcon, relicHtml, relicIcon } from './cards';
+import { artImg, cardHtml, keywordsHtml, potionHtml, potionIcon, relicHtml, relicIcon } from './cards';
 import { addToCodex, loadCodex, saveCodex } from './codex';
 import { shrinkOverflow } from './fit';
 import { COLOR, css } from '../theme';
@@ -492,7 +492,7 @@ function showCodex(tab: 'cards' | 'relics' | 'foes' = 'cards') {
   const total = { cards: cards.length, relics: RELICS.length, foes: foes.length };
   const body =
     tab === 'cards'
-      ? `<div class="card-grid">${cards.map((c) => (codex.cards.includes(c.id) ? cardHtml(c.id) : '<div class="codex-unknown">?</div>')).join('')}</div>`
+      ? `<div class="card-grid">${cards.map((c) => (codex.cards.includes(c.id) ? cardHtml(c.id) : '<div class="codex-unknown">?</div>')).join('')}</div>${keywordsHtml(cards.filter((c) => codex.cards.includes(c.id)).map((c) => ({ id: c.id })))}`
       : tab === 'relics'
         ? `<div class="btns">${RELICS.map((r) => (codex.relics.includes(r.id) ? relicHtml(r.id) : '<div class="item codex-unknown row">? ? ?</div>')).join('')}</div>`
         : `<div class="codex-foes">${foes
@@ -694,6 +694,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
           <div class="hc"><small>전용 1 · 시작 덱</small>${cardHtml(c1.id)}</div>
           <div class="hc"><small>전용 2 · 보상에서만</small>${cardHtml(c2.id)}</div>
         </div>
+        ${keywordsHtml([{ id: c1.id }, { id: c2.id }])}
         <p class="soft center">시작 덱: 베기 5 · 막기 4 · ${esc(c1.name)} 1${lockLine ? ` · ${esc(lockLine)}` : ''}</p>
       </div>
       ${mastery}
@@ -897,7 +898,7 @@ function modal(html: string, bind?: (m: HTMLElement, close: () => void) => void,
 
 function showDeck(title: string, cards: DeckCard[]) {
   const sorted = [...cards].sort((a, b) => cardDef(a.id).kind.localeCompare(cardDef(b.id).kind) || a.id.localeCompare(b.id));
-  modal(`<h3>${title} · ${cards.length}장</h3><div class="card-grid">${sorted.map((c) => cardHtml(c.id, c.up)).join('')}</div><button class="btn" data-close>닫기</button>`);
+  modal(`<h3>${title} · ${cards.length}장</h3><div class="card-grid">${sorted.map((c) => cardHtml(c.id, c.up)).join('')}</div>${keywordsHtml(sorted)}<button class="btn" data-close>닫기</button>`);
 }
 
 /** 덱에서 카드 고르기 (강화·없애기·복사) */
@@ -906,6 +907,7 @@ function pickCards(title: string, cards: DeckCard[], n: number, preview: 'up' | 
   const close = modal(
     `<h3>${title}</h3><p class="soft center">${n > 1 ? `${n}장 고르세요` : '한 장 고르세요'}</p>
     <div class="card-grid">${cards.map((c) => `<div class="pick" data-uid="${c.uid}">${cardHtml(c.id, preview === 'up' ? true : c.up)}</div>`).join('')}</div>
+    ${keywordsHtml(cards.map((c) => ({ id: c.id, up: preview === 'up' ? true : c.up })))}
     <div class="row2">${cancel ? '<button class="btn" id="cancel">그만두기</button>' : '<span></span>'}<button class="btn primary" id="ok" disabled>확인</button></div>`,
     (m, close) => {
       on(m, '[data-uid]', (el) => {
@@ -1181,7 +1183,7 @@ function showReward() {
     const it = rw.items[i];
     if (it.k !== 'card') return;
     modal(
-      `<h3>카드 한 장 고르기</h3><div class="card-grid choose">${it.options.map((c, k) => `<div class="pick" data-pick="${k}">${cardHtml(c.id, c.up)}</div>`).join('')}</div>
+      `<h3>카드 한 장 고르기</h3><div class="card-grid choose">${it.options.map((c, k) => `<div class="pick" data-pick="${k}">${cardHtml(c.id, c.up)}</div>`).join('')}</div>${keywordsHtml(it.options)}
       <button class="btn" data-close>나중에 (안 고르면 무작위로 받아요)</button>`,
       (m, close) =>
         on(m, '[data-pick]', (p) => {
@@ -1237,7 +1239,7 @@ function showShop() {
       ${sh.relics.map((r, i) => `<button class="btn-item shop-row" data-buy="relic" data-i="${i}" ${r.sold ? 'disabled' : ''}>${relicHtml(r.id, '', price(r.price, r.sold))}</button>`).join('')}
       ${sh.potions.map((p, i) => `<button class="btn-item shop-row" data-buy="potion" data-i="${i}" ${p.sold ? 'disabled' : ''}>${potionHtml(p.id, '', price(p.price, p.sold))}</button>`).join('')}
       <button class="item btn-item shop-row" id="remove" ${sh.removed || run.deck.length <= MIN_DECK ? 'disabled' : ''}><span class="relic-dot">✂</span><span class="item-main"><b>카드 없애기</b><small>덱에서 한 장 (덱 최소 ${MIN_DECK}장)</small></span>${price(removePrice(run), sh.removed)}</button>
-    </div></div>
+    </div>${keywordsHtml(sh.cards, sh.relics.map((r) => r.id), sh.potions.map((p) => p.id))}</div>
     <button class="btn primary big" id="leave">지도로 ▶</button>`);
   bindBar(s, showShop);
   on(s, '[data-buy]', (el) => {

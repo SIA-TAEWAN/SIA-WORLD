@@ -8,8 +8,8 @@ const STATUS_ADJ: Record<StatusId, string> = { fire: '화상인', poison: '독�
 export const STATUS_HELP: Record<StatusId | 'str', string> = {
   fire: '턴 끝에 숫자만큼 피해, 1 감소',
   poison: '턴 시작에 숫자만큼 피해(방어 무시), 1 감소',
-  wet: '받는 피해 +50%, 턴마다 1 감소',
-  mud: '다음 턴 뽑기 -1',
+  wet: '받는 공격 피해 +50%, 턴마다 1 감소',
+  mud: '내 턴 시작에 1장 덜 뽑음, 1 감소',
   weak: '주는 피해 -25%, 턴마다 1 감소',
   str: '공격 피해에 더해지는 수치',
 };
@@ -105,6 +105,60 @@ export function cardText(id: string, up?: boolean): string {
   const parts = ops.map((o, i) => opText(o, isAll(ops[i - 1])));
   if (cardExhaust(id, up)) parts.push('소멸');
   return parts.join(', ');
+}
+
+/** 카드 글에 나오는 낱말 풀이 (전투에서 카드를 고를 때 · 보상·상점·덱 화면 아래에 보여 준다) */
+export interface Keyword {
+  key: string;
+  name: string;
+  help: string;
+}
+const WORD_HELP = {
+  exhaust: ['소멸', '쓰면 이 전투 동안 덱에서 빠짐 (전투가 끝나면 돌아옴)'],
+  power: ['부적술', '쓰면 전투 내내 효과가 이어지고 덱에서 빠짐'],
+  curse: ['내림', '요괴가 덱에 섞는 방해 카드, 전투가 끝나면 사라짐'],
+  thorns: ['반격', '다음 내 턴까지, 공격받을 때마다 공격한 요괴에게 피해'],
+} as const;
+const STATUS_IDS: StatusId[] = ['fire', 'poison', 'wet', 'mud', 'weak'];
+const word = (k: keyof typeof WORD_HELP): Keyword => ({ key: k, name: WORD_HELP[k][0], help: WORD_HELP[k][1] });
+export const statusKeyword = (id: StatusId): Keyword => ({ key: id, name: STATUS_NAME[id], help: STATUS_HELP[id] });
+
+/** 이 카드에 나오는 낱말들 (상태이상 → 반격 → 부적술·내림 → 소멸 순서) */
+export function cardKeywords(id: string, up?: boolean): Keyword[] {
+  const d = cardDef(id);
+  const ops = cardOps(id, up);
+  const text = cardText(id, up);
+  const st = new Set<StatusId>();
+  for (const o of ops) {
+    if (o.op === 'status' || o.op === 'mulSt' || o.op === 'spread') st.add(o.id);
+    else if (o.op === 'dmg' && o.ifSt) st.add(o.ifSt);
+    else if (o.op === 'power' && o.id === 'poisonUp') st.add('poison');
+    else if (o.op === 'power' && o.id === 'weakBonus') st.add('weak');
+  }
+  // 직접 쓴 설명 글에만 나오는 것 ('독' 은 한 글자라 글에서 찾지 않는다)
+  for (const s of STATUS_IDS) if (s !== 'poison' && text.includes(STATUS_NAME[s])) st.add(s);
+  const out = STATUS_IDS.filter((s) => st.has(s)).map(statusKeyword);
+  if (ops.some((o) => o.op === 'thorns')) out.push(word('thorns'));
+  if (d.kind === 'power') out.push(word('power'));
+  if (d.kind === 'curse') out.push(word('curse'));
+  if (cardExhaust(id, up) || d.kind === 'curse') out.push(word('exhaust'));
+  return out;
+}
+
+/** 부적·물약 설명처럼 글만 있는 것에서 낱말 찾기 ('독' 은 한 글자라 앞뒤가 한글이 아닐 때만) */
+function textKeywords(text: string): Keyword[] {
+  const out = STATUS_IDS.filter((s) => (s === 'poison' ? /(?:^|[^가-힣])독(?![가-힣])/.test(text) : text.includes(STATUS_NAME[s]))).map(statusKeyword);
+  if (text.includes('소멸')) out.push(word('exhaust'));
+  return out;
+}
+
+/** 여러 카드(와 부적·물약 설명 글)에 나오는 낱말을 겹치지 않게 모은다 (화면 아래 풀이) */
+export function keywordsOf(cards: { id: string; up?: boolean }[], texts: string[] = []): Keyword[] {
+  const seen = new Map<string, Keyword>();
+  const all = [...cards.map((c) => cardKeywords(c.id, c.up)), ...texts.map(textKeywords)];
+  for (const list of all) for (const k of list) if (!seen.has(k.key)) seen.set(k.key, k);
+  const order = [...STATUS_IDS, 'thorns', 'power', 'curse', 'exhaust'] as string[];
+  return [...seen.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }
 
 export const KIND_NAME = { atk: '공격', def: '방어', skill: '술법', power: '부적술', curse: '내림' } as const;
