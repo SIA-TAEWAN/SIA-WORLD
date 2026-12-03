@@ -99,8 +99,8 @@ function run(startStep: number, jumpEvery = 0): { ms: number; presses: PressLog 
   }
   return { ms: r.finishMs!, presses };
 }
-const slow = run(30);
-const fast = run(24, 61);
+// 오늘의 트랙은 날짜마다 달라서, 어떤 누름이 더 빠른지는 날마다 다르다 — 두 판을 달려 보고 느린 쪽 · 빠른 쪽을 고른다
+const [slow, fast] = [run(30), run(24, 61)].sort((x, y) => y.ms - x.ms);
 ok(slow.ms > fast.ms, `느린 판 ${slow.ms} · 빠른 판 ${fast.ms}`);
 
 const go = async (u: string, room: string) => (await call(u, 'select public.race_go($1) r', [room])).ok as { round: number };
