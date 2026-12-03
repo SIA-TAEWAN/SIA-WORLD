@@ -283,7 +283,7 @@ export function createDuoUi(ctx: DuoCtx) {
     const ch = (id: string) => {
       const open = ctx.isOpen(id);
       const taken = partner?.char === id;
-      const need = id === 'cat' ? '🪙100' : `${REGION_CHAR.indexOf(id as (typeof REGION_CHAR)[number]) + 1}지역`;
+      const need = id === 'cat' ? '🪙80' : `${REGION_CHAR.indexOf(id as (typeof REGION_CHAR)[number]) + 1}지역`;
       return `<button class="ch sm ${open ? '' : 'locked'} ${taken ? 'taken' : ''} ${myChar === id ? 'sel' : ''}" type="button" data-id="${id}" aria-label="${CHAR_INFO[id].nick}" ${r.meta.ready ? 'disabled' : ''}>
         <img src="${face(id)}" alt="">${open ? '' : `<span class="lk">${LOCK}<small>${need}</small></span>`}${taken ? '<span class="tk">친구</span>' : ''}</button>`;
     };

@@ -256,7 +256,7 @@ export function showPrepare(stageId: string, daily?: DailyChallenge) {
   const best = state.profile.stages[st.id] ?? 0;
   /** 눌러 본 요괴 (설명과 잘 듣는 캐릭터를 아래 한 줄에 보여 준다). 보스는 'boss' */
   let foeFocus: string = boss ? 'boss' : (foes[0]?.id ?? '');
-  /** 출전 캐릭터 칸 (잠긴 캐릭터는 자물쇠. 고양이는 눌러 보면 아래 설명 칸에 [시아코인 100개로 열기]) */
+  /** 출전 캐릭터 칸 (잠긴 캐릭터는 자물쇠. 고양이는 눌러 보면 아래 설명 칸에 [시아코인 80개로 열기]) */
   const charsHtml = () =>
     ROSTER.map(
       (c) => `<button class="char" data-c="${c.id}"><img src="${zodiacFaceUrl(c.id)}" alt="" /><span>${c.nick}</span>${banned(c.id) ? '<b class="lock">🚫</b>' : unlocked(c.id) ? `<b class="lvb">Lv ${charLevel(state.profile, c.id)}</b>` : '<b class="lock">🔒</b>'}</button>`,

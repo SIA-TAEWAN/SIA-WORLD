@@ -13,7 +13,7 @@ import { UNLOCK_LABEL, isCharOpen, onUnlockChange, refreshProgress } from '../ga
 import { pressUnlock, unlockButtonHtml, type UnlockHooks } from './unlockBtn';
 
 /**
- * 캐릭터 고르기 칸 (AI 대전 고르기·게임방 같이 씀). 안 연 고양이는 그림을 보여 주되 자물쇠 (누르면 아래 '시아코인 100개로 열기' 를 누른 것처럼).
+ * 캐릭터 고르기 칸 (AI 대전 고르기·게임방 같이 씀). 안 연 고양이는 그림을 보여 주되 자물쇠 (누르면 아래 '시아코인 80개로 열기' 를 누른 것처럼).
  * 남이 고른 캐릭터(상대 자리)는 잠금과 상관없이 그대로 보인다 — 여기는 내가 고르는 칸만.
  */
 function charButtons(selected: ZodiacId): string {
@@ -22,7 +22,7 @@ function charButtons(selected: ZodiacId): string {
     return `<button class="char ${c === selected ? 'sel' : ''} ${lock ? 'locked' : ''}" data-c="${c}" ${lock ? `title="${UNLOCK_LABEL}" aria-label="${ZODIAC_NICK[c]} (잠김 · ${UNLOCK_LABEL})"` : ''}><img src="${zodiacFaceUrl(c)}" alt="" /><span>${ZODIAC_NICK[c]}</span>${lock ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</button>`;
   }).join('');
 }
-/** 잠긴 고양이 아래 '시아코인 100개로 열기' 버튼 (모두 열렸으면 빈 글) */
+/** 잠긴 고양이 아래 '시아코인 80개로 열기' 버튼 (모두 열렸으면 빈 글) */
 function lockNote(): string {
   return unlockButtonHtml(CHAR_IDS.filter((c) => !isCharOpen(c)).map((c) => ZODIAC_NICK[c]));
 }

@@ -223,8 +223,8 @@ export const HALL_NEED = [2, 4, 6, 9, 12, 15, 19, 23, 27];
 /** 건물 모습 3단계: 레벨 1~3 / 4~7 / 8~10 */
 export const lookOf = (level: number): 1 | 2 | 3 => (level >= 8 ? 3 : level >= 4 ? 2 : 1);
 
-/** 장터의 하루 판매 한도 (엽전, 장터 레벨 1 … 10) */
-export const MARKET_LIMIT = [500, 750, 1000, 1200, 1400, 1700, 2000, 2300, 2600, 2900];
+/** 장터의 하루 판매 한도 (엽전, 장터 레벨 1 … 10). 2026-12-03 에 2배: 업그레이드 엽전이 장터 한도에 막혀 재료만 창고에 쌓였다 (npm run pace: 60일에 15만 닢 남음) */
+export const MARKET_LIMIT = [1000, 1500, 2000, 2400, 2800, 3400, 4000, 4600, 5200, 5800];
 
 /** 장터에서 파는 자원: 100개의 기준 값(엽전)과 시세를 가르는 번호 */
 export const PRICES: { res: ResId; base: number; idx: number }[] = [
@@ -251,7 +251,7 @@ export const kstMonth = (ms: number) => new Date(ms + 9 * 3600_000).getUTCMonth(
 export const pricePct = (day: number, idx: number) => CONST.price_min_pct + ((((day * 7919 + idx * 104729 + 12345) % CONST.price_span) + CONST.price_span) % CONST.price_span);
 
 /** 땅 확장 (PRD 6장): n단계로 넓히는 값(시아코인)과 필요한 마을 레벨 (n = 1 … 6) */
-export const LAND_PRICE = [10, 20, 30, 50, 70, 100];
+export const LAND_PRICE = [8, 16, 24, 40, 56, 80];
 export const LAND_NEED = [3, 6, 9, 13, 17, 22];
 
 /** 마을 이름에 쓸 수 있는 글자: 한글 · 영문 · 숫자 · 띄어쓰기 (앞뒤 띄어쓰기 · 연속 띄어쓰기 없음). (예전 SQL village_rename 과 같은 식) */

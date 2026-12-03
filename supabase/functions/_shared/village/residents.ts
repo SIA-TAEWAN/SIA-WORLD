@@ -67,7 +67,7 @@ export const CAT_ID = 'cat' satisfies ResidentId;
 /** 고양이를 살 수 있는 조건: 땅 넓히기 이 단계 (3 = 14×14). SQL 의 _cat_progress_village 와 같아야 한다 (tests/sql.test.ts) */
 export const CAT_LAND_STAGE = 3;
 /** 고양이 값 (시아코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price 와 같다 */
-export const CAT_PRICE = 100;
+export const CAT_PRICE = 80;
 export const RESIDENT: Record<ResidentId, ResidentDef> = Object.fromEntries(RESIDENTS.map((r) => [r.id, r])) as Record<ResidentId, ResidentDef>;
 export const isResidentId = (v: unknown): v is ResidentId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(RESIDENT, v);
 

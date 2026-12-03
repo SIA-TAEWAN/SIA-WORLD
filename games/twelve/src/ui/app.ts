@@ -523,7 +523,7 @@ function showSettings() {
 function showHeroes(back: () => void, region = 0) {
   const mine = myHeroes();
   const rec = region ? recommended(region) : [];
-  // 고양이: 보통 모드를 끝낸 뒤에만 보인다 (그 전에는 숨김). 시아코인 100개로 이 게임에서 따로 산다
+  // 고양이: 보통 모드를 끝낸 뒤에만 보인다 (그 전에는 숨김). 시아코인 80개로 이 게임에서 따로 산다
   const catShown = (h: { hidden?: boolean }) => !h.hidden || cat || normalDone(profile);
   let pick: HeroId = profile.hero;
   const weapon = weaponOf(profile);
@@ -614,7 +614,7 @@ function restCat(root: HTMLElement, redraw: () => void) {
 
 /**
  * 고양이 등장 장면 (PRD '이야기': 보통 모드 클리어 뒤 '경주에 늦어 빠진 13번째 대원'으로 쉼터에 나타난다).
- * 시아코인 100개로 이 게임에서 따로 연다 (shared/characters.js 의 buyCharacter('twelve', 'cat'))
+ * 시아코인 80개로 이 게임에서 따로 연다 (shared/characters.js 의 buyCharacter('twelve', 'cat'))
  */
 function showCatScene(after: () => void) {
   mark(CAT_KEY, '1');

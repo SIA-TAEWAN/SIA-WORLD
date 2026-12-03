@@ -70,11 +70,11 @@ describe('테스트 모드 API (createLocalApi)', () => {
     expect(st.stage).toBeNull();
     expect((await api.state()).endlessOpen).toBe(true);
   });
-  it('고양이: 3지역을 깨야 살 수 있고 100 시아코인', async () => {
+  it('고양이: 3지역을 깨야 살 수 있고 80 시아코인', async () => {
     const api = createLocalApi(mem(), 'k', { coins: 150 });
     expect(await api.buyCat()).toMatchObject({ ok: false, reason: 'condition' });
     const all = createLocalApi(mem(), 'k2', { all: true, coins: 150 });
-    expect(await all.buyCat()).toMatchObject({ ok: true, siaCoins: 50 });
+    expect(await all.buyCat()).toMatchObject({ ok: true, siaCoins: 70 });
     expect(await all.ownedCat()).toBe(true);
   });
 });

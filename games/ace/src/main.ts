@@ -1,6 +1,6 @@
 // 시아에이스: 타이틀 → 기체·난이도 고르기 → 스테이지 → 정산 → (다음 스테이지 | 타이틀).
 // 모드 4개: 아케이드(1~12 · 이어하기 1회) · 스테이지 연습 · 보스 러시 · 끝없는 모드.
-// SIA WORLD 연동 (121_ace.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 시아코인 +1 · 고양이호는 시아코인 100개 · 랭킹은 공용 랭킹 창.
+// SIA WORLD 연동 (121_ace.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 시아코인 +1 · 고양이호는 시아코인 80개 · 랭킹은 공용 랭킹 창.
 // 개발용: ?local=1 (로그인 없이 이 기기에만), &all=1 (모두 열림), ?stage=n, ?at=초, ?power=4, ?fps=1, ?stress=1, ?canvas=1, ?proto=1
 // 시험 페이지(아티팩트)는 window.ACE_ALL = true: 로그인 없이 이 기기에만, 모두 열림.
 import './style.css';
@@ -275,7 +275,7 @@ function showSelect() {
       </div>
       <div class="grid13">${SHIP_ORDER.map(id => {
         const ok = shipOpen(progress, id, ALL), u = SHIPS[id].unlock;
-        return `<button type="button" class="cell${id === pick ? ' sel' : ''}${ok ? '' : ' lk'}" data-id="${id}" aria-label="${SHIPS[id].name}"><img src="${face(id)}" alt="">${!ok && u === 'buy' ? '<span class="cost">🪙100</span>' : ''}</button>`;
+        return `<button type="button" class="cell${id === pick ? ' sel' : ''}${ok ? '' : ' lk'}" data-id="${id}" aria-label="${SHIPS[id].name}"><img src="${face(id)}" alt="">${!ok && u === 'buy' ? '<span class="cost">🪙80</span>' : ''}</button>`;
       }).join('')}</div>
       <div class="seg">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '되받아치기탄'}</small></button>`).join('')}</div>
       <button class="btn primary go" id="goBtn" type="button">${run.mode === 'practice' ? '스테이지 고르기 ▶' : '출격 ▶'}</button>`;
@@ -305,19 +305,19 @@ function showSelect() {
   render();
 }
 
-/** 고양이호 구매 (071 의 buy_character: 스테이지 5 클리어 + 시아코인 100개) */
+/** 고양이호 구매 (071 의 buy_character: 스테이지 5 클리어 + 시아코인 80개) */
 function askBuyCat(done: () => void) {
   const ready = progress.cleared >= LIMITS.catNeed;
   popup(`<h3>고양이호</h3>
     <div class="chap">조종사 야옹이 · 반사되는 발톱탄 · 탄 흡수 후 반격 · 화면 정지 폭탄</div>
-    <div class="unlock"><img src="${face('cat')}" alt=""><div>${ready ? '시아코인 100개로 열 수 있어요' : `아케이드 스테이지 ${LIMITS.catNeed}를 깨면 살 수 있어요`}<small>가진 시아코인 ${siaCoins.toLocaleString()}개 · 지금 깬 스테이지 ${progress.cleared}</small></div></div>
-    <div class="col">${ready ? '<button class="btn primary" id="buy" type="button">🪙 100개로 열기</button>' : ''}<button class="btn" id="close" type="button">닫기</button></div>`, el => {
+    <div class="unlock"><img src="${face('cat')}" alt=""><div>${ready ? '시아코인 80개로 열 수 있어요' : `아케이드 스테이지 ${LIMITS.catNeed}를 깨면 살 수 있어요`}<small>가진 시아코인 ${siaCoins.toLocaleString()}개 · 지금 깬 스테이지 ${progress.cleared}</small></div></div>
+    <div class="col">${ready ? '<button class="btn primary" id="buy" type="button">🪙 80개로 열기</button>' : ''}<button class="btn" id="close" type="button">닫기</button></div>`, el => {
     el.querySelector('#close')!.addEventListener('click', closePop);
     el.querySelector('#buy')?.addEventListener('click', async e => {
       (e.currentTarget as HTMLButtonElement).disabled = true;
       if (OFFLINE) {
-        if (siaCoins < 100) { toast('시아코인이 모자라요'); closePop(); return; }
-        siaCoins -= 100; progress.catOwned = true; saveProgress(progress); closePop(); toast('고양이호를 열었어요!'); done(); return;
+        if (siaCoins < 80) { toast('시아코인이 모자라요'); closePop(); return; }
+        siaCoins -= 80; progress.catOwned = true; saveProgress(progress); closePop(); toast('고양이호를 열었어요!'); done(); return;
       }
       try {
         const m = await loadCharacters();
@@ -586,7 +586,7 @@ function clear(sim: Sim) {
     <div class="chap">${stageName(n)} · ${mmss(t.frames / 60)}</div>${tally}
     <div class="total" id="total">0</div>
     ${u ? `<div class="unlock"><img src="${face(u.id)}" alt=""><div>${u.name}가 열렸어요!<small>조종사 ${u.pilot} · ${u.shotText}</small></div><span class="tag">NEW</span></div>` : ''}
-    ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 시아코인 100개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
+    ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 시아코인 80개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
     ${arcade && last ? `<div class="note">${run.continued ? `이어하기 전 점수 ${run.rankScore.toLocaleString()}점이 기록돼요` : '보스 러시가 열렸어요!'}</div>` : ''}
     <div class="col">${arcade && !last
       ? `<button class="btn primary" id="next" type="button">다음 스테이지 ▶</button><button class="btn" id="toTitle" type="button">여기서 끝내기</button>`

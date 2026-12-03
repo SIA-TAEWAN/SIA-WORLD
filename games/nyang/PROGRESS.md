@@ -143,7 +143,7 @@ dev 포트 **5303** (`npm run dev`, 폰은 `npm run dev -- --host` → `http://<
 - 디자인 검토(Fable): 가구 · 고양이 크기 비, 커튼 · 벽지 무늬가 DESIGN.md 와 맞는지. 무늬(줄무늬)는 `catArt` 의 `patternLayer`.
 - 5단계에서 '지난 단계에서 붙일 자리'로 적었던 것(꾸미기 · 앨범 · 여러 마리)은 모두 끝났다.
 
-- (4단계 끝남) 상점: 장난감은 `items['toy:<id>'] = 1`, 츄르는 `items['churu:<맛>'] += n`(시아코인 5개씩 `_spend_sia_coin`), 약 간식 `items.medicine`. 받은 씨앗(`seed:<id>`) · 털 뭉치(`fur`)는 보관함에 이미 쌓인다. 정보 창 장난감 · 츄르 고르기의 '상점에서 (곧)' 글을 상점 단추로 바꾼다.
+- (4단계 끝남) 상점: 장난감은 `items['toy:<id>'] = 1`, 츄르는 `items['churu:<맛>'] += n`(시아코인 4개씩 `_spend_sia_coin`), 약 간식 `items.medicine`. 받은 씨앗(`seed:<id>`) · 털 뭉치(`fur`)는 보관함에 이미 쌓인다. 정보 창 장난감 · 츄르 고르기의 '상점에서 (곧)' 글을 상점 단추로 바꾼다.
 
 
 

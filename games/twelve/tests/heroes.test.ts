@@ -14,7 +14,7 @@ describe('대원 표', () => {
     expect(HERO_IDS.length).toBe(13);
     const cat = heroOf('cat');
     expect(cat.hidden).toBe(true);
-    expect(cat.price).toBe(100);
+    expect(cat.price).toBe(80);
   });
 
   it('처음 3종(쥐·소·호랑이), 1~9지형 보스마다 한 명씩 합류', () => {

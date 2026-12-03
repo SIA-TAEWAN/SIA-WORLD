@@ -90,8 +90,8 @@ describe('SQL의 표가 게임 데이터와 같다', () => {
     // 071 의 _character_ids 에 명단 전체가 있다
     const ids = read('071_characters.sql').match(/select array\[([^\]]+)\]::text\[\]/)![1].split(',').map((c) => c.trim().slice(1, -1));
     expect(ROSTER.map((r) => r.id)).toEqual(ids);
-    // 여는 값: 071 의 _character_price = shared/characters.js 의 CHARACTER_PRICE = 게임의 EXTRA_PRICE (화면 글 "시아코인 100개로 열기" 가 이 값을 쓴다)
-    const sqlPrice = Number(read('071_characters.sql').match(/when 'cat' then (\d+)/)![1]);
+    // 여는 값: 071 의 _character_price = shared/characters.js 의 CHARACTER_PRICE = 게임의 EXTRA_PRICE (화면 글 "시아코인 80개로 열기" 가 이 값을 쓴다)
+    const sqlPrice = Number(read('175_coin_discount.sql').match(/when 'cat' then (\d+)/)![1]);
     const shared = readFileSync(fileURLToPath(new URL('../../../shared/characters.js', import.meta.url)), 'utf8');
     const sharedPrice = Number(shared.match(/CHARACTER_PRICE = \{ cat: (\d+) \}/)![1]);
     expect([EXTRA_PRICE.cat, sharedPrice]).toEqual([sqlPrice, sqlPrice]);

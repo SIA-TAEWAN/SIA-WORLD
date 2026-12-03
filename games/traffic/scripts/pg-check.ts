@@ -240,16 +240,16 @@ for (const t of ['traffic_profiles', 'traffic_runs', 'traffic_weekly', 'traffic_
 
 // 테마
 let th = (await call(a, 'select public.traffic_themes() r')).ok;
-ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 50 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
+ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
 th = (await call(a, `select public.traffic_buy_theme('jelly') r`)).ok;
 ok(th?.ok === false && th.reason === 'coin', '시아코인 모자람');
 ok((await call(a, `select public.traffic_buy_theme('basic') r`)).error?.includes('bad theme') === true, 'basic 은 못 삼');
 ok((await call(a, `select public.traffic_buy_theme('rainbow') r`)).error?.includes('bad theme') === true, '없는 테마');
 await db.query('update public.wallets set sia_coins = 120 where user_id = $1', [a]);
 th = (await call(a, `select public.traffic_buy_theme('jelly') r`)).ok;
-ok(th?.ok === true && th.current === 'jelly' && th.siaCoins === 70 && th.owned[0] === 'jelly', `젤리 삼 ${JSON.stringify(th)}`);
+ok(th?.ok === true && th.current === 'jelly' && th.siaCoins === 80 && th.owned[0] === 'jelly', `젤리 삼 ${JSON.stringify(th)}`);
 th = (await call(a, `select public.traffic_buy_theme('jelly') r`)).ok;
-ok(th?.ok === false && th.reason === 'owned' && th.siaCoins === 70, '이미 산 테마');
+ok(th?.ok === false && th.reason === 'owned' && th.siaCoins === 80, '이미 산 테마');
 ok((await call(a, `select public.traffic_set_theme('gem') r`)).error?.includes('not owned') === true, '안 산 테마는 못 씀');
 ok((await call(a, `select public.traffic_set_theme('basic') r`)).ok?.current === 'basic', '기본으로');
 ok((await call(a, `select public.traffic_set_theme('jelly') r`)).ok?.current === 'jelly', '산 테마로');

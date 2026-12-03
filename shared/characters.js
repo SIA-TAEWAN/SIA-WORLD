@@ -4,7 +4,7 @@
 
 /**
  * 고양이: 십이지 경주에 늦어서 빠진 "13번째 대원" (늦잠 자다 금관을 비뚤게 쓰고 달려온 귀족 고양이).
- * 게임마다 따로 시아코인 100개로 연다 (그 게임의 진행 조건을 넘은 뒤, 071_characters.sql).
+ * 게임마다 따로 시아코인 80개로 연다 (그 게임의 진행 조건을 넘은 뒤, 071_characters.sql).
  */
 export const CAT = {
   id: 'cat',
@@ -32,7 +32,7 @@ export const fullUrl = (id) => new URL(`images/zodiac/full/${isCharacterId(id) ?
 // 게임마다 따로 연다: 한 게임에서 열어도 다른 게임은 그 게임의 캐릭터 선택 화면에서 따로 연다.
 
 /** 여는 값 (시아코인). SQL _character_price 와 같아야 한다 (games/survival/tests/sql.test.ts 가 대조) */
-export const CHARACTER_PRICE = { cat: 100 };
+export const CHARACTER_PRICE = { cat: 80 };
 export const CAT_PRICE = CHARACTER_PRICE.cat;
 
 /** 추가 캐릭터를 고를 수 있는 게임 (shared/games.js 의 id). SQL _character_games 와 같게 */

@@ -24,7 +24,7 @@ export const openTankOr = (id: TankChoice, fallback: TankChoice = DEFAULT_TANK):
 /** 이 게임의 id (shared/games.js · SQL _character_games). 고양이는 게임마다 따로 연다 */
 export const GAME_ID = 'tank';
 /** 고양이를 여는 값 (시아코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price('cat') 와 같게 */
-export const CAT_PRICE = 100;
+export const CAT_PRICE = 80;
 /** 잠긴 칸의 버튼 글 (shared/characters.js 의 unlockLabel('cat') 과 같은 글) */
 export const UNLOCK_LABEL = `시아코인 ${CAT_PRICE}개로 열기`;
 /** 한 번 더 누르라는 확인 글 (4초) */

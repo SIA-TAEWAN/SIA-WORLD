@@ -539,7 +539,7 @@ export interface ShopItem {
 export const SHOP: ShopItem[] = [
   ...FOODS.filter((f) => f.price > 0).map((f): ShopItem => ({ id: `food:${f.id}`, tab: 'food', price: f.price, sia: 0, give: f.pack, once: 0, level: 1 })),
   { id: 'medicine', tab: 'snack', price: 8, sia: 0, give: 1, once: 0, level: 1 },
-  ...CHURU_IDS.map((c): ShopItem => ({ id: `churu:${c}`, tab: 'churu', price: 0, sia: 5, give: 1, once: 0, level: 1 })),
+  ...CHURU_IDS.map((c): ShopItem => ({ id: `churu:${c}`, tab: 'churu', price: 0, sia: 4, give: 1, once: 0, level: 1 })),
   ...PLANTS.map((p): ShopItem => ({ id: `seed:${p.id}`, tab: 'seed', price: p.seed, sia: 0, give: 1, once: 0, level: p.level })),
   { id: 'toy:laser', tab: 'toy', price: 60, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'toy:ball', tab: 'toy', price: 40, sia: 0, give: 1, once: 1, level: 1 },
@@ -548,7 +548,7 @@ export const SHOP: ShopItem[] = [
   { id: 'furniture:scratcher', tab: 'furniture', price: 150, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:hideaway', tab: 'furniture', price: 150, sia: 0, give: 1, once: 1, level: 1 },
   { id: 'furniture:cat_tower', tab: 'furniture', price: 300, sia: 0, give: 1, once: 1, level: 1 },
-  { id: 'furniture:zodiac_shelf', tab: 'furniture', price: 0, sia: 60, give: 1, once: 1, level: 1 },
+  { id: 'furniture:zodiac_shelf', tab: 'furniture', price: 0, sia: 48, give: 1, once: 1, level: 1 },
   // 다락방 가구: 다락방이 열린 뒤에만 (ATTIC_FURNITURE — 서버도 확인한다)
   ...([['hammock', 300], ['cat_wheel', 500], ['sofa', 350], ['trunk', 200], ['fish_bowl', 250], ['rocking_chair', 250], ['cat_steps', 300], ['star_lights', 150],
     ['book_lamp', 120], ['plant_stand', 150], ['knit_rug', 100], ['blanket_nest', 150]] as const).map(([id, price]): ShopItem => ({ id: `furniture:${id}`, tab: 'furniture', price, sia: 0, give: 1, once: 1, level: 1 })),

@@ -8,7 +8,7 @@ export const DODGE_SEC = 18;
  * 시아코인으로 여는 캐릭터의 값. 게임마다 따로 연다 (이 게임의 캐릭터 고르기 화면, owned_characters 의 game = 'survival').
  * 071 의 _character_price · shared/characters.js 의 CHARACTER_PRICE 와 같아야 한다 (tests/sql.test.ts 가 대조)
  */
-export const CHARACTER_PRICE: Record<string, number> = { cat: 100 };
+export const CHARACTER_PRICE: Record<string, number> = { cat: 80 };
 /**
  * 고양이를 살 수 있는 진행 조건: 맵 몇 개를 4분 모드로 클리어했나 (서버 073 의 _cat_progress_survival 의 need 와 같다, tests/sql.test.ts 가 대조).
  * 클리어 판정은 프로필의 clearedMaps 와 같다 (클리어 기록이 있거나 다음 맵이 열려 있다)

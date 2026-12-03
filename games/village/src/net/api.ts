@@ -180,7 +180,7 @@ export interface VillageApi {
   /** 관리자만: 내 마을을 주어진 모양(전시 마을, data/showcase.ts 의 makeShowcase)으로 바꾼다. 관리자가 아니면 ApiError('not admin') */
   adminSetState(state: VillageState): Promise<VillageState>;
   /**
-   * 고양이(13번째 주민) 사기: 071 buy_character('village', 'cat') — 시아코인 100개, 조건은 땅 3단계 (서버가 다시 본다).
+   * 고양이(13번째 주민) 사기: 071 buy_character('village', 'cat') — 시아코인 80개, 조건은 땅 3단계 (서버가 다시 본다).
    * 샀거나 이미 샀으면(owned) 마을을 다시 읽어 state 로 준다 (빈 집이 있으면 그때 이사 온다). 아니면 state 는 null
    */
   buyCat(): Promise<{ result: CatBuy; state: VillageState | null }>;

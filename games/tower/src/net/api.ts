@@ -33,7 +33,7 @@ export interface SaveResult {
 }
 export interface TowerApi {
   state(): Promise<TowerState>;
-  /** 외형 정하기 (처음은 무료, 바꾸면 시아코인 30). 거절이면 ApiError */
+  /** 외형 정하기 (처음은 무료, 바꾸면 시아코인 24). 거절이면 ApiError */
   setLook(look: Look): Promise<LookResult>;
   /** 진행 저장. cleared = 방금 깬 층. 통신 실패면 null (보관해 두었다가 다시 보낸다) */
   save(data: TowerData, cleared?: number | null): Promise<SaveResult | null>;

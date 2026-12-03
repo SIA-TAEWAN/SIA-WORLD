@@ -260,7 +260,7 @@ export function showSetup() {
   };
 
   renderTanks();
-  // 잠긴 고양이: 칸이나 아래 '시아코인 100개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
+  // 잠긴 고양이: 칸이나 아래 '시아코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
   const unlockHooks: UnlockHooks = {
     repaint: () => root.isConnected && renderTanks(),
     toast,

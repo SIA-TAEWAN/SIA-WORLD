@@ -2,4 +2,4 @@
 export const THEME_IDS = ['jelly', 'gem', 'wood', 'neon', 'xmas'] as const;
 export type ThemeId = 'basic' | typeof THEME_IDS[number];
 /** 테마 하나 값 (시아코인) */
-export const THEME_PRICE = 50;
+export const THEME_PRICE = 40;

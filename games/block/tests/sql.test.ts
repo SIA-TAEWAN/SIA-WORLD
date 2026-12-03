@@ -29,7 +29,9 @@ describe('테마 (129)', () => {
   it('테마 목록 · 값이 theme-data.ts 와 같다', () => {
     const ids = t.match(/_block_theme_ids\(\)[\s\S]*?array\[(.*?)\]/)![1].match(/'(\w+)'/g)!.map(s => s.slice(1, -1));
     expect(ids).toEqual([...THEME_IDS]);
-    expect(Number(t.match(/_block_theme_price\(\)[\s\S]*?select (\d+)/)![1])).toBe(THEME_PRICE);
+    // 값은 175 에서 다시 정했다 (20 % 싸게)
+    const t175 = readFileSync(new URL('../../../supabase/migrations/175_coin_discount.sql', import.meta.url), 'utf8');
+    expect(Number(t175.match(/_block_theme_price\(\)[\s\S]*?select (\d+)/)![1])).toBe(THEME_PRICE);
   });
   it('기기에서 부르는 함수만 열고 표는 막는다', () => {
     for (const f of ['block_themes()', 'block_buy_theme(text)', 'block_set_theme(text)']) expect(t).toContain(`grant execute on function public.${f} to authenticated`);

@@ -14,7 +14,7 @@ export interface Look {
   face: number;
   outfit: number;
 }
-export const LOOK_PRICE = 30;
+export const LOOK_PRICE = 24;
 export const isLook = (v: unknown): v is Look => {
   const o = v as Look;
   const n = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 3;

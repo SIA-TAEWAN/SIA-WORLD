@@ -133,18 +133,19 @@ describe('SQL의 표가 게임 데이터와 같다', () => {
     expect(rows('_survival_character_prices').map((r) => r[0])).not.toContain('cat');
     // 071: 고양이를 여는 값(시아코인)은 SQL 과 shared/characters.js 가 같다
     const price = (src: string, re: RegExp) => Object.fromEntries([...src.matchAll(re)].map((m) => [m[1], Number(m[2])]));
-    const fn = shared.slice(shared.indexOf('function public._character_price('), shared.indexOf('$$;', shared.indexOf('function public._character_price(')));
+    const c175 = read('175_coin_discount.sql'); // 값은 175 에서 다시 정했다 (20 % 싸게)
+    const fn = c175.slice(c175.indexOf('function public._character_price('), c175.indexOf('$$;', c175.indexOf('function public._character_price(')));
     const sqlPrice = price(fn, /when '(\w+)' then (\d+)/g);
     const js = readFileSync(fileURLToPath(new URL('../../../shared/characters.js', import.meta.url)), 'utf8');
     const block = /export const CHARACTER_PRICE = \{([^}]*)\}/.exec(js)![1];
     const jsPrice = price(block, /(\w+)\s*:\s*(\d+)/g);
     expect(sqlPrice).toEqual(jsPrice);
-    // 게임 안의 값(버튼 글·안내)도 같다. 지금은 고양이 100개
+    // 게임 안의 값(버튼 글·안내)도 같다. 지금은 고양이 80개
     expect(sqlPrice).toEqual(CHARACTER_PRICE);
-    expect(sqlPrice.cat).toBe(100);
+    expect(sqlPrice.cat).toBe(80);
     // 버튼 글: shared 의 unlockLabel 과 같은 모양
     expect(js).toContain("export const unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;");
-    expect(unlockLabel('cat')).toBe('시아코인 100개로 열기');
+    expect(unlockLabel('cat')).toBe('시아코인 80개로 열기');
     expect(CHARACTERS.filter((c) => c.unlock.kind === 'sia').map((c) => [c.id, c.unlock.value])).toEqual(Object.entries(CHARACTER_PRICE));
     // 구매 조건 (073 의 _cat_progress_survival): 맵 클리어 수, need 는 게임 상수와 같다. 클리어 판정은 프로필의 clearedMaps 와 같은 함수
     const prog = body('_cat_progress_survival').replace(/\s+/g, ' ');

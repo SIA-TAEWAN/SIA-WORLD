@@ -662,10 +662,10 @@ describe('4단계: 장터', () => {
     expect(s.profile.resources).toMatchObject({ rice: 200, coin: 300 + got });
     expect(s.profile).toMatchObject({ marketDay: kstDay(T0), marketSold: got });
     expect(sellLeft(s, T0)).toBe(MARKET_LIMIT[0] - got);
-    // 한도: 떡 300개는 한도(300닢)를 넘는다
+    // 한도: 떡 400개는 한도를 넘는다
     s.profile.resources.cake = 1000;
-    expect(sellCoins(s, 'cake', 300, T0)).toBeGreaterThan(sellLeft(s, T0));
-    expect(why(() => sell(s, 'cake', 300, T0))).toBe('sell limit');
+    expect(sellCoins(s, 'cake', 400, T0)).toBeGreaterThan(sellLeft(s, T0));
+    expect(why(() => sell(s, 'cake', 400, T0))).toBe('sell limit');
     // 다음 날에는 한도가 돌아온다
     const next = T0 + 24 * HOUR;
     expect(sellLeft(s, next)).toBe(MARKET_LIMIT[0]);
@@ -695,7 +695,7 @@ describe('4단계: 장터', () => {
 
 describe('5단계: 시아코인 — 땅 넓히기', () => {
   it('값과 마을 레벨 조건, 6단계까지', () => {
-    expect(LAND_PRICE).toEqual([10, 20, 30, 50, 70, 100]);
+    expect(LAND_PRICE).toEqual([8, 16, 24, 40, 56, 80]);
     expect(LAND_NEED).toHaveLength(6);
     const s = newVillage(T0);
     expect(why(() => expand(s, T0))).toBe('village level');
@@ -703,7 +703,7 @@ describe('5단계: 시아코인 — 땅 넓히기', () => {
     expect(why(() => expand(s, T0))).toBe('not enough coin');
     s.sia = 15;
     expand(s, T0);
-    expect(s).toMatchObject({ sia: 5 });
+    expect(s).toMatchObject({ sia: 7 });
     expect(s.profile.landStage).toBe(1);
     // 건물 좌표는 그대로, 땅이 바깥으로 넓어졌다
     expect(s.buildings[0]).toMatchObject({ x: HALL_AT.x, y: HALL_AT.y });
@@ -713,7 +713,7 @@ describe('5단계: 시아코인 — 땅 넓히기', () => {
     s.sia = 1000;
     for (let i = 0; i < 5; i++) expand(s, T0);
     expect(s.profile.landStage).toBe(6);
-    expect(s.sia).toBe(1000 - 20 - 30 - 50 - 70 - 100);
+    expect(s.sia).toBe(1000 - 16 - 24 - 40 - 56 - 80);
     expect(why(() => expand(s, T0))).toBe('max land');
     expect(placeError(s, 'paddy', 0, 19)).toBeNull();
   });
@@ -732,17 +732,17 @@ describe('5단계: 특별 건물', () => {
     expect(s.sia).toBe(130);
     s.profile.resources.rice = 300;
     const pv = build(s, 'pavilion', 6, 6, T0, id());
-    expect(s.sia).toBe(110);
+    expect(s.sia).toBe(114);
     expect(s.profile.resources).toMatchObject({ rice: 200, wood: 200 });
     expect(pv).toMatchObject({ state: 'building', finishAt: T0 + 600 * SEC });
     expect(why(() => build(s, 'pavilion', 12, 12, T0, id()))).toBe('limit');
-    expect(BUILDINGS.filter((d) => d.kind === 'special').map((d) => [d.id, d.sia, d.unlock[0]])).toEqual([['pavilion', 20, 6], ['feast', 40, 10], ['jisin', 50, 12], ['shrine', 60, 14]]);
+    expect(BUILDINGS.filter((d) => d.kind === 'special').map((d) => [d.id, d.sia, d.unlock[0]])).toEqual([['pavilion', 16, 6], ['feast', 32, 10], ['jisin', 40, 12], ['shrine', 48, 14]]);
     // 업그레이드는 일반 자원으로
     s.buildings[0].level = 5;
     settle(s, T0 + HOUR);
     fill(s, 3000);
     upgrade(s, pv.id, T0 + HOUR);
-    expect(s.sia).toBe(110);
+    expect(s.sia).toBe(114);
   });
 
   it('시아코인 없이도 일반 건물은 예전 개수(FREE_N)까지 처음 땅에 들어가고, 다 지어도 가장 큰 땅에 들어간다', () => {
@@ -1144,11 +1144,11 @@ describe('6단계: 배치와 보너스', () => {
     const s = town(12);
     const m = put(s, 'market', 5, 5);
     const base = sellCoins(s, 'rice', 1000, T0);
-    expect(marketLimit(s)).toBe(500);
+    expect(marketLimit(s)).toBe(1000);
     assign(s, 'horse', m.id, T0);
     assign(s, 'pig', m.id, T0);
     expect(workersAt(s, m)).toEqual(['horse', 'pig']);
-    expect(marketLimit(s)).toBe(550);
+    expect(marketLimit(s)).toBe(1100);
     // 쌀 1000개 = 4 × 시세(%) 닢 → 돼지가 있으면 그 110 %
     expect(sellCoins(s, 'rice', 1000, T0)).toBe(Math.floor((base * 110) / 100));
     const got = sell(s, 'rice', 500, T0);
@@ -1560,17 +1560,17 @@ describe('8단계: 기념물', () => {
     expect(MONUMENTS.slice(22).map((m) => m.game)).toEqual(['twelve', 'twelve', 'twelve', 'twelve', 'daily', 'daily', 'race']);
   });
 
-  it('열두 지신 문 (099): 시아코인 50 · 마을 레벨 12 · 하나만 · 번영도 60', () => {
+  it('열두 지신 문 (099): 시아코인 40 · 마을 레벨 12 · 하나만 · 번영도 60', () => {
     const s = fill(newVillage(T0), 1000);
     s.profile.level = 11;
     s.sia = 100;
     expect(why(() => build(s, 'jisin', 6, 6, T0, id()))).toBe('locked');
     s.profile.level = 12;
-    s.sia = 49;
+    s.sia = 39;
     expect(why(() => build(s, 'jisin', 6, 6, T0, id()))).toBe('not enough coin');
     s.sia = 60;
     const g = build(s, 'jisin', 6, 6, T0, id());
-    expect(s.sia).toBe(10);
+    expect(s.sia).toBe(20);
     expect([BUILDING.jisin.w, BUILDING.jisin.h, BUILDING.jisin.kind]).toEqual([2, 2, 'special']);
     expect(why(() => build(s, 'jisin', 12, 12, T0, id()))).toBe('limit');
     const before = prosperityOf(s);

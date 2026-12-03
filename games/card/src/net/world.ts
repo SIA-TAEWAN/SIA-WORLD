@@ -107,7 +107,7 @@ export interface CharactersModule {
   CAT_PRICE: number;
 }
 let charMod: Promise<CharactersModule> | null = null;
-/** SIA WORLD 추가 캐릭터(고양이) 열기 (shared/characters.js: 게임마다 따로 시아코인 100) */
+/** SIA WORLD 추가 캐릭터(고양이) 열기 (shared/characters.js: 게임마다 따로 시아코인 80) */
 export function loadCharacters(): Promise<CharactersModule> {
   charMod ??= import(/* @vite-ignore */ new URL('shared/characters.js', root()).href) as Promise<CharactersModule>;
   charMod.catch(() => (charMod = null));

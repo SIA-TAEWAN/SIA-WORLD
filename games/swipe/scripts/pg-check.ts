@@ -144,15 +144,15 @@ const last = (await call(u1, 'select public.swipe_weekly_last_top() r')).ok!;
 ok(Array.isArray(last.top) && (last.top as Row[])[0]?.nickname === 'swipe1', `지난주 1등 ${JSON.stringify(last)}`);
 
 // ---------- 테마 ----------
-await db.query('update public.wallets set sia_coins = 120 where user_id = $1', [u1]);
+await db.query('update public.wallets set sia_coins = 110 where user_id = $1', [u1]);
 const t0 = (await call(u1, 'select public.swipe_themes() r')).ok!;
-ok(JSON.stringify(t0) === JSON.stringify({ owned: [], price: 50, current: 'basic', siaCoins: 120 }) || (t0.current === 'basic' && (t0.owned as unknown[]).length === 0 && t0.siaCoins === 120 && t0.price === 50), `처음 테마 ${JSON.stringify(t0)}`);
+ok(JSON.stringify(t0) === JSON.stringify({ owned: [], price: 40, current: 'basic', siaCoins: 110 }) || (t0.current === 'basic' && (t0.owned as unknown[]).length === 0 && t0.siaCoins === 110 && t0.price === 40), `처음 테마 ${JSON.stringify(t0)}`);
 ok(/not owned/.test((await call(u1, "select public.swipe_set_theme('gem') r")).error ?? ''), '안 산 테마는 못 씀');
 const g1 = (await call(u1, "select public.swipe_buy_theme('gem') r")).ok!;
 ok(g1.ok === true && g1.current === 'gem' && g1.siaCoins === 70, `테마 사기 ${JSON.stringify(g1)}`);
 const g2 = (await call(u1, "select public.swipe_buy_theme('gem') r")).ok!;
 ok(g2.ok === false && g2.reason === 'owned' && g2.siaCoins === 70, '이미 산 테마');
-ok((await call(u1, "select public.swipe_buy_theme('xmas') r")).ok!.siaCoins === 20, '두 번째 테마');
+ok((await call(u1, "select public.swipe_buy_theme('xmas') r")).ok!.siaCoins === 30, '두 번째 테마');
 const g3 = (await call(u1, "select public.swipe_buy_theme('neon') r")).ok!;
 ok(g3.ok === false && g3.reason === 'coin', '시아코인이 모자라요');
 ok(/bad theme/.test((await call(u1, "select public.swipe_buy_theme('nope') r")).error ?? ''), '없는 테마 거절');
