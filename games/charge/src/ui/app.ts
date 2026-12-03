@@ -24,8 +24,9 @@ import {
   type FinishResult,
   type RunReport,
 } from '../game/progress';
+import { CHARGE_RULES, LogWriter, TICKS_PER_SEC, encodeLog } from '../game/replay';
 import { createRun, metersOf, progressOf, starsFor, type RunState, type SimEvent } from '../game/sim';
-import { ApiError, type ChargeApi, type StageTop, type StageTops } from '../net/api';
+import { ApiError, type ChargeApi, type RunTicket, type StageTop, type StageTops } from '../net/api';
 import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { GameScene, H, W } from '../scenes/GameScene';
@@ -768,6 +769,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
   if (busy) return;
   busy = true;
   let runId = '';
+  /** 서버가 판에 적은 강화 (서버는 이 강화로 다시 돌린다. 모르면 기기의 프로필 값) */
+  let ticket: RunTicket = { run: '', upgrades: null };
   const daily = stage.id === DAILY_ID;
   // 처음 불러오는 화면(main.ts 의 .connecting)에서 바로 시작한 경우: 실패하면 메인으로
   const fromBoot = !!app().querySelector('.connecting');
@@ -782,7 +785,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
       if (n === null) void resending.then(noteResent);
       else await noteResent(n);
       // 오늘의 길은 코스를 만든 날짜(runDay)를 함께 보낸다: 서버가 그 날짜로 기록하고, 자정을 넘겨 닿으면 거절한다 (bad day)
-      runId = await api.start(stage.id, leader, daily ? 'daily' : endless ? 'endless' : 'normal', daily ? runDay : undefined);
+      ticket = await api.start(stage.id, leader, daily ? 'daily' : endless ? 'endless' : 'normal', daily ? runDay : undefined);
+      runId = ticket.run;
     }
   } catch (e) {
     busy = false;
@@ -805,7 +809,9 @@ export async function startGame(stage: StageDef, endless: boolean) {
   if (wait && !wait.isConnected) return;
   wait?.remove();
   if (!DEV_ALL && !runId) toast('서버에 연결하지 못했어요. 이번 판은 기록되지 않아요');
-  const run = createRun(stage, leader, modsOf(profile.upgrades));
+  const run = createRun(stage, leader, modsOf(ticket.upgrades ?? profile.upgrades));
+  /** 입력 기록: 판이 끝나면 서버(charge-finish)가 이것으로 처음부터 다시 돌려 결과를 정한다 */
+  const log = new LogWriter();
   bgm('main');
   const root = app();
   root.innerHTML = `
@@ -848,7 +854,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
       stage: stage.id,
       leader,
       mode: daily ? 'daily' : endless ? 'endless' : 'normal',
-      time: Math.floor(s.t),
+      time: Math.floor(log.ticks / TICKS_PER_SEC),
       cleared: s.phase === 'clear',
       troops: s.troops,
       kills: s.kills,
@@ -856,6 +862,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
       meters: metersOf(s),
       bosses: s.bosses,
       crate: s.crateCoins,
+      log: encodeLog(log.segs),
+      rules: CHARGE_RULES,
     };
     try {
       const r = await api.finish(report);
@@ -870,6 +878,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
   };
   game.scene.add('game', scene, true, {
     run,
+    log,
     hooks: {
       sound: play,
       onEvent: (e: SimEvent, s: RunState) => {
@@ -890,7 +899,9 @@ export async function startGame(stage: StageDef, endless: boolean) {
         }
       },
       onEnd: async (s: RunState) => {
-        const out = await finish(s);
+        // 서버가 기록을 다시 돌려 확인하는 동안 (보통 1초 안)
+        const wait = DEV_ALL ? null : waitBox('기록 확인 중…');
+        const out = await finish(s).finally(() => wait?.remove());
         showResult(s, endless, out?.result ?? null, out?.note ?? null, newFoes);
       },
     },
@@ -922,7 +933,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
         return;
       }
       run.phase = 'fail';
-      const wait = waitBox('기록 보내는 중…');
+      const wait = waitBox('기록 확인 중…');
       const out = await finish(run);
       wait.remove();
       if (endless) return showResult(run, true, out?.result ?? null, out?.note ?? null, newFoes);

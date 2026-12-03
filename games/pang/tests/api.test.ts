@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, createLocalApi, createSupabaseApi, LIVES, refill, starsFor } from '../src/net/api';
-import LEVELS from '../src/data/levels.json';
+import { ApiError, createLocalApi, createSupabaseApi, LIVES, refill, starsFor, type PangApi } from '../src/net/api';
+import { autoplay } from './autoplay';
+import { LEVELS } from '../../../supabase/functions/_shared/pang/levels.ts';
 
+/** 테스트 모드 판을 자동으로 끝까지 둔 기록 (won 이 원하는 대로 나올 때까지 수 고르기를 바꾼다) */
+function playRun(stage: number, seed: number, wantWin: boolean) {
+  for (let k = 0; k < 60; k++) {
+    const p = autoplay(LEVELS[stage - 1], seed, wantWin ? 0.1 * (k % 3) : 1, k + 1);
+    if (p.won === wantWin) return p;
+  }
+  throw new Error('no run');
+}
+async function finishPlayed(api: PangApi, run: { run: string; seed: number }, stage: number, wantWin: boolean) {
+  const p = playRun(stage, run.seed, wantWin);
+  return { p, r: await api.finish(run.run, stage, { log: p.log, won: p.won, score: p.score }) };
+}
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
 describe('테스트 모드 기록', () => {
@@ -16,16 +29,31 @@ describe('테스트 모드 기록', () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', () => t);
     await expect(api.start(2)).rejects.toThrow(ApiError);
-    const { run } = await api.start(1);
+    const a = await api.start(1);
     t = 1000;
-    await expect(api.finish(run, 1, true, 5000, 10)).rejects.toThrow('too fast');
-    const { run: run2 } = await api.start(1);
+    await expect(finishPlayed(api, a, 1, true)).rejects.toThrow('too fast');
+    const b = await api.start(1);
     t = 60_000;
-    const r = await api.finish(run2, 1, true, LEVELS[0].stars[1], 10);
-    expect(r.stars).toBe(3);
+    // 지어낸 기록 · 점수는 받지 않는다 (서버와 같은 다시 돌리기)
+    await expect(api.finish(b.run, 1, { log: [[0, 0, 0, 1]], won: true, score: 3_000_000 })).rejects.toThrow(ApiError);
+    await expect(api.finish(b.run, 1, { log: [], won: true, score: 3_000_000 })).rejects.toThrow('bad log');
+    const { p, r } = await finishPlayed(api, b, 1, true);
+    expect(r.stars).toBe(p.stars);
+    expect(r.best).toBe(p.score);
+    expect(r.match).toBe(true);
     expect(r.gotCoin).toBe(true);
-    await expect(api.finish(run2, 1, true, 100, 10)).rejects.toThrow('bad run');
+    await expect(api.finish(b.run, 1, { log: p.log, won: true, score: p.score })).rejects.toThrow('bad run');
     expect((await api.start(2)).run).toBeTruthy();
+  });
+  it('기기 점수가 달라도 서버(다시 돌린) 결과로 기록한다', async () => {
+    let t = 0;
+    const api = createLocalApi(mem(), 'k', () => t);
+    const a = await api.start(1);
+    t = 60_000;
+    const p = playRun(1, a.seed, true);
+    const r = await api.finish(a.run, 1, { log: p.log, won: true, score: 3_000_000 });
+    expect(r.match).toBe(false);
+    expect(r.best).toBe(p.score);
   });
 });
 
@@ -38,16 +66,16 @@ describe('목숨', () => {
     expect(a.lives).toBe(4);
     expect(a.nextLife).toBe(LIVES.regenSec);
     t = 60_000;
-    const r = await api.finish(a.run, 1, true, 100, 10);
+    const { r } = await finishPlayed(api, a, 1, true);
     expect(r.lifeBack).toBe(true);
     expect(r.lives).toBe(5);
     // 이미 깬 판 · 진 판은 돌려받지 않는다
     const b = await api.start(1);
     t = 120_000;
-    expect((await api.finish(b.run, 1, true, 100, 10)).lifeBack).toBe(false);
+    expect((await finishPlayed(api, b, 1, true)).r.lifeBack).toBe(false);
     const c = await api.start(2);
     t = 180_000;
-    const lost = await api.finish(c.run, 2, false, 100, 10);
+    const lost = (await finishPlayed(api, c, 2, false)).r;
     expect(lost.lifeBack).toBe(false);
     expect(lost.lives).toBe(3);
   });

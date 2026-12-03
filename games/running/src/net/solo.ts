@@ -2,14 +2,14 @@ import type { ZodiacId } from '../game/constants';
 import { dailyRoomKey, dailyTrack, dailyTrackSeed } from '../game/daily';
 import { aiName, lineup, type SeatRole } from '../game/lineup';
 import { acceptGhost, ghostName, type Ghost } from '../game/ghost';
-import { GO_GAP_MS, GoTooSoonError, serverNow, type GoInfo, type GhostTop, type RaceApi, type SubmitResult } from './api';
+import { GO_GAP_MS, GoTooSoonError, serverNow, type FinishInput, type FinishResult, type GoInfo, type GhostTop, type RaceApi, type SubmitResult } from './api';
 
 /**
  * 오늘의 도전 한 판 (2026-11-23: 방 경기를 없애고 혼자 + AI 로만 달린다. 실시간 채널 없음).
- * - 방 키: 'daily' + 8자 (서버 083 의 race_daily_submit 이 `^daily[a-z0-9]{4,19}$` 인 방에서 혼자 달린 판만 받는다).
+ * - 방 키: 'daily' + 8자 (서버 182 의 race_finish_verified 가 `^daily[a-z0-9]{4,19}$` 인 방에서 혼자 달린 판만 받는다).
  *   한 번 연 화면(탭)에서는 같은 키를 쓰고, 판 번호는 서버 race_go 가 매긴다.
  * - GO 시각은 race_go 로 받는다. 같은 사람이 4초 안에 다시 부르면 'too soon' → 남은 시간만큼 기다렸다 다시.
- * - 기록: race_submit → (서버가 받았으면) race_daily_submit. 기존 재시도 규칙(api.dailySubmit) 그대로.
+ * - 기록: 도착하면 누름 기록을 race-finish 로 보낸다 (서버가 다시 달려 본 뒤 역대 기록 · 오늘의 도전 · 고스트를 한 번에, 182_race_verify.sql).
  */
 
 /** 출전 명단 한 줄 */
@@ -24,7 +24,7 @@ export interface RosterEntry {
 
 /** 한 판의 시작 정보 (모두 서버 시각 ms) */
 export interface SoloStart {
-  /** 방 키 (race_go · race_submit · race_daily_submit 에 같이 보낸다) */
+  /** 방 키 (race_go · race-finish 에 같이 보낸다) */
   key: string;
   round: number;
   /** 트랙 시드 = 그날의 시드 (모두 같은 트랙) */
@@ -161,28 +161,19 @@ export class SoloSession {
   }
 }
 
-/** 완주 기록 올리기: race_submit → 서버가 받았으면 race_daily_submit (그날 기록). dailySaved 는 들어간 날짜 또는 null */
-export function submitRun(api: RaceApi, key: string, round: number, ms: number, char: ZodiacId, day: string | null): { record: Promise<SubmitResult>; dailySaved: Promise<string | null> | null } {
-  const record = api.submit(key, round, ms, char);
-  // 서버가 받은 완주 기록만 오늘의 도전에 넣는다 (083_race_daily.sql 이 race_runs 를 읽는다)
-  const dailySaved = day ? record.then((rec) => (rec.saved ? api.dailySubmit(key, round, day) : null)).catch(() => null) : null;
-  return { record, dailySaved };
-}
-
 /**
- * 고스트 올리기: 오늘의 도전 기록이 들어간 판(daily 가 그 날짜)만 race_ghost_submit. 실패해도 조용히, 한 번 더 해 본다.
- * 테스트 모드(local)는 서버 없이 기기에 그날 내 최고 고스트를 둔다.
- * → 올렸으면 true
+ * 완주 기록 올리기 (race-finish 한 번): record = 역대 기록 결과, dailySaved = 오늘의 도전에 들어간 날짜 또는 null,
+ * ghostSaved = 이 판이 그날 내 고스트가 되었는가. 누름 기록이 없거나 넘쳤으면(presses null) 올리지 않는다
  */
-export async function submitGhost(api: RaceApi, key: string, round: number, ghost: Ghost, daily: Promise<string | null> | null, wait = 1500): Promise<boolean> {
-  const day = api.kind === 'local' ? ghost.day : await (daily ?? Promise.resolve(null)).catch(() => null);
-  if (day !== ghost.day) return false;
-  for (let i = 0; i < 2; i++) {
-    if (i > 0 && wait > 0) await new Promise((r) => setTimeout(r, wait));
-    const r = await api.ghostSubmit(key, round, ghost).catch(() => 'retry' as const);
-    if (r !== 'retry') return r === 'ok';
-  }
-  return false;
+export function submitRun(
+  api: RaceApi,
+  input: Omit<FinishInput, 'presses'> & { presses: FinishInput['presses'] | null },
+): { record: Promise<SubmitResult>; dailySaved: Promise<string | null>; ghostSaved: Promise<boolean> } {
+  const { presses } = input;
+  const fin: Promise<FinishResult> = presses
+    ? api.finish({ ...input, presses }).catch(() => ({ record: { saved: false, bestMs: null, improved: false }, day: null, ghostSaved: false }))
+    : Promise.resolve({ record: { saved: false, bestMs: null, improved: false }, day: null, ghostSaved: false });
+  return { record: fin.then((f) => f.record), dailySaved: fin.then((f) => f.day), ghostSaved: fin.then((f) => f.ghostSaved) };
 }
 
 /**

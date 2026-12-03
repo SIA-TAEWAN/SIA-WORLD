@@ -1,17 +1,23 @@
-import { DT, END_AFTER_GO, isCharId, type ZodiacId } from './constants';
+import { END_AFTER_GO, isCharId, type ZodiacId } from './constants';
 import { isDailyDay } from './daily';
-import { newRunner, stepRunner, type Press, type Runner, type SimEvent } from './sim';
+import type { Press, Runner } from './sim';
 import type { Obstacle } from './track';
+import {
+  RACE_MAX_PRESSES, RACE_MAX_STEP, parsePresses, pressKindOf, pressOf, replayPresses, type PressKind,
+} from '../../../../supabase/functions/_shared/race/verify.ts';
+
+export { pressKindOf, pressOf };
 
 /**
  * 1위 고스트 (2026-11-23, 3단계): 오늘의 도전 한 판에서 내가 누른 버튼을 걸음 번호로 적어 두었다가 그대로 다시 달린다.
  * 달리기 계산(sim.ts)은 고정 걸음(1/120초)이라 같은 트랙에서 같은 걸음에 같은 버튼을 누르면 늘 같은 기록이 나온다.
- * 서버(095_race_ghost.sql)는 다시 달려 볼 수 없으므로, 받는 기기가 다시 달려 보고 기록이 맞을 때만 쓴다.
+ * 2026-12-03 (182_race_verify.sql): 같은 누름 기록이 그대로 기록 검증의 입력이다 — 서버 race-finish 가 다시 달려 본 판의 누름만
+ * 고스트로 남는다 (race_ghost_submit 은 막혔다). 받는 기기도 예전처럼 다시 달려 보고 기록이 맞을 때만 쓴다.
  * 여기는 순수 함수만 둔다 (화면·통신 없음).
  */
 
 /** 버튼 종류: 0 출발 · 1 점프 · 2 슬라이딩 */
-export type GhostKind = 0 | 1 | 2;
+export type GhostKind = PressKind;
 
 export interface Ghost {
   v: 1;
@@ -30,42 +36,39 @@ export const GHOST_MAX_PRESSES = 200;
 /** 다시 달린 기록이 이만큼(ms)보다 더 어긋나면 쓰지 않는다 */
 export const GHOST_TOLERANCE_MS = 10;
 /** 걸음 번호의 끝: GO 뒤 90초 */
-export const GHOST_MAX_STEP = Math.ceil(END_AFTER_GO / DT);
+export const GHOST_MAX_STEP = RACE_MAX_STEP;
 
-/** 한 걸음에서 생긴 일로 본 '실제로 들어간 누름' (아무것도 안 바뀐 누름은 null) */
-export function pressKindOf(events: readonly SimEvent[]): GhostKind | null {
-  if (events.includes('start')) return 0;
-  if (events.includes('jump')) return 1;
-  if (events.includes('slide')) return 2;
-  return null;
-}
-
-/** 다시 달릴 때 그 걸음에 누를 버튼 */
-export function pressOf(kind: GhostKind): Press {
-  return kind === 2 ? 'slide' : kind === 1 ? 'jump' : true;
-}
-
-/** 한 판 동안 내가 누른 것을 적는다 (RaceGame 이 걸음마다 부른다) */
+/**
+ * 한 판 동안 내가 누른 것을 적는다 (RaceGame 이 걸음마다 부른다). 이 기록이 서버 검증(race-finish)의 입력이고,
+ * 200개 이하이면 서버가 그대로 그날 고스트로 남긴다.
+ */
 export class GhostRecorder {
   readonly presses: [number, GhostKind][] = [];
-  /** 200개를 넘겼으면 이 판은 고스트로 남기지 않는다 */
+  /** 검증 기록 상한(400)을 넘겼다: 이 판은 서버에 올릴 수 없다 */
   overflow = false;
 
   /** step: GO 뒤 걸음 번호 (첫 걸음 = 1). 같은 걸음에 두 번 오면 처음 것만 */
   recordPress(step: number, kind: GhostKind) {
     const last = this.presses[this.presses.length - 1];
     if (last && last[0] >= step) return;
-    if (this.presses.length >= GHOST_MAX_PRESSES) {
+    if (this.presses.length >= RACE_MAX_PRESSES) {
       this.overflow = true;
       return;
     }
     this.presses.push([step, kind]);
   }
 
-  /** 완주했을 때의 고스트 (넘쳤으면 null) */
-  build(day: string, char: ZodiacId, ms: number): Ghost | null {
+  /** 서버에 보낼 누름 기록 (넘쳤거나 비었으면 null) */
+  log(): [number, GhostKind][] | null {
     if (this.overflow || !this.presses.length) return null;
-    return { v: 1, day, char, ms, presses: this.presses.map(([s, k]) => [s, k]) };
+    return this.presses.map(([s, k]) => [s, k]);
+  }
+
+  /** 완주했을 때의 고스트 (넘쳤거나 고스트 상한 200개를 넘으면 null) */
+  build(day: string, char: ZodiacId, ms: number): Ghost | null {
+    const presses = this.log();
+    if (!presses || presses.length > GHOST_MAX_PRESSES) return null;
+    return { v: 1, day, char, ms, presses };
   }
 }
 
@@ -76,18 +79,8 @@ export function parseGhost(raw: unknown): Ghost | null {
   if (g.v !== 1 || !isDailyDay(g.day) || !isCharId(g.char)) return null;
   const ms = g.ms;
   if (typeof ms !== 'number' || !Number.isInteger(ms) || ms <= 0 || ms > END_AFTER_GO * 1000) return null;
-  const list = g.presses;
-  if (!Array.isArray(list) || list.length === 0 || list.length > GHOST_MAX_PRESSES) return null;
-  const presses: [number, GhostKind][] = [];
-  let prev = 0;
-  for (const p of list) {
-    if (!Array.isArray(p) || p.length !== 2) return null;
-    const [step, kind] = p as unknown[];
-    if (typeof step !== 'number' || !Number.isInteger(step) || step <= prev || step > GHOST_MAX_STEP) return null;
-    if (kind !== 0 && kind !== 1 && kind !== 2) return null;
-    presses.push([step, kind]);
-    prev = step;
-  }
+  const presses = parsePresses(g.presses, GHOST_MAX_PRESSES);
+  if (!presses) return null;
   return { v: 1, day: g.day, char: g.char, ms, presses };
 }
 
@@ -109,13 +102,7 @@ export class GhostPlayer {
  * → 다 달린 주자 (도착 못 했으면 finishMs 가 null)
  */
 export function replayGhost(ghost: Ghost, obs: readonly Obstacle[]): Runner {
-  const r = newRunner();
-  const player = new GhostPlayer(ghost);
-  for (let step = 1; step <= GHOST_MAX_STEP && r.finishMs === null; step++) {
-    stepRunner(r, obs, player.press(step));
-    r.events.length = 0;
-  }
-  return r;
+  return replayPresses(ghost.presses, obs).runner;
 }
 
 /**

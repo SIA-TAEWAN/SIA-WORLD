@@ -13,12 +13,14 @@ import { music } from './music';
 import { TEAM_COLORS, TEAM_NAMES } from './teams';
 import { closeGame, launchGame, nav, screen, state, toast, type Opponent } from './app';
 import { renderShop as shopWidget } from './shop';
-import { clientId, getAiRpc, getBackend } from '../net';
+import { clientId, getAiRpc, getBackend, type AiSetup } from '../net';
+import { aiGame } from '../game/replay';
+import type { GameMode, WindMode } from '../game/match';
 import { AiMatchRecorder, aiRanked, localPending, outcomeText, type AiOutcome } from '../net/aiRecord';
 import { worldHome, openWorldRanking } from '../net/world';
 import { showManualModal } from './manual';
 import { setRanking, setTargetRanking, showRankingModal } from './rank';
-import { friendly } from '../net/backend';
+import { RejectError, friendly, type TargetRun } from '../net/backend';
 import { mapBgUrl } from './icons';
 import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
@@ -297,15 +299,56 @@ export function showSetup() {
       }
       state.name2 = n2;
     }
-    startGame();
+    // 백발백중은 서버가 씨앗을 정한 판으로 (끝나면 서버가 다시 돌려 점수를 정한다)
+    if (state.map !== 'random' && MAPS[state.map].practice) void startPractice();
+    // 전적에 반영되는 AI 판도 서버가 씨앗을 정한다 (끝나면 서버가 AI 까지 다시 돌려 승패를 정한다 · 187)
+    else if (aiRanked(state.opponent, state.mode, false)) void startAi();
+    else startGame();
   });
 }
 
 // ---------- 3. 게임 ----------
 
-function startGame() {
+/** 백발백중: 서버에서 판(씨앗)을 받고 시작한다. 받지 못하면 기록 없이 한다 */
+async function startPractice() {
+  const btn = document.querySelector<HTMLButtonElement>('#start');
+  if (btn) btn.disabled = true;
+  let run: TargetRun | null = null;
+  try {
+    const b = await getBackend();
+    if (b) run = await b.targetStart(state.opponent === 'local' ? 2 : 1);
+  } catch (e) {
+    toast(friendly(e) + ' (이번 판은 기록되지 않아요)');
+  }
+  if (btn && !btn.isConnected) return;
+  if (btn) btn.disabled = false;
+  startGame(run);
+}
+
+/**
+ * 전적에 반영되는 AI 판(보통 · 어려움 + 게임 모드 일반): 서버에 판을 열고(tank_ai_start) 서버가 정한 씨앗으로 시작한다.
+ * 앞 판 결과를 먼저 올리느라 · 통신이 안 돼 씨앗을 받지 못하면 아무 씨앗으로 하고 기록되지 않는다 (결과 화면이 알려 준다)
+ */
+async function startAi() {
+  const btn = document.querySelector<HTMLButtonElement>('#start');
+  if (btn) btn.disabled = true;
+  const diff = state.opponent as 'normal' | 'hard';
+  const setup: AiSetup = { tank: state.tank, items: [...state.shop[0]], oppTank: state.oppTank, map: state.map, wind: state.wind, sudden: state.sudden };
+  const record = new AiMatchRecorder(getAiRpc(diff, setup), { store: pendingStore() });
+  const seed = await record.seed();
+  if (btn && !btn.isConnected) {
+    // 기다리는 사이 화면을 떠났다: 연 판은 지운다
+    void record.leave();
+    return;
+  }
+  if (btn) btn.disabled = false;
+  startGame(null, { record, seed, setup });
+}
+
+function startGame(run: TargetRun | null = null, ranked: { record: AiMatchRecorder; seed: number | null; setup: AiSetup } | null = null) {
   sfx.click();
-  const seed = randomSeed();
+  if (ranked) return launchAi(ranked.record, ranked.seed ?? randomSeed(), ranked.setup);
+  const seed = run?.seed ?? randomSeed();
   const rng = new Rng(seed ^ 0xabcdef);
   const mapId: MapId = state.map === 'random' ? rng.pick(RANDOM_MAP_IDS) : state.map;
   const oppTank: TankId = state.oppTank === 'random' ? randomTank(() => rng.next()) : state.oppTank;
@@ -323,12 +366,28 @@ function startGame() {
   ];
   // 백발백중: AI 상대 없이 혼자 (2P는 둘이서)
   if (MAPS[mapId].practice && !local) setups.pop();
-  // 전적에 반영되는 판(AI 보통·어려움 + 게임 모드 일반)이면 서버에 시작을 알린다.
-  // 한 기기 2인·AI 쉬움·초보 모드·백발백중은 알리지 않는다 (056_ai_matches.sql)
-  // 못 올린 결과는 기기에 맡겨 두었다가 다음 판 시작 전에 다시 올린다 (새 판을 시작하면 서버가 끝내지 않은 판을 패배로 마감하므로)
-  const record = aiRanked(state.opponent, state.mode, !!MAPS[mapId].practice)
-    ? new AiMatchRecorder(getAiRpc(diff as 'normal' | 'hard'), { store: pendingStore() })
-    : null;
+  // 한 기기 2인·AI 쉬움·초보 모드·백발백중은 서버에 알리지 않는다 (전적에 반영되는 AI 판은 startAi → launchAi)
+  launch(setups, mapId, seed, { wind: state.wind, mode: state.mode, sudden: state.sudden ? SUDDEN_TURN : 0, fullUlt: state.isAdmin ? [0] : [] }, null, run);
+}
+
+/** 전적에 반영되는 AI 판: 탱크 · 맵 · AI 아이템을 서버와 같은 규칙(replay.ts aiGame)으로 씨앗에서 정한다 */
+function launchAi(record: AiMatchRecorder, seed: number, setup: AiSetup) {
+  const diff = state.opponent as 'normal' | 'hard';
+  const g = aiGame(
+    { seed, difficulty: diff, ...setup, admin: state.isAdmin },
+    { me: state.name, ai: `AI(${diff === 'hard' ? '어려움' : '보통'})` },
+  );
+  launch(g.setups, g.mapId, seed, g.options, record, null);
+}
+
+function launch(
+  setups: PlayerSetup[],
+  mapId: MapId,
+  seed: number,
+  o: { wind?: WindMode; mode?: GameMode; sudden?: number; fullUlt?: number[] },
+  record: AiMatchRecorder | null,
+  run: TargetRun | null,
+) {
   // 판이 끝나면 포인트·아이템 초기화
   state.shop = [[], []];
 
@@ -337,22 +396,22 @@ function startGame() {
     mapId,
     seed,
     speed: state.speed,
-    wind: state.wind,
-    mode: state.mode,
-    sudden: state.sudden ? SUDDEN_TURN : 0,
+    wind: o.wind ?? 'normal',
+    mode: o.mode ?? 'normal',
+    sudden: o.sudden ?? 0,
     // 관리자 계정은 AI 대전에서 필살기 게이지가 늘 가득 (1P = 나)
-    fullUlt: state.isAdmin ? [0] : [],
+    fullUlt: o.fullUlt ?? [],
     onEnd: (s: MatchSummary) => {
       closeGame();
-      // 승패가 난 판은 결과를 올리고, 무승부는 기록 없이 마감한다 (사람 대전처럼 전적에 넣지 않는다 · 058). 중간에 나간 판은 onQuit 에서
+      // 반영되는 AI 판은 턴 기록을 올려 서버가 다시 돌려 승패를 정한다 (무승부는 기록 없이 마감 · 187). 중간에 나간 판은 onQuit 에서
       const meWon = s.players.some((p) => p.team === s.winner && p.mine);
-      showResult(s, undefined, record ? (s.winner === -1 ? record.draw() : record.finish(meWon)) : null);
-      if (s.practice) void recordTarget(s);
+      showResult(s, undefined, record ? (s.winner === -1 ? record.draw(s.log) : record.finish(meWon, s.log)) : null);
+      if (s.practice) void recordTarget(s, run);
     },
     // 반영되는 판이 최소 시간(20초)을 넘겼으면 나가기 확인에 한 줄 덧붙인다 (GameScene 은 [확인]을 누른 순간 다시 물어 바뀌었으면 한 번 더 묻는다)
     quitNote: () => (record?.forfeitable() ? '지금 나가면 패배로 기록돼요.' : null),
     onQuit: () => {
-      // 나가는 순간 최소 시간이 지난 판은 패배로 올리고, 아니면 서버에서 지운다 (기록 없음). 통신을 기다리지 않고 나간다
+      // 나가는 순간 최소 시간이 지난 판은 패배로 마감하고(tank_ai_forfeit), 아니면 서버에서 지운다 (기록 없음). 통신을 기다리지 않고 나간다
       if (record) void record.leave();
       closeGame();
       showSetup();
@@ -376,17 +435,19 @@ function pendingStore() {
 // ---------- 4. 결과 ----------
 
 /** 백발백중 점수를 내 기록에 올린다 */
-export async function recordTarget(s: MatchSummary) {
-  const me = s.players.find((p) => p.mine);
-  if (!me) return;
+export async function recordTarget(s: MatchSummary, run: TargetRun | null) {
+  if (!run) return;
+  if (!s.log) return void toast('이번 판 기록이 모자라 점수를 올리지 못했어요');
+  toast('기록 확인 중…');
   try {
     const b = await getBackend();
     if (!b) return;
-    const best = await b.submitTargetScore(me.damage);
+    const r = await b.finishTarget(run.id, s.log);
     setTargetRanking(await b.getTargetRanking());
-    toast(`🎯 ${me.damage}점 · 내 최고 ${best}점`);
-  } catch {
-    /* 기록을 못 올려도 결과는 보여 준다 */
+    toast(`🎯 ${r.score}점 · 내 최고 ${r.best}점`);
+  } catch (e) {
+    // 서버가 거절했거나(다시 보내도 같다) 세 번 보내도 닿지 않았다
+    toast(e instanceof RejectError ? '점수를 확인하지 못해 기록하지 않았어요' : '서버에 닿지 않아 점수를 올리지 못했어요');
   }
 }
 
@@ -471,7 +532,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
         <button class="btn big primary" id="again">${act.primary}</button>
         ${act.secondary ? `<button class="btn" id="home">${act.secondary}</button>` : ''}
       </div>
-      ${record ? `<p class="rec-line" id="rec">${s.winner === -1 ? '무승부는 전적에 기록되지 않아요' : '전적을 기록하는 중…'}</p>` : ''}
+      ${record ? `<p class="rec-line" id="rec">${s.winner === -1 ? '무승부는 전적에 기록되지 않아요' : '기록 확인 중…'}</p>` : ''}
       <p class="hint">${record ? 'AI 전은 도중에 나가면 패배로 기록돼요 · ' : ''}다음 판에는 포인트 1,000이 새로 지급돼요</p>
     </div>`,
     'result',

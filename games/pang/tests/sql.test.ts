@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAST_STAGE, LIMITS, LIVES } from '../src/net/api';
-import LEVELS from '../src/data/levels.json';
+import { LEVELS } from '../../../supabase/functions/_shared/pang/levels.ts';
 import { SQL_FILE, stageBlock } from '../scripts/sqlrows.mjs';
+import { PANG_RULES } from '../../../supabase/functions/_shared/pang/verify.ts';
 
 // 윈도우 체크아웃(CRLF)에서도 같게 비교하도록 줄바꿈을 맞춘다
 const lf = (s: string) => s.replace(/\r\n/g, '\n');
@@ -11,7 +12,7 @@ const lives113 = lf(readFileSync(new URL('../../../supabase/migrations/113_pang_
 const first = lf(readFileSync(new URL('../../../supabase/migrations/111_pang.sql', import.meta.url), 'utf8'));
 
 describe('pang SQL (111 + 113 + 144) 이 클라이언트와 같다', () => {
-  it('스테이지 표 (이동 수·별 기준) = src/data/levels.json  (다르면 npm run sqlrows)', () => {
+  it('스테이지 표 (이동 수·별 기준) = _shared/pang/levels.json  (다르면 npm run sqlrows)', () => {
     const block = latest.match(/-- <gen:stages>[\s\S]*?-- <\/gen:stages>/)?.[0];
     expect(block).toBe(stageBlock());
   });
@@ -86,5 +87,30 @@ describe('144: 시즌2 (101~200판)', () => {
     expect(b).toContain('security definer set search_path = public');
     expect(latest).toContain('grant execute on function public.pang_start(int) to authenticated;');
     expect(body('create or replace function public._pang_open(p_stars jsonb)')).toContain('last_ int := public._pang_last()');
+  });
+});
+
+describe('179: 서버가 다시 돌린 결과만 기록', () => {
+  const t = lf(readFileSync(new URL('../../../supabase/migrations/179_pang_verify.sql', import.meta.url), 'utf8'));
+  it('규칙 판본 = PANG_RULES', () => {
+    expect(Number(t.match(/_pang_rules\(\) returns int language sql immutable as \$\$\s*select (\d+)/)![1])).toBe(PANG_RULES);
+  });
+  it('기기가 점수를 정하던 pang_finish 는 지우고, 기록 함수는 service_role 만', () => {
+    expect(t).toContain('drop function if exists public.pang_finish(uuid, boolean, int, int);');
+    expect(t).toContain('revoke all on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) from public, anon, authenticated;');
+    expect(t).toContain('grant execute on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) to service_role;');
+    expect(t).not.toMatch(/grant execute on function public\.pang_finish_verified[^;]*authenticated/);
+  });
+  it('pang_start 는 144 그대로 + 서버 시드 (재시도로 돌려주는 판도 새 시드 — 같은 판을 공짜로 다시 보지 못하게)', () => {
+    const at = t.indexOf('create or replace function public.pang_start(p_stage int)');
+    const b = t.slice(at, t.indexOf('$$;', at)).replace(/\s+/g, ' ');
+    expect(b).toContain('p_stage > public._pang_last()');
+    expect(b).toContain("pr.finished_at is null and pr.seed is not null and pr.started_at > now() - interval '2 minutes'");
+    const reuse = b.slice(b.indexOf('if rid is not null then'), b.indexOf('end if;', b.indexOf('if rid is not null then')));
+    expect(reuse).toContain('sd := floor(random() * 4294967296)::bigint;');
+    expect(reuse).toContain('update public.pang_runs set seed = sd where id = rid;');
+    expect(reuse).not.toContain('left_ - 1');   // 목숨은 그대로
+    expect(b).toContain("return jsonb_build_object('run', rid, 'seed', sd, 'lives', left_, 'nextLife', nxt);");
+    expect(b).toContain('security definer set search_path = public');
   });
 });

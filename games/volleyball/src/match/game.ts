@@ -4,6 +4,8 @@ import { createState, newClock, step, ticksFor, type Input, type Side, type SimE
 import { copyHighlight, newHighlight, tally, type Highlight } from '../game/highlight';
 import type { Pos } from '../game/sync';
 import type { AiOutcome } from '../net/aiRecord';
+import { inBits } from '../../../../supabase/functions/_shared/volleyball/net.ts';
+import { VOLLEY_RULES, aiSeedOf, type AiPart } from '../../../../supabase/functions/_shared/volleyball/verify.ts';
 
 /** 한 자리의 선수 */
 export interface Fighter {
@@ -28,6 +30,8 @@ export interface MatchSetup {
   bg: number;
   /** 온라인: 경기 번호와 시작 시각 (서버 시각 ms) */
   matchNo?: number;
+  /** 온라인: 서버가 연 경기 id (186_volleyball_verify.sql volleyball_open). 없으면 기록되지 않는 경기 */
+  matchId?: string;
   startAt?: number;
 }
 
@@ -51,11 +55,12 @@ export interface MatchResult {
 /** 결과 저장이 어떻게 됐는가 */
 export interface RecordOutcome {
   /**
-   * saved 기록됨 · void 두 기기의 결과가 달라 기록 안 됨 · failed 올리지 못함 · none 올릴 것이 없음(테스트 모드)
-   * · left 내가 나간 경기(상대가 보고한다) · limit 같은 상대와 하루 30판을 채워 기록되지 않음
+   * saved 기록됨 · void 서버 확인이 맞지 않아 기록 안 됨 · failed 올리지 못함 · none 올릴 것이 없음(테스트 모드)
+   * · left 내가 나간 경기 (내 기기가 서버에 알린다) · waiting 상대 기록(또는 상대가 나간 것의 확인)을 아직 기다린다
+   * · limit 같은 상대와 하루 30판을 채워 기록되지 않음
    * · locked 잠긴 캐릭터(안 연 고양이)라서 서버가 거절해 기록되지 않음
    */
-  state: 'saved' | 'void' | 'failed' | 'none' | 'left' | 'limit' | 'locked';
+  state: 'saved' | 'void' | 'failed' | 'none' | 'left' | 'waiting' | 'limit' | 'locked';
   /** 내 전적 (읽을 수 있었으면) */
   wins?: number;
   losses?: number;
@@ -83,6 +88,8 @@ export class Match {
   /** 온라인: 상대 연결을 기다리는 중이면 이탈 처리까지 남은 초 (아니면 0) */
   waitingSec = 0;
   onOver: ((result: MatchResult) => void) | null = null;
+  /** AI 대전: 카운트다운이 끝나도 '1'에서 기다린다 (서버가 정한 씨앗을 받는 중 — 188) */
+  hold = false;
 
   protected ai: Ai | null;
   private readonly clock = newClock();
@@ -96,13 +103,33 @@ export class Match {
   protected frac = 0;
   /** 이 기기가 모은 하이라이트 (틱마다 tally) */
   protected hl = newHighlight();
+  /** AI 대전: 내 조작이 바뀐 틱과 3비트 (서버가 다시 돌려 볼 기록, verify.ts AiPart) */
+  private aiLog: number[] = [];
+  private aiBits = 0;
+  private aiLeft: number | null = null;
 
   constructor(readonly setup: MatchSetup) {
     this.state = createState(setup.seed);
     const aiSide = setup.fighters[0].ai ? 0 : setup.fighters[1].ai ? 1 : -1;
-    this.ai = aiSide >= 0 ? makeAi(aiSide as Side, (setup.seed ^ 0x9e3779b9) >>> 0) : null;
+    this.ai = aiSide >= 0 ? makeAi(aiSide as Side, aiSeedOf(setup.seed)) : null;
     this.prevBall = { x: this.state.ball.x, y: this.state.ball.y };
     this.prevPlayers = [{ ...this.state.players[0] }, { ...this.state.players[1] }];
+  }
+
+  /** AI 대전: 카운트다운 동안 서버가 정한 씨앗으로 바꾼다 (경기가 시작되기 전에만. 바꿨으면 true) */
+  reseed(seed: number): boolean {
+    if (this.phase !== 'countdown' || this.state.tick !== 0) return false;
+    this.setup.seed = seed;
+    this.state = createState(seed);
+    const aiSide = this.ai?.side;
+    if (aiSide !== undefined) this.ai = makeAi(aiSide, aiSeedOf(seed));
+    this.savePrev();
+    return true;
+  }
+
+  /** AI 대전: 서버(volleyball-finish)에 올릴 내 조작 기록 */
+  aiPart(): AiPart {
+    return { v: VOLLEY_RULES, mode: 'ai', end: this.state.tick, inp: [...this.aiLog], ...(this.aiLeft !== null ? { left: this.aiLeft } : {}) };
   }
 
   get mySide(): Side {
@@ -149,7 +176,8 @@ export class Match {
 
     if (this.phase === 'countdown') {
       this.countMs -= dt;
-      this.countdown(this.countMs);
+      // 기다리는 동안은 '1'에 머문다 (풀리면 바로 시작)
+      this.countdown(this.hold ? Math.max(this.countMs, 1) : this.countMs);
       return;
     }
 
@@ -157,6 +185,11 @@ export class Match {
     for (let n = ticksFor(this.clock, dt); n > 0; n--) {
       this.savePrev();
       const other = this.ai ? aiInput(this.ai, s) : this.input;
+      const bits = inBits(this.input);
+      if (bits !== this.aiBits) {
+        this.aiLog.push(s.tick, bits);
+        this.aiBits = bits;
+      }
       const from = this.events.length;
       step(s, this.mySide === 0 ? [this.input, other] : [other, this.input], this.events as SimEvent[]);
       tally(this.hl, s, this.events, from);
@@ -168,8 +201,10 @@ export class Match {
     this.frac = Math.min(1, this.clock.acc / STEP_MS);
   }
 
-  /** 경기 중에 내가 나간다 (온라인: 상대에게 알린다) */
-  quit() {}
+  /** 경기 중에 내가 나간다 (온라인: 상대에게 알린다. AI 대전: 나간 틱을 기록에 적는다) */
+  quit() {
+    if (this.aiLeft === null) this.aiLeft = this.state.tick;
+  }
   /** 화면을 떠날 때 정리 */
   dispose() {}
 

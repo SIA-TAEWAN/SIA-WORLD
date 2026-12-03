@@ -1,9 +1,12 @@
 // 시아팡팡 화면: 지도 → 시작 팝업 → 게임(상태 띠·목표·점수·보드·정령 마당) → 결과.
 // 기록(별·최고 점수)과 시아코인은 서버(api)가 정한다. 화면은 서버 답을 받기 전에 먼저 보여 주고, 답이 오면 맞춘다.
-import * as E from '../game/engine.js';
+// 판은 서버가 고른 시드로 만들고, 성공한 바꾸기 순서(moveLog)를 끝에 보낸다 → 서버(pang-finish)가 같은 엔진으로 다시 돌려 기록한다.
+// 그래서 엔진을 부르는 차례(step · afterSettle · bonusTick)는 supabase/functions/_shared/pang/verify.ts 의 runUntilInput 과 같아야 한다.
+import * as E from '../../../../supabase/functions/_shared/pang/engine.ts';
 import * as SPR from '../game/spirits.js';
 import * as PangScene from './scene.js';
-import LEVELS from '../data/levels.json';
+import { LEVELS } from '../../../../supabase/functions/_shared/pang/levels.ts';
+import { isRejected } from '../net/api';
 import { COLOR, css } from '../theme.js';
 import { theme } from './themes.js';
 import { isXmas } from '../../../../shared/season.js';
@@ -369,7 +372,7 @@ function showPause() {
 }
 function showResult(win) {
   phase = 'end';
-  const id = L.id, score = G.score, run = runId, sw = swaps; // 다시 보낼 때도 이 판의 바꾼 수 (다음 판이 swaps 를 0 으로 되돌려도)
+  const id = L.id, score = G.score, run = runId, log = moveLog; // 다시 보낼 때도 이 판의 기록 (다음 판이 moveLog 를 새로 만들어도)
   const st = win ? (E.stars(G) || 1) : 0;
   const prevBest = save.best[id] || 0, prevStars = save.stars[id] || 0;
   if (win) { save.stars[id] = Math.max(save.stars[id] || 0, st); save.best[id] = Math.max(prevBest, score); }
@@ -379,10 +382,10 @@ function showResult(win) {
     const last = id === LAST;   // 100판 뒤에도 101판이 있으니 '다음 스테이지'는 200판에서만 없앤다
     const title = id === S1_LAST ? '정령왕의 성을 지켰어요!' : id === LAST ? '정령왕의 꿈을 지켰어요!' : '클리어!';
     const sub = id === S1_LAST && !prevStars && LAST > S1_LAST ? '<div class="chap">🎉 시즌2 가 열렸어요! 지도 맨 위 11장에서 이어 가요</div>' : id === LAST ? '<div class="chap">시즌2 완료 — 새 장애물 여섯 가지를 모두 이겼어요</div>' : '';
-    html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록을 보내는 중…</div>' +
+    html = '<h3>' + title + '</h3>' + sub + (XMAS ? '<div class="chap">🎄 메리 크리스마스!</div>' : '') + '<div class="chap">스테이지 ' + id + '</div><div class="bigstars">' + [1, 2, 3].map(n => n <= st ? STAR : STAR_OFF).join('') + '</div><div class="score">' + score.toLocaleString() + '점</div><div class="info">' + (score > prevBest ? '최고 기록!' : '최고 ' + save.best[id].toLocaleString() + '점') + '</div><div class="info coin">기록 확인 중…</div>' +
       '<div class="row"><button class="btn" data-a="map">지도</button><button class="btn" data-a="retry">다시 하기</button></div>' + (last ? '' : '<div class="row"><button class="btn primary" data-a="next">다음 스테이지</button></div>');
   } else {
-    html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요') + '</div><div class="gl"></div><div class="info coin">기록을 보내는 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
+    html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요') + '</div><div class="gl"></div><div class="info coin">기록 확인 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
   }
   bgm(win ? 'win' : 'lose');
   if (win) { sfx('win'); if (score > prevBest && prevBest) sfx('newRecord', { delay: 600 }); }
@@ -400,17 +403,19 @@ function showResult(win) {
   const send = () => {
     tries++;
     tickLives(); const livesBefore = lives;
-    if (line && line.isConnected) line.textContent = '기록을 보내는 중…';
+    if (line && line.isConnected) line.textContent = '기록 확인 중…';
     pendingSend = null;
-    finishing = api.finish(run, id, win, score, sw).then(r => {
+    finishing = api.finish(run, id, { log, won: win, score }).then(async r => {
       save.stars[id] = Math.max(save.stars[id] || 0, r.stars); save.best[id] = Math.max(save.best[id] || 0, r.best);
+      // 서버가 다시 돌린 결과가 화면과 다르면 (서버 결과로 기록됐다) 먼저 올려 둔 별을 서버 기록으로 맞춘다
+      if (!r.match) { try { takeState(await api.state()); } catch { /* 그대로 */ } if (!G) renderMap(); }
       if (Number.isFinite(r.siaCoins)) siaCoins = r.siaCoins;
       if (!admin) takeLives(r.lives, r.nextLife);
       if (r.gotCoin) sfx('coin');
       if (line && line.isConnected) line.textContent = (r.gotCoin ? '🪙 시아코인 +1' : '기록을 저장했어요') + (r.lifeBack && !admin && Number(r.lives) > livesBefore ? ' · ❤️ 목숨 +1' : '');
     }).catch(async err => {
       const why = err && err.message;
-      const rejected = ['too fast', 'bad run', 'bad score'].includes(why);
+      const rejected = isRejected(err);
       if (rejected) {   // 서버에 기록이 없다: 먼저 올려 둔 별을 서버 기록으로 되돌린다
         try { takeState(await api.state()); } catch { /* 그대로 */ }
         if (!G) renderMap();
@@ -422,6 +427,7 @@ function showResult(win) {
       if (savedBefore) line.textContent = '기록을 저장했어요';
       else if (why === 'too fast') line.textContent = '기록이 너무 빨라 저장하지 않았어요';
       else if (why === 'bad run') line.textContent = '판이 너무 오래돼서 기록을 저장하지 못했어요';
+      else if (why === 'old rules') line.textContent = '새 버전이 나왔어요. 새로 고친 뒤 다시 해 주세요';
       else if (rejected) line.textContent = '기록을 저장하지 못했어요';
       else {
         line.innerHTML = '기록을 보내지 못했어요 <button class="btn" data-a="resend" style="font-size:15px;min-height:36px;padding:4px 12px">다시 보내기</button>';
@@ -474,11 +480,14 @@ window.addEventListener('resize', () => { if (G) layoutScene(); });
 
 function toMap() { bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap(); }
 let runId = null, swaps = 0, starting = false;
+/** 이 판에서 성공한 바꾸기 [줄, 칸, 줄, 칸] (판 끝에 서버로 보낸다) */
+let moveLog = [];
 async function startStage(id) {
   if (starting) return;
   starting = true;
   if (G) phase = 'none'; // 다시 하기: 서버 답을 기다리는 동안 옛 판을 더 두지 못하게
-  try { const r = await api.start(id); runId = r.run; if (!admin) takeLives(r.lives, r.nextLife); }
+  let seed = 0;
+  try { const r = await api.start(id); runId = r.run; seed = r.seed; if (!admin) takeLives(r.lives, r.nextLife); }
   catch (err) {
     starting = false;
     if (G) phase = 'end'; // 다시 하기가 실패하면 끝난 판 화면에 갇히지 않게 (창을 Esc 로 닫아도 지도로 갈 수 있다)
@@ -488,9 +497,9 @@ async function startStage(id) {
     popup('<h3>시작하지 못했어요</h3><div class="chap">' + (why === 'locked stage' ? '아직 열리지 않은 스테이지예요' : why === 'no lives' ? '목숨이 없어요. 20분마다 1개씩 차요' : '인터넷 연결을 확인하고 다시 시도해 주세요') + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); toMap(); }; });
     return;
   }
-  starting = false; swaps = 0;
+  starting = false; swaps = 0; moveLog = [];
   L = LEVELS[id - 1];
-  G = E.createGame(L, (Date.now() ^ (id * 2654435761)) >>> 0);
+  G = E.createGame(L, seed);   // 시드는 서버가 고른다 (판 끝에 서버가 같은 시드로 다시 돌린다)
   $('map').classList.add('hidden'); $('game').classList.remove('hidden');
   $('stageName').innerHTML = '';
   const a = document.createElement('span'); a.textContent = '스테이지 ' + id; const b = document.createElement('small'); b.textContent = (L.chapter + 1) + '장 ' + L.name + (L.boss ? ' · 보스' : '');
@@ -569,6 +578,7 @@ function trySwap(a, b) {
   const res = E.swap(G, a, b);
   if (!res.ok) { nudge(a, b); sfx('pangNope'); return; }
   swaps++;
+  moveLog.push([a[0], a[1], b[0], b[1]]);
   sfx('pangSwap');
   phase = res.kind === 'orb' ? 'resolve' : 'swapping';
   if (res.kind === 'orb') { wait = 0; }
@@ -748,8 +758,7 @@ function afterSettle(r) {
   else if (r === 'lose') later(0.5, 'resultLose');
 }
 function bonusTick() {
-  const n = G.moves > 8 ? 3 : G.moves > 3 ? 2 : 1;
-  const bs = E.bonusStep(G, n);
+  const bs = E.bonusStep(G, E.bonusCount(G.moves));
   if (bs) { sfx('pangBonus', { rate: 1 + Math.random() * 0.2 }); for (const b of bs) { const [X, Y] = cxy(b.r, b.c); burst('light', X, Y, 10); floatText('+200', X, Y - S * 0.4, 14, CREAM); } later(0.15, 'resolve'); }
   else afterSettle(E.settle(G));
 }

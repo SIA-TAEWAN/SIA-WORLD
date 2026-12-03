@@ -8,7 +8,7 @@ import { HEROES, STAT_KEYS, STAT_NAME, heroOf, isHero, type HeroId } from '../da
 import { ACC_TEXT, FX_DESC, FX_NAME, ITEMS, SLOTS, SLOT_NAME, canEnhance, itemDef, itemLevel, itemNote, itemStats, normalWeapon, regionRares, type Item, type Slot } from '../data/items';
 import { FINAL, MAPS, bossIdOf, mapOf, mapPar, mapsOf, nextMap, type MapDef } from '../data/maps';
 import { ENV_ICON, ENV_NAME, MAPS_PER_REGION, MODE_NAME, REGIONS, REGION_TABLE, mapLevel, regionOf, type Mode } from '../data/regions';
-import { TOWER, floorKind, floorMinTime, towerFloor, towerRegion } from '../data/tower';
+import { TOWER, floorKind, towerRegion } from '../data/tower';
 import { TIER_LEVELS, WEAPONS, WEAPON_KINDS } from '../data/weapons';
 import {
   applyReport,
@@ -29,7 +29,6 @@ import {
   itemOf,
   joinText,
   keyCount,
-  LIMITS,
   loadoutOf,
   normalDone,
   mapOpen,
@@ -45,9 +44,11 @@ import {
   type TwelveProfile,
 } from '../game/progress';
 import { forSale, scrapOf, shopTier } from '../game/rules';
-import { STAR_CHEST, STAR_NO_DEATH, STAR_TIME, createRun, type RunState } from '../game/sim';
+import { InputLog, TWELVE_REPLAY, newMapRun, newTowerFloor, reportOf, towerNext, towerTime, type RunInit } from '../game/replay';
+import { STAR_CHEST, STAR_NO_DEATH, STAR_TIME, type RunState } from '../game/sim';
 import { applyTowerFloor, beginTower, startFloors, type TowerFloorResult, type TowerRun } from '../game/tower';
 import { ApiError, buyLocalCat, localCatOwned, type TwelveApi } from '../net/api';
+import { Uploader } from '../net/upload';
 import { DEV_ALL, DEV_MODE, DEV_GOD, DEV_HERO, DEV_LEVEL, DEV_MAP, DEV_WEAPON, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadCharacterProgress, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { GameScene, W, dropIcon, dropName, viewHeight } from '../scenes/GameScene';
@@ -836,10 +837,12 @@ async function startMap(map: MapDef, deaths: number) {
   busy = true;
   let runId = '';
   let seed = (Math.random() * 0x7fffffff) >>> 0;
+  let init: RunInit | null = null;
   try {
     if (!DEV_PLAY) {
       const st = await api.start(map.id, profile.mode, profile.hero);
       ({ run: runId, seed } = st);
+      init = st.init ?? null;
       // 시작 전에 못 보낸 결과를 먼저 보냈다: 그 결과가 반영된 프로필로 판을 연다 (장비·물약·결과 화면의 '다음 맵')
       if (st.profile) profile = view(st.profile);
     }
@@ -856,8 +859,12 @@ async function startMap(map: MapDef, deaths: number) {
   if (!DEV_PLAY && !runId) toast('연결이 불안정해서 이번 판은 기록되지 않아요', 3500);
   closeGame();
   const mode = profile.mode;
-  // 전투 무작위(치명타 등)는 기기 씨앗, 드랍은 서버가 준 씨앗 (서버가 같은 규칙으로 다시 판정한다)
-  const run = createRun(map, mode, loadoutOf(profile), { seed: (Math.random() * 0xffffffff) >>> 0, stock: profile.potions, drops: dropCtx(profile, map.id, mode, seed), god: DEV_GOD });
+  // 전투는 서버가 적어 둔 것(장비 능력치 · 물약 · 드랍 판정 상태)과 서버 씨앗으로 만든다 — 서버가 입력 기록으로 같은 전투를 다시 돌려 본다 (replay.ts)
+  if (!init || !runId) init = { v: TWELVE_REPLAY, lo: loadoutOf(profile), stock: profile.potions.map((r) => [...r]), drops: dropCtx(profile, map.id, mode, seed) };
+  const run = newMapRun(map, mode, seed, init, DEV_GOD);
+  const rec = new InputLog();
+  // 판이 길면 입력을 뒤에서 조금씩 보낸다 (끝에 서버가 한 번에 다시 돌리기에는 길다)
+  const up = runId && !DEV_PLAY ? new Uploader(api, runId, rec) : null;
   if (!DEV_PLAY) mark(RUN_KEY, map.id);
   // 개발용: 콘솔에서 판 상태를 들여다보거나 고칠 수 있게 (테스트 모드에서만)
   if (LOCAL_MODE) (window as unknown as { __twelve?: RunState }).__twelve = run;
@@ -870,21 +877,8 @@ async function startMap(map: MapDef, deaths: number) {
     if (sent) return null;
     sent = true;
     mark(RUN_KEY, null);
-    const report: RunReport = {
-      run: runId,
-      map: map.id,
-      mode,
-      hero: s.hero.id,
-      // 서버는 한 판 LIMITS.maxTime 초까지만 받는다 (화면을 켜 둔 채 오래 세워 둔 판도 기록되게 자른다)
-      time: Math.min(LIMITS.maxTime, Math.floor(s.t)),
-      cleared: s.phase === 'clear',
-      kills: { ...s.kills },
-      elites: s.eliteKills,
-      boss: s.bossDead,
-      chest: s.chest,
-      deaths,
-      potions: s.used.map((r) => [...r]),
-    };
+    // 서버가 입력 기록으로 다시 돌려 내는 것과 같은 결과 (화면 · 테스트 모드용)
+    const report: RunReport = reportOf(s, { id: runId, map: map.id, mode, hero: s.hero.id }, deaths);
     // 개발 판: 같은 규칙으로 계산만 하고 저장하지 않는다
     if (DEV_PLAY) return applyReport(structuredClone(profile), report, seed);
     if (!runId) {
@@ -892,7 +886,10 @@ async function startMap(map: MapDef, deaths: number) {
       return null;
     }
     try {
-      const r = await api.finish(report);
+      toast('기록 확인 중…', 4000);
+      await up?.settle();
+      const from = up?.sent ?? 0;
+      const r = await api.finish({ run: runId, v: TWELVE_REPLAY, from, log: rec.encode(from), deaths, report });
       if (r) {
         profile = view(r.profile);
         return r.result;
@@ -918,6 +915,8 @@ async function startMap(map: MapDef, deaths: number) {
   };
   playRun(run, {
     title: map.final ? `최종보스 · ${map.name}` : `${map.id} ${map.name}`,
+    rec,
+    onTick: () => up?.tick(),
     exp: true,
     time: (s) => {
       const left = mapPar(map, s.mode) - s.t;
@@ -940,6 +939,10 @@ async function startMap(map: MapDef, deaths: number) {
 interface PlayOpts {
   /** HUD 의 이름 */
   title: string;
+  /** 간격마다의 입력을 적는 곳 (서버가 다시 돌려 본다). 기록된 입력(눈금에 맞춘 것)으로 전투를 돌린다 */
+  rec: InputLog;
+  /** 간격마다 (입력 조각 보내기) */
+  onTick?: () => void;
   /** 경험치 막대가 이 판에서 얻은 만큼 차는지 (탑은 경험치가 없다) */
   exp: boolean;
   /** 시간 알약 */
@@ -1091,7 +1094,13 @@ function playRun(run: RunState, o: PlayOpts) {
   game.scene.add('game', scene, true, {
     run,
     hooks: {
-      input: () => ctl.input,
+      // 판이 도는 동안의 입력은 기록에 적고, 적은 그대로(눈금에 맞춘 것)를 전투에 넣는다 — 서버가 같은 입력으로 다시 돌린다
+      input: () => {
+        if (run.phase !== 'play') return ctl.input;
+        const inp = o.rec.push(ctl.input);
+        o.onTick?.();
+        return inp;
+      },
       consume: () => ctl.consume(),
       sound: play,
       numbers: () => settings.numbers,
@@ -1220,6 +1229,10 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
 interface TowerPlay {
   /** 판 번호 ('' = 개발 옵션으로 하는, 기록하지 않는 판) */
   run: string;
+  /** 서버 씨앗 · 전투를 만드는 데 쓸 것 (층마다 서버가 같은 것으로 다시 돌려 본다) · 지금 층의 입력 */
+  seed: number;
+  init: RunInit;
+  rec: InputLog;
   /** 개발 판의 계산용 (저장하지 않는다) */
   dev: TowerRun | null;
   first: number;
@@ -1278,13 +1291,18 @@ function showTower() {
 async function startTower(floor: number) {
   if (busy) return;
   busy = true;
-  const t: TowerPlay = { run: '', dev: null, first: floor, floor, base: 0, played: 0, sending: false, coins: 0, stones: 0, items: [], sia: 0, best: false };
+  const init: RunInit = { v: TWELVE_REPLAY, lo: loadoutOf(profile), stock: profile.potions.map((r) => [...r]) };
+  const t: TowerPlay = { run: '', seed: 0, init, rec: new InputLog(), dev: null, first: floor, floor, base: 0, played: 0, sending: false, coins: 0, stones: 0, items: [], sia: 0, best: false };
   try {
-    if (DEV_PLAY) t.dev = beginTower(structuredClone(profile), floor, profile.hero, 'dev', (Math.random() * 0x7fffffff) >>> 0, Date.now());
-    else {
+    if (DEV_PLAY) {
+      t.dev = beginTower(structuredClone(profile), floor, profile.hero, 'dev', (Math.random() * 0x7fffffff) >>> 0, Date.now());
+      t.seed = t.dev.seed;
+    } else {
       const st = await api.towerStart(floor, profile.hero);
       t.run = st.run;
       t.base = st.base;
+      t.seed = st.seed;
+      if (st.init) t.init = st.init;
     }
     await Promise.race([document.fonts.load("34px 'Jua'"), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => null);
   } catch (e) {
@@ -1292,41 +1310,43 @@ async function startTower(floor: number) {
     return toast(errText(e));
   }
   busy = false;
-  playFloor(t, profile.potions, null);
+  playFloor(t, t.init.stock, null);
 }
 
 /** 탑의 한 층. stock = 들고 있는 물약, carry = 앞 층에서 이어 온 체력·마력 */
 function playFloor(t: TowerPlay, stock: number[][], carry: { hp: number; mp: number } | null) {
   closeGame();
   t.sending = false;
-  const map = towerFloor(t.floor);
-  const run = createRun(map, 'normal', loadoutOf(profile), { seed: (Math.random() * 0xffffffff) >>> 0, stock, god: DEV_GOD, carry: carry ?? undefined });
+  const run = newTowerFloor(t.floor, t.seed, t.init, stock, carry, DEV_GOD);
+  t.rec = new InputLog();
   if (LOCAL_MODE) (window as unknown as { __twelve?: RunState }).__twelve = run;
   const kind = floorKind(t.floor);
   playRun(run, {
     title: `🗼 ${t.floor}층${kind === 'boss' ? ' 보스' : kind === 'elite' ? ' 정예' : ''}`,
+    rec: t.rec,
     exp: false,
     time: (s) => ({ text: `⏱ ${time(t.base + t.played + s.t)}`, late: false }),
     quitNote: '그만하면 이 판은 여기서 끝나요. 지금까지 받은 것은 그대로예요',
     locked: () => t.sending,
-    onQuit: (s) => endTowerPlay(t, s.used, ''),
-    onEnd: (s) => (s.phase === 'clear' ? floorCleared(t, s) : endTowerPlay(t, s.used, '')),
+    onQuit: (s) => endTowerPlay(t, s.used, '', false, t.rec.encode()),
+    onEnd: (s) => (s.phase === 'clear' ? floorCleared(t, s) : endTowerPlay(t, s.used, '', false, t.rec.encode())),
   });
 }
 
 async function floorCleared(t: TowerPlay, s: RunState) {
   if (t.sending) return;
   t.sending = true;
-  // 보내는 시간: 서버는 정수 초만 받고 층마다 최소 시간을 본다 — 빠른 층이 내림 때문에 걸리지 않게 앞에 보낸 시간 + 최소 시간까지 올린다
-  // (올리는 폭은 서버의 경과 시간 여유 LIMITS.timeSlack 3초 안이다)
-  const total = Math.max(Math.floor(t.played + Math.min(s.t, LIMITS.maxTime)), t.played + floorMinTime(t.floor));
+  // 이 층까지 논 시간 (서버도 그 층의 입력을 다시 돌려 같은 식으로 센다 — 층마다 최소 시간 아래로는 내리지 않는다)
+  const total = towerTime(t.played, s, t.floor);
+  const log = t.rec.encode();
   const used = s.used.map((r) => [...r]);
   let res: TowerFloorResult | null = null;
   let why = '';
   if (t.dev) res = applyTowerFloor(structuredClone(profile), t.dev, t.floor, total, used, Date.now());
   else {
     try {
-      const r = await api.towerFloor(t.run, t.floor, total, used);
+      toast('기록 확인 중…', 4000);
+      const r = await api.towerFloor(t.run, t.floor, total, used, log);
       if (r) {
         profile = view(r.profile);
         res = r.result;
@@ -1335,8 +1355,8 @@ async function floorCleared(t: TowerPlay, s: RunState) {
       why = errText(e);
     }
   }
-  // 기록하지 못한 층에서 판을 끝낸다 (그 층에서 쓴 물약은 이미 못 보냈다)
-  if (!res) return void endTowerPlay(t, [], why, true);
+  // 기록하지 못한 층에서 판을 끝낸다 (그 층의 입력을 보내 서버가 쓴 물약만 뺀다)
+  if (!res) return void endTowerPlay(t, used, why, true, log);
   t.played = total;
   t.coins += res.coins;
   t.stones += res.stones;
@@ -1366,10 +1386,10 @@ async function floorCleared(t: TowerPlay, s: RunState) {
   const next = () => {
     if (gone) return;
     gone = true;
-    const st = s.stats;
-    const heal = boss ? 1 : TOWER.heal;
+    // 다음 층에 들고 가는 물약 · 이어 가는 체력 (보스 층 뒤에는 가득 — 서버도 같은 식으로 다음 층을 연다)
+    const nx = towerNext(s, t.floor);
     t.floor++;
-    playFloor(t, s.stock.map((r) => [...r]), { hp: Math.min(st.hp, s.p.hp + st.hp * heal), mp: Math.min(st.mp, s.p.mp + st.mp * heal) });
+    playFloor(t, nx.stock, nx.carry);
   };
   on(box, '#next', next);
   on(box, '#stop', () => {
@@ -1390,12 +1410,12 @@ const lootOf = (items: Item[], stones: number): FinishResult =>
  * 탑 판 끝 (쓰러졌거나 · 그만뒀거나 · 기록하지 못했다). used = 마지막 층에서 쓴 물약, note = 덧붙일 말.
  * t.floor = 끝난 층 (그 아래 층까지 깼다)
  */
-async function endTowerPlay(t: TowerPlay, used: number[][], note: string, force = false) {
+async function endTowerPlay(t: TowerPlay, used: number[][], note: string, force = false, log = '') {
   if (t.sending && !force) return;
   t.sending = true;
   if (t.run) {
     try {
-      const p = await api.towerEnd(t.run, used.length ? used.map((r) => [...r]) : [[0, 0, 0], [0, 0, 0]]);
+      const p = await api.towerEnd(t.run, used.length ? used.map((r) => [...r]) : [[0, 0, 0], [0, 0, 0]], log);
       if (p) profile = view(p);
     } catch {
       /* 이미 끝난 판이면 그대로 둔다 */

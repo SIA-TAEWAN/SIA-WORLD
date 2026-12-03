@@ -1,3 +1,6 @@
+import { TWELVE_REPLAY } from '../src/game/replay';
+/** 테스트 모드(createLocalApi)는 기기가 낸 결과(report)를 그대로 쓴다 */
+const sub = (r: RunReport) => ({ run: r.run, v: TWELVE_REPLAY, from: 0, log: '', deaths: r.deaths, report: r });
 import { describe, expect, it } from 'vitest';
 import { BOSSES } from '../src/data/bosses';
 import { ENEMIES } from '../src/data/enemies';
@@ -233,12 +236,12 @@ describe('기기 저장 (?local=1)', () => {
     expect(st.run).toMatch(/^local-/);
     expect(st.seed).toBeGreaterThanOrEqual(0);
     await expect(api.start('1-2', 'normal', 'rat')).rejects.toBeInstanceOf(ApiError);
-    const out = await api.finish(report('1-1', { run: st.run }));
+    const out = await api.finish(sub(report('1-1', { run: st.run })));
     expect(out!.result.first).toBe(true);
     const again = await createLocalApi(store).loadProfile();
     expect(again).toEqual(out!.profile);
     expect(again.maps.normal['1-1'].clears).toBe(1);
-    await expect(api.finish(report('1-1', { time: 1 }))).rejects.toThrow('too early');
+    await expect(api.finish(sub(report('1-1', { time: 1 })))).rejects.toThrow('too early');
     expect((await api.setHero('ox')).hero).toBe('ox');
   });
 

@@ -82,6 +82,7 @@ export function onlineSetup(s: StartMsg, myId: string): MatchSetup {
     bg: Math.abs(Math.floor(s.bg)) % 3,
     matchNo: s.matchNo,
     startAt: s.startAt,
+    ...(s.id ? { matchId: s.id } : {}),
   };
 }
 

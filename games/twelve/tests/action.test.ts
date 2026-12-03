@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { RuleError, buildReply, isAction, loadArgs, parseReport, runAction, type ActResult } from '../../../supabase/functions/_shared/twelve/action.ts';
 import { normalize, parseProfile, parseServerState, type TwelveServerState } from '../../../supabase/functions/_shared/twelve/state-json.ts';
 import { mapKillMax, mapOf } from '../src/data/maps';
-import { applyReport, emptyProfile, type RunReport, type TwelveProfile } from '../src/game/progress';
+import { applyReport, dropCtx, emptyProfile, loadoutOf, type RunReport, type TwelveProfile } from '../src/game/progress';
 import { applyTowerFloor, beginTower } from '../src/game/tower';
+import { TWELVE_REPLAY } from '../src/game/replay';
 
 /** 여러 일을 겪은 기록 (맵 · 열쇠 · 확정 보정 · 얻어 본 것 · 탑 · 보관함 · 잠금 · 강화) */
 function richProfile(): TwelveProfile {
@@ -30,6 +31,7 @@ function richProfile(): TwelveProfile {
 const paths = (v: unknown, at = ''): string[] =>
   Array.isArray(v) ? v.flatMap((x, i) => paths(x, `${at}[${i}]`)) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [`${at}.${k}`, ...paths(x, `${at}.${k}`)]) : [];
 
+const INIT = { v: TWELVE_REPLAY, lo: { hero: 'rat' as const, level: 3, weapon: 'sword' as const, weaponAtk: 2, armorHp: 0, armorDef: 0, fx: [], bonus: {} }, stock: [[5, 0, 0], [3, 0, 0]] };
 const server = (p: TwelveProfile, over: Partial<TwelveServerState> = {}): TwelveServerState => ({
   profile: p, now: 1_800_000_000_000, cat: false, rand: 777, run: null, near: [], tower: null, newRun: null, newTower: null, ...over,
 });
@@ -47,11 +49,11 @@ describe('state-json: 서버 JSON ↔ 상태', () => {
   it('서버 상태(판 · 겹침 · 탑 판 · 새 판)도 JSON 을 거쳐도 그대로다', () => {
     const p = richProfile();
     const st: TwelveServerState = server(p, {
-      run: { id: 'a1', map: '1-3', mode: 'hard', hero: 'ox', seed: 99, level: 7, coinPct: 10, startedAt: 1_799_999_000_000, done: true, time: 120, cleared: true, exp: 40, coins: 30, report: { time: 120, kills: { imp: 2 } } },
+      run: { id: 'a1', map: '1-3', mode: 'hard', hero: 'ox', seed: 99, level: 7, coinPct: 10, startedAt: 1_799_999_000_000, done: true, time: 120, cleared: true, exp: 40, coins: 30, report: { time: 120, kills: { imp: 2 } }, sim: null },
       near: [{ startedAt: 1_799_998_000_000, time: 300 }],
-      tower: { id: 't1', hero: 'tiger', seed: 5, coinPct: 3, floor: 12, base: 200, played: 240, at: 1_799_999_500_000, done: false },
-      newRun: { map: '1-4', mode: 'normal', hero: 'rat', seed: 12, level: 8, coinPct: 0 },
-      newTower: { id: '', hero: 'rat', seed: 6, coinPct: 0, floor: 10, base: 250, played: 0, at: 1_800_000_000_000, done: false },
+      tower: { id: 't1', hero: 'tiger', seed: 5, coinPct: 3, floor: 12, base: 200, played: 240, at: 1_799_999_500_000, done: false, startedAt: 1_799_999_000_000, sim: { init: INIT, stock: [[1, 0, 0], [0, 0, 0]], carry: { hp: 123.25, mp: 7.5 } } },
+      newRun: { map: '1-4', mode: 'normal', hero: 'rat', seed: 12, level: 8, coinPct: 0, sim: { init: INIT, ticks: 30, snap: '{"t":0.5}' } },
+      newTower: { id: '', hero: 'rat', seed: 6, coinPct: 0, floor: 10, base: 250, played: 0, at: 1_800_000_000_000, done: false, startedAt: 1_800_000_000_000, sim: { init: INIT, stock: [[5, 0, 0], [3, 0, 0]], carry: null } },
       cat: true,
     });
     const back = parseServerState(JSON.parse(JSON.stringify(st)));
@@ -94,16 +96,18 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(r.state.profile.coins).toBeLessThan(1000);
   });
 
-  it('start: 새 판은 서버가 고른 씨앗(rand)으로, 답은 예전 twelve_start 와 같은 { run, seed }', () => {
-    const r = runAction(server(emptyProfile()), 'start', ['1-1', 'normal', 'rat']);
-    expect(r.state.newRun).toEqual({ map: '1-1', mode: 'normal', hero: 'rat', seed: 777, level: 1, coinPct: 0 });
-    expect(buildReply(r, { state: {}, version: 1, run: 'uuid-1' })).toEqual({ run: 'uuid-1', seed: 777 });
+  it('start: 새 판은 서버가 고른 씨앗(rand)으로, 답은 { run, seed, init } (init = 전투를 만드는 데 쓸 것, 판 줄의 sim 에 적힌다)', () => {
+    const p = emptyProfile();
+    const r = runAction(server(p), 'start', ['1-1', 'normal', 'rat']);
+    const init = { v: TWELVE_REPLAY, lo: loadoutOf(p, 'rat'), stock: p.potions, drops: dropCtx(p, '1-1', 'normal', 777) };
+    expect(r.state.newRun).toEqual({ map: '1-1', mode: 'normal', hero: 'rat', seed: 777, level: 1, coinPct: 0, sim: { init, ticks: 0, snap: null } });
+    expect(buildReply(r, { state: {}, version: 1, run: 'uuid-1' })).toEqual({ run: 'uuid-1', seed: 777, init });
   });
 
-  it('finish: 판 씨앗으로 드랍, 겹침 · 시간 검사, 답은 { state, result } (씨앗 없음, 새 장비 번호는 표의 번호)', () => {
+  it('finish (184 전에 시작한 판 — sim 없음): 보고를 예전처럼 받는다. 판 씨앗으로 드랍, 겹침 · 시간 검사, 답은 { state, result }', () => {
     const m = mapOf('1-8')!;
     const max = mapKillMax(m, 'normal');
-    const run = { id: 'r1', map: '1-8', mode: 'normal' as const, hero: 'rat', seed: 4242, level: 1, coinPct: 0, startedAt: 1_800_000_000_000 - 200_000, done: false };
+    const run = { id: 'r1', map: '1-8', mode: 'normal' as const, hero: 'rat', seed: 4242, level: 1, coinPct: 0, startedAt: 1_800_000_000_000 - 200_000, done: false, sim: null };
     const p = emptyProfile();
     for (let n = 1; n <= 7; n++) p.maps.normal[`1-${n}`] = { stars: 7, clears: 1, best: 100 };
     const report = { time: 100, cleared: true, kills: { ...max.kinds }, elites: max.elites, boss: true, chest: true, deaths: 0, potions: null };
@@ -144,11 +148,11 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(parseReport({ ...ok, time: '100', cleared: 'true' }, run)).toMatchObject({ time: 100, cleared: true, map: '1-1' });
   });
 
-  it('탑: 시작 답은 { run, seed, base }, 층 답은 { state, result }, 10층마다 시아코인 기록 번호 "판:층"', () => {
+  it('탑 (184 전에 시작한 판 — sim 없음): 층 답은 { state, result }, 10층마다 시아코인 기록 번호 "판:층"', () => {
     const p = emptyProfile();
     const s = runAction(server(p), 'tower_start', [1, 'rat']);
-    expect(buildReply(s, { state: {}, version: 1, tower: 'tw' })).toEqual({ run: 'tw', seed: 777, base: 0 });
-    const tower = { ...s.state.newTower!, id: 'tw' };
+    expect(buildReply(s, { state: {}, version: 1, tower: 'tw' })).toEqual({ run: 'tw', seed: 777, base: 0, init: s.state.newTower!.sim!.init });
+    const tower = { ...s.state.newTower!, id: 'tw', sim: null, startedAt: s.state.now };
     let st = server(s.state.profile, { tower });
     let last: ActResult | null = null;
     for (let f = 1; f <= 10; f++) {
@@ -163,11 +167,15 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     const end = runAction(st, 'tower_end', ['tw', null]);
     expect(end.state.tower!.done).toBe(true);
     expect(buildReply(end, { state: { x: 1 }, version: 1 })).toEqual({ x: 1 });
+    // 184 전 판도 시작한 지 2시간이 지나면 받지 않는다 (배포 뒤 예전 길이 닫힌다)
+    const stale = server(s.state.profile, { now: st.now + 7_300_000, tower: { ...tower, at: st.now + 7_200_000 } });
+    expect(() => runAction(stale, 'tower_floor', ['tw', 1, 20, null])).toThrow('old version');
   });
 
   it('load 에 넘길 판 번호: finish 는 맵 판, tower_floor · tower_end 는 탑 판 (uuid 만)', () => {
     const id = '0f5c6c1e-2b7e-4c41-9d0e-6f1a8b9c0d12';
     expect(loadArgs('finish', [id, {}])).toEqual({ run: id, tower: null });
+    expect(loadArgs('run_chunk', [id, 0, ''])).toEqual({ run: id, tower: null });
     expect(loadArgs('tower_floor', [id, 1, 20, null])).toEqual({ run: null, tower: id });
     expect(loadArgs('tower_end', ['nope'])).toEqual({ run: null, tower: null });
     expect(loadArgs('buy', [id])).toEqual({ run: null, tower: null });

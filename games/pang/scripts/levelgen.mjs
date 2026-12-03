@@ -2,7 +2,7 @@
 // 시즌1 = 1~100판 (얼음·상자·덩굴·구멍), 시즌2 = 101~200판 (새 장애물만: 열매·색 자물쇠·어둠 안개·빛 바닥·시한 정령·정령 문, 구멍 칸은 판 모양이라 씀).
 // 시즌3(201판~)은 SEASONS 에 줄을, CHAPTERS 에 장을 더한 뒤 두 시즌의 장애물 이름을 mixStage(ctx, [...]) 에 섞어 넣으면 된다 (PLACE 에 아홉 가지가 다 있다).
 // build(i, thin): thin 이 작을수록 장애물을 덜 깐다 (자동 플레이가 너무 오래 걸리는 판을 줄일 때)
-import * as E from '../src/game/engine.js';
+import * as E from '../../../supabase/functions/_shared/pang/engine.ts';
 
 const CHAPTERS = [
   { name: '정령의 숲', kinds: ['fire', 'water', 'leaf', 'wind', 'heart', 'light'] },

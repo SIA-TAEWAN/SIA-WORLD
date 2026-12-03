@@ -89,22 +89,25 @@
 - 관리자 계정은 들어올 때 엽전·시아코인 1만 (102 와 같은 방식).
 - 결과 지어내기 방지는 가볍게(친목용): 서버는 값 범위·층 건너뛰기만 확인한다.
 
-## 서버 약속 (104_tower.sql, 클라이언트 `src/net/api.ts` 가 이것만 쓴다)
+## 서버 약속 (104_tower.sql · 181_tower_verify.sql, 클라이언트 `src/net/api.ts` 가 이것만 쓴다)
 
-표 `tower_profiles(user_id, look jsonb|null, data jsonb, level, best_floor, best_at, look_changes, …)`. 클라이언트는 표를 직접 읽거나 쓰지 않는다.
+표 `tower_profiles(user_id, look jsonb|null, data jsonb, level, best_floor, best_at, look_changes, run_no, run_seed, run_data, run_at, run_open, …)`. 클라이언트는 표를 직접 쓰지 않는다.
+**181부터 진행(data)은 기기가 보내지 않는다** — 층마다 기기가 입력 기록을 보내고, 서버가 같은 규칙(`supabase/functions/_shared/tower`)으로 다시 돌려 나온 진행을 저장한다.
 
-- `tower_state() → { look, data, bestFloor, siaCoins, lookPrice, savedAt }` (savedAt: 마지막 진행 저장 시각 ms, 106)
-  - 처음이면 행을 만든다(look = null → 캐릭터 만들기 화면).
-  - `data` 는 클라이언트 진행 상태 JSON (처음은 `{}`). 모양은 클라이언트가 정한다(아래).
+- `tower_state() → { look, data, bestFloor, siaCoins, lookPrice, savedAt }`
+  - 처음이면 행을 만든다(look = null → 캐릭터 만들기 화면). `data` 는 진행 상태 JSON (처음은 `{}`).
 - `tower_set_look(p_look jsonb) → { look, siaCoins, paid }`
   - `p_look = { sex: 'm'|'f', hair: 0~3, face: 0~3, outfit: 0~3 }` 아니면 예외 `'bad look'`.
   - 처음(look 이 null)은 무료. 같은 외형이면 그대로(paid false). 다른 외형이면 시아코인 24 차감, 모자라면 예외 `'not enough sia coins'`.
-- `tower_save(p_data jsonb, p_cleared int default null) → { bestFloor, gotCoin, siaCoins, savedAt }` (savedAt: 이 저장의 시각, 107)
-  - 기기는 받은 savedAt 을 적어 두고, 못 보낸 저장이 있을 때 `tower_state` 의 savedAt 이 그보다 크면(다른 기기의 저장) 그 뒤에 만든 것만 남기고 버린다. 외형 바꾸기는 savedAt 을 바꾸지 않는다(107).
-  - 진행 저장. `p_cleared` = 방금 깬 층(계단을 오름 / 10층은 보스 처치). 없으면 그냥 저장(상점·메뉴·죽음).
-  - 서버 확인: `p_data` 는 객체이고 32KB 이하, `level` 1~99, `exp`·`coins` 0 이상, `floor` 1~100, `checkpoint` 는 1·11·21…91 이면서 `best_floor + 1` 이하, `p_cleared` 는 1~100 이면서 `best_floor + 1` 이하(건너뛰기 금지). 어기면 예외 `'bad save'`.
-  - `p_cleared > best_floor` 면 best_floor 갱신. `p_cleared` 가 있으면 시아코인 시도(층마다 평생 한 번).
-  - `level` 열은 `data.level` 로 맞춘다(랭킹용).
+- `tower_begin(p_floor int default null) → { runNo, seed, rules, data, bestFloor, siaCoins }` — 층 하나(판)를 연다
+  - 판 번호를 하나 올리고, 서버가 고른 씨앗과 그때의 진행(`run_data` = 판 처음 상태)을 적는다. 열린 판은 하나뿐 — 다른 기기·탭이 새 판을 열면 앞 판 기록은 `'stale run'`.
+  - `p_floor`: 없으면 진행의 층. 고를 수 있는 것은 1층(다시 오르기) · 체크포인트(돌아가기) · 다 오른 뒤(best 100) 체크포인트 1~91(체크포인트도 그 층으로) · 100층. 그 밖은 `'bad floor'`. 고른 층은 진행에 저장된다.
+  - 층 배치 씨앗(`data.seed`)이 없으면 서버가 정한다.
+- Edge Function `tower-finish` `{ rules, runNo, end, log } → { bestFloor, gotCoin, siaCoins, data, run, savedAt }`
+  - `end`: `clear`(층을 깼다) · `dead`(쓰러졌다) · `save`(층 안 — 메뉴·상점에서 바꾼 것, 판은 그대로 이어짐). `log` = `_shared/tower/replay.ts` Recorder 의 `{ rules, ticks, inputs, cmds }`.
+  - 서버는 `run_data` + `run_seed` 로 기록을 다시 돌려(`verifyRun`) 기록의 끝이 `end` 와 맞는지 보고, 나온 진행을 `tower_finish_verified`(service_role 만)로 저장한다: 레벨 열 · 최고 층 · 처음 깬 층 시아코인(층마다 평생 한 번, 107 과 같이 밀린 층은 다음에 하나씩). `clear`·`dead` 면 다음 판(`run`)을 바로 연다.
+  - 거절: `'bad log'`(기록이 규칙과 안 맞음) · `'stale run'` · `'too fast'`(판을 연 뒤 실제로 흐른 시간 < 기록 간격 수 / 60 × 0.95 − 2초) · `'bad result'` · `'old rules'`.
+- `tower_save` 는 181에서 없앴다.
 
 클라이언트 `data` (권장 모양, 클라이언트 normalize 가 지킨다):
 ```

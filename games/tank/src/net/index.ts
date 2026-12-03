@@ -1,7 +1,8 @@
 import type { Backend } from './backend';
 import { createLocalBackend } from './local';
 import { worldSupabase } from './world';
-import { parseCancel, parseDraw, parseFinish, parseStart, type AiRpc } from './aiRecord';
+import { parseCancel, parseDraw, parseFinish, parseForfeit, parseStart, type AiRpc } from './aiRecord';
+import type { TurnLog } from '../game/replay';
 
 let backend: Backend | null | undefined;
 
@@ -27,10 +28,11 @@ export async function getBackend(): Promise<Backend | null> {
 }
 
 /**
- * AI 1:1 판의 전적 기록용 서버 함수 (056_ai_matches.sql). 테스트 모드는 null (서버를 부르지 않는다).
- * 연결하지 못하면 예외 → 그 판은 기록하지 못한 것으로 끝난다.
+ * AI 1:1 판의 전적 기록용 서버 함수 (056_ai_matches.sql · 187_tank_ai_verify.sql). 테스트 모드는 null (서버를 부르지 않는다).
+ * 시작은 tank_ai_start (서버가 씨앗을 정하고 판 설정을 남긴다), 결과는 턴 기록을 tank-finish 로 (서버가 다시 돌려 정한다),
+ * 기록 없는 패배(나가기)는 tank_ai_forfeit. 연결하지 못하면 예외 → 그 판은 기록하지 못한 것으로 끝난다.
  */
-export async function getAiRpc(difficulty: 'normal' | 'hard'): Promise<AiRpc | null> {
+export async function getAiRpc(difficulty: 'normal' | 'hard', setup: AiSetup): Promise<AiRpc | null> {
   if (LOCAL_MODE) return null;
   const sb = await worldSupabase();
   const rpc = async (fn: string, args: Record<string, unknown>) => {
@@ -38,13 +40,49 @@ export async function getAiRpc(difficulty: 'normal' | 'hard'): Promise<AiRpc | n
     if (error) throw new Error(error.message);
     return data as unknown;
   };
-  return {
-    start: async () => parseStart(await rpc('ai_match_start', { p_game: 'tank', p_difficulty: difficulty })),
-    finish: async (id, won) => parseFinish(await rpc('ai_match_finish', { p_id: id, p_won: won })),
-    cancel: async (id) => parseCancel(await rpc('ai_match_cancel', { p_id: id })),
-    // 무승부 판을 기록 없이 마감 (058)
-    draw: async (id) => parseDraw(await rpc('ai_match_draw', { p_id: id })),
+  const verified = async (id: string, log: unknown) => {
+    const b = await getBackend();
+    if (!b) throw new Error('no backend');
+    return b.finishAi(id, log as TurnLog[]);
   };
+  return {
+    start: async () =>
+      parseStart(
+        await rpc('tank_ai_start', {
+          p_difficulty: difficulty,
+          p_tank: setup.tank,
+          p_items: setup.items,
+          p_opp_tank: setup.oppTank,
+          p_map: setup.map,
+          p_wind: setup.wind,
+          p_sudden: setup.sudden,
+        }),
+      ),
+    finish: async (id, won, log) => {
+      // 기록 없이는 패배(나가기)만: 서버가 최소 시간을 보고 패배로 마감하거나 지운다
+      if (log === undefined) {
+        if (won) throw new Error('bad result');
+        return parseForfeit(await rpc('tank_ai_forfeit', { p_id: id }));
+      }
+      return parseFinish(await verified(id, log));
+    },
+    cancel: async (id) => parseCancel(await rpc('ai_match_cancel', { p_id: id })),
+    // 무승부도 턴 기록으로 (서버가 다시 돌려 무승부인지 본다)
+    draw: async (id, log) => {
+      if (log === undefined) throw new Error('no draw');
+      parseDraw(await verified(id, log));
+    },
+  };
+}
+
+/** AI 판 설정 (tank_ai_start 에 그대로 보내고, 서버가 다시 돌릴 때 쓴다 — replay.ts AiGame) */
+export interface AiSetup {
+  tank: string;
+  items: string[];
+  oppTank: string;
+  map: string;
+  wind: string;
+  sudden: boolean;
 }
 
 /** 대기실 코드: ?l=코드, 없으면 기본 대기실 */

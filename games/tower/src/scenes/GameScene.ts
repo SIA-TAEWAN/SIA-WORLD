@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { projImage } from '../art/load';
 import { CHAR_SCALE, FRAME_H, FRAME_W, TS, attackCol, enemySize, frameIndex, tileArtIndex, walkCol, type TileArt } from '../art/sheets';
 import { T, TILE } from '../game/floorgen';
-import { BODY_UP, STEP, beamAng, prm, running, step, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
+import { BODY_UP, STEP, beamAng, prm, running, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
 import { COLOR } from '../theme';
 
 /** 캐릭터 머리 위 (p.y 기준): 그림 아래 끝이 p.y + 3 이고 화면 높이는 FRAME_H × CHAR_SCALE (64×80 칸 → 40) */
@@ -15,6 +15,8 @@ const HEAD_TOP = 3 - FRAME_H * CHAR_SCALE;
 export interface SceneHooks {
   input(): Input;
   consume(): void;
+  /** 한 간격 돌리기 (입력을 기록하며 — replay.ts Recorder. 서버 tower-finish 가 같은 기록으로 다시 돌린다) */
+  step(input: Input): void;
   /** 한 간격의 사건들 (HUD·소리·안내·상점·층 끝) */
   onEvents(evs: SimEvent[], s: RunState): void;
   onFrame(s: RunState): void;
@@ -451,7 +453,7 @@ export class GameScene extends Phaser.Scene {
       let n = 0;
       while (this.acc >= STEP && n++ < 6 && !s.over && !this.paused) {
         this.acc -= STEP;
-        step(s, this.hooks.input());
+        this.hooks.step(this.hooks.input());
         this.hooks.consume();
         if (s.events.length) {
           const evs = s.events.splice(0);

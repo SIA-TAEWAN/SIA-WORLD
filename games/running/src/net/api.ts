@@ -2,9 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ZodiacId } from '../game/constants';
 import { worldSupabase } from './world';
 import { isLockedError } from '../game/unlock';
-import { retryDaily } from '../game/daily';
 import { isCharId } from '../game/constants';
-import { parseGhost, type Ghost } from '../game/ghost';
+import { GHOST_MAX_PRESSES, parseGhost, type Ghost, type GhostKind } from '../game/ghost';
+import { RACE_RULES, VerifyError, verifyRun } from '../../../../supabase/functions/_shared/race/verify.ts';
 
 /** 한 판의 시각 (모두 서버 시각 ms): '준비' 표시와 GO */
 export interface GoInfo {
@@ -20,12 +20,31 @@ export interface SubmitResult {
   bestMs: number | null;
   /** 이번 기록이 개인 최고 기록인가 */
   improved: boolean;
-  /** 다시 보낸 것이 'bad time' 이라 받았는지 알 수 없다 (첫 요청이 닿았으면 받음) — 화면이 오늘의 도전 기록 결과로 가린다 */
-  unsure?: boolean;
   /** 서버가 잠긴 캐릭터라서 거절했다 ('locked character') */
   locked?: boolean;
   /** 서버가 시간 검사로 거절했다 ('bad time': 도착한 지 한참 뒤에 올라왔다 — 대개 화면을 가렸을 때) */
   late?: boolean;
+}
+
+/** 완주 한 판을 서버(race-finish)로 보낼 것: 이 누름 기록을 서버가 그날 트랙에서 다시 달려 ms 와 같은지 본다 */
+export interface FinishInput {
+  /** 오늘의 도전 방 키 · race_go 가 매긴 판 번호 */
+  room: string;
+  round: number;
+  /** 그날 트랙 'YYYY-MM-DD' */
+  day: string;
+  char: ZodiacId;
+  /** 기기가 본 도착 기록 (ms) */
+  ms: number;
+  /** 실제로 들어간 누름 [걸음 번호, 0 출발 · 1 점프 · 2 슬라이딩] */
+  presses: [number, GhostKind][];
+}
+
+/** race-finish 의 결과: 역대 기록 · 오늘의 도전(들어간 날짜, 못 넣었으면 null) · 그날 고스트로 바뀌었는가 */
+export interface FinishResult {
+  record: SubmitResult;
+  day: string | null;
+  ghostSaved: boolean;
 }
 
 export interface RankRow {
@@ -50,17 +69,17 @@ export interface GhostTop {
   me: boolean;
 }
 
-/** 고스트 올리기 결과: 받음(빠를 때만 바뀐다) · 서버가 거절(다시 해도 같다) · 통신 실패(다시 해 볼 것) */
-export type GhostSubmitResult = 'ok' | 'rejected' | 'retry';
-
 export interface RaceApi {
   kind: 'supabase' | 'local';
   /** 기기 시계를 서버 시각에 맞춘다 */
   syncClock(): Promise<void>;
   /** 이번 판의 준비·GO 시각을 서버에서 받는다 (room: 오늘의 도전 방 키) */
   go(room: string): Promise<GoInfo>;
-  /** 완주 기록 올리기 (사람만) */
-  submit(room: string, round: number, ms: number, character: ZodiacId): Promise<SubmitResult>;
+  /**
+   * 완주 기록 올리기 (182_race_verify.sql · race-finish): 서버가 누름 기록으로 다시 달려 본 뒤 역대 기록 · 시아코인 ·
+   * 오늘의 도전 · 주간 · 그날 고스트를 한 번에 남긴다. 통신 실패면 잠깐 쉬고 다시 (모두 3번). 예외를 던지지 않는다
+   */
+  finish(input: FinishInput): Promise<FinishResult>;
   /** 내 최고 기록 (없으면 null) */
   myBest(): Promise<number | null>;
   /**
@@ -68,15 +87,8 @@ export interface RaceApi {
    * 기록이 없는 사람은 빠진다. 못 읽으면(통신 오류·테스트 모드) 빈 표 — 화면은 구름으로 그린다
    */
   places(ids: readonly string[]): Promise<Record<string, number>>;
-  /**
-   * 오늘의 도전: 방금 올린 완주 기록(race_runs)을 그날 기록으로 넣는다 (083_race_daily.sql).
-   * 들어갔으면 기록된 날짜 'YYYY-MM-DD', 못 넣었으면 null. 통신이 실패하면 두 번까지 다시 해 본다
-   */
-  dailySubmit(room: string, round: number, day: string): Promise<string | null>;
   /** 그날 1위 고스트 (없거나 못 읽으면 null) */
   ghostTop(day: string): Promise<GhostTop | null>;
-  /** 오늘의 도전 기록이 들어간 판의 고스트 올리기 (race_ghost_submit) */
-  ghostSubmit(room: string, round: number, ghost: Ghost): Promise<GhostSubmitResult>;
   /**
    * 내 이번 주 순위 (096_race_weekly.sql 의 race_weekly_ranking 뷰 place, 읽기만).
    * 이번 주 기록이 없으면 null, 못 읽으면(통신 오류·테스트 모드) undefined
@@ -111,6 +123,11 @@ export class GoTooSoonError extends Error {
     this.name = 'GoTooSoonError';
   }
 }
+
+/** race-finish 를 기다리는 최대 시간 (넘으면 통신 실패로 보고 다시) */
+const FN_TIMEOUT_MS = 15_000;
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
 let offset = 0;
 /** 서버 시각 (ms). syncClock 전에는 기기 시각 */
@@ -163,8 +180,31 @@ function createLocalApi(uid: string): RaceApi {
     async go() {
       return localGo();
     },
-    async submit(_room, _round, ms) {
-      return saveLocalBest(uid, ms);
+    async finish(input) {
+      // 서버와 같은 검증을 기기에서 (테스트 모드에서도 다시 달려 맞는 기록만 남긴다)
+      try {
+        verifyRun({ rules: RACE_RULES, day: input.day, presses: input.presses, ms: input.ms });
+      } catch (e) {
+        if (!(e instanceof VerifyError)) throw e;
+        console.warn('[시아레이스] 기록 검증 실패', e.message);
+        return { record: { saved: false, bestMs: readLocalBest(uid), improved: false }, day: null, ghostSaved: false };
+      }
+      const record = saveLocalBest(uid, input.ms);
+      // 기기에 그날 내 최고 고스트 (다음 판에 같이 달린다)
+      let ghostSaved = false;
+      if (input.presses.length <= GHOST_MAX_PRESSES) {
+        const old = readLocalGhost(uid, input.day);
+        ghostSaved = true;
+        if (!old || input.ms < old.ms) {
+          const ghost: Ghost = { v: 1, day: input.day, char: input.char, ms: input.ms, presses: input.presses };
+          try {
+            localStorage.setItem(ghostKey(uid, input.day), JSON.stringify(ghost));
+          } catch {
+            ghostSaved = false;
+          }
+        }
+      }
+      return { record, day: null, ghostSaved }; // 테스트 모드: 서버 오늘의 도전 기록 없음
     },
     async myBest() {
       return readLocalBest(uid);
@@ -172,22 +212,9 @@ function createLocalApi(uid: string): RaceApi {
     async places() {
       return {}; // 테스트 모드: 서버 순위 없음
     },
-    async dailySubmit() {
-      return null; // 테스트 모드: 서버 기록 없음
-    },
     async ghostTop(day) {
       const g = readLocalGhost(uid, day);
       return g ? { ghost: g, nickname: '나', char: g.char, ms: g.ms, place: null, dayPlace: 1, me: true } : null;
-    },
-    async ghostSubmit(_room, _round, ghost) {
-      const old = readLocalGhost(uid, ghost.day);
-      if (old && old.ms <= ghost.ms) return 'ok';
-      try {
-        localStorage.setItem(ghostKey(uid, ghost.day), JSON.stringify(ghost));
-      } catch {
-        return 'rejected';
-      }
-      return 'ok';
     },
     async weeklyPlace() {
       return undefined; // 테스트 모드: 서버 순위 없음
@@ -229,40 +256,57 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
       if (t1 - t0 < 400) offset = d.now - (t0 + t1) / 2;
       return { round: d.round, readyAt: d.ready_at, goAt: d.go_at };
     },
-    async submit(room, round, ms, character) {
-      // 통신 실패(서버가 검사해서 거절한 P0001 이 아닌 오류)면 잠깐 쉬고 다시 (모두 3번, dailySubmit 과 같은 방식)
-      let error: { message?: string; code?: string } | null = null;
+    async finish(input) {
+      // 통신 실패 · 서버 문제(5xx)면 잠깐 쉬고 다시 (모두 3번). 4xx 는 서버가 검사해서 거절한 것 — 다시 해도 같다
+      let why = '';
       for (let i = 0; i < 3; i++) {
         if (i > 0) await new Promise((r) => setTimeout(r, 1200 * i));
-        let data: unknown = null;
+        let status = 0;
         try {
-          ({ data, error } = await sb.rpc('race_submit', { p_room_key: room, p_round: round, p_time_ms: ms, p_character: character }));
+          const res = await withTimeout(
+            sb.functions.invoke('race-finish', {
+              body: { rules: RACE_RULES, room: input.room, round: input.round, day: input.day, char: input.char, ms: input.ms, presses: input.presses },
+            }),
+            FN_TIMEOUT_MS,
+          );
+          if (!res.error) {
+            const d = (res.data ?? {}) as { best_ms?: unknown; improved?: unknown; day?: unknown; ghost_saved?: unknown };
+            const best = Number(d.best_ms);
+            if (best > 0) saveLocalBest(uid, best);
+            return {
+              record: { saved: true, bestMs: best > 0 ? best : input.ms, improved: d.improved === true },
+              day: typeof d.day === 'string' ? d.day : null,
+              ghostSaved: d.ghost_saved === true,
+            };
+          }
+          const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+          status = ctx?.status ?? 0;
+          why = res.error.message ?? '';
+          try {
+            const j = (await ctx?.json?.()) as { error?: string } | undefined;
+            if (j?.error) why = j.error;
+          } catch {
+            /* 그대로 */
+          }
         } catch (e) {
-          error = { message: e instanceof Error ? e.message : String(e) };
+          why = e instanceof Error ? e.message : String(e);
         }
-        const d = data as { best_ms: number; improved: boolean } | null;
-        if (!error && d) {
-          saveLocalBest(uid, d.best_ms);
-          return { saved: true, bestMs: d.best_ms, improved: d.improved };
-        }
-        // 앞선 요청이 서버에는 닿았다 (응답만 못 받음): 받은 것으로 본다 (최고 기록은 기기 값과 이번 기록 중 작은 값)
+        // 앞선 요청이 서버에는 닿았다 (응답만 못 받음): 한 번에 기록 · 오늘의 도전을 남기므로 둘 다 들어간 것으로 본다
         // (축하는 하지 않는다 — 새 기기면 기기 값이 비어 있어 서버의 더 빠른 기록을 모른다)
-        if (i > 0 && error && /already submitted/.test(error.message ?? '')) {
-          const local = saveLocalBest(uid, ms);
-          return { saved: true, bestMs: local.bestMs, improved: false };
+        if (i > 0 && /already submitted/.test(why)) {
+          const local = saveLocalBest(uid, input.ms);
+          return { record: { saved: true, bestMs: local.bestMs, improved: false }, day: input.day, ghostSaved: false };
         }
-        // 다시 보낸 것이 'bad time': 첫 요청이 늦게 서버에 닿아 이미 받았을 수 있다 (시간 검사가 '이미 냄' 검사보다 앞).
-        // 받은 것으로 보고 오늘의 도전 기록을 해 본다 — race_daily_submit 은 판이 없으면 'no run' 으로 거절한다
-        if (i > 0 && error && /bad time/.test(error.message ?? '')) {
-          const old = readLocalBest(uid);
-          return { saved: true, bestMs: old, improved: false, unsure: true };
-        }
-        // 서버가 검사해서 거절한 것(raise exception)은 다시 해도 같다
-        if (!error || error.code === 'P0001') break;
+        // 4xx(로그인 만료 401 빼고)는 서버가 검사해서 거절한 것
+        if (status >= 400 && status < 500 && status !== 401) break;
       }
-      console.warn('[시아레이스] 기록을 서버에 올리지 못했어요', error?.message);
+      console.warn('[시아레이스] 기록을 서버에 올리지 못했어요', why);
       // 서버가 받지 않은 기록은 기기 최고 기록에도 넣지 않는다 (축하도 띄우지 않는다)
-      return { saved: false, bestMs: readLocalBest(uid), improved: false, locked: isLockedError(error?.message), late: /bad time/.test(error?.message ?? '') };
+      return {
+        record: { saved: false, bestMs: readLocalBest(uid), improved: false, locked: isLockedError(why), late: /bad time/.test(why) },
+        day: null,
+        ghostSaved: false,
+      };
     },
     async myBest() {
       const { data, error } = await sb.from('race_records').select('best_ms').eq('user_id', uid).maybeSingle();
@@ -282,37 +326,12 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
         return {};
       }
     },
-    dailySubmit(room, round, day) {
-      return retryDaily(async () => {
-        try {
-          const { data, error } = await sb.rpc('race_daily_submit', { p_room_key: room, p_round: round, p_day: day });
-          if (!error) return data ? { done: true, day: typeof (data as { day?: unknown }).day === 'string' ? (data as { day: string }).day : day } : { done: true, day: null };
-          // 앞선 요청이 서버에는 닿았다 (응답만 못 받음): 들어간 것으로 본다
-          if (/already submitted/.test(error.message ?? '')) return { done: true, day };
-          // 서버가 검사해서 거절한 것(raise exception)은 다시 해도 같다
-          if (error.code === 'P0001') return { done: true, day: null };
-          return { done: false };
-        } catch {
-          return { done: false };
-        }
-      });
-    },
     async ghostTop(day) {
       try {
         const { data, error } = await sb.rpc('race_ghost_top', { p_day: day });
         return error ? null : ghostTopOf(data);
       } catch {
         return null;
-      }
-    },
-    async ghostSubmit(room, round, ghost) {
-      try {
-        const { error } = await sb.rpc('race_ghost_submit', { p_room_key: room, p_round: round, p_ghost: ghost });
-        if (!error) return 'ok';
-        // 서버가 검사해서 거절한 것(raise exception)은 다시 해도 같다
-        return error.code === 'P0001' ? 'rejected' : 'retry';
-      } catch {
-        return 'retry';
       }
     },
     async weeklyPlace() {

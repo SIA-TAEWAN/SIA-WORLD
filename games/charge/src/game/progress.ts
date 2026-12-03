@@ -53,6 +53,13 @@ export interface RunReport {
   bosses: number;
   /** 상자에서 얻은 엽전 */
   crate: number;
+  /**
+   * 입력 기록 (supabase/functions/_shared/charge/replay.ts). 서버(charge-finish)는 이것만 믿고 다시 돌려 위 값들을 스스로 정한다
+   * (위 값들은 테스트 모드와 화면 표시용)
+   */
+  log?: string;
+  /** 판을 돌린 규칙 판본 (CHARGE_RULES) */
+  rules?: number;
 }
 
 export interface FinishResult {
@@ -222,6 +229,10 @@ export function whyText(why: string): string {
     'max level': '이미 최대 강화예요',
     'need login': '다시 로그인해 주세요',
     'bad day': '날짜가 바뀌었어요. 새 길을 준비했어요',
+    'old rules': '새 버전이 나왔어요. 새로고침해 주세요',
+    'after end': '기록을 확인하지 못했어요',
+    'bad log': '기록을 확인하지 못했어요',
+    'too long': '판이 너무 길어 기록하지 못했어요',
   };
   return m[why] ?? '서버가 받아 주지 않았어요';
 }

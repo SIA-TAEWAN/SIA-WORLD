@@ -45,6 +45,10 @@ export class VolleyRoom {
   private lastNo = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private resend: ReturnType<typeof setTimeout>[] = [];
+  /** 방장: 서버에 경기를 여는 중 (그동안 시작을 두 번 알리지 않게) */
+  private starting = false;
+  /** 방장: 경기를 서버에 열 때 거절된 까닭 (경기 번호 → 까닭). 결과 화면이 '하루 한도' 등을 알린다 */
+  private openErrors = new Map<number, string>();
 
   constructor(
     private api: VolleyApi,
@@ -151,24 +155,60 @@ export class VolleyRoom {
       if (late || nobody || readyAgain) this.matchOver(cur.matchNo, false);
       return;
     }
-    if (this.isHost() && bothReady(this.members)) this.start();
+    if (this.isHost() && bothReady(this.members)) void this.start();
   }
 
-  /** 방장: 둘 다 레디하면 시작을 알린다 (3초 카운트다운 뒤 같은 순간에 시작) */
-  private start() {
-    const [l, r] = players(this.members);
-    const now = serverNow();
-    const msg: StartMsg = {
-      t: 'start',
-      matchNo: Math.max(Math.floor(now), this.lastNo + 1),
-      seed: Math.floor(Math.random() * 0x7fffffff),
-      bg: Math.floor(Math.random() * 3),
-      startAt: Math.round(now + LEAD_MS + COUNTDOWN_SEC * 1000),
-      players: [
-        { id: l.id, name: l.name, char: l.char },
-        { id: r.id, name: r.name, char: r.char },
-      ],
-    };
+  /**
+   * 방장: 둘 다 레디하면 시작을 알린다 (3초 카운트다운 뒤 같은 순간에 시작).
+   * 먼저 서버에 경기를 연다 (186 volleyball_open): 서버가 경기 번호 · 씨앗을 정하고, 상대는 그 경기에 들어가야(join) 기록된다.
+   * 누가 방장인지도 서버가 정한다: 상대가 먼저 나를 상대로 열어 두었으면('opponent hosts') 그 사람의 시작 알림을 기다린다.
+   * 열지 못해도(통신 실패 · 하루 한도 · 잠긴 캐릭터) 경기는 하고, 기록만 되지 않는다.
+   */
+  private async start() {
+    if (this.starting) return;
+    this.starting = true;
+    try {
+      const [l, r] = players(this.members);
+      let opened: { match: string; no: number; seed: number } | null = null;
+      let err: string | undefined;
+      if (this.api.kind !== 'local') {
+        const o = await this.api.open(this.key, r.id, l.char).catch(() => null);
+        if (o && 'error' in o) {
+          // 상대가 방장 (그 사람의 시작 알림을 기다린다) · 너무 잦은 요청 (다음 확인 때 다시)
+          if (/opponent hosts|too soon/.test(o.error)) return;
+          err = o.error;
+        } else opened = o;
+        // 여는 동안 사정이 바뀌었으면(레디 풀림 · 사람이 바뀜 · 다른 경기 시작) 시작하지 않는다 (연 경기는 서버가 치운다)
+        const [l2, r2] = players(this.members);
+        if (this.left || this.current || !this.isHost() || !bothReady(this.members) || l2.id !== l.id || r2?.id !== r.id) return;
+      }
+      const now = serverNow();
+      const matchNo = Math.max(opened?.no ?? Math.floor(now), this.lastNo + 1);
+      const msg: StartMsg = {
+        t: 'start',
+        matchNo,
+        seed: opened?.seed ?? Math.floor(Math.random() * 0x7fffffff),
+        bg: Math.floor(Math.random() * 3),
+        startAt: Math.round(now + LEAD_MS + COUNTDOWN_SEC * 1000),
+        players: [
+          { id: l.id, name: l.name, char: this.meta.char },
+          { id: r.id, name: r.name, char: r.char },
+        ],
+        ...(opened ? { id: opened.match } : {}),
+      };
+      if (err) this.openErrors.set(matchNo, err);
+      this.launch(msg);
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /** 경기를 서버에 열 때 거절된 까닭 (없으면 undefined) */
+  openErrorOf(matchNo: number | undefined): string | undefined {
+    return matchNo === undefined ? undefined : this.openErrors.get(matchNo);
+  }
+
+  private launch(msg: StartMsg) {
     this.ch.send(msg);
     this.applyStart(msg, true);
     // 카운트다운 동안 몇 번 더 보낸다 (받는 쪽은 같은 경기 번호를 한 번만 받아들인다)

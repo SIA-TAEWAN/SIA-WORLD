@@ -512,3 +512,54 @@ describe('검토 반영: 무승부 · 나가는 순간 판단 · 다시 올리�
     expect(() => parseDraw(null)).toThrow();
   });
 });
+
+describe('서버 씨앗 · 조작 기록 (188)', () => {
+  const part = { v: 1, mode: 'ai' as const, end: 900, inp: [10, 2] };
+  it('시작 답의 씨앗을 알려 주고, 결과와 함께 조작 기록을 올린다 (못 올리면 기록째 맡겨 둔다)', async () => {
+    const c = clock();
+    const sent: unknown[] = [];
+    const { rpc } = fakeRpc({
+      async start() {
+        return { id: 'm1', minSec: 0, seed: 4242 };
+      },
+      async finish(_id, _won, p) {
+        sent.push(p);
+        throw new Error('network');
+      },
+    });
+    const store: PendingStore & { v: PendingResult | null } = { v: null, get: () => store.v, set: (x) => void (store.v = x) };
+    const rec = new AiMatchRecorder(rpc, { now: c.now, sleep: c.sleep, store });
+    expect(await rec.seed()).toBe(4242);
+    expect(await rec.finish(true, part)).toEqual({ state: 'failed' });
+    expect(sent).toEqual([part]);
+    expect(store.v).toEqual({ id: 'm1', won: true, part });
+  });
+
+  it('씨앗을 주지 않는 판 · 테스트 모드는 씨앗 없음. 늦게 온 씨앗의 판은 지우고 실패로', async () => {
+    const c = clock();
+    const { rpc, calls } = fakeRpc();
+    const rec = new AiMatchRecorder(rpc, { now: c.now, sleep: c.sleep });
+    expect(await rec.seed()).toBeNull();
+    expect(await rec.abandon()).toEqual({ state: 'failed' });
+    expect(calls.some((x) => x.startsWith('cancel'))).toBe(true);
+    expect(await new AiMatchRecorder(null).seed()).toBeNull();
+  });
+
+  it('기기에 맡겨 둔 기록을 읽는다 (기록이 없던 옛 것도 그대로)', () => {
+    const mem = new Map<string, string>();
+    const g = globalThis as { localStorage?: unknown };
+    const saved = g.localStorage;
+    g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const s = localPending('k');
+    s.set({ id: 'a', won: false, part });
+    expect(s.get()).toEqual({ id: 'a', won: false, part });
+    mem.set('k', JSON.stringify({ id: 'b', won: true }));
+    expect(s.get()).toEqual({ id: 'b', won: true });
+    g.localStorage = saved;
+  });
+
+  it('시작 답의 씨앗 읽기', () => {
+    expect(parseStart({ id: 'x', min_sec: 15, seed: 12 })).toEqual({ id: 'x', minSec: 15, seed: 12 });
+    expect(parseStart({ id: 'x', min_sec: 15, seed: -1 })).toEqual({ id: 'x', minSec: 15 });
+  });
+});

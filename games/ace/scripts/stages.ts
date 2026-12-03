@@ -1,16 +1,18 @@
 // 스테이지 JSON 도구.
-//   npm run stages -- gen [n,n]   테마 규칙으로 등장표를 만들어 src/data/stages/stage<n>.json 에 쓴다 (stage1 은 손으로 만든 것이라 건너뜀)
-//   npm run stages -- check       모든 스테이지 JSON 검사 (패턴·보스 이름, 시간 순서, 화면 안 위치)
+//   npm run stages -- gen [n,n]   테마 규칙으로 등장표를 만들어 supabase/functions/_shared/ace/stages/stage<n>.ts 에 쓴다 (stage1 은 손으로 만든 것이라 건너뜀)
+//                                 (서버 ace-finish 가 같은 등장표로 판을 다시 돌려 본다 — 바꾸면 ACE_RULES 를 올린다)
+//   npm run stages -- check       모든 스테이지 검사 (패턴·보스 이름, 시간 순서, 화면 안 위치)
 //   npm run stages -- show <n>    등장표를 10초 단위로 요약해 보여 준다
 // 같은 씨앗이면 같은 결과라 다시 만들어도 바뀌지 않는다. 손으로 고친 뒤에는 gen 을 다시 돌리지 말 것.
-import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PATTERNS, type PatternName } from '../src/game/patterns';
 import { BOSSES } from '../src/data/bosses';
 import { rng } from '../src/game/sim';
 import type { StageDef, Wave } from '../src/data/waves';
+import { STAGES } from '../src/data/stages';
 
-const DIR = fileURLToPath(new URL('../src/data/stages/', import.meta.url));
+const DIR = fileURLToPath(new URL('../../../supabase/functions/_shared/ace/stages/', import.meta.url));
 
 /** 스테이지마다 다른 것: 이름 · 바닥 · 특징 · 중형기 패턴 · 보스 */
 interface Theme {
@@ -99,7 +101,7 @@ export function check(st: StageDef): string[] {
   return bad;
 }
 
-function load(n: number): StageDef { return JSON.parse(readFileSync(DIR + `stage${n}.json`, 'utf8')); }
+function load(n: number): StageDef { return STAGES[n - 1]; }
 
 function main() {
   const [cmd, arg] = process.argv.slice(2);
@@ -108,8 +110,9 @@ function main() {
     for (const th of THEMES) {
       if (only && !only.includes(th.id)) continue;
       const st = generate(th);
-      writeFileSync(DIR + `stage${th.id}.json`, JSON.stringify(st, null, 2).replace(/\n {6,}/g, ' ').replace(/\{ /g, '{ ') + '\n');
-      console.log(`stage${th.id}.json  ${st.waves.length}줄  ${st.length}초  중간 ${st.midboss!.id} · 보스 ${st.boss}`);
+      const body = JSON.stringify(st, null, 2).replace(/\n {6,}/g, ' ').replace(/\{ /g, '{ ');
+      writeFileSync(DIR + `stage${th.id}.ts`, `// npm run stages -- gen 이 만든 파일 (games/ace/scripts/stages.ts 의 테마를 고치고 다시 만든다)\nimport type { StageDef } from '../waves.ts';\n\nconst S: StageDef = ${body};\nexport default S;\n`);
+      console.log(`stage${th.id}.ts  ${st.waves.length}줄  ${st.length}초  중간 ${st.midboss!.id} · 보스 ${st.boss}`);
     }
   } else if (cmd === 'show') {
     const st = load(Number(arg));
@@ -122,8 +125,9 @@ function main() {
     console.log(`끝   보스 ${st.boss ? BOSSES[st.boss].name : '-'}`);
   } else {
     let ok = true;
-    for (const f of readdirSync(DIR).filter(f => /^stage\d+\.json$/.test(f)).sort()) {
-      const bad = check(JSON.parse(readFileSync(DIR + f, 'utf8')));
+    for (const st of STAGES) {
+      const bad = check(st);
+      const f = `stage${st.id}`;
       console.log(`${f}  ${bad.length ? '✗ ' + bad.join(' / ') : '✓'}`);
       if (bad.length) ok = false;
     }

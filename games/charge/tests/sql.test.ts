@@ -4,6 +4,7 @@ import { METER, RUN_SPEED } from '../src/data/balance';
 import { leaderRows, stageRows, upgradeRows } from '../src/data/sqlrows';
 import { ENDLESS_SEG } from '../src/data/stages';
 import { CAT_STAGE, LIMITS } from '../src/game/progress';
+import { CHARGE_RULES, REPLAY, TICKS_PER_SEC } from '../src/game/replay';
 
 /**
  * 서버(061_charge.sql)의 표와 기준 값이 게임 데이터와 같은지 확인한다.
@@ -12,10 +13,10 @@ import { CAT_STAGE, LIMITS } from '../src/game/progress';
 const mig = (f: string) => readFileSync(new URL(`../../../supabase/migrations/${f}`, import.meta.url), 'utf8');
 const sql = mig('061_charge.sql');
 /** 함수를 다시 정의한 뒤 마이그레이션 (뒤 파일이 이긴다). 함수를 다시 정의하는 파일을 더하면 여기에 넣는다 */
-const LATER = ['075_cat_charge.sql', '085_charge_daily.sql', '088_charge_daily_day.sql', '101_overlap_village_fix.sql', '102_admin_coins.sql', '107_review_1125.sql', '120_review_1127c.sql'].map(mig);
+const LATER = ['075_cat_charge.sql', '085_charge_daily.sql', '088_charge_daily_day.sql', '101_overlap_village_fix.sql', '102_admin_coins.sql', '107_review_1125.sql', '120_review_1127c.sql', '183_charge_verify.sql'].map(mig);
 const block = (fn: string) => {
-  const src = [...LATER].reverse().find((t) => t.includes(`function public.${fn}(`)) ?? sql;
-  const i = src.indexOf(`function public.${fn}(`);
+  const src = [...LATER].reverse().find((t) => t.includes(`create or replace function public.${fn}(`)) ?? sql;
+  const i = src.indexOf(`create or replace function public.${fn}(`) + 'create or replace '.length;
   return src.slice(i, src.indexOf('$$;', i));
 };
 const rowsIn = (fn: string) => block(fn).split('\n').map((l) => l.trim().replace(/,$/, '')).filter((l) => l.startsWith("('"));
@@ -36,6 +37,9 @@ describe('SQL 표', () => {
     expect(c('run_speed')).toBe(RUN_SPEED);
     expect(c('meter')).toBe(METER);
     expect(c('endless_seg')).toBe(ENDLESS_SEG);
+    expect(c('rules')).toBe(CHARGE_RULES);
+    expect(REPLAY.stageMaxTicks).toBe(LIMITS.maxTime * TICKS_PER_SEC);
+    expect(REPLAY.endlessMaxTicks).toBe(LIMITS.endlessMaxTime * TICKS_PER_SEC);
   });
 
   it('엽전 식이 growth.ts 와 같다 (최신 charge_finish · _charge_region_open)', () => {
@@ -129,4 +133,60 @@ describe('SQL 표', () => {
   });
 
   it('게임 오픈 여부는 닫힌 채로 추가', () => expect(sql).toContain("('game_open:charge', 'false'::jsonb)"));
+});
+
+describe('183: 서버가 다시 돌려 본 결과만 기록', () => {
+  const v183 = mig('183_charge_verify.sql').replace(/\r\n/g, '\n');
+  const fnIn = (t: string, head: string) => {
+    const i = t.indexOf(head);
+    expect(i).toBeGreaterThanOrEqual(0);
+    return t.slice(i, t.indexOf('end $$;', i) + 'end $$;'.length);
+  };
+
+  it('charge_finish_verified 는 120 의 charge_finish 그대로 + 사용자 · 틱 · 규칙 판본만 다르다', () => {
+    const old = fnIn(mig('120_review_1127c.sql').replace(/\r\n/g, '\n'), 'create or replace function public.charge_finish(');
+    const now = fnIn(v183, 'create or replace function public.charge_finish_verified(');
+    const want = old
+      .replace(
+        'create or replace function public.charge_finish(\n  p_run uuid, p_time int, p_cleared boolean,',
+        'create or replace function public.charge_finish_verified(\n  p_user uuid, p_run uuid, p_rules int, p_ticks int, p_cleared boolean,',
+      )
+      .replace('  me uuid := auth.uid();\n', '  me uuid := p_user;\n  -- 183: 판 시간은 다시 돌린 틱 수로 (1초 60틱, 내림)\n  p_time int := floor(p_ticks / 60.0);\n')
+      .replace(
+        "  if rn.finished_at is not null then raise exception 'already finished'; end if;\n",
+        "  if rn.finished_at is not null then raise exception 'already finished'; end if;\n" +
+          '  -- 183: 판을 시작할 때의 규칙 판본으로 다시 돌린 결과만 (규칙이 바뀌기 전에 시작한 판은 다시 하게)\n' +
+          "  if p_rules is null or rn.rules is distinct from p_rules or p_rules <> public._charge_const('rules') then raise exception 'old rules'; end if;\n" +
+          "  if p_ticks is null or p_ticks < 0 then raise exception 'bad result'; end if;\n",
+      )
+      .replace(
+        "  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((pr.upgrades ->> 'coin')::int, 0)));\n",
+        '  -- 183: 엽전 강화도 판을 시작할 때의 값으로 (다시 돌린 강화와 같게. 판 도중 다른 탭에서 산 강화는 이 판에 안 든다)\n' +
+          "  coin_mul := 1 + 0.05 * least(5, greatest(0, coalesce((rn.upgrades ->> 'coin')::int, 0)));\n",
+      )
+      .replace('coins_earned = n_coins where id = rn.id;', 'coins_earned = n_coins, ticks = p_ticks where id = rn.id;');
+    expect(now).toBe(want);
+    expect(now).not.toContain('auth.uid()');
+    // 강화에서 나오는 값은 모두 판에 적힌 강화로 (지금 프로필의 강화를 읽지 않는다)
+    expect(now).not.toContain('pr.upgrades');
+  });
+
+  it('권한: 검증된 판 끝은 service_role 만, 기기 값을 믿던 charge_finish 는 지운다', () => {
+    const sig = '(uuid, uuid, int, int, boolean, int, int, numeric, int, int, int)';
+    expect(v183).toContain(`revoke all on function public.charge_finish_verified${sig} from public, anon, authenticated;`);
+    expect(v183).toContain(`grant execute on function public.charge_finish_verified${sig} to service_role;`);
+    expect(v183).not.toMatch(/grant execute on function public\.charge_finish_verified[^;]*authenticated/);
+    expect(v183).toContain('drop function if exists public.charge_finish(uuid, int, boolean, int, int, numeric, int, int, int);');
+    expect(v183).not.toContain('create or replace function public.charge_finish(');
+  });
+
+  it('charge_start 는 088 그대로 + 판에 강화 · 규칙 판본을 적고 { run, upgrades, rules } 를 돌려준다', () => {
+    const now = fnIn(v183, 'create or replace function public.charge_start(');
+    expect(now).toContain("p_mode text default 'normal', p_day text default null) returns jsonb");
+    expect(now).toContain("perform public._check_character(me, p_leader, 'charge');");
+    expect(now).toContain("insert into public.charge_runs (user_id, stage_id, leader, mode, daily_day, upgrades, rules)");
+    expect(now).toContain("return jsonb_build_object('run', rid, 'upgrades', coalesce(pr.upgrades, '{}'::jsonb), 'rules', public._charge_const('rules')::int);");
+    expect(v183).toContain('drop function if exists public.charge_start(text, text, text, text);');
+    expect(v183).toContain('grant execute on function public.charge_start(text, text, text, text) to authenticated;');
+  });
 });

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "stats": "node --import tsx tools/stats.ts",
     "balance": "node --import tsx tools/balance.ts",
-    "balance:par": "node --import tsx tools/balance-par.ts"
+    "balance:par": "node --import tsx tools/balance-par.ts",
+    "pgcheck": "node --import tsx scripts/pg-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

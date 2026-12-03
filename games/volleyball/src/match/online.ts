@@ -7,6 +7,8 @@ import {
   validSnapshot, type OwnFrame, type PlayerPacket, type Pos, type Snapshot,
 } from '../game/sync';
 import type { NetMsg } from '../net/channel';
+import { encodePacket, inBits, bitsIn, normPacket, type PacketRow } from '../../../../supabase/functions/_shared/volleyball/net.ts';
+import { VOLLEY_RULES, type Part } from '../../../../supabase/functions/_shared/volleyball/verify.ts';
 import { Match, type MatchSetup } from './game';
 
 /** 방 채널에서 경기가 쓰는 부분 */
@@ -39,6 +41,10 @@ const END_WAIT_MS = 5000;
 const END_REPLY_MS = 200;
 /** 틱이 이만큼 넘게 작아진 소식은 '상대 시계가 다시 맞춰진 것'으로 보고 받아들인다 */
 const TICK_RESET = 20;
+/** 상대(오른쪽): 받은 스냅샷을 적어 두는 간격 (틱). 점수가 바뀐 것 · 끝난 것은 언제나 적는다 */
+const SAMPLE_EVERY = 12;
+/** '이어받았음'(taken)을 받았을 때, 내 연결이 이만큼 안쪽에 끊겼던 적이 있어야 내가 나간 사람이 된다 (ms) */
+const OWN_TROUBLE_MS = 30000;
 
 const ZERO: Pos = { x: 0, y: 0 };
 const inKey = (i: Input) => `${+i.left}${+i.right}${+i.jump}`;
@@ -65,6 +71,11 @@ function validEnd(r: unknown): r is { score: [number, number]; winner: Side } {
  *   그래도 둘 다 이어받았으면 더 늦게 이어받은 쪽(같으면 오른쪽)이 양보한다.
  * - 메시지(모두 n: 경기 번호, from: 보낸 사람): pos(내 캐릭터, 초당 약 30번) · snap(방장 스냅샷) · quit(나감)
  *   · taken(AI가 이어받았음, at: 이어받은 시각) · over(방 채널의 경기 끝 알림, r: 방장이 정한 결과)
+ * - 서버 확인 (186_volleyball_verify.sql · volleyball-finish): 방장은 자기 조작과 그 틱에 쓴 상대 패킷을 적고(log),
+ *   상대는 보낸 패킷 전부와 받은 스냅샷 몇 개를 적는다(sent · sn). 끝나면 각자 part() 를 올리고, 서버가 방장 계산을 다시 돌려 승패를 정한다.
+ *   패킷 값은 1/64 px 로 맞춰 보내고 받는다 (normPacket): 방장이 계산에 쓴 값과 서버가 되살린 값이 끝자리까지 같다.
+ * - 나간 사람은 내 기기가 스스로 알린 경우만 (part().left): [나가기], 또는 내 연결이 끊겼던 것을 내 기기가 알고 있을 때.
+ *   상대가 보낸 taken 하나로는 나가지 않는다 (내 연결이 멀쩡했으면 무시한다).
  * - 하이라이트(최장 랠리·최고 가속·터치 수)는 방장이 모은 값이 기준: snap 메시지의 hl 과 over 의 r.hl 로 함께 보내고,
  *   상대는 받은 값을 그대로 쓴다 (받은 적이 없으면 — 예전 버전 방장 — 자기 기기에서 본 값). AI가 이어받은 뒤에는 남은 기기가 이어서 모은다.
  */
@@ -121,6 +132,17 @@ export class OnlineMatch extends Match {
   private bgTimer: ReturnType<typeof setInterval>;
   private endTimers: ReturnType<typeof setTimeout>[] = [];
   private disposed = false;
+  /** 방장: 서버 확인용 기록 (조작이 바뀐 틱 · 상대 패킷을 갈아 끼운 틱 · 쓴 패킷) */
+  private log = { inp: [] as number[], sw: [] as number[], pk: new Map<number, PacketRow>(), bits: -1, seq: -1, end: 0 };
+  /** 방장: 지금 쓰는 상대 패킷의 일련번호 (번호 없이 온 옛 패킷은 -1: 서버가 받아 주지 않는다) */
+  private remoteKey = -1;
+  /** 상대: 보낸 패킷 전부와 받은 스냅샷 몇 개 [틱, 공 x·64, 공 y·64, 점수, 점수, …] */
+  private sent: PacketRow[] = [];
+  private sn: number[] = [];
+  /** AI가 상대 자리를 이어받은 틱 · 내가 나간 틱 (서버 확인용) */
+  private takeTick: number | undefined;
+  private leftTick: number | undefined;
+  private leftOppWins = true;
   /** 점검용 수치: 스냅샷 수, 보정 크기(px) 합·최대, 바로 맞춘 횟수, 보낸 메시지 수 */
   readonly stats = { snaps: 0, corrSum: 0, corrMax: 0, corrOver10: 0, hardSnaps: 0, resimTicks: 0, sentSnap: 0, sentPos: 0, gotPos: 0 };
 
@@ -156,7 +178,48 @@ export class OnlineMatch extends Match {
   quit() {
     if (this.phase === 'over') return;
     this.send({ t: 'quit' });
+    this.markLeft(!this.solo);
     this.phase = 'over';
+  }
+
+  /** 내가 이 경기에서 나갔다 (서버에 알릴 기록에 적는다). oppWins: 상대를 승리로 기록해도 된다 (AI와 혼자 하던 중이면 false) */
+  private markLeft(oppWins: boolean) {
+    if (this.leftTick !== undefined) return;
+    this.leftTick = this.done;
+    this.leftOppWins = oppWins;
+  }
+
+  /**
+   * 서버에 올릴 내 몫 (supabase/functions/_shared/volleyball/verify.ts HostPart · GuestPart).
+   * 방장: 조작 · 쓴 상대 패킷 기록, 상대: 보낸 패킷 · 받은 스냅샷. 둘 다 이어받은 틱 · 나간 틱 · 보이던 점수.
+   */
+  part(): Part {
+    const base = {
+      v: VOLLEY_RULES,
+      ...(this.takeTick !== undefined ? { take: this.takeTick } : {}),
+      ...(this.leftTick !== undefined ? { left: this.leftTick, oppWins: this.leftOppWins } : {}),
+      sc: [Math.min(3, this.state.score[0]), Math.min(3, this.state.score[1])] as [number, number],
+    };
+    if (this.host) {
+      const pk = [...this.log.pk.values()].sort((a, b) => a[0] - b[0]);
+      return { ...base, side: 0, end: this.log.end, inp: [...this.log.inp], sw: [...this.log.sw], pk };
+    }
+    return { ...base, side: 1, end: this.done, pk: [...this.sent], sn: [...this.sn] };
+  }
+
+  /** 내 연결이 얼마 전에 끊겼던 것을 내 기기가 안다 */
+  private ownTrouble(now: number): boolean {
+    return this.myDownAt >= 0 && now - this.myDownAt < OWN_TROUBLE_MS;
+  }
+
+  /** 상대: 받은 스냅샷을 몇 개 적어 둔다 (서버가 방장 기록을 다시 돌려 이 값과 맞춰 본다) */
+  private sample(s: Snapshot) {
+    const n = this.sn.length;
+    const lastTick = n ? this.sn[n - 5] : -1;
+    if (s.tick <= lastTick) return;
+    const scored = n > 0 && (s.score[0] !== this.sn[n - 2] || s.score[1] !== this.sn[n - 1]);
+    if (n > 0 && s.tick < lastTick + SAMPLE_EVERY && !scored && s.winner === -1) return;
+    this.sn.push(s.tick, Math.round(s.ball.x * 64), Math.round(s.ball.y * 64), s.score[0], s.score[1]);
   }
 
   /** 하이라이트: 방장은 자기가 모은 값, 상대는 방장이 보낸 값 (없으면 자기 기기에서 본 값 + 방장이 센 타격 수) */
@@ -175,9 +238,13 @@ export class OnlineMatch extends Match {
     return this.mySide === 0 ? 1 : 0;
   }
 
-  /** 이 경기에서 나는 '나간 사람'이다 (내가 끊겼거나, 상대가 먼저 이어받았다) */
-  private leaveAsMe() {
+  /**
+   * 이 경기에서 나는 '나간 사람'이다 (내 연결이 끊겼던 것을 내 기기가 안다).
+   * confirm false: 결과를 끝내 못 받아 내 쪽에서 빠질 뿐이다 (서버에 '나갔다'고 알리지 않는다 — 방장 기록과 내 기록으로 정해진다)
+   */
+  private leaveAsMe(confirm = true) {
     this.waitingSec = 0;
+    if (confirm) this.markLeft(true);
     this.finish('leave', this.oppSide, this.mySide);
   }
 
@@ -200,12 +267,15 @@ export class OnlineMatch extends Match {
       return;
     }
     if (m.t === 'taken') {
-      // 상대가 '네 자리는 AI가 이어받았다'고 알림.
-      if (!this.solo) return this.leaveAsMe(); // 내가 끊겼다 돌아온 경우 → 이 경기에는 못 낀다
-      // 둘 다 이어받았다: 두 기기가 같은 결론을 내도록, 더 늦게 이어받은 쪽(같으면 오른쪽 자리)이 양보한다
+      // 상대가 '네 자리는 AI가 이어받았다'고 알림 → 나는 이 경기에서 빠진다 (내가 끊겼다 돌아온 경우: 이 경기에는 못 낀다).
+      // 둘 다 이어받았으면 두 기기가 같은 결론을 내도록, 더 늦게 이어받은 쪽(같으면 오른쪽 자리)이 양보한다.
+      // 다만 서버에 '내가 나갔다'(패배)고 알리는 것은 내 연결이 얼마 전에 끊겼던 것을 내 기기가 알 때만이다:
+      // 상대가 보낸 taken 하나로 지게 되지 않게 (모르면 그 경기는 누구의 나감도 확인되지 않아 기록되지 않는다)
+      const confirm = this.ownTrouble(now);
+      if (!this.solo) return this.leaveAsMe(confirm);
       const at = Number(m.at);
       const later = Number.isFinite(at) ? this.takenAt > at || (this.takenAt === at && this.mySide === 1) : this.mySide === 1;
-      if (later) this.leaveAsMe();
+      if (later) this.leaveAsMe(confirm);
       return;
     }
     if (m.t === 'over') {
@@ -231,8 +301,10 @@ export class OnlineMatch extends Match {
       const q = Number(m.q);
       const newer = Number.isFinite(q) ? q > this.remoteSeq : !this.remote || k.tick >= this.remote.tick || this.remote.tick - k.tick > TICK_RESET;
       if (newer) {
-        this.remote = k;
+        // 1/64 px 로 맞춘 값을 쓴다 (서버가 기록에서 되살리는 값과 같게)
+        this.remote = normPacket(k);
         if (Number.isFinite(q)) this.remoteSeq = q;
+        this.remoteKey = Number.isInteger(q) && q > 0 ? q : -1;
       }
     } else if (m.t === 'snap' && !this.host) {
       this.lastHeard = now;
@@ -240,7 +312,10 @@ export class OnlineMatch extends Match {
       const hl = unpackHighlight(m.hl);
       const old = this.hostHl;
       if (hl && (!old || (hl.longest >= old.longest && hl.touches[0] + hl.touches[1] >= old.touches[0] + old.touches[1]))) this.hostHl = hl;
-      if (validSnapshot(m.s) && (!this.pending || m.s.tick >= this.pending.tick)) this.pending = m.s;
+      if (validSnapshot(m.s)) {
+        this.sample(m.s);
+        if (!this.pending || m.s.tick >= this.pending.tick) this.pending = m.s;
+      }
     }
   }
 
@@ -277,7 +352,7 @@ export class OnlineMatch extends Match {
       this.lastNow = now;
       if (this.pending && this.pending.winner !== -1) return this.applyPending();
       if (now - this.lastSendMs >= KEEPALIVE_MS) this.sendState();
-      if (now - this.hostEndedAt > END_WAIT_MS) this.leaveAsMe();
+      if (now - this.hostEndedAt > END_WAIT_MS) this.leaveAsMe(false);
       return;
     }
     const link = linkState(now, this.lastHeard);
@@ -341,8 +416,11 @@ export class OnlineMatch extends Match {
       this.send(this.snapMsg(makeSnapshot(this.state, this.input, this.hits)));
     } else {
       this.stats.sentPos++;
-      const k: PlayerPacket = { tick: this.done, p: { ...this.state.players[1] }, in: { ...this.input } };
-      this.send({ t: 'pos', k, q: ++this.posSeq });
+      // 1/64 px 로 맞춰 보낸다 (방장 계산 · 서버 확인에 이 값이 그대로 쓰인다). 보낸 것은 모두 적어 둔다
+      const k: PlayerPacket = normPacket({ tick: this.done, p: this.state.players[1], in: this.input });
+      const q = ++this.posSeq;
+      this.sent.push(encodePacket(q, k));
+      this.send({ t: 'pos', k, q });
     }
   }
 
@@ -355,6 +433,18 @@ export class OnlineMatch extends Match {
 
   private hostTick() {
     const s = this.state;
+    const log = this.log;
+    // 서버 확인용: 내 조작이 바뀐 틱, 상대 패킷을 갈아 끼운 틱 (계산에는 적은 값 그대로를 쓴다)
+    const bits = inBits(this.input);
+    if (bits !== log.bits) {
+      log.inp.push(this.done, bits);
+      log.bits = bits;
+    }
+    if (this.remote && this.remoteKey !== log.seq) {
+      log.seq = this.remoteKey;
+      log.sw.push(this.done, this.remoteKey);
+      if (this.remoteKey > 0) log.pk.set(this.remoteKey, encodePacket(this.remoteKey, this.remote));
+    }
     let remoteIn: Input = { left: false, right: false, jump: false };
     if (this.remote) {
       // 상대 캐릭터: 받은 위치를 지금 틱까지 이어 움직인 자리로 (보이던 자리와의 차이는 조금씩 줄인다)
@@ -365,9 +455,10 @@ export class OnlineMatch extends Match {
     }
     this.savePrev();
     const evs: SimEvent[] = [];
-    step(s, [this.input, remoteIn], evs);
+    step(s, [bitsIn(bits), remoteIn], evs);
     tally(this.hl, s, evs);
     this.done++;
+    log.end = this.done;
     this.decay();
     let important = inKey(this.input) !== this.lastSentIn;
     for (const e of evs) {
@@ -474,6 +565,7 @@ export class OnlineMatch extends Match {
     this.hl = this.highlight();
     this.solo = true;
     this.takenAt = now;
+    this.takeTick = this.done;
     this.frozen = false;
     this.waitingSec = 0;
     this.pending = null;

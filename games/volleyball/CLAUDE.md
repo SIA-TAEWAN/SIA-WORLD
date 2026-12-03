@@ -1,0 +1,35 @@
+# 시아배구 (games/volleyball)
+
+1:1 실시간 배구 (3점 선승). Phaser 3 화면, Supabase Realtime 방(Presence · Broadcast), 방장(왼쪽) 기기가 공 물리 · 점수를 계산하는 고정 틱(60Hz) 시뮬레이션. 규칙 · 화면 사양은 `PRD.md`, 그림은 `ASSETS.md`.
+
+## 구조
+
+- 물리 · AI는 한 번만: `supabase/functions/_shared/volleyball/` (`constants` · `rng` · `sim` · `ai` · `net` 패킷 양자화 · `verify` 다시 돌려 보기 · `finish` 결과 정하기). `src/game/{constants,rng,sim,ai}.ts` 는 그 파일들을 다시 내보내기만 한다. Deno 규칙(`.ts` 확장자 import)이고, 기기와 Deno V8 이 같은 값을 내도록 `Math.hypot` 대신 `len()`(sqrt) — 물리에 삼각함수 · hypot 를 새로 넣지 말 것.
+- `src/match/online.ts` (`OnlineMatch`): 방장 = `hostTick` 에서 자기 조작 + 상대 패킷(`normPacket` 으로 1/64px 양자화)으로 한 틱. 상대 = 예측 · 보정. 서버에 올릴 몫(`part()`)을 모은다:
+  - 방장 몫 `HostPart { inp: (틱, 조작비트)…, sw: (틱, 상대 패킷 seq)…, pk: 쓴 패킷, end, take?, left?, oppWins?, sc? }`
+  - 상대 몫 `GuestPart { pk: 보낸 패킷 전부, sn: 받은 스냅샷 (틱, 공 x·y ×64, 점수) 12틱마다 + 점수 바뀔 때, … }`
+  - `taken` 을 받으면 화면은 예전처럼 물러나지만, 서버에 '내가 나갔다'(`left`)는 **내 쪽 연결이 최근 30초 안에 끊겼을 때만**(`ownTrouble`) 알린다.
+- `src/net/room.ts`: 둘 다 준비되면 Presence 가 먼저인 기기가 `volleyball_open` 을 부른다. 서버가 'opponent hosts' 면 상대의 시작 알림을 기다린다. 시작 알림에는 서버가 정한 경기 번호 · 씨앗 · 판 id.
+- `src/net/record.ts` (`MatchRecorder`): 상대는 시작 때 `volleyball_join`. 끝나면(나갈 때도) `api.submit` → Edge Function `volleyball-finish`. `waiting` 이면 `volleyball_settle` 로 몇 번 더 묻는다. 못 올린 몫은 기기(`siavolley:pending2:<uid>`)에 두었다 로비에서 `settlePending` 이 다시 보낸다. 결과 화면 '기록 확인 중…'.
+- AI 대전(`src/net/aiRecord.ts`, 188): `volleyball_ai_start` 가 판(056 `ai_matches`)을 열고 서버 씨앗을 준다. `showMatch` 는 카운트다운을 '1'에서 잡아 두고(`match.hold`) 씨앗이 오면 `match.reseed` (8초 안에 안 오면 기록 없는 판: `abandon`). `Match` 는 내 조작이 바뀐 틱을 모아 `aiPart()` (`AiPart { inp, end, left? }`) → `volleyball-finish { ai, part }` 가 `replayAi`(AI 난수도 `aiSeedOf(seed)`)로 다시 돌린 승패만 `ai_match_finish_verified`(187) 로 기록. [나가기]는 `left` → 패배만. 맡겨 둔 결과는 기록째(`PendingResult.part`).
+
+## 서버 (최신 188)
+
+- 표 · 전적 · 시아코인: `034_volleyball.sql`, `036_hardening.sql`, `072_cat_versus.sql`(`_volleyball_finish`), `107_review_1125.sql`.
+- `186_volleyball_verify.sql`: `volleyball_open` · `volleyball_join` (authenticated), `volleyball_part_verified` · `volleyball_record_verified` (service_role), `volleyball_settle` 은 기록 확인 (때가 지난 '사라진 사람 패'만 여기서 기록). `volleyball_begin` · `volleyball_report` 는 닫았다.
+- `volleyball-finish` 의 결정 (`_shared/volleyball/finish.ts decide`): 스스로 나간 몫 → 이탈(나간 사람 패, 남은 사람 승; AI와 혼자였으면 나간 사람 패만) / 두 몫 → `replayMatch`, 어긋나면 무효 / 방장 몫만 + 방장 패 → 기록 / 한쪽 몫만 + 그 기기의 AI 가 상대를 이어받음(take; 상대 몫이면 받은 스냅샷이 그 전에 끊겼어야) → `forfeit_later`: 3분(`forfeit_sec`) 안에 사라진 쪽 몫이 안 오면 `_volleyball_settle_one` 이 사라진 사람 패 · 남은 사람 승 (점수는 이어받은 때: 방장은 `replayHostUntilTake`, 상대는 마지막 스냅샷). 정산은 두 사람의 open · join · 몫 올리기 · settle 과 누구든 open 할 때의 정리(`_volleyball_pvp_settle(null)`)에서 돈다 / 그 밖엔 기다림. 방장 기록이 경기 시작 뒤 흐른 시간 + 10초보다 길면 무효.
+- `188_volleyball_ai_verify.sql`: `ai_matches.volley_seed`, `volleyball_ai_start` (authenticated, `ai_match_start` + 씨앗), `volleyball_ai_load` (service_role). `ai_match_finish` 는 아무도 못 부른다 (탱크도 187 의 검증 길).
+- 물리를 바꿔 같은 몫이 다른 결과를 내면 `verify.ts VOLLEY_RULES` 와 SQL `_volleyball_rules()` 를 함께 올린다 (새 마이그레이션).
+
+## 명령
+
+```bash
+npm run dev       # :5291
+npm test          # vitest (verify.test.ts · verifyAi.test.ts = 다시 돌려 보기 · 지어낸 기록 거절, tests/play.ts = 두 기기 가짜 통신 경기 · AI 대전 한 판)
+npm run build
+npm run pgcheck -- <pglite 설치 폴더>   # 모든 마이그레이션 + open → join → finish(다시 돌리기) → 기록 · 이탈 · 무효 · 권한 · AI 대전 (187 의 ai_match_finish_verified 가 없으면 대역을 둔다)
+```
+
+## 개발 URL
+
+- `?local=1` 로그인 · Supabase 없이 (탭마다 다른 플레이어, `?name=` 이름, `?room=` 방 코드, `?lobbymax=` 로비 인원 시험, `?cat=` 고양이). 기록은 하지 않는다.

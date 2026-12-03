@@ -42,7 +42,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         !mine
           ? ''
           : mine.status === 'finish'
-              ? `내 기록 <b>${formatTime(mine.timeMs!)}</b>초 <span id="rec"></span>`
+              ? `내 기록 <b>${formatTime(mine.timeMs!)}</b>초 <span id="rec">${race.record ? '<span class="soft">기록 확인 중…</span>' : ''}</span>`
               : mine.status === 'foul'
                 ? '실격! GO가 뜬 뒤에 눌러요'
                 : `미완주 (${Math.floor(mine.x)}m)`
@@ -111,7 +111,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   results.forEach((_, i) => sfx('rankShow', { delay: 200 + i * 260, rate: 1.3 - i * 0.1 }));
 
   // 등급 아이콘 (해·달·별·구름): 내 줄에만, 내 역대 최고 기록 순위로 (1위 해 · 2위 달 · 3위 별 · 그 밖과 순위 없음은 구름).
-  // AI 줄에는 없다. 이번 판으로 순위가 바뀌었을 수 있으니 내 기록이 서버에 올라간 뒤(race_submit) 다시 읽는다. 못 읽으면 구름
+  // AI 줄에는 없다. 이번 판으로 순위가 바뀌었을 수 있으니 내 기록이 서버에 올라간 뒤(race-finish) 다시 읽는다. 못 읽으면 구름
   // 고스트 줄: 그 사람의 역대 최고 기록 순위 (race_ghost_top 이 준 place) 그대로
   const paintTiers = async () => {
     const icons = await loadRankIcons();
@@ -126,7 +126,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   };
   void paintTiers().catch(() => undefined);
 
-  // 개인 최고 기록 갱신 여부 (서버에 올린 결과)
+  // 개인 최고 기록 갱신 여부 (서버 race-finish 가 다시 달려 보고 남긴 결과. 그동안은 '기록 확인 중…')
   if (raced && mine.status === 'finish' && race.record) {
     void race.record.then((rec) => {
       // 기기 값은 다른 기기에서 세운 더 빠른 기록을 모른다 — 로비에서 받아 둔 서버 값과 합친다
@@ -140,12 +140,6 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
       } else el.innerHTML = best === null ? '' : `<span class="soft">최고 ${formatTime(best)}초</span>`;
-      // 받았는지 모르는 경우: 오늘의 도전 기록(race_daily_submit 은 받은 판이 없으면 거절)으로 가린다
-      if (rec.saved && rec.unsure && race.dailySaved && !LOCAL_MODE) {
-        void race.dailySaved.then((day) => {
-          if (!day && el.isConnected) el.insertAdjacentHTML('beforeend', '<br/><span class="soft">서버에 기록을 올리지 못했어요</span>');
-        }).catch(() => undefined);
-      }
       if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달리는 도중 화면을 가리거나 다른 앱으로 가면 기록이 인정되지 않아요' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }

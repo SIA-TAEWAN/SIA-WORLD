@@ -1,5 +1,6 @@
-import { hashSeed } from './rng';
-import { makeTrack, type Obstacle, type ObstacleKind } from './track';
+import type { ObstacleKind } from './track';
+export { DAILY_GAME, dailyTrack, dailyTrackSeed, isDailyDay } from '../../../../supabase/functions/_shared/race/daily.ts';
+import { isDailyDay } from '../../../../supabase/functions/_shared/race/daily.ts';
 
 /**
  * 오늘의 도전 (공통 틀: shared/daily.js · supabase/migrations/082_daily.sql, 레이스 쪽: 083_race_daily.sql)
@@ -7,33 +8,9 @@ import { makeTrack, type Obstacle, type ObstacleKind } from './track';
  * 여기는 순수 함수만 둔다 (화면·통신 없음).
  */
 
-/** shared/daily.js 의 DAILY_GAMES 에 적힌 이 게임의 이름 */
-export const DAILY_GAME = 'running';
-
-/** 'YYYY-MM-DD' 모양인가 */
-export function isDailyDay(day: unknown): day is string {
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-  const [y, m, d] = day.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d));
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
-}
-
 /** 기기 시계로 만든 한국 날짜 (서버를 못 부를 때·테스트 모드). shared/daily.js 의 localDailyDay 와 같은 계산 */
 export function localDailyDay(now = Date.now()): string {
   return new Date(now + 9 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
-/**
- * 그날의 트랙 시드. shared/daily.js 의 dailySeed('running', day, 'track') 와 같은 값
- * (둘 다 `게임:날짜:소금` 문자열의 FNV-1a 32비트. tests/daily.test.ts 가 같은지 확인한다)
- */
-export function dailyTrackSeed(day: string): number {
-  return hashSeed(`${DAILY_GAME}:${day}:track`);
-}
-
-/** 그날의 방해물 배치 */
-export function dailyTrack(day: string): Obstacle[] {
-  return makeTrack(dailyTrackSeed(day));
 }
 
 /** 방해물 그림 글자 (방법 안내와 같은 것) */

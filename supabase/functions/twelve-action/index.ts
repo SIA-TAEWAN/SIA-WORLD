@@ -9,6 +9,9 @@
  * 출력: 예전 RPC 와 같은 모양 (새 상태 · { state, result } · { run, seed[, base] }). 판 씨앗은 load 에만 있고 답에는 넣지 않는다
  * (start · tower_start 는 예전처럼 새 판의 씨앗을 준다). 규칙이 거절하면 400 { error: '<글자>' } (예전 raise exception 글자 그대로),
  * 로그인 안 됨 401, 서버 문제 5xx.
+ *
+ * 184 부터 판 결과(finish · run_chunk · tower_floor · tower_end)는 기기가 보낸 입력 기록을 _shared/twelve/replay.ts 로 다시 돌려 얻는다
+ * (한 번에 받는 입력은 3분 · 탑 한 층 10분까지 — CPU 한도). 답은 { run, seed, init } / { ticks } 가 더해졌다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, buildReply, isAction, loadArgs, runAction } from '../_shared/twelve/action.ts';

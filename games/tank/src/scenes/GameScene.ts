@@ -22,6 +22,13 @@ import { sfx } from '../ui/sfx';
 import { pickAwards, type Award } from '../game/awards';
 import { EMOTES, EMOTE_SHOW_MS, parseEmote } from '../game/emote';
 
+/** 1턴부터 turn-1 턴까지 빠짐없는 기록이면 그 기록, 아니면 null */
+function completeLog(log: TurnRecord[] | undefined, turn: number): TurnRecord[] | null {
+  if (!Array.isArray(log)) return null;
+  const out = log.filter((r) => r && r.turn < turn).sort((a, b) => a.turn - b.turn);
+  return out.length === Math.max(0, turn - 1) && out.every((r, i) => r.turn === i + 1) ? out.map(({ from: _f, ...r }) => (void _f, r)) : null;
+}
+
 export interface MatchSummary {
   winner: 0 | 1 | -1;
   players: { name: string; tank: string; team: 0 | 1; damage: number; hits?: number; alive: boolean; ai: boolean; mine: boolean }[];
@@ -30,6 +37,11 @@ export interface MatchSummary {
   practice?: boolean;
   /** 판 끝 상장 (holders = players 순번). 해당자가 없는 칭호는 들어 있지 않다 */
   awards?: Award[];
+  /**
+   * 판 처음부터의 턴 기록 (서버 tank-finish 가 다시 돌려 결과를 정한다).
+   * 중간에 받은 판 상태로 이어 와서 앞 기록이 없으면 없다 (이 기기는 결과를 올리지 못한다)
+   */
+  log?: TurnRecord[];
 }
 
 export interface GameChat {
@@ -55,7 +67,7 @@ export interface GameConfig {
   /** 온라인 대전일 때만 */
   net?: NetHooks;
   /** 재접속: 기준 기기에서 받은 판 상태 */
-  resume?: { snap: MatchSnapshot; records: TurnRecord[]; elapsed: number };
+  resume?: { snap: MatchSnapshot; records: TurnRecord[]; elapsed: number; log?: TurnRecord[] };
   /** 게임 속도 (포탄·연출 재생 배율) */
   speed?: number;
   /** 게임 중 채팅 (온라인: 같은 방 사람끼리) */
@@ -303,6 +315,10 @@ export class GameScene extends Phaser.Scene {
   /** 이번 턴 이동 기록 (부호 = 방향, 크기 = 걸음 수) */
   private runs: number[] = [];
   private records = new Map<number, TurnRecord>();
+  /** 아직 오지 않은 턴의 기록 (그 턴이 되면 보낸 사람을 확인하고 받는다) */
+  private early: TurnRecord[] = [];
+  /** 판 처음부터 적용한 턴 기록 (판 끝에 서버로). null = 앞 기록을 모른다 */
+  private log: TurnRecord[] | null = [];
   /** 게임 속도 배율 */
   private speed = 1;
   /** 탱크별로 고른 무기 (다음 턴에도 유지) */
@@ -495,6 +511,8 @@ export class GameScene extends Phaser.Scene {
   private falling = new Set<number>();
   /** 이번 턴에 바로 쓴 아이템 칸 */
   private usedNow: number[] = [];
+  /** usedNow 마다 그 전에 걸은 걸음 수 */
+  private usedAt: number[] = [];
   private remote: { applied: number; stage: 'wait' | 'move' | 'aim' | 'charge'; rec?: TurnRecord; liveRuns: number[]; moveAcc: number } = {
     applied: 0,
     stage: 'wait',
@@ -539,7 +557,10 @@ export class GameScene extends Phaser.Scene {
     this.speed = cfg.speed ?? 1;
     this.time.timeScale = this.speed;
     this.tweens.timeScale = this.speed;
-    if (cfg.resume) this.records = new Map(cfg.resume.records.map((r) => [r.turn, r]));
+    if (cfg.resume) {
+      this.records = new Map(cfg.resume.records.map((r) => [r.turn, r]));
+      this.log = completeLog(cfg.resume.log, cfg.resume.snap.turn);
+    }
     this.aiRng = new Rng(cfg.seed ^ 0x5bd1e995);
     const map = MAPS[cfg.mapId];
     const { terrain } = this.match;
@@ -926,6 +947,7 @@ export class GameScene extends Phaser.Scene {
     this.manualCam = false;
     this.runs = [];
     this.usedNow = [];
+    this.usedAt = [];
     this.remote = { applied: 0, stage: 'wait', liveRuns: [], moveAcc: 0 };
     this.lastLive = '';
     // 내 차례면 탱크 위 화살표를 2배로
@@ -942,6 +964,10 @@ export class GameScene extends Phaser.Scene {
       const rec = this.records.get(this.match.turn);
       if (rec) this.onRemoteTurn(rec);
     }
+    // 미리 온 이번 턴 기록: 보낸 사람을 확인하고 받는다 (먼저 온 가짜 기록이 진짜를 막지 않게 하나씩)
+    const early = this.early.filter((r) => r.turn === this.match.turn);
+    this.early = this.early.filter((r) => r.turn > this.match.turn);
+    for (const r of early) this.onRemoteTurn(r);
   }
 
   private startAi() {
@@ -1056,6 +1082,7 @@ export class GameScene extends Phaser.Scene {
     const amount = this.match.useItemNow(slot);
     if (amount === null) return;
     this.usedNow.push(slot);
+    this.usedAt.push(this.runs.reduce((a, n) => a + Math.abs(n), 0));
     if (this.itemSlot === slot) this.itemSlot = null;
     const v = this.views[t.idx];
     v.hp = t.hp;
@@ -1159,11 +1186,29 @@ export class GameScene extends Phaser.Scene {
 
   /** 이 기기에서 끝낸 턴을 다른 기기에 알린다 */
   private sendTurn(input: TurnInput | null) {
-    const net = this.cfg.net;
-    if (!net) return;
-    const rec: TurnRecord = { turn: this.match.turn, runs: [...this.runs], input, facing: this.match.cur.facing, used: [...this.usedNow] };
+    const t = this.match.cur;
+    const rec: TurnRecord = { turn: this.match.turn, runs: [...this.runs], input, facing: t.facing, used: [...this.usedNow], usedAt: [...this.usedAt] };
+    if (t.ai) rec.ai = 1;
     this.records.set(rec.turn, rec);
-    net.sendTurn(rec);
+    this.cfg.net?.sendTurn(rec);
+  }
+
+  /** 이번 턴을 끝낸 기록을 판 기록에 넣는다 (쏘기 · 넘기기 · 떨어짐 때 한 번) */
+  private logTurn() {
+    const rec = this.records.get(this.match.turn);
+    if (!this.log || this.log[this.log.length - 1]?.turn === this.match.turn) return;
+    if (!rec || this.log.length !== this.match.turn - 1) {
+      // 기록 없이 진행된 턴 (있으면 안 된다): 이 판은 서버에 올리지 못한다
+      this.log = null;
+      return;
+    }
+    const { from: _from, ...plain } = rec;
+    void _from;
+    this.log.push(plain);
+  }
+
+  fullLog(): TurnRecord[] | null {
+    return this.log ? [...this.log] : null;
   }
 
   private turnDone() {
@@ -1192,6 +1237,7 @@ export class GameScene extends Phaser.Scene {
     const v = this.views[t.idx];
     v.recoil();
     sfx.fire();
+    this.logTurn();
     const res = this.match.fire(input);
     if (input.weapon === 2 && this.sel.get(t.idx) === 2) this.sel.set(t.idx, this.lastNormal.get(t.idx) ?? 0);
     this.turnDone();
@@ -1204,6 +1250,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private skip(msg: string) {
+    this.logTurn();
     this.match.skipTurn();
     this.turnDone();
     this.hud.toast(msg);
@@ -1215,6 +1262,7 @@ export class GameScene extends Phaser.Scene {
   /** 이동 중 맵 밖으로 떨어졌을 때 */
   private fellDuringMove() {
     const t = this.match.cur;
+    this.logTurn();
     this.match.checkWinner();
     this.turnDone();
     this.views[t.idx].kill();
@@ -1258,6 +1306,7 @@ export class GameScene extends Phaser.Scene {
           weapon: this.weapon,
           itemSlot: this.itemSlot,
           used: this.usedNow,
+          usedAt: this.usedAt,
         };
         const j = JSON.stringify(live);
         if (j !== this.lastLive) {
@@ -1450,25 +1499,42 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 이동 기록 중 아직 적용하지 않은 걸음을 max개까지 적용. 다 적용했으면 true */
-  private applyRemoteSteps(runs: number[], max: number): boolean {
+  private applyRemoteSteps(runs: number[], max: number, src?: { used?: number[]; usedAt?: number[] }): boolean {
     const steps = this.flatSteps(runs);
     let n = 0;
+    this.applyDueItems(src);
     while (this.remote.applied < steps.length && n < max) {
       this.match.moveStep(steps[this.remote.applied++]);
       n++;
       if (!this.match.cur.alive) break;
+      this.applyDueItems(src);
     }
     return this.remote.applied >= steps.length;
+  }
+
+  /** 상대가 바로 쓴 아이템(수리킷) 중 지금까지 적용한 걸음 수에 이른 것을 적용 (usedAt 이 없으면 바로) */
+  private applyDueItems(src?: { used?: number[]; usedAt?: number[] }, all = false) {
+    const used = src?.used ?? [];
+    while (this.usedNow.length < used.length) {
+      const i = this.usedNow.length;
+      if (!all && (src?.usedAt?.[i] ?? 0) > this.remote.applied) break;
+      const before = this.usedNow.length;
+      this.useNow(used[i]);
+      // 쓸 수 없었던 칸도 차례는 넘긴다 (같은 칸을 다시 시도하지 않게)
+      if (this.usedNow.length === before) {
+        this.usedNow.push(used[i]);
+        this.usedAt.push(this.remote.applied);
+      }
+    }
   }
 
   /** 상대 기기의 실시간 진행 상황 (이동·각도·파워) */
   onRemoteLive(l: LiveState) {
     if (this.phase !== 'remote' || l.turn !== this.match.turn || this.remote.stage !== 'wait') return;
     const t = this.match.cur;
-    // 상대가 방금 쓴 수리킷은 바로 보여준다
-    for (const slot of (l.used ?? []).slice(this.usedNow.length)) this.useNow(slot);
+    // 상대가 방금 쓴 수리킷은 그 걸음에 맞춰 바로 보여준다
     this.remote.liveRuns = l.runs;
-    this.applyRemoteSteps(l.runs, 999);
+    this.applyRemoteSteps(l.runs, 999, l);
     if (!t.alive) return;
     t.facing = l.facing;
     t.angle = l.angle;
@@ -1481,18 +1547,22 @@ export class GameScene extends Phaser.Scene {
   /** 상대 기기가 턴을 끝냈다 */
   onRemoteTurn(rec: TurnRecord) {
     if (rec.turn < this.match.turn) return;
-    // AI 탱크(넘겨받은 탱크 포함)의 턴은 기준 기기가 보낸 것만 (자리를 비웠다 온 기기의 오래된 기록은 버린다)
-    const net = this.cfg.net;
-    if (net && rec.turn === this.match.turn && this.match.cur.ai && !net.trusted(rec.from)) {
-      if (this.records.get(rec.turn) === rec) this.records.delete(rec.turn);
+    // 아직 오지 않은 턴: 그 턴이 시작되면 보낸 사람을 확인한다 (beginTurn)
+    if (rec.turn > this.match.turn || this.match.current < 0) {
+      if (this.early.length < 32) this.early.push(rec);
       return;
     }
+    // 사람 탱크의 턴은 그 사람 기기가 보낸 것만, 시간 초과 · AI 탱크(넘겨받은 탱크 포함)의 턴은 기준 기기가 보낸 것만
+    // (자리를 비웠다 온 기기의 오래된 기록 · 남의 턴을 흉내 낸 기록은 버린다)
+    const net = this.cfg.net;
+    const cur = this.match.cur;
+    if (net && this.records.get(rec.turn) !== rec && !net.turnFrom(rec.from, cur.idx, !!cur.ai, rec.input === null)) return;
     if (!this.records.has(rec.turn)) this.records.set(rec.turn, rec);
-    if (this.phase !== 'remote' || rec.turn !== this.match.turn || this.remote.stage !== 'wait') return;
+    if (this.phase !== 'remote' || this.remote.stage !== 'wait') return;
     this.remote.rec = this.records.get(rec.turn);
     this.remote.stage = 'move';
-    // 상대가 이번 턴에 바로 쓴 아이템(수리킷)을 먼저 적용
-    for (const slot of (this.remote.rec?.used ?? []).slice(this.usedNow.length)) this.useNow(slot);
+    // 상대가 이번 턴에 걸음 전에 바로 쓴 아이템(수리킷)을 먼저 적용
+    this.applyDueItems(this.remote.rec);
   }
 
   private updateRemote(dt: number) {
@@ -1531,9 +1601,10 @@ export class GameScene extends Phaser.Scene {
       r.moveAcc += 120 * dt * this.speed;
       const n = Math.floor(r.moveAcc);
       r.moveAcc -= n;
-      const done = this.applyRemoteSteps(rec.runs, n);
+      const done = this.applyRemoteSteps(rec.runs, n, rec);
       if (!t.alive) return this.fellDuringMove();
       if (!done) return;
+      this.applyDueItems(rec, true);
       t.facing = rec.facing;
       if (!rec.input) return this.skip('시간 초과! 턴이 넘어갑니다');
       this.weapon = rec.input.weapon;
@@ -1558,7 +1629,7 @@ export class GameScene extends Phaser.Scene {
   // ---------- 온라인: 다시 맞추기 · 접속 끊김 ----------
 
   /** 기준 기기의 상태로 판 전체를 다시 불러온다 (재접속, 화면 어긋남) */
-  loadSnapshot(snap: MatchSnapshot, records: TurnRecord[], elapsed: number) {
+  loadSnapshot(snap: MatchSnapshot, records: TurnRecord[], elapsed: number, log?: TurnRecord[]) {
     this.tweens.killAll();
     this.time.removeAllEvents();
     this.pb = null;
@@ -1568,6 +1639,9 @@ export class GameScene extends Phaser.Scene {
     this.views.forEach((v) => v.destroy());
     this.match = Match.fromSnapshot(snap);
     this.records = new Map(records.map((r) => [r.turn, r]));
+    this.early = [];
+    // 받은 판 상태까지의 기록 (기준 기기가 처음부터 가진 기록. 없거나 모자라면 이 기기는 결과를 올리지 못한다)
+    this.log = completeLog(log, snap.turn);
     this.vis = this.match.terrain.clone();
     this.scorch.fill(0);
     this.paint(0, 0, this.vis.w - 1, this.vis.h - 1);
@@ -1833,6 +1907,7 @@ export class GameScene extends Phaser.Scene {
       practice: m.practice,
       players: m.tanks.map((t) => ({ name: t.name, tank: t.tankId, team: t.team, damage: t.damageDealt, hits: t.hits ?? 0, alive: t.alive, ai: !!t.ai, mine: this.cfg.net ? t.idx === this.cfg.net.myIdx : !t.ai })),
       awards: pickAwards(m.awards),
+      log: this.log ? [...this.log] : undefined,
     };
     this.time.delayedCall(1400, () => this.cfg.onEnd(summary));
   }

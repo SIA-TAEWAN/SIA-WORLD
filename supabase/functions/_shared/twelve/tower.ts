@@ -16,6 +16,7 @@ import { TOWER, floorKind, floorMinTime, isStartFloor, towerCoins, towerRareRate
 import { roll } from './drops.ts';
 import { LIMITS, addItem, coinBonus, equipped, heroWhy, potionGrid, regionOpen, type TwelveProfile } from './progress.ts';
 import { shopTier } from './rules.ts';
+import type { TowerSim } from './replay.ts';
 
 /** 판정 종류 (SQL twelve_tower_floor 와 같은 번호. 맵 드랍의 1~12 와 겹치지 않게 20부터). 순번 = 층 */
 export const TOWER_TAG = { stone: 20, gear: 21, gearPick: 22, acc: 23, accPick: 24, rare: 25, rareRegion: 26, rarePick: 27 } as const;
@@ -35,6 +36,9 @@ export interface TowerRun {
   /** 마지막 보고(시작) 시각 (ms) */
   at: number;
   done: boolean;
+  /** 서버만: 판을 시작한 시각 (ms) · 다시 돌려 보는 전투 (replay.ts — 184 부터. null = 184 전에 시작한 판) */
+  startedAt?: number;
+  sim?: TowerSim | null;
 }
 
 export interface TowerFloorResult {

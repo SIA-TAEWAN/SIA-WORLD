@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import * as E from '../src/game/engine.js';
-import LEVELS from '../src/data/levels.json';
+import * as E from '../../../supabase/functions/_shared/pang/engine.ts';
+import { LEVELS } from '../../../supabase/functions/_shared/pang/levels.ts';
 
 const open8 = (kinds = ['fire', 'water', 'wind', 'leaf', 'heart']) => ({ map: Array(8).fill('........'), kinds, moves: 20, goals: [{ t: 'score', n: 1e9 }], stars: [1, 2] });
 /** 판의 정령을 직접 정한다 (줄마다 한 글자 = 정령 첫 글자: f w i l h e b g d) */

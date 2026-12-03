@@ -1,5 +1,6 @@
 import { ENV, TILE } from '../src/data/balance';
 import { STEP, noInput, sightOf, step, tileAt, type Input, type RunState } from '../src/game/sim';
+import type { InputLog } from '../../../supabase/functions/_shared/twelve/replay.ts';
 
 /**
  * 시험용 자동 조종: 가까운 요괴를 찾아가 치고, 빨간 범위에 서 있으면 구르고, 출구가 열리면 출구로 간다.
@@ -53,7 +54,8 @@ export interface BotResult {
   hpLeft: number;
 }
 
-export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean } = {}): BotResult {
+/** o.rec = 기기처럼 입력을 눈금에 맞춰 적으며 돌린다 (서버가 그 기록을 다시 돌려 볼 수 있게) */
+export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean; log?: Input[]; rec?: InputLog } = {}): BotResult {
   let field: Int16Array | null = null;
   let key = '';
   const inp: Input = noInput();
@@ -176,7 +178,8 @@ export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean } = {})
         break;
       }
     }
-    step(s, inp);
+    if (o.log) o.log.push({ ...inp, skill: [...inp.skill], potion: [...inp.potion] });
+    step(s, o.rec ? o.rec.push(inp) : inp);
     s.events.length = 0;
   }
   return { phase: s.phase, time: s.t, hpLeft: s.p.hp / s.stats.hp };
