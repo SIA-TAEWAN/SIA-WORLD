@@ -58,3 +58,13 @@
 
 ## 타이틀
 - `title.webp` 1280×720 (원본 2048×1152). 왼쪽 청군 진영 · 오른쪽 홍군 진영 · 멀리 성과 기차, 캐릭터 없음 (타이틀의 VS 얼굴은 기존 그림).
+
+# 3차 (2026-12-03) — 남아 있던 코드 그림
+
+시트 5장 (104 크레딧, 다시 뽑기 없음). 자르기 · 타일 만들기 = `slice3.py` (pack 폴더에서 `python war/slice3.py`) (원본 시트 `raw/war3-*.png` 는 저장소에 올리지 않는다). 쓰는 법은 `games/war/ASSETS.md` 의 3차 표.
+
+- 산 · 방어: `soil` (가장자리를 섞어 접은 이어지는 타일 — 거울 붙이기는 무늬가 대칭으로 보여 쓰지 않음) · `grass-edge` (양 끝을 자르고 거울로 붙임) · `mound` · `stakes` · `boulders` · `tuft1..3`.
+- 강: `bridge` / `bridge-broken` (원본 다리에서 판만 세로로 늘림, 무너진 것은 가운데를 들쭉날쭉 잘라 외곽선을 그림) · `plank1..3` · `water` · `bridge-stub` · `splash` (안 씀).
+- 열차: `track` (침목 사이 가운데에서 잘라 그대로 이어짐) · `dirt` · `ladder` · `signal` · `tuft4` · `pebbles` · `steam`.
+- 지도: `plate` (흰 접시) · `road` · `rail` · `icon-crown|fort|station|battle|train` (128×128).
+- 메뉴 · HUD: `icon-duel|trophy|book|scroll|money|flag|medal|ship|sleep|chat|clock|link` (128×128).

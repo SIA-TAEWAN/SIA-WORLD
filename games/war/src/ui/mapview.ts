@@ -4,7 +4,7 @@
  */
 import { ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, reachable, total, type Army, type MapState, type Side } from '../rules.ts';
 import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
-import { ART, faceUrl, img, propUrl, tinted } from '../assets.ts';
+import { ART, faceUrl, img, propUrl, tinted, type PropArt } from '../assets.ts';
 
 export interface MapHooks {
   /** 고른 부대가 바뀜 (null = 없음) */
@@ -316,43 +316,41 @@ export class MapView {
       // 지형 무늬
       for (const r of REGIONS) this.terrain(r.terrain, r.cx, r.cy);
     }
-    // 길
-    ctx.setLineDash([7, 7]);
-    ctx.strokeStyle = this.pic ? 'rgba(255,248,232,.9)' : 'rgba(138,90,51,.75)';
-    ctx.lineWidth = 4;
-    for (const r of REGIONS) {
-      for (const n of ADJ[r.id]) {
-        if (n < r.id) continue;
-        ctx.beginPath();
-        ctx.moveTo(r.cx, r.cy);
-        ctx.lineTo(REGIONS[n].cx, REGIONS[n].cy);
-        ctx.stroke();
+    // 길 · 철도 · 지역 표시: SpriteCook 3차 그림 (돌길 조각 · 선로 조각 · 받침 · 왕관 / 성 / 역), 하나라도 아직이면 예전 코드 그림
+    const road = this.pic ? img(propUrl('road')) : null;
+    const rail = this.pic ? img(propUrl('rail')) : null;
+    const plate = this.pic ? img(propUrl('plate')) : null;
+    const badge = (k: PropArt) => (this.pic ? img(propUrl(k)) : null);
+    const marks = { crown: badge('icon-crown'), fort: badge('icon-fort'), station: badge('icon-station'), battle: badge('icon-battle'), train: badge('icon-train') };
+    /** 조각 그림을 a → b 줄을 따라 step 마다 놓는다 (조각 폭 w, 양 끝 pad 는 비움) */
+    const along = (im: HTMLImageElement, ax: number, ay: number, bx: number, by: number, w: number, step: number, pad: number) => {
+      const len = Math.hypot(bx - ax, by - ay);
+      const hh = (w * im.naturalHeight) / im.naturalWidth;
+      const n = Math.max(1, Math.floor((len - pad * 2) / step));
+      const off = (len - n * step) / 2 + step / 2;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(Math.atan2(by - ay, bx - ax));
+      for (let i = 0; i < n; i++) ctx.drawImage(im, off + i * step - w / 2, -hh / 2, w, hh);
+      ctx.restore();
+    };
+    if (road) {
+      for (const r of REGIONS) {
+        for (const n of ADJ[r.id]) {
+          if (n < r.id) continue;
+          along(road, r.cx, r.cy, REGIONS[n].cx, REGIONS[n].cy, 19, 23, R - 4);
+        }
       }
     }
-    ctx.setLineDash([]);
-    // 철도
-    ctx.strokeStyle = '#5A4632';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    RAIL_LINE.forEach((id, i) => ctx[i ? 'lineTo' : 'moveTo'](REGIONS[id].cx, REGIONS[id].cy + 18));
-    ctx.stroke();
-    ctx.strokeStyle = '#C9B48E';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < RAIL_LINE.length - 1; i++) {
-      const a = REGIONS[RAIL_LINE[i]];
-      const b = REGIONS[RAIL_LINE[i + 1]];
-      const len = Math.hypot(b.cx - a.cx, b.cy - a.cy);
-      const nx = (b.cy - a.cy) / len;
-      const ny = -(b.cx - a.cx) / len;
-      for (let t = 10; t < len; t += 14) {
-        const px = a.cx + ((b.cx - a.cx) * t) / len;
-        const py = a.cy + 18 + ((b.cy - a.cy) * t) / len;
-        ctx.beginPath();
-        ctx.moveTo(px + nx * 6, py + ny * 6);
-        ctx.lineTo(px - nx * 6, py - ny * 6);
-        ctx.stroke();
+    if (rail) {
+      for (let i = 0; i < RAIL_LINE.length - 1; i++) {
+        const a = REGIONS[RAIL_LINE[i]];
+        const b = REGIONS[RAIL_LINE[i + 1]];
+        along(rail, a.cx, a.cy + 18, b.cx, b.cy + 18, 30, 27, 0);
       }
     }
+    if (!road) this.codeRoads();
+    if (!rail) this.codeRail();
     // 갈 수 있는 곳
     const tg = this.targets();
     const pulse = 0.5 + Math.sin(this.time * 5) * 0.5;
@@ -369,13 +367,29 @@ export class MapView {
     // 지역 표시
     for (const r of REGIONS) {
       const own = s.owner[r.id];
-      ctx.fillStyle = own < 0 ? 'rgba(255,248,232,.85)' : own === 0 ? 'rgba(61,139,255,.35)' : 'rgba(255,77,109,.35)';
-      ctx.strokeStyle = own === -1 ? '#8A6A4A' : TEAM_DARK[own];
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(r.cx, r.cy, R, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      const disc = !plate ? null : own < 0 ? plate : tinted('plate', own === 0 ? '#9CC4FF' : '#FFA3B4');
+      if (disc) {
+        // SpriteCook 받침 (흰 접시 → 주인 색), 지도 그림이 비치게 살짝 투명
+        const d = R * 2 + 8;
+        ctx.globalAlpha = own < 0 ? 0.66 : 0.7;
+        ctx.drawImage(disc, r.cx - d / 2, r.cy - d / 2, d, d);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = own < 0 ? 'rgba(255,248,232,.85)' : own === 0 ? 'rgba(61,139,255,.35)' : 'rgba(255,77,109,.35)';
+        ctx.strokeStyle = own === -1 ? '#8A6A4A' : TEAM_DARK[own];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(r.cx, r.cy, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      const pics = [r.capital !== undefined ? marks.crown : undefined, r.fort ? marks.fort : undefined, r.station ? marks.station : undefined].filter(v => v !== undefined);
+      if (pics.length && pics.every(Boolean)) {
+        // 왕관 · 성 · 역 그림 (지역 위쪽에 나란히)
+        const sz = 26;
+        pics.forEach((im, i) => ctx.drawImage(im!, r.cx - (pics.length * sz) / 2 + i * sz, r.cy - R - 6 - sz / 2, sz, sz));
+        continue;
+      }
       const icons = `${r.capital !== undefined ? '👑' : ''}${r.fort ? '🏰' : ''}${r.station ? '🚉' : ''}`;
       if (icons) {
         ctx.font = '22px sans-serif';
@@ -390,13 +404,16 @@ export class MapView {
       const r = REGIONS[p.region];
       ctx.font = '30px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(p.k === 'battle' ? '⚔️' : '🏰', r.cx + 30, r.cy - 30 - pulse * 4);
+      const im = p.k === 'battle' ? marks.battle : marks.fort;
+      if (im) ctx.drawImage(im, r.cx + 30 - 19, r.cy - 30 - pulse * 4 - 19, 38, 38);
+      else ctx.fillText(p.k === 'battle' ? '⚔️' : '🏰', r.cx + 30, r.cy - 30 - pulse * 4);
     }
     if (p.k === 'raid' || p.k === 'train') {
       const r = REGIONS[p.region];
       ctx.font = '28px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🚂', r.cx + 34, r.cy + 26);
+      if (marks.train) ctx.drawImage(marks.train, r.cx + 34 - 18, r.cy + 26 - 18, 36, 36);
+      else ctx.fillText('🚂', r.cx + 34, r.cy + 26);
     }
     // 부대 말
     // 지도 말은 천천히 미끄러진다 (약 1.5초에 도착, 사용자 12-02 "지도 이동 천천히")
@@ -422,6 +439,52 @@ export class MapView {
       roundRect(ctx, r.cx - w / 2, y - 13, w, 26, 13);
       ctx.fill();
       outlineText(ctx, r.name, r.cx, y, 18, own < 0 ? '#FFF8E8' : own === 0 ? '#D8E8FF' : '#FFE0E6');
+    }
+  }
+
+  /** 길 그림이 없을 때: 코드 점선 */
+  private codeRoads(): void {
+    const ctx = this.ctx;
+    ctx.setLineDash([7, 7]);
+    ctx.strokeStyle = this.pic ? 'rgba(255,248,232,.9)' : 'rgba(138,90,51,.75)';
+    ctx.lineWidth = 4;
+    for (const r of REGIONS) {
+      for (const n of ADJ[r.id]) {
+        if (n < r.id) continue;
+        ctx.beginPath();
+        ctx.moveTo(r.cx, r.cy);
+        ctx.lineTo(REGIONS[n].cx, REGIONS[n].cy);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+  }
+
+  /** 선로 그림이 없을 때: 코드 철도 */
+  private codeRail(): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#5A4632';
+
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    RAIL_LINE.forEach((id, i) => ctx[i ? 'lineTo' : 'moveTo'](REGIONS[id].cx, REGIONS[id].cy + 18));
+    ctx.stroke();
+    ctx.strokeStyle = '#C9B48E';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < RAIL_LINE.length - 1; i++) {
+      const a = REGIONS[RAIL_LINE[i]];
+      const b = REGIONS[RAIL_LINE[i + 1]];
+      const len = Math.hypot(b.cx - a.cx, b.cy - a.cy);
+      const nx = (b.cy - a.cy) / len;
+      const ny = -(b.cx - a.cx) / len;
+      for (let t = 10; t < len; t += 14) {
+        const px = a.cx + ((b.cx - a.cx) * t) / len;
+        const py = a.cy + 18 + ((b.cy - a.cy) * t) / len;
+        ctx.beginPath();
+        ctx.moveTo(px + nx * 6, py + ny * 6);
+        ctx.lineTo(px - nx * 6, py - ny * 6);
+        ctx.stroke();
+      }
     }
   }
 
@@ -565,8 +628,10 @@ export class MapView {
     ctx.textBaseline = 'middle';
     ctx.fillText(String(n), q.x + TOKEN * 0.8, q.y + TOKEN * 0.72);
     if (tired) {
+      const zz = img(propUrl('icon-sleep'));
       ctx.font = '13px sans-serif';
-      ctx.fillText('💤', q.x - TOKEN * 0.8, q.y - TOKEN * 0.8);
+      if (zz) ctx.drawImage(zz, q.x - TOKEN * 0.8 - 10, q.y - TOKEN * 0.8 - 10, 20, 20);
+      else ctx.fillText('💤', q.x - TOKEN * 0.8, q.y - TOKEN * 0.8);
     } else if (mine && myTurn && !selected) {
       // 움직일 수 있는 부대: 통통
       ctx.fillStyle = '#FFD34D';

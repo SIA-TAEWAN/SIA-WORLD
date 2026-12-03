@@ -63,7 +63,15 @@ export type PropArt =
   // 그림 2차 (2026-12-02): 지도 바탕 · 지도 말 받침 · 총칼 · 깔개 · 깃발 · 효과 · 요새 총구멍 / 바닥 · 버튼 그림 · 타이틀
   | 'map' | 'title' | 'token' | 'musket' | 'sabre' | 'saddle' | 'flag' | 'loophole' | 'floor'
   | 'boom' | 'dust' | 'flash' | 'slash' | 'shield' | 'tracer'
-  | 'icon-inf' | 'icon-cav' | 'icon-art' | 'icon-auto' | 'icon-retreat';
+  | 'icon-inf' | 'icon-cav' | 'icon-art' | 'icon-auto' | 'icon-retreat'
+  // 그림 3차 (2026-12-03): 산 언덕 · 방어 흙벽 · 강 다리 · 물 · 열차 선로 / 흙길 / 사다리 / 신호 기둥 · 지도 표시 · 메뉴 / HUD 그림
+  | 'soil' | 'grass-edge' | 'mound' | 'stakes' | 'boulders' | 'tuft1' | 'tuft2' | 'tuft3' | 'tuft4'
+  | 'bridge' | 'bridge-broken' | 'plank1' | 'plank2' | 'plank3' | 'water'
+  | 'track' | 'dirt' | 'ladder' | 'signal' | 'pebbles' | 'steam'
+  | 'plate' | 'road' | 'rail'
+  | 'icon-crown' | 'icon-fort' | 'icon-station' | 'icon-battle' | 'icon-train'
+  | 'icon-duel' | 'icon-trophy' | 'icon-book' | 'icon-scroll' | 'icon-money' | 'icon-flag' | 'icon-medal' | 'icon-ship'
+  | 'icon-sleep' | 'icon-chat' | 'icon-clock' | 'icon-link';
 const WEBP: ReadonlySet<PropArt> = new Set<PropArt>(['map', 'title']);
 export const propUrl = (k: PropArt): string => own(`art/${k}.${WEBP.has(k) ? 'webp' : 'png'}`);
 /**
@@ -74,6 +82,11 @@ export const propUrl = (k: PropArt): string => own(`art/${k}.${WEBP.has(k) ? 'we
  * - token 162×169: 원 가운데 (81,80), 안쪽 원 반지름 54, 바깥 81 (아래 리본 포함 높이 169). 흰 받침 → 진영 색 multiply
  * - loophole 153×187: 뚫린 곳 x 39~118 · y 40~148 (아래 39px 는 돌 턱)
  * - boom 740×194 = 185px 칸 4개 (번쩍 → 불꽃 → 불꽃 + 연기 → 연기 고리)
+ * 3차:
+ * - bridge / bridge-broken 888×198 = 게임 444×99 (2배). 판 윗선 y 28, 앞 들보 윗선 y 136, 아래는 받침 기둥. broken 은 가운데 x 344~544 가 빠진 것
+ * - grass-edge 1088×73: 좌우로 이어지는 풀 띠 (위 40px 풀, 아래 흙 턱)
+ * - track 818×64: 좌우로 이어지는 선로 (레일 윗면 y 2, 침목 10개), dirt 1802×64: 좌우로 이어지는 흙길 (윗면 밝은 곳 y 0~38)
+ * - signal 71×299: 등 머리 y 0~70 · 줄무늬 기둥 y 72~246 (폭 가운데 33px) · 받침 y 248~299
  */
 export const ART = {
   musket: { w: 224, h: 88, barrelY: 27 },
@@ -82,6 +95,11 @@ export const ART = {
   token: { w: 162, h: 169, c: [81, 80] as const, inner: 54, outer: 81 },
   loophole: { w: 153, h: 187, hole: [39, 40, 118, 148] as const },
   boom: { cell: 185, h: 194, n: 4 },
+  bridge: { w: 888, h: 198, deck: 28 },
+  grass: { w: 1088, h: 73 },
+  track: { w: 818, h: 64, rail: 2 },
+  dirt: { w: 1802, h: 64 },
+  signal: { w: 71, h: 299, head: 70, pole: [72, 246] as const, base: 248 },
 } as const;
 /** 말 시트: 288×256 칸 5개 (idle run1..run4), 안장 가운데 (128,150), 땅 y 236 */
 export const HORSE = { w: 288, h: 256, saddle: [128, 150] as const, ground: 236 };
@@ -107,6 +125,9 @@ export const PROPS: PropArt[] = [
   'horse', 'cannon-barrel', 'cannon-wheel', 'ball', 'puff', 'wall', 'wall-slit', 'battlement', 'gate', 'flagpole', 'barrel',
   'train-loco', 'train-passenger', 'train-cargo',
   'map', 'token', 'musket', 'sabre', 'saddle', 'flag', 'loophole', 'floor', 'boom', 'dust', 'flash', 'slash', 'shield', 'tracer',
+  'soil', 'grass-edge', 'mound', 'stakes', 'boulders', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'bridge', 'bridge-broken', 'plank1', 'plank2', 'plank3', 'water',
+  'track', 'dirt', 'ladder', 'signal', 'pebbles', 'steam', 'plate', 'road', 'rail',
+  'icon-crown', 'icon-fort', 'icon-station', 'icon-battle', 'icon-train', 'icon-sleep',
 ];
 export const propUrls = () => PROPS.map(propUrl);
 /** 한 판에 쓸 그림 미리 받기: 지도 얼굴(공용 얼굴 + 열두길) + 옆모습 시트(+ 요새 개) + 배경 6장 + 소품 */
@@ -157,6 +178,20 @@ export function tinted(k: PropArt, color: string, clip?: readonly [number, numbe
   return c;
 }
 
+// ---------- 이어 붙는 무늬 (흙 · 물) ----------
+
+const patCache = new Map<PropArt, CanvasPattern>();
+/** 타일 그림을 되풀이 무늬로 (아직이면 null → 코드 색). 무늬는 한 번 만들어 모든 캔버스에서 쓴다 */
+export function pattern(ctx: CanvasRenderingContext2D, k: PropArt): CanvasPattern | null {
+  const hit = patCache.get(k);
+  if (hit) return hit;
+  const im = img(propUrl(k));
+  if (!im) return null;
+  const p = ctx.createPattern(im, 'repeat');
+  if (p) patCache.set(k, p);
+  return p;
+}
+
 // ---------- DOM 그림 (버튼 그림 · 타이틀 바탕) ----------
 
 /**
@@ -166,17 +201,83 @@ export function tinted(k: PropArt, color: string, clip?: readonly [number, numbe
 export function mountArt(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-art]').forEach(el => {
     if (el.firstElementChild || el.dataset.loading) return;
+    const src = propUrl(el.dataset.art as PropArt);
     const im = new Image();
     im.alt = '';
     im.decoding = 'async';
     im.draggable = false;
     // 다 읽힌 뒤에만 넣는다 — 그동안은 칸이 비어 있어 data-emo 이모지가 보인다 (못 읽으면 이모지 그대로)
+    if (artReady.has(src)) {
+      // 한 번 읽은 그림은 곧바로 (자주 바뀌는 글자 — 시계 · 병력 수 — 에서 이모지가 깜빡이지 않게)
+      im.src = src;
+      el.appendChild(im);
+      return;
+    }
     el.dataset.loading = '1';
     im.onload = () => {
       delete el.dataset.loading;
+      artReady.add(src);
       if (!el.firstElementChild) el.appendChild(im);
     };
     im.onerror = () => { delete el.dataset.loading; };
-    im.src = propUrl(el.dataset.art as PropArt);
+    im.src = src;
   });
+}
+const artReady = new Set<string>();
+
+/**
+ * 글자 속 이모지 → 그림 (3차). 화면 글자는 예전대로 이모지로 쓰고, 여기서 한꺼번에 `<i class="ico" data-art data-emo>` 로 바꾼다
+ * (그림을 못 읽으면 CSS 가 data-emo 이모지를 그대로 보여 준다). 🪙 ⚙️ 처럼 SIA WORLD 공통인 것은 바꾸지 않는다.
+ */
+const EMO_ART: Record<string, PropArt> = {
+  '⚔': 'icon-battle', '🤝': 'icon-duel', '🏆': 'icon-trophy', '📖': 'icon-book', '📜': 'icon-scroll', '💰': 'icon-money', '🚩': 'icon-flag',
+  '🎖': 'icon-medal', '🏅': 'icon-medal', '⛵': 'icon-ship', '💤': 'icon-sleep', '💬': 'icon-chat', '⏱': 'icon-clock', '🔗': 'icon-link',
+  '👑': 'icon-crown', '🏰': 'icon-fort', '🚉': 'icon-station', '🚂': 'icon-train',
+  '🔫': 'icon-inf', '🐎': 'icon-cav', '💣': 'icon-art', '🤖': 'icon-auto', '🏳': 'icon-retreat',
+};
+const EMO_RE = new RegExp(`(${Object.keys(EMO_ART).join('|')})\\uFE0F?`, 'u');
+/** 바꾸지 않는 곳: 입력 칸, 남이 쓴 글(닉네임 · 방 이름 = data-nobrand), 이미 바꾼 그림 칸 */
+const EMO_SKIP = 'input, textarea, script, style, [data-nobrand], [data-art]';
+
+function emojiNode(t: Text): void {
+  let node: Text | null = t;
+  while (node) {
+    const m: RegExpExecArray | null = EMO_RE.exec(node.data);
+    if (!m) return;
+    const rest: Text = node.splitText(m.index);
+    rest.data = rest.data.slice(m[0].length);
+    const i = document.createElement('i');
+    i.className = 'ico';
+    i.dataset.art = EMO_ART[m[1]];
+    i.dataset.emo = m[0];
+    i.setAttribute('aria-hidden', 'true');
+    rest.before(i);
+    node = rest;
+  }
+}
+function emojiTree(root: Node): void {
+  if (root.nodeType === Node.TEXT_NODE) {
+    if (!(root.parentElement?.closest(EMO_SKIP))) emojiNode(root as Text);
+    return;
+  }
+  if (!(root instanceof Element) || root.closest(EMO_SKIP)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const list: Text[] = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (EMO_RE.test((n as Text).data) && !n.parentElement?.closest(EMO_SKIP)) list.push(n as Text);
+  list.forEach(emojiNode);
+  mountArt(root);
+}
+let emojiOn = false;
+/** 화면 전체(root)의 이모지를 그림으로 바꾸고, 뒤에 바뀌는 글자도 따라 바꾼다 (한 번만 건다) */
+export function watchEmojiArt(root: HTMLElement = document.body): void {
+  if (emojiOn) return;
+  emojiOn = true;
+  emojiTree(root);
+  new MutationObserver(list => {
+    for (const m of list) {
+      if (m.type === 'characterData') emojiTree(m.target);
+      else m.addedNodes.forEach(emojiTree);
+    }
+    mountArt(root);
+  }).observe(root, { childList: true, subtree: true, characterData: true });
 }
