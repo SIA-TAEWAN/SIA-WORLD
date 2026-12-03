@@ -6,7 +6,7 @@
  *   set_mode(mode) · set_hero(hero)
  *   start(map, mode, hero)         → { run, seed, init }
  *   run_chunk(run, from, log)      → { ticks }              (184) 맵 판의 입력 조각 — 서버가 그만큼 다시 돌려 둔다 (replay.ts)
- *   finish(run, { v, from, log, deaths }) → { state, result }  남은 입력으로 끝까지 다시 돌린 결과만 쓴다. 판 씨앗은 서버에만 있다
+ *   finish(run, { v, from, log }) → { state, result }  남은 입력으로 끝까지 다시 돌린 결과만 쓴다. 판 씨앗은 서버에만 있다
  *   tower_start(floor, hero)       → { run, seed, base, init }
  *   tower_floor(run, floor, { v, log }) → { state, result }   그 층의 입력을 다시 돌려 깼을 때만
  *   tower_end(run, { v, log })     마지막 층의 입력 (쓴 물약)
@@ -204,8 +204,7 @@ function finish(st: TwelveServerState, a: readonly unknown[]): ActResult {
   if (run.sim) {
     const o = replayArg(a[1], run.sim);
     const from = pgInt(o.from);
-    const deaths = pgInt(o.deaths);
-    if (from === null || deaths === null || deaths < 0 || deaths > 1000) throw new RuleError('bad result');
+    if (from === null) throw new RuleError('bad result');
     let log = replayed(() => decodeLog(o.log));
     if (from !== run.sim.ticks) {
       // 마지막 조각(run_chunk)이 닿았는데 답만 못 받아, 기기가 같은 입력을 끝에 다시 보냈다: 이미 돌렸다
@@ -215,7 +214,8 @@ function finish(st: TwelveServerState, a: readonly unknown[]): ActResult {
     if (from + log.ticks > REPLAY.maxTicks) throw new RuleError('bad log');
     const s = mapState(run);
     replayed(() => replayInto(s, log));
-    r = reportOf(s, run, deaths);
+    // '안 쓰러지고' 별: 기기가 보낸 deaths 는 쓰지 않는다 — 서버가 센 앞의 깨지 못한 판 수 (twelve_load 의 fails)
+    r = reportOf(s, run, run.fails ?? 0);
   } else r = parseReport(a[1], run);
   why(checkReport(r));
   // 서버가 잰 시간 (예전 twelve_finish 와 같다)

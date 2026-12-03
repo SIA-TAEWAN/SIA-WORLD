@@ -181,11 +181,15 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
       expect(last, name).toBe('184_twelve_verify.sql');
     }
   });
-  it('twelve_load 는 149 그대로, 판 줄의 sim · 탑 판 시작 시각만 더 읽는다', () => {
+  it("twelve_load 는 149 그대로, 판 줄의 sim · 탑 판 시작 시각 · 앞의 깨지 못한 판 수(fails, '안 쓰러지고' 별)만 더 읽는다", () => {
     const now = of(t, 'twelve_load');
+    expect(now).toContain("j_run := j_run || jsonb_build_object('fails', fails);");
+    expect(now).toContain('exit when pr.map_id <> rn.map_id or pr.mode <> rn.mode or coalesce(pr.cleared, false)');
     expect(now).toContain("'done', rn.finished_at is not null, 'sim', rn.sim);");
     expect(now).toContain("'startedAt', floor(extract(epoch from tr.started_at) * 1000)::bigint, 'sim', tr.sim);");
     const back = now
+      .replace('  pr public.twelve_runs;\n  fails int := 0;\n  chain timestamptz;\n', '')
+      .replace(/      -- 이 판 앞에 이어서[\s\S]*?jsonb_build_object\('fails', fails\);\n/, '')
       .replace(", 'sim', rn.sim);", ');')
       .replace(",\n        'startedAt', floor(extract(epoch from tr.started_at) * 1000)::bigint, 'sim', tr.sim);", ');');
     expect(back).toBe(of(sql149, 'twelve_load'));

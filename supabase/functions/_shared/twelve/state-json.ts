@@ -164,6 +164,8 @@ export interface MapRun {
   /** 시작 시각 (ms) */
   startedAt: number;
   done: boolean;
+  /** 184: 이 판 바로 앞에 같은 맵 · 모드로 이어서 깨지 못한 판 수 (twelve_load 가 센다 → '안 쓰러지고' 별의 deaths) */
+  fails?: number;
   /** 끝낸 뒤 (twelve_finish 가 적던 것) */
   time?: number;
   cleared?: boolean;
@@ -238,6 +240,7 @@ function parseRun(v: unknown): MapRun | null {
     done: o.done === true,
     sim: parseMapSim(o.sim),
   };
+  if (o.fails !== undefined && o.fails !== null) r.fails = num(o.fails);
   if (o.time !== undefined && o.time !== null) r.time = num(o.time);
   if (typeof o.cleared === 'boolean') r.cleared = o.cleared;
   if (o.exp !== undefined && o.exp !== null) r.exp = num(o.exp);

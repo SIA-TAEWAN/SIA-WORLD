@@ -70,6 +70,18 @@ describe('맵 판: 서버가 입력을 다시 돌려 결과를 낸다', () => {
     expect(() => runAction(server(profile, { run: run2 }), 'finish', ['r1', finishArg(rec.encode(0), 0)])).toThrow('bad tick');
   });
 
+  it("'안 쓰러지고' 별: 기기가 보낸 deaths 가 아니라 서버가 센 앞의 깨지 못한 판 수(fails)로", { timeout: 60000 }, () => {
+    const { rec, run, profile } = startAndPlay(emptyProfile(), '1-1', bot);
+    const NO_DEATH = 2;
+    // 쓰러지고 이어 온 판인데 기기가 0 이라고 한다 → 별 없음
+    const a = runAction(server(profile, { run: { ...run, fails: 1 } }), 'finish', ['r1', finishArg(rec.encode(), 0, 0)]);
+    expect((a.result!.stars as number) & NO_DEATH).toBe(0);
+    expect((a.state.run!.report as { deaths: number }).deaths).toBe(1);
+    // 서버가 센 것이 0 이면 기기가 무엇을 보내든 별
+    const b = runAction(server(profile, { run: { ...run, fails: 0 } }), 'finish', ['r1', finishArg(rec.encode(), 0, 5)]);
+    expect((b.result!.stars as number) & NO_DEATH).toBe(NO_DEATH);
+  });
+
   it('보고한 숫자는 쓰지 않는다: 입력 없이 "깼다"고 해도 처치 0 · 클리어 아님 · 경험치 0', () => {
     const p = emptyProfile();
     const { run, profile } = startAndPlay(p, '1-1', idle(0));
