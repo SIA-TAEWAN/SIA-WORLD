@@ -184,6 +184,9 @@ h2.lose { color: var(--lose); }
 .card-grid.choose { max-height: none; }
 .pick { cursor: pointer; border-radius: var(--radius-item); padding: 6px; border: 3px solid transparent; }
 .pick.sel { border-color: var(--primary-deep); background: var(--panel-strong); }
+/* 낱말 풀이 (소멸 · 젖음 …) */
+.kw-list { list-style: none; margin: 8px 0 4px; padding: 8px 10px; background: var(--panel-strong); border-radius: var(--radius-item); text-align: left; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.kw-list b { font-weight: normal; color: var(--ink); margin-right: 6px; }
 
 /* ---------- 목록 항목 ---------- */
 .item { display: flex; align-items: center; gap: 10px; background: var(--white); border: 2px solid var(--outline); border-radius: var(--radius-item); padding: 8px 10px; text-align: left; width: 100%; }
