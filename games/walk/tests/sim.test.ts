@@ -200,6 +200,44 @@ describe('장애물', () => {
     expect(grabbed).toBe(true);
   });
 
+  it('덩굴 반동 (규칙 5): 놓으면 덩굴 끝 가로 속도의 1.5배로, 놓은 자리보다 솟았다가 떨어진다', () => {
+    const w = buildChunks([['vine', 300, 176, ...VINE, 0], ['run', 600]]);
+    let hang: Run | null = null;
+    for (let jt = 0; jt < 300 && !hang; jt++) {
+      const r = createRun(w);
+      for (let i = 0; i < 400 && !r.s.misses; i++) {
+        step(r, i >= jt && i < jt + 26 ? RJ : R, null);
+        if (r.s.mode === MODE.vine) { hang = r; break; }
+      }
+    }
+    expect(hang).not.toBeNull();
+    let far = 0;
+    let across = 0;
+    for (let h = 0; h < VINE[2]; h++) {
+      const r: Run = { world: w, s: cloneState(hang!.s) };
+      play(r, rep(0, h + 1));
+      const a = vineTip(w.vines[0], r.s.t + 1);
+      const b = vineTip(w.vines[0], r.s.t + 2);
+      play(r, [4]);
+      // 놓은 틱: 가로 = 끝 속도 × vineFling, 세로 = 끝 속도 − vineBoost (중력은 다음 틱부터)
+      expect(r.s.vx).toBe(((b.x - a.x) * SUB * PHYS.vineFling[0]) / PHYS.vineFling[1]);
+      expect(r.s.vy).toBe((b.y - a.y) * SUB - PHYS.vineBoost);
+      const x0 = r.s.x;
+      const y0 = a.y + BODY_H;
+      let top = Infinity;
+      let air = 0;
+      for (; air < 200 && r.s.mode === MODE.air; air++) { step(r, 0, null); top = Math.min(top, r.s.y); }
+      // 언제 놓아도 놓은 자리보다 12 px 넘게 솟고 0.25초 넘게 난다
+      expect(y0 * SUB - top).toBeGreaterThan(12 * SUB);
+      expect(air).toBeGreaterThanOrEqual(15);
+      far = Math.max(far, r.s.x - x0);
+      if (r.s.mode === MODE.ground && !r.s.misses && r.s.x > w.vines[0].x * SUB) across++;
+    }
+    // 가장 빠를 때 놓으면 90 px 넘게 날아간다 (규칙 4: 40 px 안쪽) · 건너편에 닿는 때가 0.3초 넘게 있다
+    expect(far).toBeGreaterThan(90 * SUB);
+    expect(across).toBeGreaterThanOrEqual(18);
+  });
+
   it('통나무 계단 (규칙 4): 가만히 있는 발판 2n−1 칸이 한 칸씩 올랐다 내려오고, 칸 위에 내려서면 서서 걷고 물에 빠지면 실수', () => {
     const w = buildChunks([['stairs', 300, 3, 24, 64, 48], ['run', 600]]);
     expect(w.plats.map(p => [GROUND_Y - p.y, p.w, p.dx, p.dy, p.period, p.step])).toEqual(
@@ -298,8 +336,9 @@ describe('장애물', () => {
       if (r.s.mode === MODE.ground && r.s.x >= w.obstacles[0].x1 * SUB) across++;
     }
     // 놓는 때가 있지만 (0.15초 넘게) 언제나 되지는 않는다 (때 맞추기) · 놓은 뒤 공중을 날아서 (8틱 넘게) 잡는다
+    // 규칙 5 (반동): 더 멀리 날아 놓는 때가 12틱쯤 → 33틱쯤으로 넉넉해졌다 (그래도 주기의 1/4 안쪽)
     expect(caught).toBeGreaterThanOrEqual(9);
-    expect(caught).toBeLessThan(VINE[2] / 6);
+    expect(caught).toBeLessThan(VINE[2] / 4);
     expect(minAir).toBeGreaterThanOrEqual(7);
     expect(across).toBe(0);
   });

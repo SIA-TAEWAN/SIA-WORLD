@@ -255,12 +255,12 @@ export function step(run: Run, bits: number, out: WalkEvent[] | null = []): Walk
   } else if (s.mode === MODE.vine) {
     const v = w.vines[s.vine];
     if (J && s.buf === JUMP_BUFFER) {
-      // 놓기: 덩굴 끝의 속도로 날아간다
+      // 놓기: 덩굴 끝의 속도에 반동을 얹어 날아간다 (규칙 5: 가로 vineFling 배 · 위로 vineBoost)
       const a = vineTip(v, t);
       const b = vineTip(v, t + 1);
       s.x = a.x * SUB; s.y = (a.y + BODY_H) * SUB;
       takeoff(0, false);
-      s.vx = (b.x - a.x) * SUB;
+      s.vx = ((b.x - a.x) * SUB * PHYS.vineFling[0]) / PHYS.vineFling[1];
       s.vy = (b.y - a.y) * SUB - PHYS.vineBoost;
       s.vineLock = s.vine;
       let points = 0;

@@ -593,7 +593,7 @@ function watchDuo() {
   const here = !!room?.mates.some((m) => m.id === other);
   // 숨긴 탭: Phaser 가 멈추므로 여기서 판을 계속 돌린다 (방장: 손님 화면이 멈추지 않게 · 손님: 방장이 '끊겼다'고 보지 않게)
   if (document.hidden && !cur.run.paused) play()?.pump();
-  debugLine(`${duo.role} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}`);
+  debugLine(`${duo.role} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)

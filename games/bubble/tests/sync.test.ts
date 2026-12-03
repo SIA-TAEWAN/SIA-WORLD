@@ -446,3 +446,36 @@ describe('손님 화면의 방장 캐릭터 (RemoteTrack)', () => {
     expect(r.behind).toBeLessThan(6);
   });
 });
+
+describe('손님 화면: 방장이 한 일의 사건', () => {
+  it('방장이 거품을 쏘면 손님 화면에도 쏘기 사건이 한 번씩 난다 (쏘는 자세 · 소리)', () => {
+    const net = pair(60);
+    const chars = [{ character: 'rat' }, { character: 'ox' }];
+    const hostRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const guestRun = new Run(createGame({ seed: 9, startRegion: 1, players: chars }));
+    const host = new HostSession(net.host, 'run1', hostRun, net.clock);
+    const guest = new GuestSession(net.guest, 'run1', guestRun, 1, net.clock);
+    let hostFires = 0, guestFires = 0, seen = 0, mine = 0;
+    hostRun.onTick = (t) => {
+      hostFires += t.events.filter((e) => e.t === 'fire' && e.p === 0).length;
+      guestFires += t.events.filter((e) => e.t === 'fire' && e.p === 1).length;
+    };
+    guest.view.onTick = (t) => {
+      seen += t.events.filter((e) => e.t === 'fire' && e.p === 0).length;
+      mine += t.events.filter((e) => e.t === 'fire' && e.p === 1).length;
+    };
+    for (let f = 0; f < 900; f++) {
+      // 방장: 100프레임마다 한 틱 누름 · 손님: 150프레임마다
+      hostRun.update(DT, () => [f > 150 && f % 100 === 0 ? INPUT.FIRE : 0, host.guestInput()]);
+      net.advance(DT);
+      guest.update(DT);
+      guest.frame(DT, () => (f > 150 && f % 150 === 7 ? INPUT.FIRE : 0));
+    }
+    for (let i = 0; i < 60; i++) { net.advance(DT); guest.update(DT); guest.frame(DT, () => 0); }
+    expect(hostFires).toBeGreaterThan(5);
+    expect(seen).toBe(hostFires);
+    // 내 것은 예측에서 한 번만 (확정 때 다시 내지 않는다)
+    expect(guestFires).toBeGreaterThan(2);
+    expect(mine).toBe(guestFires);
+  });
+});

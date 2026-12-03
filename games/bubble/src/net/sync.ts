@@ -284,7 +284,7 @@ export function predictAll(s: GameState, n: number, me: number, other: number, m
 
 const TICK_MS = 1000 / TPS;
 /** 상대 캐릭터 재생: 도착 시각을 보는 창(ms) · 여유(틱) · 늦추는 폭(틱) · 따라잡는 빠르기 · 이보다 벌어지면 바로 옮김(틱) */
-export const REMOTE = { window: 3000, margin: 1, min: 1, max: 14, rate: 0.15, snap: 30 } as const;
+export const REMOTE = { window: 8000, margin: 2, min: 2, max: 16, rate: 0.15, snap: 30 } as const;
 
 /**
  * 확정된 틱마다 상대 캐릭터를 받아 두고(push), 화면이 그릴 때(sample) 일정한 빠르기로 틀어 준다.
@@ -303,6 +303,10 @@ export class RemoteTrack {
   get newest() { return this.head + this.snaps.length - 1; }
   /** 지금 그리는 틱 (확인용) */
   get playing() { return this.pt; }
+  /** 지금 늦추는 폭 (틱) · 그릴 틱이 아직 안 와서 멈춘 횟수 (확인용) */
+  delay = 0;
+  stalls = 0;
+  private dry = false;
 
   reset() { this.snaps = []; this.offs = []; this.pt = NaN; }
 
@@ -331,6 +335,10 @@ export class RemoteTrack {
       const err = target - (this.pt + dt);
       this.pt += dt + Math.max(-REMOTE.rate * dt, Math.min(REMOTE.rate * dt, err));
     }
+    this.delay = delay;
+    const dryNow = this.pt > this.newest;
+    if (dryNow && !this.dry) this.stalls++;
+    this.dry = dryNow;
     this.pt = Math.max(this.head, Math.min(this.newest, this.pt));
     const i = Math.floor(this.pt) - this.head;
     if (i > 0) { this.snaps.splice(0, i); this.head += i; }

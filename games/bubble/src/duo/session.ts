@@ -22,6 +22,8 @@ export interface Link {
   fast?(): boolean;
 }
 
+/** 상대가 한 일: 예측이 이 틱 수 안에서 같은 사건을 냈으면 확정 때 다시 내지 않는다 */
+const NEAR_TICKS = 20;
 /** 한 프레임에 돌리는 확정 틱 최대 (숨긴 탭에서 돌아왔을 때 나눠서) */
 const CATCHUP_MAX = 600;
 export class HostSession {
@@ -129,8 +131,21 @@ export class GuestSession {
       this.confirmedQ = q ?? this.confirmedQ + 1;
       const other = r.s.players[1 - this.me];
       if (other) this.track.push(r.n, other, this.ranAt);
-      if (r.n > this.frontier && r.s.events.length) this.pending.push({ n: r.n, events: r.s.events.slice() });
+      if (r.n > this.frontier) { if (r.s.events.length) this.pending.push({ n: r.n, events: r.s.events.slice() }); }
+      else {
+        // 예측 창 안에서 확정된 틱: 상대(방장)가 한 일은 예측이 미리 알 수 없다 (거품 쏘기는 한 틱 누름이라 늘 빗나간다).
+        // 예측에서 이미 낸 것(같은 내용이 가까운 틱에)이 아니면 지금 낸다 — 쏘는 자세 · 소리 · 먹기 · 터뜨리기 연출.
+        const late = r.s.events.filter((e) => 'p' in e && e.p !== this.me && !this.firedNear(r.n, e));
+        if (late.length) this.pending.push({ n: r.n, events: late });
+      }
     };
+  }
+
+  /** 같은 내용의 사건을 이 틱 가까이에서 이미 냈는가 (예측이 한두 틱 어긋나게 맞힌 것을 두 번 내지 않게) */
+  private firedNear(n: number, e: GameEvent): boolean {
+    const body = JSON.stringify(e);
+    for (const [k, at] of this.fired) if (Math.abs(at - n) <= NEAR_TICKS && k.slice(k.indexOf(':') + 1) === body) return true;
+    return false;
   }
 
   /** 방장 소식이 끊긴 시간 (ms) */
@@ -182,7 +197,7 @@ export class GuestSession {
     for (const p of this.pending) fire(p.n, p.events);
     this.pending = [];
     for (const st of r.steps) fire(st.n, st.events);
-    for (const [k, n] of this.fired) if (n <= base) this.fired.delete(k);
+    for (const [k, n] of this.fired) if (n <= base - NEAR_TICKS) this.fired.delete(k);
     this.ahead = r.steps.length;
     this.frontier = base + r.steps.length;
     this.view.adopt(r.s, events, this.quiet);
