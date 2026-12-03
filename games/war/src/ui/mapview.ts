@@ -1,8 +1,11 @@
 /**
  * 지도 그리기 · 누르기: 12지역(가까운 지역으로 나눈 땅, 진영 색), 길 · 철도, 수도 👑 · 요새 🏰 · 철도역 🚉, 부대 말(장군 얼굴 + 진영 색 + 병력 수).
- * 내 부대를 누르면 고르고, 갈 수 있는 곳이 빛난다 → 그곳을 누르면 hooks.move. 부대 말은 자리를 옮길 때 미끄러지듯 움직인다.
+ * 내 부대를 누르면 고르고, 갈 수 있는 곳이 빛난다 → 그곳을 누르면 hooks.move (바닷가 부대는 다른 바닷가가 파랗게 → hooks.ship). 부대 말은 자리를 옮길 때 미끄러지듯 움직인다.
+ * 그 밖에: 다음 적 열차 길(적 색 띠 + 🚂), 바다 위 배(⛵ + 병력, 떠난 곳에서 점선), 보급이 끊긴 부대(흐리게 + ⚠️), 겨울 산(❄️).
  */
-import { ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, reachable, total, type Army, type MapState, type Side } from '../rules.ts';
+import {
+  ADJ, REGIONS, RAIL_LINE, SIDE_ZODIAC, linked, nextTrain, reachable, seasonOf, shipTargets, total, type Army, type MapState, type Side,
+} from '../rules.ts';
 import { FONT, H, INK, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawHero, fitCanvas, outlineText, roundRect, toWorld, type View } from './draw.ts';
 import { ART, faceUrl, img, propUrl, tinted, type PropArt } from '../assets.ts';
 
@@ -10,6 +13,8 @@ export interface MapHooks {
   /** 고른 부대가 바뀜 (null = 없음) */
   onSelect(army: Army | null): void;
   move(army: number, to: number): void;
+  /** 배 타기 (바닷가 → 다른 바닷가) */
+  ship(army: number, to: number): void;
   /** 고르지 못하는 것을 누름 (안내) */
   hint(msg: string): void;
   sfx(name: string): void;
@@ -104,8 +109,8 @@ export class MapView {
     return a.side === this.human ? this.general : this.foeGeneral ?? SIDE_ZODIAC[a.side][a.id % 6];
   }
 
-  private targets(): Map<number, 'move' | 'fight' | 'fort'> {
-    const out = new Map<number, 'move' | 'fight' | 'fort'>();
+  private targets(): Map<number, 'move' | 'fight' | 'fort' | 'ship'> {
+    const out = new Map<number, 'move' | 'fight' | 'fort' | 'ship'>();
     if (this.sel == null || this.s.pending.k !== 'orders' || this.s.pending.side !== this.human) return out;
     const a = this.s.armies.find(x => x.id === this.sel);
     if (!a || a.moved) return out;
@@ -114,6 +119,7 @@ export class MapView {
       const fight = this.s.armies.some(x => x.region === to && x.side === enemy);
       out.set(to, fight ? 'fight' : this.s.owner[to] === enemy && REGIONS[to].fort ? 'fort' : 'move');
     }
+    for (const to of shipTargets(this.s, a)) if (!out.has(to)) out.set(to, 'ship');
     return out;
   }
 
@@ -136,7 +142,8 @@ export class MapView {
       if (d < bd) { bd = d; best = a; }
     }
     if (regionAt && tg.has(regionAt.id) && this.sel != null) {
-      this.hooks.move(this.sel, regionAt.id);
+      if (tg.get(regionAt.id) === 'ship') this.hooks.ship(this.sel, regionAt.id);
+      else this.hooks.move(this.sel, regionAt.id);
       return;
     }
     if (best && best.side === this.human) {
@@ -146,7 +153,7 @@ export class MapView {
       return;
     }
     if (best && best.side !== this.human) {
-      this.hooks.hint(`적 부대 — 보병 ${best.inf} · 기병 ${best.cav} · 포병 ${best.art}`);
+      this.hooks.hint(`적 부대 — 보병 ${best.inf} · 기병 ${best.cav} · 포병 ${best.art}${linked(s, best.side)[best.region] ? '' : ' · 보급 끊김'}`);
       return;
     }
     if (regionAt) {
@@ -159,7 +166,8 @@ export class MapView {
       }
       if (this.sel != null) {
         const a = s.armies.find(x => x.id === this.sel);
-        this.hooks.hint(a?.moved ? '이 부대는 이번 턴에 이미 움직였어요' : '이웃한 지역(철도는 두 칸)으로만 갈 수 있어요');
+        this.hooks.hint(a?.moved ? '이 부대는 이번 턴에 이미 움직였어요'
+          : seasonOf(s.turn) === 3 ? '겨울에는 이웃한 지역으로 한 칸만 (산 지역은 못 가요)' : '이웃한 지역(철도는 두 칸)으로만 갈 수 있어요');
       }
       return;
     }
@@ -351,18 +359,34 @@ export class MapView {
     }
     if (!road) this.codeRoads();
     if (!rail) this.codeRail();
-    // 갈 수 있는 곳
-    const tg = this.targets();
     const pulse = 0.5 + Math.sin(this.time * 5) * 0.5;
+    this.enemyTrain(pulse);
+    // 갈 수 있는 곳 (노랑 = 이동, 빨강 = 전투 · 요새, 파랑 = 배)
+    const tg = this.targets();
     for (const [id, k] of tg) {
       const r = REGIONS[id];
-      ctx.strokeStyle = k === 'move' ? `rgba(255,211,77,${0.6 + pulse * 0.4})` : `rgba(255,77,109,${0.6 + pulse * 0.4})`;
+      const al = 0.6 + pulse * 0.4;
+      if (k === 'ship') {
+        // 배: 흰 테 위에 진한 파랑 점선 (파란 청군 땅에서도 보이게)
+        ctx.strokeStyle = `rgba(255,255,255,${al})`;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.arc(r.cx, r.cy, R + 12 + pulse * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = k === 'move' ? `rgba(255,211,77,${al})` : k === 'ship' ? `rgba(20,110,230,${al})` : `rgba(255,77,109,${al})`;
       ctx.lineWidth = 5;
       ctx.setLineDash([10, 6]);
       ctx.beginPath();
       ctx.arc(r.cx, r.cy, R + 12 + pulse * 3, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      if (k === 'ship') {
+        ctx.font = '24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⛵', r.cx - R - 10, r.cy - R + 4);
+      }
     }
     // 지역 표시
     for (const r of REGIONS) {
@@ -398,6 +422,13 @@ export class MapView {
         ctx.fillText(icons, r.cx, r.cy - R - 6);
       }
     }
+    // 겨울: 산 지역은 못 들어간다
+    if (seasonOf(s.turn) === 3) {
+      ctx.font = '26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const r of REGIONS) if (r.terrain === 'mountain') ctx.fillText('❄️', r.cx + R + 2, r.cy - R + 6);
+    }
     // 이번 지역 전투 표시
     const p = s.pending;
     if (p.k === 'battle' || p.k === 'fort') {
@@ -428,7 +459,9 @@ export class MapView {
     }
     for (const id of [...this.pos.keys()]) if (!seen.has(id)) this.pos.delete(id);
     const order = [...s.armies].sort((a, b) => (a.id === this.sel ? 1 : 0) - (b.id === this.sel ? 1 : 0));
-    for (const a of order) this.token(a, this.pos.get(a.id)!);
+    const link = [linked(s, 0), linked(s, 1)];
+    for (const a of order) this.token(a, this.pos.get(a.id)!, !link[a.side][a.region]);
+    this.ships();
     // 지역 이름은 부대 말 위에 (말이 이름을 가리지 않게): 반투명 띠 + 테두리 글자
     for (const r of REGIONS) {
       const own = s.owner[r.id];
@@ -544,14 +577,79 @@ export class MapView {
     }
   }
 
-  private token(a: Army, q: { x: number; y: number }): void {
+  /** 바다 위 배 자리: 내릴 바닷가 옆 (지도 가장자리) 바다, 위 · 아래 안내 줄을 피해서 */
+  private shipAt(to: number, i: number): { x: number; y: number } {
+    const r = REGIONS[to];
+    return { x: r.cx + (r.cx < W / 2 ? -1 : 1) * 80, y: r.cy + (r.cy < H / 2 ? 1 : -1) * (14 + i * 40) };
+  }
+
+  /** 바다 위 배: 떠난 바닷가에서 점선 + ⛵ 진영 색 원 + 병력 */
+  private ships(): void {
+    const ctx = this.ctx;
+    const seen = new Map<number, number>();
+    for (const a of this.s.sea) {
+      const i = seen.get(a.to) ?? 0;
+      seen.set(a.to, i + 1);
+      const q = this.shipAt(a.to, i);
+      const from = REGIONS[a.region];
+      const bob = Math.sin(this.time * 2.4 + a.id) * 2;
+      ctx.save();
+      ctx.strokeStyle = TEAM[a.side];
+      ctx.globalAlpha = 0.8;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(from.cx, from.cy);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#FFF8E8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y + bob, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⛵', q.x, q.y + bob + 1);
+      outlineText(ctx, String(total(a)), q.x + 18, q.y + bob + 14, 15, '#FFF8E8');
+      ctx.restore();
+    }
+  }
+
+  /** 다음 적 열차 길: 적 색 띠 + 🚂 (이번 턴에 오면 깜빡) */
+  private enemyTrain(pulse: number): void {
+    const enemy = (1 - this.human) as Side;
+    const t = nextTrain(this.s, enemy);
+    if (!t || t.route.length < 2) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = TEAM[enemy];
+    ctx.globalAlpha = t.turns === 0 ? 0.35 + pulse * 0.35 : 0.35;
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    t.route.forEach((id, i) => ctx[i ? 'lineTo' : 'moveTo'](REGIONS[id].cx, REGIONS[id].cy + 18));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const far = REGIONS[t.route[0] === REGIONS.findIndex((r) => r.capital === enemy) ? t.route[t.route.length - 1] : t.route[0]];
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🚂', far.cx + (far.cx < W / 2 ? 30 : -30), far.cy + 34);
+    ctx.restore();
+  }
+
+  private token(a: Army, q: { x: number; y: number }, cut = false): void {
     const ctx = this.ctx;
     const mine = a.side === this.human;
     const myTurn = this.s.pending.k === 'orders' && this.s.pending.side === this.human;
     const tired = mine && a.moved;
     const selected = a.id === this.sel;
     ctx.save();
-    ctx.globalAlpha = tired ? 0.7 : 1;
+    ctx.globalAlpha = tired || cut ? 0.7 : 1;
     if (selected) {
       ctx.fillStyle = 'rgba(255,211,77,.55)';
       ctx.beginPath();
@@ -627,6 +725,14 @@ export class MapView {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(n), q.x + TOKEN * 0.8, q.y + TOKEN * 0.72);
+    if (cut) {
+      // 보급 끊김: 왼쪽 아래 ⚠️
+      ctx.globalAlpha = 1;
+      ctx.font = '17px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚠️', q.x - TOKEN * 0.82, q.y + TOKEN * 0.7);
+    }
     if (tired) {
       const zz = img(propUrl('icon-sleep'));
       ctx.font = '13px sans-serif';

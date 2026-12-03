@@ -56,8 +56,8 @@
         </div>
         <div class="sidewrap">
           <div class="sides">
-            <button class="sidecard s0" id="side0" type="button" data-side="0"><b>청군</b><small>동쪽 · 쥐 소 호랑이 토끼 용 뱀</small><span class="faces" id="faces0"></span></button>
-            <button class="sidecard s1" id="side1" type="button" data-side="1"><b>홍군</b><small>서쪽 · 말 양 원숭이 닭 개 돼지</small><span class="faces" id="faces1"></span></button>
+            <button class="sidecard s0" id="side0" type="button" data-side="0"><b>청군</b><small>동쪽 · 쥐 소 호랑이 토끼 용 뱀</small><small class="trait" id="trait0"></small><span class="faces" id="faces0"></span></button>
+            <button class="sidecard s1" id="side1" type="button" data-side="1"><b>홍군</b><small>서쪽 · 말 양 원숭이 닭 개 돼지</small><small class="trait" id="trait1"></small><span class="faces" id="faces1"></span></button>
           </div>
           <div class="panel opts">
             <div class="optrow"><span class="lab">난이도</span><div class="seg" id="diffs"></div></div>
@@ -113,7 +113,9 @@
           <button class="iconbtn hidden" id="mEmo" type="button" aria-label="한마디">💬</button>
           <button class="btn primary endbtn" id="endBtn" type="button">턴 끝 ▶</button>
         </div>
+        <div class="mapinfo" id="mInfo"></div>
         <div class="feed" id="mFeed" aria-live="polite"></div>
+        <button class="btn small buybtn" id="mBuy" type="button" aria-label="모병">🎖️ 모병 <b></b></button>
         <div class="armypanel panel hidden" id="mPanel">
           <img id="mPanelImg" alt="" />
           <div class="ainfo"><b id="mPanelName"></b><span id="mPanelForce"></span></div>

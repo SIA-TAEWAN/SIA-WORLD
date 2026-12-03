@@ -11,7 +11,7 @@
  */
 import { orderAct,
   DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
-  type Army, type DuelAct, type MapEvent, type Side,
+  type Army, type DuelAct, type Side,
 } from '../rules.ts';
 import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
@@ -20,6 +20,7 @@ import { WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, typ
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
+import { cutText, feedLine, openRecruit, renderMapInfo, seasonText } from './mapinfo.ts';
 import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
 import { RemoteSeat } from './pilot.ts';
@@ -51,6 +52,8 @@ export interface PvpCtx {
 }
 export interface PvpMapHooks {
   end(): void;
+  /** 🎖️ 모병 창 */
+  recruit(): void;
   merge(): void;
   split(): void;
   menu(): void;
@@ -470,12 +473,14 @@ export class DuelGame {
     this.map = new MapView(this.sync.duel.s, this.me, this.generals[this.me], {
       onSelect: a => this.panel(a),
       move: (army, to) => this.act(['m', army, to]),
+      ship: (army, to) => { if (this.act(['h', army, to])) ctx.toast(`⛵ 배를 탔어요 — 다음 내 차례 처음에 ${REGIONS[to].name}에 내려요`, 2600); },
       hint: msg => ctx.toast(msg, 1800),
       sfx: n => ctx.sfx(n),
     });
     this.map.foeGeneral = this.generals[this.opp];
     ctx.setMapHooks({
       end: () => { this.map.select(null); this.act(['e']); },
+      recruit: () => this.recruit(),
       merge: () => this.merge(),
       split: () => this.split(),
       menu: () => this.menu(),
@@ -532,10 +537,20 @@ export class DuelGame {
     this.map.select(null);
   }
 
-  private act(a: DuelAct): void {
-    if (this.over) return;
-    if (!this.sync.request(a)) { this.ctx.toast('지금은 할 수 없어요'); return; }
+  private act(a: DuelAct): boolean {
+    if (this.over) return false;
+    if (!this.sync.request(a)) { this.ctx.toast('지금은 할 수 없어요'); return false; }
     if (a[0] === 'm') this.ctx.sfx('step');
+    return true;
+  }
+
+  /** 🎖️ 모병 창 (명령은 방장 기기를 거쳐 들어간다 — 창은 상태가 바뀌면 다시 그린다) */
+  private recruit(): void {
+    if (this.over) return;
+    const s = this.sync.duel.s;
+    const sel = this.map.sel == null ? null : s.armies.find(x => x.id === this.map.sel)?.region ?? null;
+    this.popKey = '';
+    openRecruit(this.ctx, () => this.sync.duel.s, this.me, (region, kind) => this.act(['p', region, kind]), sel);
   }
 
   receive(m: SyncMsg): void {
@@ -724,7 +739,7 @@ export class DuelGame {
       const tk = `${s.turn}:${p.side}`;
       if (tk !== this.turnKey) {
         this.turnKey = tk;
-        if (p.side === this.me) { this.ctx.mapBanner(`내 차례 · ${turnText(s.turn)}`); this.ctx.sfx('turn'); }
+        if (p.side === this.me) { this.ctx.mapBanner(`내 차례 · ${turnText(s.turn)}`); this.ctx.sfx('turn'); this.ctx.toast(seasonText(s.turn), 2600); }
         else this.ctx.mapBanner(`${this.names[this.opp]}님 차례…`, 1000);
       }
       this.map.locked = false;
@@ -797,6 +812,7 @@ export class DuelGame {
     end.disabled = !myOrders || this.over;
     const left = s.armies.filter(a => a.side === this.me && !a.moved).length;
     end.classList.toggle('glow', myOrders && left === 0);
+    renderMapInfo(s, this.me, myOrders && !this.over);
     if (!this.map.sel) $('mHint').textContent = this.over ? '' : myOrders ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : p.k === 'orders' ? `${this.names[this.opp]}님 차례` : '';
     // 남은 시간 · 상대 자리 비움
     const ms = this.sync.timeLeft();
@@ -819,7 +835,7 @@ export class DuelGame {
     p.classList.toggle('s1', a.side === 1);
     $<HTMLImageElement>('mPanelImg').src = faceUrl(this.generals[a.side]);
     $('mPanelName').textContent = `${REGIONS[a.region].name} 부대${a.moved ? ' 💤' : ''}`;
-    $('mPanelForce').textContent = forceText(a);
+    $('mPanelForce').textContent = forceText(a) + cutText(this.sync.duel.s, a);
     const others = this.sync.duel.s.armies.filter(x => x.side === a.side && x.region === a.region && x.id !== a.id);
     $('mMerge').classList.toggle('hidden', !others.length);
     $('mSplit').classList.toggle('hidden', total(a) < 2 || a.side !== this.me);
@@ -1037,18 +1053,4 @@ export class DuelGame {
   }
 }
 
-function feedLine(e: MapEvent): [string, number] | null {
-  const rn = (r: number) => REGIONS[r].name;
-  const sn = (s: Side) => SIDE_NAME[s];
-  switch (e.k) {
-    case 'ship': return [`⛵ ${sn(e.side)} 배 지원군 보병 ${e.inf} (${rn(e.region)})`, e.side];
-    case 'supply': return [`🚂 ${sn(e.side)} 보급 열차 💰+${e.amount}`, e.side];
-    case 'raided': return [e.ok ? `💥 ${sn(e.side)}이 열차를 털었어요 💰+${e.amount}` : `🚂 ${sn(e.side)}의 열차 습격 실패`, e.side];
-    case 'buy': return [`🎖️ ${sn(e.side)} 새 부대 (${rn(e.region)})`, e.side];
-    case 'capture': return [`🚩 ${sn(e.side)} ${rn(e.region)} 차지`, e.side];
-    case 'battle': return [`⚔️ ${rn(e.region)} 전투 — ${sn(e.side)} 공격 ${e.won ? '성공' : '실패'}`, e.side];
-    case 'fort': return [`🏰 ${rn(e.region)} 요새 ${e.ok ? '함락' : '공격 실패'} (${sn(e.side)})`, e.side];
-    default: return null;
-  }
-}
 
