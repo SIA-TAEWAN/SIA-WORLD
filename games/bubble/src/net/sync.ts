@@ -14,9 +14,11 @@
  *  - 손님 화면 = 예측한 판 전체(predictAll, 되감아 다시 돌리기): 받은 줄은 오는 대로 바로 확정 상태에 돌리고(완충 없음),
  *    그 확정 상태를 복사해 방장이 아직 쓰지 않은 내 입력(q 다음)과 상대의 마지막 입력으로 '지금'까지 앞질러 돌린 판을 그린다.
  *    내 조작은 내 기기에서 혼자 할 때처럼 바로 보이고, 상대 입력이 예측과 달랐던 것만 확정이 올 때 고쳐진다.
+ *  - 상대(방장) 캐릭터만은 예측하지 않는다: 확정된 틱의 실제 위치를 조금 늦춰 고르게 틀어 준다 (RemoteTrack).
+ *    마지막 입력이 이어진다고 앞질러 그리면 방향을 바꾸거나 멈추거나 뛸 때마다 틀린 자리에서 끌려와 끊겨 보인다.
  *  - 직접 연결(WebRTC)일 때는 묶지 않고 틱마다 보낸다(batch 1) — 서버를 거칠 때만 초당 20번 한도 때문에 4틱씩.
  */
-import { INPUT, INPUT_BITS, INPUT_MASK, hashState, isOver, step, type GameEvent, type GameState } from '../rules.ts';
+import { H, INPUT, INPUT_BITS, INPUT_MASK, TPS, hashState, isOver, step, type GameEvent, type GameState, type Player } from '../rules.ts';
 
 /** 방장이 입력 줄을 보내는 간격 (틱) — 초당 15번 (realtime eventsPerSecond 20 안에 여유) */
 export const BATCH_TICKS = 4;
@@ -276,4 +278,66 @@ export function predictAll(s: GameState, n: number, me: number, other: number, m
     if (isOver(c)) break;
   }
   return { s: c, steps };
+}
+
+// ---------------- 손님: 상대(방장) 캐릭터 틀어 주기 ----------------
+
+const TICK_MS = 1000 / TPS;
+/** 상대 캐릭터 재생: 도착 시각을 보는 창(ms) · 여유(틱) · 늦추는 폭(틱) · 따라잡는 빠르기 · 이보다 벌어지면 바로 옮김(틱) */
+export const REMOTE = { window: 3000, margin: 1, min: 1, max: 14, rate: 0.15, snap: 30 } as const;
+
+/**
+ * 확정된 틱마다 상대 캐릭터를 받아 두고(push), 화면이 그릴 때(sample) 일정한 빠르기로 틀어 준다.
+ * 틱 n 이 도착한 시각 − n × 틱 길이 = 그 틱의 '늦음'. 최근 창에서 가장 늦었던 만큼(+여유) 늦춰 틀면
+ * 묶음으로 오거나 들쭉날쭉 와도 그릴 틱이 늘 와 있다. 늦춤이 바뀌면 재생 빠르기를 ±15 % 안에서 조절해 따라간다.
+ */
+export class RemoteTrack {
+  private snaps: Player[] = [];
+  /** snaps[0] 의 틱 번호 */
+  private head = 0;
+  /** 지금 그리는 틱 (소수) */
+  private pt = NaN;
+  private lastMs = 0;
+  private offs: { at: number; off: number }[] = [];
+
+  get newest() { return this.head + this.snaps.length - 1; }
+  /** 지금 그리는 틱 (확인용) */
+  get playing() { return this.pt; }
+
+  reset() { this.snaps = []; this.offs = []; this.pt = NaN; }
+
+  /** 틱 n 을 돈 뒤의 상대. now = 이 틱이 도착한(돌린) 시각 — 한 번에 여러 틱이 오면 같은 값 */
+  push(n: number, p: Player, now: number) {
+    if (this.snaps.length && n !== this.newest + 1) this.reset();
+    if (!this.snaps.length) this.head = n;
+    this.snaps.push({ ...p });
+    // 한 묶음에서는 첫 틱이 가장 늦게 온 셈이다
+    const last = this.offs[this.offs.length - 1];
+    if (!last || last.at !== now) this.offs.push({ at: now, off: now - n * TICK_MS });
+  }
+
+  /** 지금 그릴 상대 (아직 받은 것이 없으면 null) */
+  sample(now: number): Player | null {
+    if (!this.snaps.length) return null;
+    while (this.offs.length > 1 && now - this.offs[0].at > REMOTE.window) this.offs.shift();
+    let lo = Infinity, hi = -Infinity;
+    for (const o of this.offs) { if (o.off < lo) lo = o.off; if (o.off > hi) hi = o.off; }
+    const delay = Math.min(REMOTE.max, Math.max(REMOTE.min, (hi - lo) / TICK_MS + REMOTE.margin));
+    const target = (now - lo) / TICK_MS - delay;
+    const dt = Math.max(0, (now - this.lastMs) / TICK_MS);
+    this.lastMs = now;
+    if (Number.isNaN(this.pt) || Math.abs(target - (this.pt + dt)) > REMOTE.snap) this.pt = target;
+    else {
+      const err = target - (this.pt + dt);
+      this.pt += dt + Math.max(-REMOTE.rate * dt, Math.min(REMOTE.rate * dt, err));
+    }
+    this.pt = Math.max(this.head, Math.min(this.newest, this.pt));
+    const i = Math.floor(this.pt) - this.head;
+    if (i > 0) { this.snaps.splice(0, i); this.head += i; }
+    const a = this.snaps[0], b = this.snaps[1] ?? a;
+    const k = this.pt - this.head;
+    // 되살아남 · 위아래 넘어감 · 죽음: 사이를 긋지 않는다
+    if (a.mode !== b.mode || Math.abs(a.y - b.y) > H / 2 || Math.abs(a.x - b.x) > H / 2) return k < 0.5 ? a : b;
+    return { ...a, x: Math.round(a.x + (b.x - a.x) * k), y: Math.round(a.y + (b.y - a.y) * k) };
+  }
 }

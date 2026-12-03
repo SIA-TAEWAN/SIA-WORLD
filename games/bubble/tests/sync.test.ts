@@ -368,3 +368,81 @@ describe('대화방', () => {
     expect(g.pass(1000)).toBe(true);
   });
 });
+
+/**
+ * 망 흉내 한 판: delay() ms 뒤에 닿는다 (앞 메시지보다 먼저 닿지 않는다).
+ * 손님 화면에 그려지는 방장(1P) 캐릭터가 프레임마다 넘어간 틱 수를 모은다.
+ */
+function trackRun(seed: number, frames: number, o: { delay: (rnd: () => number) => number; fast: boolean }) {
+  let now = 0;
+  let r = seed;
+  const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 2 ** 32; };
+  const q: { at: number; to: 'h' | 'g'; m: NetMsg }[] = [];
+  const lastAt = { h: 0, g: 0 };
+  const fns = { h: new Set<(m: NetMsg) => void>(), g: new Set<(m: NetMsg) => void>() };
+  let needs = 0;
+  const link = (me: 'h' | 'g'): Link => ({
+    fast: () => o.fast,
+    send: (m) => {
+      const to = me === 'h' ? 'g' : 'h';
+      if (m.t === 'need') needs++;
+      const at = Math.max(lastAt[to], now + o.delay(rnd));
+      lastAt[to] = at;
+      q.push({ at, to, m: JSON.parse(JSON.stringify(m)) });
+    },
+    onMsg: (fn) => { fns[me].add(fn); return () => fns[me].delete(fn); },
+  });
+  const deliver = () => {
+    q.sort((a, b) => a.at - b.at);
+    while (q.length && q[0].at <= now) { const x = q.shift()!; fns[x.to].forEach((f) => f(x.m)); }
+  };
+  const chars = [{ character: 'rat' }, { character: 'tiger' }];
+  const game = () => { const g = createGame({ seed, startRegion: 3, players: chars }); for (const p of g.players) p.lives = 99; return g; };
+  const hostRun = new Run(game());
+  const guestRun = new Run(game());
+  const host = new HostSession(link('h'), 'run1', hostRun, () => now);
+  const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
+  const hm = newBotMemo(), gm = newBotMemo();
+  const steps: number[] = [];
+  let behind = 0;
+  for (let f = 0; f < frames && !hostRun.over; f++) {
+    const dt = 14 + rnd() * 6;
+    now += dt;
+    hostRun.update(dt, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
+    deliver();
+    guest.update(dt);
+    guest.frame(dt, () => botInput(guest.view.s, 1, gm));
+    const p0 = guest.track.playing;
+    const shown = guest.view.override?.(0);
+    if (f > 300 && shown && !Number.isNaN(p0)) {
+      steps.push(guest.track.playing - p0);
+      behind += hostRun.n - guest.track.playing;
+    }
+  }
+  host.flush();
+  for (let i = 0; i < 300; i++) { now += DT; deliver(); guest.update(DT); }
+  return { hostRun, guestRun, guest, steps, needs, behind: behind / Math.max(1, steps.length) };
+}
+
+describe('손님 화면의 방장 캐릭터 (RemoteTrack)', () => {
+  const stats = (steps: number[]) => ({
+    stalled: steps.filter((d) => d < 0.3).length / steps.length,
+    jumped: steps.filter((d) => d > 2.2).length / steps.length,
+  });
+
+  it('서버를 거치는 길(4틱 묶음 · 40~150 ms 흔들림)에서도 방장 캐릭터가 멈췄다 튀지 않고 고르게 움직인다', () => {
+    const r = trackRun(11, 3000, { delay: (rnd) => 40 + rnd() * 110, fast: false });
+    const s = stats(r.steps);
+    expect(r.steps.length).toBeGreaterThan(2000);
+    expect(s.stalled).toBeLessThan(0.03);
+    expect(s.jumped).toBeLessThan(0.01);
+    expect(syncHash(r.guestRun.s)).toBe(syncHash(r.hostRun.s));
+  });
+
+  it('직접 연결(틱마다 · 15~35 ms)에서는 방장 캐릭터가 5틱 안팎만 늦는다', () => {
+    const r = trackRun(12, 2000, { delay: (rnd) => 15 + rnd() * 20, fast: true });
+    const s = stats(r.steps);
+    expect(s.stalled).toBeLessThan(0.02);
+    expect(r.behind).toBeLessThan(6);
+  });
+});
