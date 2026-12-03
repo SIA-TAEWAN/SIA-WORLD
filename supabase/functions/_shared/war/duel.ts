@@ -5,7 +5,7 @@
  * 두 기기는 방장이 정한 순서의 acts(DuelAct[])를 똑같이 넣어 같은 상태를 계산한다 — 이 acts 가 한 판의 기록이다.
  * 끝나면 war-finish 가 replayDuel(같은 씨앗 · 같은 acts)로 다시 돌려 이긴 진영을 정한다.
  *
- * 기록 한 줄 (DuelAct) — Solo 의 SoloAct 와 같은 모양에 아래만 다르다:
+ * 기록 한 줄 (DuelAct) — Solo 의 SoloAct 와 같은 모양 (모병 ['p', 지역, 종류] · 배 ['h', 부대, 바닷가] 포함)에 아래만 다르다:
  *   ['b', 1, 입력0, 입력1]          실시간 전투: 팀 0 = 청군(진영 0) · 팀 1 = 홍군(진영 1) 의 틱별 입력 기록 (전투 안 🤖 자동이 켜진 동안은 AI 가 낸 입력 그대로)
  *   ['b', 0]                      옛 기록만: 계산으로 끝낸 자동 전투 (지금 화면은 늘 실시간 전투라 만들지 않는다 — 다시 돌리기는 그대로 된다)
  *   ['q', 진영]                    그 진영 항복 (끊겨서 2분 넘게 안 돌아온 쪽도 이것으로 진다)
@@ -18,12 +18,14 @@ import { BTL, createBattle, stepBattle, type BattleConfig, type BattleResult } f
 import { autoBattle } from './autobattle.ts';
 import type { ActionConfig } from './action.ts';
 import { LogError, LogReader, decodeLog } from './log.ts';
-import { VerifyError, playActionLog } from './run.ts';
+import { VerifyError, actOrder, playActionLog } from './run.ts';
 
 export type DuelAct =
   | ['m', number, number]
   | ['g', number, number]
   | ['s', number, number, number, number]
+  | ['p', number, number]
+  | ['h', number, number]
   | ['e']
   | ['b', 0]
   | ['b', 1, string, string]
@@ -53,7 +55,6 @@ export const DUEL_DIFFICULTY: Difficulty = 'normal';
 /** 지도 턴 제한 (ms) · 습격 고르기 제한 · 요새 · 열차 (팝업 + 액션) 제한 · 끊긴 상대를 기다리는 시간 (이 안에 돌아오면 이어서 한다) */
 export const DUEL_TIME = { orders: 60_000, raid: 30_000, action: 110_000, away: 120_000 } as const;
 
-const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const isLog = (v: unknown) => typeof v === 'string' && v.length <= LOG_CAP.chars;
 
 /** 두 팀의 입력 기록으로 전투를 끝까지 돌린다. 두 기록이 다 끝나도 결과가 안 나면 VerifyError('short battle') */
@@ -105,14 +106,16 @@ export class Duel {
     const p = this.s.pending;
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
-    return { seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side, fort: isFort(p.region) };
+    return {
+      seed: p.seed, terrain: p.terrain, forces: p.side === 0 ? [att, def] : [def, att], defender: (1 - p.side) as Side, fort: isFort(p.region), sides: [0, 1], bridgeHp: p.bridgeHp,
+    };
   }
 
   actionConfig(): ActionConfig {
     const p = this.s.pending;
     if (p.k !== 'fort' && p.k !== 'train') throw new VerifyError('no action');
     const capital = p.k === 'fort' && REGIONS[p.region].capital !== undefined;
-    return { kind: p.k, seed: p.seed, difficulty: capital ? 'hard' : DUEL_DIFFICULTY };
+    return capital ? { kind: p.k, seed: p.seed, difficulty: 'hard', capital } : { kind: p.k, seed: p.seed, difficulty: DUEL_DIFFICULTY };
   }
 
   /** 이 결정을 넣을 수 있는가 (상태는 그대로) */
@@ -144,14 +147,13 @@ export class Duel {
         case 'g':
         case 'e':
         case 's':
-          if (p.k !== 'orders' || who === null) throw new VerifyError('bad act');
-          if (a[0] === 'e' && a.length === 1) order(this.s, who, { t: 'end' });
-          else if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) order(this.s, who, { t: 'move', army: a[1], to: a[2] });
-          else if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) order(this.s, who, { t: 'merge', a: a[1], b: a[2] });
-          else if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99)))
-            order(this.s, who, { t: 'split', army: a[1], f: { inf: a[2], cav: a[3], art: a[4] } });
-          else throw new VerifyError('bad act');
+        case 'p':
+        case 'h': {
+          const o = actOrder(a);
+          if (p.k !== 'orders' || who === null || !o) throw new VerifyError('bad act');
+          order(this.s, who, o);
           break;
+        }
         case 'b': {
           if (p.k !== 'battle') throw new VerifyError('bad act');
           const cfg = this.battleConfig();

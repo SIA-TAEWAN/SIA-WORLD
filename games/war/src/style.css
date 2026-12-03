@@ -99,7 +99,19 @@ canvas{display:block;touch-action:none}
 .endbtn{font-size:18px;min-height:40px;padding:4px 14px}
 .endbtn.glow{animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 5px 0 var(--ink),0 0 0 5px rgba(255,255,255,.85)}}
-.feed{position:absolute;left:max(10px,var(--safe-l));top:calc(52px + var(--safe-t));display:flex;flex-direction:column;gap:3px;pointer-events:none;max-width:40vw}
+.mapinfo{position:absolute;left:50%;top:calc(46px + var(--safe-t));transform:translateX(-50%);max-width:calc(100vw - 20px);background:rgba(42,26,16,.55);color:var(--white);border-radius:999px;padding:2px 12px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.buybtn{position:absolute;left:max(10px,var(--safe-l));bottom:max(8px,var(--safe-b));display:inline-flex;align-items:center;gap:4px}
+.buybtn b{font-weight:normal;font-size:13px;color:var(--ink-soft)}
+.buybtn.can{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep))}
+.buybtn.can b{color:var(--ink)}
+.rcspots{flex-wrap:wrap;margin:4px 0}
+.rcbuys{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
+.rcbuy{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 6px;min-height:58px}
+.rcbuy span{font-size:17px}
+.rcbuy small{margin:0;font-size:12px}
+.rcbuy b{font-weight:normal;font-size:15px}
+.sidecard .trait{font-size:12px;color:var(--ink);background:rgba(255,255,255,.55);border-radius:8px;padding:0 6px;margin:1px 0}
+.feed{position:absolute;left:max(10px,var(--safe-l));top:calc(70px + var(--safe-t));display:flex;flex-direction:column;gap:3px;pointer-events:none;max-width:40vw}
 .feed div{background:rgba(255,248,232,.92);border:2px solid var(--ink);border-radius:12px;padding:2px 8px;font-size:13px;animation:feedin .25s ease-out}
 .feed div.s0{border-left:6px solid var(--team-a)}
 .feed div.s1{border-left:6px solid var(--team-b)}
@@ -137,7 +149,7 @@ canvas{display:block;touch-action:none}
 .autobtn.on b{background:var(--ink);color:var(--white)}
 .autobtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .autobtn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
-.autonote{display:none;position:absolute;left:max(12px,var(--safe-l));top:calc(104px + var(--safe-t));color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:14px;pointer-events:none;white-space:nowrap}
+.autonote{display:none;position:absolute;left:max(12px,var(--safe-l));top:calc(104px + var(--safe-t));color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:14px;pointer-events:none;white-space:normal;max-width:calc(100% - 24px)}
 #battle.auto .autonote{display:block}
 #battle.auto .units,#battle.auto .acts{opacity:.5}
 #battle.auto .ubtn.sel{transform:none;box-shadow:0 3px 0 var(--ink)}
@@ -156,7 +168,14 @@ canvas{display:block;touch-action:none}
 .angle b{font-weight:normal;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:15px}
 .acts .only-inf,.acts .only-art{display:none}
 .acts[data-sel="0"] .only-inf{display:block}
-.acts[data-sel="2"] .only-art{display:flex}
+.acts[data-sel="0"] .angle.only-inf,.acts[data-sel="2"] .only-art{display:flex}
+.cbtn.form{min-width:clamp(64px,10vw,84px);font-size:14px;padding:0 6px}
+.cbtn.form.sel{background:var(--primary)}
+.cbtn.volley{min-width:clamp(58px,9vw,78px);font-size:14px;line-height:1.1;padding:0 6px;background:rgba(255,236,200,.85)}
+.bhint{position:absolute;left:50%;top:calc(58px + var(--safe-t));transform:translateX(-50%);width:min(520px,calc(100% - 24px));padding:8px 14px 6px;font-size:14px;z-index:5;cursor:pointer}
+.bhint ol{margin:4px 0;padding-left:20px;text-align:left}
+.bhint li{margin:2px 0}
+.bhint small{display:block;text-align:center;color:var(--ink-soft);font-size:12px}
 .keyhint{position:absolute;left:50%;bottom:max(4px,var(--safe-b));transform:translateX(-50%);font-size:12px;color:var(--white);-webkit-text-stroke:.8px var(--ink);paint-order:stroke fill;white-space:nowrap;pointer-events:none;opacity:.9}
 @media (pointer:coarse){.keyhint{display:none}}
 
@@ -203,6 +222,9 @@ canvas{display:block;touch-action:none}
 
 /* 낮은 가로 화면 (휴대폰) */
 @media (max-height:440px){
+  .mapinfo{font-size:12px;top:calc(42px + var(--safe-t))}
+  .feed{top:calc(64px + var(--safe-t))}
+  .rcbuy{min-height:48px}
   .logo{font-size:44px}
   .menu{gap:7px}
   .menu .big{font-size:22px;min-height:48px}
@@ -212,6 +234,13 @@ canvas{display:block;touch-action:none}
   .pop h2{font-size:22px}
   .result .big{font-size:32px}
   .stars{font-size:26px}
+  .acts{gap:5px}
+  .acts .cbtn{min-width:52px;padding:0 6px}
+  .acts .cbtn.go{min-width:72px}
+  .cbtn.form{min-width:58px;font-size:13px}
+  .cbtn.volley{min-width:52px;font-size:13px}
+  .bhint{font-size:13px;top:calc(50px + var(--safe-t))}
+  .bhint li{margin:0}
 }
 
 /* ---------- 1:1 대전 (방 목록 · 대기실) ---------- */

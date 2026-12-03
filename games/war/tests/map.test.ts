@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADJ, CAPITAL, MAP, MIRROR, RAIL_LINE, REGIONS, armiesAt, armiesOf, battleForces, createMap, decideRaid, firstSide, isRail, order, reachable,
+  ADJ, CAPITAL, FACTION_MAP, MAP, MIRROR, RAIL_LINE, REGIONS, armiesAt, armiesOf, battleForces, createMap, decideRaid, firstSide, isRail, order, reachable,
   regionCount, resign, resolveBattle, resolveFort, resolveTrain, trainRoute, type MapState, type Side,
 } from '../src/rules.ts';
 import { why } from './helpers.ts';
@@ -35,10 +35,13 @@ describe('지도', () => {
       expect(s.owner[6]).toBe(-1);
       expect(armiesOf(s, 0).length).toBeGreaterThanOrEqual(3);
       expect(s.pending).toEqual({ k: 'orders', side: first });
-      expect(s.money[1 - first]).toBe(MAP.secondMoney);
+      expect(s.money[1 - first]).toBe(MAP.startMoney + FACTION_MAP.startMoney[1 - first] + MAP.secondMoney);
       const second = (1 - first) as Side;
       const bonus = armiesAt(s, first === 0 ? 3 : 7, second)[0];
       expect(bonus.inf).toBe(MAP.baseForce.inf + MAP.secondForce.inf);
+      // 홍군 기마: 처음 부대마다 기병을 더
+      expect(armiesOf(s, 1).every((a) => a.cav >= MAP.baseForce.cav + FACTION_MAP.startCav[1])).toBe(true);
+      expect(armiesAt(s, 10, 0)[0].cav).toBe(MAP.baseForce.cav + FACTION_MAP.startCav[0]);
     }
   });
 
@@ -171,36 +174,26 @@ describe('지도', () => {
     expect([s.winner, s.why]).toEqual([0, 'wipe']);
   });
 
-  it('보급 열차 · 새 부대 · 습격', () => {
+  it('보급 열차: 매 차례 철도역마다 돈 (청군 산업 +), 적 부대가 열차 길 위에 있으면 습격', () => {
     const s = createMap(seedFirst(0), { events: false });
-    // 청군이 가운데 역(5)을 차지
-    order(s, 0, { t: 'move', army: armiesAt(s, 7, 0)[0].id, to: 5 });
+    // 1턴 청군 먼저: 철도역 1개 (수도) → 3 + 산업 1
+    expect(s.log.find((e) => e.k === 'supply')).toEqual({ k: 'supply', side: 0, amount: MAP.moneyPerStation + FACTION_MAP.stationBonus[0] });
+    expect(s.money[0]).toBe(MAP.startMoney + 4);
     endTurn(s);
-    endTurn(s); // 홍 1턴
-    // 2턴 홍군 먼저: 홍군 역 1개 → 5 (+ 처음 돈 5) = 10 → 새 부대
-    expect(s.turn).toBe(2);
-    expect(s.log.some((e) => e.k === 'buy' && e.side === 1)).toBe(true);
-    expect(s.money[1]).toBe(0);
-    // 홍군 부대를 철도 위 5 에 두면 청군 열차를 습격할 수 있다 — 여기서는 3(철도 위, 청군 열차 길 아님) 이라 습격 없음
-    expect(trainRoute(s, 0)).toEqual([5, 7, 10]);
-    const red = armiesAt(s, 3, 1)[0];
-    order(s, 1, { t: 'move', army: red.id, to: 5 });
-    resolveBattle(s, { attackerWon: true, att: red, def: { inf: 1, cav: 0, art: 0 } });
-    endTurn(s);
-    // 청군 차례: 청군 철도역은 10 뿐(5 를 잃음) → 열차 길 [10] → 습격 없음, 돈 5
-    expect(s.pending.k).toBe('orders');
-    expect(s.money[0]).toBe(5);
-    // 홍군이 가운데 역(5)을 갖고 그 위에 청군 부대가 있으면 (테스트용으로 직접) → 2턴 홍군 보급 때 청군이 습격할지 고른다
+    expect(s.money[1]).toBe(MAP.startMoney + FACTION_MAP.startMoney[1] + MAP.moneyPerStation - FACTION_MAP.supplyCut[1]);
+    expect(trainRoute(s, 0)).toEqual([10]);
+    // 홍군이 가운데 역(5)을 갖고 그 위에 청군 부대가 있으면 (테스트용으로 직접) → 홍군 다음 보급 때 청군이 습격할지 고른다
     const s2 = createMap(seedFirst(1), { events: false });
     s2.owner[5] = 1;
     armiesAt(s2, 7, 0)[0].region = 5;
-    while (s2.pending.k === 'orders' && s2.turn < 3) endTurn(s2);
-    expect(s2.pending).toMatchObject({ k: 'raid', side: 0, victim: 1, amount: 10 });
+    expect(trainRoute(s2, 1)).toEqual([1, 3, 5]);
+    while (s2.pending.k === 'orders') endTurn(s2);
+    expect(s2.pending).toMatchObject({ k: 'raid', side: 0, victim: 1, amount: 6, region: 5 });
     decideRaid(s2, true);
     expect(s2.pending.k).toBe('train');
     const before = s2.money[0];
     resolveTrain(s2, true);
-    expect(s2.money[0]).toBe(before + 10);
+    expect(s2.money[0]).toBe(before + 6);
     expect(s2.pending).toEqual({ k: 'orders', side: 1 });
   });
 

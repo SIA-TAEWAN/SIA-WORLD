@@ -9,24 +9,29 @@
  *   ['m', 부대, 지역]            이동 (철도 두 칸 포함)
  *   ['g', 부대a, 부대b]          b 를 a 에 합치기
  *   ['s', 부대, 보병, 기병, 포병]  그만큼 떼어 새 부대
+ *   ['p', 지역, 종류]            모병 (종류 = config BUY 번호: 0 보병 2명 · 1 기병 1명 · 2 포병 1문 · 3 새 부대)
+ *   ['h', 부대, 바닷가]           배 타기 (다음 내 차례 처음에 그 바닷가에 내린다)
  *   ['e']                       턴 끝
  *   ['b', 1, 입력기록]           전투 (사람 = 팀 0, 왼쪽). 화면 안 🤖 자동이 켜진 동안은 자동 AI 가 낸 입력이 그대로 기록된다
  *   ['b', 0]                    옛 기록만: 계산으로 끝낸 자동 전투 (지금 화면은 만들지 않는다 — 저장된 판 · 옛 기록을 다시 돌리려고 남겨 둔다)
  *   ['f', 입력기록]              요새 공격 (사람이 공격할 때)
  *   ['r', 0|1]                  적 열차를 습격할지 · ['t', 입력기록] 열차 습격
+ *   ['d', 입력기록]              막기: AI 가 내 요새(수도)를 공격하거나 내 열차를 습격할 때 사람이 지킨 기록 (fortdef · traindef, 빈 기록 = 못 지킴)
  *   ['q']                       항복
  * 입력기록 = log.ts 모양 (전투 비트는 battle.ts, 액션 비트는 action.ts 맨 위).
- * 전투 · 액션 씨앗은 지도 상태가 정한다 (pending.seed). 전투 상대 AI 는 BattleAi(1, 난이도, mixSeed(seed, 1)).
+ * 전투 · 액션 씨앗은 지도 상태가 정한다 (pending.seed). 막기도 같은 pending.seed 로 actionConfig() 가 fortdef / traindef 를 만든다.
+ * new Solo(setup, { aiActions: 'chance' }) 는 막기 화면 없이 예전처럼 확률(MAP.aiFortPct / aiRaidPct)로 정한다 — 사람이 없는 AI 끼리 판(밸런스)만,
+ * 기록 검증(replaySolo · verifySolo)은 늘 막기 ('d') 를 기다린다. 전투 상대 AI 는 BattleAi(1, 난이도, mixSeed(seed, 1)).
  * 기록이 판이 끝나기 전에 멈추면 항복으로 본다. 끝난 뒤에 더 있으면 'after end'.
  */
 import { LOG_CAP, WAR_RULES, type Difficulty, type Side, MAP, DIFFICULTIES, total } from './config.ts';
 import {
   actor, battleForces, createMap, decideRaid, mapChance, order, resign, resolveBattle, resolveFort, resolveTrain,
-  MapError, REGIONS, isFort, type MapState, type Pending,
+  MapError, REGIONS, isFort, type MapState, type Order, type Pending,
 } from './map.ts';
 import { BTL, createBattle, quitBattle, stepBattle, type BattleConfig, type BattleResult } from './battle.ts';
 import { autoBattle } from './autobattle.ts';
-import { ACT, createAction, quitAction, stepAction, type ActionConfig } from './action.ts';
+import { actionLimit, createAction, quitAction, stepAction, type ActionConfig } from './action.ts';
 import { BattleAi, MapAi } from './ai.ts';
 import { LogError, LogReader, decodeLog } from './log.ts';
 import { mixSeed } from './rng.ts';
@@ -39,12 +44,15 @@ export type SoloAct =
   | ['m', number, number]
   | ['g', number, number]
   | ['s', number, number, number, number]
+  | ['p', number, number]
+  | ['h', number, number]
   | ['e']
   | ['b', 0]
   | ['b', 1, string]
   | ['f', string]
   | ['r', 0 | 1]
   | ['t', string]
+  | ['d', string]
   | ['q'];
 
 export interface SoloSetup {
@@ -87,8 +95,7 @@ export function playBattleLog(cfg: BattleConfig, ai: BattleAi, log: unknown): Ba
 /** 입력 기록으로 액션을 끝까지 돌린다. 기록이 먼저 끝나면 실패 */
 export function playActionLog(cfg: ActionConfig, log: unknown): boolean {
   const a = createAction(cfg);
-  const limit = cfg.kind === 'fort' ? ACT.fort.limit : ACT.train.limit;
-  const reader = new LogReader(decodeLog(log, limit));
+  const reader = new LogReader(decodeLog(log, actionLimit(cfg)));
   for (;;) {
     const bits = reader.next();
     if (bits === null) break;
@@ -102,6 +109,36 @@ export function playActionLog(cfg: ActionConfig, log: unknown): boolean {
 const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const isLog = (v: unknown) => typeof v === 'string' && v.length <= LOG_CAP.chars;
 
+export interface SoloOptions {
+  /** AI 의 요새 공격 · 열차 습격: 'defend' = 사람이 막기 액션 ('d') · 'chance' = 확률 (AI 끼리 판 전용, 기록 검증과 다르다) */
+  aiActions?: 'defend' | 'chance';
+}
+
+/** 명령 → 기록 한 줄 (AI 명령을 사람 자리에 넣을 때 · 1:1 · 검사) */
+export function orderAct(o: Order): ['m', number, number] | ['g', number, number] | ['s', number, number, number, number] | ['p', number, number] | ['h', number, number] | ['e'] {
+  switch (o.t) {
+    case 'move': return ['m', o.army, o.to];
+    case 'merge': return ['g', o.a, o.b];
+    case 'split': return ['s', o.army, o.f.inf, o.f.cav, o.f.art];
+    case 'buy': return ['p', o.region, o.kind];
+    case 'ship': return ['h', o.army, o.to];
+    default: return ['e'];
+  }
+}
+
+/** 명령 기록 한 줄 → 명령 (모양이 틀리면 null) */
+export function actOrder(a: readonly unknown[]): Order | null {
+  if (a[0] === 'e' && a.length === 1) return { t: 'end' };
+  if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'move', army: a[1] as number, to: a[2] as number };
+  if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) return { t: 'merge', a: a[1] as number, b: a[2] as number };
+  if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99))) {
+    return { t: 'split', army: a[1] as number, f: { inf: a[2] as number, cav: a[3] as number, art: a[4] as number } };
+  }
+  if (a[0] === 'p' && a.length === 3 && isInt(a[1], 0, 11) && isInt(a[2], 0, 3)) return { t: 'buy', region: a[1] as number, kind: a[2] as 0 | 1 | 2 | 3 };
+  if (a[0] === 'h' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'ship', army: a[1] as number, to: a[2] as number };
+  return null;
+}
+
 export class Solo {
   s: MapState;
   ai: MapAi;
@@ -111,9 +148,12 @@ export class Solo {
   readonly human: Side;
   readonly enemy: Side;
   readonly setup: SoloSetup;
+  /** AI 의 요새 공격 · 열차 습격을 사람이 막는가 */
+  readonly defends: boolean;
 
-  constructor(setup: SoloSetup) {
+  constructor(setup: SoloSetup, opts: SoloOptions = {}) {
     this.setup = setup;
+    this.defends = opts.aiActions !== 'chance';
     if (!DIFFICULTIES.includes(setup.difficulty) || (setup.side !== 0 && setup.side !== 1) || !Number.isInteger(setup.seed)) {
       throw new VerifyError('bad setup');
     }
@@ -132,16 +172,26 @@ export class Solo {
   get waiting(): Pending | null {
     const p = this.s.pending;
     if (p.k === 'over') return null;
-    return p.k === 'battle' || p.side === this.human ? p : null;
+    if (p.k === 'battle' || p.side === this.human) return p;
+    return this.defends && (p.k === 'fort' || p.k === 'train') ? p : null;
   }
 
-  /** 지금 전투 설정 (사람 = 팀 0) */
+  /** 지금 사람이 막아야 하는가 (AI 의 요새 공격 · 열차 습격 → actionConfig() 는 fortdef / traindef) */
+  get defending(): boolean {
+    const p = this.waiting;
+    return !!p && (p.k === 'fort' || p.k === 'train') && p.side === this.enemy;
+  }
+
+  /** 지금 전투 설정 (사람 = 팀 0, sides = [사람 진영, AI 진영] → 진영 전투 특성) */
   battleConfig(): BattleConfig {
     const p = this.s.pending;
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
     const humanAttacks = p.side === this.human;
-    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region) };
+    return {
+      seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region),
+      sides: [this.human, this.enemy], bridgeHp: p.bridgeHp,
+    };
   }
 
   /** 지금 전투의 상대 AI (화면 · 검증이 같은 것을 만든다) */
@@ -151,13 +201,15 @@ export class Solo {
     return new BattleAi(1, this.setup.difficulty, mixSeed(p.seed, 1));
   }
 
-  /** 지금 액션 설정 (요새 공격 · 열차 습격) */
+  /** 지금 액션 설정 (요새 공격 · 열차 습격, AI 가 공격하면 요새 지키기 · 열차 지키기) */
   actionConfig(): ActionConfig {
     const p = this.s.pending;
     if (p.k !== 'fort' && p.k !== 'train') throw new VerifyError('no action');
-    // 수도 요새는 늘 어려움 배치
     const capital = p.k === 'fort' && REGIONS[p.region].capital !== undefined;
-    return { kind: p.k, seed: p.seed, difficulty: capital ? 'hard' : this.setup.difficulty };
+    // 막기: 난이도 그대로, 내 수도는 더 어렵게 (capital)
+    if (p.side === this.enemy) return { kind: p.k === 'fort' ? 'fortdef' : 'traindef', seed: p.seed, difficulty: this.setup.difficulty, capital };
+    // 수도 요새는 늘 어려움 배치 + 수도 장애물 · 시간
+    return capital ? { kind: p.k, seed: p.seed, difficulty: 'hard', capital } : { kind: p.k, seed: p.seed, difficulty: this.setup.difficulty };
   }
 
   /** 사람의 결정 하나. 틀린 결정은 VerifyError('bad act') */
@@ -176,14 +228,13 @@ export class Solo {
         case 'g':
         case 'e':
         case 's':
-          if (!p || p.k !== 'orders') throw new VerifyError('bad act');
-          if (a[0] === 'e' && a.length === 1) order(this.s, this.human, { t: 'end' });
-          else if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) order(this.s, this.human, { t: 'move', army: a[1], to: a[2] });
-          else if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) order(this.s, this.human, { t: 'merge', a: a[1], b: a[2] });
-          else if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99)))
-            order(this.s, this.human, { t: 'split', army: a[1], f: { inf: a[2], cav: a[3], art: a[4] } });
-          else throw new VerifyError('bad act');
+        case 'p':
+        case 'h': {
+          const o = actOrder(a);
+          if (!p || p.k !== 'orders' || !o) throw new VerifyError('bad act');
+          order(this.s, this.human, o);
           break;
+        }
         case 'b': {
           if (!p || p.k !== 'battle') throw new VerifyError('bad act');
           const cfg = this.battleConfig();
@@ -201,10 +252,17 @@ export class Solo {
         }
         case 'f':
         case 't': {
-          if (!p || p.k !== (a[0] === 'f' ? 'fort' : 'train') || a.length !== 2 || !isLog(a[1])) throw new VerifyError('bad act');
+          if (!p || p.k !== (a[0] === 'f' ? 'fort' : 'train') || p.side !== this.human || a.length !== 2 || !isLog(a[1])) throw new VerifyError('bad act');
           const ok = playActionLog(this.actionConfig(), a[1]);
           if (a[0] === 'f') resolveFort(this.s, ok);
           else resolveTrain(this.s, ok);
+          break;
+        }
+        case 'd': {
+          if (!p || (p.k !== 'fort' && p.k !== 'train') || p.side !== this.enemy || a.length !== 2 || !isLog(a[1])) throw new VerifyError('bad act');
+          const held = playActionLog(this.actionConfig(), a[1]);
+          if (p.k === 'fort') resolveFort(this.s, !held);
+          else resolveTrain(this.s, !held);
           break;
         }
         case 'r':

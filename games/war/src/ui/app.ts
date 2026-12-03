@@ -1,11 +1,12 @@
 /**
  * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(ui/pvp.ts) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
- * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
- * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
+ * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 · (AI 가 공격하면) 요새 지키기 · 열차 지키기
+ * → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
+ * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, WAR_RULES, mixSeed, reachable, regionCount, total,
-  type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
+  BUY, BattleAi, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, actionLimit, mixSeed, reachable, regionCount, total,
+  type Army, type BattleConfig, type Difficulty, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
@@ -15,12 +16,13 @@ import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
 import { createPvp, type PvpMapHooks } from './pvp.ts';
 import { REJOIN_MS } from '../net/rejoin.ts';
+import { cutText, feedLine, openRecruit, renderMapInfo, seasonText } from './mapinfo.ts';
 
 export interface AppOpts {
   api: WarApi;
   info: WarInfo;
   local: boolean;
-  /** 테스트 모드 연습 화면 ('battle' | 'fort' | 'train') */
+  /** 테스트 모드 연습 화면 ('battle' | 'fort' | 'train' | 'fortdef' | 'traindef' | 'map') */
   tryScene: string | null;
   trySeed: number | null;
   loadSound: () => Promise<SoundModule>;
@@ -165,8 +167,18 @@ export function startApp(opts: AppOpts) {
       <ol class="howto">
         <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
         <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
-        <li>철도역 🚉 을 가지면 2턴마다 돈 💰 이 오고, 돈 ${MAP.unitCost}이면 수도에 새 부대가 생겨요. 적 열차 길에 내 부대가 있으면 <b>열차 습격</b>.</li>
-        <li><b>전투</b>: 처음엔 🤖 자동이 싸워요. 직접 하려면 [🤖 자동]을 끄거나 버튼을 누르세요 — 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
+        <li>철도역 🚉 마다 차례마다 보급 열차가 돈 💰 ${MAP.moneyPerStation}을 실어 와요. <b>🎖️ 모병</b>으로 수도나 수도와 이어진 철도역에서 병사를 사요 (보병 2명 ${BUY[0].cost} · 기병 ${BUY[1].cost} · 포병 ${BUY[2].cost} · 새 부대 ${BUY[3].cost}).</li>
+        <li>적 열차 길(철도) 위나 바로 옆에 내 부대가 있으면 <b>열차 습격</b>! 지도 위 안내 줄에 다음 적 열차가 나와요.</li>
+        <li><b>계절</b>: 한 턴이 한 계절. 🌸 봄엔 강 다리가 약하고, 🍂 가을엔 수확 💰+${MAP.harvest}, ❄️ 겨울엔 산 · 철도 두 칸 이동을 못 해요.</li>
+        <li><b>보급선</b>: 수도에서 내 땅으로 이어지지 않은 부대(⚠️)는 모병을 못 받고 겨울마다 병사를 잃어요.</li>
+        <li><b>배</b> ⛵: 바닷가 부대를 고르면 다른 바닷가가 파랗게 빛나요. 배를 타면 다음 내 차례 처음에 내려요 (적이 있으면 상륙 전투).</li>
+        <li><b>요새 공격</b>: 점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리치며 깃발까지! <b>열차 습격</b>: 나란히 달리다 사다리에 맞춰 점프, 지붕을 넘어 기관차까지.</li>
+        <li><b>지키기</b>: 적이 내 요새를 치거나 내 열차를 습격하면 30초 동안 막아요. 요새는 사다리 꼭대기에 온 적(<b>!</b>)을 주먹으로, 적이 몰린 사다리엔 [🛢️ 통]을 굴리고, 빨간 표시가 뜨면 비키거나 엎드려요. 열차는 올라오는 적을 주먹으로 떨어뜨리고, 기관차에 한 명도 닿지 않게!</li>
+        <li><b>전투</b>: 직접 조종해요 — 보병 · 기병 · 포병 중 하나를 골라 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
+        <li>전장은 <b>4줄</b>이에요. ▲▼로 보병 · 기병을 한 줄씩 옮기고, 포병은 🎯 포탄이 떨어질 줄을 골라요 (그 줄 100% · 옆 줄 40%). 적 보병이 없는 줄로 기병이 달리면 적 포까지 닿아요.</li>
+        <li>보병은 <b>모여</b>(명중 +25%, 포탄에 약함) · <b>흩어져</b>(포탄 피해 −50%, 명중 −15%), <b>일제 사격</b>(장전된 보병이 모두 쏨, 명중 +20%, 다음 장전 1.5배).</li>
+        <li>[🤖 자동]을 켜면 부관이 대신 싸워요. 다만 <b>자동 전투 중에는 사격·장전 속도가 줄어들어요 (90%)</b>.</li>
+        <li>진영 특성: 청군은 포 장전이 15% 빠르고 기병 돌진이 10% 느려요. 홍군은 기병 돌진이 10% 빨라요.</li>
         <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역이 많은 쪽이 이겨요.</li>
       </ol>
       <div class="popbtns"><button class="btn primary" id="popClose">알겠어요</button></div>`, 'dismiss');
@@ -184,6 +196,9 @@ export function startApp(opts: AppOpts) {
     void refreshCat().then(() => { if (screen === 'side') renderSide(); });
   }
   $('sideBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
+  // 진영 특성 (지도)
+  $('trait0').textContent = `🏭 산업: 보급 때 철도역마다 💰+${FACTION_MAP.stationBonus[0]}`;
+  $('trait1').textContent = `🐎 기마: 처음 부대마다 기병 +${FACTION_MAP.startCav[1]}${FACTION_MAP.supplyCut[1] ? ` · 보급 💰−${FACTION_MAP.supplyCut[1]}` : ''}`;
   for (const s of [0, 1] as Side[]) {
     $(`faces${s}`).innerHTML = SIDE_ZODIAC[s].map(id => `<img src="${faceUrl(id)}" alt="" />`).join('');
     $(`side${s}`).addEventListener('click', () => { sfx('click'); pickSide = s; renderSide(); });
@@ -271,6 +286,7 @@ export function startApp(opts: AppOpts) {
     mapView = new MapView(g.s, me, general, {
       onSelect: renderPanel,
       move: (army, to) => doAct(['m', army, to]),
+      ship: (army, to) => { if (doAct(['h', army, to])) toast(`⛵ 배를 탔어요 — 다음 내 차례 처음에 ${REGIONS[to].name}에 내려요`, 2600); },
       hint: msg => toast(msg, 1800),
       sfx: n => sfx(n),
     });
@@ -328,6 +344,7 @@ export function startApp(opts: AppOpts) {
     end.disabled = !myOrders || busy;
     const left = s.armies.filter(a => a.side === game!.setup.side && !a.moved).length;
     end.classList.toggle('glow', myOrders && left === 0);
+    renderMapInfo(s, game.setup.side, myOrders && !busy);
     $('mHint').textContent = myOrders && !mapView?.sel ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : '';
   }
 
@@ -338,7 +355,7 @@ export function startApp(opts: AppOpts) {
     p.classList.toggle('s1', a.side === 1);
     $<HTMLImageElement>('mPanelImg').src = faceUrl(game.general);
     $('mPanelName').textContent = `${REGIONS[a.region].name} 부대${a.moved ? ' 💤' : ''}`;
-    $('mPanelForce').textContent = forceText(a);
+    $('mPanelForce').textContent = forceText(a) + cutText(game.g.s, a);
     const others = game.g.s.armies.filter(x => x.side === a.side && x.region === a.region && x.id !== a.id);
     $('mMerge').classList.toggle('hidden', !others.length);
     $('mSplit').classList.toggle('hidden', total(a) < 2);
@@ -361,6 +378,14 @@ export function startApp(opts: AppOpts) {
     doAct(['e']);
   });
   $('mMenu').addEventListener('click', () => { sfx('click'); if (pvpMap) pvpMap.menu(); else openMapMenu(); });
+  $('mBuy').addEventListener('click', () => {
+    sfx('click');
+    if (pvpMap) { pvpMap.recruit(); return; }
+    if (!game || busy) return;
+    const gm = game;
+    const sel = mapView?.sel == null ? null : gm.g.s.armies.find(x => x.id === mapView!.sel)?.region ?? null;
+    openRecruit({ openPop, closePop, onBtn, toast, sfx }, () => gm.g.s, gm.setup.side, (region, kind) => game === gm && doAct(['p', region, kind]), sel);
+  });
   $('mClose').addEventListener('click', () => { if (pvpMap) pvpGame()?.deselect(); });
 
   function openSplit(id: number) {
@@ -427,6 +452,7 @@ export function startApp(opts: AppOpts) {
   function leaveGame() {
     mapView?.dispose();
     mapView = null;
+    lastSeasonTurn = 0;
     battle?.dispose();
     battle = null;
     action?.dispose();
@@ -436,34 +462,21 @@ export function startApp(opts: AppOpts) {
     renderTitle();
   }
 
-  /** 사람의 결정 하나 → 규칙에 넣고 다음으로 */
-  function doAct(a: SoloAct) {
-    if (!game) return;
+  /** 사람의 결정 하나 → 규칙에 넣고 다음으로 (false = 할 수 없음) */
+  function doAct(a: SoloAct): boolean {
+    if (!game) return false;
     const g = game.g;
     try {
       g.act(a);
     } catch {
       toast('그렇게 할 수 없어요');
-      return;
+      return false;
     }
-    if (a[0] === 'e') void api.save(game.run, g.acts);
+    // 턴 끝 · 막기 뒤에 저장 (막기를 다시 하려고 나갔다 들어오지 못하게)
+    if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts);
     if (a[0] === 'm') sfx('step');
     proceed();
-  }
-
-  const sideName = (s: Side) => SIDE_NAME[s];
-  function feedLine(e: MapEvent): [string, number] | null {
-    const rn = (r: number) => REGIONS[r].name;
-    switch (e.k) {
-      case 'ship': return [`⛵ ${sideName(e.side)} 배 지원군 보병 ${e.inf} (${rn(e.region)})`, e.side];
-      case 'supply': return [`🚂 ${sideName(e.side)} 보급 열차 💰+${e.amount}`, e.side];
-      case 'raided': return [e.ok ? `💥 ${sideName(e.side)}이 열차를 털었어요 💰+${e.amount}` : `🚂 ${sideName(e.side)}의 열차 습격 실패`, e.side];
-      case 'buy': return [`🎖️ ${sideName(e.side)} 새 부대 (${rn(e.region)})`, e.side];
-      case 'capture': return [`🚩 ${sideName(e.side)} ${rn(e.region)} 차지`, e.side];
-      case 'battle': return [`⚔️ ${rn(e.region)} 전투 — ${sideName(e.side)} 공격 ${e.won ? '성공' : '실패'}`, e.side];
-      case 'fort': return [`🏰 ${rn(e.region)} 요새 ${e.ok ? '함락' : '공격 실패'} (${sideName(e.side)})`, e.side];
-      default: return null;
-    }
+    return true;
   }
   function drainFeed(): { enemyMoved: boolean; myTurn: number | null } {
     const gm = game!;
@@ -518,6 +531,7 @@ export function startApp(opts: AppOpts) {
     next(myTurn);
   }
 
+  let lastSeasonTurn = 0;
   function next(myTurn: number | null) {
     if (!game) return;
     const gm = game;
@@ -528,20 +542,26 @@ export function startApp(opts: AppOpts) {
     if (!w) return;
     if (screen !== 'map') show('map');
     if (w.k === 'orders') {
-      if (myTurn !== null) { mapBanner(`내 차례 · ${turnText(myTurn)}`); sfx('turn'); }
+      if (myTurn !== null) {
+        mapBanner(`내 차례 · ${turnText(myTurn)}`);
+        sfx('turn');
+        // 계절이 바뀐 첫 차례: 이번 계절 안내
+        if (myTurn !== lastSeasonTurn) { lastSeasonTurn = myTurn; toast(seasonText(myTurn), 2600); }
+      }
       return;
     }
     if (w.k === 'battle') return askBattle();
+    if ((w.k === 'fort' || w.k === 'train') && g.defending) return askDefend();
     if (w.k === 'fort') {
       const pop = openPop(`<h2>🏰 요새 공격!</h2><p><b>${REGIONS[w.region].name}</b> 요새에 들어가요.${REGIONS[w.region].capital !== undefined ? ' <b>적 수도</b>라서 어려워요!' : ''}</p>
-        <p class="hint">병사 한 명으로 ${45}초 안에 깃발까지 달려요. 실패하면 보병 ${MAP.fortFailInf}명을 잃고 돌아와요.</p>
+        <p class="hint">병사 한 명으로 ${Math.round(actionLimit(g.actionConfig()) / TPS)}초 안에 깃발까지 달려요. 실패하면 보병 ${MAP.fortFailInf}명을 잃고 돌아와요.</p>
         <p class="hint">점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리쳐요!</p>
         <div class="popbtns"><button class="btn primary" id="goFort">공격 시작!</button></div>`);
       onBtn(pop, 'goFort', () => { closePop(); startAction(); });
       return;
     }
     if (w.k === 'raid') {
-      const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b>을 지나가요.</p>
+      const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b> 가까이 지나가요.</p>
         <p class="hint">습격하면 달리는 열차 사다리에 뛰어올라 지붕을 넘어 기관차까지 가야 해요 (50초). 실패해도 잃는 건 없어요.</p>
         <div class="popbtns"><button class="btn" id="rdNo">보내 주기</button><button class="btn primary" id="rdGo">습격!</button></div>`);
       onBtn(pop, 'rdNo', () => { closePop(); doAct(['r', 0]); });
@@ -551,12 +571,30 @@ export function startApp(opts: AppOpts) {
     if (w.k === 'train') startAction();
   }
 
+  /** AI 가 내 요새(수도)를 공격하거나 내 열차를 습격한다: 짧은 안내 → 막기 화면 → 결과 알림 */
+  function askDefend() {
+    const g = game!.g;
+    const p = g.s.pending;
+    if (p.k !== 'fort' && p.k !== 'train') return;
+    const sec = Math.round(actionLimit(g.actionConfig()) / TPS);
+    const pop = p.k === 'fort'
+      ? openPop(`<h2>🛡️ 적이 요새를 공격해요!</h2><p><b>${REGIONS[p.region].name}</b>${REGIONS[p.region].capital !== undefined ? ' <b>내 수도</b>' : ''} 성벽을 지켜요.</p>
+        <p class="hint">${sec}초 동안 버티면 막아 내요. 사다리 꼭대기에 온 적(<b>!</b>)은 주먹, 적이 몰린 사다리엔 🛢️ 통! 빨간 표시가 뜨면 비키거나 엎드려요.</p>
+        <p class="hint">적이 ${DEF.fortdef.need[g.setup.difficulty]}명 넘어오면 요새를 빼앗겨요.${REGIONS[p.region].capital !== undefined ? ' 수도는 사다리가 하나 더 있어요!' : ''}</p>
+        <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`)
+      : openPop(`<h2>🛡️ 적이 열차를 습격해요!</h2><p>내 보급 열차(💰${p.amount})가 <b>${REGIONS[p.region].name}</b> 가까이 지나가요. 열차를 지켜요!</p>
+        <p class="hint">${sec}초 동안 기관차를 지켜요. 사다리로 올라오는 적을 주먹으로 떨어뜨리고, 객차 사이는 점프, 신호 다리는 엎드려요.</p>
+        <p class="hint">적 한 명이라도 기관차에 닿으면 돈을 빼앗겨요.</p>
+        <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`);
+    onBtn(pop, 'goDef', () => { closePop(); startAction(); });
+  }
+
   function askBattle() {
     const gm = game!;
     const g = gm.g;
     const p = g.s.pending;
     if (p.k !== 'battle') return;
-    // 전투는 고르기 없이 늘 실시간 전투 화면으로 (안에서 🤖 자동이 처음 켜져 있다 — 끄면 직접 조종)
+    // 전투는 고르기 없이 늘 실시간 전투 화면으로 (처음엔 직접 조종 — 안에서 🤖 자동을 켤 수 있다)
     const cfg = g.battleConfig();
     const me = gm.setup.side;
     startBattle(cfg, g.battleAi(), me, gm.general, (_won, log) => doAct(['b', 1, log]));
@@ -592,6 +630,13 @@ export function startApp(opts: AppOpts) {
     const g = gm.g;
     const cfg = g.actionConfig();
     const kind = cfg.kind;
+    if (kind === 'fortdef' || kind === 'traindef') {
+      runAction(cfg, gm.setup.side, gm.general, (win, log) => {
+        toast(win ? (kind === 'fortdef' ? '🛡️ 요새를 지켜 냈어요!' : '🛡️ 열차를 지켜 냈어요!') : kind === 'fortdef' ? '요새를 빼앗겼어요…' : '열차를 털렸어요…');
+        doAct(['d', log]);
+      });
+      return;
+    }
     runAction(cfg, gm.setup.side, gm.general, (_win, log) => doAct([kind === 'fort' ? 'f' : 't', log]));
   }
 
@@ -665,8 +710,11 @@ export function startApp(opts: AppOpts) {
       const base = MAP.baseForce;
       const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1, fort: params.get('fort') === '1' };
       startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), side, general, won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
-    } else if (kind === 'fort' || kind === 'train') {
-      runAction({ kind, seed, difficulty: 'normal' }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
+    } else if (kind === 'fort' || kind === 'train' || kind === 'fortdef' || kind === 'traindef') {
+      // &diff=easy|normal|hard · &capital=1 (수도 요새)
+      const d = (DIFFS.includes(params.get('diff') as Difficulty) ? params.get('diff') : 'normal') as Difficulty;
+      const capital = params.get('capital') === '1' && (kind === 'fort' || kind === 'fortdef');
+      runAction({ kind, seed, difficulty: d, ...(capital ? { capital } : {}) }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
     } else if (kind === 'map') {
       newGame({ seed, difficulty: 'normal', side }, 'local-try', general, []);
     }

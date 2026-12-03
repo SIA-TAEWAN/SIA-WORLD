@@ -16,19 +16,23 @@ function botRun(cfg: ActionConfig, skip = 0) {
 
 describe('요새 공격 · 열차 습격', () => {
   for (const kind of ['fort', 'train'] as const) {
-    it(`${kind}: 봇은 난이도마다 시간 안에 깨고, 가만히 있으면 실패`, () => {
+    it(`${kind}: 봇은 난이도마다 시간 안에 깨고 (요새는 빽빽해서 대부분), 가만히 있으면 실패`, () => {
       for (const difficulty of DIFFS) {
-        for (let seed = 1; seed <= 8; seed++) {
+        let wins = 0;
+        const n = kind === 'fort' ? 20 : 8;
+        for (let seed = 1; seed <= n; seed++) {
           const { a } = botRun({ kind, seed, difficulty });
-          expect(a.result, `${difficulty} ${seed}`).toBe('win');
-          expect(a.t).toBeLessThan(a.limit);
+          if (a.result === 'win') wins++;
+          expect(a.t).toBeLessThanOrEqual(a.limit);
           expect(a.t).toBeGreaterThan(8 * 60);
         }
+        // 요새: 거의 완벽한 봇은 거의 다 깬다 (사람 기준 ≈ 70 % 를 노린 시간 — 봇에게는 여유가 있다)
+        expect(wins, difficulty).toBeGreaterThanOrEqual(kind === 'fort' ? 12 : 8);
         const idle = createAction({ kind, seed: 1, difficulty });
         while (!idle.result) stepAction(idle, 0);
         expect(idle.result).toBe('fail');
         // 열차: 가만히 있으면 열차가 다 지나가 버린다 (시간보다 먼저 실패)
-        if (kind === 'fort') expect(idle.t).toBe(ACT.fort.limit);
+        if (kind === 'fort') expect(idle.t).toBe(ACT.fort.limit[difficulty]);
         else expect(idle.t).toBeLessThan(ACT.train.limit);
       }
     });
@@ -37,7 +41,7 @@ describe('요새 공격 · 열차 습격', () => {
       const y = botRun({ kind, seed: 5, difficulty: 'hard' });
       expect(y.bits).toEqual(x.bits);
       expect(y.a.t).toBe(x.a.t);
-      expect(playActionLog({ kind, seed: 5, difficulty: 'hard' }, encodeLog(x.bits))).toBe(true);
+      expect(playActionLog({ kind, seed: 5, difficulty: 'hard' }, encodeLog(x.bits))).toBe(x.a.result === 'win');
       // 반만 보내면 실패 (그만둔 것)
       expect(playActionLog({ kind, seed: 5, difficulty: 'hard' }, encodeLog(x.bits.slice(0, x.bits.length >> 1)))).toBe(false);
       expect(() => playActionLog({ kind, seed: 5, difficulty: 'hard' }, encodeLog([...x.bits, 1]))).toThrow('after end');

@@ -1,17 +1,27 @@
 /**
  * 시아대전 AI (모두 결정적: 같은 상태 · 같은 씨앗이면 같은 판단).
  *   MapAi     지도 명령 하나씩 (nextOrder) · 습격할지 (raid). 쉬움 = 겁 없이 · 엉성하게, 어려움 = 힘을 재고 · 합치고 · 수도를 지킨다.
+ *             모병: 부대 수가 남으면 새 부대(돈을 모은다), 꽉 차면 병종 — 보통은 기본 구성(6·3·1)에 맞추고, 어려움은 적 구성에 맞선다
+ *             (적 포병이 많으면 기병, 적 기병이 많으면 보병) · 수도가 위험하면 바로 수도에. 배: 어려움은 약하게 지킨 적 바닷가를, 보통은 가끔.
+ *   aiMapGame 두 MapAi 가 한 판 (자동 전투 · 확률 액션, 밸런스 확인 · 검사용)
  *   BattleAi  전투 입력 (틱마다 next). 난이도에 따라 판단 간격(반응 속도) · 포 조준 오차 · 기병 돌진 때 · 후퇴가 다르다.
  *   actionBot 요새 공격 · 열차 습격 자동 플레이 (검사 · 밸런스 확인용).
+ *   defenseBot 요새 지키기 · 열차 지키기 자동 플레이 (검사 · 밸런스 확인용).
  * AI 는 자기 Rng 를 따로 가진다 (전투 · 지도 난수를 건드리지 않는다).
  */
-import { MAP, type Difficulty, type Side, FP } from './config.ts';
-import { ADJ, CAPITAL, DIST, REGIONS, armiesAt, armiesOf, isFort, mirrorKey, reachable, type Army, type MapState, type Order } from './map.ts';
-import { AUTO, forcePower } from './autobattle.ts';
+import { BUY, BUY_ARMY, MAP, type BuyKind, type Difficulty, type Force, type Side, FP } from './config.ts';
+import {
+  ADJ, CAPITAL, DIST, REGIONS, ambushRegions, armiesAt, armiesOf, armyCount, battleForces, buySpots, canBuy, createMap, decideRaid, fits, isFort, mapChance,
+  mirrorKey, order, reachable, resolveBattle, resolveFort, resolveTrain, shipTargets, trainRoute, type Army, type MapState, type Order,
+} from './map.ts';
+import { AUTO, autoBattle, forcePower } from './autobattle.ts';
 import { ART, CAV, INF } from './config.ts';
-import { BTL, GO, RETREAT, ST, aliveCount, shellLanding, type Battle } from './battle.ts';
-import { A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, stepAction, type ActionSim } from './action.ts';
-import { Rng } from './rng.ts';
+import {
+  BTL, DOWN, FORM, GO, RETREAT, ST, UP, VOLLEY, aliveCount, densestLane, formBits, laneWith, shellFall, shellLanding, tlaneBits,
+  type Battle, type Shell, type Soldier,
+} from './battle.ts';
+import { ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, stepAction, type ActionSim, type Obstacle } from './action.ts';
+import { Rng, mixSeed } from './rng.ts';
 
 // ---------- 지도 ----------
 
@@ -21,6 +31,8 @@ export const MAP_AI = {
   /** 판단 흔들림 (점수에 더하는 0~n) */
   noise: { easy: 30, normal: 8, hard: 2 } as Record<Difficulty, number>,
   raidPct: { easy: 40, normal: 70, hard: 100 } as Record<Difficulty, number>,
+  /** 배를 탈 생각을 하는 확률 (%) — 한 차례 한 부대마다 */
+  shipPct: { easy: 0, normal: 20, hard: 100 } as Record<Difficulty, number>,
 };
 
 
@@ -44,29 +56,96 @@ export class MapAi {
       this.key = key;
       this.done.clear();
     }
+    const buy = this.buyOrder(s);
+    if (buy) return buy;
     const mine = armiesOf(s, this.side);
     if (this.diff !== 'easy') {
       // 같은 지역에서 아직 안 움직인 부대는 합친다 (다 들어갈 때만)
       for (const a of mine) {
-        const b = mine.find((x) => x !== a && x.region === a.region && x.id > a.id && !x.moved && !a.moved
-          && a.inf + x.inf <= MAP.cap.inf && a.cav + x.cav <= MAP.cap.cav && a.art + x.art <= MAP.cap.art);
+        const b = mine.find((x) => x !== a && x.region === a.region && x.id > a.id && !x.moved && !a.moved && fits(a, x));
         if (b) return { t: 'merge', a: a.id, b: b.id };
       }
     }
     for (const a of mine) {
       if (a.moved || this.done.has(a.id)) continue;
-      const to = this.bestMove(s, a);
-      if (to !== null) return { t: 'move', army: a.id, to };
+      const m = this.bestMove(s, a);
+      if (m) return m.ship ? { t: 'ship', army: a.id, to: m.to } : { t: 'move', army: a.id, to: m.to };
       this.done.add(a.id);
     }
     return { t: 'end' };
+  }
+
+  /**
+   * 내 수도를 노리는 적 힘: 다음 차례에 닿는 부대 + (쉬움 말고) 세 걸음 안의 부대 · 배를 탈 수 있는 바닷가 부대 · 수도 옆에 내릴 배
+   * (진영 차례가 턴마다 엇갈려 적이 두 번 잇달아 움직일 수 있다)
+   */
+  private capThreat(s: MapState): number {
+    const capM = CAPITAL[this.side];
+    const enemy = (1 - this.side) as Side;
+    const far = this.diff === 'easy' ? 0 : 3;
+    // 바닷가의 적 부대는 배로 수도 옆 바닷가에 내릴 수 있다
+    const coastNear = REGIONS.some((r) => r.coast && DIST[capM][r.id] === 1);
+    const land = armiesOf(s, enemy).filter((e) => DIST[capM][e.region] <= far || reachable(s, e).some(([t]) => t === capM)
+      || (this.diff !== 'easy' && coastNear && !e.moved && !!REGIONS[e.region].coast));
+    const sea = this.diff === 'easy' ? [] : s.sea.filter((e) => e.side === enemy && DIST[capM][e.to] <= 1);
+    return [...land, ...sea].reduce((n, e) => n + forcePower(e), 0);
+  }
+
+  /** 모병 하나 (없으면 null = 돈을 모은다) */
+  private buyOrder(s: MapState): Order | null {
+    const side = this.side;
+    const enemy = (1 - side) as Side;
+    const spots = buySpots(s, side);
+    if (!spots.length || s.money[side] < 3) return null;
+    const dE = DIST[CAPITAL[enemy]];
+    const capM = CAPITAL[side];
+    const count = armyCount(s, side);
+    // 새 부대: 쉬움은 수도, 그 밖에는 적에게 가장 가까운 모병 자리
+    const front = [...spots].sort((a, b) => (this.diff === 'easy' ? (b === capM ? 1 : 0) - (a === capM ? 1 : 0) : 0) || dE[a] - dE[b] || mirrorKey(side, a) - mirrorKey(side, b));
+    if (count < MAP.maxArmies) {
+      if (s.money[side] >= BUY[BUY_ARMY].cost) return { t: 'buy', region: front[0], kind: BUY_ARMY };
+      // 어려움: 수도가 위험한데 새 부대 돈이 없으면 수도 부대에 병사를
+      if (this.diff === 'hard' && spots.includes(capM) && armiesAt(s, capM, side).length && this.capThreat(s) > 0) {
+        const k = this.pickKind(s, capM);
+        if (k !== null) return { t: 'buy', region: capM, kind: k };
+      }
+      return null;
+    }
+    // 부대 수가 꽉 찼다: 모병 자리에 있는 부대에 병종을 더한다 (앞쪽 · 안 움직인 부대 먼저)
+    const hosts = front.filter((r) => armiesAt(s, r, side).length);
+    for (const r of hosts) {
+      const k = this.pickKind(s, r);
+      if (k !== null) return { t: 'buy', region: r, kind: k };
+    }
+    return null;
+  }
+
+  /** region 에 살 병종 (돈 · 자리 · 최대 병력이 되는 것 중). 없으면 null */
+  private pickKind(s: MapState, region: number): BuyKind | null {
+    const side = this.side;
+    const sum = (list: Force[]) => list.reduce((f, a) => ({ inf: f.inf + a.inf, cav: f.cav + a.cav, art: f.art + a.art }), { inf: 0, cav: 0, art: 0 });
+    const E = sum([...armiesOf(s, (1 - side) as Side), ...s.sea.filter((a) => a.side !== side)]);
+    const M = sum([...armiesOf(s, side), ...s.sea.filter((a) => a.side === side)]);
+    const et = Math.max(1, E.inf + E.cav + E.art);
+    const mt = Math.max(1, M.inf + M.cav + M.art);
+    let prefer: BuyKind[];
+    if (this.diff === 'easy') prefer = [0, 1, 2];
+    else if (this.diff === 'hard' && E.art * 100 >= et * 15) prefer = [1, 0, 2]; // 포병이 많은 적: 기병으로 덮친다
+    else if (this.diff === 'hard' && E.cav * 100 >= et * 38) prefer = [0, 2, 1]; // 기병이 많은 적: 보병 일제 사격
+    else {
+      // 기본 구성 6 : 3 : 1 에서 가장 모자란 병종
+      const need = [60 * mt - M.inf * 100, 30 * mt - M.cav * 100, 10 * mt - M.art * 100];
+      prefer = ([0, 1, 2] as BuyKind[]).sort((a, b) => need[b] - need[a] || a - b);
+    }
+    for (const k of prefer) if (canBuy(s, side, region, k) && armiesAt(s, region, side).some((a) => fits(a, BUY[k].force))) return k;
+    return null;
   }
 
   raid(_s: MapState): boolean {
     return this.rng.chance(MAP_AI.raidPct[this.diff]);
   }
 
-  private bestMove(s: MapState, a: Army): number | null {
+  private bestMove(s: MapState, a: Army): { to: number; ship: boolean } | null {
     const side = this.side;
     const enemy = (1 - side) as Side;
     const capE = CAPITAL[enemy];
@@ -74,10 +153,19 @@ export class MapAi {
     const dE = DIST[capE];
     const myP = forcePower(a);
     // 다음 차례에 내 수도에 닿을 수 있는 적 부대의 힘
-    const threat = armiesOf(s, enemy).filter((e) => reachable(s, e).some(([t]) => t === capM)).reduce((n, e) => n + forcePower(e), 0);
+    const threat = this.capThreat(s);
     const guard = this.diff !== 'easy' && a.region === capM && threat > 0 && armiesAt(s, capM, side).length === 1;
     const capEmpty = !armiesAt(s, capM, side).length;
-    let best: number | null = null;
+    // 어려움: 적 열차 길 위 · 옆이면 조금 더 (습격 · 매복)
+    const ambush = this.diff === 'hard' ? new Set([...trainRoute(s, enemy), ...ambushRegions(s, enemy)]) : null;
+    /** 적 부대가 있는 곳을 칠 때 내 힘 비율 (%). 지키는 쪽 지형 · 요새 보너스 포함 */
+    const ratioAt = (to: number): number => {
+      const def = armiesAt(s, to, enemy);
+      let dp = Math.trunc((def.reduce((n, e) => n + forcePower(e), 0) * AUTO.defBonus[REGIONS[to].terrain]) / 100);
+      if (isFort(to)) dp = Math.trunc((dp * AUTO.fortBonus) / 100);
+      return dp > 0 ? Math.trunc((myP * 100) / dp) : 999;
+    };
+    let best: { to: number; ship: boolean } | null = null;
     let bestScore = 10;
     // 같은 점수면 적 수도에 가까운 곳 → 위쪽(거울 대칭 번호가 작은 곳) 먼저: 두 진영이 똑같이 판단하게
     const order = reachable(s, a).map(([t]) => t).sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y));
@@ -86,9 +174,7 @@ export class MapAi {
       const def = armiesAt(s, to, enemy);
       let score: number;
       if (def.length) {
-        let dp = Math.trunc((def.reduce((n, e) => n + forcePower(e), 0) * AUTO.defBonus[REGIONS[to].terrain]) / 100);
-        if (isFort(to)) dp = Math.trunc((dp * AUTO.fortBonus) / 100);
-        const ratio = dp > 0 ? Math.trunc((myP * 100) / dp) : 999;
+        const ratio = ratioAt(to);
         if (ratio < MAP_AI.attackNeed[this.diff]) continue;
         score = 60 + Math.trunc(Math.min(ratio, 300) / 5) + st + (to === capE ? 500 : 0);
       } else if (to === capE) score = 1000;
@@ -104,15 +190,53 @@ export class MapAi {
         // 더 센 적 부대 옆으로는 덜 간다
         const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
         if (near * 100 > myP * 120) score -= 30;
+        if (ambush!.has(to)) score += 6;
       }
       score += this.rng.int(0, MAP_AI.noise[this.diff]);
       if (score > bestScore) {
         bestScore = score;
-        best = to;
+        best = { to, ship: false };
+      }
+    }
+    // 배: 적이 약하게 지키는 바닷가 (다음 차례에 내린다)
+    const ships = guard ? [] : shipTargets(s, a);
+    if (ships.length && MAP_AI.shipPct[this.diff] > 0 && this.rng.chance(MAP_AI.shipPct[this.diff])) {
+      for (const to of ships.sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y))) {
+        if (s.owner[to] === side) continue;
+        if (armiesAt(s, to, enemy).length && ratioAt(to) < MAP_AI.attackNeed[this.diff] + 30) continue;
+        const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
+        if (near * 100 > myP * 80) continue;
+        const score = 40 + (dE[to] === 1 ? 25 : 0) + (s.owner[to] === enemy ? 10 : 0) + this.rng.int(0, MAP_AI.noise[this.diff]);
+        if (score > bestScore) {
+          bestScore = score;
+          best = { to, ship: true };
+        }
       }
     }
     return best;
   }
+}
+
+/**
+ * AI 끼리 한 판 (밸런스 확인 · 검사용): 지도는 MapAi 둘, 전투는 자동 전투(autoBattle), 요새 · 열차 습격은 그 쪽 난이도 확률.
+ * 결과 = 끝난 상태.
+ */
+export function aiMapGame(seed: number, diffs: [Difficulty, Difficulty], opts: { events?: boolean } = {}): MapState {
+  const s = createMap(seed, opts);
+  const ai = [new MapAi(0, diffs[0], mixSeed(seed, 21)), new MapAi(1, diffs[1], mixSeed(seed, 22))];
+  for (let guard = 0; guard < 100000 && s.winner === null; guard++) {
+    const p = s.pending;
+    if (p.k === 'orders') order(s, p.side, ai[p.side].nextOrder(s));
+    else if (p.k === 'raid') decideRaid(s, ai[p.side].raid(s));
+    else if (p.k === 'battle') {
+      const [att, def] = battleForces(s);
+      const r = autoBattle(p.seed, p.terrain, [att, def], 1, isFort(p.region));
+      resolveBattle(s, { attackerWon: r.winner === 0, att: r.survivors[0], def: r.survivors[1] });
+    } else if (p.k === 'fort') resolveFort(s, mapChance(s, Math.trunc(MAP.aiFortPct[diffs[p.side]] / (REGIONS[p.region].capital !== undefined ? 2 : 1))));
+    else if (p.k === 'train') resolveTrain(s, mapChance(s, MAP.aiRaidPct[diffs[p.side]]));
+  }
+  if (s.winner === null) throw new Error('ai game loop');
+  return s;
 }
 
 // ---------- 전투 ----------
@@ -124,12 +248,28 @@ export const BATTLE_AI = {
   retreatPct: { easy: 0, normal: 20, hard: 25 } as Record<Difficulty, number>,
 };
 
+const ICAV = 1;
+
+/**
+ * 적 전투 AI. 난이도별 줄 쓰기:
+ *   쉬움   포탄 줄은 그대로(줄 1) · 대형 · 일제 사격 · 피하기 · 돌아 들어가기 없음
+ *   보통   포탄을 적이 가장 많이 모인 줄에 · 적 포가 있으면 흩어져 · 다가가며 일제 사격 · 기병이 이미 빈 줄에 있으면 돌진
+ *   어려움 + 날아오는 포탄을 보고 보병 줄을 옮겨 피하고 · 적 포가 있으면 흩어져, 포 · 기병이 없으면 모여 ·
+ *          기병을 적 보병이 없는 줄로 옮겨 돌아 들어가 포를 친다
+ * 줄 옮기기 · 일제 사격은 누른 순간만 쓰이므로 한 틱만 누르고(pulse) 앞 틱과 겹치면 한 틱 쉬었다 누른다.
+ */
 export class BattleAi {
   rng: Rng;
   private nextT = 0;
   private plan: 'inf' | 'cav' | 'art' | 'retreat' = 'inf';
   private advance = false;
   private target = 45;
+  /** 포탄 줄 · 보병 대형 (늘 같이 보낸다, 쉬움은 안 보냄) */
+  private lane = BTL.art.lane;
+  private form: number = FORM.normal;
+  /** 한 틱만 누를 입력 (줄 옮기기 · 일제 사격) */
+  private pulse = 0;
+  private last = 0;
   team: 0 | 1;
   diff: Difficulty;
   /** 힘이 많이 밀리면 스스로 후퇴하는가 (사람 자리를 대신 싸우는 자동 = false — 후퇴는 사람이 정한다) */
@@ -147,20 +287,35 @@ export class BattleAi {
       this.decide(b);
       this.nextT = b.t + BATTLE_AI.think[this.diff];
     }
+    const v = this.core(b);
+    this.last = v;
+    return v;
+  }
+
+  private core(b: Battle): number {
+    const keep = this.diff === 'easy' ? 0 : tlaneBits(this.lane) | formBits(this.form);
+    if (this.pulse) {
+      const edge = this.pulse & (UP | DOWN | VOLLEY);
+      // 앞 틱에 같은 비트가 눌려 있었으면 '누른 순간'이 안 되니 한 틱 떼었다 누른다
+      if (this.last & edge) return (this.pulse & 3) | keep;
+      const p = this.pulse;
+      this.pulse = 0;
+      return p | keep;
+    }
     switch (this.plan) {
       case 'retreat':
         return RETREAT;
       case 'cav':
         this.plan = 'inf';
-        return CAV | GO;
+        return CAV | GO | keep;
       case 'art': {
         const a = b.angle[this.team];
-        if (a < this.target) return ART | 16;
-        if (a > this.target) return ART | 32;
-        return ART | GO;
+        if (a < this.target) return ART | UP | keep;
+        if (a > this.target) return ART | DOWN | keep;
+        return ART | GO | keep;
       }
       default:
-        return INF | (this.advance ? GO : 0);
+        return INF | (this.advance ? GO : 0) | keep;
     }
   }
 
@@ -177,20 +332,47 @@ export class BattleAi {
     const dir = me === 0 ? 1 : -1;
     const mine = b.soldiers.filter((s) => s.alive && s.team === me);
     const foes = b.soldiers.filter((s) => s.alive && s.team === en);
-    // 적 기병이 돌진해 오면 보병을 세워 쏜다 (걷는 보병은 쏘지 못한다)
+    const easy = this.diff === 'easy';
+    const hard = this.diff === 'hard';
+    // 대형
+    if (!easy) {
+      this.form = hard
+        ? their.art > 0 ? FORM.open : their.cav === 0 ? FORM.closed : FORM.normal
+        : their.art > 0 ? FORM.open : FORM.normal;
+    }
+    // 날아오는 포탄 피하기 (어려움)
+    if (hard && my.inf > 0 && b.lm[me][INF] === 0 && this.dodge(b, mine)) return;
+    // 적 기병이 돌진해 오면 보병을 세워 쏜다 (걷는 보병은 쏘지 못한다), 가까우면 일제 사격
     if (my.inf > 0 && foes.some((f) => f.type === CAV && f.st === ST.charge)) {
       this.plan = 'inf';
       this.advance = false;
+      const close = foes.some((f) => f.type === CAV && f.st === ST.charge && mine.some((s) => s.type === INF && Math.abs(s.x - f.x) < 90 * FP));
+      if (!easy && close && this.loaded(mine) * 2 >= my.inf) this.pulse = INF | VOLLEY;
       return;
     }
+    // 기병: 어려움은 적 보병이 없는 줄로 옮겨 돌아 들어간다
+    const cavIdle = my.cav > 0 && b.lm[me][ICAV] === 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold);
+    let flankOk = false;
+    if (!easy && cavIdle && their.inf > 0) {
+      if (hard) {
+        const want = this.flankOff(b, mine, foes);
+        const cur = b.off[me][ICAV];
+        if (want !== cur) {
+          this.pulse = CAV | (want < cur ? UP : DOWN);
+          return;
+        }
+      }
+      // 보통은 옮기지 않고, 기병 절반 넘게가 이미 적 보병 없는 줄에 있으면 돌진한다
+      const cav = mine.filter((s) => s.type === CAV);
+      flankOk = cav.filter((s) => !foes.some((f) => f.type === INF && f.lane === s.lane)).length * 2 >= cav.length;
+    }
     // 기병 돌진
-    const cavReady = my.cav > 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold);
-    if (cavReady) {
+    if (cavIdle) {
       const art = mine.find((s) => s.type === ART);
       const closeToArt = art && foes.some((f) => Math.abs(f.x - art.x) < 160 * FP);
       const go =
-        this.diff === 'hard' ? their.inf <= my.cav * 2 || !!closeToArt || (their.art > 0 && their.inf <= 3)
-        : this.diff === 'normal' ? their.inf <= my.cav || !!closeToArt
+        hard ? their.inf <= my.cav * 2 || !!closeToArt || (their.art > 0 && their.inf <= 3) || (flankOk && (their.art > 0 || b.t > 600))
+        : this.diff === 'normal' ? their.inf <= my.cav || !!closeToArt || (flankOk && b.t > 600)
         : b.t > 240 && this.rng.chance(15);
       if (go) {
         this.plan = 'cav';
@@ -216,11 +398,12 @@ export class BattleAi {
         }
         const err = BATTLE_AI.aimErr[this.diff];
         this.target = Math.max(BTL.art.angMin, Math.min(BTL.art.angMax, bestA + this.rng.int(-err, err)));
+        if (!easy) this.lane = densestLane(b, pool);
         this.plan = 'art';
         return;
       }
     }
-    // 보병: 사거리 85% 안으로 다가가서 쏜다
+    // 보병: 사거리 85% 안으로 다가가서 쏜다 (보통 · 어려움은 가까워지면 다가가며 일제 사격)
     this.plan = 'inf';
     const front = mine.filter((s) => s.type === INF).reduce<number | null>((m, s) => (m === null || s.x * dir > m * dir ? s.x : m), null);
     if (front === null) {
@@ -229,6 +412,65 @@ export class BattleAi {
     }
     const nearest = foes.reduce((m, f) => Math.min(m, Math.abs(f.x - front)), Infinity);
     this.advance = nearest > Math.trunc((BTL.inf.range * FP * 85) / 100);
+    if (!easy && this.advance && nearest < Math.trunc((BTL.inf.range * FP * (hard ? 95 : 90)) / 100) && this.loaded(mine) * 3 >= my.inf * 2) {
+      this.pulse = INF | GO | VOLLEY;
+    }
+  }
+
+  /** 장전된 보병 수 */
+  private loaded(mine: Soldier[]): number {
+    return mine.filter((s) => s.type === INF && s.cd === 0).length;
+  }
+
+  /** 날아오는 적 포탄이 내 보병에 떨어지면 줄을 하나 옮겨 피한다 (옮길 시간이 있을 때만). 옮겼으면 true */
+  private dodge(b: Battle, mine: Soldier[]): boolean {
+    const me = this.team;
+    const infs = mine.filter((s) => s.type === INF);
+    const off = b.off[me][INF];
+    const cost = (o: number, sh: Shell, x: number, r: number) =>
+      infs.reduce((n, s) => (Math.abs(s.x - x) > r * FP ? n : n + BTL.lane.shellPct[Math.abs(laneWith(s.slot, INF, o, b.form[me]) - sh.lane)]), 0);
+    for (const sh of b.shells) {
+      if (sh.team === me) continue;
+      const f = shellFall(b, sh);
+      if (!f || f.ticks <= BTL.lane.move + 2) continue;
+      const now = cost(off, sh, f.x, f.r);
+      if (now < 100) continue;
+      let best = off;
+      let bc = now;
+      for (const o of [off - 1, off + 1]) {
+        if (o < -3 || o > 3) continue;
+        const c = cost(o, sh, f.x, f.r);
+        if (c + 30 < bc) {
+          bc = c;
+          best = o;
+        }
+      }
+      if (best !== off) {
+        this.plan = 'inf';
+        this.advance = false;
+        this.pulse = INF | (best < off ? UP : DOWN);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 기병이 적 보병 없는 줄에 가장 많이 서는 옮김 (같으면 지금에 가까운 것) */
+  private flankOff(b: Battle, mine: Soldier[], foes: Soldier[]): number {
+    const blocked = [0, 1, 2, 3].map((l) => foes.some((f) => f.type === INF && f.lane === l));
+    const cav = mine.filter((s) => s.type === CAV);
+    const cur = b.off[this.team][ICAV];
+    let best = cur;
+    let bn = -1;
+    for (let o = -3; o <= 3; o++) {
+      const n = cav.filter((s) => !blocked[laneWith(s.slot, ICAV, o, FORM.normal)]).length;
+      if (n > bn || (n === bn && Math.abs(o - cur) < Math.abs(best - cur))) {
+        bn = n;
+        best = o;
+      }
+    }
+    // 빈 줄이 없으면 그대로
+    return bn > 0 ? best : cur;
   }
 }
 
@@ -268,5 +510,85 @@ export function actionBot(a: ActionSim, skip = 0): number {
   }
   if (a.prev & A_JUMP) bits &= ~A_JUMP;
   if (a.prev & A_PUNCH) bits &= ~A_PUNCH;
+  return bits;
+}
+
+// ---------- 막기 봇 ----------
+
+/**
+ * 요새 지키기 · 열차 지키기를 알아서 하는 입력 (검사 · 밸런스 확인용, 꽤 잘한다).
+ * 요새: 가장 먼저 꼭대기에 닿을 적 중 시간 안에 갈 수 있는 사다리로 가서, 그 사다리에 둘 이상이면 통, 아니면 꼭대기 가까이 왔을 때 주먹.
+ *       사수가 겨눈 곳에 있으면 쏘기 직전에 엎드린다.
+ * 열차: 기관차에 가장 먼저 닿을 적 쪽으로 가서 (객차 사이는 점프) 주먹, 신호 다리는 엎드린다.
+ */
+export function defenseBot(a: ActionSim): number {
+  const bits = a.cfg.kind === 'fortdef' ? fortDefBot(a) : trainDefBot(a);
+  let b = bits;
+  if (a.prev & A_JUMP) b &= ~A_JUMP;
+  if (a.prev & A_PUNCH) b &= ~A_PUNCH;
+  return b;
+}
+
+function fortDefBot(a: ActionSim): number {
+  const D = DEF.fortdef;
+  const top = D.climb * FP;
+  const v = D.climbV[a.cfg.difficulty] + (a.cfg.capital ? D.capital.climbV : 0);
+  // 쏘기 직전 겨눈 곳 안이면 엎드린다
+  for (const o of a.obs) if (o.alive && o.k === 'aim' && o.t <= 4 && Math.abs(o.x - a.x) <= (D.shotR + 4) * FP) return A_DUCK;
+  const climbers = a.obs.filter((o) => o.alive && o.k === 'climber');
+  if (!climbers.length) return 0;
+  const left = (o: Obstacle) => Math.trunc((top - o.h!) / v);
+  const travel = (x: number) => Math.trunc(Math.max(0, Math.abs(x - a.x) - 6 * FP) / ACT.run);
+  let target: Obstacle | null = null;
+  for (const o of climbers) {
+    const ok = travel(o.x) + ACT.punch.from + 1 < left(o);
+    const tOk = target ? travel(target.x) + ACT.punch.from + 1 < left(target) : false;
+    if (!target || (ok && !tOk) || (ok === tOk && left(o) < left(target))) target = o;
+  }
+  const t = target!;
+  const dx = t.x - a.x;
+  if (Math.abs(dx) > 6 * FP) return dx > 0 ? A_RIGHT : A_LEFT;
+  const onLad = climbers.filter((o) => o.lad === t.lad);
+  // 같은 사다리에 둘 이상 (또는 통이 넉넉할 때 막 오르기 시작한 적도 꼭대기 적과 같이) → 통
+  if (a.barrels > 0 && a.barrelCd === 0 && onLad.length >= 2) return A_JUMP;
+  const punchable = onLad.some((o) => o.h! >= (D.climb - D.punchTop) * FP);
+  if (punchable && a.punchT === 0) return A_PUNCH;
+  // 아직 닿지 않으면, 다른 사다리 적이 더 급하지 않은 한 여기서 기다린다
+  return 0;
+}
+
+function trainDefBot(a: ActionSim): number {
+  const D = DEF.traindef;
+  for (const o of a.obs) {
+    if (!o.alive || o.k !== 'beam' || !o.on) continue;
+    const d = Math.trunc((o.x - a.x) / FP);
+    if (d > -12 && d < 70) return a.y === 0 && a.vy === 0 ? A_DUCK : 0;
+  }
+  const raiders = a.obs.filter((o) => o.alive && o.k === 'raider');
+  if (!raiders.length) return 0;
+  // 기관차에 가장 먼저 닿을 적 (기어오르는 중이면 그만큼 늦게)
+  const eta = (o: Obstacle) => Math.trunc((a.goal - o.x) / D.raiderV[a.cfg.difficulty]) + (o.on ? 0 : o.t);
+  let t = raiders[0];
+  for (const o of raiders) if (eta(o) < eta(t)) t = o;
+  const d = (t.x - a.x) * a.face;
+  if (d >= -8 * FP && d <= (D.reach - 6) * FP && a.punchT === 0 && a.stunT === 0) return A_PUNCH;
+  // 적의 오른쪽(기관차 쪽) 20px 에 서서 왼쪽을 본다
+  const want = t.x + 20 * FP;
+  let dir = 0;
+  if (a.x > want + 4 * FP) dir = -1;
+  else if (a.x < t.x - 4 * FP) dir = 1;
+  else if (a.face !== -1 && t.x <= a.x) dir = -1;
+  if (!dir) return 0;
+  let bits = dir > 0 ? A_RIGHT : A_LEFT;
+  // 객차 끝이 가까우면 점프 (다음 객차가 있을 때)
+  if (a.y === 0 && a.vy === 0) {
+    const i = a.cars.findIndex(([s, e]) => a.x >= s && a.x <= e);
+    if (i >= 0) {
+      const edge = dir > 0 ? a.cars[i][1] - a.x : a.x - a.cars[i][0];
+      const more = dir > 0 ? i < a.cars.length - 1 : i > 0;
+      const far = dir > 0 ? want - a.cars[i][1] : a.cars[i][0] - want;
+      if (more && edge <= 14 * FP && far > 0) bits |= A_JUMP;
+    }
+  }
   return bits;
 }

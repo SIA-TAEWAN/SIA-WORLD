@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * 시아대전 1:1 대전 전투 동기화 (길어서 기본은 건너뛴다: WAR_PVP_BATTLE=1 npx playwright test -g 대전):
- * 두 탭이 AI 로 지도를 진행해 전투까지 가면 전투 화면이 저절로 열린다 (🤖 자동 켜짐). A 는 키를 눌러 직접 조종으로 바꾸고 B 는 자동 그대로.
+ * 두 탭이 AI 로 지도를 진행해 전투까지 가면 전투 화면이 저절로 열린다 (🤖 자동 꺼짐 = 직접 조종). B 는 T 로 자동을 켜고 A 는 직접 조종 그대로.
  * 방장 기기가 계산하고 손님 기기는 받은 틱으로 같은 시뮬을 돌린다. 전투 중에 B 가 새로고침해도 다시 들어와 같은 전투를 따라간다.
  * 전투가 끝나면 두 화면의 판 기록 · 지도 상태가 같아야 한다.
  */
@@ -50,20 +50,23 @@ test('대전 1:1 전투 — 방장 계산 · 손님은 받은 틱으로 같은 �
   }
   expect(battle, '전투까지 가지 못함').toBe(true);
   const before = await ev(a, (w) => w.__war.duel()!.sync.duel.acts.length);
-  // 둘 다 자동으로 시작
-  await expect(a.locator('#battle')).toHaveClass(/(^| )auto( |$)/);
+  // 둘 다 직접 조종으로 시작, B 는 T 로 자동을 켠다 (자동 = 사격 · 장전 90% 안내)
+  await expect(a.locator('#battle')).not.toHaveClass(/(^| )auto( |$)/);
+  await expect(b.locator('#battle')).not.toHaveClass(/(^| )auto( |$)/);
+  await b.keyboard.press('t');
   await expect(b.locator('#battle')).toHaveClass(/(^| )auto( |$)/);
+  await expect(b.locator('.autonote')).toContainText('90%');
   await a.waitForTimeout(2500);
   await b.screenshot({ path: info.outputPath('auto-on.png') });
-  // A 는 키를 눌러 직접 조종 (자동이 꺼진다), B 는 자동 그대로
+  // A 는 키로 직접 조종
   await a.keyboard.down('ArrowRight');
-  await expect(a.locator('#battle')).not.toHaveClass(/(^| )auto( |$)/);
   await expect(a.locator('#bAuto')).toContainText('꺼짐');
   await a.waitForTimeout(1500);
   await a.screenshot({ path: info.outputPath('host-manual.png') });
   // B 새로고침 → 대전으로 돌아와 같은 전투를 이어서 본다
   await b.reload();
   await expect(b.locator('#battle')).toBeVisible({ timeout: 30_000 });
+  await b.keyboard.press('t'); // 돌아온 화면도 직접 조종으로 열린다 → 다시 자동
   await b.waitForTimeout(2500);
   await b.screenshot({ path: info.outputPath('guest-rejoined.png') });
   await expect.poll(() => ev(a, (w) => w.__war.duel()!.sync.duel.acts.length), { timeout: 200_000, intervals: [1000] }).toBeGreaterThan(before);

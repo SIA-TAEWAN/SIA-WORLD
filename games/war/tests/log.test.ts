@@ -18,11 +18,20 @@ describe('입력 기록', () => {
     expect(encodeLog([])).toBe('');
     expect(decodeLog('', 10)).toEqual([]);
   });
+  it('14비트 입력 (전투 일제 사격 · 자동 · 대형 · 포탄 줄)도 그대로, 예전 0~127 기록도 읽힌다', () => {
+    const bits = [0, 128, 256 | 4, 10239, 16383, 70];
+    const r = new LogReader(decodeLog(encodeLog(bits), 100));
+    const back: number[] = [];
+    for (let b = r.next(); b !== null; b = r.next()) back.push(b);
+    expect(back).toEqual(bits);
+    expect(decodeLog('1y.1,3j.2', 10)).toEqual([[70, 1], [127, 2]]);
+  });
   it('모양이 틀리거나 상한을 넘으면 거절', () => {
     expect(why(() => decodeLog(5, 10))).toBe('bad log');
     expect(why(() => decodeLog('4', 10))).toBe('bad log');
     expect(why(() => decodeLog('4.0', 10))).toBe('bad log');
-    expect(why(() => decodeLog('3k.1', 10))).toBe('bad log'); // 128
+    expect(why(() => decodeLog((16384).toString(36) + '.1', 10))).toBe('bad log'); // 14비트 넘음
+    expect(why(() => decodeLog('zzzz.1', 10))).toBe('bad log');
     expect(why(() => decodeLog('4.1,,4.1', 10))).toBe('bad log');
     expect(why(() => decodeLog('4.b', 10))).toBe('too long');
     expect(why(() => decodeLog('x'.repeat(LOG_CAP.chars + 1), 10))).toBe('too long');

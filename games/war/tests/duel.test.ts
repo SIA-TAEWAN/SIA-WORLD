@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { orderAct,
   BattleAi, DUEL_TIME, checkPvpReport, Duel, LogWriter, MapAi, VerifyError, WAR_RULES, actionBot, createAction, createBattle, mixSeed, replayDuel, stepAction, stepBattle, verifyDuel,
   type DuelAct, type Side,
 } from '../src/rules.ts';
-import { DuelSync, POLL_MS, REQ_RESEND_MS, TickStream, closeOnDecision, decodeTicks, encodeTicks, joinBattleLogs, type SyncMsg } from '../src/net/duelSync.ts';
+import { DuelSync, POLL_MS, REQ_RESEND_MS, TickStream, closeOnDecision, decodeTicks, encodeTicks, joinBattleLogs, packTick, unpackTick, type SyncMsg } from '../src/net/duelSync.ts';
 import { why } from './helpers.ts';
 
 /** 진영 side 사람 대신 AI 가 낼 결정 (지도 · 습격 · 요새 · 열차) */
@@ -11,7 +11,7 @@ function botAct(d: Duel, side: Side, ai: MapAi, actions: boolean): DuelAct {
   const p = d.s.pending;
   if (p.k === 'orders') {
     const o = ai.nextOrder(d.s);
-    return o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+    return orderAct(o);
   }
   if (p.k === 'raid') return ['r', actions ? 1 : 0];
   const w = new LogWriter();
@@ -88,7 +88,10 @@ describe('틱 묶음', () => {
   it('encodeTicks / decodeTicks / TickStream', () => {
     const v = [1, 1, 1, 200, 16383, 0, 0];
     expect(decodeTicks(encodeTicks(v))).toEqual(v);
-    expect(decodeTicks('zzz.1')).toBeNull();
+    expect(decodeTicks('zzzzzz.1')).toBeNull(); // 상한(두 팀 14비트씩) 넘음
+    expect(decodeTicks('zzzzzzz.1')).toBeNull();
+    expect(decodeTicks(encodeTicks([packTick(16383, 16383)]))).toEqual([packTick(16383, 16383)]);
+    expect(unpackTick(packTick(10239, 4100))).toEqual([10239, 4100]);
     const tx = new TickStream();
     const rx = new TickStream();
     for (const x of v.slice(0, 4)) tx.push(x);
@@ -105,7 +108,7 @@ describe('틱 묶음', () => {
     // 이미 꺼낸 곳이 바뀌면 처음부터
     expect(rx.add(1, encodeTicks([5]))).toBe('reset');
     expect(rx.read).toBe(0);
-    expect(joinBattleLogs([1, 2], [3, 4, 5])).toEqual([1 | (3 << 7), 2 | (4 << 7)]);
+    expect(joinBattleLogs([1, 2], [3, 4, 5])).toEqual([1 + 3 * 16384, 2 + 4 * 16384]);
   });
 });
 

@@ -5,9 +5,14 @@
  * (지붕 높이는 그림 윗선을 따라 그리기만 — 계산의 지붕은 평평) · 지붕 위 적 · 신호 다리(코드). 그림이 없으면 코드 그림.
  * 열차 올라타기 (규칙 4): 병사는 선로 앞 흙길(GROUND)을 달리고 열차가 뒤(왼쪽)에서 지나간다. 객차 뒤끝 사다리(코드, 폭 = 잡는 칸)는
  * 손이 닿을 만큼 가까우면 금빛으로 빛나고, 잡으면 jumpUp · jumpDown 칸으로 지붕까지 기어오른다.
+ * 막기 (혼자 하기에서 AI 가 공격할 때):
+ *   요새 지키기 — 성벽을 밖에서 본 한 화면 (카메라 고정): 벽 위 길(WALK)에 내 병사 · 앞쪽 성가퀴, 벽에 기댄 사다리(SpriteCook ladder),
+ *   사다리를 타는 적(옆모습 hang 칸, 주먹이 닿는 높이면 머리 위 '!'), 굴러 내려가는 통, 땅(DGROUND)의 적 사수 (겨누면 벽 위에 빨간 표시가 줄어든다).
+ *   점프 버튼은 '🛢️ 통 n' 으로 바뀐다.
+ *   열차 지키기 — 열차 습격과 같은 그림 (내 진영 깃발), 객차 뒤끝마다 사다리, 기어오르는 적 · 기관차 쪽으로 달리는 적. 카메라는 병사를 가운데에.
  */
 import {
-  ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, FP, LogWriter, SIDE_ZODIAC, TPS, createAction, grabZone, stepAction,
+  ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, FP, LogWriter, SIDE_ZODIAC, TPS, createAction, grabZone, isDefense, stepAction,
   type ActionConfig, type ActionSim, type Side,
 } from '../rules.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
@@ -44,6 +49,11 @@ const TRAIN_V = 420;
 const TS = 0.55;
 /** 그림이 없을 때 지붕 높이 */
 const CAR_FALLBACK = 132;
+/** 요새 지키기: 벽 위 길 (병사 발) · 성벽 아래 땅 */
+const WALK = 210;
+const DGROUND = 470;
+/** 요새 지키기: 땅의 적 사수 자리 (그리기만, 화면 x — 아래 양쪽 버튼에 가리지 않게 가운데) */
+const SHOOTERS = [250, 360, 470, 580];
 /** 달리기 run1 → run2 → run3 → run2 */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 type CarArt = 'train-passenger' | 'train-loco' | 'train-cargo';
@@ -118,6 +128,9 @@ export class ActionPlay {
   private watchBack = false;
   /** 흐른 땅 거리 (px, 그리기만) */
   private run = 0;
+  /** 요새 지키기: 총알 자국 (사수 화면 x → 맞은 곳) */
+  private shotFx: { from: number; x: number; t: number }[] = [];
+  private lastBreach = 0;
 
   private net: ActionNet | null;
 
@@ -131,18 +144,36 @@ export class ActionPlay {
     this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
     this.bind();
     this.resize();
-    this.cam = this.a.x / FP - this.lead();
-    const fort = cfg.kind === 'fort';
-    $('aTitle').textContent = fort ? '🏰 요새 공격' : '🚂 열차 습격';
-    $('aGoal').textContent = fort ? '깃발까지 달려요!' : '기차 옆을 달리다 손잡이에 맞춰 점프!';
-    this.banner(fort ? '요새 공격! 깃발까지 달려요' : '열차가 와요! 사다리에 맞춰 뛰어올라요');
-    hooks.sfx(fort ? 'survBossWarn' : 'raceReady');
+    this.cam = this.camWant();
+    const kind = cfg.kind;
+    const fort = kind === 'fort';
+    const def = isDefense(kind);
+    $('aTitle').textContent = { fort: '🏰 요새 공격', train: '🚂 열차 습격', fortdef: '🛡️ 요새 지키기', traindef: '🛡️ 열차 지키기' }[kind];
+    $('aGoal').textContent = fort ? '깃발까지 달려요!' : kind === 'train' ? '기차 옆을 달리다 손잡이에 맞춰 점프!' : kind === 'traindef' ? '기관차를 지켜요!' : '';
+    this.banner(fort ? '요새 공격! 깃발까지 달려요' : kind === 'train' ? '열차가 와요! 사다리에 맞춰 뛰어올라요'
+      : kind === 'fortdef' ? '성벽을 지켜요! 30초 버티기' : '열차를 지켜요! 30초 버티기');
+    hooks.sfx(fort || def ? 'survBossWarn' : 'raceReady');
+    // 요새 지키기: 점프 버튼 = 통 굴리기
+    $('aJump').textContent = kind === 'fortdef' ? `🛢️ 통 ${this.a.barrels}` : '점프';
+    const hint = document.querySelector('#action .keyhint');
+    if (hint) {
+      hint.textContent = kind === 'fortdef' ? '← → 달리기 · Space 통 굴리기 · ↓ 엎드리기 · Z 주먹 · Esc 멈춤'
+        : '← → 달리기 · Space 점프 · ↓ 엎드리기 · Z 주먹 · Esc 멈춤';
+    }
+    if (kind === 'fortdef') this.breachText();
     this.ticker.start();
   }
 
-  /** 카메라가 병사 앞에 두는 거리: 땅에서는 뒤에서 오는 객차가 보이게 오른쪽에 */
-  private lead(): number {
-    return this.a.phase === 'run' ? LEAD : LEAD_BOARD;
+  private breachText(): void {
+    $('aGoal').textContent = `넘어온 적 ${this.a.breach} / ${this.a.need}`;
+  }
+
+  /** 카메라 왼쪽 끝 (px): 요새 지키기 = 고정, 열차 지키기 = 병사 가운데, 공격 = 병사 앞 (땅에서는 뒤에서 오는 객차가 보이게 오른쪽에) */
+  private camWant(): number {
+    const a = this.a;
+    if (a.cfg.kind === 'fortdef') return Math.trunc((DEF.fortdef.left + DEF.fortdef.right) / 2) - W / 2;
+    if (a.cfg.kind === 'traindef') return a.x / FP - W / 2;
+    return a.x / FP - (a.phase === 'run' ? LEAD : LEAD_BOARD);
   }
 
   resize = (): void => {
@@ -257,7 +288,14 @@ export class ActionPlay {
         case 'punch': this.hooks.sfx(e.hit ? 'twelveSlash' : 'slide', { volume: 0.6 }); break;
         case 'kill': this.kills.set(e.id, this.time); this.hooks.sfx('survPop'); break;
         case 'hit': this.hooks.sfx('hurdleHit'); this.hooks.vibe(40); break;
-        case 'shot': this.hooks.sfx('survShot', { volume: 0.4 }); break;
+        case 'shot':
+          this.hooks.sfx('survShot', { volume: 0.4 });
+          if (a.cfg.kind === 'fortdef') {
+            const sx = e.x - this.cam;
+            const from = SHOOTERS.reduce((m, v) => (Math.abs(v - sx) < Math.abs(m - sx) ? v : m), SHOOTERS[0]);
+            this.shotFx.push({ from, x: e.x, t: this.time });
+          }
+          break;
         case 'boom': this.boomFx.push({ x: e.x, t: this.time }); this.hooks.sfx('tankBoom'); break;
         case 'fall': this.hooks.sfx('mud'); this.hooks.vibe(60); break;
         case 'grab':
@@ -267,6 +305,24 @@ export class ActionPlay {
           setTimeout(() => { if (!this.ended) $('aBanner').className = 'banner'; }, 900);
           break;
         case 'climbed': $('aGoal').textContent = '맨 앞 기관차까지!'; break;
+        case 'come': this.hooks.sfx('slide', { volume: 0.35 }); break;
+        case 'aim': this.hooks.sfx('tick', { volume: 0.5 }); break;
+        case 'drop':
+          this.hooks.sfx('mud');
+          $('aJump').textContent = `🛢️ 통 ${a.barrels}`;
+          break;
+        case 'breach':
+          this.hooks.sfx('hurdleHit');
+          this.hooks.vibe([40, 40, 40]);
+          if (a.cfg.kind === 'fortdef') {
+            this.breachText();
+            if (!a.result) {
+              this.banner(`적이 넘어왔어요! (${a.breach}/${a.need})`, 'lose');
+              const n = ++this.lastBreach;
+              setTimeout(() => { if (!this.ended && n === this.lastBreach) $('aBanner').className = 'banner'; }, 900);
+            }
+          }
+          break;
         case 'end': break;
       }
     }
@@ -274,9 +330,13 @@ export class ActionPlay {
       this.ended = true;
       this.ticker.running = false;
       const win = a.result === 'win';
-      const fort = a.cfg.kind === 'fort';
-      const missed = !fort && a.phase === 'board' && a.t < a.limit;
-      this.banner(win ? (fort ? '요새를 차지했어요!' : '열차를 세웠어요!') : missed ? '열차를 놓쳤어요…' : '시간이 다 됐어요…', win ? 'win' : 'lose');
+      const kind = a.cfg.kind;
+      const fort = kind === 'fort';
+      const missed = kind === 'train' && a.phase === 'board' && a.t < a.limit;
+      const text = kind === 'fortdef' ? (win ? '요새를 지켜 냈어요!' : '적이 성벽을 넘었어요…')
+        : kind === 'traindef' ? (win ? '열차를 지켜 냈어요!' : '적이 기관차에 닿았어요…')
+        : win ? (fort ? '요새를 차지했어요!' : '열차를 세웠어요!') : missed ? '열차를 놓쳤어요…' : '시간이 다 됐어요…';
+      this.banner(text, win ? 'win' : 'lose');
       this.hooks.sfx(win ? 'goal' : 'lose');
       this.endWait = 1.8;
     }
@@ -301,7 +361,7 @@ export class ActionPlay {
       }
     }
     // 카메라는 병사 따라 (부드럽게)
-    const want = this.a.x / FP - this.lead();
+    const want = this.camWant();
     this.cam += (want - this.cam) * Math.min(1, dt * (this.a.phase === 'run' ? 8 : 4));
     this.dt = dt;
     // 땅이 흐르는 빠르기: 지붕 · 기어오르는 중 = 열차 빠르기, 땅 = 병사 빠르기 (열차 − 앞지르는 거리), 놓치고 끝나면 멈춤
@@ -323,7 +383,8 @@ export class ActionPlay {
       if (left <= 5 && left > 0 && !this.ended && this.ticker.running) this.hooks.sfx('tick');
     }
     const start = a.cfg.kind === 'train' ? a.cars[0][0] + ACT.train.start * FP : 40 * FP;
-    const k = a.phase !== 'run' ? 0 : Math.max(0, Math.min(1, (a.x - start) / (a.goal - start)));
+    // 막기: 버틴 시간
+    const k = isDefense(a.cfg.kind) ? Math.min(1, a.t / a.limit) : a.phase !== 'run' ? 0 : Math.max(0, Math.min(1, (a.x - start) / (a.goal - start)));
     $('aProgFill').style.width = `${(k * 100).toFixed(1)}%`;
   }
 
@@ -339,7 +400,9 @@ export class ActionPlay {
     ctx.beginPath();
     ctx.rect(this.X0, 0, this.X1 - this.X0, H);
     ctx.clip();
-    if (this.a.cfg.kind === 'fort') this.drawFort();
+    const kind = this.a.cfg.kind;
+    if (kind === 'fort') this.drawFort();
+    else if (kind === 'fortdef') this.drawFortDef();
     else this.drawTrain();
     ctx.restore();
   }
@@ -370,7 +433,7 @@ export class ActionPlay {
     // 보는 사람 화면: 움직일 때만 방향을 바꾸고, 멈추면 마지막 방향 그대로
     // 땅에서는 늘 앞(오른쪽)으로 달린다 (열차 기준 x 는 줄어도)
     if (this.net?.watch && a.x !== this.lastX && !onGround) this.watchBack = a.x < this.lastX;
-    const back = onGround ? false : this.net?.watch ? this.watchBack : this.pad.on('L') && !this.pad.on('R');
+    const back = isDefense(a.cfg.kind) ? a.face < 0 : onGround ? false : this.net?.watch ? this.watchBack : this.pad.on('L') && !this.pad.on('R');
     if (a.phase !== 'climb') {
       ctx.fillStyle = 'rgba(42,26,16,.25)';
       ctx.beginPath();
@@ -805,13 +868,15 @@ export class ActionPlay {
           }
         }
         // 적 진영 깃발 (기관차 앞 · 화차 뒤)
-        if (loco) drawFlag(ctx, 1 - this.me, x1 - 6, RAIL - 120 * TS, 18, Math.sin(this.time * 6), false);
-        if (i === 0) drawFlag(ctx, 1 - this.me, x0 + 6, RAIL - 150 * TS, 18, Math.sin(this.time * 6 + 1), true);
+        // 열차 지키기는 내 열차
+        if (loco) drawFlag(ctx, this.trainSide, x1 - 6, RAIL - 120 * TS, 18, Math.sin(this.time * 6), false);
+        if (i === 0) drawFlag(ctx, this.trainSide, x0 + 6, RAIL - 150 * TS, 18, Math.sin(this.time * 6 + 1), true);
         return;
       }
       this.codeCar(x0, x1, loco, i);
     });
     if (a.phase !== 'run') this.ladders();
+    if (a.cfg.kind === 'traindef') this.defLadders();
     // 기관차 위 목표 깃발
     const gx = this.sx(a.goal);
     if (gx > this.X0 - 60 && gx < this.X1 + 60) drawFlag(ctx, this.me, gx, this.roofAt(a.goal), 30, Math.sin(this.time * 5));
@@ -825,7 +890,9 @@ export class ActionPlay {
       if (!o.alive && (killedAt === undefined || this.time - killedAt > 0.8)) continue;
       const x = this.sx(o.x);
       if (x < this.X0 - 120 || x > this.X1 + 120) continue;
-      if (o.k === 'enemy') {
+      if (o.k === 'raider') {
+        this.raider(o.id, o.x, o.on, o.t, o.alive, killedAt, !!o.dk);
+      } else if (o.k === 'enemy') {
         const ry = this.roofAt(o.x);
         ctx.save();
         if (!o.alive) {
@@ -836,8 +903,11 @@ export class ActionPlay {
           ctx.translate(-x, -ry);
         }
         const id = this.enemyZodiac(o.id);
-        drawSide(ctx, id, x, ry, 60, !o.alive ? SF.hurt : o.on ? RUN[Math.floor(this.time * 8 + o.id) % 4] : SF.idle, true);
-        drawBand(ctx, 1 - this.me, x, ry, 60, true);
+        // 신호 다리 밑에서 엎드림 = 내 병사 엎드리기와 같은 칸(run4)을 조금 작게
+        const dk = o.alive && !!o.dk;
+        const eh = dk ? 48 : 60;
+        drawSide(ctx, id, x, ry, eh, !o.alive ? SF.hurt : dk ? SF.run4 : o.on ? RUN[Math.floor(this.time * 8 + o.id) % 4] : SF.idle, true);
+        drawBand(ctx, 1 - this.me, x, ry + (dk ? 8 : 0), eh, true);
         ctx.restore();
       } else if (o.k === 'beam' && o.on) {
         // 신호 다리: 기둥 두 개 + 가로 들보 (아래 끝 = 내 발밑 지붕에서 beamLow 위)
@@ -1039,10 +1109,10 @@ export class ActionPlay {
         ctx.fillRect(wx, top + 28, 34, 30);
         ctx.strokeRect(wx, top + 28, 34, 30);
       }
-      ctx.fillStyle = TEAM[1 - this.me];
+      ctx.fillStyle = TEAM[this.trainSide];
       ctx.fillRect(x0, top + 72, x1 - x0, 8);
     } else {
-      ctx.fillStyle = TEAM_DARK[1 - this.me];
+      ctx.fillStyle = TEAM_DARK[this.trainSide];
       ctx.beginPath();
       ctx.arc(x0 + 60, top + 52, 20, 0, Math.PI * 2);
       ctx.fill();
@@ -1053,6 +1123,295 @@ export class ActionPlay {
       ctx.beginPath();
       ctx.arc(wx, RAIL - 12, 12, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  /** 열차 주인 진영 (습격 = 적 열차, 지키기 = 내 열차) */
+  private get trainSide(): number {
+    return this.a.cfg.kind === 'traindef' ? this.me : 1 - this.me;
+  }
+
+  /** 열차 지키기: 객차 뒤끝마다 사다리 (적이 여기로 올라온다, 기어오르는 중이면 빨갛게) */
+  private defLadders(): void {
+    const ctx = this.ctx;
+    const a = this.a;
+    const lad = img(propUrl('ladder'));
+    for (let i = 0; i < a.cars.length - 1; i++) {
+      const lx = this.sx(a.cars[i][0] + 10 * FP);
+      if (lx < this.X0 - 30 || lx > this.X1 + 30) continue;
+      const top = this.roofAt(a.cars[i][0] + 12 * FP) + 4;
+      const bot = RAIL - 26;
+      const busy = a.obs.some((o) => o.alive && o.k === 'raider' && !o.on && o.x === a.cars[i][0] + 10 * FP);
+      if (busy) {
+        ctx.fillStyle = 'rgba(255,77,109,.35)';
+        roundRect(ctx, lx - 16, top - 10, 32, bot - top + 14, 6);
+        ctx.fill();
+      }
+      if (lad) {
+        ctx.drawImage(lad, lx - 11, top - 12, 22, bot + 4 - top + 12);
+        continue;
+      }
+      ctx.strokeStyle = '#D9B36A';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lx - 8, top);
+      ctx.lineTo(lx - 8, bot);
+      ctx.moveTo(lx + 8, top);
+      ctx.lineTo(lx + 8, bot);
+      for (let y = bot - 4; y > top + 4; y -= 13) {
+        ctx.moveTo(lx - 8, y);
+        ctx.lineTo(lx + 8, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  /** 열차 지키기: 기어오르는 적 (사다리에서 올라옴) · 기관차 쪽(오른쪽)으로 달리는 적 (객차 사이는 뛰어넘음) */
+  private raider(id: number, fx: number, on: boolean, t: number, alive: boolean, killedAt: number | undefined, duck = false): void {
+    const ctx = this.ctx;
+    const a = this.a;
+    const x = this.sx(fx);
+    let ry = this.roofAt(fx);
+    let frame: number = on ? RUN[Math.floor(this.time * 8 + id) % 4] : SF.hang;
+    if (!on) {
+      // 기어오르는 중: 지붕 아래에서 위로
+      const k = Math.max(0, t) / DEF.traindef.climb;
+      ry += k * 56;
+    } else if (!a.cars.some(([s, e]) => fx >= s && fx <= e)) {
+      // 객차 사이: 뛰어넘는 포물선
+      const i = a.cars.findIndex(([, e], j) => j < a.cars.length - 1 && fx > e && fx < a.cars[j + 1][0]);
+      if (i >= 0) {
+        const g0 = a.cars[i][1];
+        const g1 = a.cars[i + 1][0];
+        const k = (fx - g0) / (g1 - g0);
+        ry -= 4 * k * (1 - k) * 34;
+        frame = k < 0.5 ? SF.jumpUp : SF.jumpDown;
+      }
+    }
+    ctx.save();
+    if (!alive && killedAt !== undefined) {
+      const k = this.time - killedAt;
+      ctx.globalAlpha = Math.max(0, 1 - k / 0.8);
+      ctx.translate(x, ry + k * k * 600);
+      ctx.rotate(-k * 6);
+      ctx.translate(-x, -ry);
+      frame = SF.hurt;
+    }
+    const zid = this.enemyZodiac(id);
+    if (!on && alive) {
+      // 지붕 아래 몸은 객차에 가린다
+      ctx.beginPath();
+      ctx.rect(x - 60, 0, 120, this.roofAt(fx) + 2);
+      ctx.clip();
+    }
+    // 신호 다리 밑에서 엎드림 (내 병사 엎드리기와 같은 칸)
+    const dk = duck && alive && on;
+    if (dk) frame = SF.run4;
+    const eh = dk ? 48 : 60;
+    drawSide(ctx, zid, x, ry, eh, frame, false);
+    drawBand(ctx, 1 - this.me, x, ry + (dk ? 8 : 0), eh, false);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- 요새 지키기
+
+  /** 벽 위 높이 h (FP, 0 = 땅 ~ climb = 꼭대기) → 화면 y */
+  private climbY(h: number): number {
+    return DGROUND - ((h / FP) * (DGROUND - WALK)) / DEF.fortdef.climb;
+  }
+
+  private drawFortDef(): void {
+    const ctx = this.ctx;
+    const a = this.a;
+    // 하늘 + 멀리 궁궐 (벽 뒤)
+    drawBackdrop(ctx, 'fort', WALK + 40, 360, this.cam * 0.25, this.X0, this.X1, ['#9FD6FF', '#FFE9B8']);
+    // 벽 위 길 (윗면)
+    ctx.fillStyle = '#B8A27A';
+    ctx.fillRect(this.X0, WALK - 6, this.X1 - this.X0, 12);
+    // 성벽 바깥면: 돌벽 타일 두 줄, 윗줄 다섯 칸마다 총구멍
+    const wall = img(propUrl('wall'));
+    const slit = img(propUrl('wall-slit'));
+    const rowH = (DGROUND - WALK) / 2;
+    if (wall) {
+      const tw = (136 * rowH) / 151;
+      for (let r = 0; r < 2; r++) {
+        this.tiles(tw, (i, x) => {
+          const t = r === 0 && slit && ((i % 5) + 5) % 5 === 2 ? slit : wall;
+          ctx.drawImage(t, x, WALK + r * rowH, tw + 0.6, rowH + (r === 0 ? 1 : 0));
+        });
+      }
+    } else {
+      ctx.fillStyle = '#C9B48E';
+      ctx.fillRect(this.X0, WALK, this.X1 - this.X0, DGROUND - WALK);
+      ctx.strokeStyle = 'rgba(42,26,16,.35)';
+      ctx.lineWidth = 2;
+      for (let r = 0; r * 32 < DGROUND - WALK; r++) {
+        const y = WALK + r * 32;
+        ctx.beginPath();
+        ctx.moveTo(this.X0, y);
+        ctx.lineTo(this.X1, y);
+        ctx.stroke();
+        for (let x = this.X0 - (r % 2 ? 32 : 0); x < this.X1; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + 32);
+          ctx.stroke();
+        }
+      }
+    }
+    // 남은 통 (벽 위 왼쪽 끝에 쌓아 둔 것)
+    const barrel = img(propUrl('barrel'));
+    for (let i = 0; i < a.barrels; i++) {
+      const bx = this.sx(DEF.fortdef.left * FP) - 22 + (i % 2) * 22;
+      const by = WALK - 34 - Math.floor(i / 2) * 30;
+      if (barrel) ctx.drawImage(barrel, bx - 12, by, 25, 30);
+      else {
+        ctx.fillStyle = '#B97A45';
+        ctx.fillRect(bx - 11, by, 22, 30);
+      }
+    }
+    // 겨눈 곳 (빨간 표시: 쏠 때가 가까울수록 작아진다)
+    for (const o of a.obs) {
+      if (!o.alive || o.k !== 'aim') continue;
+      const x = this.sx(o.x);
+      const k = o.t / DEF.fortdef.aim;
+      const r = DEF.fortdef.shotR + k * 30;
+      ctx.strokeStyle = `rgba(255,77,109,${0.95 - k * 0.4})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, WALK - 4, r, 8 + k * 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, WALK - 70);
+      ctx.lineTo(x, WALK + 10);
+      ctx.stroke();
+    }
+    // 내 병사 (벽 위) → 앞쪽 성가퀴가 다리를 가린다 (엎드리면 거의 숨는다)
+    this.player(WALK);
+    const bat = img(propUrl('battlement'));
+    if (bat) {
+      const bh = 40;
+      const bw = (163 * bh) / 124;
+      this.tiles(bw - 3, (_i, x) => ctx.drawImage(bat, x, WALK - bh + 14, bw, bh));
+    } else {
+      ctx.fillStyle = '#B8A27A';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      for (let x = this.X0 - (((this.cam % 80) + 80) % 80) - 80; x < this.X1 + 80; x += 80) {
+        ctx.fillRect(x, WALK - 22, 44, 30);
+        ctx.strokeRect(x, WALK - 22, 44, 30);
+      }
+    }
+    // 땅 (성벽 아래)
+    const dirt = img(propUrl('dirt'));
+    if (dirt) {
+      const k = (H - DGROUND + 6) / ART.dirt.h;
+      const tw = ART.dirt.w * k;
+      this.tiles(tw, (_i, x) => ctx.drawImage(dirt, x, DGROUND - 6, tw + 0.5, ART.dirt.h * k));
+    } else {
+      ctx.fillStyle = '#A9875A';
+      ctx.fillRect(this.X0, DGROUND, this.X1 - this.X0, H - DGROUND);
+    }
+    // 사다리 (벽에 기댐, 위 끝이 성가퀴 위로)
+    const lad = img(propUrl('ladder'));
+    a.ladders.forEach((lx0) => {
+      const lx = this.sx(lx0);
+      const top = WALK - 26;
+      const busy = a.obs.some((o) => o.alive && o.k === 'climber' && o.x === lx0);
+      if (busy) {
+        ctx.fillStyle = 'rgba(255,77,109,.22)';
+        roundRect(ctx, lx - 22, top - 4, 44, DGROUND - top + 8, 8);
+        ctx.fill();
+      }
+      if (lad) ctx.drawImage(lad, lx - 16, top, 32, DGROUND + 4 - top);
+      else {
+        ctx.strokeStyle = '#8A5A33';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(lx - 12, top);
+        ctx.lineTo(lx - 12, DGROUND);
+        ctx.moveTo(lx + 12, top);
+        ctx.lineTo(lx + 12, DGROUND);
+        for (let y = DGROUND - 8; y > top + 4; y -= 16) {
+          ctx.moveTo(lx - 12, y);
+          ctx.lineTo(lx + 12, y);
+        }
+        ctx.stroke();
+      }
+    });
+    // 사다리 타는 적 · 굴러 내려가는 통
+    const reachH = (DEF.fortdef.climb - DEF.fortdef.punchTop) * FP;
+    for (const o of a.obs) {
+      const killedAt = this.kills.get(o.id);
+      const x = this.sx(o.x);
+      if (o.k === 'climber') {
+        if (!o.alive && (killedAt === undefined || this.time - killedAt > 0.8)) continue;
+        const y = this.climbY(o.h!);
+        ctx.save();
+        let frame: number = Math.floor(this.time * 4 + o.id) % 2 ? SF.hang : SF.jumpUp;
+        if (!o.alive) {
+          // 떨어진다
+          const k = this.time - killedAt!;
+          ctx.globalAlpha = Math.max(0, 1 - k / 0.8);
+          ctx.translate(x, y + k * k * 700);
+          ctx.rotate((o.id % 2 ? 1 : -1) * k * 5);
+          ctx.translate(-x, -y);
+          frame = SF.hurt;
+        }
+        const id = this.enemyZodiac(o.id);
+        drawSide(ctx, id, x, y + 26, 54, frame, o.id % 2 === 0);
+        drawBand(ctx, 1 - this.me, x, y + 26, 54, o.id % 2 === 0);
+        ctx.restore();
+        if (o.alive && o.h! >= reachH) {
+          // 주먹이 닿는 높이
+          ctx.font = 'bold 22px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FF4D6D';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 3;
+          ctx.strokeText('!', x, y - 34);
+          ctx.fillText('!', x, y - 34);
+        }
+      } else if (o.k === 'drop' && o.alive) {
+        const y = this.climbY(o.h!) - 16;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(this.time * 9);
+        if (barrel) ctx.drawImage(barrel, -15, -18, 30, 36);
+        else {
+          ctx.fillStyle = '#B97A45';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    // 땅의 적 사수 (겨누는 중이면 가까운 사수가 위로 겨눈다)
+    const aims = a.obs.filter((o) => o.alive && o.k === 'aim').map((o) => this.sx(o.x));
+    SHOOTERS.forEach((sx0, i) => {
+      const sx = sx0;
+      const aim = aims.some((ax) => SHOOTERS.reduce((m, v) => (Math.abs(v - ax) < Math.abs(m - ax) ? v : m), SHOOTERS[0]) === sx0);
+      const id = this.enemyZodiac(i + 3);
+      const flip = sx > W / 2;
+      if (!aim) drawMusket(ctx, id, sx, H - 8, 58, flip, false);
+      drawSide(ctx, id, sx, H - 8, 58, aim ? SF.attack : SF.idle, flip);
+      drawBand(ctx, 1 - this.me, sx, H - 8, 58, flip);
+      if (aim) drawMusket(ctx, id, sx, H - 8, 58, flip, true);
+    });
+    // 총알 자국
+    this.shotFx = this.shotFx.filter((f) => this.time - f.t < 0.25);
+    for (const f of this.shotFx) {
+      const k = (this.time - f.t) / 0.25;
+      ctx.strokeStyle = `rgba(255,240,150,${1 - k})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(f.from, H - 40);
+      ctx.lineTo(f.x - this.cam, WALK - 20);
       ctx.stroke();
     }
   }

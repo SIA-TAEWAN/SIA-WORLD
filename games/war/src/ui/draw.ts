@@ -330,6 +330,10 @@ export class Pad {
   on(name: string): boolean {
     return this.keys.has(name) || this.latched.has(name) || [...this.held.values()].includes(name);
   }
+  /** 이번 틱에 한 번 누른 것으로 (키보드 한 번 누르기) */
+  tap(name: string): void {
+    this.latched.add(name);
+  }
   /** 틱 하나를 쓴 뒤 */
   consumed(): void {
     this.latched.clear();

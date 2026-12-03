@@ -3,16 +3,20 @@
  *   ① 전투: 어려움 AI 가 가만히 있는 사람(입력 0)을 지형마다 이기는지
  *   ② 전투: 병종 하나를 뺀 부대(같은 AI)가 기본 부대에 지는지 = 병종마다 쓸모가 있는지
  *   ③ 전투: 난이도끼리 (어려움 > 보통 > 쉬움)
- *   ④ 액션: 봇이 요새 공격 · 열차 습격을 깨는 비율과 걸린 시간
+ *   ④ 액션: 봇이 요새 공격(수도 포함) · 열차 습격을 깨는 비율과 걸린 시간, 막기 봇이 요새 지키기(수도 포함) · 열차 지키기를 지키는 비율
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
  *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
+ *   ⑧ 지도 밸런스: MapAi 끼리 (aiMapGame, 자동 전투 · 확률 액션) MAPN(기본 400)판씩 — 먼저 하는 쪽 · 청군 승률, 평균 턴, 끝난 까닭, 모병 · 배 · 습격 수
+ *      (MAPN=400 npm run sweep -- 0 처럼 ①~⑦ 을 0판으로 두면 ⑧ 만 빨리 본다)
+ *   ⑨ 줄 · 대형 전투 (규칙 5): 같은 병력, 진영 특성 켬. 적 AI 난이도마다 가만히 / 부관(자동, 벌칙 포함) / 잘하는 사람 흉내(서툶 없는 AutoAi)의
+ *      승률 · 평균 · 최대 전투 길이 · 시간 끝, 그리고 같은 난이도끼리 청군 · 홍군 승률 (진영 특성 치우침)
  */
-import {
-  ACT, BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
+import { orderAct, aiMapGame,
+  ACT, BattleAi, MapAi, Solo, actionBot, actionLimit, createAction, defenseBot, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
-import { Pilot, playerAi } from '../src/ui/pilot.ts';
+import { AutoAi, Pilot, playerAi } from '../src/ui/pilot.ts';
 
 const N = Number(process.argv.slice(2).filter((a) => a !== '--')[0] ?? 40);
 const TERRAINS: Terrain[] = ['field', 'forest', 'mountain', 'river'];
@@ -72,20 +76,25 @@ for (const [x, y] of [['hard', 'normal'], ['normal', 'easy'], ['hard', 'easy']] 
   console.log(`${x} vs ${y}: ${x} 승 ${pct(w)}`);
 }
 
-console.log(`\n== ④ 액션 봇 (${N}판씩) ==`);
-for (const kind of ['fort', 'train'] as const) {
+console.log(`\n== ④ 액션 봇 (${N}판씩, 막기는 defenseBot) ==`);
+for (const [kind, capital] of [['fort', false], ['fort', true], ['train', false], ['fortdef', false], ['fortdef', true], ['traindef', false]] as const) {
   for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
     let w = 0;
     let t = 0;
+    let mx = 0;
+    const def = kind === 'fortdef' || kind === 'traindef';
     for (let i = 1; i <= N; i++) {
-      const a = createAction({ kind, seed: i, difficulty: d });
-      while (!a.result) stepAction(a, actionBot(a));
+      const a = createAction({ kind, seed: i * 7919, difficulty: d, capital });
+      while (!a.result) stepAction(a, def ? defenseBot(a) : actionBot(a));
       if (a.result === 'win') w++;
       t += a.t;
+      mx = Math.max(mx, a.t);
     }
-    const idle = createAction({ kind, seed: 1, difficulty: d });
+    const idle = createAction({ kind, seed: 1, difficulty: d, capital });
     while (!idle.result) stepAction(idle, 0);
-    console.log(`${kind.padEnd(5)} ${d.padEnd(6)} 봇 성공 ${pct(w)} · 평균 ${Math.round(t / N / 60)}초 · 가만히 있으면 ${idle.result}`);
+    const name = `${kind}${capital ? '(수도)' : ''}`;
+    const lim = actionLimit({ kind, seed: 1, difficulty: d, capital }) / 60;
+    console.log(`${name.padEnd(12)} ${d.padEnd(6)} 봇 ${def ? '지킴' : '성공'} ${pct(w)} · 평균 ${(t / N / 60).toFixed(1)}초 (최대 ${Math.round(mx / 60)}) / 제한 ${lim}초 · 가만히 있으면 ${idle.result} (${Math.round(idle.t / 60)}초)`);
   }
 }
 // 열차 올라타기: 맨 앞 객차(가장 짧은 길) · 가운데 · 맨 뒤 객차(가장 긴 길)에 타는 봇
@@ -110,14 +119,15 @@ for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
 
 /** 사람 자리를 AI 로 (자동 전투) 또는 아무것도 안 함(idle: 턴 끝 · 전투 후퇴 · 액션 실패) */
 function soloGame(seed: number, d: Difficulty, side: 0 | 1, idle: boolean) {
-  const g = new Solo({ seed, difficulty: d, side });
+  // AI 의 요새 공격 · 열차 습격은 막기 화면 대신 확률로 (사람이 없는 판)
+  const g = new Solo({ seed, difficulty: d, side }, { aiActions: 'chance' });
   const me = new MapAi(side, d, mixSeed(seed, 9));
   while (!g.over) {
     const p = g.waiting!;
     let a: SoloAct;
     if (p.k === 'orders') {
       const o = idle ? ({ t: 'end' } as const) : me.nextOrder(g.s);
-      a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+      a = orderAct(o);
     } else if (p.k === 'battle') a = idle ? ['b', 1, ''] : ['b', 0];
     else if (p.k === 'raid') a = ['r', idle ? 0 : 1];
     else a = [p.k === 'fort' ? 'f' : 't', ''];
@@ -217,5 +227,79 @@ console.log(`
       row.push(`${t} ${pct(w[0])}→${pct(w[1])} (지킨 쪽 남음 ${(left[0] / N).toFixed(1)}→${(left[1] / N).toFixed(1)})`);
     }
     console.log(`${name.padEnd(28)} ${row.join(' · ')}`);
+  }
+}
+
+{
+  const M = Number(process.env.MAPN ?? 400);
+  console.log(`
+== ⑧ 지도 밸런스: MapAi 끼리 ${M}판씩 (씨앗 1~${M}, 자동 전투) ==`);
+  for (const d of ['hard', 'normal', 'easy'] as Difficulty[]) {
+    let first = 0;
+    let blue = 0;
+    let draw = 0;
+    let turns = 0;
+    const why: Record<string, number> = {};
+    const cnt = { buy: 0, sail: 0, raided: 0, winter: 0 };
+    for (let i = 1; i <= M; i++) {
+      const s = aiMapGame(i, [d, d]);
+      if (s.winner === -1) draw++;
+      else {
+        if (s.winner === s.first) first++;
+        if (s.winner === 0) blue++;
+      }
+      turns += s.turn;
+      why[s.why!] = (why[s.why!] ?? 0) + 1;
+      for (const e of s.log) if (e.k in cnt) cnt[e.k as keyof typeof cnt]++;
+    }
+    const p = (n: number) => `${Math.round((n * 100) / Math.max(1, M - draw))}%`;
+    const per = (n: number) => (n / M).toFixed(1);
+    console.log(`${d.padEnd(6)} 먼저 하는 쪽 승 ${p(first)} · 청군 승 ${p(blue)} · 무 ${draw} · 평균 ${per(turns)}턴 · ${Object.entries(why).map(([k, v]) => `${k} ${v}`).join(' ')} · 판마다 모병 ${per(cnt.buy)} 배 ${per(cnt.sail)} 습격 ${per(cnt.raided)} 겨울 손실 ${per(cnt.winter)}`);
+  }
+}
+
+console.log(`
+== ⑨ 줄 · 대형 전투 (규칙 5), 같은 병력 6·3·1, 진영 특성 켬, 지형 4가지 × ${N}판 ==`);
+{
+  type P = 'idle' | 'auto' | 'sharp';
+  const NAME: Record<P, string> = { idle: '가만히', auto: '부관(자동)', sharp: '잘하는 사람' };
+  for (const p0 of ['idle', 'auto', 'sharp'] as P[]) {
+    for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+      let w = 0;
+      let ticks = 0;
+      let max = 0;
+      let timeUp = 0;
+      for (const t of TERRAINS) {
+        for (let i = 1; i <= N; i++) {
+          const side = (i % 2) as 0 | 1;
+          const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: side, sides: [side, (1 - side) as 0 | 1] });
+          const pl = p0 === 'auto' ? new Pilot(0, i) : null;
+          const sh = p0 === 'sharp' ? new AutoAi(0, i, true) : null;
+          const foe = new BattleAi(1, d, mixSeed(i, 1));
+          while (!b.result) stepBattle(b, pl ? pl.bits(b, 0) : sh ? sh.next(b) : 0, foe.next(b));
+          if (b.result.winner === 0) w++;
+          ticks += b.result.ticks;
+          max = Math.max(max, b.result.ticks);
+          if (b.result.why === 'time') timeUp++;
+        }
+      }
+      const n = N * TERRAINS.length;
+      console.log(`${NAME[p0].padEnd(8)} vs ${d.padEnd(6)} 승 ${Math.round((w * 100) / n)}% · 평균 ${Math.round(ticks / n / 60)}초 · 최대 ${Math.round(max / 60)}초 · 시간 끝 ${timeUp}`);
+    }
+  }
+  for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+    let blue = 0;
+    let ticks = 0;
+    for (let i = 1; i <= N; i++) {
+      // 청군이 왼쪽 · 오른쪽을 번갈아, 지키는 쪽도 번갈아
+      const left = (i % 2) as 0 | 1;
+      const b = createBattle({ seed: i, terrain: TERRAINS[i % 4], forces: [BASE, BASE], defender: ((i >> 1) % 2) as 0 | 1, sides: [left, (1 - left) as 0 | 1] });
+      const a0 = new BattleAi(0, d, mixSeed(i, 11));
+      const a1 = new BattleAi(1, d, mixSeed(i, 12));
+      while (!b.result) stepBattle(b, a0.next(b), a1.next(b));
+      if (b.cfg.sides![b.result.winner] === 0) blue++;
+      ticks += b.result.ticks;
+    }
+    console.log(`${d} vs ${d} 진영 특성: 청군 승 ${pct(blue)} · 평균 ${Math.round(ticks / N / 60)}초`);
   }
 }
