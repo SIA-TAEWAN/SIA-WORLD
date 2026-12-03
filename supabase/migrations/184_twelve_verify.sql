@@ -13,7 +13,12 @@
 -- 184 전에 시작한 판(sim 이 null)은 규칙이 예전처럼 받는다 — 맵 판은 2시간 뒤 'too late', 탑 판은 시작한 지 2시간 뒤 'old version' 이라
 -- 배포 두 시간 뒤에는 그 길이 쓰이지 않는다. 새 판은 언제나 sim 이 있다 (twelve_commit 이 newRun · newTower 의 sim 을 적는다).
 --
--- 다시 정의: twelve_load (149 → sim · 탑 판 시작 시각을 함께), twelve_commit (139 → sim 을 적는다). 나머지는 그대로.
+-- '안 쓰러지고' 별(deaths): 기기가 알려 주던 '다시 도전으로 이어 온 횟수'를 서버가 센다. twelve_load 가 판 줄에 'fails' 로 준다 =
+-- 이 판 바로 앞에 같은 맵 · 같은 모드로 이어서 한 판 중 깨지 못한 판 수 (끝나지 않은 판도 — 쓰러지고 끝을 안 보낸 판).
+-- 사이에 다른 맵 판이 있거나, 앞 판이 끝난 뒤(끝나지 않았으면 시작한 뒤 1시간) 10분 넘게 지나 시작했으면 거기서 끊긴다.
+-- 184 전에 시작한 판은 예전처럼 기기 값을 쓴다.
+--
+-- 다시 정의: twelve_load (149 → sim · 탑 판 시작 시각 · fails 를 함께), twelve_commit (139 → sim 을 적는다). 나머지는 그대로.
 
 alter table public.twelve_runs add column if not exists sim jsonb;
 alter table public.twelve_tower_runs add column if not exists sim jsonb;
@@ -29,6 +34,9 @@ declare
   j_near jsonb := '[]'::jsonb;
   j_tower jsonb := null;
   win int := 3600 + 60;
+  pr public.twelve_runs;
+  fails int := 0;
+  chain timestamptz;
 begin
   if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'need login'; end if;
   perform public._twelve_profile_init(p_user);
@@ -38,6 +46,17 @@ begin
     if found then
       j_run := jsonb_build_object('id', rn.id, 'map', rn.map_id, 'mode', rn.mode, 'hero', rn.hero, 'seed', rn.seed, 'level', rn.level, 'coinPct', rn.coin_pct,
         'startedAt', floor(extract(epoch from rn.started_at) * 1000)::bigint, 'done', rn.finished_at is not null, 'sim', rn.sim);
+      -- 이 판 앞에 이어서 깨지 못한 같은 맵 판 수 ('안 쓰러지고' 별 — action.ts 가 sim 이 있는 판에만 쓴다)
+      chain := rn.started_at;
+      for pr in select * from public.twelve_runs r where r.user_id = p_user and r.id <> rn.id and r.started_at < rn.started_at
+        order by r.started_at desc limit 50 loop
+        exit when pr.map_id <> rn.map_id or pr.mode <> rn.mode or coalesce(pr.cleared, false)
+          or (pr.finished_at is not null and pr.finished_at < chain - interval '10 minutes')
+          or (pr.finished_at is null and pr.started_at < chain - make_interval(secs => 3600 + 600));
+        fails := fails + 1;
+        chain := pr.started_at;
+      end loop;
+      j_run := j_run || jsonb_build_object('fails', fails);
       -- 겹침 검사(101)에 쓰는, 이 판 앞뒤에 끝난 판 (판 시간은 max_time 을 넘지 않으니 그 범위 밖은 볼 필요가 없다)
       select coalesce(jsonb_agg(jsonb_build_object('startedAt', floor(extract(epoch from o.started_at) * 1000)::bigint, 'time', coalesce(o.time, 0)) order by o.started_at), '[]'::jsonb)
       into j_near from public.twelve_runs o

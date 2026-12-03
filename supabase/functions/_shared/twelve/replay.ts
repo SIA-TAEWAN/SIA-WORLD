@@ -240,7 +240,7 @@ export function restore(map: MapDef, text: string): RunState {
 
 // ---------- 결과 ----------
 
-/** 다시 돌린 전투 → 판 결과 (기기의 결과 화면도 같은 식으로 만든다). deaths 만 기기가 알려 준다 ('다시 도전'으로 이어 온 횟수) */
+/** 다시 돌린 전투 → 판 결과 (기기의 결과 화면도 같은 식으로 만든다). deaths = '다시 도전'으로 이어 온 횟수 — 서버는 twelve_load 가 센 fails 를 넘긴다 */
 export function reportOf(s: RunState, run: { id: string; map: string; mode: Mode; hero: string }, deaths: number): RunReport {
   return {
     run: run.id,

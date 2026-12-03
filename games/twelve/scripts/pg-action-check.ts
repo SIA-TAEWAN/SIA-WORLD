@@ -512,10 +512,25 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   ok(done.gone && done.cleared && done.time === Math.floor(s.t), `끝난 판 줄: sim 지움 · 깸 · ${done.time}초`);
   // 꾸민 판: 입력 없이 끝 → 깬 것도 경험치도 없다
   const b = await actOk(u5, 'start', ['1-1', 'normal', 'rat']);
-  await ago(b.run, 400);
   const jb = await actOk(u5, 'finish', [b.run, { v: TWELVE_REPLAY, from: 0, log: '', deaths: 0, time: 100, cleared: true, kills: { imp: 99 } }]);
   ok(jb.result.exp === 0 && jb.result.coins === 0, `입력 없는 판: 경험치 ${jb.result.exp} · 엽전 ${jb.result.coins}`);
   await rejects(act(u5, 'run_chunk', [b.run, 0, '']), 'already finished', '끝난 판에 조각');
+  // '안 쓰러지고' 별: 깨지 못한 판 바로 뒤에 같은 맵을 다시 하면, 기기가 deaths 0 이라 해도 서버가 센 1 (fails)
+  ok((j.result.stars & 2) === 2, `처음 판(앞에 깨지 못한 판 없음): 안 쓰러지고 별 (${j.result.stars})`);
+  // 시각 맞추기: a(깸)는 2시간 전, b(못 깸)는 5분 전에 시작해 곧 끝남 → 이제 시작하는 판의 바로 앞이 b
+  await su(`update public.twelve_runs set started_at = now() - interval '2 hours', finished_at = now() - interval '2 hours' where id = $1`, [a.run]);
+  await su(`update public.twelve_runs set started_at = now() - interval '300 seconds', finished_at = now() - interval '290 seconds' where id = $1`, [b.run]);
+  const c2 = await actOk(u5, 'start', ['1-1', 'normal', 'rat']);
+  eq((await load(u5, c2.run)).state.run.fails, 1, 'twelve_load: 앞에 이어서 깨지 못한 판 1');
+  const sc = newMapRun(mapOf('1-1')!, 'normal', c2.seed, c2.init);
+  const rc = new InputLog();
+  autoplay(sc, 900, { rec: rc });
+  await ago(c2.run, Math.ceil(sc.t) + 2);
+  const jc = await actOk(u5, 'finish', [c2.run, { v: TWELVE_REPLAY, from: 0, log: rc.encode(), deaths: 0 }]);
+  const rep = (await su(`select (report ->> 'deaths')::int as d from public.twelve_runs where id = $1`, [c2.run]))[0];
+  ok(sc.phase === 'clear' && (jc.result.stars & 2) === 0 && rep.d === 1, `기기가 deaths 0 을 보내도 별 없음 · 기록 deaths ${rep.d} (별 ${jc.result.stars})`);
+  const d2 = await actOk(u5, 'start', ['1-1', 'normal', 'rat']);
+  eq((await load(u5, d2.run)).state.run.fails, 0, '깬 판 뒤에는 다시 0');
   // 탑: 층 입력을 다시 돌려 깼을 때만
   await su('update public.twelve_profiles set level = 30 where user_id = $1', [u5]);
   const t = await actOk(u5, 'tower_start', [1, 'rat']);
