@@ -53,6 +53,8 @@ export interface DuoCtx {
   rules: number;
   /** 저장된 둘이 판 (dungeon_state().savedDuo — 테스트 모드는 []) */
   savedDuo(): SavedDuo[];
+  /** savedDuo 를 서버에서 다시 읽는다 (친구가 고른 이어하기 판이 내 목록에 없을 때) */
+  refreshSaved?(): Promise<void>;
   pick(): ClassId;
   setPick(id: ClassId): void;
   setMenu(html: string, cls: string): HTMLElement;
@@ -79,6 +81,8 @@ export function createDuoUi(ctx: DuoCtx) {
   let starting: string | null = null;
   let guestRun: string | null = null;
   const recvGate = new EmoteGate(EMOTE_RECV_GAP_MS);
+  /** 이미 서버에 다시 물어본 친구의 이어하기 판 (같은 판으로 계속 묻지 않게) */
+  const askedRes = new Set<string>();
 
   const lobbyOf = () => (lobby ??= new DuoLobby(ctx.channel, ctx.me));
 
@@ -123,7 +127,7 @@ export function createDuoUi(ctx: DuoCtx) {
     const list = lb.status === 'connecting' ? '<div class="empty">방 목록을 불러오는 중…</div>'
       : lb.status === 'error' ? '<div class="empty">연결하지 못했어요<br><button class="btn sm" id="relist" type="button">다시 시도</button></div>'
         : rooms.length ? rooms.map((r) => `
-          <button class="room-row ${r.open ? '' : 'closed'}" type="button" data-code="${r.code}" data-lock="${r.lock ? 1 : 0}" ${r.open ? '' : 'disabled'}>
+          <button class="room-row ${r.open ? '' : 'closed'}" type="button" data-code="${esc(r.code)}" data-lock="${r.lock ? 1 : 0}" ${r.open ? '' : 'disabled'}>
             <img src="${faceUrl(isClass(r.hostChar) ? r.hostChar : 'knight')}" alt="">
             <span class="rt" data-nobrand>${esc(r.title)}<small>${esc(r.host)}</small></span>
             ${r.lock ? `<span class="rl">${LOCK}</span>` : ''}
@@ -263,7 +267,7 @@ export function createDuoUi(ctx: DuoCtx) {
   function bindRoom(r: DuoRoom) {
     offRoom.forEach((f) => f());
     offRoom = [
-      r.onChange(() => { syncLobby(); fixMe(); if (screen === 'room') { renderRoom(); maybeStart(); } }),
+      r.onChange(() => { syncLobby(); fixMe(); askSaved(r); if (screen === 'room') { renderRoom(); maybeStart(); } }),
       r.onMsg((m) => onRoomMsg(r, m)),
     ];
     r.set({ away: document.hidden, busy: false });
@@ -275,6 +279,14 @@ export function createDuoUi(ctx: DuoCtx) {
     }
     fixMe();
     syncLobby();
+  }
+
+  /** 친구가 고른 이어하기 판이 내 savedDuo 에 없다 (내가 그 판을 시작하면서 목록에서 뺐다가 판에서 나온 경우 등): 서버에서 다시 읽는다 */
+  function askSaved(r: DuoRoom) {
+    const res = r.partner?.res;
+    if (!res || !ctx.refreshSaved || askedRes.has(res) || ctx.savedDuo().some((v) => v.run === res)) return;
+    askedRes.add(res);
+    void ctx.refreshSaved().then(() => { if (room === r && screen === 'room') { renderRoom(); maybeStart(); } });
   }
 
   /** 내 고른 것 정리: 친구와 같은 직업이면 준비 풀기 · 친구가 바뀌어 이어할 판이 없어지면 새로 시작 */
@@ -292,13 +304,13 @@ export function createDuoUi(ctx: DuoCtx) {
     }
     const mine = m.id === ctx.me.id;
     const cls = isClass(m.char) ? m.char : 'knight';
-    return `<div class="seat panel ${m.ready ? 'ready' : ''}" data-seat="${m.id}">
+    return `<div class="seat panel ${m.ready ? 'ready' : ''}" data-seat="${esc(m.id)}">
       ${m.id === leaderId ? '<span class="crown" title="방장">👑</span>' : ''}
       <img src="${faceUrl(cls)}" alt="">
       <div class="nm" data-nobrand>${esc(m.name)}${mine ? ' <small>(나)</small>' : ''}</div>
       <div class="cn">${HERO_INFO[cls].name} ${HERO_INFO[cls].special}${m.res ? ' · 이어하기' : ''}</div>
       <div class="st">${!m.ok ? '들어오는 중…' : m.busy ? '게임 중' : m.ready ? '✔ 준비 끝' : m.away ? '자리 비움' : '고르는 중'}</div>
-      <div class="say" data-say="${m.id}"></div>
+      <div class="say" data-say="${esc(m.id)}"></div>
     </div>`;
   }
 

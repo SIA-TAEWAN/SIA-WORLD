@@ -431,6 +431,9 @@ function onChunkError(e: unknown, fatal: boolean) {
   paintServerLine();
 }
 
+/** 방장 기기가 전해 준 순위 (다른 기기가 보낸 값이라 숫자만) */
+const rankOf = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0);
+
 /** 끝 화면의 서버 기록 줄 */
 let resultNet: NetRun | null = null;
 function paintServerLine() {
@@ -442,7 +445,7 @@ function paintServerLine() {
     const a = relay.relay;
     const mineR = a?.players[relay.me];
     el.innerHTML = mineR
-      ? `<span>서버 기록 ✔ <small>(방장 기기가 보냄)</small></span><b>🪙 +${relay.coins}${a!.duoRank ? ` · 둘이 랭킹 ${a!.duoRank}위` : ''}</b>`
+      ? `<span>서버 기록 ✔ <small>(방장 기기가 보냄)</small></span><b>🪙 +${relay.coins}${rankOf(a!.duoRank) ? ` · 둘이 랭킹 ${rankOf(a!.duoRank)}위` : ''}</b>`
       : '<span>서버 기록</span><b>방장 기기가 보내요</b>';
     return;
   }
@@ -521,7 +524,12 @@ function togglePause() {
   const cur = current;
   if (!cur || cur.ended) return;
   // 둘이 하기 방은 멈추지 않는다 (메뉴만)
-  if (cur.online) { if (popOpen()) closePop(); else duoMenu(); return; }
+  if (cur.online) {
+    // 방장: '친구와 연결이 끊겼어요' 창(판이 멈춘 채 답을 기다림)은 Esc/P · ⏸ 로 닫지 않는다 — 닫으면 판이 멈춘 채 남는다
+    if (cur.online.lost && cur.run.paused) return;
+    if (popOpen()) closePop(); else duoMenu();
+    return;
+  }
   if (cur.run.s.phase === 'dead') return;
   if (cur.run.paused) { cur.run.paused = false; closePop(); input.enabled = true; return; }
   cur.run.paused = true;
@@ -678,13 +686,15 @@ window.addEventListener('keydown', (e) => {
 });
 
 function onDuoMsg(m: NetMsg) {
-  const cur = current;
-  const online = cur?.online;
-  if (!cur || !online) return;
+  const cur = current?.online ? current : null;
+  // 판이 끝나 결과 화면이면 current 는 없다 — 서버 기록 답('rec')은 결과 화면의 판(resultDuo)으로 받는다
+  const online = cur?.online ?? resultDuo;
+  if (!online) return;
+  const ended = !cur || cur.ended;
   const other = online.ids[1 - online.me];
   if (m.t === 'emo') {
     const i = readEmote(m, other);
-    if (i >= 0 && !cur.ended && gameRecvGate.pass(performance.now())) { toast(`${online.names[1 - online.me]}: ${EMOTES[i]}`, 1800); sfx('toggle'); }
+    if (i >= 0 && !ended && gameRecvGate.pass(performance.now())) { toast(`: ${EMOTES[i]}`, 1800, online.names[1 - online.me]); sfx('toggle'); }
     return;
   }
   if (m.r !== online.run) return;
@@ -696,22 +706,22 @@ function onDuoMsg(m: NetMsg) {
         const a = m.a as ChunkAnswer;
         online.relay = a;
         const mine: ChunkPlayer | undefined = Array.isArray(a.players) ? a.players[online.me] : undefined;
-        if (mine && typeof mine.coins === 'number' && mine.coins > 0) { online.coins += mine.coins; if (!cur.ended) toast(`🪙 시아코인 +${mine.coins}`); }
+        if (mine && typeof mine.coins === 'number' && mine.coins > 0) { online.coins += mine.coins; if (!ended) toast(`🪙 시아코인 +${mine.coins}`); }
         if (info && mine && typeof mine.siaCoins === 'number') info.siaCoins = mine.siaCoins;
         paintServerLine();
       }
       break;
     case 'end':
-      if (online.role === 'guest' && !cur.ended) { online.quit = true; endRun(); }
+      if (online.role === 'guest' && !ended) { online.quit = true; endRun(); }
       break;
     case 'abort':
-      if (online.role === 'guest' && !cur.ended) guestLeave('방장이 판을 열지 못했어요');
+      if (online.role === 'guest' && !ended) guestLeave('방장이 판을 열지 못했어요');
       break;
     case 'drop':
-      if (online.role === 'guest' && !cur.ended) guestLeave('연결이 끊겨서 이번 판에서 빠졌어요 · 친구 혼자 계속해요');
+      if (online.role === 'guest' && !ended) guestLeave('연결이 끊겨서 이번 판에서 빠졌어요 · 친구 혼자 계속해요');
       break;
     case 'leave':
-      if (online.role === 'host' && !cur.ended && !online.lost) partnerLost('친구가 판에서 나갔어요');
+      if (online.role === 'host' && !ended && !online.lost) partnerLost('친구가 판에서 나갔어요');
       break;
   }
 }
@@ -789,10 +799,13 @@ function guestLeave(why: string) {
   popup(`
     <h3>${esc(why)}</h3>
     <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 장 처음부터 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
-    <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', () => {
+    <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', async () => {
     closePop();
     leaveDuoResult();
     current = null;
+    // 판을 시작할 때 이 판을 savedDuo 에서 뺐다 — 방장이 '나중에 둘이 이어하기'를 골랐으면 다시 보이게 서버에서 다시 읽는다
+    await refreshInfo();
+    if (current) return;
     if (duoUi?.inRoom) duoUi.back(); else void duoUi?.open();
   }));
 }
@@ -833,6 +846,7 @@ function setupDuo(rt: RealtimeClient | null) {
   duoUi = createDuoUi({
     me: { id, name }, api: api ?? localDuoApi, channel, rules: DUNGEON_RULES,
     savedDuo: () => info?.savedDuo ?? [],
+    refreshSaved: refreshInfo,
     pick: () => pick, setPick: (c) => { pick = c; }, setMenu, topbar, sfx, showTitle, showHow: (c) => showHow(c), beginGame: beginDuo, enterLandscape,
   });
 }
@@ -945,20 +959,24 @@ function frame() {
     }
   }
   // 모두 쓰러짐: 게임이 멈추고 [이어하기] / [끝내기]
-  if (s.phase === 'dead' && me.mode === 'dead' && !me.giveUp && !popOpen() && !LOCAL_BOT) {
+  // 답을 보낸 뒤(deadPop = 'sent:<틱>')에는 명령이 들어가 phase · giveUp 이 바뀔 때까지 다시 열지 않는다
+  // (60Hz 보다 빠른 화면에서는 명령이 들기 전 프레임이 와서 창이 한 번 번쩍 다시 뜨던 것). 2초가 지나도 그대로면 다시 묻는다
+  const sentAt = uiCache.deadPop?.startsWith('sent:') ? Number(uiCache.deadPop.slice(5)) : -1;
+  const answered = sentAt >= 0 && s.tick - sentAt < 120;
+  if (s.phase === 'dead' && me.mode === 'dead' && !me.giveUp && !answered && !popOpen() && !LOCAL_BOT) {
     input.enabled = false;
     touch.reset();
     uiCache.deadPop = '1';
     popup(`<h3>쓰러졌어요…</h3><p class="msg">이어하면 체력이 가득 찬 채 그 자리에서 일어나요.<br>레벨 · 장비 · 아이템은 그대로, <b>점수는 0부터</b> (최고 점수 ${s.best.toLocaleString()}는 남아요)</p>
       <div class="btns"><button class="btn danger" id="end" type="button">끝내기</button><button class="btn primary" id="cont1" type="button">이어하기 (남은 ${s.continues}번)</button></div>`, (el) => {
-      el.querySelector('#cont1')!.addEventListener('click', () => { cmd('continue', 1); closePop(); input.enabled = true; uiCache.deadPop = ''; });
-      el.querySelector('#end')!.addEventListener('click', () => { cmd('continue', 0); closePop(); uiCache.deadPop = ''; });
+      const sent = () => { uiCache.deadPop = `sent:${(current?.view.s ?? s).tick}`; };
+      el.querySelector('#cont1')!.addEventListener('click', () => { cmd('continue', 1); closePop(); input.enabled = true; sent(); });
+      el.querySelector('#end')!.addEventListener('click', () => { cmd('continue', 0); closePop(); sent(); });
     });
-  } else if (uiCache.deadPop === '1' && s.phase !== 'dead') {
-    // 둘이 하기에서 친구(봇)가 먼저 이어해서 판이 다시 돌면 창을 닫는다
+  } else if (uiCache.deadPop && (s.phase !== 'dead' || me.giveUp)) {
+    // 둘이 하기에서 친구(봇)가 먼저 이어해서 판이 다시 돌면 창을 닫는다 · 보낸 답이 들어갔으면 표시를 지운다
+    if (uiCache.deadPop === '1' && s.phase !== 'dead') { closePop(); input.enabled = true; }
     uiCache.deadPop = '';
-    closePop();
-    input.enabled = true;
   }
 }
 

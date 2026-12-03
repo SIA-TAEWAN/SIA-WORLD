@@ -3,9 +3,16 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.g
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 let toastTimer = 0;
-export function toast(msg: string, ms = 2200) {
+/** 알림. who = 다른 사람 닉네임 (앞에 붙여 data-nobrand 안에 — shared/brand.js 가 바꾸지 않게) */
+export function toast(msg: string, ms = 2200, who?: string) {
   const t = $('toast');
-  t.textContent = msg;
+  if (who === undefined) t.textContent = msg;
+  else {
+    const name = document.createElement('span');
+    name.dataset.nobrand = '';
+    name.textContent = who;
+    t.replaceChildren(name, msg);
+  }
   t.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => t.classList.remove('on'), ms);

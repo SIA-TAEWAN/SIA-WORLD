@@ -10,6 +10,7 @@
 --                                          plays, soloRank, siaCoins, isAdmin, rules, saved, savedDuo, staleSave }
 --       saved = 이어할 수 있는 혼자 판 { run, cls, chapter, region, best, savedAt } | null
 --       savedDuo = 이어할 수 있는 둘이 판 [{ run, host, partner, partnerNick, myClass, partnerClass, chapter, region, best, savedAt }]
+--                  (저장 지점에 나간 사람이 있는 판 = 방장이 혼자 계속한 판은 빠진다 — 둘 다에게 보이지 않음)
 --       staleSave = 규칙 버전이 바뀌어 지운 저장이 있었다 (한 번만 true) → 화면이 "게임이 새로워져서 이어할 수 없어요"
 --   dungeon_start(p_class, p_mode default 'solo') → { run, seed, mode, rules, seq, players: [{ cls }] }
 --       혼자: 안 끝난 내 혼자 판(저장)은 끝낸다 (저장은 한 사람에 하나). 'bad mode' · 'bad class'
@@ -19,7 +20,8 @@
 --       이어하기(dungeon_load 한 판): 그 판의 손님만, 그때 직업 그대로 다시 들어온다 → state = 저장 지점.
 --       'no run' · 'not duo' · 'own run' · 'full' · 'started' · 'same class' · 'bad class' · 'old rules'
 --   dungeon_load(p_run)                → { run, seed, mode, rules, seq, players, state, chapter }
---       이어하기: 방장(혼자 판은 본인)만. 판의 상태를 저장 지점으로 되돌리고 seq 를 하나 올린다 (예전 탭이 보내던 조각은 'stale seq').
+--       이어하기: 방장(혼자 판은 본인)만. 판의 상태를 저장 지점으로 되돌리고 seq 를 둘 올린다 (예전 탭이 보내던 조각은 'stale seq',
+--       서버 seq 가 예전 탭의 + 1 이 아니므로 '답만 잃은 묶음' 으로 보이지도 않는다).
 --       state = null 이면 아직 저장 지점이 없다(1장 처음) → 화면이 seed 로 새로 만든다.
 --       'no run' · 'not host' · 'already finished' · 'old rules' (화면이 dungeon_state 를 다시 읽으면 닫히고 staleSave) · 'too late' (maxDays 지남)
 --   dungeon_finish_verified(p_user, p_run, p_seq, p_ticks, p_state, p_save, p_log, p_cmds, p_final, p_result) : service_role 만
@@ -29,7 +31,7 @@
 --       조각마다: 깬 장마다 시아코인 1개 (판에 있는 사람마다, ref 'run:<id>:<장>' — 이어하기로 같은 장을 다시 깨도 한 번),
 --                 가 본 지역 · 깬 장 수 · 최고 점수(혼자 / 둘이 팀 — 끊겨 혼자 계속한 둘이 판(alone)은 랭킹에 안 올림)를 바로 저장
 --                 (끝을 못 보내고 나가도 깬 것은 남는다).
---       p_final: 판 끝 (게임오버 · 엔딩 · 끝내기) → 판 수 · 엔딩 기록, 판을 닫는다 (더 이어할 수 없음).
+--       p_final: 판 끝 (게임오버 · 엔딩 · 끝내기) → 판 수 · 엔딩 기록 (판에 남아 있던 사람만), 판을 닫는다 (더 이어할 수 없음).
 --       → { seq, final, saved, chapter, cleared, players: [{ user, score, coins, best, rank, siaCoins }], duoRank }
 --       'no run' · 'not host' · 'no partner' · 'already finished' · 'stale seq' · 'too fast' · 'too late' · 'bad result'
 -- 확인: 입력 틱 합 / 60 ≤ 시작부터 지난 초 + 60 (기기를 빨리 돌려 만든 기록 막기), 시작 maxDays 일 안.
@@ -176,6 +178,13 @@ create or replace function public._dungeon_run_json(r public.dungeon_runs, p_sta
 $$;
 revoke all on function public._dungeon_run_json(public.dungeon_runs, jsonb) from public, anon, authenticated;
 
+-- 저장 지점에 나간 사람(mode 'gone' — 방장이 혼자 계속)이 있다: 둘이 이어하기 할 수 없는 저장 (savedDuo 에서 빼고, 손님 join 도 거절)
+create or replace function public._dungeon_save_alone(p_state jsonb) returns boolean language sql immutable as $$
+  select coalesce(jsonb_typeof(p_state->'players') = 'array'
+    and exists (select 1 from jsonb_array_elements(p_state->'players') p where p->>'mode' = 'gone'), false)
+$$;
+revoke all on function public._dungeon_save_alone(jsonb) from public, anon, authenticated;
+
 -- 규칙 버전이 지금과 다른 안 끝난 판(나와 관계된 것)을 닫는다. 저장이 있던 판이 있었으면 안내 표시를 켠다
 create or replace function public._dungeon_drop_stale(p_user uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -238,7 +247,8 @@ begin
       order by r.updated_at desc), '[]'::jsonb)
     into duo from public.dungeon_runs r
     where (r.host = me or r.guest = me) and r.mode = 'duo' and r.guest is not null and r.finished_at is null and r.seq > 0
-      and r.started_at > now() - make_interval(days => v_days);
+      and r.started_at > now() - make_interval(days => v_days)
+      and not public._dungeon_save_alone(r.save_state);
   return jsonb_build_object(
     'bestSolo', pr.best_solo, 'bestSoloChapter', pr.best_solo_chapter, 'bestSoloClass', pr.best_solo_class, 'bestDuo', pr.best_duo,
     'maxChapter', pr.max_chapter, 'regions', to_jsonb(pr.regions), 'normalEnding', pr.normal_ending, 'trueEnding', pr.true_ending,
@@ -292,6 +302,8 @@ begin
     -- 이어하는 둘이 판: 그 판의 손님만, 그때 직업 그대로
     if r.guest is distinct from me then raise exception 'full'; end if;
     if p_class <> r.guest_class then raise exception 'same class'; end if;
+    -- 저장 지점에서 손님이 이미 나간 판 (방장이 혼자 계속): 손님은 들어와도 놀 수 없다
+    if public._dungeon_save_alone(r.save_state) then raise exception 'started'; end if;
     perform public._dungeon_pay_owed(me);
     update public.dungeon_runs set joined_at = now() where id = r.id returning * into r;
     return public._dungeon_run_json(r, r.state);
@@ -324,8 +336,9 @@ begin
   if r.rules <> (k->>'rules')::int then raise exception 'old rules'; end if;
   if r.started_at < now() - make_interval(days => (k->>'maxDays')::int) then raise exception 'too late'; end if;
   perform public._dungeon_pay_owed(me);
-  -- 저장 지점으로 되돌리고 seq 를 올린다 (다른 탭 · 예전 기기가 보내던 조각은 이제 'stale seq')
-  update public.dungeon_runs set state = save_state, seq = seq + 1, chapter = coalesce(save_chapter, 1), updated_at = now()
+  -- 저장 지점으로 되돌리고 seq 를 둘 올린다 (다른 탭 · 예전 기기가 보내던 조각은 이제 'stale seq').
+  -- + 1 이 아니라 + 2: 예전 탭이 'stale seq, 서버 seq = 내 seq + 1' 을 '답만 잃은 내 묶음' 으로 잘못 알지 않게 (ChunkSender)
+  update public.dungeon_runs set state = save_state, seq = seq + 2, chapter = coalesce(save_chapter, 1), updated_at = now()
     where id = r.id returning * into r;
   return public._dungeon_run_json(r, r.save_state);
 end $$;
@@ -405,12 +418,13 @@ begin
       if r.mode = 'duo' and not alone and v_best > pr.best_duo then
         update public.dungeon_profiles set best_duo = v_best where user_id = u;
       end if;
-    end if;
-    if p_final then
-      update public.dungeon_profiles set plays = plays + 1,
-        normal_ending = normal_ending or won, true_ending = true_ending or true_end,
-        endings = case when won and ending <> '' and not (ending = any(endings)) then array_append(endings, ending) else endings end
-      where user_id = u;
+      -- 판 수 · 엔딩도 끝까지 판에 있던 사람만 (나간 손님에게 엔딩이 열리지 않게)
+      if p_final then
+        update public.dungeon_profiles set plays = plays + 1,
+          normal_ending = normal_ending or won, true_ending = true_ending or true_end,
+          endings = case when won and ending <> '' and not (ending = any(endings)) then array_append(endings, ending) else endings end
+        where user_id = u;
+      end if;
     end if;
     select place into rk from public.dungeon_solo_ranking where user_id = u;
     out := out || jsonb_build_object('user', u, 'score', sc[i], 'coins', got,

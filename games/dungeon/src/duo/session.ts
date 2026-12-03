@@ -90,8 +90,9 @@ export class HostSession {
       if (g) this.queue.push(g.q, g.values, this.now());
     } else if (m.t === 'gc') {
       const c = readGuestCmd(m, this.runId);
-      // id 순서대로 한 번씩만 (다시 보낸 것은 버린다)
-      if (c && c.id > this.gotGid && !this.queue.dropped) { this.gotGid = c.id; this.cmdIn.push(c); }
+      // id 순서대로 한 번씩만: 바로 다음 id 만 받는다. 다시 보낸 것(<= gotGid)은 버리고, 앞 것을 건너뛰고 먼저 온 것(> gotGid + 1)도 버린다
+      // — 받아 버리면 늦게 온 앞 명령이 영영 빠진다. 손님은 답(g)이 올 때까지 800ms 마다 남은 것을 id 순서대로 다시 보내므로 틈이 메워진다
+      if (c && c.id === this.gotGid + 1 && !this.queue.dropped) { this.gotGid = c.id; this.cmdIn.push(c); }
     } else if (m.t === 'need') {
       this.needFull = true;
       // 판이 멈춰 있으면(끝남 · 고르는 중) 지금 바로

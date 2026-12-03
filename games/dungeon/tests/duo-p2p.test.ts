@@ -1,7 +1,7 @@
 /** (시아보글 tests/p2p.test.ts 를 옮김) 둘이 하기 직접 연결 (WebRTC): 가짜 RTCPeerConnection 으로 신호 주고받기 · 열기 · 실패하면 방 채널 · 방(DuoRoom)이 길을 고르는지 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DIRECT, MAX_BUFFERED, OPEN_TIMEOUT_MS, P2PLink, RETRY_MAX, RETRY_MS, type PcFactory, type RtcSignal } from '../src/net/p2p.ts';
-import { DuoRoom, type RoomMeta } from '../src/duo/room.ts';
+import { DuoRoom, roomsFrom, validMateId, type RoomMeta } from '../src/duo/room.ts';
 import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 
 // ---------------- 가짜 WebRTC ----------------
@@ -272,10 +272,10 @@ describe('DuoRoom 직접 연결', () => {
   it('둘 다 확인되면 이어지고, 판 메시지(DIRECT)는 직접 · 나머지는 방 채널로 · 받는 쪽은 똑같이 받는다', async () => {
     const net = fakeNet();
     const hub = memHub();
-    const a = new DuoRoom(hub.open, 'ABCD', { id: 'a', name: '가' }, init(true), net.make);
+    const a = new DuoRoom(hub.open, 'ABCD', { id: 'local-a', name: '가' }, init(true), net.make);
     await a.join();
     await settle();
-    const b = new DuoRoom(hub.open, 'ABCD', { id: 'b', name: '나' }, init(false), net.make);
+    const b = new DuoRoom(hub.open, 'ABCD', { id: 'local-b', name: '나' }, init(false), net.make);
     await b.join();
     expect(await b.waitWelcome(1000)).toBe('ok');
     await settle(40);
@@ -302,10 +302,10 @@ describe('DuoRoom 직접 연결', () => {
 
   it('내 정보 올리기가 밀려도 준비 · 캐릭터는 방송(me)으로 바로 보인다 · 나중에 온 Presence 가 되돌리지 않는다', async () => {
     const hub = memHub();
-    const a = new DuoRoom(hub.open, 'SOFT', { id: 'a', name: '가' }, init(true), null);
+    const a = new DuoRoom(hub.open, 'SOFT', { id: 'local-a', name: '가' }, init(true), null);
     await a.join();
     await settle();
-    const b = new DuoRoom(hub.open, 'SOFT', { id: 'b', name: '나' }, init(false), null);
+    const b = new DuoRoom(hub.open, 'SOFT', { id: 'local-b', name: '나' }, init(false), null);
     await b.join();
     expect(await b.waitWelcome(1000)).toBe('ok');
     await settle();
@@ -333,9 +333,9 @@ describe('DuoRoom 직접 연결', () => {
 
   it('직접 연결을 쓰지 않으면(null) 언제나 방 채널', async () => {
     const hub = memHub();
-    const a = new DuoRoom(hub.open, 'EFGH', { id: 'a', name: '가' }, init(true), null);
+    const a = new DuoRoom(hub.open, 'EFGH', { id: 'local-a', name: '가' }, init(true), null);
     await a.join();
-    const b = new DuoRoom(hub.open, 'EFGH', { id: 'b', name: '나' }, init(false), null);
+    const b = new DuoRoom(hub.open, 'EFGH', { id: 'local-b', name: '나' }, init(false), null);
     await b.join();
     expect(await b.waitWelcome(1000)).toBe('ok');
     await settle(20);
@@ -343,5 +343,24 @@ describe('DuoRoom 직접 연결', () => {
     hub.viaChannel.length = 0;
     a.send({ t: 'in', r: 'x' });
     expect(hub.viaChannel).toEqual(['in']);
+  });
+});
+
+describe('Presence 키 (사람 id) 확인', () => {
+  it('UUID · local-… 만 사람으로 친다 — 따옴표 · 꺾쇠가 섞인 키는 화면 속성(data-seat)에 들어가지 않게 버린다', async () => {
+    expect(validMateId('0f8fad5b-d9cb-469f-a165-70867728950e')).toBe(true);
+    expect(validMateId('local-ab12cd')).toBe(true);
+    for (const bad of ['a', '"><img src=x onerror=alert(1)>', 'local-"x', '', 'local-', 12]) expect(validMateId(bad)).toBe(false);
+    const hub = memHub();
+    const a = new DuoRoom(hub.open, 'BADK', { id: 'local-a', name: '가' }, { title: '', char: 'knight', rules: 1, creator: true, pwHash: '' }, null);
+    await a.join();
+    const evil = hub.open<RoomMeta>('dungeon:BADK', '"><b>x</b>');
+    await evil.join({ name: '나쁜', char: 'mage', ready: true, at: 1, title: '', lock: false, pw: '', rules: 1, res: '', away: false, busy: false, ok: true, v: 0 });
+    await settle();
+    expect(a.mates.map((m) => m.id)).toEqual(['local-a']);
+    expect(a.partner).toBeNull();
+    const rooms = roomsFrom([{ key: '"><b>', meta: { name: 'x', room: 'abcd', title: '', at: 1, char: 'knight', busy: false, lock: false } }]);
+    expect(rooms).toEqual([]);
+    await a.leave();
   });
 });

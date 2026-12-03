@@ -182,15 +182,26 @@ describe('ChunkSender', () => {
     expect(s.seq).toBe(3);
   });
 
-  it('답만 잃은 조각 (stale seq, 서버 seq = 지금 + 1) 은 닿은 것으로', async () => {
+  it('답만 잃은 조각 (통신 오류 뒤 다시 보냈더니 stale seq, 서버 seq = 지금 + 1) 은 닿은 것으로', async () => {
     let n = 0;
-    const { api } = fakeApi((c) => (++n === 1 ? new ApiError('stale seq', c.seq + 1) : answer(c.seq + 1)));
+    // 1번: 서버에 닿았지만 답을 잃음(통신 오류) → 2번(같은 seq 다시): stale seq (서버 seq + 1) → 닿은 것
+    const { api, calls } = fakeApi((c) => (++n === 1 ? new Error('offline') : n === 2 ? new ApiError('stale seq', c.seq + 1) : answer(c.seq + 1)));
     const s = new ChunkSender(api, 'r', 4, noSleep);
     await s.push(piece(5));
     await s.push(piece(6, { final: true }));
     await s.idle();
+    expect(calls.map((c) => c.seq)).toEqual([4, 4, 5]);
     expect(s.seq).toBe(6);
     expect(s.finished).toBe(true);
+  });
+
+  it('처음 보낸 묶음이 stale seq 면 (다른 탭이 이어하기) 서버 seq 가 + 1 이어도 dead — 예전 탭이 새 판 위에 기록하지 않게', async () => {
+    const { api, calls } = fakeApi((c) => new ApiError('stale seq', c.seq + 1));
+    const s = new ChunkSender(api, 'r', 3, noSleep);
+    await s.push(piece(5));
+    expect(s.dead?.message).toBe('stale seq');
+    expect(s.seq).toBe(3);
+    expect(calls.length).toBe(1);
   });
 
   it('통신 오류는 한 번 더 보내고 멈춤 · 거절은 dead', async () => {

@@ -81,7 +81,14 @@ export function canStart(list: readonly Mate[]): boolean {
   return s.length === SEATS && s.every((m) => m.ok && m.ready && !m.busy) && s[0].char !== s[1].char && s[0].rules === s[1].rules && s[0].res === s[1].res;
 }
 
-export const cleanTitle = (raw: unknown) => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
+/**
+ * Presence 키(= 사람 id)로 받아 주는 것: 로그인 사용자 UUID · 테스트 모드 'local-…'. 키는 들어오는 기기가 정하므로
+ * 그 밖의 것(따옴표 · 꺾쇠 같은 것이 섞인 키)은 사람으로 치지 않는다 — 화면의 data-seat · data-say 속성에 들어간다.
+ */
+export const validMateId = (id: unknown): id is string =>
+  typeof id === 'string' && /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|local-[a-z0-9]{1,16})$/i.test(id);
+
+export const cleanTitle =(raw: unknown) => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
 export const cleanCode = (raw: string | null) => (raw ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
 export const validCode = (c: string) => /^[a-z0-9]{4,24}$/.test(c);
 export function newCode(): string {
@@ -129,6 +136,7 @@ export function roomsFrom(members: readonly Member<LobbyMeta>[]): RoomInfo[] {
     const code = m.meta?.room;
     if (typeof code !== 'string' || !validCode(code)) continue;
     const list = by.get(code) ?? [];
+    if (!validMateId(m.key)) continue;
     if (!list.some((x) => x.key === m.key)) list.push(m);
     by.set(code, list);
   }
@@ -317,7 +325,7 @@ export class DuoRoom {
 
   private onPresence(list: Member<RoomMeta>[]) {
     if (this.left) return;
-    this.mates = list.filter((m) => m.key !== this.me.id).map((m) => {
+    this.mates = list.filter((m) => m.key !== this.me.id && validMateId(m.key)).map((m) => {
       const mate = { ...cleanMeta(m.meta), id: m.key };
       const soft = this.soft.get(m.key);
       return soft && soft.v > mate.v ? { ...mate, ...soft } : mate;

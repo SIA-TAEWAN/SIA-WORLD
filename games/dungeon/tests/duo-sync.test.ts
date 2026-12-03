@@ -9,7 +9,7 @@ import {
 import { Run } from '../src/game/run.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import {
-  GuestFeed, GuestInputQueue, HostFeed, RemoteTrack, combine2, decodeRuns, encodeRuns, predictAll, readGuestCmd, readHostInput, split2,
+  GuestCommands, GuestFeed, GuestInputQueue, HostFeed, RemoteTrack, combine2, decodeRuns, encodeRuns, predictAll, readGuestCmd, readHostInput, split2,
 } from '../src/net/sync.ts';
 import type { NetMsg } from '../src/net/channel.ts';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
@@ -198,6 +198,30 @@ describe('줄임 글자 · 메시지', () => {
     expect(g.take()).toEqual({ idx: 100, inputs: [1, 0], cmds: [] });
     expect(g.take()?.cmds).toEqual([{ tick: 101, p: 0, kind: 'skip', value: 0 }]);
     expect(g.push({ k: 105, values: [1], q: 0, cmds: [], g: -1, h: null })).toBe('gap');
+  });
+  it('손님 명령 gc 가 순서가 바뀌어 와도 (2 → 1) 빠지지 않는다: 방장은 바로 다음 id 만 받고, 다시 보낸 2 로 틈을 메운다', () => {
+    const run = new Run(createGame({ seed: 1, players: [{ cls: 'knight' }, { cls: 'mage' }] }));
+    let deliver: (m: NetMsg) => void = () => {};
+    const link: Link = { send: () => {}, onMsg: (fn) => { deliver = fn; return () => {}; } };
+    const hs = new HostSession(link, 'r', run, () => 0);
+    const gc = (id: number, v: number): NetMsg => ({ t: 'gc', r: 'r', id, k: 'skip', v });
+    deliver(gc(2, 0)); // 2 가 먼저 (1 은 늦게) → 아직 받지 않는다
+    run.tick([0, 0]);
+    expect(hs.usedGid).toBe(0);
+    deliver(gc(1, 0));
+    run.tick([0, 0]);
+    expect(hs.usedGid).toBe(1);
+    deliver(gc(1, 0)); // 다시 보낸 1 은 버린다
+    deliver(gc(2, 0)); // 손님이 800ms 뒤 다시 보낸 2
+    run.tick([0, 0]);
+    expect(hs.usedGid).toBe(2);
+    const got = decodeCommands(run.cut().cmds).filter((c) => c.p === 1).map((c) => c.kind);
+    expect(got).toEqual(['skip', 'skip']);
+    // 손님 쪽: 다시 보낼 때 가장 앞(낮은 id)부터, 답 g 는 g 이하만 지운다
+    const gcs = new GuestCommands();
+    gcs.add('skip', 0, 0); gcs.add('route', 1, 0); gcs.add('route', 0, 0);
+    gcs.ack(1);
+    expect(gcs.due(10_000).map((c) => c.id)).toEqual([2, 3]);
   });
   it('방장 쪽 손님 입력 줄: 밀리면 앞을 버리되 누름은 남긴다', () => {
     const q = new GuestInputQueue();

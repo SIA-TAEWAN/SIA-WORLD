@@ -226,8 +226,9 @@ q = fm.ok?.seq ?? q;
 st = (await call(a, 'select public.dungeon_state() r')).ok;
 ok(st.saved?.run === s2.run && st.saved.chapter === 2 && st.saved.cls === 'mage', `저장한 판 ${JSON.stringify(st.saved)}`);
 const ld = (await call(a, `select public.dungeon_load('${s2.run}') r`)).ok;
-ok(ld?.seq === q + 1 && ld.chapter === 2 && ld.state && hashState(viaJson(ld.state)) === saveHash, `이어하기 = 2장 처음 상태 (seq ${ld?.seq})`);
+ok(ld?.seq === q + 2 && ld.chapter === 2 && ld.state && hashState(viaJson(ld.state)) === saveHash, `이어하기 = 2장 처음 상태 (seq ${ld?.seq})`);
 ok((await finish(a, s2.run, q, mid[0])).error?.includes('stale seq') === true, '이어하기 전 탭의 조각은 stale seq');
+ok(ld.seq !== q + 1, `이어하기는 seq 를 둘 올림 — 예전 탭이 '서버 seq = 내 seq + 1' 을 답만 잃은 묶음으로 알지 않게 (${q} → ${ld.seq})`);
 // 저장 지점에서 다시 놀기 (같은 기록이면 같은 상태)
 const again = viaJson(ld.state);
 const p3 = playPieces(again, 1, 2000);
@@ -296,9 +297,15 @@ const fa = await svc('select public.dungeon_finish_verified($1, $2, $3, $4, null
 ok(fa.ok?.players[1].coins === 0 && (await dungeonLogs(b)) === before2, `나간 손님은 그 뒤 장 코인 없음 ${JSON.stringify(fa.ok?.players ?? fa.error)}`);
 const dr2 = await as(c, 'select score from public.dungeon_duo_ranking');
 ok(dr2[0]?.score === dres.best, '혼자 계속한 둘이 판은 팀 랭킹에 안 올림');
+const duoRuns = async (u: string) => ((await call(u, 'select public.dungeon_state() r')).ok?.savedDuo ?? []).map((x: Row) => x.run) as string[];
+// 저장 지점에 손님이 나간(gone) 상태가 있으면 (방장이 혼자 계속하고 다음 장으로) 둘이 이어하기 목록에서 빠지고 손님 join 도 안 됨
+const keepSave = (await db.query('select save_state from public.dungeon_runs where id = $1', [du.run])).rows[0].save_state as Row;
+await db.query(`update public.dungeon_runs set save_state = jsonb_set(save_state, '{players,1,mode}', '"gone"') where id = $1`, [du.run]);
+ok(!(await duoRuns(a)).includes(du.run) && !(await duoRuns(b)).includes(du.run), '손님이 나간 저장 지점은 savedDuo 에 없음 (방장 · 손님 모두)');
+ok((await err(b, `select public.dungeon_join('${du.run}', 'cleric') r`)).includes('started'), '손님이 나간 저장 지점의 판에는 손님이 다시 못 들어감');
+await db.query('update public.dungeon_runs set save_state = $2 where id = $1', [du.run, keepSave]);
 
 // 같은 두 사람이 새 둘이 판을 시작하면 예전 둘이 저장은 닫힌다 (짝마다 하나 — savedDuo 에 낡은 판이 남지 않게). 다른 짝은 그대로
-const duoRuns = async (u: string) => ((await call(u, 'select public.dungeon_state() r')).ok?.savedDuo ?? []).map((x: Row) => x.run) as string[];
 ok((await duoRuns(a)).includes(du.run) && (await duoRuns(b)).includes(du.run), '새 판 전에는 둘 다 저장이 보임');
 const cu = (await call(c, `select public.dungeon_start('knight', 'duo') r`)).ok;
 ok(!!(await call(a, `select public.dungeon_join('${cu.run}', 'mage') r`)).ok, '다른 사람(c)의 둘이 판에 손님으로');
@@ -313,6 +320,15 @@ ok(!(await duoRuns(a)).includes(du.run) && !(await duoRuns(b)).includes(du.run),
 ok((await err(a, `select public.dungeon_load('${du.run}') r`)).includes('already finished'), '닫힌 예전 판은 이어하기 안 됨');
 const cuRow = (await db.query('select finished_at from public.dungeon_runs where id = $1', [cu.run])).rows[0] as Row;
 ok(cuRow.finished_at === null, 'a·c 둘이 판은 그대로');
+// 나간 손님(a)은 판 끝(엔딩)에서 판 수 · 엔딩을 받지 않는다 — 끝까지 있던 방장(c)만
+const prof = async (u: string) => (await db.query('select plays, endings from public.dungeon_profiles where user_id = $1', [u])).rows[0] as Row;
+const aBefore = await prof(a);
+const endRes = { scores: [100, 50], path: ['rat'], chapter: 8, cleared: 8, best: 150, present: [true, false], alone: true, won: true, ending: 'pgtestend' };
+const fe2 = await svc('select public.dungeon_finish_verified($1, $2, 0, 1, null, false, $3, $4, true, $5) r', [c, cu.run, '0:1', '', endRes]);
+const aAfter = await prof(a);
+const cAfter = await prof(c);
+ok(fe2.ok?.final === true && aAfter.plays === aBefore.plays && !aAfter.endings.includes('pgtestend') && cAfter.endings.includes('pgtestend'),
+  `나간 손님에게는 엔딩 · 판 수가 안 열림 ${JSON.stringify({ err: fe2.error, a: aAfter, c: cAfter })}`);
 
 // 혼자 랭킹 (로그인 안 해도), 게임 id
 const sr = await as(null, 'select nickname, score, chapter, cls, place from public.dungeon_solo_ranking order by place');

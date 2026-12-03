@@ -7,7 +7,8 @@
  *  - 통신 오류 · 5xx: 같은 seq 로 한 번 더 보낸다 (retryMs). 그래도 안 되면 멈추고 onError(.., false) → 다음 조각이 생기거나 화면이 retry() 하면 다시.
  *    다시 보낼 때는 처음 보낸 묶음을 그대로 보낸다 — 그 사이 새 조각이 줄에 서도 붙이지 않는다
  *    (앞 묶음이 서버에 닿았는데 답만 잃었으면, 더 붙인 묶음을 'stale seq' 로 보낸 것으로 쳐서 새 조각이 빠진다).
- *  - 'stale seq' 인데 서버 seq 가 지금 + 1: 앞서 보낸 묶음이 닿았는데 답만 못 받은 것 → 그 묶음만 보낸 것으로 친다.
+ *  - 'stale seq' 인데 서버 seq 가 지금 + 1 이고 이 묶음을 앞서 보냈다가 통신 오류를 봤으면: 닿았는데 답만 못 받은 것 → 그 묶음만 보낸 것으로 친다.
+ *    처음 보낸 묶음의 'stale seq' 는 다른 탭 · 기기가 이어하기(dungeon_load, seq + 2)를 한 것 → dead (예전 탭이 새 판 위에 기록하지 않게).
  *  - 마지막 조각을 다시 보냈는데 'already finished': 역시 닿은 것으로 친다.
  *  - 그 밖의 거절(4xx)은 되돌릴 수 없다 → dead (이 판은 더 못 보낸다).
  */
@@ -15,7 +16,8 @@ import { SERVER } from '../../../../supabase/functions/_shared/dungeon/server.ts
 import { ApiError, type ChunkAnswer, type DungeonApi } from './api.ts';
 
 export interface Piece { log: string; cmds: string; ticks: number; final: boolean; save: boolean }
-interface Batch { n: number; log: string; cmds: string; final: boolean }
+/** tried = 이 묶음을 보냈다가 통신 오류(답 없음)를 본 적이 있다 — 서버에 닿았을 수도 있다 */
+interface Batch { n: number; log: string; cmds: string; final: boolean; tried?: boolean }
 
 export interface SenderOptions {
   retryMs?: number[];
@@ -96,8 +98,8 @@ export class ChunkSender {
   private async loop() {
     let attempt = 0;
     while (this.pending.length && !this.dead && !this.stalled) {
-      this.inflight ??= this.take();
-      const { n, log, cmds, final } = this.inflight;
+      const b = (this.inflight ??= this.take());
+      const { n, log, cmds, final } = b;
       try {
         const res = await this.api.chunk(this.run, this.seq, log, cmds, final);
         this.seq = res.seq || this.seq + 1;
@@ -107,7 +109,8 @@ export class ChunkSender {
         this.onResult?.(res);
       } catch (e) {
         if (e instanceof ApiError) {
-          if (e.message === 'stale seq' && e.serverSeq === this.seq + 1) {
+          // 앞서 통신 오류로 답을 못 받은 묶음만 '닿았다' 로 친다 (처음 보낸 묶음의 stale 은 다른 탭이 이어하기 한 것 — 그때는 dead)
+          if (e.message === 'stale seq' && e.serverSeq === this.seq + 1 && b.tried) {
             this.seq++;
             this.delivered(n, final);
             attempt = 0;
@@ -121,6 +124,7 @@ export class ChunkSender {
           this.onError?.(e, true);
           return;
         }
+        b.tried = true;
         if (attempt < this.retryMs.length) {
           await this.sleep(this.retryMs[attempt++]);
           continue;
