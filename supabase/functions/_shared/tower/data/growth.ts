@@ -1,4 +1,5 @@
-{
+// 시아의탑 데이터 (예전 src/data/growth.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
+export default {
   "maxLevel": 99,
   "base": {
     "hp": 100,
@@ -31,4 +32,4 @@
   },
   "runSpeed": 1.6,
   "_runSpeed": "잠긴 방(싸움) 밖에서 이동 속도 배수 — 의미 없이 걷는 시간 줄이기. 발판 퍼즐 방에서는 1 (sim.ts running)"
-}
+};

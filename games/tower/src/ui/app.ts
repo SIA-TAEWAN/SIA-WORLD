@@ -1,14 +1,16 @@
 /**
  * 시아의탑 화면: 처음 화면 · 캐릭터 만들기 · 탑(게임 화면 + HUD + 조작) · 메뉴 · 상점 · 쓰러짐 · 10층 돌파 · 100층 엔딩.
- * 진행 상태(ctx.data)는 늘 '마지막으로 저장한 것'. 층 안의 변화는 run.data 에만 있다가 층을 깨거나 메뉴·상점·죽음에서 저장된다.
+ * 진행 상태(ctx.data)는 늘 '서버가 마지막으로 준 것'. 층 하나는 서버가 연 판(tower_begin · 앞 층 tower-finish 의 run)으로 돌고,
+ * 입력과 메뉴·상점의 일은 Recorder 로 적어 층이 끝날 때(깸 · 쓰러짐) 또는 메뉴·상점에서 바꾼 것을 저장할 때 tower-finish 로 보낸다 —
+ * 서버가 같은 규칙으로 다시 돌려 나온 진행을 저장하고 돌려준다 (181_tower_verify.sql).
  */
 import Phaser from 'phaser';
 import { endingBgUrl, enemySheet, orbIcons, preloadOrbIcons, tileSheet } from '../art/load';
 import { FLOORS, ITEMS, LAST_READY, ORBS, SHARDS_TO_AWAKEN, TOTAL_FLOORS, ZONE_SIZE, enemyDef, expNeed, floorReady, floorRule, itemDef, orbDef, priceOf, statsAt, zoneData, type ItemId } from '../data';
-import { generateFloor } from '../game/floorgen';
-import { awakenWithShards, buy, clearFloor, climbAgain, clone, die, equipOrb, isLook, isReplay, sameLook, towerDone, type Look, type TowerData } from '../game/progress';
-import { canAwaken, createRun, equippedOrb, interactLabel, interactTarget, maxHp, maxMp, plateLeft, useItem, type RunState, type SimEvent } from '../game/sim';
-import { ApiError, type TowerApi } from '../net/api';
+import { clearFloor, climbAgain, clone, die, isLook, isReplay, sameLook, towerDone, type Look, type TowerData } from '../game/progress';
+import { canAwaken, equippedOrb, interactLabel, interactTarget, maxHp, maxMp, plateLeft, type RunState, type SimEvent } from '../game/sim';
+import { Recorder, startRun, type RunEnd } from '../game/replay';
+import { ApiError, type FinishResult, type RunTicket, type TowerApi } from '../net/api';
 import { DEV_AWAKEN, DEV_COINS, DEV_ENDING, DEV_FLOOR, DEV_GOD, DEV_LEVEL, DEV_ORBS, DEV_RESET, DEV_SHARDS, LOCAL_MODE } from '../net/local';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { GameScene, type SceneArt, type SceneHooks } from '../scenes/GameScene';
@@ -26,6 +28,10 @@ interface Ctx {
   siaCoins: number;
   lookPrice: number;
   sound: SoundModule | null;
+  /** 서버가 열어 둔 다음 판 (앞 층 tower-finish 의 답 — 다음 층 · 쓰러진 층 처음부터) */
+  next: RunTicket | null;
+  /** 보내는 중인 층 끝 기록 */
+  finishing: Promise<FinishResult | null> | null;
 }
 let ctx!: Ctx;
 
@@ -60,8 +66,11 @@ export function toast(text: string, ms = 1800) {
 export async function boot(api: TowerApi, user: WorldUser | null) {
   if (LOCAL_MODE && DEV_RESET) localStorage.removeItem('siatower:local');
   const st = await api.state();
-  ctx = { api, user, look: st.look, data: st.data, siaCoins: st.siaCoins, lookPrice: st.lookPrice, sound: null };
-  if (LOCAL_MODE) applyDev(ctx.data);
+  ctx = { api, user, look: st.look, data: st.data, siaCoins: st.siaCoins, lookPrice: st.lookPrice, sound: null, next: null, finishing: null };
+  if (LOCAL_MODE) {
+    applyDev(ctx.data);
+    api.devSet?.(ctx.data);
+  }
   void loadSound()
     .then((m) => {
       ctx.sound = m;
@@ -173,28 +182,18 @@ function title() {
   // 1층부터 다시 오르다 그만둘 때: 체크포인트로 돌아간다 (쓰러져도 그 층에 남으니 돌아갈 길)
   document.getElementById('to-cp')?.addEventListener('click', () => {
     sfx('click');
-    const d2 = clone(ctx.data);
-    d2.floor = d2.checkpoint;
-    ctx.data = d2;
-    void saveNow(d2);
-    title();
+    // 서버에 그 층을 열어 두면 진행의 층도 바뀐다 (다른 기기에서도 체크포인트부터)
+    void openRun(ctx.data.checkpoint).then(() => title());
   });
   document.getElementById('replay')?.addEventListener('click', () => {
     sfx('click');
-    ctx.data.floor = 1;
-    play();
+    play(1);
   });
   // 다 오른 뒤: 고른 체크포인트부터 (저장해 두고 오른다 — 다른 기기에서도 그 층부터)
   const climb = (cp: number) => {
     sfx('click');
-    const d2 = clone(ctx.data);
-    if (cp === TOTAL_FLOORS) {
-      d2.floor = TOTAL_FLOORS;
-      d2.checkpoint = TOTAL_FLOORS - ZONE_SIZE + 1;
-    } else if (climbAgain(d2, cp)) return;
-    ctx.data = d2;
-    void saveNow(d2);
-    play();
+    if (cp !== TOTAL_FLOORS && climbAgain(clone(ctx.data), cp)) return;
+    play(cp);
   };
   app().querySelectorAll<HTMLButtonElement>('[data-cp]').forEach((b) => b.addEventListener('click', () => climb(Number(b.dataset.cp))));
   document.getElementById('last')?.addEventListener('click', () => climb(TOTAL_FLOORS));
@@ -391,6 +390,10 @@ interface Play {
   game: Phaser.Game;
   scene: GameScene | null;
   run: RunState;
+  /** 이 층의 입력 · 메뉴 기록 (tower-finish 로 보낸다) */
+  rec: Recorder;
+  /** 서버가 연 이 층의 판 */
+  ticket: RunTicket;
   controls: Controls;
   art: SceneArt;
   paused: boolean;
@@ -416,12 +419,39 @@ function floorTrack(floor: number): BgmScene {
   return floorRule(floor).kind === 'boss' ? 'boss' : 'main';
 }
 
-async function play() {
+/**
+ * 층 하나를 서버에 연다 (tower_begin) → 판. floor = 지금 층 말고 고를 때 (1층 · 체크포인트 · 다 오른 뒤).
+ * 못 열면 null (안내는 여기서)
+ */
+async function openRun(floor: number | null = null): Promise<RunTicket | null> {
+  try {
+    const b = await ctx.api.begin(floor);
+    ctx.data = b.data;
+    ctx.siaCoins = b.siaCoins;
+    ctx.next = null;
+    return b.run;
+  } catch (e) {
+    if (e instanceof ApiError) {
+      toast(e.message === 'bad floor' ? '그 층에서는 시작할 수 없어요' : '층을 열지 못했어요', 2400);
+      if (e.message === 'bad floor') void reloadNewer('저장된 상태를 다시 불러왔어요');
+    } else toast(ctx.api.pending() ? '보내지 못한 기록이 있어요. 연결되면 다시 해 주세요' : '서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요', 2800);
+    return null;
+  }
+}
+
+async function play(floor: number | null = null) {
   // HUD 는 새로 그리니 '바뀔 때만 쓰기' 기억도 지운다 (안 그러면 같은 값인 칸이 빈 채로 남는다)
   hudCache.clear();
   titlePreview?.destroy();
   titlePreview = null;
   if (!ctx.look) return showFirst();
+  const busy = document.getElementById('go') as HTMLButtonElement | null;
+  if (busy) busy.disabled = true;
+  const ticket = await openRun(floor);
+  if (!ticket) {
+    if (busy) busy.disabled = false;
+    return;
+  }
   app().innerHTML = `
     <div class="play">
       <div id="game"></div>
@@ -474,8 +504,8 @@ async function play() {
     });
     gameWatch.observe(document.getElementById('game')!);
   }
-  const run = newRun();
-  cur = { game, scene: null, run, controls, art, paused: false, dirty: false, miniKey: '', ended: false };
+  const { run, rec } = newRun(ticket);
+  cur = { game, scene: null, run, rec, ticket, controls, art, paused: false, dirty: false, miniKey: '', ended: false };
   music.play(floorTrack(run.map.floor));
   game.scene.add('tower', GameScene, true, { run, hooks: hooks(), art });
   cur.scene = sceneOf();
@@ -496,17 +526,79 @@ function itemIcon(it: { id: string; icon: string }): string {
   return it.icon;
 }
 
-function newRun(): RunState {
-  const floor = ctx.data.floor;
-  const map = generateFloor(ctx.data.seed, floor);
-  if (ctx.data.mapped.includes(floor)) (map as { mapped?: boolean }).mapped = true;
-  return createRun(map, ctx.data, { god: DEV_GOD });
+/** 서버가 연 판으로 층을 만든다 (진행 ctx.data = 그 판의 처음 상태) */
+function newRun(ticket: RunTicket): { run: RunState; rec: Recorder } {
+  const run = startRun(ctx.data, ticket.seed, { god: DEV_GOD });
+  return { run, rec: new Recorder(run) };
 }
 
-function startFloor() {
+/** 앞 층 기록을 보낸 답에서 다음 판을 받는다 (아직 보내는 중이면 '기록 확인 중…'). 못 받았으면 다시 보내기 카드 → null */
+async function nextRun(): Promise<RunTicket | null> {
+  if (!ctx.next && ctx.finishing) {
+    const ov = overlay('<div class="card pop checking"><div class="spinner"></div><p class="center">기록 확인 중…</p></div>');
+    await ctx.finishing.catch(() => null);
+    ov.remove();
+  }
+  if (ctx.next) {
+    const t = ctx.next;
+    ctx.next = null;
+    return t;
+  }
+  if (cur && !reloading) sendFailCard();
+  return null;
+}
+
+/** 층 끝 기록을 보내지 못했다: 다시 보내기 (보관해 두었으니 처음 화면으로 가도 다음에 보낸다) */
+function sendFailCard() {
+  setPaused(true);
+  const ov = overlay(`
+    <div class="card pop result">
+      <h2>기록을 보내지 못했어요</h2>
+      <p class="center soft">이 층까지의 기록은 기기에 보관했어요. 연결되면 다시 보내고 이어서 올라요.</p>
+      <div class="btns">
+        <button class="btn primary big" id="resend">다시 보내기</button>
+        <button class="btn" id="home">처음 화면</button>
+      </div>
+    </div>`);
+  ov.querySelector('#resend')!.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    b.textContent = '기록 확인 중…';
+    const left = await ctx.api.resend();
+    if (ctx.api.takeStale()) {
+      ov.remove();
+      return void reloadNewer();
+    }
+    if (left) {
+      b.disabled = false;
+      b.textContent = '다시 보내기';
+      return toast('아직 연결되지 않았어요', 2000);
+    }
+    // 보냈다 → 서버의 진행으로 다음 판을 연다
+    const t = await openRun(null);
+    if (!t) {
+      b.disabled = false;
+      b.textContent = '다시 보내기';
+      return;
+    }
+    ov.remove();
+    ctx.next = t;
+    void startFloor();
+  });
+  ov.querySelector('#home')!.addEventListener('click', () => {
+    ov.remove();
+    leavePlay(title);
+  });
+}
+
+async function startFloor() {
   if (!cur) return;
-  const run = newRun();
+  const ticket = await nextRun();
+  if (!ticket || !cur) return;
+  const { run, rec } = newRun(ticket);
   cur.run = run;
+  cur.rec = rec;
+  cur.ticket = ticket;
   cur.ended = false;
   cur.miniKey = '';
   cur.controls.release();
@@ -596,6 +688,11 @@ function hooks(): SceneHooks {
   return {
     input: () => cur!.controls.input,
     consume: () => cur!.controls.consume(),
+    step: (inp) => {
+      if (!cur) return;
+      cur.rec.step(inp);
+      if (cur.rec.full && !cur.ended && !cur.run.over) tooLong();
+    },
     onEvents: (evs, s) => {
       for (const ev of evs) onEvent(ev, s);
     },
@@ -933,30 +1030,54 @@ function drawMini(s: RunState) {
   }
 }
 
-// ---------- 저장 ----------
-async function saveNow(data: TowerData, cleared: number | null = null) {
-  try {
-    const r = await ctx.api.save(data, cleared);
-    if (!r) {
-      toast('저장하지 못했어요. 연결되면 다시 보낼게요', 2400);
+// ---------- 저장 (서버가 다시 돌려 본다) ----------
+/**
+ * 이 층의 기록을 tower-finish 로 보낸다 → 서버가 다시 돌린 진행을 받는다.
+ * clear · dead: 층이 끝났다 (답에 다음 판이 온다 — startFloor 가 기다린다). save: 층 안에서 메뉴·상점에서 바꾼 것 (판은 그대로 이어진다)
+ */
+function finishRun(end: RunEnd): Promise<FinishResult | null> {
+  if (!cur) return Promise.resolve(null);
+  const log = cur.rec.log();
+  const ticket = cur.ticket;
+  if (end !== 'save') ctx.next = null;
+  const p = (async () => {
+    try {
+      const r = await ctx.api.finish(ticket, end, log);
+      if (!r) {
+        toast('기록을 보내지 못했어요. 연결되면 다시 보낼게요', 2400);
+        return null;
+      }
+      ctx.data = r.data;
+      ctx.siaCoins = Number.isFinite(r.siaCoins) ? r.siaCoins : ctx.siaCoins;
+      if (end !== 'save') ctx.next = r.run;
+      if (r.gotCoin) toast('🪙 시아코인 +1 (처음 오른 층)', 2200);
+      return r;
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'stale run') void reloadNewer();
+      else if (e instanceof ApiError)
+        void reloadNewer(e.message === 'old rules' ? '게임이 새 버전으로 바뀌었어요. 새로고침해 주세요' : '기록이 확인되지 않았어요. 저장된 상태를 다시 불러왔어요');
+      else toast('기록을 보내지 못했어요', 2400);
       return null;
     }
-    ctx.siaCoins = Number.isFinite(r.siaCoins) ? r.siaCoins : ctx.siaCoins;
-    if (r.gotCoin) toast('🪙 시아코인 +1 (처음 오른 층)', 2200);
-    return r;
-  } catch (e) {
-    if (e instanceof ApiError && e.message === 'old save') {
-      void reloadNewer();
-      return null;
-    }
-    toast(e instanceof ApiError ? '저장이 거절됐어요' : '저장하지 못했어요', 2400);
-    return null;
-  }
+  })();
+  if (end !== 'save') ctx.finishing = p;
+  return p;
+}
+
+/** 한 층에 너무 오래 (replay.ts MAX_TICKS): 메뉴·상점에서 바꾼 것과 층 안 진행을 저장하고 처음 화면으로 */
+function tooLong() {
+  if (!cur) return;
+  cur.ended = true;
+  setPaused(true);
+  ctx.data = clone(cur.run.data);
+  const saving = finishRun('save');
+  toast('한 층에 너무 오래 머물렀어요. 이 층은 다음에 처음부터예요', 3200);
+  void saving.finally(() => cur && leavePlay(title));
 }
 
 /** 다른 탭·기기에서 더 진행해 저장이 'old save' 로 거절됐다 → 서버 상태를 다시 불러 처음 화면으로 (못 보낸 저장은 api 가 버렸다) */
 let reloading = false;
-async function reloadNewer() {
+async function reloadNewer(msg = '다른 곳에서 더 진행했어요. 저장된 상태를 다시 불러왔어요') {
   if (reloading) return;
   reloading = true;
   try {
@@ -975,13 +1096,13 @@ async function reloadNewer() {
     document.querySelectorAll('#stage > .overlay').forEach((o) => o.remove());
     title();
   }
-  toast('다른 곳에서 더 진행했어요. 저장된 상태를 다시 불러왔어요', 3200);
+  toast(msg, 3200);
 }
 /** 메뉴·상점에서 바꾼 것 저장 (층 안의 진행도 함께 — 층 번호는 그대로) */
 function saveRunData() {
   if (!cur) return;
   ctx.data = clone(cur.run.data);
-  void saveNow(ctx.data);
+  void finishRun('save');
 }
 
 function onClear(s: RunState) {
@@ -992,7 +1113,7 @@ function onClear(s: RunState) {
   clearFloor(data, floor);
   ctx.data = data;
   sfx('goal');
-  const saving = saveNow(data, floor);
+  const saving = finishRun('clear');
   // 100층: 소원을 빌었다 — 엔딩
   if (floor >= TOTAL_FLOORS) {
     setPaused(true);
@@ -1028,7 +1149,7 @@ async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {
         <div><span>엽전</span><b class="coin">${coinFmt(ctx.data.coins)}냥</b></div>
         <div><span>구슬 조각</span><b>${ctx.data.shards}</b></div>
       </div>
-      <p class="soft center save-line">저장하는 중…</p>
+      <p class="soft center save-line">기록 확인 중…</p>
       ${last
         ? `<div class="loot-big"><b>🏯 ${ctx.data.checkpoint}층부터는 아직 준비 중이에요</b><small>다음 구역이 열리면 체크포인트에서 이어서 올라요</small></div>
       <button class="btn primary big" data-close>처음 화면으로</button>`
@@ -1057,7 +1178,7 @@ function onDead(s: RunState) {
   const floor = s.map.floor;
   die(data, floor);
   ctx.data = data;
-  void saveNow(data);
+  void finishRun('dead');
   const mine = cur;
   setTimeout(() => {
     if (!cur || cur !== mine) return;
@@ -1208,21 +1329,21 @@ function openMenu() {
       render();
     }));
     box.querySelector('#equip')?.addEventListener('click', () => {
-      const why = equipOrb(d, menuOrb ?? d.equipped);
+      const why = cur!.rec.cmd('equip', menuOrb ?? d.equipped);
       if (why) return toast(why);
       sfx('toggle');
       cur!.dirty = true;
       render();
     });
     box.querySelector('#unequip')?.addEventListener('click', () => {
-      equipOrb(d, null);
+      cur!.rec.cmd('equip', null);
       cur!.dirty = true;
       render();
     });
     box.querySelector('#awaken')?.addEventListener('click', () => {
       const id = menuOrb ?? d.equipped;
       if (!id) return;
-      const why = awakenWithShards(d, id);
+      const why = cur!.rec.cmd('awaken', id);
       if (why) return toast(why);
       sfx('twelveRare');
       toast(`${orbDef(id)!.name} 각성! (${orbDef(id)!.awaken.name} · L)`);
@@ -1230,7 +1351,7 @@ function openMenu() {
       render();
     });
     box.querySelectorAll<HTMLButtonElement>('[data-use]').forEach((b) => b.addEventListener('click', () => {
-      const why = useItem(s, b.dataset.use as ItemId);
+      const why = cur!.rec.cmd('use', b.dataset.use as ItemId);
       if (why) return toast(why);
       sfx('tankHeal');
       if (b.dataset.use === 'map') toast(`${s.map.floor + 1}층의 방 배치가 밝혀졌어요`);
@@ -1275,7 +1396,7 @@ function openMenu() {
       if (dirty && cur) {
         // 메뉴에서 바꾼 것만 남긴다: 저장한 뒤 나간다
         ctx.data = clone(cur.run.data);
-        void saveNow(ctx.data).finally(() => (location.href = worldHome()));
+        void finishRun('save').finally(() => (location.href = worldHome()));
       } else location.href = worldHome();
       leavePlay(() => app().innerHTML = '<div class="screen"><div class="connecting"><div class="spinner"></div><p>SIA WORLD로 가는 중…</p></div></div>');
     };
@@ -1312,7 +1433,7 @@ function openShop() {
     const kc = box.querySelector('canvas')!;
     void stillImage(kc, { sex: 'm', hair: 2, face: 1, outfit: 2 }, 1);
     box.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-      const why = buy(d, b.dataset.buy as ItemId, f);
+      const why = cur!.rec.cmd('buy', b.dataset.buy as ItemId);
       if (why) return toast(why);
       sfx('coin');
       bought = true;
@@ -1361,7 +1482,7 @@ function endingScreen(onDone: () => void, saving?: Promise<unknown>) {
         </div>
         <h4>지나온 탑</h4>
         <div class="rows small">${zones}</div>
-        <p class="soft center save-line">${saving ? '저장하는 중…' : '탑을 다 오른 기록이 저장되어 있어요'}</p>
+        <p class="soft center save-line">${saving ? '기록 확인 중…' : '탑을 다 오른 기록이 저장되어 있어요'}</p>
         <p class="soft center">만든 곳 · SIA WORLD<br>고마워요, 끝까지 올라 줘서!</p>
         <button class="btn primary big" id="end-done">처음 화면으로</button>
       </div>

@@ -1,4 +1,5 @@
-{
+// 시아의탑 데이터 (예전 src/data/items.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
+export default {
   "zonePriceRate": 1.5,
   "items": [
     { "id": "potionS", "name": "회복약(소)", "icon": "🧪", "desc": "체력 30% 회복", "price": 20, "heal": 0.3 },
@@ -14,4 +15,4 @@
     "puzzle": { "coins": [18,30], "firstShard": 1, "drops": [{ "item": "potionL", "chance": 0.5 },{ "item": "mana", "chance": 0.2 }] }
   },
   "startItems": { "potionS": 3 }
-}
+};

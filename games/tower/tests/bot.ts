@@ -12,8 +12,9 @@
  */
 import { ROOM_H, ROOM_W, T, TILE, flyable, type FloorMap } from '../src/game/floorgen';
 import { generateFloor } from '../src/game/floorgen';
-import { buy, clearFloor, die, type TowerData } from '../src/game/progress';
-import { BODY_UP, FACE_VEC, beamAng, blockedFor, boulderSlide, createRun, maxHp, maxMp, noInput, step, tileOf, useItem, type Enemy, type Input, type RunState } from '../src/game/sim';
+import { clearFloor, die, type TowerData } from '../src/game/progress';
+import { applyCmd, type CmdKind } from '../src/game/replay';
+import { BODY_UP, FACE_VEC, beamAng, blockedFor, boulderSlide, createRun, maxHp, maxMp, noInput, step, tileOf, type Enemy, type Input, type RunState } from '../src/game/sim';
 import { orbDef, type ItemId } from '../src/data';
 
 /** 봇이 싸울 때 끼는 구슬 순서 (가진 것 중 앞쪽) */
@@ -81,6 +82,9 @@ export class Bot {
   /** 도착한 목표 (같은 칸 안에서는 도착한 채로 본다) */
   private arrived = '';
 
+  /** 메뉴·상점에서 하는 일 (기록하려면 Recorder.cmd 로 바꿔 끼운다 — 서버가 다시 돌릴 때와 같게) */
+  act: (s: RunState, k: CmdKind, id: string | null) => string | null = applyCmd;
+
   constructor(private opts: BotOptions = {}) {}
 
   decide(s: RunState): Input {
@@ -88,7 +92,7 @@ export class Bot {
     const p = s.p;
     if (p.hp < maxHp(s) * 0.4 && (s.data.items.potionL > 0 || s.data.items.potionS > 0)) inp.potion = true;
     // 독이 길게 남았으면 정화 부적 (메뉴에서 쓰는 것과 같다)
-    if ((p.poison > 2 || p.burn > 2) && s.data.items.cleanse > 0 && !inp.potion) useItem(s, 'cleanse');
+    if ((p.poison > 2 || p.burn > 2) && s.data.items.cleanse > 0 && !inp.potion) this.act(s, 'use', 'cleanse');
     if (p.pull || p.dashChain) return inp;
 
     // 0) 원숭이: 날아오는 투사체·내리치기 직전에 막기
@@ -149,9 +153,8 @@ export class Bot {
     this.shopped = true;
     this.done.add('shop');
     if (this.opts.shopping === false) return;
-    const f = s.map.floor;
     const want: ItemId[] = ['potionL', 'potionL', 'potionL', 'potionL', 'revive', 'shard', 'potionL', 'potionL', 'mana', 'cleanse', 'map', 'potionL', 'potionS', 'potionS'];
-    for (const id of want) buy(s.data, id, f);
+    for (const id of want) this.act(s, 'buy', id);
   }
 
   /** 곧 맞을 것 (원숭이 막기) */
@@ -332,7 +335,7 @@ export class Bot {
     const reach = 14 + e.def.r;
     // 혼력이 넉넉하면 스킬 (멀리 쏘는 구슬: 줄이 맞으면 / 칼 구슬: 가까이서)
     const want = this.fightOrb(s);
-    if (want && s.data.equipped !== want && !p.swing) s.data.equipped = want;
+    if (want && s.data.equipped !== want && !p.swing) this.act(s, 'equip', want);
     const orb = s.data.equipped;
     const def = orbDef(orb);
     const aligned = Math.abs(dx) < 8 || Math.abs(dy) < 8;
@@ -486,7 +489,7 @@ export class Bot {
     if (first) {
       const PUZZLE_ORB: Record<string, string> = { 'rock:': 'ox', 'sw:': 'rat', 'br:': 'dragon', 'gr:': 'snake', 'ic:': 'rabbit', 'bell:': 'rooster', 'gong:': 'dog', 'bd:': 'tiger', 'rod:': 'horse', 'puff:': 'pig', 'bars:': 'whiteTiger', 'mir:': 'rat', 'fog:': 'blueDragon' };
       const need = Object.entries(PUZZLE_ORB).find(([k]) => first.key.startsWith(k))?.[1] ?? this.fightOrb(s);
-      if (need && s.data.equipped !== need && !p.swing) s.data.equipped = need;
+      if (need && s.data.equipped !== need && !p.swing) this.act(s, 'equip', need);
     }
     return first ?? null;
   }

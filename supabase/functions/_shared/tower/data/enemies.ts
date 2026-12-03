@@ -1,4 +1,5 @@
-{
+// 시아의탑 데이터 (예전 src/data/enemies.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
+export default {
   "_note": "hp = hp × 그 레벨 캐릭터 공격력, atk = atk × 적 기준 공격력(growth.enemyRef), exp = 그 레벨 필요 경험치의 % (일반 적은 × killExp — 한 층 적 수가 늘어 한 마리 몫을 줄인다), coins = 1구역 엽전(구역마다 ×1.5, 일반 적은 × killCoins). 일반 적의 atk 는 × packAtk (여럿이 한꺼번에 덤빈다 — 11-30 무리 3번 → 2번·크기 ×1.5 에 맞춰 0.65 → 0.5)",
   "killExp": 0.24,
   "killCoins": 0.18,
@@ -71,4 +72,4 @@
     {"id": "eodugsini", "name": "어둑시니", "ai": "eodugsini", "size": 48, "r": 16, "hp": 580, "atk": 0.95, "def": 6, "speed": 26, "exp": 200, "coins": [200,200], "minFloor": 100, "weight": 0, "range": 26, "windup": 0.6, "cd": 1.4, "reach": 30, "boss": true, "level": 100, "proj": {"speed": 95, "r": 4, "life": 2.4, "kind": "shade"}, "beam": {"every": 0, "windup": 0.85, "count": 3, "countRage": 5, "angle": 0.32, "width": 8, "len": 220, "mul": 1.1}, "skills": {"charge": {"windup": 0.8, "speed": 130, "time": 1.1, "stun": 1.4, "mul": 1.4}, "icicles": {"windup": 1.0, "count": 5, "countRage": 7, "radius": 16, "spread": 52, "mul": 1.1}, "burrow": {"hide": 1, "windup": 0.9, "radius": 34, "mul": 1.5}, "spikes": {"windup": 0.8, "count": 10, "countRage": 12, "mul": 0.9}, "march": {"windup": 0.6, "count": 7, "step": 18, "gap": 0.14, "radius": 14, "mul": 1.2}, "whirl": {"windup": 0.7, "count": 2, "countRage": 3, "speed": 38, "life": 6, "turn": 1.4, "mul": 0.8}, "spiral": {"windup": 0.6, "shots": 24, "every": 0.07, "turn": 0.47, "mul": 0.7}, "halves": {"windup": 1.5, "every": 5, "mul": 1.6}, "wind": {"every": 6, "speed": 20}, "vortex": {"speed": 14}, "lights": {"dist": 62, "window": 9, "stun": 3.5, "small": 9}, "phase": {"p2": 0.66, "p3": 0.33}}, "summon": {"id": "wishlight", "count": 4}, "firstShard": 1},
     {"id": "wishlight", "name": "소원 등불", "ai": "drum", "size": 16, "r": 7, "hp": 999, "atk": 0, "def": 0, "speed": 0, "exp": 0, "coins": [0,0], "minFloor": 100, "weight": 0, "cd": 1}
   ]
-}
+};
