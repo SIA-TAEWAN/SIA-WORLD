@@ -7,12 +7,14 @@
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
  *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
+ *   ⑧ 줄 · 대형 전투 (규칙 5): 같은 병력, 진영 특성 켬. 적 AI 난이도마다 가만히 / 부관(자동, 벌칙 포함) / 잘하는 사람 흉내(서툶 없는 AutoAi)의
+ *      승률 · 평균 · 최대 전투 길이 · 시간 끝, 그리고 같은 난이도끼리 청군 · 홍군 승률 (진영 특성 치우침)
  */
 import {
   ACT, BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
-import { Pilot, playerAi } from '../src/ui/pilot.ts';
+import { AutoAi, Pilot, playerAi } from '../src/ui/pilot.ts';
 
 const N = Number(process.argv.slice(2).filter((a) => a !== '--')[0] ?? 40);
 const TERRAINS: Terrain[] = ['field', 'forest', 'mountain', 'river'];
@@ -217,5 +219,51 @@ console.log(`
       row.push(`${t} ${pct(w[0])}→${pct(w[1])} (지킨 쪽 남음 ${(left[0] / N).toFixed(1)}→${(left[1] / N).toFixed(1)})`);
     }
     console.log(`${name.padEnd(28)} ${row.join(' · ')}`);
+  }
+}
+
+console.log(`
+== ⑧ 줄 · 대형 전투 (규칙 5), 같은 병력 6·3·1, 진영 특성 켬, 지형 4가지 × ${N}판 ==`);
+{
+  type P = 'idle' | 'auto' | 'sharp';
+  const NAME: Record<P, string> = { idle: '가만히', auto: '부관(자동)', sharp: '잘하는 사람' };
+  for (const p0 of ['idle', 'auto', 'sharp'] as P[]) {
+    for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+      let w = 0;
+      let ticks = 0;
+      let max = 0;
+      let timeUp = 0;
+      for (const t of TERRAINS) {
+        for (let i = 1; i <= N; i++) {
+          const side = (i % 2) as 0 | 1;
+          const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: side, sides: [side, (1 - side) as 0 | 1] });
+          const pl = p0 === 'auto' ? new Pilot(0, i) : null;
+          const sh = p0 === 'sharp' ? new AutoAi(0, i, true) : null;
+          const foe = new BattleAi(1, d, mixSeed(i, 1));
+          while (!b.result) stepBattle(b, pl ? pl.bits(b, 0) : sh ? sh.next(b) : 0, foe.next(b));
+          if (b.result.winner === 0) w++;
+          ticks += b.result.ticks;
+          max = Math.max(max, b.result.ticks);
+          if (b.result.why === 'time') timeUp++;
+        }
+      }
+      const n = N * TERRAINS.length;
+      console.log(`${NAME[p0].padEnd(8)} vs ${d.padEnd(6)} 승 ${Math.round((w * 100) / n)}% · 평균 ${Math.round(ticks / n / 60)}초 · 최대 ${Math.round(max / 60)}초 · 시간 끝 ${timeUp}`);
+    }
+  }
+  for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+    let blue = 0;
+    let ticks = 0;
+    for (let i = 1; i <= N; i++) {
+      // 청군이 왼쪽 · 오른쪽을 번갈아, 지키는 쪽도 번갈아
+      const left = (i % 2) as 0 | 1;
+      const b = createBattle({ seed: i, terrain: TERRAINS[i % 4], forces: [BASE, BASE], defender: ((i >> 1) % 2) as 0 | 1, sides: [left, (1 - left) as 0 | 1] });
+      const a0 = new BattleAi(0, d, mixSeed(i, 11));
+      const a1 = new BattleAi(1, d, mixSeed(i, 12));
+      while (!b.result) stepBattle(b, a0.next(b), a1.next(b));
+      if (b.cfg.sides![b.result.winner] === 0) blue++;
+      ticks += b.result.ticks;
+    }
+    console.log(`${d} vs ${d} 진영 특성: 청군 승 ${pct(blue)} · 평균 ${Math.round(ticks / N / 60)}초`);
   }
 }

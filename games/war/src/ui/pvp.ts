@@ -2,7 +2,7 @@
  * 1:1 대전 화면: 방 목록 · 방 만들기 · 링크로 초대 · 대기실(진영 먼저 고른 사람 우선 · 장군 · 준비 · 한마디) → 판.
  * 판: DuelSync(net/duelSync.ts)가 지도 결정을 방장 순서로 맞추고, 이 파일은 그 상태를 지도(MapView) · 전투(BattlePlay net) · 액션(ActionPlay net) 으로 보여 준다.
  *   전투: 고르기 없이 늘 실시간 전투. 방장 기기가 계산하고 틱 입력을 'bt' 로 보낸다 (손님은 같은 입력으로 같은 시뮬을 돌려 그린다).
- *     각자 전투 안 🤖 자동 (처음 켜짐). 손님은 'in' 으로 입력과 자동 여부를 보내고, 자동이면 방장 기기가 손님 자리의 자동 AI 를 돌린다
+ *     각자 전투 안 🤖 자동 (처음 꺼짐, 켜면 AUTO 비트 = 사격 · 장전 90%). 손님은 'in' 으로 입력과 자동 여부를 보내고, 자동이면 방장 기기가 손님 자리의 자동 AI 를 돌린다
  *     (방장이 계산하는 바로 그 상태로 AI 가 정하니 늦게 온 입력 때문에 흔들리지 않는다). 손님이 자리를 비워도 그 자리는 자동 AI 가 싸운다.
  *   요새 · 열차: 공격하는 사람이 하고 틱 입력을 'ab' 로 보낸다 (상대는 지켜본다).
  * 다시 들어오기: 판을 시작하면 net/rejoin.ts 로 이 기기에 적어 두고, 새로고침 · 닫았다 2분 안에 돌아오면 같은 방에 손님으로 들어가
@@ -913,7 +913,7 @@ export class DuelGame {
     const stream = new TickStream();
     const v = {
       k: 'battle' as const, key, stream, lastIn: -1, lastAuto: true, lastInAt: 0, lastBneed: 0, ended: false,
-      // 상대 자동은 처음 켜짐 (상대가 끄면 'in' 으로 알려 온다)
+      // 상대 자리는 상대의 첫 'in' 이 올 때까지 자동 AI (상대 화면은 직접 조종으로 열려 곧 'in' auto:false 를 보낸다)
       seat: new RemoteSeat(this.opp, cfg.seed),
       play: null as unknown as BattlePlay,
     };
