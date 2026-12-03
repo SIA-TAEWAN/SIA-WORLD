@@ -5,7 +5,7 @@ import type { Side } from '../game/sim';
 import { Match, type MatchEvent, type MatchSetup } from '../match/game';
 import { OnlineMatch } from '../match/online';
 import { getAiRpc, serverNow } from '../net/api';
-import { MatchRecorder, forfeitResult, pendingStore } from '../net/record';
+import { MatchRecorder, pendingStore } from '../net/record';
 import { AiMatchRecorder, localPending } from '../net/aiRecord';
 import { CourtScene, type SceneData } from '../scenes/CourtScene';
 import { zodiacFaceUrl } from '../assets';
@@ -35,8 +35,9 @@ export function showMatch(setup: MatchSetup) {
   if (online && !room) return nav.lobby();
   const match: Match = room ? new OnlineMatch(setup, room, serverNow) : new Match(setup);
   window.__match = match;
-  // 온라인: 경기 시작을 서버에 알린다 (두 기기가 각자). 끝나면 결과를 보고한다
-  const recorder = room && state.api ? new MatchRecorder(state.api, room.key, setup, { store: pendingStore(state.user.id) }) : null;
+  // 온라인: 방장은 시작 전에 서버에 연 경기(setup.matchId), 상대는 지금 그 경기에 들어간다. 끝나면(나가도) 각자 자기 몫을 올린다
+  const recorder =
+    room && state.api ? new MatchRecorder(state.api, setup, { store: pendingStore(state.user.id), openError: room.openErrorOf(setup.matchNo) }) : null;
   // AI 대전: 경기 시작을 서버에 알리고, 끝나면 승패를 올린다. 도중에 나가면 최소 시간(15초)이 지난 경기는 패배, 아니면 기록 없음.
   // 못 올린 결과는 기기에 맡겨 두었다가 다음 경기 시작 전에 다시 올린다 (새 경기를 시작하면 서버가 끝내지 않은 경기를 패배로 마감하므로)
   const aiRecorder = online ? null : new AiMatchRecorder(getAiRpc(setup.fighters[setup.mySide].char), { store: localPending(`siavolley:ai-pending:${state.user.id}`) });
@@ -269,12 +270,13 @@ export function showMatch(setup: MatchSetup) {
         }
         dim.remove();
         if (match.phase !== 'over') {
-          // AI가 이어받은 경기에서 남은 나까지 나간다: 몰수패(AI 3점)로 보고해야 이 경기가 기록된다 (나간 상대도 패, 나도 패)
           const solo = match instanceof OnlineMatch && match.solo;
-          if (solo && recorder) void recorder.finish(forfeitResult(setup, match.state.score));
           // 온라인: 상대에게 알리고(내 자리는 AI가 이어받는다) 방에서도 나간다.
           // 남은 사람의 경기는 계속되므로 방의 '경기 끝'은 알리지 않는다 (이미 혼자였으면 알린다)
           match.quit();
+          // 내가 나갔다는 것을 내 기기가 서버에 알린다 (나는 패배, 상대는 승리. AI와 혼자 하던 중이었으면 나만 패배).
+          // 통신을 기다리지 않고 나간다 (못 보내면 기기에 적어 두었다가 다음에 로비에서 보낸다)
+          if (recorder && match instanceof OnlineMatch) void recorder.finish({ reason: 'leave', leaver: me }, match.part());
           // AI 대전: 패배로 올리거나(최소 시간이 지난 경기) 서버에서 지운다. 통신을 기다리지 않고 나간다
           if (aiRecorder) void aiRecorder.leave();
           if (room) {
@@ -309,7 +311,7 @@ export function showMatch(setup: MatchSetup) {
     // 방장이 정상 종료했으면 결과도 함께 알린다 (상대가 끝 스냅샷을 못 받았어도 같은 결과로 끝나게)
     room?.matchOver(setup.matchNo ?? 0, !iLeft, result.reason === 'normal' && me === 0 ? { score: result.score, winner: result.winner, hl: result.highlight && packHighlight(result.highlight) } : undefined);
     if (match instanceof OnlineMatch) window.__lastStats = { side: me, solo: match.solo, ...match.stats };
-    if (recorder) result.record = recorder.finish(result);
+    if (recorder) result.record = recorder.finish(result, match instanceof OnlineMatch ? match.part() : null);
     if (aiRecorder) result.aiRecord = aiRecorder.finish(result.winner === me);
     stage.querySelector('.dim')?.remove();
     waitbox.classList.add('hidden');

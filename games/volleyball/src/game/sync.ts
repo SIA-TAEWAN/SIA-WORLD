@@ -8,14 +8,16 @@
  *   화면에 보이던 자리와의 차이는 작으면 조금씩 줄이고(carryOffset → decayOffset) 크면 바로 맞춘다.
  * - 이탈: 상대 소식이 끊기면 '기다리는 중', 10초가 지나면 남은 사람 승리 (linkState).
  */
-import { GROUND_Y, PLAYER_MAX_X, PLAYER_MIN_X, POINT_PAUSE_TICKS, RALLY_MAX_STAGE, WIN_SCORE } from './constants';
-import { step, stepPlayerOnly, type BallState, type Input, type Phase, type PlayerState, type Side, type SimState } from './sim';
+import { POINT_PAUSE_TICKS, RALLY_MAX_STAGE, WIN_SCORE } from './constants';
+import { step, type BallState, type Input, type Phase, type PlayerState, type Side, type SimState } from './sim';
+import { cleanPlayer, type PlayerPacket } from '../../../../supabase/functions/_shared/volleyball/net.ts';
+
+// 상대 캐릭터 소식(패킷)과 그것을 방장 계산에 넣는 방법은 서버와 같이 쓴다 (_shared/volleyball/net.ts)
+export { EXTRAPOLATE_MAX, cleanPlayer, extrapolatePlayer, type PlayerPacket } from '../../../../supabase/functions/_shared/volleyball/net.ts';
 
 /** 틱 3번에 한 번 스냅샷 (초당 20회), 틱 2번에 한 번 위치 (초당 30회) */
 export const SNAP_EVERY = 3;
 export const POS_EVERY = 2;
-/** 받은 위치를 이어 움직여 보는 한도 (틱). 이보다 오래된 소식은 마지막 자리에 멈춰 있다고 본다 */
-export const EXTRAPOLATE_MAX = 15;
 /** 다시 계산하는 한도 (틱). 스냅샷이 이보다 오래됐으면 그 틱으로 시계를 맞춘다 */
 export const REPREDICT_MAX = 40;
 /** 화면 차이가 이보다 크면 부드럽게 줄이지 않고 바로 맞춘다 (px) */
@@ -27,13 +29,6 @@ export const LINK_WAIT_MS = 2000;
 /** 상대 소식이 이만큼 끊기면 이탈 처리 (ms): 남은 사람 승리 */
 export const LINK_LOST_MS = 10000;
 
-/** 자기 캐릭터 소식 (pos 메시지) */
-export interface PlayerPacket {
-  /** 보낸 쪽이 이만큼 계산한 뒤의 상태 */
-  tick: number;
-  p: PlayerState;
-  in: Input;
-}
 
 /** 방장이 보내는 스냅샷 (snap 메시지) */
 export interface Snapshot {
@@ -61,31 +56,6 @@ export interface Pos {
 }
 
 const copyInput = (i: Readonly<Input>): Input => ({ left: !!i.left, right: !!i.right, jump: !!i.jump });
-const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-
-/** 받은 캐릭터 값을 믿을 수 있는 범위로 (코트 밖·이상한 값 막기) */
-export function cleanPlayer(p: Readonly<PlayerState>, side: Side): PlayerState {
-  const y = Math.min(GROUND_Y, Math.max(GROUND_Y - 200, num(p?.y, GROUND_Y)));
-  return {
-    x: Math.min(PLAYER_MAX_X[side], Math.max(PLAYER_MIN_X[side], num(p?.x, PLAYER_MIN_X[side]))),
-    y,
-    vx: Math.max(-5, Math.min(5, num(p?.vx))),
-    vy: y >= GROUND_Y ? 0 : Math.max(-14, Math.min(30, num(p?.vy))),
-    ground: y >= GROUND_Y,
-  };
-}
-
-/** 받은 캐릭터 소식을 지금 틱까지 이어 움직인다: 같은 조작을 계속 누르고 있다고 보고 계산한다 */
-export function extrapolatePlayer(pkt: Readonly<PlayerPacket>, side: Side, toTick: number): PlayerState {
-  const p = cleanPlayer(pkt.p, side);
-  const input: Input = { left: !!pkt.in?.left, right: !!pkt.in?.right, jump: !!pkt.in?.jump };
-  const n = Math.max(0, Math.min(EXTRAPOLATE_MAX, toTick - pkt.tick));
-  for (let i = 0; i < n; i++) stepPlayerOnly(p, side, input);
-  // 너무 오래된 소식이면 그 자리에 멈춘다 (계속 걸어가지 않게)
-  if (toTick - pkt.tick > EXTRAPOLATE_MAX) p.vx = 0;
-  return p;
-}
-
 /** 방장: 지금 상태로 스냅샷을 만든다 */
 export function makeSnapshot(s: Readonly<SimState>, input: Readonly<Input>, hits: readonly [number, number]): Snapshot {
   return {

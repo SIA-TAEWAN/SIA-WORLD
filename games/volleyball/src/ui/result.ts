@@ -21,23 +21,24 @@ export function showResult(result: MatchResult) {
   const iLeft = reason === 'leave' && leaver === me;
   /** 상대가 나가서 AI와 마무리한 경기 */
   const vsAi = reason === 'leave' && leaver !== undefined && leaver !== me;
-  const won = !iLeft && winner === me;
+  /** 상대가 나간 경기는 남은 사람의 승리 (AI와 마무리한 점수와 상관없이. 나간 사람이 그것을 서버에 알리면 기록된다) */
+  const won = !iLeft && (vsAi || winner === me);
   const online = setup.mode === 'online';
   const room = online ? state.room : null;
   let off: (() => void) | null = null;
   const row = (s: 0 | 1) => {
     const f = setup.fighters[s];
     const ai = reason === 'leave' && leaver === s && !iLeft;
-    const w = iLeft ? s !== me : s === winner;
+    const w = iLeft ? s !== me : vsAi ? s === me : s === winner;
     return `<div class="vs-side s${s} ${w ? 'win' : ''}"><div class="emo-say" id="say${s}"></div><img class="av" src="${zodiacFaceUrl(f.char)}" alt="" />
       <span class="nm" data-nobrand>${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${w ? '승' : '패'}</span></div>`;
   };
   const note = !online
     ? 'AI 대전은 도중에 나가면 패배로 기록돼요'
     : iLeft
-      ? '연결이 끊겨 AI가 대신했어요 · 이 경기는 패배로 기록돼요'
+      ? '연결이 끊겨 AI가 대신했어요'
       : vsAi
-        ? '상대가 나가서 AI와 마무리했어요'
+        ? '상대가 나가서 AI와 마무리했어요 · 이 경기는 승리로 기록돼요'
         : '';
   const hv = result.highlight ? highlightView(result.highlight, me) : null;
   const hl = hv
@@ -52,7 +53,7 @@ export function showResult(result: MatchResult) {
       <div class="vs">${row(0)}<div class="vs-score"><b>${score[0]}</b><i>:</i><b>${score[1]}</b></div>${row(1)}</div>
       ${hl}
       <p class="soft note" id="note">${note}</p>
-      <p class="soft note" id="rec">${online || result.aiRecord ? '기록을 올리는 중…' : ''}</p>
+      <p class="soft note" id="rec">${online || result.aiRecord ? '기록 확인 중…' : ''}</p>
       <p class="h2h" id="h2h"></p>
       <p class="again-st" id="again-st"></p>
       <div class="actions"><button class="btn" id="exit">로비로</button><button class="btn primary" id="again">다시하기 ▶</button></div>
@@ -105,7 +106,8 @@ export function showResult(result: MatchResult) {
   void (result.record ?? Promise.resolve<RecordOutcome>({ state: 'none' })).then((o) => {
     if (!rec.isConnected) return;
     if (o.state === 'saved') rec.innerHTML = total(o.wins, o.losses) || '기록했어요';
-    else if (o.state === 'void') rec.innerHTML = `두 기기의 결과가 달라 기록되지 않았어요${total(o.wins, o.losses) ? ` · ${total(o.wins, o.losses)}` : ''}`;
+    else if (o.state === 'void') rec.innerHTML = `서버에서 경기를 확인하지 못해 기록되지 않았어요${total(o.wins, o.losses) ? ` · ${total(o.wins, o.losses)}` : ''}`;
+    else if (o.state === 'waiting') rec.textContent = vsAi ? '상대가 나간 것이 확인되면 기록돼요' : '상대 기기의 기록을 기다리는 중이에요 · 확인되면 기록돼요';
     else if (o.state === 'failed') rec.textContent = '기록을 올리지 못했어요';
     else if (o.state === 'left') rec.textContent = '';
     else if (o.state === 'limit') rec.textContent = `오늘 이 상대와는 ${PVP_PER_DAY}판을 채워서 기록되지 않아요${limitCatTail()}`;

@@ -4,23 +4,33 @@ import { LocalChannel, SupaChannel, type Channel } from './channel';
 import { worldSupabase } from './world';
 import { parseCancel, parseFinish, parseStart, type AiRpc } from './aiRecord';
 import { parseH2h, parseH2hParam, type H2h } from './h2h';
+import type { Part } from '../../../../supabase/functions/_shared/volleyball/verify.ts';
+
+/** Edge Function 을 기다리는 한도 (ms) */
+const FN_TIMEOUT_MS = 20000;
 
 /**
  * 서버 연결 (시아레이스 games/running/src/net/api.ts 와 같은 모양).
  * - 실시간 채널: 대기실(volley-lobby)과 방(volley:<코드>)
  * - 서버 시각: 두 기기가 같은 순간에 카운트다운을 끝내려고 기기 시계를 서버 시각에 맞춘다 (volleyball_now)
- * - 결과 저장: 양쪽 보고 일치 방식 (supabase/migrations/034_volleyball.sql 의 begin · report · settle)
+ * - 결과 저장 (supabase/migrations/186_volleyball_verify.sql): 방장이 open 으로 서버에 판을 열고(서버가 씨앗을 정한다),
+ *   상대는 join 으로 들어간다. 끝나면 각자 자기 몫(part)을 volleyball-finish 에 올리고, 서버가 방장 계산을 다시 돌려 기록한다.
  */
 export interface VolleyApi {
   kind: 'supabase' | 'local';
   channel<M>(name: string, key: string): Channel<M>;
   /** 기기 시계를 서버 시각에 맞춘다 (서버 함수가 없거나 실패하면 기기 시각 그대로) */
   syncClock(): Promise<void>;
-  /** 경기 시작: 두 사람이 각자 부른다. 서로가 서로를 지목했을 때 live. 실패하면 null, 서버가 거절했으면 { error: 까닭 } */
-  begin(room: string, matchNo: number, side: 0 | 1, opponent: string, character: ZodiacId): Promise<{ match: string; live: boolean } | { error: string } | null>;
-  /** 결과 보고: 양쪽 보고가 같으면 확정(done), 다르면 무효(void), 한쪽만 있으면 waiting */
-  report(match: string, left: number, right: number, reason: 'normal' | 'leave'): Promise<SaveResult>;
-  /** 첫 보고 10초 뒤에도 상대 보고가 없으면 그 보고 하나로 확정 */
+  /**
+   * 방장: 경기를 서버에 연다 (서버가 경기 번호 · 씨앗을 정한다). 실패하면 null, 서버가 거절했으면 { error: 까닭 }
+   * ('opponent hosts': 상대가 먼저 이 방에서 나를 상대로 판을 열었다 → 그 사람이 방장이다)
+   */
+  open(room: string, opponent: string, character: ZodiacId): Promise<{ match: string; no: number; seed: number } | { error: string } | null>;
+  /** 상대: 방장이 연 경기에 들어간다 (내가 그 경기의 상대일 때만). 실패하면 null */
+  join(match: string, character: ZodiacId): Promise<{ seed: number; no: number } | { error: string } | null>;
+  /** 내 몫을 올린다 (volleyball-finish): 두 몫이 모이면(또는 나간 사람이 알리면) 서버가 확인해 기록한다 */
+  submit(match: string, part: Part): Promise<SaveResult>;
+  /** 경기가 기록됐는지 물어본다 (기록 중이면 waiting) */
   settle(match: string): Promise<SaveResult>;
   /** 내 전적 (없으면 0승 0패, 못 읽으면 null) */
   myRecord(): Promise<{ wins: number; losses: number } | null>;
@@ -53,10 +63,13 @@ function createLocalApi(): VolleyApi {
     channel: <M>(name: string, key: string) => new LocalChannel<M>(name, key, LAG_MS),
     async syncClock() {},
     // 테스트 모드는 DB를 부르지 않는다
-    async begin() {
+    async open() {
       return null;
     },
-    async report() {
+    async join() {
+      return null;
+    },
+    async submit() {
       return { status: 'error', code: 'local' };
     },
     async settle() {
@@ -100,18 +113,47 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): VolleyApi {
         }
       }
     },
-    async begin(room, matchNo, side, opponent, character) {
-      const { data, error } = await sb.rpc('volleyball_begin', { p_room_key: room, p_match_no: matchNo, p_side: side, p_opponent: opponent, p_character: character });
-      const d = data as { match?: string; live?: boolean } | null;
-      if (error || !d?.match) {
-        console.warn('[시아배구] 경기 시작을 서버에 알리지 못했어요 (이 경기는 기록되지 않아요)', error?.message);
-        return error?.message ? { error: error.message } : null;
+    async open(room, opponent, character) {
+      const { data, error } = await sb.rpc('volleyball_open', { p_room_key: room, p_opponent: opponent, p_character: character });
+      const d = data as { match?: string; no?: number; seed?: number } | null;
+      if (error || !d?.match || !Number.isFinite(d.no) || !Number.isFinite(d.seed)) {
+        if (error) console.warn('[시아배구] 경기를 서버에 열지 못했어요', error.message);
+        return error?.code ? { error: error.message } : null;
       }
-      return { match: d.match, live: d.live === true };
+      return { match: d.match, no: Number(d.no), seed: Number(d.seed) };
     },
-    async report(match, left, right, reason) {
-      const { data, error } = await sb.rpc('volleyball_report', { p_match: match, p_left_score: left, p_right_score: right, p_reason: reason });
-      return save(data, error);
+    async join(match, character) {
+      const { data, error } = await sb.rpc('volleyball_join', { p_match: match, p_character: character });
+      const d = data as { seed?: number; no?: number } | null;
+      if (error || !d || !Number.isFinite(d.seed)) {
+        if (error) console.warn('[시아배구] 경기에 들어가지 못했어요 (이 경기는 기록되지 않아요)', error.message);
+        return error?.code ? { error: error.message } : null;
+      }
+      return { seed: Number(d.seed), no: Number(d.no) };
+    },
+    async submit(match, part) {
+      try {
+        const call = sb.functions.invoke('volleyball-finish', { body: { match, part } });
+        const res = await Promise.race([call, new Promise<null>((r) => setTimeout(() => r(null), FN_TIMEOUT_MS))]);
+        if (!res) return { status: 'error' };
+        if (res.error) {
+          const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+          const status = ctx?.status;
+          let msg = res.error.message;
+          try {
+            const j = (await ctx?.json?.()) as { error?: string } | undefined;
+            if (j?.error) msg = j.error;
+          } catch {
+            /* 그대로 */
+          }
+          console.warn('[시아배구] 기록을 올리지 못했어요', msg);
+          // 우리 함수가 거절한 것(4xx, 로그인 만료 401 제외)만 code 를 단다: 다시 보내지 않는다. 나머지는 다시 보낸다
+          return { status: 'error', code: status && status < 500 && status !== 401 ? msg : undefined };
+        }
+        return save(res.data, null);
+      } catch {
+        return { status: 'error' };
+      }
     },
     async settle(match) {
       const { data, error } = await sb.rpc('volleyball_settle', { p_match: match });
