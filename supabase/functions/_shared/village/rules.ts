@@ -42,7 +42,10 @@ export interface Building {
   banked: number;
   /** 쌓기 시작한 시각 (적어 둔 양 banked 가 있을 때만 뜻이 있다. 수확할 때만 바뀐다. 없으면 0) */
   accFrom: number;
-  /** 돌담의 방향: 0(없으면) 가로 · 1 칸 왼쪽 끝 세로 · 2 칸 오른쪽 끝 세로 (SQL 130 village_buildings.dir) */
+  /**
+   * 방향 (SQL 131 village_buildings.dir). 돌담: 0(없으면) 가로 · 1 칸 왼쪽 끝 세로 · 2 칸 오른쪽 끝 세로.
+   * 다른 장식(deco): 0(없으면) 그림 그대로 · 1 좌우를 뒤집어 반대쪽을 본다
+   */
   dir?: WallDir;
   /** 고른 레시피 (레시피가 여럿인 가공 건물: 장독대. 없으면 첫 레시피. SQL 163 village_buildings.recipe) */
   recipe?: string;
@@ -929,12 +932,17 @@ export function store(s: VillageState, id: string, now: number): void {
   for (const r of s.residents) if (r.building === b.id) r.building = null;
 }
 
-/** 돌담 방향 바꾸기 (SQL 130 village_turn): 보관함에 있지 않은 돌담만 */
+/** 방향을 고를 수 있는 것 (장식만): 돌담은 0 ~ 2, 다른 장식은 0 · 1 (좌우 뒤집기). 아니면 0 */
+export const dirMax = (type: BuildingType): number => (type === 'stonewall' ? 2 : BUILDING[type].kind === 'deco' ? 1 : 0);
+
+/** 장식 방향 바꾸기 (SQL 130 village_turn 에서 온 행동): 보관함에 있지 않은 장식만. 돌담은 가로 · 세로, 다른 장식은 좌우 */
 export function turn(s: VillageState, id: string, dir: WallDir, now: number): void {
   settle(s, now);
   if (![0, 1, 2].includes(dir)) fail('bad dir');
   const b = s.buildings.find((v) => v.id === id) ?? fail('no building');
-  if (b.type !== 'stonewall') fail('cannot turn');
+  const max = dirMax(b.type);
+  if (max === 0) fail('cannot turn');
+  if (dir > max) fail('bad dir');
   if (b.state === 'stored') fail('stored');
   if (dir) b.dir = dir;
   else delete b.dir;

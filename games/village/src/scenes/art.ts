@@ -27,6 +27,8 @@ const LINE = 3;
 /** 건물 그림의 이름. 장식물 · 길은 모습이 하나다 */
 export const texKey = (type: BuildingType, look: number) => `b-${type}-${upgradable(type) ? look : 1}`;
 /** 놓인 건물의 그림 이름: 세로 돌담(dir 1 · 2)은 makeTextures 가 만든 b-stonewall-L / -R */
+/** 좌우를 뒤집어 그리는지: 돌담이 아닌 장식의 dir 1 (돌담의 dir 은 그림이 따로 있다) */
+export const flipOf = (type: BuildingType, dir = 0) => type !== 'stonewall' && dir > 0;
 export const viewKey = (type: BuildingType, look: number, dir = 0) => (type === 'stonewall' && dir ? `b-stonewall-${dir === 1 ? 'L' : 'R'}` : texKey(type, look));
 /** 건물 그림의 크기 (장면 좌표) */
 export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + RISE * w });
