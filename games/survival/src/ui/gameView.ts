@@ -35,7 +35,8 @@ declare global {
 
 /** 가상 조이스틱: 이만큼(px) 끌면 끝까지 민 것 */
 const STICK_R = 56;
-const STICK_DEAD = 0.14;
+/** 이만큼(STICK_R 비율) 넘게 끌어야 움직인다 (2026-12-03 14 % → 5 %) */
+const STICK_DEAD = 0.05;
 /** 레벨업 창이 뜬 직후 이만큼(ms)은 카드 클릭을 받지 않는다 (조이스틱을 잡으려던 탭이 카드 선택이 되지 않게) */
 const LEVELUP_GUARD_MS = 300;
 

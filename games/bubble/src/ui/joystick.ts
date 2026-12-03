@@ -1,12 +1,12 @@
 /**
  * 가상 조이스틱 계산 (화면 없이 — 테스트용으로 따로): 엄지가 받침 가운데에서 얼마나 벗어났나 → ← / → 비트.
- * 가로로 반지름의 JOY_DEAD(25 %) 넘게 밀어야 움직인다 (살짝 닿은 것 · 위아래로만 민 것은 가만히). 위로 밀어도 점프는 없다
+ * 가로로 반지름의 JOY_DEAD(5 %) 넘게 밀면 움직인다 (위아래로만 민 것은 가만히; 2026-12-03 25 % → 5 %). 위로 밀어도 점프는 없다
  * (뜻하지 않은 점프를 막으려고 점프는 따로 버튼).
  */
 import { INPUT } from '../rules.ts';
 
 /** 가로로 이만큼(반지름 비율) 넘게 밀어야 움직인다 */
-export const JOY_DEAD = 0.25;
+export const JOY_DEAD = 0.05;
 
 /** 받침에서 엄지까지 (dx, dy) → 움직임 비트 (INPUT.LEFT · INPUT.RIGHT · 0) */
 export function joyBits(dx: number, dy: number, radius: number, dead = JOY_DEAD): number {
