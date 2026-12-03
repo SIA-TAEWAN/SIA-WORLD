@@ -17,7 +17,7 @@ Rules once (root CLAUDE.md option 1, bubble-style chunks). SQL = storage · save
 - Resume: `dungeon_state()` returns `saved` (solo) / `savedDuo` (pairs) / `staleSave`; title [이어하기] → `dungeon_load(run)` resets `state` to `save_state`, bumps `seq` (old tabs get `stale seq`) and returns the state; the device builds `Run(state)`. One solo save per person (a new solo run closes the old one, title asks first); one duo save per pair. Rules version change → `dungeon_load` says `old rules`, `dungeon_state` closes those runs and sets `staleSave` once.
 - Rankings: `dungeon_solo_ranking` (best → chapter → first; `cls`), `dungeon_duo_ranking` (team best sum, `class_a/b`); admins included (no admin perks). Duo runs where a partner left (`alone`) give coins only, no team ranking.
 - Duo (for M2): host calls `dungeon_start(cls, 'duo')`, guest `dungeon_join(run, cls)` (different class; for a resumed pair run the same guest with the same class, returns the save-point `state`); only the host sends chunks with both players' inputs (`1P | 2P << 11`) and guest commands ticked by the host; both get chapter coins (guest only while present — `present` / `guest_cleared`).
-- Checks: `npm test` (`tests/server.test.ts`: chunked jsonb replay == live, save-point resume, tampered log, duo, sender), `npm run pgcheck -- <folder with @electric-sql/pglite@0.4>` (all migrations in PGlite, start → chunks → coins → save/load → duo → rankings → permissions).
+- Checks: `npm test` (`tests/server.test.ts`: chunked jsonb replay == live, save-point resume, tampered log, duo, sender), `npm run pgcheck -- <folder with @electric-sql/pglite@0.4>` (all migrations in PGlite, start → chunks → coins → save/load → duo → a new run of the same pair (either seat) closes their older duo save → rankings → permissions).
 
 ## 둘이 하기 (M2) — 시아보글 방식
 
@@ -40,7 +40,9 @@ Rules once (root CLAUDE.md option 1, bubble-style chunks). SQL = storage · save
   - `engine.ts` — `createGame({ seed, players: [{ cls }], chapter?, lv?, god? })`, `step(state, inputs[], commands[])` (mutates, one tick), `cloneState` (hand-written per-entity copy for M2 prediction), `chapterOf`, `TIP_IDS`. Camera (`camX`, right-only, locked during waves) is in the state. Phases `intro` (skip with attack / jump / `skip` command / 600 ticks) · `play` · `door` · `dead` (solo: paused until a `continue` command — value 1 = continue at once with full HP, score reset, `best` kept; 0 = end) · `clear` · `over`.
   - `replay.ts` — log = change-only input runs (`LogWriter`), commands encoded `"<tick b36>.<p>.<kind>.<value>"` joined by `;` (kinds `ring` (choose ring slot) · `continue` · `skip`), `replay(opts, log, commands)` → `{ state, result }`, `resultOf`, `hashState` (FNV over JSON without `events`).
   - `types.ts` — `GameState` (JSON-safe): `players[]` (x, y depth, z height, act + actT, combo, hp/lv/xp/gold/score, ring counts + `sel`, inv), `enemies[]` (st + t state machine, hp, juggle, stagger), `shots[]`, `drops[]`, `props[]`, `spawns[]`, `freeze` (spell freeze), `spellLock`, `continues`, `best`, `tips` bitmask, `events[]` (this tick only).
-- `src/bot.ts` — auto player (tests, `npm run bot`, `&bot=1`, Playwright). Knight clears chapter 1 with ≤ 2 continues; the mage bot is weak (loses without `god`).
+- `src/bot.ts` — auto player (tests, `npm run bot`, `&bot=1`, Playwright). Reads engine values perfectly, so every class clears the main path with ≈ 0–2 continues (the game is meant for children — do not tune difficulty up to the bot). Walks around statues / sleeping statue foes / the partner (`freeLane`, backs off when boxed in).
+- Balance (2026-12-03, bot 8 runs per class, main path): chapters ≈ 3–5 min (knight 2.8 → 4.9, full run ≈ 34 min; thief fastest ≈ 3.6), damage taken per chapter within ±25 % of the knight. Levers: chapter `foeHpPct` / `foeDmgPct`, boss HP in `ENEMIES` (3장부터 ≈ 3/4 of the old combo counts), `ClassDef.hurtPct` (PRD 방어 stars: thief 140, mage 110, others 100), `PERKS` (thief gap 150 / boss 125, mage shield leaves 30 % HP). `npm run bot -- 8 <cls> --quiet` prints a 1P line (min / chapter, damage taken, deaths, damage per second, spells, special shots) + damage by attack kind; `--sections` = seconds per section (walk / fight) and boss; `--trace` = every death with HP · potions · gold.
+- `src/soak.ts` — stall watchdog: the bot plays (optionally with `noise` ‰ of random input bursts) and fails when nothing progresses for 60 s of game time (camera · kill · phase / chapter / section / wave / boss room / lift wave · boss HP) while someone is playing. `tests/soak.test.ts` (small set), `npm run soak -- <runs>` (classes × 16 routes × solo / duo; odd runs with noise). Engine guard found with it: `pushStatue` refuses a push that would wall the grid off (`statuesPassable` — a body can't change rows between two statue columns, so staggered walls count too).
 - `tests/engine.test.ts` — determinism, replay == live (with commands), combo timing, knockdown rules, upper / mega, teleport, blocking, spells (windup / freeze / lockout / cancel), aggro + wake-all, continue flow, boss stagger, bot clear.
 
 ### Screen (`src/`)
@@ -62,6 +64,7 @@ Rules once (root CLAUDE.md option 1, bubble-style chunks). SQL = storage · save
 npm run dev                      # http://localhost:5310/games/dungeon/?local=1
 npm test
 npm run build
-npm run bot -- [runs] [knight|mage]   # chapter 1 by the bot: result, ticks, µs/tick, replay check
+npm run bot -- [runs] [class] [class2] [--route=…] [--seed=] [--sections] [--trace]   # full run by the bot: per chapter, class line, replay check
+npm run soak -- [runs] [--noise=‰] [--seed=] [--god]   # stall watchdog over classes · routes · solo / duo
 npm run pgcheck -- <pglite folder>    # 176_dungeon.sql in PGlite with bot chunks
 ```
