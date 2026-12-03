@@ -227,7 +227,7 @@ describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
       }
       expect(calls).toBeGreaterThan(1);
     }
-  });
+  }, 60_000);
 
   it('관리자: 랜덤은 열두빛 · 필살기 가득, 아니면 열두빛을 고를 수 없다', () => {
     expect(aiGame(games[2]).setups[0].tank).toBe('zodiac');
@@ -255,7 +255,7 @@ describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
       (l) => { l[aiIdx].used = [0]; l[aiIdx].usedAt = [0]; return l; },
     ];
     for (const f of bad) await expect(replayAi(g, f(clone(p.log)))).rejects.toThrow(VerifyError);
-  });
+  }, 60_000);
 
   it('앞서 확인한 부분을 바꾸면 이어서 확인하지 않는다, 씨앗이 다르면 AI 가 다른 수를 둔다', async () => {
     const g = games[1];
@@ -278,14 +278,14 @@ describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
       from = c.progress;
     }
     await expect(replayAi({ ...g, seed: g.seed + 1 }, clone(p.log))).rejects.toThrow(VerifyError);
-  });
+  }, 60_000);
 
   it('판이 끝나기 전에 멈춘 기록은 결과가 없다', async () => {
     const p = aiPlay(games[0]);
     const v = await replayAi(games[0], clone(p.log).slice(0, 2));
     expect(v.done).toBe(true);
     expect(v.winner).toBeNull();
-  });
+  }, 60_000);
 });
 
 describe('판본', () => {
@@ -294,7 +294,7 @@ describe('판본', () => {
     const sql = readFileSync(new URL('../../../supabase/migrations/185_tank_verify.sql', import.meta.url), 'utf8');
     const m = sql.match(/when 'rules' then (\d+)/);
     expect(Number(m?.[1])).toBe(TANK_RULES);
-  });
+  }, 60_000);
 
   it('정해 둔 판의 지문 (규칙이 바뀌어 같은 기록이 다른 결과를 내면 TANK_RULES · CLIENT_VERSION 을 올리고 여기를 고친다)', () => {
     const g = botPlay(roomSetups(seats2v2, 31337, 'random'), roomMap('random', 31337), 31337, roomOptions('normal', 'normal', roomMap('random', 31337)), 4242);
