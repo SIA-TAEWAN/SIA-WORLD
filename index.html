@@ -423,6 +423,24 @@
         <button type="button" class="btn" id="nick-cancel">취소</button>
         <button type="submit" class="btn primary" id="nick-save">바꾸기</button>
       </div>
+      <p class="switch"><button type="button" class="link" id="pw-open">🔑 비밀번호 바꾸기</button></p>
+    </form>
+  </div>
+
+  <!-- 닉네임 창의 '비밀번호 바꾸기' (174 change_password) -->
+  <div class="who-dim hidden" id="pw-dim">
+    <form class="who-box nick-box" role="dialog" aria-modal="true" aria-labelledby="pw-title" id="pw-form" novalidate>
+      <h2 id="pw-title">🔑 비밀번호 바꾸기</h2>
+      <label class="field" data-f="oldpw"><span>지금 비밀번호</span>
+        <input id="pw-old" type="password" autocomplete="current-password" /><p class="msg"></p></label>
+      <label class="field" data-f="newpw"><span>새 비밀번호 (6자 이상)</span>
+        <input id="pw-new" type="password" maxlength="72" autocomplete="new-password" /><p class="msg"></p></label>
+      <label class="field" data-f="newpw2"><span>새 비밀번호 확인</span>
+        <input id="pw-new2" type="password" maxlength="72" autocomplete="new-password" /><p class="msg"></p></label>
+      <div class="nick-btns">
+        <button type="button" class="btn" id="pw-cancel">취소</button>
+        <button type="submit" class="btn primary" id="pw-save">바꾸기</button>
+      </div>
     </form>
   </div>
 
@@ -451,7 +469,7 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
-      changeNickname, adminListAccounts, adminResetPassword,
+      changeNickname, changePassword, adminListAccounts, adminResetPassword,
     } from './shared/auth.js';
     import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
@@ -660,6 +678,54 @@
         setNickMsg(err instanceof AuthError ? err.message : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
       }
     });
+    // ---------- 비밀번호 바꾸기 (닉네임 창에서) ----------
+    const PW_FIELDS = ['oldpw', 'newpw', 'newpw2'];
+    function setPwMsg(f, text, ok = false) {
+      const el = document.querySelector(`#pw-form [data-f="${f}"]`);
+      el.classList.toggle('bad', !!text && !ok);
+      const m = el.querySelector('.msg');
+      m.textContent = text || '';
+      m.classList.toggle('ok', ok);
+    }
+    let pwBusy = false;
+    function closePw() {
+      if (pwBusy) return;
+      $('#pw-dim').classList.add('hidden');
+      $('#pw-form').reset();
+      $('#me').focus();
+    }
+    $('#pw-open').addEventListener('click', () => {
+      if (nickBusy || !lobbyUser) return;
+      $('#nick-dim').classList.add('hidden');
+      $('#pw-form').reset();
+      PW_FIELDS.forEach((f) => setPwMsg(f, ''));
+      $('#pw-save').disabled = false;
+      $('#pw-dim').classList.remove('hidden');
+      $('#pw-old').focus();
+    });
+    $('#pw-cancel').addEventListener('click', closePw);
+    $('#pw-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePw(); });
+    $('#pw-dim').addEventListener('keydown', (e) => { if (e.key === 'Escape') closePw(); });
+    $('#pw-old').addEventListener('input', () => setPwMsg('oldpw', ''));
+    $('#pw-new').addEventListener('input', () => setPwMsg('newpw', ''));
+    $('#pw-new2').addEventListener('input', () => setPwMsg('newpw2', ''));
+    $('#pw-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (pwBusy || !lobbyUser) return;
+      PW_FIELDS.forEach((f) => setPwMsg(f, ''));
+      pwBusy = true;
+      $('#pw-save').disabled = true;
+      try {
+        await changePassword($('#pw-old').value, $('#pw-new').value, $('#pw-new2').value);
+        setPwMsg('newpw2', '비밀번호를 바꿨어요', true);
+        setTimeout(() => { pwBusy = false; closePw(); }, 900);
+      } catch (err) {
+        pwBusy = false;
+        $('#pw-save').disabled = false;
+        const field = err instanceof AuthError && err.field ? err.field : 'newpw2';
+        setPwMsg(field, err instanceof AuthError ? err.message : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
+      }
+    });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWho(); });
     function paintWorld() {
       paintCounts();
@@ -688,6 +754,9 @@
       // 닉네임 창을 연 채 로그아웃되면 로그인 화면 위에 남지 않게
       nickBusy = false;
       $('#nick-dim').classList.add('hidden');
+      pwBusy = false;
+      $('#pw-dim').classList.add('hidden');
+      $('#pw-form').reset();
       // 앞 사람 기준으로 보낸 오픈 여부 요청이 늦게 와도 버린다
       openSeq++;
       world = { counts: {}, games: {}, lobby: [], online: [] };
