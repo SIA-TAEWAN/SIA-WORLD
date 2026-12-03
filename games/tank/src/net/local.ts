@@ -288,6 +288,10 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
     async finishMatch() {
       return { recorded: true, pending: false, disputed: false, winner: null };
     },
+    // AI 판: 테스트 모드는 서버에 알리지 않는다 (getAiRpc 가 null)
+    async finishAi() {
+      throw new RejectError('no match');
+    },
     async getTargetRanking() {
       return Object.entries(readScores('siatank:localtarget2')).map(([key, { name, v }]) => ({ key, name, best: v }));
     },

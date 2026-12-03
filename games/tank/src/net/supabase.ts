@@ -189,6 +189,14 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       const d = await finish({ mode: 'target', rules: TANK_RULES, runId, log });
       return { score: num(d.score), best: num(d.best) };
     },
+    async finishAi(id, log) {
+      // 남은 AI 턴이 많으면 서버가 확인한 곳을 남기고 { more } — 같은 기록으로 이어서 부른다
+      for (let i = 0; i < 60; i++) {
+        const d = await finish({ mode: 'ai', rules: TANK_RULES, id, log });
+        if (d.more !== true) return d;
+      }
+      throw new Error('finish failed');
+    },
     async finishMatch(roomId, gameNo, log) {
       const d = await finish({ mode: 'match', rules: TANK_RULES, room: roomId, gameNo, log });
       return {

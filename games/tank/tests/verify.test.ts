@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { botPlay } from './bot';
+import { Rng } from '../src/game/rng';
 import {
+  AI_RNG_SALT,
   TANK_RULES,
   VerifyError,
+  aiGame,
+  replayAi,
+  type AiGame,
   cleanItems,
   cleanTank,
   itemsOk,
@@ -181,6 +186,105 @@ describe('고친 기록 · 거짓 결과는 받지 않는다', () => {
       v = null;
     }
     if (v) expect(v.match.stateHash()).not.toBe(g.match.stateHash());
+  });
+});
+
+describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
+  /** 화면처럼 둔 AI 판 (내 턴은 봇, AI 턴은 GameScene.updateAi 와 같은 순서) */
+  const botSeeds = new Map<number, number>([[1234567, 6], [4000000001, 6], [77, 5]]);
+  const aiPlay = (g: AiGame, botSeed = botSeeds.get(g.seed) ?? 6) => {
+    const { setups, mapId, options } = aiGame(g);
+    return botPlay(setups, mapId, g.seed, options, botSeed, 400, new Rng(g.seed ^ AI_RNG_SALT));
+  };
+  const games: AiGame[] = [
+    { seed: 1234567, difficulty: 'normal', tank: 'tiger', items: ['repair', 'power'], oppTank: 'random', map: 'random', wind: 'normal', sudden: true },
+    { seed: 4000000001, difficulty: 'hard', tank: 'random', items: ['double', 'power', 'power'], oppTank: 'dog', map: 'ledge', wind: 'fast', sudden: false },
+    { seed: 77, difficulty: 'hard', tank: 'random', items: [], oppTank: 'random', map: 'sky', wind: 'slow', sudden: true, admin: true },
+  ];
+
+  it('같은 기록이면 같은 승패 · 같은 상태 (나눠서 확인해도 같다)', async () => {
+    for (const g of games) {
+      const p = aiPlay(g);
+      expect(p.match.over).toBe(true);
+      expect(p.log.filter((r) => r.ai).length).toBeGreaterThan(3);
+      const v = await replayAi(g, clone(p.log));
+      expect(v.done).toBe(true);
+      expect(v.winner).toBe(p.match.winner);
+      expect(v.match.stateHash()).toBe(p.match.stateHash());
+      // AI 턴 3개씩 나눠서
+      let from = null as Awaited<ReturnType<typeof replayAi>>['progress'] | null;
+      let calls = 0;
+      for (;;) {
+        const c = await replayAi(g, clone(p.log), from, 2);
+        calls++;
+        if (c.done) {
+          expect(c.winner).toBe(p.match.winner);
+          expect(c.match.stateHash()).toBe(p.match.stateHash());
+          break;
+        }
+        expect(c.progress.turns).toBeGreaterThan(from?.turns ?? -1);
+        from = c.progress;
+      }
+      expect(calls).toBeGreaterThan(1);
+    }
+  });
+
+  it('관리자: 랜덤은 열두빛 · 필살기 가득, 아니면 열두빛을 고를 수 없다', () => {
+    expect(aiGame(games[2]).setups[0].tank).toBe('zodiac');
+    expect(aiGame(games[2]).options.fullUlt).toEqual([0]);
+    expect(aiGame({ ...games[0], tank: 'zodiac' }).setups[0].tank).toBe('tiger');
+    expect(aiGame({ ...games[0], items: ['double', 'double', 'double'] }).setups[0].items).toEqual(['double', 'double']);
+    expect(() => aiGame({ ...games[0], map: 'target' })).toThrow(VerifyError);
+    expect(() => aiGame({ ...games[0], difficulty: 'easy' })).toThrow(VerifyError);
+    expect(() => aiGame({ ...games[0], oppTank: 'zodiac' })).toThrow(VerifyError);
+  });
+
+  it('AI 턴을 바꾼 기록 (AI 가 빗나가게 · 덜 걷게 · 사람 턴으로) 은 VerifyError', async () => {
+    const g = games[0];
+    const p = aiPlay(g);
+    const aiIdx = p.log.findIndex((r) => r.ai && r.input);
+    expect(aiIdx).toBeGreaterThan(-1);
+    const bad: ((l: TurnLog[]) => TurnLog[])[] = [
+      (l) => { l[aiIdx].input!.power = Math.max(5, l[aiIdx].input!.power - 20); return l; },
+      (l) => { l[aiIdx].input!.angle += 10; return l; },
+      (l) => { l[aiIdx].input!.weapon = ((l[aiIdx].input!.weapon + 1) % 2) as 0; return l; },
+      (l) => { l[aiIdx].input = null; return l; },
+      (l) => { l[aiIdx].runs = [...l[aiIdx].runs, 1]; return l; },
+      (l) => { delete l[aiIdx].ai; return l; },
+      (l) => { const h = l.findIndex((r) => !r.ai); l[h].ai = 1; return l; },
+      (l) => { l[aiIdx].used = [0]; l[aiIdx].usedAt = [0]; return l; },
+    ];
+    for (const f of bad) await expect(replayAi(g, f(clone(p.log)))).rejects.toThrow(VerifyError);
+  });
+
+  it('앞서 확인한 부분을 바꾸면 이어서 확인하지 않는다, 씨앗이 다르면 AI 가 다른 수를 둔다', async () => {
+    const g = games[1];
+    const p = aiPlay(g);
+    const first = await replayAi(g, clone(p.log), null, 1);
+    expect(first.done).toBe(false);
+    const changed = clone(p.log);
+    const h = changed.findIndex((r, i) => i < first.progress.turns && !r.ai && r.input);
+    expect(h).toBeGreaterThanOrEqual(0);
+    changed[h].input!.power = changed[h].input!.power === 100 ? 99 : changed[h].input!.power + 1;
+    await expect(replayAi(g, changed, first.progress, 1)).rejects.toThrow(VerifyError);
+    // 바꾸지 않았으면 이어서 끝까지
+    let from = first.progress;
+    for (;;) {
+      const c = await replayAi(g, clone(p.log), from, 1);
+      if (c.done) {
+        expect(c.winner).toBe(p.match.winner);
+        break;
+      }
+      from = c.progress;
+    }
+    await expect(replayAi({ ...g, seed: g.seed + 1 }, clone(p.log))).rejects.toThrow(VerifyError);
+  });
+
+  it('판이 끝나기 전에 멈춘 기록은 결과가 없다', async () => {
+    const p = aiPlay(games[0]);
+    const v = await replayAi(games[0], clone(p.log).slice(0, 2));
+    expect(v.done).toBe(true);
+    expect(v.winner).toBeNull();
   });
 });
 

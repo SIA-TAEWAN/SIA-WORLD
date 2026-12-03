@@ -3,6 +3,8 @@
  * 방 자리 검사(열두빛 · 잠긴 고양이 · 아이템 값) · start_game(서버 씨앗 · tank_matches) · (tank-finish 가 하는 일: 다시 돌리기 →
  * tank_match_report_verified) 진 팀 결과 바로 기록 · 이긴 팀만 보낸 결과 기다리기 · 어긋난 결과 · end_game(승패를 안 올린다) ·
  * 백발백중 tank_target_start → tank_target_finish_verified · 닫힌 submit_target_score · 권한.
+ * 187_tank_ai_verify.sql: AI 1:1 tank_ai_start(서버 씨앗 · 판 설정) → (tank-finish: replayAi 를 나눠서 · tank_ai_progress_verified)
+ * → ai_match_finish_verified · 무승부 · tank_ai_forfeit · 탱크 판을 받지 않는 ai_match_finish / ai_match_draw · 배구 ai_match_finish 는 그대로.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -11,8 +13,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
+import { AI_RNG_SALT, aiGame, replayAi, type AiGame, type AiProgress, replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
 import { botPlay } from '../tests/bot';
+import { Rng } from '../src/game/rng';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -243,6 +246,85 @@ ok((await call(c, 'select count(*) r from public.tank_target_runs')).error?.incl
 const two = (await call(c, 'select public.tank_target_start(2) r')).ok;
 const tp2 = botPlay(targetSetups(2), 'target', Number(two.seed), {}, 78);
 ok(replayTarget(Number(two.seed), 2, tp2.log).score === tp2.match.tanks[0].damageDealt, '둘이서 백발백중도 같은 점수');
+
+// ---- AI 1:1 (187) ----
+await ageCoins();
+const d = await signUp('tankd');
+const AS = 'select public.tank_ai_start($1, $2, $3, $4, $5, $6, $7) r';
+ok((await call(d, AS, ['normal', 'zodiac', [], 'random', 'random', 'normal', true])).error?.includes('locked character') === true, 'AI 판: 열두빛 못 고름');
+ok((await call(d, AS, ['normal', 'tiger', ['double', 'double', 'double'], 'random', 'random', 'normal', true])).error?.includes('bad items') === true, 'AI 판: 아이템 값');
+ok((await call(d, AS, ['easy', 'tiger', [], 'random', 'random', 'normal', true])).error?.includes('bad difficulty') === true, 'AI 판: 쉬움은 반영 안 함');
+ok((await call(d, AS, ['normal', 'tiger', [], 'zodiac', 'random', 'normal', true])).error?.includes('bad tank') === true, 'AI 판: AI 탱크');
+ok((await call(d, AS, ['normal', 'tiger', [], 'random', 'target', 'normal', true])).error?.includes('bad map') === true, 'AI 판: 백발백중 맵');
+const st = (await call(d, AS, ['normal', 'tiger', ['repair', 'power'], 'random', 'random', 'normal', true])).ok;
+ok(typeof st?.id === 'string' && Number.isInteger(Number(st.seed)) && st.min_sec === 20 && st.rules === 1, `AI 판 시작 ${JSON.stringify(st)}`);
+/** tank-finish mode 'ai' 가 하는 일 (판 읽기 → AI 턴 budget 개씩 다시 돌리기 → 진행 저장 / 마감) */
+async function finishAi(user: string, id: string, log: TurnLog[], budget = 3): Promise<{ ok?: any; error?: string; calls: number }> {
+  for (let calls = 1; calls < 100; calls++) {
+    const m = (await db.query('select * from public.ai_matches where id = $1', [id])).rows[0] as Row | undefined;
+    if (!m || m.user_id !== user || m.seed === null) return { error: 'no match', calls };
+    if (m.finished_at) return { error: 'already finished', calls };
+    const g: AiGame = { seed: Number(m.seed), difficulty: m.setup.difficulty, tank: m.setup.tank, items: m.setup.items, oppTank: m.setup.opp_tank, map: m.setup.map, wind: m.setup.wind, sudden: m.setup.sudden, admin: m.setup.admin };
+    let v;
+    try {
+      v = await replayAi(g, log, (m.progress ?? null) as AiProgress | null, budget);
+    } catch (e) {
+      return { error: (e as Error).message, calls };
+    }
+    if (!v.done) {
+      const pr = await svc('select public.tank_ai_progress_verified($1, $2, $3, $4) r', [user, id, m.progress?.turns ?? 0, v.progress]);
+      if (pr.error || pr.ok !== true) return { error: `progress ${pr.error ?? pr.ok}`, calls };
+      continue;
+    }
+    if (v.winner === null) return { error: 'not finished', calls };
+    return { ...(await svc('select public.ai_match_finish_verified($1, $2, $3) r', [user, id, v.winner === -1 ? null : v.winner === 0])), calls };
+  }
+  return { error: 'too many', calls: 100 };
+}
+const row = (await db.query('select * from public.ai_matches where id = $1', [st.id])).rows[0] as Row;
+const g6: AiGame = { seed: Number(row.seed), difficulty: 'normal', tank: 'tiger', items: ['repair', 'power'], oppTank: 'random', map: 'random', wind: 'normal', sudden: true, admin: false };
+ok(row.setup.admin === false && row.setup.opp_tank === 'random' && row.seed === st.seed, '판 설정이 남는다');
+const ag = aiGame(g6);
+const p6 = botPlay(ag.setups, ag.mapId, g6.seed, ag.options, 6, 400, new Rng(g6.seed ^ AI_RNG_SALT));
+ok(p6.match.over, `AI 판 끝 (${p6.log.length}턴, 이긴 팀 ${p6.match.winner})`);
+ok((await call(d, 'select public.ai_match_finish($1, true) r', [st.id])).error?.includes('use tank-finish') === true, '기기가 보낸 승패는 안 받는다');
+ok((await call(d, 'select public.ai_match_draw($1) r', [st.id])).error?.includes('permission') === true, 'ai_match_draw 닫힘');
+ok((await call(d, 'select public.ai_match_finish_verified($1, $2, true) r', [d, st.id])).error?.includes('permission') === true, '사용자는 finish_verified 를 못 부름');
+ok((await call(d, 'select public.tank_ai_progress_verified($1, $2, 0, $3) r', [d, st.id, { turns: 99 }])).error?.includes('permission') === true, '사용자는 progress 를 못 씀');
+const cheat = structuredClone(p6.log);
+const ai6 = cheat.findIndex((r) => r.ai && r.input);
+cheat[ai6].input!.power = Math.max(5, cheat[ai6].input!.power - 30);
+ok((await finishAi(d, st.id, cheat)).error === 'bad ai turn', 'AI 가 빗나가게 고친 기록은 거절');
+ok((await finishAi(d, st.id, p6.log)).error?.includes('too early') === true, '20초 안에 끝난 판');
+await db.query(`update public.ai_matches set started_at = now() - interval '2 minutes', progress = null where id = $1`, [st.id]);
+const before6 = await points(d);
+const f6 = await finishAi(d, st.id, p6.log, 2);
+const won6 = p6.match.winner === 0;
+ok(f6.ok?.status === 'done' && f6.ok.counted === true && f6.calls > 1, `나눠서 확인 → 기록 ${JSON.stringify(f6)}`);
+const after6 = await points(d);
+ok(after6.wins - before6.wins === (won6 ? 1 : 0) && after6.losses - before6.losses === (won6 ? 0 : 1), '다시 돌린 승패');
+ok((await coins(d)) === 1 && (await plays(d)) === 1, 'AI 판 시아코인 · 판 수');
+ok((await finishAi(d, st.id, p6.log)).error === 'already finished', '한 판에 한 번');
+// 무승부: 기록 없이 마감
+await ageCoins();
+const st7 = (await call(d, AS, ['hard', 'random', [], 'dog', 'ledge', 'fast', false])).ok;
+const r7 = await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, st7.id]);
+ok(r7.ok?.status === 'draw' && (await points(d)).losses === after6.losses && (await points(d)).wins === after6.wins, '무승부는 기록 없이');
+// 나가기: 최소 시간 전이면 지우고, 지났으면 패배 (시아코인 없음)
+const st8 = (await call(d, AS, ['normal', 'tiger', [], 'random', 'random', 'normal', true])).ok;
+ok((await call(d, 'select public.tank_ai_forfeit($1) r', [st8.id])).ok?.status === 'cancelled', '20초 전 나가기 → 지움');
+const st9 = (await call(d, AS, ['normal', 'tiger', [], 'random', 'random', 'normal', true])).ok;
+await db.query(`update public.ai_matches set started_at = now() - interval '1 minute' where id = $1`, [st9.id]);
+const coins9 = await coins(d);
+const f9 = (await call(d, 'select public.tank_ai_forfeit($1) r', [st9.id])).ok;
+ok(f9?.status === 'lost' && f9.losses === after6.losses + 1 && (await coins(d)) === coins9, `20초 뒤 나가기 → 패배 ${JSON.stringify(f9)}`);
+ok((await call(c, 'select public.tank_ai_forfeit($1) r', [st9.id])).ok?.status === 'none', '남의 판은 못 건드림');
+// 배구 ai_match_finish 는 그대로
+const v1 = (await call(d, `select public.ai_match_start('volleyball', 'normal', 'tiger') r`)).ok;
+await db.query(`update public.ai_matches set started_at = now() - interval '1 minute' where id = $1`, [v1.id]);
+const vf = await call(d, 'select public.ai_match_finish($1, true) r', [v1.id]);
+ok(vf.ok?.status === 'done', `배구 AI 판은 그대로 ${JSON.stringify(vf)}`);
+ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.id])).error !== undefined, '배구 무승부 없음 / 끝난 판');
 
 for (const fn of [`_tank_match_settle('${a}')`, `_tank_check_player('${a}', 'tiger', '[]')`, `_tank_const('rules')`]) {
   ok((await call(a, `select public.${fn} r`)).error?.includes('permission') === true, `${fn} 직접 못 부름`);

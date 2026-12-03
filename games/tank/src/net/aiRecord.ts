@@ -1,6 +1,8 @@
 /**
- * AI 1:1 판의 전적 기록 (supabase/migrations/056_ai_matches.sql 의 ai_match_start · ai_match_finish).
- * 판을 시작할 때 서버에 알리고, 승패가 나면 결과를 올린다. 서버는 시작~종료 시간이 최소 시간 이상인 판만 받는다.
+ * AI 1:1 판의 전적 기록 (056_ai_matches.sql · 187_tank_ai_verify.sql).
+ * 판을 시작할 때 서버에 알리고(tank_ai_start: 서버가 씨앗을 정한다), 판이 끝나면 턴 기록(log)을 올린다 —
+ * 서버(tank-finish)가 같은 씨앗으로 다시 돌려 승패를 정한다 (기기가 정한 승패는 믿지 않는다). 서버는 시작~종료 시간이 최소 시간 이상인 판만 받는다.
+ * 기록 없이 패배만 올리는 것(나가기)은 tank_ai_forfeit (자기에게 불리한 것만).
  * 무승부는 058_ai_match_draw.sql 의 ai_match_draw 로 기록 없이 마감한다 (안 하면 다음 시작 때 패배로 마감된다).
  * 도중에 나간 판(leave): 나가는 순간 최소 시간이 지났으면 패배로 올리고, 아니면 서버에서 지운다.
  * 창을 그냥 닫아 아무것도 올리지 않은 판은 서버가 다음 시작 때 패배(최소 시간 전이면 버림)로 마감한다.
@@ -33,19 +35,21 @@ export type CancelStatus = 'cancelled' | 'kept' | 'none';
 
 /** 서버 함수. 실패하면 예외 (message: 서버가 알려 준 까닭) */
 export interface AiRpc {
-  /** 판 시작 → 판 번호, 이 시간(초)이 지나야 종료를 받는다 (이 시간이 지난 뒤 버려진 판은 패배) */
-  start(): Promise<{ id: string; minSec: number }>;
-  finish(id: string, won: boolean): Promise<AiFinish>;
+  /** 판 시작 → 판 번호, 이 시간(초)이 지나야 종료를 받는다 (이 시간이 지난 뒤 버려진 판은 패배), 서버가 정한 씨앗 */
+  start(): Promise<{ id: string; minSec: number; seed?: number }>;
+  /** 판 결과. log 가 있으면 서버가 다시 돌려 정한다 (won 은 이 기기가 본 결과). log 없이는 패배(나가기)만 받는다 */
+  finish(id: string, won: boolean, log?: unknown): Promise<AiFinish>;
   /** 최소 시간 전에 나간 판을 지운다 (ai_match_cancel) */
   cancel(id: string): Promise<CancelStatus>;
-  /** 무승부로 끝난 판을 기록 없이 마감한다 (ai_match_draw · 058). 무승부가 없는 게임은 두지 않는다 */
-  draw?(id: string): Promise<void>;
+  /** 무승부로 끝난 판을 기록 없이 마감한다 (턴 기록으로 서버가 무승부를 확인). 무승부가 없는 게임은 두지 않는다 */
+  draw?(id: string, log?: unknown): Promise<void>;
 }
 
-/** 올리지 못한 결과 한 건 (won null: 무승부) */
+/** 올리지 못한 결과 한 건 (won null: 무승부, log: 서버가 다시 돌려 볼 턴 기록) */
 export interface PendingResult {
   id: string;
   won: boolean | null;
+  log?: unknown;
 }
 
 /** 올리지 못한 결과를 기기에 맡겨 두는 곳 (게임별 한 칸) */
@@ -63,7 +67,8 @@ export function localPending(key: string): PendingStore {
         const raw = ls()?.getItem(key);
         if (!raw) return null;
         const v = JSON.parse(raw) as Partial<PendingResult> | null;
-        return v && typeof v.id === 'string' && (typeof v.won === 'boolean' || v.won === null) ? { id: v.id, won: v.won } : null;
+        if (!v || typeof v.id !== 'string' || !(typeof v.won === 'boolean' || v.won === null)) return null;
+        return Array.isArray(v.log) ? { id: v.id, won: v.won, log: v.log } : { id: v.id, won: v.won };
       } catch {
         return null;
       }
@@ -105,13 +110,15 @@ export const EARLY_RETRY_MS = 2000;
 
 /** 서버가 그 결과를 다시는 받지 않는다는 거절인가 (이미 마감된 판·없는 판·너무 오래된 판). 통신 실패 등은 아니다 */
 export function rejected(e: unknown): boolean {
-  return /already finished|no match|too late|no draw|bad result/.test(String((e as Error)?.message ?? e));
+  return /already finished|no match|too late|no draw|bad result|use tank-finish|not finished|bad log|bad ai turn|log changed|extra turns|bad (turn|runs|facing|used|input|setup)|old rules/.test(
+    String((e as Error)?.message ?? e),
+  );
 }
 
 /** 서버 요청은 한 번에 하나씩, 순서대로 (앞 판의 종료가 올라간 다음에 새 판의 시작을 알린다. 절대 reject 하지 않는다) */
 let busy: Promise<unknown> = Promise.resolve();
 
-type Started = { id: string; okAt: number } | 'none' | 'blocked' | null;
+type Started = { id: string; okAt: number; seed?: number } | 'none' | 'blocked' | null;
 
 export class AiMatchRecorder {
   /** 'blocked': 앞 판 결과를 통신 실패로 다시 올리지 못해 이 판의 시작을 알리지 않았다 (기록되지 않는 판) */
@@ -145,8 +152,8 @@ export class AiMatchRecorder {
         try {
           if (left.won === null) {
             if (!api.draw) throw new Error('no draw');
-            await api.draw(left.id);
-          } else await api.finish(left.id, left.won);
+            await api.draw(left.id, left.log);
+          } else await api.finish(left.id, left.won, left.log);
           store!.set(null);
         } catch (e) {
           if (!rejected(e)) return 'blocked';
@@ -157,19 +164,28 @@ export class AiMatchRecorder {
       const r = await api.start();
       this.lossAt = sentAt + r.minSec * 1000;
       // 답을 받은 시각부터 센다 (서버가 적은 시작 시각보다 늦으므로 안전한 쪽)
-      return { id: r.id, okAt: now() + r.minSec * 1000 + EARLY_MARGIN_MS };
+      return { id: r.id, okAt: now() + r.minSec * 1000 + EARLY_MARGIN_MS, seed: r.seed };
     })().catch(() => null);
     busy = this.started;
   }
 
-  /** 승패가 난 판의 결과를 올린다 (여러 번 불러도 한 번만). 예외를 던지지 않는다 */
-  finish(won: boolean): Promise<AiOutcome> {
-    return this.once(() => this.send(won));
+  /**
+   * 서버가 정한 씨앗 (판을 이 씨앗으로 두어야 서버가 다시 돌려 볼 수 있다).
+   * 서버에 알리지 못한 판 · 테스트 모드 · 씨앗을 주지 않는 서버는 null (아무 씨앗으로 두고, 기록되지 않는다)
+   */
+  async seed(): Promise<number | null> {
+    const s = await this.started;
+    return s && typeof s === 'object' && typeof s.seed === 'number' ? s.seed : null;
+  }
+
+  /** 승패가 난 판의 결과(턴 기록)를 올린다 (여러 번 불러도 한 번만). 예외를 던지지 않는다 */
+  finish(won: boolean, log?: unknown): Promise<AiOutcome> {
+    return this.once(() => this.send(won, log));
   }
 
   /** 무승부로 끝난 판을 기록 없이 마감한다 (안 하면 다음 시작 때 서버가 패배로 마감한다). 예외를 던지지 않는다 */
-  draw(): Promise<AiOutcome> {
-    return this.once(() => this.sendDraw());
+  draw(log?: unknown): Promise<AiOutcome> {
+    return this.once(() => this.sendDraw(log));
   }
 
   /** 지금 나가면 패배로 기록되는 판인가 (시작을 알렸고, 아직 끝나지 않았고, 최소 시간이 지났다) */
@@ -204,21 +220,21 @@ export class AiMatchRecorder {
     return this.done;
   }
 
-  private async send(won: boolean): Promise<AiOutcome> {
+  private async send(won: boolean, log?: unknown): Promise<AiOutcome> {
     const s = await this.started;
     if (s === 'none') return { state: 'none' };
     if (s === 'blocked') return { state: 'unrecorded' };
     const api = await this.rpc;
     if (!s || !api) return { state: 'failed' };
     // 올리기 전에 기기에 맡겨 둔다 (기다리는 사이 창을 닫거나 통신이 끊겨도 다음 판 시작 전에 다시 올린다)
-    this.store?.set({ id: s.id, won });
+    this.store?.set(log === undefined ? { id: s.id, won } : { id: s.id, won, log });
     // 너무 빨리 끝난 판: 서버가 받아 주는 시각까지 기다렸다가 올린다
     const wait = s.okAt - this.now();
     if (wait > 0) await this.sleep(wait);
     let r: AiFinish;
     for (let i = 0; ; i++) {
       try {
-        r = await api.finish(s.id, won);
+        r = await api.finish(s.id, won, log);
         break;
       } catch (e) {
         if (i >= 2 || !/too early/.test(String((e as Error)?.message ?? e))) return { state: 'failed' };
@@ -230,31 +246,41 @@ export class AiMatchRecorder {
     return { state: 'saved', coin: r.coin, wins: r.wins, losses: r.losses };
   }
 
-  private async sendDraw(): Promise<AiOutcome> {
+  private async sendDraw(log?: unknown): Promise<AiOutcome> {
     const s = await this.started;
     if (s === 'none') return { state: 'none' };
     if (s === 'blocked') return { state: 'unrecorded' };
     const api = await this.rpc;
     if (!s || !api?.draw) return { state: 'failed' };
     // 못 올리면 다음 판 시작 전에 다시 알린다
-    this.store?.set({ id: s.id, won: null });
-    await api.draw(s.id);
+    this.store?.set(log === undefined ? { id: s.id, won: null } : { id: s.id, won: null, log });
+    await api.draw(s.id, log);
     this.store?.set(null);
     return { state: 'draw' };
   }
 }
 
 /** 서버 답(jsonb)을 읽는다. 모양이 다르면 예외 */
-export function parseStart(data: unknown): { id: string; minSec: number } {
-  const d = data as { id?: unknown; min_sec?: unknown } | null;
+export function parseStart(data: unknown): { id: string; minSec: number; seed?: number } {
+  const d = data as { id?: unknown; min_sec?: unknown; seed?: unknown } | null;
   if (!d || typeof d.id !== 'string') throw new Error('bad answer');
   const n = Number(d.min_sec);
-  return { id: d.id, minSec: Number.isFinite(n) && n >= 0 ? n : 0 };
+  const out: { id: string; minSec: number; seed?: number } = { id: d.id, minSec: Number.isFinite(n) && n >= 0 ? n : 0 };
+  const seed = Number(d.seed);
+  if (d.seed !== undefined && d.seed !== null && Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32) out.seed = seed;
+  return out;
 }
 export function parseFinish(data: unknown): AiFinish {
   const d = data as { status?: unknown; counted?: unknown; coin?: unknown; wins?: unknown; losses?: unknown; per_day?: unknown } | null;
   if (!d || d.status !== 'done') throw new Error('bad answer');
   return { counted: d.counted === true, coin: d.coin === true, wins: Number(d.wins) || 0, losses: Number(d.losses) || 0, perDay: Number(d.per_day) || 0 };
+}
+/** tank_ai_forfeit 의 답 (187): lost 패배로 마감 · cancelled 최소 시간 전이라 지움 · none 마감할 판이 없다 */
+export function parseForfeit(data: unknown): AiFinish {
+  const d = data as { status?: unknown; wins?: unknown; losses?: unknown } | null;
+  if (d?.status === 'none') throw new Error('no match');
+  if (d?.status !== 'lost' && d?.status !== 'cancelled') throw new Error('bad answer');
+  return { counted: d.status === 'lost', coin: false, wins: Number(d.wins) || 0, losses: Number(d.losses) || 0, perDay: 0 };
 }
 export function parseCancel(data: unknown): CancelStatus {
   const s = (data as { status?: unknown } | null)?.status;
