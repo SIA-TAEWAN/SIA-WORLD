@@ -10,13 +10,13 @@
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
  */
 import { orderAct,
-  DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
+  DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type Side,
 } from '../rules.ts';
 import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
 import { channelFactory } from '../net/channel.ts';
 import { DuelSync, TickStream, closeOnDecision, joinBattleLogs, packTick, type SyncMsg } from '../net/duelSync.ts';
-import { WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
+import { ROOM_VERSION, WarLobby, WarRoom, newRoomCode, rulesGap, sideOwner, validRoomCode, type ChannelFactory, type RoomInfo, type StartMsg } from '../net/rooms.ts';
 import { enterLandscape } from '../net/world.ts';
 import { faceUrl, preloadWar } from '../assets.ts';
 import { MapView } from './mapview.ts';
@@ -167,7 +167,15 @@ export function createPvp(ctx: PvpCtx) {
     if (resume && !r.resume(resume)) resume = null;
     room = r;
     reloadAsked = false;
-    r.onRulesRefused = (rules) => { if (room === r) rulesNotice(rules > WAR_RULES ? 'mine' : 'theirs'); };
+    r.onRulesRefused = (rules) => { if (room === r) rulesNotice(rules > ROOM_VERSION ? 'mine' : 'theirs'); };
+    // 1:1 판은 서버가 연다 (방장 war_pvp_open · 손님 war_pvp_join, 178_war_pvp_match.sql)
+    r.server = { open: (c, opp, side) => ctx.api.pvpOpen(c, opp, side), join: (key) => ctx.api.pvpJoin(key) };
+    r.onOpenFailed = (why) => { if (room === r) ctx.toast(why, 3500); };
+    r.onRefused = (mine) => {
+      if (room !== r) return;
+      ctx.toast(mine ? '판에 들어가지 못했어요 — 새로고침한 뒤 다시 준비해 주세요' : '상대가 판에 들어오지 못했어요 — 다시 준비해 주세요', 3500);
+      if (!mine) gameBack?.();
+    };
     roomOff = [
       r.onChange(() => { if (room === r) { renderRoom(); syncLobby(); } }),
       r.onStart(s => startGame(r, s)),
@@ -332,13 +340,15 @@ export function createPvp(ctx: PvpCtx) {
   }
 
   // ---------------------------------------------------------------- 판
+  /** 지금 판에서 방으로 (상대가 서버 판에 못 들어왔을 때) */
+  let gameBack: (() => void) | null = null;
   function startGame(r: WarRoom, s: StartMsg, rejoin = false) {
     if (room !== r || game) return;
     ctx.closePop();
     enterLandscape();
     const now = Date.now();
     saveMatch(ctx.me.id, { code: r.code, start: s, at: now, title: r.customTitle(), tab: TAB, beat: now });
-    game = new DuelGame(ctx, r, s, {
+    const hooks: GameHooks = {
       say,
       ended: (gameId, acts) => {
         lastDone = { gameId, acts };
@@ -353,6 +363,7 @@ export function createPvp(ctx: PvpCtx) {
         void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
       },
       back: () => {
+        gameBack = null;
         clearMatch(ctx.me.id, s.no);
         game?.dispose();
         game = null;
@@ -374,7 +385,9 @@ export function createPvp(ctx: PvpCtx) {
         void ctx.refreshInfo();
         void leaveRoom(false).then(() => { void lobby?.leave(); lobby = null; ctx.backToTitle(); });
       },
-    }, rejoin);
+    };
+    game = new DuelGame(ctx, r, s, hooks, rejoin);
+    gameBack = () => hooks.back();
     syncLobby();
   }
 
@@ -1045,7 +1058,8 @@ export class DuelGame {
     const info = this.ctx.info();
     const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
       : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
-        : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
+        : res.disputed ? '<p class="hint">두 기기의 결과가 달라 이 판은 기록하지 않았어요</p>'
+          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 몇 분 안에 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
     const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
     this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });

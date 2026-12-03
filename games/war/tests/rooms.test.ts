@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { WarRoom, canStart, cleanStart, hostOf, roomsFrom, rulesGap, sideOwner, type MemberInfo, type StartMsg } from '../src/net/rooms.ts';
+import { ROOM_VERSION, WarRoom, canStart, cleanStart, hostOf, roomsFrom, rulesGap, sideOwner, type MemberInfo, type StartMsg } from '../src/net/rooms.ts';
 import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 import { WAR_RULES } from '../src/rules.ts';
+import { createLocalApi, type Store } from '../src/net/api.ts';
 
-const m = (id: string, at: number, o: Partial<MemberInfo> = {}): MemberInfo => ({ id, at, name: id, side: -1, general: 'rat', ready: false, away: false, title: '', busy: false, rules: WAR_RULES, ...o });
+const m = (id: string, at: number, o: Partial<MemberInfo> = {}): MemberInfo => ({ id, at, name: id, side: -1, general: 'rat', ready: false, away: false, title: '', busy: false, rules: ROOM_VERSION, ...o });
 
 /** 한 방 채널을 흉내 낸다 (presence · broadcast 를 곧바로 전한다) */
 function bus() {
@@ -66,12 +67,15 @@ describe('1:1 대전 방 규칙', () => {
     const a = m('a', 1, { side: 0, ready: true });
     const b = m('b', 2, { side: 1, ready: true });
     expect(canStart([a, b])).toBe(true);
-    expect(canStart([a, { ...b, rules: WAR_RULES - 1 }])).toBe(false);
+    expect(canStart([a, { ...b, rules: ROOM_VERSION - 1 }])).toBe(false);
+    // 서버가 여는 판 전의 탭 (rules = WAR_RULES) 과는 짝이 되지 않고, 옛 탭에 새로고침을 안내한다
+    expect(canStart([a, { ...b, rules: WAR_RULES }])).toBe(false);
+    expect(rulesGap([{ ...a, rules: WAR_RULES }, b], 'a')).toBe('mine');
     expect(canStart([a, { ...b, rules: undefined }])).toBe(false); // 판본을 싣지 않는 옛 탭
     expect(rulesGap([a, b], 'a')).toBeNull();
     expect(rulesGap([a], 'a')).toBeNull();
-    expect(rulesGap([a, { ...b, rules: WAR_RULES + 1 }], 'a')).toBe('mine');
-    expect(rulesGap([a, { ...b, rules: WAR_RULES + 1 }], 'b')).toBe('theirs');
+    expect(rulesGap([a, { ...b, rules: ROOM_VERSION + 1 }], 'a')).toBe('mine');
+    expect(rulesGap([a, { ...b, rules: ROOM_VERSION + 1 }], 'b')).toBe('theirs');
     expect(rulesGap([a, { ...b, rules: undefined }], 'a')).toBe('theirs');
   });
 
@@ -80,7 +84,7 @@ describe('1:1 대전 방 규칙', () => {
     let t = 100;
     const now = () => t++;
     const host = new WarRoom(make, 'abcd23', { id: 'a', name: 'A' }, 'rat', '', now);
-    const old = new WarRoom(make, 'abcd23', { id: 'b', name: 'B' }, 'horse', '', now, WAR_RULES - 1);
+    const old = new WarRoom(make, 'abcd23', { id: 'b', name: 'B' }, 'horse', '', now, ROOM_VERSION - 1);
     await host.join();
     await old.join();
     const refused: number[] = [];
@@ -92,14 +96,14 @@ describe('1:1 대전 방 규칙', () => {
     expect(host.current).toBeNull(); // 방장이 판본 차이를 보고 시작하지 않는다
     expect(sent.some(x => x.t === 'start')).toBe(false);
     // 판본 검사를 모르는 방장이 보낸 시작 알림도 받지 않고 준비를 푼다
-    const msg: StartMsg = { t: 'start', no: 999, seed: 1, rules: WAR_RULES, players: [{ id: 'a', name: 'A', side: 0, general: 'rat' }, { id: 'b', name: 'B', side: 1, general: 'horse' }] };
+    const msg: StartMsg = { t: 'start', no: 999, seed: 1, rules: ROOM_VERSION, players: [{ id: 'a', name: 'A', side: 0, general: 'rat' }, { id: 'b', name: 'B', side: 1, general: 'horse' }] };
     host.send(msg);
     host.send(msg); // 다시 보내기는 한 번만 알린다
     expect(old.current).toBeNull();
     expect(old.mine.ready).toBe(false);
-    expect(refused).toEqual([WAR_RULES]);
+    expect(refused).toEqual([ROOM_VERSION]);
     // 이어 하기도 판본이 다르면 받지 않는다
-    const re = new WarRoom(make, 'zzzz23', { id: 'b', name: 'B' }, 'horse', '', now, WAR_RULES - 1);
+    const re = new WarRoom(make, 'zzzz23', { id: 'b', name: 'B' }, 'horse', '', now, ROOM_VERSION - 1);
     expect(re.resume(msg)).toBe(false);
     const re2 = new WarRoom(make, 'zzzz24', { id: 'b', name: 'B' }, 'horse', '', now);
     expect(re2.resume(msg)).toBe(true);
@@ -117,10 +121,119 @@ describe('1:1 대전 방 규칙', () => {
     b.setSide(1, 'horse');
     a.setReady(true);
     b.setReady(true);
-    expect(a.current?.rules).toBe(WAR_RULES);
+    expect(a.current?.rules).toBe(ROOM_VERSION);
     expect(b.current?.no).toBe(a.current?.no);
-    expect(sent.find(x => x.t === 'start')?.rules).toBe(WAR_RULES);
+    expect(sent.find(x => x.t === 'start')?.rules).toBe(ROOM_VERSION);
     await a.leave();
     await b.leave();
+  });
+});
+
+describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
+  const mem = (): Store => {
+    const m = new Map<string, string>();
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: k => void m.delete(k) };
+  };
+  const A = '11111111-1111-4111-8111-111111111111';
+  const B = '22222222-2222-4222-8222-222222222222';
+  const tick = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)); };
+  /** 같은 '서버'(저장소)를 쓰는 두 사람의 api */
+  function pair() {
+    const store = mem();
+    const apiA = createLocalApi(store, 'k', { me: A });
+    const apiB = createLocalApi(store, 'k', { me: B });
+    return { apiA, apiB };
+  }
+
+  it('방장이 서버에서 받은 번호 · 씨앗으로 시작하고, 손님은 서버 판에 들어간 뒤 같은 판을 시작한다', async () => {
+    const { make, sent } = bus();
+    const { apiA, apiB } = pair();
+    let t = 100;
+    const now = () => t++;
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
+    const opened: [string, string, number][] = [];
+    a.server = { open: (c, o, sd) => { opened.push([c, o, sd]); return apiA.pvpOpen(c, o, sd); }, join: k => apiA.pvpJoin(k) };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k) };
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    expect(a.current).toBeNull(); // 서버 답을 기다린다
+    await tick();
+    expect(opened).toEqual([['abcd23', B, 0]]);
+    expect(a.current).not.toBeNull();
+    expect(b.current).toEqual(a.current);
+    expect(sent.filter(x => x.t === 'start')).toHaveLength(1);
+    // 손님이 들어간 판이라 기록을 받는다 (둘 다 보내도 한 번)
+    const room = `abcd23:${a.current!.no}`;
+    const log = [['q', 1]] as never;
+    const r1 = await apiB.pvpFinish({ room, seed: 0, players: ['x', 'y'], log }, B);
+    expect(r1?.error).toBeUndefined();
+    expect(r1).toMatchObject({ recorded: true, winner: 0 });
+    expect(await apiA.pvpFinish({ room, seed: 0, players: [A, B], log }, A)).toMatchObject({ recorded: false, winner: 0 });
+  });
+
+  it('서버가 열지 않은 판 · 손님이 들어가지 않은 판은 기록하지 않는다', async () => {
+    const { apiA, apiB } = pair();
+    const log = [['q', 1]] as never;
+    expect(await apiA.pvpFinish({ room: 'abcd23:1', seed: 0, players: [A, B], log }, A)).toMatchObject({ recorded: false, error: 'no game' });
+    const o = await apiA.pvpOpen('abcd23', B, 0);
+    const room = `abcd23:${o!.no}`;
+    expect(await apiA.pvpFinish({ room, seed: 0, players: [A, B], log }, A)).toMatchObject({ recorded: false, error: 'not joined' });
+    // 방장은 자기 판에 손님으로 들어갈 수 없다
+    expect(await apiA.pvpJoin(room)).toBeNull();
+    expect(await apiB.pvpJoin(room)).toMatchObject({ seed: o!.seed, players: [A, B] });
+  });
+
+  it('손님: 서버 판과 다른 시작 알림은 받지 않고 refuse 를 보내 방장도 방으로 돌아간다', async () => {
+    const { make, sent } = bus();
+    const { apiA, apiB } = pair();
+    let t = 100;
+    const now = () => t++;
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '', now);
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '', now);
+    // 방장이 서버 씨앗과 다른 씨앗을 보낸다
+    a.server = { open: async (c, o, sd) => { const r = await apiA.pvpOpen(c, o, sd); return r && { ...r, seed: r.seed + 1 }; }, join: k => apiA.pvpJoin(k) };
+    b.server = { open: (c, o, sd) => apiB.pvpOpen(c, o, sd), join: k => apiB.pvpJoin(k) };
+    const refusedA: boolean[] = [];
+    const refusedB: boolean[] = [];
+    a.onRefused = mine => refusedA.push(mine);
+    b.onRefused = mine => refusedB.push(mine);
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    await tick();
+    expect(b.current).toBeNull();
+    expect(b.mine.ready).toBe(false);
+    expect(refusedB).toEqual([true]);
+    expect(sent.some(x => x.t === 'refuse')).toBe(true);
+    expect(a.current).toBeNull();
+    expect(refusedA).toEqual([false]);
+  });
+
+  it('서버가 판을 열지 못하면 시작하지 않고 준비를 푼다', async () => {
+    const { make, sent } = bus();
+    const a = new WarRoom(make, 'abcd23', { id: A, name: 'A' }, 'rat', '');
+    const b = new WarRoom(make, 'abcd23', { id: B, name: 'B' }, 'horse', '');
+    a.server = { open: async () => { throw new Error('daily limit'); }, join: async () => null };
+    const why: string[] = [];
+    a.onOpenFailed = w => why.push(w);
+    await a.join();
+    await b.join();
+    a.setSide(0, 'rat');
+    b.setSide(1, 'horse');
+    a.setReady(true);
+    b.setReady(true);
+    await tick();
+    expect(a.current).toBeNull();
+    expect(a.mine.ready).toBe(false);
+    expect(why[0]).toContain('내일');
+    expect(sent.some(x => x.t === 'start')).toBe(false);
   });
 });

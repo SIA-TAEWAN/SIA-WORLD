@@ -8,8 +8,8 @@
  * 같은 탭을 새로고침하면 sessionStorage 의 탭 ID 가 그대로라 바로 돌아간다.
  * 사용자마다 따로 (테스트 모드는 탭마다 다른 임시 ID 라 같은 브라우저의 두 탭이 섞이지 않는다).
  */
-import { DUEL_TIME, WAR_RULES } from '../rules.ts';
-import { cleanStart, cleanTitle, validRoomCode, type StartMsg } from './rooms.ts';
+import { DUEL_TIME } from '../rules.ts';
+import { ROOM_VERSION, cleanStart, cleanTitle, validRoomCode, type StartMsg } from './rooms.ts';
 
 export interface SavedMatch {
   code: string;
@@ -56,7 +56,7 @@ export function saveMatch(me: string, m: SavedMatch, st: KV | null = kv()): void
  * 이어서 할 수 있는 판 (없거나 너무 오래됐으면 null · 오래된 것은 지운다).
  * 규칙 판본(rules)이 다른 판도 버린다 — 새로고침으로 새 판본이 되면 옛 판본 기록을 다시 돌릴 수 없다.
  */
-export function loadMatch(me: string, now: number, st: KV | null = kv(), rules: number = WAR_RULES): SavedMatch | null {
+export function loadMatch(me: string, now: number, st: KV | null = kv(), rules: number = ROOM_VERSION): SavedMatch | null {
   let raw: unknown = null;
   try { raw = JSON.parse(st?.getItem(key(me)) ?? 'null'); } catch { raw = null; }
   const m = raw as Partial<SavedMatch> | null;

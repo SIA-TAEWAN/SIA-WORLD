@@ -13,6 +13,13 @@
 import type { Channel, Member, NetMsg } from './channel.ts';
 import { WAR_RULES, type Side } from '../rules.ts';
 
+/**
+ * 방 판본 = 규칙 판본 × 100 + 대전 방식. 대전 방식 1 = 서버가 여는 판 (178_war_pvp_match.sql) — 그 전 탭(규칙 판본 그대로)과는
+ * 짝이 되지 않고, rulesGap 이 옛 탭에 새로고침을 안내한다. presence meta · 'start' · 다시 들어오기 기록의 rules 칸에 이 값이 들어간다.
+ */
+export const PVP_PROTO = 1;
+export const ROOM_VERSION = WAR_RULES * 100 + PVP_PROTO;
+
 export const SEATS = 2;
 
 export interface PlayerMeta {
@@ -28,7 +35,7 @@ export interface PlayerMeta {
   title: string;
   /** 판 중 (방 목록에 '대전 중') */
   busy: boolean;
-  /** 규칙 판본 (WAR_RULES) — 옛 탭은 이 칸이 없다 */
+  /** 방 판본 (ROOM_VERSION = WAR_RULES × 100 + PVP_PROTO, 그 전 탭은 WAR_RULES) — 옛 탭은 이 칸이 없다 */
   rules?: number;
 }
 export interface MemberInfo extends PlayerMeta {
@@ -93,7 +100,7 @@ export interface StartMsg {
   no: number;
   seed: number;
   players: StartPlayer[];
-  /** 방장의 규칙 판본 (WAR_RULES, 옛 메시지는 0) — 내 판본과 다르면 시작하지 않는다 */
+  /** 방장의 방 판본 (ROOM_VERSION, 옛 메시지는 0) — 내 판본과 다르면 시작하지 않는다 */
   rules: number;
 }
 
@@ -211,6 +218,16 @@ export class WarLobby {
 
 const START_RESEND_MS = [400, 1200, 2400] as const;
 
+/**
+ * 서버가 여는 1:1 판 (178_war_pvp_match.sql). 있으면 방장은 판 번호 · 씨앗을 서버에서 받아 'start' 를 보내고,
+ * 손님은 'start' 를 받으면 join 해서 서버의 씨앗 · 두 사람이 같을 때만 시작한다 (아니면 'refuse' 를 보내 방장도 방으로).
+ * 없으면 (테스트) 예전처럼 방장 기기가 정한다.
+ */
+export interface PvpServer {
+  open(code: string, opp: string, side: Side): Promise<{ no: number; seed: number } | null>;
+  join(room: string): Promise<{ seed: number; players: [string, string] } | null>;
+}
+
 export class WarRoom {
   private ch: Channel<PlayerMeta>;
   members: MemberInfo[] = [];
@@ -230,8 +247,18 @@ export class WarRoom {
   current: StartMsg | null = null;
   private lastNo = 0;
   private resend: ReturnType<typeof setTimeout>[] = [];
+  /** 서버 판 (없으면 방장 기기가 정한다) */
+  server: PvpServer | null = null;
+  /** 방장: 서버에 판을 여는 중 */
+  private opening = false;
+  /** 손님: 이 판 번호로 서버에 들어가는 중 · 들어감 */
+  private joiningNo = 0;
+  /** 서버에 판을 열지 못했다 (방장, 까닭 글) */
+  onOpenFailed: ((why: string) => void) | null = null;
+  /** 판에 들어가지 못했다 (손님: 내가 못 들어감 · 방장: 상대가 못 들어옴) */
+  onRefused: ((mine: boolean) => void) | null = null;
 
-  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now(), readonly rules: number = WAR_RULES) {
+  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now(), readonly rules: number = ROOM_VERSION) {
     this.meta = { name: me.name, side: -1, general, ready: false, at: 0, away: false, title: cleanTitle(title), busy: false, rules };
     this.ch = make<PlayerMeta>(`war:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));
@@ -269,10 +296,18 @@ export class WarRoom {
       if (this.current && this.current.no === Number(m.no)) this.endGame();
       return;
     }
+    if (m.t === 'refuse') {
+      // 상대가 서버 판에 들어가지 못했다: 이 판은 기록되지 않으니 방으로
+      if (this.current && this.current.no === Number(m.no) && m.from !== this.me.id) {
+        this.endGame();
+        this.onRefused?.(false);
+      }
+      return;
+    }
     this.msgFns.forEach((f) => f(m));
   }
 
-  private applyStart(raw: unknown): void {
+  private applyStart(raw: unknown, own = false): void {
     const s = cleanStart(raw);
     if (!s || s.no <= this.lastNo || !s.players.some((p) => p.id === this.me.id)) return;
     if (s.rules !== this.rules) {
@@ -284,6 +319,27 @@ export class WarRoom {
       }
       return;
     }
+    if (!own && this.server) {
+      // 손님: 서버 판에 들어가 씨앗 · 두 사람이 같은지 본다 (다시 보낸 'start' 는 한 번만)
+      if (this.joiningNo >= s.no) return;
+      this.joiningNo = s.no;
+      void this.server.join(`${this.code}:${s.no}`).catch(() => null).then((m) => {
+        if (this.left || s.no <= this.lastNo) return;
+        const ok = !!m && m.seed === s.seed && s.players.every((p) => m.players[p.side] === p.id);
+        if (!ok) {
+          this.ch.send({ t: 'refuse', no: s.no, from: this.me.id });
+          if (this.meta.ready) this.update({ ready: false });
+          this.onRefused?.(true);
+          return;
+        }
+        this.begin(s);
+      });
+      return;
+    }
+    this.begin(s);
+  }
+
+  private begin(s: StartMsg): void {
     this.current = s;
     this.lastNo = s.no;
     this.update({ ready: false, busy: true });
@@ -315,18 +371,48 @@ export class WarRoom {
   }
 
   private check(): void {
-    if (this.left || this.current || !this.isHost() || !canStart(this.members)) return;
-    const p = playersOf(this.members);
-    const msg: StartMsg = {
-      t: 'start',
-      no: Math.max(Math.floor(this.now()), this.lastNo + 1),
-      seed: Math.floor(Math.random() * 0x7fffffff),
-      players: p.map((m) => ({ id: m.id, name: m.name, side: m.side as Side, general: m.general })),
-      rules: this.rules,
+    if (this.left || this.current || this.opening || !this.isHost() || !canStart(this.members)) return;
+    const players = playersOf(this.members).map((m) => ({ id: m.id, name: m.name, side: m.side as Side, general: m.general }));
+    if (!this.server) {
+      this.sendStart(Math.max(Math.floor(this.now()), this.lastNo + 1), Math.floor(Math.random() * 0x7fffffff), players);
+      return;
+    }
+    const mine = players.find((p) => p.id === this.me.id);
+    const opp = players.find((p) => p.id !== this.me.id);
+    if (!mine || !opp) return;
+    this.opening = true;
+    const same = () => {
+      const now = playersOf(this.members);
+      return players.every((p) => now.some((m) => m.id === p.id && m.side === p.side && m.general === p.general));
     };
+    this.server.open(this.code, opp.id, mine.side).then(
+      (r) => {
+        this.opening = false;
+        if (this.left || this.current) return;
+        if (!r) {
+          this.onOpenFailed?.('통신이 잠깐 안 돼요 — 다시 준비해 주세요');
+          if (this.meta.ready) this.update({ ready: false });
+          return;
+        }
+        // 기다리는 사이 상대가 나갔거나 준비를 풀었다: 이 판은 쓰지 않는다
+        if (!this.isHost() || !canStart(this.members) || !same()) { this.check(); return; }
+        this.sendStart(r.no, r.seed, players);
+      },
+      (e: unknown) => {
+        this.opening = false;
+        if (this.left) return;
+        this.onOpenFailed?.(e instanceof Error && e.message.includes('daily limit') ? '오늘은 이 상대와 대전을 많이 했어요 — 내일 다시 겨뤄요' : '판을 열지 못했어요 — 다시 준비해 주세요');
+        if (this.meta.ready) this.update({ ready: false });
+      },
+    );
+  }
+
+  private sendStart(no: number, seed: number, players: StartPlayer[]): void {
+    if (no <= this.lastNo) return;
+    const msg: StartMsg = { t: 'start', no, seed, players, rules: this.rules };
     this.ch.send(msg);
     for (const ms of START_RESEND_MS) this.resend.push(setTimeout(() => { if (!this.left && this.current?.no === msg.no) this.ch.send(msg); }, ms));
-    this.applyStart(msg);
+    this.applyStart(msg, true);
   }
 
   isHost(): boolean {

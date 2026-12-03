@@ -268,7 +268,8 @@ export function playCard(run: RunState, uid: number, target: number | undefined,
   }
   // 홰치기: 매 턴 첫 카드를 쓰면 뽑기
   if (firstDraw && !b.over) drawCards(run, b, firstDraw, ev);
-  if (!ops.some((o) => o.op === 'mimic')) b.lastCard = { id: c.id, up: c.up, target: foe?.uid };
+  // 흉내가 따라 할 직전 카드. 소멸 · 부적술 · 내림 카드는 따라 하지 못한다 (시간 멈춤 · 십이지 대진을 매 턴 되풀이하던 것)
+  if (!ops.some((o) => o.op === 'mimic')) b.lastCard = cardExhaust(c.id, c.up) || d.kind === 'power' || d.kind === 'curse' ? null : { id: c.id, up: c.up, target: foe?.uid };
   // 쓴 카드는 소멸 / 부적술(전투 내내 효과)은 덱에서 빠짐 / 나머지는 버린 더미
   c.free = undefined;
   c.cut = undefined;

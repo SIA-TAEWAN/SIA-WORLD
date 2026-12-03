@@ -319,6 +319,22 @@ describe('전용 카드', () => {
     expect(b.exhaust.some((c) => c.id === 'cloneArt')).toBe(true);
   });
 
+  it('흉내: 소멸 · 부적술 카드는 따라 하지 못한다 (시간 멈춤 · 십이지 대진 되풀이 막기)', () => {
+    const { run, b } = setup('monkey');
+    hand(b, ['timeStop', 'mimic', 'twelveArray', 'mimic']);
+    b.energy = 20;
+    play(run, 800);
+    expect(b.lastCard).toBeNull();
+    const r = play(run, 801);
+    expect(r.ok).toBe(true);
+    expect(r.ev.some((e) => e.e === 'mimic')).toBe(false);
+    play(run, 802);
+    const energy = b.energy;
+    play(run, 803);
+    expect(b.lastCard).toBeNull();
+    expect(b.energy).toBe(energy - cardDef('mimic').cost);
+  });
+
   it('쪼기: 3×3, 약화1 · 홰치기: 매 턴 첫 카드 쓰면 1장 뽑기', () => {
     const { run, b } = setup('rooster');
     hand(b, ['crow', 'peck']);
