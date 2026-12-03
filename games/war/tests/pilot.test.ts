@@ -83,7 +83,7 @@ describe('전투 안 🤖 자동 (Pilot)', () => {
           }
           a = ['b', 1, w.toString()];
         } else if (p.k === 'raid') a = ['r', 0];
-        else a = [p.k === 'fort' ? 'f' : 't', ''];
+        else a = g.defending ? ['d', ''] : [p.k === 'fort' ? 'f' : 't', ''];
         g.act(a);
       }
       expect(g.acts.some((a) => a[0] === 'b')).toBe(true);

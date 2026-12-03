@@ -3,13 +3,13 @@
  *   ① 전투: 어려움 AI 가 가만히 있는 사람(입력 0)을 지형마다 이기는지
  *   ② 전투: 병종 하나를 뺀 부대(같은 AI)가 기본 부대에 지는지 = 병종마다 쓸모가 있는지
  *   ③ 전투: 난이도끼리 (어려움 > 보통 > 쉬움)
- *   ④ 액션: 봇이 요새 공격 · 열차 습격을 깨는 비율과 걸린 시간
+ *   ④ 액션: 봇이 요새 공격(수도 포함) · 열차 습격을 깨는 비율과 걸린 시간, 막기 봇이 요새 지키기(수도 포함) · 열차 지키기를 지키는 비율
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
  *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
  */
 import {
-  ACT, BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
+  ACT, BattleAi, MapAi, Solo, actionBot, actionLimit, createAction, defenseBot, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
 import { Pilot, playerAi } from '../src/ui/pilot.ts';
@@ -72,20 +72,25 @@ for (const [x, y] of [['hard', 'normal'], ['normal', 'easy'], ['hard', 'easy']] 
   console.log(`${x} vs ${y}: ${x} 승 ${pct(w)}`);
 }
 
-console.log(`\n== ④ 액션 봇 (${N}판씩) ==`);
-for (const kind of ['fort', 'train'] as const) {
+console.log(`\n== ④ 액션 봇 (${N}판씩, 막기는 defenseBot) ==`);
+for (const [kind, capital] of [['fort', false], ['fort', true], ['train', false], ['fortdef', false], ['fortdef', true], ['traindef', false]] as const) {
   for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
     let w = 0;
     let t = 0;
+    let mx = 0;
+    const def = kind === 'fortdef' || kind === 'traindef';
     for (let i = 1; i <= N; i++) {
-      const a = createAction({ kind, seed: i, difficulty: d });
-      while (!a.result) stepAction(a, actionBot(a));
+      const a = createAction({ kind, seed: i * 7919, difficulty: d, capital });
+      while (!a.result) stepAction(a, def ? defenseBot(a) : actionBot(a));
       if (a.result === 'win') w++;
       t += a.t;
+      mx = Math.max(mx, a.t);
     }
-    const idle = createAction({ kind, seed: 1, difficulty: d });
+    const idle = createAction({ kind, seed: 1, difficulty: d, capital });
     while (!idle.result) stepAction(idle, 0);
-    console.log(`${kind.padEnd(5)} ${d.padEnd(6)} 봇 성공 ${pct(w)} · 평균 ${Math.round(t / N / 60)}초 · 가만히 있으면 ${idle.result}`);
+    const name = `${kind}${capital ? '(수도)' : ''}`;
+    const lim = actionLimit({ kind, seed: 1, difficulty: d, capital }) / 60;
+    console.log(`${name.padEnd(12)} ${d.padEnd(6)} 봇 ${def ? '지킴' : '성공'} ${pct(w)} · 평균 ${(t / N / 60).toFixed(1)}초 (최대 ${Math.round(mx / 60)}) / 제한 ${lim}초 · 가만히 있으면 ${idle.result} (${Math.round(idle.t / 60)}초)`);
   }
 }
 // 열차 올라타기: 맨 앞 객차(가장 짧은 길) · 가운데 · 맨 뒤 객차(가장 긴 길)에 타는 봇
@@ -110,7 +115,8 @@ for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
 
 /** 사람 자리를 AI 로 (자동 전투) 또는 아무것도 안 함(idle: 턴 끝 · 전투 후퇴 · 액션 실패) */
 function soloGame(seed: number, d: Difficulty, side: 0 | 1, idle: boolean) {
-  const g = new Solo({ seed, difficulty: d, side });
+  // AI 의 요새 공격 · 열차 습격은 막기 화면 대신 확률로 (사람이 없는 판)
+  const g = new Solo({ seed, difficulty: d, side }, { aiActions: 'chance' });
   const me = new MapAi(side, d, mixSeed(seed, 9));
   while (!g.over) {
     const p = g.waiting!;

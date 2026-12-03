@@ -46,7 +46,7 @@ describe('혼자 하기 한 판', () => {
       const g = new Solo({ seed, difficulty: 'hard', side: (seed % 2) as 0 | 1 });
       while (!g.over) {
         const p = g.waiting!;
-        const a: SoloAct = p.k === 'orders' ? ['e'] : p.k === 'battle' ? ['b', 1, ''] : p.k === 'raid' ? ['r', 0] : [p.k === 'fort' ? 'f' : 't', ''];
+        const a: SoloAct = p.k === 'orders' ? ['e'] : p.k === 'battle' ? ['b', 1, ''] : p.k === 'raid' ? ['r', 0] : g.defending ? ['d', ''] : [p.k === 'fort' ? 'f' : 't', ''];
         g.act(a);
       }
       expect(g.result()!.playerWon).toBe(false);

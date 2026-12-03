@@ -10,7 +10,7 @@
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
  */
 import {
-  DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
+  DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type MapEvent, type Side,
 } from '../rules.ts';
 import { rejectText, type WarApi, type WarInfo } from '../net/api.ts';
@@ -754,7 +754,7 @@ export class DuelGame {
       if (this.popKey === key) return;
       this.popKey = key;
       const pop = this.ctx.openPop(`<h2>🏰 요새 공격!</h2><p><b>${REGIONS[p.region].name}</b> 요새에 들어가요.${REGIONS[p.region].capital !== undefined ? ' <b>적 수도</b>라서 어려워요!' : ''}</p>
-        <p class="hint">병사 한 명으로 45초 안에 깃발까지 달려요. 상대는 지켜봐요.</p>
+        <p class="hint">병사 한 명으로 ${Math.round(actionLimit(this.sync.duel.actionConfig()) / TPS)}초 안에 깃발까지 달려요. 상대는 지켜봐요.</p>
         <div class="popbtns"><button class="btn primary" id="goFort">공격 시작!</button></div>`);
       this.ctx.onBtn(pop, 'goFort', () => { this.ctx.closePop(); this.openAction(true); });
     }

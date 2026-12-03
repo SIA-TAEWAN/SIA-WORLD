@@ -1,10 +1,11 @@
 /**
  * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(ui/pvp.ts) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
- * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
- * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
+ * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 · (AI 가 공격하면) 요새 지키기 · 열차 지키기
+ * → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
+ * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BattleAi, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, WAR_RULES, mixSeed, reachable, regionCount, total,
+  BattleAi, DEF, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, actionLimit, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
@@ -20,7 +21,7 @@ export interface AppOpts {
   api: WarApi;
   info: WarInfo;
   local: boolean;
-  /** 테스트 모드 연습 화면 ('battle' | 'fort' | 'train') */
+  /** 테스트 모드 연습 화면 ('battle' | 'fort' | 'train' | 'fortdef' | 'traindef' | 'map') */
   tryScene: string | null;
   trySeed: number | null;
   loadSound: () => Promise<SoundModule>;
@@ -166,6 +167,8 @@ export function startApp(opts: AppOpts) {
         <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
         <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
         <li>철도역 🚉 을 가지면 2턴마다 돈 💰 이 오고, 돈 ${MAP.unitCost}이면 수도에 새 부대가 생겨요. 적 열차 길에 내 부대가 있으면 <b>열차 습격</b>.</li>
+        <li><b>요새 공격</b>: 점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리치며 깃발까지! <b>열차 습격</b>: 나란히 달리다 사다리에 맞춰 점프, 지붕을 넘어 기관차까지.</li>
+        <li><b>지키기</b>: 적이 내 요새를 치거나 내 열차를 습격하면 30초 동안 막아요. 요새는 사다리 꼭대기에 온 적(<b>!</b>)을 주먹으로, 적이 몰린 사다리엔 [🛢️ 통]을 굴리고, 빨간 표시가 뜨면 비키거나 엎드려요. 열차는 올라오는 적을 주먹으로 떨어뜨리고, 기관차에 한 명도 닿지 않게!</li>
         <li><b>전투</b>: 처음엔 🤖 자동이 싸워요. 직접 하려면 [🤖 자동]을 끄거나 버튼을 누르세요 — 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
         <li>적 수도 👑 를 차지하거나 적을 모두 없애면 승리. ${MAP.turns}턴이 지나면 지역이 많은 쪽이 이겨요.</li>
       </ol>
@@ -446,7 +449,8 @@ export function startApp(opts: AppOpts) {
       toast('그렇게 할 수 없어요');
       return;
     }
-    if (a[0] === 'e') void api.save(game.run, g.acts);
+    // 턴 끝 · 막기 뒤에 저장 (막기를 다시 하려고 나갔다 들어오지 못하게)
+    if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts);
     if (a[0] === 'm') sfx('step');
     proceed();
   }
@@ -532,9 +536,10 @@ export function startApp(opts: AppOpts) {
       return;
     }
     if (w.k === 'battle') return askBattle();
+    if ((w.k === 'fort' || w.k === 'train') && g.defending) return askDefend();
     if (w.k === 'fort') {
       const pop = openPop(`<h2>🏰 요새 공격!</h2><p><b>${REGIONS[w.region].name}</b> 요새에 들어가요.${REGIONS[w.region].capital !== undefined ? ' <b>적 수도</b>라서 어려워요!' : ''}</p>
-        <p class="hint">병사 한 명으로 ${45}초 안에 깃발까지 달려요. 실패하면 보병 ${MAP.fortFailInf}명을 잃고 돌아와요.</p>
+        <p class="hint">병사 한 명으로 ${Math.round(actionLimit(g.actionConfig()) / TPS)}초 안에 깃발까지 달려요. 실패하면 보병 ${MAP.fortFailInf}명을 잃고 돌아와요.</p>
         <p class="hint">점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리쳐요!</p>
         <div class="popbtns"><button class="btn primary" id="goFort">공격 시작!</button></div>`);
       onBtn(pop, 'goFort', () => { closePop(); startAction(); });
@@ -549,6 +554,24 @@ export function startApp(opts: AppOpts) {
       return;
     }
     if (w.k === 'train') startAction();
+  }
+
+  /** AI 가 내 요새(수도)를 공격하거나 내 열차를 습격한다: 짧은 안내 → 막기 화면 → 결과 알림 */
+  function askDefend() {
+    const g = game!.g;
+    const p = g.s.pending;
+    if (p.k !== 'fort' && p.k !== 'train') return;
+    const sec = Math.round(actionLimit(g.actionConfig()) / TPS);
+    const pop = p.k === 'fort'
+      ? openPop(`<h2>🛡️ 적이 요새를 공격해요!</h2><p><b>${REGIONS[p.region].name}</b>${REGIONS[p.region].capital !== undefined ? ' <b>내 수도</b>' : ''} 성벽을 지켜요.</p>
+        <p class="hint">${sec}초 동안 버티면 막아 내요. 사다리 꼭대기에 온 적(<b>!</b>)은 주먹, 적이 몰린 사다리엔 🛢️ 통! 빨간 표시가 뜨면 비키거나 엎드려요.</p>
+        <p class="hint">적이 ${DEF.fortdef.need[g.setup.difficulty]}명 넘어오면 요새를 빼앗겨요.${REGIONS[p.region].capital !== undefined ? ' 수도는 사다리가 하나 더 있어요!' : ''}</p>
+        <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`)
+      : openPop(`<h2>🛡️ 적이 열차를 습격해요!</h2><p>내 보급 열차(💰${p.amount})가 <b>${REGIONS[p.region].name}</b>을 지나가요. 열차를 지켜요!</p>
+        <p class="hint">${sec}초 동안 기관차를 지켜요. 사다리로 올라오는 적을 주먹으로 떨어뜨리고, 객차 사이는 점프, 신호 다리는 엎드려요.</p>
+        <p class="hint">적 한 명이라도 기관차에 닿으면 돈을 빼앗겨요.</p>
+        <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`);
+    onBtn(pop, 'goDef', () => { closePop(); startAction(); });
   }
 
   function askBattle() {
@@ -592,6 +615,13 @@ export function startApp(opts: AppOpts) {
     const g = gm.g;
     const cfg = g.actionConfig();
     const kind = cfg.kind;
+    if (kind === 'fortdef' || kind === 'traindef') {
+      runAction(cfg, gm.setup.side, gm.general, (win, log) => {
+        toast(win ? (kind === 'fortdef' ? '🛡️ 요새를 지켜 냈어요!' : '🛡️ 열차를 지켜 냈어요!') : kind === 'fortdef' ? '요새를 빼앗겼어요…' : '열차를 털렸어요…');
+        doAct(['d', log]);
+      });
+      return;
+    }
     runAction(cfg, gm.setup.side, gm.general, (_win, log) => doAct([kind === 'fort' ? 'f' : 't', log]));
   }
 
@@ -665,8 +695,11 @@ export function startApp(opts: AppOpts) {
       const base = MAP.baseForce;
       const cfg: BattleConfig = { seed, terrain, forces: [{ ...base }, { ...base }], defender: 1, fort: params.get('fort') === '1' };
       startBattle(cfg, new BattleAi(1, 'normal', mixSeed(seed, 1)), side, general, won => { toast(won ? '연습 전투 승리!' : '연습 전투 패배'); back(); });
-    } else if (kind === 'fort' || kind === 'train') {
-      runAction({ kind, seed, difficulty: 'normal' }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
+    } else if (kind === 'fort' || kind === 'train' || kind === 'fortdef' || kind === 'traindef') {
+      // &diff=easy|normal|hard · &capital=1 (수도 요새)
+      const d = (DIFFS.includes(params.get('diff') as Difficulty) ? params.get('diff') : 'normal') as Difficulty;
+      const capital = params.get('capital') === '1' && (kind === 'fort' || kind === 'fortdef');
+      runAction({ kind, seed, difficulty: d, ...(capital ? { capital } : {}) }, side, general, win => { toast(win ? '성공!' : '실패'); back(); });
     } else if (kind === 'map') {
       newGame({ seed, difficulty: 'normal', side }, 'local-try', general, []);
     }

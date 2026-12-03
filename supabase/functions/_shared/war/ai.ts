@@ -3,6 +3,7 @@
  *   MapAi     지도 명령 하나씩 (nextOrder) · 습격할지 (raid). 쉬움 = 겁 없이 · 엉성하게, 어려움 = 힘을 재고 · 합치고 · 수도를 지킨다.
  *   BattleAi  전투 입력 (틱마다 next). 난이도에 따라 판단 간격(반응 속도) · 포 조준 오차 · 기병 돌진 때 · 후퇴가 다르다.
  *   actionBot 요새 공격 · 열차 습격 자동 플레이 (검사 · 밸런스 확인용).
+ *   defenseBot 요새 지키기 · 열차 지키기 자동 플레이 (검사 · 밸런스 확인용).
  * AI 는 자기 Rng 를 따로 가진다 (전투 · 지도 난수를 건드리지 않는다).
  */
 import { MAP, type Difficulty, type Side, FP } from './config.ts';
@@ -10,7 +11,7 @@ import { ADJ, CAPITAL, DIST, REGIONS, armiesAt, armiesOf, isFort, mirrorKey, rea
 import { AUTO, forcePower } from './autobattle.ts';
 import { ART, CAV, INF } from './config.ts';
 import { BTL, GO, RETREAT, ST, aliveCount, shellLanding, type Battle } from './battle.ts';
-import { A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, stepAction, type ActionSim } from './action.ts';
+import { ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, stepAction, type ActionSim, type Obstacle } from './action.ts';
 import { Rng } from './rng.ts';
 
 // ---------- 지도 ----------
@@ -268,5 +269,85 @@ export function actionBot(a: ActionSim, skip = 0): number {
   }
   if (a.prev & A_JUMP) bits &= ~A_JUMP;
   if (a.prev & A_PUNCH) bits &= ~A_PUNCH;
+  return bits;
+}
+
+// ---------- 막기 봇 ----------
+
+/**
+ * 요새 지키기 · 열차 지키기를 알아서 하는 입력 (검사 · 밸런스 확인용, 꽤 잘한다).
+ * 요새: 가장 먼저 꼭대기에 닿을 적 중 시간 안에 갈 수 있는 사다리로 가서, 그 사다리에 둘 이상이면 통, 아니면 꼭대기 가까이 왔을 때 주먹.
+ *       사수가 겨눈 곳에 있으면 쏘기 직전에 엎드린다.
+ * 열차: 기관차에 가장 먼저 닿을 적 쪽으로 가서 (객차 사이는 점프) 주먹, 신호 다리는 엎드린다.
+ */
+export function defenseBot(a: ActionSim): number {
+  const bits = a.cfg.kind === 'fortdef' ? fortDefBot(a) : trainDefBot(a);
+  let b = bits;
+  if (a.prev & A_JUMP) b &= ~A_JUMP;
+  if (a.prev & A_PUNCH) b &= ~A_PUNCH;
+  return b;
+}
+
+function fortDefBot(a: ActionSim): number {
+  const D = DEF.fortdef;
+  const top = D.climb * FP;
+  const v = D.climbV[a.cfg.difficulty] + (a.cfg.capital ? D.capital.climbV : 0);
+  // 쏘기 직전 겨눈 곳 안이면 엎드린다
+  for (const o of a.obs) if (o.alive && o.k === 'aim' && o.t <= 4 && Math.abs(o.x - a.x) <= (D.shotR + 4) * FP) return A_DUCK;
+  const climbers = a.obs.filter((o) => o.alive && o.k === 'climber');
+  if (!climbers.length) return 0;
+  const left = (o: Obstacle) => Math.trunc((top - o.h!) / v);
+  const travel = (x: number) => Math.trunc(Math.max(0, Math.abs(x - a.x) - 6 * FP) / ACT.run);
+  let target: Obstacle | null = null;
+  for (const o of climbers) {
+    const ok = travel(o.x) + ACT.punch.from + 1 < left(o);
+    const tOk = target ? travel(target.x) + ACT.punch.from + 1 < left(target) : false;
+    if (!target || (ok && !tOk) || (ok === tOk && left(o) < left(target))) target = o;
+  }
+  const t = target!;
+  const dx = t.x - a.x;
+  if (Math.abs(dx) > 6 * FP) return dx > 0 ? A_RIGHT : A_LEFT;
+  const onLad = climbers.filter((o) => o.lad === t.lad);
+  // 같은 사다리에 둘 이상 (또는 통이 넉넉할 때 막 오르기 시작한 적도 꼭대기 적과 같이) → 통
+  if (a.barrels > 0 && a.barrelCd === 0 && onLad.length >= 2) return A_JUMP;
+  const punchable = onLad.some((o) => o.h! >= (D.climb - D.punchTop) * FP);
+  if (punchable && a.punchT === 0) return A_PUNCH;
+  // 아직 닿지 않으면, 다른 사다리 적이 더 급하지 않은 한 여기서 기다린다
+  return 0;
+}
+
+function trainDefBot(a: ActionSim): number {
+  const D = DEF.traindef;
+  for (const o of a.obs) {
+    if (!o.alive || o.k !== 'beam' || !o.on) continue;
+    const d = Math.trunc((o.x - a.x) / FP);
+    if (d > -12 && d < 70) return a.y === 0 && a.vy === 0 ? A_DUCK : 0;
+  }
+  const raiders = a.obs.filter((o) => o.alive && o.k === 'raider');
+  if (!raiders.length) return 0;
+  // 기관차에 가장 먼저 닿을 적 (기어오르는 중이면 그만큼 늦게)
+  const eta = (o: Obstacle) => Math.trunc((a.goal - o.x) / D.raiderV[a.cfg.difficulty]) + (o.on ? 0 : o.t);
+  let t = raiders[0];
+  for (const o of raiders) if (eta(o) < eta(t)) t = o;
+  const d = (t.x - a.x) * a.face;
+  if (d >= -8 * FP && d <= (D.reach - 6) * FP && a.punchT === 0 && a.stunT === 0) return A_PUNCH;
+  // 적의 오른쪽(기관차 쪽) 20px 에 서서 왼쪽을 본다
+  const want = t.x + 20 * FP;
+  let dir = 0;
+  if (a.x > want + 4 * FP) dir = -1;
+  else if (a.x < t.x - 4 * FP) dir = 1;
+  else if (a.face !== -1 && t.x <= a.x) dir = -1;
+  if (!dir) return 0;
+  let bits = dir > 0 ? A_RIGHT : A_LEFT;
+  // 객차 끝이 가까우면 점프 (다음 객차가 있을 때)
+  if (a.y === 0 && a.vy === 0) {
+    const i = a.cars.findIndex(([s, e]) => a.x >= s && a.x <= e);
+    if (i >= 0) {
+      const edge = dir > 0 ? a.cars[i][1] - a.x : a.x - a.cars[i][0];
+      const more = dir > 0 ? i < a.cars.length - 1 : i > 0;
+      const far = dir > 0 ? want - a.cars[i][1] : a.cars[i][0] - want;
+      if (more && edge <= 14 * FP && far > 0) bits |= A_JUMP;
+    }
+  }
   return bits;
 }

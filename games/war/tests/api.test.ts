@@ -18,7 +18,7 @@ function playOut(g: Solo, upTo = Infinity) {
       a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
     } else if (p.k === 'battle') a = ['b', 0];
     else if (p.k === 'raid') a = ['r', 0];
-    else a = [p.k === 'fort' ? 'f' : 't', ''];
+    else a = g.defending ? ['d', ''] : [p.k === 'fort' ? 'f' : 't', ''];
     g.act(a);
   }
 }

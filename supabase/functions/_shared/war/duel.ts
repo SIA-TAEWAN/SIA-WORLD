@@ -112,7 +112,7 @@ export class Duel {
     const p = this.s.pending;
     if (p.k !== 'fort' && p.k !== 'train') throw new VerifyError('no action');
     const capital = p.k === 'fort' && REGIONS[p.region].capital !== undefined;
-    return { kind: p.k, seed: p.seed, difficulty: capital ? 'hard' : DUEL_DIFFICULTY };
+    return capital ? { kind: p.k, seed: p.seed, difficulty: 'hard', capital } : { kind: p.k, seed: p.seed, difficulty: DUEL_DIFFICULTY };
   }
 
   /** 이 결정을 넣을 수 있는가 (상태는 그대로) */
