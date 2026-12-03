@@ -32,7 +32,7 @@ import {
 import { createDuoUi, type DuoStart, type DuoUi } from './duo/ui.ts';
 import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
 import { GuestSession, HostSession } from './duo/session.ts';
-import { debugLine } from './ui/debug.ts';
+import { debugEvent, debugLine } from './ui/debug.ts';
 import type { DuoRoom, ChannelFactory } from './duo/room.ts';
 import { EMOTES, EMOTE_RECV_GAP_MS, EmoteGate, emoteChips, emoteText, readEmote } from './duo/emote.ts';
 
@@ -598,16 +598,17 @@ function watchDuo() {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)
     const quiet = duo.host!.lastHeard();
-    if ((!here && quiet > 4000) || quiet > 12_000) partnerLost('친구와 연결이 끊겼어요');
+    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요'); }
   } else if (duo.role === 'guest') {
     const quiet = duo.guest!.lastHeard();
     $('netwait').classList.toggle('hidden', quiet < 2500);
-    if ((!here && quiet > 4000) || quiet > 15_000) hostLost();
+    if ((!here && quiet > 4000) || quiet > 15_000) { debugEvent(`방장 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); hostLost(); }
   }
 }
 
 /** 방장: 손님이 끊겼다 → 혼자 계속 / 끝내기 */
 function partnerLost(why: string) {
+  debugEvent(`partnerLost: ${why}`);
   const cur = current;
   const duo = cur?.duo;
   if (!cur || !duo?.host) return;
@@ -639,6 +640,7 @@ function hostLost() {
 
 /** 손님이 판에서 빠진다 (나가기 · 끊김 · 빠짐) */
 function guestLeave(why: string) {
+  debugEvent(`guestLeave: ${why}`);
   const cur = current;
   const duo = cur?.duo;
   if (!cur || !duo || cur.ended) return;
