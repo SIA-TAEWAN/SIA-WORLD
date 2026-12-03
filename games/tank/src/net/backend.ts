@@ -1,4 +1,5 @@
 import type { ItemId, TankChoice } from '../game/data';
+import type { TurnLog } from '../game/replay';
 import type { MapId } from '../data/maps';
 import type { GameMode, WindMode } from '../game/match';
 import { LOCKED_MSG } from '../game/unlock';
@@ -104,8 +105,12 @@ export interface Backend {
   setLobbyMax(n: number): Promise<number>;
   /** 포인트 랭킹 (포인트 높은 순) */
   getRanking(): Promise<RankEntry[]>;
-  /** 백발백중 점수 기록 (로그인한 본인) → 최고 점수 */
-  submitTargetScore(score: number): Promise<number>;
+  /** 백발백중 혼자(1) · 한 기기 둘이서(2) 판 시작: 서버가 씨앗을 정한다 (185_tank_verify.sql tank_target_start) */
+  targetStart(players: 1 | 2): Promise<TargetRun>;
+  /** 백발백중 판 끝: 턴 기록을 tank-finish 가 다시 돌려 1P 점수를 정하고 기록한다 */
+  finishTarget(runId: string, log: TurnLog[]): Promise<TargetFinish>;
+  /** 온라인 판 끝: 내가 본 턴 기록을 tank-finish 가 다시 돌려 결과를 정한다 (판은 서버가 start_game 에서 연 tank_matches) */
+  finishMatch(roomId: string, gameNo: number, log: TurnLog[]): Promise<MatchFinish>;
   /** 백발백중 랭킹 (최고 점수 높은 순) */
   getTargetRanking(): Promise<TargetEntry[]>;
   /** 게임 중 나가기 (모두 나가면 방이 사라진다) */
@@ -116,12 +121,39 @@ export interface Backend {
   sweepRooms(lobby: string): Promise<void>;
 }
 
+export interface TargetRun {
+  id: string;
+  seed: number;
+}
+export interface TargetFinish {
+  /** 서버가 다시 돌려 정한 점수 */
+  score: number;
+  best: number;
+}
+export interface MatchFinish {
+  /** 이 판의 승패가 기록됐다 */
+  recorded: boolean;
+  /** 이긴 쪽만 결과를 보내 잠깐 기다리는 중 (곧 기록된다) */
+  pending: boolean;
+  /** 기기마다 결과가 달라 기록하지 않았다 */
+  disputed: boolean;
+  /** 서버가 정한 이긴 팀 (무승부 -1) */
+  winner: number | null;
+  /** 백발백중 방: 내 점수 · 최고 점수 */
+  score?: number;
+  best?: number;
+}
+
+/** 서버(tank-finish)가 거절한 까닭 (4xx). 다시 보내도 같다 */
+export class RejectError extends Error {}
+
 export class NetError extends Error {}
 
 /** 서버 오류 메시지를 사람이 읽을 말로 */
 export function friendly(e: unknown): string {
   const m = String((e as Error)?.message ?? e);
   if (m.includes('locked character')) return LOCKED_MSG;
+  if (m.includes('bad item')) return '아이템은 3칸 · 1,000포인트 안에서 고를 수 있어요';
   if (m.includes('need login')) return '로그인이 풀렸어요. SIA WORLD에서 다시 로그인해 주세요';
   if (m.includes('room is full')) return '게임방이 가득 찼어요 (최대 4명)';
   if (m.includes('room is playing') || m.includes('already playing')) return '이미 게임이 진행 중인 방이에요';

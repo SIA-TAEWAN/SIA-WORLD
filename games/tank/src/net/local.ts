@@ -1,5 +1,7 @@
 import { LOBBY_MAX } from './lobby';
-import { allReady, hostOf, type Backend, type Channel, type Member, type NetMsg, type Room, type RoomPlayer } from './backend';
+import { RejectError, allReady, hostOf, type Backend, type Channel, type Member, type NetMsg, type Room, type RoomPlayer } from './backend';
+import { replayTarget } from '../game/replay';
+import { randomSeed } from '../game/rng';
 
 /**
  * 서버 없이 같은 브라우저의 탭끼리 통신하는 테스트용 백엔드.
@@ -7,6 +9,8 @@ import { allReady, hostOf, type Backend, type Channel, type Member, type NetMsg,
  * 주소에 ?local=1 을 붙이면 쓴다.
  */
 const DB_KEY = 'siatank:localdb';
+/** 테스트 모드 백발백중 판 (탭 안에서만) */
+const localTargets = new Map<string, { seed: number; players: 1 | 2 }>();
 const HEARTBEAT = 1000;
 const TIMEOUT = 3500;
 
@@ -261,12 +265,28 @@ export function createLocalBackend(me: () => { id: string; name: string }): Back
     async getRanking() {
       return Object.entries(readScores('siatank:localpoints2')).map(([key, { name, v }]) => ({ key, name, points: v, wins: Math.max(0, (v - 1000) / 100), losses: 0 }));
     },
-    async submitTargetScore(score) {
+    // 백발백중: 서버 대신 이 기기에서 씨앗을 정하고, 끝나면 같은 규칙(replayTarget)으로 다시 돌려 점수를 정한다
+    async targetStart(players) {
+      const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const seed = randomSeed();
+      localTargets.set(id, { seed, players });
+      return { id, seed };
+    },
+    async finishTarget(runId, log) {
+      const run = localTargets.get(runId);
+      if (!run) throw new RejectError('no run');
+      localTargets.delete(runId);
+      const r = replayTarget(run.seed, run.players, log);
+      if (!r.done) throw new RejectError('not finished');
       const { id, name } = me();
       const all = readScores('siatank:localtarget2');
-      all[id] = { name, v: Math.max(all[id]?.v ?? 0, score) };
+      all[id] = { name, v: Math.max(all[id]?.v ?? 0, r.score) };
       localStorage.setItem('siatank:localtarget2', JSON.stringify(all));
-      return all[id].v;
+      return { score: r.score, best: all[id].v };
+    },
+    // 온라인 판: 테스트 모드는 승패를 endGame 이 기록한다 (서버 검증 없음)
+    async finishMatch() {
+      return { recorded: true, pending: false, disputed: false, winner: null };
     },
     async getTargetRanking() {
       return Object.entries(readScores('siatank:localtarget2')).map(([key, { name, v }]) => ({ key, name, best: v }));

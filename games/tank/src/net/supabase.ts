@@ -1,6 +1,11 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import type { Backend, Channel, Member, NetMsg, RankEntry, Room, RoomPlayer, TargetEntry } from './backend';
+import { RejectError, type Backend, type Channel, type Member, type NetMsg, type RankEntry, type Room, type RoomPlayer, type TargetEntry } from './backend';
+import { TANK_RULES } from '../game/replay';
 import { LOBBY_MAX } from './lobby';
+
+/** tank-finish 한 번 기다리는 시간 */
+const FN_TIMEOUT_MS = 20_000;
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
 
 class SupaChannel<M> implements Channel<M> {
   private ch: RealtimeChannel;
@@ -88,6 +93,39 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     return data as T;
   };
 
+  /**
+   * tank-finish 를 부른다. 서버 문제(5xx · 통신 실패 · 시간 초과)는 세 번까지 다시 보내고,
+   * 우리 함수가 거절한 것(4xx { error })은 RejectError 로 바로 알린다 (다시 보내도 같다).
+   */
+  const finish = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    let last: unknown = null;
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 1500 * i));
+      try {
+        const res = await Promise.race([
+          sb.functions.invoke('tank-finish', { body }),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), FN_TIMEOUT_MS)),
+        ]);
+        if (!res.error) return (res.data ?? {}) as Record<string, unknown>;
+        const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
+        let msg = res.error.message;
+        try {
+          const j = (await ctx?.json?.()) as { error?: string } | undefined;
+          if (j?.error) msg = j.error;
+        } catch {
+          /* 그대로 */
+        }
+        const status = ctx?.status ?? 0;
+        if (status >= 400 && status < 500 && status !== 401 && status !== 429) throw new RejectError(msg);
+        last = new Error(msg);
+      } catch (e) {
+        if (e instanceof RejectError) throw e;
+        last = e;
+      }
+    }
+    throw last instanceof Error ? last : new Error('finish failed');
+  };
+
   return {
     kind: 'supabase',
     channel: <M>(name: string, key: string) => new SupaChannel<M>(sb, name, key),
@@ -140,7 +178,28 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
       if (error) throw new Error(error.message);
       return (data as { points: number } | null)?.points ?? 1000;
     },
-    submitTargetScore: (score) => rpc<number>('submit_target_score', { p_score: score }),
+    async targetStart(players) {
+      const d = await rpc<{ id?: unknown; seed?: unknown }>('tank_target_start', { p_players: players });
+      const id = typeof d?.id === 'string' ? d.id : '';
+      const seed = Number(d?.seed);
+      if (!id || !Number.isFinite(seed)) throw new Error('no run');
+      return { id, seed };
+    },
+    async finishTarget(runId, log) {
+      const d = await finish({ mode: 'target', rules: TANK_RULES, runId, log });
+      return { score: num(d.score), best: num(d.best) };
+    },
+    async finishMatch(roomId, gameNo, log) {
+      const d = await finish({ mode: 'match', rules: TANK_RULES, room: roomId, gameNo, log });
+      return {
+        recorded: d.recorded === true,
+        pending: d.pending === true,
+        disputed: d.disputed === true,
+        winner: typeof d.winner === 'number' ? d.winner : null,
+        score: typeof d.score === 'number' ? d.score : undefined,
+        best: typeof d.best === 'number' ? d.best : undefined,
+      };
+    },
     async getTargetRanking(): Promise<TargetEntry[]> {
       const { data, error } = await sb
         .from('target_scores')

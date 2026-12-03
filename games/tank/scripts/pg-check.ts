@@ -1,0 +1,252 @@
+/**
+ * 185_tank_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
+ * 방 자리 검사(열두빛 · 잠긴 고양이 · 아이템 값) · start_game(서버 씨앗 · tank_matches) · (tank-finish 가 하는 일: 다시 돌리기 →
+ * tank_match_report_verified) 진 팀 결과 바로 기록 · 이긴 팀만 보낸 결과 기다리기 · 어긋난 결과 · end_game(승패를 안 올린다) ·
+ * 백발백중 tank_target_start → tank_target_finish_verified · 닫힌 submit_target_score · 권한.
+ *
+ *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
+ *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { replayRoom, replayTarget, roomMap, roomOptions, roomSetups, targetSetups, type SeatIn, type TurnLog } from '../src/game/replay';
+import { botPlay } from '../tests/bot';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2).filter((a) => a !== '--');
+const pgDir = resolve(argv[0] ?? '.');
+const migDir = resolve(argv[1] ?? join(here, '../../../supabase/migrations'));
+const req = createRequire(join(pgDir, 'x.js'));
+const pglitePath = req.resolve('@electric-sql/pglite');
+const { PGlite } = await import(pathToFileURL(pglitePath).href);
+const pgcrypto = { name: 'pgcrypto', setup: async () => ({ bundlePath: pathToFileURL(join(dirname(pglitePath), 'pgcrypto.tar.gz')) }) };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = Record<string, any>;
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  create schema auth; create schema extensions;
+  grant usage on schema auth to anon, authenticated;
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant execute on function auth.uid() to anon, authenticated;
+  create publication supabase_realtime;
+  create schema cron; create table cron.jobs (name text primary key, sched text, cmd text);
+  create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.jobs values (n, s, c) on conflict (name) do update set sched = excluded.sched, cmd = excluded.cmd returning 1::bigint $$;
+  create schema net; create table net.calls (id serial, url text, headers jsonb, body jsonb);
+  create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into net.calls (url, headers, body) values (url, headers, body) returning id::bigint $$;
+`);
+for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
+  try {
+    await db.exec(readFileSync(join(migDir, f), 'utf8').replace(/create extension if not exists pg_(cron|net)[^;]*;/g, ''));
+  } catch (e) {
+    throw new Error(`${f}: ${(e as Error).message}`);
+  }
+}
+console.log(`마이그레이션 적용 끝 (${migDir})`);
+
+let fails = 0;
+let checks = 0;
+const ok = (cond: boolean, msg: string) => {
+  checks++;
+  if (!cond || process.env.VERBOSE) console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
+  if (!cond) fails++;
+};
+const signUp = async (login: string): Promise<string> =>
+  (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+async function as(uid: string | null, sql: string, params: unknown[] = []): Promise<Row[]> {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`);
+  await db.exec(uid ? 'set role authenticated' : 'set role anon');
+  try {
+    return (await db.query(sql, params)).rows as Row[];
+  } finally {
+    await db.exec('reset role');
+  }
+}
+async function call(uid: string | null, sql: string, params: unknown[] = []): Promise<{ ok?: any; error?: string }> {
+  try {
+    return { ok: (await as(uid, sql, params))[0]?.r };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+async function svc(sql: string, params: unknown[] = []): Promise<{ ok?: any; error?: string }> {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role service_role`);
+  try {
+    return { ok: ((await db.query(sql, params)).rows as Row[])[0]?.r };
+  } catch (e) {
+    return { error: (e as Error).message };
+  } finally {
+    await db.exec('reset role');
+  }
+}
+const REPORT = 'select public.tank_match_report_verified($1, $2, $3, $4, $5) r';
+const coins = async (u: string) => Number((await db.query('select coalesce(sia_coins, 0) n from public.wallets where user_id = $1', [u])).rows[0]?.n ?? 0);
+const points = async (u: string) => ((await db.query('select wins, losses from public.player_points where user_id = $1', [u])).rows[0] ?? { wins: 0, losses: 0 }) as { wins: number; losses: number };
+const plays = async (u: string) => Number((await db.query(`select public._play_count($1, 'tank') n`, [u])).rows[0]?.n ?? 0);
+const ageCoins = () => db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 minute'`);
+const seat = (u: string, tank: string, items: string[] = [], ready = false) => ({ id: u, name: 'x', tank, team: 0, items, ready });
+
+/** tank-finish 가 하는 일 (판 읽기 → 다시 돌리기 → 보고) */
+async function finishMatch(user: string, roomId: string, gameNo: number, log: TurnLog[]): Promise<{ ok?: any; error?: string; winner?: number | null }> {
+  const m = (await db.query('select * from public.tank_matches where room_id = $1 and game_no = $2', [roomId, gameNo])).rows[0] as Row | undefined;
+  if (!m) return { error: 'no game' };
+  const players = m.players as SeatIn[];
+  const me = players.findIndex((p) => p.id === user);
+  if (me < 0) return { error: 'no game' };
+  let v;
+  try {
+    v = replayRoom({ seed: Number(m.seed), map: m.map, mode: m.mode, wind: m.wind, players }, log);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  if (v.winner === null) return { error: 'not finished' };
+  const r = await svc(REPORT, [m.id, user, m.practice ? null : v.winner, v.turns, m.practice ? v.match.tanks[me].damageDealt : null]);
+  return { ...r, winner: v.winner };
+}
+/** 방 하나를 열고 b 가 들어와 레디 → a 가 시작 → (방 줄, 판 줄) */
+async function openGame(a: string, b: string, map = 'valley'): Promise<{ room: Row; match: Row }> {
+  const room = (await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'room', seat(a, 'tiger', ['double', 'power', 'repair'])])).ok;
+  await call(b, 'select (public.join_room($1, $2)).id r', [room, seat(b, 'random', ['repair'])]);
+  const rb = (await db.query('select players from public.rooms where id = $1', [room])).rows[0].players as Row[];
+  const bTeam = rb.find((p) => p.id === b)!.team;
+  await call(b, 'select public.update_player($1, $2) r', [room, { ...seat(b, 'random', ['repair'], true), team: bTeam }]);
+  if (map !== 'random') await call(a, 'select public.set_room_map($1, $2, $3) r', [room, a, map]);
+  const s = await call(a, 'select row_to_json(public.start_game($1, $2, $3)) r', [room, a, 424242]);
+  if (s.error) throw new Error(`start_game: ${s.error}`);
+  const match = (await db.query('select * from public.tank_matches where room_id = $1', [room])).rows.at(-1) as Row;
+  return { room: s.ok, match };
+}
+/** 기기가 둔 것처럼 방 판을 봇으로 끝까지 */
+function playRoom(room: Row, botSeed: number) {
+  const mapId = roomMap(room.map, Number(room.seed));
+  return botPlay(roomSetups(room.players, Number(room.seed), room.map), mapId, Number(room.seed), roomOptions(room.wind, room.mode, mapId), botSeed);
+}
+const backdate = (id: string) => db.query(`update public.tank_matches set created_at = now() - interval '5 minutes' where id = $1`, [id]);
+
+const a = await signUp('tanka');
+const b = await signUp('tankb');
+const c = await signUp('tankc');
+
+// ---- 방 자리 검사 ----
+ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'zodiac')])).error?.includes('locked character') === true, '열두빛은 바로 못 고른다');
+ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'cat')])).error?.includes('locked character') === true, '안 연 고양이');
+ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'tiger', ['double', 'double', 'power'])])).error?.includes('bad items') === true, '아이템 1,000포인트 넘음');
+ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'tiger', ['power', 'power', 'power', 'power'])])).error?.includes('bad items') === true, '아이템 4칸');
+ok((await call(a, 'select (public.create_room($1, $2, $3)).id r', ['main', 'r', seat(a, 'tiger', ['nuke'])])).error?.includes('bad item') === true, '모르는 아이템');
+
+// ---- 판 1: 진 팀이 먼저 보내면 바로 기록 ----
+const g1 = await openGame(a, b);
+ok(Number(g1.room.seed) !== 424242 && Number(g1.match.seed) === Number(g1.room.seed), `씨앗은 서버가 (${g1.room.seed})`);
+ok(g1.match.state === 'open' && g1.match.players.length === 2 && g1.match.practice === false, '판 줄이 생긴다');
+ok((await call(a, 'select count(*) r from public.tank_matches')).error?.includes('permission') === true, 'tank_matches 직접 못 읽음');
+const p1 = playRoom(g1.room, 1);
+ok(p1.match.over && (p1.match.winner === 0 || p1.match.winner === 1), `봇 판이 끝남 (이긴 팀 ${p1.match.winner}, ${p1.log.length}턴)`);
+ok((await finishMatch(a, g1.room.id, g1.room.game_no, p1.log)).error?.includes('too fast') === true, '20초 안에 끝난 판은 안 받는다');
+await backdate(g1.match.id);
+ok((await call(a, REPORT, [g1.match.id, a, 0, 10, null])).error?.includes('permission') === true, '사용자는 report 를 못 부름');
+ok((await call(a, 'select public.submit_target_score(500) r')).error?.includes('permission') === true, 'submit_target_score 닫힘');
+// end_game 은 이긴 팀을 받아도 승패를 올리지 않는다
+await call(a, 'select public.end_game($1, $2, $3, $4) r', [g1.room.id, g1.room.game_no, [a, b], 0]);
+ok((await points(a)).wins === 0 && (await points(b)).wins === 0 && (await coins(a)) === 0, 'end_game 은 승패 · 시아코인을 안 올린다');
+const teamOf = (u: string, room: Row) => (room.players as Row[]).find((p) => p.id === u)!.team as number;
+const w1 = p1.match.winner as number;
+const loser1 = teamOf(a, g1.room) === w1 ? b : a;
+const winner1 = loser1 === a ? b : a;
+const fake = await finishMatch(loser1, g1.room.id, g1.room.game_no, p1.log.slice(0, 2));
+ok(fake.error === 'not finished', '끝나지 않은 기록은 안 받는다');
+const r1 = await finishMatch(loser1, g1.room.id, g1.room.game_no, p1.log);
+ok(r1.ok?.recorded === true && r1.ok.winner === w1, `진 팀 결과는 바로 기록 ${JSON.stringify(r1.ok)}`);
+ok((await points(winner1)).wins === 1 && (await points(loser1)).losses === 1, '승패가 올라간다');
+ok((await coins(loser1)) === 1 && (await coins(winner1)) === 0 && (await plays(loser1)) === 1, '보낸 사람만 시아코인 · 판 수');
+await ageCoins();
+const r1b = await finishMatch(winner1, g1.room.id, g1.room.game_no, p1.log);
+ok(r1b.ok?.recorded === true && (await coins(winner1)) === 1 && (await plays(winner1)) === 1 && (await points(winner1)).wins === 1, '늦게 보낸 이긴 사람도 시아코인 (승은 한 번)');
+const r1c = await finishMatch(winner1, g1.room.id, g1.room.game_no, p1.log);
+ok(r1c.ok?.recorded === true && (await coins(winner1)) === 1 && (await plays(winner1)) === 1, '두 번 보내도 한 번');
+ok((await finishMatch(c, g1.room.id, g1.room.game_no, p1.log)).error === 'no game', '판 사람이 아니면 못 보냄');
+
+// ---- 판 2: 이긴 팀만 보내면 기다렸다 기록 ----
+await ageCoins();
+const g2 = await openGame(a, b);
+await backdate(g2.match.id);
+const p2 = playRoom(g2.room, 2);
+const w2 = p2.match.winner as number;
+const winner2 = teamOf(a, g2.room) === w2 ? a : b;
+const before2 = await points(winner2);
+const r2 = await finishMatch(winner2, g2.room.id, g2.room.game_no, p2.log);
+ok(r2.ok?.pending === true && r2.ok.recorded === false && (await points(winner2)).wins === before2.wins, `이긴 팀만 보냄 → 기다림 ${JSON.stringify(r2.ok)}`);
+await db.query(`update public.tank_matches set claim_at = now() - interval '10 minutes' where id = $1`, [g2.match.id]);
+await call(winner2, 'select public.end_game($1, $2, $3, $4) r', [g2.room.id, g2.room.game_no, [a, b], null]);
+ok((await points(winner2)).wins === before2.wins + 1, '기다린 뒤 (다음 부름에서) 기록');
+
+// ---- 판 3: 결과가 어긋나면 기록하지 않는다 ----
+await ageCoins();
+const g3 = await openGame(a, b);
+await backdate(g3.match.id);
+const pa = (await points(a)).wins + (await points(a)).losses;
+const ok3a = await svc(REPORT, [g3.match.id, a, teamOf(a, g3.room), 30, null]);
+const ok3b = await svc(REPORT, [g3.match.id, b, teamOf(b, g3.room), 30, null]);
+ok(ok3a.ok?.pending === true && ok3b.ok?.disputed === true, `서로 이겼다고 보냄 → disputed ${JSON.stringify([ok3a.ok, ok3b.ok])}`);
+ok((await points(a)).wins + (await points(a)).losses === pa, '어긋난 판은 승패 없음');
+ok((await svc(REPORT, [g3.match.id, a, 3, 30, null])).error?.includes('bad result') === true, '없는 팀');
+
+// ---- 판 4: 한 사람이 결과를 바꿔 보내면 disputed ----
+const g4 = await openGame(a, b);
+await backdate(g4.match.id);
+const ta = teamOf(a, g4.room);
+await svc(REPORT, [g4.match.id, a, ta, 30, null]);
+const r4 = await svc(REPORT, [g4.match.id, a, 1 - ta, 30, null]);
+ok(r4.ok?.disputed === true, '처음과 다른 결과 → disputed');
+
+// ---- 백발백중 방 (온라인) ----
+await ageCoins();
+const g5 = await openGame(a, b, 'target');
+ok(g5.match.practice === true, '백발백중 방');
+await backdate(g5.match.id);
+const p5 = playRoom(g5.room, 5);
+const ia = (g5.room.players as Row[]).findIndex((p) => p.id === a);
+const r5 = await finishMatch(a, g5.room.id, g5.room.game_no, p5.log);
+ok(r5.ok?.score === p5.match.tanks[ia].damageDealt && r5.ok.best >= r5.ok.score, `방 백발백중 점수 = 다시 돌린 내 점수 ${JSON.stringify(r5.ok)}`);
+const t5 = (await db.query('select best, plays from public.target_scores where user_id = $1', [a])).rows[0] as Row;
+const r5b = await finishMatch(a, g5.room.id, g5.room.game_no, p5.log);
+const t5b = (await db.query('select best, plays from public.target_scores where user_id = $1', [a])).rows[0] as Row;
+ok(r5b.ok?.recorded === true && t5b.plays === t5.plays, '두 번 보내도 한 판');
+
+// ---- 혼자 백발백중 ----
+await ageCoins();
+ok((await call(null, 'select public.tank_target_start(1) r')).error !== undefined, '로그인 안 하면 못 시작');
+ok((await call(c, 'select public.tank_target_start(3) r')).error?.includes('bad players') === true, '사람 수 1 · 2');
+const tr = (await call(c, 'select public.tank_target_start(1) r')).ok;
+ok(typeof tr?.id === 'string' && Number(tr.seed) > 0, `백발백중 시작 ${JSON.stringify(tr)}`);
+const tp = botPlay(targetSetups(1), 'target', Number(tr.seed), {}, 77);
+const tv = replayTarget(Number(tr.seed), 1, tp.log);
+ok(tv.done && tv.score === tp.match.tanks[0].damageDealt, `다시 돌린 점수 ${tv.score}`);
+const TF = 'select public.tank_target_finish_verified($1, $2, $3, $4) r';
+ok((await call(c, TF, [c, tr.id, 2500, 5])).error?.includes('permission') === true, '사용자는 finish_verified 를 못 부름');
+ok((await svc(TF, [c, tr.id, tv.score, tv.turns])).error?.includes('too fast') === true, '너무 빨리 끝냄');
+await db.query(`update public.tank_target_runs set started_at = now() - interval '1 minute' where id = $1`, [tr.id]);
+ok((await svc(TF, [a, tr.id, tv.score, tv.turns])).error?.includes('no run') === true, '남의 판');
+ok((await svc(TF, [c, tr.id, 9999, tv.turns])).error?.includes('bad result') === true, '점수 상한');
+const tf = await svc(TF, [c, tr.id, tv.score, tv.turns]);
+ok(tf.ok?.score === tv.score && tf.ok.best === tv.score && tf.ok.plays === 1, `기록 ${JSON.stringify(tf.ok)}`);
+ok((await coins(c)) === 1 && (await plays(c)) === 1, '시아코인 · 판 수');
+ok((await svc(TF, [c, tr.id, tv.score, tv.turns])).error?.includes('already finished') === true, '한 판에 한 번');
+ok((await call(c, 'select count(*) r from public.tank_target_runs')).error?.includes('permission') === true, 'tank_target_runs 직접 못 읽음');
+const two = (await call(c, 'select public.tank_target_start(2) r')).ok;
+const tp2 = botPlay(targetSetups(2), 'target', Number(two.seed), {}, 78);
+ok(replayTarget(Number(two.seed), 2, tp2.log).score === tp2.match.tanks[0].damageDealt, '둘이서 백발백중도 같은 점수');
+
+for (const fn of [`_tank_match_settle('${a}')`, `_tank_check_player('${a}', 'tiger', '[]')`, `_tank_const('rules')`]) {
+  ok((await call(a, `select public.${fn} r`)).error?.includes('permission') === true, `${fn} 직접 못 부름`);
+}
+
+console.log(`${checks - fails}/${checks} 통과`);
+if (fails) process.exit(1);
