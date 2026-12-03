@@ -1337,7 +1337,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           return `<button class="btn choice ${have ? '' : 'locked'}" type="button" ${have ? `data-flavor="${id}"` : 'disabled'}>
             <span class="cico">${artImg(`objects-churu-${id}`, `<span class="churu-chip" style="--c:${CHURU[id].color}"></span>`, 'art churu-ico')}</span><b>${CHURU[id].name}</b><small>${have}개</small>${fav ? '<em class="fav">♥ 제일 좋아</em>' : ''}</button>`;
         }).join('')}</div>
-        <button class="btn wide" type="button" data-shop="churu">🛒 츄르 사기 (시아코인 5개)</button>
+        <button class="btn wide" type="button" data-shop="churu">🛒 츄르 사기 (시아코인 4개)</button>
         <button class="btn wide" type="button" data-back>뒤로</button>`);
       return;
     }

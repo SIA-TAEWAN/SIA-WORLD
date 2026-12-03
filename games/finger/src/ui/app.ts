@@ -194,7 +194,7 @@ const lockHint = (id: HeroId, long: boolean) => (long ? `${HEROES[id].unlockRegi
 
 let unlocking = false;
 /**
- * 고양이 '시아코인 100개로 열기': 첫 번째 누름은 글을 "한 번 더 누르기" 로 4초간 바꾸고, 그 안에 한 번 더 누르면 산다.
+ * 고양이 '시아코인 80개로 열기': 첫 번째 누름은 글을 "한 번 더 누르기" 로 4초간 바꾸고, 그 안에 한 번 더 누르면 산다.
  * 사는 동안 버튼을 막아 두 번 사지 않게. 열렸으면(이미 연 경우 포함) 새 프로필을 받고 opened(true).
  */
 async function askUnlock(btn: HTMLButtonElement, label: HTMLElement, id: HeroId, opened: (ok: boolean) => void) {
@@ -614,7 +614,7 @@ function showParty(st: StageDef | null) {
     root.querySelectorAll<HTMLButtonElement>('#pick .leader').forEach((b) =>
       b.addEventListener('click', () => {
         const id = b.dataset.id as HeroId;
-        // 안 연 고양이: 이 칸이 '시아코인 100개로 열기' 버튼 (두 번 눌러 산다). 열리면 골라 둔다
+        // 안 연 고양이: 이 칸이 '시아코인 80개로 열기' 버튼 (두 번 눌러 산다). 열리면 골라 둔다
         // 구매 조건(3-5 클리어)을 아직 못 넘었으면 조건과 지금 값만 알린다
         if (!open.includes(id) && !catReady(profile)) {
           play('click');

@@ -535,7 +535,7 @@ describe('4단계: 베란다 정원', () => {
     err(() => buy(s, 'churu:tuna', 1, T0), 'not enough coin');
     s.profile.sia = 12;
     s = buy(s, 'churu:salmon', 2, T0).state;
-    expect([s.profile.sia, s.profile.buySeq, s.profile.items['churu:salmon']]).toEqual([2, 1, 2]);
+    expect([s.profile.sia, s.profile.buySeq, s.profile.items['churu:salmon']]).toEqual([4, 1, 2]);
     s = buy(s, 'toy:box', 1, T0).state;
     err(() => buy(s, 'toy:box', 1, T0), 'have it');
     err(() => buy(s, 'furniture:vase', 2, T0), 'bad amount');

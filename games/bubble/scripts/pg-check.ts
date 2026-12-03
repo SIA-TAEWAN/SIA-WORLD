@@ -173,14 +173,14 @@ ok((await call(a, `select public.bubble_start('ox', 4) r`)).ok?.startRegion === 
 f = (await finish(a, st2.run, 1, '', true, { regionsCleared: [1, 2, 3], round: 25 })).ok;
 ok(f?.final === true && f.players[0].gotCoin === false, `15초 안 두 번째 코인은 밀림 ${JSON.stringify(f?.players)}`);
 
-// 고양이: 3지역 클리어 뒤 100코인
+// 고양이: 3지역 클리어 뒤 80코인
 let cp = (await call(a, `select public.character_progress('bubble') r`)).ok;
 ok(cp?.have === 3 && cp.need === 3, `고양이 조건 ${JSON.stringify(cp)}`);
 cp = (await call(b, `select public.character_progress('bubble') r`)).ok;
 ok(cp?.have === 0 && cp.need === 3, `다른 사람은 0 ${JSON.stringify(cp)}`);
 await db.query('update public.wallets set sia_coins = 150 where user_id = $1', [a]);
 const buy = (await call(a, `select public.buy_character('bubble', 'cat') r`)).ok;
-ok(buy?.ok === true && buy.siaCoins === 50, `고양이 사기 ${JSON.stringify(buy)}`);
+ok(buy?.ok === true && buy.siaCoins === 70, `고양이 사기 ${JSON.stringify(buy)}`);
 ok(typeof (await call(a, `select public.bubble_start('cat', 1) r`)).ok?.run === 'string', '산 고양이로 시작');
 
 // 밀린 코인: 다음 시작 때

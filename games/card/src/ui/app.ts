@@ -675,7 +675,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
             .join('')}</div>
           <p class="soft">${lv === 0 ? '기본 규칙' : MASTERY.slice(0, lv).map((m) => `${m.lv} ${m.text}`).join(' · ')}${open < MASTERY_OPEN ? '' : ' · 6~10단계는 준비 중'}</p></div>`
         : '';
-    const lockLine = h.locked && !ok ? `보통 판을 한 번 깨면 시아코인 100으로 열 수 있어요 · 지금 클리어 ${clears}번` : '';
+    const lockLine = h.locked && !ok ? `보통 판을 한 번 깨면 시아코인 80으로 열 수 있어요 · 지금 클리어 ${clears}번` : '';
     const s = screen(
       `
       <div class="bar"><button class="back" id="back">← 처음</button><h2>${mode === 'endless' ? '끝없는 모드 · 영웅' : '영웅 고르기'}</h2><span class="back-space"></span></div>
@@ -703,7 +703,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
         ok
           ? '<button class="btn primary big" id="go">이 영웅으로 출발 ▶</button>'
           : h.locked
-            ? `<button class="btn big" id="buy">🔒 시아코인 100으로 열기</button>`
+            ? `<button class="btn big" id="buy">🔒 시아코인 80으로 열기</button>`
             : '<button class="btn big" disabled>준비 중</button>'
       }
     `,

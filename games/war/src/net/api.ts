@@ -442,13 +442,13 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     async catProgress() { return { have: Math.min(3, read().soloWins), need: 3 }; },
     async buyCat() {
       const r = read();
-      if (r.cat) return { ok: false, reason: 'owned', siaCoins: r.siaCoins, price: 100 };
-      if (r.soloWins < 3) return { ok: false, reason: 'condition', have: r.soloWins, need: 3, siaCoins: r.siaCoins, price: 100 };
-      if (r.siaCoins < 100) return { ok: false, reason: 'coin', siaCoins: r.siaCoins, price: 100 };
-      r.siaCoins -= 100;
+      if (r.cat) return { ok: false, reason: 'owned', siaCoins: r.siaCoins, price: 80 };
+      if (r.soloWins < 3) return { ok: false, reason: 'condition', have: r.soloWins, need: 3, siaCoins: r.siaCoins, price: 80 };
+      if (r.siaCoins < 80) return { ok: false, reason: 'coin', siaCoins: r.siaCoins, price: 80 };
+      r.siaCoins -= 80;
       r.cat = true;
       write(r);
-      return { ok: true, siaCoins: r.siaCoins, price: 100 };
+      return { ok: true, siaCoins: r.siaCoins, price: 80 };
     },
   };
 }

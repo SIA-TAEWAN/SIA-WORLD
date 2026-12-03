@@ -247,7 +247,7 @@ export function levelUp(p: FingerProfile, id: string): string | null {
 }
 
 /** 고양이를 여는 값 (시아코인, 게임마다 따로). SQL 071 _character_price · shared/characters.js CHARACTER_PRICE 와 같다 (tests/sql.test.ts) */
-export const CAT_PRICE = 100;
+export const CAT_PRICE = 80;
 /** 잠긴 고양이 칸의 버튼 글 (shared/characters.js 의 unlockLabel('cat') 과 같은 글) */
 export const UNLOCK_LABEL = `시아코인 ${CAT_PRICE}개로 열기`;
 /** 한 번 더 눌러야 산다 (두 번 누르기 확인) */

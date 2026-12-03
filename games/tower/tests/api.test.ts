@@ -8,13 +8,13 @@ const memStore = (): Store => {
 };
 
 describe('기기 저장 (테스트 모드) — 서버와 같은 규칙', () => {
-  it('외형: 처음은 무료, 바꾸면 시아코인 30, 모자라면 거절', async () => {
+  it('외형: 처음은 무료, 바꾸면 시아코인 24, 모자라면 거절', async () => {
     const api = createLocalApi(memStore());
     expect((await api.state()).look).toBeNull();
     const look = { sex: 'f' as const, hair: 1, face: 2, outfit: 3 };
     expect(await api.setLook(look)).toMatchObject({ paid: false, siaCoins: 100 });
     expect(await api.setLook(look)).toMatchObject({ paid: false });
-    expect(await api.setLook({ ...look, hair: 0 })).toMatchObject({ paid: true, siaCoins: 70 });
+    expect(await api.setLook({ ...look, hair: 0 })).toMatchObject({ paid: true, siaCoins: 76 });
     await expect(api.setLook({ ...look, hair: 9 } as never)).rejects.toThrow('bad look');
   });
 

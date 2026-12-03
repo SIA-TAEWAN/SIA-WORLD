@@ -128,7 +128,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 | `neon` | 네온 오락실 | 빛나는 네온 판 틀과 길 |
 | `xmas` | 크리스마스 | 눈 덮인 길과 바위, 사탕 지팡이 테두리, 판 위로 내리는 눈 |
 
-- 이름·분위기는 시아상자·시아블록 테마와 맞춤. 단 **구매는 게임마다 따로**, 값은 테마 하나 **시아코인 50개**, 기본 무료
+- 이름·분위기는 시아상자·시아블록 테마와 맞춤. 단 **구매는 게임마다 따로**, 값은 테마 하나 **시아코인 40개**, 기본 무료
 - 🎨 테마 창·확인 두 번 누르기·기기 기억·12월 눈은 시아상자와 같게
 - **SQL**: `traffic_owned_themes` · `traffic_theme_pick`, `_traffic_theme_ids()`, `_traffic_theme_price()`, `traffic_themes()`, `traffic_buy_theme(theme)`, `traffic_set_theme(theme)`. 응답 모양·거절 이유('owned' · 'coin' · 'bad theme' · 'not owned')는 시아상자와 같게
 - 테마 목록·값은 `src/ui/theme-data.ts` 한 곳에 두고 SQL과 같은지 `tests/sql.test.ts`로 검사

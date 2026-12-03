@@ -81,7 +81,7 @@ describe('테스트 모드', () => {
     const store = mem();
     let api = createLocalApi(store, 'k', { stage: 7, coins: 120 });
     expect(await api.state()).toMatchObject({ stage: 7, cleared: 6, siaCoins: 120 });
-    expect(await api.buyTheme('jelly')).toMatchObject({ ok: true, current: 'jelly', siaCoins: 70 });
+    expect(await api.buyTheme('jelly')).toMatchObject({ ok: true, current: 'jelly', siaCoins: 80 });
     expect(await api.buyTheme('jelly')).toMatchObject({ ok: false, reason: 'owned' });
     await expect(api.setTheme('gem')).rejects.toThrow('not owned');
     expect(await api.setTheme('basic')).toBe('basic');
