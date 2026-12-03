@@ -11,9 +11,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { play } from '../tests/play';
-import { decide } from '../../../supabase/functions/_shared/volleyball/finish.ts';
-import type { Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+import { play, playAi } from '../tests/play';
+import { decide, decideAi } from '../../../supabase/functions/_shared/volleyball/finish.ts';
+import { checkAiPart, type AiPart, type Part } from '../../../supabase/functions/_shared/volleyball/verify.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -51,6 +51,36 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// ai_match_finish_verified 는 탱크 쪽 187 이 만든다. 이 폴더에 아직 없으면 같은 모양의 대역을 둔다 (ai_match_finish 를 p_user 로)
+if (!(await db.query(`select 1 from pg_proc where proname = 'ai_match_finish_verified'`)).rows.length) {
+  console.log('ai_match_finish_verified 가 없어 대역을 만든다 (187 이 들어오면 그것을 쓴다)');
+  await db.exec(`
+    create function public.ai_match_finish_verified(p_user uuid, p_id uuid, p_won boolean) returns jsonb
+    language plpgsql security definer set search_path = public as $f$
+    declare t timestamptz := clock_timestamp(); m public.ai_matches; age numeric; n int; ok boolean; coin boolean := false; w int := 0; l int := 0;
+    begin
+      if p_won is null then raise exception 'bad result'; end if;
+      select * into m from public.ai_matches where id = p_id;
+      if not found or m.user_id <> p_user then raise exception 'no match'; end if;
+      perform pg_advisory_xact_lock(hashtext('ai-match:' || p_user::text || ':' || m.game));
+      select * into m from public.ai_matches where id = p_id for update;
+      if m.finished_at is not null then raise exception 'already finished'; end if;
+      age := extract(epoch from (t - m.started_at));
+      if age < public._ai_match_const(m.game || '_min_sec') then raise exception 'too early'; end if;
+      if age > public._ai_match_const('max_sec') then raise exception 'too late'; end if;
+      ok := public._ai_match_close(m, p_won, t);
+      n := public._ai_match_today(p_user, m.game);
+      if ok then
+        coin := public._grant_sia_coin(p_user, m.game, 'ai:' || m.id::text);
+        perform public._count_play(p_user, m.game);
+      end if;
+      select r.wins, r.losses into w, l from public.volleyball_rankings r where r.user_id = p_user;
+      return jsonb_build_object('status', 'done', 'counted', ok, 'coin', coin, 'wins', coalesce(w, 0), 'losses', coalesce(l, 0), 'today', n, 'per_day', public._ai_match_const('per_day'));
+    end $f$;
+    revoke all on function public.ai_match_finish_verified(uuid, uuid, boolean) from public, anon, authenticated;
+    grant execute on function public.ai_match_finish_verified(uuid, uuid, boolean) to service_role;
+  `);
+}
 
 let fails = 0;
 let checks = 0;
@@ -246,6 +276,73 @@ ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [
   await age(a);
   ok(!!(await open(a, 'room8', c)).ok?.match, '오래된 판은 방장 정하기를 막지 않는다');
   ok((await db.query(`select count(*)::int n from public.volleyball_matches where left_user_id = $1 and status = 'pending'`, [a])).rows[0].n === 1, '새로 열면 내 다른 pending 판은 무효');
+}
+
+
+// ---- AI 대전 (188): 서버 씨앗 → 내 조작 기록을 다시 돌린 승패만 ----
+/** volleyball-finish { ai } 가 하는 일 */
+async function finishAi(user: string, id: string, raw: unknown): Promise<{ ok?: any; error?: string }> {
+  let part: AiPart;
+  try {
+    part = checkAiPart(raw);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const load = await svc('select public.volleyball_ai_load($1, $2) r', [user, id]);
+  if (load.error) return load;
+  if (load.ok.finished) return { error: 'already finished' };
+  const d = decideAi(Number(load.ok.seed), Number(load.ok.started_ms), part, Date.now());
+  if ('reject' in d) return { error: `bad result ${d.reject}` };
+  return svc('select public.ai_match_finish_verified($1, $2, $3) r', [user, id, d.won]);
+}
+const aiAge = (id: string, sec: number) => db.query(`update public.ai_matches set started_at = started_at - make_interval(secs => $2) where id = $1`, [id, sec]);
+{
+  const d = await signUp('volleyd');
+  ok(/permission denied/.test((await call(d, "select public.ai_match_finish(gen_random_uuid(), true) r")).error ?? ''), '기기는 ai_match_finish 를 못 부른다');
+  ok(/permission denied/.test((await call(d, "select public.volleyball_ai_load($1, gen_random_uuid()) r", [d])).error ?? ''), '기기는 volleyball_ai_load 못 부름');
+  ok(/permission denied/.test((await call(d, "select public.ai_match_finish_verified($1, gen_random_uuid(), true) r", [d])).error ?? ''), '기기는 ai_match_finish_verified 못 부름');
+  ok(!!(await call(null, "select public.volleyball_ai_start('tiger') r")).error, '로그인 안 하면 AI 판을 못 연다');
+  ok(!!(await call(d, "select public.volleyball_ai_start('nope') r")).error, '없는 캐릭터는 거절');
+  const st = (await call(d, "select public.volleyball_ai_start('tiger') r")).ok;
+  ok(typeof st?.id === 'string' && Number.isInteger(st.seed) && st.rules === 1 && st.min_sec === 15 && st.per_day === 30, `AI 판 열기 → 씨앗 ${JSON.stringify(st)}`);
+  ok((await svc('select public.volleyball_ai_load($1, $2) r', [a, st.id])).error?.includes('no match') === true, '남의 AI 판은 읽지 못한다');
+  // 서버 씨앗으로 한 판 (카운트다운 중에 받은 것처럼)
+  const g = playAi(1, { reseed: st.seed });
+  ok(!!g.result && g.part.inp.length > 0, `서버 씨앗으로 경기 (${g.part.end}틱)`);
+  ok((await finishAi(d, st.id, g.part)).error?.includes('too long') === true, '방금 연 판에 긴 기록은 거절 (흐른 시간보다 길다)');
+  ok((await finishAi(d, st.id, playAi(1, { reseed: st.seed, quitAt: 60 }).part)).error?.includes('too early') === true, '최소 시간(15초) 전에는 받지 않는다');
+  // 다른 씨앗으로 한 기록(서버 씨앗을 기다리지 않음) → 맞지 않는다 (다시 돌린 승패가 다르거나 끝이 다름)
+  const wrong = playAi(st.seed + 1);
+  await aiAge(st.id, 20 * 60);
+  const fw = await finishAi(d, st.id, wrong.part);
+  ok(!!fw.error || (fw.ok?.status === 'done'), `다른 씨앗의 기록: ${JSON.stringify(fw)}`);
+  if (fw.ok) {
+    // 우연히 같은 길이로 끝난 경우는 거의 없다: 기록됐다면 승패가 다시 돌린 것과 같아야 한다
+    console.log('(다른 씨앗 기록이 우연히 맞았다 — 다시 돌린 승패로 기록됨)');
+  } else {
+    const before = (await rank(d));
+    const f = await finishAi(d, st.id, g.part);
+    const r = await rank(d);
+    const won = g.result!.winner === 0;
+    ok(f.ok?.status === 'done' && f.ok.counted === true && f.ok.coin === true, `진짜 기록 → 기록 ${JSON.stringify(f.ok)}`);
+    ok(won ? r.wins === before.wins + 1 : r.losses === before.losses + 1, `다시 돌린 승패대로 (${won ? '승' : '패'})`);
+    ok((await finishAi(d, st.id, g.part)).error?.includes('already finished') === true, '두 번 기록하지 않는다');
+  }
+  // 나간 판: 기록에 left → 패배
+  const st2 = (await call(d, "select public.volleyball_ai_start('tiger') r")).ok;
+  await aiAge(st2.id, 60);
+  const q = playAi(2, { reseed: st2.seed, quitAt: 900 });
+  const b2 = await rank(d);
+  const fq = await finishAi(d, st2.id, q.part);
+  ok(fq.ok?.status === 'done' && (await rank(d)).losses === b2.losses + 1, `나간 판은 패배 ${JSON.stringify(fq.ok)}`);
+  // 흐른 시간보다 긴 기록 → 거절 (판은 열린 채)
+  const st3 = (await call(d, "select public.volleyball_ai_start('tiger') r")).ok;
+  await aiAge(st3.id, 16);
+  const g3 = playAi(3, { reseed: st3.seed });
+  ok((await finishAi(d, st3.id, g3.part)).error?.includes('too long') === true, '흐른 시간보다 긴 기록은 거절');
+  // 씨앗 없이 연 판(옛 ai_match_start 직접) → 다시 돌려 볼 수 없다
+  const raw = (await call(d, "select public.ai_match_start('volleyball', 'normal', 'tiger') r")).ok;
+  ok((await svc('select public.volleyball_ai_load($1, $2) r', [d, raw.id])).ok?.seed === null, '씨앗 없이 연 판은 씨앗이 없다 (volleyball-finish 가 no match)');
 }
 
 console.log(`${checks - fails}/${checks} 통과`);

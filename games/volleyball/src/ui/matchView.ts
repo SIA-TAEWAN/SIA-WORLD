@@ -28,6 +28,9 @@ declare global {
 
 type Btn = 'left' | 'right' | 'jump';
 
+/** AI 대전: 화면을 연 뒤 이만큼 안에 서버 씨앗이 오지 않으면 기록하지 않는 경기로 시작한다 (카운트다운 3초 + 5초) */
+const SEED_WAIT_MS = 8000;
+
 /** 경기 화면: 위에서부터 점수판 160 · 경기장 840 · 조작 280 (세로 720×1280 기준) */
 export function showMatch(setup: MatchSetup) {
   const online = setup.mode === 'online';
@@ -41,6 +44,27 @@ export function showMatch(setup: MatchSetup) {
   // AI 대전: 경기 시작을 서버에 알리고, 끝나면 승패를 올린다. 도중에 나가면 최소 시간(15초)이 지난 경기는 패배, 아니면 기록 없음.
   // 못 올린 결과는 기기에 맡겨 두었다가 다음 경기 시작 전에 다시 올린다 (새 경기를 시작하면 서버가 끝내지 않은 경기를 패배로 마감하므로)
   const aiRecorder = online ? null : new AiMatchRecorder(getAiRpc(setup.fighters[setup.mySide].char), { store: localPending(`siavolley:ai-pending:${state.user.id}`) });
+  // AI 대전(188): 서버가 정한 씨앗으로 경기를 한다 (서버가 그 씨앗으로 내 조작 기록을 다시 돌려 승패를 정한다).
+  // 카운트다운 동안 받으면 그 씨앗으로 바꾸고, 늦으면 '1'에서 조금 기다린다. 끝내 오지 않으면 기록하지 않는 경기로 시작한다
+  if (aiRecorder) {
+    match.hold = true;
+    let settled = false;
+    const release = () => {
+      settled = true;
+      match.hold = false;
+    };
+    const late = setTimeout(() => {
+      if (settled) return;
+      release();
+      void aiRecorder.abandon();
+    }, SEED_WAIT_MS);
+    void aiRecorder.seed().then((seed) => {
+      if (settled) return;
+      clearTimeout(late);
+      if (seed !== null && !match.reseed(seed)) void aiRecorder.abandon();
+      release();
+    });
+  }
   // 그림을 받는 동안에도 경기 시계가 돌게 한다 (방장이 늦게 시작해 상대만 기다리지 않도록). 화면이 그려지기 시작하면 멈춘다
   let drawing = false;
   const pump = online ? setInterval(() => drawing || match.update(performance.now()), 50) : null;
@@ -278,7 +302,7 @@ export function showMatch(setup: MatchSetup) {
           // 통신을 기다리지 않고 나간다 (못 보내면 기기에 적어 두었다가 다음에 로비에서 보낸다)
           if (recorder && match instanceof OnlineMatch) void recorder.finish({ reason: 'leave', leaver: me }, match.part());
           // AI 대전: 패배로 올리거나(최소 시간이 지난 경기) 서버에서 지운다. 통신을 기다리지 않고 나간다
-          if (aiRecorder) void aiRecorder.leave();
+          if (aiRecorder) void aiRecorder.leave(match.aiPart());
           if (room) {
             room.matchOver(setup.matchNo ?? 0, solo);
             leaveRoom();
@@ -312,7 +336,7 @@ export function showMatch(setup: MatchSetup) {
     room?.matchOver(setup.matchNo ?? 0, !iLeft, result.reason === 'normal' && me === 0 ? { score: result.score, winner: result.winner, hl: result.highlight && packHighlight(result.highlight) } : undefined);
     if (match instanceof OnlineMatch) window.__lastStats = { side: me, solo: match.solo, ...match.stats };
     if (recorder) result.record = recorder.finish(result, match instanceof OnlineMatch ? match.part() : null);
-    if (aiRecorder) result.aiRecord = aiRecorder.finish(result.winner === me);
+    if (aiRecorder) result.aiRecord = aiRecorder.finish(result.winner === me, match.aiPart());
     stage.querySelector('.dim')?.remove();
     waitbox.classList.add('hidden');
     if (iLeft) {
