@@ -22,9 +22,10 @@ const KIND_CSS: Record<string, string> = {
   power: css(COLOR.accent),
   curse: css(COLOR.draw),
 };
+/** 등급 색 — 오른쪽 위 보석과 바깥 테두리 (기본은 표시 없음 · 일반은 회색 보석만 · 고급부터 굵은 테두리 · 내림카드는 보석 없이 회색 테두리) */
 const RING_CSS: Record<string, string> = {
   basic: css(COLOR.lineSoft),
-  common: css(COLOR.white),
+  common: css(COLOR.draw),
   uncommon: css(COLOR.teamA),
   legend: css(COLOR.primary),
   hero: css(COLOR.pink),
@@ -45,21 +46,27 @@ export function cardHtml(id: string, up?: boolean, extra = ''): string {
   const costCls = up && cost < d.cost ? ' down' : '';
   const style = `--kind:${KIND_CSS[d.kind]};--ring:${RING_CSS[d.rarity]}`;
   const name = cardName(id, up);
+  const ringed = d.rarity !== 'basic' && d.rarity !== 'common';
+  const rar = `${ringed ? ' ringed' : ''}${d.rarity === 'legend' ? ' legend' : ''}`;
+  const gem = d.rarity === 'basic' || d.rarity === 'curse' ? '' : '<span class="gc-gem"></span>';
   if (artState.frame) {
     const frame = artUrl('card-frame');
-    return `<div class="gcard framed${up ? ' up' : ''}${d.rarity === 'legend' ? ' legend' : ''}" style="${style};--frame:url('${frame}')" ${extra}>
+    return `<div class="gcard framed${up ? ' up' : ''}${rar}" style="${style};--frame:url('${frame}')" ${extra}>
       <span class="gc-pic">${artImg(d.art, KIND_GLYPH[d.kind])}</span>
       <img class="gc-frame" src="${frame}" alt="" draggable="false">
       <span class="gc-tint"></span>
       <span class="gc-desc"></span>
       <span class="gc-cost${costCls}">${hasArt('energy') ? `<img src="${artUrl('energy')}" alt="" draggable="false">` : ''}<b>${cost}</b></span>
+      ${gem}
       <span class="gc-name${name.length > 5 ? ' long' : ''}">${name}</span>
       <span class="gc-kind">${KIND_NAME[d.kind]} · ${RARITY_NAME[d.rarity]}</span>
       ${descHtml(id, up)}
+      ${d.rarity === 'legend' ? '<span class="gc-shine"></span>' : ''}
     </div>`;
   }
-  return `<div class="gcard${up ? ' up' : ''}" style="${style}" ${extra}>
+  return `<div class="gcard${up ? ' up' : ''}${rar}" style="${style}" ${extra}>
     <span class="gc-cost${costCls}">${cost}</span>
+    ${gem}
     <span class="gc-name">${name}</span>
     <span class="gc-art">${artImg(d.art, KIND_GLYPH[d.kind])}</span>
     <span class="gc-kind">${KIND_NAME[d.kind]} · ${RARITY_NAME[d.rarity]}</span>

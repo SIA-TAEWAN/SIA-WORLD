@@ -20,9 +20,10 @@ export const KIND_COLOR: Record<CardKind, number> = {
   power: COLOR.accent,
   curse: COLOR.draw,
 };
+/** 등급 색 — 오른쪽 위 보석과 바깥 테두리 (ui/cards.ts 의 RING_CSS 와 같은 값) */
 export const RARITY_RING: Record<string, number> = {
   basic: COLOR.lineSoft,
-  common: COLOR.white,
+  common: COLOR.draw,
   uncommon: COLOR.teamA,
   legend: COLOR.primary,
   hero: COLOR.pink,
