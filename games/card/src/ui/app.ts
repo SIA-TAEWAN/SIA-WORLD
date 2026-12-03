@@ -365,7 +365,7 @@ function titleStage(): string {
 }
 function buildTitleStage(): string {
   const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
-  const reg = pick(REGIONS.filter((r) => !r.hidden));
+  const reg = pick(REGIONS.filter((r) => r.ready && !r.hidden));
   const boss = enemyDef(pick(reg.bosses));
   const pool = HEROES.filter((h) => !h.locked).map((h) => h.id);
   const a = pick(pool);
