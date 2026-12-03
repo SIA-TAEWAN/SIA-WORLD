@@ -452,6 +452,7 @@ export function startApp(opts: AppOpts) {
   function leaveGame() {
     mapView?.dispose();
     mapView = null;
+    lastSeasonTurn = 0;
     battle?.dispose();
     battle = null;
     action?.dispose();
@@ -560,7 +561,7 @@ export function startApp(opts: AppOpts) {
       return;
     }
     if (w.k === 'raid') {
-      const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b>을 지나가요.</p>
+      const pop = openPop(`<h2>🚂 적 열차!</h2><p>${SIDE_NAME[w.victim]} 보급 열차(💰${w.amount})가 <b>${REGIONS[w.region].name}</b> 가까이 지나가요.</p>
         <p class="hint">습격하면 달리는 열차 사다리에 뛰어올라 지붕을 넘어 기관차까지 가야 해요 (50초). 실패해도 잃는 건 없어요.</p>
         <div class="popbtns"><button class="btn" id="rdNo">보내 주기</button><button class="btn primary" id="rdGo">습격!</button></div>`);
       onBtn(pop, 'rdNo', () => { closePop(); doAct(['r', 0]); });
@@ -581,7 +582,7 @@ export function startApp(opts: AppOpts) {
         <p class="hint">${sec}초 동안 버티면 막아 내요. 사다리 꼭대기에 온 적(<b>!</b>)은 주먹, 적이 몰린 사다리엔 🛢️ 통! 빨간 표시가 뜨면 비키거나 엎드려요.</p>
         <p class="hint">적이 ${DEF.fortdef.need[g.setup.difficulty]}명 넘어오면 요새를 빼앗겨요.${REGIONS[p.region].capital !== undefined ? ' 수도는 사다리가 하나 더 있어요!' : ''}</p>
         <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`)
-      : openPop(`<h2>🛡️ 적이 열차를 습격해요!</h2><p>내 보급 열차(💰${p.amount})가 <b>${REGIONS[p.region].name}</b>을 지나가요. 열차를 지켜요!</p>
+      : openPop(`<h2>🛡️ 적이 열차를 습격해요!</h2><p>내 보급 열차(💰${p.amount})가 <b>${REGIONS[p.region].name}</b> 가까이 지나가요. 열차를 지켜요!</p>
         <p class="hint">${sec}초 동안 기관차를 지켜요. 사다리로 올라오는 적을 주먹으로 떨어뜨리고, 객차 사이는 점프, 신호 다리는 엎드려요.</p>
         <p class="hint">적 한 명이라도 기관차에 닿으면 돈을 빼앗겨요.</p>
         <div class="popbtns"><button class="btn primary" id="goDef">지키러 가기!</button></div>`);

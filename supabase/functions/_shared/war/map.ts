@@ -274,7 +274,7 @@ export function supplyAmount(s: MapState, side: Side, turn = s.turn): number {
  */
 export function nextTrain(s: MapState, victim: Side): { turns: 0 | 1; turn: number; route: number[]; amount: number } | null {
   if (s.winner !== null) return null;
-  const done = s.side === victim || firstSide(s, s.turn) === victim;
+  const done = s.side === victim ? s.step >= 5 : firstSide(s, s.turn) === victim;
   const turns = (done ? 1 : 0) as 0 | 1;
   const turn = s.turn + turns;
   if (turn > MAP.turns) return null;

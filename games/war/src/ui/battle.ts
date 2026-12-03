@@ -197,7 +197,6 @@ export class BattlePlay {
     $('bTL').textContent = `🎯${this.tlane + 1}줄`;
   }
 
-  /** 처음 전투: 하는 법 안내 (누르거나 10초 뒤 닫힘) */
   /** 처음 전투면 안내를 띄우고 닫을 때(누르거나 15초) go, 아니면 바로 go */
   private firstHint(go: () => void): void {
     const el = $('bHint');
