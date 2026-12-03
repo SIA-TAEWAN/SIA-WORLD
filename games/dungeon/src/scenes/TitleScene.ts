@@ -42,17 +42,20 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
+  /** 지금 보여야 할 배경 id (늦게 불러와진 그림은 update 가 다시 맞춘다) */
+  private want = 'r01';
   private setBackdrop(id: string) {
-    const show = (ok: boolean) => {
-      if (!this.scene.isActive() && this.bg) return;
-      const key = ok && this.textures.exists(bgKey(id)) ? bgKey(id) : bgKey('r01');
+    this.want = id;
+    const show = () => {
+      if (this.want !== id) return;
+      const key = this.textures.exists(bgKey(id)) ? bgKey(id) : bgKey('r01');
       if (!this.textures.exists(key)) return;
       if (!this.bg) this.bg = this.add.image(480, 270, key).setDepth(0);
       else this.bg.setTexture(key);
       this.bg.setScale(Math.max(960 / this.bg.width, 540 / this.bg.height));
     };
-    if (this.textures.exists(bgKey(id))) show(true);
-    else loadRegionBg(this, id, show);
+    if (this.textures.exists(bgKey(id))) show();
+    else loadRegionBg(this, id, () => show());
   }
 
   private onLead(id: string, side: 'left' | 'right' = 'left') {
@@ -76,7 +79,6 @@ export class TitleScene extends Phaser.Scene {
   private layout() {
     const x0 = this.side === 'left' ? 90 : 560, gap = 78;
     this.shade.setFillStyle(this.ending ? 0xffe2a0 : 0x1a1030, this.ending ? 0.12 : 0.28);
-    let k = 0;
     this.heroes.forEach((h, i) => {
       const id = HERO_IDS[i];
       if (this.ending) {
@@ -90,9 +92,7 @@ export class TitleScene extends Phaser.Scene {
       h.setVisible(true).setPosition(x0 + i * gap, on ? 520 : 490 - (i % 2) * 10).setDepth(on ? 10 : 3 + i);
       h.setAlpha(this.lead && !on ? 0.55 : 1).setScale(on ? 1.08 : 0.92);
       h.setTint(this.lead && !on ? 0x8888aa : 0xffffff);
-      k++;
     });
-    void k;
   }
 
   update(time: number) {
@@ -101,6 +101,11 @@ export class TitleScene extends Phaser.Scene {
       const a = animOf(sh, this.ending ? 'win' : 'idle');
       h.setFrame(a.start + (Math.floor(time / (this.ending ? 180 : 240) + i) % a.count));
     });
+    // 배경 그림이 늦게 왔거나 다른 장면이 지웠다 다시 불러온 경우
+    if (this.bg && this.bg.texture.key !== bgKey(this.want) && this.textures.exists(bgKey(this.want))) {
+      this.bg.setTexture(bgKey(this.want));
+      this.bg.setScale(Math.max(960 / this.bg.width, 540 / this.bg.height));
+    }
     const g = this.fxg;
     g.clear();
     if (!this.ending) return;

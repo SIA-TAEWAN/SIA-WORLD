@@ -180,11 +180,11 @@ export class PhaseScreens {
 export function pathMapHtml(s: GameState, cleared: number): string {
   const map = ROUTES.map((ids, i) => {
     const nodes = ids.map((id) => {
-      const went = s.path[i] === id;
-      const cls = went ? (i < cleared ? 'visited' : 'choice stop') : '';
+      const went = s.path.includes(id);
+      const cls = went ? (s.path.indexOf(id) < cleared ? 'visited' : 'choice stop') : '';
       return `<span class="node ${cls}" title="${REGIONS[id]?.name ?? id}">${ZODIAC_EMOJI[id] ?? '•'}<small>${REGIONS[id]?.name ?? id}</small></span>`;
     }).join('');
-    return `<div class="col ${i < cleared ? 'past' : ''}"><b>${i + 1}장</b>${nodes}</div>`;
+    return `<div class="col"><b>${i + 1}장</b>${nodes}</div>`;
   }).join('<i class="link"></i>');
   return `<div class="routemap mini" aria-label="지나온 길">${map}</div>`;
 }
