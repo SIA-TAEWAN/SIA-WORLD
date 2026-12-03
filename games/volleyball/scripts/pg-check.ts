@@ -51,6 +51,10 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
+// 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 // ai_match_finish_verified 는 탱크 쪽 187 이 만든다. 이 폴더에 아직 없으면 같은 모양의 대역을 둔다 (ai_match_finish 를 p_user 로)
 if (!(await db.query(`select 1 from pg_proc where proname = 'ai_match_finish_verified'`)).rows.length) {
   console.log('ai_match_finish_verified 가 없어 대역을 만든다 (187 이 들어오면 그것을 쓴다)');

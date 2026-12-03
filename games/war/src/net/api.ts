@@ -210,7 +210,7 @@ interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
+const REJECTS = ['game closed', 'daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;

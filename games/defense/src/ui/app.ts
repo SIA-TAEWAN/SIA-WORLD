@@ -165,6 +165,7 @@ export function whyText(e: unknown): string {
   if (/endless locked/.test(m)) return '끝없는 고개는 1지역을 모두 클리어하면 열려요';
   if (/bad squad/.test(m)) return '출전 캐릭터를 다시 골라 주세요 (1~5종, 겹치지 않게)';
   if (/bad day/.test(m)) return '날짜가 바뀌었어요. 오늘의 고개를 다시 열어 주세요';
+  if (/game closed/.test(m)) return '지금은 닫혀 있는 게임이에요';
   if (/need login/.test(m)) return '로그인이 필요해요';
   return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요';
 }

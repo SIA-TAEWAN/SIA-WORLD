@@ -55,6 +55,8 @@ Deno.serve(async (req) => {
       const { data: loaded, error: loadErr } = await sb.rpc('twelve_load', { p_user: userId, p_run: ids.run, p_tower: ids.tower });
       if (loadErr) {
         if (loadErr.message === 'need login') return json({ error: 'need login' }, 401);
+        // 189: 닫힌 게임 (관리자가 아니면) — 규칙의 거절처럼 400
+        if (loadErr.message === 'game closed') return json({ error: 'game closed' }, 400);
         throw new Error(loadErr.message);
       }
       const t = Number(loaded?.state?.now);

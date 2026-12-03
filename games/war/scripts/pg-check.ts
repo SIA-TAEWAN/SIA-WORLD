@@ -49,6 +49,10 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
+// 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 
 let fails = 0;
 let checks = 0;
@@ -337,7 +341,7 @@ ok(prog?.have === 2 && prog.need === 3, `대전 승도 고양이 조건 ${JSON.s
 const rows = await as(b, `select mode, nickname, value, place from public.war_ranking order by mode, place`);
 ok(rows.length === 2 && rows.some((r) => r.mode === 'pvp' && r.nickname === 'warb' && r.value === 2) && rows.some((r) => r.mode === 'hard' && r.nickname === 'wara'),
   `랭킹 ${JSON.stringify(rows)}`);
-ok((await db.query(`select value::boolean v from public.app_settings where key = 'game_open:war'`)).rows[0]?.v === false, 'game_open:war 닫힘');
+ok((await db.query(`select value::boolean v from shipped_open where key = 'game_open:war'`)).rows[0]?.v === false, 'game_open:war 닫힘');
 ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true, '_character_games 에 war');
 
 console.log(`${checks - fails}/${checks} 통과`);

@@ -504,6 +504,7 @@ export function errorText(e: unknown): string {
       'no room': '지금은 더 입양할 수 없어요',
       'bad name': '이름은 한글 · 영문 · 숫자로 1~8글자예요',
       'need login': '로그인이 필요해요',
+      'game closed': '지금은 닫혀 있는 게임이에요',
       'no toy': '아직 없는 장난감이에요',
       'no play': '놀이 시간이 지났어요',
       'brushed today': '오늘은 벌써 빗질했어요',

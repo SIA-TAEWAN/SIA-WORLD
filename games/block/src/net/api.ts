@@ -154,7 +154,7 @@ export interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['not owned', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'not over', 'bad '];
+const REJECTS = ['game closed', 'not owned', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'not over', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;

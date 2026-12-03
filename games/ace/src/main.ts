@@ -52,7 +52,7 @@ const floorArt = (f: string) => new URL(`art/${f}.png`, location.href).href;
 const REASON: Record<string, string> = {
   'locked mode': '아직 열리지 않은 모드예요', 'locked ship': '아직 열리지 않은 기체예요', 'locked character': '고양이호는 시아코인으로 먼저 열어야 해요',
   'bad ship': '탈 수 없는 기체예요', 'bad stage': '그 스테이지는 할 수 없어요', 'too fast': '기록이 너무 빨라서 받지 않았어요',
-  'bad score': '기록이 이상해서 받지 않았어요', 'bad run': '이 판은 이미 끝났어요', 'no run': '이 판은 이미 끝났어요', 'need login': '로그인이 필요해요',
+  'bad score': '기록이 이상해서 받지 않았어요', 'bad run': '이 판은 이미 끝났어요', 'no run': '이 판은 이미 끝났어요', 'need login': '로그인이 필요해요', 'game closed': '지금은 닫혀 있는 게임이에요',
   'bad log': '기록을 확인하지 못했어요', 'too long': '기록을 확인하지 못했어요', 'bad result': '기록을 확인하지 못했어요',
   'too late': '너무 오래된 판이에요', 'already finished': '이 판은 이미 끝났어요', 'stale seq': '다른 곳에서 이어 보낸 판이에요',
   'old rules': '새 버전이 있어요 · 새로 고쳐 주세요',

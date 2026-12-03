@@ -157,6 +157,7 @@ export class NetError extends Error {}
 /** 서버 오류 메시지를 사람이 읽을 말로 */
 export function friendly(e: unknown): string {
   const m = String((e as Error)?.message ?? e);
+  if (m.includes('game closed')) return '지금은 닫혀 있는 게임이에요';
   if (m.includes('locked character')) return LOCKED_MSG;
   if (m.includes('bad item')) return '아이템은 3칸 · 1,000포인트 안에서 고를 수 있어요';
   if (m.includes('need login')) return '로그인이 풀렸어요. SIA WORLD에서 다시 로그인해 주세요';

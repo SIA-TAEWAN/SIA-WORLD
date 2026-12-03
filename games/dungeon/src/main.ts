@@ -19,7 +19,7 @@ import { HERO_IDS, HERO_INFO, faceUrl, type HeroId } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { TitleScene } from './scenes/TitleScene.ts';
 import { PlayScene } from './scenes/PlayScene.ts';
-import { Run, type Inputs } from './game/run.ts';
+import { Run, type Inputs, type PieceKind } from './game/run.ts';
 import { Input } from './game/input.ts';
 import { botCommands, botInput, newBotMemo, type BotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice, type TouchUi } from './ui/touch.ts';
@@ -42,7 +42,7 @@ import type { ChannelFactory, DuoRoom } from './duo/room.ts';
 import { EMOTES, EMOTE_RECV_GAP_MS, EmoteGate, emoteChips, emoteText, readEmote } from './duo/emote.ts';
 import { debugEvent, debugLine, debugOn } from './ui/debug.ts';
 import { ChunkSender } from './net/chunks.ts';
-import { DUNGEON_RULES, SERVER, newRunState } from '../../../supabase/functions/_shared/dungeon/server.ts';
+import { DUNGEON_RULES, newRunState } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { mountSeason } from '../../../shared/season.js';
 import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
 
@@ -330,6 +330,7 @@ function beginRun(s: GameState, cls: ClassId, duo: boolean, net: NetRun | null) 
   const run = new Run(s);
   window.clearTimeout(current?.endTimer ?? 0);
   current = { run, view: run, cls, duo, me: 0, ended: false, endTimer: 0, net, online: null, inputs: () => 0 };
+  watchPieces(current);
   enterPlay();
 }
 
@@ -363,6 +364,7 @@ function beginDuo(g: DuoStart) {
   }
   if (info) info.savedDuo = info.savedDuo.filter((v) => v.run !== g.run);
   current = { run, view, cls: g.classes[g.me], duo: true, me: g.me, ended: false, endTimer: 0, net, online, inputs: () => 0 };
+  watchPieces(current);
   online.offMsg = g.room.onMsg((m) => onDuoMsg(m));
   online.timer = window.setInterval(() => watchDuo(), 400);
   debugEvent(`판 시작 ${g.role} ${g.resume ? '이어하기 ' : ''}틱 ${s.tick}`);
@@ -404,8 +406,17 @@ async function refreshInfo() {
   try { info = await api.state(); } catch { /* 그대로 */ }
 }
 
+/**
+ * 서버 판: 기록 조각은 Run 이 틱마다 정한다 (pieceAfterTick — 장 깸 · 장 시작 = 저장 지점 · 끝 · cutTicks).
+ * 그리는 프레임이든 숨긴 탭의 watchDuo 든 판이 돌면 같은 길로 잘리므로, 숨긴 방장 탭의 기록도 서버 한계(chunkTicks)를 넘지 않는다.
+ */
+function watchPieces(cur: Current) {
+  if (!cur.net) return;
+  cur.run.onPiece = (kind) => { if (current === cur) sendPiece(cur, kind); };
+}
+
 /** 지금까지의 기록 조각을 떼어 서버로 (장 깸 · 장 시작 = 저장 지점 · 끝 · 10분) */
-function sendPiece(cur: Current, kind: 'mid' | 'save' | 'final') {
+function sendPiece(cur: Current, kind: PieceKind) {
   const net = cur.net;
   if (!net) return;
   const c = cur.run.cut();
@@ -887,12 +898,7 @@ function onGameEvent(e: GameEvent, s: GameState) {
   if (e.t === 'cursed' && e.p === cur.me) toast('🩸 저주받은 무기를 들었어요');
   if (e.t === 'holyWeapon' && e.p === cur.me) toast('🌟 성스러운 무기가 되었어요!');
   if (e.t === 'chapter') { tipQueue.length = 0; }
-  // 서버 기록 조각: 이 틱까지 (장 깸 → 시아코인 · 장 시작 → 저장 지점 · 끝)
-  if (cur.net) {
-    if (e.t === 'clear') sendPiece(cur, 'mid');
-    else if (e.t === 'chapter') sendPiece(cur, 'save');
-    else if (e.t === 'end' || e.t === 'over') sendPiece(cur, 'final');
-  }
+  // 서버 기록 조각은 Run.onPiece (watchPieces) 가 틱 안에서 자른다
   if (e.t === 'end' || e.t === 'over') {
     // 연출을 조금 보여 주고 끝 화면으로
     cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, e.t === 'end' ? 1800 : 1600);
@@ -911,8 +917,6 @@ function frame() {
   const me = s.players[cur.me];
   const ch = chapterOf(s);
   hud.update(s);
-  // 한 장에서 오래 머물면 조각을 잘라 보낸다 (서버 한 번 다시 돌리기가 짧게)
-  if (cur.net && cur.run.log.ticks >= SERVER.cutTicks) sendPiece(cur, 'mid');
   bgm(s.bossRoom && (s.phase === 'play' || s.phase === 'dead') ? 'boss' : 'main');
   updateBossBar($('bossbar'), s, bossCache);
   screens.update(s);

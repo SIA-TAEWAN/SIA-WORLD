@@ -317,6 +317,7 @@ export function whyText(why: string): string {
     'not enough coins': '엽전이 모자라요',
     'max level': '이미 최대예요',
     'need login': '다시 로그인해 주세요',
+    'game closed': '지금은 닫혀 있는 게임이에요',
     'too early': '판이 너무 빨리 끝나서 기록하지 않았어요',
     'too late': '너무 오래된 판이라 기록하지 않았어요',
     overlap: '다른 판과 시간이 겹쳐서 기록하지 않았어요',

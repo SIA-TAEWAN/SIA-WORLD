@@ -228,6 +228,7 @@ export function whyText(why: string): string {
     'not enough coins': '엽전이 모자라요',
     'max level': '이미 최대 강화예요',
     'need login': '다시 로그인해 주세요',
+    'game closed': '지금은 닫혀 있는 게임이에요',
     'bad day': '날짜가 바뀌었어요. 새 길을 준비했어요',
     'old rules': '새 버전이 나왔어요. 새로고침해 주세요',
     'after end': '기록을 확인하지 못했어요',

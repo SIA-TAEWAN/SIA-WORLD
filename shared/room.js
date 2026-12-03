@@ -10,6 +10,7 @@ export const TOUCH_MS = 20_000;
 
 const ERRORS = {
   'need login': '로그인이 필요해요',
+  'game closed': '지금은 닫혀 있는 게임이에요',
   'room not found': '방이 사라졌어요',
   'wrong password': '비밀번호가 맞지 않아요',
   'not enough money': '돈이 부족해요. 무료 충전을 해 보세요',

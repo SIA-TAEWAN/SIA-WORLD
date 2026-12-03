@@ -58,6 +58,7 @@ export interface BubbleApi {
 /** 거절 까닭 → 화면 글 */
 export const REASON: Record<string, string> = {
   'need login': '로그인이 필요해요',
+  'game closed': '지금은 닫혀 있는 게임이에요',
   'locked region': '아직 열리지 않은 지역이에요',
   'bad region': '고를 수 없는 지역이에요',
   'locked character': '아직 열리지 않은 캐릭터예요',
@@ -79,7 +80,7 @@ export const REASON: Record<string, string> = {
 };
 export const reasonText = (e: unknown) => (e instanceof ApiError ? REASON[e.message] ?? e.message : '서버에 연결하지 못했어요');
 
-const KNOWN = ['need login', 'bad mode', 'bad region', 'locked region', 'bad character', 'locked character', 'old rules', 'bad log', 'too fast', 'too late',
+const KNOWN = ['need login', 'game closed', 'bad mode', 'bad region', 'locked region', 'bad character', 'locked character', 'old rules', 'bad log', 'too fast', 'too late',
   'already finished', 'stale seq', 'no run', 'not host', 'no partner', 'bad result', 'bad run', 'bad seq', 'not duo', 'own run', 'same character', 'started', 'full'];
 const rejectOf = (msg: string) => KNOWN.find((k) => msg.includes(k)) ?? null;
 

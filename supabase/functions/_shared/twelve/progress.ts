@@ -496,6 +496,7 @@ export const joinText = (region: number) => {
 /** 서버·기기가 거절한 까닭 → 화면 글 */
 export function whyText(why: string): string {
   switch (why) {
+    case 'game closed': return '지금은 닫혀 있는 게임이에요';
     case 'map locked': return '아직 열리지 않은 맵이에요';
     case 'mode locked': return '보통 모드를 끝내야 어려움 모드가 열려요';
     case 'need keys': return '열쇠 12개를 모두 모아야 열려요';

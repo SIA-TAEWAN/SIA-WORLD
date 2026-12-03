@@ -53,6 +53,10 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
+// 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 await db.exec(`create or replace function public._nyang_now() returns bigint language sql stable as $$ select current_setting('nyang.now')::bigint $$;`);
 
 let fails = 0;
@@ -163,7 +167,7 @@ for (const t of ['nyang_profiles', 'nyang_cats', 'nyang_pots', 'nyang_album']) {
 for (const f of ['_nyang_pay(auth.uid())', '_nyang_now()', '_nyang_visit_json(auth.uid(), auth.uid(), 0)', '_nyang_json(auth.uid(), 0)', '_nyang_room_items(auth.uid())']) {
   ok(/permission denied/.test((await call(u1, `select public.${f} r`, [])).error ?? ''), `내부 함수 ${f} 거절`);
 }
-ok((await db.query("select value from public.app_settings where key = 'game_open:nyang'")).rows[0]?.value === false, 'game_open:nyang = false');
+ok((await db.query("select value from shipped_open where key = 'game_open:nyang'")).rows[0]?.value === false, 'game_open:nyang = false');
 {
   // 147: 예전 RPC · 규칙 SQL(수치 · 계산 도우미)은 없다 — 남은 nyang 함수는 저장 · 권한 · 돈 · 구경뿐
   const left = (await db.query(`select p.proname n from pg_proc p join pg_namespace s on s.oid = p.pronamespace

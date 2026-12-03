@@ -151,7 +151,7 @@ export interface RpcClient {
   functions?: { invoke(fn: string, o: { body: unknown }): Promise<FnAnswer> };
 }
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['locked mode', 'bad mode', 'locked ship', 'bad ship', 'locked character', 'bad character', 'bad stage', 'bad run', 'no run',
+const REJECTS = ['game closed', 'locked mode', 'bad mode', 'locked ship', 'bad ship', 'locked character', 'bad character', 'bad stage', 'bad run', 'no run',
   'too fast', 'too late', 'bad result', 'bad log', 'too long', 'bad seq', 'stale seq', 'already finished', 'old rules', 'need login'];
 const rejectOf = (msg: string) => REJECTS.find((x) => msg.includes(x)) ?? null;
 const n0 = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
