@@ -1,0 +1,127 @@
+/**
+ * 판 기록 조각 보내기 (ace-finish). 시아던전 games/dungeon/src/net/chunks.ts 와 같은 방식 (명령 · 저장 지점은 없다).
+ * 조각은 아케이드 스테이지를 깰 때 · 한 조각이 4분(SERVER.cutTicks)을 넘을 때 · 판이 끝날 때 하나씩 생기고, 반드시 순서대로 보낸다.
+ *
+ *  - 한 번에 하나만 보낸다. 앞 조각이 아직 못 갔으면 뒤 조각과 ',' 로 이어 붙여 한 번에 보낸다 (서버 한계 chunkTicks 안, 끝 조각에서 멈춤).
+ *  - 통신 오류 · 5xx: 같은 seq 로 다시 보낸다 (retryMs). 그래도 안 되면 멈추고 onError(.., false) → 다음 조각이 생기거나 retry() 하면 다시.
+ *    다시 보낼 때는 처음 보낸 묶음을 그대로 보낸다 (앞 묶음이 서버에 닿았는데 답만 잃었으면, 더 붙인 묶음이 'stale seq' 로 빠지지 않게).
+ *  - 'stale seq' 인데 서버 seq 가 지금 + 1 이고 이 묶음을 앞서 보냈다가 통신 오류를 봤으면: 닿았는데 답만 못 받은 것 → 보낸 것으로 친다.
+ *  - 마지막 조각을 다시 보냈는데 'already finished': 역시 닿은 것으로 친다.
+ *  - 그 밖의 거절(4xx)은 되돌릴 수 없다 → dead (이 판은 더 못 보낸다).
+ */
+import { SERVER } from '../../../../supabase/functions/_shared/ace/replay.ts';
+import { ApiError, type AceApi, type ChunkAnswer } from './api';
+
+export interface Piece { log: string; ticks: number; final: boolean }
+/** tried = 이 묶음을 보냈다가 통신 오류(답 없음)를 본 적이 있다 — 서버에 닿았을 수도 있다 */
+interface Batch { n: number; log: string; final: boolean; tried?: boolean }
+
+export interface SenderOptions {
+  retryMs?: number[];
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export class ChunkSender {
+  /** 마지막으로 받은 답 */
+  last: ChunkAnswer | null = null;
+  /** 판 끝 조각까지 서버가 받았다 */
+  finished = false;
+  /** 되돌릴 수 없는 거절 (이 판은 더 못 보냄) */
+  dead: ApiError | null = null;
+  /** 다시 보내기를 다 써서 멈춤 (retry() · 다음 push 로 다시) */
+  stalled = false;
+  onResult: ((r: ChunkAnswer) => void) | null = null;
+  onError: ((e: unknown, fatal: boolean) => void) | null = null;
+  private pending: Piece[] = [];
+  private inflight: Batch | null = null;
+  private busy: Promise<void> | null = null;
+  private readonly retryMs: number[];
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  constructor(private readonly api: AceApi, readonly run: string, public seq = 0, opts: SenderOptions = {}) {
+    this.retryMs = opts.retryMs ?? [1500, 3000];
+    this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  /** 아직 서버가 받지 않은 조각이 있다 */
+  get waiting() { return this.pending.length > 0; }
+
+  /** 조각 하나를 줄에 세우고 보내기 시작. 줄이 빌 때(또는 멈출 때)까지 기다리는 Promise */
+  push(p: Piece): Promise<void> {
+    if (this.finished || this.dead) return Promise.resolve();
+    if (!p.log && !p.final) return this.kick();
+    this.pending.push(p);
+    this.stalled = false;
+    return this.kick();
+  }
+
+  retry(): Promise<void> {
+    this.stalled = false;
+    return this.kick();
+  }
+
+  idle(): Promise<void> { return this.busy ?? Promise.resolve(); }
+
+  private kick(): Promise<void> {
+    this.busy ??= this.loop().finally(() => { this.busy = null; });
+    return this.busy;
+  }
+
+  private take(): Batch {
+    let n = 0, ticks = 0, final = false;
+    const logs: string[] = [];
+    for (const p of this.pending) {
+      if (n > 0 && ticks + p.ticks > SERVER.chunkTicks) break;
+      n++; ticks += p.ticks;
+      if (p.log) logs.push(p.log);
+      if (p.final) { final = true; break; }
+    }
+    return { n, log: logs.join(','), final };
+  }
+
+  private delivered(n: number, final: boolean) {
+    this.inflight = null;
+    this.pending.splice(0, n);
+    if (final) { this.finished = true; this.pending = []; }
+  }
+
+  private async loop() {
+    let attempt = 0;
+    while (this.pending.length && !this.dead && !this.stalled) {
+      const b = (this.inflight ??= this.take());
+      const { n, log, final } = b;
+      try {
+        const res = await this.api.chunk(this.run, this.seq, log, final);
+        this.seq = res.seq || this.seq + 1;
+        this.last = res;
+        this.delivered(n, final || res.final);
+        attempt = 0;
+        this.onResult?.(res);
+      } catch (e) {
+        if (e instanceof ApiError) {
+          if (e.message === 'stale seq' && e.serverSeq === this.seq + 1 && b.tried) {
+            this.seq++;
+            this.delivered(n, final);
+            attempt = 0;
+            continue;
+          }
+          if (e.message === 'already finished' && final && b.tried) {
+            this.delivered(n, true);
+            continue;
+          }
+          this.dead = e;
+          this.onError?.(e, true);
+          return;
+        }
+        b.tried = true;
+        if (attempt < this.retryMs.length) {
+          await this.sleep(this.retryMs[attempt++]);
+          continue;
+        }
+        this.stalled = true;
+        this.onError?.(e, false);
+        return;
+      }
+    }
+  }
+}

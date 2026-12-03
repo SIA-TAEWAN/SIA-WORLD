@@ -8,7 +8,7 @@
 - 바닥(FLOORS, floor-*.webp)은 이어 붙이는 그림이라 자르지 않는다. 받은 그림은 위아래·좌우가 딱 맞지 않아서
   가장자리를 겹쳐 섞어(wrap) 이음매를 없애고, 총알이 잘 보이게 한 가지 색을 섞어(TONE) 차분하게 한 뒤 너비 512 로 줄인다.
   만든 뒤 art/floor-check.png (2×2 로 이어 붙인 확인용)를 본다.
-- 끝에 art/preview.png (밝은 바탕 + 파일 이름, 보스에는 boss-parts.json 의 부위 점)를 만든다.
+- 끝에 art/preview.png (밝은 바탕 + 파일 이름, 보스에는 _shared/ace/boss-parts.ts 의 부위 점)를 만든다.
 """
 import json
 import os
@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'spritecook')
 OUT = os.path.join(HERE, '..', 'public', 'art')
+PARTS_TS = os.path.join(HERE, '..', '..', '..', 'supabase', 'functions', '_shared', 'ace', 'boss-parts.ts')
 ALPHA = 24      # 이보다 옅은 알파는 빈 곳으로 본다
 
 # 시트 → (줄마다의 그림 이름, (최대 너비, 최대 높이))
@@ -149,8 +150,9 @@ def font(size):
 
 
 def preview(names):
-    with open(os.path.join(HERE, 'boss-parts.json'), encoding='utf-8') as f:
-        parts = json.load(f) if os.path.getsize(f.name) else {}
+    # 부위 위치는 서버 규칙과 같이 쓰는 supabase/functions/_shared/ace/boss-parts.ts ('export const PARTS = ' 뒤가 JSON)
+    with open(PARTS_TS, encoding='utf-8') as f:
+        parts = json.loads(f.read().split('export const PARTS = ', 1)[1].rstrip().rstrip(';'))
     groups = [[n for n in names if n.startswith(p)] for p in ('ship-', 'boss-', 'ground-', 'item-')]
     cols = {0: 7, 1: 3, 2: 9, 3: 9}
     pad, label, width = 16, 22, 1640
@@ -180,7 +182,5 @@ def preview(names):
 
 
 if __name__ == '__main__':
-    if not os.path.exists(os.path.join(HERE, 'boss-parts.json')):
-        open(os.path.join(HERE, 'boss-parts.json'), 'w').close()
     preview(build())
     floors()

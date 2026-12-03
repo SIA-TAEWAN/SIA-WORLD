@@ -1,6 +1,7 @@
 // 시아에이스: 타이틀 → 기체·난이도 고르기 → 스테이지 → 정산 → (다음 스테이지 | 타이틀).
 // 모드 4개: 아케이드(1~12 · 이어하기 1회) · 스테이지 연습 · 보스 러시 · 끝없는 모드.
-// SIA WORLD 연동 (121_ace.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 시아코인 +1 · 고양이호는 시아코인 80개 · 랭킹은 공용 랭킹 창.
+// SIA WORLD 연동 (121_ace.sql · 180_ace_verify.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 시아코인 +1 · 고양이호는 시아코인 80개 · 랭킹은 공용 랭킹 창.
+// 서버 판(아케이드 · 보스 러시 · 끝없는 모드)은 서버가 고른 씨앗으로 시작하고, 스텝마다 넣은 입력을 기록해 조각으로 보낸다 (ace-finish 가 다시 돌려 점수를 센다).
 // 개발용: ?local=1 (로그인 없이 이 기기에만), &all=1 (모두 열림), ?stage=n, ?at=초, ?power=4, ?fps=1, ?stress=1, ?canvas=1, ?proto=1
 // 시험 페이지(아티팩트)는 window.ACE_ALL = true: 로그인 없이 이 기기에만, 모두 열림.
 import './style.css';
@@ -13,7 +14,9 @@ import { SHIPS, SHIP_ORDER, type ShipId } from './data/ships';
 import { RUSH } from './data/bosses';
 import { LAST_STAGE, MODES, PLAY_DIFFICULTIES, loadProgress, recordClear, saveProgress, shipOpen } from './game/progress';
 import { StageScene, shared, type HudState } from './scenes/StageScene';
-import { ApiError, LIMITS, getApi, type AceApi, type ServerMode } from './net/api';
+import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type ServerMode } from './net/api';
+import { ChunkSender } from './net/chunks';
+import { LogWriter, simOptions, type RunInfo } from '../../../supabase/functions/_shared/ace/replay.ts';
 import { LOCAL_MODE } from './net/local';
 import { COLOR, css } from './theme';
 import { mountSeason } from '../../../shared/season.js';
@@ -37,8 +40,9 @@ let me: WorldUser | null = null;
 let siaCoins = 0;
 
 type Mode = 'arcade' | 'practice' | 'rush' | 'endless';
-/** 이번 판. rankScore = 랭킹에 올릴 점수 (아케이드 이어하기 전 점수). id = 서버 판 번호 (연습은 없음) */
-const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, id: '' as string, kills: 0, frames: 0 };
+/** 이번 판. rankScore = 랭킹에 올릴 점수 (아케이드 이어하기 전 점수, 화면 표시용 — 서버는 다시 돌려 센다).
+ *  id = 서버 판 번호 (연습은 없음), info = 서버 판 설정 (씨앗), sender = 입력 기록 조각 보내기 */
+const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, id: '' as string, info: null as RunInfo | null, sender: null as ChunkSender | null };
 
 const LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
 const face = (id: string) => shared(`images/zodiac/face/${id}.png`);
@@ -48,7 +52,10 @@ const floorArt = (f: string) => new URL(`art/${f}.png`, location.href).href;
 const REASON: Record<string, string> = {
   'locked mode': '아직 열리지 않은 모드예요', 'locked ship': '아직 열리지 않은 기체예요', 'locked character': '고양이호는 시아코인으로 먼저 열어야 해요',
   'bad ship': '탈 수 없는 기체예요', 'bad stage': '그 스테이지는 할 수 없어요', 'too fast': '기록이 너무 빨라서 받지 않았어요',
-  'bad score': '기록이 이상해서 받지 않았어요', 'bad run': '이 판은 이미 끝났어요', 'need login': '로그인이 필요해요',
+  'bad score': '기록이 이상해서 받지 않았어요', 'bad run': '이 판은 이미 끝났어요', 'no run': '이 판은 이미 끝났어요', 'need login': '로그인이 필요해요',
+  'bad log': '기록을 확인하지 못했어요', 'too long': '기록을 확인하지 못했어요', 'bad result': '기록을 확인하지 못했어요',
+  'too late': '너무 오래된 판이에요', 'already finished': '이 판은 이미 끝났어요', 'stale seq': '다른 곳에서 이어 보낸 판이에요',
+  'old rules': '새 버전이 있어요 · 새로 고쳐 주세요',
 };
 const reasonText = (e: unknown) => (e instanceof ApiError ? REASON[e.message] ?? e.message : '서버에 연결하지 못했어요');
 
@@ -151,63 +158,52 @@ async function syncState() {
   saveProgress(progress);
 }
 
-/** 아케이드 스테이지 클리어를 서버에 (통신 오류면 두 번 더 · 서버는 놓친 앞 스테이지도 받는다) */
-async function sendClear(id: string, n: number): Promise<boolean> {
-  for (let i = 0; i < 3; i++) {
-    try {
-      const r = await api.clear(id, n);
-      progress.cleared = Math.max(progress.cleared, r.cleared);
-      if (r.cleared >= LAST_STAGE) progress.allClear = true;
-      saveProgress(progress);
-      return true;
-    } catch (e) {
-      if (i > 0 && e instanceof ApiError && e.message === 'bad stage') { await syncState().catch(() => {}); return true; }
-      if (e instanceof ApiError || i === 2) { toast('스테이지 기록을 보내지 못했어요 · ' + reasonText(e)); return false; }
-      await new Promise(r => setTimeout(r, 1500));
-    }
+/** 조각 답을 화면 진행에 (깬 스테이지 · 시아코인) */
+function applyAnswer(r: ChunkAnswer) {
+  siaCoins = r.siaCoins;
+  if (r.cleared > progress.cleared) progress.cleared = r.cleared;
+  if (r.cleared >= LAST_STAGE) progress.allClear = true;
+  saveProgress(progress);
+}
+
+/** 지금까지 쌓인 입력 기록을 한 조각으로 서버에 (보내기는 뒤에서 · 연습이면 아무것도 안 함) */
+function sendPiece() {
+  if (!run.id || !run.sender || !scene.rec) return;
+  const { log, ticks } = scene.rec.take();
+  void run.sender.push({ log, ticks, final: false });
+}
+
+/**
+ * 판 끝: 남은 기록을 마지막 조각으로 보내고 (판 번호를 비워서 두 번 보내지 않게) 서버 답을 기다린다.
+ * 서버가 다시 돌려 센 기록 · 시아코인. 연습이면 null. 못 보냈으면 까닭을 알리고 null
+ */
+async function endRun(): Promise<ChunkAnswer | null> {
+  const sender = run.sender, rec = scene.rec;
+  if (!run.id || !sender) return null;
+  run.id = ''; run.info = null; run.sender = null; scene.rec = null;
+  const { log, ticks } = rec ? rec.take() : { log: '', ticks: 0 };
+  await sender.push({ log, ticks, final: true });
+  if (!sender.finished) {
+    if (sender.stalled) await sender.retry();
+    if (!sender.finished) { toast('기록을 보내지 못했어요 · ' + reasonText(sender.dead ?? new Error())); return null; }
   }
-  return false;
+  const r = sender.last!;
+  if (r.gotCoin) toast(`시아코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
+  await syncState().catch(() => {});
+  return r;
 }
 
-/** 이 판의 격추 · 시간을 모은다 (아케이드는 스테이지마다 Sim 을 새로 만들어서) */
-function addRunTotals(sim: Sim) { run.kills += sim.kills; run.frames += sim.frame; }
-
-/** 판 끝에 보낼 것을 지금 값으로 담아 둔다 (판 번호를 비워서 두 번 보내지 않게). 연습이면 null */
-function finishSnapshot(sim: Sim, done: boolean, withThisStage = true) {
-  if (!run.id || run.mode === 'practice') return null;
-  const id = run.id;
-  run.id = '';
-  if (withThisStage) addRunTotals(sim);
-  return {
-    id,
-    args: {
-      score: Math.floor(sim.score), rankScore: Math.floor(run.continued ? run.rankScore : sim.score), kills: run.kills,
-      seconds: Math.floor(run.frames / 60), stage: run.mode === 'arcade' ? run.stage : 0, done,
-    },
-  };
+/** 결과 창의 '기록 확인 중…' 줄 (서버 판일 때만) */
+const VERIFY_NOTE = '<div class="note" id="verifyNote">기록 확인 중…</div>';
+/** 판 끝을 보내고 결과 창의 '기록 확인 중…' 을 바꾼다 */
+function finishRun(done: (r: ChunkAnswer) => string = () => '기록을 남겼어요') {
+  void endRun().then(r => {
+    const el = document.getElementById('verifyNote');
+    if (!el) return;
+    if (r) el.textContent = done(r);
+    else el.remove();
+  });
 }
-
-/** 담아 둔 판 끝을 서버에 보낸다 (통신 오류면 두 번 더). 시아코인 +1 · 최고 기록 */
-async function postFinish(snap: ReturnType<typeof finishSnapshot>) {
-  if (!snap) return;
-  for (let i = 0; i < 3; i++) {
-    try {
-      const r = await api.finish(snap.id, snap.args);
-      siaCoins = r.siaCoins;
-      if (r.gotCoin) toast(`시아코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
-      await syncState().catch(() => {});
-      return;
-    } catch (e) {
-      // 다시 보낸 것이 'bad run' 이면 앞의 것이 이미 닿은 것
-      if (i > 0 && e instanceof ApiError && e.message === 'bad run') { await syncState().catch(() => {}); return; }
-      if (e instanceof ApiError || i === 2) { toast('기록을 보내지 못했어요 · ' + reasonText(e)); return; }
-      await new Promise(r => setTimeout(r, 1500));
-    }
-  }
-}
-
-async function sendFinish(sim: Sim, done: boolean) { await postFinish(finishSnapshot(sim, done)); }
-
 // ---------------- 타이틀 ----------------
 /** 화면을 옮길 때마다 올린다 (늦게 온 서버 응답이 옛 화면의 동작을 하지 않게) */
 let viewSeq = 0;
@@ -347,7 +343,7 @@ function showPractice() {
   $('menu').querySelectorAll<HTMLButtonElement>('.st').forEach(b => b.addEventListener('click', () => {
     const n = +b.dataset.n!;
     if (n > open) { toast('아케이드에서 이 스테이지를 깨면 열려요'); return; }
-    run.id = ''; run.kills = 0; run.frames = 0;
+    run.id = ''; run.info = null; run.sender = null; scene.rec = null;
     startStage(n, true);
   }));
 }
@@ -361,11 +357,16 @@ async function startServerRun(mode: ServerMode, go: () => void, stage = 1) {
   const myView = viewSeq;
   $('app').classList.add('busy');
   try {
-    const id = await api.start(mode, progress.difficulty, progress.ship, stage);
+    const { run: id, seed } = await api.start(mode, progress.difficulty, progress.ship, stage);
     // 기다리는 사이 다른 화면으로 갔으면 시작하지 않는다 (그 판은 서버에서 하루 뒤 지워진다)
     if (myView !== viewSeq) return;
     run.id = id;
-    run.kills = 0; run.frames = 0;
+    run.info = { mode, seed, ship: progress.ship, difficulty: progress.difficulty, firstStage: stage };
+    const sender = run.sender = new ChunkSender(api, id);
+    sender.onResult = applyAnswer;
+    // 판 중간 조각이 끝내 안 가면 알린다 (판 끝에 한 번 더 보낸다)
+    sender.onError = (e, fatal) => { if (fatal) toast('기록을 보내지 못했어요 · ' + reasonText(e)); };
+    scene.rec = new LogWriter();
     go();
   } catch (e) {
     toast(reasonText(e));
@@ -396,16 +397,17 @@ function startStage(n: number, fresh: boolean, carry?: ReturnType<Sim['carry']>)
   const st = STAGES[n - 1];
   enterGame(st);
   $('stageChip').textContent = stageName(n);
-  scene.restartWith({
-    ship: progress.ship, difficulty: progress.difficulty, waves: PROTO_MODE ? PROTO : st, stage: n,
-    carry: fresh ? undefined : carry, lives: undefined, stress,
-  }, false);
+  // 서버 판은 서버 씨앗으로 (ace-finish 가 같은 설정으로 다시 돌린다), 연습은 아무 씨앗
+  scene.restartWith(run.info && run.id
+    ? { ...simOptions(run.info, n, fresh ? undefined : carry), lives: undefined, stress: false }
+    : { ship: progress.ship, difficulty: progress.difficulty, waves: PROTO_MODE ? PROTO : st, stage: n, carry: fresh ? undefined : carry, lives: undefined, stress, seed: (Math.random() * 2147483648) | 0 }, false);
   readyThen = () => {
     if (run.mode === 'practice' && fresh) scene.sim.power = 4;
     if (run.continued) scene.sim.continued = true;
+    // 개발용 건너뛰기 · 파워는 연습에서만 (서버 판은 기록이 서버 다시 돌리기와 달라진다)
     const at = Number(params.get('at')), pw = Number(params.get('power'));
-    if (ALL && at > 0) scene.sim.skipTo(at);
-    if (ALL && pw >= 1 && pw <= 4) scene.sim.power = pw;
+    if (ALL && !run.id && at > 0) scene.sim.skipTo(at);
+    if (ALL && !run.id && pw >= 1 && pw <= 4) scene.sim.power = pw;
     scene.setPaused(false);
     if (document.hidden || !document.hasFocus()) pause();
     cutin(`<b>스테이지 ${n}</b><small>${st.name}</small>`, 'stage', 2200);
@@ -417,10 +419,10 @@ function startScript(st: StageDef, lives: number) {
   run.continued = false; run.rankScore = 0;
   enterGame(st);
   $('stageChip').textContent = runLabel();
-  scene.restartWith({ ship: progress.ship, difficulty: progress.difficulty, waves: st, stage: 1, carry: undefined, lives, stress }, false);
+  scene.restartWith(run.info && run.id
+    ? { ...simOptions(run.info, 1), carry: undefined, stress: false }
+    : { ship: progress.ship, difficulty: progress.difficulty, waves: st, stage: 1, carry: undefined, lives, stress, seed: (Math.random() * 2147483648) | 0 }, false);
   readyThen = () => {
-    const pw = Number(params.get('power'));
-    if (ALL && pw >= 1 && pw <= 4) scene.sim.power = pw;
     scene.setPaused(false);
     if (document.hidden || !document.hasFocus()) pause();
     cutin(`<b>${st.name}</b><small>${run.mode === 'rush' ? `보스 ${RUSH.length}마리를 가장 빨리` : '얼마나 버틸 수 있을까?'}</small>`, 'stage', 2200);
@@ -445,7 +447,7 @@ function pause() {
       <div class="lbl">이동 감도</div>
       <div class="seg four" id="sens">${[0.8, 1, 1.25, 1.5].map(v => `<button type="button" data-v="${v}" class="${v === scene.sens ? 'on' : ''}">${v}×</button>`).join('')}</div>
       <div class="seg two"><button type="button" id="soundSet">⚙️ 소리</button><button type="button" id="liteBtn" class="${scene.lite ? 'on' : ''}">가벼운 화면</button></div>
-      <div class="seg two"><button type="button" id="fpsBtn" class="${showFps ? 'on' : ''}">성능 보기</button>${ALL ? `<button type="button" id="stressBtn" class="${stress ? 'on' : ''}">탄 400발 시험</button>` : ''}</div>
+      <div class="seg two"><button type="button" id="fpsBtn" class="${showFps ? 'on' : ''}">성능 보기</button>${ALL && !run.id ? `<button type="button" id="stressBtn" class="${stress ? 'on' : ''}">탄 400발 시험</button>` : ''}</div>
     </div>
     <div class="col">
       <button class="btn primary" id="resume" type="button">계속하기 ▶</button>
@@ -454,7 +456,7 @@ function pause() {
     ${run.mode !== 'practice' ? '<div class="note">그만두면 이 판은 기록·시아코인 없이 끝나요</div>' : ''}`, el => {
     el.querySelector('#resume')!.addEventListener('click', resume);
     el.querySelector('#restart')?.addEventListener('click', () => { closePop(); scene.newRun({ stress }); scene.sim.power = 4; scene.setPaused(false); });
-    el.querySelector('#quit')!.addEventListener('click', () => { run.id = ''; showTitle(); });
+    el.querySelector('#quit')!.addEventListener('click', () => { run.id = ''; run.info = null; run.sender = null; scene.rec = null; showTitle(); });
     el.querySelectorAll<HTMLButtonElement>('#sens button').forEach(b => b.addEventListener('click', () => {
       scene.sens = +b.dataset.v!;
       try { localStorage.setItem('ace:sens', b.dataset.v!); } catch { /* 저장 못 해도 이번 판은 그대로 */ }
@@ -477,12 +479,12 @@ function over(s: HudState) {
   bgm('lose');
   sfx('lose');
   if (run.mode === 'endless') {
-    const sec = Math.floor(sim.frame / 60), best = sec > progress.endlessBest;
-    void sendFinish(sim, false);
+    const sec = Math.floor(sim.frame / 60), best = sec > progress.endlessBest, server = !!run.id;
+    finishRun();
     popup(`<h3>${best ? '새 기록!' : '끝났어요'}</h3>
       <div class="chap">끝없는 모드 · 격추 ${s.kills} · ${s.score.toLocaleString()}점</div>
       <div class="total">${mmss(sec)}</div>
-      <div class="note">최장 ${mmss(Math.max(sec, progress.endlessBest))} 버팀</div>
+      <div class="note">최장 ${mmss(Math.max(sec, progress.endlessBest))} 버팀</div>${server ? VERIFY_NOTE : ''}
       <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('endless', () => startScript(ENDLESS_STAGE, 1)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
@@ -490,11 +492,12 @@ function over(s: HudState) {
     return;
   }
   if (run.mode === 'rush') {
-    void sendFinish(sim, false);
+    const server = !!run.id;
+    finishRun();
     popup(`<h3>격추당했어요</h3>
       <div class="chap">보스 러시 · ${sim.bossKills} / ${RUSH.length} 격파 · ${mmss(s.seconds)}</div>
       <div class="total">${s.score.toLocaleString()}</div>
-      <div class="note">보스 러시 기록은 끝까지 깼을 때 시간으로 남아요</div>
+      <div class="note">보스 러시 기록은 끝까지 깼을 때 시간으로 남아요</div>${server ? VERIFY_NOTE : ''}
       <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('rush', () => startScript(RUSH_STAGE, 3)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
@@ -507,10 +510,11 @@ function over(s: HudState) {
   }
   // 아케이드: 이어하기 1회 (점수는 0부터, 랭킹에는 이어하기 전 점수만)
   const canContinue = run.mode === 'arcade' && !run.continued;
-  if (run.mode === 'arcade' && !canContinue) void sendFinish(sim, false);
+  const server = run.mode === 'arcade' && !canContinue && !!run.id;
+  if (server) finishRun();
   popup(`<h3>격추당했어요</h3>
     <div class="chap">${stageName(run.stage)} · ${mmss(s.seconds)} · 격추 ${s.kills}</div>
-    <div class="total">${s.score.toLocaleString()}</div>
+    <div class="total">${s.score.toLocaleString()}</div>${server ? VERIFY_NOTE : ''}
     <div class="note">${canContinue ? '이어하면 이 자리에서 다시 시작해요. 점수는 0부터, 랭킹에는 지금 점수가 남아요' : run.mode === 'arcade' ? `${DIFFICULTY[progress.difficulty].label} 최고 ${Math.max(progress.best[progress.difficulty], run.rankScore).toLocaleString()}` : '연습 기록이 남았어요'}</div>
     <div class="col">${canContinue ? '<button class="btn primary" id="cont" type="button">이어하기 (1회) ▶</button><button class="btn" id="giveUp" type="button">그만하기</button>'
       : `<button class="btn primary" id="again" type="button">${run.mode === 'arcade' ? '처음부터 다시 ▶' : '다시 하기 ▶'}</button><button class="btn" id="toTitle" type="button">타이틀로</button>`}</div>`, el => {
@@ -521,7 +525,7 @@ function over(s: HudState) {
       bgm(scene.sim.boss && scene.sim.boss.def.kind === 'stage' ? 'boss' : 'main');
       toast('이어하기! 점수는 0부터');
     });
-    el.querySelector('#giveUp')?.addEventListener('click', () => { void sendFinish(sim, false); showTitle(); });
+    el.querySelector('#giveUp')?.addEventListener('click', () => { finishRun(); showTitle(); });
     el.querySelector('#again')?.addEventListener('click', () => {
       if (run.mode === 'arcade') { run.rankScore = 0; run.continued = false; void startServerRun('arcade', () => startStage(1, true)); }
       else startStage(run.stage, true);
@@ -555,12 +559,12 @@ function clear(sim: Sim) {
   };
 
   if (run.mode === 'rush') {
-    const sec = Math.floor(t.frames / 60), full = sim.fled === 0, best = full && (!progress.rushBest || sec < progress.rushBest);
-    void sendFinish(sim, full);
+    const sec = Math.floor(t.frames / 60), full = sim.fled === 0, best = full && (!progress.rushBest || sec < progress.rushBest), server = !!run.id;
+    finishRun();
     popup(`<h3>${full ? '보스 러시 완주!' : '보스 러시 끝'}</h3>
       <div class="chap">보스 ${RUSH.length}마리 · ${t.total.toLocaleString()}점</div>${tally}
       <div class="total" id="total">0:00</div>
-      <div class="note">${!full ? `도망간 보스가 ${sim.fled}마리라 기록은 남지 않아요` : best ? '새 최단 기록!' : '최단 ' + mmss(progress.rushBest)}</div>
+      <div class="note">${!full ? `도망간 보스가 ${sim.fled}마리라 기록은 남지 않아요` : best ? '새 최단 기록!' : '최단 ' + mmss(progress.rushBest)}</div>${server ? VERIFY_NOTE : ''}
       <div class="col"><button class="btn primary" id="toTitle" type="button">타이틀로 ▶</button></div>`, el => {
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
       countUp(el, sec, mmss);
@@ -574,17 +578,13 @@ function clear(sim: Sim) {
   const unlocked = arcade && !ALL ? recordClear(progress, n) : null;
   if (!arcade) progress.practice[n] = Math.max(progress.practice[n] ?? 0, t.total);
   saveProgress(progress);
-  let clearSent: Promise<boolean> = Promise.resolve(true);
-  if (arcade && run.id) {
-    const id = run.id;
-    const snap = last ? finishSnapshot(sim, true) : null;
-    clearSent = sendClear(id, n).then(ok => { if (snap) void postFinish(snap); return ok; });
-    if (!last) addRunTotals(sim);
-  }
+  // 서버에는 이 스테이지까지의 입력 기록을 보낸다 (서버가 다시 돌려 깬 것을 확인하고 기체를 연다). 마지막 스테이지면 판 끝
+  const server = arcade && !!run.id && last;
+  if (arcade && run.id) { if (last) finishRun(); else sendPiece(); }
   const u = unlocked ? SHIPS[unlocked] : null;
   popup(`<h3>${arcade && last ? '요괴왕을 물리쳤어요!' : '스테이지 클리어!'}</h3>
     <div class="chap">${stageName(n)} · ${mmss(t.frames / 60)}</div>${tally}
-    <div class="total" id="total">0</div>
+    <div class="total" id="total">0</div>${server ? VERIFY_NOTE : ''}
     ${u ? `<div class="unlock"><img src="${face(u.id)}" alt=""><div>${u.name}가 열렸어요!<small>조종사 ${u.pilot} · ${u.shotText}</small></div><span class="tag">NEW</span></div>` : ''}
     ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 시아코인 80개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
     ${arcade && last ? `<div class="note">${run.continued ? `이어하기 전 점수 ${run.rankScore.toLocaleString()}점이 기록돼요` : '보스 러시가 열렸어요!'}</div>` : ''}
@@ -593,14 +593,8 @@ function clear(sim: Sim) {
       : `<button class="btn primary" id="again" type="button">${arcade ? '타이틀로 ▶' : '다시 하기 ▶'}</button>${arcade ? '' : '<button class="btn" id="toMap" type="button">연습 지도로</button>'}`}</div>`, el => {
     el.querySelector('#next')?.addEventListener('click', () => startStage(n + 1, false, sim.carry()));
     el.querySelector('#again')?.addEventListener('click', () => (arcade ? showTitle() : startStage(n, true)));
-    // 스테이지를 깬 뒤 끝내면 그 점수로 판을 마친다 (이미 더한 이 스테이지 격추·시간은 빼고 보냄)
-    // 클리어 알림이 먼저 서버에 닿은 뒤에 끝을 보낸다 (그래야 방금 연 기체가 남는다)
-    el.querySelector('#toTitle')?.addEventListener('click', () => {
-      const snap = finishSnapshot(sim, false, false), id = snap?.id;
-      // 클리어 알림이 끝내 실패했으면 끝내기 전에 한 번 더 (기체 해금이 서버에 남게)
-      void clearSent.then(async ok => { if (!ok && id) await sendClear(id, n); await postFinish(snap); });
-      showTitle();
-    });
+    // 스테이지를 깬 뒤 끝내면 그 점수로 판을 마친다 (조각은 순서대로 가므로 이 스테이지 해금이 먼저 남는다)
+    el.querySelector('#toTitle')?.addEventListener('click', () => { finishRun(); showTitle(); });
     el.querySelector('#toMap')?.addEventListener('click', () => { showTitle(); run.mode = 'practice'; showPractice(); });
     countUp(el, t.total, v => v.toLocaleString());
   });
@@ -683,7 +677,7 @@ async function boot() {
   // 캔버스 글자(P·B·떠오르는 점수)가 Jua 로 나오게 글꼴을 먼저 읽는다 (못 읽어도 시작)
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
   scene = new StageScene({
-    hud, over, clear, event: onEvent,
+    hud, over, clear, event: onEvent, cut: sendPiece,
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }
