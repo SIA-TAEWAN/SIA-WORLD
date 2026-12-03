@@ -1339,6 +1339,23 @@ export class BattleScene extends Phaser.Scene {
     this.busy = true;
     this.coach.removeAll(true);
     this.drawUi();
+    // 연출 하나가 터져도 화면이 잠긴 채(busy) 남지 않게: 규칙 상태는 이미 바뀌어 있으니 남은 연출을 건너뛰고 상태대로 다시 그린다
+    try {
+      await this.animateEvents(ev);
+    } catch (err) {
+      console.error('[card] 연출 실패', err);
+    }
+    this.cur = null;
+    this.busy = false;
+    if (this.battle().over) {
+      this.hooks.done();
+      return;
+    }
+    this.render();
+    this.scheduleAutoEnd();
+  }
+
+  private async animateEvents(ev: SimEvent[]) {
     for (const e of ev) {
       switch (e.e) {
         case 'play': {
@@ -1456,9 +1473,12 @@ export class BattleScene extends Phaser.Scene {
           if (d) d.block = 0;
           if (v && f) {
             this.speech(v.x, v.y - v.r - 50, e.name);
-            const m = moveDef(enemyDef(f.id), f.phase, e.move);
+            // 행동의 단계는 지금 단계와 다를 수 있다: 행동 뒤 화상 · 반격으로 같은 차례에 단계가 바뀌면 f.phase 는 이미 새 단계라
+            // moveDef(…, f.phase, …) 가 '모르는 행동'으로 터져 연출이 멈췄다 (장산범 덮치기 뒤 화상으로 2단계) → 모든 단계에서 찾는다
+            const fd = enemyDef(f.id);
+            const m = [fd.phase1, fd.phase2, fd.phase3].flatMap((ph) => ph?.moves ?? []).find((x) => x.id === e.move);
             const atkKey = v.art ? `${v.art}-atk` : '';
-            if ((f.boss || f.elite) && m.intent === 'atk' && this.textures.exists(atkKey)) await this.bossStrike(v, atkKey);
+            if ((f.boss || f.elite) && m?.intent === 'atk' && this.textures.exists(atkKey)) await this.bossStrike(v, atkKey);
             else {
               this.tweens.add({ targets: v.c, y: v.y + 34, duration: 140, yoyo: true, ease: 'Quad.easeOut' });
               await this.wait(380);
@@ -1645,14 +1665,6 @@ export class BattleScene extends Phaser.Scene {
           break;
       }
     }
-    this.cur = null;
-    this.busy = false;
-    if (this.battle().over) {
-      this.hooks.done();
-      return;
-    }
-    this.render();
-    this.scheduleAutoEnd();
   }
 
   /**
