@@ -13,7 +13,7 @@ export const CH07_DOG: ChapterDef = {
   bossBg: 'r11',
   targetSec: 480,
   clearXp: 400,
-  foeHpPct: 165,
+  foeHpPct: 145,
   foeDmgPct: 155,
   intro: ['개 마을 야경꾼: 밤마다 골목에서 그림자가 사람을 쫓아와요!', '등불을 꼭 쥐고 따라오세요. 그림자 요괴의 소굴은 골목 끝이에요.'],
   sections: [

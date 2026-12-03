@@ -92,7 +92,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     if (o.owner >= 0) continue;
     const ahead = (p.x - o.x) * Math.sign(o.vx);
     const eta = ahead / Math.max(1, Math.abs(o.vx));
-    if (ahead > 0 && eta >= (o.kind === 'boulder' ? 4 : 8) && eta <= (o.kind === 'boulder' ? 12 : 16) && Math.abs(o.y - p.y) < (o.kind === 'boulder' ? 40 : 30) * P && p.z === 0 && (p.act === 'none' || p.act === 'shoot')) { v = 0; tap(INPUT.JUMP); return done(); }
+    if (ahead > 0 && eta >= (o.kind === 'boulder' ? 4 : 3) && eta <= (o.kind === 'boulder' ? 12 : 16) && Math.abs(o.y - p.y) < (o.kind === 'boulder' ? 40 : 30) * P && p.z === 0 && (p.act === 'none' || p.act === 'shoot')) { v = 0; tap(INPUT.JUMP); return done(); }
   }
   // 황소 · 말 탄 요괴 줄 피하기
   for (const h of s.hazards) {
@@ -126,15 +126,24 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   if (boss) {
     // 돌진 줄 피하기
     if ((boss.st === 'bWarn' || boss.st === 'bCharge') && Math.abs(boss.y - p.y) < 70 * P) {
-      v |= boss.y >= p.y ? INPUT.UP : INPUT.DOWN;
+      // 위 · 아래 가운데 갈 수 있는 쪽으로 (화면 끝에서 오가며 멈추지 않게)
+      const up = boss.y - 72 * P >= 22 * P && (boss.y >= p.y || boss.y + 72 * P > 150 * P);
+      v |= up ? INPUT.UP : INPUT.DOWN;
       if (Math.abs(boss.x - p.x) < 150 * P) v |= boss.x >= p.x ? INPUT.LEFT : INPUT.RIGHT;
-      if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
-      if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
+      if (p.act === 'atk') tap(INPUT.DASH);
       return done();
     }
-    if (boss.st === 'bAir' && Math.abs(boss.aimX - p.x) < 190 * P && Math.abs(boss.aimY - p.y) < 80 * P) {
-      v |= boss.aimX >= p.x ? INPUT.LEFT : INPUT.RIGHT;
-      v |= boss.aimY >= p.y ? INPUT.UP : INPUT.DOWN;
+    if ((boss.st === 'bAir' || boss.st === 'bUp') && Math.abs(boss.aimX - p.x) < 190 * P && Math.abs(boss.aimY - p.y) < 80 * P) {
+      let left = boss.aimX >= p.x;
+      if (left && p.x < s.camX + 120 * P) left = false;
+      if (!left && p.x > s.camX + VIEW_W - 120 * P) left = true;
+      v |= left ? INPUT.LEFT : INPUT.RIGHT;
+      const sl = BOSSES[boss.kind]?.slam;
+      const ry = Math.trunc((sl?.radius ?? 120) * 45 / 100 + 18) * P;
+      const yUp = boss.aimY - ry, yDown = boss.aimY + ry;
+      const ty = yUp < 22 * P ? yDown : yDown > 150 * P ? yUp : (Math.abs(yUp - p.y) <= Math.abs(yDown - p.y) ? yUp : yDown);
+      if (Math.abs(ty - p.y) > 3 * P) v |= ty < p.y ? INPUT.UP : INPUT.DOWN;
+      if (p.act === 'atk') tap(INPUT.DASH);
       return done();
     }
     // 바위 던지기: 다른 줄로 비켜섬
@@ -146,38 +155,56 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     if (boss.st === 'bStomp' && boss.t >= 40 && p.z === 0) { tap(INPUT.JUMP); return done(); }
     const b = BOSSES[boss.kind];
     if (b) {
-      // 줄 불길: 예고 동안 보스 줄에서 비킴
-      if (boss.st === 'bBreath' && Math.abs(boss.y - p.y) < 50 * P) {
+      // 줄 불길 · 회오리 바람: 예고 동안 보스 줄에서 비킴
+      if ((boss.st === 'bBreath' || (boss.st === 'bGust' && (p.x - boss.x) * boss.dir > 0)) && Math.abs(boss.y - p.y) < 62 * P) {
+        if (p.act === 'atk') tap(INPUT.DASH);
         v |= boss.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
         if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
         if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
         return done();
       }
-      // 탄 여러 발: 보스 앞이면 줄을 바꾸며 등 뒤로 (돌아서는 동안 등을 친다)
-      if (boss.st === 'bVolley' && (p.x - boss.x) * boss.dir > 0 && Math.abs(boss.y - p.y) < 90 * P) {
-        v |= p.y >= boss.y ? INPUT.DOWN : INPUT.UP;
-        if (p.y < 30 * P) v = (v & ~INPUT.UP) | INPUT.DOWN;
-        if (p.y > 126 * P) v = (v & ~INPUT.DOWN) | INPUT.UP;
-        if (Math.abs(p.x - boss.x) < 200 * P) v |= boss.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
+      // 탄 여러 발: 보스 앞이면 서서 기다렸다가 탄이 닿기 직전에 점프 (땅에 깔린 탄)
+      if (boss.st === 'bVolley' && b.volley && (p.x - boss.x) * boss.dir > 0 && Math.abs(boss.y - p.y) < 110 * P) {
+        const vo = b.volley;
+        const wind = pacedOf(boss, b, vo.wind);
+        const travel = Math.max(0, Math.trunc((Math.abs(p.x - boss.x) - (ENEMIES[boss.kind].bw + 10) * P) / (vo.speed * P)));
+        const n = vo.every === 0 ? 1 : vo.n;
+        for (let i = 0; i < n; i++) {
+          const arrive = wind + i * vo.every + travel;
+          if (boss.t >= arrive - 9 && boss.t <= arrive - 3 && p.z === 0 && p.act === 'none') { tap(INPUT.JUMP); return done(); }
+        }
+        if (p.act === 'atk' && boss.t >= wind + travel - 14) tap(INPUT.DASH);
         return done();
       }
       // 번개: 예고 자리에서 벗어남
       if (boss.st === 'bBolt' && b.bolt) {
-        const r = (b.bolt.radius + 26) * P;
-        const spot = boltSpots(s, boss).find((q) => Math.abs(p.x - q.x) <= r && Math.abs(p.y - q.y) <= Math.trunc(r * 70 / 100));
-        if (spot) {
-          v |= p.x >= spot.x ? INPUT.RIGHT : INPUT.LEFT;
-          if (p.x < s.camX + 80 * P) v = (v & ~INPUT.LEFT) | INPUT.RIGHT;
-          if (p.x > s.camX + VIEW_W - 80 * P) v = (v & ~INPUT.RIGHT) | INPUT.LEFT;
-          v |= p.y >= spot.y ? INPUT.DOWN : INPUT.UP;
-          return done();
+        const r = (b.bolt.radius + 24) * P, ry = Math.trunc(b.bolt.radius * P * 60 / 100) + 16 * P;
+        const spots = boltSpots(s, boss);
+        const safe = (x: number, y: number) => spots.every((q) => Math.abs(x - q.x) > r || Math.abs(y - q.y) > ry);
+        if (!safe(p.x, p.y)) {
+          // 가장 빨리 닿는 안전한 자리 (옆으로 1px = 앞뒤로 1.4px 쯤)
+          let best: [number, number] | null = null, bestCost = 1e9;
+          for (let dx = -240; dx <= 240; dx += 20) for (let dy = -90; dy <= 90; dy += 10) {
+            const x = p.x + dx * P, y = p.y + dy * P;
+            if (x < s.camX + 50 * P || x > s.camX + VIEW_W - 50 * P || y < 20 * P || y > 150 * P || !safe(x, y)) continue;
+            const cost = Math.max(Math.abs(dx) * 10, Math.abs(dy) * 14);
+            if (cost < bestCost) { bestCost = cost; best = [x, y]; }
+          }
+          if (best) {
+            if (Math.abs(best[0] - p.x) > 6 * P) v |= best[0] > p.x ? INPUT.RIGHT : INPUT.LEFT;
+            if (Math.abs(best[1] - p.y) > 3 * P) v |= best[1] > p.y ? INPUT.DOWN : INPUT.UP;
+            // 칼질 중이거나 멀면 대시로 끊고 빠져나감
+            if (Math.abs(best[0] - p.x) > 40 * P || p.act === 'atk') tap(INPUT.DASH);
+            return done();
+          }
         }
       }
       // 휩쓸기: 때맞춰 점프
       if (boss.st === 'bSweep' && b.sweep && Math.abs(p.x - boss.x) <= (b.sweep.radius + 60) * P && Math.abs(p.y - boss.y) <= 80 * P) {
         const warn = pacedOf(boss, b, b.sweep.warn);
-        if (boss.t >= warn - 12 && p.z === 0) { tap(INPUT.JUMP); return done(); }
-        if (boss.t < warn - 12) return done();
+        // 휘두르던 칼이 끝난 뒤에 뛴다 (칼질 중 점프 = 올려치기라 안 뜸)
+        if (boss.t >= warn - 20 && p.z === 0 && p.act === 'none') { tap(INPUT.JUMP); return done(); }
+        return done();
       }
       // 사라졌다 등 뒤에서 베기: 나타나면 거리를 벌림
       if (boss.st === 'bBlink' && b.blink && boss.aimX === 0 && boss.t < b.blink.out + pacedOf(boss, b, b.blink.wind) + 2) {

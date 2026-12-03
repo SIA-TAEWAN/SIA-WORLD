@@ -15,7 +15,7 @@ export const CH06_MONKEY: ChapterDef = {
   bossBg: 'r09',
   targetSec: 480,
   clearXp: 1150,
-  foeHpPct: 150,
+  foeHpPct: 135,
   foeDmgPct: 145,
   intro: ['원숭이 스님: 손오공 요괴가 탑 꼭대기에서 사원을 어지럽히고 있어요.', '2층에는 오래된 석상이 지키는 보물이 있다지요. 석상을 발판에 올려 보세요.'],
   sections: [

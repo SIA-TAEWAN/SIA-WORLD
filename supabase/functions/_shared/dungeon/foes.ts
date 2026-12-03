@@ -36,11 +36,11 @@ function targetOf(s: GameState, e: Enemy): Hero | null {
   return n;
 }
 
-function enemyMove(s: GameState, e: Enemy, dx: number, dy: number, solid = true) {
+function enemyMove(s: GameState, e: Enemy, dx: number, dy: number, solid = true): boolean {
   const d = edef(e);
   let mx = dx, my = dy;
   if (e.weak > 0) { mx = idiv(mx * 6, 10); my = idiv(my * 6, 10); }
-  tryMove(s, 1, e.id, e, mx, my, d.bw * P, d.bd * P, d.h * P, idiv(u10(d.walkY10), 2), solid && enemySolid(e));
+  return tryMove(s, 1, e.id, e, mx, my, d.bw * P, d.bd * P, d.h * P, idiv(u10(d.walkY10), 2), solid && enemySolid(e));
 }
 
 /** 바라볼 방향이 바뀌면 돌아서는 시간 (모든 요괴 약 0.3초 — 도적이 등 뒤를 노리는 틈) */
@@ -194,7 +194,7 @@ export function enemyStep(s: GameState, e: Enemy) {
     if (e.x < s.camX + 40 * P) mx = speedX; else if (e.x > s.camX + VIEW_W - 40 * P) mx = -speedX;
     const my = Math.abs(dy) > 6 * P ? sign(dy) * speedY : 0;
     if (!face(e, wantDir)) return;
-    if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my);
+    if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my, onScreen(s, e.x, 10 * P));
     if (d.ai === 'caster') {
       e.left++;
       if (e.left >= FOE.teleEvery && ready) { e.left = 0; e.st = 'tele'; e.t = 0; return; }
@@ -221,13 +221,19 @@ export function enemyStep(s: GameState, e: Enemy) {
   const wantX = clamp(h.x + side * (d.atk.reach - 18) * P, s.camX + 30 * P, s.camX + VIEW_W - 30 * P);
   let dx = wantX - e.x;
   const dy = h.y - e.y;
-  if (!onScreen(s, e.x, 10 * P)) dx = e.x < s.camX ? speedX * 4 : -speedX * 4;
+  if (!onScreen(s, e.x, 10 * P)) dx = e.x < s.camX ? VIEW_W : -VIEW_W; // 화면 밖이면 일단 들어온다 (느린 요괴도)
   const mx = Math.abs(dx) > 4 * P ? sign(dx) * speedX : 0;
   const my = Math.abs(dy) > 4 * P ? sign(dy) * speedY : 0;
   if (!face(e, wantDir)) return;
-  if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my);
+  // 화면 밖에서는 막히지 않고 들어온다 (석상 조각 · 소품에 걸려 영영 못 들어오던 것)
+  if ((mx !== 0 || my !== 0) && !enemyMove(s, e, mx, my, onScreen(s, e.x, 10 * P)) && mx === 0 && my !== 0) {
+    // 줄을 맞추려는데 사람 몸에 막히면 한 걸음 물러나 비켜 간다 (서로 막혀 둘 다 멈추던 것)
+    enemyMove(s, e, side * speedX, 0);
+  }
   const fx = (h.x - e.x) * e.dir;
-  if (e.cd === 0 && ready && fx > 0 && fx <= d.atk.reach * P + HERO_BODY.bw * P && Math.abs(dy) <= COMBAT.tol * P) {
+  // 근접은 몸이 반쯤 보이면 휘두른다 (사람이 화면 끝에 붙어 서면 요괴가 그 너머에 막혀 영영 못 치던 것)
+  const reach = onScreen(s, e.x, -d.bw * P);
+  if (e.cd === 0 && reach && fx > 0 && fx <= d.atk.reach * P + HERO_BODY.bw * P && Math.abs(dy) <= COMBAT.tol * P) {
     // 방망이 도깨비: 내려치기와 잡기를 번갈아
     if (d.ai === 'club' && e.pat++ % 2 === 1 && fx <= FOE.grabReach * P + HERO_BODY.bw * P) { e.st = 'gwind'; e.t = 0; return; }
     e.st = 'wind'; e.t = 0;
@@ -354,8 +360,13 @@ export function boltSpots(s: GameState, e: Enemy): { x: number; y: number }[] {
 
 /** 보스 탄 한 발 (줄 y 로) */
 function bossShot(s: GameState, e: Enemy, kind: 'efire' | 'eice' | 'rock', speed: number, dmg: number, y: number) {
+  const n = s.shots.length;
   enemyShot(s, e, kind, speed, dmg, clamp(y, yMinAt(s, e.x) + 6 * P, DEPTH - 6 * P));
+  // 보스 탄은 땅에 깔려 날아온다 (점프로 넘을 수 있게)
+  if (s.shots.length > n) s.shots[n].z = BOSS_SHOT_Z * P;
 }
+/** 보스 탄 높이 px (요괴 탄은 40) */
+export const BOSS_SHOT_Z = 12;
 
 export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   const d = edef(e);
@@ -507,11 +518,11 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
       const warn = paced(k.warn, pace);
       if (e.t === warn) {
         emit(s, { t: 'gust', dir: e.dir });
-        for (const p of s.players) if (active(p) && (p.x - e.x) * e.dir > 0 && Math.abs(p.x - e.x) <= 400 * P) hurtHero(s, p, k.dmg, e.x);
+        for (const p of s.players) if (active(p) && inGust(e, p)) hurtHero(s, p, k.dmg, e.x);
       }
       if (e.t > warn && e.t <= warn + k.len) {
         for (const p of s.players) {
-          if (!active(p) || p.act === 'grabbed') continue;
+          if (!active(p) || p.act === 'grabbed' || !inGust(e, p)) continue;
           const away = p.x >= e.x ? 1 : -1;
           const push = (p.act === 'guard' ? idiv(k.push, 2) : k.push) * P;
           tryMove(s, 0, p.idx, p, away * push, 0, HERO_BODY.bw * P, HERO_BODY.bd * P, HERO_BODY.h * P, 0, true);
@@ -602,6 +613,10 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
     emit(s, { t: 'bossWarn', kind: move });
   }
 }
+
+/** 회오리 바람이 닿는 곳: 보스 앞 400px, 보스 줄 위아래 GUST_DY px (줄을 바꾸면 피함) */
+export const GUST_DY = 46;
+const inGust = (e: Enemy, p: Hero) => (p.x - e.x) * e.dir > 0 && Math.abs(p.x - e.x) <= 400 * P && Math.abs(p.y - e.y) <= GUST_DY * P;
 
 /** 차례로 쏘는 탄의 줄 (가운데 → 앞 → 뒤 …, spread 배) */
 const VOLLEY_STEP = [0, 1, -1, 2, -2];

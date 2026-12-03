@@ -127,28 +127,28 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     atk: { reach: 130, wind: 60, recover: 60, dmg: 20, cd: 40 }, stun: 30, xp: 150, score: 5000, heavy: true, ghost: false, big: true,
   }),
   // ---- 3장부터의 보스: 체력 = 그 장 목표 레벨 · 장비(KIT_AT_CHAPTER) 기사 콤보 × 콤보 수 (PRD 곡선 1장 18 · 2장 28 → 3장 32 · 4장 36 · 5장 36 · 6장 40 · 7장 42 · 8장 26 + 36) ----
-  /** 2장(대나무숲) 구미호: 콤보 28번 (Lv3 37 × 28) — 사라졌다 등 뒤에서 할퀴기 · 여우불 세 갈래 · 달려들기 */
+  /** 2장(대나무숲) 구미호: 사라졌다 등 뒤에서 할퀴기 · 여우불 세 갈래 · 달려들기 */
   gumiho: B('gumiho', '구미호', 850, 62, 18, 250, 18, 150, 5000),
-  /** 3장(달나라) 방아 요괴: 콤보 32번 (Lv5 무기+1 47 × 32) — 방아 찧기 · 떡 굴리기 · 쿵쿵 · 절구 휘두르기 */
+  /** 3장(달나라) 방아 요괴: 방아 찧기 · 떡 굴리기 · 쿵쿵 · 절구 휘두르기 */
   mortar: B('mortar', '방아 요괴', 1150, 66, 20, 280, 13, 260, 7000),
-  /** 3장(동굴) 불뱀: 콤보 32번 — 줄 불길 · 꼬리 휩쓸기 · 미끄러져 돌진, 30% 아래 불비늘 (앞 피해 절반) */
+  /** 3장(동굴) 불뱀: 줄 불길 · 꼬리 휩쓸기 · 미끄러져 돌진, 30% 아래 불비늘 (앞 피해 절반) */
   fireSnake: B('fireSnake', '불뱀', 1100, 70, 18, 250, 15, 260, 7000),
-  /** 4장(용궁) 이무기: 콤보 36번 (Lv7 무기+1 51 × 36) — 중간 보스 장 */
-  imugi: B('imugi', '이무기', 1350, 72, 20, 300, 14, 420, 9000),
-  /** 5장(초원) 바람 요괴: 콤보 36번 (Lv10 무기+1 57 × 36) — 회오리 바람 · 날리는 돌 · 두 번 돌진 */
-  windYokai: B('windYokai', '바람 요괴', 1450, 70, 20, 270, 17, 480, 10000),
-  /** 5장(구름 목장) 구름 요괴: 콤보 36번 — 번개 세 줄기 · 우박 · 구름째 내려앉기 */
-  cloudYokai: B('cloudYokai', '구름 요괴', 1450, 68, 20, 300, 12, 480, 10000),
-  /** 6장(산속 사원) 손오공 요괴: 콤보 40번 (Lv12 무기+2 69 × 40) — 순간 이동 · 여의봉 내려찍기 · 여의봉 던지기 · 근두운 돌진 · 털 분신 */
-  monkeyKing: B('monkeyKing', '손오공 요괴', 1750, 60, 18, 270, 18, 620, 12000),
-  /** 6장(장터 지붕) 번개 닭 요괴: 콤보 40번 — 번개 · 두 번 돌진 · 날개 휩쓸기 · 불꽃 깃털 */
-  thunderRooster: B('thunderRooster', '번개 닭 요괴', 1750, 64, 18, 280, 17, 620, 12000),
-  /** 7장(밤 골목) 그림자 요괴: 콤보 42번 (Lv15 무기+2 75 × 42) — 그림자 (성스러운 무기 · 메이스 ×1.5) */
-  shadowBoss: B('shadowBoss', '그림자 요괴', 2000, 70, 20, 300, 15, 720, 14000, { shadow: true }),
-  /** 8장(요괴 궁궐) 요괴 왕: 콤보 26번 (Lv17 무기+2 80 × 26) → 쓰러지면 그림자 용 */
-  yokaiKing: B('yokaiKing', '요괴 왕', 1250, 66, 20, 320, 14, 500, 15000),
-  /** 8장 2단계 그림자 용: 콤보 36번 — 그림자 (성스러운 무기 · 메이스 ×1.5), 최종 보스 */
-  shadowDragon: B('shadowDragon', '그림자 용', 1750, 80, 22, 330, 14, 900, 30000, { shadow: true }),
+  /** 4장(용궁) 이무기: 중간 보스 장 */
+  imugi: B('imugi', '이무기', 1250, 72, 20, 300, 14, 420, 9000),
+  /** 5장(초원) 바람 요괴: 회오리 바람 · 날리는 돌 · 두 번 돌진 */
+  windYokai: B('windYokai', '바람 요괴', 1350, 70, 20, 270, 17, 480, 10000),
+  /** 5장(구름 목장) 구름 요괴: 번개 세 줄기 · 우박 · 구름째 내려앉기 */
+  cloudYokai: B('cloudYokai', '구름 요괴', 1350, 68, 20, 300, 12, 480, 10000),
+  /** 6장(산속 사원) 손오공 요괴: 순간 이동 · 여의봉 내려찍기 · 여의봉 던지기 · 근두운 돌진 · 털 분신 */
+  monkeyKing: B('monkeyKing', '손오공 요괴', 1550, 60, 18, 270, 18, 620, 12000),
+  /** 6장(장터 지붕) 번개 닭 요괴: 번개 · 두 번 돌진 · 날개 휩쓸기 · 불꽃 깃털 */
+  thunderRooster: B('thunderRooster', '번개 닭 요괴', 1550, 64, 18, 280, 17, 620, 12000),
+  /** 7장(밤 골목) 그림자 요괴: 그림자 (성스러운 무기 · 메이스 ×1.5) */
+  shadowBoss: B('shadowBoss', '그림자 요괴', 1750, 70, 20, 300, 15, 720, 14000, { shadow: true }),
+  /** 8장(요괴 궁궐) 요괴 왕 → 쓰러지면 그림자 용 */
+  yokaiKing: B('yokaiKing', '요괴 왕', 1100, 66, 20, 320, 14, 500, 15000),
+  /** 8장 2단계 그림자 용: 그림자 (성스러운 무기 · 메이스 ×1.5), 최종 보스 */
+  shadowDragon: B('shadowDragon', '그림자 용', 1550, 80, 22, 330, 14, 900, 30000, { shadow: true }),
 };
 
 /** 보스 요괴 칸 (공격 숫자는 BOSSES 표가 씀) */
@@ -227,7 +227,7 @@ export interface BossDef {
    *  blink  out 틱 사라졌다가 노리는 사람 등 뒤 dist px 에 나타나 wind 틱 뒤 앞을 벰 (넘어짐)
    *  bolt   노리는 사람 둘레 n 자리 (boltSpots) 에 그림자 예고 warn 틱 → 번개 (점프로 못 피함 — 자리를 벗어나야)
    *  breath 사람 줄에서 화면 끝까지 줄 불길 (warn 틱 예고 뒤 len 틱, 점프로 넘거나 다른 줄로)
-   *  gust   warn 틱 뒤 len 틱 동안 사람을 push px/틱 으로 밀어냄 (막기는 절반), 앞쪽 400px 안이면 dmg
+   *  gust   warn 틱 뒤 len 틱 동안 보스 앞 400px · 보스 줄 위아래 46px (foes.ts GUST_DY) 안의 사람을 push px/틱 으로 밀어냄 (막기는 절반) + dmg
    *  sweep  꼬리 · 날개 휩쓸기: 둘레 radius px 안 땅에 있는 사람은 넘어짐 (점프로 피함)
    */
   volley?: { wind: number; n: number; kind: 'efire' | 'eice' | 'rock'; speed: number; dmg: number; every: number; spread: number; gap: number };
@@ -398,8 +398,8 @@ Object.assign(BOSSES, {
       { fromPct: 50, moves: ['blink', 'bolt', 'volley', 'sweep'], summon: { e: 'undead', n: 3, times: 2 } },
       { fromPct: 25, moves: ['blink', 'bolt', 'volley', 'sweep'], armorFront: 50, pacePct: 70 },
     ],
-    volley: { wind: 30, n: 3, kind: 'eice', speed: 8, dmg: 12, every: 0, spread: 64, gap: 45 },
-    blink: { out: 30, dist: 130, wind: 26, reach: 130, dmg: 18, gap: 55 },
+    volley: { wind: 34, n: 3, kind: 'efire', speed: 7, dmg: 10, every: 0, spread: 64, gap: 50 },
+    blink: { out: 30, dist: 130, wind: 26, reach: 130, dmg: 16, gap: 55 },
     bolt: { n: 3, warn: 60, radius: 70, dmg: 18, gap: 50 },
     sweep: { warn: 40, radius: 220, dmg: 16, gap: 50 },
   }),
@@ -426,7 +426,7 @@ Object.assign(BOSSES, {
     breath: { warn: 55, len: 55, dmg: 20, gap: 55 },
     sweep: { warn: 42, radius: 240, dmg: 18, gap: 50 },
     bolt: { n: 4, warn: 60, radius: 70, dmg: 18, gap: 50 },
-    volley: { wind: 30, n: 3, kind: 'eice', speed: 8, dmg: 12, every: 0, spread: 64, gap: 45 },
+    volley: { wind: 34, n: 3, kind: 'efire', speed: 7, dmg: 12, every: 0, spread: 64, gap: 50 },
   }),
 } satisfies Partial<Record<EnemyKind, BossDef>>);
 

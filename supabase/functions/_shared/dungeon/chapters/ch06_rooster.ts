@@ -14,7 +14,7 @@ export const CH06_ROOSTER: ChapterDef = {
   bossBg: 'r10',
   targetSec: 480,
   clearXp: 1150,
-  foeHpPct: 150,
+  foeHpPct: 135,
   foeDmgPct: 145,
   intro: ['닭 마을 장사꾼: 번개 닭 요괴가 장터 지붕 위로 달아났어요!', '지붕 위로 쫓아가요! 멈추지 말고 달려요!'],
   sections: [

@@ -129,7 +129,7 @@ export function blocker(s: GameState, selfKind: 0 | 1, self: number, x: number, 
     if (hits(o.x, o.y, HERO_BODY.bw * P, HERO_BODY.bd * P)) return o.y;
   }
   for (const e of s.enemies) {
-    if ((selfKind === 1 && e.id === self) || !enemySolid(e)) continue;
+    if ((selfKind === 1 && (e.id === self || e.st === 'sleep')) || !enemySolid(e)) continue;
     const d = edef(e);
     if (z >= d.h * P || e.z >= h) continue;
     if (hits(e.x, e.y, d.bw * P, d.bd * P)) return e.y;
@@ -181,10 +181,11 @@ export function clampHero(s: GameState, p: Hero) {
 
 /** 어쩔 수 없이 겹친 것 (나옴 · 일어남 · 순간 이동 도착) 을 한 틱에 조금씩 풀어 준다. 순서는 사람 idx → 요괴 id → 소품 → 석상 */
 export function separate(s: GameState) {
-  interface B { bw: number; bd: number; heavy: boolean; ref: { x: number; y: number }; fixed: boolean }
+  // foe: 0 요괴 아님 · 1 요괴 · 2 잠든 석상 요괴 (요괴끼리는 잠든 석상을 지나간다)
+  interface B { bw: number; bd: number; heavy: boolean; ref: { x: number; y: number }; fixed: boolean; foe?: number }
   const list: B[] = [];
   for (const p of s.players) if (heroSolid(p) && p.z === 0) list.push({ bw: HERO_BODY.bw * P, bd: HERO_BODY.bd * P, heavy: false, ref: p, fixed: false });
-  for (const e of s.enemies) if (enemySolid(e) && e.z === 0) { const d = edef(e); list.push({ bw: d.bw * P, bd: d.bd * P, heavy: d.heavy, ref: e, fixed: false }); }
+  for (const e of s.enemies) if (enemySolid(e) && e.z === 0) { const d = edef(e); list.push({ bw: d.bw * P, bd: d.bd * P, heavy: d.heavy, ref: e, fixed: false, foe: e.st === 'sleep' ? 2 : 1 }); }
   for (const o of s.props) if (!o.broken && !o.alt && !o.hidden && o.kind !== 'gate') { const b = PROP_BODY[o.kind]; list.push({ bw: b.bw * P, bd: b.bd * P, heavy: true, ref: o, fixed: true }); }
   for (const st of s.statues) list.push({ bw: GIMMICK.statueBw * P, bd: GIMMICK.statueBd * P, heavy: true, ref: statuePos(s, st), fixed: true });
   const STEP = 2 * P;
@@ -192,6 +193,7 @@ export function separate(s: GameState) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
       if (a.heavy && b.heavy) continue;
+      if (a.foe && b.foe && a.foe + b.foe >= 3) continue;
       const dx = b.ref.x - a.ref.x, dy = b.ref.y - a.ref.y;
       const px = a.bw + b.bw - Math.abs(dx), py = a.bd + b.bd - Math.abs(dy);
       if (px <= 0 || py <= 0) continue;
