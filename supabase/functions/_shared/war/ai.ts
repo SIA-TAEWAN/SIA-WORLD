@@ -185,7 +185,7 @@ export class MapAi {
     }
     let best: { to: number; ship: boolean } | null = null;
     let bestScore = 10;
-    // 같은 점수면 적 수도에 가까운 곳 → 위쪽(거울 대칭 번호가 작은 곳) 먼저: 두 진영이 똑같이 판단하게
+    // 같은 점수면 적 수도에 가까운 곳 → 거울 대칭 번호가 작은 곳 먼저: 두 진영이 똑같이 판단하게 (규칙 6 의 북쪽 줄 12~16 은 번호가 커서 맨 나중)
     const order = reachable(s, a).map(([t]) => t).sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y));
     for (const to of order) {
       // 철도역 20 · 광산(규칙 6, 보급 때 💰2) 14
@@ -226,7 +226,8 @@ export class MapAi {
         if (armiesAt(s, to, enemy).length && ratioAt(to) < MAP_AI.attackNeed[this.diff] + 30) continue;
         const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
         if (near * 100 > myP * 80) continue;
-        const score = 40 + (dE[to] === 1 ? 25 : 0) + (s.owner[to] === enemy ? 10 : 0) + this.rng.int(0, MAP_AI.noise[this.diff]);
+        // 위에서 적 수도 옆(dE 1)만 남겼으니 +25 는 늘 붙는다
+        const score = 65 + (s.owner[to] === enemy ? 10 : 0) + this.rng.int(0, MAP_AI.noise[this.diff]);
         if (score > bestScore) {
           bestScore = score;
           best = { to, ship: true };
