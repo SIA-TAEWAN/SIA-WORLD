@@ -1680,7 +1680,7 @@ body.in-game .sound-fab {
   font-style: normal;
   line-height: 1;
 }
-/* '시아코인 100개로 열기': 한 번 누르면 확인 글(armed), 한 번 더 누르면 산다 */
+/* '시아코인 80개로 열기': 한 번 누르면 확인 글(armed), 한 번 더 누르면 산다 */
 .unlock-btn {
   font: inherit;
   font-size: 14px;

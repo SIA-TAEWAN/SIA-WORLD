@@ -103,7 +103,7 @@ export const HEROES: HeroDef[] = [
     unique: U('복주머니', '마력을 60% 회복한다', '🐷', 30, 'coin', [{ t: 'heal', mp: 0.6 }], 0),
   },
   {
-    id: 'cat', animal: '고양이', name: '야옹이', stats: S({ hp: 1.03, mp: 1.03, atk: 1.07, def: 1.03, speed: 1.07, crit: 1.08 }), weapon: 'sword', home: 0, join: 0, hidden: true, price: 100,
+    id: 'cat', animal: '고양이', name: '야옹이', stats: S({ hp: 1.03, mp: 1.03, atk: 1.07, def: 1.03, speed: 1.07, crit: 1.08 }), weapon: 'sword', home: 0, join: 0, hidden: true, price: 80,
     unique: U('발톱 춤', '요괴 여섯을 옮겨 다니며 할퀸다', '🐱', 18, 'survSlash', [{ t: 'chain', range: 360, jumps: 6, jumpRange: 300, mul: 2.2, falloff: 1, kb: 60 }]),
   },
 ];
