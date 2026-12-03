@@ -287,7 +287,9 @@ ok(row.setup.admin === false && row.setup.opp_tank === 'random' && row.seed === 
 const ag = aiGame(g6);
 const p6 = botPlay(ag.setups, ag.mapId, g6.seed, ag.options, 6, 400, new Rng(g6.seed ^ AI_RNG_SALT));
 ok(p6.match.over, `AI 판 끝 (${p6.log.length}턴, 이긴 팀 ${p6.match.winner})`);
-ok((await call(d, 'select public.ai_match_finish($1, true) r', [st.id])).error?.includes('use tank-finish') === true, '기기가 보낸 승패는 안 받는다');
+// 187 은 탱크 판을 'use tank-finish' 로 거절하고, 188 은 ai_match_finish 자체를 사용자에게서 거둔다 — 어느 쪽이든 거절
+{ const e = (await call(d, 'select public.ai_match_finish($1, true) r', [st.id])).error ?? '';
+  ok(e.includes('use tank-finish') || e.includes('permission'), '기기가 보낸 승패는 안 받는다'); }
 ok((await call(d, 'select public.ai_match_draw($1) r', [st.id])).error?.includes('permission') === true, 'ai_match_draw 닫힘');
 ok((await call(d, 'select public.ai_match_finish_verified($1, $2, true) r', [d, st.id])).error?.includes('permission') === true, '사용자는 finish_verified 를 못 부름');
 ok((await call(d, 'select public.tank_ai_progress_verified($1, $2, 0, $3) r', [d, st.id, { turns: 99 }])).error?.includes('permission') === true, '사용자는 progress 를 못 씀');
@@ -322,8 +324,9 @@ ok((await call(c, 'select public.tank_ai_forfeit($1) r', [st9.id])).ok?.status =
 // 배구 ai_match_finish 는 그대로
 const v1 = (await call(d, `select public.ai_match_start('volleyball', 'normal', 'tiger') r`)).ok;
 await db.query(`update public.ai_matches set started_at = now() - interval '1 minute' where id = $1`, [v1.id]);
-const vf = await call(d, 'select public.ai_match_finish($1, true) r', [v1.id]);
-ok(vf.ok?.status === 'done', `배구 AI 판은 그대로 ${JSON.stringify(vf)}`);
+// 188 부터 배구 AI 판도 volleyball-finish → ai_match_finish_verified 로만 기록된다 (같은 도우미를 같이 씀)
+const vf = await svc('select public.ai_match_finish_verified($1, $2, true) r', [d, v1.id]);
+ok(vf.ok?.status === 'done', `배구 AI 판도 같은 도우미로 기록 ${JSON.stringify(vf)}`);
 ok((await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, v1.id])).error !== undefined, '배구 무승부 없음 / 끝난 판');
 
 for (const fn of [`_tank_match_settle('${a}')`, `_tank_check_player('${a}', 'tiger', '[]')`, `_tank_const('rules')`]) {
