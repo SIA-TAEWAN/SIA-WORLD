@@ -25,10 +25,10 @@ describe('수치끼리 맞다', () => {
     }
   });
 
-  it('츄르는 시아코인 5개 (PRD) · 기본 사료는 공짜 (엽전 0 이어도 밥은 준다)', () => {
+  it('츄르는 시아코인 4개 (PRD) · 기본 사료는 공짜 (엽전 0 이어도 밥은 준다)', () => {
     const churu = SHOP.filter((x) => x.tab === 'churu');
     expect(churu.length).toBeGreaterThan(0);
-    for (const i of churu) expect([i.price, i.sia]).toEqual([0, 5]);
+    for (const i of churu) expect([i.price, i.sia]).toEqual([0, 4]);
     expect(FOODS[0]).toMatchObject({ id: 'basic', price: 0 });
   });
 });

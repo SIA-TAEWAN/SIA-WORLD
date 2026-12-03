@@ -51,7 +51,7 @@ describe('nyang-action 동작 (규칙 한 벌)', () => {
     const s0 = withCat();
     s0.profile.sia = 100;
     const r = runAction(s0, 'buy', [`churu:${CHURU_IDS[0]}`, 2], T);
-    expect(r.spend).toBe(10);
+    expect(r.spend).toBe(8);
     expect(r.state.profile.buySeq).toBe(s0.profile.buySeq + 1);
     rejects(() => runAction({ ...s0, profile: { ...s0.profile, sia: 3 } }, 'buy', [`churu:${CHURU_IDS[0]}`, 1], T), 'not enough coin');
   });

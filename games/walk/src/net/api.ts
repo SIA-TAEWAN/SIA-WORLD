@@ -21,7 +21,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.rankings(mode, week?, limit?)  → RankRow[]  mode 'adventure'(판 최고 점수 합) | 'endless'(최고 거리 m), week = 이번 주(한국 시간 월요일부터)
  *   api.ownedCat()                     → 이 게임에서 고양이를 샀나 (못 읽으면 null)
  *   api.catProgress()                  → { have, need } 고양이 살 조건 (깬 지역 수 / 3)
- *   api.buyCat()                       → BuyCharacterResult (shared/characters.js buyCharacter('walk', 'cat'), 시아코인 100개)
+ *   api.buyCat()                       → BuyCharacterResult (shared/characters.js buyCharacter('walk', 'cat'), 시아코인 80개)
  *
  *   RunReport = { run, log, rules: WALK_RULES }   log = LogWriter(rules.ts) 로 틱마다 입력을 적은 것 (판이 끝난 뒤 틱은 넣지 않는다)
  *   makeReport(start, log) 로 만들면 된다.
@@ -459,13 +459,13 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
     async catProgress() { return { have: Math.min(3, Math.floor(read().cleared / 3)), need: 3 }; },
     async buyCat() {
       const r = read();
-      if (r.cat) return { ok: false, reason: 'owned', siaCoins: r.siaCoins, price: 100 };
-      if (Math.floor(r.cleared / 3) < 3 && !admin) return { ok: false, reason: 'condition', have: Math.floor(r.cleared / 3), need: 3, siaCoins: r.siaCoins, price: 100 };
-      if (r.siaCoins < 100) return { ok: false, reason: 'coin', siaCoins: r.siaCoins, price: 100 };
-      r.siaCoins -= 100;
+      if (r.cat) return { ok: false, reason: 'owned', siaCoins: r.siaCoins, price: 80 };
+      if (Math.floor(r.cleared / 3) < 3 && !admin) return { ok: false, reason: 'condition', have: Math.floor(r.cleared / 3), need: 3, siaCoins: r.siaCoins, price: 80 };
+      if (r.siaCoins < 80) return { ok: false, reason: 'coin', siaCoins: r.siaCoins, price: 80 };
+      r.siaCoins -= 80;
       r.cat = true;
       write(r);
-      return { ok: true, siaCoins: r.siaCoins, price: 100 };
+      return { ok: true, siaCoins: r.siaCoins, price: 80 };
     },
   };
 }

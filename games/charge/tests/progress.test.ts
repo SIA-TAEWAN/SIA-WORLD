@@ -54,7 +54,7 @@ describe('판 밖 기록', () => {
     setOwnedExtras([]);
     expect(leadersOf(p)).toEqual(['rat', 'ox', 'tiger']);
     expect(checkStart(p, '1-1', 'cat', 'normal')).toBe('locked character');
-    expect(whyText('locked character')).toBe('야옹이는 대장 고르기 화면에서 시아코인 100개로 열 수 있어요');
+    expect(whyText('locked character')).toBe('야옹이는 대장 고르기 화면에서 시아코인 80개로 열 수 있어요');
     for (const st of STAGES) p.stages[st.id] = 3;
     expect(leadersOf(p)).not.toContain('cat');
     setOwnedExtras(['cat']);
@@ -76,7 +76,7 @@ describe('판 밖 기록', () => {
 
   it('고양이 값·버튼 글이 shared/characters.js · 071 과 같다', () => {
     const js = readFileSync(new URL('../../../shared/characters.js', import.meta.url), 'utf8');
-    const sql = readFileSync(new URL('../../../supabase/migrations/071_characters.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(new URL('../../../supabase/migrations/175_coin_discount.sql', import.meta.url), 'utf8'); // 값은 175 에서 다시 정했다
     expect(Number(js.match(/CHARACTER_PRICE = \{ cat: (\d+) \}/)?.[1])).toBe(CAT_PRICE);
     expect(Number(sql.match(/when 'cat' then (\d+)/)?.[1])).toBe(CAT_PRICE);
     expect(js).toContain("unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`");

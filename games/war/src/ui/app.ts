@@ -228,8 +228,8 @@ export function startApp(opts: AppOpts) {
     if (focusCat && !catOwned) {
       const p = catProg;
       const can = !p || p.have >= p.need;
-      gi.innerHTML = `🐱 고양이 장군 — 시아코인 100개 ${p ? `(조건: 혼자 하기 + 1:1 대전 ${p.need}승, 지금 ${p.have}승)` : ''}<br/>
-        <button class="btn small" id="buyCat" type="button" ${can ? '' : 'disabled'}>🪙 100개로 열기</button>`;
+      gi.innerHTML = `🐱 고양이 장군 — 시아코인 80개 ${p ? `(조건: 혼자 하기 + 1:1 대전 ${p.need}승, 지금 ${p.have}승)` : ''}<br/>
+        <button class="btn small" id="buyCat" type="button" ${can ? '' : 'disabled'}>🪙 80개로 열기</button>`;
       gi.querySelector('#buyCat')?.addEventListener('click', () => void buyCat());
     } else gi.textContent = `장군: ${NAME[pickGen] ?? pickGen} · ${SIDE_NAME[pickSide]} ${DIFF_NAME[pickDiff]}${info.saved ? ' (저장한 판은 새 판으로 바뀌어요)' : ''}`;
   }

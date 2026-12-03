@@ -242,7 +242,7 @@ export function showPick() {
     $('#pick-name').textContent = ZODIAC_NICK[state.char];
     paintUnlock(locked);
   };
-  // 잠긴 고양이 아래 '시아코인 100개로 열기' 버튼 (한 번 더 눌러야 산다)
+  // 잠긴 고양이 아래 '시아코인 80개로 열기' 버튼 (한 번 더 눌러야 산다)
   const unlockHooks = {
     repaint: () => root.isConnected && paintUnlock(),
     toast: (m: string) => toast(m, 2600),

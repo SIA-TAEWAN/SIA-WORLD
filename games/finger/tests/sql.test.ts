@@ -70,7 +70,7 @@ describe('SQL 표', () => {
   });
 
   it('고양이 값: 게임 안 CAT_PRICE = 071 _character_price = shared/characters.js CHARACTER_PRICE · 버튼 글', () => {
-    const c071 = readFileSync(new URL('../../../supabase/migrations/071_characters.sql', import.meta.url), 'utf8');
+    const c071 = readFileSync(new URL('../../../supabase/migrations/175_coin_discount.sql', import.meta.url), 'utf8'); // 값은 175 에서 다시 정했다
     const i = c071.lastIndexOf('create or replace function public._character_price(');
     expect(Number(c071.slice(i).match(/when 'cat' then (\d+)/)?.[1])).toBe(CAT_PRICE);
     const shared = readFileSync(new URL('../../../shared/characters.js', import.meta.url), 'utf8');
@@ -78,7 +78,7 @@ describe('SQL 표', () => {
     expect(shared).toContain("unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`");
     expect(UNLOCK_LABEL).toBe(`시아코인 ${CAT_PRICE}개로 열기`);
     // 시아핑거 게임 id 가 공용 목록에 있다
-    expect(c071).toMatch(/_character_games\(\)[\s\S]*'finger'/);
+    expect(readFileSync(new URL('../../../supabase/migrations/071_characters.sql', import.meta.url), 'utf8')).toMatch(/_character_games\(\)[\s\S]*'finger'/);
   });
 
   it('검증 기준 값이 같다', () => {

@@ -182,13 +182,13 @@ describe('서버 (SupabaseApi)', () => {
 
   it('고양이 사기 (077): buy_character(village, cat) → 샀으면 마을을 다시 읽는다 · 조건 미달은 그대로', async () => {
     const calls: [string, unknown][] = [];
-    let reply: Record<string, unknown> = { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 100 };
+    let reply: Record<string, unknown> = { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 80 };
     const sb = fake((fn, a) => (calls.push([fn, a]), { data: fn === 'buy_character' ? reply : { ...answer(1000), catOwned: true, sia: 0 }, error: null }));
     const api = createSupabaseApi(sb);
     let r = await api.buyCat();
-    expect(r).toEqual({ result: { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 100 }, state: null });
+    expect(r).toEqual({ result: { ok: false, reason: 'condition', have: 1, need: 3, siaCoins: 50, price: 80 }, state: null });
     expect(calls).toEqual([['buy_character', { p_game: 'village', p_id: 'cat' }]]);
-    reply = { ok: true, siaCoins: 0, price: 100 };
+    reply = { ok: true, siaCoins: 0, price: 80 };
     r = await api.buyCat();
     expect(r.result.ok).toBe(true);
     expect(r.state?.catOwned).toBe(true);
@@ -205,7 +205,7 @@ describe('서버 (SupabaseApi)', () => {
         : { data: { ...answer(1000), catOwned: owned, sia: owned ? 20 : 120 }, error: null });
     const api = createSupabaseApi(sb);
     let r = await api.buyCat();
-    expect(r.result).toEqual({ ok: true, siaCoins: 20, price: 100 });
+    expect(r.result).toEqual({ ok: true, siaCoins: 20, price: 80 });
     expect(r.state?.catOwned).toBe(true);
     owned = false;
     r = await api.buyCat();
@@ -216,7 +216,7 @@ describe('서버 (SupabaseApi)', () => {
     expect(await createSupabaseApi(down).buyCat()).toEqual({ result: { ok: false, reason: 'network' }, state: null });
   });
 
-  it('고양이 사기 (테스트 모드): 땅 3단계 · 시아코인 100', async () => {
+  it('고양이 사기 (테스트 모드): 땅 3단계 · 시아코인 80', async () => {
     const t = 1_700_000_000_000;
     const api = createLocalApi(memory(), () => t);
     await api.load();
@@ -229,8 +229,8 @@ describe('서버 (SupabaseApi)', () => {
     store.setItem('siavillage:local', JSON.stringify({ state: s0, seq: 0, skew: 0 }));
     const a2 = createLocalApi(store, () => t);
     const r = await a2.buyCat();
-    expect(r.result).toEqual({ ok: true, siaCoins: 50, price: 100 });
-    expect(r.state).toMatchObject({ catOwned: true, sia: 50 });
+    expect(r.result).toEqual({ ok: true, siaCoins: 70, price: 80 });
+    expect(r.state).toMatchObject({ catOwned: true, sia: 70 });
     expect((await a2.buyCat()).result.reason).toBe('owned');
     expect((await st.load()).catOwned).toBe(false);
   });

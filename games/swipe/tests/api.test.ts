@@ -116,20 +116,20 @@ describe('서버 답 정리', () => {
 });
 
 describe('테마 (테스트 모드)', () => {
-  it('시아코인 50개로 사고, 산 것만 쓸 수 있다', async () => {
+  it('시아코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
     const st = mem();
-    const api = createLocalApi(st, 'k', () => 0, undefined, 120);
-    expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 50, siaCoins: 120 });
+    const api = createLocalApi(st, 'k', () => 0, undefined, 110);
+    expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 40, siaCoins: 110 });
     await expect(api.setTheme('gem')).rejects.toThrow('not owned');
     const a = await api.buyTheme('gem');
     expect(a).toMatchObject({ ok: true, owned: ['gem'], current: 'gem', siaCoins: 70 });
     expect(await api.buyTheme('gem')).toMatchObject({ ok: false, reason: 'owned', siaCoins: 70 });
-    expect(await api.buyTheme('xmas')).toMatchObject({ ok: true, siaCoins: 20, current: 'xmas' });
-    expect(await api.buyTheme('neon')).toMatchObject({ ok: false, reason: 'coin', siaCoins: 20 });
+    expect(await api.buyTheme('xmas')).toMatchObject({ ok: true, siaCoins: 30, current: 'xmas' });
+    expect(await api.buyTheme('neon')).toMatchObject({ ok: false, reason: 'coin', siaCoins: 30 });
     expect(await api.setTheme('basic')).toBe('basic');
     expect(await api.setTheme('gem')).toBe('gem');
     await expect(api.buyTheme('nope')).rejects.toThrow('bad theme');
-    expect((await api.state()).siaCoins).toBe(20);
+    expect((await api.state()).siaCoins).toBe(30);
   });
   it('서버 답 정리', async () => {
     const calls: [string, unknown][] = [];

@@ -125,7 +125,7 @@ describe('SQL 에 남은 목록 · 표가 게임 데이터와 같다', () => {
     expect(LAND_SIZES[CAT_LAND_STAGE]).toBe(14);
     // 값 · 게임 id 는 071 과 같다
     const c71 = read('071_characters.sql');
-    expect(c71).toContain(`when 'cat' then ${CAT_PRICE}`);
+    expect(read('175_coin_discount.sql')).toContain(`when 'cat' then ${CAT_PRICE}`); // 값은 175 에서 다시 정했다
     expect(/function public\._character_games\(\)[\s\S]*?array\[([^\]]+)\]/.exec(c71)![1]).toContain("'village'");
     expect(body('_village_cat_owned')).toContain("game = 'village' and character_id = 'cat'");
     expect(body('_village_json')).toContain("'catOwned', public._village_cat_owned(p_user),");

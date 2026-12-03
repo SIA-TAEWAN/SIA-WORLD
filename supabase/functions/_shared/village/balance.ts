@@ -251,7 +251,7 @@ export const kstMonth = (ms: number) => new Date(ms + 9 * 3600_000).getUTCMonth(
 export const pricePct = (day: number, idx: number) => CONST.price_min_pct + ((((day * 7919 + idx * 104729 + 12345) % CONST.price_span) + CONST.price_span) % CONST.price_span);
 
 /** 땅 확장 (PRD 6장): n단계로 넓히는 값(시아코인)과 필요한 마을 레벨 (n = 1 … 6) */
-export const LAND_PRICE = [10, 20, 30, 50, 70, 100];
+export const LAND_PRICE = [8, 16, 24, 40, 56, 80];
 export const LAND_NEED = [3, 6, 9, 13, 17, 22];
 
 /** 마을 이름에 쓸 수 있는 글자: 한글 · 영문 · 숫자 · 띄어쓰기 (앞뒤 띄어쓰기 · 연속 띄어쓰기 없음). (예전 SQL village_rename 과 같은 식) */

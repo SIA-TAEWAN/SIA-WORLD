@@ -92,11 +92,11 @@ describe('village-action 동작 (규칙 한 벌)', () => {
     s0.profile.resources = { rice: 9000, wood: 9000, stone: 9000, cake: 0, coin: 9000, special: 0, fruit: 0, fish: 0, jam: 0, charcoal: 0, gulbi: 0, makgeolli: 0, pottery: 0, yakgwa: 0 };
     s0.buildings.find((b) => b.type === 'hall')!.level = 10;
     const land = runAction(s0, 'expand', [], T, ctx());
-    expect(land.spend).toEqual({ n: 10, ref: 'land:1' });
-    expect(land.state.sia).toBe(90);
+    expect(land.spend).toEqual({ n: 8, ref: 'land:1' });
+    expect(land.state.sia).toBe(92);
     const sp = runAction(land.state, 'build', ['jisin', 11, 10], T, ctx());
-    expect(sp.spend).toEqual({ n: 50, ref: 'special:jisin' });
-    rejects(() => runAction({ ...land.state, sia: 49 }, 'build', ['jisin', 11, 10], T, ctx()), 'not enough coin');
+    expect(sp.spend).toEqual({ n: 40, ref: 'special:jisin' });
+    rejects(() => runAction({ ...land.state, sia: 39 }, 'build', ['jisin', 11, 10], T, ctx()), 'not enough coin');
     const adm = { ...cloneState(s0), admin: true };
     expect(runAction(adm, 'expand', [], T, ctx()).spend).toBeNull();
   });

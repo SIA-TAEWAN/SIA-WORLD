@@ -109,7 +109,7 @@ export const extraShop = {
 export const catCondition = (p: DefenseProfile) => catConditionOf(p, extraShop.progress);
 
 /**
- * 잠긴 고양이의 [시아코인 100개로 열기] 버튼: 한 번 누르면 4초 동안 확인 글로 바뀌고, 그 사이 다시 누르면 산다.
+ * 잠긴 고양이의 [시아코인 80개로 열기] 버튼: 한 번 누르면 4초 동안 확인 글로 바뀌고, 그 사이 다시 누르면 산다.
  * 사는 동안에는 버튼을 막아 두 번 사지 않는다. 열렸으면 onOpen
  */
 let buying = false;

@@ -208,8 +208,8 @@ export function startApp(opts: AppOpts) {
       if (focus === 'cat') {
         const have = catProg?.have ?? Math.floor(info.cleared / 3);
         const need = catProg?.need ?? 3;
-        cond = `3지역(호랑이)까지 깨면 시아코인 100개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
-        buy = `<button class="btn primary" id="buyCat" type="button" ${have >= need ? '' : 'disabled'}>🪙 100개로 데려오기</button>`;
+        cond = `3지역(호랑이)까지 깨면 시아코인 80개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
+        buy = `<button class="btn primary" id="buyCat" type="button" ${have >= need ? '' : 'disabled'}>🪙 80개로 데려오기</button>`;
       } else {
         const i = ZODIAC.indexOf(focus as (typeof ZODIAC)[number]);
         cond = `${i + 1}지역 '${LOOKS[i].name}'을 모두 깨면 함께 걸어요`;

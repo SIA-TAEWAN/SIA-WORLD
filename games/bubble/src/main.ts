@@ -3,7 +3,7 @@
  * 둘이 하기: 타이틀 → 방 목록 · 대기실 (./duo/ui.ts) → 판 (방장 기기가 엔진, 손님 기기는 입력 줄로 같은 엔진 — ./duo/session.ts) → 결과.
  * 화면 글자 · 버튼은 HTML(#app) — shared/brand.js 가 게임 이름을 닉네임으로 바꿀 수 있게. Phaser 캔버스(#game)는 그림만.
  * SIA WORLD 연동 (153_bubble.sql · bubble-finish): 통합 로그인 · 진행(해금)과 최고 점수는 서버 · 판마다 시아코인 +1 ·
- * 고양이는 시아코인 100개(3지역 클리어 후) · 랭킹은 공용 랭킹 창 '🫧 보글'.
+ * 고양이는 시아코인 80개(3지역 클리어 후) · 랭킹은 공용 랭킹 창 '🫧 보글'.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
  * 테스트 모드 주소 값은 ./net/local.ts (?local=1 &region= &round= &seed= &bot=1 &coins= &lock=1 &duo=bot &item=).
  */
@@ -195,7 +195,7 @@ function showSelect(mode: 'solo' | 'bot' = 'solo') {
   const render = () => {
     const card = (id: string) => {
       const open = isOpen(id);
-      const need = id === 'cat' ? '🪙100' : `${REGION_CHAR.indexOf(id as (typeof REGION_CHAR)[number]) + 1}지역`;
+      const need = id === 'cat' ? '🪙80' : `${REGION_CHAR.indexOf(id as (typeof REGION_CHAR)[number]) + 1}지역`;
       return `<button class="ch ${open ? '' : 'locked'} ${pick === id ? 'sel' : ''}" type="button" data-id="${id}" aria-label="${CHAR_INFO[id].nick}">
         <img src="${face(id)}" alt="">${open ? '' : `<span class="lk">${LOCK}<small>${need}</small></span>`}</button>`;
     };
@@ -239,14 +239,14 @@ function lockedInfo(id: string, done: () => void) {
   }
   const have = info.cleared.length;
   const ready = api.local ? localCanBuyCat(info) : have >= CAT_NEED;
-  popup(`<div class="unlock"><img src="${face('cat')}" alt=""><div><b>야옹이</b> <small>(고양이)</small><br>${ready ? '시아코인 100개로 열 수 있어요' : `지역 ${CAT_NEED}개를 깨면 살 수 있어요 (${have} / ${CAT_NEED})`}
+  popup(`<div class="unlock"><img src="${face('cat')}" alt=""><div><b>야옹이</b> <small>(고양이)</small><br>${ready ? '시아코인 80개로 열 수 있어요' : `지역 ${CAT_NEED}개를 깨면 살 수 있어요 (${have} / ${CAT_NEED})`}
       <small class="d">가진 시아코인 ${info.siaCoins.toLocaleString()}개</small></div></div>
-    <div class="btns"><button class="btn" id="no" type="button">닫기</button>${ready ? '<button class="btn primary" id="buy" type="button">🪙 100 열기</button>' : ''}</div>`, (el) => {
+    <div class="btns"><button class="btn" id="no" type="button">닫기</button>${ready ? '<button class="btn primary" id="buy" type="button">🪙 80 열기</button>' : ''}</div>`, (el) => {
     el.querySelector('#no')!.addEventListener('click', closePop);
     el.querySelector('#buy')?.addEventListener('click', async () => {
       if (api.local) {
-        if (info.siaCoins < 100) { toast('시아코인이 모자라요'); return; }
-        info.siaCoins -= 100; catOwned = true; closePop(); toast('야옹이를 열었어요!'); sfx('coin'); pick = 'cat'; done(); return;
+        if (info.siaCoins < 80) { toast('시아코인이 모자라요'); return; }
+        info.siaCoins -= 80; catOwned = true; closePop(); toast('야옹이를 열었어요!'); sfx('coin'); pick = 'cat'; done(); return;
       }
       const { r, text } = await buyCat();
       toast(text);

@@ -29,7 +29,7 @@ export function bestWorkplace(s: VillageState, id: ResidentId): Building | null 
 
 /**
  * 고양이를 아직 안 산 칸 (사는 곳은 여기 하나: 조건 · 시아코인을 보고 [열기] 버튼을 낸다. 서버 buy_character 가 다시 본다)
- *   조건 미달: "땅을 3단계(14×14)까지 넓히면 열 수 있어요 · 지금 1단계"  ·  조건 통과: [시아코인 100개로 열기] (누르면 한 번 더 묻는다)
+ *   조건 미달: "땅을 3단계(14×14)까지 넓히면 열 수 있어요 · 지금 1단계"  ·  조건 통과: [시아코인 80개로 열기] (누르면 한 번 더 묻는다)
  */
 export function catLock(s: VillageState): string {
   const pr = catProgress(s);

@@ -86,12 +86,12 @@ describe('고양이 탱크 잠금 (게임마다 따로)', () => {
   it('서버 거절 locked character 는 화면 문구로, 글·가격은 shared/characters.js · 071 과 같다', () => {
     expect(isLockedError('locked character')).toBe(true);
     expect(isLockedError('bad character')).toBe(false);
-    expect(friendly(new Error('locked character'))).toBe('고양이는 캐릭터 고르기 화면에서 시아코인 100개로 열 수 있어요');
+    expect(friendly(new Error('locked character'))).toBe('고양이는 캐릭터 고르기 화면에서 시아코인 80개로 열 수 있어요');
     expect(friendly(new Error('locked character'))).toBe(LOCKED_MSG);
     const shared = readFileSync(new URL('../../../shared/characters.js', import.meta.url), 'utf8');
     expect(shared).toMatch(new RegExp(String.raw`CHARACTER_PRICE = \{ cat: ${CAT_PRICE} \}`));
     expect(UNLOCK_LABEL).toBe(`시아코인 ${CAT_PRICE}개로 열기`);
-    const sql = readFileSync(new URL('../../../supabase/migrations/071_characters.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(new URL('../../../supabase/migrations/175_coin_discount.sql', import.meta.url), 'utf8'); // 값은 175 에서 다시 정했다
     expect(sql).toMatch(new RegExp(String.raw`'cat'\s+then\s+${CAT_PRICE}`));
   });
 });

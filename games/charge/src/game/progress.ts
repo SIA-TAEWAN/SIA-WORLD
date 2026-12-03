@@ -86,7 +86,7 @@ export const LIMITS = {
 export const totalStars = (p: ChargeProfile) => Object.values(p.stages).reduce((a, b) => a + b, 0);
 export const cleared = (p: ChargeProfile, id: string) => (p.stages[id] ?? 0) > 0;
 /** 고양이를 여는 값 (시아코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price 와 같다 (tests/progress.test.ts 가 대조) */
-export const CAT_PRICE = 100;
+export const CAT_PRICE = 80;
 /** 잠긴 고양이 칸의 버튼 글 (shared/characters.js 의 unlockLabel('cat') 과 같은 글) */
 export const UNLOCK_LABEL = `시아코인 ${CAT_PRICE}개로 열기`;
 /** 이 게임(charge)에서 시아코인으로 연 추가 캐릭터 (shared/characters.js 의 loadOwnedCharacters('charge') 결과. 테스트 모드는 net/local.ts 가 정한다) */
