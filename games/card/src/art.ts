@@ -37,6 +37,8 @@ export const ART_FILES: ReadonlySet<string> = new Set<string>([
   ...(['fire', 'mud', 'poison', 'water'] as const).map((n) => `st-${n}`),
   ...REGION_IDS.flatMap((r) => [`tile-${r}`, `bg-${r}`]),
   'bg-abyss',
+  // 지도에 흩어 놓는 소품 시트 (열두길 deco-r04·r01·r07·r10 — 4×4 칸, 윗 두 줄 = 작은 풀·돌, 아랫 두 줄 = 큰 소품)
+  ...REGION_IDS.map((r) => `deco-${r}`),
   ...[1, 2, 3, 4].flatMap((i) => [`ending-${i}`, `finale-${i}`]),
   'story-4',
   // 이야기 사건 장면 (공용 지역 배경 shared/images/regions 를 잘라 만든 것 — ASSETS.md '다른 게임 그림으로 채움')
