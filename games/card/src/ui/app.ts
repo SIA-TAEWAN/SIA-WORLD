@@ -13,6 +13,7 @@ import {
   MASTERY_OPEN,
   MAX_POTIONS,
   MIN_DECK,
+  REGIONS,
   RELICS,
   RULES_VERSION,
   apply,
@@ -353,6 +354,31 @@ function on(root: ParentNode, sel: string, fn: (el: HTMLElement) => void) {
 const localDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const todayOf = () => (LOCAL_MODE ? localDay() : ctx.state?.today || null);
 
+/**
+ * 처음 화면 그림: 지역 배경 앞에 영웅 둘 · 그 지역 보스 · 손패 세 장 (게임을 열 때마다 지역·영웅이 바뀐다 — 보기만, 판과 무관).
+ * 그림은 모두 이미 있는 것 (전투 배경 bg-* · 공용 십이지 전신 · 보스 b-*).
+ */
+let stageHtml = '';
+function titleStage(): string {
+  // 한 번 고른 그림은 이 방문 동안 그대로 (서버 상태가 와서 처음 화면을 다시 그릴 때 그림이 바뀌지 않게)
+  return (stageHtml ||= buildTitleStage());
+}
+function buildTitleStage(): string {
+  const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
+  const reg = pick(REGIONS.filter((r) => !r.hidden));
+  const boss = enemyDef(pick(reg.bosses));
+  const pool = HEROES.filter((h) => !h.locked).map((h) => h.id);
+  const a = pick(pool);
+  const b = pick(pool.filter((h) => h !== a));
+  const hand = [pick(CARDS.filter((c) => c.rarity === 'common')), pick(CARDS.filter((c) => c.rarity === 'legend')), pick(CARDS.filter((c) => c.rarity === 'uncommon'))];
+  return `<div class="title-stage"${hasArt(reg.bg) ? ` style="--bg:url('${artUrl(reg.bg)}')"` : ''}>
+      <span class="ts-where">${esc(reg.name)}</span>
+      <div class="ts-heroes"><img src="${heroImg(a)}" alt="" onerror="this.remove()"><img src="${heroImg(b)}" alt="" onerror="this.remove()"></div>
+      <div class="ts-boss">${artImg(boss.art, '👺')}<b>${esc(boss.name)}</b></div>
+      <div class="ts-hand">${hand.map((c) => `<div class="ts-card">${cardHtml(c.id)}</div>`).join('')}</div>
+    </div>`;
+}
+
 function showTitle() {
   const cont = resumeText('normal');
   const endless = resumeText('endless');
@@ -364,7 +390,7 @@ function showTitle() {
     `
     <div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span><span class="nick">${esc(ctx.user?.nickname ?? '테스트 대원')}</span><button class="icon-btn" id="sound" aria-label="소리 설정" title="소리 설정">⚙️</button></div>
     <div class="title"><h1>시아카드배틀</h1><p>십이지 영웅으로 카드 덱을 키우며 요괴를 물리쳐요</p></div>
-    <div class="title-art"><img src="${heroImg('tiger')}" alt="" onerror="this.remove()"></div>
+    ${titleStage()}
     <div class="btns">
       ${cont ? `<button class="btn primary big" id="cont">이어하기 <small>${esc(cont)}</small></button>` : ''}
       <button class="btn ${cont ? '' : 'primary big'}" id="new">새 판 ▶</button>
@@ -917,6 +943,46 @@ function nodeIcon(t: NodeType, cls = 'node-ic'): string {
 }
 const NODE_NAME: Record<NodeType, string> = { battle: '전투', elite: '정예', shop: '상점', rest: '쉼터', treasure: '보물', event: '이야기', boss: '보스' };
 const ROW_H = 76;
+/** 보스 칸 위로 지역 풍경이 보이는 자리 */
+const MAP_TOP = 64;
+/** 풍경 그림 높이 */
+const VISTA_H = 210;
+
+/** 지도 소품: 길·칸을 피해 흩어 놓는다 (판 씨앗으로 정해서 같은 막에서는 늘 같은 자리 — 보기만, 규칙과 무관) */
+function mapDeco(key: string, height: number, nodes: [number, number][], segs: [number, number, number, number][]): string {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  const rnd = () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), h | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const W = 372; // 지도 너비 어림 (칸·길은 % 라서 거리 계산에만 쓴다)
+  const dist = (px: number, py: number, [x1, y1, x2, y2]: [number, number, number, number]) => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - x1 - t * dx, py - y1 - t * dy);
+  };
+  const want = Math.round(height / 22);
+  const put: [number, number][] = [];
+  const out: string[] = [];
+  for (let i = 0; i < want * 8 && put.length < want; i++) {
+    const x = 5 + rnd() * 90;
+    const y = VISTA_H - 30 + rnd() * (height - VISTA_H + 10);
+    const big = rnd() < 0.4;
+    const cell = big ? 8 + Math.floor(rnd() * 8) : Math.floor(rnd() * 8);
+    const r = big ? 24 : 15;
+    const px = (x / 100) * W;
+    if (nodes.some(([nx, ny]) => Math.hypot((nx / 100) * W - px, ny - y) < r + 30)) continue;
+    if (segs.some(([x1, y1, x2, y2]) => dist(px, y, [(x1 / 100) * W, y1, (x2 / 100) * W, y2]) < r + 8)) continue;
+    if (put.some(([qx, qy]) => Math.hypot(qx - px, qy - y) < 42)) continue;
+    put.push([px, y]);
+    out.push(`<i class="deco${big ? ' big' : ''}" style="left:${x.toFixed(1)}%;top:${Math.round(y)}px;background-position:${(cell % 4) * 33.333}% ${Math.floor(cell / 4) * 33.333}%"></i>`);
+  }
+  return out.join('');
+}
 
 function showMap() {
   const run = ctx.run!;
@@ -926,19 +992,26 @@ function showMap() {
   const reg = regionDef(m.region);
   const can = new Set(choices(run));
   const total = m.rows.length;
-  const height = total * ROW_H + 40;
+  const height = total * ROW_H + 40 + MAP_TOP;
   const yOf = (row: number) => height - 50 - row * ROW_H;
   const xOf = (x: number) => 12 + x * 76; // %
-  const lines: string[] = [];
+  const segs: [number, number, number, number][] = [];
+  const edge: string[] = [];
+  const road: string[] = [];
   m.rows.forEach((row, y) =>
     row.forEach((n) =>
       n.next.forEach((j) => {
         const to = m.rows[y + 1][j];
         const walked = run.path[y] === n.col && run.path[y + 1] === j;
-        lines.push(`<line x1="${xOf(n.x)}" y1="${yOf(y)}" x2="${xOf(to.x)}" y2="${yOf(y + 1)}" class="${walked ? 'walked' : ''}"/>`);
+        const at = `x1="${xOf(n.x)}" y1="${yOf(y)}" x2="${xOf(to.x)}" y2="${yOf(y + 1)}"`;
+        segs.push([xOf(n.x), yOf(y), xOf(to.x), yOf(y + 1)]);
+        // 지나온 길은 맨 위에 (노란 길이 다른 길에 덮이지 않게)
+        (walked ? edge.push.bind(edge) : edge.unshift.bind(edge))(`<line ${at} class="${walked ? 'walked' : ''}"/>`);
+        (walked ? road.push.bind(road) : road.unshift.bind(road))(`<line ${at} class="${walked ? 'walked' : ''}"/>`);
       }),
     ),
   );
+  const me = `<img class="me" src="${heroFace(run.hero)}" alt="" onerror="this.remove()">`;
   const nodes = m.rows
     .map((row, y) =>
       row
@@ -948,16 +1021,33 @@ function showMap() {
           const next = y === run.row + 1 && can.has(n.col);
           const cls = ['node', `t-${n.type}`, here ? 'here' : '', passed ? 'passed' : '', next ? 'next' : '', y <= run.row && !passed ? 'gone' : ''].join(' ');
           if (n.type === 'boss')
-            return `<button class="${cls} boss-node" style="left:${xOf(n.x)}%;top:${yOf(y)}px" data-col="${n.col}" data-row="${y}">${artImg(enemyDef(m.boss).art, '👺', 'boss-face')}<b>${esc(enemyDef(m.boss).name)}</b></button>`;
-          return `<button class="${cls}" style="left:${xOf(n.x)}%;top:${yOf(y)}px" data-col="${n.col}" data-row="${y}" title="${NODE_NAME[n.type]}">${nodeIcon(n.type)}</button>`;
+            return `<button class="${cls} boss-node" style="left:${xOf(n.x)}%;top:${yOf(y)}px" data-col="${n.col}" data-row="${y}">${artImg(enemyDef(m.boss).art, '👺', 'boss-face')}<b>${esc(enemyDef(m.boss).name)}</b>${here ? me : ''}</button>`;
+          return `<button class="${cls}" style="left:${xOf(n.x)}%;top:${yOf(y)}px" data-col="${n.col}" data-row="${y}" title="${NODE_NAME[n.type]}">${nodeIcon(n.type)}${here ? me : ''}</button>`;
         })
         .join(''),
     )
     .join('');
+  const deco = hasArt(`deco-${reg.id}`)
+    ? mapDeco(
+        `${run.seed}:${run.act}:${reg.id}`,
+        height,
+        m.rows.flatMap((row, y) => row.map((n): [number, number] => [xOf(n.x), yOf(y)])),
+        segs,
+      )
+    : '';
+  const vars = [
+    `height:${height}px`,
+    hasArt(reg.tile) ? `--tile:url('${artUrl(reg.tile)}')` : '',
+    hasArt(`deco-${reg.id}`) ? `--deco:url('${artUrl(`deco-${reg.id}`)}')` : '',
+  ]
+    .filter(Boolean)
+    .join(';');
   const s = screen(
     `${runBar(`${run.mode === 'endless' ? '∞ ' : run.mode === 'daily' ? '오늘 · ' : ''}${run.act}막 · ${esc(reg.name)}`)}
-    <div class="map-wrap"><div class="map t-${reg.id}" style="height:${height}px${hasArt(reg.tile) ? `;--tile:url('${artUrl(reg.tile)}')` : ''}">
-      <svg class="map-lines" viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="height:${height}px">${lines.join('')}</svg>
+    <div class="map-wrap"><div class="map t-${reg.id}" style="${vars}">
+      ${hasArt(reg.bg) ? `<div class="map-vista" style="background-image:url('${artUrl(reg.bg)}')"></div>` : ''}
+      ${deco}
+      <svg class="map-lines" viewBox="0 0 100 ${height}" preserveAspectRatio="none" style="height:${height}px"><g class="road-edge">${edge.join('')}</g><g class="road">${road.join('')}</g></svg>
       ${nodes}
     </div></div>
     <p class="map-legend">${(['battle', 'elite', 'shop', 'rest', 'treasure', 'event'] as NodeType[]).map((t) => `<span>${nodeIcon(t, 'node-ic small')} ${NODE_NAME[t]}</span>`).join('')}</p>`,

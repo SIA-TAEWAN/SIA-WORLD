@@ -90,8 +90,27 @@ h2.win { color: var(--win); }
 h2.lose { color: var(--lose); }
 
 /* ---------- 처음 화면 그림 · 결과 ---------- */
-.title-art { display: grid; place-items: center; flex: none; }
-.title-art img { height: 180px; filter: drop-shadow(0 4px 0 var(--outline)); }
+/* 지역 배경 앞에 영웅 둘 · 보스 · 손패 — 남는 높이를 이 칸이 가져가서 화면 아래가 비지 않는다 */
+.title-stage { position: relative; flex: 1 1 0; min-height: 190px; max-height: 400px; overflow: hidden; border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
+  box-shadow: 0 var(--depth-panel) 0 var(--outline); background: var(--bg, none) center bottom / cover no-repeat, var(--sky-mid); }
+.ts-where { position: absolute; left: 10px; top: 8px; background: var(--pill); color: var(--white); border-radius: var(--radius-item); padding: 2px 10px; font-size: 13px; }
+.ts-heroes { position: absolute; left: 1%; bottom: 16%; height: 29%; display: flex; align-items: flex-end; z-index: 1; }
+.ts-heroes img { height: 100%; filter: drop-shadow(0 3px 0 var(--outline)); animation: ts-hop 1.1s ease-in-out infinite alternate; }
+.ts-heroes img + img { height: 84%; margin-left: -30px; animation-delay: -0.55s; }
+.ts-boss { position: absolute; right: 0; bottom: 22%; height: 46%; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; animation: ts-loom 2.2s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.ts-boss .art-box { flex: 1; min-height: 0; }
+.ts-boss .art-box img { filter: drop-shadow(0 3px 0 var(--outline)); }
+.ts-boss .art-box .fb { font-size: 64px; }
+.ts-boss b { font-weight: normal; font-size: 13px; background: var(--pink); color: var(--white); border: 2px solid var(--outline); border-radius: var(--radius-pill); padding: 0 8px; margin-top: -6px; white-space: nowrap; }
+/* 손패 세 장이 아래에서 올라와 있다 */
+.ts-hand { position: absolute; left: 50%; bottom: -52px; width: 0; height: 146px; z-index: 2; }
+.ts-card { position: absolute; left: -52px; top: 0; transform-origin: 50% 100%; transform: scale(0.78); }
+.ts-card:nth-child(1) { transform: translate(-62px, 10px) rotate(-13deg) scale(0.78); }
+.ts-card:nth-child(3) { transform: translate(62px, 10px) rotate(13deg) scale(0.78); }
+.ts-card:nth-child(2) { z-index: 1; }
+@keyframes ts-hop { to { transform: translateY(-5px); } }
+@keyframes ts-loom { to { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .ts-heroes img, .ts-boss { animation: none; } }
 .btn small { margin-left: 4px; }
 .result-hero { height: 140px; display: block; margin: 0 auto 6px; }
 .result-hero.down { transform: rotate(-80deg) translateX(-20px); opacity: 0.85; }
@@ -190,17 +209,27 @@ h2.lose { color: var(--lose); }
 /* ---------- 지도 ---------- */
 .screen.map-screen { overflow: hidden; }
 .map-wrap { flex: 1; min-height: 0; overflow-y: auto; border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); background: var(--panel); }
-.map { position: relative; width: 100%; }
+.map { position: relative; width: 100%; overflow: hidden; }
 .map.t-bamboo { background: repeating-linear-gradient(90deg, transparent 0 40px, rgba(76, 184, 106, 0.12) 40px 52px), var(--panel); }
-/* 지역 바닥 그림 (tile-*) 을 옅게 깐다 — 못 읽으면 위의 색 무늬 */
-.map[style*='--tile'] { background: linear-gradient(color-mix(in srgb, var(--panel) 45%, transparent), color-mix(in srgb, var(--panel) 45%, transparent)), var(--tile) 0 0 / 160px 160px repeat, var(--panel); }
+/* 지역 바닥 그림 (tile-*) 을 깐다 — 못 읽으면 위의 색 무늬 */
+.map[style*='--tile'] { background: linear-gradient(color-mix(in srgb, var(--panel) 22%, transparent), color-mix(in srgb, var(--panel) 22%, transparent)), var(--tile) 0 0 / 160px 160px repeat, var(--panel); }
+/* 보스 칸 뒤 지역 풍경 (전투 배경 bg-*) — 아래로 갈수록 바닥에 녹아든다 */
+.map-vista { position: absolute; left: 0; top: 0; width: 100%; height: 210px; background: center 38% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
+/* 소품 (deco-* 시트 4×4) */
+.deco { position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%); background: var(--deco) 0 0 / 400% 400% no-repeat; pointer-events: none; }
+.deco.big { width: 48px; height: 48px; }
 .node-ic { display: block; width: 40px; height: 40px; background-size: 600% 100%; background-repeat: no-repeat; }
 .node-ic.small { display: inline-block; width: 20px; height: 20px; vertical-align: -5px; }
 .node.boss-node .boss-face { width: 64px; height: 64px; }
 .node.boss-node .boss-face .fb { font-size: 30px; }
 .map-lines { position: absolute; left: 0; top: 0; width: 100%; }
-.map-lines line { stroke: var(--empty-line); stroke-width: 3; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; }
-.map-lines line.walked { stroke: var(--outline); stroke-dasharray: none; }
+/* 길: 갈색 테두리 + 모래색 흙길, 지나온 길은 노란 길 */
+.map-lines line { vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.road-edge line { stroke: var(--ink-soft); stroke-width: 11; }
+.road line { stroke: var(--sky-bottom); stroke-width: 6; }
+.road-edge line.walked { stroke: var(--outline); stroke-width: 13; }
+.road line.walked { stroke: var(--primary); stroke-width: 7; }
 .node { position: absolute; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; background: var(--white); border: var(--line) solid var(--outline);
   font-size: 22px; display: grid; place-items: center; cursor: pointer; padding: 0; box-shadow: 0 3px 0 var(--outline); }
 .node.t-elite { background: var(--panel-strong); }
@@ -208,6 +237,9 @@ h2.lose { color: var(--lose); }
 .node.passed { background: var(--track); }
 .node.here { background: var(--primary); box-shadow: 0 0 0 4px var(--white), 0 3px 0 var(--outline); }
 .node.next { background: var(--primary); animation: bob 0.9s ease-in-out infinite alternate; }
+/* 지금 있는 칸에 내 영웅 얼굴 */
+.node .me { position: absolute; right: -16px; top: -20px; width: 34px; height: 34px; border-radius: 50%; background: var(--sky-mid); border: var(--line) solid var(--outline); box-shadow: 0 2px 0 var(--outline); object-fit: contain; animation: me-hop 0.7s ease-in-out infinite alternate; }
+@keyframes me-hop { to { transform: translateY(-4px); } }
 @keyframes bob { to { transform: translate(-50%, -58%); } }
 .boss-node { width: auto; height: auto; border-radius: var(--radius-item); padding: 4px 12px; display: flex; flex-direction: column; align-items: center; background: var(--pink); color: var(--white); }
 .boss-node b { font-weight: normal; font-size: 15px; -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
