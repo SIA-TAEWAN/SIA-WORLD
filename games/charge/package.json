@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "calib": "vite-node scripts/calib.ts",
-    "sqlrows": "vite-node scripts/sqlrows.ts"
+    "sqlrows": "vite-node scripts/sqlrows.ts",
+    "pgcheck": "node --experimental-strip-types scripts/pg-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

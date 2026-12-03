@@ -267,6 +267,8 @@ jobs:
           deploy_fn dungeon-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아레이스 완주 기록 (오늘의 도전): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 트랙은 _shared/race
           deploy_fn race-finish --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아돌격대 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 스테이지는 _shared/charge
+          deploy_fn charge-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아집사 동작(돌보기 · 상점 · 꾸미기 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/nyang
           deploy_fn nyang-action --project-ref "$PROJECT_REF" --use-api --yes
           # 시아마을 동작(짓기 · 수확 · 부탁 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/village

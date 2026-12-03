@@ -7,19 +7,9 @@ import { ENDLESS_SEG, dailyBossShift } from '../data/stages';
  * 점수 = 달린 거리(m). 여기는 순수 함수만 둔다 (서버 호출은 net/world.ts, 화면은 ui/app.ts).
  */
 
-export const DAILY_GAME = 'charge';
-const SALT = 'road';
+import { DAILY_GAME, DAILY_SALT as SALT, dailySeed } from './replay';
 
-/** shared/daily.js 의 dailySeed 와 같은 식 (FNV-1a 32비트). 공통 모듈을 못 불러올 때(테스트 모드 등)도 같은 코스가 나오게 여기에도 둔다 */
-export function dailySeed(game: string, day: string, salt = ''): number {
-  const s = `${game}:${day}:${salt}`;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
+export { DAILY_GAME, dailySeed };
 
 /** 'YYYY-MM-DD' 인가 */
 export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);

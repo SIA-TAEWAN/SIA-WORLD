@@ -67,7 +67,7 @@ describe('판 밖 기록', () => {
     const mem = new Map<string, string>();
     const api = createLocalApi({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) });
     await expect(api.buyUpgrade('attack')).rejects.toThrow('not enough coins');
-    const run = await api.start('1-1', 'rat', 'normal');
+    const { run } = await api.start('1-1', 'rat', 'normal');
     await api.finish(report({ run }));
     const p = await api.buyUpgrade('troops');
     expect(p.upgrades.troops).toBe(1);

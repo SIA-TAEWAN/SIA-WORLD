@@ -172,7 +172,7 @@ describe('오늘의 길: 판 밖 규칙', () => {
   it('테스트 모드: 서버 없이 시작·끝 (기록은 남기지 않는다)', async () => {
     const mem = new Map<string, string>();
     const api = createLocalApi({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) });
-    const run = await api.start(DAILY_ID, 'rat', 'daily');
+    const { run } = await api.start(DAILY_ID, 'rat', 'daily');
     const out = await api.finish(report({ run }));
     expect(out?.result.coins).toBe(endlessCoins(700, 1));
     expect(out?.result.daily ?? null).toBeNull();
