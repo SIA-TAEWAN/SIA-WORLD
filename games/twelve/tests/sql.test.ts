@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BAG, POTION } from '../src/data/economy';
 import { HEROES } from '../src/data/heroes';
@@ -168,5 +168,50 @@ describe('139: 규칙 한 벌 — Edge Function twelve-action', () => {
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
     expect(deploy).toContain('deploy_fn twelve-action --project-ref "$PROJECT_REF" --use-api --yes');
     expect(deploy).toMatch(/# Edge Function 배포 \([^\n]*시아열두길 동작 twelve-action\)/);
+  });
+});
+
+describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => {
+  const t = read('184_twelve_verify.sql');
+  const sql139 = read('139_twelve_action.sql');
+  it('twelve_load · twelve_commit 의 마지막 정의는 184 (뒤 파일이 다시 정의하면 이 시험을 옮긴다)', () => {
+    const files = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
+    for (const name of ['twelve_load', 'twelve_commit']) {
+      const last = files.filter((f) => read(f).includes(`create or replace function public.${name}(`)).pop();
+      expect(last, name).toBe('184_twelve_verify.sql');
+    }
+  });
+  it('twelve_load 는 149 그대로, 판 줄의 sim · 탑 판 시작 시각만 더 읽는다', () => {
+    const now = of(t, 'twelve_load');
+    expect(now).toContain("'done', rn.finished_at is not null, 'sim', rn.sim);");
+    expect(now).toContain("'startedAt', floor(extract(epoch from tr.started_at) * 1000)::bigint, 'sim', tr.sim);");
+    const back = now
+      .replace(", 'sim', rn.sim);", ');')
+      .replace(",\n        'startedAt', floor(extract(epoch from tr.started_at) * 1000)::bigint, 'sim', tr.sim);", ');');
+    expect(back).toBe(of(sql149, 'twelve_load'));
+  });
+  it('twelve_commit 은 139 그대로, sim 을 적는 자리만 더했다', () => {
+    const now = of(t, 'twelve_commit');
+    for (const line of [
+      "exp = (x ->> 'exp')::int, coins = (x ->> 'coins')::int, report = x -> 'report', sim = null",
+      "elsif jsonb_typeof(x) = 'object' and jsonb_typeof(x -> 'sim') = 'object' then",
+      'insert into public.twelve_runs (user_id, map_id, mode, hero, seed, level, coin_pct, started_at, sim)',
+      "sim = case when (x ->> 'done')::boolean then null when jsonb_typeof(x -> 'sim') = 'object' then x -> 'sim' else sim end",
+      'insert into public.twelve_tower_runs (user_id, hero, seed, coin_pct, start_floor, floor, base_time, played, started_at, floor_at, sim)',
+    ]) expect(now).toContain(line);
+    // 시아코인 · 잠금은 139 와 같은 줄
+    for (const line of ["sia := public._grant_sia_coin(p_user, 'twelve', ref) or sia;", "if pr.version <> p_version then raise exception 'conflict'; end if;", 'version = version + 1']) {
+      expect(now).toContain(line);
+      expect(of(sql139, 'twelve_commit')).toContain(line);
+    }
+  });
+  it('권한: service_role 만 · 표는 열만 더한다', () => {
+    for (const sig of ['twelve_load(uuid, uuid, uuid)', 'twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean)']) {
+      expect(t).toContain(`revoke all on function public.${sig} from public, anon, authenticated;\ngrant execute on function public.${sig} to service_role;`);
+    }
+    expect(t).not.toMatch(/grant execute on function public\.\w+\([^)]*\) to (anon|authenticated)/);
+    expect(t).toContain('alter table public.twelve_runs add column if not exists sim jsonb;');
+    expect(t).toContain('alter table public.twelve_tower_runs add column if not exists sim jsonb;');
+    expect(t).not.toMatch(/create table|drop |grant (select|insert|update|delete|all) on/);
   });
 });

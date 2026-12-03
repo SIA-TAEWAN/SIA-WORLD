@@ -9,6 +9,9 @@
  * 그 밖에: 두 함수는 로그인한 사용자 · anon 이 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC 는 없다 ·
  * 관리자는 들어올 때 엽전 · 강화석 · 시아코인 1만 · 판 끝 검사(거절 글자) · 시아코인 기록 번호와 수 · 답에 판 씨앗이 없다 ·
  * 고양이 조건(_cat_progress_twelve) · 구매 · 고양이로 시작 · 레벨 / 탑 랭킹 뷰.
+ *
+ * 184 (입력 다시 돌리기): 기기 규칙 단계(pg-expect.ts)와 판 끝 검사는 숫자 보고를 보내므로, 그 판은 184 전에 시작한 판처럼(sim 없음) 만들어 보낸다 (act 가 한다).
+ * 맨 끝의 '입력 다시 돌리기' 묶음은 봇이 놀고 적은 입력을 조각(run_chunk) · 끝(finish) · 탑 층으로 보내 서버가 다시 돌린 결과를 본다.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,6 +19,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RuleError, buildReply, loadArgs, runAction } from '../../../supabase/functions/_shared/twelve/action.ts';
 import { parseServerState } from '../../../supabase/functions/_shared/twelve/state-json.ts';
+import { InputLog, TWELVE_REPLAY, newMapRun, newTowerFloor, reportOf } from '../../../supabase/functions/_shared/twelve/replay.ts';
+import { mapOf } from '../../../supabase/functions/_shared/twelve/data/maps.ts';
+import { applyReport, emptyProfile } from '../../../supabase/functions/_shared/twelve/progress.ts';
+import { autoplay } from '../tests/bot.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -93,6 +100,11 @@ const HIDDEN = ['"startedAt"', '"near"', '"rand"', '"coinPct"', '"newRun"', '"ne
 /** Edge Function twelve-action 과 같은 일: 읽기 → 규칙 → 저장 (conflict 면 다시) → 예전 RPC 모양의 답 */
 async function act(user: string, action: string, args: unknown[]): Promise<{ ok?: any; error?: string }> {
   const ids = loadArgs(action, args);
+  // 예전 모양(숫자 보고)으로 보내는 단계: 그 판을 184 전에 시작한 판처럼 (sim 없음 — action.ts 의 예전 길)
+  const isLog = (v: unknown) => !!v && typeof v === 'object' && 'log' in (v as object);
+  if (action === 'finish' && typeof args[0] === 'string' && !isLog(args[1]) && /^[0-9a-f-]{36}$/i.test(args[0])) await su('update public.twelve_runs set sim = null where id = $1', [args[0]]);
+  if ((action === 'tower_floor' && !isLog(args[2])) || (action === 'tower_end' && !isLog(args[1])))
+    if (typeof args[0] === 'string' && /^[0-9a-f-]{36}$/i.test(args[0])) await su('update public.twelve_tower_runs set sim = null where id = $1', [args[0]]);
   for (let i = 0; i < 4; i++) {
     let loaded;
     try {
@@ -218,7 +230,8 @@ const u2 = await signUp('twelvetwo');
   await rejects(act(u2, 'buy', [null, 1]), 'bad item', '살 것이 없음');
   await rejects(act(u2, 'buy', ['bag', null]), 'bad count', '수가 null');
   const a = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
-  ok(typeof a.run === 'string' && Number.isInteger(a.seed) && Object.keys(a).sort().join() === 'run,seed', `시작 → { run, seed } (${JSON.stringify(a)})`);
+  ok(typeof a.run === 'string' && Number.isInteger(a.seed) && Object.keys(a).sort().join() === 'init,run,seed', `시작 → { run, seed, init } (${JSON.stringify(a).slice(0, 80)})`);
+  ok((await su('select sim is not null as has from public.twelve_runs where id = $1', [a.run]))[0].has, '시작하면 판 줄에 sim(전투를 만드는 데 쓸 것)이 적힌다');
   ok((await su('select seed from public.twelve_runs where id = $1', [a.run]))[0].seed === a.seed, '시작 답의 씨앗 = 표에 적힌 씨앗');
   await rejects(act(u2, 'finish', [a.run, R()]), 'too early', '바로 끝낸 판');
   await rejects(act(u0, 'finish', [a.run, R()]), 'no run', '남의 판');
@@ -310,7 +323,7 @@ for (const st of expect.steps) {
       r = await act(u1, 'tower_start', [st.floor, 'rat']);
       if (!r.error) {
         towerRun = r.ok.run;
-        ok(Object.keys(r.ok).sort().join() === 'base,run,seed', `${name}: 답 { run, seed, base }`);
+        ok(Object.keys(r.ok).sort().join() === 'base,init,run,seed', `${name}: 답 { run, seed, base, init }`);
         await su('update public.twelve_tower_runs set seed = $2 where id = $1', [towerRun, st.seed]);
       }
     } else if (st.op === 'tower_floor') {
@@ -472,6 +485,54 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   ok(b.base === 200, `11층에서 시작: 더해지는 시간 ${b.base}`);
   const c = await actOk(u4, 'tower_start', [1, 'rat']);
   ok((await su('select finished_at is not null as done from public.twelve_tower_runs where id = $1', [b.run]))[0].done && !!c.run, '새 탑 판을 시작하면 끝내지 않은 앞 판은 끝난다');
+}
+
+// ---------- 184: 입력 다시 돌리기 (u5) — 봇이 적은 입력을 조각 · 끝 · 탑 층으로 보낸다 ----------
+{
+  const u5 = await signUp('twelvefive');
+  await state(u5);
+  const a = await actOk(u5, 'start', ['1-1', 'normal', 'rat']);
+  const s = newMapRun(mapOf('1-1')!, 'normal', a.seed, a.init);
+  const rec = new InputLog();
+  autoplay(s, 900, { rec });
+  ok(s.phase === 'clear', `봇이 1-1 을 ${Math.floor(s.t)}초에 깼다 (${rec.ticks} 간격)`);
+  await rejects(act(u5, 'finish', [a.run, { v: TWELVE_REPLAY, from: 0, log: rec.encode(), deaths: 0 }]), 'too early', '판 시간보다 빨리 보낸 입력');
+  await ago(a.run, Math.ceil(s.t) + 2);
+  const half = Math.floor(rec.ticks / 2);
+  const c = await actOk(u5, 'run_chunk', [a.run, 0, rec.encode(0, half)]);
+  eq(c, { ticks: half }, '조각 답 = 서버가 돌린 간격 수');
+  const row = (await su(`select (sim ->> 'ticks')::int as ticks, length(sim ->> 'snap') as len from public.twelve_runs where id = $1`, [a.run]))[0];
+  ok(row.ticks === half && row.len > 100, `조각 뒤 판 줄 sim: ${row.ticks} 간격 · 상태 ${row.len}자`);
+  eq(await actOk(u5, 'run_chunk', [a.run, 0, rec.encode(0, half)]), { ticks: half }, '같은 조각을 다시 보내면 그대로');
+  await rejects(act(u5, 'run_chunk', [a.run, half + 5, rec.encode(half + 5)]), 'bad tick', '건너뛴 조각');
+  const j = await actOk(u5, 'finish', [a.run, { v: TWELVE_REPLAY, from: half, log: rec.encode(half), deaths: 0 }]);
+  const want = applyReport(emptyProfile(), reportOf(s, { id: a.run, map: '1-1', mode: 'normal', hero: 'rat' }, 0), a.seed, 0);
+  ok(j.result.exp === want.exp && j.result.coins === want.coins && j.result.first === true, `서버가 다시 돌린 결과 = 기기 결과 (경험치 ${j.result.exp} · 엽전 ${j.result.coins})`);
+  const done = (await su('select sim is null as gone, cleared, time from public.twelve_runs where id = $1', [a.run]))[0];
+  ok(done.gone && done.cleared && done.time === Math.floor(s.t), `끝난 판 줄: sim 지움 · 깸 · ${done.time}초`);
+  // 꾸민 판: 입력 없이 끝 → 깬 것도 경험치도 없다
+  const b = await actOk(u5, 'start', ['1-1', 'normal', 'rat']);
+  await ago(b.run, 400);
+  const jb = await actOk(u5, 'finish', [b.run, { v: TWELVE_REPLAY, from: 0, log: '', deaths: 0, time: 100, cleared: true, kills: { imp: 99 } }]);
+  ok(jb.result.exp === 0 && jb.result.coins === 0, `입력 없는 판: 경험치 ${jb.result.exp} · 엽전 ${jb.result.coins}`);
+  await rejects(act(u5, 'run_chunk', [b.run, 0, '']), 'already finished', '끝난 판에 조각');
+  // 탑: 층 입력을 다시 돌려 깼을 때만
+  await su('update public.twelve_profiles set level = 30 where user_id = $1', [u5]);
+  const t = await actOk(u5, 'tower_start', [1, 'rat']);
+  ok(!!t.init && (await su('select sim is not null as has from public.twelve_tower_runs where id = $1', [t.run]))[0].has, '탑 시작: init · 판 줄 sim');
+  const f1 = newTowerFloor(1, t.seed, t.init, t.init.stock, null);
+  const r1 = new InputLog();
+  autoplay(f1, 600, { rec: r1 });
+  ok(f1.phase === 'clear', `봇이 탑 1층을 ${Math.floor(f1.t)}초에 깼다`);
+  await tAgo(t.run, Math.ceil(f1.t) + 2);
+  await rejects(act(u5, 'tower_floor', [t.run, 1, { v: TWELVE_REPLAY, log: '' }]), 'not cleared', '깨지 못한 층 입력');
+  await rejects(act(u5, 'tower_floor', [t.run, 1, { v: TWELVE_REPLAY + 1, log: r1.encode() }]), 'old version', '다른 규칙 번호');
+  const jf = await actOk(u5, 'tower_floor', [t.run, 1, { v: TWELVE_REPLAY, log: r1.encode() }]);
+  ok(jf.result.floor === 1 && jf.result.time > 0, `탑 1층 받음 (${jf.result.time}초)`);
+  const tr = (await su(`select floor, sim -> 'carry' as carry from public.twelve_tower_runs where id = $1`, [t.run]))[0];
+  ok(tr.floor === 1 && tr.carry && typeof tr.carry.hp === 'number', `탑 판 줄: 1층 · 이어 갈 체력 ${JSON.stringify(tr.carry)}`);
+  await actOk(u5, 'tower_end', [t.run, { v: TWELVE_REPLAY, log: '' }]);
+  ok((await su('select sim is null as gone from public.twelve_tower_runs where id = $1', [t.run]))[0].gone, '탑 끝: sim 지움');
 }
 
 ok(leaks.length === 0,`답에 판 씨앗 · 서버만 아는 값이 없다${leaks.length ? `: ${[...new Set(leaks)].join(', ')}` : ''}`);

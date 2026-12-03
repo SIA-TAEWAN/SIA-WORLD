@@ -10,7 +10,7 @@ describe('소리 (shared/sound.js)', () => {
     for (const w of Object.values(WEAPONS)) for (const sk of [w.basic, ...w.skills]) names.add(sk.sound);
     for (const h of Object.values(HEROES)) names.add(h.unique.sound);
     // 화면 코드가 이름으로 부르는 소리: sfx('…') · play('…') · sound: '…'
-    for (const f of ['../src/scenes/GameScene.ts', '../src/ui/app.ts', '../src/game/sim.ts']) {
+    for (const f of ['../src/scenes/GameScene.ts', '../src/ui/app.ts', '../../../supabase/functions/_shared/twelve/sim.ts']) {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8');
       for (const m of src.matchAll(/(?:sfx|play)\('([A-Za-z]+)'|name: '([A-Za-z]+)' \}\)/g)) names.add(m[1] ?? m[2]);
     }

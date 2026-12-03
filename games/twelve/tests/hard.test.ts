@@ -1,3 +1,6 @@
+import { TWELVE_REPLAY } from '../src/game/replay';
+/** 테스트 모드(createLocalApi)는 기기가 낸 결과(report)를 그대로 쓴다 */
+const sub = (r: RunReport) => ({ run: r.run, v: TWELVE_REPLAY, from: 0, log: '', deaths: r.deaths, report: r });
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BOSSES, BOSS_IDS, FINAL_BOSS } from '../src/data/bosses';
@@ -207,7 +210,7 @@ describe('어려움 모드 — 요괴 · 보스 · 장비', () => {
   it('보스마다 어려움 전용 공격이 하나 있고, 어려움에서만 쓴다', () => {
     expect(Object.keys(BOSSES).sort()).toEqual([...BOSS_IDS, FINAL_BOSS].sort());
     for (const b of Object.values(BOSSES)) expect(b.hardMoves.length, b.name).toBe(1);
-    const src = readFileSync(new URL('../src/game/sim.ts', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../../../supabase/functions/_shared/twelve/sim.ts', import.meta.url), 'utf8');
     expect(src).toContain("s.mode === 'hard' ? [...base, ...def.hardMoves] : base");
   });
 
@@ -264,7 +267,7 @@ describe('어려움 모드 — 저장', () => {
     expect((await api.setMode('hard')).mode).toBe('hard');
     expect((await api.loadProfile()).mode).toBe('hard');
     const { run } = await api.start('1-1', 'hard', 'rat');
-    const out = await api.finish({ ...report('1-1'), run });
+    const out = await api.finish(sub({ ...report('1-1'), run }));
     expect(out!.profile.maps.hard['1-1'].clears).toBe(1);
     expect(out!.profile.maps.normal['1-1'].clears).toBe(1);
     expect((await api.setMode('normal')).mode).toBe('normal');

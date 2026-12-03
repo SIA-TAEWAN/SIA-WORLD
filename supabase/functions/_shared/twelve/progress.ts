@@ -520,6 +520,8 @@ export function whyText(why: string): string {
     case 'no item': return '없는 장비예요';
     case 'floor locked': return '아직 갈 수 없는 층이에요';
     case 'no run': return '기록할 수 없는 판이에요';
+    case 'old version': return '게임이 새 버전으로 바뀌었어요. 새로 고침해 주세요';
+    case 'not cleared': return '기록할 수 없는 결과예요';
     default: return why.startsWith('bad ') ? '기록할 수 없는 결과예요' : '서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요';
   }
 }
