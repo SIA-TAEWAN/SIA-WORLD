@@ -62,6 +62,8 @@ export const GAMES = [
     path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false },
   { id: 'war', name: '시아대전', desc: '청군 · 홍군 십이지 부대로 지도를 차지하고 옆에서 보는 전투를 벌여요 · 가로 화면 전략 액션 · 혼자 또는 1:1 대전',
     path: 'games/war/', image: 'shared/images/card-war.png', open: false },
+  { id: 'dungeon', name: '시아던전', desc: '기사 · 마법사 · 엘프 · 성직자 · 도적이 되어 요괴에게 빼앗긴 십이지 땅을 되찾아요 · 가로 화면 벨트스크롤 액션 RPG · 혼자 또는 둘이 협동',
+    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false },
 ];
 
 /**
@@ -78,7 +80,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'box', 'traffic', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon'] },
 ];
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */

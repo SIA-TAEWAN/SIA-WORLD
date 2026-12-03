@@ -26,7 +26,7 @@ const STYLE_ID = 'sia-ranking-style';
 const TAB_GAME = { target: 'tank', volley: 'volleyball' };
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
 /** 기본 탭 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
-const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'walk', 'bubble', 'war', 'nyang', 'card'];
+const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'walk', 'bubble', 'war', 'dungeon', 'nyang', 'card'];
 /** 시아코인 기록의 게임 id → 탭 (카지노 네 게임은 한 탭) */
 const PLAY_TAB = { volleyball: 'volley', poker: 'casino', holdem: 'casino', blackjack: 'casino', roulette: 'casino' };
 /**
@@ -160,6 +160,12 @@ export const BUBBLE_MODES = [
   { id: 'solo', name: '혼자', note: '혼자 하기 · 최고 점수 순' },
   { id: 'duo', name: '둘이', note: '둘이 하기 · 두 사람 합 점수 순 (팀마다 최고 기록)' },
 ];
+/**
+ * 시아던전: 혼자(dungeon_solo_ranking 각자 한 판 최고 점수 → 도달한 장 → 먼저) · 둘이(dungeon_duo_ranking 두 사람 팀 최고 합 점수) 두 판 (176_dungeon.sql).
+ * 시아보글과 같은 혼자 / 둘이 고르기 줄(.bmodes)과 같은 모양 (getBubbleRanking · showBubble 이 game 으로 나눠 쓴다)
+ */
+const DUNGEON_INFO = { label: '🗡️ 던전', note: '이어하기로 점수가 0이 돼도 그 판에서 가장 높았던 점수 · 같으면 도달한 장이 높은 쪽, 그다음 먼저 달성한 쪽이 위' };
+const DUNGEON_CLASS = { knight: '기사', mage: '마법사', elf: '엘프', cleric: '성직자', thief: '도적' };
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
@@ -196,7 +202,7 @@ const shiftDay = (day, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'walk' ? WALK_INFO : g === 'bubble' ? BUBBLE_INFO : g === 'war' ? WAR_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
+const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'walk' ? WALK_INFO : g === 'bubble' ? BUBBLE_INFO : g === 'war' ? WAR_INFO : g === 'dungeon' ? DUNGEON_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
 
 /** 역대 최고 기록 순위 → 등급 (1위 해 · 2위 달 · 3위 별 · 4위부터와 순위 없음은 구름) */
 export function raceTierOfPlace(place) {
@@ -573,18 +579,22 @@ export async function getAceRanking(mode, meId = null) {
   return { rows, mine, total };
 }
 /**
- * 시아보글 랭킹. mode 'solo': bubble_solo_ranking → rows [{ key, users: [id], nickname, score, round, at, place }]
- * mode 'duo': bubble_duo_ranking (두 사람 팀) → rows [{ key: 'a:b', users: [a, b], nickname: 'A · B', score, round, at, place }]
+ * 시아보글 랭킹 (game 'dungeon' 이면 시아던전 — 라운드 대신 도달한 장 · 직업).
+ * mode 'solo': <game>_solo_ranking → rows [{ key, users: [id], nickname, score, round, cls, at, place }]
+ * mode 'duo': <game>_duo_ranking (두 사람 팀) → rows [{ key: 'a:b', users: [a, b], nickname: 'A · B', score, round, cls, at, place }]
  * mine: 내 줄 (둘이는 내가 든 팀 중 가장 높은 것, 100위 밖이어도) | null, total
  */
-export async function getBubbleRanking(mode, meId = null) {
+export async function getBubbleRanking(mode, meId = null, game = 'bubble') {
+  const dungeon = game === 'dungeon';
+  const depth = dungeon ? 'chapter' : 'round';
+  const clsName = (c) => (dungeon && c ? DUNGEON_CLASS[c] ?? '' : '');
   if (mode === 'duo') {
-    const cols = 'user_a,nickname_a,user_b,nickname_b,score,round,achieved_at,place,total';
-    const view = () => supabase.from('bubble_duo_ranking').select(cols);
+    const cols = `user_a,nickname_a,user_b,nickname_b,score,${depth},${dungeon ? 'class_a,class_b,' : ''}achieved_at,place,total`;
+    const view = () => supabase.from(dungeon ? 'dungeon_duo_ranking' : 'bubble_duo_ranking').select(cols);
     const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
     if (error) throw new Error('랭킹을 불러오지 못했어요');
     const map = (r) => ({ key: `${r.user_a}:${r.user_b}`, users: [r.user_a, r.user_b], nickname: `${r.nickname_a ?? '?'} · ${r.nickname_b ?? '?'}`,
-      score: Number(r.score ?? 0), round: Number(r.round ?? 0), at: r.achieved_at, place: Number(r.place) });
+      score: Number(r.score ?? 0), round: Number(r[depth] ?? 0), cls: [clsName(r.class_a), clsName(r.class_b)].filter(Boolean).join(' · '), at: r.achieved_at, place: Number(r.place) });
     const rows = (data ?? []).map(map);
     let mine = meId ? (rows.find((r) => r.users.includes(meId)) ?? null) : null;
     let total = Number(data?.[0]?.total ?? 0);
@@ -597,11 +607,11 @@ export async function getBubbleRanking(mode, meId = null) {
     }
     return { rows, mine, total };
   }
-  const cols = 'user_id,nickname,score,round,achieved_at,place,total';
-  const view = () => supabase.from('bubble_solo_ranking').select(cols);
+  const cols = `user_id,nickname,score,${depth},${dungeon ? 'cls,' : ''}achieved_at,place,total`;
+  const view = () => supabase.from(dungeon ? 'dungeon_solo_ranking' : 'bubble_solo_ranking').select(cols);
   const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
   if (error) throw new Error('랭킹을 불러오지 못했어요');
-  const map = (r) => ({ key: r.user_id, users: [r.user_id], nickname: r.nickname, score: Number(r.score ?? 0), round: Number(r.round ?? 0), at: r.achieved_at, place: Number(r.place) });
+  const map = (r) => ({ key: r.user_id, users: [r.user_id], nickname: r.nickname, score: Number(r.score ?? 0), round: Number(r[depth] ?? 0), cls: clsName(r.cls), at: r.achieved_at, place: Number(r.place) });
   const rows = (data ?? []).map(map);
   let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
   let total = Number(data?.[0]?.total ?? 0);
@@ -825,6 +835,11 @@ export async function getOverallRanking(tabs) {
       return (data ?? []).flatMap((r) => [{ key: r.user_a, nickname: r.nickname_a }, { key: r.user_b, nickname: r.nickname_b }]);
     }],
     war: WAR_MODES.map((m) => first('war_ranking', (q) => q.eq('mode', m.id))),
+    dungeon: [first('dungeon_solo_ranking'), async () => {
+      const { data, error } = await supabase.from('dungeon_duo_ranking').select('user_a,nickname_a,user_b,nickname_b,place').eq('place', 1).limit(20);
+      if (error) throw error;
+      return (data ?? []).flatMap((r) => [{ key: r.user_a, nickname: r.nickname_a }, { key: r.user_b, nickname: r.nickname_b }]);
+    }],
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
   const results = await Promise.allSettled(jobs.map((j) => j.load()));
@@ -967,7 +982,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'nyang')
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang')
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1059,8 +1074,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.amodes').classList.toggle('on', game === 'ace');
     // 시아산책 고르기 줄 (모험 총점 · 끝없는 산책 × 전체 · 이번 주)
     $('.wmodes').classList.toggle('on', game === 'walk');
-    // 시아보글 혼자 / 둘이 고르기 줄
-    $('.bmodes').classList.toggle('on', game === 'bubble');
+    // 시아보글 · 시아던전 혼자 / 둘이 고르기 줄
+    $('.bmodes').classList.toggle('on', game === 'bubble' || game === 'dungeon');
     // 시아대전 고르기 줄 (1:1 대전 승수 · 어려움 최단 턴)
     $('.warmodes').classList.toggle('on', game === 'war');
     // 레이스는 [오늘의 도전 · 주간 · 최고 기록] 셋 (보이는 순서는 CSS order), 주간 단추는 레이스에만. 열두길은 오늘의 도전이 없다
@@ -1094,7 +1109,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (game === 'swipe') return showSwipe(swipeMode);
     if (game === 'ace') return showAce(aceMode);
     if (game === 'walk') return showWalk(walkMode);
-    if (game === 'bubble') return showBubble(bubbleMode);
+    if (game === 'bubble' || game === 'dungeon') return showBubble(bubbleMode);
     if (game === 'war') return showWar(warMode);
     const info = RANKINGS[game];
     $('.note').textContent = `${info.note} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (${info.cloud ?? `${formatAmount(info.base)}${info.unit} 이하는 구름`})`;
@@ -1638,19 +1653,20 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'walk' && walkMode === want) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 시아보글: 혼자 / 둘이 상위 100줄 + 내 순위 (점수 · 도달 라운드 · 달성 날짜). 둘이는 팀 두 사람 이름 */
+  /** 시아보글 · 시아던전: 혼자 / 둘이 상위 100줄 + 내 순위 (점수 · 도달 라운드(던전은 장 · 직업) · 달성 날짜). 둘이는 팀 두 사람 이름 */
   let bubbleMode = BUBBLE_MODES[0].id;
   async function showBubble(mode = bubbleMode) {
     const m = BUBBLE_MODES.find((v) => v.id === mode) ?? BUBBLE_MODES[0];
     bubbleMode = m.id;
     const duo = m.id === 'duo';
+    const game = shown === 'dungeon' ? 'dungeon' : 'bubble';
     /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.bmodes button')).forEach((b) => b.classList.toggle('sel', b.dataset.bm === m.id));
-    $('.note').textContent = `${m.note} · ${BUBBLE_INFO.note} · 상위 ${DEFENSE_TOP}${duo ? '팀' : '명'} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.note').textContent = `${m.note} · ${(game === 'dungeon' ? DUNGEON_INFO : BUBBLE_INFO).note} · 상위 ${DEFENSE_TOP}${duo ? '팀' : '명'} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {
-      const { rows, mine, total } = await getBubbleRanking(m.id, meId);
-      if (shown !== 'bubble' || bubbleMode !== m.id) return;
+      const { rows, mine, total } = await getBubbleRanking(m.id, meId, game);
+      if (shown !== game || bubbleMode !== m.id) return;
       const tier = (r) => tierOfPlace(r.place, total);
       const val = (r) => `${r.score.toLocaleString('ko-KR')}점`;
       $('.me-line').innerHTML = mine
@@ -1662,11 +1678,11 @@ export function openRanking({ meId = null, first = null } = {}) {
             (r) =>
               `<tr class="${meId && r.users.includes(meId) ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
-              `<td class="am">${val(r)}<small>${r.round}라운드 · ${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="am">${val(r)}<small>${game === 'dungeon' ? `${r.round}장${r.cls ? ` · ${esc(r.cls)}` : ''}` : `${r.round}라운드`} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === 'bubble' && bubbleMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (shown === game && bubbleMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /**

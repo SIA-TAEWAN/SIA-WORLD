@@ -43,4 +43,6 @@ export const GAMES: SmokeGame[] = [
   // 둘이 하기 화면(2P 정보판 · 두 캐릭터): Supabase 가 막혀 있으니 테스트 모드의 봇 친구로
   { dir: 'bubble', name: '보글 둘이(봇)', landscape: true, query: '?local=1&duo=bot', start: ['#duo', '#go'] },
   { dir: 'war', name: '대전', landscape: true, start: ['#soloBtn','#goBtn','#endBtn'] },
+  // 혼자 하기 → 직업 고르기 → 1장 시작 (1장 첫 구간까지만, PRD)
+  { dir: 'dungeon', name: '던전', landscape: true, start: ['#solo', '#go'] },
 ];

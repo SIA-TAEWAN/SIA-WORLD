@@ -38,6 +38,7 @@ export const GAME_CHANNELS = {
   walk: ['walk-lobby'],
   bubble: ['bubble-lobby'],
   war: ['war-lobby'],
+  dungeon: ['dungeon-lobby'],
 };
 
 /** 맞고·카지노 게임 하나의 접속 채널 이름 */
