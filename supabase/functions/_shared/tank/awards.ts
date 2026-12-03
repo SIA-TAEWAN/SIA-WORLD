@@ -1,4 +1,5 @@
 import type { SimEvent } from './types.ts';
+import { dhypot } from './dmath.ts';
 
 /**
  * 판 끝 상장. 판 동안 발사 결과(SimEvent)를 탱크별로 모아 두었다가 결과 화면에서 칭호를 고른다.
@@ -59,7 +60,7 @@ export function recordShot(stats: AwardStats, shooter: number, before: readonly 
   /** 사건을 따라가며 계산한 남은 체력: 체력이 남았는데 죽었으면 맵 밖으로 떨어진 것 */
   const hp = before.map((b) => b.hp);
   const far = (x: number, y: number) => {
-    const d = Math.hypot(x - me.x, y - me.y);
+    const d = dhypot(x - me.x, y - me.y);
     if (d > stats.longest[shooter]) stats.longest[shooter] = d;
   };
   for (const e of events) {

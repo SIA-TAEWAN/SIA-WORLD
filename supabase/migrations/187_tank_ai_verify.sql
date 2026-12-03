@@ -30,6 +30,8 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); r jsonb; s bigint; adm boolean;
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'need login'; end if;
+  -- 이긴 쪽만 보내고 기다리던 온라인 판도 기록 (185)
+  perform public._tank_match_settle(me);
   perform public._tank_check_player(me, p_tank, p_items);
   if p_opp_tank is null or p_opp_tank not in ('random','rat','ox','tiger','rabbit','dragon','snake','horse','sheep','monkey','rooster','dog','pig') then
     raise exception 'bad tank';
