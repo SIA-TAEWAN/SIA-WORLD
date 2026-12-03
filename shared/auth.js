@@ -360,6 +360,25 @@ export async function changeNickname(nickname) {
   return data ?? nickname;
 }
 
+/**
+ * 내 비밀번호 바꾸기 (174_change_password.sql change_password). 지금 비밀번호가 맞아야 한다.
+ * 실패하면 AuthError (field 'oldpw' | 'newpw' | 'newpw2' | null)
+ */
+export async function changePassword(oldPassword, newPassword, newPassword2) {
+  if (!oldPassword) throw new AuthError('지금 비밀번호를 넣어 주세요', 'oldpw');
+  const prob = passwordProblem(newPassword);
+  if (prob) throw new AuthError(prob, 'newpw');
+  if (newPassword.length > 72) throw new AuthError('비밀번호는 72자까지예요', 'newpw');
+  if (newPassword !== newPassword2) throw new AuthError('비밀번호가 서로 달라요', 'newpw2');
+  const { error } = await supabase.rpc('change_password', { p_old: oldPassword, p_new: newPassword });
+  if (error) {
+    const m = error.message ?? '';
+    if (m.includes('wrong password')) throw new AuthError('지금 비밀번호가 맞지 않아요', 'oldpw');
+    if (m.includes('bad password')) throw new AuthError(`비밀번호는 ${PASSWORD_MIN}자 이상이에요`, 'newpw');
+    throw new AuthError(NET_ERROR);
+  }
+}
+
 // ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql) ----------
 
 /** 관리자만: 모든 계정 [{ userId, loginId, nickname }] (아이디 순) */
