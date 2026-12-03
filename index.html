@@ -404,6 +404,10 @@
         <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.</p>
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
+        <h3 style="margin-top: 14px">🔑 비밀번호 초기화</h3>
+        <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.</p>
+        <div id="admin-accounts" data-nobrand></div>
+        <p class="hint" id="accounts-hint"></p>
       </section>
     </main>
   </div>
@@ -447,7 +451,7 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
-      changeNickname,
+      changeNickname, adminListAccounts, adminResetPassword,
     } from './shared/auth.js';
     import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
@@ -968,6 +972,7 @@
       startWatchingWorld(user);
       void loadWallet(user);
       void loadNotice();
+      void loadAccounts(user);
       renderCat();
       // 서버의 오픈 여부로 다시 그린다 (못 읽으면 기본값 그대로)
       refreshGameOpen(user);
@@ -1081,6 +1086,57 @@
       $('#board-text').textContent = t;
       $('#board').classList.toggle('hidden', !t);
       return t;
+    }
+    // 관리자: 계정마다 비밀번호 초기화 (173). 잘못 누르지 않게 두 번 눌러야 한다
+    const accountsHint = (text, bad = false) => {
+      $('#accounts-hint').textContent = text;
+      $('#accounts-hint').classList.toggle('bad', bad);
+    };
+    async function loadAccounts(user) {
+      $('#admin-accounts').replaceChildren();
+      accountsHint('');
+      if (!user.isAdmin) return;
+      let list;
+      try {
+        list = await adminListAccounts();
+      } catch {
+        if (lobbyUser === user) accountsHint('계정 목록을 읽지 못했어요', true);
+        return;
+      }
+      if (lobbyUser !== user) return;
+      $('#admin-accounts').replaceChildren(
+        ...list.map((acc) => {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const name = document.createElement('span');
+          name.textContent = `${acc.loginId} · ${acc.nickname}`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn small';
+          btn.textContent = '초기화';
+          let armed = 0;
+          btn.addEventListener('click', async () => {
+            if (!armed) {
+              btn.textContent = '정말 초기화?';
+              armed = setTimeout(() => { armed = 0; btn.textContent = '초기화'; }, 4000);
+              return;
+            }
+            clearTimeout(armed);
+            armed = 0;
+            btn.disabled = true;
+            try {
+              const id = await adminResetPassword(acc.userId);
+              accountsHint(`${acc.nickname}님의 비밀번호를 아이디(${id})와 같게 바꿨어요`);
+            } catch {
+              accountsHint('초기화하지 못했어요. 잠시 후 다시 시도해 주세요', true);
+            }
+            btn.disabled = false;
+            btn.textContent = '초기화';
+          });
+          row.append(name, btn);
+          return row;
+        }),
+      );
     }
     const noticeHint = (text, bad = false) => {
       $('#notice-hint').textContent = text;

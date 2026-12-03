@@ -360,6 +360,21 @@ export async function changeNickname(nickname) {
   return data ?? nickname;
 }
 
+// ---------- 관리자: 계정 비밀번호 초기화 (173_admin_reset_password.sql) ----------
+
+/** 관리자만: 모든 계정 [{ userId, loginId, nickname }] (아이디 순) */
+export async function adminListAccounts() {
+  const { data, error } = await supabase.rpc('admin_list_accounts');
+  if (error) throw new AuthError(NET_ERROR);
+  return (data ?? []).map((r) => ({ userId: r.id, loginId: r.login_id, nickname: r.nickname }));
+}
+/** 관리자만: 그 계정의 비밀번호를 아이디와 같게 바꾼다. 그 아이디를 돌려준다 */
+export async function adminResetPassword(userId) {
+  const { data, error } = await supabase.rpc('admin_reset_password', { p_user: userId });
+  if (error) throw new AuthError(NET_ERROR);
+  return data;
+}
+
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */
 export async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();
