@@ -5,7 +5,7 @@
  * 명령(이어하기 · 장 결과 건너뛰기 · 상점 · 갈림길 · 저주 무기)은 botCommands 가 낸다.
  */
 import {
-  BOSSES, CLASSES, COMBAT, ENEMIES, INPUT, P, RING_KINDS, SHOP, VIEW_W, bossPhase, boltSpots, isCast, ringIndex, spellMax,
+  BOSSES, CLASSES, COMBAT, DEPTH, ENEMIES, GIMMICK, HERO_BODY, INPUT, P, RING_KINDS, SHOP, VIEW_W, bossPhase, boltSpots, isCast, ringIndex, spellMax, statuePos, yMinAt,
   type BossDef, type Command, type Enemy, type GameState, type Hero, type RingKind,
 } from './rules.ts';
 
@@ -18,8 +18,9 @@ function pacedOf(e: Enemy, b: BossDef, v: number) {
   return pace ? Math.trunc((v * pace) / 100) : v;
 }
 
-export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number }
-export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0 });
+/** back: 석상 사이에 끼었을 때 왼쪽으로 물러나는 남은 틱 */
+export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number }
+export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0 });
 
 const hittable = (e: Enemy) => e.st !== 'dying' && e.st !== 'down' && e.st !== 'getup' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'sleep' && e.st !== 'flee';
 const isBossKind = (e: Enemy) => ENEMIES[e.kind].ai === 'boss';
@@ -53,6 +54,34 @@ export function botCommands(s: GameState, pi: number, m: BotMemo): Command[] {
 }
 
 function ringAt(p: Hero, kind: RingKind) { return p.ring[ringIndex(kind)]; }
+
+/**
+ * 석상 · 잠든 석상 요괴 · 친구가 오른쪽 길을 막을 때 지나갈 깊이 (단위). 막히지 않았으면 지금 깊이, 갈 수 있는 줄이 없으면 null (물러난다).
+ * 지금 옆에 겹쳐 선 것은 위아래로 가는 길을 막고, 바로 앞 (40px 안) 의 것은 오른쪽 길을 막는다.
+ */
+function freeLane(s: GameState, p: Hero): number | null {
+  const obs: { x: number; y: number; bw: number; bd: number }[] = s.statues.map((q) => ({ ...statuePos(s, q), bw: GIMMICK.statueBw, bd: GIMMICK.statueBd }));
+  for (const q of s.players) if (q !== p && q.mode === 'play' && q.where === p.where) obs.push({ x: q.x, y: q.y, bw: HERO_BODY.bw, bd: HERO_BODY.bd });
+  // 잠든 석상 요괴도 몸이 길을 막는다 (봇은 잠든 요괴를 노리지 않음)
+  for (const e of s.enemies) if (e.st === 'sleep') obs.push({ x: e.x, y: e.y, bw: ENEMIES[e.kind].bw, bd: ENEMIES[e.kind].bd });
+  if (!obs.length) return p.y;
+  let lo = yMinAt(s, p.x) + HERO_BODY.bd * P, hi = DEPTH - HERO_BODY.bd * P;
+  const ahead: typeof obs = [];
+  for (const o of obs) {
+    const wx = (o.bw + HERO_BODY.bw + 2) * P, gap = (o.bd + HERO_BODY.bd + 2) * P;
+    if (Math.abs(o.x - p.x) < wx) {
+      if (Math.abs(o.y - p.y) < gap) continue;
+      if (o.y < p.y) lo = Math.max(lo, o.y + gap); else hi = Math.min(hi, o.y - gap);
+    } else if (o.x > p.x && o.x - p.x < wx + 40 * P) ahead.push(o);
+  }
+  const ok = (y: number) => ahead.every((o) => Math.abs(o.y - y) >= (o.bd + HERO_BODY.bd + 2) * P);
+  if (ok(p.y)) return p.y;
+  for (let d = 4 * P; d < DEPTH; d += 4 * P) {
+    if (p.y - d >= lo && ok(p.y - d)) return p.y - d;
+    if (p.y + d <= hi && ok(p.y + d)) return p.y + d;
+  }
+  return null;
+}
 
 /** 봇이 보스를 칠 때 (그 밖에는 피하기가 먼저) */
 const BOSS_OPEN: readonly string[] = ['bGap', 'bStag', 'bDizzy', 'chase', 'bSummon', 'bVolley', 'bBreath', 'bGust', 'bBolt'];
@@ -268,10 +297,25 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     const mid = 78 * P;
     if (p.x === m.lastX) m.stuck++; else m.stuck = 0;
     m.lastX = p.x;
+    // 석상이 앞을 막으면: 막히지 않은 줄로 비켜 간다 (그 줄에 닿을 때까지는 오른쪽으로 밀지 않음)
+    if (m.back > 0) {
+      m.back--;
+      v = INPUT.LEFT | (p.y < mid ? INPUT.DOWN : INPUT.UP);
+      return done();
+    }
+    const lane = freeLane(s, p);
+    if (lane === null) { m.back = 40; return done(); }
+    if (Math.abs(lane - p.y) > 2 * P) {
+      v &= ~INPUT.RIGHT;
+      v |= lane > p.y ? INPUT.DOWN : INPUT.UP;
+      if (m.stuck > 60) m.back = 40;
+      return done();
+    }
     if (m.stuck > 10) v |= (m.t >> 5) % 2 ? INPUT.UP : INPUT.DOWN;
     else if (Math.abs(p.y - mid) > 30 * P) v |= p.y < mid ? INPUT.DOWN : INPUT.UP;
     // 2P 는 1P 를 따라감
-    if (pi === 1 && s.players[0].mode === 'play' && p.x > s.players[0].x + 60 * P) v &= ~INPUT.RIGHT;
+    // (석상 사이에서는 기다리지 않음 — 좁은 틈을 막고 서 있지 않게)
+    if (pi === 1 && s.players[0].mode === 'play' && p.x > s.players[0].x + 60 * P && !s.statues.length) v &= ~INPUT.RIGHT;
     return done();
   }
   // 길을 막는 소품은 부순다

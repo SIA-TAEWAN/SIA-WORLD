@@ -11,7 +11,8 @@
     "bot": "node scripts/bot-run.ts",
     "chapters": "node scripts/chapters-check.ts",
     "boss": "node scripts/boss-run.ts",
-    "pgcheck": "node scripts/pg-check.ts"
+    "pgcheck": "node scripts/pg-check.ts",
+    "soak": "node scripts/soak.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

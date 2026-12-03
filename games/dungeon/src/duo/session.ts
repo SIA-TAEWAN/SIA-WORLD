@@ -206,6 +206,8 @@ export class GuestSession {
   update(): number {
     let n = 0;
     this.ranAt = this.now();
+    // 틈이 난 채로 기다리는 중: 'need' 나 답 'full' 이 사라졌을 수 있어 1초마다 다시 묻는다 (방장 줄이 멈춰도)
+    if (this.feed.gap) this.askFull();
     while (n < CATCHUP_MAX && !this.run.over) {
       const x = this.feed.take();
       if (!x) break;
