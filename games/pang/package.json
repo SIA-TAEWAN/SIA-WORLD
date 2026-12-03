@@ -10,7 +10,8 @@
     "test": "vitest run --testTimeout=60000",
     "levels": "node scripts/calibrate.mjs",
     "sqlrows": "node scripts/sqlrows.mjs",
-    "stars": "node scripts/easystars.mjs"
+    "stars": "node scripts/easystars.mjs",
+    "pgcheck": "node --experimental-strip-types scripts/pg-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0"

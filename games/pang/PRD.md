@@ -71,7 +71,7 @@
 
 ## 100스테이지
 
-`scripts/levelgen.mjs` 가 판을 만들고 `npm run levels` (`scripts/calibrate.mjs`) 가 자동 플레이 36판씩으로 이동 수·별 기준을 정해 `src/data/levels.json` 에 쓴다.
+`scripts/levelgen.mjs` 가 판을 만들고 `npm run levels` (`scripts/calibrate.mjs`) 가 자동 플레이 36판씩으로 이동 수·별 기준을 정해 `supabase/functions/_shared/pang/levels.json` 에 쓴다.
 
 | 챕터 | 판 | 새로 나오는 것 | 정령 수 | 자동 플레이 클리어율 |
 | --- | --- | --- | --- | --- |
@@ -142,13 +142,17 @@
 
 ## SIA-WORLD 연동 (1차)
 
-판은 기기에서 돌아가고, 서버(`111_pang.sql`)는 판 시작·끝과 기록만 맡는다 (시아의탑 방식). 입력을 서버에서 다시 돌리는 검증(시아핑거 방식)은 하지 않는다.
+판은 기기에서 돌아가고, 끝에 서버가 바꾸기 기록을 같은 엔진으로 처음부터 다시 돌려 확인한 결과만 기록한다 (시아블록 방식, `179_pang_verify.sql`).
+엔진 · 판은 `supabase/functions/_shared/pang/` (engine.ts · levels.json · verify.ts) 하나를 화면과 Edge Function `pang-finish` 가 같이 쓴다.
 
 - `pang_state()` → `{ stars, best, siaCoins, lives, nextLife, admin }`
-- `pang_start(p_stage)` → `{ run, lives, nextLife }` — 열린 스테이지(별을 받은 다음 판까지, 관리자는 모두)만, 목숨이 없으면 'no lives'
-- `pang_finish(p_run, p_won, p_score, p_swaps)` → `{ stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack }`
-  - 확인: 내 판이고 안 끝났고 3시간 안, 바꾼 횟수 1 ~ 이동 수+40, 바꾼 횟수 × 0.35초보다 빨리 끝내지 않음, 점수 0~300만 (`_pang_const` = `src/net/api.ts` 의 `LIMITS`)
+- `pang_start(p_stage)` → `{ run, seed, lives, nextLife }` — 열린 스테이지(별을 받은 다음 판까지, 관리자는 모두)만, 목숨이 없으면 'no lives'. 판 시드는 서버가 고른다
+- Edge Function `pang-finish` `{ rules, runId, log: [[줄, 칸, 줄, 칸], …], won, score }` → `{ stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match }`
+  - 서버 시드로 판을 만들고 성공한 바꾸기를 화면과 같은 차례(연쇄 → 정리 → 섞기 → 보너스 타임)로 끝까지 돌린다 (`verify.ts` 의 `runUntilInput`). 끝나지 않은 판 · 못 하는 바꾸기 · 끝난 뒤 바꾸기는 거절
+  - 기록 · 별 · 시아코인은 다시 돌린 결과로 (`pang_finish_verified`, service_role 만). 기기 결과와 다르면 `match` false
+  - 확인: 내 판이고 안 끝났고 3시간 안, 바꾼 횟수 × 0.35초보다 빨리 끝내지 않음, 점수 0~300만 (`_pang_const` = `src/net/api.ts` 의 `LIMITS`)
   - 별은 서버가 `_pang_stages` 의 기준으로 다시 계산
+  - 규칙 판본 `PANG_RULES` (verify.ts) = `_pang_rules()` (179): 같은 기록이 다른 결과를 내게 엔진을 바꾸면 둘 다 올린다
 - **시아코인:** 끝낸 판마다 1개 (이기든 지든). 멈춤에서 나간 판은 없다. `_grant_sia_coin` 의 15초·하루 100개 제한은 그대로
 - **랭킹:** `pang_ranking` (모은 별 → 깬 스테이지 수 → 먼저 달성) · 랭킹 창 '💖 시아팡팡' 탭
 - **접속 인원:** `pang-lobby` 채널 (정원 30명)

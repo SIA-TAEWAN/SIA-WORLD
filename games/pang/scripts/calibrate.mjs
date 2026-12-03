@@ -1,4 +1,4 @@
-// 스테이지를 만들고 자동 플레이로 이동 수·별 기준을 정해 src/data/levels.json 에 쓴다 (몇 분 걸린다).
+// 스테이지를 만들고 자동 플레이로 이동 수·별 기준을 정해 supabase/functions/_shared/pang/levels.json 에 쓴다 (몇 분 걸린다).
 //   node scripts/calibrate.mjs 101 200    → 그 범위만 다시 만들어 levels.json 에 합친다 (다른 판은 그대로. CPU 수만큼 나눠서)
 //   node scripts/calibrate.mjs            → 1 ~ 마지막 판 전부 (시즌1 판도 다시 만들어진다 — 보통은 범위를 준다)
 // 방법 (PRD '100스테이지 구성' · '시즌2'):
@@ -10,11 +10,11 @@ import { fork } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import * as E from '../src/game/engine.js';
+import * as E from '../../../supabase/functions/_shared/pang/engine.ts';
 import { build, LAST, margin, P2, P3, seasonOf } from './levelgen.mjs';
 
 const N = 36;
-const FILE = new URL('../src/data/levels.json', import.meta.url);
+const FILE = new URL('../../../supabase/functions/_shared/pang/levels.json', import.meta.url);
 const q = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); if (!a.length) return 0; return a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1) + 0.5)))]; };
 function target(L) {
   const ch = L.chapter, j = (L.id - 1) % 10;
@@ -84,5 +84,5 @@ if (process.env.PANG_WORKER) {
   for (const L of made) { const { botWin, ...keep } = L; void botWin; all[L.id - 1] = keep; }
   all = all.slice(0, LAST);
   writeFileSync(FILE, JSON.stringify(all));
-  console.log('src/data/levels.json 에 썼어요 (' + from + '~' + to + ')');
+  console.log('supabase/functions/_shared/pang/levels.json 에 썼어요 (' + from + '~' + to + ')');
 }
