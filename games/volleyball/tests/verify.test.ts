@@ -178,10 +178,30 @@ describe('volleyball-finish 가 결과를 정하는 규칙 (decide)', () => {
       .toEqual({ kind: 'forfeit_solo', left: 0, right: 2, winner: null, leaver: 0 });
   });
 
+  it('한쪽이 사라져 남은 기기의 AI 가 이어받았고 남은 쪽 몫만 있으면: 사라진 사람 패를 걸어 둔다 (이어받은 때의 점수)', () => {
+    const { seed, g } = games[0]!;
+    const sn = g.guestPart.sn;
+    // 경기 중간쯤의 스냅샷 틱에서 상대가 사라졌다고 한다 → 방장 기록을 그 틱까지 다시 돌린 점수 = 그 스냅샷의 점수
+    let k = Math.floor(sn.length / 10) * 5;
+    while (k > 0 && (sn[k + 3] >= 3 || sn[k + 4] >= 3)) k -= 5;
+    const T = sn[k];
+    const d = decide(seed, LIVE, { ...clone(g.hostPart), take: T }, null, NOW);
+    expect(d).toEqual({ kind: 'forfeit_later', left: sn[k + 3], right: sn[k + 4], winner: null, leaver: 1 });
+    // 상대 몫만: 받은 스냅샷이 이어받기 전에 끊겼으면 방장이 사라진 것
+    const gp = { ...clone(g.guestPart), take: T + 600, sn: sn.slice(0, k + 5) };
+    expect(decide(seed, LIVE, null, gp, NOW)).toEqual({ kind: 'forfeit_later', left: sn[k + 3], right: sn[k + 4], winner: null, leaver: 0 });
+    // 스냅샷이 이어받은 뒤에도 왔으면(방장은 있었다) 정하지 않는다
+    expect(decide(seed, LIVE, null, { ...clone(g.guestPart), take: T }, NOW)).toBeNull();
+    // 둘 다 왔으면 예전처럼 무효
+    expect(decide(seed, LIVE, { ...clone(g.hostPart), take: T }, gp, NOW)?.kind).toBe('void');
+    // 이어받기 전에 끝난 경기를 이어받았다고 하면 정하지 않는다
+    expect(decide(seed, LIVE, { ...clone(g.hostPart), take: g.hostPart.end }, null, NOW)).toBeNull();
+  });
+
   it('AI가 이어받았는데 아무도 나갔다고 하지 않음 · 흐른 시간보다 긴 기록 · 어긋난 몫은 무효', () => {
     const { seed, g } = games[0]!;
     expect(decide(seed, LIVE, { ...g.hostPart, take: 300 }, g.guestPart, NOW)?.kind).toBe('void');
-    expect(decide(seed, LIVE, { ...g.hostPart, take: 300 }, null, NOW)).toBeNull();
+    expect(decide(seed, LIVE, { ...g.hostPart, take: 300 }, null, NOW)?.kind).toBe('forfeit_later');
     expect(decide(seed, NOW - 5000, g.hostPart, g.guestPart, NOW)?.kind).toBe('void');
     const bad = clone(g.guestPart);
     bad.pk[Math.floor(bad.pk.length / 2)][2] += 64 * 30;
