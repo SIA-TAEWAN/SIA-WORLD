@@ -148,16 +148,18 @@ export class BattlePlay {
     this.setForm(this.b.form[this.my]);
     this.setTlane(this.b.tgt[this.my]);
     this.setAuto(false, false);
-    this.firstHint();
     $('bTerrain').textContent = `${TERRAIN_NAME[cfg.terrain]} 전투`;
     // 요새 · 수도를 지키는 쪽: 맞아도 23% 를 흙벽이 막는다 (힘 약 130%)
     const fort = $('bFort');
     fort.classList.toggle('hidden', !cfg.fort);
     fort.textContent = !cfg.fort ? '' : cfg.defender === this.my ? '🏰 요새 방어 +30%' : '🏰 적 요새 방어 +30%';
     this.hud();
-    this.banner('전투 준비!');
-    hooks.sfx('survBossWarn');
-    this.ticker.start();
+    // 첫 전투 안내가 떠 있으면 닫을 때까지 전투를 멈춰 두고, 닫으면 '전투 준비!' (안내와 배너가 겹치지 않게)
+    this.firstHint(() => {
+      this.banner('전투 준비!');
+      hooks.sfx('survBossWarn');
+      this.ticker.start();
+    });
   }
   private general: string;
   private generals: [string, string];
@@ -196,16 +198,33 @@ export class BattlePlay {
   }
 
   /** 처음 전투: 하는 법 안내 (누르거나 10초 뒤 닫힘) */
-  private firstHint(): void {
+  /** 처음 전투면 안내를 띄우고 닫을 때(누르거나 15초) go, 아니면 바로 go */
+  private firstHint(go: () => void): void {
     const el = $('bHint');
     let seen = true;
     try { seen = localStorage.getItem('siawar:battleHint') === '1'; } catch { /* 저장 못 함 = 안 보임 */ }
-    if (seen) { el.classList.add('hidden'); return; }
+    // 1:1 은 방장 기기가 시간을 재므로 기다리지 않는다 (안내만 보여 준다)
+    if (seen || this.net) {
+      if (seen) el.classList.add('hidden');
+      else this.showHint(el, () => {});
+      go();
+      return;
+    }
+    this.showHint(el, go);
+  }
+
+  private showHint(el: HTMLElement, done: () => void): void {
     try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
     el.classList.remove('hidden');
-    const close = () => el.classList.add('hidden');
+    let shut = false;
+    const close = () => {
+      if (shut) return;
+      shut = true;
+      el.classList.add('hidden');
+      done();
+    };
     el.addEventListener('pointerdown', close, { once: true });
-    window.setTimeout(close, 10000);
+    window.setTimeout(close, 15000);
   }
 
   /** 내가 누른 버튼 입력 (후퇴 빼고) */
