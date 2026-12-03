@@ -1,6 +1,6 @@
 /** 둘이 하기 직접 연결 (WebRTC): 가짜 RTCPeerConnection 으로 신호 주고받기 · 열기 · 실패하면 방 채널 · 방(DuoRoom)이 길을 고르는지 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DIRECT, MAX_BUFFERED, OPEN_TIMEOUT_MS, P2PLink, P2P_OPTS, RETRY_MAX, RETRY_MS, type PcFactory, type RtcSignal } from '../src/net/p2p.ts';
+import { DIRECT, MAX_BUFFERED, OPEN_TIMEOUT_MS, P2PLink, RETRY_MAX, RETRY_MS, type PcFactory, type RtcSignal } from '../src/net/p2p.ts';
 import { DuoRoom, type RoomMeta } from '../src/duo/room.ts';
 import type { Channel, Member, NetMsg } from '../src/net/channel.ts';
 
@@ -127,7 +127,7 @@ function pairLinks(net: ReturnType<typeof fakeNet>, b: ReturnType<typeof bus>, f
   return { got, x, mk };
 }
 
-afterEach(() => { vi.useRealTimers(); P2P_OPTS.fast = false; });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('P2PLink', () => {
   it('id 가 작은 쪽이 offer · 열리면 직접 보내고 받는다', async () => {
@@ -148,23 +148,7 @@ describe('P2PLink', () => {
     expect(got.a).toEqual([{ t: 'gi', q: 3 }]);
   });
 
-  it('빠른 길은 기본으로 꺼져 있다 (?fastp=1 일 때만)', async () => {
-    const net = fakeNet();
-    const b = bus();
-    const { got, x: a, mk } = pairLinks(net, b, 'a');
-    const bb = mk('b');
-    bb.start();
-    await settle();
-    expect(a.state).toBe('open');
-    expect(a.lossy).toBe(false);
-    expect(a.send({ t: 'in', k: 0 }, true)).toBe(true);
-    await settle();
-    expect(got.b).toEqual([{ t: 'in', k: 0 }]);
-    expect([...net.all.values()].every((p) => p.fdc === null)).toBe(true);
-  });
-
-  it("빠른 길을 켜면: 잃어도 된다고 한 'in' · 'gi' 만 그 길로, 나머지(판의 마지막 줄 포함)는 믿을 수 있는 길로", async () => {
-    P2P_OPTS.fast = true;
+  it("틱마다 가는 'in' · 'gi' 는 빠른 길로, 나머지는 믿을 수 있는 길로 (둘 다 새 버전일 때만)", async () => {
     const net = fakeNet();
     const b = bus();
     const { got, x: a, mk } = pairLinks(net, b, 'a');
@@ -175,17 +159,15 @@ describe('P2PLink', () => {
     expect(bb.lossy).toBe(true);
     const pcs = [...net.all.values()];
     const before = pcs.map((p) => [p.dc!.sent, p.fdc!.sent]);
-    a.send({ t: 'in', k: 0 }, true);
-    a.send({ t: 'in', k: 1 });
-    a.send({ t: 'full', n: 1 }, true);
+    a.send({ t: 'in', k: 0 });
+    a.send({ t: 'full', n: 1 });
     await settle();
-    expect(got.b).toEqual([{ t: 'in', k: 0 }, { t: 'in', k: 1 }, { t: 'full', n: 1 }]);
+    expect(got.b).toEqual([{ t: 'in', k: 0 }, { t: 'full', n: 1 }]);
     const diff = pcs.map((p, i) => [p.dc!.sent - before[i][0], p.fdc!.sent - before[i][1]]);
-    expect(diff.sort()).toEqual([[0, 0], [2, 1]]);
+    expect(diff.sort()).toEqual([[0, 0], [1, 1]]);
   });
 
   it('상대가 옛 버전(빠른 길 없음)이면 빠른 길을 쓰지 않는다 — 메시지는 그대로 간다', async () => {
-    P2P_OPTS.fast = true;
     const net = fakeNet({ old: (n) => n === 2 });
     const b = bus();
     const { got, x: a, mk } = pairLinks(net, b, 'a');

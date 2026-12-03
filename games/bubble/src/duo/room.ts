@@ -272,10 +272,9 @@ export class DuoRoom {
     this.emit();
   }
 
-  /** loose = 잃어도 되는 메시지 (겹쳐 실은 틱마다의 입력) — 직접 연결의 빠른 길로 갈 수 있다 */
-  send(m: NetMsg, loose = false) {
+  send(m: NetMsg) {
     if (this.left) return;
-    if (DIRECT.has(m.t) && this.p2p?.send(m, loose)) return;
+    if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
     this.ch.send(m);
   }
   onChange(fn: () => void) { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }

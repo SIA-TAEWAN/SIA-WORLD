@@ -24,13 +24,6 @@ import type { NetMsg } from './channel.ts';
 export const DIRECT = new Set(['in', 'gi', 'need', 'full', 'hold']);
 /** 그 가운데 빠른 길(잃을 수 있는 길)로 보내는 것: 틱마다 가고, 겹쳐 보내서 하나쯤 빠져도 되는 것 */
 export const FAST = new Set(['in', 'gi']);
-/**
- * 빠른 길을 쓸지. 2026-12-03 배포 뒤 실제 기기 두 대에서 판이 바로 끊긴다는 보고가 있어 기본은 끔 —
- * 주소에 ?fastp=1 을 붙인 기기끼리만 쓴다 (둘 다 붙여야 'fastok' 이 오간다). 테스트는 이 값을 직접 켠다.
- */
-export const P2P_OPTS = {
-  fast: typeof location !== 'undefined' && new URLSearchParams(location.search).get('fastp') === '1',
-};
 
 /** 공개 STUN (서로의 바깥 주소 찾기). TURN(중계)은 쓰지 않는다 — 직접 안 되면 방 채널이 중계다 */
 export const ICE_SERVERS: RTCIceServer[] = [
@@ -109,16 +102,12 @@ export class P2PLink {
     else this.signal({ t: 'rtc', k: 'hi', to: this.peer, from: this.me });
   }
 
-  /**
-   * 열려 있으면 직접 보내고 true. 아니면 false (방 채널로 보낼 것).
-   * loose = 잃어도 되는 메시지 (앞 틱을 겹쳐 실은 틱마다의 'in' · 'gi') — 빠른 길로. 판의 마지막 줄처럼 뒤따라 메워 줄
-   * 메시지가 없는 것은 loose 없이 보내 믿을 수 있는 길로 간다.
-   */
-  send(m: NetMsg, loose = false): boolean {
+  /** 열려 있으면 직접 보내고 true. 아니면 false (방 채널로 보낼 것) */
+  send(m: NetMsg): boolean {
     if (!this.usable || !this.dc) return false;
     try {
       const text = JSON.stringify(m);
-      if (loose && FAST.has(m.t) && this.lossy && text.length < 1000) this.fdc!.send(text);
+      if (FAST.has(m.t) && this.lossy && text.length < 1000) this.fdc!.send(text);
       else this.dc.send(text);
       return true;
     } catch {
@@ -208,9 +197,7 @@ export class P2PLink {
     this.dc = dc;
     this.peerFast = false;
     let fdc: RTCDataChannel | null = null;
-    if (P2P_OPTS.fast) {
-      try { fdc = pc.createDataChannel('bubble-fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }); } catch { fdc = null; }
-    }
+    try { fdc = pc.createDataChannel('bubble-fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }); } catch { fdc = null; }
     this.fdc = fdc;
     dc.onopen = () => {
       if (dc !== this.dc) return;

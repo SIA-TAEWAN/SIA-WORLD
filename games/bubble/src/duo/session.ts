@@ -16,8 +16,7 @@ import {
 } from '../net/sync.ts';
 
 export interface Link {
-  /** loose = 잃어도 되는 메시지 (앞 틱을 겹쳐 실었다 — 다음 메시지가 메운다) */
-  send(m: NetMsg, loose?: boolean): void;
+  send(m: NetMsg): void;
   onMsg(fn: (m: NetMsg) => void): () => void;
   /** 직접 연결(WebRTC)이면 true — 묶지 않고 틱마다 보낸다 (서버를 거치면 초당 20번 한도) */
   fast?(): boolean;
@@ -38,10 +37,8 @@ export class HostSession {
     this.off = link.onMsg((m) => this.onMsg(m));
     this.queue.touch(now());
     run.afterTick = (arr, r) => {
-      // 잃어도 되는 길: 앞 틱을 겹쳐 싣는다. 판의 마지막 줄은 뒤에 메워 줄 메시지가 없으니 믿을 수 있는 길로
-      const loose = !!link.lossy?.() && !r.over;
-      const msg = this.feed.add(runId, r.n - 1, combine2(arr[0] ?? 0, arr[1] ?? 0), this.queue.usedQ, r.s, false, link.fast?.() ? 1 : BATCH_TICKS, loose ? REDUNDANT_IN : 0);
-      if (msg) link.send(msg, loose);
+      const msg = this.feed.add(runId, r.n - 1, combine2(arr[0] ?? 0, arr[1] ?? 0), this.queue.usedQ, r.s, false, link.fast?.() ? 1 : BATCH_TICKS, link.lossy?.() ? REDUNDANT_IN : 0);
+      if (msg) link.send(msg);
       if (this.needFull) this.sendFull();
     };
   }
@@ -150,9 +147,8 @@ export class GuestSession {
     while (this.localAcc >= DT) {
       this.localAcc -= DT;
       ticks++;
-      const loose = !!this.link.lossy?.();
-      const out = this.mine.add(this.sending ? read() : 0, batch, loose ? REDUNDANT_GI : 0);
-      if (out && this.sending) this.link.send({ t: 'gi', r: this.runId, q: out.q, l: out.l }, loose);
+      const out = this.mine.add(this.sending ? read() : 0, batch, this.link.lossy?.() ? REDUNDANT_GI : 0);
+      if (out && this.sending) this.link.send({ t: 'gi', r: this.runId, q: out.q, l: out.l });
     }
     if (ticks && this.started) this.repredict();
     this.view.acc = this.localAcc;
