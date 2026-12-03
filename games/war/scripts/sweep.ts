@@ -8,7 +8,7 @@
  *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
  */
-import {
+import { orderAct,
   ACT, BattleAi, MapAi, Solo, actionBot, createAction, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
@@ -117,7 +117,7 @@ function soloGame(seed: number, d: Difficulty, side: 0 | 1, idle: boolean) {
     let a: SoloAct;
     if (p.k === 'orders') {
       const o = idle ? ({ t: 'end' } as const) : me.nextOrder(g.s);
-      a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+      a = orderAct(o);
     } else if (p.k === 'battle') a = idle ? ['b', 1, ''] : ['b', 0];
     else if (p.k === 'raid') a = ['r', idle ? 0 : 1];
     else a = [p.k === 'fort' ? 'f' : 't', ''];

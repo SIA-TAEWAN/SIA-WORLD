@@ -9,7 +9,7 @@
  *   상대에게 전체 기록을 받아(DuelSync rejoin) 지도 · 전투(처음부터 받은 틱으로 따라감) · 요새 / 열차(받은 틱으로 따라봄)를 이어 간다.
  * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
  */
-import {
+import { orderAct,
   DUEL_TIME, MAP, MapAi, REGIONS, SIDE_NAME, SIDE_ZODIAC, WAR_RULES, decodeLog, mixSeed, regionCount, total,
   type Army, type DuelAct, type MapEvent, type Side,
 } from '../rules.ts';
@@ -519,7 +519,7 @@ export class DuelGame {
     if (this.over || this.view || this.sync.rejoining) return false;
     if (p.k === 'orders' && p.side === this.me) {
       const o = (this.bot ??= new MapAi(this.me, 'hard', mixSeed(this.start.seed, 70 + this.me))).nextOrder(s);
-      return this.sync.request(o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e']);
+      return this.sync.request(orderAct(o));
     }
     if (p.k === 'raid' && p.side === this.me) { this.ctx.closePop(); this.popKey = ''; return this.sync.request(['r', 0]); }
     return false;

@@ -1,9 +1,14 @@
 /**
- * 시아대전 지도 규칙: 12지역, 부대 이동 · 합치기 · 나누기, 철도 2칸, 보급 열차 · 열차 습격, 새 부대, 배 지원군, 승리 판정.
+ * 시아대전 지도 규칙: 12지역, 부대 이동 · 합치기 · 나누기, 철도 2칸, 계절, 보급 열차 · 열차 습격(매복), 모병, 배 이동, 보급선, 배 지원군, 승리 판정.
  * 상태(MapState)는 JSON 으로 그대로 저장할 수 있고, 무작위는 s.rng(숫자 하나)로만 뽑는다.
  *
- * 차례: 첫 턴에 먼저 할 진영(first)은 씨앗이 정하고, 홀수 턴은 first 먼저 · 짝수 턴은 반대 진영 먼저 (firstSide). 진영 차례 처음에 ① 배 지원군(이벤트, 25%) ② 보급(짝수 턴: 철도역마다 돈 5 — 적 부대가 열차 길에
- * 있으면 그 적이 습격할지 고른다) ③ 돈이 10 이상이면 수도에 새 부대 ④ 명령(이동 · 합치기 · 나누기 · 턴 끝).
+ * 차례: 첫 턴에 먼저 할 진영(first)은 씨앗이 정하고, 홀수 턴은 first 먼저 · 짝수 턴은 반대 진영 먼저 (firstSide). 한 턴 = 계절 하나 (seasonOf: 1턴 봄).
+ * 진영 차례 처음 (s.step 1 → 5):
+ *   ① 겨울이면 수도와 이어지지 않은(보급이 끊긴) 부대가 병사 1명씩 잃는다 (0명이면 사라짐)
+ *   ② 지난 차례에 배를 탄 부대가 내린다 (적 부대가 있으면 그 부대가 공격하는 전투 → 끝나면 ③ 부터 이어서)
+ *   ③ 배 지원군 (이벤트, 25%, 수도와 이어진 내 바닷가)
+ *   ④ 보급 열차 (매 차례: 철도역마다 돈 3 + 진영 특성 + 가을 수확 — 적 부대가 열차 길 위나 그 옆에 있으면 그 적이 습격할지 고른다)
+ *   ⑤ 명령(이동 · 합치기 · 나누기 · 모병 · 배 타기 · 턴 끝).
  * 무언가 결정이 필요하면 s.pending 에 적혀 있다 (orders · battle · fort · raid · train · over). 결정은 아래 함수로 넣는다:
  *   order(s, side, o)          명령
  *   resolveBattle(s, r)        전투 결과 (공격 · 방어 기준, battleTeams 참고)
@@ -12,9 +17,10 @@
  *   resolveTrain(s, ok)        열차 습격 결과
  *   resign(s, side)            항복
  * 수도에도 요새가 있다 (빈 수도도 요새 공격으로만 차지).
- * 끝: 적 수도 차지(capital) · 적 부대 전멸(wipe) · 12턴 끝에 지역이 많은 쪽(regions, 같으면 병력 수, 그래도 같으면 무승부 -1) · 항복(resign).
+ * 계절: 봄 = 강 지역 전투의 다리가 약함 (pending.bridgeHp) · 가을 = 보급에 수확 더 · 겨울 = 산 지역에 못 들어가고 철도 두 칸 이동 없음 + ①.
+ * 끝: 적 수도 차지(capital) · 적 부대 전멸(wipe, 바다 위 부대도 센다) · 12턴 끝에 지역이 많은 쪽(regions, 같으면 병력 수, 그래도 같으면 무승부 -1) · 항복(resign).
  */
-import { MAP, cloneForce, total, type Force, type Side, type Terrain } from './config.ts';
+import { BUY, BUY_ARMY, FACTION_MAP, MAP, cloneForce, seasonOf, total, type BuyKind, type Force, type Side, type Terrain } from './config.ts';
 import { Rng, mixSeed } from './rng.ts';
 
 export interface Region {
@@ -91,12 +97,20 @@ export interface Army extends Force {
   moved: boolean;
 }
 
+/** 배를 탄 부대: region = 떠난 바닷가, to = 내릴 바닷가 (다음 자기 차례 처음에 내린다) */
+export interface Sail extends Army {
+  to: number;
+}
+
 export type Pending =
   | { k: 'orders'; side: Side }
-  /** 공격 부대 army 가 from 에서 region 으로 들어가 그곳 적 부대(def)와 싸운다 */
-  | { k: 'battle'; side: Side; army: number; from: number; region: number; def: number[]; terrain: Terrain; seed: number }
+  /**
+   * 공격 부대 army 가 from 에서 region 으로 들어가 그곳 적 부대(def)와 싸운다.
+   * landing = 배에서 내리며 싸움 (끝나면 진영 차례 처음 단계를 이어 간다) · bridgeHp = 봄의 약한 다리 (없으면 보통)
+   */
+  | { k: 'battle'; side: Side; army: number; from: number; region: number; def: number[]; terrain: Terrain; seed: number; landing?: true; bridgeHp?: number }
   | { k: 'fort'; side: Side; army: number; from: number; region: number; seed: number }
-  /** side(습격하는 쪽)가 victim 의 열차(amount)를 습격할지 고른다 */
+  /** side(습격하는 쪽)가 victim 의 열차(amount)를 습격할지 고른다. region = 습격하는 부대가 있는 곳 (열차 길 위 또는 그 옆 = 매복) */
   | { k: 'raid'; side: Side; victim: Side; amount: number; region: number }
   | { k: 'train'; side: Side; victim: Side; amount: number; region: number; seed: number }
   | { k: 'over' };
@@ -108,11 +122,16 @@ export type MapEvent =
   | { k: 'ship'; side: Side; region: number; inf: number }
   | { k: 'supply'; side: Side; amount: number }
   | { k: 'raided'; side: Side; victim: Side; amount: number; ok: boolean }
-  | { k: 'buy'; side: Side; region: number }
+  | { k: 'buy'; side: Side; region: number; kind: BuyKind }
   | { k: 'move'; side: Side; army: number; from: number; to: number }
   | { k: 'capture'; side: Side; region: number }
   | { k: 'battle'; side: Side; region: number; won: boolean }
   | { k: 'fort'; side: Side; region: number; ok: boolean }
+  /** 배 타기 · 내리기 */
+  | { k: 'sail'; side: Side; army: number; from: number; to: number }
+  | { k: 'land'; side: Side; army: number; region: number }
+  /** 겨울에 보급이 끊겨 잃은 병사 */
+  | { k: 'winter'; side: Side; region: number; lost: number }
   | { k: 'end'; winner: -1 | Side; why: EndWhy };
 
 export interface MapState {
@@ -129,9 +148,13 @@ export interface MapState {
   /** 지역 주인 (-1 = 없음) */
   owner: (-1 | Side)[];
   armies: Army[];
+  /** 바다 위 부대 */
+  sea: Sail[];
   nextId: number;
   /** 전투 · 액션 씨앗 번호 */
   seq: number;
+  /** 진영 차례 처음 단계 (1 겨울 · 2 상륙 · 3 배 지원군 · 4 보급 · 5 명령) */
+  step: number;
   pending: Pending;
   winner: null | -1 | Side;
   why: EndWhy | null;
@@ -145,20 +168,24 @@ export type Order =
   | { t: 'move'; army: number; to: number }
   | { t: 'merge'; a: number; b: number }
   | { t: 'split'; army: number; f: Force }
+  /** 모병: region(수도 또는 수도와 이어진 내 철도역)에 BUY[kind] */
+  | { t: 'buy'; region: number; kind: BuyKind }
+  /** 배 타기: 내 바닷가의 부대가 다른 바닷가로 (이번 턴 이동을 쓰고, 다음 내 차례 처음에 내린다) */
+  | { t: 'ship'; army: number; to: number }
   | { t: 'end' };
 
 export function createMap(seed: number, opts: { events?: boolean } = {}): MapState {
   const first = (new Rng(mixSeed(seed, 5)).u32() & 1) as Side;
   const s: MapState = {
-    seed: seed >>> 0, rng: mixSeed(seed, 7), events: opts.events ?? true, turn: 1, first, side: first, money: [0, 0],
-    owner: REGIONS.map((r) => r.owner0), armies: [], nextId: 1, seq: 0, pending: { k: 'orders', side: first }, winner: null, why: null, log: [],
+    seed: seed >>> 0, rng: mixSeed(seed, 7), events: opts.events ?? true, turn: 1, first, side: first, money: [MAP.startMoney, MAP.startMoney],
+    owner: REGIONS.map((r) => r.owner0), armies: [], sea: [], nextId: 1, seq: 0, step: 0, pending: { k: 'orders', side: first }, winner: null, why: null, log: [],
   };
-  // 처음 부대: 수도 + 요새 두 곳
+  // 처음 부대: 수도 + 요새 두 곳 (홍군 기마 특성: 부대마다 기병을 더)
   for (const [side, regions] of [[0, [10, 7, 8]], [1, [1, 3, 4]]] as [Side, number[]][]) {
-    for (const r of regions) addArmy(s, side, r, MAP.baseForce);
+    for (const r of regions) addArmy(s, side, r, { ...MAP.baseForce, cav: MAP.baseForce.cav + FACTION_MAP.startCav[side] });
   }
   // 나중에 하는 진영은 돈을 들고 시작하고, 철도역 쪽 요새 부대에 보병을 더 받는다 (먼저 하는 쪽이 가운데를 먼저 차지하는 만큼)
-  s.money[1 - first] = MAP.secondMoney;
+  s.money[1 - first] += MAP.secondMoney;
   addForce(s.armies.find((a) => a.side !== first && a.region === (first === 0 ? 3 : 7))!, MAP.secondForce);
   beginSide(s);
   return s;
@@ -193,14 +220,16 @@ export const armyById = (s: MapState, id: number): Army | undefined => s.armies.
 export const regionCount = (s: MapState, side: Side): number => s.owner.filter((o) => o === side).length;
 export const stationsOf = (s: MapState, side: Side): number => REGIONS.filter((r) => r.station && s.owner[r.id] === side).length;
 export const isFort = (r: number): boolean => !!REGIONS[r].fort;
-const fits = (a: Force, b: Force) => a.inf + b.inf <= MAP.cap.inf && a.cav + b.cav <= MAP.cap.cav && a.art + b.art <= MAP.cap.art;
-const addForce = (a: Force, b: Force) => {
+/** 진영 부대 수 (바다 위 포함) */
+export const armyCount = (s: MapState, side: Side): number => armiesOf(s, side).length + s.sea.filter((a) => a.side === side).length;
+export const fits = (a: Force, b: Force): boolean => a.inf + b.inf <= MAP.cap.inf && a.cav + b.cav <= MAP.cap.cav && a.art + b.art <= MAP.cap.art;
+export const addForce = (a: Force, b: Force): void => {
   a.inf += b.inf;
   a.cav += b.cav;
   a.art += b.art;
 };
 
-/** 열차 길: victim 수도에서 가장 먼 victim 철도역까지 (철도 위 지역들) */
+/** 열차 길: victim 수도에서 가장 먼 victim 철도역까지 (철도 위 지역들, 철도 순서) */
 export function trainRoute(s: MapState, victim: Side): number[] {
   const cap = RAIL_LINE.indexOf(CAPITAL[victim] as never);
   let far = cap;
@@ -212,64 +241,205 @@ export function trainRoute(s: MapState, victim: Side): number[] {
   return RAIL_LINE.slice(lo, hi + 1) as number[];
 }
 
+/**
+ * victim 열차를 습격할 수 있는 적 부대 자리: 열차 길 위가 먼저 (수도에서 가까운 곳부터), 없으면 열차 길 옆 지역(매복, 거울 대칭 번호 순). 없으면 null
+ */
+export function raidSpot(s: MapState, victim: Side): number | null {
+  const enemy = (1 - victim) as Side;
+  const route = trainRoute(s, victim);
+  const capD = DIST[CAPITAL[victim]];
+  const on = [...route].sort((a, b) => capD[a] - capD[b]).find((r) => armiesAt(s, r, enemy).length > 0);
+  if (on !== undefined) return on;
+  const near = ambushRegions(s, victim).filter((r) => armiesAt(s, r, enemy).length > 0).sort((a, b) => mirrorKey(victim, a) - mirrorKey(victim, b));
+  return near.length ? near[0] : null;
+}
+
+/** 매복 자리: 열차 길 밖이면서 수도가 아닌 열차 길 지역(열차가 달리는 철도)의 이웃. 철도역이 수도뿐이면 열차가 달리지 않아 없다 */
+export function ambushRegions(s: MapState, victim: Side): number[] {
+  const route = trainRoute(s, victim);
+  const run = route.filter((r) => r !== CAPITAL[victim]);
+  return REGIONS.map((r) => r.id).filter((r) => !route.includes(r) && run.some((x) => ADJ[x].includes(r)));
+}
+
+/** side 가 그 턴(turn) 보급에서 받는 돈 (철도역 · 진영 특성 · 가을 수확). 철도역이 없으면 0 */
+export function supplyAmount(s: MapState, side: Side, turn = s.turn): number {
+  const st = stationsOf(s, side);
+  if (!st) return 0;
+  const base = Math.max(0, st * (MAP.moneyPerStation + FACTION_MAP.stationBonus[side]) - FACTION_MAP.supplyCut[side]);
+  return base + (seasonOf(turn) === 2 ? MAP.harvest : 0);
+}
+
+/**
+ * victim 의 다음 열차 (화면용): 몇 턴 뒤(0 = 이번 턴, 아직 victim 차례 전) · 그 턴 · 열차 길 · 실을 돈 (지금 철도역 기준). 판이 끝나기 전 마지막이면 null
+ */
+export function nextTrain(s: MapState, victim: Side): { turns: 0 | 1; turn: number; route: number[]; amount: number } | null {
+  if (s.winner !== null) return null;
+  const done = s.side === victim || firstSide(s, s.turn) === victim;
+  const turns = (done ? 1 : 0) as 0 | 1;
+  const turn = s.turn + turns;
+  if (turn > MAP.turns) return null;
+  const amount = supplyAmount(s, victim, turn);
+  if (!amount) return null;
+  return { turns, turn, route: trainRoute(s, victim), amount };
+}
+
+/** 보급선: 수도에서 내 땅만 밟고 갈 수 있는 지역 (true = 이어짐). 수도를 잃었으면 모두 false */
+export function linked(s: MapState, side: Side): boolean[] {
+  const ok = REGIONS.map(() => false);
+  const cap = CAPITAL[side];
+  if (s.owner[cap] !== side) return ok;
+  ok[cap] = true;
+  const q = [cap];
+  while (q.length) {
+    const x = q.shift()!;
+    for (const n of ADJ[x]) if (!ok[n] && s.owner[n] === side) {
+      ok[n] = true;
+      q.push(n);
+    }
+  }
+  return ok;
+}
+export const isLinked = (s: MapState, a: Army): boolean => linked(s, a.side)[a.region];
+
+/** 모병할 수 있는 곳: 수도 · 수도와 이어진 내 철도역 (적 부대 없음) */
+export function buySpots(s: MapState, side: Side): number[] {
+  const ok = linked(s, side);
+  return REGIONS.filter((r) => ok[r.id] && (r.capital === side || r.station) && !armiesAt(s, r.id, (1 - side) as Side).length).map((r) => r.id);
+}
+
+/** 이 모병이 될 수 있는가 (돈 · 자리 · 부대 수 · 최대 병력) */
+export function canBuy(s: MapState, side: Side, region: number, kind: BuyKind): boolean {
+  const b = BUY[kind];
+  if (!b || s.money[side] < b.cost || !buySpots(s, side).includes(region)) return false;
+  if (armyCount(s, side) < MAP.maxArmies) return true;
+  return armiesAt(s, region, side).some((a) => fits(a, b.force));
+}
+
+/** 배를 탈 수 있는 부대인가 · 내릴 수 있는 곳 */
+export const canEmbark = (s: MapState, a: Army): boolean => !a.moved && !!REGIONS[a.region].coast && s.owner[a.region] === a.side;
+export const shipTargets = (s: MapState, a: Army): number[] =>
+  canEmbark(s, a) ? REGIONS.filter((r) => r.coast && r.id !== a.region).map((r) => r.id) : [];
+
 // ---------- 진영 차례 시작 ----------
 
 function beginSide(s: MapState): void {
   const side = s.side;
   for (const a of s.armies) if (a.side === side) a.moved = false;
   s.log.push({ k: 'turn', turn: s.turn, side });
-  // 배 지원군
-  if (s.events && mapChance(s, MAP.shipPct)) {
-    const coast = REGIONS.filter((r) => r.coast && s.owner[r.id] === side).map((r) => r.id);
-    if (coast.length) {
-      const region = mapPick(s, coast);
-      const add = { inf: MAP.shipInf, cav: 0, art: 0 };
-      const host = armiesAt(s, region, side).find((a) => fits(a, add));
-      let landed = true;
-      if (host) host.inf += add.inf;
-      else if (armiesOf(s, side).length < MAP.maxArmies) addArmy(s, side, region, add);
-      else landed = false;
-      if (landed) s.log.push({ k: 'ship', side, region, inf: add.inf });
-    }
-  }
-  // 보급 열차
-  if (s.turn % MAP.supplyEvery === 0) {
-    const amount = stationsOf(s, side) * MAP.moneyPerStation;
-    if (amount > 0) {
-      const enemy = (1 - side) as Side;
-      const route = trainRoute(s, side);
-      const at = route.find((r) => armiesAt(s, r, enemy).length > 0);
-      if (at !== undefined) {
-        s.pending = { k: 'raid', side: enemy, victim: side, amount, region: at };
-        return;
-      }
-      s.money[side] += amount;
-      s.log.push({ k: 'supply', side, amount });
-    }
-  }
-  afterSupply(s);
+  s.step = 1;
+  runBegin(s);
 }
 
-function afterSupply(s: MapState): void {
+/** 진영 차례 처음 단계를 s.step 부터 이어 간다 (전투 · 습격 결정으로 멈췄다가 다시 부른다) */
+function runBegin(s: MapState): void {
   const side = s.side;
-  const cap = CAPITAL[side];
-  if (s.money[side] >= MAP.unitCost && s.owner[cap] === side) {
-    const host = armiesAt(s, cap, side).find((a) => fits(a, MAP.baseForce));
-    if (host || armiesOf(s, side).length < MAP.maxArmies) {
-      s.money[side] -= MAP.unitCost;
-      if (host) addForce(host, MAP.baseForce);
-      else addArmy(s, side, cap, MAP.baseForce);
-      s.log.push({ k: 'buy', side, region: cap });
+  while (s.winner === null) {
+    if (s.step === 1) {
+      s.step = 2;
+      if (seasonOf(s.turn) === 3) winterLoss(s, side);
+      checkWipe(s);
+    } else if (s.step === 2) {
+      const i = s.sea.findIndex((a) => a.side === side);
+      if (i < 0) s.step = 3;
+      else if (land(s, i)) return;
+    } else if (s.step === 3) {
+      s.step = 4;
+      shipEvent(s, side);
+    } else if (s.step === 4) {
+      s.step = 5;
+      if (supply(s, side)) return;
+    } else {
+      s.pending = { k: 'orders', side };
+      return;
     }
   }
-  s.pending = { k: 'orders', side };
+}
+
+/** 겨울: 보급이 끊긴 부대는 병사를 잃는다 (보병부터) */
+function winterLoss(s: MapState, side: Side): void {
+  const ok = linked(s, side);
+  for (const a of armiesOf(s, side)) {
+    if (ok[a.region]) continue;
+    let lost = 0;
+    for (let i = 0; i < MAP.winterLoss && total(a) > 0; i++) {
+      if (a.inf > 0) a.inf--;
+      else if (a.cav > 0) a.cav--;
+      else a.art--;
+      lost++;
+    }
+    if (lost) s.log.push({ k: 'winter', side, region: a.region, lost });
+  }
+  s.armies = s.armies.filter((a) => total(a) > 0);
+}
+
+/** 배에서 내린다. 적 부대가 있으면 전투(true = 멈춤) */
+function land(s: MapState, i: number): boolean {
+  const [sail] = s.sea.splice(i, 1);
+  const { to, ...rest } = sail;
+  const a: Army = { ...rest, moved: false };
+  const side = a.side;
+  const enemy = (1 - side) as Side;
+  const from = a.region;
+  s.armies.push(a);
+  s.armies.sort((x, y) => x.id - y.id);
+  const def = armiesAt(s, to, enemy);
+  if (def.length) {
+    a.moved = true;
+    a.region = to;
+    s.pending = { k: 'battle', side, army: a.id, from, region: to, def: def.map((d) => d.id), terrain: REGIONS[to].terrain, seed: nextSeed(s), landing: true, ...bridgeOf(s, to) };
+    return true;
+  }
+  // 바닷가에는 요새가 없다 (있으면 그냥 차지하지 않게 이곳을 고쳐야 한다)
+  s.log.push({ k: 'land', side, army: a.id, region: to });
+  a.region = to;
+  capture(s, side, to);
+  return false;
+}
+
+/** 배 지원군: 수도와 이어진 내 바닷가에 보병 */
+function shipEvent(s: MapState, side: Side): void {
+  if (!s.events || !mapChance(s, MAP.shipPct)) return;
+  const ok = linked(s, side);
+  const coast = REGIONS.filter((r) => r.coast && s.owner[r.id] === side && ok[r.id]).map((r) => r.id);
+  if (!coast.length) return;
+  const region = mapPick(s, coast);
+  const add = { inf: MAP.shipInf, cav: 0, art: 0 };
+  const host = armiesAt(s, region, side).find((a) => fits(a, add));
+  if (host) host.inf += add.inf;
+  else if (armyCount(s, side) < MAP.maxArmies) addArmy(s, side, region, add);
+  else return;
+  s.log.push({ k: 'ship', side, region, inf: add.inf });
+}
+
+/** 보급 열차. 적이 습격할 수 있으면 pending raid (true = 멈춤) */
+function supply(s: MapState, side: Side): boolean {
+  const amount = supplyAmount(s, side);
+  if (amount <= 0) return false;
+  const at = raidSpot(s, side);
+  if (at !== null) {
+    s.pending = { k: 'raid', side: (1 - side) as Side, victim: side, amount, region: at };
+    return true;
+  }
+  s.money[side] += amount;
+  s.log.push({ k: 'supply', side, amount });
+  return false;
+}
+
+/** 봄: 강 지역 전투의 다리가 약하다 */
+function bridgeOf(s: MapState, region: number): { bridgeHp?: number } {
+  return seasonOf(s.turn) === 0 && REGIONS[region].terrain === 'river' ? { bridgeHp: MAP.springBridge } : {};
 }
 
 // ---------- 명령 ----------
 
-/** 부대가 갈 수 있는 곳: [도착, 마지막 걸음을 시작한 곳]. 이웃 한 칸 + 철도로 두 칸 (가운데는 내 땅 · 적 부대 없음) */
+/**
+ * 부대가 갈 수 있는 곳: [도착, 마지막 걸음을 시작한 곳]. 이웃 한 칸 + 철도로 두 칸 (가운데는 내 땅 · 적 부대 없음).
+ * 겨울에는 산 지역에 못 들어가고 철도 두 칸도 없다.
+ */
 export function reachable(s: MapState, a: Army): [number, number][] {
-  const out: [number, number][] = ADJ[a.region].map((n) => [n, a.region] as [number, number]);
+  const winter = seasonOf(s.turn) === 3;
+  const out: [number, number][] = ADJ[a.region].filter((n) => !winter || REGIONS[n].terrain !== 'mountain').map((n) => [n, a.region] as [number, number]);
+  if (winter) return out;
   const enemy = (1 - a.side) as Side;
   for (const m of ADJ[a.region]) {
     if (!isRail(a.region, m) || s.owner[m] !== a.side || armiesAt(s, m, enemy).length) continue;
@@ -307,12 +477,31 @@ export function order(s: MapState, side: Side, o: Order): void {
     const f = o.f;
     const ok = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
     if (!a || a.side !== side || !f || !ok(f.inf, a.inf) || !ok(f.cav, a.cav) || !ok(f.art, a.art)) throw new MapError('bad split');
-    if (total(f) === 0 || total(f) === total(a) || armiesOf(s, side).length >= MAP.maxArmies) throw new MapError('bad split');
+    if (total(f) === 0 || total(f) === total(a) || armyCount(s, side) >= MAP.maxArmies) throw new MapError('bad split');
     a.inf -= f.inf;
     a.cav -= f.cav;
     a.art -= f.art;
     const n = addArmy(s, side, a.region, f);
     n.moved = a.moved;
+    return;
+  }
+  if (o.t === 'buy') {
+    if (!Number.isInteger(o.kind) || o.kind < 0 || o.kind >= BUY.length || !canBuy(s, side, o.region, o.kind)) throw new MapError('bad buy');
+    const b = BUY[o.kind];
+    s.money[side] -= b.cost;
+    const host = o.kind === BUY_ARMY && armyCount(s, side) < MAP.maxArmies ? undefined : armiesAt(s, o.region, side).find((a) => fits(a, b.force));
+    if (host) addForce(host, b.force);
+    else addArmy(s, side, o.region, b.force);
+    s.log.push({ k: 'buy', side, region: o.region, kind: o.kind });
+    return;
+  }
+  if (o.t === 'ship') {
+    const a = armyById(s, o.army);
+    if (!a || a.side !== side || !shipTargets(s, a).includes(o.to)) throw new MapError('bad ship');
+    s.armies = s.armies.filter((x) => x !== a);
+    a.moved = true;
+    s.sea.push({ ...a, to: o.to });
+    s.log.push({ k: 'sail', side, army: a.id, from: a.region, to: o.to });
     return;
   }
   if (o.t !== 'move') throw new MapError('bad order');
@@ -325,7 +514,7 @@ export function order(s: MapState, side: Side, o: Order): void {
   a.moved = true;
   const def = armiesAt(s, to, enemy);
   if (def.length) {
-    s.pending = { k: 'battle', side, army: a.id, from, region: to, def: def.map((d) => d.id), terrain: REGIONS[to].terrain, seed: nextSeed(s) };
+    s.pending = { k: 'battle', side, army: a.id, from, region: to, def: def.map((d) => d.id), terrain: REGIONS[to].terrain, seed: nextSeed(s), ...bridgeOf(s, to) };
     return;
   }
   if (s.owner[to] === enemy && isFort(to)) {
@@ -356,7 +545,7 @@ function over(s: MapState, winner: -1 | Side, why: EndWhy): void {
 function checkWipe(s: MapState): void {
   if (s.winner !== null) return;
   for (const side of [0, 1] as Side[]) {
-    if (!s.armies.some((a) => a.side === side)) return over(s, (1 - side) as Side, 'wipe');
+    if (!armyCount(s, side)) return over(s, (1 - side) as Side, 'wipe');
   }
 }
 
@@ -377,8 +566,9 @@ function finalCount(s: MapState): void {
   const r0 = regionCount(s, 0);
   const r1 = regionCount(s, 1);
   if (r0 !== r1) return over(s, r0 > r1 ? 0 : 1, 'regions');
-  const t0 = armiesOf(s, 0).reduce((n, a) => n + total(a), 0);
-  const t1 = armiesOf(s, 1).reduce((n, a) => n + total(a), 0);
+  const troops = (side: Side) => [...armiesOf(s, side), ...s.sea.filter((a) => a.side === side)].reduce((n, a) => n + total(a), 0);
+  const t0 = troops(0);
+  const t1 = troops(1);
   over(s, t0 > t1 ? 0 : t1 > t0 ? 1 : -1, 'regions');
 }
 
@@ -437,13 +627,18 @@ export function resolveBattle(s: MapState, r: BattleOutcome): void {
     capture(s, p.side, p.region);
   } else {
     if (total(defLeft) > 0) s.armies.push({ ...defArmies[0], ...defLeft });
-    if (total(attLeft) > 0) {
+    // 배에서 내리다 진 부대: 떠난 바닷가가 아직 내 땅(적 부대 없음)이면 그리로, 아니면 잃는다
+    const back = s.owner[p.from] === p.side && !armiesAt(s, p.from, enemy).length;
+    if (total(attLeft) > 0 && back) {
       Object.assign(a, attLeft);
       a.region = p.from;
     } else s.armies = s.armies.filter((x) => x !== a);
   }
   s.armies.sort((x, y) => x.id - y.id);
-  backToOrders(s, p.side);
+  if (p.landing) {
+    checkWipe(s);
+    runBegin(s);
+  } else backToOrders(s, p.side);
 }
 
 // ---------- 요새 ----------
@@ -476,7 +671,7 @@ export function decideRaid(s: MapState, go: boolean): void {
   }
   s.money[p.victim] += p.amount;
   s.log.push({ k: 'supply', side: p.victim, amount: p.amount });
-  afterSupply(s);
+  runBegin(s);
 }
 
 export function resolveTrain(s: MapState, ok: boolean): void {
@@ -485,7 +680,7 @@ export function resolveTrain(s: MapState, ok: boolean): void {
   s.money[ok ? p.side : p.victim] += p.amount;
   s.log.push({ k: 'raided', side: p.side, victim: p.victim, amount: p.amount, ok });
   if (!ok) s.log.push({ k: 'supply', side: p.victim, amount: p.amount });
-  afterSupply(s);
+  runBegin(s);
 }
 
 export function resign(s: MapState, side: Side): void {

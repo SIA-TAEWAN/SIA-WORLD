@@ -92,6 +92,8 @@ export interface BattleConfig {
   defender: 0 | 1;
   /** 지키는 팀이 요새 · 수도에 있다 (맞아도 BTL.fortBlock % 를 막는다). 없으면 false */
   fort?: boolean;
+  /** 강 지형 다리의 처음 힘 (지도 봄 = MAP.springBridge). 없으면 BTL.bridge.hp */
+  bridgeHp?: number;
 }
 
 export type BattleWhy = 'wipe' | 'retreat' | 'time';
@@ -159,7 +161,7 @@ export function createBattle(cfg: BattleConfig): Battle {
   }
   return {
     cfg, t: 0, rng, soldiers, shells: [], angle: [BTL.art.angStart, BTL.art.angStart], angT: [0, 0], sel: [INF, INF],
-    bridge: cfg.terrain === 'river' ? BTL.bridge.hp : -1, result: null, ev: [],
+    bridge: cfg.terrain === 'river' ? (cfg.bridgeHp ?? BTL.bridge.hp) : -1, result: null, ev: [],
   };
 }
 
