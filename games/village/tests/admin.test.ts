@@ -156,13 +156,13 @@ describe('관리자 규칙', () => {
     const u = mk(false);
     expect(() => craft(u, idOf(u, 'mill'), 10, T)).toThrow(new RuleError('not enough'));
     // 장터: 가진 것이 없어도 · 한도를 넘어도 팔고, 자원은 줄지 않는다
-    const coins = sell(a, 'special', 100, T);
+    const coins = sell(a, 'special', 300, T);
     expect(coins).toBeGreaterThan(marketLimit(a));
     sell(a, 'rice', 100000, T);
     expect([a.profile.resources.special, a.profile.resources.rice, a.profile.resources.coin]).toEqual([0, 0, coins + sellCoins(a, 'rice', 100000, T)]);
     expect(() => sell(u, 'rice', 100, T)).toThrow(new RuleError('not enough'));
-    u.profile.resources.special = 100;
-    expect(() => sell(u, 'special', 100, T)).toThrow(new RuleError('sell limit'));
+    u.profile.resources.special = 300;
+    expect(() => sell(u, 'special', 300, T)).toThrow(new RuleError('sell limit'));
     // 잔치: 떡 없이
     const cake0 = a.profile.resources.cake;
     feast(a, T);
