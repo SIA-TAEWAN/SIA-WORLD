@@ -101,11 +101,15 @@ describe('179: 서버가 다시 돌린 결과만 기록', () => {
     expect(t).toContain('grant execute on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) to service_role;');
     expect(t).not.toMatch(/grant execute on function public\.pang_finish_verified[^;]*authenticated/);
   });
-  it('pang_start 는 144 그대로 + 서버 시드 (재시도 판은 그 판 시드)', () => {
+  it('pang_start 는 144 그대로 + 서버 시드 (재시도로 돌려주는 판도 새 시드 — 같은 판을 공짜로 다시 보지 못하게)', () => {
     const at = t.indexOf('create or replace function public.pang_start(p_stage int)');
     const b = t.slice(at, t.indexOf('$$;', at)).replace(/\s+/g, ' ');
     expect(b).toContain('p_stage > public._pang_last()');
     expect(b).toContain("pr.finished_at is null and pr.seed is not null and pr.started_at > now() - interval '2 minutes'");
+    const reuse = b.slice(b.indexOf('if rid is not null then'), b.indexOf('end if;', b.indexOf('if rid is not null then')));
+    expect(reuse).toContain('sd := floor(random() * 4294967296)::bigint;');
+    expect(reuse).toContain('update public.pang_runs set seed = sd where id = rid;');
+    expect(reuse).not.toContain('left_ - 1');   // 목숨은 그대로
     expect(b).toContain("return jsonb_build_object('run', rid, 'seed', sd, 'lives', left_, 'nextLife', nxt);");
     expect(b).toContain('security definer set search_path = public');
   });
