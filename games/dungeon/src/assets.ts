@@ -80,6 +80,17 @@ const ART = import.meta.glob(
     '../../twelve/public/art/e-shade.png', '../../twelve/public/art/e-skeleton.png', '../../twelve/public/art/e-ferryman.png', '../../twelve/public/art/e-mud.png',
     '../../twelve/public/art/b-bigDokkaebi.png', '../../twelve/public/art/b-bigDokkaebi-atk.png',
     '../../twelve/public/art/b-bulgasal.png', '../../twelve/public/art/b-bulgasal-atk.png',
+    '../../twelve/public/art/b-gumiho.png', '../../twelve/public/art/b-gumiho-atk.png', '../../card/public/art/b-gumiho-hit.png',
+    '../../twelve/public/art/b-dueoksini.png', '../../twelve/public/art/b-dueoksini-atk.png', '../../card/public/art/b-dueoksini-hit.png',
+    '../../twelve/public/art/b-gangcheori.png', '../../twelve/public/art/b-gangcheori-atk.png', '../../card/public/art/b-gangcheori-hit.png',
+    '../../twelve/public/art/b-imugi.png', '../../twelve/public/art/b-imugi-atk.png', '../../card/public/art/b-imugi-hit.png',
+    '../../twelve/public/art/b-centipede.png', '../../twelve/public/art/b-centipede-atk.png', '../../card/public/art/b-centipede-hit.png',
+    '../../twelve/public/art/b-jangsanbeom.png', '../../twelve/public/art/b-jangsanbeom-atk.png', '../../card/public/art/b-jangsanbeom-hit.png',
+    '../../twelve/public/art/b-guardCaptain.png', '../../twelve/public/art/b-guardCaptain-atk.png', '../../card/public/art/b-guardCaptain-hit.png',
+    '../../twelve/public/art/b-yagwanggwi.png', '../../twelve/public/art/b-yagwanggwi-atk.png', '../../card/public/art/b-yagwanggwi-hit.png',
+    '../../twelve/public/art/b-final.png', '../../twelve/public/art/b-final-atk.png',
+    '../../twelve/public/art/b-yeomra.png', '../../twelve/public/art/b-yeomra-atk.png', '../../card/public/art/b-yeomra-hit.png',
+    '../../war/public/art/horse.png',
     '../../twelve/public/art/p-burr.png', '../../twelve/public/art/p-fire.png', '../../twelve/public/art/p-orb.png', '../../twelve/public/art/p-arrow.png',
     '../../twelve/public/art/chest.png', '../../twelve/public/art/ic-coin.png', '../../twelve/public/art/ic-hp.png', '../../twelve/public/art/ic-stone.png',
     '../../twelve/public/art/ic-sword.png', '../../twelve/public/art/ic-armor.png', '../../twelve/public/art/ic-key.png', '../../twelve/public/art/ic-u-ox.png',
@@ -99,7 +110,11 @@ const artUrl = (path: string) => ART[`../../${path}.png`] ?? null;
  * 요괴 그림: 키 · 맞는 그림 · 공격 시트(448 칸 2개) · 화면 키(px, 몸) · 그림이 바라보는 쪽(1 = 오른쪽) · 대체 색 ·
  * 물들임(그림자 무사 · 석상) · 배율(대장)
  */
-export interface EnemyLook { key: string; hit: string | null; atk: string | null; height: number; faces: 1 | -1; color: number; tint?: number; scale?: number }
+export interface EnemyLook {
+  key: string; hit: string | null; atk: string | null; height: number; faces: 1 | -1; color: number; tint?: number; scale?: number;
+  /** 공격 시트 두 칸이 바라보는 쪽 (없으면 faces) · 둘레 기운 색 (그림자 보스) */
+  atkFaces?: readonly [1 | -1, 1 | -1]; aura?: number;
+}
 export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
   goblin: { key: 'en-goblin', hit: 'en-goblin-hit', atk: null, height: 112, faces: 1, color: 0xff4d4d },
   thrower: { key: 'en-thrower', hit: null, atk: null, height: 124, faces: -1, color: 0x7a4a2a },
@@ -115,6 +130,18 @@ export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
   wisp: { key: 'en-wisp', hit: 'en-wisp-hit', atk: null, height: 62, faces: 1, color: 0x6fb8ff },
   bigWisp: { key: 'en-boss', hit: 'en-boss-hit', atk: 'en-boss-atk', height: 300, faces: -1, color: 0xff9ad5 },
   rockGiant: { key: 'en-giant', hit: 'en-giant-hit', atk: 'en-giant-atk', height: 330, faces: 1, color: 0x8a96a8 },
+  // 3장부터의 보스 (열두길 보스 그림). 방아 요괴는 공격 시트가 다른 요괴 그림이라 쓰지 않는다 (코드 연출)
+  gumiho: { key: 'en-gumiho', hit: 'en-gumiho-hit', atk: 'en-gumiho-atk', height: 270, faces: 1, color: 0xff9a3c, atkFaces: [1, 1] },
+  mortar: { key: 'en-mortar', hit: 'en-mortar-hit', atk: null, height: 300, faces: 1, color: 0xa86a3a },
+  fireSnake: { key: 'en-firesnake', hit: 'en-firesnake-hit', atk: 'en-firesnake-atk', height: 250, faces: 1, color: 0xff4d1a, atkFaces: [1, -1] },
+  imugi: { key: 'en-imugi', hit: 'en-imugi-hit', atk: 'en-imugi-atk', height: 310, faces: 1, color: 0x4aa8ff, atkFaces: [1, -1] },
+  windYokai: { key: 'en-wind', hit: 'en-wind-hit', atk: 'en-wind-atk', height: 280, faces: 1, color: 0x6fd65a, atkFaces: [1, 1] },
+  cloudYokai: { key: 'en-cloud', hit: 'en-cloud-hit', atk: 'en-cloud-atk', height: 300, faces: 1, color: 0xf2f6ff, atkFaces: [1, -1] },
+  monkeyKing: { key: 'en-monkey', hit: 'en-monkey-hit', atk: 'en-monkey-atk', height: 280, faces: 1, color: 0x4a78d6, atkFaces: [1, -1] },
+  thunderRooster: { key: 'en-rooster', hit: 'en-rooster-hit', atk: 'en-rooster-atk', height: 290, faces: 1, color: 0x2a3a6a, atkFaces: [1, 1] },
+  shadowBoss: { key: 'en-shadowboss', hit: null, atk: 'en-shadowboss-atk', height: 310, faces: 1, color: 0x3a2a5a, atkFaces: [1, -1], aura: 0x8a5ad6 },
+  yokaiKing: { key: 'en-king', hit: 'en-king-hit', atk: 'en-king-atk', height: 320, faces: 1, color: 0xd63a3a, atkFaces: [1, -1] },
+  shadowDragon: { key: 'en-imugi', hit: 'en-imugi-hit', atk: 'en-imugi-atk', height: 350, faces: 1, color: 0x3a2a5a, tint: 0x8a6ad0, atkFaces: [1, -1], aura: 0xb388ff },
 };
 const ENEMY_FILES: Record<string, string> = {
   'en-goblin': 'twelve/public/art/e-imp', 'en-goblin-hit': 'finger/public/art/e-imp-hit',
@@ -128,6 +155,29 @@ const ENEMY_FILES: Record<string, string> = {
   'en-boss': 'twelve/public/art/b-bigDokkaebi', 'en-boss-hit': 'card/public/art/b-bigDokkaebi-hit',
   'en-giant': 'twelve/public/art/b-bulgasal', 'en-giant-hit': 'card/public/art/b-bulgasal-hit',
   'en-wisp': 'twelve/public/art/e-wisp', 'en-wisp-hit': 'card/public/art/e-wisp-hit',
+  'en-gumiho': 'twelve/public/art/b-gumiho', 'en-gumiho-hit': 'card/public/art/b-gumiho-hit',
+  'en-mortar': 'twelve/public/art/b-dueoksini', 'en-mortar-hit': 'card/public/art/b-dueoksini-hit',
+  'en-firesnake': 'twelve/public/art/b-gangcheori', 'en-firesnake-hit': 'card/public/art/b-gangcheori-hit',
+  'en-imugi': 'twelve/public/art/b-imugi', 'en-imugi-hit': 'card/public/art/b-imugi-hit',
+  'en-wind': 'twelve/public/art/b-centipede', 'en-wind-hit': 'card/public/art/b-centipede-hit',
+  'en-cloud': 'twelve/public/art/b-jangsanbeom', 'en-cloud-hit': 'card/public/art/b-jangsanbeom-hit',
+  'en-monkey': 'twelve/public/art/b-guardCaptain', 'en-monkey-hit': 'card/public/art/b-guardCaptain-hit',
+  'en-rooster': 'twelve/public/art/b-yagwanggwi', 'en-rooster-hit': 'card/public/art/b-yagwanggwi-hit',
+  'en-shadowboss': 'twelve/public/art/b-final',
+  'en-king': 'twelve/public/art/b-yeomra', 'en-king-hit': 'card/public/art/b-yeomra-hit',
+};
+/** 공격 시트 (448 칸 2개: 준비 · 공격) */
+const ATK_FILES: Record<string, string> = {
+  'en-boss-atk': 'twelve/public/art/b-bigDokkaebi-atk', 'en-giant-atk': 'twelve/public/art/b-bulgasal-atk',
+  'en-gumiho-atk': 'twelve/public/art/b-gumiho-atk',
+  'en-firesnake-atk': 'twelve/public/art/b-gangcheori-atk',
+  'en-imugi-atk': 'twelve/public/art/b-imugi-atk',
+  'en-wind-atk': 'twelve/public/art/b-centipede-atk',
+  'en-cloud-atk': 'twelve/public/art/b-jangsanbeom-atk',
+  'en-monkey-atk': 'twelve/public/art/b-guardCaptain-atk',
+  'en-rooster-atk': 'twelve/public/art/b-yagwanggwi-atk',
+  'en-shadowboss-atk': 'twelve/public/art/b-final-atk',
+  'en-king-atk': 'twelve/public/art/b-yeomra-atk',
 };
 /** 그림의 실제 몸 높이 비율 (투명 여백 빼고) · 발 자리 (그림 높이 비율) */
 export const ART_FIT: Record<string, { fill: number; foot: number }> = {
@@ -139,6 +189,16 @@ export const ART_FIT: Record<string, { fill: number; foot: number }> = {
   'en-boss': { fill: 0.9, foot: 0.95 }, 'en-boss-hit': { fill: 0.9, foot: 0.95 }, 'en-boss-atk': { fill: 0.95, foot: 0.97 },
   'en-giant': { fill: 0.74, foot: 0.87 }, 'en-giant-hit': { fill: 0.74, foot: 0.87 }, 'en-giant-atk': { fill: 0.94, foot: 0.985 },
   'en-wisp': { fill: 0.9, foot: 0.95 }, 'en-wisp-hit': { fill: 0.9, foot: 0.95 },
+  'en-gumiho': { fill: 0.78, foot: 0.887 }, 'en-gumiho-hit': { fill: 0.78, foot: 0.887 }, 'en-gumiho-atk': { fill: 0.91, foot: 0.987 },
+  'en-mortar': { fill: 0.9, foot: 0.949 }, 'en-mortar-hit': { fill: 0.9, foot: 0.949 },
+  'en-firesnake': { fill: 0.69, foot: 0.842 }, 'en-firesnake-hit': { fill: 0.69, foot: 0.842 }, 'en-firesnake-atk': { fill: 0.82, foot: 0.987 },
+  'en-imugi': { fill: 0.9, foot: 0.95 }, 'en-imugi-hit': { fill: 0.9, foot: 0.95 }, 'en-imugi-atk': { fill: 0.97, foot: 0.987 },
+  'en-wind': { fill: 0.86, foot: 0.93 }, 'en-wind-hit': { fill: 0.86, foot: 0.93 }, 'en-wind-atk': { fill: 0.97, foot: 0.987 },
+  'en-cloud': { fill: 0.82, foot: 0.912 }, 'en-cloud-hit': { fill: 0.82, foot: 0.912 }, 'en-cloud-atk': { fill: 0.87, foot: 0.987 },
+  'en-monkey': { fill: 0.9, foot: 0.949 }, 'en-monkey-hit': { fill: 0.9, foot: 0.949 }, 'en-monkey-atk': { fill: 0.96, foot: 0.987 },
+  'en-rooster': { fill: 0.9, foot: 0.949 }, 'en-rooster-hit': { fill: 0.9, foot: 0.949 }, 'en-rooster-atk': { fill: 0.97, foot: 0.987 },
+  'en-shadowboss': { fill: 0.97, foot: 0.984 }, 'en-shadowboss-hit': { fill: 0.97, foot: 0.984 }, 'en-shadowboss-atk': { fill: 0.97, foot: 0.987 },
+  'en-king': { fill: 0.9, foot: 0.95 }, 'en-king-hit': { fill: 0.9, foot: 0.95 }, 'en-king-atk': { fill: 0.97, foot: 0.987 },
 };
 
 /** 소품: 키 · 파일 (null = 코드 그림) · 그림 전체 높이 (px) · 발 자리 */
@@ -190,6 +250,8 @@ export function itemTexKey(code: string): string {
 }
 export const SHOT_KEYS = { rock: 'shot-rock', dagger: 'drop-dagger', fire: 'shot-fire', ice: 'shot-orb', arrow: 'shot-arrow' } as const;
 export const BULL_KEY = 'bull';
+/** 말 탄 요괴 (초원): 시아대전 말 그림 + 도깨비 졸개를 태운다 */
+export const HORSE_KEY = 'horse';
 
 /** 떨어진 것 그림 (kind 별) */
 export function dropTexKey(kind: DropKind, value: number, item: string): { key: string; size: number } {
@@ -253,16 +315,14 @@ export function loadRegionBg(scene: Phaser.Scene, id: string, done: (ok: boolean
 export function queueArt(load: Phaser.Loader.LoaderPlugin) {
   for (const id of HERO_IDS) load.json(heroJsonKey(id), `art/hero/${id}.json`);
   for (const [key, f] of Object.entries(ENEMY_FILES)) { const u = artUrl(f); if (u) load.image(key, u); }
-  const atk = artUrl('twelve/public/art/b-bigDokkaebi-atk');
-  if (atk) load.spritesheet('en-boss-atk', atk, { frameWidth: 448, frameHeight: 448 });
-  const gAtk = artUrl('twelve/public/art/b-bulgasal-atk');
-  if (gAtk) load.spritesheet('en-giant-atk', gAtk, { frameWidth: 448, frameHeight: 448 });
+  for (const [key, f] of Object.entries(ATK_FILES)) { const u = artUrl(f); if (u) load.spritesheet(key, u, { frameWidth: 448, frameHeight: 448 }); }
   const shots: [string, string][] = [
     [SHOT_KEYS.rock, 'twelve/public/art/p-burr'], [SHOT_KEYS.fire, 'twelve/public/art/p-fire'], [SHOT_KEYS.ice, 'twelve/public/art/p-orb'],
     [SHOT_KEYS.arrow, 'twelve/public/art/p-arrow'], [SHOT_KEYS.dagger, 'defense/public/art/p-shuriken'], [BULL_KEY, 'twelve/public/art/ic-u-ox'],
   ];
   for (const [k, f] of shots) { const u = artUrl(f); if (u) load.image(k, u); }
   for (const p of Object.values(PROP_LOOK)) if (p.file) { const u = artUrl(p.file); if (u) load.image(p.key, u); }
+  { const u = artUrl('war/public/art/horse'); if (u) load.spritesheet(HORSE_KEY, u, { frameWidth: 288, frameHeight: 256 }); }
   { const u = artUrl(STATUE_LOOK.file); if (u) load.image(STATUE_LOOK.key, u); }
   { const u = artUrl('defense/public/art/fx-bell'); if (u) load.image('bell-top', u); }
   for (const d of Object.values(DROP_LOOK)) { const u = artUrl(d.file); if (u) load.image(d.key, u); }
@@ -333,6 +393,7 @@ export function makeFallbacks(scene: Phaser.Scene) {
   if (!scene.textures.exists(SHOT_KEYS.arrow)) canvasTex(scene, SHOT_KEYS.arrow, 128, 40, (x) => { x.strokeStyle = '#8a5a3a'; x.lineWidth = 5; x.beginPath(); x.moveTo(10, 20); x.lineTo(110, 20); x.stroke(); x.fillStyle = '#d9e2ec'; x.beginPath(); x.moveTo(126, 20); x.lineTo(106, 10); x.lineTo(106, 30); x.fill(); });
   if (!scene.textures.exists(SHOT_KEYS.dagger)) canvasTex(scene, SHOT_KEYS.dagger, 48, 48, (x) => { x.fillStyle = '#d9e2ec'; x.strokeStyle = INK; x.lineWidth = 3; x.beginPath(); x.moveTo(24, 2); x.lineTo(30, 24); x.lineTo(24, 46); x.lineTo(18, 24); x.closePath(); x.fill(); x.stroke(); });
   if (!scene.textures.exists(BULL_KEY)) emojiTex(scene, BULL_KEY, '🐂', 96);
+  if (!scene.textures.exists(HORSE_KEY)) emojiTex(scene, HORSE_KEY, '🐎', 96);
   if (!scene.textures.exists(STATUE_LOOK.key)) canvasTex(scene, STATUE_LOOK.key, 120, 200, (x) => { x.fillStyle = '#9a8a72'; x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.roundRect(30, 30, 60, 160, 20); x.fill(); x.stroke(); x.fillStyle = INK; x.fillRect(44, 70, 10, 6); x.fillRect(66, 70, 10, 6); x.fillRect(48, 100, 24, 6); });
 
   // 수레 · 나무통 · 울타리 · 문 · 종 · 불 뿜는 석상 (코드 그림 — ASSETS.md 「SpriteCook으로 그릴 것」 7)

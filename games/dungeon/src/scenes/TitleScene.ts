@@ -1,52 +1,124 @@
-/** 메뉴 뒤 그림 (타이틀 · 직업 고르기 · 결과): 곳간 길 배경 + 다섯 모험가가 서 있다. 고른 직업은 앞으로 나와 밝게 */
+/**
+ * 메뉴 뒤 그림 (타이틀 · 직업 고르기 · 결과): 곳간 길 배경 + 다섯 모험가가 서 있다. 고른 직업은 앞으로 나와 밝게.
+ * 엔딩 ('dungeon-ending' 에 엔딩 배경 id · 함께 깬 직업): 그 엔딩의 지역 배경 + 아침 햇살 + 파티가 기뻐하는 자세 + 색종이.
+ * 타이틀로 돌아가면 ('dungeon-lead' 에 빈 id) 곳간 배경으로 되돌린다.
+ */
 import Phaser from 'phaser';
-import { HERO_IDS, SHEETS, animOf, bgKey, heroKey } from '../assets.ts';
+import { HERO_IDS, SHEETS, animOf, bgKey, heroKey, loadRegionBg } from '../assets.ts';
 import { hiDpi } from '../ui/dpr.ts';
 
 export class TitleScene extends Phaser.Scene {
   private heroes: Phaser.GameObjects.Sprite[] = [];
   private lead = '';
   private side: 'left' | 'right' = 'left';
+  private bg: Phaser.GameObjects.Image | null = null;
+  private shade!: Phaser.GameObjects.Rectangle;
+  private fxg!: Phaser.GameObjects.Graphics;
+  /** 엔딩 그림: 배경 id ('' = 아님) · 파티 직업 */
+  private ending = '';
+  private party: string[] = [];
 
   constructor() { super('title'); }
 
   create() {
     hiDpi(this);
     this.cameras.main.setBackgroundColor('#4aa8ff');
-    if (this.textures.exists(bgKey('r01'))) {
-      const img = this.add.image(480, 270, bgKey('r01'));
-      img.setScale(Math.max(960 / img.width, 540 / img.height));
-    }
-    this.add.rectangle(480, 270, 960, 540, 0x1a1030, 0.28);
+    this.bg = null;
+    this.ending = '';
+    this.party = [];
+    this.setBackdrop('r01');
+    this.shade = this.add.rectangle(480, 270, 960, 540, 0x1a1030, 0.28).setDepth(1);
+    this.fxg = this.add.graphics().setDepth(2).setBlendMode(Phaser.BlendModes.ADD);
     this.heroes = HERO_IDS.map((id) => {
       const sh = SHEETS[id]!;
       return this.add.sprite(0, 0, heroKey(id), animOf(sh, 'idle').start).setOrigin(sh.cx / sh.fw, sh.foot / sh.fh);
     });
     this.layout();
     this.game.events.on('dungeon-lead', this.onLead, this);
-    this.events.once('shutdown', () => this.game.events.off('dungeon-lead', this.onLead, this));
+    this.game.events.on('dungeon-ending', this.onEnding, this);
+    this.events.once('shutdown', () => {
+      this.game.events.off('dungeon-lead', this.onLead, this);
+      this.game.events.off('dungeon-ending', this.onEnding, this);
+    });
   }
 
-  private onLead(id: string, side: 'left' | 'right' = 'left') { this.lead = id; this.side = side; this.layout(); }
+  private setBackdrop(id: string) {
+    const show = (ok: boolean) => {
+      if (!this.scene.isActive() && this.bg) return;
+      const key = ok && this.textures.exists(bgKey(id)) ? bgKey(id) : bgKey('r01');
+      if (!this.textures.exists(key)) return;
+      if (!this.bg) this.bg = this.add.image(480, 270, key).setDepth(0);
+      else this.bg.setTexture(key);
+      this.bg.setScale(Math.max(960 / this.bg.width, 540 / this.bg.height));
+    };
+    if (this.textures.exists(bgKey(id))) show(true);
+    else loadRegionBg(this, id, show);
+  }
+
+  private onLead(id: string, side: 'left' | 'right' = 'left') {
+    this.lead = id; this.side = side;
+    // 타이틀로 돌아옴: 엔딩 그림을 거둔다
+    if (!id && this.ending) { this.ending = ''; this.party = []; this.setBackdrop('r01'); }
+    this.layout();
+  }
+
+  /** 엔딩 그림 (bg '' = 끄기) */
+  private onEnding(bg: string, party: string[] = []) {
+    if (this.ending === bg && bg) return;
+    const was = this.ending;
+    this.ending = bg;
+    this.party = bg ? party : [];
+    if (bg) this.setBackdrop(bg);
+    else if (was) this.setBackdrop('r01');
+    this.layout();
+  }
 
   private layout() {
-    const n = this.heroes.length;
     const x0 = this.side === 'left' ? 90 : 560, gap = 78;
+    this.shade.setFillStyle(this.ending ? 0xffe2a0 : 0x1a1030, this.ending ? 0.12 : 0.28);
+    let k = 0;
     this.heroes.forEach((h, i) => {
       const id = HERO_IDS[i];
+      if (this.ending) {
+        // 엔딩: 함께 깬 사람만 크게
+        const at = this.party.indexOf(id);
+        h.setVisible(at >= 0);
+        if (at >= 0) h.setPosition(150 + at * 150, 510).setDepth(10 + at).setAlpha(1).setScale(1.25).setTint(0xffffff);
+        return;
+      }
       const on = id === this.lead;
-      h.setPosition(x0 + i * gap + (on ? 0 : 0), on ? 520 : 490 - (i % 2) * 10).setDepth(on ? 10 : i);
+      h.setVisible(true).setPosition(x0 + i * gap, on ? 520 : 490 - (i % 2) * 10).setDepth(on ? 10 : 3 + i);
       h.setAlpha(this.lead && !on ? 0.55 : 1).setScale(on ? 1.08 : 0.92);
       h.setTint(this.lead && !on ? 0x8888aa : 0xffffff);
+      k++;
     });
-    void n;
+    void k;
   }
 
   update(time: number) {
     this.heroes.forEach((h, i) => {
       const sh = SHEETS[HERO_IDS[i]]!;
-      const a = animOf(sh, 'idle');
-      h.setFrame(a.start + (Math.floor(time / 240 + i) % a.count));
+      const a = animOf(sh, this.ending ? 'win' : 'idle');
+      h.setFrame(a.start + (Math.floor(time / (this.ending ? 180 : 240) + i) % a.count));
     });
+    const g = this.fxg;
+    g.clear();
+    if (!this.ending) return;
+    // 아침 햇살 (왼쪽 위에서 퍼지는 빛줄기) + 떨어지는 색종이
+    const t = time / 1000;
+    for (let i = 0; i < 7; i++) {
+      const a = 0.25 + i * 0.16 + Math.sin(t * 0.4 + i) * 0.03;
+      g.fillStyle(0xfff0b0, 0.05 + 0.03 * Math.sin(t + i * 2));
+      g.fillTriangle(-40, -40, -40 + Math.cos(a) * 1300, -40 + Math.sin(a) * 1300, -40 + Math.cos(a + 0.07) * 1300, -40 + Math.sin(a + 0.07) * 1300);
+    }
+    const cols = [0xffe066, 0xff9ad5, 0x9fd6ff, 0x9be27a, 0xffffff];
+    for (let i = 0; i < 46; i++) {
+      const sp = 40 + (i % 7) * 12;
+      const y = ((t * sp + i * 71) % 600) - 30;
+      const x = ((i * 127) % 960) + Math.sin(t * 1.3 + i) * 24;
+      const w = 5 + (i % 3) * 2;
+      g.fillStyle(cols[i % cols.length], 0.75);
+      g.fillRect(x, y, w * Math.abs(Math.cos(t * 3 + i)) + 1, w);
+    }
   }
 }
