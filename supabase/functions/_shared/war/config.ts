@@ -81,11 +81,11 @@ export const MAP = {
 
 /** 모병 (명령 'buy'): 종류 번호 = 기록의 숫자. 수도 또는 수도와 이어진 내 철도역에서 산다 */
 export const BUY = [
-  { name: '보병', emoji: '🔫', cost: 3, force: { inf: 2, cav: 0, art: 0 } as Force },
-  { name: '기병', emoji: '🐎', cost: 3, force: { inf: 0, cav: 1, art: 0 } as Force },
-  { name: '포병', emoji: '💣', cost: 5, force: { inf: 0, cav: 0, art: 1 } as Force },
+  { name: '보병', emoji: '🔫', cost: 2, force: { inf: 2, cav: 0, art: 0 } as Force },
+  { name: '기병', emoji: '🐎', cost: 2, force: { inf: 0, cav: 1, art: 0 } as Force },
+  { name: '포병', emoji: '💣', cost: 3, force: { inf: 0, cav: 0, art: 1 } as Force },
   /** 새 부대: 늘 새 부대 하나 (부대 수가 꽉 찼으면 그곳 부대에 더한다) */
-  { name: '새 부대', emoji: '🎖️', cost: 10, force: { inf: 6, cav: 3, art: 1 } as Force },
+  { name: '새 부대', emoji: '🎖️', cost: 12, force: { inf: 6, cav: 3, art: 1 } as Force },
 ] as const;
 export type BuyKind = 0 | 1 | 2 | 3;
 export const BUY_ARMY: BuyKind = 3;

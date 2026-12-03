@@ -113,12 +113,12 @@ describe('모병', () => {
     const n = armiesOf(s, 0).length;
     order(s, 0, { t: 'buy', region: 10, kind: 3 });
     expect(armiesOf(s, 0).length).toBe(n + 1);
-    expect(s.money[0]).toBe(40 - 3 - 3 - 5 - 10);
+    expect(s.money[0]).toBe(40 - BUY[0].cost - BUY[1].cost - BUY[2].cost - BUY[3].cost);
     expect(s.log.filter((e) => e.k === 'buy').map((e) => (e as { kind: number }).kind)).toEqual([0, 1, 2, 3]);
     // 철도역이 아닌 곳 · 못 가진 역 · 돈 없음 · 틀린 종류
     expect(why(() => order(s, 0, { t: 'buy', region: 8, kind: 0 }))).toBe('bad buy');
     expect(why(() => order(s, 0, { t: 'buy', region: 5, kind: 0 }))).toBe('bad buy');
-    s.money[0] = 2;
+    s.money[0] = BUY[0].cost - 1;
     expect(why(() => order(s, 0, { t: 'buy', region: 10, kind: 0 }))).toBe('bad buy');
     s.money[0] = 50;
     expect(why(() => order(s, 0, { t: 'buy', region: 10, kind: 7 as 0 }))).toBe('bad buy');

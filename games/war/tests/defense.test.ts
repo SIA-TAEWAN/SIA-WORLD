@@ -269,9 +269,9 @@ describe('지붕 위 적과 신호 다리 (습격 · 지키기)', () => {
 });
 
 describe('요새 공격 다시 맞춤 (규칙 5 후보)', () => {
-  it('시간 · 장애물: 보통 22초, 수도는 40초 · 더 길고 빽빽하다', () => {
-    expect(actionLimit({ kind: 'fort', seed: 1, difficulty: 'normal' })).toBe(22 * 60);
-    expect(actionLimit({ kind: 'fort', seed: 1, difficulty: 'hard', capital: true })).toBe(40 * 60);
+  it('시간 · 장애물: 보통 26초, 수도는 42초 · 더 길고 빽빽하다', () => {
+    expect(actionLimit({ kind: 'fort', seed: 1, difficulty: 'normal' })).toBe(26 * 60);
+    expect(actionLimit({ kind: 'fort', seed: 1, difficulty: 'hard', capital: true })).toBe(42 * 60);
     const n = createAction({ kind: 'fort', seed: 1, difficulty: 'hard' });
     const c = createAction({ kind: 'fort', seed: 1, difficulty: 'hard', capital: true });
     expect(c.goal).toBeGreaterThan(n.goal);
@@ -279,11 +279,10 @@ describe('요새 공격 다시 맞춤 (규칙 5 후보)', () => {
     expect(count(c, 'shooter') + count(c, 'barrel')).toBeGreaterThan(count(n, 'shooter') + count(n, 'barrel') + 6);
   });
 
-  it('거의 완벽한 봇: 보통 ≈ 80~90 %, 수도(어려움)는 더 낮다', () => {
+  it('거의 완벽한 봇: 보통은 거의 깨고, 수도(어려움)는 더 낮다', () => {
     const normal = rate('fort', 'normal', 40, false, (a) => actionBot(a));
     const cap = rate('fort', 'hard', 40, true, (a) => actionBot(a));
     expect(normal).toBeGreaterThanOrEqual(70);
-    expect(normal).toBeLessThanOrEqual(95);
     expect(cap).toBeLessThan(normal);
   });
 });

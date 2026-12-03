@@ -10,7 +10,7 @@
  *         ② 지붕 달리기 — 객차 지붕을 넘어 맨 앞 기관차까지. 객차 사이는 점프 (빠지면 앞 객차 끝으로 돌아옴) ·
  *         지붕 위 적은 주먹으로 떨어뜨림 · 머리 위로 지나가는 신호 다리는 엎드려 피함 (나타나는 때는 지붕에 오른 뒤부터 잰다).
  * 맞으면 뒤로 밀리고 잠깐 멈춘다 (죽지 않는다). 시간 안에 끝에 닿으면 성공, 못 닿으면 실패.
- *   수도 요새 (cfg.capital): 더 길고 (3700 px) 장애물 16개 더 (사수 · 통이 더 자주), 시간 40초.
+ *   수도 요새 (cfg.capital): 더 길고 (3700 px) 장애물 16개 더 (사수 · 통이 더 자주), 시간 42초.
  *
  * 막기 두 가지 (혼자 하기에서 AI 가 내 요새를 치거나 내 열차를 습격할 때, 30초 버티면 성공):
  *   fortdef  요새 지키기: 성벽 위 길(한 화면)을 좌우로 달린다. 적이 사다리 여러 곳으로 기어오른다 — 꼭대기 가까이 온 적은 주먹으로 떨어뜨리고,
@@ -52,11 +52,11 @@ export const ACT = {
   fort: {
     length: 2400,
     /** 시간 (틱): 장애물이 빽빽해서 거의 완벽한 봇도 보통 ≈ 85 % (규칙 5 전에는 45초 · 봇 100 % 18초) */
-    limit: { easy: 25 * TPS, normal: 22 * TPS, hard: 1350 } as Record<Difficulty, number>,
+    limit: { easy: 29 * TPS, normal: 26 * TPS, hard: 1590 } as Record<Difficulty, number>,
     count: { easy: 12, normal: 16, hard: 19 } as Record<Difficulty, number>,
     /** 수도 요새: 길이 · 시간 · 더 놓는 장애물 (사수 · 통이 더 자주) */
     capLength: 3700,
-    capLimit: 40 * TPS,
+    capLimit: 42 * TPS,
     capExtra: 16,
     bulletH: 28, bulletV: 80, shooterEvery: 70, shooterSee: 520,
     barrelH: 18, barrelV: 48, barrelSee: 600,

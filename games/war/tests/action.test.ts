@@ -26,9 +26,8 @@ describe('요새 공격 · 열차 습격', () => {
           expect(a.t).toBeLessThanOrEqual(a.limit);
           expect(a.t).toBeGreaterThan(8 * 60);
         }
-        // 요새: 거의 완벽한 봇도 시간이 빠듯하다 (보통 ≈ 85 %)
+        // 요새: 거의 완벽한 봇은 거의 다 깬다 (사람 기준 ≈ 70 % 를 노린 시간 — 봇에게는 여유가 있다)
         expect(wins, difficulty).toBeGreaterThanOrEqual(kind === 'fort' ? 12 : 8);
-        if (kind === 'fort' && difficulty !== 'easy') expect(wins, difficulty).toBeLessThan(n);
         const idle = createAction({ kind, seed: 1, difficulty });
         while (!idle.result) stepAction(idle, 0);
         expect(idle.result).toBe('fail');
