@@ -14,7 +14,7 @@ export const CH08_PIG: ChapterDef = {
   bossBg: 'b12',
   targetSec: 540,
   clearXp: 100,
-  foeHpPct: 155,
+  foeHpPct: 125,
   foeDmgPct: 165,
   intro: ['돼지 마을 촌장: 저기가 요괴 왕의 궁궐이오. 십이지 땅을 빼앗은 요괴들의 우두머리라오.', '왕 뒤에는 더 무서운 그림자가 있다는 소문이… 부디 무사히 돌아오시오!'],
   sections: [
@@ -28,7 +28,7 @@ export const CH08_PIG: ChapterDef = {
         { t: 'jar', x: 2050, y: 4, items: ['bigGold'], hidden: true },
       ],
       waves: [
-        { at: 420, spawn: [{ e: 'shield', n: 2, from: 'right', lanes: [1, 3] }, { e: 'goblin', n: 3, from: 'sides' }, { e: 'caster', n: 1, from: 'back' }] },
+        { at: 420, spawn: [{ e: 'shield', n: 2, from: 'right', lanes: [1, 3] }, { e: 'goblin', n: 2, from: 'sides' }, { e: 'caster', n: 1, from: 'back' }] },
         { at: 1050, spawn: [{ e: 'shadow', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'winged', n: 2, from: 'right' }] },
         { at: 1750, spawn: [{ e: 'club', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'thrower', n: 2, from: 'back' }] },
       ],
@@ -44,7 +44,7 @@ export const CH08_PIG: ChapterDef = {
         { t: 'barrel', x: 2000, y: 0, items: ['rIce'], hidden: true },
       ],
       waves: [
-        { at: 400, alert: true, spawn: [{ e: 'undead', n: 4, from: 'top' }, { e: 'caster', n: 2, from: 'back' }] },
+        { at: 400, alert: true, spawn: [{ e: 'undead', n: 3, from: 'top' }, { e: 'caster', n: 2, from: 'back' }] },
         { at: 1050, spawn: [{ e: 'slime', n: 3, from: 'sides' }, { e: 'shadow', n: 1, from: 'right', lanes: [2] }] },
         { at: 1750, spawn: [{ e: 'captain', n: 1, from: 'right', lanes: [2] }, { e: 'shield', n: 2, from: 'sides' }, { e: 'goblin', n: 2, from: 'left' }] },
       ],

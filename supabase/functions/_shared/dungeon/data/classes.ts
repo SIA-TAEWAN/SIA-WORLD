@@ -36,6 +36,8 @@ export interface ClassDef {
   name: string;
   hp: number;
   hpPerLv: number;
+  /** 받는 피해 % (PRD 표의 '방어' 별 — 기사 · 엘프 · 성직자 100, 가벼운 옷의 도적 · 마법사는 더 아프다) */
+  hurtPct: number;
   /** 레벨마다 공격 +% */
   atkPerLv: number;
   /** 걷기 (px/틱 × 10 — 정수로 쓰려고 10배) */
@@ -72,6 +74,7 @@ const KNIGHT: ClassDef = {
   name: '기사',
   hp: 140,
   hpPerLv: 10,
+  hurtPct: 100,
   atkPerLv: 5,
   walk10: 26,
   walkY10: 18,
@@ -102,6 +105,7 @@ const MAGE: ClassDef = {
   name: '마법사',
   hp: 110,
   hpPerLv: 8,
+  hurtPct: 110,
   atkPerLv: 4,
   walk10: 30,
   walkY10: 20,
@@ -132,6 +136,7 @@ const ELF: ClassDef = {
   name: '엘프',
   hp: 115,
   hpPerLv: 8,
+  hurtPct: 100,
   atkPerLv: 5,
   walk10: 31,
   walkY10: 21,
@@ -162,6 +167,7 @@ const CLERIC: ClassDef = {
   name: '성직자',
   hp: 125,
   hpPerLv: 9,
+  hurtPct: 100,
   atkPerLv: 5,
   walk10: 26,
   walkY10: 18,
@@ -192,6 +198,7 @@ const THIEF: ClassDef = {
   name: '도적',
   hp: 115,
   hpPerLv: 8,
+  hurtPct: 140,
   atkPerLv: 5,
   walk10: 34,
   walkY10: 23,
@@ -221,8 +228,8 @@ export const CLASSES: Record<ClassId, ClassDef> = { knight: KNIGHT, mage: MAGE, 
 /** 직업 보완 숫자 (PRD 「직업 보완」 — 봇으로 맞춘다) */
 export const PERKS = {
   /** 도적 빈틈 공격: 피해 ×% (보스 ×%) */
-  gapPct: 200,
-  gapBossPct: 150,
+  gapPct: 150,
+  gapBossPct: 125,
   /** 도적이 빈틈 공격으로 쓰러뜨리면 금화 하나 더 */
   gapGold: 10,
   /** 도적 상자 따기 틱 · 닿는 거리 (px) */
@@ -230,8 +237,9 @@ export const PERKS = {
   pickReach: 80,
   /** 마법사 보스 앞 명상: 주문 횟수를 최대의 절반(올림)만큼 다시 채움 */
   meditatePct: 50,
-  /** 마법사 마력 방패 (장마다 한 번): 밀어내는 반지름 px */
+  /** 마법사 마력 방패 (장마다 한 번): 밀어내는 반지름 px · 버틴 뒤 체력 % (봇: 1 이면 장마다 거의 그대로 쓰러짐) */
   shieldPush: 160,
+  shieldHpPct: 30,
   /** 성직자 혼자 하기 치유 +1 */
   soloHealBonus: 1,
 } as const;

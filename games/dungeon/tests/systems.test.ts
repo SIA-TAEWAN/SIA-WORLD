@@ -176,7 +176,7 @@ describe('직업 특수 버튼', () => {
     const b = duo('cleric', 'knight', { lv: 4 });
     expect(a.players[0].ring[ringIndex('heal')]).toBe(b.players[0].ring[ringIndex('heal')] + PERKS.soloHealBonus);
   });
-  it('마법사: 보스방 앞 명상 (절반 채움) · 마력 방패 (장마다 한 번 체력 1로 버팀)', () => {
+  it('마법사: 보스방 앞 명상 (절반 채움) · 마력 방패 (장마다 한 번 쓰러지지 않고 버팀)', () => {
     const s = play(game('mage', { lv: 7 }));
     const p = s.players[0];
     const fb = ringIndex('fireball');
@@ -193,7 +193,7 @@ describe('직업 특수 버튼', () => {
     g.st = 'wind'; g.t = ENEMIES.goblin.atk.wind - 1; g.dir = -1;
     const ev2 = run(s, 2, 0);
     expect(ev2.some((q) => q.t === 'manaShield')).toBe(true);
-    expect(p.hp).toBe(1);
+    expect(p.hp).toBe(Math.max(1, Math.floor(p.maxHp * PERKS.shieldHpPct / 100)));
     expect(p.manaShield).toBe(0);
   });
   it('엘프 주문 횟수는 절반 (올림)', () => {

@@ -14,7 +14,7 @@ export const CH04_DRAGON: ChapterDef = {
   bossBg: 'b05',
   targetSec: 450,
   clearXp: 450,
-  foeHpPct: 125,
+  foeHpPct: 110,
   foeDmgPct: 125,
   intro: ['용궁 거북 문지기: 이무기가 용궁을 차지하고 용왕님을 가둬 버렸어요!', '산호 회랑의 석상 가운데 몇은 살아 있는 요괴래요. 조심하세요!'],
   sections: [

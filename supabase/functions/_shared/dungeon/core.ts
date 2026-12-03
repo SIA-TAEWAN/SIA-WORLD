@@ -643,7 +643,7 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
   let red = EQUIP.armPct[clamp(p.arm, 0, 2)];
   if (p.bless > 0) red += SPELL.bless.defPct;
   // 장 난이도: 요괴 · 보스 · 장치 피해 %
-  const scaled = idiv(dmg0 * (chapterById(s.region).foeDmgPct ?? 100), 100);
+  const scaled = idiv(idiv(dmg0 * (chapterById(s.region).foeDmgPct ?? 100), 100) * c.hurtPct, 100);
   const dmg = Math.max(1, idiv(scaled * (100 - Math.min(80, red)), 100));
   p.hp -= dmg;
   if (o.noKill && p.hp < 1) p.hp = 1;
@@ -655,9 +655,9 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
   const knock = o.down || p.hits >= COMBAT.heroHitsToDown;
   if (p.hp <= 0) {
     if (p.cls === 'mage' && p.manaShield) {
-      // 마력 방패 (장마다 한 번): 체력 1로 버티고 둘레 요괴를 밀어낸다
+      // 마력 방패 (장마다 한 번): 쓰러지지 않고 체력 일부로 버티며 둘레 요괴를 밀어낸다
       p.manaShield = 0;
-      p.hp = 1;
+      p.hp = Math.max(1, pct(p.maxHp, PERKS.shieldHpPct));
       p.inv = Math.max(p.inv, 60);
       emit(s, { t: 'manaShield', p: p.idx });
       for (const e of s.enemies) {

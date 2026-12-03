@@ -71,7 +71,7 @@ export const CH02_OX: ChapterDef = {
       waves: [
         { at: 360, alert: true, spawn: [{ e: 'goblin', n: 4, from: 'top' }] },
         { at: 1050, spawn: [{ e: 'club', n: 2, from: 'sides', lanes: [1, 3] }] },
-        { at: 1650, spawn: [{ e: 'captain', n: 1, from: 'right', lanes: [2] }, { e: 'goblin', n: 4, from: 'sides' }] },
+        { at: 1650, spawn: [{ e: 'captain', n: 1, from: 'right', lanes: [2] }, { e: 'goblin', n: 3, from: 'sides' }] },
       ],
       exitTip: 'exit',
     },
