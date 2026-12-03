@@ -231,7 +231,7 @@ export interface RpcClient {
   functions?: { invoke(name: string, opts: { body: unknown }): Promise<RpcAnswer> };
 }
 /** 서버가 일부러 거절한 까닭 (raise exception · pang-finish 글자) — 다시 보내도 소용없다 */
-const REJECTS = ['bad theme', 'not owned', 'no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login',
+const REJECTS = ['game closed', 'bad theme', 'not owned', 'no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login',
   'bad log', 'bad move', 'bad seed', 'not over', 'after end', 'no level', 'old rules', 'stuck'];
 const rejectOf = (msg: string) => REJECTS.find((x) => msg.includes(x)) ?? null;
 /** 서버가 일부러 거절한 오류인지 (통신 오류가 아니라) */

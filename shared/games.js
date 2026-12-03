@@ -2,6 +2,7 @@
 // path, image는 SIA WORLD 최상위 기준 상대 경로.
 // open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
+//   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 import { supabase } from './supabase.js';
 
 export const GAMES = [

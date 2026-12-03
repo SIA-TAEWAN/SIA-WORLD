@@ -45,7 +45,9 @@ describe('112_card.sql · 114_card_tune.sql 과 규칙 코드', () => {
 
   it('관리자 시험 판 시작 엽전: card_start 가 보통·끝없는 판에만 start_gold 를 정해 저장 · 판 JSON 에 startGold', () => {
     const st = lastDef('card_start');
-    expect(st.from).toBe('119_review_fixes.sql');
+    // 189 는 119 그대로에 맨 앞 _require_open('card') 한 줄 (닫힌 게임은 서버에서도 막는다)
+    expect(st.from).toBe('189_require_open.sql');
+    expect(st.body).toContain("perform public._require_open('card');");
     const body = st.body.replace(/\s+/g, ' ');
     // 관리자 갈래는 오늘의 도전이 아닌 쪽(else) 안
     const els = body.indexOf("perform public._check_character(me, p_hero, 'card')");

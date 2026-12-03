@@ -19,7 +19,11 @@ import { LIMITS, characterPrice, coinCap, endlessCoinCap } from '../src/game/pro
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8');
 // 뒤 파일이 같은 함수를 다시 정의하면 그쪽이 실제 값이다
 const FILES = ['038_survival.sql', '039_survival_hardening.sql', '040_survival_5min.sql', '041_survival_3min.sql', '042_survival_speed.sql', '043_survival_4min.sql', '044_survival_endless.sql', '045_survival_review.sql', '055_survival_hell.sql', '073_cat_survival.sql', '084_survival_daily.sql', '093_survival_codex_evo.sql', '110_survival_codex_passives.sql'];
-const sql = FILES.map(read).join('\n');
+// 189 (닫힌 게임은 서버에서도 막는다): 여러 게임의 시작 함수를 모은 파일 — 서바이벌 함수만 떼어 붙인다 (084 그대로 + 맨 앞 한 줄)
+const OPEN_FILE = '189_require_open.sql';
+const OPEN_LINE = "  perform public._require_open('survival');\n";
+const openBlocks = [...read(OPEN_FILE).matchAll(/create or replace function public\._?survival_[\s\S]*?\$\$;/g)].map((m) => m[0]);
+const sql = [...FILES.map(read), ...openBlocks].join('\n');
 
 /** 함수 하나의 본문 */
 function body(name: string): string {
@@ -38,7 +42,9 @@ describe('SQL 파일 목록', () => {
       .filter((f) => f.endsWith('.sql'))
       // create function · create or replace function, public. 생략·따옴표("public"."_survival_…")·대소문자 모두, 고양이 조건 _cat_progress_survival 도
       .filter((f) => /create\s+(or\s+replace\s+)?function\s+("?public"?\s*\.\s*)?"?(_?survival_|_cat_progress_survival\b)/i.test(readFileSync(dir + f, 'utf8')));
-    expect(redefine.filter((f) => !FILES.includes(f))).toEqual([]);
+    expect(redefine.filter((f) => !FILES.includes(f) && f !== OPEN_FILE)).toEqual([]);
+    expect(openBlocks.length).toBe(1);
+    expect(openBlocks[0]).toContain(OPEN_LINE);
   });
 });
 
@@ -306,7 +312,7 @@ describe('SQL의 권한 규칙', () => {
     expect(own).toContain("alter table public.survival_runs add constraint survival_runs_mode_check check (mode in ('normal', 'endless', 'hell', 'daily'));");
     // 시작: 인자 모양은 그대로 (p_mode = 'daily'). 맵 잠금만 건너뛰고, 캐릭터 잠금은 그대로 본다. 고양이는 받지 않는다
     const s = body('survival_start');
-    expect(own).toContain(s);
+    expect(own).toContain(s.replace(OPEN_LINE, ''));
     expect(own).not.toContain('drop function');
     expect(s).toContain("if p_mode <> 'daily' and not (p_map = any(pr.unlocked_maps)) then raise exception 'map locked'; end if;");
     expect(s).toContain("if p_mode = 'daily' and public._character_price(p_character) is not null then raise exception 'bad character'; end if;");

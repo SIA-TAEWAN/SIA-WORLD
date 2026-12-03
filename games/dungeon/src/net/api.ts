@@ -64,6 +64,7 @@ export interface DungeonApi {
 /** 거절 까닭 → 화면 글 */
 export const REASON: Record<string, string> = {
   'need login': '로그인이 필요해요',
+  'game closed': '지금은 닫혀 있는 게임이에요',
   'bad class': '고를 수 없는 직업이에요',
   'bad mode': '고를 수 없는 방식이에요',
   'old rules': '게임이 새로 바뀌었어요. 새로 고침해 주세요',
@@ -83,7 +84,7 @@ export const REASON: Record<string, string> = {
 };
 export const reasonText = (e: unknown) => (e instanceof ApiError ? REASON[e.message] ?? e.message : '서버에 연결하지 못했어요');
 
-const KNOWN = ['need login', 'bad mode', 'bad class', 'old rules', 'bad log', 'too fast', 'too late', 'already finished', 'stale seq', 'no run', 'not host',
+const KNOWN = ['need login', 'game closed', 'bad mode', 'bad class', 'old rules', 'bad log', 'too fast', 'too late', 'already finished', 'stale seq', 'no run', 'not host',
   'no partner', 'bad result', 'bad run', 'bad seq', 'not duo', 'own run', 'same class', 'started', 'full'];
 const rejectOf = (msg: string) => KNOWN.find((k) => msg.includes(k)) ?? null;
 

@@ -75,7 +75,7 @@ export interface Store {
 const RPC_TIMEOUT_MS = 10_000;
 const FN_TIMEOUT_MS = 20_000;
 /** 서버의 raise 글자 중 거절 (화면 문구는 friendly) */
-const REJECTS = ['locked character', 'bad character', 'bad mastery', 'bad mode', 'bad day', 'bad seed', 'need login', 'already finished', 'stale', 'old rules', 'no run', 'bad log', 'bad result', 'bad daily', 'bad run'];
+const REJECTS = ['game closed', 'locked character', 'bad character', 'bad mastery', 'bad mode', 'bad day', 'bad seed', 'need login', 'already finished', 'stale', 'old rules', 'no run', 'bad log', 'bad result', 'bad daily', 'bad run'];
 export const rejectOf = (msg: string) => REJECTS.find((w) => msg.includes(w)) ?? null;
 
 const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
@@ -88,6 +88,7 @@ export function friendly(e: unknown): string {
   if (m.includes('bad mastery')) return '아직 열리지 않은 숙련 단계예요';
   if (m.includes('bad day')) return '날짜가 바뀌었어요. 처음 화면에서 다시 시작해 주세요';
   if (m.includes('need login')) return '로그인이 필요해요';
+  if (m.includes('game closed')) return '지금은 닫혀 있는 게임이에요';
   if (m.includes('old rules')) return '게임이 새 버전으로 바뀌었어요. 새로 고침해 주세요';
   return '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요';
 }

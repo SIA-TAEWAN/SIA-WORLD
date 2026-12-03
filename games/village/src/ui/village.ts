@@ -66,6 +66,7 @@ function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish'): string {
     'already praised': '오늘은 이 마을을 이미 칭찬했어요',
     'praise limit': '칭찬은 하루에 다섯 번까지 할 수 있어요',
     'need login': '로그인이 필요해요',
+    'game closed': '지금은 닫혀 있는 게임이에요',
     'not admin': '관리자만 할 수 있어요',
     'bad state': '전시 마을의 모양이 올바르지 않아요',
     'out of season': '지금은 살 수 없는 때예요 (12월에만)',

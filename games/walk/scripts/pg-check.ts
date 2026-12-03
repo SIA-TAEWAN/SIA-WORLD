@@ -49,6 +49,10 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
+// 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 
 let fails = 0;
 let checks = 0;
@@ -231,7 +235,7 @@ for (const t of ['walk_profiles', 'walk_runs', 'walk_weekly']) {
 for (const fn of [`_walk_refill('${a}')`, `_walk_pay_owed('${a}')`, `_cat_progress_walk('${a}')`, '_walk_const()']) {
   ok((await call(a, `select public.${fn} r`)).error?.includes('permission') === true, `${fn} 직접 못 부름`);
 }
-ok((await db.query(`select value from public.app_settings where key = 'game_open:walk'`)).rows[0]?.['value'] === false, '닫힌 채로 시작');
+ok((await db.query(`select value from shipped_open where key = 'game_open:walk'`)).rows[0]?.['value'] === false, '닫힌 채로 시작');
 
 console.log(`${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

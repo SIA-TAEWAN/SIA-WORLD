@@ -275,7 +275,7 @@ export interface ServerClient {
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
 const REJECTS = [
-  'already finished', 'too fast', 'too late', 'no run', 'old rules', 'new levels', 'wrong stage', 'no level',
+  'game closed', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'new levels', 'wrong stage', 'no level',
   'after solved', 'not solved', 'not admin', 'all cleared', 'not owned', 'bad ',
 ];
 export const rejectOf = (msg: string): string | null => {

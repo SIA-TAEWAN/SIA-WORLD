@@ -220,7 +220,7 @@ export interface ServerClient {
 
 /** 서버가 일부러 거절한 까닭 (raise exception · Edge Function error 글자) — 다시 보내도 소용없다 */
 const REJECTS = [
-  'stage locked', 'tower locked', 'hero locked', 'locked character', 'not enough coins', 'max level', 'already finished', 'too early', 'too late', 'overlap', 'no run', 'need login', 'old rules',
+  'game closed', 'stage locked', 'tower locked', 'hero locked', 'locked character', 'not enough coins', 'max level', 'already finished', 'too early', 'too late', 'overlap', 'no run', 'need login', 'old rules',
   'extra inputs', 'too many turns', 'bad ',
 ];
 /** 거절이면 까닭, 아니면(통신 문제) null */

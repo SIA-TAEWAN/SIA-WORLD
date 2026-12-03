@@ -45,6 +45,10 @@ for (const f of readdirSync(migDir).filter(f => f.endsWith('.sql')).sort()) {
   }
 }
 console.log(`마이그레이션 적용 끝 (${migDir})`);
+// 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
+// 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 
 let fails = 0, checks = 0;
 const ok = (cond: unknown, msg: string) => {
@@ -86,7 +90,7 @@ for (const t of ['swipe_runs', 'swipe_bests', 'swipe_weekly', 'swipe_owned_theme
   ok(denied(await call(u1, `delete from public.${t} returning 1 r`)), `${t} 직접 쓰기 거절`);
 }
 ok((await call(null, 'select count(*) r from public.swipe_ranking')).ok !== undefined, '랭킹 뷰는 누구나 읽기');
-const open = await db.query("select value from public.app_settings where key = 'game_open:swipe'");
+const open = await db.query("select value from shipped_open where key = 'game_open:swipe'");
 ok((open.rows[0] as Row)?.value === false, 'game_open:swipe = false (닫힌 채로 시작)');
 
 // ---------- 시작 · 기록 ----------
