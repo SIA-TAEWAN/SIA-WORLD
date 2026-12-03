@@ -1,6 +1,6 @@
 /**
  * 한 판 돌리기: 1초 60틱 고정 (프레임 시간을 모아 틱으로), 틱마다 입력 비트를 기록(LogWriter)하고 규칙(step)을 한 번.
- * 입력: 화면 버튼(← → 점프, 여러 손가락 동시에) · 키보드(← → / A D, Space ↑ W, Esc 멈춤).
+ * 입력: 왼쪽 가상 조이스틱(엄지 댄 자리에 받침, 가로로 5 % 넘게 밀면 ← / →) + 오른쪽 점프 버튼 (여러 손가락 동시에) · 키보드(← → / A D, Space ↑ W, Esc 멈춤).
  * 그리기는 scene.ts, 점수 · 시간 · 진행 막대는 DOM(#hud).
  */
 import {
@@ -8,6 +8,7 @@ import {
   type Run, type WalkEvent,
 } from '../rules.ts';
 import { Scene, type ViewBox } from './scene.ts';
+import { joyBits, joyFollow, joyKnob, joyStart } from './joystick.ts';
 
 export interface PlayHooks {
   sfx(name: string, o?: { volume?: number; rate?: number; delay?: number }): void;
@@ -41,7 +42,10 @@ export class Play {
   private endWait = 0;
   private ready = 0.7;
   private keys = { L: false, R: false, J: false };
-  private touch = new Map<number, 'L' | 'R' | 'J'>();
+  /** 조이스틱이 지금 내는 비트 (IN_LEFT · IN_RIGHT · 0) */
+  private joy = 0;
+  /** 점프 버튼을 누르고 있는 손가락들 */
+  private jumpFingers = new Set<number>();
   private feedBits: number[] = [];
   private lastSec = -1;
   private off: (() => void)[] = [];
@@ -91,9 +95,8 @@ export class Play {
 
   private bits(): number {
     if (this.feedBits.length) return this.feedBits.shift()!;
-    let L = this.keys.L, R = this.keys.R, J = this.keys.J;
-    for (const b of this.touch.values()) { if (b === 'L') L = true; else if (b === 'R') R = true; else J = true; }
-    return (L ? IN_LEFT : 0) | (R ? IN_RIGHT : 0) | (J ? IN_JUMP : 0);
+    const k = this.keys;
+    return (k.L ? IN_LEFT : 0) | (k.R ? IN_RIGHT : 0) | (k.J || this.jumpFingers.size ? IN_JUMP : 0) | this.joy;
   }
 
   /** 개발용: 기록 글자를 그대로 입력으로 (테스트 모드에서만 부른다) */
@@ -129,45 +132,74 @@ export class Play {
       this.clearInput();
       if (document.hidden && !this.paused && !this.ended) this.hooks.onPause();
     });
-    // 화면 버튼: 손가락마다 따로 (← 누른 채 점프). 누른 채 ← ↔ → 로 미끄러져도 바뀐다
-    const btns: [HTMLElement, 'L' | 'R' | 'J'][] = [[$('cLeft'), 'L'], [$('cRight'), 'R'], [$('cJump'), 'J']];
-    const which = (x: number, y: number, was: 'L' | 'R' | 'J'): 'L' | 'R' | 'J' | null => {
-      for (const [el, b] of btns) {
-        if ((was === 'J') !== (b === 'J')) continue;
-        const r = el.getBoundingClientRect();
-        const pad = 18;
-        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad * 2 && y <= r.bottom + pad) return b;
-      }
-      return null;
+    // 왼쪽 가상 조이스틱 (시아보글과 같은 방식): 왼쪽 구역 어디든 엄지를 대면 그 자리에 받침, 처음 댄 손가락 하나만 본다
+    const zone = $('cJoy');
+    const joy = $('cStick');
+    const knob = $('cKnob');
+    let finger: number | null = null;
+    /** 받침 가운데 (zone 안 좌표) */
+    let bx = 0, by = 0;
+    const radius = () => joy.offsetWidth / 2 || 50;
+    const place = (x: number, y: number) => { bx = x; by = y; joy.style.left = `${x}px`; joy.style.top = `${y}px`; };
+    const rest = () => {
+      finger = null;
+      joy.style.left = ''; joy.style.top = '';
+      knob.style.transform = '';
+      joy.classList.remove('on', 'gl', 'gr');
+      this.joy = 0;
     };
-    const paint = () => {
-      const held = new Set(this.touch.values());
-      for (const [el, b] of btns) el.classList.toggle('on', held.has(b));
+    const local = (e: PointerEvent) => {
+      const r = zone.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
-    for (const [el, b] of btns) {
-      on(el, 'pointerdown', e => {
-        e.preventDefault();
-        this.touch.set(e.pointerId, b);
-        paint();
-      });
-    }
-    on(window, 'pointermove', e => {
-      const was = this.touch.get(e.pointerId);
-      if (!was) return;
-      const now = which(e.clientX, e.clientY, was);
-      if (now && now !== was) { this.touch.set(e.pointerId, now); paint(); }
+    const move = (e: PointerEvent) => {
+      const R = radius();
+      const t = local(e);
+      const f = joyFollow(bx, by, t.x, t.y, R);
+      if (f.x !== bx || f.y !== by) place(f.x, f.y);
+      const k = joyKnob(t.x - bx, t.y - by, R);
+      knob.style.transform = `translate(${k.x}px, ${k.y}px)`;
+      this.joy = joyBits(t.x - bx, t.y - by, R);
+      joy.classList.toggle('gl', this.joy === IN_LEFT);
+      joy.classList.toggle('gr', this.joy === IN_RIGHT);
+    };
+    on(zone, 'pointerdown', e => {
+      e.preventDefault();
+      if (finger !== null) return;
+      finger = e.pointerId;
+      try { zone.setPointerCapture(e.pointerId); } catch { /* 손가락 붙잡기 실패해도 계속 */ }
+      const R = radius();
+      const t = local(e);
+      const r = zone.getBoundingClientRect();
+      // 받침이 화면 밖으로 나가지 않게 (가로는 데드존 안에서만 당긴다 — 가장자리에 닿자마자 걷지 않게)
+      place(joyStart(t.x, R + 4, r.width - R - 4, R), Math.min(Math.max(t.y, R + 4), r.height - R - 4));
+      joy.classList.add('on');
+      move(e);
     });
-    const up = (e: PointerEvent) => { if (this.touch.delete(e.pointerId)) paint(); };
+    on(zone, 'pointermove', e => { if (e.pointerId === finger) move(e); });
+    const joyUp = (e: PointerEvent) => { if (e.pointerId === finger) rest(); };
+    on(zone, 'pointerup', joyUp);
+    on(zone, 'pointercancel', joyUp);
+    on(zone, 'lostpointercapture', joyUp);
+    on(zone, 'contextmenu', e => e.preventDefault());
+    // 점프 버튼: 손가락마다 따로 (조이스틱을 민 채 점프)
+    const jump = $('cJump');
+    const paint = () => jump.classList.toggle('on', this.jumpFingers.size > 0);
+    on(jump, 'pointerdown', e => {
+      e.preventDefault();
+      this.jumpFingers.add(e.pointerId);
+      paint();
+    });
+    const up = (e: PointerEvent) => { if (this.jumpFingers.delete(e.pointerId)) paint(); };
     on(window, 'pointerup', up);
     on(window, 'pointercancel', up);
-    this.paintBtns = paint;
+    this.resetTouch = () => { rest(); this.jumpFingers.clear(); paint(); };
   }
-  private paintBtns: () => void = () => {};
+  private resetTouch: () => void = () => {};
 
   clearInput(): void {
     this.keys = { L: false, R: false, J: false };
-    this.touch.clear();
-    this.paintBtns();
+    this.resetTouch();
   }
 
   // ---------------------------------------------------------------- 돌리기

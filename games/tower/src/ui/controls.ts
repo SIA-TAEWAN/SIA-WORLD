@@ -35,6 +35,8 @@ type Key = 'atk' | 'skill' | 'awaken' | 'act' | 'potion' | 'mana';
 export const potionSvg = (color: string) =>
   `<svg class="potion-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v2h-1v4.2a7 7 0 1 1-4 0V4H9z" fill="${color}" stroke="var(--outline)" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.3 14h9.4" stroke="var(--white)" stroke-width="1.4" stroke-linecap="round" opacity=".7"/></svg>`;
 const STICK_R = 50;
+/** 이만큼(STICK_R 비율) 넘게 끌어야 움직인다 — 손 떨림만 거른다 (2026-12-03 8px ≈ 15 % → 5 %) */
+const STICK_DEAD = 0.05;
 
 export function createControls(root: HTMLElement, opts: { onMenu(): void }): Controls {
   const input = noInput();
@@ -68,8 +70,8 @@ export function createControls(root: HTMLElement, opts: { onMenu(): void }): Con
       dy = (dy / d) * STICK_R;
     }
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    sx = d < 8 ? 0 : dx / STICK_R;
-    sy = d < 8 ? 0 : dy / STICK_R;
+    sx = d < STICK_R * STICK_DEAD ? 0 : dx / STICK_R;
+    sy = d < STICK_R * STICK_DEAD ? 0 : dy / STICK_R;
   };
   const stickStart = (id: number | 'mouse', x: number, y: number) => {
     stickId = id;

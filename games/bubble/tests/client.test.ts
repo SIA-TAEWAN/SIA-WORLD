@@ -129,14 +129,14 @@ describe('거품 연사 (누르고 있으면 계속)', () => {
 });
 
 describe('가상 조이스틱', () => {
-  it('가로로 반지름의 25 % 넘게 밀어야 ← / →, 위아래는 무시', () => {
+  it('가로로 반지름의 5 % 넘게 밀면 ← / →, 위아래는 무시', () => {
     const R = 60;
     expect(joyBits(0, 0, R)).toBe(0);
     expect(joyBits(R * JOY_DEAD, 0, R)).toBe(0);
     expect(joyBits(-R * JOY_DEAD, 0, R)).toBe(0);
     expect(joyBits(R * JOY_DEAD + 1, 0, R)).toBe(INPUT.RIGHT);
     expect(joyBits(-R * JOY_DEAD - 1, 0, R)).toBe(INPUT.LEFT);
-    expect(joyBits(5, -R, R)).toBe(0); // 위로 밀어도 점프 없음
+    expect(joyBits(2, -R, R)).toBe(0); // 위로 밀어도 점프 없음
     expect(joyBits(200, 50, R)).toBe(INPUT.RIGHT);
     expect(joyBits(10, 0, 0)).toBe(0);
   });

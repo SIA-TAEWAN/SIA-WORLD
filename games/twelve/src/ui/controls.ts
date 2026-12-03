@@ -19,6 +19,8 @@ export interface Controls {
 
 type Key = 'atk' | 's0' | 's1' | 'uq' | 'roll' | 'p0' | 'p1';
 const STICK_R = 56;
+/** 이만큼(STICK_R 비율) 넘게 끌어야 움직인다 — 손 떨림만 거른다 (2026-12-03 8px ≈ 15 % → 5 %) */
+const STICK_DEAD = 0.05;
 
 export function createControls(root: HTMLElement, run: RunState, opts: { lefty: boolean; onPause(): void }): Controls {
   const input = noInput();
@@ -65,8 +67,8 @@ export function createControls(root: HTMLElement, run: RunState, opts: { lefty: 
     }
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     // 가운데 근처는 0 (손 떨림)
-    sx = d < 8 ? 0 : dx / STICK_R;
-    sy = d < 8 ? 0 : dy / STICK_R;
+    sx = d < STICK_R * STICK_DEAD ? 0 : dx / STICK_R;
+    sy = d < STICK_R * STICK_DEAD ? 0 : dy / STICK_R;
   };
   const stickEnd = () => {
     stickId = null;
