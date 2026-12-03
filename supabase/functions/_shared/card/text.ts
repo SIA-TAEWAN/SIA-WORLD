@@ -73,7 +73,7 @@ function opText(o: Op, allBefore = false): string {
     case 'peek':
       return '적 하나 2턴치 의도 보기';
     case 'mimic':
-      return '직전 카드 한 번 더';
+      return '직전 카드 한 번 더 (부적술·1회용 빼고)';
     case 'pick':
       return o.kind === 'discard' ? `손패 ${o.n}장 버림` : `손패 1장 복사본 ${o.n}장`;
     case 'winGold':

@@ -7,14 +7,16 @@
  * 출력: war_finish_verified 의 결과 + { regions, played, auto } (156_war.sql 맨 위 설명)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  *
- * 1:1 대전 (mode 'pvp'): { mode: 'pvp', rules, room: '<방 코드>:<판 번호>', seed, players: [청군 사용자, 홍군 사용자], log: DuelAct[] }
- *   보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가 기록을 처음부터 다시 돌려 이긴 사람을 정하고
- *   war_pvp_record_verified(room, winner, loser, turns) 로 저장한다 (같은 방 판은 한 번만 — 두 기기가 다 보내도 된다).
- *   출력: { recorded, winnerWins, gotCoin(부른 사람이 시아코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }. 무승부는 기록하지 않는다 (recorded false).
+ * 1:1 대전 (mode 'pvp'): { mode: 'pvp', rules, room: '<방 코드>:<판 번호>', log: DuelAct[] } (seed · players 를 보내도 쓰지 않는다)
+ *   판은 서버가 연 것만 (178_war_pvp_match.sql: war_pvp_open 이 씨앗 · 두 사람을 정하고 war_pvp_join 으로 손님이 들어온 판).
+ *   씨앗 · 두 사람은 war_pvp_matches 에서 읽고, 보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가
+ *   기록을 처음부터 다시 돌려 이긴 진영을 정하고 war_pvp_report_verified(room, user, claim, turns) 로 보낸다
+ *   (진 사람의 결과 · 두 사람이 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 사람만 보냈으면 잠깐 기다렸다 기록).
+ *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 시아코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { VerifyError, WAR_RULES, verifySolo } from '../_shared/war/run.ts';
-import { checkPvpReport } from '../_shared/war/duel.ts';
+import { PVP_ROOM, checkPvpReport } from '../_shared/war/duel.ts';
 import type { Difficulty, Side } from '../_shared/war/config.ts';
 
 const CORS = {
@@ -50,19 +52,24 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     if (body?.mode === 'pvp') {
-      const c = checkPvpReport(body, userId);
+      const room = typeof body.room === 'string' && PVP_ROOM.test(body.room) ? (body.room as string) : null;
+      if (!room) return json({ error: 'bad game' }, 400);
+      const { data: m, error: mErr } = await sb.from('war_pvp_matches').select('blue, red, seed, rules, joined_at').eq('room_key', room).maybeSingle();
+      if (mErr) throw new Error(mErr.message);
+      if (!m) return json({ error: 'no game' }, 404);
+      if (m.rules !== WAR_RULES) return json({ error: 'old rules' }, 409);
+      if (!m.joined_at) return json({ error: 'not joined' }, 409);
+      // 씨앗 · 두 사람은 서버가 정한 것 (기기가 보낸 것은 쓰지 않는다)
+      const c = checkPvpReport({ ...body, seed: m.seed, players: [m.blue, m.red] }, userId);
       if (!c.ok) return json({ error: c.error }, c.status);
       const info = { winner: c.result.winner, why: c.result.why, turns: c.turns };
-      if ('draw' in c) return json({ recorded: false, winnerWins: null, ...info });
-      const { data, error } = await sb.rpc('war_pvp_record_verified', { p_room: c.room, p_winner: c.winner, p_loser: c.loser, p_turns: c.turns });
+      const { data, error } = await sb.rpc('war_pvp_report_verified', { p_room: room, p_user: userId, p_claim: c.result.winner, p_turns: c.turns });
       if (error) {
-        if (error.message.includes('bad result')) return json({ error: 'bad result' }, 400);
+        for (const w of ['bad result', 'no game', 'not joined']) if (error.message.includes(w)) return json({ error: w }, w === 'no game' ? 404 : w === 'not joined' ? 409 : 400);
         throw new Error(error.message);
       }
-      // 부른 사람이 시아코인을 받았는가 (이긴 쪽 · 진 쪽)
       const d = (data ?? {}) as Record<string, unknown>;
-      const gotCoin = (userId === c.winner ? d.winnerCoin : d.loserCoin) === true;
-      return json({ recorded: d.recorded === true, winnerWins: d.winnerWins ?? null, gotCoin, ...info });
+      return json({ recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, ...info });
     }
     if (body?.rules !== WAR_RULES) return json({ error: 'old rules' }, 409);
     const runId = typeof body?.runId === 'string' && /^[0-9a-f-]{36}$/i.test(body.runId) ? (body.runId as string) : null;

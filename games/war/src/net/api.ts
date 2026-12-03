@@ -14,7 +14,11 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.load()                        → 저장해 둔 안 끝난 판 SavedRun | null (war_load, 이어하기)
  *   api.finish(run, acts)             → FinishResult | null   판이 끝났을 때 (항복 포함). null = 보내지 못함 (기기에 보관, 다음 state() 때 다시)
  *                                        서버가 거절하면 { verified: false, reason }.
- *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다 (서버가 한 번만 기록). null = 보내지 못함
+ *   api.pvpOpen(code, opp, side)     → { no, seed } | null   방장: 1:1 판을 서버에 연다 (war_pvp_open, 서버가 판 번호 · 씨앗을 정한다)
+ *                                        거절은 ApiError ('daily limit' = 같은 상대와 오늘 판이 너무 많다), null = 통신 실패
+ *   api.pvpJoin(room)                → { seed, players } | null   손님: 방장이 연 판에 들어간다 (war_pvp_join = 이 판에 동의)
+ *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다.
+ *                                        진 사람 결과 · 두 사람이 같은 결과 = 기록, 어긋남 = disputed, 이긴 사람만 = pending (잠시 뒤 기록). null = 보내지 못함
  *   api.ownedCat() · api.catProgress() · api.buyCat()   고양이 장군 (shared/characters.js, 'war')
  *
  * 테스트 모드(?local=1 &seed=씨앗 &coins=500 &reset=1 &cat=1): LOCAL_MODE · LOCAL_SEED · LOCAL_COINS · LOCAL_RESET · LOCAL_CAT
@@ -85,8 +89,18 @@ export interface PvpReport {
   players: [string, string];
   log: DuelAct[];
 }
+/** 서버가 연 1:1 판 (war_pvp_join) */
+export interface PvpMatch {
+  seed: number;
+  /** [청군 사용자, 홍군 사용자] */
+  players: [string, string];
+}
 export interface PvpResult {
   recorded: boolean;
+  /** 이긴 사람 결과만 왔다: 상대 결과를 잠깐 기다렸다 서버가 기록한다 */
+  pending?: boolean;
+  /** 두 기기 결과가 달라 기록하지 않았다 */
+  disputed?: boolean;
   winnerWins: number | null;
   /** 이 사람이 이 판으로 시아코인을 받았다 (먼저 기록한 기기든 나중 기기든 같다) */
   gotCoin: boolean;
@@ -97,10 +111,12 @@ export interface PvpResult {
 export function normalizePvp(d: unknown): PvpResult {
   const o = (d ?? {}) as Record<string, unknown>;
   const w = num(o.winner, -1);
-  return { recorded: o.recorded === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1 };
+  return { recorded: o.recorded === true, pending: o.pending === true, disputed: o.disputed === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1 };
 }
 
 export interface WarApi {
+  pvpOpen(code: string, opp: string, side: Side): Promise<{ no: number; seed: number } | null>;
+  pvpJoin(room: string): Promise<PvpMatch | null>;
   pvpFinish(report: PvpReport, me: string): Promise<PvpResult | null>;
   state(): Promise<WarInfo>;
   start(difficulty: Difficulty, side: Side, general: string): Promise<StartResult>;
@@ -194,14 +210,23 @@ interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
+const REJECTS = ['daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
 };
 /** 거절 까닭 → 화면 글 ('old rules' = 이 탭이 예전 판본: 새로고침하면 새 규칙) */
 export const rejectText = (why: string): string =>
-  why.includes('old rules') ? '게임이 새 판본으로 바뀌어 이 판은 기록되지 않았어요 — 새로고침한 뒤 새로 시작해 주세요' : `기록이 확인되지 않았어요 (${why})`;
+  why.includes('old rules') ? '게임이 새 판본으로 바뀌어 이 판은 기록되지 않았어요 — 새로고침한 뒤 새로 시작해 주세요'
+    : why.includes('daily limit') ? '오늘은 이 상대와 대전을 많이 했어요 — 내일 다시 겨뤄요'
+      : why.includes('not joined') || why.includes('no game') ? '서버에 열린 판이 아니어서 기록되지 않았어요 — 두 사람 모두 새로고침해 주세요'
+        : `기록이 확인되지 않았어요 (${why})`;
+/** 서버가 준 1:1 판 */
+export function normalizeMatch(d: unknown): PvpMatch | null {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const p = Array.isArray(o.players) ? o.players.map(String) : [];
+  return Number.isInteger(o.seed) && p.length === 2 && p[0] && p[1] ? { seed: o.seed as number, players: [p[0], p[1]] } : null;
+}
 const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
   Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -290,10 +315,23 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       results.delete(run);
       return out ?? null;
     },
+    async pvpOpen(code, opp, side) {
+      try {
+        const d = (await call('war_pvp_open', { p_code: code, p_opp: opp, p_side: side })) as Record<string, unknown> | null;
+        const no = Number(d?.no);
+        return Number.isSafeInteger(no) && no > 0 && Number.isInteger(d?.seed) ? { no, seed: d!.seed as number } : null;
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        return null;
+      }
+    },
+    async pvpJoin(room) {
+      try { return normalizeMatch(await call('war_pvp_join', { p_room: room })); } catch { return null; }
+    },
     async pvpFinish(report) {
       for (let i = 0; i < 3; i++) {
         try {
-          const res = await withTimeout(c.functions.invoke('war-finish', { body: { mode: 'pvp', rules: WAR_RULES, ...report } }), FN_TIMEOUT_MS);
+          const res = await withTimeout(c.functions.invoke('war-finish', { body: { mode: 'pvp', rules: WAR_RULES, room: report.room, log: report.log } }), FN_TIMEOUT_MS);
           if (!res.error) return normalizePvp(res.data);
           const status = res.error.context?.status;
           let msg = res.error.message;
@@ -333,7 +371,9 @@ export interface LocalOptions {
   me?: string;
 }
 interface LocalRow {
-  stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[]; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
+  stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[];
+  /** 이 기기에서 연 1:1 판 (서버 war_pvp_matches 대신, 같은 브라우저 두 탭이 같이 쓴다) */
+  pvpMatches?: Record<string, { seed: number; players: [string, string]; host: string; joined: boolean; at: number }>; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
   /** acts = 저장한 그대로 (packSaved, 옛 기록은 표시 없음) */
   runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: unknown[]; savedAt: string | null }>;
 }
@@ -421,8 +461,29 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
         hardBest: r.hardBest, newRecord, gotCoin: true, siaCoins: r.siaCoins, pvpRank: null, hardRank: null,
       };
     },
+    async pvpOpen(code, opp, side) {
+      const r = read();
+      const no = Math.max(now(), ...Object.keys(r.pvpMatches ?? {}).filter(k => k.startsWith(`${code}:`)).map(k => Number(k.split(':')[1]) + 1));
+      const seed = Math.floor(Math.random() * 0x7fffffff);
+      const players: [string, string] = side === 0 ? [opts.me ?? '', opp] : [opp, opts.me ?? ''];
+      const all = Object.entries(r.pvpMatches ?? {}).filter(([, m]) => now() - m.at < 3600_000);
+      r.pvpMatches = Object.fromEntries([...all, [`${code}:${no}`, { seed, players, host: opts.me ?? '', joined: false, at: now() }]]);
+      write(r);
+      return { no, seed };
+    },
+    async pvpJoin(room) {
+      const r = read();
+      const m = r.pvpMatches?.[room];
+      if (!m || m.host === opts.me || !m.players.includes(opts.me ?? '')) return null;
+      m.joined = true;
+      write(r);
+      return { seed: m.seed, players: m.players };
+    },
     async pvpFinish(report, me) {
-      const c = checkPvpReport({ mode: 'pvp', rules: WAR_RULES, ...report }, me);
+      const m = read().pvpMatches?.[report.room];
+      if (!m) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: 'no game' };
+      if (!m.joined) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: 'not joined' };
+      const c = checkPvpReport({ mode: 'pvp', rules: WAR_RULES, room: report.room, log: report.log, seed: m.seed, players: m.players }, me);
       if (!c.ok) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: c.error };
       const r = read();
       // 같은 브라우저의 두 탭이 같은 저장소를 쓴다: 방 판마다 한 번만 (서버와 같은 방식)
