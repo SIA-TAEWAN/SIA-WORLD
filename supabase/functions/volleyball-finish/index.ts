@@ -8,6 +8,7 @@
  *   2) 두 몫이 모였다 → _shared/volleyball/verify.ts replayMatch 로 방장 계산을 처음부터 다시 돌려 그 점수 · 승자를 기록.
  *      어긋나면(지어낸 패킷 · 고친 조작 · 끝나지 않음 · AI가 이어받았는데 아무도 나갔다고 하지 않음) 무효
  *   3) 방장 몫만 있고 다시 돌린 결과가 방장의 패배 → 기록 (진 쪽은 거짓으로 질 까닭이 없다)
+ *   4) 한쪽 몫만 있고 그 기기의 AI 가 사라진 상대를 이어받았다 → 'forfeit_later' 를 걸어 둔다 (3분 뒤 SQL 이 사라진 사람 패로 기록)
  *   그 밖에는 { status: 'waiting' } — 화면이 volleyball_settle 로 다시 물어본다.
  * 출력 _volleyball_result 모양 { status: 'waiting' | 'done' | 'void', wins, losses, … }
  * AI 대전은 입력 { ai: '<ai_matches id>', part: AiPart } (188, 아래 finishAi).

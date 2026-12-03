@@ -138,6 +138,28 @@ export function replayMatch(seed: number, hostRaw: unknown, guestRaw: unknown | 
   if (guest && guest.side !== 1) throw new VerifyError('bad part');
   if (host.take != null || host.left != null) throw new VerifyError('not normal');
   if (guest && (guest.left != null || guest.take != null)) throw new VerifyError('not normal');
+  return run(seed, host, guest, false);
+}
+
+/**
+ * 상대가 사라져(앱을 끔 등) 방장 기기의 AI 가 이어받은 경기: 방장 기록을 이어받은 틱(take)까지만 다시 돌려 그때의 점수를 낸다
+ * (그 뒤 AI 가 한 것은 세지 않는다). 그 전에 경기가 끝났거나 기록이 맞지 않으면 VerifyError.
+ */
+export function replayHostUntilTake(seed: number, hostRaw: unknown): Outcome {
+  const host = checkPart(hostRaw);
+  if (host.side !== 0 || host.take == null || host.left != null) throw new VerifyError('not takeover');
+  if (host.take > host.end) throw new VerifyError('bad part');
+  const cut: HostPart = {
+    ...host,
+    end: host.take,
+    inp: host.inp.filter((_, i, a) => a[i - (i % 2)] < host.take!),
+    sw: host.sw.filter((_, i, a) => a[i - (i % 2)] < host.take!),
+  };
+  return run(seed, cut, null, true);
+}
+
+/** 다시 돌리기 본체. partial: 끝(end)까지 경기가 끝나지 않아도 된다 (그때 점수) */
+function run(seed: number, host: HostPart, guest: GuestPart | null, partial: boolean): Outcome {
 
   // 쓸 패킷: 상대가 올렸으면 상대 것 (방장이 쓴 것과 같아야 한다)
   const pk = new Map<number, PacketRow>();
@@ -190,6 +212,10 @@ export function replayMatch(seed: number, hostRaw: unknown, guestRaw: unknown | 
     step(s, [hin, rin]);
     sample(s);
     if (s.phase === 'over' && t + 1 !== end) throw new VerifyError('bad end');
+  }
+  if (partial) {
+    if (s.phase === 'over') throw new VerifyError('bad end');
+    return { winner: (s.score[0] >= s.score[1] ? 0 : 1) as Side, score: [s.score[0], s.score[1]], ticks: end };
   }
   if (s.phase !== 'over' || s.winner === -1) throw new VerifyError('not over');
   if (j < sn.length) throw new VerifyError('snapshot mismatch');

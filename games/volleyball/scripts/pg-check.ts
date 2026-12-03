@@ -144,9 +144,11 @@ async function startMatch(a: string, b: string, room: string): Promise<{ id: str
   if (o.error) throw new Error(`open: ${o.error}`);
   const j = await join2(b, o.ok.match);
   if (j.error) throw new Error(`join: ${j.error}`);
-  // 경기 길이만큼 시간이 흐른 것으로 (방장 기록이 흐른 시간보다 길면 무효)
-  await db.query(`update public.volleyball_matches set live_at = live_at - interval '10 minutes', created_at = created_at - interval '10 minutes' where id = $1`, [o.ok.match]);
-  return { id: o.ok.match, seed: o.ok.seed };
+  // 경기 길이만큼 시간이 흐른 것으로 (방장 기록이 흐른 시간보다 길면 무효).
+  // 씨앗은 방 이름으로 정해 둔다 (확인이 매번 같은 경기로 돌도록 — 서버가 정한 씨앗을 바꿔 쓰는 것은 이 확인에서만)
+  const seed = [...room].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 2147483647, 7);
+  await db.query(`update public.volleyball_matches set seed = $2, live_at = live_at - interval '10 minutes', created_at = created_at - interval '10 minutes' where id = $1`, [o.ok.match, seed]);
+  return { id: o.ok.match, seed };
 }
 
 const a = await signUp('volleya');
@@ -254,13 +256,97 @@ ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [
   const g = play(seed, 60, 0, 0);
   ok((await finish(a, id, { ...g.hostPart, take: 300 })).ok?.status === 'waiting', 'AI 가 이어받은 방장 몫만으로는 기록하지 않는다');
   ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '상대 몫이 와도 누가 나갔는지 모르면 무효');
+  ok((await matchRow(id)).forfeit_at !== null, '(그 사이 걸어 둔 사라진 사람 패는 두 몫이 와서 쓰이지 않음)');
+}
+
+// ---- 사라진 사람(앱을 끔): 남은 쪽 몫만 오고 3분 동안 상대 몫이 없으면 사라진 사람 패 ----
+const dueNow = (id: string) => db.query(`update public.volleyball_matches set forfeit_at = now() - interval '1 second' where id = $1`, [id]);
+/** 상대가 사라진 틱: 경기 중간쯤의 스냅샷 (그때 점수를 안다) */
+function vanishAt(g: ReturnType<typeof play>) {
+  const sn = g.guestPart.sn;
+  let k = Math.floor(sn.length / 10) * 5;
+  while (k > 0 && (sn[k + 3] >= 3 || sn[k + 4] >= 3)) k -= 5;
+  return { T: sn[k], l: sn[k + 3], r: sn[k + 4], k };
+}
+{
+  // 1) 진 상대가 앱을 껐다 → 방장 몫(take)만. 이긴 방장이 다시 부르지 않아도 누군가의 판 열기에서 기록된다
+  const { id, seed } = await startMatch(a, b, 'room9');
+  const g = play(seed, 60, 0, 0);
+  const v = vanishAt(g);
+  const ra = await rank(a), rb = await rank(b);
+  ok((await finish(a, id, { ...g.hostPart, take: v.T })).ok?.status === 'waiting', '방장 몫(이어받기)만 → 기다림');
+  const m0 = await matchRow(id);
+  ok(m0.forfeit_side === 1 && m0.forfeit_left === v.l && m0.forfeit_right === v.r && m0.forfeit_at !== null, `사라진 상대 패를 걸어 둠 (이어받은 때 점수 ${v.l}:${v.r})`);
+  ok((await settle(a, id)).ok?.status === 'waiting', '3분 전에는 settle 해도 기다림');
+  await dueNow(id);
+  // 판과 상관없는 사람(c · b2)이 판을 열면 오래된 것 정리에서 기록된다
+  const c2 = await signUp('volleye');
+  await open(c, 'room10', c2);
+  const m1 = await matchRow(id);
+  ok(m1.status === 'done' && m1.ended_reason === 'leave' && m1.leaver_id === b && m1.winner_id === a && m1.left_score === v.l && m1.right_score === v.r, '다른 사람의 판 열기에서 사라진 사람 패 기록');
+  ok((await rank(a)).wins === ra.wins + 1 && (await rank(b)).losses === rb.losses + 1, '남은 a 승, 사라진 b 패');
+  // 사라졌던 상대가 늦게 몫을 올려도 결과는 그대로
+  ok((await finish(b, id, g.guestPart)).ok?.status === 'done' && (await matchRow(id)).winner_id === a, '늦게 온 몫은 결과만 받는다');
+}
+{
+  // 2) 이긴 방장이 settle 을 부르면 그 자리에서 기록
+  const { id, seed } = await startMatch(a, b, 'room11');
+  const g = play(seed, 60, 0, 0);
+  const v = vanishAt(g);
+  await finish(a, id, { ...g.hostPart, take: v.T });
+  await dueNow(id);
+  const s2 = await settle(a, id);
+  ok(s2.ok?.status === 'done' && s2.ok.reason === 'leave' && s2.ok.leaver_id === b, `settle 에서 기록 ${JSON.stringify(s2.ok)}`);
+}
+{
+  // 3) 3분 안에 상대 몫(정상으로 끝까지 했다)이 오면 두 몫으로 정한다 → 이어받기 + 이어받지 않음 = 무효
+  const { id, seed } = await startMatch(a, b, 'room12');
+  const g = play(seed, 60, 0, 0);
+  const v = vanishAt(g);
+  await finish(a, id, { ...g.hostPart, take: v.T });
+  ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '상대 몫이 제때 오면 무효 (누가 사라졌는지 모름)');
+  await dueNow(id);
+  ok((await settle(a, id)).ok?.status === 'void', '무효 판은 나중에 패로 바뀌지 않는다');
+}
+{
+  // 4) 상대 몫이 3분 뒤에 오면: 몫을 받기 전에 먼저 정산 → 상대는 패배 결과만 받는다
+  const { id, seed } = await startMatch(a, b, 'room13');
+  const g = play(seed, 60, 0, 0);
+  const v = vanishAt(g);
+  await finish(a, id, { ...g.hostPart, take: v.T });
+  await dueNow(id);
+  const late = await finish(b, id, g.guestPart);
+  ok(late.ok?.status === 'done' && late.ok.leaver_id === b, '3분 지나 온 상대 몫 → 먼저 사라진 사람 패로 기록');
+}
+{
+  // 5) 반대: 방장이 사라졌다 → 상대 몫(이어받기, 스냅샷이 그 전에 끊김)만. 상대의 join 에서 정산
+  const { id, seed } = await startMatch(a, b, 'room14');
+  const g = play(seed, 60, 0, 0);
+  const v = vanishAt(g);
+  const gp = { ...g.guestPart, take: v.T + 600, sn: g.guestPart.sn.slice(0, v.k + 5) };
+  ok((await finish(b, id, gp)).ok?.status === 'waiting', '상대 몫(이어받기)만 → 기다림');
+  ok((await matchRow(id)).forfeit_side === 0, '사라진 방장 패를 걸어 둠');
+  await dueNow(id);
+  // b 가 다음 판에 들어갈 때(join) 정산
+  await age(a);
+  await age(b);
+  await age(c);
+  const o2 = await open(c, 'room15', b);
+  await join2(b, o2.ok.match);
+  const m = await matchRow(id);
+  ok(m.status === 'done' && m.leaver_id === a && m.winner_id === b, 'b 의 join 에서 사라진 방장 패 기록');
+  // 스냅샷이 이어받은 뒤에도 왔으면(방장은 있었다) 걸지 않는다
+  const r2 = await startMatch(a, b, 'room16');
+  const g2 = play(r2.seed, 60, 0, 0);
+  ok((await finish(b, r2.id, { ...g2.guestPart, take: 100 })).ok?.status === 'waiting' && (await matchRow(r2.id)).forfeit_at === null, '스냅샷이 계속 온 상대의 이어받기는 걸지 않는다');
 }
 
 // ---- 시간 ----
 {
   const { id, seed } = await startMatch(a, b, 'room7');
   const g = play(seed, 60, 0, 0);
-  await db.query(`update public.volleyball_matches set live_at = now() - interval '5 seconds' where id = $1`, [id]);
+  // 흐른 시간 = 기록 길이 - 700틱 (한도 600틱을 넘는다)
+  await db.query(`update public.volleyball_matches set live_at = now() - make_interval(secs => $2) where id = $1`, [id, Math.max(0, (g.hostPart.end - 700) / 60)]);
   await finish(a, id, g.hostPart);
   ok((await finish(b, id, g.guestPart)).ok?.status === 'void', '흐른 시간보다 긴 경기 기록 → 무효');
 }
@@ -337,8 +423,10 @@ const aiAge = (id: string, sec: number) => db.query(`update public.ai_matches se
   ok(fq.ok?.status === 'done' && (await rank(d)).losses === b2.losses + 1, `나간 판은 패배 ${JSON.stringify(fq.ok)}`);
   // 흐른 시간보다 긴 기록 → 거절 (판은 열린 채)
   const st3 = (await call(d, "select public.volleyball_ai_start('tiger') r")).ok;
-  await aiAge(st3.id, 16);
-  const g3 = playAi(3, { reseed: st3.seed });
+  // 이 확인만 씨앗을 정해 둔다 (같은 경기로) · 흐른 시간 = 기록 길이 - 700틱 (한도 600틱을 넘는다)
+  await db.query('update public.ai_matches set volley_seed = 31 where id = $1', [st3.id]);
+  const g3 = playAi(3, { reseed: 31 });
+  await aiAge(st3.id, Math.max(0, (g3.part.end - 700) / 60));
   ok((await finishAi(d, st3.id, g3.part)).error?.includes('too long') === true, '흐른 시간보다 긴 기록은 거절');
   // 씨앗 없이 연 판(옛 ai_match_start 직접) → 다시 돌려 볼 수 없다
   const raw = (await call(d, "select public.ai_match_start('volleyball', 'normal', 'tiger') r")).ok;

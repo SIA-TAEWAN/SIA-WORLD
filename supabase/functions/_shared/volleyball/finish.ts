@@ -3,16 +3,20 @@
  *   1) 한쪽이 스스로 나갔다(몫에 left) → 나간 사람 패, 남은 사람 승 (AI와 혼자 하던 중에 나간 것이면 나간 사람 패만)
  *   2) 두 몫이 모였다 → replayMatch 로 방장 계산을 처음부터 다시 돌려 그 점수 · 승자. 어긋나면 무효(void)
  *   3) 방장 몫만 있고 다시 돌린 결과가 방장의 패배 → 그 결과 (진 쪽은 거짓으로 질 까닭이 없다)
+ *   4) 한쪽 몫만 있고 그 기기의 AI 가 상대 자리를 이어받았다(take: 상대가 앱을 끄는 등 사라짐) →
+ *      'forfeit_later': 상대 몫이 FORFEIT_SEC(SQL 186 _volleyball_pvp_const 'forfeit_sec') 안에 오지 않으면 사라진 사람 패, 남은 사람 승.
+ *      점수는 이어받은 때의 것 (방장: 기록을 take 틱까지 다시 돌린 점수, 상대: 마지막으로 받은 스냅샷의 점수 — 스냅샷이 그 전에 끊겼어야 한다).
+ *      그 안에 상대 몫이 오면 2)로 (둘 다 이어받았으면 무효)
  *   그 밖에는 null (상대 몫을 기다린다)
  * AI 대전(decideAi, 188): 내가 나갔으면 패배, 아니면 replayAi 로 다시 돌린 승패.
  */
 import { STEP_MS } from './constants.ts';
-import { VerifyError, replayAi, replayMatch, type AiPart, type Part } from './verify.ts';
+import { VerifyError, replayAi, replayHostUntilTake, replayMatch, type AiPart, type Part } from './verify.ts';
 
 /** 방장 기록의 틱 수는 경기가 시작된 뒤 흐른 시간보다 이만큼(10초)까지만 많을 수 있다 */
 export const TICK_SLACK = 600;
 
-export type Decision = { kind: 'normal' | 'forfeit' | 'forfeit_solo' | 'void'; left: number; right: number; winner: number | null; leaver: number | null; why?: string } | null;
+export type Decision = { kind: 'normal' | 'forfeit' | 'forfeit_solo' | 'forfeit_later' | 'void'; left: number; right: number; winner: number | null; leaver: number | null; why?: string } | null;
 
 /** 두 몫으로 결과를 정한다 (정할 수 없으면 null: 상대 몫을 기다린다) */
 export function decide(seed: number, liveMs: number, host: Part | null, guest: Part | null, nowMs: number): Decision {
@@ -22,7 +26,16 @@ export function decide(seed: number, liveMs: number, host: Part | null, guest: P
     const sc = p.sc ?? [0, 0];
     return { kind: p.oppWins === false ? 'forfeit_solo' : 'forfeit', left: Math.min(sc[0], 3), right: Math.min(sc[1], 3), winner: null, leaver: p.side };
   }
-  if (!host) return null;
+  if (!host) {
+    // 4) 상대 몫만: 방장이 사라져 상대 기기의 AI 가 이어받았다. 받은 스냅샷이 이어받기 전에 끊겼어야 한다
+    if (!guest || guest.side !== 1 || guest.take == null) return null;
+    if (Number.isFinite(liveMs) && guest.end > ((nowMs - liveMs) / STEP_MS) + TICK_SLACK) return null;
+    const sn = guest.sn;
+    if (sn.length < 5) return null;
+    const last = sn.length - 5;
+    if (sn[last] > guest.take || sn[last + 3] >= 3 || sn[last + 4] >= 3) return null;
+    return { kind: 'forfeit_later', left: sn[last + 3], right: sn[last + 4], winner: null, leaver: 0 };
+  }
   // 방장 기록이 경기가 시작된 뒤 흐른 시간보다 길 수는 없다
   if (Number.isFinite(liveMs) && host.end > ((nowMs - liveMs) / STEP_MS) + TICK_SLACK) return { kind: 'void', left: 0, right: 0, winner: null, leaver: null, why: 'too long' };
   if (guest) {
@@ -36,7 +49,16 @@ export function decide(seed: number, liveMs: number, host: Part | null, guest: P
       throw e;
     }
   }
-  if (host.take != null) return null;
+  if (host.take != null) {
+    // 4) 방장 몫만: 상대가 사라져 방장 기기의 AI 가 이어받았다. 이어받은 때까지 다시 돌린 점수로
+    try {
+      const o = replayHostUntilTake(seed, host);
+      return { kind: 'forfeit_later', left: o.score[0], right: o.score[1], winner: null, leaver: 1 };
+    } catch (e) {
+      if (!(e instanceof VerifyError)) throw e;
+      return null;
+    }
+  }
   // 3) 방장 몫만: 방장이 진 결과면 기록
   try {
     const o = replayMatch(seed, host, null);

@@ -107,7 +107,7 @@ export function showResult(result: MatchResult) {
     if (!rec.isConnected) return;
     if (o.state === 'saved') rec.innerHTML = total(o.wins, o.losses) || '기록했어요';
     else if (o.state === 'void') rec.innerHTML = `서버에서 경기를 확인하지 못해 기록되지 않았어요${total(o.wins, o.losses) ? ` · ${total(o.wins, o.losses)}` : ''}`;
-    else if (o.state === 'waiting') rec.textContent = vsAi ? '상대가 나간 것이 확인되면 기록돼요' : '상대 기기의 기록을 기다리는 중이에요 · 확인되면 기록돼요';
+    else if (o.state === 'waiting') rec.textContent = vsAi ? '상대가 3분 안에 돌아오지 않으면 승리로 기록돼요 · 로비에 들어오면 확인해요' : '상대 기기의 기록을 기다리는 중이에요 · 확인되면 기록돼요';
     else if (o.state === 'failed') rec.textContent = '기록을 올리지 못했어요';
     else if (o.state === 'left') rec.textContent = '';
     else if (o.state === 'limit') rec.textContent = `오늘 이 상대와는 ${PVP_PER_DAY}판을 채워서 기록되지 않아요${limitCatTail()}`;
