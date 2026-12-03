@@ -722,11 +722,25 @@ export class ActionPlay {
 
   private drawTrain(): void {
     const ctx = this.ctx;
-    const a = this.a;
     // 흐르는 배경 (지역 배경 r07, 열차가 달린다)
     const run = this.run;
     drawBackdrop(ctx, 'train', RAIL - 6, H, run * 0.3, this.X0, this.X1);
-    // 자갈 · 침목 · 레일 (빠르게)
+    // 자갈 · 침목 · 레일 (빠르게): SpriteCook 선로 타일 (레일 윗면 = 바퀴 바닥), 없으면 코드
+    const track = img(propUrl('track'));
+    if (track) {
+      const k = 0.5;
+      const tw = ART.track.w * k;
+      ctx.fillStyle = '#B49A72';
+      ctx.fillRect(this.X0, RAIL + 8, this.X1 - this.X0, 14);
+      for (let x = this.X0 - (((run % tw) + tw) % tw); x < this.X1; x += tw) ctx.drawImage(track, x, RAIL - ART.track.rail * k, tw + 0.5, ART.track.h * k);
+    } else this.codeTrack(run);
+    this.groundPath(run);
+    this.cars();
+  }
+
+  /** 선로 그림이 없을 때: 코드 자갈 · 침목 · 레일 */
+  private codeTrack(run: number): void {
+    const ctx = this.ctx;
     ctx.fillStyle = '#B49A72';
     ctx.fillRect(this.X0, RAIL - 4, this.X1 - this.X0, 18);
     ctx.fillStyle = '#6B4A2F';
@@ -737,7 +751,12 @@ export class ActionPlay {
     ctx.moveTo(this.X0, RAIL);
     ctx.lineTo(this.X1, RAIL);
     ctx.stroke();
-    this.groundPath(run);
+  }
+
+  /** 객차 · 사다리 · 목표 깃발 · 장애물 · 내 병사 */
+  private cars(): void {
+    const ctx = this.ctx;
+    const a = this.a;
     // 객차: 뒤 = 돈자루 화차, 가운데 = 객차, 맨 앞 = 기관차 (SpriteCook, 바퀴 바닥 = 레일)
     const n = a.cars.length;
     a.cars.forEach(([s, e], i) => {
@@ -766,8 +785,19 @@ export class ActionPlay {
           // 굴뚝 연기
           const chimX = (x0 + x1) / 2 - w / 2 + 380 * TS;
           const chimY = RAIL - 302 * TS;
+          const steam = img(propUrl('steam'));
           for (let k = 0; k < 4; k++) {
             const t = (this.time * 1.5 + k / 4) % 1;
+            if (steam) {
+              // SpriteCook 김 (커지며 뒤로 흘러 사라진다)
+              const sw = 22 + t * 34;
+              const sh = (sw * steam.naturalHeight) / steam.naturalWidth;
+              ctx.save();
+              ctx.globalAlpha *= 0.95 * (1 - t);
+              ctx.drawImage(steam, chimX - t * 120 - sw / 2, chimY - 4 - t * 50 - sh * 0.8, sw, sh);
+              ctx.restore();
+              continue;
+            }
             ctx.fillStyle = `rgba(240,240,240,${0.8 * (1 - t)})`;
             ctx.beginPath();
             ctx.arc(chimX - t * 120, chimY - 8 - t * 50, 10 + t * 16, 0, Math.PI * 2);
@@ -812,6 +842,28 @@ export class ActionPlay {
       } else if (o.k === 'beam' && o.on) {
         // 신호 다리: 기둥 두 개 + 가로 들보 (아래 끝 = 내 발밑 지붕에서 beamLow 위)
         const bottom = this.vroof - ACT.train.beamLow;
+        const sig = img(propUrl('signal'));
+        if (sig) {
+          // SpriteCook 신호 기둥: 등 머리(위) + 줄무늬 기둥(길이만큼 되풀이) + 받침(아래 끝 = 숙여야 하는 높이)
+          const S = ART.signal;
+          const k = 0.6;
+          const w = S.w * k;
+          const headH = S.head * k;
+          const baseH = (S.h - S.base) * k;
+          const poleSrc = S.pole[1] - S.pole[0];
+          const poleH = poleSrc * k;
+          const top = 40;
+          const y1 = bottom - baseH;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x - w / 2, top + headH - 1, w, Math.max(0, y1 - top - headH + 2));
+          ctx.clip();
+          for (let y = top + headH - 1; y < y1 + 1; y += poleH - 1) ctx.drawImage(sig, 0, S.pole[0], S.w, poleSrc, x - w / 2, y, w, poleH);
+          ctx.restore();
+          ctx.drawImage(sig, 0, 0, S.w, S.head, x - w / 2, top, w, headH);
+          ctx.drawImage(sig, 0, S.base, S.w, S.h - S.base, x - w / 2, y1, w, baseH);
+          continue;
+        }
         ctx.fillStyle = '#5A6070';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 3;
@@ -840,6 +892,25 @@ export class ActionPlay {
   /** 선로 앞 흙길 (올라타기 때 병사가 달리는 땅) + 땅과 같이 흐르는 풀 · 돌 */
   private groundPath(run: number): void {
     const ctx = this.ctx;
+    const dirt = img(propUrl('dirt'));
+    const tuft = img(propUrl('tuft4'));
+    const peb = img(propUrl('pebbles'));
+    if (dirt && tuft && peb) {
+      // SpriteCook 흙길 (좌우로 이어짐, 병사 발 = 밝은 윗면) + 땅과 같이 흐르는 풀 · 돌
+      const top = RAIL + 20;
+      const k = (H - top + 6) / ART.dirt.h;
+      const tw = ART.dirt.w * k;
+      for (let x = this.X0 - (((run % tw) + tw) % tw); x < this.X1; x += tw) ctx.drawImage(dirt, x, top, tw + 0.5, ART.dirt.h * k);
+      const gap = 90;
+      const from = Math.floor((run + this.X0) / gap) - 1;
+      for (let i = from; i * gap - run < this.X1 + gap; i++) {
+        const x = i * gap - run;
+        const h = ((i % 3) + 3) % 3;
+        if (h === 0) ctx.drawImage(tuft, x, top - 12, 24, (24 * tuft.naturalHeight) / tuft.naturalWidth);
+        else if (h === 1) ctx.drawImage(peb, x + 20, GROUND + 14, 20, (20 * peb.naturalHeight) / peb.naturalWidth);
+      }
+      return;
+    }
     ctx.fillStyle = '#C9A877';
     ctx.fillRect(this.X0, RAIL + 14, this.X1 - this.X0, H - RAIL - 14);
     ctx.fillStyle = '#A9875A';
@@ -891,6 +962,20 @@ export class ActionPlay {
         ctx.fillStyle = inZone ? 'rgba(255,224,102,.6)' : 'rgba(255,224,102,.28)';
         roundRect(ctx, x0 - 6, top - 6, x1 - x0 + 12, bot - top + 12, 6);
         ctx.fill();
+      }
+      const lad = img(propUrl('ladder'));
+      if (lad) {
+        // SpriteCook 사다리: 잡는 칸 가운데에 (폭은 잡는 칸을 따르되 너무 가늘거나 넓지 않게), 갈고리가 지붕 위로
+        const lw = Math.max(16, Math.min(34, x1 - x0));
+        const lt = top - 12;
+        ctx.drawImage(lad, (x0 + x1) / 2 - lw / 2, lt, lw, bot + 4 - lt);
+        if (inZone) {
+          ctx.strokeStyle = '#FFE066';
+          ctx.lineWidth = 3;
+          roundRect(ctx, x0 - 6, top - 6, x1 - x0 + 12, bot - top + 12, 6);
+          ctx.stroke();
+        }
+        continue;
       }
       ctx.beginPath();
       ctx.moveTo(x0, top);

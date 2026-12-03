@@ -22,6 +22,18 @@
 | 로비 카드 `shared/images/card-war.png` | SpriteCook `art/spritecook/pack/cards/card-war.png` (640×400) | — |
 
 - 소품 원본 · 기준점 · 프레임 순서: `art/spritecook/pack/war/README.md` · `map.json` (2차 그림은 '2차' 절). 쓰는 것만 `public/art/` 로 복사했다 (게임 전용). 새 소품 기준점은 `src/assets.ts` 의 `ART`, 흰 그림을 진영 색으로 물들이는 것은 `tinted(k, color, clip?)`.
-- 아직 코드 · 이모지: 진영 색 띠(`drawBand`), 길 · 철도 · 지역 표시, HUD 병력 이모지, 산 언덕 · 강 다리 · 흙벽, 열차 신호 다리.
+- 아직 코드: 진영 색 띠(`drawBand`), 갈 수 있는 곳 고리, 병력 수 동그라미, 포 조준선, 다리 금, 객차 이음새. 🪙 ⚙️ 💾 같은 SIA WORLD 공통 이모지는 그대로.
+
+## 3차 (2026-12-03) — 남아 있던 코드 그림
+
+| 쓰는 곳 | 그림 (`public/art/`) | 어떻게 쓰나 |
+| --- | --- | --- |
+| 산 전투 언덕 | `soil.png` (233×230, 이어지는 흙 무늬) · `grass-edge.png` (1088×73, 좌우로 이어지는 풀 띠) · `boulders.png` | `BattlePlay.draw`: 언덕 모양(계산과 같은 `hillTop`)을 화면 아래까지 흙 무늬(`pattern`)로 채우고, 등성이를 따라 풀 띠를 46px 조각으로 기울여 잇는다 (`turf`). 양쪽 기슭에 바위 |
+| 풀 포기 (들 · 숲 · 강) | `tuft1..3.png` | 예전 코드 풀 줄 자리의 세 곳에 하나 |
+| 강 다리 | `bridge.png` · `bridge-broken.png` (888×198 = 게임 444×99, 판 윗선 y 28) · `plank1..3.png` · `water.png` (192×190 물 무늬) | 원본 다리의 판(걷는 곳)만 세로로 늘려 줄 4개를 덮게 만든 그림 (`art/spritecook/pack/war/slice3.py`). 무너지면 가운데(x 430~530)가 빠진 그림 + 물에 뜬 널빤지. 앞쪽 물 = 물 무늬가 천천히 흐름. 금은 코드 줄 |
+| 요새 · 수도 방어 흙벽 | `mound.png` · `stakes.png` (오른쪽으로 기움, 홍군이 지키면 뒤집기) | `earthwork`: 강에서는 다리 끝 기둥과 안 겹치게 34px 물림 |
+| 열차 | `track.png` (818×64, 침목 사이에서 잘라 그대로 이어짐, 레일 윗면 y 2) · `dirt.png` (1802×64 흙길) · `tuft4.png` · `pebbles.png` · `ladder.png` · `signal.png` (71×299: 등 머리 0~70 · 줄무늬 기둥 72~246 · 받침 248~) · `steam.png` | 선로 0.5배 (레일 윗면 = 바퀴 바닥), 흙길은 병사 발이 밝은 윗면에 오게. 사다리 폭 = 잡는 칸 (16~34px 사이), 잡는 칸 안이면 금빛 테. 신호 기둥 = 머리 + 기둥 되풀이 + 받침(아래 끝 = 숙여야 하는 높이). 굴뚝 김 |
+| 지도 | `road.png` (돌길 조각) · `rail.png` (선로 조각) · `plate.png` (흰 접시 → 주인 색 multiply) · `icon-crown|fort|station|battle|train.png` · `icon-sleep.png` | `MapView.frame`: 조각을 줄을 따라 돌려 놓는다 (`along`). 지역 받침은 살짝 투명. 지도 그림이 없으면 전부 예전 코드 |
+| 글자 속 이모지 | `icon-*.png` 17개 (128×128) + 2차 버튼 그림 | `watchEmojiArt()` (`assets.ts`): 화면 글자의 ⚔️ 🤝 🏆 📖 📜 💰 🚩 🎖️ 🏅 ⛵ 💤 💬 ⏱ 🔗 👑 🏰 🚉 🚂 🔫 🐎 💣 🤖 🏳️ 를 `<i class="ico" data-art data-emo>` 로 바꾼다 (MutationObserver, 뒤에 바뀌는 글자도). 못 읽으면 이모지 그대로. 입력 칸 · `data-nobrand`(남이 쓴 글)는 건드리지 않는다. **코드에서는 계속 이모지로 쓰면 된다** |
 - 옆모습 시트 칸별 자료: `art/spritecook/side/notes.json`. 손 끝 좌표(`sideHand`)는 attack 칸의 가장 오른쪽 불투명 픽셀에서 잰 값.
 - 확인용 주소 (localhost): `?local=1&try=battle&terrain=field|forest|mountain|river&side=0|1&general=<띠|cat>`, `&try=fort`, `&try=train`.

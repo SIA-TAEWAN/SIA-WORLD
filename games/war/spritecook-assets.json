@@ -1,5 +1,5 @@
 {
-  "_note": "시아대전 그림 (2026-12-02). 말·대포·요새·열차 public/art/*, 로비 카드 shared/images/card-war.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions. 자세한 기록 art/spritecook/pack/notes.json. 2차 (같은 날): 지도 바탕 · 지도 말 받침 · 총칼 · 깔개 · 깃발 · 효과 · 요새 총구멍 / 바닥 · 버튼 그림 · 타이틀 = 104 크레딧 (2K 14 + 참고 1장 8 = 22 × 4, 1K 8 + 8 = 16 × 1). 스타일 참고 = 대포·요새 시트 a5143399 / 로비 카드 25f7456d.",
+  "_note": "시아대전 그림 (2026-12-02). 말·대포·요새·열차 public/art/*, 로비 카드 shared/images/card-war.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions. 자세한 기록 art/spritecook/pack/notes.json. 2차 (같은 날): 지도 바탕 · 지도 말 받침 · 총칼 · 깔개 · 깃발 · 효과 · 요새 총구멍 / 바닥 · 버튼 그림 · 타이틀 = 104 크레딧 (2K 14 + 참고 1장 8 = 22 × 4, 1K 8 + 8 = 16 × 1). 스타일 참고 = 대포·요새 시트 a5143399 / 로비 카드 25f7456d. 3차 (2026-12-03): 남은 코드 그림 — 산 · 방어 지형 / 강 다리 / 열차 소품 / 지도 표시 / 메뉴 · HUD 그림 = 104 크레딧 (16:9 시트 22 × 4, 1:1 1K 16 × 1), 다시 뽑기 없음. 자르기 art/spritecook/pack/war/slice3.py.",
   "model": "gpt-image-2.5-flare",
   "assets": [
     {
@@ -79,6 +79,31 @@
       "label": "2차 타이틀 바탕 (청군 · 홍군 진영, 캐릭터 없음, 2048×1152) → war/title.webp (1280×720) → public/art/title.webp",
       "credits": 22,
       "sha12": "a83b252dcccc"
+    },
+    {
+      "asset_id": "2e77802d-d5ca-4481-bfda-0ecd16e8cb68",
+      "label": "3차 산 · 방어 지형 6개 시트 (흙 무늬 · 풀 띠 · 흙벽 · 말뚝 · 바위 · 풀 포기) → war/soil grass-edge mound stakes boulders tuft1..3",
+      "credits": 22
+    },
+    {
+      "asset_id": "e0181b5a-d0d7-4add-83dd-dcfb390c6f45",
+      "label": "3차 강 다리 시트 (다리 · 부러진 끝 · 널빤지 3 · 물 무늬 · 물보라) → war/bridge bridge-broken bridge-stub plank1..3 water splash",
+      "credits": 22
+    },
+    {
+      "asset_id": "4b75968f-226e-473c-9a8e-86ed92707ff4",
+      "label": "3차 열차 소품 시트 (선로 · 흙길 · 사다리 · 신호 기둥 · 풀 · 돌 · 김) → war/track dirt ladder signal tuft4 pebbles steam",
+      "credits": 22
+    },
+    {
+      "asset_id": "70888d50-ff32-4243-be15-42fb8d4e7555",
+      "label": "3차 지도 표시 8개 시트 (왕관 · 성 · 역 · 칼 · 기관차 · 흰 접시 · 돌길 · 선로) → war/icon-crown icon-fort icon-station icon-battle icon-train plate road rail",
+      "credits": 22
+    },
+    {
+      "asset_id": "29fef8e3-1c4e-4bfb-bbc8-778ee3b0979b",
+      "label": "3차 메뉴 · HUD 그림 12개 시트 (1K) → war/icon-duel trophy book scroll money flag medal ship sleep chat clock link",
+      "credits": 16
     }
   ]
 }

@@ -16,7 +16,7 @@ import {
 } from '../rules.ts';
 import { Pilot } from './pilot.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
-import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, propUrl, sideHand, tinted } from '../assets.ts';
+import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, pattern, propUrl, sideHand, tinted, type PropArt } from '../assets.ts';
 
 export interface BattleHooks {
   sfx(name: string, o?: { volume?: number; rate?: number }): void;
@@ -70,6 +70,8 @@ const BRIDGE_R = 702;
 const WATER_Y = 456;
 const WATER_L = 300;
 const WATER_R = 662;
+/** 산 전투의 땅 윗선 (화면 y) — 화면 밖 x 는 평지 */
+const hillTop = (x: number): number => GROUND + 4 - groundAt('mountain', Math.max(0, Math.min(W, x)) * FP) / FP;
 /** 기병 그리기 크기 배율 (보병 대비) · 줄마다 더 내리는 px · 줄별 앞뒤 엇갈림 px (뒷줄 = 0 이 가장 앞) — 모두 그리기만 */
 const CAV_SIZE = 1.24;
 const CAV_LANE_GAP = 6;
@@ -533,22 +535,34 @@ export class BattlePlay {
     }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
+    const soil = terr === 'mountain' && pic ? pattern(ctx, 'soil') : null;
+    const turf = soil ? img(propUrl('grass-edge')) : null;
     if (terr === 'mountain') {
-      // 가운데 언덕 (계산과 같은 높이) — 그림 맨땅 띠 색
-      ctx.fillStyle = pic ? bgGround('mountain') : '#A7C76A';
+      // 가운데 언덕 (계산과 같은 높이) — SpriteCook 흙 무늬 (화면 아래까지), 없으면 그림 맨땅 띠 색
+      const below = soil ? H : GROUND + 70;
+      ctx.fillStyle = soil ?? (pic ? bgGround('mountain') : '#A7C76A');
       ctx.beginPath();
-      ctx.moveTo(X0, GROUND + 70);
+      ctx.moveTo(X0, below);
       ctx.lineTo(X0, GROUND + 4);
-      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, GROUND + 4 - groundAt('mountain', x * FP) / FP);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, hillTop(x));
       ctx.lineTo(X1, GROUND + 4);
-      ctx.lineTo(X1, GROUND + 70);
+      ctx.lineTo(X1, below);
       ctx.closePath();
       ctx.fill();
+      if (soil) {
+        // 아래로 갈수록 살짝 어둡게 (병사 발밑이 떠 보이지 않게)
+        const sh = ctx.createLinearGradient(0, GROUND - 90, 0, H);
+        sh.addColorStop(0, 'rgba(90,60,30,0)');
+        sh.addColorStop(1, 'rgba(90,60,30,.22)');
+        ctx.fillStyle = sh;
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.moveTo(X0, GROUND + 4);
-      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, GROUND + 4 - groundAt('mountain', x * FP) / FP);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, hillTop(x));
       ctx.lineTo(X1, GROUND + 4);
-      if (pic) {
+      if (turf) this.turf(turf, X0, X1);
+      else if (pic) {
         // 언덕 등성이 풀
         ctx.save();
         ctx.strokeStyle = '#8DBA5A';
@@ -558,8 +572,19 @@ export class BattlePlay {
         ctx.stroke();
         ctx.restore();
       }
-      ctx.stroke();
-      if (pic) {
+      if (!turf) ctx.stroke();
+      const rocks = turf ? img(propUrl('boulders')) : null;
+      if (rocks) {
+        // 언덕 양쪽 기슭의 바위 (병사 뒤)
+        for (const [x, w, flip] of [[BTL.hill.cx - BTL.hill.half - 46, 54, false], [BTL.hill.cx + BTL.hill.half + 58, 44, true]] as const) {
+          const hh = (w * rocks.naturalHeight) / rocks.naturalWidth;
+          ctx.save();
+          ctx.translate(x, hillTop(x) + 6);
+          if (flip) ctx.scale(-1, 1);
+          ctx.drawImage(rocks, -w / 2, -hh, w, hh);
+          ctx.restore();
+        }
+      } else if (pic) {
         // 언덕 돌 무늬
         ctx.fillStyle = 'rgba(120,104,84,.35)';
         for (let i = 0; i < 14; i++) {
@@ -579,7 +604,9 @@ export class BattlePlay {
     }
     if (terr === 'forest' && !pic) this.trees(false);
     if (terr === 'river') this.river(pic);
-    // 풀 무늬
+    // 풀 무늬 (SpriteCook 풀 포기, 없으면 코드 줄)
+    const tufts = pic ? (['tuft1', 'tuft2', 'tuft3'] as PropArt[]).map(k => img(propUrl(k))) : [];
+    const tuftArt = tufts.length > 0 && tufts.every(Boolean);
     ctx.strokeStyle = 'rgba(42,26,16,.18)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 40; i++) {
@@ -587,6 +614,15 @@ export class BattlePlay {
       const y = GROUND + 20 + ((i * 53) % 110);
       if (terr === 'river' && x > (pic ? BRIDGE_L : RIVER_X0) - 26 && x < (pic ? BRIDGE_R : RIVER_X1) + 26) continue;
       if (terr === 'mountain' && pic) continue;
+      if (tuftArt) {
+        // 세 포기에 하나만 (꽃 달린 풀이라 촘촘하면 어지럽다)
+        if (i % 3) continue;
+        const t = tufts[(i / 3) % 3]!;
+        const th = 15 + ((i * 7) % 5);
+        const tw = (th * t.naturalWidth) / t.naturalHeight;
+        ctx.drawImage(t, x - tw / 2, y - th + 3, tw, th);
+        continue;
+      }
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + 3, y - 6);
@@ -628,6 +664,28 @@ export class BattlePlay {
     ctx.restore();
   }
 
+  /** 언덕 등성이 풀 띠 (SpriteCook grass-edge): 비탈을 따라 조각조각 기울여 잇는다 */
+  private turf(im: HTMLImageElement, X0: number, X1: number): void {
+    const ctx = this.ctx;
+    const G = PIC.grass;
+    const k = 0.36;
+    const seg = 46;
+    let sx = 0;
+    for (let x = Math.floor(X0 / seg) * seg; x < X1; x += seg) {
+      const ya = hillTop(x);
+      const yb = hillTop(x + seg);
+      const len = Math.hypot(seg, yb - ya);
+      const sw = len / k;
+      if (sx + sw > G.w) sx = 0;
+      ctx.save();
+      ctx.translate(x, ya);
+      ctx.rotate(Math.atan2(yb - ya, seg));
+      ctx.drawImage(im, sx, 0, sw, G.h, -1, -13, len + 2, G.h * k);
+      ctx.restore();
+      sx += sw;
+    }
+  }
+
   private trees(front: boolean): void {
     const ctx = this.ctx;
     const xs = front ? [60, 300, 640, 900] : [140, 400, 520, 760, 860];
@@ -666,17 +724,25 @@ export class BattlePlay {
     const wy = pic ? WATER_Y : GROUND - 4;
     const L = pic ? WATER_L : RIVER_X0 - 6;
     const R = pic ? WATER_R : RIVER_X1 + 6;
+    // 물: SpriteCook 물 무늬가 천천히 흐른다 (없으면 코드 색 + 코드 물결)
+    const wpat = pic ? pattern(ctx, 'water') : null;
+    wpat?.setTransform(new DOMMatrix().translate((this.time * 14) % 192, 0));
     const water = (x0: number, y0: number, x1: number, y1: number, spread: number) => {
       const g = ctx.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, '#8FD3F2');
-      g.addColorStop(1, '#5FB6E6');
-      ctx.fillStyle = g;
+      g.addColorStop(0, wpat ? 'rgba(143,211,242,.55)' : '#8FD3F2');
+      g.addColorStop(1, wpat ? 'rgba(95,182,230,0)' : '#5FB6E6');
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y0);
       ctx.lineTo(x1 + spread, y1);
       ctx.lineTo(x0 - spread, y1);
       ctx.closePath();
+      if (wpat) {
+        ctx.fillStyle = wpat;
+        ctx.fill();
+      }
+      // 위쪽은 배경 그림의 옅은 물빛과 이어지게
+      ctx.fillStyle = g;
       ctx.fill();
     };
     water(L, wy, R, H, 20);
@@ -703,7 +769,7 @@ export class BattlePlay {
       }
       ctx.lineCap = 'butt';
     };
-    ripples(L, R, wy + 6, H - 4, pic ? 4 : 8);
+    if (!wpat) ripples(L, R, wy + 6, H - 4, pic ? 4 : 8);
     // 다리 판: 줄 4개(GROUND+12 ~ +60)를 덮는다. 색은 그림 다리 나무 (윗면 #CCA472 · 옆 #876646)
     const y0 = GROUND + 2;
     const y1 = GROUND + 66;
@@ -752,8 +818,16 @@ export class BattlePlay {
     };
     const BL = pic ? BRIDGE_L : L - 10;
     const BR = pic ? BRIDGE_R : R + 10;
+    // SpriteCook 다리 (그림 지도일 때만 — 폭이 BRIDGE_L~R 에 맞춰져 있다): 판 윗선(그림 y deck)이 y0 에 온다
+    const whole = pic ? img(propUrl('bridge')) : null;
+    const broken = pic ? img(propUrl('bridge-broken')) : null;
+    const bridgeArt = (im: HTMLImageElement) => {
+      const k = (BR - BL) / PIC.bridge.w;
+      ctx.drawImage(im, BL, y0 - PIC.bridge.deck * k, BR - BL, PIC.bridge.h * k);
+    };
     if (b.bridge > 0) {
-      plank(BL, BR, true, true);
+      if (whole) bridgeArt(whole);
+      else plank(BL, BR, true, true);
       if (b.bridge < BTL.bridge.hp) {
         // 힘이 줄면 가운데에 금이 간다
         ctx.strokeStyle = INK;
@@ -778,7 +852,22 @@ export class BattlePlay {
         fade.addColorStop(1, 'rgba(143,211,242,1)');
         ctx.fillStyle = fade;
         ctx.fillRect(RIVER_X0 - 2, y0 - 18, RIVER_X1 - RIVER_X0 + 4, 22);
-        ripples(RIVER_X0, RIVER_X1, y0 - 8, wy, 5);
+        if (!wpat) ripples(RIVER_X0, RIVER_X1, y0 - 8, wy, 5);
+      }
+      const bits = (['plank1', 'plank2', 'plank3'] as PropArt[]).map(k => img(propUrl(k)));
+      if (broken && bits.every(Boolean)) {
+        // 가운데가 빠진 다리 그림 + 물에 뜬 널빤지
+        bridgeArt(broken);
+        for (const [i, [dx, dy, r]] of ([[18, 30, 0.35], [72, 50, -0.3], [46, 12, 0.1]] as const).entries()) {
+          const pl = bits[i]!;
+          const pw = 34;
+          ctx.save();
+          ctx.translate(RIVER_X0 + dx, GROUND + dy + Math.sin(this.time * 2 + dx) * 2);
+          ctx.rotate(r + Math.sin(this.time * 1.3 + dx) * 0.06);
+          ctx.drawImage(pl, -pw / 2, (-pw * pl.naturalHeight) / pl.naturalWidth / 2, pw, (pw * pl.naturalHeight) / pl.naturalWidth);
+          ctx.restore();
+        }
+        return;
       }
       plank(BL, RIVER_X0, true, false);
       plank(RIVER_X1, BR, false, true);
@@ -1143,9 +1232,27 @@ export class BattlePlay {
   /** 요새 · 수도를 지키는 쪽 흙벽 (그림만 — 계산은 battle.ts fortBlock): 지키는 팀 진 앞에 낮은 흙더미 + 나무 말뚝 */
   private earthwork(team: 0 | 1): void {
     const ctx = this.ctx;
-    const x0 = team === 0 ? 150 : W - 290;
+    // 강에서는 다리 끝 기둥과 겹치지 않게 조금 물린다 (그리기만)
+    const back = this.b.cfg.terrain === 'river' ? 34 : 0;
+    const x0 = team === 0 ? 150 - back : W - 290 + back;
     const x1 = x0 + 140;
     const y = GROUND + 30;
+    const mound = img(propUrl('mound'));
+    const stakes = img(propUrl('stakes'));
+    if (mound && stakes) {
+      // SpriteCook 흙벽 + 말뚝 (말뚝은 적 쪽 끝에, 적 쪽으로 기울게)
+      const mw = 132;
+      const mh = (mw * mound.naturalHeight) / mound.naturalWidth;
+      ctx.drawImage(mound, (x0 + x1) / 2 - mw / 2, y + 6 - mh, mw, mh);
+      const sw = 54;
+      const sh = (sw * stakes.naturalHeight) / stakes.naturalWidth;
+      ctx.save();
+      ctx.translate(team === 0 ? x1 + 4 : x0 - 4, y + 8);
+      if (team === 1) ctx.scale(-1, 1);
+      ctx.drawImage(stakes, -sw / 2, -sh, sw, sh);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.lineJoin = 'round';
     // 흙더미
