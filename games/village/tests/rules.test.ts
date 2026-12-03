@@ -662,10 +662,10 @@ describe('4단계: 장터', () => {
     expect(s.profile.resources).toMatchObject({ rice: 200, coin: 300 + got });
     expect(s.profile).toMatchObject({ marketDay: kstDay(T0), marketSold: got });
     expect(sellLeft(s, T0)).toBe(MARKET_LIMIT[0] - got);
-    // 한도: 떡 300개는 한도(300닢)를 넘는다
+    // 한도: 떡 400개는 한도를 넘는다
     s.profile.resources.cake = 1000;
-    expect(sellCoins(s, 'cake', 300, T0)).toBeGreaterThan(sellLeft(s, T0));
-    expect(why(() => sell(s, 'cake', 300, T0))).toBe('sell limit');
+    expect(sellCoins(s, 'cake', 400, T0)).toBeGreaterThan(sellLeft(s, T0));
+    expect(why(() => sell(s, 'cake', 400, T0))).toBe('sell limit');
     // 다음 날에는 한도가 돌아온다
     const next = T0 + 24 * HOUR;
     expect(sellLeft(s, next)).toBe(MARKET_LIMIT[0]);
@@ -1144,11 +1144,11 @@ describe('6단계: 배치와 보너스', () => {
     const s = town(12);
     const m = put(s, 'market', 5, 5);
     const base = sellCoins(s, 'rice', 1000, T0);
-    expect(marketLimit(s)).toBe(500);
+    expect(marketLimit(s)).toBe(1000);
     assign(s, 'horse', m.id, T0);
     assign(s, 'pig', m.id, T0);
     expect(workersAt(s, m)).toEqual(['horse', 'pig']);
-    expect(marketLimit(s)).toBe(550);
+    expect(marketLimit(s)).toBe(1100);
     // 쌀 1000개 = 4 × 시세(%) 닢 → 돼지가 있으면 그 110 %
     expect(sellCoins(s, 'rice', 1000, T0)).toBe(Math.floor((base * 110) / 100));
     const got = sell(s, 'rice', 500, T0);

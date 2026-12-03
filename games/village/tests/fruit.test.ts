@@ -126,33 +126,33 @@ describe('건물 제한 완화: 늘어난 만큼 비싸게', () => {
 
 describe('엽전 조정', () => {
   it('장터 하루 한도 · 업그레이드 엽전 35%', () => {
-    expect(MARKET_LIMIT).toEqual([500, 750, 1000, 1200, 1400, 1700, 2000, 2300, 2600, 2900]);
+    expect(MARKET_LIMIT).toEqual([1000, 1500, 2000, 2400, 2800, 3400, 4000, 4600, 5200, 5800]);
     expect(CONST.up_coin_pct).toBe(35);
   });
 
   it('과일은 장터 한도와 따로 과일·물고기 한도(그날 장터 한도의 50%)를 쓴다', () => {
     const s = town(NOV);
     put(s, 'market', 4, 4, NOV);
-    expect(limitOf(s, 'fruit')).toBe(250);
-    expect(limitOf(s, 'rice')).toBe(500);
+    expect(limitOf(s, 'fruit')).toBe(500);
+    expect(limitOf(s, 'rice')).toBe(1000);
     // 쌀로 일반 한도를 다 써도 과일은 팔 수 있다
     let n = 100000;
-    while (sellCoins(s, 'rice', n, NOV) > 500) n -= 100;
+    while (sellCoins(s, 'rice', n, NOV) > 1000) n -= 100;
     sell(s, 'rice', n, NOV);
     const left = sellLeft(s, NOV, 'rice');
-    expect(sellLeft(s, NOV, 'fruit')).toBe(250);
+    expect(sellLeft(s, NOV, 'fruit')).toBe(500);
     let f = 1000;
-    while (sellCoins(s, 'fruit', f, NOV) > 250) f -= 10;
+    while (sellCoins(s, 'fruit', f, NOV) > 500) f -= 10;
     const got = sell(s, 'fruit', f, NOV);
     expect(s.profile.marketSideSold).toBe(got);
     expect(sellLeft(s, NOV, 'rice')).toBe(left);
-    expect(sellLeft(s, NOV, 'fruit')).toBe(250 - got);
+    expect(sellLeft(s, NOV, 'fruit')).toBe(500 - got);
     expect(why(() => sell(s, 'fruit', 1000, NOV))).toBe('sell limit');
     // 다음 날은 두 한도 모두 처음부터
     const next = NOV + 24 * HOUR;
     sell(s, 'fruit', 50, next);
     expect(s.profile.marketSold).toBe(0);
-    expect(sellLeft(s, next, 'rice')).toBe(500);
+    expect(sellLeft(s, next, 'rice')).toBe(1000);
   });
 });
 
