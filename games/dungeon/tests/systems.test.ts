@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import {
-  BOSSES, CHAPTER_LIST, CLASSES, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS, RING_KINDS,
+  BOSSES, CHAPTER_LIST, CLASSES, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
   SHOP, SHOP_RULES, SPELL, SPELL_IDS, SPELLS, VIEW_W, chapterById, cloneState, createGame, decodeCommands, encodeCommands, hashState, isOver,
   laneY, registerChapter, replay, ringIndex, sectionStart, spellMax, statuePos, step,
   type ChapterDef, type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameOptions, type GameState, type RingKind,
@@ -362,7 +362,7 @@ function toClear(s: GameState) {
   b.hp = 1;
   b.st = 'bGap'; b.left = 999; b.x = s.players[0].x + 90 * P; b.y = s.players[0].y; b.dir = -1;
   s.players[0].dir = 1;
-  for (let i = 0; i < 400 && s.phase === 'play'; i++) run(s, 1, i % 2 ? INPUT.ATTACK : 0);
+  for (let i = 0; i < 400 && (s.phase as string) === 'play'; i++) run(s, 1, i % 2 ? INPUT.ATTACK : 0);
 }
 
 describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
