@@ -12,10 +12,13 @@
  *    아니면 방 채널로. 직접 받은 메시지도 방 채널로 받은 것과 똑같이 처리한다. ?p2p=0 이면 쓰지 않는다 (확인용).
  */
 import type { Channel, Member, NetMsg } from '../net/channel.ts';
+import { debugEvent, debugOn } from '../ui/debug.ts';
 import { DIRECT, P2PLink, hasWebRtc, newPc, readSignal, type P2PState, type PcFactory } from '../net/p2p.ts';
 
 export const SEATS = 2;
 /** ?p2p=0: 직접 연결을 쓰지 않는다 (방 채널만 — 비교 · 확인용) */
+/** 확인용 기록에서 빼는 잦은 메시지 */
+const QUIET = new Set(['in', 'gi', 'hold', 'emo', 'rtc']);
 const P2P_ON = hasWebRtc() && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('p2p') === '0');
 
 export interface RoomMeta {
@@ -227,6 +230,7 @@ export class DuoRoom {
       name: me.name, char: init.char, ready: false, at: init.creator ? Date.now() : JOINING_AT, title: cleanTitle(init.title), lock: !!init.pwHash,
       pw: init.pwHash, reg: init.reg, start: 1, away: typeof document !== 'undefined' && document.hidden, busy: false, ok: init.creator,
     };
+    debugOn();
     this.ch = open<RoomMeta>(`bubble:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));
     this.ch.onMessage((m) => this.onMessage(m));
@@ -272,6 +276,7 @@ export class DuoRoom {
 
   send(m: NetMsg) {
     if (this.left) return;
+    if (!QUIET.has(m.t)) debugEvent(`보냄 ${m.t}`);
     if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
     this.ch.send(m);
   }
@@ -322,7 +327,7 @@ export class DuoRoom {
       this.me.id,
       want,
       (m) => this.onMessage(m),
-      () => { if (this.p2p === link) this.emit(); },
+      (st) => { debugEvent(`직접 연결 ${st}`); if (this.p2p === link) this.emit(); },
       this.makePc!,
     );
     this.p2p = link;
@@ -349,6 +354,7 @@ export class DuoRoom {
 
   private onMessage(m: NetMsg) {
     if (this.left || !m || typeof m !== 'object') return;
+    if (!QUIET.has(m.t)) debugEvent(`받음 ${m.t}${m.why ? ' ' + String(m.why) : ''}`);
     if (m.t === 'rtc') {
       const sig = readSignal(m);
       if (sig && sig.to === this.me.id) {

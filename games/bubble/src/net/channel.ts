@@ -1,4 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { debugEvent } from '../ui/debug.ts';
 
 export interface Member<M> {
   key: string;
@@ -68,6 +69,7 @@ export class SupaChannel<M> implements Channel<M> {
         const last = metas[metas.length - 1];
         if (last) list.push({ key: k, meta: last.meta });
       }
+      if (this.name !== 'bubble-rooms' && list.length !== this.seen) { debugEvent(`방 사람 ${this.seen} → ${list.length}`); this.seen = list.length; }
       this.presenceCbs.forEach((cb) => cb(list));
     });
     ch.on('broadcast', { event: 'm' }, ({ payload }) => this.msgCbs.forEach((cb) => cb(payload as NetMsg)));
@@ -96,6 +98,7 @@ export class SupaChannel<M> implements Channel<M> {
           ch.subscribe(async (status) => {
             // 채널 상태를 적어 둔다: SUBSCRIBED 면 이어져 있고, CHANNEL_ERROR · TIMED_OUT · CLOSED 면 끊긴 것
             this.up = status === 'SUBSCRIBED';
+            if (this.name !== 'bubble-rooms') debugEvent(`채널 ${status}`);
             if (status === 'SUBSCRIBED') {
               // 다시 연결됐을 때도 내 정보를 다시 올린다
               await ch.track({ meta: this.lastMeta ?? meta }).catch(() => undefined);
@@ -116,6 +119,8 @@ export class SupaChannel<M> implements Channel<M> {
   }
 
   private up = false;
+  /** 확인용: 마지막으로 본 방 사람 수 */
+  private seen = 0;
   connected() {
     return this.up;
   }
