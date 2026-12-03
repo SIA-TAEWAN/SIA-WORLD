@@ -18,7 +18,7 @@ import { DIRECT, P2PLink, hasWebRtc, newPc, readSignal, type P2PState, type PcFa
 export const SEATS = 2;
 /** ?p2p=0: 직접 연결을 쓰지 않는다 (방 채널만 — 비교 · 확인용) */
 /** 확인용 기록에서 빼는 잦은 메시지 */
-const QUIET = new Set(['in', 'gi', 'hold', 'emo', 'rtc']);
+const QUIET = new Set(['in', 'gi', 'hold', 'emo', 'rtc', 'me']);
 const P2P_ON = hasWebRtc() && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('p2p') === '0');
 
 export interface RoomMeta {
@@ -42,6 +42,18 @@ export interface RoomMeta {
   busy: boolean;
   /** 방장이 확인했다 (만든 사람은 처음부터) */
   ok: boolean;
+  /** 고른 것(SOFT)을 바꾼 횟수 — 방송('me')으로 먼저 온 것과 Presence 중 어느 쪽이 새것인지 가린다 */
+  v: number;
+}
+/**
+ * 자주 바뀌는 고른 것. Presence 는 서버 한도 때문에 천천히 올라가므로 (channel.ts TRACK) 바뀔 때마다 방송 'me' 로도 보내고,
+ * 받는 쪽은 v 가 더 큰 쪽을 쓴다. 자리 · 확인(at · ok · pw)은 Presence 만 믿는다.
+ */
+const SOFT = ['char', 'ready', 'start', 'away', 'busy'] as const;
+type Soft = Pick<RoomMeta, (typeof SOFT)[number] | 'v'>;
+function readSoft(m: NetMsg): Soft {
+  const c = cleanMeta(m as Partial<RoomMeta>);
+  return { char: c.char, ready: c.ready, start: c.start, away: c.away, busy: c.busy, v: c.v };
 }
 export interface Mate extends RoomMeta { id: string }
 
@@ -101,7 +113,7 @@ export function cleanMeta(m: Partial<RoomMeta> | null | undefined): RoomMeta {
     char: typeof o.char === 'string' ? o.char.slice(0, 12) : 'rat',
     ready: o.ready === true, at: n(o.at, JOINING_AT), title: cleanTitle(o.title), lock: o.lock === true,
     pw: typeof o.pw === 'string' ? o.pw.slice(0, 32) : '', reg: Math.min(12, Math.max(1, Math.floor(n(o.reg, 1)))),
-    start: Math.min(12, Math.max(1, Math.floor(n(o.start, 1)))), away: o.away === true, busy: o.busy === true, ok: o.ok === true,
+    start: Math.min(12, Math.max(1, Math.floor(n(o.start, 1)))), away: o.away === true, busy: o.busy === true, ok: o.ok === true, v: Math.max(0, Math.floor(n(o.v, 0))),
   };
 }
 
@@ -209,6 +221,8 @@ export class DuoRoom {
   private msgFns = new Set<(m: NetMsg) => void>();
   private left = false;
   private synced = false;
+  /** 방송으로 먼저 받은 상대의 고른 것 */
+  private soft = new Map<string, Soft>();
   /** 방장으로서 이미 답한 것 (id:pw → welcome / deny) — 같은 답을 계속 보내지 않게 */
   private answered = new Map<string, string>();
   /** 들어가기 결과를 기다리는 쪽 */
@@ -228,7 +242,7 @@ export class DuoRoom {
   ) {
     this.meta = {
       name: me.name, char: init.char, ready: false, at: init.creator ? Date.now() : JOINING_AT, title: cleanTitle(init.title), lock: !!init.pwHash,
-      pw: init.pwHash, reg: init.reg, start: 1, away: typeof document !== 'undefined' && document.hidden, busy: false, ok: init.creator,
+      pw: init.pwHash, reg: init.reg, start: 1, away: typeof document !== 'undefined' && document.hidden, busy: false, ok: init.creator, v: 0,
     };
     debugOn();
     this.ch = open<RoomMeta>(`bubble:${code}`, me.id);
@@ -267,9 +281,12 @@ export class DuoRoom {
   set(patch: Partial<RoomMeta>) {
     const next = { ...this.meta, ...patch };
     if (JSON.stringify(next) === JSON.stringify(this.meta)) return;
+    const soft = SOFT.some((k) => next[k] !== this.meta[k]);
+    if (soft) next.v = this.meta.v + 1;
     this.meta = next;
     this.mergeMe();
     void this.ch.track(next).catch(() => undefined);
+    if (soft && !this.left) this.ch.send({ t: 'me', from: this.me.id, ...readSoft(next as unknown as NetMsg) });
     this.linkPartner();
     this.emit();
   }
@@ -299,7 +316,12 @@ export class DuoRoom {
 
   private onPresence(list: Member<RoomMeta>[]) {
     if (this.left) return;
-    this.mates = list.filter((m) => m.key !== this.me.id).map((m) => ({ ...cleanMeta(m.meta), id: m.key }));
+    this.mates = list.filter((m) => m.key !== this.me.id).map((m) => {
+      const mate = { ...cleanMeta(m.meta), id: m.key };
+      const soft = this.soft.get(m.key);
+      return soft && soft.v > mate.v ? { ...mate, ...soft } : mate;
+    });
+    for (const id of this.soft.keys()) if (!list.some((m) => m.key === id)) this.soft.delete(id);
     this.mergeMe();
     // 들어오는 사람: 앞사람들 뒤 순서로 (시계가 달라도 먼저 있던 사람보다 앞서지 않게)
     if (!this.synced && this.meta.at === JOINING_AT) {
@@ -355,6 +377,17 @@ export class DuoRoom {
   private onMessage(m: NetMsg) {
     if (this.left || !m || typeof m !== 'object') return;
     if (!QUIET.has(m.t)) debugEvent(`받음 ${m.t}${m.why ? ' ' + String(m.why) : ''}`);
+    if (m.t === 'me') {
+      const from = typeof m.from === 'string' ? m.from : '';
+      const i = this.mates.findIndex((x) => x.id === from);
+      if (!from || from === this.me.id || i < 0) return;
+      const soft = readSoft(m);
+      if (soft.v <= this.mates[i].v) return;
+      this.soft.set(from, soft);
+      this.mates = this.mates.map((x, j) => (j === i ? { ...x, ...soft } : x));
+      this.emit();
+      return;
+    }
     if (m.t === 'rtc') {
       const sig = readSignal(m);
       if (sig && sig.to === this.me.id) {

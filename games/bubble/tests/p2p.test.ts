@@ -243,7 +243,7 @@ function memHub() {
     onPresence(cb: (m: Member<RoomMeta>[]) => void) { this.pres.push(cb); }
     onMessage(cb: (m: NetMsg) => void) { this.msg.push(cb); }
     async join(meta: RoomMeta) { members.set(this.key, { meta, ch: this }); sync(); }
-    async track(meta: RoomMeta) { const m = members.get(this.key); if (m) { m.meta = meta; sync(); } }
+    async track(meta: RoomMeta) { const m = members.get(this.key); if (m && !hub.slow) { m.meta = meta; sync(); } else if (m) held.set(this.key, meta); }
     send(m: NetMsg) {
       viaChannel.push(m.t);
       const copy = JSON.parse(JSON.stringify(m));
@@ -256,7 +256,14 @@ function memHub() {
     const list = [...members].map(([key, v]) => ({ key, meta: v.meta }));
     for (const v of members.values()) v.ch.pres.forEach((f) => f(list));
   });
-  return { open: <M,>(_name: string, key: string) => new MemCh(key) as unknown as Channel<M>, viaChannel };
+  const held = new Map<string, RoomMeta>();
+  const hub = {
+    open: <M,>(_name: string, key: string) => new MemCh(key) as unknown as Channel<M>, viaChannel,
+    /** true: 내 정보 올리기가 밀린다 (서버 한도 때문에 천천히 올라가는 것 흉내). flush() 로 밀린 것을 올린다 */
+    slow: false,
+    flush() { for (const [k, meta] of held) { const m = members.get(k); if (m) m.meta = meta; } held.clear(); sync(); },
+  };
+  return hub;
 }
 
 describe('DuoRoom 직접 연결', () => {
@@ -291,6 +298,37 @@ describe('DuoRoom 직접 연결', () => {
     a.send({ t: 'in', r: 'run1' });
     expect(hub.viaChannel).toEqual(['in']);
     await a.leave();
+  });
+
+  it('내 정보 올리기가 밀려도 준비 · 캐릭터는 방송(me)으로 바로 보인다 · 나중에 온 Presence 가 되돌리지 않는다', async () => {
+    const hub = memHub();
+    const a = new DuoRoom(hub.open, 'SOFT', { id: 'a', name: '가' }, init(true), null);
+    await a.join();
+    await settle();
+    const b = new DuoRoom(hub.open, 'SOFT', { id: 'b', name: '나' }, init(false), null);
+    await b.join();
+    expect(await b.waitWelcome(1000)).toBe('ok');
+    await settle();
+    hub.slow = true;
+    b.set({ char: 'tiger' });
+    b.set({ ready: true });
+    await settle();
+    expect(a.partner?.char).toBe('tiger');
+    expect(a.partner?.ready).toBe(true);
+    // 방장 쪽 다른 변화로 Presence 가 다시 와도 (손님 것은 아직 옛 정보) 되돌아가지 않는다
+    hub.slow = false;
+    a.set({ ready: true });
+    await settle();
+    expect(a.partner?.ready).toBe(true);
+    expect(b.partner?.ready).toBe(true);
+    hub.flush();
+    await settle();
+    expect(a.partner?.char).toBe('tiger');
+    b.set({ ready: false });
+    await settle();
+    expect(a.partner?.ready).toBe(false);
+    await a.leave();
+    await b.leave();
   });
 
   it('직접 연결을 쓰지 않으면(null) 언제나 방 채널', async () => {

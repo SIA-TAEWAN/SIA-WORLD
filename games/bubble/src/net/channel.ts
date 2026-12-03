@@ -35,6 +35,61 @@ const JOIN_TIMEOUT_MS = 15000;
  */
 const leaving = new Map<string, Promise<void>>();
 
+/**
+ * 내 정보(presence) 올리기 한도. 서버는 한 채널에 내 정보를 너무 자주 올리면 'Client presence rate limit exceeded' 로
+ * 그 채널을 닫아 버린다 (2026-12-03 실제 서버에서 잼: 한꺼번에 6번 · 3초마다 10번째 · 5초마다 16번째에 닫힘, 3번 + 6초마다는 2분 동안 괜찮음 — 넉넉히 10초).
+ * 닫히면 방 사람 목록에서 빠지고 직접 연결도 끊긴다 — 판 시작 때 손님이 튕기던 까닭.
+ * 그래서 처음 burst 번까지만 바로 올리고, 그 뒤로는 every 마다 한 번, 가장 새 정보만 올린다.
+ */
+export const TRACK = { burst: 3, every: 10000 } as const;
+
+/** 올리기 박자: want(정보) 를 부르면 한도 안에서 push 한다. 밀린 것은 가장 새 것 하나만 남는다 */
+export class TrackPacer {
+  private tokens: number = TRACK.burst;
+  private at = -Infinity;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private sent: string | null = null;
+  private next: string | null = null;
+
+  constructor(
+    private push: (json: string) => void,
+    private now: () => number = () => Date.now(),
+    private later: (fn: () => void, ms: number) => ReturnType<typeof setTimeout> = (fn, ms) => setTimeout(fn, ms),
+  ) {}
+
+  /** again: 같은 내용이어도 다시 올린다 (다시 연결됐을 때) */
+  want(json: string, again = false) {
+    if (again) this.sent = null;
+    this.next = json;
+    this.flush();
+  }
+
+  stop() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.next = null;
+  }
+
+  private flush() {
+    if (this.next === null || this.next === this.sent) { this.next = null; return; }
+    const now = this.now();
+    const gained = Math.floor((now - this.at) / TRACK.every);
+    if (gained > 0) {
+      this.tokens = Math.min(TRACK.burst, this.tokens + gained);
+      this.at = this.tokens === TRACK.burst ? now : this.at + gained * TRACK.every;
+    }
+    if (this.tokens <= 0) {
+      this.timer ??= this.later(() => { this.timer = null; this.flush(); }, Math.max(0, this.at + TRACK.every - now) + 20);
+      return;
+    }
+    if (this.tokens === TRACK.burst) this.at = now;
+    this.tokens--;
+    this.sent = this.next;
+    this.next = null;
+    this.push(this.sent);
+  }
+}
+
 /** Supabase Realtime 채널 (실제 채널은 join 때 만든다) */
 export class SupaChannel<M> implements Channel<M> {
   private ch: RealtimeChannel | null = null;
@@ -73,6 +128,8 @@ export class SupaChannel<M> implements Channel<M> {
       this.presenceCbs.forEach((cb) => cb(list));
     });
     ch.on('broadcast', { event: 'm' }, ({ payload }) => this.msgCbs.forEach((cb) => cb(payload as NetMsg)));
+    // 확인용: 서버가 채널을 닫는 까닭 (한도 넘김 등)
+    ch.on('system' as never, {} as never, (p: { status?: string; message?: string }) => { if (p?.status === 'error') debugEvent(`서버 ${String(p.message).slice(0, 60)}`); });
     return ch;
   }
 
@@ -95,13 +152,14 @@ export class SupaChannel<M> implements Channel<M> {
             return fail('CLOSED');
           }
           this.ch = ch;
-          ch.subscribe(async (status) => {
+          ch.subscribe((status) => {
             // 채널 상태를 적어 둔다: SUBSCRIBED 면 이어져 있고, CHANNEL_ERROR · TIMED_OUT · CLOSED 면 끊긴 것
             this.up = status === 'SUBSCRIBED';
             if (this.name !== 'bubble-rooms') debugEvent(`채널 ${status}`);
             if (status === 'SUBSCRIBED') {
               // 다시 연결됐을 때도 내 정보를 다시 올린다
-              await ch.track({ meta: this.lastMeta ?? meta }).catch(() => undefined);
+              this.lastMeta ??= meta;
+              this.pacer.want(JSON.stringify(this.lastMeta), true);
               if (!done) {
                 done = true;
                 clearTimeout(timer);
@@ -129,8 +187,11 @@ export class SupaChannel<M> implements Channel<M> {
   async track(meta: M) {
     this.lastMeta = meta;
     // 아직 채널이 없으면 join 때 이 정보를 올린다
-    if (this.ch) await this.ch.track({ meta });
+    if (this.ch) this.pacer.want(JSON.stringify(meta));
   }
+  private pacer = new TrackPacer((json) => {
+    void this.ch?.track({ meta: JSON.parse(json) }).catch(() => undefined);
+  });
 
   send(msg: NetMsg) {
     if (this.ch) void this.ch.send({ type: 'broadcast', event: 'm', payload: msg });
@@ -139,6 +200,7 @@ export class SupaChannel<M> implements Channel<M> {
   async leave() {
     this.closed = true;
     this.up = false;
+    this.pacer.stop();
     this.presenceCbs = [];
     this.msgCbs = [];
     const ch = this.ch;
