@@ -1,17 +1,18 @@
-import { TANKS, TANK_IDS, RANDOM_TANK_IDS, randomTank, tankOr, type TankChoice } from '../game/data';
-import { MAPS, MAP_IDS, RANDOM_MAP_IDS, type MapId } from '../data/maps';
+import { TANKS, TANK_IDS, tankOr, type TankChoice } from '../game/data';
+import { MAPS, MAP_IDS, type MapId } from '../data/maps';
 import type { PlayerSetup } from '../game/types';
 import type { WindMode } from '../game/match';
 import { SUDDEN_TURN } from '../game/sudden';
-import { Rng, randomSeed } from '../game/rng';
+import { randomSeed } from '../game/rng';
 import type { MatchSummary } from '../scenes/GameScene';
 import { TEAM_COLORS, TEAM_NAMES } from './teams';
 import { getBackend, lobbyCode, lobbyLink, clientId } from '../net';
-import { allReady, friendly, hostOf, type Backend, type Room, type RoomPlayer } from '../net/backend';
+import { RejectError, allReady, friendly, hostOf, type Backend, type MatchFinish, type Room, type RoomPlayer } from '../net/backend';
 import { LobbyFullError, LobbySession } from '../net/lobby';
 import { worldHome, openWorldRanking } from '../net/world';
 import { showManualModal } from './manual';
-import { RoomSession, SUDDEN_VERSION } from '../net/room';
+import { RoomSession } from '../net/room';
+import { roomMap, roomOptions, roomSetups } from '../game/replay';
 import { OnlineGame } from '../net/online';
 import { $, closeGame, launchGame, nav, screen, setScreenCleanup, state, toast } from './app';
 import { escapeHtml } from './hud';
@@ -22,7 +23,7 @@ import { sfx } from './sfx';
 import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
 import { lockBadge, lockNote, lockTitle } from './lock';
-import { recordTarget, showResult } from './offline';
+import { showResult } from './offline';
 
 let backend: Backend | null = null;
 let lobby: LobbySession | null = null;
@@ -506,11 +507,7 @@ function renderRoom(id: string) {
       .map((v) => `<button data-v="${v}" class="${wind === v ? 'sel' : ''}" ${iAmHost ? '' : 'disabled'}>${WIND_LABEL[v]}</button>`)
       .join('');
     $(root, '#sudden-note').textContent =
-      room.map === 'target' ? '' : suddenFor(room)
-        ? `🌊 서든데스: ${SUDDEN_TURN}턴 뒤부터 물이 차올라요`
-        : roomSess?.anyUnseen(room.players.map((p) => p.id))
-          ? '🌊 서든데스: 접속을 확인하는 중이에요'
-          : '🌊 서든데스 꺼짐 — 새로고침하지 않은 기기가 있어요';
+      room.map === 'target' ? '' : `🌊 서든데스: ${SUDDEN_TURN}턴 뒤부터 물이 차올라요`;
     const setOpt = async (sp: number, wd: WindMode) => {
       sfx.click();
       await backend!.setOptions(id, clientId(), sp, wd).catch((e) => toast(friendly(e)));
@@ -728,31 +725,13 @@ function renderRoom(id: string) {
 
 // ---------- 온라인 대전 ----------
 
+/** 판의 탱크 설정: 모든 기기와 서버(tank-finish)가 같은 규칙으로 (_shared/tank/replay.ts roomSetups — 잠긴 열두빛 · 넘치는 아이템도 같게 고친다) */
 function setupsOf(room: Room): PlayerSetup[] {
-  // '랜덤'은 판의 시드로 정한다 (모든 기기가 같은 결과)
-  const list: PlayerSetup[] = room.players.map((p, i) => {
-    const r = new Rng(((room.seed ?? 1) ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
-    const tank = p.tank === 'random' ? randomTank(() => r.next()) : tankOr(p.tank);
-    return { id: p.id, name: p.name, tank, team: p.team, ai: null, items: [...p.items] };
-  });
-  // 2:1이면 사람이 적은 팀에 AI(초보 또는 보통)가 한 명 들어온다 (시드로 정해서 모든 기기가 같다)
-  const n0 = list.filter((p) => p.team === 0).length;
-  const n1 = list.length - n0;
-  if (list.length === 3 && Math.abs(n0 - n1) === 1 && room.map !== 'target') {
-    const r = new Rng(((room.seed ?? 1) ^ 0x2545f491) >>> 0);
-    const easy = r.next() < 0.5;
-    list.push({ name: easy ? 'AI(초보)' : 'AI(보통)', tank: r.pick(RANDOM_TANK_IDS), team: n0 < n1 ? 0 : 1, ai: easy ? 'easy' : 'normal', items: [] });
-  }
-  return list;
-}
-
-/** 이 판에 서든데스를 켤지: 방 사람들의 기기가 모두 서든데스를 알 때만. 기기마다 다르게 보았으면 판 중 첫 sync 에서 기준 기기 값으로 맞춘다 (net/online.ts) */
-function suddenFor(room: Room): number {
-  return roomSess?.allAtLeast(room.players.map((p) => p.id), SUDDEN_VERSION) ? SUDDEN_TURN : 0;
+  return roomSetups(room.players, room.seed ?? 1, room.map);
 }
 
 function mapOf(room: Room): MapId {
-  return room.map === 'random' ? new Rng((room.seed ?? 0) ^ 0x51ed270b).pick(RANDOM_MAP_IDS) : room.map;
+  return roomMap(room.map, room.seed ?? 0);
 }
 
 async function resumeGame(room: Room) {
@@ -813,8 +792,8 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
     speed: room.speed ?? 1.5,
     mode: room.mode ?? 'normal',
     wind: room.wind ?? 'slow',
-    // 서든데스: 방의 모든 기기가 아는 판본일 때만 (예전 탭이 섞이면 끈다). 다시 들어온 판은 받은 판 상태의 설정을 따른다
-    sudden: suddenFor(room),
+    // 서든데스: 늘 켠다 (서버가 다시 돌릴 때도 켠 판으로 계산한다. 예전 탭이 있으면 시작 자체를 막는다)
+    sudden: roomOptions(room.wind ?? 'slow', room.mode ?? 'normal', mapOf(room)).sudden,
     chat: roomSess ?? undefined,
     net: g,
     resume,
@@ -847,13 +826,30 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       const done = settle().catch(() => undefined);
       settling = done;
       const finish = async () => {
+        // 승패 · 시아코인은 서버가 정한다: 내가 본 턴 기록을 tank-finish 가 처음부터 다시 돌린다 (185_tank_verify.sql).
+        // 중간에 받은 판 상태로 이어 와서 앞 기록이 없으면 올리지 못한다 (다른 사람 기기가 올린다)
+        let res: MatchFinish | null = null;
+        if (s.log && backend) {
+          toast('기록 확인 중…');
+          try {
+            res = await backend.finishMatch(room.id, g.gameNo, s.log);
+          } catch (e) {
+            toast(e instanceof RejectError ? '결과를 확인하지 못해 이번 판은 기록되지 않았어요' : '서버에 닿지 않아 결과를 올리지 못했어요');
+          }
+        }
         await done;
         await sess.refetch();
         await refreshRanking();
-        if (s.practice) return void recordTarget(s);
+        if (!res) return;
+        if (s.practice) {
+          if (typeof res.score === 'number') toast(`🎯 ${res.score}점 · 내 최고 ${res.best ?? res.score}점`);
+          return;
+        }
+        if (res.disputed) return void toast('기기마다 결과가 달라 이번 판은 기록되지 않았어요');
+        if (res.pending) return void toast('상대 기기의 결과를 기다리는 중이에요. 곧 전적에 반영돼요');
         // 내 전적 (승패가 난 판만 기록된다)
         const mine = ranking().find((r) => r.key === clientId());
-        if (lastWinner !== null && mine) toast(`🏅 내 전적 ${mine.wins}승 ${mine.losses}패`);
+        if (res.recorded && mine) toast(`🏅 내 전적 ${mine.wins}승 ${mine.losses}패`);
       };
       void finish();
       g.dispose();

@@ -42,10 +42,12 @@ export function adoptOrder(mine: readonly string[], theirs: unknown): string[] {
   return out;
 }
 
-interface SnapReply {
+export interface SnapReply {
   snap: MatchSnapshot;
   records: TurnRecord[];
   elapsed: number;
+  /** 판 처음부터 snap.turn 앞까지의 턴 기록 (판 끝에 tank-finish 로 보낸다). 예전 기기는 보내지 않는다 */
+  log?: TurnRecord[];
 }
 
 /**
@@ -129,10 +131,19 @@ export class OnlineGame implements NetHooks {
 
   /** 기준 기기만 보내는 것(sync·snap·takeover·AI 턴)을 믿을 수 있는 보낸 사람인가 */
   trusted(from?: string): boolean {
-    if (from === undefined) return true;
+    // 보낸 사람이 없는 메시지는 기준 기기 것으로 보지 않는다
+    if (typeof from !== 'string') return false;
     const c = this.candidates();
     // 기준 기기가 바뀌는 순간이나 대신 넘길 때는 둘째 후보가 보낸 것도 받는다
     return from === c[0] || from === c[1];
+  }
+
+  turnFrom(from: string | undefined, idx: number, ai: boolean, skip: boolean): boolean {
+    if (typeof from !== 'string') return false;
+    const owner = this.ids[idx];
+    if (!ai && owner !== undefined && from === owner) return true;
+    // 시간 초과로 넘긴 사람 탱크의 턴 · AI 탱크의 턴: 기준 기기(또는 대신 넘기는 다음 후보)만
+    return (ai || skip) && this.trusted(from);
   }
 
   private candidates(): string[] {
@@ -216,7 +227,7 @@ export class OnlineGame implements NetHooks {
     if (r === 'denied') return this.kick();
     if (r !== 'timeout' && this.scene) {
       this.myHashes.clear();
-      this.scene.loadSnapshot(r.snap, r.records, r.elapsed);
+      this.scene.loadSnapshot(r.snap, r.records, r.elapsed, r.log);
       this.reapplyTaken();
     }
     // 아무도 답하지 않으면(혼자 남았거나 판이 끝남) 가진 상태로 이어 간다
@@ -260,7 +271,7 @@ export class OnlineGame implements NetHooks {
 
   sendLive(l: LiveState) {
     if (this.stale) return;
-    this.send({ t: 'live', l });
+    this.send({ t: 'live', l: { ...l, from: this.me } });
   }
 
   sendTurn(r: TurnRecord) {
@@ -338,11 +349,18 @@ export class OnlineGame implements NetHooks {
   private onMsg(m: NetMsg) {
     if (m.g !== this.gameNo) return;
     switch (m.t) {
-      case 'live':
-        this.scene?.onRemoteLive(m.l as LiveState);
+      case 'live': {
+        const l = m.l as LiveState;
+        const cur = this.scene?.matchState.cur;
+        if (!l || !cur || typeof l.from !== 'string') break;
+        // 지금 턴 탱크의 기기가 보낸 것만 (AI 탱크면 기준 기기)
+        if (cur.ai ? !this.trusted(l.from) : l.from !== this.ids[cur.idx]) break;
+        this.scene?.onRemoteLive(l);
         break;
+      }
       case 'turn': {
         const r = m.r as TurnRecord;
+        if (!r || typeof r !== 'object' || typeof r.turn !== 'number' || typeof r.from !== 'string' || !this.ids.includes(r.from)) break;
         this.records.set(r.turn, r);
         this.scene?.onRemoteTurn(r);
         break;
@@ -369,7 +387,8 @@ export class OnlineGame implements NetHooks {
         const s = this.lastSnap;
         if (!s) break;
         const rec = this.records.get(s.snap.turn);
-        this.send({ t: 'snap', to: m.from, from: this.me, order: this.hostOrder, taken: [...this.takenOver], snap: s.snap, records: rec ? [rec] : [], elapsed: (Date.now() - s.at) / 1000 });
+        const log = this.scene?.fullLog()?.filter((x) => x.turn < s.snap.turn) ?? undefined;
+        this.send({ t: 'snap', to: m.from, from: this.me, order: this.hostOrder, taken: [...this.takenOver], snap: s.snap, records: rec ? [rec] : [], elapsed: (Date.now() - s.at) / 1000, log });
         break;
       }
       case 'snap': {
@@ -380,7 +399,7 @@ export class OnlineGame implements NetHooks {
           else this.kick();
           break;
         }
-        const reply: SnapReply = { snap: m.snap, records: m.records ?? [], elapsed: m.elapsed ?? 0 };
+        const reply: SnapReply = { snap: m.snap, records: m.records ?? [], elapsed: m.elapsed ?? 0, log: Array.isArray(m.log) ? m.log : undefined };
         if (this.waitingSnap || (this.scene && !this.stale && this.trusted(m.from))) this.adoptSnap(reply);
         if (this.waitingSnap) {
           // 내가 청한 답: 보낸 기기가 아는 순서·넘겨받은 목록으로 맞춘다
@@ -389,7 +408,7 @@ export class OnlineGame implements NetHooks {
           this.waitingSnap(reply);
         } else if (this.scene && !this.stale && this.trusted(m.from)) {
           this.myHashes.clear();
-          this.scene.loadSnapshot(reply.snap, reply.records, reply.elapsed);
+          this.scene.loadSnapshot(reply.snap, reply.records, reply.elapsed, reply.log);
           this.reapplyTaken();
         }
         break;

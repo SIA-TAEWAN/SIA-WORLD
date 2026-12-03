@@ -1,4 +1,5 @@
-{
+/** 시아탱크 weapons 수치 (예전 games/tank/src/data/weapons.json). 서버(tank-finish)와 화면이 같이 쓴다 — 바꾸면 TANK_RULES · CLIENT_VERSION 을 올린다 */
+export const WEAPONS_DATA = {
   "rat_cheese": {
     "name": "치즈 3연사",
     "desc": "작은 치즈 세 발을 연달아",
@@ -583,4 +584,4 @@
     "look": "sun",
     "lasers": 5
   }
-}
+};

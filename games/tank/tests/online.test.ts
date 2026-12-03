@@ -99,16 +99,18 @@ const room = (ids: string[]): Room => ({
 });
 
 function fakeScene(nTanks: number) {
-  const calls = { takeover: [] as number[], loaded: 0, turns: [] as TurnRecord[] };
+  const calls = { takeover: [] as number[], loaded: 0, turns: [] as TurnRecord[], lives: [] as unknown[] };
+  const cur = { idx: 1, ai: null as string | null };
   const scene: SceneApi = {
-    onRemoteLive: () => undefined,
+    onRemoteLive: (l) => void calls.lives.push(l),
     onRemoteTurn: (r) => void calls.turns.push(r),
     loadSnapshot: () => void calls.loaded++,
     setConn: () => undefined,
     takeover: (i) => void calls.takeover.push(i),
-    matchState: { tanks: Array.from({ length: nTanks }, () => ({ alive: true })) } as never,
+    fullLog: () => [],
+    matchState: { tanks: Array.from({ length: nTanks }, () => ({ alive: true })), cur } as never,
   };
-  return { scene, calls };
+  return { scene, calls, cur };
 }
 
 describe('OnlineGame', () => {
@@ -152,6 +154,54 @@ describe('OnlineGame', () => {
     const { g, f } = make('a');
     g.sendTurn({ turn: 3, runs: [], input: null, facing: 1 });
     expect(f.sent.at(-1)).toMatchObject({ t: 'turn', r: { turn: 3, from: 'a' } });
+  });
+
+  it('보낸 사람이 없는 메시지는 기준 기기 것으로 믿지 않는다', () => {
+    const { g } = make('c');
+    expect(g.trusted(undefined)).toBe(false);
+    expect(g.trusted('a')).toBe(true);
+  });
+
+  it('턴 기록: 사람 탱크는 그 사람 기기만, 시간 초과 · AI 탱크는 기준 기기만', () => {
+    const { g } = make('c');
+    // b 의 탱크(1번) 턴
+    expect(g.turnFrom('b', 1, false, false)).toBe(true);
+    expect(g.turnFrom('a', 1, false, false)).toBe(false); // 기준 기기라도 남의 발사는 안 된다
+    expect(g.turnFrom('a', 1, false, true)).toBe(true); // 기준 기기의 시간 초과
+    expect(g.turnFrom('c', 1, false, true)).toBe(false); // 기준 기기가 아닌 사람의 시간 초과
+    expect(g.turnFrom(undefined, 1, false, false)).toBe(false);
+    // AI 탱크 (넘겨받은 탱크 · 2:1 의 AI)
+    expect(g.turnFrom('a', 3, true, false)).toBe(true);
+    const four = make('d', ['a', 'b', 'c', 'd']).g;
+    expect(four.turnFrom('c', 2, true, false)).toBe(false); // 넘겨받은 내 탱크의 오래된 기록 (c 는 기준 기기 후보가 아니다)
+    expect(four.turnFrom('c', 2, false, false)).toBe(true);
+  });
+
+  it('받은 턴 기록은 보낸 기기가 방 사람일 때만 화면에 넘긴다', () => {
+    const { f, sc } = make('c');
+    const n0 = sc.calls.turns.length;
+    f.recv({ t: 'turn', g: 1, r: { turn: 2, runs: [], input: null, facing: 1 } });
+    f.recv({ t: 'turn', g: 1, r: { turn: 2, runs: [], input: null, facing: 1, from: 'zz' } });
+    expect(sc.calls.turns.length).toBe(n0);
+    f.recv({ t: 'turn', g: 1, r: { turn: 2, runs: [], input: null, facing: 1, from: 'b' } });
+    expect(sc.calls.turns.length).toBe(n0 + 1);
+  });
+
+  it('진행 상황(live)은 지금 턴 탱크의 기기가 보낸 것만 (AI 탱크면 기준 기기)', () => {
+    const { f, sc } = make('c');
+    const live = { turn: 1, runs: [], angle: 40, facing: 1, power: 0, charging: false, weapon: 0, itemSlot: null };
+    f.recv({ t: 'live', g: 1, l: live });
+    f.recv({ t: 'live', g: 1, l: { ...live, from: 'a' } });
+    expect(sc.calls.lives.length).toBe(0);
+    f.recv({ t: 'live', g: 1, l: { ...live, from: 'b' } });
+    expect(sc.calls.lives.length).toBe(1);
+    const m4 = make('d', ['a', 'b', 'c', 'd']);
+    m4.sc.cur.idx = 2;
+    m4.sc.cur.ai = 'normal';
+    m4.f.recv({ t: 'live', g: 1, l: { ...live, from: 'c' } });
+    expect(m4.sc.calls.lives.length).toBe(0);
+    m4.f.recv({ t: 'live', g: 1, l: { ...live, from: 'a' } });
+    expect(m4.sc.calls.lives.length).toBe(1);
   });
 
   it('sync 지문은 기준 기기가 보낸 것만 비교한다', () => {

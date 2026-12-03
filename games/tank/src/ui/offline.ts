@@ -18,7 +18,7 @@ import { AiMatchRecorder, aiRanked, localPending, outcomeText, type AiOutcome } 
 import { worldHome, openWorldRanking } from '../net/world';
 import { showManualModal } from './manual';
 import { setRanking, setTargetRanking, showRankingModal } from './rank';
-import { friendly } from '../net/backend';
+import { RejectError, friendly, type TargetRun } from '../net/backend';
 import { mapBgUrl } from './icons';
 import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
@@ -297,15 +297,33 @@ export function showSetup() {
       }
       state.name2 = n2;
     }
-    startGame();
+    // 백발백중은 서버가 씨앗을 정한 판으로 (끝나면 서버가 다시 돌려 점수를 정한다)
+    if (state.map !== 'random' && MAPS[state.map].practice) void startPractice();
+    else startGame();
   });
 }
 
 // ---------- 3. 게임 ----------
 
-function startGame() {
+/** 백발백중: 서버에서 판(씨앗)을 받고 시작한다. 받지 못하면 기록 없이 한다 */
+async function startPractice() {
+  const btn = document.querySelector<HTMLButtonElement>('#start');
+  if (btn) btn.disabled = true;
+  let run: TargetRun | null = null;
+  try {
+    const b = await getBackend();
+    if (b) run = await b.targetStart(state.opponent === 'local' ? 2 : 1);
+  } catch (e) {
+    toast(friendly(e) + ' (이번 판은 기록되지 않아요)');
+  }
+  if (btn && !btn.isConnected) return;
+  if (btn) btn.disabled = false;
+  startGame(run);
+}
+
+function startGame(run: TargetRun | null = null) {
   sfx.click();
-  const seed = randomSeed();
+  const seed = run?.seed ?? randomSeed();
   const rng = new Rng(seed ^ 0xabcdef);
   const mapId: MapId = state.map === 'random' ? rng.pick(RANDOM_MAP_IDS) : state.map;
   const oppTank: TankId = state.oppTank === 'random' ? randomTank(() => rng.next()) : state.oppTank;
@@ -347,7 +365,7 @@ function startGame() {
       // 승패가 난 판은 결과를 올리고, 무승부는 기록 없이 마감한다 (사람 대전처럼 전적에 넣지 않는다 · 058). 중간에 나간 판은 onQuit 에서
       const meWon = s.players.some((p) => p.team === s.winner && p.mine);
       showResult(s, undefined, record ? (s.winner === -1 ? record.draw() : record.finish(meWon)) : null);
-      if (s.practice) void recordTarget(s);
+      if (s.practice) void recordTarget(s, run);
     },
     // 반영되는 판이 최소 시간(20초)을 넘겼으면 나가기 확인에 한 줄 덧붙인다 (GameScene 은 [확인]을 누른 순간 다시 물어 바뀌었으면 한 번 더 묻는다)
     quitNote: () => (record?.forfeitable() ? '지금 나가면 패배로 기록돼요.' : null),
@@ -376,17 +394,19 @@ function pendingStore() {
 // ---------- 4. 결과 ----------
 
 /** 백발백중 점수를 내 기록에 올린다 */
-export async function recordTarget(s: MatchSummary) {
-  const me = s.players.find((p) => p.mine);
-  if (!me) return;
+export async function recordTarget(s: MatchSummary, run: TargetRun | null) {
+  if (!run) return;
+  if (!s.log) return void toast('이번 판 기록이 모자라 점수를 올리지 못했어요');
+  toast('기록 확인 중…');
   try {
     const b = await getBackend();
     if (!b) return;
-    const best = await b.submitTargetScore(me.damage);
+    const r = await b.finishTarget(run.id, s.log);
     setTargetRanking(await b.getTargetRanking());
-    toast(`🎯 ${me.damage}점 · 내 최고 ${best}점`);
-  } catch {
-    /* 기록을 못 올려도 결과는 보여 준다 */
+    toast(`🎯 ${r.score}점 · 내 최고 ${r.best}점`);
+  } catch (e) {
+    // 서버가 거절했거나(다시 보내도 같다) 세 번 보내도 닿지 않았다
+    toast(e instanceof RejectError ? '점수를 확인하지 못해 기록하지 않았어요' : '서버에 닿지 않아 점수를 올리지 못했어요');
   }
 }
 

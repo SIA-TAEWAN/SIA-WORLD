@@ -1,4 +1,5 @@
-{
+/** 시아탱크 tanks 수치 (예전 games/tank/src/data/tanks.json). 서버(tank-finish)와 화면이 같이 쓴다 — 바꾸면 TANK_RULES · CLIENT_VERSION 을 올린다 */
+export const TANKS_DATA = {
   "rat": {
     "name": "찍찍이",
     "zodiac": "자",
@@ -265,4 +266,4 @@
       "zodiac_burst"
     ]
   }
-}
+};
