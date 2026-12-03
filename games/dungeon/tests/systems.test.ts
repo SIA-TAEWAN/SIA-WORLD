@@ -11,6 +11,7 @@ import {
   type ChapterDef, type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameOptions, type GameState, type RingKind,
 } from '../src/rules.ts';
 import { checkChapter, checkPuzzle } from '../../../supabase/functions/_shared/dungeon/chapters/check.ts';
+import { pushStatue } from '../../../supabase/functions/_shared/dungeon/stage.ts';
 
 const game = (cls: ClassId = 'knight', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls }], lv: 1, ...o });
 const duo = (a: ClassId = 'knight', b: ClassId = 'mage', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls: a }, { cls: b }], lv: 1, ...o });
@@ -690,6 +691,21 @@ describe('장치', () => {
     }
     expect(s.solved & 1).toBe(1);
     expect(s.props.find((o) => o.kind === 'gate')!.broken).toBe(1);
+  });
+  it('석상으로 길을 완전히 막는 밀기는 안 됨 (옆 칸과 엇갈려 막혀도 벽)', () => {
+    const s = gim();
+    const st = s.statues[0];
+    // 4번 칸의 줄 0 · 1 · 3 · 4 를 막아 둔다 (쓰러진 석상 요괴 조각처럼) — 2번 줄만 남음
+    for (const r of [0, 1, 3, 4]) s.statues.push({ id: s.nextId++, sec: st.sec, c: 4, r, c0: 4, r0: r });
+    expect(pushStatue(s, st.id, 1, 0, 1)).toBe(true);
+    expect(st.c).toBe(2);
+    // 3번 칸 2번 줄로 가면 4번 칸의 빈 줄 앞을 막는다 (몸은 칸 사이에서 줄을 못 바꿈)
+    expect(pushStatue(s, st.id, 1, 0, 1)).toBe(false);
+    expect(st.c).toBe(2);
+    // 위아래로 비켜 미는 것은 괜찮음
+    expect(pushStatue(s, st.id, 0, -1, 1)).toBe(true);
+    expect(pushStatue(s, st.id, 1, 0, 1)).toBe(true);
+    expect(st.c).toBe(3);
   });
   it('불 뿜는 석상: 사람을 다치게 하고 좁은 구간은 뒤쪽이 막힘', () => {
     const s = gim();

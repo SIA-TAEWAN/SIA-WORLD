@@ -180,6 +180,26 @@ function addBulls(s: GameState, sec: SectionDef, wave: number, when: 'start' | '
 
 // ---------------- 석상 기믹 ----------------
 
+/**
+ * 석상 칸을 왼쪽 끝에서 오른쪽 끝까지 지나갈 수 있나. 사람 몸은 한 칸 안에서만 줄을 바꿀 수 있고
+ * (옆 칸 석상 사이 틈 12px < 몸 40px), 위아래 이웃 줄의 석상과는 겹친다 (줄 간격 31px < 42px) — 그래서 칸 격자 그대로 본다.
+ */
+function statuesPassable(s: GameState, sec: number, cols: number): boolean {
+  const full = (c: number, r: number) => s.statues.some((q) => q.sec === sec && q.c === c && q.r === r);
+  // 왼쪽 밖에서는 어느 줄로든 들어온다
+  let reach = [0, 1, 2, 3, 4].map(() => true);
+  for (let c = 0; c < cols; c++) {
+    const free = [0, 1, 2, 3, 4].map((r) => !full(c, r));
+    const next = free.map((f, r) => f && reach[r]);
+    // 한 칸 안에서 위아래로 이어진 빈 줄
+    for (let r = 1; r < 5; r++) if (free[r] && next[r - 1]) next[r] = true;
+    for (let r = 3; r >= 0; r--) if (free[r] && next[r + 1]) next[r] = true;
+    if (!next.some(Boolean)) return false;
+    reach = next;
+  }
+  return true;
+}
+
 /** 석상을 민다 (dc, dr 칸). 밀었으면 true */
 export function pushStatue(s: GameState, id: number, dc: number, dr: number, n: number): boolean {
   const st = s.statues.find((q) => q.id === id);
@@ -191,7 +211,11 @@ export function pushStatue(s: GameState, id: number, dc: number, dr: number, n: 
     const c = st.c + dc, r = st.r + dr;
     if (c < 0 || c >= pz.cols || r < 0 || r > 4) break;
     if (s.statues.some((q) => q !== st && q.sec === st.sec && q.c === c && q.r === r)) break;
-    st.c = c; st.r = r; moved = true;
+    const c1 = st.c, r1 = st.r;
+    st.c = c; st.r = r;
+    // 길을 완전히 막는 자리로는 밀리지 않는다 (쓰러진 석상 요괴 조각까지 다섯이면 벽이 될 수 있음)
+    if (!statuesPassable(s, st.sec, pz.cols)) { st.c = c1; st.r = r1; break; }
+    moved = true;
   }
   if (moved) { emit(s, { t: 'push', statue: id }); checkPlates(s, st.sec); }
   return moved;
