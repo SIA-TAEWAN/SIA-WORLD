@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BONUS, CAP, CHARGE_CELL, COIN_STEP, H, HIT_IFRAMES, MAX_POWER, NO_INPUT, SCORE, Sim, START_BOMBS, W, type Input } from '../src/game/sim';
 import { BOSS_SCORE_PER_STAGE, PART_SCORE } from '../src/data/bosses';
-import STAGE1 from '../src/data/stages/stage1.json';
+import { STAGES } from '../src/data/stages';
+const STAGE1 = STAGES[0];
 import { PROTO, type WaveScript } from '../src/data/waves';
 
 const EMPTY: WaveScript = { length: 9999, waves: [], loop: true };

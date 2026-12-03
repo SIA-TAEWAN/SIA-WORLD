@@ -40,7 +40,7 @@
 - 쓰는 곳: 스테이지의 `floor` 값 (`scripts/stages.ts` 테마 → `npm run stages -- gen`, 러시·끝없는 모드는 `src/data/stages/index.ts`). `StageScene` 이 원래 크기(배율 1)로 흘린다. 못 불러오면 바다 = 코드 물결 무늬, 구름 = 코드 하늘 무늬, 화산·하늘성 = 열두길 `floor-r10` · `floor-r12` (`FLOOR_BACKUP`).
 - 화산의 아래쪽 붉은 기운(`.weather.lava`)은 그림과 어울려 그대로 둔다. 스테이지 연습 칸도 같은 그림을 쓴다.
 
-- 보스의 포대 위치(부술 부위)와 핵 위치: `art/boss-parts.json` (`boss-<n>`: 포대 2~4개, `_core`: 핵). 미리보기의 분홍 동그라미가 그 위치.
+- 보스의 포대 위치(부술 부위)와 핵 위치: `supabase/functions/_shared/ace/boss-parts.ts` (서버 다시 돌려 보기와 같이 쓴다 · `boss-<n>`: 포대 2~4개, `_core`: 핵). 미리보기의 분홍 동그라미가 그 위치.
 - 조종사는 위에서 본 뒤통수라 얼굴이 안 보인다 (귀·뿔·갈기로 구분). 얼굴이 필요한 곳(기체 고르기 등)은 `shared/images/zodiac/face` 를 같이 쓴다.
 - 구미호·이무기(스테이지 4·6)는 기존 그림 + 코드 비행선 그대로.
 

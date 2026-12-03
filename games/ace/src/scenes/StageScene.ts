@@ -8,6 +8,7 @@ import { MEDIUM_LOOKS, SMALL_LOOKS, groupLook, stageLook } from '../data/looks';
 import { SHIPS } from '../data/ships';
 import { BOSSES, RUSH } from '../data/bosses';
 import type { StageDef, WaveScript } from '../data/waves';
+import { CONTINUE, LogWriter, SERVER, quantize } from '../../../../supabase/functions/_shared/ace/replay.ts';
 import { FONT, COLOR, css } from '../theme';
 
 export interface BossHud { name: string; hp: number; left: number; phase: number; phases: number; mid: boolean }
@@ -23,6 +24,8 @@ export interface StageHooks {
   clear(sim: Sim): void;
   /** 장면을 새로 만든 뒤 (그림을 다 읽고 첫 화면을 그린 때) */
   ready?(): void;
+  /** 입력 기록이 한 조각(SERVER.cutTicks)만큼 쌓였다 — 서버로 보낼 때 */
+  cut?(): void;
 }
 
 const FX_CAP = 48;
@@ -77,6 +80,8 @@ export class StageScene extends Phaser.Scene {
   private lastHud = '';
   private ended = false;
   private wantPlay = false;
+  /** 서버 판이면 스텝마다 넣은 입력을 여기에 기록한다 (ace-finish 가 같은 입력으로 다시 돌려 본다). 연습은 null */
+  rec: LogWriter | null = null;
 
   constructor(private hooks: StageHooks, opts: SimOptions) {
     super('stage');
@@ -184,14 +189,14 @@ export class StageScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.on('keydown-SPACE', () => this.bomb());
-    this.newRun();
+    this.newRun({}, this.simOpts.seed);
     if (this.wantPlay) { this.wantPlay = false; this.setPaused(false); }
     this.hooks.ready?.();
   }
 
-  /** 새 판 (같은 설정, 다른 씨앗) */
-  newRun(opts: Partial<SimOptions> = {}) {
-    this.simOpts = { ...this.simOpts, ...opts, seed: (Math.random() * 2 ** 31) | 0 };
+  /** 새 판 (같은 설정, 씨앗은 seed — 없으면 아무거나: 연습 '처음부터') */
+  newRun(opts: Partial<SimOptions> = {}, seed = (Math.random() * 2147483648) | 0) {
+    this.simOpts = { ...this.simOpts, ...opts, seed };
     this.sim = new Sim(this.simOpts);
     this.acc = 0;
     this.drag = null;
@@ -208,6 +213,7 @@ export class StageScene extends Phaser.Scene {
 
   /** 아케이드 이어하기: 그 자리에서 다시 (점수 0) */
   continueRun() {
+    if (this.sim.state === 'over') this.rec?.mark(CONTINUE);
     this.sim.continueRun();
     this.ended = false;
     this.lastHud = '';
@@ -226,7 +232,12 @@ export class StageScene extends Phaser.Scene {
     let steps = 0;
     while (this.acc >= STEP_MS && steps < 4) {
       this.acc -= STEP_MS; steps++;
-      this.sim.step(this.input_(steps === 1));
+      const inp = this.input_(steps === 1);
+      if (this.rec && this.sim.state === 'play') {
+        this.rec.push(inp);
+        if (this.rec.ticks >= SERVER.cutTicks) this.hooks.cut?.();
+      }
+      this.sim.step(inp);
       for (const e of this.sim.events) this.onEvent(e);
       if (this.sim.state !== 'play') break;
     }
@@ -253,14 +264,16 @@ export class StageScene extends Phaser.Scene {
     const k = this.keys;
     const charge = !!this.drag || k.SHIFT.isDown;
     if (!first) return charge ? { ...NO_INPUT, charge } : NO_INPUT;
-    const inp: Input = {
-      dx: this.pend.dx, dy: this.pend.dy,
+    // 드래그는 정수 px 로 (서버가 같은 값으로 다시 돌린다). 남은 소수는 다음 스텝으로
+    const dx = Math.round(this.pend.dx), dy = Math.round(this.pend.dy);
+    const inp: Input = quantize({
+      dx, dy,
       kx: (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0),
       ky: (k.DOWN.isDown || k.S.isDown ? 1 : 0) - (k.UP.isDown || k.W.isDown ? 1 : 0),
       bomb: this.bombReq,
       charge,
-    };
-    this.pend.dx = this.pend.dy = 0;
+    });
+    this.pend.dx -= dx; this.pend.dy -= dy;
     this.bombReq = false;
     return inp;
   }

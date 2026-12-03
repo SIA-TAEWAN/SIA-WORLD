@@ -1,4 +1,7 @@
-{
+// 손으로 만든 스테이지 (생성기가 건너뛴다)
+import type { StageDef } from '../waves.ts';
+
+const S: StageDef = {
   "id": 1,
   "name": "해안 마을",
   "animal": "rat",
@@ -51,4 +54,5 @@
     { "at": 107, "kind": "small", "path": "dive", "x": 0.2, "count": 8, "gap": 9, "fire": "aim1", "fireEvery": 100 },
     { "at": 107, "kind": "small", "path": "dive", "x": 0.8, "count": 8, "gap": 9, "fire": "aim1", "fireEvery": 100 }
   ]
-}
+};
+export default S;

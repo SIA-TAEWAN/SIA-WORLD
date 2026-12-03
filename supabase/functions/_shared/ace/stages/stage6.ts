@@ -1,4 +1,7 @@
-{
+// npm run stages -- gen 이 만든 파일 (games/ace/scripts/stages.ts 의 테마를 고치고 다시 만든다)
+import type { StageDef } from '../waves.ts';
+
+const S: StageDef = {
   "id": 6,
   "name": "독안개 늪",
   "animal": "snake",
@@ -114,4 +117,5 @@
     { "at": 118.8, "kind": "small", "path": "swoopL", "x": 0.28279044018127025, "count": 5, "gap": 11, "fire": "aim1", "fireEvery": 94
     }
   ]
-}
+};
+export default S;
