@@ -1,17 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import LEVELS from '../data/levels.json';
+import { LEVELS } from '../../../../supabase/functions/_shared/pang/levels.ts';
+import { PANG_RULES, VerifyError, verifyRun } from '../../../../supabase/functions/_shared/pang/verify.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.js';
 import { worldSupabase } from './world';
 
 /**
- * 서버 약속 (PRD 'SIA-WORLD 연동', 111_pang.sql) — 이 셋만 부른다:
+ * 서버 약속 (PRD 'SIA-WORLD 연동', 111_pang.sql · 179_pang_verify.sql) — 이것만 부른다:
  *   pang_state() → { stars: {스테이지: 별}, best: {스테이지: 최고 점수}, siaCoins, lives, nextLife, admin }
- *   pang_start(p_stage) → { run, lives, nextLife }                 ('locked stage' · 'bad stage' · 'no lives')
- *   pang_finish(p_run, p_won, p_score, p_swaps) → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack }   ('bad run' · 'too fast' · 'bad score')
+ *   pang_start(p_stage) → { run, seed, lives, nextLife }           ('locked stage' · 'bad stage' · 'no lives') — 판 시드는 서버가 고른다
+ *   Edge Function pang-finish { rules, runId, log, won, score } → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match }
+ *     서버가 같은 엔진(supabase/functions/_shared/pang)으로 시드부터 바꾸기 기록(log)을 끝까지 다시 돌린 결과만 기록한다.
+ *     거절 ('bad run' · 'too fast' · 'bad score' · 'bad log' · 'bad move' · 'not over' · 'after end' · 'old rules' …)은 다시 보내지 않는다.
  *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
  * 시즌2(144_pang_season2.sql): 101~200판, 100판을 깨야 101판이 열린다 (판은 차례대로).
  * 목숨(113_pang_lives.sql): 최대 5개, 판 시작마다 1개, 처음 깬 스테이지면 1개 돌려받음, 20분마다 1개 참. 관리자는 줄지 않고 모든 판이 열린다.
- * 별은 서버가 점수와 스테이지 별 기준(_pang_stage_stars = src/data/levels.json 의 stars)으로 다시 계산한다.
+ * 별은 서버가 점수와 스테이지 별 기준(_pang_stages = supabase/functions/_shared/pang/levels.json 의 stars)으로 다시 계산한다.
  * 테스트 모드(?local=1)는 같은 규칙으로 이 기기에만 (createLocalApi).
  */
 export class ApiError extends Error {}
@@ -28,6 +31,8 @@ export interface PangState {
 }
 export interface StartResult {
   run: string;
+  /** 서버가 고른 판 시드 (E.createGame(L, seed)) */
+  seed: number;
   lives: number;
   nextLife: number;
 }
@@ -40,6 +45,14 @@ export interface FinishResult {
   nextLife: number;
   /** 처음 깬 스테이지라 목숨 1개를 돌려받았는지 */
   lifeBack: boolean;
+  /** 서버가 다시 돌린 결과가 기기 결과와 같은지 (다르면 서버 결과로 기록됐다) */
+  match: boolean;
+}
+/** 판 끝에 보내는 것: 성공한 바꾸기 순서 [줄, 칸, 줄, 칸] + 기기가 본 결과 (서버는 기록을 다시 돌려 정한다) */
+export interface RunReport {
+  log: number[][];
+  won: boolean;
+  score: number;
 }
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
@@ -49,7 +62,7 @@ export interface PangApi {
   /** 판 시작 → 판 번호 (결과를 보낼 때 쓴다) · 목숨 1개를 쓴다 */
   start(stage: number): Promise<StartResult>;
   /** 판 끝. 멈춤에서 나간 판은 보내지 않는다 (시아코인도 없다) */
-  finish(run: string, stage: number, won: boolean, score: number, swaps: number): Promise<FinishResult>;
+  finish(run: string, stage: number, report: RunReport): Promise<FinishResult>;
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   /** 산 테마로 바꾸기 → 지금 테마 */
@@ -81,13 +94,13 @@ export function refill(lives: number, at: number | null, now: number): { lives: 
   return { lives, at, next: at == null ? 0 : Math.max(1, Math.ceil(LIVES.regenSec - (now - at) / 1000)) };
 }
 
-export function checkFinish(stage: number, score: number, swaps: number, elapsedSec: number): string | null {
-  const L = LEVELS[stage - 1];
-  if (!L) return 'bad run';
-  if (!(Number.isInteger(score) && score >= 0 && score <= LIMITS.maxScore)) return 'bad score';
-  if (!(Number.isInteger(swaps) && swaps >= 1 && swaps <= L.moves + LIMITS.extraSwaps)) return 'bad score';
-  if (elapsedSec < swaps * LIMITS.secPerSwap) return 'too fast';
-  return null;
+/** 테스트 모드의 판 끝 확인: 서버(pang-finish + pang_finish_verified)와 같게 기록을 다시 돌리고 시간을 본다 */
+export function checkFinish(stage: number, seed: number, log: unknown, elapsedSec: number): { why: string } | { won: boolean; score: number; swaps: number } {
+  let v;
+  try { v = verifyRun(stage, seed, log); } catch (e) { if (e instanceof VerifyError) return { why: e.message }; throw e; }
+  if (v.score > LIMITS.maxScore) return { why: 'bad score' };
+  if (elapsedSec < v.swaps * LIMITS.secPerSwap) return { why: 'too fast' };
+  return { won: v.won, score: v.score, swaps: v.swaps };
 }
 
 export interface Store {
@@ -110,7 +123,7 @@ interface LocalRow {
   stars: Record<string, number>;
   best: Record<string, number>;
   siaCoins: number;
-  runs: Record<string, { stage: number; at: number }>;
+  runs: Record<string, { stage: number; at: number; seed?: number }>;
   lives: number;
   livesAt: number | null;
   owned?: string[];
@@ -176,16 +189,20 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
         if (r.livesAt == null) { r.livesAt = now(); next = LIVES.regenSec; }
       }
       const id = `local-${now()}-${seq++}`;
-      r.runs = { [id]: { stage, at: now() } };
+      const seed = Math.floor(Math.random() * 4294967296);
+      r.runs = { [id]: { stage, at: now(), seed } };
       write(r);
-      return { run: id, lives: r.lives, nextLife: next };
+      return { run: id, seed, lives: r.lives, nextLife: next };
     },
-    async finish(run, stage, won, score, swaps) {
+    async finish(run, stage, report) {
       const r = read();
       const ru = r.runs[run];
-      if (!ru || ru.stage !== stage) throw new ApiError('bad run');
-      const why = checkFinish(stage, score, swaps, (now() - ru.at) / 1000);
-      if (why) throw new ApiError(why);
+      if (!ru || ru.stage !== stage || ru.seed == null) throw new ApiError('bad run');
+      const v = checkFinish(stage, ru.seed, report.log, (now() - ru.at) / 1000);
+      if ('why' in v) throw new ApiError(v.why);
+      const { won, score } = v;
+      const match = won === report.won && score === report.score;
+      if (!match) console.warn('[pang] 다시 돌린 결과가 화면과 달라요', { stage, seed: ru.seed, device: report, replay: v });
       delete r.runs[run];
       const st = starsFor(stage, won, score);
       const lifeBack = st > 0 && !r.stars[stage];
@@ -197,23 +214,32 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
       }
       r.siaCoins++;
       write(r);
-      return { stars: r.stars[stage] ?? 0, best: r.best[stage] ?? 0, gotCoin: true, siaCoins: r.siaCoins, lives: r.lives, nextLife: next, lifeBack };
+      return { stars: r.stars[stage] ?? 0, best: r.best[stage] ?? 0, gotCoin: true, siaCoins: r.siaCoins, lives: r.lives, nextLife: next, lifeBack, match };
     },
   };
 }
 
 // ---------- 서버 ----------
 const RPC_TIMEOUT_MS = 10_000;
+const FN_TIMEOUT_MS = 20_000;
 interface RpcAnswer {
   data: unknown;
-  error: { message: string } | null;
+  error: { message: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
 }
 export interface RpcClient {
   rpc(fn: string, args?: Record<string, unknown>): PromiseLike<RpcAnswer>;
+  functions?: { invoke(name: string, opts: { body: unknown }): Promise<RpcAnswer> };
 }
-/** 서버가 일부러 거절한 까닭 (raise exception 글자) — 다시 보내도 소용없다 */
-const REJECTS = ['bad theme', 'not owned', 'no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login'];
+/** 서버가 일부러 거절한 까닭 (raise exception · pang-finish 글자) — 다시 보내도 소용없다 */
+const REJECTS = ['bad theme', 'not owned', 'no lives', 'locked stage', 'bad stage', 'bad run', 'too fast', 'bad score', 'need login',
+  'bad log', 'bad move', 'bad seed', 'not over', 'after end', 'no level', 'old rules', 'stuck'];
 const rejectOf = (msg: string) => REJECTS.find((x) => msg.includes(x)) ?? null;
+/** 서버가 일부러 거절한 오류인지 (통신 오류가 아니라) */
+export const isRejected = (err: unknown): boolean => err instanceof ApiError;
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => (timer = setTimeout(() => rej(new Error('timeout')), ms)))]).finally(() => clearTimeout(timer));
+};
 const numMap = (v: unknown): Record<string, number> => {
   const out: Record<string, number> = {};
   if (v && typeof v === 'object') for (const [k, n] of Object.entries(v as Record<string, unknown>)) if (Number.isFinite(Number(n))) out[k] = Number(n);
@@ -263,12 +289,26 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
     },
     async start(stage) {
       const d = await call('pang_start', { p_stage: stage });
-      if (typeof d.run !== 'string') throw new Error('no run');
-      return { run: d.run, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0) };
+      if (typeof d.run !== 'string' || !Number.isInteger(Number(d.seed))) throw new Error('no run');
+      return { run: d.run, seed: Number(d.seed), lives: num(d.lives, 0), nextLife: num(d.nextLife, 0) };
     },
-    async finish(run, _stage, won, score, swaps) {
-      const d = await call('pang_finish', { p_run: run, p_won: won, p_score: score, p_swaps: swaps });
-      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true };
+    async finish(run, _stage, report) {
+      const fns = (sb as RpcClient).functions;
+      if (!fns) throw new Error('no functions');
+      const res = await withTimeout(fns.invoke('pang-finish', { body: { rules: PANG_RULES, runId: run, log: report.log, won: report.won, score: report.score } }), FN_TIMEOUT_MS);
+      if (res.error) {
+        const status = res.error.context?.status;
+        let msg = res.error.message;
+        try {
+          const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+          if (j?.error) msg = j.error;
+        } catch { /* 그대로 */ }
+        // 우리 함수가 알려 준 까닭(4xx)일 때만 거절. 401 · 게이트웨이 오류 · 5xx 는 '다시 보내기'
+        const why = status && status < 500 && status !== 401 ? rejectOf(msg) : null;
+        throw why ? new ApiError(why) : new Error(msg);
+      }
+      const d = (res.data ?? {}) as Record<string, unknown>;
+      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false };
     },
   };
 }
