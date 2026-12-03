@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { orderAct,
   BattleAi, DUEL_TIME, checkPvpReport, Duel, LogWriter, MapAi, VerifyError, WAR_RULES, actionBot, createAction, createBattle, mixSeed, replayDuel, stepAction, stepBattle, verifyDuel,
   type DuelAct, type Side,
 } from '../src/rules.ts';
@@ -11,7 +11,7 @@ function botAct(d: Duel, side: Side, ai: MapAi, actions: boolean): DuelAct {
   const p = d.s.pending;
   if (p.k === 'orders') {
     const o = ai.nextOrder(d.s);
-    return o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+    return orderAct(o);
   }
   if (p.k === 'raid') return ['r', actions ? 1 : 0];
   const w = new LogWriter();

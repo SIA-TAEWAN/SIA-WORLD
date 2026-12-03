@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { orderAct,
   ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, FP, LOG_CAP, MAP, MapAi, Solo, WAR_RULES, actionBot, actionLimit, createAction, defenseBot,
   encodeLog, enemyDucks, mixSeed, playActionLog, replaySolo, stepAction, verifySolo,
   type ActionConfig, type ActionKind, type ActionSim, type Difficulty, type SoloAct, type SoloSetup,
@@ -302,8 +302,7 @@ describe('혼자 하기: AI 의 요새 공격 · 열차 습격을 막기 (\'d\')
       }
       let a: SoloAct;
       if (p.k === 'orders') {
-        const o = me.nextOrder(g.s);
-        a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+        a = orderAct(me.nextOrder(g.s));
       } else if (p.k === 'battle') a = ['b', 0];
       else if (p.k === 'raid') a = ['r', 0];
       else a = [p.k === 'fort' ? 'f' : 't', ''];

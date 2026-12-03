@@ -9,6 +9,8 @@
  *   ['m', 부대, 지역]            이동 (철도 두 칸 포함)
  *   ['g', 부대a, 부대b]          b 를 a 에 합치기
  *   ['s', 부대, 보병, 기병, 포병]  그만큼 떼어 새 부대
+ *   ['p', 지역, 종류]            모병 (종류 = config BUY 번호: 0 보병 2명 · 1 기병 1명 · 2 포병 1문 · 3 새 부대)
+ *   ['h', 부대, 바닷가]           배 타기 (다음 내 차례 처음에 그 바닷가에 내린다)
  *   ['e']                       턴 끝
  *   ['b', 1, 입력기록]           전투 (사람 = 팀 0, 왼쪽). 화면 안 🤖 자동이 켜진 동안은 자동 AI 가 낸 입력이 그대로 기록된다
  *   ['b', 0]                    옛 기록만: 계산으로 끝낸 자동 전투 (지금 화면은 만들지 않는다 — 저장된 판 · 옛 기록을 다시 돌리려고 남겨 둔다)
@@ -25,7 +27,7 @@
 import { LOG_CAP, WAR_RULES, type Difficulty, type Side, MAP, DIFFICULTIES, total } from './config.ts';
 import {
   actor, battleForces, createMap, decideRaid, mapChance, order, resign, resolveBattle, resolveFort, resolveTrain,
-  MapError, REGIONS, isFort, type MapState, type Pending,
+  MapError, REGIONS, isFort, type MapState, type Order, type Pending,
 } from './map.ts';
 import { BTL, createBattle, quitBattle, stepBattle, type BattleConfig, type BattleResult } from './battle.ts';
 import { autoBattle } from './autobattle.ts';
@@ -42,6 +44,8 @@ export type SoloAct =
   | ['m', number, number]
   | ['g', number, number]
   | ['s', number, number, number, number]
+  | ['p', number, number]
+  | ['h', number, number]
   | ['e']
   | ['b', 0]
   | ['b', 1, string]
@@ -110,6 +114,31 @@ export interface SoloOptions {
   aiActions?: 'defend' | 'chance';
 }
 
+/** 명령 → 기록 한 줄 (AI 명령을 사람 자리에 넣을 때 · 1:1 · 검사) */
+export function orderAct(o: Order): ['m', number, number] | ['g', number, number] | ['s', number, number, number, number] | ['p', number, number] | ['h', number, number] | ['e'] {
+  switch (o.t) {
+    case 'move': return ['m', o.army, o.to];
+    case 'merge': return ['g', o.a, o.b];
+    case 'split': return ['s', o.army, o.f.inf, o.f.cav, o.f.art];
+    case 'buy': return ['p', o.region, o.kind];
+    case 'ship': return ['h', o.army, o.to];
+    default: return ['e'];
+  }
+}
+
+/** 명령 기록 한 줄 → 명령 (모양이 틀리면 null) */
+export function actOrder(a: readonly unknown[]): Order | null {
+  if (a[0] === 'e' && a.length === 1) return { t: 'end' };
+  if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'move', army: a[1] as number, to: a[2] as number };
+  if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) return { t: 'merge', a: a[1] as number, b: a[2] as number };
+  if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99))) {
+    return { t: 'split', army: a[1] as number, f: { inf: a[2] as number, cav: a[3] as number, art: a[4] as number } };
+  }
+  if (a[0] === 'p' && a.length === 3 && isInt(a[1], 0, 11) && isInt(a[2], 0, 3)) return { t: 'buy', region: a[1] as number, kind: a[2] as 0 | 1 | 2 | 3 };
+  if (a[0] === 'h' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) return { t: 'ship', army: a[1] as number, to: a[2] as number };
+  return null;
+}
+
 export class Solo {
   s: MapState;
   ai: MapAi;
@@ -159,7 +188,7 @@ export class Solo {
     if (p.k !== 'battle') throw new VerifyError('no battle');
     const [att, def] = battleForces(this.s);
     const humanAttacks = p.side === this.human;
-    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region) };
+    return { seed: p.seed, terrain: p.terrain, forces: humanAttacks ? [att, def] : [def, att], defender: humanAttacks ? 1 : 0, fort: isFort(p.region), bridgeHp: p.bridgeHp };
   }
 
   /** 지금 전투의 상대 AI (화면 · 검증이 같은 것을 만든다) */
@@ -196,14 +225,13 @@ export class Solo {
         case 'g':
         case 'e':
         case 's':
-          if (!p || p.k !== 'orders') throw new VerifyError('bad act');
-          if (a[0] === 'e' && a.length === 1) order(this.s, this.human, { t: 'end' });
-          else if (a[0] === 'm' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 0, 11)) order(this.s, this.human, { t: 'move', army: a[1], to: a[2] });
-          else if (a[0] === 'g' && a.length === 3 && isInt(a[1], 1, 1e6) && isInt(a[2], 1, 1e6)) order(this.s, this.human, { t: 'merge', a: a[1], b: a[2] });
-          else if (a[0] === 's' && a.length === 5 && a.slice(1).every((v) => isInt(v, 0, 99)))
-            order(this.s, this.human, { t: 'split', army: a[1], f: { inf: a[2], cav: a[3], art: a[4] } });
-          else throw new VerifyError('bad act');
+        case 'p':
+        case 'h': {
+          const o = actOrder(a);
+          if (!p || p.k !== 'orders' || !o) throw new VerifyError('bad act');
+          order(this.s, this.human, o);
           break;
+        }
         case 'b': {
           if (!p || p.k !== 'battle') throw new VerifyError('bad act');
           const cfg = this.battleConfig();

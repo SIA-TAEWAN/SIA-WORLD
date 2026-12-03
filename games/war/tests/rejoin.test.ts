@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { orderAct,
   DUEL_TIME, Duel, LogWriter, WAR_RULES, MapAi, createBattle, mixSeed, replayDuel, stepBattle,
   type Battle, type DuelAct, type Side,
 } from '../src/rules.ts';
@@ -36,7 +36,7 @@ function botAct(d: Duel, ai: MapAi): DuelAct {
   const p = d.s.pending;
   if (p.k === 'orders') {
     const o = ai.nextOrder(d.s);
-    return o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+    return orderAct(o);
   }
   if (p.k === 'raid') return ['r', 0];
   return [p.k === 'fort' ? 'f' : 't', ''];

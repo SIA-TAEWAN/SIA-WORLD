@@ -5,8 +5,8 @@
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BattleAi, DEF, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, actionLimit, mixSeed, reachable, regionCount, total,
-  type Army, type BattleConfig, type Difficulty, type MapEvent, type Side, type SoloAct, type SoloSetup, type Terrain,
+  BUY, BattleAi, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, actionLimit, mixSeed, reachable, regionCount, total,
+  type Army, type BattleConfig, type Difficulty, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
@@ -16,6 +16,7 @@ import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
 import { createPvp, type PvpMapHooks } from './pvp.ts';
 import { REJOIN_MS } from '../net/rejoin.ts';
+import { cutText, feedLine, openRecruit, renderMapInfo, seasonText } from './mapinfo.ts';
 
 export interface AppOpts {
   api: WarApi;
@@ -166,7 +167,11 @@ export function startApp(opts: AppOpts) {
       <ol class="howto">
         <li><b>지도</b>: 내 부대를 누르고, 빛나는 이웃 지역을 눌러 옮겨요. 철도(갈색 선)는 두 칸까지.</li>
         <li>적 부대가 있는 곳에 들어가면 <b>전투</b>, 적 요새 🏰 에 들어가면 <b>요새 공격</b>!</li>
-        <li>철도역 🚉 을 가지면 2턴마다 돈 💰 이 오고, 돈 ${MAP.unitCost}이면 수도에 새 부대가 생겨요. 적 열차 길에 내 부대가 있으면 <b>열차 습격</b>.</li>
+        <li>철도역 🚉 마다 차례마다 보급 열차가 돈 💰 ${MAP.moneyPerStation}을 실어 와요. <b>🎖️ 모병</b>으로 수도나 수도와 이어진 철도역에서 병사를 사요 (보병 2명 ${BUY[0].cost} · 기병 ${BUY[1].cost} · 포병 ${BUY[2].cost} · 새 부대 ${BUY[3].cost}).</li>
+        <li>적 열차 길(철도) 위나 바로 옆에 내 부대가 있으면 <b>열차 습격</b>! 지도 위 안내 줄에 다음 적 열차가 나와요.</li>
+        <li><b>계절</b>: 한 턴이 한 계절. 🌸 봄엔 강 다리가 약하고, 🍂 가을엔 수확 💰+${MAP.harvest}, ❄️ 겨울엔 산 · 철도 두 칸 이동을 못 해요.</li>
+        <li><b>보급선</b>: 수도에서 내 땅으로 이어지지 않은 부대(⚠️)는 모병을 못 받고 겨울마다 병사를 잃어요.</li>
+        <li><b>배</b> ⛵: 바닷가 부대를 고르면 다른 바닷가가 파랗게 빛나요. 배를 타면 다음 내 차례 처음에 내려요 (적이 있으면 상륙 전투).</li>
         <li><b>요새 공격</b>: 점프로 통을 넘고, 엎드려 총알을 피하고, 주먹으로 개를 물리치며 깃발까지! <b>열차 습격</b>: 나란히 달리다 사다리에 맞춰 점프, 지붕을 넘어 기관차까지.</li>
         <li><b>지키기</b>: 적이 내 요새를 치거나 내 열차를 습격하면 30초 동안 막아요. 요새는 사다리 꼭대기에 온 적(<b>!</b>)을 주먹으로, 적이 몰린 사다리엔 [🛢️ 통]을 굴리고, 빨간 표시가 뜨면 비키거나 엎드려요. 열차는 올라오는 적을 주먹으로 떨어뜨리고, 기관차에 한 명도 닿지 않게!</li>
         <li><b>전투</b>: 처음엔 🤖 자동이 싸워요. 직접 하려면 [🤖 자동]을 끄거나 버튼을 누르세요 — 보병 · 기병 · 포병 중 하나만 움직여요. 보병은 멈춰서 쏘고, 기병은 돌진, 포병은 각도를 맞춰 발사!</li>
@@ -187,6 +192,9 @@ export function startApp(opts: AppOpts) {
     void refreshCat().then(() => { if (screen === 'side') renderSide(); });
   }
   $('sideBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
+  // 진영 특성 (지도)
+  $('trait0').textContent = `🏭 산업: 보급 때 철도역마다 💰+${FACTION_MAP.stationBonus[0]}`;
+  $('trait1').textContent = `🐎 기마: 처음 부대마다 기병 +${FACTION_MAP.startCav[1]}${FACTION_MAP.supplyCut[1] ? ` · 보급 💰−${FACTION_MAP.supplyCut[1]}` : ''}`;
   for (const s of [0, 1] as Side[]) {
     $(`faces${s}`).innerHTML = SIDE_ZODIAC[s].map(id => `<img src="${faceUrl(id)}" alt="" />`).join('');
     $(`side${s}`).addEventListener('click', () => { sfx('click'); pickSide = s; renderSide(); });
@@ -274,6 +282,7 @@ export function startApp(opts: AppOpts) {
     mapView = new MapView(g.s, me, general, {
       onSelect: renderPanel,
       move: (army, to) => doAct(['m', army, to]),
+      ship: (army, to) => { if (doAct(['h', army, to])) toast(`⛵ 배를 탔어요 — 다음 내 차례 처음에 ${REGIONS[to].name}에 내려요`, 2600); },
       hint: msg => toast(msg, 1800),
       sfx: n => sfx(n),
     });
@@ -331,6 +340,7 @@ export function startApp(opts: AppOpts) {
     end.disabled = !myOrders || busy;
     const left = s.armies.filter(a => a.side === game!.setup.side && !a.moved).length;
     end.classList.toggle('glow', myOrders && left === 0);
+    renderMapInfo(s, game.setup.side, myOrders && !busy);
     $('mHint').textContent = myOrders && !mapView?.sel ? (left ? '내 부대를 눌러 고르세요' : '모두 움직였어요 — 턴 끝 ▶') : '';
   }
 
@@ -341,7 +351,7 @@ export function startApp(opts: AppOpts) {
     p.classList.toggle('s1', a.side === 1);
     $<HTMLImageElement>('mPanelImg').src = faceUrl(game.general);
     $('mPanelName').textContent = `${REGIONS[a.region].name} 부대${a.moved ? ' 💤' : ''}`;
-    $('mPanelForce').textContent = forceText(a);
+    $('mPanelForce').textContent = forceText(a) + cutText(game.g.s, a);
     const others = game.g.s.armies.filter(x => x.side === a.side && x.region === a.region && x.id !== a.id);
     $('mMerge').classList.toggle('hidden', !others.length);
     $('mSplit').classList.toggle('hidden', total(a) < 2);
@@ -364,6 +374,14 @@ export function startApp(opts: AppOpts) {
     doAct(['e']);
   });
   $('mMenu').addEventListener('click', () => { sfx('click'); if (pvpMap) pvpMap.menu(); else openMapMenu(); });
+  $('mBuy').addEventListener('click', () => {
+    sfx('click');
+    if (pvpMap) { pvpMap.recruit(); return; }
+    if (!game || busy) return;
+    const gm = game;
+    const sel = mapView?.sel == null ? null : gm.g.s.armies.find(x => x.id === mapView!.sel)?.region ?? null;
+    openRecruit({ openPop, closePop, onBtn, toast, sfx }, () => gm.g.s, gm.setup.side, (region, kind) => game === gm && doAct(['p', region, kind]), sel);
+  });
   $('mClose').addEventListener('click', () => { if (pvpMap) pvpGame()?.deselect(); });
 
   function openSplit(id: number) {
@@ -439,35 +457,21 @@ export function startApp(opts: AppOpts) {
     renderTitle();
   }
 
-  /** 사람의 결정 하나 → 규칙에 넣고 다음으로 */
-  function doAct(a: SoloAct) {
-    if (!game) return;
+  /** 사람의 결정 하나 → 규칙에 넣고 다음으로 (false = 할 수 없음) */
+  function doAct(a: SoloAct): boolean {
+    if (!game) return false;
     const g = game.g;
     try {
       g.act(a);
     } catch {
       toast('그렇게 할 수 없어요');
-      return;
+      return false;
     }
     // 턴 끝 · 막기 뒤에 저장 (막기를 다시 하려고 나갔다 들어오지 못하게)
     if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts);
     if (a[0] === 'm') sfx('step');
     proceed();
-  }
-
-  const sideName = (s: Side) => SIDE_NAME[s];
-  function feedLine(e: MapEvent): [string, number] | null {
-    const rn = (r: number) => REGIONS[r].name;
-    switch (e.k) {
-      case 'ship': return [`⛵ ${sideName(e.side)} 배 지원군 보병 ${e.inf} (${rn(e.region)})`, e.side];
-      case 'supply': return [`🚂 ${sideName(e.side)} 보급 열차 💰+${e.amount}`, e.side];
-      case 'raided': return [e.ok ? `💥 ${sideName(e.side)}이 열차를 털었어요 💰+${e.amount}` : `🚂 ${sideName(e.side)}의 열차 습격 실패`, e.side];
-      case 'buy': return [`🎖️ ${sideName(e.side)} 새 부대 (${rn(e.region)})`, e.side];
-      case 'capture': return [`🚩 ${sideName(e.side)} ${rn(e.region)} 차지`, e.side];
-      case 'battle': return [`⚔️ ${rn(e.region)} 전투 — ${sideName(e.side)} 공격 ${e.won ? '성공' : '실패'}`, e.side];
-      case 'fort': return [`🏰 ${rn(e.region)} 요새 ${e.ok ? '함락' : '공격 실패'} (${sideName(e.side)})`, e.side];
-      default: return null;
-    }
+    return true;
   }
   function drainFeed(): { enemyMoved: boolean; myTurn: number | null } {
     const gm = game!;
@@ -522,6 +526,7 @@ export function startApp(opts: AppOpts) {
     next(myTurn);
   }
 
+  let lastSeasonTurn = 0;
   function next(myTurn: number | null) {
     if (!game) return;
     const gm = game;
@@ -532,7 +537,12 @@ export function startApp(opts: AppOpts) {
     if (!w) return;
     if (screen !== 'map') show('map');
     if (w.k === 'orders') {
-      if (myTurn !== null) { mapBanner(`내 차례 · ${turnText(myTurn)}`); sfx('turn'); }
+      if (myTurn !== null) {
+        mapBanner(`내 차례 · ${turnText(myTurn)}`);
+        sfx('turn');
+        // 계절이 바뀐 첫 차례: 이번 계절 안내
+        if (myTurn !== lastSeasonTurn) { lastSeasonTurn = myTurn; toast(seasonText(myTurn), 2600); }
+      }
       return;
     }
     if (w.k === 'battle') return askBattle();

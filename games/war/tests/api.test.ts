@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLocalApi, normalizeFinish, normalizeInfo, packSaved, rejectOf, unpackSaved, type Store } from '../src/net/api.ts';
-import { MapAi, Solo, WAR_RULES, mixSeed, type SoloAct } from '../src/rules.ts';
+import { orderAct, MapAi, Solo, WAR_RULES, mixSeed, type SoloAct } from '../src/rules.ts';
 
 const mem = (): Store => {
   const m = new Map<string, string>();
@@ -15,7 +15,7 @@ function playOut(g: Solo, upTo = Infinity) {
     let a: SoloAct;
     if (p.k === 'orders') {
       const o = me.nextOrder(g.s);
-      a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+      a = orderAct(o);
     } else if (p.k === 'battle') a = ['b', 0];
     else if (p.k === 'raid') a = ['r', 0];
     else a = g.defending ? ['d', ''] : [p.k === 'fort' ? 'f' : 't', ''];

@@ -7,8 +7,10 @@
  *   ⑤ 지도: AI 끼리 한 판 (같은 난이도, 자동 전투) 청 / 홍 승 · 평균 턴, 가만히 있는 사람을 어려움 AI 가 이기는지
  *   ⑥ 전투 안 🤖 자동(보통 AI, 후퇴 안 함)이 적 AI 난이도마다 얼마나 이기고 얼마나 걸리는지 · 1:1 둘 다 자동일 때 전투 길이
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
+ *   ⑧ 지도 밸런스: MapAi 끼리 (aiMapGame, 자동 전투 · 확률 액션) MAPN(기본 400)판씩 — 먼저 하는 쪽 · 청군 승률, 평균 턴, 끝난 까닭, 모병 · 배 · 습격 수
+ *      (MAPN=400 npm run sweep -- 0 처럼 ①~⑦ 을 0판으로 두면 ⑧ 만 빨리 본다)
  */
-import {
+import { orderAct, aiMapGame,
   ACT, BattleAi, MapAi, Solo, actionBot, actionLimit, createAction, defenseBot, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
@@ -123,7 +125,7 @@ function soloGame(seed: number, d: Difficulty, side: 0 | 1, idle: boolean) {
     let a: SoloAct;
     if (p.k === 'orders') {
       const o = idle ? ({ t: 'end' } as const) : me.nextOrder(g.s);
-      a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+      a = orderAct(o);
     } else if (p.k === 'battle') a = idle ? ['b', 1, ''] : ['b', 0];
     else if (p.k === 'raid') a = ['r', idle ? 0 : 1];
     else a = [p.k === 'fort' ? 'f' : 't', ''];
@@ -223,5 +225,33 @@ console.log(`
       row.push(`${t} ${pct(w[0])}→${pct(w[1])} (지킨 쪽 남음 ${(left[0] / N).toFixed(1)}→${(left[1] / N).toFixed(1)})`);
     }
     console.log(`${name.padEnd(28)} ${row.join(' · ')}`);
+  }
+}
+
+{
+  const M = Number(process.env.MAPN ?? 400);
+  console.log(`
+== ⑧ 지도 밸런스: MapAi 끼리 ${M}판씩 (씨앗 1~${M}, 자동 전투) ==`);
+  for (const d of ['hard', 'normal', 'easy'] as Difficulty[]) {
+    let first = 0;
+    let blue = 0;
+    let draw = 0;
+    let turns = 0;
+    const why: Record<string, number> = {};
+    const cnt = { buy: 0, sail: 0, raided: 0, winter: 0 };
+    for (let i = 1; i <= M; i++) {
+      const s = aiMapGame(i, [d, d]);
+      if (s.winner === -1) draw++;
+      else {
+        if (s.winner === s.first) first++;
+        if (s.winner === 0) blue++;
+      }
+      turns += s.turn;
+      why[s.why!] = (why[s.why!] ?? 0) + 1;
+      for (const e of s.log) if (e.k in cnt) cnt[e.k as keyof typeof cnt]++;
+    }
+    const p = (n: number) => `${Math.round((n * 100) / Math.max(1, M - draw))}%`;
+    const per = (n: number) => (n / M).toFixed(1);
+    console.log(`${d.padEnd(6)} 먼저 하는 쪽 승 ${p(first)} · 청군 승 ${p(blue)} · 무 ${draw} · 평균 ${per(turns)}턴 · ${Object.entries(why).map(([k, v]) => `${k} ${v}`).join(' ')} · 판마다 모병 ${per(cnt.buy)} 배 ${per(cnt.sail)} 습격 ${per(cnt.raided)} 겨울 손실 ${per(cnt.winter)}`);
   }
 }

@@ -49,28 +49,63 @@ export const MAP = {
   turns: 12,
   /** 기본 부대 (새 부대 · 처음 부대) */
   baseForce: { inf: 6, cav: 3, art: 1 } as Force,
-  /** 한 부대 병종별 최대 (합치기 · 배 지원군 · 새 부대가 지킨다. 전투에서 여러 부대가 함께 지킨 뒤에는 넘을 수 있다) */
-  cap: { inf: 12, cav: 6, art: 3 } as Force,
-  /** 한 진영 부대 수 최대 */
+  /** 한 부대 병종별 최대 (합치기 · 모병 · 배 지원군 · 배 상륙이 지킨다. 전투에서 여러 부대가 함께 지킨 뒤에는 넘을 수 있다) */
+  cap: { inf: 16, cav: 8, art: 4 } as Force,
+  /** 한 진영 부대 수 최대 (바다 위 부대도 센다) */
   maxArmies: 6,
-  /** 보급 열차: 이 턴마다 (짝수 턴) 진영 차례 처음에 */
-  supplyEvery: 2,
-  /** 철도역 하나당 열차가 싣고 오는 돈 */
-  moneyPerStation: 5,
-  /** 새 부대 값 */
-  unitCost: 10,
-  /** 첫 턴에 나중에 하는 진영이 들고 시작하는 돈 */
-  secondMoney: 5,
-  /** 그 진영 철도역 쪽 요새 부대에 더 받는 병력 */
-  secondForce: { inf: 6, cav: 2, art: 0 } as Force,
-  /** 배 지원군: 진영 차례 처음에 이 확률(%)로, 그 진영 바닷가 지역에 보병 */
+  /** 보급 열차: 진영 차례마다 처음에, 철도역 하나당 돈 (진영 특성 · 가을 수확은 그 위에) */
+  moneyPerStation: 3,
+  /** 가을 수확: 가을 보급에 더 오는 돈 */
+  harvest: 5,
+  /** 처음 돈 (두 진영, 첫 차례에 바로 새 부대 하나) */
+  startMoney: 10,
+  /**
+   * 첫 턴에 나중에 하는 진영이 더 받는 돈 · 그 진영 철도역 쪽 요새 부대에 더 받는 병력.
+   * 모병 · 매 차례 보급 · 수도를 지키는 AI 로 바뀐 뒤(2026-12-03) AI 끼리 400판에서 0 이 먼저 하는 쪽 승률 약 50% (sweep ⑧)
+   */
+  secondMoney: 0,
+  secondForce: { inf: 0, cav: 0, art: 0 } as Force,
+  /** 배 지원군: 진영 차례 처음에 이 확률(%)로, 그 진영 수도와 이어진 바닷가 지역에 보병 */
   shipPct: 25,
   shipInf: 3,
+  /** 봄: 강 지역 전투의 다리 힘 (평소 BTL.bridge.hp 3) */
+  springBridge: 2,
+  /** 겨울: 보급이 끊긴 부대가 진영 차례 처음에 잃는 병사 */
+  winterLoss: 1,
   /** 요새 공격 실패 때 잃는 보병 */
   fortFailInf: 2,
   /** AI 가 요새 공격 · 열차 습격을 할 때 성공 확률(%) — 혼자 하기에서 AI 쪽 액션은 화면 없이 확률로 정한다 (수도 요새는 절반) */
   aiFortPct: { easy: 30, normal: 45, hard: 60 } as Record<Difficulty, number>,
   aiRaidPct: { easy: 30, normal: 45, hard: 60 } as Record<Difficulty, number>,
+};
+
+/** 모병 (명령 'buy'): 종류 번호 = 기록의 숫자. 수도 또는 수도와 이어진 내 철도역에서 산다 */
+export const BUY = [
+  { name: '보병', emoji: '🔫', cost: 3, force: { inf: 2, cav: 0, art: 0 } as Force },
+  { name: '기병', emoji: '🐎', cost: 3, force: { inf: 0, cav: 1, art: 0 } as Force },
+  { name: '포병', emoji: '💣', cost: 5, force: { inf: 0, cav: 0, art: 1 } as Force },
+  /** 새 부대: 늘 새 부대 하나 (부대 수가 꽉 찼으면 그곳 부대에 더한다) */
+  { name: '새 부대', emoji: '🎖️', cost: 10, force: { inf: 6, cav: 3, art: 1 } as Force },
+] as const;
+export type BuyKind = 0 | 1 | 2 | 3;
+export const BUY_ARMY: BuyKind = 3;
+
+/** 계절: 한 턴 = 계절 하나, 1턴 = 봄 */
+export const SEASON_NAME = ['봄', '여름', '가을', '겨울'] as const;
+export const SEASON_EMOJI = ['🌸', '☀️', '🍂', '❄️'] as const;
+export type Season = 0 | 1 | 2 | 3;
+export const seasonOf = (turn: number): Season => (((Math.max(1, turn) - 1) % 4) as Season);
+
+/**
+ * 진영 지도 특성 (전투 특성은 battle.ts 쪽): [청군, 홍군]
+ *   청군 산업: 보급 때 철도역마다 돈 stationBonus 더
+ *   홍군 기마: 처음 부대마다 기병 startCav 더 · 보급 때 돈 supplyCut 덜 (0 아래로는 안 감)
+ * AI 끼리 400판 (sweep ⑧)으로 맞춘 값: 청 +1/역 · 홍 기병 +2 · 덜 받기 0 에서 청군 승률 약 50% (처음 안 +2/역 · 기병 +1 · −1 은 청군 약 70%).
+ */
+export const FACTION_MAP = {
+  stationBonus: [1, 0] as [number, number],
+  supplyCut: [0, 0] as [number, number],
+  startCav: [0, 2] as [number, number],
 };
 
 /** 기록 상한 */

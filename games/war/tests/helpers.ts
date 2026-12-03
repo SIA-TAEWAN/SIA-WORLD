@@ -1,4 +1,4 @@
-import {
+import { orderAct,
   BattleAi, LogWriter, MapAi, Solo, actionBot, createAction, createBattle, defenseBot, mixSeed, stepAction, stepBattle,
   type SoloAct, type SoloSetup,
 } from '../src/rules.ts';
@@ -17,7 +17,7 @@ export function autoplay(setup: SoloSetup, opts: { battles: 'auto' | 'play' | 'm
     let a: SoloAct;
     if (p.k === 'orders') {
       const o = me.nextOrder(g.s);
-      a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+      a = orderAct(o);
     } else if (p.k === 'battle') {
       const play = opts.battles === 'play' || (opts.battles === 'mix' && n++ % 2 === 0);
       if (!play) a = ['b', 0];

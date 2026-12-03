@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { orderAct,
   BattleAi, CAV, GO, INF, LogWriter, MapAi, RETREAT, Solo, createBattle, mixSeed, playBattleLog, stepBattle, verifySolo, WAR_RULES,
   type SoloAct, type SoloSetup,
 } from '../src/rules.ts';
@@ -67,7 +67,7 @@ describe('전투 안 🤖 자동 (Pilot)', () => {
         let a: SoloAct;
         if (p.k === 'orders') {
           const o = me.nextOrder(g.s);
-          a = o.t === 'move' ? ['m', o.army, o.to] : o.t === 'merge' ? ['g', o.a, o.b] : o.t === 'split' ? ['s', o.army, o.f.inf, o.f.cav, o.f.art] : ['e'];
+          a = orderAct(o);
         } else if (p.k === 'battle') {
           const cfg = g.battleConfig();
           const b = createBattle(cfg);
