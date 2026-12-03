@@ -1,14 +1,22 @@
 /**
- * 시아던전 상태 모양. 모든 칸은 정수 · 짧은 글자 · 숫자 배열뿐 (JSON 으로 저장 · 해시, 둘이 하기 롤백이 가볍게 복사).
+ * 시아던전 상태 모양. 모든 칸은 정수 · 짧은 글자 · 숫자 배열뿐 (JSON 으로 저장 · 해시, 둘이 하기 롤백이 가볍게 복사 — cloneState).
  * 좌표 단위는 config.ts 의 P (1px = 16). x = 길 방향, y = 깊이 (0 = 뒤), z = 높이.
+ * 새 칸을 넣으면 engine.ts cloneState 도 같이 본다 (배열 · 객체 칸은 거기서 복사).
  */
 import type { ClassId } from './data/classes.ts';
 import type { EnemyKind } from './data/enemies.ts';
+import type { PropKind } from './chapters/types.ts';
+
+export type { PropKind };
 
 /** 사람 동작 */
 export type HeroAct =
   | 'none' | 'atk' | 'upper' | 'jatk' | 'downAtk' | 'land' | 'dash' | 'tele' | 'dashAtk' | 'slide' | 'mega'
-  | 'guard' | 'guardEnd' | 'orb' | 'throw' | 'drink' | 'cast' | 'castEnd' | 'hurt' | 'down' | 'getup' | 'dead' | 'win';
+  | 'guard' | 'guardEnd' | 'shoot' | 'turn' | 'pick' | 'throw' | 'drink' | 'cast' | 'castEnd'
+  | 'hurt' | 'down' | 'getup' | 'grabbed' | 'frozen' | 'dead' | 'win';
+
+/** 사람이 있는 화면: 'main' 길 · 'room' 숨은 방 (동굴 절벽 턱) · 'wait' 숨은 방에서 나와 승강대 도착을 기다림 */
+export type Where = 'main' | 'room' | 'wait';
 
 export interface Hero {
   idx: number;
@@ -24,50 +32,74 @@ export interface Hero {
   xp: number;
   gold: number;
   score: number;
-  /** 'play' 움직임 · 'dead' 쓰러짐 (이어하기를 기다림 / 둘이 하기면 지켜봄) */
-  mode: 'play' | 'dead';
+  /** 'play' 움직임 · 'dead' 쓰러짐 (이어하기를 기다림 / 둘이 하기면 지켜봄) · 'gone' 둘이 하기에서 나감 */
+  mode: 'play' | 'dead' | 'gone';
+  where: Where;
   act: HeroAct;
   /** 이 동작에서 지난 틱 */
   actT: number;
   /** 지금 · 마지막 콤보 타 (0~2) */
   combo: number;
-  /** 다음 타를 눌러 둠 */
   queued: number;
-  /** 콤보 타가 끝난 뒤 지난 틱 */
   chainT: number;
-  /** 이번 동작이 이미 맞힌 요괴 id (한 동작에 한 번씩) */
+  /** 이번 동작이 이미 맞힌 것 id (한 동작에 한 번씩) */
   hitIds: number[];
-  /** 이번 콤보에서 맞힌 타 수 (3타 다 맞히면 보너스) */
   comboHits: number;
   /** 맞은 연속 횟수 · 마지막으로 맞은 틱 */
   hits: number;
   lastHitT: number;
   /** 무적 남은 틱 */
   inv: number;
-  /** 대시 · 미끄러지기 방향 (단위/틱) */
   mvx: number;
   mvy: number;
   /** 막기를 든 틱 (기사) */
   guard: number;
-  /** 이번 점프에서 점프 공격을 썼다 */
   jatkUsed: number;
   /** 지난 틱 입력 (누른 순간 찾기) */
   prev: number;
-  /** 마지막으로 ⚔️ · ⤴️ 를 누른 틱 (메가크래시 = 거의 같이) */
   atkEdge: number;
   jumpEdge: number;
-  /** 링 칸 개수 (RING_KINDS 순서: 단검 · 포션 · 마법 화살 · 화염구) */
+  /** 링 칸 개수 (RING_KINDS 순서) · 고른 칸 · 준비 중인 주문 칸 (-1 = 없음) */
   ring: number[];
-  /** 고른 링 칸 (RING_KINDS 번호) */
   sel: number;
-  /** 준비 중인 주문 (RING_KINDS 번호, -1 = 없음) */
   casting: number;
   kills: number;
+  // ---- 장비 ----
+  /** 무기 레벨 0~3 (EQUIP.wpnPct) · 갑옷 0~2 */
+  wpn: number;
+  arm: number;
+  /** 장신구 (ACCESSORIES id, 최대 3) */
+  acc: string[];
+  /** 이름 있는 무기: 0 없음 · 1 저주받은 무기 · 2 성스러운 무기 (성검) */
+  named: number;
+  /** 저주가 풀릴 때까지 남은 처치 수 */
+  curse: number;
+  /** 부활 깃털 (최대 1) · 이 판에 상점에서 산 깃털 수 */
+  feather: number;
+  feathersBought: number;
+  // ---- 잠깐 걸린 것 (틱) ----
+  haste: number;
+  bless: number;
+  holy: number;
+  /** 특수 버튼 기다리는 시간 (성직자 언데드 없애기) */
+  spCd: number;
+  /** 마법사 마력 방패 (장마다 1) */
+  manaShield: number;
+  /** 붙잡힘: 빠져나오는 데 남은 누름 · 붙잡은 요괴 id */
+  grab: number;
+  grabBy: number;
+  // ---- 장 사이 ----
+  shopDone: number;
+  /** 갈림길에서 고른 번호 (-1 = 아직) */
+  routePick: number;
+  /** 쓰러진 채 [끝내기] 를 누름 (둘이 하기: 둘 다 누르면 게임오버) */
+  giveUp: number;
 }
 
 export type EnemyState =
-  | 'enter' | 'idle' | 'chase' | 'turn' | 'wind' | 'recover' | 'hurt' | 'air' | 'down' | 'getup' | 'dying'
-  | 'bWarn' | 'bCharge' | 'bGap' | 'bUp' | 'bAir' | 'bSummon' | 'bStag';
+  | 'enter' | 'sleep' | 'idle' | 'chase' | 'turn' | 'wind' | 'recover' | 'hurt' | 'air' | 'down' | 'getup' | 'dying' | 'flee'
+  | 'gwind' | 'grab' | 'swoop' | 'rise' | 'tele' | 'held'
+  | 'bWarn' | 'bCharge' | 'bDizzy' | 'bGap' | 'bUp' | 'bAir' | 'bThrow' | 'bStomp' | 'bSummon' | 'bStag';
 
 export interface Enemy {
   id: number;
@@ -76,7 +108,6 @@ export interface Enemy {
   y: number;
   z: number;
   vz: number;
-  /** 넘어질 때 미끄러짐 (단위/틱) */
   vx: number;
   dir: 1 | -1;
   hp: number;
@@ -84,14 +115,10 @@ export interface Enemy {
   st: EnemyState;
   t: number;
   cd: number;
-  /** 알아봄 (사람을 쫓아 공격) */
   alert: number;
-  /** 쫓는 사람 */
   target: number;
-  /** 나와서 서 있을 자리 */
   postX: number;
   postY: number;
-  /** 공중에서 더 맞은 수 */
   juggle: number;
   /** 마지막으로 맞은 틱 (-1 = 없음, 화면 체력 막대) */
   hitT: number;
@@ -105,11 +132,22 @@ export interface Enemy {
   summons: number;
   /** 도깨비불: 남은 틱 */
   life: number;
-  /** 점수 · 경험치를 주지 않는다 (보스가 부른 것) */
+  /** 점수 · 경험치 · 금화 · 저주 처치 수를 주지 않는다 (보스가 부른 것 · 늪 요괴 조각 · 도망) */
   noReward: number;
+  /** 독침으로 약해짐 (틱) */
+  weak: number;
+  /** 붙잡기 · 얼음 · 언데드 없애기로 멈춤 (틱) — held 상태에서 */
+  hold: number;
+  /** 망령: 이미 한 번 일어남 · 늪 요괴: 갈라진 횟수 */
+  revived: number;
+  /** 같은 무리 번호 (대장이 쓰러지면 도망) */
+  wave: number;
+  /** 막은 틱 (화면 표시) */
+  blockT: number;
 }
 
-export type ShotKind = 'rock' | 'dagger' | 'orb';
+export type ShotKind =
+  | 'rock' | 'dagger' | 'orb' | 'arrow' | 'knife' | 'sarrow' | 'hammer' | 'oil' | 'dart' | 'efire' | 'eice' | 'boulder';
 export interface Shot {
   id: number;
   kind: ShotKind;
@@ -117,13 +155,19 @@ export interface Shot {
   y: number;
   z: number;
   vx: number;
+  vz: number;
   /** 쏜 사람 (-1 = 요괴) */
   owner: number;
   dmg: number;
   life: number;
+  /** 망치: 돌아오는 중 (1) · 날아간 거리 */
+  ret: number;
+  dist: number;
+  /** 망치가 이번 길에 맞힌 요괴 id */
+  hits: number[];
 }
 
-export type DropKind = 'gold' | 'gem' | 'food' | 'potion' | 'dagger';
+export type DropKind = 'gold' | 'gem' | 'food' | 'item' | 'cursed' | 'holy';
 export interface Drop {
   id: number;
   kind: DropKind;
@@ -133,24 +177,68 @@ export interface Drop {
   vz: number;
   /** 금화 · 체력 · 개수 */
   value: number;
+  /** item: 물건 글자 (data/spells.ts) */
+  item: string;
   /** 남은 틱 (0 = 안 사라짐) */
   life: number;
+  /** 숨은 방 안 (1) */
+  room: number;
 }
 
-export type PropKind = 'sack' | 'chest' | 'jar' | 'cart';
 export interface Prop {
   id: number;
   kind: PropKind;
   x: number;
   y: number;
+  /** 0 = 안 부서짐 */
   hp: number;
-  /** 부서지면 떨어뜨릴 것 ('gold' · 'gem' · 'food' · 'bigFood' · 'potion' · 'dagger5') */
   items: string[];
-  /** 도적에게 반짝임 (M3a) */
+  /** 도적에게 반짝임 · 숨은 보물 */
   glint: number;
-  /** 부서짐 · 맞은 틱 */
+  hidden: number;
+  /** 덫 0 없음 · 1 독 가스 · 2 폭발 */
+  trap: number;
+  /** 높이 (px, 다락 상자) */
+  alt: number;
+  /** 불붙는 건초 */
+  fuel: number;
+  /** 불 뿜는 석상: 방향 · 간격 · 거리 (px) */
+  dir: number;
+  every: number;
+  range: number;
+  /** 구간 번호 */
+  sec: number;
   broken: number;
   hitT: number;
+}
+
+/** 미는 석상 (정수 칸) */
+export interface Statue {
+  id: number;
+  sec: number;
+  c: number;
+  r: number;
+  c0: number;
+  r0: number;
+}
+
+/** 장치: 황소 돌진 · 기름병 불길 · 불붙은 건초 · 불 뿜기 · 덫 */
+export interface Hazard {
+  id: number;
+  kind: 'bull' | 'fire' | 'burn' | 'breath' | 'trap';
+  x: number;
+  y: number;
+  /** 지난 틱 (음수 = 아직 기다림) */
+  t: number;
+  /** 남는 틱 */
+  life: number;
+  dir: number;
+  /** 줄 (황소 · 불 뿜기) · 반지름 · 거리 (px) */
+  lane: number;
+  r: number;
+  /** 이미 맞은 사람 (비트) · 요괴 id */
+  hitP: number;
+  hitE: number[];
 }
 
 /** 아직 안 나온 요괴 (무리에서 차례로) */
@@ -158,23 +246,48 @@ export interface Spawn {
   kind: EnemyKind;
   x: number;
   y: number;
+  z: number;
   postX: number;
   postY: number;
   delay: number;
   alert: number;
+  wave: number;
 }
 
-/** 주문 화면 멈춤 */
+/** 주문 화면 멈춤: 쓴 사람 · 링 칸 번호 */
 export interface Freeze {
   t: number;
-  /** 쓴 사람 */
   p: number;
-  /** RING_KINDS 번호 */
   k: number;
 }
 
+/** 승강 구간 */
+export interface Lift {
+  /** 움직인 틱 (배경 흐름) */
+  t: number;
+  /** 다음 무리까지 기다리는 틱 */
+  next: number;
+  arrived: number;
+  /** 절벽 턱: 남은 틱 (0 = 아직, -1 = 지나감) */
+  ledge: number;
+  /** 다음에 나올 무리 번호 · 숨은 방 물건을 놓았음 (1) */
+  wave: number;
+  room: number;
+}
+
+/** 장 결과 (경험치 · 금화 정산 화면) */
+export interface ChapterResult {
+  xp: number;
+  gold: number;
+  timeBonus: number;
+  noContinue: number;
+  /** 장을 시작할 때 레벨 (사람마다) */
+  lv0: number[];
+  sec: number;
+}
+
 /** 틱 입력과 따로 기록하는 선택 (그 틱의 step 앞에서 적용) */
-export type CommandKind = 'ring' | 'continue' | 'skip';
+export type CommandKind = 'ring' | 'continue' | 'skip' | 'buy' | 'shopDone' | 'route' | 'curse' | 'leave';
 export interface Command {
   tick: number;
   p: number;
@@ -184,70 +297,128 @@ export interface Command {
 
 export type GameEvent =
   | { t: 'swing'; p: number; n: number }
-  | { t: 'hit'; p: number; e: number; dmg: number; x: number; y: number; z: number; down: boolean; kind: string }
+  | { t: 'hit'; p: number; e: number; dmg: number; x: number; y: number; z: number; down: boolean; kind: string; gap?: boolean; weak?: boolean }
+  | { t: 'eblock'; e: number; x: number; y: number; z: number }
   | { t: 'kill'; p: number; e: number; kind: EnemyKind }
+  | { t: 'rise'; e: number }
+  | { t: 'split'; e: number; piece: number }
+  | { t: 'fall'; e: number }
+  | { t: 'flee' }
   | { t: 'hurt'; p: number; dmg: number; down: boolean }
   | { t: 'block'; p: number }
   | { t: 'jump'; p: number }
   | { t: 'dash'; p: number; tele: boolean }
   | { t: 'mega'; p: number }
-  | { t: 'orb'; p: number }
-  | { t: 'throw'; p: number }
+  | { t: 'shoot'; p: number; kind: ShotKind }
+  | { t: 'turn'; p: number; x: number; y: number; targets: number[] }
+  | { t: 'throw'; p: number; kind: ShotKind }
   | { t: 'heal'; p: number; hp: number }
   | { t: 'cast'; p: number; k: number }
   | { t: 'castCancel'; p: number }
   | { t: 'freeze'; p: number; k: number }
   | { t: 'spell'; p: number; k: number; x: number; y: number; targets: number[] }
-  | { t: 'pick'; p: number; kind: DropKind; value: number }
+  | { t: 'buff'; p: number; kind: 'haste' | 'bless' | 'holy' | 'cloak' }
+  | { t: 'pick'; p: number; kind: DropKind; value: number; item: string }
   | { t: 'break'; prop: number; kind: PropKind }
+  | { t: 'open'; prop: number; p: number }
+  | { t: 'trap'; prop: number; x: number; y: number }
+  | { t: 'burn'; prop: number }
   | { t: 'levelUp'; p: number; lv: number }
   | { t: 'rock'; e: number }
-  | { t: 'bossWarn'; kind: 'charge' | 'slam' }
+  | { t: 'grab'; p: number; e: number }
+  | { t: 'escape'; p: number }
+  | { t: 'thrown'; p: number }
+  | { t: 'eTele'; e: number }
+  | { t: 'bossWarn'; kind: 'charge' | 'slam' | 'throw' | 'stomp' }
   | { t: 'bossSlam'; x: number; y: number }
+  | { t: 'stomp'; x: number; y: number }
+  | { t: 'dizzy' }
   | { t: 'summon' }
   | { t: 'stagger' }
+  | { t: 'phase'; n: number }
+  | { t: 'bull'; lane: number; dir: number }
+  | { t: 'breath'; prop: number }
+  | { t: 'push'; statue: number }
+  | { t: 'plates'; sec: number; on: number; all: number }
+  | { t: 'solved'; sec: number }
+  | { t: 'bell'; sec: number }
+  | { t: 'wake'; e: number }
+  | { t: 'curseAsk'; p: number; drop: number }
+  | { t: 'cursed'; p: number }
+  | { t: 'holyWeapon'; p: number; from: 'shrine' | 'lifted' }
+  | { t: 'feather'; p: number }
+  | { t: 'manaShield'; p: number }
+  | { t: 'meditate'; p: number }
   | { t: 'wave'; section: number; wave: number }
   | { t: 'go' }
+  | { t: 'pull'; p: number }
   | { t: 'tip'; id: string }
   | { t: 'section'; section: number }
+  | { t: 'stairs'; dir: 'up' | 'down' }
+  | { t: 'ledge' }
+  | { t: 'room'; p: number; enter: boolean }
+  | { t: 'arrive' }
   | { t: 'boss' }
   | { t: 'die'; p: number }
   | { t: 'continue'; p: number }
   | { t: 'clear' }
+  | { t: 'shop' }
+  | { t: 'buy'; p: number; code: string }
+  | { t: 'route'; options: string[] }
+  | { t: 'routed'; id: string; random: boolean }
+  | { t: 'chapter'; no: number; id: string }
+  | { t: 'leave'; p: number }
+  | { t: 'end'; won: boolean }
   | { t: 'over' };
+
+export type Phase = 'intro' | 'play' | 'door' | 'stairs' | 'dead' | 'clear' | 'shop' | 'route' | 'end' | 'over';
 
 export interface GameState {
   rules: number;
   seed: number;
   rng: number;
   tick: number;
-  /** 'intro' 들어가기 대사 · 'play' · 'door' 보스방으로 · 'dead' 쓰러져 이어하기를 기다림 · 'clear' 장 클리어 · 'over' 게임오버 */
-  phase: 'intro' | 'play' | 'door' | 'dead' | 'clear' | 'over';
+  /**
+   * 'intro' 들어가기 대사 · 'play' · 'door' 보스방으로 · 'stairs' 층 넘어가기 · 'dead' 모두 쓰러져 이어하기를 기다림 ·
+   * 'clear' 장 결과 · 'shop' 상점 · 'route' 갈림길 · 'end' 판 끝 (다 깸 / 아직 없는 장) · 'over' 게임오버
+   */
+  phase: Phase;
   phaseT: number;
+  /** 몇 장 (1~8) · 지역 id · 지나온 지역 */
   chapter: number;
+  region: string;
+  path: string[];
+  /** ?route= 시험용 갈 길 (갈림길에서 저절로) */
+  plan: string[];
   /** 지금 구간 (장 데이터 sections 번호, 마지막 다음 = 보스방) */
   section: number;
-  /** 이 구간에서 다음에 나올 무리 */
   wave: number;
   /** 무리와 싸우는 중 (화면 고정) */
   lock: number;
-  /** 'GO →' 표시 */
   go: number;
   /** 화면 왼쪽 끝 (단위) — 엔진 상태 (요괴 나오는 때가 화면 위치에 달려 있어서) */
   camX: number;
-  /** 보스방에 있음 */
   bossRoom: number;
+  /** 층 (층 넘어가기 · 승강 구간을 지날 때마다 ±1, 화면 배경 높이) */
+  floor: number;
   players: Hero[];
   enemies: Enemy[];
   shots: Shot[];
   drops: Drop[];
   props: Prop[];
+  statues: Statue[];
+  hazards: Hazard[];
   spawns: Spawn[];
   freeze: Freeze | null;
+  lift: Lift | null;
+  /** 석상 기믹을 푼 구간 (비트) */
+  solved: number;
   /** 주문 금지 남은 틱 (두 사람 모두) */
   spellLock: number;
   /** 구간에서 아무 요괴도 안 맞은 틱 */
   noHit: number;
+  /** 둘이 하기 GO: 뒤 사람이 오른쪽 절반에 안 온 틱 */
+  straggle: number;
   /** 남은 이어하기 (혼자 2 · 둘이 함께 4) · 쓴 수 */
   continues: number;
   continuesUsed: number;
@@ -255,10 +426,19 @@ export interface GameState {
   best: number;
   /** 이 장에서 지난 틱 (시간 보너스) */
   chapterT: number;
-  /** 보여 준 팁 (비트) */
-  tips: number;
+  /** 이 장을 시작할 때 사람별 [경험치, 금화] (장 결과 정산) */
+  chapterStart: number[];
+  result: ChapterResult | null;
+  /** 갈림길에 보일 지역 id (장 표 ROUTES 그대로 — 없는 장도 보이고 못 고름) */
+  routeOpts: string[];
+  /** 보여 준 팁 id */
+  tips: string[];
+  /** 끝: 1 = 8장까지 다 깸 */
+  won: number;
   /** 시험용: 안 죽음 (?god=1, 테스트 모드만 — 기록에도 같이 남는다) */
   god: number;
+  /** 처음 사람 수 (둘이 하기 = 2, 한 명이 나가도 그대로) */
+  duo: number;
   nextId: number;
   events: GameEvent[];
 }

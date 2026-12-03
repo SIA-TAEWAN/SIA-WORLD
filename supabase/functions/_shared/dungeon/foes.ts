@@ -1,0 +1,472 @@
+/**
+ * 요괴 · 보스 한 틱 (PRD 「요괴 (적)」, 보스 패턴은 data/enemies.ts BOSSES 표).
+ *  - melee: 졸개 · 방패 · 대장 · 망령 · 늪 · 그림자 무사 · 석상 요괴 (다가가 휘두르기)
+ *  - thrower: 거리를 두고 밤송이 · club: 내려치기와 잡아 던지기 번갈아 · winged: 떠 있다가 급강하
+ *  - caster: 거리를 두고 불 · 얼음, 가끔 순간 이동 · wisp: 천천히 따라옴 (보스가 부름) · boss: bossStep
+ */
+import {
+  COMBAT, DEPTH, ENEMIES, FOE, GIMMICK, HERO_BODY, LIMITS, P, ROCK, clamp, idiv, pct, sign,
+  type BossDef, type EnemyKind,
+} from './config.ts';
+import { randInt } from './rng.ts';
+import {
+  G, VIEW_W, active, bdef, bossPhase, edef, emit, enemySolid, hurtHero, killEnemy, newEnemyBase, onScreen, setAct, tip, tryMove, u10, yMinAt,
+} from './core.ts';
+import { enemyShot } from './magic.ts';
+import type { Enemy, GameState, Hero } from './types.ts';
+
+export const newEnemy = newEnemyBase;
+
+function nearestHero(s: GameState, e: Enemy): Hero | null {
+  let best: Hero | null = null;
+  let bd = 0;
+  for (const p of s.players) {
+    if (!active(p)) continue;
+    const d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 2;
+    if (!best || d < bd) { best = p; bd = d; }
+  }
+  return best;
+}
+/** 노리는 사람: 마지막에 자기를 때린 사람 (없으면 가까운 사람) */
+function targetOf(s: GameState, e: Enemy): Hero | null {
+  const t = s.players[e.target];
+  if (t && active(t)) return t;
+  const n = nearestHero(s, e);
+  if (n) e.target = n.idx;
+  return n;
+}
+
+function enemyMove(s: GameState, e: Enemy, dx: number, dy: number, solid = true) {
+  const d = edef(e);
+  let mx = dx, my = dy;
+  if (e.weak > 0) { mx = idiv(mx * 6, 10); my = idiv(my * 6, 10); }
+  tryMove(s, 1, e.id, e, mx, my, d.bw * P, d.bd * P, d.h * P, idiv(u10(d.walkY10), 2), solid && enemySolid(e));
+}
+
+/** 바라볼 방향이 바뀌면 돌아서는 시간 (모든 요괴 약 0.3초 — 도적이 등 뒤를 노리는 틈) */
+function face(e: Enemy, want: number): boolean {
+  if (want === 0 || want === e.dir) return true;
+  e.st = 'turn';
+  e.t = 0;
+  return false;
+}
+
+/** 앞쪽 사람을 친다 (휘두르기가 끝나는 틱) */
+function strike(s: GameState, e: Enemy, dmg: number, reach: number, down = false) {
+  for (const p of s.players) {
+    if (!active(p)) continue;
+    const fx = (p.x - e.x) * e.dir;
+    if (fx >= -8 * P && fx <= reach * P + HERO_BODY.bw * P && Math.abs(p.y - e.y) <= COMBAT.tol * P + HERO_BODY.bd * P && p.z < 56 * P) hurtHero(s, p, dmg, e.x, { down });
+  }
+}
+
+export function enemyStep(s: GameState, e: Enemy) {
+  const d = edef(e);
+  e.t++;
+  if (e.cd > 0) e.cd--;
+  if (e.weak > 0) e.weak--;
+  if (bdef(e)) { bossStep(s, e, bdef(e)!); return; }
+
+  // 공중 · 넘어짐 · 쓰러짐
+  if (e.st === 'air' || (e.st === 'dying' && e.z > 0)) {
+    e.x += e.vx;
+    e.vz -= G;
+    e.z += e.vz;
+    // 승강대 밖으로 밀려나면 떨어져 바로 쓰러짐 (큰 요괴는 가장자리에서 멈춤)
+    if (s.lift && !s.lift.arrived && e.st === 'air') {
+      if (e.x < s.camX + 12 * P || e.x > s.camX + VIEW_W - 12 * P) {
+        if (!d.big) { emit(s, { t: 'fall', e: e.id }); killEnemy(s, e.target, e, e.vx >= 0 ? 1 : -1); e.z = 0; e.t = 30; return; }
+        e.x = clamp(e.x, s.camX + 12 * P, s.camX + VIEW_W - 12 * P);
+      }
+    }
+    if (e.z <= 0) {
+      e.z = 0; e.vz = 0; e.vx = 0;
+      if (e.st === 'air') { e.st = 'down'; e.t = 0; }
+    }
+    return;
+  }
+  if (e.st === 'dying') { if (e.t < 10) e.x += e.vx; return; }
+  if (e.st === 'flee') {
+    // 도망: 가까운 화면 끝 쪽으로 달려 나간다 (경험치 없음)
+    const away = e.x >= s.camX + idiv(VIEW_W, 2) ? 1 : -1;
+    e.dir = away;
+    e.x += away * u10(FOE.fleeSpeed10);
+    if (!onScreen(s, e.x, -80 * P)) { e.st = 'dying'; e.t = 999; }
+    return;
+  }
+  if (e.st === 'down') { if (e.t >= COMBAT.enemyDown) { e.st = 'getup'; e.t = 0; } return; }
+  if (e.st === 'getup') {
+    if (e.t >= COMBAT.enemyGetup) {
+      e.st = 'chase'; e.t = 0; e.alert = 1;
+      if (e.hp <= 0) { e.hp = Math.max(1, pct(e.maxHp, d.revivePct ?? 50)); emit(s, { t: 'rise', e: e.id }); }
+    }
+    return;
+  }
+  if (e.st === 'hurt') { if (e.t >= d.stun) { e.st = 'chase'; e.t = 0; } return; }
+  if (e.st === 'held') { e.hold--; if (e.hold <= 0) { e.hold = 0; e.st = 'chase'; e.t = 0; } return; }
+  if (e.st === 'turn') { if (e.t >= COMBAT.turn) { e.dir = e.dir === 1 ? -1 : 1; e.st = 'chase'; e.t = 0; } return; }
+  if (e.st === 'sleep') {
+    // 깨어나는 석상: 다가가면 깨어남
+    for (const p of s.players) if (active(p) && Math.abs(p.x - e.x) <= GIMMICK.wakeDist * P && Math.abs(p.y - e.y) <= 40 * P) { e.st = 'chase'; e.t = 0; e.alert = 1; emit(s, { t: 'wake', e: e.id }); break; }
+    return;
+  }
+
+  if (d.ai === 'wisp') { wispStep(s, e); return; }
+
+  const speedX = u10(d.walk10), speedY = u10(d.walkY10);
+  if (e.st === 'enter') {
+    if (e.z > 0 && d.ai !== 'winged') {
+      // 위에서 떨어짐 (그림자 예고) — 깔린 사람은 조금 다침
+      e.vz -= G;
+      e.z = Math.max(0, e.z + e.vz);
+      if (e.z === 0) {
+        e.vz = 0;
+        for (const p of s.players) if (active(p) && p.z === 0 && Math.abs(p.x - e.x) < (d.bw + HERO_BODY.bw) * P && Math.abs(p.y - e.y) < (d.bd + HERO_BODY.bd) * P) hurtHero(s, p, FOE.dropDmg, e.x);
+        e.st = e.alert ? 'chase' : 'idle'; e.t = 0;
+        foeTip(s, e);
+      }
+      return;
+    }
+    const dx = e.postX - e.x, dy = e.postY - e.y;
+    enemyMove(s, e, clamp(dx, -speedX, speedX), clamp(dy, -speedY, speedY), false);
+    if (d.ai === 'winged') e.z = Math.min(FOE.hoverZ * P, e.z + 3 * P);
+    if (dx !== 0) e.dir = dx > 0 ? 1 : -1;
+    if (Math.abs(dx) <= speedX && Math.abs(dy) <= speedY) {
+      e.st = e.alert ? 'chase' : 'idle';
+      e.t = 0;
+      foeTip(s, e);
+    }
+    return;
+  }
+
+  if (d.ai === 'club' && (e.st === 'gwind' || e.st === 'grab')) { clubGrabStep(s, e); return; }
+  if (d.ai === 'winged' && (e.st === 'swoop' || e.st === 'rise')) { swoopStep(s, e); return; }
+  if (d.ai === 'caster' && e.st === 'tele') { casterTele(s, e); return; }
+
+  if (e.st === 'wind') {
+    if (e.t >= d.atk.wind) {
+      e.st = 'recover';
+      e.t = 0;
+      e.cd = d.atk.cd;
+      if (d.ai === 'thrower') {
+        enemyShot(s, e, 'rock', ROCK.speed, d.atk.dmg);
+        emit(s, { t: 'rock', e: e.id });
+      } else if (d.ai === 'caster') {
+        enemyShot(s, e, e.pat % 2 ? 'eice' : 'efire', FOE.spellSpeed, e.pat % 2 ? idiv(d.atk.dmg, 2) : d.atk.dmg);
+        e.pat++;
+        emit(s, { t: 'rock', e: e.id });
+      } else {
+        strike(s, e, d.atk.dmg, d.atk.reach, d.ai === 'club');
+      }
+    }
+    return;
+  }
+  if (e.st === 'recover') { if (e.t >= d.atk.recover) { e.st = 'chase'; e.t = 0; } return; }
+
+  // 날개 요괴: 떠 있는 높이로 돌아감
+  if (d.ai === 'winged' && e.z < FOE.hoverZ * P) e.z = Math.min(FOE.hoverZ * P, e.z + 3 * P);
+
+  // 알아보기: 범위 안에 사람이 오면 (화면 안에서), 또는 맞으면 (hitEnemy)
+  if (!e.alert) {
+    for (const p of s.players) if (active(p) && Math.abs(p.x - e.x) <= d.aggro * P && Math.abs(p.y - e.y) <= 120 * P && onScreen(s, e.x)) e.alert = 1;
+  }
+  if (!e.alert) {
+    const side = idiv(s.tick + e.id * 37, 150) % 2 === 0 ? 1 : -1;
+    const wantX = e.postX + side * 30 * P;
+    const dx = wantX - e.x;
+    if (Math.abs(dx) > speedX) { const want = sign(dx); if (face(e, want)) enemyMove(s, e, want * idiv(speedX, 2), 0); }
+    return;
+  }
+
+  const h = targetOf(s, e);
+  if (!h) return;
+  e.st = 'chase';
+  const side = e.x >= h.x ? 1 : -1;
+  const wantDir = h.x >= e.x ? 1 : -1;
+  const ready = onScreen(s, e.x, 20 * P);
+  if (d.ai === 'thrower' || d.ai === 'caster') {
+    const dist = Math.abs(h.x - e.x);
+    const dy = h.y - e.y;
+    const near = d.ai === 'caster' ? 220 : 150, far = d.ai === 'caster' ? 400 : 330;
+    let mx = 0;
+    if (dist < near * P) mx = side * speedX;
+    else if (dist > far * P) mx = -side * speedX;
+    if (e.x < s.camX + 40 * P) mx = speedX; else if (e.x > s.camX + VIEW_W - 40 * P) mx = -speedX;
+    const my = Math.abs(dy) > 6 * P ? sign(dy) * speedY : 0;
+    if (!face(e, wantDir)) return;
+    if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my);
+    if (d.ai === 'caster') {
+      e.left++;
+      if (e.left >= FOE.teleEvery && ready) { e.left = 0; e.st = 'tele'; e.t = 0; return; }
+    }
+    if (e.cd === 0 && ready && Math.abs(dy) <= COMBAT.tol * P && dist >= 110 * P && dist <= d.atk.reach * P) { e.st = 'wind'; e.t = 0; }
+    return;
+  }
+  if (d.ai === 'winged') {
+    // 사람 옆 위로 날아가 급강하
+    const wantX = h.x + side * 90 * P;
+    const dx = wantX - e.x, dy = h.y - e.y;
+    if (onScreen(s, e.x, 10 * P) || true) {
+      e.x += Math.abs(dx) > 4 * P ? sign(dx) * speedX : 0;
+      e.y = clamp(e.y + (Math.abs(dy) > 4 * P ? sign(dy) * speedY : 0), yMinAt(s, e.x) + d.bd * P, DEPTH - d.bd * P);
+    }
+    e.dir = wantDir as 1 | -1;
+    if (e.cd === 0 && ready && Math.abs(dx) < 30 * P && Math.abs(dy) < 10 * P && e.z >= FOE.hoverZ * P - 4 * P) {
+      e.st = 'swoop'; e.t = 0; e.aimX = 0; e.aimY = h.x;
+    }
+    return;
+  }
+  // 다가가 휘두르기 (졸개 · 방패 · 대장 · 망령 · 늪 · 그림자 무사 · 석상 요괴 · 방망이)
+  const wantX = h.x + side * (d.atk.reach - 18) * P;
+  let dx = wantX - e.x;
+  const dy = h.y - e.y;
+  if (!onScreen(s, e.x, 10 * P)) dx = e.x < s.camX ? speedX * 4 : -speedX * 4;
+  const mx = Math.abs(dx) > 4 * P ? sign(dx) * speedX : 0;
+  const my = Math.abs(dy) > 4 * P ? sign(dy) * speedY : 0;
+  if (!face(e, wantDir)) return;
+  if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my);
+  const fx = (h.x - e.x) * e.dir;
+  if (e.cd === 0 && ready && fx > 0 && fx <= d.atk.reach * P + HERO_BODY.bw * P && Math.abs(dy) <= COMBAT.tol * P) {
+    // 방망이 도깨비: 내려치기와 잡기를 번갈아
+    if (d.ai === 'club' && e.pat++ % 2 === 1 && fx <= FOE.grabReach * P + HERO_BODY.bw * P) { e.st = 'gwind'; e.t = 0; return; }
+    e.st = 'wind'; e.t = 0;
+  }
+}
+
+/** 처음 나오는 요괴 팁 (장 데이터 tips 의 'foe:<kind>') */
+function foeTip(s: GameState, e: Enemy) {
+  tip(s, `foe:${e.kind}`);
+}
+
+function wispStep(s: GameState, e: Enemy) {
+  const d = edef(e);
+  if (e.life > 0) {
+    e.life--;
+    if (e.life <= 0) { e.st = 'dying'; e.t = 0; e.noReward = 1; return; }
+  }
+  const h = targetOf(s, e);
+  if (!h) return;
+  e.x += sign(h.x - e.x) * u10(d.walk10);
+  e.y += sign(h.y - e.y) * u10(d.walkY10);
+  e.dir = h.x >= e.x ? 1 : -1;
+  if (e.cd === 0 && Math.abs(h.x - e.x) <= d.atk.reach * P && Math.abs(h.y - e.y) <= COMBAT.tol * P && h.z < 60 * P) {
+    if (hurtHero(s, h, d.atk.dmg, e.x)) e.cd = d.atk.cd;
+  }
+}
+
+/** 방망이 도깨비: 잡기 준비 → 붙잡음 (사람은 연타로 빠져나옴) → 시간이 지나면 던짐 */
+function clubGrabStep(s: GameState, e: Enemy) {
+  const d = edef(e);
+  if (e.st === 'gwind') {
+    if (e.t < FOE.grabWind) return;
+    const h = s.players[e.target];
+    const fx = h ? (h.x - e.x) * e.dir : -1;
+    if (h && active(h) && h.inv === 0 && h.z === 0 && fx > 0 && fx <= FOE.grabReach * P + HERO_BODY.bw * P && Math.abs(h.y - e.y) <= COMBAT.tol * P + HERO_BODY.bd * P &&
+      h.act !== 'mega' && h.act !== 'tele' && h.act !== 'down' && h.act !== 'getup' && h.act !== 'grabbed' && !(h.act === 'guard')) {
+      setAct(h, 'grabbed');
+      h.grab = FOE.grabPresses;
+      h.grabBy = e.id;
+      h.casting = -1;
+      e.st = 'grab'; e.t = 0;
+      emit(s, { t: 'grab', p: h.idx, e: e.id });
+    } else { e.st = 'recover'; e.t = 0; e.cd = d.atk.cd; }
+    return;
+  }
+  // grab
+  const h = s.players.find((q) => q.grabBy === e.id);
+  if (!h || h.act !== 'grabbed') { e.st = 'recover'; e.t = 0; e.cd = d.atk.cd; return; }
+  h.x = e.x + e.dir * (d.bw + HERO_BODY.bw) * P;
+  h.y = e.y;
+  if (e.t >= FOE.grabHold) {
+    // 던짐: 반대쪽으로 넘어뜨림
+    h.grabBy = 0; h.grab = 0;
+    setAct(h, 'none');
+    e.st = 'recover'; e.t = 0; e.cd = d.atk.cd;
+    hurtHero(s, h, FOE.grabDmg, e.x, { down: true, unblockable: true });
+    h.mvx = e.dir * 5 * P;
+    emit(s, { t: 'thrown', p: h.idx });
+  }
+}
+
+/** 날개 요괴 급강하 → 다시 오름 */
+function swoopStep(s: GameState, e: Enemy) {
+  const d = edef(e);
+  if (e.st === 'swoop') {
+    const k = Math.min(FOE.swoopT, e.t);
+    e.z = Math.max(16 * P, FOE.hoverZ * P - idiv((FOE.hoverZ - 16) * P * k, FOE.swoopT));
+    e.x += e.dir * u10(d.walk10);
+    if (!e.aimX) {
+      for (const p of s.players) {
+        if (!active(p) || Math.abs(p.x - e.x) > (d.atk.reach + HERO_BODY.bw) * P || Math.abs(p.y - e.y) > COMBAT.tol * P + HERO_BODY.bd * P) continue;
+        if (Math.abs(p.z + 70 * P - e.z) > 90 * P) continue;
+        if (hurtHero(s, p, d.atk.dmg, e.x)) e.aimX = 1;
+      }
+    }
+    if (e.t >= FOE.swoopT + 8) { e.st = 'rise'; e.t = 0; e.cd = d.atk.cd; }
+    return;
+  }
+  e.z = Math.min(FOE.hoverZ * P, e.z + idiv((FOE.hoverZ - 16) * P, FOE.riseT));
+  if (e.t >= FOE.riseT) { e.st = 'chase'; e.t = 0; }
+}
+
+/** 요술 요괴 순간 이동: 사라졌다가 사람 둘레 다른 자리에 나타남 (시드 난수) */
+function casterTele(s: GameState, e: Enemy) {
+  const d = edef(e);
+  if (e.t === 10) {
+    const h = targetOf(s, e);
+    const base = h ? h.x : e.x;
+    const side = randInt(s, 2) ? 1 : -1;
+    const dist = (240 + randInt(s, 120)) * P;
+    e.x = clamp(base + side * dist, s.camX + 60 * P, s.camX + VIEW_W - 60 * P);
+    const y0 = yMinAt(s, e.x) + d.bd * P;
+    e.y = y0 + randInt(s, Math.max(1, DEPTH - d.bd * P - y0));
+    e.dir = h && h.x >= e.x ? 1 : -1;
+    emit(s, { t: 'eTele', e: e.id });
+  }
+  if (e.t >= 22) { e.st = 'chase'; e.t = 0; }
+}
+
+// ---------------- 보스 ----------------
+
+const paced = (v: number, pacePct?: number) => (pacePct ? idiv(v * pacePct, 100) : v);
+
+export function bossStep(s: GameState, e: Enemy, b: BossDef) {
+  const d = edef(e);
+  if (e.stagCd > 0 && e.st !== 'bStag') e.stagCd--;
+  const h = targetOf(s, e);
+  const { ph, i: phaseNo } = bossPhase(e, b);
+  if (phaseNo > e.summons >> 8) { e.summons = (phaseNo << 8) | (e.summons & 255); emit(s, { t: 'phase', n: phaseNo }); }
+  const pace = ph.pacePct;
+  const margin = Math.max(d.bw + 30, b.margin) * P;
+  const minX = s.camX + margin, maxX = s.camX + VIEW_W - margin;
+  const y0 = yMinAt(s, e.x) + d.bd * P, y1 = DEPTH - d.bd * P;
+  switch (e.st) {
+    case 'dying':
+      return;
+    case 'bStag':
+      if (e.t >= b.staggerLen) { e.st = 'chase'; e.t = 0; e.stagCd = b.staggerCd; }
+      return;
+    case 'bWarn':
+      if (e.t >= paced(b.charge.warn, pace)) { e.st = 'bCharge'; e.t = 0; e.aimX = 0; }
+      return;
+    case 'bCharge': {
+      e.x += e.dir * b.charge.speed * P;
+      for (const p of s.players) {
+        const bit = 1 << p.idx;
+        if (e.aimX & bit || !active(p)) continue;
+        if (Math.abs(p.x - e.x) <= (d.bw + HERO_BODY.bw) * P && Math.abs(p.y - e.y) <= (d.bd + HERO_BODY.bd) * P && p.z < 70 * P) {
+          if (hurtHero(s, p, b.charge.dmg, e.x - e.dir * 40 * P, { down: true })) e.aimX |= bit;
+        }
+      }
+      if ((e.dir > 0 && e.x >= maxX) || (e.dir < 0 && e.x <= minX)) {
+        e.x = clamp(e.x, minX, maxX);
+        if (e.left > 0) {
+          e.left--; e.dir = e.dir > 0 ? -1 : 1; e.st = 'bWarn'; e.t = 30; emit(s, { t: 'bossWarn', kind: 'charge' });
+          if (h) e.y = clamp(e.y + clamp(h.y - e.y, -20 * P, 20 * P), y0, y1);
+        } else if (b.charge.dizzy) { e.st = 'bDizzy'; e.t = 0; emit(s, { t: 'dizzy' }); }
+        else { e.st = 'bGap'; e.t = 0; e.left = paced(b.charge.gap, pace); }
+      }
+      return;
+    }
+    case 'bDizzy':
+      if (e.t >= b.charge.dizzy) { e.st = 'chase'; e.t = 0; }
+      return;
+    case 'bUp':
+      e.z = e.t * 14 * P;
+      if (e.t >= b.slam.up) { e.st = 'bAir'; e.t = 0; }
+      return;
+    case 'bAir': {
+      e.x = e.aimX; e.y = e.aimY;
+      const warn = paced(b.slam.warn, pace);
+      e.z = Math.max(0, (warn - e.t) * 5 * P);
+      if (e.t >= warn) {
+        e.z = 0;
+        emit(s, { t: 'bossSlam', x: e.x, y: e.y });
+        const r = b.slam.radius * P, ry = idiv(r * 45, 100);
+        for (const p of s.players) {
+          if (!active(p) || p.z > 40 * P) continue;
+          if (Math.abs(p.x - e.x) <= r && Math.abs(p.y - e.y) <= ry) hurtHero(s, p, b.slam.dmg, e.x, { down: true });
+        }
+        e.st = 'bGap'; e.t = 0; e.left = paced(b.slam.gap, pace);
+      }
+      return;
+    }
+    case 'bThrow':
+      if (e.t === paced(b.throw.wind, pace)) {
+        // 큰 바위를 굴린다: 사람이 있는 줄로 (점프로 넘거나 다른 줄로)
+        enemyShot(s, e, 'boulder', b.throw.speed, b.throw.dmg);
+      }
+      if (e.t >= paced(b.throw.wind, pace) + 10) { e.st = 'bGap'; e.t = 0; e.left = paced(b.throw.gap, pace); }
+      return;
+    case 'bStomp':
+      if (e.t === paced(b.stomp.warn, pace)) {
+        // 땅 울리기: 그 순간 점프 중이 아닌 사람은 넘어짐
+        emit(s, { t: 'stomp', x: e.x, y: e.y });
+        for (const p of s.players) if (active(p) && p.z === 0 && p.vz === 0) hurtHero(s, p, b.stomp.dmg, e.x, { down: true, unblockable: true });
+      }
+      if (e.t >= paced(b.stomp.warn, pace) + 10) { e.st = 'bGap'; e.t = 0; e.left = paced(b.stomp.gap, pace); }
+      return;
+    case 'bGap':
+      if (e.t >= e.left) { e.st = 'chase'; e.t = 0; e.left = 0; }
+      return;
+    case 'bSummon':
+      if (e.t === 24 && ph.summon) {
+        emit(s, { t: 'summon' });
+        for (let i = 0; i < ph.summon.n; i++) {
+          if (s.enemies.length >= LIMITS.enemies) break;
+          const w = newEnemyBase(s, ph.summon.e, clamp(e.x + (i - 1) * 90 * P, s.camX + 40 * P, s.camX + VIEW_W - 40 * P), clamp(y0 + idiv((y1 - y0) * i, Math.max(1, ph.summon.n - 1)), y0, y1), 1);
+          w.st = 'chase'; w.noReward = 1;
+          if (ph.summon.e === 'wisp') { w.life = b.summonLife; w.z = 40 * P; }
+          s.enemies.push(w);
+        }
+      }
+      if (e.t >= b.summonLen) { e.st = 'chase'; e.t = 0; }
+      return;
+    default:
+      break;
+  }
+  // 걷기 → 패턴
+  if (!h) return;
+  e.st = 'chase';
+  const dy = h.y - e.y;
+  const wantX = h.x + (e.x >= h.x ? 1 : -1) * 200 * P;
+  const dx = clamp(wantX, minX, maxX) - e.x;
+  e.x += Math.abs(dx) > 4 * P ? sign(dx) * u10(d.walk10) : 0;
+  e.x = clamp(e.x, minX, maxX);
+  e.y = clamp(e.y + (Math.abs(dy) > 4 * P ? sign(dy) * u10(d.walkY10) : 0), y0, y1);
+  e.dir = h.x >= e.x ? 1 : -1;
+  if (e.t < paced(b.idle, pace)) return;
+  e.t = 0;
+  e.pat++;
+  const summoned = e.summons & 255;
+  const live = s.enemies.some((q) => q !== e && q.noReward && q.st !== 'dying');
+  const phaseSummons = (e.summons >> 16) & 255;
+  if (ph.summon && phaseSummons < ph.summon.times && !live && e.pat % 3 === 0) {
+    e.summons = (e.summons & 0xffff) | ((phaseSummons + 1) << 16);
+    e.summons = (e.summons & ~255) | (summoned + 1);
+    e.st = 'bSummon';
+    return;
+  }
+  const move = ph.moves[e.pat % ph.moves.length];
+  if (move === 'charge') {
+    e.st = 'bWarn';
+    e.left = ph.doubleCharge ? 1 : 0;
+    emit(s, { t: 'bossWarn', kind: 'charge' });
+  } else if (move === 'slam') {
+    e.st = 'bUp';
+    e.aimX = clamp(h.x, minX, maxX);
+    e.aimY = clamp(h.y, y0, y1);
+    emit(s, { t: 'bossWarn', kind: 'slam' });
+  } else if (move === 'throw') {
+    e.st = 'bThrow';
+    // 사람이 있는 줄에서 굴린다
+    e.y = clamp(h.y, y0, y1);
+    emit(s, { t: 'bossWarn', kind: 'throw' });
+  } else {
+    e.st = 'bStomp';
+    emit(s, { t: 'bossWarn', kind: 'stomp' });
+  }
+}
+
+/** 장 데이터의 kind 가 맞는지 (검사용) */
+export const knownEnemy = (k: string): k is EnemyKind => k in ENEMIES;

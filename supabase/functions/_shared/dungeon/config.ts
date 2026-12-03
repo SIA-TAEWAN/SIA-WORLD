@@ -6,12 +6,13 @@
  * 같은 입력이면 같은 결과가 나와야 하므로 실수 계산을 쓰지 않는다 (나눗셈은 idiv).
  */
 export * from './data/classes.ts';
+export * from './data/spells.ts';
 export * from './data/enemies.ts';
 export * from './data/levels.ts';
 export * from './data/combat.ts';
 
 /** 규칙 버전 — 같은 입력이 다른 결과를 내는 변경이면 올린다 (서버 SQL 과 같이, M4부터) */
-export const DUNGEON_RULES = 1;
+export const DUNGEON_RULES = 2;
 
 /** 1초 = 60틱 */
 export const TPS = 60;
@@ -28,6 +29,11 @@ export const DEPTH = DEPTH_PX * P;
 /** 장 데이터의 줄 번호 0~4 → 깊이 좌표 (줄 가운데) */
 export const LANES = 5;
 export const laneY = (lane: number) => idiv((Math.max(0, Math.min(LANES - 1, lane)) * 2 + 1) * DEPTH, LANES * 2);
+/** 좁은 구간 (걷는 폭 depthPx): 뒤쪽을 막고 앞쪽 depthPx 안에서 줄 번호 → 깊이 */
+export const laneIn = (lane: number, depthPx: number) => {
+  const y0 = (DEPTH_PX - Math.min(DEPTH_PX, depthPx)) * P;
+  return y0 + idiv((Math.max(0, Math.min(LANES - 1, lane)) * 2 + 1) * (DEPTH - y0), LANES * 2);
+};
 /** 화면 가장자리 안쪽 여백 (사람이 못 넘는 곳) */
 export const EDGE = 24 * P;
 
@@ -53,9 +59,9 @@ export const LIMITS = {
   enemies: 10,
   shots: 40,
   drops: 40,
-  /** 한 번에 받는 기록 (장 하나 ≈ 25,000틱, 넉넉히) */
-  runTicks: 60 * 60 * 30,
-  logChars: 400_000,
+  /** 한 번에 받는 기록 (장 하나 ≈ 25,000틱, 한 판 8장 ≈ 60분 — 넉넉히 90분) */
+  runTicks: 60 * 60 * 90,
+  logChars: 2_000_000,
 } as const;
 
 /** 정수 나눗셈 (0 쪽으로 버림) */

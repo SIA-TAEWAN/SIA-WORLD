@@ -39,6 +39,48 @@ export const JUMP = { v10: 90, g10: 5, downV10: -140 } as const;
 /** 사람 몸 칸 반 폭 (px) · 키 */
 export const HERO_BODY = { bw: 20, bd: 9, h: 140 } as const;
 
+/** 장치 (PRD 「석상 기믹」「위아래로 가는 구간」 · 외양간 황소 · 건초 · 덫) */
+export const GIMMICK = {
+  /** 석상 칸 (px) — 석상 기믹만 정수 칸을 쓴다. 깊이 칸 = 줄 하나 */
+  cell: 56,
+  /** 석상 몸 칸 반 폭 (px) · 키 */
+  statueBw: 22,
+  statueBd: 10,
+  statueH: 120,
+  /** 깨어나는 석상: 이 거리 안에 오면 깨어남 (px) */
+  wakeDist: 90,
+  /** 황소 돌진: 경고 틱 · 속도 (px/틱) · 피해 (사람 · 요괴 모두, 넘어짐) */
+  bullWarn: 60,
+  bullSpeed: 16,
+  bullDmg: 24,
+  bullFoeDmg: 40,
+  /** 불 뿜는 석상: 뿜는 틱 · 피해 */
+  breathLen: 40,
+  breathDmg: 12,
+  /** 불붙은 건초: 남는 틱 · 피해 · 간격 · 반지름 (사람은 안 데임) */
+  burnLife: 180,
+  burnDmg: 8,
+  burnEvery: 30,
+  burnRadius: 70,
+  /** 덫 상자: 독 가스 · 폭발 피해 (체력 1 아래로는 안 깎임) · 반지름 */
+  trapDmg: { gas: 18, boom: 26 } as Record<string, number>,
+  trapRadius: 110,
+  /** 승강 구간: 다음 무리까지 (무리를 다 물리친 뒤) · 절벽 턱이 지나가는 틱 · 턱으로 뛰는 자리 (오른쪽 끝에서 px) */
+  liftNext: 60,
+  ledgeLen: 240,
+  ledgeEdge: 40,
+  /** 층 넘어가기: 화면이 세로로 미끄러지는 틱 (사람은 안 맞음) */
+  stairsLen: 60,
+  /** 둘이 하기 GO: 뒤 사람이 오른쪽 절반에 안 오면 이 틱 뒤 앞사람 옆으로 */
+  straggle: 600,
+  /** 장 결과 화면 틱 (건너뛰기로 빨리) · 갈림길 기다리는 틱 (둘이 하기) */
+  resultLen: 480,
+  routeTicks: 600,
+  /** 다락 상자: 수레 가까이서 뛰면 점프 ×% (수레를 밟고) · 수레까지 거리 px */
+  cartJumpPct: 135,
+  cartJumpDist: 60,
+} as const;
+
 /** 목숨 · 이어하기 (혼자 2번, 둘이 함께 4번) */
 export const LIVES = {
   continuesSolo: 2,

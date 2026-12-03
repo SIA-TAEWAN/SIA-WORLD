@@ -38,7 +38,7 @@ export class LogWriter {
   }
 }
 
-const KINDS: readonly CommandKind[] = ['ring', 'continue', 'skip'];
+const KINDS: readonly CommandKind[] = ['ring', 'continue', 'skip', 'buy', 'shopDone', 'route', 'curse', 'leave'];
 export function encodeCommands(cmds: readonly Command[]): string {
   return cmds.map((c) => `${c.tick.toString(36)}.${c.p}.${c.kind}.${c.value}`).join(';');
 }
@@ -48,7 +48,7 @@ export function decodeCommands(text: unknown): Command[] {
   const out: Command[] = [];
   let last = -1;
   for (const part of text.split(';')) {
-    const m = /^([0-9a-z]{1,6})\.([01])\.([a-z]+)\.(-?\d{1,3})$/.exec(part);
+    const m = /^([0-9a-z]{1,6})\.([01])\.([a-zA-Z]+)\.(-?\d{1,3})$/.exec(part);
     if (!m || !KINDS.includes(m[3] as CommandKind)) throw new ReplayError('bad commands');
     const tick = parseInt(m[1], 36);
     if (tick < last) throw new ReplayError('bad commands');
@@ -78,7 +78,9 @@ export function decodeLog(log: unknown, players: number): { runs: [number, numbe
   return { runs, ticks };
 }
 
-export const isOver = (s: GameState) => s.phase === 'over' || s.phase === 'clear';
+export const isOver = (s: GameState) => s.phase === 'over' || s.phase === 'end';
+/** 깬 장 수 (결과 · 상점 · 갈림길 · 끝이면 지금 장까지) */
+export const chaptersCleared = (s: GameState) => (s.phase === 'clear' || s.phase === 'shop' || s.phase === 'route' || s.phase === 'end' ? s.chapter : s.chapter - 1);
 
 /** 상태 s 에서 기록을 이어서 돌린다 (s 를 바꾼다). 돈 틱 수 */
 export function replayInto(s: GameState, log: unknown, commands: unknown = ''): number {
@@ -107,12 +109,15 @@ export interface RunResult {
   levels: number[];
   ticks: number;
   continuesUsed: number;
-  clear: boolean;
+  /** 깬 장 수 · 지나온 지역 · 8장까지 다 깸 */
+  chapters: number;
+  path: string[];
+  won: boolean;
 }
 export function resultOf(s: GameState): RunResult {
   return {
     phase: s.phase, scores: s.players.map((p) => p.score), best: s.best, levels: s.players.map((p) => p.lv), ticks: s.tick,
-    continuesUsed: s.continuesUsed, clear: s.phase === 'clear',
+    continuesUsed: s.continuesUsed, chapters: chaptersCleared(s), path: s.path.slice(), won: s.won === 1,
   };
 }
 
