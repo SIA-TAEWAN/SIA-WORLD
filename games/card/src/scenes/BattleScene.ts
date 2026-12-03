@@ -1212,6 +1212,7 @@ export class BattleScene extends Phaser.Scene {
     if (p.worldY < 560 && (this.selected !== null || this.potionSel !== null)) {
       this.selected = null;
       this.potionSel = null;
+      this.hideTip();
       this.render();
     }
   }
@@ -1275,8 +1276,15 @@ export class BattleScene extends Phaser.Scene {
     this.render();
   }
 
+  private hideTip() {
+    this.tipTimer?.remove();
+    this.tipTimer = null;
+    this.tip.removeAll(true);
+  }
+
   private play(uid: number, target?: number) {
     this.selected = null;
+    this.hideTip(); // 고른 카드의 낱말 풀이를 치운다
     this.send({ t: 'play', uid, target });
   }
   private usePotion(slot: number, target?: number) {
