@@ -13,6 +13,13 @@
 import type { Channel, Member, NetMsg } from './channel.ts';
 import { WAR_RULES, type Side } from '../rules.ts';
 
+/**
+ * 방 판본 = 규칙 판본 × 100 + 대전 방식. 대전 방식 1 = 서버가 여는 판 (178_war_pvp_match.sql) — 그 전 탭(규칙 판본 그대로)과는
+ * 짝이 되지 않고, rulesGap 이 옛 탭에 새로고침을 안내한다. presence meta · 'start' · 다시 들어오기 기록의 rules 칸에 이 값이 들어간다.
+ */
+export const PVP_PROTO = 1;
+export const ROOM_VERSION = WAR_RULES * 100 + PVP_PROTO;
+
 export const SEATS = 2;
 
 export interface PlayerMeta {
@@ -28,7 +35,7 @@ export interface PlayerMeta {
   title: string;
   /** 판 중 (방 목록에 '대전 중') */
   busy: boolean;
-  /** 규칙 판본 (WAR_RULES) — 옛 탭은 이 칸이 없다 */
+  /** 방 판본 (ROOM_VERSION = WAR_RULES × 100 + PVP_PROTO, 그 전 탭은 WAR_RULES) — 옛 탭은 이 칸이 없다 */
   rules?: number;
 }
 export interface MemberInfo extends PlayerMeta {
@@ -93,7 +100,7 @@ export interface StartMsg {
   no: number;
   seed: number;
   players: StartPlayer[];
-  /** 방장의 규칙 판본 (WAR_RULES, 옛 메시지는 0) — 내 판본과 다르면 시작하지 않는다 */
+  /** 방장의 방 판본 (ROOM_VERSION, 옛 메시지는 0) — 내 판본과 다르면 시작하지 않는다 */
   rules: number;
 }
 
@@ -251,7 +258,7 @@ export class WarRoom {
   /** 판에 들어가지 못했다 (손님: 내가 못 들어감 · 방장: 상대가 못 들어옴) */
   onRefused: ((mine: boolean) => void) | null = null;
 
-  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now(), readonly rules: number = WAR_RULES) {
+  constructor(make: ChannelFactory, readonly code: string, readonly me: { id: string; name: string }, general: string, title = '', private now: () => number = () => Date.now(), readonly rules: number = ROOM_VERSION) {
     this.meta = { name: me.name, side: -1, general, ready: false, at: 0, away: false, title: cleanTitle(title), busy: false, rules };
     this.ch = make<PlayerMeta>(`war:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));

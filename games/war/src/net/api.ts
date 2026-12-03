@@ -339,7 +339,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
             const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
             if (j?.error) msg = j.error;
           } catch { /* 그대로 */ }
-          if (status && status < 500 && status !== 401) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: msg };
+          // 'not joined': 판이 막 끝났는데 손님의 war_pvp_join 이 아직 안 닿았을 수 있다 — 조금 뒤 다시
+          if (status && status < 500 && status !== 401 && !(msg.includes('not joined') && i < 2)) return { recorded: false, winnerWins: null, gotCoin: false, winner: -1, error: msg };
         } catch { /* 다시 */ }
         await new Promise(r => setTimeout(r, 1500 * (i + 1)));
       }

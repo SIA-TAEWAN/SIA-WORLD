@@ -265,11 +265,27 @@ await ageCoins(b);
   ok(r?.recorded === true && r.disputed === false, `기록된 뒤 다른 결과는 바꾸지 못함 ${JSON.stringify(r)}`);
 }
 {
-  // 무승부는 기록하지 않는다
+  // 무승부는 기록하지 않는다 (두 사람 다 무승부면 닫힘)
   const k = await openRoom('room4');
   const r = (await svc(REP, [k, a, -1, 12])).ok;
-  ok(r?.recorded === false && r.pending === false, `무승부 ${JSON.stringify(r)}`);
+  ok(r?.recorded === false && r.pending === false && r.disputed === false, `무승부 ${JSON.stringify(r)}`);
   ok((await svc(REP, [k, a, 2, 12])).error?.includes('bad result') === true, '결과 값 검사');
+  const r2 = (await svc(REP, [k, b, -1, 12])).ok;
+  ok(r2?.recorded === false && (await db.query('select state from public.war_pvp_matches where room_key = $1', [k])).rows[0]?.state === 'draw', `두 사람 무승부 ${JSON.stringify(r2)}`);
+}
+{
+  // 무승부라고 먼저 보내도 상대가 다른 결과면 disputed
+  const k = await openRoom('room6');
+  await svc(REP, [k, a, -1, 12]);
+  ok((await svc(REP, [k, b, 1, 12])).ok?.disputed === true, '무승부 · 이김이 어긋나면 기록 안 함');
+}
+{
+  // 같은 사람이 '내가 이김'(기다림) 뒤에 '내가 짐'을 보내도 처음 결과로 바로 기록되지 않는다
+  const k = await openRoom('room7');
+  ok((await svc(REP, [k, a, 0, 5])).ok?.pending === true, '청군 이김 기다림');
+  const r = (await svc(REP, [k, a, 1, 5])).ok;
+  ok(r?.recorded === false && r.disputed === true, `한 사람이 결과를 바꾸면 기록 안 함 ${JSON.stringify(r)}`);
+  ok((await db.query('select count(*)::int n from public.war_pvp_results where room_key = $1', [k])).rows[0].n === 0, '그 판은 기록 없음');
 }
 {
   // 손님은 JOIN_MIN 분 안에만 들어온다
@@ -279,13 +295,32 @@ await ageCoins(b);
   await db.query(`update public.war_pvp_matches set created_at = now() where room_key = $1`, [k]);
 }
 {
-  // 같은 두 사람은 하루 PAIR_PER_DAY(20) 판까지 (지금 5판)
-  let n = 5;
+  // 손님이 안 들어온 판은 OPEN_MAX(10)개까지 (room5 = 1개)
+  let n = 1;
+  let err = '';
+  for (let i = 0; i < 12 && !err; i++) {
+    const r = await call(a, OPEN, ['idle' + i + 'x', b, 0]);
+    if (r.error) err = r.error;
+    else n++;
+  }
+  ok(n === 10 && err.includes('busy'), `안 들어온 판 수 제한 ${n} ${err}`);
+  // 5분이 지난 안 들어온 판은 다음 열기 때 치운다
+  await db.query(`update public.war_pvp_matches set created_at = now() - interval '6 minutes' where joined_at is null`);
+  ok((await call(a, OPEN, ['idlezz', b, 0])).ok?.no != null, '치운 뒤 다시 열 수 있음');
+  ok((await db.query('select count(*)::int n from public.war_pvp_matches where joined_at is null')).rows[0].n === 1, '안 들어온 옛 판을 치움');
+  await db.query(`update public.war_pvp_matches set created_at = now() - interval '6 minutes' where joined_at is null`);
+}
+{
+  // 같은 두 사람은 하루 PAIR_PER_DAY(20) 판까지 — 손님이 들어온 판만 센다 (지금 room1·2·3·4·6·7 = 6판)
+  let n = 6;
   let err = '';
   for (let i = 0; i < 20 && !err; i++) {
     const r = await call(a, OPEN, ['lim' + i + 'xx', b, 0]);
     if (r.error) err = r.error;
-    else n++;
+    else {
+      n++;
+      await call(b, JOIN, [`lim${i}xx:${r.ok.no}`]);
+    }
   }
   ok(n === 20 && err.includes('daily limit'), `하루 판 수 제한 ${n} ${err}`);
   ok((await call(b, OPEN, ['limzz', a, 1])).error?.includes('daily limit') === true, '상대가 열어도 같은 제한');
