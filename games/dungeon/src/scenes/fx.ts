@@ -4,10 +4,14 @@
  */
 import Phaser from 'phaser';
 
-interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; color: number; kind: 0 | 1 | 2 }
+interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; color: number; kind: 0 | 1 | 2 | 3; rot?: number; delay?: number }
 interface Ring { x: number; y: number; r0: number; r1: number; life: number; max: number; color: number; width: number; flat: number }
 interface Bolt { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number }
 interface Num { t: Phaser.GameObjects.Text; vy: number; life: number }
+/** 번개 줄기 (꺾인 선, 깜빡임) · 빛 기둥 · 곧은 줄 (유성) */
+interface Jag { pts: number[]; life: number; max: number; color: number; width: number; delay: number }
+interface Beam { x: number; y0: number; y1: number; w: number; life: number; max: number; color: number; delay: number }
+interface Streak { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; width: number; boom: (() => void) | null }
 
 export class Fx {
   private g: Phaser.GameObjects.Graphics;
@@ -16,6 +20,9 @@ export class Fx {
   private rings: Ring[] = [];
   private bolts: Bolt[] = [];
   private nums: Num[] = [];
+  private jags: Jag[] = [];
+  private beams: Beam[] = [];
+  private streaks: Streak[] = [];
   private pool: Phaser.GameObjects.Text[] = [];
   private flashRect: Phaser.GameObjects.Rectangle;
   private flashA = 0;
@@ -57,7 +64,31 @@ export class Fx {
     t.setText(text).setColor(color).setFontSize(size).setPosition(x, y).setAlpha(1).setVisible(true);
     this.nums.push({ t, vy: -1.6, life: 46 });
   }
-  flash(a = 0.8) { this.flashA = Math.max(this.flashA, a); }
+  flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); }
+
+  /** 얼음 조각 · 깃털처럼 돌며 떨어지는 것 */
+  shards(x: number, y: number, colors: number[], n = 12, speed = 4, size = 8, fall = 0.12, spread = 0, delayMax = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.3 + Math.random());
+      this.parts.push({
+        x: x + (Math.random() - 0.5) * spread, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - speed * 0.3, g: fall, life: 40 + Math.random() * 30, max: 70,
+        size: size * (0.5 + Math.random()), color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax),
+      });
+    }
+  }
+  /** 번개 줄기: (x0,y0) → (x1,y1) 꺾인 선 (깜빡이며 다시 꺾임) */
+  lightning(x0: number, y0: number, x1: number, y1: number, color = 0xffe066, life = 18, width = 6, delay = 0) {
+    this.jags.push({ pts: [x0, y0, x1, y1], life, max: life, color, width, delay });
+  }
+  /** 빛 기둥 (위에서 내려옴) */
+  beam(x: number, y0: number, y1: number, w: number, color: number, life = 40, delay = 0) {
+    this.beams.push({ x, y0, y1, w, life, max: life, color, delay });
+  }
+  /** 곧게 날아가는 것 (유성 · 빛 화살). 닿으면 boom */
+  streak(x0: number, y0: number, x1: number, y1: number, color: number, delay = 0, life = 16, width = 10, boom: (() => void) | null = null) {
+    this.streaks.push({ x0, y0, x1, y1, life, max: life, color, delay, width, boom });
+  }
 
   update() {
     const g = this.g, ad = this.add;
@@ -66,6 +97,15 @@ export class Fx {
       p.life--;
       p.x += p.vx; p.y += p.vy; p.vy += p.g; p.vx *= 0.96;
       const a = Math.max(0, p.life / p.max);
+      if (p.delay && p.delay > 0) { p.delay--; p.life++; p.x -= p.vx; p.y -= p.vy; p.vy -= p.g; return true; }
+      if (p.kind === 3) {
+        p.rot = (p.rot ?? 0) + 0.15;
+        const r = p.size * (0.4 + a * 0.6), c = Math.cos(p.rot), sn = Math.sin(p.rot);
+        ad.fillStyle(p.color, a);
+        ad.fillTriangle(p.x + c * r, p.y + sn * r, p.x - sn * r * 0.4, p.y + c * r * 0.4, p.x - c * r, p.y - sn * r);
+        ad.fillTriangle(p.x + c * r, p.y + sn * r, p.x + sn * r * 0.4, p.y - c * r * 0.4, p.x - c * r, p.y - sn * r);
+        return p.life > 0;
+      }
       if (p.kind === 0) { g.fillStyle(p.color, a * 0.7); g.fillCircle(p.x, p.y, p.size * (1.4 - a * 0.4)); }
       else if (p.kind === 1) { ad.lineStyle(p.size * 0.6, p.color, a); ad.lineBetween(p.x, p.y, p.x - p.vx * 2.2, p.y - p.vy * 2.2); }
       else { ad.fillStyle(p.color, a); ad.fillCircle(p.x, p.y, p.size * a); ad.fillStyle(0xffffff, a * 0.6); ad.fillCircle(p.x, p.y, p.size * a * 0.4); }
@@ -93,6 +133,48 @@ export class Fx {
       if (head >= 1 && b.life === Math.floor(b.max * 0.6)) { this.spark(b.x1, b.y1, b.color, 12, 6); }
       return b.life > 0;
     });
+    this.jags = this.jags.filter((j) => {
+      if (j.delay > 0) { j.delay--; return true; }
+      j.life--;
+      const k = j.life / j.max;
+      const [x0, y0, x1, y1] = j.pts;
+      const segs = 9;
+      const pts: number[] = [];
+      const nx = -(y1 - y0), ny = x1 - x0, len = Math.hypot(nx, ny) || 1;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const off = i === 0 || i === segs ? 0 : (Math.random() - 0.5) * 34;
+        pts.push(x0 + (x1 - x0) * t + (nx / len) * off, y0 + (y1 - y0) * t + (ny / len) * off);
+      }
+      const line = (w: number, c: number, al: number) => { ad.lineStyle(w, c, al); ad.beginPath(); ad.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ad.lineTo(pts[i], pts[i + 1]); ad.strokePath(); };
+      if (Math.random() < 0.85) { line(j.width * 2.6, j.color, 0.35 * k); line(j.width, 0xffffff, k); }
+      return j.life > 0;
+    });
+    this.beams = this.beams.filter((b) => {
+      if (b.delay > 0) { b.delay--; return true; }
+      b.life--;
+      const k = b.life / b.max;
+      const grow = Math.min(1, (b.max - b.life) / 8);
+      const yTop = b.y1 - (b.y1 - b.y0) * grow;
+      ad.fillStyle(b.color, 0.35 * k); ad.fillRect(b.x - b.w / 2, yTop, b.w, b.y1 - yTop);
+      ad.fillStyle(0xffffff, 0.55 * k); ad.fillRect(b.x - b.w / 5, yTop, b.w / 2.5, b.y1 - yTop);
+      ad.fillStyle(b.color, 0.4 * k); ad.fillEllipse(b.x, b.y1, b.w * 2, b.w * 0.6);
+      return b.life > 0;
+    });
+    this.streaks = this.streaks.filter((o) => {
+      if (o.delay > 0) { o.delay--; return true; }
+      o.life--;
+      const t = 1 - o.life / o.max;
+      const hx = o.x0 + (o.x1 - o.x0) * t, hy = o.y0 + (o.y1 - o.y0) * t;
+      const tt = Math.max(0, t - 0.35);
+      const tx = o.x0 + (o.x1 - o.x0) * tt, ty = o.y0 + (o.y1 - o.y0) * tt;
+      ad.lineStyle(o.width * 2, o.color, 0.4); ad.lineBetween(tx, ty, hx, hy);
+      ad.lineStyle(o.width * 0.6, 0xffffff, 0.95); ad.lineBetween(tx, ty, hx, hy);
+      ad.fillStyle(0xffffff, 1); ad.fillCircle(hx, hy, o.width * 0.8);
+      ad.fillStyle(o.color, 0.6); ad.fillCircle(hx, hy, o.width * 1.6);
+      if (o.life <= 0 && o.boom) o.boom();
+      return o.life > 0;
+    });
     this.nums = this.nums.filter((n) => {
       n.life--;
       n.t.y += n.vy; n.vy *= 0.94;
@@ -104,7 +186,7 @@ export class Fx {
   }
 
   clear() {
-    this.parts = []; this.rings = []; this.bolts = [];
+    this.parts = []; this.rings = []; this.bolts = []; this.jags = []; this.beams = []; this.streaks = [];
     for (const n of this.nums) { n.t.setVisible(false); this.pool.push(n.t); }
     this.nums = [];
     this.flashA = 0;

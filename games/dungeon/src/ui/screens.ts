@@ -1,0 +1,172 @@
+/**
+ * 장 사이 화면 (판 위 HTML 창, 엔진 phase 를 그대로 보여 준다 — 틱은 계속 흐른다):
+ *  - clear  장 결과: 걸린 시간 · 시간 보너스 · 이어하기 안 씀 · 경험치 · 금화를 세어 올리고, 레벨 업 (lv0 → lv). [계속] = skip
+ *  - shop   상점: SHOP 에서 이 장까지 열린 것, 사람마다 금화. 못 사는 것은 흐리게 (금화 · 이미 있음 · 가득 · 깃털 한도). [다 샀어요] = shopDone.
+ *           둘이 하기는 60초 (SHOP_RULES.duoTicks) 남은 시간 · 친구 상태
+ *  - route  갈림길: 8장 길 지도 (지나온 길 · 지금 고를 곳) + 고를 지역 카드 (없는 장은 '준비 중'), 10초 (GIMMICK.routeTicks)
+ * 명령은 queue(p, kind, value) 로 (다음 틱에 적용).
+ */
+import {
+  GIMMICK, ITEMS, MAGIC_RINGS, REGIONS, ROUTES, SHOP, SHOP_RULES, chapterOf, hasChapter, isMagicRing, ringIndex, ringItemOf,
+  type CommandKind, type GameState, type Hero, type ShopItem,
+} from '../rules.ts';
+import { bgUrl, faceUrl } from '../assets.ts';
+import { esc } from './dom.ts';
+import { ringEmoji } from './icons.ts';
+
+export const ZODIAC_EMOJI: Record<string, string> = {
+  rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', sheep: '🐑', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷',
+};
+
+export interface ScreenCtx {
+  queue(p: number, kind: CommandKind, value: number): void;
+  sfx(name: string): void;
+}
+
+/** 이 사람이 이 물건을 살 수 있나: '' = 됨, 아니면 까닭 */
+export function shopBlock(_s: GameState, p: Hero, it: ShopItem): string {
+  if (p.mode === 'gone') return '나감';
+  if (it.code === 'weapon1' || it.code === 'weapon2') { if (p.named) return '이름 있는 무기'; if (p.wpn >= Number(it.code.slice(6))) return '있음'; }
+  if (it.code === 'armor1' || it.code === 'armor2') { if (p.arm >= Number(it.code.slice(5))) return '있음'; }
+  if (it.code.startsWith('acc:')) { if (p.acc.includes(it.code.slice(4))) return '있음'; if (p.acc.length >= 3) return '칸 가득'; }
+  if (it.code === 'feather') { if (p.feather >= 1) return '있음'; if (p.feathersBought >= SHOP_RULES.featherPerRun) return '이번 판 끝'; }
+  const ri = ringItemOf(it.code);
+  if (ri) { const max = isMagicRing(ri.k) ? MAGIC_RINGS[ri.k as keyof typeof MAGIC_RINGS].max : ITEMS.maxStack; if (p.ring[ringIndex(ri.k)] >= max) return '가득'; }
+  if (p.gold < it.price) return '금화 부족';
+  return '';
+}
+
+export class PhaseScreens {
+  private key = '';
+  private shown = '';
+  constructor(private el: HTMLElement, ctx: ScreenCtx) {
+    el.addEventListener('click', (e) => {
+      const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act],[data-buy],[data-route]') : null;
+      if (!b || (b as HTMLButtonElement).disabled) return;
+      if (b.dataset.buy !== undefined) { ctx.queue(0, 'buy', Number(b.dataset.buy)); ctx.sfx('coin'); return; }
+      if (b.dataset.route !== undefined) { ctx.queue(0, 'route', Number(b.dataset.route)); ctx.sfx('click'); this.picked = Number(b.dataset.route); this.key = ''; return; }
+      const a = b.dataset.act;
+      ctx.sfx('click');
+      if (a === 'skip') ctx.queue(0, 'skip', 0);
+      if (a === 'done') ctx.queue(0, 'shopDone', 0);
+    });
+  }
+  private picked = -1;
+
+  /** 지금 보이는 장 사이 화면 ('' = 없음) */
+  get active() { return this.shown; }
+
+  update(s: GameState) {
+    const ph = s.phase === 'clear' || s.phase === 'shop' || s.phase === 'route' ? s.phase : '';
+    if (ph !== this.shown) {
+      this.shown = ph;
+      this.key = '';
+      this.picked = -1;
+      this.el.classList.toggle('hidden', !ph);
+      if (!ph) { this.el.innerHTML = ''; return; }
+    }
+    if (ph === 'clear') this.clear(s);
+    else if (ph === 'shop') this.shop(s);
+    else if (ph === 'route') this.route(s);
+  }
+
+  private put(key: string, html: () => string) {
+    if (key === this.key) return;
+    this.key = key;
+    this.el.innerHTML = html();
+  }
+
+  // ---------------- 장 결과 ----------------
+  private clear(s: GameState) {
+    const r = s.result;
+    if (!r) return;
+    const k = Math.min(1, s.phaseT / 70);
+    const left = Math.max(0, Math.ceil((GIMMICK.resultLen - s.phaseT) / 60));
+    const n = (v: number) => Math.round(v * k).toLocaleString();
+    this.put(`c|${Math.round(k * 30)}|${left}`, () => {
+      const ch = chapterOf(s);
+      const lv = s.players.map((p, i) => {
+        const up = p.lv > (r.lv0[i] ?? p.lv);
+        return `<div class="lvrow"><img src="${faceUrl(p.cls)}" alt=""><span>Lv ${r.lv0[i] ?? p.lv} → <b>${p.lv}</b></span>${up && k >= 1 ? '<em class="up">레벨 업!</em>' : ''}</div>`;
+      }).join('');
+      return `<div class="panel phase-card clear-card">
+        <h3>${s.chapter}장 ${esc(ch.name)} 클리어! 🎉</h3>
+        <div class="tally">
+          <div class="row"><span>걸린 시간</span><b>${Math.floor(r.sec / 60)}분 ${r.sec % 60}초</b></div>
+          <div class="row"><span>시간 보너스</span><b>+${n(r.timeBonus)}</b></div>
+          <div class="row"><span>이어하기 안 씀</span><b>${r.noContinue ? `+${n(r.noContinue)}` : '—'}</b></div>
+          <div class="row"><span>얻은 경험치</span><b>+${n(r.xp)}</b></div>
+          <div class="row"><span>얻은 금화</span><b>🪙 +${n(r.gold)}</b></div>
+        </div>
+        <div class="lvs">${lv}</div>
+        <button class="btn primary" type="button" data-act="skip">상점으로 ▶ <small>${left}</small></button>
+      </div>`;
+    });
+  }
+
+  // ---------------- 상점 ----------------
+  private shop(s: GameState) {
+    const me = s.players[0];
+    const duo = s.players.length === 2;
+    const left = duo ? Math.max(0, Math.ceil((SHOP_RULES.duoTicks - s.phaseT) / 60)) : -1;
+    const fr = duo ? s.players[1] : null;
+    const items = SHOP.map((it, i) => ({ it, i })).filter((o) => s.chapter >= o.it.from);
+    const blocks = items.map((o) => shopBlock(s, me, o.it));
+    const key = ['s', me.gold, me.ring.join(','), me.wpn, me.arm, me.acc.join(','), me.feather, me.feathersBought, me.shopDone, me.named, left,
+      fr ? `${fr.gold}|${fr.shopDone}|${fr.mode}` : ''].join('|');
+    this.put(key, () => {
+      const cards = items.map((o, j) => {
+        const why = blocks[j] || (me.shopDone ? '다 샀음' : '');
+        const icon = ringItemOf(o.it.code) && isMagicRing(ringItemOf(o.it.code)!.k) ? `${ringEmoji(ringItemOf(o.it.code)!.k)}<i class="ringmark">💍</i>` : o.it.icon;
+        return `<button class="shop-it ${why ? 'no' : ''}" type="button" data-buy="${o.i}" ${why ? 'disabled' : ''}>
+          <span class="ic">${icon}</span><b>${esc(o.it.name)}</b>${o.it.note ? `<small>${esc(o.it.note)}</small>` : ''}
+          <span class="pr">🪙 ${o.it.price}</span>${blocks[j] && blocks[j] !== '금화 부족' ? `<em>${blocks[j]}</em>` : ''}</button>`;
+      }).join('');
+      const gear = `⚔️${me.named === 1 ? `🩸${me.curse}` : me.named === 2 ? '🌟' : `+${me.wpn}`} · 🛡️+${me.arm} · 장신구 ${me.acc.length}/3${me.feather ? ' · 🪶' : ''}`;
+      const friend = fr ? `<div class="friend"><img src="${faceUrl(fr.cls)}" alt=""> 친구 🪙 ${fr.gold} · ${fr.mode === 'gone' ? '나감' : fr.shopDone ? '다 샀어요 ✓' : '고르는 중…'}</div>` : '';
+      const wait = me.shopDone ? '<div class="wait">친구를 기다려요…</div>' : fr && fr.shopDone ? '<div class="wait">친구가 기다려요!</div>' : '';
+      return `<div class="panel phase-card shop-card">
+        <div class="shop-head"><h3>🏪 상점</h3><span class="mygold">🪙 ${me.gold}</span><span class="gear">${gear}</span>${left >= 0 ? `<span class="timer">⏱ ${left}</span>` : ''}</div>
+        ${friend}
+        <div class="shop-grid">${cards}</div>
+        <div class="shop-foot"><small>금화 · 장비는 이번 판에서만 써요</small>${wait}<button class="btn primary" type="button" data-act="done" ${me.shopDone ? 'disabled' : ''}>다 샀어요 ▶</button></div>
+      </div>`;
+    });
+  }
+
+  // ---------------- 갈림길 ----------------
+  private route(s: GameState) {
+    const left = Math.max(0, Math.ceil((GIMMICK.routeTicks - s.phaseT) / 60));
+    const fr = s.players.length === 2 ? s.players[1] : null;
+    const mine = s.players[0].routePick >= 0 ? s.players[0].routePick : this.picked;
+    const key = `r|${left}|${mine}|${fr ? fr.routePick : ''}`;
+    this.put(key, () => {
+      const col = s.chapter; // 다음 장 번호 - 1
+      const map = ROUTES.map((ids, i) => {
+        const nodes = ids.map((id) => {
+          const visited = s.path[i] === id;
+          const here = i === col;
+          const cls = [visited ? 'visited' : '', here ? 'choice' : '', hasChapter(id) ? '' : 'soon', here && mine >= 0 && s.routeOpts[mine] === id ? 'sel' : ''].join(' ');
+          return `<span class="node ${cls}" title="${REGIONS[id]?.name ?? id}">${ZODIAC_EMOJI[id] ?? '•'}<small>${REGIONS[id]?.name ?? id}</small></span>`;
+        }).join('');
+        return `<div class="col ${i < col ? 'past' : i === col ? 'now' : ''}"><b>${i + 1}장</b>${nodes}</div>`;
+      }).join('<i class="link"></i>');
+      const cards = s.routeOpts.map((id, i) => {
+        const ok = hasChapter(id);
+        const R = REGIONS[id];
+        const sel = mine === i;
+        return `<button class="rcard ${ok ? '' : 'soon'} ${sel ? 'sel' : ''}" type="button" data-route="${i}" ${ok ? '' : 'disabled'}>
+          <span class="thumb"><img src="${R ? bgUrl(R.bg) : ''}" alt="" loading="lazy"></span>
+          <b>${col + 1}장 ${esc(R?.name ?? id)}</b><small>${ZODIAC_EMOJI[id] ?? ''} ${esc(R?.zodiac ?? '')}의 땅</small>${ok ? '' : '<em>준비 중</em>'}</button>`;
+      }).join('');
+      const friend = fr ? `<div class="friend"><img src="${faceUrl(fr.cls)}" alt=""> 친구: ${fr.routePick >= 0 ? `${esc(REGIONS[s.routeOpts[fr.routePick]]?.name ?? '')} 골랐어요` : '고르는 중…'}</div>` : '';
+      return `<div class="panel phase-card route-card">
+        <div class="shop-head"><h3>🗺️ 갈림길 — 어디로 갈까요?</h3><span class="timer">⏱ ${left}</span></div>
+        <div class="routemap">${map}</div>
+        <div class="choices">${cards}</div>
+        ${friend}
+        <div class="small">${s.players.length === 2 ? '둘이 다르게 고르면 하늘이 정해요. ' : ''}${left}초 안에 안 고르면 저절로 정해져요</div>
+      </div>`;
+    });
+  }
+}

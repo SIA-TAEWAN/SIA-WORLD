@@ -1,24 +1,30 @@
 /**
- * 시아던전 (M1 혼자 하기): 타이틀 → 직업 고르기 → 판 (Phaser PlayScene) → 결과.
+ * 시아던전: 타이틀 → 직업 고르기 → 판 (Phaser PlayScene + HTML 정보판 · 장 사이 화면) → 끝 (엔딩 / 아직 없는 장 / 게임오버).
  * 화면 글자 · 버튼 · 정보판은 HTML(#app) — shared/brand.js 가 게임 이름을 닉네임으로 바꿀 수 있게. Phaser 캔버스(#game)는 그림만.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
- * M1은 서버 연결이 없다 (로그인 · 저장 · 랭킹 · 시아코인은 M4). 테스트 모드 주소 값은 ./net/local.ts.
+ * 아직 서버 연결이 없다 (로그인 · 저장 · 랭킹 · 시아코인은 M4). 둘이 하기는 테스트 모드 ?duo=bot (2P = 봇) 만. 주소 값은 ./net/local.ts.
  */
 import './style.css';
 import Phaser from 'phaser';
 import {
-  CHAPTERS, CLASSES, RING_KINDS, RING_NAMES, chapterOf, createGame, isSpell, type ClassId, type GameEvent, type GameState,
+  CHAPTERS, CLASSES, CLASS_IDS, EQUIP, P, PERKS, RING_KINDS, RING_NAMES, ROUTES, SPELLS, chapterById, chapterOf, createGame, isCast, isMagicRing,
+  type ClassId, type GameEvent, type GameState,
 } from './rules.ts';
 import { HERO_IDS, HERO_INFO, faceUrl, type HeroId } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { TitleScene } from './scenes/TitleScene.ts';
 import { PlayScene } from './scenes/PlayScene.ts';
-import { Run } from './game/run.ts';
+import { Run, type Inputs } from './game/run.ts';
 import { Input } from './game/input.ts';
-import { botInput, newBotMemo } from './bot.ts';
+import { botCommands, botInput, newBotMemo, type BotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice, type TouchUi } from './ui/touch.ts';
 import { $, closePop, esc, popOpen, popup, toast } from './ui/dom.ts';
-import { LOCAL_BOT, LOCAL_CLASS, LOCAL_GOD, LOCAL_LV, LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
+import { Hud, updateBossBar } from './ui/hud.ts';
+import { PhaseScreens } from './ui/screens.ts';
+import { ringIconHtml } from './ui/icons.ts';
+import {
+  LOCAL_BOT, LOCAL_CLASS, LOCAL_DUO, LOCAL_GOD, LOCAL_GOLD, LOCAL_LV, LOCAL_MODE, LOCAL_ROUTE, LOCAL_SEED, LOCAL_START, partnerOf,
+} from './net/local.ts';
 import { enterLandscape, exitLandscape, loadSound, mountLandscape, worldHome, type SoundModule } from './net/world.ts';
 import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
 
@@ -27,26 +33,14 @@ const app = $('app');
 app.innerHTML = `
   <div class="menu" id="menu"><div class="loading">불러오는 중…</div></div>
   <div class="play-ui hidden" id="playUi">
-    <div class="hud" id="hud">
-      <div class="card" id="card">
-        <div class="face"><img id="face" alt=""></div>
-        <div class="stats">
-          <div class="r1"><b id="cls">기사</b><span class="lv" id="lv">Lv 1</span><span class="gold" id="gold">🪙 0</span></div>
-          <div class="bar hp"><i id="hpFill"></i><span id="hpText">0/0</span></div>
-          <div class="bar xp"><i id="xpFill"></i></div>
-        </div>
-        <div class="slot" id="slot"><b id="slotIcon">—</b><small id="slotName">비었음</small></div>
-      </div>
-      <div class="mid">
-        <div class="cont" id="cont">이어하기 ×2</div>
-        <div class="score" id="score">0</div>
-      </div>
-      <button class="iconbtn pause" id="pauseBtn" type="button" aria-label="멈춤">⏸</button>
-    </div>
-    <div class="bossbar hidden" id="bossbar"><b>큰 도깨비불</b><div class="bar"><i id="bossFill"></i><em style="left:50%"></em></div></div>
+    <div class="hud" id="hud"></div>
+    <div class="bossbar hidden" id="bossbar"></div>
     <div class="go hidden" id="go">GO →</div>
     <div class="tipbox hidden" id="tip"></div>
+    <div class="mash hidden" id="mash">⚔️ 연타! 연타!</div>
+    <div class="spectate hidden" id="spectate"></div>
     <div class="dialog hidden" id="dialog"></div>
+    <div class="phase hidden" id="phase"></div>
     <div class="keys hidden" id="keys">←→↑↓ 이동 · Z 공격(누르고 있기) · X 점프 · V 특수 · C 아이템 · A/S 링 · Shift(또는 방향키 두 번) 대시 · Z+X 메가크래시 · Esc 멈춤</div>
   </div>
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
@@ -71,23 +65,27 @@ let game: Phaser.Game;
 let pick: ClassId = LOCAL_CLASS ?? 'knight';
 const input = new Input();
 let touchOn = isTouchDevice();
-let current: { run: Run; cls: ClassId; ended: boolean; endTimer: number } | null = null;
+interface Current { run: Run; cls: ClassId; duo: boolean; ended: boolean; endTimer: number }
+let current: Current | null = null;
 const touch: TouchUi = mountTouch(app, input, () => openRing());
 window.addEventListener('touchstart', () => { if (!touchOn) { touchOn = true; if (current) showTouch(true); } }, { passive: true, once: true });
+let touchShown = false;
 function showTouch(on: boolean) {
+  touchShown = on;
   touch.root.classList.toggle('hidden', !(on && touchOn));
   $('keys').classList.toggle('hidden', !(on && !touchOn));
 }
 const play = () => (game?.scene.getScene('play') as PlayScene | undefined) ?? null;
+const hud = new Hud($('hud'), () => openRing());
+const screens = new PhaseScreens($('phase'), { queue: (p, k, v) => current?.run.queue(p, k, v), sfx: (n) => sfx(n) });
 
-/** 한 번 본 팁 (M1: 이 기기에 적어 둔다 — M4에서 계정으로) */
+/** 한 번 본 팁 (이 기기에 적어 둔다 — M4에서 계정으로). 테스트 모드는 판마다 다시 */
 const TIP_STORE = 'sia:dungeon:tips';
 const seenTips = new Set<string>(LOCAL_MODE ? [] : (() => { try { return JSON.parse(localStorage.getItem(TIP_STORE) ?? '[]') as string[]; } catch { return []; } })());
-const saveTips = () => { try { localStorage.setItem(TIP_STORE, JSON.stringify([...seenTips])); } catch { /* 저장 못 해도 계속 */ } };
+const saveTips = () => { if (LOCAL_MODE) return; try { localStorage.setItem(TIP_STORE, JSON.stringify([...seenTips])); } catch { /* 저장 못 해도 계속 */ } };
 
-const RING_ICON: Record<string, string> = { dagger: '🗡️', potion: '🧪', arrow: '✨', fireball: '🔥' };
 const STARS: Record<HeroId, number[]> = { knight: [5, 4, 4, 2], cleric: [4, 3, 4, 2], elf: [3, 3, 3, 4], thief: [2, 3, 2, 5], mage: [1, 2, 1, 3] };
-const SPELLS: Record<HeroId, string> = { knight: '없음', mage: '마법 화살(1) · 화염구(4) …', elf: '마법·성스러운 주문 조금', cleric: '치유 · 붙잡기 · 축복 …', thief: '없음' };
+const spellList = (c: ClassId) => (CLASSES[c].spells.length ? CLASSES[c].spells.map((id) => `${SPELLS[id].name}(${SPELLS[id].learn})`).join(' · ') : '없음');
 
 // ---------------- 메뉴 ----------------
 function setMenu(html: string, cls: string) {
@@ -123,7 +121,9 @@ function showTitle() {
         <div class="sub">다섯 모험가가 요괴에게 빼앗긴 십이지 땅을 되찾아요</div>
         <div class="menu-btns">
           <button class="btn primary big" id="solo" type="button">혼자 하기 ▶</button>
-          <button class="btn soon" id="duo" type="button" disabled>둘이 하기 👫 <small>준비 중</small></button>
+          ${LOCAL_MODE
+    ? '<button class="btn" id="duo" type="button">둘이 하기 👫 <small class="tag">봇 친구</small></button>'
+    : '<button class="btn soon" id="duo" type="button" disabled>둘이 하기 👫 <small>준비 중</small></button>'}
           <div class="row">
             <button class="btn" id="howBtn" type="button">🎮 조작법</button>
             <button class="btn" id="soundBtn" type="button">⚙️ 설정</button>
@@ -131,14 +131,23 @@ function showTitle() {
         </div>
       </div>
     </div>`, 'title');
-  m.querySelector('#solo')!.addEventListener('click', () => { sfx('click'); showSelect(); });
+  m.querySelector('#solo')!.addEventListener('click', () => { sfx('click'); showSelect(LOCAL_DUO); });
+  m.querySelector('#duo')!.addEventListener('click', () => { sfx('click'); showSelect(true); });
   m.querySelector('#howBtn')!.addEventListener('click', () => { sfx('click'); showHow(pick); });
   m.querySelector('#soundBtn')!.addEventListener('click', () => openSound());
 }
 
 function howHtml(cls: ClassId) {
-  const sp = cls === 'knight' ? '<b>🛡️ 막기</b> — 누르고 있는 동안 앞에서 오는 공격을 막아요 (천천히 걸을 수 있음)' : '<b>🔮 마법 구슬</b> — 약한 구슬이 화면 끝까지. 누르고 있으면 계속, 횟수 없음';
+  const info = HERO_INFO[cls];
   const dash = cls === 'mage' ? '<b>💨 순간 이동</b> — 짧게 사라졌다 나타나요 (요괴를 지나감, 그동안 안 맞음)' : '<b>💨 대시</b> — 조이스틱 방향으로 (가만히 있으면 보는 쪽)';
+  const slide = cls === 'thief' ? '대시 중 ⤴️ 구르기 (안 맞고 요괴를 지나감)' : '대시 중 ⤴️ 슬라이딩';
+  const extra: Record<ClassId, string> = {
+    knight: '',
+    mage: '<div><span class="key">🔮</span>보스방 앞에서 주문 횟수가 절반 다시 차요 (명상) · 장마다 한 번 쓰러질 피해를 마력 방패가 막아요</div>',
+    elf: '<div><span class="key">🏹</span>주문을 조금씩 (마법 화살 · 치유 · 화염구 · 가속)</div>',
+    cleric: '<div><span class="key">☀️</span>망령 · 그림자에게 메이스가 1.5배 · 혼자 할 때 치유 +1번</div>',
+    thief: '<div><span class="key">🗡️</span>등 뒤 · 공격하는 틈 · 약해진 요괴를 치면 빈틈 공격 2배 · 독침 3개로 시작</div>',
+  };
   return `
     <h3>${CLASSES[cls].name} 조작법</h3>
     <div class="how">
@@ -146,10 +155,11 @@ function howHtml(cls: ClassId) {
       <div><span class="key">⤴️</span>점프 — 점프 중 ⚔️ 점프 공격, 점프 중 ↓+⚔️ 내려찍기</div>
       <div><span class="key">⚔️ 중 ⤴️</span>올려치기 (띄움)</div>
       <div><span class="key">⚔️+⤴️</span>메가크래시 — 둘레를 쳐 밀어내요 (체력을 조금 씀, 맞는 중에도 나감)</div>
-      <div><span class="key">💨</span>${dash} · 대시 중 ⚔️ 대시 공격 · 대시 중 ⤴️ 슬라이딩</div>
-      <div><span class="key">${HERO_INFO[cls].special}</span>${sp}</div>
-      <div><span class="key">💎</span>지금 고른 링 칸 쓰기 (단검 · 포션 · 주문). 그 위 링 칸: 누르면 다음, 길게 누르면 고르기</div>
-      <div><span class="key">✨</span>주문은 화면이 1초 멈추고 풀릴 때 효과가 들어가요 (그 뒤 1.5초는 주문 못 씀)</div>
+      <div><span class="key">💨</span>${dash} · 대시 중 ⚔️ 대시 공격 · ${slide}</div>
+      <div><span class="key">${info.special}</span><b>${info.specialName}</b> — ${info.specialNote}</div>
+      ${extra[cls]}
+      <div><span class="key">💎</span>지금 고른 링 칸 쓰기 (던질 것 · 포션 · 반지 · 주문). 링 칸: 누르면 다음, 길게 누르면 고르기</div>
+      <div><span class="key">✨</span>주문 · 반지는 화면이 1초 멈추고 풀릴 때 효과가 들어가요 (그 뒤 1.5초는 주문 못 씀)</div>
       <div><span class="key">PC</span>←→↑↓ 이동 · Z 공격 · X 점프 · V 특수 · C 아이템 · A/S 링 · Shift 또는 방향키 두 번 대시 · Esc 멈춤</div>
     </div>`;
 }
@@ -157,54 +167,64 @@ function showHow(cls: ClassId, onClose?: () => void) {
   popup(`${howHtml(cls)}<button class="btn primary" id="howOk" type="button">알겠어요</button>`, (el) => el.querySelector('#howOk')!.addEventListener('click', () => { closePop(); onClose?.(); }));
 }
 
-function showSelect() {
+const startChapterId = () => LOCAL_START ?? 'rat';
+function showSelect(duo: boolean) {
   toTitleScene();
   const render = () => {
-    const card = (id: HeroId) => {
-      const open = id === 'knight' || id === 'mage';
-      return `<button class="ch ${open ? '' : 'locked'} ${pick === id ? 'sel' : ''}" type="button" data-id="${id}" aria-label="${HERO_INFO[id].name}">
-        <img src="${faceUrl(id)}" alt=""><span class="nm">${HERO_INFO[id].name}</span>${open ? '' : '<span class="lk">준비 중</span>'}</button>`;
-    };
+    const card = (id: HeroId) => `<button class="ch ${pick === id ? 'sel' : ''}" type="button" data-id="${id}" aria-label="${HERO_INFO[id].name}">
+        <img src="${faceUrl(id)}" alt=""><span class="nm">${HERO_INFO[id].name}</span><span class="spc">${HERO_INFO[id].special}</span></button>`;
     const info = HERO_INFO[pick];
     const st = STARS[pick];
     const star = (n: number) => '★'.repeat(n) + '<i>' + '★'.repeat(5 - n) + '</i>';
+    const ch = chapterById(startChapterId());
+    const mate = duo ? partnerOf(pick) : null;
     const m = setMenu(`
-      ${topbar('title', '직업 고르기')}
+      ${topbar('title', duo ? '직업 고르기 · 둘이 하기' : '직업 고르기')}
       <div class="select">
         <div class="pick panel">
-          <div class="nm">${info.name}</div>
+          <div class="nm">${info.name}${mate ? ` <small class="mate">+ 봇 ${HERO_INFO[mate].name}</small>` : ''}</div>
           <table class="stars">
             <tr><th>체력</th><td>${star(st[0])}</td><th>공격</th><td>${star(st[1])}</td></tr>
             <tr><th>방어</th><td>${star(st[2])}</td><th>속도</th><td>${star(st[3])}</td></tr>
           </table>
-          <div class="note">특수 ${info.special} ${info.specialName} · 주문 ${SPELLS[pick]}</div>
-          <div class="btns"><button class="btn sm" id="how" type="button">🎮 조작법</button><button class="btn primary start" id="go" type="button">1장 곳간 ▶</button></div>
+          <div class="note"><b>${info.special} ${info.specialName}</b> — ${info.specialNote}</div>
+          <div class="note">주문: ${spellList(pick)}</div>
+          <div class="btns"><button class="btn sm" id="how" type="button">🎮 조작법</button><button class="btn primary start" id="go" type="button">${ch.no}장 ${esc(ch.name)} ▶</button></div>
         </div>
         <div class="grid">${HERO_IDS.map(card).join('')}</div>
       </div>`, 'select');
     m.querySelector('[data-back]')!.addEventListener('click', () => { sfx('click'); showTitle(); });
     m.querySelector('#how')!.addEventListener('click', () => showHow(pick));
     m.querySelectorAll<HTMLElement>('.ch').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.id as HeroId;
       sfx('click');
-      if (id !== 'knight' && id !== 'mage') { toast(`${HERO_INFO[id].name}은 준비 중이에요`); return; }
-      pick = id;
-      game.events.emit('dungeon-lead', id, 'left');
+      pick = b.dataset.id as HeroId;
+      game.events.emit('dungeon-lead', pick, 'left');
       render();
     }));
     // 시작: 안드로이드 전체 화면 + 가로 잠금은 이 터치 안에서 바로
-    m.querySelector('#go')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(pick); });
+    m.querySelector('#go')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(pick, duo); });
   };
   render();
   game.events.emit('dungeon-lead', pick, 'left');
 }
 
 // ---------------- 판 ----------------
-function startRun(cls: ClassId) {
+/** ?route= 의 지역 id → 장 번호 자리 (엔진 plan[장 번호 - 1]) */
+function planOf(ids: string[]): string[] {
+  const plan: string[] = ROUTES.map(() => '');
+  for (const id of ids) { const i = ROUTES.findIndex((r) => r.includes(id)); if (i >= 0) plan[i] = id; }
+  return ids.length ? plan : [];
+}
+
+function startRun(cls: ClassId, duo: boolean) {
   const seed = LOCAL_SEED ?? Math.floor(Math.random() * 2 ** 31);
-  const s = createGame({ seed, players: [{ cls }], lv: LOCAL_LV ?? 1, god: LOCAL_GOD });
+  const players = duo ? [{ cls }, { cls: partnerOf(cls) }] : [{ cls }];
+  const s = createGame({
+    seed, players, start: startChapterId(), lv: LOCAL_LV ?? undefined, gold: LOCAL_GOLD ?? undefined, plan: planOf(LOCAL_ROUTE), god: LOCAL_GOD,
+  });
   const run = new Run(s);
-  current = { run, cls, ended: false, endTimer: 0 };
+  window.clearTimeout(current?.endTimer ?? 0);
+  current = { run, cls, duo, ended: false, endTimer: 0 };
   enterPlay();
 }
 
@@ -214,19 +234,30 @@ function enterPlay() {
   closePop();
   $('playUi').classList.remove('hidden');
   showTouch(true);
+  hud.setup(cur.run.s);
+  $('pauseBtn').addEventListener('click', () => { sfx('click'); togglePause(); });
   touch.setSpecial(HERO_INFO[cur.cls].special, HERO_INFO[cur.cls].specialName);
-  ($('face') as HTMLImageElement).src = faceUrl(cur.cls);
-  $('cls').textContent = CLASSES[cur.cls].name;
   input.clear();
   input.enabled = true;
   input.onPause = () => togglePause();
-  const memo = newBotMemo();
-  const read = () => (LOCAL_BOT ? botInput(cur.run.s, 0, memo) : input.read());
-  hudCache = {};
+  bossCache = {};
+  uiCache = {};
+  curseSkip.clear();
+  const memo0: BotMemo = newBotMemo();
+  const memo1: BotMemo = newBotMemo();
+  const read = (): Inputs => {
+    const s = cur.run.s;
+    let i0: number;
+    if (LOCAL_BOT) { for (const c of botCommands(s, 0, memo0)) cur.run.queue(0, c.kind, c.value); i0 = botInput(s, 0, memo0); }
+    else i0 = input.read();
+    if (!cur.duo) return i0;
+    for (const c of botCommands(s, 1, memo1)) cur.run.queue(1, c.kind, c.value);
+    return [i0, botInput(s, 1, memo1)];
+  };
   const begin = () => {
     play()!.begin(cur.run, { input: read, sfx, event: (e, s) => onGameEvent(e, s), frame: () => frame() });
   };
-  if (game.scene.isActive('title')) game.scene.stop('title');
+  game.scene.stop('title');
   const sc = play()!;
   sc.events.once('create', begin);
   if (game.scene.isActive('play')) sc.scene.restart();
@@ -254,24 +285,50 @@ function togglePause() {
     el.querySelector('#quit')!.addEventListener('click', () => { closePop(); endRun(); });
   });
 }
-$('pauseBtn').addEventListener('click', () => { sfx('click'); togglePause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && !current.run.paused && !current.ended && current.run.s.phase === 'play') togglePause(); });
 
-/** 링 펼치기 (링 칸 길게 누르기) → 바로 고르기 (명령 'ring') */
+/** 링 펼치기 (링 칸 길게 누르기 · 정보판 링 칸 누르기) → 바로 고르기 (명령 'ring') */
 function openRing() {
   const cur = current;
-  if (!cur || cur.ended) return;
-  const p = cur.run.s.players[0];
+  if (!cur || cur.ended || cur.run.paused || popOpen()) return;
+  const s = cur.run.s;
+  const p = s.players[0];
   const kinds = RING_KINDS.map((k, i) => ({ k, i, n: p.ring[i] })).filter((o) => o.n > 0);
   if (!kinds.length) { toast('링이 비었어요'); return; }
   cur.run.paused = true;
   touch.reset();
-  popup(`<h3>링 고르기</h3><div class="ringpick">${kinds.map((o) => `<button class="btn ${o.i === p.sel ? 'primary' : ''}" type="button" data-i="${o.i}">${RING_ICON[o.k]} ${RING_NAMES[o.k]} ×${o.n}</button>`).join('')}</div>`, (el) => {
-    el.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.addEventListener('click', () => {
-      cur.run.queue(0, 'ring', Number(b.dataset.i));
-      closePop();
-      cur.run.paused = false;
-    }));
+  const locked = s.spellLock > 0 || !!s.freeze;
+  const group = (title: string, list: typeof kinds) => (list.length ? `<div class="rp-group"><small>${title}</small><div class="ringpick">${list.map((o) =>
+    `<button class="btn rp ${o.i === p.sel ? 'primary' : ''} ${locked && isCast(o.k) ? 'dim' : ''}" type="button" data-i="${o.i}"><span class="ico">${ringIconHtml(o.k)}</span>${RING_NAMES[o.k]} <b>×${o.n}</b></button>`).join('')}</div></div>` : '');
+  const items = kinds.filter((o) => !isCast(o.k));
+  const rings = kinds.filter((o) => isMagicRing(o.k));
+  const spells = kinds.filter((o) => isCast(o.k) && !rings.includes(o));
+  popup(`<h3>링 고르기</h3>${group('아이템', items)}${group('마법 반지', rings)}${group('주문', spells)}<button class="btn sm" id="rpClose" type="button">닫기</button>`, (el) => {
+    const close = () => { closePop(); cur.run.paused = false; };
+    el.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.addEventListener('click', () => { cur.run.queue(0, 'ring', Number(b.dataset.i)); sfx('click'); close(); }));
+    el.querySelector('#rpClose')!.addEventListener('click', close);
+  });
+}
+
+/** 저주받은 무기 확인 창 (엔진이 위에 서 있는 동안 30틱마다 curseAsk) — 고르지 않고 닫으면 떨어질 때까지 다시 묻지 않음 */
+const curseSkip = new Map<number, number>();
+function askCurse(drop: number) {
+  const cur = current;
+  if (!cur || cur.ended || popOpen()) return;
+  const t = curseSkip.get(drop);
+  if (t !== undefined && cur.run.s.tick - t < 75) { curseSkip.set(drop, cur.run.s.tick); return; }
+  cur.run.paused = true;
+  input.enabled = false;
+  touch.reset();
+  const done = () => { closePop(); cur.run.paused = false; input.enabled = true; };
+  popup(`<h3>🩸 기운이 좋지 않은 무기…</h3>
+    <p class="msg">그래도 들까요? 공격은 무기 +2와 같지만 <b>칠 때마다 가끔 체력이 조금 깎여요</b>. 한번 들면 이번 판에서는 다른 무기로 못 바꿔요.<br>
+    요괴를 <b>${cur.duo ? EQUIP.curseKillsDuo : EQUIP.curseKillsSolo}마리</b> 쓰러뜨리면 저주가 풀려 성스러운 무기가 돼요.</p>
+    <div class="btns"><button class="btn" id="cgold" type="button">금화로 바꾸기 🪙 ${EQUIP.curseGold}</button><button class="btn danger" id="ctake" type="button">들기 🩸</button></div>
+    <button class="btn sm" id="cleave" type="button">그냥 두기</button>`, (el) => {
+    el.querySelector('#ctake')!.addEventListener('click', () => { cur.run.queue(0, 'curse', 1); done(); });
+    el.querySelector('#cgold')!.addEventListener('click', () => { cur.run.queue(0, 'curse', 0); done(); });
+    el.querySelector('#cleave')!.addEventListener('click', () => { curseSkip.set(drop, cur.run.s.tick); done(); });
   });
 }
 
@@ -279,19 +336,22 @@ function endRun() {
   const cur = current;
   if (!cur) return;
   cur.ended = true;
+  window.clearTimeout(cur.endTimer);
   input.enabled = false;
   touch.reset();
-  showResult(cur.run.s, cur.cls);
+  showResult(cur.run.s, cur.cls, cur.duo);
   current = null;
 }
 
-// ---------------- 사건 → 화면 (팁 · 쓰러짐 · 끝) ----------------
+// ---------------- 사건 → 화면 (팁 · 저주 무기 · 끝) ----------------
 let tipTimer = 0;
 const tipQueue: string[] = [];
-const TIP_BUTTON: Record<string, Parameters<TouchUi['flash']>[0]> = { combo: 'atk', dash: 'dash', jump: 'jump', special: 'special', ring: 'ring', spell: 'item', upper: 'jump', mega: 'mega', break: 'atk' };
+const TIP_BUTTON: Record<string, Parameters<TouchUi['flash']>[0]> = {
+  combo: 'atk', dash: 'dash', jump: 'jump', special: 'special', ring: 'ring', spell: 'item', upper: 'jump', mega: 'mega', break: 'atk', pick: 'special',
+};
 function showTip(id: string, cls: ClassId, s: GameState) {
   const ch = chapterOf(s);
-  let text = id === 'special' ? ch.specialTips[cls] ?? '' : ch.tips[id] ?? '';
+  let text = id === 'special' ? ch.specialTips?.[cls] ?? '' : ch.tips[id] ?? '';
   if (id === 'spell' && !CLASSES[cls].spells.length) text = '';
   if (!text || seenTips.has(id)) return;
   seenTips.add(id);
@@ -303,7 +363,8 @@ function nextTip() {
   const t = tipQueue.shift();
   const el = $('tip');
   if (!t) { el.classList.add('hidden'); touch.flash(null); tipTimer = 0; return; }
-  const [id, text] = t.split('|');
+  const i = t.indexOf('|');
+  const id = t.slice(0, i), text = t.slice(i + 1);
   el.textContent = text;
   el.classList.remove('hidden');
   touch.flash(TIP_BUTTON[id] ?? null);
@@ -314,96 +375,122 @@ function onGameEvent(e: GameEvent, s: GameState) {
   const cur = current;
   if (!cur) return;
   if (e.t === 'tip') showTip(e.id, cur.cls, s);
-  if (e.t === 'clear' || e.t === 'over') {
-    // 연출을 조금 보여 주고 결과로
-    cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, e.t === 'clear' ? 2600 : 1600);
+  if (e.t === 'curseAsk' && e.p === 0 && !LOCAL_BOT) askCurse(e.drop);
+  if (e.t === 'cursed' && e.p === 0) toast('🩸 저주받은 무기를 들었어요');
+  if (e.t === 'holyWeapon' && e.p === 0) toast('🌟 성스러운 무기가 되었어요!');
+  if (e.t === 'chapter') { tipQueue.length = 0; }
+  if (e.t === 'end' || e.t === 'over') {
+    // 연출을 조금 보여 주고 끝 화면으로
+    cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, e.t === 'end' ? 1800 : 1600);
   }
 }
 
 // ---------------- 정보판 (프레임마다, 바뀐 것만) ----------------
-let hudCache: Record<string, string> = {};
-function setText(id: string, v: string) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
-function setStyle(id: string, prop: 'width' | 'display', v: string) { const k = `${id}.${prop}`; if (hudCache[k] !== v) { hudCache[k] = v; ($(id).style as unknown as Record<string, string>)[prop] = v; } }
-function setHidden(id: string, hide: boolean) { const k = `${id}.h`; const v = hide ? '1' : '0'; if (hudCache[k] !== v) { hudCache[k] = v; $(id).classList.toggle('hidden', hide); } }
+let bossCache: Record<string, string> = {};
+let uiCache: Record<string, string> = {};
+function setHidden(id: string, hide: boolean) { const k = `${id}.h`; const v = hide ? '1' : '0'; if (uiCache[k] !== v) { uiCache[k] = v; $(id).classList.toggle('hidden', hide); } }
 
 function frame() {
   const cur = current;
   if (!cur) return;
   const s = cur.run.s;
-  const p = s.players[0];
+  const me = s.players[0];
   const ch = chapterOf(s);
-  setText('lv', `Lv ${p.lv}`);
-  setText('gold', `🪙 ${p.gold}`);
-  setStyle('hpFill', 'width', `${Math.round((p.hp / p.maxHp) * 100)}%`);
-  setText('hpText', `${p.hp}/${p.maxHp}`);
-  const XP = [0, 100, 260, 480, 760, 1100, 1500, 1960, 2480, 3060, 3700, 4400, 5160, 5980, 6860, 7800, 8800, 9860, 10980, 12160];
-  const a = XP[p.lv - 1] ?? 0, b = XP[p.lv] ?? a + 1;
-  setStyle('xpFill', 'width', `${Math.min(100, Math.round(((p.xp - a) / Math.max(1, b - a)) * 100))}%`);
-  const kind = RING_KINDS[p.sel];
-  const has = p.ring[p.sel] > 0;
-  const dim = has && isSpell(kind) && (s.spellLock > 0 || !!s.freeze);
-  setText('slotIcon', has ? RING_ICON[kind] : '—');
-  setText('slotName', has ? `${RING_NAMES[kind]} ×${p.ring[p.sel]}` : '비었음');
-  const k = `${has ? kind : ''}|${p.ring[p.sel]}|${dim}`;
-  if (hudCache.ring !== k) { hudCache.ring = k; touch.setRing(has ? RING_ICON[kind] : null, p.ring[p.sel], dim); $('slot').classList.toggle('dim', dim); }
-  setText('cont', `이어하기 ×${s.continues}`);
-  setText('score', p.score.toLocaleString());
-  const boss = s.enemies.find((e) => e.kind === 'bigWisp');
-  setHidden('bossbar', !boss);
-  if (boss) setStyle('bossFill', 'width', `${Math.round((boss.hp / boss.maxHp) * 100)}%`);
+  hud.update(s);
+  updateBossBar($('bossbar'), s, bossCache);
+  screens.update(s);
+  const between = !!screens.active;
+  // 화면 버튼: 장 사이 화면에서는 숨김
+  const wantTouch = !between && !cur.ended;
+  if (wantTouch !== touchShown) showTouch(wantTouch);
   setHidden('go', !(s.go && !s.lock && s.phase === 'play' && Math.floor(performance.now() / 400) % 2 === 0));
-  // 들어가기 대사
-  const intro = s.phase === 'intro';
-  if (hudCache.intro !== String(intro)) {
-    hudCache.intro = String(intro);
+  // 링 칸 · 특수 버튼 (화면 버튼)
+  const kind = RING_KINDS[me.sel];
+  const has = me.ring[me.sel] > 0;
+  const dim = has && isCast(kind) && (s.spellLock > 0 || !!s.freeze);
+  const rk = `${has ? kind : ''}|${me.ring[me.sel]}|${dim}`;
+  if (uiCache.ring !== rk) { uiCache.ring = rk; touch.setRing(has ? ringIconHtml(kind) : null, me.ring[me.sel], dim); }
+  const sp = CLASSES[me.cls].special;
+  if (sp.kind === 'turn') { const k = String(Math.round((me.spCd / sp.cd) * 40)); if (uiCache.cd !== k) { uiCache.cd = k; touch.setCooldown(me.spCd / sp.cd); } }
+  if (me.cls === 'thief') {
+    const near = s.props.some((pr) => !pr.broken && pr.kind === 'chest' && Math.abs(pr.x - me.x) <= PERKS.pickReach * P && Math.abs(pr.y - me.y) <= 30 * P);
+    if (uiCache.pick !== String(near)) { uiCache.pick = String(near); touch.setSpecial(near ? '🔓' : HERO_INFO.thief.special, near ? '따기' : HERO_INFO.thief.specialName); }
+  }
+  // 붙잡힘: 연타
+  setHidden('mash', !(me.act === 'grabbed' && me.mode === 'play'));
+  // 들어가기 대사 (장마다)
+  const intro = s.phase === 'intro' ? `${s.region}` : '';
+  if (uiCache.intro !== intro) {
+    uiCache.intro = intro;
     const d = $('dialog');
     d.classList.toggle('hidden', !intro);
     if (intro) {
-      d.innerHTML = `<div class="lines">${ch.intro.map((l) => `<p>${esc(l)}</p>`).join('')}</div><button class="btn sm" id="skip" type="button">건너뛰기 ▶</button>`;
+      d.innerHTML = `<div class="lines"><p class="chn">${s.chapter}장 ${esc(ch.name)}</p>${ch.intro.map((l) => `<p>${esc(l)}</p>`).join('')}</div><button class="btn sm" id="skip" type="button">건너뛰기 ▶</button>`;
       d.querySelector('#skip')!.addEventListener('click', () => cur.run.queue(0, 'skip', 0));
     }
   }
-  // 쓰러짐: 혼자는 게임이 멈추고 [이어하기] / [끝내기]
-  if (s.phase === 'dead' && !popOpen()) {
+  // 둘이 하기: 나만 쓰러지면 지켜보기 + [이어하기]
+  const spect = cur.duo && me.mode === 'dead' && s.phase === 'play' && me.actT >= 70 ? `${s.continues}` : '';
+  if (uiCache.spect !== spect) {
+    uiCache.spect = spect;
+    const el = $('spectate');
+    el.classList.toggle('hidden', !spect);
+    if (spect) {
+      el.innerHTML = `<span>👀 쓰러졌어요 — 친구가 싸우는 동안 지켜봐요</span>${s.continues > 0
+        ? `<button class="btn primary sm" id="spCont" type="button">이어하기 (남은 ${s.continues}번)</button>` : '<span class="pill">이어하기 없음</span>'}`;
+      el.querySelector('#spCont')?.addEventListener('click', () => { cur.run.queue(0, 'continue', 1); sfx('click'); });
+    }
+  }
+  // 모두 쓰러짐: 게임이 멈추고 [이어하기] / [끝내기]
+  if (s.phase === 'dead' && !popOpen() && !LOCAL_BOT) {
     input.enabled = false;
     touch.reset();
-    popup(`<h3>쓰러졌어요…</h3><p class="msg">이어하면 체력이 가득 찬 채 그 자리에서 일어나요.<br>레벨 · 아이템은 그대로, <b>점수는 0부터</b> (최고 점수 ${s.best.toLocaleString()}는 남아요)</p>
+    uiCache.deadPop = '1';
+    popup(`<h3>쓰러졌어요…</h3><p class="msg">이어하면 체력이 가득 찬 채 그 자리에서 일어나요.<br>레벨 · 장비 · 아이템은 그대로, <b>점수는 0부터</b> (최고 점수 ${s.best.toLocaleString()}는 남아요)</p>
       <div class="btns"><button class="btn danger" id="end" type="button">끝내기</button><button class="btn primary" id="cont1" type="button">이어하기 (남은 ${s.continues}번)</button></div>`, (el) => {
-      el.querySelector('#cont1')!.addEventListener('click', () => { cur.run.queue(0, 'continue', 1); closePop(); input.enabled = true; });
-      el.querySelector('#end')!.addEventListener('click', () => { cur.run.queue(0, 'continue', 0); closePop(); });
+      el.querySelector('#cont1')!.addEventListener('click', () => { cur.run.queue(0, 'continue', 1); closePop(); input.enabled = true; uiCache.deadPop = ''; });
+      el.querySelector('#end')!.addEventListener('click', () => { cur.run.queue(0, 'continue', 0); closePop(); uiCache.deadPop = ''; });
     });
+  } else if (uiCache.deadPop === '1' && s.phase !== 'dead') {
+    // 둘이 하기에서 친구(봇)가 먼저 이어해서 판이 다시 돌면 창을 닫는다
+    uiCache.deadPop = '';
+    closePop();
+    input.enabled = true;
   }
 }
 
-// ---------------- 결과 ----------------
-function showResult(s: GameState, cls: ClassId) {
+// ---------------- 끝 화면 (엔딩 · 아직 없는 장 · 게임오버 · 그만두기) ----------------
+function showResult(s: GameState, cls: ClassId, duo: boolean) {
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
-  const clear = s.phase === 'clear';
-  const p = s.players[0];
+  const won = s.phase === 'end' && s.won === 1;
+  const open = s.phase === 'end' && !won;
+  const head = won ? '🎉 엔딩 — 요괴 궁궐을 되찾았어요!' : open ? '여기까지 열려 있어요' : s.phase === 'over' ? '게임 오버' : '그만두었어요';
   const sec = Math.floor(s.chapterT / 60);
+  const cleared = s.phase === 'end' ? s.chapter : Math.max(0, s.chapter - 1);
+  const rows = s.players.map((p) => `
+          <div class="row"><span><img class="mini" src="${faceUrl(p.cls)}" alt=""> ${CLASSES[p.cls].name}</span><b>Lv ${p.lv} · 🪙 ${p.gold}${p.named === 2 ? ' · ⚔️🌟' : ''}</b></div>
+          <div class="row"><span>쓰러뜨린 요괴</span><b>${p.kills}</b></div>`).join('');
   const m = setMenu(`
     ${topbar('world')}
     <div class="result">
       <div></div>
       <div class="res-card panel">
-        <div class="head ${clear ? 'win' : ''}">${clear ? '1장 곳간 클리어!' : '게임 오버'}</div>
+        <div class="head ${won || open ? 'win' : ''}">${head}</div>
+        ${open ? '<div class="small">다음 장은 준비 중이에요 — 곧 열려요!</div>' : ''}
         <div class="score">${s.best.toLocaleString()}<small>점 (최고)</small></div>
         <div class="rows">
-          <div class="row"><span>지금 점수</span><b>${p.score.toLocaleString()}</b></div>
-          <div class="row"><span>레벨</span><b>Lv ${p.lv}</b></div>
-          <div class="row"><span>금화</span><b>🪙 ${p.gold}</b></div>
-          <div class="row"><span>쓰러뜨린 요괴</span><b>${p.kills}</b></div>
-          <div class="row"><span>걸린 시간</span><b>${Math.floor(sec / 60)}분 ${sec % 60}초</b></div>
+          <div class="row"><span>깬 장</span><b>${cleared}장 · ${esc(s.path.map((id) => chapterById(id).name).join(' → '))}</b></div>
+          <div class="row"><span>이번 장 시간</span><b>${Math.floor(sec / 60)}분 ${sec % 60}초</b></div>
           <div class="row"><span>이어하기</span><b>${s.continuesUsed}번</b></div>
+          ${rows}
         </div>
-        ${clear ? '<div class="small">다음 장 · 상점 · 갈림길은 준비 중이에요</div>' : ''}
         <div class="btns"><button class="btn" id="toTitle" type="button">타이틀</button><button class="btn primary" id="again" type="button">다시 하기 ▶</button></div>
       </div>
     </div>`, 'result');
-  sfx(clear ? 'win' : 'lose');
+  sfx(won || open ? 'win' : 'lose');
   m.querySelector('#toTitle')!.addEventListener('click', () => { sfx('click'); showTitle(); });
-  m.querySelector('#again')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(cls); });
+  m.querySelector('#again')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(cls, duo); });
 }
 
 // ---------------- 시작 ----------------
@@ -431,9 +518,14 @@ async function main() {
     get state() { return current?.run.s ?? null; },
     get run() { return current?.run ?? null; },
     chapters: CHAPTERS,
+    get game() { return game; },
+    classes: CLASS_IDS,
     /** 확인용: 자동 플레이가 지금 누를 입력 비트 (Playwright 가 이것을 키 · 버튼으로 누른다) */
     botBits: (() => { const memo = newBotMemo(); return () => (current ? botInput(current.run.s, 0, memo) : 0); })(),
+    /** 확인용: 바로 시작 (직업 · 둘이) */
+    start: (c: ClassId, duo = LOCAL_DUO) => startRun(c, duo),
   } : undefined;
+  if (LOCAL_MODE && LOCAL_BOT) { startRun(pick, LOCAL_DUO); return; }
   showTitle();
 }
 void main();

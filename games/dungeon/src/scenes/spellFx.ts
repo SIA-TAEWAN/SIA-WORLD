@@ -1,0 +1,165 @@
+/**
+ * 주문이 풀리는 순간의 연출 (PRD 「주문 연출」: 화려하게 — 주문마다 다르게). 마법 반지는 그 주문과 같은 연출.
+ * 모두 코드 그림 (fx.ts 입자 · 빛 · 번개 · 유성). 좌표는 화면 px.
+ */
+import type Phaser from 'phaser';
+import { SPELL, type SpellId } from '../rules.ts';
+import type { Fx } from './fx.ts';
+
+export interface SpellLook { color: number; css: string; name: string }
+/** 주문 색 (멈춤 마법진 · 이름 글자) */
+export const SPELL_LOOK: Record<SpellId, SpellLook> = {
+  arrow: { color: 0x9fd6ff, css: '#9fd6ff', name: '마법 화살' },
+  fireball: { color: 0xff7a2a, css: '#ff9a3c', name: '화염구' },
+  bolt: { color: 0xffe066, css: '#ffe066', name: '번개' },
+  ice: { color: 0x7fe0ff, css: '#a8ecff', name: '얼음 폭풍' },
+  haste: { color: 0x7be38a, css: '#9be27a', name: '가속' },
+  meteor: { color: 0xff4d1a, css: '#ff6a3c', name: '대폭발' },
+  heal: { color: 0x7be38a, css: '#9be27a', name: '치유' },
+  hold: { color: 0xb388ff, css: '#c9a8ff', name: '붙잡기' },
+  bless: { color: 0xffd34d, css: '#ffe066', name: '축복' },
+  holy: { color: 0xfff0a0, css: '#fff3b0', name: '성스러운 일격' },
+};
+
+export interface SpellCtx {
+  fx: Fx;
+  cam: Phaser.Cameras.Scene2D.Camera;
+  sfx: (name: string, o?: { rate?: number; volume?: number }) => void;
+  /** 쓰는 사람 발 (화면 px) · 바라보는 쪽 */
+  cx: number; cy: number; dir: number;
+  /** 효과 가운데 (화염구 떨어지는 곳 등, 발 높이) */
+  ex: number; ey: number;
+  /** 맞은 요괴 (발 · 몸 높이) */
+  targets: { x: number; y: number; h: number }[];
+  /** 함께하는 사람 (치유 · 가속 · 축복) */
+  party: { x: number; y: number }[];
+}
+
+const W = 960, H = 540;
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+export function playSpell(spell: SpellId, c: SpellCtx) {
+  const { fx, cam, sfx } = c;
+  const L = SPELL_LOOK[spell];
+  const chest = c.cy - 90;
+  switch (spell) {
+    case 'arrow': {
+      sfx('twelveMagic', { rate: 1.5 });
+      fx.flash(0.55, 0xd6ecff);
+      cam.shake(200, 0.008);
+      c.targets.forEach((t, i) => {
+        fx.bolt(c.cx, chest, t.x, t.y - t.h * 0.5, 0x9fd6ff, i * 4, 26);
+        fx.streak(c.cx, chest, t.x, t.y - t.h * 0.5, 0xd6aaff, i * 4 + 2, 14, 6);
+      });
+      fx.burst(c.cx, chest, [0x9fd6ff, 0xffffff, 0xd6aaff], 50, 9, 9);
+      fx.ring(c.cx, c.cy, 20, 170, 0x9fd6ff, 30, 8);
+      fx.shards(c.cx, chest, [0x9fd6ff, 0xffffff], 18, 6, 9, 0.05);
+      break;
+    }
+    case 'fireball': {
+      sfx('tankBigBoom');
+      fx.flash(0.8, 0xffd0a0);
+      cam.shake(320, 0.016);
+      fx.bolt(c.cx, chest, c.ex, c.ey - 40, 0xff7a2a, 0, 14);
+      fx.burst(c.ex, c.ey - 40, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 110, 13, 15, 2);
+      fx.ring(c.ex, c.ey, 30, SPELL.fireball.radius * 1.35, 0xff9a3c, 36, 16, 0.45);
+      fx.ring(c.ex, c.ey, 10, SPELL.fireball.radius, 0xffe066, 26, 9, 0.45);
+      for (let i = 0; i < 6; i++) fx.burst(c.ex + rnd(-SPELL.fireball.radius, SPELL.fireball.radius), c.ey + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
+      fx.beam(c.ex, c.ey - 260, c.ey, 90, 0xff7a2a, 26);
+      for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xff9a3c, 0xffffff], 14, 5, 8);
+      break;
+    }
+    case 'bolt': {
+      sfx('tankBigBoom', { rate: 1.4 });
+      fx.flash(0.9, 0xfff6c0);
+      cam.shake(360, 0.014);
+      const y = c.cy - 60;
+      for (let k = 0; k < 3; k++) fx.lightning(c.dir > 0 ? c.cx : W, y + (k - 1) * 14, c.dir > 0 ? W : 0, y + (k - 1) * 14 + rnd(-10, 10), 0xffe066, 22 + k * 4, 7 - k * 2, k * 3);
+      fx.lightning(0, y, W, y, 0xfff6c0, 30, 4, 6);
+      c.targets.forEach((t, i) => {
+        fx.lightning(t.x + rnd(-20, 20), 0, t.x, t.y - t.h * 0.4, 0xffe066, 20, 6, 4 + i * 3);
+        fx.burst(t.x, t.y - t.h * 0.5, [0xffe066, 0xffffff], 18, 6, 7);
+      });
+      fx.ring(c.cx, c.cy, 20, 200, 0xffe066, 26, 8);
+      break;
+    }
+    case 'ice': {
+      sfx('twelveMagic', { rate: 0.6 });
+      fx.flash(0.85, 0xd6f6ff);
+      cam.shake(260, 0.01);
+      for (let i = 0; i < 6; i++) fx.shards(rnd(40, W - 40), -10, [0xbff2ff, 0xffffff, 0x7fe0ff], 10, 2, 11, 0.18, 120, 30);
+      fx.ring(W / 2, c.cy, 40, 520, 0xbff2ff, 40, 12, 0.3);
+      for (const t of c.targets) {
+        fx.shards(t.x, t.y - t.h * 0.5, [0xbff2ff, 0xffffff], 16, 6, 10, 0.1);
+        fx.ring(t.x, t.y, 10, 70, 0x7fe0ff, 30, 6, 0.4);
+      }
+      break;
+    }
+    case 'haste': {
+      sfx('slide', { rate: 1.4 });
+      fx.flash(0.4, 0xd8ffd0);
+      for (let i = 0; i < 14; i++) { const y = rnd(80, H - 40); fx.streak(-40, y, W + 40, y + rnd(-20, 20), 0x9be27a, i * 2, 18, 4); }
+      for (const p of c.party) { fx.ring(p.x, p.y, 20, 110, 0x9be27a, 30, 8); fx.burst(p.x, p.y - 70, [0x9be27a, 0xffffff], 24, 5, 6, 2); }
+      break;
+    }
+    case 'meteor': {
+      sfx('tankBigBoom');
+      fx.flash(1, 0xffd0a0);
+      for (let i = 0; i < 9; i++) {
+        const tx = 60 + (i * (W - 120)) / 8 + rnd(-30, 30), ty = c.cy + rnd(-40, 30);
+        fx.streak(tx + 260, -60, tx, ty - 20, 0xff4d1a, i * 5, 18, 14, () => {
+          fx.burst(tx, ty - 30, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 50, 11, 14, 2);
+          fx.ring(tx, ty, 20, 140, 0xff9a3c, 30, 12, 0.45);
+          cam.shake(160, 0.02);
+        });
+      }
+      fx.ring(W / 2, c.cy, 60, 620, 0xffe066, 60, 16, 0.35);
+      for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xffffff, 0xff9a3c], 10, 4, 8);
+      break;
+    }
+    case 'heal': {
+      sfx('tankHeal');
+      fx.flash(0.4, 0xe0ffe0);
+      for (const p of c.party) {
+        fx.beam(p.x, p.y - 320, p.y, 70, 0x7be38a, 46);
+        fx.burst(p.x, p.y - 40, [0x9be27a, 0xffffff, 0xd8ffd0], 30, 3, 7, 3);
+        fx.ring(p.x, p.y, 20, 120, 0x9be27a, 36, 8);
+        for (let k = 0; k < 6; k++) fx.number(p.x + rnd(-40, 40), p.y - rnd(60, 150), '+', '#9be27a', 26);
+      }
+      break;
+    }
+    case 'hold': {
+      sfx('twelveMagic', { rate: 0.7 });
+      fx.flash(0.45, 0xe8d8ff);
+      c.targets.forEach((t, i) => {
+        fx.lightning(c.cx, chest, t.x, t.y - t.h * 0.5, 0xb388ff, 26, 4, i * 2);
+        fx.ring(t.x, t.y - t.h * 0.4, 30, 8, 0xb388ff, 36, 6, 1);
+        fx.ring(t.x, t.y, 10, 70, 0xd6aaff, 30, 6, 0.4);
+      });
+      fx.ring(c.cx, c.cy, 20, 260, 0xb388ff, 34, 10, 0.4);
+      break;
+    }
+    case 'bless': {
+      sfx('survLevel', { rate: 1.2 });
+      fx.flash(0.5, 0xfff3c0);
+      for (const p of c.party) {
+        fx.beam(p.x, p.y - 360, p.y, 90, 0xffd34d, 50);
+        fx.ring(p.x, p.y - 160, 40, 18, 0xffe066, 40, 6, 0.35);
+        fx.shards(p.x, p.y - 220, [0xffe066, 0xffffff], 16, 3, 7, 0.08, 80);
+      }
+      break;
+    }
+    case 'holy': {
+      sfx('survLevel', { rate: 0.8 });
+      fx.flash(0.75, 0xfffbe0);
+      cam.shake(180, 0.006);
+      fx.beam(c.cx, -20, c.cy, 130, 0xfff0a0, 54);
+      fx.streak(c.cx - 120, chest, c.cx + 120, chest, 0xfff0a0, 6, 14, 10);
+      fx.streak(c.cx, chest - 120, c.cx, chest + 80, 0xfff0a0, 6, 14, 10);
+      fx.burst(c.cx, chest, [0xffffff, 0xfff0a0, 0xffe066], 60, 8, 9, 1);
+      fx.ring(c.cx, c.cy, 20, 180, 0xfff0a0, 40, 10);
+      break;
+    }
+  }
+  void L;
+}

@@ -15,8 +15,10 @@ export interface TouchUi {
   reset(): void;
   /** 특수 버튼 그림 · 이름 (직업마다) */
   setSpecial(icon: string, name: string): void;
-  /** 링 칸: 그림 · 개수 (null = 비었음) · 주문 금지 중 */
-  setRing(icon: string | null, count: number, dim: boolean): void;
+  /** 링 칸: 그림 HTML · 개수 (null = 비었음) · 주문 금지 중 */
+  setRing(iconHtml: string | null, count: number, dim: boolean): void;
+  /** 특수 버튼 기다리는 시간 (0 = 바로 쓸 수 있음, 1 = 막 씀) — 성직자 언데드 없애기 */
+  setCooldown(k: number): void;
   /** 팁: 누를 버튼 반짝이기 */
   flash(which: 'atk' | 'jump' | 'special' | 'item' | 'dash' | 'ring' | 'mega' | null): void;
 }
@@ -143,10 +145,15 @@ export function mountTouch(parent: HTMLElement, input: Input, onRingOpen: () => 
     reset,
     setSpecial(icon, name) { q('.si').textContent = icon; q('.sn').textContent = name; },
     setRing(icon, count, dim) {
-      q('.ri').textContent = icon ?? '—';
+      q('.ri').innerHTML = icon ?? '—';
       q('.rc').textContent = icon ? `×${count}` : '';
       ring.classList.toggle('dim', dim);
       q('.item').classList.toggle('dim', !icon || dim);
+    },
+    setCooldown(k) {
+      const sp = q('.special');
+      sp.style.setProperty('--cd', `${Math.round(Math.max(0, Math.min(1, k)) * 360)}deg`);
+      sp.classList.toggle('cool', k > 0);
     },
     flash(which) {
       root.querySelectorAll('.tk.flash').forEach((el) => el.classList.remove('flash'));
