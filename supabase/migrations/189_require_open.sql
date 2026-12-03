@@ -5,17 +5,23 @@
 --     - 'game_open:<id>' 가 false 면 'game closed' (화면: '지금은 닫혀 있는 게임이에요')
 --     - 줄이 없거나 true 면 연 것 (닫힌 게임은 모두 줄이 있다 — 로비는 줄이 없으면 shared/games.js 의 기본값)
 --     - 관리자(profiles.is_admin)는 닫혀 있어도 된다 (로비 · requireLogin 과 같다)
---   이미 시작한 판을 끝내는 함수(*_finish_verified · 조각 기록 · 정산)는 막지 않는다 — 닫기 전에 시작한 판은 그대로 끝난다.
+--   닫으면 새 판 · 이어하기(던전 · 대전 저장 포함) · 카드 방의 다음 판(begin_round)도 막는다.
+--   이미 시작한 판을 끝내는 함수(*_finish_verified · 조각 기록 · 정산)는 막지 않는다 — 진행 중인 그 판의 결과는 받는다.
+--   카드 · 탱크 방에 이미 앉아 있는 사람은 다시 들어갈 수 있다 (그 판을 마저 끝내려고). 다음 판은 시작되지 않는다.
 --   아래 함수는 모두 그 함수의 가장 늦은 정의를 그대로 옮기고 맨 앞에 한 줄만 더했다 (create or replace 라 권한은 그대로).
 --   Edge Function 이 사람 대신 부르는 *_load (집사 · 마을 · 열두길) 는 p_user 로 관리자를 본다.
 
+-- 'game_open:<id>' 가 false 인가 (관리자는 보지 않는다)
+create or replace function public._game_closed(p_game text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_game is not null and coalesce((select s.value from public.app_settings s where s.key = 'game_open:' || p_game) = 'false'::jsonb, false);
+$$;
+revoke all on function public._game_closed(text) from public, anon, authenticated;
+
 create or replace function public._require_open(p_game text, p_user uuid default null) returns void
 language plpgsql stable security definer set search_path = public as $$
-declare v jsonb;
 begin
-  if p_game is null then return; end if;
-  select s.value into v from public.app_settings s where s.key = 'game_open:' || p_game;
-  if v is distinct from 'false'::jsonb then return; end if;
+  if not public._game_closed(p_game) then return; end if;
   if exists (select 1 from public.profiles where id = coalesce(p_user, auth.uid()) and is_admin) then return; end if;
   raise exception 'game closed';
 end $$;
@@ -30,6 +36,17 @@ begin
   perform public._require_open('tank');
   perform public._tank_me(p_player->>'id');
   return public._create_room_unchecked(p_lobby, p_name, p_player);
+end $$;
+
+-- join_room(p_id: 065_tank_room_auth.sql 그대로 + 맨 앞 _require_open (이미 이 방에 있는 사람은 묻지 않는다)
+create or replace function public.join_room(p_id uuid, p_player jsonb) returns public.rooms
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public._tank_in_room(p_id) then
+    perform public._require_open('tank');
+  end if;
+  perform public._tank_me(p_player->>'id');
+  return public._join_room_unchecked(p_id, p_player);
 end $$;
 
 -- start_game: 185_tank_verify.sql 그대로 + 맨 앞 _require_open
@@ -158,6 +175,38 @@ begin
   if st = 'left' then raise exception '이전 판이 아직 끝나지 않았어요. 잠시 뒤 다시 들어와 주세요'; end if;
   return public._card_join_room_unchecked(p_room, p_password, p_avatar);
 end $$;
+
+-- begin_round: 046_round_start_guard.sql 그대로 + (189) 닫힌 게임이면 다음 판을 시작하지 않는다
+--   (앉아 있는 사람 중 관리자가 있으면 시작한다. 방은 대기로 남는다)
+create or replace function public.begin_round(p_room uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare rm public.game_rooms; humans int; not_ready int;
+begin
+  select * into rm from public.game_rooms where id = p_room for update;
+  if not found or rm.status <> 'waiting' then return null; end if;
+  -- (189) 닫힌 게임
+  if public._game_closed(case when rm.game = 'matgo' then 'matgo' else 'casino' end)
+     and not exists (select 1 from public.room_seats s join public.profiles p on p.id = s.user_id
+                     where s.room_id = p_room and not s.left_game and p.is_admin) then
+    return null;
+  end if;
+  update public.room_seats set ready = false
+  where room_id = p_room and user_id is not null and not left_game and ready
+    and coalesce(public._balance(user_id, rm.game), 0) < rm.base_unit * 50;
+  if found then
+    update public.game_rooms set updated_at = now() where id = p_room;
+    return null;
+  end if;
+  select count(*), count(*) filter (where not ready) into humans, not_ready
+  from public.room_seats where room_id = p_room and user_id is not null and not left_game;
+  if humans = 0 or not_ready > 0 then return null; end if;
+  -- (046) round_started_at: cron_tick 이 막 시작한 판을 멈춘 방으로 보지 않게
+  update public.game_rooms set status = 'playing', round_no = round_no + 1, updated_at = now(), round_started_at = now()
+  where id = p_room returning round_no into rm.round_no;
+  return rm.round_no;
+end $$;
+revoke all on function public.begin_round(uuid) from public, anon, authenticated;
+grant execute on function public.begin_round(uuid) to service_role;
 
 -- ================= 시아레이스 (race) =================
 

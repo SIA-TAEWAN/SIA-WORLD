@@ -5,6 +5,7 @@
  *   - 닫힘 + 관리자     → 'game closed' 가 아님
  *   - 열림 + 보통 사람  → 'game closed' 가 아님
  *   - 카드 방 들어가기: 이미 앉아 있는 방은 닫혀도 들어간다 (닫기 전에 시작한 판으로 돌아가기)
+ *   - 카드 방의 다음 판(begin_round): 닫히면 시작하지 않는다 (관리자가 앉아 있으면 시작)
  *   - 189 파일에 정의된 함수가 아래 목록과 같다 (빠진 함수가 없게)
  *
  *   node scripts/pg-require-open.ts <pg 폴더> [마이그레이션 폴더]
@@ -113,6 +114,7 @@ const nulls = async (fn: string, first?: string) => {
 const plain = (fn: string, game: string, first?: string): Case => ({ fn, first, game, sql: () => '' });
 const cases: Case[] = [
   plain('create_room', 'tank', 'p_lobby'),
+  plain('join_room', 'tank', 'p_id'),
   plain('start_game', 'tank'),
   plain('tank_ai_start', 'tank'),
   plain('tank_target_start', 'tank'),
@@ -158,8 +160,9 @@ for (const c of cases) if (!c.service && c.sql('') === '') { const s = await nul
 const mig = readFileSync(join(migDir, '189_require_open.sql'), 'utf8');
 const defined = [...mig.matchAll(/create or replace function public\.([a-z0-9_]+)\((p_[a-z]+)?/g)].map((m) => (m[1] === 'create_room' || m[1] === 'join_room' ? `${m[1]}(${m[2]})` : m[1]));
 const listed = new Set(cases.map((c) => (c.fn === 'create_room' || c.fn === 'join_room' ? `${c.fn}(${c.first})` : c.fn)));
-for (const d of defined) if (d !== '_require_open') ok(listed.has(d), `189 의 ${d} 를 확인한다`);
-ok(defined.includes('_require_open'), '_require_open 정의');
+const helpers = ['_require_open', '_game_closed', 'begin_round']; // begin_round 는 아래에서 따로 본다
+for (const d of defined) if (!helpers.includes(d)) ok(listed.has(d), `189 의 ${d} 를 확인한다`);
+for (const h of helpers) ok(defined.includes(h), `${h} 정의`);
 
 // 사람은 _require_open 을 직접 부를 수 없다
 ok((await errOf(user, `select public._require_open('tank')`)).includes('permission denied'), '_require_open: authenticated 는 못 부름');
@@ -188,6 +191,42 @@ await db.exec('reset role');
 await setOpen('casino', false);
 const back = await errOf(user, `select public.join_room('${pokerRoom}', '', 'rat')`);
 ok(back === 'OK', `닫힘 · 이미 앉은 포커 방으로 돌아가기 → ${back}`);
+// 카드 방 다음 판: 닫히면 begin_round 가 판을 시작하지 않는다 (방은 대기로 남는다)
+await db.query(`update public.wallets set nyang = 1000000 where user_id in (select user_id from public.room_seats where room_id = $1)`, [matgoRoom]);
+await db.query(`update public.room_seats set ready = true where room_id = $1 and user_id is not null`, [matgoRoom]);
+const beginRes = async () => {
+  await db.exec(`reset role; set role service_role`);
+  try { return (await db.query(`select public.begin_round('${matgoRoom}') n`)).rows[0].n; } finally { await db.exec('reset role'); }
+};
+await setOpen('matgo', false);
+ok((await beginRes()) === null, '닫힘 · 맞고 방 begin_round → 시작 안 함');
+ok((await db.query(`select status from public.game_rooms where id = $1`, [matgoRoom])).rows[0].status === 'waiting', '닫힘 · 맞고 방은 대기로 남음');
+ok((await errOf(user, `select public.begin_round('${matgoRoom}')`)).includes('permission denied'), 'begin_round: authenticated 는 못 부름');
+ok((await errOf(user, `select public._game_closed('matgo')`)).includes('permission denied'), '_game_closed: authenticated 는 못 부름');
+await setOpen('matgo', true);
+ok((await beginRes()) === 1, '열림 · 맞고 방 begin_round → 1판 시작');
+await setOpen('matgo', false);
+// 탱크 방: 이미 들어와 있는 사람은 닫혀도 다시 들어간다
+const tankHost = await signUp('chktank');
+await setOpen('tank', true);
+await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${tankHost}', false); set role authenticated`);
+let tankRoom = '';
+let tankPlayer: Row = {};
+try {
+  tankPlayer = { id: tankHost, name: 'x', tank: 'tiger', team: 0, items: [], ready: false };
+  tankRoom = (await db.query(`select (public.create_room('main', 'chk', $1::jsonb)).id r`, [JSON.stringify(tankPlayer)])).rows[0].r;
+} catch (e) {
+  console.log('탱크 방 만들기 실패:', (e as Error).message);
+} finally {
+  await db.exec('reset role');
+}
+await setOpen('tank', false);
+if (tankRoom) {
+  const tb = await errOf(tankHost, `select public.join_room('${tankRoom}'::uuid, '${JSON.stringify(tankPlayer)}'::jsonb)`);
+  ok(tb !== 'game closed', `닫힘 · 이미 있는 탱크 방으로 돌아가기 → ${tb}`);
+  const tn = await errOf(user, `select public.join_room('${tankRoom}'::uuid, '${JSON.stringify({ id: user, name: 'x', tank: 'tiger', team: 1, items: [], ready: false })}'::jsonb)`);
+  ok(tn === 'game closed', `닫힘 · 새 사람의 탱크 방 들어가기 → ${tn}`);
+} else ok(false, '탱크 방을 만들어야 한다');
 // 줄이 없으면 연 것 (shared/games.js 기본값과 같다 — 닫힌 게임은 모두 줄이 있다)
 await db.query(`delete from public.app_settings where key = 'game_open:block'`);
 ok((await errOf(user, `select public.block_start()`)) !== 'game closed', '줄 없음 → 열림');
