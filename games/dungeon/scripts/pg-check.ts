@@ -1,7 +1,7 @@
 /**
  * 176_dungeon.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (시아보글 scripts/pg-check.ts 와 같은 방식): 모든 마이그레이션을 차례로 올린 뒤
  * dungeon_state · dungeon_start · (dungeon-finish 가 하는 일: 저장한 상태에서 조각 이어 돌리기 → dungeon_finish_verified) · 장 코인 ·
- * 저장 지점 · dungeon_load(이어하기) · 둘이 하기(join · 두 사람 코인 · 팀 랭킹 · 나간 손님) · 랭킹 · 권한.
+ * 저장 지점 · dungeon_load(이어하기) · 둘이 하기(join · 두 사람 코인 · 팀 랭킹 · 나간 손님 · 같은 짝의 새 판이 예전 저장을 닫음) · 랭킹 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -296,6 +296,23 @@ const fa = await svc('select public.dungeon_finish_verified($1, $2, $3, $4, null
 ok(fa.ok?.players[1].coins === 0 && (await dungeonLogs(b)) === before2, `나간 손님은 그 뒤 장 코인 없음 ${JSON.stringify(fa.ok?.players ?? fa.error)}`);
 const dr2 = await as(c, 'select score from public.dungeon_duo_ranking');
 ok(dr2[0]?.score === dres.best, '혼자 계속한 둘이 판은 팀 랭킹에 안 올림');
+
+// 같은 두 사람이 새 둘이 판을 시작하면 예전 둘이 저장은 닫힌다 (짝마다 하나 — savedDuo 에 낡은 판이 남지 않게). 다른 짝은 그대로
+const duoRuns = async (u: string) => ((await call(u, 'select public.dungeon_state() r')).ok?.savedDuo ?? []).map((x: Row) => x.run) as string[];
+ok((await duoRuns(a)).includes(du.run) && (await duoRuns(b)).includes(du.run), '새 판 전에는 둘 다 저장이 보임');
+const cu = (await call(c, `select public.dungeon_start('knight', 'duo') r`)).ok;
+ok(!!(await call(a, `select public.dungeon_join('${cu.run}', 'mage') r`)).ok, '다른 사람(c)의 둘이 판에 손님으로');
+ok((await duoRuns(a)).includes(du.run), '다른 짝의 새 판은 a·b 저장을 닫지 않음');
+// 자리를 바꿔서 (b 가 방장, a 가 손님) 새 둘이 판
+const nu = (await call(b, `select public.dungeon_start('thief', 'duo') r`)).ok;
+ok((await duoRuns(a)).includes(du.run), '방장이 시작만 해서는 (손님이 아직) 예전 저장을 닫지 않음');
+ok(!!(await call(a, `select public.dungeon_join('${nu.run}', 'elf') r`)).ok, '같은 두 사람이 새 둘이 판 (자리 바꿈)');
+const oldRow = (await db.query('select finished_at, save_state, result from public.dungeon_runs where id = $1', [du.run])).rows[0] as Row;
+ok(oldRow.finished_at !== null && oldRow.save_state === null && oldRow.result?.closed === 'new run', `예전 둘이 판 닫힘 ${JSON.stringify(oldRow.result)}`);
+ok(!(await duoRuns(a)).includes(du.run) && !(await duoRuns(b)).includes(du.run), '두 사람 모두 savedDuo 에 예전 판이 없음');
+ok((await err(a, `select public.dungeon_load('${du.run}') r`)).includes('already finished'), '닫힌 예전 판은 이어하기 안 됨');
+const cuRow = (await db.query('select finished_at from public.dungeon_runs where id = $1', [cu.run])).rows[0] as Row;
+ok(cuRow.finished_at === null, 'a·c 둘이 판은 그대로');
 
 // 혼자 랭킹 (로그인 안 해도), 게임 id
 const sr = await as(null, 'select nickname, score, chapter, cls, place from public.dungeon_solo_ranking order by place');
