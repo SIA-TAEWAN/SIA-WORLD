@@ -583,12 +583,13 @@ function countCurse(s: GameState, pi: number, n: number) {
   }
 }
 
-/** 깨어난 석상 요괴가 쓰러지면 진짜 석상 조각이 남는다 (가장 가까운 빈 칸) */
+/** 깨어난 석상 요괴가 쓰러지면 진짜 석상 조각이 남는다 (가장 가까운 빈 칸, 발판 퍼즐이 있는 구간만) */
 function leaveStatue(s: GameState, e: Enemy) {
   const ch = chapterOf(s);
   const sec = sectionIndexAt(ch, e.x);
   const pz = ch.sections[sec]?.puzzle;
-  if (!pz) return;
+  // 발판이 없는 구간 (요괴 궁궐 복도처럼 싸움만) 에는 조각을 남기지 않는다 — 길을 막지 않게
+  if (!pz || !pz.plates.length) return;
   const x0 = sectionStart(ch, sec) + pz.x * P;
   const c = clamp(idiv(e.x - x0, GIMMICK.cell * P), 0, pz.cols - 1);
   let best = -1, br = 0, bc = 0;
