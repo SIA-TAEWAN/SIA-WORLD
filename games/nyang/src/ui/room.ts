@@ -342,14 +342,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (box) box.el.style.zIndex = String(Number(box.el.style.zIndex) + 3);
     // 그릇을 덮는 가구는 그릇 뒤로 (고양이 4마리면 기본 방석이 4번째 물그릇을, 앞줄 털실 바구니가 물그릇을 덮었다 — 그릇이 보여야 돌본다)
     if (attic.place() === 'living' && bowls.size) {
-      const bowlEls = [...bowls.values()].flatMap((b) => [b.food.el, b.water.el]);
-      const rects = bowlEls.map((el) => el.getBoundingClientRect());
-      const zMin = Math.min(...bowlEls.map((el) => Number(el.style.zIndex) || 0));
-      for (const v of furnish.views) {
-        if (v.f.kind === 'wall' || v.f.use === 'rug' || v === box) continue;
-        const r = v.el.getBoundingClientRect();
-        if (rects.some((b) => b.left < r.right - 6 && b.right > r.left + 6 && b.top < r.bottom - 6 && b.bottom > r.top + 6))
-          v.el.style.zIndex = String(Math.min(Number(v.el.style.zIndex) || 0, zMin - 1));
+      const furn = furnish.views.filter((v) => v.f.kind !== 'wall' && v.f.use !== 'rug').map((v) => ({ r: v.el.getBoundingClientRect(), z: Number(v.el.style.zIndex) || 0 }));
+      for (const el of [...bowls.values()].flatMap((b) => [b.food.el, b.water.el])) {
+        const b = el.getBoundingClientRect();
+        const z0 = Number(el.style.zIndex) || 0;
+        let z = z0;
+        for (const f of furn) if (f.z >= z && b.left < f.r.right - 6 && b.right > f.r.left + 6 && b.top < f.r.bottom - 6 && b.bottom > f.r.top + 6) z = f.z + 1;
+        if (z !== z0) el.style.zIndex = String(z);
       }
     }
   }
@@ -528,7 +527,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       const fd = FURNITURE_OF[it.id];
       if (!fd || fd.kind === 'wall') continue;
       // 가구 칸 + 그림이 위로 솟는 앞 칸 (뒤 칸에 놓으면 그림 뒤에 묻혔다)
-      for (let dx = 0; dx < fd.w; dx++) for (let dy = -1; dy < fd.h; dy++) occ.add(`${it.x + dx}_${it.y + dy}`);
+      const back = fd.use === 'tower' || fd.use === 'shelf' || fd.use === 'scratch' || fd.use === 'lamp' ? 2 : 1;
+      for (let dx = 0; dx < fd.w; dx++) for (let dy = -back; dy < fd.h; dy++) occ.add(`${it.x + dx}_${it.y + dy}`);
     }
     const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [4, 2], [5, 3], [6, 3], [4, 4], [5, 4], [6, 2], [7, 3], [7, 2]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
     props.present.at = { x: (spot[0] + 0.5) / 8, y: (spot[1] + 0.9) / 5 };
@@ -723,7 +723,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       // 위 끝: 앉은 자세는 몸 절반(w*0.5), 식빵처럼 낮은 자세는 그림 키의 절반까지만 (얼굴을 덮지 않게)
       const foot = sc.y - a.liftPx();
       // (걷기처럼 프레임마다 머리 높이가 조금씩 다른 자세에서 담요가 들썩이지 않게: 확실히 낮은 자세만 줄인다)
-      const low = (foot - a.headTop().y) * 0.52;
+      const low = a.artHeight() * 0.52;
       const rise = low < w * 0.42 ? low : w * 0.5;
       bl.style.transform = `translate(${sc.x - w / 2}px, ${foot - rise}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);

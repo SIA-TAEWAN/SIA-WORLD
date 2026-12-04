@@ -620,7 +620,7 @@ button{font:inherit;color:inherit}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
 
 /* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
-.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:2} /* 배경: 러그(z 2) 다음 · 벽 가구(z 3) · 바닥 가구 뒤 — 선반 · 책상을 덮지 않게 */
+.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:2} /* 배경: 러그(z 1) 위 · 벽 가구(z 3) · 바닥 가구 뒤 — 선반 · 책상을 덮지 않게 */
 .xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none;z-index:2}
 
 /* 다락방 (attic.ts): 거실 층(창 · 문 · 벽지 · 바닥 · 밥 자리 · 화장실 · 트리)을 숨기고 다락방 벽 · 바닥 층을 보인다 */
