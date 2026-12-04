@@ -55,10 +55,11 @@ export function setAct(p: Hero, act: HeroAct) {
   p.hitIds.length = 0;
 }
 
-/** 팁 (한 판에 한 번) — 글은 장 데이터 tips, 없는 id 는 화면이 무시 */
+/** 팁 (장마다 한 번 — 글이 장마다 다르다: 보스 공략 · 석상 · 승강대 …, 규칙 11) — 글은 장 데이터 tips, 없는 id 는 화면이 무시 */
 export function tip(s: GameState, id: string) {
-  if (s.tips.includes(id)) return;
-  s.tips.push(id);
+  const key = `${s.region}:${id}`;
+  if (s.tips.includes(key)) return;
+  s.tips.push(key);
   emit(s, { t: 'tip', id });
 }
 
@@ -342,8 +343,9 @@ export function dropItem(s: GameState, code: string, x: number, y: number, room 
   else if (code === 'pouch') return addDrop(s, 'gold', x, y, DROPS.bigGold * 4, '', room);
   else if (code === 'gem') return addDrop(s, 'gem', x, y, DROPS.gem, '', room);
   else if (code === 'bigGem') return addDrop(s, 'gem', x, y, DROPS.gem * 3, '', room);
-  // 사과 · 복숭아 (음식) 는 쓰지 않음 (규칙 10, 사용자 결정): 장 데이터에 남은 'food' · 'bigFood' 는 아무것도 안 떨어뜨린다
-  else if (code === 'food' || code === 'bigFood') return false;
+  // 사과 · 복숭아 (음식) 는 쓰지 않음 (규칙 10, 사용자 결정): 장 데이터에 남은 'food' · 'bigFood' 는 금화로 (규칙 11 — 빈 항아리가 되지 않게)
+  else if (code === 'food') return addDrop(s, 'gold', x, y, DROPS.gold * 2, '', room);
+  else if (code === 'bigFood') return addDrop(s, 'gold', x, y, DROPS.bigGold * 2, '', room);
   else if (code === 'cursed') return addDrop(s, 'cursed', x, y, 0, '', room);
   else if (code === 'holy') return addDrop(s, 'holy', x, y, 0, '', room);
   return addDrop(s, 'item', x, y, 1, code, room);
@@ -566,7 +568,7 @@ export function killEnemy(s: GameState, pi: number, e: Enemy, dir: 1 | -1, gap =
   if (d.leader) {
     // 대장이 쓰러지면 같은 무리 남은 졸개는 도망 (경험치 없음)
     let any = false;
-    for (const q of s.enemies) if (q !== e && q.wave === e.wave && q.st !== 'dying' && !isBoss(q)) { q.st = 'flee'; q.t = 0; q.noReward = 1; any = true; }
+    for (const q of s.enemies) if (q !== e && q.wave === e.wave && q.st !== 'dying' && !isBoss(q)) { if (q.st === 'grab') releaseGrab(s, q); q.st = 'flee'; q.t = 0; q.noReward = 1; any = true; }
     s.spawns = s.spawns.filter((sp) => sp.wave !== e.wave);
     if (any) emit(s, { t: 'flee' });
   }

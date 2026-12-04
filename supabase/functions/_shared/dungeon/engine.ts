@@ -11,14 +11,14 @@
  * magic.ts (주문 · 아이템 · 투사체) · stage.ts (구간 · 장치 · 무리 · 화면) · 이 파일 (만들기 · 명령 · 한 틱 · 장 사이 흐름).
  */
 import {
-  CLASSES, DUNGEON_RULES, EQUIP, INPUT, KIT_AT_CHAPTER, LIVES, LV_AT_CHAPTER, MAX_LV, P, RING_KINDS, SCORE, SHOP, SHOP_RULES, GIMMICK, XP_AT,
+  CLASSES, DUNGEON_RULES, EQUIP, INPUT, KIT_AT_CHAPTER, LIVES, LV_AT_CHAPTER, MAX_LV, P, RING_KINDS, SCORE, SHOP, SHOP_RULES, ringItemOf, GIMMICK, XP_AT,
   clamp, idiv, ringIndex, type ClassId,
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { CHAPTER_COUNT, ROUTES, chapterById, hasChapter } from './chapters/index.ts';
 import { endingOf } from './chapters/endings.ts';
 import {
-  active, alive, bdef, chapterOf, clampHero, duoNow, emit, fixSel, gainXp, giveItem, isBoss, laneOf, makeHoly, maxHpOf, refillSpells, revive, separate,
+  active, alive, bdef, chapterOf, clampHero, duoNow, emit, fixSel, gainXp, giveItem, isBoss, ringRoom, laneOf, makeHoly, maxHpOf, refillSpells, revive, separate,
   setAct, spellMax, tip,
 } from './core.ts';
 import { heroStep, dropStep } from './hero.ts';
@@ -256,6 +256,9 @@ function applyCommand(s: GameState, c: Command) {
       const it = SHOP[c.value];
       if (!it || p.gold < it.price || s.chapter < it.from) return;
       if (it.code === 'feather' && p.feathersBought >= SHOP_RULES.featherPerRun) return;
+      // 링 물건 묶음은 다 들어갈 때만 판다 (칸이 모자라 일부만 받고 값을 다 내지 않게, 규칙 11)
+      const ri = ringItemOf(it.code);
+      if (ri && ringRoom(p, ri.k) < ri.n) return;
       if (!giveItem(s, p, it.code)) return;
       p.gold -= it.price;
       if (it.code === 'feather') p.feathersBought++;
@@ -291,6 +294,7 @@ function applyCommand(s: GameState, c: Command) {
       if (s.players.length < 2 || p.mode === 'gone') return;
       p.mode = 'gone';
       p.where = 'main';
+      p.shopDone = 1;
       if (p.grabBy) { const g = s.enemies.find((q) => q.id === p.grabBy); if (g) g.st = 'recover'; p.grabBy = 0; }
       emit(s, { t: 'leave', p: p.idx });
       for (const q of s.players) if (q.named === 1) q.curse = Math.max(1, idiv(q.curse * EQUIP.curseKillsSolo, EQUIP.curseKillsDuo));

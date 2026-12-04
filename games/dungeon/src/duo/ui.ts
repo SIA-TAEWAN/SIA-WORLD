@@ -503,7 +503,10 @@ export function createDuoUi(ctx: DuoCtx) {
     if (room !== r) { starting = null; return; }
     if (!result.ok) {
       starting = null;
-      r.send({ t: 'abort', r: st.run, from: ctx.me.id });
+      // 'abort' 는 전달 보장이 없다 — 몇 번 더 보낸다 (손님이 늦게 들어와 판 화면에서 혼자 기다리지 않게)
+      const ab = { t: 'abort', r: st.run, from: ctx.me.id };
+      r.send(ab);
+      for (const ms of [700, 1600, 3000]) setTimeout(() => { if (room === r) r.send(ab); }, ms);
       r.set({ busy: false, ready: false });
       toast(joinFailText(result.why ?? ''), 3200);
       renderRoom();

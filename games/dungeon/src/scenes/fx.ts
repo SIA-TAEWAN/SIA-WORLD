@@ -15,6 +15,16 @@ interface Beam { x: number; y0: number; y1: number; w: number; life: number; max
 interface Cut { x: number; y: number; a: number; len: number; life: number; max: number; color: number; width: number }
 interface Streak { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; width: number; boom: (() => void) | null }
 
+/**
+ * 꽉 찬 원: Phaser 의 fillCircle 은 크기와 상관없이 점 101개짜리 다각형 (입자 수백 개면 휴대폰에서 프레임이 떨어진다) —
+ * 작은 점은 네모, 나머지는 크기에 맞춘 점 수의 타원으로.
+ */
+export function dot(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number) {
+  if (r <= 0) return;
+  if (r <= 2.5) g.fillRect(x - r, y - r, r * 2, r * 2);
+  else g.fillEllipse(x, y, r * 2, r * 2, r < 10 ? 8 : r < 40 ? 14 : 24);
+}
+
 export class Fx {
   private g: Phaser.GameObjects.Graphics;
   private add: Phaser.GameObjects.Graphics;
@@ -30,11 +40,15 @@ export class Fx {
   private flashRect: Phaser.GameObjects.Rectangle;
   private flashA = 0;
   private flashFade = 0.06;
+  private flashN = 0;
+  private acc = 0;
+  private numDepth: number;
 
   constructor(private scene: Phaser.Scene, depth: number) {
     this.g = scene.add.graphics().setDepth(depth);
     this.add = scene.add.graphics().setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
     this.flashRect = scene.add.rectangle(480, 270, 960, 540, 0xffffff, 1).setDepth(depth + 50).setAlpha(0);
+    this.numDepth = depth + 2;
   }
 
   /** 타격 불꽃 */
@@ -70,14 +84,14 @@ export class Fx {
     this.bolts.push({ x0, y0, x1, y1, life, max: life, color, delay });
   }
   number(x: number, y: number, text: string, color = '#ffffff', size = 26) {
-    const t = this.pool.pop() ?? this.scene.add.text(0, 0, '', { fontFamily: 'Jua, sans-serif', fontSize: '26px', color: '#fff', stroke: '#2a1a10', strokeThickness: 5 }).setOrigin(0.5).setDepth(900);
+    const t = this.pool.pop() ?? this.scene.add.text(0, 0, '', { fontFamily: 'Jua, sans-serif', fontSize: '26px', color: '#fff', stroke: '#2a1a10', strokeThickness: 5 }).setOrigin(0.5).setDepth(this.numDepth);
     t.setText(text).setColor(color).setFontSize(size).setPosition(x, y).setAlpha(1).setVisible(true);
     this.nums.push({ t, vy: -1.6, life: 46 });
   }
-  flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); this.flashFade = 0.06; }
+  flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); this.flashFade = 0.06; this.flashN++; }
 
   /** 지금 있는 효과 수 (stretch 와 짝) */
-  mark(): number[] { return [this.parts.length, this.rings.length, this.bolts.length, this.jags.length, this.beams.length, this.streaks.length, this.nums.length]; }
+  mark(): number[] { return [this.parts.length, this.rings.length, this.bolts.length, this.jags.length, this.beams.length, this.streaks.length, this.nums.length, this.flashN]; }
   /**
    * mark() 뒤에 만든 효과를 k 배 천천히 (주문 연출 — 센 주문일수록 길게): 수명 · 기다림은 k 배, 입자 속도는 1/k (같은 거리를 천천히), 번쩍임도 k 배 천천히 사라짐
    */
@@ -91,7 +105,8 @@ export class Fx {
     for (const b of this.beams.slice(m[4])) { b.life = L(b.life); b.max = L(b.max); b.delay = L(b.delay); }
     for (const o of this.streaks.slice(m[5])) { o.life = L(o.life); o.max = L(o.max); o.delay = L(o.delay); }
     for (const n of this.nums.slice(m[6])) { n.life = L(n.life); n.vy /= k; }
-    this.flashFade = 0.06 / k;
+    // 번쩍임은 mark 뒤에 새로 켠 것만 천천히 (다른 번쩍임 — 맞은 붉은빛 — 까지 느려지지 않게)
+    if (this.flashN !== m[7]) this.flashFade = 0.06 / k;
   }
 
   /** 얼음 조각 · 깃털처럼 돌며 떨어지는 것 */
@@ -128,7 +143,17 @@ export class Fx {
     this.streaks.push({ x0, y0, x1, y1, life, max: life, color, delay, width, boom });
   }
 
-  update() {
+  /**
+   * 화면 주사율과 상관없이 1초에 60걸음 (120Hz 폰에서 연출이 절반 길이로 지나가고 30fps 에서 두 배로 늘어지던 것).
+   * 걸음이 없는 프레임은 지난 그림을 그대로 둔다.
+   */
+  update(delta = 1000 / 60) {
+    this.acc = Math.min(this.acc + delta, 100);
+    const STEP = 1000 / 60;
+    while (this.acc >= STEP - 0.01) { this.acc -= STEP; this.step(); }
+  }
+
+  private step() {
     const g = this.g, ad = this.add;
     g.clear(); ad.clear();
     this.parts = this.parts.filter((p) => {
@@ -144,9 +169,9 @@ export class Fx {
         ad.fillTriangle(p.x + c * r, p.y + sn * r, p.x + sn * r * 0.4, p.y - c * r * 0.4, p.x - c * r, p.y - sn * r);
         return p.life > 0;
       }
-      if (p.kind === 0) { g.fillStyle(p.color, a * 0.7); g.fillCircle(p.x, p.y, p.size * (1.4 - a * 0.4)); }
+      if (p.kind === 0) { g.fillStyle(p.color, a * 0.7); dot(g, p.x, p.y, p.size * (1.4 - a * 0.4)); }
       else if (p.kind === 1) { ad.lineStyle(p.size * 0.6, p.color, a); ad.lineBetween(p.x, p.y, p.x - p.vx * 2.2, p.y - p.vy * 2.2); }
-      else { ad.fillStyle(p.color, a); ad.fillCircle(p.x, p.y, p.size * a); ad.fillStyle(0xffffff, a * 0.6); ad.fillCircle(p.x, p.y, p.size * a * 0.4); }
+      else { ad.fillStyle(p.color, a); dot(ad, p.x, p.y, p.size * a); ad.fillStyle(0xffffff, a * 0.6); dot(ad, p.x, p.y, p.size * a * 0.4); }
       return p.life > 0;
     });
     this.rings = this.rings.filter((r) => {
@@ -164,7 +189,7 @@ export class Fx {
       const cx = Math.cos(c.a) * half, cy = Math.sin(c.a) * half;
       ad.lineStyle(c.width * 2.2 * (1 - k), c.color, 0.45 * (1 - k)); ad.lineBetween(c.x - cx, c.y - cy, c.x + cx, c.y + cy);
       ad.lineStyle(c.width * (1 - k), 0xffffff, 1 - k * 0.6); ad.lineBetween(c.x - cx, c.y - cy, c.x + cx, c.y + cy);
-      if (k < 0.4) { ad.fillStyle(0xffffff, 0.8 * (1 - k / 0.4)); ad.fillCircle(c.x, c.y, c.width * 2.4); }
+      if (k < 0.4) { ad.fillStyle(0xffffff, 0.8 * (1 - k / 0.4)); dot(ad, c.x, c.y, c.width * 2.4); }
       return c.life > 0;
     });
     this.bolts = this.bolts.filter((b) => {
@@ -177,7 +202,7 @@ export class Fx {
       const tx = b.x0 + (b.x1 - b.x0) * tail, ty = b.y0 + (b.y1 - b.y0) * tail - Math.sin(tail * Math.PI) * 60;
       ad.lineStyle(10, b.color, 0.5 * (1 - k)); ad.lineBetween(tx, ty, hx, hy);
       ad.lineStyle(4, 0xffffff, 1 - k); ad.lineBetween(tx, ty, hx, hy);
-      ad.fillStyle(0xffffff, 1 - k); ad.fillCircle(hx, hy, 7);
+      ad.fillStyle(0xffffff, 1 - k); dot(ad, hx, hy, 7);
       if (head >= 1 && b.life === Math.floor(b.max * 0.6)) { this.spark(b.x1, b.y1, b.color, 12, 6); }
       return b.life > 0;
     });
@@ -218,8 +243,8 @@ export class Fx {
       const tx = o.x0 + (o.x1 - o.x0) * tt, ty = o.y0 + (o.y1 - o.y0) * tt;
       ad.lineStyle(o.width * 2, o.color, 0.4); ad.lineBetween(tx, ty, hx, hy);
       ad.lineStyle(o.width * 0.6, 0xffffff, 0.95); ad.lineBetween(tx, ty, hx, hy);
-      ad.fillStyle(0xffffff, 1); ad.fillCircle(hx, hy, o.width * 0.8);
-      ad.fillStyle(o.color, 0.6); ad.fillCircle(hx, hy, o.width * 1.6);
+      ad.fillStyle(0xffffff, 1); dot(ad, hx, hy, o.width * 0.8);
+      ad.fillStyle(o.color, 0.6); dot(ad, hx, hy, o.width * 1.6);
       if (o.life <= 0 && o.boom) o.boom();
       return o.life > 0;
     });

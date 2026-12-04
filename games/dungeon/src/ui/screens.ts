@@ -34,7 +34,7 @@ export function shopBlock(_s: GameState, p: Hero, it: ShopItem): string {
   if (it.code.startsWith('acc:')) { if (p.acc.includes(it.code.slice(4))) return '있음'; if (p.acc.length >= 3) return '칸 가득'; }
   if (it.code === 'feather') { if (p.feather >= 1) return '있음'; if (p.feathersBought >= SHOP_RULES.featherPerRun) return '이번 판 끝'; }
   const ri = ringItemOf(it.code);
-  if (ri) { const max = isMagicRing(ri.k) ? MAGIC_RINGS[ri.k as keyof typeof MAGIC_RINGS].max : ITEMS.maxStack; if (p.ring[ringIndex(ri.k)] >= max) return '가득'; }
+  if (ri) { const max = isMagicRing(ri.k) ? MAGIC_RINGS[ri.k as keyof typeof MAGIC_RINGS].max : ITEMS.maxStack; if (p.ring[ringIndex(ri.k)] >= max) return '가득'; if (max - p.ring[ringIndex(ri.k)] < ri.n) return '칸 부족'; }
   if (p.gold < it.price) return '금화 부족';
   return '';
 }
