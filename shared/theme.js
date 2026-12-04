@@ -67,7 +67,9 @@ export const RACE = { track: 0xf9a873, trackDark: 0xe08a4f, grass: 0x7cc08a };
 /** 시아팡팡 보드 (DESIGN.md · theme.css 의 --pang-*) */
 export const PANG = { board: 0x2b2350, cell: 0x352b5e, cellAlt: 0x3c3268 };
 /** 시아집사 방 (DESIGN.md · theme.css 의 --nyang-*) */
-export const NYANG = { wall: 0xfdeccf, wallLine: 0xf6dcb4, floor: 0xe2b07a, floorDark: 0xc98f58, sand: 0xf1dfb6, water: 0x8fd3f5 };
+export const NYANG = { wall: 0xfdeccf, wallLine: 0xf6dcb4, floor: 0xe2b07a, floorDark: 0xc98f58, sand: 0xf1dfb6, water: 0x8fd3f5,
+  mintPale: 0xddf2e8, mintSoft: 0xbfe6d3, peachPale: 0xfff4ec, skyPale: 0xf2f8ff, maple: 0xf0cfa2, mapleLine: 0xddb284, walnut: 0xa8774a, walnutLine: 0x7e5531, duskTop: 0xf7a07a, duskBottom: 0xffd38a, veranda: 0xe9a48a, tongue: 0xff8fa3, poopLight: 0xb07a4a, poop: 0x8a5a34, poopTop: 0x9e6b40, fur: 0xe8eef5, laser: 0xff2b2b,
+};
 export const CHARGE = { log: 0x9a6a3a, logEnd: 0xc89a5a, blade: 0xcfd6de, pit: 0x3a2a1c, pitInner: 0x5a4030, crate: 0xd9a05b, stunTint: 0x9fb6ff };
 
 /** 숫자 색 → '#rrggbb' */
