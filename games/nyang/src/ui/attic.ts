@@ -52,6 +52,8 @@ export interface AtticHost {
   later(fn: () => void, ms: number): void;
   /** 방을 옮긴 뒤: 가구를 다시 만들고(force) 자리 · 그림을 다시 잡는다 */
   redraw(): void;
+  /** 옮겨 놓은 자리가 새 방의 가구 안이면 근처 빈 바닥으로 */
+  unblock(v: CatView): void;
 }
 
 /** 방을 옮기면 고양이들이 방 앞쪽에 모인다 (집사를 따라 올라오고 내려온다) */
@@ -115,6 +117,10 @@ export function mountAttic(h: AtticHost, start: Place) {
         v.actor.act = { kind: 'pose', pose: 'sit', until: performance.now() + 900 + i * 400 };
       });
       h.redraw();
+      // 모이는 자리(ARRIVE)에 새 방 가구가 있으면 가구 그림 속에 앉지 않게 근처 빈 바닥으로
+      h.views.forEach((v) => {
+        if (!v.scene) h.unblock(v);
+      });
       paint();
       h.room.classList.remove('switching');
       switching = false;

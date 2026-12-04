@@ -465,8 +465,10 @@ const PICKS: Pick[] = [
       ctx.walkTo(v, { x: clamp(tb.at.x - 0.15 * s, 0.03, 0.97), y: tb.at.y + 0.02 }, { kind: 'pose', pose: 'sit', until: 0, ms: 1400, face: s });
       onArrive(v, () => {
         begin(ctx, v, 'knock');
+        const act0 = v.actor.act;
         setTimeout(() => {
-          if (ctx.furn('desk') !== tb) return;
+          // 그사이 밥 · 놀이 · 쓰다듬기 · 방 옮기기로 다른 일을 하면 덮어쓰지 않는다
+          if (ctx.furn('desk') !== tb || v.scene || v.behavior !== 'knock' || v.actor.act !== act0) return;
           v.actor.act = { kind: 'pose', pose: 'pounce', until: performance.now() + 700, face: side > 0 ? -1 : 1 };
           tb.el.classList.toggle('flip', side < 0);
           tb.el.classList.add('knocked');
@@ -634,8 +636,9 @@ const PICKS: Pick[] = [
       onArrive(v, () => {
         begin(ctx, v, 'fish');
         v.actor.say(pick(['뻐끔뻐끔…', '물고기다옹!', '(초롱초롱)']), 1800);
+        const act0 = v.actor.act;
         setTimeout(() => {
-          if (v.behavior !== 'fish' || v.actor.act.kind !== 'pose') return;
+          if (v.scene || v.behavior !== 'fish' || v.actor.act !== act0 || ctx.furn(fb.id) !== fb) return;
           v.actor.act = { kind: 'pose', pose: 'pounce', until: performance.now() + 800, face: side as 1 | -1 };
           fb.el.classList.add('tapped');
           setTimeout(() => fb.el.classList.remove('tapped'), 700);
@@ -828,8 +831,9 @@ async function cuddle(ctx: RoomCtx, v: CatView, u: CatView) {
   }
   begin(ctx, v, 'cuddle');
   begin(ctx, u, 'cuddle');
-  v.actor.facing = 1;
-  u.actor.facing = -1;
+  // 서로 마주 보게 (뒤집은 소파면 자리가 좌우로 바뀐다)
+  v.actor.facing = v.actor.pos.x <= u.actor.pos.x ? 1 : -1;
+  u.actor.facing = (-v.actor.facing) as 1 | -1;
   v.actor.say('zZ', 2200);
   hearts(ctx, u, 3);
   const until = performance.now() + rand(14000, 24000);
