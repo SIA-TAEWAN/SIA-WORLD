@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BUBBLE_RULES, CAT_NEED, LIMITS, REGION1_TITLE, REGION_CHAR, REGIONS, START_CHAR } from '../src/rules.ts';
 
 const MIG = new URL('../../../supabase/migrations/', import.meta.url);
-const files = readdirSync(MIG).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
+const files = readdirSync(MIG).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
 const read = (f: string) => readFileSync(new URL(f, MIG), 'utf8').replace(/\r\n/g, '\n');
 const root = (f: string) => readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8');
 /** 함수의 마지막 정의 (가장 큰 번호 마이그레이션) */
@@ -27,7 +27,7 @@ describe('153_bubble.sql 과 규칙 코드', () => {
   it('_bubble_const = BUBBLE_RULES · LIMITS · CAT_NEED', () => {
     const k = lastDef('_bubble_const');
     // 규칙을 올릴 때마다 새 마이그레이션으로 다시 정의한다 (마지막 정의가 지금 규칙)
-    expect(k.from).toMatch(/^\d{3}_bubble_rules\d+\.sql$/);
+    expect(k.from).toMatch(/^\d+_bubble_rules\d+\.sql$/);
     expect(k.from).toContain(`_bubble_rules${BUBBLE_RULES}.sql`);
     const m = /select '(\{.*?\})'::jsonb/.exec(k.body);
     expect(JSON.parse(m![1])).toEqual({

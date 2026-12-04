@@ -78,6 +78,8 @@ jobs:
             node scripts/changed-packages.mjs "$LAST" >> "$GITHUB_OUTPUT"
             # Edge Function 도 마지막 성공 배포 뒤로 바뀐 것만 올린다 (함수가 가져오는 _shared 파일까지 따라가서 본다)
             node scripts/changed-functions.mjs "$LAST" >> "$GITHUB_OUTPUT"
+            # 새 마이그레이션이 같은 것을 정의하는 더 뒤 파일보다 앞에 있지 않은지 (운영 DB 에 실행되기 전에 멈춘다)
+            node scripts/check-migrations.mjs "$LAST"
           else
             echo "손으로 돌렸거나 성공한 배포가 없거나 조상이 아님 — 전부 테스트 (봇 시험 포함)"
             all=$(node scripts/changed-packages.mjs --all | grep '^packages=' | cut -d= -f2-)
@@ -245,7 +247,8 @@ jobs:
           PW=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
           echo "::add-mask::$PW"
           echo "DB_URL=postgresql://$DB_USER:$PW@$DB_HOST:5432/postgres" >> "$GITHUB_ENV"
-      - run: supabase db push --remote "$DB_URL" --yes
+      # --include-all: 시각 이름 파일은 늦게 머지된 것이 이미 실행된 것보다 앞설 수 있다 (scripts/check-migrations.mjs 맨 위)
+      - run: supabase db push --remote "$DB_URL" --yes --include-all
       - run: supabase migration list --remote "$DB_URL"
 
   # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아팡팡 판 검증 pang-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아대전 판 검증 war-finish, 시아탱크 판 검증 tank-finish, 시아던전 판 검증 dungeon-finish, 시아레이스 기록 검증 race-finish, 시아돌격대 판 검증 charge-finish, 시아에이스 판 검증 ace-finish, 시아의탑 층 검증 tower-finish, 시아배구 경기 검증 volleyball-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)

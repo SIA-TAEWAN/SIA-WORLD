@@ -9,7 +9,7 @@ const MIG = new URL('../../../supabase/migrations/', import.meta.url);
 /** 상수 함수의 마지막 정의 (create or replace — 가장 늦은 마이그레이션이 이긴다) → { 이름: 값 }, 정의한 파일 */
 function consts(fn: string): { vals: Record<string, number>; from: string } {
   const files = readdirSync(MIG)
-    .filter((f) => /^\d{3}_.*\.sql$/.test(f))
+    .filter((f) => /^\d+_.*\.sql$/.test(f))
     .sort();
   const re = new RegExp(`function public\\.${fn}\\(p_name text\\)[\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`);
   let body = '';
@@ -32,7 +32,7 @@ describe('SQL 상수와 기기 상수', () => {
     expect(vals.volleyball_min_sec * 1000).toBe(MIN_MATCH_MS);
   });
   it('volleyball_begin (마지막 정의 107): 새 경기를 열 때 무효로 하는 내 다른 경기는 pending 뿐 (live 는 남은 사람의 보고로 확정)', () => {
-    const files = readdirSync(MIG).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
+    const files = readdirSync(MIG).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
     let body = '';
     let from = '';
     for (const f of files) {

@@ -8,7 +8,7 @@ const read = (f: string) => readFileSync(new URL(f, MIG), 'utf8').replace(/\r\n/
 /** 132: 관리자도 랭킹에 — 그 뷰 · 함수 정의 (이름부터 정의 끝까지) */
 const def132 = (src: string, name: string) => { const at = src.indexOf(`public.${name}`); return at < 0 ? '' : src.slice(at, src.indexOf(name.endsWith('_top') || name.endsWith('_tops') || name.endsWith('_bests') ? '$$;' : ';', at)); };
 const shared = (f: string) => readFileSync(new URL(`../../../shared/${f}`, import.meta.url), 'utf8');
-const files = readdirSync(MIG).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
+const files = readdirSync(MIG).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
 /** 카드배틀 마이그레이션 (뒤의 것이 앞의 정의를 create or replace 로 바꾼다) */
 const CARD_FILES = ['112_card.sql', '114_card_tune.sql', '116_card_elite.sql', '117_card_cleanup.sql', '119_review_fixes.sql', '125_review_1130.sql', '128_card_clear_once.sql', '177_card_rules8.sql'];
 

@@ -11,7 +11,7 @@ const sql = (name: string) => readFileSync(new URL(name, MIG), 'utf8');
 /** _race_const 의 마지막 정의 (create or replace — 가장 늦은 마이그레이션이 이긴다) */
 function raceConst(): Record<string, number> {
   const files = readdirSync(MIG)
-    .filter((f) => /^\d{3}_.*\.sql$/.test(f))
+    .filter((f) => /^\d+_.*\.sql$/.test(f))
     .sort();
   let body = '';
   let from = '';
