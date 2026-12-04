@@ -587,9 +587,15 @@ function onDuoMsg(m: NetMsg) {
 const frameGaps: { at: number; ms: number }[] = [];
 let frameLast = 0;
 let frameOn = false;
+/** 이 판 전체: 34ms 넘은 화면 수 · 가장 긴 간격 (판이 바뀌면 0) */
+const frameRun = { slow: 0, max: 0 };
+let frameRunOf: unknown = null;
 function frameLoop(t: number) {
   if (document.hidden) frameLast = 0; // 숨긴 동안은 재지 않는다 (다시 보일 때 그 시간을 한 장으로 세지 않게)
-  else { if (frameLast) { const ms = t - frameLast; if (ms > 34) frameGaps.push({ at: t, ms }); } frameLast = t; }
+  else {
+    if (frameLast) { const ms = t - frameLast; if (ms > 34) { frameGaps.push({ at: t, ms }); frameRun.slow++; frameRun.max = Math.max(frameRun.max, ms); } }
+    frameLast = t;
+  }
   requestAnimationFrame(frameLoop);
 }
 function frameStats() {
@@ -610,9 +616,11 @@ function watchDuo() {
   // 숨긴 탭: Phaser 가 멈추므로 여기서 판을 계속 돌린다 (방장: 손님 화면이 멈추지 않게 · 손님: 방장이 '끊겼다'고 보지 않게)
   if (document.hidden && !cur.run.paused) play()?.pump();
   const fs = frameStats();
-  const pm = duo.guest ? ` 예측=${duo.guest.ahead}틱/${duo.guest.predictMs.toFixed(1)}ms` : '';
-  if (duo.guest) duo.guest.predictMs = 0;
-  debugLine(`${duo.role} 끊긴화면(8초)=${fs.slow} 최대=${fs.max}ms${pm} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
+  if (frameRunOf !== cur.run) { frameRunOf = cur.run; frameRun.slow = 0; frameRun.max = 0; }
+  const g = duo.guest;
+  const pm = g ? ` 예측=${g.ahead}틱/${g.predictMs.toFixed(1)}ms(판최대 ${g.predictMax.toFixed(1)}) 건너뜀=${g.skips} 뒤로=${g.backs}` : '';
+  if (g) g.predictMs = 0;
+  debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)
