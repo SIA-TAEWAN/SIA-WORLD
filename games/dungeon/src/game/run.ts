@@ -27,7 +27,8 @@ export function pieceAfterTick(events: readonly GameEvent[], logTicks: number, c
   for (const e of events) {
     if (e.t === 'end' || e.t === 'over') return 'final';
     if (e.t === 'chapter' || e.t === 'shop' || e.t === 'route') kind = 'save';
-    else if (e.t === 'clear' && kind !== 'save') kind = 'mid';
+    // continue: 이어하기를 쓴 것을 서버가 바로 알게 (그만두지 않고 탭을 닫아도 resume_state 가 그 이어하기를 반영)
+    else if ((e.t === 'clear' || e.t === 'continue') && kind !== 'save') kind = 'mid';
   }
   if (kind) return kind;
   return logTicks >= cutTicks ? 'mid' : null;

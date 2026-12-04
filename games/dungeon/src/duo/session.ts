@@ -125,7 +125,8 @@ export class HostSession {
       const t = this.now();
       // 손님 q 는 로컬 60틱으로 는다: 지난 소식 뒤 흐른 시간보다 훨씬 앞선 q 는 버린다 (받아 버리면 그 아래 진짜 입력이 모두 '지난 것'이 된다)
       const first = g.q - g.values.length + 1;
-      if (first > this.giQ + 1 + GI_SLACK + Math.ceil(((t - this.giAt) / DT) * 1.5)) { this.rejected++; return; }
+      // 첫 gi 는 기준이 없으니 받는다 (손님이 방장보다 먼저 시작했으면 q 가 이미 커 있다 — 보낸 사람은 위에서 짝으로 확인했다)
+      if (this.giQ >= 0 && first > this.giQ + 1 + GI_SLACK + Math.ceil(((t - this.giAt) / DT) * 1.5)) { this.rejected++; return; }
       if (g.q > this.giQ) { this.giQ = g.q; this.giAt = t; }
       this.queue.push(g.q, g.values, t);
     } else if (m.t === 'gc') {

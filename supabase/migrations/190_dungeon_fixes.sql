@@ -28,6 +28,8 @@ revoke all on function public._dungeon_const() from public, anon, authenticated;
 alter table public.dungeon_runs add column if not exists resume_state jsonb;
 alter table public.dungeon_runs add column if not exists loaded_at timestamptz;
 alter table public.dungeon_runs add column if not exists loaded_seq int;
+-- 놀이 시간 장부: 지금까지 받은 틱이 다 놀아졌다고 볼 수 있는 시각 (조각마다 틱/60초씩 앞으로). 쉬던 시간은 10분까지만 모아 둔다
+alter table public.dungeon_runs add column if not exists paced_at timestamptz;
 
 -- 끝난 판은 이어하기 상태를 두지 않는다 (판을 닫는 곳이 여럿 — 새 판 · 규칙 바뀜 · 끝 조각)
 create or replace function public._dungeon_runs_drop_resume() returns trigger language plpgsql set search_path = public as $$
@@ -147,7 +149,7 @@ begin
   -- + 1 이 아니라 + 2: 예전 탭이 'stale seq, 서버 seq = 내 seq + 1' 을 '답만 잃은 내 묶음' 으로 잘못 알지 않게 (ChunkSender)
   -- loaded_at: 둘이 판은 이 뒤에 손님이 다시 join 해야 손님 몫을 준다
   update public.dungeon_runs set state = coalesce(resume_state, save_state), seq = seq + 2, chapter = coalesce(save_chapter, 1),
-    loaded_at = now(), loaded_seq = seq + 2, updated_at = now()
+    loaded_at = now(), loaded_seq = seq + 2, paced_at = now(), updated_at = now()
     where id = r.id returning * into r;
   return public._dungeon_run_json(r, r.state);
 end $$;
@@ -168,7 +170,7 @@ declare
   k jsonb := public._dungeon_const(); r public.dungeon_runs; sc int[]; pres boolean[]; users uuid[]; u uuid; i int; n int;
   v_ch int; v_cl int; v_best int; v_region text; v_path text[]; alone boolean; ending text; true_end boolean; won boolean;
   out jsonb := '[]'::jsonb; got int; pr public.dungeon_profiles; rk int; lo uuid; hi uuid; cls text; from_ch int; upto int;
-  guest_in boolean; v_final boolean := coalesce(p_final, false);
+  guest_in boolean; v_final boolean := coalesce(p_final, false); v_pace timestamptz;
 begin
   select * into r from public.dungeon_runs where id = p_run for update;
   if r.id is null then raise exception 'no run'; end if;
@@ -181,9 +183,11 @@ begin
   -- 틱 없는 조각은 끝 조각만 (빈 조각으로 기록 · 줄을 채우지 않게)
   if p_ticks = r.ticks and not v_final then raise exception 'bad result'; end if;
   if p_ticks::numeric / 60 > extract(epoch from (now() - r.started_at)) + 60 then raise exception 'too fast'; end if;
-  -- 이번 조각도: 앞 조각을 저장한(또는 이어하기 · 시작한) 뒤 지난 시간 안에 놀 수 있는 만큼만 (쉬었던 시간을 모아 한꺼번에 쓰지 않게).
-  -- 여유: 앞 조각이 올라가고 다시 돌던 시간 · 기기 시계 차이
-  if (p_ticks - r.ticks)::numeric / 60 > extract(epoch from (now() - r.updated_at)) * 1.05 + 30 then raise exception 'too fast'; end if;
+  -- 이번 조각도: 장부(paced_at, 처음엔 시작 · 이어하기 시각)에서 이 조각의 놀이 시간만큼 앞으로 간 시각이 지금(+30초)을 넘으면 안 된다.
+  -- 쉬던 시간은 10분까지만 모은다 (오래 열어 둔 판을 봇이 한꺼번에 보내지 않게). 끊겼다가 밀린 조각을 잇달아 보내는 것은 그 안이라 된다.
+  v_pace := greatest(coalesce(r.paced_at, r.started_at), now() - interval '10 minutes')
+            + make_interval(secs => (p_ticks - r.ticks)::double precision / 60 / 1.05);
+  if v_pace > now() + interval '30 seconds' then raise exception 'too fast'; end if;
   if p_result is null or jsonb_typeof(p_result->'scores') <> 'array' or jsonb_typeof(p_result->'path') <> 'array' then raise exception 'bad result'; end if;
   select array_agg(least(greatest(v::int, 0), 2000000000) order by o) into sc from jsonb_array_elements_text(p_result->'scores') with ordinality t(v, o);
   if coalesce(array_length(sc, 1), 0) <> (case when r.mode = 'duo' then 2 else 1 end) then raise exception 'bad result'; end if;
@@ -202,7 +206,7 @@ begin
   ending := left(coalesce(nullif(p_result->>'ending', ''), case when won then 'normal' else '' end), 20);
   from_ch := r.cleared;
 
-  update public.dungeon_runs set seq = seq + 1, ticks = p_ticks, state = case when v_final then null else p_state end,
+  update public.dungeon_runs set seq = seq + 1, ticks = p_ticks, paced_at = v_pace, state = case when v_final then null else p_state end,
     save_state = case when v_final then null when p_save then p_state else save_state end,
     resume_state = case when v_final then null else coalesce(p_resume, resume_state) end,
     save_chapter = case when p_save and not v_final then v_ch else save_chapter end,

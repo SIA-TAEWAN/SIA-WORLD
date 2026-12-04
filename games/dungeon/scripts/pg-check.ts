@@ -95,9 +95,9 @@ async function svc(sql: string, params: unknown[] = []): Promise<{ ok?: any; err
 const err = async (u: string | null, sql: string) => (await call(u, sql)).error ?? 'OK';
 /** 판 시작을 sec 초 앞으로 (앞 조각을 받은 시각 updated_at 도 같이 — 속도 확인) */
 const backdate = (run: string, sec: number) =>
-  db.query(`update public.dungeon_runs set started_at = now() - make_interval(secs => $2), updated_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
+  db.query(`update public.dungeon_runs set started_at = now() - make_interval(secs => $2), updated_at = now() - make_interval(secs => $2), paced_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
 /** 앞 조각을 받은 뒤 sec 초 지난 것으로 (봇 조각을 곧바로 이어 보내므로) */
-const wait = (run: string, sec = 3600) => db.query(`update public.dungeon_runs set updated_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
+const wait = (run: string, sec = 3600) => db.query(`update public.dungeon_runs set updated_at = now() - make_interval(secs => $2), paced_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
 const oldCoins = (u: string) => db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 minute' where user_id = $1`, [u]);
 const coinsOf = async (u: string) => ((await db.query('select sia_coins from public.wallets where user_id = $1', [u])).rows[0] as Row).sia_coins as number;
 const dungeonLogs = async (u: string) => ((await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'dungeon' and user_id = $1`, [u])).rows[0] as Row).n as number;
@@ -109,7 +109,8 @@ function pieceAfterTick(events: readonly GameEvent[], logTicks: number): 'mid' |
   for (const e of events) {
     if (e.t === 'end' || e.t === 'over') return 'final';
     if (e.t === 'chapter' || e.t === 'shop' || e.t === 'route') kind = 'save';
-    else if (e.t === 'clear' && kind !== 'save') kind = 'mid';
+    // continue: 이어하기를 쓴 것을 서버가 바로 알게 (그만두지 않고 탭을 닫아도 resume_state 가 그 이어하기를 반영)
+    else if ((e.t === 'clear' || e.t === 'continue') && kind !== 'save') kind = 'mid';
   }
   return kind ?? (logTicks >= SERVER.cutTicks ? 'mid' : null);
 }
@@ -437,9 +438,27 @@ ok(fe2.ok?.final === true && aAfter.plays === aBefore.plays && !aAfter.endings.i
   ok(!!f4.ok, `사흘 전 시작한 판 첫 조각 ${f4.error ?? ''}`);
   const big = playPieces(s4, 1, 3000);
   ok(big[0]?.ticks === 3000, `50초짜리 조각 (${big[0]?.ticks}틱)`);
+  // 쉰 시간은 10분까지만 모인다: 사흘 묵힌 판이라도 장부가 지금이면(앞 조각까지 다 놀았음) 바로 50초짜리는 too fast
+  await db.query(`update public.dungeon_runs set paced_at = now() where id = $1`, [b4.run]);
   ok((await finish(a, b4.run, f4.ok.seq, big[0], true)).error?.includes('too fast') === true, '앞 조각 바로 뒤 50초짜리 조각은 too fast (판 시작부터 시간은 넉넉해도)');
   await wait(b4.run, 20);
 ok(!!(await finish(a, b4.run, f4.ok.seq, big[0], true)).ok, '20초 기다렸으면 50초짜리 조각도 됨 (여유 30초 — 앞 조각을 올리고 다시 돌리던 시간)');
+}
+// 4b. 끊겼다가 밀린 조각을 잇달아: 장부가 1분 전이면 1분 · 1분 조각 두 개를 바로 이어 보내도 됨, 사흘 묵혀도 10분 넘게는 안 모임
+{
+  const b = (await call(a, `select public.dungeon_start('elf') r`)).ok;
+  await backdate(b.run, 3 * 86400);
+  const st = newRunState(b.seed, ['elf']);
+  const ps = playPieces(st, 30, 45_000);
+  let seq = 0; let okN = 0; let firstFail = '';
+  for (const pc of ps) {
+    const f = await finish(a, b.run, seq, pc, true);
+    if (!f.ok) { firstFail = f.error ?? '?'; break; }
+    seq = f.ok.seq; okN++;
+  }
+  const played = ps.slice(0, okN).reduce((t, p) => t + p.ticks, 0);
+  ok(okN >= 2 && played / 60 <= 10 * 60 * 1.05 + 30, `밀린 조각 ${okN}개(${Math.round(played / 60)}초)는 받음`);
+  ok(firstFail.includes('too fast') && played / 60 >= 4 * 60, `10분 넘게 모아 둔 놀이 시간은 안 받음 (${firstFail}, ${Math.round(played / 60)}초 뒤)`);
 }
 
 // ---------- 190: 둘이 판 — 이어한 뒤 다시 안 들어온 손님 · 시작한 뒤 직업 바꾸기 · rank ----------

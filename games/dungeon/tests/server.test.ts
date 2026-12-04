@@ -417,6 +417,7 @@ describe('숨긴 방장 탭 (watchDuo 가 판을 돌림 — 화면 프레임 없
   it('pieceAfterTick: 끝 > 저장 지점 > 장 깸 > cutTicks', () => {
     expect(pieceAfterTick([{ t: 'clear' }, { t: 'chapter' }] as never, 10)).toBe('save');
     expect(pieceAfterTick([{ t: 'chapter' }, { t: 'over' }] as never, 10)).toBe('final');
+    expect(pieceAfterTick([{ t: 'continue', p: 0 }] as never, 10)).toBe('mid');
     expect(pieceAfterTick([{ t: 'clear' }] as never, 10)).toBe('mid');
     expect(pieceAfterTick([{ t: 'shop' }] as never, 10)).toBe('save');
     expect(pieceAfterTick([{ t: 'route', options: [] }] as never, 10)).toBe('save');
