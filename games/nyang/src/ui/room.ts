@@ -178,7 +178,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     fEl.dataset.slot = String(c.slot);
     fEl.innerHTML = `<div class="pic">${foodArt(1)}</div>${n > 1 ? dot : ''}<span class="alert">!</span>`;
     const wEl = document.createElement('div');
-    wEl.className = 'prop bowl water';
+    wEl.className = n > 1 ? 'prop bowl water many' : 'prop bowl water';
     wEl.setAttribute('role', 'button');
     wEl.setAttribute('aria-label', `${c.name} 물그릇`);
     wEl.dataset.slot = String(c.slot);
@@ -253,7 +253,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const toFloor = (cx: number, cy: number): Spot2 => {
     const r = room.getBoundingClientRect();
     const f = floorRect();
-    return { x: clamp((cx - r.left - f.left) / f.width, 0.03, 0.97), y: clamp((cy - r.top - f.top) / f.height, 0, 1.02) };
+    return { x: clamp((cx - r.left - f.left) / f.width, 0.05, 0.95), y: clamp((cy - r.top - f.top) / f.height, 0, 1.02) };
   };
   // 방 그림 (벽 · 바닥 · 창 — 못 불러오면 코드 그림 그대로)
   bgLayer($('#wallArt'), 'wall');
@@ -445,6 +445,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   // ---------- 방 ↔ 베란다 (옆으로 밀기 · 단추) ----------
   let view: 'room' | 'veranda' = 'room';
   const stage = $('#stage');
+  // 방 ↔ 베란다는 .slide 를 옮겨 넘긴다 — 무대 자체가 스크롤되면(키보드로 칸 옮기기 · focus 가 안쪽 단추를 보이게 할 때) 방과 베란다가 반씩 걸쳐 멈췄다
+  stage.addEventListener('scroll', () => {
+    if (stage.scrollLeft || stage.scrollTop) stage.scrollTo(0, 0);
+  });
   const veranda = mountVeranda(ctx, $('#veranda'), $('#trayVeranda'));
   function go(to: 'room' | 'veranda') {
     if (to === view || busy || decoOn) return;
@@ -699,7 +703,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       bl.style.visibility = a.vanish ? 'hidden' : '';
       bl.style.width = `${w}px`;
       bl.style.height = `${w * 0.58}px`;
-      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - a.liftPx() - w * 0.5}px)`;
+      // 위 끝: 앉은 자세는 몸 절반(w*0.5), 식빵처럼 낮은 자세는 그림 키의 절반까지만 (얼굴을 덮지 않게)
+      const foot = sc.y - a.liftPx();
+      const rise = Math.min(w * 0.5, (foot - a.headTop().y) * 0.52);
+      bl.style.transform = `translate(${sc.x - w / 2}px, ${foot - rise}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);
     }
     if (t > paintAt) {

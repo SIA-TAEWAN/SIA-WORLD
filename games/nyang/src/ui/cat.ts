@@ -302,7 +302,7 @@ export class CatActor {
   }
 
   private last = new Map<string, string>();
-  private set(el: HTMLElement, prop: 'transform' | 'clipPath' | 'zIndex' | 'visibility', v: string) {
+  private set(el: HTMLElement, prop: 'transform' | 'translate' | 'clipPath' | 'zIndex' | 'visibility', v: string) {
     const k = (el === this.el ? 'e' : el === this.body ? 'b' : el === this.bubbleEl ? 'u' : 'x') + prop;
     if (this.last.get(k) === v) return;
     this.last.set(k, v);
@@ -368,7 +368,8 @@ export class CatActor {
         this.bubbleDx = dx;
         this.bubbleEl.style.setProperty('--tail', `${Math.round(half - dx)}px`);
       }
-      this.set(this.bubbleEl, 'transform', `translate(${Math.round(hx + dx - half)}px, ${Math.round(top)}px)`);
+      // transform 이 아니라 translate 속성으로: 뜰 때 scale 애니메이션이 이동 거리까지 줄여 방 왼쪽 위에서 날아오던 것
+      this.set(this.bubbleEl, 'translate', `${Math.round(hx + dx - half)}px ${Math.round(top)}px`);
       this.set(this.bubbleEl, 'zIndex', '3900');
     }
     if (this.bubbleUntil && now > this.bubbleUntil) {

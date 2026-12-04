@@ -24,7 +24,7 @@ button{font:inherit;color:inherit}
 .pill b{font-weight:normal}
 .coin-ico{display:inline-block;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 50% 50%,transparent 3px,var(--primary) 3.5px);border:2px solid var(--outline);vertical-align:-4px;font-style:normal}
 .sia-ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pink);color:var(--white);border:2px solid var(--outline);font-size:11px;font-style:normal;line-height:1}
-.toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:300;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translate(-50%,-12px);background:var(--ink);color:var(--white);border-radius:999px;padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:300;width:max-content;max-width:min(440px,92vw);text-align:center;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;border-radius:18px}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .tag{display:inline-block;background:var(--primary);border:2px solid var(--outline);border-radius:999px;padding:1px 10px;font-size:14px}
 .tag.pink{background:var(--pink);color:var(--white)}
@@ -144,7 +144,7 @@ button{font:inherit;color:inherit}
 @keyframes breathe{50%{transform:translateY(-3px)}}
 .drag-bag{position:fixed;left:0;top:0;width:64px;height:80px;z-index:5000;pointer-events:none;transform-origin:50% 30%;transition:transform 60ms}
 .drag-bag.back{transition:transform .22s}
-.hint{flex:1;font-size:14px;line-height:1.3;background:var(--panel);border:3px solid var(--outline);border-radius:14px;padding:6px 10px;min-height:48px;display:flex;align-items:center}
+.hint{flex:1;word-break:keep-all;font-size:14px;line-height:1.3;background:var(--panel);border:3px solid var(--outline);border-radius:14px;padding:6px 10px;min-height:48px;display:flex;align-items:center}
 .catbtn{flex:none;padding:6px 12px;font-size:17px;white-space:nowrap}
 .catbtn small{font-size:13px;color:var(--ink-soft)}
 .catbtn .heart{color:var(--pink)}
@@ -154,7 +154,7 @@ button{font:inherit;color:inherit}
 @keyframes fade{from{opacity:0}}
 .dim h3{margin:0 0 8px;font-weight:normal;font-size:var(--fs-panel,20px)}
 .close{position:absolute;right:10px;top:10px}
-.summary{position:relative;width:min(360px,100%);padding:18px 18px 12px;text-align:center;animation:pop .25s}
+.summary{position:relative;width:min(360px,100%);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;padding:18px 18px 12px;text-align:center;animation:pop .25s}
 .summary h3{font-size:22px}
 .summary .away{margin:0 0 8px;color:var(--ink-soft)}
 .summary ul{list-style:none;margin:0;padding:0;text-align:left;font-size:17px}
@@ -328,7 +328,7 @@ button{font:inherit;color:inherit}
 .choice small{font-size:12px;color:var(--ink-soft);line-height:1.25;text-align:center}
 .choice.locked{opacity:.5;background:var(--track)}
 .choice .cico{font-size:30px;line-height:1.1}
-.choice .fav{position:absolute;right:6px;top:4px;font-style:normal;font-size:12px;color:var(--pink)}
+.choice .fav{position:absolute;right:-6px;top:-10px;font-style:normal;font-size:12px;color:var(--pink);background:var(--white);border:2px solid var(--outline);border-radius:999px;padding:0 6px;white-space:nowrap}
 .churu-chip{display:block;width:16px;height:40px;border-radius:6px 6px 10px 10px;background:var(--c);border:3px solid var(--outline)}
 .gift-card .gift-ico{width:110px;height:92px;margin:0 auto 6px;animation:hop .6s ease-out}
 .gift-card .gift-ico svg,.gift-card .gift-ico img{width:100%;height:100%;object-fit:contain}
@@ -373,7 +373,7 @@ button{font:inherit;color:inherit}
 .pot .pbar i{display:block;height:100%;background:var(--sky-deep)}
 .pot.dry .pbar i{background:var(--ink-soft)}
 .pot .drop{position:absolute;left:50%;top:6%;transform:translateX(-50%);font-size:18px;animation:bob 1.2s ease-in-out infinite;pointer-events:none}
-.pot.add{border:3px dashed var(--white);border-radius:14px;background:rgba(255,255,255,.35);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px;height:auto!important;aspect-ratio:1;transform:translateY(55%)}
+.pot.add{border:3px dashed var(--white);border-radius:14px;background:rgba(255,255,255,.35);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px;height:auto!important;aspect-ratio:1;transform:translateY(55%) scale(.78);transform-origin:50% 100%}
 .pot.add span{font-size:24px;color:var(--white);-webkit-text-stroke:2px var(--outline);paint-order:stroke fill;line-height:1}
 .pot.add small{font-size:12px;background:var(--white);border:2px solid var(--outline);border-radius:999px;padding:0 6px;white-space:nowrap;display:flex;align-items:center;gap:2px}
 .pot.add .coin-ico{width:14px;height:14px;vertical-align:-2px}
@@ -397,7 +397,7 @@ button{font:inherit;color:inherit}
 .shop-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .shop-head h3{flex:1;margin:0;font-size:22px}
 .shop-head .pill{font-size:15px}
-.shop-tabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.shop-tabs{flex:none;display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
 .shop-tabs button{flex:none;border:3px solid var(--outline);background:var(--white);border-radius:12px;padding:4px 10px;min-height:38px;font-size:15px;cursor:pointer}
 .shop-tabs button.sel{background:var(--primary)}
 .shop-body{flex:1;overflow-y:auto;min-height:200px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -444,6 +444,8 @@ button{font:inherit;color:inherit}
 .prop.bowl .alert{width:24px;height:24px;top:-28px;font-size:15px}
 /* 물그릇은 밥그릇 바로 앞이라 ! 를 오른쪽 옆에 (밥그릇 ! 와 겹치지 않게) */
 .prop.bowl.water .alert{left:auto;right:-14px;top:-6px;transform:none;animation-name:bob-side}
+/* 2마리 이상이면 그릇이 붙어 있어 옆 그릇 · 위 밥그릇을 덮지 않게 그릇 아래(색 점 밑)로 */
+.prop.bowl.water.many .alert{right:auto;left:50%;top:auto;bottom:-46px;transform:translateX(-50%);animation-name:bob}
 .bowl-dot{position:absolute;left:50%;bottom:-8px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--dot);border:2px solid var(--outline);pointer-events:none}
 .litter-art .poop-n{position:absolute;right:-6px;top:-10px;background:var(--white);border:2px solid var(--outline);border-radius:999px;font-weight:normal;font-size:13px;padding:0 6px}
 .cambtn{flex:none}
@@ -514,6 +516,9 @@ button{font:inherit;color:inherit}
 .deco-grid i.no{background:rgba(232,106,90,.45);border:2px solid var(--lose)}
 .deco-bar{position:absolute;left:8px;right:8px;top:8px;z-index:4800;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .deco-bar>*{pointer-events:auto}
+.deco-bar>b{pointer-events:none}
+/* 낮은 화면: 띠를 작게 (벽 위 가구 · 캣타워 꼭대기를 덜 가리게) */
+@media (max-height:700px){.deco-bar{top:4px;left:4px;right:4px}.deco-bar .btn{min-height:32px;padding:2px 10px;font-size:15px}.deco-bar b{font-size:15px}}
 .deco-bar b{font-weight:normal;font-size:18px;color:var(--white);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
 .deco-tray{width:100%}
 .deco-tabs{display:flex;gap:6px;margin-bottom:6px}
