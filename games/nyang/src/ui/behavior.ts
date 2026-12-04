@@ -474,8 +474,8 @@ const PICKS: Pick[] = [
           tb.el.classList.add('knocked');
           sfx('nyangDrop', { rate: 1.4 });
           v.actor.say('툭', 1000);
+          setTimeout(() => tb.el.classList.remove('knocked'), 8100);
         }, 900);
-        setTimeout(() => tb.el.classList.remove('knocked'), 9000);
       });
     },
   },

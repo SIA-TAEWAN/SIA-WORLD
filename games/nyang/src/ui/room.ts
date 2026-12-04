@@ -699,7 +699,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       bl.style.visibility = a.vanish ? 'hidden' : '';
       bl.style.width = `${w}px`;
       bl.style.height = `${w * 0.58}px`;
-      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - (a.lift - a.sink) - w * 0.5}px)`;
+      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - a.liftPx() - w * 0.5}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);
     }
     if (t > paintAt) {
@@ -1662,7 +1662,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 마중 중에 밥·물을 주면 그 고양이는 그릇으로 가 'beg' 가 되지 않는다 → 6초까지만 기다린다
     const until = performance.now() + 6000;
     while (performance.now() < until && vs.some((v) => (v.actor.act as Act).kind !== 'hold' || (v.actor.act as { pose?: string }).pose !== 'beg')) await wait(50);
+    // 그사이 밥 · 물로 다른 일을 시작한 고양이는 빼고
     for (const v of vs) {
+      if (v.scene !== 'greet') continue;
       const a = v.actor;
       a.perky = false;
       a.facing = 1;

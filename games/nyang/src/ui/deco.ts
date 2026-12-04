@@ -534,6 +534,8 @@ export function openDeco(h: DecoHost) {
 
   // ---------- 끌기: 띠의 가구 → 방 · 방의 가구 → 옮기기 / 띠로 치우기 ----------
   function drag(id: string, e: PointerEvent, from: HTMLElement) {
+    // 끌기는 한 번에 하나 (두 번째 손가락이 첫 끌기를 버리지 않게)
+    if (dragStop) return;
     const f = FURNITURE_OF[id];
     e.preventDefault();
     const ghost = document.createElement('div');
@@ -657,7 +659,6 @@ export function openDeco(h: DecoHost) {
     } catch {
       /* 잡혀 있지 않으면 그대로 */
     }
-    dragStop?.();
     dragStop = stop;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', up);

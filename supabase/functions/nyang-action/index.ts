@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       // (고양이 · 화분 · 앨범 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다 — 마을과 같다)
       const entry = action === 'state' && args[0] === true;
       if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue === 0 && same(meaning(r.state), meaning(cleanState(loaded.state)))) {
-        return json({ ...r.out, state: loaded.state });
+        return json({ ...r.out, state: r.state }); // 저장만 건너뛰고 화면에는 셈한 상태를
       }
 
       const { data: saved, error: saveErr } = await sb.rpc('nyang_commit', {
