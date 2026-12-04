@@ -83,3 +83,7 @@ All sims are integer fixed-tick (60 ticks/s, positions in FP = 1/16 px, integer 
 - 1:1: UP and DOWN from the guest inside one host tick cancel out; the guest seat is auto (with the penalty) for the few ticks before its first `in`.
 - Not checked on a real device: whether the five infantry buttons fit beside the unit buttons on short landscape phones (only 844×390 desktop).
 - Rules 6: Normal AI-vs-AI first-mover 53 %. The mine has no picture badge (emoji ⛏️).
+
+## Summary (moved from the root CLAUDE.md, 2026-12-04)
+
+`games/war` (5309) — 시아대전, 가로본능 전략 액션 (십이지 청군 · 홍군, 남북전쟁풍: 17지역 지도 턴 + 옆에서 보는 실시간 전투 + 요새 공격 · 열차 습격). Integer fixed-tick rules in `supabase/functions/_shared/war/`; solo (AI) runs re-played by `war-finish` (`156_war.sql`, mid-game save `war_save` / `war_load`); Canvas 2D screens (no Phaser); art = shared side sheets `shared/images/side` + region backgrounds `shared/images/regions` at runtime, SpriteCook horse · cannon · fort · train · map board · token base · musket / sabre · fx · battle button icons · title picture in `games/war/public/art` (`src/assets.ts`, code fallbacks), map token faces = shared `zodiac/face`; 1:1 대전 = volleyball-style presence rooms, host-sequenced map acts + host-computed battles streamed as tick inputs, recorded by `war-finish` mode `pvp`.

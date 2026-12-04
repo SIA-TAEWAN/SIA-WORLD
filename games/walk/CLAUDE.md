@@ -26,3 +26,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 - `npm run levels` regenerates all 36 stages + `tests/fixtures/bot.json` (8 processes, ~5 min; `-- --one <n>` one stage as JSON, `-- --only 13,23` regenerate just those stages and keep the rest, `-- --check` re-run the bot on the shipped stages, `-- --stats` length · bot time · longest empty ground · empty share · min-gap spare per stage + per-tier summary). Changing shipped stages means bumping `WALK_RULES` (+ `_walk_const` rules in a new migration) and the fingerprint in `tests/levels.test.ts`.
 - `npm run pgcheck -- <pg folder>` runs every migration on PGlite and checks state/start/finish/lives/unlocks/cat/endless/rankings/grants (`<pg folder>` has `@electric-sql/pglite` ≥ 0.4).
 - Dev server port 5307: `?local=1` (+ `&all=1` everything open like an admin, `&coins=`, `&reset=1`).
+
+## Summary (moved from the root CLAUDE.md, 2026-12-04)
+
+`games/walk` (5307) — 시아산책, 1인 가로본능 횡스크롤 점프 (12지역 × 3판 + 끝없는 산책, 점프 높이 = 누른 시간). Integer fixed-tick sim + 36 generated stages in `supabase/functions/_shared/walk/`, re-played by `walk-finish` (`152_walk.sql`); Canvas 2D screens (no Phaser); characters = shared side-view sheets `shared/images/side/`, backgrounds = `shared/images/regions/r01–r12` (runtime URLs), yokai / props reused from 열두길 · 레이스 · 디펜스 · 에이스 at build time (`src/assets.ts`).
