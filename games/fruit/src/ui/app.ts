@@ -1,0 +1,500 @@
+// 시아과일 화면: 메인 → 게임(점수 띠 · 물리 상자 · 진화 순서 고리) → 결과. 판 밖은 시아블록과 같은 흐름.
+// 판은 기기에서 돌고(src/game/world.ts), 끝나면 떨어뜨린 기록과 점수를 보내 서버가 상식 검사 뒤 기록한다.
+import { COLOR, css } from '../../../../shared/theme.js';
+import { mountSeason } from '../../../../shared/season.js';
+import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP } from '../rules.ts';
+import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
+import { ApiError, type FruitApi, type FruitInfo, type FinishResult, type RunReport } from '../net/api.ts';
+import { clearSprites, colorOf, drawFruit, fruitUrl, loadFruits, nameOf, rgbOf } from './art.ts';
+import { createFx } from './fx.ts';
+import { drawLogo } from './logo.ts';
+import { decorateBox, drawBox, drawLine, theme } from './themes.ts';
+import { openThemes } from './theme-shop.ts';
+
+const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
+/** 큰 연쇄 · 수박 글자 (시아블록과 같은 분홍) */
+const TEXT_PINK = '#FFB3C8';
+const PRAISE = ['', '', '좋아요', '멋져요', '대단해요'];
+/** 끝날 때 과일이 위에서부터 회색으로 바뀌는 시간 (초) */
+const DIE_SEC = 1.3;
+
+interface SoundModule {
+  play(name: string, o?: { volume?: number; rate?: number; delay?: number }): void;
+  playBgm(game: string, scene?: string): void;
+  openSoundSettings(onClose?: () => void): HTMLElement;
+}
+export interface AppOpts {
+  api: FruitApi;
+  info: FruitInfo;
+  local: boolean;
+  loadSound: () => Promise<SoundModule>;
+  worldHome: () => string;
+  openRanking: () => Promise<boolean>;
+}
+
+type Phase = 'home' | 'play' | 'paused' | 'dying' | 'result';
+
+export function startApp(opts: AppOpts) {
+  const { api, local } = opts;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  let info = opts.info;
+
+  // ---------- 소리 · 진동 ----------
+  let snd: SoundModule | null = null;
+  const sfx = (name: string, o?: { volume?: number; rate?: number; delay?: number }) => { try { snd?.play(name, o); } catch { /* 소리는 없어도 계속 */ } };
+  let bgmScene = 'main';
+  const bgm = (scene: string) => { bgmScene = scene; try { snd?.playBgm('fruit', scene); } catch { /* 배경음은 없어도 계속 */ } };
+  opts.loadSound().then(m => { snd = m; bgm(bgmScene); }).catch(() => {});
+  const openSound = () => { try { snd?.openSoundSettings(); } catch { /* 없음 */ } };
+  const VIBE_KEY = 'sia:fruit:vibe';
+  let vibeOn = (() => { try { return localStorage.getItem(VIBE_KEY) !== '0'; } catch { return true; } })();
+  const vibe = (p: number | number[]) => { if (!vibeOn) return; try { navigator.vibrate?.(p); } catch { /* 막힌 기기 */ } };
+
+  // ---------- 상태 ----------
+  let phase: Phase = 'home';
+  let W: World | null = null;
+  let runId = '', seed = 0;
+  let bestAtStart = 0, passedBest = false;
+  let dieT = 0;
+  let lastResult: FinishResult | null = null;
+  /** 떨어뜨릴 x (상자 논리 좌표) */
+  let aimX = BOX_W / 2;
+  /** 누르고 있는 손가락 */
+  let aimId: number | null = null;
+  /** 아직 못 놓을 때 눌러 둔 떨어뜨리기 (놓을 수 있게 되면 바로) */
+  let queued = false;
+  const keys = { left: false, right: false };
+  let shake = 0;
+  let acc = 0;
+  const fx = createFx();
+
+  // 계절 꾸미기: 메뉴 화면(메인 · 결과 · 멈춤)에서만
+  mountSeason({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
+
+  // ---------- 판 크기 ----------
+  const cv = $<HTMLCanvasElement>('board'), bx = cv.getContext('2d')!;
+  const rcv = $<HTMLCanvasElement>('ring'), rx = rcv.getContext('2d')!;
+  const ncv = $<HTMLCanvasElement>('nextCv'), nx = ncv.getContext('2d')!;
+  const RING_H = 40;
+  let dpr = 1, BW = 400, sc = 1;
+  /** 아래 안전 영역 (아이폰 홈 막대) */
+  const safeBottom = () => $('sab')?.offsetHeight ?? 0;
+  /** 캔버스 크기를 다시 정하면 그림이 지워진다 — 멈춤 · 결과 창 뒤에서도 한 번 다시 그리게 */
+  let needRedraw = false;
+  function resize() {
+    needRedraw = true;
+    dpr = window.devicePixelRatio || 1;
+    // 짧은 화면(노트북 · 가로 폰): 상자(너비 × 1.4) + 진화 고리가 한 화면에 들어오게 너비를 줄인다
+    const boardTop = cv.getBoundingClientRect().top + scrollY;
+    const fit = Math.max(150, Math.floor((innerHeight - boardTop - 20 - 10 - RING_H - 14 - safeBottom()) / (BOX_H / BOX_W)));
+    $('game').style.maxWidth = fit + 20 < 456 ? fit + 20 + 'px' : '';
+    BW = cv.clientWidth || 400; sc = BW / BOX_W;
+    const BH = Math.round(BW * (BOX_H / BOX_W));
+    cv.style.height = BH + 'px';
+    const w = Math.round(BW * dpr), h = Math.round(BH * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; clearSprites(); }
+    const RW = rcv.clientWidth || BW;
+    rcv.style.height = RING_H + 'px';
+    rcv.width = Math.round(RW * dpr); rcv.height = Math.round(RING_H * dpr);
+    ncv.width = ncv.height = Math.round(34 * dpr);
+  }
+  new ResizeObserver(() => resize()).observe(cv);
+  addEventListener('resize', resize);
+
+  // ---------- 화면 띠 ----------
+  const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
+  function toast(msg: string, ms = 2200) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout((toast as unknown as { h?: number }).h);
+    (toast as unknown as { h?: number }).h = window.setTimeout(() => t.classList.remove('on'), ms);
+  }
+  const fruitTag = (level: number) => `<span class="fruit"><img src="${fruitUrl(level)}" alt="" />${nameOf(level)}</span>`;
+  function renderHome() {
+    $('coinPill').textContent = '🪙 ' + fmt(info.siaCoins);
+    $('homeBest').textContent = fmt(info.best);
+    $('homeWeek').textContent = info.weekTop ? `${info.weekTop.name} · ${fmt(info.weekTop.score)}점` : '아직 없어요';
+    // 도감: 지금까지 만든 가장 높은 과일
+    const top = Math.max(0, Math.min(TOP, Math.floor(info.topFruit)));
+    $('homeTop').innerHTML = top ? `${fruitTag(top)} <small>(${top}/${TOP})</small>` : '아직 없어요';
+  }
+  function hud() {
+    if (!W) return;
+    $('scoreNum').textContent = fmt(W.score);
+    $('bestNum').textContent = fmt(Math.max(bestAtStart, W.score));
+    $('bestBox').classList.toggle('beat', passedBest);
+  }
+  function popup(html: string, bind?: (el: HTMLElement) => void) {
+    const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
+    bind?.(pop);
+    for (const b of pop.querySelectorAll('.btn')) b.addEventListener('click', () => sfx('click'), true);
+    (pop.querySelector('.btn.primary') as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+  const closePop = () => $('overlay').classList.add('hidden');
+
+  // ---------- 시작 · 끝 ----------
+  const report = (w: World): RunReport => ({ run: runId, seed, log: w.log.slice(), score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, rules: FRUIT_RULES });
+  function dropWorld() { W?.destroy(); W = null; }
+  function toHome() {
+    phase = 'home'; dropWorld(); aimId = null; queued = false; closePop();
+    $('game').classList.add('hidden'); $('home').classList.remove('hidden');
+    bgm('main');
+    renderHome();
+    // 보관했던 판을 보내고 (이미 서버에 들어간 판이어도) 최고 점수 · 시아코인을 서버 값으로 다시 맞춘다
+    void api.flush().finally(() => void refreshInfo());
+  }
+  async function refreshInfo() {
+    try { info = await api.state(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+  }
+  let starting = false;
+  async function startRun() {
+    if (starting) return;
+    starting = true;
+    // 기다리는 동안 창의 다른 단추(메인으로 · 이어서)를 누르지 못하게
+    const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
+    for (const b of btns) b.disabled = true;
+    const from = phase;
+    try {
+      const r = await api.start();
+      runId = r.run; seed = r.seed;
+    } catch (e) {
+      starting = false;
+      for (const b of btns) b.disabled = false;
+      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      return;
+    }
+    starting = false;
+    for (const b of btns) b.disabled = false;
+    // 기다리는 사이 다른 화면(메인 등)으로 갔으면 판을 열지 않는다
+    if (phase !== from) return;
+    closePop();
+    dropWorld();
+    W = new World(seed);
+    bestAtStart = info.best; passedBest = false; dieT = 0; lastResult = null;
+    fx.clear(); aimId = null; queued = false; shake = 0; acc = 0; aimX = BOX_W / 2; keys.left = keys.right = false;
+    phase = 'play';
+    $('home').classList.add('hidden'); $('game').classList.remove('hidden');
+    resize(); hud();
+    bgm('main');
+    sfx('fruitPick');
+  }
+  const resume = () => { closePop(); phase = 'play'; acc = 0; };
+  function showPause() {
+    if (phase !== 'play') return;
+    phase = 'paused'; aimId = null; queued = false; keys.left = keys.right = false;
+    popup(`<h3>멈춤</h3>
+      <div class="info">지금 점수 <b>${fmt(W?.score ?? 0)}</b></div>
+      <div class="col">
+        <button class="btn primary" id="pResume">이어서</button>
+        <button class="btn" id="pRestart">처음부터</button>
+        <button class="btn" id="pHome">메인으로</button>
+        <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
+      </div>
+      <div class="note">처음부터 · 메인으로 나가면 이 판은 기록되지 않아요</div>`, el => {
+      el.querySelector('#pResume')!.addEventListener('click', resume);
+      el.querySelector('#pRestart')!.addEventListener('click', () => void startRun());
+      el.querySelector('#pHome')!.addEventListener('click', toHome);
+      el.querySelector('#pSound')!.addEventListener('click', openSound);
+      el.querySelector('#pVibe')!.addEventListener('click', e => {
+        vibeOn = !vibeOn;
+        try { localStorage.setItem(VIBE_KEY, vibeOn ? '1' : '0'); } catch { /* 저장 못 함 */ }
+        (e.currentTarget as HTMLElement).textContent = vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐';
+        vibe(20);
+      });
+    });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'play') showPause(); });
+
+  async function finishRun() {
+    if (!W) return;
+    phase = 'result';
+    const w = W;
+    const localNew = w.score > bestAtStart;
+    bgm(localNew ? 'win' : 'lose');
+    if (localNew) sfx('newRecord');
+    renderResult(w, null, true);
+    let res: FinishResult | null = null, why = '';
+    try {
+      res = await api.finish(report(w));
+    } catch (e) {
+      why = e instanceof ApiError ? e.message : 'error';
+    }
+    // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 시아코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
+    if (res) {
+      info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins, topFruit: Math.max(info.topFruit, res.topFruit) };
+      if (info.weekTop == null || res.weekBest > info.weekTop.score) void refreshInfo();
+    } else if (!why) {
+      // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
+      info = { ...info, best: Math.max(info.best, w.score), weekBest: Math.max(info.weekBest, w.score), topFruit: Math.max(info.topFruit, w.topFruit) };
+    }
+    // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로
+    if ((phase as Phase) === 'play' && W !== w && !passedBest) bestAtStart = Math.max(bestAtStart, info.best);
+    if ((phase as Phase) === 'home') renderHome();
+    if (phase !== 'result' || W !== w) return;
+    lastResult = res;
+    renderResult(w, res, false, why);
+  }
+  function renderResult(w: World, res: FinishResult | null, waiting: boolean, why = '') {
+    const newBest = res ? res.newBest : w.score > bestAtStart;
+    const best = res ? res.best : Math.max(bestAtStart, w.score);
+    let rankLine = '';
+    if (waiting) rankLine = '<div class="note">기록을 확인하는 중…</div>';
+    else if (res && !res.verified) rankLine = '<div class="note bad">기록 검사에 걸려 랭킹에 넣지 않았어요</div>';
+    else if (res) rankLine = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
+    else if (why === 'old rules') rankLine = '<div class="note bad">새 버전이 있어요. 새로고침하면 다음 판부터 기록돼요</div>';
+    else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
+    else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 다시 보낼게요</div>';
+    const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    popup(`<h3>${newBest ? '최고 기록!' : '게임 끝'}</h3>
+      <div class="score ${newBest ? 'big' : ''}">${fmt(w.score)}</div>
+      <div class="topfruit"><small>이번 판 최고 과일</small>${fruitTag(w.topFruit)}</div>
+      <div class="stats">
+        <div><small>최고 점수</small><b>${fmt(best)}</b></div>
+        <div><small>합친 횟수</small><b>${fmt(w.merges)}</b></div>
+        <div><small>최대 연쇄</small><b>${fmt(w.maxChain)}</b></div>
+      </div>
+      ${rankLine}${coin}
+      <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
+      <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
+      el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
+      el.querySelector('#rHome')!.addEventListener('click', toHome);
+      el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
+    });
+    if (newBest && !waiting) $('pop').querySelector('.score')?.classList.add('stamp');
+  }
+  async function openRank() {
+    if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
+    if (!(await opts.openRanking())) toast('랭킹을 불러오지 못했어요');
+  }
+
+  // ---------- 떨어뜨리기 ----------
+  function tryDrop() {
+    if (!W || phase !== 'play') return;
+    if (!W.canDrop()) { queued = true; return; }
+    queued = false;
+    const f = W.drop(aimX);
+    if (!f) return;
+    sfx('fruitDrop', { rate: 1.25 - f.level * 0.07 });
+    vibe(8);
+  }
+  function effects(ev: MergeEvent) {
+    if (!W) return;
+    const lv = ev.made ? ev.made.level : TOP;
+    const r = radiusOf(lv);
+    // 단계가 높을수록 음이 높아진다
+    sfx('fruitMerge', { rate: Math.min(2, 0.8 + ev.level * 0.1), volume: Math.min(1, 0.6 + ev.level * 0.04) });
+    vibe(Math.min(40, 8 + ev.level * 3));
+    fx.juice(rgbOf(ev.level), ev.x, ev.y, 8 + ev.level * 2, r);
+    const size = Math.min(34, 15 + ev.level * 1.6);
+    fx.text('+' + fmt(ev.points), Math.max(24, Math.min(BOX_W - 24, ev.x)), Math.max(LINE_Y * 0.5, ev.y - r - 6), size, WHITE, undefined, 1.3);
+    if (ev.chain >= 2) {
+      const big = ev.chain >= 5, col = big ? TEXT_PINK : GOLD_LIGHT;
+      if (big) vibe([40, 30, 60]);
+      sfx('fruitChain', { rate: Math.min(1.7, 0.9 + ev.chain * 0.09), volume: 0.75 });
+      const sz = Math.min(92, 28 + (ev.chain - 1) * 8), sub = Math.min(32, 16 + ev.chain * 2);
+      fx.text(ev.chain + ' 연쇄!', BOX_W / 2, BOX_H * 0.36, sz, col, 'combo');
+      fx.text(big ? '과일 폭풍!' : PRAISE[Math.min(4, ev.chain)] + '!', BOX_W / 2, BOX_H * 0.36 + sz * 0.55 + sub * 0.7, sub, col, 'praise');
+    }
+    if (ev.first && lv === TOP) {
+      // 이번 판 첫 수박
+      shake = 16;
+      sfx('fruitMelon');
+      vibe([30, 40, 30, 40, 80]);
+      fx.text('수박 완성!', BOX_W / 2, BOX_H * 0.6, 50, TEXT_PINK, 'melon', 0.55);
+      fx.sparkle(ev.x, ev.y, 60);
+    } else if (!ev.made) {
+      // 수박 둘이 합쳐져 사라짐
+      shake = 20;
+      sfx('fruitMelon', { rate: 1.2 });
+      vibe([40, 40, 100]);
+      fx.text('수박 팡!', BOX_W / 2, BOX_H * 0.6, 54, TEXT_PINK, 'melon', 0.55);
+      fx.sparkle(ev.x, ev.y, 80);
+    } else if (ev.level >= 6) shake = Math.max(shake, ev.level - 2);
+    if (!passedBest && bestAtStart > 0 && W.score > bestAtStart) {
+      passedBest = true;
+      sfx('newRecord', { delay: 150 });
+      fx.text('최고 기록!', BOX_W / 2, BOX_H * 0.24, 42, GOLD_LIGHT, 'best', 0.55);
+      fx.sparkle(BOX_W / 2, BOX_H * 0.24, 40);
+      bgm('boss');
+    }
+  }
+  /** 한 틱 진행 */
+  function tick() {
+    if (!W) return;
+    if (keys.left !== keys.right) aimX += keys.left ? -5 : 5;
+    aimX = clampX(aimX, W.cur);
+    if (queued && W.canDrop()) tryDrop();
+    const evs = W.step();
+    for (const ev of evs) effects(ev);
+    if (evs.length) hud();
+    if (W.over) {
+      phase = 'dying'; dieT = 0; aimId = null; queued = false;
+      sfx('fruitOver');
+      vibe([80, 60, 200]);
+      // 끝나는 연출 중에 앱을 닫아도 다음에 보낼 수 있게 바로 보관
+      api.keep(report(W));
+    }
+  }
+
+  // ---------- 조작 ----------
+  const area = $('playArea');
+  const toBoxX = (clientX: number) => { const r = cv.getBoundingClientRect(); return ((clientX - r.left) / (r.width || 1)) * BOX_W; };
+  area.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (phase !== 'play' || !W || aimId !== null) return;
+    e.preventDefault();
+    aimId = e.pointerId;
+    aimX = clampX(toBoxX(e.clientX), W.cur);
+    try { area.setPointerCapture(e.pointerId); } catch { /* 그대로 */ }
+  });
+  area.addEventListener('pointermove', e => {
+    if (phase !== 'play' || !W) return;
+    // 마우스는 누르지 않아도 따라간다
+    if (aimId === e.pointerId || (aimId === null && e.pointerType === 'mouse')) aimX = clampX(toBoxX(e.clientX), W.cur);
+  });
+  area.addEventListener('pointerup', e => {
+    if (aimId !== e.pointerId) return;
+    aimId = null;
+    if (phase !== 'play' || !W) return;
+    aimX = clampX(toBoxX(e.clientX), W.cur);
+    tryDrop();
+  });
+  const cancel = (e: PointerEvent) => { if (aimId === e.pointerId) aimId = null; };
+  area.addEventListener('pointercancel', cancel);
+  area.addEventListener('lostpointercapture', cancel);
+
+  // 키보드: ← → 로 옮기고 스페이스(또는 Enter · ↓)로 떨어뜨리기, Esc · P 멈춤
+  addEventListener('keydown', e => {
+    if (document.querySelector('.sia-snd-dim')) return;   // 소리 설정 창이 열려 있으면 키는 그 창 몫
+    if (starting) return;   // 새 판을 여는 중
+    if (phase === 'paused' && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { resume(); e.preventDefault(); return; }
+    if (phase === 'home' || !$('overlay').classList.contains('hidden')) return;
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { showPause(); e.preventDefault(); return; }
+    if (phase !== 'play' || !W) return;
+    if (e.key === 'ArrowLeft') { keys.left = true; e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { keys.right = true; e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); if (!e.repeat) tryDrop(); }
+  });
+  addEventListener('keyup', e => { if (e.key === 'ArrowLeft') keys.left = false; else if (e.key === 'ArrowRight') keys.right = false; });
+  addEventListener('blur', () => { keys.left = keys.right = false; });
+
+  $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
+  $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
+  $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
+  $('themeBtn').addEventListener('click', () => {
+    sfx('click');
+    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+  });
+
+  // ---------- 그리기 ----------
+  /** 상자 바탕은 테마 · 크기가 바뀔 때만 다시 만든다 */
+  let backCv: HTMLCanvasElement | null = null, backKey = '';
+  function back(): HTMLCanvasElement {
+    const key = theme().id + ':' + cv.width + 'x' + cv.height;
+    if (backCv && backKey === key) return backCv;
+    backCv ??= document.createElement('canvas');
+    backCv.width = cv.width; backCv.height = cv.height;
+    const x = backCv.getContext('2d')!;
+    x.setTransform(dpr * sc, 0, 0, dpr * sc, 0, 0);
+    drawBox(x, theme(), BOX_W, BOX_H);
+    backKey = key;
+    return backCv;
+  }
+
+  function drawBoard(T: number, k: number) {
+    if (!W) return;
+    const x = bx, w = W, px = dpr * sc;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.drawImage(back(), 0, 0);
+    x.setTransform(px, 0, 0, px, 0, 0);
+    if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= Math.pow(0.86, k); } else shake = 0;
+    const dead = phase === 'dying' || phase === 'result';
+    // 끝이 가까우면 선이 빨갛게: 선 위에 걸친 과일(danger) 또는 선 바로 아래까지 쌓임
+    let warn = w.danger > 0 ? 0.4 + w.danger * 0.6 : 0;
+    if (!warn) for (const f of w.fruits.values()) if (f.landed && f.body.position.y - f.r < LINE_Y + 26) { warn = 0.25; break; }
+    if (dead) warn = 1;
+    drawLine(x, T, warn);
+    // 매달린 과일 + 떨어질 자리 안내 선
+    if (!dead) {
+      const r = radiusOf(w.cur), grow = 1 - w.wait;
+      const X = clampX(aimX, w.cur);
+      x.save();
+      x.globalAlpha = 0.9 * grow;
+      x.strokeStyle = theme().guide; x.lineWidth = 2.5; x.setLineDash([3, 9]); x.lineCap = 'round';
+      x.beginPath(); x.moveTo(X, HANG_Y + r + 4); x.lineTo(X, BOX_H - 4); x.stroke();
+      x.restore();
+      if (grow > 0.05) { x.globalAlpha = Math.min(1, grow * 1.5); drawFruit(x, w.cur, X, HANG_Y, r * (0.5 + 0.5 * grow), px); x.globalAlpha = 1; }
+    }
+    // 과일
+    for (const f of w.fruits.values()) {
+      const p = f.body.position;
+      // 합쳐져 생긴 과일은 살짝 커졌다 줄어든다
+      const age = w.tick - f.born;
+      const s = f.merged && age < 12 ? 1 + Math.sin((age / 12) * Math.PI) * 0.16 - (1 - age / 12) * 0.25 : 1;
+      const grey = dead && dieT * (BOX_H / DIE_SEC) > p.y - f.r;
+      drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
+    }
+    decorateBox(x, T);
+    fx.draw(x, k);
+  }
+
+  /** 하단 진화 순서 고리: 체리 → … → 수박. 이번 판에 나온 단계까지 밝게 */
+  let ringKey = '';
+  function drawRing() {
+    const top = W?.topFruit ?? 0;
+    const key = top + ':' + rcv.width;
+    if (key === ringKey) return;
+    ringKey = key;
+    const x = rx, RW = rcv.width / dpr;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, RW, RING_H);
+    const step = RW / TOP, r = Math.min(RING_H / 2 - 5, step / 2 - 4);
+    for (let lv = 1; lv <= TOP; lv++) {
+      const X = (lv - 0.5) * step, Y = RING_H / 2 + 1, lit = lv <= top;
+      x.globalAlpha = lit ? 1 : 0.38;
+      x.beginPath(); x.arc(X, Y, r + 3, 0, 7);
+      x.fillStyle = lit ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.5)'; x.fill();
+      x.lineWidth = 2; x.strokeStyle = lit ? colorOf(lv) : 'rgba(90,60,40,.45)'; x.stroke();
+      // 작게 보이는 고리 그림은 단계와 상관없이 같은 크기
+      drawFruit(x, lv, X, Y + 1, r * 0.78, dpr, 0, !lit);
+      if (lv < TOP) { x.globalAlpha = 0.5; x.fillStyle = '#5a3c28'; x.font = '10px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('›', X + step / 2, Y); }
+    }
+    x.globalAlpha = 1;
+  }
+  let nextShown = 0;
+  function drawNext() {
+    if (!W || (W.next === nextShown && !needRedraw)) return;
+    nextShown = W.next;
+    nx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    nx.clearRect(0, 0, 34, 34);
+    drawFruit(nx, W.next, 17, 19, 8 + W.next * 1.3, dpr);
+  }
+
+  // ---------- 반복 ----------
+  let last = performance.now(), T0 = 0, drewStill = false;
+  function frame(now: number) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; T0 += dt;
+    const k = Math.min(3, dt * 60);
+    if (W && phase !== 'home') {
+      if (phase === 'play') {
+        // 고정 스텝 (1/60초). 느린 기기에서는 한 프레임에 여러 틱, 판 안의 시계는 진짜 시간보다 빨리 가지 않는다
+        acc = Math.min(acc + dt, 4 / TICKS);
+        while (acc >= 1 / TICKS && (phase as Phase) === 'play') { acc -= 1 / TICKS; tick(); }
+      } else if (phase === 'dying') {
+        dieT += dt;
+        if (dieT > DIE_SEC + 0.6) void finishRun();
+      }
+      // 멈춤 · 결과 화면에서 연출이 다 끝나면 판은 그대로 두고 다시 그리지 않는다
+      const still = (phase === 'paused' || phase === 'result') && !fx.busy() && shake === 0;
+      if (!still || !drewStill || needRedraw) { drawBoard(T0, k); if (needRedraw) ringKey = ''; drawRing(); drawNext(); needRedraw = false; }
+      drewStill = still;
+    }
+    requestAnimationFrame(frame);
+  }
+  renderHome();
+  bgm('main');
+  void loadFruits().then(() => { clearSprites(); needRedraw = true; ringKey = ''; nextShown = 0; drawLogo($<HTMLCanvasElement>('logoArt')); });
+  void api.flush().then(n => { if (n) void refreshInfo(); });
+  requestAnimationFrame(frame);
+  if (local) (window as unknown as Record<string, unknown>).__fruit = { get W() { return W; }, get phase() { return phase; }, drop: (x: number) => { aimX = x; tryDrop(); }, startRun, get texts() { return fx.texts; }, get result() { return lastResult; } };
+}

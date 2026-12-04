@@ -1,0 +1,64 @@
+/**
+ * 시아과일 서버 검사 (fruit-finish Edge Function 이 쓴다).
+ * 물리는 기기와 서버의 계산이 조금씩 달라 다시 돌리지 않는다 (PRD "기록과 검증"). 대신 상식 검사:
+ *   - 기록 모양: [x, 과일 단계, 시각 ms][] — 시각은 뒤로 가지 않고, 사이가 떨어뜨리기 간격보다 짧지 않다
+ *   - 과일 단계 순서가 시드로 만든 순서와 같다
+ *   - 점수 · 합친 횟수 · 최고 과일이 떨어뜨린 과일들로 낼 수 있는 한계를 넘지 않는다
+ * 모양이 틀리면 VerifyError (거절), 한계를 넘으면 ok false (판은 끝내되 랭킹에 넣지 않는다).
+ */
+import { BOX_W, DROP_GAP, DROP_TOP, FRUIT_RULES, MAX_DROPS, TICKS, TOP } from './config.ts';
+import { fruitSequence, maxOutcome } from './score.ts';
+
+export { FRUIT_RULES };
+
+export class VerifyError extends Error {}
+
+/** [x 위치, 과일 단계, 시각 ms] */
+export type Drop = [number, number, number];
+/** 기기가 보낸 결과 */
+export interface Claim { score: number; merges: number; maxChain: number; topFruit: number }
+export interface VerifiedRun extends Claim {
+  drops: number;
+  /** 마지막으로 떨어뜨린 시각 (ms, 판 안의 시계) */
+  lastMs: number;
+  /** 상식 검사를 통과했나 */
+  ok: boolean;
+}
+
+/** 떨어뜨리기 사이 최소 간격 (ms). 반올림 여유 2ms */
+const GAP_MS = (DROP_GAP * 1000) / TICKS - 2;
+
+export function parseLog(log: unknown): Drop[] {
+  if (!Array.isArray(log) || log.length < 1 || log.length > MAX_DROPS) throw new VerifyError('bad log');
+  let prev = -Infinity;
+  return log.map(m => {
+    if (!Array.isArray(m) || m.length !== 3) throw new VerifyError('bad log');
+    const [x, lv, t] = m;
+    if (![x, lv, t].every(v => Number.isInteger(v))) throw new VerifyError('bad log');
+    if (x < 0 || x > BOX_W || lv < 1 || lv > DROP_TOP || t < 0 || t > 86_400_000) throw new VerifyError('bad log');
+    if (t - prev < GAP_MS) throw new VerifyError('bad log');
+    prev = t;
+    return [x, lv, t] as Drop;
+  });
+}
+
+const int = (v: unknown, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null);
+
+export function parseClaim(c: unknown): Claim {
+  const o = (c ?? {}) as Record<string, unknown>;
+  const score = int(o.score, 2147483647), merges = int(o.merges, MAX_DROPS), maxChain = int(o.maxChain, MAX_DROPS), topFruit = int(o.topFruit, TOP);
+  if (score == null || merges == null || maxChain == null || topFruit == null || topFruit < 1) throw new VerifyError('bad result');
+  return { score, merges, maxChain, topFruit };
+}
+
+export function verifyRun(seed: number, log: unknown, claim: unknown): VerifiedRun {
+  const drops = parseLog(log);
+  const c = parseClaim(claim);
+  const seq = fruitSequence(seed, drops.length);
+  const levels = drops.map(d => d[1]);
+  const sameSeq = levels.every((lv, i) => lv === seq[i]);
+  const max = maxOutcome(levels);
+  const ok = sameSeq && c.score <= max.score && c.merges <= max.merges && c.topFruit <= max.top && c.maxChain <= c.merges
+    && (c.merges > 0 || c.score === 0);
+  return { ...c, drops: drops.length, lastMs: drops[drops.length - 1][2], ok };
+}
