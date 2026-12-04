@@ -2,6 +2,8 @@
  * 176_dungeon.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (시아보글 scripts/pg-check.ts 와 같은 방식): 모든 마이그레이션을 차례로 올린 뒤
  * dungeon_state · dungeon_start · (dungeon-finish 가 하는 일: 저장한 상태에서 조각 이어 돌리기 → dungeon_finish_verified) · 장 코인 ·
  * 저장 지점 · dungeon_load(이어하기) · 둘이 하기(join · 두 사람 코인 · 팀 랭킹 · 나간 손님 · 같은 짝의 새 판이 예전 저장을 닫음) · 랭킹 · 권한.
+ * 190: 그만뒀다 이어하기가 이어하기를 돌려주지 않음 (resume_state) · 상점 · 갈림길 저장 지점 · 다시 안 들어온 손님 · 빈 조각 · 명령 수 ·
+ *      앞 조각 뒤 시간 확인 · 시작한 뒤 손님 직업 바꾸기 · 둘이 판 rank = null.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -11,8 +13,8 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
-import { DUNGEON_RULES, LogWriter, hashState, isOver, step, type ClassId, type Command, type GameState } from '../src/rules.ts';
-import { SERVER, chunkResult, isSavePoint, newRunState, replayChunk, viaJson } from '../../../supabase/functions/_shared/dungeon/server.ts';
+import { DUNGEON_RULES, LIVES, LogWriter, hashState, isOver, step, type ClassId, type Command, type GameEvent, type GameState } from '../src/rules.ts';
+import { SERVER, chunkResult, isSavePoint, newRunState, replayChunk, resumeState, viaJson } from '../../../supabase/functions/_shared/dungeon/server.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -91,19 +93,34 @@ async function svc(sql: string, params: unknown[] = []): Promise<{ ok?: any; err
   }
 }
 const err = async (u: string | null, sql: string) => (await call(u, sql)).error ?? 'OK';
-const backdate = (run: string, sec: number) => db.query(`update public.dungeon_runs set started_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
+/** 판 시작을 sec 초 앞으로 (앞 조각을 받은 시각 updated_at 도 같이 — 속도 확인) */
+const backdate = (run: string, sec: number) =>
+  db.query(`update public.dungeon_runs set started_at = now() - make_interval(secs => $2), updated_at = now() - make_interval(secs => $2), paced_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
+/** 앞 조각을 받은 뒤 sec 초 지난 것으로 (봇 조각을 곧바로 이어 보내므로) */
+const wait = (run: string, sec = 3600) => db.query(`update public.dungeon_runs set updated_at = now() - make_interval(secs => $2), paced_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
 const oldCoins = (u: string) => db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 minute' where user_id = $1`, [u]);
 const coinsOf = async (u: string) => ((await db.query('select sia_coins from public.wallets where user_id = $1', [u])).rows[0] as Row).sia_coins as number;
 const dungeonLogs = async (u: string) => ((await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'dungeon' and user_id = $1`, [u])).rows[0] as Row).n as number;
 
-interface Piece { log: string; cmds: string; final: boolean; save: boolean; hash: string }
-/** 화면처럼 봇으로 놀며 조각을 자른다 (장 깸 · 장 시작 · 끝 · cutTicks). stopAfter 조각이 되면 멈춘다 */
+interface Piece { log: string; cmds: string; ticks: number; final: boolean; save: boolean; hash: string }
+/** src/game/run.ts pieceAfterTick 과 같다 (run.ts 는 Node 가 바로 못 읽는 매개변수 속성을 써서 여기 옮겨 둠) */
+function pieceAfterTick(events: readonly GameEvent[], logTicks: number): 'mid' | 'save' | 'final' | null {
+  let kind: 'mid' | 'save' | null = null;
+  for (const e of events) {
+    if (e.t === 'end' || e.t === 'over') return 'final';
+    if (e.t === 'chapter' || e.t === 'shop' || e.t === 'route') kind = 'save';
+    // continue: 이어하기를 쓴 것을 서버가 바로 알게 (그만두지 않고 탭을 닫아도 resume_state 가 그 이어하기를 반영)
+    else if ((e.t === 'clear' || e.t === 'continue') && kind !== 'save') kind = 'mid';
+  }
+  return kind ?? (logTicks >= SERVER.cutTicks ? 'mid' : null);
+}
+/** 화면처럼 봇으로 놀며 조각을 자른다 (Run 과 같은 pieceAfterTick: 장 깸 · 상점 · 갈림길 · 장 시작 · 끝 · cutTicks). stopAfter 조각이 되면 멈춘다 */
 function playPieces(s: GameState, stopAfter = 1e9, maxTicks = 200_000): Piece[] {
   const memos = s.players.map(() => newBotMemo());
   let w = new LogWriter();
   const out: Piece[] = [];
   const cut = (kind: 'mid' | 'save' | 'final') => {
-    out.push({ log: w.toString(), cmds: w.commandsText(), final: kind === 'final', save: kind === 'save', hash: hashState(viaJson(s)) });
+    out.push({ log: w.toString(), cmds: w.commandsText(), ticks: w.ticks, final: kind === 'final', save: kind === 'save', hash: hashState(viaJson(s)) });
     w = new LogWriter();
   };
   const t0 = s.tick;
@@ -113,18 +130,19 @@ function playPieces(s: GameState, stopAfter = 1e9, maxTicks = 200_000): Piece[] 
     const inp = s.players.map((_, pi) => botInput(s, pi, memos[pi]));
     w.push(inp, cmds);
     step(s, inp, cmds);
-    let done = false;
-    for (const e of s.events) {
-      if (e.t === 'clear') { cut('mid'); done = true; } else if (e.t === 'chapter') { cut('save'); done = true; } else if (e.t === 'end' || e.t === 'over') { cut('final'); done = true; }
-    }
-    if (!done && w.ticks >= SERVER.cutTicks) cut('mid');
+    const kind = pieceAfterTick(s.events, w.ticks);
+    if (kind) cut(kind);
   }
   if (w.ticks > 0 && !isOver(s) && out.length < stopAfter) cut('mid');
   return out;
 }
 
-/** Edge Function dungeon-finish 가 하는 일 (읽기 → 앞 상태에서 이어 돌리기 → 저장) */
-async function finish(user: string, runId: string, seq: number, p: { log: string; cmds: string; final: boolean }): Promise<{ ok?: any; error?: string; state?: GameState }> {
+/**
+ * Edge Function dungeon-finish 가 하는 일 (읽기 → 앞 상태에서 이어 돌리기 → 이어하기 상태 → 저장).
+ * keepTime 이 아니면 앞 조각 뒤 한 시간 지난 것으로 둔다 (봇 조각을 곧바로 이어 보내므로 — 속도 확인은 따로 본다)
+ */
+async function finish(user: string, runId: string, seq: number, p: { log: string; cmds: string; final: boolean }, keepTime = false): Promise<{ ok?: any; error?: string; state?: GameState; resume?: GameState | null }> {
+  if (!keepTime) await wait(runId);
   const run = (await db.query('select * from public.dungeon_runs where id = $1', [runId])).rows[0] as Row | undefined;
   if (!run) return { error: 'no run' };
   if (run.host !== user) return { error: 'not host' };
@@ -137,12 +155,36 @@ async function finish(user: string, runId: string, seq: number, p: { log: string
   try { ticks = replayChunk(state, p.log, p.cmds); } catch (e) { return { error: (e as Error).message }; }
   const result = chunkResult(state);
   const fin = p.final || result.over;
+  if (ticks === 0 && !fin) return { error: 'bad log' };
   const save = !fin && isSavePoint(state);
   state.events = [];
-  const res = await svc('select public.dungeon_finish_verified($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) r',
-    [user, runId, seq, Number(run.ticks) + ticks, fin ? null : state, save, p.log, p.cmds, fin, result]);
-  return { ...res, state };
+  const base: GameState | null = fin ? null : save ? state : (run.save_state ?? newRunState(run.seed, classes));
+  const resume = base ? resumeState(base, state) : null;
+  const res = await svc('select public.dungeon_finish_verified($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) r',
+    [user, runId, seq, Number(run.ticks) + ticks, fin ? null : state, save, p.log, p.cmds, fin, result, resume]);
+  return { ...res, state, resume };
 }
+
+/** 저장 지점(또는 지금) 상태에서 쓰러질 때까지 걷기만 하고 이어하기 1 → 그 조각 (공격 안 함) */
+function dieAndContinue(s: GameState): { log: string; cmds: string; final: boolean } {
+  const w = new LogWriter();
+  for (let i = 0; i < SERVER.cutTicks && !s.players.some((p) => p.mode === 'dead'); i++) {
+    const cmds: Command[] = s.phase === 'intro' ? [{ tick: s.tick, p: 0, kind: 'skip', value: 0 }] : s.phase === 'shop' ? [{ tick: s.tick, p: 0, kind: 'shopDone', value: 0 }]
+      : s.phase === 'route' ? [{ tick: s.tick, p: 0, kind: 'route', value: 0 }] : [];
+    const inp = s.players.map(() => 2);
+    w.push(inp, cmds);
+    step(s, inp, cmds);
+  }
+  const who = s.players.findIndex((p) => p.mode === 'dead');
+  for (let i = 0; i < 200 && who >= 0 && s.players[who].mode === 'dead'; i++) {
+    const cmds: Command[] = [{ tick: s.tick, p: who, kind: 'continue', value: 1 }];
+    const inp = s.players.map(() => 0);
+    w.push(inp, cmds);
+    step(s, inp, cmds);
+  }
+  return { log: w.toString(), cmds: w.commandsText(), final: false };
+}
+const runRow = async (run: string) => (await db.query('select * from public.dungeon_runs where id = $1', [run])).rows[0] as Row;
 
 const a = await signUp('dungeona');
 const b = await signUp('dungeonb');
@@ -218,19 +260,40 @@ ok((await svc(`select public.dungeon_finish_verified($1, $2, 0, 0, null, false, 
 const s2 = (await call(a, `select public.dungeon_start('mage') r`)).ok;
 await backdate(s2.run, 7200);
 const live2 = newRunState(s2.seed, ['mage']);
-const p2 = playPieces(live2, 2); // 1장 깸(mid) + 2장 시작(save)
-ok(p2.length === 2 && p2[1].save, `마법사 1장 조각 ${p2.map((p) => (p.save ? 'save' : p.final ? 'final' : 'mid')).join(',')}`);
+// 1장 깸(mid) → 상점 입구(save) → 갈림길 입구(save) → 2장 시작(save)
+const p2: Piece[] = [];
+while (p2.length < 12 && !(p2.length && p2[p2.length - 1].save && live2.phase === 'intro' && live2.chapter === 2)) p2.push(...playPieces(live2, 1));
+const kinds = p2.map((p) => (p.save ? 'save' : p.final ? 'final' : 'mid')).join(',');
+ok(p2.length >= 4 && p2[p2.length - 1].save && kinds.endsWith('mid,save,save,save'), `마법사 1장 조각 ${kinds}`);
 let q = 0;
-for (const p of p2) { await oldCoins(a); const f = await finish(a, s2.run, q, p); q = f.ok?.seq ?? q; }
-const saveHash = p2[1].hash;
+const ats: string[] = [];
+for (const p of p2) {
+  await oldCoins(a);
+  const f = await finish(a, s2.run, q, p);
+  q = f.ok?.seq ?? q;
+  if (p.save) {
+    const row = await runRow(s2.run);
+    ats.push(`${row.save_state?.phase}/${row.save_chapter}`);
+    // 상점 · 갈림길에서 나갔다 오면 그 입구부터 (깬 장 코인은 한 번만)
+    if (row.save_state?.phase !== 'intro') {
+      st = (await call(a, 'select public.dungeon_state() r')).ok;
+      ok(st.saved?.at === row.save_state.phase && st.saved.chapter === 1, `저장 지점 ${row.save_state.phase} → saved.at ${JSON.stringify(st.saved)}`);
+    }
+  }
+}
+ok(ats.join(' ') === 'shop/1 route/1 intro/2', `저장 지점: 상점 · 갈림길 입구 · 장 시작 (${ats.join(' ')})`);
+const saveRow = await runRow(s2.run);
+ok(hashState(viaJson(saveRow.save_state)) === p2[p2.length - 1].hash && hashState(viaJson(saveRow.resume_state)) === p2[p2.length - 1].hash, '장 시작 저장 = 이어하기 상태');
 // 2장 도중까지 놀고 조각을 보낸 뒤 나감
 const mid = playPieces(live2, 1, 3000);
 const fm = await finish(a, s2.run, q, mid[0]);
 q = fm.ok?.seq ?? q;
 st = (await call(a, 'select public.dungeon_state() r')).ok;
-ok(st.saved?.run === s2.run && st.saved.chapter === 2 && st.saved.cls === 'mage', `저장한 판 ${JSON.stringify(st.saved)}`);
+ok(st.saved?.run === s2.run && st.saved.chapter === 2 && st.saved.cls === 'mage' && st.saved.at === 'intro', `저장한 판 ${JSON.stringify(st.saved)}`);
+const expectResume = hashState(viaJson(resumeState(viaJson(saveRow.save_state), viaJson(fm.state!))));
 const ld = (await call(a, `select public.dungeon_load('${s2.run}') r`)).ok;
-ok(ld?.seq === q + 2 && ld.chapter === 2 && ld.state && hashState(viaJson(ld.state)) === saveHash, `이어하기 = 2장 처음 상태 (seq ${ld?.seq})`);
+ok(ld?.seq === q + 2 && ld.chapter === 2 && ld.state && hashState(viaJson(ld.state)) === expectResume && ld.state.tick === saveRow.save_state.tick
+  && ld.state.continues === saveRow.save_state.continues, `이어하기 = 2장 처음 상태 (이어하기를 안 썼으면 그대로, seq ${ld?.seq})`);
 ok((await finish(a, s2.run, q, mid[0])).error?.includes('stale seq') === true, '이어하기 전 탭의 조각은 stale seq');
 ok(ld.seq !== q + 1, `이어하기는 seq 를 둘 올림 — 예전 탭이 '서버 seq = 내 seq + 1' 을 답만 잃은 묶음으로 알지 않게 (${q} → ${ld.seq})`);
 // 저장 지점에서 다시 놀기 (같은 기록이면 같은 상태)
@@ -299,6 +362,7 @@ const aloneResult = { ...chunkResult(dlive), best: 999_999, cleared: dres.cleare
 const fa = await svc('select public.dungeon_finish_verified($1, $2, $3, $4, null, false, $5, $6, false, $7) r',
   [a, du.run, dl.seq, (await db.query('select ticks from public.dungeon_runs where id = $1', [du.run])).rows[0].ticks + 1, '0:1', '', aloneResult]);
 ok(fa.ok?.players[1].coins === 0 && (await dungeonLogs(b)) === before2, `나간 손님은 그 뒤 장 코인 없음 ${JSON.stringify(fa.ok?.players ?? fa.error)}`);
+ok(fa.ok?.players.every((x: Row) => x.rank === null) === true, '손님이 나간 둘이 판도 답에 혼자 랭킹 순위가 없음');
 const dr2 = await as(c, 'select score from public.dungeon_duo_ranking');
 ok(dr2[0]?.score === dres.best, '혼자 계속한 둘이 판은 팀 랭킹에 안 올림');
 const duoRuns = async (u: string) => ((await call(u, 'select public.dungeon_state() r')).ok?.savedDuo ?? []).map((x: Row) => x.run) as string[];
@@ -333,6 +397,117 @@ const aAfter = await prof(a);
 const cAfter = await prof(c);
 ok(fe2.ok?.final === true && aAfter.plays === aBefore.plays && !aAfter.endings.includes('pgtestend') && cAfter.endings.includes('pgtestend'),
   `나간 손님에게는 엔딩 · 판 수가 안 열림 ${JSON.stringify({ err: fe2.error, a: aAfter, c: cAfter })}`);
+
+// ---------- 190: 그만뒀다 이어하기가 이어하기보다 낫지 않게 ----------
+{
+  // 저장 지점(1장 처음 — 아직 저장 조각 없음)에서 쓰러져 이어하기를 쓰고 그만둠 → 이어하기: 줄어든 이어하기 · 점수 0
+  const r = (await call(a, `select public.dungeon_start('thief') r`)).ok;
+  await backdate(r.run, 7200);
+  const s = newRunState(r.seed, ['thief']);
+  const pc = dieAndContinue(s);
+  ok(s.continuesUsed === 1, `도적이 쓰러져 이어하기 1번 (${s.continuesUsed})`);
+  const f = await finish(a, r.run, 0, pc);
+  ok(!!f.ok && f.ok.saved === false, `이어하기 조각 ${f.error ?? ''}`);
+  const ld1 = (await call(a, `select public.dungeon_load('${r.run}') r`)).ok;
+  ok(ld1?.state && ld1.state.tick === 0 && ld1.state.continues === LIVES.continuesSolo - 1 && ld1.state.continuesUsed === 1
+    && ld1.state.players[0].score === 0 && ld1.state.players[0].conts === 1,
+    `저장 지점이 판 처음이어도 쓴 이어하기는 돌아오지 않음 ${JSON.stringify({ t: ld1?.state?.tick, c: ld1?.state?.continues, u: ld1?.state?.continuesUsed })}`);
+  // 다시 그만뒀다 이어해도 같음 (두 번 쓰지 않음 · 되돌아가지도 않음)
+  const ld2 = (await call(a, `select public.dungeon_load('${r.run}') r`)).ok;
+  ok(ld2?.state && hashState(viaJson(ld2.state)) === hashState(viaJson(ld1.state)), '이어하기를 거듭해도 같은 상태');
+  // 이어한 상태에서 다시 놀면 서버 = 기기
+  const again2 = viaJson(ld2.state);
+  const pp = playPieces(again2, 1, 1500);
+  const f2 = await finish(a, r.run, ld2.seq, pp[0]);
+  ok(!!f2.ok && hashState(viaJson(f2.state!)) === pp[0].hash, `이어하기 상태에서 다시 논 조각: 서버 = 기기 ${f2.error ?? ''}`);
+
+  // 3. 빈 조각 · 명령 수
+  const rr = await runRow(r.run);
+  ok((await finish(a, r.run, rr.seq, { log: '', cmds: '', final: false })).error === 'bad log', '틱 없는 조각은 (끝이 아니면) Edge Function 이 거절');
+  ok((await svc('select public.dungeon_finish_verified($1, $2, $3, $4, $5, false, $6, $7, false, $8) r',
+    [a, r.run, rr.seq, rr.ticks, rr.state, '', '', chunkResult(viaJson(rr.state))])).error?.includes('bad result') === true, '틱 없는 조각은 SQL 도 거절');
+  const junk = Array.from({ length: SERVER.cmdsBase + 2 }, () => `${rr.state.tick.toString(36)}.0.ring.0`).join(';');
+  ok((await finish(a, r.run, rr.seq, { log: '0:1', cmds: junk, final: false })).error === 'bad commands', '틱에 비해 명령이 너무 많은 조각은 거절');
+
+  // 4. 쉰 시간을 모아 한꺼번에: 판은 사흘 전에 시작했지만 앞 조각은 방금 → 10분짜리 조각은 too fast, 기다린 만큼은 됨
+  const b4 = (await call(a, `select public.dungeon_start('elf') r`)).ok;
+  await backdate(b4.run, 3 * 86400);
+  const s4 = newRunState(b4.seed, ['elf']);
+  const first = playPieces(s4, 1, 1200);
+  const f4 = await finish(a, b4.run, 0, first[0]);
+  ok(!!f4.ok, `사흘 전 시작한 판 첫 조각 ${f4.error ?? ''}`);
+  const big = playPieces(s4, 1, 3000);
+  ok(big[0]?.ticks === 3000, `50초짜리 조각 (${big[0]?.ticks}틱)`);
+  // 쉰 시간은 10분까지만 모인다: 사흘 묵힌 판이라도 장부가 지금이면(앞 조각까지 다 놀았음) 바로 50초짜리는 too fast
+  await db.query(`update public.dungeon_runs set paced_at = now() where id = $1`, [b4.run]);
+  ok((await finish(a, b4.run, f4.ok.seq, big[0], true)).error?.includes('too fast') === true, '앞 조각 바로 뒤 50초짜리 조각은 too fast (판 시작부터 시간은 넉넉해도)');
+  await wait(b4.run, 20);
+ok(!!(await finish(a, b4.run, f4.ok.seq, big[0], true)).ok, '20초 기다렸으면 50초짜리 조각도 됨 (여유 30초 — 앞 조각을 올리고 다시 돌리던 시간)');
+}
+// 4b. 끊겼다가 밀린 조각을 잇달아: 장부가 1분 전이면 1분 · 1분 조각 두 개를 바로 이어 보내도 됨, 사흘 묵혀도 10분 넘게는 안 모임
+{
+  const b = (await call(a, `select public.dungeon_start('elf') r`)).ok;
+  await backdate(b.run, 3 * 86400);
+  const st = newRunState(b.seed, ['elf']);
+  const ps = playPieces(st, 30, 45_000);
+  let seq = 0; let okN = 0; let firstFail = '';
+  for (const pc of ps) {
+    const f = await finish(a, b.run, seq, pc, true);
+    if (!f.ok) { firstFail = f.error ?? '?'; break; }
+    seq = f.ok.seq; okN++;
+  }
+  const played = ps.slice(0, okN).reduce((t, p) => t + p.ticks, 0);
+  ok(okN >= 2 && played / 60 <= 10 * 60 * 1.05 + 30, `밀린 조각 ${okN}개(${Math.round(played / 60)}초)는 받음`);
+  ok(firstFail.includes('too fast') && played / 60 >= 4 * 60, `10분 넘게 모아 둔 놀이 시간은 안 받음 (${firstFail}, ${Math.round(played / 60)}초 뒤)`);
+}
+
+// ---------- 190: 둘이 판 — 이어한 뒤 다시 안 들어온 손님 · 시작한 뒤 직업 바꾸기 · rank ----------
+{
+  await oldCoins(a); await oldCoins(c);
+  const d = (await call(a, `select public.dungeon_start('knight', 'duo') r`)).ok;
+  ok(!!(await call(c, `select public.dungeon_join('${d.run}', 'cleric') r`)).ok, '손님 들어옴 (c, 성직자)');
+  ok(!!(await call(c, `select public.dungeon_join('${d.run}', 'cleric') r`)).ok, '같은 직업으로 다시 join 은 됨 (시작 신호를 다시 받음)');
+  ok((await err(c, `select public.dungeon_join('${d.run}', 'mage') r`)).includes('same class'), '이미 들어온 손님은 다른 직업으로 바꿀 수 없음 (seq 0)');
+  ok((await runRow(d.run)).guest_class === 'cleric', '손님 직업 그대로');
+  await backdate(d.run, 7200);
+  const ds = newRunState(d.seed, ['knight', 'cleric']);
+  const dp1: Piece[] = [];
+  while (dp1.length < 12 && !(dp1.length && dp1[dp1.length - 1].save && ds.phase === 'intro' && ds.chapter === 2)) dp1.push(...playPieces(ds, 1));
+  let dq2 = 0;
+  for (const p of dp1) { await oldCoins(a); await oldCoins(c); const f = await finish(a, d.run, dq2, p); dq2 = f.ok?.seq ?? dq2; ok(f.ok?.players.every((x: Row) => x.rank === null) === true, `둘이 판 답의 rank 는 null ${JSON.stringify(f.ok?.players.map((x: Row) => x.rank))}`); }
+  const cCoins = await dungeonLogs(c);
+  const duoBefore = (await db.query('select score from public.dungeon_duo_best where run_id = $1', [d.run])).rows[0] as Row | undefined;
+  const cBest = ((await db.query('select best_duo from public.dungeon_profiles where user_id = $1', [c])).rows[0] as Row).best_duo;
+  // 방장만 이어하기 (손님은 안 들어옴) → 2장을 깸
+  const ld3 = (await call(a, `select public.dungeon_load('${d.run}') r`)).ok;
+  const ds2 = viaJson(ld3.state);
+  const dp2: Piece[] = [];
+  while (dp2.length < 12 && chunkResult(ds2).cleared < 2 && !isOver(ds2)) dp2.push(...playPieces(ds2, 1));
+  let dq3 = ld3.seq;
+  let last: any = null;
+  for (const p of dp2) { await oldCoins(a); await oldCoins(c); const f = await finish(a, d.run, dq3, p); dq3 = f.ok?.seq ?? dq3; last = f.ok ?? f.error; }
+  const after = await runRow(d.run);
+  ok(after.cleared === 2 && after.guest_cleared === 1, `방장 혼자 2장 깸: cleared ${after.cleared}, 손님 몫 guest_cleared ${after.guest_cleared}`);
+  ok((await dungeonLogs(c)) === cCoins && last?.players?.[1]?.coins === 0, `다시 안 들어온 손님은 장 코인 없음 ${JSON.stringify(last?.players)}`);
+  const duoAfter = (await db.query('select score from public.dungeon_duo_best where run_id = $1', [d.run])).rows[0] as Row | undefined;
+  ok((duoAfter?.score ?? 0) === (duoBefore?.score ?? 0) && last?.duoRank === null, `팀 랭킹 그대로 (${duoBefore?.score} → ${duoAfter?.score})`);
+  ok(((await db.query('select best_duo from public.dungeon_profiles where user_id = $1', [c])).rows[0] as Row).best_duo === cBest, '손님 둘이 최고 그대로');
+  // 방장이 벌써 조각을 보낸 뒤에야 들어오는 손님은 늦음 (그 사이 깬 장을 받지 않게)
+  ok((await err(c, `select public.dungeon_join('${d.run}', 'cleric') r`)).includes('started'), '이어한 뒤 늦게 들어오는 손님은 started');
+  // 다시 이어하기 → 손님이 곧바로 들어옴 → 그 뒤 깬 장은 손님 몫
+  const ld4 = (await call(a, `select public.dungeon_load('${d.run}') r`)).ok;
+  ok(!!(await call(c, `select public.dungeon_join('${d.run}', 'cleric') r`)).ok, '이어한 뒤 곧바로 들어온 손님');
+  ok(!!(await call(c, `select public.dungeon_join('${d.run}', 'cleric') r`)).ok, '같은 손님의 다시 join 은 조각 뒤에도 됨');
+  const ds3 = viaJson(ld4.state);
+  const dp3: Piece[] = [];
+  while (dp3.length < 12 && chunkResult(ds3).cleared < 3 && !isOver(ds3)) dp3.push(...playPieces(ds3, 1));
+  let dq4 = ld4.seq;
+  let got = 0;
+  for (const p of dp3) { await oldCoins(a); await oldCoins(c); const f = await finish(a, d.run, dq4, p); dq4 = f.ok?.seq ?? dq4; got += f.ok?.players[1]?.coins ?? 0; last = f.ok ?? f.error; }
+  const after2 = await runRow(d.run);
+  ok(after2.guest_cleared === after2.cleared && got >= 1 && last?.players?.every((x: Row) => x.rank === null),
+    `함께 이어한 손님은 그 뒤 깬 장 코인 (+${got}, guest_cleared ${after2.guest_cleared}/${after2.cleared})`);
+}
 
 // 혼자 랭킹 (로그인 안 해도), 게임 id
 const sr = await as(null, 'select nickname, score, chapter, cls, place from public.dungeon_solo_ranking order by place');

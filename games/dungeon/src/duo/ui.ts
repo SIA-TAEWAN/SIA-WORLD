@@ -71,6 +71,17 @@ const GO_TIMEOUT_MS = 12_000;
 const sendGate = new EmoteGate();
 const isClass = (v: unknown): v is ClassId => typeof v === 'string' && (HERO_IDS as readonly string[]).includes(v);
 
+/** 친구 기기가 판에 들어오지 못한 까닭 (손님 'joinFail' why · 서버 거절) → 방장에게 보일 글 */
+export function joinFailText(why: string): string {
+  switch (why) {
+    case 'timeout': return '친구 기기가 답하지 않아요';
+    case 'not ready': return '친구가 준비를 풀었어요';
+    case 'class changed': return '친구가 직업을 바꿨어요 · 다시 [준비]를 눌러 주세요';
+    case 'resume mismatch': return '이어할 판이 서로 달라요 · 다시 골라 주세요';
+    default: return `친구가 판에 들어오지 못했어요 · ${reasonText(new ApiError(why))}`;
+  }
+}
+
 export function createDuoUi(ctx: DuoCtx) {
   let lobby: DuoLobby | null = null;
   let room: DuoRoom | null = null;
@@ -83,6 +94,10 @@ export function createDuoUi(ctx: DuoCtx) {
   const recvGate = new EmoteGate(EMOTE_RECV_GAP_MS);
   /** 이미 서버에 다시 물어본 친구의 이어하기 판 (같은 판으로 계속 묻지 않게) */
   const askedRes = new Set<string>();
+  /** 방장이 'abort' 한 판 (손님이 dungeon_join 을 기다리는 사이에 올 수 있다 — 답이 와도 그 판은 열지 않는다) */
+  const aborted = new Set<string>();
+  /** 방 목록 변화 구독 (open 마다 새로 — 겹쳐 쌓이지 않게) */
+  let offList: (() => void) | null = null;
 
   const lobbyOf = () => (lobby ??= new DuoLobby(ctx.channel, ctx.me));
 
@@ -117,7 +132,8 @@ export function createDuoUi(ctx: DuoCtx) {
     screen = 'list';
     const lb = lobbyOf();
     renderList();
-    lb.onChange(() => { if (screen === 'list') renderList(); });
+    offList?.();
+    offList = lb.onChange(() => { if (screen === 'list' && lobby === lb) renderList(); });
     await lb.join();
   }
 
@@ -339,7 +355,7 @@ export function createDuoUi(ctx: DuoCtx) {
               : canStart(r.mates) ? '곧 시작해요!'
                 : r.meta.ready ? '친구를 기다려요' : '직업을 고르고 [준비]를 눌러요';
     const resBox = sv ? `<div class="resume">
-        <button class="btn sm ${res ? 'primary' : ''}" id="resOn" type="button">이어하기 — ${sv.chapter}장부터 <small>나 ${esc(CLASSES[sv.cls].name)} · 친구 ${esc(CLASSES[sv.partnerClass].name)}</small></button>
+        <button class="btn sm ${res ? 'primary' : ''}" id="resOn" type="button">이어하기 — ${sv.at === 'shop' ? `${sv.chapter}장 깬 뒤 상점부터` : sv.at === 'route' ? `${sv.chapter}장 깬 뒤 갈림길부터` : `${sv.chapter}장부터`} <small>나 ${esc(CLASSES[sv.cls].name)} · 친구 ${esc(CLASSES[sv.partnerClass].name)}</small></button>
         <button class="btn sm ${res ? '' : 'primary'}" id="resOff" type="button">새로 시작</button></div>` : '';
     const m = ctx.setMenu(`
       ${ctx.topbar('title', '')}
@@ -489,7 +505,7 @@ export function createDuoUi(ctx: DuoCtx) {
       starting = null;
       r.send({ t: 'abort', r: st.run, from: ctx.me.id });
       r.set({ busy: false, ready: false });
-      toast(result.why === 'timeout' ? '친구 기기가 답하지 않아요' : `친구가 판에 들어오지 못했어요 · ${reasonText(new ApiError(result.why ?? ''))}`, 3200);
+      toast(joinFailText(result.why ?? ''), 3200);
       renderRoom();
       return;
     }
@@ -503,6 +519,13 @@ export function createDuoUi(ctx: DuoCtx) {
 
   function onRoomMsg(r: DuoRoom, m: NetMsg) {
     const partner = r.partner;
+    if (m.t === 'abort') {
+      if (partner && m.from === partner.id && typeof m.r === 'string') {
+        if (aborted.size > 20) aborted.clear();
+        aborted.add(m.r);
+      }
+      return;
+    }
     if (m.t === 'emo') {
       const i = readEmote(m, partner?.id);
       if (i < 0 || !recvGate.pass(performance.now())) return;
@@ -517,12 +540,17 @@ export function createDuoUi(ctx: DuoCtx) {
   async function guestJoin(r: DuoRoom, m: NetMsg) {
     const ids = m.ids as unknown;
     if (!Array.isArray(ids) || ids[1] !== ctx.me.id || ids[0] !== m.from || m.from !== r.partner?.id || typeof m.r !== 'string') return;
-    if (guestRun === m.r || starting) return;
+    if (guestRun === m.r || starting || aborted.has(m.r)) return;
     const chars = m.chars as unknown;
     const names = m.names as unknown;
-    if (!Array.isArray(chars) || chars.length !== 2 || !isClass(chars[0]) || !isClass(chars[1]) || chars[1] !== r.meta.char || typeof m.seed !== 'number') return;
+    if (!Array.isArray(chars) || chars.length !== 2 || !isClass(chars[0]) || !isClass(chars[1]) || typeof m.seed !== 'number') return;
     const resume = m.res === 1;
-    if (resume !== !!r.meta.res || (resume && m.r !== r.meta.res)) return;
+    // 들어갈 수 없는 'go' 는 까닭을 답한다 (방장이 12초를 기다리지 않고 알려 준다): 준비를 풀었음 · 직업이 바뀜 · 같은 직업 · 이어할 판이 다름
+    const fail = !r.meta.ready ? 'not ready'
+      : chars[0] === chars[1] ? 'same class'
+        : chars[1] !== r.meta.char ? 'class changed'
+          : resume !== !!r.meta.res || (resume && m.r !== r.meta.res) ? 'resume mismatch' : '';
+    if (fail) { r.send({ t: 'joinFail', r: m.r, from: ctx.me.id, why: fail }); return; }
     guestRun = m.r;
     starting = m.r;
     r.set({ busy: true });
@@ -540,7 +568,15 @@ export function createDuoUi(ctx: DuoCtx) {
       return;
     }
     starting = null;
-    if (room !== r) return;
+    if (room !== r) { guestRun = null; return; }
+    // 서버 답을 기다리는 사이에 방장이 포기했다 ('abort' — 12초): 이 판은 열지 않고 대기실로
+    if (aborted.has(m.r)) {
+      guestRun = null;
+      r.set({ busy: false, ready: false });
+      toast('친구 기기가 판을 열지 못했어요 · 다시 [준비]를 눌러 주세요', 3000);
+      if (screen === 'room') renderRoom();
+      return;
+    }
     r.send({ t: 'joined', r: m.r, from: ctx.me.id });
     screen = 'play';
     const nm = Array.isArray(names) ? names.map((n) => String(n ?? '').slice(0, 16)) : [];
@@ -586,6 +622,8 @@ export function createDuoUi(ctx: DuoCtx) {
   async function closeAll() {
     screen = 'none';
     await leaveRoom();
+    offList?.();
+    offList = null;
     const lb = lobby;
     lobby = null;
     await lb?.leave();

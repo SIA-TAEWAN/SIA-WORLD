@@ -84,9 +84,11 @@ button{font:inherit;color:inherit}
 .pop .msg{margin:0;text-align:center;font-size:15px}
 .pop .col{display:flex;flex-direction:column;gap:8px}
 .pop .btns{display:flex;gap:8px}
-.pop .btns .btn{flex:1}
+.pop .btns .btn{flex:1;white-space:nowrap;padding-left:10px;padding-right:10px}
 .how{display:flex;flex-direction:column;gap:4px;font-size:14px}
-.how .key{display:inline-block;min-width:64px;font-weight:bold}
+/* 긴 줄은 아이콘 칸 오른쪽에 맞춰 넘어간다 */
+.how > div{padding-left:64px;text-indent:-64px}
+.how .key{display:inline-block;min-width:64px;font-weight:bold;text-indent:0}
 .ringpick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .toast{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--white);border-radius:999px;padding:9px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:60;text-align:center;max-width:90vw}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -96,14 +98,14 @@ button{font:inherit;color:inherit}
 .play-ui > *{pointer-events:auto}
 .hud{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));display:flex;align-items:flex-start;gap:8px;pointer-events:none!important}
 .hud > *{pointer-events:auto}
-.card{display:flex;align-items:center;gap:6px;background:rgba(255,248,231,.88);border:var(--line) solid var(--outline);border-radius:16px;padding:3px 8px 3px 3px;box-shadow:0 3px 0 var(--outline)}
-.card .face{width:46px;height:46px;border-radius:12px;overflow:hidden;border:2px solid var(--outline);background:#cfe7ff;flex:none}
+.hud .card{display:flex;align-items:center;gap:6px;background:rgba(255,248,231,.88);border:var(--line) solid var(--outline);border-radius:16px;padding:3px 8px 3px 3px;box-shadow:0 3px 0 var(--outline)}
+.hud .card .face{width:46px;height:46px;border-radius:12px;overflow:hidden;border:2px solid var(--outline);background:#cfe7ff;flex:none}
 /* 얼굴 그림은 머리~허리 96×96 → 머리만 크게 */
-.card .face img{width:150%;height:150%;margin:-6% 0 0 -25%;object-fit:cover;display:block}
-.card .stats{display:flex;flex-direction:column;gap:2px;width:clamp(120px,22vw,200px)}
-.card .r1{display:flex;gap:6px;align-items:baseline;font-size:14px;line-height:1.1}
-.card .r1 .lv{color:#7a5cff}
-.card .r1 .gold{margin-left:auto}
+.hud .card .face img{width:150%;height:150%;margin:-6% 0 0 -25%;object-fit:cover;display:block}
+.hud .card .stats{display:flex;flex-direction:column;gap:2px;width:clamp(120px,22vw,200px)}
+.hud .card .r1{display:flex;gap:6px;align-items:baseline;font-size:14px;line-height:1.1}
+.hud .card .r1 .lv{color:#7a5cff}
+.hud .card .r1 .gold{margin-left:auto}
 .bar{position:relative;height:12px;border:2px solid var(--outline);border-radius:999px;background:rgba(42,26,16,.25);overflow:hidden}
 .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .15s}
 .bar.hp{height:16px}
@@ -124,9 +126,11 @@ button{font:inherit;color:inherit}
 .bossbar .bar i{background:linear-gradient(#ff8aa0,#ff4d6d)}
 /* 약해지는 표시 (반 · 두 번 돌진) */
 .bossbar .bar em{position:absolute;top:0;bottom:0;width:2px;background:var(--outline)}
-.go{position:absolute;right:max(16px,env(safe-area-inset-right));top:40%;font-size:44px;color:var(--accent);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;pointer-events:none!important}
+.go-hint{position:absolute;right:max(16px,env(safe-area-inset-right));top:40%;font-size:44px;color:var(--accent);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;pointer-events:none!important}
 .tipbox{position:absolute;left:50%;top:calc(max(6px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);max-width:min(560px,70vw);background:var(--white);border:var(--line) solid var(--outline);border-radius:16px;padding:6px 14px;font-size:15px;box-shadow:0 3px 0 var(--outline);text-align:center;pointer-events:none!important;animation:tipIn .25s}
 .tipbox::before{content:'💡 '}
+/* 장 사이 화면 · 쓰러짐 · 창이 열려 있을 때 */
+.tipbox.covered{display:none}
 @keyframes tipIn{from{transform:translate(-50%,-10px);opacity:0}}
 .dialog{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(620px,80vw);background:rgba(255,248,231,.95);border:var(--line) solid var(--outline);border-radius:16px;padding:8px 14px;display:flex;align-items:flex-end;gap:10px;box-shadow:0 4px 0 var(--outline);z-index:12}
 .dialog .lines{flex:1;font-size:15px}
@@ -160,26 +164,26 @@ button{font:inherit;color:inherit}
 @media (max-height:420px){
   .topbar .back{min-height:36px;padding:4px 12px;font-size:15px}
   .topbar .ttl{font-size:20px}
-  .card .face{width:40px;height:40px}
+  .hud .card .face{width:40px;height:40px}
   .slot{height:40px}
   .hud .score{font-size:18px}
-  .go{font-size:34px}
+  .go-hint{font-size:34px}
   .res-card .score{font-size:32px}
   .select .pick .nm{font-size:22px}
 }
 .res-card .btns .btn{font-size:20px;white-space:nowrap;min-height:46px}
 
 /* ---------- 정보판 (사람마다 한 판 · 둘이 하기) ---------- */
-.card{position:relative}
-.card .r2{display:flex;gap:4px;align-items:center;font-size:12px;line-height:1.1;white-space:nowrap;min-height:14px}
-.card .r2 i{font-style:normal}
-.card .acc{display:inline-flex;gap:1px}
-.card .acc i.empty{opacity:.35;width:10px;text-align:center}
-.card .buf{display:inline-flex;gap:2px;margin-left:auto}
-.card .buf i.used{filter:grayscale(1);opacity:.4}
-.card .buf i.cd{position:relative;filter:grayscale(.6)}
-.card .buf i.cd::after{content:'';position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(42,26,16,.55) var(--cd),transparent 0)}
-.card .buf .b-haste,.card .buf .b-bless,.card .buf .b-holy{animation:bufGlow 1s infinite alternate}
+.hud .card{position:relative}
+.hud .card .r2{display:flex;gap:4px;align-items:center;font-size:12px;line-height:1.1;white-space:nowrap;min-height:14px}
+.hud .card .r2 i{font-style:normal}
+.hud .card .acc{display:inline-flex;gap:1px}
+.hud .card .acc i.empty{opacity:.35;width:10px;text-align:center}
+.hud .card .buf{display:inline-flex;gap:2px;margin-left:auto}
+.hud .card .buf i.used{filter:grayscale(1);opacity:.4}
+.hud .card .buf i.cd{position:relative;filter:grayscale(.6)}
+.hud .card .buf i.cd::after{content:'';position:absolute;inset:-1px;border-radius:50%;background:conic-gradient(rgba(42,26,16,.55) var(--cd),transparent 0)}
+.hud .card .buf .b-haste,.hud .card .buf .b-bless,.hud .card .buf .b-holy{animation:bufGlow 1s infinite alternate}
 @keyframes bufGlow{to{filter:drop-shadow(0 0 3px #ffe066)}}
 .cursed{color:#c0204a}
 .holyw{filter:drop-shadow(0 0 3px #ffe066)}
@@ -188,9 +192,9 @@ button{font:inherit;color:inherit}
 .slot small{max-width:58px;overflow:hidden;text-overflow:ellipsis}
 .ringmark{position:absolute;right:-4px;bottom:-4px;font-size:.55em;font-style:normal}
 .slot b,.rp .ico,.shop-it .ic,.touch .ring b{position:relative;display:inline-block}
-.card .downtag{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-8deg);background:var(--lose);color:var(--white);border:2px solid var(--outline);border-radius:999px;padding:1px 10px;font-size:14px}
-.card.down{filter:grayscale(.8)}
-.card.down .downtag{display:block}
+.hud .card .downtag{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-8deg);background:var(--lose);color:var(--white);border:2px solid var(--outline);border-radius:999px;padding:1px 10px;font-size:14px}
+.hud .card.down{filter:grayscale(.8)}
+.hud .card.down .downtag{display:block}
 .hud .pause{flex:none}
 .hud.duo .card .stats{width:clamp(110px,17vw,180px)}
 .hud.duo .card.p1{flex-direction:row-reverse;padding:3px 3px 3px 8px}
@@ -221,6 +225,7 @@ button{font:inherit;color:inherit}
 .lvs{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .lvrow{display:flex;align-items:center;gap:6px;font-size:16px}
 .lvrow img{width:34px;height:34px;border-radius:10px;border:2px solid var(--outline);object-fit:cover;background:#cfe7ff}
+.lvrow .up:empty{display:none}
 .lvrow .up{font-style:normal;color:#d98a00;animation:mash .4s infinite alternate}
 .shop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .shop-head h3{text-align:left}
@@ -270,8 +275,8 @@ button{font:inherit;color:inherit}
 .mini{width:22px;height:22px;border-radius:6px;vertical-align:middle;object-fit:cover}
 
 @media (max-height:420px){
-  .card .r2{font-size:11px}
-  .card .stats{width:clamp(110px,20vw,170px)}
+  .hud .card .r2{font-size:11px}
+  .hud .card .stats{width:clamp(110px,20vw,170px)}
   .hud.duo .card .stats{width:clamp(96px,15vw,150px)}
   .hud.duo .card .face{width:34px;height:34px}
   .hud.duo .slot{width:42px}
@@ -287,8 +292,8 @@ button{font:inherit;color:inherit}
   .node{font-size:14px}
   .mash{font-size:26px}
 }
-.card .r1{white-space:nowrap}
-.card .r1 .cls,.card .r1 .lv{flex:none}
+.hud .card .r1{white-space:nowrap}
+.hud .card .r1 .cls,.hud .card .r1 .lv{flex:none}
 .slot{overflow:hidden}
 .slot small{max-width:46px;font-size:9px}
 .bossbar{top:calc(max(6px,env(safe-area-inset-top)) + 82px)}

@@ -373,7 +373,8 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   if (e.stagCd > 0 && e.st !== 'bStag') e.stagCd--;
   const h = targetOf(s, e);
   const { ph, i: phaseNo } = bossPhase(e, b);
-  if (phaseNo > e.summons >> 8) { e.summons = (phaseNo << 8) | (e.summons & 255); emit(s, { t: 'phase', n: phaseNo }); }
+  // summons = 부른 수(0~7비트) · 단계(8~15비트) · 이 단계에서 부른 수(16비트~). 단계가 바뀌면 이 단계 수는 0 부터
+  if (phaseNo > ((e.summons >> 8) & 255)) { e.summons = (phaseNo << 8) | (e.summons & 255); emit(s, { t: 'phase', n: phaseNo }); }
   const pace = ph.pacePct;
   const margin = Math.max(d.bw + 30, b.margin) * P;
   const minX = s.camX + margin, maxX = s.camX + VIEW_W - margin;
