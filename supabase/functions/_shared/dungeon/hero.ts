@@ -160,6 +160,7 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
   if (p.bless > 0) p.bless--;
   if (p.holy > 0) p.holy--;
   if (p.spCd > 0) p.spCd--;
+  if (p.itemCd > 0) p.itemCd--;
   p.actT++;
   if (p.chainT < 999) p.chainT++;
   const bw = HERO_BODY.bw * P, bd = HERO_BODY.bd * P, hh = HERO_BODY.h * P;
@@ -438,8 +439,9 @@ function useRing(s: GameState, p: Hero, k: number, kind: RingKind): boolean {
     fixSel(p);
     return true;
   }
-  if (p.where !== 'main' || s.shots.length >= LIMITS.shots) return false;
+  if (p.where !== 'main' || s.shots.length >= LIMITS.shots || p.itemCd > 0) return false;
   p.ring[k]--;
+  p.itemCd = ITEMS.throwCd;
   setAct(p, 'throw');
   p.casting = k;
   fixSel(p);
