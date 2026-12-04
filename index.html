@@ -246,10 +246,15 @@
       .top .logo { font-size: 24px; }
       .brand h1 { font-size: 40px; }
     }
-    /* 계절 꾸미기 (shared/season.js): 로고 옆 계절 그림 글자 · 맨 위 계절 그림 · 크리스마스는 카드 사탕 지팡이 띠 */
+    /* 계절 꾸미기 (shared/season.js): 로고 옆 계절 그림 글자 · 맨 위 계절 그림 · 크리스마스 · 기념일은 카드 위 띠 */
     .top .logo[data-season]::after { content: ' ' attr(data-season); font-size: .8em; }
     .xmas .game-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; z-index: 1;
       background: repeating-linear-gradient(-45deg, #e0303a 0 8px, #fff 8px 16px); border-bottom: 2px solid var(--outline); }
+    .season-valentine .game-card::before, .season-white .game-card::before, .season-pepero .game-card::before { content: ''; position: absolute;
+      left: 0; right: 0; top: 0; height: 9px; z-index: 1; border-bottom: 2px solid var(--outline); }
+    .season-valentine .game-card::before { background: repeating-linear-gradient(-45deg, #ff5a7a 0 8px, #ffd3de 8px 16px); }
+    .season-white .game-card::before { background: repeating-linear-gradient(-45deg, #8fd3ff 0 8px, #fff 8px 16px); }
+    .season-pepero .game-card::before { background: repeating-linear-gradient(90deg, #6b3a22 0 10px, #e8c07a 10px 14px, #ff9db5 14px 24px, #e8c07a 24px 28px); }
     .season-banner { position: relative; margin: 0 0 16px; border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
       overflow: hidden; box-shadow: 0 var(--depth-panel) 0 var(--outline); background: var(--sky-mid); }
     .season-banner img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }

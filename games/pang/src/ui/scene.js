@@ -7,6 +7,8 @@ const XMAS = isXmas();
 const FX = seasonFx();
 const OWN_WEATHER = [0, 1, 4, 5, 9, 10, 13];
 const AUTUMN = ['232,86,42', '240,140,42', '242,182,48', '200,64,42'];
+/** 기념일(발렌타인 하트 · 화이트데이 사탕 · 빼빼로 막대 과자)에 마당에 날리는 조각 색 — 작은 꽃잎 · 잎 모양으로 그린다 */
+const DAY_FX = { heart: ['255,90,122', '255,157,181', '224,48,58'], candy: ['255,157,181', '143,211,255', '255,226,122', '168,230,161'], stick: ['107,58,34', '255,157,181', '232,192,122'] };
 /** 계절 소품 그림: 봄 벚나무 · 여름 해바라기 · 가을 단풍나무 · 겨울 눈사람 · 12월 트리 (SIA WORLD 공용 shared/images, games/<게임>/ 에서 두 단계 위). 못 불러오면 소품 없이 */
 const TREE = typeof Image !== 'undefined' && typeof location !== 'undefined' ? Object.assign(new Image(), { src: new URL('../../shared/' + themeArt().prop, location.href).href }) : null;
 const PI2 = Math.PI * 2;
@@ -309,6 +311,7 @@ function create(canvas, PS) {
     if (!OWN_WEATHER.includes(ch) && FX === 'petal' && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: 0.1 + R() * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: R() < 0.6 ? '255,190,214' : '255,224,234', kind: 'petal', rot: R() * 6 });
     if (!OWN_WEATHER.includes(ch) && FX === 'leaf' && R() < 0.04) st.ambient.push({ x: R() * st.W, y: -6, vx: 0.2 + R() * 0.4, vy: 0.4 + R() * 0.4, z: 3 + R() * 2, l: 1, c: AUTUMN[Math.floor(R() * AUTUMN.length)], kind: 'leaf', rot: R() * 6 });
     if (!OWN_WEATHER.includes(ch) && FX === 'bubble' && R() < 0.03) st.ambient.push({ x: R() * st.W, y: R() * gy(), vx: 0, vy: -0.2, z: 2 + R() * 2, l: 1, c: '255,250,220', kind: 'twinkle' });
+    if (!OWN_WEATHER.includes(ch) && DAY_FX[FX] && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: 0.1 + R() * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: DAY_FX[FX][Math.floor(R() * DAY_FX[FX].length)], kind: FX === 'stick' ? 'leaf' : 'petal', rot: R() * 6 });
     if (ch === 9 && R() < 0.05) st.ambient.push({ x: R() * st.W, y: -4, vx: (R() - 0.5) * 0.3, vy: 0.4 + R() * 0.4, z: 3, l: 1, c: '255,180,210', kind: 'petal', rot: R() * 6 });
     for (const p of st.ambient) {
       p.x += p.vx * k; p.y += p.vy * k;
