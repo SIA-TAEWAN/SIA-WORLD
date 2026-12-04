@@ -479,3 +479,48 @@ describe('손님 화면: 방장이 한 일의 사건', () => {
     expect(mine).toBe(guestFires);
   });
 });
+
+describe('밀린 손님 입력 줄 줄이기 (직접 연결)', () => {
+  /** 직접 연결(틱마다 보냄, 한쪽 15 ms)에서 손님 → 방장 길이 3초마다 150 ms 막혔다가 한꺼번에 온다 */
+  function burstRun(frames: number) {
+    let now = 0;
+    const q: { at: number; to: 'h' | 'g'; m: NetMsg }[] = [];
+    const fns = { h: new Set<(m: NetMsg) => void>(), g: new Set<(m: NetMsg) => void>() };
+    const link = (me: 'h' | 'g'): Link => ({
+      send: (m) => {
+        const stall = me === 'g' && now % 3000 < 150 ? 150 - (now % 3000) : 0;
+        q.push({ at: now + 15 + stall, to: me === 'h' ? 'g' : 'h', m: JSON.parse(JSON.stringify(m)) });
+      },
+      onMsg: (fn) => { fns[me].add(fn); return () => fns[me].delete(fn); },
+      fast: () => true,
+    });
+    const chars = [{ character: 'rat' }, { character: 'tiger' }];
+    const game = () => { const g = createGame({ seed: 5, startRegion: 2, players: chars }); for (const p of g.players) p.lives = 99; return g; };
+    const hostRun = new Run(game()), guestRun = new Run(game());
+    const host = new HostSession(link('h'), 'run1', hostRun, () => now);
+    const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
+    const hm = newBotMemo(), gm = newBotMemo();
+    const ahead: number[] = [], size: number[] = [];
+    for (let f = 0; f < frames && !hostRun.over; f++) {
+      hostRun.update(DT, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
+      now += DT;
+      q.sort((a, b) => a.at - b.at);
+      while (q.length && q[0].at <= now) { const x = q.shift()!; fns[x.to].forEach((fn) => fn(x.m)); }
+      guest.update(DT);
+      guest.frame(DT, () => botInput(guest.view.s, 1, gm));
+      ahead.push(guest.ahead); size.push(host.queue.size);
+    }
+    return { host, guest, hostRun, guestRun, ahead, size };
+  }
+  const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+  it('몰려와 쌓인 줄은 1초쯤 안에 줄어, 손님 화면이 앞질러 예측하는 폭이 작게 유지된다', () => {
+    const r = burstRun(1500); // 25초
+    // 막힘이 풀리고 1.5초 뒤 ~ 다음 막힘 전: 줄은 한두 개, 예측은 왕복(2틱) + 여유
+    const calm = (a: number[]) => a.filter((_, f) => { const ms = (f * DT) % 3000; return ms > 1700 && ms < 2900 && f > 200; });
+    expect(Math.max(...calm(r.size))).toBeLessThanOrEqual(2);
+    expect(median(calm(r.ahead))).toBeLessThanOrEqual(5);
+    expect(r.host.queue.drained).toBeGreaterThan(0);
+    expect(r.guest.desyncs).toBe(0);
+  });
+});

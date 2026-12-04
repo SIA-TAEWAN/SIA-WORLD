@@ -9,7 +9,7 @@
  * 둘 다 lastHeard() 로 상대 소식이 끊긴 시간을 알려 준다 (끊김 처리는 화면 쪽).
  */
 import type { NetMsg } from '../net/channel.ts';
-import type { GameEvent } from '../rules.ts';
+import { INPUT, type GameEvent } from '../rules.ts';
 import { DT, Run } from '../game/run.ts';
 import {
   BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, RemoteTrack, combine2, predictAll, readFull, readGuestInput, readHostInput, syncHash,
@@ -24,6 +24,8 @@ export interface Link {
 
 /** 상대가 한 일: 예측이 이 틱 수 안에서 같은 사건을 냈으면 확정 때 다시 내지 않는다 */
 const NEAR_TICKS = 20;
+/** 일찍 닿은 손님 거품 누름을 미뤄 주는 최대 틱 */
+const FIRE_HOLD = 3;
 /** 한 프레임에 돌리는 확정 틱 최대 (숨긴 탭에서 돌아왔을 때 나눠서) */
 const CATCHUP_MAX = 600;
 export class HostSession {
@@ -42,8 +44,23 @@ export class HostSession {
     };
   }
 
-  /** 이번 틱 2P 입력 */
-  guestInput(): number { return this.queue.next(this.now()); }
+  /** 한 틱 미룬 거품 누름 */
+  private carry = 0;
+
+  /**
+   * 이번 틱 2P 입력. 손님의 거품 누름이 한두 틱 일찍 닿으면(밀린 줄을 줄이거나 버려서 당겨졌을 때 — 손님은 다시 쏠 수 있는
+   * 바로 그 틱에 누름을 보낸다) 엔진이 그 누름을 버려 한 발이 통째로 빠진다. 쏠 수 있는 틱까지 누름을 미뤄 준다.
+   */
+  guestInput(): number {
+    let v = this.queue.next(this.now()) | this.carry;
+    this.carry = 0;
+    const p = this.run.s.players[1];
+    if (v & INPUT.FIRE && p && p.mode === 'play' && !(p.prev & INPUT.FIRE) && p.fireCd > 1 && p.fireCd <= FIRE_HOLD + 1) {
+      v &= ~INPUT.FIRE;
+      this.carry = INPUT.FIRE;
+    }
+    return v;
+  }
 
   /** 손님 소식이 끊긴 시간 (ms) */
   lastHeard() { return this.queue.silentMs(this.now()); }

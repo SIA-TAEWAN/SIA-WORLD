@@ -30,6 +30,9 @@ export const HASH_EVERY = 120;
 export const STALE_MS = 500;
 /** 방장 쪽 손님 입력 줄이 이보다 길면 앞을 버린다 (틱) */
 export const QUEUE_MAX = 8;
+/** 방장 쪽 손님 입력 줄: 이 틱 수 동안 줄이 DRAIN_KEEP 보다 길기만 했으면 하나 건너뛴다 (밀린 줄 줄이기) */
+export const DRAIN_TICKS = 12;
+export const DRAIN_KEEP = 2; // 꺼내기 전 길이 — 여유 한 개는 남긴다 (조금 늦게 와도 빈 줄이 되지 않게)
 /** 예측으로 앞서 돌리는 최대 틱 (직접 연결 ≈ 5~15틱, 시드니 서버를 거치면 40~60틱). 넘으면 손님 화면이 거기서 기다린다 */
 export const PREDICT_MAX = 90;
 /** 거품 · 점프: 버려지는 값에서도 누름은 살린다 */
@@ -116,6 +119,10 @@ export class GuestInputQueue {
   usedQ = -1;
   /** 끊긴 손님: 이 판 끝까지 0 */
   dropped = false;
+  /** 최근 틱 동안 줄이 가장 짧았을 때의 길이 · 센 틱 수 · 건너뛴 입력 수 (확인용) */
+  private low = Infinity;
+  private lowTicks = 0;
+  drained = 0;
 
   push(q: number, values: readonly number[], now: number) {
     if (this.dropped) return;
@@ -136,6 +143,19 @@ export class GuestInputQueue {
   /** 이번 틱에 쓸 손님 입력 */
   next(now: number): number {
     if (this.dropped) return 0;
+    // 밀린 줄 줄이기: 손님과 방장은 같은 빠르기로 넣고 꺼내므로, 한 번 몰려와 쌓인 줄은 저절로 줄지 않는다 (QUEUE_MAX 까지 차서
+    // 손님 입력이 늘 0.1초쯤 늦게 쓰였고, 그만큼 손님 화면이 길게 앞질러 예측해 자주 고쳐졌다). 최근 DRAIN_TICKS 틱 동안 줄이
+    // 한 번도 DRAIN_KEEP 아래로 내려가지 않았으면 남는 것이므로 하나를 건너뛴다 (거품 · 점프 누름은 다음 값에 합친다).
+    // 들쭉날쭉 와서(서버를 거쳐 4틱씩) 줄이 바닥까지 내려가는 동안에는 건드리지 않는다 — 그만큼은 필요한 여유다.
+    this.low = Math.min(this.low, this.queue.length);
+    if (++this.lowTicks >= DRAIN_TICKS) {
+      if (this.low > DRAIN_KEEP && this.queue.length > 1) {
+        const a = this.queue.shift()!;
+        this.queue[0].v |= a.v & PRESS;
+        this.drained++;
+      }
+      this.low = Infinity; this.lowTicks = 0;
+    }
     const a = this.queue.shift();
     if (a) { this.last = a.v; this.usedQ = a.q; return a.v; }
     if (now - this.lastAt > STALE_MS) this.last = 0;
