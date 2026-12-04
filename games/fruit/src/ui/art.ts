@@ -3,7 +3,8 @@
 import { FRUITS, TOP } from '../rules.ts';
 
 const urls = import.meta.glob('../../assets/fruits/default/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-const FILES = ['01_cherry', '02_strawberry', '03_grape', '04_tangerine', '05_persimmon', '06_apple', '07_pear', '08_peach', '09_pineapple', '10_melon', '11_watermelon'];
+/** 단계 순서대로 (파일 이름의 번호는 처음 그릴 때의 순서라 단계와 다르다 — 순서는 config.ts 의 FRUITS) */
+const FILES = ['01_cherry', '03_grape', '04_tangerine', '02_strawberry', '07_pear', '05_persimmon', '08_peach', '06_apple', '10_melon', '09_pineapple', '11_watermelon'];
 /** 그림 주소 (단계 1~11). 결과 창 · 메인의 <img> 에 쓴다 */
 export const fruitUrl = (level: number): string => {
   const hit = Object.keys(urls).find(k => k.endsWith('/' + FILES[level - 1] + '.png'));
@@ -13,15 +14,15 @@ export const fruitUrl = (level: number): string => {
 /** 512 그림 안의 몸통 가운데 · 반지름, 대표 색 (PRD 표) */
 export const ART: { cx: number; cy: number; r: number; color: string }[] = [
   { cx: 256, cy: 318, r: 159, color: '#ef2f3f' },
-  { cx: 256, cy: 298, r: 186, color: '#f23c4c' },
   { cx: 256, cy: 300, r: 178, color: '#8f55de' },
   { cx: 256, cy: 298, r: 189, color: '#ffa126' },
-  { cx: 256, cy: 301, r: 188, color: '#ff8330' },
-  { cx: 256, cy: 297, r: 192, color: '#ee3338' },
+  { cx: 256, cy: 298, r: 186, color: '#f23c4c' },
   { cx: 256, cy: 296, r: 190, color: '#f4d676' },
+  { cx: 256, cy: 301, r: 188, color: '#ff8330' },
   { cx: 256, cy: 298, r: 194, color: '#ffb3a8' },
-  { cx: 256, cy: 332, r: 155, color: '#ffcb3c' },
+  { cx: 256, cy: 297, r: 192, color: '#ee3338' },
   { cx: 256, cy: 294, r: 191, color: '#bce678' },
+  { cx: 256, cy: 332, r: 155, color: '#ffcb3c' },
   { cx: 256, cy: 286, r: 196, color: '#5dc24f' },
 ];
 export const colorOf = (level: number) => ART[level - 1].color;

@@ -153,7 +153,7 @@ const SWIPE_INFO = { label: '🔢 스와이프', note: '최고 점수 순 (같�
 /** 시아과일: 시아스와이프와 같은 모양 (201_fruit.sql 의 fruit_ranking · fruit_weekly_ranking · fruit_weekly_last_top). 줄의 덧붙임은 만든 가장 높은 과일 */
 const FRUIT_INFO = { label: '🍉 과일', note: '최고 점수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 과일 단계 이름 (1 체리 ~ 11 수박, supabase/functions/_shared/fruit/config.ts 와 같다) */
-const FRUIT_NAMES = ['체리', '딸기', '포도', '귤', '감', '사과', '배', '복숭아', '파인애플', '멜론', '수박'];
+const FRUIT_NAMES = ['체리', '포도', '귤', '딸기', '배', '감', '복숭아', '사과', '멜론', '파인애플', '수박'];
 /** 시아집사 집사 랭킹: 고양이들의 친밀도 합 → 돌본 날 수 → 먼저 달성한 순 (123_nyang.sql 의 nyang_ranking). 친밀도는 마지막으로 들른 때까지 */
 /**
  * 시아보글: 혼자(bubble_solo_ranking 각자 최고 점수 → 도달 라운드 → 먼저) · 둘이(bubble_duo_ranking 두 사람 팀 최고 합 점수) 두 판 (153_bubble.sql).

@@ -22,7 +22,7 @@ function preview(th: Theme, cv: HTMLCanvasElement) {
   x.scale(dpr, dpr);
   x.save(); rr(x, 0, 0, W, H, 8); x.clip();
   drawBox(x, th, W, H);
-  for (const [lv, X, r] of [[6, 22, 17], [4, 50, 12], [2, 68, 8], [8, 80, 14], [1, 40, 6]] as const) drawFruit(x, lv, X, H - r - 2 - (lv === 1 ? 22 : 0), r, dpr);
+  for (const [lv, X, r] of [[8, 22, 17], [3, 50, 12], [4, 68, 8], [7, 80, 14], [1, 40, 6]] as const) drawFruit(x, lv, X, H - r - 2 - (lv === 1 ? 22 : 0), r, dpr);
   x.restore();
   rr(x, 1.5, 1.5, W - 3, H - 3, 7); x.lineWidth = 3; x.strokeStyle = th.frame; x.stroke();
   if (th.candy) { x.setLineDash([5, 5]); x.strokeStyle = '#ffffff'; x.stroke(); x.setLineDash([]); }

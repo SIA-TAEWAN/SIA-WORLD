@@ -14,6 +14,8 @@ describe('과일 순서 · 점수', () => {
     expect(fruitSequence(124, 300)).not.toEqual(a);
   });
   it('합칠 때 점수 표 (PRD) · 연쇄 2번째부터 1.5배 · 수박끼리 66', () => {
+    // 이웃한 단계끼리 색이 겹치지 않는 순서 (체리 · 포도 · 귤 · 딸기 · 배 · 감 · 복숭아 · 사과 · 멜론 · 파인애플 · 수박)
+    expect(FRUITS.map(f => f.id)).toEqual(['cherry', 'grape', 'tangerine', 'strawberry', 'pear', 'persimmon', 'peach', 'apple', 'melon', 'pineapple', 'watermelon']);
     expect(FRUITS.map(f => f.score)).toEqual([0, 1, 3, 6, 10, 15, 21, 28, 36, 45, 55]);
     expect(FRUITS.map(f => f.r)).toEqual([12, 16, 22, 27, 33, 41, 48, 56, 66, 78, 92]);
     expect(mergeScore(1, 1)).toBe(1);
