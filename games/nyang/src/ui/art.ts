@@ -36,6 +36,9 @@ export function artImg(name: WorldArt, fallback: string, cls = 'art'): string {
   return `<img class="${cls}" src="${worldUrl(name)}" data-fb="${id}" alt="" draggable="false">`;
 }
 
+/** 단추 · 상태 줄의 작은 그림 (글자 크기에 맞춘다 — 못 불러오면 예전 이모지) */
+export const ico = (name: WorldArt, emoji: string) => artImg(name, emoji, 'art ico');
+
 /** 배경 그림 층: 못 불러오면 투명이라 아래의 코드 배경이 보인다 */
 export function bgLayer(el: HTMLElement, name: WorldArt) {
   el.style.backgroundImage = `url("${worldUrl(name)}")`;
