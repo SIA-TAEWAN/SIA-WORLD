@@ -42,8 +42,8 @@ const W = 960, H = 540;
  * 화면만 (규칙과 무관).
  */
 export const SPELL_SLOW: Record<SpellId, number> = {
-  // 2026-12-04 사용자: 전부 대폭발과 비슷하게 (센 것만 조금 더)
-  arrow: 2.8, haste: 2.8, heal: 2.9, bless: 2.9, holy: 3, hold: 3, fireball: 3, bolt: 3, ice: 3.2, meteor: 3.2,
+  // 2026-12-04 사용자: 전부 대폭발과 비슷하게 (센 것만 조금 더) → 3배는 느려서 예전(1배)과의 중간쯤으로
+  arrow: 1.9, haste: 1.9, heal: 1.95, bless: 1.95, holy: 2, hold: 2, fireball: 2, bolt: 2, ice: 2.1, meteor: 2.1,
 };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
