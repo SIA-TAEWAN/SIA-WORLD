@@ -1,6 +1,6 @@
 {
- "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra",
- "totalBytes": 2562662,
+ "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra · road-* = 던전풍 길 배경 (1920x960, 석 장을 나란히 · 가운데는 뒤집어 그림, meanColor = 바닥 위쪽 평균 · groundColor = 맨 바닥 평균) + 그 바닥 띠 floor-cave|ruin|shrine|forest: build.py road",
+ "totalBytes": 3094844,
  "files": [
   {
    "file": "boss-tiger.webp",
@@ -312,6 +312,94 @@
    "tile": "horizontal",
    "seamChecked": true,
    "meanColor": "#384052"
+  },
+  {
+   "file": "road-cave.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 77572,
+   "theme": "cave",
+   "groundY": 730,
+   "meanColor": "#252545",
+   "groundColor": "#2c2c4c"
+  },
+  {
+   "file": "road-ruin.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 110626,
+   "theme": "ruin",
+   "groundY": 744,
+   "meanColor": "#272646",
+   "groundColor": "#222b50"
+  },
+  {
+   "file": "road-shrine.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 81450,
+   "theme": "shrine",
+   "groundY": 698,
+   "meanColor": "#2b1f35",
+   "groundColor": "#2a2034"
+  },
+  {
+   "file": "road-forest.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 131358,
+   "theme": "forest",
+   "groundY": 706,
+   "meanColor": "#1f2f4c",
+   "groundColor": "#1a3044"
+  },
+  {
+   "file": "floor-cave.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 31398,
+   "theme": "cave",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#352f3f"
+  },
+  {
+   "file": "floor-ruin.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 32700,
+   "theme": "ruin",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#2d363f"
+  },
+  {
+   "file": "floor-shrine.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 28468,
+   "theme": "shrine",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#3c2d35"
+  },
+  {
+   "file": "floor-forest.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 38610,
+   "theme": "forest",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#202a2d"
   }
  ]
 }
