@@ -818,7 +818,8 @@ export class PlayScene extends Phaser.Scene {
     // 맞은 순간: 하얗게 번쩍 → 붉게, 몸이 맞은 쪽으로 밀렸다 돌아오고 살짝 찌그러진다
     if (sinceHit < 2) o.setTintFill(0xffffff); else o.setTint(tint);
     const pu = this.punch.get(e.id);
-    if (pu && e.st !== 'dying') {
+    if (pu && e.st === 'dying') this.punch.delete(e.id);
+    else if (pu) {
       const q = (s.tick - pu.t + run.alpha) / (pu.big ? 12 : 9);
       if (q >= 1 || q < 0) this.punch.delete(e.id);
       else {
