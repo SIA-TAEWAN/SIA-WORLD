@@ -12,7 +12,7 @@ import { CHAR_IDS, CHAR_INFO, REGIONS } from '../assets.ts';
 import { REGION_CHAR } from '../rules.ts';
 import { ApiError, reasonText, type BubbleApi, type BubbleInfo } from '../net/api.ts';
 import type { NetMsg } from '../net/channel.ts';
-import { LOCK, closePop, esc, face, full, popup, toast } from '../ui/dom.ts';
+import { LOCK, closePop, esc, face, full, known, popup, toast } from '../ui/dom.ts';
 import { EMOTE_RECV_GAP_MS, EMOTES, EmoteGate, emoteChips, emoteText, readEmote } from './emote.ts';
 import {
   DuoLobby, DuoRoom, canStart, cleanCode, cleanTitle, leaderOf, maxStart, newCode, pwHash, seated, validCode, type ChannelFactory, type Mate,
@@ -55,6 +55,8 @@ export interface DuoCtx {
 const GO_RESEND_MS = 1000;
 const GO_TIMEOUT_MS = 12_000;
 const sendGate = new EmoteGate();
+/** 상대가 보낸 캐릭터 id — 모르는 값이면 쥐 그림 (표시만) */
+const charOf = (id: unknown) => known(id, CHAR_IDS, 'rat');
 
 export function createDuoUi(ctx: DuoCtx) {
   let lobby: DuoLobby | null = null;
@@ -94,8 +96,8 @@ export function createDuoUi(ctx: DuoCtx) {
     const list = lb.status === 'connecting' ? '<div class="empty">방 목록을 불러오는 중…</div>'
       : lb.status === 'error' ? '<div class="empty">연결하지 못했어요<br><button class="btn sm" id="relist" type="button">다시 시도</button></div>'
         : rooms.length ? rooms.map((r) => `
-          <button class="room-row ${r.open ? '' : 'closed'}" type="button" data-code="${r.code}" data-lock="${r.lock ? 1 : 0}" ${r.open ? '' : 'disabled'}>
-            <img src="${face(r.hostChar)}" alt="">
+          <button class="room-row ${r.open ? '' : 'closed'}" type="button" data-code="${esc(r.code)}" data-lock="${r.lock ? 1 : 0}" ${r.open ? '' : 'disabled'}>
+            <img src="${face(charOf(r.hostChar))}" alt="">
             <span class="rt" data-nobrand>${esc(r.title)}<small>${esc(r.host)}</small></span>
             ${r.lock ? `<span class="rl">${LOCK}</span>` : ''}
             <span class="rc">${r.busy ? '게임 중' : `${r.count} / 2`}</span>
@@ -262,13 +264,15 @@ export function createDuoUi(ctx: DuoCtx) {
       return `<div class="seat empty panel"><div class="wait">친구를 기다리는 중…</div><button class="btn sm" id="invite" type="button">🔗 초대 링크</button></div>`;
     }
     const mine = m.id === ctx.me.id;
-    return `<div class="seat panel ${m.ready ? 'ready' : ''}" data-seat="${m.id}">
+    // m.id · m.char 는 상대 기기가 정한 값: 속성은 esc, 캐릭터는 아는 id 만 (showSay 는 CSS.escape 로 같은 id 를 찾는다)
+    const ch = charOf(m.char);
+    return `<div class="seat panel ${m.ready ? 'ready' : ''}" data-seat="${esc(m.id)}">
       ${m.id === leaderId ? '<span class="crown" title="방장">👑</span>' : ''}
-      <img src="${full(m.char)}" alt="">
+      <img src="${full(ch)}" alt="">
       <div class="nm" data-nobrand>${esc(m.name)}${mine ? ' <small>(나)</small>' : ''}</div>
-      <div class="cn">${CHAR_INFO[m.char]?.nick ?? ''}</div>
+      <div class="cn">${ch === m.char ? CHAR_INFO[ch].nick : ''}</div>
       <div class="st">${!m.ok ? '들어오는 중…' : m.busy ? '게임 중' : m.ready ? '✔ 준비 끝' : m.away ? '자리 비움' : '고르는 중'}</div>
-      <div class="say" data-say="${m.id}"></div>
+      <div class="say" data-say="${esc(m.id)}"></div>
     </div>`;
   }
 
