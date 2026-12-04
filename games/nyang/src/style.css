@@ -111,7 +111,7 @@ button{font:inherit;color:inherit}
 .jug img{width:100%;height:auto;display:block;transform:scaleX(-1)}
 .jug.pour::after{content:'';position:absolute;right:-6%;top:12%;width:8px;height:70%;background:var(--nyang-water);border-radius:4px;opacity:.9}
 .blanket{position:absolute;left:0;top:0;pointer-events:none}
-.blanket svg{width:100%;height:100%;display:block}
+.blanket svg,.blanket img{width:100%;height:100%;display:block}
 /* 고양이 */
 .cat{position:absolute;left:0;top:0;will-change:transform}
 .cat-body{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
@@ -200,7 +200,10 @@ button{font:inherit;color:inherit}
 .trash.gulp{animation:gulp .3s}
 @keyframes gulp{50%{transform:scale(.85,1.1)}}
 .scoop{width:110px;height:74px;cursor:grab;touch-action:none;position:relative;z-index:2}
-.scoop.full::after{content:'';position:absolute;left:12%;top:14%;width:30%;height:34%;background:radial-gradient(ellipse at 40% 35%,#B07A4A,#8A5A34 60%);border:3px solid var(--outline);border-radius:50%}
+/* 삽에 뜬 덩어리: 똥 그림 (2026-12-04, 예전엔 갈색 동그라미) */
+.scoop .scoop-poop{display:none;position:absolute;left:8%;top:-6%;width:38%;height:64%}
+.scoop .scoop-poop img{width:100%;height:100%}
+.scoop.full .scoop-poop{display:block}
 .lhint{flex:1;text-align:center;font-size:14px;color:var(--ink-soft);margin:0 0 12px}
 /* 개발용 그림 확인 */
 .gallery{overflow:auto;height:100dvh;padding:10px;background:var(--panel)}
@@ -270,7 +273,7 @@ button{font:inherit;color:inherit}
 .play-toy{position:absolute;left:0;top:0;pointer-events:none}
 .play-toy svg{width:100%;height:100%;display:block;overflow:visible}
 .play-toy img{width:100%;height:100%;display:block;object-fit:contain}
-.toy-rod{width:26px;height:46px}
+.toy-rod{width:20px;height:59px}
 .toy-ball{width:30px;height:30px}
 .toy-ball.spin svg,.toy-ball.spin img{animation:spin .4s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -693,3 +696,10 @@ button{font:inherit;color:inherit}
 .deco-hint.warn{color:var(--primary)}
 .deco-ghost.mirror>*{transform:scaleX(-1)}
 .deco-bar [data-save].warn{background:linear-gradient(#FFE9B8,#FFD34D)}
+
+/* 단추 · 상태 줄의 작은 그림 (2026-12-04, 이모지 대신 — 글자 크기에 맞춘다) */
+img.ico{width:1.3em;height:1.3em;object-fit:contain;display:inline-block;vertical-align:-.28em;-webkit-user-drag:none;pointer-events:none}
+.navbtn img.ico,.acts .btn img.ico{width:26px;height:26px;display:block;vertical-align:0}
+.acts .btn img.ico{width:30px;height:30px}
+.iconbtn img.ico{width:24px;height:24px;display:block;vertical-align:0}
+.rb-ico img.ico{width:26px;height:26px;display:block}

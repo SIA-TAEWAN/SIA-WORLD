@@ -184,6 +184,36 @@
    "settings": "1:1 transparent, style=sit+furniture-a",
    "prompt": "Sprite sheet of exactly 2 separate cozy attic room items placed side by side, one in the left half and one in the right half, a wide empty gap between them, nothing overlapping or touching, transparent background. Both drawn from the same straight-on front view (very slightly from above), like a sticker set. LEFT: a string of star fairy lights for a wall: one single THICK dark chocolate-brown cord hanging in one gentle shallow swag curve from left end to right end, with exactly 6 BIG chunky five-pointed star-shaped bulbs hanging evenly along it, each star bright warm yellow with a cream-white center, thick dark brown outline and a soft pale-yellow glow halo around it; stars are large and bold, cord is bold, very simple, no small round bulbs, no thin wires, wide shape. RIGHT: a wooden storage trunk chest in light honey-colored wood (same light warm wood tone as light-wood cat furniture, simple few wood grain lines), its lid swung wide open and leaning back so the inside is clearly visible, a small soft pastel plaid checkered blanket (cream, mint, pink) tucked inside and draped a little over the front edge, looking like a cozy empty spot for a cat to nap in; simple small brass corner pieces and one simple brass latch, no leather straps, no rust, bright and clean, wide shape. No cats, no animals, no people, no text, no labels, no floor, no wall, no shadows on the ground, no background.",
    "date": "2026-11-30"
+  },
+  {
+   "name": "redo-a (담요 덮은 모양·깃털·약 간식·엽전, 2x2)",
+   "asset_id": "cfd01149-35e2-4909-bf65-0d875604b7f4",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, smart_crop off, style=sit+objects-b",
+   "prompt": "Sprite sheet of 4 separate items on a 2x2 grid: pink heart blanket draped in a dome as if covering a small sleeping animal / fluffy pink feather teaser lure hanging down with a golden bell / cream fish-shaped medicine biscuit with a mint green cross / Korean brass yeopjeon coin with square hole and 常平通寶",
+   "date": "2026-12-04",
+   "slice": "art/slice-redo.py"
+  },
+  {
+   "name": "redo-churu (츄르 3종 — 모두 뜯은 모양)",
+   "asset_id": "5a4b2ee3-76eb-42c1-90e0-6393310d8d5e",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, smart_crop off, style=sit, reference=objects-a",
+   "prompt": "Sprite sheet of 3 churu treat tubes in a row, same shape and diagonal tilt, all torn open at the upper right: pink-red tuna / orange salmon / light yellow chicken, cat face logo, no text",
+   "date": "2026-12-04",
+   "slice": "art/slice-redo.py"
+  },
+  {
+   "name": "redo-icons (단추 아이콘 12개, 4x3)",
+   "asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "model": "gemini-nano-banana-2.1",
+   "credits": 12,
+   "settings": "1:1 transparent, smart_crop off, style=sit+objects-b",
+   "prompt": "Sprite sheet of 12 menu icons 4x3: instant camera, happy cat face with heart, house, shopping basket, photo album, ladder, armchair with sparkle, trophy, village houses, cat carrier, gear, broom with sparkles",
+   "date": "2026-12-04",
+   "slice": "art/slice-redo.py"
   }
  ],
  "room_layout": {
@@ -328,55 +358,55 @@
    "display": "너비 40"
   },
   "objects/churu-tuna": {
-   "sheet": "_sheets/objects-a.png",
-   "sheet_asset_id": "33ad7f7d-dd04-4539-8300-75dd969162f1",
+   "sheet": "_sheets/redo-churu.png",
+   "sheet_asset_id": "5a4b2ee3-76eb-42c1-90e0-6393310d8d5e",
    "file": "objects/churu-tuna.png",
    "size": [
-    209,
-    260
+    308,
+    391
    ],
-   "sha12": "3bbf3e09e546",
+   "sha12": "d6a923c600ed",
    "label": "츄르 참치",
-   "use": "츄르(뜯은 모양) — 주기 연출·상점",
+   "use": "츄르(뜯은 모양, 입구 = 그림의 78% · 8% 쯤) — 주기 연출·상점, 2026-12-04 세 맛 모양 통일",
    "display": "높이 80"
   },
   "objects/churu-salmon": {
-   "sheet": "_sheets/objects-a.png",
-   "sheet_asset_id": "33ad7f7d-dd04-4539-8300-75dd969162f1",
+   "sheet": "_sheets/redo-churu.png",
+   "sheet_asset_id": "5a4b2ee3-76eb-42c1-90e0-6393310d8d5e",
    "file": "objects/churu-salmon.png",
    "size": [
-    203,
-    257
+    308,
+    391
    ],
-   "sha12": "49873404e675",
+   "sha12": "5a523e6ea89e",
    "label": "츄르 연어",
-   "use": "츄르 연어 맛",
+   "use": "츄르(뜯은 모양, 입구 = 그림의 78% · 8% 쯤) — 주기 연출·상점, 2026-12-04 세 맛 모양 통일",
    "display": "높이 80"
   },
   "objects/churu-chicken": {
-   "sheet": "_sheets/objects-a.png",
-   "sheet_asset_id": "33ad7f7d-dd04-4539-8300-75dd969162f1",
+   "sheet": "_sheets/redo-churu.png",
+   "sheet_asset_id": "5a4b2ee3-76eb-42c1-90e0-6393310d8d5e",
    "file": "objects/churu-chicken.png",
    "size": [
-    203,
-    257
+    307,
+    391
    ],
-   "sha12": "426e15f6f2fc",
+   "sha12": "e1933d83b659",
    "label": "츄르 닭가슴살",
-   "use": "츄르 닭가슴살 맛",
+   "use": "츄르(뜯은 모양, 입구 = 그림의 78% · 8% 쯤) — 주기 연출·상점, 2026-12-04 세 맛 모양 통일",
    "display": "높이 80"
   },
   "objects/medicine": {
-   "sheet": "_sheets/objects-a.png",
-   "sheet_asset_id": "33ad7f7d-dd04-4539-8300-75dd969162f1",
+   "sheet": "_sheets/redo-a.png",
+   "sheet_asset_id": "cfd01149-35e2-4909-bf65-0d875604b7f4",
    "file": "objects/medicine.png",
    "size": [
-    170,
-    169
+    422,
+    252
    ],
-   "sha12": "7846184afe9b",
+   "sha12": "dac9c2d8c64c",
    "label": "약 간식",
-   "use": "감기 약 간식(상점·주기)",
+   "use": "감기 약 간식(상점·주기) — 2026-12-04 다시 (예전 것은 뼈다귀 모양)",
    "display": "너비 44"
   },
   "objects/brush": {
@@ -484,16 +514,16 @@
    "display": "너비 100"
   },
   "objects/coin": {
-   "sheet": "_sheets/objects-b.png",
-   "sheet_asset_id": "b435d653-7a0d-46bd-8630-e30d10a19235",
+   "sheet": "_sheets/redo-a.png",
+   "sheet_asset_id": "cfd01149-35e2-4909-bf65-0d875604b7f4",
    "file": "objects/coin.png",
    "size": [
-    189,
-    191
+    411,
+    412
    ],
-   "sha12": "873fda69f971",
+   "sha12": "7bf301a47440",
    "label": "엽전",
-   "use": "엽전 아이콘·선물 (글자는 장식 한자)",
+   "use": "엽전 아이콘·선물 — 2026-12-04 다시 (常平通寶, 구멍 투명)",
    "display": "24~40"
   },
   "objects/watering-can": {
@@ -1621,6 +1651,188 @@
    "label": "담요 둥지",
    "use": "가구 — 담요 둥지 (자기) — 다락방 가구 (2026-11-30)",
    "display": "너비 96 (방 너비 480 기준, 미리보기에 쓴 값)"
+  },
+  "objects/blanket-cover": {
+   "sheet": "_sheets/redo-a.png",
+   "sheet_asset_id": "cfd01149-35e2-4909-bf65-0d875604b7f4",
+   "file": "objects/blanket-cover.png",
+   "size": [
+    580,
+    331
+   ],
+   "sha12": "a2ead1d98c68",
+   "label": "담요 (덮은 모양)",
+   "use": "감기 때 고양이 몸 위에 덮는 담요 (2026-12-04, 코드 그림 대신)",
+   "display": "고양이 너비"
+  },
+  "objects/feather": {
+   "sheet": "_sheets/redo-a.png",
+   "sheet_asset_id": "cfd01149-35e2-4909-bf65-0d875604b7f4",
+   "file": "objects/feather.png",
+   "size": [
+    160,
+    472
+   ],
+   "sha12": "d9e0fb9a4df9",
+   "label": "낚싯대 깃털",
+   "use": "놀아 주기 — 낚싯대 줄 끝 깃털 (위가 줄에 묶이는 고리)",
+   "display": "너비 26"
+  },
+  "icons/camera": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/camera.png",
+   "size": [
+    213,
+    213
+   ],
+   "sha12": "3afef2df7a15",
+   "label": "아이콘 — 사진",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/mood": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/mood.png",
+   "size": [
+    245,
+    245
+   ],
+   "sha12": "0378f6154ac5",
+   "label": "아이콘 — 기분",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/home": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/home.png",
+   "size": [
+    225,
+    225
+   ],
+   "sha12": "72c6ab2e1672",
+   "label": "아이콘 — 방",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/shop": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/shop.png",
+   "size": [
+    217,
+    217
+   ],
+   "sha12": "d7afcd831187",
+   "label": "아이콘 — 상점",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/album": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/album.png",
+   "size": [
+    222,
+    222
+   ],
+   "sha12": "d39cea16e9c2",
+   "label": "아이콘 — 앨범",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/ladder": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/ladder.png",
+   "size": [
+    237,
+    237
+   ],
+   "sha12": "46656886b028",
+   "label": "아이콘 — 다락방",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/deco": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/deco.png",
+   "size": [
+    223,
+    223
+   ],
+   "sha12": "03ca9ff58f8f",
+   "label": "아이콘 — 꾸미기",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/trophy": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/trophy.png",
+   "size": [
+    221,
+    221
+   ],
+   "sha12": "386fad581687",
+   "label": "아이콘 — 랭킹",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/village": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/village.png",
+   "size": [
+    239,
+    239
+   ],
+   "sha12": "18c69d91afd5",
+   "label": "아이콘 — 이웃",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/adopt": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/adopt.png",
+   "size": [
+    225,
+    225
+   ],
+   "sha12": "27ea92c572f5",
+   "label": "아이콘 — 입양",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/gear": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/gear.png",
+   "size": [
+    218,
+    218
+   ],
+   "sha12": "8968c05b3276",
+   "label": "아이콘 — 설정",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
+  },
+  "icons/clean": {
+   "sheet": "_sheets/redo-icons.png",
+   "sheet_asset_id": "9fe4dceb-8b25-45c4-b9ed-3dccde6def8c",
+   "file": "icons/clean.png",
+   "size": [
+    240,
+    240
+   ],
+   "sha12": "e031cfe48fdd",
+   "label": "아이콘 — 청결",
+   "use": "아래 띠 · 정보 창 단추 (이모지 대신)",
+   "display": "24~30"
   }
  },
  "attic_layout": {
@@ -1663,5 +1875,10 @@
    56,
    30
   ]
+ },
+ "credits_2026_12_04": {
+  "before": 754,
+  "used": 36,
+  "after": 718
  }
 }

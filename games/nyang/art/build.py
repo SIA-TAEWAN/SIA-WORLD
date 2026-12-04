@@ -137,13 +137,14 @@ save(att_rgb.crop((0, wf, att_rgb.width, att_rgb.height)).resize((640, 573), Ima
 attic_glass = [[(x0 - 3 + E) / full.shape[1], (y0 - 3) / wf, (x1 - x0 + 7) / full.shape[1], (y1 - y0 + 7) / wf] for x0, y0, x1, y1 in al['glass_bbox']]
 
 # 물건 · 식물 · 가구: 게임에서 쓰는 가장 큰 크기의 2배쯤으로
-LIMIT = {'objects': 200, 'plants': 160, 'furniture': 260}
+# icons: 아래 띠 · 정보 창 단추 그림 (24 ~ 30px 로 쓴다 — 기기 배율 3배까지)
+LIMIT = {'objects': 200, 'plants': 160, 'furniture': 260, 'icons': 96}
 for key, a in world['assets'].items():
     folder, name = key.split('/')
     if folder not in LIMIT:
         continue
     im = Image.open(SC / a['file']).convert('RGBA')
-    lim = {'zodiac-shelf': 460, 'star-lights': 400}.get(name, LIMIT[folder])
+    lim = {'zodiac-shelf': 460, 'star-lights': 400, 'blanket-cover': 320}.get(name, LIMIT[folder])
     # 식물은 모두 같은 캔버스라 같은 배율로 (화분이 단계마다 움직이지 않게)
     save(fit(im, lim) if folder != 'plants' else im.resize((160, 248), Image.LANCZOS), f'{folder}-{name}', 90)
 

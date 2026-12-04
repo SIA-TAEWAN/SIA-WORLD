@@ -18,7 +18,7 @@ import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
 import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
 import { flash, openAlbum } from './album';
 import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
-import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl } from './art';
+import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl, ico } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
 import { clearClaims, devAct, follow, freeSpot, think } from './behavior';
 import { BOWL_AREA, BOWL_LIP, CatActor, bowlWidth, catScale, type Act, type Spot2 } from './cat';
@@ -42,6 +42,8 @@ const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'v
 const XMAS_TREE = new URL('../../shared/images/xmas/tree.webp', location.href).href;
 
 /** 사료 봉투 그림 (상점 사료는 봉투 위에 표시) */
+/** 아래 띠의 베란다 단추 */
+const GO_VERANDA_HTML = () => `${ico('plants-daisy-3', '🌱')}<small>베란다</small>`;
 const bagArt = () => artImg('objects-food-bag', foodBag);
 /** 밥그릇 · 물그릇 · 화장실 그림 (그림이 없으면 코드 그림) */
 const foodArt = (level: number) => artImg(level > 0.02 ? 'objects-bowl-food-full' : 'objects-bowl-food-empty', foodBowl(level));
@@ -109,7 +111,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <a class="back" href="${o.worldHome}" aria-label="SIA WORLD 로 돌아가기">←<span> SIA WORLD</span></a><span class="spacer"></span>
         <span class="pill" title="엽전"><i class="coin-ico"></i><b id="coins">0</b></span>
         <span class="pill" title="시아코인"><i class="sia-ico">S</i><b id="sia">0</b></span>
-        <button class="btn iconbtn" id="setBtn" type="button" aria-label="설정">⚙️</button>
+        <button class="btn iconbtn" id="setBtn" type="button" aria-label="설정">${ico('icons-gear', '⚙️')}</button>
       </header>
       <main class="stage" id="stage">
       <div class="slide" id="slide">
@@ -141,14 +143,14 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         <!-- 엄지가 닿는 아래 띠: 자주 쓰는 단추는 모두 여기 (위 띠에는 돌아가기 · 지갑 · 설정만) -->
         <nav class="nav" aria-label="메뉴">
           <!-- 입양 · 다락방 단추는 방(무대) 밖 여기에 — 방 오른쪽 위에 두면 키 큰 가구 · 캣타워 위 고양이를 가렸다 -->
-          <button class="btn navbtn adoptbtn hidden" id="adoptBtn" type="button">🐱<small>입양</small></button>
-          <button class="btn navbtn" id="goBtn" type="button">🌱<small>베란다</small></button>
+          <button class="btn navbtn adoptbtn hidden" id="adoptBtn" type="button">${ico('icons-adopt', '🐱')}<small>입양</small></button>
+          <button class="btn navbtn" id="goBtn" type="button">${GO_VERANDA_HTML()}</button>
           ${ATTIC_BTN_HTML}
-          <button class="btn navbtn" id="shopBtn" type="button">🛒<small>상점</small></button>
-          <button class="btn navbtn" id="decoBtn" type="button">🛋️<small>꾸미기</small></button>
-          <button class="btn navbtn" id="camBtn" type="button">📷<small>사진</small></button>
-          <button class="btn navbtn" id="albumBtn" type="button">📖<small>앨범</small></button>
-          ${o.openRanking ? '<button class="btn navbtn" id="rankBtn" type="button">🏆<small>랭킹</small></button>' : o.neighbours ? '<button class="btn navbtn" id="nbBtn" type="button">🏘️<small>이웃</small></button>' : ''}
+          <button class="btn navbtn" id="shopBtn" type="button">${ico('icons-shop', '🛒')}<small>상점</small></button>
+          <button class="btn navbtn" id="decoBtn" type="button">${ico('icons-deco', '🛋️')}<small>꾸미기</small></button>
+          <button class="btn navbtn" id="camBtn" type="button">${ico('icons-camera', '📷')}<small>사진</small></button>
+          <button class="btn navbtn" id="albumBtn" type="button">${ico('icons-album', '📖')}<small>앨범</small></button>
+          ${o.openRanking ? `<button class="btn navbtn" id="rankBtn" type="button">${ico('icons-trophy', '🏆')}<small>랭킹</small></button>` : o.neighbours ? `<button class="btn navbtn" id="nbBtn" type="button">${ico('icons-village', '🏘️')}<small>이웃</small></button>` : ''}
         </nav>
       </footer>
     </div>`;
@@ -214,7 +216,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   for (const v of views) {
     const b = document.createElement('div');
     b.className = 'blanket hidden';
-    b.innerHTML = blanket;
+    b.innerHTML = artImg('objects-blanket-cover', blanket);
     room.append(b);
     blankets.set(v.slot, b);
   }
@@ -446,7 +448,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     stage.classList.toggle('at-veranda', to === 'veranda');
     $('#trayRoom').classList.toggle('hidden', to !== 'room');
     $('#trayVeranda').classList.toggle('hidden', to !== 'veranda');
-    $('#goBtn').innerHTML = to === 'room' ? '🌱<small>베란다</small>' : '🏠<small>방</small>';
+    $('#goBtn').innerHTML = to === 'room' ? GO_VERANDA_HTML() : `${ico('icons-home', '🏠')}<small>방</small>`;
     $('#decoBtn').classList.toggle('hidden', to !== 'room');
     $('#roomBtn').classList.toggle('hidden', to !== 'room');
     $('#camBtn').classList.toggle('hidden', to !== 'room');
@@ -962,7 +964,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       <button class="btn iconbtn close" type="button" aria-label="닫기">✕</button>
       <h3>화장실 치우기</h3>
       <div class="sandbox"><div class="sand">${SPOTS.slice(0, n).map(([x, y], i) => `<div class="lump" data-i="${i}" data-slot="${owners[i]}" style="left:${x}%;top:${y}%">${artImg('objects-poop', '<i></i>')}</div>`).join('')}</div></div>
-      <div class="tools"><div class="trash" aria-label="봉투">${artImg('objects-poop-bag', trashBag)}</div><p class="lhint">삽으로 덩어리를 떠서 봉투에 넣어요</p><div class="scoop" aria-label="모래 삽">${artImg('objects-scoop', scoop)}</div></div>
+      <div class="tools"><div class="trash" aria-label="봉투">${artImg('objects-poop-bag', trashBag)}</div><p class="lhint">삽으로 덩어리를 떠서 봉투에 넣어요</p><div class="scoop" aria-label="모래 삽">${artImg('objects-scoop', scoop)}<i class="scoop-poop">${artImg('objects-poop', '')}</i></div></div>
     </div>`;
     document.body.append(dim);
     const close = () => {
@@ -1363,17 +1365,17 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     setHtml(body, `${head}
       <div class="ai-head"><span class="tag">${COLOR[c.color].name}</span><span class="tag pink">${p.name}</span>${lv.sick ? `<span class="tag blue">${lv.curing ? '쉬는 중' : '감기 기운'}</span>` : ''}</div>
       <div class="love"><span>친밀도 <b>Lv${l.level}</b></span><div class="track"><i style="width:${l.need ? Math.round((l.have / l.need) * 100) : 100}%"></i></div><em>${l.need ? `${Math.floor((l.have / l.need) * 100)}%` : '최고'}</em></div>
-      ${bar('배부름', '🍚', lv.full)}
-      ${bar('목마름', '💧', lv.water, lv.spoiled ? ' · 상함' : '')}
-      ${bar('청결', '🧹', lv.clean, lv.poops ? ` · 똥 ${lv.poops}` : '')}
-      ${bar('기분', '😺', lv.mood)}
+      ${bar('배부름', ico('objects-bowl-food-full', '🍚'), lv.full)}
+      ${bar('목마름', ico('objects-bowl-water-full', '💧'), lv.water, lv.spoiled ? ' · 상함' : '')}
+      ${bar('청결', ico('icons-clean', '🧹'), lv.clean, lv.poops ? ` · 똥 ${lv.poops}` : '')}
+      ${bar('기분', ico('icons-mood', '😺'), lv.mood)}
       <p class="likes">좋아하는 곳: ${p.likes.map((s) => SPOT_NAME[s]).join(' · ')} · 싫어하는 곳: ${p.dislikes.map((s) => SPOT_NAME[s]).join(' · ')}<br/>좋아하는 장난감: ${TOYS[p.toy].name} · 츄르: ${CHURU[p.churu].name} · 본 행동 ${seenN}/${BEHAVIORS.length}</p>
       ${lv.sick && !lv.curing ? `<button class="btn primary wide" data-cure="blanket" type="button">담요 덮어 주기</button>${itemCount(state.profile, 'medicine') ? `<button class="btn wide" data-cure="medicine" type="button">💊 약 간식 주기 (${itemCount(state.profile, 'medicine')}개)</button>` : ''}` : ''}
       <div class="acts">
-        <button class="btn" data-act="play" type="button">🎣<small>놀아 주기</small></button>
-        <button class="btn ${brushed ? 'done' : ''}" data-act="brush" type="button">🪮<small>${brushed ? '오늘 했어요' : '빗질'}</small></button>
-        <button class="btn" data-photo type="button">📷<small>사진</small></button>
-        <button class="btn ${churuN >= CONST.churu_day_max || !churuHave ? 'done' : ''}" data-act="churu" type="button">🍡<small>츄르 ${churuHave}</small></button>
+        <button class="btn" data-act="play" type="button">${ico('objects-rod', '🎣')}<small>놀아 주기</small></button>
+        <button class="btn ${brushed ? 'done' : ''}" data-act="brush" type="button">${ico('objects-brush', '🪮')}<small>${brushed ? '오늘 했어요' : '빗질'}</small></button>
+        <button class="btn" data-photo type="button">${ico('icons-camera', '📷')}<small>사진</small></button>
+        <button class="btn ${churuN >= CONST.churu_day_max || !churuHave ? 'done' : ''}" data-act="churu" type="button">${ico('objects-churu-tuna', '🍡')}<small>츄르 ${churuHave}</small></button>
       </div>`);
   }
   function startPlay(toy: ToyId) {

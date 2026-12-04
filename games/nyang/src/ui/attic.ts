@@ -8,7 +8,7 @@
 import { CONST } from '../data/balance';
 import { ATTIC_GLASS, WORLD_ART, type WorldArt } from '../data/world.gen';
 import { atticItems, atticOpen, layoutItems, type NyangState, type Placed } from '../game/rules';
-import { bgLayer } from './art';
+import { bgLayer, ico } from './art';
 import { buzz, sfx, toast } from './common';
 import type { CatView } from './ctx';
 
@@ -85,8 +85,8 @@ export function mountAttic(h: AtticHost, start: Place) {
     btn.classList.toggle('locked', !open);
     btn.setAttribute('aria-label', place === 'attic' ? '거실로 내려가기' : open ? '다락방으로 올라가기' : '다락방 (잠김)');
     btn.innerHTML = place === 'attic'
-      ? '<span class="rb-ico">🛋️</span><small>거실</small>'
-      : `<span class="rb-ico">🪜${open ? '' : '<i class="rb-lock">🔒</i>'}</span><small>다락방</small>`;
+      ? `<span class="rb-ico">${ico('furniture-sofa', '🛋️')}</span><small>거실</small>`
+      : `<span class="rb-ico">${ico('icons-ladder', '🪜')}${open ? '' : '<i class="rb-lock">🔒</i>'}</span><small>다락방</small>`;
   }
 
   function switchTo(to: Place) {
