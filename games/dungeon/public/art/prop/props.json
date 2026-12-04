@@ -1,0 +1,131 @@
+{
+ "note": "foot = 그림 안에서 바닥(또는 올라서는 면)에 닿는 줄 y (px, 눈대중). 그림은 w×h 그대로가 가장 큰 크기 — 화면에서는 줄여 쓴다.",
+ "props": {
+  "stairs": {
+   "file": "stairs.png",
+   "w": 247,
+   "h": 170,
+   "foot": 165,
+   "note": "돌계단 (오른쪽으로 올라감)"
+  },
+  "lift": {
+   "file": "lift.png",
+   "w": 276,
+   "h": 300,
+   "foot": 296,
+   "note": "승강 발판 (밧줄 난간, 밧줄이 위로) — foot = 발판 윗면"
+  },
+  "cloud": {
+   "file": "cloud.png",
+   "w": 231,
+   "h": 130,
+   "foot": 39,
+   "note": "구름 발판 — foot = 올라서는 윗면"
+  },
+  "ledge": {
+   "file": "ledge.png",
+   "w": 275,
+   "h": 250,
+   "foot": 40,
+   "note": "절벽 턱 (왼쪽이 낭떠러지, 오른쪽은 그림 끝까지 이어짐) — foot = 풀밭 윗면"
+  },
+  "cave": {
+   "file": "cave.png",
+   "w": 282,
+   "h": 260,
+   "foot": 242,
+   "note": "보랏빛 굴 입구"
+  },
+  "gate": {
+   "file": "gate.png",
+   "w": 260,
+   "h": 300,
+   "foot": 296,
+   "note": "나무 문 (닫힘)"
+  },
+  "gate-open": {
+   "file": "gate-open.png",
+   "w": 264,
+   "h": 300,
+   "foot": 296,
+   "note": "나무 문 (열림)"
+  },
+  "bell": {
+   "file": "bell.png",
+   "w": 251,
+   "h": 280,
+   "foot": 273,
+   "note": "종 (붉은 틀 + 기와)"
+  },
+  "chest-sealed": {
+   "file": "chest-sealed.png",
+   "w": 145,
+   "h": 130,
+   "foot": 117,
+   "note": "봉인된 상자 (사슬 + 부적)"
+  },
+  "chest-sealed-open": {
+   "file": "chest-sealed-open.png",
+   "w": 165,
+   "h": 149,
+   "foot": 134,
+   "note": "봉인 풀린 상자 (열림)"
+  },
+  "chest-trap": {
+   "file": "chest-trap.png",
+   "w": 137,
+   "h": 130,
+   "foot": 117,
+   "note": "덫 상자 (빨간 자물쇠)"
+  },
+  "cart": {
+   "file": "cart.png",
+   "w": 179,
+   "h": 150,
+   "foot": 140,
+   "note": "수레"
+  },
+  "barrel": {
+   "file": "barrel.png",
+   "w": 107,
+   "h": 140,
+   "foot": 133,
+   "note": "나무통"
+  },
+  "fence": {
+   "file": "fence.png",
+   "w": 147,
+   "h": 130,
+   "foot": 121,
+   "note": "울타리"
+  },
+  "statue": {
+   "file": "statue.png",
+   "w": 134,
+   "h": 220,
+   "foot": 202,
+   "note": "미는 석상 (석상 요괴 sleep 칸과 같은 모습)"
+  },
+  "fireStatue": {
+   "file": "fireStatue.png",
+   "w": 137,
+   "h": 220,
+   "foot": 205,
+   "note": "불 뿜는 석상 (왼쪽을 봄 — 오른쪽으로 쏘면 뒤집기)"
+  },
+  "plate": {
+   "file": "plate.png",
+   "w": 121,
+   "h": 80,
+   "foot": 44,
+   "note": "바닥 발판 (꺼짐) — foot = 발판 가운데"
+  },
+  "plate-lit": {
+   "file": "plate-lit.png",
+   "w": 129,
+   "h": 77,
+   "foot": 42,
+   "note": "바닥 발판 (켜짐)"
+  }
+ }
+}
