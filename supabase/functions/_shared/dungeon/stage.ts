@@ -8,6 +8,7 @@ import {
 import {
   NONE, VIEW_W, active, activeCount, bossStart, chapterOf, dropItem, edef, emit, enemyHittable, hitEnemy,
   hurtHero, isBoss, laneOf, newEnemyBase, sectionStart, setAct, spellMax, statuePos, tip, u10, yMinAt,
+  hitW,
 } from './core.ts';
 import type { ChapterDef, PuzzleDef, SectionDef, WaveDef } from './chapters/types.ts';
 import type { EnemyKind } from './data/enemies.ts';
@@ -144,7 +145,7 @@ export function hazardStep(s: GameState) {
       if (h.kind === 'rider') { if ((h.dir > 0 && h.x > s.camX + VIEW_W + 160 * P) || (h.dir < 0 && h.x < s.camX - 160 * P)) h.life = 0; continue; }
       for (const e of s.enemies) {
         if (h.hitE.includes(e.id) || isBoss(e) || !enemyHittable(e) || e.z > 50 * P) continue;
-        if (Math.abs(e.x - h.x) < (40 + edef(e).bw) * P && Math.abs(e.y - h.y) < 22 * P) { h.hitE.push(e.id); hitEnemy(s, -1, e, GIMMICK.bullFoeDmg, { down: true, kind: 'bull', dir: h.dir as 1 | -1, srcX: h.x - h.dir * 40 * P, over: true }); }
+        if (Math.abs(e.x - h.x) < (40 + hitW(e)) * P && Math.abs(e.y - h.y) < 22 * P) { h.hitE.push(e.id); hitEnemy(s, -1, e, GIMMICK.bullFoeDmg, { down: true, kind: 'bull', dir: h.dir as 1 | -1, srcX: h.x - h.dir * 40 * P, over: true }); }
       }
       if ((h.dir > 0 && h.x > s.camX + VIEW_W + 160 * P) || (h.dir < 0 && h.x < s.camX - 160 * P)) h.life = 0;
       continue;
@@ -162,7 +163,7 @@ export function hazardStep(s: GameState) {
     if (h.t % (h.kind === 'fire' ? 30 : GIMMICK.burnEvery) === 0) {
       const dmg = h.kind === 'fire' ? 6 : GIMMICK.burnDmg;
       for (const e of s.enemies) {
-        if (!enemyHittable(e) || e.z > 40 * P || Math.abs(e.x - h.x) > (h.r + edef(e).bw) * P || Math.abs(e.y - h.y) > idiv(h.r * P, 2) + edef(e).bd * P) continue;
+        if (!enemyHittable(e) || e.z > 40 * P || Math.abs(e.x - h.x) > (h.r + hitW(e)) * P || Math.abs(e.y - h.y) > idiv(h.r * P, 2) + edef(e).bd * P) continue;
         hitEnemy(s, h.kind === 'burn' ? h.lane : -1, e, dmg, { kind: 'fire', dir: e.x >= h.x ? 1 : -1, srcX: h.x, stun: false, over: true, spell: true });
       }
     }

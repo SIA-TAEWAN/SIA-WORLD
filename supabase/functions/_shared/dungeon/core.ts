@@ -3,7 +3,7 @@
  * hero.ts · foes.ts · magic.ts · stage.ts · flow.ts 가 같이 쓴다 (이 파일은 그쪽을 import 하지 않는다 — 순환 없음).
  */
 import {
-  ACC, BOSSES, CLASSES, FOE, COMBAT, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, PACE, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
+  ACC, BOSSES, CLASSES, FOE, COMBAT, HIT_W, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, PACE, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
   P, PERKS, RING_KINDS, SCREEN_W, SCORE, SPELL, SPELLS, clamp, idiv, isMagicRing, isSpell, laneIn, levelOf, pct, ringIndex, ringItemOf, sign,
   type BossDef, type BossPhase, type ClassDef, type EnemyDef, type EnemyKind, type RingKind, type SpellId,
 } from './config.ts';
@@ -29,6 +29,12 @@ export function gOf(s: GameState): number {
 export const chapterOf = (s: GameState): ChapterDef => chapterById(s.region);
 export const cdef = (p: Hero): ClassDef => CLASSES[p.cls];
 export const edef = (e: Enemy): EnemyDef => ENEMIES[e.kind];
+/** 맞는 반 폭 (px): 그림 몸통에 맞춘 HIT_W (없으면 몸 폭 bw). 갈라진 작은 진흙은 그림이 0.6 배라 폭도 줄인다 */
+export function hitW(e: Enemy): number {
+  const d = ENEMIES[e.kind];
+  const w = HIT_W[e.kind] ?? d.bw;
+  return e.kind === 'slime' && e.maxHp * 2 < d.hp ? Math.max(d.bw, idiv(w * 6, 10)) : Math.max(d.bw, w);
+}
 export const bdef = (e: Enemy): BossDef | undefined => BOSSES[e.kind];
 export const isBoss = (e: Enemy) => !!BOSSES[e.kind];
 export const emit = (s: GameState, e: GameEvent) => { s.events.push(e); };
