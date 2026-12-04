@@ -342,8 +342,8 @@ export function dropItem(s: GameState, code: string, x: number, y: number, room 
   else if (code === 'pouch') return addDrop(s, 'gold', x, y, DROPS.bigGold * 4, '', room);
   else if (code === 'gem') return addDrop(s, 'gem', x, y, DROPS.gem, '', room);
   else if (code === 'bigGem') return addDrop(s, 'gem', x, y, DROPS.gem * 3, '', room);
-  else if (code === 'food') return addDrop(s, 'food', x, y, DROPS.foodSmall, '', room);
-  else if (code === 'bigFood') return addDrop(s, 'food', x, y, DROPS.foodBig, '', room);
+  // 사과 · 복숭아 (음식) 는 쓰지 않음 (규칙 10, 사용자 결정): 장 데이터에 남은 'food' · 'bigFood' 는 아무것도 안 떨어뜨린다
+  else if (code === 'food' || code === 'bigFood') return false;
   else if (code === 'cursed') return addDrop(s, 'cursed', x, y, 0, '', room);
   else if (code === 'holy') return addDrop(s, 'holy', x, y, 0, '', room);
   return addDrop(s, 'item', x, y, 1, code, room);
@@ -582,7 +582,8 @@ export function killEnemy(s: GameState, pi: number, e: Enemy, dir: 1 | -1, gap =
     return;
   }
   if (randInt(s, 100) < DROPS.goblinGoldPct) addDrop(s, 'gold', e.x, e.y, DROPS.gold);
-  if (randInt(s, 100) < DROPS.goblinFoodPct) addDrop(s, 'food', e.x + 16 * P, e.y, DROPS.foodSmall);
+  // 음식 떨어뜨리기는 규칙 10 부터 없음 — 뽑기는 남겨 같은 판의 다른 뽑기 순서를 바꾸지 않는다
+  if (randInt(s, 100) < DROPS.goblinFoodPct) { /* 사과 안 씀 */ }
   // 도적 금화 주머니: 빈틈 공격으로 쓰러뜨리면 금화를 조금 더
   if (gap) addDrop(s, 'gold', e.x - 16 * P, e.y, PERKS.gapGold);
 }
