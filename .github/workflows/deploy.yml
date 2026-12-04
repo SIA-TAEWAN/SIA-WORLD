@@ -24,7 +24,7 @@ name: Deploy to GitHub Pages
 #   /games/bubble/ 시아보글 빌드 결과 (games/bubble/dist)
 #   /games/war/    시아대전 빌드 결과 (games/war/dist)
 #   /games/dungeon/ 시아던전 빌드 결과 (games/dungeon/dist)
-# 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다. PR 검사는 ci.yml.
+# 배포 전에 모은 사이트(_site)를 e2e/ 의 Playwright 스모크 테스트로 열어 본다 (셋으로 나눠 동시에). PR 검사는 ci.yml.
 on:
   push:
     branches: [main]
@@ -54,6 +54,8 @@ jobs:
       packages: ${{ steps.pick.outputs.packages }}
       test: ${{ steps.test.outputs.packages }}
       slow: ${{ steps.test.outputs.direct }}
+      # 다시 올릴 Edge Function (띄어쓰기로 나눈 이름들, 없으면 빈 글) — scripts/changed-functions.mjs
+      functions: ${{ steps.test.outputs.functions }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,11 +75,14 @@ jobs:
           echo "마지막 성공 배포: ${LAST:-없음}"
           if [ "$EVENT" = push ] && [ -n "$LAST" ] && git merge-base --is-ancestor "$LAST" HEAD 2>/dev/null; then
             node scripts/changed-packages.mjs "$LAST" >> "$GITHUB_OUTPUT"
+            # Edge Function 도 마지막 성공 배포 뒤로 바뀐 것만 올린다 (함수가 가져오는 _shared 파일까지 따라가서 본다)
+            node scripts/changed-functions.mjs "$LAST" >> "$GITHUB_OUTPUT"
           else
             echo "손으로 돌렸거나 성공한 배포가 없거나 조상이 아님 — 전부 테스트 (봇 시험 포함)"
             all=$(node scripts/changed-packages.mjs --all | grep '^packages=' | cut -d= -f2-)
             echo "packages=$all" >> "$GITHUB_OUTPUT"
             echo "direct=$all" >> "$GITHUB_OUTPUT"
+            node scripts/changed-functions.mjs --all >> "$GITHUB_OUTPUT"
           fi
 
   # shared/*.js 와 index.html 은 빌드를 거치지 않고 그대로 올라간다 → 문법 오류만이라도 배포 전에 잡는다
@@ -146,7 +151,7 @@ jobs:
           retention-days: 1
 
   build:
-    name: 사이트 모으기 · 화면 스모크 테스트
+    name: 사이트 모으기
     needs: [plan, shared, function-check, package]
     runs-on: ubuntu-latest
     steps:
@@ -165,6 +170,36 @@ jobs:
         run: |
           bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
           bash scripts/assemble-site.sh "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  # 배포될 모양 그대로 띄워 각 게임을 휴대폰 크기로 열고 시작 버튼까지 눌러 본다 (e2e/tests/games.ts).
+  # 잡히지 않은 오류 · 사이트 파일 404 · 빈 화면이면 실패 → 배포하지 않는다. 배포에서는 모든 게임이 빌드돼 있어야 한다.
+  # 테스트를 셋으로 나눠(--shard) 동시에 돌린다 — 보는 게임은 그대로 전부, 걸리는 시간만 줄어든다.
+  e2e:
+    name: 화면 스모크 테스트 (${{ matrix.shard }}/3)
+    needs: [plan, package]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: _dists
+      - name: 사이트 파일 모으기
+        run: |
+          bash scripts/place-dists.sh '${{ needs.plan.outputs.packages }}'
+          bash scripts/assemble-site.sh "$GITHUB_SHA"
       # 브라우저 내려받기는 Playwright 판본마다 캐시한다 (시스템 라이브러리는 매번 설치)
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
@@ -172,8 +207,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      # 배포될 모양 그대로 띄워 각 게임을 휴대폰 크기로 열고 시작 버튼까지 눌러 본다 (e2e/tests/games.ts).
-      # 잡히지 않은 오류 · 사이트 파일 404 · 빈 화면이면 실패 → 배포하지 않는다. 배포에서는 모든 게임이 빌드돼 있어야 한다.
       - name: 화면 스모크 테스트 (E2E)
         working-directory: e2e
         env:
@@ -181,23 +214,20 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test
+          npx playwright test --shard=${{ matrix.shard }}/3
       - name: 스모크 테스트 결과 올리기 (실패했을 때)
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.shard }}
           path: |
             e2e/playwright-report
             e2e/test-results
           retention-days: 7
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
 
   # supabase/migrations/ 에서 아직 실행 안 된 SQL만 서버에 실행한다 (SIA WORLD 공용 DB)
   migrate:
-    needs: build
+    needs: [build, e2e]
     runs-on: ubuntu-latest
     env:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -218,21 +248,34 @@ jobs:
       - run: supabase migration list --remote "$DB_URL"
 
   # Edge Function 배포 (게임 딜러 game-action, 시간 초과 game-timeout, 시아핑거 판 검증 finger-finish, 시아카드배틀 막 검증 card-finish, 시아블록 판 검증 block-finish, 시아스와이프 판 검증 swipe-finish, 시아상자 판 검증 box-finish, 시아팡팡 판 검증 pang-finish, 시아트래픽 판 검증 traffic-finish, 시아산책 판 검증 walk-finish, 시아보글 판 검증 bubble-finish, 시아대전 판 검증 war-finish, 시아탱크 판 검증 tank-finish, 시아던전 판 검증 dungeon-finish, 시아레이스 기록 검증 race-finish, 시아돌격대 판 검증 charge-finish, 시아에이스 판 검증 ace-finish, 시아의탑 층 검증 tower-finish, 시아배구 경기 검증 volleyball-finish, 시아집사 동작 nyang-action, 시아마을 동작 village-action, 시아열두길 동작 twelve-action)
+  # 마지막으로 성공한 배포 뒤로 바뀐 함수만 올린다 (plan 의 functions — 바뀐 것이 없으면 아무것도 하지 않는다).
+  # 새 함수를 더할 때는 아래에 deploy_fn 줄을 꼭 넣는다: 목록에 있어도 줄이 없으면 실패로 알려 준다.
   functions:
-    needs: migrate
+    needs: [plan, migrate]
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: ssbopykmgqrjrrtfespm
+      FUNCS: ${{ needs.plan.outputs.functions }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: supabase/setup-cli@v3
+      - if: needs.plan.outputs.functions == ''
+        run: echo "바뀐 Edge Function 이 없어 건너뜁니다"
+      - if: needs.plan.outputs.functions != ''
+        uses: actions/checkout@v7
+      - if: needs.plan.outputs.functions != ''
+        uses: supabase/setup-cli@v3
         with:
           version: 3.2.0
       # 함수 배포는 잠깐의 API 오류로 실패할 때가 있어 60초 뒤 다시 시도한다 (모두 3번까지. db push 는 다시 시도하지 않는다)
       - name: Edge Function 배포
+        if: needs.plan.outputs.functions != ''
         run: |
+          echo "올릴 함수: $FUNCS"
+          LEFT=" $FUNCS "
           deploy_fn() {
+            # 이번에 바뀐 함수가 아니면 건너뛴다
+            case " $FUNCS " in *" $1 "*) ;; *) return 0 ;; esac
+            LEFT="${LEFT/ $1 / }"
             for try in 1 2 3; do
               if supabase functions deploy "$@"; then return 0; fi
               if [ "$try" -lt 3 ]; then echo "::warning::$1 배포 실패 ($try/3) — 60초 뒤 다시 시도"; sleep 60; fi
@@ -283,6 +326,8 @@ jobs:
           deploy_fn village-action --project-ref "$PROJECT_REF" --use-api --yes
           # 시아열두길 동작(판 시작 · 끝 · 탑 · 상점 · 대장간 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/twelve
           deploy_fn twelve-action --project-ref "$PROJECT_REF" --use-api --yes
+          # 바뀐 함수인데 위에 deploy_fn 줄이 없으면 (새 함수를 더하고 여기를 빠뜨림) 조용히 넘어가지 않는다
+          if [ -n "${LEFT// /}" ]; then echo "::error::deploy.yml 에 배포 줄이 없는 함수:$LEFT"; exit 1; fi
 
   deploy:
     needs: [build, migrate, functions]
