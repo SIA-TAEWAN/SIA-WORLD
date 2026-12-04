@@ -22,6 +22,23 @@ const FACE: Partial<Record<ArtName, { eyes: [number, number][]; mouth: [number, 
 const HAS_TRANSLATE = typeof CSS !== 'undefined' && CSS.supports?.('translate', '1px');
 
 /**
+ * 옆모습 자세의 머리 (px, 그림 기준): dx = 발 기준점(fx)에서 머리 가운데까지 (오른쪽 보는 그림), top = 머리 꼭대기 y.
+ * 그림 맨 위가 꼬리(먹기 · 마시기) · 엉덩이(기지개)라 ART_TOP 대신 쓴다 (2026-12-04 public/art/cat/*.png 에서 잼)
+ */
+export const HEAD_SIDE: Partial<Record<ArtName, { dx: number; top: number }>> = {
+  'walk-1': { dx: 92, top: 23 }, 'walk-2': { dx: 94, top: 23 },
+  'walk-a0': { dx: 92, top: 23 },
+  'walk-a1': { dx: 92, top: 34 },
+  'walk-a2': { dx: 92, top: 28 },
+  'walk-a3': { dx: 92, top: 17 },
+  'walk-a4': { dx: 92, top: 23 },
+  'walk-a5': { dx: 92, top: 34 },
+  'walk-a6': { dx: 92, top: 28 },
+  'walk-a7': { dx: 92, top: 19 },
+  eat: { dx: 124, top: 134 }, drink: { dx: 124, top: 135 }, stretch: { dx: 77, top: 111 }, belly: { dx: -150, top: 61 },
+};
+
+/**
  * 자세 그림에서 맨 위 불투명 픽셀 (px, 그림 위 끝에서) — 말풍선 · 💢 · 하트를 '그림 속 머리 꼭대기 위'에 띄우는 기준.
  * public/art/cat/<자세>.png 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
  */
@@ -196,6 +213,9 @@ export class CatActor {
     const meta = POSE_ART[art];
     const { x, y, s } = this.screen();
     const lift = (meta.anchor === 'air' ? 40 : 0) + this.lift - this.sink;
+    // 옆모습 자세는 머리가 발 기준점 옆에 있고, 그림 맨 위가 꼬리 · 엉덩이일 수 있다 → 머리 자리를 따로
+    const side = HEAD_SIDE[art];
+    if (side) return { x: x + side.dx * s * this.facing, y: y - lift - (meta.fy - side.top) * s };
     return { x, y: y - lift - (meta.fy - (ART_TOP[art] ?? 6)) * s };
   }
 

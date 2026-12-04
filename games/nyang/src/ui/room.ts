@@ -10,7 +10,7 @@
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
-  BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
+  BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
 import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
@@ -340,6 +340,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 상자 속 고양이보다 상자가 앞에
     const box = boxOf();
     if (box) box.el.style.zIndex = String(Number(box.el.style.zIndex) + 3);
+    // 그릇을 덮는 가구는 그릇 뒤로 (고양이 4마리면 기본 방석이 4번째 물그릇을, 앞줄 털실 바구니가 물그릇을 덮었다 — 그릇이 보여야 돌본다)
+    if (attic.place() === 'living' && bowls.size) {
+      const bowlEls = [...bowls.values()].flatMap((b) => [b.food.el, b.water.el]);
+      const rects = bowlEls.map((el) => el.getBoundingClientRect());
+      const zMin = Math.min(...bowlEls.map((el) => Number(el.style.zIndex) || 0));
+      for (const v of furnish.views) {
+        if (v.f.kind === 'wall' || v.f.use === 'rug' || v === box) continue;
+        const r = v.el.getBoundingClientRect();
+        if (rects.some((b) => b.left < r.right - 6 && b.right > r.left + 6 && b.top < r.bottom - 6 && b.bottom > r.top + 6))
+          v.el.style.zIndex = String(Math.min(Number(v.el.style.zIndex) || 0, zMin - 1));
+      }
+    }
   }
   // ---------- 길 찾기: 가구 · 그릇 · 화장실 발자리를 막힌 칸으로 (배치 · 방이 바뀌면 다시 만든다 — paint · layout 마다 버린다) ----------
   let grid: FloorGrid | null = null;
@@ -512,8 +524,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     layout();
     // 선물은 빈 칸에 (가구와 겹치지 않게)
     const occ = new Set<string>();
-    for (const it of attic.items()) occ.add(`${it.x}_${it.y}`), occ.add(`${it.x + 1}_${it.y}`);
-    const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [6, 3], [4, 4]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
+    for (const it of attic.items()) {
+      const fd = FURNITURE_OF[it.id];
+      if (!fd || fd.kind === 'wall') continue;
+      // 가구 칸 + 그림이 위로 솟는 앞 칸 (뒤 칸에 놓으면 그림 뒤에 묻혔다)
+      for (let dx = 0; dx < fd.w; dx++) for (let dy = -1; dy < fd.h; dy++) occ.add(`${it.x + dx}_${it.y + dy}`);
+    }
+    const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [4, 2], [5, 3], [6, 3], [4, 4], [5, 4], [6, 2], [7, 3], [7, 2]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
     props.present.at = { x: (spot[0] + 0.5) / 8, y: (spot[1] + 0.9) / 5 };
     placeProp(props.present);
   }

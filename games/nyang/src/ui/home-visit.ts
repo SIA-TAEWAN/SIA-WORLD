@@ -395,6 +395,9 @@ export function mountPraiseNote(h: PraiseHost) {
       inbox = r;
       const n = praiseNotice(r);
       note.classList.toggle('hidden', !n);
+      // 창 · 문 윗부분을 가리지 않게 6초 뒤 작은 👏 단추로 접는다 (누르면 그대로 답방 · 목록, 닫기는 펼쳤을 때)
+      note.classList.remove('mini');
+      if (n) setTimeout(() => note.isConnected && note.classList.add('mini'), 6000);
       if (n) {
         note.querySelector('.pn-main b')!.textContent = n.text;
         note.querySelector('.pn-main .tag')!.textContent = n.visit ? '구경 가기' : '모두 보기';

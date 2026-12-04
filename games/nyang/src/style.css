@@ -620,8 +620,8 @@ button{font:inherit;color:inherit}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
 
 /* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
-.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:4} /* 벽 가구(z 3) 앞, 바닥 가구(z = 화면 y) 뒤 */
-.xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none}
+.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:2} /* 배경: 러그(z 2) 다음 · 벽 가구(z 3) · 바닥 가구 뒤 — 선반 · 책상을 덮지 않게 */
+.xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none;z-index:2}
 
 /* 다락방 (attic.ts): 거실 층(창 · 문 · 벽지 · 바닥 · 밥 자리 · 화장실 · 트리)을 숨기고 다락방 벽 · 바닥 층을 보인다 */
 .attic-wall,.attic-floor{display:none;pointer-events:none}
@@ -670,6 +670,9 @@ button{font:inherit;color:inherit}
 
 /* 받은 칭찬 알림: 방 무대 위 왼쪽 (오른쪽 위 무대 단추와 겹치지 않게) */
 .praise-note{position:absolute;left:8px;right:64px;top:8px;z-index:4900;display:flex;align-items:center;gap:6px}
+.praise-note.mini{right:auto}
+.praise-note.mini .pn-main{flex:none;min-height:40px;padding:4px}
+.praise-note.mini .pn-main b,.praise-note.mini .pn-main .tag,.praise-note.mini .pn-x{display:none}
 .pn-main{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;background:var(--panel-strong);border:3px solid var(--outline);border-radius:16px;box-shadow:0 3px 0 var(--outline);padding:3px 8px 3px 5px;animation:pn-in .2s ease-out}
 @keyframes pn-in{from{opacity:0;transform:translateY(-6px)}}
 .pn-main:active{transform:translateY(2px);box-shadow:0 1px 0 var(--outline)}
