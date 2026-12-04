@@ -21,6 +21,7 @@ const FACE: Partial<Record<ArtName, { eyes: [number, number][]; mouth: [number, 
 /** CSS translate 속성 (iOS 14.5+) — 없으면 말풍선은 예전처럼 transform 으로 */
 const HAS_TRANSLATE = typeof CSS !== 'undefined' && CSS.supports?.('translate', '1px');
 
+
 /**
  * 자세 그림에서 맨 위 불투명 픽셀 (px, 그림 위 끝에서) — 말풍선 · 💢 · 하트를 '그림 속 머리 꼭대기 위'에 띄우는 기준.
  * public/art/cat/<자세>.png 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
@@ -30,6 +31,16 @@ export const ART_TOP: Record<ArtName, number> = {
   belly: 61, drink: 100, angry: 6,
   'lick-0': 6, 'lick-1': 9, 'lick-2': 15, 'lick-3': 7, 'lick-4': 6, 'lick-5': 7, 'lick-6': 14, 'lick-7': 7,
   'walk-a0': 23, 'walk-a1': 34, 'walk-a2': 28, 'walk-a3': 17, 'walk-a4': 23, 'walk-a5': 34, 'walk-a6': 28, 'walk-a7': 19,
+};
+
+/**
+ * 옆모습 자세의 머리 (px, 그림 기준): dx = 발 기준점(fx)에서 머리 가운데까지 (오른쪽 보는 그림), top = 머리 꼭대기 y.
+ * 그림 맨 위가 꼬리(먹기 · 마시기) · 엉덩이(기지개)라 ART_TOP 대신 쓴다 (2026-12-04 public/art/cat/*.png 에서 잼)
+ */
+export const HEAD_SIDE: Partial<Record<ArtName, { dx: number; top: number }>> = {
+  // 걷기 프레임은 머리가 그림 맨 위 — top 은 ART_TOP 그대로
+  ...Object.fromEntries((['walk-1', 'walk-2', 'walk-a0', 'walk-a1', 'walk-a2', 'walk-a3', 'walk-a4', 'walk-a5', 'walk-a6', 'walk-a7'] as const).map((a) => [a, { dx: 92, top: ART_TOP[a] }])),
+  eat: { dx: 124, top: 134 }, drink: { dx: 124, top: 135 }, stretch: { dx: 77, top: 111 }, belly: { dx: -150, top: 61 },
 };
 
 export interface Spot2 {
@@ -196,6 +207,9 @@ export class CatActor {
     const meta = POSE_ART[art];
     const { x, y, s } = this.screen();
     const lift = (meta.anchor === 'air' ? 40 : 0) + this.lift - this.sink;
+    // 옆모습 자세는 머리가 발 기준점 옆에 있고, 그림 맨 위가 꼬리 · 엉덩이일 수 있다 → 머리 자리를 따로
+    const side = HEAD_SIDE[art];
+    if (side) return { x: x + side.dx * s * this.facing, y: y - lift - (meta.fy - side.top) * s };
     return { x, y: y - lift - (meta.fy - (ART_TOP[art] ?? 6)) * s };
   }
 
@@ -223,6 +237,12 @@ export class CatActor {
   /** 누를 수 있는 그림 */
   get hit(): HTMLElement {
     return this.img;
+  }
+
+  /** 자세 그림의 키 (px, 화면: 발 기준점에서 그림 맨 위 줄까지 — 담요 높이 등, 머리 자리와 따로) */
+  artHeight(): number {
+    const art = POSE_IMAGE[this.pose];
+    return (POSE_ART[art].fy - (ART_TOP[art] ?? 6)) * this.screen().s;
   }
 
   /** 그림을 바닥에서 띄우는 높이 (px, 화면): 공중 자세 40 + 잠자리 · 캣타워 lift − 상자 sink */
@@ -364,8 +384,10 @@ export class CatActor {
     if (this.bubbleUntil) {
       const roomW = this.floor.left * 2 + this.floor.width;
       const half = this.bubbleW / 2;
-      const hx = x + sh + wig;
-      const top = Math.max(4, this.headTop().y - hop - 10 - this.bubbleH);
+      const head = this.headTop();
+      // 옆모습 자세는 머리가 발 옆에 있다 — 💢 · 하트처럼 머리 위에 (headTop 의 x 는 발 x + 머리 쪽 dx)
+      const hx = head.x + sh + wig;
+      const top = Math.max(4, head.y - hop - 10 - this.bubbleH);
       const dx = this.bubbleW ? Math.round(Math.max(6 - (hx - half), Math.min(0, roomW - 6 - (hx + half)))) : 0;
       if (dx !== this.bubbleDx) {
         this.bubbleDx = dx;

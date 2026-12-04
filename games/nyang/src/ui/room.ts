@@ -10,7 +10,7 @@
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
-  BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
+  BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
 import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
@@ -340,6 +340,17 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 상자 속 고양이보다 상자가 앞에
     const box = boxOf();
     if (box) box.el.style.zIndex = String(Number(box.el.style.zIndex) + 3);
+    // 그릇을 덮는 가구는 그릇 뒤로 (고양이 4마리면 기본 방석이 4번째 물그릇을, 앞줄 털실 바구니가 물그릇을 덮었다 — 그릇이 보여야 돌본다)
+    if (attic.place() === 'living' && bowls.size) {
+      const furn = furnish.views.filter((v) => v.f.kind !== 'wall' && v.f.use !== 'rug').map((v) => ({ r: v.el.getBoundingClientRect(), z: Number(v.el.style.zIndex) || 0 }));
+      for (const el of [...bowls.values()].flatMap((b) => [b.food.el, b.water.el])) {
+        const b = el.getBoundingClientRect();
+        const z0 = Number(el.style.zIndex) || 0;
+        let z = z0;
+        for (const f of furn) if (f.z >= z && b.left < f.r.right - 6 && b.right > f.r.left + 6 && b.top < f.r.bottom - 6 && b.bottom > f.r.top + 6) z = f.z + 1;
+        if (z !== z0) el.style.zIndex = String(z);
+      }
+    }
   }
   // ---------- 길 찾기: 가구 · 그릇 · 화장실 발자리를 막힌 칸으로 (배치 · 방이 바뀌면 다시 만든다 — paint · layout 마다 버린다) ----------
   let grid: FloorGrid | null = null;
@@ -512,8 +523,14 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     layout();
     // 선물은 빈 칸에 (가구와 겹치지 않게)
     const occ = new Set<string>();
-    for (const it of attic.items()) occ.add(`${it.x}_${it.y}`), occ.add(`${it.x + 1}_${it.y}`);
-    const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [6, 3], [4, 4]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
+    for (const it of attic.items()) {
+      const fd = FURNITURE_OF[it.id];
+      if (!fd || fd.kind === 'wall') continue;
+      // 가구 칸 + 그림이 위로 솟는 앞 칸 (뒤 칸에 놓으면 그림 뒤에 묻혔다)
+      const back = fd.use === 'tower' || fd.use === 'shelf' || fd.use === 'scratch' || fd.use === 'lamp' ? 2 : 1;
+      for (let dx = 0; dx < fd.w; dx++) for (let dy = -back; dy < fd.h; dy++) occ.add(`${it.x + dx}_${it.y + dy}`);
+    }
+    const spot = [[3, 2], [4, 3], [3, 3], [5, 2], [4, 2], [5, 3], [6, 3], [4, 4], [5, 4], [6, 2], [7, 3], [7, 2]].find(([x, y]) => !occ.has(`${x}_${y}`)) ?? [3, 2];
     props.present.at = { x: (spot[0] + 0.5) / 8, y: (spot[1] + 0.9) / 5 };
     placeProp(props.present);
   }
@@ -706,7 +723,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       // 위 끝: 앉은 자세는 몸 절반(w*0.5), 식빵처럼 낮은 자세는 그림 키의 절반까지만 (얼굴을 덮지 않게)
       const foot = sc.y - a.liftPx();
       // (걷기처럼 프레임마다 머리 높이가 조금씩 다른 자세에서 담요가 들썩이지 않게: 확실히 낮은 자세만 줄인다)
-      const low = (foot - a.headTop().y) * 0.52;
+      const low = a.artHeight() * 0.52;
       const rise = low < w * 0.42 ? low : w * 0.5;
       bl.style.transform = `translate(${sc.x - w / 2}px, ${foot - rise}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);

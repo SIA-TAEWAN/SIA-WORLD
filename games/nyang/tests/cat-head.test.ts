@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { POSE_ART } from '../src/data/poses.gen';
-import { ART_TOP } from '../src/ui/cat';
+import { ART_TOP, HEAD_SIDE } from '../src/ui/cat';
 
 /** 8비트 RGBA PNG 의 알파가 40 넘는 맨 위 줄 (작은 PNG 풀기 — 필터 0 ~ 4) */
 function topRow(file: URL): number {
@@ -63,6 +63,19 @@ describe('말풍선 · 💢 기준: 자세 그림의 머리 꼭대기', () => {
       const top = topRow(new URL(`../public/art/cat/${art}.png`, import.meta.url));
       expect([art, ART_TOP[art]]).toEqual([art, top]);
       expect(top).toBeLessThan(POSE_ART[art].fy);
+    }
+  });
+});
+
+describe('옆모습 자세의 머리 자리 (HEAD_SIDE)', () => {
+  it('있는 자세 그림이고, 머리는 그림 안 · 발 기준점보다 위', () => {
+    for (const [art, h] of Object.entries(HEAD_SIDE) as [keyof typeof POSE_ART, { dx: number; top: number }][]) {
+      const m = POSE_ART[art];
+      expect(m, art).toBeTruthy();
+      expect(h.top, art).toBeGreaterThanOrEqual(ART_TOP[art]);
+      expect(h.top, art).toBeLessThan(m.fy);
+      expect(m.fx + h.dx, art).toBeGreaterThan(0);
+      expect(m.fx + h.dx, art).toBeLessThan(m.w);
     }
   });
 });

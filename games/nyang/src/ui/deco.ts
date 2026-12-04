@@ -172,7 +172,7 @@ export class Furnishing {
         v.front.style.transform = v.el.style.transform;
       }
       // 러그는 늘 바닥에 깔린다 (고양이 · 물건 아래)
-      v.el.style.zIndex = v.f.use === 'rug' ? '2' : String(Math.round(s.y));
+      v.el.style.zIndex = v.f.use === 'rug' ? '1' : String(Math.round(s.y));
     }
   }
 }

@@ -372,10 +372,23 @@ export function mountPraiseNote(h: PraiseHost) {
     // 화면에 보여 준 가장 최근 칭찬 시각까지만 '봤음' — 목록을 받은 같은 초에 온 칭찬을 못 본 채 지우지 않게
     const at = inbox ? (inbox.rows[0]?.at ?? inbox.seenAt) : undefined;
     inbox = null;
+    clearTimeout(foldTimer);
     note.classList.add('hidden');
     if (at != null) void h.api.praiseSeen(at).catch(() => undefined);
   };
+  // 6초 뒤 작은 👏 로 접기 (다시 불러오거나 접힌 것을 누르면 다시 펼치고 6초)
+  let foldTimer = 0;
+  const fold = () => {
+    clearTimeout(foldTimer);
+    note.classList.remove('mini');
+    foldTimer = window.setTimeout(() => note.isConnected && note.classList.add('mini'), 6000);
+  };
   note.querySelector('.pn-main')!.addEventListener('click', () => {
+    if (note.classList.contains('mini')) {
+      sfx('click');
+      fold();
+      return;
+    }
     const n = praiseNotice(inbox);
     if (!n || !h.calm()) return;
     sfx('click');
@@ -395,6 +408,8 @@ export function mountPraiseNote(h: PraiseHost) {
       inbox = r;
       const n = praiseNotice(r);
       note.classList.toggle('hidden', !n);
+      // 창 · 문 윗부분을 가리지 않게 6초 뒤 작은 👏 단추로 접는다 (누르면 그대로 답방 · 목록, 닫기는 펼쳤을 때)
+      fold();
       if (n) {
         note.querySelector('.pn-main b')!.textContent = n.text;
         note.querySelector('.pn-main .tag')!.textContent = n.visit ? '구경 가기' : '모두 보기';
