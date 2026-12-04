@@ -53,6 +53,12 @@ const WALK_CYCLE = ['walkA0', 'walkA1', 'walkA2', 'walkA3', 'walkA4', 'walkA5', 
 export const walkPose = (n: number) => (Number.isFinite(n) ? WALK_CYCLE[((n % 8) + 8) % 8] : WALK_CYCLE[0]);
 export const LICK_POSES = ['lick0', 'lick1', 'lick2', 'lick3', 'lick4', 'lick5', 'lick6', 'lick7'] as const;
 export type Pose = keyof typeof POSE_IMAGE;
+/**
+ * 누른 뒤 지난 시간(ms) → 핥기 칸 (8fps). 음수 · NaN 도 0번 칸으로 —
+ * requestAnimationFrame 이 주는 시각은 그 프레임의 시작이라, 같은 프레임 안에서 누른 때(performance.now())보다 몇 ms 이를 수 있다.
+ * 2026-12-04: 그때 -1 % 8 = -1 → 없는 자세가 되어 방 그리기(frame)가 통째로 멈췄다 (츄르를 눌러도 반응 없음 · 말풍선 어긋남).
+ */
+export const lickPose = (ms: number): Pose => LICK_POSES[Math.floor(Math.max(0, ms || 0) / 125) % LICK_POSES.length];
 
 /** 그림 주소 (배포는 상대 경로라 문서 주소 기준으로 만든다) */
 export const artUrl = (rel: string) => new URL(rel, document.baseURI).href;
