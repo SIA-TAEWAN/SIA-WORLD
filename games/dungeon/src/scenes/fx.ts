@@ -105,6 +105,16 @@ export class Fx {
       });
     }
   }
+  /** 하늘에서 화면 전체로 내리는 눈 (얼음 폭풍): 위에서 고르게 시작해 바닥까지 내려오며 살짝 흔들림 */
+  snow(n: number, colors: number[], delayMax = 0, w = 960, h = 540) {
+    for (let i = 0; i < n; i++) {
+      const vy = 3.2 + Math.random() * 2.4;
+      this.parts.push({
+        x: Math.random() * w, y: -20 - Math.random() * 60, vx: (Math.random() - 0.5) * 1.6, vy, g: 0, life: Math.ceil((h + 40) / vy), max: Math.ceil((h + 40) / vy),
+        size: 4 + Math.random() * 7, color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax),
+      });
+    }
+  }
   /** 번개 줄기: (x0,y0) → (x1,y1) 꺾인 선 (깜빡이며 다시 꺾임) */
   lightning(x0: number, y0: number, x1: number, y1: number, color = 0xffe066, life = 18, width = 6, delay = 0) {
     this.jags.push({ pts: [x0, y0, x1, y1], life, max: life, color, width, delay });
