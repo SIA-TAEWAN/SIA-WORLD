@@ -26,10 +26,10 @@ export interface ComboHit {
 /** 특수 버튼 (PRD 「특수 버튼」) */
 export type SpecialDef =
   | { kind: 'guard'; up: number; down: number; walkPct: number }
-  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해 · 굳힘은 던지는 아이템과 같다 (구슬 · 단검 = 던지는 단검, 화살 = 화살 아이템 — 규칙 5) */
+  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해 · 굳힘은 던지는 아이템과 같다 (SPECIAL_SHOT_DMG: 단검 8 · 화살 11 · 구슬 17 — 규칙 6) */
   | { kind: 'shot'; shot: 'orb' | 'arrow' | 'knife'; len: number; at: number; speed: number }
-  /** 언데드 없애기: 동작 len, at 틱에 빛, 반지름 px, 기다리는 시간 cd, 다른 요괴 밀기 · 굳히기 */
-  | { kind: 'turn'; len: number; at: number; radius: number; cd: number; push: number; stun: number; shadowPct: number };
+  /** 언데드 없애기: 동작 len, at 틱에 빛, 반지름 px, 기다리는 시간 cd, 다른 요괴는 피해 dmg (레벨 · 무기 배율, 규칙 6) + 밀기 · 굳히기 */
+  | { kind: 'turn'; len: number; at: number; radius: number; cd: number; push: number; stun: number; shadowPct: number; dmg: number };
 
 export interface ClassDef {
   id: ClassId;
@@ -80,18 +80,18 @@ const KNIGHT: ClassDef = {
   walkY10: 18,
   jump10: 106,
   combo: [
-    { len: 27, at: 8, dmg: 10, reach: 92, down: false, step: 6 },
-    { len: 27, at: 8, dmg: 10, reach: 92, down: false, step: 6 },
-    { len: 36, at: 12, dmg: 14, reach: 104, down: true, step: 10 },
+    { len: 27, at: 8, dmg: 11, reach: 92, down: false, step: 6 },
+    { len: 27, at: 8, dmg: 11, reach: 92, down: false, step: 6 },
+    { len: 36, at: 12, dmg: 15, reach: 104, down: true, step: 10 },
   ],
   comboRest: 12,
   dash: { len: 20, speed10: 62, teleport: false, dist: 0 },
-  dashAtk: { len: 30, at: 4, until: 14, dmg: 14, reach: 96 },
-  slide: { len: 26, until: 18, dmg: 10, reach: 70, speed10: 60, roll: false },
-  upper: { len: 32, at: 9, dmg: 14, reach: 92 },
-  jumpAtk: { from: 4, dmg: 12, reach: 86 },
-  downAtk: { dmg: 14, radius: 80, recover: 22 },
-  mega: { len: 38, at: 10, dmg: 16, radius: 130, costPct: 5, minPct: 10 },
+  dashAtk: { len: 30, at: 4, until: 14, dmg: 15, reach: 96 },
+  slide: { len: 26, until: 18, dmg: 11, reach: 70, speed10: 60, roll: false },
+  upper: { len: 32, at: 9, dmg: 15, reach: 92 },
+  jumpAtk: { from: 4, dmg: 13, reach: 86 },
+  downAtk: { dmg: 15, radius: 80, recover: 22 },
+  mega: { len: 38, at: 10, dmg: 17, radius: 130, costPct: 5, minPct: 10 },
   special: { kind: 'guard', up: 9, down: 9, walkPct: 40 },
   spells: [],
   halfSpells: false,
@@ -117,12 +117,12 @@ const MAGE: ClassDef = {
   ],
   comboRest: 12,
   dash: { len: 16, speed10: 0, teleport: true, dist: 140 },
-  dashAtk: { len: 32, at: 4, until: 14, dmg: 11, reach: 90 },
-  slide: { len: 26, until: 18, dmg: 8, reach: 66, speed10: 56, roll: false },
-  upper: { len: 34, at: 10, dmg: 11, reach: 86 },
+  dashAtk: { len: 32, at: 4, until: 14, dmg: 10, reach: 90 },
+  slide: { len: 26, until: 18, dmg: 10, reach: 66, speed10: 56, roll: false },
+  upper: { len: 34, at: 10, dmg: 10, reach: 86 },
   jumpAtk: { from: 4, dmg: 10, reach: 80 },
-  downAtk: { dmg: 11, radius: 76, recover: 24 },
-  mega: { len: 38, at: 10, dmg: 13, radius: 130, costPct: 5, minPct: 10 },
+  downAtk: { dmg: 10, radius: 76, recover: 24 },
+  mega: { len: 38, at: 10, dmg: 12, radius: 130, costPct: 5, minPct: 10 },
   special: { kind: 'shot', shot: 'orb', len: 45, at: 12, speed: 9 },
   spells: ['arrow', 'fireball', 'bolt', 'haste', 'ice', 'meteor'],
   halfSpells: false,
@@ -185,7 +185,7 @@ const CLERIC: ClassDef = {
   jumpAtk: { from: 4, dmg: 12, reach: 84 },
   downAtk: { dmg: 14, radius: 80, recover: 22 },
   mega: { len: 38, at: 10, dmg: 16, radius: 130, costPct: 5, minPct: 10 },
-  special: { kind: 'turn', len: 48, at: 18, radius: 230, cd: 480, push: 70, stun: 42, shadowPct: 40 },
+  special: { kind: 'turn', len: 48, at: 18, radius: 230, cd: 480, push: 70, stun: 42, shadowPct: 40, dmg: 80 },
   spells: ['heal', 'hold', 'bless', 'holy'],
   halfSpells: false,
   holyMacePct: 150,

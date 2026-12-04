@@ -260,8 +260,8 @@ describe('줄임 글자 · 메시지', () => {
 
 describe('두 기기 (봇 둘, 가짜 망)', () => {
   it('직접 연결(순서대로 · 40~150ms + 가끔 300ms): 1장을 끝까지 · 상점 · 갈림길 · 2장 시작 — 손님 확정 = 방장, 서버 다시 돌리기 = 방장', () => {
-    // 시드 21: 손님 봇이 상점에서 실제로 무언가 사는 판 (아래 'buy' 확인 — 규칙을 바꿔 금화가 달라지면 시드를 다시 고른다)
-    const p = makePair({ lat: 40, jitter: 110, spike: [0.02, 300], ordered: true, fast: true }, ['knight', 'cleric'], 21);
+    // 시드 3: 손님 봇이 상점에서 실제로 무언가 사는 판 (아래 'buy' 확인 — 규칙을 바꿔 금화가 달라지면 시드를 다시 고른다)
+    const p = makePair({ lat: 40, jitter: 110, spike: [0.02, 300], ordered: true, fast: true }, ['knight', 'cleric'], 3);
     play(p, 40 * 60_000, reached2);
     expect(reached2(p.host.s)).toBe(true);
     drain(p);
@@ -319,7 +319,7 @@ describe('두 기기 (봇 둘, 가짜 망)', () => {
   });
 
   it('손님 상태가 어긋나면(일부러 망가뜨림) 지문으로 알아채고 전체 상태로 다시 맞춘다', () => {
-    const p = makePair({ lat: 50, jitter: 50, ordered: true, fast: true }, ['knight', 'cleric'], 5);
+    const p = makePair({ lat: 50, jitter: 50, ordered: true, fast: true }, ['knight', 'cleric'], 3);
     play(p, 60_000, () => false, { atMs: 20_000, fn: (q) => { q.guest.s.players[0].gold += 7; } });
     expect(p.gs.desyncs).toBeGreaterThan(0);
     expect(p.gs.resyncs).toBeGreaterThan(0);

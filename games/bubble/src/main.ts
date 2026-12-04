@@ -20,7 +20,7 @@ import { ChunkSender } from './game/chunks.ts';
 import { Input, fireInfoOf } from './game/input.ts';
 import { botInput, newBotMemo } from './bot.ts';
 import { mountTouch, isTouchDevice } from './ui/touch.ts';
-import { $, LOCK, closePop, esc, face, full, popOpen, popup, toast } from './ui/dom.ts';
+import { $, LOCK, closePop, esc, face, full, known, num, popOpen, popup, toast } from './ui/dom.ts';
 import { ApiError, createLocalApi, createSupabaseApi, localCanBuyCat, reasonText, type BubbleApi, type BubbleInfo, type ChunkPlayer } from './net/api.ts';
 import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LAG, LOCAL_LOCKED, LOCAL_MODE, LOCAL_REGION, LOCAL_ROUND, LOCAL_SEED, ROOM_PARAM, placeLocalItem } from './net/local.ts';
 import { LocalChannel, SupaChannel } from './net/channel.ts';
@@ -750,7 +750,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
   const total = s.players.reduce((a, p) => a + p.score, 0);
   const who = (i: number) => `
     <div class="duo-p ${i === duo.me ? 'me' : ''}">
-      <img src="${full(duo.chars[i])}" alt="">
+      <img src="${full(known(duo.chars[i], CHAR_IDS, 'rat'))}" alt="">
       <div class="nm" data-nobrand>${esc(duo.names[i] ?? '')}</div>
       <div class="sc">${s.players[i].score.toLocaleString()}</div>
     </div>`;
@@ -798,11 +798,14 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
     }
     if (!rec.ok) { el.innerHTML = `<div class="err">기록을 보내지 못했어요<br><small>${esc(rec.why ?? '')}</small></div>`; return; }
     const r = rec.players[duo.me];
-    const newBest = r ? r.best > cur.bestBefore && r.best === total : false;
+    // 손님: rec 는 방장 기기가 보낸 값 — 숫자만 화면에 (문자열이 innerHTML 로 들어가지 않게)
+    const best = num(r?.best);
+    const duoRank = num(rec.duoRank);
+    const newBest = best !== null ? best > cur.bestBefore && best === total : false;
     el.innerHTML = `
       ${newBest ? '<div class="new">🏅 둘이 최고 기록!</div>' : ''}
-      <div class="row"><span>둘이 최고 점수</span><b>${(r?.best ?? Math.max(total, cur.bestBefore)).toLocaleString()}</b></div>
-      <div class="row"><span>둘이 랭킹</span><b>${rec.duoRank ? `${rec.duoRank}위` : '-'}</b></div>
+      <div class="row"><span>둘이 최고 점수</span><b>${(best ?? Math.max(total, cur.bestBefore)).toLocaleString()}</b></div>
+      <div class="row"><span>둘이 랭킹</span><b>${duoRank ? `${duoRank}위` : '-'}</b></div>
       <div class="row"><span>시아코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
     if (r?.gotCoin) sfx('coin');
     if (newBest) sfx('newRecord');
