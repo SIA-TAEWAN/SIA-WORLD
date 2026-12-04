@@ -6,7 +6,7 @@ import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
 (globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
+  DRAIN_TICKS, FIRE_HOLD, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, holdFire, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import { canStart, cleanMeta, leaderOf, maxStart, roomsFrom, seatOf, type Mate } from '../src/duo/room.ts';
@@ -477,5 +477,86 @@ describe('손님 화면: 방장이 한 일의 사건', () => {
     // 내 것은 예측에서 한 번만 (확정 때 다시 내지 않는다)
     expect(guestFires).toBeGreaterThan(2);
     expect(mine).toBe(guestFires);
+  });
+});
+
+describe('밀린 손님 입력 줄 줄이기 (직접 연결)', () => {
+  /** 직접 연결(틱마다 보냄, 한쪽 15 ms)에서 손님 → 방장 길이 3초마다 150 ms 막혔다가 한꺼번에 온다 */
+  function burstRun(frames: number) {
+    let now = 0;
+    const q: { at: number; to: 'h' | 'g'; m: NetMsg }[] = [];
+    const fns = { h: new Set<(m: NetMsg) => void>(), g: new Set<(m: NetMsg) => void>() };
+    const link = (me: 'h' | 'g'): Link => ({
+      send: (m) => {
+        const stall = me === 'g' && now % 3000 < 150 ? 150 - (now % 3000) : 0;
+        q.push({ at: now + 15 + stall, to: me === 'h' ? 'g' : 'h', m: JSON.parse(JSON.stringify(m)) });
+      },
+      onMsg: (fn) => { fns[me].add(fn); return () => fns[me].delete(fn); },
+      fast: () => true,
+    });
+    const chars = [{ character: 'rat' }, { character: 'tiger' }];
+    const game = () => { const g = createGame({ seed: 5, startRegion: 2, players: chars }); for (const p of g.players) p.lives = 99; return g; };
+    const hostRun = new Run(game()), guestRun = new Run(game());
+    const host = new HostSession(link('h'), 'run1', hostRun, () => now);
+    const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
+    const hm = newBotMemo(), gm = newBotMemo();
+    const ahead: number[] = [], size: number[] = [];
+    for (let f = 0; f < frames && !hostRun.over; f++) {
+      hostRun.update(DT, () => [botInput(hostRun.s, 0, hm), host.guestInput()]);
+      now += DT;
+      q.sort((a, b) => a.at - b.at);
+      while (q.length && q[0].at <= now) { const x = q.shift()!; fns[x.to].forEach((fn) => fn(x.m)); }
+      guest.update(DT);
+      guest.frame(DT, () => botInput(guest.view.s, 1, gm));
+      ahead.push(guest.ahead); size.push(host.queue.size);
+    }
+    return { host, guest, hostRun, guestRun, ahead, size };
+  }
+  const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+  it('몰려와 쌓인 줄은 1초쯤 안에 줄어, 손님 화면이 앞질러 예측하는 폭이 작게 유지된다', () => {
+    const r = burstRun(1500); // 25초
+    // 막힘이 풀리고 1.5초 뒤 ~ 다음 막힘 전: 줄은 한두 개, 예측은 왕복(2틱) + 여유
+    const calm = (a: number[]) => a.filter((_, f) => { const ms = (f * DT) % 3000; return ms > 1700 && ms < 2900 && f > 200; });
+    expect(Math.max(...calm(r.size))).toBeLessThanOrEqual(2);
+    expect(median(calm(r.ahead))).toBeLessThanOrEqual(5);
+    expect(r.host.queue.drained).toBeGreaterThan(0);
+    expect(r.guest.desyncs).toBe(0);
+  });
+});
+
+describe('밀린 줄 줄이기 · 거품 누름 미루기 (작은 것)', () => {
+  it('누름 사이의 뗌은 건너뛰지 않는다 (점프 · 뗌 · 점프 가 이어 붙지 않게) · 서버를 거칠 때는 2초를 본다', () => {
+    const q = new GuestInputQueue();
+    const J = INPUT.JUMP;
+    const vals = [...Array(DRAIN_TICKS + 2).fill(0), J, 0, J, 0, 0, 0, 0, 0];
+    q.push(vals.length - 1, vals, 0);
+    const got: number[] = [];
+    // 줄을 길게 유지 (4개 여유) 하며 하나씩 꺼낸다
+    let fed = vals.length - 1;
+    for (let i = 0; i < DRAIN_TICKS + 6; i++) { got.push(q.next(0)); q.push(++fed, [0], 0); }
+    expect(q.drained).toBeGreaterThan(0);
+    const edges = got.filter((v, i) => v & J && !((got[i - 1] ?? 0) & J)).length;
+    expect(edges).toBe(2);
+    const slow = new GuestInputQueue();
+    slow.push(29, Array(30).fill(0), 0);
+    for (let i = 0; i < DRAIN_TICKS + 6; i++) slow.next(0, false);
+    expect(slow.drained).toBe(0);
+  });
+  it('일찍 닿은 2P 거품 누름은 쏠 수 있는 틱에 나간다 · 라운드 시작 글자 동안에는 미루지 않는다', () => {
+    const s = createGame({ seed: 1, startRegion: 1, players: [{ character: 'rat' }, { character: 'ox' }] });
+    const hold = { carry: 0, n: 0 };
+    s.players[1].fireCd = 3;
+    expect(holdFire(s, 1, INPUT.FIRE, hold)).toBe(INPUT.FIRE); // intro: 그대로
+    expect(hold.carry).toBe(0);
+    s.phase = 'play';
+    expect(holdFire(s, 1, INPUT.FIRE | INPUT.LEFT, hold)).toBe(INPUT.LEFT);
+    s.players[1].fireCd = 2;
+    expect(holdFire(s, 1, 0, hold)).toBe(0);
+    s.players[1].fireCd = 1;
+    expect(holdFire(s, 1, 0, hold)).toBe(INPUT.FIRE);
+    expect(hold).toEqual({ carry: 0, n: 0 });
+    s.players[1].fireCd = FIRE_HOLD + 2; // 너무 이르면 미루지 않는다 (원래처럼 버려짐)
+    expect(holdFire(s, 1, INPUT.FIRE, hold)).toBe(INPUT.FIRE);
   });
 });

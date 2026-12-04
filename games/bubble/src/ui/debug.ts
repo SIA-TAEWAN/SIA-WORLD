@@ -1,7 +1,7 @@
 /**
  * 확인용 표시 (임시, 2026-12-03): 둘이 하기에서 실제 기기(아이폰 방장 · 안드로이드 손님)만 바로 끊기는 문제를 찾으려고
  * 방 연결에서 일어난 일과 잡히지 않은 오류를 화면 아래에 글자로 보여 준다. 사용자가 그 글자를 읽어 준다.
- * 둘이 하기 방에 들어가면 켜지고(debugOn), 주소에 ?debug=1 이면 처음부터. 원인을 찾으면 debugOn 호출을 지운다.
+ * 주소에 ?debug=1 을 붙였을 때만 보인다 (2026-12-04 까지는 둘이 하기 방에 들어가면 늘 켜졌다 — DuoRoom 의 debugOn 호출).
  */
 declare const __BUILD__: string | undefined;
 /** 배포한 커밋 앞 7자 — 두 기기가 같은 버전인지 본다 */
@@ -21,8 +21,6 @@ function draw() {
   }
   box.textContent = [`버전 ${BUILD}  ${status}`, ...events].filter(Boolean).join('\n');
 }
-
-export function debugOn() { on = true; draw(); }
 
 /** 지금 상태 한 줄 (계속 바뀌는 값) */
 export function debugLine(text: string) { status = text; draw(); }

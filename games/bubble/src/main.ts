@@ -620,7 +620,8 @@ function watchDuo() {
   const g = duo.guest;
   const pm = g ? ` 예측=${g.ahead}틱/${g.predictMs.toFixed(1)}ms(판최대 ${g.predictMax.toFixed(1)}) 건너뜀=${g.skips} 뒤로=${g.backs}` : '';
   if (g) g.predictMs = 0;
-  debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
+  const hq = duo.host ? ` 손님줄=${duo.host.queue.size} 줄임=${duo.host.queue.drained}` : '';
+  debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm}${hq} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)

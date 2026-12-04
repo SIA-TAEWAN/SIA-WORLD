@@ -12,7 +12,7 @@
  *    아니면 방 채널로. 직접 받은 메시지도 방 채널로 받은 것과 똑같이 처리한다. ?p2p=0 이면 쓰지 않는다 (확인용).
  */
 import type { Channel, Member, NetMsg } from '../net/channel.ts';
-import { debugEvent, debugOn } from '../ui/debug.ts';
+import { debugEvent } from '../ui/debug.ts';
 import { DIRECT, P2PLink, hasWebRtc, newPc, readSignal, type P2PState, type PcFactory } from '../net/p2p.ts';
 
 export const SEATS = 2;
@@ -244,7 +244,6 @@ export class DuoRoom {
       name: me.name, char: init.char, ready: false, at: init.creator ? Date.now() : JOINING_AT, title: cleanTitle(init.title), lock: !!init.pwHash,
       pw: init.pwHash, reg: init.reg, start: 1, away: typeof document !== 'undefined' && document.hidden, busy: false, ok: init.creator, v: 0,
     };
-    debugOn();
     this.ch = open<RoomMeta>(`bubble:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));
     this.ch.onMessage((m) => this.onMessage(m));

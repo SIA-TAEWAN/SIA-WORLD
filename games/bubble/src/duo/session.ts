@@ -12,7 +12,7 @@ import type { NetMsg } from '../net/channel.ts';
 import type { GameEvent } from '../rules.ts';
 import { DT, Run } from '../game/run.ts';
 import {
-  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, RemoteTrack, combine2, predictAll, readFull, readGuestInput, readHostInput, syncHash,
+  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, RemoteTrack, combine2, holdFire, predictAll, readFull, readGuestInput, readHostInput, syncHash,
 } from '../net/sync.ts';
 
 export interface Link {
@@ -42,8 +42,14 @@ export class HostSession {
     };
   }
 
-  /** 이번 틱 2P 입력 */
-  guestInput(): number { return this.queue.next(this.now()); }
+  /** 미룬 손님 거품 누름 (holdFire) */
+  private fireHold = { carry: 0, n: 0 };
+
+  /** 이번 틱 2P 입력: 줄에서 하나 꺼내고, 일찍 닿은 거품 누름은 쏠 수 있는 틱까지 미룬다 (sync.ts holdFire) */
+  guestInput(): number {
+    if (this.queue.dropped) return 0;
+    return holdFire(this.run.s, 1, this.queue.next(this.now(), !!this.link.fast?.()), this.fireHold);
+  }
 
   /** 손님 소식이 끊긴 시간 (ms) */
   lastHeard() { return this.queue.silentMs(this.now()); }

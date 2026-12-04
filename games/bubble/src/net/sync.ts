@@ -30,6 +30,13 @@ export const HASH_EVERY = 120;
 export const STALE_MS = 500;
 /** 방장 쪽 손님 입력 줄이 이보다 길면 앞을 버린다 (틱) */
 export const QUEUE_MAX = 8;
+/** 방장 쪽 손님 입력 줄: 이 틱 수 동안 줄이 DRAIN_KEEP 보다 길기만 했으면 하나 건너뛴다 (밀린 줄 줄이기) */
+export const DRAIN_TICKS = 12;
+/** 서버를 거칠 때 (4틱 묶음 · 40~150 ms 들쭉날쭉): 2초 */
+export const DRAIN_TICKS_SLOW = 120;
+/** 일찍 닿은 거품 누름을 미뤄 주는 최대 틱 (줄이 한 번에 당겨질 수 있는 만큼 ≈ QUEUE_MAX) */
+export const FIRE_HOLD = 8;
+export const DRAIN_KEEP = 2; // 꺼내기 전 길이 — 여유 한 개는 남긴다 (조금 늦게 와도 빈 줄이 되지 않게)
 /** 예측으로 앞서 돌리는 최대 틱 (직접 연결 ≈ 5~15틱, 시드니 서버를 거치면 40~60틱). 넘으면 손님 화면이 거기서 기다린다 */
 export const PREDICT_MAX = 90;
 /** 거품 · 점프: 버려지는 값에서도 누름은 살린다 */
@@ -116,6 +123,10 @@ export class GuestInputQueue {
   usedQ = -1;
   /** 끊긴 손님: 이 판 끝까지 0 */
   dropped = false;
+  /** 최근 틱 동안 줄이 가장 짧았을 때의 길이 · 센 틱 수 · 건너뛴 입력 수 (확인용) */
+  private low = Infinity;
+  private lowTicks = 0;
+  drained = 0;
 
   push(q: number, values: readonly number[], now: number) {
     if (this.dropped) return;
@@ -134,8 +145,24 @@ export class GuestInputQueue {
   }
 
   /** 이번 틱에 쓸 손님 입력 */
-  next(now: number): number {
+  next(now: number, fast = true): number {
     if (this.dropped) return 0;
+    // 밀린 줄 줄이기: 손님과 방장은 같은 빠르기로 넣고 꺼내므로, 한 번 몰려와 쌓인 줄은 저절로 줄지 않는다 (QUEUE_MAX 까지 차서
+    // 손님 입력이 늘 0.1초쯤 늦게 쓰였고, 그만큼 손님 화면이 길게 앞질러 예측해 자주 고쳐졌다). 최근 DRAIN_TICKS 틱 동안 줄이
+    // 한 번도 DRAIN_KEEP 아래로 내려가지 않았으면 남는 것이므로 하나를 건너뛴다 (거품 · 점프 누름은 다음 값에 합친다).
+    // 들쭉날쭉 와서 줄이 바닥까지 내려가는 동안에는 건드리지 않는다 — 그만큼은 필요한 여유다. 서버를 거칠 때(fast 아님)는
+    // 늦게 오는 묶음이 흔하므로 훨씬 길게(2초) 지켜본 뒤에만 줄인다.
+    this.low = Math.min(this.low, this.queue.length);
+    if (++this.lowTicks >= (fast ? DRAIN_TICKS : DRAIN_TICKS_SLOW)) {
+      let wait = false;
+      if (this.low > DRAIN_KEEP && this.queue.length > 1) {
+        const a = this.queue[0], b = this.queue[1];
+        // 누름 사이의 뗌(JUMP · 0 · JUMP 의 0)을 건너뛰면 두 누름이 이어 붙어 둘째가 사라진다 → 다음 틱에 다시 본다
+        if (this.last & b.v & ~a.v & PRESS) wait = true;
+        else { this.queue.shift(); b.v |= a.v & PRESS; this.drained++; }
+      }
+      if (!wait) { this.low = Infinity; this.lowTicks = 0; }
+    }
     const a = this.queue.shift();
     if (a) { this.last = a.v; this.usedQ = a.q; return a.v; }
     if (now - this.lastAt > STALE_MS) this.last = 0;
@@ -148,6 +175,25 @@ export class GuestInputQueue {
   /** 마지막 소식 뒤 지난 시간 (ms) */
   silentMs(now: number) { return now - this.lastAt; }
   get size() { return this.queue.length; }
+}
+
+/**
+ * 손님(2P) 거품 누름 미루기 — 방장이 실제로 쓸 값과 다음 틱으로 넘길 누름. 손님은 다시 쏠 수 있는 바로 그 틱에 누름을 보내는데,
+ * 줄이 당겨져(밀린 줄 줄이기 · 넘쳐서 버림) 몇 틱 일찍 닿으면 엔진이 그 누름을 버려 한 발이 통째로 빠진다.
+ * 쏠 수 있는 틱까지(최대 FIRE_HOLD) 미뤄 준다. 손님 예측(predictAll)도 같은 규칙을 써야 화면이 방장과 같다.
+ * hold = { carry: 넘긴 누름, n: 이어서 미룬 틱 수 } 를 고쳐 쓴다.
+ */
+export function holdFire(s: GameState, pi: number, v: number, hold: { carry: number; n: number }): number {
+  v |= hold.carry;
+  hold.carry = 0;
+  const p = s.players[pi];
+  if (v & INPUT.FIRE && p && s.phase !== 'intro' && p.mode === 'play' && !p.carried && !(p.prev & INPUT.FIRE)
+    && p.fireCd > 1 && p.fireCd <= FIRE_HOLD + 1 && hold.n < FIRE_HOLD) {
+    hold.carry = INPUT.FIRE; hold.n++;
+    return v & ~INPUT.FIRE;
+  }
+  hold.n = 0;
+  return v;
 }
 
 // ---------------- 방장: 쓴 입력 줄 보내기 ----------------
@@ -270,8 +316,10 @@ export function predictAll(s: GameState, n: number, me: number, other: number, m
   if (isOver(c) || !c.players[me]) return { s: c, steps };
   const inp = c.players.map(() => 0);
   const k = Math.min(mine.length, PREDICT_MAX);
+  // 방장이 손님(2P) 거품 누름을 미뤄 주는 규칙을 똑같이 (방장이 넘겨 둔 누름은 알 수 없어 0 에서 시작)
+  const hold = { carry: 0, n: 0 };
   for (let i = 0; i < k; i++) {
-    inp[me] = mine[i];
+    inp[me] = me === 1 ? holdFire(c, 1, mine[i], hold) : mine[i];
     if (inp.length > 1) inp[1 - me] = other;
     step(c, inp);
     steps.push({ n: n + i + 1, events: c.events.slice() });
