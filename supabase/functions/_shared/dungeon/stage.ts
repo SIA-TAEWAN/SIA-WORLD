@@ -95,8 +95,8 @@ export function openChest(s: GameState, pr: Prop, p: Hero) {
 function scatter(s: GameState, pr: Prop, items: readonly string[]) {
   items.forEach((it, i) => {
     const x = pr.x + (i - idiv(items.length - 1, 2)) * 26 * P;
-    dropItem(s, it, x, pr.y);
-    if (pr.alt) s.drops[s.drops.length - 1].z = pr.alt * P;
+    // 한도에 걸려 안 떨어졌으면 높이를 다른 물건에 매기지 않는다
+    if (dropItem(s, it, x, pr.y) && pr.alt) s.drops[s.drops.length - 1].z = pr.alt * P;
   });
 }
 

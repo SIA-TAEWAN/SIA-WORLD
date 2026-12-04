@@ -12,7 +12,7 @@ export * from './data/levels.ts';
 export * from './data/combat.ts';
 
 /** 규칙 버전 — 같은 입력이 다른 결과를 내는 변경이면 올린다 (서버 SQL 과 같이, M4부터) */
-export const DUNGEON_RULES = 3;
+export const DUNGEON_RULES = 4;
 
 /** 1초 = 60틱 */
 export const TPS = 60;
@@ -59,6 +59,8 @@ export const LIMITS = {
   enemies: 10,
   shots: 40,
   drops: 40,
+  /** 상자 물건 · 저주 무기 · 성검은 drops 를 넘어도 떨어뜨린다 — 이 수까지 */
+  dropsHard: 80,
   /** 한 번에 받는 기록 (장 하나 ≈ 25,000틱, 한 판 8장 ≈ 60분 — 넉넉히 90분) */
   runTicks: 60 * 60 * 90,
   logChars: 2_000_000,

@@ -4,7 +4,7 @@
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
  * 서버 (M4, 176_dungeon.sql · dungeon-finish): 로그인(shared/auth.js — 닫힌 게임이면 로비로) → dungeon_start 가 정한 시드로 판 →
  * 장을 깰 때 · 다음 장을 시작할 때(저장 지점) · 끝날 때 기록 조각을 ./net/chunks.ts 로 보낸다 (서버가 같은 엔진으로 다시 돌려 시아코인 · 최고 점수).
- * 나갔다 오면 타이틀의 [이어하기] 로 저장한 장 처음부터 (dungeon_load).
+ * 나갔다 오면 타이틀의 [이어하기] 로 저장 지점(장 처음 · 상점 · 갈림길 입구)부터 (dungeon_load — 그 사이 쓴 이어하기는 돌아오지 않는다).
  * 둘이 하기 (M2, 시아보글 방식): 타이틀 → 방 목록 · 대기실 (./duo/ui.ts) → 판 (방장 기기가 엔진 · 기록 · 조각 보내기, 손님 기기는 방장이 보낸
  * 입력 · 명령 줄로 같은 엔진 + 롤백 예측 — ./duo/session.ts) → 결과 → 대기실. 끊김 · 숨긴 탭은 watchDuo.
  * 테스트 모드 ?local=1 (localhost) 은 서버 없이 — 둘이 하기는 같은 브라우저 창 두 개의 방(BroadcastChannel), ?duo=bot 이면 2P = 봇. 주소 값은 ./net/local.ts.
@@ -210,7 +210,7 @@ function showTitle() {
         <div class="sub">다섯 모험가가 요괴에게 빼앗긴 십이지 땅을 되찾아요</div>
         ${best}
         <div class="menu-btns">
-          ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
+          ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))}${sv.at === 'shop' ? ' 깬 뒤 상점' : sv.at === 'route' ? ' 깬 뒤 갈림길' : ''} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
           <button class="btn ${sv ? '' : 'primary big'}" id="solo" type="button">${sv ? '새로 하기' : '혼자 하기 ▶'}</button>
           <button class="btn" id="duo" type="button">둘이 하기 👫${LOCAL_DUO ? ' <small class="tag">봇 친구</small>' : ''}</button>
           <div class="row">
@@ -620,7 +620,7 @@ function askCurse(drop: number) {
 function endRun() {
   const cur = current;
   if (!cur) return;
-  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장한 장 처음부터 이어할 수 있다)
+  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장 지점(장 시작 · 상점 · 갈림길 입구)부터 이어할 수 있다)
   if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, 'mid'); }
   const online = cur.online;
   if (online) {
@@ -1048,8 +1048,9 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   // 서버 판을 도중에 그만둠 → [이어하기] (저장한 장 처음부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
   const quit = !online && !!net && net.quit && !net.sender.dead;
   const duoQuit = !!online && online.quit && !s.phase.startsWith('end') && s.phase !== 'over';
-  // 저장 지점은 장 시작이라, 장을 깬 뒤 상점 · 갈림길에서 그만둬도 그 장 처음부터
-  const saveCh = Math.max(1, s.chapter);
+  // 저장 지점 = 장 시작 · 상점 입구 · 갈림길 입구 (server.ts isSavePoint) — 상점 · 갈림길에서 그만두면 그 입구부터
+  const savePlace = s.phase === 'shop' ? `${s.chapter}장을 깬 뒤 상점부터` : s.phase === 'route' ? `${s.chapter}장을 깬 뒤 갈림길부터`
+    : `${Math.max(1, s.chapter)}장 처음부터`;
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;
@@ -1078,8 +1079,8 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
           ${rows}
           ${net || (online && !LOCAL_MODE) ? '<div class="row" id="srv"></div>' : ''}
         </div>
-        ${quit ? `<div class="small">저장한 ${saveCh}장 처음부터 이어할 수 있어요</div>` : ''}
-        ${duoQuit && !LOCAL_MODE ? `<div class="small">대기실에서 [이어하기]를 고르면 둘이 ${saveCh}장 처음부터 다시 할 수 있어요</div>` : ''}
+        ${quit ? `<div class="small">저장한 ${savePlace} 이어할 수 있어요</div>` : ''}
+        ${duoQuit && !LOCAL_MODE ? `<div class="small">대기실에서 [이어하기]를 고르면 둘이 ${savePlace} 다시 할 수 있어요</div>` : ''}
         ${online
     ? '<div class="btns"><button class="btn" id="duoOut" type="button">방에서 나가기</button><button class="btn primary" id="duoBack" type="button">대기실로 ▶</button></div>'
     : `<div class="btns"><button class="btn" id="toTitle" type="button">타이틀</button><button class="btn primary" id="again" type="button">${quit ? '이어하기 ▶' : '다시 하기 ▶'}</button></div>`}

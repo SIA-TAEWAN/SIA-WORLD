@@ -318,24 +318,27 @@ export function gainXp(s: GameState, xp: number) {
 
 // ---------------- 떨어진 것 · 물건 ----------------
 
-export function addDrop(s: GameState, kind: DropKind, x: number, y: number, value: number, item = '', room = 0) {
-  if (s.drops.length >= LIMITS.drops && kind !== 'cursed' && kind !== 'holy') return;
+/** 떨어뜨림 (한도에 걸려 안 떨어뜨렸으면 false) */
+export function addDrop(s: GameState, kind: DropKind, x: number, y: number, value: number, item = '', room = 0): boolean {
+  // 한도는 금화 · 보석 · 음식만: 상자 물건 · 저주 무기 · 성검은 넘쳐도 떨어뜨린다 (사라지지 않는 것) — 그래도 2배에서는 멈춤
   const keep = kind === 'item' || kind === 'cursed' || kind === 'holy';
+  if (s.drops.length >= (keep ? LIMITS.dropsHard : LIMITS.drops)) return false;
   s.drops.push({ id: s.nextId++, kind, x, y: clamp(y, 6 * P, DEPTH - 6 * P), z: 30 * P, vz: u10(40), value, item, life: keep ? 0 : DROPS.life, room });
+  return true;
 }
 
 /** 물건 글자 하나를 떨어뜨림 (상자 · 소품 · 숨은 방) */
-export function dropItem(s: GameState, code: string, x: number, y: number, room = 0) {
-  if (code === 'gold') addDrop(s, 'gold', x, y, DROPS.gold * 2, '', room);
-  else if (code === 'bigGold') addDrop(s, 'gold', x, y, DROPS.bigGold * 2, '', room);
-  else if (code === 'pouch') addDrop(s, 'gold', x, y, DROPS.bigGold * 4, '', room);
-  else if (code === 'gem') addDrop(s, 'gem', x, y, DROPS.gem, '', room);
-  else if (code === 'bigGem') addDrop(s, 'gem', x, y, DROPS.gem * 3, '', room);
-  else if (code === 'food') addDrop(s, 'food', x, y, DROPS.foodSmall, '', room);
-  else if (code === 'bigFood') addDrop(s, 'food', x, y, DROPS.foodBig, '', room);
-  else if (code === 'cursed') addDrop(s, 'cursed', x, y, 0, '', room);
-  else if (code === 'holy') addDrop(s, 'holy', x, y, 0, '', room);
-  else addDrop(s, 'item', x, y, 1, code, room);
+export function dropItem(s: GameState, code: string, x: number, y: number, room = 0): boolean {
+  if (code === 'gold') return addDrop(s, 'gold', x, y, DROPS.gold * 2, '', room);
+  else if (code === 'bigGold') return addDrop(s, 'gold', x, y, DROPS.bigGold * 2, '', room);
+  else if (code === 'pouch') return addDrop(s, 'gold', x, y, DROPS.bigGold * 4, '', room);
+  else if (code === 'gem') return addDrop(s, 'gem', x, y, DROPS.gem, '', room);
+  else if (code === 'bigGem') return addDrop(s, 'gem', x, y, DROPS.gem * 3, '', room);
+  else if (code === 'food') return addDrop(s, 'food', x, y, DROPS.foodSmall, '', room);
+  else if (code === 'bigFood') return addDrop(s, 'food', x, y, DROPS.foodBig, '', room);
+  else if (code === 'cursed') return addDrop(s, 'cursed', x, y, 0, '', room);
+  else if (code === 'holy') return addDrop(s, 'holy', x, y, 0, '', room);
+  return addDrop(s, 'item', x, y, 1, code, room);
 }
 
 /** 물건을 사람에게 (줍기 · 상점). 받을 수 없으면 false (바닥에 그대로) */

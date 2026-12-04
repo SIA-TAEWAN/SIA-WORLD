@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import {
-  BOSSES, CHAPTER_LIST, CLASSES, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
+  BOSSES, CHAPTER_LIST, CLASSES, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIMITS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
   SHOP, SHOP_RULES, SPELL, SPELL_IDS, SPELLS, VIEW_W, chapterById, cloneState, createGame, decodeCommands, encodeCommands, hashState, isOver,
   laneY, registerChapter, replay, ringIndex, sectionStart, spellMax, statuePos, step,
   type ChapterDef, type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameOptions, type GameState, type RingKind,
 } from '../src/rules.ts';
 import { checkChapter, checkPuzzle } from '../../../supabase/functions/_shared/dungeon/chapters/check.ts';
-import { pushStatue } from '../../../supabase/functions/_shared/dungeon/stage.ts';
+import { openChest, pushStatue } from '../../../supabase/functions/_shared/dungeon/stage.ts';
 
 const game = (cls: ClassId = 'knight', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls }], lv: 1, ...o });
 const duo = (a: ClassId = 'knight', b: ClassId = 'mage', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls: a }, { cls: b }], lv: 1, ...o });
@@ -141,6 +141,23 @@ describe('직업 특수 버튼', () => {
     expect(ev2.some((q) => q.t === 'trap')).toBe(true);
     expect(k.players[0].hp).toBe(1);
     expect(k.drops.length).toBeLessThan(4);
+  });
+  it('바닥 물건이 한도(40)여도 상자 물건은 떨어진다 · 높은 선반 상자의 높이는 떨어진 물건에만 (한도에 걸린 금화는 안 떨어지고 다른 물건 높이도 안 바뀜)', () => {
+    const s = play(game('thief'));
+    const p = s.players[0];
+    for (let i = 0; i < LIMITS.drops; i++) s.drops.push({ id: s.nextId++, kind: 'gold', x: p.x + 400 * P, y: p.y, z: 0, vz: 0, value: 1, item: '', life: 999, room: 0 });
+    const pr = { id: 901, kind: 'chest' as const, x: p.x + 60 * P, y: p.y, hp: 3, items: ['gold', 'potion', 'oil2'], glint: 0, hidden: 0, trap: 0, alt: 20, fuel: 0, dir: -1, every: 0, range: 0, sec: 0, broken: 0, hitT: -1 };
+    s.props = [pr];
+    openChest(s, pr, p);
+    const items = s.drops.filter((d) => d.kind === 'item');
+    expect(items.map((d) => d.item)).toEqual(['potion', 'oil2']);
+    expect(items.every((d) => d.z === 20 * P)).toBe(true);
+    expect(s.drops.filter((d) => d.kind === 'gold').every((d) => d.z === 0)).toBe(true);
+    expect(s.drops.length).toBe(LIMITS.drops + 2);
+    // 그래도 끝없이는 아님
+    while (s.drops.length < LIMITS.dropsHard) s.drops.push({ ...items[0], id: s.nextId++ });
+    openChest(s, { ...pr, id: 902, broken: 0 }, p);
+    expect(s.drops.length).toBe(LIMITS.dropsHard);
   });
   it('성직자 언데드 없애기: 망령은 쓰러짐 (다시 안 일어남), 다른 요괴는 밀려나 굳음, 보스는 그대로, 약 8초 기다림', () => {
     const s = play(game('cleric'));
@@ -420,6 +437,26 @@ describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
     run(c, 1, 0, [cmd('route', 1, 1)]);
     run(c, GIMMICK.routeTicks, 0);
     expect(c.region).toBe('tiger');
+  });
+  it('보스 1단계에서 졸개를 부른 뒤에도 2단계 알림이 나온다 (summons: 부른 수 · 단계 · 이 단계에서 부른 수)', () => {
+    const s = createGame({ seed: 7, players: [{ cls: 'knight' }], start: 'ox', god: true });
+    play(s);
+    const ch = chapterById(s.region);
+    s.players[0].x = sectionStart(ch, ch.sections.length) + 150 * P;
+    s.phase = 'door'; s.phaseT = 0;
+    run(s, 50, 0);
+    const b = s.enemies.find((e) => e.kind === 'rockGiant')!;
+    expect(b).toBeTruthy();
+    // 1단계(50%)에서 졸개를 한 번 부름 → 30% 아래로
+    b.summons = (1 << 16) | (1 << 8) | 1;
+    b.hp = Math.floor(b.maxHp * 25 / 100);
+    const ev = run(s, 1, 0);
+    expect(ev.filter((q) => q.t === 'phase').map((q) => (q as { n: number }).n)).toEqual([2]);
+    expect((b.summons >> 8) & 255).toBe(2);
+    expect(b.summons & 255).toBe(1);
+    expect(b.summons >> 16).toBe(0);
+    // 한 번만
+    expect(run(s, 5, 0).some((q) => q.t === 'phase')).toBe(false);
   });
   it('?ch= 는 그 장의 목표 레벨로 시작', () => {
     const s = createGame({ seed: 7, players: [{ cls: 'knight' }], start: 'ox' });
