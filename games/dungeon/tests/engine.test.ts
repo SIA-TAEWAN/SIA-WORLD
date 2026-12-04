@@ -190,6 +190,7 @@ describe('콤보 · 동작', () => {
     for (let i = 0; i < 90 && !(acts.includes('land') && p.act === 'none'); i++) { step(s, [0]); if (acts[acts.length - 1] !== p.act) acts.push(p.act); }
     expect(acts).toEqual(['upper', 'downAtk', 'land', 'none']);
     expect(e.hp).toBeLessThan(hp0);
+    expect(['air', 'down', 'getup']).toContain(e.st);
   });
   it('공격을 시작하면 앞쪽 가까운 요괴 깊이 쪽으로 끌려간다', () => {
     const s = play(solo());

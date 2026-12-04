@@ -478,7 +478,8 @@ function liftStep(s: GameState, sec: SectionDef, x0: number, lx: number) {
     if (L.ledge === 0) L.ledge = -1;
     // 오른쪽 끝에서 오른쪽으로 뛰면 숨은 방
     for (const p of s.players) {
-      if (!active(p) || p.z <= 0 || p.dir !== 1 || p.x < s.camX + VIEW_W - EDGE - GIMMICK.ledgeEdge * P) continue;
+      // 올려치기로 뜬 것 (jatkUsed 2) 은 뛴 것으로 치지 않는다
+      if (!active(p) || p.z <= 0 || p.jatkUsed === 2 || p.dir !== 1 || p.x < s.camX + VIEW_W - EDGE - GIMMICK.ledgeEdge * P) continue;
       enterRoom(s, p, sec);
     }
   }

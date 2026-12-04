@@ -540,7 +540,8 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
   if (e.st === 'air') {
     if (o.spike) { e.juggle = COMBAT.juggleMax; e.vz = u10(JUMP.downV10); e.vx = 0; return 'hit'; }
     e.juggle++;
-    e.vz = Math.max(e.vz, u10(35));
+    // 이미 떠 있는 요괴를 올려치면 (둘이 하기) 다시 같은 빠르기로 띄운다 — 따라 올라간 사람의 내려찍기가 닿게
+    e.vz = Math.max(e.vz, u10(o.launch ? COMBAT.launch10 : 35));
     e.vx = o.dir * 2 * P;
     return 'hit';
   }

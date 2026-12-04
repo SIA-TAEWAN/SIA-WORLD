@@ -34,7 +34,8 @@ function swingHit(s: GameState, p: Hero, reach: number, dmg: number, o: SwingOpt
     const fx = (e.x - p.x) * p.dir;
     if (fx < -back * P || fx > reach * P + hitW(e) * P) continue;
     if (Math.abs(e.y - p.y) > tol + idiv(d.bd * P, 2)) continue;
-    if (e.z > p.z + 110 * P || p.z > e.z + d.h * P) continue;
+    // 올려치기 뒤 내려찍기 (spike) 는 위에서 아래로 찍으므로 발밑 요괴도 닿는다 (낮은 중력에서 더 높이 떠도 같게)
+    if (e.z > p.z + 110 * P || (!o.spike && p.z > e.z + d.h * P)) continue;
     if (hitEnemy(s, p.idx, e, dmg, { ...o, dir: p.dir, srcX: p.x, melee: true })) { p.hitIds.push(e.id); n++; }
   }
   n += touchProps(s, p, o, (pr) => {
@@ -238,7 +239,8 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
         // 띄운 요괴와 같은 빠르기로 뜬다 (직업의 점프 높이와 상관없이 나란히)
         p.vz = u10(COMBAT.launch10);
         p.z = p.vz;
-        p.jatkUsed = 1;
+        // 2 = 올려치기로 뜸 (점프 공격 없음 · 승강대 끝에서 '오른쪽으로 뛰기'로 치지 않는다)
+        p.jatkUsed = 2;
         emit(s, { t: 'jump', p: p.idx });
       } else if (p.actT > c.upper.at) {
         // 뜬 요괴가 밀리는 만큼 (틱마다 1px) 같이 나아간다
