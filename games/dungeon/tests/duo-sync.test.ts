@@ -229,6 +229,35 @@ describe('줄임 글자 · 메시지', () => {
     gcs.ack(1);
     expect(gcs.due(10_000).map((c) => c.id)).toEqual([2, 3]);
   });
+  it('방장 쪽 손님 입력 줄: 한 번 몰려와 밀린 줄은 줄어든다 · 넘쳐도 연타가 합쳐지지 않는다', () => {
+    const A = INPUT.ATTACK, R = INPUT.RIGHT;
+    // 12틱이 한꺼번에 온 뒤 1틱씩 넣고 꺼내기 → 줄이 여유 (DRAIN_KEEP) 안팎으로 줄어든다
+    const q = new GuestInputQueue();
+    let n = 0;
+    q.push(11, Array.from({ length: 12 }, () => R), 0); n = 12;
+    for (let t = 0; t < 600; t++) { q.push(n, [R], t * 16); n++; q.next(t * 16, true); }
+    expect(q.size).toBeLessThanOrEqual(3);
+    expect(q.drained).toBeGreaterThan(0);
+    // 공격 3연타 (누름 · 뗌 번갈아) 가 밀린 줄에 한꺼번에 닿아도 방장이 꺼내는 값에 누른 순간이 3번
+    const q2 = new GuestInputQueue();
+    q2.push(7, [0, 0, 0, 0, 0, 0, 0, 0], 0);
+    q2.push(19, [A, 0, 0, A, 0, 0, A, 0, 0, 0, 0, 0], 0);
+    let prev = 0, presses = 0;
+    for (let t = 0; t < 40; t++) { const v = q2.next(t * 16, false); if (v & A & ~prev) presses++; prev = v; }
+    expect(presses).toBe(3);
+    // 줄이는 동안에도 누름 사이의 뗌은 남는다 (A · 0 · A 를 직접 연결 빠르기로)
+    const q3 = new GuestInputQueue();
+    let m = 0, p3 = 0, last3 = 0;
+    q3.push(9, Array.from({ length: 10 }, () => 0), 0); m = 10;
+    for (let t = 0; t < 300; t++) {
+      const v = t % 6 < 2 ? A : 0;
+      q3.push(m, [v], t * 16); m++;
+      const u = q3.next(t * 16, true); if (u & A & ~last3) p3++; last3 = u;
+    }
+    for (let t = 0; t < 30; t++) { const u = q3.next(5000 + t, true); if (u & A & ~last3) p3++; last3 = u; }
+    expect(p3).toBe(50);
+  });
+
   it('방장 쪽 손님 입력 줄: 밀리면 앞을 버리되 누름은 남긴다', () => {
     const q = new GuestInputQueue();
     q.push(11, [INPUT.ATTACK, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0);
