@@ -7,7 +7,12 @@
   lift-<kind> (1152x2048): 960 폭으로 줄이고 아래 끝 128px 를 위 끝에 겹쳐 최소 오차 이음선으로 섞음 -> 960x1472, 세로로 이어짐.
   floors-a|b|c (2048x1152, 띠 4개): 흰 줄로 나뉜 띠를 찾아 자르고, 오른쪽 끝 128px 를 왼쪽 끝에 겹쳐 이음 -> 1920x320, 가로로 이어짐.
 
-쓰기: python build.py            (전부)
+  road-<theme> (2048x1152, 2026-12-04 던전풍 길 4종: cave · ruin · shrine · forest): 보스방과 똑같이 자름 -> road-<theme>.webp 1920x960 (groundY · meanColor).
+      놀이에서는 석 장을 나란히 (가운데는 뒤집어) 그린다.   floors-d (띠 4개, 같은 순서) -> floor-<theme>.webp 1920x320.
+
+쓰기: python build.py            (전부 — raw 가 다 있을 때)
+      python build.py extra      (숨은 방 · 좁은 구간 벽만)
+      python build.py road       (던전풍 길 4 + 그 바닥 띠 4 만, bg.json 에는 그 항목만 바꿔 넣음)
 """
 import os, json, hashlib
 import numpy as np
@@ -224,7 +229,52 @@ def extra():
     json.dump(note, open(pj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+# ---------------- 3차 (2026-12-04): 던전풍 길 배경 4 + 바닥 띠 4 ----------------
+ROADS = ['cave', 'ruin', 'shrine', 'forest']        # floors-d-raw.png 의 띠 순서도 같다
+
+
+def mean_hex(im):
+    return '#%02x%02x%02x' % tuple(int(v) for v in np.asarray(im, np.float32).mean((0, 1)))
+
+
+def road():
+    """road-<theme>.webp (1920x960, 보스방과 같은 자르기) + floor-<theme>.webp (1920x320, 가로로 이어짐). bg.json 에는 그 항목만 바꿔 넣는다."""
+    pj = os.path.join(OUT, 'bg.json')
+    note = json.load(open(pj, encoding='utf-8'))
+    files = {f['file']: f for f in note['files']}
+    os.makedirs(SEAM, exist_ok=True)
+
+    def rec(name, im, kind, limit=250_000, **extra_):
+        q = save_webp(im, name, limit=limit)
+        files[name] = {'file': name, 'kind': kind, 'w': im.width, 'h': im.height, 'bytes': os.path.getsize(os.path.join(OUT, name)), **extra_}
+        print(name, im.size, q, files[name]['bytes'] // 1024, 'KB', extra_)
+
+    for t in ROADS:
+        if not os.path.exists(os.path.join(RAW, f'road-{t}-raw.png')): continue
+        im = single('road-' + t)
+        gy = ground_y(im)
+        rec(f'road-{t}.webp', im, 'road', theme=t, groundY=gy, meanColor=mean_hex(im.crop((0, 0, W, gy))), groundColor=mean_hex(im.crop((0, gy, W, H))))
+        # 놀이처럼: 그림 | 뒤집은 그림 이 맞닿는 곳 (오른쪽 끝) 과 뒤집은 그림 | 그림 (왼쪽 끝)
+        two = Image.new('RGB', (1920, 480)); h = im.resize((960, 480), Image.LANCZOS); m = h.transpose(Image.FLIP_LEFT_RIGHT)
+        two.paste(h.crop((480, 0, 960, 480)), (0, 0)); two.paste(m.crop((0, 0, 480, 480)), (480, 0))
+        two.paste(m.crop((480, 0, 960, 480)), (960, 0)); two.paste(h.crop((0, 0, 480, 480)), (1440, 0))
+        two.save(os.path.join(SEAM, f'road-{t}.jpg'), quality=88)
+    if os.path.exists(os.path.join(RAW, 'floors-d-raw.png')):
+        sheet = raw('floors-d'); bands = floor_bands(sheet)
+        for t, b in zip(ROADS, bands):
+            im = floor(sheet, b)
+            rec(f'floor-{t}.webp', im, 'floor', theme=t, tile='horizontal', seamChecked=True, meanColor=mean_hex(im), limit=120_000)
+            two = Image.new('RGB', (1200, 320)); two.paste(im.crop((1320, 0, 1920, 320)), (0, 0)); two.paste(im.crop((0, 0, 600, 320)), (600, 0))
+            two.save(os.path.join(SEAM, f'floor-{t}.jpg'), quality=88)
+    note['files'] = list(files.values())
+    note['totalBytes'] = sum(f['bytes'] for f in note['files'])
+    if 'road-*' not in note['note']:
+        note['note'] += ' · road-* = 던전풍 길 배경 (1920x960, 석 장을 나란히 · 가운데는 뒤집어 그림, meanColor = 바닥 위쪽 평균 · groundColor = 맨 바닥 평균) + 그 바닥 띠 floor-cave|ruin|shrine|forest: build.py road'
+    json.dump(note, open(pj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
 if __name__ == '__main__':
     import sys
     if 'extra' in sys.argv[1:]: extra()
+    elif 'road' in sys.argv[1:]: road()
     else: main()

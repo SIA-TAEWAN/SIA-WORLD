@@ -58,6 +58,17 @@
 | 보스방 문 · 내려가는 계단 | `prop/door` · `prop/stairs-down` | `props3` 시트 (2칸), `foe/build.py prop` (있던 소품의 `props.json` 항목은 그대로 둠) |
 | 좁은 구간 벽 4종 · 숨은 방 | `bg/wall-*` · `bg/room` | `python art/spritecook/dungeon/bg/build.py extra` (그 항목만 `bg.json` 에 넣음) |
 
+### 던전풍 길 배경 (2026-12-04)
+
+길이 마을처럼 보인다는 말에, 공용 지역 그림 (`shared/images/regions/r01–r12`) 대신 이 게임만 쓰는 어두운 길 그림 4종과 그 바닥 띠를 만들었다 (공용 그림은 그대로). 기록은 `spritecook-assets.json` 의 `road` (102 크레딧: 길 22 × 4 — 보스방 `boss-dog` 을 그림체 참고로, 바닥 띠 시트 14).
+
+| 파일 | 내용 | 크기 |
+|---|---|---|
+| `bg/road-cave` · `road-ruin` · `road-shrine` · `road-forest` | 동굴 · 무너진 성터 · 지하 사당 · 어두운 숲. 보스방과 같은 자르기 (아래 맨 바닥 띠, `bg.json` 의 `groundY` 730 · 744 · 698 · 706, `meanColor` = 바닥 위쪽 평균, `groundColor` = 맨 바닥 평균). 석 장을 나란히 (가운데는 뒤집어) 그려도 되게 양 끝에 큰 물건이 걸치지 않게 그렸다 | 1920×960 webp |
+| `bg/floor-cave` · `floor-ruin` · `floor-shrine` · `floor-forest` | 그 길의 바닥 띠 (바위 · 돌판 · 마루 · 숲 흙), 좌우로 이어짐, `meanColor` | 1920×320 webp |
+
+다시 만들기: `art/spritecook/dungeon/bg/raw/road-<theme>-raw.png` · `floors-d-raw.png` (커밋 안 함) 을 두고 `python art/spritecook/dungeon/bg/build.py road` (그 항목만 `bg.json` 에 넣고 옛 결과물은 건드리지 않음). 프롬프트 · 자산 id = `art/spritecook/dungeon/bg/roadprompts.py` (`write` 를 붙이면 `spritecook-assets.json` 의 `road` 부분을 씀). 이음매 확인 그림은 `art/spritecook/dungeon/bg/seam/road-*.jpg` · `floor-*.jpg`.
+
 ## 옛 그림 (대체용으로만 남음)
 
 아래 표는 2026-12-03 첫 개발 때 빌려 쓴 그림이다. 지금은 위의 새 그림을 못 불러왔을 때만 쓰인다 (`ENEMY_LOOK.key / hit / atk`, `loadOldArt`).

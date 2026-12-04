@@ -376,6 +376,11 @@ export const REGION_LOOK: Record<string, RegionLook> = {
   'ending-moon-roof': { groundAt: 787 / 960, floor: 0x505c70, floor2: 0x444f61 },
   'ending-cave-shrine': { groundAt: 744 / 960, floor: 0xbfae95, floor2: 0xab9a82 },
   'ending-cave-roof': { groundAt: 712 / 960, floor: 0xebc78c, floor2: 0xd6b47c },
+  // 던전풍 길 (2026-12-04, ROAD_THEME): 동굴 · 무너진 성터 · 지하 사당 · 어두운 숲 — floor = 그림 맨 바닥 색 (bg.json groundColor)
+  'road-cave': { groundAt: 730 / 960, floor: 0x2c2c4c, floor2: 0x24243f },
+  'road-ruin': { groundAt: 744 / 960, floor: 0x222b50, floor2: 0x1c2443 },
+  'road-shrine': { groundAt: 698 / 960, floor: 0x2a2034, floor2: 0x221a2b },
+  'road-forest': { groundAt: 706 / 960, floor: 0x1a3044, floor2: 0x152839 },
   title: { groundAt: 0.8, floor: 0x8a7a70, floor2: 0x7a6a60 },
   // 숨은 방 (보랏빛 굴, 한 화면) — 방에 들어갈 때 불러온다
   room: { groundAt: 734 / 960, floor: 0x403454, floor2: 0x352b46 },
@@ -383,7 +388,7 @@ export const REGION_LOOK: Record<string, RegionLook> = {
 export const regionLook = (id: string): RegionLook => REGION_LOOK[id] ?? REGION_LOOK.r01;
 export const bgKey = (id: string) => `bg-${id}`;
 const worldRoot = () => new URL('../../', document.baseURI);
-const isLocalBg = (id: string) => id.startsWith('boss-') || id.startsWith('ending-') || id === 'title' || id === ROOM_BG;
+const isLocalBg = (id: string) => id.startsWith('road-') || id.startsWith('boss-') || id.startsWith('ending-') || id === 'title' || id === ROOM_BG;
 export const bgUrl = (id: string) => (isLocalBg(id) ? localArt(`bg/${id}.webp`) : new URL(`shared/images/regions/${id}.webp`, worldRoot()).href);
 /** 숨은 방 그림 */
 export const ROOM_BG = 'room';
@@ -403,8 +408,24 @@ export const endingBgOf = (endingId: string, fallback: string) => (REGION_LOOK[`
 export const FLOOR_MEAN: Record<string, number> = {
   rat: 0x94c154, ox: 0xb2b54f, dragon: 0x94b856, horse: 0x94be54, tiger: 0x3f4d29, rabbit: 0x1e4953, snake: 0x81766f, sheep: 0xece4e5,
   monkey: 0xa4a09c, rooster: 0x4a5566, dog: 0x4e4e65, pig: 0xd0ad8c,
+  // 던전풍 길 테마 띠 (floorOf)
+  cave: 0x352f3f, ruin: 0x2d363f, shrine: 0x3c2d35, forest: 0x202a2d,
 };
 export const floorKey = (region: string) => `floor-${region}`;
+/**
+ * 길 배경 테마 (2026-12-04 사용자: 마을 같다 → 던전 느낌으로): 지역 → 테마. 이 게임 그림 `bg/road-<테마>` · `bg/floor-<테마>` 가
+ * REGION_LOOK · FLOOR_MEAN 에 있으면 공용 지역 그림 (shared/images/regions) · 지역 바닥 띠 대신 쓴다. 보스방 · 엔딩 · 좁은 구간 벽은 그대로.
+ */
+export const ROAD_THEME: Readonly<Record<string, string>> = {
+  rat: 'cave', snake: 'cave', dragon: 'cave', pig: 'cave',
+  ox: 'ruin', horse: 'ruin', rooster: 'ruin',
+  rabbit: 'shrine', sheep: 'shrine', monkey: 'shrine',
+  tiger: 'forest', dog: 'forest',
+};
+/** 그 장의 길 배경 id (테마 그림이 있으면 그것, 없으면 엔진이 적은 공용 지역 그림) */
+export const roadBgOf = (ch: { id: string; bg: string }) => { const t = ROAD_THEME[ch.id]; return t && REGION_LOOK[`road-${t}`] ? `road-${t}` : ch.bg; };
+/** 그 장의 바닥 띠 이름 (테마 띠가 있으면 그것) */
+export const floorOf = (region: string) => { const t = ROAD_THEME[region]; return t && FLOOR_MEAN[t] !== undefined ? t : region; };
 /** 승강 구간 배경 (960×1472, 위아래로 이어짐): 동굴 (아래로) · 구름 (위로) */
 export const liftBgKey = (dir: 'up' | 'down') => (dir === 'up' ? 'lift-cloud' : 'lift-cave');
 
