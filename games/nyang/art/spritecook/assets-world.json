@@ -150,6 +150,54 @@
    "date": "2026-11-30"
   },
   {
+   "name": "view-day-spring (계절 창밖 봄 낮 벚꽃) → public/art/world/view-day-spring.webp (1024 → 300x300, 원본 sha12 078092e2ffcf, art/spritecook/season/build.py)",
+   "asset_id": "5ad7833c-8a12-4922-8f68-b9db055ad652",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=32b23066-3525-4422-88be-d68d36b2abf0 (room/view-day.png)",
+   "date": "2026-12-04"
+  },
+  {
+   "name": "view-night-spring (계절 창밖 봄 밤 벚꽃) → public/art/world/view-night-spring.webp (1024 → 300x300, 원본 sha12 e458559425e4, art/spritecook/season/build.py)",
+   "asset_id": "18760f5f-6296-4449-9aa1-e54d77491238",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=84f9bc37-2925-420e-b365-0ad8ba001f9e (room/view-night.png)",
+   "date": "2026-12-04"
+  },
+  {
+   "name": "view-day-summer (계절 창밖 여름 낮 뭉게구름) → public/art/world/view-day-summer.webp (1024 → 300x300, 원본 sha12 09e45a96a271, art/spritecook/season/build.py)",
+   "asset_id": "87925546-9310-442d-965a-da425c9e9bfb",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=32b23066-3525-4422-88be-d68d36b2abf0 (room/view-day.png)",
+   "date": "2026-12-04"
+  },
+  {
+   "name": "view-night-summer (계절 창밖 여름 밤 불꽃놀이) → public/art/world/view-night-summer.webp (1024 → 300x300, 원본 sha12 0eb3c343972e, art/spritecook/season/build.py)",
+   "asset_id": "8cf00eb0-295a-4fc9-834a-5afbd772e7c6",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=84f9bc37-2925-420e-b365-0ad8ba001f9e (room/view-night.png)",
+   "date": "2026-12-04"
+  },
+  {
+   "name": "view-day-autumn (계절 창밖 가을 낮 단풍) → public/art/world/view-day-autumn.webp (1024 → 300x300, 원본 sha12 0a23b0ad497b, art/spritecook/season/build.py)",
+   "asset_id": "6a921034-d6b7-4d83-8f8a-a5594212ea58",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=32b23066-3525-4422-88be-d68d36b2abf0 (room/view-day.png)",
+   "date": "2026-12-04"
+  },
+  {
+   "name": "view-night-autumn (계절 창밖 가을 밤 보름달) → public/art/world/view-night-autumn.webp (1024 → 300x300, 원본 sha12 8afe311d15a7, art/spritecook/season/build.py)",
+   "asset_id": "dc0b4566-30a9-4d27-8783-127fa5d1a4cf",
+   "model": "gpt-image-2.5-flare",
+   "credits": 16,
+   "settings": "1:1 include 1K medium, edit_asset_id=84f9bc37-2925-420e-b365-0ad8ba001f9e (room/view-night.png)",
+   "date": "2026-12-04"
+  },
+  {
    "name": "room-attic (다락방 배경)",
    "asset_id": "af87f323-efc3-4fd4-a894-3099924c07a0",
    "model": "gemini-nano-banana-2.1",

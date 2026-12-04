@@ -13,7 +13,7 @@ import {
   BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
-import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
+import { WINDOW_GLASS } from '../data/world.gen';
 import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
 import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
 import { flash, openAlbum } from './album';
@@ -32,14 +32,14 @@ import { openShop } from './shop';
 import { brushCat, giveChuru, giveTreat, refuseChuru } from './treats';
 import { mountVeranda } from './veranda';
 import { mountPraiseNote, openPeopleSheet } from './home-visit';
-import { isXmas, seasonFx } from '../../../../shared/season.js';
+import { isXmas, themeArt } from '../../../../shared/season.js';
 import { artUrl } from './catart';
-/** 12월 꾸미기 (12월 1일~31일만): 창밖에 눈 내린 풍경 · 방 왼쪽에 트리와 선물 상자 */
+/** 12월 꾸미기 (12월 1일~31일만): 소품(트리) 옆에 선물 상자 */
 const XMAS = isXmas();
-/** 계절 꾸미기: 겨울(눈 내리는 철)이면 창밖이 눈 풍경 */
-const SNOW_VIEW = seasonFx() === 'snow';
-const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'view-day-snow', dusk: 'view-night-snow', night: 'view-night-snow' };
-const XMAS_TREE = new URL('../../shared/images/xmas/tree.webp', location.href).href;
+/** 계절 꾸미기: 창밖 풍경이 계절 그림 (봄 벚꽃 · 여름 뭉게구름과 불꽃놀이 · 가을 단풍 · 겨울 눈; 아침은 낮, 해 질 녘은 밤 그림) · 방 왼쪽에 계절 소품 */
+const ART = themeArt();
+const SEASON_VIEW: Record<TimeOfDay, string> = { morning: `view-day-${ART.view}`, day: `view-day-${ART.view}`, dusk: `view-night-${ART.view}`, night: `view-night-${ART.view}` };
+const SEASON_PROP = new URL('../../shared/' + ART.prop, location.href).href;
 
 /** 사료 봉투 그림 (상점 사료는 봉투 위에 표시) */
 /** 아래 띠의 베란다 단추 */
@@ -65,7 +65,6 @@ const presentArt = (kind: string) =>
 const birdArt = (c: 'blue' | 'pink') =>
   `${artImg(`objects-bird-${c}-up`, '<b class="bird-fb"></b>', 'art up')}${artImg(`objects-bird-${c}-down`, '', 'art down')}`;
 /** 창밖 풍경 (시간대) */
-const VIEW: Record<TimeOfDay, WorldArt> = { morning: 'view-morning', day: 'view-day', dusk: 'view-sunset', night: 'view-night' };
 
 /** 들어올 때 요약 카드 · 문 앞 마중 (UI 기준 값) */
 const SUMMARY_SEC = 3 * 3600;
@@ -124,7 +123,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           ${ATTIC_WALL_HTML}
         </div>
         <div class="floor"><div class="floor-art" id="floorArt"></div>${ATTIC_FLOOR_HTML}</div>
-        ${XMAS ? `<img class="xmas-tree" src="${XMAS_TREE}" alt="" draggable="false">${artImg('objects-gift-box', '', 'xmas-gift')}` : ''}
+        <img class="season-prop" src="${SEASON_PROP}" alt="" draggable="false">${XMAS ? artImg('objects-gift-box', '', 'xmas-gift') : ''}
         <div class="prop" id="pLitter" role="button" aria-label="화장실"><div class="pic">${litterArt(0)}</div><span class="alert">!</span><span class="flies"><i></i><i></i></span></div>
         <div class="prop present hidden" id="pPresent" role="button" aria-label="선물"></div>
         <div class="night" id="night"></div>
@@ -624,8 +623,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (shownView !== tod) {
       shownView = tod;
       for (const el of [$('#view'), ...attic.viewEls]) {
-        if (SNOW_VIEW) el.style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
-        else bgLayer(el, VIEW[tod]);
+        el.style.backgroundImage = `url("${artUrl(`art/world/${SEASON_VIEW[tod]}.webp`)}")`;
       }
     }
     attic.paint();
