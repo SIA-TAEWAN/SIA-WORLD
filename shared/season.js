@@ -2,13 +2,14 @@
 // 로비 맨 위 그림 · 마당과 방의 소품 · 시아집사 창밖 풍경은 계절마다 그림이 있다 (themeArt, shared/images/season).
 //  - 기본 테마는 4계절: 봄(3~5월) 벚꽃잎 · 여름(6~8월) 비눗방울 · 가을(9~11월) 단풍잎 · 겨울(12~2월) 눈.
 //  - 특별 기간 테마(SPECIALS)가 그 날짜에 있으면 계절보다 먼저 쓴다. 겹치면 목록에서 앞에 있는 것.
+//    지금: 크리스마스(12/1~31) · 발렌타인데이(2/8~14) · 화이트데이(3/8~14) · 빼빼로데이(11/5~11).
 //    새 특별 테마는 SPECIALS 에 한 줄 더하고, 그 테마에만 붙는 꾸밈(산타 모자 · 트리 같은)은 isSpecial('<id>') 로 켠다.
-//  - 미리보기 · 시험: ?season=spring|summer|autumn|winter (특별 테마는 끈다), ?special=<id>|none, 옛 ?xmas=1 / ?xmas=0.
+//  - 미리보기 · 시험: ?season=spring|summer|autumn|winter (특별 테마는 끈다), ?special=xmas|valentine|white|pepero|none, 옛 ?xmas=1 / ?xmas=0.
 // 파는 테마(팡팡 · 블록의 '크리스마스')와는 따로다 — 그 테마는 언제든 사고 계속 쓴다.
 
 const PI2 = Math.PI * 2;
 
-/** @typedef {'snow' | 'petal' | 'bubble' | 'leaf'} SeasonFx */
+/** @typedef {'snow' | 'petal' | 'bubble' | 'leaf' | 'heart' | 'candy' | 'stick'} SeasonFx */
 /** @typedef {'spring' | 'summer' | 'autumn' | 'winter'} SeasonId */
 /** @typedef {{ id: string, name: string, emoji: string, fx: SeasonFx, season: SeasonId, special: boolean }} SeasonTheme */
 
@@ -23,6 +24,9 @@ export const SEASONS = /** @type {const} */ ({
 /** 특별 테마의 그림 (shared/ 폴더 기준 경로) · 인사. 여기 없는 특별 테마는 그 계절 그림을 쓴다 */
 const SPECIAL_ART = {
   xmas: { banner: 'images/xmas/banner.webp', prop: 'images/xmas/tree.webp', hello: '메리 크리스마스!' },
+  valentine: { banner: 'images/season/banner-valentine.webp', prop: 'images/season/prop-valentine.webp', hello: '해피 발렌타인!' },
+  white: { banner: 'images/season/banner-white.webp', prop: 'images/season/prop-white.webp', hello: '달콤한 화이트데이!' },
+  pepero: { banner: 'images/season/banner-pepero.webp', prop: 'images/season/prop-pepero.webp', hello: '바삭바삭 빼빼로데이!' },
 };
 
 /**
@@ -31,6 +35,10 @@ const SPECIAL_ART = {
  */
 export const SPECIALS = [
   { id: 'xmas', name: '크리스마스', emoji: '🎅', fx: 'snow', from: '12-01', to: '12-31' },
+  // 기념일은 그날까지 일주일 (하트 · 사탕 · 막대 과자가 내린다)
+  { id: 'valentine', name: '발렌타인데이', emoji: '💝', fx: 'heart', from: '02-08', to: '02-14' },
+  { id: 'white', name: '화이트데이', emoji: '🍭', fx: 'candy', from: '03-08', to: '03-14' },
+  { id: 'pepero', name: '빼빼로데이', emoji: '🍫', fx: 'stick', from: '11-05', to: '11-11' },
 ];
 
 /** @param {number} now @returns {SeasonId} */
@@ -108,6 +116,9 @@ export function themeArt(now = Date.now()) {
 export function isXmas(now = Date.now()) { return isSpecial('xmas', now); }
 
 const LEAF_COLORS = ['#e8562a', '#f08c2a', '#f2b630', '#c8402a'];
+const HEART_COLORS = ['#ff5a7a', '#ff9db5', '#e0303a'];
+const CANDY_COLORS = ['#ff9db5', '#8fd3ff', '#ffe27a', '#a8e6a1', '#c9a8ff'];
+const STICK_COLORS = ['#6b3a22', '#ff9db5', '#4a2a18'];
 
 /** 한 알 그리기 (px, py 가운데, r 크기, rot 돌림, i 번호 — 색 고르기) */
 function piece(x, fx, px, py, r, rot, i) {
@@ -125,6 +136,38 @@ function piece(x, fx, px, py, r, rot, i) {
     x.beginPath(); x.arc(px, py, R * 0.72, 0.2, 1.4); x.stroke();
     x.fillStyle = 'rgba(255,255,255,0.9)';
     x.beginPath(); x.arc(px - R * 0.38, py - R * 0.38, Math.max(0.8, R * 0.22), 0, PI2); x.fill();
+    return;
+  }
+  if (fx === 'heart') {
+    // 하트: 돌지 않고 좌우로 살짝 기운다
+    const s = r * 1.5;
+    x.save(); x.translate(px, py); x.rotate(Math.sin(rot) * 0.35);
+    x.fillStyle = HEART_COLORS[i % HEART_COLORS.length]; x.strokeStyle = 'rgba(150,30,60,0.55)'; x.lineWidth = 0.9;
+    x.beginPath(); x.moveTo(0, s * 1.5);
+    x.bezierCurveTo(-s * 2.6, -s * 0.2, -s * 1.1, -s * 2, 0, -s * 0.7);
+    x.bezierCurveTo(s * 1.1, -s * 2, s * 2.6, -s * 0.2, 0, s * 1.5);
+    x.fill(); x.stroke(); x.restore();
+    return;
+  }
+  if (fx === 'candy') {
+    // 포장 사탕: 동그란 알 + 양 끝 세모 포장
+    const s = r * 1.5;
+    x.save(); x.translate(px, py); x.rotate(rot);
+    x.fillStyle = CANDY_COLORS[i % CANDY_COLORS.length]; x.strokeStyle = 'rgba(90,70,120,0.5)'; x.lineWidth = 0.9;
+    for (const d of [-1, 1]) { x.beginPath(); x.moveTo(d * s * 0.8, 0); x.lineTo(d * s * 2.1, -s * 0.9); x.lineTo(d * s * 2.1, s * 0.9); x.closePath(); x.fill(); x.stroke(); }
+    x.beginPath(); x.arc(0, 0, s, 0, PI2); x.fill(); x.stroke();
+    x.fillStyle = 'rgba(255,255,255,0.75)'; x.beginPath(); x.arc(-s * 0.35, -s * 0.35, s * 0.3, 0, PI2); x.fill();
+    x.restore();
+    return;
+  }
+  if (fx === 'stick') {
+    // 막대 과자: 과자 막대 + 초콜릿 옷 (아래 끝은 맨 과자)
+    const L = r * 4.2, w = Math.max(1.6, r * 0.75);
+    x.save(); x.translate(px, py); x.rotate(rot);
+    x.strokeStyle = 'rgba(70,35,15,0.55)'; x.lineWidth = 0.8;
+    x.fillStyle = '#e8c07a'; x.fillRect(-w / 2, -L, w, L * 2); x.strokeRect(-w / 2, -L, w, L * 2);
+    x.fillStyle = STICK_COLORS[i % STICK_COLORS.length]; x.fillRect(-w / 2 - 0.4, -L, w + 0.8, L * 1.5);
+    x.restore();
     return;
   }
   x.save(); x.translate(px, py); x.rotate(rot);
@@ -149,7 +192,7 @@ function piece(x, fx, px, py, r, rot, i) {
 }
 
 /** 화면 넓이에 견준 개수 비율 (눈보다 큰 것은 적게) */
-const COUNT = { snow: 1, petal: 0.45, bubble: 0.28, leaf: 0.3 };
+const COUNT = { snow: 1, petal: 0.45, bubble: 0.28, leaf: 0.3, heart: 0.3, candy: 0.28, stick: 0.26 };
 
 /** 캔버스에 내리는 눈 (W×H 안, T 초). n 송이 — 파는 테마의 눈에도 쓴다 */
 export function drawSnow(x, W, H, T, n = Math.round((W * H) / 6000), alpha = 0.8) {

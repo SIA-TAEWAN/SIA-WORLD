@@ -232,6 +232,60 @@
       "credits": 16,
       "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
       "date": "2026-12-04"
+    },
+    {
+      "asset_id": "9acaf6ab-4c5d-4ae2-aab7-73540a6d30dd",
+      "sha12": "5330637f0b0c",
+      "label": "기념일 꾸미기 발렌타인데이 로비 배너 (하트 초콜릿 상자) → shared/images/season/banner-valentine.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "e1479c76-4f1e-4d7a-8bdb-f24d2023e0b2",
+      "sha12": "96949faf840c",
+      "label": "기념일 꾸미기 화이트데이 로비 배너 (사탕 병 · 막대 사탕) → shared/images/season/banner-white.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "f439fc66-92d4-44dd-a708-fc8cb5c1b451",
+      "sha12": "9078108e54d0",
+      "label": "기념일 꾸미기 빼빼로데이 로비 배너 (초콜릿 막대 과자, 상표 없음) → shared/images/season/banner-pepero.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "4b854398-a69a-4a24-b2ed-a3b400657654",
+      "sha12": "fc4e4a0e0108",
+      "label": "기념일 꾸미기 발렌타인데이 소품 하트 초콜릿 상자 → shared/images/season/prop-valentine.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "f1e5ca74-b787-493b-8211-09b5b354fa73",
+      "sha12": "41c9cfa1d688",
+      "label": "기념일 꾸미기 화이트데이 소품 사탕 병 → shared/images/season/prop-white.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "768f494e-104b-4f21-9f73-d6b67c218630",
+      "sha12": "eb702a3f0fd6",
+      "label": "기념일 꾸미기 빼빼로데이 소품 막대 과자 컵 → shared/images/season/prop-pepero.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
     }
   ]
 }
