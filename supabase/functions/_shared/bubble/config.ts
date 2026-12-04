@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 5; // 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
+export const BUBBLE_RULES = 6; // 6: 중력 6 → 8 (점프 높이는 그대로), 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -47,9 +47,9 @@ export const CAT_NEED = 3;
 
 /** 물리 (단위/틱) */
 export const PHYS = {
-  gravity: 6,
-  maxFall: 40,
-  jump: 130, // 처음 위로 속도 → 약 5.7칸
+  gravity: 8, // 규칙 6: 6 → 8 (공중에 덜 머물게)
+  maxFall: 48, // 규칙 6: 40 → 48
+  jump: 151, // 처음 위로 속도 → 약 5.3칸 (규칙 6: 130 → 151, 오르는 높이 1344 → 1350 단위로 같게)
   walk: 32,
   walkShoes: 48,
   air: 24, // 공중에서 좌우로 움직이는 속도 (조금)

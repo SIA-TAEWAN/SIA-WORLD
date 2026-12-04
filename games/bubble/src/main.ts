@@ -583,6 +583,22 @@ function onDuoMsg(m: NetMsg) {
   }
 }
 
+/** 확인용: 최근 8초 동안 화면 한 장이 34ms(두 장) 넘게 걸린 횟수 · 가장 긴 간격 (보이는 탭에서만) */
+const frameGaps: { at: number; ms: number }[] = [];
+let frameLast = 0;
+let frameOn = false;
+function frameLoop(t: number) {
+  if (frameLast && !document.hidden) { const ms = t - frameLast; if (ms > 34) frameGaps.push({ at: t, ms }); }
+  frameLast = t;
+  requestAnimationFrame(frameLoop);
+}
+function frameStats() {
+  if (!frameOn) { frameOn = true; requestAnimationFrame(frameLoop); }
+  const now = performance.now();
+  while (frameGaps.length && now - frameGaps[0].at > 8000) frameGaps.shift();
+  return { slow: frameGaps.length, max: Math.round(frameGaps.reduce((m, g) => Math.max(m, g.ms), 0)) };
+}
+
 /** 판 도중 끊김 · 숨긴 탭 살피기 (0.4초마다) */
 function watchDuo() {
   const cur = current;
@@ -593,7 +609,10 @@ function watchDuo() {
   const here = !!room?.mates.some((m) => m.id === other);
   // 숨긴 탭: Phaser 가 멈추므로 여기서 판을 계속 돌린다 (방장: 손님 화면이 멈추지 않게 · 손님: 방장이 '끊겼다'고 보지 않게)
   if (document.hidden && !cur.run.paused) play()?.pump();
-  debugLine(`${duo.role} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
+  const fs = frameStats();
+  const pm = duo.guest ? ` 예측=${duo.guest.ahead}틱/${duo.guest.predictMs.toFixed(1)}ms` : '';
+  if (duo.guest) duo.guest.predictMs = 0;
+  debugLine(`${duo.role} 끊긴화면(8초)=${fs.slow} 최대=${fs.max}ms${pm} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)

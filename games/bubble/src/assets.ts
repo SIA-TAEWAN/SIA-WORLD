@@ -156,9 +156,10 @@ export const ITEM_ART: Record<string, string> = {
   'food-6': 'food-pouch',
   'food-7': 'food-treasure',
   'item-shoes': 'item-shoes',
-  'item-candyRange': 'item-candy-blue',
-  'item-candySpeed': 'item-candy-yellow',
-  'item-candyRate': 'item-candy-red',
+  // 먼거리 분홍 · 빠른 파랑 · 연사 노랑 (2026-12-04 주인 요청)
+  'item-candyRange': 'item-candy-pink',
+  'item-candySpeed': 'item-candy-blue',
+  'item-candyRate': 'item-candy-yellow',
   'item-umbrella': 'item-umbrella',
   'item-clock': 'item-clock',
 };
@@ -315,9 +316,9 @@ export function makeCodeTextures(scene: Phaser.Scene) {
       x.beginPath(); x.arc(24, 24, 11, 0, Math.PI * 2); x.fill(); x.stroke();
       x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(24, 24, 5, 0.5, 4); x.stroke();
     });
-  candy('item-candyRange', 0x3d8bff);
-  candy('item-candySpeed', 0xffd34d);
-  candy('item-candyRate', 0xff4d6d);
+  candy('item-candyRange', 0xff8ec7);
+  candy('item-candySpeed', 0x3d8bff);
+  candy('item-candyRate', 0xffd34d);
   if (!loaded('item-umbrella')) canvasTex(scene, 'item-umbrella', 48, 48, (x) => {
     x.fillStyle = '#b388ff'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.arc(24, 24, 18, Math.PI, 0); x.closePath(); x.fill(); x.stroke();
