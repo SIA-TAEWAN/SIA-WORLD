@@ -29,6 +29,7 @@ export class Fx {
   private pool: Phaser.GameObjects.Text[] = [];
   private flashRect: Phaser.GameObjects.Rectangle;
   private flashA = 0;
+  private flashFade = 0.06;
 
   constructor(private scene: Phaser.Scene, depth: number) {
     this.g = scene.add.graphics().setDepth(depth);
@@ -73,7 +74,25 @@ export class Fx {
     t.setText(text).setColor(color).setFontSize(size).setPosition(x, y).setAlpha(1).setVisible(true);
     this.nums.push({ t, vy: -1.6, life: 46 });
   }
-  flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); }
+  flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); this.flashFade = 0.06; }
+
+  /** 지금 있는 효과 수 (stretch 와 짝) */
+  mark(): number[] { return [this.parts.length, this.rings.length, this.bolts.length, this.jags.length, this.beams.length, this.streaks.length, this.nums.length]; }
+  /**
+   * mark() 뒤에 만든 효과를 k 배 천천히 (주문 연출 — 센 주문일수록 길게): 수명 · 기다림은 k 배, 입자 속도는 1/k (같은 거리를 천천히), 번쩍임도 k 배 천천히 사라짐
+   */
+  stretch(m: number[], k: number) {
+    if (k === 1) return;
+    const L = (v: number) => Math.round(v * k);
+    for (const p of this.parts.slice(m[0])) { p.life = L(p.life); p.max = L(p.max); p.vx /= k; p.vy /= k; p.g /= k * k; if (p.delay) p.delay = L(p.delay); }
+    for (const r of this.rings.slice(m[1])) { r.life = L(r.life); r.max = L(r.max); }
+    for (const b of this.bolts.slice(m[2])) { b.life = L(b.life); b.max = L(b.max); b.delay = L(b.delay); }
+    for (const j of this.jags.slice(m[3])) { j.life = L(j.life); j.max = L(j.max); j.delay = L(j.delay); }
+    for (const b of this.beams.slice(m[4])) { b.life = L(b.life); b.max = L(b.max); b.delay = L(b.delay); }
+    for (const o of this.streaks.slice(m[5])) { o.life = L(o.life); o.max = L(o.max); o.delay = L(o.delay); }
+    for (const n of this.nums.slice(m[6])) { n.life = L(n.life); n.vy /= k; }
+    this.flashFade = 0.06 / k;
+  }
 
   /** 얼음 조각 · 깃털처럼 돌며 떨어지는 것 */
   shards(x: number, y: number, colors: number[], n = 12, speed = 4, size = 8, fall = 0.12, spread = 0, delayMax = 0) {
@@ -83,6 +102,16 @@ export class Fx {
       this.parts.push({
         x: x + (Math.random() - 0.5) * spread, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - speed * 0.3, g: fall, life: 40 + Math.random() * 30, max: 70,
         size: size * (0.5 + Math.random()), color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax),
+      });
+    }
+  }
+  /** 하늘에서 화면 전체로 내리는 눈 (얼음 폭풍): 위에서 고르게 시작해 바닥까지 내려오며 살짝 흔들림 */
+  snow(n: number, colors: number[], delayMax = 0, w = 960, h = 540) {
+    for (let i = 0; i < n; i++) {
+      const vy = 3.2 + Math.random() * 2.4;
+      this.parts.push({
+        x: Math.random() * w, y: -20 - Math.random() * 60, vx: (Math.random() - 0.5) * 1.6, vy, g: 0, life: Math.ceil((h + 40) / vy), max: Math.ceil((h + 40) / vy),
+        size: 4 + Math.random() * 7, color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax),
       });
     }
   }
@@ -201,7 +230,7 @@ export class Fx {
       if (n.life <= 0) { n.t.setVisible(false); this.pool.push(n.t); return false; }
       return true;
     });
-    if (this.flashA > 0) { this.flashRect.setAlpha(this.flashA); this.flashA = Math.max(0, this.flashA - 0.06); } else this.flashRect.setAlpha(0);
+    if (this.flashA > 0) { this.flashRect.setAlpha(this.flashA); this.flashA = Math.max(0, this.flashA - this.flashFade); } else this.flashRect.setAlpha(0);
   }
 
   clear() {
