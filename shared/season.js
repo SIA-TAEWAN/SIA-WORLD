@@ -1,4 +1,5 @@
-// 계절 꾸미기: 한국 시간 날짜로 정해지는 겉모습만 바꾼다 (게임 규칙 · 점수와는 상관없다). 새 그림 없이 코드로 그린다.
+// 계절 꾸미기: 한국 시간 날짜로 정해지는 겉모습만 바꾼다 (게임 규칙 · 점수와는 상관없다). 내리는 것은 코드로 그리고,
+// 로비 맨 위 그림 · 마당과 방의 소품 · 시아집사 창밖 풍경은 계절마다 그림이 있다 (themeArt, shared/images/season).
 //  - 기본 테마는 4계절: 봄(3~5월) 벚꽃잎 · 여름(6~8월) 비눗방울 · 가을(9~11월) 단풍잎 · 겨울(12~2월) 눈.
 //  - 특별 기간 테마(SPECIALS)가 그 날짜에 있으면 계절보다 먼저 쓴다. 겹치면 목록에서 앞에 있는 것.
 //    새 특별 테마는 SPECIALS 에 한 줄 더하고, 그 테마에만 붙는 꾸밈(산타 모자 · 트리 같은)은 isSpecial('<id>') 로 켠다.
@@ -13,11 +14,16 @@ const PI2 = Math.PI * 2;
 
 /** 기본 4계절 */
 export const SEASONS = /** @type {const} */ ({
-  spring: { name: '봄', emoji: '🌸', fx: 'petal' },
-  summer: { name: '여름', emoji: '🍉', fx: 'bubble' },
-  autumn: { name: '가을', emoji: '🍁', fx: 'leaf' },
-  winter: { name: '겨울', emoji: '⛄', fx: 'snow' },
+  spring: { name: '봄', emoji: '🌸', fx: 'petal', hello: '봄이 왔어요!' },
+  summer: { name: '여름', emoji: '🍉', fx: 'bubble', hello: '신나는 여름!' },
+  autumn: { name: '가을', emoji: '🍁', fx: 'leaf', hello: '풍성한 가을!' },
+  winter: { name: '겨울', emoji: '⛄', fx: 'snow', hello: '포근한 겨울!' },
 });
+
+/** 특별 테마의 그림 (shared/ 폴더 기준 경로) · 인사. 여기 없는 특별 테마는 그 계절 그림을 쓴다 */
+const SPECIAL_ART = {
+  xmas: { banner: 'images/xmas/banner.webp', prop: 'images/xmas/tree.webp', hello: '메리 크리스마스!' },
+};
 
 /**
  * 특별 기간 테마 (한국 시간, 'MM-DD' 양 끝 포함. from 이 to 보다 늦으면 해를 넘는 기간 — 예: '12-30'~'01-02').
@@ -82,6 +88,21 @@ export function seasonFx(now = Date.now()) {
 
 /** 지금 그 특별 테마 기간인가 */
 export function isSpecial(id, now = Date.now()) { return currentTheme(now).id === id; }
+
+/**
+ * 지금 테마의 그림과 인사: 로비 맨 위 그림(banner, 1200×480) · 마당과 방에 놓는 소품(prop, 투명 바탕 · 높이 512) · 그림 위 한 줄(hello).
+ * 경로는 shared/ 폴더 기준 — 쓰는 쪽에서 제 자리에 맞게 붙인다 (로비 'shared/' + …, 게임 '../../shared/' + …).
+ * view: 시아집사 창밖 풍경 파일 꼬리 (view-day-<view> · view-night-<view>).
+ * @param {number} [now]
+ * @returns {{ banner: string, prop: string, hello: string, view: 'snow' | 'spring' | 'summer' | 'autumn' }}
+ */
+export function themeArt(now = Date.now()) {
+  const t = currentTheme(now);
+  const view = t.fx === 'snow' || t.season === 'winter' ? 'snow' : t.season;
+  const sp = t.special ? SPECIAL_ART[/** @type {keyof typeof SPECIAL_ART} */ (t.id)] : null;
+  if (sp) return { ...sp, view };
+  return { banner: `images/season/banner-${t.season}.webp`, prop: `images/season/prop-${t.season}.webp`, hello: SEASONS[t.season].hello, view };
+}
 
 /** 크리스마스 기간인가 (산타 모자 · 트리 · 로비 그림 · 사탕 지팡이 띠) */
 export function isXmas(now = Date.now()) { return isSpecial('xmas', now); }

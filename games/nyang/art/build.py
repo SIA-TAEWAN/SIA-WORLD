@@ -61,8 +61,9 @@ print('->', GEN)
 # ---------- 2) 방 · 베란다 · 물건 · 식물 · 가구 ----------
 WOUT.mkdir(parents=True, exist_ok=True)
 for old in WOUT.glob('*'):
-    # 12월 창밖 눈 풍경(view-*-snow)은 SpriteCook 에서 바로 만든 사본이라 여기서 다시 만들지 않는다 (지우지 않는다)
-    if not old.name.endswith('-snow.webp'):
+    # 계절 창밖 풍경(view-day-* · view-night-*: snow · spring · summer · autumn)은 SpriteCook 에서 바로 만든 사본이라
+    # 여기서 다시 만들지 않는다 (지우지 않는다. 봄 · 여름 · 가을은 art/spritecook/season/build.py)
+    if not (old.name.startswith('view-day-') or old.name.startswith('view-night-')):
         old.unlink()
 sizes = {}
 

@@ -1,14 +1,14 @@
 // games/block(시아블록)도 이 파일을 그대로 import 한다 — export 를 바꾸면 block 빌드도 확인할 것
 // 정령 마당: 보드 아래 빈 공간에 챕터 배경을 깔고 그 판의 정령들이 뛰어논다. 정령을 터뜨리면 같은 속성 정령이 능력을 쓴다
-import { isXmas, santaHat, seasonFx } from '../../../../shared/season.js';
+import { isXmas, santaHat, seasonFx, themeArt } from '../../../../shared/season.js';
 /** 12월(한국 시간): 모든 챕터에 눈이 내리고 마당 정령이 산타 모자를 쓴다 */
 const XMAS = isXmas();
 /** 계절 꾸미기: 마당에 내리는 것 (겨울 눈 · 봄 벚꽃잎 · 가을 단풍잎 · 여름은 햇살 반짝임). 제 날씨가 있는 챕터(눈 · 잎 · 꽃잎)에는 더하지 않는다 */
 const FX = seasonFx();
 const OWN_WEATHER = [0, 1, 4, 5, 9, 10, 13];
 const AUTUMN = ['232,86,42', '240,140,42', '242,182,48', '200,64,42'];
-/** 12월 트리 그림 (SIA WORLD 공용 shared/images/xmas, games/<게임>/ 에서 두 단계 위). 못 불러오면 트리 없이 */
-const TREE = XMAS && typeof Image !== 'undefined' ? Object.assign(new Image(), { src: new URL('../../shared/images/xmas/tree.webp', location.href).href }) : null;
+/** 계절 소품 그림: 봄 벚나무 · 여름 해바라기 · 가을 단풍나무 · 겨울 눈사람 · 12월 트리 (SIA WORLD 공용 shared/images, games/<게임>/ 에서 두 단계 위). 못 불러오면 소품 없이 */
+const TREE = typeof Image !== 'undefined' && typeof location !== 'undefined' ? Object.assign(new Image(), { src: new URL('../../shared/' + themeArt().prop, location.href).href }) : null;
 const PI2 = Math.PI * 2;
 const R = Math.random;
 
@@ -212,7 +212,7 @@ function paintBg(x, ch, W, H, gy) {
 function create(canvas, PS) {
   const x = canvas.getContext('2d');
   const st = { ch: 0, kinds: [], W: 0, H: 0, dpr: 1, bg: null, actors: [], parts: [], fx: [], ambient: [], flowers: [], shake: 0, flash: 0, t: 0, on: false };
-  // 트리 그림이 늦게 오면 배경을 다시 그린다
+  // 소품 그림이 늦게 오면 배경을 다시 그린다
   if (TREE && !TREE.complete) TREE.addEventListener('load', () => dropBg(), { once: true });
 
   function setup(ch, kinds) {

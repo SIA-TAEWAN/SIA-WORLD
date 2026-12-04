@@ -6,7 +6,7 @@
  * 받은 칭찬 알림 · 받은 칭찬 목록(openPraiseList)도 여기 있다 — room.ts 는 연결만.
  */
 import { COLOR, PERSONALITY, kstHour, loveLevel } from '../data/balance';
-import { WINDOW_GLASS, type WorldArt } from '../data/world.gen';
+import { WINDOW_GLASS } from '../data/world.gen';
 import { errorText, type NyangApi } from '../net/api';
 import { levelsOf, type Cat, type Levels, type NyangState } from '../game/rules';
 import { agoText, homeCat, praiseNotice, type Home, type PraiseInbox } from '../game/visit';
@@ -19,13 +19,13 @@ import { clamp, type CatView, type FurnView, type Prop, type RoomCtx, type TimeO
 import { Furnishing, applyStyles, furnFoot } from './deco';
 import { FloorGrid, findPath, type Rect } from './path';
 import { foodBowl, litterBox, waterBowl } from './props';
-import { isXmas, seasonFx } from '../../../../shared/season.js';
+import { isXmas, themeArt } from '../../../../shared/season.js';
 
 const XMAS = isXmas();
-/** 계절 꾸미기: 겨울(눈 내리는 철)이면 창밖이 눈 풍경 */
-const SNOW_VIEW = seasonFx() === 'snow';
-const XMAS_VIEW: Record<TimeOfDay, string> = { morning: 'view-day-snow', day: 'view-day-snow', dusk: 'view-night-snow', night: 'view-night-snow' };
-const VIEW: Record<TimeOfDay, WorldArt> = { morning: 'view-morning', day: 'view-day', dusk: 'view-sunset', night: 'view-night' };
+/** 계절 꾸미기: 창밖 풍경이 계절 그림 (봄 벚꽃 · 여름 뭉게구름과 불꽃놀이 · 가을 단풍 · 겨울 눈; 아침은 낮, 해 질 녘은 밤 그림) · 방 왼쪽에 계절 소품 */
+const ART = themeArt();
+const SEASON_VIEW: Record<TimeOfDay, string> = { morning: `view-day-${ART.view}`, day: `view-day-${ART.view}`, dusk: `view-night-${ART.view}`, night: `view-night-${ART.view}` };
+const SEASON_PROP = new URL('../../shared/' + ART.prop, location.href).href;
 
 export interface VisitOpts {
   api: NyangApi;
@@ -77,7 +77,7 @@ function mountVisit(root: HTMLElement, o: VisitOpts, first: Home) {
           <div class="baseboard"></div>
         </div>
         <div class="floor"><div class="floor-art" id="floorArt"></div></div>
-        ${XMAS ? `<img class="xmas-tree" src="${new URL('../../shared/images/xmas/tree.webp', location.href).href}" alt="" draggable="false">${artImg('objects-gift-box', '', 'xmas-gift')}` : ''}
+        <img class="season-prop" src="${SEASON_PROP}" alt="" draggable="false">${XMAS ? artImg('objects-gift-box', '', 'xmas-gift') : ''}
         <div class="prop" id="pLitter" aria-hidden="true"><div class="pic">${artImg('objects-litter-box', litterBox(0))}</div></div>
         <div class="prop present hidden" id="pPresent"></div>
         <div class="night" id="night"></div>
@@ -115,8 +115,7 @@ function mountVisit(root: HTMLElement, o: VisitOpts, first: Home) {
     room.dataset.time = tod;
     if (tod === shownView) return;
     shownView = tod;
-    if (SNOW_VIEW) $('#view').style.backgroundImage = `url("${artUrl(`art/world/${XMAS_VIEW[tod]}.webp`)}")`;
-    else bgLayer($('#view'), VIEW[tod]);
+    $('#view').style.backgroundImage = `url("${artUrl(`art/world/${SEASON_VIEW[tod]}.webp`)}")`;
   };
 
   // ---------- 물건: 화장실 · 고양이마다 밥그릇 · 물그릇 (모두 가득 · 깨끗 — 그림만, 누를 수 없다) ----------

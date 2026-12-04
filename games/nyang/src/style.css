@@ -619,8 +619,8 @@ button{font:inherit;color:inherit}
 .navbtn.on{background:var(--primary)}
 @media (max-width:389px){.topbar .back{text-align:center;padding:6px 0;width:44px}.topbar .back span{display:none}}
 
-/* 12월 꾸미기 (shared/season.js): 방 왼쪽 벽 앞 트리 · 선물 상자 — 누르기는 통과 */
-.xmas-tree{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:2} /* 배경: 러그(z 1) 위 · 벽 가구(z 3) · 바닥 가구 뒤 — 선반 · 책상을 덮지 않게 */
+/* 계절 꾸미기 (shared/season.js themeArt): 방 왼쪽 벽 앞 계절 소품(벚나무 · 해바라기 · 단풍나무 · 눈사람 · 12월 트리) · 12월 선물 상자 — 누르기는 통과 */
+.season-prop{position:absolute;left:1%;top:19%;height:28%;width:auto;pointer-events:none;z-index:2} /* 배경: 러그(z 1) 위 · 벽 가구(z 3) · 바닥 가구 뒤 — 선반 · 책상을 덮지 않게 */
 .xmas-gift{position:absolute;left:3%;top:47%;height:7%;width:auto;pointer-events:none;z-index:2}
 
 /* 다락방 (attic.ts): 거실 층(창 · 문 · 벽지 · 바닥 · 밥 자리 · 화장실 · 트리)을 숨기고 다락방 벽 · 바닥 층을 보인다 */
@@ -629,7 +629,7 @@ button{font:inherit;color:inherit}
 .room.attic .attic-floor{display:block;position:absolute;inset:0;background-repeat:no-repeat;background-size:100% 100%;background-color:var(--nyang-floor)}
 .attic-wall-art{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}
 .attic-view{position:absolute;background-size:cover;background-position:center;background-color:var(--sky-mid);transition:background-image 1s}
-.room.attic .window,.room.attic .door,.room.attic .baseboard,.room.attic .floor-art,.room.attic .prop.bowl,.room.attic #pLitter,.room.attic .xmas-tree,.room.attic .xmas-gift{display:none}
+.room.attic .window,.room.attic .door,.room.attic .baseboard,.room.attic .floor-art,.room.attic .prop.bowl,.room.attic #pLitter,.room.attic .season-prop,.room.attic .xmas-gift{display:none}
 .room.switching>*:not(.night){transition:opacity .2s;opacity:0}
 .roombtn .rb-ico{position:relative;font-size:20px;line-height:1.1}
 .roombtn .rb-lock{position:absolute;right:-4px;bottom:-2px;font-size:12px;font-style:normal}

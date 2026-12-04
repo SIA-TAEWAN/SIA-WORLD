@@ -160,6 +160,78 @@
       "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
       "prompt": "Wide Christmas banner illustration for a casual game lobby, same art style as the reference card. A snowy village at dusk-blue winter daytime with soft falling snow, snow-covered rolling hills and a few small snowy cottages far in the background. In the center a big decorated Christmas tree with a yellow star, red and gold ornaments and string lights, with a pile of colorful gift boxes at its base. Three cute chibi animal mascots wearing red santa hats stand cheerfully around the tree: an orange tiger cub and a white rabbit with pink ears on the left, a small green dragon with yellow horns on the right, all waving and smiling with rosy cheeks. Important: all characters, the tree and gifts are placed in the middle horizontal band of the image, leaving plain snowy sky at the top and plain snow ground at the bottom, so the picture can be cropped to a 3:1 strip. Absolutely no text, no letters, no logo.",
       "date": "2026-11-30"
+    },
+    {
+      "asset_id": "1d51b2a4-3a8d-4974-b0f8-9316b57917f6",
+      "sha12": "18404521b7f7",
+      "label": "계절 꾸미기 봄 로비 배너 (벚나무 아래 소풍) → shared/images/season/banner-spring.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "6caf7b96-d386-417c-b9f3-afc6c4222405",
+      "sha12": "58c1b0bf757b",
+      "label": "계절 꾸미기 여름 로비 배너 (바닷가 파라솔 · 수박) → shared/images/season/banner-summer.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "2ca0227f-ea21-40b0-85cd-f84a87fcd8c3",
+      "sha12": "64bf9ed9906c",
+      "label": "계절 꾸미기 가을 로비 배너 (단풍나무 · 호박 · 감) → shared/images/season/banner-autumn.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "e8c699c8-3aa3-4e23-814a-eeea9d51ee84",
+      "sha12": "67b976a68a14",
+      "label": "계절 꾸미기 겨울 로비 배너 (눈사람 · 썰매, 크리스마스 아님) → shared/images/season/banner-winter.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "ea374903-77e2-4888-bf53-5900f86c13cd",
+      "sha12": "7ad43ab68ef9",
+      "label": "계절 꾸미기 봄 소품 벚나무 화분 → shared/images/season/prop-spring.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "a8fa2300-82c6-4743-a1f5-693b851d921b",
+      "sha12": "efb8930de58d",
+      "label": "계절 꾸미기 여름 소품 해바라기 화분 + 수박 → shared/images/season/prop-summer.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "cf5e6d63-93ee-4d96-aa9b-14e48a112855",
+      "sha12": "a0df2cf357b7",
+      "label": "계절 꾸미기 가을 소품 단풍나무 화분 + 호박 → shared/images/season/prop-autumn.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
+    },
+    {
+      "asset_id": "fc42b1a6-df08-4dc6-bef7-2d85bd9e8aac",
+      "sha12": "6db4bd5cc0f7",
+      "label": "계절 꾸미기 겨울 소품 눈사람 → shared/images/season/prop-winter.webp (art/spritecook/season/build.py: 배너 y137 부터 2.5:1 → 1200x480, 소품 투명 여백 자르고 높이 512, webp 85. sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-04"
     }
   ]
 }
