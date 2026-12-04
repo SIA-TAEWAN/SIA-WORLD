@@ -588,8 +588,8 @@ const frameGaps: { at: number; ms: number }[] = [];
 let frameLast = 0;
 let frameOn = false;
 function frameLoop(t: number) {
-  if (frameLast && !document.hidden) { const ms = t - frameLast; if (ms > 34) frameGaps.push({ at: t, ms }); }
-  frameLast = t;
+  if (document.hidden) frameLast = 0; // 숨긴 동안은 재지 않는다 (다시 보일 때 그 시간을 한 장으로 세지 않게)
+  else { if (frameLast) { const ms = t - frameLast; if (ms > 34) frameGaps.push({ at: t, ms }); } frameLast = t; }
   requestAnimationFrame(frameLoop);
 }
 function frameStats() {
