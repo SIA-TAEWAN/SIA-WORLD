@@ -185,8 +185,8 @@ export function spawnShot(s: GameState, p: Hero, kind: ShotKind) {
   if (kind === 'orb' || kind === 'arrow' || kind === 'knife') {
     const sp = c.special.kind === 'shot' ? c.special.speed : 10;
     o.vx = p.dir * sp * P;
-    // 규칙 5: 특수 버튼으로 쏘는 것도 던지는 아이템과 같은 피해 · 같은 굳힘 (도적 단검 · 마법사 구슬 = 던지는 단검, 엘프 화살 = 화살 아이템)
-    o.dmg = atkOf(p, kind === 'arrow' ? ITEMS.sarrow.dmg : ITEMS.dagger.dmg, false);
+    // 특수 버튼으로 쏘는 것도 굳힌다: 도적 단검 = 던지는 단검 (16), 엘프 화살 = 화살 아이템 (22), 마법사 구슬 = ITEMS.orb (19, 규칙 6)
+    o.dmg = atkOf(p, kind === 'arrow' ? ITEMS.sarrow.dmg : kind === 'orb' ? ITEMS.orb.dmg : ITEMS.dagger.dmg, false);
   } else if (kind === 'dagger') { o.vx = p.dir * ITEMS.dagger.speed * P; o.dmg = atkOf(p, ITEMS.dagger.dmg, false); }
   else if (kind === 'sarrow') { o.vx = p.dir * ITEMS.sarrow.speed * P; o.dmg = atkOf(p, ITEMS.sarrow.dmg, false); }
   else if (kind === 'dart') { o.vx = p.dir * ITEMS.dart.speed * P; o.dmg = atkOf(p, ITEMS.dart.dmg, false); }

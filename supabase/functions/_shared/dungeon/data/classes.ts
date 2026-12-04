@@ -26,7 +26,7 @@ export interface ComboHit {
 /** 특수 버튼 (PRD 「특수 버튼」) */
 export type SpecialDef =
   | { kind: 'guard'; up: number; down: number; walkPct: number }
-  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해 · 굳힘은 던지는 아이템과 같다 (구슬 · 단검 = 던지는 단검, 화살 = 화살 아이템 — 규칙 5) */
+  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해 · 굳힘은 던지는 아이템과 같다 (단검 = 던지는 단검, 화살 = 화살 아이템, 구슬 = ITEMS.orb 19 — 규칙 5 · 6) */
   | { kind: 'shot'; shot: 'orb' | 'arrow' | 'knife'; len: number; at: number; speed: number }
   /** 언데드 없애기: 동작 len, at 틱에 빛, 반지름 px, 기다리는 시간 cd, 다른 요괴 밀기 · 굳히기 */
   | { kind: 'turn'; len: number; at: number; radius: number; cd: number; push: number; stun: number; shadowPct: number };
