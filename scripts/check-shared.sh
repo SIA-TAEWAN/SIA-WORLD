@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 for f in shared/*.js; do node --check "$f" || exit 1; done
 # 앱(PWA) 서비스 워커: 최상위 sw.js 도 빌드 없이 그대로 올라간다
 node --check sw.js
+# 마이그레이션 파일 이름 (시각 이름 · 같은 판본 두 개 없음)
+node scripts/check-migrations.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
 node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
 # index.html 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)

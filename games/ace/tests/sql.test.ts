@@ -51,7 +51,7 @@ describe('121_ace.sql 과 같은 규칙', () => {
   it("고양이를 살 수 있는 게임 목록에 'ace' (SQL · shared/characters.js 둘 다)", () => {
     // 121 뒤 게임(152 시아산책 …)도 목록을 다시 정의한다: 가장 늦은 마이그레이션의 정의와 비교
     const MIG = ROOT + 'supabase/migrations/';
-    const latestGames = readdirSync(MIG).filter(f => /^\d{3}_.*\.sql$/.test(f)).sort()
+    const latestGames = readdirSync(MIG).filter(f => /^\d+_.*\.sql$/.test(f)).sort()
       .map(f => readFileSync(MIG + f, 'utf8').match(/function public\._character_games\(\)[\s\S]*?array\[([^\]]+)\]/)?.[1])
       .filter((v): v is string => !!v).pop()!;
     const js = CHARS.match(/CHARACTER_GAMES = \[([^\]]+)\]/)![1];
