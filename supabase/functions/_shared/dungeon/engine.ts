@@ -51,7 +51,7 @@ function newHero(idx: number, cls: ClassId, lv: number): Hero {
     idx, cls, x: 0, y: 0, z: 0, vz: 0, dir: 1, hp: 1, maxHp: 1, lv, xp: XP_AT[lv - 1] ?? 0, gold: 0, score: 0, mode: 'play', where: 'main',
     act: 'none', actT: 0, combo: -1, queued: 0, chainT: 999, hitIds: [], comboHits: 0, hits: 0, lastHitT: -999, inv: 0,
     mvx: 0, mvy: 0, guard: 0, jatkUsed: 0, prev: 0, atkEdge: -99, jumpEdge: -99, ring, sel: 0, casting: -1, kills: 0,
-    wpn: 0, arm: 0, acc: [], named: 0, curse: 0, feather: 0, feathersBought: 0, haste: 0, bless: 0, holy: 0, spCd: 0, manaShield: 0,
+    wpn: 0, arm: 0, acc: [], named: 0, curse: 0, feather: 0, feathersBought: 0, conts: 0, haste: 0, bless: 0, holy: 0, spCd: 0, manaShield: 0,
     grab: 0, grabBy: 0, shopDone: 0, routePick: -1, giveUp: 0,
   };
   for (const [k, n] of Object.entries(c.start)) h.ring[ringIndex(k as never)] += n ?? 0;
@@ -241,6 +241,7 @@ function applyCommand(s: GameState, c: Command) {
       if (c.value === 1 && s.continues > 0) {
         s.continues--;
         s.continuesUsed++;
+        p.conts++;
         revive(s, p);
         if (s.phase === 'dead') { s.phase = 'play'; s.phaseT = 0; }
         emit(s, { t: 'continue', p: p.idx });

@@ -77,6 +77,8 @@ export interface Hero {
   /** 부활 깃털 (최대 1) · 이 판에 상점에서 산 깃털 수 */
   feather: number;
   feathersBought: number;
+  /** 이 판에서 이 사람이 쓴 이어하기 수 (점수가 0 이 됨 — 저장 지점에서 이어하기 할 때 server.ts resume 이 본다) */
+  conts: number;
   // ---- 잠깐 걸린 것 (틱) ----
   haste: number;
   bless: number;

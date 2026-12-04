@@ -1,18 +1,19 @@
 /**
  * 서버 기록 조각 (supabase/functions/_shared/dungeon/server.ts · dungeon-finish · 176_dungeon.sql · src/net/chunks.ts).
  *  - 봇 판을 화면처럼 조각(장 깸 · 장 시작 = 저장 지점 · 끝 · 일정 틱)으로 잘라, 서버처럼 조각마다 JSON(jsonb)을 거쳐 이어 돌려도 살아 있는 판과 같다
- *  - 저장 지점에서 이어하기 (그 뒤 조각을 다시 돌려도 같다)
+ *  - 저장 지점(장 시작 · 상점 · 갈림길 입구)에서 이어하기 (그 뒤 조각을 다시 돌려도 같다) · 이어하기 상태(resumeState)는 쓴 이어하기를 돌려주지 않는다
+ *  - 명령 수 한도 · 규칙 지문(golden): 정해 둔 기록을 돌린 상태 지문이 DUNGEON_RULES 와 묶여 있다 (규칙을 바꾸고 버전을 안 올리면 실패)
  *  - 바꾼 기록은 결과가 다르거나 받지 않는다
  *  - SQL 상수 = 규칙 코드
  *  - ChunkSender: 저장 지점에서 붙이기를 멈춤 · 답을 잃은 조각 · 한 번 다시 보내고 멈춤
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
-import { DUNGEON_RULES, LogWriter, ReplayError, hashState, isOver, step, type ClassId, type Command, type GameState } from '../src/rules.ts';
+import { DUNGEON_RULES, LIVES, LogWriter, ReplayError, cloneState, createGame, hashState, isOver, replay, step, type ClassId, type Command, type GameState } from '../src/rules.ts';
 import {
-  SERVER, chunkResult, isSavePoint, newRunState, replayChunk, viaJson,
+  SERVER, chunkResult, isSavePoint, newRunState, replayChunk, resumeState, viaJson,
 } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { ApiError, type ChunkAnswer, type DungeonApi } from '../src/net/api.ts';
 import { ChunkSender, type Piece } from '../src/net/chunks.ts';
@@ -36,20 +37,18 @@ function playPieces(seed: number, classes: ClassId[], maxTicks: number, cutTicks
     const inp = classes.map((_, pi) => botInput(s, pi, memos[pi]));
     w.push(inp, cmds);
     step(s, inp, cmds);
-    let done = false;
-    for (const e of s.events) {
-      if (e.t === 'clear') { cut('mid'); done = true; } else if (e.t === 'chapter') { cut('save'); done = true; } else if (e.t === 'end' || e.t === 'over') { cut('final'); done = true; }
-    }
-    if (!done && w.ticks >= cutTicks) cut('mid');
+    const k = pieceAfterTick(s.events, w.ticks, cutTicks);
+    if (k) cut(k);
   }
   if (w.ticks > 0 && !isOver(s)) cut('mid');
   return { live: s, pieces };
 }
 
-/** dungeon-finish 처럼: 앞 조각 상태(jsonb 를 거친 것)에서 이어 돌리기 */
+/** dungeon-finish 처럼: 앞 조각 상태(jsonb 를 거친 것)에서 이어 돌리기 · 저장 지점 · 이어하기 상태(resume) */
 function serverRun(seed: number, classes: ClassId[], pieces: Piece[], from: GameState | null = null) {
   let stored: GameState | null = from;
-  let save: GameState | null = null;
+  let save: GameState | null = from;
+  let resume: GameState | null = null;
   const results = [];
   for (const p of pieces) {
     const state = stored ? viaJson(stored) : newRunState(seed, classes);
@@ -57,11 +56,14 @@ function serverRun(seed: number, classes: ClassId[], pieces: Piece[], from: Game
     const r = chunkResult(state);
     state.events = [];
     const final = p.final || r.over;
-    if (!final && isSavePoint(state)) save = viaJson(state);
-    results.push({ r, save: !final && isSavePoint(state), state: viaJson(state) });
+    const isSave = !final && isSavePoint(state);
+    const base = final ? null : isSave ? state : (save ?? newRunState(seed, classes));
+    resume = base ? viaJson(resumeState(base, state)) : null;
+    if (isSave) save = viaJson(state);
+    results.push({ r, save: isSave, state: viaJson(state) });
     stored = final ? null : viaJson(state);
   }
-  return { results, save, last: results[results.length - 1] };
+  return { results, save, resume, last: results[results.length - 1] };
 }
 
 describe('서버 조각 다시 돌리기', () => {
@@ -78,10 +80,24 @@ describe('서버 조각 다시 돌리기', () => {
     expect(last.r.cleared).toBe(chunkResult(live).cleared);
   });
 
-  it('조각은 서버 한계 안 · 저장 지점은 장 시작', () => {
+  it('조각은 서버 한계 안 · 저장 지점은 장 시작 · 상점 입구 · 갈림길 입구', () => {
     for (const p of pieces) expect(p.ticks).toBeLessThanOrEqual(SERVER.chunkTicks);
     const { results } = serverRun(seed, classes, pieces);
-    pieces.forEach((p, i) => { if (p.save) { expect(results[i].save).toBe(true); expect(results[i].state.phase).toBe('intro'); } });
+    const at = new Set<string>();
+    pieces.forEach((p, i) => { expect(results[i].save).toBe(p.save); if (p.save) at.add(results[i].state.phase); });
+    expect([...at].sort()).toEqual(['intro', 'route', 'shop']);
+  });
+
+  it('상점 · 갈림길 입구에서 이어하기: 그 뒤를 다시 돌려도 같다 (장 코인 · 깬 장 수는 그대로)', () => {
+    for (const ph of ['shop', 'route']) {
+      const at = pieces.findIndex((p, i) => p.save && serverRun(seed, classes, pieces.slice(0, i + 1)).last.state.phase === ph);
+      expect(at).toBeGreaterThan(0);
+      const head = serverRun(seed, classes, pieces.slice(0, at + 1));
+      expect(head.save!.phase).toBe(ph);
+      expect(chunkResult(head.save!).cleared).toBe(head.save!.chapter);
+      const tail = serverRun(seed, classes, pieces.slice(at + 1), head.resume);
+      expect(same(tail.last.state, live)).toBe(true);
+    }
   });
 
   it('저장 지점에서 이어하기: 그 뒤 조각을 다시 돌려도 같다', () => {
@@ -91,6 +107,16 @@ describe('서버 조각 다시 돌리기', () => {
     expect(head.save).not.toBeNull();
     const tail = serverRun(seed, classes, pieces.slice(at + 1), head.save);
     expect(same(tail.last.state, live)).toBe(true);
+  });
+
+  it('명령 수 한도: 사람마다 cmdsBase + 틱 / cmdsPerTicks', () => {
+    const many = (n: number) => Array.from({ length: n }, () => '0.0.ring.0').join(';');
+    const lim = SERVER.cmdsBase + Math.floor(60 / SERVER.cmdsPerTicks);
+    expect(() => replayChunk(newRunState(seed, classes), '0:1o', many(lim))).not.toThrow();
+    expect(() => replayChunk(newRunState(seed, classes), '0:1o', many(lim + 1))).toThrow(ReplayError);
+    expect(() => replayChunk(newRunState(seed, ['knight', 'mage']), '0:1o', many(lim * 2))).not.toThrow();
+    // 봇 판의 조각은 모두 한도 안
+    for (const p of pieces) expect(p.cmds.split(';').filter(Boolean).length).toBeLessThanOrEqual(SERVER.cmdsBase + Math.floor(p.ticks / SERVER.cmdsPerTicks));
   });
 
   it('바꾼 기록은 결과가 다르다 · 이상한 기록은 받지 않는다', () => {
@@ -123,6 +149,125 @@ describe('서버 조각 다시 돌리기', () => {
     expect(last.r.scores.length).toBe(2);
     expect(last.r.present).toEqual([true, true]);
     expect(last.r.alone).toBe(false);
+  });
+});
+
+describe('이어하기 상태 (resumeState): 그만뒀다 이어하기가 이어하기보다 낫지 않게', () => {
+  /** 쓰러질 때까지 오른쪽으로만 걷고 (공격 안 함) 이어하기 1 */
+  /** 모두 쓰러질 때까지 오른쪽으로만 걷고 (공격 안 함) 먼저 쓰러진 사람이 이어하기 1. 그 사람 번호 */
+  function dieAndContinue(s: GameState) {
+    const w = new LogWriter();
+    for (let i = 0; i < 60_000 && !s.players.some((p) => p.mode === 'dead'); i++) {
+      const cmds: Command[] = s.phase === 'intro' ? [{ tick: s.tick, p: 0, kind: 'skip', value: 0 }] : [];
+      const inp = s.players.map(() => 2);
+      w.push(inp, cmds);
+      step(s, inp, cmds);
+    }
+    const who = s.players.findIndex((p) => p.mode === 'dead');
+    expect(who).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 200 && s.players[who].mode === 'dead'; i++) {
+      const cmds: Command[] = [{ tick: s.tick, p: who, kind: 'continue', value: 1 }];
+      const inp = s.players.map(() => 0);
+      w.push(inp, cmds);
+      step(s, inp, cmds);
+    }
+    expect(s.players[who].mode).toBe('play');
+    return who;
+  }
+
+  it('혼자: 저장 뒤 이어하기를 쓰고 그만두면 → 저장 지점 + 줄어든 이어하기 · 점수 0 · 이어하기 없이 깸 보너스 없음', () => {
+    const save = viaJson(newRunState(31, ['knight']));
+    save.players[0].score = 1234;
+    save.best = 1234;
+    const cur = viaJson(save);
+    dieAndContinue(cur);
+    expect(cur.continuesUsed).toBe(1);
+    const r = resumeState(save, cur);
+    expect(r.tick).toBe(save.tick);
+    expect(r.phase).toBe('intro');
+    expect(r.continues).toBe(LIVES.continuesSolo - 1);
+    expect(r.continuesUsed).toBe(1);
+    expect(r.players[0].score).toBe(0);
+    expect(r.players[0].conts).toBe(1);
+    expect(r.best).toBe(1234);
+    // save · cur 는 그대로, 두 번 해도 같다
+    expect(save.continuesUsed).toBe(0);
+    expect(hashState(viaJson(resumeState(save, r)))).toBe(hashState(viaJson(r)));
+    // 이어하기를 안 썼으면 저장 지점 그대로 (점수 · 이어하기)
+    const calm = viaJson(save);
+    step(calm, [0], []);
+    const r2 = resumeState(save, calm);
+    expect(hashState(viaJson(r2))).toBe(hashState(viaJson({ ...save, best: Math.max(save.best, calm.best) })));
+  });
+
+  it('둘이: 이어하기를 쓴 사람만 점수 0, 남은 이어하기는 판 전체에서 줄어듦', () => {
+    const save = viaJson(newRunState(32, ['knight', 'mage']));
+    save.players[0].score = 500; save.players[1].score = 700;
+    const cur = viaJson(save);
+    const who = dieAndContinue(cur);
+    const r = resumeState(save, cur);
+    expect(r.players.map((p) => p.score)).toEqual(who === 0 ? [0, 700] : [500, 0]);
+    expect(r.continues).toBe(LIVES.continuesDuo - 1);
+    expect(r.continuesUsed).toBe(1);
+  });
+
+  it('이어하기 상태에서 다시 돌려도 기기 = 서버 (jsonb 를 거친 같은 상태)', () => {
+    const save = viaJson(newRunState(33, ['knight']));
+    const cur = viaJson(save);
+    dieAndContinue(cur);
+    const r = viaJson(resumeState(save, cur));
+    const { pieces, live } = (() => {
+      const s = cloneState(r);
+      const memo = newBotMemo();
+      const w = new LogWriter();
+      for (let i = 0; i < 3000; i++) {
+        const cmds = botCommands(s, 0, memo).map((c) => ({ ...c, tick: s.tick }));
+        const inp = [botInput(s, 0, memo)];
+        w.push(inp, cmds);
+        step(s, inp, cmds);
+      }
+      return { pieces: [{ log: w.toString(), cmds: w.commandsText(), ticks: w.ticks, final: false, save: false }], live: s };
+    })();
+    const srv = serverRun(33, ['knight'], pieces, r);
+    expect(same(srv.last.state, live)).toBe(true);
+  });
+});
+
+/**
+ * 규칙 지문: 정해 둔 기록(fixtures/golden.json — 봇이 한 번 만든 입력 · 명령)을 돌린 상태 지문이 그때의 DUNGEON_RULES 와 묶여 있다.
+ * 같은 입력의 결과가 바뀌었는데 DUNGEON_RULES 를 안 올렸으면 실패 → 버전을 올리고 (SQL _dungeon_const 도)
+ * `GOLDEN_UPDATE=1 npx vitest run tests/server.test.ts -t 규칙 지문` 으로 다시 만든다.
+ */
+describe('규칙 지문 (golden)', () => {
+  const file = join(__dirname, 'fixtures/golden.json');
+  interface Golden { rules: number; runs: { seed: number; classes: ClassId[]; log: string; cmds: string; ticks: number; hash: string }[] }
+  const make = (seed: number, classes: ClassId[], maxTicks: number) => {
+    const s = createGame({ seed, players: classes.map((cls) => ({ cls })) });
+    const memos = classes.map(() => newBotMemo());
+    const w = new LogWriter();
+    while (!isOver(s) && s.tick < maxTicks) {
+      const cmds: Command[] = [];
+      classes.forEach((_, pi) => cmds.push(...botCommands(s, pi, memos[pi]).map((c) => ({ ...c, tick: s.tick }))));
+      const inp = classes.map((_, pi) => botInput(s, pi, memos[pi]));
+      w.push(inp, cmds);
+      step(s, inp, cmds);
+    }
+    return { seed, classes, log: w.toString(), cmds: w.commandsText(), ticks: s.tick, hash: hashState(s) };
+  };
+  if (process.env.GOLDEN_UPDATE) {
+    const g: Golden = { rules: DUNGEON_RULES, runs: [make(4242, ['knight'], 130_000), make(77, ['cleric', 'thief'], 40_000), make(9, ['mage'], 60_000), make(5, ['elf', 'knight'], 40_000)] };
+    writeFileSync(file, JSON.stringify(g));
+  }
+  it('정해 둔 기록 → 같은 지문 (규칙 버전이 같으면)', () => {
+    expect(existsSync(file)).toBe(true);
+    const g = JSON.parse(readFileSync(file, 'utf8')) as Golden;
+    const msg = 'DUNGEON_RULES 가 기록을 만든 버전과 다름 — 규칙을 바꿨으면 GOLDEN_UPDATE=1 로 다시 만든다';
+    expect(g.rules, msg).toBe(DUNGEON_RULES);
+    for (const r of g.runs) {
+      const { state } = replay({ seed: r.seed, players: r.classes.map((cls) => ({ cls })) }, r.log, r.cmds);
+      expect(state.tick).toBe(r.ticks);
+      expect(hashState(state), `같은 기록의 결과가 바뀜 (시드 ${r.seed} ${r.classes.join('+')}) — 규칙을 바꿨으면 DUNGEON_RULES 를 올리고 GOLDEN_UPDATE=1 로 다시 만든다`).toBe(r.hash);
+    }
   });
 });
 
@@ -273,6 +418,8 @@ describe('숨긴 방장 탭 (watchDuo 가 판을 돌림 — 화면 프레임 없
     expect(pieceAfterTick([{ t: 'clear' }, { t: 'chapter' }] as never, 10)).toBe('save');
     expect(pieceAfterTick([{ t: 'chapter' }, { t: 'over' }] as never, 10)).toBe('final');
     expect(pieceAfterTick([{ t: 'clear' }] as never, 10)).toBe('mid');
+    expect(pieceAfterTick([{ t: 'shop' }] as never, 10)).toBe('save');
+    expect(pieceAfterTick([{ t: 'route', options: [] }] as never, 10)).toBe('save');
     expect(pieceAfterTick([], SERVER.cutTicks - 1)).toBeNull();
     expect(pieceAfterTick([], SERVER.cutTicks)).toBe('mid');
   });

@@ -15,18 +15,18 @@
 import { LogWriter, TPS, isOver, step, type Command, type CommandKind, type GameEvent, type GameState } from '../rules.ts';
 import { SERVER } from '../../../../supabase/functions/_shared/dungeon/server.ts';
 
-/** 서버 기록 조각의 종류: mid = 장 깸 · 10분 · 그만두기, save = 다음 장 시작 (저장 지점), final = 판 끝 */
+/** 서버 기록 조각의 종류: mid = 장 깸 · cutTicks · 그만두기, save = 상점 · 갈림길 입구 · 다음 장 시작 (저장 지점 — server.ts isSavePoint), final = 판 끝 */
 export type PieceKind = 'mid' | 'save' | 'final';
 
 /**
  * 이 틱 뒤에 기록 조각을 자를지 (화면 프레임 · 숨긴 탭 watchDuo · 테스트가 모두 Run.tick 안에서 이것 하나로 정한다).
- * 판 끝 > 저장 지점 > 장 깸 > 기록이 cutTicks 에 닿음 (한 장에서 오래 머묾 — 서버 한계 SERVER.chunkTicks 를 넘지 않게).
+ * 판 끝 > 저장 지점 (상점 · 갈림길 · 장 시작) > 장 깸 > 기록이 cutTicks 에 닿음 (한 장에서 오래 머묾 — 서버 한계 SERVER.chunkTicks 를 넘지 않게).
  */
 export function pieceAfterTick(events: readonly GameEvent[], logTicks: number, cutTicks: number = SERVER.cutTicks): PieceKind | null {
   let kind: PieceKind | null = null;
   for (const e of events) {
     if (e.t === 'end' || e.t === 'over') return 'final';
-    if (e.t === 'chapter') kind = 'save';
+    if (e.t === 'chapter' || e.t === 'shop' || e.t === 'route') kind = 'save';
     else if (e.t === 'clear' && kind !== 'save') kind = 'mid';
   }
   if (kind) return kind;
