@@ -13,3 +13,6 @@ _site/
 e2e/node_modules/
 e2e/test-results/
 e2e/playwright-report/
+
+# Supabase CLI 가 만드는 임시 폴더
+supabase/.temp/

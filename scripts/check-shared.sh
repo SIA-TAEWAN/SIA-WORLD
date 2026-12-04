@@ -8,6 +8,8 @@ for f in shared/*.js; do node --check "$f" || exit 1; done
 node --check sw.js
 # 새 게임 등록에서 빠진 곳 (묶음 · 채널 · 랭킹 탭 · game_open · E2E · 배경음 · PWA · CLAUDE.md)
 node scripts/check-games.mjs
+# 마이그레이션 파일 이름 (시각 이름 · 같은 판본 두 개 없음)
+node scripts/check-migrations.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }
 node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8'))"
 # index.html 의 인라인 스크립트를 꺼내 파일로 쓰고 각각 node --check (type=module 은 .mjs)
