@@ -61,6 +61,18 @@ const SHOT_HAND: Partial<Record<string, Partial<Record<string, number>>>> = {
 /** 손 높이에서 판정 높이까지 내려오는 틱 수 */
 const SHOT_DROP = 14;
 
+/** 그림이 보는 방향: 돌아서는 중이면 이미 새 방향 */
+const faceOf = (e: Enemy): number => (e.st === 'turn' ? -e.dir : e.dir);
+/** 입체감: 화면 안쪽(위) 줄은 작고 어둡게, 앞쪽은 크고 밝게 — 0 (안쪽) ~ 1 (앞) */
+const depthK = (ground: number) => Math.min(1, Math.max(0, (ground - FLOOR_TOP) / DEPTH_PX));
+const depthScale = (ground: number) => 0.93 + 0.1 * depthK(ground);
+/** 색에 안쪽 그늘을 곱한다 (안쪽은 조금 어둡고 푸르게) */
+function depthShade(tint: number, ground: number): number {
+  const k = depthK(ground);
+  const r = 0.84 + 0.16 * k, g = 0.86 + 0.14 * k, b = 0.92 + 0.08 * k;
+  return (Math.round(((tint >> 16) & 255) * r) << 16) | (Math.round(((tint >> 8) & 255) * g) << 8) | Math.round((tint & 255) * b);
+}
+
 type Spr = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
 export class PlayScene extends Phaser.Scene {
@@ -641,6 +653,15 @@ export class PlayScene extends Phaser.Scene {
     o.setPosition(x, y).setScale(w / 64, Math.max(0.4, w / 64 * 0.9)).setAlpha(alpha).setVisible(true);
     this.seen.add(`sh:${key}`);
   }
+  /** 사람 · 요괴 그림자 (입체감): 깊이만큼 크기, 떠 있으면 작고 옅게, 땅에 있으면 발밑에 진한 접지 그림자 하나 더 */
+  private bodyShadow(key: string, x: number, ground: number, w: number, lift: number, alpha = 1) {
+    const ds = depthScale(ground);
+    const up = Math.min(1, Math.max(0, lift / 220));
+    this.shadow(key, x, ground, w * ds * (1 - 0.45 * up), alpha * (1 - 0.6 * up));
+    const ck = `${key}~c`;
+    if (lift < 6) this.shadow(ck, x, ground - 1, w * ds * 0.55, alpha * 0.85);
+    else { const c = this.shadows.get(ck); if (c) c.setVisible(false); }
+  }
   private label(key: string, x: number, y: number, text: string, color = '#ffffff', size = 22, alpha = 1, depth = D_TOP) {
     let t = this.labels.get(key);
     if (!t) {
@@ -819,6 +840,7 @@ export class PlayScene extends Phaser.Scene {
       if (h.act === 'none' && (this.moving.get(h.idx) ?? 0) > 0) y += Math.abs(Math.sin(tick / 4)) * -4;
     }
     o.setPosition(x + dx, y).setRotation(rot).setDepth(D_WORLD + ground + 0.5);
+    o.setScale(depthScale(ground));
     // 무적 깜빡임 · 순간 이동 · 투명 망토
     let alpha = 1;
     if (h.inv > 0 && h.act !== 'tele' && h.act !== 'mega' && Math.floor(tick / 3) % 2 === 0) alpha = h.inv > 150 ? 0.3 : 0.45;
@@ -829,8 +851,8 @@ export class PlayScene extends Phaser.Scene {
     if (h.act === 'hurt' && h.actT < 6) tint = 0xff8080;
     if (h.act === 'guard' && h.guard >= 9) tint = 0xc8e4ff;
     if (h.act === 'frozen') tint = 0x9fe8ff;
-    o.setTint(tint);
-    this.shadow(key, x, ground, 56, h.mode === 'play' ? 1 : 0.5);
+    o.setTint(depthShade(tint, ground));
+    this.bodyShadow(key, x, ground, 56, p.z / P, h.mode === 'play' ? 1 : 0.5);
     if (this.curDark >= 30 && h.mode === 'play' && !this.roomView) {
       // 어두운 곳: 사람 둘레가 은은하게 밝다
       const lg = this.sprite(`lg${h.idx}`, 'glow');
@@ -975,7 +997,7 @@ export class PlayScene extends Phaser.Scene {
         stand();
         if (e.kind === 'statueFoe' && has('wake') && s.tick - (this.wakeAt.get(e.id) ?? -999) < 26) { hold('wake'); dx = Math.sin(tick * 2.2) * 2; }
         break;
-      case 'turn': stand(); sxk = Math.max(0.2, Math.abs(Math.cos((t / COMBAT.turn) * Math.PI))); break;
+      case 'turn': stand(); break;
       case 'held': hold('idle'); break;
       case 'wind': {
         const q = Math.min(1, t / Math.max(1, d.atk.wind));
@@ -1089,7 +1111,8 @@ export class PlayScene extends Phaser.Scene {
       if (e.kind === 'wisp') y += Math.sin(tick / 6 + e.id) * 5;
       if (e.kind === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 6;
       y += f.dy;
-      const flip = e.dir > 0;
+      // 돌아서는 중에는 처음부터 새 방향을 본다 (영웅처럼 바로 뒤집기 — 엔진은 끝에서 방향을 바꾼다)
+      const flip = faceOf(e) > 0;
       o.setFlipX(flip).setOrigin(flip ? 1 - sheet.cx / sheet.fw : sheet.cx / sheet.fw, sheet.foot / sheet.fh)
         .setScale(k * f.sxk, k).setRotation(f.rot).setPosition(x + f.dx, y).setAlpha(alpha).setDepth(D_WORLD + ground).setBlendMode(Phaser.BlendModes.NORMAL);
     } else {
@@ -1103,8 +1126,16 @@ export class PlayScene extends Phaser.Scene {
     if (e.st === 'held') tint = 0xb8e4ff;
     else if (e.weak > 0) tint = 0xc8ffb0;
     if (boss && boss.phases.some((ph) => ph.armorFront) && e.hp * 100 <= e.maxHp * (boss.phases.find((ph) => ph.armorFront)?.fromPct ?? 0)) tint = 0xb8b0a8;
+    // 입체감: 깊이만큼 크기 · 서 있을 때 숨쉬기 (발 기준이라 발은 그대로)
+    {
+      const ds = depthScale(ground);
+      const calm = e.st === 'idle' || e.st === 'chase' || e.st === 'turn' || e.st === 'enter';
+      const br = calm && !boss ? Math.sin(tick / 16 + e.id * 1.7) * 0.022 : 0;
+      o.setScale(o.scaleX * ds * (1 - br * 0.5), o.scaleY * ds * (1 + br));
+    }
     const sinceHit = e.hitT >= 0 ? s.tick - e.hitT : 99;
     if (sinceHit < 6) tint = 0xff9090;
+    tint = depthShade(tint, ground);
     // 맞은 순간: 하얗게 번쩍 → 붉게, 몸이 맞은 쪽으로 밀렸다 돌아오고 살짝 찌그러진다 (시트 · 옛 그림 모두 자리 · 크기를 정한 뒤에 얹는다)
     if (sinceHit < 2) o.setTintFill(0xffffff); else o.setTint(tint);
     const pu = this.punch.get(e.id);
@@ -1119,7 +1150,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     const shadowAlpha = e.st === 'bAir' ? Math.min(1, 0.4 + t / 60) : e.st === 'bBlink' ? 0.25 + 0.75 * alpha : d.ghost ? 0.6 : 1;
-    this.shadow(key, x, ground, d.bw * 2.6 * (piece ? 0.6 : 1), shadowAlpha);
+    this.bodyShadow(key, x, ground, d.bw * 2.6 * (piece ? 0.6 : 1), e.st === 'bAir' ? 0 : p.z / P, shadowAlpha);
     const top = y - look.height * (piece ? 0.6 : 1);
     const g = this.overlay;
     if (boss) this.drawBossBody(e, boss, look, x, y, ground, top, tick, pc);
@@ -1192,7 +1223,7 @@ export class PlayScene extends Phaser.Scene {
         if (!d.ghost) y += -Math.abs(Math.sin(tick / 5 + e.id)) * 4;
         syk = 1 + Math.sin(tick / 5 + e.id) * 0.03;
         break;
-      case 'turn': sxk = Math.max(0.15, Math.abs(Math.cos((t / COMBAT.turn) * Math.PI))); break;
+      case 'turn': break;
       case 'wind': case 'gwind': {
         const w = e.st === 'gwind' ? 26 : d.atk.wind;
         const q = Math.min(1, t / Math.max(1, w));
@@ -1233,7 +1264,7 @@ export class PlayScene extends Phaser.Scene {
     if (e.kind === 'wisp') { y += Math.sin(tick / 6 + e.id) * 6; alpha *= 0.9; }
     if (e.kind === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 8;
     const flip = e.dir !== (frame !== undefined && look.atkFaces ? look.atkFaces[frame] : look.faces);
-    o.setFlipX(real ? flip : e.dir < 0).setOrigin(0.5, fit.foot).setScale(k * sxk, k * syk).setRotation(rot).setPosition(x + dx, y).setAlpha(alpha).setDepth(D_WORLD + ground);
+    o.setFlipX(real ? flip : faceOf(e) < 0).setOrigin(0.5, fit.foot).setScale(k * sxk, k * syk).setRotation(rot).setPosition(x + dx, y).setAlpha(alpha).setDepth(D_WORLD + ground);
     o.setBlendMode(real && e.kind === 'wisp' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
     return { o, alpha, y };
   }

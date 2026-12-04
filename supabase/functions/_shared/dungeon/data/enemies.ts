@@ -59,6 +59,16 @@ export interface EnemyDef {
 }
 
 const D = (o: EnemyDef) => o;
+/**
+ * 맞는 반 폭 (px, 규칙 7): 칼 · 화살 · 구슬 · 마법 · 함정이 닿는 가로 폭. 그림 몸통 (팔 · 무기 · 꼬리 뺀 서 있는 모습) 반 폭의 약 85 %.
+ * 몸이 막히는 폭 (bw) 과 요괴 공격 사거리는 그대로 — 그림보다 좁은 bw 때문에 닿아 보여도 안 맞던 것만 고친다. 없으면 bw.
+ */
+export const HIT_W: Partial<Record<EnemyKind, number>> = {
+  goblin: 24, thrower: 28, shield: 30, captain: 40, club: 35, winged: 44, undead: 26, caster: 39, slime: 41, shadow: 29, statueFoe: 26, wisp: 21,
+  bigWisp: 72, rockGiant: 155, gumiho: 130, mortar: 66, fireSnake: 116, imugi: 104, windYokai: 83, cloudYokai: 126, monkeyKing: 91,
+  thunderRooster: 101, shadowBoss: 102, yokaiKing: 74, shadowDragon: 145,
+};
+
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   goblin: D({
     kind: 'goblin', name: '도깨비 졸개', ai: 'melee', hp: 34, bw: 18, bd: 9, h: 110, walk10: 17, walkY10: 12, aggro: 300,

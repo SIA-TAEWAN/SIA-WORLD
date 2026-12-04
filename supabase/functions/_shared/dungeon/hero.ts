@@ -7,7 +7,7 @@ import {
   type RingKind,
 } from './config.ts';
 import {
-  NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
+  NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, hitW, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
   setAct, tip, tryMove, turnRing, u10, walk10, walkPct, type HitOpts, PROP_BODY,
 } from './core.ts';
 import { itemEffect, spawnShot, turnUndead } from './magic.ts';
@@ -32,7 +32,7 @@ function swingHit(s: GameState, p: Hero, reach: number, dmg: number, o: SwingOpt
     if (p.hitIds.includes(e.id)) continue;
     const d = edef(e);
     const fx = (e.x - p.x) * p.dir;
-    if (fx < -back * P || fx > reach * P + d.bw * P) continue;
+    if (fx < -back * P || fx > reach * P + hitW(e) * P) continue;
     if (Math.abs(e.y - p.y) > tol + idiv(d.bd * P, 2)) continue;
     if (e.z > p.z + 110 * P || p.z > e.z + d.h * P) continue;
     if (hitEnemy(s, p.idx, e, dmg, { ...o, dir: p.dir, srcX: p.x, melee: true })) { p.hitIds.push(e.id); n++; }
@@ -64,7 +64,7 @@ function areaHit(s: GameState, p: Hero, cx: number, cy: number, radius: number, 
   for (const e of s.enemies) {
     if (p.hitIds.includes(e.id)) continue;
     const d = edef(e);
-    if (Math.abs(e.x - cx) > radius * P + d.bw * P || Math.abs(e.y - cy) > ry + d.bd * P) continue;
+    if (Math.abs(e.x - cx) > radius * P + hitW(e) * P || Math.abs(e.y - cy) > ry + d.bd * P) continue;
     if (e.z > 150 * P) continue;
     const dir: 1 | -1 = e.x >= cx ? 1 : -1;
     if (hitEnemy(s, p.idx, e, dmg, { ...o, dir, srcX: cx, melee: true, over: true })) { p.hitIds.push(e.id); n++; }
@@ -97,7 +97,7 @@ function pull(s: GameState, p: Hero, reach: number) {
   for (const e of s.enemies) {
     if (!enemyHittable(e) || edef(e).ghost) continue;
     const fx = (e.x - p.x) * p.dir;
-    if (fx < 0 || fx > (reach + COMBAT.pullReachExtra + edef(e).bw) * P) continue;
+    if (fx < 0 || fx > (reach + COMBAT.pullReachExtra + hitW(e)) * P) continue;
     if (Math.abs(e.y - p.y) > COMBAT.tol * 2 * P) continue;
     if (best === null || fx < bd) { best = e; bd = fx; }
   }

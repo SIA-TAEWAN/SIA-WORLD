@@ -122,12 +122,12 @@ describe('서버 조각 다시 돌리기', () => {
   it('바꾼 기록은 결과가 다르다 · 이상한 기록은 받지 않는다', () => {
     const i = pieces.findIndex((p) => p.ticks > 500 && !p.final);
     const p = pieces[i];
-    // 입력 한 줄을 다른 값으로 (같은 틱 수)
+    // 뒤 절반 입력을 모두 '아무것도 안 누름' 으로 (같은 틱 수) — 한 줄만 바꾸면 우연히 결과가 같을 수 있다
     const parts = p.log.split(',');
     const k = Math.floor(parts.length / 2);
-    const [, n] = parts[k].split(':');
-    parts[k] = `${(16).toString(36)}:${n}`;
-    const changed = parts.join(',') === p.log ? parts.map((q) => `0:${q.split(':')[1]}`).join(',') : parts.join(',');
+    for (let j = k; j < parts.length; j++) parts[j] = `0:${parts[j].split(':')[1]}`;
+    const changed = parts.join(',');
+    expect(changed).not.toBe(p.log);
     const tampered = [...pieces.slice(0, i), { ...p, log: changed }, ...pieces.slice(i + 1)];
     const { last } = serverRun(seed, classes, tampered);
     expect(same(last.state, live)).toBe(false);

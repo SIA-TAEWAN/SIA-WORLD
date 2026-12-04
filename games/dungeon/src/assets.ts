@@ -22,7 +22,7 @@ export const HERO_INFO: Record<HeroId, { name: string; color: number; special: s
   knight: { name: '기사', color: 0x4aa8ff, special: '🛡️', specialName: '막기', specialNote: '누르고 있는 동안 앞에서 오는 공격을 막아요 (천천히 걸을 수 있음)' },
   mage: { name: '마법사', color: 0xb388ff, special: '🔮', specialName: '구슬', specialNote: '마법 구슬이 화면 끝까지. 누르고 있으면 계속, 횟수 없음' },
   elf: { name: '엘프', color: 0x3fbf5f, special: '🏹', specialName: '화살', specialNote: '화살이 화면 끝까지. 누르고 있으면 계속, 횟수 없음' },
-  cleric: { name: '성직자', color: 0xff9ad5, special: '☀️', specialName: '언데드', specialNote: '빛을 퍼뜨려 망령을 없애고 다른 요괴는 밀어내요 (8초 기다림)' },
+  cleric: { name: '성직자', color: 0xff9ad5, special: '☀️', specialName: '언데드', specialNote: '빛을 퍼뜨려 망령을 없애고 다른 요괴는 큰 피해를 주며 밀어내요 (8초 기다림)' },
   thief: { name: '도적', color: 0xff4d6d, special: '🗡️', specialName: '단검', specialNote: '단검을 횟수 없이 던져요. 상자 앞에서는 따기 (덫도 풀어요)' },
 };
 
