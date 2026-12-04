@@ -57,6 +57,23 @@
   --nyang-floor-dark: #c98f58; /* 바닥 널 사이 · 그림자 */
   --nyang-sand: #f1dfb6;      /* 화장실 모래 */
   --nyang-water: #8fd3f5;     /* 물그릇 물 */
+  --nyang-mint-pale: #ddf2e8; /* 민트 벽지 바탕 */
+  --nyang-mint-soft: #bfe6d3; /* 민트 바닥 줄 */
+  --nyang-peach-pale: #fff4ec; /* 분홍 벽지 · 바닥 바탕 */
+  --nyang-sky-pale: #f2f8ff; /* 하늘 격자 벽지 바탕 */
+  --nyang-maple: #f0cfa2;  /* 단풍나무 바닥 */
+  --nyang-maple-line: #ddb284; /* 단풍나무 바닥 널 사이 */
+  --nyang-walnut: #a8774a; /* 호두나무 바닥 */
+  --nyang-walnut-line: #7e5531; /* 호두나무 바닥 널 사이 */
+  --nyang-dusk-top: #f7a07a; /* 저녁 하늘 위 (창 · 사진) */
+  --nyang-dusk-bottom: #ffd38a; /* 저녁 하늘 아래 */
+  --nyang-veranda: #e9a48a; /* 베란다 바닥 (노을빛 타일) */
+  --nyang-tongue: #ff8fa3; /* 혀 · 츄르 · 친밀도 막대 밝은 쪽 */
+  --nyang-poop-light: #b07a4a; /* 감자(똥) 밝은 쪽 (그림 못 읽을 때) */
+  --nyang-poop: #8a5a34;   /* 감자(똥) */
+  --nyang-poop-top: #9e6b40; /* 감자 위 덩이 */
+  --nyang-fur: #e8eef5;    /* 털 뭉치 그늘 */
+  --nyang-laser: #ff2b2b;  /* 레이저 점 */
   --charge-log: #9a6a3a;     /* 시아돌격대: 코드로 그리는 장애물·상자 (그림 못 읽을 때) */
   --charge-log-end: #c89a5a;
   --charge-blade: #cfd6de;
