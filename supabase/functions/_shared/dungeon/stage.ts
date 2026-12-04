@@ -230,6 +230,8 @@ function checkPlates(s: GameState, sec: number) {
   const pz = chapterOf(s).sections[sec]?.puzzle;
   if (!pz) return;
   const plates = platesOf(s, pz);
+  // 발판 없는 석상 구간 (동굴 불 뿜는 길 — 불을 막는 용도): '풀림' 이 없다, 계속 밀 수 있다 (규칙 11)
+  if (!plates.length) return;
   let on = 0;
   for (const [c, r] of plates) if (s.statues.some((q) => q.sec === sec && q.c === c && q.r === r)) on++;
   emit(s, { t: 'plates', sec, on, all: plates.length });

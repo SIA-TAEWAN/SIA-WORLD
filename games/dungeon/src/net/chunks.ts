@@ -17,12 +17,15 @@ import { ApiError, type ChunkAnswer, type DungeonApi } from './api.ts';
 
 export interface Piece { log: string; cmds: string; ticks: number; final: boolean; save: boolean }
 /** tried = 이 묶음을 보냈다가 통신 오류(답 없음)를 본 적이 있다 — 서버에 닿았을 수도 있다 */
-interface Batch { n: number; log: string; cmds: string; final: boolean; tried?: boolean }
+interface Batch { n: number; log: string; cmds: string; final: boolean; tried?: boolean; waits?: number }
 
 export interface SenderOptions {
   retryMs?: number[];
   sleep?: (ms: number) => Promise<void>;
 }
+
+/** 'too fast' 를 받았을 때: 30초마다 다시, 40번 (20분) 까지 — 그래도 안 되면 그때 멈춘다 */
+const TOO_FAST_WAIT_MS = 30_000, TOO_FAST_TRIES = 40;
 
 export class ChunkSender {
   /** 마지막으로 받은 답 */
@@ -118,6 +121,12 @@ export class ChunkSender {
           }
           if (e.message === 'already finished' && final) {
             this.delivered(n, true);
+            continue;
+          }
+          // 서버의 놀이 시간 장부가 아직 못 따라옴 (오래 끊겼다 한꺼번에 보낼 때 — 쉰 시간은 10분까지만 모인다): 판을 버리지 않고 기다렸다 다시
+          if (e.message === 'too fast' && (b.waits = (b.waits ?? 0) + 1) <= TOO_FAST_TRIES) {
+            b.tried = true;
+            await this.sleep(TOO_FAST_WAIT_MS);
             continue;
           }
           this.dead = e;

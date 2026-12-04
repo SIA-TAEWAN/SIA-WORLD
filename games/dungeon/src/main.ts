@@ -254,7 +254,7 @@ function howHtml(cls: ClassId) {
     mage: '<div><span class="key">🔮</span>보스방 앞에서 주문 횟수가 절반 다시 차요 (명상) · 장마다 한 번 쓰러질 피해를 마력 방패가 막아요</div>',
     elf: '<div><span class="key">🏹</span>주문을 조금씩 (마법 화살 · 치유 · 화염구 · 가속)</div>',
     cleric: '<div><span class="key">☀️</span>망령 · 그림자에게 메이스가 1.5배 · 혼자 할 때 치유 +1번</div>',
-    thief: '<div><span class="key">🗡️</span>등 뒤 · 공격하는 틈 · 약해진 요괴를 치면 빈틈 공격 2배 · 독침 3개로 시작</div>',
+    thief: '<div><span class="key">🗡️</span>등 뒤 · 공격하는 틈 · 약해진 요괴를 치면 빈틈 공격 1.5배 (보스 1.25배) · 독침 3개로 시작</div>',
   };
   return `
     <h3>${CLASSES[cls].name} 조작법</h3>
@@ -510,6 +510,9 @@ function enterPlay() {
   bossCache = {};
   uiCache = {};
   curseSkip.clear();
+  // 앞 판에서 남은 것: 성직자 쿨다운 표시 · 줄 서 있던 팁
+  touch.setCooldown(0);
+  tipQueue.length = 0; window.clearTimeout(tipTimer); tipTimer = 0; nextTip();
   const memo0: BotMemo = newBotMemo();
   const memo1: BotMemo = newBotMemo();
   const online = cur.online;
@@ -575,7 +578,15 @@ function togglePause() {
     el.querySelector('#resume')!.addEventListener('click', () => togglePause());
     el.querySelector('#how')!.addEventListener('click', () => showHow(cur.cls, () => { cur.run.paused = false; togglePause(); }));
     el.querySelector('#snd')!.addEventListener('click', () => openSound());
-    el.querySelector('#quit')!.addEventListener('click', () => { closePop(); endRun(); });
+    el.querySelector('#quit')!.addEventListener('click', () => {
+      // 잘못 눌러 판을 잃지 않게 한 번 묻는다 (서버 판은 저장 지점부터만 이어진다)
+      const where = cur.net ? `<p class="msg">지금 그만두면 <b>${savePlaceOf(cur.run.s)}</b> 이어할 수 있어요.</p>` : '';
+      popup(`<h3>그만둘까요?</h3>${where}
+        <div class="btns"><button class="btn" id="qNo" type="button">계속하기 ▶</button><button class="btn danger" id="qYes" type="button">그만두기</button></div>`, (q) => {
+        q.querySelector('#qNo')!.addEventListener('click', () => { cur.run.paused = false; togglePause(); });
+        q.querySelector('#qYes')!.addEventListener('click', () => { closePop(); endRun(); });
+      });
+    });
   });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && !current.online && !current.run.paused && !current.ended && current.run.s.phase === 'play') togglePause(); });
@@ -590,7 +601,8 @@ function openRing() {
   if (!kinds.length) { toast('링이 비었어요'); return; }
   // 둘이 하기 방은 멈추지 않는다
   const hold = !cur.online;
-  if (hold) cur.run.paused = true;
+  // 창이 열린 동안 누른 키가 쌓였다가 닫을 때 한꺼번에 나가지 않게 (저주 무기 창과 같게)
+  if (hold) { cur.run.paused = true; input.enabled = false; }
   touch.reset();
   const locked = s.spellLock > 0 || !!s.freeze;
   const group = (title: string, list: typeof kinds) => (list.length ? `<div class="rp-group"><small>${title}</small><div class="ringpick">${list.map((o) =>
@@ -599,7 +611,7 @@ function openRing() {
   const rings = kinds.filter((o) => isMagicRing(o.k));
   const spells = kinds.filter((o) => isCast(o.k) && !rings.includes(o));
   popup(`<h3>링 고르기</h3>${group('아이템', items)}${group('마법 반지', rings)}${group('주문', spells)}<button class="btn sm" id="rpClose" type="button">닫기</button>`, (el) => {
-    const close = () => { closePop(); if (hold) cur.run.paused = false; };
+    const close = () => { closePop(); if (hold) { cur.run.paused = false; input.clear(); input.enabled = true; } };
     el.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => b.addEventListener('click', () => { cmd('ring', Number(b.dataset.i)); sfx('click'); close(); }));
     el.querySelector('#rpClose')!.addEventListener('click', close);
   });
@@ -620,8 +632,9 @@ function askCurse(drop: number) {
     요괴를 <b>${cur.duo ? EQUIP.curseKillsDuo : EQUIP.curseKillsSolo}마리</b> 쓰러뜨리면 저주가 풀려 성스러운 무기가 돼요.</p>
     <div class="btns"><button class="btn" id="cgold" type="button">금화로 바꾸기 🪙 ${EQUIP.curseGold}</button><button class="btn danger" id="ctake" type="button">들기 🩸</button></div>
     <button class="btn sm" id="cleave" type="button">그냥 두기</button>`, (el) => {
-    el.querySelector('#ctake')!.addEventListener('click', () => { cmd('curse', 1); done(); });
-    el.querySelector('#cgold')!.addEventListener('click', () => { cmd('curse', 0); done(); });
+    // 고른 뒤에도 잠깐 다시 묻지 않는다 (손님: 명령이 방장을 거쳐 돌아올 때까지 확정 판이 계속 curseAsk 를 낸다)
+    el.querySelector('#ctake')!.addEventListener('click', () => { curseSkip.set(drop, cur.run.s.tick); cmd('curse', 1); done(); });
+    el.querySelector('#cgold')!.addEventListener('click', () => { curseSkip.set(drop, cur.run.s.tick); cmd('curse', 0); done(); });
     el.querySelector('#cleave')!.addEventListener('click', () => { curseSkip.set(drop, cur.run.s.tick); done(); });
   });
 }
@@ -629,9 +642,13 @@ function askCurse(drop: number) {
 function endRun() {
   const cur = current;
   if (!cur) return;
-  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장 지점(장 시작 · 상점 · 갈림길 입구)부터 이어할 수 있다)
-  if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, 'mid'); }
+  // 끝나는 연출 사이에 연 멈춤 · 링 창이 결과 화면 위에 남지 않게
+  closePop(); pauseMenu = false;
   const online = cur.online;
+  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장 지점(장 시작 · 상점 · 갈림길 입구)부터 이어할 수 있다).
+  // 친구가 나가 혼자 계속하던 둘이 판은 누구도 이어할 수 없으므로 (서버 savedDuo · saved 어디에도 안 나옴) 여기서 닫는다.
+  const alone = !!online?.host?.dropped;
+  if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, alone ? 'final' : 'mid'); }
   if (online) {
     const host = online.host;
     if (host && !host.dropped) {
@@ -938,8 +955,10 @@ function showTip(id: string, cls: ClassId, s: GameState) {
   const ch = chapterOf(s);
   let text = id === 'special' ? ch.specialTips?.[cls] ?? '' : ch.tips[id] ?? '';
   if (id === 'spell' && !CLASSES[cls].spells.length) text = '';
-  if (!text || seenTips.has(id)) return;
-  seenTips.add(id);
+  // 본 팁은 글까지 묶어 기억한다 (장마다 · 직업마다 글이 다른 팁 — 보스 공략 · 특수 버튼 — 이 한 번 본 id 에 막히지 않게)
+  const key = `${id}|${text}`;
+  if (!text || seenTips.has(key)) return;
+  seenTips.add(key);
   saveTips();
   tipQueue.push(`${id}|${text}`);
   if (!tipTimer) nextTip();
@@ -1064,7 +1083,7 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   const online = resultDuo;
   // 서버 판을 도중에 그만둠 → [이어하기] (저장 지점부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
   const quit = !online && !!net && net.quit && !net.sender.dead;
-  const duoQuit = !!online && online.quit && !s.phase.startsWith('end') && s.phase !== 'over';
+  const duoQuit = !!online && online.quit && !online.host?.dropped && !s.phase.startsWith('end') && s.phase !== 'over';
   const savePlace = savePlaceOf(s);
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
@@ -1076,7 +1095,8 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   const open = s.phase === 'end' && !won;
   const head = won ? '🎉 엔딩 — 요괴 궁궐을 되찾았어요!' : open ? '여기까지 열려 있어요' : s.phase === 'over' ? '게임 오버' : '그만두었어요';
   const sec = Math.floor(s.chapterT / 60);
-  const cleared = s.phase === 'end' ? s.chapter : Math.max(0, s.chapter - 1);
+  // 장을 깬 뒤 화면 (결과 · 상점 · 갈림길) 에서는 s.chapter 가 아직 깬 장 번호
+  const cleared = ['end', 'clear', 'shop', 'route'].includes(s.phase) ? s.chapter : Math.max(0, s.chapter - 1);
   const rows = s.players.map((p, i) => `
           <div class="row"><span><img class="mini" src="${faceUrl(p.cls)}" alt=""> ${online ? `<span data-nobrand>${esc(online.names[i])}</span> · ` : ''}${CLASSES[p.cls].name}${p.mode === 'gone' ? ' (나감)' : ''}</span><b>Lv ${p.lv} · 🪙 ${p.gold}${p.named === 2 ? ' · ⚔️🌟' : ''}</b></div>
           <div class="row"><span>쓰러뜨린 요괴</span><b>${p.kills}</b></div>`).join('');

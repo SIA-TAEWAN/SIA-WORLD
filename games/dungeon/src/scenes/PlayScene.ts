@@ -20,7 +20,7 @@ import {
   bossBgOf, dropTexKey, floorOf, roadBgOf, ROAD_THEME, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook, ROOM_BG, wallKey,
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
-import { Fx } from './fx.ts';
+import { Fx, dot } from './fx.ts';
 import { SPELL_LOOK, playSpell } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
 import { hiDpi } from '../ui/dpr.ts';
@@ -156,7 +156,8 @@ export class PlayScene extends Phaser.Scene {
         ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); c.refresh();
       }
     }
-    this.vign = this.add.image(0, 0, 'vignette').setOrigin(0, 0).setDepth(D_FX - 4);
+    // 화면보다 조금 크게: 카메라가 흔들릴 때 가장자리에 그늘 없는 띠가 보이지 않게
+    this.vign = this.add.image(W / 2, H / 2, 'vignette').setScale(1.16).setDepth(D_FX - 4);
     this.motes = Array.from({ length: 36 }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 0.25, vy: -0.1 - Math.random() * 0.25, r: 1 + Math.random() * 2.2, ph: Math.random() * 6.28 }));
     this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.bgImgs = []; this.bgId = '';
     this.floorImgs = []; this.artFor = ''; this.asked.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear();
@@ -207,7 +208,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.stopMs > 0 && !run.paused) this.stopMs -= Math.min(delta, 50);
     else run.update(delta, this.opts.input);
     this.draw();
-    this.fx.update();
+    this.fx.update(delta);
     this.opts.frame();
   }
 
@@ -336,9 +337,9 @@ export class PlayScene extends Phaser.Scene {
           const x = ((((i * 173 - camPx * 0.6 + Math.sin(tick / 90 + i) * 40) % span) + span) % span) - 100;
           const y = FLOOR_TOP - 60 - (i % 3) * 70 + Math.sin(tick / 47 + i * 2) * 18;
           const f = 0.75 + 0.25 * Math.sin(tick / 11 + i * 3);
-          a.fillStyle(0x6ff0c8, 0.07 * f); a.fillCircle(x, y, 34);
-          a.fillStyle(0x9ff8dc, 0.16 * f); a.fillCircle(x, y, 14);
-          a.fillStyle(0xe8fff6, 0.7 * f); a.fillCircle(x, y, 4);
+          a.fillStyle(0x6ff0c8, 0.07 * f); dot(a, x, y, 34);
+          a.fillStyle(0x9ff8dc, 0.16 * f); dot(a, x, y, 14);
+          a.fillStyle(0xe8fff6, 0.7 * f); dot(a, x, y, 4);
         }
       }
     }
@@ -348,7 +349,7 @@ export class PlayScene extends Phaser.Scene {
       m.x += m.vx; m.y += m.vy;
       if (m.y < -4) { m.y = H + 4; m.x = Math.random() * W; }
       if (m.x < -4) m.x = W + 4; else if (m.x > W + 4) m.x = -4;
-      d.fillStyle(mc, 0.25 + 0.2 * Math.sin(tick / 20 + m.ph)); d.fillCircle(m.x, m.y, m.r);
+      d.fillStyle(mc, 0.25 + 0.2 * Math.sin(tick / 20 + m.ph)); dot(d, m.x, m.y, m.r);
     }
   }
 
@@ -393,7 +394,8 @@ export class PlayScene extends Phaser.Scene {
     for (const sp of spans) {
       const a = Math.max(0, sp.x0), b = Math.min(W, sp.x1);
       if (b <= a) continue;
-      if (sp.scroll) this.drawRoof(s, a, b, camPx, tick, sp.i, this.floorImgs.length > 0);
+      // 지붕 구간은 늘 코드 기와 (바닥 띠가 길 테마 — 성터 돌바닥 — 라 그 위를 덮는다)
+      if (sp.scroll) this.drawRoof(s, a, b, camPx, tick, sp.i, false);
       if (sp.dark > 0) {
         const da = Math.min(0.8, sp.dark / 100 * 0.85);
         g.fillStyle(0x0a0618, da); g.fillRect(a, 0, b - a, H);
@@ -2146,7 +2148,7 @@ export class PlayScene extends Phaser.Scene {
       case 'die': o.sfx('lose'); break;
       case 'continue': { const h = hero(e.p); this.fx.ring(X(h.x), Y(h.y), 20, 140, 0xffffff, 40, 10); o.sfx('survLevel'); break; }
       case 'clear': o.sfx('survBossDown'); break;
-      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.setBg(roadBgOf(chapterOf(s))); break;
+      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.bgFailed.delete(roadBgOf(chapterOf(s))); this.setBg(roadBgOf(chapterOf(s))); break;
       default: break;
     }
     void VIEW_W;

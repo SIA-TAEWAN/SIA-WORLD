@@ -146,9 +146,10 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
 export function holdEnemy(e: Enemy, t: number) {
   if (e.st === 'dying' || e.st === 'down' || e.st === 'getup' || e.st === 'air' || e.st === 'flee' || e.st === 'sleep') return;
   if (e.st === 'grab') return;
+  // 붙잡힌 채 넘어졌다 일어난 요괴에는 옛 hold 가 남아 있다 — 지금 멈춰 있을 때만 더 긴 쪽 (규칙 11)
+  e.hold = e.st === 'held' ? Math.max(e.hold, t) : t;
   e.st = 'held';
   e.t = 0;
-  e.hold = Math.max(e.hold, t);
 }
 
 // ---------------- 언데드 없애기 (성직자 특수 버튼) ----------------
