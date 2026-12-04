@@ -282,7 +282,8 @@ describe('DuoRoom 직접 연결', () => {
     expect(a.direct).toBe('open');
     expect(b.direct).toBe('open');
     const got: string[] = [];
-    b.onMsg((m) => got.push(m.t));
+    const froms = new Set<unknown>();
+    b.onMsg((m) => { got.push(m.t); froms.add(m.from); });
     hub.viaChannel.length = 0;
     for (const t of DIRECT) a.send({ t, r: 'run1' });
     a.send({ t: 'emote', i: 1 });
@@ -290,6 +291,8 @@ describe('DuoRoom 직접 연결', () => {
     await settle();
     expect(got.sort()).toEqual([...DIRECT, 'emote', 'go'].sort());
     expect(hub.viaChannel.sort()).toEqual(['emote', 'go']);
+    // 보낸 사람은 직접이든 방 채널이든 늘 붙는다 (받는 쪽 판 메시지는 짝의 id 인 것만 받는다)
+    expect([...froms]).toEqual(['local-a']);
     // 친구가 나가면 닫히고 판 메시지도 방 채널로
     await b.leave();
     await settle();

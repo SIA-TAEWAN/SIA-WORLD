@@ -8,6 +8,10 @@
  *                       로컬 틱마다 확정 상태에서 아직 확정 안 된 내 입력 · 명령까지 앞질러 돌린 판을 view 에 넣는다(되감아 다시 돌리기).
  *                       화면은 view 를 그린다 — 내 조작은 혼자 할 때처럼 바로, 상대 캐릭터는 확정된 실제 움직임을 고르게(RemoteTrack).
  * 둘 다 lastHeard() 로 상대 소식이 끊긴 시간을 알려 준다 (끊김 처리는 화면 쪽 main.ts).
+ *
+ * 보낸 사람 확인: peer(상대 id)를 주면 from 이 그 id 인 메시지만 받는다 (DuoRoom.send 가 from 을 붙인다 — 같은 방 채널의 남이 보낸 것은 버림).
+ * 판 끝: 방장은 판이 멈춘 동안(끝남 · 고르는 중) 'hold' { k: 지금 틱 } 를 보낸다 → 손님이 아직 그 틱까지 못 받았으면(마지막 줄을 잃음) 'need'
+ *        → 방장이 바로 'full'. 손님은 확정 판이 끝나면(틱으로든 full 로든) onOver 를 한 번 부른다.
  */
 import type { NetMsg } from '../net/channel.ts';
 import type { CommandKind, GameEvent } from '../rules.ts';
@@ -28,6 +32,15 @@ export interface Link {
 const NEAR_TICKS = 20;
 /** 한 프레임에 돌리는 확정 틱 최대 (숨긴 탭에서 돌아왔을 때 나눠서) */
 const CATCHUP_MAX = 600;
+/** 손님 입력 q 가 앞서 나갈 수 있는 틱 (지난 소식 뒤 흐른 시간만큼 + 이만큼) — 터무니없이 큰 q 로 진짜 입력이 막히지 않게 */
+export const GI_SLACK = 300;
+/** 방장 'hold' 가 말하는 틱보다 손님이 뒤처진 채 이만큼 지나면 마지막 줄을 잃은 것 → 'need' */
+const BEHIND_MS = 600;
+/** 'hold' 가 이만큼 안 오면 기다림 안내를 끈다 */
+const HOLD_SHOW_MS = 1500;
+
+/** 판이 멈춘 까닭 (방장 'hold' 의 w): pick = 친구가 혼자 계속 / 나중에 이어하기를 고르는 중 */
+export type HoldWhy = '' | 'pick';
 
 export class HostSession {
   readonly queue = new GuestInputQueue();
@@ -40,15 +53,24 @@ export class HostSession {
   usedGid = 0;
   /** 보낸 전체 상태 수 (확인용) */
   fulls = 0;
+  /** 받은 손님 입력의 마지막 q · 그때 시각 (q 가 터무니없이 뛰는 것 거르기) */
+  private giQ = -1;
+  private giAt: number;
+  /** 버린 메시지 수 (보낸 사람이 다름 · q 가 너무 뜀 — 확인용) */
+  rejected = 0;
 
-  constructor(private link: Link, readonly runId: string, private run: Run, private now: () => number = () => performance.now()) {
+  /** peer = 손님 id (주면 from 이 같은 메시지만 받는다) */
+  constructor(private link: Link, readonly runId: string, private run: Run, private now: () => number = () => performance.now(), private peer?: string) {
     this.off = link.onMsg((m) => this.onMsg(m));
     this.queue.touch(now());
+    this.giAt = now();
     run.beforeTick = () => {
       for (const c of this.cmdIn) { run.queue(1, c.kind, c.value); this.usedGid = c.id; }
       this.cmdIn = [];
     };
     run.afterTick = (arr, cmds, r) => {
+      // 혼자 계속: 빈 방에 줄을 보내지 않는다
+      if (this.queue.dropped) return;
       const msg = this.feed.add(runId, r.s.tick - 1, combine2(arr[0] ?? 0, arr[1] ?? 0), cmds, this.queue.usedQ, this.usedGid, r.s, link.fast?.() ? 1 : BATCH_TICKS);
       if (msg) link.send(msg);
       if (this.needFull) this.sendFull();
@@ -64,17 +86,28 @@ export class HostSession {
   /** 손님 소식이 끊긴 시간 (ms) */
   lastHeard() { return this.queue.silentMs(this.now()); }
 
-  /** 손님이 끊겼고 혼자 계속한다: 2P 는 이 판 끝까지 0 (엔진에는 'leave' 명령이 따로 간다) */
-  drop() { this.queue.dropped = true; this.cmdIn = []; }
+  /** 손님이 끊겼고 혼자 계속한다: 2P 는 이 판 끝까지 0 (엔진에는 'leave' 명령이 따로 간다). 이 뒤로는 아무것도 보내지 않는다 */
+  drop() { this.queue.dropped = true; this.cmdIn = []; this.needFull = false; }
+  get dropped() { return this.queue.dropped; }
 
   /** 쌓인 입력 줄을 지금 보낸다 (판을 멈출 때) */
   flush() {
+    if (this.queue.dropped) return;
     const rest = this.feed.flush(this.runId, this.queue.usedQ, this.usedGid);
     if (rest) this.link.send(rest);
   }
 
-  /** 기다리는 동안(판이 멈췄을 때) '아직 있어요' */
-  hold() { this.link.send({ t: 'hold', r: this.runId }); }
+  /** 기다리는 동안(판이 멈췄을 때 · 끝났을 때) '아직 있어요' + 지금 틱 (손님이 마지막 줄을 잃었는지 알 수 있게) */
+  hold(why: HoldWhy = '') {
+    if (this.queue.dropped) return;
+    this.link.send(why ? { t: 'hold', r: this.runId, k: this.run.s.tick, w: why } : { t: 'hold', r: this.runId, k: this.run.s.tick });
+  }
+
+  /** 판이 끝나 닫기 직전: 남은 줄 + 끝난 상태를 한 번 더 (손님이 마지막 줄을 잃었어도 끝 화면으로 가게) */
+  finish() {
+    if (this.queue.dropped || !this.run.over) return;
+    this.sendFull();
+  }
 
   private sendFull() {
     this.needFull = false;
@@ -84,10 +117,17 @@ export class HostSession {
   }
 
   private onMsg(m: NetMsg) {
-    if (m.r !== this.runId) return;
+    if (m.r !== this.runId || this.queue.dropped) return;
+    if (this.peer !== undefined && m.from !== this.peer) { this.rejected++; return; }
     if (m.t === 'gi') {
       const g = readGuestInput(m, this.runId);
-      if (g) this.queue.push(g.q, g.values, this.now());
+      if (!g) return;
+      const t = this.now();
+      // 손님 q 는 로컬 60틱으로 는다: 지난 소식 뒤 흐른 시간보다 훨씬 앞선 q 는 버린다 (받아 버리면 그 아래 진짜 입력이 모두 '지난 것'이 된다)
+      const first = g.q - g.values.length + 1;
+      if (first > this.giQ + 1 + GI_SLACK + Math.ceil(((t - this.giAt) / DT) * 1.5)) { this.rejected++; return; }
+      if (g.q > this.giQ) { this.giQ = g.q; this.giAt = t; }
+      this.queue.push(g.q, g.values, t);
     } else if (m.t === 'gc') {
       const c = readGuestCmd(m, this.runId);
       // id 순서대로 한 번씩만: 바로 다음 id 만 받는다. 다시 보낸 것(<= gotGid)은 버리고, 앞 것을 건너뛰고 먼저 온 것(> gotGid + 1)도 버린다
@@ -137,8 +177,19 @@ export class GuestSession {
   resyncs = 0;
   /** 내 입력을 보낸다 (판이 끝나면 끈다) */
   sending = true;
+  /** 확정 판이 끝났을 때 한 번 (틱으로 끝났든 full 로 끝난 상태를 받았든 — full 은 사건을 내지 않는다) */
+  onOver: (() => void) | null = null;
+  private overFired = false;
+  /** 마지막 'hold' 시각 · 까닭 */
+  private holdAt = -Infinity;
+  private holdWhy: HoldWhy = '';
+  /** 방장 'hold' 의 틱보다 뒤처진 것을 처음 본 시각 */
+  private behindAt = -Infinity;
+  /** 버린 메시지 수 (보낸 사람이 다름 — 확인용) */
+  rejected = 0;
 
-  constructor(private link: Link, readonly runId: string, readonly run: Run, readonly me: number, private now: () => number = () => performance.now()) {
+  /** peer = 방장 id (주면 from 이 같은 메시지만 받는다) */
+  constructor(private link: Link, readonly runId: string, readonly run: Run, readonly me: number, private now: () => number = () => performance.now(), private peer?: string) {
     this.lastAt = now();
     this.feed = new GuestFeed(run.s.tick);
     run.record = false;
@@ -217,8 +268,18 @@ export class GuestSession {
       n++;
     }
     if (n) this.started = true;
+    this.checkOver();
     return n;
   }
+
+  private checkOver() {
+    if (this.overFired || !this.run.over) return;
+    this.overFired = true;
+    this.onOver?.();
+  }
+
+  /** 방장이 판을 멈추고 기다리는 중이면 그 까닭 ('pick' = 친구가 고르는 중), 아니면 null */
+  holding(): HoldWhy | null { return this.now() - this.holdAt < HOLD_SHOW_MS ? this.holdWhy : null; }
 
   /** 확정 상태 + 아직 확정 안 된 내 입력 · 명령 → 그릴 판 (사건은 '틱:내용' 마다 한 번만) */
   private repredict() {
@@ -256,6 +317,7 @@ export class GuestSession {
 
   private onMsg(m: NetMsg) {
     if (m.r !== this.runId) return;
+    if (this.peer !== undefined && m.from !== this.peer) { this.rejected++; return; }
     if (m.t === 'in') {
       const v = readHostInput(m, this.runId);
       if (!v) return;
@@ -275,8 +337,19 @@ export class GuestSession {
       this.pending = [];
       this.frontier = f.s.tick;
       this.started = true;
+      this.behindAt = -Infinity;
+      this.checkOver();
     } else if (m.t === 'hold') {
-      this.lastAt = this.now();
+      const t = this.now();
+      this.lastAt = t;
+      this.holdAt = t;
+      this.holdWhy = m.w === 'pick' ? 'pick' : '';
+      // 방장은 멈췄는데 나는 그 틱까지 못 받았다: 잠깐(오는 중일 수 있다) 지나도 그대로면 마지막 줄을 잃은 것 → 전체 상태
+      const k = typeof m.k === 'number' && Number.isInteger(m.k) ? m.k : -1;
+      if (k > this.feed.expected && !this.run.over) {
+        if (this.behindAt === -Infinity) this.behindAt = t;
+        else if (t - this.behindAt >= BEHIND_MS) this.askFull();
+      } else this.behindAt = -Infinity;
     }
   }
 

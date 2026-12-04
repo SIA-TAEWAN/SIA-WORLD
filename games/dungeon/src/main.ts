@@ -111,7 +111,12 @@ interface DuoGame {
   guest: GuestSession | null;
   /** 방장: 손님이 끊겨 고르는 중 · 손님: 방장이 판을 그만둠 */
   lost: boolean;
+  /** 방장: 고르는 창을 연 까닭 (leave = 손님이 나갔다고 알림 · quiet = 소식이 끊김 — 이때만 손님 입력이 다시 오면 창을 닫고 이어 간다) */
+  lostBy: 'leave' | 'quiet' | null;
   quit: boolean;
+  /** 손님: 방장의 'end' 가 알려 준 마지막 틱 · 그 틱을 기다리는 끝 시각 (입력 줄이 'end' 보다 늦게 올 수 있다) */
+  endK: number | null;
+  endBy: number;
   /** 손님: 방장이 알려 준 서버 기록 답 (마지막) · 받은 시아코인 */
   relay: ChunkAnswer | null;
   coins: number;
@@ -341,13 +346,15 @@ function beginDuo(g: DuoStart) {
   const run = new Run(s);
   window.clearTimeout(current?.endTimer ?? 0);
   const online: DuoGame = {
-    role: g.role, me: g.me, names: g.names, ids: g.ids, room: g.room, run: g.run, host: null, guest: null, lost: false, quit: false, relay: null, coins: 0,
+    role: g.role, me: g.me, names: g.names, ids: g.ids, room: g.room, run: g.run, host: null, guest: null, lost: false, lostBy: null, quit: false, endK: null, endBy: 0, relay: null, coins: 0,
     offMsg: null, timer: 0, pumpAt: performance.now(),
   };
   let view = run;
   let net: NetRun | null = null;
+  // 판 메시지는 짝이 보낸 것만 (DuoRoom.send 가 from 을 붙인다)
+  const peer = g.ids[1 - g.me];
   if (g.role === 'host') {
-    online.host = new HostSession(g.room, g.run, run);
+    online.host = new HostSession(g.room, g.run, run, undefined, peer);
     if (api) {
       const sender = new ChunkSender(api, g.run, g.seq);
       net = { run: g.run, sender, coins: 0, answer: null, quit: false };
@@ -356,14 +363,17 @@ function beginDuo(g: DuoStart) {
       sender.onError = (e, fatal) => onChunkError(e, fatal);
     }
   } else {
-    const gs = new GuestSession(g.room, g.run, run, g.me);
+    const gs = new GuestSession(g.room, g.run, run, g.me, undefined, peer);
     online.guest = gs;
     view = gs.view;
     // 게임 흐름 (장 깸 · 끝 · 팁 · 저주 무기)은 확정 상태에서만 — 화면은 예측 판(gs.view)을 그린다
     run.onTick = (events) => { for (const e of events) onGameEvent(e, run.s); };
   }
   if (info) info.savedDuo = info.savedDuo.filter((v) => v.run !== g.run);
-  current = { run, view, cls: g.classes[g.me], duo: true, me: g.me, ended: false, endTimer: 0, net, online, inputs: () => 0 };
+  const cur: Current = { run, view, cls: g.classes[g.me], duo: true, me: g.me, ended: false, endTimer: 0, net, online, inputs: () => 0 };
+  current = cur;
+  // 손님: 확정 판이 끝남 — 끝 사건을 못 보고 끝난 상태를 'full' 로 받았을 때도 (마지막 줄을 잃음) 끝 화면으로
+  if (online.guest) online.guest.onOver = () => { if (current === cur && !cur.ended && !cur.endTimer) cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, 1600); };
   watchPieces(current);
   online.offMsg = g.room.onMsg((m) => onDuoMsg(m));
   online.timer = window.setInterval(() => watchDuo(), 400);
@@ -614,7 +624,14 @@ function endRun() {
   if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, 'mid'); }
   const online = cur.online;
   if (online) {
-    if (online.role === 'host' && !cur.run.over && !online.lost) online.room.send({ t: 'end', r: online.run, kind: 'quit' });
+    const host = online.host;
+    if (host && !host.dropped) {
+      // 남은 입력 줄을 먼저 보내고, 'end' 에는 마지막 틱을 적는다 (줄과 'end' 가 다른 길(직접 · 방 채널)로 가 순서가 바뀌어도 손님이 그 틱까지 기다린다)
+      host.flush();
+      if (cur.run.over) host.finish();
+      // 그만둠 · 나중에 둘이 이어하기: 손님이 아직 있으면 알려 준다 (손님 결과 화면에 이어하기 안내)
+      else online.room.send({ t: 'end', r: online.run, kind: online.lost ? 'later' : 'quit', k: cur.run.s.tick });
+    }
     if (online.role === 'host' && !cur.run.over) online.quit = true;
     stopDuoGame(online);
     duoUi?.ended();
@@ -709,7 +726,8 @@ function onDuoMsg(m: NetMsg) {
     return;
   }
   if (m.r !== online.run) return;
-  if (online.role === 'guest' && m.from !== undefined && m.from !== other) return;
+  // 판 메시지는 짝이 보낸 것만 (from 이 없으면 버린다 — DuoRoom.send 가 늘 붙인다)
+  if (m.from !== other) return;
   switch (m.t) {
     case 'rec':
       // 방장이 받은 서버 기록 답 (장 깸 → 시아코인)
@@ -723,7 +741,13 @@ function onDuoMsg(m: NetMsg) {
       }
       break;
     case 'end':
-      if (online.role === 'guest' && !ended) { online.quit = true; endRun(); }
+      if (online.role === 'guest' && !ended && cur) {
+        online.quit = true;
+        // 방장이 적은 마지막 틱까지 받은 뒤에 끝낸다 (길이 달라 줄이 늦게 올 수 있다 — 2.5초까지만 기다림)
+        const k = typeof m.k === 'number' && Number.isInteger(m.k) ? m.k : -1;
+        if (cur.run.s.tick >= k) endRun();
+        else { online.endK = k; online.endBy = performance.now() + 2500; }
+      }
       break;
     case 'abort':
       if (online.role === 'guest' && !ended) guestLeave('방장이 판을 열지 못했어요');
@@ -732,7 +756,10 @@ function onDuoMsg(m: NetMsg) {
       if (online.role === 'guest' && !ended) guestLeave('연결이 끊겨서 이번 판에서 빠졌어요 · 친구 혼자 계속해요');
       break;
     case 'leave':
-      if (online.role === 'host' && !ended && !online.lost) partnerLost('친구가 판에서 나갔어요');
+      if (online.role === 'host' && !ended) {
+        if (!online.lost) partnerLost('친구가 판에서 나갔어요', 'leave');
+        else if (online.lostBy === 'quiet') online.lostBy = 'leave';
+      }
       break;
   }
 }
@@ -757,23 +784,51 @@ function watchDuo() {
     ? ` 앞섬=${g.ahead}틱 되감기=${g.rollbacks}(평균 ${(g.rolledTicks / Math.max(1, g.rollbacks)).toFixed(1)}틱) 1P늦춤=${g.track.delay.toFixed(1)}틱 멈춤=${g.track.stalls} 다시맞춤=${g.resyncs} 지문다름=${g.desyncs}`
     : ` 손님줄=${online.host?.queue.size ?? 0} 전체상태=${online.host?.fulls ?? 0}`}`);
   if (online.role === 'host') {
-    if (online.lost) { if (cur.run.paused) online.host!.hold(); return; }
-    const quiet = online.host!.lastHeard();
-    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요'); }
+    const host = online.host!;
+    // 판이 끝남: 닫을 때까지 'hold' { k } — 마지막 줄을 잃은 손님이 'need' 로 끝난 상태를 받아 간다
+    if (cur.run.over) { host.hold(); return; }
+    if (online.lost) {
+      if (!cur.run.paused) return;
+      // 소식이 끊겨 고르는 중인데 손님 입력이 다시 온다 (아직 판에 있다): 창을 닫고 둘이 이어 간다
+      if (online.lostBy === 'quiet' && here && host.lastHeard() < 1000) {
+        debugEvent('손님 다시 들림 — 고르기 창 닫음');
+        online.lost = false;
+        online.lostBy = null;
+        closePop();
+        cur.run.paused = false;
+        toast('친구와 다시 이어졌어요');
+        return;
+      }
+      host.hold('pick');
+      return;
+    }
+    const quiet = host.lastHeard();
+    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요', 'quiet'); }
   } else {
+    // 방장이 그만둠: 'end' 가 적은 틱까지 받았거나 기다릴 만큼 기다렸으면 끝 화면
+    if (online.endK !== null) {
+      if (cur.run.s.tick >= online.endK || now > online.endBy) endRun();
+      return;
+    }
     const quiet = g!.lastHeard();
-    $('netwait').classList.toggle('hidden', quiet < 2500);
+    // 방장이 판을 멈추고 기다림: 친구가 '혼자 계속 / 나중에 이어하기'를 고르는 중
+    const picking = g!.holding() === 'pick';
+    const wait = $('netwait');
+    const text = picking ? '친구가 고르는 중…' : '방장 기기를 기다리는 중…';
+    if (wait.textContent !== text) wait.textContent = text;
+    wait.classList.toggle('hidden', !picking && quiet < 2500);
     if ((!here && quiet > 4000) || quiet > 15_000) { debugEvent(`방장 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); guestLeave('방장과 연결이 끊겼어요'); }
   }
 }
 
 /** 방장: 손님이 끊겼다 → 혼자 계속 (엔진 'leave' — 랭킹 없이 시아코인만) / 나중에 둘이 이어하기 (저장 지점을 남기고 끝냄) */
-function partnerLost(why: string) {
+function partnerLost(why: string, by: 'leave' | 'quiet') {
   debugEvent(`partnerLost: ${why}`);
   const cur = current;
   const online = cur?.online;
   if (!cur || !online?.host) return;
   online.lost = true;
+  online.lostBy = by;
   cur.run.paused = true;
   online.host.flush();
   input.clear();
@@ -784,9 +839,11 @@ function partnerLost(why: string) {
     el.querySelector('#cont')!.addEventListener('click', () => {
       closePop();
       if (current !== cur || cur.ended) return;
-      online.host!.drop();
-      cur.run.queue(1, 'leave', 0);
+      // 손님에게 알리고 나서 끊는다 (drop 뒤로는 손님에게 아무것도 보내지 않는다)
       online.room.send({ t: 'drop', r: online.run });
+      online.host!.drop();
+      online.lost = true;
+      cur.run.queue(1, 'leave', 0);
       cur.run.paused = false;
     });
     el.querySelector('#later')!.addEventListener('click', () => { closePop(); if (current === cur && !cur.ended) endRun(); });

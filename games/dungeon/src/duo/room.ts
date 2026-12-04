@@ -300,11 +300,13 @@ export class DuoRoom {
     this.emit();
   }
 
+  /** 방 메시지 보내기: 보낸 사람(from = 내 id)을 늘 붙인다 — 받는 쪽은 짝의 id 인 것만 받는다 (판 메시지 · end · drop · leave …) */
   send(m: NetMsg) {
     if (this.left) return;
     if (!QUIET.has(m.t)) debugEvent(`보냄 ${m.t}`);
-    if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
-    this.ch.send(m);
+    const msg = m.from === this.me.id ? m : { ...m, from: this.me.id };
+    if (DIRECT.has(msg.t) && this.p2p?.send(msg)) return;
+    this.ch.send(msg);
   }
   onChange(fn: () => void) { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
   onMsg(fn: (m: NetMsg) => void) { this.msgFns.add(fn); return () => { this.msgFns.delete(fn); }; }
