@@ -8,6 +8,7 @@ import {
 import {
   G, VIEW_W, active, addDrop, atkOf, cdef, edef, emit, enemyHittable, hitEnemy, hurtHero, isBoss, onScreen, onScreenFoes, propBreakable, setAct,
   spellDmg, PROP_BODY,
+  hitW,
 } from './core.ts';
 import { breakProp, igniteAround } from './stage.ts';
 import type { Enemy, GameState, Hero, Prop, Shot, ShotKind } from './types.ts';
@@ -62,7 +63,7 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
       cx = clamp(p.x + p.dir * fb.ahead * P, s.camX + 60 * P, s.camX + VIEW_W - 60 * P);
       for (const e of s.enemies) {
         const d = edef(e);
-        if (enemyHittable(e) && Math.abs(e.x - cx) <= fb.radius * P + d.bw * P && Math.abs(e.y - p.y) <= fb.depth * P + d.bd * P) targets.push(e.id);
+        if (enemyHittable(e) && Math.abs(e.x - cx) <= fb.radius * P + hitW(e) * P && Math.abs(e.y - p.y) <= fb.depth * P + d.bd * P) targets.push(e.id);
       }
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
       for (const id of targets) {
@@ -293,7 +294,7 @@ export function shotStep(s: GameState) {
 function shotTouches(s: GameState, o: Shot, e: Enemy, tolShot: number): boolean {
   const d = edef(e);
   if (!enemyHittable(e)) return false;
-  if (Math.abs(e.x - o.x) > (d.bw + 10) * P || Math.abs(e.y - o.y) > tolShot + idiv(d.bd * P, 2)) return false;
+  if (Math.abs(e.x - o.x) > (hitW(e) + 10) * P || Math.abs(e.y - o.y) > tolShot + idiv(d.bd * P, 2)) return false;
   // 높이: 떠 있는 날개 요괴는 낮게 날아가는 것에 안 맞는다
   if (e.z > o.z + 20 * P || o.z > e.z + d.h * P) return false;
   void s;
