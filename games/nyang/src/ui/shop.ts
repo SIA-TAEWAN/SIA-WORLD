@@ -149,7 +149,7 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
           const key = `${it.id}#${n}`;
           const afford = s.profile.coins >= it.price * n && (!it.sia || s.profile.sia >= it.sia * n);
           return `<button class="btn small buy ${armed === key ? 'armed' : ''}" type="button" data-buy="${it.id}" data-n="${n}" ${afford ? '' : 'data-poor'}>
-            ${armed === key ? '한 번 더!' : `${once ? '사기' : `${n}개`}<small>${priceHtml(it, n)}</small>`}</button>`;
+            ${armed === key ? '한 번 더!' : `${once ? '사기' : `${n * it.give}개`}<small>${priceHtml(it, n)}</small>`}</button>`;
         }).join('');
       }
       return `<div class="srow ${locked ? 'locked' : ''}"><div class="sico">${itemIcon(it.id)}</div>
@@ -171,9 +171,13 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
       const price = SELL[k] ?? 0;
       const f = fid(k);
       const acts: string[] = [];
-      if (f === 'catgrass' || f === 'catnip') acts.push(`<button class="btn small" type="button" data-treat="${f}">고양이에게<small>주기</small></button>`);
+      // 여러 마리면 받을 고양이 이름 (마지막으로 정보 창을 연 고양이)
+      const who = s.cats.length > 1 ? esc(ctx.cat(ctx.treatSlot()).name) : '고양이';
+      if (f === 'catgrass' || f === 'catnip') acts.push(`<button class="btn small" type="button" data-treat="${f}">${who}에게<small>주기</small></button>`);
       if (price) acts.push(`<button class="btn small" type="button" data-sell="${k}" data-n="1">1개 팔기<small><i class="coin-ico"></i>${price}</small></button>`);
-      if (price && n > 1) acts.push(`<button class="btn small" type="button" data-sell="${k}" data-n="${n}">모두<small><i class="coin-ico"></i>${price * n}</small></button>`);
+      // 한 번에 팔 수 있는 건 sell_max 개까지 (그보다 많으면 [모두] 가 늘 '개수가 맞지 않아요' 였다)
+      const all = Math.min(n, CONST.sell_max);
+      if (price && n > 1) acts.push(`<button class="btn small" type="button" data-sell="${k}" data-n="${all}">${all < n ? `${all}개` : '모두'}<small><i class="coin-ico"></i>${price * all}</small></button>`);
       const ex = EXCHANGES.find((e) => e.need === k);
       if (ex) acts.push(`<button class="btn small" type="button" data-ex="${ex.id}" ${n >= ex.n && !s.profile.furniture.includes(ex.id) ? '' : 'disabled'}>${esc(FURNITURE_NAME[ex.id])}<small>${Math.min(n, ex.n)}/${ex.n}송이</small></button>`);
       out.push(`<div class="srow"><div class="sico">${itemIcon(k)}</div><div class="sinfo"><b>${esc(itemName(k))}</b><em class="have">${n}개</em>

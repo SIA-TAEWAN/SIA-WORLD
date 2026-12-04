@@ -31,6 +31,14 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+/**
+ * 1분 새로 읽기에서 비교할 값: 서버 시각(now)과 고양이마다 계산한 때(calcAt)는 뺀다 — 둘은 부를 때마다 바뀌어,
+ * 예전엔 비교가 늘 '다름'이라 저장 건너뛰기가 한 번도 타지 않았다. settle 은 같은 시각까지 몇 번 셈해도 같다.
+ */
+const meaning = (st: unknown) => {
+  const { now: _now, cats, ...rest } = st as { now?: unknown; cats?: { calcAt?: unknown }[] };
+  return { ...rest, cats: (cats ?? []).map(({ calcAt: _c, ...c }) => c) };
+};
 
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login']);
 
@@ -71,11 +79,11 @@ Deno.serve(async (req) => {
         throw e;
       }
 
-      // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 시아코인도 없으면 저장하지 않는다
+      // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 시아코인(siaDue — 아직 못 준 개수)도 없으면 저장하지 않는다
       // (고양이 · 화분 · 앨범 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다 — 마을과 같다)
       const entry = action === 'state' && args[0] === true;
-      if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue <= r.state.profile.siaPaid && same(r.state, cleanState(loaded.state))) {
-        return json({ ...r.out, state: loaded.state });
+      if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue === 0 && same(meaning(r.state), meaning(cleanState(loaded.state)))) {
+        return json({ ...r.out, state: r.state }); // 저장만 건너뛰고 화면에는 셈한 상태를
       }
 
       const { data: saved, error: saveErr } = await sb.rpc('nyang_commit', {

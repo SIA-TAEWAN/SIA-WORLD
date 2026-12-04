@@ -44,6 +44,8 @@ export function toast(text: string, ms = 2000) {
     el = document.createElement('div');
     el.id = 'toast';
     el.className = 'toast';
+    // 이웃 닉네임 · 고양이 이름이 들어가는 안내 글을 brand.js 가 내 닉네임으로 바꾸지 않게 (집사 안내 글에는 게임 이름이 없다)
+    el.dataset.nobrand = '';
     document.body.append(el);
   }
   el.textContent = text;

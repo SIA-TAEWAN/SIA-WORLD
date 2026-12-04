@@ -469,7 +469,12 @@ export function openDeco(h: DecoHost) {
         saving = false;
       });
   }
+  /** 꾸미기가 끝났는지 · 진행 중인 끌기 정리 (끌던 손가락이 남아 있어도 창 전체 리스너를 푼다) */
+  let closed = false;
+  let dragStop: (() => void) | null = null;
   function finish() {
+    closed = true;
+    dragStop?.();
     offRoom();
     ro.disconnect();
     grid.remove();
@@ -529,6 +534,8 @@ export function openDeco(h: DecoHost) {
 
   // ---------- 끌기: 띠의 가구 → 방 · 방의 가구 → 옮기기 / 띠로 치우기 ----------
   function drag(id: string, e: PointerEvent, from: HTMLElement) {
+    // 끌기는 한 번에 하나 (두 번째 손가락이 첫 끌기를 버리지 않게)
+    if (dragStop) return;
     const f = FURNITURE_OF[id];
     e.preventDefault();
     const ghost = document.createElement('div');
@@ -606,13 +613,19 @@ export function openDeco(h: DecoHost) {
           for (let dy = 0; dy < f.h; dy++) grid.querySelector(`[data-c="${k}${target.x + dx}_${target.y + dy}"]`)?.classList.add(ok ? 'hot' : 'no');
       }
     };
-    const up = (ev?: PointerEvent) => {
-      if (ev && ev.pointerId !== pid) return;
+    const stop = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       ghost.remove();
       elOld?.classList.remove('lifting');
+      if (dragStop === stop) dragStop = null;
+    };
+    const up = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== pid) return;
+      stop();
+      // 끄는 사이 다른 손가락으로 취소 · 저장해 꾸미기가 끝났으면 방에 미리 보기를 다시 그리지 않는다
+      if (closed) return;
       if (!moved) {
         // 놓인 가구를 누르면 고른다 (↔ 뒤집기) · 꽃병은 꽃 고르기도
         if (was) sel = sel === id && id !== 'vase' ? '' : id;
@@ -646,6 +659,7 @@ export function openDeco(h: DecoHost) {
     } catch {
       /* 잡혀 있지 않으면 그대로 */
     }
+    dragStop = stop;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);

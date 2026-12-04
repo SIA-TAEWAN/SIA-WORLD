@@ -231,6 +231,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     later: (fn, ms) => later(fn, ms),
     // 방을 옮기면 가구 예약을 모두 푼다 (예약은 그 방 가구 id 기준)
     redraw: () => (clearClaims(ctx), setCamera(false), paintLayout(true), layout(), paint()),
+    unblock: (v) => {
+      const p = v.actor.pos;
+      if (!freeFloor(p)) v.actor.pos = freeSpot(ctx, Math.max(0.05, p.x - 0.25), Math.min(0.95, p.x + 0.25), 0.55, 0.98);
+    },
   }, DEV_ATTIC && atticOpen(state) ? 'attic' : 'living');
   /** 쏙 들어가는 상자 (장난감 상자 · 열린 트렁크) */
   const boxOf = () => furnOf('box') ?? furnish.views.find((v) => v.f.use === 'box');
@@ -443,7 +447,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const stage = $('#stage');
   const veranda = mountVeranda(ctx, $('#veranda'), $('#trayVeranda'));
   function go(to: 'room' | 'veranda') {
-    if (to === view || busy) return;
+    if (to === view || busy || decoOn) return;
     view = to;
     stage.classList.toggle('at-veranda', to === 'veranda');
     $('#trayRoom').classList.toggle('hidden', to !== 'room');
@@ -624,6 +628,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   /** 받은 상태 수 (늦게 온 refresh 답이 그사이 바뀐 상태를 덮지 않게) */
   let applied = 0;
   function apply(r: { state: NyangState }) {
+    // 방을 닫은 뒤 온 답 (사진 · 쓰다듬기 · 약) 은 버린다 — 다음 화면의 요소를 찾다 오류가 났다
+    if (!alive) return;
     // 더 오래된 서버 시각의 상태는 버린다 (같은 초는 받는다)
     if (r.state.now != null && state.now != null && r.state.now < state.now) return;
     state = r.state;
@@ -645,10 +651,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let alive = true;
   /** 한 장면에서 오류가 나도 다음 장면은 그린다 (예전엔 한 번 던지면 방 전체가 멈춰 다시 들어와야 했다) — 같은 오류는 한 번만 알린다 */
   let frameErr = '';
-  function frame(t: number) {
-    if (!alive) return;
+  /** 한 조각(고양이 하나 · 담요 · 다시 그리기)의 오류가 다른 조각을 막지 않게 따로 감싼다 */
+  const guard = (fn: () => void) => {
     try {
-      frameStep(t);
+      fn();
     } catch (e) {
       const msg = String(e);
       if (msg !== frameErr) {
@@ -656,12 +662,16 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         console.error('[nyang] frame', e);
       }
     }
+  };
+  function frame(t: number) {
+    if (!alive) return;
+    guard(() => frameStep(t));
     requestAnimationFrame(frame);
   }
   function frameStep(t: number) {
     const dt = Math.min(100, t - last);
     last = t;
-    for (const v of views) {
+    for (const v of views) guard(() => {
       const a = v.actor;
       a.front = v.scene === 'churu' || v.scene === 'brush' || v.scene === 'treat';
       if (!v.scene && ((a.act.kind === 'idle' && t >= a.act.until) || (a.act.kind === 'pose' && t >= a.act.until))) think(ctx, v, t);
@@ -675,23 +685,26 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         box.front.style.zIndex = String(z + 5);
         boxed.add(box);
       }
-    }
+    });
     for (const fv of furnish.views) if (fv.front && fv.front.classList.contains('on') !== boxed.has(fv)) fv.front.classList.toggle('on', boxed.has(fv));
     boxed.clear();
     for (const v of views) {
       if (!levels(v.slot).curing) continue;
       // 담요: 고양이 몸 위에
-      const sc = v.actor.screen();
+      // 해먹 · 소파 위(lift) · 상자 속(sink)이면 그만큼 올리고 내린다, 고양이 층 바로 앞에 (예전엔 발 자리 바닥에 깔려 가구 뒤로 숨었다)
+      const a = v.actor;
+      const sc = a.screen();
       const w = 400 * sc.s;
       const bl = blankets.get(v.slot)!;
+      bl.style.visibility = a.vanish ? 'hidden' : '';
       bl.style.width = `${w}px`;
       bl.style.height = `${w * 0.58}px`;
-      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - w * 0.5}px)`;
-      bl.style.zIndex = String(Math.round(sc.y) + 1);
+      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - a.liftPx() - w * 0.5}px)`;
+      bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);
     }
     if (t > paintAt) {
       paintAt = t + 500;
-      paint();
+      guard(paint);
     }
   }
   let greeting = false;
@@ -747,14 +760,18 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     /** 지금 봉투 아래의 밥그릇 (여러 마리면 가장 가까운 것) */
     let tgt = bowlOf(mainSlot);
     let tgtSlot = mainSlot;
+    let fullWarned = -1;
     const bowlBox = () => tgt.food.el.getBoundingClientRect();
     const tick = (t: number) => {
       const dt = t - lastT;
       lastT = t;
       if (over && !done) {
         if (levels(tgtSlot).full >= CONST.feed_full) {
-          done = true;
-          toast('밥그릇이 아직 가득해요');
+          // 같은 끌기에서 다른(배고픈) 그릇으로 옮겨 붓도록 done 은 두지 않는다 — 알림만 그릇마다 한 번
+          if (fullWarned !== tgtSlot) {
+            fullWarned = tgtSlot;
+            toast('밥그릇이 아직 가득해요');
+          }
         } else {
           pour += dt;
           if (Math.random() < 0.6) {
@@ -1147,6 +1164,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       if (v.scene && v.scene !== 'social' && v.scene !== 'furn') return;
       e.preventDefault();
       e.stopPropagation();
+      const freed = !!v.scene;
       if (v.scene) freeCat(v);
       cat.hit.setPointerCapture(e.pointerId);
       const x0 = e.clientX;
@@ -1227,7 +1245,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         cat.hit.removeEventListener('pointercancel', up);
         if (punched) return;
         if (!petting && moved < 12 && performance.now() - t0 < 500) {
-          cat.act = before;
+          // 가구 · 어울리기 연출에서 풀어 줬으면(또는 끝없는 hold 면) 그 자세로 되돌리지 않는다 — 되돌리면 think() 가 다시 돌지 않아 그대로 굳었다
+          cat.act = freed || before.kind === 'hold' ? { kind: 'pose', pose: 'sit', until: performance.now() + 1500 } : before;
           openSheet(v.slot);
           return;
         }
@@ -1259,7 +1278,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
 
   // ---------- 고양이 정보 창 ----------
   function openSheet(slot: number) {
-    if (sheet || busy) return;
+    // 마중 중(문 앞 연출)에는 열지 않는다 — 그사이 츄르 · 놀이를 시작하면 마중이 끝날 때 연출 상태를 지웠다
+    if (sheet || busy || greeting) return;
     sheetSlot = slot;
     sfx('nyangMeow', { rate: 1.15 });
     sheet = document.createElement('div');
@@ -1418,12 +1438,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (curingReq) return;
     curingReq = true;
     try {
-      const r = await api.cure(sheetSlot, kind);
+      const slot = sheetSlot;
+      const r = await api.cure(slot, kind);
       apply(r);
       sfx('tankHeal');
       buzz(20);
       toast(kind === 'medicine' ? '약 간식을 먹었어요. 2시간 뒤면 나아요' : '담요를 덮어 주었어요. 2시간 뒤면 나아요');
-      viewOf(sheetSlot).actor.act = { kind: 'pose', pose: 'sleep', until: performance.now() + 15000 };
+      viewOf(slot).actor.act = { kind: 'pose', pose: 'sleep', until: performance.now() + 15000 };
     } catch (e) {
       toast(errorText(e));
     } finally {
@@ -1641,7 +1662,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     // 마중 중에 밥·물을 주면 그 고양이는 그릇으로 가 'beg' 가 되지 않는다 → 6초까지만 기다린다
     const until = performance.now() + 6000;
     while (performance.now() < until && vs.some((v) => (v.actor.act as Act).kind !== 'hold' || (v.actor.act as { pose?: string }).pose !== 'beg')) await wait(50);
+    // 그사이 밥 · 물로 다른 일을 시작한 고양이는 빼고
     for (const v of vs) {
+      if (v.scene !== 'greet') continue;
       const a = v.actor;
       a.perky = false;
       a.facing = 1;
@@ -1662,6 +1685,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     door.classList.remove('open');
     greeting = false;
     for (const v of vs) {
+      if (v.scene !== 'greet') continue;
       v.scene = null;
       v.actor.act = { kind: 'pose', pose: 'sit', until: performance.now() + 1000 + Math.random() * 1500 };
     }

@@ -222,7 +222,17 @@ export class CatActor {
     return this.img;
   }
 
+  /** 그림을 바닥에서 띄우는 높이 (px, 화면): 공중 자세 40 + 잠자리 · 캣타워 lift − 상자 sink */
+  liftPx(): number {
+    return (POSE_ART[POSE_IMAGE[this.pose]].anchor === 'air' ? 40 : 0) + this.lift - this.sink;
+  }
+
   update(now: number, dt: number) {
+    // 자리가 수가 아니게 되면(0 크기 방의 0/0 등) 방 앞쪽 가운데로 — 그대로면 걷기가 끝나지 않아 고양이가 사라진 채 멈췄다
+    if (!Number.isFinite(this.pos.x) || !Number.isFinite(this.pos.y)) {
+      this.pos = { x: 0.5, y: 0.85 };
+      if (this.act.kind === 'walk') this.act = { kind: 'idle', until: 0 };
+    }
     const a = this.act;
     let pose: Pose = 'sit';
     let hop = 0;

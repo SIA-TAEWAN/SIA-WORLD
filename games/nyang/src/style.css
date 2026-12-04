@@ -8,7 +8,7 @@
 html,body{margin:0;height:100%;overscroll-behavior:none}
 body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 300px,var(--sky-bottom) 100%) fixed;color:var(--ink);font:16px/1.4 var(--font);overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-touch-callout:none}
 button{font:inherit;color:inherit}
-#app{max-width:480px;margin:0 auto;height:100dvh;display:flex;flex-direction:column}
+#app{max-width:480px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column}
 .hidden{display:none!important}
 .connecting{text-align:center;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:20px;margin-top:30vh;padding:0 16px}
 .connecting .btn{-webkit-text-stroke:0;color:var(--ink);display:inline-block;text-decoration:none;margin:6px}
@@ -31,7 +31,7 @@ button{font:inherit;color:inherit}
 .tag.blue{background:var(--sky-mid)}
 
 /* ---------- 입양 ---------- */
-.adopt{overflow-y:auto;height:100dvh;padding:12px 16px calc(24px + env(safe-area-inset-bottom));padding-top:max(14px,env(safe-area-inset-top))}
+.adopt{overflow-y:auto;height:100vh;height:100dvh;padding:12px 16px calc(24px + env(safe-area-inset-bottom));padding-top:max(14px,env(safe-area-inset-top))}
 .logo{font-size:46px;line-height:1.05;color:var(--primary);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill;text-shadow:0 5px 0 var(--outline);text-align:center;margin:6px 0 6px}
 .sub{text-align:center;color:var(--white);-webkit-text-stroke:1.5px var(--outline);paint-order:stroke fill;font-size:18px;margin-bottom:14px;line-height:1.35}
 .kittens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -52,7 +52,7 @@ button{font:inherit;color:inherit}
 .namerow input{flex:1;font:inherit;font-size:20px;border:3px solid var(--outline);border-radius:12px;padding:6px 10px;background:var(--white);user-select:text;-webkit-user-select:text}
 
 /* ---------- 방 ---------- */
-.screen{height:100dvh;display:flex;flex-direction:column}
+.screen{height:100vh;height:100dvh;display:flex;flex-direction:column}
 .topbar{display:flex;align-items:center;gap:6px;padding:8px 10px 6px;padding-top:max(8px,env(safe-area-inset-top))}
 .topbar .spacer{flex:1}
 .topbar .back{font-size:16px;color:var(--white);text-decoration:none;background:var(--pill);border-radius:999px;padding:6px 12px;min-height:40px;display:inline-flex;align-items:center;white-space:nowrap}
@@ -72,11 +72,11 @@ button{font:inherit;color:inherit}
 .window .sky{position:absolute;inset:0;background:linear-gradient(var(--sky-top),var(--sky-mid));transition:background 1s}
 .window .sun{position:absolute;width:30%;aspect-ratio:1;border-radius:50%;right:14%;top:16%;background:var(--primary);border:3px solid var(--outline)}
 .window .panes{position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(50% - 3px),var(--white) calc(50% - 3px),var(--white) calc(50% + 3px),transparent calc(50% + 3px)),linear-gradient(transparent calc(50% - 3px),var(--white) calc(50% - 3px),var(--white) calc(50% + 3px),transparent calc(50% + 3px))}
-.room[data-time=morning] .window .sky{background:linear-gradient(#9FD6FF,#FFE9B8)}
+.room[data-time=morning] .window .sky{background:linear-gradient(var(--sky-mid),var(--sky-bottom))}
 .room[data-time=morning] .window .sun{top:46%;right:60%}
 .room[data-time=dusk] .window .sky{background:linear-gradient(#F7A07A,#FFD38A)}
 .room[data-time=dusk] .window .sun{top:56%;right:10%;background:var(--accent)}
-.room[data-time=night] .window .sky{background:linear-gradient(#2B2350,#3C3268)}
+.room[data-time=night] .window .sky{background:linear-gradient(var(--pang-board),var(--pang-cell-alt))}
 .room[data-time=night] .window .sun{background:var(--panel);width:22%;box-shadow:inset -8px -4px 0 #E2D3B5}
 .night{position:absolute;inset:0;background:rgba(43,35,80,.2);pointer-events:none;opacity:0;transition:opacity 1s;z-index:2000}
 .room[data-time=night] .night{opacity:1}
@@ -475,7 +475,7 @@ button{font:inherit;color:inherit}
 .furn.scratching .pic{animation:tap .4s infinite}
 .furn-desk .cup{left:56%;top:auto;bottom:64%;width:20%}
 .furn-desk.knocked.flip .cup{transform:translate(-200%,340%) rotate(-100deg)}
-.room[data-time=night] .furn-moon_lamp .pic{filter:drop-shadow(0 0 14px #FFE066) drop-shadow(0 0 30px rgba(255,224,102,.6))}
+.room[data-time=night] .furn-moon_lamp .pic{filter:drop-shadow(0 0 14px var(--primary-light)) drop-shadow(0 0 30px rgba(255,224,102,.6))}
 .room[data-time=night] .furn-moon_lamp{z-index:2100!important}
 /* 벽지 · 바닥 · 커튼 (그림을 새로 그리지 않고 기존 색 값으로) */
 .room:not([data-wall=wall_cream]) .wall-art{background-image:none!important}
@@ -483,7 +483,7 @@ button{font:inherit;color:inherit}
 .room[data-wall=wall_mint] .wall{background:repeating-linear-gradient(90deg,#DDF2E8 0 22px,#A9DDC6 22px 26px)}
 .room[data-wall=wall_pink] .wall{background:radial-gradient(circle at 12px 12px,#F7C1A8 0 4px,transparent 5px) 0 0/26px 26px,radial-gradient(circle at 25px 25px,#F7C1A8 0 4px,transparent 5px) 0 0/26px 26px,#FFF4EC}
 .room[data-wall=wall_sky] .wall{background:repeating-linear-gradient(90deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),repeating-linear-gradient(0deg,rgba(156,199,242,.45) 0 14px,transparent 14px 28px),#F2F8FF}
-.room[data-wall=wall_night] .wall{background:radial-gradient(circle at 8px 10px,#FFE066 0 1.6px,transparent 2.4px) 0 0/34px 30px,radial-gradient(circle at 24px 22px,#FFF8E8 0 1.2px,transparent 2px) 0 0/34px 30px,linear-gradient(#2B2350,#3C3268)}
+.room[data-wall=wall_night] .wall{background:radial-gradient(circle at 8px 10px,var(--primary-light) 0 1.6px,transparent 2.4px) 0 0/34px 30px,radial-gradient(circle at 24px 22px,#FFF8E8 0 1.2px,transparent 2px) 0 0/34px 30px,linear-gradient(var(--pang-board),var(--pang-cell-alt))}
 .room[data-floor=floor_maple] .floor-art{filter:brightness(1.13) saturate(.8)}
 .room[data-floor=floor_walnut] .floor-art{filter:brightness(.74) saturate(1.15) hue-rotate(-6deg)}
 .room[data-floor=floor_mint] .floor-art,.room[data-floor=floor_pink] .floor-art{background-image:none!important}
@@ -499,7 +499,7 @@ button{font:inherit;color:inherit}
 .room[data-window=window_pink] .window{--cur:#F7C1A8}
 .room[data-window=window_mint] .window{--cur:#A9DDC6}
 .room[data-window=window_lace] .window .curtain{background:radial-gradient(circle at 6px 6px,rgba(255,255,255,.95) 0 2.4px,transparent 3px) 0 0/12px 12px,rgba(255,248,232,.82)}
-.room[data-window=window_star] .window .curtain{background:radial-gradient(circle at 7px 9px,#FFE066 0 2.4px,transparent 3px) 0 0/16px 18px,#2B2350}
+.room[data-window=window_star] .window .curtain{background:radial-gradient(circle at 7px 9px,var(--primary-light) 0 2.4px,transparent 3px) 0 0/16px 18px,var(--pang-board)}
 /* 꾸미기 모드 */
 .room.deco .cat{opacity:.35;pointer-events:none}
 .room.deco .prop:not(.furn){pointer-events:none}
@@ -510,8 +510,8 @@ button{font:inherit;color:inherit}
 .deco-grid i.wall{border-color:rgba(42,26,16,.35)}
 .deco-grid i.blk{background:repeating-linear-gradient(45deg,rgba(42,26,16,.18) 0 4px,transparent 4px 9px);border-color:transparent}
 .deco-grid i.use{background:rgba(255,211,77,.18)}
-.deco-grid i.hot{background:rgba(76,184,106,.45);border:2px solid #4CB86A}
-.deco-grid i.no{background:rgba(232,106,90,.45);border:2px solid #E86A5A}
+.deco-grid i.hot{background:rgba(76,184,106,.45);border:2px solid var(--win)}
+.deco-grid i.no{background:rgba(232,106,90,.45);border:2px solid var(--lose)}
 .deco-bar{position:absolute;left:8px;right:8px;top:8px;z-index:4800;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 .deco-bar>*{pointer-events:auto}
 .deco-bar b{font-weight:normal;font-size:18px;color:var(--white);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
@@ -533,14 +533,14 @@ button{font:inherit;color:inherit}
 .deco-hint{margin:0;font-size:13px;color:var(--white);-webkit-text-stroke:1px var(--outline);paint-order:stroke fill;text-align:center}
 .deco-ghost{position:fixed;left:0;top:0;z-index:5000;pointer-events:none;filter:drop-shadow(0 6px 0 rgba(42,26,16,.3))}
 .deco-ghost img,.deco-ghost svg{width:100%;height:100%;object-fit:contain;display:block}
-.deco-ghost.bad{opacity:.6;filter:grayscale(.6) drop-shadow(0 0 4px #E86A5A)}
+.deco-ghost.bad{opacity:.6;filter:grayscale(.6) drop-shadow(0 0 4px var(--lose))}
 .deco-ghost.away{opacity:.4}
 .swatch{width:56px;height:44px;border:2.5px solid var(--outline);border-radius:10px;display:block;overflow:hidden;position:relative}
 .sw-wall_cream{background:repeating-linear-gradient(90deg,var(--nyang-wall) 0 8px,var(--nyang-wall-line) 8px 10px)}
 .sw-wall_mint{background:repeating-linear-gradient(90deg,#DDF2E8 0 8px,#A9DDC6 8px 10px)}
 .sw-wall_pink{background:radial-gradient(circle at 6px 6px,#F7C1A8 0 3px,transparent 3.5px) 0 0/13px 13px,#FFF4EC}
 .sw-wall_sky{background:repeating-linear-gradient(90deg,rgba(156,199,242,.5) 0 7px,transparent 7px 14px),repeating-linear-gradient(0deg,rgba(156,199,242,.5) 0 7px,transparent 7px 14px),#F2F8FF}
-.sw-wall_night{background:radial-gradient(circle at 6px 8px,#FFE066 0 1.5px,transparent 2px) 0 0/16px 14px,#2B2350}
+.sw-wall_night{background:radial-gradient(circle at 6px 8px,var(--primary-light) 0 1.5px,transparent 2px) 0 0/16px 14px,var(--pang-board)}
 .sw-floor_wood{background:repeating-linear-gradient(90deg,var(--nyang-floor) 0 14px,var(--nyang-floor-dark) 14px 16px)}
 .sw-floor_maple{background:repeating-linear-gradient(90deg,#F0CFA2 0 14px,#DDB284 14px 16px)}
 .sw-floor_walnut{background:repeating-linear-gradient(90deg,#A8774A 0 14px,#7E5531 14px 16px)}
@@ -551,7 +551,7 @@ button{font:inherit;color:inherit}
 .sw-window_pink{--c:#F7C1A8}
 .sw-window_mint{--c:#A9DDC6}
 .sw-window_lace{--c:#FFF8E8}
-.sw-window_star{--c:#2B2350}
+.sw-window_star{--c:var(--pang-board)}
 .vase-pick .choices{margin-top:10px}
 .float.scratch{font-size:16px;color:var(--ink-soft);-webkit-text-stroke:0}
 /* 정보 창 고양이 고르기 */
@@ -565,9 +565,9 @@ button{font:inherit;color:inherit}
 .album .shop-body{max-height:62vh;overflow-y:auto}
 .album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .photo{position:relative;aspect-ratio:3/4;border:3px solid var(--outline);border-radius:12px;overflow:hidden;background:linear-gradient(var(--sky-top),var(--sky-mid));cursor:pointer;box-shadow:0 3px 0 var(--outline)}
-.photo.t-morning{background:linear-gradient(#9FD6FF,#FFE9B8)}
+.photo.t-morning{background:linear-gradient(var(--sky-mid),var(--sky-bottom))}
 .photo.t-dusk{background:linear-gradient(#F7A07A,#FFD38A)}
-.photo.t-night{background:linear-gradient(#2B2350,#3C3268)}
+.photo.t-night{background:linear-gradient(var(--pang-board),var(--pang-cell-alt))}
 .photo .pfloor{position:absolute;left:0;right:0;bottom:0;height:42%;background:repeating-linear-gradient(90deg,var(--nyang-floor) 0 18px,var(--nyang-floor-dark) 18px 20px);border-top:3px solid var(--outline)}
 .photo .pcat{position:absolute;left:50%;bottom:16%;width:78%;transform:translateX(-50%) scaleX(var(--face));object-fit:contain;pointer-events:none}
 .photo .pcat.two{left:64%;width:62%}
@@ -626,7 +626,8 @@ button{font:inherit;color:inherit}
 .room.attic .window,.room.attic .door,.room.attic .baseboard,.room.attic .floor-art,.room.attic .prop.bowl,.room.attic #pLitter,.room.attic .xmas-tree,.room.attic .xmas-gift{display:none}
 .room.switching>*:not(.night){transition:opacity .2s;opacity:0}
 .roombtn .rb-ico{position:relative;font-size:20px;line-height:1.1}
-.roombtn .rb-lock{position:absolute;right:-12px;bottom:-4px;font-size:13px;font-style:normal}
+.roombtn .rb-lock{position:absolute;right:-4px;bottom:-2px;font-size:12px;font-style:normal}
+.navbtn small{white-space:nowrap}
 .roombtn.locked{background:var(--track)}
 .roombtn.nope{animation:tap .4s}
 .dcard.away{opacity:.8}
@@ -634,7 +635,7 @@ button{font:inherit;color:inherit}
 /* 다락방 가구: 캣휠 흔들 · 어항 톡 · 밤에 켜지는 책 더미 스탠드 · 별 꼬마전구 */
 .furn.spinning .pic{animation:tap .35s infinite}
 .furn.tapped .pic{animation:wobble .7s}
-.room[data-time=night] .furn-book_lamp .pic,.room[data-time=night] .furn-star_lights .pic{filter:drop-shadow(0 0 10px #FFE066) drop-shadow(0 0 22px rgba(255,224,102,.55))}
+.room[data-time=night] .furn-book_lamp .pic,.room[data-time=night] .furn-star_lights .pic{filter:drop-shadow(0 0 10px var(--primary-light)) drop-shadow(0 0 22px rgba(255,224,102,.55))}
 .room[data-time=night] .furn-star_lights{z-index:2100!important}
 /* 상자 · 열린 트렁크 안의 고양이 (room.ts): 앞판만 오린 같은 그림을 고양이 앞에 (놀이 상자 .toy-box.front 와 같은 방식) */
 .furn-front{display:none;pointer-events:none}
@@ -689,13 +690,13 @@ button{font:inherit;color:inherit}
 .furn-hideaway.mirror .peek{left:42%}
 /* 꾸미기: 고른 가구 · ↔ 단추 · 그림 겹침(빨강) · 고양이가 쓰러 못 가는 가구(주황) · 갇힌 바닥 · 경고 안내 */
 .room.deco .furn.sel .pic{filter:drop-shadow(0 0 2px var(--white)) drop-shadow(0 0 2px var(--primary-deep))}
-.room.deco .furn.unreach .pic{filter:drop-shadow(0 0 2px #F0A500) drop-shadow(0 0 3px #F0A500)}
-.room.deco .furn.clash .pic{filter:drop-shadow(0 0 2px #E86A5A) drop-shadow(0 0 3px #E86A5A)}
+.room.deco .furn.unreach .pic{filter:drop-shadow(0 0 2px var(--primary-deep)) drop-shadow(0 0 3px var(--primary-deep))}
+.room.deco .furn.clash .pic{filter:drop-shadow(0 0 2px var(--lose)) drop-shadow(0 0 3px var(--lose))}
 .deco-flip{position:absolute;left:0;top:0;z-index:4700;border-radius:50%;font-size:22px;background:var(--primary)}
 .deco-grid b.pocket{position:absolute;background:repeating-linear-gradient(45deg,rgba(232,106,90,.75) 0 3px,rgba(232,106,90,.25) 3px 7px)}
 .deco-hint.warn{color:var(--primary)}
 .deco-ghost.mirror>*{transform:scaleX(-1)}
-.deco-bar [data-save].warn{background:linear-gradient(#FFE9B8,#FFD34D)}
+.deco-bar [data-save].warn{background:linear-gradient(var(--sky-bottom),#FFD34D)}
 
 /* 단추 · 상태 줄의 작은 그림 (2026-12-04, 이모지 대신 — 글자 크기에 맞춘다) */
 img.ico{width:1.3em;height:1.3em;object-fit:contain;display:inline-block;vertical-align:-.28em;-webkit-user-drag:none;pointer-events:none}
