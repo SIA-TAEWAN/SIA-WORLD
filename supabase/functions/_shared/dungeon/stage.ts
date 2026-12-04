@@ -163,8 +163,12 @@ export function hazardStep(s: GameState) {
     if (h.t % (h.kind === 'fire' ? 30 : GIMMICK.burnEvery) === 0) {
       const dmg = h.kind === 'fire' ? 6 : GIMMICK.burnDmg;
       for (const e of s.enemies) {
-        if (!enemyHittable(e) || e.z > 40 * P || Math.abs(e.x - h.x) > (h.r + hitW(e)) * P || Math.abs(e.y - h.y) > idiv(h.r * P, 2) + edef(e).bd * P) continue;
-        hitEnemy(s, h.kind === 'burn' ? h.lane : -1, e, dmg, { kind: 'fire', dir: e.x >= h.x ? 1 : -1, srcX: h.x, stun: false, over: true, spell: true });
+        // 기름병 불 (규칙 8): 3연타처럼 넘어뜨리고, 넘어져 있어도 불에 데어 바깥쪽으로 다시 넘어진다
+        const oil = h.kind === 'fire';
+        if (!(enemyHittable(e) || (oil && (e.st === 'down' || e.st === 'getup' || e.st === 'air'))) || e.z > 40 * P || Math.abs(e.x - h.x) > (h.r + hitW(e)) * P || Math.abs(e.y - h.y) > idiv(h.r * P, 2) + edef(e).bd * P) continue;
+        hitEnemy(s, h.kind === 'burn' ? h.lane : -1, e, dmg, oil
+          ? { kind: 'fire', dir: e.x >= h.x ? 1 : -1, srcX: h.x, down: true, burn: true, over: true, spell: true }
+          : { kind: 'fire', dir: e.x >= h.x ? 1 : -1, srcX: h.x, stun: false, over: true, spell: true });
       }
     }
   }

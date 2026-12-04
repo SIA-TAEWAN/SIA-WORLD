@@ -57,7 +57,7 @@ export const GIMMICK = {
   wakeDist: 90,
   /** 황소 돌진: 경고 틱 · 속도 (px/틱) · 피해 (사람 · 요괴 모두, 넘어짐) */
   bullWarn: 60,
-  bullSpeed: 16,
+  bullSpeed: 11,
   bullDmg: 24,
   bullFoeDmg: 40,
   /** 불 뿜는 석상: 뿜는 틱 · 피해 */

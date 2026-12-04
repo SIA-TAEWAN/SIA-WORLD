@@ -422,6 +422,8 @@ export interface HitOpts {
   spell?: boolean;
   /** 방패를 넘는 공격 (점프 공격 · 내려찍기 · 메가크래시 · 장치) */
   over?: boolean;
+  /** 기름병 불 (규칙 8): 넘어져 있는 요괴 (down · getup · 다 띄운 air) 도 맞고 다시 넘어진다 */
+  burn?: boolean;
   /** 이 피해로 쓰러지면 다시 일어나지 않음 (언데드 없애기) */
   final?: boolean;
 }
@@ -429,6 +431,9 @@ export interface HitOpts {
 export const enemyHittable = (e: Enemy) =>
   e.st !== 'down' && e.st !== 'getup' && e.st !== 'dying' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee' &&
   !(e.st === 'air' && e.juggle >= COMBAT.juggleMax) && !(e.st === 'bBlink' && e.aimX === 1);
+
+/** 기름병 불이 넘어져 있는 요괴도 태운다 (쓰러지는 중 · 등장 · 보스 · 도망은 아님) */
+const burnable = (e: Enemy) => (e.st === 'down' || e.st === 'getup' || (e.st === 'air' && e.juggle >= COMBAT.juggleMax)) && !isBoss(e);
 
 /** 때린 쪽이 요괴 등 뒤에 있음 */
 export const behind = (e: Enemy, srcX: number) => srcX !== e.x && sign(srcX - e.x) === -e.dir;
@@ -449,7 +454,7 @@ export function bossPhase(e: Enemy, b: BossDef): { ph: BossPhase; i: number } {
 
 /** 요괴에게 피해. 'hit' 맞음 · 'block' 막음 · null 안 맞음 */
 export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: HitOpts): 'hit' | 'block' | null {
-  if (!enemyHittable(e)) return null;
+  if (!enemyHittable(e) && !(o.burn && burnable(e))) return null;
   const d = edef(e);
   const p = pi >= 0 ? s.players[pi] : null;
   // 방패: 앞에서 오는 평타 · 던지는 것을 막는다 (공격하는 틈 · 뒤 · 점프 공격 · 주문은 맞음)

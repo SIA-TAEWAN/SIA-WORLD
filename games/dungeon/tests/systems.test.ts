@@ -309,6 +309,25 @@ describe('아이템 · 장비', () => {
     expect(e.hp).toBeLessThan(999);
     expect(s.players[0].hp).toBe(hp);
   });
+  it('기름병 불 (규칙 8): 3연타처럼 넘어뜨리고, 넘어져 있어도 데어 바깥쪽으로 다시 넘어진다', () => {
+    const s = play(game('knight'));
+    const e = foe(s, 'goblin', ITEMS.oil.ahead);
+    e.hp = e.maxHp = 999; still(e);
+    give(s, 'oil', 1);
+    run(s, 1, INPUT.ITEM);
+    let fell = false;
+    for (let i = 0; i < 80 && !fell; i++) { run(s, 1, 0); fell = e.st === 'air' && e.juggle > 0; }
+    expect(fell).toBe(true);
+    const fire = s.hazards.find((h) => h.kind === 'fire')!;
+    // 바닥에 누운 채로 불 한가운데에 두고 다음 불 피해를 기다린다
+    e.st = 'down'; e.t = 0; e.z = 0; e.vz = 0; e.x = fire.x + 20 * P; e.y = fire.y;
+    const hp1 = e.hp;
+    let again = false;
+    for (let i = 0; i < 31 && !again; i++) { run(s, 1, 0); again = (e.st as string) === 'air'; }
+    expect(again).toBe(true);
+    expect(e.hp).toBeLessThan(hp1);
+    expect(e.vx).toBeGreaterThan(0);
+  });
   it('독침은 약하게 (느려지고 받는 피해 +25%) · 망치는 돌아온다 · 단검 · 화살', () => {
     const s = play(game('knight'));
     const e = foe(s, 'goblin', 250);
