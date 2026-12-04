@@ -383,7 +383,7 @@ export function startApp(opts: AppOpts) {
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('themeBtn').addEventListener('click', () => {
     sfx('click');
-    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); } });
+    void openThemes({ api, popup, closePop, toast, sfx, onCoins: n => { info = { ...info, siaCoins: n }; renderHome(); }, canOpen: () => phase === 'home' && !starting });
   });
 
   // ---------- 그리기 ----------

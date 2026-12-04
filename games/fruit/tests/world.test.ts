@@ -79,6 +79,13 @@ describe('물리 판', () => {
     // 끝낸 과일이 정말 선 위에 있다
     expect([...w.fruits.values()].some(f => f.body.position.y - f.r < LINE_Y)).toBe(true);
   });
+  it('매달려만 있던 과일은 최고 과일로 세지 않는다', () => {
+    const w = new World(9);
+    expect(w.topFruit).toBe(0);
+    const lv = w.cur;
+    w.drop(200);
+    expect(w.topFruit).toBe(lv);
+  });
   it('떨어뜨릴 자리는 상자 안으로 맞춘다', () => {
     expect(clampX(-50, 1)).toBe(radiusOf(1) + 1);
     expect(clampX(999, 5)).toBe(BOX_W - radiusOf(5) - 1);

@@ -36,11 +36,14 @@ export interface ShopDeps {
   sfx(name: string): void;
   /** 시아코인이 바뀌었을 때 (메인 화면 알약) */
   onCoins(n: number): void;
+  /** 아직 이 창을 열어도 되는 화면인가 (답을 기다리는 사이 판을 시작했으면 열지 않는다) */
+  canOpen(): boolean;
 }
 
 export async function openThemes(d: ShopDeps) {
   let info: ThemeInfo;
   try { info = await d.api.themes(); } catch { d.toast('테마를 불러오지 못했어요. 다시 해 주세요'); return; }
+  if (!d.canOpen()) return;
   applyTheme(info.current);
   let asking = '';
   let busy = false;

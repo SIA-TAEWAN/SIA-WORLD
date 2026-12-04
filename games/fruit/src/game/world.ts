@@ -36,6 +36,9 @@ export interface MergeEvent {
   first: boolean;
 }
 
+/** 마지막 과일(MAX_DROPS 번째)을 떨어뜨린 뒤 판을 끝내기까지 (틱) = 5초 */
+const END_TICKS = 300;
+
 export const radiusOf = (level: number) => FRUITS[level - 1].r;
 /** 과일을 떨어뜨릴 수 있는 x 범위 */
 export const clampX = (x: number, level: number) => { const r = radiusOf(level) + 1; return Math.max(r, Math.min(BOX_W - r, Math.round(x))); };
@@ -47,8 +50,8 @@ export class World {
   score = 0;
   merges = 0;
   maxChain = 0;
-  /** 이번 판에 나온 가장 높은 단계 */
-  topFruit = 1;
+  /** 이번 판에 상자에 들어간(떨어뜨렸거나 합쳐 만든) 가장 높은 단계. 매달려만 있던 과일은 세지 않는다 */
+  topFruit = 0;
   /** 이번 판에 합쳐서 만든 단계 (made[level]) */
   readonly made: boolean[] = new Array(TOP + 1).fill(false);
   over = false;
@@ -78,7 +81,6 @@ export class World {
     this.rng = seedState(seed);
     [this.cur, this.rng] = nextFruit(this.rng);
     [this.next, this.rng] = nextFruit(this.rng);
-    this.topFruit = this.cur;
   }
 
   /** 판 안의 시계 (ms) */
@@ -110,7 +112,6 @@ export class World {
     const f = this.add(level, px, HANG_Y, false);
     this.cur = this.next;
     [this.next, this.rng] = nextFruit(this.rng);
-    if (this.cur > this.topFruit) this.topFruit = this.cur;
     return f;
   }
 
@@ -123,7 +124,7 @@ export class World {
     this.tick++;
     for (const p of this.pairs) {
       const a = this.fruits.get(p.bodyA.id), b = this.fruits.get(p.bodyB.id);
-      // 바닥이나 (이미 내려앉은) 다른 과일에 닿으면 내려앉은 것
+      // 바닥이나 다른 과일에 닿으면 내려앉은 것 (벽에만 스친 것은 아직 떨어지는 중)
       if (a && (p.bodyB.id === this.floorId || b)) a.landed = true;
       if (b && (p.bodyA.id === this.floorId || a)) b.landed = true;
       // 같은 단계 둘 (이 틱에 이미 합쳐진 과일은 fruits 에 없다)
@@ -151,6 +152,8 @@ export class World {
       if (f.landed && f.body.position.y - f.r < LINE_Y) { if (++f.above >= OVER_TICKS) this.over = true; }
       else f.above = 0;
     }
+    // 떨어뜨릴 수 있는 수를 다 썼으면 (MAX_DROPS) 마지막 과일이 자리 잡은 뒤 판을 끝낸다 — 더 놓지 못한 채 멈춰 있지 않게
+    if (this.log.length >= MAX_DROPS && this.tick - this.lastDrop >= END_TICKS) this.over = true;
     return out;
   }
 
