@@ -1,7 +1,7 @@
-"""games/dungeon/spritecook-assets.bg.json 쓰기 (자산 id · 프롬프트 · 크레딧 · raw 파일 sha12). python manifest.py"""
+"""games/dungeon/spritecook-assets.json 의 bg 부분 쓰기 (자산 id · 프롬프트 · 크레딧 · raw 파일 sha12). python manifest.py"""
 import os, json, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'games', 'dungeon', 'spritecook-assets.bg.json'))
+OUT = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'games', 'dungeon', 'spritecook-assets.json'))
 
 BOSS = ("Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but {when}. "
         "Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. {scene} "
@@ -81,5 +81,9 @@ doc = {
     'credits_spent': sum(a['credits'] for a in assets), 'jobs': len(assets), 'redone': 0,
     'assets': assets,
 }
-json.dump(doc, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+# 한 파일 (boss · foe · bg) 의 bg 부분만 바꿔 쓴다
+whole = json.load(open(OUT, encoding='utf-8')) if os.path.exists(OUT) else {}
+whole['bg'] = doc
+whole['credits_total'] = whole.get('boss', {}).get('credits_total', 0) + whole.get('foe', {}).get('credits_total', 0) + doc['credits_spent']
+json.dump(whole, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 print(OUT, doc['credits_spent'], len(assets))

@@ -3,9 +3,13 @@
  *
  *  - 주인공: public/art/hero/<직업>.png + .json (같은 크기 칸 격자, 오른쪽을 봄, 발 기준선 foot). 1배로 그린다.
  *    동작 이름이 없으면 ANIM_FALLBACK 순서로 대신하고, 파일이 아예 없으면 코드로 그린 사람 (makeFallbacks).
- *  - 요괴 · 보스 · 소품 · 아이템: 다른 게임 public/art 그림을 빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일, 복사 안 함).
- *  - 지역 배경: 공용 shared/images/regions/<id>.webp (1920×960) 를 실행 중 주소로 (loadRegionBg — 지금 것만 남기고 지운다).
- *  그림을 못 불러오면 코드 대체 그림. 수레 · 나무통 · 울타리 · 문 · 종 · 불 뿜는 석상 · 바위 · 기름병 · 독침 · 반지 아이콘은 처음부터 코드 그림.
+ *  - 요괴 12종 · 말 탄 요괴: public/art/foe/<종류>.png + .json 동작 시트 (왼쪽을 봄, 처음에 불러옴).
+ *    보스 13: public/art/boss/<종류>.png + .json — 그 장을 시작할 때만 불러오고 (loadChapterArt) 다른 장 것은 지운다.
+ *    시트를 못 불러오면 옛 그림 (열두길 · 카드배틀 한 장짜리, 그때 가서 불러옴) → 그것도 없으면 코드 그림 (fb-<종류>).
+ *  - 소품 · 아이콘: public/art/prop · icon (없으면 코드 그림 / 이모지). 자루 · 항아리 · 보통 상자 · 건초 · 우물 · 떨어진 것은 다른 게임 그림을
+ *    빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일, 복사 안 함).
+ *  - 배경: 길 = 공용 shared/images/regions/<id>.webp (1920×960), 보스방 7곳 · 엔딩 4장 · 바닥 띠 12 · 승강 배경 2 = public/art/bg.
+ *    실행 중 주소로 부르고 지금 장 것만 남긴다 (loadRegionBg · loadChapterArt).
  */
 import Phaser from 'phaser';
 import type { DropKind, EnemyKind, PropKind } from './rules.ts';
@@ -107,26 +111,40 @@ const ART = import.meta.glob(
 const artUrl = (path: string) => ART[`../../${path}.png`] ?? null;
 
 /**
- * 요괴 그림: 키 · 맞는 그림 · 공격 시트(448 칸 2개) · 화면 키(px, 몸) · 그림이 바라보는 쪽(1 = 오른쪽) · 대체 색 ·
- * 물들임(그림자 무사 · 석상) · 배율(대장)
+ * 요괴 모양: 화면 키(px, 서 있는 몸) · 대체 색. 그림은 동작 시트 (FOE_SHEETS[종류]) 가 먼저이고,
+ * key · hit · atk(448 칸 2개) · faces(1 = 오른쪽) · atkFaces 는 시트를 못 불러왔을 때 쓰는 옛 그림 (한 장짜리) 것
  */
 export interface EnemyLook {
-  key: string; hit: string | null; atk: string | null; height: number; faces: 1 | -1; color: number; tint?: number; scale?: number;
+  key: string; hit: string | null; atk: string | null; height: number; faces: 1 | -1; color: number;
+  /** 옛 그림으로 그릴 때만 쓰는 물들임 (그림자 무사 · 석상 요괴 · 그림자 용 — 시트에는 제 그림이 있다) */
+  oldTint?: number;
   /** 공격 시트 두 칸이 바라보는 쪽 (없으면 faces) · 둘레 기운 색 (그림자 보스) */
   atkFaces?: readonly [1 | -1, 1 | -1]; aura?: number;
 }
+/** 동작 시트 (요괴 · 보스 · 말 탄 요괴): 같은 크기 칸, 모두 왼쪽을 봄. h = 서 있는 키 (칸 px) — 화면 배율 = ENEMY_LOOK.height / h */
+export interface FoeSheet { fw: number; fh: number; foot: number; cx: number; cols: number; h: number; cells: Record<string, number[]>; moves: Record<string, string> }
+export const FOE_SHEETS: Partial<Record<string, FoeSheet>> = {};
+export const foeKey = (kind: string) => `foe-${kind}`;
+const foeJsonKey = (kind: string) => `foe-json-${kind}`;
+export const fallbackKey = (kind: string) => `fb-${kind}`;
+/** 처음에 불러오는 시트 (요괴 12 + 말 탄 요괴). 보스는 장마다 */
+export const FOE_KINDS = ['goblin', 'thrower', 'shield', 'captain', 'club', 'winged', 'undead', 'caster', 'slime', 'shadow', 'statueFoe', 'wisp'] as const;
+export const RIDER_KIND = 'rider';
+const BOSS_KINDS = ['bigWisp', 'rockGiant', 'gumiho', 'mortar', 'fireSnake', 'imugi', 'windYokai', 'cloudYokai', 'monkeyKing', 'thunderRooster', 'shadowBoss', 'yokaiKing', 'shadowDragon'] as const;
+const sheetDir = (kind: string) => ((FOE_KINDS as readonly string[]).includes(kind) ? 'foe' : 'boss');
+
 export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
   goblin: { key: 'en-goblin', hit: 'en-goblin-hit', atk: null, height: 112, faces: 1, color: 0xff4d4d },
   thrower: { key: 'en-thrower', hit: null, atk: null, height: 124, faces: -1, color: 0x7a4a2a },
   shield: { key: 'en-guard', hit: null, atk: null, height: 128, faces: 1, color: 0x8a9aa8 },
-  captain: { key: 'en-guard', hit: null, atk: null, height: 128, faces: 1, color: 0x8a9aa8, scale: 1.25 },
+  captain: { key: 'en-guard', hit: null, atk: null, height: 160, faces: 1, color: 0x8a9aa8 },
   club: { key: 'en-club', hit: 'en-club-hit', atk: null, height: 150, faces: 1, color: 0xb0703a },
   winged: { key: 'en-shade', hit: null, atk: null, height: 100, faces: -1, color: 0x2a3a6a },
   undead: { key: 'en-skel', hit: 'en-skel-hit', atk: null, height: 118, faces: 1, color: 0xeeeedd },
   caster: { key: 'en-ferry', hit: null, atk: null, height: 130, faces: 1, color: 0x6a8aa8 },
   slime: { key: 'en-mud', hit: null, atk: null, height: 84, faces: 1, color: 0x7a5030 },
-  shadow: { key: 'en-soldier', hit: null, atk: null, height: 140, faces: 1, color: 0x3a2a5a, tint: 0x5a3a8a },
-  statueFoe: { key: 'en-giant', hit: null, atk: null, height: 132, faces: 1, color: 0x8a8a8a, tint: 0xa0a0a0 },
+  shadow: { key: 'en-soldier', hit: null, atk: null, height: 140, faces: 1, color: 0x3a2a5a, oldTint: 0x5a3a8a },
+  statueFoe: { key: 'en-giant', hit: null, atk: null, height: 132, faces: 1, color: 0x8a8a8a, oldTint: 0xa0a0a0 },
   wisp: { key: 'en-wisp', hit: 'en-wisp-hit', atk: null, height: 62, faces: 1, color: 0x6fb8ff },
   bigWisp: { key: 'en-boss', hit: 'en-boss-hit', atk: 'en-boss-atk', height: 300, faces: -1, color: 0xff9ad5 },
   rockGiant: { key: 'en-giant', hit: 'en-giant-hit', atk: 'en-giant-atk', height: 330, faces: 1, color: 0x8a96a8 },
@@ -141,7 +159,7 @@ export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
   thunderRooster: { key: 'en-rooster', hit: 'en-rooster-hit', atk: 'en-rooster-atk', height: 290, faces: 1, color: 0x2a3a6a, atkFaces: [1, 1] },
   shadowBoss: { key: 'en-shadowboss', hit: null, atk: 'en-shadowboss-atk', height: 310, faces: 1, color: 0x3a2a5a, atkFaces: [1, -1], aura: 0x8a5ad6 },
   yokaiKing: { key: 'en-king', hit: 'en-king-hit', atk: 'en-king-atk', height: 320, faces: 1, color: 0xd63a3a, atkFaces: [1, -1] },
-  shadowDragon: { key: 'en-imugi', hit: 'en-imugi-hit', atk: 'en-imugi-atk', height: 350, faces: 1, color: 0x3a2a5a, tint: 0x8a6ad0, atkFaces: [1, -1], aura: 0xb388ff },
+  shadowDragon: { key: 'en-imugi', hit: 'en-imugi-hit', atk: 'en-imugi-atk', height: 350, faces: 1, color: 0x3a2a5a, oldTint: 0x8a6ad0, atkFaces: [1, -1], aura: 0xb388ff },
 };
 const ENEMY_FILES: Record<string, string> = {
   'en-goblin': 'twelve/public/art/e-imp', 'en-goblin-hit': 'finger/public/art/e-imp-hit',
@@ -201,22 +219,42 @@ export const ART_FIT: Record<string, { fill: number; foot: number }> = {
   'en-king': { fill: 0.9, foot: 0.95 }, 'en-king-hit': { fill: 0.9, foot: 0.95 }, 'en-king-atk': { fill: 0.97, foot: 0.987 },
 };
 
-/** 소품: 키 · 파일 (null = 코드 그림) · 그림 전체 높이 (px) · 발 자리 */
-export const PROP_LOOK: Record<PropKind, { key: string; file: string | null; height: number; foot: number }> = {
+/** 이 패키지 public/art 의 파일 주소 (HTML <img> · CSS 변수에는 전체 주소로 — 배포 base './' 함정) */
+export const localArt = (rel: string) => new URL(`art/${rel}`, document.baseURI).href;
+
+/**
+ * 소품: 키 · 이 게임 그림 (public/art/prop/<local>.png) · 다른 게임 그림 (file) · 화면에서 그림 전체 높이 (px) · 발 자리 (높이 비율).
+ * local 을 못 불러오면 코드 그림 (makeFallbacks). 몸 칸 (엔진 PROP_BODY) 에 맞춘 크기: 수레 88 · 나무통 44 · 울타리 120 · 종 32 · 석상 48 폭
+ */
+export const PROP_LOOK: Record<PropKind, { key: string; file: string | null; local?: string; height: number; foot: number }> = {
   sack: { key: 'prop-sack', file: 'village/public/art/b-straw-1', height: 104 * 272 / 163, foot: 0.96 },
   jar: { key: 'prop-jar', file: 'village/public/art/b-jar-1', height: 96 * 272 / 117, foot: 0.97 },
   chest: { key: 'prop-chest', file: 'twelve/public/art/chest', height: 70 * 128 / 98, foot: 0.88 },
-  cart: { key: 'prop-cart', file: null, height: 84, foot: 0.97 },
+  cart: { key: 'prop-cart', file: null, local: 'cart', height: 104, foot: 140 / 150 },
   hay: { key: 'prop-hay', file: 'village/public/art/b-haystack-1', height: 104 * 272 / 193, foot: 0.965 },
-  barrel: { key: 'prop-barrel', file: null, height: 84, foot: 0.97 },
+  barrel: { key: 'prop-barrel', file: null, local: 'barrel', height: 84, foot: 133 / 140 },
   well: { key: 'prop-well', file: 'village/public/art/b-well-1', height: 124 * 272 / 188, foot: 0.965 },
-  fence: { key: 'prop-fence', file: null, height: 78, foot: 0.95 },
-  gate: { key: 'prop-gate', file: null, height: 190, foot: 0.98 },
-  bell: { key: 'prop-bell', file: null, height: 120, foot: 0.97 },
-  fireStatue: { key: 'prop-firestatue', file: null, height: 136, foot: 0.97 },
+  fence: { key: 'prop-fence', file: null, local: 'fence', height: 100, foot: 121 / 130 },
+  gate: { key: 'prop-gate', file: null, local: 'gate', height: 210, foot: 296 / 300 },
+  bell: { key: 'prop-bell', file: null, local: 'bell', height: 146, foot: 273 / 280 },
+  fireStatue: { key: 'prop-firestatue', file: null, local: 'fireStatue', height: 140, foot: 205 / 220 },
 };
-/** 미는 석상 (장승) */
-export const STATUE_LOOK = { key: 'statue', file: 'village/public/art/b-jangseung-1', height: 126 * 272 / 158, foot: 0.965 };
+/** 그 밖의 소품 그림 (public/art/prop): 열린 문 · 봉인 상자 (닫힘 / 풀림) · 덫 상자 · 발판 (꺼짐 / 켜짐) · 계단 · 승강 발판 · 구름 · 절벽 턱 · 굴 입구 */
+export const PROP_EXTRA: Record<string, { local: string; height: number; foot: number }> = {
+  'prop-gate-open': { local: 'gate-open', height: 210, foot: 296 / 300 },
+  'prop-chest-sealed': { local: 'chest-sealed', height: 96, foot: 117 / 130 },
+  'prop-chest-open': { local: 'chest-sealed-open', height: 108, foot: 134 / 149 },
+  'prop-chest-trap': { local: 'chest-trap', height: 94, foot: 117 / 130 },
+  'prop-plate': { local: 'plate', height: 48, foot: 44 / 80 },
+  'prop-plate-lit': { local: 'plate-lit', height: 48, foot: 42 / 77 },
+  'prop-stairs': { local: 'stairs', height: 170, foot: 165 / 170 },
+  'prop-lift': { local: 'lift', height: 300, foot: 296 / 300 },
+  'prop-cloud': { local: 'cloud', height: 130, foot: 39 / 130 },
+  'prop-ledge': { local: 'ledge', height: 250, foot: 40 / 250 },
+  'prop-cave': { local: 'cave', height: 260, foot: 242 / 260 },
+};
+/** 미는 석상 (돌하르방 — 석상 요괴의 잠든 칸과 같은 모습). 못 불러오면 코드 그림 */
+export const STATUE_LOOK = { key: 'statue', local: 'statue', height: 138, foot: 202 / 220 };
 
 export const DROP_LOOK: Record<'gold' | 'bigGold' | 'gem' | 'food' | 'bigFood', { key: string; file: string; size: number }> = {
   gold: { key: 'drop-gold', file: 'twelve/public/art/ic-coin', size: 30 },
@@ -225,16 +263,24 @@ export const DROP_LOOK: Record<'gold' | 'bigGold' | 'gem' | 'food' | 'bigFood', 
   food: { key: 'drop-food', file: 'bubble/public/art/food-apple', size: 36 },
   bigFood: { key: 'drop-bigfood', file: 'bubble/public/art/food-peach', size: 44 },
 };
-/** 아이템 · 장비 아이콘 그림 (없으면 코드 이모지 그림 'ico-<id>') */
+/** 아이템 · 장비 아이콘: 다른 게임 그림 (포션 · 화살 · 무기 · 갑옷 · 장신구 · 열쇠) */
 const ICON_FILES: Record<string, string> = {
-  'ico-potion': 'twelve/public/art/ic-hp', 'ico-dagger': 'defense/public/art/p-shuriken', 'ico-sarrow': 'twelve/public/art/p-arrow',
-  'ico-weapon': 'twelve/public/art/ic-sword', 'ico-armor': 'twelve/public/art/ic-armor', 'ico-feather': 'defense/public/art/p-feather',
+  'ico-potion': 'twelve/public/art/ic-hp', 'ico-sarrow': 'twelve/public/art/p-arrow',
+  'ico-weapon': 'twelve/public/art/ic-sword', 'ico-armor': 'twelve/public/art/ic-armor',
   'ico-acc-boots': 'twelve/public/art/ic-acc-speed', 'ico-acc-amulet': 'twelve/public/art/ic-acc-mp', 'ico-acc-charm': 'twelve/public/art/ic-acc-coin',
   'ico-acc-hpRing': 'twelve/public/art/ic-acc-potion', 'ico-key': 'twelve/public/art/ic-key',
 };
-/** 코드로 그리는 아이콘 (이모지 한 글자) */
+/** 이 게임 아이콘 (public/art/icon/<파일>.png, 96×96): 던지는 것 · 쓰는 것 · 마법 반지 6 · 부활 깃털 · 이름 있는 무기 */
+const ICON_LOCAL: Record<string, string> = {
+  'ico-dagger': 'dagger', 'ico-hammer': 'hammer', 'ico-oil': 'oil', 'ico-dart': 'dart', 'ico-cloak': 'cloak', 'ico-bigPotion': 'bigPotion', 'ico-feather': 'feather',
+  'ico-rFireball': 'rFireball', 'ico-rBolt': 'rBolt', 'ico-rIce': 'rIce', 'ico-rHeal': 'rHeal', 'ico-rHaste': 'rHaste', 'ico-rBless': 'rBless',
+  'ico-cursed': 'cursed', 'ico-holy': 'holy',
+};
+/** 그림을 못 불러왔을 때의 이모지 한 글자 */
 const ICON_EMOJI: Record<string, string> = {
   'ico-bigPotion': '⚗️', 'ico-hammer': '🔨', 'ico-oil': '🛢️', 'ico-dart': '📍', 'ico-cloak': '🧥', 'ico-ring': '💍', 'ico-item': '🎁',
+  'ico-dagger': '🗡️', 'ico-feather': '🪶', 'ico-cursed': '🗡️', 'ico-holy': '⚔️',
+  'ico-rFireball': '💍', 'ico-rBolt': '💍', 'ico-rIce': '💍', 'ico-rHeal': '💍', 'ico-rHaste': '💍', 'ico-rBless': '💍',
 };
 /** 떨어진 물건 글자 → 아이콘 텍스처 키 */
 export function itemTexKey(code: string): string {
@@ -242,15 +288,42 @@ export function itemTexKey(code: string): string {
   if (code.startsWith('weapon')) return 'ico-weapon';
   if (code.startsWith('armor')) return 'ico-armor';
   if (code === 'feather') return 'ico-feather';
-  if (code.startsWith('r') && /^r[A-Z]/.test(code)) return 'ico-ring';
+  if (/^r[A-Z]/.test(code)) return ICON_LOCAL[`ico-${code}`] ? `ico-${code}` : 'ico-ring';
   const m = /^([a-zA-Z]+?)\d*$/.exec(code);
   const k = m ? m[1] : code;
   const key = `ico-${k}`;
-  return ICON_FILES[key] || ICON_EMOJI[key] ? key : 'ico-item';
+  return ICON_FILES[key] || ICON_LOCAL[key] || ICON_EMOJI[key] ? key : 'ico-item';
 }
+
+/**
+ * HTML 에 쓰는 아이콘 주소 (정보판 링 칸 · 링 고르기 · 상점 · 터치 버튼): 링 칸 종류 / 주문 id / 물건 글자 → 전체 주소 (없으면 null → 이모지).
+ * ICON_READY 에 들어 있는 주소는 이미 불러온 것 — 바로 그림으로 그린다 (아니면 이모지를 먼저 보이고 불러와지면 바꾼다).
+ */
+const SPELL_IDS = ['arrow', 'fireball', 'bolt', 'ice', 'haste', 'meteor', 'heal', 'hold', 'bless', 'holy'];
+export function iconUrl(code: string): string | null {
+  if (SPELL_IDS.includes(code)) return localArt(`icon/sp-${code}.png`);
+  const key = itemTexKey(code);
+  if (ICON_LOCAL[key]) return localArt(`icon/${ICON_LOCAL[key]}.png`);
+  const u = ICON_FILES[key] ? artUrl(ICON_FILES[key]) : null;
+  return u ? new URL(u, document.baseURI).href : null;
+}
+export const ICON_READY = new Set<string>();
+/** 아이콘을 미리 불러 둔다 (화면이 처음 뜰 때 이모지 → 그림으로 깜빡이지 않게) */
+export function preloadIcons() {
+  const codes = [...SPELL_IDS, 'dagger', 'potion', 'sarrow', 'hammer', 'oil', 'dart', 'cloak', 'bigPotion', 'feather', 'cursed', 'holy',
+    'rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless', 'weapon1', 'armor1', 'acc:boots', 'acc:amulet', 'acc:charm', 'acc:hpRing'];
+  for (const c of codes) {
+    const u = iconUrl(c);
+    if (!u || ICON_READY.has(u)) continue;
+    const img = new Image();
+    img.onload = () => ICON_READY.add(u);
+    img.src = u;
+  }
+}
+
 export const SHOT_KEYS = { rock: 'shot-rock', dagger: 'drop-dagger', fire: 'shot-fire', ice: 'shot-orb', arrow: 'shot-arrow' } as const;
 export const BULL_KEY = 'bull';
-/** 말 탄 요괴 (초원): 시아대전 말 그림 + 도깨비 졸개를 태운다 */
+/** 말 탄 요괴의 옛 그림 (시트를 못 불러왔을 때만): 시아대전 말 + 도깨비 졸개 */
 export const HORSE_KEY = 'horse';
 
 /** 떨어진 것 그림 (kind 별) */
@@ -259,15 +332,16 @@ export function dropTexKey(kind: DropKind, value: number, item: string): { key: 
     case 'gold': return value >= 50 ? { key: DROP_LOOK.bigGold.key, size: DROP_LOOK.bigGold.size } : { key: DROP_LOOK.gold.key, size: DROP_LOOK.gold.size };
     case 'gem': return { key: DROP_LOOK.gem.key, size: value >= 100 ? 40 : DROP_LOOK.gem.size };
     case 'food': return value >= 50 ? { key: DROP_LOOK.bigFood.key, size: DROP_LOOK.bigFood.size } : { key: DROP_LOOK.food.key, size: DROP_LOOK.food.size };
-    case 'cursed': case 'holy': return { key: 'ico-weapon', size: 54 };
-    default: return { key: itemTexKey(item), size: 36 };
+    case 'cursed': return { key: 'ico-cursed', size: 58 };
+    case 'holy': return { key: 'ico-holy', size: 58 };
+    default: return { key: itemTexKey(item), size: /^r[A-Z]/.test(item) ? 40 : 36 };
   }
 }
 
 // ---------------- 배경 ----------------
 
-/** 지역 배경 모양: 바닥 시작 (그림 높이 비율 — 0.5배로 그릴 때) · 이어 그릴 바닥 색 */
-export interface RegionLook { groundAt: number; floor: number; floor2: number }
+/** 지역 배경 모양: 바닥 시작 (그림 높이 비율 — 0.5배로 그릴 때) · 이어 그릴 바닥 색 · 그림을 조금 어둡게 (보스방 가운데 밝은 것) */
+export interface RegionLook { groundAt: number; floor: number; floor2: number; tint?: number }
 export const REGION_LOOK: Record<string, RegionLook> = {
   r01: { groundAt: 0.79, floor: 0x8fca62, floor2: 0x7cb956 },
   r02: { groundAt: 0.79, floor: 0xaaca69, floor2: 0x95b85a },
@@ -286,52 +360,158 @@ export const REGION_LOOK: Record<string, RegionLook> = {
   b05: { groundAt: 0.7, floor: 0x18515d, floor2: 0x12434d },
   b06: { groundAt: 0.75, floor: 0x3e394d, floor2: 0x332f40 },
   b12: { groundAt: 0.75, floor: 0x1e1524, floor2: 0x171019 },
+  // 이 게임 그림 (public/art/bg — bg.json 의 groundY / 960): 보스방 7 · 엔딩 4 · 타이틀
+  'boss-tiger': { groundAt: 714 / 960, floor: 0x2d3a2f, floor2: 0x25302a },
+  'boss-rabbit': { groundAt: 729 / 960, floor: 0x193950, floor2: 0x143044 },
+  'boss-horse': { groundAt: 729 / 960, floor: 0x666c4c, floor2: 0x585d41 },
+  'boss-sheep': { groundAt: 758 / 960, floor: 0x9a96ae, floor2: 0x86829a, tint: 0xe2e0ee },
+  'boss-monkey': { groundAt: 756 / 960, floor: 0x66535e, floor2: 0x574650 },
+  'boss-rooster': { groundAt: 786 / 960, floor: 0x35435a, floor2: 0x2c384c },
+  'boss-dog': { groundAt: 759 / 960, floor: 0x272e57, floor2: 0x20264a },
+  'ending-moon-shrine': { groundAt: 746 / 960, floor: 0xf3d7af, floor2: 0xe0c49c },
+  'ending-moon-roof': { groundAt: 787 / 960, floor: 0x505c70, floor2: 0x444f61 },
+  'ending-cave-shrine': { groundAt: 744 / 960, floor: 0xbfae95, floor2: 0xab9a82 },
+  'ending-cave-roof': { groundAt: 712 / 960, floor: 0xebc78c, floor2: 0xd6b47c },
+  title: { groundAt: 0.8, floor: 0x8a7a70, floor2: 0x7a6a60 },
 };
 export const regionLook = (id: string): RegionLook => REGION_LOOK[id] ?? REGION_LOOK.r01;
 export const bgKey = (id: string) => `bg-${id}`;
 const worldRoot = () => new URL('../../', document.baseURI);
-export const bgUrl = (id: string) => new URL(`shared/images/regions/${id}.webp`, worldRoot()).href;
+const isLocalBg = (id: string) => id.startsWith('boss-') || id.startsWith('ending-') || id === 'title';
+export const bgUrl = (id: string) => (isLocalBg(id) ? localArt(`bg/${id}.webp`) : new URL(`shared/images/regions/${id}.webp`, worldRoot()).href);
+/** 메뉴 뒤 그림 (타이틀) — 늘 남겨 둔다 */
+export const TITLE_BG = 'title';
+/** 보스방 그림: 이 게임에 그 지역 그림이 있으면 그것 (대나무숲 · 달나라 · 초원 · 구름 목장 · 산속 사원 · 장터 지붕 · 밤 골목), 없으면 엔진이 적은 공용 그림 */
+const BOSS_ROOMS = ['tiger', 'rabbit', 'horse', 'sheep', 'monkey', 'rooster', 'dog'];
+export const bossBgOf = (ch: { id: string; bg: string; bossBg: string }) => (BOSS_ROOMS.includes(ch.id) ? `boss-${ch.id}` : REGION_LOOK[ch.bossBg] ? ch.bossBg : ch.bg);
+/** 엔딩 id → 엔딩 그림 (엔진 endings.ts 의 bg 는 지역 배경 id — 그림이 없을 때의 대체) */
+export const endingBgOf = (endingId: string, fallback: string) => (REGION_LOOK[`ending-${endingId}`] ? `ending-${endingId}` : fallback);
+
+/** 바닥 띠 (public/art/bg/floor-<지역>.webp, 1920×320, 좌우로 이어짐) · 그 띠의 평균 색 (bg.json meanColor) */
+export const FLOOR_MEAN: Record<string, number> = {
+  rat: 0x94c154, ox: 0xb2b54f, dragon: 0x94b856, horse: 0x94be54, tiger: 0x3f4d29, rabbit: 0x1e4953, snake: 0x81766f, sheep: 0xece4e5,
+  monkey: 0xa4a09c, rooster: 0x4a5566, dog: 0x4e4e65, pig: 0xd0ad8c,
+};
+export const floorKey = (region: string) => `floor-${region}`;
+/** 승강 구간 배경 (960×1472, 위아래로 이어짐): 동굴 (아래로) · 구름 (위로) */
+export const liftBgKey = (dir: 'up' | 'down') => (dir === 'up' ? 'lift-cloud' : 'lift-cave');
+
+/** 파일 하나를 불러온다 (이미 있으면 바로). done(ok) 은 한 번만 */
+function loadOne(scene: Phaser.Scene, type: 'image' | 'spritesheet' | 'json', key: string, queue: (load: Phaser.Loader.LoaderPlugin) => void, done: (ok: boolean) => void) {
+  const has = () => (type === 'json' ? scene.cache.json.exists(key) : scene.textures.exists(key));
+  if (has()) { done(true); return; }
+  const load = scene.load;
+  const off = () => { load.off(`filecomplete-${type}-${key}`, ok); load.off('loaderror', bad); };
+  const ok = () => { off(); done(has()); };
+  const bad = (f: Phaser.Loader.File) => { if (f.key === key) { off(); done(false); } };
+  load.once(`filecomplete-${type}-${key}`, ok);
+  load.on('loaderror', bad);
+  queue(load);
+  if (!load.isLoading()) load.start();
+}
 
 /** 지역 배경을 불러온다 (이미 있으면 바로). keep 말고는 지운다 (1920×960 한 장 ≈ 7MB) */
 export function loadRegionBg(scene: Phaser.Scene, id: string, done: (ok: boolean) => void, keep: string[] = []) {
-  // r01 은 타이틀 배경 (TitleScene 이 쓰고 있을 수 있음) — 지우지 않는다
-  const want = new Set([id, 'r01', ...keep]);
+  // 타이틀 그림은 TitleScene 이 쓰고 있을 수 있음 — 지우지 않는다
+  const want = new Set([id, TITLE_BG, ...keep]);
   for (const k of Object.keys(REGION_LOOK)) if (!want.has(k) && scene.textures.exists(bgKey(k))) scene.textures.remove(bgKey(k));
-  const key = bgKey(id);
-  if (scene.textures.exists(key)) { done(true); return; }
   if (!REGION_LOOK[id]) { done(false); return; }
-  const load = scene.load;
-  const off = () => { load.off(`filecomplete-image-${key}`, ok); load.off('loaderror', bad); };
-  const ok = () => { off(); done(scene.textures.exists(key)); };
-  const bad = (f: Phaser.Loader.File) => { if (f.key === key) { off(); done(false); } };
-  load.once(`filecomplete-image-${key}`, ok);
-  load.on('loaderror', bad);
-  load.image(key, bgUrl(id));
-  if (!load.isLoading()) load.start();
+  loadOne(scene, 'image', bgKey(id), (load) => load.image(bgKey(id), bgUrl(id)), done);
+}
+
+/** 옛 그림 (한 장짜리) 을 불러온다 — 시트를 못 불러온 요괴 · 보스만 */
+function loadOldArt(scene: Phaser.Scene, kind: string, done: () => void) {
+  const look = ENEMY_LOOK[kind as EnemyKind];
+  const jobs: [('image' | 'spritesheet'), string, string][] = [];
+  if (kind === RIDER_KIND) {
+    const h = artUrl('war/public/art/horse'); if (h) jobs.push(['spritesheet', HORSE_KEY, h]);
+    const g = artUrl(ENEMY_FILES['en-goblin']); if (g) jobs.push(['image', 'en-goblin', g]);
+  } else if (look) {
+    for (const k of [look.key, look.hit]) { const u = k && ENEMY_FILES[k] ? artUrl(ENEMY_FILES[k]) : null; if (k && u) jobs.push(['image', k, u]); }
+    const a = look.atk && ATK_FILES[look.atk] ? artUrl(ATK_FILES[look.atk]) : null;
+    if (look.atk && a) jobs.push(['spritesheet', look.atk, a]);
+  }
+  let left = jobs.length;
+  if (!left) { done(); return; }
+  for (const [type, key, url] of jobs) {
+    loadOne(scene, type, key, (load) => {
+      if (type === 'image') load.image(key, url);
+      else load.spritesheet(key, url, key === HORSE_KEY ? { frameWidth: 288, frameHeight: 256 } : { frameWidth: 448, frameHeight: 448 });
+    }, () => { if (--left === 0) done(); });
+  }
+}
+
+/** 시트 JSON 을 읽어 표에 올린다 (모자란 값이 있으면 false) */
+function readFoeJson(scene: Phaser.Scene, kind: string): FoeSheet | null {
+  const j = scene.cache.json.get(foeJsonKey(kind)) as (Partial<FoeSheet> & { stand?: number; idleH?: number }) | undefined;
+  if (!j || !(Number(j.fw) > 0) || !(Number(j.fh) > 0) || !j.cells) return null;
+  const h = Number(j.stand ?? j.idleH ?? j.foot ?? j.fh);
+  return { fw: j.fw!, fh: j.fh!, foot: j.foot ?? j.fh!, cx: j.cx ?? j.fw! / 2, cols: j.cols ?? 1, h: h > 0 ? h : j.fh!, cells: j.cells, moves: j.moves ?? {} };
+}
+/** 동작 시트 하나 (JSON → PNG). 못 불러오면 옛 그림을 대신 불러온다. done(시트로 그릴 수 있나) */
+export function loadFoeSheet(scene: Phaser.Scene, kind: string, done: (ok: boolean) => void) {
+  if (FOE_SHEETS[kind] && scene.textures.exists(foeKey(kind))) { done(true); return; }
+  const dir = sheetDir(kind);
+  const fail = () => { delete FOE_SHEETS[kind]; loadOldArt(scene, kind, () => done(false)); };
+  loadOne(scene, 'json', foeJsonKey(kind), (load) => load.json(foeJsonKey(kind), `art/${dir}/${kind}.json`), (ok) => {
+    const sh = ok ? readFoeJson(scene, kind) : null;
+    if (!sh) { fail(); return; }
+    loadOne(scene, 'spritesheet', foeKey(kind), (load) => load.spritesheet(foeKey(kind), `art/${dir}/${kind}.png`, { frameWidth: sh.fw, frameHeight: sh.fh }), (ok2) => {
+      if (!ok2) { fail(); return; }
+      FOE_SHEETS[kind] = sh;
+      done(true);
+    });
+  });
+}
+
+/**
+ * 장을 시작할 때: 그 장의 보스 시트 · 바닥 띠 · 승강 배경만 불러오고 다른 장 것은 지운다 (보스 시트 한 장 ≈ 2500×700 = 7MB).
+ * 쓰고 있는 그림은 부르는 쪽이 먼저 치운다 (PlayScene 이 요괴 · 바닥 그림을 없앤 뒤 부른다). 다 오면 done.
+ */
+export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; floor: string; lifts: ('up' | 'down')[] }, done: () => void = () => {}) {
+  for (const k of BOSS_KINDS) {
+    if (want.bosses.includes(k)) continue;
+    if (scene.textures.exists(foeKey(k))) scene.textures.remove(foeKey(k));
+    delete FOE_SHEETS[k];
+    const look = ENEMY_LOOK[k];
+    // 옛 보스 그림 (대체로 불러왔던 것). en-giant 는 석상 요괴의 옛 그림이기도 해서 남긴다
+    for (const key of [look.key, look.hit, look.atk]) if (key && key !== 'en-giant' && !want.bosses.some((w) => { const l = ENEMY_LOOK[w as EnemyKind]; return l && (l.key === key || l.hit === key || l.atk === key); }) && scene.textures.exists(key)) scene.textures.remove(key);
+  }
+  for (const r of Object.keys(FLOOR_MEAN)) if (r !== want.floor && scene.textures.exists(floorKey(r))) scene.textures.remove(floorKey(r));
+  for (const d of ['up', 'down'] as const) if (!want.lifts.includes(d) && scene.textures.exists(liftBgKey(d))) scene.textures.remove(liftBgKey(d));
+  let left = 1;
+  const one = () => { if (--left === 0) done(); };
+  for (const k of want.bosses) { left++; loadFoeSheet(scene, k, one); }
+  if (FLOOR_MEAN[want.floor] !== undefined) { left++; const key = floorKey(want.floor); loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), one); }
+  for (const d of want.lifts) { left++; const key = liftBgKey(d); loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), one); }
+  one();
 }
 
 // ---------------- 불러오기 ----------------
 
 export function queueArt(load: Phaser.Loader.LoaderPlugin) {
   for (const id of HERO_IDS) load.json(heroJsonKey(id), `art/hero/${id}.json`);
-  for (const [key, f] of Object.entries(ENEMY_FILES)) { const u = artUrl(f); if (u) load.image(key, u); }
-  for (const [key, f] of Object.entries(ATK_FILES)) { const u = artUrl(f); if (u) load.spritesheet(key, u, { frameWidth: 448, frameHeight: 448 }); }
+  for (const k of [...FOE_KINDS, RIDER_KIND]) load.json(foeJsonKey(k), `art/${sheetDir(k)}/${k}.json`);
   const shots: [string, string][] = [
-    [SHOT_KEYS.rock, 'twelve/public/art/p-burr'], [SHOT_KEYS.fire, 'twelve/public/art/p-fire'], [SHOT_KEYS.ice, 'twelve/public/art/p-orb'],
+    [SHOT_KEYS.fire, 'twelve/public/art/p-fire'], [SHOT_KEYS.ice, 'twelve/public/art/p-orb'],
     [SHOT_KEYS.arrow, 'twelve/public/art/p-arrow'], [SHOT_KEYS.dagger, 'defense/public/art/p-shuriken'], [BULL_KEY, 'twelve/public/art/ic-u-ox'],
   ];
   for (const [k, f] of shots) { const u = artUrl(f); if (u) load.image(k, u); }
-  for (const p of Object.values(PROP_LOOK)) if (p.file) { const u = artUrl(p.file); if (u) load.image(p.key, u); }
-  { const u = artUrl('war/public/art/horse'); if (u) load.spritesheet(HORSE_KEY, u, { frameWidth: 288, frameHeight: 256 }); }
-  { const u = artUrl(STATUE_LOOK.file); if (u) load.image(STATUE_LOOK.key, u); }
-  { const u = artUrl('defense/public/art/fx-bell'); if (u) load.image('bell-top', u); }
+  load.image(SHOT_KEYS.rock, 'art/foe/rock.png');
+  for (const p of Object.values(PROP_LOOK)) {
+    if (p.local) load.image(p.key, `art/prop/${p.local}.png`);
+    else if (p.file) { const u = artUrl(p.file); if (u) load.image(p.key, u); }
+  }
+  for (const [key, p] of Object.entries(PROP_EXTRA)) load.image(key, `art/prop/${p.local}.png`);
+  load.image(STATUE_LOOK.key, `art/prop/${STATUE_LOOK.local}.png`);
   for (const d of Object.values(DROP_LOOK)) { const u = artUrl(d.file); if (u) load.image(d.key, u); }
   for (const [k, f] of Object.entries(ICON_FILES)) { const u = artUrl(f); if (u) load.image(k, u); }
-  load.image(bgKey('r01'), bgUrl('r01'));
+  for (const [k, f] of Object.entries(ICON_LOCAL)) load.image(k, `art/icon/${f}.png`);
+  load.image(bgKey(TITLE_BG), bgUrl(TITLE_BG));
 }
 
-/** 시트 JSON 이 오면 그 PNG 를 칸 크기대로 */
-export function queueHeroSheets(scene: Phaser.Scene, done: () => void) {
+/** 시트 JSON 이 오면 그 PNG 를 칸 크기대로 (주인공 5 · 요괴 12 · 말 탄 요괴). 못 온 요괴 시트는 옛 그림으로 */
+export function queueSheets(scene: Phaser.Scene, done: () => void) {
   let n = 0;
   for (const id of HERO_IDS) {
     const j = scene.cache.json.get(heroJsonKey(id)) as HeroSheet | undefined;
@@ -340,18 +520,37 @@ export function queueHeroSheets(scene: Phaser.Scene, done: () => void) {
     scene.load.spritesheet(heroKey(id), `art/hero/${id}.png`, { frameWidth: j.fw, frameHeight: j.fh });
     n++;
   }
-  if (!n) { done(); return; }
-  scene.load.once('complete', done);
+  const kinds = [...FOE_KINDS, RIDER_KIND];
+  const read: Record<string, FoeSheet> = {};
+  for (const k of kinds) {
+    const sh = readFoeJson(scene, k);
+    if (!sh) continue;
+    read[k] = sh;
+    scene.load.spritesheet(foeKey(k), `art/${sheetDir(k)}/${k}.png`, { frameWidth: sh.fw, frameHeight: sh.fh });
+    n++;
+  }
+  const after = () => {
+    const missing: string[] = [];
+    for (const k of kinds) { if (read[k] && scene.textures.exists(foeKey(k))) FOE_SHEETS[k] = read[k]; else missing.push(k); }
+    let left = missing.length;
+    if (!left) { done(); return; }
+    for (const k of missing) loadOldArt(scene, k, () => { if (--left === 0) done(); });
+  };
+  if (!n) { after(); return; }
+  scene.load.once('complete', after);
   scene.load.start();
 }
 
 type Ctx = CanvasRenderingContext2D;
 const hex = (c: number, a = 1) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
 const INK = '#2a1a10';
+/** 코드로 그린 텍스처 키 (그림을 못 불러와 대신 그린 것 — 그림과 보는 쪽 · 크기가 다를 수 있어 화면이 묻는다) */
+export const CODE_DRAWN = new Set<string>();
 function canvasTex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (x: Ctx) => void) {
   if (scene.textures.exists(key)) return;
   const t = scene.textures.createCanvas(key, w, h);
   if (!t) return;
+  CODE_DRAWN.add(key);
   draw(t.getContext());
   t.refresh();
 }
@@ -374,12 +573,9 @@ export function makeFallbacks(scene: Phaser.Scene) {
     });
     SHEETS[id] = { fw: 120, fh: 160, foot: 156, cx: 60, cols: 1, anims: { idle: { start: 0, count: 1 } }, fallback: true };
   }
-  const enemyKeys = new Set<string>();
-  for (const look of Object.values(ENEMY_LOOK)) enemyKeys.add(look.key);
-  for (const key of enemyKeys) {
-    if (scene.textures.exists(key)) continue;
-    const look = Object.values(ENEMY_LOOK).find((l) => l.key === key)!;
-    canvasTex(scene, key, 128, 128, (x) => {
+  // 요괴 · 보스: 시트도 옛 그림도 없을 때의 코드 그림 (종류마다 색만 다름)
+  for (const [kind, look] of Object.entries(ENEMY_LOOK)) {
+    canvasTex(scene, fallbackKey(kind), 128, 128, (x) => {
       x.fillStyle = hex(look.color); x.strokeStyle = INK; x.lineWidth = 5;
       x.beginPath(); x.ellipse(64, 72, 44, 50, 0, 0, Math.PI * 2); x.fill(); x.stroke();
       x.fillStyle = '#fff'; x.beginPath(); x.arc(50, 62, 9, 0, Math.PI * 2); x.arc(78, 62, 9, 0, Math.PI * 2); x.fill();
@@ -393,10 +589,9 @@ export function makeFallbacks(scene: Phaser.Scene) {
   if (!scene.textures.exists(SHOT_KEYS.arrow)) canvasTex(scene, SHOT_KEYS.arrow, 128, 40, (x) => { x.strokeStyle = '#8a5a3a'; x.lineWidth = 5; x.beginPath(); x.moveTo(10, 20); x.lineTo(110, 20); x.stroke(); x.fillStyle = '#d9e2ec'; x.beginPath(); x.moveTo(126, 20); x.lineTo(106, 10); x.lineTo(106, 30); x.fill(); });
   if (!scene.textures.exists(SHOT_KEYS.dagger)) canvasTex(scene, SHOT_KEYS.dagger, 48, 48, (x) => { x.fillStyle = '#d9e2ec'; x.strokeStyle = INK; x.lineWidth = 3; x.beginPath(); x.moveTo(24, 2); x.lineTo(30, 24); x.lineTo(24, 46); x.lineTo(18, 24); x.closePath(); x.fill(); x.stroke(); });
   if (!scene.textures.exists(BULL_KEY)) emojiTex(scene, BULL_KEY, '🐂', 96);
-  if (!scene.textures.exists(HORSE_KEY)) emojiTex(scene, HORSE_KEY, '🐎', 96);
   if (!scene.textures.exists(STATUE_LOOK.key)) canvasTex(scene, STATUE_LOOK.key, 120, 200, (x) => { x.fillStyle = '#9a8a72'; x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.roundRect(30, 30, 60, 160, 20); x.fill(); x.stroke(); x.fillStyle = INK; x.fillRect(44, 70, 10, 6); x.fillRect(66, 70, 10, 6); x.fillRect(48, 100, 24, 6); });
 
-  // 수레 · 나무통 · 울타리 · 문 · 종 · 불 뿜는 석상 (코드 그림 — ASSETS.md 「SpriteCook으로 그릴 것」 7)
+  // 수레 · 나무통 · 울타리 · 문 · 종 · 불 뿜는 석상: 그림 (public/art/prop) 을 못 불러왔을 때의 코드 그림. canvasTex 는 이미 있는 키를 건너뛴다
   canvasTex(scene, PROP_LOOK.cart.key, 180, 120, (x) => {
     x.strokeStyle = INK; x.lineWidth = 5;
     x.fillStyle = '#b07a46'; x.beginPath(); x.roundRect(14, 30, 152, 52, 8); x.fill(); x.stroke();
@@ -451,17 +646,16 @@ export function makeFallbacks(scene: Phaser.Scene) {
     if (scene.textures.exists(p.key)) continue;
     canvasTex(scene, p.key, 120, 120, (x) => { x.fillStyle = '#c98f58'; x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.roundRect(14, 20, 92, 92, 12); x.fill(); x.stroke(); });
   }
-  if (!scene.textures.exists('bell-top')) emojiTex(scene, 'bell-top', '🔔');
   const dropColor: Record<string, string> = { 'drop-gold': '#ffd34d', 'drop-pouch': '#c98f58', 'drop-gem': '#4aa8ff', 'drop-food': '#ff6b6b', 'drop-bigfood': '#ff9ad5' };
   for (const d of Object.values(DROP_LOOK)) {
     if (scene.textures.exists(d.key)) continue;
     canvasTex(scene, d.key, 48, 48, (x) => { x.fillStyle = dropColor[d.key] ?? '#fff'; x.strokeStyle = INK; x.lineWidth = 4; x.beginPath(); x.arc(24, 24, 18, 0, Math.PI * 2); x.fill(); x.stroke(); });
   }
   const iconFallback: Record<string, string> = {
-    'ico-potion': '🧪', 'ico-dagger': '🗡️', 'ico-sarrow': '🏹', 'ico-weapon': '⚔️', 'ico-armor': '🛡️', 'ico-feather': '🪶',
+    'ico-potion': '🧪', 'ico-sarrow': '🏹', 'ico-weapon': '⚔️', 'ico-armor': '🛡️',
     'ico-acc-boots': '🥾', 'ico-acc-amulet': '📿', 'ico-acc-charm': '🧧', 'ico-acc-hpRing': '💍', 'ico-key': '🔑',
   };
-  for (const [k, ch] of Object.entries(iconFallback)) if (!scene.textures.exists(k)) emojiTex(scene, k, ch);
+  for (const [k, ch] of Object.entries(iconFallback)) emojiTex(scene, k, ch);
   for (const [k, ch] of Object.entries(ICON_EMOJI)) emojiTex(scene, k, ch);
 }
 

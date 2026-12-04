@@ -1,0 +1,603 @@
+{
+  "note": "시아던전 SpriteCook 그림 기록 (자산 id · 프롬프트 · 크레딧). boss = 보스 13 + 말 탄 요괴 시트, foe = 요괴 12 시트 · 소품 · 아이콘, bg = 보스방 7 · 엔딩 4 · 타이틀 · 카드 · 지도 · 승강 배경 2 · 바닥 띠 12. 주인공 5명 시트는 art/spritecook/dungeon/ 의 기록을 본다.",
+  "credits_total": 1016,
+  "boss": {
+    "note": "시아던전 보스 그림 (2026-12-04). SpriteCook generate_game_art: gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · smart_crop false · 흰 배경 (구름 요괴만 하늘색, bg_mode include) → art/spritecook/dungeon/boss/build.py 가 배경 지우기 · 칸 자르기 · 왼쪽 보기 맞추기 · 줄이기. 시트 한 장 18 크레딧, 19장 = 342. 새 보스 4종 · 그림자 용은 첫 시트를 둘째 시트의 reference 로, 기존 보스 8종은 원래 그림(시아디펜스 · 열두길 asset)을 reference 로.",
+    "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art",
+    "prompt_frame": "Character pose sheet of ONE boss monster / the SAME creature as the reference image: <생김새>. Strict grid of C columns and R rows, one pose per cell, same size in every cell, side 3/4 view FACING LEFT, feet on the same ground line, whole body inside its cell with empty margin, nothing crossing between cells. Each pose must have a clearly different silhouette. <칸마다 자세>. Plain flat pure white background, no ground, no floor shadows, no text, no labels, no numbers, no grid lines, no frames.",
+    "credits_total": 342,
+    "assets": [
+      {
+        "asset_id": "1805debd-9f15-4c1b-b6fc-a2a07a6cb6fe",
+        "sha12": "cda887a6907e",
+        "label": "shadowDragon-1 → art/spritecook/dungeon/boss/raw/shadowDragon-1.png → public/art/boss/shadowDragon.png · 그림자 용 1: idle · walk ×2 · ready · attack · hit (3×2). 화풍 참고 = 이무기 · 염라대왕 · 구미호",
+        "credits": 18
+      },
+      {
+        "asset_id": "38adf23f-1110-4683-889c-14e8fc731830",
+        "sha12": "dfb3453dbd3e",
+        "label": "shadowDragon-2 → art/spritecook/dungeon/boss/raw/shadowDragon-2.png → public/art/boss/shadowDragon.png · 그림자 용 2: breath · cast · sweep · charge · down · idle2 (3×2)",
+        "credits": 18,
+        "reference_asset_id": "1805debd-9f15-4c1b-b6fc-a2a07a6cb6fe"
+      },
+      {
+        "asset_id": "207d504d-7717-4ee7-a629-88a3d0fbafca",
+        "sha12": "cd483ad450ef",
+        "label": "thunderRooster-1 → art/spritecook/dungeon/boss/raw/thunderRooster-1.png → public/art/boss/thunderRooster.png · 번개 닭 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+        "credits": 18
+      },
+      {
+        "asset_id": "4f912283-0c33-4055-bf99-6e938a83b677",
+        "sha12": "8823c2a54e12",
+        "label": "thunderRooster-2 → art/spritecook/dungeon/boss/raw/thunderRooster-2.png → public/art/boss/thunderRooster.png · 번개 닭 요괴 2: cast · sweep · throw · charge · down · idle2 (3×2)",
+        "credits": 18,
+        "reference_asset_id": "207d504d-7717-4ee7-a629-88a3d0fbafca"
+      },
+      {
+        "asset_id": "c6db347f-3262-46cf-a2b2-298aeab27916",
+        "sha12": "6daaf53dc580",
+        "label": "windYokai-1 → art/spritecook/dungeon/boss/raw/windYokai-1.png → public/art/boss/windYokai.png · 바람 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+        "credits": 18
+      },
+      {
+        "asset_id": "eb89c070-6bff-44b5-92db-d5309b33c090",
+        "sha12": "28b852df0bc7",
+        "label": "windYokai-2 → art/spritecook/dungeon/boss/raw/windYokai-2.png → public/art/boss/windYokai.png · 바람 요괴 2: gust · cast · sweep · charge · down · idle2 (3×2)",
+        "credits": 18,
+        "reference_asset_id": "c6db347f-3262-46cf-a2b2-298aeab27916"
+      },
+      {
+        "asset_id": "30dc0f14-bd35-45e5-8203-89d330c1874f",
+        "sha12": "93a53a151aea",
+        "label": "monkeyKing-1 → art/spritecook/dungeon/boss/raw/monkeyKing-1.png → public/art/boss/monkeyKing.png · 손오공 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+        "credits": 18
+      },
+      {
+        "asset_id": "77e47fc3-79a8-4faf-90a8-239b33b9c6f5",
+        "sha12": "3120b1412be5",
+        "label": "monkeyKing-2 → art/spritecook/dungeon/boss/raw/monkeyKing-2.png → public/art/boss/monkeyKing.png · 손오공 요괴 2: vanish · slash · throw · charge(구름) · cast · down (3×2)",
+        "credits": 18,
+        "reference_asset_id": "30dc0f14-bd35-45e5-8203-89d330c1874f"
+      },
+      {
+        "asset_id": "8404874b-87e1-4c0a-9a4c-a66c7f88b3ab",
+        "sha12": "24f0f6616e0c",
+        "label": "mortar-1 → art/spritecook/dungeon/boss/raw/mortar-1.png → public/art/boss/mortar.png · 방아 요괴 1: idle · walk ×2 · ready · attack · hit (3×2). 앞치마 글자는 build.py 가 지움",
+        "credits": 18
+      },
+      {
+        "asset_id": "b0430fd5-c441-4138-92c7-edb08bbbfe7c",
+        "sha12": "3c722eb8563e",
+        "label": "mortar-2 → art/spritecook/dungeon/boss/raw/mortar-2.png → public/art/boss/mortar.png · 방아 요괴 2: sweep · throw · stomp · cast · down · idle2 (3×2)",
+        "credits": 18,
+        "reference_asset_id": "8404874b-87e1-4c0a-9a4c-a66c7f88b3ab"
+      },
+      {
+        "asset_id": "3352ef4f-6292-46a5-83d9-5d76f78e5179",
+        "sha12": "29ad6849d5f2",
+        "label": "rider-1 → art/spritecook/dungeon/boss/raw/rider-1.png → public/art/boss/rider.png · 말 탄 요괴: 달리기 4칸 (2×2)",
+        "credits": 18
+      },
+      {
+        "asset_id": "501ff35b-efd1-478a-8d1b-6e6f4caa7b28",
+        "sha12": "b5d0a295a547",
+        "label": "fireSnake-1 → art/spritecook/dungeon/boss/raw/fireSnake-1.png → public/art/boss/fireSnake.png · 불뱀 (b-gangcheori 그대로): idle · walk · breath · sweep · charge · cast · hit · down (4×2, 시트는 오른쪽 보기 → 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "1981ae1f-a195-4918-9ade-5e0f61f4d4d8"
+      },
+      {
+        "asset_id": "34e0e4a1-a78f-4165-b0eb-fe63b39b6781",
+        "sha12": "8086ccc6e445",
+        "label": "imugi-1 → art/spritecook/dungeon/boss/raw/imugi-1.png → public/art/boss/imugi.png · 이무기 (b-imugi 그대로): idle · walk · breath · sweep · cast · charge · hit · down (4×2, 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "8a736dd3-f0be-4cfe-8b3a-e5575866cad2"
+      },
+      {
+        "asset_id": "bd5c89a9-377c-44b2-93dd-83532e91fe6b",
+        "sha12": "414dde9dc482",
+        "label": "shadowBoss-1 → art/spritecook/dungeon/boss/raw/shadowBoss-1.png → public/art/boss/shadowBoss.png · 그림자 요괴 (b-final 그대로): idle · walk · vanish · attack · cast · sweep · hit · down (4×2)",
+        "credits": 18,
+        "reference_asset_id": "b95d130f-e387-476f-a179-24857b250a97"
+      },
+      {
+        "asset_id": "261bde32-e5be-4cb6-8f3c-a9b549d358a0",
+        "sha12": "b453508bce8f",
+        "label": "gumiho-1 → art/spritecook/dungeon/boss/raw/gumiho-1.png → public/art/boss/gumiho.png · 구미호 (b-gumiho 그대로): idle · walk · vanish · attack · cast · charge · hit · down (4×2)",
+        "credits": 18,
+        "reference_asset_id": "dc032871-6e0e-45bf-b355-0734dd8a4420"
+      },
+      {
+        "asset_id": "29d96d08-860b-4d88-8784-a6556d717859",
+        "sha12": "e619361fc79d",
+        "label": "cloudYokai-1 → art/spritecook/dungeon/boss/raw/cloudYokai-1.png → public/art/boss/cloudYokai.png · 구름 요괴 (b-jangsanbeom 그대로): idle · walk · cast · ready · slam · roar · hit · down (4×2, 하늘색 배경, 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "ffdd573c-54c4-4f37-9e39-09d4572ebb05"
+      },
+      {
+        "asset_id": "e3425980-efed-4a93-88eb-0d6ab83f6de1",
+        "sha12": "c63c60ff918d",
+        "label": "yokaiKing-1 → art/spritecook/dungeon/boss/raw/yokaiKing-1.png → public/art/boss/yokaiKing.png · 요괴 왕 (b-yeomra 그대로): idle · walk · ready · attack · charge · stomp · breath · cast · hit · down (5×2, 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "80eb8231-bcc4-4799-898f-b7c62e04e4ea"
+      },
+      {
+        "asset_id": "d27225cd-00fe-49b9-890b-595d3bdebd0b",
+        "sha12": "1b59bcf971b4",
+        "label": "bigWisp-1 → art/spritecook/dungeon/boss/raw/bigWisp-1.png → public/art/boss/bigWisp.png · 큰 도깨비불 (b-bigDokkaebi 그대로): idle · walk ×2 · ready · charge · jump · slam · cast · hit · down (5×2, 살색이 주황으로 나와 build.py 가 분홍으로 돌림)",
+        "credits": 18,
+        "reference_asset_id": "993f3a16-07d7-4965-a00a-97b517281e2c"
+      },
+      {
+        "asset_id": "4c7d6211-3b2a-425c-b297-72d6b1e9ab91",
+        "sha12": "5e705c5d9c04",
+        "label": "rockGiant-1 → art/spritecook/dungeon/boss/raw/rockGiant-1.png → public/art/boss/rockGiant.png · 바위 거인 (b-bulgasal 그대로): idle · walk · ready · attack · throw · charge · hit · down (4×2, 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "8f821b7c-583f-461d-b7e2-1cf385858018"
+      }
+    ]
+  },
+  "foe": {
+    "note": "시아던전 요괴 · 소품 · 아이콘 (2026-12-04). 원본 시트는 art/spritecook/dungeon/foe/raw/<name>.png (커밋 안 함), 자르기 = art/spritecook/dungeon/foe/build.py. 프롬프트 전문은 SpriteCook 자산에 남아 있다.",
+    "recipe": "model gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · bg transparent · smart_crop false · 18 credits/sheet",
+    "style_asset_ids": [
+      "22981867-1ffe-4113-9e5f-f4eddd65f0bc",
+      "8566a6cb-5f25-47d0-a5dc-7bed8b52cbca"
+    ],
+    "credits_total": 288,
+    "uploads": {
+      "e-imp": "22981867-1ffe-4113-9e5f-f4eddd65f0bc",
+      "e-club": "8566a6cb-5f25-47d0-a5dc-7bed8b52cbca",
+      "e-skeleton": "67f1611a-5b3b-4eac-811b-b0f7e8eaebff",
+      "e-ferryman": "218c591f-dfda-41d0-aef9-78f0f41a21f3",
+      "e-mud": "753af4c6-79a3-4f31-a8c3-091cb7044d48",
+      "e-wisp": "3032fac9-d19a-47c6-a40b-3d9fb45e6a0e",
+      "statue (props2 칸)": "1d8bba5f-690f-4862-b8b7-d86a72c2c9cf"
+    },
+    "sheets": [
+      {
+        "name": "shadow",
+        "asset_id": "df1d9780-b97c-4830-ada1-6a7749964576",
+        "sha12": "7833c4f54ba3",
+        "reference": "style_asset_ids",
+        "label": "그림자 무사 (새 디자인): 보랏빛 그림자 몸 + 투구 + 빛나는 칼, 10칸 idle·walk×3·guard·ready·attack×2·hit·down",
+        "out": "public/art/foe/shadow.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "shield",
+        "asset_id": "5835e186-9e9e-4d77-ac4c-a64533a532ba",
+        "sha12": "b5f993863037",
+        "reference": "style_asset_ids",
+        "label": "방패 도깨비 (새 디자인): 청록 도깨비 + 둥근 나무 방패 + 방망이, 10칸 (guard 포함)",
+        "out": "public/art/foe/shield.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "thrower",
+        "asset_id": "ddbda2e0-0bab-438c-af9f-55d1528d11b7",
+        "sha12": "05f76aa4611f",
+        "reference": "style_asset_ids",
+        "label": "돌던지기 도깨비 (새 디자인): 노란 도깨비 + 돌 주머니, 10칸 (throw×3)",
+        "out": "public/art/foe/thrower.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "winged",
+        "asset_id": "beec956c-68a7-4d6a-9450-4535904ff0f4",
+        "sha12": "3aea3f2a6d6c",
+        "reference": "style_asset_ids",
+        "label": "날개 요괴 (새 디자인): 남색 박쥐 날개 요괴, 10칸 (fly×3·dive)",
+        "out": "public/art/foe/winged.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "props1",
+        "asset_id": "1a82280f-812c-4260-81f3-ab11044ee803",
+        "sha12": "8f59ec6d27b2",
+        "reference": "style_asset_ids",
+        "label": "소품 8: 돌계단·승강 발판·구름 발판·절벽 턱·보랏빛 굴·나무 문(닫힘/열림)·종",
+        "out": "public/art/prop/*.png",
+        "credits": 18
+      },
+      {
+        "name": "props2",
+        "asset_id": "01445587-b609-4e51-b702-ac868219c78a",
+        "sha12": "643444ae42f0",
+        "reference": "style_asset_ids",
+        "label": "소품 10: 봉인 상자(닫힘/열림)·덫 상자·수레·나무통·울타리·석상·불 뿜는 석상·바닥 발판(꺼짐/켜짐)",
+        "out": "public/art/prop/*.png",
+        "credits": 18
+      },
+      {
+        "name": "icons1",
+        "asset_id": "88de07ed-d783-4eb4-9c48-05921eb7ce78",
+        "sha12": "56b2d2d78144",
+        "reference": "style_asset_ids",
+        "label": "아이콘 15: 마법 반지 6·망치·기름병·독침·투명 망토·큰 포션·부활 깃털·단검·저주 무기·성스러운 무기",
+        "out": "public/art/icon/*.png",
+        "credits": 18
+      },
+      {
+        "name": "icons2",
+        "asset_id": "092e4e92-7351-4d76-aee9-f19b7ffb8971",
+        "sha12": "5e2dcfad7767",
+        "reference": "style_asset_ids",
+        "label": "주문 아이콘 10: arrow·fireball·bolt·ice·haste·meteor·heal·hold·bless·holy",
+        "out": "public/art/icon/sp-*.png",
+        "credits": 18
+      },
+      {
+        "name": "goblin",
+        "asset_id": "4946413c-e51c-4aa4-baf4-8179352f7730",
+        "sha12": "28d320bae7ec",
+        "reference": "ref 22981867-1ffe-4113-9e5f-f4eddd65f0bc (twelve e-imp)",
+        "label": "도깨비 졸개 동작 10칸 (지금 디자인 유지)",
+        "out": "public/art/foe/goblin.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "club",
+        "asset_id": "1ee68a0e-a10b-4c38-8820-1c4c25a03729",
+        "sha12": "b46878e362f8",
+        "reference": "ref 8566a6cb-5f25-47d0-a5dc-7bed8b52cbca (twelve e-club)",
+        "label": "방망이 도깨비 동작 10칸 (grab 포함)",
+        "out": "public/art/foe/club.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "undead",
+        "asset_id": "23ffe27e-ce9f-41d5-91ba-18b99b9a77e5",
+        "sha12": "0e5771ee4c43",
+        "reference": "ref 67f1611a-5b3b-4eac-811b-b0f7e8eaebff (twelve e-skeleton)",
+        "label": "망령 동작 10칸 (down·rise) — 시트에 글자 라벨이 들어가 자를 때 지움",
+        "out": "public/art/foe/undead.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "caster",
+        "asset_id": "26e9112d-4889-4cf5-95ba-491395f264e5",
+        "sha12": "58a0f1ac655a",
+        "reference": "ref 218c591f-dfda-41d0-aef9-78f0f41a21f3 (twelve e-ferryman)",
+        "label": "요술 요괴 동작 10칸 (cast×2)",
+        "out": "public/art/foe/caster.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "slime",
+        "asset_id": "232641f2-af02-46ac-8974-096931f6cd20",
+        "sha12": "71e5b67549ca",
+        "reference": "ref 753af4c6-79a3-4f31-a8c3-091cb7044d48 (twelve e-mud)",
+        "label": "늪 요괴 동작 10칸 (split 포함)",
+        "out": "public/art/foe/slime.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "wisp",
+        "asset_id": "79fdbc0d-0d22-4955-8b3d-364b4d25d91e",
+        "sha12": "fc24584459eb",
+        "reference": "ref 3032fac9-d19a-47c6-a40b-3d9fb45e6a0e (twelve e-wisp)",
+        "label": "도깨비불 동작 10칸 — 글자 라벨 지움",
+        "out": "public/art/foe/wisp.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "statueFoe",
+        "asset_id": "146d134f-9c3f-4850-a110-3707c6503c56",
+        "sha12": "a5640b6b1e85",
+        "reference": "ref 1d8bba5f-690f-4862-b8b7-d86a72c2c9cf (props2 의 석상 칸)",
+        "label": "석상 요괴 10칸 (sleep·wake·idle·walk×2·ready·attack×2·hit·crumble) — 글자 라벨 지움",
+        "out": "public/art/foe/statueFoe.png + .json",
+        "credits": 18
+      },
+      {
+        "name": "captain",
+        "asset_id": "f0246428-dad6-44a1-9f85-40cc57d39cc4",
+        "sha12": "39660ba5bbff",
+        "reference": "ref 5835e186-9e9e-4d77-ac4c-a64533a532ba (shield 시트)",
+        "label": "방패 도깨비 대장 10칸 (붉은 망토·깃발·무늬 방패) — 목록에 없던 덤",
+        "out": "public/art/foe/captain.png + .json",
+        "credits": 18
+      }
+    ]
+  },
+  "bg": {
+    "purpose": "시아던전 배경 · 큰 그림 (보스방 7 · 엔딩 4 · 타이틀 · 로비 카드 · 갈림길 지도 · 승강 세로 배경 2 · 지역 바닥 띠 12)",
+    "date": "2026-12-04",
+    "model": "gpt-image-2.5-flare",
+    "quality": "medium",
+    "resolution": "2K (16:9 = 2048x1152, 9:16 = 1152x2048)",
+    "pixel": false,
+    "bg_mode": "include",
+    "smart_crop": false,
+    "cost": "글만 14 크레딧, 참고 그림 1장 붙이면 22 크레딧 (한 장마다)",
+    "reference_note": "참고 그림 = art/spritecook/regions/notes.json 에 적힌 지역 배경 자산 (r03 … r12, b06). 바닥 띠는 mode texture, 한 장에 4개",
+    "build": "art/spritecook/dungeon/bg/build.py (자르기 · 이음선 · webp), dl.py (내려받기), manifest.py (이 파일)",
+    "credits_spent": 386,
+    "jobs": 19,
+    "redone": 0,
+    "assets": [
+      {
+        "asset_id": "221d9714-7616-4fb6-97d6-a3ceaa0f3eab",
+        "sha12": "e265e2a349cf",
+        "label": "boss-tiger",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-tiger-raw.png",
+        "files": [
+          "public/art/bg/boss-tiger.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r03",
+          "asset_id": "a6239c56-51bb-4180-875a-acb401788c97"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but at dusk turning to night: darker, dramatic and a little spooky. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. Deep in a Korean bamboo forest at twilight: tall dark green bamboo stalks crowding the left and right sides, an old small fox shrine with a curved tiled roof and a weathered red wooden gate far in the back center, a ring of floating blue fox-fire flames, a few stone lanterns glowing faintly, purple-blue mist between the stalks, a pale moon behind the leaves. Muted dark greens, teal and violet. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dark mossy green earth with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "dea67819-051f-4df4-a83f-de47e5e1412d",
+        "sha12": "64e5a535a832",
+        "label": "boss-rabbit",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-rabbit-raw.png",
+        "files": [
+          "public/art/bg/boss-rabbit.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r04",
+          "asset_id": "88a58d24-57b0-4a87-b3dd-027f2c7c05f1"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but later at night: darker, dramatic and a little spooky. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. Moon hilltop at deep night: one enormous pale full moon with soft craters filling the upper center of a dark indigo starry sky, tinged faintly red at its rim; on the left and right sides giant old wooden rice mortars with big wooden pestles leaning on them, piles of round white rice cakes on wooden trays, a gnarled cinnamon tree silhouette, silver pampas grass, drifting purple mist and a few glowing fireflies. Muted indigo, teal and violet with pale moon glow. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dark blue-green night grass with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "c0506cc6-b795-4d0f-8f53-abcdb9a011f6",
+        "sha12": "95c9dac8abc4",
+        "label": "boss-horse",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-horse-raw.png",
+        "files": [
+          "public/art/bg/boss-horse.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r07",
+          "asset_id": "a5f5566f-1411-48ef-9f79-3050fbdbd4e9"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but under a gathering storm at dusk: darker, dramatic and windy. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. Open grassland in a wind storm: a huge swirling spiral of dark grey-green storm clouds in the sky with an orange-violet dusk glow on the horizon, two distant whirlwinds far away, tall grass bent hard by the wind, flying leaves and grass blades in the air, on the left and right sides a wind-bent lone tree, broken wooden fence posts and tall poles with tattered plain cloth streamers without any marks. Muted olive green, slate grey and dusky orange. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dusky olive-green grass with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "c976ae8a-231d-4053-af72-658651eaad4d",
+        "sha12": "752a366f88ee",
+        "label": "boss-sheep",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-sheep-raw.png",
+        "files": [
+          "public/art/bg/boss-sheep.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r08",
+          "asset_id": "121ba7f5-1f3c-49ce-a596-f76f00dd63b1"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but inside a brewing thunderstorm high in the sky: darker, dramatic and moody. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. Sky pasture on top of the clouds during a storm: towering dark grey-purple thunderclouds piled up on the left and right sides, a big swirling cloud vortex with a faint glow far in the back center, small floating cloud islands with patches of grass, a broken wooden ranch fence and a tilted little red-roofed barn on a cloud at the side, a few pale lightning glows inside the clouds, a strip of pink-gold sunset light low between the clouds. Muted lavender grey, slate blue and soft pink. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of soft lavender-grey cloud floor with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "66ea2c5e-5b4d-4f94-bb3f-277efa913fec",
+        "sha12": "b1fe5d35d13a",
+        "label": "boss-monkey",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-monkey-raw.png",
+        "files": [
+          "public/art/bg/boss-monkey.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r09",
+          "asset_id": "4c7f8ac2-0b58-4812-b8b8-150d78c55d9b"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but at red sunset turning to dusk: darker, dramatic and tense. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. Inner training courtyard of a Korean mountain temple at dusk: a dark temple hall with a curved tiled roof and closed wooden doors far in the back center, on the left a big bronze temple bell hanging in a small open bell pavilion, on the right a tall stone pagoda and a peach tree with pink peaches, stone lanterns with small flames, wooden training posts, plain orange and red cloth banners without any marks, jagged misty mountain peaks behind under a deep orange-crimson and violet sky. Muted crimson, amber and dusky violet. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dusky grey-violet stone-paved courtyard floor with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "9be75fc3-be46-46c6-a10c-5f6ca0b110eb",
+        "sha12": "2f5512b21373",
+        "label": "boss-rooster",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-rooster-raw.png",
+        "files": [
+          "public/art/bg/boss-rooster.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r10",
+          "asset_id": "991d8259-2dc7-4bfb-9e5f-091e64355840"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but at night in a thunderstorm: darker, dramatic and electric. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. On top of the highest roof of a traditional Korean market town at night: layers of dark blue tiled hanok rooftops stretching away below, heavy dark storm clouds with two bright yellow-white lightning bolts far in the back on the left and right, a tall wooden watch tower with a curved roof on one side and a tall pole with swinging plain round paper lanterns and plain colored flags without marks on the other side, glowing warm windows far below, wind and a little rain streaks. Muted navy, slate blue and electric yellow accents. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dark blue-grey roof tiles seen from the side with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "be3dbf21-75d4-402c-98af-86d9ec93aa64",
+        "sha12": "2ce30d9afb58",
+        "label": "boss-dog",
+        "raw": "art/spritecook/dungeon/bg/raw/boss-dog-raw.png",
+        "files": [
+          "public/art/bg/boss-dog.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r11",
+          "asset_id": "28d8e809-9e8e-400c-a3a4-800bbe4e3cd9"
+        },
+        "prompt": "Wide side-view 2D game background for a single-screen boss arena of a side-scrolling beat-em-up. Same place and same art style as the reference picture, but at the darkest hour of the night: darker, dramatic and spooky-cute. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, calm and low-contrast in the middle because gameplay is drawn on top. A dead-end square at the end of a Korean village alley at midnight: tall stone walls topped with roof tiles close in on the left and right, a big closed old wooden gate far in the back center, dark hanok houses with unlit windows, most paper lanterns gone dark with only two plain round lanterns glowing a dim violet, long stretched shadows creeping over the walls, a bare twisted tree, thin purple mist along the ground, a thin crescent moon half hidden by clouds in a deep navy-violet sky. Muted navy, indigo and violet. The interesting details sit on the left and right sides; the center is calm and simple. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 22% of the image is a plain flat empty band of dark blue-violet stone pavement with no details at all, nothing sticking up into it."
+      },
+      {
+        "asset_id": "b707dd20-c265-44f3-bb92-b61978d8a2ea",
+        "sha12": "7ca38bd70174",
+        "label": "ending-moon-shrine",
+        "raw": "art/spritecook/dungeon/bg/raw/ending-moon-shrine-raw.png",
+        "files": [
+          "public/art/bg/ending-moon-shrine.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r09",
+          "asset_id": "4c7f8ac2-0b58-4812-b8b8-150d78c55d9b"
+        },
+        "prompt": "Wide side-view 2D illustration for the happy ending screen of a game, scenery only. Same art style as the reference picture, at a bright golden sunrise: warm, joyful and celebratory. Cute hand-painted storybook style, thin soft brown outlines, flat soft slightly pastel colors, gentle shading, cozy Korean folk-tale mood. Korean mountain temple at sunrise: the temple hall with a curved tiled roof and colorful eaves, an open bell pavilion with a large bronze temple bell on the left side, a stone pagoda and pine trees on the right side, a big rising sun with soft golden rays behind misty mountains, and a pale full moon still visible high in the pink-gold morning sky, strings of plain colorful paper lanterns and plain bunting flags without any marks, cherry petals and confetti drifting in the air. The lower middle of the picture is a wide open empty sunlit stone courtyard with nothing on it, because characters will be drawn there later. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 20% of the image is a plain flat empty band of warm light stone-paved courtyard floor with no details at all."
+      },
+      {
+        "asset_id": "a1079ad0-9788-47b0-9ccf-16342974b620",
+        "sha12": "02c7e9b8bc71",
+        "label": "ending-moon-roof",
+        "raw": "art/spritecook/dungeon/bg/raw/ending-moon-roof-raw.png",
+        "files": [
+          "public/art/bg/ending-moon-roof.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r10",
+          "asset_id": "991d8259-2dc7-4bfb-9e5f-091e64355840"
+        },
+        "prompt": "Wide side-view 2D illustration for the happy ending screen of a game, scenery only. Same art style as the reference picture, at a warm festive early evening: bright, joyful and celebratory. Cute hand-painted storybook style, thin soft brown outlines, flat soft slightly pastel colors, gentle shading, cozy Korean folk-tale mood. Moon-viewing festival on the rooftops of a traditional Korean market town: a huge friendly golden full moon low in a warm peach-and-lavender sky, layers of tiled hanok rooftops, many glowing plain round paper lanterns on strings in rows, plain colorful bunting flags without any marks, on the left and right sides low wooden tables with trays piled with round white and pastel rice cakes and steaming bamboo steamers, small fireworks sparkling far away, confetti in the air. The lower middle of the picture is a wide open empty flat rooftop terrace with nothing on it, because characters will be drawn there later. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 20% of the image is a plain flat empty band of warm blue-grey roof tiles seen from the side with no details at all."
+      },
+      {
+        "asset_id": "d44ff19b-f81c-40d2-9008-d796b6c2a4b4",
+        "sha12": "b29cde72da21",
+        "label": "ending-cave-shrine",
+        "raw": "art/spritecook/dungeon/bg/raw/ending-cave-shrine-raw.png",
+        "files": [
+          "public/art/bg/ending-cave-shrine.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r06",
+          "asset_id": "e5f269e7-7cc2-4bfe-9ac8-7dd56f2a17ca"
+        },
+        "prompt": "Wide side-view 2D illustration for the happy ending screen of a game, scenery only. Same art style as the reference picture, at a bright golden sunrise: warm, hopeful and celebratory. Cute hand-painted storybook style, thin soft brown outlines, flat soft slightly pastel colors, gentle shading, cozy Korean folk-tale mood. View from just inside the wide mouth of a rocky cave looking out: the rounded cave rock frames the left, right and top edges with softly glowing blue and gold crystals, and through the big opening a brilliant sunrise pours broad golden light beams into the cave; outside are misty green mountains and a small Korean mountain temple with a curved tiled roof on a far hill, a thin waterfall, twisted pine trees, sparkling motes of light floating in the beams. The lower middle of the picture is a wide open empty sunlit flat rock floor with nothing on it, because characters will be drawn there later. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 20% of the image is a plain flat empty band of warm grey-tan rock floor with no details at all."
+      },
+      {
+        "asset_id": "d872e74e-420f-4ee7-8d32-1f17ddf9e6cb",
+        "sha12": "7ffd18370795",
+        "label": "ending-cave-roof",
+        "raw": "art/spritecook/dungeon/bg/raw/ending-cave-roof-raw.png",
+        "files": [
+          "public/art/bg/ending-cave-roof.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r12",
+          "asset_id": "afc65992-202b-43d1-b9ed-a7a0988c1113"
+        },
+        "prompt": "Wide side-view 2D illustration for the happy ending screen of a game, scenery only. Same art style as the reference picture, at a bright warm dawn: joyful and celebratory. Cute hand-painted storybook style, thin soft brown outlines, flat soft slightly pastel colors, gentle shading, cozy Korean folk-tale mood. A long winding road lit by two neat rows of glowing plain paper lanterns on short posts: the road starts at a dark cave mouth in rocky mountains far away on the left, winds across green hills, and reaches a traditional Korean market town with layered tiled rooftops on the right; a festive wooden gate with a curved tiled roof, plain colorful bunting flags without any marks, a pink-orange sunrise sky with soft clouds and a rising sun, confetti in the air. The lower middle of the picture is a wide open empty flat packed-earth plaza with nothing on it, because characters will be drawn there later. No characters, no people, no animals, no creatures, no text, no letters, no writing, no signs, no symbols. The bottom 20% of the image is a plain flat empty band of warm beige packed-earth floor with no details at all."
+      },
+      {
+        "asset_id": "ae30c221-7852-487d-936c-6d90164c49e0",
+        "sha12": "d8b2ba30cbba",
+        "label": "title",
+        "raw": "art/spritecook/dungeon/bg/raw/title-raw.png",
+        "files": [
+          "public/art/bg/title.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r12",
+          "asset_id": "afc65992-202b-43d1-b9ed-a7a0988c1113"
+        },
+        "prompt": "Wide 2D title-screen illustration for a fantasy adventure game, scenery only. Same art style as the reference picture: cute hand-painted storybook style, thin soft brown outlines, flat soft colors, gentle shading, Korean folk-tale mood, a little mysterious but inviting. A grand spooky-cute yokai palace gate at dusk: a tall Korean palace gate with a double curved tiled roof, red and black pillars and huge half-open wooden doors glowing violet inside, standing on the right half of the picture; a wide stone-paved path with a few steps leads from the lower left foreground up to the gate, lined with stone lanterns holding blue-green ghost flames; palace walls and dark pagoda roofs behind, twisted pine trees, purple mist, distant mountains, a deep orange-to-violet dusk sky with a large pale moon near the right. The upper left third of the picture is calm open dusk sky with only soft clouds, kept empty for a logo. The lower middle foreground is open path with nothing on it. No characters, no people, no animals, no creatures, no faces, no text, no letters, no writing, no signs, no symbols, no logo."
+      },
+      {
+        "asset_id": "69bba4c7-50ed-4718-9943-06eb928a43cb",
+        "sha12": "ffa0553cdd33",
+        "label": "map",
+        "raw": "art/spritecook/dungeon/bg/raw/map-raw.png",
+        "files": [
+          "public/art/bg/map.webp"
+        ],
+        "credits": 14,
+        "reference": null,
+        "prompt": "Wide 2D game UI background: an old hand-drawn adventure map on aged parchment, lying flat and filling the whole picture edge to edge, seen straight from above. Warm cream-beige paper with soft stains and slightly darker worn edges, a thin simple brown ink border. On it very faint, pale sepia ink-wash drawings: rolling hills, tiny mountains, little pine and bamboo groves, a winding river, wavy clouds, a few tiny tiled-roof houses and one small palace in the upper right corner, and faint dotted winding paths. Everything is low-contrast and pale so that markers and lines can be drawn on top later; the middle band of the map is especially calm. Cute hand-painted storybook style, Korean folk-tale mood. No characters, no people, no animals, no creatures, no compass rose, no text, no letters, no numbers, no writing, no labels, no stamps, no signs, no symbols, no markers, no pins."
+      },
+      {
+        "asset_id": "3c3d4638-f4e2-45c8-b13b-c07cf3f51d31",
+        "sha12": "5a4f65caf74b",
+        "label": "card",
+        "raw": "art/spritecook/dungeon/bg/raw/card-raw.png",
+        "files": [
+          "public/art/bg/card.png"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "title",
+          "asset_id": "ae30c221-7852-487d-936c-6d90164c49e0"
+        },
+        "prompt": "Small game-lobby card illustration, scenery only, the same scene and the same art style as the reference picture but composed tighter and bolder so it reads well at a small size: the grand spooky-cute yokai palace gate with a double curved tiled roof, red pillars and half-open doors glowing violet fills the upper center of the picture, a large pale moon behind its roof, a deep orange-to-violet dusk sky, dark pagoda roofs and twisted pines at the sides, two stone lanterns with blue-green ghost flames at the left and right edges. A wide stone-paved path spreads across the whole lower 40% of the picture and is empty, because characters will be drawn there later. Cute hand-painted storybook style, thin soft brown outlines, flat soft colors, strong clear shapes, Korean folk-tale mood. No characters, no people, no animals, no creatures, no faces, no text, no letters, no writing, no signs, no symbols, no logo, no frame, no border."
+      },
+      {
+        "asset_id": "2966f577-ec9a-4e13-b289-937e260ba60b",
+        "sha12": "ff5eb660d332",
+        "label": "lift-cave",
+        "raw": "art/spritecook/dungeon/bg/raw/lift-cave-raw.png",
+        "files": [
+          "public/art/bg/lift-cave.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "b06",
+          "asset_id": "8f56f8fa-ed13-41c1-83fe-c4f295291efd"
+        },
+        "prompt": "Tall vertical 2D game background texture: the rock wall of a deep cave shaft seen straight from the front, filling the whole picture edge to edge with no sky, no floor and no ceiling. Rounded dark purple-grey rock surface with soft cracks and ledges, evenly scattered clusters of softly glowing blue and green crystals and a few tiny glowing mushrooms, slightly darker in the middle column and a bit more detail near the left and right edges. Seamless vertically repeating pattern: the top edge and the bottom edge are the same plain dark rock so the image tiles when stacked on itself. Even lighting from top to bottom, no gradient, no vignette. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading, muted purple-blue, low contrast. No characters, no creatures, no text, no letters, no symbols."
+      },
+      {
+        "asset_id": "c5e7cecf-29d2-4b2a-bd58-c31f84154d6b",
+        "sha12": "ee656699ff1a",
+        "label": "lift-cloud",
+        "raw": "art/spritecook/dungeon/bg/raw/lift-cloud-raw.png",
+        "files": [
+          "public/art/bg/lift-cloud.webp"
+        ],
+        "credits": 22,
+        "reference": {
+          "what": "r08",
+          "asset_id": "121ba7f5-1f3c-49ce-a596-f76f00dd63b1"
+        },
+        "prompt": "Tall vertical 2D game background texture: a column of open sky high above the world, filling the whole picture edge to edge, with no ground and no horizon. Bright light-blue sky with evenly scattered fluffy white and soft pink puffy clouds of different sizes, a few tiny floating cloud islets with a patch of green grass, more clouds near the left and right edges and a calmer middle column. Seamless vertically repeating pattern: the top edge and the bottom edge are the same plain light-blue sky with no clouds crossing them, and the sky color is exactly the same at the top and the bottom, so the image tiles when stacked on itself. Even lighting, no gradient, no sun, no rainbow. Cute hand-painted storybook style, thin soft outlines, flat soft pastel colors, gentle shading. No characters, no animals, no birds, no creatures, no text, no letters, no symbols."
+      },
+      {
+        "asset_id": "bed72484-bc65-4994-b3c5-8430a82e6df3",
+        "sha12": "d6b5a28bacd0",
+        "label": "floors-a",
+        "raw": "art/spritecook/dungeon/bg/raw/floors-a-raw.png",
+        "files": [
+          "public/art/bg/floor-rat.webp",
+          "public/art/bg/floor-ox.webp",
+          "public/art/bg/floor-dragon.webp",
+          "public/art/bg/floor-horse.webp"
+        ],
+        "credits": 14,
+        "reference": null,
+        "prompt": "A sheet of four different seamless ground textures for the walkable floor of a side-scrolling beat-em-up game. The picture is divided into exactly four full-width horizontal bands of equal height stacked on top of each other, separated by thin straight pure white lines. Each band shows flat ground seen from slightly above, as a calm even surface with small soft details running horizontally, low contrast, the same look from the left edge to the right edge so it tiles horizontally, no horizon, no sky, no objects standing up, no shadows of objects. Band 1 (top): soft light-green village grass with tiny clover leaves and a few small white daisies. Band 2: yellow-green farm grass with faint cart ruts of light brown earth and a few scattered straws. Band 3: light-green garden lawn with a few small flat round grey stepping stones and tiny pink petals. Band 4 (bottom): light-green open meadow grass with soft wind streaks and tiny yellow and white wildflowers. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading. No characters, no creatures, no text, no letters, no symbols."
+      },
+      {
+        "asset_id": "f43cd247-34fd-4fdf-830b-fc91b6045b8c",
+        "sha12": "5c62a177cd9d",
+        "label": "floors-b",
+        "raw": "art/spritecook/dungeon/bg/raw/floors-b-raw.png",
+        "files": [
+          "public/art/bg/floor-tiger.webp",
+          "public/art/bg/floor-rabbit.webp",
+          "public/art/bg/floor-snake.webp",
+          "public/art/bg/floor-sheep.webp"
+        ],
+        "credits": 14,
+        "reference": null,
+        "prompt": "A sheet of four different seamless ground textures for the walkable floor of a side-scrolling beat-em-up game. The picture is divided into exactly four full-width horizontal bands of equal height stacked on top of each other, separated by thin straight pure white lines. Each band shows flat ground seen from slightly above, as a calm even surface with small soft details running horizontally, low contrast, the same look from the left edge to the right edge so it tiles horizontally, no horizon, no sky, no objects standing up, no shadows of objects. Band 1 (top): dark mossy green bamboo-forest floor with fallen narrow bamboo leaves and small moss patches. Band 2: dark blue-green moonlit night grass with a few tiny pale glowing dots. Band 3: grey-tan rocky cave gravel with flat worn stone slabs and small pebbles. Band 4 (bottom): soft white-cream fluffy cloud floor with gentle rounded puffs and pale lavender shading. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading. No characters, no creatures, no text, no letters, no symbols."
+      },
+      {
+        "asset_id": "14bbac2a-c149-4a69-bbfb-89f8651be47b",
+        "sha12": "cfc97ebef0dd",
+        "label": "floors-c",
+        "raw": "art/spritecook/dungeon/bg/raw/floors-c-raw.png",
+        "files": [
+          "public/art/bg/floor-monkey.webp",
+          "public/art/bg/floor-rooster.webp",
+          "public/art/bg/floor-dog.webp",
+          "public/art/bg/floor-pig.webp"
+        ],
+        "credits": 14,
+        "reference": null,
+        "prompt": "A sheet of four different seamless ground textures for the walkable floor of a side-scrolling beat-em-up game. The picture is divided into exactly four full-width horizontal bands of equal height stacked on top of each other, separated by thin straight pure white lines. Each band shows flat ground seen from slightly above, as a calm even surface with small soft details running horizontally, low contrast, the same look from the left edge to the right edge so it tiles horizontally, no horizon, no sky, no objects standing up, no shadows of objects. Band 1 (top): light grey temple courtyard paved with large square stone slabs, thin moss in the joints. Band 2: dark blue-grey traditional curved roof tiles in neat rows seen from above. Band 3: dark blue-grey night alley pavement of irregular flat cobblestones with a faint violet tint. Band 4 (bottom): warm beige packed-earth plaza ground with faint sweeping marks and a few tiny colorful confetti pieces. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading. No characters, no creatures, no text, no letters, no symbols."
+      }
+    ]
+  }
+}
