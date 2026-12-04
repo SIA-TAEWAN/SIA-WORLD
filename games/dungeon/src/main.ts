@@ -261,7 +261,7 @@ function howHtml(cls: ClassId) {
     <div class="how">
       <div><span class="key">⚔️</span>공격 — 누르고 있으면 3연타 콤보 (3타는 넘어뜨림)</div>
       <div><span class="key">⤴️</span>점프 — 점프 중 ⚔️ 점프 공격, 점프 중 ↓+⚔️ 내려찍기</div>
-      <div><span class="key">⚔️ 중 ⤴️</span>올려치기 (띄움)</div>
+      <div><span class="key">⚔️ 중 ⤴️</span>올려치기 (띄우고 내려찍기까지)</div>
       <div><span class="key">⚔️+⤴️</span>메가크래시 — 둘레를 쳐 밀어내요 (체력을 조금 씀, 맞는 중에도 나감)</div>
       <div><span class="key">💨</span>${dash} · 대시 중 ⚔️ 대시 공격 · ${slide}</div>
       <div><span class="key">${info.special}</span><b>${info.specialName}</b> — ${info.specialNote}</div>

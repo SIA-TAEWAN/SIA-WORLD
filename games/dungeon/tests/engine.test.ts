@@ -144,6 +144,53 @@ describe('콤보 · 동작', () => {
     expect(ev2.some((e) => e.t === 'mega')).toBe(true);
     expect(t.players[0].hp).toBe(hp - Math.ceil(hp * 5 / 100));
   });
+  it('올려치기는 한 동작: 띄움 → 따라 뛰어오름 → 내려찍어 꽂음 → 착지 (규칙 12)', () => {
+    for (const cls of Object.keys(CLASSES) as ClassId[]) {
+      const s = play(solo(cls));
+      const p = s.players[0];
+      const e = foe(s, 'goblin', 50);
+      e.hp = 999; e.maxHp = 999;
+      run(s, 5, INPUT.ATTACK);
+      run(s, 1, INPUT.ATTACK | INPUT.JUMP);
+      expect(p.act).toBe('upper');
+      const hp0 = e.hp;
+      // ⤴️ 한 번 뒤로는 아무것도 누르지 않는다
+      const acts: string[] = [];
+      const kinds: string[] = [];
+      let topZ = 0, spikedAir = false, eTop = 0;
+      for (let i = 0; i < 90 && !(acts.includes('land') && p.act === 'none'); i++) {
+        step(s, [0]);
+        for (const ev of s.events) if (ev.t === 'hit' && ev.e === e.id) kinds.push(ev.kind);
+        if (acts[acts.length - 1] !== p.act) acts.push(p.act);
+        topZ = Math.max(topZ, p.z);
+        eTop = Math.max(eTop, e.z);
+        if (p.act === 'downAtk' && e.st === 'air' && e.vz < 0 && e.juggle >= COMBAT.juggleMax) spikedAir = true;
+      }
+      expect(acts, cls).toEqual(['upper', 'downAtk', 'land', 'none']);
+      expect(topZ, cls).toBeGreaterThan(50 * P);
+      expect(eTop, cls).toBeGreaterThan(50 * P);
+      expect(spikedAir, cls).toBe(true);
+      expect(p.z).toBe(0);
+      // 올려치기 + 내려찍기 두 번 맞고 (착지 충격파는 같은 요괴를 또 때리지 않는다) 넘어져 있다
+      expect(kinds, cls).toEqual(['upper', 'downAtk']);
+      expect(e.hp, cls).toBeLessThan(hp0);
+      expect(['down', 'getup']).toContain(e.st);
+    }
+  });
+  it('올려치기가 헛쳐도 내려찍기까지 이어지고, 착지 충격파가 둘레 요괴를 넘어뜨린다', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    // 등 뒤 가까이 (휘두르기에는 안 맞고 착지 범위 안)
+    const e = foe(s, 'goblin', -60);
+    e.hp = 999; e.maxHp = 999;
+    run(s, 5, INPUT.ATTACK);
+    run(s, 1, INPUT.ATTACK | INPUT.JUMP);
+    const hp0 = e.hp;
+    const acts: string[] = [];
+    for (let i = 0; i < 90 && !(acts.includes('land') && p.act === 'none'); i++) { step(s, [0]); if (acts[acts.length - 1] !== p.act) acts.push(p.act); }
+    expect(acts).toEqual(['upper', 'downAtk', 'land', 'none']);
+    expect(e.hp).toBeLessThan(hp0);
+  });
   it('공격을 시작하면 앞쪽 가까운 요괴 깊이 쪽으로 끌려간다', () => {
     const s = play(solo());
     const p = s.players[0];

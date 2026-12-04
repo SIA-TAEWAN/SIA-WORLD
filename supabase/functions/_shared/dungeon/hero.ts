@@ -232,8 +232,29 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
       return;
     }
     case 'upper':
-      if (p.actT === c.upper.at) swingHit(s, p, c.upper.reach, atkOf(p, c.upper.dmg), { launch: true, kind: 'upper' });
-      if (p.actT >= c.upper.len) { setAct(p, 'none'); p.combo = 2; p.chainT = 0; }
+      // 규칙 12: 올려치기 = 올려쳐 띄움 → 따라 뛰어오름 → 꼭대기에서 내려찍어 꽂음 → 착지 충격파 (버튼 한 번에 끝까지, 헛쳐도 이어진다)
+      if (p.actT === c.upper.at) {
+        swingHit(s, p, c.upper.reach, atkOf(p, c.upper.dmg), { launch: true, kind: 'upper' });
+        // 띄운 요괴와 같은 빠르기로 뜬다 (직업의 점프 높이와 상관없이 나란히)
+        p.vz = u10(COMBAT.launch10);
+        p.z = p.vz;
+        p.jatkUsed = 1;
+        emit(s, { t: 'jump', p: p.idx });
+      } else if (p.actT > c.upper.at) {
+        // 뜬 요괴가 밀리는 만큼 (틱마다 1px) 같이 나아간다
+        tryMove(s, 0, p.idx, p, p.dir * P, 0, bw, bd, hh, 0, true);
+        p.vz -= gOf(s);
+        p.z += p.vz;
+        clampHero(s, p);
+        if (p.vz <= 0 || p.actT >= c.upper.at + COMBAT.upperRise) {
+          setAct(p, 'downAtk');
+          p.combo = 2;
+          p.vz = u10(JUMP.downV10);
+          emit(s, { t: 'swing', p: p.idx, n: 3 });
+          // 공중에 뜬 요괴를 바닥으로 꽂는다 (안 뜬 큰 요괴 · 보스는 그냥 맞는다). 땅에 닿으면 아래 '공중' 의 내려찍기 충격파
+          swingHit(s, p, c.upper.reach, atkOf(p, c.downAtk.dmg), { down: true, spike: true, over: true, kind: 'downAtk' });
+        }
+      }
       return;
     case 'land':
       if (p.actT >= c.downAtk.recover) setAct(p, 'none');
