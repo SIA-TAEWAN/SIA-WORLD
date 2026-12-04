@@ -11,6 +11,8 @@ interface Num { t: Phaser.GameObjects.Text; vy: number; life: number }
 /** 번개 줄기 (꺾인 선, 깜빡임) · 빛 기둥 · 곧은 줄 (유성) */
 interface Jag { pts: number[]; life: number; max: number; color: number; width: number; delay: number }
 interface Beam { x: number; y0: number; y1: number; w: number; life: number; max: number; color: number; delay: number }
+/** 타격 순간의 빛줄기 (맞은 자리를 가로지르는 짧은 선) */
+interface Cut { x: number; y: number; a: number; len: number; life: number; max: number; color: number; width: number }
 interface Streak { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; width: number; boom: (() => void) | null }
 
 export class Fx {
@@ -23,6 +25,7 @@ export class Fx {
   private jags: Jag[] = [];
   private beams: Beam[] = [];
   private streaks: Streak[] = [];
+  private cuts: Cut[] = [];
   private pool: Phaser.GameObjects.Text[] = [];
   private flashRect: Phaser.GameObjects.Rectangle;
   private flashA = 0;
@@ -41,6 +44,12 @@ export class Fx {
       this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, g: 0.15, life: 18 + Math.random() * 10, max: 28, size: 3 + Math.random() * 3, color, kind: 1 });
     }
     this.ring(x, y, 6, 34, color, 12, 4, 1);
+  }
+  /** 타격 빛줄기: (x,y) 를 지나는 기운 선이 순식간에 뻗었다 사라진다. dir = 때린 방향, big = 넘어뜨리는 타격 (X 자 두 줄) */
+  impact(x: number, y: number, dir: number, color = 0xffe066, big = false) {
+    const a = (dir >= 0 ? -0.5 : Math.PI + 0.5) + (Math.random() - 0.5) * 0.5;
+    this.cuts.push({ x, y, a, len: big ? 120 : 84, life: big ? 10 : 8, max: big ? 10 : 8, color, width: big ? 9 : 6 });
+    if (big) this.cuts.push({ x, y, a: a + (dir >= 0 ? 1.15 : -1.15), len: 96, life: 10, max: 10, color, width: 7 });
   }
   /** 큰 입자 (주문 · 폭발) */
   burst(x: number, y: number, colors: number[], n = 30, speed = 7, size = 8, up = 0) {
@@ -119,6 +128,16 @@ export class Fx {
       if (r.flat > 0) ad.strokeEllipse(r.x, r.y, rad * 2, rad * 2 * r.flat); else ad.strokeCircle(r.x, r.y, rad);
       return r.life > 0;
     });
+    this.cuts = this.cuts.filter((c) => {
+      c.life--;
+      const k = 1 - c.life / c.max;
+      const half = (c.len / 2) * Math.min(1, 0.45 + k * 1.6);
+      const cx = Math.cos(c.a) * half, cy = Math.sin(c.a) * half;
+      ad.lineStyle(c.width * 2.2 * (1 - k), c.color, 0.45 * (1 - k)); ad.lineBetween(c.x - cx, c.y - cy, c.x + cx, c.y + cy);
+      ad.lineStyle(c.width * (1 - k), 0xffffff, 1 - k * 0.6); ad.lineBetween(c.x - cx, c.y - cy, c.x + cx, c.y + cy);
+      if (k < 0.4) { ad.fillStyle(0xffffff, 0.8 * (1 - k / 0.4)); ad.fillCircle(c.x, c.y, c.width * 2.4); }
+      return c.life > 0;
+    });
     this.bolts = this.bolts.filter((b) => {
       if (b.delay > 0) { b.delay--; return true; }
       b.life--;
@@ -186,7 +205,7 @@ export class Fx {
   }
 
   clear() {
-    this.parts = []; this.rings = []; this.bolts = []; this.jags = []; this.beams = []; this.streaks = [];
+    this.parts = []; this.rings = []; this.bolts = []; this.jags = []; this.beams = []; this.streaks = []; this.cuts = [];
     for (const n of this.nums) { n.t.setVisible(false); this.pool.push(n.t); }
     this.nums = [];
     this.flashA = 0;

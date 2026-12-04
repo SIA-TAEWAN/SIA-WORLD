@@ -10,7 +10,7 @@ import {
 } from './config.ts';
 import { randInt } from './rng.ts';
 import {
-  VIEW_W, active, bdef, bossPhase, clampHero, edef, emit, enemySolid, gOf, hurtHero, killEnemy, newEnemyBase, onScreen, setAct, tip, tryMove, u10, yMinAt,
+  VIEW_W, active, bdef, bossPhase, clampHero, edef, emit, enemySolid, gOf, hurtHero, killEnemy, newEnemyBase, onScreen, setAct, tip, tryMove, u10, walk10, yMinAt,
 } from './core.ts';
 import { enemyShot } from './magic.ts';
 import type { Enemy, GameState, Hero } from './types.ts';
@@ -40,7 +40,7 @@ function enemyMove(s: GameState, e: Enemy, dx: number, dy: number, solid = true)
   const d = edef(e);
   let mx = dx, my = dy;
   if (e.weak > 0) { mx = idiv(mx * 6, 10); my = idiv(my * 6, 10); }
-  return tryMove(s, 1, e.id, e, mx, my, d.bw * P, d.bd * P, d.h * P, idiv(u10(d.walkY10), 2), solid && enemySolid(e));
+  return tryMove(s, 1, e.id, e, mx, my, d.bw * P, d.bd * P, d.h * P, idiv(walk10(d.walkY10), 2), solid && enemySolid(e));
 }
 
 /** 바라볼 방향이 바뀌면 돌아서는 시간 (모든 요괴 약 0.3초 — 도적이 등 뒤를 노리는 틈) */
@@ -113,7 +113,7 @@ export function enemyStep(s: GameState, e: Enemy) {
 
   if (d.ai === 'wisp') { wispStep(s, e); return; }
 
-  const speedX = u10(d.walk10), speedY = u10(d.walkY10);
+  const speedX = walk10(d.walk10), speedY = walk10(d.walkY10);
   if (e.st === 'enter') {
     if (e.z > 0 && d.ai !== 'winged') {
       // 위에서 떨어짐 (그림자 예고) — 깔린 사람은 조금 다침
@@ -253,8 +253,8 @@ function wispStep(s: GameState, e: Enemy) {
   }
   const h = targetOf(s, e);
   if (!h) return;
-  e.x += sign(h.x - e.x) * u10(d.walk10);
-  e.y += sign(h.y - e.y) * u10(d.walkY10);
+  e.x += sign(h.x - e.x) * walk10(d.walk10);
+  e.y += sign(h.y - e.y) * walk10(d.walkY10);
   e.dir = h.x >= e.x ? 1 : -1;
   if (e.cd === 0 && Math.abs(h.x - e.x) <= d.atk.reach * P && Math.abs(h.y - e.y) <= COMBAT.tol * P && h.z < 60 * P) {
     if (hurtHero(s, h, d.atk.dmg, e.x)) e.cd = d.atk.cd;
@@ -301,7 +301,7 @@ function swoopStep(s: GameState, e: Enemy) {
   if (e.st === 'swoop') {
     const k = Math.min(FOE.swoopT, e.t);
     e.z = Math.max(16 * P, FOE.hoverZ * P - idiv((FOE.hoverZ - 16) * P * k, FOE.swoopT));
-    e.x += e.dir * u10(d.walk10);
+    e.x += e.dir * walk10(d.walk10);
     if (!e.aimX) {
       for (const p of s.players) {
         if (!active(p) || Math.abs(p.x - e.x) > (d.atk.reach + HERO_BODY.bw) * P || Math.abs(p.y - e.y) > COMBAT.tol * P + HERO_BODY.bd * P) continue;
@@ -569,9 +569,9 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   const dy = h.y - e.y;
   const wantX = h.x + (e.x >= h.x ? 1 : -1) * 200 * P;
   const dx = clamp(wantX, minX, maxX) - e.x;
-  e.x += Math.abs(dx) > 4 * P ? sign(dx) * u10(d.walk10) : 0;
+  e.x += Math.abs(dx) > 4 * P ? sign(dx) * walk10(d.walk10) : 0;
   e.x = clamp(e.x, minX, maxX);
-  e.y = clamp(e.y + (Math.abs(dy) > 4 * P ? sign(dy) * u10(d.walkY10) : 0), y0, y1);
+  e.y = clamp(e.y + (Math.abs(dy) > 4 * P ? sign(dy) * walk10(d.walkY10) : 0), y0, y1);
   e.dir = h.x >= e.x ? 1 : -1;
   if (e.t < paced(b.idle, pace)) return;
   e.t = 0;

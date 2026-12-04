@@ -24,7 +24,7 @@ export const COMBAT = {
   juggleMax: 2,
   /** 넘어뜨릴 때 밀리는 거리 (px) · 올려치기로 뜨는 속도 (px/틱 × 10) */
   knockback: 70,
-  launch10: 90,
+  launch10: 106,
   /** 요괴가 돌아서는 데 걸리는 틱 (약 0.3초) */
   turn: 18,
   /** 구간에서 이 틱 동안 아무 요괴도 안 맞으면 남은 요괴가 모두 알아봄 (20초) */
@@ -33,8 +33,14 @@ export const COMBAT = {
   hpBarShow: 180,
 } as const;
 
-/** 점프 (px/틱 × 10): 처음 속도 · 중력 → 꼭대기 약 82px, 약 36틱 */
-export const JUMP = { v10: 90, g10: 5, downV10: -140 } as const;
+/**
+ * 점프 (px/틱 × 10): 처음 속도 · 중력 → 꼭대기 약 81px, 약 30틱.
+ * 규칙 5: 묵직하게 — 높이는 그대로 두고 중력을 올려(5 → 7) 뜨고 떨어지는 것이 빨라졌다 (직업 jump10 · 띄우기 속도도 같은 비율로).
+ */
+export const JUMP = { v10: 106, g10: 7, downV10: -140 } as const;
+
+/** 걷는 빠르기 % (사람 · 요괴 · 보스 모두, 규칙 5: 조금 느리게 — 대시 · 돌진 · 던지는 것은 그대로) */
+export const PACE = { walkPct: 92 } as const;
 
 /** 사람 몸 칸 반 폭 (px) · 키 */
 export const HERO_BODY = { bw: 20, bd: 9, h: 140 } as const;

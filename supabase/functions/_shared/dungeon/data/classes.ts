@@ -26,7 +26,7 @@ export interface ComboHit {
 /** 특수 버튼 (PRD 「특수 버튼」) */
 export type SpecialDef =
   | { kind: 'guard'; up: number; down: number; walkPct: number }
-  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해는 평타 1타의 절반, 굳히지 않음 */
+  /** 마법 구슬 · 화살 · 단검: 한 발 len 틱, at 틱에 나감, 피해 · 굳힘은 던지는 아이템과 같다 (구슬 · 단검 = 던지는 단검, 화살 = 화살 아이템 — 규칙 5) */
   | { kind: 'shot'; shot: 'orb' | 'arrow' | 'knife'; len: number; at: number; speed: number }
   /** 언데드 없애기: 동작 len, at 틱에 빛, 반지름 px, 기다리는 시간 cd, 다른 요괴 밀기 · 굳히기 */
   | { kind: 'turn'; len: number; at: number; radius: number; cd: number; push: number; stun: number; shadowPct: number };
@@ -78,7 +78,7 @@ const KNIGHT: ClassDef = {
   atkPerLv: 5,
   walk10: 26,
   walkY10: 18,
-  jump10: 90,
+  jump10: 106,
   combo: [
     { len: 27, at: 8, dmg: 10, reach: 92, down: false, step: 6 },
     { len: 27, at: 8, dmg: 10, reach: 92, down: false, step: 6 },
@@ -109,7 +109,7 @@ const MAGE: ClassDef = {
   atkPerLv: 4,
   walk10: 30,
   walkY10: 20,
-  jump10: 90,
+  jump10: 106,
   combo: [
     { len: 30, at: 9, dmg: 8, reach: 86, down: false, step: 4 },
     { len: 30, at: 9, dmg: 8, reach: 86, down: false, step: 4 },
@@ -130,7 +130,7 @@ const MAGE: ClassDef = {
   start: {},
 };
 
-/** 엘프: 곡도 콤보 (기사와 같은 빠르기, 조금 약함), 특수 = 약한 화살, 주문 4가지를 절반 횟수 */
+/** 엘프: 곡도 콤보 (기사와 같은 빠르기, 조금 약함), 특수 = 화살 (횟수 없음), 주문 4가지를 절반 횟수 */
 const ELF: ClassDef = {
   id: 'elf',
   name: '엘프',
@@ -140,7 +140,7 @@ const ELF: ClassDef = {
   atkPerLv: 5,
   walk10: 31,
   walkY10: 21,
-  jump10: 96,
+  jump10: 114,
   combo: [
     { len: 27, at: 8, dmg: 9, reach: 90, down: false, step: 6 },
     { len: 27, at: 8, dmg: 9, reach: 90, down: false, step: 6 },
@@ -171,7 +171,7 @@ const CLERIC: ClassDef = {
   atkPerLv: 5,
   walk10: 26,
   walkY10: 18,
-  jump10: 90,
+  jump10: 106,
   combo: [
     { len: 27, at: 8, dmg: 10, reach: 88, down: false, step: 6 },
     { len: 27, at: 8, dmg: 10, reach: 88, down: false, step: 6 },
@@ -202,7 +202,7 @@ const THIEF: ClassDef = {
   atkPerLv: 5,
   walk10: 34,
   walkY10: 23,
-  jump10: 110,
+  jump10: 130,
   combo: [
     { len: 22, at: 6, dmg: 7, reach: 84, down: false, step: 6 },
     { len: 22, at: 6, dmg: 7, reach: 84, down: false, step: 6 },

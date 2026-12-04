@@ -3,7 +3,7 @@
  * hero.ts · foes.ts · magic.ts · stage.ts · flow.ts 가 같이 쓴다 (이 파일은 그쪽을 import 하지 않는다 — 순환 없음).
  */
 import {
-  ACC, BOSSES, CLASSES, FOE, COMBAT, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
+  ACC, BOSSES, CLASSES, FOE, COMBAT, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, PACE, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
   P, PERKS, RING_KINDS, SCREEN_W, SCORE, SPELL, SPELLS, clamp, idiv, isMagicRing, isSpell, laneIn, levelOf, pct, ringIndex, ringItemOf, sign,
   type BossDef, type BossPhase, type ClassDef, type EnemyDef, type EnemyKind, type RingKind, type SpellId,
 } from './config.ts';
@@ -17,6 +17,8 @@ export const VIEW_W = SCREEN_W * P;
 export const NONE = -2147483647;
 export const u10 = (v10: number) => idiv(v10 * P, 10);
 export const G = u10(JUMP.g10);
+/** 걷는 빠르기 (px/틱 × 10 → 단위, PACE.walkPct 적용) */
+export const walk10 = (v10: number) => idiv(u10(v10) * PACE.walkPct, 100);
 /** 지금 자리의 중력 (달나라 낮은 중력: 구간 gravityPct · 보스방 bossGravityPct) */
 export function gOf(s: GameState): number {
   const ch = chapterById(s.region);
@@ -323,7 +325,7 @@ export function addDrop(s: GameState, kind: DropKind, x: number, y: number, valu
   // 한도는 금화 · 보석 · 음식만: 상자 물건 · 저주 무기 · 성검은 넘쳐도 떨어뜨린다 (사라지지 않는 것) — 그래도 2배에서는 멈춤
   const keep = kind === 'item' || kind === 'cursed' || kind === 'holy';
   if (s.drops.length >= (keep ? LIMITS.dropsHard : LIMITS.drops)) return false;
-  s.drops.push({ id: s.nextId++, kind, x, y: clamp(y, 6 * P, DEPTH - 6 * P), z: 30 * P, vz: u10(40), value, item, life: keep ? 0 : DROPS.life, room });
+  s.drops.push({ id: s.nextId++, kind, x, y: clamp(y, 6 * P, DEPTH - 6 * P), z: 30 * P, vz: u10(47), value, item, life: keep ? 0 : DROPS.life, room });
   return true;
 }
 
@@ -402,7 +404,7 @@ export function makeHoly(s: GameState, p: Hero, from: 'shrine' | 'lifted') {
 export interface HitOpts {
   down?: boolean;
   launch?: boolean;
-  /** false = 굳히지 않음 (특수 버튼 구슬 · 화살 · 단검) */
+  /** false = 굳히지 않음 (규칙 5부터 쓰는 곳 없음 — 특수 버튼 구슬 · 화살 · 단검도 굳힌다) */
   stun?: boolean;
   kind: string;
   dir: 1 | -1;
@@ -503,7 +505,7 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
     if (s.enemies.length + s.spawns.length < LIMITS.enemies) {
       const piece = newEnemyBase(s, e.kind, e.x + o.dir * 30 * P, e.y, 1);
       piece.hp = piece.maxHp = Math.max(1, idiv(e.maxHp * d.split.piecePct, 100));
-      piece.noReward = 1; piece.revived = d.split.at.length; piece.st = 'air'; piece.vz = u10(50); piece.vx = o.dir * 3 * P; piece.juggle = COMBAT.juggleMax;
+      piece.noReward = 1; piece.revived = d.split.at.length; piece.st = 'air'; piece.vz = u10(59); piece.vx = o.dir * 3 * P; piece.juggle = COMBAT.juggleMax;
       piece.wave = e.wave;
       s.enemies.push(piece);
       emit(s, { t: 'split', e: e.id, piece: piece.id });
@@ -522,14 +524,14 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
   if (e.st === 'held' && !o.down && !o.launch) return 'hit';
   if (e.st === 'air') {
     e.juggle++;
-    e.vz = Math.max(e.vz, u10(30));
+    e.vz = Math.max(e.vz, u10(35));
     e.vx = o.dir * 2 * P;
     return 'hit';
   }
   if (o.launch) {
     e.st = 'air'; e.t = 0; e.juggle = 0; e.vz = u10(COMBAT.launch10); e.vx = o.dir * P;
   } else if (o.down) {
-    e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(40); e.vx = o.dir * idiv(COMBAT.knockback * P, 24);
+    e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(47); e.vx = o.dir * idiv(COMBAT.knockback * P, 24);
   } else if (o.stun !== false && d.stun > 0) {
     e.st = 'hurt'; e.t = 0;
     e.x += o.dir * 3 * P;
@@ -665,7 +667,7 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
       emit(s, { t: 'manaShield', p: p.idx });
       for (const e of s.enemies) {
         if (isBoss(e) || !enemyHittable(e) || Math.abs(e.x - p.x) > PERKS.shieldPush * P || Math.abs(e.y - p.y) > 70 * P) continue;
-        e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(40); e.vx = sign(e.x - p.x || 1) * 4 * P;
+        e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(47); e.vx = sign(e.x - p.x || 1) * 4 * P;
       }
       setAct(p, 'hurt');
       return true;
