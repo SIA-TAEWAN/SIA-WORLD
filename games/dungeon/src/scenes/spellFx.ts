@@ -36,10 +36,49 @@ export interface SpellCtx {
 }
 
 const W = 960, H = 540;
+
+/**
+ * 주문마다 연출을 몇 배 천천히 보여 줄지 (2026-12-04 사용자: 너무 훅 지나감, 센 마법일수록 길게 — 얼음 폭풍 · 대폭발은 더욱 천천히).
+ * 화면만 (규칙과 무관).
+ */
+export const SPELL_SLOW: Record<SpellId, number> = {
+  // 2026-12-04 사용자: 전부 대폭발과 비슷하게 (센 것만 조금 더) → 3배는 느려서 예전(1배)과의 중간쯤으로
+  arrow: 1.9, haste: 1.9, heal: 1.95, bless: 1.95, holy: 2, hold: 2, fireball: 2, bolt: 2, ice: 2.1, meteor: 2.1,
+};
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export function playSpell(spell: SpellId, c: SpellCtx) {
-  const { fx, cam, sfx } = c;
+  const k = SPELL_SLOW[spell];
+  const m = c.fx.mark();
+  drawSpell(spell, c, k);
+  dress(spell, c);
+  c.fx.stretch(m, k);
+}
+
+/**
+ * 모든 주문에 얹는 꾸밈 (2026-12-04 사용자: 조금 더 화려하게): 쓰는 사람 둘레 마법진 고리 두 겹 · 솟는 빛 기둥 · 주문 색 반짝이,
+ * 맞은 요괴마다 주문 색 고리 + 반짝이, 화면에 흩날리는 빛 가루.
+ */
+function dress(spell: SpellId, c: SpellCtx) {
+  const { fx } = c;
+  const col = SPELL_LOOK[spell].color;
+  const cols = [col, 0xffffff, col];
+  fx.ring(c.cx, c.cy, 30, 230, col, 44, 10, 0.35);
+  fx.ring(c.cx, c.cy, 10, 150, 0xffffff, 34, 5, 0.35);
+  fx.beam(c.cx, c.cy - 300, c.cy, 60, col, 34);
+  fx.shards(c.cx, c.cy - 60, cols, 22, 4, 8, -0.03, 90);
+  fx.burst(c.cx, c.cy - 90, cols, 26, 5, 7, 1.5);
+  c.targets.forEach((t, i) => {
+    fx.ring(t.x, t.y, 12, Math.max(60, t.h * 0.7), col, 36, 7, 0.35);
+    fx.shards(t.x, t.y - t.h * 0.5, cols, 10, 4, 7, 0.05, t.h * 0.5, i * 3);
+  });
+  for (let i = 0; i < 18; i++) fx.shards(rnd(30, W - 30), rnd(60, H - 120), cols, 1, 1, 6, -0.02, 0, 30);
+}
+
+function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
+  const { fx, sfx } = c;
+  // 화면 흔들림도 같은 배로 길게
+  const cam = { shake: (ms: number, a: number) => c.cam.shake(ms * k, a) };
   const L = SPELL_LOOK[spell];
   const chest = c.cy - 90;
   switch (spell) {
@@ -54,6 +93,8 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       fx.burst(c.cx, chest, [0x9fd6ff, 0xffffff, 0xd6aaff], 50, 9, 9);
       fx.ring(c.cx, c.cy, 20, 170, 0x9fd6ff, 30, 8);
       fx.shards(c.cx, chest, [0x9fd6ff, 0xffffff], 18, 6, 9, 0.05);
+      for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0x9fd6ff, 0xd6aaff, 0xffffff], 16, 5, 7, 0);
+      fx.ring(c.cx, chest, 10, 120, 0xd6aaff, 30, 6, 1);
       break;
     }
     case 'fireball': {
@@ -66,6 +107,8 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       fx.ring(c.ex, c.ey, 10, SPELL.fireball.radius, 0xffe066, 26, 9, 0.45);
       for (let i = 0; i < 6; i++) fx.burst(c.ex + rnd(-SPELL.fireball.radius, SPELL.fireball.radius), c.ey + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
       fx.beam(c.ex, c.ey - 260, c.ey, 90, 0xff7a2a, 26);
+      for (let i = 0; i < 4; i++) fx.beam(c.ex + rnd(-SPELL.fireball.radius, SPELL.fireball.radius) * 0.8, c.ey - 180, c.ey + rnd(-20, 20), 40, 0xff9a3c, 30, 4 + i * 4);
+      fx.ring(c.ex, c.ey, 60, SPELL.fireball.radius * 1.8, 0xff4d1a, 50, 10, 0.4);
       for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xff9a3c, 0xffffff], 14, 5, 8);
       break;
     }
@@ -81,6 +124,7 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
         fx.burst(t.x, t.y - t.h * 0.5, [0xffe066, 0xffffff], 18, 6, 7);
       });
       fx.ring(c.cx, c.cy, 20, 200, 0xffe066, 26, 8);
+      for (let i = 0; i < 6; i++) { const x = rnd(40, W - 40); fx.lightning(x + rnd(-30, 30), -10, x, y + rnd(-10, 30), 0xfff6c0, 16, 4, 6 + i * 4); fx.burst(x, y + 10, [0xffe066, 0xffffff], 10, 4, 6); }
       break;
     }
     case 'ice': {
@@ -89,6 +133,10 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       cam.shake(260, 0.01);
       for (let i = 0; i < 6; i++) fx.shards(rnd(40, W - 40), -10, [0xbff2ff, 0xffffff, 0x7fe0ff], 10, 2, 11, 0.18, 120, 30);
       fx.ring(W / 2, c.cy, 40, 520, 0xbff2ff, 40, 12, 0.3);
+      fx.ring(W / 2, c.cy, 20, 380, 0xffffff, 50, 6, 0.3);
+      for (let i = 0; i < 8; i++) fx.shards(rnd(40, W - 40), -10, [0xffffff, 0x7fe0ff], 8, 2, 14, 0.2, 160, 50);
+      // 하늘에서 화면 전체로 내리는 눈 (2026-12-04 사용자: 양을 늘려 화면 전체로) — 가로로 고르게 · 시간차를 두고
+      fx.snow(260, [0xffffff, 0xe8f8ff, 0xbff2ff], 70, W, H);
       for (const t of c.targets) {
         fx.shards(t.x, t.y - t.h * 0.5, [0xbff2ff, 0xffffff], 16, 6, 10, 0.1);
         fx.ring(t.x, t.y, 10, 70, 0x7fe0ff, 30, 6, 0.4);
@@ -99,7 +147,11 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       sfx('slide', { rate: 1.4 });
       fx.flash(0.4, 0xd8ffd0);
       for (let i = 0; i < 14; i++) { const y = rnd(80, H - 40); fx.streak(-40, y, W + 40, y + rnd(-20, 20), 0x9be27a, i * 2, 18, 4); }
-      for (const p of c.party) { fx.ring(p.x, p.y, 20, 110, 0x9be27a, 30, 8); fx.burst(p.x, p.y - 70, [0x9be27a, 0xffffff], 24, 5, 6, 2); }
+      for (const p of c.party) {
+        fx.ring(p.x, p.y, 20, 110, 0x9be27a, 30, 8); fx.ring(p.x, p.y, 10, 160, 0xffffff, 40, 4);
+        fx.burst(p.x, p.y - 70, [0x9be27a, 0xffffff], 40, 6, 7, 2);
+        for (let k = 0; k < 6; k++) fx.streak(p.x - 140, p.y - 30 - k * 18, p.x + 40, p.y - 30 - k * 18, 0xd8ffd0, k * 3, 12, 4);
+      }
       break;
     }
     case 'meteor': {
@@ -108,8 +160,10 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       for (let i = 0; i < 9; i++) {
         const tx = 60 + (i * (W - 120)) / 8 + rnd(-30, 30), ty = c.cy + rnd(-40, 30);
         fx.streak(tx + 260, -60, tx, ty - 20, 0xff4d1a, i * 5, 18, 14, () => {
+          const m = fx.mark();
           fx.burst(tx, ty - 30, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 50, 11, 14, 2);
           fx.ring(tx, ty, 20, 140, 0xff9a3c, 30, 12, 0.45);
+          fx.stretch(m, k);
           cam.shake(160, 0.02);
         });
       }
@@ -125,6 +179,8 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
         fx.burst(p.x, p.y - 40, [0x9be27a, 0xffffff, 0xd8ffd0], 30, 3, 7, 3);
         fx.ring(p.x, p.y, 20, 120, 0x9be27a, 36, 8);
         for (let k = 0; k < 6; k++) fx.number(p.x + rnd(-40, 40), p.y - rnd(60, 150), '+', '#9be27a', 26);
+        fx.shards(p.x, p.y - 20, [0x9be27a, 0xffffff, 0xd8ffd0], 24, 3, 8, -0.06, 70);
+        fx.ring(p.x, p.y, 10, 180, 0xd8ffd0, 46, 5);
       }
       break;
     }
@@ -133,8 +189,11 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       fx.flash(0.45, 0xe8d8ff);
       c.targets.forEach((t, i) => {
         fx.lightning(c.cx, chest, t.x, t.y - t.h * 0.5, 0xb388ff, 26, 4, i * 2);
-        fx.ring(t.x, t.y - t.h * 0.4, 30, 8, 0xb388ff, 36, 6, 1);
-        fx.ring(t.x, t.y, 10, 70, 0xd6aaff, 30, 6, 0.4);
+        // 요괴보다 크게 감싸며 조여 드는 고리 두 겹 + 발밑 고리 (요괴 키 기준)
+        fx.ring(t.x, t.y - t.h * 0.5, t.h * 1.05, t.h * 0.62, 0xb388ff, 40, 9, 1);
+        fx.ring(t.x, t.y - t.h * 0.5, t.h * 0.9, t.h * 0.58, 0xe8d8ff, 34, 5, 1);
+        fx.ring(t.x, t.y, 20, t.h * 0.8, 0xd6aaff, 34, 7, 0.35);
+        fx.shards(t.x, t.y - t.h * 0.5, [0xb388ff, 0xe8d8ff], 10, 3, 7, 0.02, t.h * 0.6);
       });
       fx.ring(c.cx, c.cy, 20, 260, 0xb388ff, 34, 10, 0.4);
       break;
@@ -146,6 +205,8 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
         fx.beam(p.x, p.y - 360, p.y, 90, 0xffd34d, 50);
         fx.ring(p.x, p.y - 160, 40, 18, 0xffe066, 40, 6, 0.35);
         fx.shards(p.x, p.y - 220, [0xffe066, 0xffffff], 16, 3, 7, 0.08, 80);
+        fx.shards(p.x, p.y - 20, [0xffe066, 0xffffff], 20, 3, 8, -0.05, 70);
+        fx.ring(p.x, p.y, 20, 170, 0xffe066, 44, 7);
       }
       break;
     }
@@ -158,8 +219,10 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       fx.streak(c.cx, chest - 120, c.cx, chest + 80, 0xfff0a0, 6, 14, 10);
       fx.burst(c.cx, chest, [0xffffff, 0xfff0a0, 0xffe066], 60, 8, 9, 1);
       fx.ring(c.cx, c.cy, 20, 180, 0xfff0a0, 40, 10);
+      fx.ring(c.cx, chest, 10, 160, 0xffffff, 40, 6, 1);
+      fx.shards(c.cx, chest, [0xfff0a0, 0xffffff], 30, 6, 9, 0.04);
       break;
     }
   }
-  void L;
+  void L; void cam;
 }

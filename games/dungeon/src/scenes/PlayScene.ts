@@ -1171,9 +1171,15 @@ export class PlayScene extends Phaser.Scene {
     }
     // 멈춤 (붙잡기 · 얼음 · 언데드 없애기)
     if (e.st === 'held') {
-      g.lineStyle(3, 0xbff2ff, 0.8);
-      g.strokeEllipse(x, y - look.height * 0.25, d.bw * 2.8, 18);
-      g.strokeEllipse(x, y - look.height * 0.6, d.bw * 2.4, 16);
+      // 요괴보다 크게 감싸는 고리 세 줄 (그림 키 기준 — 2026-12-04 사용자: 원이 몹보다 작음) + 발밑 고리, 살짝 숨쉬듯
+      const rh = look.height * (piece ? 0.6 : 1) * depthScale(ground);
+      const w = Math.max(d.bw * 3.2, rh * 0.95) * (1 + 0.04 * Math.sin(tick / 6));
+      const pulse = 0.65 + 0.25 * Math.sin(tick / 5);
+      g.lineStyle(6, 0x7fe0ff, 0.35 * pulse);
+      for (const k of [0.2, 0.5, 0.8]) g.strokeEllipse(x, y - rh * k, w * (k === 0.5 ? 1.08 : 1), 26);
+      g.lineStyle(3, 0xe8f8ff, 0.9 * pulse);
+      for (const k of [0.2, 0.5, 0.8]) g.strokeEllipse(x, y - rh * k, w * (k === 0.5 ? 1.08 : 1), 26);
+      g.lineStyle(3, 0xbff2ff, 0.7); g.strokeEllipse(x, ground, w * 1.1, 30);
     }
     // 어지러움 · 굳음: 머리 위 별
     if (e.st === 'bDizzy' || e.st === 'bStag' || (e.st === 'down' && boss)) {
