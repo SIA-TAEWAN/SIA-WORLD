@@ -253,7 +253,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   const toFloor = (cx: number, cy: number): Spot2 => {
     const r = room.getBoundingClientRect();
     const f = floorRect();
-    return { x: clamp((cx - r.left - f.left) / f.width, 0.05, 0.95), y: clamp((cy - r.top - f.top) / f.height, 0, 1.02) };
+    return { x: clamp((cx - r.left - f.left) / f.width, 0.03, 0.97), y: clamp((cy - r.top - f.top) / f.height, 0, 1.02) };
   };
   // 방 그림 (벽 · 바닥 · 창 — 못 불러오면 코드 그림 그대로)
   bgLayer($('#wallArt'), 'wall');
@@ -705,7 +705,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       bl.style.height = `${w * 0.58}px`;
       // 위 끝: 앉은 자세는 몸 절반(w*0.5), 식빵처럼 낮은 자세는 그림 키의 절반까지만 (얼굴을 덮지 않게)
       const foot = sc.y - a.liftPx();
-      const rise = Math.min(w * 0.5, (foot - a.headTop().y) * 0.52);
+      // (걷기처럼 프레임마다 머리 높이가 조금씩 다른 자세에서 담요가 들썩이지 않게: 확실히 낮은 자세만 줄인다)
+      const low = (foot - a.headTop().y) * 0.52;
+      const rise = low < w * 0.42 ? low : w * 0.5;
       bl.style.transform = `translate(${sc.x - w / 2}px, ${foot - rise}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);
     }

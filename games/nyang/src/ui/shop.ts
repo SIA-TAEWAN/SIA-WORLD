@@ -194,14 +194,20 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
     return out.join('');
   }
 
+  let shownTab: ShopTabId | '' = '';
   function paint() {
     const s = ctx.state();
     dim.querySelector('[data-coins]')!.textContent = s.profile.coins.toLocaleString('ko-KR');
     dim.querySelector('[data-sia]')!.textContent = s.profile.sia.toLocaleString('ko-KR');
     for (const b of dim.querySelectorAll<HTMLElement>('[data-tab]')) {
       b.classList.toggle('sel', b.dataset.tab === tab);
-      // 탭 줄이 화면보다 길다 — 고른 탭이 밖에 있으면 보이게 (보관함 · 벽지는 늘 밖이었다)
-      if (b.dataset.tab === tab) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // 탭 줄이 화면보다 길다 — 열 때 · 탭을 바꿀 때만 고른 탭이 보이게 (보관함 · 벽지는 늘 밖이었다; 사고팔 때는 그대로)
+      if (b.dataset.tab === tab && shownTab !== tab) {
+        shownTab = tab;
+        const row = b.parentElement!;
+        if (b.offsetLeft < row.scrollLeft) row.scrollLeft = b.offsetLeft - 8;
+        else if (b.offsetLeft + b.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = b.offsetLeft + b.offsetWidth - row.clientWidth + 8;
+      }
     }
     const keep = body.scrollTop;
     body.innerHTML = tab === 'bag' ? rowsBag() : rowsShop();
