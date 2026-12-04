@@ -91,6 +91,10 @@ export class GuestSession {
   ahead = 0;
   /** 최근 예측 한 번에 걸린 가장 긴 시간 (ms, 확인용 — watchDuo 가 읽고 0 으로) */
   predictMs = 0;
+  /** 이 판에서: 예측 한 번에 걸린 가장 긴 시간 (ms) · 화면 판이 한 번에 3틱 넘게 건너뛴 횟수 · 뒤로 간 횟수 (확인용) */
+  predictMax = 0;
+  skips = 0;
+  backs = 0;
   private off: () => void;
   private lastAt: number;
   private needAt = -Infinity;
@@ -168,6 +172,7 @@ export class GuestSession {
       const t0 = performance.now();
       this.repredict();
       this.predictMs = Math.max(this.predictMs, performance.now() - t0);
+      this.predictMax = Math.max(this.predictMax, this.predictMs);
     }
     this.view.acc = this.localAcc;
   }
@@ -205,7 +210,9 @@ export class GuestSession {
     for (const st of r.steps) fire(st.n, st.events);
     for (const [k, n] of this.fired) if (n <= base - NEAR_TICKS) this.fired.delete(k);
     this.ahead = r.steps.length;
-    this.frontier = base + r.steps.length;
+    const next = base + r.steps.length;
+    if (!this.quiet) { if (next - this.frontier > 3) this.skips++; else if (next < this.frontier) this.backs++; }
+    this.frontier = next;
     this.view.adopt(r.s, events, this.quiet);
     this.quiet = false;
   }
