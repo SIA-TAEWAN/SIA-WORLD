@@ -178,7 +178,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     fEl.dataset.slot = String(c.slot);
     fEl.innerHTML = `<div class="pic">${foodArt(1)}</div>${n > 1 ? dot : ''}<span class="alert">!</span>`;
     const wEl = document.createElement('div');
-    wEl.className = 'prop bowl water';
+    wEl.className = n > 1 ? 'prop bowl water many' : 'prop bowl water';
     wEl.setAttribute('role', 'button');
     wEl.setAttribute('aria-label', `${c.name} 물그릇`);
     wEl.dataset.slot = String(c.slot);
@@ -445,6 +445,10 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   // ---------- 방 ↔ 베란다 (옆으로 밀기 · 단추) ----------
   let view: 'room' | 'veranda' = 'room';
   const stage = $('#stage');
+  // 방 ↔ 베란다는 .slide 를 옮겨 넘긴다 — 무대 자체가 스크롤되면(키보드로 칸 옮기기 · focus 가 안쪽 단추를 보이게 할 때) 방과 베란다가 반씩 걸쳐 멈췄다
+  stage.addEventListener('scroll', () => {
+    if (stage.scrollLeft || stage.scrollTop) stage.scrollTo(0, 0);
+  });
   const veranda = mountVeranda(ctx, $('#veranda'), $('#trayVeranda'));
   function go(to: 'room' | 'veranda') {
     if (to === view || busy || decoOn) return;
@@ -699,7 +703,12 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       bl.style.visibility = a.vanish ? 'hidden' : '';
       bl.style.width = `${w}px`;
       bl.style.height = `${w * 0.58}px`;
-      bl.style.transform = `translate(${sc.x - w / 2}px, ${sc.y - a.liftPx() - w * 0.5}px)`;
+      // 위 끝: 앉은 자세는 몸 절반(w*0.5), 식빵처럼 낮은 자세는 그림 키의 절반까지만 (얼굴을 덮지 않게)
+      const foot = sc.y - a.liftPx();
+      // (걷기처럼 프레임마다 머리 높이가 조금씩 다른 자세에서 담요가 들썩이지 않게: 확실히 낮은 자세만 줄인다)
+      const low = (foot - a.headTop().y) * 0.52;
+      const rise = low < w * 0.42 ? low : w * 0.5;
+      bl.style.transform = `translate(${sc.x - w / 2}px, ${foot - rise}px)`;
       bl.style.zIndex = String((Number(a.el.style.zIndex) || Math.round(sc.y)) + 1);
     }
     if (t > paintAt) {

@@ -18,6 +18,9 @@ const FACE: Partial<Record<ArtName, { eyes: [number, number][]; mouth: [number, 
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`lick-${i}`, { eyes: [[0.33, 0.36], [0.57, 0.36]], mouth: [0.405, 0.44] }])),
 };
 
+/** CSS translate 속성 (iOS 14.5+) — 없으면 말풍선은 예전처럼 transform 으로 */
+const HAS_TRANSLATE = typeof CSS !== 'undefined' && CSS.supports?.('translate', '1px');
+
 /**
  * 자세 그림에서 맨 위 불투명 픽셀 (px, 그림 위 끝에서) — 말풍선 · 💢 · 하트를 '그림 속 머리 꼭대기 위'에 띄우는 기준.
  * public/art/cat/<자세>.png 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
@@ -302,7 +305,7 @@ export class CatActor {
   }
 
   private last = new Map<string, string>();
-  private set(el: HTMLElement, prop: 'transform' | 'clipPath' | 'zIndex' | 'visibility', v: string) {
+  private set(el: HTMLElement, prop: 'transform' | 'translate' | 'clipPath' | 'zIndex' | 'visibility', v: string) {
     const k = (el === this.el ? 'e' : el === this.body ? 'b' : el === this.bubbleEl ? 'u' : 'x') + prop;
     if (this.last.get(k) === v) return;
     this.last.set(k, v);
@@ -368,7 +371,11 @@ export class CatActor {
         this.bubbleDx = dx;
         this.bubbleEl.style.setProperty('--tail', `${Math.round(half - dx)}px`);
       }
-      this.set(this.bubbleEl, 'transform', `translate(${Math.round(hx + dx - half)}px, ${Math.round(top)}px)`);
+      // transform 이 아니라 translate 속성으로: 뜰 때 scale 애니메이션이 이동 거리까지 줄여 방 왼쪽 위에서 날아오던 것
+      const bx = Math.round(hx + dx - half);
+      const by = Math.round(top);
+      if (HAS_TRANSLATE) this.set(this.bubbleEl, 'translate', `${bx}px ${by}px`);
+      else this.set(this.bubbleEl, 'transform', `translate(${bx}px, ${by}px)`); // iOS 14.4 이하
       this.set(this.bubbleEl, 'zIndex', '3900');
     }
     if (this.bubbleUntil && now > this.bubbleUntil) {
