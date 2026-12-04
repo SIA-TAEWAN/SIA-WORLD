@@ -51,7 +51,7 @@ function cast(s: GameState, kind: RingKind, pi = 0): GameEvent[] {
 // ---------------- 1. 다섯 직업 ----------------
 
 describe('직업 특수 버튼', () => {
-  it('엘프 화살 · 마법사 구슬 · 도적 단검: 평타 1타의 절반, 굳히지 않음, 화면 끝까지', () => {
+  it('엘프 화살 · 마법사 구슬 · 도적 단검: 던지는 아이템과 같은 피해 (화살 = 화살 아이템, 구슬 · 단검 = 던지는 단검), 굳힌다, 화면 끝까지 (규칙 5)', () => {
     for (const cls of ['elf', 'mage', 'thief'] as ClassId[]) {
       const s = play(game(cls));
       s.props = [];
@@ -62,9 +62,9 @@ describe('직업 특수 버튼', () => {
       const ev = run(s, 120, 0);
       const hit = ev.find((q) => q.t === 'hit' && q.e === e.id);
       expect(hit, cls).toBeTruthy();
-      const half = Math.ceil(CLASSES[cls].combo[0].dmg / 2);
-      expect(hit && hit.t === 'hit' ? hit.dmg : 0).toBe(half);
-      expect(e.st).not.toBe('hurt');
+      const want = cls === 'elf' ? ITEMS.sarrow.dmg : ITEMS.dagger.dmg;
+      expect(hit && hit.t === 'hit' ? hit.dmg : 0).toBe(want);
+      expect(hit && hit.t === 'hit' ? hit.weak : true).toBeFalsy();
     }
   });
   it('방패 요괴는 앞에서 오는 화살을 막고, 뒤에서는 맞는다', () => {

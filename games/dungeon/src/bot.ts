@@ -19,8 +19,8 @@ function pacedOf(e: Enemy, b: BossDef, v: number) {
 }
 
 /** back: 석상 사이에 끼었을 때 왼쪽으로 물러나는 남은 틱 */
-export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number }
-export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0 });
+export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number; lastY: number; yStuck: number }
+export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0, lastY: 0, yStuck: 0 });
 
 const hittable = (e: Enemy) => e.st !== 'dying' && e.st !== 'down' && e.st !== 'getup' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'sleep' && e.st !== 'flee';
 const isBossKind = (e: Enemy) => ENEMIES[e.kind].ai === 'boss';
@@ -340,7 +340,11 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   const side = p.x >= tgt.x ? 1 : -1;
   const reach = Math.min(70, cls.combo[0].reach);
   // 방패 · 그림자: 등 뒤로 돌아가 친다 · 도적은 언제나 등 뒤를 노림
-  const wantBack = (d.guardFront || (p.cls === 'thief' && d.ai === 'melee')) && !isBoss && m.stuck < 30;
+  // 같은 줄로 가려는데 깊이가 안 바뀜 = 요괴 몸에 막혀 위아래로 못 감 (등 뒤로 지나가다 요괴가 먼저 돌아서면 서로 맴돈다):
+  // 잠깐은 대시로 지나가 보고, 그래도 안 되면 등 뒤를 포기하고 옆에서 친다
+  if (Math.abs(tgt.y - p.y) > 4 * P && p.y === m.lastY && p.act === 'none') m.yStuck++; else if (p.y !== m.lastY) m.yStuck = Math.max(0, m.yStuck - 30);
+  m.lastY = p.y;
+  const wantBack = (d.guardFront || (p.cls === 'thief' && d.ai === 'melee')) && !isBoss && m.stuck < 30 && m.yStuck < 90;
   const backSide = -tgt.dir;
   const s2 = wantBack ? backSide : side;
   const wantX = tgt.x + s2 * (reach + d.bw - 20) * P;
@@ -366,6 +370,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   if (m.stuck > 20) v |= (m.t >> 6) % 2 ? INPUT.UP : INPUT.DOWN;
   else if (Math.abs(dy) > 4 * P) v |= dy > 0 ? INPUT.DOWN : INPUT.UP;
   if (Math.abs(dx) > 260 * P && Math.abs(dy) < 20 * P && p.act === 'none' && !isBoss) tap(INPUT.DASH);
+  else if (wantBack && m.yStuck > 12 && m.yStuck % 20 === 13 && Math.abs(dx) > 30 * P && p.act === 'none') tap(INPUT.DASH);
   return done();
 }
 

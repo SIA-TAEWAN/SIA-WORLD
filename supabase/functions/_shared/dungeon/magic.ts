@@ -185,8 +185,8 @@ export function spawnShot(s: GameState, p: Hero, kind: ShotKind) {
   if (kind === 'orb' || kind === 'arrow' || kind === 'knife') {
     const sp = c.special.kind === 'shot' ? c.special.speed : 10;
     o.vx = p.dir * sp * P;
-    // 피해는 평타 1타의 절반, 굳히지 않는다
-    o.dmg = Math.max(1, idiv(atkOf(p, c.combo[0].dmg, false) + 1, 2));
+    // 규칙 5: 특수 버튼으로 쏘는 것도 던지는 아이템과 같은 피해 · 같은 굳힘 (도적 단검 · 마법사 구슬 = 던지는 단검, 엘프 화살 = 화살 아이템)
+    o.dmg = atkOf(p, kind === 'arrow' ? ITEMS.sarrow.dmg : ITEMS.dagger.dmg, false);
   } else if (kind === 'dagger') { o.vx = p.dir * ITEMS.dagger.speed * P; o.dmg = atkOf(p, ITEMS.dagger.dmg, false); }
   else if (kind === 'sarrow') { o.vx = p.dir * ITEMS.sarrow.speed * P; o.dmg = atkOf(p, ITEMS.sarrow.dmg, false); }
   else if (kind === 'dart') { o.vx = p.dir * ITEMS.dart.speed * P; o.dmg = atkOf(p, ITEMS.dart.dmg, false); }
@@ -264,10 +264,9 @@ export function shotStep(s: GameState) {
       }
     } else {
       const p = s.players[o.owner];
-      const weak = o.kind === 'orb' || o.kind === 'arrow' || o.kind === 'knife';
       for (const e of s.enemies) {
         if (!shotTouches(s, o, e, tolShot)) continue;
-        const r = hitEnemy(s, o.owner, e, o.dmg, { kind: o.kind, stun: weak ? false : undefined, dir: o.vx >= 0 ? 1 : -1, srcX: o.x - o.vx * 4 });
+        const r = hitEnemy(s, o.owner, e, o.dmg, { kind: o.kind, dir: o.vx >= 0 ? 1 : -1, srcX: o.x - o.vx * 4 });
         if (r) {
           o.life = 0;
           if (r === 'hit' && o.kind === 'dart') e.weak = Math.max(e.weak, ITEMS.dart.weakT);

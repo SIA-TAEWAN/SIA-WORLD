@@ -532,7 +532,7 @@ function enterPlay() {
   cur.inputs = online?.host ? online.host.inputs(mine) : online?.guest ? mine : read;
   const begin = () => {
     play()!.begin(cur.view, {
-      input: cur.inputs, sfx, me: cur.me,
+      input: cur.inputs, sfx, me: cur.me, hitstop: !cur.online,
       // 손님은 예측 판을 그리므로 게임 흐름은 확정 판 쪽(run.onTick)에서
       event: online?.guest ? () => {} : (e, s) => onGameEvent(e, s),
       frame: () => { if (online) online.pumpAt = performance.now(); frame(); },
