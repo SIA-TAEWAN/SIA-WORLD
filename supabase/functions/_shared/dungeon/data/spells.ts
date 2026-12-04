@@ -72,7 +72,7 @@ export const SPELL = {
   /** 번개: 쓰는 사람 깊이 ± depth px, 화면 가로 전체를 꿰뚫음 (갑옷 무시) */
   bolt: { depth: 52, dmg: 72 },
   /** 얼음 폭풍: 화면 전체, 보스 말고는 freezeT 틱 얼어붙음 */
-  ice: { dmg: 40, freezeT: 180 },
+  ice: { dmg: 40, freezeT: 480 },
   /** 가속: 두 사람 len 틱 빨라짐 (걷기 · 대시 ×%) */
   haste: { len: 900, pct: 140 },
   /** 대폭발: 화면 전체 큰 피해 (판마다 1번) */
@@ -80,7 +80,7 @@ export const SPELL = {
   /** 치유: 두 사람 최대 체력의 % */
   heal: { pct: 40 },
   /** 붙잡기: 화면의 졸개 (보스 · 큰 요괴 빼고) len 틱 멈춤 */
-  hold: { len: 240 },
+  hold: { len: 480 },
   /** 축복: 두 사람 len 틱 공격 +% · 받는 피해 -% */
   bless: { len: 900, atkPct: 25, defPct: 25 },
   /** 성스러운 일격: 쓰는 사람 len 틱 평타 +% (망령류에는 성스러운 무기처럼) */
