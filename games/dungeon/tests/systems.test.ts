@@ -328,6 +328,18 @@ describe('아이템 · 장비', () => {
     expect(e.hp).toBeLessThan(hp1);
     expect(e.vx).toBeGreaterThan(0);
   });
+  it('던지기 사이 기다림 (규칙 9): 단검을 연달아 눌러도 0.75초에 하나', () => {
+    const s = play(game('knight'));
+    give(s, 'dagger', 5);
+    const left = () => s.players[0].ring.reduce((a, b) => a + b, 0);
+    const n0 = left();
+    run(s, 1, INPUT.ITEM);
+    for (let i = 0; i < ITEMS.throwCd - 2; i++) { run(s, 1, 0); run(s, 1, INPUT.ITEM); i++; }
+    expect(n0 - left()).toBe(1);
+    run(s, 4, 0);
+    run(s, 1, INPUT.ITEM);
+    expect(n0 - left()).toBe(2);
+  });
   it('독침은 약하게 (느려지고 받는 피해 +25%) · 망치는 돌아온다 · 단검 · 화살', () => {
     const s = play(game('knight'));
     const e = foe(s, 'goblin', 250);
