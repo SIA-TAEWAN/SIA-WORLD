@@ -140,6 +140,11 @@ PROPS = {
         ('plate', 80, 0.55, '바닥 발판 (꺼짐) — foot = 발판 가운데'),
         ('plate-lit', ('same', 'plate'), 0.55, '바닥 발판 (켜짐)'),
     ]),
+    # 2차 (2026-12-04): 보스방 문 · 내려가는 계단
+    'props3': (2, 1, [
+        ('door', 300, 0.985, '보스방 문 (돌 아치, 안은 어둠) — 정면'),
+        ('stairs-down', 170, 0.5, '내려가는 계단 (바닥에 뚫린 돌 구멍) — foot = 구멍 가운데'),
+    ]),
 }
 
 
@@ -148,6 +153,10 @@ def build_props():
     meta = {}
     scale = {}
     ims = []
+    pj = os.path.join(OUT, 'prop', 'props.json')
+    if os.path.exists(pj):          # 원본 시트가 없는 것 (앞서 만든 것) 은 적힌 그대로 둔다
+        with open(pj, encoding='utf-8') as f:
+            meta = json.load(f).get('props', {})
     for sheet, (cols, rows, items) in PROPS.items():
         src = os.path.join(RAW, sheet + '.png')
         if not os.path.exists(src):

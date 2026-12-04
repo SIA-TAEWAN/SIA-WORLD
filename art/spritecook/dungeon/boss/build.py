@@ -76,10 +76,11 @@ BOSSES = {
         cells=dict(gallop=['g0', 'g1', 'g2', 'g3']),
         moves={},
     ),
+    # 불뱀 (2차): 붉은 짐승 → 불꽃 두른 뱀. walk2 = walk 를 물결로 휜 칸 (기어가는 두 번째 칸)
     'fireSnake': dict(
-        idle_h=280, holes=(24, 250),
-        sheets=[('fireSnake-1', 4, 2, ['idle', 'walk', 'breath', 'sweep', 'charge', 'cast', 'hit', 'down'], A)],
-        cells=dict(idle=['idle'], walk=['walk', 'idle'], breath=['breath'], sweep=['sweep'], charge=['charge'], cast=['cast'], hit=['hit'], down=['down']),
+        idle_h=280, holes=(24, 250), wave=dict(walk2='walk'),
+        sheets=[('fireSnake-2', 4, 2, ['idle', 'walk', 'breath', 'sweep', 'charge', 'cast', 'hit', 'down'], ['idle', 'walk', 'breath', 'charge', 'cast', 'hit'])],
+        cells=dict(idle=['idle'], walk=['walk', 'walk2'], breath=['breath'], sweep=['sweep'], charge=['charge'], cast=['cast'], hit=['hit'], down=['down']),
         moves=dict(breath='breath', sweep='sweep', charge='charge', volley='cast'),
     ),
     'imugi': dict(
@@ -96,13 +97,15 @@ BOSSES = {
     ),
     'gumiho': dict(
         idle_h=300, holes=True,
-        sheets=[('gumiho-1', 4, 2, ['idle', 'walk', 'vanish', 'attack', 'cast', 'charge', 'hit', 'down'], ['cast', 'hit'])],
-        cells=dict(idle=['idle'], walk=['walk'], vanish=['vanish'], attack=['attack'], cast=['cast'], charge=['charge'], hit=['hit'], down=['down']),
+        # 2차: 모든 칸 옆모습 (첫 시트는 idle · cast · vanish 가 앞을 보고 앉아 있었다)
+        sheets=[('gumiho-3', 4, 2, ['idle', 'walk', 'vanish', 'attack', 'cast', 'charge', 'hit', 'down'], ['cast', 'charge', 'hit', 'down'])],
+        cells=dict(idle=['idle'], walk=['walk', 'idle'], vanish=['vanish'], attack=['attack'], cast=['cast'], charge=['charge'], hit=['hit'], down=['down']),
         moves=dict(blink='vanish', blinkHit='attack', volley='cast', summon='cast', charge='charge'),
     ),
     'cloudYokai': dict(
         idle_h=300, holes=True,
-        sheets=[('cloudYokai-1', 4, 2, ['idle', 'walk', 'cast', 'ready', 'slam', 'roar', 'hit', 'down'], A)],
+        # 2차: slam = 배로 덮치는 낮은 칸 (첫 시트는 엉덩이를 든 키 큰 칸)
+        sheets=[('cloudYokai-2', 4, 2, ['idle', 'walk', 'cast', 'ready', 'slam', 'roar', 'hit', 'down'], A)],
         cells=dict(idle=['idle'], walk=['walk', 'idle'], cast=['cast'], ready=['ready'], slam=['slam'], roar=['roar'], hit=['hit'], down=['down']),
         moves=dict(bolt='cast', summon='cast', slamWarn='ready', slam='slam', volley='roar'),
     ),
@@ -113,8 +116,9 @@ BOSSES = {
         moves=dict(charge='charge', slamWarn='ready', slam='attack', stomp='stomp', throw='attack', breath='breath', summon='cast'),
     ),
     'bigWisp': dict(
-        idle_h=320, holes=True, hue=True,
-        sheets=[('bigWisp-1', 5, 2, ['idle', 'walk', 'walk2', 'ready', 'charge', 'jump', 'slam', 'cast', 'hit', 'down'], ['walk', 'walk2', 'ready', 'charge'])],
+        # 2차: 분홍 도깨비 → 큰 푸른 도깨비불 (초록 바탕 시트, 칸 아래 글자는 erase 로 지움)
+        idle_h=320, holes=(40, 400), tol=70, erase=[(0, 640, 2752, 800), (0, 1392, 2752, 1536)],
+        sheets=[('bigWisp-2', 5, 2, ['idle', 'walk', 'walk2', 'ready', 'charge', 'jump', 'slam', 'cast', 'hit', 'down'], A)],
         cells=dict(idle=['idle'], walk=['walk', 'walk2'], ready=['ready'], charge=['charge'], jump=['jump'], slam=['slam'], cast=['cast'], hit=['hit'], down=['down']),
         moves=dict(chargeWarn='ready', charge='charge', slamWarn='jump', slam='slam', summon='cast'),
     ),
@@ -214,8 +218,12 @@ def cutout(name, cfg):
     if name in cfg.get('unglyph', []):
         rgb = unglyph(rgb)
     bgc = bg_color(rgb)
+    if cfg.get('erase'):          # 칸 아래에 적힌 글자 띠: 배경색으로 덮는다
+        rgb = rgb.copy()
+        for x0, y0, x1, y1 in cfg['erase']:
+            rgb[y0:y1, x0:x1] = bgc.astype(np.uint8)
     dist = np.abs(rgb.astype(int) - bgc.astype(int)).max(axis=2)
-    cand = dist < 24
+    cand = dist < cfg.get('tol', 24)
     bg = flood_bg(cand)
     if cfg.get('holes'):
         thr, area = cfg['holes'] if isinstance(cfg['holes'], tuple) else (12, 2600)
@@ -225,6 +233,8 @@ def cutout(name, cfg):
     alpha = np.where(bg, 0.0, 1.0)
     edge = near & ~bg
     alpha[edge] = np.clip((dist[edge] - 8) / 110.0, 0.0, 1.0)
+    if cfg.get('tol'):            # 짙은 바탕 (초록): 가장자리에 남은 바탕빛을 지운다
+        alpha[edge & (dist < cfg['tol'] + 30)] = 0.0
     a3 = np.maximum(alpha, 1e-3)[..., None]
     col = bgc + (rgb.astype(float) - bgc) / a3
     out = np.dstack([np.clip(col, 0, 255), alpha * 255]).astype(np.uint8)
@@ -330,6 +340,19 @@ def split(rgba, cols, rows):
     return cells
 
 
+def wave(cell, amp=0.05, turns=1.5):
+    """칸을 가로로 물결치게 휜다 (세로로 밀기) — 뱀이 기어가는 두 번째 칸. 머리 쪽 (왼쪽) 은 덜 움직인다."""
+    h, w = cell.shape[:2]
+    a = int(round(h * amp)) + 1
+    out = np.zeros((h + a * 2, w, 4), np.uint8)
+    for x in range(w):
+        k = min(1.0, x / (w * 0.3))
+        dy = int(round(np.sin(x / w * turns * 2 * np.pi) * h * amp * k))
+        out[a + dy:a + dy + h, x] = cell[:, x]
+    ys = np.nonzero((out[..., 3] > 40).any(axis=1))[0]
+    return out[ys.min():ys.max() + 1]
+
+
 def build(kind):
     cfg = BOSSES[kind]
     print(kind)
@@ -343,6 +366,8 @@ def build(kind):
             if flips == A or nm in flips:
                 cell = cell[:, ::-1]
             sprites[nm] = cell
+    for nm, src_nm in cfg.get('wave', {}).items():
+        sprites[nm] = wave(sprites[src_nm])
     idle = sprites[cfg.get('idle', 'idle')]
     scale = cfg['idle_h'] / idle.shape[0]
     order, small = [], {}

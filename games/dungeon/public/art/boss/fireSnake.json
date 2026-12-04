@@ -1,8 +1,8 @@
 {
- "fw": 373,
- "fh": 352,
- "foot": 346,
- "cx": 172,
+ "fw": 394,
+ "fh": 312,
+ "foot": 306,
+ "cx": 197,
  "cols": 6,
  "faces": "left",
  "idleH": 280,
@@ -12,7 +12,7 @@
   ],
   "walk": [
    1,
-   0
+   8
   ],
   "breath": [
    2
@@ -41,7 +41,8 @@
   "charge",
   "cast",
   "hit",
-  "down"
+  "down",
+  "walk2"
  ],
  "moves": {
   "breath": "breath",

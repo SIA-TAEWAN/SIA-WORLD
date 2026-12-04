@@ -20,9 +20,9 @@
 | --- | --- | --- |
 | `foe/` | 요괴 12종 시트 (goblin · thrower · shield · captain · club · winged · undead · caster · slime · shadow · wisp · statueFoe) + `rock.png` (돌던지기 돌) | `<kind>.png` + `<kind>.json` `{ fw, fh, foot, cx, cols, faces:'left', stand, cells: { 이름: [칸…] } }` — `stand` = 서 있는 칸의 키 (화면 키 = `ENEMY_LOOK.height`) |
 | `boss/` | 보스 13 시트 + `rider` (말 탄 요괴 달리기 4칸) | 같은 형식 + `idleH` (서 있는 키), `moves` (엔진 기술 → 칸 이름) |
-| `prop/` | 계단 · 승강 발판 · 구름 발판 · 절벽 턱 · 굴 입구 · 문 (닫힘 / 열림) · 종 · 봉인 상자 (닫힘 / 열림) · 덫 상자 · 수레 · 나무통 · 울타리 · 미는 석상 · 불 뿜는 석상 · 돌 발판 (꺼짐 / 켜짐) | PNG 한 장씩 + `props.json` (크기 · 발 기준선) |
+| `prop/` | 보스방 문 (`door`) · 내려가는 계단 (`stairs-down`) · 계단 · 승강 발판 · 구름 발판 · 절벽 턱 · 굴 입구 · 문 (닫힘 / 열림) · 종 · 봉인 상자 (닫힘 / 열림) · 덫 상자 · 수레 · 나무통 · 울타리 · 미는 석상 · 불 뿜는 석상 · 돌 발판 (꺼짐 / 켜짐) | PNG 한 장씩 + `props.json` (크기 · 발 기준선) |
 | `icon/` | 반지 6 · 망치 · 기름병 · 독침 · 망토 · 큰 포션 · 단검, 주문 10 (`sp-<id>`), 부활 깃털 · 저주받은 무기 · 성검 | 96×96 PNG + `icons.json` |
-| `bg/` | 보스방 7 (`boss-<지역>`: tiger · rabbit · horse · sheep · monkey · rooster · dog), 엔딩 4 (`ending-<id>`), `title.webp`, `map.webp` (갈림길 양피지), `lift-cave` · `lift-cloud` (960×1472, 위아래로 이어짐), `floor-<지역>` 12 (1920×320, 좌우로 이어짐) — 로비 카드 바탕은 사이트에 싣지 않고 `art/spritecook/dungeon/card/card-bg.png` | webp + `bg.json` (groundY · meanColor) |
+| `bg/` | 보스방 7 (`boss-<지역>`: tiger · rabbit · horse · sheep · monkey · rooster · dog), 엔딩 4 (`ending-<id>`), `title.webp`, `map.webp` (갈림길 양피지), `lift-cave` · `lift-cloud` (960×1472, 위아래로 이어짐), `floor-<지역>` 12 (1920×320, 좌우로 이어짐), `room.webp` (숨은 방 한 화면), `wall-plank · bamboo · rock · stone` (좁은 구간 뒤쪽 벽, 192 높이, 좌우로 이어짐) — 로비 카드 바탕은 사이트에 싣지 않고 `art/spritecook/dungeon/card/card-bg.png` | webp + `bg.json` (groundY · meanColor) |
 
 ### 화면에서 쓰는 법 (`src/assets.ts` · `PlayScene`)
 
@@ -33,17 +33,30 @@
   - 대장 = `captain` 시트 (깃발이 그림에 있음), 그림자 무사 = `shadow` 시트 (물들이지 않음), 석상 요괴 = `statueFoe` 시트.
   - 보스 시트 · 그 지역 바닥 띠 · 승강 배경은 **장을 시작할 때** 불러온다 (`loadChapterArt`, 다른 장 것은 지움). 오는 동안은 옛 그림 → 코드 그림이 보인다.
 - **말 탄 요괴**: `rider` 시트 `gallop` 4칸 (키 190px).
-- **소품**: `PROP_LOOK` (수레 · 통 · 울타리 · 문 · 종 · 불 뿜는 석상) + `PROP_EXTRA` (열린 문 · 봉인 상자 · 열린 봉인 상자 · 덫 상자 · 발판 · 계단 · 승강 · 구름 · 절벽 턱 · 굴) + `STATUE_LOOK`. 덫 상자 그림 (붉은 자물쇠) 은 누구에게나 보이고 ☠️ 는 도적에게만. 불 뿜는 석상 그림은 왼쪽을 봐서 오른쪽으로 뿜을 때 뒤집는다. 승강 발판은 그림의 밧줄 · 난간 부분 (`rig` 프레임) 만 쓰고 널은 걷는 폭에 맞춰 코드로 깐다. 구름 승강은 구름 그림을 뒤쪽 끝에 줄지어 놓는다. 층 넘어가기 **내려가는 계단 구멍 · 보스방 문 · 좁은 구간 뒤쪽 벽 · 숨은 방 안** 은 아직 코드 그림.
+- **소품**: `PROP_LOOK` (수레 · 통 · 울타리 · 문 · 종 · 불 뿜는 석상) + `PROP_EXTRA` (열린 문 · 봉인 상자 · 열린 봉인 상자 · 덫 상자 · 발판 · 계단 · 승강 · 구름 · 절벽 턱 · 굴) + `STATUE_LOOK`. 덫 상자 그림 (붉은 자물쇠) 은 누구에게나 보이고 ☠️ 는 도적에게만. 불 뿜는 석상 그림은 왼쪽을 봐서 오른쪽으로 뿜을 때 뒤집는다. 승강 발판은 그림의 밧줄 · 난간 부분 (`rig` 프레임) 만 쓰고 널은 걷는 폭에 맞춰 코드로 깐다. 구름 승강은 구름 그림을 뒤쪽 끝에 줄지어 놓는다. 보스방 문 = `prop-door` (돌 아치 + 더하기로 얹는 붉은 빛), 내려가는 계단 = `prop-stairs-down` (지금 쓰는 장은 없음), 좁은 구간 뒤쪽 벽 = `wallKey(지역)` (황소 곳간 판자 · 대나무숲 대나무 울 · 동굴 바위 · 밤 골목 돌담, 구간 처음부터 이어 붙이고 구간 끝에서 `setCrop` 으로 자름, 처음에 4장 다 불러옴), 숨은 방 = `bg-room` (방에 들어갈 때 불러옴, `REGION_LOOK.room`). 넷 다 못 불러오면 예전 코드 그림.
 - **배경**: 보스방은 12지역 모두 그림 (공용 `b01 · b02 · b05 · b06 · b12` + 이 게임 `boss-<지역>` 7) — 보랏빛으로 어둡게 하던 것은 대체 경로로만 남음. 길 바닥은 `floor-<지역>` 두 장을 손으로 옮기고 (TileSprite 안 씀), 길 그림 땅 색으로 옅게 물들인 뒤 위쪽 이음매를 땅 색이 걷히는 띠로 가린다. **보스방에서는 바닥 띠를 쓰지 않는다** (보스방 그림에 제 바닥이 있어서 풀밭 띠가 곳간 마루를 덮으면 어색했다). 승강 배경 두 장은 `lift.t` 로 위아래로 옮긴다.
 - **아이콘**: 캔버스는 텍스처 `ico-<code>`, HTML (링 칸 · 링 고르기 · 상점 · 터치 버튼 · 직업 고르기의 주문 목록) 은 `ui/icons.ts iconHtml` — 이모지 위에 `<img>` (전체 주소) 를 얹고 불러와지면 이모지를 감춘다.
 - **타이틀 · 엔딩 · 지도 · 카드**: `TitleScene` 배경 = `title.webp` (왼쪽 위 하늘에 HTML 로고), 엔딩 = `ending-<엔딩 id>` (엔진의 `ENDINGS.bg` 는 못 불러왔을 때), 갈림길 지도 · 지나온 길 = `map.webp` 위에 (`.routemap.parch`), 로비 카드 = `python art/spritecook/dungeon/card/build.py` (`art/spritecook/dungeon/card/card-bg.png` + 다섯 주인공 서기 칸 → `shared/images/card-dungeon.png` 640×400 팔레트 PNG).
 
 ### 이름과 그림이 다른 것 · 아쉬운 것 (화면 확인 뒤)
 
-- 큰 도깨비불 = 분홍 도깨비, 불뱀 = 불붙은 붉은 짐승 (뱀으로 안 읽힘), 도깨비불 (졸개) = 빨간 아기 도깨비. 이름을 바꾸거나 다시 그릴 후보.
+- (2차에서 고침) 큰 도깨비불 = 큰 푸른 도깨비불, 불뱀 = 불꽃 갈기를 두른 붉은 뱀으로 새로 그렸다. 도깨비불 (졸개, `foe/wisp`) 은 처음부터 푸른 불꽃 시트였고 1장 보스가 부르는 것도 `wisp` 다 (2차 화면 확인에서 보스가 부른 것은 푸른 불꽃 셋이었다 — 빨간 아기 도깨비는 다시 보이지 않았고, `goblin` 졸개를 본 것으로 짐작).
+- (2차에서 고침) 구미호 = 모든 칸 옆모습 (걷기는 `walk` · `idle` 두 칸), 구름 요괴 `slam` = 배로 덮치는 낮은 칸 (칸 높이 445 → 387).
+- 불뱀 `walk2` 는 `walk` 칸을 코드 (build.py `wave`) 로 휜 칸이라 움직임이 작다. 큰 도깨비불 `cast` 칸 왼쪽 위에 작은 점 하나가 남아 있다.
 - 주인공은 도트, 요괴 · 보스 · 배경은 매끈한 그림 — 그림체 차이는 그대로.
-- 좁은 구간 뒤쪽 벽 (갈색 널판) · 내려가는 계단 · 보스방 문 · 숨은 방 안은 코드 그림.
+- 좁은 구간 뒤쪽 벽 · 보스방 문 · 숨은 방 안 · 내려가는 계단은 2차에서 그림으로 바꿨다 (위 「소품」).
 - 직업 고르기 화면: 다섯 주인공이 설명 창 뒤에 가려진다 (전부터 그랬음).
+
+### 2차 (2026-12-04, 144 크레딧 — `spritecook-assets.json` 의 `art2`)
+
+| 무엇 | 파일 | 만든 법 |
+| --- | --- | --- |
+| 큰 도깨비불 새 디자인 | `boss/bigWisp` | 졸개 `wisp` 시트를 참고로 5×2, 초록 바탕 (`tol` · `erase` — 칸 아래 글자 지움) |
+| 불뱀 새 디자인 | `boss/fireSnake` | 4×2 + `walk2` (`wave`) |
+| 구미호 옆모습 | `boss/gumiho` | 옛 시트의 `walk` 칸 하나만 참고로 올려 4×2 (시트 전체를 참고로 주면 앞을 보고 앉는 칸이 다시 나온다) |
+| 구름 요괴 덮치기 | `boss/cloudYokai` | 옛 시트 참고로 4×2 전체를 다시 |
+| 보스방 문 · 내려가는 계단 | `prop/door` · `prop/stairs-down` | `props3` 시트 (2칸), `foe/build.py prop` (있던 소품의 `props.json` 항목은 그대로 둠) |
+| 좁은 구간 벽 4종 · 숨은 방 | `bg/wall-*` · `bg/room` | `python art/spritecook/dungeon/bg/build.py extra` (그 항목만 `bg.json` 에 넣음) |
 
 ## 옛 그림 (대체용으로만 남음)
 
