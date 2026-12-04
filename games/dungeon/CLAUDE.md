@@ -83,3 +83,7 @@ npm run bot -- [runs] [class] [class2] [--route=…] [--seed=] [--sections] [--t
 npm run soak -- [runs] [--noise=‰] [--seed=] [--god]   # stall watchdog over classes · routes · solo / duo
 npm run pgcheck -- <pglite folder>    # 176_dungeon.sql + 190 in PGlite with bot chunks
 ```
+
+## Summary (moved from the root CLAUDE.md, 2026-12-04)
+
+`games/dungeon` (5310) — 시아던전, 가로본능 벨트스크롤 협동 액션 RPG (다섯 직업 · 1인 / 2인 협동, 한 판 8장 + 갈림길 · 상점). Integer fixed-tick rules in `supabase/functions/_shared/dungeon/`; runs are re-played in chunks by `dungeon-finish` (`176_dungeon.sql`, chunk helper `_shared/dungeon/server.ts`): the device sends a chunk when a chapter is cleared (1 시아코인 per verified chapter), on a continue, at the save points (next chapter start · shop entry · route entry; `dungeon_load` returns `resume_state` = that save point without refunding continues, `190_dungeon_fixes.sql`) and at the end; solo / duo rankings. 2P rooms = bubble netcode (rooms, host input streaming, guest rollback prediction, WebRTC) in `src/duo/`.

@@ -16,3 +16,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 - `npm run pgcheck -- <pg folder>` — runs every migration in PGlite and checks 142 (grants, start → finish with a re-played bot run, too fast / too late / mismatched score, ranking incl. admin, last week's top, themes). `<pg folder>` = a folder with `@electric-sql/pglite` ≥ 0.4 installed.
 - Lobby card `shared/images/card-swipe.png`: `npm run dev`, open `/games/swipe/scripts/card.html?xmas=0`, screenshot the 640×400 canvas (CSS scale).
 - Dev: `?local=1` (+ `&seed=123`, `&coins=500`, `&big=1` = start from a board with 384 · 192 · 96 · 48 (bonus tiles + big-number effects), `&xmas=1`).
+
+## Summary (moved from the root CLAUDE.md, 2026-12-04)
+
+`games/swipe` (5304) — 시아스와이프, 1인 4×4 숫자 합치기 퍼즐 (Threes 규칙). Rules in `supabase/functions/_shared/swipe/` (`config.ts` = numbers), re-played by `swipe-finish` (`142_swipe.sql`); themes `src/ui/themes.ts`; `npm test`, `npm run bot -- <runs> [noise]`, `npm run pgcheck -- <pg>`; dev `?local=1&seed=&coins=&big=1`. Imports spirit art from `games/pang`.
