@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tower/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="과일을 떨어뜨려 같은 과일끼리 합치고 수박을 만드는 물리 퍼즐" />
+    <title>시아과일</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍉</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="boot" class="connecting">불러오는 중…</div>
+    <div id="main" class="hidden">
+<div id="app">
+  <section id="home">
+    <div class="topbar"><a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span><span class="pill" id="coinPill" title="시아코인"></span><button class="btn rank" id="rankBtn">🏆 랭킹</button></div>
+    <div class="logo">시아과일</div>
+    <div class="sub">같은 과일을 합쳐 수박을 만들어요</div>
+    <canvas id="logoArt" aria-hidden="true"></canvas>
+    <div class="panel homebox">
+      <div class="line"><small>내 최고 점수</small><b id="homeBest">0</b></div>
+      <div class="line"><small>이번 주 1등</small><span id="homeWeek" data-nobrand>아직 없어요</span></div>
+      <div class="line"><small>만들어 본 과일</small><span id="homeTop">아직 없어요</span></div>
+    </div>
+    <button class="btn primary big" id="startBtn">시작</button>
+    <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️ 소리</button></div>
+    <div class="howto">
+      <p>좌우로 끌어 자리를 정하고, 손을 떼면 과일이 떨어져요.</p>
+      <p>같은 과일끼리 닿으면 한 단계 큰 과일로 합쳐져요. 이어서 합쳐지면 연쇄!</p>
+      <p>과일이 점선 위에 2초 넘게 걸치면 끝나요.</p>
+    </div>
+  </section>
+  <section id="game" class="hidden">
+    <div class="hud">
+      <button class="btn iconbtn" id="pauseBtn" aria-label="멈춤">II</button>
+      <div class="scorebox"><small>점수</small><b id="scoreNum">0</b></div>
+      <div class="panel nextbox"><small>다음</small><canvas id="nextCv" aria-label="다음 과일"></canvas></div>
+      <div class="panel bestbox" id="bestBox"><small>👑 최고</small><b id="bestNum">0</b></div>
+    </div>
+    <div id="playArea">
+      <div class="boardwrap"><canvas id="board" aria-label="과일 상자 — 좌우로 끌어 자리를 정하고 떼면 떨어져요 (키보드: 방향키, 스페이스)"></canvas></div>
+      <canvas id="ring" aria-label="과일 진화 순서: 체리에서 수박까지"></canvas>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+<div id="sab" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

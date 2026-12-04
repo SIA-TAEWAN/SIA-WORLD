@@ -35,6 +35,7 @@ export const GAMES: SmokeGame[] = [
   { dir: 'ace', name: '에이스', start: ['button.mode.arcade','#goBtn'] },
   { dir: 'block', name: '블록', start: ['#startBtn'] },
   { dir: 'swipe', name: '스와이프', start: ['#startBtn', '#hOk'] },
+  { dir: 'fruit', name: '과일', start: ['#startBtn'] },
   { dir: 'nyang', name: '집사', start: ['button.kitten','#adoptGo'] },
   { dir: 'box', name: '상자', start: ['#startBtn','canvas#board'] },
   { dir: 'traffic', name: '트래픽', start: ['#startBtn','canvas#board'] },
