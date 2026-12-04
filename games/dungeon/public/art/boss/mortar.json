@@ -1,0 +1,65 @@
+{
+ "fw": 461,
+ "fh": 352,
+ "foot": 346,
+ "cx": 243,
+ "cols": 6,
+ "faces": "left",
+ "idleH": 340,
+ "cells": {
+  "idle": [
+   0,
+   11
+  ],
+  "walk": [
+   1,
+   2
+  ],
+  "ready": [
+   3
+  ],
+  "attack": [
+   4
+  ],
+  "hit": [
+   5
+  ],
+  "sweep": [
+   6
+  ],
+  "throw": [
+   7
+  ],
+  "stomp": [
+   8
+  ],
+  "cast": [
+   9
+  ],
+  "down": [
+   10
+  ]
+ },
+ "order": [
+  "idle",
+  "walk",
+  "walk2",
+  "ready",
+  "attack",
+  "hit",
+  "sweep",
+  "throw",
+  "stomp",
+  "cast",
+  "down",
+  "idle2"
+ ],
+ "moves": {
+  "slamWarn": "ready",
+  "slam": "attack",
+  "throw": "throw",
+  "stomp": "stomp",
+  "sweep": "sweep",
+  "summon": "cast"
+ }
+}

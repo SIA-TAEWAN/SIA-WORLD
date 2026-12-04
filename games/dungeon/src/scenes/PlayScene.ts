@@ -1,9 +1,11 @@
 /**
  * 판 그리기: 엔진 상태(run.s)만 읽어서 그린다 (규칙은 엔진에). 고정 60틱 돌리기는 Run 이, 입력은 main 이 준다.
  *
- *  - 배경: 지역 그림(1920×960)을 0.5배로 위로 올려 그리고, 아래를 바닥색으로 이어 그려 걷는 폭 156px (PRD 「걷는 폭」).
- *    TileSprite 는 쓰지 않는다 (아이폰 메모리) — 같은 그림 세 장(가운데는 좌우 뒤집어 이음매가 안 보이게)을 옮긴다.
+ *  - 배경: 지역 그림(1920×960)을 0.5배로 위로 올려 그리고, 걷는 폭 156px (PRD 「걷는 폭」) 은 그 지역 바닥 띠 (floor-<지역>, 좌우로 이어짐) 로 덮는다.
+ *    TileSprite 는 쓰지 않는다 (아이폰 메모리) — 길 그림 세 장(가운데는 좌우 뒤집어 이음매가 안 보이게) · 바닥 띠 두 장 · 승강 배경 두 장을 손으로 옮긴다.
+ *    보스방은 한 화면 그림 (공용 b01… 또는 이 게임 boss-<지역>). 그 장의 보스 시트 · 바닥 띠 · 승강 배경은 장을 시작할 때 불러온다 (loadArt).
  *    좁은 구간(depth)은 뒤쪽에 벽, 어두운 구간(dark)은 배경 · 바닥만 어둡게, 승강 구간은 흐르는 벽 + 발판, 숨은 방은 따로 그린 동굴 방.
+ *  - 요괴 · 보스: 동작 시트 (assets.ts FOE_SHEETS, 왼쪽을 봄) 의 칸을 엔진 상태로 고른다 (foeFrame). 시트가 없으면 옛 그림 한 장 + 코드 연출.
  *  - 사람 · 요괴 · 소품 · 떨어진 것 · 석상: 발 y 로 앞뒤 순서. 높이 z 는 위로 올려 그리고 그림자는 땅에.
  *  - 장치: 황소 줄 경고 · 황소, 기름 불길 · 타는 건초, 불 뿜기, 발판(석상이 올라가면 빛남), 절벽 턱 힌트.
  *  - 효과: 베기 궤적 · 불꽃 · 숫자 · 주문 연출 (fx.ts · spellFx.ts).
@@ -14,8 +16,9 @@ import {
   bossPhase, bossStart, boltSpots, chapterOf, platesOf, sectionStart, statuePos, type BossDef, type Enemy, type GameEvent, type GameState, type Hero,
 } from '../rules.ts';
 import {
-  ART_FIT, BULL_KEY, ENEMY_LOOK, HORSE_KEY, PROP_LOOK, SHEETS, SHOT_KEYS, STATUE_LOOK, animOf, bgKey, dropTexKey, heroKey, loadRegionBg, regionLook,
-  REGION_LOOK, type HeroSheet,
+  ART_FIT, BULL_KEY, CODE_DRAWN, ENEMY_LOOK, FLOOR_MEAN, FOE_SHEETS, HORSE_KEY, PROP_EXTRA, PROP_LOOK, RIDER_KIND, SHEETS, SHOT_KEYS, STATUE_LOOK, animOf, bgKey,
+  bossBgOf, dropTexKey, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook,
+  REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx } from './fx.ts';
 import { SPELL_LOOK, playSpell } from './spellFx.ts';
@@ -25,8 +28,17 @@ import type { Run, Inputs } from '../game/run.ts';
 
 const W = 960, H = 540;
 const BG_SCALE = 0.5;
+/** 바닥 띠 (1920×320): 걷는 띠 위 끝 조금 위에서 화면 아래까지 */
+const STRIP_TOP = FLOOR_TOP - 8, STRIP_SCALE = (H - STRIP_TOP + 2) / 320;
 /** 그림 층 */
-const D_BG = 0, D_FLOOR = 1, D_STAGE = 2, D_WORLD = 100, D_FX = 2000, D_DIM = 3000, D_TOP = 3100;
+/** 사라졌다 나타난 보스가 베기 전에 서는 칸 (ready 칸이 없는 보스) · 내려찍기에서 공중 내내 덮치는 칸을 쓰는 보스 */
+const BLINK_WARN: Record<string, string> = { gumiho: 'walk', shadowBoss: 'cast', monkeyKing: 'ready' };
+const AIR_SLAM = new Set<string>(['cloudYokai']);
+/** 승강 발판의 밧줄 · 난간 그림 배율 */
+const LIFT_RIG = 1.25;
+/** 말 탄 요괴의 화면 키 (말 + 탄 요괴) */
+const RIDER_H = 190;
+const D_BG = 0, D_FLOOR = 1, D_STRIP = 1.1, D_FLOORFX = 1.2, D_STAGE = 2, D_WORLD = 100, D_FX = 2000, D_DIM = 3000, D_TOP = 3100;
 
 export interface PlayOpts {
   input: () => Inputs;
@@ -56,6 +68,18 @@ export class PlayScene extends Phaser.Scene {
   private bgImgs: Phaser.GameObjects.Image[] = [];
   private bgId = '';
   private floor!: Phaser.GameObjects.Graphics;
+  /** 바닥 띠 (두 장을 옮김) · 그 위에 덧칠 (길 그림 땅 색으로 물들임 · 위쪽 이음매 가리기) */
+  private floorImgs: Phaser.GameObjects.Image[] = [];
+  private floorFx!: Phaser.GameObjects.Graphics;
+  /** 이 장 그림 (보스 시트 · 바닥 띠 · 승강 배경) 을 불러온 장 id · 따로 불러 달라고 한 요괴 */
+  private artFor = '';
+  private asked = new Set<string>();
+  /** 요괴: 마지막 자리와 움직인 틱 (걷기 칸) · 깨어난 틱 (석상 요괴) · 기술 뒤 빈틈에 보일 칸 (보스) */
+  private foeAt = new Map<number, { x: number; y: number; tick: number; moved: number }>();
+  private wakeAt = new Map<number, number>();
+  private afterCell = new Map<number, string>();
+  /** 승강 배경이 흐른 거리 (도착하면 그 자리에 멈춤) */
+  private liftOff = 0;
   private stage!: Phaser.GameObjects.Graphics;
   private overlay!: Phaser.GameObjects.Graphics;
   private dim!: Phaser.GameObjects.Rectangle;
@@ -92,6 +116,7 @@ export class PlayScene extends Phaser.Scene {
     hiDpi(this);
     this.cameras.main.setBackgroundColor('#2b2350');
     this.floor = this.add.graphics().setDepth(D_FLOOR);
+    this.floorFx = this.add.graphics().setDepth(D_FLOORFX);
     this.stage = this.add.graphics().setDepth(D_STAGE);
     this.overlay = this.add.graphics().setDepth(D_FX - 1);
     this.dim = this.add.rectangle(W / 2, H / 2, W, H, 0x0a0618, 0.62).setDepth(D_DIM).setVisible(false);
@@ -100,6 +125,10 @@ export class PlayScene extends Phaser.Scene {
     this.spellText = this.add.text(W / 2, 215, '', { fontFamily: 'Jua, sans-serif', fontSize: '44px', color: '#ffe066', stroke: '#2a1a10', strokeThickness: 8 }).setOrigin(0.5).setDepth(D_TOP + 10).setVisible(false);
     this.fx = new Fx(this, D_FX);
     this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.bgImgs = []; this.bgId = '';
+    this.floorImgs = []; this.artFor = ''; this.asked.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear();
+    // 승강 발판 그림에서 밧줄 · 난간 기둥 부분만 (발판 널은 걷는 폭에 맞춰 코드로 그린다)
+    const lift = this.textures.exists('prop-lift') && !CODE_DRAWN.has('prop-lift') ? this.textures.get('prop-lift') : null;
+    if (lift && !lift.has('rig')) lift.add('rig', 0, 0, 0, 276, 236);
   }
 
   begin(run: Run, opts: PlayOpts) {
@@ -110,8 +139,31 @@ export class PlayScene extends Phaser.Scene {
     for (const o of this.shadows.values()) o.destroy();
     for (const o of this.labels.values()) o.destroy();
     this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.weakAt.clear(); this.punch.clear(); this.landAt.clear(); this.stopMs = 0; this.bannerUntil = 0;
+    this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.artFor = '';
+    // 지난 판에 미리 불러 둔 보스방 그림은 장이 바뀌며 지워졌을 수 있다 — 다시 미리 부르게
+    this.preBg = ''; this.bgFailed.clear();
     run.onTick = (events) => { for (const e of events) this.onEvent(e); };
+    this.loadArt();
     this.setBg(chapterOf(run.s).bg);
+  }
+
+  /** 이 장에서 쓰는 그림 (보스 시트 + 이어 나오는 보스 · 바닥 띠 · 승강 배경) 을 불러오고 다른 장 것은 지운다 */
+  private loadArt(s0?: GameState) {
+    const s = s0 ?? this.run?.s;
+    if (!s) return;
+    const ch = chapterOf(s);
+    if (this.artFor === ch.id) return;
+    this.artFor = ch.id;
+    // 지울 그림을 쓰고 있는 것부터 없앤다 (요괴 · 바닥 띠 · 승강 배경)
+    for (const [k, o] of this.sprites) if (/^e\d/.test(k) || k.startsWith('liftbg')) { o.destroy(); this.sprites.delete(k); }
+    for (const o of this.floorImgs) o.destroy();
+    this.floorImgs = [];
+    this.asked.clear();
+    const bosses: string[] = [];
+    for (let k: string | undefined = ch.boss.e; k && !bosses.includes(k); k = BOSSES[k as Enemy['kind']]?.next) bosses.push(k);
+    for (const e of s.enemies) if (BOSSES[e.kind] && !bosses.includes(e.kind)) bosses.push(e.kind);
+    const lifts = [...new Set(ch.sections.filter((sec) => sec.kind === 'lift').map((sec) => (sec.dir ?? 'up') as 'up' | 'down'))];
+    loadChapterArt(this, { bosses, floor: ch.id, lifts });
   }
 
   update(_t: number, delta: number) {
@@ -128,6 +180,8 @@ export class PlayScene extends Phaser.Scene {
   // ---------------- 배경 ----------------
 
   private preBg = '';
+  /** 불러오지 못한 보스방 그림 (이 판에서는 길 배경을 어둡게 대신 쓴다) */
+  private bgFailed = new Set<string>();
   private setBg(id: string) {
     if (this.bgId === id) return;
     this.bgId = id;
@@ -149,55 +203,103 @@ export class PlayScene extends Phaser.Scene {
     };
     // 지금 장의 길 · 보스방 배경만 남긴다
     const ch = this.run ? chapterOf(this.run.s) : null;
-    const keep = ch ? [ch.bg, ch.bossBg].filter((k) => k !== id && REGION_LOOK[k]) : [];
-    loadRegionBg(this, id, () => make(), keep);
+    const keep = ch ? [ch.bg, bossBgOf(ch)].filter((k) => k !== id && REGION_LOOK[k]) : [];
+    loadRegionBg(this, id, (ok) => {
+      // 보스방 그림을 못 불러옴: 다음 그리기부터 그 장의 길 배경 (어둡게) 으로
+      if (!ok && ch && id !== ch.bg) this.bgFailed.add(id);
+      make();
+    }, keep);
   }
 
   private drawBg(s: GameState, camPx: number) {
     const ch = chapterOf(s);
-    const id = s.bossRoom ? ch.bossBg : ch.bg;
+    // 장이 바뀌었으면 그 장 그림을 (손님 화면은 'chapter' 이벤트 없이 상태만 바뀔 수 있다)
+    if (this.artFor !== ch.id) this.loadArt(s);
+    const bossBg = bossBgOf(ch);
+    const bossMissing = bossBg === ch.bg || this.bgFailed.has(bossBg);
+    const id = s.bossRoom && !bossMissing ? bossBg : ch.bg;
     this.setBg(REGION_LOOK[id] ? id : ch.bg);
     // 보스방 그림은 길을 걷는 동안 미리 불러 둔다 (문을 지나자마자 빈 배경이 보이던 것)
-    if (!s.bossRoom && ch.bossBg !== ch.bg && REGION_LOOK[ch.bossBg] && this.preBg !== ch.bossBg && this.textures.exists(bgKey(ch.bg))) {
-      this.preBg = ch.bossBg;
-      loadRegionBg(this, ch.bossBg, () => {}, [ch.bg]);
+    if (!s.bossRoom && !bossMissing && REGION_LOOK[bossBg] && this.preBg !== bossBg && this.textures.exists(bgKey(ch.bg))) {
+      this.preBg = bossBg;
+      loadRegionBg(this, bossBg, (ok) => { if (!ok) this.bgFailed.add(bossBg); }, [ch.bg]);
     }
     const look = regionLook(this.bgId);
     const iw = 1920 * BG_SCALE;
-    // 보스방 그림이 따로 없는 지역: 길 배경을 어둡게 (보랏빛)
-    const dimBoss = !!s.bossRoom && ch.bossBg === ch.bg;
-    for (const o of this.bgImgs) o.setVisible(true).setTint(dimBoss ? 0x8272a8 : 0xffffff);
+    // 보스방 그림이 따로 없는 지역: 길 배경을 어둡게 (보랏빛). 지금은 12지역 모두 보스방 그림이 있어 대체일 뿐
+    const dimBoss = !!s.bossRoom && bossMissing;
+    for (const o of this.bgImgs) o.setVisible(true).setTint(dimBoss ? 0x8272a8 : look.tint ?? 0xffffff);
     if (this.bgImgs.length === 3) {
       const off = ((camPx % (iw * 2)) + iw * 2) % (iw * 2);
       this.bgImgs[0].x = -off;
       this.bgImgs[1].x = iw - off;
       this.bgImgs[2].x = iw * 2 - off;
     } else if (this.bgImgs.length === 1) this.bgImgs[0].x = 0;
-    // 이어 그리는 바닥 (그림 아래) + 옅은 가로 무늬 (줄 느낌)
+    // 이어 그리는 바닥 (그림 아래)
     const g = this.floor;
     g.clear();
     const imgBottom = this.bgImgs[0] ? this.bgImgs[0].y + this.bgImgs[0].height * BG_SCALE : FLOOR_TOP;
     if (!this.bgImgs.length) { g.fillStyle(0x4a6aa8, 1); g.fillRect(0, 0, W, FLOOR_TOP - 80); g.fillStyle(look.floor2, 1); g.fillRect(0, FLOOR_TOP - 80, W, 80); }
     g.fillStyle(look.floor, 1);
     g.fillRect(0, imgBottom - 1, W, H - imgBottom + 1);
-    g.fillStyle(look.floor2, 0.5);
-    for (let k = 0; k < 4; k++) g.fillRect(0, imgBottom + 10 + k * 16, W, 3);
-    g.fillStyle(0x000000, 0.06);
-    const step = 140;
-    const o = ((camPx % step) + step) % step;
-    for (let x = -o; x < W + step; x += step) {
-      g.fillEllipse(x + 30, FLOOR_TOP + 40, 40, 6);
-      g.fillEllipse(x + 100, FLOOR_TOP + 100, 52, 7);
-      g.fillEllipse(x + 60, FLOOR_TOP + 140, 46, 6);
+    const fx = this.floorFx;
+    fx.clear();
+    // 바닥 띠는 길에서만: 보스방 그림은 제 바닥 (곳간 마루 · 얼음 · 기와) 이 그려져 있어 그대로 두고, 그림 아래 끝만 땅 색으로 잇는다
+    const strip = !s.bossRoom && this.floorStrip(ch.id, camPx);
+    if (s.bossRoom) {
+      for (const o of this.floorImgs) o.setVisible(false);
+      fx.fillGradientStyle(look.floor, look.floor, look.floor, look.floor, 0, 0, 1, 1); fx.fillRect(0, imgBottom - 34, W, 34);
+    }
+    if (strip) {
+      // 바닥 띠를 길 그림의 땅 색 쪽으로 물들이고 (띠가 조금 더 진하다), 위쪽 이음매는 땅 색이 서서히 걷히는 띠로 가린다
+      // (띠와 땅 색이 많이 다른 지역 — 대나무숲 · 밤 골목 — 은 더 짙게 물들이고 더 길게 걷힌다)
+      const mean = FLOOR_MEAN[ch.id] ?? look.floor;
+      const far = Math.min(1, (Math.abs((mean >> 16) - (look.floor >> 16)) + Math.abs(((mean >> 8) & 255) - ((look.floor >> 8) & 255)) + Math.abs((mean & 255) - (look.floor & 255))) / 150);
+      fx.fillStyle(look.floor, 0.18 + 0.22 * far); fx.fillRect(0, STRIP_TOP, W, H - STRIP_TOP);
+      fx.fillGradientStyle(look.floor, look.floor, look.floor, look.floor, 1, 1, 0, 0); fx.fillRect(0, STRIP_TOP - 1, W, 26 + 30 * far);
+      fx.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.1, 0.1); fx.fillRect(0, FLOOR_TOP - 12, W, 12);
+      fx.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.1, 0.1, 0, 0); fx.fillRect(0, FLOOR_TOP, W, 22);
+    } else {
+      // 띠가 없을 때 (불러오는 중 · 못 불러옴): 옅은 가로 무늬 (줄 느낌)
+      g.fillStyle(look.floor2, 0.5);
+      for (let k = 0; k < 4; k++) g.fillRect(0, imgBottom + 10 + k * 16, W, 3);
+      g.fillStyle(0x000000, 0.06);
+      const step = 140;
+      const o = ((camPx % step) + step) % step;
+      for (let x = -o; x < W + step; x += step) {
+        g.fillEllipse(x + 30, FLOOR_TOP + 40, 40, 6);
+        g.fillEllipse(x + 100, FLOOR_TOP + 100, 52, 7);
+        g.fillEllipse(x + 60, FLOOR_TOP + 140, 46, 6);
+      }
     }
     // 걷는 띠 아래 가장자리
-    g.fillStyle(0x000000, 0.12);
-    g.fillRect(0, FLOOR_TOP + DEPTH_PX + 6, W, H - FLOOR_TOP - DEPTH_PX - 6);
+    fx.fillStyle(0x000000, 0.12);
+    fx.fillRect(0, FLOOR_TOP + DEPTH_PX + 6, W, H - FLOOR_TOP - DEPTH_PX - 6);
     if (dimBoss) {
-      g.fillStyle(0x140a28, 0.42); g.fillRect(0, imgBottom - 1, W, H - imgBottom + 1);
-      g.fillStyle(0x140a28, 0.35); g.fillRect(0, 0, W, 46);
-      g.fillStyle(0x140a28, 0.2); g.fillRect(0, 46, W, 40);
+      fx.fillStyle(0x140a28, 0.42); fx.fillRect(0, imgBottom - 1, W, H - imgBottom + 1);
+      fx.fillStyle(0x140a28, 0.35); fx.fillRect(0, 0, W, 46);
+      fx.fillStyle(0x140a28, 0.2); fx.fillRect(0, 46, W, 40);
     }
+  }
+
+  /** 바닥 띠 두 장을 카메라에 맞춰 옮긴다 (그림이 아직 없으면 false). 숨은 방에서는 hideFloor 가 감춘다 */
+  private floorStrip(region: string, camPx: number): boolean {
+    const key = floorKey(region);
+    if (FLOOR_MEAN[region] === undefined || !this.textures.exists(key)) {
+      for (const o of this.floorImgs) o.destroy();
+      this.floorImgs = [];
+      return false;
+    }
+    if (this.floorImgs.length !== 2 || this.floorImgs[0].texture.key !== key) {
+      for (const o of this.floorImgs) o.destroy();
+      this.floorImgs = [0, 1].map(() => this.add.image(0, STRIP_TOP, key).setOrigin(0, 0).setScale(STRIP_SCALE).setDepth(D_STRIP));
+    }
+    const w = this.floorImgs[0].width * STRIP_SCALE;
+    const off = ((camPx % w) + w) % w;
+    // 이음매에 틈이 안 보이게 1px 겹친다
+    this.floorImgs[0].setPosition(-off, STRIP_TOP).setVisible(true);
+    this.floorImgs[1].setPosition(w - off - 1, STRIP_TOP).setVisible(true);
+    return true;
   }
 
   /** 구간 모양: 좁은 구간 뒤쪽 벽 · 어두움 · 승강 구간 · 낮은 중력 · 지붕 위 추격 · 계단 / 보스방 문 · 절벽 턱 */
@@ -206,7 +308,7 @@ export class PlayScene extends Phaser.Scene {
     const g = this.stage;
     const last = ch.sections.length - 1;
     const look = regionLook(this.bgId);
-    this.curDark = s.bossRoom ? (ch.bossBg === ch.bg ? 30 : 0) : ch.sections[s.section]?.dark ?? 0;
+    this.curDark = s.bossRoom ? (bossBgOf(ch) === ch.bg || this.bgFailed.has(bossBgOf(ch)) ? 30 : 0) : ch.sections[s.section]?.dark ?? 0;
     interface Span { x0: number; x1: number; depth: number; dark: number; lift: boolean; dir: 'up' | 'down'; grav: number; scroll: number; exit: string; i: number }
     const spans: Span[] = [];
     ch.sections.forEach((sec, i) => {
@@ -221,7 +323,7 @@ export class PlayScene extends Phaser.Scene {
     for (const sp of spans) {
       const a = Math.max(0, sp.x0), b = Math.min(W, sp.x1);
       if (b <= a) continue;
-      if (sp.scroll) this.drawRoof(s, a, b, camPx, tick, sp.i);
+      if (sp.scroll) this.drawRoof(s, a, b, camPx, tick, sp.i, this.floorImgs.length > 0);
       if (sp.dark > 0) {
         const da = Math.min(0.8, sp.dark / 100 * 0.85);
         g.fillStyle(0x0a0618, da); g.fillRect(a, 0, b - a, H);
@@ -229,7 +331,7 @@ export class PlayScene extends Phaser.Scene {
         const litL = spans.some((o) => o.i === sp.i - 1 && o.dark > 0), litR = spans.some((o) => o.i === sp.i + 1 && o.dark > 0);
         for (let q = 0; q < 8; q++) { g.fillStyle(0x0a0618, da * (1 - (q + 1) / 9)); if (sp.x0 > 0 && !litL) g.fillRect(sp.x0 - (q + 1) * 14, 0, 14, H); if (sp.x1 < W && !litR) g.fillRect(sp.x1 + q * 14, 0, 14, H); }
       }
-      if (sp.lift) this.drawLift(s, a, b, sp.dir, tick);
+      if (sp.lift) this.drawLift(s, a, b, sp.x0, sp.dir, tick);
       if (sp.depth < DEPTH_PX) {
         // 뒤쪽 막힌 곳: 판자벽
         const wh = DEPTH_PX - sp.depth;
@@ -242,7 +344,7 @@ export class PlayScene extends Phaser.Scene {
       }
       if (sp.grav < 100) this.drawLowGravity(a, b, camPx, tick);
       // 구간 끝: 계단 (위 / 아래) · 보스방 문
-      if (sp.exit && sp.x1 > -20 && sp.x1 < W + 260) this.drawExit(sp.x1, sp.exit, sp.i === last, sp.depth, look.floor2, tick);
+      if (sp.exit && sp.x1 > -20 && sp.x1 < W + 260) this.drawExit(sp.x1, sp.exit, sp.i === last, sp.depth, look.floor2, tick, sp.i);
     }
     // 절벽 턱 (승강 구간 도중): 오른쪽 끝에 바위 턱 + 보랏빛 굴 입구
     const L = s.lift;
@@ -251,10 +353,18 @@ export class PlayScene extends Phaser.Scene {
       const sec = ch.sections[s.section];
       const down = sec?.dir !== 'up';
       const y = down ? H + 40 - k * (H + 120) : -80 + k * (H + 120);
-      g.fillStyle(0x4a3a5a, 1); g.fillRoundedRect(W - 70, y - 40, 120, 80, 14);
-      g.fillStyle(0x6a5a80, 1); g.fillRoundedRect(W - 70, y - 40, 120, 14, 6);
-      g.fillStyle(0xb388ff, 0.35 + 0.2 * Math.sin(tick / 4)); g.fillEllipse(W - 20, y - 70, 70, 90);
-      g.fillStyle(0x2a1040, 0.9); g.fillEllipse(W - 16, y - 66, 44, 64);
+      if (this.art('prop-ledge') && this.art('prop-cave')) {
+        // 절벽 턱 (그림은 왼쪽이 낭떠러지 — 화면 오른쪽 끝에서 안쪽으로 튀어나옴) + 그 위 보랏빛 굴 입구
+        this.extra('ledgeCave', 'prop-cave', W - 62, y - 38, D_STAGE + 0.4, 0.78);
+        this.extra('ledge', 'prop-ledge', W - 60, y - 40, D_STAGE + 0.5, 0.9);
+        const gl = this.sprite('ledgeGlow', 'glow');
+        gl.setPosition(W - 62, y - 110).setScale(3 + 0.3 * Math.sin(tick / 5)).setTint(0xb388ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.45).setDepth(D_STAGE + 0.45);
+      } else {
+        g.fillStyle(0x4a3a5a, 1); g.fillRoundedRect(W - 70, y - 40, 120, 80, 14);
+        g.fillStyle(0x6a5a80, 1); g.fillRoundedRect(W - 70, y - 40, 120, 14, 6);
+        g.fillStyle(0xb388ff, 0.35 + 0.2 * Math.sin(tick / 4)); g.fillEllipse(W - 20, y - 70, 70, 90);
+        g.fillStyle(0x2a1040, 0.9); g.fillEllipse(W - 16, y - 66, 44, 64);
+      }
       // 턱이 발판 높이 가까이 지날 때 뛰는 자리가 빛난다
       const near = Math.abs(y - (FLOOR_TOP + 60)) < 170;
       g.fillStyle(0xb388ff, (near ? 0.35 : 0.15) + 0.12 * Math.sin(tick / 3)); g.fillRect(W - GIMMICK.ledgeEdge - 30, FLOOR_TOP - 4, GIMMICK.ledgeEdge + 30, DEPTH_PX + 10);
@@ -264,47 +374,84 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  /** 승강 구간: 아래로 (동굴 — 흐르는 벽 줄무늬 + 나무 발판 + 난간) · 위로 (구름 목장 — 흐르는 하늘 + 구름 발판) */
-  private drawLift(s: GameState, a: number, b: number, dir: 'up' | 'down', tick: number) {
+  /**
+   * 승강 구간: 아래로 (동굴 — 흐르는 굴 벽 그림 + 나무 발판 + 밧줄 난간) · 위로 (구름 목장 — 흐르는 하늘 그림 + 구름 발판).
+   * 배경 그림 (960×1472, 위아래로 이어짐) 은 두 장을 손으로 옮긴다. 그림이 없으면 코드 줄무늬 · 구름.
+   */
+  private drawLift(s: GameState, a: number, b: number, x0: number, dir: 'up' | 'down', tick: number) {
     const g = this.stage;
     const moving = !!s.lift && !s.lift.arrived;
     const t = s.lift ? s.lift.t : 0;
     const v = moving ? (dir === 'up' ? 1 : -1) : 0;
+    // 흐르는 배경: 움직이는 동안만 자리를 새로 잡는다 (도착하면 그 자리에 멈춤)
+    const bgKeyName = liftBgKey(dir);
+    const bg = this.textures.exists(bgKeyName);
+    if (bg) {
+      const ih = 1472;
+      if (moving || !s.lift) this.liftOff = (((t * (dir === 'up' ? 5 : -4)) % ih) + ih) % ih;
+      for (let i = 0; i < 2; i++) {
+        const o = this.sprite(`liftbg${i}`, bgKeyName);
+        o.setOrigin(0, 0).setScale(1).setPosition(x0, this.liftOff - ih + i * ih - (i ? 1 : 0)).setDepth(D_FLOORFX + 0.2 + i * 0.01).setAlpha(1);
+      }
+    }
     if (dir === 'up') {
-      // 하늘이 아래로 흐른다: 옅은 하늘빛 + 지나가는 구름 조각 + 바람 줄
-      g.fillStyle(0x9fd0ff, 0.5); g.fillRect(a, 0, b - a, FLOOR_TOP + DEPTH_PX + 40);
-      const gap = 150;
-      const off = (((t * 5 * v) % gap) + gap) % gap;
-      for (let y = -gap + off, r = 0; y < H; y += gap, r++) {
-        for (let x = a + ((r * 211 + 60) % 300); x < b; x += 330) {
-          g.fillStyle(0xffffff, 0.75); g.fillEllipse(x, y, 150, 38); g.fillEllipse(x + 50, y - 16, 90, 34); g.fillEllipse(x - 46, y - 10, 80, 28);
+      if (!bg) {
+        // 하늘이 아래로 흐른다: 옅은 하늘빛 + 지나가는 구름 조각
+        g.fillStyle(0x9fd0ff, 0.5); g.fillRect(a, 0, b - a, FLOOR_TOP + DEPTH_PX + 40);
+        const gap = 150;
+        const off = (((t * 5 * v) % gap) + gap) % gap;
+        for (let y = -gap + off, r = 0; y < H; y += gap, r++) {
+          for (let x = a + ((r * 211 + 60) % 300); x < b; x += 330) {
+            g.fillStyle(0xffffff, 0.75); g.fillEllipse(x, y, 150, 38); g.fillEllipse(x + 50, y - 16, 90, 34); g.fillEllipse(x - 46, y - 10, 80, 28);
+          }
         }
       }
+      // 바람 줄
       if (moving) { g.fillStyle(0xffffff, 0.5); for (let i = 0; i < 9; i++) { const x = a + ((i * 173) % Math.max(1, b - a)); const y = (((t * 14 + i * 97) % H) + H) % H; g.fillRect(x, y, 3, 46); } }
-      // 구름 발판: 몽실몽실한 가장자리 + 흰 바닥
+      // 구름 발판: 흰 바닥 + 몽실몽실한 가장자리 (구름 그림을 뒤쪽 끝에 줄지어 놓는다 — 없으면 코드 타원)
       const top = FLOOR_TOP - 14, bot = FLOOR_TOP + DEPTH_PX + 16;
       g.fillStyle(0xc9def5, 1);
       for (let x = a + 30; x < b + 40; x += 84) g.fillEllipse(x, bot + 8, 110, 46);
-      g.fillStyle(0xffffff, 1); g.fillRect(a, top + 8, b - a, bot - top - 8);
-      for (let x = a + 10; x < b + 40; x += 76) g.fillEllipse(x, top + 10, 100, 40);
+      g.fillStyle(0xf4f8ff, 1); g.fillRect(a, top + 8, b - a, bot - top - 8);
+      if (this.art('prop-cloud')) {
+        for (let i = 0; i * 150 < 960 + 150; i++) {
+          const x = x0 + i * 150 + 10;
+          if (x < -130 || x > W + 130) continue;
+          this.extra(`cloud${i}`, 'prop-cloud', x, top + 16 + (i % 2) * 5, D_STAGE + 0.4, i % 3 === 1 ? 0.84 : 1, i % 2 === 1);
+        }
+      } else for (let x = a + 10; x < b + 40; x += 76) g.fillEllipse(x, top + 10, 100, 40);
       g.fillStyle(0xe4effb, 1);
-      for (let y = FLOOR_TOP + 30; y < bot - 10; y += 44) for (let x = a + ((y * 5) % 120); x < b; x += 240) g.fillEllipse(x, y, 120, 14);
+      for (let y = FLOOR_TOP + 46; y < bot - 10; y += 44) for (let x = a + ((y * 5) % 120); x < b; x += 240) g.fillEllipse(x, y, 120, 14);
       if (moving && Math.floor(tick) % 5 === 0) this.fx.burst(a + Math.random() * (b - a), bot + 14, [0xffffff, 0xdfeeff], 1, 1, 10, -2);
       return;
     }
-    g.fillStyle(0x2a2238, 0.7); g.fillRect(a, 0, b - a, FLOOR_TOP);
-    const gap = 70;
-    const off = (((t * 4 * v) % gap) + gap) % gap;
-    g.fillStyle(0x4a3e5e, 0.9);
-    for (let y = -gap + off; y < FLOOR_TOP; y += gap) g.fillRect(a, y, b - a, 10);
-    g.fillStyle(0x6a5a80, 0.5);
-    for (let y = -gap + off + 30; y < FLOOR_TOP; y += gap) for (let x = a + ((y * 7) % 90); x < b; x += 180) g.fillEllipse(x, y, 40, 14);
-    // 발판을 매단 밧줄
-    g.fillStyle(0x8a6a4a, 1); for (const x of [a + 90, b - 90]) g.fillRect(x, 0, 6, FLOOR_TOP - 8);
-    // 발판
-    g.fillStyle(0x8a5a3a, 1); g.fillRect(a, FLOOR_TOP - 8, b - a, DEPTH_PX + 20);
-    g.fillStyle(0x6b4a2e, 1);
+    if (!bg) {
+      g.fillStyle(0x2a2238, 0.7); g.fillRect(a, 0, b - a, FLOOR_TOP);
+      const gap = 70;
+      const off = (((t * 4 * v) % gap) + gap) % gap;
+      g.fillStyle(0x4a3e5e, 0.9);
+      for (let y = -gap + off; y < FLOOR_TOP; y += gap) g.fillRect(a, y, b - a, 10);
+      g.fillStyle(0x6a5a80, 0.5);
+      for (let y = -gap + off + 30; y < FLOOR_TOP; y += gap) for (let x = a + ((y * 7) % 90); x < b; x += 180) g.fillEllipse(x, y, 40, 14);
+    }
+    // 발판을 매단 밧줄 + 난간 기둥 (승강 발판 그림의 윗부분 — 없으면 코드 밧줄)
+    const rig = this.art('prop-lift') && this.textures.get('prop-lift').has('rig');
+    if (rig) {
+      for (let i = 0; i < 2; i++) {
+        const o = this.sprite(`liftrig${i}`, 'prop-lift', true) as Phaser.GameObjects.Sprite;
+        o.setFrame('rig').setOrigin(0.5, 1).setScale(LIFT_RIG).setPosition(x0 + 250 + i * 460, FLOOR_TOP + 12).setDepth(D_STAGE + 0.4);
+        // 밧줄은 화면 위 끝까지 (그림 위로 이어 그린다)
+        const topY = FLOOR_TOP + 12 - 236 * LIFT_RIG;
+        g.fillStyle(0x8a6a4a, 1);
+        for (const rx of [52.5, 221]) g.fillRect(o.x + (rx - 138) * LIFT_RIG - 5, 0, 10, Math.max(0, topY + 2));
+      }
+    } else { g.fillStyle(0x8a6a4a, 1); for (const x of [a + 90, b - 90]) g.fillRect(x, 0, 6, FLOOR_TOP - 8); }
+    // 발판 (걷는 폭 전체: 널 줄)
+    g.fillStyle(0x9a6a40, 1); g.fillRect(a, FLOOR_TOP - 8, b - a, DEPTH_PX + 20);
+    g.fillStyle(0x7a5030, 1);
     for (let y = FLOOR_TOP; y < FLOOR_TOP + DEPTH_PX + 10; y += 26) g.fillRect(a, y, b - a, 3);
+    g.fillStyle(0x000000, 0.08);
+    for (let r = 0, y = FLOOR_TOP - 8; y < FLOOR_TOP + DEPTH_PX + 10; y += 26, r++) for (let x = x0 + ((r * 97) % 200); x < b; x += 200) if (x >= a) g.fillRect(x, y + 3, 3, 23);
     g.fillStyle(0x2a1a10, 1); g.fillRect(a, FLOOR_TOP - 10, b - a, 5); g.fillRect(a, FLOOR_TOP + DEPTH_PX + 10, b - a, 6);
     // 앞 난간 기둥
     for (let x = a + 20; x < b; x += 120) { g.fillStyle(0x5a3a22, 1); g.fillRect(x, FLOOR_TOP + DEPTH_PX - 6, 8, 22); }
@@ -328,12 +475,12 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** 지붕 위 추격 (장터 지붕): 기와 바닥 + 용마루, 화면이 저절로 갈 때는 왼쪽 끝이 밀려온다는 표시 */
-  private drawRoof(s: GameState, a: number, b: number, camPx: number, tick: number, i: number) {
+  private drawRoof(s: GameState, a: number, b: number, camPx: number, tick: number, i: number, strip: boolean) {
     const g = this.stage;
     const top = FLOOR_TOP - 8;
-    g.fillStyle(0x3d4a66, 1); g.fillRect(a, top, b - a, H - top);
-    // 기와 줄 (가로 골 + 엇갈린 세로 금)
-    for (let r = 0, y = top + 8; y < H; y += 22, r++) {
+    // 기와 바닥: 바닥 띠 그림 (floor-rooster 가 기와) 이 있으면 그것, 없으면 코드로 기와 줄 (가로 골 + 엇갈린 세로 금)
+    if (!strip) { g.fillStyle(0x3d4a66, 1); g.fillRect(a, top, b - a, H - top); }
+    for (let r = 0, y = top + 8; y < H && !strip; y += 22, r++) {
       g.fillStyle(0x2c3650, 1); g.fillRect(a, y, b - a, 4);
       g.fillStyle(0x566688, 1); g.fillRect(a, y + 4, b - a, 3);
       g.fillStyle(0x2c3650, 0.8);
@@ -359,7 +506,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** 구간 끝: 계단 (위층 · 아래층) · 보스방으로 가는 큰 계단 · 보스방 문 */
-  private drawExit(x1: number, exit: string, last: boolean, depth: number, color: number, tick: number) {
+  private drawExit(x1: number, exit: string, last: boolean, depth: number, color: number, tick: number, sec: number) {
     const g = this.stage;
     const back = FLOOR_TOP + (DEPTH_PX - depth);
     if (exit === 'door') {
@@ -377,8 +524,10 @@ export class PlayScene extends Phaser.Scene {
     const n = last ? 9 : 6, sw = last ? 30 : 26, sh = last ? 22 : 20;
     const xs = x1 - n * sw - 6;
     if (up) {
-      // 오른쪽으로 올라가는 계단 (뒤 벽에 붙어 있음): 끝에 밝은 문
-      for (let i = 0; i < n; i++) {
+      // 오른쪽으로 올라가는 계단 (뒤 벽에 붙어 있음): 끝에 밝은 문. 돌계단 그림이 있으면 그것 (큰 계단은 더 크게)
+      const stairs = this.art('prop-stairs');
+      if (stairs) this.extra(`stairs${sec}`, 'prop-stairs', x1 - (n * sw) / 2 - 6, back + 12, D_STAGE + 0.4, (n * sw + 20) / 247);
+      for (let i = 0; i < n && !stairs; i++) {
         const x = xs + i * sw, y = back + 10 - (i + 1) * sh;
         g.fillStyle(color, 1); g.fillRect(x, y, sw * (n - i) + 6, sh + 1);
         g.fillStyle(0xffffff, 0.25); g.fillRect(x, y, sw * (n - i) + 6, 4);
@@ -388,18 +537,20 @@ export class PlayScene extends Phaser.Scene {
       const topY = back + 10 - n * sh;
       g.fillStyle(0xfff3c0, 0.35 + 0.15 * Math.sin(tick / 8)); g.fillEllipse(x1 - 20, topY - 50, 90, 150);
       g.fillStyle(0xffffff, 0.5); g.fillEllipse(x1 - 16, topY - 50, 44, 110);
-      this.label(`ex${Math.round(x1)}`, xs + 40, topY + 6, last ? '⬆ 왕좌로' : '⬆ 위층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
+      this.label(`ex${sec}`, xs + 40, topY + 6, last ? '⬆ 왕좌로' : '⬆ 위층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
     } else {
       // 내려가는 계단: 바닥에 뚫린 어두운 구멍 + 계단 단
       g.fillStyle(0x0a0614, 0.9); g.fillRoundedRect(xs, back + 20, n * sw, 100, 10);
       for (let i = 0; i < n; i++) { g.fillStyle(color, 1 - i * 0.12); g.fillRect(xs + i * sw, back + 24 + i * 12, sw - 2, 96 - i * 12); }
-      this.label(`ex${Math.round(x1)}`, xs + 60, back - 10, '⬇ 아래층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
+      this.label(`ex${sec}`, xs + 60, back - 10, '⬇ 아래층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
     }
   }
 
   /** 숨은 방 (작은 고정 화면): 동굴 벽 + 보랏빛, 오른쪽 끝이 나가는 곳 */
   private drawRoomBack(tick: number) {
     for (const o of this.bgImgs) o.setVisible(false);
+    for (const o of this.floorImgs) o.setVisible(false);
+    this.floorFx.clear();
     const g = this.floor;
     g.clear();
     g.fillStyle(0x1a1028, 1); g.fillRect(0, 0, W, H);
@@ -409,8 +560,9 @@ export class PlayScene extends Phaser.Scene {
     g.fillStyle(0x3a2a4a, 1); g.fillRect(0, FLOOR_TOP - 6, W, H - FLOOR_TOP + 6);
     g.fillStyle(0x2a1d38, 1); for (let k = 0; k < 4; k++) g.fillRect(0, FLOOR_TOP + 14 + k * 34, W, 3);
     // 나가는 곳
-    g.fillStyle(0x0a0614, 1); g.fillEllipse(W - 30, FLOOR_TOP + 40, 70, 180);
-    this.label('roomExit', W - 70, FLOOR_TOP - 40, '나가기 →', '#e8d8ff', 22, 0.6 + 0.4 * Math.sin(tick / 8));
+    if (this.art('prop-cave')) this.extra('roomExitCave', 'prop-cave', W - 96, FLOOR_TOP + 26, D_STAGE + 0.4, 0.95);
+    else { g.fillStyle(0x0a0614, 1); g.fillEllipse(W - 30, FLOOR_TOP + 40, 70, 180); }
+    this.label('roomExit', W - 96, FLOOR_TOP - 236, '나가기 →', '#e8d8ff', 22, 0.6 + 0.4 * Math.sin(tick / 8));
     this.label('roomName', W / 2, 90, '🕳️ 숨은 방', '#e8d8ff', 30, 1);
   }
 
@@ -424,6 +576,15 @@ export class PlayScene extends Phaser.Scene {
     }
     if (!sheet && o.texture.key !== tex) o.setTexture(tex);
     this.seen.add(key);
+    return o;
+  }
+  /** 그림 (public/art) 이 불러와졌나 — 코드로 대신 그린 것은 아님 */
+  private art(key: string): boolean { return this.textures.exists(key) && !CODE_DRAWN.has(key); }
+  /** 소품 그림 한 장 (PROP_EXTRA): 발 자리를 (x, y) 에 */
+  private extra(id: string, tex: string, x: number, y: number, depth: number, scale = 1, flip = false): Spr {
+    const look = PROP_EXTRA[tex];
+    const o = this.sprite(id, tex);
+    o.setOrigin(0.5, look.foot).setScale((look.height / o.height) * scale).setFlipX(flip).setPosition(x, y).setDepth(depth).setAlpha(1).setRotation(0).setTint(0xffffff);
     return o;
   }
   private shadow(key: string, x: number, y: number, w: number, alpha = 1) {
@@ -726,6 +887,133 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------------- 요괴 ----------------
 
+  /**
+   * 동작 시트의 칸 고르기 (요괴 · 보스): 엔진 상태 → 칸 번호 + 남겨 둔 코드 연출 (떨림 · 사라짐 · 날아가는 기울기).
+   * 보스 기술 칸은 시트 JSON 의 moves (엔진 기술 이름 → 칸 이름) 를 따르고, 예고 동안은 ready (없으면 그 기술 칸), 빈틈 처음 0.35초는 방금 쓴 칸.
+   */
+  private foeFrame(e: Enemy, s: GameState, sh: FoeSheet, boss: BossDef | undefined, tick: number, t: number, pc: (v: number) => number) {
+    const d = ENEMIES[e.kind];
+    const has = (n: string | undefined): n is string => !!n && !!sh.cells[n]?.length;
+    const first = (...names: (string | undefined)[]) => names.find(has) ?? 'idle';
+    const m = sh.moves;
+    // 움직였나 (걷기 칸): 틱마다 자리를 견준다
+    let at = this.foeAt.get(e.id);
+    if (!at) { at = { x: e.x, y: e.y, tick: s.tick, moved: -99 }; this.foeAt.set(e.id, at); }
+    if (at.tick !== s.tick) { if (at.x !== e.x || at.y !== e.y) at.moved = s.tick; at.x = e.x; at.y = e.y; at.tick = s.tick; }
+    const moving = s.tick - at.moved < 6;
+    let cell = 'idle', idx = -1, period = 8;
+    let dx = 0, dy = 0, rot = 0, sxk = 1, alpha = 1;
+    const hold = (name: string, i = 0) => { cell = name; idx = i; };
+    const loop = (name: string, per: number) => { cell = name; idx = -1; period = per; };
+    const stand = () => {
+      if (e.kind === 'winged') loop(first('fly', 'walk'), 6);
+      else if (e.kind === 'wisp') { if (moving && has('move')) hold('move'); else loop(first('walk', 'idle'), 9); }
+      else if (moving) loop(first('walk', 'idle'), boss ? 10 : 7);
+      else loop('idle', 32);
+      if (!boss && has('guard') && e.blockT > 0 && s.tick - e.blockT < 14) hold('guard');
+    };
+    const atkName = e.kind === 'caster' ? first('cast', 'attack') : e.kind === 'thrower' ? first('throw', 'attack') : first('attack', 'ready');
+    const atkLen = sh.cells[atkName]?.length ?? 1;
+    // 보스: 기술 → 칸 이름
+    const warnOf = (move: string) => first(m[`${move}Warn`], 'ready', m[move], move);
+    const cellOf = (move: string) => first(m[move], move, 'attack', 'ready');
+    const cast = first(m.summon, 'cast', 'roar', 'ready');
+    const after = (name: string) => { this.afterCell.set(e.id, name); };
+    switch (e.st) {
+      case 'sleep': hold(first('sleep', 'idle')); break;
+      case 'enter': case 'idle': case 'chase': case 'flee':
+        stand();
+        if (e.kind === 'statueFoe' && has('wake') && s.tick - (this.wakeAt.get(e.id) ?? -999) < 26) { hold('wake'); dx = Math.sin(tick * 2.2) * 2; }
+        break;
+      case 'turn': stand(); sxk = Math.max(0.2, Math.abs(Math.cos((t / COMBAT.turn) * Math.PI))); break;
+      case 'held': hold('idle'); break;
+      case 'wind': {
+        const q = Math.min(1, t / Math.max(1, d.atk.wind));
+        if (q < 0.8) { hold(first('ready', atkName)); dx = -e.dir * 4 * q; } else { hold(atkName, 0); dx = e.dir * 8; }
+        break;
+      }
+      case 'recover': if (t < 14) { hold(atkName, atkLen - 1); dx = e.dir * 6 * Math.max(0, 1 - t / 14); } else stand(); break;
+      case 'gwind': hold(first('grab', 'ready')); dx = -e.dir * 3; break;
+      case 'grab': hold(first('grab', 'attack')); dx = Math.sin(tick) * 2; break;
+      case 'swoop': hold(first('dive', 'attack')); break;
+      case 'rise': loop(first('fly', 'walk'), 5); break;
+      case 'tele': hold(first('ready', 'idle')); alpha = t < 10 ? 1 - t / 10 : Math.min(1, (t - 10) / 10); sxk = 0.6 + 0.4 * alpha; break;
+      case 'hurt': hold(first('hit', 'idle')); dx = Math.sin(tick * 2) * 3; break;
+      case 'air': hold(first('hit', 'idle')); rot = -e.dir * Math.min(0.7, t / 16); break;
+      case 'down': hold(first('down', 'hit')); if (boss) dx = Math.sin(tick * 2) * 2; break;
+      case 'getup':
+        if (t < COMBAT.enemyGetup * 0.55) hold(first('down', 'hit'));
+        else if (e.hp <= 0 && has('rise')) hold('rise');
+        else hold(first('ready', 'idle'));
+        break;
+      case 'dying':
+        hold(e.kind === 'slime' && has('split') && e.maxHp * 2 >= d.hp && t < 14 ? 'split' : first('down', 'hit'));
+        alpha = Math.max(0, 1 - t / (boss ? 120 : 40));
+        if (Math.floor(tick / 3) % 2) alpha *= 0.5;
+        if (boss) dx = Math.sin(tick * 1.3) * 6;
+        break;
+      // ---- 보스 ----
+      case 'bStag': case 'bDizzy': hold(first('hit', 'idle')); dx = Math.sin(tick * 2) * 5; break;
+      case 'bWarn': hold(warnOf('charge')); dx = Math.sin(tick * 1.5) * 3; after(cellOf('charge')); break;
+      case 'bCharge': loop(cellOf('charge'), 6); after(cellOf('charge')); break;
+      case 'bUp': hold(first(m.slamWarn, 'jump', 'ready', m.slam)); after(cellOf('slam')); break;
+      case 'bAir': {
+        const warn = boss ? pc(boss.slam.warn) : 60;
+        hold(e.t >= warn - 8 || AIR_SLAM.has(e.kind) ? cellOf('slam') : first(m.slamWarn, 'jump', 'ready', m.slam));
+        after(cellOf('slam'));
+        break;
+      }
+      case 'bThrow': hold(boss && e.t < pc(boss.throw.wind) - 4 ? first('ready', m.throw) : cellOf('throw')); after(cellOf('throw')); break;
+      case 'bStomp': {
+        const hit = first(m.slam, 'attack', m.stomp, 'stomp');
+        if (boss && e.t < pc(boss.stomp.warn) - 4) { hold(first(m.stomp === 'attack' ? 'ready' : m.stomp, 'stomp', 'ready')); if (e.t < 46) dy = -Math.max(0, Math.sin((e.t / 46) * Math.PI)) * 30; } else hold(hit);
+        after(hit);
+        break;
+      }
+      case 'bSummon': hold(cast); dx = Math.sin(tick * 1.5) * 2; break;
+      case 'bGap': if (t < 22 && has(this.afterCell.get(e.id))) hold(this.afterCell.get(e.id)!, -2); else stand(); break;
+      case 'bVolley': {
+        const c = first(m.volley, 'cast', 'throw', 'attack');
+        const wind = boss ? pc(boss.volley?.wind ?? 30) : 30;
+        if (e.t < wind) hold(c === 'cast' || c === 'roar' ? c : first('ready', c)); else { hold(c, -2); dx = e.dir * 6; }
+        after(c);
+        break;
+      }
+      case 'bBolt': { const c = first(m.bolt, 'cast', 'ready'); hold(c); if (boss && e.t < pc(boss.bolt?.warn ?? 60)) dx = Math.sin(tick * 1.5) * 2; after(c); break; }
+      case 'bBreath': {
+        const c = first(m.breath, 'breath', 'attack');
+        if (boss && e.t < pc(boss.breath?.warn ?? 55)) { hold(first('ready', c)); dx = -e.dir * 8 * Math.min(1, t / 30); } else { hold(c); dx = e.dir * 8 + Math.sin(tick * 2) * 2; }
+        after(c);
+        break;
+      }
+      case 'bGust': {
+        const c = first(m.gust, 'gust', 'cast');
+        if (boss && e.t < pc(boss.gust?.warn ?? 45)) hold(first(m.gustWarn, 'ready', c)); else { hold(c); dx = Math.sin(tick) * 3; }
+        after(c);
+        break;
+      }
+      case 'bSweep': {
+        const c = first(m.sweep, 'sweep', 'attack');
+        if (boss && e.t < pc(boss.sweep?.warn ?? 45)) { hold(first('ready', c)); dx = -e.dir * 6 * Math.min(1, t / 30); } else hold(c);
+        after(c);
+        break;
+      }
+      case 'bBlink': {
+        const out = boss?.blink?.out ?? 30;
+        const hit = first(m.blinkHit, 'slash', 'attack');
+        if (e.aimX === 1) { hold(first(m.blink, 'vanish', 'hit')); alpha = Math.max(0, 1 - t / 10); }
+        else if (e.t < out + pc(boss?.blink?.wind ?? 26)) { hold(first(BLINK_WARN[e.kind], 'ready', 'idle')); alpha = Math.min(1, (t - out) / 6); }
+        else { hold(hit); dx = e.dir * 18; }
+        after(hit);
+        break;
+      }
+      default: stand();
+    }
+    const list = sh.cells[cell] ?? sh.cells.idle ?? [0];
+    const i = idx === -1 ? Math.floor(tick / period + e.id) % list.length : idx === -2 ? list.length - 1 : Math.min(list.length - 1, idx);
+    return { frame: list[i] ?? 0, dx, dy, rot, sxk, alpha };
+  }
+
   private drawEnemy(e: Enemy, s: GameState, run: Run, sx: (x: number) => number, sy: (y: number) => number, tick: number) {
     const key = `e${e.id}`;
     const look = ENEMY_LOOK[e.kind];
@@ -733,12 +1021,103 @@ export class PlayScene extends Phaser.Scene {
     const boss = BOSSES[e.kind];
     const p = run.lerp(key, e.x, e.y, e.z);
     const x = sx(p.x), ground = sy(p.y);
-    let tex = look.key;
+    const pc = (v: number) => { const pace = boss ? bossPhase(e, boss).ph.pacePct : 0; return pace ? Math.floor((v * pace) / 100) : v; };
+    const piece = e.kind === 'slime' && e.maxHp * 2 < d.hp;
+    const t = e.t + run.alpha;
+    let y = ground - p.z / P;
+    let alpha = 1;
+    let o: Phaser.GameObjects.Sprite;
+    const sheet = this.textures.exists(foeKey(e.kind)) ? FOE_SHEETS[e.kind] : undefined;
+    let tint = 0xffffff;
+    if (sheet) {
+      // 동작 시트 (왼쪽을 봄): 발 기준선 = foot, 몸 가운데 = cx
+      const f = this.foeFrame(e, s, sheet, boss, tick, t, pc);
+      o = this.sprite(key, foeKey(e.kind), true) as Phaser.GameObjects.Sprite;
+      if (o.texture.key !== foeKey(e.kind)) o.setTexture(foeKey(e.kind), f.frame); else o.setFrame(f.frame);
+      const k = (look.height * (piece ? 0.6 : 1)) / sheet.h;
+      alpha = f.alpha;
+      if (e.kind === 'wisp') y += Math.sin(tick / 6 + e.id) * 5;
+      if (e.kind === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 6;
+      y += f.dy;
+      const flip = e.dir > 0;
+      o.setFlipX(flip).setOrigin(flip ? 1 - sheet.cx / sheet.fw : sheet.cx / sheet.fw, sheet.foot / sheet.fh)
+        .setScale(k * f.sxk, k).setRotation(f.rot).setPosition(x + f.dx, y).setAlpha(alpha).setDepth(D_WORLD + ground).setBlendMode(Phaser.BlendModes.NORMAL);
+    } else {
+      // 시트가 없다 (불러오는 중 · 못 불러옴): 옛 그림 한 장 + 코드 연출. 보스 시트는 장마다 불러오므로 여기서 한 번 더 청한다
+      if (!this.asked.has(e.kind)) { this.asked.add(e.kind); loadFoeSheet(this, e.kind, () => {}); }
+      const r = this.poseOld(e, s, key, look, boss, piece, x, y, ground, tick, t, pc);
+      o = r.o; alpha = r.alpha; y = r.y;
+      tint = look.oldTint ?? 0xffffff;
+      if (e.kind === 'statueFoe' && e.st === 'sleep') tint = 0x8c8c8c;
+    }
+    if (e.st === 'held') tint = 0xb8e4ff;
+    else if (e.weak > 0) tint = 0xc8ffb0;
+    if (boss && boss.phases.some((ph) => ph.armorFront) && e.hp * 100 <= e.maxHp * (boss.phases.find((ph) => ph.armorFront)?.fromPct ?? 0)) tint = 0xb8b0a8;
+    const sinceHit = e.hitT >= 0 ? s.tick - e.hitT : 99;
+    if (sinceHit < 6) tint = 0xff9090;
+    // 맞은 순간: 하얗게 번쩍 → 붉게, 몸이 맞은 쪽으로 밀렸다 돌아오고 살짝 찌그러진다 (시트 · 옛 그림 모두 자리 · 크기를 정한 뒤에 얹는다)
+    if (sinceHit < 2) o.setTintFill(0xffffff); else o.setTint(tint);
+    const pu = this.punch.get(e.id);
+    if (pu && e.st === 'dying') this.punch.delete(e.id);
+    else if (pu) {
+      const q = (s.tick - pu.t + run.alpha) / (pu.big ? 12 : 9);
+      if (q >= 1 || q < 0) this.punch.delete(e.id);
+      else {
+        const w = (1 - q) * (1 - q), amp = (boss ? 0.5 : 1) * (pu.big ? 16 : 10);
+        o.setPosition(o.x + pu.dir * amp * w + Math.sin(q * 28) * 3 * w, o.y);
+        o.setScale(o.scaleX * (1 - 0.14 * w), o.scaleY * (1 + 0.1 * w));
+      }
+    }
+    const shadowAlpha = e.st === 'bAir' ? Math.min(1, 0.4 + t / 60) : e.st === 'bBlink' ? 0.25 + 0.75 * alpha : d.ghost ? 0.6 : 1;
+    this.shadow(key, x, ground, d.bw * 2.6 * (piece ? 0.6 : 1), shadowAlpha);
+    const top = y - look.height * (piece ? 0.6 : 1);
+    const g = this.overlay;
+    if (boss) this.drawBossBody(e, boss, look, x, y, ground, top, tick, pc);
+    if (!sheet) {
+      // 옛 그림에는 깃발 · 보랏빛 기운이 없어 코드로 얹는다 (시트에는 대장 · 그림자 무사 제 그림이 있다)
+      if (e.kind === 'captain' && e.st !== 'dying') {
+        const fx0 = x - e.dir * 30;
+        g.lineStyle(4, 0x5a3a22, 1); g.lineBetween(fx0, y - 40, fx0, top - 34);
+        g.fillStyle(0xff4d4d, 1); g.fillTriangle(fx0, top - 34, fx0, top - 6, fx0 - e.dir * 38 + Math.sin(tick / 4) * 4, top - 20);
+      }
+      if (e.kind === 'shadow' && e.st !== 'dying') {
+        g.lineStyle(3, 0xb388ff, 0.5 + 0.3 * Math.sin(tick / 5)); g.strokeEllipse(x, ground, d.bw * 3.2, 22);
+        if (Math.floor(tick) % 6 === 0) this.fx.burst(x + (Math.random() - 0.5) * 40, y - Math.random() * 120, [0x8a5ad6, 0x2a1a40], 1, 1, 7, 1);
+      }
+    }
+    // 멈춤 (붙잡기 · 얼음 · 언데드 없애기)
+    if (e.st === 'held') {
+      g.lineStyle(3, 0xbff2ff, 0.8);
+      g.strokeEllipse(x, y - look.height * 0.25, d.bw * 2.8, 18);
+      g.strokeEllipse(x, y - look.height * 0.6, d.bw * 2.4, 16);
+    }
+    // 어지러움 · 굳음: 머리 위 별
+    if (e.st === 'bDizzy' || e.st === 'bStag' || (e.st === 'down' && boss)) {
+      for (let i = 0; i < 3; i++) { const a = tick / 8 + (i * Math.PI * 2) / 3; this.sparkle(x + Math.cos(a) * 50, top + 30 + Math.sin(a) * 12, tick, 0xffe066, 9); }
+    }
+    // 잡기 준비 · 깨어남 표시
+    if (e.st === 'gwind') this.label(`eg${e.id}`, x, top - 10, '!', '#ff4d4d', 34, 1, D_FX);
+    if (e.kind === 'statueFoe' && e.st === 'sleep' && s.players.some((q) => q.cls === 'thief' && q.mode === 'play')) this.sparkle(x + 20, top + 20, tick, 0xffe066, 8);
+    // 막음 (방패)
+    if (e.blockT > 0 && s.tick - e.blockT < 10) { g.lineStyle(5, 0x9fd6ff, 1 - (s.tick - e.blockT) / 10); g.beginPath(); g.arc(x + e.dir * 20, y - look.height * 0.5, 44, e.dir > 0 ? -1 : Math.PI - 1, e.dir > 0 ? 1 : Math.PI + 1); g.strokePath(); }
+    // 체력 막대 (맞은 뒤 3초, 보스는 정보판)
+    if (!boss && e.hitT >= 0 && s.tick - e.hitT < COMBAT.hpBarShow && e.st !== 'dying') {
+      const bw = 46, by = top - 10;
+      g.fillStyle(0x2a1a10, 0.85); g.fillRoundedRect(x - bw / 2 - 2, by - 2, bw + 4, 9, 3);
+      g.fillStyle(0xff4d6d, 1); g.fillRect(x - bw / 2, by, Math.max(0, bw * e.hp / e.maxHp), 5);
+    }
+  }
+
+  /** 옛 그림 (한 장 + 맞는 그림 + 448 공격 두 칸) 으로 그리기 — 시트를 못 불러왔을 때만. 걷기 · 공격은 코드 연출 (흔들기 · 늘이기 · 기울이기) */
+  private poseOld(e: Enemy, _s: GameState, key: string, look: (typeof ENEMY_LOOK)[keyof typeof ENEMY_LOOK], boss: BossDef | undefined, piece: boolean, x: number, y0: number, ground: number, tick: number, t: number, pc: (v: number) => number) {
+    const d = ENEMIES[e.kind];
+    let y = y0;
+    let tex = this.textures.exists(look.key) ? look.key : fallbackKey(e.kind);
+    const real = tex === look.key;
     let frame: number | undefined;
     const hurtLook = e.st === 'hurt' || e.st === 'air' || e.st === 'down' || e.st === 'dying' || e.st === 'bStag';
-    if (hurtLook && look.hit && this.textures.exists(look.hit)) tex = look.hit;
+    if (real && hurtLook && look.hit && this.textures.exists(look.hit)) tex = look.hit;
     // 보스 기술: 예고 (준비 칸) → 터지는 순간부터 (공격 칸)
-    const pc = (v: number) => { const pace = boss ? bossPhase(e, boss).ph.pacePct : 0; return pace ? Math.floor((v * pace) / 100) : v; };
     let act = 0; // 1 = 준비, 2 = 공격
     if (boss) {
       if (e.st === 'bWarn' || e.st === 'bUp' || e.st === 'bSummon' || (e.st === 'bThrow' && e.t < pc(boss.throw.wind) - 4) || (e.st === 'bStomp' && e.t < pc(boss.stomp.warn) - 4)) act = 1;
@@ -750,17 +1129,14 @@ export class PlayScene extends Phaser.Scene {
       else if (e.st === 'bSweep') act = e.t < pc(boss.sweep?.warn ?? 45) ? 1 : 2;
       else if (e.st === 'bBlink') act = e.aimX === 1 ? 0 : e.t < (boss.blink?.out ?? 30) + pc(boss.blink?.wind ?? 26) ? 1 : 2;
     }
-    if (act && look.atk && this.textures.exists(look.atk)) { tex = look.atk; frame = act - 1; }
-    const o = this.sprite(key, tex, frame !== undefined) as Phaser.GameObjects.Sprite;
+    if (real && act && look.atk && this.textures.exists(look.atk)) { tex = look.atk; frame = act - 1; }
+    const o = this.sprite(key, tex, true) as Phaser.GameObjects.Sprite;
     if (o.texture.key !== tex) o.setTexture(tex, frame);
     else if (frame !== undefined) o.setFrame(frame);
     const fit = ART_FIT[tex] ?? { fill: 0.9, foot: 0.95 };
     const fh = frame !== undefined ? 448 : o.height || 128;
-    const piece = e.kind === 'slime' && e.maxHp * 2 < d.hp;
-    const k = (look.height * (look.scale ?? 1) * (piece ? 0.6 : 1)) / (fh * fit.fill);
-    let y = ground - p.z / P;
+    const k = (look.height * (piece ? 0.6 : 1)) / (fh * fit.fill);
     let rot = 0, sxk = 1, syk = 1, alpha = 1, dx = 0;
-    const t = e.t + run.alpha;
     switch (e.st) {
       case 'enter': case 'idle': case 'chase':
         if (!d.ghost) y += -Math.abs(Math.sin(tick / 5 + e.id)) * 4;
@@ -802,70 +1178,14 @@ export class PlayScene extends Phaser.Scene {
       }
       default: break;
     }
-    // 방아 요괴처럼 공격 그림이 없는 보스: 준비는 움츠리고 공격은 앞으로 쏠림
+    // 공격 그림이 없는 보스: 준비는 움츠리고 공격은 앞으로 쏠림
     if (boss && act && frame === undefined && e.st !== 'bBlink') { if (act === 1) { syk *= 0.94; sxk *= 1.05; rot += -e.dir * 0.08; } else { rot += e.dir * 0.12; dx += e.dir * 10; } }
     if (e.kind === 'wisp') { y += Math.sin(tick / 6 + e.id) * 6; alpha *= 0.9; }
     if (e.kind === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 8;
     const flip = e.dir !== (frame !== undefined && look.atkFaces ? look.atkFaces[frame] : look.faces);
-    o.setFlipX(flip).setOrigin(0.5, fit.foot).setScale(k * sxk, k * syk).setRotation(rot).setPosition(x + dx, y).setAlpha(alpha).setDepth(D_WORLD + ground);
-    let tint = look.tint ?? 0xffffff;
-    if (e.kind === 'statueFoe' && e.st === 'sleep') tint = 0x8c8c8c;
-    if (e.st === 'held') tint = 0xb8e4ff;
-    else if (e.weak > 0) tint = 0xc8ffb0;
-    if (boss && boss.phases.some((ph) => ph.armorFront) && e.hp * 100 <= e.maxHp * (boss.phases.find((ph) => ph.armorFront)?.fromPct ?? 0)) tint = 0xb8b0a8;
-    const sinceHit = e.hitT >= 0 ? s.tick - e.hitT : 99;
-    if (sinceHit < 6) tint = 0xff9090;
-    // 맞은 순간: 하얗게 번쩍 → 붉게, 몸이 맞은 쪽으로 밀렸다 돌아오고 살짝 찌그러진다
-    if (sinceHit < 2) o.setTintFill(0xffffff); else o.setTint(tint);
-    const pu = this.punch.get(e.id);
-    if (pu && e.st === 'dying') this.punch.delete(e.id);
-    else if (pu) {
-      const q = (s.tick - pu.t + run.alpha) / (pu.big ? 12 : 9);
-      if (q >= 1 || q < 0) this.punch.delete(e.id);
-      else {
-        const w = (1 - q) * (1 - q), amp = (boss ? 0.5 : 1) * (pu.big ? 16 : 10);
-        o.setPosition(x + dx + pu.dir * amp * w + Math.sin(q * 28) * 3 * w, y);
-        o.setScale(k * sxk * (1 - 0.14 * w), k * syk * (1 + 0.1 * w));
-      }
-    }
-    o.setBlendMode(e.kind === 'wisp' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
-    const shadowAlpha = e.st === 'bAir' ? Math.min(1, 0.4 + t / 60) : e.st === 'bBlink' ? 0.25 + 0.75 * alpha : d.ghost ? 0.6 : 1;
-    this.shadow(key, x, ground, d.bw * 2.6 * (piece ? 0.6 : 1), shadowAlpha);
-    const top = y - look.height * (look.scale ?? 1) * (piece ? 0.6 : 1);
-    const g = this.overlay;
-    if (boss) this.drawBossBody(e, boss, look, x, y, ground, top, tick, pc);
-    // 대장 깃발
-    if (e.kind === 'captain' && e.st !== 'dying') {
-      const fx0 = x - e.dir * 30;
-      g.lineStyle(4, 0x5a3a22, 1); g.lineBetween(fx0, y - 40, fx0, top - 34);
-      g.fillStyle(0xff4d4d, 1); g.fillTriangle(fx0, top - 34, fx0, top - 6, fx0 - e.dir * 38 + Math.sin(tick / 4) * 4, top - 20);
-    }
-    // 그림자 무사: 보랏빛 기운
-    if (e.kind === 'shadow' && e.st !== 'dying') {
-      g.lineStyle(3, 0xb388ff, 0.5 + 0.3 * Math.sin(tick / 5)); g.strokeEllipse(x, ground, d.bw * 3.2, 22);
-      if (Math.floor(tick) % 6 === 0) this.fx.burst(x + (Math.random() - 0.5) * 40, y - Math.random() * 120, [0x8a5ad6, 0x2a1a40], 1, 1, 7, 1);
-    }
-    // 멈춤 (붙잡기 · 얼음 · 언데드 없애기)
-    if (e.st === 'held') {
-      g.lineStyle(3, 0xbff2ff, 0.8);
-      g.strokeEllipse(x, y - look.height * 0.25, d.bw * 2.8, 18);
-      g.strokeEllipse(x, y - look.height * 0.6, d.bw * 2.4, 16);
-    }
-    // 어지러움 · 굳음: 머리 위 별
-    if (e.st === 'bDizzy' || e.st === 'bStag' || (e.st === 'down' && boss)) {
-      for (let i = 0; i < 3; i++) { const a = tick / 8 + (i * Math.PI * 2) / 3; this.sparkle(x + Math.cos(a) * 50, top + 30 + Math.sin(a) * 12, tick, 0xffe066, 9); }
-    }
-    // 잡기 준비 · 깨어남 표시
-    if (e.st === 'gwind') this.label(`eg${e.id}`, x, top - 10, '!', '#ff4d4d', 34, 1, D_FX);
-    if (e.kind === 'statueFoe' && e.st === 'sleep' && s.players.some((q) => q.cls === 'thief' && q.mode === 'play')) this.sparkle(x + 20, top + 20, tick, 0xffe066, 8);
-    // 막음 (방패)
-    if (e.blockT > 0 && s.tick - e.blockT < 10) { g.lineStyle(5, 0x9fd6ff, 1 - (s.tick - e.blockT) / 10); g.beginPath(); g.arc(x + e.dir * 20, y - look.height * 0.5, 44, e.dir > 0 ? -1 : Math.PI - 1, e.dir > 0 ? 1 : Math.PI + 1); g.strokePath(); }
-    // 체력 막대 (맞은 뒤 3초, 보스는 정보판)
-    if (!boss && e.hitT >= 0 && s.tick - e.hitT < COMBAT.hpBarShow && e.st !== 'dying') {
-      const bw = 46, by = top - 10;
-      g.fillStyle(0x2a1a10, 0.85); g.fillRoundedRect(x - bw / 2 - 2, by - 2, bw + 4, 9, 3);
-      g.fillStyle(0xff4d6d, 1); g.fillRect(x - bw / 2, by, Math.max(0, bw * e.hp / e.maxHp), 5);
-    }
+    o.setFlipX(real ? flip : e.dir < 0).setOrigin(0.5, fit.foot).setScale(k * sxk, k * syk).setRotation(rot).setPosition(x + dx, y).setAlpha(alpha).setDepth(D_WORLD + ground);
+    o.setBlendMode(real && e.kind === 'wisp' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    return { o, alpha, y };
   }
 
   /** 보스 몸 둘레: 그림자 기운 · 사라질 때 연기 · 등 뒤 베기 · 쓰러질 때 연쇄 폭발 · 기 모으기 */
@@ -1052,14 +1372,23 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (pr.broken && pr.kind !== 'gate') return;
-    const look = PROP_LOOK[pr.kind];
-    const tex = pr.kind === 'gate' && pr.broken ? 'prop-gate-open' : look.key;
+    // 그림 고르기: 열린 문 · 봉인된 상자 (사슬 + 부적) · 봉인이 풀린 상자 (열려서 금빛) · 덫 상자 (붉은 자물쇠)
+    const base = PROP_LOOK[pr.kind];
+    let tex = base.key;
+    if (pr.kind === 'gate' && pr.broken) tex = 'prop-gate-open';
+    else if (pr.kind === 'chest' && pr.sealed && this.art('prop-chest-sealed')) tex = 'prop-chest-sealed';
+    else if (pr.kind === 'chest' && pr.sealed === 0 && this.art('prop-chest-open')) tex = 'prop-chest-open';
+    else if (pr.kind === 'chest' && pr.trap && this.art('prop-chest-trap')) tex = 'prop-chest-trap';
+    const real = this.art(tex);
+    // 코드 그림 (그림을 못 불러옴) 은 그 캔버스에 맞춘 옛 높이 · 발 자리로 (drawStatue 와 같이)
+    const look = PROP_EXTRA[tex] && real ? PROP_EXTRA[tex] : !real && base.code ? base.code : base;
     const o = this.sprite(key, tex);
     const k = look.height / o.height;
     const shake = s.tick - pr.hitT < 8 ? Math.sin(tick * 2.5) * 3 : 0;
     const y = ground - pr.alt;
-    o.setOrigin(0.5, look.foot).setScale(k).setPosition(x + shake, y).setDepth(D_WORLD + ground).setAlpha(pr.kind === 'gate' && pr.broken ? 0.75 : 1);
-    o.setFlipX(pr.kind === 'fireStatue' && pr.dir < 0);
+    o.setOrigin(0.5, look.foot).setScale(k).setPosition(x + shake, y).setDepth(D_WORLD + ground).setAlpha(pr.kind === 'gate' && pr.broken && !real ? 0.75 : 1);
+    // 불 뿜는 석상: 그림은 왼쪽을 보고, 코드 그림은 오른쪽을 본다
+    o.setFlipX(pr.kind === 'fireStatue' && (real ? pr.dir > 0 : pr.dir < 0));
     const g = this.overlay;
     if (pr.alt) {
       // 다락 선반
@@ -1068,23 +1397,27 @@ export class PlayScene extends Phaser.Scene {
       st.fillStyle(0x553a22, 1); st.fillRect(x - 50, y + 10, 8, pr.alt - 10); st.fillRect(x + 42, y + 10, 8, pr.alt - 10);
     } else this.shadow(key, x, ground, PROP_BODY[pr.kind].bw * 2.4);
     if (pr.trap && pr.kind === 'chest') {
-      // 붉은 자물쇠 (도적에게는 ☠️)
-      g.fillStyle(0xff3030, 1); g.fillRoundedRect(x - 9, y - 40, 18, 16, 3);
-      g.lineStyle(3, 0xff3030, 1); g.beginPath(); g.arc(x, y - 40, 6, Math.PI, 0); g.strokePath();
-      if (thief) this.label(`trap${pr.id}`, x, y - 80, '☠️', '#ffffff', 24, 0.8 + 0.2 * Math.sin(tick / 5), D_FX);
+      // 덫 상자: 붉은 자물쇠 (그림에 있다 — 없으면 코드로). 도적에게는 ☠️ 까지
+      if (tex !== 'prop-chest-trap') {
+        g.fillStyle(0xff3030, 1); g.fillRoundedRect(x - 9, y - 40, 18, 16, 3);
+        g.lineStyle(3, 0xff3030, 1); g.beginPath(); g.arc(x, y - 40, 6, Math.PI, 0); g.strokePath();
+      }
+      if (thief) this.label(`trap${pr.id}`, x, y - 96, '☠️', '#ffffff', 24, 0.8 + 0.2 * Math.sin(tick / 5), D_FX);
     }
     if (pr.glint && thief && !pr.broken) this.sparkle(x + 14, y - look.height * 0.6, tick, 0xffe066, 9);
     if (pr.sealed) {
-      // 봉인된 상자: 보랏빛 빛 + 쇠사슬 + 부적 (석상 기믹을 풀면 열림)
+      // 봉인된 상자: 보랏빛 빛 + 쇠사슬 + 부적 (석상 기믹을 풀면 열림) — 사슬 · 부적은 그림에 있다 (없으면 코드로)
       const gl = this.sprite(`sg${pr.id}`, 'glow');
       gl.setPosition(x, y - 30).setScale(2.4 + 0.2 * Math.sin(tick / 7)).setTint(0xb388ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.7).setDepth(D_WORLD + ground - 0.5);
-      g.lineStyle(5, 0x4a4458, 1); g.lineBetween(x - 40, y - 62, x + 40, y - 6); g.lineBetween(x + 40, y - 62, x - 40, y - 6);
-      g.lineStyle(2, 0xb0a8c8, 1); g.lineBetween(x - 40, y - 64, x + 40, y - 8); g.lineBetween(x + 40, y - 64, x - 40, y - 8);
-      g.fillStyle(0xfff3c0, 1); g.fillRect(x - 9, y - 50, 18, 30);
-      g.fillStyle(0xc0203a, 1); g.fillRect(x - 5, y - 46, 10, 3); g.fillRect(x - 2, y - 46, 4, 20); g.fillRect(x - 5, y - 30, 10, 3);
-      this.label(`seal${pr.id}`, x, y - 92, '봉인', '#e8d8ff', 18, 0.7 + 0.3 * Math.sin(tick / 8), D_FX);
+      if (tex !== 'prop-chest-sealed') {
+        g.lineStyle(5, 0x4a4458, 1); g.lineBetween(x - 40, y - 62, x + 40, y - 6); g.lineBetween(x + 40, y - 62, x - 40, y - 6);
+        g.lineStyle(2, 0xb0a8c8, 1); g.lineBetween(x - 40, y - 64, x + 40, y - 8); g.lineBetween(x + 40, y - 64, x - 40, y - 8);
+        g.fillStyle(0xfff3c0, 1); g.fillRect(x - 9, y - 50, 18, 30);
+        g.fillStyle(0xc0203a, 1); g.fillRect(x - 5, y - 46, 10, 3); g.fillRect(x - 2, y - 46, 4, 20); g.fillRect(x - 5, y - 30, 10, 3);
+      }
+      this.label(`seal${pr.id}`, x, y - 102, '봉인', '#e8d8ff', 18, 0.7 + 0.3 * Math.sin(tick / 8), D_FX);
       if (Math.floor(tick) % 8 === 0) this.fx.burst(x + (Math.random() - 0.5) * 60, y - 20 - Math.random() * 50, [0xb388ff, 0xffffff], 1, 1, 5, 1.5);
-    }
+    } else if (tex === 'prop-chest-open' && Math.floor(tick) % 10 === 0) this.fx.burst(x + (Math.random() - 0.5) * 40, y - 50 - Math.random() * 20, [0xffe066, 0xffffff], 1, 1, 5, 1.5);
     if (pr.kind === 'bell' && s.tick - pr.hitT < 30) {
       // 종이 울림: 퍼지는 소리 고리
       const k = (s.tick - pr.hitT) / 30;
@@ -1101,7 +1434,7 @@ export class PlayScene extends Phaser.Scene {
     if (x < -100 || x > W + 100) return;
     const key = `st${st.id}`;
     const o = this.sprite(key, STATUE_LOOK.key);
-    o.setOrigin(0.5, STATUE_LOOK.foot).setScale(STATUE_LOOK.height / o.height).setPosition(x, ground).setDepth(D_WORLD + ground);
+    o.setOrigin(0.5, CODE_DRAWN.has(STATUE_LOOK.key) ? 0.95 : STATUE_LOOK.foot).setScale(STATUE_LOOK.height / o.height).setPosition(x, ground).setDepth(D_WORLD + ground);
     o.setTint(s.solved & (1 << st.sec) ? 0xfff0c0 : 0xffffff);
     this.shadow(key, x, ground, 60);
   }
@@ -1119,6 +1452,15 @@ export class PlayScene extends Phaser.Scene {
         const x = sx(p.x), y = sy(p.y);
         if (x < -60 || x > W + 60) continue;
         const on = s.statues.some((q) => q.sec === i && q.c === c && q.r === r);
+        const lit = on || solved;
+        if (this.art('prop-plate') && this.art('prop-plate-lit')) {
+          // 돌 발판 그림 (꺼짐 / 켜짐) — 켜지면 둘레가 은은히 빛난다
+          if (lit) { g.fillStyle(0x9fe8ff, 0.18 + 0.1 * Math.sin(tick / 6)); g.fillEllipse(x, y - 2, 104, 40); }
+          const o = this.sprite(`pl${i}_${c}_${r}`, lit ? 'prop-plate-lit' : 'prop-plate');
+          const look = PROP_EXTRA[lit ? 'prop-plate-lit' : 'prop-plate'];
+          o.setOrigin(0.5, look.foot).setScale(look.height / o.height).setPosition(x, y).setDepth(D_STAGE + 0.6);
+          continue;
+        }
         g.fillStyle(0x6a6458, 1); g.fillEllipse(x, y, 64, 22);
         g.fillStyle(on || solved ? 0xffe066 : 0x9a9488, on || solved ? 0.7 + 0.3 * Math.sin(tick / 6) : 1); g.fillEllipse(x, y - 2, 52, 16);
         if (on || solved) { g.fillStyle(0xfff6c0, 0.25); g.fillEllipse(x, y - 4, 90, 34); }
@@ -1143,8 +1485,8 @@ export class PlayScene extends Phaser.Scene {
     }
     const o = this.sprite(key, look.key);
     o.setOrigin(0.5, 1).setScale(look.size / Math.max(1, o.width)).setPosition(x, y).setDepth(D_WORLD + sy(p.y)).setAlpha(blink ? 0.3 : 1);
-    o.setTint(d.kind === 'cursed' ? 0x7a3a5a : d.kind === 'holy' ? 0xfff0a0 : 0xffffff);
-    o.setRotation(d.kind === 'cursed' || d.kind === 'holy' ? -0.6 : 0);
+    o.setTint(CODE_DRAWN.has(look.key) ? (d.kind === 'cursed' ? 0x7a3a5a : d.kind === 'holy' ? 0xfff0a0 : 0xffffff) : 0xffffff);
+    o.setRotation((d.kind === 'cursed' || d.kind === 'holy') && CODE_DRAWN.has(look.key) ? -0.6 : 0);
     this.shadow(key, x, sy(p.y), look.size * 0.8, 0.7);
   }
 
@@ -1263,19 +1605,31 @@ export class PlayScene extends Phaser.Scene {
           continue;
         }
         if (h.kind === 'rider') {
-          // 말 탄 요괴: 달리는 말 (시아대전 그림) + 올라탄 도깨비 졸개
           const x = sx(h.x);
-          const horse = this.sprite(`rd${h.id}`, HORSE_KEY, true) as Phaser.GameObjects.Sprite;
-          if (horse.texture.frameTotal > 2) horse.setFrame(1 + (Math.floor(tick / 4) % 4));
-          const bob = Math.abs(Math.sin(tick / 2.5)) * -8;
-          const hk = 150 / horse.height;
-          horse.setOrigin(0.5, 0.92).setScale(hk).setFlipX(h.dir < 0).setPosition(x, y + bob).setRotation(h.dir * 0.04).setDepth(D_WORLD + y);
-          const gl = ENEMY_LOOK.goblin;
-          const rider = this.sprite(`rr${h.id}`, gl.key);
-          rider.setOrigin(0.5, 0.95).setScale(84 / (rider.height * 0.9)).setFlipX(h.dir !== gl.faces).setPosition(x - h.dir * 14, y + bob - 74).setRotation(h.dir * 0.18).setDepth(D_WORLD + y + 0.2).setTint(0xffd0d0);
-          this.shadow(`rd${h.id}`, x, y, 120);
+          const rs = this.textures.exists(foeKey(RIDER_KIND)) ? FOE_SHEETS[RIDER_KIND] : undefined;
+          if (rs) {
+            // 말 탄 요괴: 달리기 4칸 시트 (왼쪽을 봄)
+            const list = rs.cells.gallop ?? [0];
+            const o = this.sprite(`rd${h.id}`, foeKey(RIDER_KIND), true) as Phaser.GameObjects.Sprite;
+            const flip = h.dir > 0;
+            o.setFrame(list[Math.floor(tick / 4) % list.length]).setFlipX(flip).setOrigin(flip ? 1 - rs.cx / rs.fw : rs.cx / rs.fw, rs.foot / rs.fh)
+              .setScale(RIDER_H / rs.h).setPosition(x, y).setRotation(0).setDepth(D_WORLD + y);
+          } else {
+            // 시트가 없을 때: 달리는 말 (시아대전 그림) + 올라탄 도깨비 졸개
+            const horse = this.sprite(`rd${h.id}`, this.textures.exists(HORSE_KEY) ? HORSE_KEY : fallbackKey('goblin'), true) as Phaser.GameObjects.Sprite;
+            if (horse.texture.frameTotal > 2) horse.setFrame(1 + (Math.floor(tick / 4) % 4));
+            const bob = Math.abs(Math.sin(tick / 2.5)) * -8;
+            const hk = 150 / horse.height;
+            horse.setOrigin(0.5, 0.92).setScale(hk).setFlipX(h.dir < 0).setPosition(x, y + bob).setRotation(h.dir * 0.04).setDepth(D_WORLD + y);
+            const gl = ENEMY_LOOK.goblin;
+            if (this.textures.exists(gl.key)) {
+              const rider = this.sprite(`rr${h.id}`, gl.key);
+              rider.setOrigin(0.5, 0.95).setScale(84 / (rider.height * 0.9)).setFlipX(h.dir !== gl.faces).setPosition(x - h.dir * 14, y + bob - 74).setRotation(h.dir * 0.18).setDepth(D_WORLD + y + 0.2).setTint(0xffd0d0);
+            }
+          }
+          this.shadow(`rd${h.id}`, x, y, 130);
           if (Math.floor(tick) % 2 === 0) this.fx.dust(x - h.dir * 60, y, 2);
-          g.fillStyle(0xffffff, 0.5); for (let i = 0; i < 3; i++) g.fillRect(x - h.dir * (90 + i * 30) - 30, y - 30 - i * 26, 60, 3);
+          g.fillStyle(0xffffff, 0.5); for (let i = 0; i < 3; i++) g.fillRect(x - h.dir * (100 + i * 30) - 30, y - 40 - i * 30, 60, 3);
           continue;
         }
         const key = `bull${h.id}`;
@@ -1303,7 +1657,7 @@ export class PlayScene extends Phaser.Scene {
         continue;
       }
       if (h.kind === 'breath') {
-        const x = sx(h.x) + h.dir * 30, y = sy(h.y) - 70;
+        const x = sx(h.x) + h.dir * 30, y = sy(h.y) - 80;
         const grow = Math.min(1, h.t / 8) * Math.min(1, h.life / 10);
         const len = h.r * grow;
         for (let i = 0; i < 5; i++) {
@@ -1415,7 +1769,7 @@ export class PlayScene extends Phaser.Scene {
       case 'rise': { const q = foe(e.e); if (q) { this.fx.burst(X(q.x), Y(q.y) - 40, [0x8a5ad6, 0xd6aaff, 0x2a1a40], 24, 4, 9, 2); this.fx.number(X(q.x), Y(q.y) - 150, '다시 일어남!', '#d6aaff', 20); } o.sfx('twelveMagic', { rate: 0.5 }); break; }
       case 'split': { const q = foe(e.e); if (q) this.fx.burst(X(q.x), Y(q.y) - 30, [0x7a5030, 0xa87a4a], 18, 5, 8); o.sfx('survPop', { rate: 0.6 }); break; }
       case 'eTele': { const q = foe(e.e); if (q) { this.fx.burst(X(q.x), Y(q.y) - 70, [0xb388ff, 0x6a8aa8, 0xffffff], 20, 4, 7); this.fx.ring(X(q.x), Y(q.y), 10, 70, 0xb388ff, 20, 5); } o.sfx('twelveMagic', { rate: 1.6, volume: 0.5 }); break; }
-      case 'wake': { const q = foe(e.e); if (q) { this.fx.dust(X(q.x), Y(q.y), 12); this.fx.number(X(q.x), Y(q.y) - 160, '!', '#ff4d4d', 40); } o.sfx('logHit', { rate: 0.6 }); break; }
+      case 'wake': { this.wakeAt.set(e.e, s.tick); const q = foe(e.e); if (q) { this.fx.dust(X(q.x), Y(q.y), 12); this.fx.number(X(q.x), Y(q.y) - 160, '!', '#ff4d4d', 40); } o.sfx('logHit', { rate: 0.6 }); break; }
       case 'flee': o.sfx('survPop', { rate: 1.4 }); break;
       case 'hurt': {
         const h = hero(e.p);
@@ -1649,7 +2003,7 @@ export class PlayScene extends Phaser.Scene {
       case 'die': o.sfx('lose'); break;
       case 'continue': { const h = hero(e.p); this.fx.ring(X(h.x), Y(h.y), 20, 140, 0xffffff, 40, 10); o.sfx('survLevel'); break; }
       case 'clear': o.sfx('survBossDown'); break;
-      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.setBg(chapterOf(s).bg); break;
+      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.setBg(chapterOf(s).bg); break;
       default: break;
     }
     void VIEW_W;

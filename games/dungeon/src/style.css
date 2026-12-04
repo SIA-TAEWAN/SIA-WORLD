@@ -413,3 +413,35 @@ button{font:inherit;color:inherit}
   .res-card .score{font-size:26px}
   .res-card .btns .btn{min-height:38px;font-size:17px}
 }
+
+/* ---- 그림 아이콘 (public/art/icon): 이모지 위에 그림을 얹고, 불러와지면 이모지를 감춘다 ---- */
+.icw{position:relative;display:inline-block;width:1.3em;height:1.3em;vertical-align:middle;line-height:1.3}
+.icw .emo{display:block;text-align:center;font-size:.9em}
+.icw img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none;filter:drop-shadow(0 1px 0 rgba(42,26,16,.35))}
+.icw.ok img{opacity:1}
+.icw.ok .emo{visibility:hidden}
+.slot b .icw{width:1.45em;height:1.45em}
+.touch .ring b .icw{width:1.6em;height:1.6em}
+.shop-it .ic .icw{width:1.4em;height:1.4em}
+.rp .ico .icw{width:1.5em;height:1.5em}
+.note .sp{display:inline-flex;align-items:center;gap:2px;margin-right:6px;white-space:nowrap}
+.note .sp .icw{width:1.35em;height:1.35em}
+
+/* ---- 타이틀: 그림의 왼쪽 위 빈 하늘에 로고, 오른쪽에 단추 ---- */
+.title-left{align-self:start;justify-self:start;display:flex;flex-direction:column;gap:4px;padding:2vh 0 0 1vw}
+.title-left .logo{text-align:left}
+.title-left .sub{text-align:left;max-width:22em}
+
+/* ---- 갈림길 지도 · 지나온 길: 양피지 그림 위에 ---- */
+.routemap.parch{background:#f1dcae var(--map) center/cover no-repeat;border:2px solid var(--outline);border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.routemap.parch .link{height:0;border-top:2px dashed rgba(90,58,34,.7);background:none;width:12px}
+.routemap.parch .col b{color:#7a5a3a}
+.routemap.parch .col.now b{color:#c0203a}
+.routemap.parch .node{background:rgba(255,250,235,.72);border-color:rgba(90,58,34,.45)}
+.routemap.parch .node.visited{background:var(--accent);border-color:var(--outline)}
+.routemap.parch .node.choice{background:var(--white);border-color:#c0203a;box-shadow:0 0 0 2px rgba(192,32,58,.25)}
+.routemap.parch .node.sel{background:#9be27a}
+.routemap.parch .node.stop{background:#ffd9d9;border-color:#c0203a}
+.routemap.pathmap.parch{padding:4px 6px}
+.routemap.pathmap.parch .link{width:5px}
+@media (max-height:430px){.routemap.parch{padding:5px 6px}.routemap.pathmap.parch{padding:3px 2px}.routemap.pathmap.parch .link{width:2px;border-top-width:1px}.routemap.pathmap.parch .col{min-width:25px}}

@@ -1,0 +1,52 @@
+{
+ "fw": 373,
+ "fh": 352,
+ "foot": 346,
+ "cx": 172,
+ "cols": 6,
+ "faces": "left",
+ "idleH": 280,
+ "cells": {
+  "idle": [
+   0
+  ],
+  "walk": [
+   1,
+   0
+  ],
+  "breath": [
+   2
+  ],
+  "sweep": [
+   3
+  ],
+  "charge": [
+   4
+  ],
+  "cast": [
+   5
+  ],
+  "hit": [
+   6
+  ],
+  "down": [
+   7
+  ]
+ },
+ "order": [
+  "idle",
+  "walk",
+  "breath",
+  "sweep",
+  "charge",
+  "cast",
+  "hit",
+  "down"
+ ],
+ "moves": {
+  "breath": "breath",
+  "sweep": "sweep",
+  "charge": "charge",
+  "volley": "cast"
+ }
+}

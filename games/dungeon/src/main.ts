@@ -15,7 +15,7 @@ import {
   CHAPTERS, CLASSES, CLASS_IDS, ENDINGS, EQUIP, P, PERKS, RING_KINDS, RING_NAMES, ROUTES, SPELLS, chapterById, chapterOf, createGame, isCast, isMagicRing,
   type ClassId, type CommandKind, type GameEvent, type GameState,
 } from './rules.ts';
-import { HERO_IDS, HERO_INFO, faceUrl, type HeroId } from './assets.ts';
+import { HERO_IDS, HERO_INFO, endingBgOf, faceUrl, type HeroId } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { TitleScene } from './scenes/TitleScene.ts';
 import { PlayScene } from './scenes/PlayScene.ts';
@@ -26,7 +26,7 @@ import { mountTouch, isTouchDevice, type TouchUi } from './ui/touch.ts';
 import { $, closePop, esc, popOpen, popup, toast } from './ui/dom.ts';
 import { Hud, updateBossBar } from './ui/hud.ts';
 import { PhaseScreens, endingHtml, pathMapHtml } from './ui/screens.ts';
-import { ringIconHtml } from './ui/icons.ts';
+import { ringIconHtml, spellIconHtml, watchIcons } from './ui/icons.ts';
 import {
   LOCAL_BOT, LOCAL_CLASS, LOCAL_DUO, LOCAL_GOD, LOCAL_GOLD, LOCAL_LAG, LOCAL_LV, LOCAL_MODE, LOCAL_ROUTE, LOCAL_SEED, LOCAL_START, partnerOf,
 } from './net/local.ts';
@@ -170,7 +170,8 @@ const seenTips = new Set<string>(LOCAL_MODE ? [] : (() => { try { return JSON.pa
 const saveTips = () => { if (LOCAL_MODE) return; try { localStorage.setItem(TIP_STORE, JSON.stringify([...seenTips])); } catch { /* 저장 못 해도 계속 */ } };
 
 const STARS: Record<HeroId, number[]> = { knight: [5, 4, 4, 2], cleric: [4, 3, 4, 2], elf: [3, 3, 3, 4], thief: [2, 3, 2, 5], mage: [1, 2, 1, 3] };
-const spellList = (c: ClassId) => (CLASSES[c].spells.length ? CLASSES[c].spells.map((id) => `${SPELLS[id].name}(${SPELLS[id].learn})`).join(' · ') : '없음');
+const spellList = (c: ClassId) => (CLASSES[c].spells.length ? CLASSES[c].spells.map((id) => `<span class="sp">${spellIconHtml(id)}${SPELLS[id].name}(${SPELLS[id].learn})</span>`).join(' ') : '없음');
+watchIcons();
 
 // ---------------- 메뉴 ----------------
 function setMenu(html: string, cls: string) {
@@ -206,10 +207,11 @@ function showTitle() {
   const m = setMenu(`
     ${topbar('world')}
     <div class="title-main">
-      <div></div>
-      <div class="title-side">
+      <div class="title-left">
         <div class="logo">시아던전</div>
         <div class="sub">다섯 모험가가 요괴에게 빼앗긴 십이지 땅을 되찾아요</div>
+      </div>
+      <div class="title-side">
         ${best}
         <div class="menu-btns">
           ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))}${sv.at === 'shop' ? ' 깬 뒤 상점' : sv.at === 'route' ? ' 깬 뒤 갈림길' : ''} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
@@ -1068,7 +1070,9 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;
   // 엔딩 그림 (TitleScene): 지나온 길로 정해진 지역 배경 + 함께 깬 사람들
-  game.events.emit('dungeon-ending', won ? ENDINGS[s.ending]?.bg ?? 'r12' : '', s.players.filter((p) => p.mode !== 'gone').map((p) => p.cls));
+  // (엔딩 그림을 못 불러오면 엔진이 정한 지역 배경으로)
+  const endRegion = ENDINGS[s.ending]?.bg ?? 'r12';
+  game.events.emit('dungeon-ending', won ? endingBgOf(s.ending, endRegion) : '', s.players.filter((p) => p.mode !== 'gone').map((p) => p.cls), endRegion);
   const open = s.phase === 'end' && !won;
   const head = won ? '🎉 엔딩 — 요괴 궁궐을 되찾았어요!' : open ? '여기까지 열려 있어요' : s.phase === 'over' ? '게임 오버' : '그만두었어요';
   const sec = Math.floor(s.chapterT / 60);

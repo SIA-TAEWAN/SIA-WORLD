@@ -10,13 +10,16 @@ import {
   CHAPTER_COUNT, ENDINGS, GIMMICK, ITEMS, MAGIC_RINGS, REGIONS, ROUTES, SHOP, SHOP_RULES, chapterOf, endingExtra, endingOf, hasChapter, isMagicRing, ringIndex, ringItemOf,
   type CommandKind, type GameState, type Hero, type ShopItem,
 } from '../rules.ts';
-import { bgUrl, faceUrl } from '../assets.ts';
+import { bgUrl, faceUrl, localArt } from '../assets.ts';
 import { esc } from './dom.ts';
-import { ringEmoji } from './icons.ts';
+import { itemIconHtml } from './icons.ts';
 
 export const ZODIAC_EMOJI: Record<string, string> = {
   rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', sheep: '🐑', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷',
 };
+
+/** 갈림길 지도의 양피지 (public/art/bg/map.webp) — CSS 변수에는 전체 주소로 */
+const PARCH = () => `--map:url('${localArt('bg/map.webp')}')`;
 
 export interface ScreenCtx {
   queue(p: number, kind: CommandKind, value: number): void;
@@ -130,7 +133,7 @@ export class PhaseScreens {
     this.put(key, () => {
       const cards = items.map((o, j) => {
         const why = blocks[j] || (me.shopDone ? '다 샀음' : '');
-        const icon = ringItemOf(o.it.code) && isMagicRing(ringItemOf(o.it.code)!.k) ? `${ringEmoji(ringItemOf(o.it.code)!.k)}<i class="ringmark">💍</i>` : o.it.icon;
+        const icon = itemIconHtml(o.it.code, o.it.icon);
         return `<button class="shop-it ${why ? 'no' : ''}" type="button" data-buy="${o.i}" ${why ? 'disabled' : ''}>
           <span class="ic">${icon}</span><b>${esc(o.it.name)}</b>${o.it.note ? `<small>${esc(o.it.note)}</small>` : ''}
           <span class="pr">🪙 ${o.it.price}</span>${blocks[j] && blocks[j] !== '금화 부족' ? `<em>${blocks[j]}</em>` : ''}</button>`;
@@ -176,7 +179,7 @@ export class PhaseScreens {
       const friend = fr ? `<div class="friend"><img src="${faceUrl(fr.cls)}" alt=""> 친구: ${fr.routePick >= 0 ? `${esc(REGIONS[s.routeOpts[fr.routePick]]?.name ?? '')} 골랐어요` : '고르는 중…'}</div>` : '';
       return `<div class="panel phase-card route-card">
         <div class="shop-head"><h3>🗺️ 갈림길 — 어디로 갈까요?</h3><span class="timer" data-live="left"></span></div>
-        <div class="routemap">${map}</div>
+        <div class="routemap parch" style="${PARCH()}">${map}</div>
         <div class="choices">${cards}</div>
         ${friend}
         <div class="small">${s.players.length === 2 ? '둘이 다르게 고르면 하늘이 정해요. ' : ''}<span data-live="sec"></span>초 안에 안 고르면 저절로 정해져요</div>
@@ -197,7 +200,7 @@ export function pathMapHtml(s: GameState, cleared: number): string {
     }).join('');
     return `<div class="col"><b>${i + 1}장</b>${nodes}</div>`;
   }).join('<i class="link"></i>');
-  return `<div class="routemap pathmap" aria-label="지나온 길">${map}</div>`;
+  return `<div class="routemap pathmap parch" style="${PARCH()}" aria-label="지나온 길">${map}</div>`;
 }
 
 /** 엔딩 글 (다 깼을 때만): 지나온 길로 정해진 엔딩 제목 · 글 · 진짜 엔딩 한 줄. 그림은 TitleScene 이 뒤에 그린다 */

@@ -1,0 +1,189 @@
+"""시아던전 배경 만들기: raw/<name>-raw.png -> games/dungeon/public/art/bg/*.webp + bg.json, ../card/card-bg.png, all.png, seam/*.jpg.
+
+  boss-<region> · ending-<id> (2048x1152): 위 64 · 아래 128 잘라 2048x960 -> 1920x900 으로 줄이고 아래 맨 바닥 60px 를 이어 붙임
+      (shared/images/regions 의 b* 와 같은 방식). groundY = 바닥이 시작하는 줄 (960 기준, 재서 적음).
+  title · map: 1920x1080 으로 줄임.   card: 가운데 16:10 을 잘라 640x400 PNG (팔레트 256) -> ../card/card-bg.png
+      (로비 카드 바탕 — card/build.py 의 입력일 뿐이라 사이트에 싣지 않는다, bg.json 에도 없음).
+  lift-<kind> (1152x2048): 960 폭으로 줄이고 아래 끝 128px 를 위 끝에 겹쳐 최소 오차 이음선으로 섞음 -> 960x1472, 세로로 이어짐.
+  floors-a|b|c (2048x1152, 띠 4개): 흰 줄로 나뉜 띠를 찾아 자르고, 오른쪽 끝 128px 를 왼쪽 끝에 겹쳐 이음 -> 1920x320, 가로로 이어짐.
+
+쓰기: python build.py            (전부)
+"""
+import os, json, hashlib
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAW = os.path.join(HERE, 'raw')
+OUT = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'games', 'dungeon', 'public', 'art', 'bg'))
+SEAM = os.path.join(HERE, 'seam')
+W, H, OV, FEATHER = 1920, 960, 128, 10
+
+BOSS = ['tiger', 'rabbit', 'horse', 'sheep', 'monkey', 'rooster', 'dog']
+ENDINGS = ['moon-shrine', 'moon-roof', 'cave-shrine', 'cave-roof']
+FLOORS = {'floors-a': ['rat', 'ox', 'dragon', 'horse'], 'floors-b': ['tiger', 'rabbit', 'snake', 'sheep'], 'floors-c': ['monkey', 'rooster', 'dog', 'pig']}
+
+
+def raw(name):
+    return Image.open(os.path.join(RAW, name + '-raw.png')).convert('RGB')
+
+
+def seam_loop(a, ov=OV):
+    """a: (h, w + ov, 3) float. 오른쪽 끝 ov 를 왼쪽 끝에 겹쳐 섞는다 -> (h, w, 3). 좌우가 이어진다."""
+    h = a.shape[0]; w = a.shape[1] - ov
+    A = a[:, :ov]; B = a[:, w:w + ov]
+    d = ((A - B) ** 2).sum(2); d = d + np.roll(d, 1, 1)
+    cost = d.copy(); back = np.zeros(d.shape, np.int32); R = 3
+    for y in range(1, h):
+        prev = cost[y - 1]; best = np.full(ov, np.inf); arg = np.zeros(ov, np.int32)
+        for s in range(-R, R + 1):
+            sh = np.full(ov, np.inf)
+            if s >= 0: sh[s:] = prev[:ov - s] if s else prev
+            else: sh[:s] = prev[-s:]
+            sh = sh + abs(s) * 30.0
+            m = sh < best; best[m] = sh[m]; arg[m] = (np.arange(ov) - s)[m]
+        cost[y] += best; back[y] = arg
+    lo, hi = FEATHER + 2, ov - FEATHER - 2
+    c = np.zeros(h, np.int32); c[-1] = lo + int(np.argmin(cost[-1, lo:hi]))
+    for y in range(h - 1, 0, -1): c[y - 1] = np.clip(back[y, c[y]], lo, hi - 1)
+    x = np.arange(ov)[None, :]
+    wgt = np.clip((x - c[:, None]) / FEATHER * 0.5 + 0.5, 0, 1)[..., None]
+    out = a[:, :w].copy(); out[:, :ov] = B * (1 - wgt) + A * wgt
+    return out
+
+
+def to_img(arr):
+    return Image.fromarray(np.clip(arr + 0.5, 0, 255).astype(np.uint8))
+
+
+def save_webp(im, name, limit=250_000, q=80):
+    p = os.path.join(OUT, name)
+    while True:
+        im.save(p, 'WEBP', quality=q, method=6)
+        if os.path.getsize(p) < limit or q <= 60: break
+        q -= 4
+    return q
+
+
+def ground_y(im):
+    """아래에서 위로 올라가며 줄이 '민무늬' 가 아니게 되는 첫 줄 = 바닥 시작."""
+    a = np.asarray(im, np.float32)
+    base = a[-40:].mean((0, 1))
+    y = im.height - 1
+    while y > 0:
+        row = a[y]
+        if np.abs(row.mean(0) - base).max() > 14 or row.std(0).max() > 12: break
+        y -= 1
+    return y + 1
+
+
+def single(name):
+    """보스방 · 엔딩: 한 화면 그림 1920x960."""
+    im = raw(name).crop((0, 64, 2048, 64 + 960))
+    res = im.resize((W, 900), Image.LANCZOS)
+    canvas = Image.new('RGB', (W, H)); canvas.paste(res, (0, 0))
+    strip = res.crop((0, 896, W, 900)).resize((24, 1), Image.BOX).resize((W, 1), Image.BICUBIC)
+    canvas.paste(strip.resize((W, 60)), (0, 900))
+    return canvas
+
+
+def lift(name):
+    im = raw(name)
+    im = im.resize((960, round(im.height * 960 / im.width)), Image.LANCZOS)  # 960x1707
+    a = np.asarray(im, np.float32)[:1600]                                   # 1600 = 1472 + 128
+    out = seam_loop(a.transpose(1, 0, 2)).transpose(1, 0, 2)                # 세로로 이음
+    return to_img(out)
+
+
+def floor_bands(sheet):
+    """흰 줄로 나뉜 띠 4개의 (y0, y1)."""
+    a = np.asarray(sheet, np.float32)
+    white = (a.min(2) > 235).mean(1) > 0.9
+    ys = np.where(white)[0]
+    cuts = []
+    for y in ys:
+        if cuts and y - cuts[-1][1] <= 3: cuts[-1][1] = y
+        else: cuts.append([y, y])
+    edges = [0] + [v for c in cuts for v in (c[0], c[1] + 1)] + [sheet.height]
+    bands = [(edges[i], edges[i + 1]) for i in range(0, len(edges), 2) if edges[i + 1] - edges[i] > 120]
+    if len(bands) != 4:
+        q = sheet.height // 4; bands = [(i * q, (i + 1) * q) for i in range(4)]
+        print('  ! 띠를 못 찾아 4등분', cuts)
+    return bands
+
+
+def floor(sheet, band):
+    y0, y1 = band
+    m = 10                                             # 흰 줄 번짐을 피해 안쪽으로
+    im = sheet.crop((0, y0 + m, sheet.width, y1 - m))
+    a = seam_loop(np.asarray(im, np.float32))          # 2048 -> 1920
+    return to_img(a).resize((W, 320), Image.LANCZOS)
+
+
+def sha12(p):
+    return hashlib.sha256(open(p, 'rb').read()).hexdigest()[:12]
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True); os.makedirs(SEAM, exist_ok=True)
+    files = []
+    thumbs = []
+
+    def rec(name, im, kind, **extra):
+        q = None
+        if name.endswith('.webp'): q = save_webp(im, name, limit=extra.pop('limit', 250_000))
+        else:
+            im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(os.path.join(OUT, name), optimize=True)
+        p = os.path.join(OUT, name)
+        e = {'file': name, 'kind': kind, 'w': im.width, 'h': im.height, 'bytes': os.path.getsize(p), **extra}
+        files.append(e); thumbs.append((name, im))
+        print(name, im.size, q, os.path.getsize(p) // 1024, 'KB', extra)
+
+    for r in BOSS:
+        im = single('boss-' + r)
+        rec(f'boss-{r}.webp', im, 'boss', region=r, groundY=ground_y(im))
+    for e in ENDINGS:
+        im = single('ending-' + e)
+        rec(f'ending-{e}.webp', im, 'ending', ending=e, groundY=ground_y(im))
+    rec('title.webp', raw('title').resize((1920, 1080), Image.LANCZOS), 'title')
+    rec('map.webp', raw('map').resize((1920, 1080), Image.LANCZOS), 'map')
+    c = raw('card'); cw = round(c.height * 1.6)
+    card = c.crop(((c.width - cw) // 2, 0, (c.width + cw) // 2, c.height)).resize((640, 400), Image.LANCZOS)
+    card.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(os.path.join(HERE, '..', 'card', 'card-bg.png'), optimize=True)
+    thumbs.append(('card-bg.png', card))
+    for k in ('cave', 'cloud'):
+        im = lift('lift-' + k)
+        rec(f'lift-{k}.webp', im, 'lift', tile='vertical', seamChecked=True, limit=300_000)
+        two = Image.new('RGB', (960, 800)); two.paste(im.crop((0, im.height - 400, 960, im.height)), (0, 0)); two.paste(im.crop((0, 0, 960, 400)), (0, 400))
+        two.save(os.path.join(SEAM, f'lift-{k}.jpg'), quality=88)
+    for sheet_name, regions in FLOORS.items():
+        if not os.path.exists(os.path.join(RAW, sheet_name + '-raw.png')): continue
+        sheet = raw(sheet_name); bands = floor_bands(sheet)
+        for r, b in zip(regions, bands):
+            im = floor(sheet, b)
+            mean = [int(v) for v in np.asarray(im, np.float32).mean((0, 1))]
+            rec(f'floor-{r}.webp', im, 'floor', region=r, tile='horizontal', seamChecked=True, meanColor='#%02x%02x%02x' % tuple(mean), limit=120_000)
+            two = Image.new('RGB', (1200, 320)); two.paste(im.crop((1320, 0, 1920, 320)), (0, 0)); two.paste(im.crop((0, 0, 600, 320)), (600, 0))
+            two.save(os.path.join(SEAM, f'floor-{r}.jpg'), quality=88)
+
+    total = sum(f['bytes'] for f in files)
+    note = {
+        'note': 'boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. '
+                'lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py',
+        'totalBytes': total, 'files': files,
+    }
+    json.dump(note, open(os.path.join(OUT, 'bg.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('total', total // 1024, 'KB')
+
+    # 한눈에 보기
+    cw_, ch_ = 480, 270; cols = 4
+    rows = (len(thumbs) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * cw_, rows * ch_), (30, 30, 34))
+    for i, (name, im) in enumerate(thumbs):
+        t = im.copy(); t.thumbnail((cw_ - 8, ch_ - 8), Image.LANCZOS)
+        sheet.paste(t, ((i % cols) * cw_ + (cw_ - t.width) // 2, (i // cols) * ch_ + (ch_ - t.height) // 2))
+    sheet.save(os.path.join(HERE, 'all.png'))
+
+
+if __name__ == '__main__':
+    main()
