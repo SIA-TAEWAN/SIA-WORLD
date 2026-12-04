@@ -156,8 +156,8 @@ describe('Edge Function card-finish (Deno 규칙)', () => {
 describe('SIA WORLD 연결', () => {
   it('games.js · presence.js · ranking-dialog.js · deploy.yml 에 card', () => {
     expect(shared('games.js')).toMatch(/id: 'card'[\s\S]*?path: 'games\/card\/', image: 'shared\/images\/card-card.png', open: false/);
-    expect(shared('presence.js')).toContain("card: ['card-lobby']");
-    expect(shared('ranking-dialog.js')).toMatch(/TAB_ORDER = \[[^\]]*'card'\]/);
+    expect(shared('games.js')).toMatch(/id: 'card'[^}]*channels: \['card-lobby'\]/);
+    expect(shared('ranking-dialog.js')).toMatch(/TAB_INFO = \{[^}]*\bcard: CARD_INFO/);
     expect(shared('ranking-dialog.js')).toContain("card: { game: 'card'");
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
     // 테스트 · 빌드는 deploy.yml matrix 가 games/*/package.json 을 저절로 찾는다 (scripts/check-shared.sh 가 확인)

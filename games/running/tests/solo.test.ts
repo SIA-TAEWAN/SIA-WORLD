@@ -248,7 +248,8 @@ describe('접속 인원 채널 (shared/presence.js 의 enterGame)', () => {
   it('게임 쪽 채널 이름이 로비의 GAME_CHANNELS.race 와 같다', async () => {
     const { PRESENCE_TOPIC, LOBBY_MAX } = await import('../src/net/world');
     const src = readFileSync(new URL('../../../shared/presence.js', import.meta.url), 'utf8');
-    expect(src).toMatch(new RegExp(`race: \\['${PRESENCE_TOPIC}'\\]`));
+    const games = readFileSync(new URL('../../../shared/games.js', import.meta.url), 'utf8');
+    expect(games).toMatch(new RegExp(`id: 'race'[^}]*channels: \\['${PRESENCE_TOPIC}'\\]`));
     expect(src).toMatch(new RegExp(`GAME_MAX = ${LOBBY_MAX}\\b`));
   });
 });
