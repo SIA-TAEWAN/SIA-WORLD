@@ -89,6 +89,8 @@ export class GuestSession {
   readonly view: Run;
   /** 마지막 예측에서 확정 상태보다 앞서 돈 틱 수 (확인용) */
   ahead = 0;
+  /** 최근 예측 한 번에 걸린 가장 긴 시간 (ms, 확인용 — watchDuo 가 읽고 0 으로) */
+  predictMs = 0;
   private off: () => void;
   private lastAt: number;
   private needAt = -Infinity;
@@ -162,7 +164,11 @@ export class GuestSession {
       const out = this.mine.add(this.sending ? read() : 0, batch);
       if (out && this.sending) this.link.send({ t: 'gi', r: this.runId, q: out.q, l: out.l });
     }
-    if (ticks && this.started) this.repredict();
+    if (ticks && this.started) {
+      const t0 = performance.now();
+      this.repredict();
+      this.predictMs = Math.max(this.predictMs, performance.now() - t0);
+    }
     this.view.acc = this.localAcc;
   }
 

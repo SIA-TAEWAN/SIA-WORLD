@@ -173,7 +173,7 @@ describe('ChunkSender', () => {
   const noSleep = { retryMs: [1, 1], sleep: () => Promise.resolve() };
 
   it('조각을 순서대로 보내고, 서버(테스트 모드)가 같은 점수로 받는다', async () => {
-    const api = createLocalApi({ coins: 0, locked: true, seed: 5 });
+    const api = createLocalApi({ coins: 0, locked: true, seed: 2 }); // 규칙 6(중력): 시드 5 는 봇이 1200틱 안에 끝남
     const st = await api.start('rat', 1);
     const { run, chunks } = playTwo(st.seed);
     const sender = new ChunkSender(api, st.run, noSleep);
@@ -186,7 +186,7 @@ describe('ChunkSender', () => {
   });
 
   it('통신 오류는 다시 보내고, 다시 보낼 때는 처음 묶음 그대로 · 그 뒤 줄 선 조각은 다음에', async () => {
-    const local = createLocalApi({ coins: 0, locked: true, seed: 9 }); // 규칙 5(연사 절반): 시드 6 은 봇이 1200틱 안에 끝남
+    const local = createLocalApi({ coins: 0, locked: true, seed: 10 }); // 봇이 1200틱 넘게 버티는 시드 (규칙 5: 6 → 9, 규칙 6: 9 → 10)
     const st = await local.start('rat', 1);
     const { run, chunks } = playTwo(st.seed);
     let fail = 3;

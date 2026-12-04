@@ -40,9 +40,9 @@
 | 키 | 파일 | | 키 | 파일 |
 | --- | --- | --- | --- | --- |
 | food-0 (0점~) | food-apple | | item-shoes | item-shoes |
-| food-1 (1000) | food-persimmon | | item-candyRange | item-candy-blue |
-| food-2 (2000) | food-chamoe | | item-candySpeed | item-candy-yellow |
-| food-3 (3000) | food-peach | | item-candyRate | item-candy-red |
+| food-1 (1000) | food-persimmon | | item-candyRange | item-candy-pink (red 를 분홍으로 색만 바꿈, 12-04) |
+| food-2 (2000) | food-chamoe | | item-candySpeed | item-candy-blue |
+| food-3 (3000) | food-peach | | item-candyRate | item-candy-yellow |
 | food-4 (5000) | food-watermelon | | item-umbrella | item-umbrella |
 | food-5 (7000) | food-grape | | item-clock | item-clock |
 | food-6 (10000) | food-pouch | | | |
