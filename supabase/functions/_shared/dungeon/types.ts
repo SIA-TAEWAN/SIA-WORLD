@@ -85,6 +85,8 @@ export interface Hero {
   holy: number;
   /** 특수 버튼 기다리는 시간 (성직자 언데드 없애기) */
   spCd: number;
+  /** 다음 던지기까지 남은 틱 (규칙 9) */
+  itemCd: number;
   /** 마법사 마력 방패 (장마다 1) */
   manaShield: number;
   /** 붙잡힘: 빠져나오는 데 남은 누름 · 붙잡은 요괴 id */
