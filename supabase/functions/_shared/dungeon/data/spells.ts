@@ -97,7 +97,7 @@ export const SPECIAL_SHOT_DMG = { knife: 8, arrow: 11, orb: 17 } as const;
 /** 아이템 숫자 */
 export const ITEMS = {
   /** 던지는 단검 (링 · 개수 있음, 도적 특수 버튼 단검보다 셈) */
-  dagger: { dmg: 16, speed: 12 },
+  dagger: { dmg: 16, speed: 9 },
   /** 화살 (링 · 개수 있음, 엘프 특수 버튼 화살보다 셈) */
   sarrow: { dmg: 22, speed: 15 },
   /** 망치: out px 날아갔다 돌아온다 (부메랑), 가는 길 · 오는 길에 한 번씩 */
