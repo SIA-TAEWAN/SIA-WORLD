@@ -358,8 +358,9 @@ export class PlayScene extends Phaser.Scene {
         if (this.textures.exists(wk)) {
           const src = this.textures.get(wk).getSourceImage();
           const k = (wh + 40) / src.height, tw = src.width * k;
-          for (let n = Math.floor((a - sp.x0) / tw), x = sp.x0 + n * tw; x < b; n++, x += tw) {
-            const o = this.sprite(`wall${sp.i}:${((n % 4) + 4) % 4}`, wk);
+          const n0 = Math.floor((a - sp.x0) / tw);
+          for (let n = n0, x = sp.x0 + n * tw; x < b; n++, x += tw) {
+            const o = this.sprite(`wall${sp.i}:${n - n0}`, wk);
             const c0 = Math.max(0, (a - x) / k), c1 = Math.min(src.width, (b - x) / k);
             o.setOrigin(0, 0).setScale(k).setPosition(x, FLOOR_TOP - 40).setDepth(D_STAGE - 0.05).setCrop(c0, 0, c1 - c0, src.height);
           }
@@ -607,6 +608,8 @@ export class PlayScene extends Phaser.Scene {
       g.fillStyle(look.floor, 1); g.fillRect(0, o.y + o.height * BG_SCALE - 1, W, H);
     } else {
       // 그림을 불러오는 동안 · 못 불러왔을 때: 코드로 그린 굴
+      // (안에 있는 동안 다른 배경을 부르며 그림이 지워졌으면 그 스프라이트도 치운다)
+      const old = this.sprites.get('roomBg'); if (old) { old.destroy(); this.sprites.delete('roomBg'); }
       if (!this.roomAsked) {
         this.roomAsked = true;
         const ch = this.run ? chapterOf(this.run.s) : null;
