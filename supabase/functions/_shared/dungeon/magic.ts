@@ -2,7 +2,7 @@
  * 주문 · 마법 반지 효과 (화면 멈춤이 풀리는 순간), 아이템 쓰기, 투사체, 언데드 없애기.
  */
 import {
-  COMBAT, EDGE, FOE, HERO_BODY, ITEMS, LIMITS, MAGIC_RINGS, P, RING_KINDS, ROCK, BOULDER, SPELL, SPELLS, clamp, idiv, isMagicRing, pct, sign,
+  COMBAT, EDGE, FOE, HERO_BODY, ITEMS, LIMITS, MAGIC_RINGS, P, RING_KINDS, ROCK, BOULDER, SPECIAL_SHOT_DMG, SPELL, SPELLS, clamp, idiv, isMagicRing, pct, sign,
   type RingId, type RingKind, type SpellId,
 } from './config.ts';
 import {
@@ -166,7 +166,9 @@ export function turnUndead(s: GameState, p: Hero) {
     } else if (d.shadow) {
       hitEnemy(s, p.idx, e, Math.max(1, pct(e.maxHp, c.shadowPct)), { kind: 'turn', dir: e.x >= p.x ? 1 : -1, srcX: p.x, spell: true, down: true });
     } else {
-      // 다른 요괴는 피해 없이 밀려나고 잠깐 굳는다
+      // 다른 요괴: 피해 (규칙 6) 뒤 밀려나고 잠깐 굳는다
+      hitEnemy(s, p.idx, e, atkOf(p, c.dmg, false), { kind: 'turn', dir: e.x >= p.x ? 1 : -1, srcX: p.x, spell: true });
+      if (e.st === 'dying' || e.hp <= 0) continue;
       e.alert = 1;
       e.x += sign(e.x - p.x || 1) * c.push * P;
       holdEnemy(e, c.stun);
@@ -185,8 +187,8 @@ export function spawnShot(s: GameState, p: Hero, kind: ShotKind) {
   if (kind === 'orb' || kind === 'arrow' || kind === 'knife') {
     const sp = c.special.kind === 'shot' ? c.special.speed : 10;
     o.vx = p.dir * sp * P;
-    // 특수 버튼으로 쏘는 것도 굳힌다: 도적 단검 = 던지는 단검 (16), 엘프 화살 = 화살 아이템 (22), 마법사 구슬 = ITEMS.orb (19, 규칙 6)
-    o.dmg = atkOf(p, kind === 'arrow' ? ITEMS.sarrow.dmg : kind === 'orb' ? ITEMS.orb.dmg : ITEMS.dagger.dmg, false);
+    // 특수 버튼으로 쏘는 것: SPECIAL_SHOT_DMG (아이템보다 약함), 굳힌다
+    o.dmg = atkOf(p, SPECIAL_SHOT_DMG[kind], false);
   } else if (kind === 'dagger') { o.vx = p.dir * ITEMS.dagger.speed * P; o.dmg = atkOf(p, ITEMS.dagger.dmg, false); }
   else if (kind === 'sarrow') { o.vx = p.dir * ITEMS.sarrow.speed * P; o.dmg = atkOf(p, ITEMS.sarrow.dmg, false); }
   else if (kind === 'dart') { o.vx = p.dir * ITEMS.dart.speed * P; o.dmg = atkOf(p, ITEMS.dart.dmg, false); }

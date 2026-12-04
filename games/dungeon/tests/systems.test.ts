@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import {
-  BOSSES, CHAPTER_LIST, CLASSES, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIMITS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
+  BOSSES, CHAPTER_LIST, CLASSES, SPECIAL_SHOT_DMG, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIMITS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
   SHOP, SHOP_RULES, SPELL, SPELL_IDS, SPELLS, VIEW_W, chapterById, cloneState, createGame, decodeCommands, encodeCommands, hashState, isOver,
   laneY, registerChapter, replay, ringIndex, sectionStart, spellMax, statuePos, step,
   type ChapterDef, type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameOptions, type GameState, type RingKind,
@@ -51,7 +51,7 @@ function cast(s: GameState, kind: RingKind, pi = 0): GameEvent[] {
 // ---------------- 1. 다섯 직업 ----------------
 
 describe('직업 특수 버튼', () => {
-  it('엘프 화살 · 마법사 구슬 · 도적 단검: 던지는 아이템 기준 피해 (화살 = 화살 아이템, 단검 = 던지는 단검, 구슬 = ITEMS.orb 19), 굳힌다, 화면 끝까지 (규칙 5)', () => {
+  it('엘프 화살 · 마법사 구슬 · 도적 단검: SPECIAL_SHOT_DMG 피해 (단검 12 · 화살 15 · 구슬 14 — 아이템보다 약함), 굳힌다, 화면 끝까지 (규칙 5)', () => {
     for (const cls of ['elf', 'mage', 'thief'] as ClassId[]) {
       const s = play(game(cls));
       s.props = [];
@@ -62,7 +62,7 @@ describe('직업 특수 버튼', () => {
       const ev = run(s, 120, 0);
       const hit = ev.find((q) => q.t === 'hit' && q.e === e.id);
       expect(hit, cls).toBeTruthy();
-      const want = cls === 'elf' ? ITEMS.sarrow.dmg : cls === 'mage' ? ITEMS.orb.dmg : ITEMS.dagger.dmg;
+      const want = SPECIAL_SHOT_DMG[CLASSES[cls].special.kind === 'shot' ? (CLASSES[cls].special as { shot: 'knife' | 'arrow' | 'orb' }).shot : 'knife'];
       expect(hit && hit.t === 'hit' ? hit.dmg : 0).toBe(want);
       expect(hit && hit.t === 'hit' ? hit.weak : true).toBeFalsy();
     }
@@ -159,11 +159,12 @@ describe('직업 특수 버튼', () => {
     openChest(s, { ...pr, id: 902, broken: 0 }, p);
     expect(s.drops.length).toBe(LIMITS.dropsHard);
   });
-  it('성직자 언데드 없애기: 망령은 쓰러짐 (다시 안 일어남), 다른 요괴는 밀려나 굳음, 보스는 그대로, 약 8초 기다림', () => {
+  it('성직자 언데드 없애기: 망령은 쓰러짐 (다시 안 일어남), 다른 요괴는 피해를 입고 밀려나 굳음, 보스는 그대로, 약 8초 기다림', () => {
     const s = play(game('cleric'));
     const p = s.players[0];
     const u = foe(s, 'undead', 100);
     const g = foe(s, 'goblin', -100);
+    g.hp = g.maxHp = 999;
     const b = foe(s, 'bigWisp', 200, 0);
     b.st = 'bGap'; b.left = 9999;
     const gx = g.x;
@@ -173,6 +174,7 @@ describe('직업 특수 버튼', () => {
     expect(u.st).toBe('dying');
     expect(g.x).toBeLessThan(gx);
     expect(g.st).toBe('held');
+    expect(g.hp).toBe(999 - (CLASSES.cleric.special.kind === 'turn' ? CLASSES.cleric.special.dmg : 0));
     expect(b.hp).toBe(b.maxHp);
     expect(p.spCd).toBeGreaterThan(400);
     run(s, 1, INPUT.SPECIAL);
