@@ -36,10 +36,27 @@ export interface SpellCtx {
 }
 
 const W = 960, H = 540;
+
+/**
+ * 주문마다 연출을 몇 배 천천히 보여 줄지 (2026-12-04 사용자: 너무 훅 지나감, 센 마법일수록 길게 — 얼음 폭풍 · 대폭발은 더욱 천천히).
+ * 화면만 (규칙과 무관).
+ */
+export const SPELL_SLOW: Record<SpellId, number> = {
+  arrow: 1.6, haste: 1.6, heal: 1.7, bless: 1.7, holy: 1.8, hold: 1.8, fireball: 2, bolt: 2.1, ice: 2.8, meteor: 3.2,
+};
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export function playSpell(spell: SpellId, c: SpellCtx) {
-  const { fx, cam, sfx } = c;
+  const k = SPELL_SLOW[spell];
+  const m = c.fx.mark();
+  drawSpell(spell, c, k);
+  c.fx.stretch(m, k);
+}
+
+function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
+  const { fx, sfx } = c;
+  // 화면 흔들림도 같은 배로 길게
+  const cam = { shake: (ms: number, a: number) => c.cam.shake(ms * k, a) };
   const L = SPELL_LOOK[spell];
   const chest = c.cy - 90;
   switch (spell) {
@@ -108,8 +125,10 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       for (let i = 0; i < 9; i++) {
         const tx = 60 + (i * (W - 120)) / 8 + rnd(-30, 30), ty = c.cy + rnd(-40, 30);
         fx.streak(tx + 260, -60, tx, ty - 20, 0xff4d1a, i * 5, 18, 14, () => {
+          const m = fx.mark();
           fx.burst(tx, ty - 30, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 50, 11, 14, 2);
           fx.ring(tx, ty, 20, 140, 0xff9a3c, 30, 12, 0.45);
+          fx.stretch(m, k);
           cam.shake(160, 0.02);
         });
       }
@@ -133,8 +152,11 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       fx.flash(0.45, 0xe8d8ff);
       c.targets.forEach((t, i) => {
         fx.lightning(c.cx, chest, t.x, t.y - t.h * 0.5, 0xb388ff, 26, 4, i * 2);
-        fx.ring(t.x, t.y - t.h * 0.4, 30, 8, 0xb388ff, 36, 6, 1);
-        fx.ring(t.x, t.y, 10, 70, 0xd6aaff, 30, 6, 0.4);
+        // 요괴보다 크게 감싸며 조여 드는 고리 두 겹 + 발밑 고리 (요괴 키 기준)
+        fx.ring(t.x, t.y - t.h * 0.5, t.h * 1.05, t.h * 0.62, 0xb388ff, 40, 9, 1);
+        fx.ring(t.x, t.y - t.h * 0.5, t.h * 0.9, t.h * 0.58, 0xe8d8ff, 34, 5, 1);
+        fx.ring(t.x, t.y, 20, t.h * 0.8, 0xd6aaff, 34, 7, 0.35);
+        fx.shards(t.x, t.y - t.h * 0.5, [0xb388ff, 0xe8d8ff], 10, 3, 7, 0.02, t.h * 0.6);
       });
       fx.ring(c.cx, c.cy, 20, 260, 0xb388ff, 34, 10, 0.4);
       break;
@@ -161,5 +183,5 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
       break;
     }
   }
-  void L;
+  void L; void cam;
 }
