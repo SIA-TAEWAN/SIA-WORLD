@@ -185,5 +185,46 @@ def main():
     sheet.save(os.path.join(HERE, 'all.png'))
 
 
+# ---------------- 2차 (2026-12-04): 숨은 방 · 좁은 구간 뒤쪽 벽 ----------------
+WALL_TONE = {'rock': (122, 114, 108)}             # 동굴 길 (r06) 은 낮의 바위 골짜기 — 보랏빛 어두운 바위는 따로 논다
+WALLS = ['plank', 'bamboo', 'rock', 'stone']        # walls-raw.png 의 띠 순서 (곳간 판자 · 대나무 울 · 동굴 바위 · 밤 골목 돌담)
+
+
+def extra():
+    """room.webp (1920x960 한 화면) + wall-<kind>.webp (1366x192, 가로로 이어짐). bg.json 에는 그 항목만 바꿔 넣는다."""
+    pj = os.path.join(OUT, 'bg.json')
+    note = json.load(open(pj, encoding='utf-8'))
+    files = {f['file']: f for f in note['files']}
+
+    def rec(name, im, kind, limit=250_000, **extra_):
+        q = save_webp(im, name, limit=limit)
+        files[name] = {'file': name, 'kind': kind, 'w': im.width, 'h': im.height, 'bytes': os.path.getsize(os.path.join(OUT, name)), **extra_}
+        print(name, im.size, q, files[name]['bytes'] // 1024, 'KB', extra_)
+
+    if os.path.exists(os.path.join(RAW, 'room-raw.png')):
+        im = single('room')
+        rec('room.webp', im, 'room', groundY=ground_y(im))
+    if os.path.exists(os.path.join(RAW, 'walls-raw.png')):
+        sheet = raw('walls'); bands = floor_bands(sheet)
+        os.makedirs(SEAM, exist_ok=True)
+        for k, (y0, y1) in zip(WALLS, bands):
+            m = 6
+            a = seam_loop(np.asarray(sheet.crop((0, y0 + m, sheet.width, y1 - m)), np.float32))
+            if k in WALL_TONE:          # 길 배경의 바위 빛에 맞춘다 (밝기 · 빛깔만 옮김, 무늬는 그대로)
+                a = (a - a.mean((0, 1))) * 1.15 + np.array(WALL_TONE[k], np.float32)
+            im = to_img(a); im = im.resize((round(im.width * 192 / im.height), 192), Image.LANCZOS)
+            mean = [int(v) for v in np.asarray(im, np.float32).mean((0, 1))]
+            rec(f'wall-{k}.webp', im, 'wall', limit=90_000, tile='horizontal', seamChecked=True, meanColor='#%02x%02x%02x' % tuple(mean))
+            two = Image.new('RGB', (800, 192)); two.paste(im.crop((im.width - 400, 0, im.width, 192)), (0, 0)); two.paste(im.crop((0, 0, 400, 192)), (400, 0))
+            two.save(os.path.join(SEAM, f'wall-{k}.jpg'), quality=88)
+    note['files'] = list(files.values())
+    note['totalBytes'] = sum(f['bytes'] for f in note['files'])
+    if 'wall-*' not in note['note']:
+        note['note'] += ' · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra'
+    json.dump(note, open(pj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
 if __name__ == '__main__':
-    main()
+    import sys
+    if 'extra' in sys.argv[1:]: extra()
+    else: main()

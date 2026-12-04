@@ -1,6 +1,6 @@
 {
- "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py",
- "totalBytes": 2451640,
+ "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra",
+ "totalBytes": 2562662,
  "files": [
   {
    "file": "boss-tiger.webp",
@@ -264,6 +264,54 @@
    "tile": "horizontal",
    "seamChecked": true,
    "meanColor": "#d0ad8c"
+  },
+  {
+   "file": "room.webp",
+   "kind": "room",
+   "w": 1920,
+   "h": 960,
+   "bytes": 42114,
+   "groundY": 734
+  },
+  {
+   "file": "wall-plank.webp",
+   "kind": "wall",
+   "w": 1370,
+   "h": 192,
+   "bytes": 15528,
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#7c4f33"
+  },
+  {
+   "file": "wall-bamboo.webp",
+   "kind": "wall",
+   "w": 1365,
+   "h": 192,
+   "bytes": 22980,
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#545d32"
+  },
+  {
+   "file": "wall-rock.webp",
+   "kind": "wall",
+   "w": 1341,
+   "h": 192,
+   "bytes": 14174,
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#79716b"
+  },
+  {
+   "file": "wall-stone.webp",
+   "kind": "wall",
+   "w": 1341,
+   "h": 192,
+   "bytes": 16226,
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#384052"
   }
  ]
 }

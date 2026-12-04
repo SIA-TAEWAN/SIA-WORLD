@@ -253,6 +253,9 @@ export const PROP_EXTRA: Record<string, { local: string; height: number; foot: n
   'prop-cloud': { local: 'cloud', height: 130, foot: 39 / 130 },
   'prop-ledge': { local: 'ledge', height: 250, foot: 40 / 250 },
   'prop-cave': { local: 'cave', height: 260, foot: 242 / 260 },
+  // 보스방 문 (돌 아치, 정면) · 내려가는 계단 (바닥의 돌 구멍 — foot = 구멍 가운데)
+  'prop-door': { local: 'door', height: 214, foot: 296 / 300 },
+  'prop-stairs-down': { local: 'stairs-down', height: 110, foot: 0.5 },
 };
 /** 미는 석상 (돌하르방 — 석상 요괴의 잠든 칸과 같은 모습). 못 불러오면 코드 그림 */
 export const STATUE_LOOK = { key: 'statue', local: 'statue', height: 138, foot: 202 / 220 };
@@ -374,12 +377,20 @@ export const REGION_LOOK: Record<string, RegionLook> = {
   'ending-cave-shrine': { groundAt: 744 / 960, floor: 0xbfae95, floor2: 0xab9a82 },
   'ending-cave-roof': { groundAt: 712 / 960, floor: 0xebc78c, floor2: 0xd6b47c },
   title: { groundAt: 0.8, floor: 0x8a7a70, floor2: 0x7a6a60 },
+  // 숨은 방 (보랏빛 굴, 한 화면) — 방에 들어갈 때 불러온다
+  room: { groundAt: 734 / 960, floor: 0x403454, floor2: 0x352b46 },
 };
 export const regionLook = (id: string): RegionLook => REGION_LOOK[id] ?? REGION_LOOK.r01;
 export const bgKey = (id: string) => `bg-${id}`;
 const worldRoot = () => new URL('../../', document.baseURI);
-const isLocalBg = (id: string) => id.startsWith('boss-') || id.startsWith('ending-') || id === 'title';
+const isLocalBg = (id: string) => id.startsWith('boss-') || id.startsWith('ending-') || id === 'title' || id === ROOM_BG;
 export const bgUrl = (id: string) => (isLocalBg(id) ? localArt(`bg/${id}.webp`) : new URL(`shared/images/regions/${id}.webp`, worldRoot()).href);
+/** 숨은 방 그림 */
+export const ROOM_BG = 'room';
+/** 좁은 구간 뒤쪽 벽 (public/art/bg/wall-<종류>.webp, 192 높이, 좌우로 이어짐): 지역 → 종류 (없으면 판자벽) */
+const WALL_KINDS = ['plank', 'bamboo', 'rock', 'stone'] as const;
+const WALL_OF: Record<string, (typeof WALL_KINDS)[number]> = { tiger: 'bamboo', snake: 'rock', dog: 'stone' };
+export const wallKey = (region: string) => `wall-${WALL_OF[region] ?? 'plank'}`;
 /** 메뉴 뒤 그림 (타이틀) — 늘 남겨 둔다 */
 export const TITLE_BG = 'title';
 /** 보스방 그림: 이 게임에 그 지역 그림이 있으면 그것 (대나무숲 · 달나라 · 초원 · 구름 목장 · 산속 사원 · 장터 지붕 · 밤 골목), 없으면 엔진이 적은 공용 그림 */
@@ -519,6 +530,7 @@ export function queueArt(load: Phaser.Loader.LoaderPlugin) {
   }
   for (const [key, p] of Object.entries(PROP_EXTRA)) load.image(key, `art/prop/${p.local}.png`);
   load.image(STATUE_LOOK.key, `art/prop/${STATUE_LOOK.local}.png`);
+  for (const k of WALL_KINDS) load.image(`wall-${k}`, `art/bg/wall-${k}.webp`);
   for (const d of Object.values(DROP_LOOK)) { const u = artUrl(d.file); if (u) load.image(d.key, u); }
   for (const [k, f] of Object.entries(ICON_FILES)) { const u = artUrl(f); if (u) load.image(k, u); }
   for (const [k, f] of Object.entries(ICON_LOCAL)) load.image(k, `art/icon/${f}.png`);

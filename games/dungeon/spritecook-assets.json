@@ -1,6 +1,6 @@
 {
   "note": "시아던전 SpriteCook 그림 기록 (자산 id · 프롬프트 · 크레딧). boss = 보스 13 + 말 탄 요괴 시트, foe = 요괴 12 시트 · 소품 · 아이콘, bg = 보스방 7 · 엔딩 4 · 타이틀 · 카드 · 지도 · 승강 배경 2 · 바닥 띠 12. 주인공 5명 시트는 art/spritecook/dungeon/ 의 기록을 본다.",
-  "credits_total": 1016,
+  "credits_total": 1160,
   "boss": {
     "note": "시아던전 보스 그림 (2026-12-04). SpriteCook generate_game_art: gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · smart_crop false · 흰 배경 (구름 요괴만 하늘색, bg_mode include) → art/spritecook/dungeon/boss/build.py 가 배경 지우기 · 칸 자르기 · 왼쪽 보기 맞추기 · 줄이기. 시트 한 장 18 크레딧, 19장 = 342. 새 보스 4종 · 그림자 용은 첫 시트를 둘째 시트의 reference 로, 기존 보스 8종은 원래 그림(시아디펜스 · 열두길 asset)을 reference 로.",
     "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art",
@@ -597,6 +597,77 @@
         "credits": 14,
         "reference": null,
         "prompt": "A sheet of four different seamless ground textures for the walkable floor of a side-scrolling beat-em-up game. The picture is divided into exactly four full-width horizontal bands of equal height stacked on top of each other, separated by thin straight pure white lines. Each band shows flat ground seen from slightly above, as a calm even surface with small soft details running horizontally, low contrast, the same look from the left edge to the right edge so it tiles horizontally, no horizon, no sky, no objects standing up, no shadows of objects. Band 1 (top): light grey temple courtyard paved with large square stone slabs, thin moss in the joints. Band 2: dark blue-grey traditional curved roof tiles in neat rows seen from above. Band 3: dark blue-grey night alley pavement of irregular flat cobblestones with a faint violet tint. Band 4 (bottom): warm beige packed-earth plaza ground with faint sweeping marks and a few tiny colorful confetti pieces. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading. No characters, no creatures, no text, no letters, no symbols."
+      }
+    ]
+  },
+  "art2": {
+    "note": "2차 그림 (2026-12-04): 이름과 그림이 다르던 보스 2종 새 디자인 · 어색한 보스 자세 2종 · 남은 코드 그림 배경 (보스방 문 · 내려가는 계단 · 좁은 구간 벽 4종 · 숨은 방). 레시피는 1차와 같다 (보스 · 소품 시트 = gemini-nano-banana-2.1 2K 16:9 18크레딧, 배경 = gpt-image-2.5-flare 2K 글만 14 / 참고 그림 22). 도깨비불 졸개 (foe/wisp) 는 이미 푸른 불꽃이라 다시 그리지 않았다. 원본은 art/spritecook/dungeon/{boss,foe,bg}/raw (커밋 안 함).",
+    "credits_total": 144,
+    "assets": [
+      {
+        "asset_id": "f7c2ed88-8410-41a4-b731-77291d08b1cc",
+        "sha12": "73a0e2a0e58d",
+        "label": "bigWisp-2 → public/art/boss/bigWisp.png · 큰 도깨비불 새 디자인 (큰 푸른 도깨비불, 졸개 wisp 시트를 참고): idle · walk ×2 · ready · charge · jump · slam · cast · hit · down (5×2, 초록 바탕 — 칸 아래 글자가 같이 나와 build.py erase 로 지움, 전부 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "79fdbc0d-0d22-4955-8b3d-364b4d25d91e"
+      },
+      {
+        "asset_id": "e9879507-49e2-41a9-8475-d6d64cdbec95",
+        "sha12": "7d334d6e45cb",
+        "label": "fireSnake-2 → public/art/boss/fireSnake.png · 불뱀 새 디자인 (불꽃 갈기를 두른 붉은 뱀, 1차 시트는 그림체 참고만): idle · walk · breath · sweep · charge · cast · hit · down (4×2) + walk2 (build.py 가 walk 를 물결로 휜 칸)",
+        "credits": 18,
+        "reference_asset_id": "501ff35b-efd1-478a-8d1b-6e6f4caa7b28"
+      },
+      {
+        "asset_id": "aac2fda7-15bd-4a87-a0b7-12ac1986e5d3",
+        "sha12": "06c950f63281",
+        "label": "gumiho-2 (쓰지 않음) · 구미호 옆모습 다시 그리기 첫 시도 — 1차 시트 전체를 참고로 주니 idle · cast 가 또 앞을 보고 앉았다",
+        "credits": 18,
+        "reference_asset_id": "261bde32-e5be-4cb6-8f3c-a9b549d358a0"
+      },
+      {
+        "asset_id": "fd5b8c7b-7ffd-4548-b19c-00ec60c8732e",
+        "sha12": "9417cbbc032c",
+        "label": "올린 참고 그림: 구미호 1차 시트의 walk 칸 (옆모습) 한 칸",
+        "credits": 0
+      },
+      {
+        "asset_id": "8db5ce34-61e4-4814-9ccb-dfdc387f3e86",
+        "sha12": "0dad39d9fdb6",
+        "label": "gumiho-3 → public/art/boss/gumiho.png · 구미호 전 칸 옆모습 (walk 칸 하나만 참고로): idle · walk · vanish · attack · cast · charge · hit · down (4×2, 아랫줄은 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "fd5b8c7b-7ffd-4548-b19c-00ec60c8732e"
+      },
+      {
+        "asset_id": "d9dec6c7-d2d1-40ba-8227-10669ac1d85a",
+        "sha12": "8319019e59d3",
+        "label": "cloudYokai-2 → public/art/boss/cloudYokai.png · 구름 요괴 다시 (slam = 배로 덮치는 낮은 칸): idle · walk · cast · ready · slam · roar · hit · down (4×2, 하늘색 바탕, 전부 뒤집음)",
+        "credits": 18,
+        "reference_asset_id": "29d96d08-860b-4d88-8784-a6556d717859"
+      },
+      {
+        "asset_id": "03c27de5-04de-4a8b-9205-4a8b5b707113",
+        "sha12": "a868be70eb40",
+        "label": "props3 → public/art/prop/door.png (보스방 문: 돌 아치) · stairs-down.png (내려가는 계단 구멍) — 투명 배경, 1차 props1 을 참고",
+        "credits": 18,
+        "reference_asset_id": "1a82280f-812c-4260-81f3-ab11044ee803"
+      },
+      {
+        "asset_id": "3d99005f-1593-4df3-91bc-fc82816b3bae",
+        "sha12": "4b0bff63f29e",
+        "label": "walls → public/art/bg/wall-plank · wall-bamboo · wall-rock · wall-stone.webp (좁은 구간 뒤쪽 벽 띠 4개, mode texture, 가로로 이어짐 — rock 은 build.py 가 길 배경 바위 빛으로 옮김)",
+        "credits": 14,
+        "reference": null
+      },
+      {
+        "asset_id": "febf6cd6-010a-471b-928f-434fc58c70e0",
+        "sha12": "5f4c5acb74ff",
+        "label": "room → public/art/bg/room.webp (숨은 방: 보랏빛 굴, 1920×960, 아래 22% 민무늬 바닥)",
+        "credits": 22,
+        "reference": {
+          "what": "b06",
+          "asset_id": "8f56f8fa-ed13-41c1-83fe-c4f295291efd"
+        }
       }
     ]
   }
