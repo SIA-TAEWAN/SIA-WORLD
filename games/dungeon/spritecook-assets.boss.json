@@ -1,0 +1,135 @@
+{
+  "note": "시아던전 보스 그림 (2026-12-04). SpriteCook generate_game_art: gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · smart_crop false · 흰 배경 (구름 요괴만 하늘색, bg_mode include) → art/spritecook/dungeon/boss/build.py 가 배경 지우기 · 칸 자르기 · 왼쪽 보기 맞추기 · 줄이기. 시트 한 장 18 크레딧, 19장 = 342. 새 보스 4종 · 그림자 용은 첫 시트를 둘째 시트의 reference 로, 기존 보스 8종은 원래 그림(시아디펜스 · 열두길 asset)을 reference 로.",
+  "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art",
+  "prompt_frame": "Character pose sheet of ONE boss monster / the SAME creature as the reference image: <생김새>. Strict grid of C columns and R rows, one pose per cell, same size in every cell, side 3/4 view FACING LEFT, feet on the same ground line, whole body inside its cell with empty margin, nothing crossing between cells. Each pose must have a clearly different silhouette. <칸마다 자세>. Plain flat pure white background, no ground, no floor shadows, no text, no labels, no numbers, no grid lines, no frames.",
+  "credits_total": 342,
+  "assets": [
+    {
+      "asset_id": "1805debd-9f15-4c1b-b6fc-a2a07a6cb6fe",
+      "sha12": "cda887a6907e",
+      "label": "shadowDragon-1 → art/spritecook/dungeon/boss/raw/shadowDragon-1.png → public/art/boss/shadowDragon.png · 그림자 용 1: idle · walk ×2 · ready · attack · hit (3×2). 화풍 참고 = 이무기 · 염라대왕 · 구미호",
+      "credits": 18
+    },
+    {
+      "asset_id": "38adf23f-1110-4683-889c-14e8fc731830",
+      "sha12": "dfb3453dbd3e",
+      "label": "shadowDragon-2 → art/spritecook/dungeon/boss/raw/shadowDragon-2.png → public/art/boss/shadowDragon.png · 그림자 용 2: breath · cast · sweep · charge · down · idle2 (3×2)",
+      "credits": 18,
+      "reference_asset_id": "1805debd-9f15-4c1b-b6fc-a2a07a6cb6fe"
+    },
+    {
+      "asset_id": "207d504d-7717-4ee7-a629-88a3d0fbafca",
+      "sha12": "cd483ad450ef",
+      "label": "thunderRooster-1 → art/spritecook/dungeon/boss/raw/thunderRooster-1.png → public/art/boss/thunderRooster.png · 번개 닭 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+      "credits": 18
+    },
+    {
+      "asset_id": "4f912283-0c33-4055-bf99-6e938a83b677",
+      "sha12": "8823c2a54e12",
+      "label": "thunderRooster-2 → art/spritecook/dungeon/boss/raw/thunderRooster-2.png → public/art/boss/thunderRooster.png · 번개 닭 요괴 2: cast · sweep · throw · charge · down · idle2 (3×2)",
+      "credits": 18,
+      "reference_asset_id": "207d504d-7717-4ee7-a629-88a3d0fbafca"
+    },
+    {
+      "asset_id": "c6db347f-3262-46cf-a2b2-298aeab27916",
+      "sha12": "6daaf53dc580",
+      "label": "windYokai-1 → art/spritecook/dungeon/boss/raw/windYokai-1.png → public/art/boss/windYokai.png · 바람 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+      "credits": 18
+    },
+    {
+      "asset_id": "eb89c070-6bff-44b5-92db-d5309b33c090",
+      "sha12": "28b852df0bc7",
+      "label": "windYokai-2 → art/spritecook/dungeon/boss/raw/windYokai-2.png → public/art/boss/windYokai.png · 바람 요괴 2: gust · cast · sweep · charge · down · idle2 (3×2)",
+      "credits": 18,
+      "reference_asset_id": "c6db347f-3262-46cf-a2b2-298aeab27916"
+    },
+    {
+      "asset_id": "30dc0f14-bd35-45e5-8203-89d330c1874f",
+      "sha12": "93a53a151aea",
+      "label": "monkeyKing-1 → art/spritecook/dungeon/boss/raw/monkeyKing-1.png → public/art/boss/monkeyKing.png · 손오공 요괴 1: idle · walk ×2 · ready · attack · hit (3×2)",
+      "credits": 18
+    },
+    {
+      "asset_id": "77e47fc3-79a8-4faf-90a8-239b33b9c6f5",
+      "sha12": "3120b1412be5",
+      "label": "monkeyKing-2 → art/spritecook/dungeon/boss/raw/monkeyKing-2.png → public/art/boss/monkeyKing.png · 손오공 요괴 2: vanish · slash · throw · charge(구름) · cast · down (3×2)",
+      "credits": 18,
+      "reference_asset_id": "30dc0f14-bd35-45e5-8203-89d330c1874f"
+    },
+    {
+      "asset_id": "8404874b-87e1-4c0a-9a4c-a66c7f88b3ab",
+      "sha12": "24f0f6616e0c",
+      "label": "mortar-1 → art/spritecook/dungeon/boss/raw/mortar-1.png → public/art/boss/mortar.png · 방아 요괴 1: idle · walk ×2 · ready · attack · hit (3×2). 앞치마 글자는 build.py 가 지움",
+      "credits": 18
+    },
+    {
+      "asset_id": "b0430fd5-c441-4138-92c7-edb08bbbfe7c",
+      "sha12": "3c722eb8563e",
+      "label": "mortar-2 → art/spritecook/dungeon/boss/raw/mortar-2.png → public/art/boss/mortar.png · 방아 요괴 2: sweep · throw · stomp · cast · down · idle2 (3×2)",
+      "credits": 18,
+      "reference_asset_id": "8404874b-87e1-4c0a-9a4c-a66c7f88b3ab"
+    },
+    {
+      "asset_id": "3352ef4f-6292-46a5-83d9-5d76f78e5179",
+      "sha12": "29ad6849d5f2",
+      "label": "rider-1 → art/spritecook/dungeon/boss/raw/rider-1.png → public/art/boss/rider.png · 말 탄 요괴: 달리기 4칸 (2×2)",
+      "credits": 18
+    },
+    {
+      "asset_id": "501ff35b-efd1-478a-8d1b-6e6f4caa7b28",
+      "sha12": "b5d0a295a547",
+      "label": "fireSnake-1 → art/spritecook/dungeon/boss/raw/fireSnake-1.png → public/art/boss/fireSnake.png · 불뱀 (b-gangcheori 그대로): idle · walk · breath · sweep · charge · cast · hit · down (4×2, 시트는 오른쪽 보기 → 뒤집음)",
+      "credits": 18,
+      "reference_asset_id": "1981ae1f-a195-4918-9ade-5e0f61f4d4d8"
+    },
+    {
+      "asset_id": "34e0e4a1-a78f-4165-b0eb-fe63b39b6781",
+      "sha12": "8086ccc6e445",
+      "label": "imugi-1 → art/spritecook/dungeon/boss/raw/imugi-1.png → public/art/boss/imugi.png · 이무기 (b-imugi 그대로): idle · walk · breath · sweep · cast · charge · hit · down (4×2, 뒤집음)",
+      "credits": 18,
+      "reference_asset_id": "8a736dd3-f0be-4cfe-8b3a-e5575866cad2"
+    },
+    {
+      "asset_id": "bd5c89a9-377c-44b2-93dd-83532e91fe6b",
+      "sha12": "414dde9dc482",
+      "label": "shadowBoss-1 → art/spritecook/dungeon/boss/raw/shadowBoss-1.png → public/art/boss/shadowBoss.png · 그림자 요괴 (b-final 그대로): idle · walk · vanish · attack · cast · sweep · hit · down (4×2)",
+      "credits": 18,
+      "reference_asset_id": "b95d130f-e387-476f-a179-24857b250a97"
+    },
+    {
+      "asset_id": "261bde32-e5be-4cb6-8f3c-a9b549d358a0",
+      "sha12": "b453508bce8f",
+      "label": "gumiho-1 → art/spritecook/dungeon/boss/raw/gumiho-1.png → public/art/boss/gumiho.png · 구미호 (b-gumiho 그대로): idle · walk · vanish · attack · cast · charge · hit · down (4×2)",
+      "credits": 18,
+      "reference_asset_id": "dc032871-6e0e-45bf-b355-0734dd8a4420"
+    },
+    {
+      "asset_id": "29d96d08-860b-4d88-8784-a6556d717859",
+      "sha12": "e619361fc79d",
+      "label": "cloudYokai-1 → art/spritecook/dungeon/boss/raw/cloudYokai-1.png → public/art/boss/cloudYokai.png · 구름 요괴 (b-jangsanbeom 그대로): idle · walk · cast · ready · slam · roar · hit · down (4×2, 하늘색 배경, 뒤집음)",
+      "credits": 18,
+      "reference_asset_id": "ffdd573c-54c4-4f37-9e39-09d4572ebb05"
+    },
+    {
+      "asset_id": "e3425980-efed-4a93-88eb-0d6ab83f6de1",
+      "sha12": "c63c60ff918d",
+      "label": "yokaiKing-1 → art/spritecook/dungeon/boss/raw/yokaiKing-1.png → public/art/boss/yokaiKing.png · 요괴 왕 (b-yeomra 그대로): idle · walk · ready · attack · charge · stomp · breath · cast · hit · down (5×2, 뒤집음)",
+      "credits": 18,
+      "reference_asset_id": "80eb8231-bcc4-4799-898f-b7c62e04e4ea"
+    },
+    {
+      "asset_id": "d27225cd-00fe-49b9-890b-595d3bdebd0b",
+      "sha12": "1b59bcf971b4",
+      "label": "bigWisp-1 → art/spritecook/dungeon/boss/raw/bigWisp-1.png → public/art/boss/bigWisp.png · 큰 도깨비불 (b-bigDokkaebi 그대로): idle · walk ×2 · ready · charge · jump · slam · cast · hit · down (5×2, 살색이 주황으로 나와 build.py 가 분홍으로 돌림)",
+      "credits": 18,
+      "reference_asset_id": "993f3a16-07d7-4965-a00a-97b517281e2c"
+    },
+    {
+      "asset_id": "4c7d6211-3b2a-425c-b297-72d6b1e9ab91",
+      "sha12": "5e705c5d9c04",
+      "label": "rockGiant-1 → art/spritecook/dungeon/boss/raw/rockGiant-1.png → public/art/boss/rockGiant.png · 바위 거인 (b-bulgasal 그대로): idle · walk · ready · attack · throw · charge · hit · down (4×2, 뒤집음)",
+      "credits": 18,
+      "reference_asset_id": "8f821b7c-583f-461d-b7e2-1cf385858018"
+    }
+  ]
+}

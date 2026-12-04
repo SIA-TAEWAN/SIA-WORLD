@@ -1,0 +1,54 @@
+{
+ "fw": 388,
+ "fh": 333,
+ "foot": 327,
+ "cx": 196,
+ "cols": 6,
+ "faces": "left",
+ "idleH": 320,
+ "cells": {
+  "idle": [
+   0
+  ],
+  "walk": [
+   1,
+   0
+  ],
+  "vanish": [
+   2
+  ],
+  "attack": [
+   3
+  ],
+  "cast": [
+   4
+  ],
+  "sweep": [
+   5
+  ],
+  "hit": [
+   6
+  ],
+  "down": [
+   7
+  ]
+ },
+ "order": [
+  "idle",
+  "walk",
+  "vanish",
+  "attack",
+  "cast",
+  "sweep",
+  "hit",
+  "down"
+ ],
+ "moves": {
+  "blink": "vanish",
+  "blinkHit": "attack",
+  "volley": "cast",
+  "bolt": "cast",
+  "summon": "cast",
+  "sweep": "sweep"
+ }
+}
