@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
 
     const { data: run, error: readErr } = await sb
       .from('dungeon_runs')
-      .select('id, host, guest, mode, seed, host_class, guest_class, rules, seq, ticks, state, save_state, finished_at')
+      .select('id, host, guest, mode, seed, host_class, guest_class, rules, seq, ticks, state, save_state, finished_at, admin')
       .eq('id', runId)
       .maybeSingle();
     if (readErr) throw new Error(readErr.message);
@@ -70,7 +70,8 @@ Deno.serve(async (req) => {
     if (run.mode === 'duo' && !run.guest) return json({ error: 'no partner' }, 409);
 
     const classes = (run.mode === 'duo' ? [run.host_class, run.guest_class] : [run.host_class]) as ClassId[];
-    const state: GameState = run.state ?? newRunState(run.seed, classes);
+    const admin = run.admin === true;
+    const state: GameState = run.state ?? newRunState(run.seed, classes, admin);
     let ticks: number;
     try {
       ticks = replayChunk(state, body?.log, body?.cmds ?? '');
@@ -79,12 +80,14 @@ Deno.serve(async (req) => {
       throw e;
     }
     const result = chunkResult(state);
+    // 관리자 모드 판은 최고 점수 · 랭킹에 남기지 않는다 (SQL 은 best 가 지금 기록보다 클 때만 적는다)
+    if (admin) result.best = 0;
     const final = body?.final === true || result.over;
     if (ticks === 0 && !final) return json({ error: 'bad log' }, 400);
     const save = !final && isSavePoint(state);
     state.events = [];
     // 나갔다 오면 여기서: 저장 지점 (아직 없으면 판 처음 — 그것도 장 시작) + 지금까지 쓴 이어하기
-    const base: GameState | null = final ? null : save ? state : (run.save_state ?? newRunState(run.seed, classes));
+    const base: GameState | null = final ? null : save ? state : (run.save_state ?? newRunState(run.seed, classes, admin));
     const resume = base ? resumeState(base, state) : null;
 
     const { data, error } = await sb.rpc('dungeon_finish_verified', {

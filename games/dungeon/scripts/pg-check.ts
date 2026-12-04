@@ -200,6 +200,7 @@ ok(st?.bestSolo === 0 && st.saved === null && st.savedDuo.length === 0 && st.rul
 ok((await err(null, 'select public.dungeon_state() r')) !== 'OK', '로그인 안 하면 dungeon_state 못 부름');
 ok((await err(a, `select public.dungeon_start('dino') r`)).includes('bad class'), '없는 직업');
 ok((await err(a, `select public.dungeon_start('knight', 'trio') r`)).includes('bad mode'), '없는 방식');
+ok((await err(a, `select public.dungeon_start('knight', 'solo', true) r`)).includes('not admin'), '관리자가 아니면 관리자 모드 거절');
 
 // ---------- 혼자 하기: 조각 (장 깸 → 코인, 장 시작 → 저장 지점) ----------
 const s1 = (await call(a, `select public.dungeon_start('knight') r`)).ok;

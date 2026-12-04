@@ -326,7 +326,19 @@ function planOf(ids: string[]): string[] {
 }
 
 function startRun(cls: ClassId, duo: boolean) {
-  if (api) { void startServerRun(cls); return; }
+  if (api) {
+    // 관리자: 관리자 모드 (최고 레벨 · 금화 무한, 기록은 남지 않음) 로 할지 묻는다
+    if (info?.isAdmin) {
+      popup(`<h3>관리자 모드로 할까요?</h3><p class="msg">최고 레벨 · 금화 무한으로 시작해요. 최고 점수 · 랭킹에는 남지 않아요.</p>
+        <div class="btns"><button class="btn" id="admNo" type="button">보통으로</button><button class="btn primary" id="admYes" type="button">관리자 모드 ▶</button></div>`, (el) => {
+        el.querySelector('#admNo')!.addEventListener('click', () => { enterLandscape(); sfx('click'); closePop(); void startServerRun(cls); });
+        el.querySelector('#admYes')!.addEventListener('click', () => { enterLandscape(); sfx('click'); closePop(); void startServerRun(cls, undefined, true); });
+      });
+      return;
+    }
+    void startServerRun(cls);
+    return;
+  }
   const seed = LOCAL_SEED ?? Math.floor(Math.random() * 2 ** 31);
   const players = duo ? [{ cls }, { cls: partnerOf(cls) }] : [{ cls }];
   const s = createGame({
@@ -387,16 +399,16 @@ function beginDuo(g: DuoStart) {
 
 /** 서버 판 시작 (resumeRun 이 있으면 그 판을 저장 지점부터 이어하기) */
 let starting = false;
-async function startServerRun(cls: ClassId, resumeRun?: string) {
+async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
   if (!api || starting) return;
   starting = true;
   const btns = document.querySelectorAll<HTMLButtonElement>('#go, #resume, #again');
   btns.forEach((b) => { b.disabled = true; });
   try {
-    const st = resumeRun ? await api.load(resumeRun) : await api.start(cls, 'solo');
+    const st = resumeRun ? await api.load(resumeRun) : await api.start(cls, 'solo', admin);
     const classes = st.classes.length ? st.classes : [cls];
     // 서버(dungeon-finish)가 만드는 것과 똑같이: 시드 + 직업만 (테스트 모드 값은 쓰지 않는다)
-    const s = st.state ?? newRunState(st.seed, classes);
+    const s = st.state ?? newRunState(st.seed, classes, st.admin === true);
     s.events = [];
     const sender = new ChunkSender(api, st.run, st.seq);
     const net: NetRun = { run: st.run, sender, coins: 0, answer: null, quit: false };

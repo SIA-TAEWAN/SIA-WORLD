@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import { DUNGEON_RULES, LIVES, LogWriter, ReplayError, cloneState, createGame, hashState, isOver, replay, step, type ClassId, type Command, type GameState } from '../src/rules.ts';
 import {
-  SERVER, chunkResult, isSavePoint, newRunState, replayChunk, resumeState, viaJson,
+  ADMIN_GOLD, SERVER, chunkResult, isSavePoint, newRunState, replayChunk, resumeState, viaJson,
 } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { ApiError, type ChunkAnswer, type DungeonApi } from '../src/net/api.ts';
 import { ChunkSender, type Piece } from '../src/net/chunks.ts';
@@ -65,6 +65,16 @@ function serverRun(seed: number, classes: ClassId[], pieces: Piece[], from: Game
   }
   return { results, save, resume, last: results[results.length - 1] };
 }
+
+describe('관리자 모드 판', () => {
+  it('최고 레벨 + 금화 ADMIN_GOLD 로 시작, 보통 판은 그대로', () => {
+    const a = newRunState(7, ['knight'], true), b = newRunState(7, ['knight']);
+    expect(a.players[0].lv).toBe(20);
+    expect(a.players[0].gold).toBe(ADMIN_GOLD);
+    expect(b.players[0].lv).toBe(1);
+    expect(hashState(b)).toBe(hashState(newRunState(7, ['knight'], false)));
+  });
+});
 
 describe('서버 조각 다시 돌리기', () => {
   const seed = 4242;
