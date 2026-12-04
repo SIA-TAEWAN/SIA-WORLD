@@ -140,6 +140,8 @@ export class PlayScene extends Phaser.Scene {
     for (const o of this.labels.values()) o.destroy();
     this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.weakAt.clear(); this.punch.clear(); this.landAt.clear(); this.stopMs = 0; this.bannerUntil = 0;
     this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.artFor = '';
+    // 지난 판에 미리 불러 둔 보스방 그림은 장이 바뀌며 지워졌을 수 있다 — 다시 미리 부르게
+    this.preBg = ''; this.bgFailed.clear();
     run.onTick = (events) => { for (const e of events) this.onEvent(e); };
     this.loadArt();
     this.setBg(chapterOf(run.s).bg);
@@ -178,6 +180,8 @@ export class PlayScene extends Phaser.Scene {
   // ---------------- 배경 ----------------
 
   private preBg = '';
+  /** 불러오지 못한 보스방 그림 (이 판에서는 길 배경을 어둡게 대신 쓴다) */
+  private bgFailed = new Set<string>();
   private setBg(id: string) {
     if (this.bgId === id) return;
     this.bgId = id;
@@ -200,7 +204,11 @@ export class PlayScene extends Phaser.Scene {
     // 지금 장의 길 · 보스방 배경만 남긴다
     const ch = this.run ? chapterOf(this.run.s) : null;
     const keep = ch ? [ch.bg, bossBgOf(ch)].filter((k) => k !== id && REGION_LOOK[k]) : [];
-    loadRegionBg(this, id, () => make(), keep);
+    loadRegionBg(this, id, (ok) => {
+      // 보스방 그림을 못 불러옴: 다음 그리기부터 그 장의 길 배경 (어둡게) 으로
+      if (!ok && ch && id !== ch.bg) this.bgFailed.add(id);
+      make();
+    }, keep);
   }
 
   private drawBg(s: GameState, camPx: number) {
@@ -208,17 +216,18 @@ export class PlayScene extends Phaser.Scene {
     // 장이 바뀌었으면 그 장 그림을 (손님 화면은 'chapter' 이벤트 없이 상태만 바뀔 수 있다)
     if (this.artFor !== ch.id) this.loadArt(s);
     const bossBg = bossBgOf(ch);
-    const id = s.bossRoom ? bossBg : ch.bg;
+    const bossMissing = bossBg === ch.bg || this.bgFailed.has(bossBg);
+    const id = s.bossRoom && !bossMissing ? bossBg : ch.bg;
     this.setBg(REGION_LOOK[id] ? id : ch.bg);
     // 보스방 그림은 길을 걷는 동안 미리 불러 둔다 (문을 지나자마자 빈 배경이 보이던 것)
-    if (!s.bossRoom && bossBg !== ch.bg && REGION_LOOK[bossBg] && this.preBg !== bossBg && this.textures.exists(bgKey(ch.bg))) {
+    if (!s.bossRoom && !bossMissing && REGION_LOOK[bossBg] && this.preBg !== bossBg && this.textures.exists(bgKey(ch.bg))) {
       this.preBg = bossBg;
-      loadRegionBg(this, bossBg, () => {}, [ch.bg]);
+      loadRegionBg(this, bossBg, (ok) => { if (!ok) this.bgFailed.add(bossBg); }, [ch.bg]);
     }
     const look = regionLook(this.bgId);
     const iw = 1920 * BG_SCALE;
     // 보스방 그림이 따로 없는 지역: 길 배경을 어둡게 (보랏빛). 지금은 12지역 모두 보스방 그림이 있어 대체일 뿐
-    const dimBoss = !!s.bossRoom && bossBg === ch.bg;
+    const dimBoss = !!s.bossRoom && bossMissing;
     for (const o of this.bgImgs) o.setVisible(true).setTint(dimBoss ? 0x8272a8 : look.tint ?? 0xffffff);
     if (this.bgImgs.length === 3) {
       const off = ((camPx % (iw * 2)) + iw * 2) % (iw * 2);
@@ -299,7 +308,7 @@ export class PlayScene extends Phaser.Scene {
     const g = this.stage;
     const last = ch.sections.length - 1;
     const look = regionLook(this.bgId);
-    this.curDark = s.bossRoom ? (bossBgOf(ch) === ch.bg ? 30 : 0) : ch.sections[s.section]?.dark ?? 0;
+    this.curDark = s.bossRoom ? (bossBgOf(ch) === ch.bg || this.bgFailed.has(bossBgOf(ch)) ? 30 : 0) : ch.sections[s.section]?.dark ?? 0;
     interface Span { x0: number; x1: number; depth: number; dark: number; lift: boolean; dir: 'up' | 'down'; grav: number; scroll: number; exit: string; i: number }
     const spans: Span[] = [];
     ch.sections.forEach((sec, i) => {
@@ -335,7 +344,7 @@ export class PlayScene extends Phaser.Scene {
       }
       if (sp.grav < 100) this.drawLowGravity(a, b, camPx, tick);
       // 구간 끝: 계단 (위 / 아래) · 보스방 문
-      if (sp.exit && sp.x1 > -20 && sp.x1 < W + 260) this.drawExit(sp.x1, sp.exit, sp.i === last, sp.depth, look.floor2, tick);
+      if (sp.exit && sp.x1 > -20 && sp.x1 < W + 260) this.drawExit(sp.x1, sp.exit, sp.i === last, sp.depth, look.floor2, tick, sp.i);
     }
     // 절벽 턱 (승강 구간 도중): 오른쪽 끝에 바위 턱 + 보랏빛 굴 입구
     const L = s.lift;
@@ -497,7 +506,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** 구간 끝: 계단 (위층 · 아래층) · 보스방으로 가는 큰 계단 · 보스방 문 */
-  private drawExit(x1: number, exit: string, last: boolean, depth: number, color: number, tick: number) {
+  private drawExit(x1: number, exit: string, last: boolean, depth: number, color: number, tick: number, sec: number) {
     const g = this.stage;
     const back = FLOOR_TOP + (DEPTH_PX - depth);
     if (exit === 'door') {
@@ -517,7 +526,7 @@ export class PlayScene extends Phaser.Scene {
     if (up) {
       // 오른쪽으로 올라가는 계단 (뒤 벽에 붙어 있음): 끝에 밝은 문. 돌계단 그림이 있으면 그것 (큰 계단은 더 크게)
       const stairs = this.art('prop-stairs');
-      if (stairs) this.extra(`stairs${Math.round(x1 / 40)}`, 'prop-stairs', x1 - (n * sw) / 2 - 6, back + 12, D_STAGE + 0.4, (n * sw + 20) / 247);
+      if (stairs) this.extra(`stairs${sec}`, 'prop-stairs', x1 - (n * sw) / 2 - 6, back + 12, D_STAGE + 0.4, (n * sw + 20) / 247);
       for (let i = 0; i < n && !stairs; i++) {
         const x = xs + i * sw, y = back + 10 - (i + 1) * sh;
         g.fillStyle(color, 1); g.fillRect(x, y, sw * (n - i) + 6, sh + 1);
@@ -528,12 +537,12 @@ export class PlayScene extends Phaser.Scene {
       const topY = back + 10 - n * sh;
       g.fillStyle(0xfff3c0, 0.35 + 0.15 * Math.sin(tick / 8)); g.fillEllipse(x1 - 20, topY - 50, 90, 150);
       g.fillStyle(0xffffff, 0.5); g.fillEllipse(x1 - 16, topY - 50, 44, 110);
-      this.label(`ex${Math.round(x1)}`, xs + 40, topY + 6, last ? '⬆ 왕좌로' : '⬆ 위층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
+      this.label(`ex${sec}`, xs + 40, topY + 6, last ? '⬆ 왕좌로' : '⬆ 위층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
     } else {
       // 내려가는 계단: 바닥에 뚫린 어두운 구멍 + 계단 단
       g.fillStyle(0x0a0614, 0.9); g.fillRoundedRect(xs, back + 20, n * sw, 100, 10);
       for (let i = 0; i < n; i++) { g.fillStyle(color, 1 - i * 0.12); g.fillRect(xs + i * sw, back + 24 + i * 12, sw - 2, 96 - i * 12); }
-      this.label(`ex${Math.round(x1)}`, xs + 60, back - 10, '⬇ 아래층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
+      this.label(`ex${sec}`, xs + 60, back - 10, '⬇ 아래층', '#fff3c0', 20, 0.6 + 0.4 * Math.sin(tick / 10), D_WORLD - 2);
     }
   }
 
@@ -1371,7 +1380,8 @@ export class PlayScene extends Phaser.Scene {
     else if (pr.kind === 'chest' && pr.sealed === 0 && this.art('prop-chest-open')) tex = 'prop-chest-open';
     else if (pr.kind === 'chest' && pr.trap && this.art('prop-chest-trap')) tex = 'prop-chest-trap';
     const real = this.art(tex);
-    const look = PROP_EXTRA[tex] && real ? PROP_EXTRA[tex] : base;
+    // 코드 그림 (그림을 못 불러옴) 은 그 캔버스에 맞춘 옛 높이 · 발 자리로 (drawStatue 와 같이)
+    const look = PROP_EXTRA[tex] && real ? PROP_EXTRA[tex] : !real && base.code ? base.code : base;
     const o = this.sprite(key, tex);
     const k = look.height / o.height;
     const shake = s.tick - pr.hitT < 8 ? Math.sin(tick * 2.5) * 3 : 0;

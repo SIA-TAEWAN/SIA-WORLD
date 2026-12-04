@@ -1,4 +1,4 @@
-"""시아던전 로비 카드: 요괴 궁궐 문 그림 (games/dungeon/public/art/bg/card.png) 위에 다섯 주인공 (hero/*.png 의 idle 첫 칸) 을 세운다.
+"""시아던전 로비 카드: 요괴 궁궐 문 그림 (이 폴더의 card-bg.png — bg/build.py 가 만든다, 사이트에는 싣지 않음) 위에 다섯 주인공 (hero/*.png 의 idle 첫 칸) 을 세운다.
 
   python art/spritecook/dungeon/card/build.py     → shared/images/card-dungeon.png (640×400, 팔레트 PNG — 다른 카드와 같은 형식)
 """
@@ -23,7 +23,7 @@ def cell(cls: str) -> tuple[Image.Image, int, int]:
 
 
 def main():
-    bg = Image.open(ART / 'bg' / 'card.png').convert('RGBA')
+    bg = Image.open(Path(__file__).resolve().parent / 'card-bg.png').convert('RGBA')
     for cls, fx, fy, h in PLACE:
         im, cx, foot = cell(cls)
         box = im.getbbox()

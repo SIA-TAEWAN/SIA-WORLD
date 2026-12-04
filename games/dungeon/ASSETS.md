@@ -22,7 +22,7 @@
 | `boss/` | 보스 13 시트 + `rider` (말 탄 요괴 달리기 4칸) | 같은 형식 + `idleH` (서 있는 키), `moves` (엔진 기술 → 칸 이름) |
 | `prop/` | 계단 · 승강 발판 · 구름 발판 · 절벽 턱 · 굴 입구 · 문 (닫힘 / 열림) · 종 · 봉인 상자 (닫힘 / 열림) · 덫 상자 · 수레 · 나무통 · 울타리 · 미는 석상 · 불 뿜는 석상 · 돌 발판 (꺼짐 / 켜짐) | PNG 한 장씩 + `props.json` (크기 · 발 기준선) |
 | `icon/` | 반지 6 · 망치 · 기름병 · 독침 · 망토 · 큰 포션 · 단검, 주문 10 (`sp-<id>`), 부활 깃털 · 저주받은 무기 · 성검 | 96×96 PNG + `icons.json` |
-| `bg/` | 보스방 7 (`boss-<지역>`: tiger · rabbit · horse · sheep · monkey · rooster · dog), 엔딩 4 (`ending-<id>`), `title.webp`, `map.webp` (갈림길 양피지), `lift-cave` · `lift-cloud` (960×1472, 위아래로 이어짐), `floor-<지역>` 12 (1920×320, 좌우로 이어짐), `card.png` (로비 카드 바탕) | webp + `bg.json` (groundY · meanColor) |
+| `bg/` | 보스방 7 (`boss-<지역>`: tiger · rabbit · horse · sheep · monkey · rooster · dog), 엔딩 4 (`ending-<id>`), `title.webp`, `map.webp` (갈림길 양피지), `lift-cave` · `lift-cloud` (960×1472, 위아래로 이어짐), `floor-<지역>` 12 (1920×320, 좌우로 이어짐) — 로비 카드 바탕은 사이트에 싣지 않고 `art/spritecook/dungeon/card/card-bg.png` | webp + `bg.json` (groundY · meanColor) |
 
 ### 화면에서 쓰는 법 (`src/assets.ts` · `PlayScene`)
 
@@ -36,7 +36,7 @@
 - **소품**: `PROP_LOOK` (수레 · 통 · 울타리 · 문 · 종 · 불 뿜는 석상) + `PROP_EXTRA` (열린 문 · 봉인 상자 · 열린 봉인 상자 · 덫 상자 · 발판 · 계단 · 승강 · 구름 · 절벽 턱 · 굴) + `STATUE_LOOK`. 덫 상자 그림 (붉은 자물쇠) 은 누구에게나 보이고 ☠️ 는 도적에게만. 불 뿜는 석상 그림은 왼쪽을 봐서 오른쪽으로 뿜을 때 뒤집는다. 승강 발판은 그림의 밧줄 · 난간 부분 (`rig` 프레임) 만 쓰고 널은 걷는 폭에 맞춰 코드로 깐다. 구름 승강은 구름 그림을 뒤쪽 끝에 줄지어 놓는다. 층 넘어가기 **내려가는 계단 구멍 · 보스방 문 · 좁은 구간 뒤쪽 벽 · 숨은 방 안** 은 아직 코드 그림.
 - **배경**: 보스방은 12지역 모두 그림 (공용 `b01 · b02 · b05 · b06 · b12` + 이 게임 `boss-<지역>` 7) — 보랏빛으로 어둡게 하던 것은 대체 경로로만 남음. 길 바닥은 `floor-<지역>` 두 장을 손으로 옮기고 (TileSprite 안 씀), 길 그림 땅 색으로 옅게 물들인 뒤 위쪽 이음매를 땅 색이 걷히는 띠로 가린다. **보스방에서는 바닥 띠를 쓰지 않는다** (보스방 그림에 제 바닥이 있어서 풀밭 띠가 곳간 마루를 덮으면 어색했다). 승강 배경 두 장은 `lift.t` 로 위아래로 옮긴다.
 - **아이콘**: 캔버스는 텍스처 `ico-<code>`, HTML (링 칸 · 링 고르기 · 상점 · 터치 버튼 · 직업 고르기의 주문 목록) 은 `ui/icons.ts iconHtml` — 이모지 위에 `<img>` (전체 주소) 를 얹고 불러와지면 이모지를 감춘다.
-- **타이틀 · 엔딩 · 지도 · 카드**: `TitleScene` 배경 = `title.webp` (왼쪽 위 하늘에 HTML 로고), 엔딩 = `ending-<엔딩 id>` (엔진의 `ENDINGS.bg` 는 못 불러왔을 때), 갈림길 지도 · 지나온 길 = `map.webp` 위에 (`.routemap.parch`), 로비 카드 = `python art/spritecook/dungeon/card/build.py` (`bg/card.png` + 다섯 주인공 서기 칸 → `shared/images/card-dungeon.png` 640×400 팔레트 PNG).
+- **타이틀 · 엔딩 · 지도 · 카드**: `TitleScene` 배경 = `title.webp` (왼쪽 위 하늘에 HTML 로고), 엔딩 = `ending-<엔딩 id>` (엔진의 `ENDINGS.bg` 는 못 불러왔을 때), 갈림길 지도 · 지나온 길 = `map.webp` 위에 (`.routemap.parch`), 로비 카드 = `python art/spritecook/dungeon/card/build.py` (`art/spritecook/dungeon/card/card-bg.png` + 다섯 주인공 서기 칸 → `shared/images/card-dungeon.png` 640×400 팔레트 PNG).
 
 ### 이름과 그림이 다른 것 · 아쉬운 것 (화면 확인 뒤)
 

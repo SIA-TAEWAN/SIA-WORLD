@@ -1,8 +1,9 @@
-"""시아던전 배경 만들기: raw/<name>-raw.png -> games/dungeon/public/art/bg/*.webp + card.png + bg.json, all.png, seam/*.jpg.
+"""시아던전 배경 만들기: raw/<name>-raw.png -> games/dungeon/public/art/bg/*.webp + bg.json, ../card/card-bg.png, all.png, seam/*.jpg.
 
   boss-<region> · ending-<id> (2048x1152): 위 64 · 아래 128 잘라 2048x960 -> 1920x900 으로 줄이고 아래 맨 바닥 60px 를 이어 붙임
       (shared/images/regions 의 b* 와 같은 방식). groundY = 바닥이 시작하는 줄 (960 기준, 재서 적음).
-  title · map: 1920x1080 으로 줄임.   card: 가운데 16:10 을 잘라 640x400 PNG (팔레트 256).
+  title · map: 1920x1080 으로 줄임.   card: 가운데 16:10 을 잘라 640x400 PNG (팔레트 256) -> ../card/card-bg.png
+      (로비 카드 바탕 — card/build.py 의 입력일 뿐이라 사이트에 싣지 않는다, bg.json 에도 없음).
   lift-<kind> (1152x2048): 960 폭으로 줄이고 아래 끝 128px 를 위 끝에 겹쳐 최소 오차 이음선으로 섞음 -> 960x1472, 세로로 이어짐.
   floors-a|b|c (2048x1152, 띠 4개): 흰 줄로 나뉜 띠를 찾아 자르고, 오른쪽 끝 128px 를 왼쪽 끝에 겹쳐 이음 -> 1920x320, 가로로 이어짐.
 
@@ -147,7 +148,9 @@ def main():
     rec('title.webp', raw('title').resize((1920, 1080), Image.LANCZOS), 'title')
     rec('map.webp', raw('map').resize((1920, 1080), Image.LANCZOS), 'map')
     c = raw('card'); cw = round(c.height * 1.6)
-    rec('card.png', c.crop(((c.width - cw) // 2, 0, (c.width + cw) // 2, c.height)).resize((640, 400), Image.LANCZOS), 'card')
+    card = c.crop(((c.width - cw) // 2, 0, (c.width + cw) // 2, c.height)).resize((640, 400), Image.LANCZOS)
+    card.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(os.path.join(HERE, '..', 'card', 'card-bg.png'), optimize=True)
+    thumbs.append(('card-bg.png', card))
     for k in ('cave', 'cloud'):
         im = lift('lift-' + k)
         rec(f'lift-{k}.webp', im, 'lift', tile='vertical', seamChecked=True, limit=300_000)

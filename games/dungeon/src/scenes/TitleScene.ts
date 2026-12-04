@@ -44,7 +44,7 @@ export class TitleScene extends Phaser.Scene {
 
   /** 지금 보여야 할 배경 id (늦게 불러와진 그림은 update 가 다시 맞춘다) */
   private want = TITLE_BG;
-  private setBackdrop(id: string) {
+  private setBackdrop(id: string, fallback = '') {
     this.want = id;
     const show = () => {
       if (this.want !== id) return;
@@ -55,7 +55,8 @@ export class TitleScene extends Phaser.Scene {
       this.bg.setScale(Math.max(960 / this.bg.width, 540 / this.bg.height));
     };
     if (this.textures.exists(bgKey(id))) show();
-    else loadRegionBg(this, id, () => show());
+    // 못 불러오면 대신할 그림 (엔딩 → 그 엔딩의 지역 배경), 그것도 없으면 타이틀 그림
+    else loadRegionBg(this, id, (ok) => { if (!ok && fallback && this.want === id) this.setBackdrop(fallback); else show(); });
   }
 
   private onLead(id: string, side: 'left' | 'right' = 'left') {
@@ -66,12 +67,12 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /** 엔딩 그림 (bg '' = 끄기) */
-  private onEnding(bg: string, party: string[] = []) {
+  private onEnding(bg: string, party: string[] = [], fallback = '') {
     if (this.ending === bg && bg) return;
     const was = this.ending;
     this.ending = bg;
     this.party = bg ? party : [];
-    if (bg) this.setBackdrop(bg);
+    if (bg) this.setBackdrop(bg, fallback !== bg ? fallback : '');
     else if (was) this.setBackdrop(TITLE_BG);
     this.layout();
   }

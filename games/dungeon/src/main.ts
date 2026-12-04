@@ -1070,7 +1070,9 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;
   // 엔딩 그림 (TitleScene): 지나온 길로 정해진 지역 배경 + 함께 깬 사람들
-  game.events.emit('dungeon-ending', won ? endingBgOf(s.ending, ENDINGS[s.ending]?.bg ?? 'r12') : '', s.players.filter((p) => p.mode !== 'gone').map((p) => p.cls));
+  // (엔딩 그림을 못 불러오면 엔진이 정한 지역 배경으로)
+  const endRegion = ENDINGS[s.ending]?.bg ?? 'r12';
+  game.events.emit('dungeon-ending', won ? endingBgOf(s.ending, endRegion) : '', s.players.filter((p) => p.mode !== 'gone').map((p) => p.cls), endRegion);
   const open = s.phase === 'end' && !won;
   const head = won ? '🎉 엔딩 — 요괴 궁궐을 되찾았어요!' : open ? '여기까지 열려 있어요' : s.phase === 'over' ? '게임 오버' : '그만두었어요';
   const sec = Math.floor(s.chapterT / 60);

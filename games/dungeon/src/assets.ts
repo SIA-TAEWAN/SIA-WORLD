@@ -3,7 +3,7 @@
  *
  *  - 주인공: public/art/hero/<직업>.png + .json (같은 크기 칸 격자, 오른쪽을 봄, 발 기준선 foot). 1배로 그린다.
  *    동작 이름이 없으면 ANIM_FALLBACK 순서로 대신하고, 파일이 아예 없으면 코드로 그린 사람 (makeFallbacks).
- *  - 요괴 12종 · 말 탄 요괴: public/art/foe/<종류>.png + .json 동작 시트 (왼쪽을 봄, 처음에 불러옴).
+ *  - 요괴 12종: public/art/foe/<종류>.png + .json 동작 시트 (왼쪽을 봄, 처음에 불러옴). 말 탄 요괴는 public/art/boss/rider (처음에 불러옴).
  *    보스 13: public/art/boss/<종류>.png + .json — 그 장을 시작할 때만 불러오고 (loadChapterArt) 다른 장 것은 지운다.
  *    시트를 못 불러오면 옛 그림 (열두길 · 카드배틀 한 장짜리, 그때 가서 불러옴) → 그것도 없으면 코드 그림 (fb-<종류>).
  *  - 소품 · 아이콘: public/art/prop · icon (없으면 코드 그림 / 이모지). 자루 · 항아리 · 보통 상자 · 건초 · 우물 · 떨어진 것은 다른 게임 그림을
@@ -224,20 +224,21 @@ export const localArt = (rel: string) => new URL(`art/${rel}`, document.baseURI)
 
 /**
  * 소품: 키 · 이 게임 그림 (public/art/prop/<local>.png) · 다른 게임 그림 (file) · 화면에서 그림 전체 높이 (px) · 발 자리 (높이 비율).
- * local 을 못 불러오면 코드 그림 (makeFallbacks). 몸 칸 (엔진 PROP_BODY) 에 맞춘 크기: 수레 88 · 나무통 44 · 울타리 120 · 종 32 · 석상 48 폭
+ * local 을 못 불러오면 코드 그림 (makeFallbacks) — 그때는 code 의 높이 · 발 자리 (코드 그림 캔버스에 맞춘 옛 값).
+ * 몸 칸 (엔진 PROP_BODY) 에 맞춘 크기: 수레 88 · 나무통 44 · 울타리 120 · 종 32 · 석상 48 폭
  */
-export const PROP_LOOK: Record<PropKind, { key: string; file: string | null; local?: string; height: number; foot: number }> = {
+export const PROP_LOOK: Record<PropKind, { key: string; file: string | null; local?: string; height: number; foot: number; code?: { height: number; foot: number } }> = {
   sack: { key: 'prop-sack', file: 'village/public/art/b-straw-1', height: 104 * 272 / 163, foot: 0.96 },
   jar: { key: 'prop-jar', file: 'village/public/art/b-jar-1', height: 96 * 272 / 117, foot: 0.97 },
   chest: { key: 'prop-chest', file: 'twelve/public/art/chest', height: 70 * 128 / 98, foot: 0.88 },
-  cart: { key: 'prop-cart', file: null, local: 'cart', height: 104, foot: 140 / 150 },
+  cart: { key: 'prop-cart', file: null, local: 'cart', height: 104, foot: 140 / 150, code: { height: 84, foot: 0.97 } },
   hay: { key: 'prop-hay', file: 'village/public/art/b-haystack-1', height: 104 * 272 / 193, foot: 0.965 },
-  barrel: { key: 'prop-barrel', file: null, local: 'barrel', height: 84, foot: 133 / 140 },
+  barrel: { key: 'prop-barrel', file: null, local: 'barrel', height: 84, foot: 133 / 140, code: { height: 84, foot: 0.97 } },
   well: { key: 'prop-well', file: 'village/public/art/b-well-1', height: 124 * 272 / 188, foot: 0.965 },
-  fence: { key: 'prop-fence', file: null, local: 'fence', height: 100, foot: 121 / 130 },
-  gate: { key: 'prop-gate', file: null, local: 'gate', height: 210, foot: 296 / 300 },
-  bell: { key: 'prop-bell', file: null, local: 'bell', height: 146, foot: 273 / 280 },
-  fireStatue: { key: 'prop-firestatue', file: null, local: 'fireStatue', height: 140, foot: 205 / 220 },
+  fence: { key: 'prop-fence', file: null, local: 'fence', height: 100, foot: 121 / 130, code: { height: 78, foot: 0.95 } },
+  gate: { key: 'prop-gate', file: null, local: 'gate', height: 210, foot: 296 / 300, code: { height: 190, foot: 0.98 } },
+  bell: { key: 'prop-bell', file: null, local: 'bell', height: 146, foot: 273 / 280, code: { height: 120, foot: 0.97 } },
+  fireStatue: { key: 'prop-firestatue', file: null, local: 'fireStatue', height: 140, foot: 205 / 220, code: { height: 136, foot: 0.97 } },
 };
 /** 그 밖의 소품 그림 (public/art/prop): 열린 문 · 봉인 상자 (닫힘 / 풀림) · 덫 상자 · 발판 (꺼짐 / 켜짐) · 계단 · 승강 발판 · 구름 · 절벽 턱 · 굴 입구 */
 export const PROP_EXTRA: Record<string, { local: string; height: number; foot: number }> = {
@@ -296,12 +297,13 @@ export function itemTexKey(code: string): string {
 }
 
 /**
- * HTML 에 쓰는 아이콘 주소 (정보판 링 칸 · 링 고르기 · 상점 · 터치 버튼): 링 칸 종류 / 주문 id / 물건 글자 → 전체 주소 (없으면 null → 이모지).
+ * HTML 에 쓰는 아이콘 주소 (정보판 링 칸 · 링 고르기 · 상점 · 터치 버튼) → 전체 주소 (없으면 null → 이모지).
+ * 주문은 spellIconUrl (주문 id), 물건은 iconUrl (물건 글자 · 링 칸의 던지는 것 · 반지) — 'holy' 처럼 주문과 물건 (성스러운 무기) 이 같은 이름이 있어 따로 부른다.
  * ICON_READY 에 들어 있는 주소는 이미 불러온 것 — 바로 그림으로 그린다 (아니면 이모지를 먼저 보이고 불러와지면 바꾼다).
  */
 const SPELL_IDS = ['arrow', 'fireball', 'bolt', 'ice', 'haste', 'meteor', 'heal', 'hold', 'bless', 'holy'];
+export const spellIconUrl = (id: string): string | null => (SPELL_IDS.includes(id) ? localArt(`icon/sp-${id}.png`) : null);
 export function iconUrl(code: string): string | null {
-  if (SPELL_IDS.includes(code)) return localArt(`icon/sp-${code}.png`);
   const key = itemTexKey(code);
   if (ICON_LOCAL[key]) return localArt(`icon/${ICON_LOCAL[key]}.png`);
   const u = ICON_FILES[key] ? artUrl(ICON_FILES[key]) : null;
@@ -310,10 +312,9 @@ export function iconUrl(code: string): string | null {
 export const ICON_READY = new Set<string>();
 /** 아이콘을 미리 불러 둔다 (화면이 처음 뜰 때 이모지 → 그림으로 깜빡이지 않게) */
 export function preloadIcons() {
-  const codes = [...SPELL_IDS, 'dagger', 'potion', 'sarrow', 'hammer', 'oil', 'dart', 'cloak', 'bigPotion', 'feather', 'cursed', 'holy',
+  const codes = ['dagger', 'potion', 'sarrow', 'hammer', 'oil', 'dart', 'cloak', 'bigPotion', 'feather', 'cursed', 'holy',
     'rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless', 'weapon1', 'armor1', 'acc:boots', 'acc:amulet', 'acc:charm', 'acc:hpRing'];
-  for (const c of codes) {
-    const u = iconUrl(c);
+  for (const u of [...SPELL_IDS.map(spellIconUrl), ...codes.map(iconUrl)]) {
     if (!u || ICON_READY.has(u)) continue;
     const img = new Image();
     img.onload = () => ICON_READY.add(u);
@@ -468,7 +469,9 @@ export function loadFoeSheet(scene: Phaser.Scene, kind: string, done: (ok: boole
  * 장을 시작할 때: 그 장의 보스 시트 · 바닥 띠 · 승강 배경만 불러오고 다른 장 것은 지운다 (보스 시트 한 장 ≈ 2500×700 = 7MB).
  * 쓰고 있는 그림은 부르는 쪽이 먼저 치운다 (PlayScene 이 요괴 · 바닥 그림을 없앤 뒤 부른다). 다 오면 done.
  */
+let chapterWant: { bosses: string[]; floor: string; lifts: ('up' | 'down')[] } | null = null;
 export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; floor: string; lifts: ('up' | 'down')[] }, done: () => void = () => {}) {
+  chapterWant = want;
   for (const k of BOSS_KINDS) {
     if (want.bosses.includes(k)) continue;
     if (scene.textures.exists(foeKey(k))) scene.textures.remove(foeKey(k));
@@ -481,9 +484,21 @@ export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; fl
   for (const d of ['up', 'down'] as const) if (!want.lifts.includes(d) && scene.textures.exists(liftBgKey(d))) scene.textures.remove(liftBgKey(d));
   let left = 1;
   const one = () => { if (--left === 0) done(); };
-  for (const k of want.bosses) { left++; loadFoeSheet(scene, k, one); }
-  if (FLOOR_MEAN[want.floor] !== undefined) { left++; const key = floorKey(want.floor); loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), one); }
-  for (const d of want.lifts) { left++; const key = liftBgKey(d); loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), one); }
+  // 다 오기 전에 장이 바뀌었으면 (다음 loadChapterArt 가 이미 지우고 지나감) 늦게 온 그림을 여기서 지운다 (보스 시트 한 장 ≈ 7MB)
+  const stale = () => chapterWant !== want;
+  const drop = (key: string) => { if (scene.textures.exists(key)) scene.textures.remove(key); };
+  for (const k of want.bosses) {
+    left++;
+    loadFoeSheet(scene, k, () => { if (stale() && !chapterWant?.bosses.includes(k)) { drop(foeKey(k)); delete FOE_SHEETS[k]; } one(); });
+  }
+  if (FLOOR_MEAN[want.floor] !== undefined) {
+    left++; const key = floorKey(want.floor);
+    loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), () => { if (stale() && chapterWant?.floor !== want.floor) drop(key); one(); });
+  }
+  for (const d of want.lifts) {
+    left++; const key = liftBgKey(d);
+    loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), () => { if (stale() && !chapterWant?.lifts.includes(d)) drop(key); one(); });
+  }
   one();
 }
 

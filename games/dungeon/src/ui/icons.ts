@@ -1,11 +1,11 @@
 /**
  * 링 칸 · 물건 · 주문 아이콘과 이름 (HTML 정보판 · 링 고르기 · 상점 · 터치 버튼 · 줍기 글자).
- * 그림 (public/art/icon, 96×96 — assets.ts iconUrl) 을 <img> 로 얹고, 못 불러오면 이모지가 그대로 보인다.
+ * 그림 (public/art/icon, 96×96 — assets.ts iconUrl · spellIconUrl) 을 <img> 로 얹고, 못 불러오면 이모지가 그대로 보인다.
  */
 import {
   ACCESSORIES, MAGIC_RINGS, RING_NAMES, isMagicRing, isSpell, ringItemOf, type AccId, type RingId, type RingKind, type SpellId,
 } from '../rules.ts';
-import { ICON_READY, iconUrl } from '../assets.ts';
+import { ICON_READY, iconUrl, spellIconUrl } from '../assets.ts';
 
 export const SPELL_ICON: Record<SpellId, string> = {
   arrow: '✨', fireball: '🔥', bolt: '⚡', ice: '❄️', haste: '💨', meteor: '☄️', heal: '💚', hold: '⛓️', bless: '🙏', holy: '🌟',
@@ -30,8 +30,7 @@ export function ringEmoji(k: RingKind): string {
  * 아이콘 한 칸: 이모지 위에 그림을 얹는다. 그림이 불러와지면 (.ok) 이모지를 감춘다 — 이미 불러온 주소는 처음부터 .ok.
  * 주소는 전체 주소 (배포 base './' 에서도 같은 파일을 가리키게).
  */
-export function iconHtml(code: string, emoji: string): string {
-  const u = iconUrl(code);
+export function iconHtml(code: string, emoji: string, u: string | null = iconUrl(code)): string {
   if (!u) return `<span class="emo">${emoji}</span>`;
   return `<span class="icw${ICON_READY.has(u) ? ' ok' : ''}"><span class="emo">${emoji}</span><img src="${u}" alt="" draggable="false" data-ico></span>`;
 }
@@ -43,10 +42,10 @@ export function watchIcons(root: Document | HTMLElement = document) {
 /** 링 칸 HTML: 반지 · 던지는 것 · 주문 그림 (이모지일 때 반지는 오른쪽 아래 작은 💍) */
 export function ringIconHtml(k: RingKind): string {
   const emo = isMagicRing(k) ? `${ringEmoji(k)}<i class="ringmark">💍</i>` : ringEmoji(k);
-  return iconHtml(k, emo);
+  return iconHtml(k, emo, isSpell(k) ? spellIconUrl(k) : iconUrl(k));
 }
 /** 주문 그림 (직업 고르기의 주문 목록) */
-export const spellIconHtml = (id: SpellId) => iconHtml(id, SPELL_ICON[id]);
+export const spellIconHtml = (id: SpellId) => iconHtml(id, SPELL_ICON[id], spellIconUrl(id));
 /** 상점 · 물건 그림: 물건 글자 → 그림 (없으면 emoji) */
 export function itemIconHtml(code: string, emoji: string): string {
   const ri = ringItemOf(code);

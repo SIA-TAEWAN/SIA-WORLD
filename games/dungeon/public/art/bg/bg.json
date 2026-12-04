@@ -1,6 +1,6 @@
 {
  "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py",
- "totalBytes": 2600711,
+ "totalBytes": 2451640,
  "files": [
   {
    "file": "boss-tiger.webp",
@@ -114,13 +114,6 @@
    "w": 1920,
    "h": 1080,
    "bytes": 137966
-  },
-  {
-   "file": "card.png",
-   "kind": "card",
-   "w": 640,
-   "h": 400,
-   "bytes": 149071
   },
   {
    "file": "lift-cave.webp",
