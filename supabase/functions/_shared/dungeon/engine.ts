@@ -152,7 +152,8 @@ function clearChapter(s: GameState) {
     if (p.mode === 'gone') continue;
     p.score += SCORE.chapterClear + timeBonus;
     if (s.continuesUsed === 0) p.score += SCORE.noContinue;
-    if (p.mode === 'play') setAct(p, 'win');
+    // 공중에서 장이 끝나면 (올려치기 · 점프 중) 땅에 내려 세운다
+    if (p.mode === 'play') { p.z = 0; p.vz = 0; setAct(p, 'win'); }
   }
   gainXp(s, ch.clearXp);
   const p0 = s.players[0];

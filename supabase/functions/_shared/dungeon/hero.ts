@@ -34,7 +34,8 @@ function swingHit(s: GameState, p: Hero, reach: number, dmg: number, o: SwingOpt
     const fx = (e.x - p.x) * p.dir;
     if (fx < -back * P || fx > reach * P + hitW(e) * P) continue;
     if (Math.abs(e.y - p.y) > tol + idiv(d.bd * P, 2)) continue;
-    if (e.z > p.z + 110 * P || p.z > e.z + d.h * P) continue;
+    // 올려치기 뒤 내려찍기 (spike) 는 위에서 아래로 찍으므로 발밑 요괴도 닿는다 (낮은 중력에서 더 높이 떠도 같게)
+    if (e.z > p.z + 110 * P || (!o.spike && p.z > e.z + d.h * P)) continue;
     if (hitEnemy(s, p.idx, e, dmg, { ...o, dir: p.dir, srcX: p.x, melee: true })) { p.hitIds.push(e.id); n++; }
   }
   n += touchProps(s, p, o, (pr) => {
@@ -232,8 +233,30 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
       return;
     }
     case 'upper':
-      if (p.actT === c.upper.at) swingHit(s, p, c.upper.reach, atkOf(p, c.upper.dmg), { launch: true, kind: 'upper' });
-      if (p.actT >= c.upper.len) { setAct(p, 'none'); p.combo = 2; p.chainT = 0; }
+      // 규칙 12: 올려치기 = 올려쳐 띄움 → 따라 뛰어오름 → 꼭대기에서 내려찍어 꽂음 → 착지 충격파 (버튼 한 번에 끝까지, 헛쳐도 이어진다)
+      if (p.actT === c.upper.at) {
+        swingHit(s, p, c.upper.reach, atkOf(p, c.upper.dmg), { launch: true, kind: 'upper' });
+        // 띄운 요괴와 같은 빠르기로 뜬다 (직업의 점프 높이와 상관없이 나란히)
+        p.vz = u10(COMBAT.launch10);
+        p.z = p.vz;
+        // 2 = 올려치기로 뜸 (점프 공격 없음 · 승강대 끝에서 '오른쪽으로 뛰기'로 치지 않는다)
+        p.jatkUsed = 2;
+        emit(s, { t: 'jump', p: p.idx });
+      } else if (p.actT > c.upper.at) {
+        // 뜬 요괴가 밀리는 만큼 (틱마다 1px) 같이 나아간다
+        tryMove(s, 0, p.idx, p, p.dir * P, 0, bw, bd, hh, 0, true);
+        p.vz -= gOf(s);
+        p.z += p.vz;
+        clampHero(s, p);
+        if (p.vz <= 0 || p.actT >= c.upper.at + COMBAT.upperRise) {
+          setAct(p, 'downAtk');
+          p.combo = 2;
+          p.vz = u10(JUMP.downV10);
+          emit(s, { t: 'swing', p: p.idx, n: 3 });
+          // 공중에 뜬 요괴를 바닥으로 꽂는다 (안 뜬 큰 요괴 · 보스는 그냥 맞는다). 땅에 닿으면 아래 '공중' 의 내려찍기 충격파
+          swingHit(s, p, c.upper.reach, atkOf(p, c.downAtk.dmg), { down: true, spike: true, over: true, kind: 'downAtk' });
+        }
+      }
       return;
     case 'land':
       if (p.actT >= c.downAtk.recover) setAct(p, 'none');

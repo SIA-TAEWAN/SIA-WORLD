@@ -424,6 +424,8 @@ export interface HitOpts {
   spell?: boolean;
   /** 방패를 넘는 공격 (점프 공격 · 내려찍기 · 메가크래시 · 장치) */
   over?: boolean;
+  /** 올려치기 뒤 내려찍기 (규칙 12): 공중에 뜬 요괴를 바닥으로 꽂는다 (더 띄울 수 없음) */
+  spike?: boolean;
   /** 기름병 불 (규칙 8): 넘어져 있는 요괴 (down · getup · 다 띄운 air) 도 맞고 다시 넘어진다 */
   burn?: boolean;
   /** 이 피해로 쓰러지면 다시 일어나지 않음 (언데드 없애기) */
@@ -536,8 +538,10 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
   }
   if (e.st === 'held' && !o.down && !o.launch) return 'hit';
   if (e.st === 'air') {
+    if (o.spike) { e.juggle = COMBAT.juggleMax; e.vz = u10(JUMP.downV10); e.vx = 0; return 'hit'; }
     e.juggle++;
-    e.vz = Math.max(e.vz, u10(35));
+    // 이미 떠 있는 요괴를 올려치면 (둘이 하기) 다시 같은 빠르기로 띄운다 — 따라 올라간 사람의 내려찍기가 닿게
+    e.vz = Math.max(e.vz, u10(o.launch ? COMBAT.launch10 : 35));
     e.vx = o.dir * 2 * P;
     return 'hit';
   }
