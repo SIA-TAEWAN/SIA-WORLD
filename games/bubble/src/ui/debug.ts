@@ -22,8 +22,6 @@ function draw() {
   box.textContent = [`버전 ${BUILD}  ${status}`, ...events].filter(Boolean).join('\n');
 }
 
-export function debugOn() { on = true; draw(); }
-
 /** 지금 상태 한 줄 (계속 바뀌는 값) */
 export function debugLine(text: string) { status = text; draw(); }
 

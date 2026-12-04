@@ -6,7 +6,7 @@ import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
 (globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
 import {
-  GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
+  DRAIN_TICKS, FIRE_HOLD, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, holdFire, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import { canStart, cleanMeta, leaderOf, maxStart, roomsFrom, seatOf, type Mate } from '../src/duo/room.ts';
@@ -522,5 +522,41 @@ describe('밀린 손님 입력 줄 줄이기 (직접 연결)', () => {
     expect(median(calm(r.ahead))).toBeLessThanOrEqual(5);
     expect(r.host.queue.drained).toBeGreaterThan(0);
     expect(r.guest.desyncs).toBe(0);
+  });
+});
+
+describe('밀린 줄 줄이기 · 거품 누름 미루기 (작은 것)', () => {
+  it('누름 사이의 뗌은 건너뛰지 않는다 (점프 · 뗌 · 점프 가 이어 붙지 않게) · 서버를 거칠 때는 2초를 본다', () => {
+    const q = new GuestInputQueue();
+    const J = INPUT.JUMP;
+    const vals = [...Array(DRAIN_TICKS + 2).fill(0), J, 0, J, 0, 0, 0, 0, 0];
+    q.push(vals.length - 1, vals, 0);
+    const got: number[] = [];
+    // 줄을 길게 유지 (4개 여유) 하며 하나씩 꺼낸다
+    let fed = vals.length - 1;
+    for (let i = 0; i < DRAIN_TICKS + 6; i++) { got.push(q.next(0)); q.push(++fed, [0], 0); }
+    expect(q.drained).toBeGreaterThan(0);
+    const edges = got.filter((v, i) => v & J && !((got[i - 1] ?? 0) & J)).length;
+    expect(edges).toBe(2);
+    const slow = new GuestInputQueue();
+    slow.push(29, Array(30).fill(0), 0);
+    for (let i = 0; i < DRAIN_TICKS + 6; i++) slow.next(0, false);
+    expect(slow.drained).toBe(0);
+  });
+  it('일찍 닿은 2P 거품 누름은 쏠 수 있는 틱에 나간다 · 라운드 시작 글자 동안에는 미루지 않는다', () => {
+    const s = createGame({ seed: 1, startRegion: 1, players: [{ character: 'rat' }, { character: 'ox' }] });
+    const hold = { carry: 0, n: 0 };
+    s.players[1].fireCd = 3;
+    expect(holdFire(s, 1, INPUT.FIRE, hold)).toBe(INPUT.FIRE); // intro: 그대로
+    expect(hold.carry).toBe(0);
+    s.phase = 'play';
+    expect(holdFire(s, 1, INPUT.FIRE | INPUT.LEFT, hold)).toBe(INPUT.LEFT);
+    s.players[1].fireCd = 2;
+    expect(holdFire(s, 1, 0, hold)).toBe(0);
+    s.players[1].fireCd = 1;
+    expect(holdFire(s, 1, 0, hold)).toBe(INPUT.FIRE);
+    expect(hold).toEqual({ carry: 0, n: 0 });
+    s.players[1].fireCd = FIRE_HOLD + 2; // 너무 이르면 미루지 않는다 (원래처럼 버려짐)
+    expect(holdFire(s, 1, INPUT.FIRE, hold)).toBe(INPUT.FIRE);
   });
 });
