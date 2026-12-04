@@ -16,19 +16,18 @@
 import { getRanking, formatAmount, RANKINGS } from './wallet.js';
 import { withTiers, tierSvg, tierOfPlace } from './rank.js';
 import { supabase } from './supabase.js';
-import { GAMES, loadGameOpen } from './games.js';
+import { GAMES, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
 import { loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
 
 const STYLE_ID = 'sia-ranking-style';
-/** 탭 → 게임 id (shared/games.js). 관리자가 로비에서 연 게임의 탭만 보인다 */
-const TAB_GAME = { target: 'tank', volley: 'volleyball' };
+// 탭 목록 · 탭 → 게임 · 시아코인 기록 id → 탭은 shared/games.js 의 게임 목록에서 온다 (RANK_TABS · TAB_GAME · PLAY_TAB).
+// 새 탭은 이 파일의 세 곳에 한 줄씩: TAB_INFO(이름 · 설명) · BOARDS(전체랭킹에 세는 판) · SHOW(탭을 눌렀을 때 그리는 함수) — 빠지면 scripts/check-games.mjs 가 알려 준다.
+/** 탭 → 게임 id. 관리자가 로비에서 연 게임의 탭만 보인다 */
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
-/** 기본 탭 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
-const TAB_ORDER = ['tank', 'target', 'casino', 'matgo', 'race', 'volley', 'survival', 'defense', 'village', 'charge', 'finger', 'twelve', 'tower', 'pang', 'ace', 'block', 'swipe', 'box', 'traffic', 'walk', 'bubble', 'war', 'dungeon', 'nyang', 'card'];
-/** 시아코인 기록의 게임 id → 탭 (카지노 네 게임은 한 탭) */
-const PLAY_TAB = { volleyball: 'volley', poker: 'casino', holdem: 'casino', blackjack: 'casino', roulette: 'casino' };
+/** 기본 탭 순서 = 게임 목록 순서 (내 기록을 받기 전, 그리고 판 수가 같을 때) */
+const TAB_ORDER = RANK_TABS;
 /**
  * 내가 많이 한 게임 순 탭 순서 (115_my_play_counts.sql 의 my_play_counts → { 게임 id: 판 수 }).
  * 판 수가 같으면 기본 순서. 마을처럼 기록이 없는 게임은 0판으로 친다
@@ -202,7 +201,11 @@ const shiftDay = (day, n) => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
-const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : g === 'race' ? RACE_INFO : g === 'volley' ? VOLLEY_INFO : g === 'survival' ? SURVIVAL_INFO : g === 'defense' ? DEFENSE_INFO : g === 'village' ? VILLAGE_INFO : g === 'charge' ? CHARGE_INFO : g === 'finger' ? FINGER_INFO : g === 'twelve' ? TWELVE_INFO : g === 'tower' ? TOWER_INFO : g === 'pang' ? PANG_INFO : g === 'card' ? CARD_INFO : g === 'ace' ? ACE_INFO : g === 'block' ? BLOCK_INFO : g === 'swipe' ? SWIPE_INFO : g === 'box' ? BOX_INFO : g === 'traffic' ? TRAFFIC_INFO : g === 'walk' ? WALK_INFO : g === 'bubble' ? BUBBLE_INFO : g === 'war' ? WAR_INFO : g === 'dungeon' ? DUNGEON_INFO : g === 'nyang' ? NYANG_INFO : RANKINGS[g]);
+/** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · target · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
+const TAB_INFO = {
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO,
+};
+const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
 /** 역대 최고 기록 순위 → 등급 (1위 해 · 2위 달 · 3위 별 · 4위부터와 순위 없음은 구름) */
 export function raceTierOfPlace(place) {
@@ -1092,25 +1095,16 @@ export function openRanking({ meId = null, first = null } = {}) {
     // 날짜 줄은 오늘의 도전을 볼 때만 (showDaily 가 켠다). 탭을 옮기면 오늘로 돌아간다
     $('.dday').classList.remove('on');
     dailyDay = null;
-    if (game === 'all') return showOverall();
-    if (game === 'survival') return showSurvival(survivalMap);
-    if (game === 'defense') return showDefense(defenseMode);
-    if (game === 'charge') return showCharge(chargeMode);
-    if (game === 'finger') return showFinger(fingerMode);
-    if (game === 'twelve') return showTwelve(twelveMode);
-    if (game === 'race') return showRace();
-    if (game === 'volley') return showVolley();
-    if (game === 'village') return showVillage();
-    if (game === 'tower') return showTower();
-    if (game === 'card') return showCard(cardMode);
-    if (game === 'pang') return showPang();
-    if (game === 'nyang') return showNyang();
-    if (game === 'block' || game === 'box' || game === 'traffic') return showBlock(blockMode);
-    if (game === 'swipe') return showSwipe(swipeMode);
-    if (game === 'ace') return showAce(aceMode);
-    if (game === 'walk') return showWalk(walkMode);
-    if (game === 'bubble' || game === 'dungeon') return showBubble(bubbleMode);
-    if (game === 'war') return showWar(warMode);
+    /** 탭 → 그리는 함수 (여기 없는 탭은 아래의 지갑 랭킹) */
+    const SHOW = {
+      all: () => showOverall(), survival: () => showSurvival(survivalMap), defense: () => showDefense(defenseMode), charge: () => showCharge(chargeMode),
+      finger: () => showFinger(fingerMode), twelve: () => showTwelve(twelveMode), race: () => showRace(), volley: () => showVolley(),
+      village: () => showVillage(), tower: () => showTower(), card: () => showCard(cardMode), pang: () => showPang(),
+      nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
+      swipe: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
+      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode),
+    };
+    if (SHOW[game]) return SHOW[game]();
     const info = RANKINGS[game];
     $('.note').textContent = `${info.note} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (${info.cloud ?? `${formatAmount(info.base)}${info.unit} 이하는 구름`})`;
     const amountText = (r) => r.text ?? `${formatAmount(r.amount)}${info.unit}`;

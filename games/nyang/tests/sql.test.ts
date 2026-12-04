@@ -132,9 +132,9 @@ describe('SIA WORLD 연결', () => {
   const shared = (f: string) => readFileSync(new URL(`../../../shared/${f}`, import.meta.url), 'utf8');
   it('games.js · presence.js · ranking-dialog.js · deploy.yml · 배경음 폴더에 nyang', () => {
     expect(shared('games.js')).toMatch(/id: 'nyang'[\s\S]*?path: 'games\/nyang\/', image: 'shared\/images\/card-nyang.png', open: false/);
-    expect(shared('presence.js')).toContain("nyang: ['nyang-lobby']");
+    expect(shared('games.js')).toMatch(/id: 'nyang'[^}]*channels: \['nyang-lobby'\]/);
     expect(readFileSync(new URL('../src/net/world.ts', import.meta.url), 'utf8')).toContain("enterGame('nyang-lobby', user)");
-    expect(shared('ranking-dialog.js')).toMatch(/TAB_ORDER = \[[^\]]*'nyang'/);
+    expect(shared('ranking-dialog.js')).toMatch(/TAB_INFO = \{[^}]*\bnyang: NYANG_INFO/);
     expect(shared('ranking-dialog.js')).toContain("supabase.from('nyang_ranking')");
     expect(shared('audio/bgm/README.md')).toMatch(/\| nyang \| 시아집사 \|[^\n]*instrumental[^\n]*instrumental \|/);
     const deploy = readFileSync(new URL('../../../.github/workflows/deploy.yml', import.meta.url), 'utf8');

@@ -3,15 +3,19 @@
 // open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
+// channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
+// tabs: 랭킹 창 탭 id들 (없으면 [id]. 탱크는 승패 · 백발백중 둘, 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
+// plays: 시아코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
+// 새 게임을 넣고 빠뜨린 곳은 scripts/check-games.mjs 가 알려 준다 (묶음 · 채널 · 랭킹 탭 · game_open 행 · E2E · 배경음 폴더 · PWA 머리말 · 게임 CLAUDE.md).
 import { supabase } from './supabase.js';
 
 export const GAMES = [
   { id: 'tank', name: '시아탱크', desc: '십이지신과 함께하는 포격 대전',
-    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true },
+    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'], tabs: ['tank', 'target'] },
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
-    path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true },
+    path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, channels: ['card-lobby:matgo'] },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
-    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true,
+    path: 'games/casino/', image: 'shared/images/card-casino.png', open: true, channels: ['card-lobby:poker', 'card-lobby:holdem', 'card-lobby:blackjack', 'card-lobby:roulette'], plays: ['poker', 'holdem', 'blackjack', 'roulette'],
     // 로비 묶음 안에서는 카지노 카드 대신 이 네 게임 카드로 나온다 (오픈 여부·접속 인원은 casino 하나로 같이)
     parts: [
       { name: '세븐포커', desc: '4장 받고 1장 버리기, 7구 히든까지 · 최대 4명',
@@ -24,47 +28,47 @@ export const GAMES = [
         path: 'games/casino/roulette/', image: 'shared/images/casino/roulette.webp' },
     ] },
   { id: 'race', name: '시아레이스', desc: '십이지신 146m 달리기 · 1위 고스트와 대결',
-    path: 'games/running/', image: 'shared/images/card-race.png', open: true },
+    path: 'games/running/', image: 'shared/images/card-race.png', open: true, channels: ['race-lobby'] },
   { id: 'volleyball', name: '시아배구', desc: '십이지신 1:1 배구 · AI 대전',
-    path: 'games/volleyball/', image: 'shared/images/card-volleyball.png', open: false },
+    path: 'games/volleyball/', image: 'shared/images/card-volleyball.png', open: false, channels: ['volley-lobby'], tabs: ['volley'] },
   { id: 'survival', name: '시아서바이벌', desc: '몰려오는 요괴를 4분 버텨라 · 1인용',
-    path: 'games/survival/', image: 'shared/images/card-survival.png', open: false },
+    path: 'games/survival/', image: 'shared/images/card-survival.png', open: false, channels: ['survival-lobby'] },
   { id: 'defense', name: '시아디펜스', desc: '길목을 지켜 요괴를 막아라 · 십이지 타워 디펜스 · 1인용',
-    path: 'games/defense/', image: 'shared/images/card-defense.png', open: false },
+    path: 'games/defense/', image: 'shared/images/card-defense.png', open: false, channels: ['defense-lobby'] },
   { id: 'village', name: '시아마을', desc: '시간이 지나면 쌓이는 자원으로 마을 키우기 · 십이지 주민 · 1인용',
-    path: 'games/village/', image: 'shared/images/card-village.png', open: false },
+    path: 'games/village/', image: 'shared/images/card-village.png', open: false, channels: ['village-lobby'] },
   { id: 'charge', name: '시아돌격대', desc: '숫자 문으로 대원을 불려 요괴를 뚫어라 · 1인용',
-    path: 'games/charge/', image: 'shared/images/card-charge.png', open: false },
+    path: 'games/charge/', image: 'shared/images/card-charge.png', open: false, channels: ['charge-lobby'] },
   { id: 'finger', name: '시아핑거', desc: '당겼다 놓아 튕겨서 요괴를 부숴라 · 십이지 대원 턴제 RPG · 1인용',
-    path: 'games/finger/', image: 'shared/images/card-finger.png', open: false },
+    path: 'games/finger/', image: 'shared/images/card-finger.png', open: false, channels: ['finger-lobby'] },
   { id: 'twelve', name: '시아열두길', desc: '열두 지형의 요괴를 베고 열쇠를 모아라 · 십이지 액션 RPG · 1인용',
-    path: 'games/twelve/', image: 'shared/images/card-twelve.png', open: false },
+    path: 'games/twelve/', image: 'shared/images/card-twelve.png', open: false, channels: ['twelve-lobby'] },
   { id: 'tower', name: '시아의탑', desc: '소원을 들어주는 구슬을 찾아 100층 탑을 올라라 · 도트 액션 RPG · 1인용',
-    path: 'games/tower/', image: 'shared/images/card-tower.png', open: false },
+    path: 'games/tower/', image: 'shared/images/card-tower.png', open: false, channels: ['tower-lobby'] },
   { id: 'card', name: '시아카드배틀', desc: '십이지 영웅으로 카드 덱을 키우며 요괴를 물리쳐라 · 덱빌딩 로그라이크 · 1인용',
-    path: 'games/card/', image: 'shared/images/card-card.png', open: false },
+    path: 'games/card/', image: 'shared/images/card-card.png', open: false, channels: ['card-lobby'] },
   { id: 'pang', name: '시아팡팡', desc: '아홉 정령을 셋씩 맞춰 터뜨려라 · 3매치 퍼즐 200스테이지 · 1인용',
-    path: 'games/pang/', image: 'shared/images/card-pang.png', open: false },
+    path: 'games/pang/', image: 'shared/images/card-pang.png', open: false, channels: ['pang-lobby'] },
   { id: 'ace', name: '시아에이스', desc: '십이지 비행단으로 요괴 비행단을 막아라 · 세로 슈팅 12스테이지 · 1인용',
-    path: 'games/ace/', image: 'shared/images/card-ace.png', open: false },
+    path: 'games/ace/', image: 'shared/images/card-ace.png', open: false, channels: ['ace-lobby'] },
   { id: 'block', name: '시아블록', desc: '정령 블록을 놓아 줄을 지워라 · 8×8 블록 퍼즐 · 1인용',
-    path: 'games/block/', image: 'shared/images/card-block.png', open: false },
+    path: 'games/block/', image: 'shared/images/card-block.png', open: false, channels: ['block-lobby'] },
   { id: 'swipe', name: '시아스와이프', desc: '1 더하기 2는 3! 같은 숫자 정령을 합쳐 키워라 · 4×4 숫자 퍼즐 · 1인용',
-    path: 'games/swipe/', image: 'shared/images/card-swipe.png', open: false },
+    path: 'games/swipe/', image: 'shared/images/card-swipe.png', open: false, channels: ['swipe-lobby'] },
   { id: 'nyang', name: '시아집사', desc: '아기 고양이를 입양해 밥 주고 놀아 주며 친해지기 · 고양이 키우기 · 1인용',
-    path: 'games/nyang/', image: 'shared/images/card-nyang.png', open: false },
+    path: 'games/nyang/', image: 'shared/images/card-nyang.png', open: false, channels: ['nyang-lobby'] },
   { id: 'box', name: '시아상자', desc: '정령과 함께 상자를 밀어 제자리에 · 한 판씩 이어지는 상자 밀기 퍼즐 · 1인용',
-    path: 'games/box/', image: 'shared/images/card-box.png', open: false },
+    path: 'games/box/', image: 'shared/images/card-box.png', open: false, channels: ['box-lobby'] },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
-    path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false },
+    path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false, channels: ['traffic-lobby'] },
   { id: 'walk', name: '시아산책', desc: '십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘어요 · 가로 화면 점프 · 1인용',
-    path: 'games/walk/', image: 'shared/images/card-walk.png', open: false },
+    path: 'games/walk/', image: 'shared/images/card-walk.png', open: false, channels: ['walk-lobby'] },
   { id: 'bubble', name: '시아보글', desc: '거품으로 요괴를 가두고 톡! 터뜨려요 · 십이지 보글보글 · 가로 화면 · 혼자 또는 둘이 협동',
-    path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false },
+    path: 'games/bubble/', image: 'shared/images/card-bubble.png', open: false, channels: ['bubble-lobby'] },
   { id: 'war', name: '시아대전', desc: '청군 · 홍군 십이지 부대로 지도를 차지하고 옆에서 보는 전투를 벌여요 · 가로 화면 전략 액션 · 혼자 또는 1:1 대전',
-    path: 'games/war/', image: 'shared/images/card-war.png', open: false },
+    path: 'games/war/', image: 'shared/images/card-war.png', open: false, channels: ['war-lobby'] },
   { id: 'dungeon', name: '시아던전', desc: '기사 · 마법사 · 엘프 · 성직자 · 도적이 되어 요괴에게 빼앗긴 십이지 땅을 되찾아요 · 가로 화면 벨트스크롤 액션 RPG · 혼자 또는 둘이 협동',
-    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false },
+    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },
 ];
 
 /**
@@ -83,6 +87,13 @@ export const GROUPS = [
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon'] },
 ];
+
+/** 랭킹 창 탭 id들 (게임 목록 순서) */
+export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
+/** 랭킹 탭 → 게임 id */
+export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));
+/** 시아코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(백발백중 'target')는 그 이름의 탭 */
+export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
 export function expandParts(games) {
