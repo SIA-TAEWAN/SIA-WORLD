@@ -53,7 +53,7 @@ app.innerHTML = `
   <div class="play-ui hidden" id="playUi">
     <div class="hud" id="hud"></div>
     <div class="bossbar hidden" id="bossbar"></div>
-    <div class="go hidden" id="go">GO →</div>
+    <div class="go-hint hidden" id="goHint">GO →</div>
     <div class="tipbox hidden" id="tip"></div>
     <div class="mash hidden" id="mash">⚔️ 연타! 연타!</div>
     <div class="spectate hidden" id="spectate"></div>
@@ -68,8 +68,10 @@ app.innerHTML = `
   <div class="toast" id="toast"></div>`;
 
 let menuOpen = true;
-// 계절 꾸미기: 메뉴 화면에만 (판에서는 끈다)
+// 계절 꾸미기: 메뉴 화면에만 (판에서는 끈다). #stage 안 (#game 위 · #app 아래 쪽)으로 옮긴다:
+// #stage 는 position:fixed 라 따로 쌓이는 층이어서, body 에 두면 조작법 · 멈춤 같은 창(#overlay)보다 위에 그려진다
 mountSeason({ zIndex: 3, density: 0.8, when: () => menuOpen });
+{ const fx = document.querySelector('canvas.season-fx'); if (fx) $('stage').insertBefore(fx, $('app')); }
 void mountLandscape();
 // SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
 document.addEventListener('click', (e) => {
@@ -243,7 +245,7 @@ function showTitle() {
 
 function howHtml(cls: ClassId) {
   const info = HERO_INFO[cls];
-  const dash = cls === 'mage' ? '<b>💨 순간 이동</b> — 짧게 사라졌다 나타나요 (요괴를 지나감, 그동안 안 맞음)' : '<b>💨 대시</b> — 조이스틱 방향으로 (가만히 있으면 보는 쪽)';
+  const dash = cls === 'mage' ? '<b>순간 이동</b> — 짧게 사라졌다 나타나요 (요괴를 지나감, 그동안 안 맞음)' : '<b>대시</b> — 조이스틱 방향으로 (가만히 있으면 보는 쪽)';
   const slide = cls === 'thief' ? '대시 중 ⤴️ 구르기 (안 맞고 요괴를 지나감)' : '대시 중 ⤴️ 슬라이딩';
   const extra: Record<ClassId, string> = {
     knight: '',
@@ -501,6 +503,8 @@ function enterPlay() {
   input.clear();
   input.enabled = true;
   input.onPause = () => togglePause();
+  pauseMenu = false;
+  input.pausedNow = () => pauseMenu && !!current && !current.ended && current.run.paused;
   bossCache = {};
   uiCache = {};
   curseSkip.clear();
@@ -541,6 +545,8 @@ function enterPlay() {
   else game.scene.start('play');
 }
 
+/** 멈춤 창(togglePause)으로 멈춘 상태 — Esc/P 로 다시 풀 수 있다 (링 고르기 등 다른 멈춤과 구분) */
+let pauseMenu = false;
 function togglePause() {
   const cur = current;
   if (!cur || cur.ended) return;
@@ -552,8 +558,9 @@ function togglePause() {
     return;
   }
   if (cur.run.s.phase === 'dead') return;
-  if (cur.run.paused) { cur.run.paused = false; closePop(); input.enabled = true; return; }
+  if (cur.run.paused) { pauseMenu = false; cur.run.paused = false; closePop(); input.enabled = true; return; }
   cur.run.paused = true;
+  pauseMenu = true;
   input.enabled = false;
   touch.reset();
   popup(`<h3>멈춤</h3>
@@ -675,7 +682,7 @@ function duoMenu() {
     el.querySelector('#quit')!.addEventListener('click', () => {
       popup(`
         <h3>${guest ? '판에서 나갈까요?' : '그만둘까요?'}</h3>
-        <p class="msg">${guest ? '친구는 혼자 계속하거나, 나중에 둘이 이어할 수 있게 끝낼 수 있어요.' : '둘의 판이 여기서 멈춰요. 저장한 장 처음부터 나중에 둘이 이어할 수 있어요.'}</p>
+        <p class="msg">${guest ? '친구는 혼자 계속하거나, 나중에 둘이 이어할 수 있게 끝낼 수 있어요.' : `둘의 판이 여기서 멈춰요. 나중에 둘이 저장한 ${savePlaceOf(cur.run.s)} 이어할 수 있어요.`}</p>
         <div class="btns"><button class="btn" id="no" type="button">아니요</button><button class="btn danger" id="yes" type="button">${guest ? '나가기' : '그만두기'}</button></div>`, (e2) => {
         e2.querySelector('#no')!.addEventListener('click', closePop);
         e2.querySelector('#yes')!.addEventListener('click', () => {
@@ -834,7 +841,7 @@ function partnerLost(why: string, by: 'leave' | 'quiet') {
   input.clear();
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 시아코인만 받아요 · 이어하기는 저장한 장 처음부터</small></p>
+    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 시아코인만 받아요 · 이어하기는 저장한 ${savePlaceOf(cur.run.s)}</small></p>
     <div class="btns"><button class="btn" id="later" type="button">나중에 둘이 이어하기</button><button class="btn primary" id="cont" type="button">혼자 계속 ▶</button></div>`, (el) => {
     el.querySelector('#cont')!.addEventListener('click', () => {
       closePop();
@@ -866,7 +873,7 @@ function guestLeave(why: string) {
   bgm('lose');
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 장 처음부터 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
+    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 ${savePlaceOf(cur.view.s)} 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
     <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', async () => {
     closePop();
     leaveDuoResult();
@@ -981,7 +988,10 @@ function frame() {
   // 화면 버튼: 장 사이 화면에서는 숨김
   const wantTouch = !between && !cur.ended;
   if (wantTouch !== touchShown) showTouch(wantTouch);
-  setHidden('go', !(s.go && !s.lock && s.phase === 'play' && Math.floor(performance.now() / 400) % 2 === 0));
+  // 도움말 줄: 장 사이 화면 · 쓰러짐 · 창이 열려 있으면 가린다 (그 창 윗부분에 겹쳐서)
+  const tipCover = between || popOpen() || s.phase === 'dead';
+  if (uiCache.tipCover !== String(tipCover)) { uiCache.tipCover = String(tipCover); $('tip').classList.toggle('covered', tipCover); }
+  setHidden('goHint', !(s.go && !s.lock && s.phase === 'play' && Math.floor(performance.now() / 400) % 2 === 0));
   // 링 칸 · 특수 버튼 (화면 버튼)
   const kind = RING_KINDS[me.sel];
   const has = me.ring[me.sel] > 0;
@@ -1042,15 +1052,18 @@ function frame() {
 }
 
 // ---------------- 끝 화면 (엔딩 · 아직 없는 장 · 게임오버 · 그만두기) ----------------
+/** 지금 그만두면 이어할 곳: 저장 지점 = 장 시작 · 상점 입구 · 갈림길 입구 (server.ts isSavePoint) — 상점 · 갈림길에서 그만두면 그 입구부터 */
+function savePlaceOf(s: GameState) {
+  return s.phase === 'shop' ? `${s.chapter}장을 깬 뒤 상점부터` : s.phase === 'route' ? `${s.chapter}장을 깬 뒤 갈림길부터`
+    : `${Math.max(1, s.chapter)}장 처음부터`;
+}
 function showResult(s: GameState, cls: ClassId, duo: boolean) {
   const net = resultNet;
   const online = resultDuo;
-  // 서버 판을 도중에 그만둠 → [이어하기] (저장한 장 처음부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
+  // 서버 판을 도중에 그만둠 → [이어하기] (저장 지점부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
   const quit = !online && !!net && net.quit && !net.sender.dead;
   const duoQuit = !!online && online.quit && !s.phase.startsWith('end') && s.phase !== 'over';
-  // 저장 지점 = 장 시작 · 상점 입구 · 갈림길 입구 (server.ts isSavePoint) — 상점 · 갈림길에서 그만두면 그 입구부터
-  const savePlace = s.phase === 'shop' ? `${s.chapter}장을 깬 뒤 상점부터` : s.phase === 'route' ? `${s.chapter}장을 깬 뒤 갈림길부터`
-    : `${Math.max(1, s.chapter)}장 처음부터`;
+  const savePlace = savePlaceOf(s);
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;

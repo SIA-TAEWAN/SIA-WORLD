@@ -355,7 +355,7 @@ export function createDuoUi(ctx: DuoCtx) {
               : canStart(r.mates) ? '곧 시작해요!'
                 : r.meta.ready ? '친구를 기다려요' : '직업을 고르고 [준비]를 눌러요';
     const resBox = sv ? `<div class="resume">
-        <button class="btn sm ${res ? 'primary' : ''}" id="resOn" type="button">이어하기 — ${sv.chapter}장부터 <small>나 ${esc(CLASSES[sv.cls].name)} · 친구 ${esc(CLASSES[sv.partnerClass].name)}</small></button>
+        <button class="btn sm ${res ? 'primary' : ''}" id="resOn" type="button">이어하기 — ${sv.at === 'shop' ? `${sv.chapter}장 깬 뒤 상점부터` : sv.at === 'route' ? `${sv.chapter}장 깬 뒤 갈림길부터` : `${sv.chapter}장부터`} <small>나 ${esc(CLASSES[sv.cls].name)} · 친구 ${esc(CLASSES[sv.partnerClass].name)}</small></button>
         <button class="btn sm ${res ? '' : 'primary'}" id="resOff" type="button">새로 시작</button></div>` : '';
     const m = ctx.setMenu(`
       ${ctx.topbar('title', '')}

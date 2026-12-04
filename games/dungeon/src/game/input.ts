@@ -17,6 +17,8 @@ const DOUBLE_TAP_MS = 260;
 export class Input {
   enabled = false;
   onPause: (() => void) | null = null;
+  /** 멈춤 창이 열려 있나 — 그때는 입력이 꺼져 있어도 Esc/P 로 다시 풀 수 있게 */
+  pausedNow: (() => boolean) | null = null;
   private keys = new Map<string, number>();
   private sources = new Map<string, number>();
   private latched = 0;
@@ -25,7 +27,7 @@ export class Input {
   constructor(target: Window = window) {
     target.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (this.enabled && !e.repeat) this.onPause?.();
+        if ((this.enabled || this.pausedNow?.()) && !e.repeat) this.onPause?.();
         return;
       }
       const bit = KEYS[e.code];

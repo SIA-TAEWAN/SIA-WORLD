@@ -72,11 +72,21 @@ export class PhaseScreens {
     else if (ph === 'route') this.route(s);
   }
 
-  private put(key: string, html: () => string) {
-    if (key === this.key) return;
-    this.key = key;
-    this.el.innerHTML = html();
+  /** 화면을 새로 그린다 (key 가 바뀔 때만 — 버튼 · 고른 것이 바뀔 때). 초 · 세어 올리는 숫자는 live 로 글자만 바꾼다:
+   *  버튼을 매초 새로 만들면 천천히 누른 손가락이 새 버튼에서 떼어져 눌리지 않는다 */
+  private put(key: string, html: () => string, live: Record<string, string> = {}) {
+    if (key !== this.key) {
+      this.key = key;
+      this.live = {};
+      this.el.innerHTML = html();
+    }
+    for (const [k, v] of Object.entries(live)) {
+      if (this.live[k] === v) continue;
+      this.live[k] = v;
+      this.el.querySelectorAll(`[data-live="${k}"]`).forEach((e) => { e.textContent = v; });
+    }
   }
+  private live: Record<string, string> = {};
 
   // ---------------- 장 결과 ----------------
   private clear(s: GameState) {
@@ -85,25 +95,26 @@ export class PhaseScreens {
     const k = Math.min(1, s.phaseT / 70);
     const left = Math.max(0, Math.ceil((GIMMICK.resultLen - s.phaseT) / 60));
     const n = (v: number) => Math.round(v * k).toLocaleString();
-    this.put(`c|${Math.round(k * 30)}|${left}`, () => {
+    const live: Record<string, string> = {
+      left: String(left), tb: `+${n(r.timeBonus)}`, nc: r.noContinue ? `+${n(r.noContinue)}` : '—', xp: `+${n(r.xp)}`, gold: `🪙 +${n(r.gold)}`,
+    };
+    s.players.forEach((p, i) => { live[`up${i}`] = p.lv > (r.lv0[i] ?? p.lv) && k >= 1 ? '레벨 업!' : ''; });
+    this.put(`c|${s.chapter}|${s.players.length}`, () => {
       const ch = chapterOf(s);
-      const lv = s.players.map((p, i) => {
-        const up = p.lv > (r.lv0[i] ?? p.lv);
-        return `<div class="lvrow"><img src="${faceUrl(p.cls)}" alt=""><span>Lv ${r.lv0[i] ?? p.lv} → <b>${p.lv}</b></span>${up && k >= 1 ? '<em class="up">레벨 업!</em>' : ''}</div>`;
-      }).join('');
+      const lv = s.players.map((p, i) => `<div class="lvrow"><img src="${faceUrl(p.cls)}" alt=""><span>Lv ${r.lv0[i] ?? p.lv} → <b>${p.lv}</b></span><em class="up" data-live="up${i}"></em></div>`).join('');
       return `<div class="panel phase-card clear-card">
         <h3>${s.chapter}장 ${esc(ch.name)} 클리어! 🎉</h3>
         <div class="tally">
           <div class="row"><span>걸린 시간</span><b>${Math.floor(r.sec / 60)}분 ${r.sec % 60}초</b></div>
-          <div class="row"><span>시간 보너스</span><b>+${n(r.timeBonus)}</b></div>
-          <div class="row"><span>이어하기 안 씀</span><b>${r.noContinue ? `+${n(r.noContinue)}` : '—'}</b></div>
-          <div class="row"><span>얻은 경험치</span><b>+${n(r.xp)}</b></div>
-          <div class="row"><span>얻은 금화</span><b>🪙 +${n(r.gold)}</b></div>
+          <div class="row"><span>시간 보너스</span><b data-live="tb"></b></div>
+          <div class="row"><span>이어하기 안 씀</span><b data-live="nc"></b></div>
+          <div class="row"><span>얻은 경험치</span><b data-live="xp"></b></div>
+          <div class="row"><span>얻은 금화</span><b data-live="gold"></b></div>
         </div>
         <div class="lvs">${lv}</div>
-        <button class="btn primary" type="button" data-act="skip">${s.chapter >= CHAPTER_COUNT ? '엔딩으로' : '상점으로'} ▶ <small>${left}</small></button>
+        <button class="btn primary" type="button" data-act="skip">${s.chapter >= CHAPTER_COUNT ? '엔딩으로' : '상점으로'} ▶ <small data-live="left"></small></button>
       </div>`;
-    });
+    }, live);
   }
 
   // ---------------- 상점 ----------------
@@ -114,7 +125,7 @@ export class PhaseScreens {
     const fr = duo ? s.players[1 - this.me] : null;
     const items = SHOP.map((it, i) => ({ it, i })).filter((o) => s.chapter >= o.it.from);
     const blocks = items.map((o) => shopBlock(s, me, o.it));
-    const key = ['s', me.gold, me.ring.join(','), me.wpn, me.arm, me.acc.join(','), me.feather, me.feathersBought, me.shopDone, me.named, left,
+    const key = ['s', me.gold, me.ring.join(','), me.wpn, me.arm, me.acc.join(','), me.feather, me.feathersBought, me.shopDone, me.named, left >= 0,
       fr ? `${fr.gold}|${fr.shopDone}|${fr.mode}` : ''].join('|');
     this.put(key, () => {
       const cards = items.map((o, j) => {
@@ -128,12 +139,12 @@ export class PhaseScreens {
       const friend = fr ? `<div class="friend"><img src="${faceUrl(fr.cls)}" alt=""> 친구 🪙 ${fr.gold} · ${fr.mode === 'gone' ? '나감' : fr.shopDone ? '다 샀어요 ✓' : '고르는 중…'}</div>` : '';
       const wait = me.shopDone ? '<div class="wait">친구를 기다려요…</div>' : fr && fr.shopDone ? '<div class="wait">친구가 기다려요!</div>' : '';
       return `<div class="panel phase-card shop-card">
-        <div class="shop-head"><h3>🏪 상점</h3><span class="mygold">🪙 ${me.gold}</span><span class="gear">${gear}</span>${left >= 0 ? `<span class="timer">⏱ ${left}</span>` : ''}</div>
+        <div class="shop-head"><h3>🏪 상점</h3><span class="mygold">🪙 ${me.gold}</span><span class="gear">${gear}</span>${left >= 0 ? '<span class="timer" data-live="left"></span>' : ''}</div>
         ${friend}
         <div class="shop-grid">${cards}</div>
         <div class="shop-foot"><small>금화 · 장비는 이번 판에서만 써요</small>${wait}<button class="btn primary" type="button" data-act="done" ${me.shopDone ? 'disabled' : ''}>다 샀어요 ▶</button></div>
       </div>`;
-    });
+    }, { left: `⏱ ${left}` });
   }
 
   // ---------------- 갈림길 ----------------
@@ -142,7 +153,7 @@ export class PhaseScreens {
     const fr = s.players.length === 2 ? s.players[1 - this.me] : null;
     const myPick = (s.players[this.me] ?? s.players[0]).routePick;
     const mine = myPick >= 0 ? myPick : this.picked;
-    const key = `r|${left}|${mine}|${fr ? fr.routePick : ''}`;
+    const key = `r|${s.chapter}|${s.routeOpts.join(',')}|${mine}|${fr ? fr.routePick : ''}`;
     this.put(key, () => {
       const col = s.chapter; // 다음 장 번호 - 1
       const map = ROUTES.map((ids, i) => {
@@ -164,13 +175,13 @@ export class PhaseScreens {
       }).join('');
       const friend = fr ? `<div class="friend"><img src="${faceUrl(fr.cls)}" alt=""> 친구: ${fr.routePick >= 0 ? `${esc(REGIONS[s.routeOpts[fr.routePick]]?.name ?? '')} 골랐어요` : '고르는 중…'}</div>` : '';
       return `<div class="panel phase-card route-card">
-        <div class="shop-head"><h3>🗺️ 갈림길 — 어디로 갈까요?</h3><span class="timer">⏱ ${left}</span></div>
+        <div class="shop-head"><h3>🗺️ 갈림길 — 어디로 갈까요?</h3><span class="timer" data-live="left"></span></div>
         <div class="routemap">${map}</div>
         <div class="choices">${cards}</div>
         ${friend}
-        <div class="small">${s.players.length === 2 ? '둘이 다르게 고르면 하늘이 정해요. ' : ''}${left}초 안에 안 고르면 저절로 정해져요</div>
+        <div class="small">${s.players.length === 2 ? '둘이 다르게 고르면 하늘이 정해요. ' : ''}<span data-live="sec"></span>초 안에 안 고르면 저절로 정해져요</div>
       </div>`;
-    });
+    }, { left: `⏱ ${left}`, sec: String(left) });
   }
 }
 
