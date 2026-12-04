@@ -641,8 +641,22 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   let last = performance.now();
   let paintAt = 0;
   let alive = true;
+  /** 한 장면에서 오류가 나도 다음 장면은 그린다 (예전엔 한 번 던지면 방 전체가 멈춰 다시 들어와야 했다) — 같은 오류는 한 번만 알린다 */
+  let frameErr = '';
   function frame(t: number) {
     if (!alive) return;
+    try {
+      frameStep(t);
+    } catch (e) {
+      const msg = String(e);
+      if (msg !== frameErr) {
+        frameErr = msg;
+        console.error('[nyang] frame', e);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  function frameStep(t: number) {
     const dt = Math.min(100, t - last);
     last = t;
     for (const v of views) {
@@ -677,7 +691,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       paintAt = t + 500;
       paint();
     }
-    requestAnimationFrame(frame);
   }
   let greeting = false;
   /** 방이 닫히면 함께 지우는 타이머 (마중 연출 · 요약 카드) */

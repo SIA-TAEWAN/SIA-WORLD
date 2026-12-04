@@ -286,7 +286,8 @@ export class CatActor {
       if (now - this.blinkAt < 160) pose = 'blink';
     }
     if (this.forcePose && a.kind !== 'walk') pose = this.forcePose;
-    this.pose = pose;
+    // 없는 자세가 들어와도 앉은 그림으로 (그림 정보가 없으면 render 가 던져 방 전체가 멈춘다)
+    this.pose = pose in POSE_IMAGE ? pose : 'sit';
     this.render(now, hop);
   }
 
