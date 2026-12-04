@@ -4,7 +4,7 @@
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
  * 서버 (M4, 176_dungeon.sql · dungeon-finish): 로그인(shared/auth.js — 닫힌 게임이면 로비로) → dungeon_start 가 정한 시드로 판 →
  * 장을 깰 때 · 다음 장을 시작할 때(저장 지점) · 끝날 때 기록 조각을 ./net/chunks.ts 로 보낸다 (서버가 같은 엔진으로 다시 돌려 시아코인 · 최고 점수).
- * 나갔다 오면 타이틀의 [이어하기] 로 저장한 장 처음부터 (dungeon_load).
+ * 나갔다 오면 타이틀의 [이어하기] 로 저장 지점(장 처음 · 상점 · 갈림길 입구)부터 (dungeon_load — 그 사이 쓴 이어하기는 돌아오지 않는다).
  * 둘이 하기 (M2, 시아보글 방식): 타이틀 → 방 목록 · 대기실 (./duo/ui.ts) → 판 (방장 기기가 엔진 · 기록 · 조각 보내기, 손님 기기는 방장이 보낸
  * 입력 · 명령 줄로 같은 엔진 + 롤백 예측 — ./duo/session.ts) → 결과 → 대기실. 끊김 · 숨긴 탭은 watchDuo.
  * 테스트 모드 ?local=1 (localhost) 은 서버 없이 — 둘이 하기는 같은 브라우저 창 두 개의 방(BroadcastChannel), ?duo=bot 이면 2P = 봇. 주소 값은 ./net/local.ts.
@@ -53,7 +53,7 @@ app.innerHTML = `
   <div class="play-ui hidden" id="playUi">
     <div class="hud" id="hud"></div>
     <div class="bossbar hidden" id="bossbar"></div>
-    <div class="go hidden" id="go">GO →</div>
+    <div class="go-hint hidden" id="goHint">GO →</div>
     <div class="tipbox hidden" id="tip"></div>
     <div class="mash hidden" id="mash">⚔️ 연타! 연타!</div>
     <div class="spectate hidden" id="spectate"></div>
@@ -68,8 +68,10 @@ app.innerHTML = `
   <div class="toast" id="toast"></div>`;
 
 let menuOpen = true;
-// 계절 꾸미기: 메뉴 화면에만 (판에서는 끈다)
+// 계절 꾸미기: 메뉴 화면에만 (판에서는 끈다). #stage 안 (#game 위 · #app 아래 쪽)으로 옮긴다:
+// #stage 는 position:fixed 라 따로 쌓이는 층이어서, body 에 두면 조작법 · 멈춤 같은 창(#overlay)보다 위에 그려진다
 mountSeason({ zIndex: 3, density: 0.8, when: () => menuOpen });
+{ const fx = document.querySelector('canvas.season-fx'); if (fx) $('stage').insertBefore(fx, $('app')); }
 void mountLandscape();
 // SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
 document.addEventListener('click', (e) => {
@@ -111,7 +113,12 @@ interface DuoGame {
   guest: GuestSession | null;
   /** 방장: 손님이 끊겨 고르는 중 · 손님: 방장이 판을 그만둠 */
   lost: boolean;
+  /** 방장: 고르는 창을 연 까닭 (leave = 손님이 나갔다고 알림 · quiet = 소식이 끊김 — 이때만 손님 입력이 다시 오면 창을 닫고 이어 간다) */
+  lostBy: 'leave' | 'quiet' | null;
   quit: boolean;
+  /** 손님: 방장의 'end' 가 알려 준 마지막 틱 · 그 틱을 기다리는 끝 시각 (입력 줄이 'end' 보다 늦게 올 수 있다) */
+  endK: number | null;
+  endBy: number;
   /** 손님: 방장이 알려 준 서버 기록 답 (마지막) · 받은 시아코인 */
   relay: ChunkAnswer | null;
   coins: number;
@@ -207,7 +214,7 @@ function showTitle() {
       <div class="title-side">
         ${best}
         <div class="menu-btns">
-          ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
+          ${sv ? `<button class="btn primary big" id="resume" type="button">이어하기 ▶ <small>${sv.chapter}장 ${esc(chapterName(sv.region))}${sv.at === 'shop' ? ' 깬 뒤 상점' : sv.at === 'route' ? ' 깬 뒤 갈림길' : ''} · ${esc(CLASSES[sv.cls].name)}</small></button>` : ''}
           <button class="btn ${sv ? '' : 'primary big'}" id="solo" type="button">${sv ? '새로 하기' : '혼자 하기 ▶'}</button>
           <button class="btn" id="duo" type="button">둘이 하기 👫${LOCAL_DUO ? ' <small class="tag">봇 친구</small>' : ''}</button>
           <div class="row">
@@ -240,7 +247,7 @@ function showTitle() {
 
 function howHtml(cls: ClassId) {
   const info = HERO_INFO[cls];
-  const dash = cls === 'mage' ? '<b>💨 순간 이동</b> — 짧게 사라졌다 나타나요 (요괴를 지나감, 그동안 안 맞음)' : '<b>💨 대시</b> — 조이스틱 방향으로 (가만히 있으면 보는 쪽)';
+  const dash = cls === 'mage' ? '<b>순간 이동</b> — 짧게 사라졌다 나타나요 (요괴를 지나감, 그동안 안 맞음)' : '<b>대시</b> — 조이스틱 방향으로 (가만히 있으면 보는 쪽)';
   const slide = cls === 'thief' ? '대시 중 ⤴️ 구르기 (안 맞고 요괴를 지나감)' : '대시 중 ⤴️ 슬라이딩';
   const extra: Record<ClassId, string> = {
     knight: '',
@@ -343,13 +350,15 @@ function beginDuo(g: DuoStart) {
   const run = new Run(s);
   window.clearTimeout(current?.endTimer ?? 0);
   const online: DuoGame = {
-    role: g.role, me: g.me, names: g.names, ids: g.ids, room: g.room, run: g.run, host: null, guest: null, lost: false, quit: false, relay: null, coins: 0,
+    role: g.role, me: g.me, names: g.names, ids: g.ids, room: g.room, run: g.run, host: null, guest: null, lost: false, lostBy: null, quit: false, endK: null, endBy: 0, relay: null, coins: 0,
     offMsg: null, timer: 0, pumpAt: performance.now(),
   };
   let view = run;
   let net: NetRun | null = null;
+  // 판 메시지는 짝이 보낸 것만 (DuoRoom.send 가 from 을 붙인다)
+  const peer = g.ids[1 - g.me];
   if (g.role === 'host') {
-    online.host = new HostSession(g.room, g.run, run);
+    online.host = new HostSession(g.room, g.run, run, undefined, peer);
     if (api) {
       const sender = new ChunkSender(api, g.run, g.seq);
       net = { run: g.run, sender, coins: 0, answer: null, quit: false };
@@ -358,14 +367,17 @@ function beginDuo(g: DuoStart) {
       sender.onError = (e, fatal) => onChunkError(e, fatal);
     }
   } else {
-    const gs = new GuestSession(g.room, g.run, run, g.me);
+    const gs = new GuestSession(g.room, g.run, run, g.me, undefined, peer);
     online.guest = gs;
     view = gs.view;
     // 게임 흐름 (장 깸 · 끝 · 팁 · 저주 무기)은 확정 상태에서만 — 화면은 예측 판(gs.view)을 그린다
     run.onTick = (events) => { for (const e of events) onGameEvent(e, run.s); };
   }
   if (info) info.savedDuo = info.savedDuo.filter((v) => v.run !== g.run);
-  current = { run, view, cls: g.classes[g.me], duo: true, me: g.me, ended: false, endTimer: 0, net, online, inputs: () => 0 };
+  const cur: Current = { run, view, cls: g.classes[g.me], duo: true, me: g.me, ended: false, endTimer: 0, net, online, inputs: () => 0 };
+  current = cur;
+  // 손님: 확정 판이 끝남 — 끝 사건을 못 보고 끝난 상태를 'full' 로 받았을 때도 (마지막 줄을 잃음) 끝 화면으로
+  if (online.guest) online.guest.onOver = () => { if (current === cur && !cur.ended && !cur.endTimer) cur.endTimer = window.setTimeout(() => { if (current === cur) endRun(); }, 1600); };
   watchPieces(current);
   online.offMsg = g.room.onMsg((m) => onDuoMsg(m));
   online.timer = window.setInterval(() => watchDuo(), 400);
@@ -493,6 +505,8 @@ function enterPlay() {
   input.clear();
   input.enabled = true;
   input.onPause = () => togglePause();
+  pauseMenu = false;
+  input.pausedNow = () => pauseMenu && !!current && !current.ended && current.run.paused;
   bossCache = {};
   uiCache = {};
   curseSkip.clear();
@@ -520,7 +534,7 @@ function enterPlay() {
   cur.inputs = online?.host ? online.host.inputs(mine) : online?.guest ? mine : read;
   const begin = () => {
     play()!.begin(cur.view, {
-      input: cur.inputs, sfx, me: cur.me,
+      input: cur.inputs, sfx, me: cur.me, hitstop: !cur.online,
       // 손님은 예측 판을 그리므로 게임 흐름은 확정 판 쪽(run.onTick)에서
       event: online?.guest ? () => {} : (e, s) => onGameEvent(e, s),
       frame: () => { if (online) online.pumpAt = performance.now(); frame(); },
@@ -533,6 +547,8 @@ function enterPlay() {
   else game.scene.start('play');
 }
 
+/** 멈춤 창(togglePause)으로 멈춘 상태 — Esc/P 로 다시 풀 수 있다 (링 고르기 등 다른 멈춤과 구분) */
+let pauseMenu = false;
 function togglePause() {
   const cur = current;
   if (!cur || cur.ended) return;
@@ -544,8 +560,9 @@ function togglePause() {
     return;
   }
   if (cur.run.s.phase === 'dead') return;
-  if (cur.run.paused) { cur.run.paused = false; closePop(); input.enabled = true; return; }
+  if (cur.run.paused) { pauseMenu = false; cur.run.paused = false; closePop(); input.enabled = true; return; }
   cur.run.paused = true;
+  pauseMenu = true;
   input.enabled = false;
   touch.reset();
   popup(`<h3>멈춤</h3>
@@ -612,11 +629,18 @@ function askCurse(drop: number) {
 function endRun() {
   const cur = current;
   if (!cur) return;
-  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장한 장 처음부터 이어할 수 있다)
+  // 서버 판을 도중에 그만둠: 지금까지를 보내 둔다 (판은 닫지 않는다 — 저장 지점(장 시작 · 상점 · 갈림길 입구)부터 이어할 수 있다)
   if (cur.net && !cur.run.over) { cur.net.quit = true; sendPiece(cur, 'mid'); }
   const online = cur.online;
   if (online) {
-    if (online.role === 'host' && !cur.run.over && !online.lost) online.room.send({ t: 'end', r: online.run, kind: 'quit' });
+    const host = online.host;
+    if (host && !host.dropped) {
+      // 남은 입력 줄을 먼저 보내고, 'end' 에는 마지막 틱을 적는다 (줄과 'end' 가 다른 길(직접 · 방 채널)로 가 순서가 바뀌어도 손님이 그 틱까지 기다린다)
+      host.flush();
+      if (cur.run.over) host.finish();
+      // 그만둠 · 나중에 둘이 이어하기: 손님이 아직 있으면 알려 준다 (손님 결과 화면에 이어하기 안내)
+      else online.room.send({ t: 'end', r: online.run, kind: online.lost ? 'later' : 'quit', k: cur.run.s.tick });
+    }
     if (online.role === 'host' && !cur.run.over) online.quit = true;
     stopDuoGame(online);
     duoUi?.ended();
@@ -660,7 +684,7 @@ function duoMenu() {
     el.querySelector('#quit')!.addEventListener('click', () => {
       popup(`
         <h3>${guest ? '판에서 나갈까요?' : '그만둘까요?'}</h3>
-        <p class="msg">${guest ? '친구는 혼자 계속하거나, 나중에 둘이 이어할 수 있게 끝낼 수 있어요.' : '둘의 판이 여기서 멈춰요. 저장한 장 처음부터 나중에 둘이 이어할 수 있어요.'}</p>
+        <p class="msg">${guest ? '친구는 혼자 계속하거나, 나중에 둘이 이어할 수 있게 끝낼 수 있어요.' : `둘의 판이 여기서 멈춰요. 나중에 둘이 저장한 ${savePlaceOf(cur.run.s)} 이어할 수 있어요.`}</p>
         <div class="btns"><button class="btn" id="no" type="button">아니요</button><button class="btn danger" id="yes" type="button">${guest ? '나가기' : '그만두기'}</button></div>`, (e2) => {
         e2.querySelector('#no')!.addEventListener('click', closePop);
         e2.querySelector('#yes')!.addEventListener('click', () => {
@@ -711,7 +735,8 @@ function onDuoMsg(m: NetMsg) {
     return;
   }
   if (m.r !== online.run) return;
-  if (online.role === 'guest' && m.from !== undefined && m.from !== other) return;
+  // 판 메시지는 짝이 보낸 것만 (from 이 없으면 버린다 — DuoRoom.send 가 늘 붙인다)
+  if (m.from !== other) return;
   switch (m.t) {
     case 'rec':
       // 방장이 받은 서버 기록 답 (장 깸 → 시아코인)
@@ -725,7 +750,13 @@ function onDuoMsg(m: NetMsg) {
       }
       break;
     case 'end':
-      if (online.role === 'guest' && !ended) { online.quit = true; endRun(); }
+      if (online.role === 'guest' && !ended && cur) {
+        online.quit = true;
+        // 방장이 적은 마지막 틱까지 받은 뒤에 끝낸다 (길이 달라 줄이 늦게 올 수 있다 — 2.5초까지만 기다림)
+        const k = typeof m.k === 'number' && Number.isInteger(m.k) ? m.k : -1;
+        if (cur.run.s.tick >= k) endRun();
+        else { online.endK = k; online.endBy = performance.now() + 2500; }
+      }
       break;
     case 'abort':
       if (online.role === 'guest' && !ended) guestLeave('방장이 판을 열지 못했어요');
@@ -734,7 +765,10 @@ function onDuoMsg(m: NetMsg) {
       if (online.role === 'guest' && !ended) guestLeave('연결이 끊겨서 이번 판에서 빠졌어요 · 친구 혼자 계속해요');
       break;
     case 'leave':
-      if (online.role === 'host' && !ended && !online.lost) partnerLost('친구가 판에서 나갔어요');
+      if (online.role === 'host' && !ended) {
+        if (!online.lost) partnerLost('친구가 판에서 나갔어요', 'leave');
+        else if (online.lostBy === 'quiet') online.lostBy = 'leave';
+      }
       break;
   }
 }
@@ -759,36 +793,66 @@ function watchDuo() {
     ? ` 앞섬=${g.ahead}틱 되감기=${g.rollbacks}(평균 ${(g.rolledTicks / Math.max(1, g.rollbacks)).toFixed(1)}틱) 1P늦춤=${g.track.delay.toFixed(1)}틱 멈춤=${g.track.stalls} 다시맞춤=${g.resyncs} 지문다름=${g.desyncs}`
     : ` 손님줄=${online.host?.queue.size ?? 0} 전체상태=${online.host?.fulls ?? 0}`}`);
   if (online.role === 'host') {
-    if (online.lost) { if (cur.run.paused) online.host!.hold(); return; }
-    const quiet = online.host!.lastHeard();
-    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요'); }
+    const host = online.host!;
+    // 판이 끝남: 닫을 때까지 'hold' { k } — 마지막 줄을 잃은 손님이 'need' 로 끝난 상태를 받아 간다
+    if (cur.run.over) { host.hold(); return; }
+    if (online.lost) {
+      if (!cur.run.paused) return;
+      // 소식이 끊겨 고르는 중인데 손님 입력이 다시 온다 (아직 판에 있다): 창을 닫고 둘이 이어 간다
+      if (online.lostBy === 'quiet' && here && host.lastHeard() < 1000) {
+        debugEvent('손님 다시 들림 — 고르기 창 닫음');
+        online.lost = false;
+        online.lostBy = null;
+        closePop();
+        cur.run.paused = false;
+        toast('친구와 다시 이어졌어요');
+        return;
+      }
+      host.hold('pick');
+      return;
+    }
+    const quiet = host.lastHeard();
+    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요', 'quiet'); }
   } else {
+    // 방장이 그만둠: 'end' 가 적은 틱까지 받았거나 기다릴 만큼 기다렸으면 끝 화면
+    if (online.endK !== null) {
+      if (cur.run.s.tick >= online.endK || now > online.endBy) endRun();
+      return;
+    }
     const quiet = g!.lastHeard();
-    $('netwait').classList.toggle('hidden', quiet < 2500);
+    // 방장이 판을 멈추고 기다림: 친구가 '혼자 계속 / 나중에 이어하기'를 고르는 중
+    const picking = g!.holding() === 'pick';
+    const wait = $('netwait');
+    const text = picking ? '친구가 고르는 중…' : '방장 기기를 기다리는 중…';
+    if (wait.textContent !== text) wait.textContent = text;
+    wait.classList.toggle('hidden', !picking && quiet < 2500);
     if ((!here && quiet > 4000) || quiet > 15_000) { debugEvent(`방장 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); guestLeave('방장과 연결이 끊겼어요'); }
   }
 }
 
 /** 방장: 손님이 끊겼다 → 혼자 계속 (엔진 'leave' — 랭킹 없이 시아코인만) / 나중에 둘이 이어하기 (저장 지점을 남기고 끝냄) */
-function partnerLost(why: string) {
+function partnerLost(why: string, by: 'leave' | 'quiet') {
   debugEvent(`partnerLost: ${why}`);
   const cur = current;
   const online = cur?.online;
   if (!cur || !online?.host) return;
   online.lost = true;
+  online.lostBy = by;
   cur.run.paused = true;
   online.host.flush();
   input.clear();
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 시아코인만 받아요 · 이어하기는 저장한 장 처음부터</small></p>
+    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 시아코인만 받아요 · 이어하기는 저장한 ${savePlaceOf(cur.run.s)}</small></p>
     <div class="btns"><button class="btn" id="later" type="button">나중에 둘이 이어하기</button><button class="btn primary" id="cont" type="button">혼자 계속 ▶</button></div>`, (el) => {
     el.querySelector('#cont')!.addEventListener('click', () => {
       closePop();
       if (current !== cur || cur.ended) return;
-      online.host!.drop();
-      cur.run.queue(1, 'leave', 0);
+      // 손님에게 알리고 나서 끊는다 (drop 뒤로는 손님에게 아무것도 보내지 않는다)
       online.room.send({ t: 'drop', r: online.run });
+      online.host!.drop();
+      online.lost = true;
+      cur.run.queue(1, 'leave', 0);
       cur.run.paused = false;
     });
     el.querySelector('#later')!.addEventListener('click', () => { closePop(); if (current === cur && !cur.ended) endRun(); });
@@ -811,7 +875,7 @@ function guestLeave(why: string) {
   bgm('lose');
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 장 처음부터 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
+    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 ${savePlaceOf(cur.view.s)} 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
     <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', async () => {
     closePop();
     leaveDuoResult();
@@ -926,7 +990,10 @@ function frame() {
   // 화면 버튼: 장 사이 화면에서는 숨김
   const wantTouch = !between && !cur.ended;
   if (wantTouch !== touchShown) showTouch(wantTouch);
-  setHidden('go', !(s.go && !s.lock && s.phase === 'play' && Math.floor(performance.now() / 400) % 2 === 0));
+  // 도움말 줄: 장 사이 화면 · 쓰러짐 · 창이 열려 있으면 가린다 (그 창 윗부분에 겹쳐서)
+  const tipCover = between || popOpen() || s.phase === 'dead';
+  if (uiCache.tipCover !== String(tipCover)) { uiCache.tipCover = String(tipCover); $('tip').classList.toggle('covered', tipCover); }
+  setHidden('goHint', !(s.go && !s.lock && s.phase === 'play' && Math.floor(performance.now() / 400) % 2 === 0));
   // 링 칸 · 특수 버튼 (화면 버튼)
   const kind = RING_KINDS[me.sel];
   const has = me.ring[me.sel] > 0;
@@ -987,14 +1054,18 @@ function frame() {
 }
 
 // ---------------- 끝 화면 (엔딩 · 아직 없는 장 · 게임오버 · 그만두기) ----------------
+/** 지금 그만두면 이어할 곳: 저장 지점 = 장 시작 · 상점 입구 · 갈림길 입구 (server.ts isSavePoint) — 상점 · 갈림길에서 그만두면 그 입구부터 */
+function savePlaceOf(s: GameState) {
+  return s.phase === 'shop' ? `${s.chapter}장을 깬 뒤 상점부터` : s.phase === 'route' ? `${s.chapter}장을 깬 뒤 갈림길부터`
+    : `${Math.max(1, s.chapter)}장 처음부터`;
+}
 function showResult(s: GameState, cls: ClassId, duo: boolean) {
   const net = resultNet;
   const online = resultDuo;
-  // 서버 판을 도중에 그만둠 → [이어하기] (저장한 장 처음부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
+  // 서버 판을 도중에 그만둠 → [이어하기] (저장 지점부터, dungeon_load) — 둘이 하기 방은 대기실의 [이어하기]로
   const quit = !online && !!net && net.quit && !net.sender.dead;
   const duoQuit = !!online && online.quit && !s.phase.startsWith('end') && s.phase !== 'over';
-  // 저장 지점은 장 시작이라, 장을 깬 뒤 상점 · 갈림길에서 그만둬도 그 장 처음부터
-  const saveCh = Math.max(1, s.chapter);
+  const savePlace = savePlaceOf(s);
   toTitleScene();
   game.events.emit('dungeon-lead', cls, 'left');
   const won = s.phase === 'end' && s.won === 1;
@@ -1023,8 +1094,8 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
           ${rows}
           ${net || (online && !LOCAL_MODE) ? '<div class="row" id="srv"></div>' : ''}
         </div>
-        ${quit ? `<div class="small">저장한 ${saveCh}장 처음부터 이어할 수 있어요</div>` : ''}
-        ${duoQuit && !LOCAL_MODE ? `<div class="small">대기실에서 [이어하기]를 고르면 둘이 ${saveCh}장 처음부터 다시 할 수 있어요</div>` : ''}
+        ${quit ? `<div class="small">저장한 ${savePlace} 이어할 수 있어요</div>` : ''}
+        ${duoQuit && !LOCAL_MODE ? `<div class="small">대기실에서 [이어하기]를 고르면 둘이 ${savePlace} 다시 할 수 있어요</div>` : ''}
         ${online
     ? '<div class="btns"><button class="btn" id="duoOut" type="button">방에서 나가기</button><button class="btn primary" id="duoBack" type="button">대기실로 ▶</button></div>'
     : `<div class="btns"><button class="btn" id="toTitle" type="button">타이틀</button><button class="btn primary" id="again" type="button">${quit ? '이어하기 ▶' : '다시 하기 ▶'}</button></div>`}

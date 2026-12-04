@@ -45,13 +45,17 @@ class Sim {
   private lastAt = { h: 0, g: 0 };
   sent = { h: 0, g: 0, lost: 0 };
   lossOn = true;
+  /** 이쪽이 보내는 것을 모두 잃는다 */
+  cut = { h: false, g: false };
   constructor(public o: NetOpts, private r = rng(7)) {}
   link(me: 'h' | 'g'): Link {
     const to = me === 'h' ? 'g' : 'h';
     return {
-      send: (m) => {
+      send: (m0) => {
         this.sent[me]++;
-        if (this.lossOn && this.o.loss && this.r() < this.o.loss) { this.sent.lost++; return; }
+        // DuoRoom.send 처럼 보낸 사람을 붙인다
+        const m = m0.from === undefined ? { ...m0, from: me } : m0;
+        if (this.cut[me] || (this.lossOn && this.o.loss && this.r() < this.o.loss)) { this.sent.lost++; return; }
         let d = this.o.lat + this.r() * this.o.jitter;
         if (this.o.spike && this.r() < this.o.spike[0]) d += this.o.spike[1];
         let at = this.t + d;
@@ -62,6 +66,8 @@ class Sim {
       fast: () => !!this.o.fast,
     };
   }
+  /** 가짜 메시지를 그대로 (from 을 붙이지 않고) 바로 다음 deliver 에 넣는다 */
+  raw(to: 'h' | 'g', m: NetMsg) { this.q.push({ at: this.t, seq: this.seq++, to, m }); }
   /** 지금까지 도착한 것을 전한다 */
   deliver() {
     this.q.sort((a, b) => a.at - b.at || a.seq - b.seq);
@@ -95,8 +101,8 @@ function makePair(o: NetOpts, classes: [ClassId, ClassId] = ['knight', 'cleric']
   const host = new Run(cloneState(s0));
   const guest = new Run(JSON.parse(JSON.stringify(s0)) as GameState);
   const now = () => sim.t;
-  const hs = new HostSession(sim.link('h'), 'run1', host, now);
-  const gs = new GuestSession(sim.link('g'), 'run1', guest, 1, now);
+  const hs = new HostSession(sim.link('h'), 'run1', host, now, 'g');
+  const gs = new GuestSession(sim.link('g'), 'run1', guest, 1, now, 'h');
   return { sim, host, guest, hs, gs, start: cloneState(s0), hostHash: new Map(), guestCmds: 0, hostCmds: 0, frames: 0, maxAhead: 0 };
 }
 
@@ -254,7 +260,8 @@ describe('줄임 글자 · 메시지', () => {
 
 describe('두 기기 (봇 둘, 가짜 망)', () => {
   it('직접 연결(순서대로 · 40~150ms + 가끔 300ms): 1장을 끝까지 · 상점 · 갈림길 · 2장 시작 — 손님 확정 = 방장, 서버 다시 돌리기 = 방장', () => {
-    const p = makePair({ lat: 40, jitter: 110, spike: [0.02, 300], ordered: true, fast: true });
+    // 시드 21: 손님 봇이 상점에서 실제로 무언가 사는 판 (아래 'buy' 확인 — 규칙을 바꿔 금화가 달라지면 시드를 다시 고른다)
+    const p = makePair({ lat: 40, jitter: 110, spike: [0.02, 300], ordered: true, fast: true }, ['knight', 'cleric'], 21);
     play(p, 40 * 60_000, reached2);
     expect(reached2(p.host.s)).toBe(true);
     drain(p);
@@ -319,6 +326,119 @@ describe('두 기기 (봇 둘, 가짜 망)', () => {
     expect(p.hs.fulls).toBeGreaterThan(0);
     drain(p);
     expect(hashState(p.guest.s)).toBe(hashState(p.host.s));
+  });
+});
+
+/** 방장은 멈춘 채 (끝남 · 고르는 중) 0.4초마다 hold, 손님은 20ms 프레임 — ms 동안 */
+function idle(p: Pair, ms: number, holdWhy?: 'pick') {
+  let nextHold = p.sim.t;
+  const end = p.sim.t + ms;
+  while (p.sim.t < end) {
+    p.sim.t += 20;
+    p.sim.deliver();
+    if (p.sim.t >= nextHold) { p.hs.hold(holdWhy); nextHold = p.sim.t + 400; }
+    p.gs.view.update(20, () => 0);
+  }
+}
+
+describe('판 끝 · 끊김 · 보낸 사람 (리뷰에서 찾은 것)', () => {
+  it('방장의 마지막 줄을 잃어도: hold { k } 로 뒤처진 것을 알고 need → 끝난 상태 full → 손님 onOver', () => {
+    const p = makePair({ lat: 50, jitter: 30, ordered: true, fast: true }, ['knight', 'mage'], 11);
+    let overs = 0;
+    p.gs.onOver = () => { overs++; };
+    play(p, 8_000, () => false);
+    // 방장 → 손님 줄을 끊고 조금 더 돈 뒤 판이 끝남 (마지막 줄들을 손님이 못 받는다)
+    p.sim.cut.h = true;
+    for (let i = 0; i < 30; i++) p.host.update(1000 / 60, () => [0, p.hs.guestInput()]);
+    p.host.s.phase = 'over';
+    p.hs.flush();
+    idle(p, 300);
+    expect(p.guest.s.tick).toBeLessThan(p.host.s.tick);
+    expect(overs).toBe(0);
+    p.sim.cut.h = false;
+    idle(p, 3000);
+    expect(p.guest.over).toBe(true);
+    expect(p.guest.s.tick).toBe(p.host.s.tick);
+    expect(overs).toBe(1);
+    expect(p.hs.fulls).toBeGreaterThan(0);
+  });
+
+  it('판을 닫기 직전 finish(): 끝난 상태를 한 번 더 보내 손님이 끝 화면으로', () => {
+    const p = makePair({ lat: 50, jitter: 30, ordered: true, fast: true }, ['elf', 'cleric'], 12);
+    let overs = 0;
+    p.gs.onOver = () => { overs++; };
+    play(p, 5_000, () => false);
+    p.sim.cut.h = true;
+    for (let i = 0; i < 10; i++) p.host.update(1000 / 60, () => [0, p.hs.guestInput()]);
+    p.host.s.phase = 'over';
+    p.sim.cut.h = false;
+    p.hs.finish();
+    p.hs.dispose();
+    for (let i = 0; i < 20; i++) { p.sim.t += 20; p.sim.deliver(); p.gs.view.update(20, () => 0); }
+    expect(p.guest.over).toBe(true);
+    expect(overs).toBe(1);
+  });
+
+  it("고르는 중 hold('pick') 은 손님이 알 수 있다 · 끊기면 사라진다", () => {
+    const p = makePair({ lat: 40, jitter: 20, ordered: true, fast: true });
+    play(p, 3_000, () => false);
+    p.host.paused = true;
+    p.hs.flush();
+    idle(p, 1000, 'pick');
+    expect(p.gs.holding()).toBe('pick');
+    expect(p.gs.lastHeard()).toBeLessThan(1000);
+    p.sim.cut.h = true;
+    idle(p, 2000, 'pick');
+    expect(p.gs.holding()).toBe(null);
+  });
+
+  it('혼자 계속(drop) 뒤로 방장은 손님에게 아무것도 보내지 않는다 (줄 · hold · need 에 대한 full 모두)', () => {
+    const p = makePair({ lat: 40, jitter: 20, ordered: true, fast: true });
+    play(p, 3_000, () => false);
+    p.hs.drop();
+    const sent = p.sim.sent.h;
+    const fulls = p.hs.fulls;
+    for (let i = 0; i < 120; i++) {
+      p.sim.t += 1000 / 60;
+      p.host.update(1000 / 60, () => [0, p.hs.guestInput()]);
+      if (i % 30 === 0) { p.sim.link('g').send({ t: 'need', r: 'run1', k: 0 }); p.hs.hold(); p.hs.flush(); }
+      p.sim.deliver();
+    }
+    p.host.paused = true;
+    p.sim.link('g').send({ t: 'need', r: 'run1', k: 0 });
+    p.sim.t += 100;
+    p.sim.deliver();
+    expect(p.sim.sent.h).toBe(sent);
+    expect(p.hs.fulls).toBe(fulls);
+  });
+
+  it('보낸 사람이 다르거나 없는 메시지는 버린다 · 터무니없이 큰 손님 q 는 진짜 입력을 막지 못한다', () => {
+    const p = makePair({ lat: 40, jitter: 20, ordered: true, fast: true }, ['knight', 'thief'], 21);
+    play(p, 3_000, () => false);
+    const tick = p.guest.s.tick;
+    // 손님에게: 남(from 'x') · from 없음 — 끝난 상태 full · 끝 줄
+    const bad = { ...cloneState(p.host.s), phase: 'over' as const, events: [] };
+    p.sim.raw('g', { t: 'full', r: 'run1', s: bad, g: 0, from: 'x' });
+    p.sim.raw('g', { t: 'full', r: 'run1', s: bad, g: 0 });
+    p.sim.raw('g', { t: 'in', r: 'run1', k: p.guest.s.tick + 1, l: '0', q: 0 });
+    // 방장에게: 남이 보낸 손님 명령 · from 없는 need · q 가 터무니없는 gi
+    p.sim.raw('h', { t: 'gc', r: 'run1', id: 1, k: 'continue', v: 1, from: 'x' });
+    p.sim.raw('h', { t: 'need', r: 'run1', k: 0 });
+    p.sim.raw('h', { t: 'gi', r: 'run1', q: 1e9, l: encodeRuns([0, 0, 0, 0]), from: 'g' });
+    p.sim.deliver();
+    expect(p.gs.rejected).toBe(3);
+    expect(p.hs.rejected).toBe(3);
+    expect(p.gs.resyncs).toBe(0);
+    expect(p.guest.over).toBe(false);
+    expect(p.guest.s.tick).toBe(tick);
+    // 그 뒤로도 손님 입력이 그대로 쓰이고 두 기기가 같다
+    const usedQ = p.hs.queue.usedQ;
+    play(p, 3_000, () => false);
+    expect(p.hs.queue.usedQ).toBeGreaterThan(usedQ + 60);
+    expect(p.hs.queue.usedQ).toBeLessThan(1e6);
+    drain(p);
+    expect(hashState(p.guest.s)).toBe(hashState(p.host.s));
+    expect(p.hs.fulls).toBe(0);
   });
 });
 

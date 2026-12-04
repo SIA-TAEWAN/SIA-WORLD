@@ -10,7 +10,7 @@ import { CHURU, CONST, PERSONALITY, SEED_NAME, type ChuruId } from '../data/bala
 import type { WorldArt } from '../data/world.gen';
 import { errorText } from '../net/api';
 import { artImg } from './art';
-import { LICK_POSES } from './catart';
+import { lickPose } from './catart';
 import { buzz, floatAt, josa, sfx, toast } from './common';
 import { sleep, type CatView, type RoomCtx } from './ctx';
 import { churuTube, comb } from './props';
@@ -114,7 +114,7 @@ export async function giveChuru(ctx: RoomCtx, v: CatView, flavor: ChuruId): Prom
         bar.style.width = `${progress * 100}%`;
         // 핥기 8칸 (8fps). 그림이 없는 자세가 아니니 혀 · 눈 연출(코드)은 끈다
         a.setFx('none');
-        a.act = { kind: 'hold', pose: LICK_POSES[Math.floor((now - pressAt) / 125) % 8] };
+        a.act = { kind: 'hold', pose: lickPose(now - pressAt) };
         if (now > lickAt) {
           lickAt = now + 260 + Math.random() * 80;
           sfx('nyangLick', { rate: 0.9 + Math.random() * 0.3 });

@@ -122,3 +122,11 @@ describe('바닥 길 찾기', () => {
     expect(performance.now() - t0).toBeLessThan(1500);
   });
 });
+
+describe('좌표가 수가 아닐 때', () => {
+  it('출발이 NaN 이면 멈추지 않고 곧장 목적지 (예전엔 되짚기가 끝나지 않았다)', () => {
+    const g = new FloorGrid([{ x0: 0.4, x1: 0.6, y0: 0.4, y1: 0.6 }]);
+    expect(findPath(g, { x: NaN, y: NaN }, { x: 0.5, y: 0.5 })).toEqual([{ x: 0.5, y: 0.5 }]);
+    expect(findPath(g, { x: 0.1, y: 0.1 }, { x: NaN, y: 0.5 })).toEqual([]);
+  });
+});

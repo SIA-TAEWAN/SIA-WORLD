@@ -7,13 +7,15 @@
  *   final = 판 끝 (게임오버 · 엔딩 · 끝내기). 엔진이 끝났으면 final 이 아니어도 끝으로 본다
  * dungeon_runs 에서 판(방장 · 시드 · 직업 · 앞 조각까지의 상태)을 읽고 → 같은 엔진으로 이 조각을 이어서 돌려 (_shared/dungeon/server.ts) →
  * dungeon_finish_verified(service_role 만)로 상태 · 저장 지점 · 깬 장 시아코인 · 최고 점수 · (끝이면) 판 수 · 엔딩을 저장한다.
- * 2인 판은 방장 한 번으로 두 사람 모두. 조각이 장 시작에서 끝나면(isSavePoint) 그 상태가 저장 지점.
+ * 2인 판은 방장 한 번으로 두 사람 모두. 조각이 장 시작 · 상점 · 갈림길 입구에서 끝나면(isSavePoint) 그 상태가 저장 지점.
+ * 끝이 아니면 이어하기 상태(resumeState: 저장 지점 + 지금까지 쓴 이어하기)도 같이 저장한다 — dungeon_load 가 그것을 돌려준다.
+ * 틱 없는 조각은 끝 조각만 받는다.
  * 출력 { seq, final, saved, chapter, cleared, newCleared, players: [{ user, score, coins, best, rank, siaCoins }], duoRank, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다 — 같은 seq 로).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ReplayError, type ClassId, type GameState } from '../_shared/dungeon/index.ts';
-import { DUNGEON_RULES, chunkResult, isSavePoint, newRunState, replayChunk } from '../_shared/dungeon/server.ts';
+import { DUNGEON_RULES, chunkResult, isSavePoint, newRunState, replayChunk, resumeState } from '../_shared/dungeon/server.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -56,7 +58,7 @@ Deno.serve(async (req) => {
 
     const { data: run, error: readErr } = await sb
       .from('dungeon_runs')
-      .select('id, host, guest, mode, seed, host_class, guest_class, rules, seq, ticks, state, finished_at')
+      .select('id, host, guest, mode, seed, host_class, guest_class, rules, seq, ticks, state, save_state, finished_at')
       .eq('id', runId)
       .maybeSingle();
     if (readErr) throw new Error(readErr.message);
@@ -78,12 +80,16 @@ Deno.serve(async (req) => {
     }
     const result = chunkResult(state);
     const final = body?.final === true || result.over;
+    if (ticks === 0 && !final) return json({ error: 'bad log' }, 400);
     const save = !final && isSavePoint(state);
     state.events = [];
+    // 나갔다 오면 여기서: 저장 지점 (아직 없으면 판 처음 — 그것도 장 시작) + 지금까지 쓴 이어하기
+    const base: GameState | null = final ? null : save ? state : (run.save_state ?? newRunState(run.seed, classes));
+    const resume = base ? resumeState(base, state) : null;
 
     const { data, error } = await sb.rpc('dungeon_finish_verified', {
       p_user: userId, p_run: runId, p_seq: body.seq, p_ticks: Number(run.ticks) + ticks, p_state: final ? null : state, p_save: save,
-      p_log: body.log, p_cmds: typeof body.cmds === 'string' ? body.cmds : '', p_final: final, p_result: result,
+      p_log: body.log, p_cmds: typeof body.cmds === 'string' ? body.cmds : '', p_final: final, p_result: result, p_resume: resume,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

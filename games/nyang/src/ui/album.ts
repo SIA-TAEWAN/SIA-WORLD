@@ -93,17 +93,21 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
       <div class="photo-btns"><button class="btn" type="button" data-del>🗑️ 지우기</button><button class="btn primary" type="button" data-close>닫기</button></div></div>`;
     document.body.append(v);
     fillCats(v);
+    // 사진을 열 때마다 '한 번 더' 를 처음부터 (예전엔 닫았다 다시 열면 한 번만 눌러도 지워졌다)
+    armed = 0;
+    let deleting = false;
     v.addEventListener('click', async (e) => {
       const t = e.target as HTMLElement;
       if (t === v || t.closest('[data-close]')) return v.remove();
       const d = t.closest<HTMLElement>('[data-del]');
-      if (!d) return;
+      if (!d || deleting) return;
       if (armed !== id) {
         armed = id;
         d.textContent = '한 번 더 누르면 지워요';
         sfx('click');
         return;
       }
+      deleting = true;
       try {
         ctx.apply(await ctx.api.deletePhoto(id));
         sfx('nyangDrop');
@@ -113,6 +117,7 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
         paint();
       } catch (er) {
         toast(errorText(er));
+        deleting = false;
       }
     });
   }

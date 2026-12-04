@@ -8,7 +8,7 @@ import {
 } from './config.ts';
 import {
   NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
-  setAct, tip, tryMove, turnRing, u10, walkPct, type HitOpts, PROP_BODY,
+  setAct, tip, tryMove, turnRing, u10, walk10, walkPct, type HitOpts, PROP_BODY,
 } from './core.ts';
 import { itemEffect, spawnShot, turnUndead } from './magic.ts';
 import { breakProp, openChest, pushStatue, ringBell } from './stage.ts';
@@ -173,7 +173,7 @@ export function heroStep(s: GameState, p: Hero, inp: number) {
 
   const ax = axisX(inp), ay = axisY(inp);
   const wp = walkPct(p);
-  const vx = idiv(u10(c.walk10) * wp, 100), vy = idiv(u10(c.walkY10) * wp, 100);
+  const vx = idiv(walk10(c.walk10) * wp, 100), vy = idiv(walk10(c.walkY10) * wp, 100);
   if (edge & INPUT.ATTACK) p.atkEdge = s.tick;
   if (edge & INPUT.JUMP) p.jumpEdge = s.tick;
   const megaPress = (inp & INPUT.ATTACK) && (inp & INPUT.JUMP) && (edge & (INPUT.ATTACK | INPUT.JUMP)) && Math.abs(p.atkEdge - p.jumpEdge) <= MEGA_WINDOW;

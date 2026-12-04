@@ -19,7 +19,9 @@ export class ApiError extends Error {
   }
 }
 
-export interface SavedRun { run: string; cls: ClassId; chapter: number; region: string; best: number; savedAt: string }
+/** at = 저장 지점: 'intro' 장 처음 · 'shop' 장을 깬 뒤 상점 · 'route' 장을 깬 뒤 갈림길 (190) */
+export type SaveAt = 'intro' | 'shop' | 'route';
+export interface SavedRun { run: string; cls: ClassId; chapter: number; region: string; at: SaveAt; best: number; savedAt: string }
 export interface SavedDuo extends SavedRun { host: boolean; partner: string; partnerNick: string; partnerClass: ClassId }
 export interface DungeonInfo {
   bestSolo: number;
@@ -45,7 +47,7 @@ export interface ChunkPlayer { user: string | null; score: number; coins: number
 export interface ChunkAnswer {
   seq: number;
   final: boolean;
-  /** 이 조각 끝이 저장 지점 (나갔다 오면 이 장 처음부터) */
+  /** 이 조각 끝이 저장 지점 (장 시작 · 상점 · 갈림길 입구 — 나갔다 오면 여기부터) */
   saved: boolean;
   chapter: number;
   cleared: number;
@@ -101,7 +103,7 @@ const cls = (v: unknown): ClassId => (typeof v === 'string' && CLASSES.includes(
 function savedOf(v: unknown): SavedRun | null {
   const o = v as Record<string, unknown> | null;
   if (!o || typeof o !== 'object' || typeof o.run !== 'string') return null;
-  return { run: o.run, cls: cls(o.cls ?? o.myClass), chapter: Math.max(1, num(o.chapter, 1)), region: str(o.region, 'rat'), best: num(o.best), savedAt: str(o.savedAt) };
+  return { run: o.run, cls: cls(o.cls ?? o.myClass), chapter: Math.max(1, num(o.chapter, 1)), region: str(o.region, 'rat'), at: o.at === 'shop' || o.at === 'route' ? o.at : 'intro', best: num(o.best), savedAt: str(o.savedAt) };
 }
 
 export function normalizeInfo(d: unknown): DungeonInfo {

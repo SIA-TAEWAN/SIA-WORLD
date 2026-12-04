@@ -119,7 +119,7 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
   toyEl.className = `play-toy toy-${toy}`;
   // 털실 공 · 상자는 SpriteCook 그림(못 불러오면 코드 그림). 낚싯대는 줄 끝의 깃털만
   // 상자: 같은 그림을 고양이 뒤(통째로)와 앞(가장자리 아래 앞판만, CSS clip)에 두 번 그려 고양이가 상자 안에 들어간 것처럼
-  toyEl.innerHTML = toy === 'rod' ? feather : toy === 'ball' ? artImg('objects-ball', yarnBall) : toy === 'box' ? artImg('objects-box', boxFront) : '<i></i>';
+  toyEl.innerHTML = toy === 'rod' ? artImg('objects-feather', feather) : toy === 'ball' ? artImg('objects-ball', yarnBall) : toy === 'box' ? artImg('objects-box', boxFront) : '<i></i>';
   room.append(toyEl);
   const boxBack = toy === 'box' ? document.createElement('div') : null;
   if (boxBack) {
@@ -236,7 +236,8 @@ export async function playGame(ctx: RoomCtx, v: CatView, toy: ToyId): Promise<vo
         still = moved < 1.2 ? still + dt : 0;
         if (toy === 'rod') {
           const sway = ptr ? 0 : Math.sin(now / 300) * 4;
-          placeToy(F.x - 12 + sway, F.y - 6);
+          // 깃털 그림의 위 끝(고리)이 줄 끝에 오게
+          placeToy(F.x - 10 + sway, F.y - 3);
           line.setAttribute('d', `M ${F.x + 60} -10 Q ${F.x + 30} ${F.y * 0.4} ${F.x + sway} ${F.y}`);
         } else placeToy(F.x - 9, F.y - 9);
         const target = ctx.toFloor(F.x + rr().left, toy === 'rod' ? Math.max(F.y, floorTop) + rr().top : F.y + rr().top);

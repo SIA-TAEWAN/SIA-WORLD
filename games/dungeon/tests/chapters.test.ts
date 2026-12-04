@@ -158,7 +158,8 @@ describe('다시 돌리기 · 복사', () => {
     ['rooster', ['thief', 'cleric'], (s) => s.section === 1 && s.enemies.length > 0],
     ['monkey', ['mage'], (s) => s.section === 1 && s.statues.length > 0],
     ['rabbit', ['cleric'], (s) => s.section === 1 && s.players[0].z > 0],
-    ['dragon', ['knight', 'mage'], (s) => s.section === 1 && s.enemies.some((e) => e.kind === 'statueFoe' && e.st !== 'sleep')],
+    // 석상 요괴가 (잠들었든 깼든) 있고 다른 요괴와 싸우는 중 — 봇은 잠든 석상을 피해 다녀서 '깨어남'까지는 판마다 다르다
+    ['dragon', ['knight', 'mage'], (s) => s.section === 1 && s.enemies.some((e) => e.kind === 'statueFoe') && s.enemies.some((e) => e.kind !== 'statueFoe' && e.st !== 'enter')],
     ['pig', ['knight'], (s) => s.bossRoom === 1 && s.enemies.some((e) => e.kind === 'shadowDragon')],
   ];
   for (const [id, classes, when] of cases) {

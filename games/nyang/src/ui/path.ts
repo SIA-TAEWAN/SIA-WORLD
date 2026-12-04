@@ -169,6 +169,8 @@ const dist = (a: Spot2, b: Spot2) => Math.hypot(a.x - b.x, (a.y - b.y) * DY);
  * enter: 목적지가 막힌 칸이면 마지막에 목적지로 들어간다 (가구 쓰기 · 잠자리 · 밥 먹기). false 면 그 앞 칸에서 멈춘다.
  */
 export function findPath(g: FloorGrid, from: Spot2, to: Spot2, enter = true): Spot2[] {
+  // 좌표가 수가 아니면(0 크기 방의 0/0 등) 길을 찾지 않는다 — 칸 번호가 NaN 이면 아래 되짚기가 끝나지 않았다
+  if (![from.x, from.y, to.x, to.y].every(Number.isFinite)) return Number.isFinite(to.x) && Number.isFinite(to.y) ? [to] : [];
   const start = g.cellOf(from);
   const goal = g.cellOf(to);
   // 바로 보이면 그대로 (출발이 가구 안이면 막힌 칸 → 빈 칸은 되므로, 목적지 쪽이 비어 있고 가는 길이 출발 가구 밖에서 막히지 않으면)
@@ -227,7 +229,7 @@ export function findPath(g: FloorGrid, from: Spot2, to: Spot2, enter = true): Sp
   }
   const end = done[goal] && !g.blocked[goal] ? goal : best;
   const cells: number[] = [];
-  for (let c = end; c !== -1; c = prev[c]) cells.push(c);
+  for (let c = end; c !== -1 && c !== undefined && cells.length <= prev.length; c = prev[c]) cells.push(c);
   cells.reverse();
   // 칸 가운데 점들 → 줄 당기기 (출발 가구 안의 칸은 가구 밖 첫 칸까지 곧장)
   let k0 = cells.findIndex((c) => !g.blocked[c]);

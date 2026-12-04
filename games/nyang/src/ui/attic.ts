@@ -8,7 +8,7 @@
 import { CONST } from '../data/balance';
 import { ATTIC_GLASS, WORLD_ART, type WorldArt } from '../data/world.gen';
 import { atticItems, atticOpen, layoutItems, type NyangState, type Placed } from '../game/rules';
-import { bgLayer } from './art';
+import { bgLayer, ico } from './art';
 import { buzz, sfx, toast } from './common';
 import type { CatView } from './ctx';
 
@@ -52,6 +52,8 @@ export interface AtticHost {
   later(fn: () => void, ms: number): void;
   /** 방을 옮긴 뒤: 가구를 다시 만들고(force) 자리 · 그림을 다시 잡는다 */
   redraw(): void;
+  /** 옮겨 놓은 자리가 새 방의 가구 안이면 근처 빈 바닥으로 */
+  unblock(v: CatView): void;
 }
 
 /** 방을 옮기면 고양이들이 방 앞쪽에 모인다 (집사를 따라 올라오고 내려온다) */
@@ -85,8 +87,8 @@ export function mountAttic(h: AtticHost, start: Place) {
     btn.classList.toggle('locked', !open);
     btn.setAttribute('aria-label', place === 'attic' ? '거실로 내려가기' : open ? '다락방으로 올라가기' : '다락방 (잠김)');
     btn.innerHTML = place === 'attic'
-      ? '<span class="rb-ico">🛋️</span><small>거실</small>'
-      : `<span class="rb-ico">🪜${open ? '' : '<i class="rb-lock">🔒</i>'}</span><small>다락방</small>`;
+      ? `<span class="rb-ico">${ico('furniture-sofa', '🛋️')}</span><small>거실</small>`
+      : `<span class="rb-ico">${ico('icons-ladder', '🪜')}${open ? '' : '<i class="rb-lock">🔒</i>'}</span><small>다락방</small>`;
   }
 
   function switchTo(to: Place) {
@@ -115,6 +117,10 @@ export function mountAttic(h: AtticHost, start: Place) {
         v.actor.act = { kind: 'pose', pose: 'sit', until: performance.now() + 900 + i * 400 };
       });
       h.redraw();
+      // 모이는 자리(ARRIVE)에 새 방 가구가 있으면 가구 그림 속에 앉지 않게 근처 빈 바닥으로
+      h.views.forEach((v) => {
+        if (!v.scene) h.unblock(v);
+      });
       paint();
       h.room.classList.remove('switching');
       switching = false;
