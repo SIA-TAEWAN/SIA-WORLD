@@ -61,7 +61,7 @@ export class Hud {
 
   private panel(s: GameState, p: Hero, i: number) {
     this.text(i, '.lv', `Lv ${p.lv}`);
-    this.text(i, '.gold', `🪙 ${p.gold}`);
+    this.text(i, '.gold', `🪙 ${p.gold >= 1_000_000 ? '∞' : p.gold}`);
     this.width(i, '.hpf', (p.hp / Math.max(1, p.maxHp)) * 100);
     this.text(i, '.hpt', `${Math.max(0, p.hp)}/${p.maxHp}`);
     const a = XP_AT[p.lv - 1] ?? 0, b = XP_AT[p.lv] ?? a + 1;

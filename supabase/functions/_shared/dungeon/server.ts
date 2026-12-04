@@ -84,9 +84,16 @@ export function resumeState(save: GameState, current: GameState): GameState {
   return out;
 }
 
-/** 서버가 판을 처음 만들 때 (기기도 똑같이 만든다) */
-export function newRunState(seed: number, classes: readonly ClassId[]): GameState {
-  return createGame({ seed, players: classes.map((cls) => ({ cls })) });
+/** 관리자 모드로 시작하는 판의 금화 (상점에서 다 써도 남는 만큼 — 화면에는 ∞) */
+export const ADMIN_GOLD = 9_999_999;
+
+/**
+ * 서버가 판을 처음 만들 때 (기기도 똑같이 만든다).
+ * admin = 관리자 모드 (dungeon_runs.admin — 관리자가 혼자 하기에서 고른 판): 최고 레벨 + 금화 ADMIN_GOLD. 기록 (최고 점수 · 랭킹) 은 남기지 않는다.
+ */
+export function newRunState(seed: number, classes: readonly ClassId[], admin = false): GameState {
+  // lv 는 createGame 이 MAX_LV 로 자른다
+  return createGame({ seed, players: classes.map((cls) => ({ cls })), ...(admin ? { lv: 999, gold: ADMIN_GOLD } : {}) });
 }
 
 /**

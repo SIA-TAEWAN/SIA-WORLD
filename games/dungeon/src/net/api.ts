@@ -42,7 +42,7 @@ export interface DungeonInfo {
   /** 서버(SQL)의 규칙 버전 — 이 화면의 DUNGEON_RULES 와 다르면 새로 고침 안내 */
   rules: number;
 }
-export interface StartInfo { run: string; seed: number; seq: number; classes: ClassId[]; state: GameState | null }
+export interface StartInfo { run: string; seed: number; seq: number; classes: ClassId[]; state: GameState | null; /** 관리자 모드 판 (최고 레벨 · 금화 무한) */ admin?: boolean }
 export interface ChunkPlayer { user: string | null; score: number; coins: number; best: number; rank: number | null; siaCoins: number | null }
 export interface ChunkAnswer {
   seq: number;
@@ -57,7 +57,7 @@ export interface ChunkAnswer {
 
 export interface DungeonApi {
   state(): Promise<DungeonInfo>;
-  start(cls: ClassId, mode?: 'solo' | 'duo'): Promise<StartInfo>;
+  start(cls: ClassId, mode?: 'solo' | 'duo', admin?: boolean): Promise<StartInfo>;
   load(run: string): Promise<StartInfo>;
   join(run: string, cls: ClassId): Promise<StartInfo>;
   chunk(run: string, seq: number, log: string, cmds: string, final: boolean): Promise<ChunkAnswer>;
@@ -131,7 +131,7 @@ export function normalizeStart(d: unknown): StartInfo {
   if (!run) throw new Error('no run');
   const players = (Array.isArray(o.players) ? o.players : []) as Record<string, unknown>[];
   const state = o.state && typeof o.state === 'object' ? (o.state as GameState) : null;
-  return { run, seed: num(o.seed), seq: num(o.seq), classes: players.map((p) => cls(p?.cls)), state };
+  return { run, seed: num(o.seed), seq: num(o.seq), classes: players.map((p) => cls(p?.cls)), state, admin: o.admin === true };
 }
 
 export function normalizeChunk(d: unknown): ChunkAnswer {
@@ -154,7 +154,7 @@ export function createServerApi(c: ServerClient): DungeonApi {
   };
   return {
     async state() { return normalizeInfo(await call('dungeon_state')); },
-    async start(c1, mode = 'solo') { return normalizeStart(await call('dungeon_start', { p_class: c1, p_mode: mode })); },
+    async start(c1, mode = 'solo', admin = false) { return normalizeStart(await call('dungeon_start', admin ? { p_class: c1, p_mode: mode, p_admin: true } : { p_class: c1, p_mode: mode })); },
     async load(run) { return normalizeStart(await call('dungeon_load', { p_run: run })); },
     async join(run, c1) { return normalizeStart(await call('dungeon_join', { p_run: run, p_class: c1 })); },
     async chunk(run, seq, log, cmds, final) {
