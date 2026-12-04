@@ -78,7 +78,7 @@ export class HostSession {
   }
 
   /** 이번 틱 2P 입력 */
-  guestInput(): number { return this.queue.next(this.now()); }
+  guestInput(): number { return this.queue.next(this.now(), !!this.link.fast?.()); }
 
   /** 방장 입력 함수: [내 입력, 손님 입력] */
   inputs(mine: () => number): () => Inputs { return () => [mine(), this.guestInput()]; }

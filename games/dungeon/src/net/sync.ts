@@ -35,6 +35,13 @@ export const HASH_EVERY = 120;
 export const STALE_MS = 500;
 /** 방장 쪽 손님 입력 줄이 이보다 길면 앞을 버린다 (틱) */
 export const QUEUE_MAX = 8;
+/** 값이 틱마다 달라 버릴 것이 없을 때만 여기까지 늘어난다 (그 뒤에는 앞을 버리며 누름을 합친다) */
+export const QUEUE_HARD = 24;
+/** 밀린 줄 줄이기: 이 틱 수 동안 줄이 DRAIN_KEEP 보다 길기만 했으면 하나 건너뛴다 (직접 연결 · 서버 경유는 늦게 오는 묶음이 흔해 2초) */
+export const DRAIN_TICKS = 12;
+export const DRAIN_TICKS_SLOW = 120;
+/** 꺼내기 전 길이 — 여유 한 개는 남긴다 (조금 늦게 와도 빈 줄이 되지 않게) */
+export const DRAIN_KEEP = 2;
 /** 예측으로 앞서 돌리는 최대 틱. 넘으면 손님 화면이 거기서 기다린다 */
 export const PREDICT_MAX = 90;
 /** 손님 명령: 답이 없으면 다시 보내는 간격 (ms) */
@@ -138,6 +145,23 @@ export class GuestInputQueue {
   usedQ = -1;
   /** 끊긴 손님: 이 판 끝까지 0 */
   dropped = false;
+  /** 최근 틱 동안 줄이 가장 짧았을 때의 길이 · 센 틱 수 · 건너뛴 입력 수 (확인용) */
+  private low = Infinity;
+  private lowTicks = 0;
+  drained = 0;
+
+  /**
+   * 줄에서 하나를 버린다 — 바로 앞 값과 같은 것만 (같은 값이 한 틱 줄어들 뿐, 누름 · 뗌이 그대로 남는다).
+   * 앞을 버리며 누름을 다음 값에 합치면 누름 사이의 뗌이 사라져 연타가 한 번으로 줄었다 (공격 3연타 → 1번).
+   */
+  private dropOne(): boolean {
+    let prev = this.last;
+    for (let i = 0; i < this.queue.length; i++) {
+      if (this.queue[i].v === prev) { this.queue.splice(i, 1); this.drained++; return true; }
+      prev = this.queue[i].v;
+    }
+    return false;
+  }
 
   push(q: number, values: readonly number[], now: number) {
     if (this.dropped) return;
@@ -150,14 +174,26 @@ export class GuestInputQueue {
       this.lastQ = qq;
     }
     while (this.queue.length > QUEUE_MAX) {
+      if (this.dropOne()) continue;
+      // 틱마다 값이 달라 버릴 것이 없다 (사람 손으로는 거의 없음): 조금 더 쌓아 두고, 그래도 넘치면 앞을 버리며 누름만 살린다
+      if (this.queue.length <= QUEUE_HARD) break;
       const a = this.queue.shift()!;
       this.queue[0].v |= a.v & PRESS;
     }
   }
 
-  /** 이번 틱에 쓸 손님 입력 */
-  next(now: number): number {
+  /** 이번 틱에 쓸 손님 입력. fast = 직접 연결 (서버 경유보다 빨리 줄인다) */
+  next(now: number, fast = true): number {
     if (this.dropped) return 0;
+    // 밀린 줄 줄이기 (시아보글 12-04 와 같은 규칙): 손님과 방장은 같은 빠르기로 넣고 꺼내므로 한 번 몰려와 쌓인 줄은 저절로 줄지 않는다
+    // (손님 입력이 늘 0.1초쯤 늦게 쓰이고, 그만큼 손님 화면이 길게 앞질러 예측해 자주 고쳐진다). 최근 DRAIN_TICKS 틱 동안 줄이
+    // 한 번도 DRAIN_KEEP 아래로 내려가지 않았으면 남는 것이므로 하나 줄인다. 들쭉날쭉 와서 바닥까지 내려가는 동안에는 건드리지 않는다.
+    // 버릴 것 (앞과 같은 값) 이 없으면 다음 틱에 다시 본다.
+    this.low = Math.min(this.low, this.queue.length);
+    if (++this.lowTicks >= (fast ? DRAIN_TICKS : DRAIN_TICKS_SLOW)) {
+      const want = this.low > DRAIN_KEEP && this.queue.length > 1;
+      if (!want || this.dropOne()) { this.low = Infinity; this.lowTicks = 0; }
+    }
     const a = this.queue.shift();
     if (a) { this.last = a.v; this.usedQ = a.q; return a.v; }
     if (now - this.lastAt > STALE_MS) this.last = 0;
