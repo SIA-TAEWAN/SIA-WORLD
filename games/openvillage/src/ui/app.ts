@@ -1,0 +1,500 @@
+/**
+ * 오픈빌리지 화면: 위 상태 줄 · 땅(map.ts) · 아래 단추 줄 · 아래에서 올라오는 창(짓기 · 건물 · 주민 · 소식 · 규칙) · 튜토리얼 띠.
+ * 상태는 늘 서버가 돌려준 것(Snapshot)을 그대로 보여 준다. 동작은 한 번에 하나씩 (queue).
+ */
+import {
+  ALBA_WAGE, BUILDINGS, BUILDING_BY_ID, CONST, DECOS, DECO_BY_ID, LANDMARK_COIN, LANDMARK_DEV, MAX_LEVEL, MINIGAME_NAMES, MONSTERS, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
+  SALE_NAMES, STAGE_DEV, kstDay, STAGE_NAMES, TINTS, VILLAGERS, WEATHER_NAMES, homesAt, weatherOf, type BuildingDef, type DecoDef,
+} from '../../../../supabase/functions/_shared/openvillage/data.ts';
+import {
+  TUT_DONE, TUT_STEPS, ageOf, buildCost, decoCost, defOf, decoOf, fits, gap, inLand, isReady, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
+  onSale, rebuildFits, saleOf, seoriPctOf, slotsLeft, upCost, type GameState, type Placed,
+} from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { ApiError, reasonText, type Api, type Snapshot } from '../net/api';
+import { loadSound, openWorldRanking, worldHome, zodiacFace, type SoundModule } from '../net/world';
+import { monsterArt, thumb } from './art';
+import { createMap, type MapView } from './map';
+import { playMinigame } from './minigames';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const fmt = (n: number) => Math.floor(n).toLocaleString();
+const dur = (ms: number) => {
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
+};
+const costText = (c: { m: number; w: number; s: number }) =>
+  [c.m ? `💰${fmt(c.m)}` : '', c.w ? `🪵${fmt(c.w)}` : '', c.s ? `🪨${fmt(c.s)}` : ''].filter(Boolean).join(' ') || '무료';
+
+export function showApp(api: Api, first: Snapshot) {
+  let snap = first;
+  const gs = (): GameState => ({ me: snap.me, profile: snap.profile, world: snap.world });
+  const nameOf = (id: string) => (id === snap.me ? '나' : snap.names[id] ?? '이웃');
+
+  document.querySelector('#app')!.innerHTML = `
+    <div class="ov">
+      <header class="hud">
+        <div class="pills">
+          <span class="pill" id="pMoney" title="돈">💰 0</span><span class="pill" id="pWood" title="목재">🪵 0</span><span class="pill" id="pStone" title="돌">🪨 0</span>
+          <span class="pill dev" id="pDev" title="발전도">⭐ 0</span><span class="pill coin" id="pCoin" title="시아코인">🪙 0</span>
+        </div>
+        <div class="today" id="today"></div>
+      </header>
+      <div class="tut hidden" id="tut"><span id="tutText"></span><button class="link" id="tutSkip">건너뛰기</button></div>
+      <canvas id="map"></canvas>
+      <nav class="bar">
+        <button id="bCollect">🌾<small>모두 수확</small></button>
+        <button id="bHome">🏠<small>내 땅</small></button>
+        <button id="bNews">📰<small>소식</small><i class="badge hidden" id="newsBadge"></i></button>
+        <button id="bMon">👾<small>주민</small></button>
+        <button id="bRank">🏆<small>랭킹</small></button>
+        <button id="bHelp">❓<small>규칙</small></button>
+        <button id="bSet">⚙️<small>설정</small></button>
+        <a id="bWorld" href="${worldHome()}">🌏<small>월드</small></a>
+      </nav>
+      <div class="toast hidden" id="toast"></div>
+    </div>`;
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+
+  let sound: SoundModule | null = null;
+  void loadSound().then((s) => {
+    sound = s;
+    s.playBgm('openvillage');
+  }).catch(() => undefined);
+
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  const toast = (msg: string) => {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+  };
+
+  // ---- 동작: 한 번에 하나씩 ----
+  let chain: Promise<unknown> = Promise.resolve();
+  const act = (action: string, args: unknown[] = [], quiet = false): Promise<Snapshot | null> => {
+    const run = chain.then(async () => {
+      try {
+        const s = await api.act(action, args);
+        snap = s;
+        refresh();
+        return s;
+      } catch (e) {
+        if (e instanceof ApiError && e.message === 'need login') location.reload();
+        if (quiet) return null;
+        toast(reasonText(e));
+        sound?.play('error');
+        return null;
+      }
+    });
+    chain = run.catch(() => undefined);
+    return run;
+  };
+
+  // ---- 땅 ----
+  let map: MapView;
+  map = createMap({
+    canvas: $<HTMLCanvasElement>('#map'),
+    world: () => snap.world,
+    me: () => snap.me,
+    now: () => api.now(),
+    onTap: (x, y) => tapCell(x, y),
+  });
+
+  // ---- 위 상태 줄 · 튜토리얼 ----
+  let newsSeen = Number(localStorage.getItem(`openvillage:newsSeen:${first.me}`) ?? 0);
+  function refresh() {
+    const p = snap.profile;
+    $('#pMoney').textContent = `💰 ${fmt(p.money)}`;
+    $('#pWood').textContent = `🪵 ${fmt(p.wood)}`;
+    $('#pStone').textContent = `🪨 ${fmt(p.stone)}`;
+    const nextStage = p.stage < 2 ? STAGE_DEV[p.stage + 1] : null;
+    $('#pDev').textContent = `⭐ ${fmt(p.dev)} · ${STAGE_NAMES[p.stage]}${nextStage ? ` (다음 ${nextStage})` : ''}`;
+    $('#pCoin').textContent = `🪙 ${fmt(snap.coins)}`;
+    const t = api.now();
+    $('#today').textContent = `${WEATHER_NAMES[weatherOf(t)]} · 오늘 할인: ${SALE_NAMES[saleOf(t)]} ${CONST.discount_pct}%`;
+    const tut = $('#tut');
+    if (p.tut >= 0 && p.tut < TUT_DONE) {
+      tut.classList.remove('hidden');
+      $('#tutText').textContent = `🧭 ${p.tut + 1}/${TUT_DONE} ${TUT_STEPS[p.tut]}`;
+    } else tut.classList.add('hidden');
+    const fresh = p.news.filter((n) => n.t > newsSeen).length;
+    $('#newsBadge').textContent = String(fresh);
+    $('#newsBadge').classList.toggle('hidden', fresh === 0);
+    map.draw();
+    sheetRefresh?.();
+  }
+
+  // ---- 아래 창 ----
+  let sheetRefresh: (() => void) | null = null;
+  const closeSheet = () => {
+    document.querySelector('.sheet-wrap')?.remove();
+    sheetRefresh = null;
+    map.select(null);
+  };
+  function openSheet(title: string, render: (root: HTMLElement) => void) {
+    closeSheet();
+    const wrap = document.createElement('div');
+    wrap.className = 'sheet-wrap';
+    wrap.innerHTML = `<div class="sheet"><div class="sheet-head"><b>${title}</b><button class="x" aria-label="닫기">✕</button></div><div class="sheet-body"></div></div>`;
+    (document.querySelector('#stage') ?? document.body).appendChild(wrap);
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) closeSheet();
+    });
+    wrap.querySelector('.x')!.addEventListener('click', closeSheet);
+    const body = wrap.querySelector<HTMLElement>('.sheet-body')!;
+    sheetRefresh = () => render(body);
+    render(body);
+  }
+
+  // ---- 칸 누르기 ----
+  function tapCell(x: number, y: number) {
+    const it = itemAt(snap.world, x, y);
+    if (it) return showItem(it.id);
+    if (!inLand(snap.world, x, y)) return;
+    map.select({ x, y, s: 1 });
+    showBuild(x, y);
+  }
+
+  // ---- 짓기 창 ----
+  type Tab = 'b0' | 'b1' | 'b2' | 'b3' | 'deco' | 'road';
+  let tab: Tab = 'b0';
+  function showBuild(x: number, y: number) {
+    openSheet(`짓기 (${x}, ${y})`, (root) => {
+      const p = snap.profile;
+      const t = api.now();
+      const tabs: [Tab, string][] = [['b0', '🌾 농촌'], ['b1', '🏙️ 도심'], ['b2', '🚀 미래'], ['b3', '🗼 랜드마크'], ['deco', '🌸 장식'], ['road', '🛣️ 바닥']];
+      const slots = slotsLeft(gs(), t);
+      let list = '';
+      if (tab === 'deco' || tab === 'road') {
+        const near = myBuildings(snap.world, snap.me).some((q) => gap({ x, y, s: 1 }, { x: q.x, y: q.y, s: defOf(q)!.size }) <= CONST.deco_range);
+        list = DECOS.filter((d) => d.road === (tab === 'road'))
+          .map((d) => decoCard(d, t, !near ? '내 건물 2칸 안에만' : d.stage > p.stage ? `${STAGE_NAMES[d.stage]} 단계에 열려요` : !fits(snap.world, x, y, 1) ? '자리가 없어요' : null))
+          .join('');
+      } else {
+        const stage = Number(tab.slice(1));
+        const have = landmarksOf(snap.world, snap.me);
+        list = BUILDINGS.filter((d) => d.stage === stage)
+          .map((d) => {
+            let why: string | null = null;
+            if (d.kind === 'landmark') {
+              if (have >= landmarkCap(p.dev)) why = `발전도 ${LANDMARK_DEV[Math.min(have, 2)]} 필요`;
+              else if (Object.values(snap.world.items).some((q) => q.t === d.id || q.job?.to === d.id)) why = '이미 마을에 있어요';
+            } else if (d.stage > p.stage) why = `발전도 ${STAGE_DEV[d.stage as 1 | 2]}에 열려요`;
+            if (!why && !fits(snap.world, x, y, d.size)) why = `${d.size}×${d.size} 칸이 필요해요`;
+            if (!why && slots <= 0) why = '공사 중인 것이 2개예요';
+            return buildCard(d, t, why);
+          })
+          .join('');
+      }
+      root.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
+        <p class="hint">${tab === 'b3' ? `랜드마크는 종류마다 마을에 하나 · 시아코인 ${LANDMARK_COIN.join(' / ')}개 · 개수가 늘수록 하루 유지비` : tab === 'deco' || tab === 'road' ? '장식 · 바닥은 공사 없이 바로 놓여요 (내 건물 2칸 안)' : `동시 공사 ${CONST.build_slots - slots}/${CONST.build_slots} · 고른 칸이 왼쪽 위`}</p>
+        <div class="cards">${list}</div>`;
+      root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        tab = b.dataset.tab as Tab;
+        sheetRefresh?.();
+      }));
+      root.querySelectorAll<HTMLButtonElement>('[data-build]').forEach((b) => b.addEventListener('click', async () => {
+        const d = BUILDING_BY_ID[b.dataset.build!];
+        if (d.kind === 'landmark' && !confirm(`${d.name}을(를) 시아코인 ${LANDMARK_COIN[landmarksOf(snap.world, snap.me)]}개로 지을까요?`)) return;
+        const s = await act('build', [d.id, x, y]);
+        if (s) {
+          closeSheet();
+          toast(`${d.name} 공사를 시작했어요 (${dur(d.min * 60000)})`);
+          sound?.play('click');
+        }
+      }));
+      root.querySelectorAll<HTMLButtonElement>('[data-deco]').forEach((b) => b.addEventListener('click', async () => {
+        const d = DECO_BY_ID[b.dataset.deco!];
+        if (await act('deco', [d.id, x, y])) {
+          closeSheet();
+          toast(`${d.name}을(를) 놓았어요`);
+        }
+      }));
+    });
+    map.select({ x, y, s: 1 });
+  }
+  function buildCard(d: BuildingDef, t: number, why: string | null): string {
+    const c = buildCost(gs(), d, t);
+    const sale = onSale(t, d);
+    const effect = d.kind === 'public' || d.kind === 'landmark' ? `발전도 +${d.dev}` : d.kind === 'home' ? `주민 ${d.homes}명 · 시간당 💰${d.income}` : `시간당 ${d.res === 'wood' ? '🪵' : d.res === 'stone' ? '🪨' : '💰'}${d.income}`;
+    const extra = d.guard ? ` · 서리 방어 ${d.guard.range}칸` : d.needs === 'parking' ? ' · 주차장 필요' : d.alba ? ` · 알바 ${MINIGAME_NAMES[d.alba]}` : '';
+    return `<button class="card" data-build="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${sale ? ' <em>할인</em>' : ''}<small>${d.size}×${d.size} · ${dur(d.min * 60000)} · ${effect}${extra}</small></span>
+      <span class="cost">${why ? `<small class="why">${why}</small>` : costText(c)}${d.kind === 'landmark' ? ' 🪙' : ''}</span></button>`;
+  }
+  function decoCard(d: DecoDef, t: number, why: string | null): string {
+    const m = decoCost(d, t);
+    return `<button class="card" data-deco="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${m < d.money ? ' <em>할인</em>' : ''}<small>${d.road ? '도로에 맞닿은 가게 수입 +5%' : `발전도 +${d.dev}`}</small></span>
+      <span class="cost">${why ? `<small class="why">${why}</small>` : costText({ m, w: 0, s: 0 })}</span></button>`;
+  }
+
+  // ---- 건물 창 ----
+  function showItem(id: string) {
+    const first = snap.world.items[id];
+    if (!first) return;
+    const d0 = defOf(first);
+    map.select({ x: first.x, y: first.y, s: d0?.size ?? 1 });
+    openSheet(d0?.name ?? decoOf(first)?.name ?? '', (root) => {
+      const it = snap.world.items[id];
+      if (!it) return closeSheet();
+      if (it.o === snap.me) mineSheet(root, it);
+      else othersSheet(root, it);
+    });
+  }
+
+  function jobLine(it: Placed): string {
+    if (!it.job) return '';
+    const left = it.job.end - api.now();
+    const what = it.job.k === 'up' ? `${it.lv + 1}단계로 강화 중` : it.job.k === 're' ? `${BUILDING_BY_ID[it.job.to!]?.name ?? ''}(으)로 재건축 중` : '짓는 중';
+    return `<p class="job">🔨 ${what} · ${left > 0 ? `${dur(left)} 남음` : '곧 끝나요'}</p>`;
+  }
+
+  function mineSheet(root: HTMLElement, it: Placed) {
+    const d = defOf(it);
+    const t = api.now();
+    if (!d) {
+      const dd = decoOf(it)!;
+      root.innerHTML = `<div class="info">${thumb(it.t)}<div><b>${dd.name}</b><small>${dd.road ? '바닥 · 도로' : `장식 · 발전도 +${it.dev}`}</small></div></div>
+        <div class="acts"><button class="btn danger" id="del">치우기</button></div>`;
+      root.querySelector('#del')!.addEventListener('click', async () => {
+        if (!confirm(`${dd.name}을(를) 치울까요? (돌려받지 못하고, 발전도가 빠져요)`)) return;
+        if (await act('demolish', [it.id])) closeSheet();
+      });
+      return;
+    }
+    const pend = d.income > 0 && isReady(it) ? pendingOf(snap.world, it, t) : 0;
+    const rate = d.income > 0 && isReady(it) ? rateOf(snap.world, it, t) : 0;
+    const unit = d.res === 'wood' ? '🪵' : d.res === 'stone' ? '🪨' : '💰';
+    const canUp = isReady(it) && !it.job && it.lv < MAX_LEVEL && d.kind !== 'landmark';
+    const upC = canUp ? upCost(d, it.lv + 1) : null;
+    const living = snap.profile.monsters.filter((m) => m.home === it.id);
+    const cap = homesAt(d, it.lv);
+    const rebuildTo = BUILDINGS.filter((x) => x.kind !== 'landmark' && x.id !== d.id && x.stage >= d.stage && x.stage <= snap.profile.stage && x.stage > 0);
+    root.innerHTML = `
+      <div class="info">${thumb(it.t)}<div><b>${d.name} · ${it.lv}단계</b><small>${STAGE_NAMES[d.stage]} · ${d.size}×${d.size}${it.dev ? ` · 발전도 ${it.dev}` : ''}</small></div></div>
+      ${jobLine(it)}
+      ${d.income > 0 && isReady(it) ? `<p>시간당 ${unit}${rate.toFixed(1)} · 쌓인 것 ${unit}${fmt(pend)}${it.taken ? ` <span class="warn">(서리당함 −${fmt(it.taken)})</span>` : ''}</p>` : ''}
+      ${d.kind === 'home' && isReady(it) ? `<p>주민 ${cap}명: ${residentsHtml(cap, living.map((m) => m.id))}</p>` : ''}
+      <div class="acts">
+        ${d.income > 0 ? `<button class="btn primary" id="get" ${pend > 0 ? '' : 'disabled'}>수확</button>` : ''}
+        ${canUp ? `<button class="btn" id="up">강화 → ${it.lv + 1}단계<small>${costText(upC!)}</small></button>` : ''}
+        ${isReady(it) && !it.job && d.kind !== 'landmark' && rebuildTo.length ? '<button class="btn" id="re">재건축</button>' : ''}
+        ${d.kind === 'home' && isReady(it) ? '<button class="btn" id="mon">👾 몬스터 들이기</button>' : ''}
+        <button class="btn danger" id="del">철거</button>
+      </div>
+      <div class="tints"><small>꾸미기 (🪙${CONST.paint_coin})</small>${TINTS.map((c, i) => `<button class="tint ${i === it.tint ? 'on' : ''}" data-tint="${i}" style="background:${c || d.color}"></button>`).join('')}</div>
+      <div class="re-list hidden">${rebuildTo.map((x) => {
+        const ok = rebuildFits(gs(), it, x.size);
+        return `<button class="card" data-re="${x.id}" ${ok ? '' : 'disabled'}>${thumb(x.id)}<span class="nm">${x.name}<small>${STAGE_NAMES[x.stage]} · ${x.size}×${x.size} · 발전도를 넘겨받아요</small></span><span class="cost">${ok ? costText(buildCost(gs(), x, t)) : '<small class="why">자리가 모자라요</small>'}</span></button>`;
+      }).join('')}</div>`;
+    root.querySelector('#get')?.addEventListener('click', async () => {
+      const s = await act('collect', [[it.id]]);
+      if (s) toast(gotText(s.out.got));
+    });
+    root.querySelector('#up')?.addEventListener('click', async () => {
+      if (await act('upgrade', [it.id])) toast('강화를 시작했어요');
+    });
+    root.querySelector('#re')?.addEventListener('click', () => root.querySelector('.re-list')!.classList.toggle('hidden'));
+    root.querySelectorAll<HTMLButtonElement>('[data-re]').forEach((b) => b.addEventListener('click', async () => {
+      const to = BUILDING_BY_ID[b.dataset.re!];
+      if (!confirm(`${d.name}을(를) ${to.name}(으)로 재건축할까요? 발전도는 그대로 넘겨받고, 목재 · 돌 50% 를 돌려받아요.`)) return;
+      if (await act('rebuild', [it.id, to.id])) toast('재건축을 시작했어요');
+    }));
+    root.querySelector('#mon')?.addEventListener('click', () => showMonsters(it.id));
+    root.querySelector('#del')!.addEventListener('click', async () => {
+      if (!confirm(`${d.name}을(를) 철거할까요? 이 건물로 얻은 발전도(${it.dev})가 빠져요. 재건축하면 발전도를 넘겨받아요.`)) return;
+      if (await act('demolish', [it.id])) {
+        closeSheet();
+        toast('철거했어요');
+      }
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-tint]').forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.tint);
+      if (i === it.tint) return;
+      if (!confirm(`시아코인 ${CONST.paint_coin}개로 색을 바꿀까요?`)) return;
+      if (await act('paint', [it.id, i])) toast('색을 바꿨어요');
+    }));
+  }
+
+  function residentsHtml(cap: number, monsters: string[]): string {
+    const faces = monsters.map((m) => monsterFace(m));
+    for (let i = faces.length; i < cap; i++) faces.push(`<img class="face" src="${zodiacFace(VILLAGERS[(i + cap) % VILLAGERS.length])}" alt="" />`);
+    return `<span class="faces">${faces.join('')}</span>`;
+  }
+  function monsterFace(id: string): string {
+    const url = monsterArt(id);
+    const m = MONSTER_BY_ID[id];
+    return url ? `<img class="face mon ${m?.rare ? 'rare' : ''}" src="${url}" alt="${m?.name ?? ''}" title="${m?.name ?? ''}" />` : `<span class="face mon ${m?.rare ? 'rare' : ''}" title="${m?.name ?? ''}">👾</span>`;
+  }
+
+  function othersSheet(root: HTMLElement, it: Placed) {
+    const d = defOf(it);
+    const t = api.now();
+    const age = ageOf(snap.world, it.o, t);
+    const left = leftToday(snap.profile, t);
+    const ageText = age === 'ruin' ? '<span class="warn">폐가 (3일 넘게 비움 — 철거할 수 있어요)</span>' : age === 'old' ? '<span class="warn">낡음 (2일 넘게 비움)</span>' : '';
+    const owner = `<small data-nobrand>${esc(nameOf(it.o))}님의 ${d ? `${it.lv}단계` : '장식'}</small>`;
+    let acts = '';
+    if (d && isReady(it) && d.alba && age !== 'ruin') {
+      const done = snap.profile.albaDone.includes(it.id) && snap.profile.day === kstDay(t);
+      acts += `<button class="btn primary" id="alba" ${left.alba > 0 && !done ? '' : 'disabled'}>알바 · ${MINIGAME_NAMES[d.alba]}<small>품삯 💰${Math.round(ALBA_WAGE[d.stage] / 2)}~${ALBA_WAGE[d.stage]} · 오늘 ${left.alba}번 남음</small></button>`;
+    }
+    if (d && isReady(it) && d.income > 0) {
+      const pend = Math.max(0, pendingOf(snap.world, it, t) - Math.floor(it.bank));
+      const pct = seoriPctOf(snap.world, it);
+      acts += `<button class="btn" id="seori" ${left.seori > 0 && !it.taken && pend > 0 ? '' : 'disabled'}>서리<small>${it.taken ? '이미 털림' : `약 ${fmt((pend * pct) / 100)} (${pct}%)`} · 오늘 ${left.seori}번 남음</small></button>`;
+    }
+    if (age === 'ruin') {
+      const fee = Math.ceil((it.spent.m * CONST.demolish_fee_pct) / 100);
+      acts += `<button class="btn danger" id="del" ${left.demolish > 0 ? '' : 'disabled'}>철거<small>철거비 💰${fmt(fee)} · 목재 · 돌 50% · 오늘 ${left.demolish}번 남음</small></button>`;
+    }
+    root.innerHTML = `<div class="info">${thumb(it.t)}<div><b>${d?.name ?? decoOf(it)?.name ?? ''}</b>${owner}</div></div>
+      ${ageText ? `<p>${ageText}</p>` : ''}${d ? jobLine(it) : ''}
+      ${d?.kind === 'home' && isReady(it) ? `<p>주민 ${homesAt(d, it.lv)}명${it.rare ? ' · 희귀 주민이 살아요 (근처 서리 방어)' : ''}</p>` : ''}
+      <div class="acts">${acts || '<p class="hint">이웃의 건물이에요</p>'}</div>`;
+    root.querySelector('#alba')?.addEventListener('click', async () => {
+      const score = await playMinigame(d!.alba!, d!.name);
+      if (score === null) return;
+      const s = await act('alba', [it.id, score]);
+      if (s) {
+        const a = s.out.alba as { wage?: number } | undefined;
+        toast(`알바 품삯 💰${fmt(a?.wage ?? 0)} 을 받았어요`);
+        sound?.play('coin');
+      }
+    });
+    root.querySelector('#seori')?.addEventListener('click', async () => {
+      if (!confirm('서리할까요? 주인에게 소식이 가요.')) return;
+      const s = await act('seori', [it.id]);
+      if (s) {
+        const r = s.out.seori as { n?: number; res?: string } | undefined;
+        toast(`서리 성공! ${r?.res === 'wood' ? '🪵' : r?.res === 'stone' ? '🪨' : '💰'}${fmt(r?.n ?? 0)}`);
+      }
+    });
+    root.querySelector('#del')?.addEventListener('click', async () => {
+      if (!confirm('이 폐가를 철거할까요? 주인은 쓴 비용의 30% 를 돌려받아요.')) return;
+      const s = await act('demolish', [it.id]);
+      if (s) {
+        closeSheet();
+        const r = s.out.demolish as { wood?: number; stone?: number } | undefined;
+        toast(`철거했어요 · 🪵${r?.wood ?? 0} 🪨${r?.stone ?? 0}`);
+      }
+    });
+  }
+
+  const gotText = (g: unknown) => {
+    const x = (g ?? {}) as { money?: number; wood?: number; stone?: number };
+    const parts = [x.money ? `💰${fmt(x.money)}` : '', x.wood ? `🪵${fmt(x.wood)}` : '', x.stone ? `🪨${fmt(x.stone)}` : ''].filter(Boolean);
+    return parts.length ? `수확: ${parts.join(' ')}` : '수확할 것이 없어요';
+  };
+
+  // ---- 주민 (몬스터) ----
+  function showMonsters(homeId: string | null = null) {
+    openSheet(homeId ? '몬스터 들이기' : '몬스터 주민', (root) => {
+      const homes = myBuildings(snap.world, snap.me).filter((h) => defOf(h)!.kind === 'home' && isReady(h));
+      const cards = MONSTERS.map((m) => {
+        const mine = snap.profile.monsters.find((x) => x.id === m.id);
+        const need = m.rare ? MONSTER_PLAYS.rare : MONSTER_PLAYS.common;
+        const have = snap.plays[m.game] ?? 0;
+        const fee = m.rare ? MONSTER_FEE.rare : MONSTER_FEE.common;
+        const game = { defense: '시아디펜스', survival: '시아서바이벌', card: '시아카드배틀', dungeon: '시아던전' }[m.game] ?? m.game;
+        const home = mine?.home ? snap.world.items[mine.home] : null;
+        const status = mine ? (home ? `${defOf(home)?.name ?? '집'}에 살아요` : '집이 없어요') : have >= need ? `입주비 ${costText({ m: fee.money, w: fee.wood, s: fee.stone })}` : `${game} ${have}/${need}판`;
+        const btn = homeId
+          ? `<button class="btn small" data-in="${m.id}" ${mine || have >= need ? '' : 'disabled'}>${mine?.home === homeId ? '나가기' : '들이기'}</button>`
+          : mine?.home ? `<button class="btn small" data-out="${m.id}">나가기</button>` : '';
+        return `<div class="mon-card ${m.rare ? 'rare' : ''}">${monsterFace(m.id)}<span class="nm">${m.name}${m.rare ? ' <em>희귀</em>' : ''}<small>${status}</small></span>${btn}</div>`;
+      }).join('');
+      root.innerHTML = `<p class="hint">기본 주민(십이지)은 집이 차면 저절로 살아요. 몬스터는 그 게임을 한 판 수(일반 ${MONSTER_PLAYS.common} · 희귀 ${MONSTER_PLAYS.rare})로 입주해요. 희귀 주민은 근처 가게 수입 +5% · 서리 방어.</p>
+        ${!homeId && !homes.length ? '<p class="hint">먼저 집(초가집 · 아파트 …)을 지어 주세요</p>' : ''}<div class="mons">${cards}</div>`;
+      root.querySelectorAll<HTMLButtonElement>('[data-in]').forEach((b) => b.addEventListener('click', async () => {
+        const mine = snap.profile.monsters.find((x) => x.id === b.dataset.in);
+        const to = mine?.home === homeId ? null : homeId;
+        if (await act('monster', [b.dataset.in, to])) toast(to ? '입주했어요' : '집에서 나왔어요');
+      }));
+      root.querySelectorAll<HTMLButtonElement>('[data-out]').forEach((b) => b.addEventListener('click', async () => {
+        if (await act('monster', [b.dataset.out, null])) toast('집에서 나왔어요');
+      }));
+    });
+  }
+
+  // ---- 소식 ----
+  function showNews() {
+    newsSeen = Math.max(newsSeen, ...snap.profile.news.map((n) => n.t), 0);
+    try {
+      localStorage.setItem(`openvillage:newsSeen:${snap.me}`, String(newsSeen));
+    } catch {
+      /* 무시 */
+    }
+    refresh();
+    openSheet('📰 소식', (root) => {
+      const n = snap.profile.news;
+      root.innerHTML = n.length
+        ? `<ul class="news">${n.map((x, i) => `<li><small>${new Date(x.t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>${esc(x.text)}${x.by ? ` <button class="link" data-go="${i}">보러 가기</button>` : ''}</li>`).join('')}</ul>`
+        : '<p class="hint">아직 소식이 없어요</p>';
+      root.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
+        const by = snap.profile.news[Number(b.dataset.go)]?.by;
+        const target = Object.values(snap.world.items).find((p) => p.o === by && defOf(p));
+        closeSheet();
+        if (target) map.center(target.x, target.y);
+        else toast('그 이웃의 건물이 없어요');
+      }));
+    });
+  }
+
+  // ---- 규칙 ----
+  function showHelp() {
+    if (snap.profile.tut === 4) void act('tutorial', ['rules']);
+    openSheet('❓ 오픈빌리지 규칙', (root) => {
+      root.innerHTML = `<div class="help">
+        <p><b>모두가 같이 쓰는 땅</b>에 각자 건물을 지어요. 공사를 시작하면 그 칸에 '공사 중' 울타리가 서고, 다른 사람은 그 칸에 지을 수 없어요.</p>
+        <p><b>돈 버는 법</b>: 건물 수입 · 논밭 수확 · 다른 사람 가게 알바(하루 ${CONST.alba_per_day}번, 미니게임) · 서리 · 폐가 철거 자재 · 매일 첫 접속 💰${CONST.attend_money}.</p>
+        <p><b>발전도</b>는 수입이 없는 건물(공공 · 장식)을 지어야 올라요. ${STAGE_DEV[1]} → 도심, ${STAGE_DEV[2]} → 미래, ${LANDMARK_DEV.join(' / ')} → 랜드마크 1 · 2 · 3개.</p>
+        <p><b>가게 수입</b>: 3칸 안에 집이 없으면 50%. 주민 1명 +2%(희귀 +5%, 최대 50%), 도로에 맞닿으면 +5%, 2칸 안 공공 건물 +10%.</p>
+        <p><b>강화</b>: 1 → 2 → 3단계 (수입 ×1.5 · ×2). <b>재건축</b>: 그 자리에서 더 높은 단계 건물로 — 발전도를 넘겨받아요.</p>
+        <p><b>서리</b>: 남의 건물에 쌓인 것의 ${CONST.seori_pct}% (허수아비 35% · CCTV 25% · 희귀 주민 30%). 하루 ${CONST.seori_per_day}번, 같은 이웃은 하루 한 번. 가입 3일 동안은 서리를 하지도 당하지도 않아요.</p>
+        <p><b>3일 규칙</b>: 3일 동안 들어오지 않으면 모든 건물이 폐가가 되어 누구나 철거할 수 있어요 (주인은 쓴 비용의 ${CONST.refund_pct}% 를 돌려받아요). 직접 철거하면 그 건물의 발전도가 빠져요.</p>
+        <p>땅이 ${CONST.expand_pct}% 차면 바깥으로 한 줄씩 넓어져요. 요일마다 할인 ${CONST.discount_pct}%: 월 · 금 공공, 화 주거, 수 가게, 목 생산, 토 미래, 일 꾸미기 · 장식.</p></div>`;
+    });
+  }
+
+  // ---- 단추 ----
+  $('#bCollect').addEventListener('click', async () => {
+    const t = api.now();
+    const ids = myBuildings(snap.world, snap.me).filter((p) => defOf(p)!.income > 0 && pendingOf(snap.world, p, t) > 0).map((p) => p.id);
+    if (!ids.length) return toast('수확할 것이 없어요');
+    const s = await act('collect', [ids]);
+    if (s) {
+      toast(gotText(s.out.got));
+      sound?.play('coin');
+    }
+  });
+  $('#bHome').addEventListener('click', () => {
+    const mine = myBuildings(snap.world, snap.me);
+    if (!mine.length) return map.center(0, 0);
+    const p = mine[Math.floor(Math.random() * mine.length)];
+    map.center(p.x, p.y);
+  });
+  $('#bNews').addEventListener('click', showNews);
+  $('#bMon').addEventListener('click', () => showMonsters(null));
+  $('#bRank').addEventListener('click', async () => {
+    if (api.kind === 'local' || !(await openWorldRanking(snap.me, 'openvillage'))) toast('랭킹은 로그인해서 볼 수 있어요');
+  });
+  $('#bHelp').addEventListener('click', showHelp);
+  $('#bSet').addEventListener('click', () => {
+    if (sound) sound.openSoundSettings();
+  });
+  $('#tutSkip').addEventListener('click', () => void act('tutorial', ['skip']));
+
+  // 처음: 내 건물 쪽으로 (없으면 가운데)
+  const mine = myBuildings(snap.world, snap.me)[0];
+  map.center(mine?.x ?? 0, mine?.y ?? 0);
+  refresh();
+  const news = snap.profile.news.filter((n) => n.t > newsSeen);
+  if (news.length) toast(`새 소식 ${news.length}개: ${news[0].text}`);
+
+  // 다른 사람이 지은 것 · 쌓이는 양: 30초마다 다시 읽는다 (창을 보고 있을 때만)
+  const poll = setInterval(() => {
+    if (document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
+  }, 30_000);
+  window.addEventListener('pagehide', () => clearInterval(poll));
+}
