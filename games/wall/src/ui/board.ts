@@ -46,6 +46,8 @@ export interface Marks {
   animate?: boolean;
   /** 방금 부서진 벽 (부서지는 모습 한 번) */
   fxBreak?: { e: number; owner: Side | null } | null;
+  /** 방금 새로 주인이 정해진 칸 (차례로 칠해지고 '+N칸!' 이 뜬다) */
+  claimed?: number[];
   /** 말 얼굴: [내 얼굴, 상대 얼굴] */
   faces?: [ZodiacId, ZodiacId];
 }
@@ -140,7 +142,7 @@ function stone(x: number, y: number, side: Side, label: string, face: ZodiacId |
   return `<g transform="translate(${x} ${y})"><g class="stone ${side} ${cls}"${style ? ` style="${style}"` : ''}>
     <ellipse class="s-shadow" cx="0" cy="31" rx="27" ry="8"/>
     <g class="s-body"><circle class="s-halo" r="41"/>
-      <circle class="s-ring" r="33"/><path class="s-shine" d="M-26 -12 A28 28 0 0 1 -8 -27"/>
+      <circle class="s-spot" r="38"/><circle class="s-ring" r="33"/><path class="s-shine" d="M-26 -12 A28 28 0 0 1 -8 -27"/>
       <ellipse cx="-11" cy="-14" rx="9" ry="6" fill="var(--white)" opacity="0.5"/>
       <circle cx="-9" cy="2" r="4.2" fill="var(--outline)"/><circle cx="9" cy="2" r="4.2" fill="var(--outline)"/>
       <path d="M-6 12 Q0 17 6 12" stroke="var(--outline)" stroke-width="3" fill="none" stroke-linecap="round"/>
@@ -159,10 +161,19 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
   // 나무 판: 아래 두께 → 진한 틀 → 틀 안쪽 빗면 선 → 밝은 판 + 나뭇결
   parts.push(`<rect x="5" y="${5 + DEPTH}" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="var(--outline)"/>
     <rect x="5" y="5" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="7"/>
+    <rect class="b-hurry" x="16" y="16" width="${SIZE - 32}" height="${SIZE - 32}" rx="24"/>
     <rect x="14" y="14" width="${SIZE - 28}" height="${SIZE - 28}" rx="26" fill="none" stroke="var(--wood-frame-light)" stroke-width="2.5" opacity="0.8"/>
     <rect x="27" y="27" width="${SIZE - 54}" height="${SIZE - 54}" rx="16" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="5"/>
     <rect x="29.5" y="29.5" width="${SIZE - 59}" height="${SIZE - 59}" rx="14" fill="url(#${P}grain)" pointer-events="none"/>
     <rect x="32" y="32" width="${SIZE - 64}" height="${SIZE - 64}" rx="12" fill="none" stroke="var(--nyang-walnut-line)" stroke-width="3" opacity="0.28" pointer-events="none"/>`);
+  // 마지막 수 (상대가 둔 수는 잠깐 빛난다)
+  const L = s.last;
+  const spot = !!mk.animate && !!L && L.s !== me;
+  // 새로 정해진 땅: 방금 세운 벽에서 가까운 칸부터 차례로 칠한다
+  const claimed = mk.claimed ?? [];
+  const from = L?.w !== undefined ? xy(cellsOfEdge(L.w)[0]) : { x: 3, y: 3 };
+  const order = [...claimed].sort((a, b) => Math.abs(xy(a).x - from.x) + Math.abs(xy(a).y - from.y) - (Math.abs(xy(b).x - from.x) + Math.abs(xy(b).y - from.y)));
+  const stepMs = claimed.length ? Math.min(45, 520 / claimed.length) : 0;
   // 칸 (얕게 파인 홈)
   const dots: string[] = [];
   for (let c = 0; c < CELLS; c++) {
@@ -170,8 +181,9 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
     // 말을 놓는 동안은 판 전체가 한 구역이라 땅 칠하기를 하지 않는다
     const own = s.phase === 'place' ? -1 : t.owner[c];
     const reach = mk.reach?.includes(c), can = mk.placeChoices?.includes(c);
-    const cls = `cell${reach ? ' reach' : can ? ' can' : ''}${own < 0 ? ((x + y) % 2 ? ' alt' : '') : own === me ? ' own mine' : ' own theirs'}`;
-    parts.push(`<rect class="${cls}" data-cell="${c}" x="${PAD + x * CELL + 3}" y="${PAD + y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="13"/>`);
+    const ci = order.indexOf(c);
+    const cls = `cell${reach ? ' reach' : can ? ' can' : ''}${own < 0 ? ((x + y) % 2 ? ' alt' : '') : own === me ? ' own mine' : ' own theirs'}${ci >= 0 ? ' claim' : ''}`;
+    parts.push(`<rect class="${cls}" data-cell="${c}"${ci >= 0 ? ` style="--d:${Math.round(ci * stepMs)}ms"` : ''} x="${PAD + x * CELL + 3}" y="${PAD + y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="13"/>`);
     if (reach) dots.push(`<circle class="reach-dot" cx="${cx(c)}" cy="${cy(c)}" r="11"/>`);
     else if (can) dots.push(`<circle class="can-dot" cx="${cx(c)}" cy="${cy(c)}" r="6"/>`);
   }
@@ -179,7 +191,6 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
   for (let y = 1; y < N; y++) for (let x = 1; x < N; x++) parts.push(`<circle class="pin" cx="${PAD + x * CELL}" cy="${PAD + y * CELL}" r="4.5"/>`);
   parts.push(dots.join(''));
   // 마지막 수 표시
-  const L = s.last;
   if (L && L.to !== undefined && L.from !== undefined && L.from !== L.to) {
     parts.push(`<line x1="${cx(L.from)}" y1="${cy(L.from)}" x2="${cx(L.to)}" y2="${cy(L.to)}" class="trail"/>`);
   }
@@ -197,6 +208,10 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
     if (!walls[e]) continue;
     const fresh = !!mk.animate && L?.w === e;
     const cls = `${side((walls[e] - 1) as Seat)}${L?.w === e ? ' last' : ''}${fresh ? ' fresh' : ''}${mk.breakChoices?.includes(e) ? ' breakable' : ''}`;
+    if (spot && L?.w === e) {
+      const b = wallBox(e);
+      parts.push(`<rect class="fx-glow" x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 18}" rx="16"/>`);
+    }
     parts.push(wallBar(e, cls, `data-break="${e}"`));
     if (fresh) fx.push(dropFx(e));
   }
@@ -211,7 +226,7 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
       const isLast = L?.s === seat && (L.to === c || L.c === c);
       const slide = !!mk.animate && isLast && !moving && L!.from !== undefined && L!.from !== c;
       const drop = !!mk.animate && isLast && L!.c === c;
-      const cls = [mine && mk.picked === p ? 'picked' : '', moving ? 'ghost' : '', isLast ? 'fresh' : '', slide ? 'slide' : '', drop ? 'drop' : ''].filter(Boolean).join(' ');
+      const cls = [mine && mk.picked === p ? 'picked' : '', moving ? 'ghost' : '', isLast ? 'fresh' : '', slide ? 'slide' : '', drop ? 'drop' : '', spot && isLast ? 'spot' : ''].filter(Boolean).join(' ');
       const style = slide ? `--dx:${cx(L!.from!) - cx(c)}px;--dy:${cy(L!.from!) - cy(c)}px` : '';
       if (moving && at !== c) {
         parts.push(`<line x1="${cx(c)}" y1="${cy(c)}" x2="${cx(at)}" y2="${cy(at)}" class="trail mine"/><circle class="origin" cx="${cx(c)}" cy="${cy(c)}" r="30"/>`);
@@ -219,14 +234,34 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
       parts.push(`<g data-piece="${mine ? p : -1}">${stone(cx(at), cy(at), side(seat), String(p + 1), mk.faces ? mk.faces[mine ? 0 : 1] : null, P, cls, style)}</g>`);
     });
   }
-  parts.push(fx.join(''));
-  // 세울 벽 후보 (맨 위, 누르기 쉽게 굵게)
-  for (const e of mk.wallChoices ?? []) {
-    const [x1, y1, x2, y2] = edgeLine(e);
-    const b = wallBox(e);
-    parts.push(`<rect class="wall-choice" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10"/>`);
-    parts.push(`<line class="wall-hit" data-wall="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+  // 새 땅 '+N칸!' (주인 색, 그 칸들의 가운데쯤에서 떠오른다)
+  for (const seat of [0, 1] as const) {
+    const mineCells = claimed.filter((c) => t.owner[c] === seat);
+    if (!mineCells.length) continue;
+    const mxc = mineCells.reduce((a, c) => a + cx(c), 0) / mineCells.length, myc = mineCells.reduce((a, c) => a + cy(c), 0) / mineCells.length;
+    fx.push(`<g class="fx"><text class="fx-claim ${side(seat)}" x="${Math.min(SIZE - 110, Math.max(110, mxc)).toFixed(0)}" y="${Math.min(SIZE - 60, Math.max(90, myc + 14)).toFixed(0)}" text-anchor="middle" style="--d:${Math.round(mineCells.length * stepMs * 0.5)}ms">+${mineCells.length}칸!</text></g>`);
   }
+  parts.push(fx.join(''));
+  // 세울 벽 후보: 굵고 밝은 막대 + 넓은 누르는 자리 (갈 칸의 그쪽 4분의 1 + 변 너머 반 칸 가까이)
+  const hits: string[] = [];
+  for (const e of mk.wallChoices ?? []) {
+    const b = wallBox(e);
+    const g = 4;
+    parts.push(`<g class="wall-choice" data-choice="${e}"><rect class="wc-depth" x="${b.x - g}" y="${b.y - g + 5}" width="${b.w + g * 2}" height="${b.h + g * 2}" rx="13"/><rect class="wc-body" x="${b.x - g}" y="${b.y - g}" width="${b.w + g * 2}" height="${b.h + g * 2}" rx="13"/>
+      <path class="wc-plus" d="M${b.mx - 7} ${b.my}h14M${b.mx} ${b.my - 7}v14"/></g>`);
+    const to = mk.ghost?.to;
+    if (to === undefined) {
+      const [x1, y1, x2, y2] = edgeLine(e);
+      hits.push(`<line class="wall-hit" data-wall="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+      continue;
+    }
+    const X = cx(to), Y = cy(to), H = CELL / 2, IN = 15, OUT = H + 40;
+    const dx = Math.sign(Math.round(b.mx - X)), dy = Math.sign(Math.round(b.my - Y));
+    // (앞으로 a, 옆으로 l) → 판 좌표
+    const pt = (a: number, l: number) => `${X + dx * a + (dx ? 0 : l)},${Y + dy * a + (dy ? 0 : l)}`;
+    hits.push(`<polygon class="wall-hit" data-wall="${e}" points="${pt(IN, -IN)} ${pt(H, -H)} ${pt(OUT, -H)} ${pt(OUT, H)} ${pt(H, H)} ${pt(IN, IN)}"/>`);
+  }
+  parts.push(hits.join(''));
   for (const e of mk.breakChoices ?? []) {
     const [x1, y1, x2, y2] = edgeLine(e);
     parts.push(`<line class="wall-hit" data-break="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
@@ -278,4 +313,25 @@ export function logoSvg(faces?: [ZodiacId, ZodiacId]): string {
     ${bar(O + 2 * C, O + C * 0.5, true, 'mine')}${bar(O + 2 * C, O + C * 1.5, true, 'mine')}${bar(O + C * 0.5, O + 2 * C, false, 'mine')}${bar(O + C * 1.5, O + 2 * C, false, 'mine')}
     ${bar(O + 2 * C, O + C * 2.5, true, 'theirs')}${bar(O + 2 * C, O + C * 3.5, true, 'theirs')}${bar(O + C * 2.5, O + 2 * C, false, 'theirs')}${bar(O + C * 3.5, O + 2 * C, false, 'theirs')}
     ${piece(O + C * 0.5 + 2, O + C * 0.5 + 2, 'mine', faces?.[0])}${piece(O + C * 3.5 - 2, O + C * 3.5 - 2, 'theirs', faces?.[1])}</svg>`;
+}
+
+/** 홈의 '처음이면 이렇게!' 3단계 그림 (코드로 그린 작은 판: 말 고르기 → 두 칸까지 이동 → 벽 세우기) */
+export function guideSvg(): string {
+  const C = 28, OX = 6, OY = 4;
+  const frame = `<rect x="2" y="2" width="92" height="62" rx="9" fill="var(--outline)"/><rect x="2" y="1" width="92" height="59" rx="9" fill="var(--nyang-maple)" stroke="var(--outline)" stroke-width="2.5"/>`;
+  const cell = (x: number, y: number, cls = '') => `<rect class="g-cell ${cls}" x="${OX + x * C + 1.5}" y="${OY + y * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="5"/>`;
+  const grid = (cls: (x: number, y: number) => string) => [0, 1].map((y) => [0, 1, 2].map((x) => cell(x, y, cls(x, y))).join('')).join('');
+  const at = (x: number, y: number) => `${OX + (x + 0.5) * C} ${OY + (y + 0.5) * C}`;
+  const piece = (x: number, y: number, extra = '') => `<g transform="translate(${at(x, y)})">${extra}<circle r="10" fill="var(--team-a)" stroke="var(--outline)" stroke-width="2.5"/>
+    <circle cx="-3.2" cy="-0.5" r="1.6" fill="var(--outline)"/><circle cx="3.2" cy="-0.5" r="1.6" fill="var(--outline)"/><path d="M-2.4 3.6 Q0 5.6 2.4 3.6" stroke="var(--outline)" stroke-width="1.4" fill="none" stroke-linecap="round"/></g>`;
+  const one = `${frame}${grid(() => '')}${piece(1, 0, '<circle class="g-halo" r="13.5"/>')}
+    <g transform="translate(58 34) rotate(-28)"><rect x="-5" y="-2" width="10" height="22" rx="5" fill="var(--white)" stroke="var(--outline)" stroke-width="2.2"/><path d="M-9 -7 L-12 -12 M0 -9 V-15 M9 -7 L12 -12" stroke="var(--outline)" stroke-width="2.2" stroke-linecap="round"/></g>`;
+  const two = `${frame}${grid((x, y) => (x === 0 && y === 1 ? '' : x + (1 - y) <= 2 && !(x === 2 && y === 0) ? 'reach' : ''))}
+    <path class="g-arrow" d="M${OX + 0.5 * C + 13} ${OY + 1.5 * C} H${OX + 2.5 * C - 5}"/><path d="M${OX + 2.5 * C + 3} ${OY + 1.5 * C} l-8 -5.5 v11 z" fill="var(--outline)"/>${piece(0, 1)}
+    <path class="g-loop" d="M${OX + 0.5 * C - 7} ${OY + 1.5 * C - 13} a8 8 0 1 1 14 0"/><path d="M${OX + 0.5 * C + 10.5} ${OY + 1.5 * C - 13.5} l-6.5 -1 l4.5 -5 z" fill="var(--outline)"/>`;
+  const wx = OX + 2 * C, three = `${frame}${grid((x) => (x < 2 ? 'own' : ''))}${piece(1, 1)}
+    <rect x="${wx - 4.5}" y="${OY + 7.5}" width="9" height="${C * 2 - 13}" rx="4.5" fill="var(--outline)"/><rect x="${wx - 4.5}" y="${OY + 5}" width="9" height="${C * 2 - 13}" rx="4.5" fill="var(--team-a)" stroke="var(--outline)" stroke-width="2.2"/>
+    <path d="M${wx + 9} ${OY + 10} l6 -4 M${wx + 10} ${OY + 28} h7 M${wx + 9} ${OY + 46} l6 4" stroke="var(--outline)" stroke-width="2.2" stroke-linecap="round"/>`;
+  const step = (n: number, art: string, text: string) => `<li><svg viewBox="0 0 96 66" aria-hidden="true">${art}</svg><span><i>${n}</i>${text}</span></li>`;
+  return `<ol class="guide-steps">${step(1, one, '말 고르기')}${step(2, two, '두 칸까지 이동<small>제자리도 OK</small>')}${step(3, three, '벽 하나 세우기<small>땅을 넓혀요</small>')}</ol>`;
 }

@@ -93,9 +93,25 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .main-btns .btn { padding: 10px 8px 9px; }
 .main-btns .btn small { font-size: var(--fs-small); color: var(--ink-soft); }
 .main-btns .btn.primary small { color: color-mix(in srgb, var(--ink) 72%, var(--primary-deep)); }
-.rooms { flex: 1; min-height: 128px; display: flex; flex-direction: column; }
+.rooms { flex: none; display: flex; flex-direction: column; }
+.rooms ul { max-height: 190px; }
+.rooms .empty span { display: inline-block; }
+.guide { padding: 8px 10px 10px; }
+.guide h3 { margin: 0 0 6px; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.guide-steps li { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.guide-steps svg { width: 100%; height: auto; display: block; }
+.guide-steps span { font-size: 13px; line-height: 1.25; word-break: keep-all; }
+.guide-steps i { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 3px; font-style: normal; font-size: 12px; border-radius: 50%; background: var(--primary); border: var(--line-thin) solid var(--outline); vertical-align: 1px; }
+.guide-steps small { display: block; font-size: 11px; color: var(--ink-soft); }
+.g-cell { fill: color-mix(in srgb, var(--white) 22%, transparent); stroke: var(--groove); stroke-width: 1.2; }
+.g-cell.reach { fill: var(--primary-light); stroke: var(--primary-deep); stroke-width: 2; }
+.g-cell.own { fill: var(--own-mine); stroke: color-mix(in srgb, var(--team-a) 55%, var(--outline)); }
+.g-halo { fill: none; stroke: var(--primary); stroke-width: 4; }
+.g-arrow, .g-loop { fill: none; stroke: var(--outline); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 4 4; }
+.g-loop { stroke-dasharray: none; }
 .rooms ul { list-style: none; margin: 0; padding: 0 0 4px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-.rooms .empty { color: var(--ink-soft); font-size: 14px; line-height: 1.5; padding: 14px 8px; text-align: center; border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
+.rooms .empty { color: var(--ink-soft); font-size: 14px; line-height: 1.4; padding: 8px 8px; text-align: center; border: var(--line-thin) dashed var(--empty-line); border-radius: var(--radius-item); }
 .room-item {
   width: 100%; min-height: 54px; display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left;
   background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 6px 8px; font-size: 16px;
@@ -108,7 +124,7 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .room-item small { color: var(--ink-soft); font-size: 12px; }
 .room-item .ri-go { flex: none; font-size: 13px; background: var(--primary); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); padding: 3px 10px; }
 .room-item.resume { background: var(--panel-strong); }
-.sub-btns { display: flex; justify-content: center; gap: 8px; }
+.sub-btns { display: flex; justify-content: center; gap: 8px; margin-top: auto; }
 .sub-btns .btn.small, .top .btn.small, .actions .btn.small { min-height: 40px; padding: 6px 14px; font-size: 15px; }
 
 /* ---------- 아래 창 ---------- */
@@ -146,6 +162,8 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* 판 화면: 판 바로 아래 안내 글 자리에 작게 */
+.toast.low { z-index: 46; padding: 6px 16px; font-size: 15px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--white); white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 대기실 ---------- */
 .screen.room { gap: 12px; }
@@ -163,7 +181,8 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .screen.room #go { margin-top: auto; }
 
 /* ---------- 사람 띠 (얼굴 · 이름 · 딱지 · 땅 · 시계) ---------- */
-.screen.game { gap: 8px; justify-content: center; }
+.screen.game { gap: 8px; justify-content: center; padding-left: 6px; padding-right: 6px; }
+#app { container-type: size; }
 .pbar {
   display: flex; align-items: center; gap: 8px; background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-button);
   padding: 5px 8px; font-size: 16px; box-shadow: 0 var(--depth-button) 0 var(--outline); transition: background 150ms;
@@ -194,8 +213,27 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 @keyframes tick { to { transform: scale(1.12); } }
 
 /* ---------- 판 (나무 바둑판) ---------- */
-.board-wrap { width: 100%; max-width: 520px; margin: 0 auto; aspect-ratio: 700 / 712; }
-.board { width: 100%; height: 100%; display: block; touch-action: manipulation; overflow: visible; }
+.board-wrap {
+  flex: none; width: 100%; margin: 0 auto; aspect-ratio: 700 / 712; border-radius: 18px;
+  /* 판은 들어가는 만큼 크게: 너비 가득, 또는 위아래 띠 · 안내 · 버튼(약 250px)을 뺀 높이만큼 */
+  width: min(100%, calc((100cqh - 250px) * 700 / 712));
+}
+/* 키 큰 화면: 남는 높이를 띠 · 안내 · 버튼에 나눠 준다 */
+@container (min-height: 780px) {
+  .screen.game { gap: 12px; }
+  .screen.game .pbar { padding: 9px 12px; font-size: 19px; }
+  .screen.game .pbar .ava { width: 52px; height: 52px; }
+  .screen.game .tag { font-size: 14px; padding: 1px 9px; }
+  .screen.game .score { padding: 3px 16px 4px; }
+  .screen.game .score b { font-size: 28px; }
+  .screen.game .score em { font-size: 14px; }
+  .screen.game .timer { width: 50px; height: 50px; }
+  .screen.game .timer i { font-size: 20px; }
+  .screen.game .hint { font-size: 19px; min-height: 42px; padding: 7px 20px; }
+  .screen.game .actions { min-height: 54px; }
+  .screen.game .actions .btn.small { min-height: 52px; padding: 8px 22px; font-size: 18px; border-radius: var(--radius-button); box-shadow: 0 var(--depth-button) 0 var(--outline); }
+}
+.board { width: 100%; height: 100%; display: block; touch-action: none; overflow: visible; }
 .board .cell, .logo-board .cell { fill: transparent; stroke: var(--groove); stroke-width: 2; pointer-events: all; }
 .logo-board .cell { stroke-width: 1.2; }
 .board .cell.alt, .logo-board .cell.alt { fill: color-mix(in srgb, var(--white) 20%, transparent); }
@@ -236,9 +274,18 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .board .wall.breakable .w-body { stroke: var(--primary); stroke-width: 5; }
 @keyframes wiggle { from { transform: rotate(-3deg) scale(1.04); } to { transform: rotate(3deg) scale(1.1); } }
 .board .broken-mark { stroke: var(--nyang-walnut-line); stroke-dasharray: 3 9; stroke-width: 5; stroke-linecap: round; opacity: 0.45; pointer-events: none; }
-.board .wall-choice { fill: var(--primary); stroke: var(--outline); stroke-width: 3.5; stroke-dasharray: 10 5; transform-box: fill-box; transform-origin: center; animation: choice 560ms ease-in-out infinite alternate; pointer-events: none; }
-@keyframes choice { from { opacity: 0.72; transform: scale(0.94); } to { opacity: 1; transform: scale(1.06); } }
-.board .wall-hit { stroke: transparent; stroke-width: 44; stroke-linecap: round; cursor: pointer; pointer-events: stroke; }
+.board .wall-choice { pointer-events: none; transform-box: fill-box; transform-origin: center; animation: choice 620ms ease-in-out infinite alternate; }
+.board .wall-choice .wc-depth { fill: var(--outline); stroke: var(--outline); stroke-width: 4; }
+.board .wall-choice .wc-body { fill: var(--primary-light); stroke: var(--outline); stroke-width: 4; }
+.board .wall-choice .wc-plus { fill: none; stroke: var(--outline); stroke-width: 4; stroke-linecap: round; }
+@keyframes choice { from { transform: scale(0.95); filter: brightness(1); } to { transform: scale(1.07); filter: brightness(1.12); } }
+/* 손가락이 닿은 자리: 내 벽 모습으로 미리 보기, 나머지는 옅게 */
+.board-wrap.aiming .wall-choice { animation: none; opacity: 0.6; }
+.board-wrap.aiming .wall-choice.aim { opacity: 1; transform: scale(1.14); }
+.board-wrap.aiming .wall-choice.aim .wc-body { fill: var(--wall-mine); stroke-width: 5; }
+.board-wrap.aiming .wall-choice.aim .wc-plus { stroke: var(--white); }
+.board .wall-hit { fill: transparent; stroke: transparent; stroke-width: 44; stroke-linecap: round; cursor: pointer; pointer-events: all; }
+.board polygon.wall-hit { stroke-width: 0; }
 @keyframes blink { from { opacity: 0.5; } to { opacity: 1; } }
 
 /* 효과 (바탕은 안 보임 → 움직임을 끈 기기에서는 그냥 나오지 않는다) */
@@ -263,6 +310,26 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .board .fx-break.mine .fx-chip.dark { fill: var(--wall-mine-deep); }
 .board .fx-break.theirs .fx-chip.dark { fill: var(--wall-theirs-deep); }
 @keyframes chip { 0% { opacity: 1; transform: none; } 65% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--px), calc(var(--py) + 22px)) rotate(var(--pr)) scale(0.7); } }
+
+/* 새로 정해진 땅: 차례로 칠해지고 '+N칸!' 이 떠오른다 */
+.board .cell.claim { transform-box: fill-box; transform-origin: center; animation: claim 420ms cubic-bezier(0.3, 1.5, 0.5, 1) var(--d) backwards; }
+@keyframes claim { 0% { opacity: 0; transform: scale(0.5); } 60% { opacity: 1; transform: scale(1.1); filter: brightness(1.35); } 100% { transform: none; filter: none; } }
+.board .fx-claim { font-size: 54px; stroke: var(--outline); stroke-width: 9; paint-order: stroke fill; stroke-linejoin: round; opacity: 0; animation: claim-up 1250ms ease-out var(--d); }
+.board .fx-claim.mine { fill: var(--team-a); }
+.board .fx-claim.theirs { fill: var(--team-b); }
+@keyframes claim-up { 0% { opacity: 0; transform: scale(0.4); } 18% { opacity: 1; transform: scale(1.2); } 30% { transform: scale(1); } 75% { opacity: 1; transform: translateY(-18px); } 100% { opacity: 0; transform: translateY(-40px); } }
+/* 상대가 방금 둔 수: 벽 · 말이 1초쯤 빛난다 */
+.board .fx-glow { fill: var(--primary-light); stroke: var(--white); stroke-width: 5; opacity: 0; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: glow 1150ms ease-out 250ms; }
+@keyframes glow { 0% { opacity: 0; transform: scale(0.9); } 20% { opacity: 1; transform: scale(1.25); } 45% { opacity: 0.55; transform: scale(1.05); } 70% { opacity: 1; transform: scale(1.2); } 100% { opacity: 0; transform: scale(1); } }
+.board .stone .s-spot { fill: var(--primary-light); stroke: var(--white); stroke-width: 5; opacity: 0; }
+.board .stone.spot .s-spot { animation: spot 1150ms ease-out 300ms; }
+@keyframes spot { 0% { opacity: 0; transform: scale(0.9); } 20% { opacity: 1; transform: scale(1.32); } 45% { opacity: 0.6; transform: scale(1.1); } 70% { opacity: 1; transform: scale(1.28); } 100% { opacity: 0; transform: scale(1); } }
+/* 시간 경고 (내 시간 5초 아래): 판 틀이 분홍으로 깜빡인다 */
+.board .b-hurry { fill: none; stroke: var(--pink); stroke-width: 22; opacity: 0; pointer-events: none; }
+.board-wrap.hurry .b-hurry { opacity: 0.85; animation: hurry 500ms ease-in-out infinite alternate; }
+.board-wrap.hurry { box-shadow: 0 0 0 4px var(--pink); animation: hurry-wrap 500ms ease-in-out infinite alternate; }
+@keyframes hurry { from { opacity: 0.25; } to { opacity: 0.95; } }
+@keyframes hurry-wrap { from { box-shadow: 0 0 0 0 var(--pink); } to { box-shadow: 0 0 0 5px var(--pink); } }
 
 /* 말: 팀 색 고리 + 십이지 얼굴 + 번호 딱지 */
 .board .stone .s-shadow { fill: var(--outline); opacity: 0.24; transition: opacity 150ms; }
@@ -366,12 +433,19 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 /* 작은 휴대폰 (높이가 낮을 때) */
 @media (max-height: 700px) {
   .screen { gap: 8px; }
-  .logo-board { width: 84px; }
+  .logo-board { width: 62px; }
   .title h1 { font-size: 38px; }
   .title p { margin-top: 5px; font-size: 13px; }
   .stat b { font-size: 20px; }
   .main-btns .btn.big { font-size: 19px; padding: 7px 6px; }
-  .rooms { min-height: 112px; }
+  .rooms ul { max-height: 120px; }
+  .title p { display: none; }
+  .rooms { padding-top: 7px; padding-bottom: 8px; }
+  .panel h3 { font-size: 17px; margin-bottom: 4px; }
+  .rooms .empty { padding: 5px 6px; font-size: 13px; }
+  .guide { padding: 6px 8px 7px; }
+  .guide-steps span { font-size: 12px; }
+  .stats { padding: 6px; }
   .screen.game { gap: 6px; }
   .ava.big { width: 60px; height: 60px; }
   .big-score .num { font-size: 44px; }

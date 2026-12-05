@@ -13,4 +13,7 @@
 | 얼굴 아바타 (사람 띠 · 대기실 · 결과 · 차례 알림 · 방 목록) | `faces.ts` `avatar` | 같은 얼굴 + 팀 색 고리 (HTML) |
 | 시계 고리 · 결과 색종이 · 땅 수 올라가기 | `src/ui/app.ts` (`tick` · `confetti` · `countUp`) | 모두 코드. 움직임 줄이기(`prefers-reduced-motion`)에서는 꾸밈 움직임을 끈다 |
 | 홈 화면 작은 판 | `board.ts` `logoSvg` | |
+| 홈 '처음이면 이렇게!' 3단계 그림 | `board.ts` `guideSvg` | 작은 판 3개 (말 고르기 · 두 칸까지 이동 · 벽 세우기), 코드로만 |
+| 벽 고르기 막대 · 미리 보기 | `board.ts` `boardSvg` (`.wall-choice`) | 굵은 노란 막대(+ 표시), 손가락이 닿은 자리는 내 벽 색으로 |
+| 땅 확정 · 상대 수 강조 · 시간 경고 | `board.ts` (`claimed` · `fx-claim` · `fx-glow` · `b-hurry`) + `style.css` | 칸이 차례로 칠해지고 '+N칸!', 상대 벽 · 말이 1초 빛남, 5초 아래 분홍 틀 |
 | 로비 카드 `shared/images/card-wall.png` (640×400) | `art/card.svg` | SVG(십이지 얼굴은 `../../../shared/images/zodiac/face/` 를 가리킨다)를 Playwright 로 `file://` 로 열어 PNG 로 찍었다 (같은 크기, 배율 1) |

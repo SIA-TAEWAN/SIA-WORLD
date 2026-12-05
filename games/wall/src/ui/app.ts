@@ -10,7 +10,7 @@ import {
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { ApiError, reasonText, type Api } from '../net/api';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { boardSvg, hitOf, logoSvg, type Marks } from './board';
+import { boardSvg, guideSvg, hitOf, logoSvg, type Marks } from './board';
 import { MY_FACE, avatar, oppFace, wireFaces, type Side } from './faces';
 
 const app = () => document.querySelector<HTMLElement>('#app')!;
@@ -31,12 +31,23 @@ function setScreen(html: string, onLeave?: () => void) {
   app().innerHTML = html;
 }
 
-function toast(msg: string) {
+export function toast(msg: string) {
+  document.querySelector('.toast')?.remove();
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
+  // 판 화면에서는 판 바로 아래 (안내 글 자리)에 잠깐 — 위쪽 상대 띠를 가리지 않는다
+  const hint = document.querySelector<HTMLElement>('.screen.game #hint');
+  if (hint) {
+    t.classList.add('low');
+    t.style.top = `${hint.getBoundingClientRect().top - app().getBoundingClientRect().top - 3}px`;
+  }
   app().appendChild(t);
-  setTimeout(() => t.remove(), 2200);
+  if (hint) hint.style.visibility = 'hidden';
+  setTimeout(() => {
+    t.remove();
+    if (hint && !document.querySelector('.toast')) hint.style.visibility = '';
+  }, hint ? 1700 : 2200);
 }
 
 function sheet(html: string): HTMLElement {
@@ -108,6 +119,7 @@ async function showHome() {
     <div class="stats panel" id="stats"><span class="stats-msg">전적 불러오는 중…</span></div>
     <div class="main-btns"><button class="btn primary big" id="ai"><span>🤖 AI 대전</span><small>혼자서 연습 · 기록</small></button><button class="btn big" id="mk"><span>👥 방 만들기</span><small>친구와 1:1</small></button></div>
     <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
+    <div class="panel guide"><h3>처음이면 이렇게!</h3>${guideSvg()}</div>
     <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
   </div>`, () => clearInterval(timer));
   $('#snd').addEventListener('click', () => sound?.openSoundSettings());
@@ -138,7 +150,7 @@ async function showHome() {
     const items = (r.rooms ?? []).map((x) =>
       `<li><button class="room-item" data-id="${x.id}">${avatar(oppFace(x.id), 'theirs')}<span class="ri-txt"><span><b data-nobrand>${esc(x.name)}</b>의 방</span><small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></span><span class="ri-go">입장 ▶</span></button></li>`);
     if (resume) items.unshift(`<li><button class="room-item resume" data-id="${resume}">${avatar(MY_FACE, 'mine')}<span class="ri-txt"><span>하던 판으로 돌아가기</span><small>아직 끝나지 않은 판이 있어요</small></span><span class="ri-go">이어서 ▶</span></button></li>`);
-    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요.<br/>방을 만들어 친구를 불러 보세요!</li>';
+    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요. <span>방을 만들어 친구를 불러 보세요!</span></li>';
   };
   $('#rooms').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button.room-item');
@@ -375,6 +387,14 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   /** 내가 방금 고른 부수기 (한 번만 부서지는 모습) */
   let breakFx: Marks['fxBreak'] = null;
   let breakShown: number | null = null;
+  /** 마지막으로 그린 판의 땅 주인 (새로 정해진 땅을 알아보려고) */
+  let paintedOwner: number[] | null = null;
+  /** 마지막으로 그린 판 그림 (효과를 뺀 모습) */
+  let paintedSig = '';
+  /** 땅이 정해지는 모습을 보여 준 뒤에 결과 창을 띄우려고 기다리는 중 */
+  let resultPending = false;
+  /** 시간 경고 소리를 마지막으로 낸 초 */
+  let tickedAt = -1;
 
   setScreen(`<div class="screen game">
     <div class="pbar theirs" id="pb-opp"></div>
@@ -451,9 +471,23 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       fx = { e: s.last.b, owner: was ? (was - 1 === me ? 'mine' : 'theirs') : null };
     }
     if (animate) breakShown = null;
+    // 새로 주인이 정해진 칸 (방금 전 판에서는 누구 땅도 아니던 칸)
+    const owner = territory(s).owner;
+    const claimed = animate && paintedOwner && s.phase !== 'place' ? owner.flatMap((o, c) => (o >= 0 && paintedOwner![c] < 0 ? [c] : [])) : [];
+    if (claimed.length) {
+      const mineToo = claimed.some((c) => owner[c] === me);
+      setTimeout(() => sfx(mineToo ? 'coin' : 'fold'), 160);
+    }
     paintedPly = s.ply;
     paintedWalls = [...s.walls];
-    $('#board').innerHTML = boardSvg(view(), me, { ...marks(), animate, fxBreak: fx, faces });
+    paintedOwner = s.phase === 'place' ? owner.map(() => -1) : owner;
+    // 그림이 그대로면 판을 다시 만들지 않는다 (서버 답이 금방 와서 다시 그려도 움직이던 효과가 끊기지 않게)
+    const base = { ...marks(), faces };
+    const sig = boardSvg(view(), me, base);
+    if (sig !== paintedSig) {
+      paintedSig = sig;
+      $('#board').innerHTML = animate || fx || claimed.length ? boardSvg(view(), me, { ...base, animate, fxBreak: fx, claimed }) : sig;
+    }
     $('#pb-me').innerHTML = bar(me);
     $('#pb-opp').innerHTML = bar(opp);
     $('#pb-me').classList.toggle('turn', g.status === 'playing' && s.turn === me);
@@ -463,10 +497,19 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     $('#brk').classList.toggle('hidden', !canBreak && mode.k !== 'break');
     $('#brk').textContent = mode.k === 'break' ? '🔨 부수기 그만' : '🔨 벽 부수기';
     $('#cancel').classList.toggle('hidden', !(myTurn() && (mode.k === 'wall' || mode.k === 'pick' || broken !== null)));
-    $('#res').classList.toggle('hidden', g.status !== 'done' || !!document.querySelector('.result-wrap'));
+    $('#res').classList.toggle('hidden', g.status !== 'done' || resultPending || !!document.querySelector('.result-wrap'));
     $('#leave').textContent = g.status === 'done' ? '홈으로' : '나가기';
     tick();
-    if (g.status === 'done' && !resultShown) showResult();
+    if (g.status === 'done' && !resultShown) {
+      if (!claimed.length || calm()) return showResult();
+      // 마지막 땅이 칠해지는 것을 보고 나서 결과
+      resultShown = true;
+      resultPending = true;
+      setTimeout(() => {
+        resultPending = false;
+        if (document.querySelector('.screen.game') && $('#board').isConnected && !document.querySelector('.result-wrap')) showResult();
+      }, 1300);
+    }
   }
 
   function tick() {
@@ -484,6 +527,17 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       arc.style.strokeDashoffset = String(100 - Math.min(100, (ms / TURN_MS) * 100));
       el.classList.toggle('low', left <= 5);
     });
+    // 내 시간이 5초 아래: 판 틀이 분홍으로 깜빡이고 1초마다 똑딱
+    const leftMs = myTurnRaw() && !sending && g.deadline !== null ? g.deadline - api.now() : Infinity;
+    const hurry = leftMs > 0 && leftMs <= 5000;
+    $('#board').classList.toggle('hurry', hurry);
+    if (hurry) {
+      const sec = Math.ceil(leftMs / 1000);
+      if (sec !== tickedAt) {
+        tickedAt = sec;
+        sfx('tick');
+      }
+    } else tickedAt = -1;
     // 내 시간이 다 됐으면 서버에 알린다 (서버가 마감을 확인하고 대신 둔다)
     if (myTurn() && g.deadline !== null && api.now() > g.deadline + 1600 && Date.now() - timeoutSent > 2500 && !sending) {
       timeoutSent = Date.now();
@@ -652,18 +706,53 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       return;
     }
     if (mode.k === 'wall') {
-      if (h.k === 'wall') {
-        const m: Move = { k: 'move', p: mode.p, to: mode.to, w: h.e, ...(broken !== null ? { b: broken } : {}) };
-        sfx('chip');
-        void send('move', { id: g.id, ply: st().ply, move: m }, ahead(m));
-        return;
-      }
+      if (h.k === 'wall') return commitWall(h.e);
       if (h.k === 'cell' && reach(s, me, mode.p).includes(h.c) && freeSides(s.walls, h.c).length) {
         mode = { k: 'wall', p: mode.p, to: h.c };
         paint();
       }
     }
   });
+  /** 벽 자리를 정해 수를 보낸다 */
+  function commitWall(e: number) {
+    if (mode.k !== 'wall' || !myTurn() || !freeSides(view().walls, mode.to).includes(e)) return;
+    const m: Move = { k: 'move', p: mode.p, to: mode.to, w: e, ...(broken !== null ? { b: broken } : {}) };
+    sfx('chip');
+    void send('move', { id: g.id, ply: st().ply, move: m }, ahead(m));
+  }
+  // 벽 미리 보기: 손가락(마우스)이 닿은 자리의 벽을 내 벽 모습으로 보여 주고, 떼면 세운다. 누른 채 다른 자리로 옮겨 떼어도 된다
+  const boardEl = $('#board');
+  let downWall: number | null = null;
+  const wallAt = (ev: PointerEvent): number | null => {
+    const w = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#board [data-wall]');
+    return w ? Number(w.getAttribute('data-wall')) : null;
+  };
+  const aim = (e: number | null) => {
+    boardEl.querySelectorAll('.wall-choice').forEach((c) => c.classList.toggle('aim', e !== null && Number(c.getAttribute('data-choice')) === e));
+    boardEl.classList.toggle('aiming', e !== null);
+  };
+  boardEl.addEventListener('pointerdown', (ev) => {
+    if (mode.k !== 'wall' || !myTurn()) return;
+    downWall = wallAt(ev);
+    aim(downWall);
+  });
+  boardEl.addEventListener('pointermove', (ev) => {
+    if (mode.k !== 'wall' || !myTurn()) return;
+    if (ev.pointerType === 'mouse' || downWall !== null) aim(wallAt(ev));
+  });
+  boardEl.addEventListener('pointerup', (ev) => {
+    const e = mode.k === 'wall' ? wallAt(ev) : null;
+    const slid = downWall !== null && e !== null && e !== downWall;
+    downWall = null;
+    if (ev.pointerType !== 'mouse') aim(null);
+    if (slid) commitWall(e!); // 같은 자리에서 뗐으면 click 이 세운다
+  });
+  for (const type of ['pointercancel', 'pointerleave'] as const) {
+    boardEl.addEventListener(type, () => {
+      downWall = null;
+      aim(null);
+    });
+  }
   $('#brk').addEventListener('click', () => {
     mode = mode.k === 'break' ? { k: 'idle' } : { k: 'break' };
     sfx('toggle');
