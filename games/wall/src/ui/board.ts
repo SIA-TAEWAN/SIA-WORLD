@@ -63,7 +63,8 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
   // 칸
   for (let c = 0; c < CELLS; c++) {
     const { x, y } = xy(c);
-    const own = t.owner[c];
+    // 말을 놓는 동안은 판 전체가 한 구역이라 땅 칠하기를 하지 않는다
+    const own = s.phase === 'place' ? -1 : t.owner[c];
     const fill = own < 0 ? ((x + y) % 2 ? 'var(--panel-strong)' : 'var(--panel)') : own === me ? 'var(--wall-mine-soft)' : 'var(--wall-theirs-soft)';
     const cls = mk.reach?.includes(c) ? 'cell reach' : mk.placeChoices?.includes(c) ? 'cell can' : 'cell';
     parts.push(`<rect class="${cls}" data-cell="${c}" x="${PAD + x * CELL + 3}" y="${PAD + y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`);
