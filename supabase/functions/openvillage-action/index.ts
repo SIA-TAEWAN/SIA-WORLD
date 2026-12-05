@@ -6,7 +6,7 @@
  *   모두가 같은 땅(ov_world 한 줄)을 쓰므로 그사이 누가 땅을 바꿨으면 'conflict' → 처음부터 다시 (최대 6번)
  *
  * 부계정 막기: 기기 표시(device, 기기에 저장된 무작위 값)와 IP 를 소금을 친 해시로 World.net[나] 에 적어 두고,
- *   상대의 표시와 하나라도 같으면 서리 · 알바를 막는다 (규칙의 sameNet). 원래 값은 저장하지 않는다.
+ *   상대의 표시와 하나라도 같으면 서리 · 알바 · 폐가 철거를 막는다 (규칙의 sameNet). 기기 표시는 4개까지, IP 는 마지막 것 하나. 원래 값은 저장하지 않는다.
  *
  * 출력: { now, me, profile, world, names, plays, coins, nickname, admin, ...out }. 규칙이 거절하면 400 { error }, 로그인 안 됨 401, 서버 문제 5xx.
  */
@@ -66,8 +66,12 @@ Deno.serve(async (req) => {
       const world = cleanWorld(loaded.world);
       const profile = cleanProfile(loaded.state, t);
       // 기기 표시가 바뀌었을 때만 땅에 적는다 (땅 한 줄을 덜 다시 쓰게)
+      // 기기 표시는 최근 4개까지 쌓고, IP 는 지금 것 하나만 (휴대폰 IP 는 자주 바뀌고 통신사 공용 IP 를 여럿이 함께 쓰므로,
+      // 지난 IP 를 쌓아 두면 모르는 사람끼리 '같은 인터넷'으로 막힌다)
       const oldNet = world.net[userId] ?? [];
-      const net = [...new Set([...myNet, ...oldNet])].slice(0, 6);
+      const myIp = myNet.filter((x) => x.startsWith('i:'));
+      const devices = [...new Set([...myNet, ...oldNet].filter((x) => x.startsWith('d:')))].slice(0, 4);
+      const net = [...devices, ...(myIp.length ? myIp : oldNet.filter((x) => x.startsWith('i:')).slice(0, 1))];
       const netChanged = net.join() !== oldNet.join();
       if (netChanged) world.net[userId] = net;
       const plays: Record<string, number> = {};

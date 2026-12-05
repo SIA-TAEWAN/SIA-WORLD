@@ -115,6 +115,8 @@ export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
           if (m) throw new ApiError(m[0]);
           if (status === 401) throw new ApiError('need login');
         }
+        // 땅 한 줄에 사람이 몰려 6번 다시 해도 저장하지 못함
+        if (status === 503) throw new ApiError('busy_server');
         throw new Error('network');
       }
       const d = res.data as Record<string, unknown> | null;

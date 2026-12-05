@@ -233,13 +233,14 @@ export function showApp(api: Api, first: Snapshot) {
     const first = snap.world.items[id];
     if (!first) return;
     const d0 = defOf(first);
-    map.select({ x: first.x, y: first.y, s: d0?.size ?? 1 });
     openSheet(d0?.name ?? decoOf(first)?.name ?? '', (root) => {
       const it = snap.world.items[id];
       if (!it) return closeSheet();
       if (it.o === snap.me) mineSheet(root, it);
       else othersSheet(root, it);
     });
+    // openSheet 가 고른 칸을 지우므로 그 뒤에
+    map.select({ x: first.x, y: first.y, s: d0?.size ?? 1 });
   }
 
   function jobLine(it: Placed): string {
