@@ -107,6 +107,6 @@ Deno.serve(async (req) => {
     return json({ ...data, regions: v.regions, played: v.played, auto: v.auto });
   } catch (e) {
     console.error(e);
-    return json({ error: 'server error', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
+    return json({ error: 'server error' }, 500);
   }
 });

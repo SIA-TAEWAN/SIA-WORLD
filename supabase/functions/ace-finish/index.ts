@@ -92,6 +92,6 @@ Deno.serve(async (req) => {
     return json({ ...data, result });
   } catch (e) {
     console.error(e);
-    return json({ error: 'server error', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
+    return json({ error: 'server error' }, 500);
   }
 });

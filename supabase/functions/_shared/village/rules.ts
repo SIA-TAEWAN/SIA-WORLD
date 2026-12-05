@@ -850,6 +850,9 @@ export function upgrade(s: VillageState, id: string, now: number, useCharcoal = 
   if (!canPay(s.profile, c)) fail('not enough');
   // 쌓여 있던 것은 먼저 거둔다 (창고에 들어가는 만큼, 넘친 것은 버린다. 경험치·목표 횟수는 없다)
   collect(s, b, now, storageCap(s));
+  // 덜 익은 것(잔치 때 쌓아 둔 몫까지)은 버린다 — collect 는 덜 익었으면 아무것도 안 지우고 돌아온다
+  b.banked = 0;
+  b.accFrom = 0;
   pay(s.profile, c);
   s.profile.resources.charcoal -= coal;
   const sec = upgradeSec(s, b.type, b.level);

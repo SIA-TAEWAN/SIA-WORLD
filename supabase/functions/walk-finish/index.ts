@@ -75,6 +75,6 @@ Deno.serve(async (req) => {
     return json({ ...data, why: v.why, ticks: v.ticks, misses: v.misses, gold: v.gold, timeLeft: v.timeLeft });
   } catch (e) {
     console.error(e);
-    return json({ error: 'server error', detail: String((e as Error)?.message ?? e).slice(0, 200) }, 500);
+    return json({ error: 'server error' }, 500);
   }
 });

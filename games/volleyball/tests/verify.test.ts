@@ -174,8 +174,13 @@ describe('volleyball-finish 가 결과를 정하는 규칙 (decide)', () => {
     const { seed, g } = games[0]!;
     expect(decide(seed, LIVE, g.hostPart, { ...g.guestPart, left: 500, oppWins: true, sc: [2, 1] }, NOW))
       .toEqual({ kind: 'forfeit', left: 2, right: 1, winner: null, leaver: 1 });
-    expect(decide(seed, LIVE, { ...g.hostPart, left: 500, oppWins: false, sc: [0, 2] }, null, NOW))
+    expect(decide(seed, LIVE, { ...g.hostPart, left: 500, take: 300, oppWins: false, sc: [0, 2] }, null, NOW))
       .toEqual({ kind: 'forfeit_solo', left: 0, right: 2, winner: null, leaver: 0 });
+  });
+  it('이어받지 않은 몫이 "상대도 없었다"(oppWins false)고 하면 그냥 이탈 — 진 쪽이 상대 승리를 지우지 못한다', () => {
+    const { seed, g } = games[0]!;
+    expect(decide(seed, LIVE, g.hostPart, { ...g.guestPart, left: 500, oppWins: false, sc: [3, 1] }, NOW))
+      .toEqual({ kind: 'forfeit', left: 3, right: 1, winner: null, leaver: 1 });
   });
 
   it('한쪽이 사라져 남은 기기의 AI 가 이어받았고 남은 쪽 몫만 있으면: 사라진 사람 패를 걸어 둔다 (이어받은 때의 점수)', () => {
