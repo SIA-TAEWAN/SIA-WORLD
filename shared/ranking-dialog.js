@@ -171,6 +171,7 @@ const DUNGEON_INFO = { label: '🗡️ 던전', note: '이어하기로 점수가
 const DUNGEON_CLASS = { knight: '기사', mage: '마법사', elf: '엘프', cleric: '성직자', thief: '도적' };
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 오픈빌리지: 발전도 순 → 먼저 달성한 순 (20261205053830_openvillage.sql 의 ov_ranking) */
+const WALL_INFO = { label: '🧱 벽바둑', note: '승수 순 · 1:1 대전 + AI 보통 · 어려움 (같으면 승률, 그다음 먼저 달성한 사람이 위)' };
 const OPENVILLAGE_INFO = { label: '🏘️ 빌리지', note: '발전도 순 (공공 건물 · 장식 · 랜드마크. 같으면 먼저 달성한 사람이 위)' };
 const VILLAGE_INFO = { label: '🏡 마을', note: '번영도 순 (건물 레벨 · 장식물 · 기념물 · 주민 친밀도 · 받은 칭찬. 같으면 먼저 달성한 마을이 위)' };
 export const VILLAGE_TOP = 100;
@@ -209,7 +210,7 @@ const shiftDay = (day, n) => {
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · target · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
-  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO,
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
@@ -323,6 +324,27 @@ export async function getVolleyRanking(meId = null) {
   let total = Number(data?.[0]?.total ?? 0);
   if (meId && !mine && rows.length >= VOLLEY_TOP) {
     const res = await supabase.from('volleyball_ranking').select(cols).eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
+ * 시아벽바둑 랭킹 (wall_ranking 뷰: 승수 → 승률 → 먼저 달성한 순, 20261205143037_wall.sql).
+ * → { rows: 상위 100명 [{ key, nickname, wins, losses, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ */
+export async function getWallRanking(meId = null) {
+  const cols = 'user_id,nickname,wins,losses,place,total';
+  const { data, error } = await supabase.from('wall_ranking').select(cols).order('place', { ascending: true }).limit(VOLLEY_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({ key: r.user_id, nickname: r.nickname, wins: Number(r.wins), losses: Number(r.losses), place: Number(r.place) });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= VOLLEY_TOP) {
+    const res = await supabase.from('wall_ranking').select(cols).eq('user_id', meId).maybeSingle();
     if (res.data) {
       mine = map(res.data);
       total = Number(res.data.total);
@@ -858,7 +880,7 @@ export async function getOverallRanking(tabs) {
     finger: [first('finger_stage_ranking'), first('finger_tower_ranking')],
     twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking', (q) => q.gt('best_floor', 0))],
     village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking', (q) => q.gt('best_floors', 0))],
-    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
+    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
     ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
     walk: [first('walk_ranking', (q) => q.eq('mode', 'adventure')), first('walk_ranking', (q) => q.eq('mode', 'endless'))],
     // 둘이 하기 1등 팀은 두 사람 모두 1점
@@ -1015,7 +1037,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage')
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall')
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1132,7 +1154,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       village: () => showVillage(), tower: () => showTower(), card: () => showCard(cardMode), pang: () => showPang(),
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
-      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), openvillage: () => showOpenVillage(),
+      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
     };
     if (SHOW[game]) return SHOW[game]();
     const info = RANKINGS[game];
@@ -1606,6 +1628,30 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
       if (shown === 'openvillage') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 시아벽바둑: 승수 순 상위 100명 + 내 순위. 줄마다 순위 · 등급 · 닉네임 · 승 패 · 승률 */
+  async function showWall() {
+    $('.note').textContent = `${WALL_INFO.note} · 상위 ${VOLLEY_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (1승도 없으면 구름)`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    try {
+      const { rows, mine, total } = await getWallRanking(meId);
+      if (shown !== 'wall') return;
+      const tier = (r) => tierOfPlace(r.place, total, r.wins > 0);
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${mine.wins}승 ${mine.losses}패 (승률 ${volleyRate(mine.wins, mine.losses)})`
+        : '아직 전적이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.wins}승 ${r.losses}패<small>승률 ${volleyRate(r.wins, r.losses)}</small></td><td class="go"></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (shown === 'wall') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아대전: 1:1 대전 승수 / 어려움 최단 턴. 줄마다 순위 · 등급 · 닉네임 · 승수나 턴 · 달성 날짜 */

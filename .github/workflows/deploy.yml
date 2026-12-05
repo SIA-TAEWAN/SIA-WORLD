@@ -334,6 +334,8 @@ jobs:
           deploy_fn twelve-action --project-ref "$PROJECT_REF" --use-api --yes
           # 오픈빌리지 동작(짓기 · 수확 · 알바 · 서리 · 철거 …): 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/openvillage
           deploy_fn openvillage-action --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아벽바둑 한 수(방 · 시작 · 두기 · 시간 초과 · AI 수 · 다시 하기): 화면이 사용자 JWT 로 부른다, 규칙은 _shared/wall
+          deploy_fn wall-action --project-ref "$PROJECT_REF" --use-api --yes
           # 바뀐 함수인데 위에 deploy_fn 줄이 없으면 (새 함수를 더하고 여기를 빠뜨림) 조용히 넘어가지 않는다
           if [ -n "${LEFT// /}" ]; then echo "::error::deploy.yml 에 배포 줄이 없는 함수:$LEFT"; exit 1; fi
 
