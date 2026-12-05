@@ -209,6 +209,35 @@ describe('철거', () => {
     for (let i = 0; i < 3; i++) act(a, 'demolish', [`d${i}`], t);
     expect(() => act(a, 'demolish', ['d3'], t)).toThrow('demolish limit');
   });
+  it('같은 기기 · 인터넷 계정의 폐가는 철거 못 한다 (내 것은 된다)', () => {
+    const { a, b } = pair();
+    b.world.items.d0 = { id: 'd0', o: 'b', t: 'tree', x: 0, y: 0, lv: 1, acc: T0, bank: 0, taken: 0, dev: 1, spent: { m: 60, w: 0, s: 0 }, tint: 0 };
+    act(b, 'state', [], T0);
+    rich(a);
+    const same = ctx({ sameNet: (o) => o === 'b' });
+    expect(() => act(a, 'demolish', ['d0'], T0 + 4 * DAY, same)).toThrow('same device');
+    a.world.items.mine = { id: 'mine', o: 'a', t: 'tree', x: 3, y: 0, lv: 1, acc: T0, bank: 0, taken: 0, dev: 1, spent: { m: 60, w: 0, s: 0 }, tint: 0 };
+    act(a, 'demolish', ['mine'], T0 + 4 * DAY, ctx({ sameNet: () => true }));
+    expect(a.world.items.mine).toBeUndefined();
+  });
+});
+
+describe('재건축 돈', () => {
+  it('원래 건물에 쌓인 돈을 먼저 받아서 값을 낸다', () => {
+    const s = game();
+    s.profile.stage = 1;
+    s.profile.wood = 1e5;
+    s.profile.stone = 1e5;
+    s.world.items.m = { id: 'm', o: 'a', t: 'market', x: 0, y: 0, lv: 1, acc: T0 - 12 * HOUR, bank: 0, taken: 0, dev: 0, spent: { m: 250, w: 0, s: 0 }, tint: 0 };
+    act(s, 'state', [], T0);
+    const pend = pendingOf(s.world, s.world.items.m, T0);
+    const cost = buildCost(s, BUILDING_BY_ID.cafe, T0).m;
+    expect(pend).toBeGreaterThan(0);
+    s.profile.money = cost - 1;
+    expect(pend).toBeGreaterThanOrEqual(1);
+    act(s, 'rebuild', ['m', 'cafe'], T0);
+    expect(s.profile.money).toBe(cost - 1 + pend - cost);
+  });
 });
 
 describe('알바 · 서리', () => {

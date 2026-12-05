@@ -18,7 +18,7 @@ export interface ActionCtx {
   newId: () => string;
   /** 다른 게임 판 수 (몬스터 주민 조건) — 서버 ov_load 가 읽어 준다 */
   plays?: Record<string, number>;
-  /** 같은 기기 · 같은 IP 로 들어온 다른 계정들 (서버가 정한다) — 이 사람들 것에는 서리 · 알바를 못 한다 */
+  /** 같은 기기 · 같은 IP 로 들어온 다른 계정들 (서버가 정한다) — 이 사람들 것에는 서리 · 알바 · 폐가 철거를 못 한다 */
   sameNet?: (owner: string) => boolean;
 }
 export interface ActionResult {
@@ -39,7 +39,10 @@ const ACTIONS: Record<string, Act> = {
   upgrade: (s, a, t) => upgrade(s, a[0], t),
   rebuild: (s, a, t) => rebuild(s, a[0], a[1], t),
   collect: (s, a, t) => ({ out: { got: collect(s, a[0], t) } }),
-  demolish: (s, a, t) => ({ out: { demolish: demolish(s, a[0], t) } }),
+  demolish: (s, a, t, ctx) => {
+    const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;
+    return { out: { demolish: demolish(s, a[0], t, !!b && b.o !== s.me && !!ctx.sameNet?.(b.o)) } };
+  },
   deco: (s, a, t, ctx) => ({ out: placeDeco(s, a[0], a[1], a[2], t, ctx.newId()) }),
   alba: (s, a, t, ctx) => {
     const b = typeof a[0] === 'string' ? s.world.items[a[0]] : undefined;

@@ -530,10 +530,10 @@ export function rebuild(s: GameState, id: unknown, type: unknown, t: number) {
   if (jobsOf(s.world, s.me, t) >= CONST.build_slots) no('busy');
   if (!rebuildFits(s, b, d.size)) no('not empty');
   if (d.needs === 'parking' && !nearParking(s.world, { x: b.x, y: b.y, s: d.size })) no('need parking');
+  // 원래 건물의 쌓인 것을 먼저 받는다 (그 돈으로 낼 수 있게)
+  collectOne(s, b, t);
   const c = buildCost(s, d, t);
   pay(s.profile, c);
-  // 원래 건물의 쌓인 것은 먼저 받는다
-  collectOne(s, b, t);
   const back = { m: 0, w: Math.floor((b.spent.w * CONST.salvage_pct) / 100), s: Math.floor((b.spent.s * CONST.salvage_pct) / 100) };
   s.profile.wood += back.w;
   s.profile.stone += back.s;
@@ -581,7 +581,7 @@ export function collect(s: GameState, ids: unknown, t: number): { money: number;
 }
 
 /** 철거 [id]: 내 것(발전도 모두 잃음) 또는 3일 넘게 방치된 남의 것 (철거비, 목재 · 돌 50%, 주인은 쓴 비용 30% · 발전도 반) */
-export function demolish(s: GameState, id: unknown, t: number): { wood: number; stone: number; fee: number } {
+export function demolish(s: GameState, id: unknown, t: number, sameNet = false): { wood: number; stone: number; fee: number } {
   const b = typeof id === 'string' ? s.world.items[id] : undefined;
   if (!b) return no('no item');
   const { world: w, profile: p, me } = s;
@@ -595,6 +595,8 @@ export function demolish(s: GameState, id: unknown, t: number): { wood: number; 
     return { wood: 0, stone: 0, fee: 0 };
   }
   if (ageOf(w, b.o, t) !== 'ruin') no('not ruined');
+  // 부계정의 폐가를 본계정이 헐어 자재를 받는 것을 막는다
+  if (sameNet) no('same device');
   if (p.demolishN >= CONST.demolish_per_day) no('demolish limit');
   const fee = Math.ceil((spent.m * CONST.demolish_fee_pct) / 100);
   if (p.money < fee) no('not enough');
