@@ -1,13 +1,17 @@
 /**
- * 판 그리기 (SVG, 그림 파일 없이 코드로) + 누르기.
- * 칸 90 · 바깥 여백 35 → 700 × 700. 벽은 칸 사이 선 위의 굵은 막대.
- * 내 말 = 파랑(--team-a), 상대 = 분홍(--team-b). 닫힌 영역은 주인 색으로 옅게 칠한다.
+ * 판 그리기 (SVG, 코드로) + 누르기.
+ * 칸 90 · 바깥 여백 35 → 700 × 700 (+ 아래 두께 12). 나무 바둑판 위에 벽(칸 사이의 굵은 막대)과 십이지 말.
+ * 내 말 = 파랑(--team-a), 상대 = 분홍(--team-b). 닫힌 영역은 주인 색으로 칠한다.
+ * 말 얼굴만 이미 있는 십이지 그림(shared/images/zodiac/face)을 쓰고, 못 읽으면 코드로 그린 돌이 보인다 (faces.ts).
  */
 import { CELLS, EDGES, N, cellsOfEdge, territory, xy, type Seat, type State } from '../../../../supabase/functions/_shared/wall/rules.ts';
+import { faceHref, type Side, type ZodiacId } from './faces';
 
 const CELL = 90;
 const PAD = 35;
 const SIZE = PAD * 2 + CELL * N;
+/** 판 아래 두께 */
+const DEPTH = 12;
 const cx = (c: number) => PAD + (xy(c).x + 0.5) * CELL;
 const cy = (c: number) => PAD + (xy(c).y + 0.5) * CELL;
 
@@ -38,81 +42,196 @@ export interface Marks {
   broken?: number | null;
   /** 놓을 수 있는 칸 (배치) */
   placeChoices?: number[];
+  /** 방금 둔 수를 움직여 보여 준다 (말 미끄러지기 · 벽 쿵). 같은 판을 다시 그릴 때는 끈다 */
+  animate?: boolean;
+  /** 방금 부서진 벽 (부서지는 모습 한 번) */
+  fxBreak?: { e: number; owner: Side | null } | null;
+  /** 말 얼굴: [내 얼굴, 상대 얼굴] */
+  faces?: [ZodiacId, ZodiacId];
 }
 
-/** 귀여운 돌 (몸 · 반짝임 · 눈) */
-function stone(x: number, y: number, color: string, label: string, cls = '') {
-  return `<g class="stone ${cls}" transform="translate(${x} ${y})">
-    <ellipse cx="0" cy="30" rx="28" ry="8" fill="rgba(0,0,0,0.18)"/>
-    <circle r="31" fill="${color}" stroke="var(--outline)" stroke-width="5"/>
-    <ellipse cx="-11" cy="-14" rx="9" ry="6" fill="rgba(255,255,255,0.55)"/>
-    <circle cx="-9" cy="2" r="4.2" fill="var(--outline)"/><circle cx="9" cy="2" r="4.2" fill="var(--outline)"/>
-    <path d="M-6 12 Q0 17 6 12" stroke="var(--outline)" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <text x="0" y="-36" text-anchor="middle" class="stone-n">${label}</text>
-  </g>`;
+/** 나뭇결 (가로로 이어지는 물결 선 몇 줄 + 옹이) */
+function grain(id: string, w: number, h: number) {
+  const lines: string[] = [];
+  for (let i = 0; i < 9; i++) {
+    const y = 10 + i * (h / 9);
+    const a = 5 + (i * 7) % 9, b = 4 + (i * 5) % 8;
+    lines.push(`<path d="M0 ${y} C${w * 0.2} ${y - a} ${w * 0.3} ${y + b} ${w * 0.5} ${y} S${w * 0.8} ${y - b} ${w} ${y}" opacity="${0.35 + (i % 3) * 0.15}"/>`);
+  }
+  return `<pattern id="${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse"><g fill="none" stroke="var(--nyang-maple-line)" stroke-width="2.4" stroke-linecap="round">${lines.join('')}
+    <ellipse cx="${w * 0.72}" cy="${h * 0.3}" rx="16" ry="6" opacity="0.5"/><ellipse cx="${w * 0.72}" cy="${h * 0.3}" rx="7" ry="2.5" opacity="0.6"/>
+    <ellipse cx="${w * 0.2}" cy="${h * 0.78}" rx="12" ry="4.5" opacity="0.45"/></g></pattern>`;
 }
 
-export const SEAT_COLOR = (seat: Seat, me: Seat) => (seat === me ? 'var(--team-a)' : 'var(--team-b)');
+function defs(p: string) {
+  return `<defs>
+    <linearGradient id="${p}wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--nyang-maple)"/><stop offset="1" style="stop-color:var(--nyang-floor)"/></linearGradient>
+    <linearGradient id="${p}frame" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wood-frame-light)"/><stop offset="1" style="stop-color:var(--nyang-walnut)"/></linearGradient>
+    ${grain(`${p}grain`, 320, 210)}
+    <clipPath id="${p}clip"><circle r="25"/></clipPath></defs>`;
+}
+
+/** 벽 막대의 네모 (가운데 · 세로인지) */
+function wallBox(e: number) {
+  const [a] = cellsOfEdge(e);
+  const { x, y } = xy(a);
+  const v = e < N * (N - 1);
+  const T = 20, LEN = CELL - 10;
+  const mx = v ? PAD + (x + 1) * CELL : PAD + (x + 0.5) * CELL;
+  const my = v ? PAD + (y + 0.5) * CELL : PAD + (y + 1) * CELL;
+  const w = v ? T : LEN, h = v ? LEN : T;
+  return { v, mx, my, x: mx - w / 2, y: my - h / 2, w, h };
+}
+
+/** 벽돌 같은 벽 막대: 아래 두께 + 몸 + 이음 줄 + 반짝임 */
+function wallBar(e: number, cls: string, attr = '') {
+  const b = wallBox(e);
+  const seams = [1, 2].map((i) => (b.v
+    ? `<line x1="${b.x + 4}" y1="${b.y + (b.h * i) / 3}" x2="${b.x + b.w - 4}" y2="${b.y + (b.h * i) / 3}"/>`
+    : `<line x1="${b.x + (b.w * i) / 3}" y1="${b.y + 4}" x2="${b.x + (b.w * i) / 3}" y2="${b.y + b.h - 4}"/>`)).join('');
+  const shine = b.v ? `<rect x="${b.x + 5}" y="${b.y + 9}" width="4" height="${b.h - 18}" rx="2"/>` : `<rect x="${b.x + 9}" y="${b.y + 5}" width="${b.w - 18}" height="4" rx="2"/>`;
+  return `<g class="wall ${cls}" ${attr}><rect class="w-depth" x="${b.x}" y="${b.y + 5}" width="${b.w}" height="${b.h}" rx="10"/>
+    <rect class="w-body" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10"/><g class="w-seam">${seams}</g><g class="w-shine">${shine}</g></g>`;
+}
+
+/** 벽이 내려앉을 때 먼지 + '쿵' */
+function dropFx(e: number) {
+  const b = wallBox(e);
+  const puffs = [[-1, -0.5], [1, -0.5], [-0.8, 0.7], [0.8, 0.7], [0, -1], [0, 1]].map(([dx, dy], i) => {
+    const px = (b.v ? dx * 30 : dx * 52), py = (b.v ? dy * 46 : dy * 26);
+    return `<circle class="fx-dust" cx="${b.mx}" cy="${b.my}" r="${5 + (i % 3)}" style="--px:${px}px;--py:${py}px"/>`;
+  }).join('');
+  // 글자는 막대 위쪽 끝에 (판 밖으로 나가지 않게)
+  const tx = Math.min(SIZE - 70, Math.max(70, b.mx));
+  const ty = Math.max(62, b.y - 10);
+  return `<g class="fx">${puffs}<text class="fx-kung" x="${tx}" y="${ty}" text-anchor="middle">쿵!</text></g>`;
+}
+
+/** 벽이 부서질 때: 흔들리다 사라지는 벽 + 번쩍 + 금 + 조각 */
+function breakFx(e: number, owner: Side | null) {
+  const b = wallBox(e);
+  const chips = Array.from({ length: 10 }, (_, i) => {
+    const ang = (i / 10) * Math.PI * 2 + (e % 5) * 0.3;
+    const far = 38 + ((i * 17 + e * 7) % 30);
+    const px = Math.cos(ang) * far, py = Math.sin(ang) * far - 12;
+    const along = ((i % 5) - 2) * 14;
+    const sx = b.mx + (b.v ? 0 : along), sy = b.my + (b.v ? along : 0);
+    const s = 10 + (i % 3) * 4;
+    return `<rect class="fx-chip ${i % 3 === 2 ? 'dark' : ''}" x="${sx - s / 2}" y="${sy - s / 2}" width="${s}" height="${s * 0.8}" rx="2" style="--px:${px.toFixed(1)}px;--py:${py.toFixed(1)}px;--pr:${(i % 2 ? 1 : -1) * (120 + i * 30)}deg"/>`;
+  }).join('');
+  const crack = b.v
+    ? `M${b.mx - 3} ${b.y + 6} l7 16 l-9 12 l10 14 l-8 12 l6 12`
+    : `M${b.x + 6} ${b.my - 3} l16 7 l12 -9 l14 10 l12 -8 l12 6`;
+  const star = Array.from({ length: 12 }, (_, i) => {
+    const r = i % 2 ? 14 : 34, a = (i / 12) * Math.PI * 2;
+    return `${(b.mx + Math.cos(a) * r).toFixed(1)},${(b.my + Math.sin(a) * r).toFixed(1)}`;
+  }).join(' ');
+  return `<g class="fx fx-break ${owner ?? 'plain'}">${wallBar(e, `${owner ?? 'plain'} breaking`)}<polygon class="fx-flash" points="${star}"/>
+    <path class="fx-crack" d="${crack}"/>${chips}</g>`;
+}
+
+/** 십이지 말: 팀 색 고리 안에 얼굴 + 말 번호 딱지. 얼굴 그림이 없으면 눈 · 입을 그린 돌 */
+function stone(x: number, y: number, side: Side, label: string, face: ZodiacId | null, p: string, cls = '', style = '') {
+  const href = face ? faceHref(face) : null;
+  const img = href
+    ? `<g class="zwrap"><circle r="25" fill="var(--panel)" stroke="var(--outline)" stroke-width="3"/>
+       <image class="zface" data-z="${face}" href="${href}" x="-28" y="-26" width="56" height="56" clip-path="url(#${p}clip)" preserveAspectRatio="xMidYMid slice"/></g>`
+    : '';
+  return `<g transform="translate(${x} ${y})"><g class="stone ${side} ${cls}"${style ? ` style="${style}"` : ''}>
+    <ellipse class="s-shadow" cx="0" cy="31" rx="27" ry="8"/>
+    <g class="s-body"><circle class="s-halo" r="41"/>
+      <circle class="s-ring" r="33"/><path class="s-shine" d="M-26 -12 A28 28 0 0 1 -8 -27"/>
+      <ellipse cx="-11" cy="-14" rx="9" ry="6" fill="var(--white)" opacity="0.5"/>
+      <circle cx="-9" cy="2" r="4.2" fill="var(--outline)"/><circle cx="9" cy="2" r="4.2" fill="var(--outline)"/>
+      <path d="M-6 12 Q0 17 6 12" stroke="var(--outline)" stroke-width="3" fill="none" stroke-linecap="round"/>
+      ${img}
+      <g class="s-badge"><circle cx="25" cy="-25" r="12.5"/><text x="25" y="-18.5" text-anchor="middle" class="stone-n">${label}</text></g>
+    </g></g></g>`;
+}
 
 export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
   const t = territory(s);
   const walls = [...s.walls];
   if (mk.broken !== undefined && mk.broken !== null) walls[mk.broken] = 0;
-  const parts: string[] = [];
-  parts.push(`<rect x="8" y="8" width="${SIZE - 16}" height="${SIZE - 16}" rx="26" fill="var(--panel)" stroke="var(--outline)" stroke-width="8"/>`);
-  // 칸
+  const side = (seat: Seat): Side => (seat === me ? 'mine' : 'theirs');
+  const P = 'wb-';
+  const parts: string[] = [defs(P)];
+  // 나무 판: 아래 두께 → 진한 틀 → 틀 안쪽 빗면 선 → 밝은 판 + 나뭇결
+  parts.push(`<rect x="5" y="${5 + DEPTH}" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="var(--outline)"/>
+    <rect x="5" y="5" width="${SIZE - 10}" height="${SIZE - 10}" rx="34" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="7"/>
+    <rect x="14" y="14" width="${SIZE - 28}" height="${SIZE - 28}" rx="26" fill="none" stroke="var(--wood-frame-light)" stroke-width="2.5" opacity="0.8"/>
+    <rect x="27" y="27" width="${SIZE - 54}" height="${SIZE - 54}" rx="16" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="5"/>
+    <rect x="29.5" y="29.5" width="${SIZE - 59}" height="${SIZE - 59}" rx="14" fill="url(#${P}grain)" pointer-events="none"/>
+    <rect x="32" y="32" width="${SIZE - 64}" height="${SIZE - 64}" rx="12" fill="none" stroke="var(--nyang-walnut-line)" stroke-width="3" opacity="0.28" pointer-events="none"/>`);
+  // 칸 (얕게 파인 홈)
+  const dots: string[] = [];
   for (let c = 0; c < CELLS; c++) {
     const { x, y } = xy(c);
     // 말을 놓는 동안은 판 전체가 한 구역이라 땅 칠하기를 하지 않는다
     const own = s.phase === 'place' ? -1 : t.owner[c];
-    const fill = own < 0 ? ((x + y) % 2 ? 'var(--panel-strong)' : 'var(--panel)') : own === me ? 'var(--wall-mine-soft)' : 'var(--wall-theirs-soft)';
-    const cls = mk.reach?.includes(c) ? 'cell reach' : mk.placeChoices?.includes(c) ? 'cell can' : 'cell';
-    parts.push(`<rect class="${cls}" data-cell="${c}" x="${PAD + x * CELL + 3}" y="${PAD + y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="14" fill="${fill}"/>`);
+    const reach = mk.reach?.includes(c), can = mk.placeChoices?.includes(c);
+    const cls = `cell${reach ? ' reach' : can ? ' can' : ''}${own < 0 ? ((x + y) % 2 ? ' alt' : '') : own === me ? ' own mine' : ' own theirs'}`;
+    parts.push(`<rect class="${cls}" data-cell="${c}" x="${PAD + x * CELL + 3}" y="${PAD + y * CELL + 3}" width="${CELL - 6}" height="${CELL - 6}" rx="13"/>`);
+    if (reach) dots.push(`<circle class="reach-dot" cx="${cx(c)}" cy="${cy(c)}" r="11"/>`);
+    else if (can) dots.push(`<circle class="can-dot" cx="${cx(c)}" cy="${cy(c)}" r="6"/>`);
   }
   // 칸 사이 점 (벽 자리 표시)
-  for (let y = 1; y < N; y++) for (let x = 1; x < N; x++) parts.push(`<circle cx="${PAD + x * CELL}" cy="${PAD + y * CELL}" r="4" fill="var(--empty-line)"/>`);
+  for (let y = 1; y < N; y++) for (let x = 1; x < N; x++) parts.push(`<circle class="pin" cx="${PAD + x * CELL}" cy="${PAD + y * CELL}" r="4.5"/>`);
+  parts.push(dots.join(''));
   // 마지막 수 표시
   const L = s.last;
   if (L && L.to !== undefined && L.from !== undefined && L.from !== L.to) {
     parts.push(`<line x1="${cx(L.from)}" y1="${cy(L.from)}" x2="${cx(L.to)}" y2="${cy(L.to)}" class="trail"/>`);
   }
+  // 부서진 자리 (옅게)
+  const marksAt = new Set<number>();
+  if (L?.b !== undefined && !walls[L.b]) marksAt.add(L.b);
+  if (mk.broken !== undefined && mk.broken !== null) marksAt.add(mk.broken);
+  for (const e of marksAt) {
+    const [x1, y1, x2, y2] = edgeLine(e);
+    parts.push(`<line class="broken-mark" x1="${x1 + (x1 === x2 ? 0 : 8)}" y1="${y1 + (x1 === x2 ? 8 : 0)}" x2="${x2 - (x1 === x2 ? 0 : 8)}" y2="${y2 - (x1 === x2 ? 8 : 0)}"/>`);
+  }
   // 벽
+  const fx: string[] = [];
   for (let e = 0; e < EDGES; e++) {
     if (!walls[e]) continue;
-    const [x1, y1, x2, y2] = edgeLine(e);
-    const owner = (walls[e] - 1) as Seat;
-    const cls = `wall ${owner === me ? 'mine' : 'theirs'}${L?.w === e ? ' fresh' : ''}${mk.breakChoices?.includes(e) ? ' breakable' : ''}`;
-    parts.push(`<line class="${cls}" data-break="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    const fresh = !!mk.animate && L?.w === e;
+    const cls = `${side((walls[e] - 1) as Seat)}${L?.w === e ? ' last' : ''}${fresh ? ' fresh' : ''}${mk.breakChoices?.includes(e) ? ' breakable' : ''}`;
+    parts.push(wallBar(e, cls, `data-break="${e}"`));
+    if (fresh) fx.push(dropFx(e));
   }
-  if (L?.b !== undefined && !walls[L.b]) {
-    const [x1, y1, x2, y2] = edgeLine(L.b);
-    parts.push(`<line class="wall broken-mark" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
-  }
-  if (mk.broken !== undefined && mk.broken !== null) {
-    const [x1, y1, x2, y2] = edgeLine(mk.broken);
-    parts.push(`<line class="wall broken-mark" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
-  }
+  if (mk.fxBreak && !walls[mk.fxBreak.e]) fx.push(breakFx(mk.fxBreak.e, mk.fxBreak.owner));
   // 말
   for (const seat of [0, 1] as const) {
     s.pieces[seat].forEach((c, p) => {
       if (c < 0) return;
-      const moving = seat === me && mk.ghost && mk.ghost.p === p;
+      const mine = seat === me;
+      const moving = mine && mk.ghost && mk.ghost.p === p;
       const at = moving ? mk.ghost!.to : c;
-      const cls = [seat === me ? 'mine' : 'theirs', seat === me && mk.picked === p ? 'picked' : '', moving ? 'ghost' : '', L?.s === seat && (L.to === c || L.c === c) ? 'fresh' : ''].join(' ');
-      parts.push(`<g data-piece="${seat === me ? p : -1}">${stone(cx(at), cy(at), SEAT_COLOR(seat, me), String(p + 1), cls)}</g>`);
+      const isLast = L?.s === seat && (L.to === c || L.c === c);
+      const slide = !!mk.animate && isLast && !moving && L!.from !== undefined && L!.from !== c;
+      const drop = !!mk.animate && isLast && L!.c === c;
+      const cls = [mine && mk.picked === p ? 'picked' : '', moving ? 'ghost' : '', isLast ? 'fresh' : '', slide ? 'slide' : '', drop ? 'drop' : ''].filter(Boolean).join(' ');
+      const style = slide ? `--dx:${cx(L!.from!) - cx(c)}px;--dy:${cy(L!.from!) - cy(c)}px` : '';
+      if (moving && at !== c) {
+        parts.push(`<line x1="${cx(c)}" y1="${cy(c)}" x2="${cx(at)}" y2="${cy(at)}" class="trail mine"/><circle class="origin" cx="${cx(c)}" cy="${cy(c)}" r="30"/>`);
+      }
+      parts.push(`<g data-piece="${mine ? p : -1}">${stone(cx(at), cy(at), side(seat), String(p + 1), mk.faces ? mk.faces[mine ? 0 : 1] : null, P, cls, style)}</g>`);
     });
   }
+  parts.push(fx.join(''));
   // 세울 벽 후보 (맨 위, 누르기 쉽게 굵게)
   for (const e of mk.wallChoices ?? []) {
     const [x1, y1, x2, y2] = edgeLine(e);
-    parts.push(`<line class="wall-choice" data-wall="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    const b = wallBox(e);
+    parts.push(`<rect class="wall-choice" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10"/>`);
     parts.push(`<line class="wall-hit" data-wall="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
   }
   for (const e of mk.breakChoices ?? []) {
     const [x1, y1, x2, y2] = edgeLine(e);
     parts.push(`<line class="wall-hit" data-break="${e}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
   }
-  return `<svg class="board" viewBox="0 0 ${SIZE} ${SIZE}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
+  return `<svg class="board" viewBox="0 0 ${SIZE} ${SIZE + DEPTH}" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
 }
 
 /** 누른 곳: 말 · 칸 · 세울 변 · 부술 변 */
@@ -131,13 +250,32 @@ export function hitOf(target: EventTarget | null): Hit {
   return null;
 }
 
-/** 로비 · 카드용 작은 판 그림 */
-export function logoSvg(): string {
+/** 홈 화면의 작은 나무 판 (4×4, 벽 몇 개 + 말 둘) */
+export function logoSvg(faces?: [ZodiacId, ZodiacId]): string {
+  const P = 'wl-';
+  const C = 30, O = 20;
   const cells = Array.from({ length: 16 }, (_, i) => {
     const x = i % 4, y = Math.floor(i / 4);
-    return `<rect x="${8 + x * 26}" y="${8 + y * 26}" width="24" height="24" rx="6" fill="${(x + y) % 2 ? 'var(--panel-strong)' : 'var(--panel)'}"/>`;
+    const own = x < 2 && y < 2 ? ' own mine' : x >= 2 && y >= 2 ? ' own theirs' : (x + y) % 2 ? ' alt' : '';
+    return `<rect class="cell${own}" x="${O + x * C + 1.5}" y="${O + y * C + 1.5}" width="${C - 3}" height="${C - 3}" rx="5"/>`;
   }).join('');
-  return `<svg viewBox="0 0 120 120" class="logo-board"><rect x="3" y="3" width="114" height="114" rx="16" fill="var(--panel)" stroke="var(--outline)" stroke-width="5"/>${cells}
-    <line x1="60" y1="12" x2="60" y2="56" class="wall mine"/><line x1="12" y1="60" x2="56" y2="60" class="wall theirs"/><line x1="86" y1="64" x2="86" y2="108" class="wall mine"/>
-    <circle cx="34" cy="34" r="11" fill="var(--team-a)" stroke="var(--outline)" stroke-width="4"/><circle cx="86" cy="86" r="11" fill="var(--team-b)" stroke="var(--outline)" stroke-width="4"/></svg>`;
+  const bar = (x: number, y: number, v: boolean, cls: string) => {
+    const w = v ? 8 : C - 4, h = v ? C - 4 : 8;
+    return `<g class="wall ${cls}"><rect class="w-depth" x="${x - w / 2}" y="${y - h / 2 + 2}" width="${w}" height="${h}" rx="4"/><rect class="w-body" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="4"/></g>`;
+  };
+  const piece = (x: number, y: number, side: Side, face: ZodiacId | undefined) => {
+    const href = face ? faceHref(face) : null;
+    return `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="12" rx="11" ry="3.5" fill="var(--outline)" opacity="0.22"/>
+      <circle r="13" fill="var(--team-${side === 'mine' ? 'a' : 'b'})" stroke="var(--outline)" stroke-width="3"/>
+      <circle cx="-3.5" cy="1" r="1.8" fill="var(--outline)"/><circle cx="3.5" cy="1" r="1.8" fill="var(--outline)"/>
+      ${href ? `<g class="zwrap"><circle r="9.5" fill="var(--panel)" stroke="var(--outline)" stroke-width="1.6"/><image class="zface" data-z="${face}" href="${href}" x="-10.5" y="-10" width="21" height="21" clip-path="url(#${P}clip)" preserveAspectRatio="xMidYMid slice"/></g>` : ''}</g>`;
+  };
+  return `<svg viewBox="0 0 160 166" class="logo-board" aria-hidden="true">${defs(P).replace('<circle r="25"/>', '<circle r="9.5"/>')}
+    <rect x="4" y="10" width="152" height="152" rx="20" fill="var(--outline)"/>
+    <rect x="4" y="4" width="152" height="152" rx="20" fill="url(#${P}frame)" stroke="var(--outline)" stroke-width="5"/>
+    <rect x="15" y="15" width="130" height="130" rx="9" fill="url(#${P}wood)" stroke="var(--outline)" stroke-width="3.5"/>
+    <rect x="17" y="17" width="126" height="126" rx="8" fill="url(#${P}grain)"/>${cells}
+    ${bar(O + 2 * C, O + C * 0.5, true, 'mine')}${bar(O + 2 * C, O + C * 1.5, true, 'mine')}${bar(O + C * 0.5, O + 2 * C, false, 'mine')}${bar(O + C * 1.5, O + 2 * C, false, 'mine')}
+    ${bar(O + 2 * C, O + C * 2.5, true, 'theirs')}${bar(O + 2 * C, O + C * 3.5, true, 'theirs')}${bar(O + C * 2.5, O + 2 * C, false, 'theirs')}${bar(O + C * 3.5, O + 2 * C, false, 'theirs')}
+    ${piece(O + C * 0.5 + 2, O + C * 0.5 + 2, 'mine', faces?.[0])}${piece(O + C * 3.5 - 2, O + C * 3.5 - 2, 'theirs', faces?.[1])}</svg>`;
 }

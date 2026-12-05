@@ -5,12 +5,13 @@
  */
 import type { Reply, View } from '../../../../supabase/functions/_shared/wall/server.ts';
 import {
-  breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Options, type Seat, type State,
+  TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { ApiError, reasonText, type Api } from '../net/api';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { SEAT_COLOR, boardSvg, hitOf, logoSvg, type Marks } from './board';
+import { boardSvg, hitOf, logoSvg, type Marks } from './board';
+import { MY_FACE, avatar, oppFace, wireFaces, type Side } from './faces';
 
 const app = () => document.querySelector<HTMLElement>('#app')!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -42,7 +43,7 @@ function sheet(html: string): HTMLElement {
   document.querySelector('.sheet-wrap')?.remove();
   const w = document.createElement('div');
   w.className = 'sheet-wrap';
-  w.innerHTML = `<div class="sheet">${html}</div>`;
+  w.innerHTML = `<div class="sheet"><i class="grip"></i>${html}</div>`;
   w.addEventListener('click', (e) => {
     if (e.target === w) w.remove();
   });
@@ -53,6 +54,7 @@ function sheet(html: string): HTMLElement {
 export async function startApp(a: Api, u: WorldUser) {
   api = a;
   user = u;
+  wireFaces();
   loadSound().then((s) => {
     sound = s;
     s.playBgm('wall', 'main');
@@ -78,8 +80,8 @@ const FIRST_LABEL = (ai: boolean): Record<FirstOpt, string> =>
 function optsHtml(o: Options, ai: boolean) {
   const seg = (name: string, items: [string, string][], cur: string) =>
     `<div class="seg" data-name="${name}">${items.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  return `<label>선 정하기</label>${seg('first', Object.entries(FIRST_LABEL(ai)) as [string, string][], o.first)}
-    <label>벽 부수기 <small>한 사람당 한 판에 한 번</small></label>${seg('breaker', [['off', '끔'], ['on', '켬']], o.breaker ? 'on' : 'off')}`;
+  return `<label>🎲 선 정하기</label>${seg('first', Object.entries(FIRST_LABEL(ai)) as [string, string][], o.first)}
+    <label>🔨 벽 부수기 <small>한 사람당 한 판에 한 번</small></label>${seg('breaker', [['off', '끔'], ['on', '켬']], o.breaker ? 'on' : 'off')}`;
 }
 function readOpts(root: ParentNode): Options {
   const v = (n: string) => root.querySelector(`.seg[data-name="${n}"] .on`)?.getAttribute('data-v') ?? '';
@@ -102,9 +104,9 @@ function wireSegs(root: ParentNode, onChange?: () => void) {
 async function showHome() {
   setScreen(`<div class="screen home">
     <header class="top"><a class="btn small" href="${worldHome()}">🌏</a><span class="me" data-nobrand>${esc(user.nickname)}</span><button class="btn small" id="snd">⚙️</button></header>
-    <div class="title">${logoSvg()}<h1>시아벽바둑</h1><p>말을 움직이고 벽을 세워 더 넓은 땅을 차지하세요</p></div>
-    <div class="stats panel" id="stats">전적 불러오는 중…</div>
-    <div class="main-btns"><button class="btn primary big" id="ai">🤖 AI 대전</button><button class="btn big" id="mk">👥 방 만들기</button></div>
+    <div class="title">${logoSvg([MY_FACE, 'tiger'])}<h1>시아벽바둑</h1><p>말을 움직이고 벽을 세워 더 넓은 땅을 차지하세요</p></div>
+    <div class="stats panel" id="stats"><span class="stats-msg">전적 불러오는 중…</span></div>
+    <div class="main-btns"><button class="btn primary big" id="ai"><span>🤖 AI 대전</span><small>혼자서 연습 · 기록</small></button><button class="btn big" id="mk"><span>👥 방 만들기</span><small>친구와 1:1</small></button></div>
     <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
     <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
   </div>`, () => clearInterval(timer));
@@ -120,20 +122,23 @@ async function showHome() {
       r = await api.act('lobby');
     } catch (e) {
       if (e instanceof ApiError && e.message === 'game closed') {
-        $('#stats').textContent = '지금은 닫혀 있는 게임이에요';
+        $('#stats').innerHTML = '<span class="stats-msg">지금은 닫혀 있는 게임이에요</span>';
         clearInterval(timer);
       }
       return;
     }
     if (!document.querySelector('.screen.home')) return;
     const st = r.stats;
-    if (st) $('#stats').innerHTML = `전적 <b>${st.wins}승 ${st.losses}패</b> · 오늘 AI 기록 <b>${st.aiToday}/${PER_DAY}</b>`;
+    if (st) {
+      $('#stats').innerHTML = `<div class="stat win"><em>승</em><b>${st.wins}</b></div><div class="stat lose"><em>패</em><b>${st.losses}</b></div>
+        <div class="stat wide"><em>오늘 AI 기록</em><b>${st.aiToday}<small>/${PER_DAY}</small></b><i class="gauge"><u style="width:${Math.min(100, (st.aiToday / PER_DAY) * 100)}%"></u></i></div>`;
+    }
     resume = r.active ?? null;
     const list = $('#rooms');
     const items = (r.rooms ?? []).map((x) =>
-      `<li><button class="room-item" data-id="${x.id}"><b data-nobrand>${esc(x.name)}</b>의 방<small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></button></li>`);
-    if (resume) items.unshift(`<li><button class="room-item resume" data-id="${resume}">▶ 하던 판으로 돌아가기</button></li>`);
-    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요. 방을 만들어 친구를 불러 보세요!</li>';
+      `<li><button class="room-item" data-id="${x.id}">${avatar(oppFace(x.id), 'theirs')}<span class="ri-txt"><span><b data-nobrand>${esc(x.name)}</b>의 방</span><small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></span><span class="ri-go">입장 ▶</span></button></li>`);
+    if (resume) items.unshift(`<li><button class="room-item resume" data-id="${resume}">${avatar(MY_FACE, 'mine')}<span class="ri-txt"><span>하던 판으로 돌아가기</span><small>아직 끝나지 않은 판이 있어요</small></span><span class="ri-go">이어서 ▶</span></button></li>`);
+    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요.<br/>방을 만들어 친구를 불러 보세요!</li>';
   };
   $('#rooms').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button.room-item');
@@ -170,7 +175,7 @@ function aiSheet() {
     <label>난이도</label><div class="seg" data-name="level"><button data-v="easy">쉬움</button><button class="on" data-v="normal">보통</button><button data-v="hard">어려움</button></div>
     ${optsHtml({ first: 'random', breaker: false }, true)}
     <p class="note" id="lvnote">보통 · 어려움은 전적과 시아코인에 들어가요</p>
-    <button class="btn primary big" id="start">시작</button>`);
+    <button class="btn primary big" id="start">시작 ▶</button>`);
   wireSegs(w, () => {
     const lv = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v');
     $('#lvnote', w).textContent = lv === 'easy' ? '쉬움은 연습이라 기록하지 않아요' : '보통 · 어려움은 전적과 시아코인에 들어가요';
@@ -191,7 +196,7 @@ function aiSheet() {
 function roomSheet() {
   sfx('click');
   const w = sheet(`<h2>👥 방 만들기</h2>${optsHtml({ first: 'random', breaker: false }, false)}
-    <p class="note">방을 만들면 초대 링크를 친구에게 보낼 수 있어요</p><button class="btn primary big" id="make">만들기</button>`);
+    <p class="note">방을 만들면 초대 링크를 친구에게 보낼 수 있어요</p><button class="btn primary big" id="make">만들기 ▶</button>`);
   wireSegs(w);
   $('#make', w).addEventListener('click', async () => {
     const b = $<HTMLButtonElement>('#make', w);
@@ -232,8 +237,10 @@ function showRoom(g0: View) {
   </div>`, () => clearInterval(timer));
   const paint = () => {
     const name = (id: string | null) => (id ? esc(g.names[id] ?? '?') : '기다리는 중…');
-    $('#players').innerHTML = `<div class="slot"><span class="dot" style="background:var(--team-a)"></span><b data-nobrand>${name(g.host)}</b><small>방장</small></div>
-      <div class="vs">VS</div><div class="slot ${g.guest ? '' : 'wait'}"><span class="dot" style="background:var(--team-b)"></span><b data-nobrand>${name(g.guest)}</b><small>상대</small></div>`;
+    const hs: Side = host() ? 'mine' : 'theirs', gs: Side = host() ? 'theirs' : 'mine';
+    const face = (sd: Side) => (sd === 'mine' ? MY_FACE : oppFace(g.id));
+    $('#players').innerHTML = `<div class="slot ${hs}">${avatar(face(hs), hs, 'big')}<b data-nobrand>${name(g.host)}</b><small>방장${host() ? ' · 나' : ''}</small></div>
+      <div class="vs">VS</div><div class="slot ${gs} ${g.guest ? '' : 'wait'}">${g.guest ? avatar(face(gs), gs, 'big') : '<span class="ava big empty">?</span>'}<b data-nobrand>${name(g.guest)}</b><small>상대${!host() ? ' · 나' : ''}</small></div>`;
     const box = $('#opts');
     if (!box.dataset.ready || !host()) {
       box.innerHTML = optsHtml(g.opts, false);
@@ -245,7 +252,7 @@ function showRoom(g0: View) {
     const go = $<HTMLButtonElement>('#go');
     go.classList.toggle('hidden', !host());
     go.disabled = !g.guest;
-    go.textContent = g.guest ? '시작' : '상대를 기다리는 중…';
+    go.textContent = g.guest ? '시작 ▶' : '상대를 기다리는 중…';
   };
   const change = async () => {
     try {
@@ -300,6 +307,34 @@ function showRoom(g0: View) {
 
 // ---------------- 판 ----------------
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** 숫자가 0 에서 data-to 까지 올라간다 (결과의 땅 수) */
+function countUp(el: HTMLElement) {
+  const to = Number(el.dataset.to ?? 0);
+  if (calm() || to <= 0) return void (el.textContent = String(to));
+  const ms = 500 + Math.min(700, to * 40);
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const k = Math.min(1, (now - t0) / ms);
+    el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+    if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    else el.textContent = String(to);
+  };
+  requestAnimationFrame(step);
+}
+
+/** 이겼을 때 터지는 색종이 (코드로 그린 조각들) */
+function confetti(): string {
+  const colors = ['--primary', '--team-a', '--team-b', '--win', '--white', '--primary-deep'];
+  const bits = Array.from({ length: 34 }, (_, i) => {
+    const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+    const far = 90 + Math.random() * 170;
+    return `<i class="${i % 3 === 0 ? 'round' : i % 3 === 1 ? 'long' : ''}" style="--bx:${(Math.cos(ang) * far).toFixed(0)}px;--by:${(Math.sin(ang) * far).toFixed(0)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--d:${Math.round(Math.random() * 180)}ms;--c:var(${colors[i % colors.length]})"></i>`;
+  }).join('');
+  return `<div class="confetti" aria-hidden="true">${bits}</div>`;
+}
+
 type Mode = { k: 'idle' } | { k: 'pick'; p: number } | { k: 'wall'; p: number; to: number } | { k: 'break' };
 
 function showGame(g0: View, record0: Record<string, unknown> | null) {
@@ -318,6 +353,13 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   const opp: Seat = me === 0 ? 1 : 0;
   const oppName = g.kind === 'ai' ? `AI ${{ easy: '쉬움', normal: '보통', hard: '어려움' }[g.level ?? 'normal']}` : g.names[(me === 0 ? g.guest : g.host) ?? ''] ?? '상대';
   const myName = g.names[me === 0 ? g.host : g.guest ?? ''] ?? user.nickname;
+  const faces: [typeof MY_FACE, ReturnType<typeof oppFace>] = [MY_FACE, oppFace(g.id)];
+  /** 마지막으로 그린 판 (같은 판을 다시 그릴 때는 움직임을 되풀이하지 않는다) */
+  let paintedPly: number | null = null;
+  let paintedWalls: number[] | null = null;
+  /** 내가 방금 고른 부수기 (한 번만 부서지는 모습) */
+  let breakFx: Marks['fxBreak'] = null;
+  let breakShown: number | null = null;
 
   setScreen(`<div class="screen game">
     <div class="pbar theirs" id="pb-opp"></div>
@@ -358,10 +400,12 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const t = territory(s);
     const name = seat === me ? myName : oppName;
     const turn = g.status === 'playing' && s.turn === seat;
-    const brk = s.opts.breaker ? `<span class="tag ${s.breakUsed[seat] ? 'used' : ''}">🔨${s.breakUsed[seat] ? ' 씀' : ' 1'}</span>` : '';
-    const first = s.first === seat ? '<span class="tag">1번</span>' : '<span class="tag">2번</span>';
-    return `<span class="dot" style="background:${SEAT_COLOR(seat, me)}"></span><b data-nobrand>${esc(name)}</b>${first}${brk}
-      <span class="score">땅 ${s.phase === 'place' ? 0 : t.score[seat]}</span><span class="timer ${turn ? 'on' : ''}" data-seat="${seat}"></span>`;
+    const brk = s.opts.breaker ? `<span class="tag brk ${s.breakUsed[seat] ? 'used' : ''}">🔨${s.breakUsed[seat] ? ' 씀' : ' 1'}</span>` : '';
+    const first = s.first === seat ? '<span class="tag first">1번</span>' : '<span class="tag">2번</span>';
+    const sd: Side = seat === me ? 'mine' : 'theirs';
+    return `${avatar(faces[seat === me ? 0 : 1], sd)}<span class="who"><b data-nobrand>${esc(name)}</b><span class="tags">${first}${brk}</span></span>
+      <span class="score ${sd}"><em>땅</em><b>${s.phase === 'place' ? 0 : t.score[seat]}</b></span>
+      <span class="timer ${turn ? 'on' : ''}" data-seat="${seat}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="t-trk" cx="20" cy="20" r="15.5"/><circle class="t-arc" cx="20" cy="20" r="15.5" pathLength="100" transform="rotate(-90 20 20)"/></svg><i></i></span>`;
   }
 
   function hintText(): string {
@@ -377,7 +421,18 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
 
   function paint() {
     const s = st();
-    $('#board').innerHTML = boardSvg(view(), me, marks());
+    const animate = paintedPly !== s.ply;
+    let fx = breakFx;
+    breakFx = null;
+    // 상대(또는 다시 읽은 판)가 부순 벽: 방금 전 판에서 누구 벽이었는지 보고 그 색으로 부순다
+    if (animate && s.last?.b !== undefined && !(s.last.s === me && breakShown === s.last.b)) {
+      const was = paintedWalls?.[s.last.b] ?? 0;
+      fx = { e: s.last.b, owner: was ? (was - 1 === me ? 'mine' : 'theirs') : null };
+    }
+    if (animate) breakShown = null;
+    paintedPly = s.ply;
+    paintedWalls = [...s.walls];
+    $('#board').innerHTML = boardSvg(view(), me, { ...marks(), animate, fxBreak: fx, faces });
     $('#pb-me').innerHTML = bar(me);
     $('#pb-opp').innerHTML = bar(opp);
     $('#pb-me').classList.toggle('turn', g.status === 'playing' && s.turn === me);
@@ -396,10 +451,16 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   function tick() {
     if (!document.querySelector('.screen.game')) return;
     document.querySelectorAll<HTMLElement>('.timer').forEach((el) => {
-      const on = el.classList.contains('on');
-      if (!on || g.deadline === null) return void (el.textContent = '');
-      const left = Math.max(0, Math.ceil((g.deadline - api.now()) / 1000));
-      el.textContent = `⏱ ${left}`;
+      const on = el.classList.contains('on') && g.deadline !== null;
+      el.classList.toggle('run', on);
+      const num = el.querySelector('i'), arc = el.querySelector<SVGCircleElement>('.t-arc');
+      if (!num || !arc) return;
+      if (!on) return void (num.textContent = '');
+      const ms = Math.max(0, g.deadline! - api.now());
+      const left = Math.ceil(ms / 1000);
+      num.textContent = String(left);
+      // 20초 동안 줄어드는 고리
+      arc.style.strokeDashoffset = String(100 - Math.min(100, (ms / TURN_MS) * 100));
       el.classList.toggle('low', left <= 5);
     });
     // 내 시간이 다 됐으면 서버에 알린다 (서버가 마감을 확인하고 대신 둔다)
@@ -409,13 +470,13 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     }
   }
 
-  const oppTurnText = g.kind === 'ai' ? '🤖 AI 차례' : '상대 차례';
+  const oppTurnText = g.kind === 'ai' ? 'AI 차례' : '상대 차례';
   /** 누구 차례인지 판 위에 크게 띄운다 */
   function banner(turn: Seat) {
     document.querySelector('.turn-banner')?.remove();
     const b = document.createElement('div');
     b.className = `turn-banner ${turn === me ? 'mine' : 'theirs'}`;
-    b.innerHTML = `<span>${turn === me ? '🙋 내 차례!' : oppTurnText}</span>`;
+    b.innerHTML = `<span>${avatar(faces[turn === me ? 0 : 1], turn === me ? 'mine' : 'theirs')}<em>${turn === me ? '내 차례!' : oppTurnText}</em></span>`;
     $('.screen.game').appendChild(b);
     setTimeout(() => b.remove(), 1100);
   }
@@ -510,7 +571,10 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     }
     if (mode.k === 'break') {
       if (h.k === 'break' && breakable(st(), me).includes(h.e)) {
+        const was = st().walls[h.e];
         broken = h.e;
+        breakFx = { e: h.e, owner: was - 1 === me ? 'mine' : 'theirs' };
+        breakShown = h.e;
         mode = { k: 'idle' };
         sfx('slap');
         paint();
@@ -592,13 +656,19 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       : g.kind === 'ai' && g.level === 'easy' ? '<p class="note">쉬움은 연습이라 기록하지 않아요</p>' : '';
     const w = document.createElement('div');
     w.className = 'result-wrap';
-    w.innerHTML = `<div class="result ${win ? 'win' : lose ? 'lose' : 'draw'}">
-      <h2>${win ? '이겼어요! 🎉' : lose ? '졌어요' : '무승부'}</h2>
-      <p class="big-score"><span style="color:var(--team-a)">${r.score[me]}</span> : <span style="color:var(--team-b)">${r.score[opp]}</span></p>
-      <p>${why || '내 땅 : 상대 땅 (칸 수)'}</p>${coin}${note}
+    const total = Math.max(1, r.score[me] + r.score[opp]);
+    const sideHtml = (seat: Seat, sd: Side, label: string) =>
+      `<div class="side ${sd}${r.winner === seat ? ' top' : ''}">${avatar(faces[sd === 'mine' ? 0 : 1], sd, 'big')}<b class="num" data-to="${r.score[seat]}">0</b><small>${label}</small></div>`;
+    w.innerHTML = `${win ? confetti() : ''}<div class="result ${win ? 'win' : lose ? 'lose' : 'draw'}">
+      <h2 class="ribbon"><span>${win ? '이겼어요!' : lose ? '졌어요…' : '무승부'}</span></h2>
+      <div class="big-score">${sideHtml(me, 'mine', '내 땅')}<span class="colon">:</span>${sideHtml(opp, 'theirs', '상대 땅')}</div>
+      <div class="split" aria-hidden="true"><i class="mine" style="--w:${(r.score[me] / total) * 100}%"></i><i class="theirs" style="--w:${(r.score[opp] / total) * 100}%"></i></div>
+      <p class="why">${why || '내 말만 있는 구역의 칸 수예요'}</p>${coin}${note}
       <div class="row"><button class="btn" id="home">홈으로</button><button class="btn primary" id="again">재대결</button></div>
       <button class="link" id="see">판 보기</button></div>`;
     app().appendChild(w);
+    w.querySelectorAll<HTMLElement>('.num').forEach(countUp);
+    requestAnimationFrame(() => w.classList.add('show'));
     $('#res').classList.add('hidden');
     const again = $<HTMLButtonElement>('#again', w);
     const paintAgain = () => {
