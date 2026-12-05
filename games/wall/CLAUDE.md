@@ -19,3 +19,10 @@ Run inside `games/wall`: `npm run dev` (port 5313) · `npm test` · `npm run bui
 ## Server checks to remember
 
 Migration `20261205143037_wall.sql` (tables, `wall_check`, `wall_record`, `wall_ai_today`, view `wall_ranking`, `game_open:wall` = false). The client never reads the table directly. If a rules change makes the same moves give a different result, bump `WALL_RULES` (stored in each new state).
+
+## Speed (2026-12-06)
+
+- My move shows at once: `send(..., local)` puts `play(state, me, move)` on screen before the server answers (`ahead`); the server's answer then animates the AI / opponent moves (`stepsBetween`). In AI games the AI answer waits at least 0.7 s after my move. While a move is being sent the board is locked (`myTurn()` = `!sending && !animating && myTurnRaw()`, hint '잠깐만요…'); a rejected move snaps back to the server state.
+- 1:1: after every action the mover sends a Realtime broadcast `ping` on `wall-game:<id>` (`api.listen` / `api.ping`, broadcast only, no DB); the other device reads `state` at once. Polling stays as a fallback (game 2 s, room 1.5 s) and runs at once when the tab becomes visible. A ping that arrives while busy is read right after (`again`). Same-name channel reuse (room → game) waits for the previous `removeChannel` (like war's `channel.ts`).
+- Edge Function: `wall_check` (open check) only for actions that start something (lobby · create · join · opts · start · ai · rematch), not for `state` · `move` · `timeout` · `leave`; verified tokens are cached 60 s and nicknames 5 min per instance — a move is get + save (+ getUser on a cold instance).
+- Local mode `&lag=<ms>` simulates server latency (default 60 ms). With `lag=1500` a tap shows the move within ~15 ms (AI and `&bot=1`).

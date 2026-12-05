@@ -5,7 +5,7 @@
  */
 import type { Reply, View } from '../../../../supabase/functions/_shared/wall/server.ts';
 import {
-  TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Options, type Seat, type State,
+  TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Move, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { ApiError, reasonText, type Api } from '../net/api';
@@ -234,7 +234,11 @@ function showRoom(g0: View) {
     <div class="panel"><h3>방 옵션 <small id="optnote"></small></h3><div id="opts"></div></div>
     <button class="btn" id="invite">🔗 초대 링크 복사</button>
     <button class="btn primary big" id="go">시작</button>
-  </div>`, () => clearInterval(timer));
+  </div>`, () => {
+    clearInterval(timer);
+    unlisten();
+    document.removeEventListener('visibilitychange', onVis);
+  });
   const paint = () => {
     const name = (id: string | null) => (id ? esc(g.names[id] ?? '?') : '기다리는 중…');
     const hs: Side = host() ? 'mine' : 'theirs', gs: Side = host() ? 'theirs' : 'mine';
@@ -257,12 +261,15 @@ function showRoom(g0: View) {
   const change = async () => {
     try {
       g = (await api.act('opts', { id: g.id, opts: readOpts($('#opts')) })).game ?? g;
+      api.ping(g.id);
     } catch (e) {
       toast(reasonText(e));
     }
   };
+  let inFlight = false;
   const poll = async () => {
-    if (busy) return;
+    if (busy || inFlight) return;
+    inFlight = true;
     try {
       const r = await api.act('state', { id: g.id });
       if (!document.querySelector('.screen.room')) return;
@@ -276,8 +283,14 @@ function showRoom(g0: View) {
         toast('방이 닫혔어요');
         void showHome();
       }
+    } finally {
+      inFlight = false;
     }
   };
+  // 상대가 들어오거나 방장이 시작하면 알림이 와서 바로 읽는다. 들어오자마자 '나 왔어요'를 한 번 알린다
+  const unlisten = api.listen(g.id, () => void poll(), () => api.ping(g.id));
+  const onVis = () => document.visibilityState === 'visible' && void poll();
+  document.addEventListener('visibilitychange', onVis);
   $('#out').addEventListener('click', async () => {
     busy = true;
     await api.act('leave', { id: g.id }).catch(() => undefined);
@@ -295,7 +308,9 @@ function showRoom(g0: View) {
   $('#go').addEventListener('click', async () => {
     busy = true;
     try {
-      enter(await api.act('start', { id: g.id }));
+      const r = await api.act('start', { id: g.id });
+      api.ping(g.id);
+      enter(r);
     } catch (e) {
       busy = false;
       toast(reasonText(e));
@@ -370,10 +385,15 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   </div>`, () => {
     clearInterval(poller);
     clearInterval(ticker);
+    unlisten();
+    document.removeEventListener('visibilitychange', onVis);
   });
 
   const st = () => g.state as State;
-  const myTurn = () => !animating && g.status === 'playing' && st().turn === me && st().phase !== 'end';
+  /** 판에서 지금 내 차례인가 (보내는 중 · 보여 주는 중이어도) */
+  const myTurnRaw = () => g.status === 'playing' && st().turn === me && st().phase !== 'end';
+  /** 지금 내가 누를 수 있나: 내 차례이고, 앞 수를 아직 보내는 중이 아니고, 여러 수를 보여 주는 중도 아닐 때 */
+  const myTurn = () => !animating && !sending && myTurnRaw();
   /** 부수기를 고른 판 (보여 주기 · 갈 곳 계산용) */
   const view = (): State => {
     if (broken === null) return st();
@@ -411,7 +431,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   function hintText(): string {
     const s = st();
     if (g.status !== 'playing') return '';
-    if (!myTurn()) return g.kind === 'ai' ? 'AI 가 생각하는 중…' : '상대 차례예요';
+    if (!myTurnRaw()) return g.kind === 'ai' ? 'AI 가 생각하는 중…' : '상대 차례예요';
+    if (sending || animating) return '잠깐만요…';
     if (s.phase === 'place') return `말을 놓을 빈 칸을 누르세요 (${s.pieces[me].filter((c) => c >= 0).length + 1}번째 말)`;
     if (mode.k === 'break') return '부술 벽을 누르세요 (내 말에 붙은 벽)';
     if (mode.k === 'idle') return broken !== null ? '벽을 부쉈어요! 움직일 말을 누르세요' : '움직일 내 말을 누르세요';
@@ -543,10 +564,26 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     showStep();
   }
 
-  async function send(action: string, args: Record<string, unknown>) {
+  /**
+   * 서버에 보낸다. local = 내 수를 이 기기에서 먼저 둔 판 (서버 답을 기다리지 않고 바로 보여 준다 — 서버 한 번에 0.3~1초).
+   * 서버가 거절하면 서버 판으로 되돌린다. 둔 뒤에는 상대에게 알린다 (1:1 이면 상대 화면이 바로 읽는다).
+   */
+  async function send(action: string, args: Record<string, unknown>, local?: State) {
     sending = true;
+    if (local) {
+      g = { ...g, state: local, deadline: null };
+      mode = { k: 'idle' };
+      broken = null;
+      lastPly = local.ply;
+      showStep();
+    }
+    const shownAt = Date.now();
     try {
-      await apply(await api.act(action, args));
+      const r = await api.act(action, args);
+      if (g.kind === 'pvp') api.ping(g.id);
+      // AI 대답이 너무 빨리 오면 내 수를 볼 틈이 없다: 내 수를 먼저 보이고 0.7초는 지나서 AI 수를 보인다
+      if (local && g.kind === 'ai') await wait(Math.max(0, 700 - (Date.now() - shownAt)));
+      await apply(r);
     } catch (e) {
       toast(reasonText(e));
       try {
@@ -554,6 +591,16 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       } catch { /* 다음 읽기에 */ }
     } finally {
       sending = false;
+      if (document.querySelector('.screen.game')) paint();
+    }
+  }
+
+  /** 내 수를 이 기기에서 먼저 둔 판 (규칙이 거절하면 undefined → 서버 답을 기다린다) */
+  function ahead(m: Move): State | undefined {
+    try {
+      return play(st(), me, m);
+    } catch {
+      return undefined;
     }
   }
 
@@ -565,7 +612,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     if (s.phase === 'place') {
       if (h.k === 'cell' && marks().placeChoices?.includes(h.c)) {
         sfx('click');
-        void send('move', { id: g.id, ply: s.ply, move: { k: 'place', c: h.c } });
+        const m = { k: 'place', c: h.c } as const;
+        void send('move', { id: g.id, ply: s.ply, move: m }, ahead(m));
       }
       return;
     }
@@ -605,9 +653,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     }
     if (mode.k === 'wall') {
       if (h.k === 'wall') {
-        const m = { k: 'move', p: mode.p, to: mode.to, w: h.e, ...(broken !== null ? { b: broken } : {}) };
+        const m: Move = { k: 'move', p: mode.p, to: mode.to, w: h.e, ...(broken !== null ? { b: broken } : {}) };
         sfx('chip');
-        void send('move', { id: g.id, ply: st().ply, move: m });
+        void send('move', { id: g.id, ply: st().ply, move: m }, ahead(m));
         return;
       }
       if (h.k === 'cell' && reach(s, me, mode.p).includes(h.c) && freeSides(s.walls, h.c).length) {
@@ -692,6 +740,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       again.disabled = true;
       try {
         const res = await api.act('rematch', { id: g.id });
+        if (g.kind === 'pvp') api.ping(g.id);
         if (res.game && res.game.id !== g.id) return enter(res);
         if (res.game) g = res.game;
         paintAgain();
@@ -705,24 +754,36 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
 
   // 상대 차례 · 결과(재대결 기다림)에서는 자주 읽는다. 내 차례에는 마감 확인만
   let polling = false;
-  const poller = setInterval(async () => {
-    if (sending || animating || polling) return;
-    const waitingOpp = g.status === 'playing' && !myTurn();
+  /** 바쁠 때 온 알림은 끝난 뒤 한 번 더 읽는다 (놓치지 않게) */
+  let again = false;
+  const pollNow = async () => {
+    if (sending || animating || polling) {
+      again = true;
+      return;
+    }
+    again = false;
+    const waitingOpp = g.status === 'playing' && !myTurnRaw();
     const waitingRematch = g.status === 'done' && g.kind === 'pvp' && !g.rematch.some((x) => x.startsWith('x:'));
     if (!waitingOpp && !waitingRematch) return;
+    polling = true;
     try {
       const r = await api.act('state', { id: g.id });
       if (!document.querySelector('.screen.game')) return;
       if (r.game?.next_id && g.status === 'done') {
         return enter(await api.act('rematch', { id: g.id }));
       }
-      polling = true;
       await apply(r);
       resultRepaint?.();
     } catch { /* 다음에 */ } finally {
       polling = false;
+      if (again) setTimeout(() => void pollNow(), 150);
     }
-  }, g.kind === 'ai' ? 2500 : 1200);
+  };
+  // 1:1 은 상대가 둘 때 알림(ping)이 와서 바로 읽고, 폴링은 놓친 알림 대비로 2초마다
+  const poller = setInterval(() => void pollNow(), g.kind === 'ai' ? 2500 : 2000);
+  const unlisten = g.kind === 'pvp' ? api.listen(g.id, () => void pollNow()) : () => undefined;
+  const onVis = () => document.visibilityState === 'visible' && void pollNow();
+  document.addEventListener('visibilitychange', onVis);
   const ticker = setInterval(tick, 250);
   showStep();
 }

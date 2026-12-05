@@ -22,15 +22,54 @@ export interface Api {
   /** 서버 시각 (ms) */
   now(): number;
   act(action: string, args?: Record<string, unknown>): Promise<Reply>;
+  /**
+   * 판 · 방 알림 듣기 (Realtime broadcast `wall-game:<id>`): 상대가 수를 두거나 방에 들어오면 ping 이 와서 바로 다시 읽는다.
+   * 폴링은 그대로 두고 (놓친 알림 대비) 이것은 빠르게 하는 용도만. 돌려준 함수로 끊는다. 테스트 모드는 아무 일도 안 한다.
+   */
+  listen(id: string, onPing: () => void, onReady?: () => void): () => void;
+  /** 듣고 있는 판에 '바뀌었어요' 알리기 */
+  ping(id: string): void;
 }
 
 const FN_TIMEOUT_MS = 15_000;
 
+/** 이름별로 아직 끝나지 않은 채널 나가기 */
+const leaving = new Map<string, Promise<void>>();
+
 export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
   let offset = 0;
+  const channels = new Map<string, ReturnType<SupabaseClient['channel']>>();
   return {
     local: false,
     me,
+    listen(id, onPing, onReady) {
+      // supabase-js 는 같은 이름의 채널이 남아 있으면 그것을 돌려준다. 대기실 → 판처럼 같은 id 로 바로 다시 들으면
+      // 나가는 중인 채널에 subscribe 해서 아무것도 안 온다 (시아대전 channel.ts 와 같은 문제) — 앞의 나가기를 기다리고 남은 것을 치운 뒤 만든다
+      const name = `wall-game:${id}`;
+      let ch: ReturnType<SupabaseClient['channel']> | null = null;
+      let closed = false;
+      void (async () => {
+        await leaving.get(name)?.catch(() => undefined);
+        for (const old of sb.getChannels().filter((c) => c.topic === `realtime:${name}`)) await sb.removeChannel(old).catch(() => undefined);
+        if (closed) return;
+        ch = sb.channel(name, { config: { broadcast: { self: false, ack: false } } });
+        ch.on('broadcast', { event: 'ping' }, () => onPing()).subscribe((status) => {
+          if (status === 'SUBSCRIBED') onReady?.();
+        });
+        channels.set(id, ch);
+      })();
+      return () => {
+        closed = true;
+        if (!ch) return;
+        if (channels.get(id) === ch) channels.delete(id);
+        const done = sb.removeChannel(ch).then(() => undefined, () => undefined);
+        leaving.set(name, done);
+        void done.then(() => leaving.get(name) === done && leaving.delete(name));
+      };
+    },
+    ping(id) {
+      void channels.get(id)?.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => undefined);
+    },
     now: () => Math.floor(Date.now() + offset),
     async act(action, args = {}) {
       const ctrl = new AbortController();
@@ -95,12 +134,16 @@ async function botStep(store: Store & { rows: Map<string, Row> }) {
 export function createLocalApi(name: string): Api {
   const store = memoryStore(() => Date.now(), { local: name, bot: '봇 친구' });
   const bot = params.get('bot') === '1';
+  /** ?lag=<ms>: 서버 왕복 시간 흉내 (기본 60ms) — 느린 연결에서 화면 반응을 시험 */
+  const lag = Math.min(5000, Math.max(0, Number(params.get('lag') ?? 60) || 0));
   return {
     local: true,
     me: 'local',
+    listen: () => () => undefined,
+    ping: () => undefined,
     now: () => Date.now(),
     async act(action, args = {}) {
-      await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, lag));
       try {
         if (bot) await botStep(store);
         return JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;

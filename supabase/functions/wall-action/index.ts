@@ -31,6 +31,18 @@ const fail = (where: string, e: { message: string } | null) => {
   if (e) throw new Error(`${where}: ${e.message}`);
 };
 
+// 같은 인스턴스가 이어서 받는 요청(판 중 0.5~2초마다)은 로그인 확인 · 닉네임 읽기를 다시 하지 않는다 — 한 수에 서버 왕복 2번을 줄인다.
+// 토큰은 getUser 로 한 번 확인한 것만 60초 동안 기억한다 (토큰 만료보다 훨씬 짧다).
+const TOKEN_TTL_MS = 60_000;
+const NAME_TTL_MS = 5 * 60_000;
+const tokenCache = new Map<string, { user: string; at: number }>();
+const nameCache = new Map<string, { name: string; at: number }>();
+function trim<T>(m: Map<string, T>) {
+  while (m.size > 500) m.delete(m.keys().next().value as string);
+}
+/** 판 안에서 쓰는 동작 — 게임이 닫혀도 하던 판은 끝까지 둘 수 있고, 열림 확인 왕복도 줄인다 */
+const IN_GAME = new Set(['state', 'move', 'timeout', 'leave']);
+
 function dbStore(clock: () => number): Store {
   return {
     now: clock,
@@ -74,10 +86,23 @@ function dbStore(clock: () => number): Store {
     },
     async names(ids) {
       const list = [...new Set(ids)].filter((x) => /^[0-9a-f-]{36}$/.test(x));
-      if (!list.length) return {};
-      const { data, error } = await sb.from('profiles').select('id,nickname').in('id', list);
-      fail('names', error);
-      return Object.fromEntries((data ?? []).map((p: { id: string; nickname: string }) => [p.id, p.nickname]));
+      const t = Date.now();
+      const out: Record<string, string> = {};
+      const miss = list.filter((id) => {
+        const c = nameCache.get(id);
+        if (c && t - c.at < NAME_TTL_MS) out[id] = c.name;
+        return !(id in out);
+      });
+      if (miss.length) {
+        const { data, error } = await sb.from('profiles').select('id,nickname').in('id', miss);
+        fail('names', error);
+        for (const p of (data ?? []) as { id: string; nickname: string }[]) {
+          out[p.id] = p.nickname;
+          nameCache.set(p.id, { name: p.nickname, at: t });
+        }
+        trim(nameCache);
+      }
+      return out;
     },
     async stats(user) {
       const [{ data: r, error: e1 }, { data: n, error: e2 }] = await Promise.all([
@@ -96,25 +121,33 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   try {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-    const { data: auth, error: authErr } = await sb.auth.getUser(token);
-    const userId = auth?.user?.id;
-    if (!userId) return authErr && !(authErr.status && authErr.status < 500) ? json({ error: 'auth unavailable' }, 503) : json({ error: 'need login' }, 401);
+    const bodyP = req.json().catch(() => null);
+    const t0 = Date.now();
+    let userId = '';
+    const cached = tokenCache.get(token);
+    if (token && cached && t0 - cached.at < TOKEN_TTL_MS) userId = cached.user;
+    else {
+      const { data: auth, error: authErr } = await sb.auth.getUser(token);
+      userId = auth?.user?.id ?? '';
+      if (!userId) return authErr && !(authErr.status && authErr.status < 500) ? json({ error: 'auth unavailable' }, 503) : json({ error: 'need login' }, 401);
+      tokenCache.set(token, { user: userId, at: t0 });
+      trim(tokenCache);
+    }
 
-    const body = await req.json().catch(() => null);
+    const body = await bodyP;
     const action = typeof body?.action === 'string' ? body.action : '';
     const args = body?.args && typeof body.args === 'object' ? (body.args as Record<string, unknown>) : {};
 
-    // 열림 확인 (관리자는 닫혀도) — 판을 나가는 것 · 보는 것은 닫혀 있어도 된다
-    const { data: chk, error: chkErr } = await sb.rpc('wall_check', { p_user: userId });
-    if (chkErr && !(chkErr.message === 'game closed' && (action === 'leave' || action === 'state'))) {
-      if (chkErr.message === 'need login') return json({ error: 'need login' }, 401);
-      if (chkErr.message === 'game closed') return json({ error: 'game closed' }, 400);
-      throw new Error(chkErr.message);
+    // 열림 확인 (관리자는 닫혀도): 새 판 · 방에 들어가는 동작만. 판 안의 동작은 내 판인지만 server.ts 가 확인한다
+    if (!IN_GAME.has(action)) {
+      const { error: chkErr } = await sb.rpc('wall_check', { p_user: userId });
+      if (chkErr) {
+        if (chkErr.message === 'need login') return json({ error: 'need login' }, 401);
+        if (chkErr.message === 'game closed') return json({ error: 'game closed' }, 400);
+        throw new Error(chkErr.message);
+      }
     }
-    const base = Date.now();
-    const serverNow = Number(chk?.now);
-    const offset = Number.isFinite(serverNow) ? serverNow - base : 0;
-    const out = await act(dbStore(() => Date.now() + offset), userId, action, args);
+    const out = await act(dbStore(() => Date.now()), userId, action, args);
     return json(out);
   } catch (e) {
     if (e instanceof ActError) return json({ error: e.message }, e.message === 'busy' ? 503 : 400);
