@@ -61,12 +61,12 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .rooms { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
 .rooms ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .rooms .empty { color: var(--ink-soft); font-size: 14px; padding: 8px 2px; }
-.room {
+.room-item {
   width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; text-align: left;
   background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 8px 10px; font-size: 16px;
 }
-.room small { color: var(--ink-soft); font-size: 12px; }
-.room.resume { background: var(--panel-strong); }
+.room-item small { color: var(--ink-soft); font-size: 12px; }
+.room-item.resume { background: var(--panel-strong); }
 .sub-btns { display: flex; justify-content: center; gap: 8px; }
 
 /* ---------- 아래 창 ---------- */

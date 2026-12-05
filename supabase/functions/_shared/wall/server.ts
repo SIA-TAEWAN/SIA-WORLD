@@ -320,7 +320,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
         await closeOld(store, user, r0.id);
         const nx = await store.insert(freshAi(store, user, r0.level ?? 'normal', r0.opts));
         const r = { ...r0, next_id: nx.id, rematch: [...r0.rematch, user] };
-        if (!(await store.save(r, r0.version))) return 'conflict';
+        if (!(await store.save(r, r0.version))) return dropped(store, nx);
         return reply(nx);
       }
       const other = r0.host === user ? r0.guest : r0.host;
@@ -338,12 +338,21 @@ async function once(store: Store, user: string, action: string, a: Record<string
         deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
       });
       const r = { ...r0, rematch: votes, next_id: nx.id };
-      if (!(await store.save(r, r0.version))) return 'conflict';
+      if (!(await store.save(r, r0.version))) return dropped(store, nx);
       return reply(nx);
     }
     default:
       throw new ActError('bad action');
   }
+}
+
+/**
+ * 재대결 새 판을 만든 뒤 예전 판에 이어 적지 못했으면 (그사이 누가 먼저 이었다) 새 판을 버린다.
+ * 버리지 않으면 아무도 두지 않는 '두는 중' 판이 남아, 나중에 새 판을 열 때 closeOld 가 기권 패로 기록한다.
+ */
+async function dropped(store: Store, nx: Row): Promise<'conflict'> {
+  await store.save({ ...nx, status: 'cancelled', deadline: null }, nx.version);
+  return 'conflict';
 }
 
 /** 표에서 읽은 줄을 Row 로 (Edge Function · 테스트) */
@@ -418,7 +427,7 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       return { status: 'done', coins: {} };
     },
     async names(ids) {
-      return Object.fromEntries(ids.map((i) => [i, names[i] ?? (i === 'bot' ? 'AI' : i)]));
+      return Object.fromEntries(ids.map((i) => [i, names[i] ?? i]));
     },
     async stats(user) {
       return { ...statOf(user) };
