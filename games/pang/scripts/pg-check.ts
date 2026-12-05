@@ -116,19 +116,19 @@ ok(s?.lives === 5 && Object.keys(s.stars).length === 0, `처음 상태 ${JSON.st
 ok((await call(a, 'select public.pang_finish($1, true, 3000000, 10) r', ['00000000-0000-0000-0000-000000000000'])).error !== undefined, '옛 pang_finish 는 없다');
 ok((await call(a, 'select public.pang_start(2) r')).error?.includes('locked stage') === true, '안 열린 판');
 
-const r1 = (await call(a, 'select public.pang_start(1) r')).ok;
+const T1 = '11111111-1111-4111-8111-111111111111';
+const r1 = (await call(a, 'select public.pang_start(1, $1) r', [T1])).ok;
 ok(typeof r1?.run === 'string' && Number.isInteger(r1.seed) && r1.seed >= 0 && r1.seed <= 4294967295 && r1.lives === 4, `시작 + 서버 시드 ${JSON.stringify(r1)}`);
-const again = (await call(a, 'select public.pang_start(1) r')).ok;
-ok(again?.run === r1.run && again.seed !== r1.seed && again.lives === 4, `2분 안 재시도는 같은 판 · 목숨 그대로 · 새 시드 ${r1.seed} → ${again?.seed}`);
-const seeds = new Set([r1.seed, again.seed]);
-for (let i = 0; i < 4; i++) seeds.add((await call(a, 'select public.pang_start(1) r')).ok?.seed);
-ok(seeds.size === 6 && Number((await db.query('select lives from public.pang_profiles where user_id = $1', [a])).rows[0]['lives']) === 4, '다시 시작할 때마다 다른 판 (같은 판을 공짜로 거듭 보지 못함)');
-const stale = play(1, r1.seed, true);
-r1.seed = Number((await db.query('select seed from public.pang_runs where id = $1', [r1.run])).rows[0]['seed']);
-await backdate(r1.run, 600);
-const staleRes = (await finish(a, r1.run, stale.log)).error;
-ok(staleRes !== undefined, `옛 시드로 둔 기록은 거절 (${staleRes})`);
-await backdate(r1.run, 0);
+const again = (await call(a, 'select public.pang_start(1, $1) r', [T1])).ok;
+ok(again?.run === r1.run && again.seed === r1.seed && again.lives === 4, `같은 시작 요청(p_try)을 다시 보냄 = 같은 판 · 같은 시드 · 목숨 그대로 ${JSON.stringify(again)}`);
+const fresh = (await call(a, 'select public.pang_start(1) r')).ok;
+ok(fresh?.run !== r1.run && fresh.lives === 3, `요청 표시 없이(또는 새 요청) 다시 시작 = 새 판 · 목숨 하나 ${JSON.stringify(fresh)}`);
+const fresh2 = (await call(a, 'select public.pang_start(1, $1) r', ['22222222-2222-4222-8222-222222222222'])).ok;
+ok(fresh2?.run !== r1.run && fresh2.run !== fresh.run && fresh2.lives === 2, '다른 요청 표시 = 새 판 · 목숨 하나');
+ok(Number((await db.query('select seed from public.pang_runs where id = $1', [r1.run])).rows[0]['seed']) === r1.seed, '다른 시작이 먼저 시작한 판의 시드를 바꾸지 않는다');
+// 아래 확인은 목숨 4개에서 이어 간다
+await db.query('update public.pang_profiles set lives = 4 where user_id = $1', [a]);
+await db.query('delete from public.pang_runs where id = any($1::uuid[])', [[fresh.run, fresh2.run]]);
 const win1 = play(1, r1.seed, true);
 ok((await call(a, 'select public.pang_finish_verified($1, $2, $3, null, null) r', [a, r1.run, { stage: 1, won: true, score: 3000000, swaps: 5 }])).error?.includes('permission') === true, '사용자는 pang_finish_verified 를 못 부름');
 ok((await finish(a, r1.run, win1.log)).error?.includes('too fast') === true, '너무 빨리 끝냄');

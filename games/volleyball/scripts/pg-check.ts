@@ -250,7 +250,7 @@ ok((await finish(b, o.ok.match, { v: 1, side: 0, end: 10, inp: [], sw: [], pk: [
 {
   const { id } = await startMatch(a, b, 'room5');
   const rb = await rank(b);
-  const fl = await finish(a, id, { v: 1, side: 0, end: 900, inp: [], sw: [], pk: [], left: 900, oppWins: false, sc: [0, 1] } as Part);
+  const fl = await finish(a, id, { v: 1, side: 0, end: 900, inp: [], sw: [], pk: [], take: 600, left: 900, oppWins: false, sc: [0, 1] } as Part);
   ok(fl.ok?.status === 'done' && (await matchRow(id)).winner_id === null, `AI와 혼자 하다 나감 → 나간 사람 패만 ${JSON.stringify(fl.ok)}`);
   ok(JSON.stringify(await rank(b)) === JSON.stringify(rb), '그때 b 전적은 그대로');
 }
@@ -432,9 +432,10 @@ const aiAge = (id: string, sec: number) => db.query(`update public.ai_matches se
   const g3 = playAi(3, { reseed: 31 });
   await aiAge(st3.id, Math.max(0, (g3.part.end - 700) / 60));
   ok((await finishAi(d, st3.id, g3.part)).error?.includes('too long') === true, '흐른 시간보다 긴 기록은 거절');
-  // 씨앗 없이 연 판(옛 ai_match_start 직접) → 다시 돌려 볼 수 없다
-  const raw = (await call(d, "select public.ai_match_start('volleyball', 'normal', 'tiger') r")).ok;
-  ok((await svc('select public.volleyball_ai_load($1, $2) r', [d, raw.id])).ok?.seed === null, '씨앗 없이 연 판은 씨앗이 없다 (volleyball-finish 가 no match)');
+  // 씨앗 없이 판을 여는 길(ai_match_start 직접)은 막혔다. 그래도 그런 판이 있으면(옛 판) 다시 돌려 볼 수 없다
+  ok((await call(d, "select public.ai_match_start('volleyball', 'normal', 'tiger') r")).error?.includes('permission') === true, 'ai_match_start 직접 못 부름');
+  const raw = (await svc("select public.ai_match_start('volleyball', 'normal', 'tiger') r")).ok;
+  if (raw?.id) ok((await svc('select public.volleyball_ai_load($1, $2) r', [d, raw.id])).ok?.seed === null, '씨앗 없이 연 판은 씨앗이 없다 (volleyball-finish 가 no match)');
 }
 
 console.log(`${checks - fails}/${checks} 통과`);

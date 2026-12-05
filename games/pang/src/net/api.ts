@@ -7,7 +7,7 @@ import { worldSupabase } from './world';
 /**
  * 서버 약속 (PRD 'SIA-WORLD 연동', 111_pang.sql · 179_pang_verify.sql) — 이것만 부른다:
  *   pang_state() → { stars: {스테이지: 별}, best: {스테이지: 최고 점수}, siaCoins, lives, nextLife, admin }
- *   pang_start(p_stage) → { run, seed, lives, nextLife }           ('locked stage' · 'bad stage' · 'no lives') — 판 시드는 서버가 고른다
+ *   pang_start(p_stage, p_try) → { run, seed, lives, nextLife }           ('locked stage' · 'bad stage' · 'no lives') — 판 시드는 서버가 고른다
  *   Edge Function pang-finish { rules, runId, log, won, score } → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match }
  *     서버가 같은 엔진(supabase/functions/_shared/pang)으로 시드부터 바꾸기 기록(log)을 끝까지 다시 돌린 결과만 기록한다.
  *     거절 ('bad run' · 'too fast' · 'bad score' · 'bad log' · 'bad move' · 'not over' · 'after end' · 'old rules' …)은 다시 보내지 않는다.
@@ -272,6 +272,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
       clearTimeout(timer);
     }
   };
+  const startTries = new Map<number, string>();
   return {
     async themes() { return normalizeThemes(await call('pang_themes')); },
     async buyTheme(id) {
@@ -288,7 +289,12 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
       return { stars: numMap(d.stars), best: numMap(d.best), siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, LIVES.max), nextLife: num(d.nextLife, 0), admin: d.admin === true };
     },
     async start(stage) {
-      const d = await call('pang_start', { p_stage: stage });
+      // 같은 스테이지의 시작 요청이 답을 못 받았으면 같은 p_try 로 다시 보낸다 → 서버가 같은 판을 돌려준다 (목숨 그대로).
+      // 답을 받으면 지운다: 다시 하기 · 다시 시작은 새 요청 = 새 판 (목숨 하나)
+      const tryId = startTries.get(stage) ?? newTryId();
+      startTries.set(stage, tryId);
+      const d = await call('pang_start', { p_stage: stage, p_try: tryId });
+      startTries.delete(stage);
       if (typeof d.run !== 'string' || !Number.isInteger(Number(d.seed))) throw new Error('no run');
       return { run: d.run, seed: Number(d.seed), lives: num(d.lives, 0), nextLife: num(d.nextLife, 0) };
     },
@@ -317,4 +323,15 @@ export async function getApi(local: boolean): Promise<PangApi> {
   if (!local) return createSupabaseApi(await worldSupabase());
   const coins = new URLSearchParams(location.search).get('coins');
   return createLocalApi(safeStore(), undefined, undefined, /[?&]admin=1\b/.test(location.search), coins ? Math.max(0, Number(coins) || 0) : null);
+}
+
+/** 시작 요청 표시 (uuid). randomUUID 가 없는 옛 Safari 는 직접 만든다 */
+function newTryId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

@@ -101,7 +101,19 @@ describe('179: 서버가 다시 돌린 결과만 기록', () => {
     expect(t).toContain('grant execute on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) to service_role;');
     expect(t).not.toMatch(/grant execute on function public\.pang_finish_verified[^;]*authenticated/);
   });
-  it('pang_start 는 144 그대로 + 서버 시드 (재시도로 돌려주는 판도 새 시드 — 같은 판을 공짜로 다시 보지 못하게)', () => {
+  it('pang_start (최신: 20261205064854_pang_start_retry.sql): 같은 시작 요청(p_try)만 같은 판 · 같은 시드, 아니면 새 판에 목숨 하나', () => {
+    const n = lf(readFileSync(new URL('../../../supabase/migrations/20261205064854_pang_start_retry.sql', import.meta.url), 'utf8'));
+    const at2 = n.indexOf('create or replace function public.pang_start(p_stage int, p_try uuid default null)');
+    expect(at2).toBeGreaterThan(0);
+    const b2 = n.slice(at2, n.indexOf('$$;', at2)).replace(/\s+/g, ' ');
+    const reuse2 = b2.slice(b2.indexOf('if p_try is not null then'), b2.indexOf('if not adm then'));
+    expect(reuse2).toContain('pr.try_id = p_try');
+    expect(reuse2).not.toContain('random()');
+    expect(reuse2).not.toContain('left_ - 1');
+    expect(b2).toContain("perform public._require_open('pang');");
+    expect(n).toContain('grant execute on function public.pang_start(int, uuid) to authenticated;');
+  });
+  it('(옛) 179 pang_start: 서버 시드', () => {
     const at = t.indexOf('create or replace function public.pang_start(p_stage int)');
     const b = t.slice(at, t.indexOf('$$;', at)).replace(/\s+/g, ' ');
     expect(b).toContain('p_stage > public._pang_last()');

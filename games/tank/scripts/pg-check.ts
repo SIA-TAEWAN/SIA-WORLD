@@ -368,7 +368,8 @@ const f9 = (await call(d, 'select public.tank_ai_forfeit($1) r', [st9.id])).ok;
 ok(f9?.status === 'lost' && f9.losses === after6.losses + 1 && (await coins(d)) === coins9, `20초 뒤 나가기 → 패배 ${JSON.stringify(f9)}`);
 ok((await call(c, 'select public.tank_ai_forfeit($1) r', [st9.id])).ok?.status === 'none', '남의 판은 못 건드림');
 // 배구 ai_match_finish 는 그대로
-const v1 = (await call(d, `select public.ai_match_start('volleyball', 'normal', 'tiger') r`)).ok;
+ok((await call(d, `select public.ai_match_start('volleyball', 'normal', 'tiger') r`)).error?.includes('permission') === true, 'ai_match_start 직접 못 부름 (래퍼만)');
+const v1 = (await call(d, `select public.volleyball_ai_start('tiger') r`)).ok;
 await db.query(`update public.ai_matches set started_at = now() - interval '1 minute' where id = $1`, [v1.id]);
 // 188 부터 배구 AI 판도 volleyball-finish → ai_match_finish_verified 로만 기록된다 (같은 도우미를 같이 씀)
 const vf = await svc('select public.ai_match_finish_verified($1, $2, true) r', [d, v1.id]);

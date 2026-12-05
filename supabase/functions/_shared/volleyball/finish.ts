@@ -24,7 +24,10 @@ export function decide(seed: number, liveMs: number, host: Part | null, guest: P
   for (const p of [host, guest]) {
     if (p?.left == null) continue;
     const sc = p.sc ?? [0, 0];
-    return { kind: p.oppWins === false ? 'forfeit_solo' : 'forfeit', left: Math.min(sc[0], 3), right: Math.min(sc[1], 3), winner: null, leaver: p.side };
+    // '상대도 이미 없었다(oppWins false)'는 그 몫이 상대 자리를 이어받았을 때(take)만 믿는다 (전체검사 12-05):
+    // 그러지 않으면 지고 있던 쪽이 { left, oppWins: false } 만 보내 상대의 승리를 지울 수 있었다
+    const solo = p.oppWins === false && p.take != null;
+    return { kind: solo ? 'forfeit_solo' : 'forfeit', left: Math.min(sc[0], 3), right: Math.min(sc[1], 3), winner: null, leaver: p.side };
   }
   if (!host) {
     // 4) 상대 몫만: 방장이 사라져 상대 기기의 AI 가 이어받았다. 받은 스냅샷이 이어받기 전에 끊겼어야 한다

@@ -32,7 +32,8 @@ const pause = (attempt: number) => new Promise((ok) => setTimeout(ok, 30 + Math.
 
 /** 소금 친 해시 앞 12자 (기기 · IP 원래 값은 남기지 않는다) */
 async function tag(kind: string, v: string): Promise<string> {
-  const salt = Deno.env.get('SUPABASE_URL') ?? '';
+  // 소금은 비밀이어야 한다 (공개된 SUPABASE_URL 이면 IP 40억 개를 다 해 보면 풀린다)
+  const salt = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${kind}:${v}`));
   return kind + ':' + [...new Uint8Array(buf)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -90,7 +91,8 @@ Deno.serve(async (req) => {
       }
       const worldChanged = r.worldChanged || netChanged;
       const reply = (coins: number) => json({
-        now: t, me: userId, profile: r.state.profile, world: r.state.world, names: loaded.names ?? {}, plays, coins,
+        // 기기 · IP 표시(net)는 서버만 본다 — 남에게 보내지 않는다
+        now: t, me: userId, profile: r.state.profile, world: { ...r.state.world, net: {} }, names: loaded.names ?? {}, plays, coins,
         nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
       });
 

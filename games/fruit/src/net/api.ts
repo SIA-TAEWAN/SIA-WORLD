@@ -178,7 +178,7 @@ export function normalizeInfo(d: unknown): FruitInfo {
 export function normalizeFinish(d: unknown): FinishResult {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
-    score: num(o.score), verified: o.verified !== false, best: num(o.best), weekBest: num(o.weekBest), topFruit: num(o.topFruit), newBest: !!o.newBest,
+    score: num(o.score), verified: o.verified === true, best: num(o.best), weekBest: num(o.weekBest), topFruit: num(o.topFruit), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
   };
 }

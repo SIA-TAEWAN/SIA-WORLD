@@ -69,7 +69,10 @@ for (const f of files) {
     else {
       key = `${rest[0]}/`;
       // <게임>-finish · <게임>-action 폴더는 그 게임 패키지 (nyang-action → games/nyang), 그 밖(game-action · game-timeout)은 맞고·카지노
-      const g = rest[0].match(/^([a-z]+)-(finish|action)$/)?.[1];
+      // 함수 이름과 패키지 폴더가 다른 것: race-finish → games/running (규칙 폴더도 _shared/race)
+      const ALIAS = { race: 'running' };
+      const g0 = rest[0].match(/^([a-z]+)-(finish|action)$/)?.[1];
+      const g = g0 ? ALIAS[g0] ?? g0 : undefined;
       if (g && g !== 'game' && fs.existsSync(`games/${g}/package.json`)) pick.add(`games/${g}`);
       else pick.add('games');
     }

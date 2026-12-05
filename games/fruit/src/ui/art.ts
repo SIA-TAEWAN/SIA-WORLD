@@ -110,7 +110,10 @@ export function sprite(level: number, px: number, grey = false, shadow = false):
 
 /** (X, Y) 를 몸통 가운데로, 몸통 반지름 r (지금 좌표계 단위) 로 그린다. dpr·배율은 pxPer(= 좌표 1 이 몇 px 인가)로 알려 준다 */
 export function drawFruit(x: CanvasRenderingContext2D, level: number, X: number, Y: number, r: number, pxPer: number, angle = 0, grey = false, shadow = false) {
-  const sp = sprite(level, r * pxPer, grey, shadow);
+  // 크기를 약 9% 간격의 칸으로 올려 잡아 그 그림을 줄여 그린다: 자라는 · 튀는 과일이 프레임마다 새 그림을 만들어
+  // 캐시가 넘치고(300개) 가만히 있는 그림까지 다 버리던 것을 막는다 (그림 수 = 단계 × 몇 칸)
+  const want = Math.max(2, r * pxPer);
+  const sp = sprite(level, Math.pow(2, Math.ceil(Math.log2(want) * 8) / 8), grey, shadow);
   const u = r / sp.r;
   if (angle) { x.save(); x.translate(X, Y); x.rotate(angle); x.drawImage(sp.cv, -sp.ax * u, -sp.ay * u, sp.cv.width * u, sp.cv.height * u); x.restore(); }
   else x.drawImage(sp.cv, X - sp.ax * u, Y - sp.ay * u, sp.cv.width * u, sp.cv.height * u);

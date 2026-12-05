@@ -4,6 +4,9 @@
  */
 import Phaser from 'phaser';
 
+/** 그리지 않는 걸음에 쓰는 붓: 어떤 그리기 호출도 아무 일 않고 자기를 돌려준다 (붓 호출을 이어 쓰는 곳도 있어) */
+const NOOP: any = new Proxy({}, { get: () => () => NOOP });
+
 interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; color: number; kind: 0 | 1 | 2 | 3; rot?: number; delay?: number }
 interface Ring { x: number; y: number; r0: number; r1: number; life: number; max: number; color: number; width: number; flat: number }
 interface Bolt { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number }
@@ -150,11 +153,14 @@ export class Fx {
   update(delta = 1000 / 60) {
     this.acc = Math.min(this.acc + delta, 100);
     const STEP = 1000 / 60;
-    while (this.acc >= STEP - 0.01) { this.acc -= STEP; this.step(); }
+    let n = 0;
+    while (this.acc >= STEP - 0.01) { this.acc -= STEP; n++; }
+    // 밀린 걸음은 움직이기만 하고, 그리기는 마지막 걸음 한 번만 (느린 폰의 긴 프레임에서 같은 그림을 여러 번 그리던 것)
+    for (let i = 0; i < n; i++) this.step(i === n - 1);
   }
 
-  private step() {
-    const g = this.g, ad = this.add;
+  private step(draw = true) {
+    const g = draw ? this.g : NOOP, ad = draw ? this.add : NOOP;
     g.clear(); ad.clear();
     this.parts = this.parts.filter((p) => {
       p.life--;
