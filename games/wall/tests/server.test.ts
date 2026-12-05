@@ -95,6 +95,29 @@ describe('1:1 방', () => {
   });
 });
 
+describe('재대결이 엇갈릴 때', () => {
+  it('새 판을 만든 뒤 예전 판 저장이 어긋나면 새 판은 버려지고 남지 않는다', async () => {
+    const { store } = world();
+    const g = (await act(store, 'a', 'ai', { level: 'easy' })).game!;
+    const s = store.rows.get(g.id)!;
+    store.rows.set(g.id, { ...s, status: 'done', state: { ...s.state!, phase: 'end', result: { score: [1, 0], winner: 0, reason: 'normal' } } });
+    // 예전 판 저장을 한 번 실패시킨다 (그사이 누가 바꾼 것처럼)
+    const save = store.save.bind(store);
+    let fail = true;
+    store.save = async (r, v) => {
+      if (fail && r.id === g.id) {
+        fail = false;
+        return false;
+      }
+      return save(r, v);
+    };
+    const nx = (await act(store, 'a', 'rematch', { id: g.id })).game!;
+    const playing = [...store.rows.values()].filter((r) => r.status === 'playing');
+    expect(playing.map((r) => r.id)).toEqual([nx.id]);
+    expect(store.rows.get(g.id)!.next_id).toBe(nx.id);
+  });
+});
+
 describe('AI 대전', () => {
   it('내가 두면 AI 가 바로 대답하고, 끝까지 · 다시 하기', async () => {
     const { store, tick } = world();

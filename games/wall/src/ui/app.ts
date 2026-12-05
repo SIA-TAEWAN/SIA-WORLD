@@ -131,12 +131,12 @@ async function showHome() {
     resume = r.active ?? null;
     const list = $('#rooms');
     const items = (r.rooms ?? []).map((x) =>
-      `<li><button class="room" data-id="${x.id}"><b data-nobrand>${esc(x.name)}</b>의 방<small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></button></li>`);
-    if (resume) items.unshift(`<li><button class="room resume" data-id="${resume}">▶ 하던 판으로 돌아가기</button></li>`);
+      `<li><button class="room-item" data-id="${x.id}"><b data-nobrand>${esc(x.name)}</b>의 방<small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></button></li>`);
+    if (resume) items.unshift(`<li><button class="room-item resume" data-id="${resume}">▶ 하던 판으로 돌아가기</button></li>`);
     list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요. 방을 만들어 친구를 불러 보세요!</li>';
   };
   $('#rooms').addEventListener('click', async (e) => {
-    const b = (e.target as Element).closest<HTMLButtonElement>('button.room');
+    const b = (e.target as Element).closest<HTMLButtonElement>('button.room-item');
     if (!b) return;
     sfx('click');
     try {
@@ -307,7 +307,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let mode: Mode = { k: 'idle' };
   let broken: number | null = null;
   let sending = false;
-  let timedOut = -1;
+  /** 마지막으로 시간 초과를 알린 때 (서버 시계가 조금 늦어 아직이라고 하면 2.5초 뒤 다시) */
+  let timeoutSent = 0;
   let lastPly = g.state?.ply ?? -1;
   let record = record0;
   let resultShown = false;
@@ -400,8 +401,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       el.classList.toggle('low', left <= 5);
     });
     // 내 시간이 다 됐으면 서버에 알린다 (서버가 마감을 확인하고 대신 둔다)
-    if (myTurn() && g.deadline !== null && api.now() > g.deadline + 1600 && timedOut !== st().ply && !sending) {
-      timedOut = st().ply;
+    if (myTurn() && g.deadline !== null && api.now() > g.deadline + 1600 && Date.now() - timeoutSent > 2500 && !sending) {
+      timeoutSent = Date.now();
       void send('timeout', { id: g.id });
     }
   }
@@ -534,6 +535,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       <div class="row"><button class="btn" id="home">홈으로</button><button class="btn primary" id="again">재대결</button></div>
       <button class="link" id="see">판 보기</button></div>`;
     app().appendChild(w);
+    $('#res').classList.add('hidden');
     const again = $<HTMLButtonElement>('#again', w);
     const paintAgain = () => {
       const left = g.rematch.some((x) => x.startsWith('x:') && x !== `x:${api.me}`);

@@ -3,7 +3,9 @@
  * 테스트 모드(?local=1, 개발 서버 · localhost 전용)는 같은 server.ts 를 이 기기 메모리에서 돌린다 (AI 대전만 실제로 할 수 있다).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { act, memoryStore, ActError, type Reply } from '../../../../supabase/functions/_shared/wall/server.ts';
+import { act, memoryStore, ActError, type Reply, type Row, type Store } from '../../../../supabase/functions/_shared/wall/server.ts';
+import { TURN_MS } from '../../../../supabase/functions/_shared/wall/rules.ts';
+import { aiRng, decide } from '../../../../supabase/functions/_shared/wall/ai.ts';
 import { worldSupabase } from './world';
 
 const loc = typeof location === 'undefined' ? null : location;
@@ -69,9 +71,30 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
   };
 }
 
+/**
+ * 테스트 모드의 봇 상대 (?bot=1): 내가 만든 방에 1초 뒤 들어오고, 자기 차례면 0.7초 뒤 쉬움 AI 로 두고, 재대결을 받아 준다.
+ * 1:1 화면(대기실 · 상대 차례 · 재대결)을 서버 없이 시험하는 용도. 내가 서버를 부를 때마다 한 걸음씩 움직인다.
+ */
+async function botStep(store: Store & { rows: Map<string, Row> }) {
+  const t = Date.now();
+  for (const r of [...store.rows.values()]) {
+    try {
+      if (r.kind !== 'pvp') continue;
+      if (r.status === 'waiting' && r.host === 'local' && !r.guest && t - r.touched_at > 1000) await act(store, 'bot', 'join', { id: r.id });
+      else if (r.status === 'playing' && r.guest === 'bot' && r.state && r.state.turn === 1 && r.deadline !== null && t > r.deadline - TURN_MS + 700) {
+        const m = decide(r.state, 1, 'easy', aiRng(r.state));
+        if (m) await act(store, 'bot', 'move', { id: r.id, ply: r.state.ply, move: m });
+      } else if (r.status === 'done' && r.guest === 'bot' && r.rematch.includes('local') && !r.rematch.includes('bot') && !r.next_id) {
+        await act(store, 'bot', 'rematch', { id: r.id });
+      }
+    } catch { /* 봇은 실패해도 다음에 */ }
+  }
+}
+
 /** 테스트 모드: 같은 server.ts 를 메모리 저장소로 */
 export function createLocalApi(name: string): Api {
-  const store = memoryStore(() => Date.now(), { local: name });
+  const store = memoryStore(() => Date.now(), { local: name, bot: '봇 친구' });
+  const bot = params.get('bot') === '1';
   return {
     local: true,
     me: 'local',
@@ -79,6 +102,7 @@ export function createLocalApi(name: string): Api {
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, 60));
       try {
+        if (bot) await botStep(store);
         return JSON.parse(JSON.stringify(await act(store, 'local', action, args))) as Reply;
       } catch (e) {
         if (e instanceof ActError) throw new ApiError(e.message);
