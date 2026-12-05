@@ -1,0 +1,589 @@
+/**
+ * 시아벽바둑 화면: 홈(전적 · AI 대전 · 방 만들기 · 열린 방) → 대기실(1:1) → 판 → 결과(재대결).
+ * 판은 서버가 심판이라 화면은 수를 만들어 보내고 돌려받은 판을 그리기만 한다.
+ * 상대 차례 · 대기실 · 결과 화면에서는 판을 자주 다시 읽는다 (상대가 둔 수 · 들어온 사람 · 재대결).
+ */
+import type { Reply, View } from '../../../../supabase/functions/_shared/wall/server.ts';
+import {
+  breakable, clone, freeSides, reach, territory, type FirstOpt, type Options, type Seat, type State,
+} from '../../../../supabase/functions/_shared/wall/rules.ts';
+import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
+import { ApiError, reasonText, type Api } from '../net/api';
+import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
+import { SEAT_COLOR, boardSvg, hitOf, logoSvg, type Marks } from './board';
+
+const app = () => document.querySelector<HTMLElement>('#app')!;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
+
+let api: Api;
+let user: WorldUser;
+let sound: SoundModule | null = null;
+const sfx = (name: string) => sound?.play(name);
+
+/** 지금 화면을 떠날 때 할 일 (타이머 끄기) */
+let cleanup: (() => void) | null = null;
+function setScreen(html: string, onLeave?: () => void) {
+  cleanup?.();
+  cleanup = onLeave ?? null;
+  document.querySelector('.sheet-wrap')?.remove();
+  app().innerHTML = html;
+}
+
+function toast(msg: string) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  app().appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+function sheet(html: string): HTMLElement {
+  document.querySelector('.sheet-wrap')?.remove();
+  const w = document.createElement('div');
+  w.className = 'sheet-wrap';
+  w.innerHTML = `<div class="sheet">${html}</div>`;
+  w.addEventListener('click', (e) => {
+    if (e.target === w) w.remove();
+  });
+  app().appendChild(w);
+  return w;
+}
+
+export async function startApp(a: Api, u: WorldUser) {
+  api = a;
+  user = u;
+  loadSound().then((s) => {
+    sound = s;
+    s.playBgm('wall', 'main');
+  }, () => undefined);
+  // 초대 링크 (?room=<id>) 로 왔으면 바로 들어간다
+  const room = new URLSearchParams(location.search).get('room');
+  if (room) {
+    history.replaceState(null, '', location.pathname + location.search.replace(/([?&])room=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+    try {
+      return enter(await api.act('join', { id: room }));
+    } catch (e) {
+      toast(reasonText(e));
+    }
+  }
+  await showHome();
+}
+
+// ---------------- 옵션 고르기 ----------------
+
+const FIRST_LABEL = (ai: boolean): Record<FirstOpt, string> =>
+  ai ? { random: '무작위', host: '나 먼저', guest: 'AI 먼저' } : { random: '무작위', host: '방장 먼저', guest: '상대 먼저' };
+
+function optsHtml(o: Options, ai: boolean) {
+  const seg = (name: string, items: [string, string][], cur: string) =>
+    `<div class="seg" data-name="${name}">${items.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  return `<label>선 정하기</label>${seg('first', Object.entries(FIRST_LABEL(ai)) as [string, string][], o.first)}
+    <label>벽 부수기 <small>한 사람당 한 판에 한 번</small></label>${seg('breaker', [['off', '끔'], ['on', '켬']], o.breaker ? 'on' : 'off')}`;
+}
+function readOpts(root: ParentNode): Options {
+  const v = (n: string) => root.querySelector(`.seg[data-name="${n}"] .on`)?.getAttribute('data-v') ?? '';
+  return { first: (v('first') || 'random') as FirstOpt, breaker: v('breaker') === 'on' };
+}
+function wireSegs(root: ParentNode, onChange?: () => void) {
+  root.querySelectorAll('.seg').forEach((seg) => {
+    seg.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('button');
+      if (!b) return;
+      seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      sfx('toggle');
+      onChange?.();
+    });
+  });
+}
+
+// ---------------- 홈 ----------------
+
+async function showHome() {
+  setScreen(`<div class="screen home">
+    <header class="top"><a class="btn small" href="${worldHome()}">🌏</a><span class="me" data-nobrand>${esc(user.nickname)}</span><button class="btn small" id="snd">⚙️</button></header>
+    <div class="title">${logoSvg()}<h1>시아벽바둑</h1><p>말을 움직이고 벽을 세워 더 넓은 땅을 차지하세요</p></div>
+    <div class="stats panel" id="stats">전적 불러오는 중…</div>
+    <div class="main-btns"><button class="btn primary big" id="ai">🤖 AI 대전</button><button class="btn big" id="mk">👥 방 만들기</button></div>
+    <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
+    <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
+  </div>`, () => clearInterval(timer));
+  $('#snd').addEventListener('click', () => sound?.openSoundSettings());
+  $('#rank').addEventListener('click', () => void openWorldRanking(user.userId).then((ok) => !ok && toast('랭킹은 로그인하면 볼 수 있어요')));
+  $('#help').addEventListener('click', showRules);
+  $('#ai').addEventListener('click', aiSheet);
+  $('#mk').addEventListener('click', roomSheet);
+  let resume: string | null = null;
+  const refresh = async () => {
+    let r: Reply;
+    try {
+      r = await api.act('lobby');
+    } catch (e) {
+      if (e instanceof ApiError && e.message === 'game closed') {
+        $('#stats').textContent = '지금은 닫혀 있는 게임이에요';
+        clearInterval(timer);
+      }
+      return;
+    }
+    if (!document.querySelector('.screen.home')) return;
+    const st = r.stats;
+    if (st) $('#stats').innerHTML = `전적 <b>${st.wins}승 ${st.losses}패</b> · 오늘 AI 기록 <b>${st.aiToday}/${PER_DAY}</b>`;
+    resume = r.active ?? null;
+    const list = $('#rooms');
+    const items = (r.rooms ?? []).map((x) =>
+      `<li><button class="room" data-id="${x.id}"><b data-nobrand>${esc(x.name)}</b>의 방<small>선 ${FIRST_LABEL(false)[x.opts.first]} · 벽 부수기 ${x.opts.breaker ? '켬' : '끔'}</small></button></li>`);
+    if (resume) items.unshift(`<li><button class="room resume" data-id="${resume}">▶ 하던 판으로 돌아가기</button></li>`);
+    list.innerHTML = items.join('') || '<li class="empty">열린 방이 없어요. 방을 만들어 친구를 불러 보세요!</li>';
+  };
+  $('#rooms').addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button.room');
+    if (!b) return;
+    sfx('click');
+    try {
+      const id = b.dataset.id!;
+      enter(b.classList.contains('resume') ? await api.act('state', { id }) : await api.act('join', { id }));
+    } catch (err) {
+      toast(reasonText(err));
+      void refresh();
+    }
+  });
+  const timer = setInterval(() => void refresh(), 3000);
+  await refresh();
+}
+
+function showRules() {
+  const w = sheet(`<h2>📖 시아벽바둑 규칙</h2><ol class="rules">
+    <li>7×7 판에서 한 사람당 말 2개. <b>1번 → 2번 → 2번 → 1번</b> 순서로 빈 칸에 놓아요.</li>
+    <li>내 차례에는 말 하나를 <b>두 칸까지</b> 움직이고 (제자리도 돼요), 그 말 옆에 <b>벽을 꼭 하나</b> 세워요.</li>
+    <li>벽과 다른 말은 지나갈 수 없어요.</li>
+    <li>모든 말이 벽으로 나뉘어 서로 다른 사람 말과 같은 구역에 없으면 끝! 내 말만 있는 구역의 칸 수가 점수예요.</li>
+    <li>점수가 같으면 무승부. 한 차례는 <b>20초</b>, 넘기면 벽이 아무 데나 세워지고 3번 이어서 넘기면 져요.</li>
+    <li>벽 부수기(옵션): 한 판에 한 번, 내 말에 붙은 벽 하나를 없애고 둘 수 있어요.</li>
+    <li>AI 보통 · 어려움과 1:1 대전은 전적과 시아코인에 들어가요 (AI 는 하루 ${PER_DAY}판까지, 쉬움은 연습).</li>
+  </ol><button class="btn primary" id="ok">알겠어요</button>`);
+  $('#ok', w).addEventListener('click', () => w.remove());
+}
+
+function aiSheet() {
+  sfx('click');
+  const w = sheet(`<h2>🤖 AI 대전</h2>
+    <label>난이도</label><div class="seg" data-name="level"><button data-v="easy">쉬움</button><button class="on" data-v="normal">보통</button><button data-v="hard">어려움</button></div>
+    ${optsHtml({ first: 'random', breaker: false }, true)}
+    <p class="note" id="lvnote">보통 · 어려움은 전적과 시아코인에 들어가요</p>
+    <button class="btn primary big" id="start">시작</button>`);
+  wireSegs(w, () => {
+    const lv = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v');
+    $('#lvnote', w).textContent = lv === 'easy' ? '쉬움은 연습이라 기록하지 않아요' : '보통 · 어려움은 전적과 시아코인에 들어가요';
+  });
+  $('#start', w).addEventListener('click', async () => {
+    const level = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'normal';
+    const b = $<HTMLButtonElement>('#start', w);
+    b.disabled = true;
+    try {
+      enter(await api.act('ai', { level, opts: readOpts(w) }));
+    } catch (e) {
+      b.disabled = false;
+      toast(reasonText(e));
+    }
+  });
+}
+
+function roomSheet() {
+  sfx('click');
+  const w = sheet(`<h2>👥 방 만들기</h2>${optsHtml({ first: 'random', breaker: false }, false)}
+    <p class="note">방을 만들면 초대 링크를 친구에게 보낼 수 있어요</p><button class="btn primary big" id="make">만들기</button>`);
+  wireSegs(w);
+  $('#make', w).addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('#make', w);
+    b.disabled = true;
+    try {
+      enter(await api.act('create', { opts: readOpts(w) }));
+    } catch (e) {
+      b.disabled = false;
+      toast(reasonText(e));
+    }
+  });
+}
+
+/** 서버 답의 판으로 맞는 화면에 */
+function enter(r: Reply) {
+  const g = r.game;
+  if (!g) return void showHome();
+  if (g.status === 'waiting') return showRoom(g);
+  if (g.status === 'cancelled') {
+    toast('없어진 방이에요');
+    return void showHome();
+  }
+  showGame(g, r.record ?? null);
+}
+
+// ---------------- 대기실 ----------------
+
+function showRoom(g0: View) {
+  let g = g0;
+  let busy = false;
+  const host = () => g.seat === 0;
+  setScreen(`<div class="screen room">
+    <header class="top"><button class="btn small" id="out">← 나가기</button><span class="me">대기실</span><span></span></header>
+    <div class="panel players" id="players"></div>
+    <div class="panel"><h3>방 옵션 <small id="optnote"></small></h3><div id="opts"></div></div>
+    <button class="btn" id="invite">🔗 초대 링크 복사</button>
+    <button class="btn primary big" id="go">시작</button>
+  </div>`, () => clearInterval(timer));
+  const paint = () => {
+    const name = (id: string | null) => (id ? esc(g.names[id] ?? '?') : '기다리는 중…');
+    $('#players').innerHTML = `<div class="slot"><span class="dot" style="background:var(--team-a)"></span><b data-nobrand>${name(g.host)}</b><small>방장</small></div>
+      <div class="vs">VS</div><div class="slot ${g.guest ? '' : 'wait'}"><span class="dot" style="background:var(--team-b)"></span><b data-nobrand>${name(g.guest)}</b><small>상대</small></div>`;
+    const box = $('#opts');
+    if (!box.dataset.ready || !host()) {
+      box.innerHTML = optsHtml(g.opts, false);
+      box.dataset.ready = '1';
+      box.classList.toggle('locked', !host());
+      if (host()) wireSegs(box, () => void change());
+    }
+    $('#optnote').textContent = host() ? '누르면 바뀌어요' : '방장이 정해요';
+    const go = $<HTMLButtonElement>('#go');
+    go.classList.toggle('hidden', !host());
+    go.disabled = !g.guest;
+    go.textContent = g.guest ? '시작' : '상대를 기다리는 중…';
+  };
+  const change = async () => {
+    try {
+      g = (await api.act('opts', { id: g.id, opts: readOpts($('#opts')) })).game ?? g;
+    } catch (e) {
+      toast(reasonText(e));
+    }
+  };
+  const poll = async () => {
+    if (busy) return;
+    try {
+      const r = await api.act('state', { id: g.id });
+      if (!document.querySelector('.screen.room')) return;
+      const had = g.guest;
+      if (r.game) g = r.game;
+      if (g.status !== 'waiting') return enter(r);
+      if (!had && g.guest) sfx('turn');
+      paint();
+    } catch (e) {
+      if (e instanceof ApiError && (e.message === 'no game' || e.message === 'room closed')) {
+        toast('방이 닫혔어요');
+        void showHome();
+      }
+    }
+  };
+  $('#out').addEventListener('click', async () => {
+    busy = true;
+    await api.act('leave', { id: g.id }).catch(() => undefined);
+    void showHome();
+  });
+  $('#invite').addEventListener('click', async () => {
+    const url = `${location.origin}${location.pathname}?room=${g.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('초대 링크를 복사했어요');
+    } catch {
+      sheet(`<h2>초대 링크</h2><input class="link-box" readonly value="${esc(url)}"/>`);
+    }
+  });
+  $('#go').addEventListener('click', async () => {
+    busy = true;
+    try {
+      enter(await api.act('start', { id: g.id }));
+    } catch (e) {
+      busy = false;
+      toast(reasonText(e));
+    }
+  });
+  const timer = setInterval(() => void poll(), 1500);
+  paint();
+}
+
+// ---------------- 판 ----------------
+
+type Mode = { k: 'idle' } | { k: 'pick'; p: number } | { k: 'wall'; p: number; to: number } | { k: 'break' };
+
+function showGame(g0: View, record0: Record<string, unknown> | null) {
+  let g = g0;
+  let mode: Mode = { k: 'idle' };
+  let broken: number | null = null;
+  let sending = false;
+  let timedOut = -1;
+  let lastPly = g.state?.ply ?? -1;
+  let record = record0;
+  let resultShown = false;
+  const me = g.seat;
+  const opp: Seat = me === 0 ? 1 : 0;
+  const oppName = g.kind === 'ai' ? `AI ${{ easy: '쉬움', normal: '보통', hard: '어려움' }[g.level ?? 'normal']}` : g.names[(me === 0 ? g.guest : g.host) ?? ''] ?? '상대';
+  const myName = g.names[me === 0 ? g.host : g.guest ?? ''] ?? user.nickname;
+
+  setScreen(`<div class="screen game">
+    <div class="pbar theirs" id="pb-opp"></div>
+    <div class="board-wrap" id="board"></div>
+    <div class="pbar mine" id="pb-me"></div>
+    <div class="hint" id="hint"></div>
+    <div class="actions"><button class="btn small" id="leave">나가기</button><button class="btn small hidden" id="brk">🔨 벽 부수기</button><button class="btn small hidden" id="cancel">↩ 다시 고르기</button><button class="btn small primary hidden" id="res">결과 보기</button></div>
+  </div>`, () => {
+    clearInterval(poller);
+    clearInterval(ticker);
+  });
+
+  const st = () => g.state as State;
+  const myTurn = () => g.status === 'playing' && st().turn === me && st().phase !== 'end';
+  /** 부수기를 고른 판 (보여 주기 · 갈 곳 계산용) */
+  const view = (): State => {
+    if (broken === null) return st();
+    const s = clone(st());
+    s.walls[broken] = 0;
+    return s;
+  };
+
+  function marks(): Marks {
+    const s = view();
+    if (!myTurn()) return {};
+    if (s.phase === 'place') {
+      const taken = new Set([...s.pieces[0], ...s.pieces[1]]);
+      return { placeChoices: [...Array(49).keys()].filter((c) => !taken.has(c)) };
+    }
+    if (mode.k === 'break') return { breakChoices: breakable(st(), me) };
+    if (mode.k === 'pick') return { picked: mode.p, reach: reach(s, me, mode.p), broken };
+    if (mode.k === 'wall') return { picked: mode.p, ghost: { p: mode.p, to: mode.to }, wallChoices: freeSides(s.walls, mode.to), broken };
+    return { broken };
+  }
+
+  function bar(seat: Seat) {
+    const s = st();
+    const t = territory(s);
+    const name = seat === me ? myName : oppName;
+    const turn = g.status === 'playing' && s.turn === seat;
+    const brk = s.opts.breaker ? `<span class="tag ${s.breakUsed[seat] ? 'used' : ''}">🔨${s.breakUsed[seat] ? ' 씀' : ' 1'}</span>` : '';
+    const first = s.first === seat ? '<span class="tag">1번</span>' : '<span class="tag">2번</span>';
+    return `<span class="dot" style="background:${SEAT_COLOR(seat, me)}"></span><b data-nobrand>${esc(name)}</b>${first}${brk}
+      <span class="score">땅 ${t.score[seat]}</span><span class="timer ${turn ? 'on' : ''}" data-seat="${seat}"></span>`;
+  }
+
+  function hintText(): string {
+    const s = st();
+    if (g.status !== 'playing') return '';
+    if (!myTurn()) return g.kind === 'ai' ? 'AI 가 생각하는 중…' : '상대 차례예요';
+    if (s.phase === 'place') return `말을 놓을 빈 칸을 누르세요 (${s.pieces[me].filter((c) => c >= 0).length + 1}번째 말)`;
+    if (mode.k === 'break') return '부술 벽을 누르세요 (내 말에 붙은 벽)';
+    if (mode.k === 'idle') return broken !== null ? '벽을 부쉈어요! 움직일 말을 누르세요' : '움직일 내 말을 누르세요';
+    if (mode.k === 'pick') return '갈 칸을 누르세요 (제자리도 돼요)';
+    return '세울 벽을 누르세요';
+  }
+
+  function paint() {
+    const s = st();
+    $('#board').innerHTML = boardSvg(view(), me, marks());
+    $('#pb-me').innerHTML = bar(me);
+    $('#pb-opp').innerHTML = bar(opp);
+    $('#pb-me').classList.toggle('turn', g.status === 'playing' && s.turn === me);
+    $('#pb-opp').classList.toggle('turn', g.status === 'playing' && s.turn === opp);
+    $('#hint').textContent = hintText();
+    const canBreak = myTurn() && s.phase === 'play' && broken === null && breakable(s, me).length > 0;
+    $('#brk').classList.toggle('hidden', !canBreak && mode.k !== 'break');
+    $('#brk').textContent = mode.k === 'break' ? '🔨 부수기 그만' : '🔨 벽 부수기';
+    $('#cancel').classList.toggle('hidden', !(myTurn() && (mode.k === 'wall' || mode.k === 'pick' || broken !== null)));
+    $('#res').classList.toggle('hidden', g.status !== 'done' || !!document.querySelector('.result-wrap'));
+    $('#leave').textContent = g.status === 'done' ? '홈으로' : '나가기';
+    tick();
+    if (g.status === 'done' && !resultShown) showResult();
+  }
+
+  function tick() {
+    if (!document.querySelector('.screen.game')) return;
+    document.querySelectorAll<HTMLElement>('.timer').forEach((el) => {
+      const on = el.classList.contains('on');
+      if (!on || g.deadline === null) return void (el.textContent = '');
+      const left = Math.max(0, Math.ceil((g.deadline - api.now()) / 1000));
+      el.textContent = `⏱ ${left}`;
+      el.classList.toggle('low', left <= 5);
+    });
+    // 내 시간이 다 됐으면 서버에 알린다 (서버가 마감을 확인하고 대신 둔다)
+    if (myTurn() && g.deadline !== null && api.now() > g.deadline + 1600 && timedOut !== st().ply && !sending) {
+      timedOut = st().ply;
+      void send('timeout', { id: g.id });
+    }
+  }
+
+  function apply(r: Reply) {
+    if (r.game && r.game.id !== g.id) return enter(r); // 재대결로 새 판
+    if (!r.game) return;
+    const before = g.state?.ply ?? -1;
+    g = r.game;
+    if (r.record) record = r.record;
+    if ((g.state?.ply ?? -1) !== before) {
+      mode = { k: 'idle' };
+      broken = null;
+      if (g.state && g.state.ply > lastPly) {
+        const L = g.state.last;
+        sfx(L && L.s !== me ? 'chip' : 'click');
+        if (g.status === 'playing' && g.state.turn === me && L?.s !== me) sfx('turn');
+      }
+      lastPly = g.state?.ply ?? -1;
+    }
+    paint();
+  }
+
+  async function send(action: string, args: Record<string, unknown>) {
+    sending = true;
+    try {
+      apply(await api.act(action, args));
+    } catch (e) {
+      toast(reasonText(e));
+      try {
+        apply(await api.act('state', { id: g.id }));
+      } catch { /* 다음 읽기에 */ }
+    } finally {
+      sending = false;
+    }
+  }
+
+  $('#board').addEventListener('click', (e) => {
+    if (!myTurn() || sending) return;
+    const h = hitOf(e.target);
+    if (!h) return;
+    const s = view();
+    if (s.phase === 'place') {
+      if (h.k === 'cell' && marks().placeChoices?.includes(h.c)) {
+        sfx('click');
+        void send('move', { id: g.id, ply: s.ply, move: { k: 'place', c: h.c } });
+      }
+      return;
+    }
+    if (mode.k === 'break') {
+      if (h.k === 'break' && breakable(st(), me).includes(h.e)) {
+        broken = h.e;
+        mode = { k: 'idle' };
+        sfx('slap');
+        paint();
+      }
+      return;
+    }
+    if (h.k === 'piece') {
+      mode = { k: 'pick', p: h.p };
+      sfx('click');
+      return paint();
+    }
+    if (mode.k === 'pick' && h.k === 'cell') {
+      if (reach(s, me, mode.p).includes(h.c)) {
+        if (!freeSides(s.walls, h.c).length) return toast('그 칸은 벽을 세울 자리가 없어요');
+        mode = { k: 'wall', p: mode.p, to: h.c };
+        sfx('step');
+        paint();
+      }
+      return;
+    }
+    if (mode.k === 'wall') {
+      if (h.k === 'wall') {
+        const m = { k: 'move', p: mode.p, to: mode.to, w: h.e, ...(broken !== null ? { b: broken } : {}) };
+        sfx('chip');
+        void send('move', { id: g.id, ply: st().ply, move: m });
+        return;
+      }
+      if (h.k === 'cell' && reach(s, me, mode.p).includes(h.c) && freeSides(s.walls, h.c).length) {
+        mode = { k: 'wall', p: mode.p, to: h.c };
+        paint();
+      }
+    }
+  });
+  $('#brk').addEventListener('click', () => {
+    mode = mode.k === 'break' ? { k: 'idle' } : { k: 'break' };
+    sfx('toggle');
+    paint();
+  });
+  $('#cancel').addEventListener('click', () => {
+    mode = { k: 'idle' };
+    broken = null;
+    paint();
+  });
+  $('#res').addEventListener('click', () => {
+    resultShown = false;
+    paint();
+  });
+  $('#leave').addEventListener('click', () => {
+    if (g.status !== 'playing') return void leaveTo();
+    const recorded = g.kind === 'pvp' || g.level !== 'easy';
+    const w = sheet(`<h2>나갈까요?</h2><p>${recorded ? '지금 나가면 <b>패배</b>로 기록돼요.' : '쉬움은 기록하지 않아요.'}</p>
+      <div class="row"><button class="btn" id="no">계속 하기</button><button class="btn danger" id="yes">나가기</button></div>`);
+    $('#no', w).addEventListener('click', () => w.remove());
+    $('#yes', w).addEventListener('click', () => void leaveTo());
+  });
+  async function leaveTo() {
+    await api.act('leave', { id: g.id }).catch(() => undefined);
+    void showHome();
+  }
+
+  function showResult() {
+    resultShown = true;
+    const s = st();
+    const r = s.result!;
+    const win = r.winner === me, lose = r.winner === opp;
+    sfx(win ? 'win' : lose ? 'lose' : 'flip');
+    const why = r.reason === 'leave' ? (win ? '상대가 나갔어요' : '나가서 졌어요') : r.reason === 'timeout' ? (win ? '상대가 시간을 3번 넘겼어요' : '시간을 3번 넘겼어요') : '';
+    const coin = record && typeof record.coins === 'object' && record.coins && (record.coins as Record<string, boolean>)[api.me] ? '<p class="coin">🪙 시아코인 +1</p>' : '';
+    const note = record?.status === 'limit' ? `<p class="note">오늘 AI 기록 ${PER_DAY}판을 다 채워서 기록하지 않았어요</p>`
+      : record?.status === 'short' ? '<p class="note">20초 안에 끝난 판은 기록하지 않아요</p>'
+      : g.kind === 'ai' && g.level === 'easy' ? '<p class="note">쉬움은 연습이라 기록하지 않아요</p>' : '';
+    const w = document.createElement('div');
+    w.className = 'result-wrap';
+    w.innerHTML = `<div class="result ${win ? 'win' : lose ? 'lose' : 'draw'}">
+      <h2>${win ? '이겼어요! 🎉' : lose ? '졌어요' : '무승부'}</h2>
+      <p class="big-score"><span style="color:var(--team-a)">${r.score[me]}</span> : <span style="color:var(--team-b)">${r.score[opp]}</span></p>
+      <p>${why || '내 땅 : 상대 땅 (칸 수)'}</p>${coin}${note}
+      <div class="row"><button class="btn" id="home">홈으로</button><button class="btn primary" id="again">재대결</button></div>
+      <button class="link" id="see">판 보기</button></div>`;
+    app().appendChild(w);
+    const again = $<HTMLButtonElement>('#again', w);
+    const paintAgain = () => {
+      const left = g.rematch.some((x) => x.startsWith('x:') && x !== `x:${api.me}`);
+      const mine = g.rematch.includes(api.me);
+      const theirs = g.rematch.some((x) => !x.startsWith('x:') && x !== api.me);
+      if (g.kind === 'pvp') {
+        again.disabled = left || mine;
+        again.textContent = left ? '상대가 나갔어요' : mine ? '상대를 기다리는 중…' : theirs ? '재대결 (상대가 원해요!)' : '재대결';
+      }
+    };
+    paintAgain();
+    resultRepaint = paintAgain;
+    $('#home', w).addEventListener('click', () => void leaveTo());
+    $('#see', w).addEventListener('click', () => {
+      w.remove();
+      resultRepaint = null;
+      paint();
+    });
+    again.addEventListener('click', async () => {
+      again.disabled = true;
+      try {
+        const res = await api.act('rematch', { id: g.id });
+        if (res.game && res.game.id !== g.id) return enter(res);
+        if (res.game) g = res.game;
+        paintAgain();
+      } catch (e) {
+        toast(reasonText(e));
+        paintAgain();
+      }
+    });
+  }
+  let resultRepaint: (() => void) | null = null;
+
+  // 상대 차례 · 결과(재대결 기다림)에서는 자주 읽는다. 내 차례에는 마감 확인만
+  const poller = setInterval(async () => {
+    if (sending) return;
+    const waitingOpp = g.status === 'playing' && !myTurn();
+    const waitingRematch = g.status === 'done' && g.kind === 'pvp' && !g.rematch.some((x) => x.startsWith('x:'));
+    if (!waitingOpp && !waitingRematch) return;
+    try {
+      const r = await api.act('state', { id: g.id });
+      if (!document.querySelector('.screen.game')) return;
+      if (r.game?.next_id && g.status === 'done') {
+        return enter(await api.act('rematch', { id: g.id }));
+      }
+      apply(r);
+      resultRepaint?.();
+    } catch { /* 다음에 */ }
+  }, g.kind === 'ai' ? 2500 : 1200);
+  const ticker = setInterval(tick, 250);
+  paint();
+}
+

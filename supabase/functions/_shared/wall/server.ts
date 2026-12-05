@@ -1,0 +1,427 @@
+/**
+ * 시아벽바둑 서버 동작 (Edge Function wall-action 과 화면 테스트 모드가 같이 쓴다).
+ * 저장은 Store 로 (서버 = wall_games 표, 테스트 모드 = 이 기기 메모리). 규칙은 rules.ts · ai.ts.
+ *
+ * 동작: lobby · create · join · opts · start · ai · state · move · timeout · leave · rematch
+ * 판은 서버가 심판이다: 수마다 규칙으로 확인하고, AI 판이면 AI 수까지 둔 뒤 저장한다.
+ * 시간 초과는 누가 판을 읽든(state · timeout) 마감이 지났으면 그때 대신 둔다.
+ */
+import { decide, aiRng, LEVELS, type Level } from './ai.ts';
+import {
+  RuleError, TURN_MS, cleanMove, newGame, play, resign, type FirstOpt, type Options, type Seat, type State,
+} from './rules.ts';
+
+export interface Row {
+  id: string;
+  kind: 'pvp' | 'ai';
+  level: Level | null;
+  host: string;
+  guest: string | null;
+  opts: Options;
+  status: 'waiting' | 'playing' | 'done' | 'cancelled';
+  state: State | null;
+  version: number;
+  /** ms */
+  deadline: number | null;
+  started_at: number | null;
+  done_at: number | null;
+  touched_at: number;
+  /** 다시 하기를 누른 사람 id, 나간 사람은 'x:<id>' */
+  rematch: string[];
+  next_id: string | null;
+}
+export type NewRow = Omit<Row, 'id' | 'version'>;
+
+export interface Stats {
+  wins: number;
+  losses: number;
+  /** 오늘 기록된 AI 판 */
+  aiToday: number;
+}
+
+export interface Store {
+  now(): number;
+  seed(): number;
+  get(id: string): Promise<Row | null>;
+  insert(r: NewRow): Promise<Row>;
+  /** version 이 그대로일 때만 저장 (version + 1). 그사이 바뀌었으면 false */
+  save(r: Row, version: number): Promise<boolean>;
+  /** 최근 손님을 기다리는 1:1 방 */
+  waiting(since: number): Promise<Row[]>;
+  /** 내가 들어가 있는 기다림 · 진행 중 판 */
+  mine(user: string): Promise<Row[]>;
+  /** 끝난 판을 전적 · 시아코인에 (한 번만). → { status, coins } */
+  record(id: string): Promise<Record<string, unknown> | null>;
+  names(ids: string[]): Promise<Record<string, string>>;
+  stats(user: string): Promise<Stats>;
+}
+
+/** 방장이 이만큼 안 보이면 방 목록에서 뺀다 */
+export const ROOM_STALE_MS = 40_000;
+/** 마감 뒤 이만큼 더 기다렸다가 대신 둔다 (기기와 서버 시계 차이 · 보내는 시간) */
+export const GRACE_MS = 1_500;
+export const AI_LEVELS = LEVELS;
+export const PER_DAY = 30;
+
+export class ActError extends Error {}
+
+export interface View {
+  id: string;
+  kind: Row['kind'];
+  level: Row['level'];
+  host: string;
+  guest: string | null;
+  opts: Options;
+  status: Row['status'];
+  state: State | null;
+  version: number;
+  deadline: number | null;
+  rematch: string[];
+  next_id: string | null;
+  /** 내 자리 */
+  seat: Seat;
+  names: Record<string, string>;
+}
+
+export interface Reply {
+  now: number;
+  game?: View;
+  rooms?: { id: string; host: string; name: string; opts: Options }[];
+  stats?: Stats;
+  /** 내가 들어가 있는 판 (로비에서 이어 하기) */
+  active?: string | null;
+  /** 이 동작으로 끝난 판의 기록 결과 */
+  record?: Record<string, unknown> | null;
+}
+
+const FIRSTS: FirstOpt[] = ['random', 'host', 'guest'];
+export function cleanOpts(v: unknown): Options {
+  const o = (v ?? {}) as Record<string, unknown>;
+  return { breaker: o.breaker === true, first: FIRSTS.includes(o.first as FirstOpt) ? (o.first as FirstOpt) : 'random' };
+}
+
+const seatOf = (r: Row, user: string): Seat | null => (r.host === user ? 0 : r.guest === user ? 1 : null);
+/** AI 자리 (AI 판에서 나는 늘 0) */
+const AI_SEAT: Seat = 1;
+
+/** AI 차례면 AI 가 둔다 (여러 번 이어질 수 있다: 내가 못 두는 차례) */
+function runAi(r: Row) {
+  if (r.kind !== 'ai' || !r.state) return;
+  for (let i = 0; i < 60 && r.state.phase !== 'end' && r.state.turn === AI_SEAT; i++) {
+    const m = decide(r.state, AI_SEAT, r.level ?? 'normal', aiRng(r.state));
+    r.state = play(r.state, AI_SEAT, m ?? { k: 'timeout' });
+  }
+}
+
+/** 판이 끝났으면 마감, 아니면 다음 마감 시각 */
+function afterMove(r: Row, t: number, base = t) {
+  if (!r.state) return;
+  if (r.state.phase === 'end') {
+    r.status = 'done';
+    r.done_at = t;
+    r.deadline = null;
+  } else {
+    r.deadline = base + TURN_MS;
+  }
+}
+
+/** 마감이 지난 차례를 대신 둔다. 바뀌었으면 true */
+function settleOverdue(r: Row, t: number): boolean {
+  let changed = false;
+  for (let i = 0; i < 12 && r.status === 'playing' && r.state && r.deadline !== null && t > r.deadline + GRACE_MS; i++) {
+    const base = r.deadline;
+    r.state = play(r.state, r.state.turn, { k: 'timeout' });
+    runAi(r);
+    afterMove(r, t, base);
+    changed = true;
+  }
+  return changed;
+}
+
+export async function act(store: Store, user: string, action: string, args: Record<string, unknown> = {}): Promise<Reply> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const out = await once(store, user, action, args);
+    if (out !== 'conflict') return out;
+  }
+  throw new ActError('busy');
+}
+
+async function view(store: Store, r: Row, user: string): Promise<View> {
+  const seat = seatOf(r, user) ?? 0;
+  const names = await store.names([r.host, ...(r.guest ? [r.guest] : [])]);
+  return {
+    id: r.id, kind: r.kind, level: r.level, host: r.host, guest: r.guest, opts: r.opts, status: r.status, state: r.state,
+    version: r.version, deadline: r.deadline, rematch: r.rematch, next_id: r.next_id, seat, names,
+  };
+}
+
+/** 내가 들어가 있던 다른 판 정리: 기다리던 방은 닫거나 나오고, 두던 판은 기권 */
+async function closeOld(store: Store, user: string, keep: string | null): Promise<void> {
+  const t = store.now();
+  for (const r0 of await store.mine(user)) {
+    if (r0.id === keep) continue;
+    const r = { ...r0 };
+    const seat = seatOf(r, user);
+    if (seat === null) continue;
+    if (r.status === 'waiting') {
+      if (seat === 0) r.status = 'cancelled';
+      else r.guest = null;
+    } else if (r.status === 'playing' && r.state) {
+      r.state = resign(r.state, seat);
+      afterMove(r, t);
+    } else continue;
+    if (await store.save(r, r0.version)) {
+      if ((r.status as Row['status']) === 'done') await store.record(r.id);
+    }
+  }
+}
+
+function freshAi(store: Store, user: string, level: Level, opts: Options): NewRow {
+  const t = store.now();
+  const r: NewRow = {
+    kind: 'ai', level, host: user, guest: null, opts, status: 'playing', state: newGame(opts, store.seed()),
+    deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
+  };
+  runAi(r as Row);
+  return r;
+}
+
+async function once(store: Store, user: string, action: string, a: Record<string, unknown>): Promise<Reply | 'conflict'> {
+  const t = store.now();
+  const id = typeof a.id === 'string' ? a.id : '';
+  const load = async () => {
+    const r = id ? await store.get(id) : null;
+    if (!r || seatOf(r, user) === null) {
+      // 기다리는 방에 들어가기 / 방 보기는 아직 내 자리가 없다
+      if (r && (action === 'join') && r.status === 'waiting') return r;
+      throw new ActError('no game');
+    }
+    return r;
+  };
+  const reply = async (r: Row, extra: Partial<Reply> = {}): Promise<Reply> => ({ now: t, game: await view(store, r, user), ...extra });
+
+  switch (action) {
+    case 'lobby': {
+      const [rooms, mine, stats] = await Promise.all([store.waiting(t - ROOM_STALE_MS), store.mine(user), store.stats(user)]);
+      const open = rooms.filter((r) => r.kind === 'pvp' && !r.guest && r.host !== user);
+      const names = await store.names(open.map((r) => r.host));
+      const active = mine.find((r) => r.status === 'playing') ?? mine.find((r) => r.status === 'waiting') ?? null;
+      return {
+        now: t, stats, active: active?.id ?? null,
+        rooms: open.map((r) => ({ id: r.id, host: r.host, name: names[r.host] ?? '?', opts: r.opts })),
+      };
+    }
+    case 'create': {
+      await closeOld(store, user, null);
+      const r = await store.insert({
+        kind: 'pvp', level: null, host: user, guest: null, opts: cleanOpts(a.opts), status: 'waiting', state: null,
+        deadline: null, started_at: null, done_at: null, touched_at: t, rematch: [], next_id: null,
+      });
+      return reply(r);
+    }
+    case 'ai': {
+      const level = AI_LEVELS.includes(a.level as Level) ? (a.level as Level) : null;
+      if (!level) throw new ActError('bad level');
+      await closeOld(store, user, null);
+      const r = await store.insert(freshAi(store, user, level, cleanOpts(a.opts)));
+      return reply(r);
+    }
+    case 'join': {
+      const r0 = await load();
+      if (r0.guest === user) return reply(r0);
+      if (r0.status !== 'waiting' || r0.kind !== 'pvp') throw new ActError('room closed');
+      if (r0.host === user) return reply(r0);
+      if (r0.guest) throw new ActError('room full');
+      if (r0.touched_at < t - ROOM_STALE_MS) throw new ActError('room closed');
+      await closeOld(store, user, r0.id);
+      const r = { ...r0, guest: user };
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      return reply({ ...r, version: r0.version + 1 });
+    }
+    case 'opts': {
+      const r0 = await load();
+      if (r0.host !== user || r0.status !== 'waiting') throw new ActError('not host');
+      const r = { ...r0, opts: cleanOpts(a.opts), touched_at: t };
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      return reply({ ...r, version: r0.version + 1 });
+    }
+    case 'start': {
+      const r0 = await load();
+      if (r0.host !== user || r0.status !== 'waiting') throw new ActError('not host');
+      if (!r0.guest) throw new ActError('no guest');
+      const r: Row = { ...r0, status: 'playing', state: newGame(r0.opts, store.seed()), started_at: t, deadline: t + TURN_MS, touched_at: t };
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      return reply({ ...r, version: r0.version + 1 });
+    }
+    case 'state':
+    case 'timeout': {
+      const r0 = await load();
+      const r = { ...r0 };
+      let changed = settleOverdue(r, t);
+      // 기다리는 방장: 방 목록에 남아 있게 (10초에 한 번만 저장)
+      if (r.status === 'waiting' && r.host === user && t - r.touched_at > 10_000) {
+        r.touched_at = t;
+        changed = true;
+      }
+      if (!changed) return reply(r0);
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      const record = r.status === 'done' && r0.status !== 'done' ? await store.record(r.id) : undefined;
+      return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});
+    }
+    case 'move': {
+      const r0 = await load();
+      const seat = seatOf(r0, user)!;
+      if (r0.status !== 'playing' || !r0.state) throw new ActError('not playing');
+      const r = { ...r0 };
+      settleOverdue(r, t);
+      const m = cleanMove(a.move);
+      if (!m || m.k === 'timeout') throw new ActError('bad move');
+      if (r.status !== 'playing' || !r.state || r.state.ply !== a.ply) throw new ActError('stale');
+      if (r.kind === 'ai' && seat !== 0) throw new ActError('not your turn');
+      try {
+        r.state = play(r.state, seat, m);
+      } catch (e) {
+        if (e instanceof RuleError) throw new ActError(e.message);
+        throw e;
+      }
+      runAi(r);
+      afterMove(r, t);
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      const record = (r.status as Row['status']) === 'done' ? await store.record(r.id) : undefined;
+      return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});
+    }
+    case 'leave': {
+      const r0 = await load();
+      const seat = seatOf(r0, user)!;
+      const r = { ...r0 };
+      if (r.status === 'waiting') {
+        if (seat === 0) r.status = 'cancelled';
+        else r.guest = null;
+      } else if (r.status === 'playing' && r.state) {
+        r.state = resign(r.state, seat);
+        afterMove(r, t);
+        r.rematch = [`x:${user}`];
+      } else if (r.status === 'done') {
+        if (r.rematch.includes(`x:${user}`)) return { now: t };
+        r.rematch = [...r.rematch.filter((x) => x !== user), `x:${user}`];
+      } else return { now: t };
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      const record = r.status === 'done' && r0.status === 'playing' ? await store.record(r.id) : undefined;
+      return { now: t, ...(record !== undefined ? { record } : {}) };
+    }
+    case 'rematch': {
+      const r0 = await load();
+      if (r0.status !== 'done') throw new ActError('not done');
+      if (r0.next_id) {
+        const nx = await store.get(r0.next_id);
+        if (nx) return reply(nx);
+      }
+      if (r0.kind === 'ai') {
+        await closeOld(store, user, r0.id);
+        const nx = await store.insert(freshAi(store, user, r0.level ?? 'normal', r0.opts));
+        const r = { ...r0, next_id: nx.id, rematch: [...r0.rematch, user] };
+        if (!(await store.save(r, r0.version))) return 'conflict';
+        return reply(nx);
+      }
+      const other = r0.host === user ? r0.guest : r0.host;
+      if (!other || r0.rematch.includes(`x:${other}`)) throw new ActError('opponent left');
+      const votes = r0.rematch.includes(user) ? r0.rematch : [...r0.rematch, user];
+      if (!votes.includes(other)) {
+        const r = { ...r0, rematch: votes };
+        if (votes === r0.rematch) return reply(r0);
+        if (!(await store.save(r, r0.version))) return 'conflict';
+        return reply({ ...r, version: r0.version + 1 });
+      }
+      // 둘 다 눌렀다: 같은 방 · 같은 옵션으로 새 판 (선 정하기가 무작위면 새 씨앗으로 다시 뽑힌다)
+      const nx = await store.insert({
+        kind: 'pvp', level: null, host: r0.host, guest: r0.guest, opts: r0.opts, status: 'playing', state: newGame(r0.opts, store.seed()),
+        deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
+      });
+      const r = { ...r0, rematch: votes, next_id: nx.id };
+      if (!(await store.save(r, r0.version))) return 'conflict';
+      return reply(nx);
+    }
+    default:
+      throw new ActError('bad action');
+  }
+}
+
+/** 표에서 읽은 줄을 Row 로 (Edge Function · 테스트) */
+export function rowFrom(d: Record<string, unknown>): Row {
+  const ms = (v: unknown) => (v === null || v === undefined ? null : typeof v === 'number' ? v : Date.parse(String(v)));
+  return {
+    id: String(d.id),
+    kind: d.kind === 'ai' ? 'ai' : 'pvp',
+    level: AI_LEVELS.includes(d.level as Level) ? (d.level as Level) : null,
+    host: String(d.host),
+    guest: d.guest ? String(d.guest) : null,
+    opts: cleanOpts(d.opts),
+    status: (['waiting', 'playing', 'done', 'cancelled'] as const).find((s) => s === d.status) ?? 'cancelled',
+    state: (d.state as State | null) ?? null,
+    version: Number(d.version) || 0,
+    deadline: ms(d.deadline),
+    started_at: ms(d.started_at),
+    done_at: ms(d.done_at),
+    touched_at: ms(d.touched_at) ?? 0,
+    rematch: Array.isArray(d.rematch) ? d.rematch.filter((x): x is string => typeof x === 'string') : [],
+    next_id: d.next_id ? String(d.next_id) : null,
+  };
+}
+
+/** 메모리 Store (테스트 모드 · vitest). record 는 전적만 센다 */
+export function memoryStore(clock: () => number = () => Date.now(), names: Record<string, string> = {}): Store & { rows: Map<string, Row>; recs: Map<string, Stats> } {
+  const rows = new Map<string, Row>();
+  const recs = new Map<string, Stats>();
+  let n = 0;
+  const copy = (r: Row): Row => JSON.parse(JSON.stringify(r));
+  const statOf = (u: string) => recs.get(u) ?? { wins: 0, losses: 0, aiToday: 0 };
+  return {
+    rows,
+    recs,
+    now: clock,
+    seed: () => (Math.random() * 2 ** 31) >>> 0,
+    async get(id) {
+      const r = rows.get(id);
+      return r ? copy(r) : null;
+    },
+    async insert(r) {
+      const row = { ...copy(r as Row), id: `g${++n}`, version: 0 };
+      rows.set(row.id, row);
+      return copy(row);
+    },
+    async save(r, version) {
+      const cur = rows.get(r.id);
+      if (!cur || cur.version !== version) return false;
+      rows.set(r.id, { ...copy(r), version: version + 1 });
+      return true;
+    },
+    async waiting(since) {
+      return [...rows.values()].filter((r) => r.status === 'waiting' && r.touched_at >= since).map(copy);
+    },
+    async mine(user) {
+      return [...rows.values()].filter((r) => (r.host === user || r.guest === user) && (r.status === 'waiting' || r.status === 'playing')).map(copy);
+    },
+    async record(id) {
+      const r = rows.get(id);
+      const res = r?.state?.result;
+      if (!r || !res || res.winner === null) return { status: 'none' };
+      if (r.kind === 'ai' && r.level === 'easy') return { status: 'easy' };
+      const ps = [r.host, r.guest];
+      ps.forEach((u, seat) => {
+        if (!u) return;
+        const s = statOf(u);
+        if (res.winner === seat) s.wins++;
+        else s.losses++;
+        if (r.kind === 'ai') s.aiToday++;
+        recs.set(u, s);
+      });
+      return { status: 'done', coins: {} };
+    },
+    async names(ids) {
+      return Object.fromEntries(ids.map((i) => [i, names[i] ?? (i === 'bot' ? 'AI' : i)]));
+    },
+    async stats(user) {
+      return { ...statOf(user) };
+    },
+  };
+}

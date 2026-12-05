@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { act, memoryStore, GRACE_MS, ROOM_STALE_MS } from '../../../supabase/functions/_shared/wall/server.ts';
+import { TURN_MS, plainMoves, type Seat } from '../../../supabase/functions/_shared/wall/rules.ts';
+import { aiRng, decide } from '../../../supabase/functions/_shared/wall/ai.ts';
+
+function world() {
+  let t = 1_000_000;
+  const store = memoryStore(() => t, { a: '토끼', b: '호랑이' });
+  return { store, tick: (ms: number) => (t += ms), at: () => t };
+}
+
+describe('1:1 방', () => {
+  it('만들기 → 목록 → 들어가기 → 시작 → 끝까지 → 기록 · 다시 하기', async () => {
+    const { store, tick } = world();
+    const made = await act(store, 'a', 'create', { opts: { breaker: true, first: 'host' } });
+    const id = made.game!.id;
+    expect(made.game!.status).toBe('waiting');
+    const lobby = await act(store, 'b', 'lobby');
+    expect(lobby.rooms).toEqual([{ id, host: 'a', name: '토끼', opts: { breaker: true, first: 'host' } }]);
+    await act(store, 'b', 'join', { id });
+    await expect(act(store, 'b', 'start', { id })).rejects.toThrow('not host');
+    let g = (await act(store, 'a', 'start', { id })).game!;
+    expect(g.state!.first).toBe(0);
+    expect(g.state!.opts.breaker).toBe(true);
+    // 두 사람이 AI 처럼 번갈아 둔다
+    for (let i = 0; i < 200 && g.status === 'playing'; i++) {
+      const s = g.state!;
+      const who = s.turn === 0 ? 'a' : 'b';
+      const m = decide(s, s.turn, 'normal', aiRng(s))!;
+      tick(500);
+      g = (await act(store, who, 'move', { id: g.id, ply: s.ply, move: m })).game!;
+    }
+    expect(g.status).toBe('done');
+    const rec = [...store.recs.values()];
+    if (g.state!.result!.winner !== null) expect(rec.reduce((n, r) => n + r.wins + r.losses, 0)).toBe(2);
+    // 다시 하기: 한 사람만 누르면 기다림, 둘 다 누르면 새 판
+    const one = await act(store, 'a', 'rematch', { id });
+    expect(one.game!.id).toBe(id);
+    expect(one.game!.rematch).toEqual(['a']);
+    const two = await act(store, 'b', 'rematch', { id });
+    expect(two.game!.id).not.toBe(id);
+    expect(two.game!.status).toBe('playing');
+    expect((await act(store, 'a', 'state', { id })).game!.next_id).toBe(two.game!.id);
+  });
+  it('틀린 수 · 남의 차례 · 지난 수는 거절', async () => {
+    const { store } = world();
+    const id = (await act(store, 'a', 'create', { opts: { first: 'host' } })).game!.id;
+    await act(store, 'b', 'join', { id });
+    await act(store, 'a', 'start', { id });
+    await expect(act(store, 'b', 'move', { id, ply: 0, move: { k: 'place', c: 3 } })).rejects.toThrow('not your turn');
+    await act(store, 'a', 'move', { id, ply: 0, move: { k: 'place', c: 3 } });
+    await expect(act(store, 'b', 'move', { id, ply: 0, move: { k: 'place', c: 4 } })).rejects.toThrow('stale');
+    await expect(act(store, 'b', 'move', { id, ply: 1, move: { k: 'place', c: 3 } })).rejects.toThrow('cell taken');
+    await expect(act(store, 'c', 'state', { id })).rejects.toThrow('no game');
+  });
+  it('마감이 지나면 읽는 사람이 대신 두게 되고, 자리를 비운 사람은 3번째에 진다', async () => {
+    const { store, tick } = world();
+    const id = (await act(store, 'a', 'create', { opts: { first: 'host' } })).game!.id;
+    await act(store, 'b', 'join', { id });
+    await act(store, 'a', 'start', { id });
+    tick(TURN_MS + GRACE_MS + 10);
+    let g = (await act(store, 'b', 'timeout', { id })).game!;
+    expect(g.state!.placed).toBe(1);
+    expect(g.state!.turn).toBe(1);
+    // b 가 두고, a 는 계속 비운다
+    for (let i = 0; i < 10 && g.status === 'playing'; i++) {
+      const s = g.state!;
+      if (s.turn === 1) g = (await act(store, 'b', 'move', { id, ply: s.ply, move: decide(s, 1, 'easy', aiRng(s))! })).game!;
+      else {
+        tick(TURN_MS + GRACE_MS + 10);
+        g = (await act(store, 'b', 'state', { id })).game!;
+      }
+    }
+    expect(g.status).toBe('done');
+    expect(g.state!.result).toMatchObject({ winner: 1, reason: 'timeout' });
+  });
+  it('나가기: 기다리는 방장은 방을 닫고, 두던 사람은 진다', async () => {
+    const { store } = world();
+    const id = (await act(store, 'a', 'create', {})).game!.id;
+    await act(store, 'a', 'leave', { id });
+    expect((await act(store, 'b', 'lobby')).rooms).toEqual([]);
+    const id2 = (await act(store, 'a', 'create', {})).game!.id;
+    await act(store, 'b', 'join', { id: id2 });
+    await act(store, 'a', 'start', { id: id2 });
+    await act(store, 'b', 'leave', { id: id2 });
+    const g = (await act(store, 'a', 'state', { id: id2 })).game!;
+    expect(g.state!.result).toMatchObject({ winner: 0, reason: 'leave' });
+    await expect(act(store, 'a', 'rematch', { id: id2 })).rejects.toThrow('opponent left');
+  });
+  it('방장이 오래 안 보이면 목록에서 빠진다', async () => {
+    const { store, tick } = world();
+    await act(store, 'a', 'create', {});
+    tick(ROOM_STALE_MS + 1);
+    expect((await act(store, 'b', 'lobby')).rooms).toEqual([]);
+  });
+});
+
+describe('AI 대전', () => {
+  it('내가 두면 AI 가 바로 대답하고, 끝까지 · 다시 하기', async () => {
+    const { store, tick } = world();
+    let g = (await act(store, 'a', 'ai', { level: 'hard', opts: { breaker: true, first: 'guest' } })).game!;
+    // AI 가 먼저: 이미 하나 놓았다
+    expect(g.state!.placed).toBe(1);
+    expect(g.state!.turn).toBe(0);
+    for (let i = 0; i < 200 && g.status === 'playing'; i++) {
+      const s = g.state!;
+      tick(400);
+      g = (await act(store, 'a', 'move', { id: g.id, ply: s.ply, move: s.phase === 'place' ? decide(s, 0, 'easy', aiRng(s)) : plainMoves(s, 0 as Seat)[0] })).game!;
+    }
+    expect(g.status).toBe('done');
+    const nx = await act(store, 'a', 'rematch', { id: g.id });
+    expect(nx.game!.id).not.toBe(g.id);
+    expect(nx.game!.level).toBe('hard');
+    await expect(act(store, 'a', 'ai', { level: 'super' })).rejects.toThrow('bad level');
+  });
+});
