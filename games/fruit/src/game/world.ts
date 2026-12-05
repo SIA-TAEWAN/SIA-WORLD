@@ -141,7 +141,17 @@ export class World {
       if (level < TOP) {
         const r = radiusOf(level + 1);
         made = this.add(level + 1, Math.max(r, Math.min(BOX_W - r, x)), Math.min(BOX_H - r, y), true);
-        Body.setVelocity(made.body, { x: vx, y: vy });
+        // 톡 튀어 오르고 (위로 가던 힘은 살리고, 아래로 가던 힘은 버린다), 닿아 있던 과일들을 바깥으로 살짝 민다
+        Body.setVelocity(made.body, { x: vx, y: Math.min(vy, 0) - PHYS.pop });
+        for (const f of this.fruits.values()) {
+          if (f === made) continue;
+          const dx = f.body.position.x - made.body.position.x, dy = f.body.position.y - made.body.position.y;
+          const d = Math.hypot(dx, dy);
+          if (d <= 0.001 || d > made.r + f.r + 8) continue;
+          // 큰 과일일수록 덜 밀린다
+          const k = PHYS.push * Math.min(1, made.r / f.r);
+          Body.setVelocity(f.body, { x: f.body.velocity.x + (dx / d) * k, y: f.body.velocity.y + Math.min(0, dy / d) * k });
+        }
         first = !this.made[level + 1];
         this.made[level + 1] = true;
       }

@@ -47,7 +47,9 @@ export const OVER_TICKS = 120;
 export const MAX_DROPS = 6000;
 
 /** 물리 값 (Matter.js) */
-export const PHYS = { restitution: 0.2, friction: 0.1, frictionAir: 0.012, density: 0.001, gravity: 1 } as const;
+// 12-05: 더 통통 튀고 활발하게 — 튕김 0.2→0.45, 미끄럼 0.1→0.05, 공기저항 0.012→0.007,
+// 합쳐질 때 새 과일이 위로 톡(pop) 튀고 둘레 과일을 살짝 밀어낸다(push, 닿을 만큼 가까운 것만)
+export const PHYS = { restitution: 0.45, friction: 0.05, frictionAir: 0.007, density: 0.001, gravity: 1, pop: 2.6, push: 1.6 } as const;
 
 /** 서버 상식 검사: 떨어뜨린 횟수 × 0.5초보다 빨리 끝낼 수 없다 (SQL _fruit_const 와 같이 고친다 — tests/sql.test.ts) */
 export const LIMITS = { secPerDrop: 0.5, maxHours: 24 } as const;
