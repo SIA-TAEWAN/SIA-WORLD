@@ -1,0 +1,204 @@
+/**
+ * 알바 미니게임 4가지 (한 판 10 ~ 30초). 점수 0 ~ 100 을 돌려준다 (그만두면 null).
+ * 그림은 이모지 · 코드 — PRD '미니게임 그림'(시아블록 · 시아팡팡 화면, 시아마을 특산품 아이콘)으로 바꿀 것은 ASSETS.md 목록에.
+ */
+import { MINIGAME_NAMES, type MiniGame } from '../../../../supabase/functions/_shared/openvillage/data.ts';
+
+const FOODS = ['🍙', '🍜', '🥟', '🍡', '🍶', '🍵', '🍪', '🥐', '🍰', '🍱', '🍢', '🫓'];
+const GOODS: [string, number][] = [['🥛', 1200], ['🍞', 2500], ['🍎', 800], ['🧃', 1500], ['🍫', 1000], ['🥚', 3000], ['🧻', 4000], ['🍜', 900]];
+
+const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
+const shuffle = <T>(a: T[]) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+export function playMinigame(kind: MiniGame, shopName: string): Promise<number | null> {
+  return new Promise((done) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'mg-wrap';
+    wrap.innerHTML = `<div class="mg"><div class="mg-head"><b>${MINIGAME_NAMES[kind]}</b><small>${shopName} 알바</small><button class="x" aria-label="그만두기">✕</button></div>
+      <div class="mg-info"></div><div class="mg-body"></div></div>`;
+    (document.querySelector('#stage') ?? document.body).appendChild(wrap);
+    const info = wrap.querySelector<HTMLElement>('.mg-info')!;
+    const body = wrap.querySelector<HTMLElement>('.mg-body')!;
+    let over = false;
+    const cleanups: (() => void)[] = [];
+    const finish = (score: number | null) => {
+      if (over) return;
+      over = true;
+      cleanups.forEach((f) => f());
+      if (score === null) {
+        wrap.remove();
+        return done(null);
+      }
+      const s = Math.max(0, Math.min(100, Math.round(score)));
+      body.innerHTML = `<div class="mg-result"><div class="big">${s}점</div><p>${s >= 80 ? '최고의 알바생!' : s >= 50 ? '수고했어요!' : '다음엔 더 잘할 거예요'}</p><button class="btn primary" id="mgOk">품삯 받기</button></div>`;
+      body.querySelector('#mgOk')!.addEventListener('click', () => {
+        wrap.remove();
+        done(s);
+      });
+    };
+    wrap.querySelector('.x')!.addEventListener('click', () => finish(null));
+    const ctx = { info, body, finish, onClean: (f: () => void) => cleanups.push(f) };
+    ({ order, checkout, stack, timing })[kind](ctx);
+  });
+}
+
+interface Ctx {
+  info: HTMLElement;
+  body: HTMLElement;
+  finish: (score: number | null) => void;
+  onClean: (f: () => void) => void;
+}
+
+/** 주문 맞추기: 손님 주문 3개를 순서대로 누르기 × 3명, 20초 */
+function order(c: Ctx) {
+  let round = 0, good = 0, total = 0, left = 20;
+  const timer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) c.finish((good / Math.max(9, total)) * 100);
+    else drawInfo();
+  }, 1000);
+  c.onClean(() => clearInterval(timer));
+  let want: string[] = [];
+  let got = 0;
+  const drawInfo = () => (c.info.textContent = `손님 ${round + 1}/3 · 남은 시간 ${left}초`);
+  const next = () => {
+    if (round >= 3) return c.finish(Math.min(100, (good / 9) * 100 + left * 1.5));
+    want = shuffle([...FOODS]).slice(0, 3);
+    got = 0;
+    const opts = shuffle([...want, ...shuffle(FOODS.filter((f) => !want.includes(f))).slice(0, 5)]);
+    c.body.innerHTML = `<div class="mg-order">${want.map((f, i) => `<span data-i="${i}">${f}</span>`).join('')}</div>
+      <div class="mg-grid">${opts.map((f) => `<button class="mg-cell" data-f="${f}">${f}</button>`).join('')}</div>`;
+    drawInfo();
+    c.body.querySelectorAll<HTMLButtonElement>('.mg-cell').forEach((b) =>
+      b.addEventListener('click', () => {
+        total += 1;
+        if (b.dataset.f === want[got]) {
+          good += 1;
+          c.body.querySelector(`.mg-order [data-i="${got}"]`)?.classList.add('ok');
+          got += 1;
+          b.disabled = true;
+          if (got >= 3) {
+            round += 1;
+            setTimeout(next, 250);
+          }
+        } else b.classList.add('bad');
+      }),
+    );
+  };
+  next();
+}
+
+/** 계산대: 물건값을 더해 맞는 합계 고르기 × 4번 */
+function checkout(c: Ctx) {
+  let round = 0, good = 0;
+  const next = () => {
+    if (round >= 4) return c.finish((good / 4) * 100);
+    const items = shuffle([...GOODS]).slice(0, 2 + (round > 1 ? 1 : 0));
+    const sum = items.reduce((a, [, p]) => a + p, 0);
+    const wrong = new Set<number>();
+    while (wrong.size < 3) {
+      const d = pick([-1000, -500, -200, 200, 500, 1000, 300, -300]);
+      if (sum + d > 0) wrong.add(sum + d);
+    }
+    const opts = shuffle([sum, ...wrong]);
+    c.info.textContent = `손님 ${round + 1}/4 · 합계를 골라요`;
+    c.body.innerHTML = `<div class="mg-receipt">${items.map(([e, p]) => `<div>${e}<span>${p.toLocaleString()}원</span></div>`).join('')}</div>
+      <div class="mg-opts">${opts.map((v) => `<button class="btn" data-v="${v}">${v.toLocaleString()}원</button>`).join('')}</div>`;
+    c.body.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (Number(b.dataset.v) === sum) {
+          good += 1;
+          b.classList.add('ok');
+        } else b.classList.add('bad');
+        round += 1;
+        setTimeout(next, 350);
+      }),
+    );
+  };
+  next();
+}
+
+/** 상자 쌓기: 좌우로 움직이는 상자를 눌러 떨어뜨리기 × 6개. 아래 상자와 겹친 만큼 점수 */
+function stack(c: Ctx) {
+  c.body.innerHTML = '<canvas class="mg-canvas" width="300" height="360"></canvas><p class="mg-tip">눌러서 상자를 떨어뜨려요</p>';
+  const cv = c.body.querySelector('canvas')!;
+  const g = cv.getContext('2d')!;
+  const W = 300, BOX = 34, START = 90;
+  const placed: { x: number; w: number }[] = [{ x: (W - START) / 2, w: START }];
+  let x = 0, dir = 1, speed = 2.2, score = 0, raf = 0;
+  const step = () => {
+    const w = placed[placed.length - 1].w;
+    x += dir * speed;
+    if (x < 0 || x + w > W) dir *= -1;
+    g.clearRect(0, 0, W, 360);
+    g.fillStyle = '#efe6d8';
+    g.fillRect(0, 0, W, 360);
+    placed.forEach((p, i) => box(p.x, 360 - (i + 1) * BOX, p.w));
+    box(x, 360 - (placed.length + 1) * BOX - 10, w, true);
+    raf = requestAnimationFrame(step);
+  };
+  const box = (bx: number, by: number, bw: number, moving = false) => {
+    g.fillStyle = moving ? '#ffcc80' : '#c58b4e';
+    g.strokeStyle = '#5a3b1c';
+    g.lineWidth = 2;
+    g.fillRect(bx, by, bw, BOX - 2);
+    g.strokeRect(bx, by, bw, BOX - 2);
+  };
+  const drop = () => {
+    const last = placed[placed.length - 1];
+    const l = Math.max(x, last.x), r = Math.min(x + last.w, last.x + last.w);
+    const w = Math.max(0, r - l);
+    score += (w / last.w) * (100 / 6);
+    if (w <= 4) return c.finish(score);
+    placed.push({ x: l, w });
+    x = 0;
+    speed += 0.5;
+    c.info.textContent = `${placed.length - 1}/6 쌓음`;
+    if (placed.length > 6) c.finish(score);
+  };
+  c.info.textContent = '0/6 쌓음';
+  cv.addEventListener('pointerdown', drop);
+  step();
+  c.onClean(() => cancelAnimationFrame(raf));
+}
+
+/** 타이밍 맞추기: 바늘이 초록 칸에 올 때 누르기 × 5번 */
+function timing(c: Ctx) {
+  c.body.innerHTML = '<div class="mg-bar"><div class="zone"></div><div class="needle"></div></div><button class="btn primary big" id="mgHit">지금!</button>';
+  const bar = c.body.querySelector<HTMLElement>('.mg-bar')!;
+  const zone = bar.querySelector<HTMLElement>('.zone')!;
+  const needle = bar.querySelector<HTMLElement>('.needle')!;
+  let tries = 0, score = 0, pos = 0, dir = 1, speed = 0.9, zl = 40, zw = 18, raf = 0;
+  const setZone = () => {
+    zw = Math.max(9, 18 - tries * 2);
+    zl = 10 + Math.random() * (80 - zw);
+    zone.style.left = `${zl}%`;
+    zone.style.width = `${zw}%`;
+  };
+  const step = () => {
+    pos += dir * speed;
+    if (pos <= 0 || pos >= 100) dir *= -1;
+    needle.style.left = `${pos}%`;
+    raf = requestAnimationFrame(step);
+  };
+  setZone();
+  c.info.textContent = '1/5';
+  c.body.querySelector('#mgHit')!.addEventListener('click', () => {
+    const mid = zl + zw / 2;
+    const off = Math.abs(pos - mid);
+    if (off <= zw / 2) score += 20 * (1 - (off / (zw / 2)) * 0.5);
+    tries += 1;
+    speed += 0.25;
+    if (tries >= 5) return c.finish(score);
+    c.info.textContent = `${tries + 1}/5`;
+    setZone();
+  });
+  step();
+  c.onClean(() => cancelAnimationFrame(raf));
+}

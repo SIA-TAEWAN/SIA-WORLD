@@ -1,0 +1,751 @@
+/**
+ * 오픈빌리지 규칙 (games/openvillage/PRD.md). 서버 Edge Function openvillage-action 과 화면(테스트 모드)이 같은 코드를 쓴다.
+ * 순수 TypeScript: 시각(t, ms)은 부르는 쪽이 넘긴다 (서버 = 서버 시각). Math.random 을 쓰지 않는다.
+ *
+ * 상태는 둘이다.
+ *   World  — 모두가 같이 쓰는 땅 하나 (ov_world 한 줄). 건물 · 장식 · 바닥, 땅 크기, 마지막 접속, 우편함(남에게 생긴 일)
+ *   Profile — 내 것 (ov_profiles). 돈 · 목재 · 돌, 발전도, 오늘 한 횟수, 소식, 몬스터 주민, 튜토리얼
+ * 동작 하나는 내 Profile 과 World 만 바꾼다. 남에게 생긴 일(철거 환불 · 서리당함 · 알바생 · 잃은 발전도)은 World.mail[그 사람] 에 넣어 두고,
+ * 그 사람이 다음에 들어올 때 settle 이 받는다.
+ */
+import {
+  ALBA_WAGE, BUILDING_BY_ID, CONST, DAY, DECO_BY_ID, HOUR, INCOME_PCT, LANDMARK_COIN, LANDMARK_DEV, LANDMARK_UPKEEP, MAX_LEVEL, MIN, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
+  SALE_BY_DAY, STAGE_DEV, TINTS, UP_COST_MUL, UP_DEV_PCT, UP_TIME_PCT, homesAt, isBuildingId, isDecoId, isWinter, kstDay, kstWeekday, weatherOf,
+  type BuildingDef, type DecoDef, type MiniGame, type SaleCat, type Stage,
+} from './data.ts';
+
+export class RuleError extends Error {}
+function no(why: string): never {
+  throw new RuleError(why);
+}
+
+/** 공사 중인 일: 짓기 · 강화(수입은 계속) · 재건축(수입 멈춤) */
+export interface Job {
+  k: 'build' | 'up' | 're';
+  /** 끝나는 시각 */
+  end: number;
+  /** 재건축: 새 종류 */
+  to?: string;
+}
+export interface Spent {
+  m: number;
+  w: number;
+  s: number;
+}
+/** 땅 위의 것 하나 (건물 · 장식 · 바닥) */
+export interface Placed {
+  id: string;
+  /** 주인 */
+  o: string;
+  /** 종류 (BUILDINGS · DECOS 의 id) */
+  t: string;
+  x: number;
+  y: number;
+  lv: number;
+  /** 쌓기 시작한 시각 (수확할 때 지금으로) */
+  acc: number;
+  /** 알바 보너스처럼 따로 쌓인 것 */
+  bank: number;
+  /** 지난 수확 뒤 서리당한 양 (수확할 때 빼고 0 으로) — 0 보다 크면 다음 수확까지 다시 못 턴다 */
+  taken: number;
+  /** 이 건물로 얻은 발전도 (공공 · 랜드마크 · 장식) */
+  dev: number;
+  /** 쓴 비용 (짓기 + 강화 + 재건축. 철거 환불 30%) */
+  spent: Spent;
+  /** 꾸미기 색 (TINTS 번호) */
+  tint: number;
+  job?: Job;
+  /** 희귀 몬스터 주민이 사는 집 (가게 보너스 · 서리 방어를 World 만 보고 알 수 있게) */
+  rare?: 1;
+}
+export interface Mail {
+  t: number;
+  /** 화면에 보일 글 */
+  text: string;
+  money?: number;
+  wood?: number;
+  stone?: number;
+  /** 발전도 변화 (철거로 잃은 것 = 음수) */
+  dev?: number;
+  /** 이 일을 만든 사람 (서리 · 철거 — 되갚으러 가기) */
+  by?: string;
+}
+export interface World {
+  /** 땅 반지름: x · y 가 -r ~ r-1 */
+  r: number;
+  items: Record<string, Placed>;
+  /** 사람별 마지막 동작 시각 (낡음 · 폐가) */
+  seen: Record<string, number>;
+  /** 사람별 처음 들어온 시각 (신규 보호) */
+  joined: Record<string, number>;
+  /** 사람별 받을 것 · 소식 */
+  mail: Record<string, Mail[]>;
+  /** 사람별 기기 표시 (부계정 막기 — 같은 기기 · 같은 IP 끼리는 서리 · 알바 · 칭찬을 못 한다). 서버가 넣는다 */
+  net: Record<string, string[]>;
+}
+export interface News {
+  t: number;
+  text: string;
+  by?: string;
+}
+export interface Monster {
+  id: string;
+  /** 사는 집 (없으면 아직 집이 없음) */
+  home: string | null;
+}
+export interface Profile {
+  money: number;
+  wood: number;
+  stone: number;
+  /** 발전도 = 땅 위 내 것들의 dev 합 + keep (남이 철거해서 반만 잃고 남은 것) */
+  dev: number;
+  keep: number;
+  /** 열린 가장 높은 단계 (한 번 열리면 닫히지 않는다) */
+  stage: Stage;
+  joinedAt: number;
+  /** 오늘 (KST 날짜 번호) · 오늘 한 횟수 */
+  day: number;
+  albaN: number;
+  albaDone: string[];
+  seoriN: number;
+  seoriDone: string[];
+  demolishN: number;
+  /** 첫 접속 돈을 받은 날 */
+  attendDay: number;
+  /** 랜드마크 유지비를 낸 날 */
+  upkeepDay: number;
+  /** 튜토리얼 단계 (0 ~ 5, TUT_DONE = 끝, -1 = 건너뜀) */
+  tut: number;
+  /** 시아코인을 쓸 때의 기록 번호 (같은 기록을 두 번 쓰지 않게) */
+  seq: number;
+  news: News[];
+  monsters: Monster[];
+}
+export interface GameState {
+  me: string;
+  profile: Profile;
+  world: World;
+}
+
+export const TUT_STEPS = [
+  '빈 칸을 눌러 논밭을 지어 보세요',
+  '다 지은 논밭을 눌러 수확해 보세요',
+  '장터 같은 가게를 하나 지어 보세요',
+  '다른 사람 가게를 눌러 알바를 한 판 해 보세요',
+  '규칙을 한 번 읽어 보세요 (❓ 버튼)',
+] as const;
+export const TUT_DONE = TUT_STEPS.length;
+
+// ---------------- 만들기 ----------------
+
+export function newWorld(): World {
+  return { r: CONST.start_radius, items: {}, seen: {}, joined: {}, mail: {}, net: {} };
+}
+export function newProfile(t: number): Profile {
+  return {
+    money: CONST.start_money, wood: CONST.start_wood, stone: CONST.start_stone, dev: 0, keep: 0, stage: 0, joinedAt: t, day: kstDay(t),
+    albaN: 0, albaDone: [], seoriN: 0, seoriDone: [], demolishN: 0, attendDay: -1, upkeepDay: kstDay(t), tut: 0, seq: 0, news: [], monsters: [],
+  };
+}
+
+// ---------------- 읽기 도우미 ----------------
+
+export const defOf = (p: Placed): BuildingDef | null => BUILDING_BY_ID[p.t] ?? null;
+export const decoOf = (p: Placed): DecoDef | null => DECO_BY_ID[p.t] ?? null;
+/** 차지하는 칸 수 (한 변) */
+export const sizeOf = (p: Placed) => defOf(p)?.size ?? 1;
+/** 재건축 중이면 새 종류의 크기 */
+const footSize = (p: Placed) => Math.max(sizeOf(p), p.job?.k === 're' && p.job.to ? BUILDING_BY_ID[p.job.to]?.size ?? 1 : 1);
+export const isBuilding = (p: Placed) => !!defOf(p);
+/** 다 지어진 건물인가 (짓는 중 · 재건축 중이 아니다) */
+export const isReady = (p: Placed) => !!defOf(p) && !(p.job && p.job.k !== 'up');
+
+/** 낡음(2일) · 폐가(3일): 주인의 마지막 접속 기준 */
+export function ageOf(w: World, owner: string, t: number): 'ok' | 'old' | 'ruin' {
+  const seen = w.seen[owner] ?? 0;
+  if (t - seen >= CONST.ruin_ms) return 'ruin';
+  if (t - seen >= CONST.old_ms) return 'old';
+  return 'ok';
+}
+
+/** (x, y) 칸을 덮는 것 */
+export function itemAt(w: World, x: number, y: number): Placed | null {
+  for (const p of Object.values(w.items)) {
+    const s = footSize(p);
+    if (x >= p.x && x < p.x + s && y >= p.y && y < p.y + s) return p;
+  }
+  return null;
+}
+export const inLand = (w: World, x: number, y: number, size = 1) => x >= -w.r && y >= -w.r && x + size <= w.r && y + size <= w.r;
+/** 두 네모 사이의 칸 거리 (체비쇼프, 붙어 있으면 1, 겹치면 0) */
+export function gap(a: { x: number; y: number; s: number }, b: { x: number; y: number; s: number }): number {
+  const dx = Math.max(0, a.x - (b.x + b.s - 1), b.x - (a.x + a.s - 1));
+  const dy = Math.max(0, a.y - (b.y + b.s - 1), b.y - (a.y + a.s - 1));
+  return Math.max(dx, dy);
+}
+const box = (p: Placed) => ({ x: p.x, y: p.y, s: sizeOf(p) });
+
+/** 칸이 비었나 (ignore: 이 건물이 차지한 칸은 빈 것으로 — 재건축) */
+function free(w: World, x: number, y: number, size: number, ignore?: string): boolean {
+  if (!inLand(w, x, y, size)) return false;
+  for (const p of Object.values(w.items)) {
+    if (p.id !== ignore && overlaps(p, x, y, size)) return false;
+  }
+  return true;
+}
+/** 화면: 이 자리에 이 크기를 놓을 수 있나 */
+export const fits = (w: World, x: number, y: number, size: number) => free(w, x, y, size);
+function overlaps(p: Placed, x: number, y: number, size: number): boolean {
+  const s = footSize(p);
+  return x < p.x + s && p.x < x + size && y < p.y + s && p.y < y + size;
+}
+
+/** 쓴 칸 수 · 전체 칸 수 */
+export function usedCells(w: World): number {
+  let n = 0;
+  for (const p of Object.values(w.items)) n += footSize(p) ** 2;
+  return n;
+}
+
+/** 내가 가진 건물 (장식 · 바닥 빼고) */
+export const myBuildings = (w: World, me: string) => Object.values(w.items).filter((p) => p.o === me && isBuilding(p));
+export const myDecos = (w: World, me: string) => Object.values(w.items).filter((p) => p.o === me && !isBuilding(p));
+/** 진행 중인 공사 수 */
+export const jobsOf = (w: World, me: string, t: number) => myBuildings(w, me).filter((p) => p.job && p.job.end > t).length;
+export const landmarksOf = (w: World, me: string) => myBuildings(w, me).filter((p) => defOf(p)!.kind === 'landmark').length;
+/** 발전도로 가질 수 있는 랜드마크 수 */
+export const landmarkCap = (dev: number) => LANDMARK_DEV.filter((d) => dev >= d).length;
+/** 발전도가 연 단계 */
+export const stageOfDev = (dev: number): Stage => (dev >= STAGE_DEV[2] ? 2 : dev >= STAGE_DEV[1] ? 1 : 0);
+
+/** 오늘의 할인 묶음 · 이 건물이 그 묶음인가 */
+export const saleOf = (t: number): SaleCat => SALE_BY_DAY[kstWeekday(t)];
+export function onSale(t: number, d: BuildingDef | DecoDef): boolean {
+  const s = saleOf(t);
+  if ('kind' in d) {
+    if (s === 'future') return d.stage === 2;
+    if (s === 'public') return d.kind === 'public';
+    if (s === 'home') return d.kind === 'home';
+    if (s === 'shop') return d.kind === 'shop';
+    if (s === 'prod') return d.kind === 'prod' || d.kind === 'field';
+    return false;
+  }
+  return s === 'deco' || (s === 'future' && d.stage === 2);
+}
+
+/** 짓는 값 (보유 건물 수 · 요일 할인) */
+export function buildCost(s: GameState, d: BuildingDef, t: number): Spent {
+  const owned = myBuildings(s.world, s.me).length;
+  const grow = 100 + Math.max(0, owned - CONST.cost_grow_from) * CONST.cost_grow_pct;
+  const sale = onSale(t, d) ? 100 - CONST.discount_pct : 100;
+  const f = (v: number) => Math.ceil((v * grow * sale) / 10000);
+  return { m: f(d.money), w: f(d.wood), s: f(d.stone) };
+}
+export function decoCost(d: DecoDef, t: number): number {
+  return onSale(t, d) ? Math.ceil((d.money * (100 - CONST.discount_pct)) / 100) : d.money;
+}
+/** 강화 값 (다음 단계) */
+export function upCost(d: BuildingDef, toLevel: number): Spent {
+  const k = UP_COST_MUL[toLevel] ?? 0;
+  return { m: d.money * k, w: d.wood * k, s: d.stone * k };
+}
+/** 공사 시간 (ms): 겨울 + 10% */
+export function buildMs(d: BuildingDef, t: number, pct = 100): number {
+  const winter = isWinter(t) ? 100 + CONST.winter_pct : 100;
+  return Math.round((d.min * MIN * pct * winter) / 10000);
+}
+
+/** 이 가게 · 생산 건물의 시간당 수입 (보너스까지) */
+export function rateOf(w: World, p: Placed, t: number): number {
+  const d = defOf(p);
+  if (!d || d.income <= 0) return 0;
+  let v = (d.income * INCOME_PCT[p.lv]) / 100;
+  if (d.kind !== 'shop') {
+    // 생산 · 밭 · 주거: 단계 배수와 날씨만
+    if (weatherOf(t) === 'rain' && (d.kind === 'field' || p.t === 'vfarm')) v = (v * (100 + CONST.rain_pct)) / 100;
+    return v;
+  }
+  if (weatherOf(t) === 'rain' && p.t === 'vfarm') v = (v * (100 + CONST.rain_pct)) / 100;
+  const me = box(p);
+  let homes = 0;
+  let rare = 0;
+  let road = false;
+  let park = false;
+  for (const q of Object.values(w.items)) {
+    if (q.id === p.id) continue;
+    const qd = defOf(q);
+    const g = gap(me, box(q));
+    if (qd?.kind === 'home' && isReady(q) && g <= CONST.res_range) {
+      homes += homesAt(qd, q.lv);
+      rare += rareIn(w, q.id);
+    }
+    if (qd?.kind === 'public' && isReady(q) && g <= CONST.park_range) park = true;
+    if (!qd && decoOf(q)?.road && g === 1 && touches(me, box(q))) road = true;
+  }
+  let bonus = 0;
+  if (homes > 0) bonus += Math.min(CONST.res_max_pct, (homes - rare) * CONST.res_pct + rare * CONST.rare_res_pct);
+  if (road) bonus += CONST.road_pct;
+  if (park) bonus += CONST.park_pct;
+  v = (v * (100 + bonus)) / 100;
+  if (homes === 0) v = (v * CONST.no_home_pct) / 100;
+  return v;
+}
+/** 변이 맞닿았나 (대각선만 닿은 것은 아님) */
+function touches(a: { x: number; y: number; s: number }, b: { x: number; y: number; s: number }): boolean {
+  const sideX = a.x + a.s === b.x || b.x + b.s === a.x;
+  const sideY = a.y + a.s === b.y || b.y + b.s === a.y;
+  const overX = a.x < b.x + b.s && b.x < a.x + a.s;
+  const overY = a.y < b.y + b.s && b.y < a.y + a.s;
+  return (sideX && overY) || (sideY && overX);
+}
+/** 이 집에 사는 희귀 몬스터 수 — 몬스터 주민은 주인의 Profile 에 있어서 World 만으로는 모른다: 집에 표시를 남긴다 */
+export function rareIn(w: World, homeId: string): number {
+  return w.items[homeId]?.rare ? 1 : 0;
+}
+
+/** 쌓인 양 (서리당한 것 빼고, 알바 보너스 더하고). 폐가가 된 뒤로는 쌓이지 않는다 */
+export function pendingOf(w: World, p: Placed, t: number): number {
+  const d = defOf(p);
+  if (!d || d.income <= 0 || !isReady(p)) return Math.floor(p.bank);
+  const capH = d.kind === 'field' ? CONST.field_cap_h : CONST.income_cap_h;
+  const stop = Math.min(t, (w.seen[p.o] ?? 0) + CONST.ruin_ms);
+  const hours = Math.min(capH, Math.max(0, stop - p.acc) / HOUR);
+  return Math.max(0, Math.floor(rateOf(w, p, t) * hours) - p.taken) + Math.floor(p.bank);
+}
+
+/** 서리 방어: 이 건물에서 가져갈 수 있는 % (가장 강한 것 하나) */
+export function seoriPctOf(w: World, p: Placed, rareGuard = true): number {
+  let pct: number = CONST.seori_pct;
+  const me = box(p);
+  for (const q of Object.values(w.items)) {
+    const qd = defOf(q);
+    if (!qd || !isReady(q)) continue;
+    if (qd.guard && gap(me, box(q)) <= qd.guard.range) pct = Math.min(pct, qd.guard.pct);
+    if (rareGuard && qd.kind === 'home' && rareIn(w, q.id) && gap(me, box(q)) <= 2) pct = Math.min(pct, 30);
+  }
+  return pct;
+}
+
+// ---------------- 마무리 (모든 동작 앞) ----------------
+
+function pushNews(p: Profile, n: News) {
+  p.news.unshift(n);
+  if (p.news.length > CONST.news_max) p.news.length = CONST.news_max;
+}
+export function sendMail(w: World, to: string, m: Mail) {
+  const box = (w.mail[to] ??= []);
+  box.push(m);
+  if (box.length > CONST.mail_max) {
+    // 넘치면 가장 오래된 소식부터 합친다 (돈 · 발전도는 버리지 않는다)
+    const old = box.shift()!;
+    const next = box[0];
+    next.money = (next.money ?? 0) + (old.money ?? 0);
+    next.wood = (next.wood ?? 0) + (old.wood ?? 0);
+    next.stone = (next.stone ?? 0) + (old.stone ?? 0);
+    next.dev = (next.dev ?? 0) + (old.dev ?? 0);
+  }
+}
+
+/** 끝난 공사를 마무리한다 (누구 것이든). 공공 · 랜드마크의 발전도는 건물의 dev 에 쌓인다 */
+export function finishJobs(w: World, t: number) {
+  for (const p of Object.values(w.items)) {
+    const j = p.job;
+    if (!j || j.end > t) continue;
+    if (j.k === 're' && j.to) p.t = j.to;
+    const d = defOf(p);
+    delete p.job;
+    if (!d) continue;
+    if (j.k === 'up') {
+      p.lv = Math.min(MAX_LEVEL, p.lv + 1);
+      if (d.dev) p.dev += Math.floor((d.dev * (UP_DEV_PCT[p.lv] - UP_DEV_PCT[p.lv - 1])) / 100);
+    } else {
+      // 짓기 · 재건축: 다 지은 때부터 쌓인다. 재건축은 원래 건물의 발전도를 그대로 넘겨받고 새 건물의 것을 더한다
+      p.acc = j.end;
+      p.taken = 0;
+      p.dev += d.dev;
+    }
+  }
+}
+
+/** 땅이 70% 넘게 차면 바깥으로 한 줄 */
+export function maybeExpand(w: World) {
+  while (w.r < CONST.max_radius && usedCells(w) * 100 >= (2 * w.r) ** 2 * CONST.expand_pct) w.r += 1;
+}
+
+/** 오늘이 바뀌었으면 하루 횟수를 비운다 */
+function newDay(p: Profile, t: number) {
+  const d = kstDay(t);
+  if (p.day === d) return;
+  p.day = d;
+  p.albaN = 0;
+  p.albaDone = [];
+  p.seoriN = 0;
+  p.seoriDone = [];
+  p.demolishN = 0;
+}
+
+/** 발전도 다시 세기 · 단계 열기 */
+export function recount(s: GameState) {
+  let dev = s.profile.keep;
+  for (const p of Object.values(s.world.items)) if (p.o === s.me) dev += p.dev;
+  s.profile.dev = Math.max(0, dev);
+  s.profile.stage = Math.max(s.profile.stage, stageOfDev(s.profile.dev)) as Stage;
+}
+
+/** 모든 동작 앞: 공사 마무리 · 내 접속 시각 · 우편함 받기 · 하루 바뀜 · 첫 접속 돈 · 랜드마크 유지비 · 땅 넓히기 */
+export function settle(s: GameState, t: number) {
+  const { world: w, profile: p, me } = s;
+  finishJobs(w, t);
+  w.seen[me] = t;
+  w.joined[me] ??= p.joinedAt;
+  const mail = w.mail[me];
+  if (mail?.length) {
+    for (const m of mail) {
+      p.money += m.money ?? 0;
+      p.wood += m.wood ?? 0;
+      p.stone += m.stone ?? 0;
+      if (m.dev) p.keep += m.dev;
+      pushNews(p, { t: m.t, text: m.text, ...(m.by ? { by: m.by } : {}) });
+    }
+    delete w.mail[me];
+  }
+  newDay(p, t);
+  const today = kstDay(t);
+  if (p.attendDay !== today) {
+    p.attendDay = today;
+    p.money += CONST.attend_money;
+  }
+  if (p.upkeepDay !== today) {
+    // 지난날 수만큼 (들어오지 않은 날도). 모자라면 0 까지만
+    const days = Math.max(0, today - p.upkeepDay);
+    const fee = LANDMARK_UPKEEP[Math.min(3, landmarksOf(w, me))] * Math.min(days, 7);
+    if (fee > 0) {
+      p.money = Math.max(0, p.money - fee);
+      pushNews(p, { t, text: `랜드마크 유지비 ${fee.toLocaleString()} 을 냈어요` });
+    }
+    p.upkeepDay = today;
+  }
+  // 철거 · 재건축으로 사라진 집에 살던 몬스터는 집 없음으로
+  for (const m of p.monsters) if (m.home && !isReadyHome(w, m.home, me)) m.home = null;
+  markRare(s);
+  maybeExpand(w);
+  recount(s);
+}
+/** 내 집들의 희귀 주민 표시를 다시 */
+export function markRare(s: GameState) {
+  const rareHomes = new Set(s.profile.monsters.filter((m) => m.home && MONSTER_BY_ID[m.id]?.rare).map((m) => m.home));
+  for (const h of myBuildings(s.world, s.me)) {
+    if (rareHomes.has(h.id)) h.rare = 1;
+    else delete h.rare;
+  }
+}
+function isReadyHome(w: World, id: string, me: string): boolean {
+  const h = w.items[id];
+  return !!h && h.o === me && defOf(h)?.kind === 'home' && isReady(h);
+}
+
+// ---------------- 동작 ----------------
+
+function pay(p: Profile, c: Spent) {
+  if (p.money < c.m || p.wood < c.w || p.stone < c.s) no('not enough');
+  p.money -= c.m;
+  p.wood -= c.w;
+  p.stone -= c.s;
+}
+const addSpent = (a: Spent, b: Spent): Spent => ({ m: a.m + b.m, w: a.w + b.w, s: a.s + b.s });
+const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : no('bad input'));
+const own = (s: GameState, id: unknown): Placed => {
+  const p = typeof id === 'string' ? s.world.items[id] : undefined;
+  if (!p) return no('no item');
+  if (p.o !== s.me) no('not yours');
+  return p;
+};
+const other = (s: GameState, id: unknown): Placed => {
+  const p = typeof id === 'string' ? s.world.items[id] : undefined;
+  if (!p) return no('no item');
+  if (p.o === s.me) no('yours');
+  return p;
+};
+function tutAt(p: Profile, step: number) {
+  if (p.tut === step) {
+    p.tut += 1;
+    if (p.tut === TUT_DONE) p.money += CONST.tutorial_money;
+  }
+}
+
+/** 짓기 [종류, x, y] — 시아코인이 드는 랜드마크는 { coin } 을 돌려준다 */
+export function build(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string): { id: string; coin: number } {
+  if (!isBuildingId(type)) no('bad input');
+  const d = BUILDING_BY_ID[type as string];
+  const x = int(xv);
+  const y = int(yv);
+  const { world: w, profile: p, me } = s;
+  let coin = 0;
+  if (d.kind === 'landmark') {
+    const have = landmarksOf(w, me);
+    if (have >= landmarkCap(p.dev)) no('need dev');
+    if (Object.values(w.items).some((q) => q.t === d.id || q.job?.to === d.id)) no('landmark taken');
+    coin = LANDMARK_COIN[have];
+  } else if (d.stage > p.stage) no('locked');
+  if (jobsOf(w, me, t) >= CONST.build_slots) no('busy');
+  if (!free(w, x, y, d.size)) no('not empty');
+  if (d.needs === 'parking' && !nearParking(w, { x, y, s: d.size })) no('need parking');
+  const cost = buildCost(s, d, t);
+  pay(p, cost);
+  w.items[id] = { id, o: me, t: d.id, x, y, lv: 1, acc: t, bank: 0, taken: 0, dev: 0, spent: cost, tint: 0, job: { k: 'build', end: t + buildMs(d, t) } };
+  if (d.kind === 'field') tutAt(p, 0);
+  if (d.kind === 'shop') tutAt(p, 2);
+  maybeExpand(w);
+  return { id, coin };
+}
+function nearParking(w: World, b: { x: number; y: number; s: number }): boolean {
+  return Object.values(w.items).some((q) => q.t === 'parking' && isReady(q) && gap(b, box(q)) <= CONST.parking_range);
+}
+
+/** 강화 [id]: 2 · 3단계. 강화 중에도 수입은 계속 */
+export function upgrade(s: GameState, id: unknown, t: number) {
+  const b = own(s, id);
+  const d = defOf(b);
+  if (!d || d.kind === 'landmark') no('cannot upgrade');
+  if (!isReady(b) || b.job) no('busy item');
+  if (b.lv >= MAX_LEVEL) no('max level');
+  if (jobsOf(s.world, s.me, t) >= CONST.build_slots) no('busy');
+  const c = upCost(d!, b.lv + 1);
+  pay(s.profile, c);
+  b.spent = addSpent(b.spent, c);
+  b.job = { k: 'up', end: t + buildMs(d!, t, UP_TIME_PCT[b.lv + 1]) };
+}
+
+/** 재건축 [id, 새 종류]: 같은 자리에서 더 높은 단계의 건물로. 발전도는 그대로 넘겨받고 목재 · 돌의 50% 를 돌려받는다 */
+export function rebuild(s: GameState, id: unknown, type: unknown, t: number) {
+  const b = own(s, id);
+  const old = defOf(b);
+  if (!old || old.kind === 'landmark') no('cannot rebuild');
+  if (!isBuildingId(type)) no('bad input');
+  const d = BUILDING_BY_ID[type as string];
+  if (d.kind === 'landmark' || d.id === old.id) no('bad input');
+  if (d.stage < old.stage) no('lower stage');
+  if (d.stage > s.profile.stage) no('locked');
+  if (!isReady(b) || b.job) no('busy item');
+  if (jobsOf(s.world, s.me, t) >= CONST.build_slots) no('busy');
+  if (!rebuildFits(s, b, d.size)) no('not empty');
+  if (d.needs === 'parking' && !nearParking(s.world, { x: b.x, y: b.y, s: d.size })) no('need parking');
+  const c = buildCost(s, d, t);
+  pay(s.profile, c);
+  // 원래 건물의 쌓인 것은 먼저 받는다
+  collectOne(s, b, t);
+  const back = { m: 0, w: Math.floor((b.spent.w * CONST.salvage_pct) / 100), s: Math.floor((b.spent.s * CONST.salvage_pct) / 100) };
+  s.profile.wood += back.w;
+  s.profile.stone += back.s;
+  b.spent = { m: b.spent.m + c.m, w: b.spent.w - back.w + c.w, s: b.spent.s - back.s + c.s };
+  b.lv = 1;
+  b.job = { k: 're', end: t + buildMs(d, t), to: d.id };
+  maybeExpand(s.world);
+}
+/** 재건축으로 커지는 칸이 비었거나 내 장식 · 바닥이 아닌 내 것이 아닌지: 비었거나 이 건물 자리여야 한다 */
+export function rebuildFits(s: GameState, b: Placed, size: number): boolean {
+  return free(s.world, b.x, b.y, size, b.id);
+}
+
+function collectOne(s: GameState, b: Placed, t: number): number {
+  const d = defOf(b);
+  if (!d || d.income <= 0) return 0;
+  const n = pendingOf(s.world, b, t);
+  if (isReady(b)) {
+    b.acc = t;
+    b.taken = 0;
+  }
+  b.bank = 0;
+  if (n > 0) {
+    if (d.res === 'wood') s.profile.wood += n;
+    else if (d.res === 'stone') s.profile.stone += n;
+    else s.profile.money += n;
+  }
+  return n;
+}
+
+/** 수확 [id 들]: 내 건물의 쌓인 것을 받는다 */
+export function collect(s: GameState, ids: unknown, t: number): { money: number; wood: number; stone: number } {
+  if (!Array.isArray(ids) || ids.length > 500) no('bad input');
+  const got = { money: 0, wood: 0, stone: 0 };
+  for (const id of ids as unknown[]) {
+    const b = typeof id === 'string' ? s.world.items[id] : undefined;
+    if (!b || b.o !== s.me) continue;
+    const d = defOf(b);
+    if (!d) continue;
+    const n = collectOne(s, b, t);
+    got[d.res] += n;
+    if (n > 0 && d.kind === 'field') tutAt(s.profile, 1);
+  }
+  return got;
+}
+
+/** 철거 [id]: 내 것(발전도 모두 잃음) 또는 3일 넘게 방치된 남의 것 (철거비, 목재 · 돌 50%, 주인은 쓴 비용 30% · 발전도 반) */
+export function demolish(s: GameState, id: unknown, t: number): { wood: number; stone: number; fee: number } {
+  const b = typeof id === 'string' ? s.world.items[id] : undefined;
+  if (!b) return no('no item');
+  const { world: w, profile: p, me } = s;
+  const d = defOf(b);
+  const spent = b.spent;
+  if (b.o === me) {
+    if (d) collectOne(s, b, t);
+    delete w.items[b.id];
+    clearHome(s, b.id);
+    recount(s);
+    return { wood: 0, stone: 0, fee: 0 };
+  }
+  if (ageOf(w, b.o, t) !== 'ruin') no('not ruined');
+  if (p.demolishN >= CONST.demolish_per_day) no('demolish limit');
+  const fee = Math.ceil((spent.m * CONST.demolish_fee_pct) / 100);
+  if (p.money < fee) no('not enough');
+  p.money -= fee;
+  p.demolishN += 1;
+  const moneyOnly = spent.w === 0 && spent.s === 0 && !!d;
+  const wood = moneyOnly ? CONST.salvage_min_wood : Math.floor((spent.w * CONST.salvage_pct) / 100);
+  const stone = moneyOnly ? CONST.salvage_min_stone : Math.floor((spent.s * CONST.salvage_pct) / 100);
+  p.wood += wood;
+  p.stone += stone;
+  const lost = b.dev - Math.floor((b.dev * (100 - CONST.ruin_dev_loss_pct)) / 100);
+  const name = d?.name ?? decoOf(b)?.name ?? '건물';
+  sendMail(w, b.o, {
+    t, by: me, text: `오래 비운 사이 ${name}이(가) 철거됐어요 (쓴 비용 ${CONST.refund_pct}% 를 돌려받았어요)`,
+    money: Math.floor((spent.m * CONST.refund_pct) / 100), wood: Math.floor((spent.w * CONST.refund_pct) / 100), stone: Math.floor((spent.s * CONST.refund_pct) / 100),
+    // 건물의 dev 는 땅에서 사라지므로, 남는 반을 keep 으로 돌려준다
+    dev: b.dev - lost,
+  });
+  delete w.items[b.id];
+  return { wood, stone, fee };
+}
+/** 사라진 집에 살던 내 몬스터는 집 없음으로 */
+function clearHome(s: GameState, homeId: string) {
+  for (const m of s.profile.monsters) if (m.home === homeId) m.home = null;
+}
+
+/** 장식 · 바닥 놓기 [종류, x, y]: 내 건물에서 2칸 안, 공사 없이 바로 */
+export function placeDeco(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string): { id: string } {
+  if (!isDecoId(type)) no('bad input');
+  const d = DECO_BY_ID[type as string];
+  const x = int(xv);
+  const y = int(yv);
+  const { world: w, profile: p, me } = s;
+  if (d.stage > p.stage) no('locked');
+  if (!free(w, x, y, 1)) no('not empty');
+  if (myDecos(w, me).length >= CONST.deco_max) no('deco limit');
+  const near = myBuildings(w, me).some((q) => gap({ x, y, s: 1 }, box(q)) <= CONST.deco_range);
+  if (!near) no('too far');
+  const m = decoCost(d, t);
+  pay(p, { m, w: 0, s: 0 });
+  w.items[id] = { id, o: me, t: d.id, x, y, lv: 1, acc: t, bank: 0, taken: 0, dev: d.dev, spent: { m, w: 0, s: 0 }, tint: 0 };
+  maybeExpand(w);
+  recount(s);
+  return { id };
+}
+
+/** 알바 [건물 id, 점수 0 ~ 100]: 남의 가게 · 생산 건물에서 미니게임 한 판. 품삯 + 주인 보너스 */
+export function alba(s: GameState, id: unknown, scoreV: unknown, t: number, sameNet = false): { wage: number; game: MiniGame } {
+  const b = other(s, id);
+  const d = defOf(b);
+  const { world: w, profile: p } = s;
+  if (!d || !d.alba || !isReady(b)) no('no alba');
+  if (ageOf(w, b.o, t) === 'ruin') no('ruined');
+  if (sameNet) no('same device');
+  if (p.albaN >= CONST.alba_per_day) no('alba limit');
+  if (p.albaDone.includes(b.id)) no('alba done');
+  const score = Math.max(0, Math.min(100, int(scoreV)));
+  const wage = Math.round((ALBA_WAGE[d.stage] * (50 + score / 2)) / 100);
+  p.money += wage;
+  p.albaN += 1;
+  p.albaDone.push(b.id);
+  // 주인: 그 건물 1시간 수입의 10% 를 따로 쌓아 둔다 (돈 · 목재 · 돌 그 건물의 것으로)
+  const bonus = Math.max(1, Math.floor((rateOf(w, b, t) * CONST.alba_owner_pct) / 100));
+  b.bank += bonus;
+  sendMail(w, b.o, { t, by: s.me, text: `내 ${d.name}에서 알바생이 일하고 갔어요 (+${bonus})` });
+  tutAt(p, 3);
+  return { wage, game: d.alba! };
+}
+
+/** 서리 [건물 id]: 쌓인 것의 50% (방어 시설 근처면 덜). 한 번 털린 건물은 주인이 수확할 때까지 다시 못 턴다 */
+export function seori(s: GameState, id: unknown, t: number, sameNet = false): { n: number; res: string; pct: number } {
+  const b = other(s, id);
+  const d = defOf(b);
+  const { world: w, profile: p, me } = s;
+  if (!d || d.income <= 0 || !isReady(b)) no('nothing');
+  if (t - p.joinedAt < CONST.new_guard_ms) no('new player');
+  if (t - (w.joined[b.o] ?? 0) < CONST.new_guard_ms) no('protected');
+  if (sameNet) no('same device');
+  if (p.seoriN >= CONST.seori_per_day) no('seori limit');
+  if (p.seoriDone.includes(b.o)) no('seori done');
+  if (b.taken > 0) no('already taken');
+  const have = pendingOf(w, b, t) - Math.floor(b.bank);
+  const pct = seoriPctOf(w, b);
+  const n = Math.floor((have * pct) / 100);
+  if (n <= 0) no('nothing');
+  b.taken += n;
+  if (d.res === 'wood') p.wood += n;
+  else if (d.res === 'stone') p.stone += n;
+  else p.money += n;
+  p.seoriN += 1;
+  p.seoriDone.push(b.o);
+  const unit = d.res === 'wood' ? '목재' : d.res === 'stone' ? '돌' : '돈';
+  sendMail(w, b.o, { t, by: me, text: `내 ${d.name}이(가) 서리당했어요 (${unit} ${n.toLocaleString()})` });
+  return { n, res: d.res, pct };
+}
+
+/** 몬스터 입주 [몬스터 id, 집 id | null]: 판 수 조건 · 입주비. null 이면 집에서 나온다 (몬스터는 남는다) */
+export function moveIn(s: GameState, mid: unknown, homeV: unknown, plays: Record<string, number>) {
+  const m = typeof mid === 'string' ? MONSTER_BY_ID[mid] : undefined;
+  if (!m) return no('bad input');
+  const p = s.profile;
+  let mine = p.monsters.find((x) => x.id === m.id);
+  if (!mine) {
+    if ((plays[m.game] ?? 0) < (m.rare ? MONSTER_PLAYS.rare : MONSTER_PLAYS.common)) no('not unlocked');
+    const fee = m.rare ? MONSTER_FEE.rare : MONSTER_FEE.common;
+    pay(p, { m: fee.money, w: fee.wood, s: fee.stone });
+    mine = { id: m.id, home: null };
+    p.monsters.push(mine);
+  }
+  if (homeV == null) {
+    mine.home = null;
+  } else {
+    const h = own(s, homeV);
+    const d = defOf(h);
+    if (!d || d.kind !== 'home' || !isReady(h)) no('not a home');
+    const living = p.monsters.filter((x) => x.home === h.id && x.id !== m.id);
+    if (living.length >= homesAt(d!, h.lv)) no('home full');
+    if (m.rare && living.some((x) => MONSTER_BY_ID[x.id]?.rare)) no('one rare');
+    mine.home = h.id;
+  }
+  markRare(s);
+}
+
+/** 꾸미기 [건물 id, 색 번호]: 시아코인 10 */
+export function paint(s: GameState, id: unknown, tintV: unknown): { coin: number } {
+  const b = own(s, id);
+  if (!isBuilding(b)) no('bad input');
+  const tint = int(tintV);
+  if (tint < 0 || tint >= TINTS.length) no('bad input');
+  if (b.tint === tint) no('same');
+  b.tint = tint;
+  return { coin: CONST.paint_coin };
+}
+
+/** 튜토리얼: [건너뛰기] 또는 규칙 읽기(4단계) */
+export function tutorial(s: GameState, what: unknown) {
+  if (what === 'skip') {
+    if (s.profile.tut >= 0 && s.profile.tut < TUT_DONE) s.profile.tut = -1;
+  } else if (what === 'rules') tutAt(s.profile, 4);
+  else no('bad input');
+}
+
+/** 화면 표시용 남은 공사 수 */
+export const slotsLeft = (s: GameState, t: number) => CONST.build_slots - jobsOf(s.world, s.me, t);
+/** 오늘 남은 횟수 */
+export function leftToday(p: Profile, t: number) {
+  const fresh = p.day !== kstDay(t);
+  return {
+    alba: fresh ? CONST.alba_per_day : CONST.alba_per_day - p.albaN,
+    seori: fresh ? CONST.seori_per_day : CONST.seori_per_day - p.seoriN,
+    demolish: fresh ? CONST.demolish_per_day : CONST.demolish_per_day - p.demolishN,
+  };
+}
+export { DAY };
