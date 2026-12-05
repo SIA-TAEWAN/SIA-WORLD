@@ -5,7 +5,7 @@
  */
 import type { Reply, View } from '../../../../supabase/functions/_shared/wall/server.ts';
 import {
-  breakable, clone, freeSides, reach, territory, type FirstOpt, type Options, type Seat, type State,
+  breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { ApiError, reasonText, type Api } from '../net/api';
@@ -307,6 +307,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let mode: Mode = { k: 'idle' };
   let broken: number | null = null;
   let sending = false;
+  /** 여러 수를 하나씩 보여 주는 중 (AI 대답 · 상대 수 · 시간 초과) — 그동안은 누를 수 없다 */
+  let animating = false;
   /** 마지막으로 시간 초과를 알린 때 (서버 시계가 조금 늦어 아직이라고 하면 2.5초 뒤 다시) */
   let timeoutSent = 0;
   let lastPly = g.state?.ply ?? -1;
@@ -329,7 +331,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   });
 
   const st = () => g.state as State;
-  const myTurn = () => g.status === 'playing' && st().turn === me && st().phase !== 'end';
+  const myTurn = () => !animating && g.status === 'playing' && st().turn === me && st().phase !== 'end';
   /** 부수기를 고른 판 (보여 주기 · 갈 곳 계산용) */
   const view = (): State => {
     if (broken === null) return st();
@@ -359,7 +361,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const brk = s.opts.breaker ? `<span class="tag ${s.breakUsed[seat] ? 'used' : ''}">🔨${s.breakUsed[seat] ? ' 씀' : ' 1'}</span>` : '';
     const first = s.first === seat ? '<span class="tag">1번</span>' : '<span class="tag">2번</span>';
     return `<span class="dot" style="background:${SEAT_COLOR(seat, me)}"></span><b data-nobrand>${esc(name)}</b>${first}${brk}
-      <span class="score">땅 ${t.score[seat]}</span><span class="timer ${turn ? 'on' : ''}" data-seat="${seat}"></span>`;
+      <span class="score">땅 ${s.phase === 'place' ? 0 : t.score[seat]}</span><span class="timer ${turn ? 'on' : ''}" data-seat="${seat}"></span>`;
   }
 
   function hintText(): string {
@@ -369,7 +371,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     if (s.phase === 'place') return `말을 놓을 빈 칸을 누르세요 (${s.pieces[me].filter((c) => c >= 0).length + 1}번째 말)`;
     if (mode.k === 'break') return '부술 벽을 누르세요 (내 말에 붙은 벽)';
     if (mode.k === 'idle') return broken !== null ? '벽을 부쉈어요! 움직일 말을 누르세요' : '움직일 내 말을 누르세요';
-    if (mode.k === 'pick') return '갈 칸을 누르세요 (제자리도 돼요)';
+    if (mode.k === 'pick') return '갈 칸을 누르세요 · 제자리는 말을 한 번 더';
     return '세울 벽을 누르세요';
   }
 
@@ -407,10 +409,65 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     }
   }
 
-  function apply(r: Reply) {
+  const oppTurnText = g.kind === 'ai' ? '🤖 AI 차례' : '상대 차례';
+  /** 누구 차례인지 판 위에 크게 띄운다 */
+  function banner(turn: Seat) {
+    document.querySelector('.turn-banner')?.remove();
+    const b = document.createElement('div');
+    b.className = `turn-banner ${turn === me ? 'mine' : 'theirs'}`;
+    b.innerHTML = `<span>${turn === me ? '🙋 내 차례!' : oppTurnText}</span>`;
+    $('.screen.game').appendChild(b);
+    setTimeout(() => b.remove(), 1100);
+  }
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** 예전 판에서 기록을 따라 새 판까지의 중간 판들 (규칙으로 다시 둬서). 맞지 않으면 빈 목록 */
+  function stepsBetween(a: State, b: State): State[] {
+    if (b.ply - a.ply < 2 || b.ply - a.ply > 12) return [];
+    try {
+      const out: State[] = [];
+      let s = a;
+      for (let i = a.ply; i < b.ply - 1; i++) {
+        const L = b.log[i];
+        s = play(s, L.s, L.m);
+        out.push(s);
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+  let lastTurn: Seat | null = null;
+  /** 판을 그리고, 차례가 바뀌었으면 알린다 */
+  function showStep() {
+    paint();
+    const s = st();
+    if (g.status === 'playing' && s.phase !== 'end' && s.turn !== lastTurn) {
+      lastTurn = s.turn;
+      banner(s.turn);
+      if (s.turn === me) sfx('turn');
+    }
+  }
+
+  async function apply(r: Reply) {
     if (r.game && r.game.id !== g.id) return enter(r); // 재대결로 새 판
     if (!r.game) return;
     const before = g.state?.ply ?? -1;
+    // 한 번에 여러 수가 왔으면 (내 수 + AI 대답, 상대 수 + 시간 초과 …) 하나씩 보여 준다
+    const steps = g.state && r.game.state && r.game.id === g.id ? stepsBetween(g.state, r.game.state) : [];
+    if (steps.length) {
+      animating = true;
+      mode = { k: 'idle' };
+      broken = null;
+      const live = r.game;
+      for (const s of steps) {
+        if (!document.querySelector('.screen.game')) return;
+        g = { ...live, status: 'playing', state: s };
+        sfx(s.last?.s === me ? 'click' : 'chip');
+        showStep();
+        await wait(s.last?.s === me ? 650 : 800);
+      }
+      animating = false;
+    }
     g = r.game;
     if (r.record) record = r.record;
     if ((g.state?.ply ?? -1) !== before) {
@@ -419,21 +476,20 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       if (g.state && g.state.ply > lastPly) {
         const L = g.state.last;
         sfx(L && L.s !== me ? 'chip' : 'click');
-        if (g.status === 'playing' && g.state.turn === me && L?.s !== me) sfx('turn');
       }
       lastPly = g.state?.ply ?? -1;
     }
-    paint();
+    showStep();
   }
 
   async function send(action: string, args: Record<string, unknown>) {
     sending = true;
     try {
-      apply(await api.act(action, args));
+      await apply(await api.act(action, args));
     } catch (e) {
       toast(reasonText(e));
       try {
-        apply(await api.act('state', { id: g.id }));
+        await apply(await api.act('state', { id: g.id }));
       } catch { /* 다음 읽기에 */ }
     } finally {
       sending = false;
@@ -460,6 +516,14 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
         paint();
       }
       return;
+    }
+    // 고른 말을 한 번 더 누르면 제자리 (말이 칸을 덮고 있어 칸을 누를 수 없다)
+    if (h.k === 'piece' && mode.k === 'pick' && mode.p === h.p) {
+      const here = s.pieces[me][h.p];
+      if (!freeSides(s.walls, here).length) return toast('제자리 옆에 벽을 세울 자리가 없어요');
+      mode = { k: 'wall', p: h.p, to: here };
+      sfx('step');
+      return paint();
     }
     if (h.k === 'piece') {
       mode = { k: 'pick', p: h.p };
@@ -570,8 +634,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let resultRepaint: (() => void) | null = null;
 
   // 상대 차례 · 결과(재대결 기다림)에서는 자주 읽는다. 내 차례에는 마감 확인만
+  let polling = false;
   const poller = setInterval(async () => {
-    if (sending) return;
+    if (sending || animating || polling) return;
     const waitingOpp = g.status === 'playing' && !myTurn();
     const waitingRematch = g.status === 'done' && g.kind === 'pvp' && !g.rematch.some((x) => x.startsWith('x:'));
     if (!waitingOpp && !waitingRematch) return;
@@ -581,11 +646,14 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       if (r.game?.next_id && g.status === 'done') {
         return enter(await api.act('rematch', { id: g.id }));
       }
-      apply(r);
+      polling = true;
+      await apply(r);
       resultRepaint?.();
-    } catch { /* 다음에 */ }
+    } catch { /* 다음에 */ } finally {
+      polling = false;
+    }
   }, g.kind === 'ai' ? 2500 : 1200);
   const ticker = setInterval(tick, 250);
-  paint();
+  showStep();
 }
 
