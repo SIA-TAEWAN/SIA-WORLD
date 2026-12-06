@@ -99,6 +99,8 @@ export function enemyStep(s: GameState, e: Enemy) {
     if (e.t >= COMBAT.enemyGetup) {
       e.st = 'chase'; e.t = 0; e.alert = 1;
       if (e.hp <= 0) { e.hp = Math.max(1, pct(e.maxHp, d.revivePct ?? 50)); emit(s, { t: 'rise', e: e.id }); }
+      // 넘어진 채 얼음 폭풍 · 붙잡기에 걸렸으면 일어나자마자 멈춘다 (규칙 13, holdEnemy)
+      if (e.hold > 0) e.st = 'held';
     }
     return;
   }

@@ -6,8 +6,8 @@ import {
   type RingId, type RingKind, type SpellId,
 } from './config.ts';
 import {
-  G, VIEW_W, active, addDrop, atkOf, cdef, edef, emit, enemyHittable, hitEnemy, hurtHero, isBoss, onScreen, onScreenFoes, propBreakable, setAct,
-  spellDmg, PROP_BODY,
+  G, VIEW_W, active, addDrop, atkOf, cdef, edef, emit, enemyHittable, hitEnemy, hurtHero, isBoss, lyingFoe, onScreen, onScreenSpellFoes, propBreakable, setAct,
+  spellDmg, spellHittable, PROP_BODY,
   hitW,
 } from './core.ts';
 import { breakProp, igniteAround } from './stage.ts';
@@ -47,7 +47,7 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
   const srcX = p.x;
   switch (spell) {
     case 'arrow': {
-      const bolts = SPELL.arrow.bolts + idiv(lv - 1, 3) * SPELL.arrow.boltsPer3Lv;
+      const bolts = SPELL.arrow.bolts;
       const cands = s.enemies.filter((e) => enemyHittable(e) && onScreen(s, e.x) && (e.x - p.x) * p.dir >= -60 * P)
         .sort((a, b) => Math.abs(a.x - p.x) + Math.abs(a.y - p.y) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y)) || a.id - b.id);
       for (let i = 0; i < bolts && cands.length; i++) targets.push(cands[i % cands.length].id);
@@ -61,46 +61,47 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
     case 'fireball': {
       const fb = SPELL.fireball;
       cx = clamp(p.x + p.dir * fb.ahead * P, s.camX + 60 * P, s.camX + VIEW_W - 60 * P);
+      // 폭발 그림 (타원) 안에 있으면 몇 마리든 맞는다 — 넘어져 있어도 (규칙 13)
       for (const e of s.enemies) {
-        const d = edef(e);
-        if (enemyHittable(e) && Math.abs(e.x - cx) <= fb.radius * P + hitW(e) * P && Math.abs(e.y - p.y) <= fb.depth * P + d.bd * P) targets.push(e.id);
+        if (spellHittable(e) && inOval(e.x - cx, e.y - p.y, fb.radius * P + hitW(e) * P, fb.depth * P + edef(e).bd * P)) targets.push(e.id);
       }
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
       for (const id of targets) {
         const e = s.enemies.find((q) => q.id === id)!;
-        hitEnemy(s, p.idx, e, spellDmg(p, fb.dmg, lv), { down: true, kind: 'fireball', dir: e.x >= cx ? 1 : -1, srcX: cx, spell: true });
+        hitEnemy(s, p.idx, e, spellDmg(p, fb.dmg, lv), { down: true, kind: 'fireball', dir: e.x >= cx ? 1 : -1, srcX: cx, spell: true, lying: true });
       }
       // 사람이 낸 불은 사람을 다치게 하지 않는다 · 소품은 부서지고 건초는 탄다
-      hitProps(s, p, (pr) => Math.abs(pr.x - cx) <= fb.radius * P && Math.abs(pr.y - p.y) <= fb.depth * P);
+      hitProps(s, p, (pr) => inOval(pr.x - cx, pr.y - p.y, fb.radius * P, fb.depth * P));
       igniteAround(s, cx, p.y, fb.radius, p.idx);
       return;
     }
     case 'bolt': {
-      // 화면 가로를 꿰뚫는 번개 (쓰는 사람 깊이 ± depth) — 돌갑옷 무시
-      for (const e of onScreenFoes(s)) if (Math.abs(e.y - p.y) <= SPELL.bolt.depth * P + edef(e).bd * P) targets.push(e.id);
+      // 화면 가로를 꿰뚫는 번개 (쓰는 사람 깊이 ± depth 의 줄) — 돌갑옷 무시, 그 줄에 넘어져 있는 요괴도 (규칙 13)
+      for (const e of onScreenSpellFoes(s)) if (Math.abs(e.y - p.y) <= SPELL.bolt.depth * P + edef(e).bd * P) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
       for (const id of targets) {
         const e = s.enemies.find((q) => q.id === id)!;
-        hitEnemy(s, p.idx, e, spellDmg(p, SPELL.bolt.dmg, lv), { kind: 'bolt', dir: e.x >= p.x ? 1 : -1, srcX, spell: true });
+        hitEnemy(s, p.idx, e, spellDmg(p, SPELL.bolt.dmg, lv), { kind: 'bolt', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, lying: true });
       }
       hitProps(s, p, (pr) => onScreen(s, pr.x) && Math.abs(pr.y - p.y) <= SPELL.bolt.depth * P);
       return;
     }
     case 'ice': {
-      for (const e of onScreenFoes(s)) targets.push(e.id);
+      // 화면에 보이는 요괴 모두 — 넘어져 있으면 누운 채 피해를 받고, 일어나자마자 얼어붙는다 (규칙 13)
+      for (const e of onScreenSpellFoes(s)) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
       for (const id of targets) {
         const e = s.enemies.find((q) => q.id === id)!;
-        if (hitEnemy(s, p.idx, e, spellDmg(p, SPELL.ice.dmg, lv), { kind: 'ice', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, stun: false }) && !isBoss(e)) holdEnemy(e, SPELL.ice.freezeT);
+        if (hitEnemy(s, p.idx, e, spellDmg(p, SPELL.ice.dmg, lv), { kind: 'ice', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, stun: false, lying: true }) && !isBoss(e)) holdEnemy(e, SPELL.ice.freezeT, true);
       }
       return;
     }
     case 'meteor': {
-      for (const e of onScreenFoes(s)) targets.push(e.id);
+      for (const e of onScreenSpellFoes(s)) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: s.camX + idiv(VIEW_W, 2), y: cy, targets });
       for (const id of targets) {
         const e = s.enemies.find((q) => q.id === id)!;
-        hitEnemy(s, p.idx, e, spellDmg(p, SPELL.meteor.dmg, lv), { down: true, kind: 'meteor', dir: e.x >= p.x ? 1 : -1, srcX, spell: true });
+        hitEnemy(s, p.idx, e, spellDmg(p, SPELL.meteor.dmg, lv), { down: true, kind: 'meteor', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, lying: true });
       }
       hitProps(s, p, (pr) => onScreen(s, pr.x));
       igniteAround(s, s.camX + idiv(VIEW_W, 2), cy, 600, p.idx);
@@ -108,9 +109,9 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
     }
     case 'hold': {
       // 화면의 졸개 요괴 잠시 멈춤 (보스 · 큰 요괴 빼고)
-      for (const e of onScreenFoes(s)) if (!isBoss(e) && !edef(e).big) targets.push(e.id);
+      for (const e of onScreenSpellFoes(s)) if (!isBoss(e) && !edef(e).big) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
-      for (const id of targets) holdEnemy(s.enemies.find((q) => q.id === id)!, SPELL.hold.len);
+      for (const id of targets) holdEnemy(s.enemies.find((q) => q.id === id)!, SPELL.hold.len, true);
       return;
     }
     case 'heal': {
@@ -142,8 +143,15 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
   }
 }
 
-/** 멈춤 (붙잡기 · 얼음 · 언데드 없애기) — 넘어져 있거나 쓰러지는 중이면 안 걸림 */
-export function holdEnemy(e: Enemy, t: number) {
+/** 타원 안인가: (dx / rx)² + (dy / ry)² ≤ 1 — 정수 계산 (곱이 2^53 을 넘지 않는 크기) */
+const inOval = (dx: number, dy: number, rx: number, ry: number) => dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry;
+
+/**
+ * 멈춤 (붙잡기 · 얼음 · 언데드 없애기) — 넘어져 있거나 쓰러지는 중이면 안 걸림.
+ * later (넓은 주문: 얼음 폭풍 · 붙잡기, 규칙 13): 넘어져 있는 요괴는 일어나자마자 t 틱 멈춘다 (foes.ts getup 끝)
+ */
+export function holdEnemy(e: Enemy, t: number, later = false) {
+  if (later && lyingFoe(e)) { e.hold = t; return; }
   if (e.st === 'dying' || e.st === 'down' || e.st === 'getup' || e.st === 'air' || e.st === 'flee' || e.st === 'sleep') return;
   if (e.st === 'grab') return;
   // 붙잡힌 채 넘어졌다 일어난 요괴에는 옛 hold 가 남아 있다 — 지금 멈춰 있을 때만 더 긴 쪽 (규칙 11)

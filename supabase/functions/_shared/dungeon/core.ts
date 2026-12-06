@@ -430,6 +430,11 @@ export interface HitOpts {
   burn?: boolean;
   /** 이 피해로 쓰러지면 다시 일어나지 않음 (언데드 없애기) */
   final?: boolean;
+  /**
+   * 넓은 주문 (규칙 13: 화염구 · 번개 · 얼음 폭풍 · 대폭발): 넘어져 있는 요괴 (down · getup · 다 띄운 air, 보스 아님) 도 맞는다.
+   * down 이 붙은 주문은 다시 날려 보내고, 아니면 누운 채로 피해만 받는다 (일으켜 세우지 않는다)
+   */
+  lying?: boolean;
 }
 
 export const enemyHittable = (e: Enemy) =>
@@ -438,6 +443,10 @@ export const enemyHittable = (e: Enemy) =>
 
 /** 기름병 불이 넘어져 있는 요괴도 태운다 (쓰러지는 중 · 등장 · 보스 · 도망은 아님) */
 const burnable = (e: Enemy) => (e.st === 'down' || e.st === 'getup' || (e.st === 'air' && e.juggle >= COMBAT.juggleMax)) && !isBoss(e);
+/** 넘어져 있음 (down · getup · 다 띄운 air, 보스 아님) — 넓은 주문은 이런 요괴도 맞힌다 (규칙 13) */
+export const lyingFoe = burnable;
+/** 넓은 주문이 맞힐 수 있는 요괴: 서 있거나 넘어져 있거나 (규칙 13) */
+export const spellHittable = (e: Enemy) => enemyHittable(e) || lyingFoe(e);
 
 /** 때린 쪽이 요괴 등 뒤에 있음 */
 export const behind = (e: Enemy, srcX: number) => srcX !== e.x && sign(srcX - e.x) === -e.dir;
@@ -458,7 +467,8 @@ export function bossPhase(e: Enemy, b: BossDef): { ph: BossPhase; i: number } {
 
 /** 요괴에게 피해. 'hit' 맞음 · 'block' 막음 · null 안 맞음 */
 export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: HitOpts): 'hit' | 'block' | null {
-  if (!enemyHittable(e) && !(o.burn && burnable(e))) return null;
+  const wasLying = !enemyHittable(e);
+  if (wasLying && !((o.burn || o.lying) && burnable(e))) return null;
   const d = edef(e);
   const p = pi >= 0 ? s.players[pi] : null;
   // 방패: 앞에서 오는 평타 · 던지는 것을 막는다 (공격하는 틈 · 뒤 · 점프 공격 · 주문은 맞음)
@@ -506,6 +516,7 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
     if (d.revivePct && !e.revived && !o.final) {
       // 망령: 쓰러져도 한 번 일어난다
       e.revived = 1;
+      if (e.st === 'held') e.hold = 0;
       e.st = 'down';
       e.t = COMBAT.enemyDown - FOE.reviveDown;
       e.z = 0; e.vz = 0;
@@ -537,6 +548,10 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
     return 'hit';
   }
   if (e.st === 'held' && !o.down && !o.launch) return 'hit';
+  // 넘어져 있던 요괴가 날려 보내지 않는 주문 (번개 · 얼음 폭풍) 을 맞으면 누운 채로 피해만 (규칙 13)
+  if (wasLying && o.lying && !o.down) return 'hit';
+  // 멈춰 있다가 날아가면 남은 멈춤은 사라진다 (일어난 뒤에 다시 멈추지 않게 — Enemy.hold 는 '넘어진 채 걸린 멈춤' 에도 쓴다, 규칙 13)
+  if (e.st === 'held' && (o.down || o.launch)) e.hold = 0;
   if (e.st === 'air') {
     if (o.spike) { e.juggle = COMBAT.juggleMax; e.vz = u10(JUMP.downV10); e.vx = 0; return 'hit'; }
     e.juggle++;
@@ -685,6 +700,7 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
       emit(s, { t: 'manaShield', p: p.idx });
       for (const e of s.enemies) {
         if (isBoss(e) || !enemyHittable(e) || Math.abs(e.x - p.x) > PERKS.shieldPush * P || Math.abs(e.y - p.y) > 70 * P) continue;
+        if (e.st === 'held') e.hold = 0;
         e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(47); e.vx = sign(e.x - p.x || 1) * 4 * P;
       }
       setAct(p, 'hurt');
@@ -741,6 +757,10 @@ export function revive(s: GameState, p: Hero) {
 /** 스펠 효과에 쓰는 '화면 안 요괴' */
 export function onScreenFoes(s: GameState): Enemy[] {
   return s.enemies.filter((e) => enemyHittable(e) && onScreen(s, e.x, -20 * P));
+}
+/** 화면에 보이는 요괴 — 넘어져 있는 것도 (넓은 주문: 번개 · 얼음 폭풍 · 대폭발 · 붙잡기, 규칙 13) */
+export function onScreenSpellFoes(s: GameState): Enemy[] {
+  return s.enemies.filter((e) => spellHittable(e) && onScreen(s, e.x, -20 * P));
 }
 
 export { isSpell };

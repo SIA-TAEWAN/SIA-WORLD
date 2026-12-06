@@ -2,6 +2,7 @@
  "note": "96×96 투명 PNG. ring = 링 칸 id (마법 반지 · 던지는 것 · 쓰는 것), spell = 주문 id (파일은 sp-<id>), item = 물건 글자(상자 · 상점 · 떨어진 것). potion · sarrow · weapon · armor · acc:* 는 지금 그림(열두길 ic-*)을 그대로 쓴다.",
  "size": 96,
  "ring": {
+  "rArrow": "rArrow.png",
   "rFireball": "rFireball.png",
   "rBolt": "rBolt.png",
   "rIce": "rIce.png",

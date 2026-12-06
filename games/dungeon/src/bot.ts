@@ -249,7 +249,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   // 주문: 요괴가 많거나 보스 빈틈
   const visible = foes.filter(hittable);
   if (p.act === 'none' && s.spellLock === 0) {
-    const attack: RingKind[] = ['meteor', 'fireball', 'bolt', 'ice', 'arrow', 'hold', 'rFireball', 'rBolt', 'rIce'];
+    const attack: RingKind[] = ['meteor', 'fireball', 'bolt', 'ice', 'arrow', 'hold', 'rFireball', 'rBolt', 'rIce', 'rArrow'];
     const many = visible.length >= 3 || (boss && (boss.st === 'bGap' || boss.st === 'bDizzy' || boss.st === 'bStag'));
     if (many) for (const k of attack) if (ringAt(p, k) > 0 && (k !== 'hold' || !boss)) return useKind(k);
     if (visible.length >= 2) for (const k of ['haste', 'bless', 'holy'] as RingKind[]) if (ringAt(p, k) > 0 && p.haste === 0 && p.bless === 0 && p.holy === 0) return useKind(k);

@@ -86,14 +86,15 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
       sfx('twelveMagic', { rate: 1.5 });
       fx.flash(0.55, 0xd6ecff);
       cam.shake(200, 0.008);
+      // 화살처럼: 화살촉 · 깃이 있는 빛 화살이 한 발씩 차례로 곧게 날아가 꽂힌다 (2026-12-06 사용자: 번개 같아 보였다)
       c.targets.forEach((t, i) => {
-        fx.bolt(c.cx, chest, t.x, t.y - t.h * 0.5, 0x9fd6ff, i * 4, 26);
-        fx.streak(c.cx, chest, t.x, t.y - t.h * 0.5, 0xd6aaff, i * 4 + 2, 14, 6);
+        const y0 = chest + ((i % 3) - 1) * 16;
+        const tx = t.x, ty = t.y - t.h * 0.5 + ((i % 3) - 1) * 8;
+        fx.arrow(c.cx + c.dir * 30, y0, tx, ty, i % 2 ? 0xd6aaff : 0x9fd6ff, i * 6, 14, () => fx.burst(tx, ty, [0x9fd6ff, 0xd6aaff, 0xffffff], 16, 5, 7, 0));
       });
       fx.burst(c.cx, chest, [0x9fd6ff, 0xffffff, 0xd6aaff], 50, 9, 9);
       fx.ring(c.cx, c.cy, 20, 170, 0x9fd6ff, 30, 8);
       fx.shards(c.cx, chest, [0x9fd6ff, 0xffffff], 18, 6, 9, 0.05);
-      for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0x9fd6ff, 0xd6aaff, 0xffffff], 16, 5, 7, 0);
       fx.ring(c.cx, chest, 10, 120, 0xd6aaff, 30, 6, 1);
       break;
     }
@@ -103,12 +104,14 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
       cam.shake(320, 0.016);
       fx.bolt(c.cx, chest, c.ex, c.ey - 40, 0xff7a2a, 0, 14);
       fx.burst(c.ex, c.ey - 40, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 110, 13, 15, 2);
-      fx.ring(c.ex, c.ey, 30, SPELL.fireball.radius * 1.35, 0xff9a3c, 36, 16, 0.45);
-      fx.ring(c.ex, c.ey, 10, SPELL.fireball.radius, 0xffe066, 26, 9, 0.45);
-      for (let i = 0; i < 6; i++) fx.burst(c.ex + rnd(-SPELL.fireball.radius, SPELL.fireball.radius), c.ey + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
+      // 바깥 고리 = 맞는 범위 (가로 반지름 radius · 깊이 depth, 규칙 13) — 그림 크기는 예전 그대로
+      const fr = SPELL.fireball.radius, flat = SPELL.fireball.depth / SPELL.fireball.radius;
+      fx.ring(c.ex, c.ey, 30, fr * 0.75, 0xff9a3c, 36, 16, flat);
+      fx.ring(c.ex, c.ey, 10, fr * 0.55, 0xffe066, 26, 9, flat);
+      for (let i = 0; i < 6; i++) fx.burst(c.ex + rnd(-fr, fr) * 0.55, c.ey + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
       fx.beam(c.ex, c.ey - 260, c.ey, 90, 0xff7a2a, 26);
-      for (let i = 0; i < 4; i++) fx.beam(c.ex + rnd(-SPELL.fireball.radius, SPELL.fireball.radius) * 0.8, c.ey - 180, c.ey + rnd(-20, 20), 40, 0xff9a3c, 30, 4 + i * 4);
-      fx.ring(c.ex, c.ey, 60, SPELL.fireball.radius * 1.8, 0xff4d1a, 50, 10, 0.4);
+      for (let i = 0; i < 4; i++) fx.beam(c.ex + rnd(-fr, fr) * 0.45, c.ey - 180, c.ey + rnd(-20, 20), 40, 0xff9a3c, 30, 4 + i * 4);
+      fx.ring(c.ex, c.ey, 60, fr, 0xff4d1a, 50, 10, flat);
       for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xff9a3c, 0xffffff], 14, 5, 8);
       break;
     }

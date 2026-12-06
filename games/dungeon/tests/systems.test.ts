@@ -244,7 +244,7 @@ describe('주문 · 마법 반지', () => {
       if (id === 'hold' || id === 'ice') expect(e.st).toBe('held');
     }
   });
-  it('마법 반지 6종: 누구나 쓰고 같은 멈춤', () => {
+  it('마법 반지 7종: 누구나 쓰고 같은 멈춤 (마법 화살 반지는 Lv1 세기)', () => {
     for (const k of Object.keys(MAGIC_RINGS) as RingKind[]) {
       const s = play(game('knight'));
       const e = foe(s, 'goblin', 200);
@@ -254,6 +254,69 @@ describe('주문 · 마법 반지', () => {
       expect(ev.some((q) => q.t === 'spell'), k).toBe(true);
       expect(s.players[0].ring[ringIndex(k)]).toBe(0);
     }
+    expect(Object.keys(MAGIC_RINGS)).toHaveLength(7);
+    // 마법 화살 반지: 20레벨 기사가 써도 Lv1 세기 (12 × 3발)
+    const s = play(game('knight', { lv: 20 }));
+    const e = foe(s, 'goblin', 200);
+    e.hp = e.maxHp = 999; still(e);
+    cast(s, 'rArrow');
+    expect(999 - e.hp).toBe(SPELL.arrow.dmg * SPELL.arrow.bolts);
+    // 첫 상점부터 판다
+    expect(SHOP.find((it) => it.code === 'rArrow')).toMatchObject({ from: 1 });
+  });
+  it('마법 화살 (규칙 13): 레벨이 올라도 3발 그대로 · 한 발 피해만 는다 (Lv1 12 → Lv20 25)', () => {
+    for (const [lv, one] of [[1, 12], [10, 18], [20, 25]] as const) {
+      const s = play(game('mage', { lv }));
+      const e = foe(s, 'goblin', 200);
+      e.hp = e.maxHp = 999; still(e);
+      const ev = cast(s, 'arrow');
+      const hits = ev.filter((q) => q.t === 'hit' && q.kind === 'arrow');
+      expect(hits.length, `Lv${lv} 발수`).toBe(SPELL.arrow.bolts);
+      expect(SPELL.arrow.bolts).toBe(3);
+      expect(999 - e.hp, `Lv${lv} 피해`).toBe(one * 3);
+    }
+  });
+  it('화염구 (규칙 13): 폭발 그림 (타원) 안이면 몇 마리든 · 넘어져 있어도 맞고, 밖은 안 맞는다', () => {
+    const s = play(game('mage', { lv: 4 }));
+    const mk = (dx: number, dy = 0) => { const e = foe(s, 'goblin', dx, dy); e.hp = e.maxHp = 999; still(e); return e; };
+    const c = SPELL.fireball.ahead;
+    // 가운데 둘레에 10마리 (예전 반지름 150 밖 포함) + 가로 끝 · 깊이 끝
+    const inside = [...Array.from({ length: 10 }, (_, i) => mk(c - 225 + i * 50, (i % 3 - 1) * 30)), mk(c + SPELL.fireball.radius - 5), mk(c - SPELL.fireball.radius + 5), mk(c, SPELL.fireball.depth - 5), mk(c, -SPELL.fireball.depth + 5)];
+    const lying = mk(c + 40); lying.st = 'down'; lying.t = -99999;
+    const corner = mk(c + 250, 100); // 네모였다면 맞았을 귀퉁이 — 타원 밖
+    const far = mk(c + SPELL.fireball.radius + 130);
+    cast(s, 'fireball');
+    for (const e of inside) expect(e.hp, `안쪽 ${(e.x - s.players[0].x) / P}`).toBeLessThan(999);
+    expect(lying.hp).toBeLessThan(999);
+    expect(corner.hp).toBe(999);
+    expect(far.hp).toBe(999);
+  });
+  it('넓은 주문 (규칙 13): 화면에 보이면 넘어져 있는 요괴도 맞는다 — 번개 · 얼음은 누운 채로, 얼음 · 붙잡기는 일어나자마자 멈춤', () => {
+    for (const id of ['bolt', 'ice', 'meteor', 'hold'] as const) {
+      const s = play(game(id === 'hold' ? 'cleric' : 'mage', { lv: 20 }));
+      const e = foe(s, 'goblin', 200);
+      e.hp = e.maxHp = 999; e.st = 'down'; e.t = -99999; e.cd = 9999;
+      cast(s, id);
+      if (id !== 'hold') expect(e.hp, id).toBeLessThan(999);
+      if (id === 'bolt' || id === 'ice' || id === 'hold') expect(e.st, `${id}: 일으켜 세우지 않는다`).toBe('down');
+      if (id === 'ice' || id === 'hold') {
+        expect(e.hold, id).toBeGreaterThan(0);
+        e.t = COMBAT.enemyDown;
+        run(s, COMBAT.enemyGetup + 3);
+        expect(e.st, `${id}: 일어나자마자 멈춤`).toBe('held');
+      }
+    }
+    // 멈춰 있다가 날아간 요괴는 일어난 뒤 다시 멈추지 않는다 (남은 멈춤은 사라짐)
+    const s = play(game('mage', { lv: 20 }));
+    const e = foe(s, 'goblin', 200);
+    e.hp = e.maxHp = 9999; still(e);
+    cast(s, 'ice');
+    expect(e.st).toBe('held');
+    run(s, SPELL.lockout + 10);
+    const hp = e.hp;
+    cast(s, 'meteor');
+    expect(e.hp).toBeLessThan(hp);
+    expect(e.hold).toBe(0);
   });
   it('횟수: 배우면 1, 3레벨마다 +1, 최대 4 · 대폭발은 한 판에 한 번 (장이 바뀌어도 안 참)', () => {
     const s = game('mage', { lv: 20 });
