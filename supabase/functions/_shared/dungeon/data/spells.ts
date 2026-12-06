@@ -7,11 +7,11 @@
 
 export type SpellId = 'arrow' | 'fireball' | 'bolt' | 'ice' | 'haste' | 'meteor' | 'heal' | 'hold' | 'bless' | 'holy';
 export type ItemId = 'dagger' | 'sarrow' | 'hammer' | 'oil' | 'dart' | 'potion' | 'bigPotion' | 'cloak';
-export type RingId = 'rFireball' | 'rBolt' | 'rIce' | 'rHeal' | 'rHaste' | 'rBless';
+export type RingId = 'rArrow' | 'rFireball' | 'rBolt' | 'rIce' | 'rHeal' | 'rHaste' | 'rBless';
 export type RingKind = ItemId | RingId | SpellId;
 
 export const ITEM_IDS: readonly ItemId[] = ['dagger', 'sarrow', 'hammer', 'oil', 'dart', 'potion', 'bigPotion', 'cloak'];
-export const RING_IDS: readonly RingId[] = ['rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless'];
+export const RING_IDS: readonly RingId[] = ['rArrow', 'rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless'];
 export const SPELL_IDS: readonly SpellId[] = ['arrow', 'fireball', 'bolt', 'ice', 'haste', 'meteor', 'heal', 'hold', 'bless', 'holy'];
 /** 링 순서 */
 export const RING_KINDS: readonly RingKind[] = [...ITEM_IDS, ...RING_IDS, ...SPELL_IDS];
@@ -44,6 +44,8 @@ export const SPELLS: Record<SpellId, SpellDef> = {
 
 /** 마법 반지: 같은 이름 주문을 정해진 세기(그 주문을 배우는 레벨)로 1번 */
 export const MAGIC_RINGS: Record<RingId, { spell: SpellId; name: string; max: number }> = {
+  /** 마법 화살 반지 (2026-12-06 사용자): 아무 직업이나 마법 화살 1번 (Lv1 세기 = 12 × 3발), 첫 상점부터 */
+  rArrow: { spell: 'arrow', name: '마법 화살 반지', max: 3 },
   rFireball: { spell: 'fireball', name: '화염구 반지', max: 3 },
   rBolt: { spell: 'bolt', name: '번개 반지', max: 3 },
   rIce: { spell: 'ice', name: '얼음 반지', max: 3 },
@@ -54,7 +56,7 @@ export const MAGIC_RINGS: Record<RingId, { spell: SpellId; name: string; max: nu
 
 export const RING_NAMES: Record<RingKind, string> = {
   dagger: '단검', sarrow: '화살', hammer: '망치', oil: '기름병', dart: '독침', potion: '포션', bigPotion: '큰 포션', cloak: '투명 망토',
-  rFireball: '화염구 반지', rBolt: '번개 반지', rIce: '얼음 반지', rHeal: '치유 반지', rHaste: '가속 반지', rBless: '축복 반지',
+  rArrow: '마법 화살 반지', rFireball: '화염구 반지', rBolt: '번개 반지', rIce: '얼음 반지', rHeal: '치유 반지', rHaste: '가속 반지', rBless: '축복 반지',
   arrow: '마법 화살', fireball: '화염구', bolt: '번개', ice: '얼음 폭풍', haste: '가속', meteor: '대폭발', heal: '치유', hold: '붙잡기', bless: '축복', holy: '성스러운 일격',
 };
 
@@ -183,6 +185,7 @@ export const SHOP: readonly ShopItem[] = [
   { code: 'potion', name: '포션', icon: '🧪', price: 40, from: 1, note: '체력 40% 회복' },
   { code: 'dagger5', name: '단검 5개', icon: '🗡️', price: 40, from: 1 },
   { code: 'oil2', name: '기름병 2개', icon: '🛢️', price: 60, from: 1, note: '떨어진 자리에 불길' },
+  { code: 'rArrow', name: '마법 화살 반지', icon: '💍', price: 70, from: 1, note: '아무 직업이나 마법 화살 1번' },
   { code: 'rFireball', name: '화염구 반지', icon: '💍', price: 110, from: 1, note: '아무 직업이나 화염구 1번' },
   { code: 'rHeal', name: '치유 반지', icon: '💍', price: 110, from: 1, note: '둘 다 체력 회복' },
   { code: 'bigPotion', name: '큰 포션', icon: '⚗️', price: 100, from: 2, note: '체력 모두 회복' },

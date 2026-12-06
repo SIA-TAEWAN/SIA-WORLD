@@ -244,7 +244,7 @@ describe('주문 · 마법 반지', () => {
       if (id === 'hold' || id === 'ice') expect(e.st).toBe('held');
     }
   });
-  it('마법 반지 6종: 누구나 쓰고 같은 멈춤', () => {
+  it('마법 반지 7종: 누구나 쓰고 같은 멈춤 (마법 화살 반지는 Lv1 세기)', () => {
     for (const k of Object.keys(MAGIC_RINGS) as RingKind[]) {
       const s = play(game('knight'));
       const e = foe(s, 'goblin', 200);
@@ -254,6 +254,15 @@ describe('주문 · 마법 반지', () => {
       expect(ev.some((q) => q.t === 'spell'), k).toBe(true);
       expect(s.players[0].ring[ringIndex(k)]).toBe(0);
     }
+    expect(Object.keys(MAGIC_RINGS)).toHaveLength(7);
+    // 마법 화살 반지: 20레벨 기사가 써도 Lv1 세기 (12 × 3발)
+    const s = play(game('knight', { lv: 20 }));
+    const e = foe(s, 'goblin', 200);
+    e.hp = e.maxHp = 999; still(e);
+    cast(s, 'rArrow');
+    expect(999 - e.hp).toBe(SPELL.arrow.dmg * SPELL.arrow.bolts);
+    // 첫 상점부터 판다
+    expect(SHOP.find((it) => it.code === 'rArrow')).toMatchObject({ from: 1 });
   });
   it('마법 화살 (규칙 13): 레벨이 올라도 3발 그대로 · 한 발 피해만 는다 (Lv1 12 → Lv20 25)', () => {
     for (const [lv, one] of [[1, 12], [10, 18], [20, 25]] as const) {

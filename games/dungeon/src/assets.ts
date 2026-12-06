@@ -274,17 +274,17 @@ const ICON_FILES: Record<string, string> = {
   'ico-acc-boots': 'twelve/public/art/ic-acc-speed', 'ico-acc-amulet': 'twelve/public/art/ic-acc-mp', 'ico-acc-charm': 'twelve/public/art/ic-acc-coin',
   'ico-acc-hpRing': 'twelve/public/art/ic-acc-potion', 'ico-key': 'twelve/public/art/ic-key',
 };
-/** 이 게임 아이콘 (public/art/icon/<파일>.png, 96×96): 던지는 것 · 쓰는 것 · 마법 반지 6 · 부활 깃털 · 이름 있는 무기 */
+/** 이 게임 아이콘 (public/art/icon/<파일>.png, 96×96): 던지는 것 · 쓰는 것 · 마법 반지 7 · 부활 깃털 · 이름 있는 무기 */
 const ICON_LOCAL: Record<string, string> = {
   'ico-dagger': 'dagger', 'ico-hammer': 'hammer', 'ico-oil': 'oil', 'ico-dart': 'dart', 'ico-cloak': 'cloak', 'ico-bigPotion': 'bigPotion', 'ico-feather': 'feather',
-  'ico-rFireball': 'rFireball', 'ico-rBolt': 'rBolt', 'ico-rIce': 'rIce', 'ico-rHeal': 'rHeal', 'ico-rHaste': 'rHaste', 'ico-rBless': 'rBless',
+  'ico-rArrow': 'rArrow', 'ico-rFireball': 'rFireball', 'ico-rBolt': 'rBolt', 'ico-rIce': 'rIce', 'ico-rHeal': 'rHeal', 'ico-rHaste': 'rHaste', 'ico-rBless': 'rBless',
   'ico-cursed': 'cursed', 'ico-holy': 'holy',
 };
 /** 그림을 못 불러왔을 때의 이모지 한 글자 */
 const ICON_EMOJI: Record<string, string> = {
   'ico-bigPotion': '⚗️', 'ico-hammer': '🔨', 'ico-oil': '🛢️', 'ico-dart': '📍', 'ico-cloak': '🧥', 'ico-ring': '💍', 'ico-item': '🎁',
   'ico-dagger': '🗡️', 'ico-feather': '🪶', 'ico-cursed': '🗡️', 'ico-holy': '⚔️',
-  'ico-rFireball': '💍', 'ico-rBolt': '💍', 'ico-rIce': '💍', 'ico-rHeal': '💍', 'ico-rHaste': '💍', 'ico-rBless': '💍',
+  'ico-rArrow': '💍', 'ico-rFireball': '💍', 'ico-rBolt': '💍', 'ico-rIce': '💍', 'ico-rHeal': '💍', 'ico-rHaste': '💍', 'ico-rBless': '💍',
 };
 /** 떨어진 물건 글자 → 아이콘 텍스처 키 */
 export function itemTexKey(code: string): string {
@@ -316,7 +316,7 @@ export const ICON_READY = new Set<string>();
 /** 아이콘을 미리 불러 둔다 (화면이 처음 뜰 때 이모지 → 그림으로 깜빡이지 않게) */
 export function preloadIcons() {
   const codes = ['dagger', 'potion', 'sarrow', 'hammer', 'oil', 'dart', 'cloak', 'bigPotion', 'feather', 'cursed', 'holy',
-    'rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless', 'weapon1', 'armor1', 'acc:boots', 'acc:amulet', 'acc:charm', 'acc:hpRing'];
+    'rArrow', 'rFireball', 'rBolt', 'rIce', 'rHeal', 'rHaste', 'rBless', 'weapon1', 'armor1', 'acc:boots', 'acc:amulet', 'acc:charm', 'acc:hpRing'];
   for (const u of [...SPELL_IDS.map(spellIconUrl), ...codes.map(iconUrl)]) {
     if (!u || ICON_READY.has(u)) continue;
     const img = new Image();
