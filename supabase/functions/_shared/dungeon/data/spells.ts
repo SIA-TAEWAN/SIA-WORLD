@@ -67,8 +67,13 @@ export const SPELL = {
   everyLv: 3,
   maxCount: 4,
   perLvPct: 6,
-  arrow: { bolts: 3, boltsPer3Lv: 1, dmg: 16 },
-  fireball: { ahead: 230, radius: 150, depth: 70, dmg: 60 },
+  /** 마법 화살 (초보 주문, 규칙 13): 언제나 bolts 발 — 레벨이 올라도 발수는 그대로고 한 발 피해만 는다. 적이 적으면 남는 화살이 같은 적에게 몰린다 */
+  arrow: { bolts: 3, dmg: 12 },
+  /**
+   * 화염구 (규칙 13): 떨어진 자리 가운데의 타원 — 가로 반지름 radius px · 깊이 반지름 depth px (= 폭발 그림의 바깥 고리, spellFx.ts).
+   * 그림 안에 있는 요괴는 몇 마리든 모두 맞는다 (넘어져 있어도)
+   */
+  fireball: { ahead: 230, radius: 270, depth: 108, dmg: 60 },
   /** 번개: 쓰는 사람 깊이 ± depth px, 화면 가로 전체를 꿰뚫음 (갑옷 무시) */
   bolt: { depth: 52, dmg: 72 },
   /** 얼음 폭풍: 화면 전체, 보스 말고는 freezeT 틱 얼어붙음 */
