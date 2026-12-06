@@ -23,7 +23,7 @@ import {
 } from './core.ts';
 import { heroStep, dropStep } from './hero.ts';
 import { enemyStep } from './foes.ts';
-import { resolveSpell, shotStep } from './magic.ts';
+import { resolveSpell, shotStep, spellHitStep } from './magic.ts';
 import { cameraStep, enterBoss, hazardStep, placeProps, roomStep, sectionStep, spawnBoss, spawnStep, takeStairs } from './stage.ts';
 import type { Command, GameState, Hero } from './types.ts';
 
@@ -76,7 +76,7 @@ export function createGame(o: GameOptions): GameState {
     rules: DUNGEON_RULES, seed: o.seed, rng: seedState(o.seed), tick: 0, phase: 'intro', phaseT: 0, chapter: no - 1, region: start, path: [],
     plan: (o.plan ?? []).slice(0, CHAPTER_COUNT), section: 0, wave: 0, lock: 0, go: 0, camX: 0, bossRoom: 0, floor: 0,
     players, enemies: [], shots: [], drops: [], props: [], statues: [], hazards: [], spawns: [], freeze: null, lift: null, solved: 0,
-    spellLock: 0, noHit: 0, straggle: 0, continues: players.length === 2 ? LIVES.continuesDuo : LIVES.continuesSolo, continuesUsed: 0,
+    spellLock: 0, spellHits: [], noHit: 0, straggle: 0, continues: players.length === 2 ? LIVES.continuesDuo : LIVES.continuesSolo, continuesUsed: 0,
     best: 0, chapterT: 0, chapterStart: [], result: null, routeOpts: [], tips: [], won: 0, trueEnd: 0, ending: '', god: o.god ? 1 : 0, duo: players.length,
     nextId: 1, events: [],
   };
@@ -95,7 +95,7 @@ function startChapter(s: GameState, id: string) {
   s.phaseT = 0;
   s.section = 0; s.wave = 0; s.lock = 0; s.go = 0; s.camX = 0; s.bossRoom = 0; s.floor = 0;
   s.enemies = []; s.shots = []; s.drops = []; s.props = []; s.statues = []; s.hazards = []; s.spawns = [];
-  s.freeze = null; s.lift = null; s.solved = 0; s.spellLock = 0; s.noHit = 0; s.straggle = 0;
+  s.freeze = null; s.lift = null; s.solved = 0; s.spellLock = 0; s.spellHits = []; s.noHit = 0; s.straggle = 0;
   s.chapterT = 0;
   s.result = null;
   s.routeOpts = [];
@@ -130,6 +130,7 @@ export function cloneState(s: GameState): GameState {
     hazards: s.hazards.map((h) => ({ ...h, hitE: h.hitE.slice() })),
     spawns: s.spawns.map((o) => ({ ...o })),
     freeze: s.freeze ? { ...s.freeze } : null,
+    spellHits: s.spellHits.map((h) => ({ ...h })),
     lift: s.lift ? { ...s.lift } : null,
     result: s.result ? { ...s.result, lv0: s.result.lv0.slice() } : null,
     chapterStart: s.chapterStart.slice(),
@@ -357,6 +358,8 @@ export function step(s: GameState, inputs: readonly number[], commands: readonly
       playTick(s, inputs);
       break;
   }
+  // 판이 아닌 때 (장 결과 · 문 · 계단 · 쓰러짐) 로 넘어가면 날아가던 주문은 사라진다 (규칙 14)
+  if (s.phase !== 'play' && s.spellHits.length) s.spellHits = [];
   s.tick++;
   finishTick(s);
   return s;
@@ -365,6 +368,7 @@ export function step(s: GameState, inputs: readonly number[], commands: readonly
 function playTick(s: GameState, inputs: readonly number[]) {
   s.chapterT++;
   if (s.spellLock > 0) s.spellLock--;
+  spellHitStep(s);
   s.players.forEach((p, i) => heroStep(s, p, inputs[i] ?? 0));
   for (const e of s.enemies) enemyStep(s, e);
   let bossGone = false;

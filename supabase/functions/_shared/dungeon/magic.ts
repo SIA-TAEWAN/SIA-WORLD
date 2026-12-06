@@ -11,7 +11,7 @@ import {
   hitW,
 } from './core.ts';
 import { breakProp, igniteAround } from './stage.ts';
-import type { Enemy, GameState, Hero, Prop, Shot, ShotKind } from './types.ts';
+import type { Enemy, GameState, Hero, Prop, Shot, ShotKind, SpellHit } from './types.ts';
 
 // ---------------- 주문 ----------------
 
@@ -30,13 +30,18 @@ export function resolveSpell(s: GameState) {
   castEffect(s, p, f.k, spell, lv);
 }
 
-function hitProps(s: GameState, p: Hero, inside: (pr: Prop) => boolean) {
+function hitProps(s: GameState, pi: number, inside: (pr: Prop) => boolean) {
   for (const pr of s.props) {
     if (pr.broken || !propBreakable(pr) || !inside(pr)) continue;
     pr.hp = 0;
-    breakProp(s, pr, p.idx);
+    breakProp(s, pr, pi);
   }
 }
+
+/** 대폭발 유성 칸: 화면 x 60 + 105 × i px (spellFx.ts 와 같다) */
+export const meteorSlotX = (i: number) => 60 + 105 * i;
+/** 화면 x (px) → 유성 칸 */
+const meteorSlotOf = (sx: number) => clamp(idiv(sx - 60 + 52, 105), 0, SPELL.meteor.n - 1);
 
 /** 함께하는 사람 (같은 화면에서 싸우는 중) — 치유 · 가속 · 축복은 친구에게도 */
 const party = (s: GameState, p: Hero) => s.players.filter((q) => q.mode === 'play' && q.where === p.where);
@@ -52,27 +57,18 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
         .sort((a, b) => Math.abs(a.x - p.x) + Math.abs(a.y - p.y) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y)) || a.id - b.id);
       for (let i = 0; i < bolts && cands.length; i++) targets.push(cands[i % cands.length].id);
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
-      for (const id of targets) {
-        const e = s.enemies.find((q) => q.id === id);
-        if (e && e.st !== 'dying') hitEnemy(s, p.idx, e, spellDmg(p, SPELL.arrow.dmg, lv), { kind: 'arrow', dir: e.x >= p.x ? 1 : -1, srcX, spell: true });
-      }
+      // 화살이 날아가 꽂히는 순간 피해 (규칙 14) — 피해 숫자는 쓰는 순간의 세기 (축복 포함)
+      const dmg = spellDmg(p, SPELL.arrow.dmg, lv);
+      targets.forEach((id, i) => s.spellHits.push({ t: SPELL.arrow.hitT + i * SPELL.arrow.gapT, p: p.idx, spell: 'arrow', dmg, e: id, x: 0, y: 0, i, srcX }));
       return;
     }
     case 'fireball': {
       const fb = SPELL.fireball;
       cx = clamp(p.x + p.dir * fb.ahead * P, s.camX + 60 * P, s.camX + VIEW_W - 60 * P);
-      // 폭발 그림 (타원) 안에 있으면 몇 마리든 맞는다 — 넘어져 있어도 (규칙 13)
-      for (const e of s.enemies) {
-        if (spellHittable(e) && inOval(e.x - cx, e.y - p.y, fb.radius * P + hitW(e) * P, fb.depth * P + edef(e).bd * P)) targets.push(e.id);
-      }
+      // 불덩이가 날아가 바닥에 닿는 순간 터진다 (규칙 14) — 여기 targets 는 그림용 (지금 그 자리에 있는 것)
+      for (const e of fireballFoes(s, cx, p.y)) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: cx, y: cy, targets });
-      for (const id of targets) {
-        const e = s.enemies.find((q) => q.id === id)!;
-        hitEnemy(s, p.idx, e, spellDmg(p, fb.dmg, lv), { down: true, kind: 'fireball', dir: e.x >= cx ? 1 : -1, srcX: cx, spell: true, lying: true });
-      }
-      // 사람이 낸 불은 사람을 다치게 하지 않는다 · 소품은 부서지고 건초는 탄다
-      hitProps(s, p, (pr) => inOval(pr.x - cx, pr.y - p.y, fb.radius * P, fb.depth * P));
-      igniteAround(s, cx, p.y, fb.radius, p.idx);
+      s.spellHits.push({ t: fb.flyT, p: p.idx, spell: 'fireball', dmg: spellDmg(p, fb.dmg, lv), e: -1, x: cx, y: p.y, i: 0, srcX });
       return;
     }
     case 'bolt': {
@@ -83,7 +79,7 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
         const e = s.enemies.find((q) => q.id === id)!;
         hitEnemy(s, p.idx, e, spellDmg(p, SPELL.bolt.dmg, lv), { kind: 'bolt', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, lying: true });
       }
-      hitProps(s, p, (pr) => onScreen(s, pr.x) && Math.abs(pr.y - p.y) <= SPELL.bolt.depth * P);
+      hitProps(s, p.idx, (pr) => onScreen(s, pr.x) && Math.abs(pr.y - p.y) <= SPELL.bolt.depth * P);
       return;
     }
     case 'ice': {
@@ -97,14 +93,17 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
       return;
     }
     case 'meteor': {
+      // 유성이 화면 왼쪽부터 차례로 떨어진다 (규칙 14): 요괴는 쓸 때 서 있던 칸의 유성이 떨어질 때 맞는다
+      const m = SPELL.meteor;
       for (const e of onScreenSpellFoes(s)) targets.push(e.id);
       emit(s, { t: 'spell', p: p.idx, k, x: s.camX + idiv(VIEW_W, 2), y: cy, targets });
+      const dmg = spellDmg(p, m.dmg, lv);
+      for (let i = 0; i < m.n; i++) s.spellHits.push({ t: m.hitT + i * m.gapT, p: p.idx, spell: 'meteor', dmg, e: -1, x: s.camX + meteorSlotX(i) * P, y: cy, i, srcX });
       for (const id of targets) {
         const e = s.enemies.find((q) => q.id === id)!;
-        hitEnemy(s, p.idx, e, spellDmg(p, SPELL.meteor.dmg, lv), { down: true, kind: 'meteor', dir: e.x >= p.x ? 1 : -1, srcX, spell: true, lying: true });
+        const i = meteorSlotOf(idiv(e.x - s.camX, P));
+        s.spellHits.push({ t: m.hitT + i * m.gapT, p: p.idx, spell: 'meteor', dmg, e: id, x: 0, y: 0, i, srcX });
       }
-      hitProps(s, p, (pr) => onScreen(s, pr.x));
-      igniteAround(s, s.camX + idiv(VIEW_W, 2), cy, 600, p.idx);
       return;
     }
     case 'hold': {
@@ -141,6 +140,54 @@ export function castEffect(s: GameState, p: Hero, k: number, spell: SpellId, lv:
     default:
       void cy;
   }
+}
+
+/** 화염구가 터지는 자리 (cx, y) 의 폭발 그림 (타원) 안 요괴 — 넘어져 있어도 (규칙 13) */
+function fireballFoes(s: GameState, cx: number, y: number): Enemy[] {
+  const fb = SPELL.fireball;
+  return s.enemies.filter((e) => spellHittable(e) && inOval(e.x - cx, e.y - y, fb.radius * P + hitW(e) * P, fb.depth * P + edef(e).bd * P));
+}
+
+/** 날아가는 주문을 한 틱 (playTick 첫머리) — 닿은 것은 피해 (규칙 14) */
+export function spellHitStep(s: GameState) {
+  if (!s.spellHits.length) return;
+  const due: SpellHit[] = [];
+  for (const h of s.spellHits) if (--h.t <= 0) due.push(h);
+  if (!due.length) return;
+  s.spellHits = s.spellHits.filter((h) => h.t > 0);
+  for (const h of due) spellImpact(s, h);
+}
+
+function spellImpact(s: GameState, h: SpellHit) {
+  if (h.spell === 'arrow') {
+    // 노리던 요괴가 없어졌거나 맞을 수 없는 상태 (넘어짐 · 쓰러지는 중) 면 빗나간다
+    const e = s.enemies.find((q) => q.id === h.e);
+    if (!e || e.st === 'dying') return;
+    emit(s, { t: 'blast', p: h.p, spell: 'arrow', x: e.x, y: e.y, i: h.i, targets: [e.id] });
+    hitEnemy(s, h.p, e, h.dmg, { kind: 'arrow', dir: e.x >= h.srcX ? 1 : -1, srcX: h.srcX, spell: true });
+    return;
+  }
+  if (h.spell === 'fireball') {
+    const fb = SPELL.fireball;
+    const foes = fireballFoes(s, h.x, h.y);
+    emit(s, { t: 'blast', p: h.p, spell: 'fireball', x: h.x, y: h.y, i: 0, targets: foes.map((e) => e.id) });
+    for (const e of foes) hitEnemy(s, h.p, e, h.dmg, { down: true, kind: 'fireball', dir: e.x >= h.x ? 1 : -1, srcX: h.x, spell: true, lying: true });
+    // 사람이 낸 불은 사람을 다치게 하지 않는다 · 소품은 부서지고 건초는 탄다
+    hitProps(s, h.p, (pr) => inOval(pr.x - h.x, pr.y - h.y, fb.radius * P, fb.depth * P));
+    igniteAround(s, h.x, h.y, fb.radius, h.p);
+    return;
+  }
+  // 대폭발
+  if (h.e >= 0) {
+    const e = s.enemies.find((q) => q.id === h.e);
+    if (e && spellHittable(e)) hitEnemy(s, h.p, e, h.dmg, { down: true, kind: 'meteor', dir: e.x >= h.srcX ? 1 : -1, srcX: h.srcX, spell: true, lying: true });
+    return;
+  }
+  emit(s, { t: 'blast', p: h.p, spell: 'meteor', x: h.x, y: h.y, i: h.i, targets: [] });
+  // 소품: 그 칸에 있는 것 (맨 끝 칸은 화면 끝까지) · 가운데 칸에서 화면의 건초에 불
+  const half = 53 * P, last = SPELL.meteor.n - 1;
+  hitProps(s, h.p, (pr) => onScreen(s, pr.x) && (h.i === 0 || pr.x >= h.x - half) && (h.i === last || pr.x < h.x + half));
+  if (h.i === idiv(last, 2)) igniteAround(s, h.x, h.y, 600, h.p);
 }
 
 /** 타원 안인가: (dx / rx)² + (dy / ry)² ≤ 1 — 정수 계산 (곱이 2^53 을 넘지 않는 크기) */

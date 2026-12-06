@@ -45,6 +45,15 @@ function cast(s: GameState, kind: RingKind, pi = 0): GameEvent[] {
   const ins = s.players.map((_, i) => (i === pi ? INPUT.ITEM : 0));
   const ev = run(s, 1, ins);
   ev.push(...run(s, SPELL.windup + SPELL.freeze + 2, 0));
+  // 날아가는 주문 (규칙 14: 마법 화살 · 화염구 · 대폭발) 은 닿을 때까지
+  for (let i = 0; i < 200 && s.spellHits.length; i++) ev.push(...run(s, 1, 0));
+  return ev;
+}
+/** 주문을 풀리는 순간까지만 (날아가는 것은 아직 안 닿음) */
+function castOnly(s: GameState, kind: RingKind, pi = 0): GameEvent[] {
+  give(s, kind, Math.max(1, s.players[pi].ring[ringIndex(kind)]), pi);
+  const ev = run(s, 1, s.players.map((_, i) => (i === pi ? INPUT.ITEM : 0)));
+  for (let i = 0; i < 200 && !ev.some((q) => q.t === 'spell'); i++) ev.push(...run(s, 1, 0));
   return ev;
 }
 
@@ -263,6 +272,83 @@ describe('주문 · 마법 반지', () => {
     expect(999 - e.hp).toBe(SPELL.arrow.dmg * SPELL.arrow.bolts);
     // 첫 상점부터 판다
     expect(SHOP.find((it) => it.code === 'rArrow')).toMatchObject({ from: 1 });
+  });
+  it('닿는 순간 피해 (규칙 14): 마법 화살은 날아가 꽂히는 틱에 한 발씩, 풀리는 순간에는 아직 피해 없음', () => {
+    const s = play(game('mage', { lv: 1 }));
+    const e = foe(s, 'goblin', 200);
+    e.hp = e.maxHp = 999; still(e);
+    castOnly(s, 'arrow');
+    expect(e.hp).toBe(999);
+    const a = SPELL.arrow;
+    const at: number[] = [];
+    for (let t = 1; t <= a.hitT + a.gapT * 2 + 2; t++) {
+      const before = e.hp;
+      const ev = run(s, 1);
+      if (e.hp < before) { at.push(t); expect(ev.some((q) => q.t === 'blast' && q.spell === 'arrow')).toBe(true); }
+    }
+    expect(at).toEqual([a.hitT, a.hitT + a.gapT, a.hitT + 2 * a.gapT]);
+    expect(999 - e.hp).toBe(a.dmg * 3);
+  });
+  it('화염구 (규칙 14): 불덩이가 바닥에 닿을 때 터진다 — 날아가는 사이 들어온 요괴는 맞고, 빠져나간 요괴는 안 맞는다', () => {
+    const s = play(game('mage', { lv: 4 }));
+    const c = SPELL.fireball.ahead;
+    const leaver = foe(s, 'goblin', c); leaver.hp = leaver.maxHp = 999; still(leaver);
+    const comer = foe(s, 'goblin', c + 700); comer.hp = comer.maxHp = 999; still(comer);
+    const ev0 = castOnly(s, 'fireball');
+    expect(ev0.find((q) => q.t === 'spell')).toBeTruthy();
+    expect(leaver.hp).toBe(999);
+    // 날아가는 동안 자리 바꾸기
+    leaver.x += 700 * P; comer.x -= 700 * P;
+    const ev: GameEvent[] = [];
+    for (let t = 1; t < SPELL.fireball.flyT; t++) ev.push(...run(s, 1));
+    expect(ev.some((q) => q.t === 'blast')).toBe(false);
+    expect(comer.hp).toBe(999);
+    ev.push(...run(s, 1));
+    expect(ev.filter((q) => q.t === 'blast' && q.spell === 'fireball')).toHaveLength(1);
+    expect(comer.hp).toBeLessThan(999);
+    expect(leaver.hp).toBe(999);
+  });
+  it('대폭발 (규칙 14): 유성이 왼쪽 칸부터 떨어지고, 요괴는 자기 칸의 유성이 떨어질 때 맞는다', () => {
+    const s = play(game('mage', { lv: 20 }));
+    const left = foe(s, 'goblin', 0); left.x = s.camX + 70 * P; left.hp = left.maxHp = 9999; still(left);
+    const right = foe(s, 'goblin', 0); right.x = s.camX + 880 * P; right.hp = right.maxHp = 9999; still(right);
+    castOnly(s, 'meteor');
+    const m = SPELL.meteor;
+    let tl = 0, tr = 0, blasts = 0;
+    for (let t = 1; t <= m.hitT + m.gapT * m.n; t++) {
+      const ev = run(s, 1);
+      blasts += ev.filter((q) => q.t === 'blast' && q.spell === 'meteor').length;
+      if (!tl && left.hp < 9999) tl = t;
+      if (!tr && right.hp < 9999) tr = t;
+    }
+    expect(blasts).toBe(m.n);
+    expect(tl).toBe(m.hitT);
+    expect(tr).toBe(m.hitT + (m.n - 1) * m.gapT);
+    // 마지막 유성도 주문 금지(90틱) 안에 떨어진다 — 다른 사람 주문 멈춤과 겹치지 않게
+    expect(m.hitT + (m.n - 1) * m.gapT).toBeLessThan(SPELL.lockout);
+    expect(SPELL.arrow.hitT + (SPELL.arrow.bolts - 1) * SPELL.arrow.gapT).toBeLessThan(SPELL.lockout);
+    expect(SPELL.fireball.flyT).toBeLessThan(SPELL.lockout);
+  });
+  it('번개 (규칙 14): 맞는 깊이 ± 72 — 예전 (± 52) 보다 위아래로 조금 더', () => {
+    const s = play(game('mage', { lv: 6 }));
+    s.players[0].y = laneY(2);
+    const bd = ENEMIES.goblin.bd;
+    // 예전 범위 (52 + 몸 깊이) 밖 · 새 범위 (72 + 몸 깊이) 안
+    const near = foe(s, 'goblin', 300, 52 + bd + 12); near.hp = near.maxHp = 999; still(near);
+    const far = foe(s, 'goblin', 400, -(SPELL.bolt.depth + bd + 10)); far.hp = far.maxHp = 999; still(far);
+    cast(s, 'bolt');
+    expect(SPELL.bolt.depth).toBe(72);
+    expect(near.hp).toBeLessThan(999);
+    expect(far.hp).toBe(999);
+  });
+  it('날아가던 주문은 판이 아닌 때 (장 결과 등) 로 넘어가면 사라진다', () => {
+    const s = play(game('mage', { lv: 20 }));
+    const e = foe(s, 'goblin', 200); e.hp = e.maxHp = 999; still(e);
+    castOnly(s, 'meteor');
+    expect(s.spellHits.length).toBeGreaterThan(0);
+    s.phase = 'clear'; s.phaseT = 0;
+    run(s, 1);
+    expect(s.spellHits).toEqual([]);
   });
   it('마법 화살 (규칙 13): 레벨이 올라도 3발 그대로 · 한 발 피해만 는다 (Lv1 12 → Lv20 25)', () => {
     for (const [lv, one] of [[1, 12], [10, 18], [20, 25]] as const) {
