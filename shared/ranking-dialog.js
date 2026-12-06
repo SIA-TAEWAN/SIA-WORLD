@@ -855,8 +855,10 @@ export async function getVillageRanking(meId = null) {
 
 /**
  * 전체 랭킹: 게임마다 1등인 것의 합.
- * 게임(탭) 하나에서 그 게임의 역대 랭킹(모드 · 맵마다 따로인 판 포함) 중 하나라도 1등이면 1점. 오늘의 도전 · 주간처럼 바뀌는 판은 빼고,
- * 같은 점수면 1등인 판 수 → 닉네임 순. 랭킹 뷰의 place 는 row_number 라 판마다 1등은 한 명(먼저 달성한 사람)이고,
+ * 게임(탭)마다 대표 랭킹 하나만 센다 (주인 요청 2026-12-06): 그 판에서 1등이면 1점. 대표 = 그 탭을 열면 처음 보이는 판
+ * (서바이벌 4분 모드 들판 · 디펜스/돌격대/핑거 스테이지 · 열두길 레벨 · 에이스 아케이드 보통 · 산책 모험 · 보글/던전 혼자 · 대전 1:1 승수).
+ * 무한 · 끝없는 모드와 오늘의 도전 · 주간처럼 바뀌는 판은 세지 않는다 — 그래서 끝없는 모드 랭킹만 있는 카드배틀은 전체랭킹에 들어가지 않는다.
+ * 같은 점수면 닉네임 순. 랭킹 뷰의 place 는 row_number 라 판마다 1등은 한 명(먼저 달성한 사람)이고,
  * 지갑 판(탱크·카지노·맞고)만 withTiers 로 같은 기록을 함께 1등으로 친다.
  * tabs: 셀 탭 (열린 게임만) → { rows: [{ key, nickname, games, boards, labels, place }] }
  */
@@ -869,32 +871,24 @@ export async function getOverallRanking(tabs) {
   const fromWallet = (game) => async () => withTiers(await getRanking(game, game === 'tank' ? 1000 : 50), RANKINGS[game].base)
     .filter((r) => r.place === 1 && r.amount > RANKINGS[game].base)
     .map((r) => ({ key: r.key, nickname: r.nickname }));
-  const survival = SURVIVAL_MODES.flatMap((m) => SURVIVAL_MAPS.map((map) =>
-    first(m.id === 'endless' ? 'survival_endless_ranking' : m.id === 'hell' ? 'survival_hell_ranking' : 'survival_ranking', (q) => q.eq('map_id', map.id))));
-  /** 탭 → 그 게임의 역대 랭킹 판들 (1등 줄을 읽는 함수) */
+  /** 탭 → 그 게임의 대표 랭킹 하나 (1등 줄을 읽는 함수). 무한 · 끝없는 모드 · 둘이 하기 · 맵별 다른 판은 넣지 않는다 */
   const BOARDS = {
     tank: [fromWallet('tank')], target: [fromWallet('target')], casino: [fromWallet('casino')], matgo: [fromWallet('matgo')],
-    race: [first('race_ranking')], volley: [first('volleyball_ranking')], survival,
-    defense: [first('defense_stage_ranking'), first('defense_endless_ranking', (q) => q.gt('best_wave', 0))],
-    charge: [first('charge_stage_ranking'), first('charge_endless_ranking')],
-    finger: [first('finger_stage_ranking'), first('finger_tower_ranking')],
-    twelve: [first('twelve_level_ranking'), first('twelve_tower_ranking', (q) => q.gt('best_floor', 0))],
-    village: [first('village_ranking')], tower: [first('tower_ranking')], card: [first('card_endless_ranking', (q) => q.gt('best_floors', 0))],
+    race: [first('race_ranking')], volley: [first('volleyball_ranking')],
+    survival: [first('survival_ranking', (q) => q.eq('map_id', SURVIVAL_MAPS[0].id))],
+    defense: [first('defense_stage_ranking')],
+    charge: [first('charge_stage_ranking')],
+    finger: [first('finger_stage_ranking')],
+    twelve: [first('twelve_level_ranking')],
+    village: [first('village_ranking')], tower: [first('tower_ranking')],
+    // 카드배틀은 끝없는 모드 랭킹뿐이라 전체랭킹에서 센 판이 없다 (빈 목록 = 일부러 뺌)
+    card: [],
     pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
-    ace: ACE_MODES.map((m) => first('ace_ranking', (q) => q.eq('mode', m.id))),
-    walk: [first('walk_ranking', (q) => q.eq('mode', 'adventure')), first('walk_ranking', (q) => q.eq('mode', 'endless'))],
-    // 둘이 하기 1등 팀은 두 사람 모두 1점
-    bubble: [first('bubble_solo_ranking'), async () => {
-      const { data, error } = await supabase.from('bubble_duo_ranking').select('user_a,nickname_a,user_b,nickname_b,place').eq('place', 1).limit(20);
-      if (error) throw error;
-      return (data ?? []).flatMap((r) => [{ key: r.user_a, nickname: r.nickname_a }, { key: r.user_b, nickname: r.nickname_b }]);
-    }],
-    war: WAR_MODES.map((m) => first('war_ranking', (q) => q.eq('mode', m.id))),
-    dungeon: [first('dungeon_solo_ranking'), async () => {
-      const { data, error } = await supabase.from('dungeon_duo_ranking').select('user_a,nickname_a,user_b,nickname_b,place').eq('place', 1).limit(20);
-      if (error) throw error;
-      return (data ?? []).flatMap((r) => [{ key: r.user_a, nickname: r.nickname_a }, { key: r.user_b, nickname: r.nickname_b }]);
-    }],
+    ace: [first('ace_ranking', (q) => q.eq('mode', ACE_MODES[0].id))],
+    walk: [first('walk_ranking', (q) => q.eq('mode', 'adventure'))],
+    bubble: [first('bubble_solo_ranking')],
+    war: [first('war_ranking', (q) => q.eq('mode', WAR_MODES[0].id))],
+    dungeon: [first('dungeon_solo_ranking')],
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
   const results = await Promise.allSettled(jobs.map((j) => j.load()));
@@ -925,7 +919,7 @@ export async function getOverallRanking(tabs) {
   }
   return { rows };
 }
-const OVERALL_INFO = { label: '🏆 전체랭킹', note: '게임마다 1등인 것의 합 · 한 게임의 여러 랭킹(모드 · 맵) 중 하나라도 1등이면 1점 (같으면 1등인 랭킹 수가 많은 사람이 위) · 오늘의 도전 · 주간은 빼고 셉니다' };
+const OVERALL_INFO = { label: '🏆 전체랭킹', note: '게임마다 1등인 것의 합 · 게임마다 대표 랭킹 하나(그 탭을 열면 처음 보이는 랭킹)만 셉니다 · 무한 · 끝없는 모드 · 둘이 하기 · 오늘의 도전 · 주간은 빼고 셉니다' };
 const CSS = `
 .sia-rank-dim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box;
