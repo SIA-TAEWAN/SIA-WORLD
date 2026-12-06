@@ -50,13 +50,14 @@ describe('배치', () => {
 
 describe('한 차례', () => {
   const base = () => placeAll(newGame(opts, 3), [24, 0, 6, 48]);
-  it('두 칸까지, 제자리도 되고, 벽은 도착 칸 옆에 하나 꼭', () => {
+  it('한 칸이나 두 칸 (제자리는 안 됨), 벽은 도착 칸 옆에 하나 꼭', () => {
     const s = base();
     const r = reach(s, 0, 0);
-    expect(r).toContain(24);
+    expect(r).not.toContain(24);
     expect(r).toContain(26);
     expect(r).not.toContain(27);
-    expect(r.length).toBe(13);
+    expect(r.length).toBe(12);
+    expect(() => play(s, 0, { k: 'move', p: 0, to: 24, w: sidesOf(24)[0] })).toThrow('cannot reach');
     const to = 26;
     const w = sidesOf(to)[0];
     const s2 = play(s, 0, { k: 'move', p: 0, to, w });
@@ -68,31 +69,33 @@ describe('한 차례', () => {
   });
   it('벽과 말은 넘지 못한다', () => {
     let s = base();
-    s = play(s, 0, { k: 'move', p: 0, to: 24, w: sidesOf(24)[0] }); // 24 오른쪽 벽
-    expect(reach(s, 0, 0)).not.toContain(25);
+    s = play(s, 0, { k: 'move', p: 0, to: 25, w: sidesOf(25)[0] }); // 25 로 옮기고 25 오른쪽 벽
+    expect(reach(s, 0, 0)).not.toContain(26);
   });
   it('벽 부수기: 옵션이 켜져야 하고 한 번만', () => {
     let s = placeAll(newGame({ breaker: true, first: 'host' }, 3), [24, 0, 6, 48]);
-    const w = sidesOf(24)[0];
-    s = play(s, 0, { k: 'move', p: 0, to: 24, w });
-    s = play(s, 1, { k: 'move', p: 0, to: 0, w: sidesOf(0)[0] });
+    const w = sidesOf(25)[1]; // 24 와 25 사이
+    s = play(s, 0, { k: 'move', p: 0, to: 25, w });
+    s = play(s, 1, { k: 'move', p: 0, to: 1, w: sidesOf(1)[2] });
     expect(breakable(s, 0)).toEqual([w]);
-    s = play(s, 0, { k: 'move', p: 0, to: 25, w: sidesOf(25)[2], b: w });
+    s = play(s, 0, { k: 'move', p: 0, to: 24, w: sidesOf(24)[2], b: w });
     expect(s.walls[w]).toBe(0);
     expect(s.breakUsed[0]).toBe(true);
-    s = play(s, 1, { k: 'move', p: 0, to: 0, w: sidesOf(0)[2] });
+    s = play(s, 1, { k: 'move', p: 0, to: 2, w: sidesOf(2)[2] });
     expect(breakable(s, 0)).toEqual([]);
     const noOpt = placeAll(newGame(opts, 3), [24, 0, 6, 48]);
     expect(breakable(noOpt, 0)).toEqual([]);
   });
-  it('시간 초과: 말은 그대로, 그 말 옆에 벽 하나 · 이어서 3번이면 패배', () => {
+  it('시간 초과: 말 하나를 1~2칸 아무 데로 옮기고 그 옆에 벽 하나 · 이어서 3번이면 패배', () => {
     let s = base();
     const before = [...s.pieces[0]];
     s = play(s, 0, { k: 'timeout' });
-    expect(s.pieces[0]).toEqual(before);
+    const moved = s.pieces[0].findIndex((c, i) => c !== before[i]);
+    expect(moved).toBeGreaterThanOrEqual(0);
+    expect(s.pieces[0].filter((c, i) => c !== before[i]).length).toBe(1);
     expect(s.walls.filter((w) => w === 1).length).toBe(1);
     const e = s.walls.findIndex((w) => w === 1);
-    expect(before.some((c) => sidesOf(c).includes(e))).toBe(true);
+    expect(sidesOf(s.pieces[0][moved])).toContain(e);
     for (let i = 1; i < MAX_TIMEOUTS; i++) {
       s = play(s, 1, plainMoves(s, 1)[0]);
       s = play(s, 0, { k: 'timeout' });

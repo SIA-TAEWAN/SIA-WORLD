@@ -333,5 +333,5 @@ export function guideSvg(): string {
     <rect x="${wx - 4.5}" y="${OY + 7.5}" width="9" height="${C * 2 - 13}" rx="4.5" fill="var(--outline)"/><rect x="${wx - 4.5}" y="${OY + 5}" width="9" height="${C * 2 - 13}" rx="4.5" fill="var(--team-a)" stroke="var(--outline)" stroke-width="2.2"/>
     <path d="M${wx + 9} ${OY + 10} l6 -4 M${wx + 10} ${OY + 28} h7 M${wx + 9} ${OY + 46} l6 4" stroke="var(--outline)" stroke-width="2.2" stroke-linecap="round"/>`;
   const step = (n: number, art: string, text: string) => `<li><svg viewBox="0 0 96 66" aria-hidden="true">${art}</svg><span><i>${n}</i>${text}</span></li>`;
-  return `<ol class="guide-steps">${step(1, one, '말 고르기')}${step(2, two, '두 칸까지 이동<small>제자리도 OK</small>')}${step(3, three, '벽 하나 세우기<small>땅을 넓혀요</small>')}</ol>`;
+  return `<ol class="guide-steps">${step(1, one, '말 고르기')}${step(2, two, '1~2칸 이동<small>제자리는 안 돼요</small>')}${step(3, three, '벽 하나 세우기<small>땅을 넓혀요</small>')}</ol>`;
 }

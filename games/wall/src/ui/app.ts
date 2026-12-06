@@ -171,7 +171,7 @@ async function showHome() {
 function showRules() {
   const w = sheet(`<h2>📖 시아벽바둑 규칙</h2><ol class="rules">
     <li>7×7 판에서 한 사람당 말 2개. <b>1번 → 2번 → 2번 → 1번</b> 순서로 빈 칸에 놓아요.</li>
-    <li>내 차례에는 말 하나를 <b>두 칸까지</b> 움직이고 (제자리도 돼요), 그 말 옆에 <b>벽을 꼭 하나</b> 세워요.</li>
+    <li>내 차례에는 말 하나를 <b>한 칸이나 두 칸</b> 꼭 움직이고 (제자리는 안 돼요), 그 말 옆에 <b>벽을 꼭 하나</b> 세워요.</li>
     <li>벽과 다른 말은 지나갈 수 없어요.</li>
     <li>모든 말이 벽으로 나뉘어 서로 다른 사람 말과 같은 구역에 없으면 끝! 내 말만 있는 구역의 칸 수가 점수예요.</li>
     <li>점수가 같으면 무승부. 한 차례는 <b>20초</b>, 넘기면 벽이 아무 데나 세워지고 3번 이어서 넘기면 져요.</li>
@@ -456,7 +456,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     if (s.phase === 'place') return `말을 놓을 빈 칸을 누르세요 (${s.pieces[me].filter((c) => c >= 0).length + 1}번째 말)`;
     if (mode.k === 'break') return '부술 벽을 누르세요 (내 말에 붙은 벽)';
     if (mode.k === 'idle') return broken !== null ? '벽을 부쉈어요! 움직일 말을 누르세요' : '움직일 내 말을 누르세요';
-    if (mode.k === 'pick') return '갈 칸을 누르세요 · 제자리는 말을 한 번 더';
+    if (mode.k === 'pick') return '갈 칸을 누르세요 (한 칸이나 두 칸)';
     return '세울 벽을 누르세요';
   }
 
@@ -683,15 +683,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       }
       return;
     }
-    // 고른 말을 한 번 더 누르면 제자리 (말이 칸을 덮고 있어 칸을 누를 수 없다)
-    if (h.k === 'piece' && mode.k === 'pick' && mode.p === h.p) {
-      const here = s.pieces[me][h.p];
-      if (!freeSides(s.walls, here).length) return toast('제자리 옆에 벽을 세울 자리가 없어요');
-      mode = { k: 'wall', p: h.p, to: here };
-      sfx('step');
-      return paint();
-    }
     if (h.k === 'piece') {
+      // 규칙 2: 제자리가 없다 — 갈 곳이 없는 말은 고를 수 없다
+      if (!reach(s, me, h.p).some((c) => freeSides(s.walls, c).length)) return toast('그 말은 움직일 수 있는 칸이 없어요');
       mode = { k: 'pick', p: h.p };
       sfx('click');
       return paint();

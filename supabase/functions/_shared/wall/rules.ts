@@ -17,7 +17,7 @@ export const TURN_MS = 20_000;
 /** 시간 초과가 이만큼 이어지면 그 사람이 진다 (자리를 비운 사람 — PRD 에 없던 것, 판이 끝없이 늘어지지 않게) */
 export const MAX_TIMEOUTS = 3;
 /** 규칙 버전: 같은 입력이 다른 결과를 내게 바뀌면 올린다 */
-export const WALL_RULES = 1;
+export const WALL_RULES = 2;
 
 export type Seat = 0 | 1;
 export type FirstOpt = 'random' | 'host' | 'guest';
@@ -30,7 +30,7 @@ export interface Options {
 
 export type Move =
   | { k: 'place'; c: number }
-  /** p = 내 말 번호(0|1), to = 갈 칸 (제자리 가능), w = 세울 변, b = 먼저 부술 변 (선택) */
+  /** p = 내 말 번호(0|1), to = 갈 칸 (1~2칸, 제자리는 안 됨 — 규칙 2), w = 세울 변, b = 먼저 부술 변 (선택) */
   | { k: 'move'; p: number; to: number; w: number; b?: number }
   /** 시간 초과 (서버 · 화면이 대신 둔다) */
   | { k: 'timeout' };
@@ -152,7 +152,7 @@ const occupied = (s: State) => {
   return o as number[];
 };
 
-/** 말 p(자리 seat) 가 갈 수 있는 칸 (0~2칸, 벽 · 다른 말을 넘지 못함, 제자리 포함) */
+/** 말 p(자리 seat) 가 갈 수 있는 칸 (1~2칸, 벽 · 다른 말을 넘지 못함). 제자리는 없다 (주인 2026-12-06, 규칙 2) */
 export function reach(s: State, seat: Seat, p: number, walls = s.walls): number[] {
   const from = s.pieces[seat][p];
   if (from < 0) return [];
@@ -172,6 +172,7 @@ export function reach(s: State, seat: Seat, p: number, walls = s.walls): number[
     }
     front = next;
   }
+  seen.delete(from);
   return [...seen];
 }
 
@@ -276,7 +277,7 @@ export function cleanMove(v: unknown): Move | null {
   return null;
 }
 
-/** 시간 초과로 대신 둘 수: 배치는 빈 칸 아무 곳, 본게임은 말은 그대로 두고 그 말 옆 빈 변 아무 곳 */
+/** 시간 초과로 대신 둘 수: 배치는 빈 칸 아무 곳, 본게임은 갈 수 있는 1~2칸 중 아무 데로 옮기고 그 칸 옆 빈 변 아무 곳 (규칙 2) */
 export function autoMove(s: State): Move | null {
   const rng = new Rng((s.seed ^ Math.imul(s.ply + 1, 0x9e3779b1)) >>> 0);
   const seat = s.turn;
@@ -286,13 +287,7 @@ export function autoMove(s: State): Move | null {
     for (let c = 0; c < CELLS; c++) if (occ[c] < 0) free.push(c);
     return { k: 'place', c: free[rng.int(free.length)] };
   }
-  const opts: Move[] = [];
-  for (let p = 0; p < 2; p++) {
-    const c = s.pieces[seat][p];
-    for (const w of freeSides(s.walls, c)) opts.push({ k: 'move', p, to: c, w });
-  }
-  if (opts.length) return opts[rng.int(opts.length)];
-  // 두 말 모두 제자리 옆에 빈 변이 없으면, 갈 수 있는 곳 중 아무 데나
+  // 제자리가 없으니 (규칙 2) 갈 수 있는 1~2칸 중 아무 데로 옮기고 그 칸 옆 빈 변 아무 곳에 벽
   const all = plainMoves(s, seat);
   return all.length ? all[rng.int(all.length)] : null;
 }
