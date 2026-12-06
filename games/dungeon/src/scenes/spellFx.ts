@@ -29,8 +29,10 @@ export interface SpellCtx {
   cx: number; cy: number; dir: number;
   /** 효과 가운데 (화염구 떨어지는 곳 등, 발 높이) */
   ex: number; ey: number;
-  /** 맞은 요괴 (발 · 몸 높이) */
+  /** 맞은 요괴 (발 · 몸 높이). 마법 화살은 발마다 하나 (같은 요괴가 여러 번일 수 있다) */
   targets: { x: number; y: number; h: number }[];
+  /** targets[i] 요괴가 지금 있는 곳 (몸 가운데, 화면 px) — 날아가는 동안 판이 돌아 요괴가 움직인다 (규칙 14). 없어졌으면 null */
+  where?: (i: number) => { x: number; y: number } | null;
   /** 함께하는 사람 (치유 · 가속 · 축복) */
   party: { x: number; y: number }[];
 }
@@ -53,6 +55,72 @@ export function playSpell(spell: SpellId, c: SpellCtx) {
   drawSpell(spell, c, k);
   dress(spell, c);
   c.fx.stretch(m, k);
+  flying(spell, c);
+}
+
+/**
+ * 날아가 닿는 것 (규칙 14 — 피해는 닿는 틱에 들어간다): 늘이지 않고 규칙과 같은 틱 수로 그린다 (fx 는 1초에 60걸음 = 규칙 틱).
+ * 마법 화살 → hitT + i × gapT 틱에 꽂힘 · 화염구 → flyT 틱에 바닥 · 대폭발 유성 → hitT + i × gapT 틱에 칸 i.
+ */
+function flying(spell: SpellId, c: SpellCtx) {
+  const { fx } = c;
+  const chest = c.cy - 90;
+  if (spell === 'arrow') {
+    const a = SPELL.arrow;
+    c.targets.forEach((t, i) => {
+      const lane = ((i % 3) - 1) * 14;
+      const to = c.where ? () => { const q = c.where!(i); return q ? { x: q.x, y: q.y + lane * 0.5 } : null; } : null;
+      fx.arrow(c.cx + c.dir * 30, chest + lane, t.x, t.y - t.h * 0.5 + lane * 0.5, i % 2 ? 0xd6aaff : 0x9fd6ff, i * a.gapT, a.hitT, null, to);
+    });
+  } else if (spell === 'fireball') {
+    fx.fireLob(c.cx + c.dir * 30, chest, c.ex, c.ey - 20, SPELL.fireball.flyT, 0, 130);
+  } else if (spell === 'meteor') {
+    const m = SPELL.meteor, life = 20;
+    for (let i = 0; i < m.n; i++) {
+      const tx = meteorSlotX(i), ty = c.cy - 20;
+      fx.streak(tx + 260, -60, tx, ty, 0xff4d1a, m.hitT + i * m.gapT - life, life, 14);
+    }
+  }
+}
+
+/** 대폭발 유성 칸 화면 x (규칙 magic.ts meteorSlotX 와 같다) */
+const meteorSlotX = (i: number) => 60 + 105 * i;
+
+export interface BlastCtx { fx: Fx; cam: Phaser.Cameras.Scene2D.Camera; sfx: SpellCtx['sfx']; x: number; y: number; i: number }
+
+/** 주문이 닿은 순간 (규칙의 blast 사건): 화살 꽂힘 · 화염구 폭발 · 유성 하나 */
+export function playBlast(spell: 'arrow' | 'fireball' | 'meteor', c: BlastCtx) {
+  const { fx } = c;
+  if (spell === 'arrow') {
+    fx.burst(c.x, c.y, [0x9fd6ff, 0xd6aaff, 0xffffff], 16, 5, 7, 0);
+    fx.ring(c.x, c.y, 6, 46, 0x9fd6ff, 16, 5, 1);
+    c.sfx('twelveBow', { rate: 1.6, volume: 0.5 });
+    return;
+  }
+  const k = SPELL_SLOW[spell];
+  const m = fx.mark();
+  const cam = { shake: (ms: number, a: number) => c.cam.shake(ms * k, a) };
+  if (spell === 'fireball') {
+    c.sfx('tankBigBoom');
+    fx.flash(0.8, 0xffd0a0);
+    cam.shake(320, 0.016);
+    fx.burst(c.x, c.y - 40, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 110, 13, 15, 2);
+    // 바깥 고리 = 맞는 범위 (가로 반지름 radius · 깊이 depth, 규칙 13)
+    const fr = SPELL.fireball.radius, flat = SPELL.fireball.depth / SPELL.fireball.radius;
+    fx.ring(c.x, c.y, 30, fr * 0.75, 0xff9a3c, 36, 16, flat);
+    fx.ring(c.x, c.y, 10, fr * 0.55, 0xffe066, 26, 9, flat);
+    for (let i = 0; i < 6; i++) fx.burst(c.x + rnd(-fr, fr) * 0.55, c.y + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
+    fx.beam(c.x, c.y - 260, c.y, 90, 0xff7a2a, 26);
+    for (let i = 0; i < 4; i++) fx.beam(c.x + rnd(-fr, fr) * 0.45, c.y - 180, c.y + rnd(-20, 20), 40, 0xff9a3c, 30, 4 + i * 4);
+    fx.ring(c.x, c.y, 60, fr, 0xff4d1a, 50, 10, flat);
+  } else {
+    if (c.i % 2 === 0) c.sfx('tankBoom', { volume: 0.6, rate: 0.9 + c.i * 0.03 });
+    fx.burst(c.x, c.y - 30, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 50, 11, 14, 2);
+    fx.ring(c.x, c.y, 20, 140, 0xff9a3c, 30, 12, 0.45);
+    if (c.i === 0) fx.flash(0.6, 0xffd0a0);
+    cam.shake(160, 0.02);
+  }
+  fx.stretch(m, k);
 }
 
 /**
@@ -86,12 +154,7 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
       sfx('twelveMagic', { rate: 1.5 });
       fx.flash(0.55, 0xd6ecff);
       cam.shake(200, 0.008);
-      // 화살처럼: 화살촉 · 깃이 있는 빛 화살이 한 발씩 차례로 곧게 날아가 꽂힌다 (2026-12-06 사용자: 번개 같아 보였다)
-      c.targets.forEach((t, i) => {
-        const y0 = chest + ((i % 3) - 1) * 16;
-        const tx = t.x, ty = t.y - t.h * 0.5 + ((i % 3) - 1) * 8;
-        fx.arrow(c.cx + c.dir * 30, y0, tx, ty, i % 2 ? 0xd6aaff : 0x9fd6ff, i * 6, 14, () => fx.burst(tx, ty, [0x9fd6ff, 0xd6aaff, 0xffffff], 16, 5, 7, 0));
-      });
+      // 화살처럼: 화살촉 · 깃이 있는 빛 화살이 한 발씩 차례로 곧게 날아가 꽂힌다 (2026-12-06 사용자: 번개 같아 보였다) — flying() 이 규칙 틱에 맞춰 그린다
       fx.burst(c.cx, chest, [0x9fd6ff, 0xffffff, 0xd6aaff], 50, 9, 9);
       fx.ring(c.cx, c.cy, 20, 170, 0x9fd6ff, 30, 8);
       fx.shards(c.cx, chest, [0x9fd6ff, 0xffffff], 18, 6, 9, 0.05);
@@ -99,20 +162,11 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
       break;
     }
     case 'fireball': {
-      sfx('tankBigBoom');
-      fx.flash(0.8, 0xffd0a0);
-      cam.shake(320, 0.016);
-      fx.bolt(c.cx, chest, c.ex, c.ey - 40, 0xff7a2a, 0, 14);
-      fx.burst(c.ex, c.ey - 40, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 110, 13, 15, 2);
-      // 바깥 고리 = 맞는 범위 (가로 반지름 radius · 깊이 depth, 규칙 13) — 그림 크기는 예전 그대로
-      const fr = SPELL.fireball.radius, flat = SPELL.fireball.depth / SPELL.fireball.radius;
-      fx.ring(c.ex, c.ey, 30, fr * 0.75, 0xff9a3c, 36, 16, flat);
-      fx.ring(c.ex, c.ey, 10, fr * 0.55, 0xffe066, 26, 9, flat);
-      for (let i = 0; i < 6; i++) fx.burst(c.ex + rnd(-fr, fr) * 0.55, c.ey + rnd(-30, 20), [0xff7a2a, 0xffe066], 12, 4, 10, 3);
-      fx.beam(c.ex, c.ey - 260, c.ey, 90, 0xff7a2a, 26);
-      for (let i = 0; i < 4; i++) fx.beam(c.ex + rnd(-fr, fr) * 0.45, c.ey - 180, c.ey + rnd(-20, 20), 40, 0xff9a3c, 30, 4 + i * 4);
-      fx.ring(c.ex, c.ey, 60, fr, 0xff4d1a, 50, 10, flat);
-      for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xff9a3c, 0xffffff], 14, 5, 8);
+      // 쓰는 순간: 손에 불이 모인다 → 불덩이는 flying() 이 날려 보내고, 바닥에 닿으면 playBlast 가 터뜨린다 (규칙 14)
+      sfx('twelveMagic', { rate: 0.7 });
+      fx.flash(0.35, 0xffd0a0);
+      fx.burst(c.cx + c.dir * 30, chest, [0xff4d1a, 0xff9a3c, 0xffe066], 40, 6, 9, 1);
+      fx.ring(c.cx + c.dir * 30, chest, 40, 6, 0xff9a3c, 20, 6, 1);
       break;
     }
     case 'bolt': {
@@ -120,7 +174,9 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
       fx.flash(0.9, 0xfff6c0);
       cam.shake(360, 0.014);
       const y = c.cy - 60;
-      for (let k = 0; k < 3; k++) fx.lightning(c.dir > 0 ? c.cx : W, y + (k - 1) * 14, c.dir > 0 ? W : 0, y + (k - 1) * 14 + rnd(-10, 10), 0xffe066, 22 + k * 4, 7 - k * 2, k * 3);
+      // 맞는 깊이 (± bolt.depth) 만큼 위아래로 퍼진 줄기 (규칙 14: 52 → 72)
+      const band = SPELL.bolt.depth * 0.6;
+      for (let k = 0; k < 5; k++) { const off = ((k - 2) / 2) * band; fx.lightning(c.dir > 0 ? c.cx : W, y + off, c.dir > 0 ? W : 0, y + off + rnd(-10, 10), 0xffe066, 22 + (k % 3) * 4, k === 2 ? 7 : 4, k * 2); }
       fx.lightning(0, y, W, y, 0xfff6c0, 30, 4, 6);
       c.targets.forEach((t, i) => {
         fx.lightning(t.x + rnd(-20, 20), 0, t.x, t.y - t.h * 0.4, 0xffe066, 20, 6, 4 + i * 3);
@@ -160,16 +216,7 @@ function drawSpell(spell: SpellId, c: SpellCtx, k: number) {
     case 'meteor': {
       sfx('tankBigBoom');
       fx.flash(1, 0xffd0a0);
-      for (let i = 0; i < 9; i++) {
-        const tx = 60 + (i * (W - 120)) / 8 + rnd(-30, 30), ty = c.cy + rnd(-40, 30);
-        fx.streak(tx + 260, -60, tx, ty - 20, 0xff4d1a, i * 5, 18, 14, () => {
-          const m = fx.mark();
-          fx.burst(tx, ty - 30, [0xff4d1a, 0xff9a3c, 0xffe066, 0xffffff], 50, 11, 14, 2);
-          fx.ring(tx, ty, 20, 140, 0xff9a3c, 30, 12, 0.45);
-          fx.stretch(m, k);
-          cam.shake(160, 0.02);
-        });
-      }
+      // 유성은 flying() 이 규칙 틱에 맞춰 떨어뜨리고, 떨어지는 순간은 playBlast (규칙 14)
       fx.ring(W / 2, c.cy, 60, 620, 0xffe066, 60, 16, 0.35);
       for (const t of c.targets) fx.burst(t.x, t.y - t.h * 0.5, [0xffffff, 0xff9a3c], 10, 4, 8);
       break;

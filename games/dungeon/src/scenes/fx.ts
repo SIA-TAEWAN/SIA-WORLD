@@ -16,7 +16,8 @@ interface Jag { pts: number[]; life: number; max: number; color: number; width: 
 interface Beam { x: number; y0: number; y1: number; w: number; life: number; max: number; color: number; delay: number }
 /** 타격 순간의 빛줄기 (맞은 자리를 가로지르는 짧은 선) */
 interface Cut { x: number; y: number; a: number; len: number; life: number; max: number; color: number; width: number }
-interface Dart { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; boom: (() => void) | null }
+interface Dart { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; boom: (() => void) | null; to: (() => { x: number; y: number } | null) | null }
+interface Lob { x0: number; y0: number; x1: number; y1: number; life: number; max: number; delay: number; arc: number }
 interface Streak { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number; width: number; boom: (() => void) | null }
 
 /**
@@ -40,6 +41,7 @@ export class Fx {
   private beams: Beam[] = [];
   private streaks: Streak[] = [];
   private darts: Dart[] = [];
+  private lobs: Lob[] = [];
   private cuts: Cut[] = [];
   private pool: Phaser.GameObjects.Text[] = [];
   private flashRect: Phaser.GameObjects.Rectangle;
@@ -96,7 +98,7 @@ export class Fx {
   flash(a = 0.8, color = 0xffffff) { this.flashRect.setFillStyle(color, 1); this.flashA = Math.max(this.flashA, a); this.flashFade = 0.06; this.flashN++; }
 
   /** 지금 있는 효과 수 (stretch 와 짝) */
-  mark(): number[] { return [this.parts.length, this.rings.length, this.bolts.length, this.jags.length, this.beams.length, this.streaks.length, this.nums.length, this.flashN, this.darts.length]; }
+  mark(): number[] { return [this.parts.length, this.rings.length, this.bolts.length, this.jags.length, this.beams.length, this.streaks.length, this.nums.length, this.flashN, this.darts.length, this.lobs.length]; }
   /**
    * mark() 뒤에 만든 효과를 k 배 천천히 (주문 연출 — 센 주문일수록 길게): 수명 · 기다림은 k 배, 입자 속도는 1/k (같은 거리를 천천히), 번쩍임도 k 배 천천히 사라짐
    */
@@ -111,6 +113,7 @@ export class Fx {
     for (const o of this.streaks.slice(m[5])) { o.life = L(o.life); o.max = L(o.max); o.delay = L(o.delay); }
     for (const n of this.nums.slice(m[6])) { n.life = L(n.life); n.vy /= k; }
     for (const o of this.darts.slice(m[8])) { o.life = L(o.life); o.max = L(o.max); o.delay = L(o.delay); }
+    for (const o of this.lobs.slice(m[9])) { o.life = L(o.life); o.max = L(o.max); o.delay = L(o.delay); }
     // 번쩍임은 mark 뒤에 새로 켠 것만 천천히 (다른 번쩍임 — 맞은 붉은빛 — 까지 느려지지 않게)
     if (this.flashN !== m[7]) this.flashFade = 0.06 / k;
   }
@@ -149,9 +152,16 @@ export class Fx {
     this.streaks.push({ x0, y0, x1, y1, life, max: life, color, delay, width, boom });
   }
 
-  /** 빛 화살 (마법 화살): 화살촉 · 살대 · 깃이 있는 화살이 곧게 날아가 꽂힌다. 닿으면 boom */
-  arrow(x0: number, y0: number, x1: number, y1: number, color: number, delay = 0, life = 14, boom: (() => void) | null = null) {
-    this.darts.push({ x0, y0, x1, y1, life, max: life, color, delay, boom });
+  /**
+   * 빛 화살 (마법 화살): 화살촉 · 살대 · 깃이 있는 화살이 곧게 날아가 꽂힌다. 닿으면 boom.
+   * to: 과녁을 따라간다 (요괴가 움직여도 그 몸에 꽂히게 — 날아가는 동안 판이 돈다, 규칙 14). null 이면 (x1, y1) 그대로
+   */
+  arrow(x0: number, y0: number, x1: number, y1: number, color: number, delay = 0, life = 14, boom: (() => void) | null = null, to: (() => { x: number; y: number } | null) | null = null) {
+    this.darts.push({ x0, y0, x1, y1, life, max: life, color, delay, boom, to });
+  }
+  /** 불덩이 (화염구): (x0, y0) 에서 arc px 높이로 포물선을 그리며 날아가 life 틱 뒤 (x1, y1) 바닥에 닿는다 — 터지는 것은 규칙의 blast 가 그린다 */
+  fireLob(x0: number, y0: number, x1: number, y1: number, life: number, delay = 0, arc = 120) {
+    this.lobs.push({ x0, y0, x1, y1, life, max: life, delay, arc });
   }
 
   /**
@@ -262,9 +272,29 @@ export class Fx {
       if (o.life <= 0 && o.boom) o.boom();
       return o.life > 0;
     });
+    this.lobs = this.lobs.filter((o) => {
+      if (o.delay > 0) { o.delay--; return true; }
+      o.life--;
+      const t = 1 - o.life / o.max;
+      const at = (u: number) => [o.x0 + (o.x1 - o.x0) * u, o.y0 + (o.y1 - o.y0) * u - Math.sin(u * Math.PI) * o.arc] as const;
+      // 꼬리 (지나온 길 몇 점) → 불꽃 머리
+      for (let k = 6; k >= 1; k--) {
+        const u = Math.max(0, t - k * 0.035);
+        const [x, y] = at(u);
+        ad.fillStyle(k > 3 ? 0xff4d1a : 0xff9a3c, 0.5 * (1 - k / 7)); dot(ad, x, y, 15 - k * 1.6);
+      }
+      const [hx, hy] = at(t);
+      ad.fillStyle(0xff4d1a, 0.55); dot(ad, hx, hy, 24);
+      ad.fillStyle(0xff9a3c, 0.85); dot(ad, hx, hy, 16);
+      ad.fillStyle(0xffe066, 1); dot(ad, hx, hy, 10);
+      ad.fillStyle(0xffffff, 1); dot(ad, hx, hy, 5);
+      if (o.life % 2 === 0) this.parts.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 1.5, g: -0.02, life: 16, max: 16, size: 5 + Math.random() * 5, color: Math.random() < 0.5 ? 0xff9a3c : 0xffe066, kind: 2 });
+      return o.life > 0;
+    });
     this.darts = this.darts.filter((o) => {
       if (o.delay > 0) { o.delay--; return true; }
       o.life--;
+      if (o.to) { const q = o.to(); if (q) { o.x1 = q.x; o.y1 = q.y; } }
       const t = 1 - o.life / o.max;
       const dx = o.x1 - o.x0, dy = o.y1 - o.y0, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
@@ -302,7 +332,7 @@ export class Fx {
   }
 
   clear() {
-    this.parts = []; this.rings = []; this.bolts = []; this.jags = []; this.beams = []; this.streaks = []; this.darts = []; this.cuts = [];
+    this.parts = []; this.rings = []; this.bolts = []; this.jags = []; this.beams = []; this.streaks = []; this.darts = []; this.lobs = []; this.cuts = [];
     for (const n of this.nums) { n.t.setVisible(false); this.pool.push(n.t); }
     this.nums = [];
     this.flashA = 0;

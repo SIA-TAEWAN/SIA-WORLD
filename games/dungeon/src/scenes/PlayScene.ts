@@ -21,7 +21,7 @@ import {
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
-import { SPELL_LOOK, playSpell } from './spellFx.ts';
+import { SPELL_LOOK, playBlast, playSpell } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import type { Run, Inputs } from '../game/run.ts';
@@ -1965,7 +1965,23 @@ export class PlayScene extends Phaser.Scene {
         if (!sp) break;
         const targets = e.targets.map((id) => foe(id)).filter((q): q is Enemy => !!q).map((q) => ({ x: X(q.x), y: Y(q.y) - q.z / P, h: ENEMY_LOOK[q.kind].height }));
         const party = s.players.filter((q) => q.mode === 'play' && q.where === h.where).map((q) => ({ x: X(q.x), y: Y(q.y) }));
-        playSpell(sp, { fx: this.fx, cam: this.cameras.main, sfx: o.sfx, cx: X(h.x), cy: Y(h.y), dir: h.dir, ex: X(e.x), ey: Y(e.y), targets, party });
+        // 날아가는 동안 판이 돈다 (규칙 14): 마법 화살은 요괴가 지금 있는 곳으로 (화면 이동도 따라)
+        const ids = e.targets.filter((id) => !!foe(id));
+        const where = (i: number) => {
+          const cur = this.run?.s;
+          const q = cur?.enemies.find((z) => z.id === ids[i]);
+          if (!cur || !q) return null;
+          const cam = (cur.players[o.me ?? 0] ?? cur.players[0]).where === 'room' ? 0 : cur.camX / P;
+          return { x: q.x / P - cam, y: FLOOR_TOP + q.y / P - q.z / P - ENEMY_LOOK[q.kind].height * 0.5 };
+        };
+        playSpell(sp, { fx: this.fx, cam: this.cameras.main, sfx: o.sfx, cx: X(h.x), cy: Y(h.y), dir: h.dir, ex: X(e.x), ey: Y(e.y), targets, party, where });
+        break;
+      }
+      case 'blast': {
+        // 주문이 닿은 순간 (규칙 14): 화살은 맞은 요괴 몸, 화염구 · 유성은 바닥
+        const q = e.spell === 'arrow' ? foe(e.targets[0]) : undefined;
+        const y = q ? Y(q.y) - q.z / P - ENEMY_LOOK[q.kind].height * 0.5 : Y(e.y);
+        playBlast(e.spell, { fx: this.fx, cam: this.cameras.main, sfx: o.sfx, x: X(e.x), y, i: e.i });
         break;
       }
       case 'buff': if (e.kind === 'cloak') { const h = hero(e.p); this.fx.burst(X(h.x), Y(h.y) - 70, [0xffffff, 0xcfd8e3], 24, 4, 7, 1); this.fx.number(X(h.x), Y(h.y) - 170, '투명!', '#ffffff', 22); o.sfx('slide', { rate: 0.7 }); } break;

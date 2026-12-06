@@ -235,7 +235,7 @@ describe('몸 겹침 없음', () => {
 });
 
 describe('주문 · 화면 멈춤', () => {
-  it('준비 16틱 → 60틱 멈춤 (요괴도 멈춤) → 풀릴 때 효과 → 90틱 주문 금지', () => {
+  it('준비 16틱 → 60틱 멈춤 (요괴도 멈춤) → 풀릴 때 효과 (마법 화살은 날아가 꽂힐 때 피해, 규칙 14) → 90틱 주문 금지', () => {
     const s = play(solo('mage'));
     const p = s.players[0];
     const arrow = RING_KINDS.indexOf('arrow');
@@ -255,8 +255,12 @@ describe('주문 · 화면 멈춤', () => {
     expect(ev.some((q) => q.t === 'spell')).toBe(false);
     const ev2 = run(s, 1, 0);
     expect(ev2.some((q) => q.t === 'spell')).toBe(true);
-    expect(e.hp).toBeLessThan(ENEMIES.goblin.hp);
     expect(s.spellLock).toBe(SPELL.lockout);
+    // 풀리는 순간에는 아직 안 맞음 → 첫 화살이 꽂히는 틱에 피해
+    expect(e.hp).toBe(ENEMIES.goblin.hp);
+    e.cd = 9999;
+    run(s, SPELL.arrow.hitT, 0);
+    expect(e.hp).toBeLessThan(ENEMIES.goblin.hp);
   });
   it('준비 중에 맞으면 주문은 취소되고 횟수는 그대로', () => {
     const s = play(solo('mage'));

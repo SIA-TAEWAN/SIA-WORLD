@@ -328,6 +328,8 @@ export type GameEvent =
   | { t: 'castCancel'; p: number }
   | { t: 'freeze'; p: number; k: number }
   | { t: 'spell'; p: number; k: number; x: number; y: number; targets: number[] }
+  /** 주문이 닿은 순간 (규칙 14): 마법 화살 한 발 (x, y = 맞은 요괴) · 화염구 폭발 (가운데) · 대폭발 유성 하나 (i = 칸) */
+  | { t: 'blast'; p: number; spell: 'arrow' | 'fireball' | 'meteor'; x: number; y: number; i: number; targets: number[] }
   | { t: 'buff'; p: number; kind: 'haste' | 'bless' | 'holy' | 'cloak' }
   | { t: 'pick'; p: number; kind: DropKind; value: number; item: string }
   | { t: 'break'; prop: number; kind: PropKind }
@@ -391,6 +393,12 @@ export type GameEvent =
 
 export type Phase = 'intro' | 'play' | 'door' | 'stairs' | 'dead' | 'clear' | 'shop' | 'route' | 'end' | 'over';
 
+/**
+ * 날아가는 중인 주문 하나 (규칙 14). t 틱 뒤에 닿는다 (play 틱마다 1씩).
+ * arrow: e = 노리는 요괴 id (없어졌으면 빗나감) · fireball: x, y = 떨어지는 곳 · meteor: e ≥ 0 이면 그 요괴, -1 이면 유성 칸 i (x = 칸 가운데)
+ */
+export interface SpellHit { t: number; p: number; spell: 'arrow' | 'fireball' | 'meteor'; dmg: number; e: number; x: number; y: number; i: number; srcX: number }
+
 export interface GameState {
   rules: number;
   seed: number;
@@ -433,6 +441,8 @@ export interface GameState {
   solved: number;
   /** 주문 금지 남은 틱 (두 사람 모두) */
   spellLock: number;
+  /** 아직 닿지 않은 주문 (규칙 14: 마법 화살 · 화염구 · 대폭발은 날아가 닿는 순간 피해) — 판이 멈추면 같이 멈추고, play 가 아니면 버린다 */
+  spellHits: SpellHit[];
   /** 구간에서 아무 요괴도 안 맞은 틱 */
   noHit: number;
   /** 둘이 하기 GO: 뒤 사람이 오른쪽 절반에 안 온 틱 */
