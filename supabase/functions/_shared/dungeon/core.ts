@@ -516,6 +516,7 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
     if (d.revivePct && !e.revived && !o.final) {
       // 망령: 쓰러져도 한 번 일어난다
       e.revived = 1;
+      if (e.st === 'held') e.hold = 0;
       e.st = 'down';
       e.t = COMBAT.enemyDown - FOE.reviveDown;
       e.z = 0; e.vz = 0;
@@ -699,6 +700,7 @@ export function hurtHero(s: GameState, p: Hero, dmg0: number, fromX: number, o: 
       emit(s, { t: 'manaShield', p: p.idx });
       for (const e of s.enemies) {
         if (isBoss(e) || !enemyHittable(e) || Math.abs(e.x - p.x) > PERKS.shieldPush * P || Math.abs(e.y - p.y) > 70 * P) continue;
+        if (e.st === 'held') e.hold = 0;
         e.st = 'air'; e.t = 0; e.juggle = COMBAT.juggleMax; e.vz = u10(47); e.vx = sign(e.x - p.x || 1) * 4 * P;
       }
       setAct(p, 'hurt');
