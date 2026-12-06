@@ -370,7 +370,16 @@ export interface LocalOptions {
   seed?: number | null; coins?: number | null; reset?: boolean; cat?: boolean; now?: () => number;
   /** 1:1 대전 테스트의 나 (같은 브라우저 두 탭이 저장소를 같이 쓰므로 승수는 사람마다 따로) */
   me?: string;
+  /** pvpJoin 이 아직 안 보이는 판을 다시 읽기 전에 기다리는 방법 (테스트가 바꾼다, 기본 setTimeout) */
+  wait?: (ms: number) => Promise<void>;
 }
+/**
+ * 테스트 모드 pvpJoin 이 판을 다시 읽어 보는 횟수 · 간격.
+ * 두 탭은 localStorage 를 같이 쓰지만, 방장 탭이 쓴 값이 손님 탭에 보이기까지 잠깐 걸릴 수 있다
+ * (탭마다 프로세스가 다르면 'start' 방송이 먼저 닿는다) → 바로 '판 없음'으로 거절하지 않고 조금 기다려 본다.
+ */
+const LOCAL_JOIN_TRIES = 10;
+const LOCAL_JOIN_WAIT_MS = 100;
 interface LocalRow {
   stars: Difficulty[]; soloWins: number; pvpBy?: Record<string, { wins: number; games: number }>; pvpRooms?: string[];
   /** 이 기기에서 연 1:1 판 (서버 war_pvp_matches 대신, 같은 브라우저 두 탭이 같이 쓴다) */
@@ -381,6 +390,7 @@ interface LocalRow {
 
 export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOptions = {}): WarApi {
   const now = opts.now ?? (() => Date.now());
+  const wait = opts.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const fresh = (): LocalRow => ({ stars: [], soloWins: 0, hardBest: null, plays: 0, general: 'rat', siaCoins: 0, cat: false, runs: {} });
   const read = (): LocalRow => {
     try {
@@ -473,7 +483,11 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       return { no, seed };
     },
     async pvpJoin(room) {
-      const r = read();
+      let r = read();
+      for (let i = 1; !r.pvpMatches?.[room] && i < LOCAL_JOIN_TRIES; i++) {
+        await wait(LOCAL_JOIN_WAIT_MS);
+        r = read();
+      }
       const m = r.pvpMatches?.[room];
       if (!m || m.host === opts.me || !m.players.includes(opts.me ?? '')) return null;
       m.joined = true;

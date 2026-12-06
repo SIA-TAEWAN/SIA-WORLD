@@ -188,6 +188,26 @@ describe('1:1 판은 서버가 연다 (178_war_pvp_match.sql)', () => {
     expect(await apiB.pvpJoin(room)).toMatchObject({ seed: o!.seed, players: [A, B] });
   });
 
+  it('테스트 모드 pvpJoin: 방장이 쓴 판이 손님 탭에 늦게 보여도 기다렸다가 들어간다', async () => {
+    // 두 탭은 localStorage 를 같이 쓰지만 방장 탭이 쓴 값이 손님 탭에 조금 늦게 보일 수 있다 (E2E war-pvp 가 가끔 깨지던 까닭)
+    const host = mem();
+    const guest = mem();
+    const apiA = createLocalApi(host, 'k', { me: A });
+    let waits = 0;
+    const apiB = createLocalApi(guest, 'k', { me: B, wait: async () => { if (++waits === 3) guest.setItem('k', host.getItem('k')!); } });
+    const o = await apiA.pvpOpen('abcd23', B, 0);
+    expect(await apiB.pvpJoin(`abcd23:${o!.no}`)).toMatchObject({ seed: o!.seed, players: [A, B] });
+    expect(waits).toBe(3);
+  });
+
+  it('테스트 모드 pvpJoin: 끝내 안 보이는 판은 몇 번 기다린 뒤 null (끝없이 기다리지 않는다)', async () => {
+    let waits = 0;
+    const api = createLocalApi(mem(), 'k', { me: B, wait: async () => { waits++; } });
+    expect(await api.pvpJoin('abcd23:1')).toBeNull();
+    expect(waits).toBeGreaterThan(0);
+    expect(waits).toBeLessThan(20);
+  });
+
   it('손님: 서버 판과 다른 시작 알림은 받지 않고 refuse 를 보내 방장도 방으로 돌아간다', async () => {
     const { make, sent } = bus();
     const { apiA, apiB } = pair();
