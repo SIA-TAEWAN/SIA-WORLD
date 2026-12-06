@@ -264,7 +264,7 @@ describe('주문 · 마법 반지', () => {
       expect(s.players[0].ring[ringIndex(k)]).toBe(0);
     }
     expect(Object.keys(MAGIC_RINGS)).toHaveLength(7);
-    // 마법 화살 반지: 20레벨 기사가 써도 Lv1 세기 (12 × 3발)
+    // 마법 화살 반지: 20레벨 기사가 써도 Lv1 세기 (14 × 4발)
     const s = play(game('knight', { lv: 20 }));
     const e = foe(s, 'goblin', 200);
     e.hp = e.maxHp = 999; still(e);
@@ -281,13 +281,13 @@ describe('주문 · 마법 반지', () => {
     expect(e.hp).toBe(999);
     const a = SPELL.arrow;
     const at: number[] = [];
-    for (let t = 1; t <= a.hitT + a.gapT * 2 + 2; t++) {
+    for (let t = 1; t <= a.hitT + a.gapT * (a.bolts - 1) + 2; t++) {
       const before = e.hp;
       const ev = run(s, 1);
       if (e.hp < before) { at.push(t); expect(ev.some((q) => q.t === 'blast' && q.spell === 'arrow')).toBe(true); }
     }
-    expect(at).toEqual([a.hitT, a.hitT + a.gapT, a.hitT + 2 * a.gapT]);
-    expect(999 - e.hp).toBe(a.dmg * 3);
+    expect(at).toEqual(Array.from({ length: a.bolts }, (_, i) => a.hitT + i * a.gapT));
+    expect(999 - e.hp).toBe(a.dmg * a.bolts);
   });
   it('화염구 (규칙 14): 불덩이가 바닥에 닿을 때 터진다 — 날아가는 사이 들어온 요괴는 맞고, 빠져나간 요괴는 안 맞는다', () => {
     const s = play(game('mage', { lv: 4 }));
@@ -350,16 +350,16 @@ describe('주문 · 마법 반지', () => {
     run(s, 1);
     expect(s.spellHits).toEqual([]);
   });
-  it('마법 화살 (규칙 13): 레벨이 올라도 3발 그대로 · 한 발 피해만 는다 (Lv1 12 → Lv20 25)', () => {
-    for (const [lv, one] of [[1, 12], [10, 18], [20, 25]] as const) {
+  it('마법 화살 (규칙 15): 레벨이 올라도 4발 그대로 · 한 발 피해만 는다 (Lv1 14 → Lv20 29)', () => {
+    for (const [lv, one] of [[1, 14], [10, 21], [20, 29]] as const) {
       const s = play(game('mage', { lv }));
       const e = foe(s, 'goblin', 200);
       e.hp = e.maxHp = 999; still(e);
       const ev = cast(s, 'arrow');
       const hits = ev.filter((q) => q.t === 'hit' && q.kind === 'arrow');
       expect(hits.length, `Lv${lv} 발수`).toBe(SPELL.arrow.bolts);
-      expect(SPELL.arrow.bolts).toBe(3);
-      expect(999 - e.hp, `Lv${lv} 피해`).toBe(one * 3);
+      expect(SPELL.arrow.bolts).toBe(4);
+      expect(999 - e.hp, `Lv${lv} 피해`).toBe(one * 4);
     }
   });
   it('화염구 (규칙 13): 폭발 그림 (타원) 안이면 몇 마리든 · 넘어져 있어도 맞고, 밖은 안 맞는다', () => {
