@@ -44,7 +44,7 @@ export const SPELLS: Record<SpellId, SpellDef> = {
 
 /** 마법 반지: 같은 이름 주문을 정해진 세기(그 주문을 배우는 레벨)로 1번 */
 export const MAGIC_RINGS: Record<RingId, { spell: SpellId; name: string; max: number }> = {
-  /** 마법 화살 반지 (2026-12-06 사용자): 아무 직업이나 마법 화살 1번 (Lv1 세기 = 12 × 3발), 첫 상점부터 */
+  /** 마법 화살 반지 (2026-12-06 사용자): 아무 직업이나 마법 화살 1번 (Lv1 세기 = 14 × 4발), 첫 상점부터 */
   rArrow: { spell: 'arrow', name: '마법 화살 반지', max: 3 },
   rFireball: { spell: 'fireball', name: '화염구 반지', max: 3 },
   rBolt: { spell: 'bolt', name: '번개 반지', max: 3 },
@@ -71,9 +71,10 @@ export const SPELL = {
   perLvPct: 6,
   /**
    * 마법 화살 (초보 주문, 규칙 13): 언제나 bolts 발 — 레벨이 올라도 발수는 그대로고 한 발 피해만 는다. 적이 적으면 남는 화살이 같은 적에게 몰린다.
+   * 규칙 15 (2026-12-06 사용자): 3발 × 12 → 4발 × 14 (규칙 13 · 14 뒤 마법사 봇이 받는 피해 +18% · 게임오버가 생겨서).
    * 규칙 14: 화살이 날아가 꽂히는 순간 피해 — 첫 화살 hitT 틱 뒤, 그 뒤 gapT 틱마다 한 발 (spellFx.ts 가 같은 시간에 꽂히게 그린다)
    */
-  arrow: { bolts: 3, dmg: 12, hitT: 20, gapT: 8 },
+  arrow: { bolts: 4, dmg: 14, hitT: 20, gapT: 8 },
   /**
    * 화염구 (규칙 13): 떨어진 자리 가운데의 타원 — 가로 반지름 radius px · 깊이 반지름 depth px (= 폭발 그림의 바깥 고리, spellFx.ts).
    * 그림 안에 있는 요괴는 몇 마리든 모두 맞는다 (넘어져 있어도).

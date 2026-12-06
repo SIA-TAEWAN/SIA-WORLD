@@ -250,7 +250,7 @@ describe('생산과 수확', () => {
     build(s, 'storage', 6, 6, T0, id());
     expect(storageCap(s)).toBe(300);
     settle(s, T0 + 60 * SEC);
-    expect(storageCap(s)).toBe(450);
+    expect(storageCap(s)).toBe(600);
   });
 });
 
@@ -549,7 +549,7 @@ describe('4단계: 돌 · 엽전, 장식물 · 길, 보관함', () => {
     s.profile.level = 2;
     const st = build(s, 'storage', 6, 6, T0, id());
     settle(s, T0 + 60 * SEC);
-    expect(storageCap(s)).toBe(450);
+    expect(storageCap(s)).toBe(600);
     store(s, st.id, T0 + 60 * SEC);
     expect(storageCap(s)).toBe(300);
   });
@@ -1116,11 +1116,11 @@ describe('6단계: 배치와 보너스', () => {
     const s = town(6);
     const st = put(s, 'storage', 5, 5, 3);
     put(s, 'storage', 6, 5, 3);
-    expect(storageCap(s)).toBe(300 + 400 + 400);
+    expect(storageCap(s)).toBe(300 + 800 + 800);
     assign(s, 'rat', st.id, T0);
-    expect(storageCap(s)).toBe(300 + 440 + 400);
+    expect(storageCap(s)).toBe(300 + 880 + 800);
     aff(s, 'rat', 100);
-    expect(storageCap(s)).toBe(300 + 520 + 400);
+    expect(storageCap(s)).toBe(300 + 1040 + 800);
     const mill = put(s, 'mill', 5, 6);
     const jar = put(s, 'jar', 5, 7);
     expect([unitSec(s, mill), unitSec(s, jar)]).toEqual([120, 3600]);
