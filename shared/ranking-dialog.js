@@ -101,11 +101,13 @@ export const TWELVE_REGIONS = ['쥐의 들판', '소의 논밭', '호랑이 고�
 /** 시아의탑: 오른 최고 층 → 레벨 → 먼저 달성한 순 (104_tower.sql 의 tower_ranking). 1층이라도 깬 사람만 */
 const TOWER_INFO = { label: '🗼 탑', note: '오른 최고 층 순 (같으면 레벨이 높은 사람, 그다음 먼저 달성한 사람이 위)' };
 /**
- * 시아카드배틀: 오늘의 도전 점수(daily_ranking 'card') · 끝없는 모드 최고 칸(112_card.sql 의 card_endless_ranking) 두 가지.
- * 고르기 줄은 디펜스·돌격대·핑거와 같이 쓰고, 첫 단추를 '끝없는 모드'로 바꿔 쓴다 (두 번째 단추는 숨김). 처음 열리는 것은 오늘의 도전
+ * 시아카드배틀: 숙련(20261206002023_card_mastery_ranking.sql 의 card_mastery_ranking — 처음 열리고 전체랭킹에 세는 판) ·
+ * 끝없는 모드 최고 칸(112_card.sql 의 card_endless_ranking) · 오늘의 도전 점수(daily_ranking 'card') 셋.
+ * 고르기 줄은 디펜스·돌격대·핑거와 같이 쓰고, 두 단추(data-dm stage · endless)를 '숙련' · '끝없는 모드'로 바꿔 쓴다
  */
-const CARD_INFO = { label: '🃏 카드배틀', note: '끝없는 모드 · 올라간 최고 칸 순 (같으면 먼저 달성한 사람이 위)' };
-export const CARD_MODES = [{ id: 'endless', name: '끝없는 모드' }];
+const CARD_INFO = { label: '🃏 카드배틀', note: '숙련 · 이야기 모드에서 깬 가장 높은 숙련 단계 순 (같으면 그 단계를 깬 영웅 수 · 깬 횟수가 많은 사람, 그다음 먼저 달성한 사람이 위)' };
+const CARD_ENDLESS_NOTE = '끝없는 모드 · 올라간 최고 칸 순 (같으면 먼저 달성한 사람이 위)';
+export const CARD_MODES = [{ id: 'mastery', name: '숙련' }, { id: 'endless', name: '끝없는 모드' }];
 /** 시아팡팡: 모은 별 → 깬 스테이지 수 → 먼저 달성한 순 (111_pang.sql 의 pang_ranking). 별을 하나라도 모은 사람만 */
 const PANG_INFO = { label: '💖 팡팡', note: '모은 별 순 (같으면 깬 스테이지 수, 그다음 먼저 달성한 사람이 위)' };
 /**
@@ -522,6 +524,28 @@ export async function getTowerRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
+ * 시아카드배틀 숙련 랭킹 (card_mastery_ranking 뷰: 깬 최고 숙련 단계 → 그 단계를 깬 영웅 수 → 깬 횟수 → 먼저 달성한 순).
+ * → { rows: 상위 100명 [{ key, nickname, best, heroes, clears, hero, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ */
+export async function getCardMasteryRanking(meId = null) {
+  const cols = 'user_id,nickname,best_mastery,heroes,clears,hero,achieved_at,place,total';
+  const view = () => supabase.from('card_mastery_ranking');
+  const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({ key: r.user_id, nickname: r.nickname, best: Number(r.best_mastery ?? 0), heroes: Number(r.heroes ?? 0), clears: Number(r.clears ?? 0), hero: r.hero ?? 'tiger', at: r.achieved_at, place: Number(r.place) });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await view().select(cols).eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
  * 시아카드배틀 끝없는 모드 랭킹 (card_endless_ranking 뷰: 최고 칸 → 먼저 달성한 순).
  * → { rows: 상위 100명 [{ key, nickname, floors, acts, hero, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
@@ -857,7 +881,7 @@ export async function getVillageRanking(meId = null) {
  * 전체 랭킹: 게임마다 1등인 것의 합.
  * 게임(탭)마다 대표 랭킹 하나만 센다 (주인 요청 2026-12-06): 그 판에서 1등이면 1점. 대표 = 그 탭을 열면 처음 보이는 판
  * (서바이벌 4분 모드 들판 · 디펜스/돌격대/핑거 스테이지 · 열두길 레벨 · 에이스 아케이드 보통 · 산책 모험 · 보글/던전 혼자 · 대전 1:1 승수).
- * 무한 · 끝없는 모드와 오늘의 도전 · 주간처럼 바뀌는 판은 세지 않는다 — 그래서 끝없는 모드 랭킹만 있는 카드배틀은 전체랭킹에 들어가지 않는다.
+ * 카드배틀은 숙련 랭킹. 무한 · 끝없는 모드와 오늘의 도전 · 주간처럼 바뀌는 판은 세지 않는다.
  * 같은 점수면 닉네임 순. 랭킹 뷰의 place 는 row_number 라 판마다 1등은 한 명(먼저 달성한 사람)이고,
  * 지갑 판(탱크·카지노·맞고)만 withTiers 로 같은 기록을 함께 1등으로 친다.
  * tabs: 셀 탭 (열린 게임만) → { rows: [{ key, nickname, games, boards, labels, place }] }
@@ -881,8 +905,7 @@ export async function getOverallRanking(tabs) {
     finger: [first('finger_stage_ranking')],
     twelve: [first('twelve_level_ranking')],
     village: [first('village_ranking')], tower: [first('tower_ranking')],
-    // 카드배틀은 끝없는 모드 랭킹뿐이라 전체랭킹에서 센 판이 없다 (빈 목록 = 일부러 뺌)
-    card: [],
+    card: [first('card_mastery_ranking')],
     pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
     ace: [first('ace_ranking', (q) => q.eq('mode', ACE_MODES[0].id))],
     walk: [first('walk_ranking', (q) => q.eq('mode', 'adventure'))],
@@ -1130,8 +1153,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     // 레이스는 [오늘의 도전 · 주간 · 최고 기록] 셋 (보이는 순서는 CSS order), 주간 단추는 레이스에만. 열두길은 오늘의 도전이 없다
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
-      // 카드배틀은 [끝없는 모드 · 오늘의 도전] 둘 (두 번째 디펜스 단추는 숨김)
-      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' : (game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic') && i > 0);
+      // 카드배틀은 [숙련 · 끝없는 모드 · 오늘의 도전] 셋 (디펜스 두 단추를 바꿔 씀)
+      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' : (game === 'race' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic') && i > 0);
       // 주간 단추 글자: 시아블록 · 시아스와이프 · 시아상자는 '이번 주'
       if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' ? BLOCK_MODES[1].name : WEEKLY_NAME;
       b.style.order = game === 'race' ? String(RACE_MODE_ORDER[dm === DAILY_MODE || dm === WEEKLY_MODE ? dm : 'best']) : '';
@@ -1884,38 +1907,56 @@ export function openRanking({ meId = null, first = null } = {}) {
   /**
    * 시아카드배틀: 오늘의 도전(처음) / 끝없는 모드 최고 칸(그때 영웅 얼굴 · 칸 · 깬 막 · 달성 날짜). 상위 100명 + 내 순위
    */
-  let cardMode = DAILY_MODE;
+  let cardMode = CARD_MODES[0].id;
   async function showCard(mode = cardMode) {
-    // 고르기 줄 첫 단추(data-dm = 디펜스의 stage)가 끝없는 모드
-    mode = mode === DAILY_MODE ? DAILY_MODE : 'endless';
+    // 고르기 줄 두 단추(data-dm = 디펜스의 stage · endless)를 숙련 · 끝없는 모드로 쓴다
+    mode = mode === DAILY_MODE ? DAILY_MODE : mode === 'endless' ? 'endless' : 'mastery';
     cardMode = mode;
     $('.dday').classList.toggle('on', mode === DAILY_MODE);
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
-      b.classList.toggle('sel', b.dataset.dm === DAILY_MODE ? mode === DAILY_MODE : i === 0 && mode === 'endless');
-      if (i === 0) b.textContent = CARD_MODES[0].name;
+      b.classList.toggle('sel', b.dataset.dm === DAILY_MODE ? mode === DAILY_MODE : CARD_MODES[i]?.id === mode);
+      if (CARD_MODES[i]) b.textContent = CARD_MODES[i].name;
     });
     if (mode === DAILY_MODE) return showDaily('card');
-    $('.note').textContent = `${CARD_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    const endless = mode === 'endless';
+    $('.note').textContent = `${endless ? CARD_ENDLESS_NOTE : CARD_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     try {
-      const { rows, mine, total } = await getCardEndlessRanking(meId);
-      if (shown !== 'card' || cardMode !== 'endless') return;
-      const tier = (r) => tierOfPlace(r.place, total);
+      const tierOf = (place, total) => tierOfPlace(place, total);
+      if (endless) {
+        const { rows, mine, total } = await getCardEndlessRanking(meId);
+        if (shown !== 'card' || cardMode !== 'endless') return;
+        $('.me-line').innerHTML = mine
+          ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tierOf(mine.place, total), 20)} · ${mine.floors}칸 · ${mine.acts}막 돌파`
+          : '아직 끝없는 모드 기록이 없어요';
+        $('table').innerHTML =
+          rows
+            .map(
+              (r) =>
+                `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
+                `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
+                `<td class="am">${r.floors}칸<small>${r.acts}막 돌파 · ${esc(dateText(r.at))}</small></td></tr>`,
+            )
+            .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+        return;
+      }
+      const { rows, mine, total } = await getCardMasteryRanking(meId);
+      if (shown !== 'card' || cardMode !== 'mastery') return;
       $('.me-line').innerHTML = mine
-        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${mine.floors}칸 · ${mine.acts}막 돌파`
-        : '아직 끝없는 모드 기록이 없어요';
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tierOf(mine.place, total), 20)} · 숙련 ${mine.best}단계 · 영웅 ${mine.heroes} · 깬 횟수 ${mine.clears}`
+        : '아직 이야기 모드를 깬 기록이 없어요';
       $('table').innerHTML =
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
-              `<td class="am">${r.floors}칸<small>${r.acts}막 돌파 · ${esc(dateText(r.at))}</small></td></tr>`,
+              `<td class="am">숙련 ${r.best}단계<small>영웅 ${r.heroes} · 깬 횟수 ${r.clears} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === 'card' && cardMode === 'endless') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (shown === 'card' && cardMode === mode) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /**
