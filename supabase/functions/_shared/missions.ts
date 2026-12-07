@@ -4,7 +4,7 @@
  *
  * 매일(한국 날짜) 쉬움 · 보통 · 어려움에서 하나씩, '<게임>-mission:<날짜>:<단계>' 의 FNV-1a 로 고른다 → 모든 기기 · 서버가 같은 3개.
  * SQL(20261207072210_puzzle_missions_cleanup.sql 의 _mission_const · _missions_of · _mission_add)에 같은 표 · 같은 고르기 · 같은 셈이 있다 —
- * 바꾸면 둘 다 (게임마다 tests/missions.test.ts · scripts/pg-check.ts 가 확인).
+ * 바꾸면 둘 다 (게임마다 tests/missions.test.ts · scripts/pg-missions.ts 가 확인).
  * 진행도는 서버가 다시 돌려 확인한 판의 통계만 그날 줄(game_missions)에 더한다. 미션 하나 10, 3개 다 깨면 20 더 (하루 최대 50).
  * Deno 규칙: 상대 경로 + .ts 확장자.
  */

@@ -56,7 +56,8 @@ export function missionsHtml(v, text, opt = {}) {
 const kstDay = (/** @type {number} */ ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /**
- * 오늘 미션 보관: 서버(또는 테스트 모드)에서 받은 값을 들고, 날이 바뀌면 빈 오늘 카드를 보이며 새로 받아 온다.
+ * 오늘 미션 보관: 서버(또는 테스트 모드)에서 받은 값을 들고, 기기 날짜가 바뀌면 빈 오늘 카드를 보이며 새로 받아 온다.
+ * 하루는 서버(_daily_day)가 정한다: 새로 받은 값이 아직 어제면(기기 시계가 빠름) 그 값을 그대로 쓴다. 받지 못하면 다음에 다시.
  * 처음에 받지 못했으면(view null) 카드를 숨긴다 (today() → null).
  * @param {{ fetch: () => Promise<MissionView>, empty: (day: string) => MissionView, onUpdate: () => void, now?: () => number }} o
  */
@@ -64,6 +65,8 @@ export function createMissionStore(o) {
   /** @type {MissionView | null} */
   let view = null;
   let asked = '';
+  /** 이 기기 날짜에도 서버는 아직 앞날이라고 답했다 */
+  let behind = '';
   const now = o.now ?? Date.now;
   return {
     get view() { return view; },
@@ -73,10 +76,10 @@ export function createMissionStore(o) {
     today() {
       if (!view) return null;
       const d = kstDay(now());
-      if (view.day >= d) return view;
+      if (view.day >= d || behind === d) return view;
       if (asked !== d) {
         asked = d;
-        o.fetch().then((v) => { view = v; o.onUpdate(); }).catch(() => {});
+        o.fetch().then((v) => { view = v; if (v.day < d) behind = d; o.onUpdate(); }).catch(() => { asked = ''; });
       }
       return o.empty(d);
     },

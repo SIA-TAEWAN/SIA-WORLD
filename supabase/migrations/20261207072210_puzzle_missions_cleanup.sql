@@ -3,7 +3,7 @@
 -- 1) 하루 미션 (시아블록 20261207045257 · 시아과일 20261207055342 과 같은 규칙, 네 게임은 한 틀을 같이 쓴다)
 --    매일(한국 날짜, _daily_day()) 게임마다 쉬움 · 보통 · 어려움 하나씩. 고르기는 '<게임>-mission:<날짜>:<단계>' 의 FNV-1a (_block_fnv) —
 --    화면 · 서버가 같은 3개 (표 · 고르기 · 셈은 supabase/functions/_shared/missions.ts + _shared/<게임>/missions.ts 와 같다:
---    게임마다 tests/missions.test.ts · scripts/pg-check.ts 가 확인).
+--    게임마다 tests/missions.test.ts · scripts/pg-missions.ts 가 확인).
 --    진행도는 서버가 확인한 판의 통계만 그날 줄(game_missions)에 더한다:
 --      팡팡    pang_finish_verified  — 다시 돌린 판 모두 (판 수 · 깬 판 · 별 · 별 3개 · 처음 깬 스테이지는 여기서, 강화 정령 · 구슬 · 장애물 · 콤보는 p_result.stats)
 --      스와이프 swipe_finish_verified — 기기 점수 = 다시 돌린 점수인 판 (ok, 오늘의 도전 판도). 통계는 p_result.stats (없으면 점수 · 숫자로만)

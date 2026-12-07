@@ -334,6 +334,7 @@ export function startApp(opts: AppOpts) {
     }
     if (res?.missions) {
       mis.set(res.missions);
+      if (res.missions.gained) sfx('coin', { delay: 300 });
       // 결과를 기다리는 사이 새 판을 열었으면 그 판의 알림 기준도 서버 진행으로
       if (G !== st) watch.rebase(res.missions);
     }

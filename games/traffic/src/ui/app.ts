@@ -441,6 +441,7 @@ export function startApp(opts: AppOpts) {
       }
       if (res?.missions) {
         mis.set(res.missions);
+        if (res.missions.gained) sfx('coin', { delay: 300 });
         // 결과를 기다리는 사이 다음 판을 열었으면 그 판의 알림 기준도 서버 진행으로
         if (G !== st) watch.rebase(res.missions);
       }
@@ -485,7 +486,6 @@ export function startApp(opts: AppOpts) {
     const today = mis.today();
     const mv = r.test || waiting ? null : (res?.missions ?? (today ? { ...today, gained: 0, newly: [] } : null));
     const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
-    if (mv?.gained) sfx('coin', { delay: 300 });
     // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
