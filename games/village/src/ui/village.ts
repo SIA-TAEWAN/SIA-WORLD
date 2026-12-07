@@ -5,7 +5,7 @@ import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
 import {
-  batchMax, buildSec, dirMax, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
+  batchMax, buildSec, dirMax, houseCoinPct, charcoalFor, fishEnergy, isAngler, isMaster, lakeCount, tableKinds, inSeason, isRipe, limitOf, nextCost, recipeAt, ripeAt, ripenSec, upCost, busyCount, canHaveMore, canPay, capSec, countCap, countOf, effRate, feasting, goalStatus, landOpen, market, marketLimit, maxCount, nextUnlock, pavilionRange, payOf, ratePct, residentOf, residentPct, sellCoins, isFull, normalMax,
   newVillage, nextResident, praiseLeft, propLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
@@ -1223,14 +1223,16 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (b.type === 'pavilion') lines.push(`<p>둘레 ${pavilionRange(state)}칸 안의 생산 건물이 <b>${CONST.pavilion_pct + CONST.pavilion_pct_per * (b.level - 1)}%</b> 더 만들어요${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p>`);
     if (b.type === 'feast') lines.push(feastBox(b));
     if (b.type === 'lake') lines.push(lakeBox(b));
-    if (b.type === 'shrine') lines.push(`<p>주민 부탁을 들어주면 오르는 친밀도가 <b>+${REQ.shrine_pct}%</b>${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p><p class="soft">마을의 상징이에요 · 번영도 +${d.points}</p>`);
-    if (b.type === 'jisin') lines.push(`<p class="soft">${d.desc} · 번영도 +${d.points}</p>`);
+    if (b.type === 'shrine') lines.push(`<p>주민 부탁을 들어주면 오르는 친밀도가 <b>+${REQ.shrine_pct + REQ.shrine_pct_per * (b.level - 1)}%</b>${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p><p class="soft">마을의 상징이에요 · 번영도 +${d.points}</p>`);
+    if (b.type === 'jisin') lines.push(`<p>번영도 <b>+${d.points + CONST.jisin_points_per * (b.level - 1)}</b>${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p><p class="soft">${d.desc}</p>`);
     if (b.type === 'storage') lines.push(`<p>창고 용량 <b>+${num(STORAGE_CAP[b.level - 1])}</b></p>`);
     if (b.type === 'hall') lines.push(`<p>창고 용량 <b>${num(storageCap(state))}</b> · 동시에 짓기 <b>${slots(state)}</b>개 · 다른 건물은 레벨 <b>${b.level}</b>까지</p>`);
     if (b.type === 'house') {
       const next = nextResident(state);
       const houses = state.buildings.filter((v) => v.type === 'house' && standing(v)).length;
       lines.push(`<p>주민 <b>${state.residents.length}</b>명이 살고 있어요 (집 ${houses}채)</p>`);
+      const hp = houseCoinPct(state);
+      lines.push(`<p>집을 한 레벨 올릴 때마다 새 부탁의 엽전 보상 +${REQ.house_coin_pct}% · 지금 <b>+${hp}%</b>${hp >= REQ.house_coin_max ? ' (최대)' : ` (최대 +${REQ.house_coin_max}%)`}</p>`);
       if (next) lines.push(`<p class="soft">다음 주민 ${next.nick}: ${p.level < next.level ? `마을 레벨 ${next.level}에 이사 와요` : houses <= state.residents.length ? '빈 집을 한 채 더 지으면 이사 와요' : '곧 이사 와요'}</p>`);
     }
     const workers = workersBox(state, b);
@@ -1263,7 +1265,19 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
               ? ` · 하루 ${num(MARKET_LIMIT[b.level])}닢까지`
               : recipeOf(b.type)
                 ? ` · 한 번에 ${batchMax(b.type, b.level + 1, b.recipe)}개, 더 빨리`
-                : '';
+                : b.type === 'pavilion'
+                  ? ` · 둘레 생산 +${CONST.pavilion_pct + CONST.pavilion_pct_per * b.level}%`
+                  : b.type === 'feast'
+                    ? ` · 잔치 생산 +${CONST.feast_pct + CONST.feast_pct_per * b.level}%`
+                    : b.type === 'shrine'
+                      ? ` · 친밀도 +${REQ.shrine_pct + REQ.shrine_pct_per * b.level}%`
+                      : b.type === 'jisin'
+                        ? ` · 번영도 +${d.points + CONST.jisin_points_per * b.level}`
+                        : b.type === 'house'
+                          ? houseCoinPct(state) < REQ.house_coin_max ? ` · 부탁 엽전 +${Math.min(REQ.house_coin_max, houseCoinPct(state) + REQ.house_coin_pct)}%` : ' · 부탁 엽전 보너스는 이미 최대'
+                          : b.type === 'hall'
+                            ? ` · 다른 건물 레벨 ${b.level + 1}까지`
+                            : '';
         up = `<div class="up-box"><div class="up-tx"><b>레벨 ${b.level + 1}로 올리기</b><span class="costs">${state.admin ? '<span class="cost pts">관리자 무료</span>' : costHtml(c, p.resources)}<span class="cost">${icon('time')}${duration(upgradeSec(state, b.type, b.level))}</span></span>
           <span class="soft">${block || `레벨 ${b.level + 1}${gain}`}</span>
           ${coalCan > 0 ? `<label class="soft"><input type="checkbox" data-coal ${useCoal ? 'checked' : ''}> 숯으로 내기 (${icon('charcoal')}${coal || coalCan}개 = ${icon('coin')}${num((coal || coalCan) * CONST.charcoal_coin)})</label>` : ''}</div>
