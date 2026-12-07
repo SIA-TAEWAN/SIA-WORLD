@@ -648,6 +648,8 @@ export function settle(s: VillageState, now: number): void {
     if (residentOf(s, d.id)) continue;
     if (d.buy ? !s.catOwned : s.profile.level < d.level) continue;
     if (houses <= s.residents.length) break;
+    // 개가 오면 쌓아 두는 시간이 늘어난다: 지난 몫은 예전 시간(12시간)으로 먼저 적어 둔다
+    if (d.id === 'dog') bankAll(s, now);
     s.residents.push({ id: d.id, affinity: 0, building: null, gifted: false });
   }
   // 서버처럼 순서대로 (고양이가 먼저 이사 와도 끝에)
