@@ -4,7 +4,7 @@ import { loadResume, saveResume } from '../src/net/resume.ts';
 import { solve } from '../src/bot.ts';
 import { LEVELS, parseLevel } from '../src/rules.ts';
 
-// 퍼즐 주간리그 (20261207090215_puzzle_league.sql · shared/puzzle-league.js): api 의 리그 부분과 보통 판과 섞이지 않는지
+// 퍼즐 주간리그 (20261207094056_puzzle_league.sql · shared/puzzle-league.js): api 의 리그 부분과 보통 판과 섞이지 않는지
 const mem = (): Store & { m: Map<string, string> } => {
   const m = new Map<string, string>();
   return { m, getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: k => void m.delete(k) };

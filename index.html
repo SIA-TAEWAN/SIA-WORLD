@@ -153,6 +153,8 @@
     .admin-box .row b { font-weight: normal; }
     .admin-box .row .on { color: var(--win); }
     .admin-box .row .off { color: var(--lose); }
+    .admin-box .row small { display: block; color: var(--ink-soft); font-size: 13px; }
+    .admin-box .row small.auto { color: var(--pink); }
     .admin-box h3 { margin: 0 0 6px; font-size: 16px; font-weight: normal; }
     .admin-notice { display: flex; gap: 8px; align-items: stretch; }
     .admin-notice input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; border-radius: var(--radius-item);
@@ -411,7 +413,7 @@
         </form>
         <p class="hint" id="notice-hint"></p>
         <h3>게임 오픈 설정</h3>
-        <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.</p>
+        <p>닫은 게임은 다른 사람에게 보이지 않아요. 이미 들어가 있는 사람은 그대로 할 수 있어요.<br>열린 게임에 7일 동안 아무도 들어오지 않으면 매일 새벽 4시에 저절로 닫혀요 (관리자 접속은 세지 않아요. 키우기 게임은 빼요).</p>
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
         <div id="admin-weekend"></div>
@@ -482,7 +484,7 @@
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
       changeNickname, changePassword, adminListAccounts, adminResetPassword,
     } from './shared/auth.js';
-    import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen } from './shared/games.js';
+    import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
@@ -593,14 +595,16 @@
     function paintCounts() {
       document.querySelectorAll('.game-cell .here').forEach((el) => {
         const n = world.counts[el.dataset.game];
-        el.textContent = typeof n === 'number' ? `👥 ${Math.min(n, GAME_MAX)}/${GAME_MAX}명` : '';
-        el.classList.toggle('hidden', typeof n !== 'number');
+        const on = typeof n === 'number' && n > 0;
+        el.textContent = on ? `👥 ${Math.min(n, GAME_MAX)}/${GAME_MAX}명` : '';
+        el.classList.toggle('hidden', !on);
         el.classList.toggle('full', n >= GAME_MAX);
       });
       document.querySelectorAll('.game-cell .cell-here').forEach((el) => {
         const ns = el.dataset.games.split(',').map((id) => world.counts[id]).filter((n) => typeof n === 'number');
-        el.textContent = ns.length ? `👥 ${ns.reduce((s, n) => s + Math.min(n, GAME_MAX), 0)}명` : '';
-        el.classList.toggle('hidden', ns.length === 0);
+        const total = ns.reduce((s, n) => s + Math.min(n, GAME_MAX), 0);
+        el.textContent = total > 0 ? `👥 ${total}명` : '';
+        el.classList.toggle('hidden', total === 0);
       });
     }
     /** 로비 위 '지금 접속 중' 줄: 나 → 게임에 있는 사람 → 로비에 있는 사람 (같은 사람은 한 번) */
@@ -779,6 +783,7 @@
       $('#pw-form').reset();
       // 앞 사람 기준으로 보낸 오픈 여부 요청이 늦게 와도 버린다
       openSeq++;
+      gameActivity = {};
       world = { counts: {}, games: {}, lobby: [], online: [] };
       whoGame = null;
       paintWorld();
@@ -873,6 +878,8 @@
 
     /** 오픈 여부를 바꾼 횟수 (늦게 온 예전 응답으로 화면을 덮지 않게) */
     let openSeq = 0;
+    /** 관리자만: 게임마다 { open, lastAt, openedAt, autoClosedAt } (admin_game_activity) */
+    let gameActivity = {};
     /** 게임별 오픈 여부 (서버 값. 못 읽으면 목록의 기본값) */
     let gameOpen = Object.fromEntries(GAMES.map((g) => [g.id, g.open]));
     // ---------- 묶음: 첫 화면은 묶음 카드, 누르면 주소 끝이 #g=<묶음> 이 되고 그 묶음의 게임 카드 ----------
@@ -996,6 +1003,13 @@
           state.className = gameOpen[g.id] ? 'on' : 'off';
           state.textContent = gameOpen[g.id] ? '오픈' : '닫힘';
           name.append(`${g.name} · `, state);
+          const seen = activityText(gameActivity[g.id], gameOpen[g.id]);
+          if (seen) {
+            const small = document.createElement('small');
+            small.textContent = seen.text;
+            if (seen.auto) small.className = 'auto';
+            name.append(small);
+          }
           const btn = document.createElement('button');
           btn.className = 'btn small';
           btn.textContent = gameOpen[g.id] ? '닫기' : '오픈하기';
@@ -1016,6 +1030,10 @@
             // 기다리는 사이 로그아웃했거나 다른 사람으로 바뀌었으면 그리지 않는다
             if (lobbyUser !== user) return;
             if (fresh && seq === openSeq) gameOpen = fresh;
+            // 다시 오픈하면 '연 때'가 새로 적힌다 → 접속 기록도 다시 읽는다
+            const act = await loadGameActivity().catch(() => null);
+            if (lobbyUser !== user) return;
+            if (act && seq === openSeq) gameActivity = act;
             renderGames(user);
           });
           row.append(name, btn);
@@ -1075,6 +1093,38 @@
         gameOpen = m;
         renderGames(user);
       }).catch(() => {});
+      // 관리자: 게임마다 마지막 접속 · 자동으로 닫힘
+      if (!user.isAdmin) return;
+      loadGameActivity().then((a) => {
+        if (seq !== openSeq || lobbyUser !== user) return;
+        gameActivity = a;
+        renderGames(user);
+      }).catch(() => {});
+    }
+    /** '3일 전' 같은 지난 시간 */
+    function agoText(iso) {
+      const min = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
+      if (min < 60) return min < 1 ? '방금' : `${min}분 전`;
+      if (min < 60 * 24) return `${Math.floor(min / 60)}시간 전`;
+      return `${Math.floor(min / (60 * 24))}일 전`;
+    }
+    /** 관리자 줄 아래 한 줄: 마지막 접속 · 자동 닫힘 (모르면 null) */
+    function activityText(a, open) {
+      if (!a) return null;
+      if (!open && a.autoClosedAt) {
+        const d = new Date(a.autoClosedAt);
+        return { auto: true, text: `💤 ${AUTO_CLOSE_DAYS}일 동안 접속이 없어 ${d.getMonth() + 1}/${d.getDate()} 자동으로 닫힘` };
+      }
+      const parts = [a.lastAt ? `마지막 접속 ${agoText(a.lastAt)}` : '접속 기록 없음'];
+      if (a.excluded) parts.push('자동 닫기 제외');
+      else if (open) {
+        const base = Math.max(a.lastAt ? Date.parse(a.lastAt) : 0, a.openedAt ? Date.parse(a.openedAt) : 0);
+        if (base > 0) {
+          const left = Math.ceil((base + AUTO_CLOSE_DAYS * 86400000 - Date.now()) / 86400000);
+          if (left <= 3) parts.push(left <= 0 ? '다음 새벽 4시에 자동으로 닫혀요' : `${left}일 뒤 자동으로 닫혀요`);
+        }
+      }
+      return { auto: false, text: parts.join(' · ') };
     }
     // 뒤로 가기로 메모리에 남아 있던 로비가 다시 보이면(bfcache) 지갑·오픈 여부·공지를 다시 읽고 실시간 구독을 다시 잇는다.
     // 그 사이 다른 탭에서 로그아웃했거나 다른 계정으로 들어왔으면 그에 맞춰 바꾼다

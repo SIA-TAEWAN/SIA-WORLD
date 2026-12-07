@@ -1,5 +1,5 @@
 // HAPPY WORLD 랭킹 창 (로비와 시아탱크가 같이 쓴다).
-//   탭: 💣 시아탱크(승패) · 🎯 백발백중 · 🪙 카지노 · 💰 맞고 · 🏁 시아레이스(오늘의 도전 · 주간 · 최고 기록) · 🏐 시아배구(승수) · 👹 시아서바이벌(맵별 생존 시간)
+//   탭: 💣 시아탱크(승패) · 🪙 카지노 · 💰 맞고 · 🏁 시아레이스(오늘의 도전 · 주간 · 최고 기록) · 🏐 시아배구(승수) · 👹 시아서바이벌(맵별 생존 시간)
 //   🏆 전체랭킹 탭은 언제나 맨 앞: 열린 게임마다 1등인 것의 합 (getOverallRanking). 그 뒤 게임 탭 순서는 내가 많이 한 게임 순 (my_play_counts — 해피코인을 받은 판 수, 115). 로비에서 열면 맨 앞 탭부터
 //   탭은 관리자가 로비에서 연 게임만 보인다 (shared/games.js 의 game_open). 닫힌 게임 안에서 연 창은 그 게임 탭만 예외
 //   등급: 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (shared/rank.js)
@@ -229,11 +229,11 @@ const LEAGUE_TABS = { casino: '보유 칩', matgo: '보유 냥' };
 const LEAGUE_NOTE = '남은 리그 칩(맞고 주는 냥) 순 (같으면 판 수 적은 → 먼저 도달한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)';
 /**
  * 🧩 퍼즐리그 탭 (게임 탭이 아니다 — 전체랭킹 바로 뒤에 언제나, 전체랭킹 점수에는 세지 않는다):
- * 20261207090215_puzzle_league.sql puzzle_league_board — 이번 주 퍼즐 게임 하나의 순위 (도전 한 번, 관리자 제외) + 지난 주 1~3등
+ * 20261207094056_puzzle_league.sql puzzle_league_board — 이번 주 퍼즐 게임 하나의 순위 (도전 한 번, 관리자 제외) + 지난 주 1~3등
  */
 const PLEAGUE_TAB = 'pleague';
 const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게임 하나 · 한 사람 한 번 도전 · 점수 높은 순(상자 · 트래픽은 깬 시간 짧은 순, 같으면 걸음 적은 순 → 먼저 기록한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)' };
-/** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · target · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
+/** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,
   race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
@@ -921,7 +921,7 @@ export async function getOverallRanking(tabs) {
     .map((r) => ({ key: r.key, nickname: r.nickname }));
   /** 탭 → 그 게임의 대표 랭킹 하나 (1등 줄을 읽는 함수). 무한 · 끝없는 모드 · 둘이 하기 · 맵별 다른 판은 넣지 않는다 */
   const BOARDS = {
-    tank: [fromWallet('tank')], target: [fromWallet('target')], casino: [fromWallet('casino')], matgo: [fromWallet('matgo')],
+    tank: [fromWallet('tank')], casino: [fromWallet('casino')], matgo: [fromWallet('matgo')],
     race: [first('race_ranking')], volley: [first('volleyball_ranking')],
     survival: [first('survival_ranking', (q) => q.eq('map_id', SURVIVAL_MAPS[0].id))],
     defense: [first('defense_stage_ranking')],
@@ -1083,7 +1083,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1215,7 +1215,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (SHOW[game]) return SHOW[game]();
     return showWallet(game);
   }
-  /** 지갑 랭킹 탭 (탱크 · 백발백중 · 카지노 보유 칩 · 맞고): 보유 금액 순, 등급은 비율 */
+  /** 지갑 랭킹 탭 (탱크 · 카지노 보유 칩 · 맞고): 보유 금액 순, 등급은 비율 */
   async function showWallet(game) {
     const info = RANKINGS[game];
     $('.note').textContent = `${info.note} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (${info.cloud ?? `${formatAmount(info.base)}${info.unit} 이하는 구름`})`;

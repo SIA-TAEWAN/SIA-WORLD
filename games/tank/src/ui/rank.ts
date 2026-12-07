@@ -139,7 +139,6 @@ export function showRankingModal(me: string, board: Board = 'points') {
   };
   wrap.innerHTML = `<div class="rank-box">
     <div class="rank-head"><h3>🏆 랭킹 <small>${total}명</small></h3><button class="btn small-btn" data-close>닫기</button></div>
-    <div class="seg rank-tabs"><button data-b="points" class="${tg ? '' : 'sel'}">대전 랭킹</button><button data-b="target" class="${tg ? 'sel' : ''}">🎯 백발백중</button></div>
     <div class="rank-legend">${(['gold', 'silver', 'bronze', 'white'] as Tier[])
       .map((t, i) => `<span>${cloudSvg(t, 22)}<b>${TIER_LABEL[t]}</b><small>${['상위 10%', '상위 30%', '상위 60%', '나머지'][i]}</small></span>`)
       .join('')}</div>

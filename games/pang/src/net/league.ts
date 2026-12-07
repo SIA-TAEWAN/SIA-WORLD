@@ -1,5 +1,5 @@
 /**
- * 퍼즐 주간리그 (shared/puzzle-league.js · 20261207090215_puzzle_league.sql) 연결.
+ * 퍼즐 주간리그 (shared/puzzle-league.js · 20261207094056_puzzle_league.sql) 연결.
  * 공통 모듈이라 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다 (world.ts 와 같은 방식).
  * 이번 주 리그 게임이 팡팡이면: 지도 위 리그 카드 · 시작 확인 창(도전 한 번) · 결과 줄. 테스트 모드(?local=1)에는 없다.
  */

@@ -2,6 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { TRAFFIC_LEVELS, TRAFFIC_RULES, LEVELS, VerifyError, verifyRun } from '../rules.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
 import { worldSupabase } from './world.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/traffic/missions.ts';
+
+export type { MissionView };
 
 /**
  * 시아트래픽 서버 통신 (PRD 9, 146_traffic.sql · traffic-finish). 화면은 이 파일의 TrafficApi 만 쓴다.
@@ -129,6 +133,8 @@ export interface FinishResult {
   bumps: number;
   /** 관리자 시험 판 */
   test: boolean;
+  /** 하루 미션 진행 (깬 판만 센다, 시험 판 · 거절 · 다시 보낸 판의 '이미 받음' 은 없음) */
+  missions?: MissionView | null;
   /** 거절 까닭 ('wrong stage' · 'bad move' · 'not solved' · 'old rules' …) */
   reason?: RejectReason;
   /** 거절일 때: 이번 판을 포함해 서버가 받지 않아 버린 보관 기록 수 (앞 판이 거절되면 그 뒤에 이어서 깬 판도 버린다) */
@@ -158,6 +164,8 @@ export interface TrafficApi {
   /** 리그 판에서 하트를 다 잃음: 기록 없이 이번 주 도전 끝 (서버에는 보내지 않는다 — 시작만 한 도전으로 남는다).
    *  이 기기에 적어 두고 leagueStatus() 가 그 도전을 이어하기 없는 끝난 도전으로 보여 준다 */
   leagueFail(start: Pick<LeagueStart, 'startedAt'>): void;
+  /** 오늘의 미션 + 내 진행 (mission_today('traffic'), 20261207085547_puzzle_missions_cleanup.sql) */
+  missions(): Promise<MissionView>;
 }
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -207,6 +215,7 @@ export function createLocalApi(store: Store, key = 'siatraffic:local', opts: Loc
   type Save = {
     stage: number; clearedAt: string | null; week: string; weekCleared: number; coins: number;
     coinStages: number[]; runs: Record<string, { stage: number; at: number; test: boolean }>; owned?: string[]; theme?: string;
+    mis?: LocalMissions;
   };
   const fresh = (): Save => ({ stage: 1, clearedAt: null, week: '', weekCleared: 0, coins: 0, coinStages: [], runs: {} });
   const load = (): Save => {
@@ -227,6 +236,10 @@ export function createLocalApi(store: Store, key = 'siatraffic:local', opts: Loc
   const themeInfo = (s: Save): ThemeInfo => ({ owned: [...(s.owned ?? [])], current: s.theme ?? 'basic', price: THEME_PRICE, siaCoins: s.coins });
   const thisWeek = (s: Save) => { const w = weekOf(now()); if (s.week !== w) { s.week = w; s.weekCleared = 0; } return s; };
   return {
+    async missions() {
+      const m = localDay(load().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async state() {
       const s = thisWeek(load());
       return {
@@ -264,16 +277,21 @@ export function createLocalApi(store: Store, key = 'siatraffic:local', opts: Loc
       try { v = verifyRun(meta.stage, r, levels); } catch (e) { if (e instanceof VerifyError) return fail(e.message); throw e; }
       if ((now() - meta.at) / 1000 < v.taps * LIMITS.secPerTap) return fail('too fast');
       let gotCoin = false;
+      let missions: MissionView | null = null;
       if (!meta.test) {
         s.stage = meta.stage + 1;
         s.clearedAt = new Date(now()).toISOString();
         s.weekCleared += 1;
         if (!s.coinStages.includes(meta.stage)) { s.coinStages.push(meta.stage); s.coins += 1; gotCoin = true; }
+        // 하루 미션 (서버 _mission_add('traffic') 와 같은 셈)
+        const m = localDay(s.mis, kstDay(now()));
+        const { gain, view } = addRun(MISSIONS, m, runStats(levels[meta.stage - 1], v));
+        s.mis = m; s.coins += gain; missions = view;
         save(s);
       }
       return {
         verified: true, stage: s.stage, cleared: s.stage - 1, rank: s.stage > 1 ? 1 : null, weekRank: s.weekCleared ? 1 : null,
-        gotCoin, siaCoins: s.coins, taps: v.taps, bumps: v.bumps, test: meta.test,
+        gotCoin, siaCoins: s.coins, taps: v.taps, bumps: v.bumps, test: meta.test, missions,
       };
     },
     async flush() { return 0; },
@@ -352,7 +370,7 @@ export function normalizeFinish(d: unknown): FinishResult {
   return {
     verified: o.verified !== false, stage: Math.max(1, num(o.stage, 1)), cleared: num(o.cleared),
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
-    taps: num(o.taps), bumps: num(o.bumps), test: o.test === true,
+    taps: num(o.taps), bumps: num(o.bumps), test: o.test === true, missions: normalizeMissions(MISSIONS, o.missions),
     ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
     ...(leagueResult(o.league) ? { league: leagueResult(o.league)! } : {}),
   };
@@ -535,6 +553,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return { paid: d?.paid === true, owed: num(d?.owed), siaCoins: num(d?.siaCoins) };
     },
     async themes() { return normalizeThemes(await call('traffic_themes')); },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'traffic' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async buyTheme(id) {
       const d = (await call('traffic_buy_theme', { p_theme: id })) as Record<string, unknown>;
       const r = d?.reason;

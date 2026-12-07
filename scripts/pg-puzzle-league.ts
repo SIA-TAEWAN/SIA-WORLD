@@ -1,5 +1,5 @@
 /**
- * 20261207090215_puzzle_league.sql (퍼즐 주간리그) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
+ * 20261207094056_puzzle_league.sql (퍼즐 주간리그) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
  *   - 주의 게임 고르기 (해시 · 지난 주 게임 빼기 · 닫힌 게임 빼기) · 스테이지 범위 · 모두 같은 시드 · 관리자 끄기 / 게임 바꾸기 ('league started')
  *   - 도전 한 번: puzzle_league_start 두 번째는 'league played', 이번 주 게임만, 상자 · 트래픽은 안 끝낸 판 이어하기
  *   - 여섯 게임의 <게임>_finish_verified 리그 갈래: 리그 줄에만 기록 (최고 · 주간 · 진행 · 별 · 해피코인 · 미션 그대로), play_marks 는 남김
@@ -319,6 +319,7 @@ const sw = await start(ua, 'swipe');
 await backdate('swipe_runs', sw.run, 600);
 const fw = await svc('select public.swipe_finish_verified($1, $2, $3, $4, $5) r', [ua, sw.run, JSON.stringify({ score: 333, moves: 40, maxTile: 48 }), 333, '0123']);
 ok(fw?.league?.score === 333 && (await one('select count(*)::int r from public.swipe_bests where user_id = $1', [ua])) === 0, '스와이프 리그 기록 · 최고 기록 그대로');
+ok((await one('select count(*)::int r from public.game_missions')) === 0, '팡팡 · 스와이프 · 상자 · 트래픽 리그 판은 하루 미션에 안 들어감');
 
 // ---------- 10. 끄기 · 닫힌 게임 ----------
 await as(admin, `select public.set_puzzle_league_game('off') r`);

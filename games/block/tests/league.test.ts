@@ -1,4 +1,4 @@
-// 퍼즐 주간리그 (20261207090215_puzzle_league.sql · shared/puzzle-league.js): 이번 주 시아블록이면 모두 같은 시드로 한 번
+// 퍼즐 주간리그 (20261207094056_puzzle_league.sql · shared/puzzle-league.js): 이번 주 시아블록이면 모두 같은 시드로 한 번
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createLocalApi, createSupabaseApi, normalizeFinish, normalizeLeagueStatus, type ServerClient, type Store } from '../src/net/api.ts';
@@ -72,7 +72,7 @@ describe('판 끝 결과', () => {
 });
 
 describe('서버 · 공용 모듈 약속', () => {
-  const sql = readFileSync(new URL('../../../supabase/migrations/20261207090215_puzzle_league.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../../supabase/migrations/20261207094056_puzzle_league.sql', import.meta.url), 'utf8');
   it(`${GAME}_finish_verified 의 리그 갈래가 league 를 돌려준다`, () => {
     expect(sql).toContain(`public._pleague_record(p_user, '${GAME}'`);
     expect(sql).toMatch(new RegExp(String.raw`insert into public\.${GAME}_runs \(user_id, seed, league\)`));

@@ -28,12 +28,13 @@
 --
 -- 다시 정의하는 함수와 이전 최신 정의:
 --   block_finish_verified(uuid, uuid, jsonb, int, jsonb)      ← 20261207045257_block_daily_missions.sql
---   swipe_finish_verified(uuid, uuid, jsonb, int, text)       ← 20261207020549_daily_more_games.sql
+--   swipe_finish_verified(uuid, uuid, jsonb, int, text)       ← 20261207085547_puzzle_missions_cleanup.sql
 --   fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb)  ← 20261207055342_fruit_melon_missions.sql
---   pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb)     ← 179_pang_verify.sql
---   box_finish_verified(uuid, uuid, int, int, int, text)      ← 20261207074218_box_test_no_owed.sql
---   traffic_finish_verified(uuid, uuid, int, int, int, text)  ← 146_traffic.sql
---   _ach_stats(uuid)                                          ← 20261207063222_bubble_max_round.sql
+--   pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb)     ← 20261207085547_puzzle_missions_cleanup.sql
+--   box_finish_verified(uuid, uuid, int, int, int, text, jsonb)     ← 20261207085547_puzzle_missions_cleanup.sql
+--   traffic_finish_verified(uuid, uuid, int, int, int, text, jsonb) ← 20261207085547_puzzle_missions_cleanup.sql
+--   _ach_stats(uuid)                                          ← 20261207085547_puzzle_missions_cleanup.sql
+-- 리그 판은 어느 게임이든 하루 미션(_block_mission_add · _fruit_mission_add · _mission_add)에 넣지 않는다 (리그 갈래가 먼저 돌아간다).
 --   _ach_active_since(uuid, timestamptz)                      ← 20261207050049_casino_weekly_league.sql
 -- 상자 · 트래픽 시작(box_start · traffic_start)의 '하던 판 이어하기' 는 not test 판만 보므로 리그 판(test)을 집지 않는다.
 -- 팡팡 시작(pang_start, 20261205064854)의 재시도는 try_id 가 같은 판만 집는다 (리그 판은 try_id 없음).
@@ -529,13 +530,13 @@ end $$;
 revoke all on function public.block_finish_verified(uuid, uuid, jsonb, int, jsonb) from public, anon, authenticated;
 grant execute on function public.block_finish_verified(uuid, uuid, jsonb, int, jsonb) to service_role;
 
--- 시아스와이프: 20261207020549 그대로 + 리그 갈래
+-- 시아스와이프: 20261207085547 그대로 (하루 미션 포함) + 리그 갈래 (리그 판은 미션 · 최고 · 주간 · 코인에 넣지 않는다)
 create or replace function public.swipe_finish_verified(p_user uuid, p_run uuid, p_result jsonb, p_claimed int, p_log text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   ru public.swipe_runs; k jsonb := public._swipe_const(); b public.swipe_bests;
   sc int; mv int; mt int; ok boolean; got boolean := false; nb boolean := false;
-  wk date := public._swipe_week(); rk int; wrk int; prev int; v_daily jsonb; rec jsonb;
+  wk date := public._swipe_week(); rk int; wrk int; prev int; v_daily jsonb; rec jsonb; v_mis jsonb;
 begin
   select * into ru from public.swipe_runs where id = p_run and user_id = p_user for update;
   if ru.id is null then raise exception 'no run'; end if;
@@ -585,6 +586,11 @@ begin
     delete from public.swipe_weekly where week <= wk - 35;
     got := public._grant_sia_coin(p_user, 'swipe', 'run:' || ru.id::text);
   end if;
+  if ok then
+    -- 하루 미션: 다시 돌리며 센 통계 (없으면 — 함수가 아직 옛 판일 때 — 점수 · 숫자로만)
+    v_mis := public._mission_add('swipe', p_user, case when jsonb_typeof(p_result->'stats') = 'object' then p_result->'stats'
+      else jsonb_build_object('runs', 1, 'score', sc, 'total', sc, 'tile', mt) end);
+  end if;
   select * into b from public.swipe_bests where user_id = p_user;
   select place into rk from public.swipe_ranking where user_id = p_user;
   select place into wrk from public.swipe_weekly_ranking where user_id = p_user;
@@ -592,7 +598,7 @@ begin
     'weekBest', coalesce((select best from public.swipe_weekly where week = wk and user_id = p_user), 0),
     'bestTile', coalesce(b.best_tile, 0),
     'newBest', ok and nb, 'rank', rk, 'weekRank', wrk, 'gotCoin', got,
-    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0), 'daily', v_daily);
+    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0), 'daily', v_daily, 'missions', v_mis);
 end $$;
 revoke all on function public.swipe_finish_verified(uuid, uuid, jsonb, int, text) from public, anon, authenticated;
 grant execute on function public.swipe_finish_verified(uuid, uuid, jsonb, int, text) to service_role;
@@ -677,14 +683,14 @@ end $$;
 revoke all on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) from public, anon, authenticated;
 grant execute on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) to service_role;
 
--- 시아팡팡: 179 그대로 + 리그 갈래 (별 · 최고 · 깬 판 · 목숨 · 코인 없이 다시 돌린 점수를 리그에만, 깨지 못한 판도 그 점수)
+-- 시아팡팡: 20261207085547 그대로 (하루 미션 포함) + 리그 갈래 (별 · 최고 · 깬 판 · 목숨 · 코인 없이 다시 돌린 점수를 리그에만, 깨지 못한 판도 그 점수)
 create or replace function public.pang_finish_verified(p_user uuid, p_run uuid, p_result jsonb, p_claimed jsonb, p_log jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   me uuid := p_user; ru public.pang_runs; st public._pang_stages; r public.pang_profiles;
   k jsonb := public._pang_const(); got boolean; n int := 0; cnt int := 0; total int := 0; key text;
   newstars jsonb; newbest jsonb; prev int; back boolean := false; lv record; mx int := (public._pang_lives_const()->>'max')::int;
-  v_won boolean; sc int; sw int; ok boolean;
+  v_won boolean; sc int; sw int; ok boolean; v_mis jsonb; ps jsonb;
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'bad run'; end if;
   select * into ru from public.pang_runs where id = p_run and user_id = me for update;
@@ -733,20 +739,26 @@ begin
   where user_id = me;
   select * into lv from public._pang_refill(me);
   got := public._grant_sia_coin(me, 'pang', 'run:' || ru.id::text);
+  -- 하루 미션: 판 수 · 깬 판 · 별 · 처음 깬 스테이지는 여기 값, 강화 정령 · 구슬 · 장애물 · 콤보는 다시 돌리며 센 값
+  -- (_shared/pang/missions.ts runStats 와 같은 셈. stats 가 없으면 — 함수가 아직 옛 판일 때 — 그 넷은 0)
+  ps := case when jsonb_typeof(p_result->'stats') = 'object' then p_result->'stats' else '{}'::jsonb end;
+  v_mis := public._mission_add('pang', me, jsonb_build_object('runs', 1, 'clears', case when n > 0 then 1 else 0 end, 'stars', n,
+    'star3', case when n >= 3 then 1 else 0 end, 'fresh', case when back then 1 else 0 end,
+    'specials', ps->'specials', 'orbs', ps->'orbs', 'breaks', ps->'breaks', 'combo', ps->'combo'));
   return jsonb_build_object('stars', coalesce((newstars->>key)::int, 0), 'best', coalesce((newbest->>key)::int, 0), 'gotCoin', got,
     'siaCoins', coalesce((select sia_coins from public.wallets where user_id = me), 0),
-    'lives', lv.o_lives, 'nextLife', lv.o_next, 'lifeBack', back, 'won', v_won, 'score', sc, 'match', ok);
+    'lives', lv.o_lives, 'nextLife', lv.o_next, 'lifeBack', back, 'won', v_won, 'score', sc, 'match', ok, 'missions', v_mis);
 end $$;
 revoke all on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.pang_finish_verified(uuid, uuid, jsonb, jsonb, jsonb) to service_role;
 
--- 시아상자: 20261207074218 그대로 + 리그 판 (test 판 + league) 은 깬 시간(서버 시각) · 걸음을 리그에만.
+-- 시아상자: 20261207085547 그대로 (7인자 p_stats · 하루 미션 · 시험 판 밀린 코인 없음) + 리그 판 (test 판 + league) 은 깬 시간(서버 시각) · 걸음을 리그에만.
 -- 'run 없이 깬 판' 의 기준 판 찾기에서도 리그 판은 test 라 빠진다 (그대로)
-create or replace function public.box_finish_verified(p_user uuid, p_run uuid, p_stage int, p_steps int, p_pushes int, p_log text) returns jsonb
+create or replace function public.box_finish_verified(p_user uuid, p_run uuid, p_stage int, p_steps int, p_pushes int, p_log text, p_stats jsonb default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   ru public.box_runs; k jsonb := public._box_const(); cur int; got boolean := false;
-  wk date := public._box_week(); rk int; wrk int; t boolean := false; anc public.box_runs; tot bigint;
+  wk date := public._box_week(); rk int; wrk int; t boolean := false; anc public.box_runs; tot bigint; v_mis jsonb;
 begin
   if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'no run'; end if;
   if p_stage is null or p_stage < 1 or p_steps is null or p_steps < 1 or p_pushes is null or p_pushes < 0 or p_steps < p_pushes then
@@ -805,22 +817,26 @@ begin
   end if;
   -- 15초 규칙 · 하루 한도로 앞서 못 준 판 코인 (이번 판 코인을 줬으면 15초 규칙에 걸려 그대로)
   if not got and not t then perform public._box_pay_owed(p_user); end if;
+  -- 하루 미션: 깬 판 (시험 판 빼고). 통계는 box-finish 가 판 데이터로 만든 p_stats (없으면 — 함수가 아직 옛 판일 때 — 여기 값으로만)
+  if not t then
+    v_mis := public._mission_add('box', p_user, case when jsonb_typeof(p_stats) = 'object' then p_stats else jsonb_build_object('clears', 1, 'steps', p_steps, 'pushes', p_pushes) end);
+  end if;
 
   select place into rk from public.box_ranking where user_id = p_user;
   select place into wrk from public.box_weekly_ranking where user_id = p_user;
   return jsonb_build_object('verified', true, 'test', t, 'stage', cur, 'cleared', cur - 1,
     'rank', rk, 'weekRank', wrk, 'gotCoin', got, 'steps', p_steps, 'pushes', p_pushes,
-    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0));
+    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0), 'missions', v_mis);
 end $$;
-revoke all on function public.box_finish_verified(uuid, uuid, int, int, int, text) from public, anon, authenticated;
-grant execute on function public.box_finish_verified(uuid, uuid, int, int, int, text) to service_role;
+revoke all on function public.box_finish_verified(uuid, uuid, int, int, int, text, jsonb) from public, anon, authenticated;
+grant execute on function public.box_finish_verified(uuid, uuid, int, int, int, text, jsonb) to service_role;
 
--- 시아트래픽: 146 그대로 + 리그 판 (test 판 + league) 은 깬 시간(서버 시각) · 누르기를 리그에만
-create or replace function public.traffic_finish_verified(p_user uuid, p_run uuid, p_stage int, p_taps int, p_bumps int, p_log text) returns jsonb
+-- 시아트래픽: 20261207085547 그대로 (7인자 p_stats · 하루 미션) + 리그 판 (test 판 + league) 은 깬 시간(서버 시각) · 누르기를 리그에만
+create or replace function public.traffic_finish_verified(p_user uuid, p_run uuid, p_stage int, p_taps int, p_bumps int, p_log text, p_stats jsonb default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   ru public.traffic_runs; k jsonb := public._traffic_const(); cur int; got boolean := false;
-  wk date := public._traffic_week(); rk int; wrk int; t boolean := false; anc public.traffic_runs; tot bigint;
+  wk date := public._traffic_week(); rk int; wrk int; t boolean := false; anc public.traffic_runs; tot bigint; v_mis jsonb;
 begin
   if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'no run'; end if;
   if p_stage is null or p_stage < 1 or p_taps is null or p_taps < 1 or p_bumps is null or p_bumps < 0 or p_bumps > 2 or p_taps <= p_bumps then
@@ -879,19 +895,23 @@ begin
   end if;
   -- 15초 규칙 · 하루 한도로 앞서 못 준 판 코인 (이번 판 코인을 줬으면 15초 규칙에 걸려 그대로)
   if not got then perform public._traffic_pay_owed(p_user); end if;
+  -- 하루 미션: 깬 판 (시험 판 빼고). 통계는 traffic-finish 가 판 데이터로 만든 p_stats (없으면 — 함수가 아직 옛 판일 때 — 여기 값으로만)
+  if not t then
+    v_mis := public._mission_add('traffic', p_user, case when jsonb_typeof(p_stats) = 'object' then p_stats else jsonb_build_object('clears', 1, 'perfect', case when p_bumps = 0 then 1 else 0 end) end);
+  end if;
 
   select place into rk from public.traffic_ranking where user_id = p_user;
   select place into wrk from public.traffic_weekly_ranking where user_id = p_user;
   return jsonb_build_object('verified', true, 'test', t, 'stage', cur, 'cleared', cur - 1,
     'rank', rk, 'weekRank', wrk, 'gotCoin', got, 'taps', p_taps, 'bumps', p_bumps,
-    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0));
+    'siaCoins', coalesce((select sia_coins from public.wallets where user_id = p_user), 0), 'missions', v_mis);
 end $$;
-revoke all on function public.traffic_finish_verified(uuid, uuid, int, int, int, text) from public, anon, authenticated;
-grant execute on function public.traffic_finish_verified(uuid, uuid, int, int, int, text) to service_role;
+revoke all on function public.traffic_finish_verified(uuid, uuid, int, int, int, text, jsonb) from public, anon, authenticated;
+grant execute on function public.traffic_finish_verified(uuid, uuid, int, int, int, text, jsonb) to service_role;
 
 -- ---------- 8. 업적 ----------
 
--- 20261207063222 그대로 + 퍼즐 주간리그 상금 (받은 해피코인 · 우승 · 입상은 카지노 · 퍼즐 리그를 합친다)
+-- 20261207085547 그대로 (하루 미션 코인 포함) + 퍼즐 주간리그 상금 (받은 해피코인 · 우승 · 입상은 카지노 · 퍼즐 리그를 합친다)
 create or replace function public._ach_stats(p_user uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -918,7 +938,9 @@ begin
                 + coalesce((select sum(coins) from public.block_missions where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.league_prizes where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.pleague_prizes where user_id = $1), 0)
-                + coalesce((select sum(coins + melon_coins) from public.fruit_missions where user_id = $1), 0)'),
+                + coalesce((select sum(coins + melon_coins) from public.fruit_missions where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.game_missions where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.mission_coin_totals where user_id = $1), 0)'),
       ('plays', 'select count(*) from public.sia_coin_logs where user_id = $1'),
       ('tried', 'select count(*) from public.game_visits where user_id = $1 and visits > 0'),
       ('shop', 'select count(*) from public.user_cosmetics where user_id = $1'),

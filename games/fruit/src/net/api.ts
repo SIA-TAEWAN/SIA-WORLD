@@ -13,7 +13,7 @@ import { worldSupabase } from './world.ts';
  *   fruit_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
  *   fruit_missions() → MissionView (20261207055342_fruit_melon_missions.sql) — 오늘의 미션 3개 + 내 진행 + 오늘 받은 수박 팡 보너스 수
  *   fruit_themes() · fruit_buy_theme(theme) · fruit_set_theme(theme) → 테마 (꾸미기)
- *   puzzle_league_status() · puzzle_league_start('fruit') (20261207090215_puzzle_league.sql) → 퍼즐 주간리그: 이번 주 시아과일이면
+ *   puzzle_league_status() · puzzle_league_start('fruit') (20261207094056_puzzle_league.sql) → 퍼즐 주간리그: 이번 주 시아과일이면
  *     모두 같은 시드로 한 사람 한 번. 판 끝은 fruit-finish 그대로, 결과에 league 가 붙는다 (검사를 통과한 판만 기록 · 최고 · 미션 · 해피코인 없음)
  *   fruit-finish (Edge Function) { rules, runId, log, score, merges, maxChain, topFruit, pops } → FinishResult
  *     pops = 수박 팡 시각 ms 목록 (검사를 통과하면 서버가 수박 보너스 · 미션에 센다 — 보상은 서버가 판을 받을 때)

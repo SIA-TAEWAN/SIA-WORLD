@@ -2,7 +2,7 @@
 // 모두 같은 판(팡팡 · 상자 · 트래픽은 그 주 스테이지, 블록 · 과일 · 스와이프 · 팡팡은 그 주 시드)을 한 사람이 한 주에 한 번만 도전한다.
 // 점수 게임은 점수 높은 순, 상자 · 트래픽은 깬 시간 짧은 순 (같으면 걸음 · 누르기 적은 순 → 먼저 기록한 순). 관리자는 순위에서 뺀다.
 // 월요일 00:20 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50. 카지노 주간리그(shared/league.js)와 따로 같은 주에 돈다.
-// SQL 20261207090215_puzzle_league.sql
+// SQL 20261207094056_puzzle_league.sql
 //   puzzle_league_status()       → 이번 주 게임 · 스테이지 · 남은 시간 · 참가자 수 · 내 도전
 //   puzzle_league_start(game)    → 그 주 판 { run, seed, stage, week, game, resume, startedAt } (도전 한 번: 두 번째는 'league played')
 //   puzzle_league_forfeit(game)  → 이번 주 도전을 기록 없이 끝 (트래픽 하트를 다 잃었을 때 — 이어하기로 하트를 새로 받지 않게)

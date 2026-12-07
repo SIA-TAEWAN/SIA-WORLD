@@ -485,7 +485,7 @@ function renderRoom(id: string) {
     $(root, '#team').innerHTML = ([0, 1] as const)
       .map((t) => `<button data-v="${t}" class="${mineP.team === t ? 'sel' : ''}" ${locked ? 'disabled' : ''} style="--c:${TEAM_COLORS[t]}"><span class="team-dot" style="--c:${TEAM_COLORS[t]}"></span>${TEAM_NAMES[t]}</button>`)
       .join('');
-    const maps: (MapId | 'random')[] = [...MAP_IDS, 'random'];
+    const maps: (MapId | 'random')[] = [...MAP_IDS.filter((id) => !MAPS[id].practice), 'random']; // 백발백중은 뺐다 (2026-12-07)
     $(root, '#map').innerHTML = maps.map((m) => `<button data-v="${m}" class="${room.map === m ? 'sel' : ''}" ${iAmHost ? '' : 'disabled'}>${m === 'random' ? '랜덤' : MAPS[m].name}</button>`).join('');
     const speed = room.speed ?? 1.5;
     const wind = room.wind ?? 'slow';

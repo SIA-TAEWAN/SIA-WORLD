@@ -13,7 +13,7 @@ import { worldSupabase } from './world.ts';
  *   block_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
  *   block_missions() → MissionView (20261207045257_block_daily_missions.sql) — 오늘의 미션 3개 + 내 진행. 보상은 block-finish 가 판을 받을 때 서버가 준다
  *   block_themes() · block_buy_theme(theme) · block_set_theme(theme) (129_block_themes.sql) → 테마 (꾸미기)
- *   puzzle_league_status() · puzzle_league_start('block') (20261207090215_puzzle_league.sql) → 퍼즐 주간리그: 이번 주 시아블록이면
+ *   puzzle_league_status() · puzzle_league_start('block') (20261207094056_puzzle_league.sql) → 퍼즐 주간리그: 이번 주 시아블록이면
  *     모두 같은 시드로 한 사람 한 번. 판 끝은 block-finish 그대로, 결과에 league 가 붙는다 (최고 · 주간 · 미션 · 해피코인 없음)
  *   block-finish (Edge Function) { rules, runId, log, score } → FinishResult
  *     서버가 시드부터 놓기 기록을 다시 돌려 점수를 정한다. 기기 점수와 다르면 랭킹에 넣지 않는다 (verified false).
