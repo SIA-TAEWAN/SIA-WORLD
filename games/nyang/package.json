@@ -11,7 +11,8 @@
     "pace": "vite-node scripts/pace.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.118.0"
+    "@supabase/supabase-js": "^2.118.0",
+    "modern-screenshot": "^4.7.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

@@ -1,6 +1,7 @@
 /**
  * 5단계 앨범 · 행동 도감 (PRD 5 · 8장).
- * 사진은 그림을 저장하지 않는다 — 서버(nyang_album)에는 고양이 · 행동 · 자세 · 방향 · 털 색 · 시각만 있고, 여기서 다시 그린다:
+ * 사진 = 찍은 순간의 방 화면 그대로(captureRoom → JPEG, Storage nyang-photos) + 서버(nyang_album)의 고양이 · 행동 · 시각.
+ * 그림이 없는 사진(12-07 이전 · 올리기 실패)은 예전처럼 다시 그린다:
  *   찍은 시각의 창밖 하늘(아침 · 낮 · 노을 · 밤) + 바닥 + 고양이 자세 그림(털 색 바꾸기 그대로) + 같이 찍힌 고양이.
  * 도감은 모든 고양이가 본 행동을 합쳐서 보여 주고, 못 본 것은 그림자(같은 자세를 까맣게)로.
  */
@@ -10,6 +11,36 @@ import { errorText } from '../net/api';
 import { POSE_IMAGE, catArt } from './catart';
 import { buzz, esc, sfx, toast } from './common';
 import type { RoomCtx } from './ctx';
+import { domToJpeg } from 'modern-screenshot';
+
+/** 사진 id → 그림 주소 (방금 찍은 것은 기기의 그림, 나머지는 서명된 주소) */
+const shots = new Map<number, { url: string; until: number }>();
+/** 기기에서 만든 blob: 주소는 버릴 때 풀어 준다 */
+const dropShot = (id: number) => {
+  const u = shots.get(id)?.url;
+  if (u?.startsWith('blob:')) URL.revokeObjectURL(u);
+  shots.delete(id);
+};
+export const setShot = (id: number, url: string) => (dropShot(id), shots.set(id, { url, until: Infinity }));
+/** 서명된 주소는 1시간 — 50분이 지나면 다시 받는다. 그림이 없는 사진도 url '' 로 그동안 다시 묻지 않는다 */
+const SIGNED_MS = 50 * 60_000;
+const shotUrl = (id: number) => {
+  const x = shots.get(id);
+  return x && x.until > Date.now() ? x.url : undefined;
+};
+
+/** 방 화면을 그대로 JPEG 로 (가로 640px 쯤; 번쩍임은 빼고, 글꼴은 기기 글꼴 — 한글 웹 글꼴은 너무 크다) */
+export async function captureRoom(room: HTMLElement): Promise<Blob> {
+  // 가로 640px · 세로 1000px 안으로 (버킷 한도 512 KB)
+  const scale = Math.min(2, 640 / Math.max(1, room.clientWidth), 1000 / Math.max(1, room.clientHeight));
+  const url = await domToJpeg(room, {
+    scale, quality: 0.82, font: false,
+    // 여러 번 다시 그리기(그림마다 0.1초)는 Safari(아이폰은 모든 브라우저) · Firefox 의 SVG 그림 풀기 문제 때문 — Chrome 은 한 번이면 된다
+    features: { fixSvgXmlDecode: !/Chrome\//.test(navigator.userAgent) }, drawImageInterval: 10,
+    filter: (n) => !(n instanceof HTMLElement && n.classList.contains('flash')),
+  });
+  return (await fetch(url)).blob();
+}
 
 const TOD = (t: number) => {
   const h = kstHour(t);
@@ -33,6 +64,10 @@ function fillCats(root: HTMLElement) {
 
 /** 사진 한 장 (다시 그리기) */
 export function photoHtml(p: Photo, big = false): string {
+  const shot = shotUrl(p.id);
+  if (shot)
+    return `<div class="photo shot ${big ? 'big' : ''}" data-photo="${p.id}"><img class="pshot" src="${esc(shot)}" alt="" draggable="false">
+    <div class="pcap"><b>${esc(BEHAVIOR[p.behavior]?.name ?? p.behavior)}</b><small>${esc(p.name)} · ${when(p.at)}</small></div></div>`;
   const cat = (color: string, pose: string, face: number, cls: string) =>
     `<img class="pcat ${cls}" data-cat="${esc(color)}:${esc(pose)}" alt="" draggable="false" style="--face:${face}">`;
   return `<div class="photo t-${TOD(p.at)} ${big ? 'big' : ''}" data-photo="${p.id}">
@@ -83,6 +118,13 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
     fillCats(body);
   }
   paint();
+  // 그림 주소를 받아 오면 다시 그린다 (못 받으면 다시 그린 사진 그대로)
+  const need = ctx.state().album.map((p) => p.id).filter((id) => !((shots.get(id)?.until ?? 0) > Date.now()));
+  if (need.length)
+    void ctx.api.photoImages(need).then((m) => {
+      for (const id of need) shots.set(id, { url: m.get(id) ?? '', until: Date.now() + SIGNED_MS });
+      if (m.size && dim.isConnected && tab === 'album') paint();
+    }, () => undefined);
 
   function viewPhoto(id: number) {
     const p = ctx.state().album.find((x) => x.id === id);
@@ -110,6 +152,7 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
       deleting = true;
       try {
         ctx.apply(await ctx.api.deletePhoto(id));
+        dropShot(id);
         sfx('nyangDrop');
         buzz(10);
         toast('사진을 지웠어요');
