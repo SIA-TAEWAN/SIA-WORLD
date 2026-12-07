@@ -1,4 +1,5 @@
-// 201_fruit.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (권한 · 시작 · 기록 · 랭킹 · 시아코인 · 테마). npm test 에는 들어가지 않는다.
+// 201_fruit.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (권한 · 시작 · 기록 · 랭킹 · 시아코인 · 테마
+// + 하루 미션 · 수박 팡 보너스 20261207055342_fruit_melon_missions.sql). npm test 에는 들어가지 않는다.
 //
 //   1) PGlite 가 있는 폴더:  mkdir pg && cd pg && npm init -y && npm i @electric-sql/pglite   (0.4 이상 — pgcrypto 꾸러미)
 //   2) cd games/fruit && node --experimental-strip-types scripts/pg-check.ts <pg 폴더> [마이그레이션 폴더 = ../../supabase/migrations]
@@ -9,7 +10,10 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { World } from '../src/game/world.ts';
-import { verifyRun } from '../src/rules.ts';
+import { kstDay } from '../src/net/api.ts';
+import {
+  DROP_GAP, fruitSequence, maxOutcome, MELON_COIN, MISSION_BONUS, MISSION_REWARD, missionsOf, runStats, TICKS, verifyRun, type Drop,
+} from '../src/rules.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pgDir = resolve(process.argv[2] ?? '.');
@@ -184,6 +188,114 @@ ok(((await call(u1, 'select public.block_themes() r')).ok!.owned as unknown[]).l
 // 내가 많이 한 게임 순 (115 my_play_counts): 게임 id 'fruit'
 const mine = (await call(u1, 'select public.my_play_counts() r')).ok;
 ok(mine && JSON.stringify(mine).includes('fruit'), `my_play_counts 에 fruit ${JSON.stringify(mine)}`);
+
+// ---------- 하루 미션 · 수박 팡 보너스 ----------
+const u3 = await signUp('fruit3');
+const u4 = await signUp('fruit4');
+ok(denied(await call(null, 'select public.fruit_missions() r')), 'anon 은 fruit_missions 실행 권한 없음');
+for (const f of ["_fruit_mission_add(auth.uid(), '{}'::jsonb, 1)", '_fruit_mission_const()', '_fruit_missions_of(current_date)',
+  "_fruit_mission_view(current_date, '{}'::jsonb, '{}'::text[], false, 0, 0, '{}'::text[], 0, 0)"]) {
+  ok(denied(await call(u3, `select public.${f} r`)), `authenticated 는 ${f} 거절`);
+}
+ok(denied(await call(u3, 'select count(*) r from public.fruit_missions')), 'fruit_missions 직접 읽기 거절');
+ok(denied(await call(u3, 'delete from public.fruit_missions returning 1 r')), 'fruit_missions 직접 쓰기 거절');
+
+let same = 0;
+for (let i = 0; i < 120; i++) {
+  const day = kstDay(Date.parse('2026-12-01T00:00:00Z') + i * 86_400_000);
+  const got = ((await db.query('select public._fruit_missions_of($1::date) r', [day])).rows[0] as Row).r as Row[];
+  const want = missionsOf(day);
+  if (got.length === 3 && want.every((m, j) => got[j].id === m.id && got[j].tier === m.tier && got[j].stat === m.stat && got[j].need === m.need)) same++;
+  else console.log('다름', day, JSON.stringify(got), JSON.stringify(want));
+}
+ok(same === 120, `120일 동안 SQL 과 TS 가 같은 미션을 고른다 (${same})`);
+
+const today = ((await db.query("select to_char(public._daily_day(), 'YYYY-MM-DD') d")).rows[0] as Row).d as string;
+const ms = missionsOf(today);
+const m0 = (await call(u3, 'select public.fruit_missions() r')).ok!;
+ok(m0.day === today && JSON.stringify((m0.list as Row[]).map(m => m.id)) === JSON.stringify(ms.map(m => m.id)), `홈: 오늘 미션 ${JSON.stringify(m0)}`);
+ok((m0.list as Row[]).every(m => m.have === 0 && m.done === false) && m0.coins === 0 && m0.melons === 0 && m0.melonMax === 3, '처음엔 진행 0');
+
+const coins = async (uid: string) => Number(((await db.query('select sia_coins from public.wallets where user_id = $1', [uid])).rows[0] as Row)?.sia_coins ?? 0);
+const GAP = (DROP_GAP * 1000) / TICKS;
+/** 물리 없이 상식 검사를 통과하는 판 (시드 순서 그대로 n 개, 수박 팡 pops 번) */
+async function fake(uid: string, pops: number, daily = false, n = 1500) {
+  const st = (await call(uid, `select public.${daily ? 'fruit_daily_start' : 'fruit_start'}() r`)).ok!;
+  const seed = Number(st.seed);
+  const log: Drop[] = fruitSequence(seed, n).map((lv, i) => [200, lv, i * GAP]);
+  const at: number[] = [];
+  for (let k = 1, i = 1; k <= pops && i <= n; i++) if (maxOutcome(log.slice(0, i).map(d => d[1])).pops >= k) { at.push(log[i - 1][2] + 100); k++; }
+  await db.query(`update public.fruit_runs set started_at = now() - interval '1 hour' where id = $1`, [st.run]);
+  const claim = { score: 3000 + pops * 2724, merges: 400, maxChain: 6, topFruit: pops ? 11 : 9, pops: at };
+  return { run: st.run as string, seed, log, claim };
+}
+
+// 보통 판 (팡 2번)
+const before3 = await coins(u3);
+const p1 = await fake(u3, 2);
+const v1 = verifyRun(p1.seed, p1.log, p1.claim);
+ok(v1.ok && v1.melons === 2, `상식 검사: 팡 2번 (${v1.melons})`);
+const f1 = (await fin(u3, p1)).ok!;
+const mis1 = f1.missions as Row;
+ok(f1.verified === true && mis1 && mis1.melonGained === 2 && mis1.melons === 2, `판 결과에 수박 보너스 ${JSON.stringify(mis1)}`);
+const st1 = runStats(v1, true);
+for (const m of ms) ok((mis1.list as Row[]).find(x => x.id === m.id)?.have === st1[m.stat], `${m.id} 진행 = 판 통계 ${m.stat} ${st1[m.stat]}`);
+const done1 = ms.filter(m => st1[m.stat] >= m.need).map(m => m.id);
+ok(JSON.stringify(mis1.newly) === JSON.stringify(done1) && mis1.gained === done1.length * MISSION_REWARD + (done1.length === 3 ? MISSION_BONUS : 0), `깬 미션 · 보상 ${JSON.stringify(done1)}`);
+ok((await coins(u3)) === before3 + 1 + (mis1.gained as number) + 2 * MELON_COIN && f1.siaCoins === (await coins(u3)), `지갑 = 판 1 + 미션 ${mis1.gained} + 수박 20`);
+const logs3 = Number(((await db.query('select count(*) n from public.sia_coin_logs where user_id = $1', [u3])).rows[0] as Row).n);
+ok(logs3 === 1, `sia_coin_logs 에는 판 1줄만 (${logs3})`);
+ok(/already finished/.test((await fin(u3, p1)).error ?? ''), '같은 판 두 번 거절 (보상 두 번 없음)');
+ok((await coins(u3)) === f1.siaCoins, '두 번 보내도 지갑 그대로');
+
+// 오늘의 도전 판도 센다 · 하루 3번까지 (2 + 1, 넘는 것은 0)
+const p2 = await fake(u3, 2, true);
+const f2 = (await fin(u3, p2)).ok!;
+ok(f2.daily != null && (f2.missions as Row).melonGained === 1 && (f2.missions as Row).melons === 3, `오늘의 도전 판: 한도까지 1번만 ${JSON.stringify(f2.missions)}`);
+const p3 = await fake(u3, 1);
+const c3 = await coins(u3);
+const f3 = (await fin(u3, p3)).ok!;
+const gain3 = (f3.missions as Row).gained as number;
+ok((f3.missions as Row).melonGained === 0 && (await coins(u3)) === c3 + (f3.gotCoin ? 1 : 0) + gain3, '하루 한도(3번)를 넘으면 수박 보너스 없음');
+
+// 검사에 걸린 판(점수 한계 넘음)은 세지 않는다
+const p4 = await fake(u3, 1);
+const f4 = (await fin(u3, p4, { score: 99_999_999 })).ok!;
+ok(f4.verified === false && f4.missions === null, '확인 못 한 판은 미션 · 수박 없음');
+
+// 팡 시각이 진짜 시간을 앞서면 0 (그 밖은 그대로 기록)
+const p5 = await fake(u4, 1);
+await db.query(`update public.fruit_runs set started_at = now() - interval '760 seconds' where id = $1`, [p5.run]);
+const v5 = verifyRun(p5.seed, p5.log, p5.claim);
+const f5 = (await call(null, 'select public.fruit_finish_verified($1, $2, $3, $4, $5) r',
+  [u4, p5.run, JSON.stringify({ ...v5, ok: undefined, lastPopMs: 900_000 }), true, JSON.stringify(p5.log)], 'service_role')).ok!;
+ok(f5.verified === true && (f5.missions as Row).melonGained === 0, `팡 시각이 진짜 시간을 앞서면 수박 없음 ${JSON.stringify(f5.missions)}`);
+// 옛 fruit-finish (melons 없음) → 수박 0, 미션은 센다
+const p6 = await fake(u4, 1);
+const v6 = verifyRun(p6.seed, p6.log, p6.claim) as unknown as Record<string, unknown>;
+delete v6.melons; delete v6.lastPopMs; delete v6.ok;
+const f6 = (await call(null, 'select public.fruit_finish_verified($1, $2, $3, $4, $5) r', [u4, p6.run, JSON.stringify(v6), true, JSON.stringify(p6.log)], 'service_role')).ok!;
+ok(f6.verified === true && (f6.missions as Row).melonGained === 0 && ((f6.missions as Row).list as Row[]).length === 3, '옛 결과(melons 없음)도 받는다 · 수박 0');
+
+// 목표까지 채워 두고 한 판으로 마저 → 남은 보상 + 보너스 한 번, 그 뒤로는 0 (하루 최대 50)
+const near: Record<string, number> = {};
+for (const m of ms) near[m.stat] = m.need;
+await db.query('update public.fruit_missions set stats = stats || $2::jsonb where user_id = $1', [u3, JSON.stringify(near)]);
+const f7 = (await fin(u3, await fake(u3, 0))).ok!;
+const m7 = f7.missions as Row;
+ok(m7.bonus === true && (m7.list as Row[]).every(m => m.done) && m7.coins === 3 * MISSION_REWARD + MISSION_BONUS, `하루 미션 최대 50 (${m7.coins})`);
+const f8 = (await fin(u3, await fake(u3, 0))).ok!;
+ok((f8.missions as Row).gained === 0 && (f8.missions as Row).coins === 50, '다 깬 뒤에는 더 주지 않는다');
+
+// 이상한 값은 0 으로 · 너무 큰 값은 자른다 · 팡 수가 음수여도 0
+await db.query(`select public._fruit_mission_add($1, '{"merges":"9","total":-5,"score":1e12,"foo":3}'::jsonb, -4)`, [u4]);
+const zs = (await db.query('select stats, melons from public.fruit_missions where user_id = $1', [u4])).rows[0] as Row;
+ok((zs.stats as Row).score === 1000000000 && (zs.stats as Row).foo === undefined && zs.melons === 0, `값 다듬기 ${JSON.stringify(zs)}`);
+
+// 업적 '받은 시아코인' = 판 코인 + 미션 + 수박
+const ach = (await db.query('select public._ach_stats($1) r', [u3])).rows[0] as Row;
+const logSum = Number(((await db.query('select coalesce(sum(amount), 0) n from public.sia_coin_logs where user_id = $1', [u3])).rows[0] as Row).n);
+ok(Number((ach.r as Row).coins) === logSum + 50 + 3 * MELON_COIN, `업적 coins ${(ach.r as Row).coins} = ${logSum} + 50 + 30`);
 
 console.log(`${checks}개 확인, 실패 ${fails}`);
 process.exit(fails ? 1 : 0);

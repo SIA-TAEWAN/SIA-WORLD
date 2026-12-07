@@ -4,10 +4,13 @@
  *   - 기록 모양: [x, 과일 단계, 시각 ms][] — 시각은 뒤로 가지 않고, 사이가 떨어뜨리기 간격보다 짧지 않다
  *   - 과일 단계 순서가 시드로 만든 순서와 같다
  *   - 점수 · 합친 횟수 · 최고 과일이 떨어뜨린 과일들로 낼 수 있는 한계를 넘지 않는다
+ *   - 수박 팡(수박 + 수박) 시각 목록 pops: k 번째 팡 시각까지 떨어뜨린 과일로 수박 팡이 k 번 나올 수 있고,
+ *     점수 · 합치기 수가 팡 수만큼의 아래 한계(melonFloor)를 넘고, 최고 과일이 수박이다
+ *     → 통과하면 melons = 팡 수, 아니면 0 (판 자체는 그대로 — 수박 보너스 · 미션만 세지 않는다)
  * 모양이 틀리면 VerifyError (거절), 한계를 넘으면 ok false (판은 끝내되 랭킹에 넣지 않는다).
  */
 import { BOX_W, DROP_GAP, DROP_TOP, FRUIT_RULES, MAX_DROPS, TICKS, TOP } from './config.ts';
-import { fruitSequence, maxOutcome } from './score.ts';
+import { fruitSequence, maxOutcome, melonFloor } from './score.ts';
 
 export { FRUIT_RULES };
 
@@ -21,9 +24,14 @@ export interface VerifiedRun extends Claim {
   drops: number;
   /** 마지막으로 떨어뜨린 시각 (ms, 판 안의 시계) */
   lastMs: number;
+  /** 받아들인 수박 팡 수 (검사에 걸리면 0) · 마지막 팡 시각 (ms, 판 안의 시계 — SQL 이 진짜 시간과 맞춰 본다) */
+  melons: number;
+  lastPopMs: number;
   /** 상식 검사를 통과했나 */
   ok: boolean;
 }
+/** 한 판에 받아들이는 수박 팡 기록의 길이 한계 */
+const MAX_POPS = 100;
 
 /** 떨어뜨리기 사이 최소 간격 (ms). 반올림 여유 2ms */
 const GAP_MS = (DROP_GAP * 1000) / TICKS - 2;
@@ -51,6 +59,28 @@ export function parseClaim(c: unknown): Claim {
   return { score, merges, maxChain, topFruit };
 }
 
+/**
+ * 수박 팡 시각 목록 검사 → 받아들인 팡 수 (0 = 없음 또는 검사에 걸림).
+ * pops 가 없으면(옛 화면) 0. 모양이 이상해도 판을 거절하지 않고 0.
+ */
+export function checkPops(drops: readonly Drop[], c: Claim, pops: unknown): number {
+  if (!Array.isArray(pops) || pops.length === 0 || pops.length > MAX_POPS) return 0;
+  let prev = 0;
+  for (const t of pops) {
+    if (!Number.isInteger(t) || t < prev || t > 86_400_000) return 0;
+    prev = t;
+  }
+  const n = pops.length, floor = melonFloor();
+  if (c.topFruit < TOP || c.score < n * floor.score || c.merges < n * floor.merges) return 0;
+  // k 번째 팡: 그 시각까지 떨어뜨린 과일만으로 팡이 k 번 나올 수 있어야 한다
+  let i = 0;
+  for (let k = 0; k < n; k++) {
+    while (i < drops.length && drops[i][2] <= (pops[k] as number)) i++;
+    if (maxOutcome(drops.slice(0, i).map(d => d[1])).pops < k + 1) return 0;
+  }
+  return n;
+}
+
 export function verifyRun(seed: number, log: unknown, claim: unknown): VerifiedRun {
   const drops = parseLog(log);
   const c = parseClaim(claim);
@@ -60,5 +90,8 @@ export function verifyRun(seed: number, log: unknown, claim: unknown): VerifiedR
   const max = maxOutcome(levels);
   const ok = sameSeq && c.score <= max.score && c.merges <= max.merges && c.topFruit <= max.top && c.maxChain <= c.merges
     && (c.merges > 0 || c.score === 0);
-  return { ...c, drops: drops.length, lastMs: drops[drops.length - 1][2], ok };
+  const pops = (claim as Record<string, unknown> | null)?.pops;
+  const melons = ok ? checkPops(drops, c, pops) : 0;
+  const lastPopMs = melons ? (pops as number[])[melons - 1] : 0;
+  return { ...c, drops: drops.length, lastMs: drops[drops.length - 1][2], melons, lastPopMs, ok };
 }

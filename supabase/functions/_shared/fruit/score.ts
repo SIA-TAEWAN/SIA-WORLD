@@ -26,7 +26,7 @@ export function mergeScore(level: number, chain: number): number {
 }
 
 /** 떨어뜨린 과일들로 낼 수 있는 가장 큰 점수 (모두 끝까지 합치고 전부 연쇄 배수를 받았다고 쳤을 때) · 만들 수 있는 가장 높은 단계 */
-export function maxOutcome(levels: readonly number[]): { score: number; top: number; merges: number } {
+export function maxOutcome(levels: readonly number[]): { score: number; top: number; merges: number; pops: number } {
   const cnt = new Array<number>(TOP + 2).fill(0);
   for (const lv of levels) cnt[lv]++;
   let score = 0, top = 0, merges = 0;
@@ -37,5 +37,20 @@ export function maxOutcome(levels: readonly number[]): { score: number; top: num
     score += pairs * mergeScore(lv, 2);
     if (lv < TOP) cnt[lv + 1] += pairs;
   }
-  return { score, top, merges };
+  // 수박 팡 (수박 + 수박) 이 될 수 있는 가장 많은 수
+  return { score, top, merges, pops: Math.floor(cnt[TOP] / 2) };
+}
+
+/**
+ * 수박 팡 한 번에 적어도 드는 점수 · 합치기 수: 떨어뜨리는 가장 큰 과일(DROP_TOP)부터 수박 둘을 만들고 + 팡.
+ * 연쇄 배수는 점수를 늘리기만 하니 배수 없이 센다 (서버 상식 검사의 아래 한계).
+ */
+export function melonFloor(): { score: number; merges: number } {
+  let score = 0, merges = 0;
+  for (let lv = DROP_TOP; lv < TOP; lv++) {
+    const n = 2 ** (TOP - 1 - lv);
+    score += n * mergeScore(lv, 1);
+    merges += n;
+  }
+  return { score: score * 2 + mergeScore(TOP, 1), merges: merges * 2 + 1 };
 }
