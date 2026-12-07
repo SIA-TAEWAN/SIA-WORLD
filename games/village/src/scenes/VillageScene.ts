@@ -292,6 +292,8 @@ export class VillageScene extends Phaser.Scene {
 
   /** 서버가 준 새 상태로 다시 그린다 */
   refresh() {
+    // create 전(그림을 읽는 중)에 불리면 아무것도 하지 않는다: create 끝의 refresh 가 그린다 (땅 단계만 먼저 적혀 땅이 안 그려지던 문제)
+    if (!this.ground) return;
     const s = this.hooks.state();
     if (s.profile.landStage !== this.landStage) {
       const first = this.landStage < 0;
@@ -1104,8 +1106,10 @@ export class VillageScene extends Phaser.Scene {
     if (!d || !p.isDown) return;
     if (!d.moved && Math.hypot(p.x - d.x, p.y - d.y) < DRAG_PX * this.unit) return;
     d.moved = true;
-    if (d.mode === 'harvest') this.sweep(p.x, p.y);
-    else if (d.mode === 'ghost' && this.place) {
+    // 구경 중의 [서리] 방울은 처음 누른 하나만 (끌면서 지나간 방울마다 서리를 보내면 둘째부터 'already raided')
+    if (d.mode === 'harvest') {
+      if (!this.seoriMap) this.sweep(p.x, p.y);
+    } else if (d.mode === 'ghost' && this.place) {
       const c = this.cellAt(p.x, p.y);
       this.moveGhost(c.x - d.gx, c.y - d.gy);
     } else {

@@ -3,7 +3,7 @@ import { BUILDING } from '../data/buildings';
 import { josa } from '../data/goals';
 import { LAND_SIZES } from '../data/balance';
 import { AFF_BONUS, AFF_NEED, CAT_BONUS, CAT_PRICE, DRAGON_BONUS, FAV_PCT, FRUITS, RESIDENT, RESIDENTS, TASKS, affLevel, isFruitId, type ResidentDef, type ResidentId } from '../data/residents';
-import { catProgress, dailyBonus, isFavAsk, nextResident, residentOf, standing, workplace, type Building, type DailyTask, type VillageState } from '../game/rules';
+import { catProgress, dailyBonus, shrinePct, isFavAsk, nextResident, residentOf, standing, workplace, type Building, type DailyTask, type VillageState } from '../game/rules';
 import { zodiacFace } from '../net/world';
 import { num } from './app';
 import { icon, menuIcon } from './icons';
@@ -120,7 +120,7 @@ export function requestsPanel(s: VillageState): string {
         const lack = !s.admin && have < q.n;
         const need = s.admin ? '<small class="soft">(관리자 무료)</small>' : `<small class="${lack ? 'lack' : 'soft'}">(${num(Math.min(have, q.n))}/${num(q.n)})</small>`;
         return `<div class="q-row">${face(d.id)}<div class="p-tx"><b>${d.nick}</b>
-            <span class="q-say">${askSay(q.res, q.n, q.item, d, isFavAsk(q))} ${need}</span>${reward(q.coin, q.exp, q.aff)}</div>
+            <span class="q-say">${askSay(q.res, q.n, q.item, d, isFavAsk(q))} ${need}</span>${reward(q.coin, q.exp, shrinePct(s) > 0 ? Math.floor((q.aff * (100 + shrinePct(s))) / 100) : q.aff)}</div>
           <span class="q-btns"><button class="btn small primary" data-done="${q.slot}" ${lack ? 'disabled' : ''}>들어주기</button><button class="btn small" data-skip="${q.slot}">넘기기</button></span></div>`;
       })
       .join('');

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ANGLER_TITLE, SEORI_TITLES, CAPPED, CONST, FISH, HALL_NEED, MASTER_TITLE, SPECIALTIES, isSpecialty, popularOf, tablePct, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, PRICES, RES_IDS, RES_NAME, STORAGE_CAP, VIEW_W, kstDay, lookOf, pricePct, seoriTitle, type FishId, type ResId } from '../data/balance';
-import { BUILDING, BUILDINGS, ONLY_MONTH, PROP_TOTAL, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
+import { BUILDING, BUILDINGS, NEEDS, ONLY_MONTH, PROP_TOTAL, isProp, isReward, recipeOf, recipesOf, upgradable, type BuildingType } from '../data/buildings';
 import { GAMES, visibleMonuments, type GameStats } from '../data/monuments';
 import { goalText, josa } from '../data/goals';
 import { CAT_LAND_STAGE, CAT_PRICE, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, affLevel, type ResidentId } from '../data/residents';
@@ -248,7 +248,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let queue: Promise<unknown> = Promise.resolve();
   /**
    * 서버 일을 줄 세운다. 실패하면 까닭을 알리고 false.
-   * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 20초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다
+   * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 20초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다.
+   * 규칙 거절('not enough' · 'no request' …)도 대개 화면이 옛 상태라는 뜻이라 (다른 기기에서 한 일) 다시 읽는다 — 구경 중에는 내 마을을 읽지 않는다
    */
   function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true, ctx?: 'seori' | 'fish'): Promise<boolean> {
     const run = queue.then(async () => {
@@ -261,7 +262,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           toast(reason(e, state, ctx), 2600);
           sfx('fold');
         }
-        if (resync && !(e instanceof ApiError)) void reload();
+        if (resync && (!(e instanceof ApiError) || !visiting)) void reload();
         return false;
       }
     });
@@ -903,8 +904,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           // 기간 한정(귤 상자 = 12월): 그 달이 아니면 살 수 없다 (서버 날짜. 관리자는 언제나)
           const season = state.admin || inSeason(d.id, api.now());
           const more = canHaveMore(state, d.id) && season;
+          // 서버가 거절할 것을 미리 (덕장 → 호수 · 짓는 칸): 자리를 다 고른 뒤에야 거절되지 않게
+          const need = NEEDS[d.id];
+          const noNeed = !!need && !state.admin && !state.buildings.some((v) => v.type === need && standing(v));
+          const noSlot = d.buildSec > 0 && !slotFree(state);
           let side: string;
           if (!season) side = `<span class="lock">🍊 ${ONLY_MONTH[d.id]}월에만</span>`;
+          else if (more && noNeed) side = `<span class="lock">${BUILDING[need!].name}${josa(BUILDING[need!].name, '이', '가')} 있어야 해요</span>`;
+          else if (more && noSlot) side = `<span class="lock">짓는 칸이 다 찼어요</span>`;
           else if (more) side = `<button class="btn small primary" data-build="${d.id}">${d.kind === 'deco' || d.kind === 'road' ? '놓기' : '짓기'}</button>`;
           else if (next !== null && next > p.level) side = `<span class="lock">🔒 마을 레벨 ${next}</span>`;
           else side = `<span class="lock">${isProp(d.id) && propLeft(state) <= 0 ? `소품 ${PROP_TOTAL}개를 다 가졌어요` : '모두 가졌어요'}</span>`;
@@ -1056,7 +1063,10 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       dim.classList.add('casting');
       say.textContent = '찌를 던지는 중…';
       actions.innerHTML = '<button class="btn" data-close>그만두기</button><button class="btn primary" data-reel disabled>챔질!</button>';
-      api.fishCast(lakeId).then((r) => {
+      // 던지기는 줄(queue)에 선다: 먼저 보낸 수확 · 다시 읽기의 늦은 답이 기력을 쓴 상태를 덮지 않게
+      const sent = queue.then(() => api.fishCast(lakeId));
+      queue = sent.catch(() => undefined);
+      sent.then((r) => {
         // 창을 닫았어도 서버는 기력을 썼다: 상태는 늘 받는다
         apply(r.state);
         if (!dim.isConnected) return;
@@ -1202,6 +1212,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     return `<div class="dex-box"><b>특산품 도감 ${got.length} / ${SPECIALTIES.length}${isMaster(got.length) ? ` · 칭호 ${titleIcon('master', '🏺')}「${MASTER_TITLE}」` : ' · 다 만들면 칭호 「팔도 명인」과 명인의 장터 가판'}</b><div class="dex-row">${cells}</div></div>`;
   }
 
+  /** 창고 한 채의 용량 (그 레벨에서. 찍찍이가 일하는 창고는 더 크다 — storageCap 과 같은 셈) */
+  function storeCapOf(b: Building, level: number): number {
+    const base = STORAGE_CAP[level - 1];
+    return workplace(state, 'rat')?.id === b.id ? Math.floor((base * (100 + residentPct(state, 'rat'))) / 100) : base;
+  }
+
   function buildingPanel(b: Building): string {
     const d = BUILDING[b.type];
     const p = state.profile;
@@ -1212,7 +1228,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       // 보너스가 어디서 왔나: 그 건물에서 일하는 주민 · 정자 · 잔치
       const helpers = workersAt(state, b).filter((id) => RATE_WORKERS.includes(id));
       const byWorkers = helpers.reduce((n, id) => n + residentPct(state, id), 0);
-      const bonus = [...helpers.map((id) => `${RESIDENT[id].nick} +${residentPct(state, id)}%`), pct - byWorkers > 0 ? `정자 +${pct - byWorkers}%` : '', feasting(state, api.now()) ? `잔치 +${p.feastPct}%` : '']
+      const bonus = [...helpers.map((id) => `${RESIDENT[id].nick} +${residentPct(state, id)}%`), pct - byWorkers > 0 ? `정자 +${pct - byWorkers}%` : '', feasting(state, api.now()) ? `잔치 중엔 거둘 때 +${p.feastPct}% 더` : '']
         .filter(Boolean)
         .join(' · ');
       lines.push(`<p>${icon(d.product)} 한 시간에 <b>${num(effRate(state, b))}</b>개${bonus ? ` <small class="bonus">${bonus}</small>` : ''} · 최대 ${capSec(state) / 3600}시간 분량까지 쌓여요</p>`);
@@ -1225,7 +1241,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (b.type === 'lake') lines.push(lakeBox(b));
     if (b.type === 'shrine') lines.push(`<p>주민 부탁을 들어주면 오르는 친밀도가 <b>+${REQ.shrine_pct + REQ.shrine_pct_per * (b.level - 1)}%</b>${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p><p class="soft">마을의 상징이에요 · 번영도 +${d.points}</p>`);
     if (b.type === 'jisin') lines.push(`<p>번영도 <b>+${d.points + CONST.jisin_points_per * (b.level - 1)}</b>${b.state === 'building' ? ' (다 지은 뒤부터)' : ''}</p><p class="soft">${d.desc}</p>`);
-    if (b.type === 'storage') lines.push(`<p>창고 용량 <b>+${num(STORAGE_CAP[b.level - 1])}</b></p>`);
+    if (b.type === 'storage') lines.push(`<p>창고 용량 <b>+${num(storeCapOf(b, b.level))}</b>${workplace(state, 'rat')?.id === b.id ? ` <small class="bonus">${RESIDENT.rat.nick} +${residentPct(state, 'rat')}%</small>` : ''}</p>`);
     if (b.type === 'hall') lines.push(`<p>창고 용량 <b>${num(storageCap(state))}</b> · 동시에 짓기 <b>${slots(state)}</b>개 · 다른 건물은 레벨 <b>${b.level}</b>까지</p>`);
     if (b.type === 'house') {
       const next = nextResident(state);
@@ -1253,14 +1269,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         const c = { ...c0, coin: c0.coin - coal * CONST.charcoal_coin };
         const gate = upgradeGate(state, b);
         let block = '';
-        if (gate === 'village level') block = `마을 레벨 ${HALL_NEED[b.level - 1]}이 되면 올릴 수 있어요`;
+        if (gate === 'village level') block = `마을 레벨 ${HALL_NEED[b.level - 1]}${josa(String(HALL_NEED[b.level - 1]), '이', '가')} 되면 올릴 수 있어요`;
         else if (gate === 'hall level') block = '마을 회관 레벨을 먼저 올려 주세요';
         else if (!slotFree(state)) block = `짓는 중인 건물이 ${slots(state)}개예요`;
         else if (!canPay(p, c)) block = '자원이 모자라요';
         const gain = d.product
           ? ` · 한 시간에 ${num(Math.floor((effRate(state, { ...b, level: b.level + 1 }))))}개`
           : b.type === 'storage'
-            ? ` · 용량 +${num(STORAGE_CAP[b.level])}`
+            ? ` · 용량 +${num(storeCapOf(b, b.level + 1))}`
             : b.type === 'market'
               ? ` · 하루 ${num(MARKET_LIMIT[b.level])}닢까지`
               : recipeOf(b.type)
@@ -1337,7 +1353,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const rp = sheetEl.querySelector('[data-live="ripe"]');
     if (rp) rp.textContent = isRipe(b, now) ? '다 익었어요!' : `${duration((ripeAt(b) - now) / 1000)} 뒤에 익어요`;
     const fe = sheetEl.querySelector('[data-live="feast"]');
-    if (fe) fe.textContent = state.profile.feastUntil > now ? `${duration((state.profile.feastUntil - now) / 1000)} 남았어요` : '잔치가 끝났어요';
+    if (fe) {
+      // 잔치가 끝나면 판을 다시 그려 [잔치 열기] 를 보인다
+      if (state.profile.feastUntil <= now) return paintSheet();
+      fe.textContent = `${duration((state.profile.feastUntil - now) / 1000)} 남았어요`;
+    }
     const left = sheetEl.querySelector('[data-live="left"]');
     if (left && b.finishAt !== null) left.textContent = `${b.state === 'building' ? '짓는 중' : `레벨 ${b.level + 1}로 올리는 중`} · ${b.finishAt > now ? `${duration((b.finishAt - now) / 1000)} 남음` : '곧 끝나요'}`;
     const job = sheetEl.querySelector('[data-live="job"]');
@@ -1624,7 +1644,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       const more = maxCount(d.id, to) - maxCount(d.id, from);
       if (more <= 0) continue;
       if (maxCount(d.id, from) === 0) opened.push(`<li><b>${d.kind === 'main' ? '새 건물' : d.kind === 'special' ? '특별 건물' : '새 장식'}</b> ${d.name}</li>`);
-      else opened.push(`<li>${d.name} +${more}채</li>`);
+      else opened.push(`<li>${d.name} +${more}${d.kind === 'deco' || d.kind === 'road' ? '개' : '채'}</li>`);
     }
     HALL_NEED.forEach((l, i) => {
       if (l > from && l <= to) opened.push(`<li>마을 회관 레벨 ${i + 2}</li>`);
@@ -1731,6 +1751,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   };
 
   // 그림 불러오는 중 표시 (마을 땅 자리). 그림은 main.ts 가 로그인 · 마을 읽기 동안 미리 받기 시작했다 (art-files.ts)
+  /** Phaser 를 띄운 뒤 장면이 다 될 때까지 기다리는 상한 (미리 받기 15초 뒤 장면이 남은 그림을 받는 몫까지) */
+  const BOOT_WAIT_MS = 60000;
   let loadingEl: HTMLElement | null = document.createElement('div');
   loadingEl.className = 'field-loading';
   loadingEl.innerHTML = '<div class="spinner"></div><p>마을 그림 불러오는 중… <b>0%</b></p>';
@@ -1754,15 +1776,25 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   /** 미리 받은 몫 (0 ~ 1): 장면이 나머지를 받는 진행은 그 뒤에 잇는다 */
   let got = 0;
   const size = () => ({ w: Math.max(120, fieldEl.clientWidth), h: Math.max(120, fieldEl.clientHeight) });
+  /** 장면을 못 만들면(오래된 기기 · 그림 처리 오류 · 끝나지 않는 그림 요청) 표시를 걷고 다시 시도를 보인다 */
+  const bootFailed = () => {
+    if (!loadingEl) return;
+    loadingEl.innerHTML = '<p>마을을 그리지 못했어요.<br/><button class="btn primary" id="reboot">다시 시도</button></p>';
+    loadingEl.classList.add('failed');
+    loadingEl.querySelector('#reboot')?.addEventListener('click', () => location.reload());
+  };
   const boot = () => {
     try {
       start();
     } catch {
-      // 장면을 못 만들면(오래된 기기 · 그림 처리 오류) 표시를 걷고 다시 시도를 보인다
-      if (loadingEl) loadingEl.innerHTML = '<p>마을을 그리지 못했어요.<br/><button class="btn primary" id="reboot">다시 시도</button></p>';
-      loadingEl?.classList.add('failed');
-      loadingEl?.querySelector('#reboot')?.addEventListener('click', () => location.reload());
+      bootFailed();
+      return;
     }
+    // preload · create 는 나중에 따로 돈다: 거기서 던지거나 그림 요청이 끝나지 않으면 onReady 가 오지 않으므로 상한을 둔다
+    // (늦게라도 장면이 다 되면 ready 가 표시를 걷는다)
+    setTimeout(() => {
+      if (loadingEl && !loadingEl.classList.contains('failed')) bootFailed();
+    }, BOOT_WAIT_MS);
   };
   const start = () => {
     const { w, h } = size();

@@ -3,7 +3,7 @@ import { MONUMENTS, STAT_IDS } from '../src/data/monuments';
 import { BUILDING, isMonument, isReward } from '../src/data/buildings';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CONST, GRID_MAX, HALL_AT, LAND_SIZES, START_RES, kstDay } from '../src/data/balance';
+import { CONST, FISH, GRID_MAX, HALL_AT, LAND_SIZES, SPECIALTIES, START_RES, kstDay } from '../src/data/balance';
 import { BUILDINGS } from '../src/data/buildings';
 import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
 
@@ -342,7 +342,9 @@ describe('138 · 148: Edge Function village-action', () => {
     expect(j).toContain("'fishN', p.fish_n, 'fishAt', p.fish_at, 'fishDex', p.fish_dex, 'fishCast', p.fish_cast");
     const c = body('village_commit').replace(/\s+/g, ' ');
     expect(c).toContain("fish_cast = case when p ? 'fishCast' then nullif(p->'fishCast', 'null'::jsonb) else fish_cast end");
-    expect(sql).toContain('jsonb_array_length(fish_dex) <= 6');
+    // 도감 크기 제약은 SQL 숫자 — 물고기 · 특산품을 늘리면 마이그레이션도 (아니면 7번째에서 commit 이 500)
+    expect(sql).toContain(`jsonb_array_length(fish_dex) <= ${FISH.length}`);
+    expect(sql).toContain(`jsonb_array_length(spec_dex) <= ${SPECIALTIES.length}`);
     expect(fnSrc).toContain("action === 'seori' || action === 'fish_cast' ? roll100()");
     expect(fnSrc).toContain("const bite = action === 'fish_cast' ? biteMs() : undefined;");
     // 답 두 곳(바뀐 것 없음 · 저장한 뒤) 모두 hideCast
