@@ -6,7 +6,7 @@ import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP } from '../rules.
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
 import { ApiError, type FruitApi, type FruitInfo, type FinishResult, type RunReport } from '../net/api.ts';
 import { clearSprites, colorOf, drawFruit, fruitUrl, loadFruits, nameOf, rgbOf } from './art.ts';
-import { createFx } from './fx.ts';
+import { createFx, rgb } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBox, drawBox, drawLine, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
@@ -14,7 +14,24 @@ import { openThemes } from './theme-shop.ts';
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
 /** 큰 연쇄 · 수박 글자 (시아블록과 같은 분홍) */
 const TEXT_PINK = '#FFB3C8';
-const PRAISE = ['', '', '좋아요', '멋져요', '대단해요'];
+/** 연쇄 단계: 2 · 3 · 5 · 8 연쇄에서 한 단계씩 오른다 (글자 색 · 칭찬 · 고리와 테두리 빛의 색 'r,g,b') */
+const COMBO = [
+  { col: WHITE, rgb: '255,255,255', praise: '' },
+  { col: GOLD_LIGHT, rgb: rgb(COLOR.primaryLight), praise: '좋아요!' },
+  { col: css(COLOR.accent), rgb: rgb(COLOR.accent), praise: '멋져요!' },
+  { col: TEXT_PINK, rgb: rgb(COLOR.pink), praise: '과일 폭풍!' },
+  // 8연쇄부터 글자는 무지개로 돈다 (col 은 쓰이지 않음) — 고리 · 테두리 빛은 무지개의 보라
+  { col: TEXT_PINK, rgb: '190,140,255', praise: '과일 대폭발!' },
+];
+const comboTier = (chain: number) => (chain >= 8 ? 4 : chain >= 5 ? 3 : chain >= 3 ? 2 : chain >= 2 ? 1 : 0);
+/** 연쇄 효과음이 올라가는 음계 (반음 수: 도 레 미 솔 라 도 레 미) — 2연쇄부터 한 칸씩 */
+const COMBO_SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+/** 수박 고리 색: 껍질 초록 · 속살 분홍 · 흰색 */
+const MELON_RGB = [rgb(COLOR.win), rgb(COLOR.pink), '255,255,255'];
+/** 합쳐져 생긴 과일의 '뽁' 등장 (틱) */
+const POP_TICKS = 16;
+/** 등장 크기: 작게 시작해 부풀었다가 한 번 출렁이고 제 크기로 (t 0~1). 큰 과일일수록 더 부푼다 */
+const popScale = (t: number, level: number) => 1 - Math.pow(1 - t, 3) * 0.3 + Math.sin(t * Math.PI * 2.2) * (1 - t) * (0.16 + level * 0.012);
 /** 끝날 때 과일이 위에서부터 회색으로 바뀌는 시간 (초) */
 const DIE_SEC = 1.3;
 
@@ -296,31 +313,21 @@ export function startApp(opts: AppOpts) {
     // 단계가 높을수록 음이 높아진다
     sfx('fruitMerge', { rate: Math.min(2, 0.8 + ev.level * 0.1), volume: Math.min(1, 0.6 + ev.level * 0.04) });
     vibe(Math.min(40, 8 + ev.level * 3));
-    fx.juice(rgbOf(ev.level), ev.x, ev.y, 8 + ev.level * 2, r);
+    // 과즙 방울 + 파편 + 과일 색 고리 + 번쩍임 (큰 과일일수록 크게)
+    fx.burst(rgbOf(ev.level), ev.x, ev.y, r, ev.level);
     const size = Math.min(34, 15 + ev.level * 1.6);
     fx.text('+' + fmt(ev.points), Math.max(24, Math.min(BOX_W - 24, ev.x)), Math.max(LINE_Y * 0.5, ev.y - r - 6), size, WHITE, undefined, 1.3);
-    if (ev.chain >= 2) {
-      const big = ev.chain >= 5, col = big ? TEXT_PINK : GOLD_LIGHT;
-      if (big) vibe([40, 30, 60]);
-      sfx('fruitChain', { rate: Math.min(1.7, 0.9 + ev.chain * 0.09), volume: 0.75 });
-      const sz = Math.min(92, 28 + (ev.chain - 1) * 8), sub = Math.min(32, 16 + ev.chain * 2);
-      fx.text(ev.chain + ' 연쇄!', BOX_W / 2, BOX_H * 0.36, sz, col, 'combo');
-      fx.text(big ? '과일 폭풍!' : PRAISE[Math.min(4, ev.chain)] + '!', BOX_W / 2, BOX_H * 0.36 + sz * 0.55 + sub * 0.7, sub, col, 'praise');
-    }
+    if (ev.chain >= 2) comboFx(ev);
     if (ev.first && lv === TOP) {
       // 이번 판 첫 수박
-      shake = 16;
+      melonFx(ev.x, ev.y, '수박 완성!', 58, 1);
       sfx('fruitMelon');
       vibe([30, 40, 30, 40, 80]);
-      fx.text('수박 완성!', BOX_W / 2, BOX_H * 0.6, 50, TEXT_PINK, 'melon', 0.55);
-      fx.sparkle(ev.x, ev.y, 60);
     } else if (!ev.made) {
       // 수박 둘이 합쳐져 사라짐
-      shake = 20;
+      melonFx(ev.x, ev.y, '수박 팡!', 62, 1.2);
       sfx('fruitMelon', { rate: 1.2 });
       vibe([40, 40, 100]);
-      fx.text('수박 팡!', BOX_W / 2, BOX_H * 0.6, 54, TEXT_PINK, 'melon', 0.55);
-      fx.sparkle(ev.x, ev.y, 80);
     } else if (ev.level >= 6) shake = Math.max(shake, ev.level - 2);
     if (!passedBest && bestAtStart > 0 && W.score > bestAtStart) {
       passedBest = true;
@@ -329,6 +336,56 @@ export function startApp(opts: AppOpts) {
       fx.sparkle(BOX_W / 2, BOX_H * 0.24, 40);
       bgm('boss');
     }
+  }
+  /** 연쇄 연출: 수가 오를수록 글자가 커지고 색이 바뀌며 (금 → 주황 → 분홍 → 무지개), 3 · 5 · 8 연쇄에 들어설 때 한 번씩 더 터진다 */
+  function comboFx(ev: MergeEvent) {
+    const n = ev.chain, tier = comboTier(n), t = COMBO[tier];
+    const cx = BOX_W / 2, cy = BOX_H * 0.36;
+    // 음계를 한 칸씩 올라간다 (끝 음에서 멈춤)
+    const rate = Math.pow(2, COMBO_SCALE[Math.min(COMBO_SCALE.length - 1, n - 2)] / 12) * 0.9;
+    sfx('fruitChain', { rate, volume: 0.75 });
+    const sz = Math.min(92, 30 + (n - 1) * 8), sub = Math.min(32, 16 + n * 2);
+    fx.text(n + ' 연쇄!', cx, cy, sz, t.col, 'combo', 1, { rainbow: tier >= 4, wob: tier >= 3 });
+    fx.text(t.praise, cx, cy + sz * 0.55 + sub * 0.7, sub, t.col, 'praise', 1, { rainbow: tier >= 4 });
+    // 이어지는 동안: 합쳐진 자리에 별, 5연쇄부터 테두리가 빛난다
+    if (tier >= 2) fx.sparkle(ev.x, ev.y, 4 + tier * 3, 0.7 + tier * 0.15);
+    if (tier >= 3) { fx.glow(t.rgb, 0.7 + (tier - 3) * 0.3); vibe([40, 30, 60]); }
+    // 문턱에 들어서는 순간
+    if (n === 3) {
+      fx.ring(cx, cy, 20, 150, t.rgb, 5, 26);
+      fx.sparkle(cx, cy, 14, 1.1);
+      shake = Math.max(shake, 5);
+    } else if (n === 5) {
+      // 문턱의 덧소리는 다른 소리로 (fruitChain 을 또 내면 소리 간격 제한에 걸려 다음 연쇄의 음이 빠진다)
+      sfx('fruitBuy', { rate: 1, volume: 0.45, delay: 90 });
+      fx.flash(t.rgb, 0.22);
+      fx.ring(cx, cy, 20, 190, t.rgb, 7, 30);
+      fx.after(6, () => fx.ring(cx, cy, 20, 230, '255,255,255', 3, 30));
+      fx.sparkle(cx, cy, 26, 1.4);
+      fx.confetti(30, BOX_H - 10, 12, 1.5); fx.confetti(BOX_W - 30, BOX_H - 10, 12, 1.5);
+      shake = Math.max(shake, 9);
+    } else if (n === 8) {
+      sfx('fruitBuy', { rate: 1.34, volume: 0.5, delay: 90 });
+      fx.flash('255,255,255', 0.4);
+      for (let i = 0; i < 3; i++) fx.after(i * 7, () => fx.ring(cx, cy, 20, 200 + i * 50, COMBO[2 + i].rgb, 8 - i * 2, 32));
+      fx.sparkle(cx, cy, 40, 1.7);
+      fx.confetti(30, BOX_H - 10, 18, 1.7); fx.confetti(BOX_W - 30, BOX_H - 10, 18, 1.7); fx.confetti(cx, BOX_H - 10, 14, 1.9);
+      shake = Math.max(shake, 14);
+      vibe([40, 30, 40, 30, 90]);
+    }
+  }
+  /** 수박 연출: 판이 흔들리고 번쩍, 고리 세 겹 + 반짝이가 세 번 터지고 색종이가 솟는다 */
+  function melonFx(X: number, Y: number, title: string, size: number, power: number) {
+    shake = Math.max(shake, 18 * power);
+    fx.flash('255,255,255', 0.45);
+    fx.glow(MELON_RGB[0], 1);
+    const R = radiusOf(TOP);
+    for (let i = 0; i < 3; i++) fx.after(i * 6, () => fx.ring(X, Y, R * 0.6, R * (1.9 + i * 0.7), MELON_RGB[i], 9 - i * 2, 34));
+    fx.sparkle(X, Y, 44, 1.2 * power);
+    fx.after(10, () => fx.sparkle(X, Y, 30, 1.7 * power));
+    fx.after(22, () => { fx.sparkle(X, Y, 24, 2.1 * power); fx.confetti(X, Y, 26, 1.3 * power); });
+    fx.confetti(40, BOX_H - 10, 14, 1.8); fx.confetti(BOX_W - 40, BOX_H - 10, 14, 1.8);
+    fx.text(title, BOX_W / 2, BOX_H * 0.6, size, TEXT_PINK, 'melon', 0.5, { rainbow: true, wob: true });
   }
   /** 한 틱 진행 */
   function tick() {
@@ -444,9 +501,16 @@ export function startApp(opts: AppOpts) {
       const p = f.body.position;
       // 합쳐져 생긴 과일은 살짝 커졌다 줄어든다
       const age = w.tick - f.born;
-      const s = f.merged && age < 12 ? 1 + Math.sin((age / 12) * Math.PI) * 0.16 - (1 - age / 12) * 0.25 : 1;
+      // (판이 멈춘 동안에는 틱이 가지 않으므로 등장 연출을 그리지 않는다 — 부풀다 만 채 하얗게 굳어 보이지 않게)
+      const fresh = f.merged && phase === 'play';
+      const s = fresh && age < POP_TICKS ? popScale(age / POP_TICKS, f.level) : 1;
       const grey = dead && dieT * (BOX_H / DIE_SEC) > p.y - f.r;
       drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
+      // 갓 생긴 과일은 하얗게 빛나다 제 색으로
+      if (fresh && age < 9) {
+        x.globalAlpha = (1 - age / 9) * 0.6; x.fillStyle = WHITE;
+        x.beginPath(); x.arc(p.x, p.y, f.r * s, 0, 7); x.fill(); x.globalAlpha = 1;
+      }
     }
     decorateBox(x, T);
     fx.draw(x, k);
@@ -510,5 +574,5 @@ export function startApp(opts: AppOpts) {
   void loadFruits().then(() => { clearSprites(); needRedraw = true; ringKey = ''; nextShown = 0; drawLogo($<HTMLCanvasElement>('logoArt')); });
   void api.flush().then(n => { if (n) void refreshInfo(); });
   requestAnimationFrame(frame);
-  if (local) (window as unknown as Record<string, unknown>).__fruit = { get W() { return W; }, get phase() { return phase; }, drop: (x: number) => { aimX = x; tryDrop(); }, startRun, get texts() { return fx.texts; }, get result() { return lastResult; } };
+  if (local) (window as unknown as Record<string, unknown>).__fruit = { get W() { return W; }, get phase() { return phase; }, drop: (x: number) => { aimX = x; tryDrop(); }, startRun, fx, effects, get texts() { return fx.texts; }, get result() { return lastResult; } };
 }

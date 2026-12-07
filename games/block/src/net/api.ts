@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { VerifyError, verifyRun, type Move } from '../rules.ts';
+import {
+  MISSION_BONUS, MISSION_POOL, MISSION_REWARD, STAT_KEYS, mergeStats, missionsOf, VerifyError, verifyRun,
+  type MissionStats, type Move, type StatKey, type Tier,
+} from '../rules.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
 import { worldSupabase } from './world.ts';
 
@@ -8,6 +11,7 @@ import { worldSupabase } from './world.ts';
  *   block_state() → { best, bestAt, weekBest, siaCoins, weekTop: { name, score } | null }
  *   block_start() → { run, seed }
  *   block_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
+ *   block_missions() → MissionView (20261207045257_block_daily_missions.sql) — 오늘의 미션 3개 + 내 진행. 보상은 block-finish 가 판을 받을 때 서버가 준다
  *   block_themes() · block_buy_theme(theme) · block_set_theme(theme) (129_block_themes.sql) → 테마 (꾸미기)
  *   block-finish (Edge Function) { rules, runId, log, score } → FinishResult
  *     서버가 시드부터 놓기 기록을 다시 돌려 점수를 정한다. 기기 점수와 다르면 랭킹에 넣지 않는다 (verified false).
@@ -61,6 +65,21 @@ export interface FinishResult {
   siaCoins: number;
   /** 오늘의 도전 판이면 그날 기록 · 순위 */
   daily: DailyResult | null;
+  /** 하루 미션 (서버가 확인한 판만 셈 — 아니면 null) */
+  missions: MissionView | null;
+}
+/** 하루 미션 하나 + 진행 */
+export interface MissionRow { id: string; tier: Tier; stat: StatKey; need: number; have: number; done: boolean }
+export interface MissionView {
+  day: string;
+  list: MissionRow[];
+  /** 3개 다 깬 보너스를 받았나 */
+  bonus: boolean;
+  /** 오늘 미션으로 받은 시아코인 */
+  coins: number;
+  /** 이 판으로 받은 시아코인 · 새로 깬 미션 id (홈에서 불러온 값은 0 · []) */
+  gained: number;
+  newly: string[];
 }
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
@@ -77,6 +96,8 @@ export interface BlockApi {
   flush(): Promise<number>;
   /** 보내기 전에 끝난 판을 먼저 기기에 보관 (끝나는 연출 중에 앱을 닫아도 남게) */
   keep(report: RunReport): void;
+  /** 오늘의 미션 + 내 진행 */
+  missions(): Promise<MissionView>;
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   /** 산 테마로 바꾸기 → 지금 테마 */
@@ -110,7 +131,7 @@ export function weekOf(ms: number): string {
 // ---------- 테스트 모드 (이 기기에만) ----------
 
 export function createLocalApi(store: Store, key = 'siablock:local', now: () => number = Date.now, seedOf?: () => number, coins?: number | null): BlockApi {
-  type Save = { best: number; bestAt: string | null; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number; day?: string }>; owned?: string[]; theme?: string; daily?: Record<string, number> };
+  type Save = { best: number; bestAt: string | null; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number; day?: string }>; owned?: string[]; theme?: string; daily?: Record<string, number>; mis?: { day: string; stats: Partial<MissionStats>; done: string[]; bonus: boolean; coins: number } };
   const load = (): Save => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
@@ -121,6 +142,18 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
   const save = (s: Save) => { try { store.setItem(key, JSON.stringify(s)); } catch { /* 저장 못 해도 계속 */ } };
   if (coins != null) { const s = load(); s.coins = coins; save(s); }
   const themeInfo = (s: Save): ThemeInfo => ({ owned: [...(s.owned ?? [])], current: s.theme ?? 'basic', price: THEME_PRICE, siaCoins: s.coins });
+  const misOf = (s: Save, day: string) => (s.mis?.day === day ? s.mis : { day, stats: {}, done: [], bonus: false, coins: 0 });
+  /** 확인된 판 하나를 오늘 미션에 더한다 (서버 _block_mission_add 와 같은 셈) */
+  const addMissions = (s: Save, run: MissionStats): MissionView => {
+    const m = misOf(s, kstDay(now()));
+    const stats = mergeStats(m.stats, run);
+    const newly: string[] = [];
+    let gain = 0;
+    for (const x of missionsOf(m.day)) if (!m.done.includes(x.id) && stats[x.stat] >= x.need) { m.done.push(x.id); newly.push(x.id); gain += MISSION_REWARD; }
+    if (m.done.length >= 3 && !m.bonus) { m.bonus = true; gain += MISSION_BONUS; }
+    m.stats = stats; m.coins += gain; s.coins += gain; s.mis = m;
+    return missionView(m.day, stats, m.done, m.bonus, m.coins, gain, newly);
+  };
   const thisWeek = (s: Save) => { const w = weekOf(now()); if (s.week !== w) { s.week = w; s.weekBest = 0; } return s; };
   return {
     async state() {
@@ -159,22 +192,28 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
         const improved = verified && (old == null || v.score > old);
         if (improved) s.daily = { [meta.day]: v.score };
         s.coins += 1;
+        const missions = verified ? addMissions(s, v.stats) : null;
         save(s);
         const best = s.daily?.[meta.day] ?? null;
         return {
           score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest: false, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins,
-          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false },
+          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false }, missions,
         };
       }
       const newBest = verified && v.score > s.best;
       if (newBest) { s.best = v.score; s.bestAt = new Date(now()).toISOString(); }
       if (verified && v.score > s.weekBest) s.weekBest = v.score;
       s.coins += 1;
+      const missions = verified ? addMissions(s, v.stats) : null;
       save(s);
-      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins, daily: null };
+      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins, daily: null, missions };
     },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
+    async missions() {
+      const m = misOf(load(), kstDay(now()));
+      return missionView(m.day, mergeStats(m.stats, {}), m.done, m.bonus, m.coins, 0, []);
+    },
     async themes() { return themeInfo(load()); },
     async buyTheme(id) {
       if (!(THEME_IDS as readonly string[]).includes(id)) throw new ApiError('bad theme');
@@ -238,12 +277,37 @@ export function normalizeDaily(d: unknown): DailyResult | null {
   if (typeof o.day !== 'string') return null;
   return { day: o.day, best: numOrNull(o.best), place: numOrNull(o.place), total: num(o.total), improved: o.improved === true, late: o.late === true };
 }
+/** 그날 미션 3개 + 진행 (테스트 모드 · 시험) */
+export function missionView(day: string, stats: Partial<MissionStats>, done: readonly string[], bonus: boolean, coins: number, gained: number, newly: string[]): MissionView {
+  return {
+    day, bonus, coins, gained, newly,
+    list: missionsOf(day).map(m => ({ ...m, have: Math.max(0, Math.floor(Number(stats[m.stat]) || 0)), done: done.includes(m.id) })),
+  };
+}
+export function normalizeMissions(d: unknown): MissionView | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (typeof o.day !== 'string' || !Array.isArray(o.list)) return null;
+  const list: MissionRow[] = [];
+  for (const x of o.list as Record<string, unknown>[]) {
+    // 표는 화면과 서버가 같다. 모르는 미션(새 버전 서버)은 서버가 준 통계 · 목표로 그대로 보인다
+    const known = MISSION_POOL.find(m => m.id === x?.id);
+    const stat = (STAT_KEYS as readonly string[]).includes(String(x?.stat)) ? (x.stat as StatKey) : known?.stat;
+    if (!x || typeof x.id !== 'string' || !stat) continue;
+    const tier = num(x.tier, known?.tier ?? 0);
+    list.push({ id: x.id, tier: (tier === 1 || tier === 2 ? tier : 0) as Tier, stat, need: Math.max(1, num(x.need, known?.need ?? 1)), have: Math.max(0, num(x.have)), done: x.done === true });
+  }
+  return {
+    day: o.day, list, bonus: o.bonus === true, coins: num(o.coins), gained: num(o.gained),
+    newly: Array.isArray(o.newly) ? o.newly.filter((v): v is string => typeof v === 'string') : [],
+  };
+}
 export function normalizeFinish(d: unknown): FinishResult {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
     score: num(o.score), verified: o.verified !== false, best: num(o.best), weekBest: num(o.weekBest), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
-    daily: normalizeDaily(o.daily),
+    daily: normalizeDaily(o.daily), missions: normalizeMissions(o.missions),
   };
 }
 
@@ -314,6 +378,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return { run, seed: num(d.seed), day: typeof d.day === 'string' ? d.day : undefined, dailyBest: numOrNull(d.best) };
     },
     async themes() { return normalizeThemes(await call('block_themes')); },
+    async missions() {
+      const m = normalizeMissions(await call('block_missions'));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async buyTheme(id) {
       const d = (await call('block_buy_theme', { p_theme: id })) as Record<string, unknown>;
       const r = d?.reason;
