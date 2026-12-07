@@ -130,7 +130,9 @@ begin
       ('bubble', 'select 1 from public.bubble_solo_ranking where place = 1 and user_id = $1'),
       ('war', 'select 1 from public.war_ranking where place = 1 and mode = ''pvp'' and user_id = $1'),
       ('dungeon', 'select 1 from public.dungeon_solo_ranking where place = 1 and user_id = $1'),
-      ('tank', 'select 1 from public.player_points where user_id = $1 and wins > 0 and wins = (select max(wins) from public.player_points)'),
+      -- 탱크 승수: 로비와 같은 순서 (승수 → 승률, wallet.js tankWinRanking). 둘 다 같으면 함께 1등
+      ('tank', 'select 1 from public.player_points m where m.user_id = $1 and m.wins > 0 and not exists (select 1 from public.player_points o
+                where o.wins > m.wins or (o.wins = m.wins and o.wins::numeric / greatest(o.wins + o.losses, 1) > m.wins::numeric / greatest(m.wins + m.losses, 1)))'),
       ('tank', 'select 1 from public.target_scores where user_id = $1 and best > 0 and best = (select max(best) from public.target_scores)'),
       ('casino', 'select 1 from public.wallets where user_id = $1 and chips > 10000 and chips = (select max(chips) from public.wallets)'),
       ('matgo', 'select 1 from public.wallets where user_id = $1 and nyang > 10000 and nyang = (select max(nyang) from public.wallets)')
@@ -141,7 +143,7 @@ begin
       execute 'select exists (' || b.q || ')' into hit using p_user;
       if hit then n := n + 1; end if;
     exception when others then
-      null; -- 그 판을 못 읽으면 세지 않는다
+      raise warning '_ach_firsts %: %', b.game, sqlerrm; -- 그 판을 못 읽으면 세지 않는다 (표 이름이 바뀌었으면 로그에 남는다)
     end;
   end loop;
   return n;
@@ -161,7 +163,7 @@ begin
     select s || coalesce(jsonb_object_agg('plays_' || g, n), '{}'::jsonb) into s
     from (select case when game in ('poker', 'holdem', 'blackjack', 'roulette') then 'casino' else game end as g, count(*)::bigint as n
           from public.sia_coin_logs where user_id = p_user group by 1) t;
-  exception when others then null;
+  exception when others then raise warning '_ach_stats plays: %', sqlerrm;
   end;
   for q in
     select * from (values
@@ -216,7 +218,7 @@ begin
       execute q.sql into v using p_user;
       if v is not null then s := s || jsonb_build_object(q.k, v); end if;
     exception when others then
-      null; -- 그 게임 표를 못 읽으면 그 값만 뺀다
+      raise warning '_ach_stats %: %', q.k, sqlerrm; -- 그 게임 표를 못 읽으면 그 값만 뺀다 (표 · 열 이름이 바뀌었으면 로그에 남는다)
     end;
   end loop;
   return s || jsonb_build_object('firsts', public._ach_firsts(p_user));
@@ -231,6 +233,15 @@ language sql immutable as $$
   where key not like 'plays%' and key not in ('days', 'streak', 'coins', 'tried', 'shop')
 $$;
 revoke all on function public._ach_public_stats(jsonb) from public, anon, authenticated;
+
+-- 업적 목록 + 진행도 (check_achievements · 내 get_profile)
+create or replace function public._ach_list(p_user uuid, p_stats jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', d.id, 'game', d.game, 'have', least(coalesce((p_stats ->> d.stat)::numeric, 0), d.need), 'need', d.need, 'at', a.achieved_at) order by d.ord), '[]'::jsonb)
+  from public._ach_defs() d left join public.user_achievements a on a.user_id = p_user and a.ach_id = d.id
+$$;
+revoke all on function public._ach_list(uuid, jsonb) from public, anon, authenticated;
 
 -- ---------- 5. 업적 확인 (로비에 들어올 때) ----------
 create or replace function public.check_achievements() returns jsonb
@@ -252,9 +263,7 @@ begin
   select coalesce(jsonb_agg(ach_id), '[]'::jsonb) into fresh from got;
   return jsonb_build_object(
     'fresh', fresh,
-    'list', (select coalesce(jsonb_agg(jsonb_build_object(
-        'id', d.id, 'game', d.game, 'have', least(coalesce((st ->> d.stat)::numeric, 0), d.need), 'need', d.need, 'at', a.achieved_at) order by d.ord), '[]'::jsonb)
-      from public._ach_defs() d left join public.user_achievements a on a.user_id = me and a.ach_id = d.id),
+    'list', public._ach_list(me, st),
     'title', (select title from public.user_style where user_id = me),
     'stats', st);
 end $$;
@@ -418,6 +427,8 @@ begin
                from public.user_achievements a where a.user_id = p_user),
     'stats', case when p.id = me then st else public._ach_public_stats(st) end,
     'firsts', coalesce((st ->> 'firsts')::int, 0),
+    -- 내 것이면 업적 진행도도 (프로필을 열 때 check_achievements 로 다시 세지 않게)
+    'list', case when p.id = me then public._ach_list(p_user, st) end,
     'cat', exists (select 1 from public.owned_characters where user_id = p_user and character_id = 'cat'));
 end $$;
 revoke all on function public.get_profile(uuid) from public, anon;

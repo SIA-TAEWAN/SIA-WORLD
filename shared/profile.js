@@ -37,6 +37,7 @@ async function flush() {
   wantNames = new Set([...wantNames].slice(200));
   const done = waiters;
   waiters = [];
+  let ok = true;
   try {
     if (ids.length || names.length) {
       const { data, error } = await supabase.rpc('get_public_profiles', { p_ids: ids, p_names: names });
@@ -47,20 +48,20 @@ async function flush() {
       names.forEach((nm) => { if (!byNick.has(nm)) byNick.set(nm, null); });
     }
   } catch {
-    /* 못 받으면 꾸미기 없이 */
+    ok = false; // 못 받으면 꾸미기 없이 (다음에 다시 묻는다)
   }
   if (wantIds.size || wantNames.size) flushTimer = window.setTimeout(flush, 0);
-  done.forEach((f) => f());
+  done.forEach((f) => f(ok));
 }
-/** 아직 모르는 사람들을 받아 온다 (같은 순간의 요청은 하나로 묶는다) */
+/** 아직 모르는 사람들을 받아 온다 (같은 순간의 요청은 하나로 묶는다). 못 받았으면 false 로 끝난다 */
 export function loadPublicProfiles(ids = [], names = []) {
   for (const id of ids) if (UUID_RE.test(id) && !byId.has(id)) wantIds.add(id);
   for (const nm of names) if (nm && !byNick.has(nm)) wantNames.add(nm);
-  if (!wantIds.size && !wantNames.size) return Promise.resolve();
-  return new Promise((res) => {
+  if (!wantIds.size && !wantNames.size) return Promise.resolve(true);
+  return /** @type {Promise<boolean>} */ (new Promise((res) => {
     waiters.push(res);
     if (!flushTimer) flushTimer = window.setTimeout(flush, 30);
-  });
+  }));
 }
 /** 받아 둔 사람 (없으면 null) */
 export const publicProfile = (id, nickname) => (id && byId.get(id)) || (nickname && byNick.get(nickname)) || null;
@@ -158,7 +159,7 @@ const CSS = `
 .sia-prof .pf-item .pv .sia-nick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sia-prof .pf-item .pv.rowpv { justify-content: flex-start; }
 .sia-prof .pf-item .pv.rowpv.row-gold { background: #fff4c2; box-shadow: inset 4px 0 0 #ffd34d; }
-.sia-prof .pf-item .pv.rowpv.row-sky { background: #eaf6ff; box-shadow: inset 4px 0 0 #4aa8ff; }
+.sia-prof .pf-item .pv.rowpv.row-sky { background: rgba(159, 214, 255, .35); box-shadow: inset 4px 0 0 #4aa8ff; }
 .sia-prof .pf-item .pv.rowpv.row-twinkle { box-shadow: inset 4px 0 0 #ff4d6d; animation: sia-twinkle 1.6s ease-in-out infinite; }
 .sia-prof .pf-item b { font-weight: normal; font-size: 14px; overflow-wrap: anywhere; }
 .sia-prof .pf-item small { font-size: 11px; color: #8a6a4a; overflow-wrap: anywhere; word-break: keep-all; flex: 1; }
@@ -257,8 +258,9 @@ export function watchRankRows(table, meId = null) {
       else if (!uid && text) names.push(text); // data-uid 가 비지 않았는데 uuid 가 아니면(예전 시아탱크 기록) 찾지 않는다
       return { tr, cell, uid: UUID_RE.test(uid) ? uid : '', text };
     });
-    await loadPublicProfiles(ids, names);
-    if (my !== seq) return;
+    const ok = await loadPublicProfiles(ids, names);
+    // 못 받았으면 줄에 표시를 남기지 않는다 (다음에 표가 바뀔 때 다시 붙인다)
+    if (my !== seq || !ok) return;
     for (const w of who) {
       if (!w.tr.isConnected || w.tr.dataset.deco) continue;
       w.tr.dataset.deco = '1';
@@ -297,9 +299,10 @@ function decorateCell(cell, tr, p, meId) {
 let lobby = null;
 /**
  * 로비 닉네임 알약에 칭호 · 꾸미기를 그리고, 업적을 확인해 새로 깬 것을 알린다. 알약을 누르면 내 프로필.
- *   user: getCurrentUser() 결과, pill: 알약 버튼, onEditNickname: 프로필의 '✏️ 닉네임' 단추가 부를 함수 (로비의 닉네임 바꾸기 창)
+ *   user: getCurrentUser() 결과, pill: 알약 버튼, onEditNickname: 프로필의 '✏️ 닉네임' 단추가 부를 함수 (로비의 닉네임 바꾸기 창),
+ *   after: 이것이 끝난 뒤에 업적을 센다 (로비의 출석 받기 — 오늘 출석이 적힌 뒤에 세야 출석 업적이 그날 바로 열린다)
  */
-export function mountLobbyProfile({ user, pill, onEditNickname }) {
+export function mountLobbyProfile({ user, pill, onEditNickname, after = null }) {
   unmountLobbyProfile();
   if (!user || !pill) return;
   ensureStyle();
@@ -318,7 +321,8 @@ export function mountLobbyProfile({ user, pill, onEditNickname }) {
   const refresh = async () => {
     await loadPublicProfiles([user.userId]);
     paint();
-    if (me.alive) applyLobbyStyle(await myLobbyStyle());
+    const lobbyStyle = await myLobbyStyle();
+    if (me.alive) applyLobbyStyle(lobbyStyle);
   };
   me.listener = () => void refresh();
   changeListeners.add(me.listener);
@@ -327,7 +331,8 @@ export function mountLobbyProfile({ user, pill, onEditNickname }) {
   paint();
   void refresh();
   // 업적 확인: 새로 깬 것은 하나씩 알림 (누르면 내 프로필의 업적 칸)
-  void checkAchievements().then((r) => {
+  void Promise.resolve(after).catch(() => {}).then(() => (me.alive ? checkAchievements() : null)).then((r) => {
+    if (!r) return;
     if (!me.alive || !r.fresh.length) return;
     showAchievementToasts(r.fresh, () => openProfile(user.userId, { meId: user.userId, onEditNickname, tab: 'ach' }));
   }).catch(() => {});
@@ -343,6 +348,7 @@ export function unmountLobbyProfile() {
   lobby = null;
   applyLobbyStyle(null);
   toastQueue = [];
+  toastOn = false;
   document.querySelector('.sia-ach-toast')?.remove();
 }
 /** 내 로비 배경 무늬는 공개 프로필에 실리지 않는다 → 상점 상태에서 */
@@ -375,7 +381,11 @@ function showAchievementToasts(ids, onOpen) {
     t.append(el('span', 'ae', many ? '🏅' : a.emoji), tx);
     t.addEventListener('click', () => { t.remove(); toastQueue = []; toastOn = false; onOpen(); });
     document.body.append(t);
-    window.setTimeout(() => { if (t.isConnected) { t.remove(); next(); } }, 3200);
+    window.setTimeout(() => {
+      if (!t.isConnected) return; // 눌렀거나 로그아웃으로 거둔 알림
+      t.remove();
+      next();
+    }, 3200);
   };
   next();
 }
@@ -424,10 +434,10 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
     const { data, error } = await supabase.rpc('get_profile', { p_user: userId });
     if (error || !data) throw new Error('profile');
     st.prof = data;
+    st.list = Array.isArray(data.list) ? data.list.filter((a) => ACHIEVEMENTS[a.id]) : [];
     /** @type {Promise<unknown>[]} */
     const jobs = [loadGameOpen().then((m) => (st.open = m)).catch(() => (st.open = Object.fromEntries(GAMES.map((g) => [g.id, g.open]))))];
     if (data.me) {
-      jobs.push(checkAchievements().then((r) => { st.list = r.list; if (r.fresh.length) st.prof.earned = [...(st.prof.earned ?? []), ...r.fresh.map((id) => ({ id }))]; }).catch(() => {}));
       jobs.push(loadShop().then((s) => (st.shop = s)).catch(() => {}));
     }
     await Promise.all(jobs);

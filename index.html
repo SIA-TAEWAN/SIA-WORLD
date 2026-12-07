@@ -1040,7 +1040,6 @@
     function showLobby(user) {
       lobbyUser = user;
       $('#me').textContent = `${user.nickname}님`;
-      mountLobbyProfile({ user, pill: $('#me'), onEditNickname: openNick });
       $('#admin-err').textContent = '';
       gameOrder = readGameOrder(user.userId);
       readSeen(user.userId);
@@ -1052,7 +1051,8 @@
       mountSoundButton();
       // 지금 누가 어디에 있나 (한 번만 구독. 로비 채널에는 내 닉네임을 올린다)
       startWatchingWorld(user);
-      void loadWallet(user);
+      // 칭호 · 꾸미기 알약 + 업적 확인 (오늘 출석을 받은 뒤에 센다: 출석 업적이 그날 바로 열리게)
+      mountLobbyProfile({ user, pill: $('#me'), onEditNickname: openNick, after: loadWallet(user) });
       void loadNotice();
       void loadAccounts(user);
       renderCat();

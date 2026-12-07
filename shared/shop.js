@@ -73,7 +73,7 @@ const CSS = `
 /* 랭킹 줄 */
 .sia-rank tr.row-gold > td { background: #fff4c2; }
 .sia-rank tr.row-gold > td:first-child { box-shadow: inset 4px 0 0 #ffd34d; }
-.sia-rank tr.row-sky > td { background: #eaf6ff; }
+.sia-rank tr.row-sky > td { background: rgba(159, 214, 255, .35); }
 .sia-rank tr.row-sky > td:first-child { box-shadow: inset 4px 0 0 #4aa8ff; }
 .sia-rank tr.row-twinkle > td { animation: sia-twinkle 1.6s ease-in-out infinite; }
 .sia-rank tr.row-twinkle > td:first-child { box-shadow: inset 4px 0 0 #ff4d6d; }
