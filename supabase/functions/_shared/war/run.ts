@@ -22,9 +22,11 @@
  * 전투 · 액션 씨앗은 지도 상태가 정한다 (pending.seed). 막기도 같은 pending.seed 로 actionConfig() 가 fortdef / traindef 를 만든다.
  * new Solo(setup, { aiActions: 'chance' }) 는 막기 화면 없이 예전처럼 확률(MAP.aiFortPct / aiRaidPct)로 정한다 — 사람이 없는 AI 끼리 판(밸런스)만,
  * 기록 검증(replaySolo · verifySolo)은 늘 막기 ('d') 를 기다린다. 전투 상대 AI 는 BattleAi(1, 난이도, mixSeed(seed, 1)).
+ * setup.rules (기본 WAR_RULES) 가 적 AI 판본을 정한다 (config.ts aiGenOf: 6 = 예전 AI, 7 = 사람 같은 AI, 성향은 지도 AI 씨앗으로 —
+ * 전투 AI 도 같은 성향). 규칙 6 으로 시작한 판(저장한 판 · 배포 때 두던 탭)은 6 으로 끝까지 다시 돌린다.
  * 기록이 판이 끝나기 전에 멈추면 항복으로 본다. 끝난 뒤에 더 있으면 'after end'.
  */
-import { LOG_CAP, WAR_RULES, type Difficulty, type Side, MAP, DIFFICULTIES, total } from './config.ts';
+import { LOG_CAP, WAR_RULES, WAR_RULES_OK, aiGenOf, type Difficulty, type Side, MAP, DIFFICULTIES, total } from './config.ts';
 import {
   actor, battleForces, createMap, decideRaid, mapChance, order, resign, resolveBattle, resolveFort, resolveTrain,
   MapError, REGIONS, isFort, type MapState, type Order, type Pending,
@@ -62,6 +64,8 @@ export interface SoloSetup {
   side: Side;
   /** 배 지원군 이벤트 (기본 켜짐) */
   events?: boolean;
+  /** 이 판을 시작한 규칙 판본 (기본 WAR_RULES, WAR_RULES_OK 중 하나) — 적 AI 판본이 이것으로 정해진다 */
+  rules?: number;
 }
 
 export interface SoloResult {
@@ -157,10 +161,11 @@ export class Solo {
     if (!DIFFICULTIES.includes(setup.difficulty) || (setup.side !== 0 && setup.side !== 1) || !Number.isInteger(setup.seed)) {
       throw new VerifyError('bad setup');
     }
+    if (setup.rules !== undefined && !WAR_RULES_OK.includes(setup.rules)) throw new VerifyError('old rules');
     this.human = setup.side;
     this.enemy = (1 - setup.side) as Side;
     this.s = createMap(setup.seed, { events: setup.events ?? true });
-    this.ai = new MapAi(this.enemy, setup.difficulty, mixSeed(setup.seed, 3));
+    this.ai = new MapAi(this.enemy, setup.difficulty, mixSeed(setup.seed, 3), { gen: aiGenOf(setup.rules ?? WAR_RULES) });
     this.runAi();
   }
 
@@ -198,7 +203,7 @@ export class Solo {
   battleAi(): BattleAi {
     const p = this.s.pending;
     if (p.k !== 'battle') throw new VerifyError('no battle');
-    return new BattleAi(1, this.setup.difficulty, mixSeed(p.seed, 1));
+    return new BattleAi(1, this.setup.difficulty, mixSeed(p.seed, 1), { gen: this.ai.gen, persona: this.ai.persona });
   }
 
   /** 지금 액션 설정 (요새 공격 · 열차 습격, AI 가 공격하면 요새 지키기 · 열차 지키기) */
@@ -318,9 +323,9 @@ export function replaySolo(setup: SoloSetup, acts: unknown): SoloResult {
 
 /** war-finish 검증: 규칙 판본 · 기록 크기를 확인하고 다시 돌린다 */
 export function verifySolo(setup: SoloSetup, report: { rules: unknown; log: unknown }): SoloResult {
-  if (report.rules !== WAR_RULES) throw new VerifyError('old rules');
+  if (typeof report.rules !== 'number' || !WAR_RULES_OK.includes(report.rules)) throw new VerifyError('old rules');
   if (JSON.stringify(report.log ?? null).length > LOG_CAP.json) throw new VerifyError('too long');
-  return replaySolo(setup, report.log);
+  return replaySolo({ ...setup, rules: report.rules }, report.log);
 }
 
 /** 판의 총 병력 (화면 · 검사용) */

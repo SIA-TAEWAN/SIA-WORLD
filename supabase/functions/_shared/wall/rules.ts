@@ -41,6 +41,10 @@ export interface Played {
   m: Move;
   /** 시간 초과로 실제로 둔 것 (place / move) */
   auto?: Move;
+  /** AI 수만: 생각한 시간 (ms, 화면이 이만큼 기다렸다 보인다) */
+  t?: number;
+  /** AI 수만: 실수 표시 (n = 섞다가 못한 수 · r = 끌려간 반응형 수) — 같은 판에서 되풀이하지 않게 AI 가 다시 읽는다 */
+  x?: 'n' | 'r';
 }
 
 export interface Result {

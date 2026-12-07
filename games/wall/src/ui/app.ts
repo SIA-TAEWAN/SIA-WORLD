@@ -600,7 +600,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
         g = { ...live, status: 'playing', state: s };
         sfx(s.last?.s === me ? 'click' : 'chip');
         showStep();
-        await wait(s.last?.s === me ? 650 : 800);
+        // 다음 수가 AI 수면 AI 가 생각한 시간만큼 (서버가 기록에 남긴 t), 아니면 예전처럼
+        const nx = live.state?.log[s.ply];
+        await wait(g.kind === 'ai' && nx && nx.s !== me && nx.t ? nx.t : s.last?.s === me ? 650 : 800);
       }
       animating = false;
     }
@@ -635,8 +637,13 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     try {
       const r = await api.act(action, args);
       if (g.kind === 'pvp') api.ping(g.id);
-      // AI 대답이 너무 빨리 오면 내 수를 볼 틈이 없다: 내 수를 먼저 보이고 0.7초는 지나서 AI 수를 보인다
-      if (local && g.kind === 'ai') await wait(Math.max(0, 700 - (Date.now() - shownAt)));
+      // AI 대답이 너무 빨리 오면 내 수를 볼 틈이 없다: 내 수를 먼저 보이고, AI 가 생각한 시간(서버가 기록에 남긴 t, 0.5~2초 —
+      // 어려운 자리일수록 길다)이 지나서 AI 수를 보인다. 서버 답이 늦었으면 그만큼 덜 기다린다. t 가 없는 옛 기록은 0.7초.
+      if (local && g.kind === 'ai') {
+        const nx = r.game?.state?.log[local.ply];
+        const think = nx && nx.s !== me && nx.t ? nx.t : 700;
+        await wait(Math.max(0, think - (Date.now() - shownAt)));
+      }
       await apply(r);
     } catch (e) {
       toast(reasonText(e));

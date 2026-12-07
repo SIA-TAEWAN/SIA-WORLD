@@ -536,7 +536,7 @@ export class DuelGame {
     const p = s.pending;
     if (this.over || this.view || this.sync.rejoining) return false;
     if (p.k === 'orders' && p.side === this.me) {
-      const o = (this.bot ??= new MapAi(this.me, 'hard', mixSeed(this.start.seed, 70 + this.me))).nextOrder(s);
+      const o = (this.bot ??= new MapAi(this.me, 'hard', mixSeed(this.start.seed, 70 + this.me), { gen: 1 })).nextOrder(s);
       return this.sync.request(orderAct(o));
     }
     if (p.k === 'raid' && p.side === this.me) { this.ctx.closePop(); this.popKey = ''; return this.sync.request(['r', 0]); }

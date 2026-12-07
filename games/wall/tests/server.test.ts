@@ -131,6 +131,13 @@ describe('AI 대전', () => {
       g = (await act(store, 'a', 'move', { id: g.id, ply: s.ply, move: s.phase === 'place' ? decide(s, 0, 'easy', aiRng(s)) : plainMoves(s, 0 as Seat)[0] })).game!;
     }
     expect(g.status).toBe('done');
+    // AI 수마다 생각 시간(t, 0.5~2초)이 기록에 남는다 (화면이 그만큼 기다렸다 보인다), 내 수에는 없다
+    for (const L of g.state!.log) {
+      if (L.s === 1) {
+        expect(L.t).toBeGreaterThanOrEqual(500);
+        expect(L.t).toBeLessThanOrEqual(2000);
+      } else expect(L.t).toBeUndefined();
+    }
     const nx = await act(store, 'a', 'rematch', { id: g.id });
     expect(nx.game!.id).not.toBe(g.id);
     expect(nx.game!.level).toBe('hard');
