@@ -94,3 +94,21 @@ export async function enterLobby(user: WorldUser): Promise<PresenceHandle | null
     return null;
   }
 }
+/** shared/puzzle-league.js 에서 이 게임이 쓰는 것 (퍼즐 주간리그 홈 카드 · 시작 확인 · 결과 줄 · 순위 창). 상태 · 시작 RPC 는 api.ts 가 직접 부른다 */
+export type LeagueChance = 'ready' | 'resume' | 'done' | 'closed';
+export interface PuzzleLeagueModule {
+  puzzleLeagueCard(st: unknown, game: string, opts?: { onStart?: () => void; isAdmin?: boolean }): HTMLElement | null;
+  confirmPuzzleLeague(st: unknown, game: string): Promise<boolean>;
+  puzzleLeagueResultEl(game: string, league: unknown): HTMLElement | null;
+  leagueChance(st: unknown): LeagueChance;
+  leagueTimeText(ms: number): string;
+  puzzleLeagueErrorText(e: unknown): string;
+  openPuzzleLeagueRanking(meId?: string | null): Promise<unknown>;
+}
+let leagueMod: Promise<PuzzleLeagueModule> | null = null;
+/** HAPPY WORLD 퍼즐 주간리그 화면 조각 (shared/puzzle-league.js). 테스트 모드에서는 부르지 않는다 */
+export function loadPuzzleLeague(): Promise<PuzzleLeagueModule> {
+  leagueMod ??= import(/* @vite-ignore */ new URL('shared/puzzle-league.js', root()).href) as Promise<PuzzleLeagueModule>;
+  leagueMod.catch(() => (leagueMod = null));
+  return leagueMod;
+}

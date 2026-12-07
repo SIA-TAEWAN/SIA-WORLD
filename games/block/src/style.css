@@ -94,6 +94,8 @@ button{font:inherit;color:inherit}
 /* 오늘의 도전: 시작 단추 아래 (그날 모두 같은 판, 20261207020549_daily_more_games.sql) */
 .btn.daily{display:block;width:100%;max-width:300px;margin:0 auto 12px;font-size:19px;background:var(--panel-strong);line-height:1.2}
 .btn.daily small{display:block;font-size:12px;color:var(--ink-soft)}
+/* 🏆 퍼즐 주간리그 카드 (shared/puzzle-league.js puzzleLeagueCard — 이번 주 시아블록일 때만) */
+.homeleague{max-width:320px;margin:0 auto 12px}
 /* 🎯 오늘의 미션 (홈 · 결과 창, src/ui/missions.ts · 20261207045257_block_daily_missions.sql) */
 .homemis{max-width:320px;margin:0 auto 12px;padding:8px 12px 10px}
 .missions{text-align:left}

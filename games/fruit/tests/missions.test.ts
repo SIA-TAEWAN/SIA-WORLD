@@ -158,7 +158,8 @@ describe('서버 SQL (마지막 정의)', () => {
     expect(i).toBeGreaterThan(0);
     const j = b.indexOf('v_mis := public._fruit_mission_add(p_user');
     expect(j).toBeGreaterThan(i);
-    expect(b.indexOf('select sia_coins from public.wallets')).toBeGreaterThan(j);
+    // 리그 갈래(20261207094056_puzzle_league.sql)는 미션 전에 따로 돌려준다 — 보통 판이 돌려주는 마지막 지갑 값이 미션 뒤
+    expect(b.lastIndexOf('select sia_coins from public.wallets')).toBeGreaterThan(j);
     expect(b).toContain("'missions', v_mis");
     const keys = [...b.slice(j).matchAll(/'(\w+)', /g)].map(x => x[1]).slice(0, STAT_KEYS.length);
     expect([...keys].sort()).toEqual([...STAT_KEYS].sort());

@@ -8,7 +8,8 @@ import {
   type Dir, type TrafficState,
 } from '../rules.ts';
 import { nextTap } from '../bot.ts';
-import { ApiError, makeReport, type FinishResult, type StartResult, type TrafficApi, type TrafficInfo } from '../net/api.ts';
+import { ApiError, LEAGUE_GAME, makeReport, type FinishResult, type LeagueStart, type LeagueStatus, type StartResult, type TrafficApi, type TrafficInfo } from '../net/api.ts';
+import type { PuzzleLeagueModule } from '../net/world.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
 import { createOwedClaimer } from '../net/owed.ts';
 import type { MissionView } from '../net/api.ts';
@@ -54,6 +55,11 @@ export interface AppOpts {
   loadSound: () => Promise<SoundModule>;
   worldHome: () => string;
   openRanking: () => Promise<boolean>;
+  /** 퍼즐 주간리그 화면 조각 (shared/puzzle-league.js). 테스트 모드 · 로그인 없음은 null = 리그 없음 */
+  loadLeague?: (() => Promise<PuzzleLeagueModule>) | null;
+  meId?: string | null;
+  /** 주소에 ?league=1 (로비 배너): 처음에 리그 도전 확인 창을 연다 */
+  leagueLink?: boolean;
 }
 
 type Phase = 'home' | 'play' | 'paused' | 'clearing' | 'failing' | 'failed' | 'result';
@@ -123,6 +129,16 @@ export function startApp(opts: AppOpts) {
   /** 판을 깬 순간의 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판) */
   let watch = createMissionWatch(MISSIONS, null, () => {});
   let finishing: Promise<void> | null = null;
+  // 퍼즐 주간리그: 이번 주 리그 게임이 시아트래픽일 때만 leagueSt. 리그 판은 run.league (시험 판처럼 진행 · 랭킹 · 해피코인 없음).
+  // 리그 판은 처음부터(🔄)가 없다 — 하트를 다 잃으면 기록 없이 이번 주 도전 끝
+  let leagueMod: PuzzleLeagueModule | null = null;
+  let leagueSt: LeagueStatus | null = null;
+  /** 리그 판 시계: 서버가 처음 시작한 시각 (기기 시계 기준 ms) · 깼을 때 멈춘 값 */
+  let leagueAt = 0, leagueStop: number | null = null, clockText = '';
+  /** 하던 판 기록 기억 열쇠: 리그 판은 보통 판 [이어서] 와 따로 */
+  const resumeWho = (r: Pick<StartResult, 'league'> | null) => (r?.league ? `${who}:league` : who);
+  /** 누르기 기록을 기억하는 판: 보통 판 · 리그 판 (관리자 시험 판은 아님) */
+  const keepsMoves = (r: StartResult | null) => !!r && (!r.test || !!r.league);
   /** 조각 번호 → 연출 */
   let anims = new Map<number, Anim>();
   /** 막은 조각 흔들림 */
@@ -247,13 +263,38 @@ export function startApp(opts: AppOpts) {
     $('pendingNote').classList.toggle('hidden', !info.pending);
     $('pendingNote').textContent = `깬 판 ${info.pending}개를 아직 보내지 못했어요. 나중에 다시 보낼게요`;
     $('adminBtn').classList.toggle('hidden', !info.isAdmin);
+    renderLeague();
     renderHomeMissions($('homeMissions'), mis.today(), misText);
     drawLogo($<HTMLCanvasElement>('logoArt'), T0);
+  }
+  /** 홈의 퍼즐 주간리그 카드 (이번 주 리그 게임이 시아트래픽일 때만) */
+  function renderLeague() {
+    const box = $('leagueBox');
+    const card = leagueMod && leagueSt ? leagueMod.puzzleLeagueCard(leagueSt, LEAGUE_GAME, { onStart: () => { sfx('click'); void startLeague(); }, isAdmin: info.isAdmin }) : null;
+    box.replaceChildren(...(card ? [card] : []));
+    box.classList.toggle('hidden', !card);
+  }
+  async function refreshLeague() {
+    if (!opts.loadLeague) return;
+    try {
+      leagueMod ??= await opts.loadLeague();
+      leagueSt = await api.leagueStatus();
+    } catch { return; }
+    if (phase === 'home') renderLeague();
+  }
+  /** [도전하기] · [이어하기]: 한 번뿐이라 확인 창을 거친다 (이어하기는 묻지 않는다) */
+  async function startLeague() {
+    if (!leagueMod || !leagueSt || starting || phase !== 'home') return;
+    const chance = leagueMod.leagueChance(leagueSt);
+    if (chance !== 'ready' && chance !== 'resume') return;
+    if (!(await leagueMod.confirmPuzzleLeague(leagueSt, LEAGUE_GAME))) return;
+    if (phase !== 'home') return;
+    await startRun(undefined, true);
   }
   function hud() {
     if (!G) return;
     $('stageNum').textContent = `${fmt(stage)}판`;
-    $('chapterNum').textContent = run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
+    $('chapterNum').textContent = run?.league ? leagueClock() : run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
     const hs = $('hearts');
     const spans = hs.querySelectorAll('span');
     spans.forEach((s, i) => {
@@ -264,6 +305,13 @@ export function startApp(opts: AppOpts) {
     hs.setAttribute('aria-label', `하트 ${shownHearts}개`);
     $('leftNum').textContent = fmt(G.left);
     $('restartBtn').toggleAttribute('disabled', !G.log.length || phase !== 'play');
+    $('restartBtn').classList.toggle('hidden', !!run?.league);
+  }
+  /** 리그 판 HUD 줄: '🏆 리그 ⏱ 1:23' (서버 시작 시각부터, 깨면 멈춤) */
+  function leagueClock() {
+    const ms = Math.max(0, (leagueStop ?? Date.now()) - leagueAt);
+    const sec = Math.floor(ms / 1000);
+    return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
     const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
@@ -281,7 +329,7 @@ export function startApp(opts: AppOpts) {
     bgm('main');
     renderHome();
     // 보관했던 판을 보내고 진행 · 해피코인을 서버 값으로 다시 맞춘다
-    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); void mis.refresh(); })();
+    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); void mis.refresh(); await refreshLeague(); })();
   }
   async function refreshInfo() {
     try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
@@ -307,7 +355,7 @@ export function startApp(opts: AppOpts) {
     info = { ...info, lost: 0 };
   }
   let starting = false;
-  async function startRun(testStage?: number) {
+  async function startRun(testStage?: number, league = false) {
     if (starting) return;
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
@@ -317,10 +365,11 @@ export function startApp(opts: AppOpts) {
     try {
       // 앞 판 기록을 보내는 중이면 끝난 뒤에 (서버가 다음 판을 알게)
       if (finishing) await finishing;
-      r = await api.start(testStage);
+      r = league ? await api.leagueStart() : await api.start(testStage);
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
+      if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
       toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
@@ -335,11 +384,18 @@ export function startApp(opts: AppOpts) {
     watch = createMissionWatch(MISSIONS, r.test ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     G = parseLevel(lv.map, lv.w, lv.h);
     let resumed = false, stale = false;
-    if (!r.test) {
-      const saved = loadResume(lsStore, who, stage);
+    if (keepsMoves(r)) {
+      // 리그 판은 따로 기억한다 (보통 판 [이어서] 기록과 섞이지 않게). 하트 · 부딪힌 수도 기록으로 되살아난다
+      const saved = loadResume(lsStore, resumeWho(r), stage);
       // 서버가 같은 판 id 를 다시 줬을 때만 (새 판이면 시작 시각이 새것이라 되살린 기록으로 깨면 '너무 빠름')
       if (saved && resumeFits(saved, r)) { G = replay(G, saved.log); resumed = true; }
-      else if (saved) { clearResume(lsStore, who); stale = true; }
+      else if (saved) { clearResume(lsStore, resumeWho(r)); stale = !r.league; }
+    }
+    const lr = r.league ? (r as LeagueStart) : null;
+    if (lr) {
+      // 시계는 보이기만 한다 (기록 시간은 서버가 잰다). 새로 시작한 판은 기기 시계로 0부터, 이어하기는 서버가 처음 시작한 때부터
+      leagueAt = lr.resume ? Math.min(Date.now(), lr.startedAt) : Date.now();
+      leagueStop = null; clockText = '';
     }
     resetVisual();
     phase = 'play';
@@ -369,7 +425,8 @@ export function startApp(opts: AppOpts) {
         fx.sparkle(g.W / 2, g.H * 0.42, 40, g.S);
       });
     } else sfx('boxRestart', { volume: 0.6 });
-    if (resumed) toast('하던 판부터 이어서 해요');
+    if (lr) toast(resumed ? '하던 판부터 이어서 해요 · 시간은 계속 흘러요' : lr.resume ? '이어서 해요 · 시간은 계속 흘러요' : '🏆 리그 도전 시작! 시간을 재요', 2600);
+    else if (resumed) toast('하던 판부터 이어서 해요');
     else if (stale) toast('하던 판을 이어갈 수 없어서 처음부터 시작해요');
   }
   /** 연출을 지금 상태로 바로 맞춘다 */
@@ -386,13 +443,13 @@ export function startApp(opts: AppOpts) {
       <div class="info">${fmt(stage)}판 · 남은 친구 <b>${fmt(G?.left ?? 0)}</b> · 하트 <b>${shownHearts}</b></div>
       <div class="col">
         <button class="btn primary" id="pResume">이어서</button>
-        <button class="btn" id="pRestart">처음부터</button>
+        ${run?.league ? '' : '<button class="btn" id="pRestart">처음부터</button>'}
         <button class="btn" id="pHome">메인으로</button>
         <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
       </div>
-      <div class="note">메인으로 나가도 이 판은 그대로예요. 다음에 이어서 해요</div>`, el => {
+      <div class="note">${run?.league ? '🏆 리그 도전 중 · 메인으로 나가도 시간은 계속 흘러요. 다음에 이어서 해요' : '메인으로 나가도 이 판은 그대로예요. 다음에 이어서 해요'}</div>`, el => {
       el.querySelector('#pResume')!.addEventListener('click', resumePlay);
-      el.querySelector('#pRestart')!.addEventListener('click', () => { resumePlay(); doRestart(); });
+      el.querySelector('#pRestart')?.addEventListener('click', () => { resumePlay(); doRestart(); });
       el.querySelector('#pHome')!.addEventListener('click', toHome);
       el.querySelector('#pSound')!.addEventListener('click', openSound);
       el.querySelector('#pVibe')!.addEventListener('click', e => {
@@ -426,7 +483,9 @@ export function startApp(opts: AppOpts) {
     const report = makeReport(r, logOf(st));
     // 깨는 연출 전에 먼저 보관 (연출 중에 앱을 닫아도 다음에 보낼 수 있게)
     api.keep(report);
-    if (!r.test) clearResume(lsStore, who);
+    if (r.league) leagueStop = Date.now();
+    if (keepsMoves(r)) clearResume(lsStore, resumeWho(r));
+    // 하루 미션은 보통 판만 (리그 판 · 시험 판은 test)
     if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
     $('tip').classList.add('hidden');
     hud();
@@ -446,6 +505,8 @@ export function startApp(opts: AppOpts) {
         if (G !== st) watch.rebase(res.missions);
       }
       if (G === st) lastResult = res;
+      // 리그 판: 결과의 stage · cleared 는 보통 진행 그대로라 info 에 넣지 않는다 (위 !res.test). 홈 카드만 새로
+      if (r.league) void refreshLeague();
       if (G === st && (phase as Phase) === 'result') renderResult(st, r, res, false);
       if ((phase as Phase) === 'home') renderHome();
     })().finally(() => { finishing = null; });
@@ -473,6 +534,7 @@ export function startApp(opts: AppOpts) {
     renderResult(G, run, lastResult, !!finishing);
   }
   function renderResult(st: TrafficState, r: StartResult, res: FinishResult | null, waiting: boolean) {
+    if (r.league) { renderLeagueResult(st, r, res, waiting); return; }
     let line = '';
     if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>';
     else if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
@@ -510,8 +572,61 @@ export function startApp(opts: AppOpts) {
     });
     if (opts.solve && !r.test && !last) later(1.6, () => { if (phase === 'result' && G === st) void startRun(); });
   }
+  /** 리그 판 결과: 다음 판 · 해피코인 · 순위(보통 랭킹) 없이 리그 기록 줄만 */
+  function renderLeagueResult(st: TrafficState, r: StartResult, res: FinishResult | null, waiting: boolean) {
+    let line = '';
+    if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
+    else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 들어올 때 다시 보낼게요</div>';
+    else if (!res.verified && (res.reason === 'old rules' || res.reason === 'new levels')) line = '<div class="note bad">새 버전이 있어요. 새로 고침해 주세요</div>';
+    else if (!res.verified && res.reason === 'too late') line = '<div class="note bad">시작한 지 너무 오래돼 기록되지 않았어요</div>';
+    else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
+    const time = res?.league?.timeMs != null ? (leagueMod?.leagueTimeText(res.league.timeMs) ?? '') : '';
+    popup(`<h3>🏆 리그 ${fmt(r.stage)}판 깼어요!</h3>
+      <div class="faces" id="rFaces" aria-label="빼낸 친구들"></div>
+      <div class="stats">
+        <div><small>시간</small><b>${time || '-'}</b></div>
+        <div><small>누른 수</small><b>${fmt(st.taps)}</b></div>
+        <div><small>부딪힘</small><b>${fmt(st.bumps)}</b></div>
+      </div>
+      ${line}<div id="rLeague"></div>
+      <div class="row"><button class="btn primary" id="rHome">메인</button><button class="btn" id="rRank">🏆 리그 순위</button></div>`, el => {
+      const fc = el.querySelector('#rFaces')!;
+      for (const id of exited.slice(0, 14)) fc.append(faceImg(id, 30));
+      const lg = res?.verified && leagueMod ? leagueMod.puzzleLeagueResultEl(LEAGUE_GAME, res.league ?? null) : null;
+      if (lg) el.querySelector('#rLeague')!.replaceWith(lg);
+      el.querySelector('#rHome')!.addEventListener('click', toHome);
+      el.querySelector('#rRank')!.addEventListener('click', () => openLeagueRank());
+    });
+  }
+  function openLeagueRank() {
+    if (!leagueMod) { toast('순위를 불러오지 못했어요'); return; }
+    leagueMod.openPuzzleLeagueRanking(opts.meId ?? null).catch(() => toast('순위를 불러오지 못했어요'));
+  }
+  /** 리그 판에서 하트를 다 잃음: 기록 없이 이번 주 도전 끝 (다시 하기 없음) */
+  function showLeagueFail() {
+    if (!G) return;
+    phase = 'failed';
+    bgm('lose');
+    sfx('trafficFail');
+    popup(`<h3>앗, 길이 꽉 막혔어요!</h3>
+      <div class="info">하트를 모두 잃었어요</div>
+      <div class="stats">
+        <div><small>판</small><b>${fmt(stage)}</b></div>
+        <div><small>남은 친구</small><b>${fmt(G.left)}</b></div>
+        <div><small>부딪힘</small><b>${fmt(G.bumps)}</b></div>
+      </div>
+      <div class="pl-result-slot"></div>
+      <div class="row"><button class="btn primary" id="fHome">메인</button><button class="btn" id="fRank">🏆 리그 순위</button></div>`, el => {
+      const lg = leagueMod?.puzzleLeagueResultEl(LEAGUE_GAME, { recorded: false, late: false, finished: true });
+      if (lg) el.querySelector('.pl-result-slot')!.replaceWith(lg);
+      else el.querySelector('.pl-result-slot')!.textContent = '🏆 기록 없이 이번 주 도전 끝';
+      el.querySelector('#fHome')!.addEventListener('click', toHome);
+      el.querySelector('#fRank')!.addEventListener('click', () => openLeagueRank());
+    });
+  }
   function showFail() {
     if (!G || phase !== 'failing') return;
+    if (run?.league) { showLeagueFail(); return; }
     phase = 'failed';
     bgm('lose');
     sfx('trafficFail');
@@ -547,9 +662,12 @@ export function startApp(opts: AppOpts) {
     if (r.result === 'invalid') return;
     G = r.state;
     const p = G.board.pieces[piece];
-    if (run && !run.test) {
-      if (r.result === 'bump' && r.failed) clearResume(lsStore, who);
-      else if (!(r.result === 'exit' && r.solved)) saveResume(lsStore, who, stage, logOf(G), run.run);
+    if (run && keepsMoves(run)) {
+      if (r.result === 'bump' && r.failed) {
+        clearResume(lsStore, resumeWho(run));
+        // 리그 판: 기록 없이 이번 주 도전 끝 (서버에는 보내지 않는다. 이 기기에서 이어하기를 막는다)
+        if (run.league) { api.leagueFail(run as LeagueStart); leagueStop = Date.now(); }
+      } else if (!(r.result === 'exit' && r.solved)) saveResume(lsStore, resumeWho(run), stage, logOf(G), run.run);
     }
     if (r.result === 'exit') {
       anims.set(piece, { kind: 'exit', dir, t: 0, total: r.dist + p.len + ROAD + 1.6, dustT: 0 });
@@ -585,13 +703,13 @@ export function startApp(opts: AppOpts) {
     hud();
   }
   function doRestart() {
-    if (!G || phase !== 'play') return;
+    if (!G || phase !== 'play' || run?.league) return;
     if (!G.log.length) return;
     G = restart(G);
     resetVisual();
     shake = 4;
     sfx('boxRestart'); vibe(12);
-    if (!run?.test) clearResume(lsStore, who);
+    if (keepsMoves(run)) clearResume(lsStore, resumeWho(run));
     hud();
   }
 
@@ -793,6 +911,10 @@ export function startApp(opts: AppOpts) {
         if (![...anims.values()].some(a => a.kind === 'exit')) { clearWait += dt; if (clearWait > 0.15) startParade(); }
       } else if (parade.t > parade.dur + 0.2) showResult();
     }
+    if (run?.league && G && phase !== 'home') {
+      const t = leagueClock();
+      if (t !== clockText) { clockText = t; $('chapterNum').textContent = t; }
+    }
     if (G && phase !== 'home') drawBoard(T0, k, dt);
     else if (phase === 'home') drawLogo($<HTMLCanvasElement>('logoArt'), T0);
     requestAnimationFrame(frame);
@@ -804,6 +926,17 @@ export function startApp(opts: AppOpts) {
   noteLost();
   bgm('main');
   // 보낸 것이 있거나 거절돼 버린 것이 있으면 (보관 수가 줄었으면) 서버 값으로 다시 맞춘다
+  // 퍼즐 주간리그 카드 (+ ?league=1: 도전 확인 창 · 이어하기)
+  if (opts.loadLeague) {
+    void refreshLeague().then(() => {
+      if (!opts.leagueLink) return;
+      try { const u = new URL(location.href); u.searchParams.delete('league'); history.replaceState(history.state, '', u.href); } catch { /* 그대로 */ }
+      if (phase === 'home' && leagueMod && leagueSt) {
+        const c = leagueMod.leagueChance(leagueSt);
+        if (c === 'ready' || c === 'resume') void startLeague();
+      }
+    });
+  }
   const pendingAtBoot = api.pendingCount();
   void api.flush().then(n => { if (n || api.pendingCount() < pendingAtBoot) void refreshInfo(); }).catch(() => {});
   requestAnimationFrame(frame);

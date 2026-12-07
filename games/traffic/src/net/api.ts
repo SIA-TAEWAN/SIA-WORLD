@@ -33,6 +33,13 @@ export type { MissionView };
  *   api.claimOwed()                      → OwedResult { paid, owed, siaCoins } (151_traffic_pay_owed.sql traffic_claim_owed: 다 깬 뒤 밀린 판 코인 하나씩.
  *                                           15초 · 하루 100개 한도로 못 받으면 paid = false, owed = 남은 밀린 판 수)
  *   api.themes() / buyTheme(id) / setTheme(id) → 시아블록과 같은 모양 (ThemeInfo · BuyThemeResult · 지금 테마 id)
+ *   api.leagueStatus()                   → LeagueStatus | null (퍼즐 주간리그 puzzle_league_status: 이번 주 리그 게임이 시아트래픽일 때만, 테스트 모드 · 못 읽음은 null).
+ *                                           보내지 못하고 보관한 리그 판 기록이 있으면 먼저 보내 본다.
+ *   api.leagueStart()                    → LeagueStart (puzzle_league_start('traffic'): 그 주 스테이지의 시험 판(test + league). 끝내지 않은 판은 같은 run · resume
+ *                                           · 처음 시작 시각 그대로. 이미 한 도전이면 Error('league played') — 글자는 shared/puzzle-league.js puzzleLeagueErrorText)
+ *                                           리그 판은 시험 판과 같은 길로 끝낸다: makeReport(leagueStart 결과, log) → finish → 결과의 league { recorded, timeMs, moves, place, total, late }.
+ *                                           결과의 stage · cleared 는 보통 진행(그대로)이다 — 리그 판은 진행 · 랭킹 · 해피코인에 들어가지 않는다.
+ *                                           보내지 못하면(null) 리그 기록만 따로 보관해 두고 다음 leagueStatus() 때 다시 보낸다 (보통 판 보관 목록과 섞지 않는다).
  *
  *   RunReport = { run, stage, log, rules: TRAFFIC_RULES, levels: TRAFFIC_LEVELS, test? }   log = '0r,3u' 꼴 누르기 기록 (logOf(state), 형식은 _shared/traffic/config.ts)
  *   makeReport(start, log) 로 만들면 된다.
@@ -71,6 +78,31 @@ export interface StartResult {
   test: boolean;
   /** 서버에 묻지 못하고 기기에서 연 판 (앞 판 기록을 보낸 뒤에 서버가 확인) */
   offline: boolean;
+  /** 퍼즐 주간리그 판 (test 이기도 하다) */
+  league?: boolean;
+}
+/** 퍼즐 주간리그 내 도전 (puzzle_league_status 의 me) */
+export interface LeagueMe {
+  started: boolean; finished: boolean; recorded: boolean;
+  timeMs: number | null; moves: number | null; place: number | null; total: number;
+  resumable: boolean; startedAt: string | null;
+}
+/** 이번 주 퍼즐 주간리그 (이 게임이 리그 게임일 때만). 나머지 값(endsAt · prizes · participants …)은 서버 그대로 — shared/puzzle-league.js 가 읽는다 */
+export interface LeagueStatus {
+  active: true; game: string; stage: number; settled: boolean; open: boolean; me: LeagueMe | null;
+  [k: string]: unknown;
+}
+/** 리그 판 시작: 보통 StartResult (test · league) + 시작 시각 (서버, ms) · 이어하기인지 */
+export interface LeagueStart extends StartResult {
+  league: true;
+  startedAt: number;
+  resume: boolean;
+}
+/** 리그 판 결과 (traffic_finish_verified 의 league) */
+export interface LeagueResult {
+  recorded: boolean; finished: boolean; late: boolean;
+  timeMs: number | null; moves: number | null; place: number | null; total: number;
+  [k: string]: unknown;
 }
 export interface RunReport {
   run: string;
@@ -80,6 +112,8 @@ export interface RunReport {
   rules: number;
   levels: number;
   test?: boolean;
+  /** 퍼즐 주간리그 판 */
+  league?: boolean;
 }
 export type RejectReason = string;
 export interface FinishResult {
@@ -105,6 +139,8 @@ export interface FinishResult {
   reason?: RejectReason;
   /** 거절일 때: 이번 판을 포함해 서버가 받지 않아 버린 보관 기록 수 (앞 판이 거절되면 그 뒤에 이어서 깬 판도 버린다) */
   lost?: number;
+  /** 퍼즐 주간리그 판 결과 (리그 판일 때만) */
+  league?: LeagueResult;
 }
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
@@ -123,6 +159,11 @@ export interface TrafficApi {
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   setTheme(id: string): Promise<string>;
+  leagueStatus(): Promise<LeagueStatus | null>;
+  leagueStart(): Promise<LeagueStart>;
+  /** 리그 판에서 하트를 다 잃음: 기록 없이 이번 주 도전 끝 (서버에는 보내지 않는다 — 시작만 한 도전으로 남는다).
+   *  이 기기에 적어 두고 leagueStatus() 가 그 도전을 이어하기 없는 끝난 도전으로 보여 준다 */
+  leagueFail(start: Pick<LeagueStart, 'startedAt'>): void;
   /** 오늘의 미션 + 내 진행 (mission_today('traffic'), 20261207085547_puzzle_missions_cleanup.sql) */
   missions(): Promise<MissionView>;
 }
@@ -135,8 +176,11 @@ export const LIMITS = { secPerTap: 0.15, maxHours: 24 } as const;
 export const REUSE_HOURS = 12;
 
 /** 깬 판 기록 만들기 */
-export const makeReport = (start: Pick<StartResult, 'run' | 'stage' | 'test'>, log: string): RunReport =>
-  ({ run: start.run, stage: start.stage, log, rules: TRAFFIC_RULES, levels: TRAFFIC_LEVELS, ...(start.test ? { test: true } : {}) });
+export const makeReport = (start: Pick<StartResult, 'run' | 'stage' | 'test' | 'league'>, log: string): RunReport =>
+  ({ run: start.run, stage: start.stage, log, rules: TRAFFIC_RULES, levels: TRAFFIC_LEVELS, ...(start.test ? { test: true } : {}), ...(start.league ? { league: true, test: true } : {}) });
+
+/** 퍼즐 주간리그 게임 id (SQL _pleague_games) */
+export const LEAGUE_GAME = 'traffic';
 
 /** 이번 주 (월요일 시작, 한국 시간) 첫날 'YYYY-MM-DD' */
 export function weekOf(ms: number): string {
@@ -271,6 +315,10 @@ export function createLocalApi(store: Store, key = 'siatraffic:local', opts: Loc
       s.theme = id; save(s);
       return id;
     },
+    // 퍼즐 주간리그는 서버에만 (테스트 모드에는 카드도 없다)
+    async leagueStatus() { return null; },
+    async leagueStart() { throw new ApiError('league closed'); },
+    leagueFail() { /* 리그 없음 */ },
   };
 }
 
@@ -324,8 +372,48 @@ export function normalizeFinish(d: unknown): FinishResult {
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
     taps: num(o.taps), bumps: num(o.bumps), test: o.test === true, missions: normalizeMissions(MISSIONS, o.missions),
     ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
+    ...(leagueResult(o.league) ? { league: leagueResult(o.league)! } : {}),
   };
 }
+const leagueMe = (d: unknown): LeagueMe | null => {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  return {
+    started: o.started === true, finished: o.finished === true, recorded: o.recorded === true,
+    timeMs: numOrNull(o.timeMs), moves: numOrNull(o.moves), place: numOrNull(o.place), total: num(o.total),
+    resumable: o.resumable === true, startedAt: typeof o.startedAt === 'string' ? o.startedAt : null,
+  };
+};
+/** puzzle_league_status → 이 게임이 이번 주 리그 게임이고 판이 이 기기에 있으면 LeagueStatus, 아니면 null */
+export function normalizeLeagueStatus(d: unknown, levelCount = LEVELS.length): LeagueStatus | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  const stage = num(o.stage);
+  if (o.active !== true || o.game !== LEAGUE_GAME || !Number.isInteger(stage) || stage < 1 || stage > levelCount) return null;
+  return { ...o, active: true, game: LEAGUE_GAME, stage, settled: o.settled === true, open: o.open !== false, me: leagueMe(o.me) };
+}
+/** 하트를 다 잃은 리그 도전 (그 도전의 시작 시각 ms 로 알아본다): 이어하기 없이 끝난 도전으로 */
+export function markLeagueFailed(st: LeagueStatus | null, failedAt: number | null): LeagueStatus | null {
+  if (!st || failedAt == null || !st.me?.resumable || !st.me.startedAt || Date.parse(st.me.startedAt) !== failedAt) return st;
+  return { ...st, me: { ...st.me, resumable: false } };
+}
+/** puzzle_league_start → LeagueStart (시작 시각을 못 읽으면 지금) */
+export function normalizeLeagueStart(d: unknown, now = Date.now()): LeagueStart {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const run = typeof o.run === 'string' ? o.run : '';
+  if (!run) throw new Error('no run');
+  const at = typeof o.startedAt === 'string' ? Date.parse(o.startedAt) : NaN;
+  return { run, stage: num(o.stage, 1), test: true, offline: false, league: true, startedAt: Number.isFinite(at) ? at : now, resume: o.resume === true };
+}
+const leagueResult = (d: unknown): LeagueResult | null => {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  return {
+    ...o, recorded: o.recorded === true, finished: o.finished !== false, late: o.late === true,
+    timeMs: numOrNull(o.timeMs), moves: numOrNull(o.moves), place: numOrNull(o.place), total: num(o.total),
+  };
+};
+
 export function normalizeThemes(d: unknown): ThemeInfo {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
@@ -338,6 +426,19 @@ export function normalizeThemes(d: unknown): ThemeInfo {
 export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string, store: Store): TrafficApi {
   const c = sb as unknown as ServerClient;
   const pKey = `siatraffic:pending:${uid}`;
+  /** 보내지 못한 리그 판 기록 (하나뿐 — 한 주에 도전 한 번). 보통 판 보관 목록(pKey)과 따로 */
+  const lKey = `siatraffic:league-pending:${uid}`;
+  /** 하트를 다 잃은 리그 도전의 시작 시각 (ms) */
+  const fKey = `siatraffic:league-failed:${uid}`;
+  const readLeague = (): RunReport | null => {
+    try {
+      const v = JSON.parse(store.getItem(lKey) ?? 'null');
+      return v && typeof v.run === 'string' && Number.isInteger(v.stage) && typeof v.log === 'string' ? { ...v, test: true, league: true } : null;
+    } catch { return null; }
+  };
+  const writeLeague = (r: RunReport | null) => {
+    try { if (r) store.setItem(lKey, JSON.stringify(r)); else store.removeItem(lKey); } catch { /* 그대로 */ }
+  };
   const readPending = (): RunReport[] => {
     try {
       const v = JSON.parse(store.getItem(pKey) ?? '[]');
@@ -466,11 +567,39 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       const d = (await call('traffic_set_theme', { p_theme: id })) as Record<string, unknown>;
       return typeof d?.current === 'string' ? d.current : id;
     },
-    keep(report) { if (!report.test) addPending(report); },
+    keep(report) {
+      if (report.league) writeLeague(report);
+      else if (!report.test) addPending(report);
+    },
+    async leagueStatus() {
+      // 보내지 못한 리그 판이 있으면 먼저 (받았든 거절됐든 치운다. 통신이 안 되면 그대로 두고 다음에)
+      const kept = readLeague();
+      if (kept) {
+        try { await send(kept); writeLeague(null); } catch (e) { if (e instanceof ApiError) writeLeague(null); }
+      }
+      let st: LeagueStatus | null;
+      try { st = normalizeLeagueStatus(await call('puzzle_league_status')); } catch { return null; }
+      let failed: number | null = null;
+      try { const v = Number(store.getItem(fKey)); failed = store.getItem(fKey) && Number.isFinite(v) ? v : null; } catch { /* 없음 */ }
+      return markLeagueFailed(st, failed);
+    },
+    leagueFail(start) {
+      // 서버에도 '기록 없이 끝' 을 알린다 (puzzle_league_forfeit: 판 줄을 닫아 다른 기기에서도 이어하기가 없게).
+      // 통신이 안 되면 이 기기의 표시(fKey)만 남는다
+      try { store.setItem(fKey, String(start.startedAt)); } catch { /* 그대로 */ }
+      writeLeague(null);
+      void call('puzzle_league_forfeit', { p_game: LEAGUE_GAME }).catch(() => undefined);
+    },
+    async leagueStart() {
+      return normalizeLeagueStart(await call('puzzle_league_start', { p_game: LEAGUE_GAME }));
+    },
     async finish(report) {
       let out: FinishResult | { reject: string } | undefined;
       let lostNow = 0;
-      if (report.test) {
+      if (report.league) {
+        writeLeague(report);
+        try { out = await send(report); writeLeague(null); } catch (e) { if (!(e instanceof ApiError)) return null; writeLeague(null); out = { reject: e.message }; }
+      } else if (report.test) {
         try { out = await send(report); } catch (e) { if (!(e instanceof ApiError)) return null; out = { reject: e.message }; }
       } else {
         addPending(report);

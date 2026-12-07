@@ -2,7 +2,7 @@ import './style.css';
 import { getApi } from './net/api.ts';
 import { BIG_START, LOCAL_BIG, LOCAL_COINS, LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
 import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
-import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
+import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
 import { drawLogo } from './ui/logo.ts';
 
@@ -43,7 +43,12 @@ async function start() {
     // 글꼴(Jua)이 늦게 오면 숫자를 다시 그린다
     void document.fonts?.ready.then(() => drawLogo(logo));
     const meId = user?.userId ?? null;
-    startApp({ api, info, missions, local: LOCAL_MODE, start: startBoard, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
+    // 퍼즐 주간리그: 로비 배너는 ?league=1 로 온다 (한 번 읽고 주소에서 뺀다 — 새로 고침에 확인 창이 또 뜨지 않게). 테스트 모드에는 없다
+    const url = new URL(location.href);
+    const leagueAuto = url.searchParams.get('league') === '1';
+    if (leagueAuto) { url.searchParams.delete('league'); history.replaceState(history.state, '', url.href); }
+    const league = LOCAL_MODE ? undefined : { auto: leagueAuto, load: loadPuzzleLeague, meId, isAdmin: !!user?.isAdmin };
+    startApp({ api, info, missions, local: LOCAL_MODE, start: startBoard, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)), league });
   } catch {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
