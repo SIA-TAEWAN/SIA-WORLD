@@ -31,6 +31,8 @@ export interface ChapterRule {
   w: number; h: number; pieces: [number, number]; big: number; both: number; rocks: [number, number]; maxEmpty: number; minDepth: number;
   /** 새 조각이 다른 조각 길을 막는 칸이 늘수록 덜 고른다 (클수록 꽉 찬 판) */
   protPow: number;
+  /** 깊이 막힌 자리를 얼마나 더 좋아하나 (없으면 2.2, 클수록 막힘 사슬이 길다) */
+  depthPow?: number;
 }
 export function chapterRule(ch: number): ChapterRule {
   if (ch === 1) return { w: 5, h: 5, pieces: [4, 7], big: 0, both: 0, rocks: [0, 0], maxEmpty: 0.55, minDepth: 2, protPow: 1 };
@@ -39,6 +41,16 @@ export function chapterRule(ch: number): ChapterRule {
   if (ch <= 5) return { w: 6, h: 8, pieces: [11, 15], big: 0.35, both: 0, rocks: [1, 3], maxEmpty: 0.4, minDepth: ch === 4 ? 4 : 5, protPow: 1 };
   if (ch === 6) return { w: 7, h: 8, pieces: [12, 16], big: 0.35, both: 0.15, rocks: [1, 3], maxEmpty: 0.4, minDepth: 5, protPow: 1 };
   if (ch <= 12) return { w: 7, h: 9, pieces: [15, 20], big: 0.35, both: 0.12, rocks: [1, 4], maxEmpty: 0.4 - (ch - 7) * 0.012, minDepth: Math.min(8, 5 + Math.floor((ch - 7) / 2)), protPow: 1 };
+  if (ch > 20) {
+    // 21~30장 (201~300판): 판은 8 × 10 그대로 (휴대폰 상한). 조각을 조금 더 · 양쪽 캐릭터 · 바위를 조금 더,
+    // 그리고 깊이 막힌 자리 · 다른 길을 덜 막는 자리를 더 세게 골라 막힘 사슬을 길게 (장마다 점수 하한이 앞 장을 따라 오른다).
+    const k = ch - 21; // 0~9
+    return {
+      w: 8, h: 10, pieces: [20, 27 + Math.floor(k / 4)], big: 0.4, both: 0.14 + k * 0.004,
+      rocks: [k < 5 ? 2 : 3, k < 5 ? 5 : 6], maxEmpty: 0.31 - k * 0.002, minDepth: Math.min(12, 10 + Math.floor(k / 4)),
+      protPow: 2 + k * 0.1, depthPow: 3 + k * 0.2,
+    };
+  }
   return { w: 8, h: 10, pieces: [18, 26], big: 0.38, both: 0.12, rocks: [2, 5], maxEmpty: 0.38 - Math.min(7, ch - 13) * 0.01, minDepth: Math.min(10, 6 + Math.floor((ch - 13) / 2)), protPow: 1 };
 }
 
@@ -127,7 +139,7 @@ function build(rng: Rng, rule: ChapterRule): string | null {
     // 막힌 자리를 좋아한다: 깊이가 깊을수록, 그리고 다른 조각 길을 적게 막는 (prot 를 덜 늘리는) 자리
     const weight = (c: Placed) => {
       const newProt = c.path.filter(i => !prot[i] && occ[i] === -1).length;
-      return Math.pow(c.depth, 2.2) * (placed.length < 2 ? 1 : c.depth > 1 ? 3 : 0.35) / Math.pow(1 + newProt, rule.protPow);
+      return Math.pow(c.depth, rule.depthPow ?? 2.2) * (placed.length < 2 ? 1 : c.depth > 1 ? 3 : 0.35) / Math.pow(1 + newProt, rule.protPow);
     };
     const ws = cands.map(weight);
     let r = rng.next() * ws.reduce((a, b) => a + b, 0);
