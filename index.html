@@ -593,14 +593,16 @@
     function paintCounts() {
       document.querySelectorAll('.game-cell .here').forEach((el) => {
         const n = world.counts[el.dataset.game];
-        el.textContent = typeof n === 'number' ? `👥 ${Math.min(n, GAME_MAX)}/${GAME_MAX}명` : '';
-        el.classList.toggle('hidden', typeof n !== 'number');
+        const on = typeof n === 'number' && n > 0;
+        el.textContent = on ? `👥 ${Math.min(n, GAME_MAX)}/${GAME_MAX}명` : '';
+        el.classList.toggle('hidden', !on);
         el.classList.toggle('full', n >= GAME_MAX);
       });
       document.querySelectorAll('.game-cell .cell-here').forEach((el) => {
         const ns = el.dataset.games.split(',').map((id) => world.counts[id]).filter((n) => typeof n === 'number');
-        el.textContent = ns.length ? `👥 ${ns.reduce((s, n) => s + Math.min(n, GAME_MAX), 0)}명` : '';
-        el.classList.toggle('hidden', ns.length === 0);
+        const total = ns.reduce((s, n) => s + Math.min(n, GAME_MAX), 0);
+        el.textContent = total > 0 ? `👥 ${total}명` : '';
+        el.classList.toggle('hidden', total === 0);
       });
     }
     /** 로비 위 '지금 접속 중' 줄: 나 → 게임에 있는 사람 → 로비에 있는 사람 (같은 사람은 한 번) */
