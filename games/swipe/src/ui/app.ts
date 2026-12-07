@@ -66,6 +66,8 @@ export function startApp(opts: AppOpts) {
   let G: SwipeState | null = null;
   let log: Dir[] = [];
   let runId = '', seed = 0;
+  /** 지금 판이 오늘의 도전이면 그 날짜 (보통 판은 '') */
+  let dailyDay = '';
   let bestAtStart = 0, passedBest = false;
   /** 내 기록에서 지금까지 만든 가장 큰 숫자 (넘으면 '처음 만났어요!') */
   let seenMax = 3;
@@ -150,6 +152,7 @@ export function startApp(opts: AppOpts) {
   }
   function hud() {
     if (!G) return;
+    $('bestLabel').textContent = dailyDay ? '📅 오늘' : '👑 최고';
     $('scoreNum').textContent = fmt(G.score);
     $('bestNum').textContent = fmt(Math.max(bestAtStart, G.score));
     $('bestBox').classList.toggle('beat', passedBest);
@@ -224,19 +227,23 @@ export function startApp(opts: AppOpts) {
     try { info = await api.state(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
   }
   let starting = false;
-  async function startRun() {
+  /** daily: 오늘의 도전 판 (그날 모두 같은 첫 판 · 숫자 순서 — 기록은 오늘의 도전 순위에만) */
+  async function startRun(daily = false) {
     if (starting) return;
     starting = true;
-    const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
+    const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn'), $<HTMLButtonElement>('dailyBtn')];
     for (const b of btns) b.disabled = true;
     const from = phase;
+    let best = info.best;
     try {
-      const r = await api.start();
+      const r = daily ? await api.dailyStart() : await api.start();
       runId = r.run; seed = r.seed;
-    } catch {
+      dailyDay = daily ? (r.day ?? 'today') : '';
+      if (daily) best = r.dailyBest ?? 0;
+    } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
-      toast('SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫힌 게임이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
@@ -244,7 +251,7 @@ export function startApp(opts: AppOpts) {
     if (phase !== from) return;
     closePop();
     G = newGame(seed, opts.start); log = [];
-    bestAtStart = info.best; passedBest = false; lastResult = null;
+    bestAtStart = best; passedBest = false; lastResult = null;
     seenMax = Math.max(3, info.bestTile, ...G.board);
     streak = 0; pops.clear(); glows.clear(); fx.clear(); drag = null; anim = null; queue = []; bump = null; flips = []; shake = 0;
     phase = 'play';
@@ -272,7 +279,7 @@ export function startApp(opts: AppOpts) {
       <div class="note">처음부터 · 메인으로 나가면 이 판은 기록되지 않아요</div>`, el => {
       // 멈춘 사이 마지막 밀기가 끝나 끝 연출(dying)로 넘어갔으면 판으로 되돌리지 않는다
       el.querySelector('#pResume')!.addEventListener('click', () => { closePop(); if (phase === 'paused') phase = 'play'; });
-      el.querySelector('#pRestart')!.addEventListener('click', () => void startRun());
+      el.querySelector('#pRestart')!.addEventListener('click', () => void startRun(!!dailyDay));
       el.querySelector('#pHome')!.addEventListener('click', toHome);
       el.querySelector('#pSound')!.addEventListener('click', openSound);
       el.querySelector('#pVibe')!.addEventListener('click', e => {
@@ -289,6 +296,7 @@ export function startApp(opts: AppOpts) {
     if (!G) return;
     phase = 'result';
     const st = G;
+    const day = dailyDay;
     const localNew = st.score > bestAtStart;
     bgm(localNew ? 'win' : 'lose');
     if (localNew) sfx('newRecord');
@@ -301,39 +309,45 @@ export function startApp(opts: AppOpts) {
     }
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, bestTile: Math.max(info.bestTile, res.bestTile), siaCoins: res.siaCoins };
-      if (info.weekTop == null || res.weekBest > info.weekTop.score) void refreshInfo();
-    } else if (!why) {
+      if (!day && (info.weekTop == null || res.weekBest > info.weekTop.score)) void refreshInfo();
+    } else if (!why && !day) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
       info = { ...info, best: Math.max(info.best, st.score), weekBest: Math.max(info.weekBest, st.score), bestTile: Math.max(info.bestTile, st.maxTile) };
     }
-    if ((phase as Phase) === 'play' && G !== st && !passedBest) bestAtStart = Math.max(bestAtStart, info.best);
+    // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
+    if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day) {
+      bestAtStart = Math.max(bestAtStart, day ? (res?.daily?.best ?? st.score) : info.best);
+    }
     if ((phase as Phase) === 'home') renderHome();
     if (phase !== 'result' || G !== st) return;
     lastResult = res;
     renderResult(st, res, false, why);
   }
   function renderResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why = '') {
-    const newBest = res ? res.newBest : st.score > bestAtStart;
-    const best = res ? res.best : Math.max(bestAtStart, st.score);
+    const day = dailyDay;
+    const newBest = day ? (res ? !!res.daily?.improved && res.verified : st.score > bestAtStart) : res ? res.newBest : st.score > bestAtStart;
+    const best = day ? (res?.daily?.best ?? Math.max(bestAtStart, st.score)) : res ? res.best : Math.max(bestAtStart, st.score);
     let rankLine = '';
     if (waiting) rankLine = '<div class="note">기록을 확인하는 중…</div>';
     else if (res && !res.verified) rankLine = '<div class="note bad">기록이 서버 계산과 달라 랭킹에 넣지 않았어요</div>';
+    else if (res && day && res.daily?.late) rankLine = '<div class="note bad">그날 오늘의 도전 정산이 끝나 기록되지 않았어요</div>';
+    else if (res && day) rankLine = `<div class="ranks"><span>📅 오늘의 도전 <b>${res.daily?.place ? res.daily.place + '위' : '-'}</b></span><span>도전 <b>${fmt(res.daily?.total ?? 0)}명</b></span></div>`;
     else if (res) rankLine = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
     else if (why === 'old rules') rankLine = '<div class="note bad">새 버전이 있어요. 새로고침하면 다음 판부터 기록돼요</div>';
     else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
     else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
     const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
-    popup(`<h3>${newBest ? '최고 기록!' : '게임 끝'}</h3>
+    popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">
-        <div><small>최고 점수</small><b>${fmt(best)}</b></div>
+        <div><small>${day ? '오늘 최고' : '최고 점수'}</small><b>${fmt(best)}</b></div>
         <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
         <div><small>민 횟수</small><b>${fmt(st.moves)}</b></div>
       </div>
       ${rankLine}${coin}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
-      el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
+      el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
@@ -547,6 +561,7 @@ export function startApp(opts: AppOpts) {
 
   $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
   $('startBtn').addEventListener('click', () => { sfx('click'); void startRun(); });
+  $('dailyBtn').addEventListener('click', () => { sfx('click'); void startRun(true); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('soundBtn').addEventListener('click', () => { sfx('click'); openSound(); });
   $('howBtn').addEventListener('click', () => { sfx('click'); showHowto(); });

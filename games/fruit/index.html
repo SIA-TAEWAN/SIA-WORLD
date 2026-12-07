@@ -34,6 +34,7 @@
       <div class="line"><small>만들어 본 과일</small><span id="homeTop">아직 없어요</span></div>
     </div>
     <button class="btn primary big" id="startBtn">시작</button>
+    <button class="btn daily" id="dailyBtn" type="button">📅 오늘의 도전 <small>모두 같은 과일 순서 · 하루 1등은 시아코인 +50</small></button>
     <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️ 소리</button></div>
     <div class="howto">
       <p>좌우로 끌어 자리를 정하고, 손을 떼면 과일이 떨어져요.</p>
@@ -46,7 +47,7 @@
       <button class="btn iconbtn" id="pauseBtn" aria-label="멈춤">II</button>
       <div class="scorebox"><small>점수</small><b id="scoreNum">0</b></div>
       <div class="panel nextbox"><small>다음</small><canvas id="nextCv" aria-label="다음 과일"></canvas></div>
-      <div class="panel bestbox" id="bestBox"><small>👑 최고</small><b id="bestNum">0</b></div>
+      <div class="panel bestbox" id="bestBox"><small id="bestLabel">👑 최고</small><b id="bestNum">0</b></div>
     </div>
     <div id="playArea">
       <div class="boardwrap"><canvas id="board" aria-label="과일 상자 — 좌우로 끌어 자리를 정하고 떼면 떨어져요 (키보드: 방향키, 스페이스)"></canvas></div>
