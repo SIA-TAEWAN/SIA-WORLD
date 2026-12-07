@@ -66,6 +66,10 @@ export interface NyangApi {
   vase(flower: string): Promise<{ state: NyangState }>;
   photo(slot: number, behavior: string, pose: string, face: number, mate: number, matePose: string): Promise<{ state: NyangState; id: number; added: boolean }>;
   deletePhoto(id: number): Promise<{ state: NyangState }>;
+  /** 찍은 순간의 방 화면(JPEG)을 Storage nyang-photos/<user>/<id>.jpg 에 올린다 (로컬은 하지 않음) */
+  savePhotoImage(id: number, img: Blob): Promise<void>;
+  /** 사진 그림 주소 (그림이 있는 사진만; 없는 옛 사진은 앨범이 다시 그린다) */
+  photoImages(ids: number[]): Promise<Map<number, string>>;
   // 이웃집 구경 · 칭찬 (135): 다른 집사의 거실을 읽기 전용으로 · 칭찬 · 받은 칭찬
   visit(userId: string): Promise<Home>;
   praise(userId: string): Promise<{ visit: Home }>;
@@ -107,6 +111,8 @@ function cleanInbox(raw: unknown): PraiseInbox {
 
 /** Edge Function 이 답하지 않을 때 (차가운 시작 · 멈춘 요청) 화면이 끝없이 기다리지 않게 — 블록 · 카드배틀과 같은 20초 */
 const FN_TIMEOUT_MS = 20_000;
+/** 사진 그림 버킷 (20261207013004_nyang_photos.sql) */
+const PHOTO_BUCKET = 'nyang-photos';
 const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
   Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -160,6 +166,7 @@ async function createSupabaseApi(): Promise<NyangApi> {
     if (st && typeof st.now === 'number') offset = st.now - (t0 + Date.now() / 1000) / 2;
     return data;
   }
+  const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? '';
   const care = (d: Record<string, unknown>): CareOut => ({ state: cleanState(d.state), bonus: num(d.bonus), sia: d.sia === true });
   return {
     kind: 'supabase',
@@ -254,7 +261,23 @@ async function createSupabaseApi(): Promise<NyangApi> {
     },
     async deletePhoto(id) {
       const d = await act('photo_delete', [id]);
+      const u = await uid();
+      if (u) void sb.storage.from(PHOTO_BUCKET).remove([`${u}/${id}.jpg`]).catch(() => undefined);
       return { state: cleanState(d.state) };
+    },
+    async savePhotoImage(id, img) {
+      const u = await uid();
+      if (!u) throw new ApiError('need login');
+      const { error } = await sb.storage.from(PHOTO_BUCKET).upload(`${u}/${id}.jpg`, img, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw new Error('network');
+    },
+    async photoImages(ids) {
+      const out = new Map<number, string>();
+      const u = await uid();
+      if (!u || !ids.length) return out;
+      const { data } = await sb.storage.from(PHOTO_BUCKET).createSignedUrls(ids.map((id) => `${u}/${id}.jpg`), 3600);
+      for (const [i, r] of (data ?? []).entries()) if (r.signedUrl && !r.error) out.set(ids[i], r.signedUrl);
+      return out;
     },
     visit: async (userId) => cleanHome(await rpc('nyang_visit', { p_user: userId })),
     async praise(userId) {
@@ -405,6 +428,9 @@ function createLocalApi(): NyangApi {
     vase: (flower) => step((st, at) => vase(st, flower, at)),
     photo: (slot, behavior, pose, face, mate, matePose) => step((st, at) => photo(st, slot, behavior, pose, face, mate, matePose, at)),
     deletePhoto: (id) => step((st, at) => deletePhoto(st, id, at)),
+    // 로컬: 그림은 앨범(album.ts)이 이번 접속 동안만 들고 있다
+    savePhotoImage: async () => undefined,
+    photoImages: async () => new Map(),
     // 이웃집: 정해 둔 가짜 이웃 두 집 (서버 없이 구경 · 칭찬을 보려고). 내 id 는 'me'
     visit: (userId) => local(() => homeOf(homeState(userId), userId, nickOf(userId), ME, praises().log, t())),
     praise: (userId) =>

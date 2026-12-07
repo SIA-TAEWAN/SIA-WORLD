@@ -16,7 +16,7 @@ import {
 import { WINDOW_GLASS } from '../data/world.gen';
 import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
 import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
-import { flash, openAlbum } from './album';
+import { captureRoom, flash, openAlbum, setShot } from './album';
 import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl, ico } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
@@ -1476,7 +1476,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     }
   }
 
-  // ---------- 사진 (5단계): 지금 하는 행동 · 자세 · 방향을 앨범에 (그림은 저장하지 않는다) ----------
+  // ---------- 사진 (5단계): 찍은 순간의 방 화면 그대로 + 지금 하는 행동 · 자세 · 방향을 앨범에 ----------
   let shooting = false;
   async function takePhoto(v: CatView) {
     if (shooting) return;
@@ -1486,12 +1486,20 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const behavior = v.behavior === 'walk' ? (a.act.kind === 'walk' ? 'walk' : still) : v.behavior ?? (a.act.kind === 'walk' ? 'walk' : still);
     const mv = v.mate != null ? views.find((x) => x.slot === v.mate) : undefined;
     shooting = true;
+    // 번쩍임보다 먼저 화면을 뜬다 (번쩍임은 captureRoom 이 뺀다)
+    const shot = captureRoom(room).catch(() => null);
     flash(room);
     sfx('click', { rate: 0.7 });
     buzz(20);
     try {
       const r = await api.photo(v.slot, behavior, photoPose(a.pose), a.facing, mv ? mv.slot : 0, mv ? photoPose(mv.actor.pose) : '');
       apply(r);
+      const img = await shot;
+      if (img) {
+        setShot(r.id, URL.createObjectURL(img));
+        // 올리기에 실패하면 다음 접속부터는 다시 그린 사진으로 보인다
+        void api.savePhotoImage(r.id, img).catch(() => undefined);
+      }
       toast(`📷 앨범에 넣었어요 (${state.album.length}/${CONST.album_max})${r.added ? ` · 📖 처음 본 행동: ${BEHAVIOR[behavior]?.name ?? ''}` : ''}`, 2400);
       if (r.added) sfx('nyangGift', { volume: 0.5 });
     } catch (e) {
