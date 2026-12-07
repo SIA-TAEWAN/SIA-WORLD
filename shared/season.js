@@ -2,14 +2,15 @@
 // 로비 맨 위 그림 · 마당과 방의 소품 · 시아집사 창밖 풍경은 계절마다 그림이 있다 (themeArt, shared/images/season).
 //  - 기본 테마는 4계절: 봄(3~5월) 벚꽃잎 · 여름(6~8월) 비눗방울 · 가을(9~11월) 단풍잎 · 겨울(12~2월) 눈.
 //  - 특별 기간 테마(SPECIALS)가 그 날짜에 있으면 계절보다 먼저 쓴다. 겹치면 목록에서 앞에 있는 것.
-//    지금: 크리스마스(12/1~31) · 발렌타인데이(2/8~14) · 화이트데이(3/8~14) · 빼빼로데이(11/5~11).
+//    지금: 크리스마스(12/1~31) · 신년(1/1~7) · 발렌타인데이(2/8~14) · 화이트데이(3/8~14) · 빼빼로데이(11/5~11)
+//    · 추석(음력이라 해마다 날짜가 달라 CHUSEOK 표 — 추석 일주일 전부터 추석날까지).
 //    새 특별 테마는 SPECIALS 에 한 줄 더하고, 그 테마에만 붙는 꾸밈(산타 모자 · 트리 같은)은 isSpecial('<id>') 로 켠다.
-//  - 미리보기 · 시험: ?season=spring|summer|autumn|winter (특별 테마는 끈다), ?special=xmas|valentine|white|pepero|none, 옛 ?xmas=1 / ?xmas=0.
+//  - 미리보기 · 시험: ?season=spring|summer|autumn|winter (특별 테마는 끈다), ?special=xmas|newyear|valentine|white|pepero|chuseok|none, 옛 ?xmas=1 / ?xmas=0.
 // 파는 테마(팡팡 · 블록의 '크리스마스')와는 따로다 — 그 테마는 언제든 사고 계속 쓴다.
 
 const PI2 = Math.PI * 2;
 
-/** @typedef {'snow' | 'petal' | 'bubble' | 'leaf' | 'heart' | 'candy' | 'stick'} SeasonFx */
+/** @typedef {'snow' | 'petal' | 'bubble' | 'leaf' | 'heart' | 'candy' | 'stick' | 'pouch' | 'songpyeon'} SeasonFx */
 /** @typedef {'spring' | 'summer' | 'autumn' | 'winter'} SeasonId */
 /** @typedef {{ id: string, name: string, emoji: string, fx: SeasonFx, season: SeasonId, special: boolean }} SeasonTheme */
 
@@ -27,18 +28,32 @@ const SPECIAL_ART = {
   valentine: { banner: 'images/season/banner-valentine.webp', prop: 'images/season/prop-valentine.webp', hello: '해피 발렌타인!' },
   white: { banner: 'images/season/banner-white.webp', prop: 'images/season/prop-white.webp', hello: '달콤한 화이트데이!' },
   pepero: { banner: 'images/season/banner-pepero.webp', prop: 'images/season/prop-pepero.webp', hello: '바삭바삭 빼빼로데이!' },
+  newyear: { banner: 'images/season/banner-newyear.webp', prop: 'images/season/prop-newyear.webp', hello: '새해 복 많이 받으세요!' },
+  // 추석 그림은 아직 없다 (art/spritecook/REDRAW-QUEUE.md) — 그릴 때까지 가을 그림에 한가위 인사
+  chuseok: { banner: 'images/season/banner-autumn.webp', prop: 'images/season/prop-autumn.webp', hello: '풍성한 한가위 보내세요!' },
 };
+
+/** 추석(음력 8월 15일)의 양력 날짜 (한국천문연구원 음양력). 표에 없는 해는 추석 테마가 없다 — 2035년이 지나기 전에 늘릴 것 */
+export const CHUSEOK = /** @type {Record<number, string>} */ ({
+  2027: '09-15', 2028: '10-03', 2029: '09-22', 2030: '09-12', 2031: '10-01',
+  2032: '09-19', 2033: '09-08', 2034: '09-27', 2035: '09-16',
+});
 
 /**
  * 특별 기간 테마 (한국 시간, 'MM-DD' 양 끝 포함. from 이 to 보다 늦으면 해를 넘는 기간 — 예: '12-30'~'01-02').
- * @type {{ id: string, name: string, emoji: string, fx: SeasonFx, from: string, to: string }[]}
+ * 음력 명절은 from · to 대신 yearly(해마다의 그날 'MM-DD')와 before(그날 며칠 전부터)를 쓴다.
+ * @type {{ id: string, name: string, emoji: string, fx: SeasonFx, from?: string, to?: string, yearly?: Record<number, string>, before?: number }[]}
  */
 export const SPECIALS = [
   { id: 'xmas', name: '크리스마스', emoji: '🎅', fx: 'snow', from: '12-01', to: '12-31' },
+  // 새해 첫 주 (복주머니가 내린다)
+  { id: 'newyear', name: '신년', emoji: '🧧', fx: 'pouch', from: '01-01', to: '01-07' },
   // 기념일은 그날까지 일주일 (하트 · 사탕 · 막대 과자가 내린다)
   { id: 'valentine', name: '발렌타인데이', emoji: '💝', fx: 'heart', from: '02-08', to: '02-14' },
   { id: 'white', name: '화이트데이', emoji: '🍭', fx: 'candy', from: '03-08', to: '03-14' },
   { id: 'pepero', name: '빼빼로데이', emoji: '🍫', fx: 'stick', from: '11-05', to: '11-11' },
+  // 추석 일주일 전부터 추석날까지 (송편이 내린다)
+  { id: 'chuseok', name: '추석', emoji: '🌕', fx: 'songpyeon', yearly: CHUSEOK, before: 7 },
 ];
 
 /** @param {number} now @returns {SeasonId} */
@@ -54,8 +69,16 @@ const mdNum = (md) => Number(md.slice(0, 2)) * 100 + Number(md.slice(3, 5));
 function specialAt(now) {
   const d = new Date(now + 9 * 3600e3);
   const md = (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  const y = d.getUTCFullYear();
+  const day = Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) / 864e5;
   return SPECIALS.find((s) => {
-    const a = mdNum(s.from), b = mdNum(s.to);
+    if (s.yearly) {
+      const on = s.yearly[y];
+      if (!on) return false;
+      const t = Date.UTC(y, Number(on.slice(0, 2)) - 1, Number(on.slice(3, 5))) / 864e5;
+      return day >= t - (s.before || 0) && day <= t;
+    }
+    const a = mdNum(s.from || ''), b = mdNum(s.to || '');
     return a <= b ? md >= a && md <= b : md >= a || md <= b;
   }) || null;
 }
@@ -119,6 +142,8 @@ const LEAF_COLORS = ['#e8562a', '#f08c2a', '#f2b630', '#c8402a'];
 const HEART_COLORS = ['#ff5a7a', '#ff9db5', '#e0303a'];
 const CANDY_COLORS = ['#ff9db5', '#8fd3ff', '#ffe27a', '#a8e6a1', '#c9a8ff'];
 const STICK_COLORS = ['#6b3a22', '#ff9db5', '#4a2a18'];
+const POUCH_COLORS = ['#e0303a', '#ff9db5', '#3a6fd8', '#2f9e5a', '#f2b630'];
+const SONGPYEON_COLORS = ['#fbf6e8', '#ffc6da', '#b8dc8c', '#ffe08a'];
 
 /** 한 알 그리기 (px, py 가운데, r 크기, rot 돌림, i 번호 — 색 고르기) */
 function piece(x, fx, px, py, r, rot, i) {
@@ -170,6 +195,33 @@ function piece(x, fx, px, py, r, rot, i) {
     x.restore();
     return;
   }
+  if (fx === 'pouch') {
+    // 복주머니: 아래가 둥근 주머니 + 위 주름 + 금색 끈 (돌지 않고 살짝 흔들린다)
+    const s = r * 1.5;
+    x.save(); x.translate(px, py); x.rotate(Math.sin(rot) * 0.3);
+    x.fillStyle = POUCH_COLORS[i % POUCH_COLORS.length]; x.strokeStyle = 'rgba(90,30,20,0.55)'; x.lineWidth = 0.9;
+    x.beginPath(); x.moveTo(-s * 0.7, -s * 0.5);
+    x.bezierCurveTo(-s * 2.1, s * 0.6, -s * 1.2, s * 1.9, 0, s * 1.9);
+    x.bezierCurveTo(s * 1.2, s * 1.9, s * 2.1, s * 0.6, s * 0.7, -s * 0.5); x.closePath(); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(-s * 0.7, -s * 0.5); x.lineTo(-s * 1.1, -s * 1.5); x.lineTo(s * 1.1, -s * 1.5); x.lineTo(s * 0.7, -s * 0.5); x.closePath(); x.fill(); x.stroke();
+    x.strokeStyle = '#f2b630'; x.lineWidth = Math.max(1, s * 0.35);
+    x.beginPath(); x.moveTo(-s * 0.8, -s * 0.5); x.lineTo(s * 0.8, -s * 0.5); x.stroke();
+    x.restore();
+    return;
+  }
+  if (fx === 'songpyeon') {
+    // 송편: 반달 모양 떡 + 가운데 솔잎 줄
+    const s = r * 1.6;
+    x.save(); x.translate(px, py); x.rotate(rot);
+    x.fillStyle = SONGPYEON_COLORS[i % SONGPYEON_COLORS.length]; x.strokeStyle = 'rgba(110,80,50,0.55)'; x.lineWidth = 0.9;
+    x.beginPath(); x.moveTo(-s * 1.6, s * 0.4);
+    x.bezierCurveTo(-s * 1.4, -s * 1.5, s * 1.4, -s * 1.5, s * 1.6, s * 0.4);
+    x.quadraticCurveTo(0, s * 0.9, -s * 1.6, s * 0.4); x.closePath(); x.fill(); x.stroke();
+    x.strokeStyle = 'rgba(70,130,60,0.6)'; x.lineWidth = 0.8;
+    x.beginPath(); x.moveTo(-s * 0.9, -s * 0.2); x.quadraticCurveTo(0, -s * 0.8, s * 0.9, -s * 0.2); x.stroke();
+    x.restore();
+    return;
+  }
   x.save(); x.translate(px, py); x.rotate(rot);
   if (fx === 'petal') {
     // 벚꽃잎: 끝이 살짝 파인 물방울
@@ -192,7 +244,7 @@ function piece(x, fx, px, py, r, rot, i) {
 }
 
 /** 화면 넓이에 견준 개수 비율 (눈보다 큰 것은 적게) */
-const COUNT = { snow: 1, petal: 0.45, bubble: 0.28, leaf: 0.3, heart: 0.3, candy: 0.28, stick: 0.26 };
+const COUNT = { snow: 1, petal: 0.45, bubble: 0.28, leaf: 0.3, heart: 0.3, candy: 0.28, stick: 0.26, pouch: 0.24, songpyeon: 0.26 };
 
 /** 캔버스에 내리는 눈 (W×H 안, T 초). n 송이 — 파는 테마의 눈에도 쓴다 */
 export function drawSnow(x, W, H, T, n = Math.round((W * H) / 6000), alpha = 0.8) {

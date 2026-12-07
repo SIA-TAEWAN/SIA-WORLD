@@ -6,7 +6,7 @@ SpriteCook 크레딧이 없을 때 Fable 5.2 로 손수 그리거나 임시로 �
 
 ## 2026-12-17 크레딧 충전 뒤 한꺼번에 그릴 목록 (주인 요청 2026-12-07)
 
-12월 17일에 SpriteCook 크레딧이 충전되면 아래 9~18번과 위 6~8번을 **전부** 그린다. 새 게임 3개(`games/dodge` · `games/siege` · `games/yokai`, 아직 PRD 만 있음)는 뺀다.
+12월 17일에 SpriteCook 크레딧이 충전되면 아래 9~19번과 위 6~8번을 **전부** 그린다. 새 게임 3개(`games/dodge` · `games/siege` · `games/yokai`, 아직 PRD 만 있음)는 뺀다.
 예전에 미뤄 둔 것(시아의탑 6~10구역, 시아산책 요괴 옆모습, 카드배틀 카드 그림)도 이번 요청으로 넣었다. 크레딧 추정은 2K 시트 한 장 18 기준이고 12월 초에 낸 것이라, 시작 전에 `get_credit_balance` 로 잔액을 보고 모자라면 위에서부터 되는 만큼 그린다 (2026-12-07 잔액 110).
 코드 그림이 원래 방식인 게임(팡팡 · 블록 · 스와이프 · 상자 · 벽바둑)은 그리지 않는다.
 
@@ -22,6 +22,7 @@ SpriteCook 크레딧이 없을 때 Fable 5.2 로 손수 그리거나 임시로 �
 | 16 | 시아디펜스 | 길가 꾸밈 `deco-<배경>-1~4` · `icon-endless` | `games/defense/ASSETS.md` | 110 |
 | 17 | 시아돌격대 | 메인 그림 · 로비 카드(지금은 합친 임시 카드) 등 9장 | `games/charge/ASSETS.md` | 추정 전 (9장) |
 | 18 | 시아트래픽 · 로비 | 트래픽 테마 5종(젤리 · 보석 · 원목 · 네온 · 크리스마스)의 길 · 판 테두리 · 바위 · 장식, 가로본능 묶음 카드 그림 | `games/traffic/ASSETS.md` · `shared/games.js` `GROUPS` | 트래픽 추정 전 · 묶음 카드 40~110 |
+| 19 | 계절 꾸미기 · 추석 | 추석 로비 배너(보름달 · 한복 입은 십이지 친구들 · 송편 · 기와집 마을, 글자 없음) + 소품(송편 접시 또는 보름달 등). 신년 그림과 같은 설정 — `shared/images/spritecook-assets.json` 의 신년 항목 참고. 그린 뒤 `raw/banner-chuseok.png` · `raw/prop-chuseok.png` → `art/spritecook/season/build.py` 목록에 'chuseok' 추가 → `shared/season.js` `SPECIAL_ART.chuseok` 경로를 `banner-chuseok` · `prop-chuseok` 로 (지금은 가을 그림을 빌려 씀). 2026-12-07 주인 요청, 첫 추석 테마 2027-09-08 전에 | `shared/season.js` `SPECIAL_ART` | 38 (배너 22 + 소품 16) |
 
 합계는 보글 캐릭터 동작을 빼고 대략 4,700~5,500 + 추정 전 항목.
 
