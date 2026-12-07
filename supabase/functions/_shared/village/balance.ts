@@ -84,6 +84,8 @@ export const CONST = {
   /** 정자: 둘레 pavilion_range 칸 안의 생산 건물이 pavilion_pct % 더 만든다 (정자 레벨마다 + pavilion_pct_per) */
   pavilion_pct: 10,
   pavilion_pct_per: 2,
+  /** 열두 지신 문: 레벨마다 번영도 점수를 이만큼 더 (레벨 1 = 60, 레벨 10 = 60 + 54 = 114. 건물 레벨 1점은 따로) */
+  jisin_points_per: 6,
   pavilion_range: 1,
   /** 잔치: 떡 feast_cake 개로 feast_sec 초(하루) 동안 마을 전체 생산 + feast_pct % (잔치 마당 레벨마다 + feast_pct_per). 열면 경험치 feast_exp */
   feast_cake: 60,

@@ -476,7 +476,7 @@ export function prosperityOf(s: VillageState): number {
     if (!standing(b)) continue;
     const d = BUILDING[b.type];
     if (d.kind === 'main' || d.kind === 'special') n += b.level;
-    n += d.points;
+    n += d.points + (b.type === 'jisin' ? CONST.jisin_points_per * (b.level - 1) : 0);
   }
   for (const r of s.residents) n += affLevel(r.affinity) * CONST.aff_points;
   return n + s.profile.praiseCount * CONST.praise_points;
@@ -513,7 +513,19 @@ export const canMakeRes = (s: VillageState, res: ResId) =>
   res === 'fish' ? s.buildings.some((b) => b.type === 'lake' && standing(b)) : s.buildings.some((b) => standing(b) && recipesOf(b.type).some((r) => r.out === res));
 
 /** canMake: 좋아하는 특산품 부탁 · 물고기 부탁은 마을이 만들(낚을) 수 있는 것만 — 아니면 보통 부탁으로 (163 검토) */
-export function makeAsk(seq: number, level: number, residents: ResidentId[], bonus = 0, canMake: (res: ResId) => boolean = () => true): Omit<Ask, 'slot' | 'state' | 'readyAt'> {
+/** 사당이 서 있으면 부탁 친밀도 + 이 % (레벨마다 shrine_pct_per 더), 없으면 0 */
+export function shrinePct(s: VillageState): number {
+  const b = s.buildings.find((v) => v.type === 'shrine' && standing(v));
+  return b ? REQ.shrine_pct + REQ.shrine_pct_per * (b.level - 1) : 0;
+}
+/** 주민 집 업그레이드: 서 있는 집들의 (레벨 − 1) 합 × house_coin_pct, 최대 house_coin_max — 새 부탁의 엽전 보상에 더한다 */
+export function houseCoinPct(s: VillageState): number {
+  const ups = s.buildings.reduce((n, b) => n + (b.type === 'house' && standing(b) ? b.level - 1 : 0), 0);
+  return Math.min(REQ.house_coin_max, ups * REQ.house_coin_pct);
+}
+
+/** coinPct: 엽전에만 더하는 % (주민 집 업그레이드) */
+export function makeAsk(seq: number, level: number, residents: ResidentId[], bonus = 0, canMake: (res: ResId) => boolean = () => true, coinPct = 0): Omit<Ask, 'slot' | 'state' | 'readyAt'> {
   const pool = ASKS.filter((a) => a.from <= level);
   const resident = residents[mix(seq, 1) % residents.length];
   let a = pool[mix(seq, 2) % pool.length];
@@ -531,7 +543,7 @@ export function makeAsk(seq: number, level: number, residents: ResidentId[], bon
   const aff = 2 + (mix(seq, 4) % 3);
   return {
     resident, res, n,
-    coin: Math.floor(((Math.floor((v * 3) / 2) + 10) * (100 + bonus)) / 100),
+    coin: Math.floor(((Math.floor((v * 3) / 2) + 10) * (100 + bonus + coinPct)) / 100),
     exp: Math.floor(((Math.floor((v * CONST.req_exp_pct) / 100) + 5 + level * 2) * (100 + bonus)) / 100),
     aff: isFavAsk({ resident, res, item }) ? Math.floor((aff * (100 + FAV_PCT)) / 100) : aff,
     item,
@@ -647,7 +659,7 @@ export function settle(s: VillageState, now: number): void {
     const bonus = residentPct(s, 'cat');
     for (const q of s.requests) {
       if (q.state !== 'wait' || q.readyAt > now) continue;
-      Object.assign(q, makeAsk(++s.profile.reqSeq, s.profile.level, ids, bonus, (res) => canMakeRes(s, res)), { state: 'open', readyAt: 0 });
+      Object.assign(q, makeAsk(++s.profile.reqSeq, s.profile.level, ids, bonus, (res) => canMakeRes(s, res), houseCoinPct(s)), { state: 'open', readyAt: 0 });
     }
   }
   // 오늘의 할 일
@@ -1175,8 +1187,8 @@ export function requestDone(s: VillageState, slot: number, now: number, giftId: 
   let gift: Building | null = null;
   if (r) {
     // 사당이 서 있으면 친밀도가 더 빨리 오른다
-    const shrine = s.buildings.some((b) => b.type === 'shrine' && standing(b));
-    const add = shrine ? Math.floor((q.aff * (100 + REQ.shrine_pct)) / 100) : q.aff;
+    const pct = shrinePct(s);
+    const add = pct > 0 ? Math.floor((q.aff * (100 + pct)) / 100) : q.aff;
     const before = affLevel(r.affinity);
     const after = affLevel(r.affinity + add);
     // 생산량을 올리는 주민의 단계가 오르면 그때까지 쌓인 양을 먼저 적어 둔다 (양은 정자의 둘레가 그대로라 바뀌는 것이 없다)
