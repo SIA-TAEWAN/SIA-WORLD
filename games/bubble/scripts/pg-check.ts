@@ -174,7 +174,7 @@ s = (await call(a, 'select public.bubble_state() r')).ok;
 ok(f?.unlockedRegion === 4 && s.unlockedRegion === 4 && s.cleared.join() === '1,2,3' && s.chars.join() === 'rat,ox,tiger' && s.titles.join() === 'rat_master',
   `조각만 보내도 깬 지역 해금 (1지역 = 칭호) ${JSON.stringify(s)}`);
 
-// 가 본 가장 높은 라운드(max_round)는 점수와 상관없이 오른다 → 업적 · 마을 기념물이 읽는다 (20261207052303_bubble_max_round.sql)
+// 가 본 가장 높은 라운드(max_round)는 점수와 상관없이 오른다 → 업적 · 마을 기념물이 읽는다 (20261207063222_bubble_max_round.sql)
 {
   const before = (await db.query('select best_solo, best_solo_round from public.bubble_profiles where user_id = $1', [a])).rows[0] as Row;
   const st3 = (await call(a, `select public.bubble_start('rat', 1) r`)).ok;
