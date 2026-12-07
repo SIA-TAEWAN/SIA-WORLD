@@ -95,7 +95,8 @@ describe('서버 SQL (마지막 정의)', () => {
     const b = lastDef('block_finish_verified').body;
     const i = b.search(/if ok then\s+v_mis := public\._block_mission_add\(p_user/);
     expect(i).toBeGreaterThan(0);
-    expect(b.indexOf('select sia_coins from public.wallets')).toBeGreaterThan(i);
+    // 리그 갈래(20261207094056_puzzle_league.sql)는 미션 전에 따로 돌려준다 — 보통 판이 돌려주는 마지막 지갑 값이 미션 뒤
+    expect(b.lastIndexOf('select sia_coins from public.wallets')).toBeGreaterThan(i);
     expect(b).toContain("'missions', v_mis");
   });
   it('보상은 지갑에 바로 (sia_coin_logs 에 쓰지 않음), 권한', () => {
@@ -107,7 +108,7 @@ describe('서버 SQL (마지막 정의)', () => {
     expect(t).toContain('revoke all on function public._block_mission_add(uuid, jsonb) from public, anon, authenticated');
     expect(t).toContain('revoke all on public.block_missions from anon, authenticated');
   });
-  it("업적 '받은 시아코인' 에 미션 보상이 들어간다", () => {
+  it("업적 '받은 해피코인' 에 미션 보상이 들어간다", () => {
     expect(lastDef('_ach_stats').body).toContain('select sum(coins) from public.block_missions where user_id = $1');
   });
 });

@@ -5,7 +5,7 @@
  *   log   = 이 조각의 입력 기록 (_shared/bubble/replay.ts: "<입력 36진수>:<틱 수 36진수>" 를 ',' 로 이음, 2인은 1P | 2P << 4)
  *   final = 판 끝 (게임오버 · 엔딩 · 나가기). 엔진이 끝났으면 final 이 아니어도 끝으로 본다
  * bubble_runs 에서 판(방장 · 시드 · 시작 지역 · 캐릭터 · 앞 조각까지의 상태)을 읽고 → 같은 엔진으로 이 조각을 이어서 돌려 →
- * bubble_finish_verified(service_role 만)로 상태 · 해금 · (끝이면) 최고 점수 · 시아코인을 저장한다. 2인 판은 방장 한 번으로 두 사람 모두.
+ * bubble_finish_verified(service_role 만)로 상태 · 해금 · (끝이면) 최고 점수 · 해피코인을 저장한다. 2인 판은 방장 한 번으로 두 사람 모두.
  * 출력 { seq, ticks, final, round, players: [{ user, score, gotCoin, best, rank, siaCoins }], unlockedRegion, duoRank, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다 — 같은 seq 로).
  */

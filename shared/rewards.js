@@ -1,30 +1,37 @@
-// 로비의 시아코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
+// 로비의 해피코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
+// + 퍼즐 주간리그 배너 · 상금 알림(shared/puzzle-league.js)
 // + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.
-// index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 시아코인 수가 출석 코인까지 들어간 값이 되게.
+// index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 해피코인 수가 출석 코인까지 들어간 값이 되게.
 // 로비를 다시 보일 때마다 다시 불러도 된다 (앞의 것을 지우고 새로 그린다).
 import { localDailyDay } from './daily.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
 import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
+import { loadPuzzleLeague, loadPuzzleLeagueNotices, mountPuzzleLeagueAdmin, puzzleLeagueBanner, puzzleLeagueNotice } from './puzzle-league.js';
 import { loadWeekend, mountWeekendAdmin, weekendBanner } from './weekend.js';
 
 let seq = 0;
 let timer = 0;
 /** 서버가 본 것으로 적고 돌려준 주간리그 상금 알림 (사람 id → 목록). 1위 보상 알림과 같은 까닭으로 모아 둔다 */
 const keptLeague = new Map();
-/** 관리자 자리 안의 칸 두 개 (주말 이벤트 · 주간리그). 각 모듈이 자기 칸을 비우고 다시 그린다 */
+/** 퍼즐 주간리그 상금 알림 (같은 까닭으로 모아 둔다) */
+const keptPuzzle = new Map();
+/** 관리자 자리 안의 칸 셋 (주말 이벤트 · 카지노 주간리그 · 퍼즐 주간리그). 각 모듈이 자기 칸을 비우고 다시 그린다 */
 function adminParts(adminSlot) {
-  if (!adminSlot) return [null, null];
+  if (!adminSlot) return [null, null, null];
   let wk = adminSlot.querySelector(':scope > [data-admin="weekend"]');
   let lg = adminSlot.querySelector(':scope > [data-admin="league"]');
-  if (!wk || !lg) {
+  let pl = adminSlot.querySelector(':scope > [data-admin="pleague"]');
+  if (!wk || !lg || !pl) {
     wk = document.createElement('div');
     lg = document.createElement('div');
+    pl = document.createElement('div');
     wk.dataset.admin = 'weekend';
     lg.dataset.admin = 'league';
-    adminSlot.replaceChildren(wk, lg);
+    pl.dataset.admin = 'pleague';
+    adminSlot.replaceChildren(wk, lg, pl);
   }
-  return [wk, lg];
+  return [wk, lg, pl];
 }
 /**
  * 서버가 '본 것' 으로 적고 돌려준 1위 보상 알림 (사람 id → 목록). 다시 그릴 때(bfcache 복귀 · 응답이 늦어 버린 경우)도
@@ -43,38 +50,47 @@ export function clearRewards(slot, adminSlot) {
 
 /**
  * slot: 배너 · 알림을 넣을 자리, adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
- * user: { userId, isAdmin }, onCoins(n): 보상을 받아 시아코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
+ * user: { userId, isAdmin }, onCoins(n): 보상을 받아 해피코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
  */
 export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   clearRewards(slot, adminSlot);
   const my = seq;
   const current = () => my === seq;
-  const [wkAdmin, lgAdmin] = adminParts(adminSlot);
+  const [wkAdmin, lgAdmin, plAdmin] = adminParts(adminSlot);
   void mountWeekendAdmin(wkAdmin, !!user?.isAdmin, current);
   void mountLeagueAdmin(lgAdmin, !!user?.isAdmin, current);
+  void mountPuzzleLeagueAdmin(plAdmin, !!user?.isAdmin, current);
   const key = user?.userId ?? '';
-  const [ev, fresh, lg, lgFresh] = await Promise.all([loadWeekend(), loadDailyTopNotices(), loadLeague(), loadLeagueNotices()]);
+  const [ev, fresh, lg, lgFresh, pl, plFresh] = await Promise.all([
+    loadWeekend(), loadDailyTopNotices(), loadLeague(), loadLeagueNotices(), loadPuzzleLeague(), loadPuzzleLeagueNotices(),
+  ]);
   const notes = [...(kept.get(key) ?? []), ...fresh];
   if (key) kept.set(key, notes);
   const lgNotes = [...(keptLeague.get(key) ?? []), ...lgFresh];
   if (key) keptLeague.set(key, lgNotes);
+  const plNotes = [...(keptPuzzle.get(key) ?? []), ...plFresh];
+  if (key) keptPuzzle.set(key, plNotes);
   if (!current() || !slot) return;
   const today = localDailyDay();
   const banner = weekendBanner(ev, { isAdmin: !!user?.isAdmin });
   const league = leagueBanner(lg, { isAdmin: !!user?.isAdmin });
+  const puzzle = puzzleLeagueBanner(pl, { isAdmin: !!user?.isAdmin });
   slot.replaceChildren(
     ...lgNotes.map((r) => leagueNotice(r)),
+    ...plNotes.map((r) => puzzleLeagueNotice(r)),
     ...notes.map((r) => dailyTopNotice(r, today)),
     ...(banner ? [banner.el] : []),
     ...(league ? [league.el] : []),
+    ...(puzzle ? [puzzle.el] : []),
   );
   // 1분마다 남은 시간을 고친다. 주말이 끝나면 배너는 스스로 거두고(tick() = false), 둘 다 없으면 멈춘다
-  if (banner || league) {
+  if (banner || league || puzzle) {
     let week = banner;
     timer = window.setInterval(() => {
       if (week && !week.tick()) week = null;
       league?.tick();
-      if (!week && !league) { clearInterval(timer); timer = 0; }
+      puzzle?.tick();
+      if (!week && !league && !puzzle) { clearInterval(timer); timer = 0; }
     }, 60_000);
   }
   // 주말 보상을 방금 받았으면 지갑 숫자를 서버 값으로 (1위 보상은 밤사이 이미 지갑에 들어가 있다)

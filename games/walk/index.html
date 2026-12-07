@@ -5,12 +5,12 @@
     <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
     <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
     <meta name="theme-color" content="#4aa8ff" />
-    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
     <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
     <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
     <meta name="description" content="십이지 친구들과 공원을 걸으며 연못 · 울타리를 뛰어넘는 가로 화면 점프 게임" />
     <title>시아산책</title>
@@ -24,8 +24,8 @@
     <div id="main" class="hidden">
       <section id="title" class="screen">
         <div class="topbar">
-          <a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span>
-          <span class="pill lifepill" id="tLives"></span><span class="pill" id="tCoins" title="시아코인"></span>
+          <a class="back" id="worldLink" href="../../index.html">← HAPPY WORLD</a><span class="spacer"></span>
+          <span class="pill lifepill" id="tLives"></span><span class="pill" id="tCoins" title="해피코인"></span>
           <button class="iconbtn" id="tSound" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
         </div>
         <div class="titlewrap">

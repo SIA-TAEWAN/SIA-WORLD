@@ -1,4 +1,4 @@
-// SIA WORLD 공통 테마 (Phaser용 숫자 색 + 문자열 색). shared/theme.css와 같은 값 — 두 파일을 함께 고칠 것.
+// HAPPY WORLD 공통 테마 (Phaser용 숫자 색 + 문자열 색). shared/theme.css와 같은 값 — 두 파일을 함께 고칠 것.
 // 값은 시아탱크(games/tank/src/style.css)의 실제 값 (DESIGN.md 참고).
 
 /** 숫자 색 (Phaser fillStyle 등) */

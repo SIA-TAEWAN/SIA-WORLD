@@ -1,6 +1,6 @@
 // 시아에이스: 타이틀 → 기체·난이도 고르기 → 스테이지 → 정산 → (다음 스테이지 | 타이틀).
 // 모드 4개: 아케이드(1~12 · 이어하기 1회) · 스테이지 연습 · 보스 러시 · 끝없는 모드.
-// SIA WORLD 연동 (121_ace.sql · 180_ace_verify.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 시아코인 +1 · 고양이호는 시아코인 80개 · 랭킹은 공용 랭킹 창.
+// HAPPY WORLD 연동 (121_ace.sql · 180_ace_verify.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 해피코인 +1 · 고양이호는 해피코인 80개 · 랭킹은 공용 랭킹 창.
 // 서버 판(아케이드 · 보스 러시 · 끝없는 모드)은 서버가 고른 씨앗으로 시작하고, 스텝마다 넣은 입력을 기록해 조각으로 보낸다 (ace-finish 가 다시 돌려 점수를 센다).
 // 개발용: ?local=1 (로그인 없이 이 기기에만), &all=1 (모두 열림), ?stage=n, ?at=초, ?power=4, ?fps=1, ?stress=1, ?canvas=1, ?proto=1
 // 시험 페이지(아티팩트)는 window.ACE_ALL = true: 로그인 없이 이 기기에만, 모두 열림.
@@ -50,7 +50,7 @@ const full = (id: string) => shared(`images/zodiac/full/${id}.png`);
 const shipArt = (id: string) => new URL(`art/ship-${id}.png`, location.href).href;
 const floorArt = (f: string) => new URL(`art/${f}.png`, location.href).href;
 const REASON: Record<string, string> = {
-  'locked mode': '아직 열리지 않은 모드예요', 'locked ship': '아직 열리지 않은 기체예요', 'locked character': '고양이호는 시아코인으로 먼저 열어야 해요',
+  'locked mode': '아직 열리지 않은 모드예요', 'locked ship': '아직 열리지 않은 기체예요', 'locked character': '고양이호는 해피코인으로 먼저 열어야 해요',
   'bad ship': '탈 수 없는 기체예요', 'bad stage': '그 스테이지는 할 수 없어요', 'too fast': '기록이 너무 빨라서 받지 않았어요',
   'bad score': '기록이 이상해서 받지 않았어요', 'bad run': '이 판은 이미 끝났어요', 'no run': '이 판은 이미 끝났어요', 'need login': '로그인이 필요해요', 'game closed': '지금은 닫혀 있는 게임이에요',
   'bad log': '기록을 확인하지 못했어요', 'too long': '기록을 확인하지 못했어요', 'bad result': '기록을 확인하지 못했어요',
@@ -158,7 +158,7 @@ async function syncState() {
   saveProgress(progress);
 }
 
-/** 조각 답을 화면 진행에 (깬 스테이지 · 시아코인) */
+/** 조각 답을 화면 진행에 (깬 스테이지 · 해피코인) */
 function applyAnswer(r: ChunkAnswer) {
   siaCoins = r.siaCoins;
   if (r.cleared > progress.cleared) progress.cleared = r.cleared;
@@ -189,7 +189,7 @@ async function endRun(): Promise<boolean> {
   }
   // 끝 조각이 닿았는데 답만 잃은 경우('already finished')에는 last 가 없거나 앞 조각의 답이다 → 기록은 남은 것으로 치고 서버 상태만 다시 읽는다
   const r = sender.last;
-  if (r?.final && r.gotCoin) toast(`시아코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
+  if (r?.final && r.gotCoin) toast(`해피코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
   await syncState().catch(() => {});
   return true;
 }
@@ -226,7 +226,7 @@ function showTitle() {
     : `<button class="mode locked" type="button" data-need="${need}"><span class="ic">${LOCK}</span><span class="tx">${name}<small>${need}</small></span></button>`;
   $('menu').className = 'menu title';
   $('menu').innerHTML = `
-    <div class="topbar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="sp"></span><span class="pill coinpill">🪙 ${siaCoins.toLocaleString()}</span><button class="btn sm" id="rankBtn" type="button">🏆 랭킹</button></div>
+    <div class="topbar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="sp"></span><span class="pill coinpill">🪙 ${siaCoins.toLocaleString()}</span><button class="btn sm" id="rankBtn" type="button">🏆 랭킹</button></div>
     <div class="logo">시아에이스</div>
     <div class="sub">요괴 비행단을 막아라!</div>
     <div class="hero">
@@ -306,18 +306,18 @@ function showSelect() {
   render();
 }
 
-/** 고양이호 구매 (071 의 buy_character: 스테이지 5 클리어 + 시아코인 80개) */
+/** 고양이호 구매 (071 의 buy_character: 스테이지 5 클리어 + 해피코인 80개) */
 function askBuyCat(done: () => void) {
   const ready = progress.cleared >= LIMITS.catNeed;
   popup(`<h3>고양이호</h3>
     <div class="chap">조종사 야옹이 · 반사되는 발톱탄 · 탄 흡수 후 반격 · 화면 정지 폭탄</div>
-    <div class="unlock"><img src="${face('cat')}" alt=""><div>${ready ? '시아코인 80개로 열 수 있어요' : `아케이드 스테이지 ${LIMITS.catNeed}를 깨면 살 수 있어요`}<small>가진 시아코인 ${siaCoins.toLocaleString()}개 · 지금 깬 스테이지 ${progress.cleared}</small></div></div>
+    <div class="unlock"><img src="${face('cat')}" alt=""><div>${ready ? '해피코인 80개로 열 수 있어요' : `아케이드 스테이지 ${LIMITS.catNeed}를 깨면 살 수 있어요`}<small>가진 해피코인 ${siaCoins.toLocaleString()}개 · 지금 깬 스테이지 ${progress.cleared}</small></div></div>
     <div class="col">${ready ? '<button class="btn primary" id="buy" type="button">🪙 80개로 열기</button>' : ''}<button class="btn" id="close" type="button">닫기</button></div>`, el => {
     el.querySelector('#close')!.addEventListener('click', closePop);
     el.querySelector('#buy')?.addEventListener('click', async e => {
       (e.currentTarget as HTMLButtonElement).disabled = true;
       if (OFFLINE) {
-        if (siaCoins < 80) { toast('시아코인이 모자라요'); closePop(); return; }
+        if (siaCoins < 80) { toast('해피코인이 모자라요'); closePop(); return; }
         siaCoins -= 80; progress.catOwned = true; saveProgress(progress); closePop(); toast('고양이호를 열었어요!'); done(); return;
       }
       try {
@@ -338,7 +338,7 @@ function showPractice() {
   const open = ALL ? LAST_STAGE : progress.cleared;
   $('menu').innerHTML = `
     <div class="topbar"><button class="back" id="backBtn" type="button">← 뒤로</button><span class="sp"></span><span class="ttl">스테이지 연습</span><span class="sp"></span></div>
-    <div class="pills"><span class="pill">파워 최대로 시작</span><span class="pill">시아코인 · 랭킹 없음</span></div>
+    <div class="pills"><span class="pill">파워 최대로 시작</span><span class="pill">해피코인 · 랭킹 없음</span></div>
     <div class="stgrid">${STAGES.map((st, i) => {
       const n = i + 1, ok = n <= open, best = progress.practice[n];
       const bg = `style="background-image:url(${floorArt(st.floor)})"`;   // 바다·구름은 그림이 없으면 .sea · .sky 바탕색이 보인다
@@ -458,7 +458,7 @@ function pause() {
       <button class="btn primary" id="resume" type="button">계속하기 ▶</button>
       <div class="row">${run.mode === 'practice' ? '<button class="btn" id="restart" type="button">처음부터</button>' : ''}<button class="btn" id="quit" type="button">그만하기</button></div>
     </div>
-    ${run.mode !== 'practice' ? '<div class="note">그만두면 이 판은 기록·시아코인 없이 끝나요</div>' : ''}`, el => {
+    ${run.mode !== 'practice' ? '<div class="note">그만두면 이 판은 기록·해피코인 없이 끝나요</div>' : ''}`, el => {
     el.querySelector('#resume')!.addEventListener('click', resume);
     el.querySelector('#restart')?.addEventListener('click', () => { closePop(); scene.newRun({ stress }); scene.sim.power = 4; scene.setPaused(false); });
     el.querySelector('#quit')!.addEventListener('click', () => { run.id = ''; run.info = null; run.sender = null; scene.rec = null; showTitle(); });
@@ -591,7 +591,7 @@ function clear(sim: Sim) {
     <div class="chap">${stageName(n)} · ${mmss(t.frames / 60)}</div>${tally}
     <div class="total" id="total">0</div>${server ? verifyNote() : ''}
     ${u ? `<div class="unlock"><img src="${face(u.id)}" alt=""><div>${u.name}가 열렸어요!<small>조종사 ${u.pilot} · ${u.shotText}</small></div><span class="tag">NEW</span></div>` : ''}
-    ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 시아코인 80개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
+    ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 해피코인 80개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
     ${arcade && last ? `<div class="note">${run.continued ? `이어하기 전 점수 ${run.rankScore.toLocaleString()}점이 기록돼요` : '보스 러시가 열렸어요!'}</div>` : ''}
     <div class="col">${arcade && !last
       ? `<button class="btn primary" id="next" type="button">다음 스테이지 ▶</button><button class="btn" id="toTitle" type="button">여기서 끝내기</button>`
@@ -660,22 +660,22 @@ async function boot() {
   try {
     if (!OFFLINE) {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       me = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
       // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
       const lobby = await enterLobby(me);
       if (lobby?.full) {
         void lobby.leave();
-        fail(`지금은 시아에이스에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+        fail(`지금은 시아에이스에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
         return;
       }
     }
     api = await getApi(OFFLINE, ALL);
     await syncState();
   } catch {
-    fail(`SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    fail(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
     return;
   }

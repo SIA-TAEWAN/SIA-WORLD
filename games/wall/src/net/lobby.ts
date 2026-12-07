@@ -3,7 +3,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 /**
  * 시아벽바둑 접속 인원과 정원 (시아서바이벌 net/capacity.ts · lobby.ts 와 같은 방식).
  * 실시간 채널 하나(wall-lobby, Presence key = 사용자 ID)에 들어와 있는 사람이 접속 인원이고, 같은 계정은 한 번만 센다.
- * SIA WORLD 로비도 이 채널을 구독해 게임 카드에 접속 인원을 보여 주므로(shared/presence.js 의 GAME_CHANNELS) 이름을 바꾸지 않는다.
+ * HAPPY WORLD 로비도 이 채널을 구독해 게임 카드에 접속 인원을 보여 주므로(shared/presence.js 의 GAME_CHANNELS) 이름을 바꾸지 않는다.
  * 게임에 있는 동안 채널에 남아 있는다. 채널에 연결하지 못하면 인원 확인 없이 들어간다 (판은 서버로 돌아간다).
  */
 

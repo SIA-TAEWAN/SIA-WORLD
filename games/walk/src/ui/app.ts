@@ -104,6 +104,19 @@ export function startApp(opts: AppOpts) {
     return pop;
   }
   const closePop = () => $('overlay').classList.add('hidden');
+  /** 서버의 규칙 판(WALK_RULES)이 이 탭과 다르다 (탭을 연 뒤 새 규칙이 배포됐다): 새로고침 안내 (맞고의 '새 버전' 창과 같은 방식) */
+  const OUTDATED = '새 버전이 나왔어요 — 새로고침해 주세요';
+  const reload = () => {
+    // 캐시에 남은 예전 화면 파일을 다시 받지 않게 주소에 시각을 붙여 새로 연다
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    location.replace(u.href);
+  };
+  function showOutdated() {
+    const pop = openPop(`<h2>새 버전이 나왔어요</h2><p>새로고침해 주세요 · 목숨은 쓰지 않았어요</p>
+      <div class="popbtns"><button class="btn primary" id="oReload" type="button">새로고침</button></div>`);
+    pop.querySelector('#oReload')!.addEventListener('click', reload);
+  }
   $('overlay').addEventListener('click', e => {
     if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
   });
@@ -208,7 +221,7 @@ export function startApp(opts: AppOpts) {
       if (focus === 'cat') {
         const have = catProg?.have ?? Math.floor(info.cleared / 3);
         const need = catProg?.need ?? 3;
-        cond = `3지역(호랑이)까지 깨면 시아코인 80개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
+        cond = `3지역(호랑이)까지 깨면 해피코인 80개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
         buy = `<button class="btn primary" id="buyCat" type="button" ${have >= need ? '' : 'disabled'}>🪙 80개로 데려오기</button>`;
       } else {
         const i = ZODIAC.indexOf(focus as (typeof ZODIAC)[number]);
@@ -237,7 +250,7 @@ export function startApp(opts: AppOpts) {
         sfx('coin');
         toast('야옹이를 데려왔어요!');
       } else {
-        toast(r.reason === 'coin' ? '시아코인이 모자라요' : r.reason === 'condition' ? '3지역까지 깨면 데려올 수 있어요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '지금은 데려오지 못했어요. 잠시 뒤 다시 해 주세요');
+        toast(r.reason === 'coin' ? '해피코인이 모자라요' : r.reason === 'condition' ? '3지역까지 깨면 데려올 수 있어요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '지금은 데려오지 못했어요. 잠시 뒤 다시 해 주세요');
         if (r.reason === 'owned') catOwned = true;
       }
       renderSelect();
@@ -356,7 +369,8 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       starting = false;
       const why = e instanceof ApiError ? e.message : '';
-      if (why === 'no lives') toast('목숨이 없어요. 조금 기다려 주세요');
+      if (why === 'old rules') showOutdated();
+      else if (why === 'no lives') toast('목숨이 없어요. 조금 기다려 주세요');
       else if (why === 'locked character' || why === 'bad character') { toast('아직 함께할 수 없는 친구예요'); hero = 'rat'; }
       else if (why.startsWith('locked')) toast('아직 열리지 않았어요');
       else toast('시작하지 못했어요. 인터넷 연결을 확인해 주세요');
@@ -410,7 +424,7 @@ export function startApp(opts: AppOpts) {
   }
   $('pauseBtn').addEventListener('click', () => pauseRun());
 
-  /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 시아코인 1개) */
+  /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 해피코인 1개) */
   async function giveUp(retry: boolean) {
     const p = playing;
     // 이미 보낸 판이면 그만 (그만두기 · 다시를 빨리 두 번 누르면 두 번 보내고 판을 둘 시작하던 것)
@@ -571,6 +585,11 @@ export function startApp(opts: AppOpts) {
     const box = document.getElementById('srvNotes');
     if (!box) return;
     if (!res) { box.innerHTML = '<span class="wait">기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>'; return; }
+    if (!res.verified && res.reason === 'old rules') {
+      box.innerHTML = `<span class="bad">${OUTDATED}</span> <button class="btn" id="oReload" type="button">새로고침</button>`;
+      box.querySelector('#oReload')!.addEventListener('click', reload);
+      return;
+    }
     if (!res.verified) { box.innerHTML = `<span class="bad">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</span>`; return; }
     const notes: string[] = [];
     if (res.newRecord) notes.push('<span class="tag">신기록!</span>');
@@ -582,7 +601,7 @@ export function startApp(opts: AppOpts) {
       if (res.lifeBack) notes.push(`<span class="life">${HEART} 목숨 +1</span>`);
       if (res.rank) notes.push(`<span>총점 ${fmt(res.total)} · ${fmt(res.rank)}위</span>`);
     }
-    if (res.gotCoin) notes.push('<span class="coin">🪙 시아코인 +1</span>');
+    if (res.gotCoin) notes.push('<span class="coin">🪙 해피코인 +1</span>');
     if (res.newUnlock) notes.push(`<span class="tag pink">새 친구! ${NICK[res.newUnlock] ?? ''}</span>`);
     if (res.title && stage === 3 && res.result === 'clear') notes.push(`<span class="tag">🏅 ${esc(res.title)}</span>`);
     box.innerHTML = notes.join('');

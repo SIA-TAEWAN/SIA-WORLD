@@ -16,7 +16,7 @@ import { sfx } from './sfx';
 const ART = `${import.meta.env.BASE_URL}art/`;
 const NO_DAY = '오늘 날짜를 받지 못했어요';
 
-/** 랭킹 창 (SIA WORLD 공용, 시아레이스 탭부터) */
+/** 랭킹 창 (HAPPY WORLD 공용, 시아레이스 탭부터) */
 export async function showRanking() {
   sfx('click');
   if (LOCAL_MODE) return toast('테스트 모드에서는 랭킹을 볼 수 없어요');
@@ -68,7 +68,7 @@ export function showLobby() {
   const cast = [others[0], others[1], state.char, others[2]];
   const day0 = state.today ?? localDailyDay();
   const root = screen(
-    `<div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span><span class="me">${esc(state.user.name)}</span>
+    `<div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span><span class="me">${esc(state.user.name)}</span>
       <button class="icon-btn" id="settings" aria-label="설정">⚙️</button></div>
     <h1 class="logo">시아레이스</h1>
     <div class="hero"><div class="hero-bg" style="background-image:url('${ART}stands.png')"></div><div class="ground" style="background-image:url('${ART}track.png')"></div>
@@ -242,7 +242,7 @@ export function showPick() {
     $('#pick-name').textContent = ZODIAC_NICK[state.char];
     paintUnlock(locked);
   };
-  // 잠긴 고양이 아래 '시아코인 80개로 열기' 버튼 (한 번 더 눌러야 산다)
+  // 잠긴 고양이 아래 '해피코인 80개로 열기' 버튼 (한 번 더 눌러야 산다)
   const unlockHooks = {
     repaint: () => root.isConnected && paintUnlock(),
     toast: (m: string) => toast(m, 2600),

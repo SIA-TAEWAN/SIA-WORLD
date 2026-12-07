@@ -2,7 +2,7 @@ import type { ResId } from '../data/balance';
 
 /**
  * 자원 아이콘. 코드로 그린 SVG (DESIGN.md: 굵은 갈색 외곽선 + 밝은 단색, 색은 shared/theme.css 의 변수).
- * 자원은 모두 SpriteCook 그림 파일(FILES)을 쓰고, SVG 는 시아코인 · 경험치 · 시간에 쓴다 (자원 SVG 는 남겨 둔다).
+ * 자원은 모두 SpriteCook 그림 파일(FILES)을 쓰고, SVG 는 해피코인 · 경험치 · 시간에 쓴다 (자원 SVG 는 남겨 둔다).
  */
 const O = 'stroke="var(--outline)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
 
@@ -28,7 +28,7 @@ const ART: Record<ResId | 'sia' | 'exp' | 'time', string> = {
 };
 
 export type IconId = keyof typeof ART;
-/** 그림 파일(SpriteCook, public/art/icon-<자원>.png)이 있는 자원. 시아코인 · 경험치 · 시간은 SVG 그대로 */
+/** 그림 파일(SpriteCook, public/art/icon-<자원>.png)이 있는 자원. 해피코인 · 경험치 · 시간은 SVG 그대로 */
 const FILES: readonly IconId[] = ['rice', 'wood', 'stone', 'cake', 'coin', 'special', 'fruit', 'fish', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'];
 const BASE = `${import.meta.env.BASE_URL}art/`;
 /** 아래 메뉴 아이콘 (SpriteCook, public/art/menu-<이름>.png). 그림을 못 불러오면 그림 글자로 바꾼다 */

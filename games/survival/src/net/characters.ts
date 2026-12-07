@@ -1,5 +1,5 @@
 /**
- * 이 게임(시아서바이벌)에서 연 추가 캐릭터 (고양이 등). 게임마다 따로, 캐릭터 고르기 화면에서 시아코인으로 연다 (071_characters.sql).
+ * 이 게임(시아서바이벌)에서 연 추가 캐릭터 (고양이 등). 게임마다 따로, 캐릭터 고르기 화면에서 해피코인으로 연다 (071_characters.sql).
  * shared/characters.js 를 실행 중에 불러와 쓴다 (빌드에 넣지 않는다: 로비와 같은 로그인 세션).
  * 테스트 모드(?local=1)는 로그인이 없으니 api.ts 의 localOwned · localBuy (처음부터 열림, &cat=0 이면 잠김 → 버튼으로 바로 열림).
  */
@@ -60,7 +60,7 @@ export async function loadProgress(): Promise<CatProgress | null> {
   }
 }
 
-/** 이 게임에서 캐릭터를 연다 (시아코인). 'owned' 는 이미 연 것이라 열린 것으로 다룬다 */
+/** 이 게임에서 캐릭터를 연다 (해피코인). 'owned' 는 이미 연 것이라 열린 것으로 다룬다 */
 export async function buyChar(id: string): Promise<BuyResult> {
   if (LOCAL_MODE) return localBuy(id);
   try {
@@ -82,7 +82,7 @@ export async function buyText(r: BuyResult, id: string): Promise<string> {
   if (r.ok) return LOCAL_MODE ? '열었어요! (테스트 모드)' : '열었어요!';
   if (r.reason === 'owned') return '이미 열었어요';
   if (r.reason === 'condition') return '아직 열 수 없어요';
-  if (r.reason === 'coin') return '시아코인이 모자라요';
+  if (r.reason === 'coin') return '해피코인이 모자라요';
   if (r.reason === 'login') return '로그인이 필요해요';
   return '열지 못했어요. 잠시 후 다시 시도해 주세요';
 }

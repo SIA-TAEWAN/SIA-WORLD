@@ -5,7 +5,7 @@
  *   end   = 'clear' (층을 깼다) · 'dead' (쓰러졌다) · 'save' (층 안 — 메뉴·상점에서 바꾼 것 저장)
  *   log   = { rules, ticks, inputs, cmds } (_shared/tower/replay.ts Recorder)
  * tower_profiles 의 열린 판(처음 진행 run_data · 씨앗 run_seed)에서 같은 규칙으로 다시 돌려 (_shared/tower/replay.ts verifyRun) →
- * tower_finish_verified(service_role 만)로 진행 · 최고 층 · 처음 깬 층 시아코인을 저장하고, 층이 끝났으면 다음 판을 연다.
+ * tower_finish_verified(service_role 만)로 진행 · 최고 층 · 처음 깬 층 해피코인을 저장하고, 층이 끝났으면 다음 판을 연다.
  * 출력 { bestFloor, gotCoin, siaCoins, data, run: { runNo, seed } | null, savedAt }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */

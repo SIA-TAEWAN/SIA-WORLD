@@ -171,7 +171,7 @@ export interface GameUI<P = any, Q = any> {
   game: GameId;
   title: string;
   icon: string;
-  /** 방 목록에서 '← 뒤로' 갈 곳 (SIA WORLD 최상위 기준 상대 경로) */
+  /** 방 목록에서 '← 뒤로' 갈 곳 (HAPPY WORLD 최상위 기준 상대 경로) */
   back: string;
   backLabel: string;
   /** Phaser 바탕색 (테마에서) */
@@ -403,7 +403,7 @@ export async function bootGame(ui: GameUI) {
     const [room, wallet, z] = await Promise.all([world.room(), world.wallet(), world.zodiac()]);
     mods = { room, wallet, z };
   } catch {
-    app().innerHTML = `<div class="center">SIA WORLD에 연결하지 못했어요.<br/><br/><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
+    app().innerHTML = `<div class="center">HAPPY WORLD에 연결하지 못했어요.<br/><br/><button class="btn primary" onclick="location.reload()">다시 시도</button></div>`;
     return;
   }
   // 접속 인원: 게임마다 30명까지 (시아탱크 대기실과 같은 방식). 연결을 못 하면 막지 않는다
@@ -416,7 +416,7 @@ export async function bootGame(ui: GameUI) {
   }
   if (here?.full) {
     app().innerHTML = `<div class="center">지금은 사람이 가득 찼어요 (최대 ${hereMax}명).<br/>잠시 후 다시 들어와 주세요.<br/><br/>
-      <button class="btn primary" onclick="location.reload()">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`;
+      <button class="btn primary" onclick="location.reload()">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`;
     return;
   }
   const params = new URLSearchParams(location.search);
@@ -427,23 +427,23 @@ export async function bootGame(ui: GameUI) {
   else await showLobby(ui, mods, me);
 }
 
-// ---------- 주간리그 (20261207050049_casino_weekly_league.sql) ----------
+// ---------- 주간리그 (20261207050049_casino_weekly_league.sql · 맞고 20261207074431_league_matgo.sql) ----------
 
-/** 주간리그가 열리는 종목 (주마다 하나씩 차례로) */
-const LEAGUE_GAMES: readonly GameId[] = ['poker', 'holdem', 'blackjack'];
+/** 주간리그가 열리는 종목 (주마다 하나씩 차례로). 맞고 리그 방은 나 + AI 1, 리그 칩은 '냥' 으로 보인다 */
+const LEAGUE_GAMES: readonly GameId[] = ['poker', 'holdem', 'blackjack', 'matgo'];
 const isLeagueGame = (g: GameId) => LEAGUE_GAMES.includes(g);
 /** 리그 방에서 판을 시작할 수 있나 (이번 주 · 이 종목 · 정산 전 · 10판 전 · 칩 남음. 서버 begin_round 가 다시 본다) */
 const leagueCanPlay = (s: LeagueStatus | null, room: RoomRow) =>
   !!s && s.active && s.game === room.game && s.week === room.league_week && !!s.me && !s.me.over;
 /** 리그 방 아래 줄 글자 (시작할 수 없을 때) */
-function leagueStopText(s: LeagueStatus | null, room: RoomRow, fmt: (n: number) => string) {
+function leagueStopText(s: LeagueStatus | null, room: RoomRow, fmt: (n: number) => string, unit: string) {
   if (!s) return '주간리그 정보를 불러오는 중…';
   if (!s.active || s.game !== room.game || s.week !== room.league_week) return '이 주간리그는 끝났어요. 로비에서 이번 주 리그를 확인해 주세요';
   const me = s.me;
   if (!me) return '';
   const place = me.place ? ` · 지금 ${me.place}위` : '';
-  if (me.plays >= (s.maxPlays ?? 10)) return `이번 주 ${s.maxPlays ?? 10}판을 모두 했어요 · 남은 리그 칩 ${fmt(me.chips)}${place}`;
-  return `리그 칩이 한 판에 모자라 이번 주 리그가 끝났어요 (충전 없음) · 남은 리그 칩 ${fmt(me.chips)}${place}`;
+  if (me.plays >= (s.maxPlays ?? 10)) return `이번 주 ${s.maxPlays ?? 10}판을 모두 했어요 · 남은 리그 ${unit} ${fmt(me.chips)}${place}`;
+  return `리그 ${unit}이 한 판에 모자라 이번 주 리그가 끝났어요 (충전 없음) · 남은 리그 ${unit} ${fmt(me.chips)}${place}`;
 }
 
 async function enterLeague(ui: GameUI, m: Mods, me: WorldUser) {
@@ -641,8 +641,8 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
     const mine = s.me;
     const over = !!mine?.over || !!s.settled;
     const line = mine
-      ? `내 리그 칩 ${fmt(mine.chips)} · ${mine.plays}/${max}판${mine.place ? ` · ${mine.place}위` : ''}`
-      : `리그 칩 ${fmt(s.startChips ?? 10000)}으로 최대 ${max}판 · 지갑 칩은 그대로`;
+      ? `내 리그 ${unit} ${fmt(mine.chips)} · ${mine.plays}/${max}판${mine.place ? ` · ${mine.place}위` : ''}`
+      : `리그 ${unit} ${fmt(s.startChips ?? 10000)}으로 최대 ${max}판 · 지갑 ${unit}은 그대로`;
     const slot = root.querySelector('#league-slot');
     if (!slot) return;
     slot.innerHTML = `<section class="card league-card"><div class="lg-txt"><span class="lg-tag">🏆 주간리그</span>
@@ -723,12 +723,12 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   /** 주간리그 방 (칩은 지갑 대신 리그 칩 — 화면의 '내 돈'과 레디 조건을 리그로) */
   const leagueRoom = !!room.league_week;
   let league: LeagueStatus | null = null;
-  /** 지갑 읽기. 리그 방이면 리그 상태도 읽어 칩 자리에 리그 칩을 넣는다 (게임 화면의 money() 도 리그 칩) */
+  /** 지갑 읽기. 리그 방이면 리그 상태도 읽어 이 방 화폐 자리(칩 · 맞고는 냥)에 리그 칩을 넣는다 (게임 화면의 money() 도 리그 칩) */
   const loadWallet = async (): Promise<Wallet> => {
     if (!leagueRoom || !m.room.leagueStatus) return m.wallet.ensureWallet();
     const [w, s] = await Promise.all([m.wallet.ensureWallet(), m.room.leagueStatus().catch(() => null)]);
     if (s) league = s;
-    return { ...w, chips: league?.week === room?.league_week ? Number(league?.me?.chips ?? 0) : 0 };
+    return { ...w, [cur]: league?.week === room?.league_week ? Number(league?.me?.chips ?? 0) : 0 };
   };
   let busy = false;
   /** 행동을 보낸 시점의 상태 시각 (이보다 새 상태가 오면 버튼을 다시 켠다) */
@@ -1379,7 +1379,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     }
     // 리그 방: 지갑 대신 이번 주 리그 (10판 전 · 칩 남음)
     const enough = leagueRoom ? leagueCanPlay(league, room) : !!wallet && wallet[cur] >= m.wallet.minEntry(room.base_unit);
-    const stopText = leagueRoom ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n)) : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요`;
+    const stopText = leagueRoom ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n), unit) : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요`;
     const allHumansReady = seats.filter((x) => x.user_id && !x.left_game).every((x) => x.ready);
     // 자동 시작: 칩이 모자라면 스위치를 끄고 알린다. 넉넉하면 (이번 판에 한 번) 저절로 레디한다
     if (ui.autoStart && auto && autoArmed) {

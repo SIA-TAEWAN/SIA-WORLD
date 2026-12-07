@@ -1,4 +1,4 @@
-/* VOICE: 과일 가게 나무 상자 같은 캐주얼 물리 퍼즐, 밝고 귀엽게 (SIA WORLD DESIGN.md · 시아블록과 같은 틀)
+/* VOICE: 과일 가게 나무 상자 같은 캐주얼 물리 퍼즐, 밝고 귀엽게 (HAPPY WORLD DESIGN.md · 시아블록과 같은 틀)
    IDEA: 크림색 스티커 판 안에 나무 상자, 얼굴 있는 과일이 굴러 쌓인다
    PICTURE: 과일 11종 그림(assets/fruits/default)이 주인공. 상자 바탕은 테마
    COLOUR and TYPE: 하늘 그라데이션, 크림 판, 갈색 외곽선, 노란 버튼, Jua 하나
@@ -101,6 +101,8 @@ button{font:inherit;color:inherit}
 /* 오늘의 도전: 시작 단추 아래 (그날 모두 같은 판, 20261207020549_daily_more_games.sql) */
 .btn.daily{display:block;width:100%;max-width:300px;margin:0 auto 12px;font-size:19px;background:var(--panel-strong);line-height:1.2}
 .btn.daily small{display:block;font-size:12px;color:var(--ink-soft)}
+/* 🏆 퍼즐 주간리그 카드 (shared/puzzle-league.js puzzleLeagueCard — 이번 주 시아과일일 때만) */
+.homeleague{max-width:320px;margin:0 auto 12px}
 /* 🎯 오늘의 미션 (홈 · 결과 창, src/ui/missions.ts · 20261207055342_fruit_melon_missions.sql — 시아블록과 같은 모양) */
 .homemis{max-width:320px;margin:0 auto 12px;padding:8px 12px 10px}
 .missions{text-align:left}

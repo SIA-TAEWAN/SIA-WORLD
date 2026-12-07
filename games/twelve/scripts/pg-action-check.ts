@@ -7,7 +7,7 @@
  *
  * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기(판 번호와 함께) → parseServerState → runAction → 저장 (version 이 바뀌었으면 'conflict') → buildReply.
  * 그 밖에: 두 함수는 로그인한 사용자 · anon 이 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC 는 없다 ·
- * 관리자는 들어올 때 엽전 · 강화석 · 시아코인 1만 · 판 끝 검사(거절 글자) · 시아코인 기록 번호와 수 · 답에 판 씨앗이 없다 ·
+ * 관리자는 들어올 때 엽전 · 강화석 · 해피코인 1만 · 판 끝 검사(거절 글자) · 해피코인 기록 번호와 수 · 답에 판 씨앗이 없다 ·
  * 고양이 조건(_cat_progress_twelve) · 구매 · 고양이로 시작 · 레벨 / 탑 랭킹 뷰.
  *
  * 184 (입력 다시 돌리기): 기기 규칙 단계(pg-expect.ts)와 판 끝 검사는 숫자 보고를 보내므로, 그 판은 184 전에 시작한 판처럼(sim 없음) 만들어 보낸다 (act 가 한다).
@@ -207,11 +207,11 @@ ok((await act(u0, 'nope', [])).error === undefined ? false : true, '없는 동�
     err = (e as Error).message;
   }
   ok(err === 'conflict', `낡은 version 으로 저장하면 conflict (${err || '저장됨'})`);
-  // 관리자: 들어올 때(state)마다 엽전 · 강화석 · 시아코인 1만 (102 · 103)
+  // 관리자: 들어올 때(state)마다 엽전 · 강화석 · 해피코인 1만 (102 · 103)
   await su('update public.profiles set is_admin = true where id = $1', [u0]);
   const a = await state(u0);
   const w = (await su('select sia_coins from public.wallets where user_id = $1', [u0]))[0].sia_coins;
-  ok(a.coins === 10000 && a.stones === 10000 && w === 10000, `관리자 들어올 때 엽전 · 강화석 · 시아코인 1만 (${a.coins}, ${a.stones}, ${w})`);
+  ok(a.coins === 10000 && a.stones === 10000 && w === 10000, `관리자 들어올 때 엽전 · 강화석 · 해피코인 1만 (${a.coins}, ${a.stones}, ${w})`);
   const b = await actOk(u0, 'buy', ['potion:0:0', 1]);
   ok(b.coins < 10000, '관리자 · 들어올 때가 아니면 그대로 (사면 줄어든다)');
   await su('update public.profiles set is_admin = false where id = $1', [u0]);
@@ -260,8 +260,8 @@ const u2 = await signUp('twelvetwo');
   ok(j.result.exp === IMP * 4 && j.result.first === true && j.result.stars === 7, `1-1 클리어: 경험치 ${j.result.exp} · 별 ${j.result.stars}`);
   ok(Object.keys(j).sort().join() === 'result,state' && Object.keys(j.result).sort().join() === 'coins,exp,first,gift,items,joined,key,level,newStars,potions,siaCoin,starItem,stars,stones,ups',
     `끝 답의 모양이 예전 twelve_finish 와 같다 (${Object.keys(j.result).sort().join()})`);
-  ok(j.result.siaCoin === true, '100초 판 → 시아코인');
-  eq((await su('select sia_coins from public.wallets where user_id = $1', [u2]))[0].sia_coins, 1, '지갑 시아코인 +1');
+  ok(j.result.siaCoin === true, '100초 판 → 해피코인');
+  eq((await su('select sia_coins from public.wallets where user_id = $1', [u2]))[0].sia_coins, 1, '지갑 해피코인 +1');
   eq((await su(`select count(*)::int as n from public.sia_coin_logs where game = 'twelve' and ref = $1`, [a.run]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호)");
   const row = (await su('select time, cleared, exp, coins, finished_at is not null as done, report from public.twelve_runs where id = $1', [a.run]))[0];
   ok(row.done && row.time === 100 && row.cleared === true && row.exp === IMP * 4 && row.report.kills.imp === IMP, `판 줄에 끝 · 시간 · 결과가 적힌다 (${JSON.stringify({ ...row, report: undefined })})`);
@@ -272,7 +272,7 @@ const u2 = await signUp('twelvetwo');
   await ago(b.run, 300);
   await ago(c.run, 150);
   const jc = await actOk(u2, 'finish', [c.run, R({ time: 30 })]);
-  ok(jc.result.siaCoin === false && jc.result.first === false, '30초 판은 시아코인 없음 (60초 미만)');
+  ok(jc.result.siaCoin === false && jc.result.first === false, '30초 판은 해피코인 없음 (60초 미만)');
   await rejects(act(u2, 'finish', [b.run, R({ time: 200 })]), 'overlap', '먼저 끝난 다른 판과 시간이 겹침 (가)');
   const b2 = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
   await ago(b2.run, 300);
@@ -289,13 +289,13 @@ const u2 = await signUp('twelvetwo');
   await su(`update public.twelve_runs set started_at = now() - interval '3 hours' where id = $1`, [b.run]);
   await rejects(act(u2, 'finish', [b.run, R()]), 'too late', '3시간 지난 판');
   eq((await state(u2)).maps.normal['1-1'].clears, 4, '끝내지 않은 판은 기록되지 않음');
-  // 레벨 차이: Lv16 이 권장 Lv1 맵을 깨면 시아코인 없음 · 경험치 25%
+  // 레벨 차이: Lv16 이 권장 Lv1 맵을 깨면 해피코인 없음 · 경험치 25%
   await su('update public.twelve_profiles set level = 16, exp = 0 where user_id = $1', [u2]);
   await su(`update public.sia_coin_logs set created_at = created_at - interval '1 hour' where user_id = $1`, [u2]);
   const d = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
   await ago(d.run, 200);
   const jd = await actOk(u2, 'finish', [d.run, R()]);
-  ok(jd.result.siaCoin === false && jd.result.exp === Math.floor((IMP * 4 * 25) / 100), `Lv16 → 시아코인 없음 · 경험치 ${jd.result.exp}`);
+  ok(jd.result.siaCoin === false && jd.result.exp === Math.floor((IMP * 4 * 25) / 100), `Lv16 → 해피코인 없음 · 경험치 ${jd.result.exp}`);
   const lv = (await su('select level_at > now() - interval \'1 minute\' as fresh, cleared_maps from public.twelve_profiles where user_id = $1', [u2]))[0];
   ok(lv.cleared_maps === 1, `깬 맵 수(cleared_maps) ${lv.cleared_maps}`);
 }
@@ -415,8 +415,8 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   const logs = (await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve'`, [u1]))[0].n;
   const towerLogs = (await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref like '%:%'`, [u1]))[0].n;
   const w = (await su('select sia_coins from public.wallets where user_id = $1', [u1]))[0]?.sia_coins ?? 0;
-  ok(logs > 0 && w === logs, `시아코인 기록 ${logs}개(탑 ${towerLogs}) = 지갑 ${w} (15초 · 하루 한도는 _grant_sia_coin)`);
-  ok((await su(`select count(*)::int as n from public.sia_coin_spends where user_id = $1 and game = 'twelve'`, [u1]))[0].n === 0, '열두길은 시아코인을 쓰지 않는다 (spends 0)');
+  ok(logs > 0 && w === logs, `해피코인 기록 ${logs}개(탑 ${towerLogs}) = 지갑 ${w} (15초 · 하루 한도는 _grant_sia_coin)`);
+  ok((await su(`select count(*)::int as n from public.sia_coin_spends where user_id = $1 and game = 'twelve'`, [u1]))[0].n === 0, '열두길은 해피코인을 쓰지 않는다 (spends 0)');
   ok((await su(`select count(*)::int as n from public.twelve_tower_runs where user_id = $1 and finished_at is null`, [u1]))[0].n <= 1, '끝나지 않은 탑 판은 많아야 하나');
 }
 // ---------- 고양이 (071 의 buy_character · character_progress 가 149 의 _cat_progress_twelve 를 부른다) · 랭킹 뷰 ----------
@@ -449,7 +449,7 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   const tower = (await as(null, 'select best_floor, place from public.twelve_tower_ranking where user_id = $1', [u1], 'anon'))[0];
   ok(!!tower && tower.best_floor > 0, `탑 랭킹 줄 (${JSON.stringify(tower)})`);
 }
-// ---------- 끝없는 탑: 검사 · 10층마다 시아코인 · 체크포인트 (u4) ----------
+// ---------- 끝없는 탑: 검사 · 10층마다 해피코인 · 체크포인트 (u4) ----------
 {
   const u4 = await signUp('twelvefour');
   await rejects(act(u4, 'tower_start', [11, 'rat']), 'floor locked', '체크포인트 없이 11층');
@@ -472,12 +472,12 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   for (let f = 1; f <= 10; f++) {
     await tAgo(a.run, 20);
     j = await actOk(u4, 'tower_floor', [a.run, f, f * 20, null]);
-    if (f === 9) ok(j.result.siaCoin === false, '9층: 시아코인 없음');
+    if (f === 9) ok(j.result.siaCoin === false, '9층: 해피코인 없음');
   }
-  ok(j.result.siaCoin === true && j.result.best === true && j.result.time === 200, `10층(보스): 시아코인 +1 · 걸린 시간 ${j.result.time}`);
+  ok(j.result.siaCoin === true && j.result.best === true && j.result.time === 200, `10층(보스): 해피코인 +1 · 걸린 시간 ${j.result.time}`);
   ok(Object.keys(j.result).sort().join() === 'best,coins,floor,items,siaCoin,stones,time', `층 답의 모양이 예전 twelve_tower_floor 와 같다 (${Object.keys(j.result).sort().join()})`);
   eq((await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref = $2`, [u4, `${a.run}:10`]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호:층)");
-  eq((await su('select sia_coins from public.wallets where user_id = $1', [u4]))[0].sia_coins, 1, '지갑 시아코인 +1');
+  eq((await su('select sia_coins from public.wallets where user_id = $1', [u4]))[0].sia_coins, 1, '지갑 해피코인 +1');
   const row = (await su('select floor, played, finished_at is null as open from public.twelve_tower_runs where id = $1', [a.run]))[0];
   ok(row.floor === 10 && row.played === 200 && row.open, `탑 판 줄: ${JSON.stringify(row)}`);
   ok(j.state.exp === 0 && j.state.coins > 0, `탑은 경험치가 없다 (엽전 ${j.state.coins})`);
@@ -519,6 +519,13 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   const jb = await actOk(u5, 'finish', [b.run, { v: TWELVE_REPLAY, from: 0, log: '', deaths: 0, time: 100, cleared: true, kills: { imp: 99 } }]);
   ok(jb.result.exp === 0 && jb.result.coins === 0, `입력 없는 판: 경험치 ${jb.result.exp} · 엽전 ${jb.result.coins}`);
   await rejects(act(u5, 'run_chunk', [b.run, 0, '']), 'already finished', '끝난 판에 조각');
+  // 판 끝냄 표시 (주말 이벤트): 깨지 못한 판도 한 판 — 맵 판은 해피코인과 같은 기록 번호라 코인을 받은 판은 한 줄만
+  const marks = async (ref: string) => (await su(`select (select count(*)::int from public.play_marks where user_id = $1 and game = 'twelve' and ref = $2) as m,
+    (select count(*)::int from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref = $2) as c`, [u5, ref]))[0];
+  const mb = await marks(b.run);
+  ok(mb.m === 1 && mb.c === 0, `깨지 못한 맵 판도 play_marks 한 줄 (${JSON.stringify(mb)})`);
+  const ma = await marks(a.run);
+  ok(ma.m + ma.c === 1, `깬 맵 판: 해피코인 또는 판 끝냄 표시 한 줄 (${JSON.stringify(ma)})`);
   // '안 쓰러지고' 별: 깨지 못한 판 바로 뒤에 같은 맵을 다시 하면, 기기가 deaths 0 이라 해도 서버가 센 1 (fails)
   ok((j.result.stars & 2) === 2, `처음 판(앞에 깨지 못한 판 없음): 안 쓰러지고 별 (${j.result.stars})`);
   // 시각 맞추기: a(깸)는 2시간 전, b(못 깸)는 5분 전에 시작해 곧 끝남 → 이제 시작하는 판의 바로 앞이 b
@@ -550,8 +557,15 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   ok(jf.result.floor === 1 && jf.result.time > 0, `탑 1층 받음 (${jf.result.time}초)`);
   const tr = (await su(`select floor, sim -> 'carry' as carry from public.twelve_tower_runs where id = $1`, [t.run]))[0];
   ok(tr.floor === 1 && tr.carry && typeof tr.carry.hp === 'number', `탑 판 줄: 1층 · 이어 갈 체력 ${JSON.stringify(tr.carry)}`);
+  // 층 보고의 답을 못 받았을 때 화면이 읽는 탑 판 (바꾸는 것 없음)
+  const seen = await actOk(u5, 'tower_run', [t.run]);
+  ok(seen.tower?.floor === 1 && seen.tower?.done === false && !!seen.state, `tower_run: 1층까지 기록됨 ${JSON.stringify(seen.tower)}`);
+  await rejects(act(u2, 'tower_run', [t.run]), 'no run', '남의 탑 판은 못 읽음');
   await actOk(u5, 'tower_end', [t.run, { v: TWELVE_REPLAY, log: '' }]);
   ok((await su('select sim is null as gone from public.twelve_tower_runs where id = $1', [t.run]))[0].gone, '탑 끝: sim 지움');
+  ok((await marks(`tower:${t.run}`)).m === 1, '탑 판 끝: play_marks 한 줄');
+  await rejects(act(u5, 'tower_end', [t.run, { v: TWELVE_REPLAY, log: '' }]), 'already finished', '두 번 끝내기');
+  ok((await marks(`tower:${t.run}`)).m === 1, '두 번 끝내도 play_marks 는 한 줄');
 }
 
 ok(leaks.length === 0,`답에 판 씨앗 · 서버만 아는 값이 없다${leaks.length ? `: ${[...new Set(leaks)].join(', ')}` : ''}`);

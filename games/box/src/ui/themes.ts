@@ -1,6 +1,6 @@
 // 시아상자 테마: 판 · 벽 · 바닥 · 상자 모양만 바꾼다 (규칙과 상관없음).
 // 정령 얼굴, 목적지(정령 둥지), 목적지 위 상자의 빛 · 열린 뚜껑은 모든 테마에서 그대로 (art.ts).
-// 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
+// 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import { drawSeason, drawSnow } from '../../../../shared/season.js';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';

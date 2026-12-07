@@ -32,7 +32,7 @@ export function missionsHtml(v: MissionView, compact = false): string {
   const foot = v.bonus
     ? '✅ 오늘 미션 완료! 내일 새 미션이 나와요'
     : `3개 다 깨면 보너스 🪙+${MISSION_BONUS} (${done}/3)`;
-  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 시아코인 +${fmt(v.gained)}</div>` : '';
+  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '';
   return `<div class="missions${compact ? ' compact' : ''}">
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${MISSION_REWARD}</small></div>
     <ul>${v.list.map(m => row(m, v.newly.includes(m.id))).join('')}</ul>
@@ -44,7 +44,7 @@ export function missionsHtml(v: MissionView, compact = false): string {
 /** 결과 창의 수박 보너스 줄 (이 판으로 받은 것) */
 export function melonGainHtml(v: MissionView | null): string {
   if (!v || v.melonGained <= 0) return '';
-  return `<div class="melongain">🍉 수박 보너스 +${v.melonCoin} ×${v.melonGained} <small>(시아코인 +${fmt(v.melonCoin * v.melonGained)})</small></div>`;
+  return `<div class="melongain">🍉 수박 보너스 +${v.melonCoin} ×${v.melonGained} <small>(해피코인 +${fmt(v.melonCoin * v.melonGained)})</small></div>`;
 }
 
 export interface RunSoFar { score: number; merges: number; maxChain: number; topFruit: number; pops: readonly number[] }

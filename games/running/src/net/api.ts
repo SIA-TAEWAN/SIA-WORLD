@@ -24,6 +24,8 @@ export interface SubmitResult {
   locked?: boolean;
   /** 서버가 시간 검사로 거절했다 ('bad time': 도착한 지 한참 뒤에 올라왔다 — 대개 화면을 가렸을 때) */
   late?: boolean;
+  /** 서버의 규칙 판(RACE_RULES)이 이 탭과 다르다 ('old rules' 409 — 탭을 연 뒤 새 규칙이 배포됐다): 새로고침 안내 */
+  outdated?: boolean;
 }
 
 /** 완주 한 판을 서버(race-finish)로 보낼 것: 이 누름 기록을 서버가 그날 트랙에서 다시 달려 ms 와 같은지 본다 */
@@ -76,7 +78,7 @@ export interface RaceApi {
   /** 이번 판의 준비·GO 시각을 서버에서 받는다 (room: 오늘의 도전 방 키) */
   go(room: string): Promise<GoInfo>;
   /**
-   * 완주 기록 올리기 (182_race_verify.sql · race-finish): 서버가 누름 기록으로 다시 달려 본 뒤 역대 기록 · 시아코인 ·
+   * 완주 기록 올리기 (182_race_verify.sql · race-finish): 서버가 누름 기록으로 다시 달려 본 뒤 역대 기록 · 해피코인 ·
    * 오늘의 도전 · 주간 · 그날 고스트를 한 번에 남긴다. 통신 실패면 잠깐 쉬고 다시 (모두 3번). 예외를 던지지 않는다
    */
   finish(input: FinishInput): Promise<FinishResult>;
@@ -304,7 +306,7 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
       console.warn('[시아레이스] 기록을 서버에 올리지 못했어요', why);
       // 서버가 받지 않은 기록은 기기 최고 기록에도 넣지 않는다 (축하도 띄우지 않는다)
       return {
-        record: { saved: false, bestMs: readLocalBest(uid), improved: false, locked: isLockedError(why), late: /bad time/.test(why) },
+        record: { saved: false, bestMs: readLocalBest(uid), improved: false, locked: isLockedError(why), late: /bad time/.test(why), outdated: /old rules/.test(why) },
         day: null,
         ghostSaved: false,
       };

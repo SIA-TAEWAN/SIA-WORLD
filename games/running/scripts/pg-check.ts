@@ -1,7 +1,7 @@
 /**
  * 182_race_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * race_go → (race-finish 가 하는 일: 누름 기록을 그날 트랙에서 다시 달리기 → race_finish_verified) →
- * 역대 기록 · 오늘의 도전 · 주간 · 고스트 · 시아코인 · 고양이 판 수, 그리고 거절(권한 · 시간 · 판 · 날짜 · 캐릭터 · 두 번)과 예전 길이 막혔는지.
+ * 역대 기록 · 오늘의 도전 · 주간 · 고스트 · 해피코인 · 고양이 판 수, 그리고 거절(권한 · 시간 · 판 · 날짜 · 캐릭터 · 두 번)과 예전 길이 막혔는지.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -154,7 +154,7 @@ ok(wk?.best_ms === slow.ms && wk.plays === 1 && wk.character === 'rat', `race_we
 let gh = await one('select ms, ghost from public.race_ghosts where user_id = $1', [a]);
 ok(gh?.ms === slow.ms && JSON.stringify(gh.ghost.presses) === JSON.stringify(slow.presses) && gh.ghost.day === today, '고스트 = 다시 달려 본 누름 그대로');
 const coins = await one(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'race'`, [a]);
-ok(coins?.n === 1, `시아코인 1번 ${JSON.stringify(coins)}`);
+ok(coins?.n === 1, `해피코인 1번 ${JSON.stringify(coins)}`);
 const prog = (await svc('select public._cat_progress_race($1) r', [a])).ok;
 ok(prog?.have === 1, `고양이 판 수 ${JSON.stringify(prog)}`);
 const top = (await call(b, 'select public.race_ghost_top($1) r', [today])).ok;

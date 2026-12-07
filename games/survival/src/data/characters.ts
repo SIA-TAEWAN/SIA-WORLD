@@ -5,7 +5,7 @@ import type { Mod } from './stats';
 export const DODGE_SEC = 18;
 
 /**
- * 시아코인으로 여는 캐릭터의 값. 게임마다 따로 연다 (이 게임의 캐릭터 고르기 화면, owned_characters 의 game = 'survival').
+ * 해피코인으로 여는 캐릭터의 값. 게임마다 따로 연다 (이 게임의 캐릭터 고르기 화면, owned_characters 의 game = 'survival').
  * 071 의 _character_price · shared/characters.js 의 CHARACTER_PRICE 와 같아야 한다 (tests/sql.test.ts 가 대조)
  */
 export const CHARACTER_PRICE: Record<string, number> = { cat: 80 };
@@ -18,7 +18,7 @@ export const SURVIVAL_CAT_MAPS = 2;
 export const catConditionText = (have: number | null) =>
   `맵 ${SURVIVAL_CAT_MAPS}개를 클리어하면 열 수 있어요${have === null ? '' : ` · 지금 ${have}개`}`;
 /** 잠긴 캐릭터의 버튼 글 (shared/characters.js 의 unlockLabel 과 같은 글) */
-export const unlockLabel = (id: string) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;
+export const unlockLabel = (id: string) => `해피코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;
 
 /**
  * 캐릭터 13종 (PRD 4장: 십이지 12 + 고양이). 기본 체력·이동 속도는 모두 같고(data/balance.ts 의 PLAYER),
@@ -34,7 +34,7 @@ export interface CharacterDef {
   /** 시작 무기 (data/weapons.ts) */
   weapon: string;
   trait: Mod & { text: string };
-  /** 해금 조건. sia: 판 결과·엽전으로는 풀지 않고 캐릭터 고르기 화면에서 시아코인으로 연다 (게임마다 따로. value = 값, 071 의 _check_character) */
+  /** 해금 조건. sia: 판 결과·엽전으로는 풀지 않고 캐릭터 고르기 화면에서 해피코인으로 연다 (게임마다 따로. value = 값, 071 의 _check_character) */
   unlock: { kind: 'base' | 'time' | 'boss' | 'kills' | 'cakes' | 'coins' | 'clear' | 'sia'; value?: number; text: string };
 }
 

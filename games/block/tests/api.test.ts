@@ -16,7 +16,7 @@ describe('주 (월요일 시작, 한국 시간)', () => {
 });
 
 describe('테스트 모드 기록', () => {
-  it('끝난 판을 다시 돌려 최고 점수 · 시아코인을 정한다', async () => {
+  it('끝난 판을 다시 돌려 최고 점수 · 해피코인을 정한다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', () => t, () => 42);
     const { run, seed } = await api.start();
@@ -38,9 +38,13 @@ describe('테스트 모드 기록', () => {
     await expect(api.finish({ ...a, log: g.moves, score: g.state.score, rules: BLOCK_RULES })).rejects.toThrow(ApiError);
     const b = await api.start();
     t = 2_000_000;
+    const coins = (await api.state()).siaCoins;
     const r = await api.finish({ ...b, log: g.moves, score: g.state.score + 1, rules: BLOCK_RULES });
     expect(r!.verified).toBe(false);
     expect(r!.best).toBe(0);
+    // 서버처럼 점수가 맞지 않은 판은 해피코인이 없다
+    expect(r!.gotCoin).toBe(false);
+    expect(r!.siaCoins).toBe(coins);
   });
 });
 
@@ -87,7 +91,7 @@ describe('서버 제출', () => {
 });
 
 describe('테마 (테스트 모드)', () => {
-  it('시아코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
+  it('해피코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
     const st = mem();
     const api = createLocalApi(st, 'k', () => 0, undefined, 110);
     expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 40, siaCoins: 110 });

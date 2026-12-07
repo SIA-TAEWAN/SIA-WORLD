@@ -1,4 +1,4 @@
-/* VOICE: 장난감 상자 같은 캐주얼 퍼즐, 밝고 귀엽게 (SIA WORLD DESIGN.md)
+/* VOICE: 장난감 상자 같은 캐주얼 퍼즐, 밝고 귀엽게 (HAPPY WORLD DESIGN.md)
    IDEA: 크림색 스티커 판 안에 밤하늘 보드, 그 안에서 정령들이 빛난다
    PICTURE: 보드 자체가 그림. 정령·특수 효과는 코드로 그린다
    COLOUR and TYPE: 하늘 그라데이션, 크림 판, 갈색 외곽선, 노란 버튼, 보드 밤하늘 #2B2350, Jua 하나
@@ -32,6 +32,9 @@ button{font:inherit;color:inherit}
 .star path{fill:var(--primary);stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
 .star.off path{fill:var(--line-soft);stroke:#B8A584}
 .topline{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+/* 퍼즐 주간리그 카드 (모양은 shared/puzzle-league.js 의 .pl-card) · 판 이름 옆 리그 표시 */
+.leagueslot{margin:0 0 12px}
+.lgtag{display:inline-block;vertical-align:middle;font-style:normal;font-size:13px;line-height:1;padding:3px 8px;border-radius:999px;border:2px solid var(--ink);background:var(--primary);color:var(--ink);-webkit-text-stroke:0}
 /* map */
 .chapter{padding:12px 12px 14px;margin:0 0 18px}
 /* 챕터 배경 그림 (public/art/maps/chNN.webp — 없으면 크림 판 그대로). 제목·설명 뒤에만 크림 베일 */

@@ -4,6 +4,7 @@
  */
 import { MAX_MOVES, SWIPE_RULES, type Dir } from './config.ts';
 import { move, MoveError, newGame } from './engine.ts';
+import { addMove, emptyRunStats, withState, type MissionStats } from './missions.ts';
 
 export { SWIPE_RULES };
 
@@ -14,6 +15,8 @@ export interface VerifiedRun {
   moves: number;
   maxTile: number;
   over: boolean;
+  /** 하루 미션 통계 (missions.ts, SQL _mission_add('swipe') 가 그날 줄에 더한다) */
+  stats: MissionStats;
 }
 
 /** 기록 모양 검사 ('0'~'3' 글자만) */
@@ -26,12 +29,13 @@ export function parseLog(log: unknown): Dir[] {
 export function verifyRun(seed: number, log: unknown, start?: readonly number[]): VerifiedRun {
   const dirs = parseLog(log);
   let st = newGame(seed, start);
+  const stats = emptyRunStats();
   try {
-    for (const d of dirs) st = move(st, d).state;
+    for (const d of dirs) { const r = move(st, d); addMove(stats, r.ev); st = r.state; }
   } catch (e) {
     if (e instanceof MoveError) throw new VerifyError('bad move');
     throw e;
   }
   if (!st.over) throw new VerifyError('not over');
-  return { score: st.score, moves: st.moves, maxTile: st.maxTile, over: st.over };
+  return { score: st.score, moves: st.moves, maxTile: st.maxTile, over: st.over, stats: withState(stats, st) };
 }

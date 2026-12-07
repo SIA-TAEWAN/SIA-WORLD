@@ -1,7 +1,7 @@
 /**
  * 181_tower_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * tower_state · tower_set_look · tower_begin (고를 수 있는 층) · (tower-finish 가 하는 일: 판 읽기 → 규칙으로 다시 돌리기 → tower_finish_verified) ·
- * 너무 빠른 기록 · 같은 판 두 번 · 층 안 저장(save) · 처음 깬 층 시아코인 · 예전 진행 이어받기 · 권한 · tower_save 없음.
+ * 너무 빠른 기록 · 같은 판 두 번 · 층 안 저장(save) · 처음 깬 층 해피코인 · 예전 진행 이어받기 · 권한 · tower_save 없음.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)

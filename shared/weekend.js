@@ -1,4 +1,4 @@
-// 주말 이벤트: 토 · 일(한국 시간)에 정해진 게임 하나를 한 판 끝내면 시아코인 100개 (주말마다 한 번).
+// 주말 이벤트: 토 · 일(한국 시간)에 정해진 게임 하나를 한 판 끝내면 해피코인 100개 (주말마다 한 번).
 // SQL 20261207020548_weekend_event.sql
 //   weekend_event()            → 이번 주말 게임 · 남은 시간 · 한 판 했나 · 받았나. 한 판을 끝냈고 아직 안 받았으면 이때 바로 준다 (granted)
 //   set_weekend_game(value)    → 관리자: 'auto'(차례대로) | 'off'(끄기) | 게임 id(지정)
@@ -80,7 +80,7 @@ export function weekendBanner(ev, opts = {}) {
   const txt = document.createElement('span');
   txt.className = 'wk-txt';
   // 게임 이름은 그냥 글자로 (shared/brand.js 가 '시아'를 닉네임으로 바꾼다)
-  txt.append(tag, document.createElement('br'), `${g.name} 한 판 하면 시아코인 `, Object.assign(document.createElement('b'), { textContent: `+${coins}` }));
+  txt.append(tag, document.createElement('br'), `${g.name} 한 판 하면 해피코인 `, Object.assign(document.createElement('b'), { textContent: `+${coins}` }));
   const left = document.createElement('small');
   left.className = 'wk-left';
   /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다). 주말이 끝났으면 배너를 거두고 false */
@@ -134,7 +134,7 @@ export async function mountWeekendAdmin(el, isAdmin, isCurrent = () => true) {
   const h = Object.assign(document.createElement('h3'), { textContent: '🎉 주말 이벤트 게임' });
   h.style.marginTop = '14px';
   const p = Object.assign(document.createElement('p'), {
-    textContent: `토·일에 이 게임을 한 판 끝내면 시아코인 ${WEEKEND_COINS}개. 자동은 열린 게임을 주마다 차례대로 돌려요 (키우기 게임은 빼요).`,
+    textContent: `토·일에 이 게임을 한 판 끝내면 해피코인 ${WEEKEND_COINS}개. 자동은 열린 게임을 주마다 차례대로 돌려요 (키우기 게임은 빼요).`,
   });
   const row = document.createElement('div');
   row.className = 'row wk-admin';

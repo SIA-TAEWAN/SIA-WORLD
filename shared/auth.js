@@ -1,10 +1,10 @@
-// SIA WORLD 공통 로그인.
+// HAPPY WORLD 공통 로그인.
 // 사용자에게는 아이디만 보이고, Supabase Auth에는 `<아이디>@sia-world.local` 이메일로 넣는다.
 import { supabase } from './supabase.js';
 import { gameForPath, loadGameOpen } from './games.js';
 import { applyNicknameBrand } from './brand.js';
 
-/** SIA WORLD 최상위 주소 (이 파일이 shared/ 안에 있으므로 한 단계 위) */
+/** HAPPY WORLD 최상위 주소 (이 파일이 shared/ 안에 있으므로 한 단계 위) */
 export const ROOT = new URL('../', import.meta.url);
 const EMAIL_DOMAIN = 'sia-world.local';
 
@@ -425,7 +425,7 @@ export function onSignedOut(cb) {
 
 // ---------- 로그인 요구 / 돌아갈 주소 ----------
 
-/** 지금 페이지를 SIA WORLD 최상위 기준 상대 경로로 (쿼리 포함, # 제외) */
+/** 지금 페이지를 HAPPY WORLD 최상위 기준 상대 경로로 (쿼리 포함, # 제외) */
 function currentRelative() {
   const u = new URL(location.href);
   u.hash = '';
@@ -525,7 +525,7 @@ function showClosed() {
   msg.style.cssText = 'margin:0;font-size:26px';
   const a = document.createElement('a');
   a.href = new URL('index.html', ROOT).href;
-  a.textContent = '🌏 SIA WORLD로';
+  a.textContent = '🌏 HAPPY WORLD로';
   a.style.cssText =
     'padding:12px 22px;border:3px solid var(--outline, #2a1a10);border-radius:var(--radius-button, 16px);' +
     'background:linear-gradient(var(--primary-light, #ffe066),var(--primary-deep, #f0a500));color:var(--ink, #2a1a10);' +
@@ -535,8 +535,8 @@ function showClosed() {
 }
 
 /**
- * redirect 값이 SIA WORLD 안의 상대 경로일 때만 절대 주소로 바꿔 준다.
- * http:, //, /, \ 로 시작하거나 SIA WORLD 밖을 가리키면 null (→ 로비로).
+ * redirect 값이 HAPPY WORLD 안의 상대 경로일 때만 절대 주소로 바꿔 준다.
+ * http:, //, /, \ 로 시작하거나 HAPPY WORLD 밖을 가리키면 null (→ 로비로).
  */
 export function safeRedirect(value) {
   if (!value || typeof value !== 'string') return null;

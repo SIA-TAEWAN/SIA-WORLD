@@ -148,7 +148,7 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(parseReport({ ...ok, time: '100', cleared: 'true' }, run)).toMatchObject({ time: 100, cleared: true, map: '1-1' });
   });
 
-  it('탑 (184 전에 시작한 판 — sim 없음): 층 답은 { state, result }, 10층마다 시아코인 기록 번호 "판:층"', () => {
+  it('탑 (184 전에 시작한 판 — sim 없음): 층 답은 { state, result }, 10층마다 해피코인 기록 번호 "판:층"', () => {
     const p = emptyProfile();
     const s = runAction(server(p), 'tower_start', [1, 'rat']);
     expect(buildReply(s, { state: {}, version: 1, tower: 'tw' })).toEqual({ run: 'tw', seed: 777, base: 0, init: s.state.newTower!.sim!.init });
@@ -164,8 +164,14 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     const reply = buildReply(last!, { state: {}, version: 1, sia: true }) as { result: Record<string, unknown> };
     expect(Object.keys(reply.result).sort()).toEqual(['best', 'coins', 'floor', 'items', 'siaCoin', 'stones', 'time']);
     expect(reply.result).toMatchObject({ floor: 10, siaCoin: true, time: 200 });
+    // 층 보고의 답을 못 받았을 때: 탑 판이 어디까지 기록됐는지 (상태는 그대로)
+    const seen = runAction(st, 'tower_run', ['TW']);
+    expect(seen.state).toEqual(st);
+    expect(buildReply(seen, { state: { x: 2 }, version: 1 })).toEqual({ state: { x: 2 }, tower: { floor: 10, done: false } });
+    expect(() => runAction(st, 'tower_run', ['other'])).toThrow('no run');
     const end = runAction(st, 'tower_end', ['tw', null]);
     expect(end.state.tower!.done).toBe(true);
+    expect(buildReply(runAction(end.state, 'tower_run', ['tw']), { state: {}, version: 1 })).toMatchObject({ tower: { floor: 10, done: true } });
     expect(buildReply(end, { state: { x: 1 }, version: 1 })).toEqual({ x: 1 });
     // 184 전 판도 시작한 지 2시간이 지나면 받지 않는다 (배포 뒤 예전 길이 닫힌다)
     const stale = server(s.state.profile, { now: st.now + 7_300_000, tower: { ...tower, at: st.now + 7_200_000 } });
@@ -178,6 +184,7 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(loadArgs('run_chunk', [id, 0, ''])).toEqual({ run: id, tower: null });
     expect(loadArgs('tower_floor', [id, 1, 20, null])).toEqual({ run: null, tower: id });
     expect(loadArgs('tower_end', ['nope'])).toEqual({ run: null, tower: null });
+    expect(loadArgs('tower_run', [id])).toEqual({ run: null, tower: id });
     expect(loadArgs('buy', [id])).toEqual({ run: null, tower: null });
   });
 

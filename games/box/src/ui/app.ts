@@ -9,9 +9,14 @@ import {
   type BoxState, type Dir,
 } from '../rules.ts';
 import { autoPath } from '../bot.ts';
-import { ApiError, makeReport, type BoxApi, type BoxInfo, type FinishResult, type StartResult } from '../net/api.ts';
+import { ApiError, LEAGUE_GAME, makeReport, type BoxApi, type BoxInfo, type FinishResult, type LeagueStart, type LeagueStatus, type StartResult } from '../net/api.ts';
+import type { PuzzleLeagueModule } from '../net/world.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
 import { createOwedClaimer } from '../net/owed.ts';
+import type { MissionView } from '../net/api.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/box/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
@@ -38,6 +43,8 @@ interface SoundModule {
 export interface AppOpts {
   api: BoxApi;
   info: BoxInfo;
+  /** 오늘의 미션 (불러오지 못했으면 null — 카드를 숨긴다) */
+  missions: MissionView | null;
   local: boolean;
   /** 하던 판 기억 열쇠 (로그인 id, 테스트 모드 'local') */
   who: string;
@@ -46,6 +53,11 @@ export interface AppOpts {
   loadSound: () => Promise<SoundModule>;
   worldHome: () => string;
   openRanking: () => Promise<boolean>;
+  /** 퍼즐 주간리그 화면 조각 (shared/puzzle-league.js). 테스트 모드 · 로그인 없음은 null = 리그 없음 */
+  loadLeague?: (() => Promise<PuzzleLeagueModule>) | null;
+  meId?: string | null;
+  /** 주소에 ?league=1 (로비 배너): 처음에 리그 도전 확인 창을 연다 */
+  leagueLink?: boolean;
 }
 
 type Phase = 'home' | 'play' | 'paused' | 'clearing' | 'result';
@@ -83,7 +95,27 @@ export function startApp(opts: AppOpts) {
   let run: StartResult | null = null;
   let stage = 1;
   let lastResult: FinishResult | null = null;
+
+  // ---------- 🎯 오늘의 미션 (깬 판만 센다: 서버 box_finish_verified → _mission_add('box')) ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => { if (phase === 'home') renderHome(); },
+  });
+  mis.set(opts.missions);
+  /** 판을 깬 순간의 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판) */
+  let watch = createMissionWatch(MISSIONS, null, () => {});
   let finishing: Promise<void> | null = null;
+  // 퍼즐 주간리그: 이번 주 리그 게임이 시아상자일 때만 leagueSt. 리그 판은 run.league (시험 판처럼 진행 · 랭킹 · 해피코인 없음)
+  let leagueMod: PuzzleLeagueModule | null = null;
+  let leagueSt: LeagueStatus | null = null;
+  /** 리그 판 시계: 서버가 처음 시작한 시각 (기기 시계 기준 ms) · 깼을 때 멈춘 값 */
+  let leagueAt = 0, leagueStop: number | null = null, clockText = '';
+  /** 하던 판 걸음 기억 열쇠: 리그 판은 보통 판 [이어서] 와 따로 */
+  const resumeWho = (r: Pick<StartResult, 'league'> | null) => (r?.league ? `${who}:league` : who);
+  /** 걸음을 기억하는 판: 보통 판 · 리그 판 (관리자 시험 판은 아님) */
+  const keepsMoves = (r: StartResult | null) => !!r && (!r.test || !!r.league);
 
   // 연출 상태
   /** 정령 그림 위치 (칸 단위, 줄 · 칸) */
@@ -210,16 +242,48 @@ export function startApp(opts: AppOpts) {
     $('pendingNote').classList.toggle('hidden', !info.pending);
     $('pendingNote').textContent = `깬 판 ${info.pending}개를 아직 보내지 못했어요. 나중에 다시 보낼게요`;
     $('adminBtn').classList.toggle('hidden', !info.isAdmin);
+    renderLeague();
+    renderHomeMissions($('homeMissions'), mis.today(), misText);
     drawLogo($<HTMLCanvasElement>('logoArt'), T0, playerKind(info.stage));
+  }
+  /** 홈의 퍼즐 주간리그 카드 (이번 주 리그 게임이 시아상자일 때만) */
+  function renderLeague() {
+    const box = $('leagueBox');
+    const card = leagueMod && leagueSt ? leagueMod.puzzleLeagueCard(leagueSt, LEAGUE_GAME, { onStart: () => { sfx('click'); void startLeague(); }, isAdmin: info.isAdmin }) : null;
+    box.replaceChildren(...(card ? [card] : []));
+    box.classList.toggle('hidden', !card);
+  }
+  async function refreshLeague() {
+    if (!opts.loadLeague) return;
+    try {
+      leagueMod ??= await opts.loadLeague();
+      leagueSt = await api.leagueStatus();
+    } catch { return; }
+    if (phase === 'home') renderLeague();
+  }
+  /** [도전하기] · [이어하기]: 한 번뿐이라 확인 창을 거친다 (이어하기는 묻지 않는다) */
+  async function startLeague() {
+    if (!leagueMod || !leagueSt || starting || phase !== 'home') return;
+    const chance = leagueMod.leagueChance(leagueSt);
+    if (chance !== 'ready' && chance !== 'resume') return;
+    if (!(await leagueMod.confirmPuzzleLeague(leagueSt, LEAGUE_GAME))) return;
+    if (phase !== 'home') return;
+    await startRun(undefined, true);
   }
   function hud() {
     if (!G) return;
     $('stageNum').textContent = `${fmt(stage)}판`;
-    $('chapterNum').textContent = run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
+    $('chapterNum').textContent = run?.league ? leagueClock() : run?.test ? '시험 판' : `${Math.ceil(stage / 10)}장`;
     $('stepNum').textContent = fmt(G.steps);
     $('pushNum').textContent = fmt(G.pushes);
     $('undoBtn').toggleAttribute('disabled', !G.log || phase !== 'play');
     $('restartBtn').toggleAttribute('disabled', !G.log || phase !== 'play');
+  }
+  /** 리그 판 HUD 줄: '🏆 리그 ⏱ 1:23' (서버 시작 시각부터, 깨면 멈춤) */
+  function leagueClock() {
+    const ms = Math.max(0, (leagueStop ?? Date.now()) - leagueAt);
+    const sec = Math.floor(ms / 1000);
+    return `🏆 리그 ⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
   function popup(html: string, bind?: (el: HTMLElement) => void) {
     const pop = $('pop'); pop.innerHTML = html; $('overlay').classList.remove('hidden');
@@ -236,14 +300,14 @@ export function startApp(opts: AppOpts) {
     scene.st.on = false;
     bgm('main');
     renderHome();
-    // 보관했던 판을 보내고 진행 · 시아코인을 서버 값으로 다시 맞춘다
-    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); })();
+    // 보관했던 판을 보내고 진행 · 해피코인을 서버 값으로 다시 맞춘다
+    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); void mis.refresh(); await refreshLeague(); })();
   }
   async function refreshInfo() {
     try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
     claimOwed();
   }
-  /** 다 깬 뒤 밀린 판 시아코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (box_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
+  /** 다 깬 뒤 밀린 판 해피코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (box_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
   const owed = createOwedClaimer({
     claim: () => api.claimOwed(),
     ready: () => phase === 'home' && allCleared() && !info.pending,
@@ -251,7 +315,7 @@ export function startApp(opts: AppOpts) {
     onResult: r => {
       info = { ...info, siaCoins: r.siaCoins };
       if (phase === 'home') renderHome();
-      if (r.paid) toast('밀린 시아코인 1개를 받았어요');
+      if (r.paid) toast('밀린 해피코인 1개를 받았어요');
     },
   });
   const claimOwed = () => owed.kick();
@@ -263,7 +327,7 @@ export function startApp(opts: AppOpts) {
     info = { ...info, lost: 0 };
   }
   let starting = false;
-  async function startRun(testStage?: number) {
+  async function startRun(testStage?: number, league = false) {
     if (starting) return;
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn')];
@@ -273,12 +337,13 @@ export function startApp(opts: AppOpts) {
     try {
       // 앞 판 기록을 보내는 중이면 끝난 뒤에 (서버가 다음 판을 알게)
       if (finishing) await finishing;
-      r = await api.start(testStage);
+      r = league ? await api.leagueStart() : await api.start(testStage);
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
+      if (league) { toast(leagueMod?.puzzleLeagueErrorText(e) ?? '리그 판을 시작하지 못했어요', 3500); void refreshLeague(); return; }
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
-      toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
@@ -288,13 +353,21 @@ export function startApp(opts: AppOpts) {
     if (!lv) { toast('새 판이 나왔어요. 새로 고침해 주세요'); info = { ...info, lastStage: Math.max(info.lastStage, r.stage) }; if (phase === 'home') renderHome(); return; }
     closePop();
     run = r; stage = r.stage;
+    watch = createMissionWatch(MISSIONS, r.test ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     G = parseLevel(lv.rows);
     let resumed = false, stale = false;
-    if (!r.test) {
-      const saved = loadResume(lsStore, who, stage);
+    if (keepsMoves(r)) {
+      // 리그 판은 따로 기억한다 (보통 판 [이어서] 걸음과 섞이지 않게). 리그 판 id 는 그 주 도전 하나라 같은 id 면 그 판
+      const saved = loadResume(lsStore, resumeWho(r), stage);
       // 서버가 같은 판 id 를 다시 줬을 때만 (새 판이면 시작 시각이 새것이라 되살린 걸음으로 깨면 '너무 빠름')
       if (saved && resumeFits(saved, r)) { G = replay(G, saved.log); resumed = true; }
-      else if (saved) { clearResume(lsStore, who); stale = true; }
+      else if (saved) { clearResume(lsStore, resumeWho(r)); stale = !r.league; }
+    }
+    const lr = r.league ? (r as LeagueStart) : null;
+    if (lr) {
+      // 시계는 보이기만 한다 (기록 시간은 서버가 잰다). 새로 시작한 판은 기기 시계로 0부터, 이어하기는 서버가 처음 시작한 때부터
+      leagueAt = lr.resume ? Math.min(Date.now(), lr.startedAt) : Date.now();
+      leagueStop = null; clockText = '';
     }
     lastResult = null; flyers = []; fx.clear(); queue = []; hold = null; autoQ = ''; mark = null; timers.length = 0;
     wallDir = null; capWarned = false;
@@ -319,7 +392,8 @@ export function startApp(opts: AppOpts) {
         scene.cheer();
       });
     } else sfx('boxRestart', { volume: 0.6 });
-    if (resumed) toast('하던 걸음부터 이어서 해요');
+    if (lr) toast(resumed ? '하던 걸음부터 이어서 해요 · 시간은 계속 흘러요' : lr.resume ? '이어서 해요 · 시간은 계속 흘러요' : '🏆 리그 도전 시작! 시간을 재요', 2600);
+    else if (resumed) toast('하던 걸음부터 이어서 해요');
     else if (stale) toast('하던 판을 이어갈 수 없어서 처음부터 시작해요');
   }
   /** 연출 위치를 지금 상태로 바로 맞춘다 */
@@ -342,7 +416,7 @@ export function startApp(opts: AppOpts) {
         <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
         <button class="btn" id="pPad">${padLabel()}</button>
       </div>
-      <div class="note">메인으로 나가도 이 판은 그대로예요. 다음에 이어서 해요</div>`, el => {
+      <div class="note">${run?.league ? '🏆 리그 도전 중 · 메인으로 나가도 시간은 계속 흘러요. 다음에 이어서 해요' : '메인으로 나가도 이 판은 그대로예요. 다음에 이어서 해요'}</div>`, el => {
       el.querySelector('#pResume')!.addEventListener('click', resumePlay);
       el.querySelector('#pRestart')!.addEventListener('click', () => { resumePlay(); doRestart(); });
       el.querySelector('#pHome')!.addEventListener('click', toHome);
@@ -383,7 +457,10 @@ export function startApp(opts: AppOpts) {
     const report = makeReport(r, logOf(st));
     // 깨는 연출 전에 먼저 보관 (연출 중에 앱을 닫아도 다음에 보낼 수 있게)
     api.keep(report);
-    if (!r.test) clearResume(lsStore, who);
+    if (r.league) leagueStop = Date.now();
+    if (keepsMoves(r)) clearResume(lsStore, resumeWho(r));
+    // 하루 미션은 보통 판만 (리그 판 · 시험 판은 test)
+    if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
     $('tip').classList.add('hidden');
     hud();
     finishing = (async () => {
@@ -395,7 +472,15 @@ export function startApp(opts: AppOpts) {
         // 보관만 함: 다음 판은 기기에서 바로 이어서 (보낸 뒤에 서버 진행과 맞춤)
         info = { ...info, stage: Math.max(info.stage, r.stage + 1), cleared: Math.max(info.cleared, r.stage), pending: api.pendingCount() };
       }
+      if (res?.missions) {
+        mis.set(res.missions);
+        if (res.missions.gained) sfx('coin', { delay: 300 });
+        // 결과를 기다리는 사이 다음 판을 열었으면 그 판의 알림 기준도 서버 진행으로
+        if (G !== st) watch.rebase(res.missions);
+      }
       if (G === st) lastResult = res;
+      // 리그 판: 결과의 stage · cleared 는 보통 진행 그대로라 info 에 넣지 않는다 (위 !res.test). 홈 카드만 새로
+      if (r.league) void refreshLeague();
       if (G === st && (phase as Phase) === 'result') renderResult(st, r, res, false);
       if ((phase as Phase) === 'home') renderHome();
     })().finally(() => { finishing = null; });
@@ -422,15 +507,20 @@ export function startApp(opts: AppOpts) {
     renderResult(G, run, lastResult, !!finishing);
   }
   function renderResult(st: BoxState, r: StartResult, res: FinishResult | null, waiting: boolean) {
+    if (r.league) { renderLeagueResult(st, r, res, waiting); return; }
     let line = '';
-    if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 시아코인에 들어가지 않아요</div>';
+    if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>';
     else if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
     else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
     else if (!res.verified && (res.reason === 'old rules' || res.reason === 'new levels')) line = '<div class="note bad">새 버전이 있어요. 새로 고침해 주세요</div>';
     else if (!res.verified && (res.lost ?? 0) > 1) line = `<div class="note bad">기록 ${fmt(res.lost!)}개를 서버가 받지 않아 ${fmt(res.stage)}판부터 다시 해요</div>`;
     else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
     else line = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
-    const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    // 오늘의 미션: 서버가 이 판을 센 결과 (시험 판 · 기다리는 중이면 없음, 못 보낸 판이면 지금까지 진행)
+    const today = mis.today();
+    const mv = r.test || waiting ? null : (res?.missions ?? (today ? { ...today, gained: 0, newly: [] } : null));
+    const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
     // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
@@ -439,7 +529,7 @@ export function startApp(opts: AppOpts) {
         <div><small>걸음</small><b>${fmt(st.steps)}</b></div>
         <div><small>밀기</small><b>${fmt(st.pushes)}</b></div>
       </div>
-      ${line}${coin}
+      ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rNext')!.addEventListener('click', () => {
@@ -451,6 +541,32 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (opts.solve && !r.test && !last) later(1.6, () => { if (phase === 'result' && G === st) void startRun(); });
+  }
+  /** 리그 판 결과: 다음 판 · 해피코인 · 순위(보통 랭킹) 없이 리그 기록 줄만 */
+  function renderLeagueResult(st: BoxState, r: StartResult, res: FinishResult | null, waiting: boolean) {
+    let line = '';
+    if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
+    else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 들어올 때 다시 보낼게요</div>';
+    else if (!res.verified && (res.reason === 'old rules' || res.reason === 'new levels')) line = '<div class="note bad">새 버전이 있어요. 새로 고침해 주세요</div>';
+    else if (!res.verified && res.reason === 'too late') line = '<div class="note bad">시작한 지 너무 오래돼 기록되지 않았어요</div>';
+    else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
+    const time = res?.league?.timeMs != null ? (leagueMod?.leagueTimeText(res.league.timeMs) ?? '') : '';
+    popup(`<h3>🏆 리그 ${fmt(r.stage)}판 깼어요!</h3>
+      <div class="stats">
+        <div><small>시간</small><b>${time || '-'}</b></div>
+        <div><small>걸음</small><b>${fmt(st.steps)}</b></div>
+        <div><small>밀기</small><b>${fmt(st.pushes)}</b></div>
+      </div>
+      ${line}<div id="rLeague"></div>
+      <div class="row"><button class="btn primary" id="rHome">메인</button><button class="btn" id="rRank">🏆 리그 순위</button></div>`, el => {
+      const lg = res?.verified && leagueMod ? leagueMod.puzzleLeagueResultEl(LEAGUE_GAME, res.league ?? null) : null;
+      if (lg) el.querySelector('#rLeague')!.replaceWith(lg);
+      el.querySelector('#rHome')!.addEventListener('click', toHome);
+      el.querySelector('#rRank')!.addEventListener('click', () => {
+        if (!leagueMod) { toast('순위를 불러오지 못했어요'); return; }
+        leagueMod.openPuzzleLeagueRanking(opts.meId ?? null).catch(() => toast('순위를 불러오지 못했어요'));
+      });
+    });
   }
   async function openRank() {
     if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
@@ -514,7 +630,7 @@ export function startApp(opts: AppOpts) {
     }
     void prev;
     if (stage === 2 && G.steps >= 8) hideTip();
-    if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
+    if (run && keepsMoves(run)) saveResume(lsStore, resumeWho(run), stage, logOf(G), run.run);
     const cap = capNow();
     if (G.log.length < cap * 0.85) capWarned = false;
     else if (!capWarned && G.log.length >= cap * 0.9 && !r.solved) {
@@ -557,7 +673,7 @@ export function startApp(opts: AppOpts) {
     void w;
     sfx('boxUndo'); vibe(6);
     wallDir = null;
-    if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
+    if (run && keepsMoves(run)) saveResume(lsStore, resumeWho(run), stage, logOf(G), run.run);
     hud(); checkStuck(false);
   }
   /** 🔄 / R 을 한 번 누른 때: 걸음이 있는 판은 2초 안에 한 번 더 눌러야 처음부터 (잘못 눌러 다 잃지 않게) */
@@ -578,7 +694,7 @@ export function startApp(opts: AppOpts) {
     snapVisual();
     shake = 4;
     sfx('boxRestart'); vibe(12);
-    if (!run?.test) clearResume(lsStore, who);
+    if (keepsMoves(run)) clearResume(lsStore, resumeWho(run));
     hud(); checkStuck(false);
   }
 
@@ -720,7 +836,7 @@ export function startApp(opts: AppOpts) {
   $('adminBtn').addEventListener('click', () => {
     sfx('click');
     popup(`<h3>판 고르기</h3>
-      <div class="info">관리자 시험 판 (1~${LEVELS.length}) · 진행 · 랭킹 · 시아코인에 들어가지 않아요</div>
+      <div class="info">관리자 시험 판 (1~${LEVELS.length}) · 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>
       <input class="numin" id="aStage" type="number" inputmode="numeric" min="1" max="${LEVELS.length}" value="${Math.min(LEVELS.length, info.stage)}" aria-label="판 번호" />
       <div class="row"><button class="btn primary" id="aGo">시험하기</button><button class="btn" id="aClose">닫기</button></div>`, el => {
       const inp = el.querySelector<HTMLInputElement>('#aStage')!;
@@ -837,6 +953,10 @@ export function startApp(opts: AppOpts) {
       clearT += dt;
       if (clearT > 1.9) showResult();
     }
+    if (run?.league && G && phase !== 'home') {
+      const t = leagueClock();
+      if (t !== clockText) { clockText = t; $('chapterNum').textContent = t; }
+    }
     if (G && phase !== 'home') {
       drawBoard(T0, k, dt);
       if (scene.st.on) { scene.update(dt); scene.draw(); }
@@ -851,6 +971,17 @@ export function startApp(opts: AppOpts) {
   noteLost();
   bgm('main');
   // 보낸 것이 있거나 거절돼 버린 것이 있으면 (보관 수가 줄었으면) 서버 값으로 다시 맞춘다
+  // 퍼즐 주간리그 카드 (+ ?league=1: 도전 확인 창 · 이어하기)
+  if (opts.loadLeague) {
+    void refreshLeague().then(() => {
+      if (!opts.leagueLink) return;
+      try { const u = new URL(location.href); u.searchParams.delete('league'); history.replaceState(history.state, '', u.href); } catch { /* 그대로 */ }
+      if (phase === 'home' && leagueMod && leagueSt) {
+        const c = leagueMod.leagueChance(leagueSt);
+        if (c === 'ready' || c === 'resume') void startLeague();
+      }
+    });
+  }
   const pendingAtBoot = api.pendingCount();
   void api.flush().then(n => { if (n || api.pendingCount() < pendingAtBoot) void refreshInfo(); }).catch(() => {});
   requestAnimationFrame(frame);

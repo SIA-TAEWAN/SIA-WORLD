@@ -1,17 +1,17 @@
-// SIA WORLD 게임 목록.
-// path, image는 SIA WORLD 최상위 기준 상대 경로.
+// HAPPY WORLD 게임 목록.
+// path, image는 HAPPY WORLD 최상위 기준 상대 경로.
 // open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
-// tabs: 랭킹 창 탭 id들 (없으면 [id]. 탱크는 승패 · 백발백중 둘, 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
-// plays: 시아코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
+// tabs: 랭킹 창 탭 id들 (없으면 [id]. 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
+// plays: 해피코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
 // 새 게임을 넣고 빠뜨린 곳은 scripts/check-games.mjs 가 알려 준다 (묶음 · 채널 · 랭킹 탭 · game_open 행 · E2E · 배경음 폴더 · PWA 머리말 · 게임 CLAUDE.md).
 import { supabase } from './supabase.js';
 
 export const GAMES = [
   { id: 'tank', name: '시아탱크', desc: '십이지신과 함께하는 포격 대전',
-    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'], tabs: ['tank', 'target'] },
+    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'] },
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
     path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, channels: ['card-lobby:matgo'] },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
@@ -97,7 +97,7 @@ export const GROUPS = [
 export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
 /** 랭킹 탭 → 게임 id */
 export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));
-/** 시아코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(백발백중 'target')는 그 이름의 탭 */
+/** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(예전 백발백중 'target')는 그 이름의 탭 (탭이 없으면 세지 않는다) */
 export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
@@ -129,7 +129,21 @@ export async function setGameOpen(id, open) {
   if (error) throw error;
 }
 
-/** SIA WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
+/**
+ * 관리자: 게임마다 접속 기록 { [id]: { open, excluded, lastAt, openedAt, autoClosedAt } } (시각은 ISO 문자열 또는 null).
+ * lastAt = 관리자 빼고 마지막으로 게임 페이지에 들어온 때, openedAt = 마지막으로 오픈한 때,
+ * excluded = 자동 닫기에서 빠진 게임 (키우기), autoClosedAt = 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
+ * 일주일 자동 닫기는 20261207085853_game_auto_close.sql (AUTO_CLOSE_DAYS 와 같다).
+ */
+export async function loadGameActivity() {
+  const { data, error } = await supabase.rpc('admin_game_activity');
+  if (error) throw error;
+  return Object.fromEntries((Array.isArray(data) ? data : []).map((r) => [r.game, r]));
+}
+/** 이 날 수 동안 아무도 들어오지 않은 열린 게임은 서버가 매일 04:00 에 닫는다 */
+export const AUTO_CLOSE_DAYS = 7;
+
+/** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
 export function gameForPath(rel) {
   return GAMES.find((g) => rel.startsWith(g.path)) ?? null;
 }

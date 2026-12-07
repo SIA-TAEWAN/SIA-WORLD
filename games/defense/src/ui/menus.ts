@@ -33,7 +33,7 @@ function regionLockText(no: number): string {
 export function showMain() {
   const pills = () => `<span class="coins-pill" title="가진 엽전">🪙 ${state.profile.coins.toLocaleString()}</span><span class="coins-pill star" title="모은 별">⭐ ${totalStars(state.profile)}</span>`;
   const root = screen(
-    `<div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span><span id="pills" class="pills">${pills()}</span></div>
+    `<div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span><span id="pills" class="pills">${pills()}</span></div>
      <h1 class="logo">시아디펜스</h1>
      <p class="tagline">길목을 지켜 마을로 가는 요괴를 막아라!</p>
      <div class="hero">
@@ -82,7 +82,7 @@ export function showMain() {
     sfx('click');
     nav.codex();
   });
-  // 랭킹: SIA WORLD 공용 랭킹 창을 시아디펜스 탭(스테이지 / 끝없는 모드)으로 연다
+  // 랭킹: HAPPY WORLD 공용 랭킹 창을 시아디펜스 탭(스테이지 / 끝없는 모드)으로 연다
   root.querySelector('#ranking')!.addEventListener('click', async () => {
     sfx('click');
     if (LOCAL_MODE) return toast('테스트 모드에서는 랭킹을 볼 수 없어요');
@@ -256,7 +256,7 @@ export function showPrepare(stageId: string, daily?: DailyChallenge) {
   const best = state.profile.stages[st.id] ?? 0;
   /** 눌러 본 요괴 (설명과 잘 듣는 캐릭터를 아래 한 줄에 보여 준다). 보스는 'boss' */
   let foeFocus: string = boss ? 'boss' : (foes[0]?.id ?? '');
-  /** 출전 캐릭터 칸 (잠긴 캐릭터는 자물쇠. 고양이는 눌러 보면 아래 설명 칸에 [시아코인 80개로 열기]) */
+  /** 출전 캐릭터 칸 (잠긴 캐릭터는 자물쇠. 고양이는 눌러 보면 아래 설명 칸에 [해피코인 80개로 열기]) */
   const charsHtml = () =>
     ROSTER.map(
       (c) => `<button class="char" data-c="${c.id}"><img src="${zodiacFaceUrl(c.id)}" alt="" /><span>${c.nick}</span>${banned(c.id) ? '<b class="lock">🚫</b>' : unlocked(c.id) ? `<b class="lvb">Lv ${charLevel(state.profile, c.id)}</b>` : '<b class="lock">🔒</b>'}</button>`,

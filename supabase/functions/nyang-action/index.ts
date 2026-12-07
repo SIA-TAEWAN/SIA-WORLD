@@ -26,7 +26,7 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-/** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 등) */
+/** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (해피코인이 그사이 모자라짐 등) */
 /** 키 순서와 상관없이 같은 값인지 */
 const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
         throw e;
       }
 
-      // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 시아코인(siaDue — 아직 못 준 개수)도 없으면 저장하지 않는다
+      // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 해피코인(siaDue — 아직 못 준 개수)도 없으면 저장하지 않는다
       // (고양이 · 화분 · 앨범 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다 — 마을과 같다)
       const entry = action === 'state' && args[0] === true;
       if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue === 0) {

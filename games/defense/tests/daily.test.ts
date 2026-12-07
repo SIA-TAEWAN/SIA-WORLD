@@ -73,7 +73,7 @@ describe('그날의 스테이지와 조건', () => {
     const ban = pick('ban');
     expect(BAN_POOL).toContain(ban.ban);
     expect(ban.title).toContain(ROSTER.find((r) => r.id === ban.ban)!.nick);
-    // 고양이(시아코인으로 여는 캐릭터)는 금지 대상이 아니다
+    // 고양이(해피코인으로 여는 캐릭터)는 금지 대상이 아니다
     expect(BAN_POOL).toHaveLength(12);
     expect(BAN_POOL).not.toContain('cat');
   });

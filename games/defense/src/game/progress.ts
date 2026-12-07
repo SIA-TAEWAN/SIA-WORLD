@@ -27,7 +27,7 @@ export const LIMITS = {
   max_age: 604800,
   /** 이보다 짧은 판은 아무것도 주지 않는다 */
   count_min_time: 20,
-  /** 시아코인은 60초 넘게 (실제 경과도) 진행한 판에만 */
+  /** 해피코인은 60초 넘게 (실제 경과도) 진행한 판에만 */
   coin_min_time: 60,
   /** 끝내지 않은 판은 20개까지 둔다 (보류했다가 다시 보낼 판이 지워지지 않게 넉넉히. 7일이 지난 것은 따로 지운다) */
   open_runs: 20,
@@ -82,7 +82,7 @@ export interface DefenseProfile {
 
 /**
  * 스테이지로 열리지 않는 캐릭터(고양이)를 이 계정이 쓸 수 있나 — 출전·레벨업·선택 화면이 모두 p.unlocked 를 보므로 여기 한 곳에서 정한다.
- * 시아디펜스의 출전 준비 화면에서 시아코인으로 연 계정만 쓴다 (게임마다 따로. shared/characters.js 의 loadOwnedCharacters('defense') → setOwnedExtras. 서버는 071 의 _check_character 가 막는다).
+ * 시아디펜스의 출전 준비 화면에서 해피코인으로 연 계정만 쓴다 (게임마다 따로. shared/characters.js 의 loadOwnedCharacters('defense') → setOwnedExtras. 서버는 071 의 _check_character 가 막는다).
  * 연 목록을 바꾼 뒤에는 cleanProfile 을 다시 거쳐야 p.unlocked 에 반영된다 (main.ts).
  */
 let ownedExtras: CharId[] = [];
@@ -354,7 +354,7 @@ export const openedBy = (before: DefenseProfile, after: DefenseProfile): string 
 /** 캐릭터 레벨업 → 새 진행 상황. 안 되면 오류(까닭) */
 export function levelUp(p: DefenseProfile, id: string): DefenseProfile {
   if (!isChar(id)) throw new Error('bad character');
-  // 서버와 같다: 시아코인으로 여는 캐릭터는 071 _check_character 의 'locked character'
+  // 서버와 같다: 해피코인으로 여는 캐릭터는 071 _check_character 의 'locked character'
   if (EXTRAS.includes(id) && !extraOpen(id)) throw new Error('locked character');
   if (!p.unlocked.includes(id)) throw new Error('character locked');
   const cost = levelCost(charLevel(p, id));

@@ -7,7 +7,7 @@
  *   요새 · 열차: 공격하는 사람이 하고 틱 입력을 'ab' 로 보낸다 (상대는 지켜본다).
  * 다시 들어오기: 판을 시작하면 net/rejoin.ts 로 이 기기에 적어 두고, 새로고침 · 닫았다 2분 안에 돌아오면 같은 방에 손님으로 들어가
  *   상대에게 전체 기록을 받아(DuelSync rejoin) 지도 · 전투(처음부터 받은 틱으로 따라감) · 요새 / 열차(받은 틱으로 따라봄)를 이어 간다.
- * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (시아코인 +1 씩).
+ * 끝: 두 기기 모두 war-finish(mode 'pvp')로 기록을 보낸다 — 서버가 다시 돌려 보고 방 판마다 한 번만 기록 (해피코인 +1 씩).
  */
 import { orderAct,
   DUEL_TIME, MAP, MapAi, REGIONS, TPS, actionLimit, SIDE_NAME, SIDE_ZODIAC, decodeLog, mixSeed, regionCount, total,
@@ -910,7 +910,7 @@ export class DuelGame {
     this.ctx.onBtn(pop, 'mmSound', () => { this.ctx.closePop(); this.ctx.openSound(); });
     this.ctx.onBtn(pop, 'mmHelp', this.ctx.openHelp);
     this.ctx.onBtn(pop, 'mmResign', () => {
-      const p2 = this.ctx.openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (시아코인 1개는 받아요).</p>
+      const p2 = this.ctx.openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (해피코인 1개는 받아요).</p>
         <div class="popbtns"><button class="btn" id="rsNo">아니요</button><button class="btn primary" id="rsYes">항복</button></div>`, 'dismiss');
       this.ctx.onBtn(p2, 'rsNo', this.ctx.closePop);
       this.ctx.onBtn(p2, 'rsYes', () => { this.ctx.closePop(); this.resign(); });
@@ -1059,7 +1059,7 @@ export class DuelGame {
     const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
       : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
         : res.disputed ? '<p class="hint">두 기기의 결과가 달라 이 판은 기록하지 않았어요</p>'
-          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 한 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
+          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 열두 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
     const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
     this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });

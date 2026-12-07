@@ -176,7 +176,7 @@ function showRules() {
     <li>모든 말이 벽으로 나뉘어 서로 다른 사람 말과 같은 구역에 없으면 끝! 내 말만 있는 구역의 칸 수가 점수예요.</li>
     <li>점수가 같으면 무승부. 한 차례는 <b>20초</b>, 넘기면 벽이 아무 데나 세워지고 3번 이어서 넘기면 져요.</li>
     <li>벽 부수기(옵션): 한 판에 한 번, 내 말에 붙은 벽 하나를 없애고 둘 수 있어요.</li>
-    <li>AI 보통 · 어려움과 1:1 대전은 전적과 시아코인에 들어가요 (AI 는 하루 ${PER_DAY}판까지, 쉬움은 연습).</li>
+    <li>AI 보통 · 어려움과 1:1 대전은 전적과 해피코인에 들어가요 (AI 는 하루 ${PER_DAY}판까지, 쉬움은 연습).</li>
   </ol><button class="btn primary" id="ok">알겠어요</button>`);
   $('#ok', w).addEventListener('click', () => w.remove());
 }
@@ -186,11 +186,11 @@ function aiSheet() {
   const w = sheet(`<h2>🤖 AI 대전</h2>
     <label>난이도</label><div class="seg" data-name="level"><button data-v="easy">쉬움</button><button class="on" data-v="normal">보통</button><button data-v="hard">어려움</button></div>
     ${optsHtml({ first: 'random', breaker: false }, true)}
-    <p class="note" id="lvnote">보통 · 어려움은 전적과 시아코인에 들어가요</p>
+    <p class="note" id="lvnote">보통 · 어려움은 전적과 해피코인에 들어가요</p>
     <button class="btn primary big" id="start">시작 ▶</button>`);
   wireSegs(w, () => {
     const lv = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v');
-    $('#lvnote', w).textContent = lv === 'easy' ? '쉬움은 연습이라 기록하지 않아요' : '보통 · 어려움은 전적과 시아코인에 들어가요';
+    $('#lvnote', w).textContent = lv === 'easy' ? '쉬움은 연습이라 기록하지 않아요' : '보통 · 어려움은 전적과 해피코인에 들어가요';
   });
   $('#start', w).addEventListener('click', async () => {
     const level = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'normal';
@@ -790,7 +790,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const win = r.winner === me, lose = r.winner === opp;
     sfx(win ? 'win' : lose ? 'lose' : 'flip');
     const why = r.reason === 'leave' ? (win ? '상대가 나갔어요' : '나가서 졌어요') : r.reason === 'timeout' ? (win ? '상대가 시간을 3번 넘겼어요' : '시간을 3번 넘겼어요') : '';
-    const coin = record && typeof record.coins === 'object' && record.coins && (record.coins as Record<string, boolean>)[api.me] ? '<p class="coin">🪙 시아코인 +1</p>' : '';
+    const coin = record && typeof record.coins === 'object' && record.coins && (record.coins as Record<string, boolean>)[api.me] ? '<p class="coin">🪙 해피코인 +1</p>' : '';
     const note = record?.status === 'limit' ? `<p class="note">오늘 AI 기록 ${PER_DAY}판을 다 채워서 기록하지 않았어요</p>`
       : record?.status === 'short' ? '<p class="note">20초 안에 끝난 판은 기록하지 않아요</p>'
       : g.kind === 'ai' && g.level === 'easy' ? '<p class="note">쉬움은 연습이라 기록하지 않아요</p>' : '';

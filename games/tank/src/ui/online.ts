@@ -151,7 +151,7 @@ async function leaveLobby(next: () => void) {
 function renderLobby(sess: LobbySession) {
   const root = screen(
     `<header class="bar">
-      <a class="btn ghost" id="exit" href="${worldHome()}">🌏 SIA WORLD로</a>
+      <a class="btn ghost" id="exit" href="${worldHome()}">🌏 HAPPY WORLD로</a>
       <h2>대기실 <small id="count"></small></h2>
       <button class="btn small-btn" id="rank">🏆 랭킹</button>
       <span class="my-points" title="대전 전적 · AI 보통·어려움 포함 (랭킹은 승패 순)">🏅 ${myRecord()}</span>
@@ -485,7 +485,7 @@ function renderRoom(id: string) {
     $(root, '#team').innerHTML = ([0, 1] as const)
       .map((t) => `<button data-v="${t}" class="${mineP.team === t ? 'sel' : ''}" ${locked ? 'disabled' : ''} style="--c:${TEAM_COLORS[t]}"><span class="team-dot" style="--c:${TEAM_COLORS[t]}"></span>${TEAM_NAMES[t]}</button>`)
       .join('');
-    const maps: (MapId | 'random')[] = [...MAP_IDS, 'random'];
+    const maps: (MapId | 'random')[] = [...MAP_IDS.filter((id) => !MAPS[id].practice), 'random']; // 백발백중은 뺐다 (2026-12-07)
     $(root, '#map').innerHTML = maps.map((m) => `<button data-v="${m}" class="${room.map === m ? 'sel' : ''}" ${iAmHost ? '' : 'disabled'}>${m === 'random' ? '랜덤' : MAPS[m].name}</button>`).join('');
     const speed = room.speed ?? 1.5;
     const wind = room.wind ?? 'slow';
@@ -602,7 +602,7 @@ function renderRoom(id: string) {
   const unsubA = sess.subscribe(draw);
   const unsubB = rs.onPresence(draw);
   const unsubC = rs.onChat(onRoomChat);
-  // 잠긴 고양이: 칸이나 아래 '시아코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
+  // 잠긴 고양이: 칸이나 아래 '해피코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
   // (탱크 칸 클릭은 그릴 때마다 다시 붙어 겹칠 수 있으므로, 열기는 여기서 한 번만 붙인다)
   const unlockHooks: UnlockHooks = {
     repaint: () => {
@@ -826,7 +826,7 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       const done = settle().catch(() => undefined);
       settling = done;
       const finish = async () => {
-        // 승패 · 시아코인은 서버가 정한다: 내가 본 턴 기록을 tank-finish 가 처음부터 다시 돌린다 (185_tank_verify.sql).
+        // 승패 · 해피코인은 서버가 정한다: 내가 본 턴 기록을 tank-finish 가 처음부터 다시 돌린다 (185_tank_verify.sql).
         // 중간에 받은 판 상태로 이어 와서 앞 기록이 없으면 올리지 못한다 (다른 사람 기기가 올린다)
         let res: MatchFinish | null = null;
         if (s.log && backend) {

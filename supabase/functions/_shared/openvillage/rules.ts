@@ -116,7 +116,7 @@ export interface Profile {
   upkeepDay: number;
   /** 튜토리얼 단계 (0 ~ 5, TUT_DONE = 끝, -1 = 건너뜀) */
   tut: number;
-  /** 시아코인을 쓸 때의 기록 번호 (같은 기록을 두 번 쓰지 않게) */
+  /** 해피코인을 쓸 때의 기록 번호 (같은 기록을 두 번 쓰지 않게) */
   seq: number;
   news: News[];
   monsters: Monster[];
@@ -346,11 +346,17 @@ export function sendMail(w: World, to: string, m: Mail) {
   }
 }
 
-/** 끝난 공사를 마무리한다 (누구 것이든). 공공 · 랜드마크의 발전도는 건물의 dev 에 쌓인다 */
-export function finishJobs(w: World, t: number) {
-  for (const p of Object.values(w.items)) {
+/**
+ * 끝난 공사를 마무리한다 (누구 것이든). 공공 · 랜드마크의 발전도는 건물의 dev 에 쌓인다. 마무리한 것들의 id 를 돌려준다.
+ * 결과는 그 건물 · 시각 · 주인의 마지막 접속(seen)만으로 정해진다 (난수 · 돈 · 우편 없음): 그래서 저장하지 않아도
+ * 다음에 읽는 쪽이 똑같이 다시 계산한다 (action.ts 가 이것만 바뀐 땅은 저장하지 않는다)
+ */
+export function finishJobs(w: World, t: number): string[] {
+  const done: string[] = [];
+  for (const [id, p] of Object.entries(w.items)) {
     const j = p.job;
     if (!j || j.end > t) continue;
+    done.push(id);
     if (j.k === 're' && j.to) p.t = j.to;
     const d = defOf(p);
     delete p.job;
@@ -374,6 +380,7 @@ export function finishJobs(w: World, t: number) {
       p.dev += d.dev;
     }
   }
+  return done;
 }
 
 /** 땅이 70% 넘게 차면 바깥으로 한 줄 */
@@ -482,7 +489,7 @@ function tutAt(p: Profile, step: number) {
   }
 }
 
-/** 짓기 [종류, x, y] — 시아코인이 드는 랜드마크는 { coin } 을 돌려준다 */
+/** 짓기 [종류, x, y] — 해피코인이 드는 랜드마크는 { coin } 을 돌려준다 */
 export function build(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string): { id: string; coin: number } {
   if (!isBuildingId(type)) no('bad input');
   const d = BUILDING_BY_ID[type as string];
@@ -729,7 +736,7 @@ export function moveIn(s: GameState, mid: unknown, homeV: unknown, plays: Record
   markRare(s);
 }
 
-/** 꾸미기 [건물 id, 색 번호]: 시아코인 10 */
+/** 꾸미기 [건물 id, 색 번호]: 해피코인 10 */
 export function paint(s: GameState, id: unknown, tintV: unknown): { coin: number } {
   const b = own(s, id);
   if (!isBuilding(b)) no('bad input');

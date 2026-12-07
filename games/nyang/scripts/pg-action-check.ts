@@ -7,7 +7,7 @@
  *
  * 함수(Deno)가 하는 일을 그대로 흉내 낸다: 읽기 → cleanState → runAction(서버 시각 t) → 저장 (version 이 바뀌었으면 'conflict').
  * 그 밖에: 두 함수는 로그인한 사용자가 직접 못 부른다 · 낡은 version 은 'conflict' · 예전 RPC · 규칙 SQL 은 147 에서 지워졌다 ·
- * 관리자는 들어올 때 엽전 · 시아코인 1만 · 시아코인 쓴 기록 = 산 수.
+ * 관리자는 들어올 때 엽전 · 해피코인 1만 · 해피코인 쓴 기록 = 산 수.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -189,7 +189,7 @@ ok((await db.query("select value from shipped_open where key = 'game_open:nyang'
     err = (e as Error).message;
   }
   ok(err === 'conflict', `낡은 version 으로 저장하면 conflict (${err || '저장됨'})`);
-  // 관리자: 들어올 때 엽전 · 시아코인 1만
+  // 관리자: 들어올 때 엽전 · 해피코인 1만
   await db.query('update public.profiles set is_admin = true where id = $1', [u0]);
   const a = await act(u0, 'state', [true]);
   ok(a.ok?.state.profile.coins === 10000 && a.ok?.state.profile.sia === 10000, `관리자 들어올 때 1만 (${a.ok?.state.profile.coins}, ${a.ok?.state.profile.sia})`);
@@ -302,8 +302,8 @@ ok(/permission denied/.test((await call(u1, 'insert into public.nyang_praises (f
 const logs = await db.query("select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'nyang'", [u2]);
 const spends = await db.query("select count(*)::int n from public.sia_coin_spends where user_id = $1 and game = 'nyang'", [u2]);
 const pr = (await db.query('select p.sia_paid, p.sia_due, p.buy_seq from public.nyang_profiles p where p.user_id = $1', [u2])).rows[0] as Row;
-ok((logs.rows[0] as Row).n === pr.sia_paid && pr.sia_paid > 0, `시아코인 받은 기록 ${(logs.rows[0] as Row).n}개 = 받은 수 ${pr.sia_paid} (못 받은 것 ${pr.sia_due})`);
-ok((spends.rows[0] as Row).n === pr.buy_seq && pr.buy_seq > 0, `시아코인 쓴 기록 ${(spends.rows[0] as Row).n}개 = 산 수 ${pr.buy_seq}`);
+ok((logs.rows[0] as Row).n === pr.sia_paid && pr.sia_paid > 0, `해피코인 받은 기록 ${(logs.rows[0] as Row).n}개 = 받은 수 ${pr.sia_paid} (못 받은 것 ${pr.sia_due})`);
+ok((spends.rows[0] as Row).n === pr.buy_seq && pr.buy_seq > 0, `해피코인 쓴 기록 ${(spends.rows[0] as Row).n}개 = 산 수 ${pr.buy_seq}`);
 console.log('단계 종류:', JSON.stringify(kinds));
 console.log(`\n새 길 ${n}단계 대조 · 확인 ${checks}개 · ${fails ? `실패 ${fails}개` : '모두 통과'}`);
 process.exit(fails ? 1 : 0);

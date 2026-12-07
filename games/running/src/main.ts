@@ -40,16 +40,16 @@ async function start() {
     if (LOCAL_MODE) user = localUser();
     else {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
-      // 접속 인원 (SIA WORLD 로비에 인원·이름이 보인다). 정원(30명)이 차면 들어가지 않는다. 연결을 못 하면 막지 않는다
+      // 접속 인원 (HAPPY WORLD 로비에 인원·이름이 보인다). 정원(30명)이 차면 들어가지 않는다. 연결을 못 하면 막지 않는다
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
         const root = screen(
           `<div class="connecting">지금은 사람이 가득 찼어요 (최대 ${LOBBY_MAX}명).<br/>잠시 후 다시 들어와 주세요.<br/><br/>
-            <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+            <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
           'center',
           null,
         );
@@ -59,8 +59,8 @@ async function start() {
     }
   } catch {
     const root = screen(
-      `<div class="connecting">SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+      `<div class="connecting">HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
       'center',
       null,
     );

@@ -43,7 +43,7 @@ export const ENDLESS_REGIONS = ['bamboo', 'field', 'palace', 'underworld'] as co
 /** 끝없는 모드: 막마다 요괴 체력·피해 +15%p (2막부터 더해 쌓임: 1 + 0.15×(막-1) — 11-26 사용자 확정). 백분율 정수 */
 export const ENDLESS_STEP_PCT = 15;
 
-/** 시아코인: 막 하나 깰 때마다 1, 한 판 최대 3 (어둑시니까지 4). 오늘의 도전은 없음 */
+/** 해피코인: 막 하나 깰 때마다 1, 한 판 최대 3 (어둑시니까지 4). 오늘의 도전은 없음 */
 export const COIN_ACTS = 3;
 export const COIN_ACTS_TRUE = 4;
 

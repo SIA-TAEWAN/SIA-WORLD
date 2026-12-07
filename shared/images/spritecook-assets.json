@@ -286,6 +286,24 @@
       "credits": 16,
       "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
       "date": "2026-12-04"
+    },
+    {
+      "asset_id": "3fd44e72-6abd-4fca-80ef-e9307e656e66",
+      "sha12": "436e61152128",
+      "label": "기념일 꾸미기 신년 로비 배너 (설날 아침 해돋이 · 기와집 마을 · 연 · 떡국 · 복주머니, 색동 한복 호랑이 · 토끼 · 용) → shared/images/season/banner-newyear.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 22,
+      "settings": "16:9 include 1K(2K 로 청구) medium, style_asset_ids=로비 카드 시아탱크(4431bd2b-9d8c-4fdd-b34d-5e7a3d06f3c5)",
+      "date": "2026-12-07"
+    },
+    {
+      "asset_id": "d8610d12-8e2b-4fe3-b3ed-641adb3ec673",
+      "sha12": "65747a8df292",
+      "label": "기념일 꾸미기 신년 소품 복주머니 → shared/images/season/prop-newyear.webp (art/spritecook/season/build.py, sha12 = 원본 PNG)",
+      "model": "gpt-image-2.5-flare",
+      "credits": 16,
+      "settings": "1:1 transparent 1K medium, style_asset_ids=시아집사 furniture-a 시트(d96783dd-bc6c-46cd-b5d3-02eb8c37c187)",
+      "date": "2026-12-07"
     }
   ]
 }

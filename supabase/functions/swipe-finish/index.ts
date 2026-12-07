@@ -2,9 +2,10 @@
  * swipe-finish: 시아스와이프 판 끝 기록 (PRD 8 "기록과 검증", block-finish 와 같은 방식).
  * 입력 { rules, runId, log: '0'~'3' 글자(미는 방향), score } (사용자 JWT로 호출). 화면은 밀기 기록과 자기가 계산한 점수만 보낸다.
  * swipe_runs 에서 판(주인 · 아직 안 끝남)과 서버가 고른 시드를 읽고 → 같은 규칙 코드로 다시 돌려
- * (_shared/swipe/verify.ts) → swipe_finish_verified(service_role 만)로 기록 · 랭킹 · 시아코인을 저장한다.
+ * (_shared/swipe/verify.ts) → swipe_finish_verified(service_role 만)로 기록 · 랭킹 · 해피코인을 저장한다.
  * 기기 점수와 서버 점수가 다르면 판은 끝내되 랭킹에 넣지 않는다 (verified false).
- * 출력 { score, verified, best, weekBest, bestTile, newBest, rank, weekRank, gotCoin, siaCoins }
+ * 하루 미션: 다시 돌리며 센 통계(v.stats, _shared/swipe/missions.ts)가 p_result 에 실려 가면 SQL 이 그날 줄에 더하고 보상한다.
+ * 출력 { score, verified, best, weekBest, bestTile, newBest, rank, weekRank, gotCoin, siaCoins, daily, missions }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';

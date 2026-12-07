@@ -1,5 +1,5 @@
 /*
- * SIA WORLD 공통 테마 (CSS 변수). DESIGN.md의 값을 여기서 한 번만 정한다.
+ * HAPPY WORLD 공통 테마 (CSS 변수). DESIGN.md의 값을 여기서 한 번만 정한다.
  * 값은 시아탱크(games/tank/src/style.css)의 실제 값 — 'AI 1:1 설정' 화면 기준.
  * Phaser(숫자 색)는 같은 값을 shared/theme.js에서 쓴다. 두 파일을 함께 고칠 것.
  */

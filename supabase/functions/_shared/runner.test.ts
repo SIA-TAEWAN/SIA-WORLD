@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './engine.ts';
 import { ENGINES } from './engines.ts';
-import { GameError, Runner, SOLO_DEADLINE_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
+import { GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
 import { matgo, MATGO_RULES, type MatgoAction, type MatgoState } from './matgo.ts';
 import { RULES_CHANGED, soloOf, soloStep } from './solo.ts';
 import { payoutOf, type RBet } from './roulette.ts';
@@ -216,6 +216,43 @@ describe('Runner', () => {
     expect(last.pub.waitingBets).toEqual([]);
     expect(last.pub.events.some((e: any) => e.t === 'deal')).toBe(true);
     expect(last.pub.dealer.cards.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('블랙잭: 베팅 마감은 단계가 시작될 때 한 번 정하고, 다른 사람이 걸어도 다시 늘지 않는다 · 플레이 차례는 차례마다 20초', async () => {
+    const m = memStore('blackjack', ['u1', 'u2', 'u3'], 4);
+    let now = 5_000_000;
+    const runner = new Runner(m.store, ENGINES, seededRng(63), () => now);
+    await runner.start('r1', 'u1');
+    let last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    // 15초 뒤 u1 이 걸어도 u2·u3 의 마감은 처음 그대로
+    now += 15_000;
+    await runner.act('r1', 'u1', { type: 'bet', amount: 100 });
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    now += 3_000;
+    await runner.act('r1', 'u2', { type: 'bet', amount: 100 });
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    // 마감이 지나면 남은 u3 는 이번 판을 쉬고, 플레이 단계는 지금부터 보통 차례 시간
+    now += 5_000;
+    await runner.timeout('r1');
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).not.toBe('bet');
+    expect(last.pub.seats.find((x: any) => x.seat === 2).out).toBe(true);
+    if (last.pub.phase === 'play') {
+      expect(last.deadline?.getTime()).toBe(now + TURN_MS);
+      // 다음 차례(행동)마다 다시 20초
+      const seat = last.pending[0];
+      const user = m.seats.find((s) => s.seat_no === seat)!.user_id!;
+      now += 7_000;
+      await runner.act('r1', user, { type: 'stand' });
+      last = m.published[m.published.length - 1];
+      if (last.pub.phase === 'play' && last.pending.length) expect(last.deadline?.getTime()).toBe(now + TURN_MS);
+    }
   });
 
   it('블랙잭: 쉬기를 고른 사람·나간 사람은 기다리지 않는다', async () => {
@@ -500,6 +537,59 @@ describe('Runner: 혼자 하는 맞고 (기기에서 진행 → replay)', () => 
     expect(m.results.has(1)).toBe(true);
     await expect(runner.replay('r1', 'u1', { rules: MATGO_RULES, n: soloOf(r.solo)!.n, actions: local.actions })).rejects.toMatchObject({ status: 409 });
     expect(m.results.size).toBe(1);
+  });
+
+  /**
+   * 주간리그 맞고 (20261207074431_league_matgo.sql): 엔진의 내 stack 은 리그 칩 (store.leagueStacks) → 기기 진행 · replay 정산 모두
+   * 리그 칩까지만 잃는다. 정산은 apply_round_result 의 리그 갈래를 흉내 낸다 (리그 칩 += max(d, −칩), 판 수 +1, 지갑 그대로).
+   */
+  it('주간리그 방: 리그 칩이 stack 이 되고, 잃는 것은 리그 칩까지 · 지갑은 그대로', async () => {
+    let capped = 0;
+    for (const [seed, chips] of [[11, 10000], [12, 300], [13, 150], [14, 900], [15, 700], [16, 250], [17, 400], [18, 120]] as const) {
+      const m = memStore('matgo', ['u1'], 2);
+      m.room.league_week = '2026-12-14';
+      const league = { chips: chips as number, plays: 0 };
+      m.store.balances = async () => {
+        throw new Error('리그 방에서 지갑을 읽으면 안 된다');
+      };
+      m.store.leagueStacks = async (week, ids) => {
+        expect(week).toBe('2026-12-14');
+        return Object.fromEntries(ids.map((i) => [i, league.chips]));
+      };
+      m.store.applyResult = async (_id, round, deltas) => {
+        if (m.results.has(round)) return false;
+        m.results.set(round, deltas);
+        league.chips += Math.max(deltas[ME] ?? 0, -league.chips);
+        league.plays += 1;
+        return true;
+      };
+      const runner = new Runner(m.store, ENGINES, seededRng(seed * 31));
+      const r = (await runner.start('r1', 'u1')) as { started: boolean; solo?: MatgoState };
+      expect(r.started).toBe(true);
+      if (r.solo) {
+        // 화면이 받은 상태의 내 stack = 리그 칩, AI 는 제한 없음
+        expect(r.solo.stacks).toEqual([chips, null]);
+        let won = 0;
+        let local = playLocal(r.solo, picker(seed));
+        // 내가 지는 판을 찾을 때까지 몇 가지 고르기로 (작은 리그 칩에서 잃는 몫이 잘리는지 보려고)
+        for (let k = 1; k < 8 && (matgo.settle(local.state).deltas[ME] ?? 0) >= 0; k++) local = playLocal(r.solo, picker(seed * 100 + k));
+        await runner.replay('r1', 'u1', { rules: MATGO_RULES, n: soloOf(r.solo)!.n, actions: local.actions });
+        const d = m.results.get(1)![ME] ?? 0;
+        expect(d).toEqual(matgo.settle(local.state).deltas[ME] ?? 0);
+        // 엔진이 이미 리그 칩까지만 낸다 (SQL 의 max(d, −칩) 은 덧없는 안전망)
+        expect(d).toBeGreaterThanOrEqual(-chips);
+        if (d === -chips && chips < 10000) capped++;
+        won += d;
+        expect(league.chips).toBe(chips + won);
+      } else {
+        expect(m.results.has(1)).toBe(true); // 총통으로 바로 끝난 판도 리그 칩으로 정산
+      }
+      expect(league.plays).toBe(1);
+      expect(m.wallets.u1).toBe(100000);
+      expect(m.room.status).toBe('waiting');
+    }
+    // 작은 리그 칩에서 진 판은 가진 리그 칩까지만 냈다 (적어도 한 번은 잘림)
+    expect(capped).toBeGreaterThan(0);
   });
 });
 
@@ -834,7 +924,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
   });
 
   /**
-   * apply_round_result(118) 의 시아코인 규칙 흉내: 돈이 오간 판(블랙잭은 deltas 에 자리가 하나라도 있으면 — 모두 무승부여도 한 판)에서,
+   * apply_round_result(118) 의 해피코인 규칙 흉내: 돈이 오간 판(블랙잭은 deltas 에 자리가 하나라도 있으면 — 모두 무승부여도 한 판)에서,
    * 끝까지 자리에 있던(나가지 않은) 사람 중 deltas 에 든 자리
    */
   function watchCoins(m: ReturnType<typeof memStore>) {
@@ -848,7 +938,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     return coins;
   }
 
-  it('블랙잭: 건 자리가 모두 무승부인 판도 한 판 — deltas 가 전부 0 이어도 시아코인 (118)', async () => {
+  it('블랙잭: 건 자리가 모두 무승부인 판도 한 판 — deltas 가 전부 0 이어도 해피코인 (118)', async () => {
     const m = memStore('blackjack', ['u1', 'u2'], 2);
     // 둘 다 17, 딜러도 17 (스탠드) → 모두 push
     const shoe = stackDeal([['10S', '7S'], ['10H', '7D']], ['10D', '7C'], freshShoe().slice(0, 200));
@@ -911,7 +1001,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     return { m, res, s1, coins, leftActs, start, didSplit };
   }
 
-  it('블랙잭: 베팅 후 나가면 스탠드로 정산되고 시아코인은 없다', async () => {
+  it('블랙잭: 베팅 후 나가면 스탠드로 정산되고 해피코인은 없다', async () => {
     const { m, res, s1, coins, leftActs, start } = await bjLeaveAfterBet(false);
     expect(leftActs.length).toBeGreaterThan(0);
     expect(new Set(leftActs)).toEqual(new Set(['stand']));
@@ -925,7 +1015,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     expect(coins).not.toContain('u2');
   });
 
-  it('블랙잭: 스플릿한 뒤 나가면 남은 손은 모두 스탠드, 두 손 결과대로 정산되고 시아코인은 없다', async () => {
+  it('블랙잭: 스플릿한 뒤 나가면 남은 손은 모두 스탠드, 두 손 결과대로 정산되고 해피코인은 없다', async () => {
     const { m, res, s1, coins, leftActs, start, didSplit } = await bjLeaveAfterBet(true);
     expect(didSplit).toBe(true);
     expect(new Set(leftActs)).toEqual(new Set(['stand']));

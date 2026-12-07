@@ -1,7 +1,7 @@
-// SIA WORLD 업적 · 칭호.
+// HAPPY WORLD 업적 · 칭호.
 // 업적 조건(통계 키 · 목표)은 서버 한 곳: supabase/migrations/20261207020517_achievements_profile_shop.sql 의 _ach_defs().
 // 여기는 화면에 보일 이름 · 설명 · 칭호 · 이모지만 (id 는 SQL 과 같아야 한다 — 없으면 화면에서 그 업적을 건너뛴다).
-// 서버가 이미 있는 기록 표(출석 · 시아코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
+// 서버가 이미 있는 기록 표(출석 · 해피코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
 //   로비에 들어올 때 checkAchievements() → 새로 깬 업적은 fresh 로 와서 '업적 달성!' 알림을 띄운다.
 // 이름 · 설명에는 '시아'를 넣지 않는다 (shared/brand.js 가 게임 이름을 닉네임 이름으로 바꾸는 것과 겹치지 않게).
 import { supabase } from './supabase.js';
@@ -14,8 +14,8 @@ export const ACHIEVEMENTS = {
   days30: { emoji: '🗓️', name: '한 달 출석', desc: '출석 30일', title: '터줏대감' },
   days100: { emoji: '💯', name: '백일 출석', desc: '출석 100일', title: '백일 개근' },
   streak7: { emoji: '🔥', name: '개근상', desc: '7일 연속 출석', title: '개근왕' },
-  coins100: { emoji: '🌟', name: '코인 모으기', desc: '시아코인 100개 받기', title: '코인 모으미' },
-  coins1000: { emoji: '💰', name: '코인 부자', desc: '시아코인 1,000개 받기', title: '코인 부자' },
+  coins100: { emoji: '🌟', name: '코인 모으기', desc: '해피코인 100개 받기', title: '코인 모으미' },
+  coins1000: { emoji: '💰', name: '코인 부자', desc: '해피코인 1,000개 받기', title: '코인 부자' },
   tried5: { emoji: '🧭', name: '이것저것', desc: '게임 5가지 들어가 보기', title: '호기심쟁이' },
   tried10: { emoji: '🗺️', name: '게임 탐험', desc: '게임 10가지 들어가 보기', title: '게임 탐험가' },
   tried20: { emoji: '🎪', name: '다 해 봤어', desc: '게임 20가지 들어가 보기', title: '만능 재주꾼' },
@@ -29,13 +29,12 @@ export const ACHIEVEMENTS = {
   // 게임
   tank_win1: { emoji: '💣', name: '첫 승리', desc: '탱크 대전 1승', title: '신병 포수' },
   tank_win50: { emoji: '🎖️', name: '탱크 50승', desc: '탱크 대전 50승', title: '탱크 장군' },
-  target1000: { emoji: '🎯', name: '백발백중', desc: '백발백중 1,000점', title: '명사수' },
   matgo10: { emoji: '🎴', name: '맞고 입문', desc: '맞고 10판', title: '화투 새내기' },
   matgo100: { emoji: '🌸', name: '맞고 백 판', desc: '맞고 100판', title: '타짜' },
   casino10: { emoji: '🎰', name: '카지노 손님', desc: '카지노 10판', title: '카지노 손님' },
   casino100: { emoji: '🃏', name: '카지노 단골', desc: '카지노 100판', title: '카지노 큰손' },
-  league_win1: { emoji: '🏅', name: '주간리그 우승', desc: '카지노 주간리그 1등', title: '주간리그 챔피언' },
-  league_top3: { emoji: '🎖️', name: '주간리그 입상', desc: '카지노 주간리그 3위 안', title: '리그 입상자' },
+  league_win1: { emoji: '🏅', name: '주간리그 우승', desc: '주간리그(카지노 · 맞고 · 퍼즐) 1등', title: '주간리그 챔피언' },
+  league_top3: { emoji: '🎖️', name: '주간리그 입상', desc: '주간리그(카지노 · 맞고 · 퍼즐) 3위 안', title: '리그 입상자' },
   race10: { emoji: '🏁', name: '달리기 시작', desc: '레이스 10번 완주', title: '달리기 선수' },
   race50: { emoji: '👟', name: '레이스 50번', desc: '레이스 50번 완주', title: '마라토너' },
   volley1: { emoji: '🏐', name: '배구 첫 승', desc: '배구 1승', title: '배구 새싹' },
@@ -88,7 +87,9 @@ export const ACHIEVEMENTS = {
 };
 
 /** 칭호 글자 (업적 id → 칭호). 모르는 id 면 '' */
-export const titleOf = (id) => (id && ACHIEVEMENTS[id]?.title) || '';
+/** 빠진 업적의 칭호: 목록에는 안 보이지만 이미 단 칭호는 그대로 보인다 (백발백중은 2026-12-07 에 뺐다) */
+const RETIRED_TITLES = /** @type {Record<string, string>} */ ({ target1000: '명사수' });
+export const titleOf = (id) => (id && (ACHIEVEMENTS[id]?.title ?? RETIRED_TITLES[id])) || '';
 
 /**
  * 게임별 기록 (프로필 '기록' 칸): 통계 키 → { game, label, fmt }. 통계는 서버 _ach_stats 와 같은 키.
@@ -97,7 +98,6 @@ export const titleOf = (id) => (id && ACHIEVEMENTS[id]?.title) || '';
 const n = (v) => Number(v).toLocaleString('ko-KR');
 export const RECORDS = /** @type {[string, string, string, (v: number) => string][]} */ ([
   ['tank_wins', 'tank', '💣 대전', (v) => `${n(v)}승`],
-  ['target_best', 'tank', '🎯 백발백중', (v) => `${n(v)}점`],
   ['league_wins', 'casino', '🏅 주간리그 우승', (v) => `${n(v)}번`],
   ['race_best_ms', 'race', '🏁 최고 기록', (v) => `${(v / 1000).toFixed(2)}초`],
   ['volley_wins', 'volleyball', '🏐 승수', (v) => `${n(v)}승`],

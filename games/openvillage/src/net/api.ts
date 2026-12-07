@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DAY, HOUR, MIN } from '../../../../supabase/functions/_shared/openvillage/data.ts';
-import { RuleError, newProfile, newWorld, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
+import { RuleError, finishJobs, newProfile, newWorld, settle, type GameState, type Placed, type Profile, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { runAction } from '../../../../supabase/functions/_shared/openvillage/action.ts';
 import { cleanProfile, cleanWorld } from '../../../../supabase/functions/_shared/openvillage/state-json.ts';
 import { worldSupabase } from './world';
@@ -30,7 +30,7 @@ export interface Snapshot {
   coins: number;
   nickname: string;
   admin: boolean;
-  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish · coinGot = 알바 시아코인을 받았나) */
+  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish · coinGot = 알바 해피코인을 받았나) */
   out: Record<string, unknown>;
 }
 
@@ -47,11 +47,12 @@ const strMap = (v: unknown): Record<string, string> =>
 const numMap = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
 const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot'];
-export function cleanSnapshot(d: Record<string, unknown>, t: number): Snapshot {
+/** world: 서버가 땅을 보내지 않았을 때(null) 대신 쓸 땅 (기기가 가진 것) */
+export function cleanSnapshot(d: Record<string, unknown>, t: number, world?: World): Snapshot {
   return {
     me: String(d.me ?? ''),
     profile: cleanProfile(d.profile, t),
-    world: cleanWorld(d.world),
+    world: world ?? cleanWorld(d.world),
     names: strMap(d.names),
     plays: numMap(d.plays),
     coins: num(d.coins),
@@ -81,7 +82,9 @@ type Invoke = { functions: { invoke(name: string, opts: { body: unknown; signal?
 export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
   let offset = 0;
   const device = deviceId();
-  return {
+  // 가진 땅과 그 버전: 서버는 땅이 그대로면 world: null 로 답한다 (30초 읽기마다 땅 전체(약 1 MB)를 받지 않게)
+  let known: { v: number; world: World } | null = null;
+  const api: Api = {
     kind: 'supabase',
     now: () => Math.floor(Date.now() + offset),
     async act(action, args = []) {
@@ -97,7 +100,7 @@ export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
       let res: { data: unknown; error: unknown } | 'late';
       try {
         res = await Promise.race([
-          Promise.resolve((sb as Invoke).functions.invoke('openvillage-action', { body: { action, args, device }, ...(ctrl ? { signal: ctrl.signal } : {}) })),
+          Promise.resolve((sb as Invoke).functions.invoke('openvillage-action', { body: { action, args, device, ...(known ? { worldVersion: known.v } : {}) }, ...(ctrl ? { signal: ctrl.signal } : {}) })),
           late,
         ]);
       } catch {
@@ -123,9 +126,25 @@ export function createSupabaseApi(sb: SupabaseClient | Invoke): Api {
       if (!d || typeof d !== 'object') throw new Error('network');
       const got = Date.now();
       if (typeof d.now === 'number') offset = d.now - (sent + got) / 2;
-      return cleanSnapshot(d, num(d.now) || got);
+      const t = num(d.now) || got;
+      const v = typeof d.worldVersion === 'number' && Number.isSafeInteger(d.worldVersion) ? d.worldVersion : null;
+      if (d.world === null) {
+        if (known && v === known.v) {
+          // 서버 땅이 그대로: 가진 땅에 끝난 공사만 마무리한다 (서버도 저장하지 않고 같은 계산을 한다 — 시각만으로 정해진다)
+          finishJobs(known.world, t);
+          return cleanSnapshot(d, t, known.world);
+        }
+        // 가진 땅과 버전이 어긋남 (보통은 없음): 동작은 이미 됐으니 땅만 다시 받는다
+        known = null;
+        const fresh = await api.act('state');
+        return { ...cleanSnapshot(d, t, fresh.world), profile: fresh.profile, coins: fresh.coins };
+      }
+      const snap = cleanSnapshot(d, t);
+      known = v === null ? null : { v, world: snap.world };
+      return snap;
     },
   };
+  return api;
 }
 
 // ---------------- 테스트 모드 ----------------
@@ -220,7 +239,7 @@ export async function getApi(nickname: string): Promise<Api> {
 /** 거절 글자 → 화면 글 */
 const REASONS: Record<string, string> = {
   'not enough': '돈 · 목재 · 돌이 모자라요',
-  'not enough coin': '시아코인이 모자라요',
+  'not enough coin': '해피코인이 모자라요',
   'not empty': '그 자리는 비어 있지 않아요',
   busy: '동시에 공사는 2개까지예요',
   'busy item': '이 건물은 공사 중이에요',

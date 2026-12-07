@@ -13,7 +13,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *                                         목숨 1개를 쓴다 (관리자는 안 줄어듦). 거절은 ApiError:
  *                                         'no lives' · 'locked stage' · 'locked endless' · 'locked character' · 'bad character' · 'bad stage'
  *   api.finish(report)                 → FinishResult | null   판이 끝났을 때 (깸 · 시간 끝 · 끝없는 모드에서 걸림)
- *   api.giveUp(report)                 → FinishResult | null   그만둘 때: 그때까지의 기록을 보낸다 (서버는 포기 = 실패로 본다, 시아코인 1개)
+ *   api.giveUp(report)                 → FinishResult | null   그만둘 때: 그때까지의 기록을 보낸다 (서버는 포기 = 실패로 본다, 해피코인 1개)
  *                                         null = 보내지 못함 (기기에 보관했다가 다음 state() · finish() 때 다시 보낸다 → '나중에 다시 보낼게요').
  *                                         서버가 거절하면 throw 하지 않고 { verified: false, reason } (보관하지 않는다).
  *   api.flush()                        → 보관한 기록을 다시 보내고 보낸 수
@@ -21,7 +21,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.rankings(mode, week?, limit?)  → RankRow[]  mode 'adventure'(판 최고 점수 합) | 'endless'(최고 거리 m), week = 이번 주(한국 시간 월요일부터)
  *   api.ownedCat()                     → 이 게임에서 고양이를 샀나 (못 읽으면 null)
  *   api.catProgress()                  → { have, need } 고양이 살 조건 (깬 지역 수 / 3)
- *   api.buyCat()                       → BuyCharacterResult (shared/characters.js buyCharacter('walk', 'cat'), 시아코인 80개)
+ *   api.buyCat()                       → BuyCharacterResult (shared/characters.js buyCharacter('walk', 'cat'), 해피코인 80개)
  *
  *   RunReport = { run, log, rules: WALK_RULES }   log = LogWriter(rules.ts) 로 틱마다 입력을 적은 것 (판이 끝난 뒤 틱은 넣지 않는다)
  *   makeReport(start, log) 로 만들면 된다.
@@ -314,7 +314,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return normalizeInfo(await call('walk_state'), readPending().length);
     },
     async start(stage, character) {
-      const d = (await call('walk_start', { p_stage: stage, p_character: character })) as Record<string, unknown>;
+      // p_rules: 서버의 규칙 판과 다르면(탭을 연 뒤 새 규칙이 배포됐다) 목숨을 쓰기 전에 'old rules' 로 거절된다
+      const d = (await call('walk_start', { p_stage: stage, p_character: character, p_rules: WALK_RULES })) as Record<string, unknown>;
       const run = String(d?.run ?? '');
       if (!run) throw new Error('no run');
       return { run, stage: numOrNull(d.stage), seed: num(d.seed), lives: num(d.lives), nextLife: num(d.nextLife) };

@@ -20,14 +20,14 @@ export const touch = window.matchMedia('(pointer: coarse)').matches || 'ontouchs
 
 const saved = load();
 export const state = {
-  /** 내 닉네임 (SIA WORLD 계정, 시작할 때 정해진다) */
+  /** 내 닉네임 (HAPPY WORLD 계정, 시작할 때 정해진다) */
   name: '',
   /** 관리자 계정: AI 대전에서 필살기 게이지 가득, 랜덤 탱크는 언제나 열두빛 */
   isAdmin: false,
   tank: (TANK_IDS.includes(saved.tank as TankId) || saved.tank === 'random' ? saved.tank : 'tiger') as TankChoice,
   oppTank: 'random' as TankId | 'random',
   opponent: (['easy', 'normal', 'hard', 'local'].includes(saved.opponent ?? '') ? saved.opponent : 'normal') as Opponent,
-  map: ((saved.map as MapId | 'random') ?? 'valley') as MapId | 'random',
+  map: (saved.map && saved.map !== 'target' ? saved.map : 'valley') as MapId | 'random',
   /** 플레이어별 산 아이템 (매 판 초기화) */
   shop: [[], []] as ItemId[][],
   shopFor: 0,

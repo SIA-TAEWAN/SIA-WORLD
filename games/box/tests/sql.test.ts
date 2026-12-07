@@ -32,6 +32,8 @@ describe('서버와 같은 한계', () => {
     expect(latest('box_state')).not.toContain('_box_pay_owed');
     expect(latest('box_start')).toContain('_box_pay_owed');
     expect(latest('box_finish_verified')).toContain('_box_pay_owed');
+    // 관리자 시험 판은 밀린 코인도 주지 않는다
+    expect(latest('box_finish_verified')).toContain('if not got and not t then perform public._box_pay_owed(p_user)');
     // 다 깬 뒤에는 box_start 가 'all cleared' 를 던져(되돌려져) 못 주므로 따로 받는다 (150)
     expect(latest('box_claim_owed')).toContain('_box_pay_owed');
   });
@@ -65,7 +67,7 @@ describe('서버와 같은 한계', () => {
   it('관리자도 랭킹에 (132 이후)', () => {
     expect(sql).not.toMatch(/not coalesce\(p\.is_admin/);
   });
-  it('시아코인은 게임 id box, 판마다 한 번', () => {
+  it('해피코인은 게임 id box, 판마다 한 번', () => {
     expect(sql).toContain("public._grant_sia_coin(p_user, 'box', 'stage:' || p_stage)");
   });
 });

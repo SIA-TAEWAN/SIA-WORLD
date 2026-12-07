@@ -5,12 +5,12 @@
     <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tower/index.html 과 같은 이유) -->
     <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
     <meta name="theme-color" content="#4aa8ff" />
-    <!-- SIA WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
     <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
     <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
     <meta name="description" content="과일을 떨어뜨려 같은 과일끼리 합치고 수박을 만드는 물리 퍼즐" />
     <title>시아과일</title>
@@ -24,7 +24,7 @@
     <div id="main" class="hidden">
 <div id="app">
   <section id="home">
-    <div class="topbar"><a class="back" id="worldLink" href="../../index.html">← SIA WORLD</a><span class="spacer"></span><span class="pill" id="coinPill" title="시아코인"></span><button class="btn rank" id="rankBtn">🏆 랭킹</button></div>
+    <div class="topbar"><a class="back" id="worldLink" href="../../index.html">← HAPPY WORLD</a><span class="spacer"></span><span class="pill" id="coinPill" title="해피코인"></span><button class="btn rank" id="rankBtn">🏆 랭킹</button></div>
     <div class="logo">시아과일</div>
     <div class="sub">같은 과일을 합쳐 수박을 만들어요</div>
     <canvas id="logoArt" aria-hidden="true"></canvas>
@@ -34,7 +34,8 @@
       <div class="line"><small>만들어 본 과일</small><span id="homeTop">아직 없어요</span></div>
     </div>
     <button class="btn primary big" id="startBtn">시작</button>
-    <button class="btn daily" id="dailyBtn" type="button">📅 오늘의 도전 <small>모두 같은 과일 순서 · 하루 1등은 시아코인 +50</small></button>
+    <button class="btn daily" id="dailyBtn" type="button">📅 오늘의 도전 <small>모두 같은 과일 순서 · 하루 1등은 해피코인 +50</small></button>
+    <div class="homeleague hidden" id="leagueBox"></div>
     <div class="panel homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️ 소리</button></div>
     <div class="howto">

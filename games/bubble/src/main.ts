@@ -2,8 +2,8 @@
  * 시아보글: 타이틀 → 캐릭터 · 시작 지역 고르기 → 판 (Phaser PlayScene) → 결과.
  * 둘이 하기: 타이틀 → 방 목록 · 대기실 (./duo/ui.ts) → 판 (방장 기기가 엔진, 손님 기기는 입력 줄로 같은 엔진 — ./duo/session.ts) → 결과.
  * 화면 글자 · 버튼은 HTML(#app) — shared/brand.js 가 게임 이름을 닉네임으로 바꿀 수 있게. Phaser 캔버스(#game)는 그림만.
- * SIA WORLD 연동 (153_bubble.sql · bubble-finish): 통합 로그인 · 진행(해금)과 최고 점수는 서버 · 판마다 시아코인 +1 ·
- * 고양이는 시아코인 80개(3지역 클리어 후) · 랭킹은 공용 랭킹 창 '🫧 보글'.
+ * HAPPY WORLD 연동 (153_bubble.sql · bubble-finish): 통합 로그인 · 진행(해금)과 최고 점수는 서버 · 판마다 해피코인 +1 ·
+ * 고양이는 해피코인 80개(3지역 클리어 후) · 랭킹은 공용 랭킹 창 '🫧 보글'.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
  * 테스트 모드 주소 값은 ./net/local.ts (?local=1 &region= &round= &seed= &bot=1 &coins= &lock=1 &duo=bot &item=).
  */
@@ -56,7 +56,7 @@ let menuOpen = true;
 mountSeason({ zIndex: 3, density: 0.8, when: () => menuOpen });
 // 가로본능: 세로로 들면 '가로로 돌려주세요'
 void mountLandscape();
-// SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
+// HAPPY WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
@@ -132,7 +132,7 @@ function setMenu(html: string, cls: string) {
 
 function topbar(back: 'world' | 'title', title = '') {
   const left = back === 'world'
-    ? `<a class="back" href="${worldHome()}">← SIA WORLD</a>`
+    ? `<a class="back" href="${worldHome()}">← HAPPY WORLD</a>`
     : '<button class="back" type="button" data-back>← 뒤로</button>';
   return `<div class="topbar">${left}<span class="ttl">${title}</span><span class="sp"></span><span class="pill coin">🪙 ${info.siaCoins.toLocaleString()}</span></div>`;
 }
@@ -241,13 +241,13 @@ function lockedInfo(id: string, done: () => void) {
   }
   const have = info.cleared.length;
   const ready = api.local ? localCanBuyCat(info) : have >= CAT_NEED;
-  popup(`<div class="unlock"><img src="${face('cat')}" alt=""><div><b>야옹이</b> <small>(고양이)</small><br>${ready ? '시아코인 80개로 열 수 있어요' : `지역 ${CAT_NEED}개를 깨면 살 수 있어요 (${have} / ${CAT_NEED})`}
-      <small class="d">가진 시아코인 ${info.siaCoins.toLocaleString()}개</small></div></div>
+  popup(`<div class="unlock"><img src="${face('cat')}" alt=""><div><b>야옹이</b> <small>(고양이)</small><br>${ready ? '해피코인 80개로 열 수 있어요' : `지역 ${CAT_NEED}개를 깨면 살 수 있어요 (${have} / ${CAT_NEED})`}
+      <small class="d">가진 해피코인 ${info.siaCoins.toLocaleString()}개</small></div></div>
     <div class="btns"><button class="btn" id="no" type="button">닫기</button>${ready ? '<button class="btn primary" id="buy" type="button">🪙 80 열기</button>' : ''}</div>`, (el) => {
     el.querySelector('#no')!.addEventListener('click', closePop);
     el.querySelector('#buy')?.addEventListener('click', async () => {
       if (api.local) {
-        if (info.siaCoins < 80) { toast('시아코인이 모자라요'); return; }
+        if (info.siaCoins < 80) { toast('해피코인이 모자라요'); return; }
         info.siaCoins -= 80; catOwned = true; closePop(); toast('야옹이를 열었어요!'); sfx('coin'); pick = 'cat'; done(); return;
       }
       const { r, text } = await buyCat();
@@ -673,7 +673,7 @@ function partnerLost(why: string) {
   input.clear();
   popup(`
     <h3>${why}</h3>
-    <p class="msg">혼자 계속할까요, 여기서 끝낼까요?<br><small>친구 캐릭터는 가만히 서 있어요 · 점수와 시아코인은 둘 다 받아요</small></p>
+    <p class="msg">혼자 계속할까요, 여기서 끝낼까요?<br><small>친구 캐릭터는 가만히 서 있어요 · 점수와 해피코인은 둘 다 받아요</small></p>
     <div class="btns"><button class="btn danger" id="end" type="button">끝내기</button><button class="btn primary" id="cont" type="button">혼자 계속 ▶</button></div>`, (el) => {
     el.querySelector('#cont')!.addEventListener('click', () => {
       closePop();
@@ -710,7 +710,7 @@ function guestLeave(why: string) {
   bgm('lose');
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">판은 방장 기기가 이어 가요. 판이 끝나면 시아코인은 함께 받아요.</p>
+    <p class="msg">판은 방장 기기가 이어 가요. 판이 끝나면 해피코인은 함께 받아요.</p>
     <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', () => {
     closePop();
     leaveResult();
@@ -772,7 +772,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
         ${newBest ? '<div class="new">🏅 최고 기록!</div>' : ''}
         <div class="row"><span>최고 점수</span><b>${(r?.best ?? Math.max(p.score, cur.bestBefore)).toLocaleString()}</b></div>
         <div class="row"><span>혼자 랭킹</span><b>${r?.rank ? `${r.rank}위` : '-'}</b></div>
-        <div class="row"><span>시아코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
+        <div class="row"><span>해피코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
       if (r?.gotCoin) sfx('coin');
       if (newBest) sfx('newRecord');
       void refreshInfo();
@@ -866,7 +866,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
       ${newBest ? '<div class="new">🏅 둘이 최고 기록!</div>' : ''}
       <div class="row"><span>둘이 최고 점수</span><b>${(best ?? Math.max(total, cur.bestBefore)).toLocaleString()}</b></div>
       <div class="row"><span>둘이 랭킹</span><b>${duoRank ? `${duoRank}위` : '-'}</b></div>
-      <div class="row"><span>시아코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
+      <div class="row"><span>해피코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
     if (r?.gotCoin) sfx('coin');
     if (newBest) sfx('newRecord');
     void refreshInfo();
@@ -934,7 +934,7 @@ async function start() {
       const lobby = await enterLobby(me);
       if (lobby?.full) {
         void lobby.leave();
-        message(`지금은 시아보글에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+        message(`지금은 시아보글에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
         return;
       }
       const { sb, url, key } = await worldSupabaseInfo();
@@ -948,8 +948,8 @@ async function start() {
     region = LOCAL_MODE ? Math.min(LOCAL_REGION ?? 1, info.unlockedRegion) : 1;
     if (!api.local) { const owned = await loadOwnedCharacters(true); catOwned = !!owned?.includes('cat'); }
   } catch (e) {
-    message(`SIA WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
-      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    message(`HAPPY WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
+      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
     return;
   }

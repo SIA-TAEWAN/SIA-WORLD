@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** SIA WORLD 저장소 최상위 */
+/** HAPPY WORLD 저장소 최상위 */
 const WORLD = fileURLToPath(new URL('..', import.meta.url));
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -15,7 +15,7 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
-/** 개발 서버: /games/ 밖의 주소(/index.html, /shared/...)는 SIA WORLD 최상위 파일을 그대로 보낸다 (배포와 같은 모양) */
+/** 개발 서버: /games/ 밖의 주소(/index.html, /shared/...)는 HAPPY WORLD 최상위 파일을 그대로 보낸다 (배포와 같은 모양) */
 function siaWorldDev(): Plugin {
   return {
     name: 'sia-world-dev',

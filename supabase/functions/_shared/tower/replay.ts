@@ -164,7 +164,7 @@ function parseCmds(v: unknown): Cmd[] {
 export interface Verified {
   /** 서버가 저장할 진행 (층을 깼으면 다음 층 · 쓰러졌으면 그 층 처음부터) */
   data: TowerData;
-  /** 깬 층 (처음 깨면 시아코인) */
+  /** 깬 층 (처음 깨면 해피코인) */
   cleared: number | null;
   ticks: number;
   s: RunState;

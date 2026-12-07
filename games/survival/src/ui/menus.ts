@@ -18,7 +18,7 @@ import { whyText } from './upgrade';
 const LOCKS_ON = true;
 
 const charLocked = (id: CharId) => LOCKS_ON && !characterOpen(state.profile, id, state.owned);
-/** 시아코인으로 여는 캐릭터(고양이): 이 화면의 버튼으로 연다 (게임마다 따로) */
+/** 해피코인으로 여는 캐릭터(고양이): 이 화면의 버튼으로 연다 (게임마다 따로) */
 const siaChar = (id: CharId) => CHARACTER_BY_ID[id].unlock.kind === 'sia';
 /**
  * 고양이 구매 조건 진행 (맵 2개 클리어): 서버가 준 값, 아직 못 읽었으면 프로필의 clearedMaps 로 센다 (같은 판정).
@@ -40,7 +40,7 @@ export function showMain() {
   let off: (() => void) | null = null;
   const coinsText = () => `🪙 ${state.profile.coins.toLocaleString()}`;
   const root = screen(
-    `<div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="people" id="people"></span><span class="spacer"></span>
+    `<div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="people" id="people"></span><span class="spacer"></span>
        <span class="coins-pill" id="mycoins" title="가진 엽전">${coinsText()}</span>
        <button class="icon-btn" id="settings" aria-label="설정">⚙️</button></div>
      <h1 class="logo">시아서바이벌</h1>
@@ -97,7 +97,7 @@ export function showMain() {
     sfx('click');
     nav.codex();
   });
-  // 랭킹: SIA WORLD 공용 랭킹 창을 시아서바이벌 탭(맵별 생존 시간)으로 연다
+  // 랭킹: HAPPY WORLD 공용 랭킹 창을 시아서바이벌 탭(맵별 생존 시간)으로 연다
   root.querySelector('#ranking')!.addEventListener('click', async () => {
     sfx('click');
     if (LOCAL_MODE) return toast('테스트 모드에서는 랭킹을 볼 수 없어요');
@@ -136,7 +136,7 @@ export function showCharSelect() {
   );
   const info = root.querySelector('#info') as HTMLElement;
   const next = root.querySelector('#next') as HTMLButtonElement;
-  /** 시아코인 열기: 한 번 누르면 확인 글로 바뀌고, 이 시각 전에 한 번 더 누르면 산다 */
+  /** 해피코인 열기: 한 번 누르면 확인 글로 바뀌고, 이 시각 전에 한 번 더 누르면 산다 */
   let confirmUntil = 0;
   let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let buying = false;
@@ -174,10 +174,10 @@ export function showCharSelect() {
         next.textContent = `🔒 맵 ${prog.need}개 클리어 · 지금 ${prog.have}개`;
         return;
       }
-      // 시아코인으로 연다 (이 게임에서만. 다른 게임에서 열었어도 여기서 따로 연다)
+      // 해피코인으로 연다 (이 게임에서만. 다른 게임에서 열었어도 여기서 따로 연다)
       const sure = Date.now() < confirmUntil;
       next.disabled = buying;
-      next.textContent = buying ? '여는 중…' : sure ? `시아코인 ${CHARACTER_PRICE[pick]}개를 쓸까요? 한 번 더 누르기` : `🔒 ${unlockLabel(pick)}`;
+      next.textContent = buying ? '여는 중…' : sure ? `해피코인 ${CHARACTER_PRICE[pick]}개를 쓸까요? 한 번 더 누르기` : `🔒 ${unlockLabel(pick)}`;
       return;
     }
     next.disabled = locked && (price === null || state.profile.coins < price);

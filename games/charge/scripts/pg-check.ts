@@ -1,7 +1,7 @@
 /**
  * 183_charge_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * charge_start (강화 · 규칙 판본을 판에 적음) · (charge-finish 가 하는 일: 판 줄로 코스를 만들고 입력 기록을 다시 돌리기 →
- * charge_finish_verified) · 별 · 엽전 · 다음 스테이지 · 끝없는 길 최고 · 오늘의 길 순위 · 시아코인 · 위조 거절 · 권한.
+ * charge_finish_verified) · 별 · 엽전 · 다음 스테이지 · 끝없는 길 최고 · 오늘의 길 순위 · 해피코인 · 위조 거절 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)

@@ -1,6 +1,6 @@
-// 로비 출석 카드: 오늘 처음 들어오면 받은 시아코인 · 연속 일수 · 7칸 진행 표시.
+// 로비 출석 카드: 오늘 처음 들어오면 받은 해피코인 · 연속 일수 · 7칸 진행 표시.
 // 출석 자체는 로비가 claimAttendance() (shared/wallet.js · SQL 20261207020547_attendance_coins.sql) 로 하고, 그 결과를 여기서 그린다.
-//   매일 시아코인 10개, 연속 7일째 · 14일째 … 에 100개 더. 하루라도 빠지면 연속 1일부터.
+//   매일 해피코인 10개, 연속 7일째 · 14일째 … 에 100개 더. 하루라도 빠지면 연속 1일부터.
 import { ATTEND_DAILY_COINS, ATTEND_WEEK_BONUS, attendanceStreakText } from './wallet.js';
 
 const STYLE_ID = 'sia-attend-style';
@@ -65,7 +65,7 @@ export function paintAttendance(el, w) {
   const msg = Object.assign(document.createElement('span'), { textContent: '오늘도 와 줘서 고마워요!' });
   const gotEl = document.createElement('span');
   gotEl.className = 'att-got';
-  gotEl.append('🌟 시아코인 ', Object.assign(document.createElement('b'), { textContent: `+${got}` }));
+  gotEl.append('🌟 해피코인 ', Object.assign(document.createElement('b'), { textContent: `+${got}` }));
   head.append(tag, msg, ...(got > 0 ? [gotEl] : []));
   const ol = document.createElement('ol');
   ol.setAttribute('aria-label', `7일 연속 출석 중 ${slot}일째`);

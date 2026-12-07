@@ -18,7 +18,7 @@ export interface Fighter {
 
 /** 경기 설정 */
 export interface MatchSetup {
-  /** ai: AI 대전 (전적·시아코인에 반영, 하루 30판) · online: 사람과 온라인 대전 */
+  /** ai: AI 대전 (전적·해피코인에 반영, 하루 30판) · online: 사람과 온라인 대전 */
   mode: 'ai' | 'online';
   /** [왼쪽, 오른쪽] */
   fighters: [Fighter, Fighter];

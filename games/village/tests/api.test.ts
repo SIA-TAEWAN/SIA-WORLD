@@ -216,7 +216,7 @@ describe('서버 (SupabaseApi)', () => {
     expect(await createSupabaseApi(down).buyCat()).toEqual({ result: { ok: false, reason: 'network' }, state: null });
   });
 
-  it('고양이 사기 (테스트 모드): 땅 3단계 · 시아코인 80', async () => {
+  it('고양이 사기 (테스트 모드): 땅 3단계 · 해피코인 80', async () => {
     const t = 1_700_000_000_000;
     const api = createLocalApi(memory(), () => t);
     await api.load();
@@ -235,7 +235,7 @@ describe('서버 (SupabaseApi)', () => {
     expect((await st.load()).catOwned).toBe(false);
   });
 
-  it('시아코인 잔액은 상태에 실려 온다 (서버가 공통 지갑에서 읽는다)', async () => {
+  it('해피코인 잔액은 상태에 실려 온다 (서버가 공통 지갑에서 읽는다)', async () => {
     const ok = fake(() => ({ data: { ...answer(1000), sia: 12 }, error: null }));
     expect((await createSupabaseApi(ok).load()).sia).toBe(12);
     expect((await createSupabaseApi(ok).expand()).sia).toBe(12);

@@ -160,7 +160,7 @@ for (let i = 0; i < 6; i++) {
 }
 for (let i = 0; i < 3; i++) run('churu', [2, 'chicken'], () => churu(s, 2, 'chicken', t));
 run('seen', [1, 'together'], () => seen(s, 1, 'together', t));
-// 4단계: 베란다 정원 · 상점 · 팔기 · 바꾸기 · 풀 (엽전 · 시아코인은 서버도 SQL 로 맞춘다)
+// 4단계: 베란다 정원 · 상점 · 팔기 · 바꾸기 · 풀 (엽전 · 해피코인은 서버도 SQL 로 맞춘다)
 const setCoins = (n: number) => {
   steps.push({ op: 'setcoins', t, args: [n], out: {} });
   s = cloneState(s);

@@ -18,7 +18,7 @@ describe('주 (월요일 시작, 한국 시간)', () => {
 });
 
 describe('테스트 모드', () => {
-  it('판을 차례로 깨고 시아코인 · 주간 기록을 쌓는다', async () => {
+  it('판을 차례로 깨고 해피코인 · 주간 기록을 쌓는다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', { now: () => t, admin: false });
     expect(await api.state()).toMatchObject({ stage: 1, cleared: 0, lastStage: LEVELS.length, weekCleared: 0, weekTop: null, isAdmin: false });
@@ -27,7 +27,9 @@ describe('테스트 모드', () => {
       expect(s).toEqual({ run: s.run, stage: n, test: false, offline: false });
       t += 600_000;
       const r = await api.finish(makeReport(s, sol(n)));
-      expect(r).toMatchObject({ verified: true, stage: n + 1, cleared: n, gotCoin: true, siaCoins: n, test: false });
+      expect(r).toMatchObject({ verified: true, stage: n + 1, cleared: n, gotCoin: true, test: false });
+      // 판마다 1 + 하루 미션 보상
+      expect(r!.siaCoins).toBe(n + r!.missions!.coins);
       expect(r!.steps).toBe(sol(n).length);
     }
     expect(await api.state()).toMatchObject({ stage: 4, cleared: 3, weekCleared: 3, weekTop: { name: '나', cleared: 3 } });

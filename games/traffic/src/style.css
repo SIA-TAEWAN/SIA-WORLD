@@ -1,4 +1,4 @@
-/* VOICE: 마을 마당 같은 캐주얼 길 비우기 퍼즐, 밝고 귀엽게 (SIA WORLD DESIGN.md · 시아상자 · 시아블록과 같은 느낌)
+/* VOICE: 마을 마당 같은 캐주얼 길 비우기 퍼즐, 밝고 귀엽게 (HAPPY WORLD DESIGN.md · 시아상자 · 시아블록과 같은 느낌)
    IDEA: 크림색 스티커 판 안에 판마다 바뀌는 바닥, 둘레엔 흙길, 그 위에 십이지 친구들 줄
    PICTURE: 친구 = 시아열두길 대원 시트, 바닥 = 여러 게임의 바닥 그림, 길 · 바위 · 장식 = 시아마을 그림 (모두 가져다 씀)
    COLOUR and TYPE: 하늘 그라데이션, 크림 판, 갈색 외곽선, 노란 버튼, Jua 하나
@@ -43,6 +43,7 @@ button{font:inherit;color:inherit}
 .donebox{max-width:320px;margin:14px auto 10px;padding:12px 16px;text-align:center;font-size:20px}
 .donebox small{font-size:14px;color:var(--ink-soft)}
 .donebox .btn{margin-top:8px}
+.leaguebox{max-width:340px;margin:10px auto 0}
 .pendnote{max-width:320px;margin:0 auto 8px;text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
 .howto.in{max-width:none;margin:8px 0 0;text-align:left;font-size:15px;color:var(--ink)}
 .howto.in p{margin:6px 0}

@@ -9,10 +9,10 @@
  */
 import { FRUITS, TOP } from './config.ts';
 
-/** 미션 하나 깨면 · 3개 다 깨면 더 (시아코인) */
+/** 미션 하나 깨면 · 3개 다 깨면 더 (해피코인) */
 export const MISSION_REWARD = 10;
 export const MISSION_BONUS = 20;
-/** 수박 팡(수박 + 수박) 한 번에 시아코인 · 하루(한국 날짜)에 이만큼까지 */
+/** 수박 팡(수박 + 수박) 한 번에 해피코인 · 하루(한국 날짜)에 이만큼까지 */
 export const MELON_COIN = 10;
 export const MELON_MAX = 3;
 
@@ -37,7 +37,7 @@ export const MISSION_POOL: readonly Mission[] = ([
   ['melon', 0, 'top', 9],
   ['chain5', 0, 'maxChain', 5],
   ['score3500', 1, 'score', 3500],
-  ['total8k', 1, 'total', 8000],
+  ['total8k', 1, 'total', 4000], // 12-07 8,000 → 4,000 (id 는 그대로: 오늘 이미 깬 사람의 done 기록 키라 바꾸면 또 받는다)
   ['pineapple', 1, 'top', 10],
   ['chain8', 1, 'maxChain', 8],
   ['runMerges250', 1, 'runMerges', 250],

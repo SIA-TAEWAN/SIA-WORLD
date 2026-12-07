@@ -85,7 +85,7 @@ describe('village-action 동작 (규칙 한 벌)', () => {
     rejects(() => runAction(s0, 'constructor', [], T, ctx()), 'bad action');
   });
 
-  it('시아코인: 특별 건물 special:<종류> · 땅 land:<새 단계> (예전 RPC 와 같은 기록 번호), 관리자는 쓰지 않는다', () => {
+  it('해피코인: 특별 건물 special:<종류> · 땅 land:<새 단계> (예전 RPC 와 같은 기록 번호), 관리자는 쓰지 않는다', () => {
     const s0 = grown();
     s0.sia = 100;
     s0.profile.level = 30;

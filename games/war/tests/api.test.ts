@@ -24,7 +24,7 @@ function playOut(g: Solo, upTo = Infinity) {
 }
 
 describe('테스트 모드 api', () => {
-  it('시작 → 저장 → 이어하기 → 끝 (다시 돌려 확인, 별 · 시아코인)', async () => {
+  it('시작 → 저장 → 이어하기 → 끝 (다시 돌려 확인, 별 · 해피코인)', async () => {
     const api = createLocalApi(mem(), 'k', { seed: 4242 });
     await expect(api.start('easy', 0, 'horse')).rejects.toThrow('wrong side');
     await expect(api.start('easy', 0, 'cat')).rejects.toThrow('locked character');

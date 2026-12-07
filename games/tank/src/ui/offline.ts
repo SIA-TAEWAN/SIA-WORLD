@@ -42,7 +42,7 @@ export function showEntry() {
       <button class="btn big" id="ai">AI와 1:1</button>
       <button class="btn" id="ranking">🏆 랭킹 보기</button>
       <button class="btn" id="manual">📖 게임 설명</button>
-      <a class="btn" id="world" href="${worldHome()}">🌏 SIA WORLD로</a>
+      <a class="btn" id="world" href="${worldHome()}">🌏 HAPPY WORLD로</a>
     </div>`,
     'entry',
   );
@@ -146,8 +146,8 @@ export function showSetup() {
     const el = $('#rank-note');
     el.classList.toggle('on', on);
     el.textContent = on
-      ? '🏅 이 판은 전적과 시아코인에 반영돼요 (하루 30판까지) · 도중에 나가면 패배로 기록돼요'
-      : '보통·어려움 AI 전은 전적과 시아코인에 반영돼요 (게임 모드 일반 · 백발백중 제외)';
+      ? '🏅 이 판은 전적과 해피코인에 반영돼요 (하루 30판까지) · 도중에 나가면 패배로 기록돼요'
+      : '보통·어려움 AI 전은 전적과 해피코인에 반영돼요 (게임 모드 일반)';
   };
 
   const renderOpp = () => {
@@ -225,7 +225,7 @@ export function showSetup() {
   };
 
   const renderMaps = () => {
-    const opts: (MapId | 'random')[] = [...MAP_IDS, 'random'];
+    const opts: (MapId | 'random')[] = [...MAP_IDS.filter((id) => !MAPS[id].practice), 'random']; // 백발백중은 뺐다 (2026-12-07)
     $('#maps').innerHTML = opts
       .map((id) => {
         const m = id === 'random' ? null : MAPS[id];
@@ -262,7 +262,7 @@ export function showSetup() {
   };
 
   renderTanks();
-  // 잠긴 고양이: 칸이나 아래 '시아코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
+  // 잠긴 고양이: 칸이나 아래 '해피코인 80개로 열기' 를 누르면 확인 글 → 한 번 더 누르면 산다. 열리면 골라 둔다
   const unlockHooks: UnlockHooks = {
     repaint: () => root.isConnected && renderTanks(),
     toast,

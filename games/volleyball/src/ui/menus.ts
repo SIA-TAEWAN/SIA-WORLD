@@ -13,7 +13,7 @@ import { UNLOCK_LABEL, isCharOpen, onUnlockChange, refreshProgress } from '../ga
 import { pressUnlock, unlockButtonHtml, type UnlockHooks } from './unlockBtn';
 
 /**
- * 캐릭터 고르기 칸 (AI 대전 고르기·게임방 같이 씀). 안 연 고양이는 그림을 보여 주되 자물쇠 (누르면 아래 '시아코인 80개로 열기' 를 누른 것처럼).
+ * 캐릭터 고르기 칸 (AI 대전 고르기·게임방 같이 씀). 안 연 고양이는 그림을 보여 주되 자물쇠 (누르면 아래 '해피코인 80개로 열기' 를 누른 것처럼).
  * 남이 고른 캐릭터(상대 자리)는 잠금과 상관없이 그대로 보인다 — 여기는 내가 고르는 칸만.
  */
 function charButtons(selected: ZodiacId): string {
@@ -22,7 +22,7 @@ function charButtons(selected: ZodiacId): string {
     return `<button class="char ${c === selected ? 'sel' : ''} ${lock ? 'locked' : ''}" data-c="${c}" ${lock ? `title="${UNLOCK_LABEL}" aria-label="${ZODIAC_NICK[c]} (잠김 · ${UNLOCK_LABEL})"` : ''}><img src="${zodiacFaceUrl(c)}" alt="" /><span>${ZODIAC_NICK[c]}</span>${lock ? '<i class="lock" aria-hidden="true">🔒</i>' : ''}</button>`;
   }).join('');
 }
-/** 잠긴 고양이 아래 '시아코인 80개로 열기' 버튼 (모두 열렸으면 빈 글) */
+/** 잠긴 고양이 아래 '해피코인 80개로 열기' 버튼 (모두 열렸으면 빈 글) */
 function lockNote(): string {
   return unlockButtonHtml(CHAR_IDS.filter((c) => !isCharOpen(c)).map((c) => ZODIAC_NICK[c]));
 }
@@ -86,7 +86,7 @@ export function onlineSetup(s: StartMsg, myId: string): MatchSetup {
   };
 }
 
-/** 랭킹 창 (SIA WORLD 공용, 시아배구 탭부터) */
+/** 랭킹 창 (HAPPY WORLD 공용, 시아배구 탭부터) */
 export async function showRanking() {
   sfx('click');
   if (LOCAL_MODE) return toast('테스트 모드에서는 랭킹을 볼 수 없어요');
@@ -118,7 +118,7 @@ export function showLobby() {
   let off: (() => void) | null = null;
   const others = ZODIAC_IDS.filter((c) => c !== state.char).sort(() => Math.random() - 0.5);
   const root = screen(
-    `<div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span><span class="me">${esc(state.user.name)}</span>
+    `<div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span><span class="me">${esc(state.user.name)}</span>
       <button class="icon-btn" id="settings" aria-label="설정">⚙️</button></div>
     <h1 class="logo">시아배구</h1>
     <p class="tagline">십이지신 1:1 배구 · ${WIN_SCORE}점 먼저 얻으면 승리</p>
@@ -255,7 +255,7 @@ export function showCharSelect() {
       <div class="pick-name" id="pick-name"></div><div class="soft">겉모습만 달라요. 능력은 모두 같아요</div></div>
     <div class="card"><h3>캐릭터 <span class="soft">누구로 할까요?</span></h3><div class="chars" id="chars"></div><div class="lock-note" id="lock-note"></div></div>
     <div class="grow"></div>
-    <p class="status">내가 왼쪽 · AI가 오른쪽 · 전적과 시아코인에 반영돼요 (하루 30판) · 도중에 나가면 패배로 기록돼요</p>
+    <p class="status">내가 왼쪽 · AI가 오른쪽 · 전적과 해피코인에 반영돼요 (하루 30판) · 도중에 나가면 패배로 기록돼요</p>
     <button class="btn primary big" id="start">경기 시작 ▶</button>`,
     'room',
     'main',
