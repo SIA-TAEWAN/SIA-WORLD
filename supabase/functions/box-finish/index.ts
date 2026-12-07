@@ -5,11 +5,14 @@
  * 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/box/verify.ts) 모든 상자가 목적지에 들어갔는지 확인한 뒤 →
  * box_finish_verified(service_role 만)로 진행 · 주간 기록 · 해피코인을 저장한다.
  * runId 가 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (서버는 지금 판인지만 본다).
- * 출력 { verified, test, stage, cleared, rank, weekRank, gotCoin, siaCoins, steps, pushes }
+ * 하루 미션: 다시 돌린 판의 통계(_shared/box/missions.ts runStats)를 p_stats 로 보내면 SQL 이 그날 줄에 더하고 보상한다 (출력 missions).
+ * 출력 { verified, test, stage, cleared, rank, weekRank, gotCoin, siaCoins, steps, pushes, missions }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { BOX_RULES, VerifyError, verifyRun } from '../_shared/box/verify.ts';
+import { LEVELS } from '../_shared/box/levels.ts';
+import { runStats } from '../_shared/box/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -84,6 +87,8 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('box_finish_verified', {
       p_user: userId, p_run: runId, p_stage: v.stage, p_steps: v.steps, p_pushes: v.pushes, p_log: body.log,
+      // 하루 미션 통계 (시험 판이면 SQL 이 세지 않는다)
+      p_stats: runStats(LEVELS[v.stage - 1], v),
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

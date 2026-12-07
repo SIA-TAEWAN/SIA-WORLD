@@ -5,11 +5,14 @@
  * 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/traffic/verify.ts) 하트가 남은 채로 모든 캐릭터가 판 밖으로 나갔는지 확인하고 누른 수 · 부딪힌 수를 센 뒤 →
  * traffic_finish_verified(service_role 만)로 진행 · 주간 기록 · 해피코인을 저장한다.
  * runId 가 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (서버는 지금 판인지만 본다).
- * 출력 { verified, test, stage, cleared, rank, weekRank, gotCoin, siaCoins, taps, bumps }
+ * 하루 미션: 다시 돌린 판의 통계(_shared/traffic/missions.ts runStats)를 p_stats 로 보내면 SQL 이 그날 줄에 더하고 보상한다 (출력 missions).
+ * 출력 { verified, test, stage, cleared, rank, weekRank, gotCoin, siaCoins, taps, bumps, missions }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { TRAFFIC_RULES, VerifyError, verifyRun } from '../_shared/traffic/verify.ts';
+import { LEVELS } from '../_shared/traffic/levels.ts';
+import { runStats } from '../_shared/traffic/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -84,6 +87,8 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('traffic_finish_verified', {
       p_user: userId, p_run: runId, p_stage: v.stage, p_taps: v.taps, p_bumps: v.bumps, p_log: body.log,
+      // 하루 미션 통계 (시험 판이면 SQL 이 세지 않는다)
+      p_stats: runStats(LEVELS[v.stage - 1], v),
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

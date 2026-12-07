@@ -32,14 +32,14 @@ async function start() {
       }
     }
     const api = await getApi(LOCAL_MODE, user?.userId ?? null, { stage: LOCAL_STAGE, coins: LOCAL_COINS, reset: LOCAL_RESET });
-    // 테마는 꾸미기라서 불러오지 못해도 지난번 테마(없으면 기본)로 계속
-    const [info, themes] = await Promise.all([api.state(), api.themes().catch(() => null)]);
+    // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
+    const [info, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
     if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
     startApp({
-      api, info, local: LOCAL_MODE, who: meId ?? 'local', solve: LOCAL_SOLVE, loadSound, worldHome,
+      api, info, missions, local: LOCAL_MODE, who: meId ?? 'local', solve: LOCAL_SOLVE, loadSound, worldHome,
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
     });
   } catch {

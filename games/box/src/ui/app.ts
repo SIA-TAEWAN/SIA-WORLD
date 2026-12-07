@@ -12,6 +12,10 @@ import { autoPath } from '../bot.ts';
 import { ApiError, makeReport, type BoxApi, type BoxInfo, type FinishResult, type StartResult } from '../net/api.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
 import { createOwedClaimer } from '../net/owed.ts';
+import type { MissionView } from '../net/api.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/box/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { boxKind, drawBox, drawPlayer, KINDS, nestGlow, paintStatic, playerKind } from './art.ts';
 import { createFx } from './fx.ts';
 import { drawLogo } from './logo.ts';
@@ -38,6 +42,8 @@ interface SoundModule {
 export interface AppOpts {
   api: BoxApi;
   info: BoxInfo;
+  /** 오늘의 미션 (불러오지 못했으면 null — 카드를 숨긴다) */
+  missions: MissionView | null;
   local: boolean;
   /** 하던 판 기억 열쇠 (로그인 id, 테스트 모드 'local') */
   who: string;
@@ -83,6 +89,17 @@ export function startApp(opts: AppOpts) {
   let run: StartResult | null = null;
   let stage = 1;
   let lastResult: FinishResult | null = null;
+
+  // ---------- 🎯 오늘의 미션 (깬 판만 센다: 서버 box_finish_verified → _mission_add('box')) ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => { if (phase === 'home') renderHome(); },
+  });
+  mis.set(opts.missions);
+  /** 판을 깬 순간의 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판) */
+  let watch = createMissionWatch(MISSIONS, null, () => {});
   let finishing: Promise<void> | null = null;
 
   // 연출 상태
@@ -210,6 +227,7 @@ export function startApp(opts: AppOpts) {
     $('pendingNote').classList.toggle('hidden', !info.pending);
     $('pendingNote').textContent = `깬 판 ${info.pending}개를 아직 보내지 못했어요. 나중에 다시 보낼게요`;
     $('adminBtn').classList.toggle('hidden', !info.isAdmin);
+    renderHomeMissions($('homeMissions'), mis.today(), misText);
     drawLogo($<HTMLCanvasElement>('logoArt'), T0, playerKind(info.stage));
   }
   function hud() {
@@ -237,7 +255,7 @@ export function startApp(opts: AppOpts) {
     bgm('main');
     renderHome();
     // 보관했던 판을 보내고 진행 · 해피코인을 서버 값으로 다시 맞춘다
-    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); })();
+    void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); void mis.refresh(); })();
   }
   async function refreshInfo() {
     try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
@@ -288,6 +306,7 @@ export function startApp(opts: AppOpts) {
     if (!lv) { toast('새 판이 나왔어요. 새로 고침해 주세요'); info = { ...info, lastStage: Math.max(info.lastStage, r.stage) }; if (phase === 'home') renderHome(); return; }
     closePop();
     run = r; stage = r.stage;
+    watch = createMissionWatch(MISSIONS, r.test ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     G = parseLevel(lv.rows);
     let resumed = false, stale = false;
     if (!r.test) {
@@ -384,6 +403,7 @@ export function startApp(opts: AppOpts) {
     // 깨는 연출 전에 먼저 보관 (연출 중에 앱을 닫아도 다음에 보낼 수 있게)
     api.keep(report);
     if (!r.test) clearResume(lsStore, who);
+    if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
     $('tip').classList.add('hidden');
     hud();
     finishing = (async () => {
@@ -394,6 +414,12 @@ export function startApp(opts: AppOpts) {
       } else if (!res && !r.test) {
         // 보관만 함: 다음 판은 기기에서 바로 이어서 (보낸 뒤에 서버 진행과 맞춤)
         info = { ...info, stage: Math.max(info.stage, r.stage + 1), cleared: Math.max(info.cleared, r.stage), pending: api.pendingCount() };
+      }
+      if (res?.missions) {
+        mis.set(res.missions);
+        if (res.missions.gained) sfx('coin', { delay: 300 });
+        // 결과를 기다리는 사이 다음 판을 열었으면 그 판의 알림 기준도 서버 진행으로
+        if (G !== st) watch.rebase(res.missions);
       }
       if (G === st) lastResult = res;
       if (G === st && (phase as Phase) === 'result') renderResult(st, r, res, false);
@@ -431,6 +457,10 @@ export function startApp(opts: AppOpts) {
     else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
     else line = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
     const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    // 오늘의 미션: 서버가 이 판을 센 결과 (시험 판 · 기다리는 중이면 없음, 못 보낸 판이면 지금까지 진행)
+    const today = mis.today();
+    const mv = r.test || waiting ? null : (res?.missions ?? (today ? { ...today, gained: 0, newly: [] } : null));
+    const misCard = mv ? missionsHtml(mv, misText, { compact: true }) : '';
     // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
@@ -439,7 +469,7 @@ export function startApp(opts: AppOpts) {
         <div><small>걸음</small><b>${fmt(st.steps)}</b></div>
         <div><small>밀기</small><b>${fmt(st.pushes)}</b></div>
       </div>
-      ${line}${coin}
+      ${line}${coin}${misCard}
       <div class="row"><button class="btn primary" id="rNext">${last ? '모두 깼어요' : '다음 판 ▶'}</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rNext')!.addEventListener('click', () => {
