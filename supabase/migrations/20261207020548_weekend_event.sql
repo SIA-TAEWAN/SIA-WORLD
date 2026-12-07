@@ -4,7 +4,8 @@
 --
 -- 판정: 게임마다 따로 훅을 넣지 않고, 이미 남는 기록에서 "이번 주말(토요일 0시 KST 부터) 그 게임을 한 판 끝냈나" 를 본다.
 --   · sia_coin_logs  — 모든 게임이 판을 끝낼 때 _grant_sia_coin(user, '<게임 id>', ref) 로 한 줄 (맞고 · 카지노는 방의 게임 이름,
---                      AI 대전은 ai_matches.game). 15초 안에 이어서 끝낸 판 · 그날 100개를 넘긴 판은 줄이 없다.
+--                      AI 대전은 ai_matches.game). 15초 안에 이어서 끝낸 판 · 그날 100개를 넘긴 판은 줄이 없다
+--                      → 그런 판만 했으면 다음에 기록되는 판(다음 날 판도)으로 받는다 (_grant_sia_coin 을 고치지 않으려고 받아들인 빈틈).
 --   · character_play_counts.updated_at — _count_play 를 부르는 게임(탱크 · 레이스 · 배구 · 벽바둑)은 이것도 본다.
 --   돌림 후보와 그 게임의 기록 id 는 _weekend_games(). 키우기(마을 · 집사 · 오픈빌리지)는 "한 판" 이 없어 뺐다
 --   (마을은 판마다 코인 기록이 없고, 집사 · 오픈빌리지 기록은 돌보기 · 짓기 보상이라 "한 판" 이 아니다).
@@ -62,10 +63,10 @@ language sql immutable as $$
 $$;
 revoke all on function public._weekend_games() from public, anon, authenticated;
 
--- 이 게임이 열려 있나 (game_open:<id> 줄이 true. 줄이 없으면 닫힌 것으로 본다 — 로비 기본값을 서버가 모르므로)
+-- 이 게임이 열려 있나 (_require_open 과 같이: game_open:<id> 줄이 false 가 아니면 열림. 새 게임은 줄을 꼭 넣는다)
 create or replace function public._weekend_open(p_game text) returns boolean
 language sql stable set search_path = public as $$
-  select coalesce((select value = 'true'::jsonb from public.app_settings where key = 'game_open:' || p_game), false)
+  select coalesce((select value is distinct from 'false'::jsonb from public.app_settings where key = 'game_open:' || p_game), true)
 $$;
 revoke all on function public._weekend_open(text) from public, anon, authenticated;
 

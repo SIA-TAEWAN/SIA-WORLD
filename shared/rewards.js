@@ -8,6 +8,11 @@ import { loadWeekend, mountWeekendAdmin, weekendBanner } from './weekend.js';
 
 let seq = 0;
 let timer = 0;
+/**
+ * 서버가 '본 것' 으로 적고 돌려준 1위 보상 알림 (사람 id → 목록). 다시 그릴 때(bfcache 복귀 · 응답이 늦어 버린 경우)도
+ * 이 페이지에 있는 동안은 계속 보이게 여기 모아 둔다 — 서버는 한 번만 돌려주므로 버리면 다시 볼 수 없다.
+ */
+const kept = new Map();
 
 /** 보상 자리를 비운다 (로그아웃 등) */
 export function clearRewards(slot, adminSlot) {
@@ -20,14 +25,17 @@ export function clearRewards(slot, adminSlot) {
 
 /**
  * slot: 배너 · 알림을 넣을 자리, adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
- * user: { isAdmin }, onCoins(n): 보상을 받아 시아코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
+ * user: { userId, isAdmin }, onCoins(n): 보상을 받아 시아코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
  */
 export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   clearRewards(slot, adminSlot);
   const my = seq;
   const current = () => my === seq;
   void mountWeekendAdmin(adminSlot, !!user?.isAdmin, current);
-  const [ev, notes] = await Promise.all([loadWeekend(), loadDailyTopNotices()]);
+  const key = user?.userId ?? '';
+  const [ev, fresh] = await Promise.all([loadWeekend(), loadDailyTopNotices()]);
+  const notes = [...(kept.get(key) ?? []), ...fresh];
+  if (key) kept.set(key, notes);
   if (!current() || !slot) return;
   const today = localDailyDay();
   const banner = weekendBanner(ev, { isAdmin: !!user?.isAdmin });

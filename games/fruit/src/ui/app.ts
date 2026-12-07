@@ -234,7 +234,6 @@ export function startApp(opts: AppOpts) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
       info = { ...info, best: Math.max(info.best, w.score), weekBest: Math.max(info.weekBest, w.score), topFruit: Math.max(info.topFruit, w.topFruit) };
     }
-    // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
     if ((phase as Phase) === 'play' && W !== w && !passedBest && dailyDay === day) {
       bestAtStart = Math.max(bestAtStart, day ? (res?.daily?.best ?? w.score) : info.best);
