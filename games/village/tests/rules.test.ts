@@ -1556,8 +1556,23 @@ describe('8단계: 기념물', () => {
     expect(s.monuments).toEqual(['mon_twelve_keys', 'mon_twelve_final', 'mon_twelve_hard', 'mon_twelve_tower', 'mon_daily7', 'mon_daily_first', 'mon_race_week']);
     expect(s.buildings.filter((b) => b.state === 'stored')).toHaveLength(7);
     // 번영도: 장식물보다 높고, 기존 표와 같은 범위 (20 ~ 70)
-    expect(MONUMENTS.slice(22).map((m) => BUILDING[m.id].points)).toEqual([30, 50, 70, 35, 25, 40, 35]);
-    expect(MONUMENTS.slice(22).map((m) => m.game)).toEqual(['twelve', 'twelve', 'twelve', 'twelve', 'daily', 'daily', 'race']);
+    expect(MONUMENTS.slice(22, 29).map((m) => BUILDING[m.id].points)).toEqual([30, 50, 70, 35, 25, 40, 35]);
+    expect(MONUMENTS.slice(22, 29).map((m) => m.game)).toEqual(['twelve', 'twelve', 'twelve', 'twelve', 'daily', 'daily', 'race']);
+  });
+
+  it('나중에 나온 게임 15개 기념물 (2026-12-07): 게임마다 쉬운 것 20 · 어려운 것 40, 기록이 모자라면 안 열린다', () => {
+    const later = MONUMENTS.slice(29);
+    expect(later).toHaveLength(30);
+    expect(later.map((m) => BUILDING[m.id].points)).toEqual(later.map((_, i) => (i % 2 ? 40 : 20)));
+    for (let i = 0; i < 30; i += 2) expect(later[i].game).toBe(later[i + 1].game);
+    const s = newVillage(T0);
+    let n = 0;
+    const id = () => `mon-${++n}`;
+    const got = (st: Partial<ReturnType<typeof noStats>>) => grantMonuments(s, { ...noStats(), ...st }, T0, id).map((b) => b.type);
+    expect(got({ tower_floor: 49, card_mastery: 4, ace_cleared: 5, pang_cleared: 99, block_best: 9999, swipe_tile: 96, fruit_top: 10, fruit_best: 4999,
+      box_cleared: 99, traffic_cleared: 99, nyang_days: 6, walk_cleared: 17, bubble_round: 47, dungeon_chapter: 3 })).toEqual([]);
+    expect(got({ tower_floor: 100, fruit_top: 11, war_wins: 1, wall_wins: 10 })).toEqual(['mon_tower50', 'mon_tower100', 'mon_fruit_melon', 'mon_wall1', 'mon_wall10', 'mon_war1']);
+    expect(got({ card_clears: 1, card_mastery: 5, swipe_tile: 768, dungeon_chapter: 8 })).toEqual(['mon_card1', 'mon_card5', 'mon_swipe192', 'mon_swipe768', 'mon_dungeon4', 'mon_dungeon8']);
   });
 
   it('열두 지신 문 (099): 시아코인 40 · 마을 레벨 12 · 하나만 · 번영도 60', () => {
@@ -1584,7 +1599,7 @@ describe('8단계: 기념물', () => {
     const c = cloneState(s);
     c.monuments.push('mon_def6');
     expect(s.monuments).toHaveLength(2);
-    expect(MONUMENTS).toHaveLength(29);
+    expect(MONUMENTS).toHaveLength(59);
     expect(new Set(MONUMENTS.map((m) => m.game)).size).toBe(GAMES.length);
   });
 });

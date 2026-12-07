@@ -613,6 +613,105 @@ const MON: Partial<Record<BuildingType, (g: G) => void>> = {
   // 시아레이스 주간 랭킹: 1 · 2 · 3 시상대와 트로피
   mon_race_week(g) { box(g, 36, BASE - 46, 24, 46, 3, COLOR.primary); box(g, 12, BASE - 30, 24, 30, 3, ROULETTE.winter); box(g, 60, BASE - 22, 24, 22, 3, RACE.trackDark); box(g, 41, BASE - 72, 14, 16, 6, COLOR.primary); seg(g, 48, BASE - 56, 48, BASE - 48, 4); box(g, 40, BASE - 52, 16, 6, 3, COLOR.primaryDeep, 2); for (const x of [36, 60]) dot(g, x, BASE - 68, 5, COLOR.primary, 2); dot(g, 24, BASE - 36, 4, COLOR.white, 1.5); dot(g, 72, BASE - 28, 4, COLOR.white, 1.5); },
 };
+
+/**
+ * 기념물 30종 (2026-12-07, 나중에 나온 게임 15개 × 2). 그림 파일(SpriteCook)이 들어오기 전까지 쓰는 코드 그림 —
+ * art-files.ts 의 NO_FILE 에 있는 동안은 이것만 보인다. 그림 파일을 넣으면 NO_FILE 에서 빼고, 이것은 못 불러올 때만 쓴다.
+ */
+/** 별 (꼭짓점 5개) */
+function star(g: G, cx: number, cy: number, r: number, fill: number, line = 2) {
+  const pts: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    pts.push(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  poly(g, pts, fill, line);
+}
+/** 기울인 네모 (카드) */
+function tilted(g: G, cx: number, cy: number, w: number, h: number, a: number, fill: number, line = 2.5) {
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const pts: number[] = [];
+  for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) pts.push(cx + x * c - y * sn, cy + x * sn + y * c);
+  poly(g, pts, fill, line);
+}
+/** 일곱 토막 숫자 (스와이프 타일의 숫자) */
+const SEVEN = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+function digits(g: G, cx: number, y: number, n: string, color: number) {
+  const w = 7;
+  const h = 14;
+  const gap = 5;
+  const x0 = cx - (n.length * w + (n.length - 1) * gap) / 2;
+  [...n].forEach((ch, i) => {
+    const x = x0 + i * (w + gap);
+    const m = y + h / 2;
+    const segs: Record<string, [number, number, number, number]> = {
+      a: [x, y, x + w, y], b: [x + w, y, x + w, m], c: [x + w, m, x + w, y + h], d: [x, y + h, x + w, y + h], e: [x, m, x, y + h], f: [x, y, x, m], g: [x, m, x + w, m],
+    };
+    for (const k of SEVEN[Number(ch)] ?? '') {
+      const [x1, y1, x2, y2] = segs[k];
+      seg(g, x1, y1, x2, y2, 3, color);
+    }
+  });
+}
+/** 작은 비행기 (옆에서 본 모습, 오른쪽을 본다) */
+function plane(g: G, cx: number, cy: number, k: number, body: number, wing: number) {
+  poly(g, [cx - 30 * k, cy - 14 * k, cx - 22 * k, cy - 14 * k, cx - 14 * k, cy - 4 * k, cx - 30 * k, cy - 2 * k], wing, 2.5);
+  box(g, cx - 30 * k, cy - 6 * k, 58 * k, 12 * k, 6 * k, body, 2.5);
+  poly(g, [cx - 10 * k, cy, cx + 12 * k, cy, cx - 4 * k, cy + 18 * k, cx - 16 * k, cy + 18 * k], wing, 2.5);
+  dot(g, cx + 16 * k, cy - 2 * k, 3.5 * k, COLOR.teamA, 1.5);
+}
+/** 반원 테두리 (아치 · 바구니 손잡이 · 무지개) */
+const arcLine = (g: G, cx: number, cy: number, r: number, w: number, color: number, from = Math.PI, to = 0) => g.lineStyle(w, color, 1).beginPath().arc(cx, cy, r, from, to).strokePath();
+const MON_MORE: Partial<Record<BuildingType, (g: G) => void>> = {
+  // 시아의탑: 돌로 쌓은 작은 탑 + 꼭대기 횃불 · 금빛 첨탑 + 별
+  mon_tower50(g) { plinth(g); [0, 1, 2].forEach((i) => { const w = 48 - i * 10; box(g, 48 - w / 2, BASE - 36 - i * 22, w, 22, 3, i % 2 ? COLOR.lineSoft : ROULETTE.winter, 2.5); }); box(g, 41, BASE - 32, 14, 18, 6, COLOR.outline, 0); seg(g, 48, BASE - 80, 48, BASE - 92, 4, COLOR.inkSoft); poly(g, [40, BASE - 92, 56, BASE - 92, 48, BASE - 112], COLOR.cardRed, 2); poly(g, [44, BASE - 92, 52, BASE - 92, 48, BASE - 104], COLOR.primary, 0); },
+  mon_tower100(g) { plinth(g, true); box(g, 30, BASE - 40, 36, 26, 4, COLOR.primaryDeep); poly(g, [34, BASE - 40, 62, BASE - 40, 48, BASE - 100], COLOR.primary); seg(g, 40, BASE - 60, 56, BASE - 60, 3, COLOR.primaryDeep); box(g, 43, BASE - 34, 10, 20, 5, COLOR.outline, 0); star(g, 48, BASE - 108, 10, COLOR.primaryLight); },
+  // 시아카드배틀: 카드 세 장 부채꼴 돌판 · 금테 거대 카드 받침대
+  mon_card1(g) { box(g, 12, BASE - 24, 72, 24, 8, ROULETTE.winter); tilted(g, 36, BASE - 54, 22, 32, -0.4, COLOR.panel); tilted(g, 60, BASE - 54, 22, 32, 0.4, COLOR.panel); tilted(g, 48, BASE - 58, 22, 32, 0, COLOR.white); dot(g, 48, BASE - 58, 5, COLOR.cardRed, 1.5); dot(g, 34, BASE - 56, 3, COLOR.teamA, 0); dot(g, 62, BASE - 56, 3, COLOR.win, 0); },
+  mon_card5(g) { plinth(g, true); box(g, 40, BASE - 30, 16, 18, 3, COLOR.primaryDeep); box(g, 22, BASE - 108, 52, 78, 8, COLOR.primary); box(g, 29, BASE - 101, 38, 64, 5, COLOR.panel, 2); star(g, 48, BASE - 69, 12, COLOR.cardRed); for (const [x, y] of [[34, BASE - 94], [62, BASE - 44]]) dot(g, x, y, 3, COLOR.primaryDeep, 0); },
+  // 시아에이스: 받침대 위 작은 비행기 모형 · 날개 편 은빛 전투기 동상
+  mon_ace6(g) { plinth(g); seg(g, 48, BASE - 14, 48, BASE - 46, 5); plane(g, 48, BASE - 56, 0.8, COLOR.cardRed, COLOR.panel); },
+  mon_ace12(g) { plinth(g, true); box(g, 40, BASE - 36, 16, 22, 3, ROULETTE.winter); poly(g, [48, BASE - 112, 56, BASE - 80, 90, BASE - 58, 56, BASE - 60, 54, BASE - 40, 42, BASE - 40, 40, BASE - 60, 6, BASE - 58, 40, BASE - 80], ROULETTE.winter); seg(g, 48, BASE - 104, 48, BASE - 46, 3, COLOR.white); dot(g, 48, BASE - 88, 4, COLOR.teamA, 1.5); },
+  // 시아팡팡: 보석 세 개 쌓은 분수 · 정령이 앉은 무지개 보석 분수
+  mon_pang100(g) { box(g, 10, BASE - 28, 76, 28, 12, ROULETTE.winter); box(g, 18, BASE - 24, 60, 10, 5, TABLE.blackjack, 2); const gem = (y: number, c: number) => poly(g, [48, y - 14, 60, y, 48, y + 14, 36, y], c, 2.5); gem(BASE - 44, COLOR.teamA); gem(BASE - 68, COLOR.win); gem(BASE - 92, COLOR.pink); for (const x of [22, 74]) dot(g, x, BASE - 36, 4, TABLE.blackjack, 1.5); },
+  mon_pang200(g) { box(g, 6, BASE - 30, 84, 30, 12, COLOR.primary); box(g, 14, BASE - 26, 68, 10, 5, TABLE.blackjack, 2); [COLOR.cardRed, COLOR.primaryDeep, COLOR.win, COLOR.teamA].forEach((c, i) => arcLine(g, 48, BASE - 34, 40 - i * 6, 5, c)); poly(g, [48, BASE - 62, 60, BASE - 48, 48, BASE - 36, 36, BASE - 48], COLOR.pink, 2.5); dot(g, 48, BASE - 76, 12, COLOR.white, 2.5); for (const x of [43, 53]) dot(g, x, BASE - 78, 2, COLOR.outline, 0); poly(g, [38, BASE - 84, 40, BASE - 96, 46, BASE - 86], COLOR.white, 2); poly(g, [50, BASE - 86, 56, BASE - 96, 58, BASE - 84], COLOR.white, 2); },
+  // 시아블록: 나무 블록 쌓은 조각 · 금빛 블록 높은 탑
+  mon_block10k(g) { plinth(g); const b = (x: number, y: number, c: number) => box(g, x, BASE - 14 - y, 18, 18, 3, c, 2.5); b(20, 18, RACE.trackDark); b(38, 18, RACE.track); b(56, 18, RACE.trackDark); b(29, 36, COLOR.emptyLine); b(47, 36, RACE.track); b(38, 54, RACE.trackDark); },
+  mon_block30k(g) { plinth(g, true); const b = (x: number, y: number, c: number) => box(g, x, BASE - 14 - y, 18, 18, 3, c, 2.5); [[30, 18], [48, 18], [39, 36], [30, 54], [48, 54], [39, 72], [39, 90]].forEach(([x, y], i) => b(x, y, i % 2 ? COLOR.primaryDeep : COLOR.primary)); star(g, 48, BASE - 112, 7, COLOR.white); },
+  // 시아스와이프: '192' 숫자 타일 석판 · 빛나는 '768' 금 타일 기념비
+  mon_swipe192(g) { box(g, 14, BASE - 18, 68, 18, 5, ROULETTE.winter); box(g, 20, BASE - 70, 56, 52, 8, COLOR.lineSoft); box(g, 26, BASE - 64, 44, 40, 6, COLOR.panel, 2); digits(g, 48, BASE - 51, '192', COLOR.cardRed); },
+  mon_swipe768(g) { plinth(g, true); for (const [x1, y1, x2, y2] of [[48, BASE - 112, 48, BASE - 120], [14, BASE - 80, 6, BASE - 84], [82, BASE - 80, 90, BASE - 84], [22, BASE - 104, 16, BASE - 110], [74, BASE - 104, 80, BASE - 110]]) seg(g, x1, y1, x2, y2, 3, COLOR.primaryDeep); box(g, 18, BASE - 106, 60, 92, 10, COLOR.primary); box(g, 25, BASE - 99, 46, 46, 6, COLOR.white, 2); digits(g, 48, BASE - 83, '768', COLOR.primaryDeep); for (const x of [34, 48, 62]) dot(g, x, BASE - 34, 4, COLOR.primaryLight, 1.5); },
+  // 시아과일: 수박 모양 돌 의자 · 과일 가득 큰 바구니
+  mon_fruit_melon(g) { box(g, 18, BASE - 16, 60, 16, 5, ROULETTE.winter); g.fillStyle(COLOR.win, 1).slice(48, BASE - 16, 34, Math.PI, 0, false).fillPath(); g.lineStyle(3, COLOR.outline, 1).slice(48, BASE - 16, 34, Math.PI, 0, false).strokePath(); for (const x of [26, 40, 56, 70]) seg(g, x, BASE - 18, 48 + (x - 48) * 0.7, BASE - 44, 3, MATGO.matDark); box(g, 22, BASE - 22, 52, 6, 3, COLOR.cardRed, 2); },
+  mon_fruit5k(g) { for (const [x, y, r, c] of [[30, 52, 11, COLOR.cardRed], [48, 58, 12, COLOR.primary], [66, 52, 11, COLOR.win], [38, 66, 9, COLOR.pink], [58, 68, 10, COLOR.primaryDeep]] as const) dot(g, x, BASE - y, r, c, 2.5); poly(g, [10, BASE - 46, 86, BASE - 46, 76, BASE, 20, BASE], RACE.trackDark); for (const y of [34, 22, 10]) seg(g, 16, BASE - y, 80, BASE - y, 2, COLOR.inkSoft); arcLine(g, 48, BASE - 46, 34, 5, COLOR.outline); arcLine(g, 48, BASE - 46, 34, 3, RACE.trackDark); },
+  // 시아상자: 나무 상자 더미와 손수레 · 리본 두른 금빛 보물 상자
+  mon_box100(g) { box(g, 8, BASE - 30, 50, 10, 3, RACE.trackDark); seg(g, 58, BASE - 26, 84, BASE - 40, 4, COLOR.inkSoft); dot(g, 22, BASE - 12, 9, COLOR.inkSoft, 2.5); dot(g, 46, BASE - 12, 9, COLOR.inkSoft, 2.5); const crate = (x: number, y: number) => { box(g, x, y, 22, 22, 2, RACE.track, 2.5); seg(g, x + 3, y + 3, x + 19, y + 19, 2); seg(g, x + 19, y + 3, x + 3, y + 19, 2); }; crate(10, BASE - 52); crate(34, BASE - 52); crate(22, BASE - 74); crate(62, BASE - 22); },
+  mon_box200(g) { plinth(g, true); box(g, 18, BASE - 56, 60, 42, 4, COLOR.primary); box(g, 16, BASE - 74, 64, 22, 10, COLOR.primaryDeep); box(g, 43, BASE - 74, 10, 60, 0, COLOR.cardRed, 2); box(g, 40, BASE - 52, 16, 12, 3, COLOR.panel, 2); dot(g, 40, BASE - 80, 8, COLOR.cardRed, 2.5); dot(g, 56, BASE - 80, 8, COLOR.cardRed, 2.5); dot(g, 48, BASE - 78, 4, COLOR.primaryLight, 2); for (const [x, y] of [[24, 92], [74, 88]]) star(g, x, BASE - y, 5, COLOR.white, 1.5); },
+  // 시아트래픽: 작은 신호등 · 십이지 얼굴 새긴 이정표 기둥
+  mon_traffic100(g) { plinth(g); seg(g, 48, BASE - 14, 48, BASE - 42, 6); box(g, 34, BASE - 108, 28, 68, 8, COLOR.inkSoft); for (const [y, c] of [[96, COLOR.cardRed], [76, COLOR.primary], [56, COLOR.win]] as const) dot(g, 48, BASE - y, 8, c, 2); },
+  mon_traffic200(g) { plinth(g); box(g, 40, BASE - 110, 16, 96, 4, RACE.trackDark); poly(g, [18, BASE - 100, 46, BASE - 100, 46, BASE - 84, 18, BASE - 84, 10, BASE - 92], COLOR.panel, 2.5); poly(g, [50, BASE - 80, 80, BASE - 80, 88, BASE - 72, 80, BASE - 64, 50, BASE - 64], COLOR.panel, 2.5); poly(g, [16, BASE - 58, 46, BASE - 58, 46, BASE - 42, 16, BASE - 42, 8, BASE - 50], COLOR.panel, 2.5); for (const [x, y, c] of [[30, 92, COLOR.pink], [68, 72, COLOR.primaryDeep], [30, 50, COLOR.win]] as const) { dot(g, x, BASE - y, 5, c, 1.5); dot(g, x - 2, BASE - y - 1, 1, COLOR.outline, 0); dot(g, x + 2, BASE - y - 1, 1, COLOR.outline, 0); } dot(g, 48, BASE - 114, 6, COLOR.primary, 2); },
+  // 시아벽바둑: 작은 바둑판과 나무 벽 조각 · 돌 바둑판 정자
+  mon_wall1(g) { box(g, 10, BASE - 40, 60, 34, 5, RACE.track); g.lineStyle(1.5, COLOR.outline, 0.7); for (let i = 1; i < 6; i++) { g.lineBetween(10 + i * 10, BASE - 37, 10 + i * 10, BASE - 9); g.lineBetween(13, BASE - 40 + i * 5.7, 67, BASE - 40 + i * 5.7); } box(g, 26, BASE - 30, 30, 6, 2, RACE.trackDark, 2); dot(g, 22, BASE - 18, 4, COLOR.white, 1.5); dot(g, 58, BASE - 30, 4, COLOR.outline, 0); box(g, 72, BASE - 44, 8, 40, 2, RACE.trackDark, 2.5); box(g, 82, BASE - 34, 8, 30, 2, RACE.trackDark, 2.5); },
+  mon_wall10(g) { box(g, 8, BASE - 10, 80, 10, 3, ROULETTE.winter); for (const x of [16, 74]) box(g, x, BASE - 72, 7, 62, 2, COLOR.cardRed, 2.5); roof(g, 48, BASE - 104, 92, 32, 3); box(g, 28, BASE - 34, 40, 18, 4, COLOR.lineSoft); g.lineStyle(1.5, COLOR.outline, 0.7); for (let i = 1; i < 4; i++) g.lineBetween(28 + i * 10, BASE - 32, 28 + i * 10, BASE - 18); dot(g, 38, BASE - 26, 3.5, COLOR.white, 1.5); dot(g, 58, BASE - 26, 3.5, COLOR.outline, 0); seg(g, 40, BASE - 16, 40, BASE - 10, 4); seg(g, 56, BASE - 16, 56, BASE - 10, 4); },
+  // 시아집사: 고양이 집 + 밥그릇 · 방석 위 졸고 있는 흰 고양이 동상
+  mon_nyang7(g) { box(g, 10, BASE - 52, 50, 52, 4, RACE.track); poly(g, [4, BASE - 50, 35, BASE - 84, 66, BASE - 50], COLOR.cardRed); g.fillStyle(COLOR.outline, 1).fillCircle(35, BASE - 18, 13).fillRect(22, BASE - 18, 26, 18); poly(g, [64, BASE - 16, 90, BASE - 16, 86, BASE, 68, BASE], COLOR.teamA, 2.5); for (const x of [72, 78, 84]) dot(g, x, BASE - 19, 3, RACE.trackDark, 1.5); },
+  mon_nyang30(g) { box(g, 10, BASE - 22, 76, 22, 10, COLOR.pink); box(g, 18, BASE - 18, 60, 8, 4, COLOR.primaryLight, 0); box(g, 20, BASE - 52, 56, 34, 17, COLOR.white); dot(g, 64, BASE - 54, 14, COLOR.white); poly(g, [54, BASE - 62, 56, BASE - 76, 64, BASE - 66], COLOR.white, 2.5); poly(g, [66, BASE - 66, 74, BASE - 76, 76, BASE - 62], COLOR.white, 2.5); for (const x of [59, 69]) seg(g, x - 3, BASE - 54, x + 3, BASE - 54, 2); arcLine(g, 24, BASE - 34, 12, 5, COLOR.outline, Math.PI * 0.5, Math.PI * 1.5); g.lineStyle(2.5, COLOR.inkSoft, 1); for (const [x, y, k] of [[30, 84, 6], [40, 96, 8]]) { g.lineBetween(x, BASE - y, x + k, BASE - y); g.lineBetween(x + k, BASE - y, x, BASE - y + k); g.lineBetween(x, BASE - y + k, x + k, BASE - y + k); } },
+  // 시아산책: 나무 표지판과 오솔길 돌 · 꽃 덩굴 감긴 아치 문
+  mon_walk18(g) { for (const [x, y, r] of [[18, 8, 7], [36, 14, 6], [56, 10, 7], [76, 16, 6]]) dot(g, x, BASE - y, r, COLOR.lineSoft, 2); seg(g, 40, BASE - 18, 40, BASE - 92, 6, COLOR.outline); seg(g, 40, BASE - 18, 40, BASE - 92, 3, RACE.trackDark); poly(g, [22, BASE - 92, 66, BASE - 92, 78, BASE - 82, 66, BASE - 72, 22, BASE - 72], RACE.track, 2.5); poly(g, [58, BASE - 66, 18, BASE - 66, 8, BASE - 57, 18, BASE - 48, 58, BASE - 48], RACE.trackDark, 2.5); dot(g, 54, BASE - 26, 5, COLOR.win, 1.5); },
+  mon_walk36(g) { for (const x of [14, 70]) box(g, x, BASE - 74, 12, 74, 3, ROULETTE.winter); arcLine(g, 48, BASE - 72, 28, 16, COLOR.outline); arcLine(g, 48, BASE - 72, 28, 11, ROULETTE.winter); arcLine(g, 48, BASE - 72, 28, 4, TABLE.matgo, Math.PI * 1.05, Math.PI * 1.95); for (const x of [17, 23]) seg(g, x, BASE - 70, x + 3, BASE - 6, 3, TABLE.matgo); for (const [x, y, c] of [[22, 88, COLOR.pink], [36, 100, COLOR.primary], [56, 102, COLOR.pink], [72, 90, COLOR.primaryLight], [20, 40, COLOR.primary], [76, 50, COLOR.pink], [20, 20, COLOR.pink]] as const) dot(g, x, BASE - y, 5, c, 2); },
+  // 시아보글: 커다란 비눗방울 조각 · 거품 속 글자 분수
+  mon_bubble48(g) { plinth(g); dot(g, 48, BASE - 52, 34, TABLE.blackjack); dot(g, 36, BASE - 64, 9, COLOR.white, 0); dot(g, 30, BASE - 52, 3, COLOR.white, 0); arcLine(g, 48, BASE - 52, 26, 2, COLOR.white, Math.PI * 0.1, Math.PI * 0.45); dot(g, 82, BASE - 82, 6, TABLE.blackjack, 2); },
+  mon_bubble96(g) { box(g, 8, BASE - 26, 80, 26, 10, ROULETTE.winter); box(g, 16, BASE - 22, 64, 8, 4, TABLE.blackjack, 2); seg(g, 48, BASE - 26, 48, BASE - 44, 6); for (const [x, y, r, c] of [[26, 58, 14, COLOR.pink], [70, 58, 14, COLOR.primary], [38, 88, 13, COLOR.win], [60, 92, 13, COLOR.teamA]] as const) { dot(g, x, BASE - y, r, TABLE.blackjack); box(g, x - 5, BASE - y - 5, 10, 10, 3, c, 2); dot(g, x - r / 2, BASE - y - r / 2, 2.5, COLOR.white, 0); } },
+  // 시아대전: 작은 대포와 깃발 · 승리 깃발 꽂힌 요새 망루
+  mon_war1(g) { seg(g, 70, BASE, 70, BASE - 100, 4); poly(g, [72, BASE - 100, 94, BASE - 92, 72, BASE - 82], COLOR.teamA, 2.5); poly(g, [14, BASE - 40, 52, BASE - 58, 56, BASE - 48, 20, BASE - 28], COLOR.inkSoft); box(g, 14, BASE - 32, 40, 14, 4, RACE.trackDark); dot(g, 24, BASE - 12, 10, RACE.track, 2.5); dot(g, 46, BASE - 12, 10, RACE.track, 2.5); for (const x of [24, 46]) dot(g, x, BASE - 12, 3, COLOR.outline, 0); },
+  mon_war10(g) { box(g, 22, BASE - 78, 52, 78, 4, ROULETTE.winter); for (const x of [18, 34, 50, 66]) box(g, x, BASE - 90, 12, 14, 2, ROULETTE.winter, 2.5); box(g, 40, BASE - 30, 16, 30, 8, COLOR.outline, 0); for (const y of [60, 44]) box(g, 32, BASE - y, 8, 10, 2, COLOR.outline, 0); seg(g, 48, BASE - 90, 48, BASE - 124, 4); poly(g, [50, BASE - 124, 82, BASE - 116, 50, BASE - 106], COLOR.cardRed, 2.5); star(g, 60, BASE - 115, 4, COLOR.primary, 1.5); },
+  // 시아던전: 칼이 꽂힌 바위 · 왕관 얹은 보물 더미
+  mon_dungeon4(g) { box(g, 41, BASE - 104, 14, 60, 3, COLOR.white); poly(g, [41, BASE - 104, 48, BASE - 114, 55, BASE - 104], COLOR.white, 2.5); box(g, 28, BASE - 48, 40, 8, 3, COLOR.primaryDeep, 2.5); poly(g, [8, BASE, 18, BASE - 30, 38, BASE - 44, 62, BASE - 42, 80, BASE - 26, 90, BASE], COLOR.lineSoft); seg(g, 28, BASE - 24, 40, BASE - 30, 2, COLOR.emptyLine); seg(g, 58, BASE - 18, 72, BASE - 14, 2, COLOR.emptyLine); box(g, 42, BASE - 46, 12, 8, 0, COLOR.inkSoft, 0); },
+  mon_dungeon8(g) { poly(g, [6, BASE, 22, BASE - 30, 48, BASE - 46, 74, BASE - 30, 90, BASE], COLOR.primaryDeep); for (const [x, y] of [[18, 10], [32, 22], [48, 30], [64, 22], [78, 10], [40, 10], [58, 12], [26, 6], [70, 4]]) dot(g, x, BASE - y, 6, COLOR.primary, 2); poly(g, [28, BASE - 50, 28, BASE - 84, 38, BASE - 70, 48, BASE - 90, 58, BASE - 70, 68, BASE - 84, 68, BASE - 50], COLOR.primary); dot(g, 48, BASE - 62, 5, COLOR.cardRed, 2); for (const x of [36, 60]) dot(g, x, BASE - 60, 3.5, COLOR.teamA, 1.5); for (const x of [28, 48, 68]) dot(g, x, BASE - (x === 48 ? 92 : 86), 3, COLOR.primaryLight, 1.5); },
+};
+Object.assign(MON, MON_MORE);
 /** 석상의 몸 (서바이벌 보스 석상의 바탕) */
 function statue(g: G, fill: number) {
   box(g, 30, BASE - 48, 36, 36, 10, fill);

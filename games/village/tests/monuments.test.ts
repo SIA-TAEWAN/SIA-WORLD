@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUILDING } from '../src/data/buildings';
 import { GAMES, MONUMENTS, visibleMonuments } from '../src/data/monuments';
@@ -27,6 +29,19 @@ describe('기념물 화면: 닫힌 게임의 기념물 감추기', () => {
     const list = visibleMonuments({ ...open, volleyball: false }, false, []);
     expect(list.some((m) => m.game === 'volley')).toBe(false);
     expect(GAMES.find((g) => g.id === 'volley')?.world).toBe('volleyball');
+  });
+  it('GAMES.world 는 shared/games.js 의 게임 id 다 (오늘의 도전 묶음만 빼고) · 게임마다 기념물이 있다', () => {
+    const src = readFileSync(fileURLToPath(new URL('../../../shared/games.js', import.meta.url)), 'utf8');
+    const ids = new Set([...src.matchAll(/^\s*\{ id: '(\w+)', name:/gm)].map((m) => m[1]));
+    for (const g of GAMES) if (g.world !== 'daily') expect(ids.has(g.world), g.world).toBe(true);
+    for (const g of GAMES) expect(MONUMENTS.some((m) => m.game === g.id), g.id).toBe(true);
+    for (const m of MONUMENTS) expect(GAMES.some((g) => g.id === m.game), m.id).toBe(true);
+  });
+  it('2026-12-07 에 더한 15개 게임: 닫히면 그 게임의 기념물 둘이 감춰진다', () => {
+    for (const w of ['tower', 'card', 'ace', 'pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'wall', 'nyang', 'walk', 'bubble', 'war', 'dungeon']) {
+      const list = visibleMonuments({ [w]: false }, false, []);
+      expect(MONUMENTS.length - list.length, w).toBe(2);
+    }
   });
   it('설명에 게임 이름이 들어 있다 (끝없는 길 · 끝없는 탑)', () => {
     expect(BUILDING.mon_charge_road.desc).toBe('시아돌격대 끝없는 길 1,000m 기념');
