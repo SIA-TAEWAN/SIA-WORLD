@@ -494,7 +494,7 @@ async function startStage(id) {
     const why = err && err.message;
     if (why === 'locked stage') { api.state().then(st => { takeState(st); if (!G) renderMap(); }).catch(() => {}); }
     if (why === 'no lives') { lives = 0; if (!lifeAt) lifeAt = Date.now() + REGEN_SEC * 1000; api.state().then(st => takeLives(st.lives, st.nextLife)).catch(() => {}); }
-    popup('<h3>시작하지 못했어요</h3><div class="chap">' + (why === 'locked stage' ? '아직 열리지 않은 스테이지예요' : why === 'no lives' ? '목숨이 없어요. 20분마다 1개씩 차요' : '인터넷 연결을 확인하고 다시 시도해 주세요') + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); toMap(); }; });
+    popup('<h3>시작하지 못했어요</h3><div class="chap">' + (why === 'locked stage' ? '아직 열리지 않은 스테이지예요' : why === 'no lives' ? '목숨이 없어요. 20분마다 1개씩 차요' : why === 'game closed' ? '지금은 닫혀 있는 게임이에요' : '인터넷 연결을 확인하고 다시 시도해 주세요') + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); toMap(); }; });
     return;
   }
   starting = false; swaps = 0; moveLog = [];

@@ -1187,6 +1187,15 @@ describe('AI (보통)', () => {
     expect(aiOf(mk([], [...hand4, 'm12-tti'], 2))).toEqual({ type: 'stop' }); // 2고
     expect(aiOf(mk([], [...hand4, 'm12-tti'], 1))).toEqual({ type: 'go' });
   });
+  it('고/스톱에서 시간이 다 되면 AI 가 고를 고를 판이어도 언제나 스톱', () => {
+    const hand5 = ['m10-pi1', 'm05-pi1', 'm07-pi1', 'm11-pi1', 'm12-tti'];
+    const s = play(makeTestState({
+      hands: [hand5, ['m05-tti']], floor: ['m10-pi2'], pile: ['m03-pi1', 'm03-pi2'],
+      captured: [WIN7, []], go: [0, 0], goScore: [0, 0],
+    }), 0, 'm10-pi1');
+    expect(aiOf(s)).toEqual({ type: 'go' });
+    expect(matgo.timeout(s, 0, seededRng(1))).toEqual({ type: 'stop' });
+  });
   it('차례가 아닌 자리의 AI 호출·timeout은 EngineError', () => {
     const s = makeTestState({ hands: [['m01-pi1'], ['m02-pi1']], floor: [], pile: ['m03-pi1'] });
     expect(() => aiOf(s, 1)).toThrow(EngineError);

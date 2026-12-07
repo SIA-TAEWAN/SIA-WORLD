@@ -175,34 +175,39 @@ function sendPiece() {
 
 /**
  * 판 끝: 남은 기록을 마지막 조각으로 보내고 (판 번호를 비워서 두 번 보내지 않게) 서버 답을 기다린다.
- * 서버가 다시 돌려 센 기록 · 시아코인. 연습이면 null. 못 보냈으면 까닭을 알리고 null
+ * 서버가 끝 조각까지 받았으면 true. 연습이면 false. 못 보냈으면 까닭을 알리고 false
  */
-async function endRun(): Promise<ChunkAnswer | null> {
+async function endRun(): Promise<boolean> {
   const sender = run.sender, rec = scene.rec;
-  if (!run.id || !sender) return null;
+  if (!run.id || !sender) return false;
   run.id = ''; run.info = null; run.sender = null; scene.rec = null;
   const { log, ticks } = rec ? rec.take() : { log: '', ticks: 0 };
   await sender.push({ log, ticks, final: true });
   if (!sender.finished) {
     if (sender.stalled) await sender.retry();
-    if (!sender.finished) { toast('기록을 보내지 못했어요 · ' + reasonText(sender.dead ?? new Error())); return null; }
+    if (!sender.finished) { toast('기록을 보내지 못했어요 · ' + reasonText(sender.dead ?? new Error())); return false; }
   }
-  const r = sender.last!;
-  if (r.gotCoin) toast(`시아코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
+  // 끝 조각이 닿았는데 답만 잃은 경우('already finished')에는 last 가 없거나 앞 조각의 답이다 → 기록은 남은 것으로 치고 서버 상태만 다시 읽는다
+  const r = sender.last;
+  if (r?.final && r.gotCoin) toast(`시아코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
   await syncState().catch(() => {});
-  return r;
+  return true;
 }
 
-/** 결과 창의 '기록 확인 중…' 줄 (서버 판일 때만) */
-const VERIFY_NOTE = '<div class="note" id="verifyNote">기록 확인 중…</div>';
-/** 판 끝을 보내고 결과 창의 '기록 확인 중…' 을 바꾼다 */
-function finishRun(done: (r: ChunkAnswer) => string = () => '기록을 남겼어요') {
-  void endRun().then(r => {
-    const el = document.getElementById('verifyNote');
+/** 결과 창의 '기록 확인 중…' 줄 번호 (판 끝마다 하나씩 · 앞 판의 늦은 답이 다음 결과 창에 쓰지 않게) */
+let noteSeq = 0;
+/** 결과 창의 '기록 확인 중…' 줄 (서버 판일 때만 · 바로 앞 finishRun 의 줄) */
+const verifyNote = () => `<div class="note" id="verifyNote${noteSeq}">기록 확인 중…</div>`;
+/** 판 끝을 보내고 그 판 결과 창의 '기록 확인 중…' 을 바꾼다 */
+function finishRun() {
+  const id = 'verifyNote' + (++noteSeq);
+  const note = (ok: boolean) => {
+    const el = document.getElementById(id);
     if (!el) return;
-    if (r) el.textContent = done(r);
+    if (ok) el.textContent = '기록을 남겼어요';
     else el.remove();
-  });
+  };
+  endRun().then(note, () => note(false));
 }
 // ---------------- 타이틀 ----------------
 /** 화면을 옮길 때마다 올린다 (늦게 온 서버 응답이 옛 화면의 동작을 하지 않게) */
@@ -484,7 +489,7 @@ function over(s: HudState) {
     popup(`<h3>${best ? '새 기록!' : '끝났어요'}</h3>
       <div class="chap">끝없는 모드 · 격추 ${s.kills} · ${s.score.toLocaleString()}점</div>
       <div class="total">${mmss(sec)}</div>
-      <div class="note">최장 ${mmss(Math.max(sec, progress.endlessBest))} 버팀</div>${server ? VERIFY_NOTE : ''}
+      <div class="note">최장 ${mmss(Math.max(sec, progress.endlessBest))} 버팀</div>${server ? verifyNote() : ''}
       <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('endless', () => startScript(ENDLESS_STAGE, 1)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
@@ -497,7 +502,7 @@ function over(s: HudState) {
     popup(`<h3>격추당했어요</h3>
       <div class="chap">보스 러시 · ${sim.bossKills} / ${RUSH.length} 격파 · ${mmss(s.seconds)}</div>
       <div class="total">${s.score.toLocaleString()}</div>
-      <div class="note">보스 러시 기록은 끝까지 깼을 때 시간으로 남아요</div>${server ? VERIFY_NOTE : ''}
+      <div class="note">보스 러시 기록은 끝까지 깼을 때 시간으로 남아요</div>${server ? verifyNote() : ''}
       <div class="col"><button class="btn primary" id="again" type="button">다시 하기 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
       el.querySelector('#again')!.addEventListener('click', () => void startServerRun('rush', () => startScript(RUSH_STAGE, 3)));
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
@@ -514,7 +519,7 @@ function over(s: HudState) {
   if (server) finishRun();
   popup(`<h3>격추당했어요</h3>
     <div class="chap">${stageName(run.stage)} · ${mmss(s.seconds)} · 격추 ${s.kills}</div>
-    <div class="total">${s.score.toLocaleString()}</div>${server ? VERIFY_NOTE : ''}
+    <div class="total">${s.score.toLocaleString()}</div>${server ? verifyNote() : ''}
     <div class="note">${canContinue ? '이어하면 이 자리에서 다시 시작해요. 점수는 0부터, 랭킹에는 지금 점수가 남아요' : run.mode === 'arcade' ? `${DIFFICULTY[progress.difficulty].label} 최고 ${Math.max(progress.best[progress.difficulty], run.rankScore).toLocaleString()}` : '연습 기록이 남았어요'}</div>
     <div class="col">${canContinue ? '<button class="btn primary" id="cont" type="button">이어하기 (1회) ▶</button><button class="btn" id="giveUp" type="button">그만하기</button>'
       : `<button class="btn primary" id="again" type="button">${run.mode === 'arcade' ? '처음부터 다시 ▶' : '다시 하기 ▶'}</button><button class="btn" id="toTitle" type="button">타이틀로</button>`}</div>`, el => {
@@ -564,7 +569,7 @@ function clear(sim: Sim) {
     popup(`<h3>${full ? '보스 러시 완주!' : '보스 러시 끝'}</h3>
       <div class="chap">보스 ${RUSH.length}마리 · ${t.total.toLocaleString()}점</div>${tally}
       <div class="total" id="total">0:00</div>
-      <div class="note">${!full ? `도망간 보스가 ${sim.fled}마리라 기록은 남지 않아요` : best ? '새 최단 기록!' : '최단 ' + mmss(progress.rushBest)}</div>${server ? VERIFY_NOTE : ''}
+      <div class="note">${!full ? `도망간 보스가 ${sim.fled}마리라 기록은 남지 않아요` : best ? '새 최단 기록!' : '최단 ' + mmss(progress.rushBest)}</div>${server ? verifyNote() : ''}
       <div class="col"><button class="btn primary" id="toTitle" type="button">타이틀로 ▶</button></div>`, el => {
       el.querySelector('#toTitle')!.addEventListener('click', showTitle);
       countUp(el, sec, mmss);
@@ -584,7 +589,7 @@ function clear(sim: Sim) {
   const u = unlocked ? SHIPS[unlocked] : null;
   popup(`<h3>${arcade && last ? '요괴왕을 물리쳤어요!' : '스테이지 클리어!'}</h3>
     <div class="chap">${stageName(n)} · ${mmss(t.frames / 60)}</div>${tally}
-    <div class="total" id="total">0</div>${server ? VERIFY_NOTE : ''}
+    <div class="total" id="total">0</div>${server ? verifyNote() : ''}
     ${u ? `<div class="unlock"><img src="${face(u.id)}" alt=""><div>${u.name}가 열렸어요!<small>조종사 ${u.pilot} · ${u.shotText}</small></div><span class="tag">NEW</span></div>` : ''}
     ${arcade && n === LIMITS.catNeed && !progress.catOwned ? '<div class="note">고양이호를 시아코인 80개로 살 수 있어요 (기체 고르기에서)</div>' : ''}
     ${arcade && last ? `<div class="note">${run.continued ? `이어하기 전 점수 ${run.rankScore.toLocaleString()}점이 기록돼요` : '보스 러시가 열렸어요!'}</div>` : ''}

@@ -40,7 +40,8 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   const today = localDailyDay();
   const banner = weekendBanner(ev, { isAdmin: !!user?.isAdmin });
   slot.replaceChildren(...notes.map((r) => dailyTopNotice(r, today)), ...(banner ? [banner.el] : []));
-  if (banner) timer = window.setInterval(banner.tick, 60_000);
+  // 1분마다 남은 시간을 고치고, 주말이 끝나면 배너를 거두고 멈춘다
+  if (banner) timer = window.setInterval(() => { if (!banner.tick()) { clearInterval(timer); timer = 0; } }, 60_000);
   // 주말 보상을 방금 받았으면 지갑 숫자를 서버 값으로 (1위 보상은 밤사이 이미 지갑에 들어가 있다)
   if (ev?.granted === true && Number.isFinite(Number(ev.siaCoins))) onCoins?.(Number(ev.siaCoins));
 }

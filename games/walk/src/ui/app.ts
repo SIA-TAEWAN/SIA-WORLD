@@ -339,7 +339,8 @@ export function startApp(opts: AppOpts) {
 
   // ---------- 판 ----------
   /** hidden = 페이지를 떠나며(pagehide) 보낸 판 (bfcache 로 돌아오면 치운다) */
-  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean } | null = null;
+  /** finishing = 끝난 판의 finish 답을 받아 반영하기까지 (다시 · 다음은 이걸 기다린 뒤 시작해야 다음 판이 열려 있고 목숨 수가 맞다) */
+  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean; finishing?: Promise<void> } | null = null;
   let starting = false;
   /** 판 시작을 보낼 때마다 +1: 늦게 온 finish 답이 그 뒤 시작으로 줄어든 목숨을 덮어쓰지 않게 */
   let startSeq = 0;
@@ -462,11 +463,13 @@ export function startApp(opts: AppOpts) {
     else bgm('lose');
     // 결과 창을 먼저 (기기에서 센 점수), 서버 답은 오는 대로 채운다
     const pend = api.finish(makeReport(p.start, log)).catch(() => null);
-    showEnd(p.stage, undefined, p.play, why);
     const seq = startSeq;
-    const res = await pend;
-    applyResult(res, seq);
-    if (playing === p) fillServer(p.stage, res);
+    p.finishing = pend.then(res => {
+      applyResult(res, seq);
+      if (playing === p) fillServer(p.stage, res);
+    });
+    showEnd(p.stage, undefined, p.play, why);
+    await p.finishing;
   }
 
   /** seq = 보낼 때의 startSeq. 그 사이 새 판을 시작했으면 목숨은 시작 답(더 새것)을 그대로 둔다 */
@@ -535,13 +538,25 @@ export function startApp(opts: AppOpts) {
     };
     pop.querySelector('#eMap')?.addEventListener('click', () => { sfx('click'); leave('map'); });
     pop.querySelector('#eHome')?.addEventListener('click', () => { sfx('click'); leave('title'); });
+    let going = false;
     const again = (n: number | null) => {
       sfx('click');
+      if (going) return;
       if (lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
       enterLandscape();
-      play.destroy();
-      playing = null;
-      void begin(n);
+      // 끝난 판의 기록이 아직 가는 중이면 그 답(깬 판 · 목숨)을 받은 뒤 시작한다 (먼저 시작하면 다음 판이 'locked' 로 막히던 것)
+      const mine = playing?.play === play;
+      const wait = mine ? playing!.finishing : undefined;
+      going = true;
+      void (async () => {
+        if (wait) await wait;
+        // 기다리는 사이 지도 · 처음으로 나갔으면 시작하지 않는다
+        if (mine && playing?.play !== play) { going = false; return; }
+        play.destroy();
+        if (mine) playing = null;
+        await begin(n);
+        going = false;
+      })();
     };
     pop.querySelector('#eAgain')?.addEventListener('click', () => again(stage));
     pop.querySelector('#eNext')?.addEventListener('click', () => {

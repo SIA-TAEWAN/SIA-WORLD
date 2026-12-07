@@ -77,6 +77,9 @@ export const REASON: Record<string, string> = {
   'no run': '판을 찾지 못했어요',
   'not host': '이 판을 보낼 수 없어요',
   'bad result': '기록이 이상해서 서버가 받지 않았어요',
+  'bad run': '판 정보가 이상해서 서버가 받지 않았어요',
+  'bad seq': '기록 순서가 맞지 않아 서버가 받지 않았어요',
+  'not admin': '관리자만 할 수 있어요',
   'no partner': '친구가 판에 들어오지 않았어요',
   'not duo': '둘이 하는 판이 아니에요',
   'own run': '내가 만든 판이에요',
@@ -87,7 +90,7 @@ export const REASON: Record<string, string> = {
 export const reasonText = (e: unknown) => (e instanceof ApiError ? REASON[e.message] ?? e.message : '서버에 연결하지 못했어요');
 
 const KNOWN = ['need login', 'game closed', 'bad mode', 'bad class', 'old rules', 'bad log', 'too fast', 'too late', 'already finished', 'stale seq', 'no run', 'not host',
-  'no partner', 'bad result', 'bad run', 'bad seq', 'not duo', 'own run', 'same class', 'started', 'full'];
+  'no partner', 'bad result', 'bad run', 'bad seq', 'not duo', 'own run', 'same class', 'started', 'full', 'not admin'];
 const rejectOf = (msg: string) => KNOWN.find((k) => msg.includes(k)) ?? null;
 
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);

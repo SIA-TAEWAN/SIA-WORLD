@@ -489,7 +489,7 @@
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
     import { CAT, CAT_PRICE } from './shared/characters.js';
     // 내 프로필 · 칭호 · 업적 알림 · 꾸미기 (닉네임 알약을 누르면 프로필, 닉네임 바꾸기는 프로필 안의 ✏️)
-    import { mountLobbyProfile, unmountLobbyProfile } from './shared/profile.js';
+    import { mountLobbyProfile, unmountLobbyProfile, recheckLobbyAchievements } from './shared/profile.js';
     import { currentTheme, isXmas, mountSeason, themeArt } from './shared/season.js';
     // 계절 꾸미기: 봄 벚꽃잎 · 여름 비눗방울 · 가을 단풍잎 · 겨울 눈 (특별 기간 테마가 먼저) + 로고 옆 그림 글자
     {
@@ -1094,7 +1094,8 @@
       // 메모리에 머무는 동안 끊긴 실시간 구독을 다시 잇는다 (같은 사람이라도)
       stopWatchingWorld();
       startWatchingWorld(was);
-      void loadWallet(was);
+      // 그 사이 게임에서 깬 업적도 다시 확인한다 (지갑을 다시 읽은 뒤에)
+      recheckLobbyAchievements(loadWallet(was));
       // 공지도 여기서 다시 읽는다 (bfcache 복귀 때는 visibilitychange 가 안 올 수 있다)
       void loadNotice();
       refreshGameOpen(was);
@@ -1148,6 +1149,13 @@
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
     }
+    // 프로필 꾸미기 상점에서 시아코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
+    window.addEventListener('sia:coins', (e) => {
+      const d = /** @type {CustomEvent} */ (e).detail;
+      if (!me || !wallet || d?.userId !== me.userId || !Number.isFinite(Number(d.siaCoins))) return;
+      wallet = { ...wallet, siaCoins: Number(d.siaCoins) };
+      renderWallet();
+    });
     document.querySelectorAll('.refill').forEach((b) =>
       b.addEventListener('click', async () => {
         b.disabled = true;

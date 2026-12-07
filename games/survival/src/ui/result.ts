@@ -126,6 +126,10 @@ export function showResult(r: GameResult) {
       if (LOCAL_MODE) {
         el.innerHTML = `📅 오늘의 점수 <b>${dailyScore(r).toLocaleString()}</b> · 테스트 모드에는 순위가 없어요`;
         el.classList.remove('hidden');
+      } else if (typeof s === 'object' && s.daily?.late) {
+        // 그날 1위 정산이 끝난 뒤 들어온 판: 순위에 들어가지 않았다
+        el.innerHTML = '📅 그날 오늘의 도전 정산이 끝나 기록되지 않았어요';
+        el.classList.remove('hidden');
       } else if (typeof s === 'object') {
         const day = s.daily?.day ?? daily;
         const improved = s.daily?.improved === true;
@@ -156,16 +160,18 @@ export function showResult(r: GameResult) {
         ? '기록이 정상 범위를 벗어나 랭킹에는 오르지 않아요'
         : r.time < LIMITS.count_min_time
           ? daily
-            ? s.daily || LOCAL_MODE
+            ? (s.daily && !s.daily.late) || LOCAL_MODE
               ? `${LIMITS.count_min_time}초를 버티지 못해 엽전은 받지 못했어요 (오늘 순위에는 들어가요)`
               : `${LIMITS.count_min_time}초를 버티지 못해 엽전도 못 받고 오늘 순위에도 들어가지 않았어요`
             : `${LIMITS.count_min_time}초를 버티지 못한 판이라 기록과 엽전에 들어가지 않았어요`
           : s.lowKills
           ? '요괴를 너무 적게 잡은 판이라 기록과 엽전에 들어가지 않았어요'
           : daily
-          ? s.daily || LOCAL_MODE
+          ? (s.daily && !s.daily.late) || LOCAL_MODE
             ? '오늘의 도전 기록은 오늘 순위에만 남아요. 몇 번이든 다시 도전할 수 있어요'
-            : '너무 늦게 올라간 판이라 오늘 순위에는 들어가지 않았어요'
+            : s.daily?.late
+              ? '그날 오늘의 도전 정산이 끝나 순위에는 들어가지 않았어요'
+              : '너무 늦게 올라간 판이라 오늘 순위에는 들어가지 않았어요'
           : capped
           ? `무한 모드는 한 판에 ${endlessCoinCap(r.map).toLocaleString()}닢까지 받아요`
           : hell

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, memoryStore, GRACE_MS, ROOM_STALE_MS } from '../../../supabase/functions/_shared/wall/server.ts';
+import { act, memoryStore, GRACE_MS, INVITE_STALE_MS, REMATCH_MS, ROOM_STALE_MS } from '../../../supabase/functions/_shared/wall/server.ts';
 import { TURN_MS, plainMoves, type Seat } from '../../../supabase/functions/_shared/wall/rules.ts';
 import { aiRng, decide } from '../../../supabase/functions/_shared/wall/ai.ts';
 
@@ -92,6 +92,38 @@ describe('1:1 방', () => {
     await act(store, 'a', 'create', {});
     tick(ROOM_STALE_MS + 1);
     expect((await act(store, 'b', 'lobby')).rooms).toEqual([]);
+  });
+  it('초대 링크로는 방장이 링크를 보내느라 잠시 안 보여도 들어갈 수 있다 (10분까지)', async () => {
+    const { store, tick } = world();
+    const id = (await act(store, 'a', 'create', {})).game!.id;
+    tick(ROOM_STALE_MS + 5_000);
+    expect((await act(store, 'b', 'join', { id })).game!.guest).toBe('b');
+    const id2 = (await act(store, 'a', 'create', {})).game!.id;
+    tick(INVITE_STALE_MS + 1);
+    await expect(act(store, 'c', 'join', { id: id2 })).rejects.toThrow('room closed');
+  });
+  it('다른 판을 열어 두던 판이 기권되면 상대의 재대결은 막힌다', async () => {
+    const { store } = world();
+    const id = (await act(store, 'a', 'create', {})).game!.id;
+    await act(store, 'b', 'join', { id });
+    await act(store, 'a', 'start', { id });
+    await act(store, 'a', 'ai', { level: 'easy' });
+    const g = (await act(store, 'b', 'state', { id })).game!;
+    expect(g.state!.result).toMatchObject({ winner: 1, reason: 'leave' });
+    expect(g.rematch).toEqual(['x:a']);
+    await expect(act(store, 'b', 'rematch', { id })).rejects.toThrow('opponent left');
+  });
+  it('끝난 지 오래된 판의 재대결 표로는 새 판을 열지 않는다', async () => {
+    const { store, tick } = world();
+    const id = (await act(store, 'a', 'create', {})).game!.id;
+    await act(store, 'b', 'join', { id });
+    await act(store, 'a', 'start', { id });
+    const s = store.rows.get(id)!;
+    store.rows.set(id, { ...s, status: 'done', done_at: s.started_at, deadline: null, state: { ...s.state!, phase: 'end', result: { score: [1, 0], winner: 0, reason: 'normal' } } });
+    await act(store, 'a', 'rematch', { id });
+    tick(REMATCH_MS + 1);
+    await expect(act(store, 'b', 'rematch', { id })).rejects.toThrow('rematch expired');
+    expect([...store.rows.values()].filter((r) => r.status === 'playing')).toEqual([]);
   });
 });
 

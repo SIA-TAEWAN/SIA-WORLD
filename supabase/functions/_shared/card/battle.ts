@@ -863,11 +863,12 @@ function hurtHero(run: RunState, b: Battle, n: number, ev: SimEvent[]) {
   const blocked = Math.min(b.block, n);
   b.block -= blocked;
   ev.push({ e: 'hit', to: 'hero', n: n - blocked, blocked, from: 'status' });
-  if (n - blocked > 0) loseHp(run, b, n - blocked, ev, 'status');
+  // 위에서 막은 양까지 담은 hit 를 이미 보냈으니 loseHp 는 다시 보내지 않는다 (화면에 피해가 두 번 뜨지 않게, 결과는 같다)
+  if (n - blocked > 0) loseHp(run, b, n - blocked, ev, 'status', true);
 }
 
-function loseHp(run: RunState, b: Battle, n: number, ev: SimEvent[], from: 'status' | number) {
-  if (from === 'status') ev.push({ e: 'hit', to: 'hero', n, blocked: 0, from: 'status' });
+function loseHp(run: RunState, b: Battle, n: number, ev: SimEvent[], from: 'status' | number, shown = false) {
+  if (from === 'status' && !shown) ev.push({ e: 'hit', to: 'hero', n, blocked: 0, from: 'status' });
   const before = run.hp;
   run.hp -= n;
   if (run.hp <= 0) {

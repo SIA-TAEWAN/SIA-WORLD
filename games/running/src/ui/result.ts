@@ -140,7 +140,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
       } else el.innerHTML = best === null ? '' : `<span class="soft">최고 ${formatTime(best)}초</span>`;
-      if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달리는 도중 화면을 가리거나 다른 앱으로 가면 기록이 인정되지 않아요' : '서버에 기록을 올리지 못했어요'}</span>`);
+      if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달린 시간이 서버 시계와 맞지 않아 기록이 인정되지 않았어요 (달리는 도중 화면을 가리거나 다른 앱으로 가면 그래요)' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }
 

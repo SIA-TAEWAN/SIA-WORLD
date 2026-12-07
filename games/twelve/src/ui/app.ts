@@ -44,7 +44,7 @@ import {
   type TwelveProfile,
 } from '../game/progress';
 import { forSale, scrapOf, shopTier } from '../game/rules';
-import { InputLog, TWELVE_REPLAY, newMapRun, newTowerFloor, reportOf, towerNext, towerTime, type RunInit } from '../game/replay';
+import { InputLog, REPLAY, TWELVE_REPLAY, newMapRun, newTowerFloor, reportOf, towerNext, towerTime, type RunInit } from '../game/replay';
 import { STAR_CHEST, STAR_NO_DEATH, STAR_TIME, type RunState } from '../game/sim';
 import { applyTowerFloor, beginTower, startFloors, type TowerFloorResult, type TowerRun } from '../game/tower';
 import { ApiError, buyLocalCat, localCatOwned, type TwelveApi } from '../net/api';
@@ -838,9 +838,11 @@ async function startMap(map: MapDef, deaths: number) {
   let runId = '';
   let seed = (Math.random() * 0x7fffffff) >>> 0;
   let init: RunInit | null = null;
+  // 못 보낸 결과가 있으면 start 가 먼저 보낸다 (조각이 많으면 몇 초 걸린다): 그동안 멈춘 듯 보이지 않게 알린다
+  const sending = !DEV_PLAY && api.pending() > 0 ? overlay('<div class="card pop"><div class="spinner"></div><p class="soft center">기록 올리는 중…</p></div>') : null;
   try {
     if (!DEV_PLAY) {
-      const st = await api.start(map.id, profile.mode, profile.hero);
+      const st = await api.start(map.id, profile.mode, profile.hero).finally(() => sending?.remove());
       ({ run: runId, seed } = st);
       init = st.init ?? null;
       // 시작 전에 못 보낸 결과를 먼저 보냈다: 그 결과가 반영된 프로필로 판을 연다 (장비·물약·결과 화면의 '다음 맵')
@@ -943,6 +945,8 @@ interface PlayOpts {
   rec: InputLog;
   /** 간격마다 (입력 조각 보내기) */
   onTick?: () => void;
+  /** 이 간격 수까지만 돈다 (탑 한 층 — 넘으면 서버가 기록을 받지 못한다). 닿으면 쓰러진 것처럼 판을 끝낸다 */
+  maxTicks?: number;
   /** 경험치 막대가 이 판에서 얻은 만큼 차는지 (탑은 경험치가 없다) */
   exp: boolean;
   /** 시간 알약 */
@@ -1097,6 +1101,11 @@ function playRun(run: RunState, o: PlayOpts) {
       // 판이 도는 동안의 입력은 기록에 적고, 적은 그대로(눈금에 맞춘 것)를 전투에 넣는다 — 서버가 같은 입력으로 다시 돌린다
       input: () => {
         if (run.phase !== 'play') return ctl.input;
+        // 시간 한도: 이 간격은 적지도 돌리지도 않고 끝낸다 (step 은 'play' 가 아니면 아무것도 하지 않는다)
+        if (o.maxTicks && o.rec.ticks >= o.maxTicks) {
+          run.phase = 'dead';
+          return ctl.input;
+        }
         const inp = o.rec.push(ctl.input);
         o.onTick?.();
         return inp;
@@ -1321,15 +1330,26 @@ function playFloor(t: TowerPlay, stock: number[][], carry: { hp: number; mp: num
   t.rec = new InputLog();
   if (LOCAL_MODE) (window as unknown as { __twelve?: RunState }).__twelve = run;
   const kind = floorKind(t.floor);
+  // 한 층은 서버가 REPLAY.floorTicks(10분)까지만 다시 돌려 본다: 그 1초 앞에서 끝내고, 1분 남으면 알린다
+  const limit = REPLAY.floorTicks - 60;
+  const warnAt = limit - 60 * 60;
+  const rec = t.rec;
   playRun(run, {
     title: `🗼 ${t.floor}층${kind === 'boss' ? ' 보스' : kind === 'elite' ? ' 정예' : ''}`,
-    rec: t.rec,
+    rec,
+    maxTicks: limit,
+    onTick: () => {
+      if (rec.ticks === warnAt) toast('이 층에 너무 오래 있었어요. 1분 안에 못 깨면 판이 끝나요', 4000);
+    },
     exp: false,
-    time: (s) => ({ text: `⏱ ${time(t.base + t.played + s.t)}`, late: false }),
+    time: (s) => ({ text: `⏱ ${time(t.base + t.played + s.t)}`, late: rec.ticks >= warnAt }),
     quitNote: '그만하면 이 판은 여기서 끝나요. 지금까지 받은 것은 그대로예요',
     locked: () => t.sending,
-    onQuit: (s) => endTowerPlay(t, s.used, '', false, t.rec.encode()),
-    onEnd: (s) => (s.phase === 'clear' ? floorCleared(t, s) : endTowerPlay(t, s.used, '', false, t.rec.encode())),
+    onQuit: (s) => endTowerPlay(t, s.used, '', false, rec.encode()),
+    onEnd: (s) =>
+      s.phase === 'clear'
+        ? floorCleared(t, s)
+        : endTowerPlay(t, s.used, rec.ticks >= limit ? '한 층에서 10분이 다 되어 이 판을 끝냈어요' : '', false, rec.encode()),
   });
 }
 
@@ -1417,8 +1437,10 @@ async function endTowerPlay(t: TowerPlay, used: number[][], note: string, force 
     try {
       const p = await api.towerEnd(t.run, used.length ? used.map((r) => [...r]) : [[0, 0, 0], [0, 0, 0]], log);
       if (p) profile = view(p);
-    } catch {
-      /* 이미 끝난 판이면 그대로 둔다 */
+      else note ||= '연결이 불안정해서 판 끝을 서버에 알리지 못했어요 (깬 층의 기록은 저장됐어요)';
+    } catch (e) {
+      // 이미 끝난 판이면 그대로 둔다. 그 밖의 거절은 알린다 (예전에는 조용히 넘겨 물약 수가 어긋난 채로 보였다)
+      if (!(e instanceof ApiError && /already finished|no run/.test(e.message))) toast(`판 끝을 기록하지 못했어요: ${errText(e)}`, 3500);
     }
   }
   const reached = t.floor - 1;

@@ -72,10 +72,11 @@ export function runAction(s0: GameState, action: string, args: readonly unknown[
   const s = cloneState(s0);
   const before = JSON.stringify(s0.world);
   settle(s, t);
-  // 그냥 읽기에서 '내 접속 시각'만 바뀐 것은 1시간에 한 번만 저장한다 (모두가 같은 땅 한 줄을 쓰니 부딪힘을 줄인다)
   const r = ACTIONS[action](s, args, t, ctx) ?? {};
   let worldChanged = JSON.stringify(s.world) !== before;
-  if (action === 'state' && worldChanged) {
+  // 어떤 동작이든 '내 접속 시각'만 바뀐 것은 1시간에 한 번만 저장한다 (모두가 같은 땅 한 줄을 쓰니 부딪힘을 줄인다).
+  // 땅의 다른 것이 바뀌었으면 접속 시각도 함께 적는다 (어차피 다시 쓰므로)
+  if (worldChanged) {
     const probe = cloneState(s);
     probe.world.seen[s.me] = s0.world.seen[s.me] ?? -1;
     if (JSON.stringify(probe.world) === before && t - (s0.world.seen[s.me] ?? 0) < 3_600_000) {

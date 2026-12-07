@@ -236,7 +236,8 @@ export function startApp(opts: AppOpts) {
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
     if ((phase as Phase) === 'play' && W !== w && !passedBest && dailyDay === day) {
-      bestAtStart = Math.max(bestAtStart, day ? (res?.daily?.best ?? w.score) : info.best);
+      // 오늘의 판: 서버가 순위에 둔 기록만 (검사에 걸린 판 · 정산이 끝나 기록되지 않은 판 · 거절된 판의 점수는 넣지 않는다)
+      bestAtStart = Math.max(bestAtStart, day ? (res ? (res.daily?.best ?? bestAtStart) : why ? bestAtStart : w.score) : info.best);
     }
     if ((phase as Phase) === 'home') renderHome();
     if (phase !== 'result' || W !== w) return;
@@ -245,8 +246,9 @@ export function startApp(opts: AppOpts) {
   }
   function renderResult(w: World, res: FinishResult | null, waiting: boolean, why = '') {
     const day = dailyDay;
-    const newBest = day ? (res ? !!res.daily?.improved && res.verified : w.score > bestAtStart) : res ? res.newBest : w.score > bestAtStart;
-    const best = day ? (res?.daily?.best ?? Math.max(bestAtStart, w.score)) : res ? res.best : Math.max(bestAtStart, w.score);
+    const newBest = res ? (day ? !!res.daily?.improved && res.verified : res.newBest) : !why && w.score > bestAtStart;
+    // 오늘 최고: 서버가 순위에 둔 기록 (late · 검사에 걸린 판이면 이번 점수를 넣지 않는다). 거절된 판도 넣지 않는다
+    const best = res ? (day ? (res.daily?.best ?? bestAtStart) : res.best) : why ? bestAtStart : Math.max(bestAtStart, w.score);
     let rankLine = '';
     if (waiting) rankLine = '<div class="note">기록을 확인하는 중…</div>';
     else if (res && !res.verified) rankLine = '<div class="note bad">기록 검사에 걸려 랭킹에 넣지 않았어요</div>';

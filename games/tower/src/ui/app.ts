@@ -183,7 +183,12 @@ function title() {
   document.getElementById('to-cp')?.addEventListener('click', () => {
     sfx('click');
     // 서버에 그 층을 열어 두면 진행의 층도 바뀐다 (다른 기기에서도 체크포인트부터)
-    void openRun(ctx.data.checkpoint).then(() => title());
+    if (starting || cur) return;
+    starting = true;
+    app().querySelectorAll<HTMLButtonElement>('.menu-btns button').forEach((b) => (b.disabled = true));
+    void openRun(ctx.data.checkpoint)
+      .finally(() => (starting = false))
+      .then(() => title());
   });
   document.getElementById('replay')?.addEventListener('click', () => {
     sfx('click');
@@ -213,7 +218,8 @@ function title() {
   if (pending)
     void ctx.api.resend().then((n) => {
       // 다른 기기가 더 진행해 못 보낸 저장을 버렸다 → 옛 진행으로 오르지 않게 서버 상태를 다시 불러온다
-      if (ctx.api.takeStale()) return void reloadNewer();
+      // (시간이 넘어 실패로 보였지만 서버가 이미 받은 기록도 여기로 온다 — 서버 진행을 다시 불러올 뿐)
+      if (ctx.api.takeStale()) return void reloadNewer('저장된 상태를 다시 불러왔어요');
       const el = document.getElementById('pendingNote');
       if (!el) return;
       if (!n) el.remove();
@@ -439,19 +445,33 @@ async function openRun(floor: number | null = null): Promise<RunTicket | null> {
   }
 }
 
+/** play() 가 판을 여는 중 (버튼을 두 번 눌러 판 둘 · Phaser 둘이 생기지 않게) */
+let starting = false;
 async function play(floor: number | null = null) {
+  if (starting || cur) return;
+  if (!ctx.look) return showFirst();
+  starting = true;
+  try {
+    await startPlay(floor);
+  } finally {
+    starting = false;
+  }
+}
+async function startPlay(floor: number | null) {
+  const look = ctx.look;
+  if (!look) return;
+  // 여는 동안 처음 화면 버튼을 모두 막는다 (체크포인트 · 100층 다시 · 이어 오르기 …)
+  const btns = [...app().querySelectorAll<HTMLButtonElement>('.menu-btns button')].filter((b) => !b.disabled);
+  btns.forEach((b) => (b.disabled = true));
+  const ticket = await openRun(floor);
+  if (!ticket) {
+    btns.forEach((b) => (b.disabled = false));
+    return;
+  }
   // HUD 는 새로 그리니 '바뀔 때만 쓰기' 기억도 지운다 (안 그러면 같은 값인 칸이 빈 채로 남는다)
   hudCache.clear();
   titlePreview?.destroy();
   titlePreview = null;
-  if (!ctx.look) return showFirst();
-  const busy = document.getElementById('go') as HTMLButtonElement | null;
-  if (busy) busy.disabled = true;
-  const ticket = await openRun(floor);
-  if (!ticket) {
-    if (busy) busy.disabled = false;
-    return;
-  }
   app().innerHTML = `
     <div class="play">
       <div id="game"></div>
@@ -479,7 +499,7 @@ async function play(floor: number | null = null) {
         <div class="hud-note hidden"></div>
       </div>
     </div>`;
-  const art = await loadArt(ctx.look);
+  const art = await loadArt(look);
   const controls = createControls($('.play'), { onMenu: () => openMenu() });
   $('#menu').addEventListener('click', () => openMenu());
   const game = new Phaser.Game({
@@ -565,10 +585,9 @@ function sendFailCard() {
     b.disabled = true;
     b.textContent = '기록 확인 중…';
     const left = await ctx.api.resend();
-    if (ctx.api.takeStale()) {
-      ov.remove();
-      return void reloadNewer();
-    }
+    // 'stale run': 시간이 넘어 실패로 보였던 기록을 서버는 이미 받아 다음 판을 열었을 수 있다 (다른 기기가 더 오른 때도 같다).
+    // 처음 화면으로 내쫓지 않고 서버에 저장된 진행으로 다음 판을 연다 (openRun 이 서버 진행을 받아 온다)
+    const stale = ctx.api.takeStale();
     if (left) {
       b.disabled = false;
       b.textContent = '다시 보내기';
@@ -577,11 +596,16 @@ function sendFailCard() {
     // 보냈다 → 서버의 진행으로 다음 판을 연다
     const t = await openRun(null);
     if (!t) {
+      if (stale) {
+        ov.remove();
+        return void reloadNewer('저장된 상태를 다시 불러왔어요');
+      }
       b.disabled = false;
       b.textContent = '다시 보내기';
       return;
     }
     ov.remove();
+    if (stale) toast('저장된 진행을 불러와 이어서 올라요', 2400);
     ctx.next = t;
     void startFloor();
   });

@@ -1021,7 +1021,11 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
   }
   // 오늘의 도전: 방금 판이 반영된 오늘 순위에서 내 자리 (기록되지 않았거나 실패하면 숨긴 채로)
   const placeEl = box.querySelector<HTMLElement>('.daily-place');
-  if (placeEl && r?.daily && isDay(r.daily.day)) {
+  if (placeEl && r?.daily?.late) {
+    // 그날 1위 정산이 끝난 뒤 들어온 판: 순위에 들어가지 않았다
+    placeEl.textContent = '그날 오늘의 도전 정산이 끝나 기록되지 않았어요';
+    placeEl.hidden = false;
+  } else if (placeEl && r?.daily && isDay(r.daily.day)) {
     void loadDailyRank(r.daily.day).then((rank) => {
       if (!rank?.mine || !box.isConnected) return;
       // 기록된 날이 서버의 오늘이 아니면(자정을 넘겨 끝난 판) "오늘" 대신 날짜로 (placeText)

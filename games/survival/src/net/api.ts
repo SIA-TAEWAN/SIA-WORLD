@@ -329,7 +329,7 @@ export function createSupabaseApi(
       // 'too early': 판 시작 알림이 늦게 닿았을 때. 조금 뒤에 다시 보내면 통과하므로 버리지 않는다
       // 'too early' · 'need login'(로그인이 풀림)은 보관해 두고 나중에 다시 보낸다
       if (error) return rejected(error) && !/too early|need login/.test(error.message ?? '') ? { outcome: 'rejected', why: error.message } : { outcome: 'failed' };
-      const d = data as { profile?: unknown; result?: Partial<FinishResult>; daily?: { day?: unknown; improved?: unknown; first?: unknown } | null } | null;
+      const d = data as { profile?: unknown; result?: Partial<FinishResult>; daily?: { day?: unknown; improved?: unknown; first?: unknown; late?: unknown } | null } | null;
       if (!d?.result) return { outcome: 'failed' };
       const res = d.result;
       const dl = d.daily;
@@ -345,7 +345,12 @@ export function createSupabaseApi(
             unlockedCharacters: (Array.isArray(res.unlockedCharacters) ? res.unlockedCharacters : []).filter((c) => CHAR_IDS.includes(c)),
             unlockedMaps: (Array.isArray(res.unlockedMaps) ? res.unlockedMaps : []).filter((m) => MAP_INDEX[m] !== undefined),
             // 084: 오늘의 도전 판이 그날 순위에 들어갔으면 (답의 맨 위 'daily' 칸. 옛 서버 답에는 없다)
-            daily: dl && typeof dl.day === 'string' ? { day: dl.day, improved: dl.improved === true, first: dl.first === true } : null,
+            // late: 그날 1위 정산이 끝나 기록되지 않은 판 (improved · first 는 보지 않는다)
+            daily: dl && typeof dl.day === 'string'
+              ? dl.late === true
+                ? { day: dl.day, improved: false, first: false, late: true }
+                : { day: dl.day, improved: dl.improved === true, first: dl.first === true }
+              : null,
           },
         },
       };

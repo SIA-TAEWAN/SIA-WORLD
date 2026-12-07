@@ -210,9 +210,12 @@ export interface RunReport {
 export interface DailyRecord {
   day: string;
   score: number;
-  best: number;
+  /** 순위에 실제로 있는 오늘 내 최고 (late 이고 앞선 기록이 없으면 null) */
+  best: number | null;
   improved: boolean;
   first: boolean;
+  /** 그날 1위 정산이 끝나 기록되지 않은 판 (20261207020550_daily_top_reward.sql) */
+  late?: boolean;
 }
 
 /** 저장 결과 (결과 화면에 보여 준다) */

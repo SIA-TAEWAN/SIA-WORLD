@@ -174,12 +174,21 @@ export class OnlineMatch extends Match {
     this.link.send({ ...m, n: this.no, from: this.myId });
   }
 
-  /** 경기 중에 내가 나간다: 상대에게 바로 알린다 (내 자리는 AI가 이어받고, 나는 패배로 기록된다) */
+  /**
+   * 경기 중에 내가 나간다: 상대에게 바로 알린다 (내 자리는 AI가 이어받고, 나는 패배로 기록된다).
+   * 상대가 사라져 내 AI 가 상대 자리를 이어받은 뒤(solo)라면 '내가 나갔다'를 적지 않는다: 내 몫은 take 만 가진 채로 올라가
+   * 서버가 forfeit_later(사라진 상대 패 · 나 승, 상대 몫이 3분 안에 오면 다시 돌려 봄)로 정한다 — 끝까지 한 것과 같다
+   */
   quit() {
     if (this.phase === 'over') return;
     this.send({ t: 'quit' });
-    this.markLeft(!this.solo);
+    if (!this.solo) this.markLeft(true);
     this.phase = 'over';
+  }
+
+  /** 서버에 '내가 나갔다'(left)를 알리는 몫이다 */
+  get leftMarked(): boolean {
+    return this.leftTick !== undefined;
   }
 
   /** 내가 이 경기에서 나갔다 (서버에 알릴 기록에 적는다). oppWins: 상대를 승리로 기록해도 된다 (AI와 혼자 하던 중이면 false) */

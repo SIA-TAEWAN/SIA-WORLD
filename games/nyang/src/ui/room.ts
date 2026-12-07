@@ -1495,12 +1495,13 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       const r = await api.photo(v.slot, behavior, photoPose(a.pose), a.facing, mv ? mv.slot : 0, mv ? photoPose(mv.actor.pose) : '');
       apply(r);
       // 그림은 기다리지 않는다 (아이폰은 몇 초). 올리기에 실패하면 다음 접속부터 다시 그린 사진으로 보인다
+      // 사진이 있는지는 이 답의 앨범으로 본다 — 같은 초에 먼저 보낸 다른 동작의 답이 늦게 와 화면 상태(state)를 덮었어도 그림은 올린다
       void shot.then((img) => {
-        if (!img || !state.album.some((p) => p.id === r.id)) return;
+        if (!img || !r.state.album.some((p) => p.id === r.id)) return;
         setShot(r.id, URL.createObjectURL(img));
         return api.savePhotoImage(r.id, img);
       }).catch(() => undefined);
-      toast(`📷 앨범에 넣었어요 (${state.album.length}/${CONST.album_max})${r.added ? ` · 📖 처음 본 행동: ${BEHAVIOR[behavior]?.name ?? ''}` : ''}`, 2400);
+      toast(`📷 앨범에 넣었어요 (${r.state.album.length}/${CONST.album_max})${r.added ? ` · 📖 처음 본 행동: ${BEHAVIOR[behavior]?.name ?? ''}` : ''}`, 2400);
       if (r.added) sfx('nyangGift', { volume: 0.5 });
     } catch (e) {
       toast(errorText(e));

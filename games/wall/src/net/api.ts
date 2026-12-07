@@ -27,8 +27,8 @@ export interface Api {
    * 폴링은 그대로 두고 (놓친 알림 대비) 이것은 빠르게 하는 용도만. 돌려준 함수로 끊는다. 테스트 모드는 아무 일도 안 한다.
    */
   listen(id: string, onPing: () => void, onReady?: () => void): () => void;
-  /** 듣고 있는 판에 '바뀌었어요' 알리기 */
-  ping(id: string): void;
+  /** 듣고 있는 판에 '바뀌었어요' 알리기 (보내기가 끝나면 풀린다 — 채널을 끊기 전에 기다릴 때) */
+  ping(id: string): Promise<void>;
 }
 
 const FN_TIMEOUT_MS = 15_000;
@@ -67,8 +67,8 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
         void done.then(() => leaving.get(name) === done && leaving.delete(name));
       };
     },
-    ping(id) {
-      void channels.get(id)?.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => undefined);
+    async ping(id) {
+      await channels.get(id)?.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => undefined);
     },
     now: () => Math.floor(Date.now() + offset),
     async act(action, args = {}) {
@@ -140,7 +140,7 @@ export function createLocalApi(name: string): Api {
     local: true,
     me: 'local',
     listen: () => () => undefined,
-    ping: () => undefined,
+    ping: async () => undefined,
     now: () => Date.now(),
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
@@ -171,6 +171,9 @@ const REASONS: Record<string, string> = {
   busy: '사람이 많아요. 잠시 후 다시 해 주세요',
   stale: '판이 바뀌었어요. 다시 해 주세요',
   'not your turn': '내 차례가 아니에요',
+  'not playing': '이미 끝난 판이에요',
+  'not done': '아직 끝나지 않은 판이에요',
+  'rematch expired': '시간이 지나 재대결할 수 없어요. 새 방을 만들어 주세요',
 };
 export function reasonText(e: unknown): string {
   if (e instanceof ApiError) return REASONS[e.message] ?? `할 수 없어요 (${e.message})`;

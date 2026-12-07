@@ -277,7 +277,14 @@ export function showMatch(setup: MatchSetup) {
     // AI 대전: 시작하고 최소 시간이 지난 경기는 나가면 패배 (창을 띄워 둔 동안에도 서버 시계는 가므로 [나가기]를 누른 순간 다시 본다)
     const forfeitNow = () => !!aiRecorder && match.phase !== 'over' && aiRecorder.forfeitable();
     let forfeit = forfeitNow();
-    const note = () => (online || forfeit ? '지금 나가면 패배로 기록돼요' : '지금 나가면 이 경기는 기록되지 않아요');
+    // 상대가 사라져 내 AI 가 상대 자리를 맡고 있으면(solo) 나가도 내 패배가 아니다 (OnlineMatch.quit)
+    const takenOver = () => match instanceof OnlineMatch && match.solo;
+    const note = () =>
+      online && takenOver()
+        ? '상대가 나간 경기라 지금 나가도 패배가 아니에요 · 상대가 3분 안에 돌아오지 않으면 승리로 기록돼요'
+        : online || forfeit
+          ? '지금 나가면 패배로 기록돼요'
+          : '지금 나가면 이 경기는 기록되지 않아요';
     const dim = document.createElement('div');
     dim.className = 'dim';
     dim.innerHTML = `<div class="dialog"><h3>경기를 그만둘까요?</h3><p class="soft" style="text-align:center;margin:0" data-note>${note()}</p>
@@ -298,7 +305,8 @@ export function showMatch(setup: MatchSetup) {
           // 온라인: 상대에게 알리고(내 자리는 AI가 이어받는다) 방에서도 나간다.
           // 남은 사람의 경기는 계속되므로 방의 '경기 끝'은 알리지 않는다 (이미 혼자였으면 알린다)
           match.quit();
-          // 내가 나갔다는 것을 내 기기가 서버에 알린다 (나는 패배, 상대는 승리. AI와 혼자 하던 중이었으면 나만 패배).
+          // 내가 나갔다는 것을 내 기기가 서버에 알린다 (나는 패배, 상대는 승리).
+          // 상대가 사라져 AI와 혼자 하던 중이었으면 '나갔다'를 적지 않은 몫을 올린다 → 사라진 상대 패 · 나 승 (forfeit_later)
           // 통신을 기다리지 않고 나간다 (못 보내면 기기에 적어 두었다가 다음에 로비에서 보낸다)
           if (recorder && match instanceof OnlineMatch) void recorder.finish({ reason: 'leave', leaver: me }, match.part());
           // AI 대전: 패배로 올리거나(최소 시간이 지난 경기) 서버에서 지운다. 통신을 기다리지 않고 나간다
@@ -332,6 +340,8 @@ export function showMatch(setup: MatchSetup) {
     // 방은 대기 상태로 돌아간다 (방 목록의 '경기중' 표시도 풀린다).
     // 내가 끊겼던 쪽이면 남은 사람은 아직 AI와 경기 중이므로 내 기기에서만 정리한다
     const iLeft = result.reason === 'leave' && result.leaver === me;
+    // 상대의 taken 을 받았지만 내 연결은 멀쩡했다: 서버에 '나갔다'를 알리지 않으므로 패배로 보이지 않게
+    if (iLeft && match instanceof OnlineMatch && !match.leftMarked) result.leftUnconfirmed = true;
     // 방장이 정상 종료했으면 결과도 함께 알린다 (상대가 끝 스냅샷을 못 받았어도 같은 결과로 끝나게)
     room?.matchOver(setup.matchNo ?? 0, !iLeft, result.reason === 'normal' && me === 0 ? { score: result.score, winner: result.winner, hl: result.highlight && packHighlight(result.highlight) } : undefined);
     if (match instanceof OnlineMatch) window.__lastStats = { side: me, solo: match.solo, ...match.stats };
@@ -340,7 +350,7 @@ export function showMatch(setup: MatchSetup) {
     stage.querySelector('.dim')?.remove();
     waitbox.classList.add('hidden');
     if (iLeft) {
-      setCut('패배…<small>연결이 끊겨 AI가 대신했어요</small>', 'bad');
+      setCut(result.leftUnconfirmed ? '경기에서 빠졌어요<small>AI가 대신 마무리해요</small>' : '패배…<small>연결이 끊겨 AI가 대신했어요</small>', 'bad');
       cutin.dataset.k = 'over';
       sfx('volleyMiss');
       releaseAll();

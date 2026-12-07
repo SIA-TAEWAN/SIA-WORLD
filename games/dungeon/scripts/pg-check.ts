@@ -516,6 +516,21 @@ ok(sr.length >= 1 && sr[0].nickname === 'dungeona' && sr[0].cls, `혼자 랭킹 
 const counts = (await call(a, 'select public.my_play_counts() r')).ok;
 ok((counts?.dungeon ?? 0) > 0, `my_play_counts 에 dungeon ${JSON.stringify(counts)}`);
 
+// 관리자 모드 판은 프로필 진행(깬 장 · 지역 · 엔딩)을 올리지 않는다 (20261207052259_dungeon_admin_profile.sql) — 판 수 · 장 코인은 센다
+{
+  await db.query('update public.profiles set is_admin = true where id = $1', [c]);
+  const pBefore = (await db.query('select max_chapter, regions, endings, normal_ending, true_ending, plays from public.dungeon_profiles where user_id = $1', [c])).rows[0] as Row | undefined;
+  const ad = (await call(c, `select public.dungeon_start('knight', 'solo', true) r`)).ok;
+  ok(typeof ad?.run === 'string', `관리자 모드 시작 ${JSON.stringify(ad)}`);
+  await backdate(ad.run, 3600);
+  const adRes = { scores: [0], path: ['zz_admin'], chapter: 8, cleared: 8, best: 0, won: true, trueEnd: true, ending: 'admin_end', region: 'zz_admin' };
+  const af = await svc('select public.dungeon_finish_verified($1, $2, 0, 60, null, false, $3, $4, true, $5) r', [c, ad.run, '0:1', '', adRes]);
+  const pAfter = (await db.query('select max_chapter, regions, endings, normal_ending, true_ending, plays from public.dungeon_profiles where user_id = $1', [c])).rows[0] as Row;
+  ok(af.ok?.final === true && pAfter.max_chapter === (pBefore?.max_chapter ?? 0) && !pAfter.regions.includes('zz_admin') && !pAfter.endings.includes('admin_end')
+    && pAfter.normal_ending === (pBefore?.normal_ending ?? false) && pAfter.true_ending === (pBefore?.true_ending ?? false) && pAfter.plays === (pBefore?.plays ?? 0) + 1,
+    `관리자 모드 판은 진행 · 엔딩을 올리지 않음 ${JSON.stringify({ before: pBefore, after: pAfter, err: af.error })}`);
+}
+
 // 권한
 ok((await call(a, `select public.dungeon_finish_verified('${a}', '${du.run}', 0, 0, null, false, '', '', true, '{}'::jsonb) r`)).error?.includes('permission') === true, '사용자는 dungeon_finish_verified 못 부름');
 for (const t of ['dungeon_profiles', 'dungeon_runs', 'dungeon_run_logs', 'dungeon_duo_best']) {

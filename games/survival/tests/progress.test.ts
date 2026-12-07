@@ -391,11 +391,12 @@ describe('임시 보관과 재전송', () => {
     expect(readPending(st, 'u1').length).toBe(1);
   });
 
-  it('보관은 최근 5판까지, 깨진 값은 무시한다', () => {
+  it('보관은 최근 4판까지 (서버가 새 판을 열 때 남기는 끝나지 않은 판 수), 깨진 값은 무시한다', () => {
     const st = memStore();
     for (let i = 0; i < 8; i++) keepPending(st, 'u1', report(`r${i}`));
-    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['r3', 'r4', 'r5', 'r6', 'r7']);
-    expect(PENDING_MAX).toBe(5);
+    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['r4', 'r5', 'r6', 'r7']);
+    expect(PENDING_MAX).toBe(4);
+    expect(PENDING_MAX).toBe(LIMITS.open_runs - 1);
     st.setItem('siasurvival:pending:u1', '{broken');
     expect(readPending(st, 'u1')).toEqual([]);
     st.setItem('siasurvival:pending:u1', JSON.stringify([{ run: 1 }, report('ok')]));
@@ -508,9 +509,9 @@ describe('판 도중 중간 결과 (숨을 때 보관)', () => {
     for (let i = 0; i < PENDING_MAX; i++) keepPending(st, 'u1', report(`f${i}`));
     keepPending(st, 'u1', report('p1', 30), { tab: 'A', at: 1 });
     keepPending(st, 'u1', report('p1', 40), { tab: 'A', at: 2 }); // 같은 판: 덮어쓴다
-    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'p1']);
+    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['f0', 'f1', 'f2', 'f3', 'p1']);
     keepPending(st, 'u1', report('p2', 30), { tab: 'B', at: 3 });
-    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'p2']);
+    expect(readPending(st, 'u1').map((r) => r.run)).toEqual(['f0', 'f1', 'f2', 'f3', 'p2']);
     // 자리가 남으면 중간 결과도 여럿 둔다
     const t = memStore();
     keepPending(t, 'u1', report('f0'));

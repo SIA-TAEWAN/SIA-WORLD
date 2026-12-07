@@ -405,6 +405,14 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
   const btns = document.querySelectorAll<HTMLButtonElement>('#go, #resume, #again');
   btns.forEach((b) => { b.disabled = true; });
   try {
+    const behind = resumeRun ? sendingRuns.get(resumeRun) : undefined;
+    if (behind) {
+      toast('앞 기록을 서버에 보내는 중이에요… 끝나면 이어서 시작해요');
+      const view = $('menu').className;
+      await behind;
+      // 기다리는 동안 다른 화면으로 갔으면 시작하지 않는다
+      if ($('menu').className !== view || !menuOpen) return;
+    }
     const st = resumeRun ? await api.load(resumeRun) : await api.start(cls, 'solo', admin);
     const classes = st.classes.length ? st.classes : [cls];
     // 서버(dungeon-finish)가 만드는 것과 똑같이: 시드 + 직업만 (테스트 모드 값은 쓰지 않는다)
@@ -425,6 +433,25 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
     btns.forEach((b) => { b.disabled = false; });
   }
 }
+
+/**
+ * 결과 화면에서 나간 뒤에도 마저 보내는 판 기록 (판 번호 → 보내기가 끝날 때).
+ * 'too fast' 면 20분까지 기다렸다 다시 보내므로 화면은 기다리지 않는다 — 이어하기(dungeon_load)만 이걸 기다린다
+ * (불러오면 seq 가 올라가 아직 못 간 조각이 'stale seq' 로 버려지니까).
+ */
+const sendingRuns = new Map<string, Promise<void>>();
+function sendInBackground(net: NetRun) {
+  if (sendingRuns.has(net.run)) return;
+  const p = net.sender.idle().then(async () => {
+    sendingRuns.delete(net.run);
+    // 다 보냈으면 저장 지점 · 최고 기록이 바뀌었을 수 있다 → 타이틀을 보고 있으면 다시 그린다
+    await refreshInfo();
+    if (menuOpen && !popOpen() && $('menu').classList.contains('m-title') && !starting) showTitle();
+  });
+  sendingRuns.set(net.run, p);
+}
+/** 잠깐(ms)만 기다린다: 보통은 곧 끝나서 바로 나간 화면에도 새 기록이 보인다 */
+const briefly = (p: Promise<void>, ms = 2500) => Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
 
 /** 서버 기록 상태 다시 읽기 (실패하면 그대로) */
 async function refreshInfo() {
@@ -1141,7 +1168,8 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   if (online) {
     const go = async (stay: boolean) => {
       sfx('click');
-      if (net) await net.sender.idle();
+      // 기록은 뒤에서 마저 보낸다 ('too fast' 면 몇십 분 걸릴 수 있어 화면을 붙잡지 않는다)
+      if (net) { sendInBackground(net); await briefly(net.sender.idle()); }
       leaveDuoResult();
       await refreshInfo();
       if (!duoUi) { showTitle(); return; }
@@ -1154,13 +1182,14 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   }
   m.querySelector('#toTitle')!.addEventListener('click', async () => {
     sfx('click');
-    if (net) { await net.sender.idle(); await refreshInfo(); }
+    if (net) { sendInBackground(net); await briefly(net.sender.idle()); await refreshInfo(); }
     showTitle();
   });
   m.querySelector('#again')!.addEventListener('click', async () => {
     enterLandscape();
     sfx('click');
-    if (quit && net) { await net.sender.idle(); void startServerRun(cls, net.run); return; }
+    // 이어하기는 startServerRun 이 남은 기록을 다 보낼 때까지 기다린다 (안내 토스트)
+    if (quit && net) { sendInBackground(net); void startServerRun(cls, net.run); return; }
     startRun(cls, duo);
   });
 }

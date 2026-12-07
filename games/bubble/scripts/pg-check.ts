@@ -173,6 +173,20 @@ f = f2.ok;
 s = (await call(a, 'select public.bubble_state() r')).ok;
 ok(f?.unlockedRegion === 4 && s.unlockedRegion === 4 && s.cleared.join() === '1,2,3' && s.chars.join() === 'rat,ox,tiger' && s.titles.join() === 'rat_master',
   `조각만 보내도 깬 지역 해금 (1지역 = 칭호) ${JSON.stringify(s)}`);
+
+// 가 본 가장 높은 라운드(max_round)는 점수와 상관없이 오른다 → 업적 · 마을 기념물이 읽는다 (20261207052303_bubble_max_round.sql)
+{
+  const before = (await db.query('select best_solo, best_solo_round from public.bubble_profiles where user_id = $1', [a])).rows[0] as Row;
+  const st3 = (await call(a, `select public.bubble_start('rat', 1) r`)).ok;
+  await backdate(st3.run, 3600);
+  const f3 = await finish(a, st3.run, 0, '0:3c', true, { scores: [0], round: 50 });
+  const pr = (await db.query('select best_solo, best_solo_round, max_round from public.bubble_profiles where user_id = $1', [a])).rows[0] as Row;
+  ok(f3.ok?.final === true && pr.max_round === 50 && pr.best_solo === before.best_solo && pr.best_solo_round === before.best_solo_round,
+    `낮은 점수로 더 멀리 간 판: max_round 만 오른다 ${JSON.stringify(pr)}`);
+  const ach = (await db.query('select public._ach_stats($1) r', [a])).rows[0] as Row;
+  const vil = (await db.query('select public._village_game_stats($1) r', [a])).rows[0] as Row;
+  ok(Number(ach.r.bubble_round) === 50 && Number(vil.r.bubble_round) === 50, `업적 · 마을이 max_round 를 읽는다 ${ach.r.bubble_round} ${vil.r.bubble_round}`);
+}
 ok((await call(a, `select public.bubble_start('ox', 4) r`)).ok?.startRegion === 4, '연 지역 · 연 캐릭터로 시작');
 f = (await finish(a, st2.run, 1, '', true, { regionsCleared: [1, 2, 3], round: 25 })).ok;
 ok(f?.final === true && f.players[0].gotCoin === false, `15초 안 두 번째 코인은 밀림 ${JSON.stringify(f?.players)}`);

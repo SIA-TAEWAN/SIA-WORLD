@@ -194,11 +194,12 @@ function createLocalApi(uid: string): RaceApi {
       let ghostSaved = false;
       if (input.presses.length <= GHOST_MAX_PRESSES) {
         const old = readLocalGhost(uid, input.day);
-        ghostSaved = true;
+        // 더 빨라서 실제로 바꿔 넣었을 때만 true
         if (!old || input.ms < old.ms) {
           const ghost: Ghost = { v: 1, day: input.day, char: input.char, ms: input.ms, presses: input.presses };
           try {
             localStorage.setItem(ghostKey(uid, input.day), JSON.stringify(ghost));
+            ghostSaved = true;
           } catch {
             ghostSaved = false;
           }

@@ -149,6 +149,16 @@ describe('결과 저장 순서 (서버가 다시 돌려 보는 방식)', () => {
     expect(calls).toEqual(['join m1 pig', 'submit m1 1 left=300']);
   });
 
+  it('빠졌지만 나갔다고 알리지 않은 몫(taken 만 받음): 나간 경기로 치지 않고 서버 결과를 기다린다 (무효면 무효로 보인다)', async () => {
+    const { api } = fakeApi({
+      async submit(): Promise<SaveResult> {
+        return { status: 'void' };
+      },
+    });
+    const out = await new MatchRecorder(api, setup(1)).finish({ reason: 'leave', leaver: 1 }, part(1));
+    expect(out).toEqual({ state: 'void', wins: 1, losses: 1 });
+  });
+
   it('올리기가 통신 실패면 1~2초 뒤 다시 보낸다. 끝내 안 되면 몫을 기기에 적어 둔다', async () => {
     const store = memStore();
     let n = 0;

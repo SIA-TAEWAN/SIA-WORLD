@@ -32,13 +32,22 @@ const sorted = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 /**
- * 1분 새로 읽기에서 비교할 값: 서버 시각(now)과 고양이마다 계산한 때(calcAt)는 뺀다 — 둘은 부를 때마다 바뀌어,
- * 예전엔 비교가 늘 '다름'이라 저장 건너뛰기가 한 번도 타지 않았다. settle 은 같은 시각까지 몇 번 셈해도 같다.
+ * 1분 새로 읽기에서 비교할 값: 서버 시각(now), 고양이마다 계산한 때(calcAt)와 친밀도(love)는 뺀다 — 셋은 부를 때마다 바뀌어
+ * (love 는 네 상태가 절반 이상인 1초마다 1점), 넣으면 비교가 늘 '다름'이라 저장 건너뛰기가 타지 않았다.
+ * 저장을 건너뛰어도 친밀도는 잃지 않는다: settle 은 저장된 calcAt 부터 다시 세고, 중간에 몇 번 셈하든 결과가 같다.
+ * 감기(sickAt · cureAt · wellAt) 같은 다른 값이 바뀌면 그대로 저장한다.
  */
 const meaning = (st: unknown) => {
-  const { now: _now, cats, ...rest } = st as { now?: unknown; cats?: { calcAt?: unknown }[] };
-  return { ...rest, cats: (cats ?? []).map(({ calcAt: _c, ...c }) => c) };
+  const { now: _now, cats, ...rest } = st as { now?: unknown; cats?: { calcAt?: unknown; love?: unknown }[] };
+  return { ...rest, cats: (cats ?? []).map(({ calcAt: _c, love: _l, ...c }) => c) };
 };
+/**
+ * 친밀도만 오른 새로 읽기도 이만큼(초)마다는 저장한다 — 집사 랭킹(nyang_cats.love · love_at)이 창을 켜 둔 채 가만히 있는 동안
+ * 너무 늦지 않게. 저장된 calcAt = 마지막으로 저장한 때.
+ */
+const LOVE_SAVE_SEC = 600;
+const savedRecently = (st: unknown, t: number) =>
+  ((st as { cats?: { calcAt?: unknown }[] }).cats ?? []).every((c) => Number(c.calcAt) >= t - LOVE_SAVE_SEC);
 
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login']);
 
@@ -82,8 +91,11 @@ Deno.serve(async (req) => {
       // 1분마다 다시 읽기(state(false))에서 규칙이 아무것도 바꾸지 않았고 줄 시아코인(siaDue — 아직 못 준 개수)도 없으면 저장하지 않는다
       // (고양이 · 화분 · 앨범 줄을 매분 다시 쓰지 않고, 그 사이 누른 동작이 'conflict' 로 다시 도는 일도 줄인다 — 마을과 같다)
       const entry = action === 'state' && args[0] === true;
-      if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue === 0 && same(meaning(r.state), meaning(cleanState(loaded.state)))) {
-        return json({ ...r.out, state: r.state }); // 저장만 건너뛰고 화면에는 셈한 상태를
+      if (action === 'state' && !entry && !r.spend && r.state.profile.siaDue === 0) {
+        const before = cleanState(loaded.state);
+        if (savedRecently(before, t) && same(meaning(r.state), meaning(before))) {
+          return json({ ...r.out, state: r.state }); // 저장만 건너뛰고 화면에는 셈한 상태를
+        }
       }
 
       const { data: saved, error: saveErr } = await sb.rpc('nyang_commit', {

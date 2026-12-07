@@ -58,6 +58,13 @@ export interface Store {
 
 /** 방장이 이만큼 안 보이면 방 목록에서 뺀다 */
 export const ROOM_STALE_MS = 40_000;
+/**
+ * 초대 링크로 들어오기는 이만큼까지 받는다. 방장이 링크를 보내느라 다른 앱에 가 있으면 (탭이 숨으면 폴링이 멈춘다)
+ * 40초는 금방 지나간다 — 방 목록에서만 빼고, 링크로는 들어올 수 있게
+ */
+export const INVITE_STALE_MS = 10 * 60_000;
+/** 재대결 표는 판이 끝나고 이만큼 동안만 받는다. 오래전에 누른 사람은 이미 떠났을 수 있다 (탭을 닫으면 나가기가 안 간다) */
+export const REMATCH_MS = 60_000;
 /** 마감 뒤 이만큼 더 기다렸다가 대신 둔다 (기기와 서버 시계 차이 · 보내는 시간) */
 export const GRACE_MS = 1_500;
 export const AI_LEVELS = LEVELS;
@@ -169,6 +176,7 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
     } else if (r.status === 'playing' && r.state) {
       r.state = resign(r.state, seat);
       afterMove(r, t);
+      r.rematch = [`x:${user}`];
     } else continue;
     if (await store.save(r, r0.version)) {
       if ((r.status as Row['status']) === 'done') await store.record(r.id);
@@ -232,7 +240,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
       if (r0.status !== 'waiting' || r0.kind !== 'pvp') throw new ActError('room closed');
       if (r0.host === user) return reply(r0);
       if (r0.guest) throw new ActError('room full');
-      if (r0.touched_at < t - ROOM_STALE_MS) throw new ActError('room closed');
+      if (r0.touched_at < t - INVITE_STALE_MS) throw new ActError('room closed');
       await closeOld(store, user, r0.id);
       const r = { ...r0, guest: user };
       if (!(await store.save(r, r0.version))) return 'conflict';
@@ -325,6 +333,8 @@ async function once(store: Store, user: string, action: string, a: Record<string
       }
       const other = r0.host === user ? r0.guest : r0.host;
       if (!other || r0.rematch.includes(`x:${other}`)) throw new ActError('opponent left');
+      // 끝난 지 오래된 판: 상대가 눌러 둔 표가 있어도 이미 떠났을 수 있어 새 판을 열지 않는다
+      if (r0.done_at !== null && t - r0.done_at > REMATCH_MS) throw new ActError('rematch expired');
       const votes = r0.rematch.includes(user) ? r0.rematch : [...r0.rematch, user];
       if (!votes.includes(other)) {
         const r = { ...r0, rematch: votes };

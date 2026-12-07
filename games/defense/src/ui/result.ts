@@ -123,6 +123,14 @@ export function showResult(r: GameResult) {
   };
   void r.saved.then((s) => {
     if (!root.isConnected) return;
+    if (s === 'done') {
+      // 다른 창이 이미 저장한 판: 엽전 · 별은 그쪽에서 받았다. 새로 열린 스테이지는 다시 받은 프로필로 맞춘다
+      paintRank(null);
+      root.querySelector('#coins')!.textContent = '저장됨';
+      note.textContent = '다른 창에서 이미 저장한 판이에요';
+      paintNext();
+      return;
+    }
     if (typeof s === 'string') {
       paintRank(null);
       root.querySelector('#coins')!.textContent = s === 'pending' ? '…' : '0닢';
@@ -146,12 +154,16 @@ export function showResult(r: GameResult) {
       const rec = s.daily ?? null;
       const score = rec?.score ?? dailyScore(r.cleared, r.lives, r.kills);
       if (!rec) paintRank(LOCAL_MODE ? `${score.toLocaleString()}<small>점 (기록 안 함)</small>` : '<small>기록 없음</small>');
-      else {
+      else if (rec.late) {
+        // 그날 1위 정산이 끝난 뒤 들어온 판: 기록되지 않았다
+        root.querySelector('#unlocks')!.innerHTML = `<p class="daily-line">📅 그날 오늘의 도전 정산이 끝나 기록되지 않았어요${rec.best != null ? ` <small>(내 기록 ${rec.best.toLocaleString()}점)</small>` : ''}</p>`;
+        paintRank('<small>기록 안 됨</small>');
+      } else {
         /** 기록 한 줄과 순위 칸 이름: when = '오늘' 또는 기록된 날짜('11월 22일') */
         const paintDay = (when: string) => {
           root.querySelector('#unlocks')!.innerHTML = rec.improved
             ? `<p class="daily-line">📅 ${esc(when)} ${rec.first ? '첫 기록' : '최고 기록'} <b>${rec.score.toLocaleString()}점</b></p>`
-            : `<p class="daily-line">📅 ${esc(when)} 내 최고 <b>${rec.best.toLocaleString()}점</b> <small>(이번 ${rec.score.toLocaleString()}점)</small></p>`;
+            : `<p class="daily-line">📅 ${esc(when)} 내 최고 <b>${(rec.best ?? rec.score).toLocaleString()}점</b> <small>(이번 ${rec.score.toLocaleString()}점)</small></p>`;
           const label = root.querySelector('#dailyRow span');
           if (label) label.textContent = `📅 ${when} 순위`;
         };

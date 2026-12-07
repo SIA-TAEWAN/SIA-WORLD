@@ -209,6 +209,22 @@ describe('쇼다운', () => {
     s = checkDown(s);
     expect(s.result!.winners).toEqual([1]); // 2-3-4-5-6 > A-2-3-4-5
   });
+  it('나머지가 모두 BB 이하로 올인하면 낼 돈이 없는 BB 에게 더 묻지 않고 바로 쇼다운', () => {
+    // 지난 버튼 2 → 버튼 0 · SB 1 · BB 2, 먼저 0. 0·1 은 200 뿐이라 올인해도 BB(200)를 넘지 못한다
+    let s = round([human(0, 200), human(1, 200), human(2)], 2);
+    expect(s.bbSeat).toBe(2);
+    s = act(s, { type: 'allin' });
+    s = act(s, { type: 'allin' });
+    expect(s.turn).toBeNull();
+    expect(s.phase).toBe('done');
+    expect(s.board).toHaveLength(5);
+  });
+  it('올인보다 덜 낸 BB 는 그대로 콜·폴드를 묻는다', () => {
+    let s = round([human(0, 500), human(1, 200), human(2)], 2);
+    s = act(s, { type: 'allin' }); // 0: 500
+    s = act(s, { type: 'allin' }); // 1: 200
+    expect(s.turn).toBe(2);
+  });
   it('사이드 팟: 적게 올인한 사람은 메인 팟만', () => {
     let s = round([human(0, 1000), human(1), human(2)], 2); // 버튼 0, SB 1, BB 2
     expect(s.turn).toBe(0);

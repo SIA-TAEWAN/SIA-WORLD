@@ -71,6 +71,11 @@ export function startApp(opts: AppOpts) {
   let bestAtStart = 0, passedBest = false;
   /** 내 기록에서 지금까지 만든 가장 큰 숫자 (넘으면 '처음 만났어요!') */
   let seenMax = 3;
+  /**
+   * 이 화면에서 지금까지 만든 가장 큰 숫자 (판이 바뀌어도 남는다).
+   * 오늘의 판은 서버의 bestTile 을 올리지 않아서, 이것 없이는 오늘의 판마다 같은 숫자에 '처음 만났어요!' 가 되풀이된다
+   */
+  let seenEver = 3;
   /** 합치기가 이어진 민 횟수 (칭찬) */
   let streak = 0;
   let lastResult: FinishResult | null = null;
@@ -252,7 +257,7 @@ export function startApp(opts: AppOpts) {
     closePop();
     G = newGame(seed, opts.start); log = [];
     bestAtStart = best; passedBest = false; lastResult = null;
-    seenMax = Math.max(3, info.bestTile, ...G.board);
+    seenMax = Math.max(3, seenEver, info.bestTile, ...G.board);
     streak = 0; pops.clear(); glows.clear(); fx.clear(); drag = null; anim = null; queue = []; bump = null; flips = []; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -316,7 +321,8 @@ export function startApp(opts: AppOpts) {
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
     if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day) {
-      bestAtStart = Math.max(bestAtStart, day ? (res?.daily?.best ?? st.score) : info.best);
+      // 오늘의 판: 서버가 순위에 둔 기록만 (검사에 걸린 판 · 정산이 끝나 기록되지 않은 판 · 거절된 판의 점수는 넣지 않는다)
+      bestAtStart = Math.max(bestAtStart, day ? (res ? (res.daily?.best ?? bestAtStart) : why ? bestAtStart : st.score) : info.best);
     }
     if ((phase as Phase) === 'home') renderHome();
     if (phase !== 'result' || G !== st) return;
@@ -325,8 +331,9 @@ export function startApp(opts: AppOpts) {
   }
   function renderResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why = '') {
     const day = dailyDay;
-    const newBest = day ? (res ? !!res.daily?.improved && res.verified : st.score > bestAtStart) : res ? res.newBest : st.score > bestAtStart;
-    const best = day ? (res?.daily?.best ?? Math.max(bestAtStart, st.score)) : res ? res.best : Math.max(bestAtStart, st.score);
+    const newBest = res ? (day ? !!res.daily?.improved && res.verified : res.newBest) : !why && st.score > bestAtStart;
+    // 오늘 최고: 서버가 순위에 둔 기록 (late · 검사에 걸린 판이면 이번 점수를 넣지 않는다). 거절된 판도 넣지 않는다
+    const best = res ? (day ? (res.daily?.best ?? bestAtStart) : res.best) : why ? bestAtStart : Math.max(bestAtStart, st.score);
     let rankLine = '';
     if (waiting) rankLine = '<div class="note">기록을 확인하는 중…</div>';
     else if (res && !res.verified) rankLine = '<div class="note bad">기록이 서버 계산과 달라 랭킹에 넣지 않았어요</div>';
@@ -431,6 +438,7 @@ export function startApp(opts: AppOpts) {
     // 처음 만든 숫자
     if (biggest > seenMax) {
       seenMax = biggest;
+      seenEver = Math.max(seenEver, biggest);
       glows.set(bigAt, 1);
       const [X, Y] = T(bigAt);
       fx.sparkle(X, Y, 30 + Math.round(Math.log2(biggest / 3)) * 4, TS);

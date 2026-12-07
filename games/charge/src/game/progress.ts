@@ -73,7 +73,8 @@ export interface FinishResult {
   /** 이번에 새로 열린 대장 */
   newLeaders: LeaderId[];
   /** 오늘의 도전 판: 기록된 날 · 오늘 기록이 늘었는지 · 오늘 최고 거리 (기록하지 못했으면 없음) */
-  daily?: { day: string; improved: boolean; best: number } | null;
+  /** late: 그날 1위 정산이 끝나 기록되지 않은 판 (best 는 순위에 있는 기록, 없으면 null) */
+  daily?: { day: string; improved: boolean; best: number | null; late?: boolean } | null;
 }
 
 /** 서버 검증 값 (SQL _charge_const 와 같다) */
@@ -234,6 +235,7 @@ export function whyText(why: string): string {
     'after end': '기록을 확인하지 못했어요',
     'bad log': '기록을 확인하지 못했어요',
     'too long': '판이 너무 길어 기록하지 못했어요',
+    'too late': '너무 늦게 보낸 판이라 기록하지 못했어요',
   };
   return m[why] ?? '서버가 받아 주지 않았어요';
 }

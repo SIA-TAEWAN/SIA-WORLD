@@ -67,6 +67,9 @@ export function weekendBanner(ev, opts = {}) {
   if (!ev || ev.active !== true || typeof ev.game !== 'string') return null;
   const g = gameById(ev.game);
   if (!g) return null;
+  const end = Date.parse(ev.endsAt);
+  const ended = () => Number.isFinite(end) && end <= Date.now();
+  if (ended()) return null; // 주말이 이미 끝났다 (늦게 그리는 경우)
   ensureWeekendStyle();
   const coins = Number(ev.coins) || WEEKEND_COINS;
   const done = ev.claimed === true;
@@ -80,13 +83,14 @@ export function weekendBanner(ev, opts = {}) {
   txt.append(tag, document.createElement('br'), `${g.name} 한 판 하면 시아코인 `, Object.assign(document.createElement('b'), { textContent: `+${coins}` }));
   const left = document.createElement('small');
   left.className = 'wk-left';
-  /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다) */
+  /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다). 주말이 끝났으면 배너를 거두고 false */
   const tick = () => {
+    if (ended()) { box.remove(); return false; }
     left.textContent = ev.granted === true
       ? `🌟 보상 +${coins}을 받았어요! · ${weekendLeftText(ev.endsAt)}`
       : `⏰ ${weekendLeftText(ev.endsAt)} · 주말(토·일)마다 한 번`;
+    return true;
   };
-  tick();
   txt.append(left);
   box.append(txt);
   if (done) {
@@ -95,6 +99,7 @@ export function weekendBanner(ev, opts = {}) {
     const a = Object.assign(document.createElement('a'), { className: 'btn small primary', href: g.path, textContent: '하러 가기 →' });
     box.append(a);
   }
+  tick();
   return { el: box, tick };
 }
 

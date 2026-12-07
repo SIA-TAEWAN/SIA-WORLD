@@ -507,13 +507,13 @@ export function startApp(opts: AppOpts) {
         });
       }
       if (r.goalOut) sfx('boxOut');
-      if (stage === 1) $('tip').classList.add('hidden');
+      if (stage === 1) hideTip();
     } else {
       boxAnim = null;
       sfx('boxStep', { volume: 0.5, rate: 0.9 + Math.random() * 0.25 });
     }
     void prev;
-    if (stage === 2 && G.steps >= 8) $('tip').classList.add('hidden');
+    if (stage === 2 && G.steps >= 8) hideTip();
     if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
     const cap = capNow();
     if (G.log.length < cap * 0.85) capWarned = false;
@@ -524,6 +524,13 @@ export function startApp(opts: AppOpts) {
     hud();
     checkStuck(true);
     if (r.solved) onSolved();
+  }
+  /** 처음 판 도움말을 치우고, 그 자리만큼 판을 다시 키운다 (resize 가 도움말 높이를 빼고 판 크기를 정하므로) */
+  function hideTip() {
+    const tip = $('tip');
+    if (tip.classList.contains('hidden')) return;
+    tip.classList.add('hidden');
+    resize();
   }
   function checkStuck(alert: boolean) {
     if (!G) return;
@@ -553,10 +560,19 @@ export function startApp(opts: AppOpts) {
     if (run && !run.test) saveResume(lsStore, who, stage, logOf(G), run.run);
     hud(); checkStuck(false);
   }
+  /** 🔄 / R 을 한 번 누른 때: 걸음이 있는 판은 2초 안에 한 번 더 눌러야 처음부터 (잘못 눌러 다 잃지 않게) */
+  let restartArmAt = 0;
   function doRestart() {
     if (!G || phase !== 'play') return;
     queue = []; queueFromPath = false; autoQ = '';
     if (!G.log) return;
+    const now = performance.now();
+    if (now - restartArmAt > 2000) {
+      restartArmAt = now;
+      toast('한 번 더 누르면 처음부터 다시 해요', 2000);
+      return;
+    }
+    restartArmAt = 0;
     G = restart(G);
     wallDir = null; capWarned = false;
     snapVisual();

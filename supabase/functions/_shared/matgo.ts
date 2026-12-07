@@ -1162,6 +1162,8 @@ export const matgo: Engine<MatgoState, MatgoAction, MatgoCarry, MatgoPublic, Mat
   timeout(s, seat, rng) {
     if (!matgo.pending(s).includes(seat)) throw new EngineError('차례가 아닙니다');
     const v = matgo.view(s);
+    // 시간이 다 된 사람은 자리를 비운 것: 고/스톱은 AI 처럼 '고'를 대신 부르지 않고 언제나 스톱 (판을 더 키우지 않는다)
+    if (v.public.choice?.kind === 'goStop') return { type: 'stop' };
     return aiDecide(v.public, v.private[seat], seat, rng);
   },
 

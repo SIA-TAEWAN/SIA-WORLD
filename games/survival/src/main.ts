@@ -35,14 +35,19 @@ nav.codex = showCodex;
 nav.daily = showDaily;
 // 개발용 테스트 설정(?upg=10&t=120)은 메뉴에서 시작한 판에도 그대로 적용한다
 const dev = devSetup();
+/** 판을 시작하기 전에 못 올린 결과를 보내며 기다리는 가장 긴 시간 */
+const RESEND_WAIT_MS = 3000;
 /** 게임 엔진 묶음을 받는 중인가 (그동안 시작 버튼을 여러 번 눌러도 판은 한 번만 시작한다) */
 let starting = false;
 nav.game = (setup) => {
   if (starting) return;
   starting = true;
-  // 지난번에 올리지 못한 결과가 있으면 지금 올린다 (판 시작은 기다리지 않는다)
-  void state.api?.resend().catch(() => 0);
-  void ensureProfile()
+  // 지난번에 올리지 못한 결과가 있으면 지금 올린다. 새 판을 열면 서버(survival_start)가 오래된 끝나지 않은 판을 치우므로
+  // 보관한 판이 지워지기 전에 먼저 보내 본다 (통신이 느리면 RESEND_WAIT_MS 만 기다리고 시작한다)
+  const sent = state.api
+    ? Promise.race([state.api.resend().catch(() => 0), new Promise((r) => setTimeout(r, RESEND_WAIT_MS))])
+    : Promise.resolve();
+  void Promise.all([sent, ensureProfile()])
     .then(() => loadEngine())
     .then(
       // 오늘의 도전은 조건이 정해진 판이라 개발용 설정을 얹지 않는다

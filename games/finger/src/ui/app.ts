@@ -167,7 +167,7 @@ const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)
 function bestText(id: string): string {
   const b = LOCAL_MODE ? undefined : bests[id];
   if (!b) return '';
-  const top = b.me ? '내가 1등' : `1등 ${escHtml(b.name)} ${b.top}턴`;
+  const top = b.me ? '내가 1등' : `1등 <span data-nobrand>${escHtml(b.name)}</span> ${b.top}턴`;
   return b.mine != null ? `내 최소 ${b.mine}턴 · ${top}` : top;
 }
 /** 서버에서 다시 받는다 → 받았으면 true (실패하면 조용히 그대로) */
@@ -673,7 +673,7 @@ async function dailyRanking(day: string): Promise<DailyRanking | null> {
 function dailyRankHtml(rk: DailyRanking): string {
   if (!rk.top.length) return '<p class="soft center">아직 기록이 없어요. 첫 기록을 남겨 보세요!</p>';
   const rows = rk.top
-    .map((t) => `<li class="${t.me ? 'me' : ''}"><i>${t.place}</i><span>${escHtml(String(t.nickname ?? ''))}</span><b>${dailyDetailText(t.score, t.detail)}</b></li>`)
+    .map((t) => `<li class="${t.me ? 'me' : ''}"><i>${t.place}</i><span data-nobrand>${escHtml(String(t.nickname ?? ''))}</span><b>${dailyDetailText(t.score, t.detail)}</b></li>`)
     .join('');
   const mine = rk.mine ? `<p class="daily-mine">내 기록 <b>${dailyDetailText(rk.mine.score, rk.mine.detail)}</b> · ${rk.mine.place}위 <span class="soft">(${rk.total}명 중)</span></p>` : '<p class="soft center">아직 내 기록이 없어요</p>';
   return `<ol class="daily-rank">${rows}</ol>${mine}`;
@@ -782,9 +782,12 @@ async function showDaily() {
 function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent) {
   const r = out.replay ?? resultOf(s);
   const d = out.result?.daily;
-  play(r.cleared ? (d?.improved ? 'newRecord' : 'win') : 'lose');
+  // 그날 정산이 끝난 뒤 들어온 판은 서버가 recorded 를 true 로 보내도 기록되지 않은 판이다
+  const late = !!d?.late;
+  const recorded = !!d?.recorded && !late;
+  play(r.cleared ? (recorded && d?.improved ? 'newRecord' : 'win') : 'lose');
   bgm(r.cleared ? 'win' : 'lose');
-  const best = d?.best != null ? Math.abs(d.best) : 0;
+  const best = d?.best != null ? Math.abs(d.best) : null;
   const box = document.createElement('div');
   box.className = 'overlay';
   box.innerHTML = `<div class="card pop result ${r.cleared ? 'win' : 'lose'}">
@@ -795,7 +798,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
           ? `<p class="big-num">${r.turns}턴</p>`
           : `<p class="soft center">웨이브 ${r.wave + 1}/${r.waves} 까지 갔어요${r.turns >= s.cfg.maxTurns ? ` (${s.cfg.maxTurns}턴을 다 썼어요)` : ''} · 깨야 기록돼요</p>`
       }
-      <p class="center daily-line">${d?.recorded ? (d.improved ? (d.first ? '오늘 첫 기록!' : '오늘 내 기록을 줄였어요!') : `오늘 내 최고는 ${best}턴`) : ''}</p>
+      <p class="center daily-line">${late ? '그날 오늘의 도전 정산이 끝나 기록되지 않았어요' : recorded ? (d!.improved ? (d!.first ? '오늘 첫 기록!' : '오늘 내 기록을 줄였어요!') : best != null ? `오늘 내 최고는 ${best}턴` : '') : ''}</p>
       <div class="rows">
         ${r.cleared ? '' : `<div><span>쓴 턴</span><b>${r.turns}</b></div>`}
         <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
@@ -811,7 +814,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
       </div></div>`;
   app().appendChild(box);
   // "오늘 N위": 순위에 들어간 판이면 그날 순위를 받아 고친다 (실패하면 위 글 그대로)
-  if (d?.recorded)
+  if (d && recorded)
     void dailyRanking(d.day).then((rk) => {
       const el = box.querySelector<HTMLElement>('.daily-line');
       if (!rk?.mine || !el || !box.isConnected) return;

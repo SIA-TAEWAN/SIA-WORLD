@@ -44,6 +44,11 @@ export interface MatchResult {
   reason: 'normal' | 'leave';
   /** leave: 나간 사람의 자리 (그 자리의 캐릭터를 AI가 대신했다) */
   leaver?: Side;
+  /**
+   * 내가 나간 사람(leaver = 내 자리)인데 서버에 '내가 나갔다'를 알리지 않았다 (상대의 taken 을 받았지만 내 연결은 멀쩡했음):
+   * 패배로 기록되지 않는다 — 두 기기의 몫으로 정해지거나 무효
+   */
+  leftUnconfirmed?: boolean;
   /** 온라인: 서버에 결과를 올린 결과 (AI전·테스트 모드는 없음) */
   record?: Promise<RecordOutcome>;
   /** AI 대전: 서버에 승패를 올린 결과 (056_ai_matches.sql) */

@@ -356,7 +356,16 @@ export function finishJobs(w: World, t: number) {
     delete p.job;
     if (!d) continue;
     if (j.k === 'up') {
+      const from = p.lv;
       p.lv = Math.min(MAX_LEVEL, p.lv + 1);
+      // 강화 전에 쌓인 것은 옛 단계 값 그대로: 새 단계 수입으로 같은 양이 되도록 쌓기 시작 시각을 당긴다
+      // (그냥 두면 강화가 끝나는 순간 그동안 쌓인 것 전부에 새 배수가 붙는다. bank 로 옮기면 서리에서 빠지므로 acc 를 옮긴다)
+      if (d.income > 0 && p.lv > from) {
+        const capMs = (d.kind === 'field' ? CONST.field_cap_h : CONST.income_cap_h) * HOUR;
+        const stop = Math.min(j.end, (w.seen[p.o] ?? 0) + CONST.ruin_ms);
+        const was = Math.min(capMs, Math.max(0, stop - p.acc));
+        if (was > 0) p.acc = stop - Math.floor((was * INCOME_PCT[from]) / INCOME_PCT[p.lv]);
+      }
       if (d.dev) p.dev += Math.floor((d.dev * (UP_DEV_PCT[p.lv] - UP_DEV_PCT[p.lv - 1])) / 100);
     } else {
       // 짓기 · 재건축: 다 지은 때부터 쌓인다. 재건축은 원래 건물의 발전도를 그대로 넘겨받고 새 건물의 것을 더한다
