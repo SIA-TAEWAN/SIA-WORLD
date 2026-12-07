@@ -5,6 +5,8 @@
 -- 진행도는 서버가 다시 돌려 확인한 판(block_finish_verified 의 ok = 기기 점수와 서버 점수가 같음)의 통계만 그날 줄(block_missions)에 더한다.
 --   p_result.stats = block-finish 가 다시 돌리며 센 통계 (없으면 — 함수가 아직 옛 판일 때 — score · lines · maxCombo · perfects 로만 센다).
 --   오늘의 도전 판도 센다. 하루는 판을 끝낸(서버가 받은) 날.
+--   판마다 주는 시아코인(_grant_sia_coin)이 15초 간격 · 하루 100개 한도로 빠진 판도 미션은 센다 (일부러: 확인된 판이면 진행.
+--   미션 보상은 하루 최대 50 으로 따로 막혀 있고, 판 하나는 놓기 × 0.3초보다 빨리 끝낼 수 없다).
 -- 보상: 미션 하나 깨면 시아코인 10, 3개 다 깨면 20 더 (하루 최대 50). 깨는 순간(판을 받는 그때) 한 번만 — done · bonus 로 막는다.
 --   wallets.sia_coins 에 바로 더하고 block_missions.coins 에 남긴다 (sia_coin_logs 에는 쓰지 않는다: '게임 한 판' 기록이 아니다).
 --   잠금 순서: 지갑 줄 → block_missions 줄 (_grant_sia_coin 과 같은 순서).
@@ -34,7 +36,7 @@ $$;
 revoke all on function public._block_mission_const() from public, anon, authenticated;
 
 -- FNV-1a 32비트 (missions.ts fnv 와 같다. 글자는 ASCII 만 쓴다)
-create or replace function public._block_fnv(p text) returns bigint language plpgsql immutable set search_path = public as $$
+create or replace function public._block_fnv(p text) returns bigint language plpgsql stable set search_path = public as $$
 declare h bigint := 2166136261; bs bytea := convert_to(p, 'UTF8');
 begin
   for i in 0 .. length(bs) - 1 loop
@@ -45,7 +47,7 @@ end $$;
 revoke all on function public._block_fnv(text) from public, anon, authenticated;
 
 -- 그날의 미션 3개 [{ id, tier, stat, need }] (단계마다 표 순서에서 fnv('block-mission:<날짜>:<단계>') % 개수 번째)
-create or replace function public._block_missions_of(p_day date) returns jsonb language plpgsql immutable set search_path = public as $$
+create or replace function public._block_missions_of(p_day date) returns jsonb language plpgsql stable set search_path = public as $$
 declare k jsonb := public._block_mission_const(); res jsonb := '[]'::jsonb; t int; lst jsonb; e jsonb;
 begin
   for t in 0 .. 2 loop

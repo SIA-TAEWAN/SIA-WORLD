@@ -43,6 +43,12 @@ export function createMissionWatch(base: MissionView | null, onDone: (m: Mission
   const stats: MissionStats = emptyStats();
   const told = new Set(base?.list.filter(m => m.done).map(m => m.id) ?? []);
   return {
+    /** 앞 판의 서버 결과가 늦게 왔을 때: 그 진행을 기준으로 (같은 날일 때만) */
+    rebase(v: MissionView) {
+      if (!base || v.day !== base.day) return;
+      base = v;
+      for (const m of v.list) if (m.done) told.add(m.id);
+    },
     place(ev: PlaceEvent, st: BlockState) {
       if (!base) return;
       addPlace(stats, ev);

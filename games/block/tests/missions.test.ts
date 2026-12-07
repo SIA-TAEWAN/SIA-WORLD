@@ -93,7 +93,7 @@ describe('서버 SQL (마지막 정의)', () => {
   });
   it('확인된 판(ok)만 미션에 더하고, 지갑 값을 읽기 전에', () => {
     const b = lastDef('block_finish_verified').body;
-    const i = b.indexOf('if ok then\n    v_mis := public._block_mission_add(p_user');
+    const i = b.search(/if ok then\s+v_mis := public\._block_mission_add\(p_user/);
     expect(i).toBeGreaterThan(0);
     expect(b.indexOf('select sia_coins from public.wallets')).toBeGreaterThan(i);
     expect(b).toContain("'missions', v_mis");

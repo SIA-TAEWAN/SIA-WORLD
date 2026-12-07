@@ -4,12 +4,11 @@ import * as SPR from '../../../pang/src/game/spirits.js';
 import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
 import {
-  BLOCK_RULES, canPlace, fitsAnywhere, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
+  BLOCK_RULES, canPlace, fitsAnywhere, missionText, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
   type BlockState, type Move, type PlaceEvent, type Shape,
 } from '../rules.ts';
-import { ApiError, type BlockApi, type BlockInfo, type FinishResult, type MissionView } from '../net/api.ts';
+import { ApiError, kstDay, missionView, type BlockApi, type BlockInfo, type FinishResult, type MissionView } from '../net/api.ts';
 import { createMissionWatch, missionsHtml } from './missions.ts';
-import { missionText } from '../rules.ts';
 import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
 import { decorateBoard, theme } from './themes.ts';
@@ -136,8 +135,21 @@ export function startApp(opts: AppOpts) {
     $('homeBest').textContent = fmt(info.best);
     $('homeWeek').textContent = info.weekTop ? `${info.weekTop.name} · ${fmt(info.weekTop.score)}점` : '아직 없어요';
     const hm = $('homeMissions');
-    hm.classList.toggle('hidden', !missions);
-    if (missions) hm.innerHTML = missionsHtml({ ...missions, gained: 0, newly: [] });
+    const mv = todayMissions();
+    hm.classList.toggle('hidden', !mv);
+    if (mv) hm.innerHTML = missionsHtml({ ...mv, gained: 0, newly: [] });
+  }
+  /** 오늘 미션. 자정(한국 시간)을 넘겨 어제 것이면 오늘 빈 진행으로 보이고 서버 값을 다시 받는다 */
+  let missionsAsked = '';
+  function todayMissions(): MissionView | null {
+    if (!missions) return null;
+    const today = kstDay(Date.now());
+    if (missions.day >= today) return missions;
+    if (missionsAsked !== today) {
+      missionsAsked = today;
+      void api.missions().then(m => { missions = m; if (phase === 'home') renderHome(); }).catch(() => {});
+    }
+    return missionView(today, {}, [], false, 0, 0, []);
   }
   function hud() {
     if (!G) return;
@@ -197,7 +209,7 @@ export function startApp(opts: AppOpts) {
     if (phase !== from) return;
     closePop();
     G = newGame(seed); log = [];
-    watch = createMissionWatch(missions, m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    watch = createMissionWatch(todayMissions(), m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
     pops = []; lands.clear(); trayPop = [1, 1, 1].map(() => 0); fx.clear(); drag = null; kb = null; shake = 0;
     phase = 'play';
@@ -250,7 +262,11 @@ export function startApp(opts: AppOpts) {
     // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 시아코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins };
-      if (res.missions) missions = res.missions;
+      if (res.missions) {
+        missions = res.missions;
+        // 결과를 기다리는 사이 새 판을 열었으면, 그 판의 알림도 이미 깬 미션은 건너뛰게
+        if (G !== st) watch.rebase(res.missions);
+      }
       if (!day && (info.weekTop == null || res.weekBest > info.weekTop.score)) void refreshInfo();
     } else if (!why && !day) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
