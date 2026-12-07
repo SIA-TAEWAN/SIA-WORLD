@@ -50,7 +50,7 @@ function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish'): string {
     'sell limit': '오늘 팔 수 있는 만큼을 넘어요',
     'bad count': '개수를 다시 정해 주세요',
     'cannot store': '마을 회관은 보관할 수 없어요',
-    'not enough coin': '시아코인이 모자라요. 다른 게임을 한 판 할 때마다 1코인을 받아요',
+    'not enough coin': '해피코인이 모자라요. 다른 게임을 한 판 할 때마다 1코인을 받아요',
     'max land': '땅을 끝까지 넓혔어요',
     'no feast': '잔치 마당을 다 지어야 잔치를 열 수 있어요',
     'feast active': '지금 잔치가 한창이에요',
@@ -107,7 +107,7 @@ const costHtml = (c: Partial<Cost>, have?: Record<ResId, number>) =>
   COST_KEYS.filter((k) => (c[k] ?? 0) > 0)
     .map((k) => `<span class="cost ${have && have[k] < c[k]! ? 'lack' : ''}">${icon(k)}${num(c[k]!)}</span>`)
     .join('');
-/** 시아코인 값 */
+/** 해피코인 값 */
 const siaHtml = (n: number, have: number) => (n > 0 ? `<span class="cost sia ${have < n ? 'lack' : ''}">${icon('sia')}${num(n)}</span>` : '');
 
 declare global {
@@ -128,12 +128,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     `<div class="field" id="field"></div>
     <header class="hud">
       <div class="hud-top">
-        <a class="back" href="${worldHome()}" aria-label="SIA WORLD로">←</a>
+        <a class="back" href="${worldHome()}" aria-label="HAPPY WORLD로">←</a>
         <div class="lv-box">
           <em class="lv" id="lv">1</em>
           <div class="lv-tx"><b id="vname" role="button" title="마을 이름 바꾸기" data-nobrand></b><div class="exp"><i id="expfill"></i><span id="exptx"></span></div></div>
         </div>
-        <div class="pill sia" title="시아코인">${icon('sia')}<b id="sia">-</b></div>
+        <div class="pill sia" title="해피코인">${icon('sia')}<b id="sia">-</b></div>
       </div>
       <div class="res-row" id="res"></div>
       <button class="goal" id="goal"></button>
@@ -330,7 +330,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 닫힌 게임의 기념물은 감춘다 (관리자 · 이미 받은 것은 그대로). 합계도 보이는 것만 센다
     const list = visibleMonuments(gameOpen, state.admin, state.monuments);
     const head = `<div class="sheet-head"><h3>${menuIcon('monuments', '🏯')} 기념물</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
-      <p class="soft note">SIA WORLD 의 다른 게임에서 성과를 내면 열려요. 열린 기념물은 보관함으로 들어오고, 번영도가 크게 올라요 · <b>${list.filter((m) => state.monuments.includes(m.id)).length}</b> / ${list.length}</p>`;
+      <p class="soft note">HAPPY WORLD 의 다른 게임에서 성과를 내면 열려요. 열린 기념물은 보관함으로 들어오고, 번영도가 크게 올라요 · <b>${list.filter((m) => state.monuments.includes(m.id)).length}</b> / ${list.length}</p>`;
     const groups = GAMES.map((g) => {
       const mine = list.filter((m) => m.game === g.id);
       if (!mine.length) return '';
@@ -902,7 +902,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
             .join('')
         : '<p class="soft empty">보관함이 비어 있어요. 건물이나 장식물을 누르고 [보관]을 누르면 여기에 들어와요</p>';
     } else {
-      // 장식 탭에는 길도 함께. 특별 탭에는 시아코인으로 사는 것 (땅 넓히기 · 특별 건물)
+      // 장식 탭에는 길도 함께. 특별 탭에는 해피코인으로 사는 것 (땅 넓히기 · 특별 건물)
       // 주민 선물 · 기념물은 지을 수 없다. 관리자도 여기서는 못 놓는다 (서버 village_build 는 선물 표시 · 기념물 기록을 남기지 않아 나중에 또 생긴다 → 전시 마을 [꾸미기]로)
       const list = BUILDINGS.filter((d) => d.id !== 'hall' && !isReward(d.id) && (tab === 'main' ? d.kind === 'main' : tab === 'special' ? d.kind === 'special' : d.kind === 'deco' || d.kind === 'road'));
       rows = (tab === 'special' ? landRow() : '') + list
@@ -939,7 +939,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         })
         .join('');
     }
-    const note = tab === 'special' ? `<p class="soft sia-note">${icon('sia')} 시아코인 <b>${num(state.sia)}</b> · SIA WORLD 의 어느 게임이든 한 판을 끝낼 때마다 1코인을 받아요</p>` : '';
+    const note = tab === 'special' ? `<p class="soft sia-note">${icon('sia')} 해피코인 <b>${num(state.sia)}</b> · HAPPY WORLD 의 어느 게임이든 한 판을 끝낼 때마다 1코인을 받아요</p>` : '';
     // 관리자만: 마을을 다 자란 모습(전시 마을)으로 바꾼다
     const admin = state.admin && tab === 'special'
       ? `<div class="b-row"><span class="b-art land">전시</span><div class="b-tx"><b>전시 마을로 꾸미기 <small>관리자</small></b><span class="soft">모든 땅 · 모든 건물(최고 레벨) · 장식물 · 선물 · 기념물을 다 놓은 최종 모습으로 바꿔요. 지금 마을의 건물 · 주민은 사라져요</span></div>
@@ -1507,21 +1507,21 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         apply(s);
       });
     } else if (d.buycat !== undefined) {
-      // 고양이 열기 (071 buy_character): 한 번 더 묻고 산다. 조건 · 시아코인은 서버가 다시 본다
-      void ask('야옹이 데려오기', `시아코인 <b>${CAT_PRICE}개</b>로 <b>야옹이</b>(13번째 주민)를 마을에 데려와요.<br/>빈 주민 집이 있으면 바로 이사 오고, 주민 집을 한 채 더 지을 수 있어요`, `시아코인 ${CAT_PRICE}개 쓰기`).then(
+      // 고양이 열기 (071 buy_character): 한 번 더 묻고 산다. 조건 · 해피코인은 서버가 다시 본다
+      void ask('야옹이 데려오기', `해피코인 <b>${CAT_PRICE}개</b>로 <b>야옹이</b>(13번째 주민)를 마을에 데려와요.<br/>빈 주민 집이 있으면 바로 이사 오고, 주민 집을 한 채 더 지을 수 있어요`, `해피코인 ${CAT_PRICE}개 쓰기`).then(
         (yes) => yes && sheetAct(bt, () => api.buyCat(), (r) => {
           const res = r.result;
           if (res.ok || res.reason === 'owned') {
             sfx('win');
-            toast(res.ok ? `야옹이를 데려왔어요! 남은 시아코인 ${num(res.siaCoins ?? 0)}개` : '이미 데려왔어요', 3000);
+            toast(res.ok ? `야옹이를 데려왔어요! 남은 해피코인 ${num(res.siaCoins ?? 0)}개` : '이미 데려왔어요', 3000);
           } else {
             sfx('click');
             toast(
               res.reason === 'condition' ? `땅을 ${CAT_LAND_STAGE}단계까지 넓히면 열 수 있어요 · 지금 ${res.have ?? 0}단계`
-              : res.reason === 'coin' ? `시아코인이 모자라요 (${num(res.siaCoins ?? 0)} / ${CAT_PRICE})`
+              : res.reason === 'coin' ? `해피코인이 모자라요 (${num(res.siaCoins ?? 0)} / ${CAT_PRICE})`
               : res.reason === 'login' ? '로그인이 필요해요. 다시 로그인한 뒤 열어 주세요'
-              : res.reason === 'network' ? '연결이 불안정해 데려왔는지 확인하지 못했어요. 잠시 뒤 마을을 다시 읽어 볼게요 (다시 눌러도 시아코인이 두 번 빠지지 않아요)'
-              : '야옹이를 데려오지 못했어요. 시아코인은 그대로예요. 잠시 후 다시 시도해 주세요',
+              : res.reason === 'network' ? '연결이 불안정해 데려왔는지 확인하지 못했어요. 잠시 뒤 마을을 다시 읽어 볼게요 (다시 눌러도 해피코인이 두 번 빠지지 않아요)'
+              : '야옹이를 데려오지 못했어요. 해피코인은 그대로예요. 잠시 후 다시 시도해 주세요',
               res.reason === 'network' ? 4200 : 2800,
             );
           }
@@ -1661,7 +1661,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     });
     for (const d of RESIDENTS) if (d.level > from && d.level <= to) opened.push(`<li><b>새 주민</b> ${d.nick} <small>(빈 주민 집이 있으면 이사 와요)</small></li>`);
     LAND_NEED.forEach((l, land) => {
-      if (l > from && l <= to && land >= state.profile.landStage) opened.push(`<li>땅 넓히기 ${LAND_SIZES[land + 1]}×${LAND_SIZES[land + 1]} (시아코인)</li>`);
+      if (l > from && l <= to && land >= state.profile.landStage) opened.push(`<li>땅 넓히기 ${LAND_SIZES[land + 1]}×${LAND_SIZES[land + 1]} (해피코인)</li>`);
     });
     stage.querySelector('.dim')?.remove();
     const dim = document.createElement('div');
@@ -1767,7 +1767,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   loadingEl.className = 'field-loading';
   loadingEl.innerHTML = '<div class="spinner"></div><p>마을 그림 불러오는 중… <b>0%</b></p>';
   fieldEl.appendChild(loadingEl);
-  // 장면이 생기기 전에는 아래 메뉴 · 목표 · 칭찬 알림을 누를 수 없다 (짓기 · 구경은 장면이 있어야 한다). ← SIA WORLD · ⚙️ 는 그대로
+  // 장면이 생기기 전에는 아래 메뉴 · 목표 · 칭찬 알림을 누를 수 없다 (짓기 · 구경은 장면이 있어야 한다). ← HAPPY WORLD · ⚙️ 는 그대로
   root.classList.add('booting');
   /** 장면이 다 만들어지면 할 일 (?visit= 구경 등) */
   const afterReady: (() => void)[] = [];

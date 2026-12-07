@@ -33,7 +33,7 @@ export interface MonumentDef {
   need: number;
 }
 
-/** world: SIA WORLD 게임 목록(shared/games.js)의 id — 그 게임이 열려 있는지(game_open) 볼 때 쓴다 */
+/** world: HAPPY WORLD 게임 목록(shared/games.js)의 id — 그 게임이 열려 있는지(game_open) 볼 때 쓴다 */
 export const GAMES: { id: string; name: string; icon: string; world: string }[] = [
   { id: 'tank', name: '시아탱크', icon: '💣', world: 'tank' },
   { id: 'volley', name: '시아배구', icon: '🏐', world: 'volleyball' },

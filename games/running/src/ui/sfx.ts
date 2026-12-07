@@ -1,5 +1,5 @@
 /**
- * 시아레이스 효과음: SIA WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다.
+ * 시아레이스 효과음: HAPPY WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다.
  * 효과음 켜기/끄기는 공용 설정('sia:sound'), 배경음은 따로('sia:bgm').
  */
 import { loadSound, type SoundModule } from '../net/world';

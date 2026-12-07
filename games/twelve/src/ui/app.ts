@@ -415,7 +415,7 @@ export function showMain() {
   const need = expNeed(profile.level);
   const done = normalDone(profile);
   const root = screen(`
-    <div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><div class="spacer"></div><div class="pills">${levelPill()}${coinsPill()}</div></div>
+    <div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><div class="spacer"></div><div class="pills">${levelPill()}${coinsPill()}</div></div>
     <div class="title">${hasArt('main') ? `<img class="main-art" src="${artUrl('main')}" alt="" />` : ''}<h1>시아열두길</h1><p>열두 지형의 요괴를 베고 열쇠를 모아라!</p></div>
     <div class="card me">
       ${face(hero.id)}
@@ -524,7 +524,7 @@ function showSettings() {
 function showHeroes(back: () => void, region = 0) {
   const mine = myHeroes();
   const rec = region ? recommended(region) : [];
-  // 고양이: 보통 모드를 끝낸 뒤에만 보인다 (그 전에는 숨김). 시아코인 80개로 이 게임에서 따로 산다
+  // 고양이: 보통 모드를 끝낸 뒤에만 보인다 (그 전에는 숨김). 해피코인 80개로 이 게임에서 따로 산다
   const catShown = (h: { hidden?: boolean }) => !h.hidden || cat || normalDone(profile);
   let pick: HeroId = profile.hero;
   const weapon = weaponOf(profile);
@@ -533,7 +533,7 @@ function showHeroes(back: () => void, region = 0) {
     <div class="card"><div class="heroes">${HEROES.filter(catShown)
       .map((h) => {
         const ok = mine.includes(h.id);
-        return `<button class="hero-btn ${ok ? '' : 'locked'}" data-id="${h.id}">${face(h.id)}<b>${h.name}</b>${ok ? (rec.includes(h.id) ? '<em class="tag">추천</em>' : '') : `<em>🔒 ${h.hidden ? `시아코인 ${h.price}` : `${h.join}지형`}</em>`}</button>`;
+        return `<button class="hero-btn ${ok ? '' : 'locked'}" data-id="${h.id}">${face(h.id)}<b>${h.name}</b>${ok ? (rec.includes(h.id) ? '<em class="tag">추천</em>' : '') : `<em>🔒 ${h.hidden ? `해피코인 ${h.price}` : `${h.join}지형`}</em>`}</button>`;
       })
       .join('')}</div></div>
     <div class="card" id="detail"></div>
@@ -550,7 +550,7 @@ function showHeroes(back: () => void, region = 0) {
       ${profile.level >= 10 ? `<p class="soft">⭐ 스킬 강화 ${Math.floor(profile.level / 10)}단계: 스킬 피해 +${Math.round((skillLevelMul(profile.level) - 1) * 100)}% (10레벨마다 한 단계)</p>` : '<p class="soft">⭐ 10레벨마다 스킬이 한 단계 강해져요</p>'}
       <p class="skill-line"><span class="key">U</span> <b>${icon(h.unique.icon)} ${h.unique.name}</b> ${h.unique.desc} <small>마력 ${h.unique.mp} · ${h.unique.cd}초</small></p>
       ${st.home ? '<p class="soft">🏠 고향 지형: 공격·방어 +10%</p>' : ''}${region && regionOf(region).env !== 'none' && regionOf(region).counter === pick ? `<p class="soft">${ENV_ICON[regionOf(region).env]} 이 지형의 ${ENV_NAME[regionOf(region).env]}에 걸리지 않아요</p>` : ''}${st.affinity ? '<p class="soft">✨ 잘 다루는 무기: 공격 +5%</p>' : ''}
-      ${ok ? '' : h.hidden ? `<p class="soft">🐱 경주에 늦어 빠진 13번째 대원이에요. 이 게임에서 따로 열어요</p><button class="btn primary" id="buycat">시아코인 ${h.price}개로 열기</button>` : `<p class="soft">🔒 ${h.join}지형 보스를 처음 잡으면 합류해요</p>`}`;
+      ${ok ? '' : h.hidden ? `<p class="soft">🐱 경주에 늦어 빠진 13번째 대원이에요. 이 게임에서 따로 열어요</p><button class="btn primary" id="buycat">해피코인 ${h.price}개로 열기</button>` : `<p class="soft">🔒 ${h.join}지형 보스를 처음 잡으면 합류해요</p>`}`;
     root.querySelector('#buycat')?.addEventListener('click', () => {
       play('click');
       buyCat(() => showHeroes(back, region));
@@ -606,7 +606,7 @@ function showWorld() {
 }
 
 /** 쉼터의 고양이 줄 (보통 모드를 끝냈고 아직 열지 않았을 때) */
-const catRow = () => (normalDone(profile) && !cat ? `<button class="btn small cat-row" id="cat">${face('cat')} 야옹이가 기다려요 <em class="tag">시아코인 ${heroOf('cat').price}</em></button>` : '');
+const catRow = () => (normalDone(profile) && !cat ? `<button class="btn small cat-row" id="cat">${face('cat')} 야옹이가 기다려요 <em class="tag">해피코인 ${heroOf('cat').price}</em></button>` : '');
 /** 쉼터에 들어왔을 때: 보통 모드를 끝낸 뒤 처음이면 고양이 등장 장면 */
 function restCat(root: HTMLElement, redraw: () => void) {
   on(root, '#cat', () => showCatScene(redraw));
@@ -615,7 +615,7 @@ function restCat(root: HTMLElement, redraw: () => void) {
 
 /**
  * 고양이 등장 장면 (PRD '이야기': 보통 모드 클리어 뒤 '경주에 늦어 빠진 13번째 대원'으로 쉼터에 나타난다).
- * 시아코인 80개로 이 게임에서 따로 연다 (shared/characters.js 의 buyCharacter('twelve', 'cat'))
+ * 해피코인 80개로 이 게임에서 따로 연다 (shared/characters.js 의 buyCharacter('twelve', 'cat'))
  */
 function showCatScene(after: () => void) {
   mark(CAT_KEY, '1');
@@ -625,7 +625,7 @@ function showCatScene(after: () => void) {
     <div class="story-art bg-field">${hasArt('cat-scene') ? `<img class="story-img" src="${artUrl('cat-scene')}" alt="" />` : `<div class="story-row"><img class="hero" src="${heroFullUrl('cat')}" alt="${h.name}" /></div><span class="story-mark">💤</span>`}</div>
     <p class="cat-say">“헉, 헉… 경주는… 벌써 끝났다고? 늦잠을 자 버렸지 뭐야.”</p>
     <p class="soft center">십이지 경주에 늦어 빠진 <b>13번째 대원 ${h.name}</b>예요. 금관을 비뚤게 쓰고 이제야 달려왔어요.<br/>“봉인이 또 흔들린다며? 이번엔 나도 끼워 줘!”</p>
-    <button class="btn primary big" id="buy">시아코인 ${h.price}개로 함께하기</button>
+    <button class="btn primary big" id="buy">해피코인 ${h.price}개로 함께하기</button>
     <button class="btn" id="later">나중에 <small>(대원 화면에서 열 수 있어요)</small></button></div>`);
   on(box, '#later', () => box.remove());
   on(box, '#buy', () => {
@@ -659,7 +659,7 @@ async function buyCat(after: () => void) {
     if (!normalDone(profile)) return toast('아직 열 수 없어요 (조건 0 / 1)');
     buyLocalCat();
     cat = true;
-    toast('테스트 모드: 구매를 흉내 냈어요 (시아코인은 줄지 않아요)', 3000);
+    toast('테스트 모드: 구매를 흉내 냈어요 (해피코인은 줄지 않아요)', 3000);
     return joined();
   }
   buying = true;
@@ -671,9 +671,9 @@ async function buyCat(after: () => void) {
   }
   const ok = !pr || pr.have >= pr.need;
   const box = overlay(`<div class="card pop"><h3>${face('cat')} ${h.name} 열기</h3>
-    <div class="rows"><div><span>조건: 보통 모드 최종보스 처치</span><b>${pr ? `${Math.min(pr.have, pr.need)} / ${pr.need}` : '확인 중'}</b></div><div><span>값</span><b class="coin">시아코인 ${h.price}개</b></div></div>
+    <div class="rows"><div><span>조건: 보통 모드 최종보스 처치</span><b>${pr ? `${Math.min(pr.have, pr.need)} / ${pr.need}` : '확인 중'}</b></div><div><span>값</span><b class="coin">해피코인 ${h.price}개</b></div></div>
     <p class="soft center">이 게임에서만 열려요 (다른 게임의 고양이와는 따로예요)</p>
-    <button class="btn primary big" id="yes" ${ok ? '' : 'disabled'}>시아코인 ${h.price}개로 열기</button>
+    <button class="btn primary big" id="yes" ${ok ? '' : 'disabled'}>해피코인 ${h.price}개로 열기</button>
     <button class="btn" id="no">취소</button></div>`);
   on(box, '#no', () => box.remove());
   on(box, '#yes', async () => {
@@ -1215,7 +1215,7 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
         ${r ? `<div><span>경험치</span><b>+${r.exp.toLocaleString()}${r.ups ? ` · 레벨 업! Lv ${r.level}` : ''}</b></div>` : ''}
         ${r && r.ups && Math.floor(r.level / 10) > Math.floor((r.level - r.ups) / 10) ? `<div><span>스킬 강화</span><b>${Math.floor(r.level / 10)}단계 (피해 +${Math.round((skillLevelMul(r.level) - 1) * 100)}%)</b></div>` : ''}
         ${r && win ? `<div><span>엽전</span><b class="coin">+${r.coins.toLocaleString()}</b></div>` : ''}
-        ${r?.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${r?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${r && win ? lootHtml(r) : ''}
       ${r?.joined ? `<div class="new-hero">${face(r.joined)}<span>${heroOf(r.joined).name}(${heroOf(r.joined).animal})${iGa(heroOf(r.joined).name)} 합류했어요!${heroOf(r.joined).hello ? `<small>“${heroOf(r.joined).hello}”</small>` : ''}</span></div>` : ''}
@@ -1273,7 +1273,7 @@ function showTower() {
         ${rec ? `<div class="rows"><div><span>최고 층</span><b>${rec.floor}층</b></div><div><span>걸린 시간</span><b>${time(rec.time)}</b></div><div><span>그때</span><b>Lv ${rec.level} · ${heroOf(rec.hero).name}</b></div></div>` : ''}
         <p class="soft">층마다 방 하나, ${TOWER.cp}층마다 보스가 있어요. 올라갈수록 요괴가 세지고 엽전·강화석·레어가 늘어나요.<br/>
         쓰러지면 그 판은 끝나고, 그때까지 받은 것은 그대로예요. 보스 층을 넘으면 다음에는 그 위에서 시작할 수 있어요.<br/>
-        장비는 지금까지 연 지형의 등급까지 나와요. ${TOWER.cp}층마다 시아코인 1개. 경험치는 오르지 않아요.</p>
+        장비는 지금까지 연 지형의 등급까지 나와요. ${TOWER.cp}층마다 해피코인 1개. 경험치는 오르지 않아요.</p>
       </div>
       <div class="card">
         <h3>시작할 층 <small>${pick}층 · ${r.name}</small></h3>
@@ -1392,7 +1392,7 @@ async function floorCleared(t: TowerPlay, s: RunState) {
       <div class="rows">
         <div><span>엽전</span><b class="coin">+${res.coins.toLocaleString()}</b></div>
         ${res.stones ? `<div><span>강화석</span><b>+${res.stones}</b></div>` : ''}
-        ${res.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${res.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
         <div><span>걸린 시간</span><b>${time(res.time)}${res.best ? ' · 최고 기록!' : ''}</b></div>
       </div>
       ${lootHtml(lootOf(res.items, 0))}
@@ -1453,7 +1453,7 @@ async function endTowerPlay(t: TowerPlay, used: number[][], note: string, force 
         <div><span>이번 판</span><b>${t.first}층 → ${reached >= t.first ? `${reached}층` : '-'}${reached >= t.first ? ` · ${time(t.base + t.played)}` : ''}</b></div>
         ${rec ? `<div><span>내 최고 기록</span><b>${rec.floor}층 · ${time(rec.time)}${t.best ? ' · 새 기록!' : ''}</b></div>` : ''}
         <div><span>엽전</span><b class="coin">+${t.coins.toLocaleString()}</b></div>
-        ${t.sia ? `<div><span>시아코인</span><b class="coin">+${t.sia}</b></div>` : ''}
+        ${t.sia ? `<div><span>해피코인</span><b class="coin">+${t.sia}</b></div>` : ''}
       </div>
       ${lootHtml(lootOf(t.items, t.stones))}
       ${note ? `<p class="soft center">${note}</p>` : ''}

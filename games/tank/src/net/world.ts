@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결.
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결.
  * 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다.
  * 그래야 로비와 시아탱크가 같은 Supabase 클라이언트·로그인 세션을 쓴다.
  */
@@ -24,10 +24,10 @@ interface SupabaseModule {
   supabase: SupabaseClient;
 }
 
-/** SIA WORLD 최상위 (games/tank/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/tank/ 에서 두 단계 위) */
 const root = () => new URL('../../', document.baseURI);
 
-/** SIA WORLD 로비 주소 */
+/** HAPPY WORLD 로비 주소 */
 export const worldHome = () => new URL('index.html', root()).href;
 
 let authMod: Promise<AuthModule> | null = null;
@@ -50,7 +50,7 @@ interface RankingDialogModule {
 }
 let rankMod: Promise<RankingDialogModule> | null = null;
 
-/** SIA WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js). 못 불러오면 false */
+/** HAPPY WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js). 못 불러오면 false */
 export async function openWorldRanking(meId: string, first: 'tank' | 'target' = 'tank'): Promise<boolean> {
   try {
     rankMod ??= import(/* @vite-ignore */ new URL('shared/ranking-dialog.js', root()).href) as Promise<RankingDialogModule>;
@@ -73,7 +73,7 @@ export interface SoundModule {
   stopBgm(): void;
 }
 let soundMod: Promise<SoundModule> | null = null;
-/** SIA WORLD 공용 효과음 (shared/sound.js) */
+/** HAPPY WORLD 공용 효과음 (shared/sound.js) */
 export function loadSound(): Promise<SoundModule> {
   soundMod ??= import(/* @vite-ignore */ new URL('shared/sound.js', root()).href) as Promise<SoundModule>;
   soundMod.catch(() => (soundMod = null));
@@ -102,7 +102,7 @@ const loadCharMod = () => {
   return charMod;
 };
 
-/** 이 게임에서 내가 시아코인으로 연 추가 캐릭터 id (shared/characters.js). 서버를 못 읽으면 null ([] = 연 것 없음) */
+/** 이 게임에서 내가 해피코인으로 연 추가 캐릭터 id (shared/characters.js). 서버를 못 읽으면 null ([] = 연 것 없음) */
 export async function loadOwnedCharacters(game: string, force = false): Promise<string[] | null> {
   try {
     const list = await (await loadCharMod()).loadOwnedCharacters(game, force);

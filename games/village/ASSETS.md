@@ -57,7 +57,7 @@
 
 - `icon-rice` `icon-wood` `icon-stone` `icon-cake` `icon-coin`(엽전) `icon-special`(작은 항아리): 시트 `icons`, 96×96. HUD · 값 표시에 `<img>` 로 쓴다 (`src/ui/icons.ts`).
 - `bubble-<자원>` 128×148: 흰 말풍선(코드와 같은 모양, `build.py` 가 그린다) 가운데에 아이콘. 가득 차면 1.25배.
-- 시아코인 · 경험치(별) · 시간(시계) 아이콘은 SVG 그대로 (시아코인은 로비와 같은 모양).
+- 해피코인 · 경험치(별) · 시간(시계) 아이콘은 SVG 그대로 (해피코인은 로비와 같은 모양).
 
 ## 4. 메뉴 · UI
 

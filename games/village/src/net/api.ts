@@ -16,7 +16,7 @@ import { worldSupabase } from './world';
 
 /**
  * 서버 연결. 시아마을은 서버가 진실이다 (PRD 3·13장):
- * 짓기 · 옮기기 · 수확 · 업그레이드 · 판매 · 부탁 · 시아코인 쓰기 등 자원이 바뀌는 동작은 모두 Edge Function village-action 이
+ * 짓기 · 옮기기 · 수확 · 업그레이드 · 판매 · 부탁 · 해피코인 쓰기 등 자원이 바뀌는 동작은 모두 Edge Function village-action 이
  * 규칙(supabase/functions/_shared/village/rules.ts — 이 화면과 같은 코드 한 벌)을 서버 시각으로 돌린다 (138_village_action.sql).
  * 칭찬하기도 village-action 이 한다 (148 — 받는 쪽 기록만 SQL). 구경 · 받은 칭찬 · 랭킹 · 고양이 사기는 SQL RPC 그대로 (읽기 · 다른 게임과 얽힌 것).
  * 화면은 돌려받은 상태와 서버 시각(기기 시계와의 차이를 맞춘 now())으로 진행 막대와 쌓인 양을 보여 주기만 한다.
@@ -61,7 +61,7 @@ export interface Ranking {
   /** 관리자 계정의 마을 (랭킹에는 나오지 않고 따로 구경만 간다. place 는 0) */
   admins: RankRow[];
 }
-/** 구경하는 마을 (읽기 전용: 자원 · 시아코인 · 부탁은 오지 않는다) */
+/** 구경하는 마을 (읽기 전용: 자원 · 해피코인 · 부탁은 오지 않는다) */
 export interface Visit {
   userId: string;
   nickname: string;
@@ -136,7 +136,7 @@ export interface VillageApi {
   now(): number;
   /**
    * 내 마을 (없으면 만든다). 끝난 짓기 · 업그레이드가 마무리된 상태.
-   * entry: 게임에 처음 들어올 때만 true (관리자 계정의 엽전 · 시아코인 10,000 맞추기는 그때 한 번만). 1분마다 · 돌아올 때 · 다시 읽을 때는 false
+   * entry: 게임에 처음 들어올 때만 true (관리자 계정의 엽전 · 해피코인 10,000 맞추기는 그때 한 번만). 1분마다 · 돌아올 때 · 다시 읽을 때는 false
    */
   load(entry?: boolean): Promise<VillageState>;
   /** 아래는 모두 새 상태를 돌려준다. 서버가 거절하면 ApiError(까닭), 통신 문제면 Error('network') */
@@ -156,7 +156,7 @@ export interface VillageApi {
   place(id: string, x: number, y: number): Promise<VillageState>;
   /** 돌담 방향: 0 가로 · 1 왼쪽 세로 · 2 오른쪽 세로 */
   turn(id: string, dir: WallDir): Promise<VillageState>;
-  /** 땅 넓히기 (시아코인) · 잔치 열기 (떡) */
+  /** 땅 넓히기 (해피코인) · 잔치 열기 (떡) */
   expand(): Promise<VillageState>;
   /** withFish: 물고기도 내서 보너스 + CONST.feast_fish_pct %p · table: 상차림 (특산품 종류별 1개, 163) */
   feast(withFish?: boolean, table?: boolean): Promise<VillageState>;
@@ -191,7 +191,7 @@ export interface VillageApi {
   /** 관리자만: 내 마을을 주어진 모양(전시 마을, data/showcase.ts 의 makeShowcase)으로 바꾼다. 관리자가 아니면 ApiError('not admin') */
   adminSetState(state: VillageState): Promise<VillageState>;
   /**
-   * 고양이(13번째 주민) 사기: 071 buy_character('village', 'cat') — 시아코인 80개, 조건은 땅 3단계 (서버가 다시 본다).
+   * 고양이(13번째 주민) 사기: 071 buy_character('village', 'cat') — 해피코인 80개, 조건은 땅 3단계 (서버가 다시 본다).
    * 샀거나 이미 샀으면(owned) 마을을 다시 읽어 state 로 준다 (빈 집이 있으면 그때 이사 온다). 아니면 state 는 null
    */
   buyCat(): Promise<{ result: CatBuy; state: VillageState | null }>;
@@ -578,7 +578,7 @@ export function createSupabaseApi(
       const reason = (['owned', 'coin', 'condition'] as const).find((x) => x === d.reason);
       const result: CatBuy = { ok: d.ok === true, reason, have: n(d.have), need: n(d.need), siaCoins: n(d.siaCoins), price: n(d.price) };
       if (!result.ok && !reason) result.reason = 'error';
-      // 샀으면 마을을 다시 읽는다 (시아코인 · 이사 · 주민 집 한 채 더). 못 읽어도 산 것은 그대로
+      // 샀으면 마을을 다시 읽는다 (해피코인 · 이사 · 주민 집 한 채 더). 못 읽어도 산 것은 그대로
       let state: VillageState | null = null;
       if (result.ok || reason === 'owned') state = await load().catch(() => null);
       return { result, state };
@@ -748,7 +748,7 @@ function makeBots(): { id: string; nick: string; state: VillageState }[] {
 
 /**
  * 테스트 모드의 마을을 주소로 정한다 (헤드리스 확인용):
- *   ?fresh=1 처음 상태로 · ?rice=500&wood=500&stone=&cake=&coin=&special= 자원 · ?sia=100 시아코인 · ?land=2 땅 단계 · ?aff=95 친밀도 · ?lv=5 마을 레벨 · ?goal=7 목표 번호 · ?fast=60 시간을 60배로
+ *   ?fresh=1 처음 상태로 · ?rice=500&wood=500&stone=&cake=&coin=&special= 자원 · ?sia=100 해피코인 · ?land=2 땅 단계 · ?aff=95 친밀도 · ?lv=5 마을 레벨 · ?goal=7 목표 번호 · ?fast=60 시간을 60배로
  *   ?town=1 다 자란 마을로 바꾼다 (건물 모습 1 · 2 · 3단계, 가득 찬 수확 방울, 주민 여덟, 특별 건물 · 장식물 · 기념물 · 길)
  *   고양이: ?cat=1 산 것으로 · ?cat=0 안 샀고 조건은 넘음(땅 3단계 이상, [주민]에 열기 버튼) · ?cat=cond 안 샀고 조건 미달(땅 1단계)
  */

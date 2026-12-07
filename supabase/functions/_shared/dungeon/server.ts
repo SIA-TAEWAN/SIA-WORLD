@@ -2,7 +2,7 @@
  * 시아던전 서버 기록 조각 (dungeon-finish Edge Function · 화면 · 테스트가 같이 쓴다). 엔진의 공개 API(./index.ts)만 쓴다.
  *
  * 한 판(8장, 약 60분 ≈ 200,000틱)을 한 번에 다시 돌리면 Edge Function CPU 한도를 넘을 수 있어, 기기가 조각으로 나눠 보낸다:
- *   - 장을 깼을 때 ('clear' 사건 — 시아코인을 바로 주려고)
+ *   - 장을 깼을 때 ('clear' 사건 — 해피코인을 바로 주려고)
  *   - 상점에 들어갈 때 ('shop') · 갈림길에 들어갈 때 ('route') · 다음 장을 시작할 때 ('chapter') — 이때 상태가 저장 지점 (isSavePoint)
  *   - 판이 끝날 때 ('end' · 'over') · 그만둘 때
  *   - 한 조각이 SERVER.cutTicks 를 넘을 때 (한 장에서 오래 머묾)
@@ -48,7 +48,7 @@ export interface ChunkResult {
   levels: number[];
   /** 판에 남아 있는 사람 (둘이 하기에서 나간 사람 = false) */
   present: boolean[];
-  /** 둘이 시작했는데 한 사람이 나가 혼자 계속 (랭킹에 안 올림 · 시아코인만) */
+  /** 둘이 시작했는데 한 사람이 나가 혼자 계속 (랭킹에 안 올림 · 해피코인만) */
   alone: boolean;
   over: boolean;
   ticks: number;

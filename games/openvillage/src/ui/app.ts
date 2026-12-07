@@ -35,7 +35,7 @@ export function showApp(api: Api, first: Snapshot) {
       <header class="hud">
         <div class="pills">
           <span class="pill" id="pMoney" title="돈">💰 0</span><span class="pill" id="pWood" title="목재">🪵 0</span><span class="pill" id="pStone" title="돌">🪨 0</span>
-          <span class="pill dev" id="pDev" title="발전도">⭐ 0</span><span class="pill coin" id="pCoin" title="시아코인">🪙 0</span>
+          <span class="pill dev" id="pDev" title="발전도">⭐ 0</span><span class="pill coin" id="pCoin" title="해피코인">🪙 0</span>
         </div>
         <div class="today" id="today"></div>
       </header>
@@ -206,7 +206,7 @@ export function showApp(api: Api, first: Snapshot) {
           .join('');
       }
       root.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
-        <p class="hint">${tab === 'b3' ? `랜드마크는 종류마다 마을에 하나 · 시아코인 ${LANDMARK_COIN.join(' / ')}개 · 개수가 늘수록 하루 유지비` : tab === 'deco' || tab === 'road' ? '장식 · 바닥은 공사 없이 바로 놓여요 (내 건물 2칸 안)' : `동시 공사 ${CONST.build_slots - slots}/${CONST.build_slots} · 고른 칸이 왼쪽 위`}</p>
+        <p class="hint">${tab === 'b3' ? `랜드마크는 종류마다 마을에 하나 · 해피코인 ${LANDMARK_COIN.join(' / ')}개 · 개수가 늘수록 하루 유지비` : tab === 'deco' || tab === 'road' ? '장식 · 바닥은 공사 없이 바로 놓여요 (내 건물 2칸 안)' : `동시 공사 ${CONST.build_slots - slots}/${CONST.build_slots} · 고른 칸이 왼쪽 위`}</p>
         <div class="cards">${list}</div>`;
       root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
         tab = b.dataset.tab as Tab;
@@ -214,7 +214,7 @@ export function showApp(api: Api, first: Snapshot) {
       }));
       root.querySelectorAll<HTMLButtonElement>('[data-build]').forEach((b) => b.addEventListener('click', async () => {
         const d = BUILDING_BY_ID[b.dataset.build!];
-        if (d.kind === 'landmark' && !confirm(`${d.name}을(를) 시아코인 ${LANDMARK_COIN[landmarksOf(snap.world, snap.me)]}개로 지을까요?`)) return;
+        if (d.kind === 'landmark' && !confirm(`${d.name}을(를) 해피코인 ${LANDMARK_COIN[landmarksOf(snap.world, snap.me)]}개로 지을까요?`)) return;
         const s = await act('build', [d.id, x, y]);
         if (s) {
           closeSheet();
@@ -330,7 +330,7 @@ export function showApp(api: Api, first: Snapshot) {
     root.querySelectorAll<HTMLButtonElement>('[data-tint]').forEach((b) => b.addEventListener('click', async () => {
       const i = Number(b.dataset.tint);
       if (i === it.tint) return;
-      if (!confirm(`시아코인 ${CONST.paint_coin}개로 색을 바꿀까요?`)) return;
+      if (!confirm(`해피코인 ${CONST.paint_coin}개로 색을 바꿀까요?`)) return;
       if (await act('paint', [it.id, i])) toast('색을 바꿨어요');
     }));
   }
@@ -377,7 +377,7 @@ export function showApp(api: Api, first: Snapshot) {
       const s = await act('alba', [it.id, score]);
       if (s) {
         const a = s.out.alba as { wage?: number } | undefined;
-        toast(`알바 품삯 💰${fmt(a?.wage ?? 0)} 을 받았어요${s.out.coinGot === false ? ' (시아코인은 받는 제한에 걸려 이번엔 못 받았어요)' : ''}`);
+        toast(`알바 품삯 💰${fmt(a?.wage ?? 0)} 을 받았어요${s.out.coinGot === false ? ' (해피코인은 받는 제한에 걸려 이번엔 못 받았어요)' : ''}`);
         sound?.play('coin');
       }
     });

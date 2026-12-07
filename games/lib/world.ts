@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결. 빌드에 넣지 않고 실행 중에 불러온다
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결. 빌드에 넣지 않고 실행 중에 불러온다
  * → 로비·시아탱크와 같은 Supabase 클라이언트와 로그인 세션을 쓴다.
  */
 
@@ -197,7 +197,7 @@ export function linkThemeCss() {
   document.head.prepend(l);
 }
 
-/** SIA WORLD 최상위 주소 (…/games/… 앞부분) */
+/** HAPPY WORLD 최상위 주소 (…/games/… 앞부분) */
 export function worldRoot(): URL {
   const p = location.pathname;
   const i = p.lastIndexOf('/games/');

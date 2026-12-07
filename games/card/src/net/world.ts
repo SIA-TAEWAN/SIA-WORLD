@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결 (시아열두길 games/twelve/src/net/world.ts 와 같은 방식).
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결 (시아열두길 games/twelve/src/net/world.ts 와 같은 방식).
  * 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다.
  * 그래야 로비와 시아카드배틀이 같은 Supabase 클라이언트·로그인 세션을 쓴다.
  */
@@ -20,10 +20,10 @@ interface AuthModule {
   loginUrl(redirect?: string): string;
 }
 
-/** SIA WORLD 최상위 (games/card/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/card/ 에서 두 단계 위) */
 const root = () => new URL('../../', document.baseURI);
 
-/** SIA WORLD 로비 주소 */
+/** HAPPY WORLD 로비 주소 */
 export const worldHome = () => new URL('index.html', root()).href;
 
 let authMod: Promise<AuthModule> | null = null;
@@ -35,7 +35,7 @@ export function loadAuth(): Promise<AuthModule> {
 }
 
 let supaMod: Promise<{ supabase: SupabaseClient }> | null = null;
-/** SIA WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
+/** HAPPY WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
 export async function worldSupabase(): Promise<SupabaseClient> {
   supaMod ??= import(/* @vite-ignore */ new URL('shared/supabase.js', root()).href) as Promise<{ supabase: SupabaseClient }>;
   supaMod.catch(() => (supaMod = null));
@@ -46,7 +46,7 @@ interface RankingDialogModule {
   openRanking(opts: { meId?: string | null; first?: string }): () => void;
 }
 let rankMod: Promise<RankingDialogModule> | null = null;
-/** SIA WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 시아카드배틀 탭으로 연다. 못 불러오면 false */
+/** HAPPY WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 시아카드배틀 탭으로 연다. 못 불러오면 false */
 export async function openWorldRanking(meId: string): Promise<boolean> {
   try {
     rankMod ??= import(/* @vite-ignore */ new URL('shared/ranking-dialog.js', root()).href) as Promise<RankingDialogModule>;
@@ -75,7 +75,7 @@ export interface SoundModule {
   stopBgm(): void;
 }
 let soundMod: Promise<SoundModule> | null = null;
-/** SIA WORLD 공용 효과음 (shared/sound.js) */
+/** HAPPY WORLD 공용 효과음 (shared/sound.js) */
 export function loadSound(): Promise<SoundModule> {
   soundMod ??= import(/* @vite-ignore */ new URL('shared/sound.js', root()).href) as Promise<SoundModule>;
   soundMod.catch(() => (soundMod = null));
@@ -90,7 +90,7 @@ interface PresenceModule {
   enterGame(topic: string, user: WorldUser): Promise<PresenceHandle>;
   GAME_MAX: number;
 }
-/** SIA WORLD 접속 인원 채널에 들어간다 (shared/presence.js: 로비에 인원이 보이고, 정원 30명을 넘으면 full). 못 하면 null */
+/** HAPPY WORLD 접속 인원 채널에 들어간다 (shared/presence.js: 로비에 인원이 보이고, 정원 30명을 넘으면 full). 못 하면 null */
 export async function enterLobby(user: WorldUser): Promise<PresenceHandle | null> {
   try {
     const m = (await import(/* @vite-ignore */ new URL('shared/presence.js', root()).href)) as PresenceModule;
@@ -107,7 +107,7 @@ export interface CharactersModule {
   CAT_PRICE: number;
 }
 let charMod: Promise<CharactersModule> | null = null;
-/** SIA WORLD 추가 캐릭터(고양이) 열기 (shared/characters.js: 게임마다 따로 시아코인 80) */
+/** HAPPY WORLD 추가 캐릭터(고양이) 열기 (shared/characters.js: 게임마다 따로 해피코인 80) */
 export function loadCharacters(): Promise<CharactersModule> {
   charMod ??= import(/* @vite-ignore */ new URL('shared/characters.js', root()).href) as Promise<CharactersModule>;
   charMod.catch(() => (charMod = null));

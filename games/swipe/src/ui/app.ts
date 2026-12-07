@@ -225,7 +225,7 @@ export function startApp(opts: AppOpts) {
     scene.st.on = false;
     bgm('main');
     renderHome();
-    // 보관했던 판을 보내고 (이미 서버에 들어간 판이어도) 최고 점수 · 시아코인을 서버 값으로 다시 맞춘다
+    // 보관했던 판을 보내고 (이미 서버에 들어간 판이어도) 최고 점수 · 해피코인을 서버 값으로 다시 맞춘다
     void api.flush().finally(() => void refreshInfo());
   }
   async function refreshInfo() {
@@ -248,7 +248,7 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
-      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫힌 게임이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫힌 게임이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
@@ -343,7 +343,7 @@ export function startApp(opts: AppOpts) {
     else if (why === 'old rules') rankLine = '<div class="note bad">새 버전이 있어요. 새로고침하면 다음 판부터 기록돼요</div>';
     else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
     else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
-    const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    const coin = res?.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">

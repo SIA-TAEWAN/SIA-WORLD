@@ -50,7 +50,7 @@ export interface Store {
   waiting(since: number): Promise<Row[]>;
   /** 내가 들어가 있는 기다림 · 진행 중 판 */
   mine(user: string): Promise<Row[]>;
-  /** 끝난 판을 전적 · 시아코인에 (한 번만). → { status, coins } */
+  /** 끝난 판을 전적 · 해피코인에 (한 번만). → { status, coins } */
   record(id: string): Promise<Record<string, unknown> | null>;
   names(ids: string[]): Promise<Record<string, string>>;
   stats(user: string): Promise<Stats>;

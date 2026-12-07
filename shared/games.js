@@ -1,11 +1,11 @@
-// SIA WORLD 게임 목록.
-// path, image는 SIA WORLD 최상위 기준 상대 경로.
+// HAPPY WORLD 게임 목록.
+// path, image는 HAPPY WORLD 최상위 기준 상대 경로.
 // open: 기본 오픈 여부. 실제 값은 관리자가 로비에서 바꾼다 (DB app_settings 의 'game_open:<id>', 없으면 이 값).
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
 // tabs: 랭킹 창 탭 id들 (없으면 [id]. 탱크는 승패 · 백발백중 둘, 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
-// plays: 시아코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
+// plays: 해피코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
 // 새 게임을 넣고 빠뜨린 곳은 scripts/check-games.mjs 가 알려 준다 (묶음 · 채널 · 랭킹 탭 · game_open 행 · E2E · 배경음 폴더 · PWA 머리말 · 게임 CLAUDE.md).
 import { supabase } from './supabase.js';
 
@@ -97,7 +97,7 @@ export const GROUPS = [
 export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
 /** 랭킹 탭 → 게임 id */
 export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));
-/** 시아코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(백발백중 'target')는 그 이름의 탭 */
+/** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(백발백중 'target')는 그 이름의 탭 */
 export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
@@ -129,7 +129,7 @@ export async function setGameOpen(id, open) {
   if (error) throw error;
 }
 
-/** SIA WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
+/** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
 export function gameForPath(rel) {
   return GAMES.find((g) => rel.startsWith(g.path)) ?? null;
 }

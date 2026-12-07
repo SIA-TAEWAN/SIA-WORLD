@@ -166,7 +166,7 @@ export interface RunResult {
   bossKills: number;
   /** 판이 끝났다 (게임오버 · 마지막 스테이지 · 보스 러시 끝) — 아케이드 스테이지 사이도 끝낼 수 있다 */
   over: boolean;
-  /** 아직 싸우는 중 (이때 끝내면 기록 · 시아코인 없음 — 그만하기) */
+  /** 아직 싸우는 중 (이때 끝내면 기록 · 해피코인 없음 — 그만하기) */
   playing: boolean;
   ticks: number;
 }

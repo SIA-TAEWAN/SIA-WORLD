@@ -99,7 +99,7 @@ describe('열기 · 강화 · 레벨', () => {
     const p = emptyProfile();
     expect(stageOpen(p, '1-1')).toBe(true);
     expect(stageOpen(p, '1-2')).toBe(false);
-    expect(heroesOf(p)).toEqual(['rat', 'ox', 'tiger']); // 고양이는 지역 합류 밖 · 시아코인으로 연 사람만 (extraOpen)
+    expect(heroesOf(p)).toEqual(['rat', 'ox', 'tiger']); // 고양이는 지역 합류 밖 · 해피코인으로 연 사람만 (extraOpen)
     for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5']) p.stages[id] = 1;
     expect(regionOpen(p, 2)).toBe(false); // 별 5개 < 9
     for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5']) p.stages[id] = 2;
@@ -176,7 +176,7 @@ describe('고양이 구매 조건 (3-5 클리어)', () => {
   });
 });
 
-describe('고양이 잠금 (시아코인으로 연 사람만)', () => {
+describe('고양이 잠금 (해피코인으로 연 사람만)', () => {
   it('안 열었으면 파티 · 시작 · 레벨 올리기에서 빠지고, owned 에 있으면 쓴다', () => {
     const p = emptyProfile();
     expect(heroesOf(p)).not.toContain('cat');
@@ -199,13 +199,13 @@ describe('고양이 잠금 (시아코인으로 연 사람만)', () => {
   it('서버 거절 locked character → 안내 글 · 다시 보내지 않는 거절', () => {
     expect(rejectOf('P0001: locked character')).toBe('locked character');
     expect(whyText('locked character')).toBe(CAT_LOCKED_TEXT);
-    expect(CAT_LOCKED_TEXT).toBe('고양이는 캐릭터 고르기 화면에서 시아코인 80개로 열 수 있어요');
+    expect(CAT_LOCKED_TEXT).toBe('고양이는 캐릭터 고르기 화면에서 해피코인 80개로 열 수 있어요');
     expect(CAT_PRICE).toBe(80);
-    expect(UNLOCK_LABEL).toBe('시아코인 80개로 열기');
-    expect(unlockText({ ok: true, siaCoins: 1234 })).toBe('열었어요! 남은 시아코인 1,234개');
+    expect(UNLOCK_LABEL).toBe('해피코인 80개로 열기');
+    expect(unlockText({ ok: true, siaCoins: 1234 })).toBe('열었어요! 남은 해피코인 1,234개');
     expect(unlockText({ ok: false, reason: 'owned' })).toBe('이미 열었어요');
     expect(unlockText({ ok: false, reason: 'condition', have: 0, need: 1 })).toBe('아직 열 수 없어요 · 3-5 스테이지를 클리어해 주세요');
-    expect(unlockText({ ok: false, reason: 'coin', siaCoins: 40 })).toBe('시아코인이 모자라요 (40 / 80)');
+    expect(unlockText({ ok: false, reason: 'coin', siaCoins: 40 })).toBe('해피코인이 모자라요 (40 / 80)');
   });
   it('테스트 모드: 고양이는 기본으로 열림, owned 를 비우면(?cat=0) 잠김', async () => {
     const open = createLocalApi(memStore());

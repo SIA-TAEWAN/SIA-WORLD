@@ -1,6 +1,6 @@
 /**
  * 179_pang_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
- * pang_state · pang_start(서버 시드) · (pang-finish 가 하는 일: 규칙으로 다시 돌리기 → pang_finish_verified) · 별 · 목숨 · 시아코인 · 랭킹 · 권한.
+ * pang_state · pang_start(서버 시드) · (pang-finish 가 하는 일: 규칙으로 다시 돌리기 → pang_finish_verified) · 별 · 목숨 · 해피코인 · 랭킹 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -143,7 +143,7 @@ ok((await svc('select public.pang_finish_verified($1, $2, $3, null, null) r', [a
 const run1 = (await db.query('select won, score, swaps, claim_ok, log from public.pang_runs where id = $1', [r1.run])).rows[0] as Row;
 ok(run1.won === true && run1.score === win1.score && run1.swaps === win1.log.length && run1.claim_ok === true && Array.isArray(run1.log), `판 줄 ${JSON.stringify({ ...run1, log: run1.log?.length })}`);
 
-// 지는 판: 별 · 최고 · 목숨은 그대로, 시아코인은 (15초가 지나면) 1개
+// 지는 판: 별 · 최고 · 목숨은 그대로, 해피코인은 (15초가 지나면) 1개
 await db.query(`update public.sia_coin_logs set created_at = now() - interval '1 minute' where user_id = $1`, [a]);
 const r2 = (await call(a, 'select public.pang_start(2) r')).ok;
 ok(r2?.lives === 4, '2판 열림');

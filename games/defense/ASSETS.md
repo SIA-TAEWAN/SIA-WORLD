@@ -105,7 +105,7 @@
 | `icon-life` · `icon-energy` · `icon-coin` · `icon-star` | 생명 · 기운 · 엽전 · 별 | 64×64 | 이모지 ❤️ ✨ 🪙 ⭐ / 글자 ★ |
 | `icon-upgrade` · `icon-sell` · `icon-speed` · `icon-pause` | 강화 · 되팔기 · 배속 · 일시정지 | 64×64 | 글자 · 이모지 |
 | `pip-1~3` | 강화 단계 별 | 96×36 | 노란 별 1~3개 (코드 그림) |
-| `shared/images/card-defense.png` | SIA WORLD 게임 선택 화면의 카드 | 640×400 | **SpriteCook** (`art/card.png` 의 가운데를 16:10 으로 잘라 줄임) |
+| `shared/images/card-defense.png` | HAPPY WORLD 게임 선택 화면의 카드 | 640×400 | **SpriteCook** (`art/card.png` 의 가운데를 16:10 으로 잘라 줄임) |
 
 ## 7. 소리
 

@@ -4,8 +4,8 @@
  *   runAction(state, 'build', ['market', 3, 4], t, ctx) → { state, out, spend, coin }
  *     state  새 상태 (Profile + World — 서버가 ov_commit 으로 저장)
  *     out    답에 덧붙일 것 (build → id, collect → got, alba → wage …)
- *     spend  이번에 쓴 시아코인 { n, ref } (랜드마크 · 꾸미기) — 지갑은 SQL(_spend_sia_coin)이 줄인다
- *     coin   받을 시아코인 기록 (알바 한 판 = 1개, _grant_sia_coin 의 ref)
+ *     spend  이번에 쓴 해피코인 { n, ref } (랜드마크 · 꾸미기) — 지갑은 SQL(_spend_sia_coin)이 줄인다
+ *     coin   받을 해피코인 기록 (알바 한 판 = 1개, _grant_sia_coin 의 ref)
  *     worldChanged  World 를 바꿨나 (그냥 읽기에서 안 바뀌었으면 World 는 다시 쓰지 않는다)
  * 규칙이 거절하면 RuleError. 상태는 복사본을 바꾼다 (거절되면 원래 그대로).
  */

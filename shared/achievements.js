@@ -1,7 +1,7 @@
-// SIA WORLD 업적 · 칭호.
+// HAPPY WORLD 업적 · 칭호.
 // 업적 조건(통계 키 · 목표)은 서버 한 곳: supabase/migrations/20261207020517_achievements_profile_shop.sql 의 _ach_defs().
 // 여기는 화면에 보일 이름 · 설명 · 칭호 · 이모지만 (id 는 SQL 과 같아야 한다 — 없으면 화면에서 그 업적을 건너뛴다).
-// 서버가 이미 있는 기록 표(출석 · 시아코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
+// 서버가 이미 있는 기록 표(출석 · 해피코인 기록 · 게임 기록)에서 계산하므로 게임마다 훅을 넣지 않는다:
 //   로비에 들어올 때 checkAchievements() → 새로 깬 업적은 fresh 로 와서 '업적 달성!' 알림을 띄운다.
 // 이름 · 설명에는 '시아'를 넣지 않는다 (shared/brand.js 가 게임 이름을 닉네임 이름으로 바꾸는 것과 겹치지 않게).
 import { supabase } from './supabase.js';
@@ -14,8 +14,8 @@ export const ACHIEVEMENTS = {
   days30: { emoji: '🗓️', name: '한 달 출석', desc: '출석 30일', title: '터줏대감' },
   days100: { emoji: '💯', name: '백일 출석', desc: '출석 100일', title: '백일 개근' },
   streak7: { emoji: '🔥', name: '개근상', desc: '7일 연속 출석', title: '개근왕' },
-  coins100: { emoji: '🌟', name: '코인 모으기', desc: '시아코인 100개 받기', title: '코인 모으미' },
-  coins1000: { emoji: '💰', name: '코인 부자', desc: '시아코인 1,000개 받기', title: '코인 부자' },
+  coins100: { emoji: '🌟', name: '코인 모으기', desc: '해피코인 100개 받기', title: '코인 모으미' },
+  coins1000: { emoji: '💰', name: '코인 부자', desc: '해피코인 1,000개 받기', title: '코인 부자' },
   tried5: { emoji: '🧭', name: '이것저것', desc: '게임 5가지 들어가 보기', title: '호기심쟁이' },
   tried10: { emoji: '🗺️', name: '게임 탐험', desc: '게임 10가지 들어가 보기', title: '게임 탐험가' },
   tried20: { emoji: '🎪', name: '다 해 봤어', desc: '게임 20가지 들어가 보기', title: '만능 재주꾼' },

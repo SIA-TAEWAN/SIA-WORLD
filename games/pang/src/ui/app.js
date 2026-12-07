@@ -1,5 +1,5 @@
 // 시아팡팡 화면: 지도 → 시작 팝업 → 게임(상태 띠·목표·점수·보드·정령 마당) → 결과.
-// 기록(별·최고 점수)과 시아코인은 서버(api)가 정한다. 화면은 서버 답을 받기 전에 먼저 보여 주고, 답이 오면 맞춘다.
+// 기록(별·최고 점수)과 해피코인은 서버(api)가 정한다. 화면은 서버 답을 받기 전에 먼저 보여 주고, 답이 오면 맞춘다.
 // 판은 서버가 고른 시드로 만들고, 성공한 바꾸기 순서(moveLog)를 끝에 보낸다 → 서버(pang-finish)가 같은 엔진으로 다시 돌려 기록한다.
 // 그래서 엔진을 부르는 차례(step · afterSettle · bonusTick)는 supabase/functions/_shared/pang/verify.ts 의 runUntilInput 과 같아야 한다.
 import * as E from '../../../../supabase/functions/_shared/pang/engine.ts';
@@ -44,7 +44,7 @@ const BLOCK = {
 export function startApp(opts) {
 const { api, worldHome, openRanking, local } = opts;
 const $ = id => document.getElementById(id);
-// ---------- 소리 (공용 shared/sound.js: 켜기/끄기는 SIA WORLD 전체가 같이 쓴다. 못 불러오면 소리 없이) ----------
+// ---------- 소리 (공용 shared/sound.js: 켜기/끄기는 HAPPY WORLD 전체가 같이 쓴다. 못 불러오면 소리 없이) ----------
 let snd = null;
 function sfx(name, o) { try { snd?.play(name, o); } catch { /* 소리는 실패해도 게임은 계속 */ } }
 /** 배경음: 지도·보통 판은 main, 보스 판은 boss, 끝나면 win/lose (같은 곡이면 그대로) */
@@ -101,7 +101,7 @@ function takeState(st) {
   takeLives(st.lives, st.nextLife);
 }
 takeState(opts.state);
-/** 서버의 목숨·시아코인으로 다시 맞춘다 (화면에 돌아왔을 때, 목숨 0개로 시작하려 할 때) */
+/** 서버의 목숨·해피코인으로 다시 맞춘다 (화면에 돌아왔을 때, 목숨 0개로 시작하려 할 때) */
 async function syncLives() {
   try { const st = await api.state(); if (Number.isFinite(st.siaCoins)) siaCoins = st.siaCoins; admin = st.admin === true; takeLives(st.lives, st.nextLife); } catch { /* 못 받으면 화면 값 그대로 */ }
 }
@@ -412,7 +412,7 @@ function showResult(win) {
       if (Number.isFinite(r.siaCoins)) siaCoins = r.siaCoins;
       if (!admin) takeLives(r.lives, r.nextLife);
       if (r.gotCoin) sfx('coin');
-      if (line && line.isConnected) line.textContent = (r.gotCoin ? '🪙 시아코인 +1' : '기록을 저장했어요') + (r.lifeBack && !admin && Number(r.lives) > livesBefore ? ' · ❤️ 목숨 +1' : '');
+      if (line && line.isConnected) line.textContent = (r.gotCoin ? '🪙 해피코인 +1' : '기록을 저장했어요') + (r.lifeBack && !admin && Number(r.lives) > livesBefore ? ' · ❤️ 목숨 +1' : '');
     }).catch(async err => {
       const why = err && err.message;
       const rejected = isRejected(err);

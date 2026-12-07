@@ -1,6 +1,6 @@
 import type { ZodiacId } from './game/constants';
 
-/** SIA WORLD 최상위 (games/volleyball/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/volleyball/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지 전신 그림 (shared/images/zodiac/full) */
 export const zodiacFullUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;

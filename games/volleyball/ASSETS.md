@@ -52,7 +52,7 @@
 
 ## 3. 캐릭터 동작
 
-SIA WORLD 공용 옆모습 동작 시트 `shared/images/side/<id>.png` (13종 = 12지 + cat, 960×384, 192px 칸 5×2, 오른쪽을 본다 — `art/spritecook/side/notes.json`)를 런타임에 불러 sim 상태로 칸을 고른다 (`src/scenes/CourtScene.ts` `sheetPose`, 규격 상수는 `src/scenes/art.ts` `SIDE_*`). 복사하지 않는다.
+HAPPY WORLD 공용 옆모습 동작 시트 `shared/images/side/<id>.png` (13종 = 12지 + cat, 960×384, 192px 칸 5×2, 오른쪽을 본다 — `art/spritecook/side/notes.json`)를 런타임에 불러 sim 상태로 칸을 고른다 (`src/scenes/CourtScene.ts` `sheetPose`, 규격 상수는 `src/scenes/art.ts` `SIDE_*`). 복사하지 않는다.
 
 | 상황 (모두 받은 sim 상태 · sim 알림으로 정함 → 두 기기에서 같다) | 칸 | 코드 연출 |
 |---|---|---|
@@ -66,11 +66,11 @@ SIA WORLD 공용 옆모습 동작 시트 `shared/images/side/<id>.png` (13종 = 
 - 그리기: 발끝(칸 안 y=186)을 기준점으로, 서 있는 키 168 → 화면 88 (뱀은 151 → 88, 닭은 원래 작게 둔다). 오른쪽 자리는 좌우 뒤집어 네트를 본다. 판정 원 · 이름표 · 테두리 색은 그대로.
 - 시트를 못 읽으면 같은 로딩에서 전신 그림 `shared/images/zodiac/full/<id>.png` 를 받아 예전처럼 코드로 움직인다 (숨쉬기 · 기울이기 · 늘이기, `fullPose`). 그것도 없으면 동그란 임시 그림.
 
-## 4. 로비·SIA WORLD
+## 4. 로비·HAPPY WORLD
 
 | 파일 | 지금 | 크기 | 메모 |
 |---|---|---|---|
-| `shared/images/card-volleyball.png` | SpriteCook (2026-12-01): 해변 코트에서 뛰어올라 공을 치는 어흥이와 막는 깡총이, 말·돼지. 원본 `art/card.png` 의 가운데를 16:10 으로 자름 (화풍 참고 = 레이스 카드) | 640×400, 256색 | SIA WORLD 게임 선택 화면 카드 |
+| `shared/images/card-volleyball.png` | SpriteCook (2026-12-01): 해변 코트에서 뛰어올라 공을 치는 어흥이와 막는 깡총이, 말·돼지. 원본 `art/card.png` 의 가운데를 16:10 으로 자름 (화풍 참고 = 레이스 카드) | 640×400, 256색 | HAPPY WORLD 게임 선택 화면 카드 |
 | (로비 위 그림) | CSS로 그린 작은 코트 + 캐릭터 2명 | — | 필요하면 `public/art/lobby.png` 1440×640 |
 
 ## 5. 소리 (`shared/sound.js`, ZzFX)

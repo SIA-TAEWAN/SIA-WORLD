@@ -95,7 +95,7 @@ Deno.serve(async (req) => {
         // 기기 · IP 표시(net)는 서버만 본다 — 남에게 보내지 않는다. 우편함도 내 것만
         now: t, me: userId, profile: r.state.profile, world: { ...r.state.world, net: {}, mail: myMail ? { [userId]: myMail } : {} },
         names: loaded.names ?? {}, plays, coins, nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
-        // 알바 시아코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
+        // 알바 해피코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
         ...(r.coin ? { coinGot: coinGot === true } : {}),
       });
 

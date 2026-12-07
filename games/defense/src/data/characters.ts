@@ -7,7 +7,7 @@ import type { CharId } from './balance';
  * 밸런스 원칙: 같은 기운을 썼을 때의 효율은 비슷하게, 요괴 종류에 따라 유리한 캐릭터가 달라지게.
  *   쥐 빠른 요괴 · 호랑이 단단한 요괴(짧은 사거리) · 토끼 무리 · 소/양 붙잡아 두기 · 용 한 줄로 오는 무리와 방패 ·
  *   뱀 단단하고 회복하는 요괴 · 말 보스와 큰 요괴 · 원숭이 공중과 은신 · 닭 다른 캐릭터를 빠르게 · 개 은신 · 돼지 기운 ·
- *   고양이(십이지 밖, 시아코인으로 연다) 다 잡은 요괴 마무리 — 체력이 가장 적은 요괴에게 달려들고, 3단계는 빈사 요괴를 단번에
+ *   고양이(십이지 밖, 해피코인으로 연다) 다 잡은 요괴 마무리 — 체력이 가장 적은 요괴에게 달려들고, 3단계는 빈사 요괴를 단번에
  */
 export type AttackKind = 'shot' | 'stun' | 'melee' | 'lob' | 'beam' | 'poison' | 'slow' | 'bank' | 'pounce';
 
@@ -210,7 +210,7 @@ export const TOWERS: TowerDef[] = [
 export const TOWER_INDEX: Record<string, number> = Object.fromEntries(TOWERS.map((t, i) => [t.id, i]));
 export const towerOf = (id: string): TowerDef | undefined => TOWERS[TOWER_INDEX[id]];
 
-/** RosterEntry.unlockRegion: 스테이지 진행으로 열리지 않는 캐릭터 (고양이 — 이 게임의 캐릭터 선택 화면에서 시아코인으로 연다 (게임마다 따로)) */
+/** RosterEntry.unlockRegion: 스테이지 진행으로 열리지 않는 캐릭터 (고양이 — 이 게임의 캐릭터 선택 화면에서 해피코인으로 연다 (게임마다 따로)) */
 export const BOUGHT = -1;
 
 /**
@@ -241,9 +241,9 @@ export const ROSTER: RosterEntry[] = [
   { id: 'cat', name: '고양이', nick: '야옹이', role: '마무리 사냥', unlockRegion: BOUGHT },
 ];
 
-/** 스테이지로 열리지 않는 캐릭터 (이 게임의 캐릭터 선택 화면에서 시아코인으로 연다 (게임마다 따로)) */
+/** 스테이지로 열리지 않는 캐릭터 (이 게임의 캐릭터 선택 화면에서 해피코인으로 연다 (게임마다 따로)) */
 export const EXTRAS: CharId[] = ROSTER.filter((r) => r.unlockRegion === BOUGHT).map((r) => r.id);
-/** 여는 값 (시아코인). 071 의 _character_price · shared/characters.js 의 CHARACTER_PRICE 와 같다 (tests/sql.test.ts 가 대조) */
+/** 여는 값 (해피코인). 071 의 _character_price · shared/characters.js 의 CHARACTER_PRICE 와 같다 (tests/sql.test.ts 가 대조) */
 export const EXTRA_PRICE: Partial<Record<CharId, number>> = { cat: 80 };
 /** 고양이를 살 수 있는 진행 조건: 이 스테이지(3지역 보스)를 클리어. 074 의 _cat_progress_defense 와 같다 (tests/sql.test.ts 가 대조) */
 export const CAT_STAGE = '3-5';

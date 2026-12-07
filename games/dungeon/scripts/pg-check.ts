@@ -238,7 +238,7 @@ for (const [i, p] of pieces.entries()) {
   lastOk = f.ok;
 }
 console.log(`조각 저장 시간 (PGlite 포함) 평균 ${(serverMs.reduce((x, y) => x + y, 0) / serverMs.length).toFixed(0)}ms, 최대 ${Math.max(...serverMs).toFixed(0)}ms`);
-ok(coinTotal === live1.cleared && (await dungeonLogs(a)) === live1.cleared, `깬 장마다 시아코인 1개 (${coinTotal} / ${live1.cleared}장)`);
+ok(coinTotal === live1.cleared && (await dungeonLogs(a)) === live1.cleared, `깬 장마다 해피코인 1개 (${coinTotal} / ${live1.cleared}장)`);
 ok(!!lastState && hashState(viaJson(lastState)) === hashState(viaJson(live)), '마지막 서버 상태 = 기기 판');
 ok(lastOk?.players[0].best === live1.best && lastOk.players[0].rank === 1, `최고 점수 · 순위 ${JSON.stringify(lastOk?.players)}`);
 const r1 = (await db.query('select * from public.dungeon_runs where id = $1', [s1.run])).rows[0] as Row;

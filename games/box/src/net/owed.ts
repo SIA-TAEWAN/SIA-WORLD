@@ -1,5 +1,5 @@
 /**
- * 다 깬 뒤 밀린 판 시아코인 받기 (150_box_pay_owed.sql box_claim_owed) 를 언제 부를지.
+ * 다 깬 뒤 밀린 판 해피코인 받기 (150_box_pay_owed.sql box_claim_owed) 를 언제 부를지.
  *
  * _grant_sia_coin 은 어느 게임이든 마지막 코인 뒤 15초 안에는 주지 않는다 (036). 그래서 자주 부르면 다른 게임 코인을 막는다
  * (145 가 box_state 에서 주지 않는 까닭). 그래서:

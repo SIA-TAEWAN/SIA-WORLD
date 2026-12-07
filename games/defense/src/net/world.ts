@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결 (시아서바이벌 games/survival/src/net/world.ts 와 같은 방식).
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결 (시아서바이벌 games/survival/src/net/world.ts 와 같은 방식).
  * 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다.
  * 그래야 로비와 시아디펜스가 같은 Supabase 클라이언트·로그인 세션을 쓴다.
  */
@@ -20,10 +20,10 @@ interface AuthModule {
   loginUrl(redirect?: string): string;
 }
 
-/** SIA WORLD 최상위 (games/defense/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/defense/ 에서 두 단계 위) */
 const root = () => new URL('../../', document.baseURI);
 
-/** SIA WORLD 로비 주소 */
+/** HAPPY WORLD 로비 주소 */
 export const worldHome = () => new URL('index.html', root()).href;
 
 let authMod: Promise<AuthModule> | null = null;
@@ -35,7 +35,7 @@ export function loadAuth(): Promise<AuthModule> {
 }
 
 let supaMod: Promise<{ supabase: SupabaseClient }> | null = null;
-/** SIA WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
+/** HAPPY WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
 export async function worldSupabase(): Promise<SupabaseClient> {
   supaMod ??= import(/* @vite-ignore */ new URL('shared/supabase.js', root()).href) as Promise<{ supabase: SupabaseClient }>;
   supaMod.catch(() => (supaMod = null));
@@ -46,7 +46,7 @@ interface RankingDialogModule {
   openRanking(opts: { meId?: string | null; first?: string }): () => void;
 }
 let rankMod: Promise<RankingDialogModule> | null = null;
-/** SIA WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 시아디펜스 탭으로 연다. 못 불러오면 false */
+/** HAPPY WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 시아디펜스 탭으로 연다. 못 불러오면 false */
 export async function openWorldRanking(meId: string): Promise<boolean> {
   try {
     rankMod ??= import(/* @vite-ignore */ new URL('shared/ranking-dialog.js', root()).href) as Promise<RankingDialogModule>;
@@ -101,7 +101,7 @@ export interface SoundModule {
   stopBgm(): void;
 }
 let soundMod: Promise<SoundModule> | null = null;
-/** SIA WORLD 공용 효과음 (shared/sound.js) */
+/** HAPPY WORLD 공용 효과음 (shared/sound.js) */
 export function loadSound(): Promise<SoundModule> {
   soundMod ??= import(/* @vite-ignore */ new URL('shared/sound.js', root()).href) as Promise<SoundModule>;
   soundMod.catch(() => (soundMod = null));
@@ -132,7 +132,7 @@ const characters = () => {
   return charMod;
 };
 /**
- * 시아디펜스에서 시아코인으로 연 추가 캐릭터 id (shared/characters.js).
+ * 시아디펜스에서 해피코인으로 연 추가 캐릭터 id (shared/characters.js).
  * 서버를 못 읽으면 null ([] = 연 것 없음과 구분. null 이면 가진 목록을 그대로 둔다. 서버도 판 시작 때 다시 본다)
  */
 export async function loadOwnedCharacters(force = false): Promise<string[] | null> {

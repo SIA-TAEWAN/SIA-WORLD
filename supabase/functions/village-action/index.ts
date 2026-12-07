@@ -36,7 +36,7 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-/** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (시아코인이 그사이 모자라짐 · 이미 쓴 기록 등) */
+/** 저장할 때 SQL 이 거절하는 글자 중 화면에 그대로 보낼 것 (해피코인이 그사이 모자라짐 · 이미 쓴 기록 등) */
 const COMMIT_REJECTS = new Set(['not enough coin', 'already spent', 'need login', 'self', 'no village', 'already praised', 'praise limit']);
 /** 두 마을을 읽는 동작 (163 서리) */
 const TWO = new Set(['seori', 'seori_look']);

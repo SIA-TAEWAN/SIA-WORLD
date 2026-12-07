@@ -19,9 +19,9 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
   - 자동 플레이 `src/bot.ts` · `scripts/bot.ts`, 로비 카드 `scripts/card.html` · `scripts/card.ts`
   - 테스트 `tests/engine.test.ts` · `tests/api.test.ts` · `tests/sql.test.ts`
 - **`supabase/functions/_shared/block/`**(`engine.ts`, `config.ts`, `rng.ts`, `verify.ts`, `index.ts`)과 Edge Function `block-finish`
-- `122_block.sql`(상태·시작·기록·랭킹·지난주 1등·시아코인), `129_block_themes.sql`(테마), `132_admin_in_ranking.sql`(관리자도 랭킹에)
+- `122_block.sql`(상태·시작·기록·랭킹·지난주 1등·해피코인), `129_block_themes.sql`(테마), `132_admin_in_ranking.sql`(관리자도 랭킹에)
 - **`games/pang`(시아팡팡)**: 정령 그리기 `src/game/spirits.js`, 정령 마당 `src/ui/scene.js`, 콤보 글자·칭찬·진동 연출
-- `shared/wallet.js`(시아코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`, `shared/season.js`(12월 눈)
+- `shared/wallet.js`(해피코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`, `shared/season.js`(12월 눈)
 
 시아블록처럼 **정령 그림과 정령 마당은 `games/pang`에서 바로 가져다 써**(복사하지 않음). 시아블록과 같은 코드가 많이 생기면(테마 창, 보관·재전송, 공통 모듈 연결 등) 공용으로 뺄지 먼저 판단해서 알려줘. **시아블록과 시아팡팡 동작이 바뀌면 안 돼.**
 
@@ -80,9 +80,9 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - 판 아래 남는 공간이 넉넉하면 **정령 마당**: 판에 있는 정령들이 뛰놀다가, 새 숫자를 처음 만들면 모두 뜀 (`games/pang/src/ui/scene.js` 그대로. 12월에는 눈·산타 모자·트리도 그대로 나옴. 게임에는 영향 없음)
 
 ## 5. 화면
-1. **메인**: 위 띠(← SIA WORLD · 시아코인 · 랭킹), 로고, 내 최고 점수와 가장 큰 타일, 큰 [시작] 버튼, **이번 주 1등 이름과 점수**, **[🎨 테마]** 버튼, [어떻게 해요?]
+1. **메인**: 위 띠(← HAPPY WORLD · 해피코인 · 랭킹), 로고, 내 최고 점수와 가장 큰 타일, 큰 [시작] 버튼, **이번 주 1등 이름과 점수**, **[🎨 테마]** 버튼, [어떻게 해요?]
 2. **게임**: 위에 점수·최고 점수·다음 타일·멈춤 버튼 / 가운데 판 / 그 아래 정령 마당
-3. **결과**: 이번 점수, 최고 점수(새 기록이면 크게 연출), 가장 큰 타일, 민 횟수, 전체·이번 주 순위, 시아코인 → [다시 하기] [메인] [랭킹]
+3. **결과**: 이번 점수, 최고 점수(새 기록이면 크게 연출), 가장 큰 타일, 민 횟수, 전체·이번 주 순위, 해피코인 → [다시 하기] [메인] [랭킹]
    - 서버 점수가 기기 점수와 달라 랭킹에 못 들어갔으면 짧게 안내
    - 기록을 못 보냈으면 '나중에 다시 보낼게요' 안내 (8번 보관·재전송)
 - **멈춤**: [이어서] [처음부터] [메인으로] [⚙️ 소리] [📳 진동 켜짐/꺼짐]
@@ -90,8 +90,8 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - **규칙 안내**: 처음 한 번은 판 위에서 짧게 보여 줌 (1+2=3 → 3+3=6 → 끝까지 밀면 끝). 메인 [어떻게 해요?]에서 다시 볼 수 있음
 - **들어올 때 화면** (시아블록 `main.ts`와 같게)
   - 불러오는 동안: 지난번에 쓴 테마를 먼저 입혀 둠 (서버 답을 기다리는 동안 화면이 바뀌어 보이지 않게)
-  - **정원 초과**: '지금은 시아스와이프에 사람이 너무 많아요. 잠시 뒤 다시 와 주세요.' + [🌏 SIA WORLD로]
-  - **연결 실패**: 'SIA WORLD에 연결하지 못했어요.' + [다시 시도] [🌏 SIA WORLD로]
+  - **정원 초과**: '지금은 시아스와이프에 사람이 너무 많아요. 잠시 뒤 다시 와 주세요.' + [🌏 HAPPY WORLD로]
+  - **연결 실패**: 'HAPPY WORLD에 연결하지 못했어요.' + [다시 시도] [🌏 HAPPY WORLD로]
   - 테마를 못 불러와도 게임은 그대로 시작 (테마는 꾸미기라서)
 - 12월에는 메뉴 화면(메인·결과·멈춤)에서 `shared/season.js`의 눈이 내림. 플레이 중에는 끔
 
@@ -117,12 +117,12 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 | `xmas` | 크리스마스 | 눈 덮인 타일, 사탕 지팡이 테두리, 내리는 눈 |
 
 - 이름과 분위기는 시아블록·시아팡팡 테마와 맞춤. 단 **구매는 게임마다 따로** (시아블록에서 산 테마가 여기서 생기지 않음)
-- 값: 테마 하나 **시아코인 40개**. 기본은 무료
+- 값: 테마 하나 **해피코인 40개**. 기본은 무료
 - **🎨 테마 창** (메인의 [🎨 테마]):
   - 테마마다 작은 판 그림(2줄 × 4칸에 정령 타일, 숫자 몇 개) · 아이콘 · 이름 · 한 줄 설명
   - 버튼: 지금 쓰는 테마는 '쓰는 중', 산 테마는 [쓰기], 안 산 테마는 [🪙 40 사기]
   - 사기는 **한 번 더 눌러 확인** ('정말 살까요?'). 사면 바로 그 테마를 씀
-  - 시아코인이 모자라면 '시아코인이 모자라요' 안내, 이미 산 테마면 그대로 쓰기
+  - 해피코인이 모자라면 '해피코인이 모자라요' 안내, 이미 산 테마면 그대로 쓰기
   - 지금 고른 테마는 기기에도 기억 (다음에 들어올 때 먼저 입힘)
 - 12월에는 크리스마스 테마가 아니어도 판 위에 눈이 살짝 내림 (시아블록과 같게)
 - **SQL** (`129_block_themes.sql`을 본떠서):
@@ -131,7 +131,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
   - `swipe_themes()` → { owned, current, price, siaCoins }
   - `swipe_buy_theme(theme)` → { ok: true, siaCoins, owned, current } | { ok: false, reason: 'owned' | 'coin', … }. 사면 바로 그 테마로
   - `swipe_set_theme(theme)` → { current }. 'bad theme' · 'not owned' 거절
-  - 시아코인 빼기는 기존 지갑 규칙대로 기록 남김
+  - 해피코인 빼기는 기존 지갑 규칙대로 기록 남김
 - 테마 목록·값은 `src/ui/theme-data.ts` 한 곳에 두고 SQL과 같은지 `tests/sql.test.ts`로 검사
 
 ## 8. 기록과 검증 (Supabase, 시아블록과 같은 방식)
@@ -148,7 +148,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
   - 판이 끝나면 끝나는 연출 전에 기록을 먼저 기기에 보관 (연출 중에 앱을 닫아도 남게)
   - 보내기에 실패하면 보관해 두고, 다음에 들어올 때·다음 판을 끝낼 때 다시 보냄
   - 서버 요청에는 시간 제한을 둠
-- 시아코인: 끝낸 판마다 1개 (`_grant_sia_coin`, 게임 id `swipe`). 멈춤에서 나간 판은 없음
+- 해피코인: 끝낸 판마다 1개 (`_grant_sia_coin`, 게임 id `swipe`). 멈춤에서 나간 판은 없음
 - **로컬 API**: `?local=1`이면 같은 규칙으로 기기 안에서 상태·기록·주간 최고·테마 구매를 흉내 냄 (`createLocalApi`처럼)
 - 마이그레이션 번호는 `ls supabase/migrations`로 확인하고 다음 번호로. 이미 올라간 마이그레이션은 고치지 않음. 기록·랭킹과 테마는 한 파일에 넣어도 되고 나눠도 됨
 
@@ -201,12 +201,12 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
    - 틀린 기록(밀 수 없는 방향, 끝난 뒤 밀기, 안 끝난 판)은 검증에서 거절
 2. **자동 플레이**: `npm run bot`으로 점수 분포 확인, 필요하면 수치 조정
 3. **게임 화면**: 스와이프와 끌면서 미리 보기, 다음 타일 미리 보기, 합치기·처음 만든 숫자 연출, 끝날 때 점수 뒤집기, 결과·멈춤 화면, 규칙 안내. 이 단계에서 폰으로 직접 해 보고 내가 확인한 다음 넘어가기
-4. **기록과 랭킹**: `swipe_state` / `swipe_start`, `swipe-finish` Edge Function, 보관·재전송, 랭킹(전체·이번 주·지난주 1등), 시아코인, 로컬 API (`tests/api.test.ts`, `tests/sql.test.ts`)
+4. **기록과 랭킹**: `swipe_state` / `swipe_start`, `swipe-finish` Edge Function, 보관·재전송, 랭킹(전체·이번 주·지난주 1등), 해피코인, 로컬 API (`tests/api.test.ts`, `tests/sql.test.ts`)
 5. **테마 상점**: 테마 6가지 그림, 🎨 테마 창, 사기·쓰기 SQL, 기기 기억
 6. **정령 마당, 디자인·사운드 적용**, 12월 눈
 7. **SIA-WORLD 연결**: 로비 카드, presence, 전체랭킹, 배포, CLAUDE.md 두 곳
 
-**개발용 설정**: `?local=1`(로그인 없이, 기록·테마는 이 기기에만), `&seed=123`(같은 순서로 시험), `&coins=500`(로컬 시아코인, 테마 사기 시험), `&big=1`(큰 숫자 타일이 깔린 판으로 시작해 보너스·큰 숫자 연출 확인), `&xmas=1`(12월 꾸미기 미리 보기)
+**개발용 설정**: `?local=1`(로그인 없이, 기록·테마는 이 기기에만), `&seed=123`(같은 순서로 시험), `&coins=500`(로컬 해피코인, 테마 사기 시험), `&big=1`(큰 숫자 타일이 깔린 판으로 시작해 보너스·큰 숫자 연출 확인), `&xmas=1`(12월 꾸미기 미리 보기)
 
 각 단계가 끝날 때마다 `npm test`와 `npm run build`가 통과해야 하고, 바뀐 점과 내가 폰에서 확인할 것을 한국어로 정리해 줘.
 커밋은 한국어로 하고, **push는 내가 확인한 다음에** 할 거니까 하지 마.

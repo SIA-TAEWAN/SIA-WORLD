@@ -116,7 +116,7 @@ export interface Profile {
   upkeepDay: number;
   /** 튜토리얼 단계 (0 ~ 5, TUT_DONE = 끝, -1 = 건너뜀) */
   tut: number;
-  /** 시아코인을 쓸 때의 기록 번호 (같은 기록을 두 번 쓰지 않게) */
+  /** 해피코인을 쓸 때의 기록 번호 (같은 기록을 두 번 쓰지 않게) */
   seq: number;
   news: News[];
   monsters: Monster[];
@@ -482,7 +482,7 @@ function tutAt(p: Profile, step: number) {
   }
 }
 
-/** 짓기 [종류, x, y] — 시아코인이 드는 랜드마크는 { coin } 을 돌려준다 */
+/** 짓기 [종류, x, y] — 해피코인이 드는 랜드마크는 { coin } 을 돌려준다 */
 export function build(s: GameState, type: unknown, xv: unknown, yv: unknown, t: number, id: string): { id: string; coin: number } {
   if (!isBuildingId(type)) no('bad input');
   const d = BUILDING_BY_ID[type as string];
@@ -729,7 +729,7 @@ export function moveIn(s: GameState, mid: unknown, homeV: unknown, plays: Record
   markRare(s);
 }
 
-/** 꾸미기 [건물 id, 색 번호]: 시아코인 10 */
+/** 꾸미기 [건물 id, 색 번호]: 해피코인 10 */
 export function paint(s: GameState, id: unknown, tintV: unknown): { coin: number } {
   const b = own(s, id);
   if (!isBuilding(b)) no('bad input');

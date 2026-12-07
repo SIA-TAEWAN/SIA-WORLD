@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결 (시아탱크 · 시아트래픽 games/<x>/src/net/world.ts 와 같은 방식).
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결 (시아탱크 · 시아트래픽 games/<x>/src/net/world.ts 와 같은 방식).
  * 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다 → 로비와 같은 Supabase 클라이언트 · 로그인 세션.
  * 랭킹 탭 'bubble', 접속 인원 채널 'bubble-lobby', 캐릭터 게임 id 'bubble'.
  */
@@ -18,11 +18,11 @@ interface AuthModule {
   loginUrl(redirect?: string): string;
 }
 
-/** SIA WORLD 최상위 (games/bubble/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/bubble/ 에서 두 단계 위) */
 const root = () => new URL('../../', document.baseURI);
 const shared = (path: string) => new URL(`shared/${path}`, root()).href;
 
-/** SIA WORLD 로비 주소 */
+/** HAPPY WORLD 로비 주소 */
 export const worldHome = () => new URL('index.html', root()).href;
 
 function lazy<T>(path: string): () => Promise<T> {
@@ -41,7 +41,7 @@ export async function worldSupabaseInfo(): Promise<{ sb: SupabaseClient; url: st
   const m = await supaMod();
   return { sb: m.supabase, url: m.SUPABASE_URL, key: m.SUPABASE_ANON_KEY };
 }
-/** SIA WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
+/** HAPPY WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
 export async function worldSupabase(): Promise<SupabaseClient> {
   return (await supaMod()).supabase;
 }
@@ -64,7 +64,7 @@ export interface SoundModule {
   playBgm(game: string, scene?: string): void;
   stopBgm(): void;
 }
-/** SIA WORLD 공용 효과음 · 배경음 (shared/sound.js) */
+/** HAPPY WORLD 공용 효과음 · 배경음 (shared/sound.js) */
 export const loadSound = lazy<SoundModule>('sound.js');
 
 export interface PresenceHandle {
@@ -96,7 +96,7 @@ interface CharactersModule {
 }
 const charMod = lazy<CharactersModule>('characters.js');
 
-/** 이 게임에서 시아코인으로 연 추가 캐릭터 id (shared/characters.js). 못 읽으면 null */
+/** 이 게임에서 해피코인으로 연 추가 캐릭터 id (shared/characters.js). 못 읽으면 null */
 export async function loadOwnedCharacters(force = false): Promise<string[] | null> {
   try {
     const list = await (await charMod()).loadOwnedCharacters('bubble', force);

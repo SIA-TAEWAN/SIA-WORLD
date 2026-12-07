@@ -84,7 +84,7 @@ type RankRowDb = { user_id: string | null; legacy_id: string | null; profiles: {
 const keyOf = (r: RankRowDb) => (r.user_id ? r.user_id : `legacy:${r.legacy_id ?? ''}`);
 const nameOf = (r: RankRowDb) => r.profiles?.nickname ?? r.legacy_id ?? '?';
 
-/** sb: SIA WORLD 공통 클라이언트 (로그인 세션을 그대로 쓴다. 서버는 auth.uid()로 본인을 확인) */
+/** sb: HAPPY WORLD 공통 클라이언트 (로그인 세션을 그대로 쓴다. 서버는 auth.uid()로 본인을 확인) */
 export function createSupabaseBackend(sb: SupabaseClient): Backend {
 
   const rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {

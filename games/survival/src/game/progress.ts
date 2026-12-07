@@ -70,7 +70,7 @@ export interface FinishResult {
   coins: number;
   /** 비정상 기록이 아닌가 (false면 랭킹·해금·도감에 넣지 않는다) */
   valid: boolean;
-  /** 요괴를 너무 적게 잡은 판인가 (true면 정상 기록이어도 엽전·기록·해금·누적·도감·시아코인에 넣지 않는다. 옛 서버 답에는 없다) */
+  /** 요괴를 너무 적게 잡은 판인가 (true면 정상 기록이어도 엽전·기록·해금·누적·도감·해피코인에 넣지 않는다. 옛 서버 답에는 없다) */
   lowKills?: boolean;
   newRecord: boolean;
   unlockedCharacters: CharId[];
@@ -146,7 +146,7 @@ export function cleanProfile(raw: unknown): SurvivalProfile {
     const lv = Math.min(u.max, count(ru[u.id]));
     if (lv > 0) up[u.id] = lv;
   }
-  // 시아코인으로 여는 캐릭터(고양이)는 시아서바이벌의 해금 목록에 들어가지 않는다 (characterOpen)
+  // 해피코인으로 여는 캐릭터(고양이)는 시아서바이벌의 해금 목록에 들어가지 않는다 (characterOpen)
   const chars = strings(r.unlockedCharacters, CHARACTERS.filter((c) => c.unlock.kind !== 'sia').map((c) => c.id)) as CharId[];
   const maps = strings(r.unlockedMaps, MAPS.map((m) => m.id));
   const cx = (r.codex && typeof r.codex === 'object' ? r.codex : {}) as Record<string, unknown>;
@@ -218,7 +218,7 @@ export function validRun(r: RunSummary, daily = false): boolean {
 /** 이 생존 시간이면 적어도 잡았어야 하는 요괴 수 (처음 kills_min_from 초는 0) */
 export const killFloor = (time: number) => Math.max(0, time - LIMITS.kills_min_from) * LIMITS.kills_min_per_sec;
 
-/** 요괴를 충분히 잡은 판인가. 아니면 정상 기록(valid)이어도 엽전·누적·기록·해금·도감·시아코인에 넣지 않는다 (서버와 같다) */
+/** 요괴를 충분히 잡은 판인가. 아니면 정상 기록(valid)이어도 엽전·누적·기록·해금·도감·해피코인에 넣지 않는다 (서버와 같다) */
 export const enoughKills = (r: { time: number; kills: number }) => r.kills >= killFloor(r.time);
 
 /** 생존 시간 time 초인 판이 실제로 걸리는 가장 짧은 시간 (초): 가장 빠른 배속으로 하고, 시계·통신 오차만큼 뺀다 */
@@ -406,7 +406,7 @@ export function resetUpgrades(profile: SurvivalProfile): SurvivalProfile {
 
 /**
  * 이 캐릭터를 고를 수 있나 (잠금 판단은 모두 여기서). 십이지는 프로필의 해금 목록으로 본다.
- * 시아코인으로 여는 캐릭터(unlock.kind 'sia': 고양이)는 시아서바이벌의 해금 목록에 들어가지 않고,
+ * 해피코인으로 여는 캐릭터(unlock.kind 'sia': 고양이)는 시아서바이벌의 해금 목록에 들어가지 않고,
  * 이 게임에서 연 캐릭터 목록(owned: shared/characters.js 의 loadOwnedCharacters('survival'))에 있어야 열린다. 게임마다 따로 연다.
  * 서버도 판 시작 때 071 의 _check_character 로 다시 거른다 ('locked character')
  */

@@ -84,7 +84,7 @@ const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
 /** 화면에 띄울 말 */
 export function friendly(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
-  if (m.includes('locked character')) return '고양이는 영웅 고르기에서 시아코인 80으로 열 수 있어요';
+  if (m.includes('locked character')) return '고양이는 영웅 고르기에서 해피코인 80으로 열 수 있어요';
   if (m.includes('bad mastery')) return '아직 열리지 않은 숙련 단계예요';
   if (m.includes('bad day')) return '날짜가 바뀌었어요. 처음 화면에서 다시 시작해 주세요';
   if (m.includes('need login')) return '로그인이 필요해요';

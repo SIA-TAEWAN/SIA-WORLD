@@ -63,7 +63,7 @@ describe('관리자 규칙', () => {
     expect(b.buildings.filter((v) => v.type.startsWith('mon_'))).toHaveLength(MONUMENTS.length);
   });
 
-  it('짓기: 개수 · 해금 · 건설 슬롯 · 값 · 시아코인을 보지 않는다. 마을 회관은 하나, 자리는 그대로', () => {
+  it('짓기: 개수 · 해금 · 건설 슬롯 · 값 · 해피코인을 보지 않는다. 마을 회관은 하나, 자리는 그대로', () => {
     const s = newVillage(T);
     s.admin = true;
     adminBoost(s);

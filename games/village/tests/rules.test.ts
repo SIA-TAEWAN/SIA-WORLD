@@ -693,7 +693,7 @@ describe('4단계: 장터', () => {
   });
 });
 
-describe('5단계: 시아코인 — 땅 넓히기', () => {
+describe('5단계: 해피코인 — 땅 넓히기', () => {
   it('값과 마을 레벨 조건, 6단계까지', () => {
     expect(LAND_PRICE).toEqual([8, 16, 24, 40, 56, 80]);
     expect(LAND_NEED).toHaveLength(6);
@@ -720,14 +720,14 @@ describe('5단계: 시아코인 — 땅 넓히기', () => {
 });
 
 describe('5단계: 특별 건물', () => {
-  it('일반 자원과 시아코인을 함께 낸다. 하나씩만', () => {
+  it('일반 자원과 해피코인을 함께 낸다. 하나씩만', () => {
     const s = fill(newVillage(T0), 300);
     expect(why(() => build(s, 'pavilion', 6, 6, T0, id()))).toBe('locked');
     s.profile.level = 14;
     expect(why(() => build(s, 'pavilion', 6, 6, T0, id()))).toBe('not enough coin');
     s.sia = 130;
     s.profile.resources.rice = 99;
-    // 일반 자원이 모자라면 시아코인도 쓰지 않는다
+    // 일반 자원이 모자라면 해피코인도 쓰지 않는다
     expect(why(() => build(s, 'pavilion', 6, 6, T0, id()))).toBe('not enough');
     expect(s.sia).toBe(130);
     s.profile.resources.rice = 300;
@@ -745,7 +745,7 @@ describe('5단계: 특별 건물', () => {
     expect(s.sia).toBe(114);
   });
 
-  it('시아코인 없이도 일반 건물은 예전 개수(FREE_N)까지 처음 땅에 들어가고, 다 지어도 가장 큰 땅에 들어간다', () => {
+  it('해피코인 없이도 일반 건물은 예전 개수(FREE_N)까지 처음 땅에 들어가고, 다 지어도 가장 큰 땅에 들어간다', () => {
     // 163 의 특산품 가공 건물(숯가마 · 덕장 · 양조장 · 가마터 · 한과방)은 땅을 넓힌 뒤의 것이라 빼고 센다
     const cells = BUILDINGS.filter((d) => d.kind === 'main' && !SPECIALTY_SHOPS.includes(d.id)).reduce((n, d) => n + d.w * d.h * Math.min(d.unlock.length, FREE_N[d.id] ?? d.unlock.length), 0);
     expect(cells).toBeLessThanOrEqual(64);
@@ -935,7 +935,7 @@ describe('6단계: 주민 이사', () => {
     expect(zodiac.map((r) => r.level)).toEqual(BUILDING.house.unlock);
     expect(RESIDENTS.map((r) => r.work)).toEqual(['storage', 'paddy', 'lumber', 'mill', 'hall', 'jar', 'market', 'pavilion', 'quarry', '', '', 'market', '']);
     expect(RESIDENTS.map((r) => r.nick)).toEqual(['찍찍이', '우직이', '어흥이', '깡총이', '여의룡', '스르르', '따각이', '몽실이', '재롱이', '꼬꼬댁', '멍뭉이', '꿀꿀이', '야옹이']);
-    // 고양이는 끝에 하나 (시아코인으로 산다: 레벨 해금에 섞이지 않는다)
+    // 고양이는 끝에 하나 (해피코인으로 산다: 레벨 해금에 섞이지 않는다)
     expect(RESIDENTS.filter((r) => r.buy).map((r) => [r.id, r.level])).toEqual([['cat', 0]]);
     for (const r of RESIDENTS) expect(isBuildingType(`gift_${r.id}`)).toBe(true);
     expect([0, 9, 10, 29, 30, 60, 99, 100, 5000].map(affLevel)).toEqual([1, 1, 2, 2, 3, 4, 4, 5, 5]);
@@ -1575,7 +1575,7 @@ describe('8단계: 기념물', () => {
     expect(got({ card_clears: 1, card_mastery: 5, swipe_tile: 768, dungeon_chapter: 8 })).toEqual(['mon_card1', 'mon_card5', 'mon_swipe192', 'mon_swipe768', 'mon_dungeon4', 'mon_dungeon8']);
   });
 
-  it('열두 지신 문 (099): 시아코인 40 · 마을 레벨 12 · 하나만 · 번영도 60', () => {
+  it('열두 지신 문 (099): 해피코인 40 · 마을 레벨 12 · 하나만 · 번영도 60', () => {
     const s = fill(newVillage(T0), 1000);
     s.profile.level = 11;
     s.sia = 100;

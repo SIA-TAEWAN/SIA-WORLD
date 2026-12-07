@@ -156,7 +156,7 @@ await backdate(r1.run, (log1.length + log2.length) * 0.08 - 0.5);
 ok((await finish(a, null, 2, log2)).error?.includes('too fast') === true, 'run 없는 기록도 너무 빠르면 거절');
 await backdate(r1.run, 600);
 f = (await finish(a, null, 2, log2)).ok;
-ok(f?.verified === true && f.stage === 3 && f.cleared === 2 && f.gotCoin === false, `run 없이 2판 (15초 안이라 시아코인 없음) ${JSON.stringify(f)}`);
+ok(f?.verified === true && f.stage === 3 && f.cleared === 2 && f.gotCoin === false, `run 없이 2판 (15초 안이라 해피코인 없음) ${JSON.stringify(f)}`);
 const offline = (await db.query('select count(*)::int n from public.box_runs where user_id = $1 and offline', [a])).rows[0] as Row;
 ok(offline.n === 1, 'run 없는 기록도 box_runs 에 남는다');
 
@@ -192,7 +192,7 @@ await backdate(rb2.run, 600);
 f = (await finish(b, rb2.run, 1, log1)).ok;
 ok(f?.stage === 2 && f.rank === 2 && f.weekRank === 2, `b 1판 → 2등 ${JSON.stringify(f)}`);
 
-// 관리자 시험 판: 진행 · 랭킹 · 시아코인에 안 들어감
+// 관리자 시험 판: 진행 · 랭킹 · 해피코인에 안 들어감
 s = (await call(adm, 'select public.box_state() r')).ok;
 ok(s?.isAdmin === true, '관리자 상태');
 ok((await call(adm, 'select public.box_start(0) r')).error?.includes('no level') === true, '없는 판 0');
@@ -242,7 +242,7 @@ for (const t of ['box_profiles', 'box_runs', 'box_weekly', 'box_owned_themes', '
 let th = (await call(a, 'select public.box_themes() r')).ok;
 ok(th?.current === 'basic' && th.owned.length === 0 && th.price === 40 && th.siaCoins === 2, `테마 처음 ${JSON.stringify(th)}`);
 th = (await call(a, `select public.box_buy_theme('jelly') r`)).ok;
-ok(th?.ok === false && th.reason === 'coin', '시아코인 모자람');
+ok(th?.ok === false && th.reason === 'coin', '해피코인 모자람');
 ok((await call(a, `select public.box_buy_theme('basic') r`)).error?.includes('bad theme') === true, 'basic 은 못 삼');
 ok((await call(a, `select public.box_buy_theme('rainbow') r`)).error?.includes('bad theme') === true, '없는 테마');
 await db.query('update public.wallets set sia_coins = 120 where user_id = $1', [a]);
@@ -255,7 +255,7 @@ ok((await call(a, `select public.box_set_theme('basic') r`)).ok?.current === 'ba
 ok((await call(a, `select public.box_set_theme('jelly') r`)).ok?.current === 'jelly', '산 테마로');
 ok((await call(b, 'select public.box_themes() r')).ok?.current === 'basic', '다른 사람은 그대로');
 const spent = (await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'box'`, [a])).rows[0] as Row;
-ok(spent.n >= 1, '시아코인 기록 게임 id box');
+ok(spent.n >= 1, '해피코인 기록 게임 id box');
 
 console.log(`${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

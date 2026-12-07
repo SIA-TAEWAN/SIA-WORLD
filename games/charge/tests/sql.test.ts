@@ -109,7 +109,7 @@ describe('SQL 표', () => {
     expect(f).toContain("'need', 1");
   });
 
-  it('charge_profile 102 는 061 을 그대로 옮기고 관리자 갈래(엽전 · 시아코인 1만)만 더한다 (권한 줄까지 같다)', () => {
+  it('charge_profile 102 는 061 을 그대로 옮기고 관리자 갈래(엽전 · 해피코인 1만)만 더한다 (권한 줄까지 같다)', () => {
     const fnOf = (f: string) => {
       const t = readFileSync(new URL(`../../../supabase/migrations/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
       const i = t.lastIndexOf('create or replace function public.charge_profile()');
@@ -126,7 +126,7 @@ describe('SQL 표', () => {
     expect(admin).toContain('update public.charge_profiles set coins = 10000 where user_id = me;');
     expect(admin).toContain('perform public._ensure_wallet(me);');
     expect(admin).toContain('update public.wallets set sia_coins = 10000 where user_id = me;');
-    // 바꾸는 것은 엽전 열과 시아코인뿐
+    // 바꾸는 것은 엽전 열과 해피코인뿐
     expect(admin.match(/update public\.\w+ set \w+ = /g)).toEqual(['update public.charge_profiles set coins = ', 'update public.wallets set sia_coins = ']);
     expect(now).toContain('language plpgsql security definer set search_path = public as $$');
     expect(now).toContain('revoke all on function public.charge_profile() from public, anon;');

@@ -9,7 +9,7 @@ export interface LobbyMeta {
   name: string;
   /**
    * 대기실에 들어온 시각 (서버 시각 ms) — 먼저 온 순서로 정원을 센다.
-   * SIA WORLD 로비도 이 채널(volley-lobby, key = 사용자 ID)을 구독해 게임별 접속 인원을 세므로 이름을 바꾸지 않는다.
+   * HAPPY WORLD 로비도 이 채널(volley-lobby, key = 사용자 ID)을 구독해 게임별 접속 인원을 세므로 이름을 바꾸지 않는다.
    */
   seen: number;
   /** 지금 있는 방 코드 (대기실에만 있으면 null) */

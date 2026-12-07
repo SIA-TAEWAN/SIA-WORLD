@@ -1,6 +1,6 @@
 /**
  * 시아대전 그림 이름 → 주소 (한 곳). 표는 ASSETS.md.
- * - 캐릭터 옆모습 동작 시트 · 지역 배경: SIA WORLD 공용 `shared/images/side|regions` (실행 중 주소 — 로비 · 보글 · 산책과 같은 파일)
+ * - 캐릭터 옆모습 동작 시트 · 지역 배경: HAPPY WORLD 공용 `shared/images/side|regions` (실행 중 주소 — 로비 · 보글 · 산책과 같은 파일)
  * - 시아대전 소품 (말 · 대포 · 요새 · 열차): 이 게임의 `public/art/` (SpriteCook, art/spritecook/pack/war 에서 복사)
  * - 지도 위 장군 얼굴만 시아열두길 `hero-*.png` 앞모습 (빌드 때 가져옴, 복사하지 않음)
  * 그림을 못 읽으면 그리는 쪽(ui/*.ts)이 코드 도형으로 대신한다.
@@ -16,7 +16,7 @@ const pick = (m: Record<string, string>, tail: string): string | null => {
 export const heroUrl = (id: string): string | null => pick(HEROES, `/hero-${id}.png`);
 export const HERO_CELL = 192;
 
-/** SIA WORLD 최상위 (shared/ 가 있는 곳, 실행 중 주소) */
+/** HAPPY WORLD 최상위 (shared/ 가 있는 곳, 실행 중 주소) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 이 게임 public/ 파일 (상대 주소를 바로 완성 — CSS 변수 상대 url 함정 피함) */
 const own = (p: string) => new URL(p, document.baseURI).href;
@@ -143,7 +143,7 @@ export function preloadWar(ids: string[]): void {
   ]);
 }
 
-/** SIA WORLD 공용 캐릭터 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일, 메뉴 화면 DOM 용) */
+/** HAPPY WORLD 공용 캐릭터 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일, 메뉴 화면 DOM 용) */
 export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
 
@@ -237,7 +237,7 @@ const artFailed = new Set<string>();
 
 /**
  * 글자 속 이모지 → 그림 (3차). 화면 글자는 예전대로 이모지로 쓰고, 여기서 한꺼번에 `<i class="ico" data-art data-emo>` 로 바꾼다
- * (그림을 못 읽으면 CSS 가 data-emo 이모지를 그대로 보여 준다). 🪙 ⚙️ 처럼 SIA WORLD 공통인 것은 바꾸지 않는다.
+ * (그림을 못 읽으면 CSS 가 data-emo 이모지를 그대로 보여 준다). 🪙 ⚙️ 처럼 HAPPY WORLD 공통인 것은 바꾸지 않는다.
  */
 const EMO_ART: Record<string, PropArt> = {
   '⚔': 'icon-battle', '🤝': 'icon-duel', '🏆': 'icon-trophy', '📖': 'icon-book', '📜': 'icon-scroll', '💰': 'icon-money', '🚩': 'icon-flag',

@@ -172,7 +172,7 @@ export interface VillageState {
   nickname: string;
   profile: Profile;
   buildings: Building[];
-  /** 시아코인 잔액 (SIA WORLD 공통 지갑) */
+  /** 해피코인 잔액 (HAPPY WORLD 공통 지갑) */
   sia: number;
   /** 이 마을에서 고양이(13번째 주민)를 샀나 (071 owned_characters 의 village · cat). 사면 빈 집이 있을 때 이사 오고 주민 집을 한 채 더 지을 수 있다 */
   catOwned: boolean;
@@ -242,7 +242,7 @@ export const upCost = (s: VillageState, b: Building) => upgradeCost(b.type, b.le
 /** 지금(서버 시각) 살 수 있는 때인가: 기간 한정(ONLY_MONTH)이 아니면 늘 */
 export const inSeason = (type: BuildingType, now: number) => !ONLY_MONTH[type] || kstMonth(now) === ONLY_MONTH[type];
 export const canPay = (p: Profile, c: Cost) => COST_KEYS.every((k) => p.resources[k] >= c[k]);
-/** 관리자는 아무 값도 내지 않는다: 실제로 내는 값 (쌀 · 나무 · 돌 · 엽전) · 시아코인 */
+/** 관리자는 아무 값도 내지 않는다: 실제로 내는 값 (쌀 · 나무 · 돌 · 엽전) · 해피코인 */
 export const FREE: Cost = { rice: 0, wood: 0, stone: 0, coin: 0 };
 export const payOf = (s: VillageState, c: Cost): Cost => (s.admin ? FREE : c);
 export const siaOf = (s: VillageState, n: number): number => (s.admin ? 0 : n);
@@ -702,7 +702,7 @@ export function build(s: VillageState, type: string, x: number, y: number, now: 
   // 관리자는 아무 값도 내지 않는다
   const cost = payOf(s, nextCost(s, type));
   if (!canPay(s.profile, cost)) fail('not enough');
-  // 특별 건물은 일반 자원과 함께 시아코인을 낸다
+  // 특별 건물은 일반 자원과 함께 해피코인을 낸다
   const sia = siaOf(s, d.sia);
   if (sia > s.sia) fail('not enough coin');
   pay(s.profile, cost);
@@ -987,7 +987,7 @@ export function place(s: VillageState, id: string, x: number, y: number, now: nu
   b.accFrom = 0;
 }
 
-/** 땅 넓히기: 시아코인과 마을 레벨 조건. 건물 좌표는 그대로다 */
+/** 땅 넓히기: 해피코인과 마을 레벨 조건. 건물 좌표는 그대로다 */
 export function expand(s: VillageState, now: number): void {
   settle(s, now);
   const stage = s.profile.landStage;
@@ -1055,7 +1055,7 @@ export function adminMonuments(s: VillageState, now: number, idFor: (type: Build
  * 관리자: 내 마을을 주어진 모양(전시 마을, data/showcase.ts 의 makeShowcase)으로 바꾼다 (SQL village_admin_set_state).
  *   건물 · 주민을 새로 넣는다 (id 는 idFor 로 새로. 주민의 배치는 보낸 id 로 이어 준다). 짓는 중 · 가공 중인 것은 없다 (다 지은 것 · 보관함)
  *   자리가 틀리면(땅 밖 · 겹침) · 마을 회관이 땅 위에 하나가 아니면 'bad state' 로 통째로 거절 (s 는 그대로)
- *   부탁 · 오늘의 할 일 · 잔치 · 장터 기록은 비우고 다시 정한다. 받은 칭찬 · 시아코인은 그대로, 이름은 규칙에 맞을 때만
+ *   부탁 · 오늘의 할 일 · 잔치 · 장터 기록은 비우고 다시 정한다. 받은 칭찬 · 해피코인은 그대로, 이름은 규칙에 맞을 때만
  *   기념물: 보낸 목록 + 놓인 기념물 + 이미 열린 것
  */
 export function adminSetState(s: VillageState, input: VillageState, now: number, idFor: () => string): void {

@@ -136,7 +136,7 @@ describe('친밀도', () => {
 });
 
 describe('돌보기', () => {
-  it('밥: 거의 찼으면 거절, 절반 아래에서 채우면 시아코인 · 하루 첫 돌보기 엽전', () => {
+  it('밥: 거의 찼으면 거절, 절반 아래에서 채우면 해피코인 · 하루 첫 돌보기 엽전', () => {
     const s = start('calm');
     err(() => feed(s, 1, 'basic', T0 + 10), 'bowl full');
     err(() => feed(s, 1, 'gold', T0 + 6 * H), 'bad food');
@@ -152,7 +152,7 @@ describe('돌보기', () => {
     err(() => feed(s, 2, 'basic', T0), 'no cat');
   });
 
-  it('물: 상하면 갈 수 있고 시아코인', () => {
+  it('물: 상하면 갈 수 있고 해피코인', () => {
     const s = start('calm');
     err(() => water(s, 1, T0 + 60), 'water fresh');
     const r = water(s, 1, T0 + 13 * H);
@@ -161,7 +161,7 @@ describe('돌보기', () => {
     expect(levelsOf(cat(r.state), T0 + 13 * H).spoiled).toBe(false);
   });
 
-  it('똥: 하나씩 퍼낸다, 다음 똥까지 남은 시간은 그대로, 가득이면 지금부터 센다, 3 → 2 에서 시아코인', () => {
+  it('똥: 하나씩 퍼낸다, 다음 똥까지 남은 시간은 그대로, 가득이면 지금부터 센다, 3 → 2 에서 해피코인', () => {
     const p = PERSONALITY.calm;
     const s = start('calm');
     err(() => clean(s, 1, T0 + 10), 'no poop');
@@ -198,7 +198,7 @@ describe('돌보기', () => {
     expect(gifts).toBeLessThan(110);
   });
 
-  it('시아코인은 하루 최대 5개', () => {
+  it('해피코인은 하루 최대 5개', () => {
     let s = start('glutton');
     let t = T0;
     let n = 0;
@@ -522,7 +522,7 @@ describe('4단계: 베란다 정원', () => {
     err(() => exchange(s, 'moon_lamp', T0), 'have it');
   });
 
-  it('상점: 엽전 · 시아코인 · 하나만 · 친밀도로 열리는 씨앗', () => {
+  it('상점: 엽전 · 해피코인 · 하나만 · 친밀도로 열리는 씨앗', () => {
     let s = start();
     err(() => buy(s, 'seed:daisy', 1, T0), 'no coins');
     s.profile.coins = 100;

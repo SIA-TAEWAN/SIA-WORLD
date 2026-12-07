@@ -177,7 +177,7 @@ describe('서버 SQL (마지막 정의)', () => {
     expect(t).toContain('revoke all on public.fruit_missions from anon, authenticated');
     expect(t).toContain('grant execute on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) to service_role');
   });
-  it("업적 '받은 시아코인' 에 과일 미션 · 수박 팡 보상이 들어간다 (블록 미션도 그대로)", () => {
+  it("업적 '받은 해피코인' 에 과일 미션 · 수박 팡 보상이 들어간다 (블록 미션도 그대로)", () => {
     const b = lastDef('_ach_stats').body;
     expect(b).toContain('select sum(coins + melon_coins) from public.fruit_missions where user_id = $1');
     expect(b).toContain('select sum(coins) from public.block_missions where user_id = $1');
