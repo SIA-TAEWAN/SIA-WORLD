@@ -1,5 +1,5 @@
 // 과일 그림: assets/fruits/default 의 512×512 PNG 11장 (PRD "과일 그림"). 그림은 고치지 않고 그대로 쓴다.
-// 그림 안의 바닥 그림자는 과일이 구르면 같이 돌아 어색해서, 판에 그릴 때만 몸통 원 아래쪽 바깥을 가려 뺀다.
+// 그림 안의 바닥 그림자는 과일이 구르면 같이 돌아 어색해서, 판에 그릴 때는 그림자를 뺀 그림(unshadow)을 쓴다.
 import { FRUITS, TOP } from '../rules.ts';
 
 const urls = import.meta.glob('../../assets/fruits/default/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -11,14 +11,18 @@ export const fruitUrl = (level: number): string => {
   return hit ? urls[hit] : '';
 };
 
-/** 512 그림 안의 몸통 가운데 · 반지름, 대표 색 (PRD 표) */
-export const ART: { cx: number; cy: number; r: number; color: string }[] = [
+/**
+ * 512 그림 안의 몸통 가운데 · 반지름, 대표 색 (PRD 표).
+ * round: 판에 그릴 때 몸통 가로:세로 비를 이만큼 둥글게 (가로 ÷√round, 세로 ×√round). 감은 몸통이 가로 213 · 세로 177
+ * (0.83) 로 다른 과일(0.91~0.93)보다 훨씬 납작해서 0.92 쯤으로 맞춘다 (0.92 / 0.83 ≈ 1.11)
+ */
+export const ART: { cx: number; cy: number; r: number; color: string; round?: number }[] = [
   { cx: 256, cy: 318, r: 159, color: '#ef2f3f' },
   { cx: 256, cy: 300, r: 178, color: '#8f55de' },
   { cx: 256, cy: 298, r: 189, color: '#ffa126' },
   { cx: 256, cy: 298, r: 186, color: '#f23c4c' },
   { cx: 256, cy: 296, r: 190, color: '#f4d676' },
-  { cx: 256, cy: 301, r: 188, color: '#ff8330' },
+  { cx: 256, cy: 301, r: 188, color: '#ff8330', round: 1.11 },
   { cx: 256, cy: 298, r: 194, color: '#ffb3a8' },
   { cx: 256, cy: 297, r: 192, color: '#ee3338' },
   { cx: 256, cy: 294, r: 191, color: '#bce678' },
@@ -33,12 +37,40 @@ export const rgbOf = (level: number) => { const h = colorOf(level); return [1, 3
 /** 외곽선(굵기 9)의 바깥 절반만큼 몸통을 조금 크게 본다 */
 const EDGE = 3;
 const imgs: (HTMLImageElement | null)[] = new Array(TOP).fill(null);
+/** 바닥 그림자를 뺀 그림 (구르는 과일용). 못 만들면 null → 예전처럼 몸통 원으로 가린다 */
+const bare: (HTMLCanvasElement | null)[] = new Array(TOP).fill(null);
+/** 그림자의 알파는 140 아래 (재 보니 가장 진한 곳 134), 과일 몸통은 255 */
+export const SHADOW_ALPHA = 140;
+/** 아래쪽 알파를 SHADOW_ALPHA 이하는 0 으로, 그 위는 0~255 로 다시 펴기 (외곽선 가장자리는 부드럽게 남는다) */
+export const unshadowAlpha = (al: number) => al <= SHADOW_ALPHA ? 0 : Math.round((al - SHADOW_ALPHA) * 255 / (255 - SHADOW_ALPHA));
+
+/**
+ * 몸통 가운데보다 조금 아래(꼭지 · 잎은 위쪽이라 그대로)부터 반투명한 바닥 그림자를 지운 512 그림.
+ * 예전에는 몸통을 반지름 r+8 원으로 가렸는데, 감(가로 반지름 ≈ 213 > 196)·사과처럼 옆으로 넓은 과일은
+ * 몸통 아래 옆구리가 잘려 나가 기울면 찌그러져 보였고, 원 안에 남은 그림자 조각이 같이 돌았다.
+ */
+function unshadow(im: HTMLImageElement, a: { cy: number; r: number }): HTMLCanvasElement | null {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    if (!x) return null;
+    x.drawImage(im, 0, 0);
+    const y0 = Math.round((a.cy + a.r * 0.5) * cv.height / 512);
+    if (y0 >= cv.height) return cv;
+    const d = x.getImageData(0, y0, cv.width, cv.height - y0);
+    for (let i = 3; i < d.data.length; i += 4) d.data[i] = unshadowAlpha(d.data[i]);
+    x.putImageData(d, 0, y0);
+    return cv;
+  } catch { return null; }
+}
+
 let loading: Promise<void> | null = null;
 /** 그림 11장 불러오기 (못 불러온 과일은 코드 그림으로 대신한다) */
 export function loadFruits(): Promise<void> {
   loading ??= Promise.all(FILES.map((_, i) => new Promise<void>(res => {
     const im = new Image();
-    im.onload = () => { imgs[i] = im; res(); };
+    im.onload = () => { imgs[i] = im; bare[i] = unshadow(im, ART[i]); res(); };
     im.onerror = () => res();
     im.src = fruitUrl(i + 1);
   }))).then(() => { cache.clear(); });
@@ -74,21 +106,25 @@ export function sprite(level: number, px: number, grey = false, shadow = false):
   const cv = document.createElement('canvas');
   let sp: Sprite;
   if (im) {
-    const k = px / (a.r + EDGE), S = Math.ceil(512 * k);
-    cv.width = cv.height = S;
+    // 납작한 몸통(감)은 가로를 조금 줄이고 세로를 조금 늘려 다른 과일만큼 둥글게 (넓이는 그대로) — 물리는 원이라
+    // 기울면 옆으로 넓은 몸통이 위아래로 솟아 찌그러져 보이던 것
+    const q = Math.sqrt(a.round ?? 1), k = px / (a.r + EDGE), kx = k / q, ky = k * q;
+    cv.width = Math.ceil(512 * kx); cv.height = Math.ceil(512 * ky);
     const x = cv.getContext('2d')!;
     x.save();
-    if (!shadow) {
-      // 몸통 가운데보다 조금 아래까지는 그대로 (꼭지 · 잎), 그 아래는 몸통 원 안만
+    x.scale(kx, ky);
+    const clean = shadow ? null : bare[level - 1];
+    if (!shadow && !clean) {
+      // (그림자 뺀 그림을 못 만들었을 때) 몸통 가운데보다 조금 아래까지는 그대로 (꼭지 · 잎), 그 아래는 몸통 원 안만
       x.beginPath();
-      x.rect(0, 0, S, (a.cy + a.r * 0.5) * k);
-      x.arc(a.cx * k, a.cy * k, (a.r + 8) * k, 0, Math.PI * 2);
+      x.rect(0, 0, 512, a.cy + a.r * 0.5);
+      x.arc(a.cx, a.cy, a.r + 8, 0, Math.PI * 2);
       x.clip();
     }
     x.imageSmoothingQuality = 'high';
-    x.drawImage(im, 0, 0, S, S);
+    x.drawImage(clean ?? im, 0, 0, 512, 512);
     x.restore();
-    sp = { cv, ax: a.cx * k, ay: a.cy * k, r: px };
+    sp = { cv, ax: a.cx * kx, ay: a.cy * ky, r: px };
   } else {
     const S = px * 2 + 4;
     cv.width = cv.height = S;
