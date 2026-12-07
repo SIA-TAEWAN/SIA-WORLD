@@ -78,7 +78,7 @@ describe('1:1 대전 엔진 (Duel)', () => {
     expect(d.result()).toMatchObject({ winner: 1 - first, why: 'resign' });
     expect(replayDuel({ seed: 9 }, d.acts).winner).toBe(1 - first);
     expect(why(() => replayDuel({ seed: 9 }, [['e']]))).toBe('not over');
-    expect(why(() => verifyDuel({ seed: 9 }, { rules: WAR_RULES - 1, log: d.acts }))).toBe('old rules');
+    expect(why(() => verifyDuel({ seed: 9 }, { rules: 5, log: d.acts }))).toBe('old rules');
     expect(why(() => d.act(['e']))).toBe('after end');
     expect(new VerifyError('x')).toBeInstanceOf(Error);
   });

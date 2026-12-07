@@ -9,10 +9,12 @@
  *   ⑦ 요새 · 수도 방어 (규칙 2, BTL.fortBlock): 같은 공격이 요새 없이 / 요새에서 얼마나 이기는지 (요새 지역 지형: 들판 수도 · 고개 · 강)
  *   ⑧ 지도 밸런스: MapAi 끼리 (aiMapGame, 자동 전투 · 확률 액션) MAPN(기본 400)판씩 — 먼저 하는 쪽 · 청군 승률, 평균 턴, 끝난 까닭, 모병 · 배 · 습격 수
  *      (MAPN=400 npm run sweep -- 0 처럼 ①~⑦ 을 0판으로 두면 ⑧ 만 빨리 본다)
+ *   ⑩ 사람 같은 AI (규칙 7, AI 판본 2) ↔ 예전 AI (판본 1): 부관 · 잘하는 사람이 적 전투 AI 난이도마다 이기는 비율, 같은 난이도
+ *      전투 · 지도 맞대결 (판본 2 승률), 사람 흉내(지도 = 판본 1 보통 MapAi, 전투 = 부관, 액션 · 막기 = 봇)의 혼자 하기 승률
  *   ⑨ 줄 · 대형 전투 (규칙 5): 같은 병력, 진영 특성 켬. 적 AI 난이도마다 가만히 / 부관(자동, 벌칙 포함) / 잘하는 사람 흉내(서툶 없는 AutoAi)의
  *      승률 · 평균 · 최대 전투 길이 · 시간 끝, 그리고 같은 난이도끼리 청군 · 홍군 승률 (진영 특성 치우침)
  */
-import { orderAct, aiMapGame,
+import { orderAct, aiMapGame, LogWriter,
   ACT, BattleAi, MapAi, Solo, actionBot, actionLimit, createAction, defenseBot, createBattle, mixSeed, stepAction, stepBattle,
   type Difficulty, type Force, type SoloAct, type Terrain,
 } from '../src/rules.ts';
@@ -301,5 +303,81 @@ console.log(`
       ticks += b.result.ticks;
     }
     console.log(`${d} vs ${d} 진영 특성: 청군 승 ${pct(blue)} · 평균 ${Math.round(ticks / N / 60)}초`);
+  }
+}
+
+console.log(`
+== ⑩ 사람 같은 AI (판본 2) ↔ 예전 AI (판본 1), 같은 병력 6·3·1, 진영 특성 켬, 지형 4가지 × ${N}판 ==`);
+{
+  for (const gen of [1, 2] as const) {
+    for (const p0 of ['auto', 'sharp'] as const) {
+      const row: string[] = [];
+      for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+        let w = 0;
+        for (const t of TERRAINS) for (let i = 1; i <= N; i++) {
+          const side = (i % 2) as 0 | 1;
+          const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: side, sides: [side, (1 - side) as 0 | 1] });
+          const pl = p0 === 'auto' ? new Pilot(0, i) : null;
+          const sh = p0 === 'sharp' ? new AutoAi(0, i, true) : null;
+          const foe = new BattleAi(1, d, mixSeed(i, 1), { gen });
+          while (!b.result) stepBattle(b, pl ? pl.bits(b, 0) : sh!.next(b), foe.next(b));
+          if (b.result.winner === 0) w++;
+        }
+        row.push(`${d} ${Math.round((w * 100) / (N * TERRAINS.length))}%`);
+      }
+      console.log(`전투 판본 ${gen}: ${p0 === 'auto' ? '부관' : '잘하는 사람'} 승 ${row.join(' · ')}`);
+    }
+  }
+  const M = Number(process.env.MAPN ?? 400);
+  for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+    let bw = 0;
+    for (const t of TERRAINS) for (let i = 1; i <= N; i++) {
+      const sw = i % 2 === 0;
+      const b = createBattle({ seed: i, terrain: t, forces: [BASE, BASE], defender: ((i >> 1) % 2) as 0 | 1, sides: [0, 1] });
+      const a = new BattleAi(0, d, mixSeed(i, 11), { gen: sw ? 1 : 2 });
+      const c = new BattleAi(1, d, mixSeed(i, 12), { gen: sw ? 2 : 1 });
+      while (!b.result) stepBattle(b, a.next(b), c.next(b));
+      if (b.result.winner === (sw ? 1 : 0)) bw++;
+    }
+    let mw = 0;
+    for (let i = 1; i <= M; i++) {
+      const g2 = (i % 2) as 0 | 1;
+      const s = aiMapGame(i, [d, d], { gens: g2 === 0 ? [2, 1] : [1, 2] });
+      if (s.winner === g2) mw++;
+    }
+    console.log(`${d.padEnd(6)} 판본 2 vs 판본 1: 전투 ${Math.round((bw * 100) / (N * TERRAINS.length))}% · 지도 ${Math.round((mw * 100) / M)}% (${M}판)`);
+  }
+  for (const rules of [6, 7]) {
+    const row: string[] = [];
+    for (const d of ['easy', 'normal', 'hard'] as Difficulty[]) {
+      let w = 0;
+      for (let i = 1; i <= N; i++) {
+        const setup = { seed: i * 7919, difficulty: d, side: (i % 2) as 0 | 1, rules };
+        const g = new Solo(setup);
+        const me = new MapAi(setup.side, 'normal', mixSeed(i, 9), { gen: 1 });
+        while (!g.over) {
+          const p = g.waiting!;
+          if (p.k === 'orders') g.act(orderAct(me.nextOrder(g.s)));
+          else if (p.k === 'battle') {
+            const b = createBattle(g.battleConfig());
+            const pl = new Pilot(0, i);
+            const foe = g.battleAi();
+            const wr = new LogWriter();
+            while (!b.result) { const bits = pl.bits(b, 0); wr.push(bits); stepBattle(b, bits, foe.next(b)); }
+            g.act(['b', 1, wr.toString()]);
+          } else if (p.k === 'raid') g.act(['r', 1]);
+          else {
+            const a = createAction(g.actionConfig());
+            const wr = new LogWriter();
+            const def = g.defending;
+            while (!a.result) { const bits = def ? defenseBot(a) : actionBot(a); wr.push(bits); stepAction(a, bits); }
+            g.act(def ? ['d', wr.toString()] : [p.k === 'fort' ? 'f' : 't', wr.toString()]);
+          }
+        }
+        if (g.result()!.playerWon) w++;
+      }
+      row.push(`${d} ${Math.round((w * 100) / N)}%`);
+    }
+    console.log(`혼자 하기 규칙 ${rules} (적 AI 판본 ${rules >= 7 ? 2 : 1}): 사람 흉내 승 ${row.join(' · ')}`);
   }
 }
