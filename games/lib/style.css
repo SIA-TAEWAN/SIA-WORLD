@@ -107,6 +107,14 @@ input:focus { outline: var(--line) solid var(--primary); }
 }
 .unit small { display: block; color: var(--ink-soft); font-size: var(--fs-small); }
 .unit.sel { background: var(--primary); box-shadow: 0 3px 0 var(--outline); }
+/* 주간리그 참가 카드 (이번 주 종목일 때만, 방 목록 위) */
+.card.league-card { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel-strong); }
+.league-card .lg-txt { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; word-break: keep-all; overflow-wrap: anywhere; }
+.league-card .lg-tag { align-self: flex-start; padding: 1px 10px; border-radius: var(--radius-pill); border: var(--line-thin) solid var(--outline);
+  background: var(--accent); color: var(--white); font-size: var(--fs-small); }
+.league-card .lg-txt b { font-weight: normal; font-size: var(--fs-panel); }
+.league-card .lg-txt small { color: var(--ink-soft); font-size: var(--fs-small); }
+.league-card .btn { flex: 0 0 auto; white-space: nowrap; }
 /* 대기방 맨 위 패널: 왼쪽 내 캐릭터 카드 · 오른쪽 방 만들기 (좁은 화면은 위아래) */
 .card.create { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .create-form { display: flex; flex-direction: column; min-width: 0; }
