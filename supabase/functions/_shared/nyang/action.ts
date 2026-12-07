@@ -5,8 +5,8 @@
  *   runAction(state, 'feed', [1, 'basic'], t) → { state, out: { bonus, sia }, spend }
  *     state  규칙이 돌려준 새 상태 (서버가 nyang_commit 으로 저장한다)
  *     out    state 를 뺀 나머지 결과 (화면에 그대로 간다: bonus · sia · gift · love …)
- *     spend  이번 동작으로 쓴 시아코인 (상점에서 시아코인으로 산 것) — 지갑은 SQL(_spend_sia_coin)이 줄인다
- * 시아코인 받기(siaDue → 지갑)는 규칙이 하지 않는다: 서버는 저장할 때 _nyang_pay 가, 로컬 모드는 payLocal 이 한다.
+ *     spend  이번 동작으로 쓴 해피코인 (상점에서 해피코인으로 산 것) — 지갑은 SQL(_spend_sia_coin)이 줄인다
+ * 해피코인 받기(siaDue → 지갑)는 규칙이 하지 않는다: 서버는 저장할 때 _nyang_pay 가, 로컬 모드는 payLocal 이 한다.
  * 규칙이 거절하면 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
  */
 import {

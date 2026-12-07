@@ -3,7 +3,7 @@ import { LOBBY_MAX, lobbyCount, lobbyPlace } from './capacity';
 
 /**
  * 접속 인원 채널에 올리는 내 정보 (Presence).
- * SIA WORLD 로비도 이 채널(survival-lobby, key = 사용자 ID)을 구독해 게임별 접속 인원을 세므로 이름을 바꾸지 않는다.
+ * HAPPY WORLD 로비도 이 채널(survival-lobby, key = 사용자 ID)을 구독해 게임별 접속 인원을 세므로 이름을 바꾸지 않는다.
  */
 export interface LobbyMeta {
   name: string;

@@ -20,7 +20,7 @@ export const touch = window.matchMedia('(pointer: coarse)').matches || 'ontouchs
 
 const saved = load();
 export const state = {
-  /** 내 닉네임 (SIA WORLD 계정, 시작할 때 정해진다) */
+  /** 내 닉네임 (HAPPY WORLD 계정, 시작할 때 정해진다) */
   name: '',
   /** 관리자 계정: AI 대전에서 필살기 게이지 가득, 랜덤 탱크는 언제나 열두빛 */
   isAdmin: false,

@@ -1,7 +1,7 @@
 import { loadSound, type SoundModule } from '../net/world';
 
 /**
- * 배경음악: SIA WORLD 공용 배경음(shared/sound.js 의 playBgm, shared/audio/bgm/tank/main|boss.mp3)을 튼다.
+ * 배경음악: HAPPY WORLD 공용 배경음(shared/sound.js 의 playBgm, shared/audio/bgm/tank/main|boss.mp3)을 튼다.
  * 볼륨·페이드·첫 터치 기다리기·가려진 탭·소리 끄기는 공용 모듈이 맡는다. 공용 모듈을 못 불러오면(오프라인 등) 조용히.
  */
 

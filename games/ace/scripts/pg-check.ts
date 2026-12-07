@@ -1,6 +1,6 @@
 /**
  * 180_ace_verify.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (시아던전 scripts/pg-check.ts 와 같은 방식): 모든 마이그레이션을 차례로 올린 뒤
- * ace_start(씨앗) → (ace-finish 가 하는 일: 저장한 상태에서 조각 이어 돌리기 → ace_finish_verified) → 기체 해금 · 기록 · 시아코인 · 랭킹 · 권한.
+ * ace_start(씨앗) → (ace-finish 가 하는 일: 저장한 상태에서 조각 이어 돌리기 → ace_finish_verified) → 기체 해금 · 기록 · 해피코인 · 랭킹 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -163,7 +163,7 @@ await backdate(st2.run, 600);
 ok((await finish(a, st2.run, 0, 'zzz!', true)).error === 'bad log', '이상한 기록 거절');
 await oldCoins(a);
 const quit = await finish(a, st2.run, 0, '0*' + (300).toString(36), true);
-ok(quit.ok?.final === true && quit.ok?.gotCoin === false && quit.ok?.best === 0, `싸우는 중 끝내기 → 기록 · 시아코인 없음 ${JSON.stringify(quit.ok ?? quit.error)}`);
+ok(quit.ok?.final === true && quit.ok?.gotCoin === false && quit.ok?.best === 0, `싸우는 중 끝내기 → 기록 · 해피코인 없음 ${JSON.stringify(quit.ok ?? quit.error)}`);
 ok(!(await as(a, `select * from public.ace_records where user_id = $1 and mode = 'arcade_hard'`, [a])).length, '어려움 기록 없음');
 
 // 끝없는 모드: 가만히 있다 맞아 끝날 때까지 (서버가 센 시간이 기록)
@@ -178,7 +178,7 @@ const er = idle.result();
 await backdate(st3.run, er.ticks / 60 + 1);
 const ef = await finish(b, st3.run, 0, '0*' + er.ticks.toString(36), true);
 ok(er.over && ef.ok?.final === true && ef.ok?.best === er.seconds, `끝없는 모드 ${er.seconds}초 기록 ${JSON.stringify(ef.ok ?? ef.error)}`);
-ok(ef.ok?.gotCoin === (er.ticks >= VERIFY.coinMinSec * 60), `끝없는 모드 시아코인 (${er.ticks}스텝)`);
+ok(ef.ok?.gotCoin === (er.ticks >= VERIFY.coinMinSec * 60), `끝없는 모드 해피코인 (${er.ticks}스텝)`);
 
 // 다시 보낸 조각이 클리어 둘을 묶어 옴 → 그 사이 기체 둘 다 알림
 const c = await signUp('acec');

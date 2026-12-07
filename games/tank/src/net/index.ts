@@ -17,7 +17,7 @@ export async function getBackend(): Promise<Backend | null> {
   if (LOCAL_MODE) backend = createLocalBackend(() => ({ id: clientId(), name: playerName }));
   else {
     try {
-      // SIA WORLD 공통 클라이언트(로그인 세션 포함)를 쓴다
+      // HAPPY WORLD 공통 클라이언트(로그인 세션 포함)를 쓴다
       const { createSupabaseBackend } = await import('./supabase');
       backend = createSupabaseBackend(await worldSupabase());
     } catch {
@@ -109,7 +109,7 @@ export function setPlayer(id: string, name: string) {
   playerName = name;
 }
 
-/** 플레이어 고유 ID = SIA WORLD 사용자 ID. 테스트 모드에서는 탭마다 다르게 */
+/** 플레이어 고유 ID = HAPPY WORLD 사용자 ID. 테스트 모드에서는 탭마다 다르게 */
 export function clientId(): string {
   if (playerId) return playerId;
   try {

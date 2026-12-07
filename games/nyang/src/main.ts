@@ -12,7 +12,7 @@ const app = document.getElementById('app')!;
 
 function failed(msg: string) {
   app.innerHTML = `<div class="connecting">${msg}<br/><br/>
-    <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`;
+    <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`;
   app.querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
@@ -24,7 +24,7 @@ async function start() {
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음).
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음).
       // 닫힌 게임 막기 · 한 계정 한 접속(user_sessions)도 requireLogin 이 한다
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
@@ -32,12 +32,12 @@ async function start() {
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
-        app.innerHTML = `<div class="connecting">지금은 시아집사에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`;
+        app.innerHTML = `<div class="connecting">지금은 시아집사에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`;
         return;
       }
     }
   } catch {
-    return failed('SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
+    return failed('HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
   // 효과음 · 배경음 모듈은 서버 상태와 함께 기다린다 (방이 열릴 때 배경음을 바로 틀 수 있게)
   const soundP = loadSound().then(setSound, () => setSound(null));

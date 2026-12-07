@@ -1,4 +1,4 @@
-// 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (시아코인 THEME_PRICE 개, 한 번 더 눌러 확인)
+// 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (해피코인 THEME_PRICE 개, 한 번 더 눌러 확인)
 import { FONT } from '../../../../shared/theme.js';
 import { ApiError, type SwipeApi, type ThemeInfo } from '../net/api.ts';
 import { paintTile, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme } from './themes.ts';
@@ -38,7 +38,7 @@ export interface ShopDeps {
   closePop(): void;
   toast(msg: string): void;
   sfx(name: string): void;
-  /** 시아코인이 바뀌었을 때 (메인 화면 알약) */
+  /** 해피코인이 바뀌었을 때 (메인 화면 알약) */
   onCoins(n: number): void;
 }
 
@@ -60,7 +60,7 @@ export async function openThemes(d: ShopDeps) {
         <div class="tname"><b>${th.icon} ${th.name}</b><small>${th.desc}</small></div>${btn}</div>`;
     }).join('');
     d.popup(`<h3>테마</h3>
-      <div class="info">판과 타일 모양만 바뀌어요 · 내 시아코인 <b>🪙 ${info.siaCoins.toLocaleString('ko-KR')}</b></div>
+      <div class="info">판과 타일 모양만 바뀌어요 · 내 해피코인 <b>🪙 ${info.siaCoins.toLocaleString('ko-KR')}</b></div>
       <div class="tlist">${rows}</div>
       <div class="col"><button class="btn" id="tClose">닫기</button></div>`, el => {
       for (const cv of el.querySelectorAll<HTMLCanvasElement>('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
@@ -86,7 +86,7 @@ export async function openThemes(d: ShopDeps) {
       info = { owned: r.owned ?? info.owned, current: r.current ?? info.current, price: r.price ?? info.price, siaCoins: r.siaCoins };
       d.onCoins(r.siaCoins);
       if (r.ok) { applyTheme(r.current); d.sfx('swipeBuy'); d.toast(`${themeOf(id).name} 테마를 샀어요`); }
-      else if (r.reason === 'coin') d.toast(`시아코인이 모자라요 (🪙 ${THEME_PRICE}개 필요)`);
+      else if (r.reason === 'coin') d.toast(`해피코인이 모자라요 (🪙 ${THEME_PRICE}개 필요)`);
       else if (r.reason === 'owned') d.toast('이미 산 테마예요');
     } catch (e) {
       d.toast(e instanceof ApiError ? '살 수 없는 테마예요' : '테마를 사지 못했어요. 다시 해 주세요');

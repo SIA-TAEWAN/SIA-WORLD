@@ -3,7 +3,7 @@ import type { ResId } from './balance.ts';
 /**
  * 건물 · 장식물 · 길 (PRD 5장). 규칙의 표는 여기 한 벌뿐이다 (148 에서 SQL 의 _village_types 를 지웠다 — 고쳐도 마이그레이션은 필요 없다).
  *   main    일반 건물 (업그레이드 최대 10레벨)
- *   special 특별 건물 (시아코인으로 사고 하나씩만. 업그레이드는 일반 자원)
+ *   special 특별 건물 (해피코인으로 사고 하나씩만. 업그레이드는 일반 자원)
  *   deco    장식물 (엽전. 업그레이드 없음, 번영도 점수)
  *   road    길 (엽전. 꾸미기용)
  */
@@ -53,7 +53,7 @@ export interface BuildingDef {
   wood: number;
   stone: number;
   coin: number;
-  /** 시아코인 (특별 건물) */
+  /** 해피코인 (특별 건물) */
   sia: number;
   /** 업그레이드에 드는 돌의 기준 (건물 레벨 stone_from 부터 든다) */
   upStone: number;
@@ -78,7 +78,7 @@ const PROP_CAP = 400;
 export const PROP_TOTAL = 100;
 
 type Row = [BuildingType, BuildingKind, string, string, number, number, number, number, number, number, number, number, number, ResId | null, number, number, number, number, number[]];
-//  id, kind, 이름, 설명, w, h, 쌀, 나무, 돌, 엽전, 시아코인, 업그레이드 돌, 짓는 시간, 생산 자원, 시간당, 경험치, 개수, 번영도, 해금
+//  id, kind, 이름, 설명, w, h, 쌀, 나무, 돌, 엽전, 해피코인, 업그레이드 돌, 짓는 시간, 생산 자원, 시간당, 경험치, 개수, 번영도, 해금
 const ROWS: Row[] = [
   ['hall', 'main', '마을 회관', '마을의 중심. 레벨을 올리면 다른 건물의 최대 레벨과 창고 용량이 늘어요', 2, 2, 40, 40, 0, 0, 0, 30, 0, null, 0, 0, 0, 0, [1]],
   ['paddy', 'main', '논', '쌀을 만들어요', 1, 1, 5, 10, 0, 0, 0, 5, 10, 'rice', 60, 10, 0, 0, [1, 1, 2, 3, 5, 7, 9, 11, 13, 15, 18, 21, 24, 27]],

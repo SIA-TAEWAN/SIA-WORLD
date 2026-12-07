@@ -89,7 +89,7 @@ export const regionOf = (region: number): RegionDef => REGION_TABLE[Math.max(1, 
 
 /**
  * 맵 권장 레벨 (PRD '성장'): 보통 Lv1 → 65, 어려움 Lv66 → 99 로 96맵에 고르게.
- * 요괴 능력치·경험치·시아코인 조건(권장 레벨 +15)이 모두 이 값을 쓴다.
+ * 요괴 능력치·경험치·해피코인 조건(권장 레벨 +15)이 모두 이 값을 쓴다.
  */
 export function mapLevel(region: number, no: number, mode: Mode): number {
   // 최종보스맵(12지형의 9번째)은 마지막 맵과 같은 레벨이다 (보통 65 · 어려움 99)

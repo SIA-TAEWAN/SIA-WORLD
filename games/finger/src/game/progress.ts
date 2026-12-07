@@ -19,7 +19,7 @@ export interface FingerProfile {
   levels: Partial<Record<HeroId, number>>;
   /** 끝없는 탑 최고 기록 (올라간 층 · 그때 쓴 턴). 없으면 null */
   tower: { floor: number; turns: number } | null;
-  /** 시아핑거에서 시아코인으로 연 추가 대원 (고양이 — 게임마다 따로). 서버 _finger_profile_json 의 owned (076) */
+  /** 시아핑거에서 해피코인으로 연 추가 대원 (고양이 — 게임마다 따로). 서버 _finger_profile_json 의 owned (076) */
   owned: HeroId[];
   /** 테스트 모드(?local=1)만: 고양이 구매 조건을 넘은 것으로/못 넘은 것으로 본다 (?cat=0 · ?cat=cond). 서버 프로필에는 없다 */
   catReady?: boolean;
@@ -61,7 +61,7 @@ export const LIMITS = {
   maxAge: 7200,
   /** 끝없는 탑 판은 200턴까지라 더 오래 받는다 (초, 070) */
   towerMaxAge: 21600,
-  /** 시아코인을 받는 최소 판 시간 (서버 경과, 초) */
+  /** 해피코인을 받는 최소 판 시간 (서버 경과, 초) */
   coinMinTime: 20,
   /** 한 판 최대 턴 */
   maxTurns: MAX_TURNS,
@@ -96,7 +96,7 @@ export function stageOpen(p: FingerProfile, id: string): boolean {
 }
 
 /**
- * 추가 대원(고양이)을 쓸 수 있나 — 잠금 판단은 이 한 곳. 지역 합류와 상관없이 시아코인으로 계정마다 연다
+ * 추가 대원(고양이)을 쓸 수 있나 — 잠금 판단은 이 한 곳. 지역 합류와 상관없이 해피코인으로 계정마다 연다
  * (서버 _check_character 가 'locked character' 로 막는다). heroesOf · 파티 고르기 · 시작 검사 · 레벨 올리기가 이걸 따른다.
  */
 export const extraOpen = (p: FingerProfile, id: HeroId): boolean => (p.owned ?? []).includes(id);
@@ -174,7 +174,7 @@ export interface FinishResult {
   first: boolean;
   /** 별이 늘었다 (끝없는 탑: 최고 기록을 고쳤다) */
   best: boolean;
-  /** 시아코인을 받았다 */
+  /** 해피코인을 받았다 */
   siaCoin: boolean;
   /** 이번에 새로 합류한 대원 */
   newHeroes: HeroId[];
@@ -247,14 +247,14 @@ export function levelUp(p: FingerProfile, id: string): string | null {
   return null;
 }
 
-/** 고양이를 여는 값 (시아코인, 게임마다 따로). SQL 071 _character_price · shared/characters.js CHARACTER_PRICE 와 같다 (tests/sql.test.ts) */
+/** 고양이를 여는 값 (해피코인, 게임마다 따로). SQL 071 _character_price · shared/characters.js CHARACTER_PRICE 와 같다 (tests/sql.test.ts) */
 export const CAT_PRICE = 80;
 /** 잠긴 고양이 칸의 버튼 글 (shared/characters.js 의 unlockLabel('cat') 과 같은 글) */
-export const UNLOCK_LABEL = `시아코인 ${CAT_PRICE}개로 열기`;
+export const UNLOCK_LABEL = `해피코인 ${CAT_PRICE}개로 열기`;
 /** 한 번 더 눌러야 산다 (두 번 누르기 확인) */
 export const UNLOCK_CONFIRM = `${CAT_PRICE}코인을 쓸까요? 한 번 더 누르기`;
 /** 서버 거절 'locked character' */
-export const CAT_LOCKED_TEXT = `고양이는 캐릭터 고르기 화면에서 시아코인 ${CAT_PRICE}개로 열 수 있어요`;
+export const CAT_LOCKED_TEXT = `고양이는 캐릭터 고르기 화면에서 해피코인 ${CAT_PRICE}개로 열 수 있어요`;
 
 /** 고양이 구매 조건: 시아핑거 3-5 클리어 (SQL 076 _cat_progress_finger 와 같다 — tests/sql.test.ts) */
 export const CAT_STAGE = '3-5';
@@ -288,10 +288,10 @@ export const CAT_CONDITION_SHORT = `${CAT_STAGE}를 깨면 열려요`;
 /** 고양이 열기 결과 → 화면 한 줄 (shared/characters.js 의 buyMessage 와 같은 글) */
 export function unlockText(r: UnlockAnswer): string {
   const n = (v: number | undefined) => Number(v ?? 0).toLocaleString('ko-KR');
-  if (r.ok) return r.siaCoins === undefined ? '열었어요!' : `열었어요! 남은 시아코인 ${n(r.siaCoins)}개`;
+  if (r.ok) return r.siaCoins === undefined ? '열었어요!' : `열었어요! 남은 해피코인 ${n(r.siaCoins)}개`;
   if (r.reason === 'owned') return '이미 열었어요';
   if (r.reason === 'condition') return `아직 열 수 없어요 · ${CAT_STAGE} 스테이지를 클리어해 주세요`;
-  if (r.reason === 'coin') return `시아코인이 모자라요 (${n(r.siaCoins)} / ${CAT_PRICE})`;
+  if (r.reason === 'coin') return `해피코인이 모자라요 (${n(r.siaCoins)} / ${CAT_PRICE})`;
   if (r.reason === 'login') return '로그인이 필요해요';
   return '열지 못했어요. 잠시 후 다시 시도해 주세요';
 }

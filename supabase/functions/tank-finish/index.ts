@@ -3,7 +3,7 @@
  *
  * 백발백중 혼자 · 한 기기 둘이서: { mode: 'target', rules, runId, log }
  *   tank_target_runs 에서 판(주인 · 씨앗 · 사람 수)을 읽고 → 같은 규칙으로 처음부터 다시 돌려 (_shared/tank/replay.ts replayTarget)
- *   1P 점수를 정한 뒤 → tank_target_finish_verified(service_role 만)로 기록 · 시아코인. 출력 { score, best, plays }
+ *   1P 점수를 정한 뒤 → tank_target_finish_verified(service_role 만)로 기록 · 해피코인. 출력 { score, best, plays }
  *
  * 온라인 판: { mode: 'match', rules, room: <방 id>, gameNo, log }
  *   판은 서버가 연 것만 (start_game 이 tank_matches 에 씨앗 · 사람 · 탱크 · 아이템 · 맵 · 모드 · 바람을 남긴다).
@@ -11,11 +11,11 @@
  *   tank_match_report_verified 로 보낸다 (진 팀의 결과 · 모두 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 팀만 보냈으면 잠깐 기다림).
  *   출력 { recorded, pending, disputed, winner, gotCoin, turns } (+ 백발백중 방 { score, best })
  *
- * AI 1:1 (보통 · 어려움, 전적 · 시아코인에 반영되는 판 · 187_tank_ai_verify.sql): { mode: 'ai', rules, id, log }
+ * AI 1:1 (보통 · 어려움, 전적 · 해피코인에 반영되는 판 · 187_tank_ai_verify.sql): { mode: 'ai', rules, id, log }
  *   판은 tank_ai_start 가 연 것만 (ai_matches 의 씨앗 · setup: 내 탱크 · 아이템 · AI 탱크 · 맵 · 바람 · 서든데스 · 관리자).
  *   내 턴은 기록대로, AI 턴은 서버가 AI 를 직접 돌려 기록과 똑같은지 본다 (replayAi). 한 번에 AI 턴 AI_TURNS_PER_CALL 개까지:
  *   남으면 확인한 곳을 tank_ai_progress_verified 로 남기고 { more: true, turns } — 화면이 같은 기록으로 다시 부른다.
- *   끝까지 맞으면 ai_match_finish_verified(이기면 true · 지면 false · 무승부 null)로 전적 · 시아코인. 출력은 그 함수의 답.
+ *   끝까지 맞으면 ai_match_finish_verified(이기면 true · 지면 false · 무승부 null)로 전적 · 해피코인. 출력은 그 함수의 답.
  *
  * 거절은 4xx { error: '<까닭>' } (화면이 다시 보내지 않는다), 서버 문제는 5xx (화면이 몇 번 다시 보낸다).
  */

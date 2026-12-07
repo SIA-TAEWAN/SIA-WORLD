@@ -3,7 +3,7 @@
  * 화면 글자 · 버튼 · 정보판은 HTML(#app) — shared/brand.js 가 게임 이름을 닉네임으로 바꿀 수 있게. Phaser 캔버스(#game)는 그림만.
  * 가로본능: shared/orientation.js (세로면 '가로로 돌려주세요', 시작 버튼을 누를 때 안드로이드 전체 화면 + 가로 잠금).
  * 서버 (M4, 176_dungeon.sql · dungeon-finish): 로그인(shared/auth.js — 닫힌 게임이면 로비로) → dungeon_start 가 정한 시드로 판 →
- * 장을 깰 때 · 다음 장을 시작할 때(저장 지점) · 끝날 때 기록 조각을 ./net/chunks.ts 로 보낸다 (서버가 같은 엔진으로 다시 돌려 시아코인 · 최고 점수).
+ * 장을 깰 때 · 다음 장을 시작할 때(저장 지점) · 끝날 때 기록 조각을 ./net/chunks.ts 로 보낸다 (서버가 같은 엔진으로 다시 돌려 해피코인 · 최고 점수).
  * 나갔다 오면 타이틀의 [이어하기] 로 저장 지점(장 처음 · 상점 · 갈림길 입구)부터 (dungeon_load — 그 사이 쓴 이어하기는 돌아오지 않는다).
  * 둘이 하기 (M2, 시아보글 방식): 타이틀 → 방 목록 · 대기실 (./duo/ui.ts) → 판 (방장 기기가 엔진 · 기록 · 조각 보내기, 손님 기기는 방장이 보낸
  * 입력 · 명령 줄로 같은 엔진 + 롤백 예측 — ./duo/session.ts) → 결과 → 대기실. 끊김 · 숨긴 탭은 watchDuo.
@@ -73,7 +73,7 @@ let menuOpen = true;
 mountSeason({ zIndex: 3, density: 0.8, when: () => menuOpen });
 { const fx = document.querySelector('canvas.season-fx'); if (fx) $('stage').insertBefore(fx, $('app')); }
 void mountLandscape();
-// SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
+// HAPPY WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면 풀기
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
@@ -99,7 +99,7 @@ let touchOn = isTouchDevice();
 let api: DungeonApi | null = null;
 let me: WorldUser | null = null;
 let info: DungeonInfo | null = null;
-/** 서버 판: 기록 조각 보내기 · 이 판에서 받은 시아코인 · 마지막 답 */
+/** 서버 판: 기록 조각 보내기 · 이 판에서 받은 해피코인 · 마지막 답 */
 interface NetRun { run: string; sender: ChunkSender; coins: number; answer: ChunkAnswer | null; quit: boolean }
 /** 둘이 하기 (방) 한 판 */
 interface DuoGame {
@@ -119,7 +119,7 @@ interface DuoGame {
   /** 손님: 방장의 'end' 가 알려 준 마지막 틱 · 그 틱을 기다리는 끝 시각 (입력 줄이 'end' 보다 늦게 올 수 있다) */
   endK: number | null;
   endBy: number;
-  /** 손님: 방장이 알려 준 서버 기록 답 (마지막) · 받은 시아코인 */
+  /** 손님: 방장이 알려 준 서버 기록 답 (마지막) · 받은 해피코인 */
   relay: ChunkAnswer | null;
   coins: number;
   offMsg: (() => void) | null;
@@ -185,7 +185,7 @@ function setMenu(html: string, cls: string) {
   return m;
 }
 function topbar(back: 'world' | 'title', title = '') {
-  const left = back === 'world' ? `<a class="back" href="${worldHome()}">← SIA WORLD</a>` : '<button class="back" type="button" data-back>← 뒤로</button>';
+  const left = back === 'world' ? `<a class="back" href="${worldHome()}">← HAPPY WORLD</a>` : '<button class="back" type="button" data-back>← 뒤로</button>';
   const coins = info && !LOCAL_MODE ? `<span class="pill">🪙 ${info.siaCoins.toLocaleString()}</span>` : '';
   return `<div class="topbar">${left}<span class="ttl">${title}</span><span class="sp"></span>${coins}${LOCAL_MODE ? '<span class="pill">테스트 모드</span>' : ''}</div>`;
 }
@@ -481,7 +481,7 @@ function onChunkAnswer(net: NetRun, r: ChunkAnswer) {
   const mine = r.players[0];
   if (mine?.coins) {
     net.coins += mine.coins;
-    toast(`🪙 시아코인 +${mine.coins} (${r.cleared}장까지 깸)`);
+    toast(`🪙 해피코인 +${mine.coins} (${r.cleared}장까지 깸)`);
   }
   if (info && mine?.siaCoins != null) info.siaCoins = mine.siaCoins;
   if (r.final) void refreshInfo();
@@ -795,12 +795,12 @@ function onDuoMsg(m: NetMsg) {
   if (m.from !== other) return;
   switch (m.t) {
     case 'rec':
-      // 방장이 받은 서버 기록 답 (장 깸 → 시아코인)
+      // 방장이 받은 서버 기록 답 (장 깸 → 해피코인)
       if (online.role === 'guest' && m.a && typeof m.a === 'object') {
         const a = m.a as ChunkAnswer;
         online.relay = a;
         const mine: ChunkPlayer | undefined = Array.isArray(a.players) ? a.players[online.me] : undefined;
-        if (mine && typeof mine.coins === 'number' && mine.coins > 0) { online.coins += mine.coins; if (!ended) toast(`🪙 시아코인 +${mine.coins}`); }
+        if (mine && typeof mine.coins === 'number' && mine.coins > 0) { online.coins += mine.coins; if (!ended) toast(`🪙 해피코인 +${mine.coins}`); }
         if (info && mine && typeof mine.siaCoins === 'number') info.siaCoins = mine.siaCoins;
         paintServerLine();
       }
@@ -886,7 +886,7 @@ function watchDuo() {
   }
 }
 
-/** 방장: 손님이 끊겼다 → 혼자 계속 (엔진 'leave' — 랭킹 없이 시아코인만) / 나중에 둘이 이어하기 (저장 지점을 남기고 끝냄) */
+/** 방장: 손님이 끊겼다 → 혼자 계속 (엔진 'leave' — 랭킹 없이 해피코인만) / 나중에 둘이 이어하기 (저장 지점을 남기고 끝냄) */
 function partnerLost(why: string, by: 'leave' | 'quiet') {
   debugEvent(`partnerLost: ${why}`);
   const cur = current;
@@ -899,7 +899,7 @@ function partnerLost(why: string, by: 'leave' | 'quiet') {
   input.clear();
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 시아코인만 받아요 · 이어하기는 저장한 ${savePlaceOf(cur.run.s)}</small></p>
+    <p class="msg">혼자 계속할까요, 나중에 둘이 이어할까요?<br><small>혼자 계속하면 이 판은 랭킹에 오르지 않고 해피코인만 받아요 · 이어하기는 저장한 ${savePlaceOf(cur.run.s)}</small></p>
     <div class="btns"><button class="btn" id="later" type="button">나중에 둘이 이어하기</button><button class="btn primary" id="cont" type="button">혼자 계속 ▶</button></div>`, (el) => {
     el.querySelector('#cont')!.addEventListener('click', () => {
       closePop();
@@ -931,7 +931,7 @@ function guestLeave(why: string) {
   bgm('lose');
   popup(`
     <h3>${esc(why)}</h3>
-    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 ${savePlaceOf(cur.view.s)} 다시 함께할 수 있어요.<br>깬 장의 시아코인은 함께 받아요.</p>
+    <p class="msg">판은 방장 기기에서 이어져요. 방장이 '나중에 둘이 이어하기'를 고르면 저장한 ${savePlaceOf(cur.view.s)} 다시 함께할 수 있어요.<br>깬 장의 해피코인은 함께 받아요.</p>
     <button class="btn primary" id="ok" type="button">대기실로</button>`, (el) => el.querySelector('#ok')!.addEventListener('click', async () => {
     closePop();
     leaveDuoResult();
@@ -1211,7 +1211,7 @@ async function connect(): Promise<boolean> {
     const lobby = await enterLobby(me);
     if (lobby?.full) {
       void lobby.leave();
-      message(`지금은 시아던전에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+      message(`지금은 시아던전에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
       return false;
     }
     api = createServerApi(await worldSupabase());
@@ -1225,8 +1225,8 @@ async function connect(): Promise<boolean> {
     setupDuo(await worldRealtime());
     return true;
   } catch (e) {
-    message(`SIA WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
-      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    message(`HAPPY WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
+      <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
     return false;
   }

@@ -173,21 +173,21 @@ async function start() {
     if (LOCAL_MODE) user = localUser();
     else {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
     }
   } catch {
     const root = screen(
-      `<div class="connecting">SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+      `<div class="connecting">HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
       'center',
     );
     root.querySelector('#retry')!.addEventListener('click', () => location.reload());
     return;
   }
   state.user = { id: user.userId, name: user.nickname };
-  // 시아디펜스에서 시아코인으로 연 추가 캐릭터(고양이, 게임마다 따로): 프로필을 읽기 전에 (cleanProfile 이 이 목록으로 p.unlocked 를 만든다).
+  // 시아디펜스에서 해피코인으로 연 추가 캐릭터(고양이, 게임마다 따로): 프로필을 읽기 전에 (cleanProfile 이 이 목록으로 p.unlocked 를 만든다).
   // 테스트 모드는 로그인이 없으니 열린 것으로 (&cat=0 이면 잠긴 모습, 열기 버튼은 서버 없이 바로 열린다)
   let owned: string[] = [];
   /** 연 목록을 바꾸고 화면에 반영한다 (열린 캐릭터가 달라졌을 때만 다시 그린다) */
@@ -209,7 +209,7 @@ async function start() {
         return false;
       }
       applyOwned([...new Set([...owned, id])]);
-      toast('열었어요! (테스트 모드: 시아코인을 쓰지 않아요)');
+      toast('열었어요! (테스트 모드: 해피코인을 쓰지 않아요)');
       return true;
     };
   } else {
@@ -267,7 +267,7 @@ async function start() {
       if (e instanceof LobbyFullError) {
         const root = screen(
           `<div class="connecting">지금은 사람이 가득 찼어요 (최대 ${lobby!.max}명).<br/>잠시 후 다시 들어와 주세요<br/><br/>
-            <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+            <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
           'center',
         );
         root.querySelector('#retry')!.addEventListener('click', () => location.reload());

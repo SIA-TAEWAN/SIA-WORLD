@@ -1,5 +1,5 @@
 // 시아팡팡 테마: 판 · 칸 · 화면 바탕만 바꾼다 (점수 · 규칙과 상관없음). 정령 9종의 색 · 얼굴은 모든 테마에서 그대로.
-// 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.js, 서버는 130_pang_themes.sql)
+// 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.js, 서버는 130_pang_themes.sql)
 // 정령은 'lighter' 로 빛나므로 판 바닥은 모든 테마에서 어두운 색이어야 한다.
 import { PANG, css } from '../theme.js';
 export { THEME_IDS, THEME_PRICE } from './theme-data.js';

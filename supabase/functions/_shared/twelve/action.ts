@@ -2,7 +2,7 @@
  * 시아열두길 동작 하나 = 규칙 함수 하나 (Edge Function twelve-action 이 서버 시각으로 부른다 — 139_twelve_action.sql).
  * 이름은 예전 SQL RPC 에서 'twelve_' 를 뺀 것, 인자는 그 RPC 의 인자 순서 그대로:
  *
- *   state()                        twelve_state            (들어올 때: 관리자 계정의 엽전 · 강화석 · 시아코인 1만은 SQL 이 한다)
+ *   state()                        twelve_state            (들어올 때: 관리자 계정의 엽전 · 강화석 · 해피코인 1만은 SQL 이 한다)
  *   set_mode(mode) · set_hero(hero)
  *   start(map, mode, hero)         → { run, seed, init }
  *   run_chunk(run, from, log)      → { ticks }              (184) 맵 판의 입력 조각 — 서버가 그만큼 다시 돌려 둔다 (replay.ts)
@@ -16,7 +16,7 @@
  *   equip(item) · unequip(slot) · lock(item, on) · claim(items) · sell(items) · scrap(items) · enhance(item) · buy(what, n)
  *
  * runAction(state, name, args) 는 서버 상태(TwelveServerState)를 고친 복사본과, 화면에 줄 답을 만들 재료를 돌려준다.
- * 화면에 가는 답은 buildReply 가 twelve_commit 의 답(새 상태 · 새 장비 번호 · 새 판 번호 · 시아코인)으로 예전 RPC 와 같은 모양으로 만든다.
+ * 화면에 가는 답은 buildReply 가 twelve_commit 의 답(새 상태 · 새 장비 번호 · 새 판 번호 · 해피코인)으로 예전 RPC 와 같은 모양으로 만든다.
  * 거절은 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
  */
 import { mapOf } from './data/maps.ts';
@@ -119,7 +119,7 @@ export function parseReport(raw: unknown, run: { id: string; map: string; mode: 
 
 // ---------- 동작 ----------
 
-/** 동작 결과: 새 서버 상태 · 화면에 줄 답의 재료 · 줄 시아코인 (기록 번호) */
+/** 동작 결과: 새 서버 상태 · 화면에 줄 답의 재료 · 줄 해피코인 (기록 번호) */
 export interface ActResult {
   state: TwelveServerState;
   /** 답 모양: state = 새 상태만 (예전 RPC 대부분) · result = { state, result } · run = { run, seed, base?, init } · chunk = { ticks } */
@@ -229,7 +229,7 @@ function finish(st: TwelveServerState, a: readonly unknown[]): ActResult {
   const before = p.level;
   const res = applyReport(p, r, run.seed, run.coinPct);
   const grants: string[] = [];
-  // 시아코인: 깬 맵마다 1. 너무 짧은 판 · 내 레벨이 권장 레벨보다 coinLevelGap 이상 높은 맵은 없음
+  // 해피코인: 깬 맵마다 1. 너무 짧은 판 · 내 레벨이 권장 레벨보다 coinLevelGap 이상 높은 맵은 없음
   if (r.cleared && r.time >= LIMITS.coinMinTime && before - mapReward(map, r.mode).level < LIMITS.coinLevelGap) grants.push(run.id);
   run.done = true;
   run.time = r.time;
@@ -406,7 +406,7 @@ export interface Saved {
   /** 새로 시작한 맵 판 · 탑 판 번호 */
   run?: string | null;
   tower?: string | null;
-  /** 시아코인을 받았는지 */
+  /** 해피코인을 받았는지 */
   sia?: boolean;
 }
 

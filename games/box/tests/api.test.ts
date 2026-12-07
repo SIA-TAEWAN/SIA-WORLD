@@ -18,7 +18,7 @@ describe('주 (월요일 시작, 한국 시간)', () => {
 });
 
 describe('테스트 모드', () => {
-  it('판을 차례로 깨고 시아코인 · 주간 기록을 쌓는다', async () => {
+  it('판을 차례로 깨고 해피코인 · 주간 기록을 쌓는다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', { now: () => t, admin: false });
     expect(await api.state()).toMatchObject({ stage: 1, cleared: 0, lastStage: LEVELS.length, weekCleared: 0, weekTop: null, isAdmin: false });

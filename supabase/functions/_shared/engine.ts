@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 카드 게임 규칙 엔진 공통 규격 (맞고 · 세븐포커 · 블랙잭).
+ * HAPPY WORLD 카드 게임 규칙 엔진 공통 규격 (맞고 · 세븐포커 · 블랙잭).
  *
  * - 순수 TypeScript. Deno(Edge Function)와 Node(vitest) 양쪽에서 돈다 → Deno·Node 전용 API 금지.
  *   상대 import는 반드시 `.ts` 확장자까지 쓴다 (Deno 규칙).

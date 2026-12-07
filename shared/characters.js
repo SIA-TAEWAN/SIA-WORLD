@@ -4,7 +4,7 @@
 
 /**
  * 고양이: 십이지 경주에 늦어서 빠진 "13번째 대원" (늦잠 자다 금관을 비뚤게 쓰고 달려온 귀족 고양이).
- * 게임마다 따로 시아코인 80개로 연다 (그 게임의 진행 조건을 넘은 뒤, 071_characters.sql).
+ * 게임마다 따로 해피코인 80개로 연다 (그 게임의 진행 조건을 넘은 뒤, 071_characters.sql).
  */
 export const CAT = {
   id: 'cat',
@@ -28,10 +28,10 @@ export const faceUrl = (id) => new URL(`images/zodiac/face/${isCharacterId(id) ?
 /** 전신 그림 */
 export const fullUrl = (id) => new URL(`images/zodiac/full/${isCharacterId(id) ? id : 'tiger'}.png`, import.meta.url).href;
 
-// ---------- 시아코인으로 열기 (071_characters.sql) ----------
+// ---------- 해피코인으로 열기 (071_characters.sql) ----------
 // 게임마다 따로 연다: 한 게임에서 열어도 다른 게임은 그 게임의 캐릭터 선택 화면에서 따로 연다.
 
-/** 여는 값 (시아코인). SQL _character_price 와 같아야 한다 (games/survival/tests/sql.test.ts 가 대조) */
+/** 여는 값 (해피코인). SQL _character_price 와 같아야 한다 (games/survival/tests/sql.test.ts 가 대조) */
 export const CHARACTER_PRICE = { cat: 80 };
 export const CAT_PRICE = CHARACTER_PRICE.cat;
 
@@ -39,9 +39,9 @@ export const CAT_PRICE = CHARACTER_PRICE.cat;
 export const CHARACTER_GAMES = ['tank', 'race', 'volleyball', 'survival', 'defense', 'charge', 'finger', 'village', 'twelve', 'card', 'ace', 'walk', 'bubble', 'war'];
 
 /** 잠긴 캐릭터 칸의 버튼 글 */
-export const unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;
+export const unlockLabel = (id) => `해피코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;
 
-/** 시아코인으로 열어야 하는 캐릭터인지 */
+/** 해피코인으로 열어야 하는 캐릭터인지 */
 export const needsUnlock = (id) => CHARACTER_PRICE[id] != null;
 
 const ownedPromise = new Map();
@@ -106,10 +106,10 @@ export async function buyCharacter(game, id) {
 /** 구매 결과 → 화면에 띄울 한 줄 */
 export function buyMessage(r, id = 'cat') {
   const price = CHARACTER_PRICE[id] ?? 0;
-  if (r?.ok) return `열었어요! 남은 시아코인 ${Number(r.siaCoins ?? 0).toLocaleString('ko-KR')}개`;
+  if (r?.ok) return `열었어요! 남은 해피코인 ${Number(r.siaCoins ?? 0).toLocaleString('ko-KR')}개`;
   if (r?.reason === 'owned') return '이미 열었어요';
   if (r?.reason === 'condition') return `아직 열 수 없어요 (조건 ${r.have ?? 0} / ${r.need ?? '?'})`;
-  if (r?.reason === 'coin') return `시아코인이 모자라요 (${Number(r.siaCoins ?? 0).toLocaleString('ko-KR')} / ${price})`;
+  if (r?.reason === 'coin') return `해피코인이 모자라요 (${Number(r.siaCoins ?? 0).toLocaleString('ko-KR')} / ${price})`;
   if (r?.reason === 'login') return '로그인이 필요해요';
   return '열지 못했어요. 잠시 후 다시 시도해 주세요';
 }

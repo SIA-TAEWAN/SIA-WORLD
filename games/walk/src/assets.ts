@@ -1,6 +1,6 @@
 /**
  * 시아산책 그림 이름 → 주소 (한 곳, ASSETS.md 표).
- * 캐릭터 옆모습 · 지역 배경 · 친구 얼굴은 SIA WORLD 공용 그림(shared/images, 실행 중 전체 주소)이다.
+ * 캐릭터 옆모습 · 지역 배경 · 친구 얼굴은 HAPPY WORLD 공용 그림(shared/images, 실행 중 전체 주소)이다.
  * 요괴 · 소품은 다른 게임의 public/art 를 복사하지 않고 빌드할 때 가져온다 (import.meta.glob ?url — 실행 중 ../other/ 주소는 배포 모양에 따라 깨진다).
  * 그림을 못 읽으면 그리는 쪽이 코드 도형으로 대신한다.
  */
@@ -89,7 +89,7 @@ export function onArt(cb: () => void): () => void {
 /** 미리 읽기 */
 export const preload = (urls: (string | null)[]) => urls.forEach(u => img(u));
 
-/** SIA WORLD 공용 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일) */
+/** HAPPY WORLD 공용 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일) */
 const worldRoot = () => new URL('../../', document.baseURI);
 export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;

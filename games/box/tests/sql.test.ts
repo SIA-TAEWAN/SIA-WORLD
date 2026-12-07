@@ -65,7 +65,7 @@ describe('서버와 같은 한계', () => {
   it('관리자도 랭킹에 (132 이후)', () => {
     expect(sql).not.toMatch(/not coalesce\(p\.is_admin/);
   });
-  it('시아코인은 게임 id box, 판마다 한 번', () => {
+  it('해피코인은 게임 id box, 판마다 한 번', () => {
     expect(sql).toContain("public._grant_sia_coin(p_user, 'box', 'stage:' || p_stage)");
   });
 });

@@ -1,4 +1,4 @@
-// SIA WORLD 지갑: 카지노 칩 · 맞고 냥.
+// HAPPY WORLD 지갑: 카지노 칩 · 맞고 냥.
 // 잔액은 서버 함수만 바꾼다. 여기서는 조회와 출석·충전 요청만 한다.
 import { supabase } from './supabase.js';
 
@@ -28,25 +28,25 @@ async function call(fn, args) {
  * 지갑 확인(없으면 10,000 / 10,000으로 생성)
  * → { chips, nyang, siaCoins, streak, chipsRefillsLeft, nyangRefillsLeft, refillUnlimited }
  *   refillUnlimited: 관리자면 true (무료 충전 횟수 제한 없음, 108_admin_refill.sql)
- *   siaCoins: 시아코인 (게임 한 판을 정상적으로 끝낼 때마다 서버가 1개씩 준다. 033_sia_coin.sql)
+ *   siaCoins: 해피코인 (게임 한 판을 정상적으로 끝낼 때마다 서버가 1개씩 준다. 033_sia_coin.sql)
  */
 export const ensureWallet = () => call('ensure_wallet');
 
 /**
- * 출석 (한국 시간으로 오늘 처음이면 시아코인 10개 + 연속 7일마다 100개, 칩·냥 각 +10,000 — 가입한 날은 칩·냥 빼고). 지갑이 없으면 만든다.
+ * 출석 (한국 시간으로 오늘 처음이면 해피코인 10개 + 연속 7일마다 100개, 칩·냥 각 +10,000 — 가입한 날은 칩·냥 빼고). 지갑이 없으면 만든다.
  * 이어서 온 날을 센다 (어제도 받았으면 +1, 아니면 1). SQL 20261207020547_attendance_coins.sql
  * → { granted, siaDaily, siaBonus, siaGot, streak, chips, nyang, siaCoins, chipsRefillsLeft, nyangRefillsLeft }
- *   granted: 칩·냥을 받았나, siaDaily: 오늘 받은 기본 시아코인(10, 이미 받았으면 0), siaBonus: 연속 보너스, siaGot: 둘의 합
+ *   granted: 칩·냥을 받았나, siaDaily: 오늘 받은 기본 해피코인(10, 이미 받았으면 0), siaBonus: 연속 보너스, siaGot: 둘의 합
  * 로비의 출석 카드는 shared/attendance.js
  */
 export const claimAttendance = () => call('claim_attendance');
 
-/** 출석하는 날마다 주는 시아코인 (SQL _attendance_daily_coins 와 같다) */
+/** 출석하는 날마다 주는 해피코인 (SQL _attendance_daily_coins 와 같다) */
 export const ATTEND_DAILY_COINS = 10;
-/** 연속 출석 7일째 · 14일째 … 에 더 주는 시아코인 */
+/** 연속 출석 7일째 · 14일째 … 에 더 주는 해피코인 */
 export const ATTEND_WEEK_BONUS = 100;
 
-/** 연속 출석 보너스 시아코인: 7일째와 그 뒤 7일마다 100개 (SQL _attendance_bonus 와 같다) */
+/** 연속 출석 보너스 해피코인: 7일째와 그 뒤 7일마다 100개 (SQL _attendance_bonus 와 같다) */
 export function attendanceBonus(streak) {
   const n = Math.floor(Number(streak));
   if (!(n > 0)) return 0;

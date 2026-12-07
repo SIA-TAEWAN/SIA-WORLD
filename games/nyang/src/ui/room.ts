@@ -80,7 +80,7 @@ export interface RoomOpts {
   fresh?: number;
   /** 5단계: 고양이를 더 입양하러 (방을 닫고 보호소로) */
   adoptMore?: (state: NyangState) => void;
-  /** 6단계: SIA WORLD 랭킹 창(집사 랭킹 탭). 로컬 모드에는 없다 → 못 열면 false */
+  /** 6단계: HAPPY WORLD 랭킹 창(집사 랭킹 탭). 로컬 모드에는 없다 → 못 열면 false */
   openRanking?: () => Promise<boolean>;
   /** 이웃집 구경 (135): 방을 닫고 그 집으로 (home-visit.ts). 받은 칭찬 알림에서 답방할 때 */
   visit?: (userId: string) => void;
@@ -107,9 +107,9 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   root.innerHTML = `
     <div class="screen">
       <header class="topbar">
-        <a class="back" href="${o.worldHome}" aria-label="SIA WORLD 로 돌아가기">←<span> SIA WORLD</span></a><span class="spacer"></span>
+        <a class="back" href="${o.worldHome}" aria-label="HAPPY WORLD 로 돌아가기">←<span> HAPPY WORLD</span></a><span class="spacer"></span>
         <span class="pill" title="엽전"><i class="coin-ico"></i><b id="coins">0</b></span>
-        <span class="pill" title="시아코인"><i class="sia-ico">S</i><b id="sia">0</b></span>
+        <span class="pill" title="해피코인"><i class="sia-ico">S</i><b id="sia">0</b></span>
         <button class="btn iconbtn" id="setBtn" type="button" aria-label="설정">${ico('icons-gear', '⚙️')}</button>
       </header>
       <main class="stage" id="stage">
@@ -1396,7 +1396,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           return `<button class="btn choice ${have ? '' : 'locked'}" type="button" ${have ? `data-flavor="${id}"` : 'disabled'}>
             <span class="cico">${artImg(`objects-churu-${id}`, `<span class="churu-chip" style="--c:${CHURU[id].color}"></span>`, 'art churu-ico')}</span><b>${CHURU[id].name}</b><small>${have}개</small>${fav ? '<em class="fav">♥ 제일 좋아</em>' : ''}</button>`;
         }).join('')}</div>
-        <button class="btn wide" type="button" data-shop="churu">🛒 츄르 사기 (시아코인 4개)</button>
+        <button class="btn wide" type="button" data-shop="churu">🛒 츄르 사기 (해피코인 4개)</button>
         <button class="btn wide" type="button" data-back>뒤로</button>`);
       return;
     }
@@ -1439,7 +1439,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     }
     if (!CHURU_IDS.some((id) => itemCount(state.profile, `churu:${id}`) > 0)) {
       closeSheet();
-      toast('츄르가 없어요. 상점에서 시아코인으로 살 수 있어요');
+      toast('츄르가 없어요. 상점에서 해피코인으로 살 수 있어요');
       return openShop(ctx, 'churu');
     }
     sheetMode = 'churu';
@@ -1550,7 +1550,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     if (f.dataset.furn === 'vase') chooseVase(ctx);
   });
 
-  // ---------- 집사 랭킹 (SIA WORLD 랭킹 창) ----------
+  // ---------- 집사 랭킹 (HAPPY WORLD 랭킹 창) ----------
   root.querySelector('#rankBtn')?.addEventListener('click', async () => {
     sfx('click');
     if (!(await o.openRanking?.())) toast('랭킹을 열지 못했어요');

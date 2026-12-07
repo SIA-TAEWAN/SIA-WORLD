@@ -162,7 +162,7 @@ ok((await call(a, REPORT, [g1.match.id, a, 0, 10, null])).error?.includes('permi
 ok((await call(a, 'select public.submit_target_score(500) r')).error?.includes('permission') === true, 'submit_target_score 닫힘');
 // end_game 은 이긴 팀을 받아도 승패를 올리지 않는다
 await call(a, 'select public.end_game($1, $2, $3, $4) r', [g1.room.id, g1.room.game_no, [a, b], 0]);
-ok((await points(a)).wins === 0 && (await points(b)).wins === 0 && (await coins(a)) === 0, 'end_game 은 승패 · 시아코인을 안 올린다');
+ok((await points(a)).wins === 0 && (await points(b)).wins === 0 && (await coins(a)) === 0, 'end_game 은 승패 · 해피코인을 안 올린다');
 const teamOf = (u: string, room: Row) => (room.players as Row[]).find((p) => p.id === u)!.team as number;
 const w1 = p1.match.winner as number;
 const loser1 = teamOf(a, g1.room) === w1 ? b : a;
@@ -172,10 +172,10 @@ ok(fake.error === 'not finished', '끝나지 않은 기록은 안 받는다');
 const r1 = await finishMatch(loser1, g1.room.id, g1.room.game_no, p1.log);
 ok(r1.ok?.recorded === true && r1.ok.winner === w1, `진 팀 결과는 바로 기록 ${JSON.stringify(r1.ok)}`);
 ok((await points(winner1)).wins === 1 && (await points(loser1)).losses === 1, '승패가 올라간다');
-ok((await coins(loser1)) === 1 && (await coins(winner1)) === 0 && (await plays(loser1)) === 1, '보낸 사람만 시아코인 · 판 수');
+ok((await coins(loser1)) === 1 && (await coins(winner1)) === 0 && (await plays(loser1)) === 1, '보낸 사람만 해피코인 · 판 수');
 await ageCoins();
 const r1b = await finishMatch(winner1, g1.room.id, g1.room.game_no, p1.log);
-ok(r1b.ok?.recorded === true && (await coins(winner1)) === 1 && (await plays(winner1)) === 1 && (await points(winner1)).wins === 1, '늦게 보낸 이긴 사람도 시아코인 (승은 한 번)');
+ok(r1b.ok?.recorded === true && (await coins(winner1)) === 1 && (await plays(winner1)) === 1 && (await points(winner1)).wins === 1, '늦게 보낸 이긴 사람도 해피코인 (승은 한 번)');
 const r1c = await finishMatch(winner1, g1.room.id, g1.room.game_no, p1.log);
 ok(r1c.ok?.recorded === true && (await coins(winner1)) === 1 && (await plays(winner1)) === 1, '두 번 보내도 한 번');
 ok((await finishMatch(c, g1.room.id, g1.room.game_no, p1.log)).error === 'no game', '판 사람이 아니면 못 보냄');
@@ -286,7 +286,7 @@ ok((await svc(TF, [a, tr.id, tv.score, tv.turns])).error?.includes('no run') ===
 ok((await svc(TF, [c, tr.id, 9999, tv.turns])).error?.includes('bad result') === true, '점수 상한');
 const tf = await svc(TF, [c, tr.id, tv.score, tv.turns]);
 ok(tf.ok?.score === tv.score && tf.ok.best === tv.score && tf.ok.plays === 1, `기록 ${JSON.stringify(tf.ok)}`);
-ok((await coins(c)) === 1 && (await plays(c)) === 1, '시아코인 · 판 수');
+ok((await coins(c)) === 1 && (await plays(c)) === 1, '해피코인 · 판 수');
 ok((await svc(TF, [c, tr.id, tv.score, tv.turns])).error?.includes('already finished') === true, '한 판에 한 번');
 ok((await call(c, 'select count(*) r from public.tank_target_runs')).error?.includes('permission') === true, 'tank_target_runs 직접 못 읽음');
 const two = (await call(c, 'select public.tank_target_start(2) r')).ok;
@@ -351,14 +351,14 @@ const won6 = p6.match.winner === 0;
 ok(f6.ok?.status === 'done' && f6.ok.counted === true && f6.calls > 1, `나눠서 확인 → 기록 ${JSON.stringify(f6)}`);
 const after6 = await points(d);
 ok(after6.wins - before6.wins === (won6 ? 1 : 0) && after6.losses - before6.losses === (won6 ? 0 : 1), '다시 돌린 승패');
-ok((await coins(d)) === 1 && (await plays(d)) === 1, 'AI 판 시아코인 · 판 수');
+ok((await coins(d)) === 1 && (await plays(d)) === 1, 'AI 판 해피코인 · 판 수');
 ok((await finishAi(d, st.id, p6.log)).error === 'already finished', '한 판에 한 번');
 // 무승부: 기록 없이 마감
 await ageCoins();
 const st7 = (await call(d, AS, ['hard', 'random', [], 'dog', 'ledge', 'fast', false])).ok;
 const r7 = await svc('select public.ai_match_finish_verified($1, $2, null) r', [d, st7.id]);
 ok(r7.ok?.status === 'draw' && (await points(d)).losses === after6.losses && (await points(d)).wins === after6.wins, '무승부는 기록 없이');
-// 나가기: 최소 시간 전이면 지우고, 지났으면 패배 (시아코인 없음)
+// 나가기: 최소 시간 전이면 지우고, 지났으면 패배 (해피코인 없음)
 const st8 = (await call(d, AS, ['normal', 'tiger', [], 'random', 'random', 'normal', true])).ok;
 ok((await call(d, 'select public.tank_ai_forfeit($1) r', [st8.id])).ok?.status === 'cancelled', '20초 전 나가기 → 지움');
 const st9 = (await call(d, AS, ['normal', 'tiger', [], 'random', 'random', 'normal', true])).ok;

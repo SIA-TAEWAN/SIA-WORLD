@@ -370,8 +370,8 @@ describe('서버 답 읽기', () => {
     expect(() => parseFinish({})).toThrow();
   });
   it('결과 화면 한 줄', () => {
-    expect(outcomeText({ state: 'saved', coin: true, wins: 4, losses: 2 })).toBe('🏅 전적 +1 · 시아코인 +1 · 내 전적 4승 2패');
-    expect(outcomeText({ state: 'saved', coin: false, wins: 4, losses: 2 })).toContain('시아코인은 이번엔 없어요');
+    expect(outcomeText({ state: 'saved', coin: true, wins: 4, losses: 2 })).toBe('🏅 전적 +1 · 해피코인 +1 · 내 전적 4승 2패');
+    expect(outcomeText({ state: 'saved', coin: false, wins: 4, losses: 2 })).toContain('해피코인은 이번엔 없어요');
     expect(outcomeText({ state: 'failed' })).toBe('전적을 기록하지 못했어요');
   });
 });

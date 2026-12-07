@@ -30,7 +30,7 @@ describe('112_card.sql · 114_card_tune.sql 과 규칙 코드', () => {
   const vals: Record<string, number> = {};
   for (const m of c.body.matchAll(/when '(\w+)' then (\d+)/g)) vals[m[1]] = Number(m[2]);
 
-  it('_card_const: 규칙 판본 · 숙련 · 시아코인 · 기록 길이 · 오늘의 도전 점수', () => {
+  it('_card_const: 규칙 판본 · 숙련 · 해피코인 · 기록 길이 · 오늘의 도전 점수', () => {
     expect(c.from).toBe('177_card_rules8.sql');
     for (const f of CARD_FILES) expect(files).toContain(f);
     expect(vals.rules).toBe(RULES_VERSION);
@@ -153,7 +153,7 @@ describe('Edge Function card-finish (Deno 규칙)', () => {
   });
 });
 
-describe('SIA WORLD 연결', () => {
+describe('HAPPY WORLD 연결', () => {
   it('games.js · presence.js · ranking-dialog.js · deploy.yml 에 card', () => {
     expect(shared('games.js')).toMatch(/id: 'card'[\s\S]*?path: 'games\/card\/', image: 'shared\/images\/card-card.png', open: false/);
     expect(shared('games.js')).toMatch(/id: 'card'[^}]*channels: \['card-lobby'\]/);

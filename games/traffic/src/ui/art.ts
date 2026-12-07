@@ -27,10 +27,10 @@ export const TINT: Record<string, string> = {
 const SHEETS = import.meta.glob(['../../../twelve/public/art/hero-*.png', '!**/hero-cat.png'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 export const heroUrl = (id: string): string | null => SHEETS[`../../../twelve/public/art/hero-${id}.png`] ?? null;
 
-/** SIA WORLD 최상위 (games/traffic/ 에서 두 단계 위) — 얼굴 그림은 실행 중에 shared/ 에서 */
+/** HAPPY WORLD 최상위 (games/traffic/ 에서 두 단계 위) — 얼굴 그림은 실행 중에 shared/ 에서 */
 export function faceUrl(id: string): string {
   if (typeof document === 'undefined') return '';
-  // 게임 화면(games/traffic/) · 미리 보기(games/traffic/scripts/) 어디서 열어도 SIA WORLD 최상위의 shared/
+  // 게임 화면(games/traffic/) · 미리 보기(games/traffic/scripts/) 어디서 열어도 HAPPY WORLD 최상위의 shared/
   const u = new URL(document.baseURI), i = u.pathname.indexOf('/games/traffic/');
   const root = i >= 0 ? new URL(u.pathname.slice(0, i + 1), u.origin) : new URL('../../', u);
   return new URL(`shared/images/zodiac/face/${id}.png`, root).href;

@@ -63,7 +63,7 @@ describe('AI 판 기록 순서', () => {
     c.pass(120_000);
     const o = await rec.finish(true);
     expect(o).toEqual({ state: 'locked' });
-    expect(outcomeText(o)).toBe('고양이는 캐릭터 고르기 화면에서 시아코인 80개로 열 수 있어요');
+    expect(outcomeText(o)).toBe('고양이는 캐릭터 고르기 화면에서 해피코인 80개로 열 수 있어요');
     expect(calls).toEqual([]);
   });
   it('만들 때 시작을 알리고, 끝나면 결과를 올린다', async () => {
@@ -374,8 +374,8 @@ describe('서버 답 읽기', () => {
     expect(() => parseFinish({})).toThrow();
   });
   it('결과 화면 한 줄', () => {
-    expect(outcomeText({ state: 'saved', coin: true, wins: 4, losses: 2 })).toBe('🏅 전적 +1 · 시아코인 +1 · 내 전적 4승 2패');
-    expect(outcomeText({ state: 'saved', coin: false, wins: 4, losses: 2 })).toContain('시아코인은 이번엔 없어요');
+    expect(outcomeText({ state: 'saved', coin: true, wins: 4, losses: 2 })).toBe('🏅 전적 +1 · 해피코인 +1 · 내 전적 4승 2패');
+    expect(outcomeText({ state: 'saved', coin: false, wins: 4, losses: 2 })).toContain('해피코인은 이번엔 없어요');
     expect(outcomeText({ state: 'failed' })).toBe('전적을 기록하지 못했어요');
   });
 });

@@ -1,4 +1,4 @@
-// 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (시아코인 THEME_PRICE 개, 한 번 더 눌러 확인)
+// 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (해피코인 THEME_PRICE 개, 한 번 더 눌러 확인)
 import * as SPR from '../game/spirits.js';
 import { ApiError } from '../net/api';
 import { THEME_PRICE, THEMES, themeOf, useTheme } from './themes.js';
@@ -59,7 +59,7 @@ export async function openThemes(d) {
       return '<div class="trow' + (using ? ' on' : '') + '"><canvas data-pv="' + th.id + '" aria-hidden="true"></canvas>' +
         '<div class="tname"><b>' + th.icon + ' ' + th.name + '</b><small>' + th.desc + '</small></div>' + btn + '</div>';
     }).join('');
-    d.popup('<h3>테마</h3><div class="info">판과 칸 모양만 바뀌어요 · 내 시아코인 <b>🪙 ' + info.siaCoins.toLocaleString('ko-KR') + '</b></div>' +
+    d.popup('<h3>테마</h3><div class="info">판과 칸 모양만 바뀌어요 · 내 해피코인 <b>🪙 ' + info.siaCoins.toLocaleString('ko-KR') + '</b></div>' +
       '<div class="tlist">' + rows + '</div><div class="row"><button class="btn primary" data-a="close">닫기</button></div>', el => {
       for (const cv of el.querySelectorAll('canvas[data-pv]')) preview(themeOf(cv.dataset.pv), cv);
       el.querySelector('[data-a=close]').addEventListener('click', () => { open = false; d.closePop(); });
@@ -84,7 +84,7 @@ export async function openThemes(d) {
       info = { owned: r.owned ?? info.owned, current: r.current ?? info.current, price: r.price ?? info.price, siaCoins: r.siaCoins };
       d.onCoins(r.siaCoins);
       if (r.ok) { applyTheme(r.current); d.sfx('coin'); d.toast(themeOf(id).name + ' 테마를 샀어요'); }
-      else if (r.reason === 'coin') d.toast('시아코인이 모자라요 (🪙 ' + THEME_PRICE + '개 필요)');
+      else if (r.reason === 'coin') d.toast('해피코인이 모자라요 (🪙 ' + THEME_PRICE + '개 필요)');
       else if (r.reason === 'owned') d.toast('이미 산 테마예요');
     } catch (e) {
       d.toast(e instanceof ApiError ? '살 수 없는 테마예요' : '테마를 사지 못했어요. 다시 해 주세요');

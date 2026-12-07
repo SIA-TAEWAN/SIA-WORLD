@@ -47,7 +47,7 @@ describe('nyang-action 동작 (규칙 한 벌)', () => {
     rejects(() => runAction(s0, 'toString', [], T), 'bad action');
   });
 
-  it('시아코인으로 산 만큼 spend (지갑은 SQL 이 줄인다)', () => {
+  it('해피코인으로 산 만큼 spend (지갑은 SQL 이 줄인다)', () => {
     const s0 = withCat();
     s0.profile.sia = 100;
     const r = runAction(s0, 'buy', [`churu:${CHURU_IDS[0]}`, 2], T);

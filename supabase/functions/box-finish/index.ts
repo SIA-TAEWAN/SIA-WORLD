@@ -3,7 +3,7 @@
  * 입력 { rules, levels, runId | null, stage, log } (사용자 JWT로 호출). log = 'u' 'd' 'l' 'r' 방향 글자 문자열.
  * box_runs 에서 판(주인 · 아직 안 끝남 · 시험 판인지)을, box_profiles 에서 그 사람의 지금 판을 읽고 →
  * 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/box/verify.ts) 모든 상자가 목적지에 들어갔는지 확인한 뒤 →
- * box_finish_verified(service_role 만)로 진행 · 주간 기록 · 시아코인을 저장한다.
+ * box_finish_verified(service_role 만)로 진행 · 주간 기록 · 해피코인을 저장한다.
  * runId 가 null 이면 기기가 앞 판 기록을 못 보낸 채 이어서 깬 판 (서버는 지금 판인지만 본다).
  * 출력 { verified, test, stage, cleared, rank, weekRank, gotCoin, siaCoins, steps, pushes }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).

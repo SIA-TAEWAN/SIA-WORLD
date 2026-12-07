@@ -33,7 +33,7 @@ export interface HeroDef {
   hidden?: boolean;
   /** 합류할 때 한마디 (PRD '이야기') */
   hello?: string;
-  /** 시아코인 값 (고양이만) */
+  /** 해피코인 값 (고양이만) */
   price?: number;
   unique: SkillDef;
 }

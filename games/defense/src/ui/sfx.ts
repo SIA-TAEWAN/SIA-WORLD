@@ -1,5 +1,5 @@
 /**
- * 시아디펜스 효과음: SIA WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다. 켜기/끄기는 공용 설정('sia:sound').
+ * 시아디펜스 효과음: HAPPY WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다. 켜기/끄기는 공용 설정('sia:sound').
  * 공용 모듈에 이미 있는 소리 이름만 쓴다 (공용 파일을 고치지 않는다). 배경음은 ui/music.ts (효과음과 따로 'sia:bgm').
  * 배경음과 효과음은 따로 켜고 끈다 (⚙️ 공용 설정 창 · 일시정지 창, 시아레이스와 같다).
  */

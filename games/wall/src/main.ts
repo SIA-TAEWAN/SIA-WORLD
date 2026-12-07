@@ -18,7 +18,7 @@ function localUser(): WorldUser {
 
 function failed(msg: string) {
   app().innerHTML = `<div class="screen center"><div class="connecting">${msg}<br/><br/>
-    <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div></div>`;
+    <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div></div>`;
   app().querySelector('#retry')!.addEventListener('click', () => location.reload());
 }
 
@@ -33,7 +33,7 @@ async function start() {
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
     }
   } catch {
-    return failed('SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
+    return failed('HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
   if (!LOCAL_MODE) {
     try {

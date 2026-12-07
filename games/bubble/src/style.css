@@ -1,4 +1,4 @@
-/* VOICE: 밤하늘 판 위의 통통 튀는 거품 아케이드, 밝고 귀엽게 (SIA WORLD DESIGN.md · 시아탱크 가로 화면과 같은 느낌)
+/* VOICE: 밤하늘 판 위의 통통 튀는 거품 아케이드, 밝고 귀엽게 (HAPPY WORLD DESIGN.md · 시아탱크 가로 화면과 같은 느낌)
    LAYOUT: 가로 화면 전용. Phaser 캔버스(960×540, FIT)가 뒤에 깔리고 메뉴 · 버튼은 그 위의 HTML.
    낮은 가로 화면(높이 360~420px)에서도 한 화면에 들어가게 메뉴는 좌우 두 칸으로 나눈다. */
 @import '../../../shared/theme.css';

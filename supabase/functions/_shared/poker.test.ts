@@ -513,7 +513,7 @@ describe('무작위 500판', () => {
         const sum = Object.values(st.deltas).reduce((a, b) => a + b, 0);
         expect(sum).toBe(0);
         for (const si of seats) {
-          // 앤티를 못 내 빠진 자리는 정산에 넣지 않는다 (정산 SQL 이 deltas 에 있는 자리에 시아코인을 준다)
+          // 앤티를 못 내 빠진 자리는 정산에 넣지 않는다 (정산 SQL 이 deltas 에 있는 자리에 해피코인을 준다)
           const excluded = s.players.find((p) => p.seat === si.seat)!.excluded;
           if (excluded) expect(st.deltas[si.seat]).toBeUndefined();
           else expect(st.deltas[si.seat]).toBeDefined();

@@ -22,7 +22,7 @@
 | 로비 카드 `shared/images/card-war.png` | SpriteCook `art/spritecook/pack/cards/card-war.png` (640×400) | — |
 
 - 소품 원본 · 기준점 · 프레임 순서: `art/spritecook/pack/war/README.md` · `map.json` (2차 그림은 '2차' 절). 쓰는 것만 `public/art/` 로 복사했다 (게임 전용). 새 소품 기준점은 `src/assets.ts` 의 `ART`, 흰 그림을 진영 색으로 물들이는 것은 `tinted(k, color, clip?)`.
-- 아직 코드: 진영 색 띠(`drawBand`), 갈 수 있는 곳 고리, 병력 수 동그라미, 포 조준선, 다리 금, 객차 이음새. 🪙 ⚙️ 💾 같은 SIA WORLD 공통 이모지는 그대로.
+- 아직 코드: 진영 색 띠(`drawBand`), 갈 수 있는 곳 고리, 병력 수 동그라미, 포 조준선, 다리 금, 객차 이음새. 🪙 ⚙️ 💾 같은 HAPPY WORLD 공통 이모지는 그대로.
 
 ## 3차 (2026-12-03) — 남아 있던 코드 그림
 

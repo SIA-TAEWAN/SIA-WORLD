@@ -189,7 +189,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .stepper .btn { padding: 2px 9px; }
 .b-info p small { font-size: 14px; }
 
-/* ---------- 5단계: 시아코인 · 땅 넓히기 · 잔치 ---------- */
+/* ---------- 5단계: 해피코인 · 땅 넓히기 · 잔치 ---------- */
 .cost.sia { color: var(--sky-deep); }
 .cost.sia.lack { color: var(--lose); }
 .sia-note { display: flex; align-items: center; gap: 4px; margin: 0 2px 8px; flex-wrap: wrap; }

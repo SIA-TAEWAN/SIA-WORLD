@@ -887,7 +887,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
   });
 
   /**
-   * apply_round_result(118) 의 시아코인 규칙 흉내: 돈이 오간 판(블랙잭은 deltas 에 자리가 하나라도 있으면 — 모두 무승부여도 한 판)에서,
+   * apply_round_result(118) 의 해피코인 규칙 흉내: 돈이 오간 판(블랙잭은 deltas 에 자리가 하나라도 있으면 — 모두 무승부여도 한 판)에서,
    * 끝까지 자리에 있던(나가지 않은) 사람 중 deltas 에 든 자리
    */
   function watchCoins(m: ReturnType<typeof memStore>) {
@@ -901,7 +901,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     return coins;
   }
 
-  it('블랙잭: 건 자리가 모두 무승부인 판도 한 판 — deltas 가 전부 0 이어도 시아코인 (118)', async () => {
+  it('블랙잭: 건 자리가 모두 무승부인 판도 한 판 — deltas 가 전부 0 이어도 해피코인 (118)', async () => {
     const m = memStore('blackjack', ['u1', 'u2'], 2);
     // 둘 다 17, 딜러도 17 (스탠드) → 모두 push
     const shoe = stackDeal([['10S', '7S'], ['10H', '7D']], ['10D', '7C'], freshShoe().slice(0, 200));
@@ -964,7 +964,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     return { m, res, s1, coins, leftActs, start, didSplit };
   }
 
-  it('블랙잭: 베팅 후 나가면 스탠드로 정산되고 시아코인은 없다', async () => {
+  it('블랙잭: 베팅 후 나가면 스탠드로 정산되고 해피코인은 없다', async () => {
     const { m, res, s1, coins, leftActs, start } = await bjLeaveAfterBet(false);
     expect(leftActs.length).toBeGreaterThan(0);
     expect(new Set(leftActs)).toEqual(new Set(['stand']));
@@ -978,7 +978,7 @@ describe('Runner: 판 도중 나간 사람 자리 (포커·홀덤은 체크 아�
     expect(coins).not.toContain('u2');
   });
 
-  it('블랙잭: 스플릿한 뒤 나가면 남은 손은 모두 스탠드, 두 손 결과대로 정산되고 시아코인은 없다', async () => {
+  it('블랙잭: 스플릿한 뒤 나가면 남은 손은 모두 스탠드, 두 손 결과대로 정산되고 해피코인은 없다', async () => {
     const { m, res, s1, coins, leftActs, start, didSplit } = await bjLeaveAfterBet(true);
     expect(didSplit).toBe(true);
     expect(new Set(leftActs)).toEqual(new Set(['stand']));

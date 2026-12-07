@@ -8,7 +8,7 @@
  *
  * 사람: a 일반 사용자(주된 단계) · m 관리자 · r 서리를 주고받는 이웃 (163) · b 칭찬을 받는 이웃 (규칙 상태는 a · m · r 만 센다).
  * 서리(seori)는 두 마을을 바꾼다: 단계에 roll(서버가 뽑는 값 대신 정한 값)과 상대 마을의 기대 상태(out.other)를 적는다.
- * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(시아코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
+ * 규칙 동작 말고 서버에서 직접 바꾸는 준비 단계: setres(자원) · setsia(해피코인) · setlevel(마을 레벨) · setstats(다른 게임 기록) ·
  *   buycat(buy_character) · praised(b → a: b 의 칭찬 동작, a 는 받은 칭찬 수 + 1 → 번영도)
  * 칭찬(a → b)은 규칙 동작 praise 다. 사용자 id 는 ME · B (확인 쪽이 실제 id 로 바꾼다)
  */
@@ -95,7 +95,7 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
       steps.push({ who, op, t, args, ids, out: copy(r.out) });
       return;
     }
-    // village_commit: 관리자 계정은 들어올 때 엽전 · 시아코인 1만
+    // village_commit: 관리자 계정은 들어올 때 엽전 · 해피코인 1만
     if (isEntry(op, args) && r.state.admin) {
       r.state.profile.resources.coin = 10000;
       r.state.sia = 10000;
