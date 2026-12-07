@@ -13,7 +13,7 @@
 import type { Difficulty } from '../game/types';
 import type { GameMode } from '../game/match';
 
-/** 이 판이 전적·시아코인에 반영되는 판인가: AI 보통·어려움 + 게임 모드 일반 + 백발백중이 아님 */
+/** 이 판이 전적·해피코인에 반영되는 판인가: AI 보통·어려움 + 게임 모드 일반 + 백발백중이 아님 */
 export function aiRanked(opponent: Difficulty | 'local', mode: GameMode, practice: boolean): boolean {
   return (opponent === 'normal' || opponent === 'hard') && mode === 'normal' && !practice;
 }
@@ -22,7 +22,7 @@ export function aiRanked(opponent: Difficulty | 'local', mode: GameMode, practic
 export interface AiFinish {
   /** 전적에 반영했는가 (false: 하루 한도를 넘긴 판) */
   counted: boolean;
-  /** 시아코인을 받았는가 */
+  /** 해피코인을 받았는가 */
   coin: boolean;
   wins: number;
   losses: number;
@@ -293,8 +293,8 @@ export function parseDraw(data: unknown): void {
 
 /** 결과 화면에 보일 한 줄 */
 export function outcomeText(o: AiOutcome): string {
-  if (o.state === 'saved') return `🏅 전적 +1${o.coin ? ' · 시아코인 +1' : ' · 시아코인은 이번엔 없어요'} · 내 전적 ${o.wins}승 ${o.losses}패`;
-  if (o.state === 'limit') return `오늘은 AI 전 ${o.perDay}판을 채워서 전적·시아코인에 반영되지 않았어요`;
+  if (o.state === 'saved') return `🏅 전적 +1${o.coin ? ' · 해피코인 +1' : ' · 해피코인은 이번엔 없어요'} · 내 전적 ${o.wins}승 ${o.losses}패`;
+  if (o.state === 'limit') return `오늘은 AI 전 ${o.perDay}판을 채워서 전적·해피코인에 반영되지 않았어요`;
   if (o.state === 'draw') return '무승부는 전적에 기록되지 않아요';
   if (o.state === 'failed') return '전적을 기록하지 못했어요';
   if (o.state === 'unrecorded') return '앞 판 결과를 아직 서버에 올리지 못해 이 판은 기록되지 않아요 · 인터넷 연결을 확인해 주세요';

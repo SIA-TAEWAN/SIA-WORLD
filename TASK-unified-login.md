@@ -1,4 +1,4 @@
-# 작업 지시서: SIA WORLD 통합 로그인 + 로비 + 시아탱크 연동
+# 작업 지시서: HAPPY WORLD 통합 로그인 + 로비 + 시아탱크 연동
 
 이 저장소(`C:\Claude\SIA-WORLD`, GitHub `SIA-TAEWAN/SIA-WORLD`)에 통합 로그인을 붙인다.
 배포: GitHub Pages → `https://sia-taewan.github.io/SIA-WORLD/`
@@ -73,7 +73,7 @@ create policy "profiles_update_own" on public.profiles for update using (auth.ui
 
 - 로그인 안 됨 → 로그인 폼 (회원가입 전환 링크 포함)
 - 로그인 됨 → 로비
-  - 상단: SIA WORLD 로고, 내 닉네임, 로그아웃 버튼
+  - 상단: HAPPY WORLD 로고, 내 닉네임, 로그아웃 버튼
   - 본문: `shared/games.js`의 `open: true` 게임을 카드로 표시 (이미지 + 이름 + 한 줄 소개)
   - 카드 클릭 → 해당 `path`로 이동
 - 로그인 성공 시 `redirect` 파라미터가 있으면 그 주소로, 없으면 로비로
@@ -98,7 +98,7 @@ export const GAMES = [
 | 플레이어 식별 | 실시간 채널·방에서 `userId`로 식별, 화면 표시는 닉네임 |
 | 랭킹 저장 | `user_id` 기준으로 저장 (닉네임을 바꿔도 기록 유지) |
 | 게임 설명 | 로그인 화면에 있던 설명(백발백중 포함)을 대기실의 **게임 설명** 버튼(팝업)으로 이동 |
-| 나가기 | 상단에 **SIA WORLD로** 버튼 → `../../index.html` |
+| 나가기 | 상단에 **HAPPY WORLD로** 버튼 → `../../index.html` |
 | Supabase | 자체 연결 코드 대신 `shared/supabase.js` 사용 |
 | 경로 | 절대 경로를 상대 경로로 수정 |
 

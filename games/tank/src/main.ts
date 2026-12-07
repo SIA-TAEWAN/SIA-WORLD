@@ -13,7 +13,7 @@ mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.con
 // 가로본능: 시아탱크는 가로 화면 전용. 세로로 들면 '가로로 돌려주세요' 안내 (shared/orientation.js)
 void mountLandscape();
 // 안드로이드: '게임 시작 ▶' · '레디!'(#start)를 누르는 그 터치 안에서 전체 화면 + 가로 잠금.
-// SIA WORLD(로비)로 나가는 링크를 누르면 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게 한다
+// HAPPY WORLD(로비)로 나가는 링크를 누르면 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게 한다
 document.addEventListener(
   'click',
   (e) => {
@@ -43,15 +43,15 @@ async function start() {
     if (LOCAL_MODE) user = localUser();
     else {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소(쿼리 포함)로 돌아온다
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소(쿼리 포함)로 돌아온다
       user = await auth.requireLogin();
       // 다른 탭·로비에서 로그아웃하면 여기서도 로그인 화면으로
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
     }
   } catch {
     const root = screen(
-      `<div class="connecting">SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+      `<div class="connecting">HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+        <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
       'center',
     );
     root.querySelector('#retry')!.addEventListener('click', () => location.reload());

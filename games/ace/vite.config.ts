@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** SIA WORLD 저장소 최상위 (games/ace 에서 두 단계 위) */
+/** HAPPY WORLD 저장소 최상위 (games/ace 에서 두 단계 위) */
 const WORLD = fileURLToPath(new URL('../..', import.meta.url));
 
 const TYPES: Record<string, string> = {
@@ -21,7 +21,7 @@ const TYPES: Record<string, string> = {
 
 /**
  * 개발 서버를 배포와 같은 모양으로: 시아에이스는 /games/ace/, 나머지 주소(/index.html, /shared/...)는
- * SIA WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
+ * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
   return {

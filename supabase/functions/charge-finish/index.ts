@@ -3,7 +3,7 @@
  * 입력 { rules, runId, log } (사용자 JWT 로 호출). log = 입력 기록 (_shared/charge/replay.ts 맨 위 설명).
  * charge_runs 에서 판(주인 · 아직 안 끝남 · 스테이지 · 대장 · 모드 · 오늘의 길 날짜 · 시작할 때의 강화 · 규칙 판본)을 읽고 →
  * 같은 규칙 · 같은 코스로 처음부터 다시 돌려 결과(클리어 · 대원 · 처치 · 진행도 · 거리 · 보스 · 상자 엽전 · 판 시간)를 정한 뒤 →
- * charge_finish_verified(service_role 만)로 별 · 엽전 · 해금 · 끝없는 길 최고 · 오늘의 길 순위 · 시아코인을 저장한다.
+ * charge_finish_verified(service_role 만)로 별 · 엽전 · 해금 · 끝없는 길 최고 · 오늘의 길 순위 · 해피코인을 저장한다.
  * 기록이 판이 끝나기 전에 멈추면 그만두기(실패)로 본다.
  * 출력: charge_finish_verified 의 결과 { profile, result } + { verified: 다시 돌린 결과 }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).

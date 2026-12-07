@@ -1,6 +1,6 @@
 # 시아탱크
 
-SIA WORLD 계정으로 링크 하나로 즐기는 브라우저 턴제 포격 게임. 각도·파워·바람을 계산해 맞히고, 포탄이 지형을 부순다.
+HAPPY WORLD 계정으로 링크 하나로 즐기는 브라우저 턴제 포격 게임. 각도·파워·바람을 계산해 맞히고, 포탄이 지형을 부순다.
 
 ## 지금 되는 것 (PRD 1~4단계)
 
@@ -11,7 +11,7 @@ SIA WORLD 계정으로 링크 하나로 즐기는 브라우저 턴제 포격 게
 - **12지신 탱크 12대 × 무기 3종**: 자(쥐)·축(소)·인(호랑이)·묘(토끼)·진(용)·사(뱀)·오(말)·미(양)·신(원숭이)·유(닭)·술(개)·해(돼지). 무기마다 어울리는 포탄 그림(치즈·당근·달걀·뼈다귀·도토리…)과 동작(분열·드릴 3연폭·유도·물수제비·구르기·레이저·밀어내기·땅 쌓기). 1번은 모든 탱크가 일반탄, 2번이 특수탄. 수치는 `src/data/*.json`
 - **맵 3종**: 뒷동산 / 둥둥섬 / 모래밭 (+ 랜덤)
 - **아이템 4종 + 상점**: 더블샷, 파워업, 수리킷, 순간이동 (매 판 1,000포인트, 3칸, 판매 가능)
-- **AI 1:1**: 쉬움 / 보통 / 어려움, 그리고 한 기기 2인 대전. 게임 모드 일반 + AI 보통·어려움 판은 온라인 대전과 같은 전적(승·패)·시아코인에 반영 (하루 30판, 무승부는 기록 없음, 시작 20초 뒤 중간에 나간 판은 패배 — `supabase/migrations/056_ai_matches.sql`, `src/net/aiRecord.ts`)
+- **AI 1:1**: 쉬움 / 보통 / 어려움, 그리고 한 기기 2인 대전. 게임 모드 일반 + AI 보통·어려움 판은 온라인 대전과 같은 전적(승·패)·해피코인에 반영 (하루 30판, 무승부는 기록 없음, 시작 20초 뒤 중간에 나간 판은 패배 — `supabase/migrations/056_ai_matches.sql`, `src/net/aiRecord.ts`)
 - **화면**: 입장 → AI 1:1 설정(탱크·상대·맵·상점) → 게임 → 결과
 - **조작**: PC 키보드 + 모바일 터치 버튼, 화면 드래그로 맵 둘러보기
 
@@ -27,11 +27,11 @@ SIA WORLD 계정으로 링크 하나로 즐기는 브라우저 턴제 포격 게
 
 ## 온라인 설정 (Supabase)
 
-- 로그인·Supabase 연결은 SIA WORLD 공통 모듈(`../../shared/supabase.js`, `auth.js`)을 실행 중에 불러와서 쓴다. 빌드에 넣지 않으므로 로비와 같은 로그인 세션을 쓴다.
-- 시작할 때 `requireLogin()` → 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 같은 주소(쿼리 포함)로 돌아온다.
+- 로그인·Supabase 연결은 HAPPY WORLD 공통 모듈(`../../shared/supabase.js`, `auth.js`)을 실행 중에 불러와서 쓴다. 빌드에 넣지 않으므로 로비와 같은 로그인 세션을 쓴다.
+- 시작할 때 `requireLogin()` → 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 같은 주소(쿼리 포함)로 돌아온다.
 - 플레이어는 Supabase Auth 사용자 ID로 구분하고, 화면에는 `profiles.nickname`을 보여 준다. 랭킹(`player_points`, `target_scores`)은 `user_id` 기준.
-- 배포: SIA WORLD 저장소 Secrets에 `SUPABASE_DB_PASSWORD`
-- **DB 변경은 자동**: SIA WORLD 최상위 `supabase/migrations/`에 `003_이름.sql`처럼 번호를 이어 새 파일을 추가하고 push하면, 배포 때 아직 실행 안 된 SQL만 서버에 실행된다(세션 풀러로 접속). SQL이 실패하면 사이트 배포도 멈춘다. 이미 실행된 파일은 고치지 말고 새 파일로 바꾼다.
+- 배포: HAPPY WORLD 저장소 Secrets에 `SUPABASE_DB_PASSWORD`
+- **DB 변경은 자동**: HAPPY WORLD 최상위 `supabase/migrations/`에 `003_이름.sql`처럼 번호를 이어 새 파일을 추가하고 push하면, 배포 때 아직 실행 안 된 SQL만 서버에 실행된다(세션 풀러로 접속). SQL이 실패하면 사이트 배포도 멈춘다. 이미 실행된 파일은 고치지 말고 새 파일로 바꾼다.
 
 다른 대기실은 주소에 `?l=코드`를 붙인다. 서버·로그인 없이 테스트하려면 `?local=1`(같은 브라우저 탭끼리 통신).
 
@@ -58,7 +58,7 @@ npm run stats      # 탱크별 평균 피해·빗나감 비율
 npm run build
 ```
 
-SIA WORLD `main` 브랜치에 push하면 GitHub Actions(저장소 최상위 `.github/workflows/deploy.yml`)가 테스트·빌드 후
+HAPPY WORLD `main` 브랜치에 push하면 GitHub Actions(저장소 최상위 `.github/workflows/deploy.yml`)가 테스트·빌드 후
 `https://sia-taewan.github.io/SIA-WORLD/games/tank/`로 배포한다. (저장소 Settings → Pages → Source를 **GitHub Actions**로 설정)
 
 ## 구조
@@ -76,7 +76,7 @@ tools/       balance.ts, stats.ts
 tests/       engine.test.ts
 ```
 
-DB SQL은 SIA WORLD 최상위 `supabase/migrations/`에 있다 (모든 게임이 같은 DB를 쓴다).
+DB SQL은 HAPPY WORLD 최상위 `supabase/migrations/`에 있다 (모든 게임이 같은 DB를 쓴다).
 
 게임 규칙(`game/`, `physics/`)은 화면과 분리되어 Node에서도 돈다. 화면은 시뮬레이션이 만든 이벤트(폭발·피해·이동)를 재생할 뿐이다.
 

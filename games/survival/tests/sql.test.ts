@@ -134,10 +134,10 @@ describe('SQL의 표가 게임 데이터와 같다', () => {
     const shared = read('071_characters.sql');
     const list = /array\[([^\]]+)\]::text\[\]/.exec(shared.slice(shared.indexOf('function public._character_ids()')))![1].split(',').map((s) => s.trim().slice(1, -1));
     expect(list).toEqual([...CHAR_IDS]);
-    // 시아코인으로 여는 캐릭터(고양이)는 시아서바이벌의 해금 목록을 보지 않는다 (이 게임의 선택 화면에서 연다): 엽전 값 표에도, 판 결과 해금 목록에도 없다
+    // 해피코인으로 여는 캐릭터(고양이)는 시아서바이벌의 해금 목록을 보지 않는다 (이 게임의 선택 화면에서 연다): 엽전 값 표에도, 판 결과 해금 목록에도 없다
     expect(b).toContain("if public._character_price(p_character) is null and not (p_character = any(pr.unlocked_characters)) then raise exception 'character locked'; end if;");
     expect(rows('_survival_character_prices').map((r) => r[0])).not.toContain('cat');
-    // 071: 고양이를 여는 값(시아코인)은 SQL 과 shared/characters.js 가 같다
+    // 071: 고양이를 여는 값(해피코인)은 SQL 과 shared/characters.js 가 같다
     const price = (src: string, re: RegExp) => Object.fromEntries([...src.matchAll(re)].map((m) => [m[1], Number(m[2])]));
     const c175 = read('175_coin_discount.sql'); // 값은 175 에서 다시 정했다 (20 % 싸게)
     const fn = c175.slice(c175.indexOf('function public._character_price('), c175.indexOf('$$;', c175.indexOf('function public._character_price(')));
@@ -150,8 +150,8 @@ describe('SQL의 표가 게임 데이터와 같다', () => {
     expect(sqlPrice).toEqual(CHARACTER_PRICE);
     expect(sqlPrice.cat).toBe(80);
     // 버튼 글: shared 의 unlockLabel 과 같은 모양
-    expect(js).toContain("export const unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;");
-    expect(unlockLabel('cat')).toBe('시아코인 80개로 열기');
+    expect(js).toContain("export const unlockLabel = (id) => `해피코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;");
+    expect(unlockLabel('cat')).toBe('해피코인 80개로 열기');
     expect(CHARACTERS.filter((c) => c.unlock.kind === 'sia').map((c) => [c.id, c.unlock.value])).toEqual(Object.entries(CHARACTER_PRICE));
     // 구매 조건 (073 의 _cat_progress_survival): 맵 클리어 수, need 는 게임 상수와 같다. 클리어 판정은 프로필의 clearedMaps 와 같은 함수
     const prog = body('_cat_progress_survival').replace(/\s+/g, ' ');
@@ -279,7 +279,7 @@ describe('SQL의 권한 규칙', () => {
     expect(j).toContain("'endlessBest'");
   });
 
-  it('검토 반영 (045): 처치 수 하한 · 시아코인의 실제 경과 시간 · 무한 모드 잠금 완화', () => {
+  it('검토 반영 (045): 처치 수 하한 · 해피코인의 실제 경과 시간 · 무한 모드 잠금 완화', () => {
     const f = body('survival_finish').replace(/\s+/g, ' ');
     // 처치 수 하한에 못 미치면 세지 않는다 (valid 는 그대로): 엽전 0 · 누적·기록·해금·도감 없음, 클리어도 인정하지 않는다
     expect(f).toContain("enough := p_kills >= greatest(0, p_time - public._survival_const('kills_min_from')) * public._survival_const('kills_min_per_sec');");
@@ -288,7 +288,7 @@ describe('SQL의 권한 규칙', () => {
     expect(f).toContain('if ok and counted then');
     expect(f).toContain('cleared = p_cleared and ok and enough, valid = ok,');
     expect(f).toContain("'lowKills', not enough,");
-    // 시아코인: 생존 시간과 서버가 잰 실제 경과 시간이 모두 1분을 넘고, 처치 수 하한도 넘어야 한다
+    // 해피코인: 생존 시간과 서버가 잰 실제 경과 시간이 모두 1분을 넘고, 처치 수 하한도 넘어야 한다
     expect(f).toContain("if ok and enough and p_time >= public._survival_const('coin_min_time') and elapsed >= public._survival_const('coin_min_time') then");
     // 'too early' 와 'overlap' 은 같은 여유(time_slack)를 쓴다
     expect(f.match(/public\._survival_const\('time_slack'\)/g)!.length).toBe(3);
@@ -365,7 +365,7 @@ describe('SQL의 권한 규칙', () => {
     expect(f).toContain('insert into public.survival_hell_records as r (user_id, map_id, best_time, best_kills, cleared, character, achieved_at)');
     expect(f).toContain('elsif p_cleared <> old_h.cleared then better := p_cleared;');
     expect(f).toContain('case when endless or hell then 0 else p_time end');
-    // 045 의 검증은 그대로다: 처치 수 하한 · too early · overlap · 시아코인
+    // 045 의 검증은 그대로다: 처치 수 하한 · too early · overlap · 해피코인
     expect(f).toContain("counted := p_time >= public._survival_const('count_min_time') and enough;");
     expect(f.match(/public\._survival_const\('time_slack'\)/g)!.length).toBe(3);
     expect(f).toContain("raise exception 'overlap'");
@@ -396,7 +396,7 @@ describe('SQL의 권한 규칙', () => {
     for (const col of ['user_id', 'nickname', 'map_id', 'best_time', 'best_kills', 'cleared', 'character', 'achieved_at']) expect(view).toMatch(new RegExp(`[ .]${col}[, ]`));
   });
 
-  it('관리자 계정 (055): 시아서바이벌에 들어올 때(survival_profile) 엽전과 시아코인을 10,000 으로 맞춘다', () => {
+  it('관리자 계정 (055): 시아서바이벌에 들어올 때(survival_profile) 엽전과 해피코인을 10,000 으로 맞춘다', () => {
     const p = body('survival_profile').replace(/\s+/g, ' ');
     // 다른 SQL 과 같은 방식으로 관리자를 가린다 (profiles.is_admin)
     expect(p).toContain('if exists (select 1 from public.profiles where id = me and is_admin) then');

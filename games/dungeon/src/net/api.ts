@@ -1,7 +1,7 @@
 /**
  * 시아던전 서버 통신 (176_dungeon.sql · dungeon-finish). 화면은 이 파일의 DungeonApi 만 쓴다. 테스트 모드(?local=1)는 서버를 쓰지 않는다.
  *
- *   api.state()                          → DungeonInfo (dungeon_state: 최고 기록 · 이어할 판 · 시아코인)
+ *   api.state()                          → DungeonInfo (dungeon_state: 최고 기록 · 이어할 판 · 해피코인)
  *   api.start(cls, mode)                 → StartInfo { run, seed, seq: 0, state: null } (dungeon_start)
  *   api.load(run)                        → StartInfo { run, seed, seq, state: 저장 지점 | null } (dungeon_load: 이어하기)
  *   api.join(run, cls)                   → StartInfo (dungeon_join: 둘이 하기 손님 — M2)

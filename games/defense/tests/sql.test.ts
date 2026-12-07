@@ -90,15 +90,15 @@ describe('SQL의 표가 게임 데이터와 같다', () => {
     // 071 의 _character_ids 에 명단 전체가 있다
     const ids = read('071_characters.sql').match(/select array\[([^\]]+)\]::text\[\]/)![1].split(',').map((c) => c.trim().slice(1, -1));
     expect(ROSTER.map((r) => r.id)).toEqual(ids);
-    // 여는 값: 071 의 _character_price = shared/characters.js 의 CHARACTER_PRICE = 게임의 EXTRA_PRICE (화면 글 "시아코인 80개로 열기" 가 이 값을 쓴다)
+    // 여는 값: 071 의 _character_price = shared/characters.js 의 CHARACTER_PRICE = 게임의 EXTRA_PRICE (화면 글 "해피코인 80개로 열기" 가 이 값을 쓴다)
     const sqlPrice = Number(read('175_coin_discount.sql').match(/when 'cat' then (\d+)/)![1]);
     const shared = readFileSync(fileURLToPath(new URL('../../../shared/characters.js', import.meta.url)), 'utf8');
     const sharedPrice = Number(shared.match(/CHARACTER_PRICE = \{ cat: (\d+) \}/)![1]);
     expect([EXTRA_PRICE.cat, sharedPrice]).toEqual([sqlPrice, sqlPrice]);
     // 열기 버튼 글은 shared 의 unlockLabel 과 같은 모양
-    expect(shared).toContain('`시아코인 ${CHARACTER_PRICE[id] ?? \'\'}개로 열기`');
+    expect(shared).toContain('`해피코인 ${CHARACTER_PRICE[id] ?? \'\'}개로 열기`');
     const appTs = readFileSync(fileURLToPath(new URL('../src/ui/app.ts', import.meta.url)), 'utf8');
-    expect(appTs).toContain('`시아코인 ${EXTRA_PRICE[id] ?? 0}개로 열기`');
+    expect(appTs).toContain('`해피코인 ${EXTRA_PRICE[id] ?? 0}개로 열기`');
     expect(appTs).not.toContain('로비에서');
     // 구매 조건: 3-5 클리어 (have 1|0, need 1). 071 의 _character_progress 가 이 이름으로 찾아 부른다
     const cond = body('_cat_progress_defense');

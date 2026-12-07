@@ -18,7 +18,7 @@ export type { MissionView };
  *                                           stage > lastStage 이면 모든 판을 깬 것 ('모든 판을 깼어요!' 화면).
  *                                           lastStage > LEVELS.length 이면 기기 판 목록이 옛것 → 새로 고침 안내.
  *   api.start(stage?)                    → StartResult { run, stage, test, offline }
- *                                           판 번호는 서버가 정한다. stage 를 주면 관리자 시험 판 (isAdmin 만, 진행 · 랭킹 · 시아코인에 안 들어감).
+ *                                           판 번호는 서버가 정한다. stage 를 주면 관리자 시험 판 (isAdmin 만, 진행 · 랭킹 · 해피코인에 안 들어감).
  *                                           보관한 기록이 남아 있으면(통신이 안 됨) 서버에 묻지 않고 그다음 판을 기기에서 바로 연다 (offline).
  *                                           모든 판을 깼으면 ApiError('all cleared').
  *                                           같은 판의 안 끝난 판이 서버에 있으면(12시간 안) 같은 run 을 돌려준다 ([이어서] 로 깬 판이 '너무 빠름'에 걸리지 않게).
@@ -67,7 +67,7 @@ export interface TrafficInfo {
 export interface StartResult {
   run: string;
   stage: number;
-  /** 관리자 시험 판 (진행 · 랭킹 · 시아코인에 안 들어감) */
+  /** 관리자 시험 판 (진행 · 랭킹 · 해피코인에 안 들어감) */
   test: boolean;
   /** 서버에 묻지 못하고 기기에서 연 판 (앞 판 기록을 보낸 뒤에 서버가 확인) */
   offline: boolean;
@@ -91,7 +91,7 @@ export interface FinishResult {
   /** 전체 · 이번 주 순위 (없으면 null) */
   rank: number | null;
   weekRank: number | null;
-  /** 이번 판으로 시아코인을 받았나 (15초 · 하루 100개 제한으로 못 받을 수 있음) */
+  /** 이번 판으로 해피코인을 받았나 (15초 · 하루 100개 제한으로 못 받을 수 있음) */
   gotCoin: boolean;
   siaCoins: number;
   /** 서버가 다시 돌려 센 누른 수 · 부딪힌 수 */
@@ -154,7 +154,7 @@ export interface LocalOptions {
   now?: () => number;
   /** 이 판부터 (&stage=) */
   stage?: number | null;
-  /** 시아코인 (&coins=) */
+  /** 해피코인 (&coins=) */
   coins?: number | null;
   /** 진행 지우기 (&reset=1) */
   reset?: boolean;

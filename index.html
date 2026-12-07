@@ -6,15 +6,15 @@
        나중에 빼도 이미 잡힌 100dvh 높이를 다시 계산하지 않아 아래 버튼이 가려졌다. 아이폰은 노치 대응으로 cover 를 둔다 -->
   <script>(function () { var c = 'width=device-width, initial-scale=1, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
   <meta name="theme-color" content="#4aa8ff" />
-  <title>SIA WORLD</title>
+  <title>HAPPY WORLD</title>
   <link rel="icon" type="image/png" sizes="32x32" href="./shared/images/app/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="48x48" href="./shared/images/app/favicon-48.png" />
-  <!-- SIA WORLD 앱(PWA): 로비가 앱의 시작 화면. 게임 페이지들도 같은 manifest 를 가리킨다 -->
+  <!-- HAPPY WORLD 앱(PWA): 로비가 앱의 시작 화면. 게임 페이지들도 같은 manifest 를 가리킨다 -->
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./shared/images/app/apple-touch-icon.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
+  <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
   <!-- 서비스 워커 등록·새 버전 띠. 아래 로비 스크립트도 같은 모듈을 가져오지만, 그쪽이 못 열려도 이것은 따로 돈다 -->
   <script type="module" src="./shared/pwa.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,7 +22,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./shared/theme.css" />
   <style>
-    /* SIA WORLD 로비. DESIGN.md를 따른다 — 값은 shared/theme.css의 변수만 쓴다 */
+    /* HAPPY WORLD 로비. DESIGN.md를 따른다 — 값은 shared/theme.css의 변수만 쓴다 */
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
     body {
@@ -246,6 +246,9 @@
       .top .logo { font-size: 24px; }
       .brand h1 { font-size: 40px; }
     }
+    @media (max-width: 380px) {
+      .top .logo { font-size: 20px; }
+    }
     /* 계절 꾸미기 (shared/season.js): 로고 옆 계절 그림 글자 · 맨 위 계절 그림 · 크리스마스 · 기념일은 카드 위 띠 */
     .top .logo[data-season]::after { content: ' ' attr(data-season); font-size: .8em; }
     .xmas .game-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; z-index: 1;
@@ -320,7 +323,7 @@
   </div>
   <div id="login-view" class="auth-wrap hidden">
     <form class="auth-card" id="login-form" novalidate>
-      <div class="brand"><img src="shared/images/zodiac/full/cat.png" alt="" /><h1>SIA <b>WORLD</b></h1><p>로그인하고 친구들과 놀아요</p></div>
+      <div class="brand"><img src="shared/images/zodiac/full/cat.png" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>로그인하고 친구들과 놀아요</p></div>
       <label class="field"><span>아이디</span>
         <input id="li-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" /></label>
       <label class="field"><span>비밀번호</span>
@@ -334,7 +337,7 @@
   <!-- 회원가입 -->
   <div id="signup-view" class="auth-wrap hidden">
     <form class="auth-card" id="signup-form" novalidate>
-      <div class="brand"><img src="shared/images/zodiac/full/rabbit.png" alt="" /><h1>SIA <b>WORLD</b></h1><p>회원가입</p></div>
+      <div class="brand"><img src="shared/images/zodiac/full/rabbit.png" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>회원가입</p></div>
       <label class="field" data-f="loginId"><span>아이디 (영문 소문자·숫자 4~16자)</span>
         <input id="su-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" />
         <p class="msg"></p></label>
@@ -358,7 +361,7 @@
   <!-- 로비 -->
   <div id="lobby-view" class="hidden">
     <header class="top">
-      <h1 class="logo">SIA <b>WORLD</b></h1>
+      <h1 class="logo">HAPPY <b>WORLD</b></h1>
       <button type="button" class="me" id="me" title="내 프로필" aria-label="내 프로필" data-nobrand></button>
       <button class="btn small" id="logout">로그아웃</button>
     </header>
@@ -385,7 +388,7 @@
           <span class="amt"><small>맞고 냥</small><b id="w-nyang">-</b><span class="left" id="l-nyang"></span></span>
           <button class="btn small refill" data-c="nyang" disabled>무료 충전</button></div>
         <div class="pill"><span class="ic">🌟</span>
-          <span class="amt"><small>시아코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
+          <span class="amt"><small>해피코인</small><b id="w-coins">-</b><span class="left">게임 한 판을 끝낼 때마다 1코인</span></span></div>
       </section>
       <p class="note" id="w-note"></p>
       <section class="cat-card hidden" id="cat-card" aria-labelledby="cat-title">
@@ -1135,7 +1138,7 @@
         // 기다리는 사이 로그아웃했으면 버린다
         if (me !== user) return;
         wallet = w;
-        // 오늘 처음이면 출석 카드 (시아코인 10 · 7일마다 100, 연속 일수 7칸)
+        // 오늘 처음이면 출석 카드 (해피코인 10 · 7일마다 100, 연속 일수 7칸)
         paintAttendance($('#attend'), wallet);
       } catch {
         if (me !== user) return;
@@ -1149,7 +1152,7 @@
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
     }
-    // 프로필 꾸미기 상점에서 시아코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
+    // 프로필 꾸미기 상점에서 해피코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
     window.addEventListener('sia:coins', (e) => {
       const d = /** @type {CustomEvent} */ (e).detail;
       if (!me || !wallet || d?.userId !== me.userId || !Number.isFinite(Number(d.siaCoins))) return;
@@ -1292,7 +1295,7 @@
       if (!me) { card.classList.add('hidden'); return; }
       card.classList.remove('hidden');
       $('#cat-intro').textContent = CAT.intro;
-      $('#cat-how').textContent = `게임마다 조건(예: 시아탱크 30판, 서바이벌 맵 2개 클리어, 마을 땅 3단계)을 넘으면 그 게임에서 시아코인 ${formatAmount(CAT_PRICE)}개로 열 수 있어요. 게임마다 따로 열어요.`;
+      $('#cat-how').textContent = `게임마다 조건(예: 시아탱크 30판, 서바이벌 맵 2개 클리어, 마을 땅 3단계)을 넘으면 그 게임에서 해피코인 ${formatAmount(CAT_PRICE)}개로 열 수 있어요. 게임마다 따로 열어요.`;
     }
 
     // ---------- 친구 초대: 사이트 첫 화면 주소를 복사 ----------
@@ -1348,7 +1351,7 @@
       // 복사가 안 되는 휴대폰: 공유 시트가 있으면 그걸로 (취소하면 아무것도 안 함)
       if (navigator.share) {
         try {
-          await navigator.share({ title: 'SIA WORLD', text: 'SIA WORLD 에서 같이 놀아요!', url });
+          await navigator.share({ title: 'HAPPY WORLD', text: 'HAPPY WORLD 에서 같이 놀아요!', url });
           return;
         } catch (e) {
           if (e?.name === 'AbortError') return;

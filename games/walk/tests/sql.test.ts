@@ -59,7 +59,7 @@ describe('152_walk.sql 과 같은 수치', () => {
     }
     expect(sql.match(/security definer/g)!.length).toBe(sql.match(/set search_path = public/g)!.length);
   });
-  it('시작은 캐릭터 검사 (_check_character + 띠 잠금), 시아코인은 판마다 한 번 (게임 id walk)', () => {
+  it('시작은 캐릭터 검사 (_check_character + 띠 잠금), 해피코인은 판마다 한 번 (게임 id walk)', () => {
     expect(latest('walk_start')).toContain("perform public._check_character(me, p_character, 'walk')");
     expect(latest('walk_start')).toContain("raise exception 'locked character'");
     expect(latest('walk_finish_verified')).toContain("public._grant_sia_coin(p_user, 'walk', 'run:' || ru.id::text)");

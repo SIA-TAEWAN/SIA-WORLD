@@ -22,7 +22,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - `shared/zodiac.js`(십이지 목록·이름·얼굴 그림 주소), `shared/characters.js`
 - 배경 그림: 12-1번 표의 바닥 40가지, 시아마을 `tile-yard.png` · `n-rocks.png` · `n-tree.png` · `n-pine.png` · `n-flowers.png` · `n-bush.png`
 - **`games/twelve/public/art/hero-<id>.png`** 대원 시트와 그 시트를 읽는 `games/twelve/src/scenes/art.ts` · `GameScene.ts` (칸 크기 `HERO_FRAME`, 줄·칸 순서)
-- `shared/wallet.js`(시아코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`, `shared/season.js`(12월 눈)
+- `shared/wallet.js`(해피코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`, `shared/season.js`(12월 눈)
 
 시아상자와 같은 코드가 많이 생기면(테마 창, 보관·재전송, run-null 처리, 공통 모듈 연결 등) 공용으로 뺄지 먼저 판단해서 알려줘. **시아상자·시아블록 동작이 바뀌면 안 돼.**
 
@@ -98,9 +98,9 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - 그림을 못 불러오면 얼굴 그림, 그것도 안 되면 코드로 그린 동그라미 + 이모지로 대신 (규칙에는 영향 없음)
 
 ## 5. 화면
-1. **메인**: 위 띠(← SIA WORLD · 시아코인 · 랭킹), 로고, **지금 할 판 번호**(예: '23판'), 지금까지 깬 판 수, 큰 [시작] 버튼(하던 판이면 [이어서 23판]), 이번 주 1등 이름과 깬 판 수, **[🎨 테마]** 버튼, [어떻게 해요?]
+1. **메인**: 위 띠(← HAPPY WORLD · 해피코인 · 랭킹), 로고, **지금 할 판 번호**(예: '23판'), 지금까지 깬 판 수, 큰 [시작] 버튼(하던 판이면 [이어서 23판]), 이번 주 1등 이름과 깬 판 수, **[🎨 테마]** 버튼, [어떻게 해요?]
 2. **게임**: 위에 판 번호·하트 3개·남은 캐릭터 수·멈춤 버튼 / 가운데 판(둘레에 길) / 아래 [🔄 처음부터]
-3. **판 깨기 결과**: 판 번호, 누른 수, 부딪힌 수, 시아코인 → [다음 판] [메인] [랭킹]
+3. **판 깨기 결과**: 판 번호, 누른 수, 부딪힌 수, 해피코인 → [다음 판] [메인] [랭킹]
    - 서버가 기록을 받지 않았거나 못 보냈을 때 안내는 시아상자와 같게 (9번)
 4. **판 실패**: '앗, 길이 꽉 막혔어요!' + [다시 하기] [메인]
 - **멈춤**: [이어서] [처음부터] [메인으로] [⚙️ 소리] [📳 진동 켜짐/꺼짐]
@@ -128,7 +128,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 | `neon` | 네온 오락실 | 빛나는 네온 판 틀과 길 |
 | `xmas` | 크리스마스 | 눈 덮인 길과 바위, 사탕 지팡이 테두리, 판 위로 내리는 눈 |
 
-- 이름·분위기는 시아상자·시아블록 테마와 맞춤. 단 **구매는 게임마다 따로**, 값은 테마 하나 **시아코인 40개**, 기본 무료
+- 이름·분위기는 시아상자·시아블록 테마와 맞춤. 단 **구매는 게임마다 따로**, 값은 테마 하나 **해피코인 40개**, 기본 무료
 - 🎨 테마 창·확인 두 번 누르기·기기 기억·12월 눈은 시아상자와 같게
 - **SQL**: `traffic_owned_themes` · `traffic_theme_pick`, `_traffic_theme_ids()`, `_traffic_theme_price()`, `traffic_themes()`, `traffic_buy_theme(theme)`, `traffic_set_theme(theme)`. 응답 모양·거절 이유('owned' · 'coin' · 'bad theme' · 'not owned')는 시아상자와 같게
 - 테마 목록·값은 `src/ui/theme-data.ts` 한 곳에 두고 SQL과 같은지 `tests/sql.test.ts`로 검사
@@ -151,7 +151,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
   - 기록 길이 상한은 데이터로 (조각 수 + 하트 3개 − 1 = 성공 기록의 최대 길이이므로 그대로 상한)
   - 상식 검사: 내 판, 안 끝남, 시작한 지 24시간 안, 누른 수 × 0.15초보다 빨리 끝나지 않음 (`LIMITS`로 SQL과 맞춤)
 - **보관과 재전송, run-null 이어 하기, 하던 판 이어하기**: 시아상자 `api.ts` · `resume.ts`와 똑같이 (하던 판은 누르기 기록만 기기에 기억, 같은 run일 때만 되살림)
-- 시아코인: **판을 처음 깰 때마다 1개** (`_grant_sia_coin(user, 'traffic', 'stage:<n>')`, 밀린 코인은 시아상자 `_box_pay_owed`처럼 처리)
+- 해피코인: **판을 처음 깰 때마다 1개** (`_grant_sia_coin(user, 'traffic', 'stage:<n>')`, 밀린 코인은 시아상자 `_box_pay_owed`처럼 처리)
 - **로컬 API**: `?local=1`이면 같은 `verifyRun`으로 기기 안에서 진행·기록·주간 기록·테마 구매를 흉내 냄
 - 마이그레이션 번호는 `ls supabase/migrations`로 확인하고 다음 번호로 (지금 마지막이 145면 **`146_traffic.sql`**). 이미 올라간 마이그레이션은 고치지 않음. 판을 덧붙일 때는 판 개수만 새 마이그레이션으로
 
@@ -175,7 +175,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
   - `index.html` PWA head 블록 (`games/box/index.html`에서 복사, 상대 경로 맞추기)
   - BGM 폴더
 - 공통 모듈은 빌드에 넣지 않고 실행 중에 `../../shared/`에서 불러옴 (`src/net/world.ts`). **캐릭터 얼굴 그림도 `shared/images/zodiac/face/`에서 실행 중에 불러옴** (복사하지 않음)
-- **관리자**: 시아상자처럼 아무 판이나 골라 시험 (진행·랭킹·시아코인에 안 들어감)
+- **관리자**: 시아상자처럼 아무 판이나 골라 시험 (진행·랭킹·해피코인에 안 들어감)
 - **로비 카드 그림** `shared/images/card-traffic.png`: 시아상자처럼 `scripts/card.html`로 그림 (꽉 막힌 판에서 호랑이 줄이 걸어 나가는 모습, 대원 시트 사용)
 - **문서**: `games/traffic/CLAUDE.md`(시아상자 것과 같은 형식), 루트 CLAUDE.md 게임 목록에 한 줄
 
@@ -289,7 +289,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
    - 틀린 기록(없는·나간 조각, 하트 0 이후, 깬 뒤, 다른 판)은 검증에서 거절
 2. **풀이기와 판 만들기**: 풀이기, 생성기, `npm run levels` / `solve`, 판 미리 보기 페이지. 처음 30판을 만들어 내가 미리 보기로 확인
 3. **게임 화면**: 누르기, 나가기·부딪힘·하트 연출, 결과·실패·멈춤 화면, 규칙 안내. 이 단계에서 폰으로 직접 해 보고 내가 확인한 다음 넘어가기
-4. **진행과 랭킹**: `traffic_state` / `traffic_start`, `traffic-finish`, 보관·재전송, 하던 판 이어하기, 랭킹, 시아코인, 로컬 API (`tests/api.test.ts`, `tests/sql.test.ts`)
+4. **진행과 랭킹**: `traffic_state` / `traffic_start`, `traffic-finish`, 보관·재전송, 하던 판 이어하기, 랭킹, 해피코인, 로컬 API (`tests/api.test.ts`, `tests/sql.test.ts`)
 5. **판 200개 채우기**: 장별 난이도 맞추기, 내가 미리 보기로 확인
 6. **테마 상점**: 테마 6가지, 🎨 테마 창, 사기·쓰기 SQL, 기기 기억
 7. **디자인·사운드 적용**, 12월 눈

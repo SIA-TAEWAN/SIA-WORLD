@@ -2,8 +2,8 @@
  * war-finish: 시아대전 혼자 하기 판 끝 기록 (이김 · 짐 · 무승부 · 항복).
  * 입력 { rules, runId, log } (사용자 JWT 로 호출). log = 한 판의 행동 배열 (_shared/war/run.ts 맨 위 설명, SoloAct[]).
  * war_runs 에서 판(주인 · 아직 안 끝남 · 난이도 · 진영 · 씨앗)을 읽고 → 같은 규칙으로 처음부터 다시 돌려 (_shared/war/run.ts verifySolo)
- * 결과(이긴 진영 · 까닭 · 턴)를 정한 뒤 → war_finish_verified(service_role 만)로 별 · 기록 · 시아코인을 저장한다.
- * 기록이 판이 끝나기 전에 멈추면 항복(짐)으로 본다 — 항복도 이 함수로 보낸다 (시아코인 1개).
+ * 결과(이긴 진영 · 까닭 · 턴)를 정한 뒤 → war_finish_verified(service_role 만)로 별 · 기록 · 해피코인을 저장한다.
+ * 기록이 판이 끝나기 전에 멈추면 항복(짐)으로 본다 — 항복도 이 함수로 보낸다 (해피코인 1개).
  * 출력: war_finish_verified 의 결과 + { regions, played, auto } (156_war.sql 맨 위 설명)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  *
@@ -12,7 +12,7 @@
  *   씨앗 · 두 사람은 war_pvp_matches 에서 읽고, 보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가
  *   기록을 처음부터 다시 돌려 이긴 진영을 정하고 war_pvp_report_verified(room, user, claim, turns) 로 보낸다
  *   (진 사람의 결과 · 두 사람이 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 사람만 보냈으면 잠깐 기다렸다 기록).
- *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 시아코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
+ *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 해피코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { VerifyError, verifySolo } from '../_shared/war/run.ts';

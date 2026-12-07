@@ -11,7 +11,7 @@ import { startApp } from './ui/app.ts';
 // 계절 꾸미기: 메뉴 화면에만 (달리는 중에는 끈다 — 판 화면이면 body 에 in-game)
 mountSeason({ zIndex: 20, density: 0.8, when: () => !document.body.classList.contains('in-game') });
 void mountLandscape();
-// SIA WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게
+// HAPPY WORLD(로비)로 나가는 링크: 가로 잠금 · 전체 화면을 풀어 로비가 다시 세로로 보이게
 document.addEventListener('click', e => {
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (a && (a as HTMLAnchorElement).href === worldHome()) exitLandscape();
@@ -29,13 +29,13 @@ async function start() {
   try {
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
-        message(`지금은 시아산책에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+        message(`지금은 시아산책에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
         return;
       }
     }
@@ -49,8 +49,8 @@ async function start() {
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
     });
   } catch {
-    message(`SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
+      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     boot.querySelector('#retry')!.addEventListener('click', () => location.reload());
   }
 }

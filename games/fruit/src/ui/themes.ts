@@ -1,5 +1,5 @@
 // 시아과일 테마: 상자 배경만 바꾼다 (점수 · 규칙 · 과일 그림과 상관없음). id 는 시아블록과 같다.
-// 기본 'basic'(나무 상자)은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
+// 기본 'basic'(나무 상자)은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import { drawSeason } from '../../../../shared/season.js';
 import { BOX_H, BOX_W, LINE_Y } from '../rules.ts';
 import type { ThemeId } from './theme-data.ts';

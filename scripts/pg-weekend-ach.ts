@@ -111,7 +111,7 @@ ok((await markAt(a, 'race', 'r1')) == null, '같은 판 다시 보내기: play_m
 const m2old = await markAt(a, 'race', 'r2');
 ok((await grant(a, 'race', 'r2')) === true, '못 받은 판 나중에 받기: 코인 받음');
 ok(String(await markAt(a, 'race', 'r2')) === String(m2old), '못 받은 판 나중에 받기: play_marks 시각은 처음 그대로');
-ok((await one('select sia_coins r from public.wallets where user_id = $1', [a])) === 2, '지갑 시아코인 2');
+ok((await one('select sia_coins r from public.wallets where user_id = $1', [a])) === 2, '지갑 해피코인 2');
 ok((await grant('00000000-0000-0000-0000-00000000dead', 'race', 'x')) === false, '없는 사람: false');
 ok((await one(`select count(*)::int r from public.play_marks where user_id = '00000000-0000-0000-0000-00000000dead'`)) === 0, '없는 사람: play_marks 없음');
 

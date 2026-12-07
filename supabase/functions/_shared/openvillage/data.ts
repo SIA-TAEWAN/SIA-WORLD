@@ -68,7 +68,7 @@ export const CONST = {
   /** 비 오는 날 밭 · 수직 농장 수입 + 20% · 겨울(12 ~ 2월) 공사 시간 + 10% */
   rain_pct: 20,
   winter_pct: 10,
-  /** 건물 꾸미기(색) 시아코인 */
+  /** 건물 꾸미기(색) 해피코인 */
   paint_coin: 10,
   news_max: 30,
   mail_max: 50,
@@ -83,7 +83,7 @@ export const STAGE_NAMES = ['농촌', '도심', '미래', '랜드마크'] as con
 export const STAGE_DEV = [0, 100, 300] as const;
 /** 랜드마크: 발전도 500 → 1개, 800 → 2개, 1200 → 3개 */
 export const LANDMARK_DEV = [500, 800, 1200] as const;
-/** 랜드마크 n 번째(0부터)의 시아코인 */
+/** 랜드마크 n 번째(0부터)의 해피코인 */
 export const LANDMARK_COIN = [200, 300, 500] as const;
 /** 랜드마크 개수별 하루 유지비 (돈) */
 export const LANDMARK_UPKEEP = [0, 1000, 3000, 8000] as const;
@@ -197,7 +197,7 @@ const FUTURE: BuildingDef[] = [
   def({ id: 'ailab', name: 'AI 연구소', stage: 2, kind: 'public', size: 2, money: 15000, wood: 80, stone: 100, min: h(14), dev: 40, color: '#90caf9', icon: '🧠' }),
 ];
 
-/** 랜드마크 (3×3): 종류마다 마을에 하나. 돈 + 시아코인 (LANDMARK_COIN) */
+/** 랜드마크 (3×3): 종류마다 마을에 하나. 돈 + 해피코인 (LANDMARK_COIN) */
 const LANDMARKS: BuildingDef[] = [
   ['clocktower', '거대 시계탑', '#d7ccc8', '🕰️'], ['ferris', '대관람차', '#f48fb1', '🎡'], ['spaceelevator', '우주 엘리베이터', '#9fa8da', '🗼'],
   ['themepark', '놀이공원', '#ffab91', '🎢'], ['stadium', '경기장', '#a5d6a7', '🏟️'], ['airport', '공항', '#b3e5fc', '✈️'],
@@ -260,7 +260,7 @@ export interface MonsterDef {
   rare: boolean;
   /** 입주 조건을 세는 게임 (sia_coin_logs 의 게임 id) */
   game: string;
-  /** 그림 (SIA WORLD 최상위 기준) */
+  /** 그림 (HAPPY WORLD 최상위 기준) */
   img?: string;
 }
 const DEF_ART = 'games/defense/art/';

@@ -2,8 +2,8 @@
  * walk-finish: 시아산책 판 끝 기록 (깸 · 실패 · 포기 · 끝없는 모드).
  * 입력 { rules, runId, log } (사용자 JWT 로 호출). log = 입력 기록 (_shared/walk/config.ts 맨 위 설명).
  * walk_runs 에서 판(주인 · 아직 안 끝남 · 판 번호 · 씨앗)을 읽고 → 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/walk/verify.ts)
- * 결과(깸 · 점수 · 별 / 실패 · 거리)를 정한 뒤 → walk_finish_verified(service_role 만)로 진행 · 목숨 · 랭킹 · 시아코인을 저장한다.
- * 기록이 판이 끝나기 전에 멈추면 포기(실패)로 본다 — 포기도 이 함수로 보낸다 (시아코인 1개).
+ * 결과(깸 · 점수 · 별 / 실패 · 거리)를 정한 뒤 → walk_finish_verified(service_role 만)로 진행 · 목숨 · 랭킹 · 해피코인을 저장한다.
+ * 기록이 판이 끝나기 전에 멈추면 포기(실패)로 본다 — 포기도 이 함수로 보낸다 (해피코인 1개).
  * 출력: walk_finish_verified 의 결과 + { why, ticks, misses, gold, timeLeft } (152_walk.sql 맨 위 설명)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */

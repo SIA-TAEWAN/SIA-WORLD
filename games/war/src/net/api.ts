@@ -6,7 +6,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  * 시아대전 서버 통신 (156_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
  *
  *   getApi(local, uid)                → WarApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
- *   api.state()                       → WarInfo  별(난이도 목록) · 승수 · 어려움 최단 턴 · 저장한 판(saved) · 시아코인 · 순위.
+ *   api.state()                       → WarInfo  별(난이도 목록) · 승수 · 어려움 최단 턴 · 저장한 판(saved) · 해피코인 · 순위.
  *                                        보관한 끝 기록이 있으면 먼저 보내 본다.
  *   api.start(difficulty, side, general) → StartResult { run, seed }   (저장해 둔 안 끝난 판은 서버가 버린다)
  *                                        거절은 ApiError: 'bad character' · 'locked character' · 'wrong side' · 'bad difficulty' · 'bad side'
@@ -102,7 +102,7 @@ export interface PvpResult {
   /** 두 기기 결과가 달라 기록하지 않았다 */
   disputed?: boolean;
   winnerWins: number | null;
-  /** 이 사람이 이 판으로 시아코인을 받았다 (먼저 기록한 기기든 나중 기기든 같다) */
+  /** 이 사람이 이 판으로 해피코인을 받았다 (먼저 기록한 기기든 나중 기기든 같다) */
   gotCoin: boolean;
   /** 청 0 · 홍 1 · 무승부 -1 */
   winner: -1 | 0 | 1;
@@ -511,7 +511,7 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       const rooms = r.pvpRooms ?? [];
       const winner = c.result.winner;
       const by = (r.pvpBy ??= {});
-      // 이 기기 저장소는 두 탭이 같이 쓴다: 시아코인은 한 번 더하지만 두 사람 모두 받은 것으로
+      // 이 기기 저장소는 두 탭이 같이 쓴다: 해피코인은 한 번 더하지만 두 사람 모두 받은 것으로
       if ('draw' in c || rooms.includes(c.room)) return { recorded: false, winnerWins: 'draw' in c ? null : by[c.winner]?.wins ?? 0, gotCoin: !('draw' in c), winner };
       r.pvpRooms = [...rooms, c.room].slice(-50);
       for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };

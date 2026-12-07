@@ -99,12 +99,12 @@ export interface Profile {
   /** 하루 첫 돌보기 보너스를 받은 날 · 돌본 날 수 (랭킹) */
   bonusDay: number;
   careDays: number;
-  /** 시아코인: 센 날 · 그날 받기로 한 수 (최대 5) · 아직 못 받은 수 · 받은 수 (기록 번호) */
+  /** 해피코인: 센 날 · 그날 받기로 한 수 (최대 5) · 아직 못 받은 수 · 받은 수 (기록 번호) */
   siaDay: number;
   siaToday: number;
   siaDue: number;
   siaPaid: number;
-  /** 시아코인 잔액 (서버: wallets.sia_coins, 로컬 모드: 이 기기에서만 센다) */
+  /** 해피코인 잔액 (서버: wallets.sia_coins, 로컬 모드: 이 기기에서만 센다) */
   sia: number;
   /** 보관함 { 'toy:laser' · 'churu:tuna' · 'seed:daisy' · 'fur' · 'medicine' … : 개수 } (0 개는 지운다) */
   items: Record<string, number>;
@@ -112,7 +112,7 @@ export interface Profile {
   furniture: string[];
   /** 선물을 굴린 수 (선물을 정하는 번호) */
   pseq: number;
-  /** 화분 칸 수 (4 ~ 12) · 시아코인으로 산 수 (결제 기록 번호) */
+  /** 화분 칸 수 (4 ~ 12) · 해피코인으로 산 수 (결제 기록 번호) */
   pots: number;
   buySeq: number;
   /** 5단계: 방 배치 · 벽지 · 바닥 · 창문 · 꽃병 (한 번도 꾸미지 않았으면 {}) */
@@ -169,7 +169,7 @@ export interface NyangState {
   now?: number;
 }
 
-/** 돌보기 결과에 붙는 것: 하루 첫 돌보기 엽전 · 시아코인을 받게 됐는지 */
+/** 돌보기 결과에 붙는 것: 하루 첫 돌보기 엽전 · 해피코인을 받게 됐는지 */
 export interface CareResult {
   bonus: number;
   sia: boolean;
@@ -310,7 +310,7 @@ function putCat(s: NyangState, c: Cat) {
   s.cats = s.cats.map((x) => (x.slot === c.slot ? c : x));
 }
 
-/** 돌보기 한 번의 공통 처리: 하루 첫 돌보기 엽전 · 필요한 돌보기였으면 시아코인 (하루 최대 5) */
+/** 돌보기 한 번의 공통 처리: 하루 첫 돌보기 엽전 · 필요한 돌보기였으면 해피코인 (하루 최대 5) */
 export function care(p: Profile, needed: boolean, t: number): CareResult {
   const day = kstDay(t);
   let bonus = 0;
@@ -336,7 +336,7 @@ export function care(p: Profile, needed: boolean, t: number): CareResult {
 }
 
 /**
- * 못 받은 시아코인 주기. 서버는 _grant_sia_coin 이 15초 간격 · 하루 100개를 지키느라 바로 못 줄 때가 있어
+ * 못 받은 해피코인 주기. 서버는 _grant_sia_coin 이 15초 간격 · 하루 100개를 지키느라 바로 못 줄 때가 있어
  * 다음 요청 때 다시 준다 (siaDue). 로컬 모드는 바로 준다.
  */
 export function payLocal(p: Profile) {
@@ -759,7 +759,7 @@ function owns(p: Profile, id: string): boolean {
 }
 
 /**
- * 상점에서 사기: 엽전(price × n) · 시아코인(sia × n, 서버는 _spend_sia_coin 으로 지갑에서 한 번에). 보관함에 give × n 개.
+ * 상점에서 사기: 엽전(price × n) · 해피코인(sia × n, 서버는 _spend_sia_coin 으로 지갑에서 한 번에). 보관함에 give × n 개.
  * 가구는 nyang_profiles.furniture 에 (하나만). 씨앗은 친밀도 단계가 닿아야 열린다.
  */
 export function buy(s0: NyangState, id: string, n: number, t: number): { state: NyangState; id: string; n: number } {

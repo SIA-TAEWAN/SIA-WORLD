@@ -1,4 +1,4 @@
-// 오늘의 도전 1위 보상 알림: 하루가 끝나면(00:10 KST, pg_cron) 게임마다 그날 1위에게 시아코인 50개.
+// 오늘의 도전 1위 보상 알림: 하루가 끝나면(00:10 KST, pg_cron) 게임마다 그날 1위에게 해피코인 50개.
 // SQL 20261207020550_daily_top_reward.sql — daily_top_notices() 가 아직 안 본 보상을 돌려주고 본 것으로 적는다 (한 번만 보인다).
 // 로비는 shared/rewards.js 가 이 모듈로 알림을 붙인다.
 import { supabase } from './supabase.js';
@@ -41,7 +41,7 @@ export function dailyTopNotice(r, today) {
   div.setAttribute('role', 'status');
   div.append(`🏆 ${dayWord(r.day, today)} ${g?.name ?? r.game} 오늘의 도전 1위!`);
   const small = document.createElement('small');
-  small.textContent = `🌟 1위 보상 시아코인 +${Number(r.coins) || DAILY_TOP_COINS}`;
+  small.textContent = `🌟 1위 보상 해피코인 +${Number(r.coins) || DAILY_TOP_COINS}`;
   div.append(small);
   return div;
 }

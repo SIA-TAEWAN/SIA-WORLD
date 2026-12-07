@@ -142,8 +142,8 @@ function title() {
   app().innerHTML = `
     <div class="screen title-screen">
       <div class="bar">
-        <a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span>
-        <div class="pills"><span class="coins-pill" title="시아코인">🪙 ${coinFmt(ctx.siaCoins)}</span></div>
+        <a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span>
+        <div class="pills"><span class="coins-pill" title="해피코인">🪙 ${coinFmt(ctx.siaCoins)}</span></div>
       </div>
       <div class="title"><h1>시아의탑</h1><p>꼭대기 100층, 소원을 들어주는 구슬을 찾아서</p></div>
       <div class="tower-hero card">
@@ -327,14 +327,14 @@ function openCreator(opts: { first: boolean; onDone(): void; onCancel?(): void; 
     const next = $<HTMLButtonElement>('#next', root);
     const same = sameLook(look, ctx.look);
     const pay = !opts.first && !!ctx.look && !same;
-    next.innerHTML = !last ? '다음 ▶' : opts.first ? '이대로 시작 ▶' : same ? '그대로 두기' : `바꾸기 <small>시아코인 ${ctx.lookPrice}</small>`;
+    next.innerHTML = !last ? '다음 ▶' : opts.first ? '이대로 시작 ▶' : same ? '그대로 두기' : `바꾸기 <small>해피코인 ${ctx.lookPrice}</small>`;
     next.disabled = busy || (last && pay && ctx.siaCoins < ctx.lookPrice);
     $('.price-line', root).innerHTML = opts.first
-      ? `처음 만들기는 무료예요. 나중에 메뉴에서 시아코인 ${ctx.lookPrice}개로 바꿀 수 있어요`
+      ? `처음 만들기는 무료예요. 나중에 메뉴에서 해피코인 ${ctx.lookPrice}개로 바꿀 수 있어요`
       : pay
         ? ctx.siaCoins < ctx.lookPrice
-          ? `<span class="warn">시아코인이 모자라요 (필요 ${ctx.lookPrice}개 · 가진 것 ${ctx.siaCoins}개)</span>`
-          : `바꾸면 시아코인 ${ctx.lookPrice}개를 써요 · 가진 시아코인 ${ctx.siaCoins}개`
+          ? `<span class="warn">해피코인이 모자라요 (필요 ${ctx.lookPrice}개 · 가진 것 ${ctx.siaCoins}개)</span>`
+          : `바꾸면 해피코인 ${ctx.lookPrice}개를 써요 · 가진 해피코인 ${ctx.siaCoins}개`
         : '지금 모습과 같아요';
   };
   const close = () => {
@@ -368,7 +368,7 @@ function openCreator(opts: { first: boolean; onDone(): void; onCancel?(): void; 
       const r = await ctx.api.setLook(look);
       ctx.look = isLook(r.look) ? r.look : look;
       ctx.siaCoins = r.siaCoins;
-      if (r.paid) toast(`외형을 바꿨어요 (시아코인 ${ctx.lookPrice}개)`);
+      if (r.paid) toast(`외형을 바꿨어요 (해피코인 ${ctx.lookPrice}개)`);
       close();
       opts.onDone();
     } catch (e) {
@@ -380,7 +380,7 @@ function openCreator(opts: { first: boolean; onDone(): void; onCancel?(): void; 
         setTimeout(() => location.reload(), 1500);
         return;
       }
-      if (e instanceof ApiError && e.message === 'not enough sia coins') toast('시아코인이 모자라요');
+      if (e instanceof ApiError && e.message === 'not enough sia coins') toast('해피코인이 모자라요');
       else toast('저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요');
     }
   });
@@ -1074,7 +1074,7 @@ function finishRun(end: RunEnd): Promise<FinishResult | null> {
       ctx.data = r.data;
       ctx.siaCoins = Number.isFinite(r.siaCoins) ? r.siaCoins : ctx.siaCoins;
       if (end !== 'save') ctx.next = r.run;
-      if (r.gotCoin) toast('🪙 시아코인 +1 (처음 오른 층)', 2200);
+      if (r.gotCoin) toast('🪙 해피코인 +1 (처음 오른 층)', 2200);
       return r;
     } catch (e) {
       if (e instanceof ApiError && e.message === 'stale run') void reloadNewer();
@@ -1327,11 +1327,11 @@ function openMenu() {
     } else {
       body = `
         <div class="btns">
-          <button class="btn" id="look">👕 외형 바꾸기 <small>시아코인 ${ctx.lookPrice}</small></button>
+          <button class="btn" id="look">👕 외형 바꾸기 <small>해피코인 ${ctx.lookPrice}</small></button>
           <button class="btn" id="rank">🏆 랭킹</button>
           <button class="btn" id="sound">⚙️ 소리 설정</button>
           <button class="btn" id="help">❓ 조작법</button>
-          <button class="btn" id="exit">🌏 SIA WORLD로 나가기</button>
+          <button class="btn" id="exit">🌏 HAPPY WORLD로 나가기</button>
         </div>
         <p class="soft center">층 안에서 나가면 이 층은 다음에 처음부터예요 (구슬·소지품 바꾼 것은 저장돼요)</p>`;
     }
@@ -1399,7 +1399,7 @@ function openMenu() {
     box.querySelector('#rank')?.addEventListener('click', () => openRanking());
     box.querySelector('#sound')?.addEventListener('click', () => ctx.sound?.openSoundSettings());
     box.querySelector('#help')?.addEventListener('click', () => helpBox());
-    // 로비(SIA WORLD)로 나가기: 위쪽 🚪 버튼은 어느 탭에서나 보인다 — 층 진행이 사라지니 한 번 묻는다
+    // 로비(HAPPY WORLD)로 나가기: 위쪽 🚪 버튼은 어느 탭에서나 보인다 — 층 진행이 사라지니 한 번 묻는다
     box.querySelector('#exit-top')?.addEventListener('click', () => {
       const ask = overlay(`<div class="card pop ask-exit">
         <h3>🚪 로비로 나갈까요?</h3>
@@ -1422,7 +1422,7 @@ function openMenu() {
         ctx.data = clone(cur.run.data);
         void finishRun('save').finally(() => (location.href = worldHome()));
       } else location.href = worldHome();
-      leavePlay(() => app().innerHTML = '<div class="screen"><div class="connecting"><div class="spinner"></div><p>SIA WORLD로 가는 중…</p></div></div>');
+      leavePlay(() => app().innerHTML = '<div class="screen"><div class="connecting"><div class="spinner"></div><p>HAPPY WORLD로 가는 중…</p></div></div>');
     };
   };
   render();
@@ -1507,7 +1507,7 @@ function endingScreen(onDone: () => void, saving?: Promise<unknown>) {
         <h4>지나온 탑</h4>
         <div class="rows small">${zones}</div>
         <p class="soft center save-line">${saving ? '기록 확인 중…' : '탑을 다 오른 기록이 저장되어 있어요'}</p>
-        <p class="soft center">만든 곳 · SIA WORLD<br>고마워요, 끝까지 올라 줘서!</p>
+        <p class="soft center">만든 곳 · HAPPY WORLD<br>고마워요, 끝까지 올라 줘서!</p>
         <button class="btn primary big" id="end-done">처음 화면으로</button>
       </div>
     </div>`;

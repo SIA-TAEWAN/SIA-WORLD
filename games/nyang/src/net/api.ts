@@ -14,7 +14,7 @@ import { worldSupabase } from './world';
  * 테스트 모드(?local=1, 개발 서버 · localhost 전용)는 같은 규칙으로 이 기기에만 저장한다.
  *   &time=10  시간 10배 빠르게 · &skip=6h  6시간 지난 것처럼 (한 번) · &love=7  첫 고양이 친밀도 7단계로 (한 번) · &reset=1 처음부터
  *   &toys=1  장난감 모두 (한 번) · &churu=5  츄르 맛마다 5개 더 (한 번) · &gift=1  첫 고양이가 선물을 물어 온 것처럼 (한 번)
- *   4단계: &coins=500 엽전 더 · &sia=50 시아코인 더 · &seeds=3 씨앗 종류마다 3개 더 (모두 한 번)
+ *   4단계: &coins=500 엽전 더 · &sia=50 해피코인 더 · &seeds=3 씨앗 종류마다 3개 더 (모두 한 번)
  *   5단계: &furn=1 가구 모두 · &cats=4 고양이를 그 수까지 바로 입양 (한 번)
  *   다락방: &attic=1 첫 고양이를 다락방이 열리는 단계(7)까지 올리고 다락방 가구 12개를 주고, 방을 다락방에서 연다 (한 번)
  */
@@ -500,7 +500,7 @@ const NEIGHBOURS: { id: string; nickname: string; cats: [ColorId, PersonalityId,
   },
 ];
 const nickOf = (id: string) => (id === ME ? '나' : NEIGHBOURS.find((x) => x.id === id)?.nickname ?? '');
-/** 테스트 모드에서 구경 갈 이웃 (서버에서는 SIA WORLD 집사 랭킹 창의 [구경]) */
+/** 테스트 모드에서 구경 갈 이웃 (서버에서는 HAPPY WORLD 집사 랭킹 창의 [구경]) */
 export const localNeighbours = () => NEIGHBOURS.map((x) => ({ id: x.id, nickname: x.nickname }));
 function neighbourState(nb: (typeof NEIGHBOURS)[number], t: number): NyangState {
   let st = newState();
@@ -548,7 +548,7 @@ export function errorText(e: unknown): string {
       'not ready': '아직 덜 자랐어요',
       'max pots': '화분은 12칸까지예요',
       'no coins': '엽전이 모자라요',
-      'not enough coin': '시아코인이 모자라요',
+      'not enough coin': '해피코인이 모자라요',
       'already spent': '잠시 뒤 다시 해 주세요',
       'locked': '친밀도가 더 오르면 열려요',
       'have it': '이미 가지고 있어요',

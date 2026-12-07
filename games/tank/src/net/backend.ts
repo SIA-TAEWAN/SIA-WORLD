@@ -160,7 +160,7 @@ export function friendly(e: unknown): string {
   if (m.includes('game closed')) return '지금은 닫혀 있는 게임이에요';
   if (m.includes('locked character')) return LOCKED_MSG;
   if (m.includes('bad item')) return '아이템은 3칸 · 1,000포인트 안에서 고를 수 있어요';
-  if (m.includes('need login')) return '로그인이 풀렸어요. SIA WORLD에서 다시 로그인해 주세요';
+  if (m.includes('need login')) return '로그인이 풀렸어요. HAPPY WORLD에서 다시 로그인해 주세요';
   if (m.includes('room is full')) return '게임방이 가득 찼어요 (최대 4명)';
   if (m.includes('room is playing') || m.includes('already playing')) return '이미 게임이 진행 중인 방이에요';
   if (m.includes('room not found')) return '게임방이 사라졌어요';

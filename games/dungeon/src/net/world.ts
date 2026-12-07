@@ -1,5 +1,5 @@
 /**
- * SIA WORLD 공통 모듈(shared/*.js) 연결 — 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 부른다 (시아보글 net/world.ts 와 같은 방식)
+ * HAPPY WORLD 공통 모듈(shared/*.js) 연결 — 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 부른다 (시아보글 net/world.ts 와 같은 방식)
  * → 로비와 같은 Supabase 클라이언트 · 로그인 세션. 랭킹 탭 'dungeon', 접속 인원 채널 'dungeon-lobby'.
  * 로그인(auth.js) · Supabase(supabase.js) · 랭킹 창(ranking-dialog.js) · 접속 인원(presence.js) · 효과음 · 배경음(sound.js) · 가로 화면(orientation.js).
  */
@@ -8,7 +8,7 @@ import type { RealtimeClient } from './channel.ts';
 const root = () =>new URL('../../', document.baseURI);
 const shared = (path: string) => new URL(`shared/${path}`, root()).href;
 
-/** SIA WORLD 로비 주소 */
+/** HAPPY WORLD 로비 주소 */
 export const worldHome = () => new URL('index.html', root()).href;
 
 function lazy<T>(path: string): () => Promise<T> {
@@ -42,7 +42,7 @@ export interface ServerClient {
   };
 }
 const supaMod = lazy<{ supabase: ServerClient }>('supabase.js');
-/** SIA WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
+/** HAPPY WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
 export async function worldSupabase(): Promise<ServerClient> {
   return (await supaMod()).supabase;
 }
@@ -84,7 +84,7 @@ export interface SoundModule {
   playBgm(game: string, scene?: string): void;
   stopBgm(): void;
 }
-/** SIA WORLD 공용 효과음 · 배경음 (shared/sound.js) */
+/** HAPPY WORLD 공용 효과음 · 배경음 (shared/sound.js) */
 export const loadSound = lazy<SoundModule>('sound.js');
 
 interface OrientationModule {

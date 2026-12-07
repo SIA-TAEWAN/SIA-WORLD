@@ -45,7 +45,7 @@ describe('서버 (마지막 정의)', () => {
     expect(b).toMatch(/insert into public\.\w+_runs \(user_id, seed, daily\)/);
     expect(lastDef(`${GAME}_start`).body).toContain(`perform public._require_open('${GAME}');`);
   });
-  it('끝: 오늘의 판은 _daily_record 로만, 시아코인은 보통 판과 같이', () => {
+  it('끝: 오늘의 판은 _daily_record 로만, 해피코인은 보통 판과 같이', () => {
     const b = lastDef(`${GAME}_finish_verified`).body;
     expect(b).toContain(`public._daily_record(p_user, '${GAME}'`);
     expect(b).toContain('if ok and ru.daily is not null then');

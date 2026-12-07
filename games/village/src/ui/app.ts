@@ -33,7 +33,7 @@ export function toast(msg: string, ms = 2200) {
   setTimeout(() => t.remove(), Math.max(ms, 1200 + msg.length * 70));
 }
 
-// ---------- 효과음: SIA WORLD 공용(shared/sound.js) + 마을 전용(vsound.ts, 코드로 만든 소리) ----------
+// ---------- 효과음: HAPPY WORLD 공용(shared/sound.js) + 마을 전용(vsound.ts, 코드로 만든 소리) ----------
 let shared: SoundModule | null = null;
 const waiting: (() => void)[] = [];
 void loadSound().then(
@@ -68,7 +68,7 @@ export const sound = {
     else waiting.push(fn);
   },
   /**
-   * 배경음: SIA WORLD 공용 배경음 파일(shared/audio/bgm/village/main.mp3)을 공용 모듈(shared/sound.js 의 playBgm)로 튼다.
+   * 배경음: HAPPY WORLD 공용 배경음 파일(shared/audio/bgm/village/main.mp3)을 공용 모듈(shared/sound.js 의 playBgm)로 튼다.
    * 배경음 끄기('sia:bgm') · 첫 터치 기다리기 · 가려진 탭 멈춤은 공용 모듈이 맡는다. 공용 모듈이 없으면 조용하다.
    */
   playBgm() {

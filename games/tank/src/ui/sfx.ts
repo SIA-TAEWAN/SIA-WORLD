@@ -1,5 +1,5 @@
 /**
- * 시아탱크 효과음: SIA WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다. 켜기/끄기 설정도 공용과 같다.
+ * 시아탱크 효과음: HAPPY WORLD 공용 효과음(shared/sound.js, ZzFX)을 쓴다. 켜기/끄기 설정도 공용과 같다.
  * 공용 모듈을 못 불러오면(오프라인 등) 예전처럼 여기서 직접 합성한다.
  */
 import { loadSound, type SoundModule } from '../net/world';

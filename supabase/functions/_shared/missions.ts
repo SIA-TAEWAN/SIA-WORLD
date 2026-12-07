@@ -9,7 +9,7 @@
  * Deno 규칙: 상대 경로 + .ts 확장자.
  */
 
-/** 미션 하나 깨면 · 3개 다 깨면 더 (시아코인) */
+/** 미션 하나 깨면 · 3개 다 깨면 더 (해피코인) */
 export const MISSION_REWARD = 10;
 export const MISSION_BONUS = 20;
 /** 판 하나 통계 값 상한 (SQL _mission_add 와 같다) */

@@ -1,4 +1,4 @@
-// 142_swipe.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (권한 · 시작 · 기록 · 랭킹 · 시아코인 · 테마). npm test 에는 들어가지 않는다.
+// 142_swipe.sql 을 실제 Postgres(PGlite)에서 돌려 본다 (권한 · 시작 · 기록 · 랭킹 · 해피코인 · 테마). npm test 에는 들어가지 않는다.
 //
 //   1) PGlite 가 있는 폴더:  mkdir pg && cd pg && npm init -y && npm i @electric-sql/pglite   (0.4 이상 — pgcrypto 꾸러미)
 //   2) cd games/swipe && node --experimental-strip-types scripts/pg-check.ts <pg 폴더> [마이그레이션 폴더 = ../../supabase/migrations]
@@ -135,7 +135,7 @@ ok(s1.best === a.score && s1.weekBest === a.score && s1.bestTile === a.v.maxTile
 await db.query('update public.profiles set is_admin = true where id = $1', [u2]);
 let big = await play(u2, 0);
 for (let i = 0; i < 6 && big.score <= a.score; i++) big = await play(u2, 0);
-// 15초 시아코인 간격과 상관없이 기록은 들어간다
+// 15초 해피코인 간격과 상관없이 기록은 들어간다
 const fbig = (await fin(u2, big, big.score)).ok!;
 ok(big.score > a.score ? fbig.rank === 1 : fbig.rank === 2, `관리자 순위 ${fbig.rank} (점수 ${big.score} vs ${a.score})`);
 const rows = await as(u1, 'authenticated', 'select nickname, best, place, total, best_tile from public.swipe_ranking order by place');
@@ -158,12 +158,12 @@ const g2 = (await call(u1, "select public.swipe_buy_theme('gem') r")).ok!;
 ok(g2.ok === false && g2.reason === 'owned' && g2.siaCoins === 70, '이미 산 테마');
 ok((await call(u1, "select public.swipe_buy_theme('xmas') r")).ok!.siaCoins === 30, '두 번째 테마');
 const g3 = (await call(u1, "select public.swipe_buy_theme('neon') r")).ok!;
-ok(g3.ok === false && g3.reason === 'coin', '시아코인이 모자라요');
+ok(g3.ok === false && g3.reason === 'coin', '해피코인이 모자라요');
 ok(/bad theme/.test((await call(u1, "select public.swipe_buy_theme('nope') r")).error ?? ''), '없는 테마 거절');
 ok((await call(u1, "select public.swipe_set_theme('basic') r")).ok!.current === 'basic', '기본으로 바꾸기');
 ok((await call(u1, "select public.swipe_set_theme('gem') r")).ok!.current === 'gem', '산 테마로 바꾸기');
 const logs = await db.query("select count(*)::int n from public.sia_coin_logs where game = 'swipe'");
-ok((logs.rows[0] as Row).n as number >= 1, '시아코인 기록 (game swipe)');
+ok((logs.rows[0] as Row).n as number >= 1, '해피코인 기록 (game swipe)');
 // 블록 테마와 따로
 ok(((await call(u1, 'select public.block_themes() r')).ok!.owned as unknown[]).length === 0, '시아블록 테마는 따로 (산 것 없음)');
 

@@ -11,7 +11,7 @@ import { worldSupabase } from './world';
  *   ace-finish { rules, runId, seq, log, final } → { seq, final, cleared, unlocked, gotCoin, siaCoins, best, result }
  *     기기는 스텝마다 넣은 입력 기록만 보낸다 (스테이지를 깰 때 · 4분마다 · 판 끝). 서버가 같은 시뮬레이션으로 다시 돌려
  *     점수 · 시간 · 깬 스테이지(기체 해금) · 보스 러시 완주를 센다 (_shared/ace/replay.ts). 조각 순서 · 다시 보내기는 ./chunks.ts.
- * 스테이지 연습은 서버를 부르지 않는다 (시아코인 · 랭킹 없음, 개인 최고 기록은 이 기기에).
+ * 스테이지 연습은 서버를 부르지 않는다 (해피코인 · 랭킹 없음, 개인 최고 기록은 이 기기에).
  * 테스트 모드(?local=1)는 같은 다시 돌려 보기로 이 기기에만 (createLocalApi).
  */
 export class ApiError extends Error {

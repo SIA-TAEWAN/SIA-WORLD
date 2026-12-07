@@ -82,7 +82,7 @@ export interface FingerApi {
   resend(): Promise<number>;
   buyUpgrade(key: UpgradeKey): Promise<FingerProfile>;
   levelUp(hero: HeroId): Promise<FingerProfile>;
-  /** 추가 대원(고양이)을 시아코인으로 열기 — 시아핑거에서만 열린다 (071 buy_character(game, id)). 성공·이미 연 경우면 새 프로필도 */
+  /** 추가 대원(고양이)을 해피코인으로 열기 — 시아핑거에서만 열린다 (071 buy_character(game, id)). 성공·이미 연 경우면 새 프로필도 */
   unlock(hero: HeroId): Promise<{ answer: UnlockAnswer; profile: FingerProfile | null }>;
 }
 

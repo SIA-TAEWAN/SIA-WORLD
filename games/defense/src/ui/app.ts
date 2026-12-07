@@ -85,19 +85,19 @@ export const nav = {
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
-/** 시아코인으로 여는 캐릭터(고양이)의 열기 버튼 글 (shared/characters.js 의 unlockLabel 과 같은 글. 값은 EXTRA_PRICE) */
-export const unlockLabel = (id: CharId) => `시아코인 ${EXTRA_PRICE[id] ?? 0}개로 열기`;
+/** 해피코인으로 여는 캐릭터(고양이)의 열기 버튼 글 (shared/characters.js 의 unlockLabel 과 같은 글. 값은 EXTRA_PRICE) */
+export const unlockLabel = (id: CharId) => `해피코인 ${EXTRA_PRICE[id] ?? 0}개로 열기`;
 /** 서버가 'locked character' 로 거절했을 때 */
-export const CAT_LOCKED = `고양이는 출전 준비 화면에서 시아코인 ${EXTRA_PRICE.cat ?? 0}개로 열 수 있어요`;
+export const CAT_LOCKED = `고양이는 출전 준비 화면에서 해피코인 ${EXTRA_PRICE.cat ?? 0}개로 열 수 있어요`;
 
-/** 잠긴 캐릭터를 여는 방법 (고양이는 스테이지가 아니라 출전 준비 화면에서 시아코인으로 연다). then: 지역을 클리어한 뒤의 말 */
+/** 잠긴 캐릭터를 여는 방법 (고양이는 스테이지가 아니라 출전 준비 화면에서 해피코인으로 연다). then: 지역을 클리어한 뒤의 말 */
 export function lockHint(r: RosterEntry, then = '함께할 수 있어요'): string {
-  if (r.unlockRegion === BOUGHT) return `${CAT_STAGE} 스테이지를 클리어한 뒤 출전 준비 화면에서 시아코인 ${EXTRA_PRICE[r.id] ?? 0}개로 열 수 있어요`;
+  if (r.unlockRegion === BOUGHT) return `${CAT_STAGE} 스테이지를 클리어한 뒤 출전 준비 화면에서 해피코인 ${EXTRA_PRICE[r.id] ?? 0}개로 열 수 있어요`;
   return `${r.unlockRegion}지역 ${josa(REGIONS[r.unlockRegion - 1]?.name ?? '', '을', '를')} 클리어하면 ${then}`;
 }
 
 /**
- * 시아코인으로 캐릭터 열기 (main.ts 가 서버 또는 테스트 모드 흉내를 연결한다).
+ * 해피코인으로 캐릭터 열기 (main.ts 가 서버 또는 테스트 모드 흉내를 연결한다).
  * buy: 열렸으면(이미 열었어도) true, 결과 글은 스스로 토스트한다.
  * progress: 서버가 본 구매 조건 진행 { have, need } (071 character_progress. 못 읽었으면 null — 그때는 기기의 프로필로 본다)
  */
@@ -110,7 +110,7 @@ export const extraShop = {
 export const catCondition = (p: DefenseProfile) => catConditionOf(p, extraShop.progress);
 
 /**
- * 잠긴 고양이의 [시아코인 80개로 열기] 버튼: 한 번 누르면 4초 동안 확인 글로 바뀌고, 그 사이 다시 누르면 산다.
+ * 잠긴 고양이의 [해피코인 80개로 열기] 버튼: 한 번 누르면 4초 동안 확인 글로 바뀌고, 그 사이 다시 누르면 산다.
  * 사는 동안에는 버튼을 막아 두 번 사지 않는다. 열렸으면 onOpen
  */
 let buying = false;
@@ -160,7 +160,7 @@ export function whyText(e: unknown): string {
   if (/not enough coins/.test(m)) return '엽전이 모자라요';
   if (/max level/.test(m)) return '이미 가장 높은 레벨이에요';
   if (/character locked/.test(m)) return '아직 함께할 수 없는 캐릭터예요';
-  // 071 _check_character: 시아코인으로 열어야 하는 캐릭터를 안 열었다
+  // 071 _check_character: 해피코인으로 열어야 하는 캐릭터를 안 열었다
   if (/locked character/.test(m)) return CAT_LOCKED;
   if (/stage locked/.test(m)) return '아직 열리지 않은 스테이지예요';
   if (/endless locked/.test(m)) return '끝없는 고개는 1지역을 모두 클리어하면 열려요';

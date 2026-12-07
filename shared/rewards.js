@@ -1,7 +1,7 @@
-// 로비의 시아코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
+// 로비의 해피코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
 // + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.
-// index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 시아코인 수가 출석 코인까지 들어간 값이 되게.
+// index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 해피코인 수가 출석 코인까지 들어간 값이 되게.
 // 로비를 다시 보일 때마다 다시 불러도 된다 (앞의 것을 지우고 새로 그린다).
 import { localDailyDay } from './daily.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
@@ -43,7 +43,7 @@ export function clearRewards(slot, adminSlot) {
 
 /**
  * slot: 배너 · 알림을 넣을 자리, adminSlot: 관리자 설정 줄을 넣을 자리 (관리자만),
- * user: { userId, isAdmin }, onCoins(n): 보상을 받아 시아코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
+ * user: { userId, isAdmin }, onCoins(n): 보상을 받아 해피코인이 바뀌었을 때 (로비 지갑 숫자 고치기)
  */
 export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   clearRewards(slot, adminSlot);

@@ -25,7 +25,7 @@ describe('기념물 화면: 닫힌 게임의 기념물 감추기', () => {
     const list = visibleMonuments(open, false, ['mon_charge30']);
     expect(list.filter((m) => m.game === 'charge').map((m) => m.id)).toEqual(['mon_charge30']);
   });
-  it('배구처럼 이름이 다른 게임도 SIA WORLD 게임 id 로 본다', () => {
+  it('배구처럼 이름이 다른 게임도 HAPPY WORLD 게임 id 로 본다', () => {
     const list = visibleMonuments({ ...open, volleyball: false }, false, []);
     expect(list.some((m) => m.game === 'volley')).toBe(false);
     expect(GAMES.find((g) => g.id === 'volley')?.world).toBe('volleyball');

@@ -1,7 +1,7 @@
 /**
  * 상점 · 보관함 (PRD 7 · 8장). 탭: 사료 · 간식 · 츄르 · 씨앗 · 장난감 · 가구 · 보관함(팔기 · 고양이에게 주기 · 특별 가구와 바꾸기).
- * 엽전은 시아집사 전용 지갑, 츄르 · 십이지 인형 선반은 시아코인 (서버 nyang_buy 가 _spend_sia_coin 으로 지갑에서 한 번에).
- * 시아코인으로 사는 것은 두 번 눌러야 산다 (잘못 누름 방지).
+ * 엽전은 시아집사 전용 지갑, 츄르 · 십이지 인형 선반은 해피코인 (서버 nyang_buy 가 _spend_sia_coin 으로 지갑에서 한 번에).
+ * 해피코인으로 사는 것은 두 번 눌러야 산다 (잘못 누름 방지).
  */
 import {
   ATTIC_FURNITURE, CHURU, CONST, EXCHANGES, FOOD, FURNITURE_NAME, PLANT, SELL, SHOP, SEED_NAME, STYLE_OF, TOYS, isPlantId, kstDay,
@@ -36,7 +36,7 @@ const FURNITURE_DESC: Record<string, string> = {
   scratcher: '고양이가 발톱을 긁어요',
   hideaway: '고양이가 쏙 숨어요',
   cat_tower: '고양이가 꼭대기까지 올라가요',
-  zodiac_shelf: 'SIA WORLD 십이지 인형 12마리 선반 (시아코인 전용)',
+  zodiac_shelf: 'HAPPY WORLD 십이지 인형 12마리 선반 (해피코인 전용)',
   moon_lamp: '보름달꽃 3송이와 바꾸는 특별한 등',
   // 다락방 가구 (다락방이 열린 뒤에만 보인다 — 거실 · 다락방 어디에나 놓는다)
   hammock: '고양이가 쏙 들어가 흔들흔들 자요',
@@ -131,7 +131,7 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
     const list = SHOP.filter((i) => i.tab === tab && (up || !(ATTIC_FURNITURE as readonly string[]).includes(fid(i.id))));
     const note =
       tab === 'food' ? '<p class="likes">기본 사료는 언제나 공짜예요. 사료 봉투를 누르면 산 사료로 바꿀 수 있어요</p>'
-      : tab === 'churu' ? '<p class="likes">츄르는 시아코인으로만 살 수 있어요 (하나에 4개). 돌봐 줄 일이 있을 때 돌보면 시아코인을 받아요</p>'
+      : tab === 'churu' ? '<p class="likes">츄르는 해피코인으로만 살 수 있어요 (하나에 4개). 돌봐 줄 일이 있을 때 돌보면 해피코인을 받아요</p>'
       : tab === 'seed' ? '<p class="likes">씨앗은 친밀도가 오를수록 더 열려요 (내 고양이 중 가장 높은 단계)</p>'
       : tab === 'furniture' ? `<p class="likes">가구는 🛋️ 꾸미기에서 방에 놓아요. 고양이가 올라가고 · 숨고 · 긁고 · 자요${up ? '' : `<br/>🔒 첫 고양이 친밀도 ${CONST.attic_need}단계에 다락방이 열리면 다락방 가구가 더 생겨요`}</p>`
       : tab === 'style' ? '<p class="likes">벽지 · 바닥 · 커튼을 바꿔요. 엽전이 넉넉할 때 하나씩 모아 보세요</p>' : '';
@@ -251,10 +251,10 @@ export function openShop(ctx: RoomCtx, tab0?: ShopTabId) {
       const id = bb.dataset.buy!;
       const n = Number(bb.dataset.n) || 1;
       const it = SHOP.find((x) => x.id === id)!;
-      if (bb.dataset.poor != null) return toast(it.sia ? '시아코인이 모자라요 — 돌봐 줄 일이 있을 때 돌보면 받아요' : '엽전이 모자라요 — 꽃을 키워 팔아 보세요');
+      if (bb.dataset.poor != null) return toast(it.sia ? '해피코인이 모자라요 — 돌봐 줄 일이 있을 때 돌보면 받아요' : '엽전이 모자라요 — 꽃을 키워 팔아 보세요');
       const key = `${id}#${n}`;
       if (it.sia && armed !== key) {
-        // 시아코인은 두 번 눌러야 산다
+        // 해피코인은 두 번 눌러야 산다
         armed = key;
         clearTimeout(armTimer);
         armTimer = window.setTimeout(() => {

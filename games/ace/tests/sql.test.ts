@@ -65,7 +65,7 @@ describe('121_ace.sql 과 같은 규칙', () => {
 describe('테스트 모드 API (서버와 같은 흐름)', () => {
   const mem = (): Store => { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; };
 
-  it('잠긴 기체 · 모드는 거절, 다시 돌려 본 스테이지 클리어로 기체가 열리고, 판 끝에 시아코인 +1', async () => {
+  it('잠긴 기체 · 모드는 거절, 다시 돌려 본 스테이지 클리어로 기체가 열리고, 판 끝에 해피코인 +1', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', () => t);
     await expect(api.start('arcade', 'normal', 'tiger', 1)).rejects.toThrow('locked ship');
@@ -113,7 +113,7 @@ describe('테스트 모드 API (서버와 같은 흐름)', () => {
     await expect(api.chunk(run, 0, 'garbage', true)).rejects.toThrow('bad log');
     // 아무 입력 없이 10분 — 맞아서 끝나 그 뒤 스텝이 있으면 거절
     await expect(api.chunk(run, 0, '0*' + (36000).toString(36), true)).rejects.toThrow('bad log');
-    // 싸우는 중에 끝내면 기록 · 시아코인 없음
+    // 싸우는 중에 끝내면 기록 · 해피코인 없음
     const r = await api.chunk(run, 0, '0*' + (600).toString(36), true);
     expect(r).toMatchObject({ final: true, gotCoin: false, best: 0 });
     expect(r.result?.playing).toBe(true);

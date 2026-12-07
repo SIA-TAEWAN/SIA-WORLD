@@ -277,7 +277,7 @@ describe('도감', () => {
   });
 
   it('모은 수: 처음에는 캐릭터 셋뿐', () => {
-    // 캐릭터: 쥐·소·호랑이 (고양이는 이 게임에서 시아코인으로 열었을 때만 센다)
+    // 캐릭터: 쥐·소·호랑이 (고양이는 이 게임에서 해피코인으로 열었을 때만 센다)
     // 패시브 12종 모두 서버 도감 목록에 있어(110) 판에서 얻어야 채워진다
     expect(codexCount(defaultProfile())).toEqual({ have: 3, all: 9 + 12 + 19 + 12 + 13 });
     expect(knownPassives(defaultProfile().codex)).toEqual([]);

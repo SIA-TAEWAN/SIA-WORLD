@@ -6,7 +6,7 @@ import type { BuildingType } from './buildings.ts';
  * 마을 레벨이 되고 빈 주민 집이 있으면 순서대로 한 명씩 이사 온다.
  *   work 가 있는 주민: 그 건물에 배치하면 보너스 (친밀도 단계마다 커진다)
  *   work 가 '' 인 주민(닭 · 개 · 고양이): 이사 오기만 하면 된다
- * 고양이(buy)는 마을 레벨이 아니라 시아코인으로 산 것이 조건이다 (071 buy_character('village', 'cat'), 살 수 있는 조건은 땅 CAT_LAND_STAGE 단계).
+ * 고양이(buy)는 마을 레벨이 아니라 해피코인으로 산 것이 조건이다 (071 buy_character('village', 'cat'), 살 수 있는 조건은 땅 CAT_LAND_STAGE 단계).
  *   산 뒤 빈 집이 있으면 이사 오고, 주민 집을 하나 더(13채째) 지을 수 있다.
  */
 export const RESIDENT_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig', 'cat'] as const;
@@ -19,7 +19,7 @@ export interface ResidentDef {
   nick: string;
   /** 이사 오는 마을 레벨 (buy 인 주민은 0: 산 것이 조건) */
   level: number;
-  /** 시아코인으로 사야 이사 오는 주민 (고양이) */
+  /** 해피코인으로 사야 이사 오는 주민 (고양이) */
   buy?: boolean;
   /** 일터 ('' = 배치하지 않는다) */
   work: BuildingType | '';
@@ -62,11 +62,11 @@ export const RESIDENTS: ResidentDef[] = [
   { id: 'pig', name: '돼지', nick: '꿀꿀이', level: 24, work: 'market', skill: '장터에 배치하면 파는 값 +{n}%', lines: ['복을 가득 담아 왔어요, 꿀꿀', '좋은 값에 팔아 드릴게요'], fruit: 'melon', fruitLine: '수박! 한 통 통째로요, 꿀꿀' },
   { id: 'cat', name: '고양이', nick: '야옹이', level: 0, buy: true, work: '', skill: '은혜 갚는 고양이: 주민 부탁의 엽전 · 경험치 +{n}% (배치하지 않아도 돼요)', lines: ['늦잠 자다 경주는 놓쳤지만, 은혜는 꼭 갚아요', '야옹~ 부탁을 들어주면 제가 더 얹어 드릴게요'], fruit: 'chamoe', fruitLine: '참외 한 조각만… 야옹' },
 ];
-/** 시아코인으로 사는 주민 (고양이) */
+/** 해피코인으로 사는 주민 (고양이) */
 export const CAT_ID = 'cat' satisfies ResidentId;
 /** 고양이를 살 수 있는 조건: 땅 넓히기 이 단계 (3 = 14×14). SQL 의 _cat_progress_village 와 같아야 한다 (tests/sql.test.ts) */
 export const CAT_LAND_STAGE = 3;
-/** 고양이 값 (시아코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price 와 같다 */
+/** 고양이 값 (해피코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price 와 같다 */
 export const CAT_PRICE = 80;
 export const RESIDENT: Record<ResidentId, ResidentDef> = Object.fromEntries(RESIDENTS.map((r) => [r.id, r])) as Record<ResidentId, ResidentDef>;
 export const isResidentId = (v: unknown): v is ResidentId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(RESIDENT, v);

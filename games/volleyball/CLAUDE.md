@@ -16,7 +16,7 @@
 
 ## 서버 (최신 188, 규칙 판본은 20261207050348)
 
-- 표 · 전적 · 시아코인: `034_volleyball.sql`, `036_hardening.sql`, `072_cat_versus.sql`(`_volleyball_finish`), `107_review_1125.sql`.
+- 표 · 전적 · 해피코인: `034_volleyball.sql`, `036_hardening.sql`, `072_cat_versus.sql`(`_volleyball_finish`), `107_review_1125.sql`.
 - `186_volleyball_verify.sql`: `volleyball_open` · `volleyball_join` (authenticated), `volleyball_part_verified` · `volleyball_record_verified` (service_role), `volleyball_settle` 은 기록 확인 (때가 지난 '사라진 사람 패'만 여기서 기록). `volleyball_begin` · `volleyball_report` 는 닫았다.
 - `volleyball-finish` 의 결정 (`_shared/volleyball/finish.ts decide`): 스스로 나간 몫 → 이탈(나간 사람 패, 남은 사람 승; AI와 혼자였으면 나간 사람 패만) / 두 몫 → `replayMatch`, 어긋나면 무효 / 방장 몫만 + 방장 패 → 기록 / 한쪽 몫만 + 그 기기의 AI 가 상대를 이어받음(take; 상대 몫이면 받은 스냅샷이 그 전에 끊겼어야) → `forfeit_later`: 3분(`forfeit_sec`) 안에 사라진 쪽 몫이 안 오면 `_volleyball_settle_one` 이 사라진 사람 패 · 남은 사람 승 (점수는 이어받은 때: 방장은 `replayHostUntilTake`, 상대는 마지막 스냅샷). 정산은 두 사람의 open · join · 몫 올리기 · settle 과 누구든 open 할 때의 정리(`_volleyball_pvp_settle(null)`)에서 돈다 / 그 밖엔 기다림. 방장 기록이 경기 시작 뒤 흐른 시간 + 10초보다 길면 무효.
 - `188_volleyball_ai_verify.sql`: `ai_matches.volley_seed`, `volleyball_ai_start` (authenticated, `ai_match_start` + 씨앗), `volleyball_ai_load` (service_role). `ai_match_finish` 는 아무도 못 부른다 (탱크도 187 의 검증 길).

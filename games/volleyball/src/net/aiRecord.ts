@@ -15,7 +15,7 @@ import type { AiPart } from '../../../../supabase/functions/_shared/volleyball/v
 export interface AiFinish {
   /** 전적에 반영했는가 (false: 하루 한도를 넘긴 판) */
   counted: boolean;
-  /** 시아코인을 받았는가 */
+  /** 해피코인을 받았는가 */
   coin: boolean;
   wins: number;
   losses: number;
@@ -303,8 +303,8 @@ export function parseDraw(data: unknown): void {
 
 /** 결과 화면에 보일 한 줄. catLocked: 고양이가 아직 잠겨 있는가 (하루 한도 줄의 '고양이 판 수' 꼬리는 그때만) */
 export function outcomeText(o: AiOutcome, catLocked?: boolean): string {
-  if (o.state === 'saved') return `🏅 전적 +1${o.coin ? ' · 시아코인 +1' : ' · 시아코인은 이번엔 없어요'} · 내 전적 ${o.wins}승 ${o.losses}패`;
-  if (o.state === 'limit') return `오늘은 AI 대전 ${o.perDay}판을 채워서 전적·시아코인에 반영되지 않았어요${limitCatTail(catLocked)}`;
+  if (o.state === 'saved') return `🏅 전적 +1${o.coin ? ' · 해피코인 +1' : ' · 해피코인은 이번엔 없어요'} · 내 전적 ${o.wins}승 ${o.losses}패`;
+  if (o.state === 'limit') return `오늘은 AI 대전 ${o.perDay}판을 채워서 전적·해피코인에 반영되지 않았어요${limitCatTail(catLocked)}`;
   if (o.state === 'draw') return '무승부는 전적에 기록되지 않아요';
   if (o.state === 'failed') return '전적을 기록하지 못했어요';
   if (o.state === 'locked') return LOCKED_MSG;

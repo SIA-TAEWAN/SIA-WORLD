@@ -1,7 +1,7 @@
 /**
  * 시아대전 화면 흐름: 처음(혼자 하기 · 이어하기 · 1:1 대전(ui/pvp.ts) · 랭킹 · 하는 법) → 진영 · 난이도 · 장군 고르기 →
  * 지도(Solo: 내 차례 명령 → 턴 끝 → AI 차례) ⇄ 전투(늘 실시간, 안에서 🤖 자동 켜고 끄기) · 요새 공격 · 열차 습격 · (AI 가 공격하면) 요새 지키기 · 열차 지키기
- * → 결과(war-finish 로 다시 돌려 확인, 별 · 시아코인).
+ * → 결과(war-finish 로 다시 돌려 확인, 별 · 해피코인).
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
@@ -228,7 +228,7 @@ export function startApp(opts: AppOpts) {
     if (focusCat && !catOwned) {
       const p = catProg;
       const can = !p || p.have >= p.need;
-      gi.innerHTML = `🐱 고양이 장군 — 시아코인 80개 ${p ? `(조건: 혼자 하기 + 1:1 대전 ${p.need}승, 지금 ${p.have}승)` : ''}<br/>
+      gi.innerHTML = `🐱 고양이 장군 — 해피코인 80개 ${p ? `(조건: 혼자 하기 + 1:1 대전 ${p.need}승, 지금 ${p.have}승)` : ''}<br/>
         <button class="btn small" id="buyCat" type="button" ${can ? '' : 'disabled'}>🪙 80개로 열기</button>`;
       gi.querySelector('#buyCat')?.addEventListener('click', () => void buyCat());
     } else gi.textContent = `장군: ${NAME[pickGen] ?? pickGen} · ${SIDE_NAME[pickSide]} ${DIFF_NAME[pickDiff]}${info.saved ? ' (저장한 판은 새 판으로 바뀌어요)' : ''}`;
@@ -244,7 +244,7 @@ export function startApp(opts: AppOpts) {
       focusCat = false;
       sfx('coin');
       toast('🐱 고양이 장군이 왔어요!');
-    } else toast(r.reason === 'coin' ? '시아코인이 모자라요' : r.reason === 'condition' ? `${r.need ?? 3}번 이기면 살 수 있어요` : r.reason === 'owned' ? '이미 있어요' : '살 수 없어요');
+    } else toast(r.reason === 'coin' ? '해피코인이 모자라요' : r.reason === 'condition' ? `${r.need ?? 3}번 이기면 살 수 있어요` : r.reason === 'owned' ? '이미 있어요' : '살 수 없어요');
     renderSide();
   }
   let starting = false;
@@ -434,7 +434,7 @@ export function startApp(opts: AppOpts) {
     onBtn(pop, 'mmHelp', openHelp);
     onBtn(pop, 'mmSave', () => void saveAndExit());
     onBtn(pop, 'mmResign', () => {
-      const p2 = openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (시아코인 1개는 받아요).</p>
+      const p2 = openPop(`<h2>항복할까요?</h2><p>이 판은 진 것으로 기록돼요 (해피코인 1개는 받아요).</p>
         <div class="popbtns"><button class="btn" id="rsNo">아니요</button><button class="btn primary" id="rsYes">항복</button></div>`, 'dismiss');
       onBtn(p2, 'rsNo', closePop);
       onBtn(p2, 'rsYes', () => { closePop(); doAct(['q']); });
@@ -684,7 +684,7 @@ export function startApp(opts: AppOpts) {
       extra = `<div class="stars">${starHtml(res.stars, res.newStar ? res.difficulty : null)}</div>
         ${res.newStar ? `<p>⭐ ${DIFF_NAME[res.difficulty]} 첫 승리!</p>` : ''}
         ${res.newRecord ? `<p>🏅 어려움 최단 기록 ${res.turns}턴!</p>` : ''}
-        ${res.gotCoin ? '<span class="coin">🪙 시아코인 +1</span>' : ''}`;
+        ${res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}`;
     } else if (res && !res.verified) {
       extra = `<p class="hint">${esc(rejectText(res.reason ?? ''))}</p>`;
     } else {

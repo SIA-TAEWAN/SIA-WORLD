@@ -144,11 +144,11 @@ export function createLocalApi(store: Store, now: () => number = () => Date.now(
     },
     async start(map, character, skipSec = 0, mode = 'normal', daily = false) {
       const d = read();
-      // 오늘의 도전은 4분 판이고 맵 잠금을 보지 않는다. 시아코인으로 여는 캐릭터는 쓰지 않는다 (084)
+      // 오늘의 도전은 4분 판이고 맵 잠금을 보지 않는다. 해피코인으로 여는 캐릭터는 쓰지 않는다 (084)
       if (daily) mode = 'normal';
       if (daily && CHARACTER_BY_ID[character].unlock.kind === 'sia') throw new ApiError('bad character');
       if (!daily && !d.profile.unlockedMaps.includes(map)) throw new ApiError('map locked');
-      // 서버와 같은 까닭: 시아코인으로 여는 캐릭터는 071 의 'locked character', 십이지는 'character locked'
+      // 서버와 같은 까닭: 해피코인으로 여는 캐릭터는 071 의 'locked character', 십이지는 'character locked'
       if (CHARACTER_BY_ID[character].unlock.kind === 'sia') {
         if (!localOpen.has(character)) throw new ApiError('locked character');
       } else if (!characterOpen(d.profile, character, [])) throw new ApiError('character locked');

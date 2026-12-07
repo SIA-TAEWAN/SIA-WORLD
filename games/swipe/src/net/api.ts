@@ -198,7 +198,7 @@ export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => 
       if (newBest) { s.best = v.score; s.bestAt = new Date(now()).toISOString(); }
       if (verified && v.score > s.weekBest) s.weekBest = v.score;
       if (verified) s.bestTile = Math.max(s.bestTile ?? 0, v.maxTile);
-      // 서버처럼 점수가 맞은 판만 시아코인
+      // 서버처럼 점수가 맞은 판만 해피코인
       if (verified) s.coins += 1;
       const missions = verified ? addMissions(s, v.stats) : null;
       save(s);

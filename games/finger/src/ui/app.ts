@@ -154,7 +154,7 @@ export function toast(text: string, ms = 2200) {
 const starsHtml = (n: number) => `<span class="stars">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">★</i>`).join('')}</span>`;
 const starPill = () => `<span class="coins-pill star-pill">★ ${totalStars(profile)}</span>`;
 const coinsPill = () => `<span class="coins-pill">🪙 ${profile.coins.toLocaleString()}</span>`;
-/** 아직 합류하지 않은 십이지 대원의 안내 (추가 대원 고양이는 지역이 아니라 '시아코인으로 열기' 버튼) */
+/** 아직 합류하지 않은 십이지 대원의 안내 (추가 대원 고양이는 지역이 아니라 '해피코인으로 열기' 버튼) */
 
 // ---------- 스테이지 최소 턴 · 1등 (080 finger_stage_bests) ----------
 
@@ -194,7 +194,7 @@ const lockHint = (id: HeroId, long: boolean) => (long ? `${HEROES[id].unlockRegi
 
 let unlocking = false;
 /**
- * 고양이 '시아코인 80개로 열기': 첫 번째 누름은 글을 "한 번 더 누르기" 로 4초간 바꾸고, 그 안에 한 번 더 누르면 산다.
+ * 고양이 '해피코인 80개로 열기': 첫 번째 누름은 글을 "한 번 더 누르기" 로 4초간 바꾸고, 그 안에 한 번 더 누르면 산다.
  * 사는 동안 버튼을 막아 두 번 사지 않게. 열렸으면(이미 연 경우 포함) 새 프로필을 받고 opened(true).
  */
 async function askUnlock(btn: HTMLButtonElement, label: HTMLElement, id: HeroId, opened: (ok: boolean) => void) {
@@ -299,7 +299,7 @@ function setProfile(p: FingerProfile) {
 
 export function showMain() {
   const root = screen(`
-    <div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><div class="spacer"></div><div class="pills">${starPill()}${coinsPill()}</div><button class="icon-btn" id="help" aria-label="하는 법">❓</button></div>
+    <div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><div class="spacer"></div><div class="pills">${starPill()}${coinsPill()}</div><button class="icon-btn" id="help" aria-label="하는 법">❓</button></div>
     <div class="title"><h1>시아핑거</h1><p>당겼다 놓아 튕겨서 요괴를 부숴라!</p></div>
     <img class="hero thumb" src="${hasArt('main') ? artUrl('main') : cardUrl()}" alt="" ${hasArt('main') ? `onerror="this.onerror=null;this.src='${cardUrl()}'"` : ''} />
     <div class="card">
@@ -614,7 +614,7 @@ function showParty(st: StageDef | null) {
     root.querySelectorAll<HTMLButtonElement>('#pick .leader').forEach((b) =>
       b.addEventListener('click', () => {
         const id = b.dataset.id as HeroId;
-        // 안 연 고양이: 이 칸이 '시아코인 80개로 열기' 버튼 (두 번 눌러 산다). 열리면 골라 둔다
+        // 안 연 고양이: 이 칸이 '해피코인 80개로 열기' 버튼 (두 번 눌러 산다). 열리면 골라 둔다
         // 구매 조건(3-5 클리어)을 아직 못 넘었으면 조건과 지금 값만 알린다
         if (!open.includes(id) && !catReady(profile)) {
           play('click');
@@ -803,7 +803,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
         ${r.cleared ? '' : `<div><span>쓴 턴</span><b>${r.turns}</b></div>`}
         <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
         <div><span>쓰러진 대원</span><b>${r.fallen}</b></div>
-        ${out.result?.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${out.result?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${out.offline ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 다음 판을 시작할 때 다시 보내요</p>' : ''}
       ${out.unrecorded ? '<p class="soft center">서버에 연결하지 못한 판이라 기록되지 않았어요</p>' : ''}
@@ -1135,7 +1135,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   });
 }
 
-/** 끝없는 탑 결과: 올라간 층 · 쓴 턴 · 엽전 · 시아코인 · 최고 기록 */
+/** 끝없는 탑 결과: 올라간 층 · 쓴 턴 · 엽전 · 해피코인 · 최고 기록 */
 function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
   const r = out.replay ?? resultOf(s);
   const res = out.result;
@@ -1153,7 +1153,7 @@ function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
         <div><span>쓴 턴</span><b>${r.turns}</b></div>
         <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
         ${res ? `<div><span>엽전</span><b class="coin">🪙 +${res.coins}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${r.coins}</b></div>`}
-        ${res?.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${res?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       <div class="party-mini">${party.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${HEROES[id].name}</span>`).join('')}</div>
       ${out.offline ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 다음 판을 시작할 때 다시 보내요</p>' : ''}
@@ -1206,7 +1206,7 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
         <div><span>쓴 턴</span><b>${r.turns}</b></div>
         <div><span>쓰러뜨린 요괴</span><b>${r.kills}</b></div>
         ${res ? `<div><span>엽전</span><b class="coin">🪙 +${res.coins}${res.first ? ' (첫 클리어)' : ''}</b></div>` : `<div><span>주운 엽전</span><b class="coin">🪙 ${r.coins}</b></div>`}
-        ${res?.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${res?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       <p class="soft center best-line">${bestText(st.id)}</p>
       ${res && res.newHeroes.length ? `<div class="new-leaders">${res.newHeroes.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${HEROES[id].name}이(가) 합류했어요!</span>`).join('')}</div>` : ''}

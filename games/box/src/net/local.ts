@@ -5,7 +5,7 @@ const posInt = (v: string | null) => (v && /^\d+$/.test(v) && Number(v) >= 1 ? N
 export const LOCAL_MODE = !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
 /** 테스트 모드에서 그 판부터 (&stage=37) */
 export const LOCAL_STAGE = LOCAL_MODE ? posInt(params.get('stage')) : null;
-/** 시험용 시아코인 (테스트 모드에서만, &coins=500 → 테마 사기 시험) */
+/** 시험용 해피코인 (테스트 모드에서만, &coins=500 → 테마 사기 시험) */
 export const LOCAL_COINS = LOCAL_MODE && params.get('coins') ? Math.max(0, Number(params.get('coins')) || 0) : null;
 /** 테스트 모드 진행 지우기 (&reset=1) */
 export const LOCAL_RESET = LOCAL_MODE && params.get('reset') === '1';

@@ -26,7 +26,7 @@ describe('목숨', () => {
 });
 
 describe('테스트 모드 API (createLocalApi)', () => {
-  it('시작 = 목숨 -1, 깨면 +1 · 최고 점수 · 별 · 시아코인, 다음 판이 열린다', async () => {
+  it('시작 = 목숨 -1, 깨면 +1 · 최고 점수 · 별 · 해피코인, 다음 판이 열린다', async () => {
     const c = clock();
     const api = createLocalApi(mem(), 'k', { now: c.now });
     let s = await api.state();
@@ -48,7 +48,7 @@ describe('테스트 모드 API (createLocalApi)', () => {
     s = await api.state();
     expect([s.cleared, s.best['1'], s.stars['1'], s.total]).toEqual([1, BOT[0].score, 3, BOT[0].score]);
   });
-  it('포기 = 실패 (점수 없음, 목숨은 안 돌려받음, 시아코인 1개), 목숨이 없으면 시작 못 함', async () => {
+  it('포기 = 실패 (점수 없음, 목숨은 안 돌려받음, 해피코인 1개), 목숨이 없으면 시작 못 함', async () => {
     const c = clock();
     const api = createLocalApi(mem(), 'k', { now: c.now });
     for (let i = 0; i < 5; i++) {
@@ -70,7 +70,7 @@ describe('테스트 모드 API (createLocalApi)', () => {
     expect(st.stage).toBeNull();
     expect((await api.state()).endlessOpen).toBe(true);
   });
-  it('고양이: 3지역을 깨야 살 수 있고 80 시아코인', async () => {
+  it('고양이: 3지역을 깨야 살 수 있고 80 해피코인', async () => {
     const api = createLocalApi(mem(), 'k', { coins: 150 });
     expect(await api.buyCat()).toMatchObject({ ok: false, reason: 'condition' });
     const all = createLocalApi(mem(), 'k2', { all: true, coins: 150 });

@@ -107,7 +107,7 @@ describe('서버 SQL (마지막 정의)', () => {
     expect(t).toContain('revoke all on function public._block_mission_add(uuid, jsonb) from public, anon, authenticated');
     expect(t).toContain('revoke all on public.block_missions from anon, authenticated');
   });
-  it("업적 '받은 시아코인' 에 미션 보상이 들어간다", () => {
+  it("업적 '받은 해피코인' 에 미션 보상이 들어간다", () => {
     expect(lastDef('_ach_stats').body).toContain('select sum(coins) from public.block_missions where user_id = $1');
   });
 });

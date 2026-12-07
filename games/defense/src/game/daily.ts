@@ -57,7 +57,7 @@ export interface DailyChallenge {
   desc: string;
 }
 
-/** 금지 조건에 걸릴 수 있는 캐릭터: 스테이지로 여는 십이지 12종 (시아코인으로 여는 고양이는 뺀다) */
+/** 금지 조건에 걸릴 수 있는 캐릭터: 스테이지로 여는 십이지 12종 (해피코인으로 여는 고양이는 뺀다) */
 export const BAN_POOL: CharId[] = ROSTER.filter((r) => !EXTRAS.includes(r.id)).map((r) => r.id);
 
 /**

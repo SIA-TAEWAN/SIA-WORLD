@@ -384,7 +384,7 @@ function finish(s: PokerState, pots: PokerPotResult[], uncontested: boolean, han
     }
   }
   const deltas: Record<number, number> = {};
-  // 이번 판에서 빠진 자리(excluded)는 넣지 않는다: 정산 SQL 은 deltas 에 자리가 있으면 시아코인을 준다
+  // 이번 판에서 빠진 자리(excluded)는 넣지 않는다: 정산 SQL 은 deltas 에 자리가 있으면 해피코인을 준다
   for (const p of s.players) if (!p.excluded) deltas[p.seat] = (won[p.seat] ?? 0) - p.total;
   const winners = [...new Set(pots.flatMap((p) => p.winners))].sort((a, b) => a - b);
   for (const w of winners) emit(s, 'win', { seat: w, amount: won[w] ?? 0 });

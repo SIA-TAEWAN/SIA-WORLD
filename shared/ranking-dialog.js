@@ -1,6 +1,6 @@
-// SIA WORLD 랭킹 창 (로비와 시아탱크가 같이 쓴다).
+// HAPPY WORLD 랭킹 창 (로비와 시아탱크가 같이 쓴다).
 //   탭: 💣 시아탱크(승패) · 🎯 백발백중 · 🪙 카지노 · 💰 맞고 · 🏁 시아레이스(오늘의 도전 · 주간 · 최고 기록) · 🏐 시아배구(승수) · 👹 시아서바이벌(맵별 생존 시간)
-//   🏆 전체랭킹 탭은 언제나 맨 앞: 열린 게임마다 1등인 것의 합 (getOverallRanking). 그 뒤 게임 탭 순서는 내가 많이 한 게임 순 (my_play_counts — 시아코인을 받은 판 수, 115). 로비에서 열면 맨 앞 탭부터
+//   🏆 전체랭킹 탭은 언제나 맨 앞: 열린 게임마다 1등인 것의 합 (getOverallRanking). 그 뒤 게임 탭 순서는 내가 많이 한 게임 순 (my_play_counts — 해피코인을 받은 판 수, 115). 로비에서 열면 맨 앞 탭부터
 //   탭은 관리자가 로비에서 연 게임만 보인다 (shared/games.js 의 game_open). 닫힌 게임 안에서 연 창은 그 게임 탭만 예외
 //   등급: 해 상위 10% · 달 30% · 별 60% · 그 외 구름 (shared/rank.js)
 //   시아레이스 탭은 [오늘의 도전(처음) · 주간 · 최고 기록]. 최고 기록은 순위 기준, 한 명씩: 1위 해 · 2위 달 · 3위 별 · 4위부터 구름 (RACE_TIERS, raceTierOfPlace).
@@ -21,11 +21,11 @@ import { ALL_CHARACTER_IDS } from './characters.js';
 import { loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
 import { watchRankRows } from './profile.js';
-import { LEAGUE_GAMES, loadLeagueBoard } from './league.js';
+import { LEAGUE_GAMES, leagueUnit, loadLeagueBoard } from './league.js';
 import { weekendLeftText } from './weekend.js';
 
 const STYLE_ID = 'sia-ranking-style';
-// 탭 목록 · 탭 → 게임 · 시아코인 기록 id → 탭은 shared/games.js 의 게임 목록에서 온다 (RANK_TABS · TAB_GAME · PLAY_TAB).
+// 탭 목록 · 탭 → 게임 · 해피코인 기록 id → 탭은 shared/games.js 의 게임 목록에서 온다 (RANK_TABS · TAB_GAME · PLAY_TAB).
 // 새 탭은 이 파일의 세 곳에 한 줄씩: TAB_INFO(이름 · 설명) · BOARDS(전체랭킹에 세는 판) · SHOW(탭을 눌렀을 때 그리는 함수) — 빠지면 scripts/check-games.mjs 가 알려 준다.
 /** 탭 → 게임 id. 관리자가 로비에서 연 게임의 탭만 보인다 */
 const gameOfTab = (tab) => TAB_GAME[tab] ?? tab;
@@ -90,7 +90,7 @@ export const FINGER_MODES = [
   { id: 'tower', name: '끝없는 탑' },
 ];
 /**
- * 시아열두길: 레벨 랭킹과 끝없는 탑 랭킹은 따로다 (games/twelve/PRD.md '랭킹과 시아코인'). 고르기 줄은 디펜스·돌격대·핑거와 같이 쓴다.
+ * 시아열두길: 레벨 랭킹과 끝없는 탑 랭킹은 따로다 (games/twelve/PRD.md '랭킹과 해피코인'). 고르기 줄은 디펜스·돌격대·핑거와 같이 쓴다.
  * 레벨: 한 맵이라도 깬 사람. 끝없는 탑: 한 번이라도 들어가 본 사람 (1층을 못 깼으면 0층)
  */
 const TWELVE_INFO = { label: '🗝️ 열두길', note: '레벨 순 (같으면 경험치, 그다음 먼저 달성한 사람이 위)' };
@@ -218,11 +218,14 @@ const shiftDay = (day, n) => {
 };
 const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
 /**
- * 카지노 탭 고르기 줄: 보유 칩(지갑 랭킹 — 탭의 대표 판, 전체랭킹이 세는 판) · 주간리그
- * (20261207050049_casino_weekly_league.sql league_board: 이번 주 남은 리그 칩 순 + 지난 주 1~3등. 전체랭킹에는 세지 않는다)
+ * 카지노 · 맞고 탭 고르기 줄: 보유 칩 · 냥(지갑 랭킹 — 탭의 대표 판, 전체랭킹이 세는 판) · 주간리그
+ * (20261207050049_casino_weekly_league.sql league_board: 이번 주 남은 리그 칩 순 + 지난 주 1~3등. 두 탭이 같은 보드를 본다
+ *  — 주마다 종목 하나 (맞고는 20261207074431_league_matgo.sql). 전체랭킹에는 세지 않는다)
  */
 const CASINO_MODES = [{ id: 'chips', name: '보유 칩' }, { id: 'league', name: '🏆 주간리그' }];
-const LEAGUE_NOTE = '남은 리그 칩 순 (같으면 판 수 적은 → 먼저 도달한 사람) · 월요일에 1~3등 시아코인 200 · 100 · 50 (관리자 제외)';
+/** 리그 고르기 줄이 있는 탭 → 첫 단추 이름 (지갑 랭킹) */
+const LEAGUE_TABS = { casino: '보유 칩', matgo: '보유 냥' };
+const LEAGUE_NOTE = '남은 리그 칩(맞고 주는 냥) 순 (같으면 판 수 적은 → 먼저 도달한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)';
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · target · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
@@ -1174,8 +1177,9 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.bmodes').classList.toggle('on', game === 'bubble' || game === 'dungeon');
     // 시아대전 고르기 줄 (1:1 대전 승수 · 어려움 최단 턴)
     $('.warmodes').classList.toggle('on', game === 'war');
-    // 카지노 고르기 줄 (보유 칩 · 주간리그)
-    $('.cmodes').classList.toggle('on', game === 'casino');
+    // 카지노 · 맞고 고르기 줄 (보유 칩 · 냥 · 주간리그)
+    $('.cmodes').classList.toggle('on', game in LEAGUE_TABS);
+    if (game in LEAGUE_TABS) /** @type {HTMLElement} */ (dim.querySelector('.cmodes [data-cm="chips"]')).textContent = LEAGUE_TABS[game];
     // 레이스는 [오늘의 도전 · 주간 · 최고 기록] 셋 (보이는 순서는 CSS order), 주간 단추는 레이스에만. 열두길은 오늘의 도전이 없다
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
@@ -1198,7 +1202,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
       dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
-      casino: () => showCasino(casinoMode),
+      casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode),
     };
     if (SHOW[game]) return SHOW[game]();
     return showWallet(game);
@@ -1212,8 +1216,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('table').innerHTML = '';
     try {
       const rows = withTiers(await getRanking(game), info.base);
-      // 카지노 탭에서 그 사이 주간리그로 바꿨으면 그리지 않는다
-      if (shown !== game || (game === 'casino' && casinoMode !== 'chips')) return;
+      // 카지노 · 맞고 탭에서 그 사이 주간리그로 바꿨으면 그리지 않는다
+      if (shown !== game || (game in LEAGUE_TABS && casinoMode !== 'chips')) return;
       const mine = meId ? rows.find((r) => r.key === meId) : null;
       $('.me-line').innerHTML = mine
         ? `내 순위 <b>${mine.place}위</b> / ${rows.length}명 · ${tierSvg(mine.tier, 20)} · ${amountText(mine)}`
@@ -1228,32 +1232,36 @@ export function openRanking({ meId = null, first = null } = {}) {
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
-      if (shown === game && !(game === 'casino' && casinoMode !== 'chips')) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+      if (shown === game && !(game in LEAGUE_TABS && casinoMode !== 'chips')) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 카지노: 보유 칩(지갑 랭킹) · 주간리그 */
+  /** 카지노 · 맞고: 보유 칩 · 냥(지갑 랭킹) · 주간리그 (지금 보이는 탭 shown) */
   let casinoMode = CASINO_MODES[0].id;
   let leagueSeq = 0;
   async function showCasino(mode = casinoMode) {
+    const tab = shown;
+    if (!(tab in LEAGUE_TABS)) return;
     casinoMode = CASINO_MODES.some((m) => m.id === mode) ? mode : CASINO_MODES[0].id;
     /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.cmodes button')).forEach((b) => b.classList.toggle('sel', b.dataset.cm === casinoMode));
     $('.wk').classList.toggle('on', casinoMode === 'league');
-    if (casinoMode !== 'league') return showWallet('casino');
+    if (casinoMode !== 'league') return showWallet(tab);
     const seq = ++leagueSeq;
-    const current = () => seq === leagueSeq && shown === 'casino' && casinoMode === 'league';
+    const current = () => seq === leagueSeq && shown === tab && casinoMode === 'league';
     $('.note').textContent = `${LEAGUE_NOTE} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('.wk').innerHTML = '';
     $('table').innerHTML = '';
-    const chips = (r) => `${formatAmount(Number(r.chips) || 0)}칩`;
     const medals = ['🥇', '🥈', '🥉'];
     try {
       const b = await loadLeagueBoard();
       if (!current()) return;
+      // 리그 칩 단위는 그 주 종목 (맞고 주는 냥)
+      const amount = (r, game) => `${formatAmount(Number(r.chips) || 0)}${leagueUnit(game)}`;
+      const chips = (r) => amount(r, b.game);
       const g = b.game ? LEAGUE_GAMES[b.game] : null;
       const left = `${g ? `${g.emoji} ${g.name}` : '이번 주'}${b.endsAt ? ` · ${weekendLeftText(b.endsAt)}` : ''}`;
       const last = b.last && b.last.top.length
-        ? `<span class="last">지난 주${LEAGUE_GAMES[b.last.game] ? ` ${LEAGUE_GAMES[b.last.game].name}` : ''} ${b.last.top.map((t) => `<i>${medals[t.place - 1] ?? ''} <b data-nobrand>${esc(t.nickname)}</b> ${chips(t)}</i>`).join(' · ')}</span>`
+        ? `<span class="last">지난 주${LEAGUE_GAMES[b.last.game] ? ` ${LEAGUE_GAMES[b.last.game].name}` : ''} ${b.last.top.map((t) => `<i>${medals[t.place - 1] ?? ''} <b data-nobrand>${esc(t.nickname)}</b> ${amount(t, b.last.game)}</i>`).join(' · ')}</span>`
         : '<span class="last">지난 주 우승자는 아직 없어요</span>';
       $('.wk').innerHTML = `<span class="left">📅 ${esc(left)}</span>${last}`;
       const tier = (place) => tierOfPlace(place, b.total);

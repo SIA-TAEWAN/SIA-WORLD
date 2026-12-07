@@ -87,7 +87,7 @@ export function showResult(result: MatchResult) {
   };
 
   if (!online) {
-    // AI 대전: 전적 +1 · 시아코인 / 하루 한도 / 기록 실패
+    // AI 대전: 전적 +1 · 해피코인 / 하루 한도 / 기록 실패
     const line = $('#rec');
     void result.aiRecord?.then((o) => {
       if (line.isConnected) line.textContent = outcomeText(o);

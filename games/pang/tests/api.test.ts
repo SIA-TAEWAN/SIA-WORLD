@@ -106,7 +106,7 @@ describe('목숨', () => {
 });
 
 describe('테마 (테스트 모드)', () => {
-  it('시아코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
+  it('해피코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
     const api = createLocalApi(mem(), 'k', () => 0, false, 110);
     expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 40, siaCoins: 110 });
     await expect(api.setTheme('gem')).rejects.toThrow('not owned');

@@ -44,7 +44,7 @@ export function missionsHtml(v, text, opt = {}) {
   const foot = v.bonus
     ? '✅ 오늘 미션 완료! 내일 새 미션이 나와요'
     : `3개 다 깨면 보너스 🪙+${bonus} (${done}/3)`;
-  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 시아코인 +${fmt(v.gained)}</div>` : '';
+  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '';
   return `<div class="sia-missions${opt.compact ? ' compact' : ''}">
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${reward}</small></div>
     <ul>${v.list.map((m) => row(m, text, v.newly.includes(m.id), reward)).join('')}</ul>

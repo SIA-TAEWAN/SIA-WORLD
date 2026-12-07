@@ -208,7 +208,7 @@ export function startApp(opts: AppOpts) {
       if (focus === 'cat') {
         const have = catProg?.have ?? Math.floor(info.cleared / 3);
         const need = catProg?.need ?? 3;
-        cond = `3지역(호랑이)까지 깨면 시아코인 80개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
+        cond = `3지역(호랑이)까지 깨면 해피코인 80개로 데려올 수 있어요 <b>(${Math.min(have, need)}/${need}지역)</b>`;
         buy = `<button class="btn primary" id="buyCat" type="button" ${have >= need ? '' : 'disabled'}>🪙 80개로 데려오기</button>`;
       } else {
         const i = ZODIAC.indexOf(focus as (typeof ZODIAC)[number]);
@@ -237,7 +237,7 @@ export function startApp(opts: AppOpts) {
         sfx('coin');
         toast('야옹이를 데려왔어요!');
       } else {
-        toast(r.reason === 'coin' ? '시아코인이 모자라요' : r.reason === 'condition' ? '3지역까지 깨면 데려올 수 있어요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '지금은 데려오지 못했어요. 잠시 뒤 다시 해 주세요');
+        toast(r.reason === 'coin' ? '해피코인이 모자라요' : r.reason === 'condition' ? '3지역까지 깨면 데려올 수 있어요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '지금은 데려오지 못했어요. 잠시 뒤 다시 해 주세요');
         if (r.reason === 'owned') catOwned = true;
       }
       renderSelect();
@@ -410,7 +410,7 @@ export function startApp(opts: AppOpts) {
   }
   $('pauseBtn').addEventListener('click', () => pauseRun());
 
-  /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 시아코인 1개) */
+  /** 판 그만두기: 그때까지의 기록을 보낸다 (서버는 실패로 본다, 해피코인 1개) */
   async function giveUp(retry: boolean) {
     const p = playing;
     // 이미 보낸 판이면 그만 (그만두기 · 다시를 빨리 두 번 누르면 두 번 보내고 판을 둘 시작하던 것)
@@ -582,7 +582,7 @@ export function startApp(opts: AppOpts) {
       if (res.lifeBack) notes.push(`<span class="life">${HEART} 목숨 +1</span>`);
       if (res.rank) notes.push(`<span>총점 ${fmt(res.total)} · ${fmt(res.rank)}위</span>`);
     }
-    if (res.gotCoin) notes.push('<span class="coin">🪙 시아코인 +1</span>');
+    if (res.gotCoin) notes.push('<span class="coin">🪙 해피코인 +1</span>');
     if (res.newUnlock) notes.push(`<span class="tag pink">새 친구! ${NICK[res.newUnlock] ?? ''}</span>`);
     if (res.title && stage === 3 && res.result === 'clear') notes.push(`<span class="tag">🏅 ${esc(res.title)}</span>`);
     box.innerHTML = notes.join('');

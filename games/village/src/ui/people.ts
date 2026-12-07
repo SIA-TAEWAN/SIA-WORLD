@@ -28,8 +28,8 @@ export function bestWorkplace(s: VillageState, id: ResidentId): Building | null 
 }
 
 /**
- * 고양이를 아직 안 산 칸 (사는 곳은 여기 하나: 조건 · 시아코인을 보고 [열기] 버튼을 낸다. 서버 buy_character 가 다시 본다)
- *   조건 미달: "땅을 3단계(14×14)까지 넓히면 열 수 있어요 · 지금 1단계"  ·  조건 통과: [시아코인 80개로 열기] (누르면 한 번 더 묻는다)
+ * 고양이를 아직 안 산 칸 (사는 곳은 여기 하나: 조건 · 해피코인을 보고 [열기] 버튼을 낸다. 서버 buy_character 가 다시 본다)
+ *   조건 미달: "땅을 3단계(14×14)까지 넓히면 열 수 있어요 · 지금 1단계"  ·  조건 통과: [해피코인 80개로 열기] (누르면 한 번 더 묻는다)
  */
 export function catLock(s: VillageState): string {
   const pr = catProgress(s);
@@ -38,7 +38,7 @@ export function catLock(s: VillageState): string {
     return `<span class="lock wide">🔒 땅을 ${pr.need}단계(${size}×${size})까지 넓히면 열 수 있어요 · 지금 ${pr.have}단계</span>`;
   }
   const lack = !s.admin && s.sia < CAT_PRICE;
-  return `<span class="p-buy"><button class="btn small primary" data-buycat ${lack ? 'disabled' : ''}>🔒 시아코인 ${CAT_PRICE}개로 열기</button>${lack ? `<small class="lack">시아코인 ${s.sia}/${CAT_PRICE}</small>` : ''}</span>`;
+  return `<span class="p-buy"><button class="btn small primary" data-buycat ${lack ? 'disabled' : ''}>🔒 해피코인 ${CAT_PRICE}개로 열기</button>${lack ? `<small class="lack">해피코인 ${s.sia}/${CAT_PRICE}</small>` : ''}</span>`;
 }
 
 /** [주민]: 십이지 열두 명 + 고양이 */

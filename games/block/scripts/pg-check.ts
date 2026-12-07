@@ -174,7 +174,7 @@ await db.query(`select public._block_mission_add($1, '{"lines":"9","cells":-5,"s
 const zs = ((await db.query('select stats from public.block_missions where user_id = $1', [u2])).rows[0] as Row).stats as Row;
 ok(zs.lines === 0 && zs.cells === 0 && zs.score === 1000000000 && zs.foo === undefined, `값 다듬기 ${JSON.stringify(zs)}`);
 
-// 업적 '받은 시아코인' = 판 코인 + 미션 보상
+// 업적 '받은 해피코인' = 판 코인 + 미션 보상
 const ach = (await db.query('select public._ach_stats($1) r', [u1])).rows[0] as Row;
 const logSum = Number(((await db.query('select coalesce(sum(amount), 0) n from public.sia_coin_logs where user_id = $1', [u1])).rows[0] as Row).n);
 ok(Number((ach.r as Row).coins) === logSum + 50, `업적 coins ${(ach.r as Row).coins} = ${logSum} + 50`);

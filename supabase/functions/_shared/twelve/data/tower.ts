@@ -1,5 +1,5 @@
 /**
- * 끝없는 탑 (PRD '전체 구조 — 끝없는 탑' · '랭킹과 시아코인').
+ * 끝없는 탑 (PRD '전체 구조 — 끝없는 탑' · '랭킹과 해피코인').
  * 층마다 짧은 전투 방 하나, 10층마다 보스. 층이 오를수록 요괴가 세지고 엽전·강화석·레어가 늘어난다.
  * 방은 층 번호만으로 정해진다 (무작위 없음). 10층씩 십이지 지형을 차례로 돈다 (1~10층 쥐의 들판 → … → 111~120층 돼지의 염라전 → 다시 처음).
  * 보상 숫자는 서버(078_twelve.sql 의 _twelve_const · twelve_tower_floor)와 같아야 한다 — `npm run sqlgen` 이 기준 값을 옮기고,
@@ -11,7 +11,7 @@ import type { GroupDef, MapDef } from './maps.ts';
 import { REGIONS, levelScale, regionOf, type MapId, type Scale } from './regions.ts';
 
 export const TOWER = {
-  /** 보스 층 · 체크포인트 간격 (10층마다 보스, 그 다음 층에서 다시 시작할 수 있다. 시아코인도 이 간격으로 1개) */
+  /** 보스 층 · 체크포인트 간격 (10층마다 보스, 그 다음 층에서 다시 시작할 수 있다. 해피코인도 이 간격으로 1개) */
   cp: 10,
   /** 정예가 나오는 층 간격 (보스 층은 빼고) */
   eliteEvery: 5,

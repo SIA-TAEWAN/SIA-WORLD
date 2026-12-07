@@ -2,7 +2,7 @@ import { UNLOCK_CONFIRM, UNLOCK_CONFIRM_MS, UNLOCK_LABEL, condText, getProgress,
 import { buyCharacter, buyMessage } from '../net/world';
 
 /**
- * 잠긴 고양이의 '시아코인 80개로 열기' 버튼.
+ * 잠긴 고양이의 '해피코인 80개로 열기' 버튼.
  * 처음 누르면 4초 동안 확인 글로 바뀌고, 그 안에 한 번 더 누르면 산다. 사는 중에는 막아 두 번 사지 않게.
  * 화면이 자주 다시 그려지므로(방 상태가 바뀔 때마다) 확인·진행 상태는 여기 모듈에 둔다.
  */
@@ -56,7 +56,7 @@ export async function pressUnlock(h: UnlockHooks): Promise<void> {
       // 조건 미달 (다른 기기와 어긋난 경우 등): 남은 조건 글로 바뀐다
       h.toast(condText(r.result.have));
       void refreshProgress();
-    } else h.toast(r.local ? '열었어요! (테스트 모드라 시아코인은 쓰지 않아요)' : await buyMessage(r.result, 'cat'));
+    } else h.toast(r.local ? '열었어요! (테스트 모드라 해피코인은 쓰지 않아요)' : await buyMessage(r.result, 'cat'));
     if (r.opened) h.opened();
   } finally {
     busy = false;
