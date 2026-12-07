@@ -12,7 +12,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => {
 export function supabaseStore(sb: SupabaseClient): Store {
   return {
     async room(id) {
-      const r = await sb.from('game_rooms').select('id,game,base_unit,status,round_no').eq('id', id).maybeSingle();
+      const r = await sb.from('game_rooms').select('id,game,base_unit,status,round_no,league_week').eq('id', id).maybeSingle();
       return must(r) as RoomRow | null;
     },
     async seats(id) {
@@ -26,6 +26,13 @@ export function supabaseStore(sb: SupabaseClient): Store {
       for (const w of (must(r) ?? []) as { user_id: string; chips: number; nyang: number }[]) {
         out[w.user_id] = Number(game === 'matgo' ? w.nyang : w.chips);
       }
+      return out;
+    },
+    async leagueStacks(week, userIds) {
+      if (!userIds.length) return {};
+      const r = await sb.from('league_entries').select('user_id,chips').eq('week', week).in('user_id', userIds);
+      const out: Record<string, number> = {};
+      for (const e of (must(r) ?? []) as { user_id: string; chips: number }[]) out[e.user_id] = Number(e.chips);
       return out;
     },
     async deck(id) {

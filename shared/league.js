@@ -1,0 +1,188 @@
+// 카지노 주간리그: 한 주(월~일, 한국 시간)마다 종목 하나 (포커 → 홀덤 → 블랙잭 차례로).
+// 참가하면 리그 전용 칩 10,000 으로 최대 10판 (지갑 칩과 별개, 충전 없음). 남은 리그 칩 순위,
+// 월요일 00:15 에 1 · 2 · 3등에게 시아코인 200 · 100 · 50.
+// SQL 20261207050049_casino_weekly_league.sql
+//   league_status()        → 이번 주 종목 · 남은 시간 · 참가자 수 · 내 리그 칩 · 판 수
+//   league_board()         → 랭킹 '주간리그' 보드 (이번 주 순위 + 지난 주 1~3등)
+//   league_notices()       → 아직 안 본 상금 (한 번만)
+//   set_league_game(v)     → 관리자: 'auto' | 'off' | 'poker' | 'holdem' | 'blackjack' (종목은 이번 주만, 판이 시작되기 전까지)
+//   league_admin_info()    → 관리자 화면용
+// 판은 카지노 테이블에서 한다: '참가하기' = games/casino/<종목>/?league=1 → games/lib/shell.ts 가 league_enter 로 리그 방에 들어간다.
+// 로비는 shared/rewards.js 가 이 모듈로 배너 · 알림 · 관리자 줄을 붙인다.
+import { supabase } from './supabase.js';
+import { ensureWeekendStyle, weekendLeftText } from './weekend.js';
+
+/** 리그 종목 → 이름 · 테이블 주소 (SIA WORLD 최상위 기준) */
+export const LEAGUE_GAMES = {
+  poker: { name: '세븐포커', emoji: '♠️', path: 'games/casino/poker/' },
+  holdem: { name: '텍사스 홀덤', emoji: '♥️', path: 'games/casino/holdem/' },
+  blackjack: { name: '블랙잭', emoji: '🃏', path: 'games/casino/blackjack/' },
+};
+/** 등수별 상금 (SQL _league_prize 와 같다) */
+export const LEAGUE_PRIZES = [200, 100, 50];
+export const LEAGUE_START_CHIPS = 10000;
+export const LEAGUE_MAX_PLAYS = 10;
+
+const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
+
+async function call(fn, args) {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+
+/** 이번 주 리그. 못 읽으면 null */
+export async function loadLeague() {
+  try {
+    const d = await call('league_status');
+    return d && typeof d === 'object' ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 랭킹 보드 → { week, game, endsAt, total, rows: [{ place, user_id, nickname, chips, plays }], mine, last } (실패하면 예외) */
+export async function loadLeagueBoard() {
+  const d = await call('league_board');
+  if (!d || typeof d !== 'object') throw new Error('no data');
+  return {
+    week: typeof d.week === 'string' ? d.week : null,
+    game: typeof d.game === 'string' ? d.game : null,
+    endsAt: d.endsAt ?? null,
+    total: Number(d.total) || 0,
+    rows: Array.isArray(d.rows) ? d.rows : [],
+    mine: d.mine && typeof d.mine === 'object' ? d.mine : null,
+    last: d.last && typeof d.last === 'object' && Array.isArray(d.last.top) ? d.last : null,
+  };
+}
+
+/** 아직 안 본 상금 [{ week, place, game, coins, chips }]. 못 읽으면 [] */
+export async function loadLeagueNotices() {
+  try {
+    const d = await call('league_notices');
+    return Array.isArray(d) ? d.filter((r) => r && typeof r.week === 'string' && Number(r.place) >= 1) : [];
+  } catch {
+    return [];
+  }
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** 상금 알림 한 줄 (로비 .notice 모양) */
+export function leagueNotice(r) {
+  const g = LEAGUE_GAMES[r.game];
+  const div = document.createElement('div');
+  div.className = 'notice';
+  div.setAttribute('role', 'status');
+  const wk = `${Number(r.week.slice(5, 7))}월 ${Number(r.week.slice(8, 10))}일 주`;
+  div.append(`${MEDALS[Number(r.place) - 1] ?? '🏆'} ${wk} 주간리그${g ? ` (${g.name})` : ''} ${r.place}등!`);
+  const small = document.createElement('small');
+  small.textContent = `🌟 상금 시아코인 +${Number(r.coins) || LEAGUE_PRIZES[Number(r.place) - 1] || 0} · 남은 리그 칩 ${fmt(r.chips)}`;
+  div.append(small);
+  return div;
+}
+
+const STYLE_ID = 'sia-league-style';
+const CSS = `
+.lg-banner .wk-tag { background: var(--accent); }
+.lg-banner .lg-me { display: block; font-size: 13px; color: var(--ink); }
+`;
+
+/**
+ * 로비 배너. 꺼졌으면 null. → { el, tick } (tick: 남은 시간 줄을 다시 쓴다 — 부르는 쪽이 1분마다)
+ * opts.isAdmin: 카지노가 닫혀 있어도 단추를 보인다 (로비와 같이)
+ */
+export function leagueBanner(st, opts = {}) {
+  if (!st || st.active !== true || !LEAGUE_GAMES[st.game]) return null;
+  ensureWeekendStyle();
+  if (!document.getElementById(STYLE_ID)) {
+    const s = document.createElement('style');
+    s.id = STYLE_ID;
+    s.textContent = CSS;
+    document.head.append(s);
+  }
+  const g = LEAGUE_GAMES[st.game];
+  const max = Number(st.maxPlays) || LEAGUE_MAX_PLAYS;
+  const me = st.me && typeof st.me === 'object' ? st.me : null;
+  const over = !!me?.over || st.settled === true;
+  const box = document.createElement('div');
+  box.className = 'wk-banner lg-banner' + (over ? ' got' : '');
+  box.setAttribute('role', 'status');
+  const tag = Object.assign(document.createElement('span'), { className: 'wk-tag', textContent: '🏆 주간리그' });
+  const txt = document.createElement('span');
+  txt.className = 'wk-txt';
+  const prizes = Array.isArray(st.prizes) && st.prizes.length === 3 ? st.prizes : LEAGUE_PRIZES;
+  txt.append(tag, document.createElement('br'), `이번 주 ${g.emoji} ${g.name} · 1~3등 시아코인 `,
+    Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }));
+  const meLine = document.createElement('small');
+  meLine.className = 'lg-me';
+  meLine.textContent = me
+    ? `내 리그 칩 ${fmt(me.chips)} · 남은 판 ${Math.max(0, max - Number(me.plays || 0))}/${max}${me.place ? ` · ${me.place}위` : ''}`
+    : `리그 칩 ${fmt(st.startChips ?? LEAGUE_START_CHIPS)}으로 최대 ${max}판 (내 칩은 그대로)`;
+  const left = document.createElement('small');
+  const tick = () => {
+    left.textContent = `⏰ ${weekendLeftText(st.endsAt)} · 참가 ${fmt(st.participants)}명`;
+  };
+  tick();
+  txt.append(meLine, left);
+  box.append(txt);
+  if (over) {
+    box.append(Object.assign(document.createElement('span'), { className: 'wk-done', textContent: '✅ 이번 주 끝' }));
+  } else if (st.open !== false || opts.isAdmin) {
+    box.append(Object.assign(document.createElement('a'), {
+      className: 'btn small primary', href: `${g.path}?league=1`, textContent: me && Number(me.plays) > 0 ? '이어하기 →' : '참가하기 →',
+    }));
+  }
+  return { el: box, tick };
+}
+
+// ---------- 관리자 ----------
+
+/** 관리자 설정 줄: 자동(차례대로) · 끄기 · 종목 지정. 관리자가 아니면 비운다 */
+export async function mountLeagueAdmin(el, isAdmin, isCurrent = () => true) {
+  if (!el) return;
+  el.replaceChildren();
+  if (!isAdmin) return;
+  let info;
+  try {
+    info = await call('league_admin_info');
+    if (!info) return;
+  } catch {
+    return;
+  }
+  if (!isCurrent()) return;
+  ensureWeekendStyle();
+  const name = (id) => LEAGUE_GAMES[id]?.name ?? id;
+  const h = Object.assign(document.createElement('h3'), { textContent: '🏆 카지노 주간리그' });
+  h.style.marginTop = '14px';
+  const p = Object.assign(document.createElement('p'), {
+    textContent: `주마다 종목 하나 (자동: 포커 → 홀덤 → 블랙잭). 리그 칩 ${fmt(LEAGUE_START_CHIPS)} · 최대 ${LEAGUE_MAX_PLAYS}판, 월요일에 1~3등 시아코인 ${LEAGUE_PRIZES.join(' · ')}.`,
+  });
+  const row = document.createElement('div');
+  row.className = 'row wk-admin';
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', '주간리그 종목');
+  const opt = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
+  sel.append(opt('auto', '자동 (주마다 차례대로)'), opt('off', '끄기'), ...Object.keys(LEAGUE_GAMES).map((id) => opt(id, `이번 주 ${name(id)}`)));
+  sel.value = typeof info.setting === 'string' ? info.setting : 'auto';
+  let saved = sel.value;
+  const hint = document.createElement('p');
+  hint.className = 'hint';
+  hint.textContent = `이번 주: ${info.current ? name(info.current) : '-'} (자동 차례 ${name(info.auto)}, 다음 주 ${name(info.next)}) · 참가 ${fmt(info.participants)}명${info.started ? ' · 판이 시작돼 종목은 못 바꿔요' : ''}`;
+  sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try {
+      await call('set_league_game', { p_value: sel.value });
+      saved = sel.value;
+      hint.textContent = '저장했어요 (고른 종목은 이번 주만, 다음 주는 자동 차례)';
+    } catch (e) {
+      sel.value = saved;
+      hint.textContent = /league started/.test(String(e?.message ?? e))
+        ? '이번 주 리그 판을 이미 한 사람이 있어 종목은 바꿀 수 없어요 (끄기는 돼요)'
+        : '저장하지 못했어요';
+    }
+    sel.disabled = false;
+  });
+  row.append(sel);
+  el.replaceChildren(h, p, row, hint);
+}
