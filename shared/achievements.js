@@ -139,7 +139,9 @@ async function rpc(fn, args) {
 
 /**
  * 업적 확인 (로비에 들어올 때). 새로 깬 업적은 서버가 적어 두고 fresh 로 돌려준다.
- * → { fresh: [id], list: [{ id, game, have, need, at }], title, stats }
+ * → { fresh: [id], list: [{ id, game, have, need, at }], title, stats, skipped }
+ * 서버는 마지막으로 센 지 10분 안이고 그 뒤 내 새 활동(판 · 게임 입장 · 출석 · 상점 · 보상)이 없으면 세지 않는다
+ * (skipped: true, fresh · list · stats 는 비어 있다 — 20261207025351_weekend_ach_checks.sql).
  */
 export async function checkAchievements() {
   const r = await rpc('check_achievements');
@@ -148,6 +150,7 @@ export async function checkAchievements() {
     list: Array.isArray(r?.list) ? r.list.filter((a) => ACHIEVEMENTS[a.id]) : [],
     title: typeof r?.title === 'string' ? r.title : null,
     stats: r?.stats && typeof r.stats === 'object' ? r.stats : {},
+    skipped: r?.skipped === true,
   };
 }
 
