@@ -1,5 +1,5 @@
 import './style.css';
-import { LOCAL_MODE, getApi } from './net/api';
+import { LOCAL_MODE, clockOffset, getApi } from './net/api';
 import { LobbyFullError, enterLobby } from './net/lobby';
 import { loadAuth, worldHome, worldSupabase, type WorldUser } from './net/world';
 import { screen } from './ui/app';
@@ -57,7 +57,8 @@ async function start() {
   // 접속 인원 채널: 정원(최대 30명)을 확인한다. 마을에 있는 동안 채널에 남아 있는다 (연결이 안 되면 확인 없이 들어간다)
   if (!LOCAL_MODE) {
     try {
-      await enterLobby(await worldSupabase(), me, Date.now());
+      // 들어온 시각은 서버 시각으로 (지난번에 잰 시계 차이): 시계가 늦은 기기가 먼저 온 사람보다 앞 순번이 되지 않게
+      await enterLobby(await worldSupabase(), me, Date.now() + clockOffset());
     } catch (e) {
       if (e instanceof LobbyFullError) {
         // 못 들어가면 받던 그림을 끊는다

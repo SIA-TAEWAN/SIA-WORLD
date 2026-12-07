@@ -135,7 +135,7 @@ async function act(user: string, op: string, args: unknown[], ids: string[] = []
   for (let i = 0; i < 4; i++) {
     let loaded;
     try {
-      loaded = await load(user, op === 'monuments' ? 'always' : op === 'state' ? 'locked' : null);
+      loaded = await load(user, op === 'monuments' ? 'always' : op === 'state' && args[0] === true ? 'locked' : null);
     } catch (e) {
       return { error: (e as Error).message };
     }

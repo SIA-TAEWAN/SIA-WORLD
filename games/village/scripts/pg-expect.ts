@@ -81,7 +81,8 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
       return id;
     },
     // 다른 게임의 기록은 a 에게만 (m 은 기록 없음)
-    stats: op === 'state' || op === 'monuments' ? (who === 'a' ? stats : noStats()) : undefined,
+    // village-action 과 같이: 기록은 들어올 때(state [true]) · [기념물] 화면에서만 읽는다
+    stats: (op === 'state' && args[0] === true) || op === 'monuments' ? (who === 'a' ? stats : noStats()) : undefined,
     me: ME[who],
     other: target && target !== who ? view(st[target], t) : null,
     roll,

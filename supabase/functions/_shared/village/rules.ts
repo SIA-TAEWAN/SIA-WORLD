@@ -3,7 +3,7 @@ import {
   UPGRADE_EXP, UPGRADE_SEC, FEAST_TABLE, FISH, SPECIALTIES, fishOf, isSpecialty, popularOf, tablePct, kstDay, kstMonth, pricePct, seoriCap, type FishId, type ResId, type Resources, type SpecialtyId,
 } from './balance.ts';
 import { MONUMENTS, type GameStats } from './monuments.ts';
-import { BUILDING, CHARCOAL_PAY, FREE_N, NEEDS, ONLY_MONTH, PROP_TOTAL, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
+import { BUILDING, BUILDINGS, CHARCOAL_PAY, FREE_N, NEEDS, ONLY_MONTH, PROP_TOTAL, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
 import { COUNTED, GOALS, type GoalDef } from './goals.ts';
 import {
   AFF_BONUS, ASKS, CAT_BONUS, CAT_LAND_STAGE, CAT_PRICE, DRAGON_BONUS, FAV_CHANCE, FAV_PCT, FISH_LOVER, FRUIT_IDS, SPEC_FAV, RATE_WORKERS, REQ, RESIDENT, RESIDENTS, TASKS, affLevel, isResidentId, mix, type ResidentId,
@@ -247,6 +247,10 @@ export const FREE: Cost = { rice: 0, wood: 0, stone: 0, coin: 0 };
 export const payOf = (s: VillageState, c: Cost): Cost => (s.admin ? FREE : c);
 export const siaOf = (s: VillageState, n: number): number => (s.admin ? 0 : n);
 /** 하나 더 가질 수 있나 (관리자는 마을 회관 말고는 제한이 없다) */
+/** 다 키운 마을인가: 더 지을 수 있는 건물(일반 · 특별)도, 최고 레벨이 아닌 건물도 없다 */
+export const nothingToBuild = (s: VillageState): boolean =>
+  !BUILDINGS.some((d) => (d.kind === 'main' || d.kind === 'special') && canHaveMore(s, d.id)) &&
+  s.buildings.every((b) => !upgradable(b.type) || b.level >= CONST.building_max_level);
 export const canHaveMore = (s: VillageState, type: BuildingType): boolean =>
   (s.admin && type !== 'hall') || (countOf(s, type) < countCap(s, type) && (!isProp(type) || propLeft(s) > 0));
 /** 소품을 더 가질 수 있는 개수 (모든 소품 합쳐 PROP_TOTAL, 보관함에 든 것도 센다) */
@@ -405,7 +409,8 @@ function accrued(s: VillageState, b: Building, now: number): { units: number; ne
   const used = b.collectedAt + Math.ceil((base * 3600) / rate) * 1000;
   const p = s.profile;
   const over = Math.max(0, Math.floor((Math.min(fin, p.feastUntil) - Math.max(b.collectedAt, p.feastFrom)) / 1000));
-  const extra = Math.floor((over * rate * p.feastPct) / 360000);
+  // 반올림 (자주 거두면 버림으로 잔치 몫이 0 이 되던 것 — 12-07 검사)
+  const extra = Math.floor((over * rate * p.feastPct + 180000) / 360000);
   return { units: Math.min(b.banked + base + extra, storedMax(s, b)), next: Math.min(now, used + (now - fin)) };
 }
 /** 보통 때 쌓이는 최대 양 = 최대 시간 × 시간당 생산량 (잔치·적어 둔 양이 없을 때 가득 찬 양. 화면에 보이는 "최대 n시간 분량") */
@@ -704,7 +709,8 @@ export function build(s: VillageState, type: string, x: number, y: number, now: 
   s.sia -= sia;
   const b: Building = { id, type, level: 1, x, y, state: 'building', finishAt: now + buildSec(s, type) * 1000, startAt: now, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 };
   s.buildings.push(b);
-  if (d.buildSec > 0) progress(s, 'construct', '', 1);
+  // 오늘의 할 일 '짓기'는 장식물을 세지 않는다 — 더 지을 것도 올릴 것도 없는 다 키운 마을만 장식물도 센다 (12-07 검사)
+  if (d.buildSec > 0 || nothingToBuild(s)) progress(s, 'construct', '', 1);
   // 0초짜리(장식물 · 길)는 바로 끝난다
   settle(s, now);
   return b;

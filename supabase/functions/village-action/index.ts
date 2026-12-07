@@ -44,8 +44,11 @@ const TWO = new Set(['seori', 'seori_look']);
 const roll100 = () => crypto.getRandomValues(new Uint32Array(1))[0] % 100;
 /** 낚시의 입질까지 ms (서버에서만 뽑는다) */
 const biteMs = () => CONST.fish_bite_min + (crypto.getRandomValues(new Uint32Array(1))[0] % (CONST.fish_bite_max - CONST.fish_bite_min + 1));
-/** 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load) */
-const statsOf = (action: string) => (action === 'monuments' ? 'always' : action === 'state' ? 'locked' : null);
+/**
+ * 기념물 조건(다른 게임의 기록)을 읽을까: [기념물] 화면은 늘, 들어올 때(entry)의 마을 읽기는 아직 안 열린 기념물이 있을 때만 (village_load).
+ * 1분마다 하는 다시 읽기에서는 읽지 않는다 (사용자마다 20개 가까운 표를 매분 세던 것 — 12-07 검사)
+ */
+const statsOf = (action: string, args: unknown[]) => (action === 'monuments' ? 'always' : action === 'state' && isEntry(action, args) ? 'locked' : null);
 
 /** 'conflict' 로 다시 할 때 잠깐 쉰다 (동시에 들어온 요청끼리 같은 박자로 계속 부딪히지 않게) */
 const pause = (attempt: number) => new Promise((ok) => setTimeout(ok, 30 + Math.random() * 60 * (attempt + 1)));
@@ -70,14 +73,14 @@ Deno.serve(async (req) => {
     const target = TWO.has(action) && UUID_RE.test(arg0) && arg0 !== userId ? arg0 : null;
 
     for (let attempt = 0; attempt < 4; attempt++) {
-      const { data: loaded, error: loadErr } = await sb.rpc('village_load', { p_user: userId, p_stats: statsOf(action) });
+      const { data: loaded, error: loadErr } = await sb.rpc('village_load', { p_user: userId, p_stats: statsOf(action, args) });
       if (loadErr) {
         if (loadErr.message === 'need login') return json({ error: 'need login' }, 401);
         // 189: 닫힌 게임 (관리자가 아니면) — 규칙의 거절처럼 400
         if (loadErr.message === 'game closed') return json({ error: 'game closed' }, 400);
         throw new Error(loadErr.message);
       }
-      const t = Number(loaded?.state?.now);
+      let t = Number(loaded?.state?.now);
       if (!Number.isSafeInteger(t)) throw new Error('bad load');
 
       // 서리: 상대 마을 (없는 마을이면 null)
@@ -86,6 +89,9 @@ Deno.serve(async (req) => {
         const { data, error } = await sb.rpc('village_load_target', { p_user: target });
         if (error) throw new Error(error.message);
         other = data ?? null;
+        // 상대 마을은 조금 뒤에 읽었다: 두 마을을 그 늦은 시각으로 정리한다 (그 사이 상대가 거둔 것보다 이른 시각으로 되돌리지 않게)
+        const tt = Number((other?.state as { now?: unknown } | undefined)?.now);
+        if (Number.isSafeInteger(tt) && tt > t) t = tt;
       }
 
       let r;

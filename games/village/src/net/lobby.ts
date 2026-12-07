@@ -59,7 +59,8 @@ export async function enterLobby(sb: SupabaseClient, me: { id: string; name: str
   /** 내 자리가 들어간 인원 목록을 받으면 부른다 (그 전에 들어와 있던 사람은 채널에 들어갈 때 함께 온다) */
   let seenMe: (() => void) | null = null;
   ch.on('presence', { event: 'sync' }, () => {
-    members = Object.entries(ch.presenceState<{ meta: { seen: number } }>()).map(([key, metas]) => ({ key, meta: metas[metas.length - 1]?.meta }));
+    // 같은 계정의 탭마다 하나씩 넘긴다: lobbyOrder 가 그중 가장 이른 것을 고른다
+    members = Object.entries(ch.presenceState<{ meta: { seen: number } }>()).flatMap(([key, metas]) => metas.map((m) => ({ key, meta: m?.meta })));
     if (members.some((m) => m.key === me.id)) seenMe?.();
   });
   const ok = await new Promise<boolean>((resolve) => {
