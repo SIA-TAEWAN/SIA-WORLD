@@ -12,7 +12,7 @@
  * 시간이 다 되면 방장이 대신 넣는다: 명령 → ['e'], 습격 고르기 → ['r', 0], 요새 · 열차 → ['f'|'t', ''] (빈 기록 = 실패).
  * 전투 · 액션 씨앗은 지도 상태가 정한다 (pending.seed). 요새 공격은 보통 배치, 수도 요새는 어려움 배치.
  */
-import { LOG_CAP, WAR_RULES, type Side, type Difficulty, MAP } from './config.ts';
+import { LOG_CAP, WAR_RULES_OK, type Side, type Difficulty, MAP } from './config.ts';
 import { battleForces, createMap, decideRaid, order, resign, resolveBattle, resolveFort, resolveTrain, MapError, REGIONS, isFort, type MapState, type Pending } from './map.ts';
 import { BTL, createBattle, stepBattle, type BattleConfig, type BattleResult } from './battle.ts';
 import { autoBattle } from './autobattle.ts';
@@ -214,7 +214,8 @@ export function replayDuel(setup: DuelSetup, acts: unknown): DuelResult {
 
 /** war-finish 1:1 검증: 규칙 판본 · 기록 크기를 확인하고 다시 돌린다 */
 export function verifyDuel(setup: DuelSetup, report: { rules: unknown; log: unknown }): DuelResult {
-  if (report.rules !== WAR_RULES) throw new VerifyError('old rules');
+  // 1:1 은 AI 가 없어 규칙 6 · 7 이 똑같이 다시 돌아간다 (config.ts WAR_RULES_OK)
+  if (typeof report.rules !== 'number' || !WAR_RULES_OK.includes(report.rules)) throw new VerifyError('old rules');
   if (JSON.stringify(report.log ?? null).length > LOG_CAP.json * 2) throw new VerifyError('too long');
   return replayDuel(setup, report.log);
 }
@@ -244,7 +245,7 @@ export const PVP_ROOM = /^[a-z0-9]{4,24}:[0-9]{1,16}$/;
  */
 export function checkPvpReport(body: unknown, userId: string): PvpCheck {
   const b = (body ?? {}) as Partial<PvpReport>;
-  if (b.rules !== WAR_RULES) return { ok: false, error: 'old rules', status: 409 };
+  if (typeof b.rules !== 'number' || !WAR_RULES_OK.includes(b.rules)) return { ok: false, error: 'old rules', status: 409 };
   const room = typeof b.room === 'string' && PVP_ROOM.test(b.room) ? b.room : null;
   const seed = Number.isInteger(b.seed) && (b.seed as number) >= 0 && (b.seed as number) < 2 ** 31 ? (b.seed as number) : null;
   const pl = Array.isArray(b.players) && b.players.length === 2 && b.players.every((p) => typeof p === 'string' && UUID.test(p)) ? (b.players as [string, string]) : null;

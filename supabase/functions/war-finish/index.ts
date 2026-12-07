@@ -15,7 +15,8 @@
  *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 시아코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { VerifyError, WAR_RULES, verifySolo } from '../_shared/war/run.ts';
+import { VerifyError, verifySolo } from '../_shared/war/run.ts';
+import { WAR_RULES_OK } from '../_shared/war/config.ts';
 import { PVP_ROOM, checkPvpReport } from '../_shared/war/duel.ts';
 import type { Difficulty, Side } from '../_shared/war/config.ts';
 
@@ -57,7 +58,8 @@ Deno.serve(async (req) => {
       const { data: m, error: mErr } = await sb.from('war_pvp_matches').select('blue, red, seed, rules, joined_at').eq('room_key', room).maybeSingle();
       if (mErr) throw new Error(mErr.message);
       if (!m) return json({ error: 'no game' }, 404);
-      if (m.rules !== WAR_RULES) return json({ error: 'old rules' }, 409);
+      // 1:1 은 AI 가 없어 규칙 6 · 7 이 똑같이 다시 돌아간다 (config.ts WAR_RULES_OK)
+      if (!WAR_RULES_OK.includes(m.rules)) return json({ error: 'old rules' }, 409);
       if (!m.joined_at) return json({ error: 'not joined' }, 409);
       // 씨앗 · 두 사람은 서버가 정한 것 (기기가 보낸 것은 쓰지 않는다)
       const c = checkPvpReport({ ...body, seed: m.seed, players: [m.blue, m.red] }, userId);
@@ -71,7 +73,9 @@ Deno.serve(async (req) => {
       const d = (data ?? {}) as Record<string, unknown>;
       return json({ recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, ...info });
     }
-    if (body?.rules !== WAR_RULES) return json({ error: 'old rules' }, 409);
+    // 규칙 6 으로 시작한 판(저장해 둔 판 · 배포 때 두던 탭)은 예전 AI 로 다시 돌린다 (run.ts verifySolo).
+    // war_runs 에 판본을 따로 적지 않아 기기가 보낸 판본을 믿는다 (친목용: 조작 방지는 가볍게 — 6 을 골라도 예전 AI 와 싸우는 것뿐)
+    if (!WAR_RULES_OK.includes(body?.rules)) return json({ error: 'old rules' }, 409);
     const runId = typeof body?.runId === 'string' && /^[0-9a-f-]{36}$/i.test(body.runId) ? (body.runId as string) : null;
     if (!runId) return json({ error: 'bad run' }, 400);
 

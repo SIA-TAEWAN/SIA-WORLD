@@ -120,10 +120,11 @@ export interface WarApi {
   pvpFinish(report: PvpReport, me: string): Promise<PvpResult | null>;
   state(): Promise<WarInfo>;
   start(difficulty: Difficulty, side: Side, general: string): Promise<StartResult>;
-  save(run: string, acts: SoloAct[]): Promise<boolean>;
+  /** rules = 이 판을 시작한 규칙 판본 (기본 WAR_RULES — 규칙 6 으로 저장해 둔 판은 6 으로 이어 간다) */
+  save(run: string, acts: SoloAct[], rules?: number): Promise<boolean>;
   /** 저장해 둔 안 끝난 판 (war_load, 없으면 null) */
   load(): Promise<SavedRun | null>;
-  finish(run: string, acts: SoloAct[]): Promise<FinishResult | null>;
+  finish(run: string, acts: SoloAct[], rules?: number): Promise<FinishResult | null>;
   pendingCount(): number;
   ownedCat(): Promise<boolean | null>;
   catProgress(): Promise<{ have: number; need: number } | null>;
@@ -299,17 +300,17 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       if (!run) throw new Error('no run');
       return { run, seed: num(d.seed) };
     },
-    async save(run, acts) {
+    async save(run, acts, rules = WAR_RULES) {
       try {
-        await call('war_save', { p_run: run, p_log: packSaved(acts) });
+        await call('war_save', { p_run: run, p_log: packSaved(acts, rules) });
         return true;
       } catch { return false; }
     },
     async load() {
       return normalizeSaved(await call('war_load'));
     },
-    async finish(run, acts) {
-      writePending([...readPending().filter(x => x.run !== run), { run, log: acts, rules: WAR_RULES }]);
+    async finish(run, acts, rules = WAR_RULES) {
+      writePending([...readPending().filter(x => x.run !== run), { run, log: acts, rules }]);
       await flush().catch(() => 0);
       const out = results.get(run);
       results.delete(run);
@@ -431,10 +432,10 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       write(r);
       return { run, seed };
     },
-    async save(run, acts) {
+    async save(run, acts, rules = WAR_RULES) {
       const r = read();
       const x = r.runs[run];
-      const packed = packSaved(acts);
+      const packed = packSaved(acts, rules);
       if (!x || JSON.stringify(packed).length > LOG_CAP.json) return false;
       x.acts = packed;
       x.savedAt = new Date(now()).toISOString();
@@ -444,13 +445,13 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
     async load() {
       return savedOf(read());
     },
-    async finish(run, acts) {
+    async finish(run, acts, rules = WAR_RULES) {
       const r = read();
       const x = r.runs[run];
       if (!x) return rejected('no run');
       let v;
       try {
-        v = verifySolo({ seed: x.seed, difficulty: x.difficulty, side: x.side }, { rules: WAR_RULES, log: acts });
+        v = verifySolo({ seed: x.seed, difficulty: x.difficulty, side: x.side }, { rules, log: acts });
       } catch (e) {
         if (e instanceof VerifyError) { delete r.runs[run]; write(r); return rejected(e.message); }
         throw e;

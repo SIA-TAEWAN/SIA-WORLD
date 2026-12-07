@@ -8,6 +8,17 @@
  *   actionBot 요새 공격 · 열차 습격 자동 플레이 (검사 · 밸런스 확인용).
  *   defenseBot 요새 지키기 · 열차 지키기 자동 플레이 (검사 · 밸런스 확인용).
  * AI 는 자기 Rng 를 따로 가진다 (전투 · 지도 난수를 건드리지 않는다).
+ *
+ * AI 판본 (gen, WAR_RULES 7 부터 2 — config.ts aiGenOf): 1 = 예전 그대로 (규칙 6 으로 시작한 판을 다시 돌릴 때), 2 = 사람처럼:
+ *   - 성향 (Persona, 판마다 씨앗으로): attack 공격형 (덜 재고 앞으로) · defend 수비형 (수도 · 힘을 아끼고 기다린다) ·
+ *     sneak 기습형 (배 · 습격 · 지키지 않는 땅, 전투에서는 기병으로 돌아 들어가기). 지도와 그 판의 전투가 같은 성향을 쓴다.
+ *   - 형세: 내 힘이 적의 80 % 밑이면 모으기 (뭉치고 수도 쪽으로, 공격 기준을 올림), 130 % 위면 몰아치기.
+ *     전투에서는 70 % 밑이면 보병을 포 쪽으로 물려 버티고, 140 % 위면 바짝 다가가 기병까지 몰아친다.
+ *   - 지도에서 사람의 약한 곳 (적 부대가 지키지 않는 땅, 옆에도 적이 약한 곳) 을 노린다.
+ *   - 반응 지연 · 판단 실수 (쉬움일수록 많이): 지도는 차례마다 수도 위협을 늦게 알아채기 · 부대마다 무리한 공격이나 머뭇거림,
+ *     전투는 판단 간격이 들쭉날쭉 · 가끔 너무 이른 돌진 · 머뭇거림 · 빗나간 조준.
+ *   어려움은 실수가 거의 없고 성향 차이도 절반, 모으기는 뭉치기만 (공격 기준 · 빈 땅 · 배는 그대로) — 예전보다 약해지지 않게
+ *   (games/war/scripts/sweep.ts ⑩: 판본 1 ↔ 2 비교).
  */
 import { BUY, BUY_ARMY, MAP, type BuyKind, type Difficulty, type Force, type Side, FP } from './config.ts';
 import {
@@ -17,7 +28,7 @@ import {
 import { AUTO, autoBattle, forcePower } from './autobattle.ts';
 import { ART, CAV, INF } from './config.ts';
 import {
-  BTL, DOWN, FORM, GO, RETREAT, ST, UP, VOLLEY, aliveCount, densestLane, formBits, laneWith, shellFall, shellLanding, tlaneBits,
+  BACK, BTL, DOWN, FORM, GO, RETREAT, ST, UP, VOLLEY, aliveCount, densestLane, formBits, laneWith, shellFall, shellLanding, tlaneBits,
   type Battle, type Shell, type Soldier,
 } from './battle.ts';
 import { ACT, A_DUCK, A_JUMP, A_LEFT, A_PUNCH, A_RIGHT, DEF, stepAction, type ActionSim, type Obstacle } from './action.ts';
@@ -37,16 +48,63 @@ export const MAP_AI = {
 
 
 
+/** AI 성향 (판본 2): 공격형 · 수비형 · 기습형 */
+export type Persona = 'attack' | 'defend' | 'sneak';
+export const PERSONAS: readonly Persona[] = ['attack', 'defend', 'sneak'];
+/** 씨앗으로 정하는 성향 (AI 의 Rng 를 건드리지 않는다) */
+export const personaOf = (seed: number): Persona => PERSONAS[mixSeed(seed, 0x5e7a) % 3];
+export const PERSONA_NAME: Record<Persona, string> = { attack: '공격형', defend: '수비형', sneak: '기습형' };
+
+/** 지도 AI 판본 2 숫자 */
+export const MAP_AI2 = {
+  /** 이번 차례 수도 위협을 늦게 알아챌 확률 (%) — 반응 지연 */
+  lateNotice: { easy: 45, normal: 15, hard: 0 } as Record<Difficulty, number>,
+  /** 부대마다 판단 실수 (%): 반은 무리한 공격 (기준 −30), 반은 머뭇거림 (이번 차례 그대로) */
+  slip: { easy: 22, normal: 7, hard: 1 } as Record<Difficulty, number>,
+  /** 지키는 적 부대가 없는 적 땅 (사람의 약한 곳) 덤 */
+  weak: { easy: 4, normal: 10, hard: 14 } as Record<Difficulty, number>,
+  /** 형세: 내 힘 × 100 / 적 힘 이 밑이면 모으기, 위면 몰아치기 */
+  regroupPct: 80,
+  pushPct: 130,
+  /** 성향: 공격 기준 덤 (%) · 앞으로 가는 점수 (%) · 배 · 습격 확률 덤 (%) — 어려움은 절반만 */
+  persona: {
+    attack: { need: -10, progress: 130, ship: 0, raid: 0 },
+    defend: { need: 12, progress: 75, ship: -10, raid: -15 },
+    sneak: { need: 0, progress: 100, ship: 35, raid: 20 },
+  } as Record<Persona, { need: number; progress: number; ship: number; raid: number }>,
+};
+
+export interface AiOptions {
+  /** AI 판본 (기본 2 = 사람처럼, 1 = 예전 — 규칙 6 판 다시 돌리기) */
+  gen?: 1 | 2;
+  /** 성향 (기본 = 씨앗으로) */
+  persona?: Persona;
+}
+
 export class MapAi {
   rng: Rng;
   private key = '';
   private done = new Set<number>();
   side: Side;
   diff: Difficulty;
-  constructor(side: Side, diff: Difficulty, seed: number) {
+  readonly gen: 1 | 2;
+  readonly persona: Persona;
+  /** 이번 차례 형세 (판본 2): regroup 모으기 · even · push 몰아치기 */
+  mood: 'regroup' | 'even' | 'push' = 'even';
+  /** 이번 차례 수도 위협을 못 알아챘다 (판본 2, 반응 지연) */
+  private late = false;
+  constructor(side: Side, diff: Difficulty, seed: number, opts: AiOptions = {}) {
     this.side = side;
     this.diff = diff;
     this.rng = new Rng(seed);
+    this.gen = opts.gen ?? 2;
+    this.persona = opts.persona ?? personaOf(seed);
+  }
+
+  /** 성향 숫자 (어려움은 절반만) */
+  private pv(k: 'need' | 'ship' | 'raid'): number {
+    const v = MAP_AI2.persona[this.persona][k];
+    return this.diff === 'hard' ? Math.trunc(v / 2) : v;
   }
 
   /** 지금 명령 하나 (s.pending 이 이 진영의 orders 일 때) */
@@ -55,6 +113,13 @@ export class MapAi {
     if (key !== this.key) {
       this.key = key;
       this.done.clear();
+      if (this.gen >= 2) {
+        const mine = this.power(s, this.side);
+        const theirs = Math.max(1, this.power(s, (1 - this.side) as Side));
+        const r = Math.trunc((mine * 100) / theirs);
+        this.mood = r < MAP_AI2.regroupPct ? 'regroup' : r > MAP_AI2.pushPct ? 'push' : 'even';
+        this.late = this.rng.chance(MAP_AI2.lateNotice[this.diff]);
+      }
     }
     const buy = this.buyOrder(s);
     if (buy) return buy;
@@ -80,9 +145,12 @@ export class MapAi {
    * (진영 차례가 턴마다 엇갈려 적이 두 번 잇달아 움직일 수 있다)
    */
   private capThreat(s: MapState): number {
+    // 판본 2: 반응 지연 — 이번 차례는 위협을 못 알아챘다
+    if (this.gen >= 2 && this.late) return 0;
     const capM = CAPITAL[this.side];
     const enemy = (1 - this.side) as Side;
-    const far = this.diff === 'easy' ? 0 : 3;
+    // 판본 2 수비형: 한 걸음 더 멀리까지 살핀다
+    const far = (this.diff === 'easy' ? 0 : 3) + (this.gen >= 2 && this.persona === 'defend' ? 1 : 0);
     // 바닷가의 적 부대는 배로 수도 옆 바닷가에 내릴 수 있다
     const coastNear = REGIONS.some((r) => r.coast && DIST[capM][r.id] === 1);
     const land = armiesOf(s, enemy).filter((e) => DIST[capM][e.region] <= far || reachable(s, e).some(([t]) => t === capM)
@@ -141,7 +209,13 @@ export class MapAi {
     return null;
   }
 
+  /** 한 진영의 모든 힘 (바다 위 포함) */
+  private power(s: MapState, side: Side): number {
+    return [...armiesOf(s, side), ...s.sea.filter((a) => a.side === side)].reduce((n, a) => n + forcePower(a), 0);
+  }
+
   raid(_s: MapState): boolean {
+    if (this.gen >= 2) return this.rng.chance(Math.max(0, Math.min(100, MAP_AI.raidPct[this.diff] + this.pv('raid'))));
     return this.rng.chance(MAP_AI.raidPct[this.diff]);
   }
 
@@ -152,6 +226,21 @@ export class MapAi {
     const capM = CAPITAL[side];
     const dE = DIST[capE];
     const myP = forcePower(a);
+    const gen2 = this.gen >= 2;
+    // 공격에 필요한 힘 비율: 판본 2 는 성향 · 형세 · 판단 실수로 달라진다
+    let need = MAP_AI.attackNeed[this.diff];
+    if (gen2) {
+      need += this.pv('need') + (this.mood === 'regroup' ? (this.diff === 'hard' ? 0 : 20) : this.mood === 'push' ? -10 : 0);
+      if (this.rng.chance(MAP_AI2.slip[this.diff])) {
+        // 판단 실수: 반은 무리한 공격, 반은 머뭇거림 (이 부대는 이번 차례 그대로)
+        if (this.rng.chance(50)) need -= 30;
+        else return null;
+      }
+    }
+    // 앞으로 가는 점수 (%): 성향 × 형세
+    const progressPct = gen2
+      ? Math.trunc((MAP_AI2.persona[this.persona].progress * (this.mood === 'regroup' ? (this.diff === 'hard' ? 100 : 60) : this.mood === 'push' ? 140 : 100)) / 100)
+      : 100;
     // 다음 차례에 내 수도에 닿을 수 있는 적 부대의 힘
     const threat = this.capThreat(s);
     const guard = this.diff !== 'easy' && a.region === capM && threat > 0 && armiesAt(s, capM, side).length === 1;
@@ -168,7 +257,7 @@ export class MapAi {
     // 어려움: 이길 수 없는 적 부대가 막은 곳을 빼고 잰 적 수도까지 걸음 — 가운데가 막히면 북쪽 산길(규칙 6)로 돌아간다
     let dGo: readonly number[] = dE;
     if (this.diff === 'hard') {
-      const blocked = new Set(REGIONS.filter((r) => r.id !== capE && armiesAt(s, r.id, enemy).length && ratioAt(r.id) < MAP_AI.attackNeed[this.diff]).map((r) => r.id));
+      const blocked = new Set(REGIONS.filter((r) => r.id !== capE && armiesAt(s, r.id, enemy).length && ratioAt(r.id) < (gen2 ? need : MAP_AI.attackNeed[this.diff])).map((r) => r.id));
       if (blocked.size) {
         const d = REGIONS.map(() => 99);
         d[capE] = 0;
@@ -194,14 +283,31 @@ export class MapAi {
       let score: number;
       if (def.length) {
         const ratio = ratioAt(to);
-        if (ratio < MAP_AI.attackNeed[this.diff]) continue;
+        if (ratio < need) continue;
         score = 60 + Math.trunc(Math.min(ratio, 300) / 5) + st + (to === capE ? 500 : 0);
+        if (gen2 && this.mood === 'push') score += 10;
       } else if (to === capE) score = 1000;
       else if (s.owner[to] === enemy && isFort(to)) score = 25 + Math.trunc(MAP.aiFortPct[this.diff] / 3) + st;
-      else if (s.owner[to] !== side) score = 45 + st + (st ? 5 : 0) + (s.owner[to] === enemy ? 10 : 0);
-      else {
+      else if (s.owner[to] !== side) {
+        score = 45 + st + (st ? 5 : 0) + (s.owner[to] === enemy ? 10 : 0);
+        if (gen2) {
+          // 사람의 약한 곳: 지키는 적 부대가 없고 옆의 적도 약한 적 땅
+          if (s.owner[to] === enemy) {
+            const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
+            const w = MAP_AI2.weak[this.diff] * (this.persona === 'sneak' ? 3 : 2);
+            if (near === 0) score += Math.trunc(w / 2);
+            else if (near * 100 < myP * 50) score += Math.trunc(w / 4);
+          }
+          if (this.mood === 'regroup' && this.diff !== 'hard') score -= 15; // 어려움은 모으면서도 빈 땅은 먹는다
+        }
+      } else {
         const progress = dGo[a.region] - dGo[to];
-        score = to === capM && capEmpty && threat > 0 && this.diff !== 'easy' ? 200 : progress > 0 ? 8 * progress + 4 : -1;
+        score = to === capM && capEmpty && threat > 0 && this.diff !== 'easy' ? 200 : progress > 0 ? Math.trunc(((8 * progress + 4) * progressPct) / 100) : -1;
+        if (gen2 && this.mood === 'regroup' && score < 200) {
+          // 모으기: 내 다른 부대가 있는 곳 · 수도 쪽으로
+          if (armiesAt(s, to, side).some((x) => x.id !== a.id)) score = Math.max(score, 0) + 12;
+          else if (DIST[capM][to] < DIST[capM][a.region]) score = Math.max(score, 0) + 8;
+        }
         if (score < 0) continue;
       }
       if (guard && to !== capE) continue;
@@ -218,12 +324,13 @@ export class MapAi {
       }
     }
     // 배: 적이 약하게 지키는 바닷가 (다음 차례에 내린다)
-    const ships = guard ? [] : shipTargets(s, a);
-    if (ships.length && MAP_AI.shipPct[this.diff] > 0 && this.rng.chance(MAP_AI.shipPct[this.diff])) {
+    const ships = guard || (gen2 && this.mood === 'regroup' && this.diff !== 'hard') ? [] : shipTargets(s, a);
+    const shipPct = gen2 ? Math.max(0, Math.min(100, MAP_AI.shipPct[this.diff] + this.pv('ship'))) : MAP_AI.shipPct[this.diff];
+    if (ships.length && shipPct > 0 && this.rng.chance(shipPct)) {
       for (const to of ships.sort((x, y) => dE[x] - dE[y] || mirrorKey(side, x) - mirrorKey(side, y))) {
         // 적 수도 옆 바닷가로만 (규칙 6 의 북쪽 끝 설원은 배로 가 봐야 산길 끝이라 헛걸음 — 예전 12지역과 같은 판단)
         if (s.owner[to] === side || dE[to] > 1) continue;
-        if (armiesAt(s, to, enemy).length && ratioAt(to) < MAP_AI.attackNeed[this.diff] + 30) continue;
+        if (armiesAt(s, to, enemy).length && ratioAt(to) < need + 30) continue;
         const near = ADJ[to].reduce((n, r) => n + armiesAt(s, r, enemy).reduce((m, e) => m + forcePower(e), 0), 0);
         if (near * 100 > myP * 80) continue;
         // 위에서 적 수도 옆(dE 1)만 남겼으니 +25 는 늘 붙는다
@@ -242,9 +349,9 @@ export class MapAi {
  * AI 끼리 한 판 (밸런스 확인 · 검사용): 지도는 MapAi 둘, 전투는 자동 전투(autoBattle), 요새 · 열차 습격은 그 쪽 난이도 확률.
  * 결과 = 끝난 상태.
  */
-export function aiMapGame(seed: number, diffs: [Difficulty, Difficulty], opts: { events?: boolean } = {}): MapState {
+export function aiMapGame(seed: number, diffs: [Difficulty, Difficulty], opts: { events?: boolean; gens?: [1 | 2, 1 | 2] } = {}): MapState {
   const s = createMap(seed, opts);
-  const ai = [new MapAi(0, diffs[0], mixSeed(seed, 21)), new MapAi(1, diffs[1], mixSeed(seed, 22))];
+  const ai = [new MapAi(0, diffs[0], mixSeed(seed, 21), { gen: opts.gens?.[0] }), new MapAi(1, diffs[1], mixSeed(seed, 22), { gen: opts.gens?.[1] })];
   for (let guard = 0; guard < 100000 && s.winner === null; guard++) {
     const p = s.pending;
     if (p.k === 'orders') order(s, p.side, ai[p.side].nextOrder(s));
@@ -269,6 +376,24 @@ export const BATTLE_AI = {
   retreatPct: { easy: 0, normal: 20, hard: 25 } as Record<Difficulty, number>,
 };
 
+/** 전투 AI 판본 2 숫자 */
+export const BATTLE_AI2 = {
+  /** 판단 간격 (틱) = think + 0~jitter (반응이 들쭉날쭉) */
+  think: { easy: 28, normal: 12, hard: 5 } as Record<Difficulty, number>,
+  jitter: { easy: 30, normal: 8, hard: 2 } as Record<Difficulty, number>,
+  /** 판단마다 실수 (%): 너무 이른 돌진 · 머뭇거림 · 빗나간 조준 (오차 ×3) */
+  err: { easy: 25, normal: 4, hard: 0 } as Record<Difficulty, number>,
+  /** 형세: 내 힘 × 100 / 적 힘 이 밑이면 물러나 버티기, 위면 몰아치기 */
+  fallPct: 70,
+  pushPct: 140,
+  /** 성향: 보병이 다가가는 사거리 % · 기병을 빈 줄로 돌리기 (보통도) · 기병을 더 쉽게 보내기 */
+  persona: {
+    attack: { range: 75, flank: false, loose: true },
+    defend: { range: 95, flank: false, loose: false },
+    sneak: { range: 85, flank: true, loose: false },
+  } as Record<Persona, { range: number; flank: boolean; loose: boolean }>,
+};
+
 const ICAV = 1;
 
 /**
@@ -284,6 +409,8 @@ export class BattleAi {
   private nextT = 0;
   private plan: 'inf' | 'cav' | 'art' | 'retreat' = 'inf';
   private advance = false;
+  /** 보병이 뒤로 걷는다 (판본 2, 불리할 때 포 쪽으로 물러나 모으기) */
+  private back = false;
   private target = 45;
   /** 포탄 줄 · 보병 대형 (늘 같이 보낸다, 쉬움은 안 보냄) */
   private lane = BTL.art.lane;
@@ -295,18 +422,26 @@ export class BattleAi {
   diff: Difficulty;
   /** 힘이 많이 밀리면 스스로 후퇴하는가 (사람 자리를 대신 싸우는 자동 = false — 후퇴는 사람이 정한다) */
   private canRetreat: boolean;
-  constructor(team: 0 | 1, diff: Difficulty, seed: number, opts: { retreat?: boolean } = {}) {
+  readonly gen: 1 | 2;
+  readonly persona: Persona;
+  /** 이번 판단의 형세 (판본 2) */
+  mood: 'fall' | 'even' | 'push' = 'even';
+  constructor(team: 0 | 1, diff: Difficulty, seed: number, opts: { retreat?: boolean } & AiOptions = {}) {
     this.team = team;
     this.diff = diff;
     this.rng = new Rng(seed);
     this.canRetreat = opts.retreat ?? true;
+    this.gen = opts.gen ?? 2;
+    this.persona = opts.persona ?? personaOf(seed);
   }
 
   /** 이번 틱 입력 (stepBattle 전에 부른다) */
   next(b: Battle): number {
     if (b.t >= this.nextT) {
       this.decide(b);
-      this.nextT = b.t + BATTLE_AI.think[this.diff];
+      this.nextT = this.gen >= 2
+        ? b.t + BATTLE_AI2.think[this.diff] + this.rng.int(0, BATTLE_AI2.jitter[this.diff])
+        : b.t + BATTLE_AI.think[this.diff];
     }
     const v = this.core(b);
     this.last = v;
@@ -336,7 +471,7 @@ export class BattleAi {
         return ART | GO | keep;
       }
       default:
-        return INF | (this.advance ? GO : 0) | keep;
+        return INF | (this.advance ? GO : this.back ? BACK : 0) | keep;
     }
   }
 
@@ -355,6 +490,26 @@ export class BattleAi {
     const foes = b.soldiers.filter((s) => s.alive && s.team === en);
     const easy = this.diff === 'easy';
     const hard = this.diff === 'hard';
+    const gen2 = this.gen >= 2;
+    this.back = false;
+    /** 이번 판단의 조준 오차 배수 (판본 2 실수: 빗나간 조준) */
+    let aimMul = 1;
+    let cavRash = false;
+    const P = BATTLE_AI2.persona[this.persona];
+    if (gen2) {
+      const r = Math.trunc((forcePower(my) * 100) / Math.max(1, forcePower(their)));
+      this.mood = r < BATTLE_AI2.fallPct ? 'fall' : r > BATTLE_AI2.pushPct ? 'push' : 'even';
+      if (BATTLE_AI2.err[this.diff] > 0 && b.t > 120 && this.rng.chance(BATTLE_AI2.err[this.diff])) {
+        const k = this.rng.int(0, 2);
+        if (k === 0) cavRash = true; // 너무 이른 돌진
+        else if (k === 1) {
+          // 머뭇거림: 이번 판단은 멈춰 선다
+          this.plan = 'inf';
+          this.advance = false;
+          return;
+        } else aimMul = 3;
+      }
+    }
     // 대형
     if (!easy) {
       this.form = hard
@@ -371,11 +526,11 @@ export class BattleAi {
       if (!easy && close && this.loaded(mine) * 2 >= my.inf) this.pulse = INF | VOLLEY;
       return;
     }
-    // 기병: 어려움은 적 보병이 없는 줄로 옮겨 돌아 들어간다
+    // 기병: 어려움은 적 보병이 없는 줄로 옮겨 돌아 들어간다 (판본 2 기습형은 보통도)
     const cavIdle = my.cav > 0 && b.lm[me][ICAV] === 0 && mine.every((s) => s.type !== CAV || s.st === ST.hold);
     let flankOk = false;
     if (!easy && cavIdle && their.inf > 0) {
-      if (hard) {
+      if (hard || (gen2 && P.flank)) {
         const want = this.flankOff(b, mine, foes);
         const cur = b.off[me][ICAV];
         if (want !== cur) {
@@ -391,10 +546,15 @@ export class BattleAi {
     if (cavIdle) {
       const art = mine.find((s) => s.type === ART);
       const closeToArt = art && foes.some((f) => Math.abs(f.x - art.x) < 160 * FP);
-      const go =
+      let go =
         hard ? their.inf <= my.cav * 2 || !!closeToArt || (their.art > 0 && their.inf <= 3) || (flankOk && (their.art > 0 || b.t > 600))
         : this.diff === 'normal' ? their.inf <= my.cav || !!closeToArt || (flankOk && b.t > 600)
         : b.t > 240 && this.rng.chance(15);
+      if (gen2 && !go) {
+        // 공격형 · 몰아치기는 기병을 더 쉽게 보낸다, 판단 실수면 너무 일찍
+        go = cavRash
+          || (!easy && (P.loose || this.mood === 'push') && b.t > 300 && their.inf <= my.cav * (this.mood === 'push' ? 3 : 2));
+      }
       if (go) {
         this.plan = 'cav';
         return;
@@ -417,7 +577,8 @@ export class BattleAi {
             bestA = ang;
           }
         }
-        const err = BATTLE_AI.aimErr[this.diff];
+        // 판본 2 쉬움은 조준이 더 서툴다 (×1.5)
+        const err = Math.trunc((BATTLE_AI.aimErr[this.diff] * aimMul * (gen2 && easy ? 3 : 2)) / 2);
         this.target = Math.max(BTL.art.angMin, Math.min(BTL.art.angMax, bestA + this.rng.int(-err, err)));
         if (!easy) this.lane = densestLane(b, pool);
         this.plan = 'art';
@@ -432,7 +593,21 @@ export class BattleAi {
       return;
     }
     const nearest = foes.reduce((m, f) => Math.min(m, Math.abs(f.x - front)), Infinity);
-    this.advance = nearest > Math.trunc((BTL.inf.range * FP * 85) / 100);
+    // 다가갈 거리 (사거리 %): 판본 2 는 성향 · 형세에 따라 (어려움은 성향 차이 절반)
+    let range = 85;
+    if (gen2) {
+      range = hard ? 85 + Math.trunc((P.range - 85) / 2) : P.range;
+      if (this.mood === 'push') range = Math.min(range, 65);
+      // 버티기는 1분까지 (둘 다 버티면 전투가 시간 끝으로만 끝나니, 그 뒤에는 다시 다가간다)
+      if (this.mood === 'fall' && b.t < 3600) {
+        // 불리: 다가가지 않고, 보병이 내 포보다 많이 앞서 있으면 포 쪽으로 물러나 모인다 (쉬움은 그냥 버틴다)
+        this.advance = false;
+        const gun = mine.find((s) => s.type === ART);
+        if (!easy && gun && (front - gun.x) * dir > 100 * FP && nearest > Math.trunc((BTL.inf.range * FP * 70) / 100)) this.back = true;
+        return;
+      }
+    }
+    this.advance = nearest > Math.trunc((BTL.inf.range * FP * range) / 100);
     if (!easy && this.advance && nearest < Math.trunc((BTL.inf.range * FP * (hard ? 95 : 90)) / 100) && this.loaded(mine) * 3 >= my.inf * 2) {
       this.pulse = INF | GO | VOLLEY;
     }
