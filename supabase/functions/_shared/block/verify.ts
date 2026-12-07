@@ -4,6 +4,7 @@
  */
 import { BLOCK_RULES, MAX_MOVES, SIZE, TRAY } from './config.ts';
 import { MoveError, newGame, place, type Move } from './engine.ts';
+import { addPlace, emptyStats, withState, type MissionStats } from './missions.ts';
 
 export { BLOCK_RULES };
 
@@ -16,6 +17,8 @@ export interface VerifiedRun {
   moves: number;
   perfects: number;
   over: boolean;
+  /** 하루 미션 통계 (block_finish_verified 가 그날 줄에 더한다. 점수 규칙과 상관없음) */
+  stats: MissionStats;
 }
 
 /** 기록 모양 검사 (숫자 셋짜리 목록) */
@@ -34,12 +37,17 @@ export function parseLog(log: unknown): Move[] {
 export function verifyRun(seed: number, log: unknown): VerifiedRun {
   const moves = parseLog(log);
   let st = newGame(seed);
+  const stats = emptyStats();
   try {
-    for (const [slot, r, c] of moves) st = place(st, slot, r, c).state;
+    for (const [slot, r, c] of moves) {
+      const out = place(st, slot, r, c);
+      st = out.state;
+      addPlace(stats, out.ev);
+    }
   } catch (e) {
     if (e instanceof MoveError) throw new VerifyError('bad move');
     throw e;
   }
   if (!st.over) throw new VerifyError('not over');
-  return { score: st.score, lines: st.lines, maxCombo: st.maxCombo, moves: st.moves, perfects: st.perfects, over: st.over };
+  return { score: st.score, lines: st.lines, maxCombo: st.maxCombo, moves: st.moves, perfects: st.perfects, over: st.over, stats: withState(stats, st) };
 }

@@ -4,3 +4,4 @@ export * from './shapes.ts';
 export * from './rng.ts';
 export * from './engine.ts';
 export { VerifyError, parseLog, verifyRun, type VerifiedRun } from './verify.ts';
+export * from './missions.ts';
