@@ -16,7 +16,7 @@ export type { MissionView };
  *     서버가 같은 엔진(supabase/functions/_shared/pang)으로 시드부터 바꾸기 기록(log)을 끝까지 다시 돌린 결과만 기록한다.
  *     거절 ('bad run' · 'too fast' · 'bad score' · 'bad log' · 'bad move' · 'not over' · 'after end' · 'old rules' …)은 다시 보내지 않는다.
  *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
- *   mission_today('pang') → 오늘의 미션 + 내 진행 (20261207072210_puzzle_missions_cleanup.sql). 진행은 pang-finish 답의 missions
+ *   mission_today('pang') → 오늘의 미션 + 내 진행 (20261207085547_puzzle_missions_cleanup.sql). 진행은 pang-finish 답의 missions
  *     (판 수 · 깬 판 · 별 · 처음 깬 스테이지는 서버 기록, 강화 정령 · 구슬 · 장애물 · 콤보는 서버가 다시 돌리며 센 값)
  * 시즌2(144_pang_season2.sql): 101~200판, 100판을 깨야 101판이 열린다 (판은 차례대로).
  * 목숨(113_pang_lives.sql): 최대 5개, 판 시작마다 1개, 처음 깬 스테이지면 1개 돌려받음, 20분마다 1개 참. 관리자는 줄지 않고 모든 판이 열린다.

@@ -123,7 +123,7 @@ export interface TrafficApi {
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
   setTheme(id: string): Promise<string>;
-  /** 오늘의 미션 + 내 진행 (mission_today('traffic'), 20261207072210_puzzle_missions_cleanup.sql) */
+  /** 오늘의 미션 + 내 진행 (mission_today('traffic'), 20261207085547_puzzle_missions_cleanup.sql) */
   missions(): Promise<MissionView>;
 }
 

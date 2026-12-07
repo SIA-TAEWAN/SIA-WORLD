@@ -1,5 +1,5 @@
 /**
- * 20261207072210_puzzle_missions_cleanup.sql 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
+ * 20261207085547_puzzle_missions_cleanup.sql 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
  *   - 권한: mission_today 는 로그인한 사람만, _mission_* · _mission_cleanup 은 아무도, 표(game_missions · mission_coin_totals)는 직접 못 읽고 못 씀
  *   - 고르기 SQL = TS: 팡팡 · 스와이프 · 상자 · 트래픽 120일 (supabase/functions/_shared/<게임>/missions.ts 와 같은 3개) · 표 값 같음
  *   - 판 → 미션: 네 게임 finish_verified 가 그날 줄에 더하고, 깬 미션마다 10 · 3개 다 깨면 20 (게임마다 하루 최대 50), 두 번 주지 않음,

@@ -300,7 +300,7 @@ revoke all on function public.swipe_finish_verified(uuid, uuid, jsonb, int, text
 grant execute on function public.swipe_finish_verified(uuid, uuid, jsonb, int, text) to service_role;
 
 -- ================= 시아상자 =================
--- 145_box.sql 그대로 + 인자 p_stats + 깬 판(시험 판 빼고)이면 하루 미션 (_mission_add('box'), 지갑 값을 읽기 전에).
+-- 20261207074218_box_test_no_owed.sql 그대로 (시험 판엔 밀린 코인 없음) + 인자 p_stats + 깬 판(시험 판 빼고)이면 하루 미션 (_mission_add('box'), 지갑 값을 읽기 전에).
 -- 옛 6인자 함수는 지운다 (이름 붙인 6개 인자로 부르면 새 함수가 받는다: p_stats 는 null)
 drop function if exists public.box_finish_verified(uuid, uuid, int, int, int, text);
 create or replace function public.box_finish_verified(p_user uuid, p_run uuid, p_stage int, p_steps int, p_pushes int, p_log text, p_stats jsonb default null) returns jsonb
@@ -357,7 +357,7 @@ begin
     got := public._grant_sia_coin(p_user, 'box', 'stage:' || p_stage);
   end if;
   -- 15초 규칙 · 하루 한도로 앞서 못 준 판 코인 (이번 판 코인을 줬으면 15초 규칙에 걸려 그대로)
-  if not got then perform public._box_pay_owed(p_user); end if;
+  if not got and not t then perform public._box_pay_owed(p_user); end if;
   -- 하루 미션: 깬 판 (시험 판 빼고). 통계는 box-finish 가 판 데이터로 만든 p_stats (없으면 — 함수가 아직 옛 판일 때 — 여기 값으로만)
   if not t then
     v_mis := public._mission_add('box', p_user, case when jsonb_typeof(p_stats) = 'object' then p_stats else jsonb_build_object('clears', 1, 'steps', p_steps, 'pushes', p_pushes) end);

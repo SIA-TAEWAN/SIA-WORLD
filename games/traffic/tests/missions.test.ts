@@ -1,4 +1,4 @@
-// 하루 미션 (20261207072210_puzzle_missions_cleanup.sql · supabase/functions/_shared/missions.ts + _shared/traffic/missions.ts)
+// 하루 미션 (20261207085547_puzzle_missions_cleanup.sql · supabase/functions/_shared/missions.ts + _shared/traffic/missions.ts)
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {

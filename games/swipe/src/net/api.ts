@@ -13,7 +13,7 @@ export type { MissionView };
  *   swipe_start() → { run, seed }
  *   swipe_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
  *   swipe_themes() · swipe_buy_theme(theme) · swipe_set_theme(theme) → 테마 (꾸미기)
- *   mission_today('swipe') → MissionView (20261207072210_puzzle_missions_cleanup.sql) — 오늘의 미션 3개 + 내 진행. 보상은 swipe-finish 가 판을 받을 때 서버가 준다
+ *   mission_today('swipe') → MissionView (20261207085547_puzzle_missions_cleanup.sql) — 오늘의 미션 3개 + 내 진행. 보상은 swipe-finish 가 판을 받을 때 서버가 준다
  *   swipe-finish (Edge Function) { rules, runId, log, score } → FinishResult   (log = 미는 방향 글자 '0'~'3')
  *     서버가 시드부터 밀기 기록을 다시 돌려 점수를 정한다. 기기 점수와 다르면 랭킹에 넣지 않는다 (verified false).
  * 제출에 실패하면(통신 · 서버 문제) 기기에 보관했다가 다음에 다시 보낸다. 서버가 거절한 판(4xx)은 버린다.
