@@ -44,6 +44,8 @@ export interface PlaceEvent {
   r: number;
   c: number;
   spirit: number;
+  /** 놓은 조각 모양 번호 (SHAPES) — 하루 미션 통계용 */
+  shape: number;
   /** 놓은 칸 [줄, 칸] */
   cells: [number, number][];
   /** 꽉 차서 지운 가로줄 · 세로줄 번호 */
@@ -256,7 +258,7 @@ export function place(prev: BlockState, slot: number, r: number, c: number): { s
   return {
     state: st,
     ev: {
-      slot, r, c, spirit: piece.spirit, cells, rows, cols, cleared,
+      slot, r, c, spirit: piece.spirit, shape: piece.shape, cells, rows, cols, cleared,
       placePoints, linePoints, perfectPoints, gain,
       combo: st.combo, comboBroken, perfect, dealt, mercy, over: st.over,
     },

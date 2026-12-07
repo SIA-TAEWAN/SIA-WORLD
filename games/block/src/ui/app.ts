@@ -7,7 +7,9 @@ import {
   BLOCK_RULES, canPlace, fitsAnywhere, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
   type BlockState, type Move, type PlaceEvent, type Shape,
 } from '../rules.ts';
-import { ApiError, type BlockApi, type BlockInfo, type FinishResult } from '../net/api.ts';
+import { ApiError, type BlockApi, type BlockInfo, type FinishResult, type MissionView } from '../net/api.ts';
+import { createMissionWatch, missionsHtml } from './missions.ts';
+import { missionText } from '../rules.ts';
 import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
 import { decorateBoard, theme } from './themes.ts';
@@ -28,6 +30,8 @@ interface SoundModule {
 export interface AppOpts {
   api: BlockApi;
   info: BlockInfo;
+  /** 오늘의 미션 (불러오지 못했으면 null — 카드를 숨긴다) */
+  missions: MissionView | null;
   local: boolean;
   loadSound: () => Promise<SoundModule>;
   worldHome: () => string;
@@ -40,6 +44,7 @@ export function startApp(opts: AppOpts) {
   const { api, local } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   let info = opts.info;
+  let missions = opts.missions;
 
   // ---------- 소리 · 진동 ----------
   let snd: SoundModule | null = null;
@@ -62,6 +67,8 @@ export function startApp(opts: AppOpts) {
   let bestAtStart = 0, passedBest = false;
   let dieT = 0;
   let lastResult: FinishResult | null = null;
+  /** 판 중 미션 달성 알림 (판을 시작할 때의 오늘 진행 기준) */
+  let watch = createMissionWatch(null, () => {});
 
   // ---------- 판 크기 ----------
   const cv = $<HTMLCanvasElement>('board'), bx = cv.getContext('2d')!;
@@ -128,6 +135,9 @@ export function startApp(opts: AppOpts) {
     $('coinPill').textContent = '🪙 ' + fmt(info.siaCoins);
     $('homeBest').textContent = fmt(info.best);
     $('homeWeek').textContent = info.weekTop ? `${info.weekTop.name} · ${fmt(info.weekTop.score)}점` : '아직 없어요';
+    const hm = $('homeMissions');
+    hm.classList.toggle('hidden', !missions);
+    if (missions) hm.innerHTML = missionsHtml({ ...missions, gained: 0, newly: [] });
   }
   function hud() {
     if (!G) return;
@@ -155,7 +165,10 @@ export function startApp(opts: AppOpts) {
     void api.flush().finally(() => void refreshInfo());
   }
   async function refreshInfo() {
-    try { info = await api.state(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+    const [s, m] = await Promise.allSettled([api.state(), api.missions()]);
+    if (s.status === 'fulfilled') info = s.value;
+    if (m.status === 'fulfilled') missions = m.value;
+    if (phase === 'home') renderHome();
   }
   let starting = false;
   /** daily: 오늘의 도전 판 (그날 모두 같은 조각 순서 — 기록은 오늘의 도전 순위에만) */
@@ -184,6 +197,7 @@ export function startApp(opts: AppOpts) {
     if (phase !== from) return;
     closePop();
     G = newGame(seed); log = [];
+    watch = createMissionWatch(missions, m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
     pops = []; lands.clear(); trayPop = [1, 1, 1].map(() => 0); fx.clear(); drag = null; kb = null; shake = 0;
     phase = 'play';
@@ -236,6 +250,7 @@ export function startApp(opts: AppOpts) {
     // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 시아코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins };
+      if (res.missions) missions = res.missions;
       if (!day && (info.weekTop == null || res.weekBest > info.weekTop.score)) void refreshInfo();
     } else if (!why && !day) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
@@ -264,6 +279,9 @@ export function startApp(opts: AppOpts) {
     else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
     else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 다시 보낼게요</div>';
     const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    // 하루 미션: 서버가 이 판을 센 결과 (확인 못 한 판이면 지금까지의 진행)
+    const mv = waiting ? null : (res?.missions ?? (missions ? { ...missions, gained: 0, newly: [] } : null));
+    const mis = mv ? missionsHtml(mv, true) : '';
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
       <div class="score ${newBest ? 'big' : ''}">${fmt(st.score)}</div>
       <div class="stats">
@@ -271,7 +289,7 @@ export function startApp(opts: AppOpts) {
         <div><small>지운 줄</small><b>${fmt(st.lines)}</b></div>
         <div><small>최대 콤보</small><b>${fmt(st.maxCombo)}</b></div>
       </div>
-      ${rankLine}${coin}
+      ${rankLine}${coin}${mis}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
@@ -279,6 +297,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (newBest && !waiting) { const sc = el('score'); sc?.classList.add('stamp'); }
+    if (mv?.gained) sfx('coin', { delay: 300 });
   }
   const el = (cls: string) => $('pop').querySelector('.' + cls) as HTMLElement | null;
   async function openRank() {
@@ -300,6 +319,7 @@ export function startApp(opts: AppOpts) {
     const { state, ev } = place(G, slot, r, c);
     G = state;
     log.push([slot, r, c]);
+    watch.place(ev, state);
     effects(ev);
     hud();
     if (ev.over) {
@@ -651,5 +671,5 @@ export function startApp(opts: AppOpts) {
   bgm('main');
   void api.flush().then(n => { if (n) void refreshInfo(); });
   requestAnimationFrame(frame);
-  if (local) (window as unknown as Record<string, unknown>).__block = { get G() { return G; }, get phase() { return phase; }, get log() { return log; }, place: doPlace, startRun, get texts() { return fx.texts; }, get result() { return lastResult; } };
+  if (local) (window as unknown as Record<string, unknown>).__block = { get G() { return G; }, get phase() { return phase; }, get log() { return log; }, place: doPlace, startRun, get texts() { return fx.texts; }, get result() { return lastResult; }, get missions() { return missions; } };
 }
