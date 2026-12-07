@@ -38,9 +38,13 @@ describe('테스트 모드 기록', () => {
     await expect(api.finish({ ...a, log: g.moves, score: g.state.score, rules: BLOCK_RULES })).rejects.toThrow(ApiError);
     const b = await api.start();
     t = 2_000_000;
+    const coins = (await api.state()).siaCoins;
     const r = await api.finish({ ...b, log: g.moves, score: g.state.score + 1, rules: BLOCK_RULES });
     expect(r!.verified).toBe(false);
     expect(r!.best).toBe(0);
+    // 서버처럼 점수가 맞지 않은 판은 해피코인이 없다
+    expect(r!.gotCoin).toBe(false);
+    expect(r!.siaCoins).toBe(coins);
   });
 });
 

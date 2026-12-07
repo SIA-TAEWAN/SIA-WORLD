@@ -262,6 +262,30 @@ describe('주문 · 화면 멈춤', () => {
     run(s, SPELL.arrow.hitT, 0);
     expect(e.hp).toBeLessThan(ENEMIES.goblin.hp);
   });
+  it('저주받은 무기의 체력 깎임은 시전자가 살아 있을 때만 — 쓰러진 뒤 날아가던 주문이 닿아도 체력 0 그대로 (규칙 16)', () => {
+    const hitMany = (mode: 'play' | 'dead') => {
+      // 둘이 하기: 한 사람이 쓰러져도 판은 'play' 로 이어진다
+      const s = play(createGame({ seed: 7, players: [{ cls: 'mage' }, { cls: 'knight' }] }));
+      const p = s.players[0];
+      p.named = 1;
+      p.mode = mode;
+      if (mode === 'dead') p.hp = 0;
+      const hp0 = p.hp;
+      const e = foe(s, 'goblin', 300, 0, 1);
+      for (let i = 0; i < 200; i++) {
+        e.hp = 1_000_000; e.st = 'idle';
+        s.spellHits.push({ t: 1, p: 0, spell: 'arrow', dmg: 1, e: e.id, x: e.x, y: e.y, i: 0, srcX: p.x } as GameState['spellHits'][number]);
+        e.cd = 9999;
+        step(s, [0, 0], []);
+        expect(s.phase).toBe('play');
+      }
+      return { hp0, hp: p.hp };
+    };
+    const dead = hitMany('dead');
+    expect(dead.hp).toBe(0);
+    const alive = hitMany('play');
+    expect(alive.hp).toBeLessThan(alive.hp0);
+  });
   it('준비 중에 맞으면 주문은 취소되고 횟수는 그대로', () => {
     const s = play(solo('mage'));
     const p = s.players[0];

@@ -62,6 +62,11 @@ describe('152_walk.sql 과 같은 수치', () => {
   it('시작은 캐릭터 검사 (_check_character + 띠 잠금), 해피코인은 판마다 한 번 (게임 id walk)', () => {
     expect(latest('walk_start')).toContain("perform public._check_character(me, p_character, 'walk')");
     expect(latest('walk_start')).toContain("raise exception 'locked character'");
+    // 규칙 판이 다른 탭은 목숨을 쓰기 전에 거절 (20261207075100_walk_start_rules.sql)
+    const st = latest('walk_start');
+    expect(st).toContain('p_rules int default null');
+    expect(st.indexOf("raise exception 'old rules'")).toBeGreaterThan(0);
+    expect(st.indexOf("raise exception 'old rules'")).toBeLessThan(st.indexOf('left_ := left_ - 1'));
     expect(latest('walk_finish_verified')).toContain("public._grant_sia_coin(p_user, 'walk', 'run:' || ru.id::text)");
     expect(latest('walk_state')).not.toContain('_walk_pay_owed');
   });

@@ -314,7 +314,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return normalizeInfo(await call('walk_state'), readPending().length);
     },
     async start(stage, character) {
-      const d = (await call('walk_start', { p_stage: stage, p_character: character })) as Record<string, unknown>;
+      // p_rules: 서버의 규칙 판과 다르면(탭을 연 뒤 새 규칙이 배포됐다) 목숨을 쓰기 전에 'old rules' 로 거절된다
+      const d = (await call('walk_start', { p_stage: stage, p_character: character, p_rules: WALK_RULES })) as Record<string, unknown>;
       const run = String(d?.run ?? '');
       if (!run) throw new Error('no run');
       return { run, stage: numOrNull(d.stage), seed: num(d.seed), lives: num(d.lives), nextLife: num(d.nextLife) };

@@ -29,6 +29,9 @@ import {
   type View,
 } from './engine.ts';
 
+/** 베팅 단계 시간 (runner 의 TURN_MS 와 같은 20초) */
+export const BET_MS = 20_000;
+
 // ───────────────────────── 타입 ─────────────────────────
 
 /** 카드 문자열: 'AS', '10H', 'KD' 등 (랭크 + 무늬) */
@@ -100,6 +103,8 @@ export interface BjState {
   turn: { seat: number; hand: number } | null;
   events: GameEvent[];
   eventSeq: number;
+  /** 베팅 단계 마감 시각 (ms). 단계가 시작될 때 러너가 한 번 찍는다 (stamp) — 다른 사람이 걸어도 다시 늘지 않는다 */
+  betEndsAt?: number | null;
 }
 
 export interface BjHandPublic {
@@ -487,6 +492,16 @@ function aiPlay(pub: BjPublic, seat: number, rng: Rng): BjAction {
 
 export const blackjack: Engine<BjState, BjAction, BjCarry, BjPublic, BjPrivate> = {
   game: 'blackjack',
+
+  // 베팅 단계는 모두가 동시에 건다: 단계가 시작될 때 한 번 마감을 찍고 그대로 쓴다
+  //   (전에는 누가 걸 때마다 아직 안 건 사람의 20초가 다시 시작돼 판이 늘어졌다). 플레이 단계는 보통 차례 시간
+  stamp(s0: BjState, now: number): BjState {
+    if (s0.phase !== 'bet' || s0.betEndsAt) return s0;
+    return { ...s0, betEndsAt: now + BET_MS };
+  },
+  deadlineAt(s: BjState): number | null | undefined {
+    return s.phase === 'bet' ? (s.betEndsAt ?? null) : undefined;
+  },
 
   newRound(input) {
     const { baseUnit, carry, rng } = input;

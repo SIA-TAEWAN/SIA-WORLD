@@ -10,6 +10,7 @@ import { zodiacFaceUrl } from '../assets';
 import { esc, nav, screen, state, toast } from './app';
 import { showRanking } from './menus';
 import { sfx } from './sfx';
+import { showOutdated } from './outdated';
 
 /** 결과 화면: 오늘 내 순위(크게), 1~4등, 기록, 개인 최고 기록 갱신 여부, '다시 도전'(바로 다음 판) · '나가기' */
 export function showResult(race: RaceGame, results: RankedEntry[]) {
@@ -129,6 +130,8 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   // 개인 최고 기록 갱신 여부 (서버 race-finish 가 다시 달려 보고 남긴 결과. 그동안은 '기록 확인 중…')
   if (raced && mine.status === 'finish' && race.record) {
     void race.record.then((rec) => {
+      // 탭을 연 뒤 새 규칙이 배포됐다: 결과 화면을 벗어났어도 새로고침 안내는 띄운다
+      if (rec.outdated && !LOCAL_MODE) showOutdated();
       // 기기 값은 다른 기기에서 세운 더 빠른 기록을 모른다 — 로비에서 받아 둔 서버 값과 합친다
       const known = [rec.bestMs, state.best].filter((v): v is number => typeof v === 'number');
       const best = known.length ? Math.min(...known) : null;
@@ -140,7 +143,9 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         sfx('newRecord', { delay: 900 });
         confetti($('#cheer'));
       } else el.innerHTML = best === null ? '' : `<span class="soft">최고 ${formatTime(best)}초</span>`;
-      if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달린 시간이 서버 시계와 맞지 않아 기록이 인정되지 않았어요 (달리는 도중 화면을 가리거나 다른 앱으로 가면 그래요)' : '서버에 기록을 올리지 못했어요'}</span>`);
+      if (!rec.saved && !LOCAL_MODE && rec.outdated) {
+        el.insertAdjacentHTML('beforeend', '<br/><span class="soft">새 버전이 나왔어요 — 새로고침해 주세요 (이번 판은 기록되지 않았어요)</span>');
+      } else if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달린 시간이 서버 시계와 맞지 않아 기록이 인정되지 않았어요 (달리는 도중 화면을 가리거나 다른 앱으로 가면 그래요)' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
   }
 

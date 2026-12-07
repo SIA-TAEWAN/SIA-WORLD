@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, memoryStore, GRACE_MS, INVITE_STALE_MS, REMATCH_MS, ROOM_STALE_MS } from '../../../supabase/functions/_shared/wall/server.ts';
+import { act, memoryStore, GRACE_MS, INVITE_STALE_MS, RECORD_RETRY_MS, REMATCH_MS, ROOM_STALE_MS } from '../../../supabase/functions/_shared/wall/server.ts';
 import { TURN_MS, plainMoves, type Seat } from '../../../supabase/functions/_shared/wall/rules.ts';
 import { aiRng, decide } from '../../../supabase/functions/_shared/wall/ai.ts';
 
@@ -124,6 +124,63 @@ describe('1:1 방', () => {
     tick(REMATCH_MS + 1);
     await expect(act(store, 'b', 'rematch', { id })).rejects.toThrow('rematch expired');
     expect([...store.rows.values()].filter((r) => r.status === 'playing')).toEqual([]);
+  });
+});
+
+describe('기록 실패 뒤 다시 기록', () => {
+  /** record 가 처음 n 번은 실패하는 Store (Edge Function 은 wall_record 오류를 삼키고 null) */
+  function flaky(n: number) {
+    const w = world();
+    const real = w.store.record.bind(w.store);
+    let fails = n;
+    w.store.record = async (id) => (fails-- > 0 ? null : real(id));
+    return w;
+  }
+  async function endByLeave(store: ReturnType<typeof world>['store']) {
+    const id = (await act(store, 'a', 'create', {})).game!.id;
+    await act(store, 'b', 'join', { id });
+    await act(store, 'a', 'start', { id });
+    return id;
+  }
+  it('판을 읽을 때 (끝나고 조금 지나서) 기록이 안 된 판이면 다시 기록한다 · 한 번만', async () => {
+    const { store, tick } = flaky(1);
+    const id = await endByLeave(store);
+    tick(25_000);
+    await act(store, 'b', 'leave', { id }); // 기록 실패
+    expect(store.rows.get(id)!.recorded).toBe(false);
+    expect(store.recs.size).toBe(0);
+    // 끝난 바로 뒤에는 판을 끝낸 요청의 기록과 겹치지 않게 기다린다
+    expect((await act(store, 'a', 'state', { id })).record).toBeUndefined();
+    tick(RECORD_RETRY_MS + 1);
+    const r = await act(store, 'a', 'state', { id });
+    expect(r.record).toMatchObject({ status: 'done' });
+    expect(store.rows.get(id)!.recorded).toBe(true);
+    expect(store.recs.get('a')).toMatchObject({ wins: 1, losses: 0 });
+    expect(store.recs.get('b')).toMatchObject({ wins: 0, losses: 1 });
+    // 다시 읽어도 두 번 세지 않는다
+    expect((await act(store, 'a', 'state', { id })).record).toBeUndefined();
+    await act(store, 'b', 'lobby');
+    expect(store.recs.get('a')).toMatchObject({ wins: 1, losses: 0 });
+  });
+  it('결과 화면을 닫고 나왔으면 로비에서 다시 기록한다', async () => {
+    const { store, tick } = flaky(1);
+    const id = await endByLeave(store);
+    tick(25_000);
+    await act(store, 'b', 'leave', { id });
+    tick(RECORD_RETRY_MS + 1);
+    const lobby = await act(store, 'b', 'lobby');
+    expect(lobby.stats).toMatchObject({ wins: 0, losses: 1 });
+    expect(store.rows.get(id)!.recorded).toBe(true);
+  });
+  it('판 안의 저장은 기록 표시를 덮어쓰지 않는다', async () => {
+    const { store, tick } = world();
+    const id = await endByLeave(store);
+    tick(25_000);
+    await act(store, 'b', 'leave', { id });
+    expect(store.rows.get(id)!.recorded).toBe(true);
+    await act(store, 'a', 'leave', { id }); // 끝난 판을 다시 저장 (나간 표시)
+    expect(store.rows.get(id)!.rematch).toContain('x:a');
+    expect(store.rows.get(id)!.recorded).toBe(true);
   });
 });
 

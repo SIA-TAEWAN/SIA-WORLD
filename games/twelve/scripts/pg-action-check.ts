@@ -519,6 +519,13 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   const jb = await actOk(u5, 'finish', [b.run, { v: TWELVE_REPLAY, from: 0, log: '', deaths: 0, time: 100, cleared: true, kills: { imp: 99 } }]);
   ok(jb.result.exp === 0 && jb.result.coins === 0, `입력 없는 판: 경험치 ${jb.result.exp} · 엽전 ${jb.result.coins}`);
   await rejects(act(u5, 'run_chunk', [b.run, 0, '']), 'already finished', '끝난 판에 조각');
+  // 판 끝냄 표시 (주말 이벤트): 깨지 못한 판도 한 판 — 맵 판은 해피코인과 같은 기록 번호라 코인을 받은 판은 한 줄만
+  const marks = async (ref: string) => (await su(`select (select count(*)::int from public.play_marks where user_id = $1 and game = 'twelve' and ref = $2) as m,
+    (select count(*)::int from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref = $2) as c`, [u5, ref]))[0];
+  const mb = await marks(b.run);
+  ok(mb.m === 1 && mb.c === 0, `깨지 못한 맵 판도 play_marks 한 줄 (${JSON.stringify(mb)})`);
+  const ma = await marks(a.run);
+  ok(ma.m + ma.c === 1, `깬 맵 판: 해피코인 또는 판 끝냄 표시 한 줄 (${JSON.stringify(ma)})`);
   // '안 쓰러지고' 별: 깨지 못한 판 바로 뒤에 같은 맵을 다시 하면, 기기가 deaths 0 이라 해도 서버가 센 1 (fails)
   ok((j.result.stars & 2) === 2, `처음 판(앞에 깨지 못한 판 없음): 안 쓰러지고 별 (${j.result.stars})`);
   // 시각 맞추기: a(깸)는 2시간 전, b(못 깸)는 5분 전에 시작해 곧 끝남 → 이제 시작하는 판의 바로 앞이 b
@@ -550,8 +557,15 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
   ok(jf.result.floor === 1 && jf.result.time > 0, `탑 1층 받음 (${jf.result.time}초)`);
   const tr = (await su(`select floor, sim -> 'carry' as carry from public.twelve_tower_runs where id = $1`, [t.run]))[0];
   ok(tr.floor === 1 && tr.carry && typeof tr.carry.hp === 'number', `탑 판 줄: 1층 · 이어 갈 체력 ${JSON.stringify(tr.carry)}`);
+  // 층 보고의 답을 못 받았을 때 화면이 읽는 탑 판 (바꾸는 것 없음)
+  const seen = await actOk(u5, 'tower_run', [t.run]);
+  ok(seen.tower?.floor === 1 && seen.tower?.done === false && !!seen.state, `tower_run: 1층까지 기록됨 ${JSON.stringify(seen.tower)}`);
+  await rejects(act(u2, 'tower_run', [t.run]), 'no run', '남의 탑 판은 못 읽음');
   await actOk(u5, 'tower_end', [t.run, { v: TWELVE_REPLAY, log: '' }]);
   ok((await su('select sim is null as gone from public.twelve_tower_runs where id = $1', [t.run]))[0].gone, '탑 끝: sim 지움');
+  ok((await marks(`tower:${t.run}`)).m === 1, '탑 판 끝: play_marks 한 줄');
+  await rejects(act(u5, 'tower_end', [t.run, { v: TWELVE_REPLAY, log: '' }]), 'already finished', '두 번 끝내기');
+  ok((await marks(`tower:${t.run}`)).m === 1, '두 번 끝내도 play_marks 는 한 줄');
 }
 
 ok(leaks.length === 0,`답에 판 씨앗 · 서버만 아는 값이 없다${leaks.length ? `: ${[...new Set(leaks)].join(', ')}` : ''}`);

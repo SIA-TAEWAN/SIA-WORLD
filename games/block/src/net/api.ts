@@ -191,22 +191,23 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
         const old = s.daily?.[meta.day];
         const improved = verified && (old == null || v.score > old);
         if (improved) s.daily = { [meta.day]: v.score };
-        s.coins += 1;
+        // 서버처럼 점수가 맞는 판만 해피코인 (block_finish_verified: ok 일 때만 _grant_sia_coin)
+        if (verified) s.coins += 1;
         const missions = verified ? addMissions(s, v.stats) : null;
         save(s);
         const best = s.daily?.[meta.day] ?? null;
         return {
-          score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest: false, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins,
+          score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest: false, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins,
           daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false }, missions,
         };
       }
       const newBest = verified && v.score > s.best;
       if (newBest) { s.best = v.score; s.bestAt = new Date(now()).toISOString(); }
       if (verified && v.score > s.weekBest) s.weekBest = v.score;
-      s.coins += 1;
+      if (verified) s.coins += 1;
       const missions = verified ? addMissions(s, v.stats) : null;
       save(s);
-      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: true, siaCoins: s.coins, daily: null, missions };
+      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins, daily: null, missions };
     },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
