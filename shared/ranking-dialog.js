@@ -20,6 +20,7 @@ import { GAMES, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
 import { loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
+import { watchRankRows } from './profile.js';
 
 const STYLE_ID = 'sia-ranking-style';
 // 탭 목록 · 탭 → 게임 · 시아코인 기록 id → 탭은 shared/games.js 의 게임 목록에서 온다 (RANK_TABS · TAB_GAME · PLAY_TAB).
@@ -1094,8 +1095,11 @@ export function openRanking({ meId = null, first = null } = {}) {
     <p class="note"></p>
   </div>`;
   document.body.append(dim);
+  // 줄마다 칭호 · 꾸미기를 붙이고 이름을 누르면 그 사람 프로필 (shared/profile.js — 랭킹 RPC 는 그대로, 줄의 data-uid 로)
+  const stopRows = watchRankRows(dim.querySelector('table'), meId);
   const $ = (s) => dim.querySelector(s);
   const close = () => {
+    stopRows();
     dim.remove();
     document.removeEventListener('keydown', onKey);
   };
@@ -1191,7 +1195,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           .slice(0, 100)
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(r.tier, 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(r.tier, 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${esc(amountText(r))}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1226,7 +1230,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(raceTierOfPlace(r.place), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(raceTierOfPlace(r.place), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1266,7 +1270,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r.place), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r.place), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${raceTime(r.ms)}</td></tr>`,
           )
           .join('') || '<tr><td>이번 주에는 아직 아무도 완주하지 않았어요</td></tr>';
@@ -1294,7 +1298,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${r.wins}승 ${r.losses}패<small>승률 ${volleyRate(r.wins, r.losses)}</small></td></tr>`,
           )
@@ -1345,7 +1349,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${timeText(r)}<small>처치 ${r.kills.toLocaleString()} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
@@ -1392,7 +1396,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (endless ? `<td class="sq">${r.characters.slice(0, 5).map((c) => `<img src="${faceUrl(c)}" alt="" />`).join('')}</td>` : '') +
               `<td class="am">${amount(r)}</td></tr>`,
@@ -1441,7 +1445,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (endless && r.leader ? `<td class="sq"><img src="${faceUrl(r.leader)}" alt="" /></td>` : endless ? '<td class="sq"></td>' : '') +
               `<td class="am">${amount(r)}</td></tr>`,
@@ -1494,7 +1498,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               (tower ? `<td class="sq">${r.party.slice(0, 4).map((c) => `<img src="${faceUrl(c)}" alt="" />`).join('')}</td>` : '') +
               `<td class="am">${amount(r)}</td></tr>`,
@@ -1542,7 +1546,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="sq"><img src="${faceUrl(r.hero)}" alt="" /></td>` +
               `<td class="am">${amount(r)}</td></tr>`,
           )
@@ -1567,7 +1571,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.floor}층<small>Lv ${r.level} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1590,7 +1594,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">⭐ ${r.stars}<small>${r.cleared}스테이지 · ${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1614,7 +1618,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               // 오른쪽 글은 ' · ' 사이에서만 줄바꿈 (한 줄로 두면 칸이 넓어져 좁은 휴대폰에서 이름이 한 글자씩 세로로 쪼개진다)
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am wrap"><span class="nw">💗 ${r.love.toLocaleString()}</span>` +
               `<small><span class="nw">${r.cats}마리</span> · <span class="nw">돌본 날 ${r.days}일</span></small>${r.at ? `<small class="nw">${esc(dateText(r.at))}</small>` : ''}</td>` +
@@ -1639,7 +1643,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">⭐ ${r.dev.toLocaleString()}${r.at ? `<small>${esc(dateText(r.at))}</small>` : ''}</td><td class="go"></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1663,7 +1667,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.wins}승 ${r.losses}패<small>승률 ${volleyRate(r.wins, r.losses)}</small></td><td class="go"></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1692,7 +1696,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${val(r)}<small>${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1723,7 +1727,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.ship)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">${val(r)}<small>${sub(r)}</small></td></tr>`,
           )
@@ -1754,7 +1758,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${val(r)}<small>${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
@@ -1838,7 +1842,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${unit(r.best)}<small>${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || `<tr><td>${weekly ? '이번 주에는 아직 기록이 없어요' : '아직 랭킹이 없어요'}</td></tr>`;
@@ -1892,7 +1896,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${r.best.toLocaleString()}점<small>${extra(r)}${esc(dateText(r.at))}</small></td></tr>`,
           )
           .join('') || `<tr><td>${weekly ? '이번 주에는 아직 기록이 없어요' : '아직 랭킹이 없어요'}</td></tr>`;
@@ -1934,7 +1938,7 @@ export function openRanking({ meId = null, first = null } = {}) {
           rows
             .map(
               (r) =>
-                `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
+                `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
                 `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
                 `<td class="am">${r.floors}칸<small>${r.acts}막 돌파 · ${esc(dateText(r.at))}</small></td></tr>`,
             )
@@ -1950,7 +1954,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tierOf(r.place, total), 26)}</td>` +
               `<td class="ch"><img src="${faceUrl(r.hero)}" alt="" /></td><td class="nm" data-nobrand>${esc(r.nickname)}</td>` +
               `<td class="am">숙련 ${r.best}단계<small>영웅 ${r.heroes} · 깬 횟수 ${r.clears} · ${esc(dateText(r.at))}</small></td></tr>`,
           )
@@ -2095,7 +2099,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}<small class="ov">${esc(r.labels.join(' · '))}</small></td>` +
               `<td class="am">🥇 ${r.games}<small>${r.boards}개 랭킹 1등</small></td></tr>`,
           )
@@ -2118,7 +2122,7 @@ export function openRanking({ meId = null, first = null } = {}) {
         rows
           .map(
             (r) =>
-              `<tr class="${r.key === meId ? 'me' : ''}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
               `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">번영도 ${r.prosperity.toLocaleString()}<small>${esc(r.name)} · 레벨 ${r.level}</small></td>` +
               `<td class="go">${r.key === meId ? '' : `<a href="${esc(villageUrl(r.key))}">구경</a>`}</td></tr>`,
           )

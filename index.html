@@ -359,7 +359,7 @@
   <div id="lobby-view" class="hidden">
     <header class="top">
       <h1 class="logo">SIA <b>WORLD</b></h1>
-      <button type="button" class="me" id="me" title="닉네임 바꾸기" aria-label="닉네임 바꾸기" data-nobrand></button>
+      <button type="button" class="me" id="me" title="내 프로필" aria-label="내 프로필" data-nobrand></button>
       <button class="btn small" id="logout">로그아웃</button>
     </header>
     <main class="lobby">
@@ -483,6 +483,8 @@
     import { watchWorld, GAME_MAX } from './shared/presence.js';
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
     import { CAT, CAT_PRICE } from './shared/characters.js';
+    // 내 프로필 · 칭호 · 업적 알림 · 꾸미기 (닉네임 알약을 누르면 프로필, 닉네임 바꾸기는 프로필 안의 ✏️)
+    import { mountLobbyProfile, unmountLobbyProfile } from './shared/profile.js';
     import { currentTheme, isXmas, mountSeason, themeArt } from './shared/season.js';
     // 계절 꾸미기: 봄 벚꽃잎 · 여름 비눗방울 · 가을 단풍잎 · 겨울 눈 (특별 기간 테마가 먼저) + 로고 옆 그림 글자
     {
@@ -759,6 +761,7 @@
     }
     function stopWorld() {
       stopWatchingWorld();
+      unmountLobbyProfile();
       lobbyUser = null;
       // 닉네임 창을 연 채 로그아웃되면 로그인 화면 위에 남지 않게
       nickBusy = false;
@@ -1037,6 +1040,7 @@
     function showLobby(user) {
       lobbyUser = user;
       $('#me').textContent = `${user.nickname}님`;
+      mountLobbyProfile({ user, pill: $('#me'), onEditNickname: openNick });
       $('#admin-err').textContent = '';
       gameOrder = readGameOrder(user.userId);
       readSeen(user.userId);
