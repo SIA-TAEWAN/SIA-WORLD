@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createState } from '../src/game/sim';
 import { play } from './play';
 import { decide } from '../../../supabase/functions/_shared/volleyball/finish.ts';
-import { MAX_ROWS, VerifyError, replayMatch } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+import { MAX_ROWS, REST_H, VerifyError, checkMoves, replayMatch } from '../../../supabase/functions/_shared/volleyball/verify.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const reject = (f: () => unknown, why?: string) => {
@@ -69,8 +69,9 @@ describe('서버의 다시 돌려 보기: 지어낸 기록은 받지 않는다',
   it('방장이 자기 조작을 나중에 고치면 상대가 받은 스냅샷과 어긋난다', () => {
     const h = clone(base.hostPart);
     // 가운데쯤의 조작 하나를 바꾼다
+    // (점프를 못 하는 때의 한 개만 바꾸면 결과가 그대로일 수 있어 이어진 여러 개를 바꾼다)
     const i = Math.floor(h.inp.length / 4) * 2;
-    h.inp[i + 1] = h.inp[i + 1] ^ 4;
+    for (let j = i; j < i + 16 && j < h.inp.length; j += 2) h.inp[j + 1] = h.inp[j + 1] ^ 4;
     reject(() => replayMatch(seed, h, clone(base.guestPart)));
   });
 
@@ -128,6 +129,13 @@ describe('서버의 다시 돌려 보기: 지어낸 기록은 받지 않는다',
       if (i === mid) r[3] = (740 - 180) * 64;
     });
     reject(() => replayMatch(seed, high.h, high.g), 'bad move');
+  });
+
+  it('바닥에 떨어진 공 위에 올라서 가만히 있는 것(땅에서 공 지름 안)은 떠 있기가 아니다', () => {
+    const rows = Array.from({ length: 80 }, (_, i) => [i + 1, i * 2, 535 * 64, (740 - 21) * 64, 0, 0, 0]);
+    expect(() => checkMoves(rows as never)).not.toThrow();
+    const hover = rows.map((r) => [...r.slice(0, 3), (740 - REST_H - 4) * 64, ...r.slice(4)]);
+    expect(() => checkMoves(hover as never)).toThrow('bad move');
   });
 
   it('상대가 받은 스냅샷이 너무 적으면(끝 무렵이 없음) 받지 않는다', () => {

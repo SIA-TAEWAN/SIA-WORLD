@@ -3,7 +3,7 @@ import { MAPS, MAP_IDS, RANDOM_MAP_IDS, type MapId } from '../data/maps';
 import type { Difficulty, PlayerSetup } from '../game/types';
 import { Rng, randomSeed } from '../game/rng';
 import { SUDDEN_TURN } from '../game/sudden';
-import { aiItems } from '../ai/ai';
+import { PERSONA_NAME, aiItems, personaOf } from '../ai/ai';
 import type { MatchSummary } from '../scenes/GameScene';
 import { escapeHtml } from './hud';
 import { tankSvg } from './tankSvg';
@@ -357,7 +357,8 @@ function startGame(run: TargetRun | null = null, ranked: { record: AiMatchRecord
   const setups: PlayerSetup[] = [
     { name: state.name, tank: state.tank === 'random' ? randomTank(Math.random, state.isAdmin) : state.tank, team: 0, ai: null, items: [...state.shop[0]] },
     {
-      name: local ? state.name2 : `AI(${{ easy: '쉬움', normal: '보통', hard: '어려움' }[diff!]})`,
+      // 성격(신중형 · 공격형 · 변칙형)은 판 씨앗과 자리로 정해진다 (ai.ts personaOf)
+      name: local ? state.name2 : `AI(${{ easy: '쉬움', normal: '보통', hard: '어려움' }[diff!]}·${PERSONA_NAME[personaOf({ seed }, 1)]})`,
       tank: oppTank,
       team: 1,
       ai: diff,
@@ -375,7 +376,7 @@ function launchAi(record: AiMatchRecorder, seed: number, setup: AiSetup) {
   const diff = state.opponent as 'normal' | 'hard';
   const g = aiGame(
     { seed, difficulty: diff, ...setup, admin: state.isAdmin },
-    { me: state.name, ai: `AI(${diff === 'hard' ? '어려움' : '보통'})` },
+    { me: state.name, ai: `AI(${diff === 'hard' ? '어려움' : '보통'}·${PERSONA_NAME[personaOf({ seed }, 1)]})` },
   );
   launch(g.setups, g.mapId, seed, g.options, record, null);
 }

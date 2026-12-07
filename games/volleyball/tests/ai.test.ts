@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_R, MOVE_SPEED, NET_X, PLAYER_MAX_X, RIGHT, START_X, WIN_SCORE } from '../src/game/constants';
+import { BALL_R, MOVE_SPEED, NET_X, PLAYER_MAX_X, PLAYER_MIN_X, RIGHT, START_X, WIN_SCORE } from '../src/game/constants';
 import { NO_INPUT, createState, step } from '../src/game/sim';
-import { AI_NORMAL, aiInput, makeAi, predictLanding } from '../src/game/ai';
+import { AI_NORMAL, PERSONAS, aiInput, hitLanding, makeAi, personaOf, predictArrival, predictLanding } from '../src/game/ai';
 import { ai, chaser, idle, playMatch, playSeries, playSeriesAsync, type Series } from './helpers';
 
 describe('경기가 끝나는가', () => {
@@ -38,7 +38,8 @@ describe('AI', () => {
     expect(Math.abs(s.players[1].x - START_X[1])).toBeLessThanOrEqual(MOVE_SPEED);
   });
 
-  it('공의 방향이 바뀌어도 0.15~0.25초 동안은 알아채지 못한다', () => {
+  it('공의 방향이 바뀌어도 0.15~0.25초 동안은 알아채지 못한다 (가끔 멍하니 있으면 0.08~0.2초 더)', () => {
+    let lapses = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const s = createState(1);
       const a = makeAi(1, seed);
@@ -56,14 +57,73 @@ describe('AI', () => {
         step(s, [NO_INPUT, k]);
       }
       expect(moved).toBeGreaterThanOrEqual(Math.round(AI_NORMAL.reactMin * 60));
-      expect(moved).toBeLessThanOrEqual(Math.round(AI_NORMAL.reactMax * 60));
+      expect(moved).toBeLessThanOrEqual(Math.round((AI_NORMAL.reactMax + AI_NORMAL.lapseMax) * 60));
+      if (moved > Math.round(AI_NORMAL.reactMax * 60)) lapses++;
     }
+    // 멍하니 늦는 것은 가끔만
+    expect(lapses).toBeLessThanOrEqual(10);
+  });
+
+  it('성격은 씨앗으로 정해지고 세 가지가 고루 나온다', () => {
+    const n = { careful: 0, bold: 0, tricky: 0 };
+    for (let seed = 1; seed <= 300; seed++) n[personaOf(seed)]++;
+    for (const k of PERSONAS) expect(n[k]).toBeGreaterThan(60);
+    expect(makeAi(1, 77).persona).toBe(personaOf(77));
+  });
+
+  it('같은 씨앗 · 같은 경기면 같은 조작 (서버가 다시 돌려도 같다)', () => {
+    const run = () => {
+      const s = createState(9);
+      const a = makeAi(0, 5);
+      const b = makeAi(1, 6);
+      const log: number[] = [];
+      for (let i = 0; i < 60 * 40 && s.phase !== 'over'; i++) {
+        const ia = aiInput(a, s);
+        const ib = aiInput(b, s);
+        log.push((ia.left ? 1 : 0) | (ia.right ? 2 : 0) | (ia.jump ? 4 : 0) | (ib.left ? 8 : 0) | (ib.right ? 16 : 0) | (ib.jump ? 32 : 0));
+        step(s, [ia, ib]);
+      }
+      return `${log.join(',')}|${s.score.join(':')}|${s.tick}`;
+    };
+    expect(run()).toBe(run());
+  });
+
+  it('칠 자리를 고를 때 상대가 서 있는 곳에서 먼 곳(빈 곳)으로 떨어지는 쪽을 고른다', () => {
+    // 왼쪽에서 넘어와 오른쪽 코트로 떨어지는 여러 공: AI 가 고른 자리로 쳤을 때 떨어질 곳이 상대에게서 얼마나 먼가
+    const gap = (openWeight: number) => {
+      let sum = 0;
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        for (const oppX of [PLAYER_MIN_X[0], PLAYER_MAX_X[0]]) {
+          const s = createState(1);
+          s.players[0].x = oppX;
+          s.ball = { x: 300 + (seed % 5) * 12, y: 260 + (seed % 7) * 15, vx: 3 + (seed % 4), vy: -4 };
+          const a = makeAi(1, seed, { ...AI_NORMAL, riskRate: 0, lapseRate: 0, openWeight });
+          for (let i = 0; i < 30 && (a.lastAim < 0 || a.noticeAt >= 0); i++) {
+            aiInput(a, s);
+            s.tick++;
+            const b = s.ball;
+            b.vy += 0.45;
+            b.x += b.vx;
+            b.y += b.vy;
+          }
+          if (a.lastAim < 0) continue;
+          const land = hitLanding(predictArrival(s.ball, 0), 1, 0, a.aim);
+          if (land === null) continue;
+          sum += Math.abs(land - oppX);
+          n++;
+        }
+      }
+      expect(n).toBeGreaterThan(40);
+      return sum / n;
+    };
+    expect(gap(1)).toBeGreaterThan(gap(0) + 10);
   });
 
   it('예측 오차는 ±20px 안', () => {
     for (let seed = 1; seed <= 50; seed++) {
       const s = createState(1);
-      const a = makeAi(1, seed);
+      const a = makeAi(1, seed, { ...AI_NORMAL, lapseRate: 0 });
       s.ball = { x: 560, y: 150, vx: 0, vy: 0 };
       for (let i = 0; i < 20; i++) {
         aiInput(a, s);
@@ -76,7 +136,7 @@ describe('AI', () => {
 
   it('속도 상한에 걸려 떨어지는 공은 "방향이 바뀐 것"으로 보지 않는다 (그래야 그 공에도 점프한다)', () => {
     const s = createState(1);
-    const a = makeAi(1, 3);
+    const a = makeAi(1, 3, { ...AI_NORMAL, lapseRate: 0 });
     // 오른쪽 코트 위에서 상한 속도(20)로 똑바로 떨어지는 공: 매 틱 중력이 붙었다가 다시 20으로 깎인다
     s.ball = { x: 560, y: 60, vx: 0, vy: 20 };
     let rearmed = 0;
@@ -91,7 +151,7 @@ describe('AI', () => {
     expect(rearmed).toBe(0);
     // 비스듬히 상한에 걸린 공도 같다
     const t = createState(1);
-    const b = makeAi(1, 4);
+    const b = makeAi(1, 4, { ...AI_NORMAL, lapseRate: 0 });
     t.ball = { x: 420, y: 60, vx: 12, vy: 16 };
     let re2 = 0;
     for (let i = 0; i < 20; i++) {
@@ -153,6 +213,7 @@ describe('AI', () => {
   // 난이도 확인: 사람 흉내 상대들과의 승률 (수치 보고용).
   // 한 테스트에 몰아 300경기씩 돌리면 30초 넘게 일꾼을 붙잡아 vitest 가 "Timeout calling onTaskUpdate" 로 멈춘 적이 있어,
   // 상대마다 따로 나누고 100경기(씨앗 고정이라 결과는 늘 같다)만 돌린다. 300경기 때 수치: 96% · 85% · 15% · 74%
+  // (사람 같은 AI, 규칙 2 — 상대들도 같은 AI 모듈이라 함께 바뀐다, 100경기: 96% · 83% · 26% · 76%. 예전 AI 와 견주기는 npm run duel)
   describe('난이도 확인: 사람 흉내 상대들과의 승률 (수치 보고용)', () => {
     const N = 100;
     // 경기마다 양보한다 (빠르고 정확한 상대와는 경기가 길어 한 테스트가 10초 가까이 걸린다)

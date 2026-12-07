@@ -5,6 +5,7 @@
 ## 구조
 
 - 물리 · AI는 한 번만: `supabase/functions/_shared/volleyball/` (`constants` · `rng` · `sim` · `ai` · `net` 패킷 양자화 · `verify` 다시 돌려 보기 · `finish` 결과 정하기). `src/game/{constants,rng,sim,ai}.ts` 는 그 파일들을 다시 내보내기만 한다. Deno 규칙(`.ts` 확장자 import)이고, 기기와 Deno V8 이 같은 값을 내도록 `Math.hypot` 대신 `len()`(sqrt) — 물리에 삼각함수 · hypot 를 새로 넣지 말 것.
+- AI (`_shared/volleyball/ai.ts`, 규칙 판본 2 부터 사람처럼): 공 방향이 바뀐 것을 0.15~0.25초 뒤에 알아채고 가끔(`lapseRate`) 0.08~0.2초 더 늦다 · 떨어질 곳 예측 오차 ±`error` 는 공이 다가올수록 다시 보며(8틱마다) `refineKeep` 까지 줄인다 · 가끔(`whiffRate`) 점프 때를 놓친다(`jumpShift`) · 칠 자리(`chooseAim`)는 네트를 여유 있게 넘기는 자리 중 상대가 서 있는 곳에서 먼 곳으로 떨어지는(`hitLanding`) 쪽, 바로 앞과 같은 자리는 덜 · 점수(`mood`): 앞서면 안전하게, 뒤지거나 상대 매치 포인트면 욕심 · 성격 `personaOf(seed)` (신중형 · 공격형 · 변칙형, AI 난수를 쓰지 않는다). 모두 AI 씨앗의 난수만 쓰므로 서버 `replayAi` 가 같은 수를 둔다. AI 가 고르는 수가 바뀌면 `VOLLEY_RULES` + SQL `_volleyball_rules()` 를 올린다 (마지막: `20261207050348_ai_human_rules.sql`, 2). 강도 비교: `OLD=<예전 ai.ts 복사본> PROXY=old npm run duel -- 200` (사람 흉내 상대 4종 · 예전 AI 승률).
 - `src/match/online.ts` (`OnlineMatch`): 방장 = `hostTick` 에서 자기 조작 + 상대 패킷(`normPacket` 으로 1/64px 양자화)으로 한 틱. 상대 = 예측 · 보정. 서버에 올릴 몫(`part()`)을 모은다:
   - 방장 몫 `HostPart { inp: (틱, 조작비트)…, sw: (틱, 상대 패킷 seq)…, pk: 쓴 패킷, end, take?, left?, oppWins?, sc? }`
   - 상대 몫 `GuestPart { pk: 보낸 패킷 전부, sn: 받은 스냅샷 (틱, 공 x·y ×64, 점수) 12틱마다 + 점수 바뀔 때, … }`
@@ -13,7 +14,7 @@
 - `src/net/record.ts` (`MatchRecorder`): 상대는 시작 때 `volleyball_join`. 끝나면(나갈 때도) `api.submit` → Edge Function `volleyball-finish`. `waiting` 이면 `volleyball_settle` 로 몇 번 더 묻는다. 못 올린 몫은 기기(`siavolley:pending2:<uid>`)에 두었다 로비에서 `settlePending` 이 다시 보낸다. 결과 화면 '기록 확인 중…'.
 - AI 대전(`src/net/aiRecord.ts`, 188): `volleyball_ai_start` 가 판(056 `ai_matches`)을 열고 서버 씨앗을 준다. `showMatch` 는 카운트다운을 '1'에서 잡아 두고(`match.hold`) 씨앗이 오면 `match.reseed` (8초 안에 안 오면 기록 없는 판: `abandon`). `Match` 는 내 조작이 바뀐 틱을 모아 `aiPart()` (`AiPart { inp, end, left? }`) → `volleyball-finish { ai, part }` 가 `replayAi`(AI 난수도 `aiSeedOf(seed)`)로 다시 돌린 승패만 `ai_match_finish_verified`(187) 로 기록. [나가기]는 `left` → 패배만. 맡겨 둔 결과는 기록째(`PendingResult.part`).
 
-## 서버 (최신 188)
+## 서버 (최신 188, 규칙 판본은 20261207050348)
 
 - 표 · 전적 · 시아코인: `034_volleyball.sql`, `036_hardening.sql`, `072_cat_versus.sql`(`_volleyball_finish`), `107_review_1125.sql`.
 - `186_volleyball_verify.sql`: `volleyball_open` · `volleyball_join` (authenticated), `volleyball_part_verified` · `volleyball_record_verified` (service_role), `volleyball_settle` 은 기록 확인 (때가 지난 '사라진 사람 패'만 여기서 기록). `volleyball_begin` · `volleyball_report` 는 닫았다.
@@ -27,6 +28,7 @@
 npm run dev       # :5291
 npm test          # vitest (verify.test.ts · verifyAi.test.ts = 다시 돌려 보기 · 지어낸 기록 거절, tests/play.ts = 두 기기 가짜 통신 경기 · AI 대전 한 판)
 npm run build
+npm run duel -- 200   # AI 승률표 (사람 흉내 상대 4종, 자리 반씩)
 npm run pgcheck -- <pglite 설치 폴더>   # 모든 마이그레이션 + open → join → finish(다시 돌리기) → 기록 · 이탈 · 무효 · 권한 · AI 대전 (187 의 ai_match_finish_verified 가 없으면 대역을 둔다)
 ```
 

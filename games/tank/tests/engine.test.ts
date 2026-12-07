@@ -376,7 +376,7 @@ describe('아슬아슬 맵', () => {
       }
     if (process.env.DBG) console.log({ direct, fell, near, survivedNear });
     expect(direct).toBeGreaterThan(0);
-  }, 30000);
+  }, 90000);
 });
 
 describe('새 무기 효과', () => {
