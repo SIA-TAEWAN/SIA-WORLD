@@ -1,5 +1,6 @@
 import './style.css';
 import { getApi } from './net/api';
+import { loadLeagueModule, wantsLeague, type LeagueHooks } from './net/league';
 import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world';
 import { startApp } from './ui/app.js';
@@ -37,7 +38,9 @@ async function start() {
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
-    startApp({ api, state, local: LOCAL_MODE, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
+    // 퍼즐 주간리그: 로그인했을 때만 (테스트 모드에는 리그가 없다)
+    const league: LeagueHooks | null = user ? { mod: loadLeagueModule, isAdmin: user.isAdmin === true || state.admin, arrival: wantsLeague(location.search) } : null;
+    startApp({ api, state, local: LOCAL_MODE, loadSound, worldHome, league, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
   } catch {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);

@@ -95,7 +95,8 @@ describe('서버 SQL (마지막 정의)', () => {
     const b = lastDef('block_finish_verified').body;
     const i = b.search(/if ok then\s+v_mis := public\._block_mission_add\(p_user/);
     expect(i).toBeGreaterThan(0);
-    expect(b.indexOf('select sia_coins from public.wallets')).toBeGreaterThan(i);
+    // 리그 갈래(20261207090215_puzzle_league.sql)는 미션 전에 따로 돌려준다 — 보통 판이 돌려주는 마지막 지갑 값이 미션 뒤
+    expect(b.lastIndexOf('select sia_coins from public.wallets')).toBeGreaterThan(i);
     expect(b).toContain("'missions', v_mis");
   });
   it('보상은 지갑에 바로 (sia_coin_logs 에 쓰지 않음), 권한', () => {

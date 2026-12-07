@@ -22,6 +22,7 @@ import { loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
 import { watchRankRows } from './profile.js';
 import { LEAGUE_GAMES, leagueUnit, loadLeagueBoard } from './league.js';
+import { PUZZLE_LEAGUE_GAMES, leagueBoardName, leagueRecordText, loadPuzzleLeagueBoard } from './puzzle-league.js';
 import { weekendLeftText } from './weekend.js';
 
 const STYLE_ID = 'sia-ranking-style';
@@ -226,8 +227,15 @@ const CASINO_MODES = [{ id: 'chips', name: '보유 칩' }, { id: 'league', name:
 /** 리그 고르기 줄이 있는 탭 → 첫 단추 이름 (지갑 랭킹) */
 const LEAGUE_TABS = { casino: '보유 칩', matgo: '보유 냥' };
 const LEAGUE_NOTE = '남은 리그 칩(맞고 주는 냥) 순 (같으면 판 수 적은 → 먼저 도달한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)';
+/**
+ * 🧩 퍼즐리그 탭 (게임 탭이 아니다 — 전체랭킹 바로 뒤에 언제나, 전체랭킹 점수에는 세지 않는다):
+ * 20261207090215_puzzle_league.sql puzzle_league_board — 이번 주 퍼즐 게임 하나의 순위 (도전 한 번, 관리자 제외) + 지난 주 1~3등
+ */
+const PLEAGUE_TAB = 'pleague';
+const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게임 하나 · 한 사람 한 번 도전 · 점수 높은 순(상자 · 트래픽은 깬 시간 짧은 순, 같으면 걸음 적은 순 → 먼저 기록한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)' };
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · target · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
+  [PLEAGUE_TAB]: PLEAGUE_INFO,
   race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
@@ -1075,7 +1083,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall')
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'target' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1092,7 +1100,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     document.head.append(st);
   }
   // 전체 랭킹 탭('all')은 판 수와 상관없이 언제나 맨 앞
-  let order = ['all', ...TAB_ORDER];
+  let order = ['all', PLEAGUE_TAB, ...TAB_ORDER];
   let picked = false; // 사람이 탭을 직접 고르면 순서가 바뀌어도 그 탭에 머문다
   const dim = document.createElement('div');
   dim.className = 'sia-rank-dim';
@@ -1202,7 +1210,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
       dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
-      casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode),
+      casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode), [PLEAGUE_TAB]: () => showPuzzleLeague(),
     };
     if (SHOW[game]) return SHOW[game]();
     return showWallet(game);
@@ -1278,6 +1286,41 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>이번 주에는 아직 아무도 리그 판을 하지 않았어요</td></tr>';
     } catch {
       if (current()) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 🧩 퍼즐리그: 이번 주 게임 하나의 순위 (기록 있는 사람) + 내 줄 + 지난 주 1~3등 */
+  async function showPuzzleLeague() {
+    const tab = shown;
+    $('.wk').classList.add('on');
+    $('.note').textContent = `${PLEAGUE_INFO.note} · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('.wk').innerHTML = '';
+    $('table').innerHTML = '';
+    const medals = ['🥇', '🥈', '🥉'];
+    try {
+      const b = await loadPuzzleLeagueBoard();
+      if (shown !== tab) return;
+      const g = b.game ? PUZZLE_LEAGUE_GAMES[b.game] : null;
+      const left = `${g ? `${g.emoji} ${leagueBoardName(b.game, b.stage)}` : '이번 주'}${b.endsAt ? ` · ${weekendLeftText(b.endsAt)}` : ''}`;
+      const last = b.last && b.last.top.length
+        ? `<span class="last">지난 주 ${esc(leagueBoardName(b.last.game, b.last.stage))} ${b.last.top.map((t) => `<i>${medals[t.place - 1] ?? ''} <b data-nobrand>${esc(t.nickname)}</b> ${esc(leagueRecordText(b.last.game, t))}</i>`).join(' · ')}</span>`
+        : '<span class="last">지난 주 우승자는 아직 없어요</span>';
+      $('.wk').innerHTML = `<span class="left">📅 ${esc(left)}</span>${last}`;
+      const tier = (place) => tierOfPlace(place, b.total);
+      const rec = (r) => esc(leagueRecordText(b.game, r));
+      $('.me-line').innerHTML = b.mine
+        ? `이번 주 내 순위 <b>${Number(b.mine.place)}위</b> / ${b.total}명 · ${tierSvg(tier(Number(b.mine.place)), 20)} · ${rec(b.mine)}`
+        : '아직 이번 주 기록이 없어요';
+      $('table').innerHTML =
+        b.rows
+          .map(
+            (r) =>
+              `<tr class="${r.user_id === meId ? 'me' : ''}" data-uid="${esc(r.user_id ?? '')}"><td class="pl">${Number(r.place)}</td><td class="tr">${tierSvg(tier(Number(r.place)), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${rec(r)}</td></tr>`,
+          )
+          .join('') || '<tr><td>이번 주에는 아직 아무도 기록이 없어요</td></tr>';
+    } catch {
+      if (shown === tab) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아레이스: 최고 기록 빠른 순 상위 100명 + 내 순위, 등급은 순위 기준 (1·2·3위 해·달·별, 나머지 구름) */
@@ -2244,7 +2287,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
   }
   // 열린 게임만 탭으로 남긴다 (inside 는 예외)
-  const visible = (open) => order.filter((g) => tabInfo(g) && (g === 'all' || open[gameOfTab(g)] || g === inside));
+  const visible = (open) => order.filter((g) => tabInfo(g) && (g === 'all' || g === PLEAGUE_TAB || open[gameOfTab(g)] || g === inside));
   // 오픈 여부(loadGameOpen)와 내 판 수(my_play_counts)는 어느 쪽이 먼저 올지 모른다: 둘 중 늦게 온 쪽에서 맨 앞 탭을 다시 고른다
   let counted = false;
   let lastOpen = null;
@@ -2286,7 +2329,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     Promise.resolve(supabase.rpc('my_play_counts'))
       .then(({ data, error }) => {
         if (error || !data || !dim.isConnected) return;
-        order = ['all', ...sortTabsByPlays(data)];
+        order = ['all', PLEAGUE_TAB, ...sortTabsByPlays(data)];
         const box = $('.tabs');
         for (const g of order) {
           const b = box.querySelector(`[data-g="${g}"]`);
@@ -2301,6 +2344,6 @@ export function openRanking({ meId = null, first = null } = {}) {
 
 /** shared/games.js 의 기본 오픈 여부 (서버 값을 받기 전) */
 function defaultOpen(tab) {
-  if (tab === 'all') return true;
+  if (tab === 'all' || tab === PLEAGUE_TAB) return true;
   return !!GAMES.find((g) => g.id === gameOfTab(tab))?.open;
 }

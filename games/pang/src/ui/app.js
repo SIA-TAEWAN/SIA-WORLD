@@ -7,6 +7,7 @@ import * as SPR from '../game/spirits.js';
 import * as PangScene from './scene.js';
 import { LEVELS } from '../../../../supabase/functions/_shared/pang/levels.ts';
 import { isRejected } from '../net/api';
+import { leagueArrival, leagueStageOk, withoutLeagueParam } from '../net/league';
 import { COLOR, css } from '../theme.js';
 import { theme } from './themes.js';
 import { isXmas } from '../../../../shared/season.js';
@@ -328,7 +329,8 @@ function startLifeLine() {
 /** 목숨이 없으면 알려 주고 false */
 let finishing = null;   // 보내는 중인 결과 (다음 판은 이 답을 받은 뒤 목숨을 센다)
 let pendingSend = null; // 통신이 끊겨 못 보낸 결과 (결과 창을 떠나도 다음 판 전에 다시 보낸다)
-async function needLife() {
+/** 보내는 중 · 못 보낸 결과를 먼저 보낸다. 다시 보내기도 실패하면 알려 주고 false (새 판이 그 결과를 덮지 않게) */
+async function flushPending() {
   if (finishing) await finishing;
   if (pendingSend) {
     const s = pendingSend; pendingSend = null; s(); if (finishing) await finishing;
@@ -338,6 +340,10 @@ async function needLife() {
       return false;
     }
   }
+  return true;
+}
+async function needLife() {
+  if (!(await flushPending())) return false;
   tickLives();
   if (admin || lives >= 1) return true;
   await syncLives();   // 화면 시계가 틀렸을 수 있다 (서버가 정한다)
@@ -361,23 +367,28 @@ function showStart(id) {
 function showPause() {
   // 목표를 이룬 뒤(보너스 타임·결과 창 기다림)엔 멈추지 않는다: 이 때 지도로 가면 이긴 판이 서버에 가지 않는다
   if (!G || phase === 'end' || G.state !== 'play' || starting) return;
-  popup('<h3>멈춤</h3><div class="chap">스테이지 ' + L.id + '</div><div class="row"><button class="btn" data-a="map">지도로</button><button class="btn" data-a="retry">다시 하기' + (admin ? '' : ' ❤️-1') + '</button></div><div class="row"><button class="btn" data-a="snd">' + '⚙️ 소리 설정' + '</button><button class="btn primary" data-a="go">계속하기</button></div>', p => {
+  const lg = !!leagueRun;   // 리그 판: 다시 하기 없음 (도전 한 번), 나가면 기록 없이 끝
+  popup('<h3>멈춤</h3><div class="chap">' + (lg ? '🏆 퍼즐 주간리그 · ' : '') + '스테이지 ' + L.id + '</div>' + (lg ? '<div class="info">지도로 나가면 이번 주 도전이 기록 없이 끝나요</div>' : '') + '<div class="row"><button class="btn" data-a="map">지도로</button>' + (lg ? '' : '<button class="btn" data-a="retry">다시 하기' + (admin ? '' : ' ❤️-1') + '</button>') + '</div><div class="row"><button class="btn" data-a="snd">' + '⚙️ 소리 설정' + '</button><button class="btn primary" data-a="go">계속하기</button></div>', p => {
     p.querySelector('[data-a=go]').onclick = closePop;
     p.querySelector('[data-a=snd]').onclick = openSound;
     // 멈춤 창이 열린 사이에 목표를 이뤘으면 창만 닫는다 (곧 결과 창이 뜨고 기록을 보낸다)
     const over = () => !G || G.state !== 'play' || phase === 'end';
-    p.querySelector('[data-a=retry]').onclick = async () => { if (over()) { if (phase !== 'end') closePop(); return; } if (!(await needLife())) return; closePop(); startStage(L.id); };
+    const re = p.querySelector('[data-a=retry]');
+    if (re) re.onclick = async () => { if (over()) { if (phase !== 'end') closePop(); return; } if (!(await needLife())) return; closePop(); startStage(L.id); };
     p.querySelector('[data-a=map]').onclick = () => { if (over()) { if (phase !== 'end') closePop(); return; } closePop(); toMap(); };
   });
 }
 function showResult(win) {
   phase = 'end';
   const id = L.id, score = G.score, run = runId, log = moveLog; // 다시 보낼 때도 이 판의 기록 (다음 판이 moveLog 를 새로 만들어도)
-  const st = win ? (E.stars(G) || 1) : 0;
+  const lg = !!leagueRun;   // 퍼즐 주간리그 판: 별 · 최고 · 목숨 · 해피코인이 없고 다시 하기도 없다 (서버는 리그 기록만)
+  const st = win && !lg ? (E.stars(G) || 1) : 0;
   const prevBest = save.best[id] || 0, prevStars = save.stars[id] || 0;
-  if (win) { save.stars[id] = Math.max(save.stars[id] || 0, st); save.best[id] = Math.max(prevBest, score); }
+  if (win && !lg) { save.stars[id] = Math.max(save.stars[id] || 0, st); save.best[id] = Math.max(prevBest, score); }
   let html;
-  if (win) {
+  if (lg) {
+    html = '<h3>' + (win ? '클리어!' : '아쉬워요') + '</h3><div class="chap">🏆 퍼즐 주간리그 · 스테이지 ' + id + (win ? '' : ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요')) + '</div>' + (win ? '' : '<div class="gl"></div>') + '<div class="score">' + score.toLocaleString() + '점</div><div class="info coin">기록 확인 중…</div><div class="row"><button class="btn primary" data-a="map">지도</button></div>';
+  } else if (win) {
     // 시즌 마지막 판: 100판 = 시즌1 엔딩 (그대로) · 200판 = 시즌2 엔딩
     const last = id === LAST;   // 100판 뒤에도 101판이 있으니 '다음 스테이지'는 200판에서만 없앤다
     const title = id === S1_LAST ? '정령왕의 성을 지켰어요!' : id === LAST ? '정령왕의 꿈을 지켰어요!' : '클리어!';
@@ -388,13 +399,13 @@ function showResult(win) {
     html = '<h3>아쉬워요</h3><div class="chap">스테이지 ' + id + ' · ' + (G.loseWhy === 'bomb' ? '시한 정령이 터졌어요' : '이동을 모두 썼어요') + '</div><div class="gl"></div><div class="info coin">기록 확인 중…</div><div class="row"><button class="btn" data-a="map">지도</button><button class="btn primary" data-a="retry">다시 하기</button></div>';
   }
   bgm(win ? 'win' : 'lose');
-  if (win) { sfx('win'); if (score > prevBest && prevBest) sfx('newRecord', { delay: 600 }); }
+  if (win) { sfx('win'); if (!lg && score > prevBest && prevBest) sfx('newRecord', { delay: 600 }); }
   else sfx('lose');
   iconCanvases.length = 0;
   popup(html, p => {
     const gl = p.querySelector('.gl'); if (gl) gl.replaceWith(goalList(G.goals, true));
     p.querySelector('[data-a=map]').onclick = () => { closePop(); toMap(); };
-    p.querySelector('[data-a=retry]').onclick = async () => { if (!(await needLife())) return; closePop(); startStage(id); };
+    const re = p.querySelector('[data-a=retry]'); if (re) re.onclick = async () => { if (!(await needLife())) return; closePop(); startStage(id); };
     const n = p.querySelector('[data-a=next]'); if (n) n.onclick = () => { closePop(); showStart(id + 1); };
   });
   const line = $('pop').querySelector('.coin');
@@ -406,6 +417,15 @@ function showResult(win) {
     if (line && line.isConnected) line.textContent = '기록 확인 중…';
     pendingSend = null;
     finishing = api.finish(run, id, { log, won: win, score }).then(async r => {
+      if (lg) {
+        // 리그 판: 서버가 다시 돌린 점수가 리그 기록 (별 · 최고 · 목숨 · 해피코인은 그대로)
+        if (Number.isFinite(r.siaCoins)) siaCoins = r.siaCoins;
+        if (!admin) takeLives(r.lives, r.nextLife);
+        const el = r.league && leagueMod ? leagueMod.puzzleLeagueResultEl('pang', r.league) : null;
+        if (line && line.isConnected) { if (el) line.replaceWith(el); else line.textContent = '기록을 저장했어요'; }
+        void refreshLeague();
+        return;
+      }
       save.stars[id] = Math.max(save.stars[id] || 0, r.stars); save.best[id] = Math.max(save.best[id] || 0, r.best);
       // 서버가 다시 돌린 결과가 화면과 다르면 (서버 결과로 기록됐다) 먼저 올려 둔 별을 서버 기록으로 맞춘다
       if (!r.match) { try { takeState(await api.state()); } catch { /* 그대로 */ } if (!G) renderMap(); }
@@ -421,7 +441,12 @@ function showResult(win) {
         if (!G) renderMap();
       }
       if (!rejected) pendingSend = send;   // 통신 오류: 결과 창을 떠나도 다음 판 전에 다시 보낸다
+      if (lg && rejected) void refreshLeague();
       if (!line || !line.isConnected) return;
+      if (lg && rejected) {   // 다시 보내기에서 온 'bad run' 은 첫 번째가 이미 저장됐을 수 있다 → 리그 카드가 서버 기록을 보여 준다
+        line.textContent = why === 'bad run' && tries > 1 ? '기록은 지도의 리그 카드에서 확인해 주세요' : why === 'old rules' ? '새 버전이 나왔어요. 새로 고쳐 주세요' : '리그 기록을 저장하지 못했어요';
+        return;
+      }
       // 다시 보내기에서 온 'bad run': 첫 번째가 시간초과였지만 서버는 이미 저장했을 수 있다 (서버 기록으로 확인)
       const savedBefore = why === 'bad run' && tries > 1 && (!win || ((save.stars[id] || 0) >= st && (save.best[id] || 0) >= score));
       if (savedBefore) line.textContent = '기록을 저장했어요';
@@ -437,6 +462,58 @@ function showResult(win) {
   };
   send();
 }
+// ---------- 퍼즐 주간리그 (shared/puzzle-league.js · net/league.ts) ----------
+// 이번 주 리그 게임이 팡팡일 때만 지도 위 카드. 도전은 한 주에 한 번: 확인 창 → puzzle_league_start → 그 주 스테이지 · 시드로 보통 판과 같은 화면
+const LG = opts.league || null;
+let leagueMod = null, leagueSt = null, leagueBusy = false;
+const leagueSlot = document.createElement('div');
+leagueSlot.className = 'leagueslot hidden';
+$('chapters').before(leagueSlot);
+function renderLeague() {
+  const card = leagueMod && leagueSt ? leagueMod.puzzleLeagueCard(leagueSt, 'pang', { isAdmin: LG.isAdmin, onStart: () => { sfx('click'); void startLeague(); } }) : null;
+  leagueSlot.replaceChildren(...(card ? [card] : []));
+  leagueSlot.classList.toggle('hidden', !card);
+}
+/** 리그 상태를 다시 읽어 카드를 새로 그린다 → 모듈 (못 불러오면 null) */
+async function refreshLeague() {
+  if (!LG) return null;
+  try { leagueMod = await LG.mod(); leagueSt = await leagueMod.loadPuzzleLeagueFor('pang'); renderLeague(); return leagueMod; } catch { return null; }
+}
+function leagueFail(msg) {
+  popup('<h3>퍼즐 주간리그</h3><div class="chap"></div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('.chap').textContent = msg; p.querySelector('[data-a=ok]').onclick = closePop; });
+}
+async function startLeague() {
+  if (!LG || leagueBusy || starting || G) return;
+  leagueBusy = true;
+  try {
+    const m = leagueMod || await LG.mod(); leagueMod = m;
+    if (!leagueSt) return;
+    if (!(await flushPending())) return;   // 지난 판 기록을 먼저
+    if (!(await m.confirmPuzzleLeague(leagueSt, 'pang'))) return;   // 도전 한 번 — 확인 없이는 시작하지 않는다
+    if (G || starting) return;
+    starting = true;
+    let r;
+    try { r = await m.startPuzzleLeague('pang'); }
+    catch (err) { starting = false; leagueFail(m.puzzleLeagueErrorText(err)); void refreshLeague(); return; }
+    starting = false;
+    const seed = Number(r.seed);
+    if (!leagueStageOk(r.stage, LAST) || !Number.isInteger(seed)) { leagueFail('새 버전이 필요해요. 새로 고친 뒤 이어서 해 주세요'); return; }
+    leagueRun = { stage: r.stage }; runId = r.run;
+    enterStage(r.stage, seed);
+  } catch {
+    starting = false;
+    toast('퍼즐 주간리그를 불러오지 못했어요');
+  } finally { leagueBusy = false; }
+}
+if (LG) void refreshLeague().then(m => {
+  if (!LG.arrival) return;
+  try { history.replaceState(history.state, '', withoutLeagueParam(location.href)); } catch { /* 주소는 그대로 */ }
+  if (!m) return;
+  const a = leagueArrival(leagueSt ? m.leagueChance(leagueSt) : null);
+  if (a === 'confirm' && !G && $('overlay').classList.contains('hidden')) void startLeague();
+  else if (a === 'show') leagueSlot.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+
 $('pauseBtn').onclick = showPause;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('overlay').classList.contains('hidden')) { if (phase !== 'end') closePop(); } else if (G) showPause(); } });
 
@@ -478,8 +555,14 @@ function layoutScene() {
 }
 window.addEventListener('resize', () => { if (G) layoutScene(); });
 
-function toMap() { bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap(); }
+function toMap() {
+  const wasLeague = !!leagueRun; leagueRun = null;   // 리그 판 중간에 나가면 기록 없이 이번 주 도전 끝 (서버 줄은 그대로)
+  bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap();
+  if (wasLeague) void refreshLeague();
+}
 let runId = null, swaps = 0, starting = false;
+/** 지금 판이 퍼즐 주간리그 판이면 { stage } (목숨 · 잠금 없음, 다시 하기 없음) */
+let leagueRun = null;
 /** 이 판에서 성공한 바꾸기 [줄, 칸, 줄, 칸] (판 끝에 서버로 보낸다) */
 let moveLog = [];
 async function startStage(id) {
@@ -487,7 +570,7 @@ async function startStage(id) {
   starting = true;
   if (G) phase = 'none'; // 다시 하기: 서버 답을 기다리는 동안 옛 판을 더 두지 못하게
   let seed = 0;
-  try { const r = await api.start(id); runId = r.run; seed = r.seed; if (!admin) takeLives(r.lives, r.nextLife); }
+  try { const r = await api.start(id); runId = r.run; seed = r.seed; leagueRun = null; if (!admin) takeLives(r.lives, r.nextLife); }
   catch (err) {
     starting = false;
     if (G) phase = 'end'; // 다시 하기가 실패하면 끝난 판 화면에 갇히지 않게 (창을 Esc 로 닫아도 지도로 갈 수 있다)
@@ -497,12 +580,18 @@ async function startStage(id) {
     popup('<h3>시작하지 못했어요</h3><div class="chap">' + (why === 'locked stage' ? '아직 열리지 않은 스테이지예요' : why === 'no lives' ? '목숨이 없어요. 20분마다 1개씩 차요' : why === 'game closed' ? '지금은 닫혀 있는 게임이에요' : '인터넷 연결을 확인하고 다시 시도해 주세요') + '</div><div class="row"><button class="btn primary" data-a="ok">확인</button></div>', p => { p.querySelector('[data-a=ok]').onclick = () => { closePop(); toMap(); }; });
     return;
   }
-  starting = false; swaps = 0; moveLog = [];
+  starting = false;
+  enterStage(id, seed);
+}
+/** 판 화면으로 (보통 판 · 리그 판이 같은 길: 서버가 같은 시드 · 같은 엔진 차례로 다시 돌린다) */
+function enterStage(id, seed) {
+  swaps = 0; moveLog = [];
   L = LEVELS[id - 1];
   G = E.createGame(L, seed);   // 시드는 서버가 고른다 (판 끝에 서버가 같은 시드로 다시 돌린다)
   $('map').classList.add('hidden'); $('game').classList.remove('hidden');
   $('stageName').innerHTML = '';
   const a = document.createElement('span'); a.textContent = '스테이지 ' + id; const b = document.createElement('small'); b.textContent = (L.chapter + 1) + '장 ' + L.name + (L.boss ? ' · 보스' : '');
+  if (leagueRun) { const t = document.createElement('em'); t.className = 'lgtag'; t.textContent = '🏆 리그'; a.append(' ', t); }
   $('stageName').append(a, b);
   sprites.clear(); dying = []; parts = []; fx = []; texts = []; sel = null; down = null; idle = 0; hintCache = null; iconCanvases.length = 0;
   resize();

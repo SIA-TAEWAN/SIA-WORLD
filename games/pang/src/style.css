@@ -32,6 +32,9 @@ button{font:inherit;color:inherit}
 .star path{fill:var(--primary);stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
 .star.off path{fill:var(--line-soft);stroke:#B8A584}
 .topline{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+/* 퍼즐 주간리그 카드 (모양은 shared/puzzle-league.js 의 .pl-card) · 판 이름 옆 리그 표시 */
+.leagueslot{margin:0 0 12px}
+.lgtag{display:inline-block;vertical-align:middle;font-style:normal;font-size:13px;line-height:1;padding:3px 8px;border-radius:999px;border:2px solid var(--ink);background:var(--primary);color:var(--ink);-webkit-text-stroke:0}
 /* map */
 .chapter{padding:12px 12px 14px;margin:0 0 18px}
 /* 챕터 배경 그림 (public/art/maps/chNN.webp — 없으면 크림 판 그대로). 제목·설명 뒤에만 크림 베일 */

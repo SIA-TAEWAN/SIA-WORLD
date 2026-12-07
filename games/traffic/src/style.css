@@ -43,6 +43,7 @@ button{font:inherit;color:inherit}
 .donebox{max-width:320px;margin:14px auto 10px;padding:12px 16px;text-align:center;font-size:20px}
 .donebox small{font-size:14px;color:var(--ink-soft)}
 .donebox .btn{margin-top:8px}
+.leaguebox{max-width:340px;margin:10px auto 0}
 .pendnote{max-width:320px;margin:0 auto 8px;text-align:center;font-size:13px;color:var(--white);-webkit-text-stroke:.6px var(--ink);paint-order:stroke fill}
 .howto.in{max-width:none;margin:8px 0 0;text-align:left;font-size:15px;color:var(--ink)}
 .howto.in p{margin:6px 0}

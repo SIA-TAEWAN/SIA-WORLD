@@ -2,7 +2,7 @@ import './style.css';
 import { getApi } from './net/api.ts';
 import { LOCAL_COINS, LOCAL_MODE, LOCAL_RESET, LOCAL_SOLVE, LOCAL_STAGE } from './net/local.ts';
 import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
-import { enterLobby, loadAuth, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
+import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
 
 const boot = document.getElementById('boot')!;
@@ -41,6 +41,9 @@ async function start() {
     startApp({
       api, info, local: LOCAL_MODE, who: meId ?? 'local', solve: LOCAL_SOLVE, loadSound, worldHome,
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
+      // 퍼즐 주간리그 (테스트 모드는 없음). ?league=1 = 로비 배너에서 들어옴 → 도전 확인 창을 바로 연다
+      loadLeague: LOCAL_MODE || !meId ? null : loadPuzzleLeague, meId,
+      leagueLink: new URLSearchParams(location.search).get('league') === '1',
     });
   } catch {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>

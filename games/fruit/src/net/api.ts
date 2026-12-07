@@ -13,6 +13,8 @@ import { worldSupabase } from './world.ts';
  *   fruit_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
  *   fruit_missions() → MissionView (20261207055342_fruit_melon_missions.sql) — 오늘의 미션 3개 + 내 진행 + 오늘 받은 수박 팡 보너스 수
  *   fruit_themes() · fruit_buy_theme(theme) · fruit_set_theme(theme) → 테마 (꾸미기)
+ *   puzzle_league_status() · puzzle_league_start('fruit') (20261207090215_puzzle_league.sql) → 퍼즐 주간리그: 이번 주 시아과일이면
+ *     모두 같은 시드로 한 사람 한 번. 판 끝은 fruit-finish 그대로, 결과에 league 가 붙는다 (검사를 통과한 판만 기록 · 최고 · 미션 · 해피코인 없음)
  *   fruit-finish (Edge Function) { rules, runId, log, score, merges, maxChain, topFruit, pops } → FinishResult
  *     pops = 수박 팡 시각 ms 목록 (검사를 통과하면 서버가 수박 보너스 · 미션에 센다 — 보상은 서버가 판을 받을 때)
  *     물리는 서버가 다시 돌리지 않는다. 과일 순서(시드) · 시간 · 낼 수 있는 최대 점수만 검사하고, 걸리면 랭킹에 넣지 않는다 (verified false).
@@ -39,6 +41,52 @@ export interface StartResult {
   day?: string;
   /** 오늘의 도전: 오늘 내 최고 점수 (아직 없으면 null) */
   dailyBest?: number | null;
+  /** 퍼즐 주간리그 판이면 그 주 첫날 'YYYY-MM-DD' */
+  league?: string;
+}
+/** 퍼즐 주간리그: 내 이번 주 도전 */
+export interface LeagueMe {
+  started: boolean;
+  finished: boolean;
+  recorded: boolean;
+  score: number | null;
+  place: number | null;
+  total: number;
+  resumable: boolean;
+}
+/** 퍼즐 주간리그 상태 (puzzle_league_status 그대로 + 읽은 값). 이번 주 리그 게임이 시아블록일 때만 */
+export interface LeagueStatus {
+  active: true;
+  game: string;
+  settled: boolean;
+  open: boolean;
+  me: LeagueMe | null;
+  [k: string]: unknown;
+}
+/** 퍼즐 주간리그 판의 결과 (보통 판은 null) */
+export interface LeagueResult {
+  /** 리그 기록에 들어갔나 */
+  recorded: boolean;
+  score: number | null;
+  place: number | null;
+  total: number;
+  /** 정산이 끝나 적지 않음 */
+  late: boolean;
+  finished: boolean;
+  [k: string]: unknown;
+}
+/** 오늘의 도전 판의 결과 (보통 판은 null) */
+export interface DailyResult {
+  day: string;
+  /** 오늘 내 최고 점수 (기록이 없으면 null) */
+  best: number | null;
+  /** 오늘 내 순위 · 도전한 사람 수 */
+  place: number | null;
+  total: number;
+  /** 이 판으로 오늘 기록이 올랐나 */
+  improved: boolean;
+  /** 그날 1위 정산이 끝나 기록하지 않음 (자정을 한참 넘겨 끝낸 판) */
+  late: boolean;
 }
 /** 오늘의 도전 판의 결과 (보통 판은 null) */
 export interface DailyResult {
@@ -70,6 +118,8 @@ export interface FinishResult {
   daily: DailyResult | null;
   /** 하루 미션 · 수박 팡 보너스 (서버가 확인한 판만 셈 — 아니면 null) */
   missions: MissionView | null;
+  /** 퍼즐 주간리그 판이면 리그 기록 · 순위 */
+  league: LeagueResult | null;
 }
 /** 하루 미션 하나 + 진행 */
 export interface MissionRow { id: string; tier: Tier; stat: StatKey; need: number; have: number; done: boolean }
@@ -103,6 +153,10 @@ export interface FruitApi {
   start(): Promise<StartResult>;
   /** 오늘의 도전 판 시작 (그날 모두 같은 시드) */
   dailyStart(): Promise<StartResult>;
+  /** 퍼즐 주간리그: 이번 주 게임이 시아과일이면 상태, 아니면 · 못 읽으면 · 테스트 모드면 null */
+  leagueStatus(): Promise<LeagueStatus | null>;
+  /** 퍼즐 주간리그 판 시작 (이번 주 시드, 한 번뿐 — 두 번째는 'league played') */
+  leagueStart(): Promise<StartResult>;
   /** 끝난 판 보내기. 보내지 못하면 보관하고 null */
   finish(report: RunReport): Promise<FinishResult | null>;
   /** 보관한 판 다시 보내기 → 보낸 수 */
@@ -212,7 +266,7 @@ export function createLocalApi(store: Store, key = 'siafruit:local', now: () => 
         const best = s.daily?.[meta.day] ?? null;
         return {
           score: v.score, verified, best: s.best, weekBest: s.weekBest, topFruit: s.topFruit ?? 0, newBest: false, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins,
-          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false }, missions,
+          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false }, missions, league: null,
         };
       }
       const newBest = verified && v.score > s.best;
@@ -221,8 +275,11 @@ export function createLocalApi(store: Store, key = 'siafruit:local', now: () => 
       if (verified) { s.topFruit = Math.max(s.topFruit ?? 0, v.topFruit); s.coins += 1; }
       const missions = verified ? addMissions(s, runStats(v, true)) : null;
       save(s);
-      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, topFruit: s.topFruit ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins, daily: null, missions };
+      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, topFruit: s.topFruit ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins, daily: null, missions, league: null };
     },
+    // 퍼즐 주간리그는 서버에만 (테스트 모드에는 카드가 없다)
+    async leagueStatus() { return null; },
+    async leagueStart() { throw new ApiError('league closed'); },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
     async missions() {
@@ -318,12 +375,32 @@ export function normalizeMissions(d: unknown): MissionView | null {
     melons: Math.max(0, num(o.melons)), melonMax: num(o.melonMax, MELON_MAX), melonCoin: num(o.melonCoin, MELON_COIN), melonGained: Math.max(0, num(o.melonGained)),
   };
 }
+/** 퍼즐 주간리그 상태: 이번 주 게임이 game 이고 켜져 있을 때만 */
+export function normalizeLeagueStatus(d: unknown, game: string): LeagueStatus | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (o.active !== true || o.game !== game) return null;
+  const m = o.me && typeof o.me === 'object' ? (o.me as Record<string, unknown>) : null;
+  const me: LeagueMe | null = m ? {
+    ...m, started: m.started === true, finished: m.finished === true, recorded: m.recorded === true,
+    score: numOrNull(m.score), place: numOrNull(m.place), total: num(m.total), resumable: m.resumable === true,
+  } : null;
+  return { ...o, active: true, game, settled: o.settled === true, open: o.open !== false, me };
+}
+export function normalizeLeague(d: unknown): LeagueResult | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  return {
+    ...o, recorded: o.recorded === true, score: numOrNull(o.score), place: numOrNull(o.place), total: num(o.total),
+    late: o.late === true, finished: o.finished !== false,
+  };
+}
 export function normalizeFinish(d: unknown): FinishResult {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
     score: num(o.score), verified: o.verified === true, best: num(o.best), weekBest: num(o.weekBest), topFruit: num(o.topFruit), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
-    daily: normalizeDaily(o.daily), missions: normalizeMissions(o.missions),
+    daily: normalizeDaily(o.daily), missions: normalizeMissions(o.missions), league: normalizeLeague(o.league),
   };
 }
 
@@ -392,6 +469,15 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       const run = String(d?.run ?? '');
       if (!run) throw new Error('no run');
       return { run, seed: num(d.seed), day: typeof d.day === 'string' ? d.day : undefined, dailyBest: numOrNull(d.best) };
+    },
+    async leagueStatus() {
+      try { return normalizeLeagueStatus(await call('puzzle_league_status'), 'fruit'); } catch { return null; }
+    },
+    async leagueStart() {
+      const d = (await call('puzzle_league_start', { p_game: 'fruit' })) as Record<string, unknown>;
+      const run = String(d?.run ?? '');
+      if (!run) throw new Error('no run');
+      return { run, seed: num(d.seed), league: typeof d.week === 'string' ? d.week : 'league' };
     },
     async themes() { return normalizeThemes(await call('fruit_themes')); },
     async missions() {

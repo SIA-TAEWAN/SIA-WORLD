@@ -10,6 +10,7 @@ import { worldSupabase } from './world';
  *   pang_start(p_stage, p_try) → { run, seed, lives, nextLife }           ('locked stage' · 'bad stage' · 'no lives') — 판 시드는 서버가 고른다
  *   Edge Function pang-finish { rules, runId, log, won, score } → { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match }
  *     서버가 같은 엔진(supabase/functions/_shared/pang)으로 시드부터 바꾸기 기록(log)을 끝까지 다시 돌린 결과만 기록한다.
+ *     퍼즐 주간리그 판(puzzle_league_start 가 만든 판)도 같은 함수 → 결과에 league: {...} 가 더 붙는다 (net/league.ts)
  *     거절 ('bad run' · 'too fast' · 'bad score' · 'bad log' · 'bad move' · 'not over' · 'after end' · 'old rules' …)은 다시 보내지 않는다.
  *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
  * 시즌2(144_pang_season2.sql): 101~200판, 100판을 깨야 101판이 열린다 (판은 차례대로).
@@ -47,6 +48,8 @@ export interface FinishResult {
   lifeBack: boolean;
   /** 서버가 다시 돌린 결과가 기기 결과와 같은지 (다르면 서버 결과로 기록됐다) */
   match: boolean;
+  /** 퍼즐 주간리그 판이면 리그 기록 { recorded, score, place, total, late, … } (별 · 최고 · 목숨 · 해피코인은 그대로) */
+  league?: Record<string, unknown> | null;
 }
 /** 판 끝에 보내는 것: 성공한 바꾸기 순서 [줄, 칸, 줄, 칸] + 기기가 본 결과 (서버는 기록을 다시 돌려 정한다) */
 export interface RunReport {
@@ -314,7 +317,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
         throw why ? new ApiError(why) : new Error(msg);
       }
       const d = (res.data ?? {}) as Record<string, unknown>;
-      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false };
+      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false,
+        league: d.league && typeof d.league === 'object' ? (d.league as Record<string, unknown>) : null };
     },
   };
 }
