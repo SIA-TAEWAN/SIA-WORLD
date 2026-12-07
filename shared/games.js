@@ -129,6 +129,20 @@ export async function setGameOpen(id, open) {
   if (error) throw error;
 }
 
+/**
+ * 관리자: 게임마다 접속 기록 { [id]: { open, excluded, lastAt, openedAt, autoClosedAt } } (시각은 ISO 문자열 또는 null).
+ * lastAt = 관리자 빼고 마지막으로 게임 페이지에 들어온 때, openedAt = 마지막으로 오픈한 때,
+ * excluded = 자동 닫기에서 빠진 게임 (키우기), autoClosedAt = 7일 동안 아무도 안 들어와 서버가 닫은 때 (그 뒤 다시 열지 않았을 때만).
+ * 일주일 자동 닫기는 20261207085853_game_auto_close.sql (AUTO_CLOSE_DAYS 와 같다).
+ */
+export async function loadGameActivity() {
+  const { data, error } = await supabase.rpc('admin_game_activity');
+  if (error) throw error;
+  return Object.fromEntries((Array.isArray(data) ? data : []).map((r) => [r.game, r]));
+}
+/** 이 날 수 동안 아무도 들어오지 않은 열린 게임은 서버가 매일 04:00 에 닫는다 */
+export const AUTO_CLOSE_DAYS = 7;
+
 /** HAPPY WORLD 최상위 기준 상대 경로(예: 'games/casino/poker/')가 속한 게임. 게임 페이지가 아니면 null */
 export function gameForPath(rel) {
   return GAMES.find((g) => rel.startsWith(g.path)) ?? null;
