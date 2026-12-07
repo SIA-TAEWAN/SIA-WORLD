@@ -169,7 +169,11 @@ begin
     select * from (values
       ('days', 'select count(*) from public.attendance_logs where user_id = $1'),
       ('streak', 'select max(streak) from public.attendance_logs where user_id = $1'),
-      ('coins', 'select sum(amount) from public.sia_coin_logs where user_id = $1'),
+      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위)
+      ('coins', 'select coalesce((select sum(amount) from public.sia_coin_logs where user_id = $1), 0)
+                + coalesce((select sum(sia_bonus) from public.attendance_logs where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.weekend_claims where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.daily_top_rewards where user_id = $1), 0)'),
       ('plays', 'select count(*) from public.sia_coin_logs where user_id = $1'),
       ('tried', 'select count(*) from public.game_visits where user_id = $1 and visits > 0'),
       ('shop', 'select count(*) from public.user_cosmetics where user_id = $1'),
