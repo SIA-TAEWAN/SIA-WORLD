@@ -25,7 +25,7 @@
 --   begin_round(uuid)                       ← 189_require_open.sql
 --   apply_round_result(uuid, int, jsonb)    ← 125_review_1130.sql
 --   _ach_defs()                             ← 20261207023636_achievements_profile_shop.sql
---   _ach_stats(uuid)                        ← 20261207023636_achievements_profile_shop.sql
+--   _ach_stats(uuid)                        ← 20261207045257_block_daily_missions.sql
 --   _ach_active_since(uuid, timestamptz)    ← 20261207025351_weekend_ach_checks.sql
 
 -- ---------- 1. 표 ----------
@@ -578,7 +578,7 @@ language sql immutable as $$
 $$;
 revoke all on function public._ach_defs() from public, anon, authenticated;
 
--- 20261207023636 그대로 + 주간리그 (우승 · 입상 횟수, 받은 시아코인에 상금)
+-- 20261207045257 (블록 하루 미션) 그대로 + 주간리그 (우승 · 입상 횟수, 받은 시아코인에 상금)
 create or replace function public._ach_stats(p_user uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -597,11 +597,12 @@ begin
     select * from (values
       ('days', 'select count(*) from public.attendance_logs where user_id = $1'),
       ('streak', 'select max(streak) from public.attendance_logs where user_id = $1'),
-      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 주간리그 상금)
+      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 블록 하루 미션, 주간리그 상금)
       ('coins', 'select coalesce((select sum(amount) from public.sia_coin_logs where user_id = $1), 0)
                 + coalesce((select sum(sia_bonus) from public.attendance_logs where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.weekend_claims where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.daily_top_rewards where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.block_missions where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.league_prizes where user_id = $1), 0)'),
       ('plays', 'select count(*) from public.sia_coin_logs where user_id = $1'),
       ('tried', 'select count(*) from public.game_visits where user_id = $1 and visits > 0'),
