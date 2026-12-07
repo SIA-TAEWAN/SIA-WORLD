@@ -19,8 +19,12 @@ import { NO_INPUT, createState, setPlayer, step, type Input, type Side, type Sim
 import { Q, bitsIn, decodePacket, extrapolatePlayer, type PacketRow, type PlayerPacket } from './net.ts';
 import { aiInput, makeAi } from './ai.ts';
 
-/** 규칙 판본: SQL public._volleyball_rules() 와 같아야 한다 */
-export const VOLLEY_RULES = 1;
+/**
+ * 규칙 판본: SQL public._volleyball_rules() 와 같아야 한다 (마지막 정의: 20261207050348_ai_human_rules.sql).
+ * 1: 처음 · 2: 사람 같은 AI (ai.ts: 멍하니 늦기 · 헛스윙 · 다시 보며 오차 줄이기 · 빈 곳 노리기 · 점수 · 성격) — AI 대전을 다시 돌리면 AI 가 다른 수를 둔다.
+ *    움직임 검사(checkMoves)는 바닥 가까이(REST_H) 머무는 것을 공중 시간으로 세지 않는다 (떨어진 공 위에 올라선 사람)
+ */
+export const VOLLEY_RULES = 2;
 /** 한 경기 최대 길이 (틱: 30분) */
 export const MAX_TICKS = 60 * 60 * 30;
 /** 방장이 쓰는 상대 패킷은 방장 틱보다 이만큼(5초)까지만 오래될 수 있다 (통신이 2초 끊기면 경기가 멈추므로 넉넉한 값) */
@@ -29,6 +33,11 @@ export const STALE_MAX = 300;
 export const AHEAD_MAX = 120;
 /** 패킷이 공중에 떠 있는 시간 한도 (틱). 점프 한 번은 약 36틱 */
 export const AIR_MAX = 50;
+/**
+ * 땅에서 이만큼(px, 공 지름) 안의 높이는 공중 시간으로 세지 않는다: 바닥에 떨어진 공 위에 올라서면 득점 뒤 멈춘 동안
+ * 그 높이에 가만히 서 있게 된다 (규칙 2부터 — 그 전에는 이런 경기가 'bad move' 로 거절됐다). 떠 있기 속임수는 그보다 높아야 쓸모가 있다.
+ */
+export const REST_H = 48;
 /** 가장 높이 뜰 수 있는 높이 (px, 땅에서). 점프 한 번은 약 130 */
 export const RISE_MAX = 135;
 /** 상대가 받은 마지막 스냅샷은 경기 끝 틱에서 이만큼(1.5초) 안쪽이어야 한다 (끝 무렵을 방장이 고치지 못하게) */
@@ -117,7 +126,7 @@ export function checkMoves(rows: readonly PacketRow[]) {
     const y = Math.min(GROUND_Y, r[3] / Q);
     if (y < GROUND_Y - RISE_MAX) throw new VerifyError('bad move');
     if (prevTick >= 0) {
-      air = y < GROUND_Y ? air + Math.min(2, Math.max(0, r[1] - prevTick)) : 0;
+      air = y < GROUND_Y - REST_H ? air + Math.min(2, Math.max(0, r[1] - prevTick)) : 0;
       if (air > AIR_MAX) throw new VerifyError('bad move');
     }
     prevTick = r[1];

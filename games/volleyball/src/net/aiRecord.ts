@@ -104,9 +104,12 @@ export const EARLY_MARGIN_MS = 700;
 /** 그래도 'too early' 면 이만큼 뒤에 다시 (두 번까지) */
 export const EARLY_RETRY_MS = 2000;
 
-/** 서버가 그 결과를 다시는 받지 않는다는 거절인가 (이미 마감된 판·없는 판·너무 오래된 판). 통신 실패 등은 아니다 */
+/**
+ * 서버가 그 결과를 다시는 받지 않는다는 거절인가 (이미 마감된 판·없는 판·너무 오래된 판·예전 규칙 판본의 기록). 통신 실패 등은 아니다.
+ * 'old rules' 를 빼면 규칙 판본을 올리기 전에 맡겨 둔 기록이 영영 'blocked' 로 남아 기록되는 AI 대전을 다시 못 연다
+ */
 export function rejected(e: unknown): boolean {
-  return /already finished|no match|too late|no draw|bad result/.test(String((e as Error)?.message ?? e));
+  return /already finished|no match|too late|no draw|bad result|old rules/.test(String((e as Error)?.message ?? e));
 }
 
 /** 서버 요청은 한 번에 하나씩, 순서대로 (앞 판의 종료가 올라간 다음에 새 판의 시작을 알린다. 절대 reject 하지 않는다) */

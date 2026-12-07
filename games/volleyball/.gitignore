@@ -3,3 +3,5 @@ dist
 .env
 .env.local
 *.log
+# npm run duel 의 OLD= 비교용 예전 ai.ts 복사본
+tools/_ai_old.ts

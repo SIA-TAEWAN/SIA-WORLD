@@ -310,7 +310,11 @@ export class GameScene extends Phaser.Scene {
   private angleAcc = 0;
   private manualCam = false;
   private pb: { res: ShotResult; frame: number; ev: number } | null = null;
-  private ai: { stage: 'wait' | 'move' | 'aim' | 'charge'; move: number; shot: TurnInput | null; wait: number } | null = null;
+  /**
+   * AI 턴 진행. wait = 생각하는 시간, looks = 쏘기 전에 포신을 이리저리 겨눠 보는 각도들 (둘 다 화면 연출만 — Math.random,
+   * 기록 · 서버의 AI 난수와 상관없다).
+   */
+  private ai: { stage: 'wait' | 'move' | 'aim' | 'charge'; move: number; shot: TurnInput | null; wait: number; looks: number[] } | null = null;
   private quitBtn!: HTMLButtonElement;
   /** 이번 턴 이동 기록 (부호 = 방향, 크기 = 걸음 수) */
   private runs: number[] = [];
@@ -972,7 +976,8 @@ export class GameScene extends Phaser.Scene {
 
   private startAi() {
     this.phase = 'ai';
-    this.ai = { stage: 'wait', move: 0, shot: null, wait: 0.9 };
+    // 사람처럼 잠깐 망설인다 (0.6~2.5초)
+    this.ai = { stage: 'wait', move: 0, shot: null, wait: 0.6 + Math.random() * 1.9, looks: [] };
   }
 
   // ---------- 보급 상자 ----------
@@ -1471,12 +1476,22 @@ export class GameScene extends Phaser.Scene {
       this.weapon = ai.shot.weapon;
       this.itemSlot = ai.shot.itemSlot;
       t.facing = ai.shot.facing;
+      // 바로 겨누지 않고 한두 번 다른 각도를 재 본 뒤 정한 각도로 (화면 연출만)
+      const { angleMin, angleMax } = t.def;
+      const peek = () => Math.max(angleMin, Math.min(angleMax, ai.shot!.angle + (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 14)));
+      ai.looks = Math.random() < 0.75 ? [peek()] : [];
+      if (ai.looks.length && Math.random() < 0.35) ai.looks.push(peek());
+      ai.looks.push(ai.shot.angle);
       ai.stage = 'aim';
     } else if (ai.stage === 'aim') {
-      const target = ai.shot!.angle;
+      const target = ai.looks[0] ?? ai.shot!.angle;
       const step = 40 * dt * this.speed;
       if (Math.abs(t.angle - target) <= step) {
         t.angle = target;
+        if (ai.looks.length > 1) {
+          ai.looks.shift();
+          return;
+        }
         ai.stage = 'charge';
         this.charging = true;
         this.power = 0;

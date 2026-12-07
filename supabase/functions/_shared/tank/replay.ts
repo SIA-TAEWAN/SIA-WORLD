@@ -22,8 +22,9 @@ import { aiItems, decideMove, decideShot } from './ai.ts';
 /**
  * 판 규칙 판본. 같은 기록이 다른 결과를 내게 바뀌면 올린다 (SQL _tank_const('rules') 도 같이).
  * 1: 처음 (결정적 수학 dmath.ts, 온라인 서든데스 늘 켬)
+ * 2: 사람 같은 AI (ai.ts: 영점 잡기 · 바람 읽기 오차 · 피하기 · 성격) — AI 판을 다시 돌리면 AI 가 다른 수를 둔다
  */
-export const TANK_RULES = 1;
+export const TANK_RULES = 2;
 
 /** 한 판의 턴 수 한도 (서든데스로 물이 차올라 이보다 훨씬 전에 끝난다) */
 export const MAX_TURNS = 400;

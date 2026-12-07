@@ -191,7 +191,8 @@ describe('고친 기록 · 거짓 결과는 받지 않는다', () => {
 
 describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
   /** 화면처럼 둔 AI 판 (내 턴은 봇, AI 턴은 GameScene.updateAi 와 같은 순서) */
-  const botSeeds = new Map<number, number>([[1234567, 6], [4000000001, 6], [77, 5]]);
+  // 봇 씨앗: AI 턴이 여러 번 나오는 판 (TANK_RULES 2 의 사람 같은 AI 기준 — 어려움은 아슬아슬 맵에서 금방 끝낸다)
+  const botSeeds = new Map<number, number>([[1234567, 3], [4000000001, 63], [77, 1]]);
   const aiPlay = (g: AiGame, botSeed = botSeeds.get(g.seed) ?? 6) => {
     const { setups, mapId, options } = aiGame(g);
     return botPlay(setups, mapId, g.seed, options, botSeed, 400, new Rng(g.seed ^ AI_RNG_SALT));
@@ -206,16 +207,16 @@ describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
     for (const g of games) {
       const p = aiPlay(g);
       expect(p.match.over).toBe(true);
-      expect(p.log.filter((r) => r.ai).length).toBeGreaterThan(3);
+      expect(p.log.filter((r) => r.ai).length).toBeGreaterThan(2);
       const v = await replayAi(g, clone(p.log));
       expect(v.done).toBe(true);
       expect(v.winner).toBe(p.match.winner);
       expect(v.match.stateHash()).toBe(p.match.stateHash());
-      // AI 턴 3개씩 나눠서
+      // AI 턴 1개씩 나눠서
       let from = null as Awaited<ReturnType<typeof replayAi>>['progress'] | null;
       let calls = 0;
       for (;;) {
-        const c = await replayAi(g, clone(p.log), from, 2);
+        const c = await replayAi(g, clone(p.log), from, 1);
         calls++;
         if (c.done) {
           expect(c.winner).toBe(p.match.winner);
@@ -289,10 +290,17 @@ describe('AI 1:1: 서버가 AI 를 직접 돌려 본다', () => {
 });
 
 describe('판본', () => {
-  it('TANK_RULES 는 185_tank_verify.sql 의 _tank_const(rules) 와 같다', async () => {
-    const { readFileSync } = await import('node:fs');
-    const sql = readFileSync(new URL('../../../supabase/migrations/185_tank_verify.sql', import.meta.url), 'utf8');
-    const m = sql.match(/when 'rules' then (\d+)/);
+  it('TANK_RULES 는 마지막으로 정의한 마이그레이션의 _tank_const(rules) 와 같다', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const dir = new URL('../../../supabase/migrations/', import.meta.url);
+    // 파일 이름 순으로 마지막에 _tank_const 를 다시 정의한 파일이 이긴다
+    const last = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()
+      .map((f) => readFileSync(new URL(f, dir), 'utf8'))
+      .filter((sql) => /function public\._tank_const\(/.test(sql))
+      .pop()!;
+    const m = last.match(/when 'rules' then (\d+)/);
     expect(Number(m?.[1])).toBe(TANK_RULES);
   }, 60_000);
 

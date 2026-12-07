@@ -126,6 +126,12 @@ export class Match {
   readonly options: MatchOptions;
   /** 판 끝 상장용 집계 (시뮬레이션에는 쓰지 않는다) */
   awards: AwardStats = newAwardStats(0);
+  /**
+   * 탱크마다 마지막으로 쏜 한 발: 쏜 자리 · 그때 모든 탱크의 x · 처음 떨어진 곳 (맵 밖으로 날아가면 null).
+   * AI 가 '지난번엔 얼마나 빗나갔나'를 보고 영점을 잡는 데만 쓴다 (시뮬레이션 · 지문에는 쓰지 않는다).
+   * 기록을 처음부터 다시 돌리면 늘 같은 값이 나오므로 서버(replayAi)도 같은 기억으로 AI 를 다시 돌린다.
+   */
+  lastShots: (LastShot | null)[] = [];
 
   constructor(setups: PlayerSetup[], mapId: MapId, seed: number, options: MatchOptions = {}) {
     this.setups = setups;
@@ -709,6 +715,9 @@ export class Match {
       const out = fly(this, { owner: t.idx, facing: input.facing, angle: this.worldAngle(t, t.angle, input.facing), power: input.power, weapon: w, damageMul, volleys, tilt: this.tilt(t), big: slot === 2, assist: this.options.mode === 'easy' && !t.ai && !this.practice ? EASY_HOMING : 0 }, handler);
       const firstImpact = out.impacts[0] ? { x: out.impacts[0].x, y: out.impacts[0].y } : null;
       result = { frames: out.frames, shells: out.shells, events, firstImpact };
+      this.lastShots[t.idx] = firstImpact
+        ? { turn: this.turn, x: before[t.idx].x, facing: input.facing, at: before.map((b) => b.x), ix: firstImpact.x, iy: firstImpact.y }
+        : null;
 
       if (item === 'teleport' && firstImpact && t.alive && firstImpact.x > 8 && firstImpact.x < this.terrain.w - 8 && firstImpact.y < this.terrain.h) {
         t.x = Math.round(firstImpact.x);
@@ -860,6 +869,7 @@ export class Match {
       targets: this.targets.map((g) => ({ ...g })),
       water: this.water,
       awards: cloneAwardStats(this.awards),
+      lastShots: this.lastShots.map((l) => (l ? { ...l, at: [...l.at] } : null)),
       tanks: this.tanks.map((t) => ({
         x: t.x, y: t.y, hp: t.hp, facing: t.facing, angle: t.angle, delay: t.delay, ult: t.ult,
         alive: t.alive, items: [...t.items], damageDealt: t.damageDealt, ai: t.ai, lastPower: t.lastPower, poison: t.poison ?? 0, poisonMul: t.poisonMul ?? 1, shots: t.shots ?? 0, hits: t.hits ?? 0,
@@ -887,12 +897,28 @@ export class Match {
     s.tanks.forEach((d, i) => Object.assign(m.tanks[i], d));
     // 예전 판본이 보낸 판 상태에는 없다 → 그때부터 다시 센다
     m.awards = parseAwardStats(s.awards, m.tanks.length) ?? newAwardStats(m.tanks.length);
+    // 예전 판본이 보낸 판 상태에는 없다 → AI 는 처음 쏘는 것처럼 (판 결과에는 상관없다)
+    m.lastShots = Array.isArray(s.lastShots) ? s.lastShots.map((l) => (l && Array.isArray(l.at) ? { ...l, at: [...l.at] } : null)) : [];
     return m;
   }
 
   get over() {
     return this.winner !== null;
   }
+}
+
+/** 한 탱크가 마지막으로 쏜 한 발 (Match.lastShots) */
+export interface LastShot {
+  /** 쏜 턴 */
+  turn: number;
+  /** 쏜 자리 x */
+  x: number;
+  facing: 1 | -1;
+  /** 쏠 때 탱크마다의 x (idx 순) */
+  at: number[];
+  /** 처음 떨어진 곳 */
+  ix: number;
+  iy: number;
 }
 
 export interface MatchSnapshot {
@@ -918,5 +944,7 @@ export interface MatchSnapshot {
   water?: number | null;
   /** 판 끝 상장용 집계 (예전 판본에는 없다) */
   awards?: AwardStats;
+  /** AI 영점 잡기용 마지막 한 발 (예전 판본에는 없다) */
+  lastShots?: (LastShot | null)[];
   tanks: Pick<TankState, 'x' | 'y' | 'hp' | 'facing' | 'angle' | 'delay' | 'ult' | 'alive' | 'items' | 'damageDealt' | 'ai' | 'lastPower' | 'poison' | 'poisonMul' | 'shots' | 'hits'>[];
 }

@@ -12,8 +12,9 @@ import { EMOTE_COOLDOWN_MS, EmoteGate, parseEmote } from '../game/emote';
  * 5: 서버 검증 (185) — 규칙이 supabase/functions/_shared/tank 로 옮겨 가고 sin · cos · atan2 · exp · pow · hypot 을 어느 엔진에서나 같은
  *    dmath.ts 로 계산한다 (마지막 자리가 달라질 수 있다). 턴 기록에 보낸 기기(from) · 수리킷 순서(usedAt) · AI 턴(ai)을 싣고,
  *    판 끝에 처음부터의 기록을 tank-finish 로 보낸다. 서든데스는 늘 켠다. 잠긴 열두빛 · 넘치는 아이템은 모든 기기가 같게 고친다
+ * 6: 사람 같은 AI (TANK_RULES 2) — 판 계산은 같지만 서버가 규칙 판본 1 의 기록을 받지 않으므로 예전 탭에 새로고침을 권한다
  */
-export const CLIENT_VERSION = 5;
+export const CLIENT_VERSION = 6;
 /** 서든데스를 아는 판본 */
 export const SUDDEN_VERSION = 2;
 
