@@ -101,15 +101,8 @@
     .game-card .gi { padding: 10px 14px 14px; }
     .game-card h3 { margin: 0; font-size: var(--fs-panel); font-weight: normal; }
     .game-card p { margin: 4px 0 0; color: var(--ink-soft); font-size: 14px; }
-    /* 카드 한 칸: 카드(링크)와 접속 인원 버튼이 나란히 들어 있다 (버튼을 링크 안에 넣지 않으려고) */
     .game-cell { position: relative; display: flex; min-width: 0; }
     .game-cell > .game-card { flex: 1; min-width: 0; }
-    .game-cell .here { position: absolute; top: 10px; right: 10px; padding: 5px 12px; border-radius: var(--radius-pill);
-      border: var(--line-thin) solid var(--outline); background: var(--panel); color: var(--ink); font-size: 14px; cursor: pointer; }
-    /* 손가락으로 누르기 쉽게 누르는 범위만 넓힌다 */
-    .game-cell .here::after { content: ''; position: absolute; inset: -10px; }
-    .game-cell .here.full { background: var(--pink); color: var(--white); }
-    .game-cell .here:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; }
     /* 지금 접속 중: 로비 + 게임에 있는 사람 (닉네임 · 어디) */
     .online { background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
       padding: 10px 12px 12px; margin: 0 0 16px; box-shadow: 0 var(--depth-panel) 0 var(--outline); }
@@ -227,8 +220,6 @@
     .group-n { color: var(--accent); }
     .group-ic { display: inline-block; }
     .group-ic.turn { transform: rotate(-90deg); }
-    .cell-here { position: absolute; top: 10px; right: 10px; padding: 5px 12px; border-radius: var(--radius-pill);
-      border: var(--line-thin) solid var(--outline); background: var(--panel); color: var(--ink); font-size: 14px; pointer-events: none; }
     /* 앱 설치: 크롬 '앱으로 설치' 버튼 · 아이폰 사파리 '홈 화면에 추가하는 법' 안내 */
     .ios-hint { position: relative; display: flex; align-items: flex-start; gap: 10px; background: var(--panel);
       border: var(--line) solid var(--outline); border-radius: var(--radius-item); padding: 10px 12px; margin: 0 0 16px;
@@ -467,17 +458,6 @@
     </div>
   </div>
 
-  <!-- 게임 카드의 접속 인원을 누르면: 그 게임에 지금 있는 사람 -->
-  <div class="who-dim hidden" id="who-dim">
-    <div class="who-box" role="dialog" aria-modal="true" aria-labelledby="who-title">
-      <h2 id="who-title"></h2>
-      <p class="sub" id="who-sub"></p>
-      <ul class="who-list" id="who-list" data-nobrand></ul>
-      <p class="empty hidden" id="who-empty">지금은 아무도 없어요</p>
-      <button type="button" class="btn" id="who-close">닫기</button>
-    </div>
-  </div>
-
   <script type="module">
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
@@ -490,7 +470,7 @@
     import { paintAttendance } from './shared/attendance.js';
     import { mountRewards, clearRewards } from './shared/rewards.js';
     import { openRanking } from './shared/ranking-dialog.js';
-    import { watchWorld, GAME_MAX } from './shared/presence.js';
+    import { watchWorld } from './shared/presence.js';
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
     import { CAT, CAT_PRICE } from './shared/characters.js';
     // 내 프로필 · 칭호 · 업적 알림 · 꾸미기 (닉네임 알약을 누르면 프로필, 닉네임 바꾸기는 프로필 안의 ✏️)
@@ -574,7 +554,6 @@
     /** 로비에 들어와 있는 나 */
     let lobbyUser = null;
     /** 사람 목록을 열어 둔 게임 id (닫혀 있으면 null) */
-    let whoGame = null;
     const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
     /** 이 사람이 볼 수 있는 게임인가 (닫힌 게임은 관리자만) */
     const gameShown = (id) => !!gameOpen[id] || !!lobbyUser?.isAdmin;
@@ -592,21 +571,6 @@
       }
       return li;
     }
-    function paintCounts() {
-      document.querySelectorAll('.game-cell .here').forEach((el) => {
-        const n = world.counts[el.dataset.game];
-        const on = typeof n === 'number' && n > 0;
-        el.textContent = on ? `👥 ${Math.min(n, GAME_MAX)}/${GAME_MAX}명` : '';
-        el.classList.toggle('hidden', !on);
-        el.classList.toggle('full', n >= GAME_MAX);
-      });
-      document.querySelectorAll('.game-cell .cell-here').forEach((el) => {
-        const ns = el.dataset.games.split(',').map((id) => world.counts[id]).filter((n) => typeof n === 'number');
-        const total = ns.reduce((s, n) => s + Math.min(n, GAME_MAX), 0);
-        el.textContent = total > 0 ? `👥 ${total}명` : '';
-        el.classList.toggle('hidden', total === 0);
-      });
-    }
     /** 로비 위 '지금 접속 중' 줄: 나 → 게임에 있는 사람 → 로비에 있는 사람 (같은 사람은 한 번) */
     function paintOnline() {
       const rows = world.online.map((p) => {
@@ -618,39 +582,6 @@
       $('#online-n').textContent = `${rows.length}명`;
       $('#online-list').replaceChildren(...rows.map((r) => whoChip(r.p, r.where)));
     }
-    /** 게임 카드의 인원을 눌러 연 창: 그 게임에 지금 있는 사람 */
-    function paintWho() {
-      const g = GAMES.find((x) => x.id === whoGame);
-      $('#who-dim').classList.toggle('hidden', !g);
-      // 창이 열린 동안 뒤의 로비가 따라 스크롤되지 않게
-      document.body.style.overflow = g ? 'hidden' : '';
-      if (!g) return;
-      const all = world.games[g.id] ?? [];
-      const named = all.filter((p) => p.name).sort(byName);
-      const unknown = all.length - named.length;
-      $('#who-title').textContent = g.name;
-      $('#who-sub').textContent = `지금 ${all.length}명이 있어요` + (unknown > 0 && named.length ? ` (이름을 알 수 없는 ${unknown}명 포함)` : '');
-      $('#who-list').replaceChildren(...named.map((p) => whoChip(p, '')));
-      $('#who-list').classList.toggle('hidden', named.length === 0);
-      $('#who-empty').classList.toggle('hidden', named.length > 0);
-      $('#who-empty').textContent = all.length ? '이름을 알 수 없어요' : '지금은 아무도 없어요';
-    }
-    let whoOpener = null;
-    function openWho(id, opener) {
-      whoGame = id;
-      whoOpener = opener ?? null;
-      paintWho();
-      $('#who-close').focus();
-    }
-    function closeWho() {
-      if (!whoGame) return;
-      whoGame = null;
-      paintWho();
-      if (whoOpener?.isConnected) whoOpener.focus();
-      whoOpener = null;
-    }
-    $('#who-close').addEventListener('click', closeWho);
-    $('#who-dim').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeWho(); });
 
     // ---------- 닉네임 바꾸기 (내 닉네임 알약을 누르면) ----------
     const nickField = () => document.querySelector('#nick-form [data-f="newnick"]');
@@ -749,11 +680,8 @@
         setPwMsg(field, err instanceof AuthError ? err.message : '바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
       }
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWho(); });
     function paintWorld() {
-      paintCounts();
       paintOnline();
-      paintWho();
     }
     /** 끄는 중인 실시간 구독 (다 빠질 때까지 같은 채널을 다시 만들지 않는다) */
     let worldStopping = null;
@@ -785,7 +713,6 @@
       openSeq++;
       gameActivity = {};
       world = { counts: {}, games: {}, lobby: [], online: [] };
-      whoGame = null;
       paintWorld();
       // 로그아웃: 공지도 지운다 (다음 사람이 들어오면 다시 읽는다)
       noticeSeq++;
@@ -929,12 +856,9 @@
       } else if (games.some(isNew)) {
         a.append(newTag());
       }
-      // 묶음 안 게임에 지금 있는 사람 수 합 (누르는 버튼이 아니라 표시만)
-      const here = document.createElement('span');
-      here.className = 'cell-here hidden'; here.dataset.games = [...new Set(games.map((g) => g.id))].join(',');
       const cell = document.createElement('div');
       cell.className = 'game-cell';
-      cell.append(a, here);
+      cell.append(a);
       return cell;
     }
     /** 게임 카드: 열린 게임만. 관리자는 닫힌 게임도 '닫힘' 표시와 함께 보이고 들어갈 수 있다 */
@@ -978,15 +902,9 @@
           } else if (isNew(g)) {
             a.append(newTag());
           }
-          // 지금 들어와 있는 사람 수 (게임마다 최대 30명). 누르면 그 게임에 있는 사람 목록
-          const here = document.createElement('button');
-          here.type = 'button';
-          here.className = 'here'; here.dataset.game = g.id;
-          here.setAttribute('aria-label', `${g.id === 'casino' ? '시아카지노' : g.name}에 지금 있는 사람 보기`);
-          here.addEventListener('click', () => openWho(g.id, here));
           const cell = document.createElement('div');
           cell.className = 'game-cell';
-          cell.append(a, here);
+          cell.append(a);
           return cell;
         }),
       );
