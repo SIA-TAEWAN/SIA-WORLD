@@ -101,3 +101,37 @@ button{font:inherit;color:inherit}
 /* 오늘의 도전: 시작 단추 아래 (그날 모두 같은 판, 20261207020549_daily_more_games.sql) */
 .btn.daily{display:block;width:100%;max-width:300px;margin:0 auto 12px;font-size:19px;background:var(--panel-strong);line-height:1.2}
 .btn.daily small{display:block;font-size:12px;color:var(--ink-soft)}
+/* 🎯 오늘의 미션 (홈 · 결과 창, src/ui/missions.ts · 20261207055342_fruit_melon_missions.sql — 시아블록과 같은 모양) */
+.homemis{max-width:320px;margin:0 auto 12px;padding:8px 12px 10px}
+.missions{text-align:left}
+.missions .mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.missions .mhead b{font-weight:normal;font-size:18px;color:var(--ink)}
+.missions .mhead small{font-size:var(--fs-small);color:var(--ink-soft)}
+.missions ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.mrow{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"tier text reward" "bar bar num";column-gap:6px;row-gap:3px;align-items:center;background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:5px 8px}
+.mrow.done{background:var(--panel-strong);border-color:var(--win)}
+.mrow.fresh{animation:mfresh .9s ease-out 2}
+@keyframes mfresh{40%{transform:scale(1.04);border-color:var(--accent)}}
+.mtier{grid-area:tier;font-size:var(--fs-small);line-height:1;padding:3px 7px;border-radius:var(--radius-pill);color:var(--white);border:1.5px solid var(--ink)}
+.mtier.t0{background:var(--win)}
+.mtier.t1{background:var(--accent)}
+.mtier.t2{background:var(--lose)}
+.mtext{grid-area:text;font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.mreward{grid-area:reward;justify-self:end;font-size:13px;color:var(--ink-soft);white-space:nowrap}
+.mbar{grid-area:bar;display:block;height:9px;border-radius:var(--radius-pill);background:var(--track);border:1.5px solid var(--ink);overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--gauge-gradient);border-radius:var(--radius-pill)}
+.mrow.done .mbar i{background:var(--win)}
+.mnum{grid-area:num;font-size:var(--fs-small);color:var(--ink-soft);white-space:nowrap;min-width:64px;text-align:right}
+.missions .mfoot{font-size:13px;color:var(--ink-soft);text-align:center;margin-top:6px}
+.missions .mfoot.all{color:var(--win)}
+.missions .mgain{font-size:15px;color:var(--primary-deep);text-align:center;margin-top:6px}
+.pop .missions.compact{margin-top:10px;padding-top:8px;border-top:2px dashed var(--line-soft)}
+.pop .missions.compact .mhead b{font-size:16px}
+.pop .missions.compact .mtext{font-size:13px}
+@media (prefers-reduced-motion:reduce){.mrow.fresh{animation:none}}
+/* 🍉 수박 팡 보너스 (카드 맨 아래 · 결과 창) */
+.missions .mmelon{font-size:13px;color:var(--ink);text-align:center;margin-top:6px;padding-top:6px;border-top:2px dashed var(--line-soft)}
+.missions .mmelon small{font-size:var(--fs-small);color:var(--ink-soft)}
+.missions .mmelon.all small{color:var(--win)}
+.pop .melongain{font-size:17px;color:var(--win);margin-top:6px}
+.pop .melongain small{font-size:13px;color:var(--ink-soft)}

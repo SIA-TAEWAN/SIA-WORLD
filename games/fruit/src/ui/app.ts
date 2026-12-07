@@ -2,9 +2,10 @@
 // 판은 기기에서 돌고(src/game/world.ts), 끝나면 떨어뜨린 기록과 점수를 보내 서버가 상식 검사 뒤 기록한다.
 import { COLOR, css } from '../../../../shared/theme.js';
 import { mountSeason } from '../../../../shared/season.js';
-import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP } from '../rules.ts';
+import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
-import { ApiError, type FruitApi, type FruitInfo, type FinishResult, type RunReport } from '../net/api.ts';
+import { ApiError, kstDay, missionView, type FruitApi, type FruitInfo, type FinishResult, type MissionView, type RunReport } from '../net/api.ts';
+import { createMissionWatch, melonGainHtml, missionsHtml } from './missions.ts';
 import { clearSprites, colorOf, drawFruit, fruitUrl, loadFruits, nameOf, rgbOf } from './art.ts';
 import { createFx, rgb } from './fx.ts';
 import { drawLogo } from './logo.ts';
@@ -43,6 +44,8 @@ interface SoundModule {
 export interface AppOpts {
   api: FruitApi;
   info: FruitInfo;
+  /** 오늘의 미션 (불러오지 못했으면 null — 카드를 숨긴다) */
+  missions: MissionView | null;
   local: boolean;
   loadSound: () => Promise<SoundModule>;
   worldHome: () => string;
@@ -55,6 +58,10 @@ export function startApp(opts: AppOpts) {
   const { api, local } = opts;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   let info = opts.info;
+  let missions = opts.missions;
+  /** missions 를 바꿀 때마다 +1 — 늦게 온 옛 fruit_missions 응답이 새 값을 덮지 않게 */
+  let misSeq = 0;
+  const setMissions = (m: MissionView) => { missions = m; misSeq++; };
 
   // ---------- 소리 · 진동 ----------
   let snd: SoundModule | null = null;
@@ -76,6 +83,10 @@ export function startApp(opts: AppOpts) {
   let bestAtStart = 0, passedBest = false;
   let dieT = 0;
   let lastResult: FinishResult | null = null;
+  /** 판 중 미션 달성 알림 · 수박 팡 보너스 미리 보기 (판을 시작할 때의 오늘 진행 기준) */
+  let watch = createMissionWatch(null, () => {});
+  /** 이번 판에 연출한 수박 팡 수 (한 틱에 둘이 터져도 하나씩 센다) */
+  let popsSeen = 0;
   /** 떨어뜨릴 x (상자 논리 좌표) */
   let aimX = BOX_W / 2;
   /** 누르고 있는 손가락 */
@@ -135,6 +146,24 @@ export function startApp(opts: AppOpts) {
     // 도감: 지금까지 만든 가장 높은 과일
     const top = Math.max(0, Math.min(TOP, Math.floor(info.topFruit)));
     $('homeTop').innerHTML = top ? `${fruitTag(top)} <small>(${top}/${TOP})</small>` : '아직 없어요';
+    const hm = $('homeMissions');
+    const mv = todayMissions();
+    hm.classList.toggle('hidden', !mv);
+    if (mv) hm.innerHTML = missionsHtml({ ...mv, gained: 0, newly: [], melonGained: 0 });
+  }
+  /** 오늘 미션. 자정(한국 시간)을 넘겨 어제 것이면 오늘 빈 진행으로 보이고 서버 값을 다시 받는다 */
+  let missionsAsked = '', missionsChecked = '';
+  function todayMissions(): MissionView | null {
+    if (!missions) return null;
+    const today = kstDay(Date.now());
+    // 서버가 오늘 다시 준 값이면 (기기 시계가 조금 빨라 날짜가 어긋나도) 그대로 믿는다
+    if (missions.day >= today || missionsChecked === today) return missions;
+    if (missionsAsked !== today) {
+      missionsAsked = today;
+      const seq = misSeq;
+      void api.missions().then(m => { if (seq === misSeq) setMissions(m); missionsChecked = today; if (phase === 'home') renderHome(); }).catch(() => {});
+    }
+    return missionView(today, {}, [], false, 0, 0, []);
   }
   function hud() {
     if (!W) return;
@@ -152,7 +181,7 @@ export function startApp(opts: AppOpts) {
   const closePop = () => $('overlay').classList.add('hidden');
 
   // ---------- 시작 · 끝 ----------
-  const report = (w: World): RunReport => ({ run: runId, seed, log: w.log.slice(), score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, rules: FRUIT_RULES });
+  const report = (w: World): RunReport => ({ run: runId, seed, log: w.log.slice(), score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, pops: w.pops.slice(), rules: FRUIT_RULES });
   function dropWorld() { W?.destroy(); W = null; }
   function toHome() {
     phase = 'home'; dropWorld(); aimId = null; queued = false; closePop();
@@ -163,7 +192,11 @@ export function startApp(opts: AppOpts) {
     void api.flush().finally(() => void refreshInfo());
   }
   async function refreshInfo() {
-    try { info = await api.state(); if (phase === 'home') renderHome(); } catch { /* 그대로 */ }
+    const seq = misSeq;
+    const [s, m] = await Promise.allSettled([api.state(), api.missions()]);
+    if (s.status === 'fulfilled') info = s.value;
+    if (m.status === 'fulfilled' && seq === misSeq) setMissions(m.value);
+    if (phase === 'home') renderHome();
   }
   let starting = false;
   /** daily: 오늘의 도전 판 (그날 모두 같은 과일 순서 — 기록은 오늘의 도전 순위에만) */
@@ -193,6 +226,8 @@ export function startApp(opts: AppOpts) {
     closePop();
     dropWorld();
     W = new World(seed);
+    popsSeen = 0;
+    watch = createMissionWatch(todayMissions(), m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
     fx.clear(); aimId = null; queued = false; shake = 0; acc = 0; aimX = BOX_W / 2; keys.left = keys.right = false;
     phase = 'play';
@@ -246,10 +281,24 @@ export function startApp(opts: AppOpts) {
     // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 시아코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins, topFruit: Math.max(info.topFruit, res.topFruit) };
+      if (res.missions) {
+        setMissions(res.missions);
+        // 결과를 기다리는 사이 새 판을 열었으면, 그 판의 알림 · 수박 보너스 미리 보기도 이 진행을 기준으로
+        if (W !== w) watch.rebase(res.missions);
+      }
       if (!day && (info.weekTop == null || res.weekBest > info.weekTop.score)) void refreshInfo();
     } else if (!why && !day) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
       info = { ...info, best: Math.max(info.best, w.score), weekBest: Math.max(info.weekBest, w.score), topFruit: Math.max(info.topFruit, w.topFruit) };
+    }
+    if (!res && !why) {
+      // 보관만 한 판은 하루 미션 · 수박 보너스도 기기에서 미리 더해 둔다 (다음 판의 알림 · '+10 🪙' 이 겹치지 않게 — 서버 값이 오면 바뀐다)
+      const mv = missions && missions.day === kstDay(Date.now()) ? missions : null;
+      if (mv) {
+        const run = runStats({ score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, melons: w.pops.length }, true);
+        setMissions({ ...mv, melons: Math.min(mv.melonMax, mv.melons + w.pops.length), list: mv.list.map(m => ({ ...m, have: mergeStats({ [m.stat]: m.have }, run)[m.stat] })) });
+        if (W !== w) watch.rebase(missions!);
+      }
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
     if ((phase as Phase) === 'play' && W !== w && !passedBest && dailyDay === day) {
@@ -274,6 +323,9 @@ export function startApp(opts: AppOpts) {
     else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
     else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 다시 보낼게요</div>';
     const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    // 하루 미션 · 수박 보너스: 서버가 이 판을 센 결과 (확인 못 한 판이면 지금까지의 진행)
+    const mv = waiting ? null : (res?.missions ?? (missions ? { ...missions, gained: 0, newly: [], melonGained: 0 } : null));
+    const mis = (waiting ? '' : melonGainHtml(res?.missions ?? null)) + (mv ? missionsHtml(mv, true) : '');
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
       <div class="score ${newBest ? 'big' : ''}">${fmt(w.score)}</div>
       <div class="topfruit"><small>이번 판 최고 과일</small>${fruitTag(w.topFruit)}</div>
@@ -282,7 +334,7 @@ export function startApp(opts: AppOpts) {
         <div><small>합친 횟수</small><b>${fmt(w.merges)}</b></div>
         <div><small>최대 연쇄</small><b>${fmt(w.maxChain)}</b></div>
       </div>
-      ${rankLine}${coin}
+      ${rankLine}${coin}${mis}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
@@ -290,6 +342,7 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
     });
     if (newBest && !waiting) $('pop').querySelector('.score')?.classList.add('stamp');
+    if (mv?.gained || res?.missions?.melonGained) sfx('coin', { delay: 300 });
   }
   async function openRank() {
     if (local) { toast('테스트 모드에서는 랭킹이 없어요'); return; }
@@ -327,6 +380,11 @@ export function startApp(opts: AppOpts) {
       // 수박 둘이 합쳐져 사라짐
       melonFx(ev.x, ev.y, '수박 팡!', 62, 1.2);
       sfx('fruitMelon', { rate: 1.2 });
+      // 수박 팡 보너스: 오늘 한도가 남았으면 '+10 🪙' (미리 셈 — 시아코인은 판이 끝나 서버가 받을 때)
+      if (watch.melonPaid(++popsSeen)) {
+        fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 10} 🪙`, BOX_W / 2, BOX_H * 0.6 + 52, 30, GOLD_LIGHT, 'melonCoin', 0.9));
+        sfx('coin', { delay: 350 });
+      }
       vibe([40, 40, 100]);
     } else if (ev.level >= 6) shake = Math.max(shake, ev.level - 2);
     if (!passedBest && bestAtStart > 0 && W.score > bestAtStart) {
@@ -395,7 +453,7 @@ export function startApp(opts: AppOpts) {
     if (queued && W.canDrop()) tryDrop();
     const evs = W.step();
     for (const ev of evs) effects(ev);
-    if (evs.length) hud();
+    if (evs.length) { hud(); watch.update(W); }
     if (W.over) {
       phase = 'dying'; dieT = 0; aimId = null; queued = false;
       sfx('fruitOver');
@@ -574,5 +632,5 @@ export function startApp(opts: AppOpts) {
   void loadFruits().then(() => { clearSprites(); needRedraw = true; ringKey = ''; nextShown = 0; drawLogo($<HTMLCanvasElement>('logoArt')); });
   void api.flush().then(n => { if (n) void refreshInfo(); });
   requestAnimationFrame(frame);
-  if (local) (window as unknown as Record<string, unknown>).__fruit = { get W() { return W; }, get phase() { return phase; }, drop: (x: number) => { aimX = x; tryDrop(); }, startRun, fx, effects, get texts() { return fx.texts; }, get result() { return lastResult; } };
+  if (local) (window as unknown as Record<string, unknown>).__fruit = { get W() { return W; }, get phase() { return phase; }, drop: (x: number) => { aimX = x; tryDrop(); }, startRun, fx, effects, get texts() { return fx.texts; }, get result() { return lastResult; }, get missions() { return missions; } };
 }

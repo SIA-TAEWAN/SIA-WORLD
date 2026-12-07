@@ -25,10 +25,10 @@ describe('과일 순서 · 점수', () => {
     expect(mergeScore(TOP, 1)).toBe(MELON_BONUS);
   });
   it('낼 수 있는 가장 큰 점수', () => {
-    expect(maxOutcome([1])).toEqual({ score: 0, top: 1, merges: 0 });
-    expect(maxOutcome([1, 1])).toEqual({ score: 2, top: 2, merges: 1 });
+    expect(maxOutcome([1])).toEqual({ score: 0, top: 1, merges: 0, pops: 0 });
+    expect(maxOutcome([1, 1])).toEqual({ score: 2, top: 2, merges: 1, pops: 0 });
     // 체리 4개 → 딸기 2개 → 포도 1개
-    expect(maxOutcome([1, 1, 1, 1])).toEqual({ score: 2 + 2 + 5, top: 3, merges: 3 });
+    expect(maxOutcome([1, 1, 1, 1])).toEqual({ score: 2 + 2 + 5, top: 3, merges: 3, pops: 0 });
   });
 });
 

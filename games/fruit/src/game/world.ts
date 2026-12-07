@@ -59,6 +59,8 @@ export class World {
   cur: number;
   next: number;
   readonly log: Drop[] = [];
+  /** 수박 팡(수박 + 수박) 시각 ms (판 안의 시계) — 수박 보너스 · 하루 미션 (서버가 상식 검사) */
+  readonly pops: number[] = [];
   private rng: number;
   private chain = 0;
   private lastDrop = -DROP_GAP;
@@ -154,7 +156,7 @@ export class World {
         }
         first = !this.made[level + 1];
         this.made[level + 1] = true;
-      }
+      } else this.pops.push(this.ms);
       out.push({ level, made, x, y, points, chain: this.chain, first });
     }
     // 끝 판정: 내려앉은 과일이 선 위에 OVER_TICKS 동안 계속 걸쳐 있으면 끝

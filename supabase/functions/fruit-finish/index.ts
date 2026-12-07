@@ -1,15 +1,16 @@
 /**
  * fruit-finish: 시아과일 판 끝 기록 (games/fruit/PRD.md "기록과 검증").
- * 입력 { rules, runId, log: [x, 과일 단계, 시각 ms][], score, merges, maxChain, topFruit } (사용자 JWT로 호출).
+ * 입력 { rules, runId, log: [x, 과일 단계, 시각 ms][], score, merges, maxChain, topFruit, pops: 수박 팡 시각 ms[] } (사용자 JWT로 호출).
  * 물리는 기기와 서버의 계산이 달라 다시 돌리지 않는다. fruit_runs 에서 판(주인 · 아직 안 끝남)과 서버가 고른 시드를 읽고
  * → 상식 검사 (_shared/fruit/verify.ts: 과일 순서가 시드와 같은가 · 점수가 낼 수 있는 한계 안인가)
  * → fruit_finish_verified(service_role 만)가 시간 검사를 더해 기록 · 랭킹 · 시아코인을 저장한다.
  * 검사에 걸리면 판은 끝내되 랭킹에 넣지 않는다 (verified false).
- * 출력 { score, verified, best, weekBest, topFruit, newBest, rank, weekRank, gotCoin, siaCoins }
+ * 수박 팡은 checkPops 를 통과한 수(melons · lastPopMs)만 넘긴다 → SQL 이 수박 보너스(하루 3번) · 하루 미션을 센다.
+ * 출력 { score, verified, best, weekBest, topFruit, newBest, rank, weekRank, gotCoin, siaCoins, daily, missions }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { FRUIT_RULES, VerifyError, verifyRun } from '../_shared/fruit/verify.ts';
+import { FRUIT_RULES, MAX_POPS, VerifyError, verifyRun } from '../_shared/fruit/verify.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +62,9 @@ Deno.serve(async (req) => {
       if (e instanceof VerifyError) return json({ error: e.message }, 400);
       throw e;
     }
-    const { ok, ...result } = v;
+    const { ok, ...v2 } = v;
+    // 수박 팡 시각은 나중에 살펴볼 수 있게 판 기록(fruit_runs.pops)에 같이 남긴다 (보상은 받아들인 수 melons 만)
+    const result = { ...v2, pops: Array.isArray(body?.pops) ? body.pops.slice(0, MAX_POPS) : null };
 
     const { data, error } = await sb.rpc('fruit_finish_verified', { p_user: userId, p_run: runId, p_result: result, p_ok: ok, p_log: body.log });
     if (error) {
