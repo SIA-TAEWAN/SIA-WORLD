@@ -42,6 +42,12 @@ export interface SceneData {
   zodiacUrl(id: string): string;
   /** 공용 옆모습 동작 시트의 주소 (shared/images/side) */
   sideUrl(id: string): string;
+  /** 그림 파일 이름 → 불러올 주소 (미리 받은 blob 주소. 없는 이름은 public/art/<이름>.png) */
+  artUrls?: ReadonlyMap<string, string>;
+  /** 그림 불러오기 진행 (0 ~ 1) */
+  onProgress?(p: number): void;
+  /** 장면이 그림을 다 읽고 만들어졌다 (미리 받은 blob 주소를 풀고 불러오는 중 표시를 걷는다) */
+  onReady?(): void;
 }
 
 /** 걸어 다니는 주민 한 명 */
@@ -169,6 +175,9 @@ export class VillageScene extends Phaser.Scene {
   private groundTop!: Phaser.GameObjects.Graphics;
   /** 그림 파일로 불러온 텍스처 이름 */
   private files = new Set<string>();
+  private artUrls?: ReadonlyMap<string, string>;
+  private onProgress?: (p: number) => void;
+  private onReady?: () => void;
   /** 하늘 색 (마을 전체에 곱하기로 덮는다) · 등불의 세기 */
   private tint!: Phaser.GameObjects.Rectangle;
   private glowLevel = 0;
@@ -209,6 +218,9 @@ export class VillageScene extends Phaser.Scene {
     this.unit = data.unit;
     this.zodiacUrl = data.zodiacUrl;
     this.sideUrl = data.sideUrl;
+    this.artUrls = data.artUrls;
+    this.onProgress = data.onProgress;
+    this.onReady = data.onReady;
   }
 
   preload() {
@@ -216,10 +228,12 @@ export class VillageScene extends Phaser.Scene {
     this.load.on('filecomplete', (key: string) => this.files.add(key));
     // 못 불러온 그림은 코드 그림으로 채운다 (makeTextures)
     this.load.on('loaderror', () => undefined);
-    for (const k of ART_FILES) this.load.image(k, `${base}${k}.png`);
+    if (this.onProgress) this.load.on('progress', this.onProgress);
+    for (const k of ART_FILES) this.load.image(k, this.artUrls?.get(k) ?? `${base}${k}.png`);
   }
 
   create() {
+    if (this.onProgress) this.load.off('progress', this.onProgress);
     makeTextures(this, this.files);
     const big = (GRID_MAX + 120) * CELL;
     this.tint = this.add.rectangle(-60 * CELL, -60 * CELL, big, big, 0xffffff, 0).setOrigin(0, 0).setDepth(70000).setBlendMode(Phaser.BlendModes.MULTIPLY);
@@ -256,6 +270,7 @@ export class VillageScene extends Phaser.Scene {
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.zoomAt(this.zoom * (dy > 0 ? 0.9 : 1.1), p.x, p.y));
     this.fit();
     this.refresh();
+    this.onReady?.();
   }
 
   // ───────────────────────── 밖에서 부르는 것 ─────────────────────────

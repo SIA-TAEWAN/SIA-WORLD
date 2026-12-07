@@ -13,6 +13,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="SIA WORLD" />
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <!-- 로그인 모듈(shared/auth.js 와 그것이 부르는 모듈)을 게임 묶음과 같이 받기 시작한다 (마을 첫 화면 전 로그인 확인이 그만큼 빨리 시작된다) -->
+    <link rel="modulepreload" href="../../shared/auth.js" vite-ignore />
+    <link rel="modulepreload" href="../../shared/supabase.js" vite-ignore />
+    <link rel="modulepreload" href="../../shared/games.js" vite-ignore />
+    <link rel="modulepreload" href="../../shared/brand.js" vite-ignore />
     <meta name="description" content="십이지 주민들과 함께 키우는 평화로운 전통 마을" />
     <title>시아마을</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>" />
