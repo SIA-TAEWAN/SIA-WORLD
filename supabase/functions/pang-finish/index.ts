@@ -4,7 +4,8 @@
  * pang_runs 에서 판(주인 · 아직 안 끝남 · 스테이지)과 서버가 고른 시드를 읽고 → 같은 엔진으로 끝까지 다시 돌려
  * (_shared/pang/verify.ts) → pang_finish_verified(service_role 만)로 별 · 최고 점수 · 목숨 · 시아코인을 저장한다.
  * 기록은 다시 돌린 결과로 한다 (기기 결과와 다르면 match false).
- * 출력 { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match }
+ * 하루 미션: 다시 돌리며 센 값(v.stats, _shared/pang/missions.ts)이 p_result 에 실려 가면 SQL 이 그날 줄에 더하고 보상한다.
+ * 출력 { stars, best, gotCoin, siaCoins, lives, nextLife, lifeBack, won, score, match, missions }
  * 거절은 4xx { error: '<까닭>' } (화면은 다시 보내지 않는다), 서버 문제는 5xx (화면이 '다시 보내기'를 보여 준다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';

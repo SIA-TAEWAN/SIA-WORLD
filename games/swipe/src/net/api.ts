@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { VerifyError, verifyRun } from '../rules.ts';
+import { addRun, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/swipe/missions.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.ts';
 import { worldSupabase } from './world.ts';
+
+export type { MissionView };
 
 /**
  * 서버 약속 (PRD 8, 142_swipe.sql · swipe-finish):
@@ -9,6 +13,7 @@ import { worldSupabase } from './world.ts';
  *   swipe_start() → { run, seed }
  *   swipe_daily_start() → { run, seed, day, best } (20261207020549_daily_more_games.sql) — 오늘의 도전: 그날 모두 같은 시드, best = 오늘 내 최고
  *   swipe_themes() · swipe_buy_theme(theme) · swipe_set_theme(theme) → 테마 (꾸미기)
+ *   mission_today('swipe') → MissionView (20261207072210_puzzle_missions_cleanup.sql) — 오늘의 미션 3개 + 내 진행. 보상은 swipe-finish 가 판을 받을 때 서버가 준다
  *   swipe-finish (Edge Function) { rules, runId, log, score } → FinishResult   (log = 미는 방향 글자 '0'~'3')
  *     서버가 시드부터 밀기 기록을 다시 돌려 점수를 정한다. 기기 점수와 다르면 랭킹에 넣지 않는다 (verified false).
  * 제출에 실패하면(통신 · 서버 문제) 기기에 보관했다가 다음에 다시 보낸다. 서버가 거절한 판(4xx)은 버린다.
@@ -65,6 +70,8 @@ export interface FinishResult {
   siaCoins: number;
   /** 오늘의 도전 판이면 그날 기록 · 순위 */
   daily: DailyResult | null;
+  /** 하루 미션 진행 (점수가 맞은 판만 센다 — 아니면 null) */
+  missions: MissionView | null;
 }
 /** 테마: 산 것 · 지금 쓰는 것 ('basic' 은 누구나) */
 export interface ThemeInfo { owned: string[]; current: string; price: number; siaCoins: number }
@@ -85,6 +92,8 @@ export interface SwipeApi {
   buyTheme(id: string): Promise<BuyThemeResult>;
   /** 산 테마로 바꾸기 → 지금 테마 */
   setTheme(id: string): Promise<string>;
+  /** 오늘의 미션 + 내 진행 */
+  missions(): Promise<MissionView>;
 }
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -117,7 +126,7 @@ export function weekOf(ms: number): string {
 // ---------- 테스트 모드 (이 기기에만) ----------
 
 export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => number = Date.now, seedOf?: () => number, coins?: number | null, start?: readonly number[]): SwipeApi {
-  type Save = { best: number; bestAt: string | null; bestTile?: number; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number; day?: string }>; owned?: string[]; theme?: string; daily?: Record<string, number> };
+  type Save = { best: number; bestAt: string | null; bestTile?: number; week: string; weekBest: number; coins: number; runs: Record<string, { seed: number; at: number; day?: string }>; owned?: string[]; theme?: string; daily?: Record<string, number>; mis?: LocalMissions };
   const load = (): Save => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
@@ -129,7 +138,18 @@ export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => 
   if (coins != null) { const s = load(); s.coins = coins; save(s); }
   const themeInfo = (s: Save): ThemeInfo => ({ owned: [...(s.owned ?? [])], current: s.theme ?? 'basic', price: THEME_PRICE, siaCoins: s.coins });
   const thisWeek = (s: Save) => { const w = weekOf(now()); if (s.week !== w) { s.week = w; s.weekBest = 0; } return s; };
+  /** 점수가 맞은 판 하나를 오늘 미션에 더한다 (서버 _mission_add('swipe') 와 같은 셈) */
+  const addMissions = (s: Save, run: Parameters<typeof addRun>[2]): MissionView => {
+    const m = localDay(s.mis, kstDay(now()));
+    const { gain, view } = addRun(MISSIONS, m, run);
+    s.mis = m; s.coins += gain;
+    return view;
+  };
   return {
+    async missions() {
+      const m = localDay(load().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async state() {
       const s = thisWeek(load());
       return { best: s.best, bestAt: s.bestAt, bestTile: s.bestTile ?? 0, weekBest: s.weekBest, siaCoins: s.coins, weekTop: s.weekBest ? { name: '나', score: s.weekBest } : null };
@@ -166,11 +186,12 @@ export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => 
         const improved = verified && (old == null || v.score > old);
         if (improved) s.daily = { [meta.day]: v.score };
         if (verified) s.coins += 1;
+        const missions = verified ? addMissions(s, v.stats) : null;
         save(s);
         const best = s.daily?.[meta.day] ?? null;
         return {
           score: v.score, verified, best: s.best, weekBest: s.weekBest, bestTile: s.bestTile ?? 0, newBest: false, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins,
-          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false },
+          daily: { day: meta.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false }, missions,
         };
       }
       const newBest = verified && v.score > s.best;
@@ -179,8 +200,9 @@ export function createLocalApi(store: Store, key = 'siaswipe:local', now: () => 
       if (verified) s.bestTile = Math.max(s.bestTile ?? 0, v.maxTile);
       // 서버처럼 점수가 맞은 판만 시아코인
       if (verified) s.coins += 1;
+      const missions = verified ? addMissions(s, v.stats) : null;
       save(s);
-      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, bestTile: s.bestTile ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins, daily: null };
+      return { score: v.score, verified, best: s.best, weekBest: s.weekBest, bestTile: s.bestTile ?? 0, newBest, rank: s.best ? 1 : null, weekRank: s.weekBest ? 1 : null, gotCoin: verified, siaCoins: s.coins, daily: null, missions };
     },
     async flush() { return 0; },
     keep() { /* 테스트 모드는 이 기기에서 바로 정한다 */ },
@@ -252,7 +274,7 @@ export function normalizeFinish(d: unknown): FinishResult {
   return {
     score: num(o.score), verified: o.verified !== false, best: num(o.best), weekBest: num(o.weekBest), bestTile: num(o.bestTile), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
-    daily: normalizeDaily(o.daily),
+    daily: normalizeDaily(o.daily), missions: normalizeMissions(MISSIONS, o.missions),
   };
 }
 
@@ -323,6 +345,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return { run, seed: num(d.seed), day: typeof d.day === 'string' ? d.day : undefined, dailyBest: numOrNull(d.best) };
     },
     async themes() { return normalizeThemes(await call('swipe_themes')); },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'swipe' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async buyTheme(id) {
       const d = (await call('swipe_buy_theme', { p_theme: id })) as Record<string, unknown>;
       const r = d?.reason;

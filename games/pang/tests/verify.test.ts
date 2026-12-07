@@ -10,7 +10,7 @@ describe('판 끝 다시 돌리기 (pang-finish 와 같은 코드)', () => {
       for (const [seed, rnd] of [[stage * 977 + 3, 0], [stage * 131 + 1, 0.5], [4294967295 - stage, 1]] as const) {
         const p = autoplay(LEVELS[stage - 1], seed, rnd, stage);
         const v = verifyRun(stage, seed, p.log);
-        expect(v, `${stage}판 시드 ${seed}`).toEqual({ stage, won: p.won, score: p.score, swaps: p.log.length, stars: p.stars });
+        expect(v, `${stage}판 시드 ${seed}`).toEqual({ stage, won: p.won, score: p.score, swaps: p.log.length, stars: p.stars, stats: expect.any(Object) });
         if (p.won) wins++; else losses++;
       }
     }

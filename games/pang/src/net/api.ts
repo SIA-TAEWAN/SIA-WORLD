@@ -3,6 +3,10 @@ import { LEVELS } from '../../../../supabase/functions/_shared/pang/levels.ts';
 import { PANG_RULES, VerifyError, verifyRun } from '../../../../supabase/functions/_shared/pang/verify.ts';
 import { THEME_IDS, THEME_PRICE } from '../ui/theme-data.js';
 import { worldSupabase } from './world';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats, type PlayStats } from '../../../../supabase/functions/_shared/pang/missions.ts';
+
+export type { MissionView };
 
 /**
  * 서버 약속 (PRD 'SIA-WORLD 연동', 111_pang.sql · 179_pang_verify.sql) — 이것만 부른다:
@@ -12,6 +16,8 @@ import { worldSupabase } from './world';
  *     서버가 같은 엔진(supabase/functions/_shared/pang)으로 시드부터 바꾸기 기록(log)을 끝까지 다시 돌린 결과만 기록한다.
  *     거절 ('bad run' · 'too fast' · 'bad score' · 'bad log' · 'bad move' · 'not over' · 'after end' · 'old rules' …)은 다시 보내지 않는다.
  *   pang_themes() · pang_buy_theme(p_theme) · pang_set_theme(p_theme) (130_pang_themes.sql) → 테마 (꾸미기)
+ *   mission_today('pang') → 오늘의 미션 + 내 진행 (20261207072210_puzzle_missions_cleanup.sql). 진행은 pang-finish 답의 missions
+ *     (판 수 · 깬 판 · 별 · 처음 깬 스테이지는 서버 기록, 강화 정령 · 구슬 · 장애물 · 콤보는 서버가 다시 돌리며 센 값)
  * 시즌2(144_pang_season2.sql): 101~200판, 100판을 깨야 101판이 열린다 (판은 차례대로).
  * 목숨(113_pang_lives.sql): 최대 5개, 판 시작마다 1개, 처음 깬 스테이지면 1개 돌려받음, 20분마다 1개 참. 관리자는 줄지 않고 모든 판이 열린다.
  * 별은 서버가 점수와 스테이지 별 기준(_pang_stages = supabase/functions/_shared/pang/levels.json 의 stars)으로 다시 계산한다.
@@ -47,6 +53,8 @@ export interface FinishResult {
   lifeBack: boolean;
   /** 서버가 다시 돌린 결과가 기기 결과와 같은지 (다르면 서버 결과로 기록됐다) */
   match: boolean;
+  /** 하루 미션 진행 (이 판을 센 뒤) */
+  missions?: MissionView | null;
 }
 /** 판 끝에 보내는 것: 성공한 바꾸기 순서 [줄, 칸, 줄, 칸] + 기기가 본 결과 (서버는 기록을 다시 돌려 정한다) */
 export interface RunReport {
@@ -67,6 +75,8 @@ export interface PangApi {
   buyTheme(id: string): Promise<BuyThemeResult>;
   /** 산 테마로 바꾸기 → 지금 테마 */
   setTheme(id: string): Promise<string>;
+  /** 오늘의 미션 + 내 진행 */
+  missions(): Promise<MissionView>;
 }
 
 /** 서버와 같은 별 계산 (이기면 1개, 점수가 기준을 넘으면 2·3개) */
@@ -95,12 +105,12 @@ export function refill(lives: number, at: number | null, now: number): { lives: 
 }
 
 /** 테스트 모드의 판 끝 확인: 서버(pang-finish + pang_finish_verified)와 같게 기록을 다시 돌리고 시간을 본다 */
-export function checkFinish(stage: number, seed: number, log: unknown, elapsedSec: number): { why: string } | { won: boolean; score: number; swaps: number } {
+export function checkFinish(stage: number, seed: number, log: unknown, elapsedSec: number): { why: string } | { won: boolean; score: number; swaps: number; stats: PlayStats } {
   let v;
   try { v = verifyRun(stage, seed, log); } catch (e) { if (e instanceof VerifyError) return { why: e.message }; throw e; }
   if (v.score > LIMITS.maxScore) return { why: 'bad score' };
   if (elapsedSec < v.swaps * LIMITS.secPerSwap) return { why: 'too fast' };
-  return { won: v.won, score: v.score, swaps: v.swaps };
+  return { won: v.won, score: v.score, swaps: v.swaps, stats: v.stats };
 }
 
 export interface Store {
@@ -128,13 +138,14 @@ interface LocalRow {
   livesAt: number | null;
   owned?: string[];
   theme?: string;
+  mis?: LocalMissions;
 }
 /** admin = 관리자처럼 (목숨이 줄지 않고 모든 판이 열린다 — 테스트 모드 &admin=1) · coins = 시험용 시아코인 (&coins=) */
 export function createLocalApi(store: Store, key = 'siapang:local', now: () => number = Date.now, admin = false, coins: number | null = null): PangApi {
   const read = (): LocalRow => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
-      if (v && typeof v === 'object') return { stars: v.stars ?? {}, best: v.best ?? {}, siaCoins: Number(v.siaCoins) || 0, runs: v.runs ?? {}, lives: Number.isFinite(v.lives) ? v.lives : LIVES.max, livesAt: Number.isFinite(v.livesAt) ? v.livesAt : null, owned: Array.isArray(v.owned) ? v.owned : [], theme: typeof v.theme === 'string' ? v.theme : 'basic' };
+      if (v && typeof v === 'object') return { stars: v.stars ?? {}, best: v.best ?? {}, siaCoins: Number(v.siaCoins) || 0, runs: v.runs ?? {}, lives: Number.isFinite(v.lives) ? v.lives : LIVES.max, livesAt: Number.isFinite(v.livesAt) ? v.livesAt : null, owned: Array.isArray(v.owned) ? v.owned : [], theme: typeof v.theme === 'string' ? v.theme : 'basic', mis: v.mis };
     } catch {
       /* 깨진 기록은 처음부터 */
     }
@@ -154,6 +165,10 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
   const isTheme = (id: string) => (THEME_IDS as readonly string[]).includes(id);
   let seq = 0;
   return {
+    async missions() {
+      const m = localDay(read().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async themes() { return themeInfo(read()); },
     async buyTheme(id) {
       if (!isTheme(id)) throw new ApiError('bad theme');
@@ -213,8 +228,12 @@ export function createLocalApi(store: Store, key = 'siapang:local', now: () => n
         r.best[stage] = Math.max(r.best[stage] ?? 0, score);
       }
       r.siaCoins++;
+      // 하루 미션 (서버 pang_finish_verified → _mission_add('pang') 와 같은 셈)
+      const m = localDay(r.mis, kstDay(now()));
+      const { gain, view } = addRun(MISSIONS, m, runStats(v.stats, { stars: st, fresh: lifeBack }));
+      r.mis = m; r.siaCoins += gain;
       write(r);
-      return { stars: r.stars[stage] ?? 0, best: r.best[stage] ?? 0, gotCoin: true, siaCoins: r.siaCoins, lives: r.lives, nextLife: next, lifeBack, match };
+      return { stars: r.stars[stage] ?? 0, best: r.best[stage] ?? 0, gotCoin: true, siaCoins: r.siaCoins, lives: r.lives, nextLife: next, lifeBack, match, missions: view };
     },
   };
 }
@@ -275,6 +294,11 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
   const startTries = new Map<number, string>();
   return {
     async themes() { return normalizeThemes(await call('pang_themes')); },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'pang' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async buyTheme(id) {
       const d = await call('pang_buy_theme', { p_theme: id });
       const r = d.reason;
@@ -314,7 +338,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
         throw why ? new ApiError(why) : new Error(msg);
       }
       const d = (res.data ?? {}) as Record<string, unknown>;
-      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false };
+      return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false, missions: normalizeMissions(MISSIONS, d.missions) };
     },
   };
 }
