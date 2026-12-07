@@ -79,6 +79,12 @@ Who merges and deploys (since 2026-12-02): **every session merges and deploys it
 ### 오늘의 도전 (daily)
 
 - 레이스·서바이벌·돌격대·핑거·디펜스·카드배틀: `082_daily.sql` (`daily_scores`, internal `_daily_record` — score is always "higher is better", `daily_today()`, `daily_ranking(game, day)`) + `shared/daily.js` (`dailyTodayStrict` for runs that record to the server, `dailySeed`/`dailyPick` build the day's conditions from the date string on every device). Each game records only from its own server-validated result (083 race, 084 survival, 085 charge, 086 finger, 087 defense); daily runs give no stars/unlocks/stage records. New games join by adding to `_daily_games()` / `DAILY_GAMES`.
+- 블록·스와이프·과일 (`20261207020549_daily_more_games.sql`): `<game>_daily_start()` stores the run with `daily` = day and the day's shared seed `_daily_seed(game, day)`; the unchanged `*-finish` Edge Function → `<game>_finish_verified` sends daily runs only to `_daily_record` and returns `daily { day, best, place, total, improved, late }`.
+- 1위 보상 (`20261207020550_daily_top_reward.sql`): pg_cron `sia-daily-top` at 00:10 KST pays the previous day's 1st (score desc, then earliest `best_at`) 50 시아코인 per daily game into `daily_top_rewards` (one row per game+day); after that `_daily_record` returns `late` and no longer records that day. The lobby shows unseen rewards once (`daily_top_notices()`, `shared/daily-top.js`).
+
+### 시아코인 보상 (lobby)
+
+- Attendance (`20261207020547_attendance_coins.sql`, `claim_attendance`): 10 시아코인 a KST day + 100 on every 7th day of a streak; card `shared/attendance.js`. Weekend event (`20261207020548_weekend_event.sql`, `weekend_event()`): Sat–Sun one game, one finished play → 100 (once a weekend); judged from `sia_coin_logs` / `character_play_counts` (no per-game hook); the game rotates weekly over the open games in `_weekend_games()` (키우기 excluded; a new game with per-play 시아코인 joins with a row there — id, its `sia_coin_logs` ids, order) or is set by the admin (`set_weekend_game`: auto / off / id, `app_settings.weekend_game`); banner + admin row `shared/weekend.js`, mounted by `shared/rewards.js`. These rewards add to `wallets.sia_coins` directly and never write `sia_coin_logs` (that table means "one finished play": play counts, 15 s / 100-a-day limits, weekend judging).
 
 ### SQL conventions
 

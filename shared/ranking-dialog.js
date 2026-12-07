@@ -192,6 +192,10 @@ const DAILY_TABS = {
   finger: { game: 'finger', note: '오늘의 스테이지 · 깬 판의 턴 수가 적은 순' },
   defense: { game: 'defense', note: '오늘의 고개 · 클리어한 판이 위, 그다음 남은 생명, 처치 수 순' },
   card: { game: 'card', note: '모두 같은 영웅 · 지도 · 점수 = 올라간 칸×10 + 정예×30 + 보스×100 + 남은 체력 (하루 첫 판만)' },
+  // 20261207020549_daily_more_games.sql: 그날 모두 같은 시드
+  block: { game: 'block', note: '모두 같은 조각 순서 · 점수 순' },
+  swipe: { game: 'swipe', note: '모두 같은 첫 판 · 숫자 순서 · 점수 순' },
+  fruit: { game: 'fruit', note: '모두 같은 과일 순서 · 점수 순' },
 };
 /** 레이스 탭의 고르기 줄 첫 단추 (레이스는 원래 모드가 없다) */
 const RACE_BEST_NAME = '최고 기록';
@@ -1110,8 +1114,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     const sm = e.target.closest('[data-sm]');
     if (sm) void showSurvival(survivalMap, sm.dataset.sm);
     const dm = e.target.closest('[data-dm]');
-    if (dm && (shown === 'block' || shown === 'box' || shown === 'traffic')) void showBlock(dm.dataset.dm === WEEKLY_MODE ? WEEKLY_MODE : 'all');
-    else if (dm && (shown === 'swipe' || shown === 'fruit')) void showSwipe(dm.dataset.dm === WEEKLY_MODE ? WEEKLY_MODE : 'all');
+    if (dm && (shown === 'block' || shown === 'box' || shown === 'traffic')) void showBlock(dm.dataset.dm === WEEKLY_MODE || dm.dataset.dm === DAILY_MODE ? dm.dataset.dm : 'all');
+    else if (dm && (shown === 'swipe' || shown === 'fruit')) void showSwipe(dm.dataset.dm === WEEKLY_MODE || dm.dataset.dm === DAILY_MODE ? dm.dataset.dm : 'all');
     else if (dm && shown === 'race') void showRace(dm.dataset.dm === DAILY_MODE || dm.dataset.dm === WEEKLY_MODE ? dm.dataset.dm : 'best');
     else if (dm) void (shown === 'charge' ? showCharge(dm.dataset.dm) : shown === 'finger' ? showFinger(dm.dataset.dm) : shown === 'twelve' ? showTwelve(dm.dataset.dm) : shown === 'card' ? showCard(dm.dataset.dm) : showDefense(dm.dataset.dm));
     const dd = e.target.closest('[data-dd]');
@@ -1801,10 +1805,21 @@ export function openRanking({ meId = null, first = null } = {}) {
   let blockMode = 'all';
   let blockSeq = 0;
   async function showBlock(mode = blockMode) {
-    blockMode = mode === WEEKLY_MODE ? WEEKLY_MODE : 'all';
+    const game = shown === 'box' || shown === 'traffic' ? shown : 'block';
+    // 오늘의 도전은 시아블록만 (상자 · 트래픽 탭에서는 전체로)
+    if (mode === DAILY_MODE && !DAILY_TABS[game]) mode = 'all';
+    blockMode = mode === WEEKLY_MODE || mode === DAILY_MODE ? mode : 'all';
     const weekly = blockMode === WEEKLY_MODE;
     const seq = ++blockSeq;
-    const game = shown === 'box' || shown === 'traffic' ? shown : 'block';
+    if (blockMode === DAILY_MODE) {
+      /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.dmodes button')).forEach((b, i) => {
+        b.classList.toggle('sel', b.dataset.dm === DAILY_MODE);
+        if (i === 0) b.textContent = BLOCK_MODES[0].name;
+      });
+      $('.wk').classList.remove('on');
+      return showDaily(game);
+    }
+    $('.dday').classList.remove('on');
     // 시아상자 · 시아트래픽: 깬 판 수 (같은 모양)
     const box = game !== 'block';
     const unit = (n) => (box ? `${n.toLocaleString()}판` : `${n.toLocaleString()}점`);
@@ -1856,11 +1871,20 @@ export function openRanking({ meId = null, first = null } = {}) {
   let swipeMode = 'all';
   let swipeSeq = 0;
   async function showSwipe(mode = swipeMode) {
-    swipeMode = mode === WEEKLY_MODE ? WEEKLY_MODE : 'all';
+    swipeMode = mode === WEEKLY_MODE || mode === DAILY_MODE ? mode : 'all';
     const weekly = swipeMode === WEEKLY_MODE;
     const seq = ++swipeSeq;
     // 시아과일 탭도 이 함수가 그린다 (덧붙임만 다르다: 가장 큰 타일 ↔ 만든 가장 높은 과일)
     const game = shown === 'fruit' ? 'fruit' : 'swipe';
+    if (swipeMode === DAILY_MODE) {
+      /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.dmodes button')).forEach((b, i) => {
+        b.classList.toggle('sel', b.dataset.dm === DAILY_MODE);
+        if (i === 0) b.textContent = BLOCK_MODES[0].name;
+      });
+      $('.wk').classList.remove('on');
+      return showDaily(game);
+    }
+    $('.dday').classList.remove('on');
     const current = () => seq === swipeSeq && shown === game && swipeMode === mode;
     const extra = (r) => (game === 'fruit' ? (FRUIT_NAMES[r.tile - 1] ? `${FRUIT_NAMES[r.tile - 1]}까지 · ` : '') : r.tile ? `최대 ${r.tile.toLocaleString()} · ` : '');
     /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.dmodes button')).forEach((b, i) => {
@@ -1967,7 +1991,7 @@ export function openRanking({ meId = null, first = null } = {}) {
   let dailyDay = null; // 보고 있는 날짜 (null = 오늘)
   let dailyToday = null; // 서버가 알려 준 오늘
   let dailySeq = 0;
-  const modeOfTab = (tab) => (tab === 'race' ? raceMode : tab === 'survival' ? survivalMode : tab === 'defense' ? defenseMode : tab === 'charge' ? chargeMode : tab === 'finger' ? fingerMode : tab === 'card' ? cardMode : '');
+  const modeOfTab = (tab) => (tab === 'race' ? raceMode : tab === 'survival' ? survivalMode : tab === 'defense' ? defenseMode : tab === 'charge' ? chargeMode : tab === 'finger' ? fingerMode : tab === 'card' ? cardMode : tab === 'block' ? blockMode : tab === 'swipe' || tab === 'fruit' ? swipeMode : '');
   const DAILY_VIEW = {
     race: (d, score) => {
       const ms = Number(d.ms) > 0 ? Number(d.ms) : Math.abs(Number(score) || 0);
@@ -1998,6 +2022,21 @@ export function openRanking({ meId = null, first = null } = {}) {
       main: `${num(score).toLocaleString()}점`,
       sub: `${num(d.floors)}칸 · 정예 ${num(d.elites)} · 보스 ${num(d.bosses)}${d.ending === 'true' ? ' · 진짜 엔딩' : d.ending === 'normal' ? ' · 클리어' : ''}`,
       line: `${num(score).toLocaleString()}점 · ${num(d.floors)}칸`,
+    }),
+    block: (d, score) => ({
+      main: `${num(score).toLocaleString()}점`,
+      sub: `지운 줄 ${num(d.lines).toLocaleString()} · 최대 콤보 ${num(d.combo)}`,
+      line: `${num(score).toLocaleString()}점`,
+    }),
+    swipe: (d, score) => ({
+      main: `${num(score).toLocaleString()}점`,
+      sub: num(d.tile) ? `최대 ${num(d.tile).toLocaleString()}` : '',
+      line: `${num(score).toLocaleString()}점`,
+    }),
+    fruit: (d, score) => ({
+      main: `${num(score).toLocaleString()}점`,
+      sub: FRUIT_NAMES[num(d.fruit) - 1] ? `${FRUIT_NAMES[num(d.fruit) - 1]}까지` : '',
+      line: `${num(score).toLocaleString()}점`,
     }),
     defense: (d) => {
       const cleared = d.cleared === true;

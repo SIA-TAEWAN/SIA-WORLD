@@ -33,6 +33,7 @@
       <div class="line"><small>이번 주 1등</small><span id="homeWeek">아직 없어요</span></div>
     </div>
     <button class="btn primary big" id="startBtn">시작</button>
+    <button class="btn daily" id="dailyBtn" type="button">📅 오늘의 도전 <small>모두 같은 조각 순서 · 하루 1등은 시아코인 +50</small></button>
     <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️ 소리</button></div>
     <div class="howto">
       <p>아래 조각 3개를 끌어다 판에 놓아요. 조각은 돌릴 수 없어요.</p>
@@ -44,7 +45,7 @@
     <div class="hud">
       <button class="btn iconbtn" id="pauseBtn" aria-label="멈춤">II</button>
       <div class="scorebox"><small>점수</small><b id="scoreNum">0</b></div>
-      <div class="panel bestbox" id="bestBox"><small>👑 최고</small><b id="bestNum">0</b></div>
+      <div class="panel bestbox" id="bestBox"><small id="bestLabel">👑 최고</small><b id="bestNum">0</b></div>
     </div>
     <div class="boardwrap"><canvas id="board" aria-label="8×8 판"></canvas></div>
     <canvas id="tray" aria-label="놓을 조각 3개 — 끌어다 판에 놓으세요 (키보드: 1·2·3, 방향키, Enter)"></canvas>
