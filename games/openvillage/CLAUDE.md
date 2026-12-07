@@ -2,6 +2,8 @@
 
 This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`. Spec: `PRD.md` (원본은 Claude 문서 '오픈 빌리지 PRD'). Art: `ASSETS.md` (코드로 그린 것 = 다시 그릴 목록).
 
+**Planned next (waiting for the owner's go):** `NEXT.md` — 서리 주고받기(현장 잡기 · 복수 · 서리왕) → 이웃 교류(흔적 · 함께 짓는 랜드마크 · 수배판) → 매일 이벤트 · 이웃 순위, with the code plan per step. When the owner says "개발 진행해", build it in that order.
+
 ## Commands
 
 Run inside `games/openvillage` (`npm run dev` (port 5312) · `npm test` · `npm run build`). `?local=1` runs without login: the same rules on this device (`localStorage openvillage:local`), with bot neighbours (`bot1` · `bot2` always online, `bot3` away 4 days = 폐가 to try 철거), 시아코인 1000, every 몬스터 game at 50 plays, and the player counted as joined 4 days ago (so 서리 works at once). Delete the key to start over.
