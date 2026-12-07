@@ -4,14 +4,14 @@
 //   닫힌 게임은 로비에 보이지 않고 주소로 들어와도 막힌다. 관리자는 닫혀 있어도 들어갈 수 있다.
 //   서버도 막는다: 각 게임의 시작 · 들어가기 · 이어하기 SQL 함수 맨 앞의 _require_open(<id>) (189_require_open.sql) — 새 게임도 시작 함수에 넣는다.
 // channels: 접속 인원 채널 (shared/presence.js 의 GAME_CHANNELS 가 여기서 만든다. 게임이 enterGame 에 주는 이름과 같아야 한다).
-// tabs: 랭킹 창 탭 id들 (없으면 [id]. 탱크는 승패 · 백발백중 둘, 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
+// tabs: 랭킹 창 탭 id들 (없으면 [id]. 배구는 'volley') — 탭마다 shared/ranking-dialog.js 의 TAB_INFO · BOARDS · SHOW 에 한 줄씩.
 // plays: 해피코인 기록(sia_coin_logs)의 게임 id들 (없으면 [id]) — 랭킹 탭을 '내가 많이 한 게임 순'으로 놓을 때 이 게임의 첫 탭으로 센다.
 // 새 게임을 넣고 빠뜨린 곳은 scripts/check-games.mjs 가 알려 준다 (묶음 · 채널 · 랭킹 탭 · game_open 행 · E2E · 배경음 폴더 · PWA 머리말 · 게임 CLAUDE.md).
 import { supabase } from './supabase.js';
 
 export const GAMES = [
   { id: 'tank', name: '시아탱크', desc: '십이지신과 함께하는 포격 대전',
-    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'], tabs: ['tank', 'target'] },
+    path: 'games/tank/', image: 'shared/images/card-tank.png', open: true, channels: ['lobby:main'] },
   { id: 'matgo', name: '시아맞고', desc: '십이지신 화투로 즐기는 맞고',
     path: 'games/matgo/', image: 'shared/images/card-matgo.png', open: true, channels: ['card-lobby:matgo'] },
   { id: 'casino', name: '시아카지노', desc: '세븐포커 · 텍사스 홀덤 · 블랙잭 · 십이지신 룰렛',
@@ -97,7 +97,7 @@ export const GROUPS = [
 export const RANK_TABS = GAMES.flatMap((g) => g.tabs ?? [g.id]);
 /** 랭킹 탭 → 게임 id */
 export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id]).map((t) => [t, g.id])));
-/** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(백발백중 'target')는 그 이름의 탭 */
+/** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(예전 백발백중 'target')는 그 이름의 탭 (탭이 없으면 세지 않는다) */
 export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
