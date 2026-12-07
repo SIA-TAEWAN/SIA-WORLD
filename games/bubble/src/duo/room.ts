@@ -13,12 +13,17 @@
  */
 import type { Channel, Member, NetMsg } from '../net/channel.ts';
 import { debugEvent } from '../ui/debug.ts';
+import { diag } from '../net/diag.ts';
 import { DIRECT, P2PLink, hasWebRtc, newPc, readSignal, type P2PState, type PcFactory } from '../net/p2p.ts';
 
 export const SEATS = 2;
 /** ?p2p=0: 직접 연결을 쓰지 않는다 (방 채널만 — 비교 · 확인용) */
 /** 확인용 기록에서 빼는 잦은 메시지 */
-const QUIET = new Set(['in', 'gi', 'hold', 'emo', 'rtc', 'me']);
+const QUIET = new Set(['in', 'gi', 'hold', 'emo', 'rtc', 'me', 'dp', 'dq']);
+/** 진단 기록에 사건으로 남기지 않는 잦은 메시지 (횟수 · 바이트만 센다) */
+const DIAG_QUIET = new Set(['in', 'gi', 'hold', 'rtc', 'dp', 'dq']);
+/** 진단 기록: 왕복 재기 간격 (직접 연결은 매번, 방 채널은 두 번에 한 번 = 10초) */
+export const PING_MS = 5000;
 const P2P_ON = hasWebRtc() && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('p2p') === '0');
 
 export interface RoomMeta {
@@ -246,10 +251,86 @@ export class DuoRoom {
     };
     this.ch = open<RoomMeta>(`bubble:${code}`, me.id);
     this.ch.onPresence((list) => this.onPresence(list));
-    this.ch.onMessage((m) => this.onMessage(m));
+    this.ch.onMessage((m) => this.onMessage(m, 'c'));
   }
 
-  async join() { await this.ch.join(this.meta); }
+  async join() {
+    diag.begin(this.code, 'join');
+    this.diagSession = diag.session;
+    diag.setProbe('room', () => this.diagProbe());
+    try {
+      await this.ch.join(this.meta);
+    } catch (e) {
+      diag.ev('joinFail', { e: String((e as Error)?.message ?? e).slice(0, 80) });
+      throw e;
+    }
+    if (diag.active && !this.left) this.pingTimer = setInterval(() => this.ping(), PING_MS);
+  }
+
+  // ---------------- 진단 기록 (../net/diag.ts) ----------------
+
+  /** 판 중 역할 (main 이 판 시작 · 끝에 알려 준다). null = 대기실 */
+  private playing: 'host' | 'guest' | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pingN = 0;
+  /** 이 방의 진단 세션 id (나갈 때 이 세션만 끝낸다) */
+  private diagSession: string | null = null;
+  /** 마지막으로 본 직접 연결 사용 가능 여부 (경로 전환 ⚡↔🌐 기록) */
+  private lastFast: boolean | null = null;
+
+  /** 판 시작 · 끝 (진단 기록 역할) */
+  setPlaying(role: 'host' | 'guest' | null, run?: string | null) {
+    this.playing = role;
+    this.noteRole(run);
+  }
+
+  private noteRole(run?: string | null) {
+    if (!diag.active) return;
+    const role = this.playing ?? (this.meta.ok ? (this.amLeader ? 'leader' : 'member') : 'join');
+    diag.setRole(role, run);
+  }
+
+  private diagProbe(): Record<string, unknown> {
+    const pc = this.p2p;
+    return { n: this.mates.length, up: this.ch.connected() ? 1 : 0, p2p: pc?.state ?? '-', fast: this.fast() ? 1 : 0, lead: this.amLeader ? 1 : 0, ok: this.meta.ok ? 1 : 0, away: this.meta.away ? 1 : 0 };
+  }
+
+  /** 왕복 재기: 직접 연결(열려 있으면) 5초마다, 방 채널 10초마다. 직접 연결 경로(후보 종류 · 왕복)도 10초마다 */
+  private ping() {
+    const p = this.partner;
+    if (this.left || !diag.active || !p || !p.ok || !this.meta.ok) return;
+    this.pingN++;
+    const at = Math.round(performance.now() * 10) / 10;
+    if (this.p2p?.usable) this.p2p.send({ t: 'dp', to: p.id, from: this.me.id, i: this.pingN, p: 'd', a: at });
+    if (this.pingN % 2 === 0) {
+      this.ch.send({ t: 'dp', to: p.id, from: this.me.id, i: this.pingN, p: 'c', a: at });
+      if (this.p2p?.open) void this.p2p.pathStats().then((st) => { if (st) diag.ev('rtcPath', st); }, () => undefined);
+    }
+  }
+
+  /** 받은 왕복 재기 메시지 (답하거나 잰다). 처리했으면 true */
+  private onPing(m: NetMsg, via: 'c' | 'd'): boolean {
+    if (m.t !== 'dp' && m.t !== 'dq') return false;
+    if (m.to !== this.me.id) return true;
+    if (m.t === 'dp') {
+      const back = { t: 'dq', to: m.from, from: this.me.id, i: m.i, p: m.p, a: m.a, w: Date.now() };
+      if (!(via === 'd' && this.p2p?.send(back))) this.ch.send(back);
+    } else if (typeof m.a === 'number' && typeof m.w === 'number') {
+      const ms = performance.now() - m.a;
+      // 상대 시계 - 내 시계 (왕복 절반을 가는 길로 본 어림) — 두 기기 기록을 시간순으로 맞출 때 쓴다
+      diag.ev('rtt', { p: m.p, via, ms: Math.round(ms), off: Math.round(m.w - (Date.now() - ms / 2)) });
+      diag.peak(`rtt.${m.p}`, ms);
+    }
+    return true;
+  }
+
+  /** 직접 연결을 쓸 수 있는지가 바뀌었다 (판 메시지를 보낼 때 본다) */
+  private notePath(fast: boolean) {
+    if (this.lastFast === fast) return;
+    const was = this.lastFast;
+    this.lastFast = fast;
+    if (was !== null || fast) diag.ev('path', { d: fast ? 1 : 0, st: this.p2p?.state ?? '-' });
+  }
 
   /** 방장의 확인을 기다린다 (만든 사람은 바로 'ok'). ms 안에 답이 없으면 'timeout', 방이 비어 있으면 'empty' */
   waitWelcome(ms = 7000): Promise<'ok' | DenyWhy | 'timeout' | 'empty'> {
@@ -293,7 +374,13 @@ export class DuoRoom {
   send(m: NetMsg) {
     if (this.left) return;
     if (!QUIET.has(m.t)) debugEvent(`보냄 ${m.t}`);
-    if (DIRECT.has(m.t) && this.p2p?.send(m)) return;
+    const rec = diag.active;
+    if (rec && !DIAG_QUIET.has(m.t)) diag.ev('tx', diagMsg(m));
+    if (DIRECT.has(m.t)) {
+      const ok = !!this.p2p?.send(m);
+      if (rec) { this.notePath(ok); diag.count(`o.${ok ? 'd' : 'c'}.${m.t}`, JSON.stringify(m).length); }
+      if (ok) return;
+    } else if (rec) diag.count(`o.c.${m.t === 'rtc' ? `rtc.${m.k}` : m.t}`, JSON.stringify(m).length);
     this.ch.send(m);
   }
   onChange(fn: () => void) { this.changeFns.add(fn); return () => { this.changeFns.delete(fn); }; }
@@ -306,7 +393,11 @@ export class DuoRoom {
     this.msgFns.clear();
     this.p2p?.close();
     this.p2p = null;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
     await this.ch.leave().catch(() => undefined);
+    // 채널을 닫은 뒤 (닫힘 사건까지 들어가게) · 이 방의 세션일 때만
+    if (this.diagSession) diag.end('leave', false, this.diagSession);
   }
 
   private mergeMe() {
@@ -347,8 +438,8 @@ export class DuoRoom {
       (m) => this.ch.send(m),
       this.me.id,
       want,
-      (m) => this.onMessage(m),
-      (st) => { debugEvent(`직접 연결 ${st}`); if (this.p2p === link) this.emit(); },
+      (m, n) => this.onMessage(m, 'd', n),
+      (st) => { debugEvent(`직접 연결 ${st}`); diag.ev('p2p', { s: st }); if (this.p2p === link) this.emit(); },
       this.makePc!,
     );
     this.p2p = link;
@@ -373,9 +464,14 @@ export class DuoRoom {
     }
   }
 
-  private onMessage(m: NetMsg) {
+  private onMessage(m: NetMsg, via: 'c' | 'd' = 'c', bytes = -1) {
     if (this.left || !m || typeof m !== 'object') return;
     if (!QUIET.has(m.t)) debugEvent(`받음 ${m.t}${m.why ? ' ' + String(m.why) : ''}`);
+    if (diag.active) {
+      diag.count(`i.${via}.${m.t === 'rtc' ? `rtc.${m.k}` : m.t}`, bytes >= 0 ? bytes : JSON.stringify(m).length);
+      if (!DIAG_QUIET.has(m.t)) diag.ev('rx', { ...diagMsg(m), via });
+    }
+    if (this.onPing(m, via)) return;
     if (m.t === 'me') {
       const from = typeof m.from === 'string' ? m.from : '';
       const i = this.mates.findIndex((x) => x.id === from);
@@ -418,5 +514,21 @@ export class DuoRoom {
     this.set({ pw: h, lock: !!h });
   }
 
-  private emit() { this.changeFns.forEach((f) => f()); }
+  private emit() {
+    this.noteRole();
+    this.changeFns.forEach((f) => f());
+  }
+}
+
+/** 진단 기록에 남길 메시지 요약 (종류와 짧은 값만 — 이름 · 상태 JSON 은 뺀다) */
+function diagMsg(m: NetMsg): Record<string, unknown> {
+  const o: Record<string, unknown> = { t: m.t };
+  for (const k of ['why', 'kind', 'ok', 'v', 'ready', 'busy', 'away', 'char', 'n', 'k', 'q', 'i', 'region'] as const) {
+    const v = m[k];
+    if (v !== undefined && (typeof v !== 'string' || v.length <= 24) && typeof v !== 'object') o[k] = v;
+  }
+  if (typeof m.r === 'string') o.r = m.r.slice(0, 8);
+  if (typeof m.from === 'string') o.from = m.from.slice(0, 6);
+  if (typeof m.to === 'string') o.to = m.to.slice(0, 6);
+  return o;
 }

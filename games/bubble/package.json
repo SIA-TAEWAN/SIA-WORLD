@@ -10,7 +10,8 @@
     "test": "vitest run",
     "rounds": "node scripts/roundgen.ts",
     "bot": "node scripts/bot-run.ts",
-    "pgcheck": "node scripts/pg-check.ts"
+    "pgcheck": "node scripts/pg-check.ts",
+    "diagcheck": "node scripts/diag/pg-diag-check.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

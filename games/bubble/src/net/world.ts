@@ -35,7 +35,12 @@ function lazy<T>(path: string): () => Promise<T> {
 }
 
 export const loadAuth = lazy<AuthModule>('auth.js');
-const supaMod = lazy<{ supabase: SupabaseClient }>('supabase.js');
+const supaMod = lazy<{ supabase: SupabaseClient; SUPABASE_URL: string; SUPABASE_ANON_KEY: string }>('supabase.js');
+/** 공용 Supabase 주소 · 공개 키 (진단 기록을 keepalive fetch 로 올릴 때) */
+export async function worldSupabaseInfo(): Promise<{ sb: SupabaseClient; url: string; key: string }> {
+  const m = await supaMod();
+  return { sb: m.supabase, url: m.SUPABASE_URL, key: m.SUPABASE_ANON_KEY };
+}
 /** SIA WORLD 공용 Supabase 클라이언트 (shared/supabase.js) */
 export async function worldSupabase(): Promise<SupabaseClient> {
   return (await supaMod()).supabase;
