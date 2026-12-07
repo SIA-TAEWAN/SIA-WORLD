@@ -29,7 +29,6 @@ export const ACHIEVEMENTS = {
   // 게임
   tank_win1: { emoji: '💣', name: '첫 승리', desc: '탱크 대전 1승', title: '신병 포수' },
   tank_win50: { emoji: '🎖️', name: '탱크 50승', desc: '탱크 대전 50승', title: '탱크 장군' },
-  target1000: { emoji: '🎯', name: '백발백중', desc: '백발백중 1,000점', title: '명사수' },
   matgo10: { emoji: '🎴', name: '맞고 입문', desc: '맞고 10판', title: '화투 새내기' },
   matgo100: { emoji: '🌸', name: '맞고 백 판', desc: '맞고 100판', title: '타짜' },
   casino10: { emoji: '🎰', name: '카지노 손님', desc: '카지노 10판', title: '카지노 손님' },
@@ -88,7 +87,9 @@ export const ACHIEVEMENTS = {
 };
 
 /** 칭호 글자 (업적 id → 칭호). 모르는 id 면 '' */
-export const titleOf = (id) => (id && ACHIEVEMENTS[id]?.title) || '';
+/** 빠진 업적의 칭호: 목록에는 안 보이지만 이미 단 칭호는 그대로 보인다 (백발백중은 2026-12-07 에 뺐다) */
+const RETIRED_TITLES = /** @type {Record<string, string>} */ ({ target1000: '명사수' });
+export const titleOf = (id) => (id && (ACHIEVEMENTS[id]?.title ?? RETIRED_TITLES[id])) || '';
 
 /**
  * 게임별 기록 (프로필 '기록' 칸): 통계 키 → { game, label, fmt }. 통계는 서버 _ach_stats 와 같은 키.
@@ -97,7 +98,6 @@ export const titleOf = (id) => (id && ACHIEVEMENTS[id]?.title) || '';
 const n = (v) => Number(v).toLocaleString('ko-KR');
 export const RECORDS = /** @type {[string, string, string, (v: number) => string][]} */ ([
   ['tank_wins', 'tank', '💣 대전', (v) => `${n(v)}승`],
-  ['target_best', 'tank', '🎯 백발백중', (v) => `${n(v)}점`],
   ['league_wins', 'casino', '🏅 주간리그 우승', (v) => `${n(v)}번`],
   ['race_best_ms', 'race', '🏁 최고 기록', (v) => `${(v / 1000).toFixed(2)}초`],
   ['volley_wins', 'volleyball', '🏐 승수', (v) => `${n(v)}승`],

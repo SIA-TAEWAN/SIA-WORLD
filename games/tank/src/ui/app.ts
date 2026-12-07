@@ -27,7 +27,7 @@ export const state = {
   tank: (TANK_IDS.includes(saved.tank as TankId) || saved.tank === 'random' ? saved.tank : 'tiger') as TankChoice,
   oppTank: 'random' as TankId | 'random',
   opponent: (['easy', 'normal', 'hard', 'local'].includes(saved.opponent ?? '') ? saved.opponent : 'normal') as Opponent,
-  map: ((saved.map as MapId | 'random') ?? 'valley') as MapId | 'random',
+  map: (saved.map && saved.map !== 'target' ? saved.map : 'valley') as MapId | 'random',
   /** 플레이어별 산 아이템 (매 판 초기화) */
   shop: [[], []] as ItemId[][],
   shopFor: 0,
