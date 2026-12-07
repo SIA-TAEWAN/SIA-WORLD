@@ -72,8 +72,16 @@ async function as(uid: string, sql: string, params: unknown[] = []): Promise<any
 const one = async (sql: string, params: unknown[] = []): Promise<any> => ((await db.query(sql, params)).rows as Row[])[0]?.r;
 const grant = (u: string, game: string, ref: string) => one('select public._grant_sia_coin($1, $2, $3) r', [u, game, ref]);
 const logs = (u: string) => one('select count(*)::int r from public.sia_coin_logs where user_id = $1', [u]);
-const mark = (u: string, game: string) => one('select last_at r from public.play_marks where user_id = $1 and game = $2', [u, game]);
+const marks = (u: string, game: string) => one('select count(*)::int r from public.play_marks where user_id = $1 and game = $2', [u, game]);
+const markAt = (u: string, game: string, ref: string) =>
+  one('select created_at r from public.play_marks where user_id = $1 and game = $2 and ref = $3', [u, game, ref]);
 const playCounts = (u: string) => as(u, 'select public.my_play_counts() r');
+/** 이 사람의 지금까지 기록을 한 시간 전으로 (15초 규칙 · 업적 확인 30초 여유를 넘기려고) */
+const age = async (u: string) => {
+  for (const [t, col] of [['sia_coin_logs', 'created_at'], ['play_marks', 'created_at'], ['game_visits', 'last_at'], ['attendance_logs', 'created_at']]) {
+    await db.query(`update public.${t} set ${col} = ${col} - interval '1 hour' where user_id = $1`, [u]);
+  }
+};
 
 // 사람은 표를 직접 읽거나 쓸 수 없다
 const a = await signUp('wkuser');
@@ -85,20 +93,25 @@ for (const t of ['play_marks', 'ach_checks']) {
 
 // ---------- 1. _grant_sia_coin ----------
 ok((await grant(a, 'race', 'r1')) === true, '첫 판: 코인 받음');
-const m1 = await mark(a, 'race');
-ok(!!m1, '첫 판: play_marks 줄');
+ok((await marks(a, 'race')) === 0, '코인을 받은 판: play_marks 없음 (sia_coin_logs 가 기록)');
 const pc1 = JSON.stringify(await playCounts(a));
 const plays1 = await one(`select (public._ach_stats($1) ->> 'plays')::int r`, [a]);
 ok((await grant(a, 'race', 'r2')) === false, '15초 안 두 번째 판: 코인 없음');
 ok((await logs(a)) === 1, '15초 안 두 번째 판: sia_coin_logs 그대로 1줄');
-const m2 = await mark(a, 'race');
-ok(new Date(m2) >= new Date(m1), '15초 안 두 번째 판: play_marks 시각 갱신');
-ok((await grant(a, 'block', 'b1')) === false, '15초 안 다른 게임: 코인 없음');
-ok(!!(await mark(a, 'block')), '15초 안 다른 게임: play_marks 줄 생김');
+const m2 = await markAt(a, 'race', 'r2');
+ok(!!m2, '15초 안 두 번째 판: play_marks 줄');
+ok((await grant(a, 'block', 'b1')) === false && (await marks(a, 'block')) === 1, '15초 안 다른 게임: 코인 없음 · play_marks 줄');
 ok(JSON.stringify(await playCounts(a)) === pc1, `my_play_counts 그대로 (${pc1})`);
 ok((await one(`select (public._ach_stats($1) ->> 'plays')::int r`, [a])) === plays1, `업적 판 수 그대로 (${plays1})`);
-ok((await grant(a, 'race', 'r1')) === false, '같은 판 다시 보내기: 코인 없음');
-ok((await one('select sia_coins r from public.wallets where user_id = $1', [a])) === 1, '지갑 시아코인 1');
+await age(a);
+// 밀린 코인 다시 주기(같은 ref): 코인 받은 ref 는 표시 없음, 못 받았던 ref 는 처음 시각 그대로
+ok((await grant(a, 'race', 'r1')) === false, '같은 판 다시 보내기(15초 지남): 코인 없음');
+ok((await logs(a)) === 1, '같은 판 다시 보내기: sia_coin_logs 그대로');
+ok((await markAt(a, 'race', 'r1')) == null, '같은 판 다시 보내기: play_marks 안 생김');
+const m2old = await markAt(a, 'race', 'r2');
+ok((await grant(a, 'race', 'r2')) === true, '못 받은 판 나중에 받기: 코인 받음');
+ok(String(await markAt(a, 'race', 'r2')) === String(m2old), '못 받은 판 나중에 받기: play_marks 시각은 처음 그대로');
+ok((await one('select sia_coins r from public.wallets where user_id = $1', [a])) === 2, '지갑 시아코인 2');
 ok((await grant('00000000-0000-0000-0000-00000000dead', 'race', 'x')) === false, '없는 사람: false');
 ok((await one(`select count(*)::int r from public.play_marks where user_id = '00000000-0000-0000-0000-00000000dead'`)) === 0, '없는 사람: play_marks 없음');
 
@@ -123,34 +136,44 @@ const c = await signUp('wknone');
 await grant(c, 'block', 'c1');
 const wc = await as(c, 'select public.weekend_event() r');
 ok(wc?.played === false && wc?.granted === false, '이벤트 게임 판 없음: 못 받음');
-// 지난 주의 play_marks 는 이번 주말 판이 아니다
-await db.query(`insert into public.play_marks (user_id, game, last_at) values ($1, 'race', now() - interval '30 days')
-  on conflict (user_id, game) do update set last_at = excluded.last_at`, [c]);
-ok((await as(c, 'select public.weekend_event() r'))?.played === false, '주말 전의 판: 못 받음');
+// 주말 전에 못 받은 판의 밀린 코인을 주말에 다시 주려다 못 줘도(100개 넘김) 주말 판이 아니다
+await db.query(`insert into public.play_marks (user_id, game, ref, created_at) values ($1, 'race', 'fri', now() - interval '30 days')`, [c]);
+await db.query(`insert into public.sia_coin_logs (user_id, game, ref, created_at)
+  select $1, 'block', 'g' || i, now() - interval '1 minute' from generate_series(1, 100) i`, [c]);
+ok((await grant(c, 'race', 'fri')) === false, '주말 전 판의 밀린 코인: 100개 넘겨 못 줌');
+ok((await as(c, 'select public.weekend_event() r'))?.played === false, '주말 전 판의 밀린 코인 다시 주기: 주말 판으로 안 침');
 
 // ---------- 3. 업적 확인 간격 ----------
 const d = await signUp('achuser');
 const check = () => as(d, 'select public.check_achievements() r');
 const visit = (g: string) => as(d, 'select public.log_game_visit($1) r', [g]);
+const counted = (r: any) => r && r.skipped === undefined && Array.isArray(r.list) && r.list.length > 0;
 for (const g of ['tank', 'race', 'pang', 'block']) await visit(g);
 const c1 = await check();
-ok(c1?.skipped === undefined && Array.isArray(c1?.list) && c1.list.length > 0, '처음: 센다');
+ok(counted(c1), '처음: 센다');
 ok(!(c1?.fresh ?? []).includes('tried5'), '게임 4가지: tried5 아직');
+ok(counted(await check()), '활동 30초 안: 한 번 더 센다 (겹친 판 놓치지 않게)');
+await age(d);
 const c2 = await check();
-ok(c2?.skipped === true && JSON.stringify(c2.fresh) === '[]', '바로 다시: 세지 않음');
+ok(c2?.skipped === true && JSON.stringify(c2.fresh) === '[]', '새 활동 없이 바로 다시: 세지 않음');
 await visit('swipe');
 const c3 = await check();
-ok(c3?.skipped === undefined && (c3?.fresh ?? []).includes('tried5'), `게임에 들어간 뒤: 다시 세고 tried5 를 깸 (${JSON.stringify(c3?.fresh)})`);
+ok(counted(c3) && (c3?.fresh ?? []).includes('tried5'), `게임에 들어간 뒤: 다시 세고 tried5 를 깸 (${JSON.stringify(c3?.fresh)})`);
+await age(d);
 ok((await check())?.skipped === true, '또 바로: 세지 않음');
 await grant(d, 'race', 'd1');
-ok((await check())?.skipped === undefined, '판을 끝낸 뒤: 다시 센다');
+ok(counted(await check()), '코인 받은 판을 끝낸 뒤: 다시 센다');
+await age(d);
+ok((await check())?.skipped === true, '또 바로: 세지 않음');
+// 코인 못 받은 판만 새 활동: d2 는 받고 d3 은 15초 규칙으로 못 받음 → 받은 기록은 예전으로 돌려 play_marks 만 남긴다
+ok((await grant(d, 'race', 'd2')) === true && (await grant(d, 'race', 'd3')) === false && (await marks(d, 'race')) === 1, 'd3: 코인 없이 play_marks');
+await db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 hour' where user_id = $1`, [d]);
+ok(counted(await check()), '코인 못 받은 판(play_marks)을 끝낸 뒤: 다시 센다');
+await age(d);
 ok((await check())?.skipped === true, '또 바로: 세지 않음');
 await db.query(`update public.ach_checks set checked_at = now() - interval '11 minutes' where user_id = $1`, [d]);
-ok((await check())?.skipped === undefined, '10분 지남: 다시 센다');
-// 앞의 활동(입장 · 판)을 그보다 예전으로 돌려 두고 9분 전에 셌던 것으로
-await db.query(`update public.play_marks set last_at = now() - interval '1 hour' where user_id = $1`, [d]);
-await db.query(`update public.game_visits set last_at = now() - interval '1 hour' where user_id = $1`, [d]);
-await db.query(`update public.attendance_logs set created_at = now() - interval '1 hour' where user_id = $1`, [d]);
+ok(counted(await check()), '10분 지남: 다시 센다');
+await age(d);
 await db.query(`update public.ach_checks set checked_at = now() - interval '9 minutes' where user_id = $1`, [d]);
 ok((await check())?.skipped === true, '9분 · 새 활동 없음: 세지 않음');
 // 세지 않고 넘긴 사이 깬 조건도 다음에 셀 때 fresh 로 온다 (조건을 표에 직접 맞춰 둔다: 활동 표시 없이)
