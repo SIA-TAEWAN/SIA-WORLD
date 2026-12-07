@@ -3,7 +3,8 @@ import { artUrl, zodiacFullUrl } from '../assets';
 import { BOSS_ART, CRATE_HP, DRAW_MAX, ENEMIES, MOVE_SPEED, OBSTACLES, ROAD_W, bossArt, crowdRadius } from '../data/balance';
 import { groundOf } from '../data/growth';
 import { autopilot } from '../game/autopilot';
-import { LogWriter, aimOf, tick } from '../game/replay';
+import { LogWriter, REPLAY, aimOf, tick } from '../game/replay';
+import { DAILY_ID, ENDLESS_ID } from '../data/stages';
 import { CRATE_HALF, STEP, isGood, obstacleX, setTarget, type Gate, type Horde, type RunState, type SimEvent } from '../game/sim';
 import { DEV_AUTO, DEV_SPEED } from '../net/local';
 import { CHARGE, COLOR, FONT, css } from '../theme';
@@ -236,6 +237,13 @@ export class GameScene extends Phaser.Scene {
         }
         s.events.length = 0;
         if (s.phase === 'clear' || s.phase === 'fail') break;
+        // 서버가 다시 돌리는 최대 틱(스테이지 30분 · 끝없는 길 · 오늘의 길 60분)에 닿으면 여기서 끝낸다.
+        // 더 이어 가면 기록이 'too long' 으로 통째로 거절된다 → 그만하기와 같이 실패로 끝내고 여기까지 기록
+        const max = s.stage.id === ENDLESS_ID || s.stage.id === DAILY_ID ? REPLAY.endlessMaxTicks : REPLAY.stageMaxTicks;
+        if (this.log.ticks >= max) {
+          s.phase = 'fail';
+          break;
+        }
       }
       this.popBudget = Math.min(3, this.popBudget + (deltaMs / 1000) * 10);
       this.bullet(deltaMs / 1000);

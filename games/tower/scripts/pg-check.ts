@@ -167,6 +167,9 @@ ok(f?.run === null && f.data?.floor === 2 && f.bestFloor === 1, `층 안 저장:
 const full = play(st.data, run2.seed);
 f = (await finish(a, run2.runNo, full.over as RunEnd, full.log)).ok;
 ok(!!f && f.run?.runNo === run2.runNo + 1 && (full.over !== 'clear' || f.bestFloor === 2), `같은 판의 마지막 기록 (${full.over}) ${JSON.stringify({ ...f, data: undefined })}`);
+// 층이 끝난 판마다 판 끝낸 표시 하나 (save 는 아니다 — 주말 이벤트 · 업적 새 활동 확인용, 코인과 따로)
+const marks = (await db.query(`select ref from public.play_marks where user_id = $1 and game = 'tower' and ref like 'run:%' order by ref`, [a])).rows.map((x: Record<string, unknown>) => x['ref']);
+ok(JSON.stringify(marks) === JSON.stringify([`run:${r.runNo}`, `run:${run2.runNo}`]), `판 끝낸 표시 ${JSON.stringify(marks)}`);
 
 // ---- 다른 기기가 새 판을 열면 앞 판 기록은 받지 않는다 ----
 r = (await begin(a)).ok;

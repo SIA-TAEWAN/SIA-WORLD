@@ -79,7 +79,8 @@ export interface FinishResult {
    * 오늘의 도전 판이 그날 순위에 들어갔을 때만 (084 의 survival_finish): 넣은 날짜 · 내 오늘 기록을 넘었나 · 오늘 첫 기록인가.
    * 오늘의 도전이 아니거나 순위에 넣지 않은 판(비정상·처치 수 하한 미달·너무 늦게 올린 판)은 없다
    */
-  daily?: { day: string; improved: boolean; first: boolean } | null;
+  /** late: 그날 1위 정산이 끝나 순위에 기록되지 않았다 (20261207020550_daily_top_reward.sql) */
+  daily?: { day: string; improved: boolean; first: boolean; late?: boolean } | null;
 }
 
 /** 판 검증 값. SQL의 _survival_const (055_survival_hell.sql) 와 같아야 한다 (열쇠 이름은 SQL 이름을 그대로 쓴다) */

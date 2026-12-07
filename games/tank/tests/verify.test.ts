@@ -135,6 +135,26 @@ describe('다시 돌리기 = 기기에서 둔 판', () => {
     }
     expect(found).toBeGreaterThan(0);
   });
+
+  it('시간 초과 턴(input null)에 기록된 수리킷도 서버 재생에서 쓴다', () => {
+    for (let s = 1; s < 20; s++) {
+      const g = roomGame(seats2v2, 900 + s, 'random', 'normal', 'normal', s);
+      const i = g.log.findIndex((r) => r.used?.length);
+      if (i < 0) continue;
+      const row = { seed: 900 + s, map: 'random', mode: 'normal', wind: 'normal', players: seats2v2 };
+      // 그 턴을 시간 초과로 바꾸고 끝낸다: 수리킷을 넣은 기록 · 뺀 기록은 결과가 달라야 한다 (기기가 used 를 빠뜨리면 안 되는 이유)
+      const withKit = clone(g.log.slice(0, i + 1));
+      withKit[i].input = null;
+      const noKit = clone(withKit);
+      noKit[i].used = [];
+      noKit[i].usedAt = [];
+      const a = replayRoom(row, withKit);
+      const b = replayRoom(row, noKit);
+      expect(a.match.stateHash()).not.toBe(b.match.stateHash());
+      return;
+    }
+    throw new Error('수리킷을 쓴 턴이 없음');
+  });
 });
 
 describe('고친 기록 · 거짓 결과는 받지 않는다', () => {

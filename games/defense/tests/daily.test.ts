@@ -236,6 +236,11 @@ describe('기록 흐름', () => {
     expect(dailyRecord({ day: 1, score: 3 })).toBeNull();
     expect(dailyRecord({ day: '2026-11-23', score: 50, best: 120, improved: false, first: false })).toEqual({ day: '2026-11-23', score: 50, best: 120, improved: false, first: false });
   });
+
+  it('dailyRecord: 정산이 끝나 기록되지 않은 판(late)은 이번 점수를 최고로 채우지 않는다', () => {
+    expect(dailyRecord({ day: '2026-11-23', score: 50, best: null, improved: false, first: true, late: true })).toEqual({ day: '2026-11-23', score: 50, best: null, improved: false, first: false, late: true });
+    expect(dailyRecord({ day: '2026-11-23', score: 50, best: 120, improved: false, first: false, late: true })).toEqual({ day: '2026-11-23', score: 50, best: 120, improved: false, first: false, late: true });
+  });
 });
 
 describe('SQL 087: 판 끝 함수는 060 의 정의를 그대로 이어받는다', () => {

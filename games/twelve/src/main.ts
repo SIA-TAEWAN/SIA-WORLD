@@ -1,5 +1,5 @@
 import './style.css';
-import { getApi } from './net/api';
+import { ApiError, getApi } from './net/api';
 import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
 import { boot, showFirst } from './ui/app';
@@ -32,10 +32,17 @@ async function start() {
       }
     }
     await boot(await getApi(user?.userId ?? 'local'), user);
-  } catch {
-    const app = message(`SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
-      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
-    app.querySelector('#retry')!.addEventListener('click', () => location.reload());
+  } catch (e) {
+    // 서버가 일부러 거절한 까닭이면 그대로 알린다 (닫힌 게임 · 로그인 풀림). 그 밖에는 연결 문제로 본다
+    const why = e instanceof ApiError ? e.message : '';
+    const text = why === 'game closed'
+      ? '지금은 닫혀 있는 게임이에요.<br/>열리면 다시 와 주세요.'
+      : why === 'need login'
+        ? '로그인이 풀렸어요.<br/>SIA WORLD에서 다시 로그인해 주세요.'
+        : 'SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.';
+    const app = message(`${text}<br/><br/>
+      ${why === 'game closed' ? '' : '<button class="btn primary" id="retry">다시 시도</button> '}<a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
+    app.querySelector('#retry')?.addEventListener('click', () => location.reload());
     return;
   }
   showFirst();

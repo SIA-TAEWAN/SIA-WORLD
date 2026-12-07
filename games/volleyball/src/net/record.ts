@@ -186,7 +186,8 @@ export class MatchRecorder {
   async finish(result: Pick<MatchResult, 'reason' | 'leaver'>, part: Part | null): Promise<RecordOutcome> {
     const api = this.api;
     if (api.kind === 'local') return { state: 'none' };
-    const iLeft = result.reason === 'leave' && result.leaver === this.setup.mySide;
+    // 내가 나갔다고 서버에 알리는 몫만 '나간 경기' (알리지 않은 몫은 다른 경기처럼 결과를 기다린다)
+    const iLeft = result.reason === 'leave' && result.leaver === this.setup.mySide && part?.left != null;
     try {
       const id = await this.matchId;
       if (this.limit) return { state: 'limit' };

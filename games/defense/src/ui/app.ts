@@ -33,9 +33,10 @@ export interface GameResult extends RunSummary {
   setup: GameSetup;
   /**
    * 서버에 올린 결과: 받은 엽전·별·새로 열린 스테이지·해금.
-   * 'unrecorded' 기록되지 않는 판(시작을 서버에 알리지 못함) · 'pending' 통신 실패로 기기에 보관함 · 'rejected' 서버가 받지 않음
+   * 'unrecorded' 기록되지 않는 판(시작을 서버에 알리지 못함) · 'pending' 통신 실패로 기기에 보관함 · 'rejected' 서버가 받지 않음 ·
+   * 'done' 다른 창이 먼저 보내 이미 저장된 판 (프로필은 다시 받았다)
    */
-  saved: Promise<FinishResult | 'unrecorded' | 'pending' | 'rejected'>;
+  saved: Promise<FinishResult | 'unrecorded' | 'pending' | 'rejected' | 'done'>;
 }
 
 export const state = {

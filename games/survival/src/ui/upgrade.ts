@@ -20,6 +20,8 @@ export function whyText(e: unknown): string {
   if (m.includes('locked character')) return `고양이는 캐릭터 고르기 화면에서 시아코인 ${CHARACTER_PRICE.cat}개로 열 수 있어요`;
   if (m.includes('locked')) return '아직 잠겨 있어요';
   if (m.includes('need login')) return '로그인이 필요해요';
+  // 189 _require_open: 관리자가 게임을 닫았다
+  if (m.includes('game closed')) return '지금은 닫혀 있는 게임이에요';
   return '지금은 할 수 없어요';
 }
 

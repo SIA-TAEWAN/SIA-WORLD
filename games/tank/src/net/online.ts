@@ -361,7 +361,8 @@ export class OnlineGame implements NetHooks {
       case 'turn': {
         const r = m.r as TurnRecord;
         if (!r || typeof r !== 'object' || typeof r.turn !== 'number' || typeof r.from !== 'string' || !this.ids.includes(r.from)) break;
-        this.records.set(r.turn, r);
+        // 이미 받은(적용한) 턴 기록은 덮어쓰지 않는다: 늦게 온 다른 기록이 스냅샷 답장에 실리면 다시 맞춘 기기가 어긋난다
+        if (!this.records.has(r.turn)) this.records.set(r.turn, r);
         this.scene?.onRemoteTurn(r);
         break;
       }

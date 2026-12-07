@@ -68,6 +68,8 @@ export function createDuoUi(ctx: DuoCtx) {
   let screen: 'list' | 'room' | 'play' | 'none' = 'none';
   let starting: string | null = null;
   let guestRun: string | null = null;
+  /** bubble_join 을 기다리는 동안 방장이 보낸 'abort' 를 받은 판 (들어간 뒤 바로 대기실로) */
+  let abortedRun: string | null = null;
   const recvGate = new EmoteGate(EMOTE_RECV_GAP_MS);
 
   const lobbyOf = () => (lobby ??= new DuoLobby(ctx.channel, ctx.me));
@@ -450,6 +452,8 @@ export function createDuoUi(ctx: DuoCtx) {
       if (screen === 'room') showSay(partner!.id, EMOTES[i]);
       return;
     }
+    // 판에 들어가는(bubble_join) 중에 방장이 포기했으면 기억해 두고, 들어가기가 끝나면 대기실로 돌아온다
+    if (m.t === 'abort' && typeof m.r === 'string' && m.r === starting && m.from === r.leader) { abortedRun = m.r; return; }
     if (m.t === 'go' && screen === 'room') void guestJoin(r, m);
     else if (m.t === 'go' && screen === 'play' && guestRun === m.r) r.send({ t: 'joined', r: m.r, from: ctx.me.id });
   }
@@ -463,6 +467,7 @@ export function createDuoUi(ctx: DuoCtx) {
     if (!Array.isArray(chars) || chars.length !== 2 || chars[1] !== r.meta.char || typeof m.seed !== 'number' || typeof m.region !== 'number') return;
     guestRun = m.r;
     starting = m.r;
+    abortedRun = null;
     r.set({ busy: true });
     message('판에 들어가는 중…');
     try {
@@ -479,6 +484,14 @@ export function createDuoUi(ctx: DuoCtx) {
     }
     starting = null;
     if (room !== r) return;
+    if (abortedRun === m.r) {
+      abortedRun = null;
+      guestRun = null;
+      r.set({ busy: false, ready: false });
+      toast('방장이 판을 열지 못했어요', 3000);
+      renderRoom();
+      return;
+    }
     r.send({ t: 'joined', r: m.r, from: ctx.me.id });
     screen = 'play';
     const nm = Array.isArray(names) ? names.map((n) => String(n ?? '').slice(0, 16)) : [];

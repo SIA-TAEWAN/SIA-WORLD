@@ -401,7 +401,11 @@ export class WarRoom {
       (e: unknown) => {
         this.opening = false;
         if (this.left) return;
-        this.onOpenFailed?.(e instanceof Error && e.message.includes('daily limit') ? '오늘은 이 상대와 대전을 많이 했어요 — 내일 다시 겨뤄요' : '판을 열지 못했어요 — 다시 준비해 주세요');
+        const msg = e instanceof Error ? e.message : '';
+        // 글은 api.ts rejectText 와 같게 (rooms 는 api 를 들이지 않는다)
+        this.onOpenFailed?.(msg.includes('daily limit') ? '오늘은 이 상대와 대전을 많이 했어요 — 내일 다시 겨뤄요'
+          : msg.includes('busy') ? '상대가 아직 들어오지 않은 판이 많아요 — 잠시 뒤 다시 준비해 주세요'
+            : '판을 열지 못했어요 — 다시 준비해 주세요');
         if (this.meta.ready) this.update({ ready: false });
       },
     );

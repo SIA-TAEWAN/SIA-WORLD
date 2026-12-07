@@ -8,7 +8,7 @@
  * 부계정 막기: 기기 표시(device, 기기에 저장된 무작위 값)와 IP 를 소금을 친 해시로 World.net[나] 에 적어 두고,
  *   상대의 표시와 하나라도 같으면 서리 · 알바 · 폐가 철거를 막는다 (규칙의 sameNet). 기기 표시는 4개까지, IP 는 마지막 것 하나. 원래 값은 저장하지 않는다.
  *
- * 출력: { now, me, profile, world, names, plays, coins, nickname, admin, ...out }. 규칙이 거절하면 400 { error }, 로그인 안 됨 401, 서버 문제 5xx.
+ * 출력: { now, me, profile, world(우편함은 내 것만, net 은 비움), names, plays, coins, nickname, admin, coinGot?(알바), ...out }. 규칙이 거절하면 400 { error }, 로그인 안 됨 401, 서버 문제 5xx.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError } from '../_shared/openvillage/rules.ts';
@@ -90,10 +90,13 @@ Deno.serve(async (req) => {
         throw e;
       }
       const worldChanged = r.worldChanged || netChanged;
-      const reply = (coins: number) => json({
-        // 기기 · IP 표시(net)는 서버만 본다 — 남에게 보내지 않는다
-        now: t, me: userId, profile: r.state.profile, world: { ...r.state.world, net: {} }, names: loaded.names ?? {}, plays, coins,
-        nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
+      const myMail = r.state.world.mail[userId];
+      const reply = (coins: number, coinGot?: boolean) => json({
+        // 기기 · IP 표시(net)는 서버만 본다 — 남에게 보내지 않는다. 우편함도 내 것만
+        now: t, me: userId, profile: r.state.profile, world: { ...r.state.world, net: {}, mail: myMail ? { [userId]: myMail } : {} },
+        names: loaded.names ?? {}, plays, coins, nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
+        // 알바 시아코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
+        ...(r.coin ? { coinGot: coinGot === true } : {}),
       });
 
       // 그냥 읽기에서 아무것도 안 바뀌었으면 저장하지 않는다
@@ -119,7 +122,7 @@ Deno.serve(async (req) => {
         if (COMMIT_REJECTS.has(saveErr.message)) return json({ error: saveErr.message }, saveErr.message === 'need login' ? 401 : 400);
         throw new Error(saveErr.message);
       }
-      return reply(Number(saved?.coins) || 0);
+      return reply(Number(saved?.coins) || 0, saved?.coinGot === true);
     }
     return json({ error: 'busy' }, 503);
   } catch (e) {

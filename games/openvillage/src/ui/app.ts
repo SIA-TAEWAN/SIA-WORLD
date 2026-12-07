@@ -84,6 +84,8 @@ export function showApp(api: Api, first: Snapshot) {
         if (quiet) return null;
         toast(reasonText(e));
         sound?.play('error');
+        // 거절은 대개 화면의 땅이 낡아서 (그사이 남이 짓거나 털었음): 한 번 다시 읽는다 (이 줄 뒤에 차례를 기다린다)
+        if (e instanceof ApiError && action !== 'state' && e.message !== 'busy_server') void act('state', [], true);
         return null;
       }
     });
@@ -123,6 +125,22 @@ export function showApp(api: Api, first: Snapshot) {
     $('#newsBadge').classList.toggle('hidden', fresh === 0);
     map.draw();
     sheetRefresh?.();
+    watchJobs();
+  }
+
+  // 공사가 끝나는 때에 맞춰 한 번 다시 읽는다 (30초 읽기만 기다리면 '곧 끝나요'가 오래 남는다).
+  // 이미 물어본 끝 시각(asked)까지는 다시 묻지 않는다 (기기 · 서버 시각이 조금 달라도 되풀이하지 않게)
+  let jobTimer: ReturnType<typeof setTimeout> | undefined;
+  let asked = 0;
+  function watchJobs() {
+    clearTimeout(jobTimer);
+    let next = Infinity;
+    for (const p of Object.values(snap.world.items)) if (p.job && p.job.end > asked && p.job.end < next) next = p.job.end;
+    if (!Number.isFinite(next)) return;
+    jobTimer = setTimeout(() => {
+      asked = next;
+      if (document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
+    }, Math.min(2 ** 31 - 1, Math.max(0, next - api.now()) + 500));
   }
 
   // ---- 아래 창 ----
@@ -270,7 +288,7 @@ export function showApp(api: Api, first: Snapshot) {
     const upC = canUp ? upCost(d, it.lv + 1) : null;
     const living = snap.profile.monsters.filter((m) => m.home === it.id);
     const cap = homesAt(d, it.lv);
-    const rebuildTo = BUILDINGS.filter((x) => x.kind !== 'landmark' && x.id !== d.id && x.stage >= d.stage && x.stage <= snap.profile.stage && x.stage > 0);
+    const rebuildTo = BUILDINGS.filter((x) => x.kind !== 'landmark' && x.id !== d.id && x.stage >= d.stage && x.stage <= snap.profile.stage);
     root.innerHTML = `
       <div class="info">${thumb(it.t)}<div><b>${d.name} · ${it.lv}단계</b><small>${STAGE_NAMES[d.stage]} · ${d.size}×${d.size}${it.dev ? ` · 발전도 ${it.dev}` : ''}</small></div></div>
       ${jobLine(it)}
@@ -359,7 +377,7 @@ export function showApp(api: Api, first: Snapshot) {
       const s = await act('alba', [it.id, score]);
       if (s) {
         const a = s.out.alba as { wage?: number } | undefined;
-        toast(`알바 품삯 💰${fmt(a?.wage ?? 0)} 을 받았어요`);
+        toast(`알바 품삯 💰${fmt(a?.wage ?? 0)} 을 받았어요${s.out.coinGot === false ? ' (시아코인은 받는 제한에 걸려 이번엔 못 받았어요)' : ''}`);
         sound?.play('coin');
       }
     });
@@ -451,7 +469,7 @@ export function showApp(api: Api, first: Snapshot) {
         <p><b>돈 버는 법</b>: 건물 수입 · 논밭 수확 · 다른 사람 가게 알바(하루 ${CONST.alba_per_day}번, 미니게임) · 서리 · 폐가 철거 자재 · 매일 첫 접속 💰${CONST.attend_money}.</p>
         <p><b>발전도</b>는 수입이 없는 건물(공공 · 장식)을 지어야 올라요. ${STAGE_DEV[1]} → 도심, ${STAGE_DEV[2]} → 미래, ${LANDMARK_DEV.join(' / ')} → 랜드마크 1 · 2 · 3개.</p>
         <p><b>가게 수입</b>: 3칸 안에 집이 없으면 50%. 주민 1명 +2%(희귀 +5%, 최대 50%), 도로에 맞닿으면 +5%, 2칸 안 공공 건물 +10%.</p>
-        <p><b>강화</b>: 1 → 2 → 3단계 (수입 ×1.5 · ×2). <b>재건축</b>: 그 자리에서 더 높은 단계 건물로 — 발전도를 넘겨받아요.</p>
+        <p><b>강화</b>: 1 → 2 → 3단계 (수입 ×1.5 · ×2). <b>재건축</b>: 그 자리에서 같거나 더 높은 단계 건물로 — 발전도를 넘겨받아요.</p>
         <p><b>서리</b>: 남의 건물에 쌓인 것의 ${CONST.seori_pct}% (허수아비 35% · CCTV 25% · 희귀 주민 30%). 하루 ${CONST.seori_per_day}번, 같은 이웃은 하루 한 번. 가입 3일 동안은 서리를 하지도 당하지도 않아요.</p>
         <p><b>3일 규칙</b>: 3일 동안 들어오지 않으면 모든 건물이 폐가가 되어 누구나 철거할 수 있어요 (주인은 쓴 비용의 ${CONST.refund_pct}% 를 돌려받아요). 직접 철거하면 그 건물의 발전도가 빠져요.</p>
         <p>땅이 ${CONST.expand_pct}% 차면 바깥으로 한 줄씩 넓어져요. 요일마다 할인 ${CONST.discount_pct}%: 월 · 금 공공, 화 주거, 수 가게, 목 생산, 토 미래, 일 꾸미기 · 장식.</p></div>`;
@@ -497,5 +515,8 @@ export function showApp(api: Api, first: Snapshot) {
   const poll = setInterval(() => {
     if (document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
   }, 30_000);
-  window.addEventListener('pagehide', () => clearInterval(poll));
+  window.addEventListener('pagehide', () => {
+    clearInterval(poll);
+    clearTimeout(jobTimer);
+  });
 }

@@ -30,7 +30,7 @@ export interface Snapshot {
   coins: number;
   nickname: string;
   admin: boolean;
-  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish) */
+  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish · coinGot = 알바 시아코인을 받았나) */
   out: Record<string, unknown>;
 }
 
@@ -46,7 +46,7 @@ const strMap = (v: unknown): Record<string, string> =>
   Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
 const numMap = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
-const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish'];
+const OUT_KEYS = ['id', 'got', 'alba', 'seori', 'demolish', 'coinGot'];
 export function cleanSnapshot(d: Record<string, unknown>, t: number): Snapshot {
   return {
     me: String(d.me ?? ''),
@@ -206,7 +206,7 @@ export function createLocalApi(nickname: string): Api {
       save();
       return {
         me, profile: state.profile, world: state.world, names: { ...BOTS, [me]: nickname }, plays: { defense: 50, survival: 50, card: 50, dungeon: 50 },
-        coins, nickname, admin: false, out: r.out,
+        coins, nickname, admin: false, out: r.coin ? { ...r.out, coinGot: true } : r.out,
       };
     },
   };

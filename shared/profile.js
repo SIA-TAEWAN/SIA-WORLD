@@ -330,12 +330,20 @@ export function mountLobbyProfile({ user, pill, onEditNickname, after = null }) 
   pill.addEventListener('click', me.onClick, true);
   paint();
   void refresh();
-  // 업적 확인: 새로 깬 것은 하나씩 알림 (누르면 내 프로필의 업적 칸)
+  checkLobbyAchievements(me, after);
+}
+/** 업적 확인: 새로 깬 것은 하나씩 알림 (누르면 내 프로필의 업적 칸). after 가 끝난 뒤에 (출석 코인 등이 들어간 뒤) */
+function checkLobbyAchievements(me, after) {
+  const { user, onEditNickname } = me;
   void Promise.resolve(after).catch(() => {}).then(() => (me.alive ? checkAchievements() : null)).then((r) => {
     if (!r) return;
     if (!me.alive || !r.fresh.length) return;
     showAchievementToasts(r.fresh, () => openProfile(user.userId, { meId: user.userId, onEditNickname, tab: 'ach' }));
   }).catch(() => {});
+}
+/** 로비가 bfcache 에서 다시 보일 때: 그 사이 게임에서 깬 업적을 다시 확인한다 (after = 지갑 다시 읽기) */
+export function recheckLobbyAchievements(after = null) {
+  if (lobby?.alive) checkLobbyAchievements(lobby, after);
 }
 /** 로그아웃 등: 로비 알약 · 배경 무늬 · 알림을 거둔다 */
 export function unmountLobbyProfile() {
@@ -391,6 +399,9 @@ function showAchievementToasts(ids, onOpen) {
 }
 
 // ---------- 프로필 창 ----------
+/** 지금 열린 프로필 창의 닫기 (새 창을 열 때 먼저 불러 body overflow · Esc 처리기를 되돌린다) */
+/** @type {null | (() => void)} */
+let closeOpenProfile = null;
 /**
  * 프로필 창 열기.
  *   userId: 볼 사람, opts.meId: 내 id (같으면 칭호 고르기 · 꾸미기 · 캐릭터 바꾸기),
@@ -399,6 +410,7 @@ function showAchievementToasts(ids, onOpen) {
 export function openProfile(userId, { meId = null, onEditNickname = null, tab = 'rec' } = {}) {
   if (!UUID_RE.test(String(userId ?? ''))) return;
   ensureStyle();
+  closeOpenProfile?.();
   document.querySelector('.sia-prof-dim')?.remove();
   const dim = el('div', 'sia-prof-dim');
   const box = el('div', 'sia-prof');
@@ -416,11 +428,16 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
   body.append(el('p', 'pf-msg', '불러오는 중…'));
   const prevOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';
+  let closed = false;
   const close = () => {
+    if (closeOpenProfile === close) closeOpenProfile = null;
+    if (closed) return; // 두 번 닫아도 overflow 를 덮어쓰지 않게
+    closed = true;
     dim.remove();
     window.removeEventListener('keydown', onKey, true);
     document.body.style.overflow = prevOverflow;
   };
+  closeOpenProfile = close;
   // Esc 는 이 창만 닫는다 (뒤에 열린 랭킹 창은 그대로)
   const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
   window.addEventListener('keydown', onKey, true);
@@ -688,6 +705,8 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
         st.prof.style = r.equip;
         say(`「${COSMETICS[id].name}」을 샀어요! 바로 달았어요`);
         changed(userId);
+        // 로비 지갑의 시아코인 숫자도 맞춘다 (index.html 이 'sia:coins' 를 듣는다)
+        window.dispatchEvent(new CustomEvent('sia:coins', { detail: { userId, siaCoins: r.siaCoins } }));
       } else say(r.reason === 'owned' ? '이미 가지고 있어요' : '시아코인이 모자라요', true);
     } catch {
       say('사지 못했어요. 잠시 후 다시 시도해 주세요', true);

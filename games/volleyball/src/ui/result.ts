@@ -19,6 +19,8 @@ export function showResult(result: MatchResult) {
   const me = setup.mySide;
   /** 내가 나간(끊긴) 경기: 남은 사람이 AI와 마무리한다 → 나는 패배 */
   const iLeft = reason === 'leave' && leaver === me;
+  /** 빠지긴 했지만 서버에 '내가 나갔다'를 알리지 않았다: 패배가 아니라 서버 확인(두 기기 기록 · 무효)으로 정해진다 */
+  const unsure = iLeft && result.leftUnconfirmed === true;
   /** 상대가 나가서 AI와 마무리한 경기 */
   const vsAi = reason === 'leave' && leaver !== undefined && leaver !== me;
   /** 상대가 나간 경기는 남은 사람의 승리 (AI와 마무리한 점수와 상관없이. 나간 사람이 그것을 서버에 알리면 기록된다) */
@@ -30,12 +32,14 @@ export function showResult(result: MatchResult) {
     const f = setup.fighters[s];
     const ai = reason === 'leave' && leaver === s && !iLeft;
     const w = iLeft ? s !== me : vsAi ? s === me : s === winner;
-    return `<div class="vs-side s${s} ${w ? 'win' : ''}"><div class="emo-say" id="say${s}"></div><img class="av" src="${zodiacFaceUrl(f.char)}" alt="" />
-      <span class="nm" data-nobrand>${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${w ? '승' : '패'}</span></div>`;
+    return `<div class="vs-side s${s} ${w && !unsure ? 'win' : ''}"><div class="emo-say" id="say${s}"></div><img class="av" src="${zodiacFaceUrl(f.char)}" alt="" />
+      <span class="nm" data-nobrand>${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${unsure ? '' : w ? '승' : '패'}</span></div>`;
   };
   const note = !online
     ? 'AI 대전은 도중에 나가면 패배로 기록돼요'
-    : iLeft
+    : unsure
+      ? '상대 기기에서 AI가 내 자리를 이어받았어요 · 결과는 서버 확인으로 정해져요'
+      : iLeft
       ? '연결이 끊겨 AI가 대신했어요'
       : vsAi
         ? '상대가 나가서 AI와 마무리했어요 · 이 경기는 승리로 기록돼요'
@@ -49,7 +53,7 @@ export function showResult(result: MatchResult) {
     `<div class="result-card ${won ? 'won' : 'lost'}">
       <h2>🏐 경기 결과</h2>
       ${online ? '' : '<p class="kind"><span class="tag">AI 대전</span></p>'}
-      <p class="verdict">${won ? '승리!' : '패배…'}</p>
+      <p class="verdict">${won ? '승리!' : unsure ? '경기에서 빠졌어요' : '패배…'}</p>
       <div class="vs">${row(0)}<div class="vs-score"><b>${score[0]}</b><i>:</i><b>${score[1]}</b></div>${row(1)}</div>
       ${hl}
       <p class="soft note" id="note">${note}</p>

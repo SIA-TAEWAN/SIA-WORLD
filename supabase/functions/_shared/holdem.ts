@@ -308,7 +308,10 @@ function advance(s: HoldemState): void {
 
 function progress(s: HoldemState): void {
   if (live(s).length <= 1) return finishUncontested(s);
-  const need = live(s).filter((p) => !p.allIn && (!p.acted || p.betRound < s.curBet));
+  let need = live(s).filter((p) => !p.allIn && (!p.acted || p.betRound < s.curBet));
+  // 올인 아닌 사람이 하나뿐이고 낼 돈도 없으면 겨룰 상대가 없다 → 더 묻지 않는다 (poker.ts progress 와 같은 규칙)
+  // (예: 프리플롭에 나머지가 모두 BB 이하로 올인 → BB 에게 체크·레이즈를 묻지 않고 바로 공용 카드를 깐다)
+  if (live(s).filter((p) => !p.allIn).length <= 1 && need.every((p) => p.betRound >= s.curBet)) need = [];
   if (need.length === 0) {
     s.turn = null;
     return advance(s);

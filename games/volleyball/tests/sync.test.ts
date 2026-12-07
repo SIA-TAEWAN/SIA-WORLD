@@ -434,6 +434,25 @@ describe('방장과 상대 기기를 붙여서 (가짜 통신)', () => {
     }
   });
 
+  it('상대가 나가 AI가 이어받은 뒤 남은 사람도 나가면(quit): 내 몫에 "나갔다"를 적지 않는다 (사라진 상대 패 · forfeit_later)', () => {
+    for (const quitter of [0, 1] as const) {
+      const p = pair(50);
+      const [gone, stay] = quitter === 0 ? [p.host, p.guest] : [p.guest, p.host];
+      for (let i = 0; i < 60 * 5; i++) p.advance(STEP_MS, false);
+      gone.quit();
+      for (let i = 0; i < 20; i++) p.advance(STEP_MS, false);
+      expect(stay.solo).toBe(true);
+      stay.quit();
+      expect(stay.phase).toBe('over');
+      expect(stay.leftMarked).toBe(false);
+      const pt = stay.part();
+      expect(pt.left).toBeUndefined();
+      expect(pt.take).toBeDefined();
+      expect(gone.part().left).toBeDefined();
+      p.dispose();
+    }
+  });
+
   it('오른쪽 기기가 넘겨받을 때, 방장이 확인해 주지 못한 득점(미리 계산한 것)도 알림으로 나온다', () => {
     // 공이 바닥에 닿기 직전에 방장이 끊기는 순간을 찾아 본다
     let checked = 0;

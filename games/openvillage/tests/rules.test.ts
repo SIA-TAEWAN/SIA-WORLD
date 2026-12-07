@@ -340,6 +340,25 @@ describe('하루 · 우편 · 저장', () => {
     expect(s.profile.money).toBe(m + CONST.attend_money);
     expect(s.profile.albaN).toBe(0);
   });
+  it('땅을 바꾸지 않는 다른 동작도 접속 시각만으로는 World 를 다시 쓰지 않는다', () => {
+    const s = game();
+    act(s, 'state', [], T0);
+    expect(runAction(s, 'tutorial', ['skip'], T0 + 10 * MIN, ctx()).worldChanged).toBe(false);
+    expect(runAction(s, 'tutorial', ['skip'], T0 + 2 * HOUR, ctx()).worldChanged).toBe(true);
+  });
+  it('강화가 끝나도 그전에 쌓인 것에는 새 배수가 붙지 않는다', () => {
+    const s = game();
+    rich(s);
+    const id = act(s, 'build', ['house', 0, 0], T0).out.id as string;
+    act(s, 'upgrade', [id], T0 + 5 * HOUR);
+    const end = s.world.items[id].job!.end;
+    const before = pendingOf(s.world, s.world.items[id], end);
+    act(s, 'state', [], end);
+    expect(s.world.items[id].lv).toBe(2);
+    expect(Math.abs(pendingOf(s.world, s.world.items[id], end) - before)).toBeLessThanOrEqual(1);
+    // 그 뒤로는 새 단계 수입 (시간당 10 × 1.5)
+    expect(pendingOf(s.world, s.world.items[id], end + HOUR) - pendingOf(s.world, s.world.items[id], end)).toBeGreaterThanOrEqual(14);
+  });
   it('그냥 읽기에서 접속 시각만 바뀌면 World 를 다시 쓰지 않는다 (1시간에 한 번)', () => {
     const s = game();
     act(s, 'state', [], T0);

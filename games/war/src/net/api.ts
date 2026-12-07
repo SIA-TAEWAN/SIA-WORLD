@@ -211,15 +211,18 @@ interface ServerClient {
 }
 
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
-const REJECTS = ['game closed', 'daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'bad '];
+const REJECTS = ['game closed', 'daily limit', 'no game', 'not joined', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'after end', 'too long', 'locked character', 'wrong side', 'need login', 'busy', 'bad '];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));
   return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad log') : w) : null;
 };
+/** 'busy' (war_pvp_open): 상대가 아직 안 들어온 판을 너무 많이 열어 두었다 */
+export const BUSY_TEXT = '상대가 아직 들어오지 않은 판이 많아요 — 잠시 뒤 다시 준비해 주세요';
 /** 거절 까닭 → 화면 글 ('old rules' = 이 탭이 예전 판본: 새로고침하면 새 규칙) */
 export const rejectText = (why: string): string =>
   why.includes('old rules') ? '게임이 새 판본으로 바뀌어 이 판은 기록되지 않았어요 — 새로고침한 뒤 새로 시작해 주세요'
     : why.includes('daily limit') ? '오늘은 이 상대와 대전을 많이 했어요 — 내일 다시 겨뤄요'
+      : why.includes('busy') ? BUSY_TEXT
       : why.includes('not joined') || why.includes('no game') ? '서버에 열린 판이 아니어서 기록되지 않았어요 — 두 사람 모두 새로고침해 주세요'
         : `기록이 확인되지 않았어요 (${why})`;
 /** 서버가 준 1:1 판 */
@@ -295,6 +298,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return normalizeInfo(await call('war_state'), readPending().length);
     },
     async start(difficulty, side, general) {
+      // 못 보낸 판 기록을 먼저 보낸다: war_start 는 끝나지 않은 판을 지우므로, 먼저 시작하면 보관해 둔 기록이 버려진다
+      if (readPending().length) await flush().catch(() => 0);
       const d = (await call('war_start', { p_difficulty: difficulty, p_side: side, p_general: general })) as Record<string, unknown>;
       const run = String(d?.run ?? '');
       if (!run) throw new Error('no run');

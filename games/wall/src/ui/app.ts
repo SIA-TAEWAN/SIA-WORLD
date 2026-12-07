@@ -777,7 +777,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     $('#yes', w).addEventListener('click', () => void leaveTo());
   });
   async function leaveTo() {
-    await api.act('leave', { id: g.id }).catch(() => undefined);
+    const ok = await api.act('leave', { id: g.id }).then(() => true, () => false);
+    // 1:1: 상대가 내 차례에 기다리지 않게 바로 알린다 (채널을 끊기 전에, 오래 붙잡지는 않게)
+    if (ok && g.kind === 'pvp') await Promise.race([api.ping(g.id), new Promise((r) => setTimeout(r, 400))]);
     void showHome();
   }
 
@@ -846,15 +848,20 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let polling = false;
   /** 바쁠 때 온 알림은 끝난 뒤 한 번 더 읽는다 (놓치지 않게) */
   let again = false;
-  const pollNow = async () => {
+  /** 알림(ping)으로 부른 읽기: 내 차례여도 읽는다 (상대가 내 차례에 나갔을 수 있다) */
+  let pinged = false;
+  const pollNow = async (ping = false) => {
+    if (ping) pinged = true;
     if (sending || animating || polling) {
       again = true;
       return;
     }
     again = false;
+    const force = pinged && g.status === 'playing';
+    pinged = false;
     const waitingOpp = g.status === 'playing' && !myTurnRaw();
     const waitingRematch = g.status === 'done' && g.kind === 'pvp' && !g.rematch.some((x) => x.startsWith('x:'));
-    if (!waitingOpp && !waitingRematch) return;
+    if (!force && !waitingOpp && !waitingRematch) return;
     polling = true;
     try {
       const r = await api.act('state', { id: g.id });
@@ -871,7 +878,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   };
   // 1:1 은 상대가 둘 때 알림(ping)이 와서 바로 읽고, 폴링은 놓친 알림 대비로 2초마다
   const poller = setInterval(() => void pollNow(), g.kind === 'ai' ? 2500 : 2000);
-  const unlisten = g.kind === 'pvp' ? api.listen(g.id, () => void pollNow()) : () => undefined;
+  const unlisten = g.kind === 'pvp' ? api.listen(g.id, () => void pollNow(true)) : () => undefined;
   const onVis = () => document.visibilityState === 'visible' && void pollNow();
   document.addEventListener('visibilitychange', onVis);
   const ticker = setInterval(tick, 250);

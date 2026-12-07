@@ -13,7 +13,7 @@ import { AIM_CMDS_MAX, activeBoss, canPlace, canSetAim, cmdRoom, placeRoom, sell
 import { aimMode, airFirst, canAim } from '../game/towers';
 import { EV, type Ev, type State } from '../game/state';
 import { presetUpgrades } from '../data/growth';
-import { LOCAL_MODE, type StartInfo } from '../net/api';
+import { ApiError, LOCAL_MODE, type StartInfo } from '../net/api';
 import { fillBench } from '../run/devtools';
 import { Run, SPEEDS, type Speed } from '../run/run';
 import { GameScene, type SceneData } from '../scenes/GameScene';
@@ -617,7 +617,16 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
         if (!out) return 'pending';
         setProfile(out.profile);
         return out.result;
-      } catch {
+      } catch (e) {
+        // 다른 창이 같은 판을 먼저 보내 이미 저장됐다: 받아들여진 판이니 프로필만 다시 받는다
+        if (e instanceof ApiError && e.message === 'already finished') {
+          try {
+            setProfile(await api.loadProfile());
+          } catch {
+            /* 다음에 들어올 때 받는다 */
+          }
+          return 'done';
+        }
         return 'rejected';
       }
     });

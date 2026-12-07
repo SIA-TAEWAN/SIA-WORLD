@@ -119,21 +119,22 @@ export function toast(text: string, ms = 1800) {
 // ---------- 저장 (localStorage 는 막혀 있을 수 있어 늘 try/catch) ----------
 
 /** 모드마다 따로 저장 (계정당 모드별 진행 중인 판 1개) — { runId, run } */
-const SAVE_PREFIX = LOCAL_MODE ? 'siacard:local:run:' : 'siacard:run:';
+// 계정마다 따로 (같은 기기에서 다른 계정으로 들어오면 남의 판을 이어 하지 않게). 예전 'siacard:run:<mode>' 키는 더 읽지 않는다
+const savePrefix = () => (LOCAL_MODE ? 'siacard:local:run:' : `siacard:run:${ctx.user?.userId ?? 'guest'}:`);
 const CODEX_KEY = LOCAL_MODE ? 'siacard:local:codex' : 'siacard:codex';
 function saveRun() {
   const r = ctx.run;
   if (!r || r.practice) return;
   try {
-    if (r.phase === 'dead' || r.phase === 'won') localStorage.removeItem(SAVE_PREFIX + r.mode);
-    else localStorage.setItem(SAVE_PREFIX + r.mode, JSON.stringify({ runId: ctx.runId, run: r } satisfies Saved));
+    if (r.phase === 'dead' || r.phase === 'won') localStorage.removeItem(savePrefix() + r.mode);
+    else localStorage.setItem(savePrefix() + r.mode, JSON.stringify({ runId: ctx.runId, run: r } satisfies Saved));
   } catch {
     /* 저장 못 해도 판은 이어진다 */
   }
 }
 function loadSaved(mode: RunMode): Saved | null {
   try {
-    const s = localStorage.getItem(SAVE_PREFIX + mode);
+    const s = localStorage.getItem(savePrefix() + mode);
     if (!s) return null;
     const v = JSON.parse(s) as Saved;
     const r = v?.run;
@@ -145,7 +146,7 @@ function loadSaved(mode: RunMode): Saved | null {
 }
 function clearRun(mode: RunMode) {
   try {
-    localStorage.removeItem(SAVE_PREFIX + mode);
+    localStorage.removeItem(savePrefix() + mode);
   } catch {
     /* 무시 */
   }

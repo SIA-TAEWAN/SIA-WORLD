@@ -214,10 +214,15 @@ export function startInfo(data: unknown): StartInfo | null {
 
 /** defense_finish 의 result.daily → DailyRecord (오늘의 고개 판이 아니거나 기록되지 않았으면 null) */
 export function dailyRecord(v: unknown): DailyRecord | null {
-  const d = v as { day?: unknown; score?: unknown; best?: unknown; improved?: unknown; first?: unknown } | null;
+  const d = v as { day?: unknown; score?: unknown; best?: unknown; improved?: unknown; first?: unknown; late?: unknown } | null;
   if (!d || typeof d !== 'object' || typeof d.day !== 'string' || !Number.isFinite(Number(d.score))) return null;
   const score = Number(d.score);
-  return { day: d.day, score, best: Number.isFinite(Number(d.best)) ? Number(d.best) : score, improved: d.improved === true, first: d.first === true };
+  // late: 그날 정산이 끝나 기록하지 않았다. best 는 순위에 있는 기록 그대로 (없으면 null — 이번 점수로 채우지 않는다)
+  if (d.late === true) {
+    const best = d.best == null || !Number.isFinite(Number(d.best)) ? null : Number(d.best);
+    return { day: d.day, score, best, improved: false, first: false, late: true };
+  }
+  return { day: d.day, score, best: d.best != null && Number.isFinite(Number(d.best)) ? Number(d.best) : score, improved: d.improved === true, first: d.first === true };
 }
 
 /** 서버 함수가 낸 오류인가 (raise exception → 코드 P0001). 그 밖(연결 끊김·시간 초과)은 통신 실패로 본다 */

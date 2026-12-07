@@ -179,7 +179,8 @@ export interface FinishResult {
   /** 이번에 새로 합류한 대원 */
   newHeroes: HeroId[];
   /** 오늘의 도전 판만 (086): 그날 순위에 넣었는지 · 내 그날 최고 점수(−턴 수) · 이번에 고쳤는지 */
-  daily?: { day: string; recorded: boolean; improved?: boolean; best?: number; first?: boolean };
+  /** late: 그날 1위 정산이 끝나 기록되지 않은 판 (서버는 recorded 를 true 로 보내니 late 를 먼저 본다). best 는 순위에 있는 기록 (없으면 null) */
+  daily?: { day: string; recorded: boolean; improved?: boolean; best?: number | null; first?: boolean; late?: boolean };
 }
 
 /** 다시 계산한 결과를 프로필에 반영 (finger_finish_verified 와 같은 식). up = 판 시작 때 강화 */

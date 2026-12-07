@@ -1087,7 +1087,8 @@ export class GameScene extends Phaser.Scene {
     const amount = this.match.useItemNow(slot);
     if (amount === null) return;
     this.usedNow.push(slot);
-    this.usedAt.push(this.runs.reduce((a, n) => a + Math.abs(n), 0));
+    // 다른 기기의 턴을 재생할 때는 this.runs 가 비어 있으니 지금까지 적용한 걸음 수를 적는다
+    this.usedAt.push(this.phase === 'remote' ? this.remote.applied : this.runs.reduce((a, n) => a + Math.abs(n), 0));
     if (this.itemSlot === slot) this.itemSlot = null;
     const v = this.views[t.idx];
     v.hp = t.hp;
@@ -1603,7 +1604,8 @@ export class GameScene extends Phaser.Scene {
       }
       // 시간이 넘었는데 아무 입력도 안 오면 기준 기기가 턴을 넘긴다
       if ((this.timeLeft < -4 && net.isHost()) || overdue) {
-        const rec: TurnRecord = { turn: m.turn, runs: [...r.liveRuns], input: null, facing: t.facing };
+        // 상대가 시간 안에 이미 쓴 수리킷도 기록에 넣는다 (빠지면 서버 재생이 달라진다)
+        const rec: TurnRecord = { turn: m.turn, runs: [...r.liveRuns], input: null, facing: t.facing, used: [...this.usedNow], usedAt: [...this.usedAt] };
         this.records.set(rec.turn, rec);
         net.sendTurn(rec);
         r.rec = rec;

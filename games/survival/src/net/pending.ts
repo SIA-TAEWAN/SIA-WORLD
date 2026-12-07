@@ -1,4 +1,4 @@
-import type { RunReport } from '../game/progress';
+import { LIMITS, type RunReport } from '../game/progress';
 
 /**
  * 못 올린 판 결과의 임시 보관 (PRD 11장: 실패하면 기기에 임시 보관 후 다음 접속 때 재전송).
@@ -15,8 +15,12 @@ export interface Store {
 /** 한 번 보낸 결과: ok 받았다 · rejected 서버가 거절했다(다시 보내도 소용없다) · failed 통신 실패(나중에 다시) */
 export type SendOutcome = 'ok' | 'rejected' | 'failed';
 
-/** 보관해 두는 최대 판 수 (넘으면 오래된 것부터 버린다). 판 도중 결과(partial)는 끝난 판 결과를 밀어내지 않는다 (trim) */
-export const PENDING_MAX = 5;
+/**
+ * 보관해 두는 최대 판 수 (넘으면 오래된 것부터 버린다). 판 도중 결과(partial)는 끝난 판 결과를 밀어내지 않는다 (trim).
+ * 서버의 survival_start 는 새 판을 열 때 끝나지 않은 판을 최근 open_runs - 1 개만 남기고 지운다 (189: offset open_runs - 1)
+ * → 그보다 많이 보관해도 오래된 것은 다시 보내면 'no run' 으로 버려질 뿐이라 같은 수로 맞춘다
+ */
+export const PENDING_MAX = LIMITS.open_runs - 1;
 
 /**
  * 판 도중에 보관한 결과(stash)가 아직 살아 있는 판일 수 있다고 보는 시간.
