@@ -7,6 +7,7 @@
  */
 import { bonusCount, bonusStep, createGame, gravity, settle, stars, stepClear, swap, type Game, type Level, type Pos } from './engine.ts';
 import { LEVELS } from './levels.ts';
+import { addClear, emptyPlay, type PlayStats } from './missions.ts';
 
 /** 규칙 판본 (SQL 179 _pang_rules() 와 같다). 같은 기록이 다른 결과를 내게 바꾸면 둘 다 올린다 */
 export const PANG_RULES = 1;
@@ -25,13 +26,13 @@ export type Stop = 'idle' | 'done' | 'lose';
  * 화면과 같은 차례: stepClear 가 null 이 될 때까지 (stepClear → gravity) → settle →
  *   idle: 입력 기다림 · shuffle: 다시 resolve · win / bonus: 보너스 한 번 (bonusStep(bonusCount)) → 있으면 resolve, 없으면 settle · done / lose: 끝
  */
-export function runUntilInput(G: Game, from: 'resolve' | 'bonus' = 'resolve'): Stop {
+export function runUntilInput(G: Game, from: 'resolve' | 'bonus' = 'resolve', play?: PlayStats): Stop {
   let mode = from;
   for (let guard = 0; guard < 5000; guard++) {
     let r;
     if (mode === 'resolve') {
       let n = 0;
-      while (stepClear(G)) { gravity(G); if (++n > 2000) throw new VerifyError('stuck'); }
+      for (let ev; (ev = stepClear(G));) { if (play) addClear(play, ev, G); gravity(G); if (++n > 2000) throw new VerifyError('stuck'); }
       r = settle(G);
     } else {
       if (bonusStep(G, bonusCount(G.moves))) { mode = 'resolve'; continue; }
@@ -64,16 +65,18 @@ export interface VerifiedRun {
   swaps: number;
   /** 이기면 1~3 (서버 SQL 도 점수로 다시 계산한다), 지면 0 */
   stars: number;
+  /** 하루 미션용으로 센 값 (missions.ts addClear — 보너스 타임 전까지) */
+  stats: PlayStats;
 }
 
 /** 판 하나를 시드 · 기록으로 끝까지 돌린다. 기록이 맞지 않으면 VerifyError */
-export function replay(L: Level, seed: number, log: [Pos, Pos][]): { G: Game; stop: Stop } {
+export function replay(L: Level, seed: number, log: [Pos, Pos][], play?: PlayStats): { G: Game; stop: Stop } {
   const G = createGame(L, seed);
-  let stop = runUntilInput(G);
+  let stop = runUntilInput(G, 'resolve', play);
   for (const [a, b] of log) {
     if (stop !== 'idle') throw new VerifyError('after end');
     if (!swap(G, a, b).ok) throw new VerifyError('bad move');
-    stop = runUntilInput(G);
+    stop = runUntilInput(G, 'resolve', play);
   }
   return { G, stop };
 }
@@ -88,8 +91,9 @@ export function verifyRun(stage: number, seed: number, log: unknown, levels: rea
   if (!Number.isInteger(stage) || !L) throw new VerifyError('no level');
   if (!Number.isInteger(seed) || seed < 0 || seed > SEED_MAX) throw new VerifyError('bad seed');
   const moves = parseLog(log, L.moves + LOG_EXTRA);
-  const { G, stop } = replay(L, seed, moves);
+  const play = emptyPlay();
+  const { G, stop } = replay(L, seed, moves, play);
   if (stop === 'idle') throw new VerifyError('not over');
   const won = stop === 'done';
-  return { stage, won, score: G.score, swaps: moves.length, stars: won ? stars(G) || 1 : 0 };
+  return { stage, won, score: G.score, swaps: moves.length, stars: won ? stars(G) || 1 : 0, stats: play };
 }

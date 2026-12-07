@@ -33,8 +33,8 @@ async function start() {
     }
     const startBoard = LOCAL_BIG ? BIG_START : undefined;
     const api = await getApi(LOCAL_MODE, user?.userId ?? null, LOCAL_SEED, LOCAL_COINS, startBoard);
-    // 테마는 꾸미기라서 불러오지 못해도 지난번 테마(없으면 기본)로 계속
-    const [info, themes] = await Promise.all([api.state(), api.themes().catch(() => null)]);
+    // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
+    const [info, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
     if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
@@ -43,7 +43,7 @@ async function start() {
     // 글꼴(Jua)이 늦게 오면 숫자를 다시 그린다
     void document.fonts?.ready.then(() => drawLogo(logo));
     const meId = user?.userId ?? null;
-    startApp({ api, info, local: LOCAL_MODE, start: startBoard, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
+    startApp({ api, info, missions, local: LOCAL_MODE, start: startBoard, loadSound, worldHome, openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)) });
   } catch {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>
       <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);

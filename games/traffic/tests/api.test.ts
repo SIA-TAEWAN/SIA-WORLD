@@ -30,7 +30,9 @@ describe('테스트 모드', () => {
       expect(s).toEqual({ run: s.run, stage: n, test: false, offline: false });
       t += 600_000;
       const r = await api.finish(makeReport(s, sol(n)));
-      expect(r).toMatchObject({ verified: true, stage: n + 1, cleared: n, gotCoin: true, siaCoins: n, test: false });
+      expect(r).toMatchObject({ verified: true, stage: n + 1, cleared: n, gotCoin: true, test: false });
+      // 판마다 1 + 하루 미션 보상
+      expect(r!.siaCoins).toBe(n + r!.missions!.coins);
       expect(r!.taps).toBe(count(sol(n)));
       expect(r!.bumps).toBe(0);
     }

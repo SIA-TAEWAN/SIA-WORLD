@@ -13,6 +13,9 @@ import { isXmas } from '../../../../shared/season.js';
 /** 12월 꾸미기 (shared/season.js) */
 const XMAS = isXmas();
 import { openThemes } from './theme-shop.js';
+import { createMissionWatch, missionView, rowText } from '../../../../supabase/functions/_shared/missions.ts';
+import { addClear, emptyPlay, MISSIONS, runStats } from '../../../../supabase/functions/_shared/pang/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 
 // ---------- 색 (공통 토큰: shared/theme.js 의 PANG · COLOR) ----------
 // 보드 바닥 · 칸은 지금 테마(themes.js — 기본은 theme.css 의 --pang-board · --pang-cell · --pang-cell-alt)
@@ -101,6 +104,28 @@ function takeState(st) {
   takeLives(st.lives, st.nextLife);
 }
 takeState(opts.state);
+
+// ---------- 🎯 오늘의 미션 (서버 pang_finish_verified → _mission_add('pang'). 지도 위 카드 · 판 중 알림 · 결과 창) ----------
+const misText = m => rowText(MISSIONS, m);
+const mis = createMissionStore({
+  fetch: () => api.missions(),
+  empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+  onUpdate: () => { if (!G) renderHomeMissions($('homeMissions'), mis.today(), misText); },
+});
+mis.set(opts.missions);
+/** 이 판에서 센 강화 정령 · 구슬 · 장애물 · 콤보 (서버 verify.ts 가 다시 돌리며 세는 것과 같은 셈) */
+let play = emptyPlay();
+let watch = createMissionWatch(MISSIONS, null, () => {});
+/** 결과 창에 미션 카드 (서버 답 · 기다리는 동안은 없음) */
+function resultMissions(v) {
+  const pop = $('pop');
+  pop.querySelector('.sia-missions')?.remove();
+  if (!v) return;
+  const row = pop.querySelector('.row');
+  if (!row) return;
+  row.insertAdjacentHTML('beforebegin', missionsHtml(v, misText, { compact: true }));
+  if (v.gained) sfx('coin', { delay: 300 });
+}
 /** 서버의 목숨·해피코인으로 다시 맞춘다 (화면에 돌아왔을 때, 목숨 0개로 시작하려 할 때) */
 async function syncLives() {
   try { const st = await api.state(); if (Number.isFinite(st.siaCoins)) siaCoins = st.siaCoins; admin = st.admin === true; takeLives(st.lives, st.nextLife); } catch { /* 못 받으면 화면 값 그대로 */ }
@@ -127,6 +152,7 @@ function renderMap() {
   $('totalStars').innerHTML = STAR + ' ' + total + ' / ' + LAST * 3;
   $('coinPill').textContent = '🪙 ' + siaCoins.toLocaleString();
   livesPill();
+  renderHomeMissions($('homeMissions'), mis.today(), misText);
   let html = '';
   const shown = shownChapters();
   // 새 챕터가 맨 위 (10 - 9 - 8 …): 다음 지도를 하려고 아래로 내려가지 않아도 되게. 아직 안 보이는 챕터 카드도 맨 위에
@@ -412,6 +438,12 @@ function showResult(win) {
       if (Number.isFinite(r.siaCoins)) siaCoins = r.siaCoins;
       if (!admin) takeLives(r.lives, r.nextLife);
       if (r.gotCoin) sfx('coin');
+      if (r.missions) {
+        mis.set(r.missions);
+        // 결과를 기다리는 사이 새 판을 열었으면 그 판의 알림 기준도 서버 진행으로
+        if (runId !== run) watch.rebase(r.missions);
+        if (line && line.isConnected) resultMissions(r.missions);
+      }
       if (line && line.isConnected) line.textContent = (r.gotCoin ? '🪙 해피코인 +1' : '기록을 저장했어요') + (r.lifeBack && !admin && Number(r.lives) > livesBefore ? ' · ❤️ 목숨 +1' : '');
     }).catch(async err => {
       const why = err && err.message;
@@ -478,7 +510,7 @@ function layoutScene() {
 }
 window.addEventListener('resize', () => { if (G) layoutScene(); });
 
-function toMap() { bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap(); }
+function toMap() { bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap(); void (finishing ?? Promise.resolve()).finally(() => mis.refresh()); }
 let runId = null, swaps = 0, starting = false;
 /** 이 판에서 성공한 바꾸기 [줄, 칸, 줄, 칸] (판 끝에 서버로 보낸다) */
 let moveLog = [];
@@ -498,6 +530,8 @@ async function startStage(id) {
     return;
   }
   starting = false; swaps = 0; moveLog = [];
+  play = emptyPlay();
+  watch = createMissionWatch(MISSIONS, mis.today(), m => { toast('🎯 미션 달성! ' + misText(m), 2600); sfx('coin', { delay: 200 }); });
   L = LEVELS[id - 1];
   G = E.createGame(L, seed);   // 시드는 서버가 고른다 (판 끝에 서버가 같은 시드로 다시 돌린다)
   $('map').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -731,7 +765,7 @@ function step(dt) {
   else if (phase === 'wait') { wait -= dt; if (wait <= 0) phase = nextPhase; }
   if (phase === 'resolve') {
     const ev = E.stepClear(G);
-    if (ev) { applyEvent(ev); wait = G.state === 'bonus' ? 0.14 : ev.blasts.length ? 0.34 : 0.2; phase = 'clearing'; }
+    if (ev) { addClear(play, ev, G); watch.update(runStats(play, { stars: 0, fresh: false }, false)); applyEvent(ev); wait = G.state === 'bonus' ? 0.14 : ev.blasts.length ? 0.34 : 0.2; phase = 'clearing'; }
     else afterSettle(E.settle(G));
   }
   hud();
