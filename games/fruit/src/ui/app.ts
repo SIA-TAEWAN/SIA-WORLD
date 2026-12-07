@@ -6,7 +6,7 @@ import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP } from '../rules.
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
 import { ApiError, type FruitApi, type FruitInfo, type FinishResult, type RunReport } from '../net/api.ts';
 import { clearSprites, colorOf, drawFruit, fruitUrl, loadFruits, nameOf, rgbOf } from './art.ts';
-import { createFx } from './fx.ts';
+import { createFx, rgb } from './fx.ts';
 import { drawLogo } from './logo.ts';
 import { decorateBox, drawBox, drawLine, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
@@ -17,16 +17,17 @@ const TEXT_PINK = '#FFB3C8';
 /** 연쇄 단계: 2 · 3 · 5 · 8 연쇄에서 한 단계씩 오른다 (글자 색 · 칭찬 · 고리와 테두리 빛의 색 'r,g,b') */
 const COMBO = [
   { col: WHITE, rgb: '255,255,255', praise: '' },
-  { col: GOLD_LIGHT, rgb: '255,224,102', praise: '좋아요!' },
-  { col: '#FFB04A', rgb: '255,176,74', praise: '멋져요!' },
-  { col: TEXT_PINK, rgb: '255,120,160', praise: '과일 폭풍!' },
+  { col: GOLD_LIGHT, rgb: rgb(COLOR.primaryLight), praise: '좋아요!' },
+  { col: css(COLOR.accent), rgb: rgb(COLOR.accent), praise: '멋져요!' },
+  { col: TEXT_PINK, rgb: rgb(COLOR.pink), praise: '과일 폭풍!' },
+  // 8연쇄부터 글자는 무지개로 돈다 (col 은 쓰이지 않음) — 고리 · 테두리 빛은 무지개의 보라
   { col: TEXT_PINK, rgb: '190,140,255', praise: '과일 대폭발!' },
 ];
 const comboTier = (chain: number) => (chain >= 8 ? 4 : chain >= 5 ? 3 : chain >= 3 ? 2 : chain >= 2 ? 1 : 0);
 /** 연쇄 효과음이 올라가는 음계 (반음 수: 도 레 미 솔 라 도 레 미) — 2연쇄부터 한 칸씩 */
 const COMBO_SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 /** 수박 고리 색: 껍질 초록 · 속살 분홍 · 흰색 */
-const MELON_RGB = ['76,184,106', '255,120,160', '255,255,255'];
+const MELON_RGB = [rgb(COLOR.win), rgb(COLOR.pink), '255,255,255'];
 /** 합쳐져 생긴 과일의 '뽁' 등장 (틱) */
 const POP_TICKS = 16;
 /** 등장 크기: 작게 시작해 부풀었다가 한 번 출렁이고 제 크기로 (t 0~1). 큰 과일일수록 더 부푼다 */
@@ -355,7 +356,8 @@ export function startApp(opts: AppOpts) {
       fx.sparkle(cx, cy, 14, 1.1);
       shake = Math.max(shake, 5);
     } else if (n === 5) {
-      sfx('fruitChain', { rate: rate * 1.5, volume: 0.6, delay: 90 });
+      // 문턱의 덧소리는 다른 소리로 (fruitChain 을 또 내면 소리 간격 제한에 걸려 다음 연쇄의 음이 빠진다)
+      sfx('fruitBuy', { rate: 1, volume: 0.45, delay: 90 });
       fx.flash(t.rgb, 0.22);
       fx.ring(cx, cy, 20, 190, t.rgb, 7, 30);
       fx.after(6, () => fx.ring(cx, cy, 20, 230, '255,255,255', 3, 30));
@@ -363,8 +365,7 @@ export function startApp(opts: AppOpts) {
       fx.confetti(30, BOX_H - 10, 12, 1.5); fx.confetti(BOX_W - 30, BOX_H - 10, 12, 1.5);
       shake = Math.max(shake, 9);
     } else if (n === 8) {
-      sfx('fruitChain', { rate: rate * 1.25, volume: 0.6, delay: 90 });
-      sfx('fruitChain', { rate: rate * 1.5, volume: 0.6, delay: 180 });
+      sfx('fruitBuy', { rate: 1.34, volume: 0.5, delay: 90 });
       fx.flash('255,255,255', 0.4);
       for (let i = 0; i < 3; i++) fx.after(i * 7, () => fx.ring(cx, cy, 20, 200 + i * 50, COMBO[2 + i].rgb, 8 - i * 2, 32));
       fx.sparkle(cx, cy, 40, 1.7);
@@ -500,11 +501,13 @@ export function startApp(opts: AppOpts) {
       const p = f.body.position;
       // 합쳐져 생긴 과일은 살짝 커졌다 줄어든다
       const age = w.tick - f.born;
-      const s = f.merged && age < POP_TICKS ? popScale(age / POP_TICKS, f.level) : 1;
+      // (판이 멈춘 동안에는 틱이 가지 않으므로 등장 연출을 그리지 않는다 — 부풀다 만 채 하얗게 굳어 보이지 않게)
+      const fresh = f.merged && phase === 'play';
+      const s = fresh && age < POP_TICKS ? popScale(age / POP_TICKS, f.level) : 1;
       const grey = dead && dieT * (BOX_H / DIE_SEC) > p.y - f.r;
       drawFruit(x, f.level, p.x, p.y, f.r * s, px, f.body.angle, grey);
       // 갓 생긴 과일은 하얗게 빛나다 제 색으로
-      if (f.merged && age < 9 && !grey) {
+      if (fresh && age < 9) {
         x.globalAlpha = (1 - age / 9) * 0.6; x.fillStyle = WHITE;
         x.beginPath(); x.arc(p.x, p.y, f.r * s, 0, 7); x.fill(); x.globalAlpha = 1;
       }

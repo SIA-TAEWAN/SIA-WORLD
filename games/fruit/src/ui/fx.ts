@@ -19,23 +19,25 @@ const MAX_LATER = 24;
 const DOT = 0, SHARD = 1, STAR = 2, CONFETTI = 3;
 interface Part { on: boolean; kind: number; x: number; y: number; vx: number; vy: number; g: number; l: number; d: number; z: number; col: string; rot: number; spin: number }
 interface Ring { on: boolean; x: number; y: number; r0: number; r1: number; l: number; d: number; w: number; col: string; fill: boolean }
-export interface TextOpts { tag?: string; speed?: number; /** 무지개색으로 돈다 */ rainbow?: boolean; /** 좌우로 까딱거린다 */ wob?: boolean; /** 떠오르지 않는다 */ stay?: boolean }
+export interface TextOpts { tag?: string; speed?: number; /** 무지개색으로 돈다 */ rainbow?: boolean; /** 좌우로 까딱거린다 */ wob?: boolean }
 interface Text extends TextOpts {
   s: string; x: number; y: number; size: number; col: string; l: number; age: number; speed: number;
-  /** 미리 그려 둔 글자 그림 (테두리 + 속) · 그 논리 크기 · 그렸을 때의 무지개 단계 */
-  cv: HTMLCanvasElement | null; w: number; h: number; hue: number;
+  /** 미리 그려 둔 글자 그림 (테두리 + 속) · 그 논리 크기 · 그렸을 때의 무지개 단계 · 해상도 */
+  cv: HTMLCanvasElement | null; w: number; h: number; hue: number; px: number;
 }
 
-const STAR_COLS = ['rgb(255,245,200)', 'rgb(255,211,77)', 'rgb(255,179,200)'];
-const CONFETTI_COLS = ['rgb(255,211,77)', 'rgb(255,77,109)', 'rgb(76,184,106)', 'rgb(61,139,255)', 'rgb(255,179,200)'];
+/** 공통 색(shared/theme.js COLOR 의 0xRRGGBB) → 'r,g,b' */
+export const rgb = (n: number) => ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255);
+const STAR_COLS = ['rgb(255,245,200)', css(COLOR.primary), 'rgb(255,179,200)'];
+const CONFETTI_COLS = [css(COLOR.primary), css(COLOR.pink), css(COLOR.win), css(COLOR.teamA), 'rgb(255,179,200)'];
 /** 'r,g,b' 를 흰색 쪽으로 t 만큼 밝게 */
 function lighten(c: string, t: number) {
   const [r, g, b] = c.split(',').map(Number);
   return 'rgb(' + Math.round(r + (255 - r) * t) + ',' + Math.round(g + (255 - g) * t) + ',' + Math.round(b + (255 - b) * t) + ')';
 }
-/** 살짝 넘쳤다 돌아오는 등장 (0→1) */
 /** 무지개 글자 색: 6프레임마다 한 칸씩 돈다 */
 const rainbowAt = (age: number) => 'hsl(' + ((Math.floor(age / 6) * 47) % 360) + ',100%,72%)';
+/** 살짝 넘쳤다 돌아오는 등장 (0→1) */
 const backOut = (t: number) => { const u = t - 1; return 1 + 3.4 * u * u * u + 2.4 * u * u; };
 
 export function createFx() {
@@ -45,7 +47,7 @@ export function createFx() {
   let texts: Text[] = [];
   let later: { t: number; fn: () => void }[] = [];
   /** 판 전체 번쩍임 · 테두리 빛 */
-  let flashA = 0, flashCol = '255,255,255', glowA = 0, glowCol = '255,211,77';
+  let flashA = 0, flashCol = '255,255,255', glowA = 0, glowCol = rgb(COLOR.primary);
 
   function part(kind: number, x: number, y: number, vx: number, vy: number, g: number, d: number, z: number, col: string, spin = 0) {
     // 빈 칸을 찾고, 다 찼으면 차례대로 돌아가며 덮어쓴다
@@ -116,14 +118,14 @@ export function createFx() {
    */
   function bake(t: Text, x: CanvasRenderingContext2D, px: number) {
     const hue = t.rainbow ? Math.floor(t.age / 6) : 0;
-    if (t.cv && t.hue === hue) return;
+    if (t.cv && t.hue === hue && t.px === px) return;
     const font = Math.round(t.size) + 'px ' + FONT, lw = Math.max(3, t.size * 0.18);
-    if (!t.cv) {
-      x.font = font;
-      t.w = Math.ceil(x.measureText(t.s).width + lw * 2 + 4); t.h = Math.ceil(t.size * 1.5 + lw);
-      t.cv = spare.pop() ?? document.createElement('canvas');
-      t.cv.width = Math.ceil(t.w * px); t.cv.height = Math.ceil(t.h * px);
-    }
+    // 다시 구울 때마다 크기를 다시 잰다 (그사이 화면 크기가 바뀌었거나 글꼴이 늦게 실렸어도 잘리지 않게)
+    x.font = font;
+    t.w = Math.ceil(x.measureText(t.s).width + lw * 2 + 4); t.h = Math.ceil(t.size * 1.5 + lw); t.px = px;
+    t.cv ??= spare.pop() ?? document.createElement('canvas');
+    const cw = Math.ceil(t.w * px), ch = Math.ceil(t.h * px);
+    if (t.cv.width !== cw || t.cv.height !== ch) { t.cv.width = cw; t.cv.height = ch; }
     t.hue = hue;
     const c = t.cv.getContext('2d')!;
     c.setTransform(px, 0, 0, px, 0, 0);
@@ -135,8 +137,12 @@ export function createFx() {
 
   function text(s: string, X: number, Y: number, size: number, col = WHITE, tag?: string, speed = 1, o: TextOpts = {}) {
     if (tag) texts = texts.filter(t => t.tag !== tag || free(t));
-    if (texts.length >= MAX_TEXTS) free(texts.shift()!);
-    texts.push({ ...o, s, x: X, y: Y, size, col, l: 1, age: 0, tag, speed, cv: null, w: 0, h: 0, hue: -1 });
+    if (texts.length >= MAX_TEXTS) {
+      // 꽉 차면 가장 오래된 점수 글자부터 뺀다 (오래 떠 있는 '최고 기록!' · 수박 · 연쇄 글자는 남긴다)
+      const i = texts.findIndex(t => !t.tag);
+      free(texts.splice(i < 0 ? 0 : i, 1)[0]);
+    }
+    texts.push({ ...o, s, x: X, y: Y, size, col, l: 1, age: 0, tag, speed, cv: null, w: 0, h: 0, hue: -1, px: 0 });
   }
 
   function draw(x: CanvasRenderingContext2D, k: number) {
@@ -214,7 +220,7 @@ export function createFx() {
       const px = Math.min(4, (x.getTransform?.()?.a as number | undefined) || 1);
       for (const t of texts) {
         t.l -= 0.016 * k * t.speed; t.age += k;
-        if (!t.stay) t.y -= 0.5 * k;
+        t.y -= 0.5 * k;
         // 등장: 작게 시작해 살짝 넘쳤다 제 크기로 (8프레임)
         const pop = t.age < 8 ? 0.45 + 0.55 * backOut(t.age / 8) : 1;
         x.globalAlpha = Math.max(0, Math.min(1, t.l * 2.5));
