@@ -21,6 +21,10 @@ const ERRORS = {
   'not playing': '게임 중이 아니에요',
   'busy, try again': '잠시 후 다시 해 주세요',
   'bad password': '비밀번호는 20자까지예요',
+  // 주간리그 (league_enter)
+  'league closed': '이번 주 주간리그는 쉬어요',
+  'league game': '이번 주 주간리그 종목이 아니에요',
+  'league over': '이번 주 주간리그를 모두 마쳤어요',
 };
 
 export class RoomError extends Error {}
@@ -46,6 +50,8 @@ export async function listRooms(game) {
     .from('game_rooms')
     .select('id,game,name,has_password,base_unit,host_id,status,round_no,created_at,room_seats(seat_no,user_id,nickname,avatar,ready,left_game,pending_user_id)')
     .eq('game', game)
+    // 주간리그 방(혼자 + AI, league_week)은 목록에 내지 않는다
+    .is('league_week', null)
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw new RoomError(friendly(error));
@@ -77,6 +83,14 @@ export function watchRooms(game, cb) {
 /** → 방 id */
 export const createRoom = ({ game, name, password, baseUnit, avatar }) =>
   rpc('create_room', { p_game: game, p_name: name ?? '', p_password: password ?? '', p_base_unit: baseUnit, p_avatar: avatar });
+
+/**
+ * 이번 주 주간리그 방에 들어간다 (없으면 만든다: 나 + AI 3, 리그 칩으로) → 방 id.
+ * game: 이 화면의 종목 — 이번 주 종목이 아니면 'league game'. 20261207050049_casino_weekly_league.sql
+ */
+export const leagueEnter = (game, avatar) => rpc('league_enter', { p_game: game, p_avatar: avatar });
+/** 이번 주 주간리그 (shared/league.js loadLeague 와 같은 값. 실패하면 예외) */
+export const leagueStatus = () => rpc('league_status');
 
 /** → { seat, pending, avatar } (pending: 게임 중이라 다음 판부터) */
 export const joinRoom = (roomId, password, avatar) => rpc('join_room', { p_room: roomId, p_password: password ?? '', p_avatar: avatar });
@@ -201,7 +215,7 @@ export function soloReplayOnExit(roomId, payload) {
 export async function getRoom(roomId) {
   const { data, error } = await supabase
     .from('game_rooms')
-    .select('id,game,name,has_password,base_unit,host_id,status,round_no,created_at')
+    .select('id,game,name,has_password,base_unit,host_id,status,round_no,created_at,league_week')
     .eq('id', roomId)
     .maybeSingle();
   if (error) throw new RoomError(friendly(error));

@@ -1,13 +1,31 @@
-// 로비의 시아코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
+// 로비의 시아코인 보상 자리: 주말 이벤트 배너(shared/weekend.js) + 카지노 주간리그 배너 · 상금 알림(shared/league.js)
+// + 오늘의 도전 1위 보상 알림(shared/daily-top.js).
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.
 // index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 시아코인 수가 출석 코인까지 들어간 값이 되게.
 // 로비를 다시 보일 때마다 다시 불러도 된다 (앞의 것을 지우고 새로 그린다).
 import { localDailyDay } from './daily.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
+import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
 import { loadWeekend, mountWeekendAdmin, weekendBanner } from './weekend.js';
 
 let seq = 0;
 let timer = 0;
+/** 서버가 본 것으로 적고 돌려준 주간리그 상금 알림 (사람 id → 목록). 1위 보상 알림과 같은 까닭으로 모아 둔다 */
+const keptLeague = new Map();
+/** 관리자 자리 안의 칸 두 개 (주말 이벤트 · 주간리그). 각 모듈이 자기 칸을 비우고 다시 그린다 */
+function adminParts(adminSlot) {
+  if (!adminSlot) return [null, null];
+  let wk = adminSlot.querySelector(':scope > [data-admin="weekend"]');
+  let lg = adminSlot.querySelector(':scope > [data-admin="league"]');
+  if (!wk || !lg) {
+    wk = document.createElement('div');
+    lg = document.createElement('div');
+    wk.dataset.admin = 'weekend';
+    lg.dataset.admin = 'league';
+    adminSlot.replaceChildren(wk, lg);
+  }
+  return [wk, lg];
+}
 /**
  * 서버가 '본 것' 으로 적고 돌려준 1위 보상 알림 (사람 id → 목록). 다시 그릴 때(bfcache 복귀 · 응답이 늦어 버린 경우)도
  * 이 페이지에 있는 동안은 계속 보이게 여기 모아 둔다 — 서버는 한 번만 돌려주므로 버리면 다시 볼 수 없다.
@@ -31,17 +49,34 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   clearRewards(slot, adminSlot);
   const my = seq;
   const current = () => my === seq;
-  void mountWeekendAdmin(adminSlot, !!user?.isAdmin, current);
+  const [wkAdmin, lgAdmin] = adminParts(adminSlot);
+  void mountWeekendAdmin(wkAdmin, !!user?.isAdmin, current);
+  void mountLeagueAdmin(lgAdmin, !!user?.isAdmin, current);
   const key = user?.userId ?? '';
-  const [ev, fresh] = await Promise.all([loadWeekend(), loadDailyTopNotices()]);
+  const [ev, fresh, lg, lgFresh] = await Promise.all([loadWeekend(), loadDailyTopNotices(), loadLeague(), loadLeagueNotices()]);
   const notes = [...(kept.get(key) ?? []), ...fresh];
   if (key) kept.set(key, notes);
+  const lgNotes = [...(keptLeague.get(key) ?? []), ...lgFresh];
+  if (key) keptLeague.set(key, lgNotes);
   if (!current() || !slot) return;
   const today = localDailyDay();
   const banner = weekendBanner(ev, { isAdmin: !!user?.isAdmin });
-  slot.replaceChildren(...notes.map((r) => dailyTopNotice(r, today)), ...(banner ? [banner.el] : []));
-  // 1분마다 남은 시간을 고치고, 주말이 끝나면 배너를 거두고 멈춘다
-  if (banner) timer = window.setInterval(() => { if (!banner.tick()) { clearInterval(timer); timer = 0; } }, 60_000);
+  const league = leagueBanner(lg, { isAdmin: !!user?.isAdmin });
+  slot.replaceChildren(
+    ...lgNotes.map((r) => leagueNotice(r)),
+    ...notes.map((r) => dailyTopNotice(r, today)),
+    ...(banner ? [banner.el] : []),
+    ...(league ? [league.el] : []),
+  );
+  // 1분마다 남은 시간을 고친다. 주말이 끝나면 배너는 스스로 거두고(tick() = false), 둘 다 없으면 멈춘다
+  if (banner || league) {
+    let week = banner;
+    timer = window.setInterval(() => {
+      if (week && !week.tick()) week = null;
+      league?.tick();
+      if (!week && !league) { clearInterval(timer); timer = 0; }
+    }, 60_000);
+  }
   // 주말 보상을 방금 받았으면 지갑 숫자를 서버 값으로 (1위 보상은 밤사이 이미 지갑에 들어가 있다)
   if (ev?.granted === true && Number.isFinite(Number(ev.siaCoins))) onCoins?.(Number(ev.siaCoins));
 }

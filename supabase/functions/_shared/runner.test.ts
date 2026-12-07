@@ -1175,3 +1175,110 @@ describe('Runner: 룰렛 확정·마감 엇갈림과 결과 확인', () => {
     await expect(runner.act('r1', 'u1', { type: 'bet', bets: 'x' })).rejects.toThrow();
   });
 });
+
+/**
+ * 주간리그 방 (20261207050049_casino_weekly_league.sql): 엔진에 넘기는 사람 칩은 지갑이 아니라 그 주의 리그 칩(store.leagueStacks).
+ * 정산은 apply_round_result 가 리그 방을 알아보고 리그 칩에 한다 — 여기 메모리 DB 는 그 SQL 규칙을 흉내 낸다
+ * (리그 칩 += max(d, −칩), 판 수 +1, 지갑은 그대로. 판 시작은 10판 전 · 칩이 한 판에 필요한 만큼(홀덤 200, 나머지 100) 있을 때만).
+ */
+describe('Runner: 주간리그 방', () => {
+  function leagueStore(game: GameId, chips: number) {
+    const m = memStore(game, ['u1'], 4);
+    m.room.league_week = '2026-12-07';
+    const league = { chips, plays: 0 };
+    /** SQL _league_min_chips: 홀덤은 빅 블라인드(기본 단위 × 2) */
+    const min = game === 'holdem' ? 200 : 100;
+    const askedWeek: string[] = [];
+    m.store.balances = async () => {
+      throw new Error('리그 방에서 지갑을 읽으면 안 된다');
+    };
+    m.store.leagueStacks = async (week, ids) => {
+      askedWeek.push(week);
+      return Object.fromEntries(ids.map((i) => [i, league.chips]));
+    };
+    const begin = m.store.beginRound;
+    m.store.beginRound = async (id) => (league.plays >= 10 || league.chips < min ? null : begin(id));
+    m.store.applyResult = async (_id, round, deltas) => {
+      if (m.results.has(round)) return false;
+      m.results.set(round, deltas);
+      const d = deltas[0] ?? 0;
+      league.chips += Math.max(d, -league.chips);
+      league.plays += 1;
+      return true;
+    };
+    return { m, league, askedWeek, min };
+  }
+  /** 이번 판에 엔진이 받은 사람 칩 (게임마다 상태 모양이 다르다) */
+  // deno-lint-ignore no-explicit-any
+  const humanStack = (game: GameId, state: any): number | null =>
+    // deno-lint-ignore no-explicit-any
+    game === 'blackjack' ? state.seats.find((x: any) => x.seat === 0)?.stack : state.players.find((x: any) => x.seat === 0)?.stack;
+
+  for (const game of ['poker', 'holdem', 'blackjack'] as GameId[]) {
+    it(`${game}: 엔진은 리그 칩으로 판을 만들고, 정산은 리그 칩에만 (지갑 그대로) · 10판이면 더 시작하지 않는다`, async () => {
+      const { m, league, askedWeek, min } = leagueStore(game, 10000);
+      const runner = new Runner(m.store, ENGINES, seededRng(21));
+      let rounds = 0;
+      for (let i = 0; i < 12; i++) {
+        m.seats[0].ready = true;
+        const before = league.chips;
+        const r = await runner.start('r1', 'u1');
+        if (!r.started) break;
+        rounds++;
+        expect(humanStack(game, m.deck.state)).toBe(before);
+        if (m.room.status === 'playing') await playOut(m, runner, game, ['u1'], i * 7 + 3);
+        expect(league.chips).toBe(before + Math.max(m.results.get(rounds)![0] ?? 0, -before));
+        if (league.chips < min) break;
+      }
+      expect(askedWeek.length).toBeGreaterThan(0);
+      expect(askedWeek.every((w) => w === '2026-12-07')).toBe(true);
+      expect(m.wallets.u1).toBe(100000);
+      expect(league.plays).toBe(rounds);
+      if (league.chips >= min) {
+        expect(rounds).toBe(10);
+        m.seats[0].ready = true;
+        expect((await runner.start('r1', 'u1')).started).toBe(false);
+      }
+    });
+  }
+
+  it('올인: 리그 칩보다 많이 잃지 않고, 칩이 100 아래면 리그 끝 (충전 없음)', async () => {
+    const { m, league } = leagueStore('poker', 150);
+    const runner = new Runner(m.store, ENGINES, seededRng(5));
+    for (let i = 0; i < 10 && league.chips >= 100; i++) {
+      m.seats[0].ready = true;
+      const before = league.chips;
+      await runner.start('r1', 'u1');
+      if (m.room.status === 'playing') await playOut(m, runner, 'poker', ['u1'], i + 1);
+      expect(-(m.results.get(i + 1)![0] ?? 0)).toBeLessThanOrEqual(before);
+      expect(league.chips).toBeGreaterThanOrEqual(0);
+    }
+    if (league.chips < 100) {
+      m.seats[0].ready = true;
+      expect((await runner.start('r1', 'u1')).started).toBe(false);
+    }
+  });
+
+  it('판 도중 나간 판도 리그 칩으로 끝내고 1판으로 센다', async () => {
+    const { m, league } = leagueStore('holdem', 10000);
+    const runner = new Runner(m.store, ENGINES, seededRng(9));
+    m.seats[0].ready = true;
+    await runner.start('r1', 'u1');
+    m.seats[0].left_game = true;
+    for (let i = 0; i < 50 && m.room.status === 'playing'; i++) await runner.timeout('r1');
+    expect(m.room.status).toBe('waiting');
+    expect(league.plays).toBe(1);
+    expect(league.chips).toBe(10000 + Math.max(m.results.get(1)![0] ?? 0, -10000));
+    expect(m.wallets.u1).toBe(100000);
+  });
+
+  it('리그 칩을 모르는 Store 는 리그 방 판을 시작하지 않는다', async () => {
+    const m = memStore('poker', ['u1'], 4);
+    m.room.league_week = '2026-12-07';
+    const runner = new Runner(m.store, ENGINES, seededRng(1));
+    await expect(runner.start('r1', 'u1')).rejects.toThrow(/league/);
+    // 판을 시작하기 전에 멈춘다 (방이 '진행 중' 으로 남지 않는다)
+    expect(m.room.status).toBe('waiting');
+    expect(m.room.round_no).toBe(0);
+  });
+});

@@ -144,7 +144,7 @@ describe('자동 AI (AutoAi) 가 가만히 서 있지 않고 싸운다', () => {
     }
     expect(charged).toBe(true);
   });
-  it('서툶 없는 AutoAi(잘하는 사람 흉내)는 어려움을 대체로 이기고, 부관(자동, 벌칙 포함)은 보통을 절반 넘게 · 어려움에는 대체로 진다', () => {
+  it('서툶 없는 AutoAi(잘하는 사람 흉내)는 어려움과 비슷하게 (절반쯤 — 규칙 7 의 사람 같은 어려움 AI), 부관(자동, 벌칙 포함)은 보통을 절반 넘게 · 어려움에는 대체로 진다', () => {
     const play = (seed: number, mk: () => (b: ReturnType<typeof createBattle>) => number, d: 'normal' | 'hard') => {
       const b = createBattle({ seed, terrain: 'field', forces: [BASE, BASE], defender: (seed % 2) as 0 | 1 });
       const me = mk();
@@ -160,7 +160,7 @@ describe('자동 AI (AutoAi) 가 가만히 서 있지 않고 싸운다', () => {
       if (play(seed, () => { const p = new Pilot(0, seed); return (b) => p.bits(b, 0); }, 'normal')) autoN++;
       if (play(seed, () => { const p = new Pilot(0, seed); return (b) => p.bits(b, 0); }, 'hard')) autoH++;
     }
-    expect(sharp).toBeGreaterThanOrEqual(7);
+    expect(sharp).toBeGreaterThanOrEqual(5);
     expect(autoN).toBeGreaterThanOrEqual(6);
     expect(autoH).toBeLessThan(6);
   });

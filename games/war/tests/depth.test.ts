@@ -244,12 +244,16 @@ describe('AI · 기록', () => {
     Object.assign(armiesAt(s, 8, 0)[0], { region: 4, ...big });
     const o = new MapAi(1, 'hard', 1).nextOrder(s);
     expect(o).toEqual({ t: 'move', army: go.id, to: 13 });
-    // 보통은 그런 판단 없이 멈춘다
-    expect(new MapAi(1, 'normal', 1).nextOrder(s)).toEqual({ t: 'end' });
+    expect(new MapAi(1, 'hard', 1, { gen: 1 }).nextOrder(s)).toEqual({ t: 'move', army: go.id, to: 13 });
+    // 보통은 그런 판단 없이 멈춘다 (예전 AI) — 사람 같은 AI(판본 2)는 힘이 크게 밀리니 수도 쪽으로 모인다
+    expect(new MapAi(1, 'normal', 1, { gen: 1 }).nextOrder(s)).toEqual({ t: 'end' });
+    const n2 = new MapAi(1, 'normal', 1);
+    expect(n2.nextOrder(s)).toEqual({ t: 'move', army: go.id, to: 1 });
+    expect(n2.mood).toBe('regroup');
     // 서북 고원(13)에 오면 바로 옆 광산(14)을 차지하러 간다
     order(s, 1, { t: 'move', army: go.id, to: 13 });
     go.moved = false;
-    expect(new MapAi(1, 'normal', 1).nextOrder(s)).toEqual({ t: 'move', army: go.id, to: 14 });
+    expect(new MapAi(1, 'normal', 1, { gen: 1 }).nextOrder(s)).toEqual({ t: 'move', army: go.id, to: 14 });
   });
 
   it('AI 끼리 한 판은 끝나고, 모병 · 배를 쓴다', () => {

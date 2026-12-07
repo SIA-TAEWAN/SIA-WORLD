@@ -5,7 +5,7 @@
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BUY, BattleAi, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, actionLimit, mixSeed, reachable, regionCount, total,
+  BUY, BattleAi, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, WAR_RULES_OK, actionLimit, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
@@ -311,14 +311,15 @@ export function startApp(opts: AppOpts) {
     const sv = got === undefined ? info.saved : got;
     resuming = false;
     if (!sv) { info.saved = null; renderTitle(); toast('이어 할 판이 없어요'); return; }
-    // 다른 규칙 판본으로 저장한 판: 다시 돌리면 오류 없이 다른 판(이긴 전투가 진 전투로)이 될 수 있다 → 이어 하지 않는다
-    if (sv.rules !== WAR_RULES) {
+    // 다른 규칙 판본으로 저장한 판: 다시 돌리면 오류 없이 다른 판(이긴 전투가 진 전투로)이 될 수 있다 → 이어 하지 않는다.
+    // 다만 아직 받아 주는 판본(WAR_RULES_OK, 규칙 6 = 예전 AI)은 그 판본 그대로 이어 간다 (저장 · 끝 기록도 그 판본으로)
+    if (!WAR_RULES_OK.includes(sv.rules)) {
       toast('게임 규칙이 바뀌어 저장한 판을 이어 할 수 없어요 — 새로 시작해 주세요', 3500);
       info.saved = null;
       renderTitle();
       return;
     }
-    if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side }, sv.run, sv.general, sv.acts)) {
+    if (!newGame({ seed: sv.seed, difficulty: sv.difficulty, side: sv.side, rules: sv.rules }, sv.run, sv.general, sv.acts)) {
       toast('저장한 판을 이어 하지 못했어요 (게임이 새 판본으로 바뀌었을 수 있어요) — 새로 시작해 주세요', 3500);
       info.saved = null;
       renderTitle();
@@ -444,9 +445,9 @@ export function startApp(opts: AppOpts) {
     if (!game) return;
     closePop();
     const gm = game;
-    const ok = await api.save(gm.run, gm.g.acts);
+    const ok = await api.save(gm.run, gm.g.acts, gm.setup.rules);
     toast(ok ? '저장했어요 — 처음 화면에서 이어할 수 있어요' : '저장하지 못했어요 (마지막으로 저장한 턴부터 이어져요)');
-    info.saved = { run: gm.run, difficulty: gm.setup.difficulty, side: gm.setup.side, general: gm.general, seed: gm.setup.seed, acts: [...gm.g.acts], savedAt: null, rules: WAR_RULES };
+    info.saved = { run: gm.run, difficulty: gm.setup.difficulty, side: gm.setup.side, general: gm.general, seed: gm.setup.seed, acts: [...gm.g.acts], savedAt: null, rules: gm.setup.rules ?? WAR_RULES };
     leaveGame();
   }
 
@@ -474,7 +475,7 @@ export function startApp(opts: AppOpts) {
       return false;
     }
     // 턴 끝 · 막기 뒤에 저장 (막기를 다시 하려고 나갔다 들어오지 못하게)
-    if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts);
+    if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts, game.setup.rules);
     if (a[0] === 'm') sfx('step');
     proceed();
     return true;
@@ -670,7 +671,7 @@ export function startApp(opts: AppOpts) {
     try { snd?.playBgm('common', won ? 'win' : 'lose'); } catch { /* 그대로 */ }
     openPop(`<div class="result"><div class="big${won ? '' : ' lose'}">${won ? '승리!' : draw ? '무승부' : '패배…'}</div><p>기록을 보내는 중…</p></div>`);
     let res: FinishResult | null = null;
-    try { res = await api.finish(gm.run, gm.g.acts); } catch { res = null; }
+    try { res = await api.finish(gm.run, gm.g.acts, gm.setup.rules); } catch { res = null; }
     if (game !== gm) return;
     const why = r.why === 'capital' ? (won ? '적 수도를 차지했어요!' : '수도를 빼앗겼어요') : r.why === 'wipe' ? (won ? '적 부대를 모두 물리쳤어요!' : '내 부대가 모두 사라졌어요')
       : r.why === 'resign' ? '항복했어요' : `${MAP.turns}턴이 끝나 지역 수로 정했어요 (청 ${r.regions[0]} : 홍 ${r.regions[1]})`;

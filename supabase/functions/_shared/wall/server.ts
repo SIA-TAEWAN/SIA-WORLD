@@ -6,7 +6,7 @@
  * 판은 서버가 심판이다: 수마다 규칙으로 확인하고, AI 판이면 AI 수까지 둔 뒤 저장한다.
  * 시간 초과는 누가 판을 읽든(state · timeout) 마감이 지났으면 그때 대신 둔다.
  */
-import { decide, aiRng, LEVELS, type Level } from './ai.ts';
+import { decideMove, aiRng, LEVELS, type Level } from './ai.ts';
 import {
   RuleError, TURN_MS, cleanMove, newGame, play, resign, type FirstOpt, type Options, type Seat, type State,
 } from './rules.ts';
@@ -111,13 +111,25 @@ const seatOf = (r: Row, user: string): Seat | null => (r.host === user ? 0 : r.g
 /** AI 자리 (AI 판에서 나는 늘 0) */
 const AI_SEAT: Seat = 1;
 
-/** AI 차례면 AI 가 둔다 (여러 번 이어질 수 있다: 내가 못 두는 차례) */
-function runAi(r: Row) {
-  if (r.kind !== 'ai' || !r.state) return;
+/**
+ * AI 차례면 AI 가 둔다 (여러 번 이어질 수 있다: 내가 못 두는 차례).
+ * 돌려주는 값 = AI 가 생각한 시간의 합 (ms): 화면이 그만큼 기다렸다 AI 수를 보이므로 사람의 마감을 그만큼 늦춘다.
+ */
+function runAi(r: Row): number {
+  let thought = 0;
+  if (r.kind !== 'ai' || !r.state) return thought;
   for (let i = 0; i < 60 && r.state.phase !== 'end' && r.state.turn === AI_SEAT; i++) {
-    const m = decide(r.state, AI_SEAT, r.level ?? 'normal', aiRng(r.state));
-    r.state = play(r.state, AI_SEAT, m ?? { k: 'timeout' });
+    const d = decideMove(r.state, AI_SEAT, r.level ?? 'normal', aiRng(r.state));
+    const next = play(r.state, AI_SEAT, d?.move ?? { k: 'timeout' });
+    // 생각한 시간 (화면이 기다렸다 보인다) · 실수 표시 (AI 가 같은 판에서 되풀이하지 않게 다시 읽는다)
+    if (d) {
+      const last = next.log.length - 1;
+      next.log[last] = { ...next.log[last], t: d.think, ...(d.slip ? { x: d.slip } : {}) };
+      thought += d.think;
+    }
+    r.state = next;
   }
+  return thought;
 }
 
 /** 판이 끝났으면 마감, 아니면 다음 마감 시각 */
@@ -138,8 +150,8 @@ function settleOverdue(r: Row, t: number): boolean {
   for (let i = 0; i < 12 && r.status === 'playing' && r.state && r.deadline !== null && t > r.deadline + GRACE_MS; i++) {
     const base = r.deadline;
     r.state = play(r.state, r.state.turn, { k: 'timeout' });
-    runAi(r);
-    afterMove(r, t, base);
+    const thought = runAi(r);
+    afterMove(r, t, base + thought);
     changed = true;
   }
   return changed;
@@ -190,7 +202,8 @@ function freshAi(store: Store, user: string, level: Level, opts: Options): NewRo
     kind: 'ai', level, host: user, guest: null, opts, status: 'playing', state: newGame(opts, store.seed()),
     deadline: t + TURN_MS, started_at: t, done_at: null, touched_at: t, rematch: [], next_id: null,
   };
-  runAi(r as Row);
+  // AI 가 먼저면 생각한 시간만큼 내 마감을 늦춘다
+  r.deadline = t + TURN_MS + runAi(r as Row);
   return r;
 }
 
@@ -292,8 +305,9 @@ async function once(store: Store, user: string, action: string, a: Record<string
         if (e instanceof RuleError) throw new ActError(e.message);
         throw e;
       }
-      runAi(r);
-      afterMove(r, t);
+      // AI 대답은 화면에서 생각한 시간만큼 늦게 보이니 내 마감도 그만큼 늦춘다
+      const thought = runAi(r);
+      afterMove(r, t, t + thought);
       if (!(await store.save(r, r0.version))) return 'conflict';
       const record = (r.status as Row['status']) === 'done' ? await store.record(r.id) : undefined;
       return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});

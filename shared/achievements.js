@@ -34,6 +34,8 @@ export const ACHIEVEMENTS = {
   matgo100: { emoji: '🌸', name: '맞고 백 판', desc: '맞고 100판', title: '타짜' },
   casino10: { emoji: '🎰', name: '카지노 손님', desc: '카지노 10판', title: '카지노 손님' },
   casino100: { emoji: '🃏', name: '카지노 단골', desc: '카지노 100판', title: '카지노 큰손' },
+  league_win1: { emoji: '🏅', name: '주간리그 우승', desc: '카지노 주간리그 1등', title: '주간리그 챔피언' },
+  league_top3: { emoji: '🎖️', name: '주간리그 입상', desc: '카지노 주간리그 3위 안', title: '리그 입상자' },
   race10: { emoji: '🏁', name: '달리기 시작', desc: '레이스 10번 완주', title: '달리기 선수' },
   race50: { emoji: '👟', name: '레이스 50번', desc: '레이스 50번 완주', title: '마라토너' },
   volley1: { emoji: '🏐', name: '배구 첫 승', desc: '배구 1승', title: '배구 새싹' },
@@ -96,6 +98,7 @@ const n = (v) => Number(v).toLocaleString('ko-KR');
 export const RECORDS = /** @type {[string, string, string, (v: number) => string][]} */ ([
   ['tank_wins', 'tank', '💣 대전', (v) => `${n(v)}승`],
   ['target_best', 'tank', '🎯 백발백중', (v) => `${n(v)}점`],
+  ['league_wins', 'casino', '🏅 주간리그 우승', (v) => `${n(v)}번`],
   ['race_best_ms', 'race', '🏁 최고 기록', (v) => `${(v / 1000).toFixed(2)}초`],
   ['volley_wins', 'volleyball', '🏐 승수', (v) => `${n(v)}승`],
   ['survival_maps', 'survival', '👹 클리어한 맵', (v) => `${v}/4`],

@@ -14,6 +14,8 @@ export interface RoomRow {
   base_unit: number;
   status: 'waiting' | 'playing';
   round_no: number;
+  /** 주간리그 방이면 그 주의 월요일 ('YYYY-MM-DD'). 칩은 지갑 대신 리그 칩 (league_entries) */
+  league_week?: string | null;
 }
 
 export interface SeatRow {
@@ -38,6 +40,8 @@ export interface Store {
   seats(id: string): Promise<SeatRow[]>;
   /** 사람들의 지갑 잔액 (게임 화폐) */
   balances(userIds: string[], game: GameId): Promise<Record<string, number>>;
+  /** (주간리그 방) 사람들의 그 주 리그 칩. 정산은 apply_round_result 가 리그 방을 알아보고 리그 칩에 한다 */
+  leagueStacks?(week: string, userIds: string[]): Promise<Record<string, number>>;
   deck(id: string): Promise<DeckRow>;
   /** 낙관적 잠금: version이 그대로일 때만 저장 → 저장했으면 true */
   saveDeck(id: string, expectVersion: number, state: unknown, carry: unknown, round: number): Promise<boolean>;
@@ -193,6 +197,8 @@ export class Runner {
     let { seats } = loaded;
     if (!seats.some((s) => s.user_id === userId && !s.left_game)) throw new GameError('not in room', 403);
     if (room.status !== 'waiting') return { started: false };
+    // 리그 방인데 리그 칩을 읽을 수 없으면 판을 시작하기 전에 멈춘다 (시작한 뒤 멈추면 방이 '진행 중' 으로 남는다)
+    if (room.league_week && !this.store.leagueStacks) throw new GameError('league not supported', 500);
     const round = await this.store.beginRound(roomId);
     if (round === null) return { started: false };
     // 시작 직전에 자리가 바뀌었을 수 있으니 시작한 뒤의 자리로 판을 만든다
@@ -317,7 +323,12 @@ export class Runner {
   /** 엔진에 넘길 자리 정보 (사람은 지갑 잔액) */
   private async seatInfo(room: RoomRow, seats: SeatRow[]): Promise<SeatInfo[]> {
     const humans = seats.filter((s) => s.user_id && !s.left_game).map((s) => s.user_id!);
-    const bal = await this.store.balances(humans, room.game);
+    // 주간리그 방: 엔진이 쓰는 내 칩은 지갑이 아니라 그 주의 리그 칩
+    let bal: Record<string, number>;
+    if (room.league_week) {
+      if (!this.store.leagueStacks) throw new GameError('league not supported', 500);
+      bal = await this.store.leagueStacks(room.league_week, humans);
+    } else bal = await this.store.balances(humans, room.game);
     return [...seats]
       .sort((a, b) => a.seat_no - b.seat_no)
       .map((s) => ({

@@ -3,7 +3,7 @@
 -- (_ach_stats 'bubble_round')와 시아마을 기념물 mon_bubble48 · mon_bubble96(_village_game_stats 'bubble_round')에 잡히지 않았다.
 -- 1) 열 추가 + 지금까지의 기록으로 채우기 (best_solo_round · 끝난 혼자 판의 라운드)
 -- 2) bubble_finish_verified (153_bubble.sql 이 마지막 정의): 끝 조각에서 혼자 판이면 greatest(max_round, 라운드)
--- 3) _ach_stats (20261207023636) · _village_game_stats (20261207032041) 마지막 정의를 그대로 옮기고 bubble_round 만 max_round 로
+-- 3) _ach_stats (20261207050049 주간리그) · _village_game_stats (20261207032041) 마지막 정의를 그대로 옮기고 bubble_round 만 max_round 로
 --    (best_solo_round 와 greatest — 이 파일이 먼저 적용되고 함수만 늦게 바뀌는 순서여도 값이 줄지 않게)
 
 alter table public.bubble_profiles add column if not exists max_round int not null default 0;
@@ -108,12 +108,13 @@ begin
     select * from (values
       ('days', 'select count(*) from public.attendance_logs where user_id = $1'),
       ('streak', 'select max(streak) from public.attendance_logs where user_id = $1'),
-      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 블록 하루 미션)
+      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 블록 하루 미션, 주간리그 상금)
       ('coins', 'select coalesce((select sum(amount) from public.sia_coin_logs where user_id = $1), 0)
                 + coalesce((select sum(sia_bonus) from public.attendance_logs where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.weekend_claims where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.daily_top_rewards where user_id = $1), 0)
-                + coalesce((select sum(coins) from public.block_missions where user_id = $1), 0)'),
+                + coalesce((select sum(coins) from public.block_missions where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.league_prizes where user_id = $1), 0)'),
       ('plays', 'select count(*) from public.sia_coin_logs where user_id = $1'),
       ('tried', 'select count(*) from public.game_visits where user_id = $1 and visits > 0'),
       ('shop', 'select count(*) from public.user_cosmetics where user_id = $1'),
@@ -155,7 +156,9 @@ begin
       ('village_level', 'select level from public.village_profiles where user_id = $1'),
       ('village_prosperity', 'select prosperity from public.village_profiles where user_id = $1'),
       ('nyang_days', 'select care_days from public.nyang_profiles where user_id = $1'),
-      ('ov_dev', 'select dev from public.ov_profiles where user_id = $1')
+      ('ov_dev', 'select dev from public.ov_profiles where user_id = $1'),
+      ('league_wins', 'select count(*) from public.league_prizes where user_id = $1 and place = 1'),
+      ('league_top3', 'select count(*) from public.league_prizes where user_id = $1')
     ) t(k, sql)
   loop
     begin

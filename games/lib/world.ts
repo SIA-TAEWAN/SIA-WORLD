@@ -35,7 +35,24 @@ export interface RoomRow {
   status: 'waiting' | 'playing';
   round_no: number;
   created_at: string;
+  /** 주간리그 방이면 그 주의 월요일 ('YYYY-MM-DD'). 칩은 지갑 대신 리그 칩 */
+  league_week?: string | null;
   seats?: SeatRow[];
+}
+
+/** 이번 주 주간리그 (league_status, 20261207050049_casino_weekly_league.sql) */
+export interface LeagueStatus {
+  active: boolean;
+  off?: boolean;
+  week: string;
+  game?: GameId;
+  endsAt?: string;
+  startChips?: number;
+  maxPlays?: number;
+  baseUnit?: number;
+  participants?: number;
+  settled?: boolean;
+  me: { chips: number; plays: number; over: boolean; place: number | null } | null;
 }
 
 export interface StateRow {
@@ -100,6 +117,10 @@ export interface RoomModule {
   soloReplay(roomId: string, payload: { n: number; actions: unknown[] }): Promise<{ ok: boolean; n: number | null; done: boolean }>;
   /** 페이지를 떠나는 중에 보내기 (응답을 기다리지 않는다) → 보냈으면 true */
   soloReplayOnExit(roomId: string, payload: { n: number; actions: unknown[] }): boolean;
+  /** 이번 주 주간리그 방 (없으면 만든다) → 방 id (예전 shared/room.js 에는 없다) */
+  leagueEnter?(game: GameId, avatar: string): Promise<string>;
+  /** 이번 주 주간리그 상태 (실패하면 예외) */
+  leagueStatus?(): Promise<LeagueStatus>;
   getRoom(roomId: string): Promise<RoomRow | null>;
   getSeats(roomId: string): Promise<SeatRow[]>;
   getState(roomId: string): Promise<StateRow | null>;
