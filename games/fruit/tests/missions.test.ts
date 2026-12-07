@@ -6,7 +6,7 @@ import { World } from '../src/game/world.ts';
 import {
   checkPops, DROP_GAP, emptyStats, fnv, FRUIT_RULES, fruitSequence, maxOutcome, MELON_BONUS, MELON_COIN, MELON_MAX, melonFloor, melonPay,
   mergeStats, MISSION_BONUS, MISSION_POOL, MISSION_REWARD, missionConst, missionsOf, missionText, progressText, runStats, STAT_KEYS, TICKS, TOP,
-  verifyRun, type Drop,
+  MAX_POPS, verifyRun, type Drop,
 } from '../src/rules.ts';
 import { createMissionWatch, melonGainHtml, missionsHtml } from '../src/ui/missions.ts';
 
@@ -163,6 +163,9 @@ describe('서버 SQL (마지막 정의)', () => {
     const keys = [...b.slice(j).matchAll(/'(\w+)', /g)].map(x => x[1]).slice(0, STAT_KEYS.length);
     expect([...keys].sort()).toEqual([...STAT_KEYS].sort());
     expect(b).toContain(`tf < ${TOP}`);
+    expect(b).toContain(`floor((p_result->>'melons')::numeric), 0), ${MAX_POPS})`);
+    const fn = readFileSync(new URL('../../../supabase/functions/fruit-finish/index.ts', import.meta.url), 'utf8');
+    expect(fn).toContain('body.pops.slice(0, MAX_POPS)');
   });
   it('보상은 지갑에 바로 (sia_coin_logs 에 쓰지 않음), 권한', () => {
     const add = lastDef('_fruit_mission_add');

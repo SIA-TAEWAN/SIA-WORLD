@@ -119,7 +119,8 @@ async function play(uid: string, drops: number, ageSec = 3600) {
 /** fruit-finish 가 하는 일 그대로: 상식 검사 → fruit_finish_verified */
 const fin = (uid: string, r: { run: string; seed: number; log: unknown; claim: object }, over: object = {}) => {
   const { ok: pass, ...result } = verifyRun(r.seed, r.log, { ...r.claim, ...over });
-  return call(null, 'select public.fruit_finish_verified($1, $2, $3, $4, $5) r', [uid, r.run, JSON.stringify(result), pass, JSON.stringify(r.log)], 'service_role');
+  const pops = (r.claim as { pops?: unknown }).pops;
+  return call(null, 'select public.fruit_finish_verified($1, $2, $3, $4, $5) r', [uid, r.run, JSON.stringify({ ...result, pops: Array.isArray(pops) ? pops : null }), pass, JSON.stringify(r.log)], 'service_role');
 };
 
 const a = await play(u1, 40);
@@ -246,6 +247,8 @@ ok((await coins(u3)) === before3 + 1 + (mis1.gained as number) + 2 * MELON_COIN 
 const logs3 = Number(((await db.query('select count(*) n from public.sia_coin_logs where user_id = $1', [u3])).rows[0] as Row).n);
 ok(logs3 === 1, `sia_coin_logs 에는 판 1줄만 (${logs3})`);
 ok(/already finished/.test((await fin(u3, p1)).error ?? ''), '같은 판 두 번 거절 (보상 두 번 없음)');
+const savedPops = ((await db.query('select pops from public.fruit_runs where id = $1', [p1.run])).rows[0] as Row).pops;
+ok(JSON.stringify(savedPops) === JSON.stringify(p1.claim.pops), `팡 시각을 판 기록에 남긴다 ${JSON.stringify(savedPops)}`);
 ok((await coins(u3)) === f1.siaCoins, '두 번 보내도 지갑 그대로');
 
 // 오늘의 도전 판도 센다 · 하루 3번까지 (2 + 1, 넘는 것은 0)

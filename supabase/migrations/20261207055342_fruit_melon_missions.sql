@@ -34,6 +34,8 @@ create table if not exists public.fruit_missions (
   primary key (user_id, day)
 );
 alter table public.fruit_missions enable row level security;
+-- 판의 수박 팡 시각 (fruit-finish 가 받은 그대로, 나중에 살펴보기용 — 보상은 검사를 통과한 수 melons 만)
+alter table public.fruit_runs add column if not exists pops jsonb;
 revoke all on public.fruit_missions from anon, authenticated;
 
 -- 미션 표 (missions.ts missionConst() 와 같게)
@@ -145,7 +147,8 @@ begin
   -- 시간: 떨어뜨린 횟수 × secPerDrop 보다 빨리 끝낼 수 없고, 판 안의 시계(마지막으로 떨어뜨린 시각)가 진짜 시간을 앞설 수 없다
   sec := extract(epoch from (now() - ru.started_at));
   ok := coalesce(p_ok, false) and sec >= dr * (k->>'secPerDrop')::numeric and lm / 1000.0 <= sec + 2;
-  update public.fruit_runs set finished_at = now(), score = sc, drops = dr, merges = mg, max_chain = mc, top_fruit = tf, verified = ok, log = p_log
+  update public.fruit_runs set finished_at = now(), score = sc, drops = dr, merges = mg, max_chain = mc, top_fruit = tf, verified = ok, log = p_log,
+      pops = case when jsonb_typeof(p_result->'pops') = 'array' then p_result->'pops' end
     where id = ru.id;
   if ok and ru.daily is not null then
     if ru.daily >= public._daily_day() - 1 then

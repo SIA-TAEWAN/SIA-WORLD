@@ -31,7 +31,7 @@ export interface VerifiedRun extends Claim {
   ok: boolean;
 }
 /** 한 판에 받아들이는 수박 팡 기록의 길이 한계 */
-const MAX_POPS = 100;
+export const MAX_POPS = 100;
 
 /** 떨어뜨리기 사이 최소 간격 (ms). 반올림 여유 2ms */
 const GAP_MS = (DROP_GAP * 1000) / TICKS - 2;

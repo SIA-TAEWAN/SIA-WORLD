@@ -2,7 +2,7 @@
 // 판은 기기에서 돌고(src/game/world.ts), 끝나면 떨어뜨린 기록과 점수를 보내 서버가 상식 검사 뒤 기록한다.
 import { COLOR, css } from '../../../../shared/theme.js';
 import { mountSeason } from '../../../../shared/season.js';
-import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, missionText } from '../rules.ts';
+import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
 import { ApiError, kstDay, missionView, type FruitApi, type FruitInfo, type FinishResult, type MissionView, type RunReport } from '../net/api.ts';
 import { createMissionWatch, melonGainHtml, missionsHtml } from './missions.ts';
@@ -59,6 +59,9 @@ export function startApp(opts: AppOpts) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   let info = opts.info;
   let missions = opts.missions;
+  /** missions 를 바꿀 때마다 +1 — 늦게 온 옛 fruit_missions 응답이 새 값을 덮지 않게 */
+  let misSeq = 0;
+  const setMissions = (m: MissionView) => { missions = m; misSeq++; };
 
   // ---------- 소리 · 진동 ----------
   let snd: SoundModule | null = null;
@@ -149,14 +152,16 @@ export function startApp(opts: AppOpts) {
     if (mv) hm.innerHTML = missionsHtml({ ...mv, gained: 0, newly: [], melonGained: 0 });
   }
   /** 오늘 미션. 자정(한국 시간)을 넘겨 어제 것이면 오늘 빈 진행으로 보이고 서버 값을 다시 받는다 */
-  let missionsAsked = '';
+  let missionsAsked = '', missionsChecked = '';
   function todayMissions(): MissionView | null {
     if (!missions) return null;
     const today = kstDay(Date.now());
-    if (missions.day >= today) return missions;
+    // 서버가 오늘 다시 준 값이면 (기기 시계가 조금 빨라 날짜가 어긋나도) 그대로 믿는다
+    if (missions.day >= today || missionsChecked === today) return missions;
     if (missionsAsked !== today) {
       missionsAsked = today;
-      void api.missions().then(m => { missions = m; if (phase === 'home') renderHome(); }).catch(() => {});
+      const seq = misSeq;
+      void api.missions().then(m => { if (seq === misSeq) setMissions(m); missionsChecked = today; if (phase === 'home') renderHome(); }).catch(() => {});
     }
     return missionView(today, {}, [], false, 0, 0, []);
   }
@@ -187,9 +192,10 @@ export function startApp(opts: AppOpts) {
     void api.flush().finally(() => void refreshInfo());
   }
   async function refreshInfo() {
+    const seq = misSeq;
     const [s, m] = await Promise.allSettled([api.state(), api.missions()]);
     if (s.status === 'fulfilled') info = s.value;
-    if (m.status === 'fulfilled') missions = m.value;
+    if (m.status === 'fulfilled' && seq === misSeq) setMissions(m.value);
     if (phase === 'home') renderHome();
   }
   let starting = false;
@@ -276,7 +282,7 @@ export function startApp(opts: AppOpts) {
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins, topFruit: Math.max(info.topFruit, res.topFruit) };
       if (res.missions) {
-        missions = res.missions;
+        setMissions(res.missions);
         // 결과를 기다리는 사이 새 판을 열었으면, 그 판의 알림 · 수박 보너스 미리 보기도 이 진행을 기준으로
         if (W !== w) watch.rebase(res.missions);
       }
@@ -284,6 +290,15 @@ export function startApp(opts: AppOpts) {
     } else if (!why && !day) {
       // 보관만 한 판: 다시 보내면 들어갈 기록이라 기기에서만 먼저 올려 둔다
       info = { ...info, best: Math.max(info.best, w.score), weekBest: Math.max(info.weekBest, w.score), topFruit: Math.max(info.topFruit, w.topFruit) };
+    }
+    if (!res && !why) {
+      // 보관만 한 판은 하루 미션 · 수박 보너스도 기기에서 미리 더해 둔다 (다음 판의 알림 · '+10 🪙' 이 겹치지 않게 — 서버 값이 오면 바뀐다)
+      const mv = missions && missions.day === kstDay(Date.now()) ? missions : null;
+      if (mv) {
+        const run = runStats({ score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, melons: w.pops.length }, true);
+        setMissions({ ...mv, melons: Math.min(mv.melonMax, mv.melons + w.pops.length), list: mv.list.map(m => ({ ...m, have: mergeStats({ [m.stat]: m.have }, run)[m.stat] })) });
+        if (W !== w) watch.rebase(missions!);
+      }
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
     if ((phase as Phase) === 'play' && W !== w && !passedBest && dailyDay === day) {

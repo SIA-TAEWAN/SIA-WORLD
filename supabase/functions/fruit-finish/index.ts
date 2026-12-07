@@ -10,7 +10,7 @@
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { FRUIT_RULES, VerifyError, verifyRun } from '../_shared/fruit/verify.ts';
+import { FRUIT_RULES, MAX_POPS, VerifyError, verifyRun } from '../_shared/fruit/verify.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -62,7 +62,9 @@ Deno.serve(async (req) => {
       if (e instanceof VerifyError) return json({ error: e.message }, 400);
       throw e;
     }
-    const { ok, ...result } = v;
+    const { ok, ...v2 } = v;
+    // 수박 팡 시각은 나중에 살펴볼 수 있게 판 기록(fruit_runs.pops)에 같이 남긴다 (보상은 받아들인 수 melons 만)
+    const result = { ...v2, pops: Array.isArray(body?.pops) ? body.pops.slice(0, MAX_POPS) : null };
 
     const { data, error } = await sb.rpc('fruit_finish_verified', { p_user: userId, p_run: runId, p_result: result, p_ok: ok, p_log: body.log });
     if (error) {
