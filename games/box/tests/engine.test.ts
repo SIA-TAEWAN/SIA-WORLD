@@ -224,6 +224,19 @@ describe('판 목록', () => {
       expect(Math.max(...lv.rows.map(r => r.length))).toBeLessThanOrEqual(10);
     });
   });
+  it('이미 내보낸 판은 한 글자도 바뀌지 않는다 (지문)', () => {
+    // 판을 덧붙일 때 앞 판이 바뀌면 진행 중인 사람의 판이 바뀐다. 판을 덧붙여 내보낼 때마다 [개수, 지문] 한 줄을 더한다 (옛 줄은 그대로).
+    const SHIPPED: [number, string][] = [
+      [200, '23918:9babd125'], // 1~20장 (145_box.sql)
+      [300, '37289:e9467fe'], // 21~30장 (12-07, BOX_LEVELS 2)
+    ];
+    for (const [count, fp] of SHIPPED) {
+      const s = JSON.stringify(LEVELS.slice(0, count).map(l => [l.n, l.rows, l.minSteps, l.minPushes, l.boxes, l.score]));
+      let h = 0x811c9dc5;
+      for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+      expect([count, LEVELS.length >= count, `${s.length}:${h.toString(16)}`]).toEqual([count, true, fp]);
+    }
+  });
   it('같은 판이 두 번 나오지 않는다', () => {
     expect(new Set(LEVELS.map(l => l.rows.join('/'))).size).toBe(LEVELS.length);
   });

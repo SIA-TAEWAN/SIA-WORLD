@@ -112,7 +112,7 @@ export const MONUMENTS: MonumentDef[] = [
   { id: 'mon_fruit_melon', game: 'fruit', cond: '수박 만들기', stat: 'fruit_top', need: 11 },
   { id: 'mon_fruit5k', game: 'fruit', cond: '5,000점', stat: 'fruit_best', need: 5000 },
   { id: 'mon_box100', game: 'box', cond: '100판 깨기', stat: 'box_cleared', need: 100 },
-  { id: 'mon_box200', game: 'box', cond: '200판 모두 깨기', stat: 'box_cleared', need: 200 },
+  { id: 'mon_box200', game: 'box', cond: '200판 깨기', stat: 'box_cleared', need: 200 },
   { id: 'mon_traffic100', game: 'traffic', cond: '100판 깨기', stat: 'traffic_cleared', need: 100 },
   { id: 'mon_traffic200', game: 'traffic', cond: '200판 깨기', stat: 'traffic_cleared', need: 200 },
   { id: 'mon_wall1', game: 'wall', cond: '첫 승리 (AI 보통 이상 또는 1:1)', stat: 'wall_wins', need: 1 },
