@@ -42,8 +42,10 @@ export class LobbyFullError extends Error {
   }
 }
 
-/** 다른 사람 정보가 도착하기를 기다리는 시간 (ms) */
-const SETTLE_MS = 900;
+/** 다른 사람 정보가 도착하기를 기다리는 가장 긴 시간 (ms). 내 자리가 든 인원 목록이 오면 그때 바로 센다 */
+export const SETTLE_MS = 900;
+/** 내 자리가 든 인원 목록을 받은 뒤 더 기다리는 시간 (ms): 거의 같은 때 들어온 사람의 소식 */
+export const GRACE_MS = 300;
 /** 채널 연결을 기다리는 최대 시간 (ms): 넘으면 인원 확인 없이 들어간다 */
 const JOIN_MS = 6000;
 
@@ -54,8 +56,11 @@ const JOIN_MS = 6000;
 export async function enterLobby(sb: SupabaseClient, me: { id: string; name: string }, seen: number, max = LOBBY_MAX): Promise<RealtimeChannel | null> {
   const ch = sb.channel(LOBBY_CHANNEL, { config: { presence: { key: me.id } } });
   let members: Member[] = [];
+  /** 내 자리가 들어간 인원 목록을 받으면 부른다 (그 전에 들어와 있던 사람은 채널에 들어갈 때 함께 온다) */
+  let seenMe: (() => void) | null = null;
   ch.on('presence', { event: 'sync' }, () => {
     members = Object.entries(ch.presenceState<{ meta: { seen: number } }>()).map(([key, metas]) => ({ key, meta: metas[metas.length - 1]?.meta }));
+    if (members.some((m) => m.key === me.id)) seenMe?.();
   });
   const ok = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), JOIN_MS);
@@ -73,7 +78,18 @@ export async function enterLobby(sb: SupabaseClient, me: { id: string; name: str
     void sb.removeChannel(ch).catch(() => undefined);
     return null;
   }
-  await new Promise((r) => setTimeout(r, SETTLE_MS));
+  // 인원 목록에 내가 보이면 GRACE_MS 만 더 기다렸다 센다 (먼저 있던 사람들은 들어갈 때 이미 받았다. 조금 더 기다리는 것은
+  // 거의 같은 때 들어온 사람의 소식을 받으려고). 목록이 늦어도 SETTLE_MS 뒤에는 센다
+  await new Promise<void>((r) => {
+    const timer = setTimeout(r, SETTLE_MS);
+    seenMe = () => {
+      seenMe = null;
+      clearTimeout(timer);
+      setTimeout(r, GRACE_MS);
+    };
+    if (members.some((m) => m.key === me.id)) seenMe();
+  });
+  seenMe = null;
   if (lobbyPlace(members, me.id) >= max) {
     await sb.removeChannel(ch).catch(() => undefined);
     throw new LobbyFullError(max);

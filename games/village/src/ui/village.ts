@@ -14,6 +14,7 @@ import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '..
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
 import { VillageScene, type SceneData, type SceneHooks } from '../scenes/VillageScene';
 import { flipOf, texKey } from '../scenes/art';
+import { artUrls, releaseArt } from '../scenes/art-files';
 import { kstHour } from '../scenes/sky';
 import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
@@ -1715,8 +1716,41 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     due: () => void (visiting ? null : reload()),
   };
 
+  // 그림 불러오는 중 표시 (마을 땅 자리). 그림은 main.ts 가 로그인 · 마을 읽기 동안 미리 받기 시작했다 (art-files.ts)
+  let loadingEl: HTMLElement | null = document.createElement('div');
+  loadingEl.className = 'field-loading';
+  loadingEl.innerHTML = '<div class="spinner"></div><p>마을 그림 불러오는 중… <b>0%</b></p>';
+  fieldEl.appendChild(loadingEl);
+  // 장면이 생기기 전에는 아래 메뉴 · 목표 · 칭찬 알림을 누를 수 없다 (짓기 · 구경은 장면이 있어야 한다). ← SIA WORLD · ⚙️ 는 그대로
+  root.classList.add('booting');
+  /** 장면이 다 만들어지면 할 일 (?visit= 구경 등) */
+  const afterReady: (() => void)[] = [];
+  const ready = () => {
+    releaseArt();
+    loadingEl?.remove();
+    loadingEl = null;
+    root.classList.remove('booting');
+    for (const f of afterReady.splice(0)) f();
+  };
+  const showLoading = (p: number) => {
+    const b = loadingEl?.querySelector('b');
+    if (b) b.textContent = `${Math.floor(Math.max(0, Math.min(1, p)) * 100)}%`;
+  };
+  let urls: ReadonlyMap<string, string> | undefined;
+  /** 미리 받은 몫 (0 ~ 1): 장면이 나머지를 받는 진행은 그 뒤에 잇는다 */
+  let got = 0;
   const size = () => ({ w: Math.max(120, fieldEl.clientWidth), h: Math.max(120, fieldEl.clientHeight) });
   const boot = () => {
+    try {
+      start();
+    } catch {
+      // 장면을 못 만들면(오래된 기기 · 그림 처리 오류) 표시를 걷고 다시 시도를 보인다
+      if (loadingEl) loadingEl.innerHTML = '<p>마을을 그리지 못했어요.<br/><button class="btn primary" id="reboot">다시 시도</button></p>';
+      loadingEl?.classList.add('failed');
+      loadingEl?.querySelector('#reboot')?.addEventListener('click', () => location.reload());
+    }
+  };
+  const start = () => {
     const { w, h } = size();
     game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -1733,7 +1767,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-    const data: SceneData = { hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide };
+    const data: SceneData = {
+      hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide, artUrls: urls,
+      // 미리 받지 못한 그림은 장면이 받는다: 그 진행은 같은 표시에 (미리 받은 몫 다음)
+      onProgress: (p) => showLoading(got + (1 - got) * p),
+      onReady: ready,
+    };
     game.scene.add('village', VillageScene, true, data);
     game.events.once('poststep', () => {
       scene = game!.scene.getScene('village') as VillageScene;
@@ -1754,7 +1793,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     ro.observe(fieldEl);
   };
   const fonts = document.fonts?.load ? Promise.race([document.fonts.load('24px Jua'), new Promise((r) => setTimeout(r, 1200))]) : Promise.resolve();
-  void fonts.then(boot, boot);
+  // 글꼴과 미리 받은 그림을 같이 기다린다 (그림을 못 받았으면 장면이 원래 주소로 다시 받는다)
+  void Promise.all([fonts.catch(() => undefined), artUrls(showLoading).then((a) => {
+    urls = a.urls;
+    got = a.got;
+    showLoading(got);
+  }, () => undefined)]).then(boot, boot);
 
   // ───────────────────────── 주기적으로 ─────────────────────────
 
@@ -1763,7 +1807,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   sound.playBgm();
   // 랭킹 창(로비 · 다른 게임)의 [구경]으로 들어왔으면 그 마을부터 보여 준다:  ?visit=<사용자 id>
   const wantVisit = new URLSearchParams(location.search).get('visit');
-  if (wantVisit && wantVisit !== user.id) setTimeout(() => startVisit(wantVisit), 600);
+  if (wantVisit && wantVisit !== user.id) afterReady.push(() => setTimeout(() => startVisit(wantVisit), 600));
   paintHud();
   // 받은 칭찬: 들어왔을 때 한 번, 그리고 화면으로 돌아왔을 때
   void loadInbox();

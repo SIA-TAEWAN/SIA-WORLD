@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
-import { BUILDING, BUILDINGS, isGift, isMonument, upgradable, type BuildingType } from '../data/buildings';
+import { BUILDING, BUILDINGS, isGift, isMonument, type BuildingType } from '../data/buildings';
 import { COLOR, MATGO, RACE, ROULETTE, TABLE } from '../theme';
+import { BUBBLE_RES, ripeKey, texKey } from './art-files';
+// 그림 파일 목록 · 이름은 Phaser 없이 쓸 수 있게 art-files.ts 에 있다 (main.ts 가 로그인 · 마을 읽기를 기다리는 동안 미리 받는다)
+export { ART_FILES, BUBBLE_RES, ripeKey, texKey } from './art-files';
 
 /**
  * 그림 파일 (SpriteCook, public/art/<이름>.png): 장면이 먼저 불러오고, 못 불러온 이름만 아래 코드 그림으로 채운다.
@@ -24,36 +27,12 @@ const S = 2;
 type G = Phaser.GameObjects.Graphics;
 const LINE = 3;
 
-/** 건물 그림의 이름. 장식물 · 길은 모습이 하나다 */
-export const texKey = (type: BuildingType, look: number) => `b-${type}-${upgradable(type) ? look : 1}`;
-/** 놓인 건물의 그림 이름: 세로 돌담(dir 1 · 2)은 makeTextures 가 만든 b-stonewall-L / -R */
 /** 좌우를 뒤집어 그리는지: 돌담이 아닌 장식의 dir 1 (돌담의 dir 은 그림이 따로 있다) */
 export const flipOf = (type: BuildingType, dir = 0) => type !== 'stonewall' && dir > 0;
+/** 놓인 건물의 그림 이름: 세로 돌담(dir 1 · 2)은 makeTextures 가 만든 b-stonewall-L / -R */
 export const viewKey = (type: BuildingType, look: number, dir = 0) => (type === 'stonewall' && dir ? `b-stonewall-${dir === 1 ? 'L' : 'R'}` : texKey(type, look));
 /** 건물 그림의 크기 (장면 좌표) */
 export const texSize = (w: number, h: number) => ({ w: w * CELL, h: h * CELL + RISE * w });
-
-/**
- * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
- * 지금은 모든 건물에 그림 파일이 있다 (163 업데이트의 과수원 · 수박밭 · 소품 · 호수 · 특산품 공방 · 상 장식물까지). 코드 그림은 못 불러올 때 쓴다.
- * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
- */
-const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([]);
-/** 익는 건물(수박밭)의 익은 모습 그림 이름 */
-export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
-/** 수확 방울이 있는 자원 (그림 파일 public/art/bubble-<자원>.png, 없으면 코드 그림) */
-export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'] as const;
-/** 그림 파일로 먼저 채우는 텍스처 이름 (public/art/<이름>.png) */
-export const ART_FILES: string[] = [
-  ...BUILDINGS.filter((d) => !NO_FILE.has(d.id)).flatMap((d) => (upgradable(d.id) ? [1, 2, 3] : [1]).map((look) => texKey(d.id, look))),
-  ...(NO_FILE.has('melon') ? [] : [1, 2, 3].map((look) => ripeKey('melon', look))),
-  'site-1', 'site-2', 'tile-yard', 'tile-meadow',
-  'w-wall-1', 'w-wall-2', 'w-post', 'g-tuft', 'g-flowers', 'g-pebbles',
-  ...BUBBLE_RES.map((r) => `bubble-${r}`),
-  'n-pine', 'n-tree', 'n-bamboo', 'n-bush', 'n-rocks', 'n-flowers',
-  // 다음에 열릴 땅 (우거진 풀밭 무늬 · 자물쇠 팻말) · 강화 중인 건물의 비계 · 망치 · 널빤지 · 완성 반짝임. 코드 그림은 없다 (못 불러오면 옅은 띠 / 진행 막대만)
-  'tile-locked', 'g-lock', 'fx-upgrade', 'fx-hammer', 'fx-planks', 'fx-spark',
-];
 
 /** 땅 밖 자연물: 그림 이름 · 칸 너비에 대한 크기 · 고르는 비율 (나무가 대부분, 사이사이 덤불 · 바위 · 들꽃) */
 const NATURE: readonly { key: string; size: number; weight: number }[] = [
