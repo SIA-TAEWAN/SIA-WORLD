@@ -18,7 +18,7 @@
  * 부딪힌 누르기도 기록에 남는다 (하트를 잃은 기록). 빈칸 · 바위를 누른 것은 남지 않는다.
  */
 export const TRAFFIC_RULES = 1;
-export const TRAFFIC_LEVELS = 1;
+export const TRAFFIC_LEVELS = 2;
 
 /** 판 크기 상한 (휴대폰 세로 화면) */
 export const MAX_W = 8;
