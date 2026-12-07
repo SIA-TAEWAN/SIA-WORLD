@@ -42,19 +42,19 @@ import { newVillage, refresh, type Building, type VillageState } from '../game/r
  */
 const MAP = [
   //0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
-  'tr .. tr LB LB LB LB .. tr .. .. tr KL KL KL DR DR BW BW ..', // 0
-  '.. LB LB LB .. LB LB md tw SH ## tw mc QR QR .. QR QR QR ..', // 1
-  'tr zf .. LK ## .. pa pl .. ## ## .. PT PT .. QR QR QR .. sw', // 2
-  'g2 LB LB ## ## LB .. .. m6 == == m7 sw sw sw .. .. QR QR sw', // 3
-  'sw sw sw .. == sw sw sw fl == == fl HG HG ps == sw sw sw ..', // 4
-  'HS HS HS .. == HS HS .. m8 == == m9 .. tr fl == fl g7 fl tr', // 5
-  'g9 .. .. .. == .. .. wl fl == == fl gc pn pn == PV ## .. fl', // 6
-  'HS HS .. ga == HS HS HS m0 == == m1 .. fl .. == ## ## .. ..', // 7
-  '.. .. .. ln == zj zl .. == == == == .. .. bn == .. ln bn tr', // 8
-  '.. HS HS .. == JR JR JR == HL ## == g4 m2 m3 == g8 .. m4 m5', // 9
-  'tr zc wl fl == g5 JR tr == ## ## == .. fl .. == .. fl gt ..', // 10
-  '.. == == == == == == == == == == == == == == == == == == ..', // 11
-  '.. sd zs .. .. sd .. .. ln == == ln wd .. .. == WM WM WM ..', // 12
+  'tr mt tr LB LB LB LB .. tr mu .. tr KL KL KL DR DR BW BW mv', // 0
+  '.. LB LB LB mw LB LB md tw SH ## tw mc QR QR .. QR QR QR mx', // 1
+  'tr zf .. LK ## my pa pl .. ## ## mz PT PT .. QR QR QR n0 sw', // 2
+  'g2 LB LB ## ## LB .. n1 m6 == == m7 sw sw sw .. n2 QR QR sw', // 3
+  'sw sw sw .. == sw sw sw fl == == fl HG HG ps == sw sw sw n3', // 4
+  'HS HS HS .. == HS HS n4 m8 == == m9 .. tr fl == fl g7 fl tr', // 5
+  'g9 n5 .. n6 == .. n7 wl fl == == fl gc pn pn == PV ## .. fl', // 6
+  'HS HS n8 ga == HS HS HS m0 == == m1 .. fl n9 == ## ## .. na', // 7
+  '.. nb .. ln == zj zl nc == == == == .. nd bn == .. ln bn tr', // 8
+  'ne HS HS .. == JR JR JR == HL ## == g4 m2 m3 == g8 nf m4 m5', // 9
+  'tr zc wl fl == g5 JR tr == ## ## == .. fl ng == .. fl gt nh', // 10
+  '.. == == == == == == == == == == == == == == == == == == ni', // 11
+  '.. sd zs nj .. sd nk .. ln == == ln wd nl .. == WM WM WM nm', // 12
   'sc PD PD PD PD sc hy hy .. == == .. g6 MK gb == ST ST ST ..', // 13
   'sc PD PD PD PD sc hy g1 ln == == ln WM WM WM == .. g0 .. sw', // 14
   '.. .. .. == == == == == == == == == == == == == ST ST ST sw', // 15
@@ -79,8 +79,8 @@ const CODES: Record<string, BuildingType> = {
   '==': 'road',
   // 주민 선물: g0 … gb = 십이지 순서 (쥐 … 돼지), gc = 고양이
   ...Object.fromEntries(RESIDENT_IDS.map((id, i) => [`g${i.toString(16)}`, `gift_${id}`])),
-  // 기념물: m0 … m9 · ma … ml = monuments.ts 의 순서 (36진수 한 글자)
-  ...Object.fromEntries(MONUMENTS.map((m, i) => [`m${i.toString(36)}`, m.id])),
+  // 기념물: m0 … m9 · ma … mz = monuments.ts 의 순서 (36진수 한 글자), 37번째부터 n0 … (2026-12-07 에 더한 30종은 mt … mz · n0 … nm, 빈 칸에 흩어 놓았다)
+  ...Object.fromEntries(MONUMENTS.map((m, i) => [i < 36 ? `m${i.toString(36)}` : `n${(i - 36).toString(36)}`, m.id])),
 };
 
 /** 지도에 적힌 것들: 종류와 왼쪽 위 칸 (마을 회관이 맨 앞, 나머지는 위에서 아래 · 왼쪽에서 오른쪽) */

@@ -15,7 +15,7 @@ import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
  *   · 권한 (security definer · revoke / grant · RLS)
  * 를 본다. 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql', '165_village_review.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql', '165_village_review.sql', '20261207032041_village_monuments_more.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
@@ -148,7 +148,7 @@ describe('SQL 에 남은 목록 · 표가 게임 데이터와 같다', () => {
     expect(sql).toContain(`land_stage int not null default 0 check (land_stage between 0 and ${LAND_SIZES.length - 1})`);
   });
 
-  it('기념물 (053 · 081 · 099): 목록 · 다른 게임의 기록은 읽기만', () => {
+  it('기념물 (053 · 081 · 099 · 20261207 더하기): 목록 · 다른 게임의 기록은 읽기만', () => {
     expect(rows('_village_monument_defs')).toEqual(MONUMENTS.map((m, i) => [m.id, i + 1, m.stat, m.need]));
     // 기념물은 지을 수 없는 장식물이고 (열리는 레벨 99), 번영도 점수가 장식물보다 높다
     const best = Math.max(...BUILDINGS.filter((d) => d.kind === 'deco' && !isReward(d.id)).map((d) => d.points));
@@ -165,7 +165,10 @@ describe('SQL 에 남은 목록 · 표가 게임 데이터와 같다', () => {
     expect(st).toContain("if to_regclass('public.defense_stages') is not null then");
     // 다른 게임의 표 · 함수가 하나 없어도 나머지는 읽는다 (그 기록만 0)
     for (const t of ['player_points', 'volleyball_rankings', 'race_records', 'survival_profiles', 'wallet_logs', 'roulette_bets', 'charge_profiles', 'charge_endless', 'finger_profiles', 'finger_tower',
-      'twelve_keys', 'twelve_maps', 'twelve_tower', 'daily_scores', 'race_weekly']) {
+      'twelve_keys', 'twelve_maps', 'twelve_tower', 'daily_scores', 'race_weekly',
+      // 2026-12-07 village_monuments_more: 나중에 나온 게임 15개
+      'tower_profiles', 'card_heroes', 'ace_profiles', 'pang_profiles', 'block_bests', 'swipe_bests', 'fruit_bests', 'box_profiles', 'traffic_profiles',
+      'wall_rankings', 'nyang_profiles', 'walk_profiles', 'bubble_profiles', 'war_profiles', 'dungeon_profiles']) {
       const at = st.indexOf(`public.${t}`);
       expect(at, t).toBeGreaterThan(0);
       expect(st.slice(at, st.indexOf('end;', at)), t).toContain('exception when undefined_table');

@@ -11,7 +11,7 @@ export const texKey = (type: BuildingType, look: number) => `b-${type}-${upgrada
 export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
 /**
  * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
- * 지금은 모든 건물에 그림 파일이 있다 (163 업데이트의 과수원 · 수박밭 · 소품 · 호수 · 특산품 공방 · 상 장식물까지). 코드 그림은 못 불러올 때 쓴다.
+ * 지금은 모든 건물 · 기념물에 그림 파일이 있어 비어 있다 (코드 그림은 못 불러올 때 쓴다). 2026-12-07 에 더한 기념물 30종도 SpriteCook 그림(시트 monG ~ monK)이 있다.
  * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
  */
 const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([]);
