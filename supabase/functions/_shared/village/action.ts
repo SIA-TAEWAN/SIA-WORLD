@@ -5,14 +5,14 @@
  *   runAction(state, 'build', ['paddy', 6, 6], t, ctx) → { state, out: { id }, spend }
  *     state  규칙이 돌려준 새 상태 (번영도까지 다시 센 것. 서버가 village_commit 으로 저장한다)
  *     out    답에 state 와 함께 실을 것 (예전 RPC 답의 덧붙인 칸: build → id · harvest → harvest · sell → sold · request_done → gift · monuments → stats · claim_goal → claimed)
- *     spend  이번 동작으로 쓴 시아코인 { n, ref } (특별 건물 'special:<종류>' · 땅 넓히기 'land:<새 단계>') — 지갑은 SQL(_spend_sia_coin)이 줄인다
+ *     spend  이번 동작으로 쓴 해피코인 { n, ref } (특별 건물 'special:<종류>' · 땅 넓히기 'land:<새 단계>') — 지갑은 SQL(_spend_sia_coin)이 줄인다
  *   ctx.newId  새 건물의 id (서버는 crypto.randomUUID — village_buildings.id 가 uuid 다)
  *   ctx.stats  다른 게임의 기록 (_village_game_stats, 기념물 조건). village_load 가 state · monuments 동작일 때만 읽어 준다
  *   ctx.me     내 사용자 id (praise 의 'self' 거절에만 쓴다)
  * praise(받는 사람 id): 내 마을만 바꾼다 (마무리 · 엽전 + · 오늘 칭찬한 마을). 받는 쪽 기록(칭찬 수 · 번영도 · version)은
  *   SQL village_praise_commit 이 저장과 함께 한다 (148). 거기서만 알 수 있는 거절: 'no village' (그런 마을이 없음)
  * 규칙이 거절하면 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
- * 관리자 계정의 '들어올 때 엽전 · 시아코인 1만'(state(true))은 규칙이 아니라 SQL(village_commit 의 p_entry)이 한다.
+ * 관리자 계정의 '들어올 때 엽전 · 해피코인 1만'(state(true))은 규칙이 아니라 SQL(village_commit 의 p_entry)이 한다.
  */
 import { noStats, type GameStats } from './monuments.ts';
 import {
@@ -168,7 +168,7 @@ export interface ActionResult {
   /** 서리: 규칙이 바꾼 상대 마을 (번영도까지 다시 센 것. 그 밖의 동작은 null) */
   other: VillageState | null;
   out: Out;
-  /** 쓴 시아코인 (없으면 null) */
+  /** 쓴 해피코인 (없으면 null) */
   spend: { n: number; ref: string } | null;
 }
 
@@ -187,7 +187,7 @@ export function runAction(st0: VillageState, name: string, args: readonly unknow
   const paid = st0.sia - st.sia;
   let spend: ActionResult['spend'] = null;
   if (paid > 0) {
-    // 시아코인을 쓰는 동작은 둘뿐 — 기록 번호(ref)는 지운 예전 RPC 가 쓰던 것과 같은 모양이다 (예전에 쓴 기록과도 이어진다: 한 번 쓴 ref 는 다시 못 쓴다, _spend_sia_coin 'already spent')
+    // 해피코인을 쓰는 동작은 둘뿐 — 기록 번호(ref)는 지운 예전 RPC 가 쓰던 것과 같은 모양이다 (예전에 쓴 기록과도 이어진다: 한 번 쓴 ref 는 다시 못 쓴다, _spend_sia_coin 'already spent')
     if (name === 'build') spend = { n: paid, ref: `special:${String(args[0])}` };
     else if (name === 'expand') spend = { n: paid, ref: `land:${st.profile.landStage}` };
     else throw new Error(`${name} spent sia coins`);

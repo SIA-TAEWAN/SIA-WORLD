@@ -1,6 +1,6 @@
 /**
  * 시아벽바둑 SQL(20261205143037_wall.sql)을 실제 Postgres(PGlite)에서 확인한다: 모든 마이그레이션을 올린 뒤
- * 열림 확인 · 권한 · 낙관적 잠금 · 기록(승패 · 시아코인 · 무승부 · 20초 · 쉬움 · 하루 30판) · 랭킹 뷰.
+ * 열림 확인 · 권한 · 낙관적 잠금 · 기록(승패 · 해피코인 · 무승부 · 20초 · 쉬움 · 하루 30판) · 랭킹 뷰.
  *   npm run pgcheck -- <pg 폴더>   (<pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더)
  */
 import { readFileSync, readdirSync } from 'node:fs';
@@ -112,13 +112,13 @@ const p1 = await finished('pvp', null, b, result(0));
 const r1 = await rec(p1);
 ok(r1.status === 'done', `1:1 기록 (${JSON.stringify(r1)})`);
 ok((await stats(a)).wins === 1 && (await stats(b)).losses === 1, '이긴 사람 승 +1, 진 사람 패 +1');
-ok((await coins(a)) === 1, '시아코인 +1 (이긴 사람)');
+ok((await coins(a)) === 1, '해피코인 +1 (이긴 사람)');
 ok((await rec(p1)).status === 'none', '같은 판은 한 번만');
 const p2 = await finished('pvp', null, b, result(1, 'leave'));
 await db.query(`delete from public.sia_coin_logs where user_id in ($1, $2)`, [a, b]); // 15초 안 중복 막기를 피해서
 await rec(p2);
 ok((await stats(b)).wins === 1 && (await stats(a)).losses === 1, '나간 사람(방장) 패, 남은 사람 승');
-ok((await coins(a)) === 0 && (await coins(b)) === 1, '나간 사람은 시아코인 없음');
+ok((await coins(a)) === 0 && (await coins(b)) === 1, '나간 사람은 해피코인 없음');
 ok((await rec(await finished('pvp', null, b, result(null)))).status === 'draw', '무승부는 기록 없음');
 ok((await rec(await finished('pvp', null, b, result(0), 10))).status === 'short', '20초 안에 끝난 판은 기록 없음');
 ok((await rec(await finished('ai', 'easy', null, result(0)))).status === 'easy', 'AI 쉬움은 기록 없음');

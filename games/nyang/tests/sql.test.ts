@@ -80,16 +80,16 @@ describe('남은 SQL 이 규칙 · 데이터와 같다', () => {
     expect(pr).toContain("raise exception 'self'");
     expect(pr).toContain("raise exception 'already praised'");
     expect(pr).toContain("raise exception 'praise limit'");
-    // 칭찬은 엽전 · 시아코인을 주고받지 않는다
+    // 칭찬은 엽전 · 해피코인을 주고받지 않는다
     expect(pr).not.toMatch(/_grant_sia_coin|_nyang_add|coins/);
     expect(sql).toContain('create policy nyang_praises_read_own on public.nyang_praises for select using (auth.uid() = from_user_id or auth.uid() = to_user_id);');
   });
 
-  it('한국 날짜 · 시아코인 받기 · 쓰기 · 낙관적 잠금 · love_at', () => {
+  it('한국 날짜 · 해피코인 받기 · 쓰기 · 낙관적 잠금 · love_at', () => {
     expect(body('_nyang_day')).toContain('floor((p_t - 1767193200)::numeric / 86400)::int');
     expect(kstDay(1767193200)).toBe(0);
     expect(kstDay(1767193199)).toBe(-1);
-    // 시아코인: 게임 id 'nyang'
+    // 해피코인: 게임 id 'nyang'
     expect(body('_nyang_pay')).toContain("public._grant_sia_coin(p_user, 'nyang', 'care:' || (pr.sia_paid + 1))");
     const cm = body('nyang_commit');
     expect(cm).toContain("public._spend_sia_coin(p_user, p_spend, 'nyang', 'buy:' || (p->>'buySeq'))");
@@ -128,7 +128,7 @@ describe('남은 SQL 이 규칙 · 데이터와 같다', () => {
   });
 });
 
-describe('SIA WORLD 연결', () => {
+describe('HAPPY WORLD 연결', () => {
   const shared = (f: string) => readFileSync(new URL(`../../../shared/${f}`, import.meta.url), 'utf8');
   it('games.js · presence.js · ranking-dialog.js · deploy.yml · 배경음 폴더에 nyang', () => {
     expect(shared('games.js')).toMatch(/id: 'nyang'[\s\S]*?path: 'games\/nyang\/', image: 'shared\/images\/card-nyang.png', open: false/);

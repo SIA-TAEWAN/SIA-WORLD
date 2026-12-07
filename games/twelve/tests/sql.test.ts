@@ -153,7 +153,7 @@ describe('139: 규칙 한 벌 — Edge Function twelve-action', () => {
     expect(body('twelve_commit')).toContain("if pr.version <> p_version then raise exception 'conflict'; end if;");
     expect(body('twelve_commit')).toContain('version = version + 1');
   });
-  it('저장은 규칙 밖의 일만: 시아코인 · 대원 검사 · 관리자 1만 (예전 SQL 도우미를 그대로 부른다)', () => {
+  it('저장은 규칙 밖의 일만: 해피코인 · 대원 검사 · 관리자 1만 (예전 SQL 도우미를 그대로 부른다)', () => {
     const c = body('twelve_commit');
     expect(c).toContain("sia := public._grant_sia_coin(p_user, 'twelve', ref) or sia;");
     expect(c).toContain('perform public._twelve_check_hero(p_user, ');
@@ -192,7 +192,7 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
     for (const l of of(t, 'twelve_commit').split('\n')) expect(lines.has(l), l).toBe(true);
     expect(now).toContain("if run_done is not null then perform public._mark_play(p_user, 'twelve', run_done); end if;");
     expect(now).toContain("if tower_done is not null then perform public._mark_play(p_user, 'twelve', 'tower:' || tower_done); end if;");
-    // 시아코인(_grant_sia_coin) 다음에 적어야 코인을 받은 맵 판에 표시가 따로 생기지 않는다
+    // 해피코인(_grant_sia_coin) 다음에 적어야 코인을 받은 맵 판에 표시가 따로 생기지 않는다
     expect(now.indexOf('_mark_play')).toBeGreaterThan(now.indexOf('_grant_sia_coin'));
     const file = read('20261207074528_twelve_play_mark.sql');
     expect(file).toContain('revoke all on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean) from public, anon, authenticated;');
@@ -220,7 +220,7 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
       "sim = case when (x ->> 'done')::boolean then null when jsonb_typeof(x -> 'sim') = 'object' then x -> 'sim' else sim end",
       'insert into public.twelve_tower_runs (user_id, hero, seed, coin_pct, start_floor, floor, base_time, played, started_at, floor_at, sim)',
     ]) expect(now).toContain(line);
-    // 시아코인 · 잠금은 139 와 같은 줄
+    // 해피코인 · 잠금은 139 와 같은 줄
     for (const line of ["sia := public._grant_sia_coin(p_user, 'twelve', ref) or sia;", "if pr.version <> p_version then raise exception 'conflict'; end if;", 'version = version + 1']) {
       expect(now).toContain(line);
       expect(of(sql139, 'twelve_commit')).toContain(line);

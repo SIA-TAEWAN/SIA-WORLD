@@ -235,7 +235,7 @@ ok((await err(b, `select public.bubble_join('${du.run}', 'rat') r`)).includes('s
 const sr = await as(null, 'select nickname, score, round, place from public.bubble_solo_ranking order by place');
 ok(sr.length === 1 && sr[0].nickname === 'bubblea', `혼자 랭킹 (로그인 안 해도, 둘이 한 판은 안 들어감) ${JSON.stringify(sr)}`);
 const coinLogs = (await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'bubble' and user_id = $1`, [b])).rows[0] as Row;
-ok(coinLogs.n === 1, '시아코인 기록 게임 id bubble');
+ok(coinLogs.n === 1, '해피코인 기록 게임 id bubble');
 
 // 권한
 ok((await call(a, `select public.bubble_finish_verified('${a}', '${du.run}', 0, 0, null, '', true, '{}'::jsonb) r`)).error?.includes('permission') === true, '사용자는 bubble_finish_verified 못 부름');

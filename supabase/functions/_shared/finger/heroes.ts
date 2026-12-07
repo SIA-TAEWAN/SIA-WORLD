@@ -5,7 +5,7 @@
 
 /** 십이지 대원 12종 (지역을 깨면 합류하는 순서) */
 export const HERO_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'] as const;
-/** 지역 합류 규칙 밖의 추가 대원 (고양이 = 13번째 대원. 시아코인으로 계정마다 한 번 연다 — 071_characters.sql) */
+/** 지역 합류 규칙 밖의 추가 대원 (고양이 = 13번째 대원. 해피코인으로 계정마다 한 번 연다 — 071_characters.sql) */
 export const EXTRA_HERO_IDS = ['cat'] as const;
 /** 고를 수 있는 대원 전체 (십이지 12 + 추가) */
 export const ALL_HERO_IDS = [...HERO_IDS, ...EXTRA_HERO_IDS] as const;
@@ -60,7 +60,7 @@ export interface HeroDef {
   specialName: string;
   /** 필살기 충전 턴 (판 전체 턴 기준: 누가 쏘든 한 턴 끝날 때마다 1씩 찬다) */
   charge: number;
-  /** 0 = 처음부터, n = n지역 5번째 스테이지를 깨면 합류, -1 = 지역 합류 밖 (추가 대원: 시아코인으로 연다) */
+  /** 0 = 처음부터, n = n지역 5번째 스테이지를 깨면 합류, -1 = 지역 합류 밖 (추가 대원: 해피코인으로 연다) */
   unlockRegion: number;
 }
 

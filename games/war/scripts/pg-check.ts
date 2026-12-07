@@ -1,7 +1,7 @@
 /**
  * 156_war.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * war_state · war_start (난이도 · 진영 · 장군 · 고양이) · war_save / war_load · (war-finish 가 하는 일: 규칙으로 다시 돌리기 → war_finish_verified) ·
- * 별 · 어려움 최단 턴 · 시아코인 · 1:1 승수 기록 · 고양이 조건 · 랭킹 뷰 · 권한.
+ * 별 · 어려움 최단 턴 · 해피코인 · 1:1 승수 기록 · 고양이 조건 · 랭킹 뷰 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)

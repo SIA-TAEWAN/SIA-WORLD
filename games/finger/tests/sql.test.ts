@@ -52,7 +52,7 @@ describe('SQL 표', () => {
       expect(HEROES[id].unlockRegion).toBe(-1);
       expect(rowsIn('_finger_heroes').some((l) => l.startsWith(`('${id}'`))).toBe(false);
     }
-    // 추가 대원은 시아코인으로 연 사람만 (owned_characters, 071) · 프로필에 owned 로 준다
+    // 추가 대원은 해피코인으로 연 사람만 (owned_characters, 071) · 프로필에 owned 로 준다
     expect(block('_finger_unlocked')).toContain('|| public._finger_owned(p_user)');
     expect(block('_finger_owned')).toContain("from public.owned_characters o where o.user_id = p_user and o.game = 'finger' and o.character_id = e.id");
     expect(block('finger_start')).toContain("perform public._check_character(me, x, 'finger');");
@@ -75,8 +75,8 @@ describe('SQL 표', () => {
     expect(Number(c071.slice(i).match(/when 'cat' then (\d+)/)?.[1])).toBe(CAT_PRICE);
     const shared = readFileSync(new URL('../../../shared/characters.js', import.meta.url), 'utf8');
     expect(Number(shared.match(/CHARACTER_PRICE = \{ cat: (\d+) \}/)?.[1])).toBe(CAT_PRICE);
-    expect(shared).toContain("unlockLabel = (id) => `시아코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`");
-    expect(UNLOCK_LABEL).toBe(`시아코인 ${CAT_PRICE}개로 열기`);
+    expect(shared).toContain("unlockLabel = (id) => `해피코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`");
+    expect(UNLOCK_LABEL).toBe(`해피코인 ${CAT_PRICE}개로 열기`);
     // 시아핑거 게임 id 가 공용 목록에 있다
     expect(readFileSync(new URL('../../../supabase/migrations/071_characters.sql', import.meta.url), 'utf8')).toMatch(/_character_games\(\)[\s\S]*'finger'/);
   });
@@ -211,7 +211,7 @@ describe('SQL 표', () => {
     }
   });
 
-  it('finger_profile 102 는 067 을 그대로 옮기고 관리자 갈래(엽전 · 시아코인 1만)만 더한다 (권한 줄까지 같다)', () => {
+  it('finger_profile 102 는 067 을 그대로 옮기고 관리자 갈래(엽전 · 해피코인 1만)만 더한다 (권한 줄까지 같다)', () => {
     const fnOf = (f: string) => {
       const t = readFileSync(new URL(`../../../supabase/migrations/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
       const i = t.lastIndexOf('create or replace function public.finger_profile()');
@@ -228,7 +228,7 @@ describe('SQL 표', () => {
     expect(admin).toContain('update public.finger_profiles set coins = 10000 where user_id = me;');
     expect(admin).toContain('perform public._ensure_wallet(me);');
     expect(admin).toContain('update public.wallets set sia_coins = 10000 where user_id = me;');
-    // 바꾸는 것은 엽전 열과 시아코인뿐
+    // 바꾸는 것은 엽전 열과 해피코인뿐
     expect(admin.match(/update public\.\w+ set \w+ = /g)).toEqual(['update public.finger_profiles set coins = ', 'update public.wallets set sia_coins = ']);
     expect(now).toContain('language plpgsql security definer set search_path = public as $$');
     expect(now).toContain('revoke all on function public.finger_profile() from public, anon;');

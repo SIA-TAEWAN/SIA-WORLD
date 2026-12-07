@@ -188,7 +188,7 @@ export function startApp(opts: AppOpts) {
     $('game').classList.add('hidden'); $('home').classList.remove('hidden');
     bgm('main');
     renderHome();
-    // 보관했던 판을 보내고 (이미 서버에 들어간 판이어도) 최고 점수 · 시아코인을 서버 값으로 다시 맞춘다
+    // 보관했던 판을 보내고 (이미 서버에 들어간 판이어도) 최고 점수 · 해피코인을 서버 값으로 다시 맞춘다
     void api.flush().finally(() => void refreshInfo());
   }
   async function refreshInfo() {
@@ -216,7 +216,7 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
-      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      toast(e instanceof ApiError && e.message === 'game closed' ? '지금은 닫혀 있는 게임이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
@@ -278,7 +278,7 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       why = e instanceof ApiError ? e.message : 'error';
     }
-    // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 시아코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
+    // 화면을 떠났어도(메인 · 다시 하기) 최고 점수 · 해피코인은 먼저 맞춘다 (다음 판의 '최고 기록!' 기준)
     if (res) {
       info = { ...info, best: res.best, weekBest: res.weekBest, siaCoins: res.siaCoins, topFruit: Math.max(info.topFruit, res.topFruit) };
       if (res.missions) {
@@ -324,7 +324,7 @@ export function startApp(opts: AppOpts) {
     else if (why === 'old rules') rankLine = '<div class="note bad">새 버전이 있어요. 새로고침하면 다음 판부터 기록돼요</div>';
     else if (why) rankLine = '<div class="note bad">이 판은 기록되지 않았어요</div>';
     else rankLine = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 다시 보낼게요</div>';
-    const coin = res?.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    const coin = res?.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
     // 하루 미션 · 수박 보너스: 서버가 이 판을 센 결과 (확인 못 한 판이면 지금까지의 진행)
     const mv = waiting ? null : (res?.missions ?? (missions ? { ...missions, gained: 0, newly: [], melonGained: 0 } : null));
     const mis = (waiting ? '' : melonGainHtml(res?.missions ?? null)) + (mv ? missionsHtml(mv, true) : '');
@@ -382,7 +382,7 @@ export function startApp(opts: AppOpts) {
       // 수박 둘이 합쳐져 사라짐
       melonFx(ev.x, ev.y, '수박 팡!', 62, 1.2);
       sfx('fruitMelon', { rate: 1.2 });
-      // 수박 팡 보너스: 오늘 한도가 남았으면 '+10 🪙' (미리 셈 — 시아코인은 판이 끝나 서버가 받을 때)
+      // 수박 팡 보너스: 오늘 한도가 남았으면 '+10 🪙' (미리 셈 — 해피코인은 판이 끝나 서버가 받을 때)
       if (watch.melonPaid(++popsSeen)) {
         fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 10} 🪙`, BOX_W / 2, BOX_H * 0.6 + 52, 30, GOLD_LIGHT, 'melonCoin', 0.9));
         sfx('coin', { delay: 350 });

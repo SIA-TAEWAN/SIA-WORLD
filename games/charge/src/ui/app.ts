@@ -184,7 +184,7 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
     // 개발용 ?local=1&all=1: 모든 스테이지·대장을 연 상태로 본다 (저장하지 않음)
     profile = { ...profile, coins: Math.max(profile.coins, 99999), stages: Object.fromEntries(STAGES.map((s) => [s.id, 3])) };
   }
-  // 고양이(이 게임에서 시아코인으로 여는 대장): 들어올 때 한 번 (못 읽으면 잠긴 것으로 시작),
+  // 고양이(이 게임에서 해피코인으로 여는 대장): 들어올 때 한 번 (못 읽으면 잠긴 것으로 시작),
   // 다른 기기에서 열었을 수 있으니 화면이 다시 보이면 또 묻는다 (못 읽으면 가진 목록을 그대로 둔다)
   applyOwned(LOCAL_MODE ? DEV_OWNED : ((await loadOwnedCharacters()) ?? []));
   if (!LOCAL_MODE) {
@@ -232,7 +232,7 @@ function applyOwned(ids: string[] | null) {
 }
 
 let buying = false;
-/** 고양이 열기 (시아코인). 테스트 모드는 서버 없이 바로 연다 */
+/** 고양이 열기 (해피코인). 테스트 모드는 서버 없이 바로 연다 */
 async function unlockCat(btn: HTMLButtonElement) {
   if (buying) return;
   buying = true;
@@ -285,7 +285,7 @@ export function showMain() {
   if (!open.includes(leader)) leader = open[0] ?? 'rat';
   const eOpen = endlessOpen(profile);
   const root = screen(`
-    <div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><div class="spacer"></div><div class="pills">${starPill()}${coinsPill()}</div></div>
+    <div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><div class="spacer"></div><div class="pills">${starPill()}${coinsPill()}</div></div>
     ${hasArt('main') ? `<img class="hero" src="${artUrl('main')}" alt="" />` : ''}
     <div class="title"><h1>시아돌격대</h1><p>숫자 문을 골라 대원을 불리고 요괴를 뚫어라!</p></div>
     <div class="card">
@@ -293,7 +293,7 @@ export function showMain() {
       <div class="leaders">${LEADERS.map((l) => {
         const ok = open.includes(l.id);
         // 고를 수 있는지는 leadersOf(profile) 한 곳에서 정한다 (고양이 잠금은 progress.ts 의 extraOpen)
-        // 잠긴 고양이는 눌러서 특성을 볼 수 있게 disabled 로 두지 않고, 옆에 "시아코인으로 열기" 버튼을 둔다 (게임마다 따로 연다)
+        // 잠긴 고양이는 눌러서 특성을 볼 수 있게 disabled 로 두지 않고, 옆에 "해피코인으로 열기" 버튼을 둔다 (게임마다 따로 연다)
         const tile = `<button class="leader ${l.id === leader ? 'on' : ''} ${ok ? '' : 'locked'} ${l.extra ? 'extra' : ''}" data-id="${l.id}" ${ok || l.extra ? '' : 'disabled'}>
             <img src="${zodiacFaceUrl(l.id)}" alt="${l.nick}" /><b>${l.nick}</b>${ok ? '' : `<em>🔒${l.extra ? '' : ` ${l.unlockRegion}지역`}</em>`}
           </button>`;
@@ -990,7 +990,7 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
         <div><span>가장 많았을 때</span><b>${s.peak.toLocaleString()}</b></div>
         <div><span>쓰러뜨린 요괴</span><b>${s.kills.toLocaleString()}</b></div>
         ${r ? `<div><span>엽전</span><b class="coin">+${r.coins}${r.first ? ' (첫 클리어)' : ''}</b></div>` : ''}
-        ${r?.siaCoin ? `<div><span>시아코인</span><b class="coin">+1</b></div>` : ''}
+        ${r?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${r && r.newLeaders.length ? `<div class="new-leaders">${r.newLeaders.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${leaderOf(id).nick} 대장이 합류했어요!</span>`).join('')}</div>` : ''}
       ${newFoes.length ? `<p class="new-foes"><span>📖 도감에 새로 적었어요</span>${newFoes.map((id) => `<i>${foeImg(codexEntry(id), true)}</i>`).join('')}</p>` : ''}

@@ -235,7 +235,7 @@ export function replayTarget(seed: number, players: number, log: unknown): { sco
   return { score: me.damageDealt, hits: me.hits ?? 0, turns: r.turns, done: r.winner !== null };
 }
 
-// ---------- AI 1:1 (보통 · 어려움, 게임 모드 일반 — 전적 · 시아코인에 반영되는 판, 187_tank_ai_verify.sql) ----------
+// ---------- AI 1:1 (보통 · 어려움, 게임 모드 일반 — 전적 · 해피코인에 반영되는 판, 187_tank_ai_verify.sql) ----------
 
 /** AI 판 설정 = ai_matches.seed + setup (tank_ai_start 가 적는다) */
 export interface AiGame {

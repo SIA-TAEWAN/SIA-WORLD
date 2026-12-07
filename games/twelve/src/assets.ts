@@ -1,6 +1,6 @@
 import type { HeroId } from './data/heroes';
 
-/** SIA WORLD 최상위 (games/twelve/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/twelve/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지 전신 그림 (shared/images/zodiac/full). 12종 모두 오른쪽을 본다. 고양이는 아직 그림이 없다 → 호출하는 쪽이 글자 그림으로 */
 export const heroFullUrl = (id: HeroId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;

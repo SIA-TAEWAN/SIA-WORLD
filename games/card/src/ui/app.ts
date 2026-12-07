@@ -242,7 +242,7 @@ function uploadRun() {
   const p = ctx.api
     .upload(ctx.runId, run.log)
     .then((res) => {
-      if (res?.newCoins) toast(`시아코인 +${res.newCoins}`, 2200);
+      if (res?.newCoins) toast(`해피코인 +${res.newCoins}`, 2200);
       // 숨은 4막으로 가는 판은 4막 시작 업로드가 클리어로 셈한다 — 판 끝 결과 화면에는 안 나오니 여기서 알린다
       if (res?.cleared && !res.over && res.mastery > before) toast(`숙련 ${res.mastery}단계가 열렸어요!`, 2600);
       return res;
@@ -389,7 +389,7 @@ function showTitle() {
   const best = ctx.state?.endless;
   const s = screen(
     `
-    <div class="bar"><a class="back" href="${worldHome()}">← SIA WORLD</a><span class="spacer"></span><span class="nick">${esc(ctx.user?.nickname ?? '테스트 대원')}</span><button class="icon-btn" id="sound" aria-label="소리 설정" title="소리 설정">⚙️</button></div>
+    <div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span><span class="nick">${esc(ctx.user?.nickname ?? '테스트 대원')}</span><button class="icon-btn" id="sound" aria-label="소리 설정" title="소리 설정">⚙️</button></div>
     <div class="title"><h1>시아카드배틀</h1><p>십이지 영웅으로 카드 덱을 키우며 요괴를 물리쳐요</p></div>
     ${titleStage()}
     <div class="btns">
@@ -444,7 +444,7 @@ function showTitle() {
   on(s, '#practice', () => showPracticeMenu());
 }
 
-/** 오늘의 도전: 그날 모두 같은 영웅 · 지도 · 보상 (시아코인 · 숙련 · 도감 없음, 하루 첫 판만 기록) */
+/** 오늘의 도전: 그날 모두 같은 영웅 · 지도 · 보상 (해피코인 · 숙련 · 도감 없음, 하루 첫 판만 기록) */
 async function showDailyIntro() {
   if (!LOCAL_MODE && !ctx.state) {
     await ctx.ready;
@@ -464,7 +464,7 @@ async function showDailyIntro() {
         <div><b>${esc(h.name)}</b> <span class="soft">${h.animal} · 체력 ${h.hp}</span><p class="passive"><em>패시브</em> ${esc(h.passive)}</p></div></div>
     </div>
     <div class="card"><h3>점수</h3><p>올라간 칸×10 + 정예×30 + 보스×100 + 남은 체력</p>
-      <p class="soft">판이 끝나면(쓰러지거나 엔딩) 기록돼요. <b>하루 첫 판만</b> 순위에 들어가요. 시아코인 · 숙련 · 도감은 없어요.</p>
+      <p class="soft">판이 끝나면(쓰러지거나 엔딩) 기록돼요. <b>하루 첫 판만</b> 순위에 들어가요. 해피코인 · 숙련 · 도감은 없어요.</p>
       ${played && !cont ? '<p class="warn">오늘은 이미 도전했어요. 다시 해도 순위에는 첫 판만 남아요.</p>' : ''}</div>
     <div class="grow"></div>
     ${cont ? `<button class="btn primary big" id="cont">이어하기 <small>${esc(cont)}</small></button>` : ''}
@@ -643,7 +643,7 @@ function startPractice(foes: string[], kind: 'battle' | 'elite' | 'boss') {
 
 // ---------- 영웅 고르기 ----------
 
-/** 고를 수 있는 영웅: 고양이는 이 게임에서 시아코인으로 연 사람만 (테스트 모드는 모두) */
+/** 고를 수 있는 영웅: 고양이는 이 게임에서 해피코인으로 연 사람만 (테스트 모드는 모두) */
 const canPickHero = (id: string) => {
   const h = heroDef(id);
   return h.ready && (!h.locked || LOCAL_MODE || !!ctx.owned?.includes(id));
@@ -676,7 +676,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
             .join('')}</div>
           <p class="soft">${lv === 0 ? '기본 규칙' : MASTERY.slice(0, lv).map((m) => `${m.lv} ${m.text}`).join(' · ')}${open < MASTERY_OPEN ? '' : ' · 6~10단계는 준비 중'}</p></div>`
         : '';
-    const lockLine = h.locked && !ok ? `보통 판을 한 번 깨면 시아코인 80으로 열 수 있어요 · 지금 클리어 ${clears}번` : '';
+    const lockLine = h.locked && !ok ? `보통 판을 한 번 깨면 해피코인 80으로 열 수 있어요 · 지금 클리어 ${clears}번` : '';
     const s = screen(
       `
       <div class="bar"><button class="back" id="back">← 처음</button><h2>${mode === 'endless' ? '끝없는 모드 · 영웅' : '영웅 고르기'}</h2><span class="back-space"></span></div>
@@ -704,7 +704,7 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
         ok
           ? '<button class="btn primary big" id="go">이 영웅으로 출발 ▶</button>'
           : h.locked
-            ? `<button class="btn big" id="buy">🔒 시아코인 80으로 열기</button>`
+            ? `<button class="btn big" id="buy">🔒 해피코인 80으로 열기</button>`
             : '<button class="btn big" disabled>준비 중</button>'
       }
     `,
@@ -784,7 +784,7 @@ async function startRun(mode: RunMode, hero: string, mastery: number, daily?: { 
         seed = r.seed;
         gold = r.startGold ?? null;
         if (r.startGold != null) toast(`관리자 시험 판: 엽전 ${r.startGold.toLocaleString()} 으로 시작해요`, 2400);
-        if (r.paidCoins) toast(`지난 판에서 못 받은 시아코인 +${r.paidCoins}`, 2400);
+        if (r.paidCoins) toast(`지난 판에서 못 받은 해피코인 +${r.paidCoins}`, 2400);
       } catch (e) {
         if (e instanceof ApiError) lastStartError = e.message;
         if (e instanceof ApiError && e.message === 'bad day') void refreshState();
@@ -1452,7 +1452,7 @@ function serverLine(r: FinishResult | null | 'rejected', mastery: number): strin
   if (r === 'rejected') return '이 판은 서버에 기록되지 않았어요';
   if (!r) return '기록을 아직 보내지 못했어요. 다음에 들어올 때 다시 보내요';
   const out: string[] = [];
-  if (r.mode !== 'daily') out.push(`시아코인 ${r.coins}개 받음`);
+  if (r.mode !== 'daily') out.push(`해피코인 ${r.coins}개 받음`);
   if (r.cleared && r.mastery > mastery) out.push(`숙련 ${r.mastery}단계가 열렸어요!`);
   if (r.endless) out.push(r.endless.improved ? `최고 기록 ${r.endless.best}칸!` : `최고 기록 ${r.endless.best}칸`);
   if (r.daily) out.push(r.daily.recorded ? `오늘의 도전 ${r.daily.score.toLocaleString()}점 기록` : '오늘 첫 판이 아니라 순위에는 들어가지 않아요');

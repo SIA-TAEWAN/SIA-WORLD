@@ -1,4 +1,4 @@
-"""SIA WORLD 앱 아이콘 만들기 (PWA 설치 아이콘·홈 화면 아이콘·로비 favicon).
+"""HAPPY WORLD 앱 아이콘 만들기 (PWA 설치 아이콘·홈 화면 아이콘·로비 favicon).
 
 다시 만들 때:  python scripts/make-app-icons.py   (저장소 최상위에서, Pillow 필요)
 

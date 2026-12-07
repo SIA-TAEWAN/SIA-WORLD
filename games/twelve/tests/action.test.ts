@@ -148,7 +148,7 @@ describe('action: 동작 하나 = 규칙 하나', () => {
     expect(parseReport({ ...ok, time: '100', cleared: 'true' }, run)).toMatchObject({ time: 100, cleared: true, map: '1-1' });
   });
 
-  it('탑 (184 전에 시작한 판 — sim 없음): 층 답은 { state, result }, 10층마다 시아코인 기록 번호 "판:층"', () => {
+  it('탑 (184 전에 시작한 판 — sim 없음): 층 답은 { state, result }, 10층마다 해피코인 기록 번호 "판:층"', () => {
     const p = emptyProfile();
     const s = runAction(server(p), 'tower_start', [1, 'rat']);
     expect(buildReply(s, { state: {}, version: 1, tower: 'tw' })).toEqual({ run: 'tw', seed: 777, base: 0, init: s.state.newTower!.sim!.init });

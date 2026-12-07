@@ -22,7 +22,7 @@ function localUser(): WorldUser {
 function failed(msg: string) {
   const root = screen(
     `<div class="connecting">${msg}<br/><br/>
-      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a></div>`,
+      <button class="btn primary" id="retry">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a></div>`,
     'center',
   );
   root.querySelector('#retry')!.addEventListener('click', () => location.reload());
@@ -37,12 +37,12 @@ async function start() {
       const auth = await loadAuth();
       // 실시간 연결(정원 확인 채널)을 로그인 확인과 같이 미리 연다 (연결 왕복이 정원 확인을 기다리는 길에서 빠진다)
       void worldSupabase().then((sb) => sb.realtime.connect(), () => undefined);
-      // 로그인 안 했으면 SIA WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
+      // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
     }
   } catch {
-    return failed('SIA WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
+    return failed('HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
   // 들어갈 수 있으면 마을 그림을 받기 시작한다 (정원 확인 · 마을 읽기를 기다리는 동안).
   // 마을 화면 묶음을 먼저 받는다: 같이 받으면 좁은 회선에서 둘 다 늦게 끝나 장면을 만들기 시작하는 때가 늦어진다
@@ -51,7 +51,7 @@ async function start() {
   void villageUi.then(prefetch, prefetch);
   const me = { id: user.userId, name: user.nickname };
   // 정원 확인과 마을 읽기를 같이 한다 (예전에는 정원 확인 → 마을 읽기 순서라 서버 왕복이 그만큼 더 걸렸다).
-  // 마을은 서버에 있다: 못 읽으면 시작할 수 없다. 게임에 들어올 때 한 번만 entry = true (관리자 계정의 시험용 엽전 · 시아코인)
+  // 마을은 서버에 있다: 못 읽으면 시작할 수 없다. 게임에 들어올 때 한 번만 entry = true (관리자 계정의 시험용 엽전 · 해피코인)
   const loading = getApi(me).then(async (api) => ({ api, first: await api.load(true) }));
   loading.catch(() => undefined);
   // 접속 인원 채널: 정원(최대 30명)을 확인한다. 마을에 있는 동안 채널에 남아 있는다 (연결이 안 되면 확인 없이 들어간다)

@@ -2,7 +2,7 @@
  * block-finish: 시아블록 판 끝 기록 (PRD 8 "기록과 검증").
  * 입력 { rules, runId, log: [조각 번호, 줄, 칸][], score } (사용자 JWT로 호출). 화면은 놓기 기록과 자기가 계산한 점수만 보낸다.
  * block_runs 에서 판(주인 · 아직 안 끝남)과 서버가 고른 시드를 읽고 → 같은 규칙 코드로 다시 돌려
- * (_shared/block/verify.ts) → block_finish_verified(service_role 만)로 기록 · 랭킹 · 시아코인을 저장한다.
+ * (_shared/block/verify.ts) → block_finish_verified(service_role 만)로 기록 · 랭킹 · 해피코인을 저장한다.
  * 기기 점수와 서버 점수가 다르면 판은 끝내되 랭킹에 넣지 않는다 (verified false).
  * 출력 { score, verified, best, weekBest, newBest, rank, weekRank, gotCoin, siaCoins, daily, missions }
  * 하루 미션: 다시 돌린 결과의 stats(_shared/block/missions.ts)를 p_result 에 실어 보내면 SQL 이 그날 줄에 더하고 보상한다.

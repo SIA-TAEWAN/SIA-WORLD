@@ -52,7 +52,7 @@ export interface Store {
   waiting(since: number): Promise<Row[]>;
   /** 내가 들어가 있는 기다림 · 진행 중 판 */
   mine(user: string): Promise<Row[]>;
-  /** 끝난 판을 전적 · 시아코인에 (한 번만). → { status, coins } */
+  /** 끝난 판을 전적 · 해피코인에 (한 번만). → { status, coins } */
   record(id: string): Promise<Record<string, unknown> | null>;
   /** 내가 둔 판 중 끝났는데 아직 기록 안 된 판 id (done_at 이 before 보다 앞, 최근 것 몇 개). 기록 다시 시도용 */
   unrecorded?(user: string, before: number): Promise<string[]>;
@@ -239,7 +239,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
 
   switch (action) {
     case 'lobby': {
-      // 기록이 실패한 채 끝난 내 판 (결과 화면을 닫고 나왔어도): 전적 · 시아코인을 먼저 마저 넣는다
+      // 기록이 실패한 채 끝난 내 판 (결과 화면을 닫고 나왔어도): 전적 · 해피코인을 먼저 마저 넣는다
       //   (다시 하기가 또 실패해도 로비는 그대로 보인다)
       if (store.unrecorded) {
         try {

@@ -75,9 +75,9 @@ export interface MissionView {
   list: MissionRow[];
   /** 3개 다 깬 보너스를 받았나 */
   bonus: boolean;
-  /** 오늘 미션으로 받은 시아코인 */
+  /** 오늘 미션으로 받은 해피코인 */
   coins: number;
-  /** 이 판으로 받은 시아코인 · 새로 깬 미션 id (홈에서 불러온 값은 0 · []) */
+  /** 이 판으로 받은 해피코인 · 새로 깬 미션 id (홈에서 불러온 값은 0 · []) */
   gained: number;
   newly: string[];
 }
@@ -191,7 +191,7 @@ export function createLocalApi(store: Store, key = 'siablock:local', now: () => 
         const old = s.daily?.[meta.day];
         const improved = verified && (old == null || v.score > old);
         if (improved) s.daily = { [meta.day]: v.score };
-        // 서버처럼 점수가 맞는 판만 시아코인 (block_finish_verified: ok 일 때만 _grant_sia_coin)
+        // 서버처럼 점수가 맞는 판만 해피코인 (block_finish_verified: ok 일 때만 _grant_sia_coin)
         if (verified) s.coins += 1;
         const missions = verified ? addMissions(s, v.stats) : null;
         save(s);

@@ -78,7 +78,7 @@ export interface RaceApi {
   /** 이번 판의 준비·GO 시각을 서버에서 받는다 (room: 오늘의 도전 방 키) */
   go(room: string): Promise<GoInfo>;
   /**
-   * 완주 기록 올리기 (182_race_verify.sql · race-finish): 서버가 누름 기록으로 다시 달려 본 뒤 역대 기록 · 시아코인 ·
+   * 완주 기록 올리기 (182_race_verify.sql · race-finish): 서버가 누름 기록으로 다시 달려 본 뒤 역대 기록 · 해피코인 ·
    * 오늘의 도전 · 주간 · 그날 고스트를 한 번에 남긴다. 통신 실패면 잠깐 쉬고 다시 (모두 3번). 예외를 던지지 않는다
    */
   finish(input: FinishInput): Promise<FinishResult>;

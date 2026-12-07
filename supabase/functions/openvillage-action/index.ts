@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
           world: sendWorld ? { ...r.state.world, net: {}, mail: myMail ? { [userId]: myMail } : {} } : null,
           worldVersion: worldVersionOut,
           names: loaded.names ?? {}, plays, coins, nickname: loaded.nickname, admin: loaded.admin === true, ...r.out,
-          // 알바 시아코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
+          // 알바 해피코인: 받기 제한(15초 · 하루 한도)에 걸려 못 받았으면 false
           ...(r.coin ? { coinGot: coinGot === true } : {}),
         });
       };

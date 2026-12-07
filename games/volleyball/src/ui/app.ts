@@ -67,7 +67,7 @@ function fitUnit() {
 fitUnit();
 new ResizeObserver(fitUnit).observe(stage);
 
-// ---------- 마지막으로 고른 캐릭터 (SIA WORLD 공용 저장 위치: shared/zodiac.js 와 같은 열쇠) ----------
+// ---------- 마지막으로 고른 캐릭터 (HAPPY WORLD 공용 저장 위치: shared/zodiac.js 와 같은 열쇠) ----------
 const charKey = () => `sia-world:avatar:${state.user.id}`;
 export function loadChar(): ZodiacId {
   try {

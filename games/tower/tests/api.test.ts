@@ -22,7 +22,7 @@ function play(data: TowerData, seed: number): { log: TowerLog; over: string | nu
 }
 
 describe('기기 저장 (테스트 모드) — 서버와 같은 규칙 (같은 verifyRun 으로 다시 돌린다)', () => {
-  it('외형: 처음은 무료, 바꾸면 시아코인 24, 모자라면 거절', async () => {
+  it('외형: 처음은 무료, 바꾸면 해피코인 24, 모자라면 거절', async () => {
     const api = createLocalApi(memStore());
     expect((await api.state()).look).toBeNull();
     const look = { sex: 'f' as const, hair: 1, face: 2, outfit: 3 };
@@ -32,7 +32,7 @@ describe('기기 저장 (테스트 모드) — 서버와 같은 규칙 (같은 v
     await expect(api.setLook({ ...look, hair: 9 } as never)).rejects.toThrow('bad look');
   });
 
-  it('층 시작 → 기록 → 다시 돌린 진행 · 처음 깬 층 시아코인 · 다음 판. 같은 판 두 번 · 고친 기록은 거절', async () => {
+  it('층 시작 → 기록 → 다시 돌린 진행 · 처음 깬 층 해피코인 · 다음 판. 같은 판 두 번 · 고친 기록은 거절', async () => {
     const api = createLocalApi(memStore());
     await expect(api.begin()).rejects.toThrow('no look');
     await api.setLook({ sex: 'm', hair: 0, face: 0, outfit: 0 });

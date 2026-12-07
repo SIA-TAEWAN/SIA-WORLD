@@ -16,8 +16,8 @@ export function whyText(e: unknown): string {
   if (m.includes('already unlocked')) return '이미 풀린 캐릭터예요';
   if (m.includes('endless locked')) return '무한 모드는 이 맵을 4분 모드로 클리어하면 열려요';
   if (m.includes('hell locked')) return '헬 모드는 이 맵을 4분 모드로 클리어하면 열려요';
-  // 071 의 _check_character: 시아코인으로 여는 캐릭터(고양이)를 이 게임에서 열지 않았다
-  if (m.includes('locked character')) return `고양이는 캐릭터 고르기 화면에서 시아코인 ${CHARACTER_PRICE.cat}개로 열 수 있어요`;
+  // 071 의 _check_character: 해피코인으로 여는 캐릭터(고양이)를 이 게임에서 열지 않았다
+  if (m.includes('locked character')) return `고양이는 캐릭터 고르기 화면에서 해피코인 ${CHARACTER_PRICE.cat}개로 열 수 있어요`;
   if (m.includes('locked')) return '아직 잠겨 있어요';
   if (m.includes('need login')) return '로그인이 필요해요';
   // 189 _require_open: 관리자가 게임을 닫았다

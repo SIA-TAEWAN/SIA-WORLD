@@ -51,7 +51,7 @@ export const state = {
   char: 'tiger' as CharId,
   map: 'field',
   mode: 'normal' as RunMode,
-  /** 이 게임에서 연 추가 캐릭터 (시아코인으로 연 고양이 등. refreshOwned 가 채운다) */
+  /** 이 게임에서 연 추가 캐릭터 (해피코인으로 연 고양이 등. refreshOwned 가 채운다) */
   owned: [] as string[],
   /** 고양이 구매 조건 진행 (서버 character_progress. 못 읽었으면 null: 화면은 프로필의 clearedMaps 로 대신 센다) */
   catProgress: null as CatProgress | null,
@@ -145,7 +145,7 @@ function fitUnit() {
 fitUnit();
 new ResizeObserver(fitUnit).observe(stage);
 
-// ---------- 마지막으로 고른 캐릭터 (SIA WORLD 공용 저장 위치: shared/zodiac.js 와 같은 열쇠) ----------
+// ---------- 마지막으로 고른 캐릭터 (HAPPY WORLD 공용 저장 위치: shared/zodiac.js 와 같은 열쇠) ----------
 const charKey = () => `sia-world:avatar:${state.user.id}`;
 export function loadChar(): CharId {
   try {

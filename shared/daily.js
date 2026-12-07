@@ -1,5 +1,5 @@
 // 오늘의 도전 공통 (레이스·서바이벌·돌격대·핑거·디펜스·카드배틀·블록·스와이프·과일) — SQL 082_daily.sql (+ 20261207020549_daily_more_games.sql)
-// 하루가 끝나면 게임마다 그날 1위에게 시아코인 50개 (20261207020550_daily_top_reward.sql, 로비 알림 shared/daily-top.js)
+// 하루가 끝나면 게임마다 그날 1위에게 해피코인 50개 (20261207020550_daily_top_reward.sql, 로비 알림 shared/daily-top.js)
 // 날짜는 서버(한국 시간)에서 받고, 그날의 조건은 날짜 문자열에서 모든 기기가 똑같이 만든다.
 // 게임 코드는 런타임 import 로 쓴다: import(new URL('shared/daily.js', root()).href)
 import { supabase } from './supabase.js';

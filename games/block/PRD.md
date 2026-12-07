@@ -10,7 +10,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - CLAUDE.md, DESIGN.md
 - **`games/pang`(시아팡팡)**: 정령 그리기(`src/game/spirits.js`), 파티클·효과(`src/ui/app.js`), 정령 마당과 배경(`src/ui/scene.js`), 콤보 글자·칭찬·진동 연출, 화면 구조, 서버 함수(`111_pang.sql`)
 - `games/finger`의 `finger-finish` (입력을 서버에서 다시 돌려 검증하는 방식)
-- `shared/wallet.js`(시아코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`
+- `shared/wallet.js`(해피코인), `shared/ranking-dialog.js`, `shared/presence.js`, `shared/sound.js`
 시아팡팡 코드를 복사하기보다, 두 게임이 같이 쓸 부분(정령 그리기, 파티클)은 공용으로 빼는 게 나은지 먼저 판단해서 알려줘. 시아팡팡 동작이 바뀌면 안 돼.
 
 ## 1. 기본 사항
@@ -64,9 +64,9 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - 판 아래 남는 공간이 넉넉하면 **정령 마당**: 정령들이 뛰놀다가, 줄이 지워지면 그 줄에 있던 정령들이 기뻐하고, 콤보 3 이상이면 모두 뜀 (시아팡팡 정령 마당 재사용. 게임에는 영향 없음)
 
 ## 5. 화면
-1. **메인**: 위 띠(← SIA WORLD · 시아코인 · 랭킹), 로고, 내 최고 점수, 큰 [시작] 버튼, 이번 주 1등 점수
+1. **메인**: 위 띠(← HAPPY WORLD · 해피코인 · 랭킹), 로고, 내 최고 점수, 큰 [시작] 버튼, 이번 주 1등 점수
 2. **게임**: 위에 점수·최고 점수·멈춤 버튼 / 가운데 판 / 아래 조각 3개 / 그 아래 정령 마당
-3. **결과**: 이번 점수, 최고 점수(새 기록이면 크게 연출), 지운 줄 수, 최대 콤보, 랭킹 순위, 시아코인 → [다시 하기] [메인] [랭킹]
+3. **결과**: 이번 점수, 최고 점수(새 기록이면 크게 연출), 지운 줄 수, 최대 콤보, 랭킹 순위, 해피코인 → [다시 하기] [메인] [랭킹]
 - 멈춤: [이어서] [처음부터] [메인으로] [소리]
 
 ## 6. 조작
@@ -92,7 +92,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 - **서버가 다시 돌려 점수를 확정**: 기록은 "몇 번째 조각을 어느 칸에" 목록뿐이라 아주 작음. Edge Function `block-finish`가 같은 게임 로직(`supabase/functions/_shared/block/`)으로 시드부터 다시 돌려 점수를 계산하고, 기기가 보낸 점수와 다르면 랭킹에 넣지 않음 (`finger-finish` 방식)
   - 게임 로직은 브라우저와 서버가 같은 파일을 씀 (Deno 규칙: 상대 경로 + `.ts` 확장자)
   - 상식 검사도 같이: 내 판이고, 안 끝났고, 시작한 지 너무 오래되지 않았고, 놓은 횟수 × 0.3초보다 빨리 끝나지 않음
-- 시아코인: 끝낸 판마다 1개 (`_grant_sia_coin`). 멈춤에서 나간 판은 없음
+- 해피코인: 끝낸 판마다 1개 (`_grant_sia_coin`). 멈춤에서 나간 판은 없음
 - 마이그레이션 번호는 `ls supabase/migrations`로 확인하고 다음 번호로. 이미 올라간 마이그레이션은 고치지 않음
 - 제출에 실패하면 기기에 임시 보관 후 재전송
 
@@ -113,7 +113,7 @@ SIA-WORLD 저장소(SIA-TAEWAN/SIA-WORLD, 로컬 C:\Claude\SIA-WORLD)에 새 게
 ## 12. 진행 순서
 1. **게임 로직**: 8×8 판, 조각 모양, 놓기, 줄 지우기, 끝 판정, 점수·콤보·판 비우기, 자비 규칙. vitest 테스트 먼저 (같은 시드 + 같은 놓기 → 같은 점수, 놓을 곳이 없으면 끝)
 2. **게임 화면**: 끌어서 놓기, 자리 그림자, 지워질 줄 미리 보기, 정령 블록 그림, 줄 지우기·콤보 연출, 결과 화면. 이 단계에서 폰으로 직접 해 보고 내가 확인한 다음 넘어가기
-3. **기록과 랭킹**: `block_start`, `block-finish` Edge Function, 랭킹(전체·이번 주), 시아코인
+3. **기록과 랭킹**: `block_start`, `block-finish` Edge Function, 랭킹(전체·이번 주), 해피코인
 4. **정령 마당, 디자인·사운드 적용**
 5. **SIA-WORLD 연결**: 로비 카드, presence, 배포
 

@@ -111,7 +111,7 @@ export const safeStore = (): Store => {
 /** 저장된 값(기기·서버)을 프로필 모양으로 — 서버(twelve-action)와 같은 파서 (supabase/functions/_shared/twelve/state-json.ts) */
 export { normalize };
 
-/** 테스트 모드(?local=1)의 고양이: 시아코인이 없으니 구매를 흉내만 낸다 (이 기기에 적어 둔다) */
+/** 테스트 모드(?local=1)의 고양이: 해피코인이 없으니 구매를 흉내만 낸다 (이 기기에 적어 둔다) */
 export const LOCAL_CAT_KEY = 'sia-twelve-local-cat';
 export const localCatOwned = (store: Store = safeStore()) => store.getItem(LOCAL_CAT_KEY) === '1';
 export const buyLocalCat = (store: Store = safeStore()) => store.setItem(LOCAL_CAT_KEY, '1');

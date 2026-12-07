@@ -252,7 +252,7 @@ describe('SQL 의 권한 규칙', () => {
     }
   });
 
-  it('시아코인: 쓰는 함수는 지갑 줄을 잠그고, 받는 기록 표와 섞지 않는다. 잠금 순서는 마을 → 지갑', () => {
+  it('해피코인: 쓰는 함수는 지갑 줄을 잠그고, 받는 기록 표와 섞지 않는다. 잠금 순서는 마을 → 지갑', () => {
     const sp = body('_spend_sia_coin').replace(/\s+/g, ' ');
     expect(sp).toContain('select sia_coins into bal from public.wallets where user_id = p_user for update;');
     expect(sp).toContain("if bal is null or bal < p_amount then raise exception 'not enough coin'; end if;");
@@ -262,7 +262,7 @@ describe('SQL 의 권한 규칙', () => {
     expect(c.indexOf('for update')).toBeLessThan(c.indexOf('public._spend_sia_coin('));
     expect(c).toContain("perform public._spend_sia_coin(p_user, p_spend, 'village', p_spend_ref);");
     expect(LIVE.filter((f) => f !== '_spend_sia_coin' && body(f).includes('_spend_sia_coin(')).sort()).toEqual(['village_commit']);
-    // 이 게임 안에서는 시아코인을 주지 않는다 (PRD 4장)
+    // 이 게임 안에서는 해피코인을 주지 않는다 (PRD 4장)
     expect(sql).not.toContain('_grant_sia_coin(');
   });
 
@@ -280,7 +280,7 @@ describe('SQL 의 권한 규칙', () => {
     const av = sql.slice(sql.lastIndexOf('create or replace view public.village_admin_villages as'));
     expect(av.slice(0, av.indexOf(';')).replace(/\s+/g, ' ')).toContain('where coalesce(p.is_admin, false)');
     expect(av).toContain('grant select on public.village_admin_villages to authenticated;');
-    // 구경: 자원 · 시아코인 · 부탁은 보내지 않는다
+    // 구경: 자원 · 해피코인 · 부탁은 보내지 않는다
     const vj = body('_village_visit_json');
     for (const no of ['resources', 'sia_coins', 'village_requests', 'goal', 'market_', 'exp', 'fish_cast', 'fish_n']) expect(vj, no).not.toContain(no);
     // 도감은 칸 수만 (칭호 강태공)

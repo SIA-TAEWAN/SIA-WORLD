@@ -29,7 +29,7 @@ async function main() {
     'right:0;top:0;width:auto;height:100%;max-width:100%;aspect-ratio:8/5;object-fit:cover;object-position:right center;' +
     '-webkit-mask-image:linear-gradient(to right,transparent,#000 38%);mask-image:linear-gradient(to right,transparent,#000 38%)';
   app.innerHTML = `<div class="lobby">
-    <header class="bar"><a class="btn ghost" href="${worldHome()}">← SIA WORLD</a><h1>🎰 시아카지노</h1>
+    <header class="bar"><a class="btn ghost" href="${worldHome()}">← HAPPY WORLD</a><h1>🎰 시아카지노</h1>
       <span class="money">🪙 ${w ? wallet.formatAmount(w.chips) : '-'}칩</span></header>
     <section class="card pick">
       <a class="pick-card" href="poker/"><img src="${art('poker')}" style="${ART}" alt=""/><b>세븐포커</b><span>4장 받고 1장 버리기, 7구 히든까지 · 최대 4명</span></a>

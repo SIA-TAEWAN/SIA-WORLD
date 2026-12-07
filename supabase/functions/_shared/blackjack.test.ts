@@ -303,7 +303,7 @@ describe('베팅', () => {
     expect(blackjack.pending(s)).toEqual([1]);
     s = act(s, 1, { type: 'bet', amount: B });
     s = act(s, 1, { type: 'stand' });
-    expect(deltas(s)).toEqual({ 1: B }); // 쉰 자리는 정산에 없다 (시아코인을 받지 않게)
+    expect(deltas(s)).toEqual({ 1: B }); // 쉰 자리는 정산에 없다 (해피코인을 받지 않게)
     expect(blackjack.view(s).public.seats[0].out).toBe(true);
   });
   it('모두 빠지면 카드 없이 끝', () => {
@@ -383,7 +383,7 @@ describe('차례·시간 초과·오류', () => {
     expect(blackjack.timeout(s, 1, rng)).toEqual({ type: 'stand' });
     s = act(s, 1, blackjack.timeout(s, 1, rng));
     expect(s.phase).toBe('done');
-    // 쉰 자리는 정산(deltas)에 없다 → 칩도 시아코인도 오가지 않는다
+    // 쉰 자리는 정산(deltas)에 없다 → 칩도 해피코인도 오가지 않는다
     const st = blackjack.settle(s);
     expect(0 in st.deltas).toBe(false);
     expect(1 in st.deltas).toBe(true);

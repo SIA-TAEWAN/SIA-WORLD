@@ -1,4 +1,4 @@
-// SIA WORLD 시아코인 꾸미기 상점 — 그림 파일 없이 CSS 로만 그리는 꾸미기.
+// HAPPY WORLD 해피코인 꾸미기 상점 — 그림 파일 없이 CSS 로만 그리는 꾸미기.
 // 값(가격)과 자리는 서버 한 곳: 20261207020517_achievements_profile_shop.sql 의 _cosmetic_items(). 여기는 이름 · 모양만 (id 는 SQL 과 같게).
 // 사기(buy_cosmetic)는 서버가 잔액 확인 · 차감 · sia_coin_spends(game 'shop') 기록 · 이미 산 것 막기를 한다. 사면 바로 단다.
 // 꾸미기는 프로필 · 랭킹 줄 · 로비 닉네임 알약에 보인다 (shared/profile.js 가 붙인다).

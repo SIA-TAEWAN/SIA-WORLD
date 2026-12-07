@@ -1,7 +1,7 @@
 /**
  * 152_walk.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * walk_state · walk_start (판 잠금 · 띠 잠금 · 고양이 · 목숨) · (walk-finish 가 하는 일: 규칙으로 다시 돌리기 → walk_finish_verified) ·
- * 목숨 채우기 · 지역 띠 열기 · 끝없는 모드 · 랭킹 뷰 · 밀린 시아코인 · 권한.
+ * 목숨 채우기 · 지역 띠 열기 · 끝없는 모드 · 랭킹 뷰 · 밀린 해피코인 · 권한.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)

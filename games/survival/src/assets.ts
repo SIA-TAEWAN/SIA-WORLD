@@ -1,6 +1,6 @@
 import type { CharId } from './data/balance';
 
-/** SIA WORLD 최상위 (games/survival/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/survival/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지 전신 그림 (shared/images/zodiac/full). 12종 모두 오른쪽을 본다 */
 export const zodiacFullUrl = (id: CharId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;

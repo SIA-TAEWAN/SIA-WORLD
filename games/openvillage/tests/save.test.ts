@@ -167,7 +167,7 @@ describe('읽기: 땅 버전이 그대로면 땅을 받지 않는다 (createSupa
     expect(bodies[1].worldVersion).toBe(5);
     expect(s2.world).toBe(s1.world);
     expect(s2.world.items[id].job).toBeUndefined();
-    // 내 것(Profile · 시아코인)은 늘 새로 받는다
+    // 내 것(Profile · 해피코인)은 늘 새로 받는다
     expect(s2.coins).toBe(9);
   });
 

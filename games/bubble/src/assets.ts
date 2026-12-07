@@ -29,7 +29,7 @@ export const RUN_CYCLE: readonly number[] = [SIDE.run1, SIDE.run4, SIDE.run2, SI
 /** 그릴 때 기준점 y (칸 안 비율): 발끝 186 보다 조금 위 → 발이 발판 윗면에 살짝 묻힌다 */
 export const HERO_ORIGIN_Y = 178 / HERO_FRAME;
 
-/** SIA WORLD 최상위 (games/bubble/ 에서 두 단계 위) — 공용 그림은 복사하지 않고 실행 중에 부른다 */
+/** HAPPY WORLD 최상위 (games/bubble/ 에서 두 단계 위) — 공용 그림은 복사하지 않고 실행 중에 부른다 */
 const worldRoot = () => new URL('../../', document.baseURI);
 const sharedImg = (path: string) => new URL(`shared/images/${path}`, worldRoot()).href;
 export const heroUrl = (id: string) => sharedImg(`side/${id}.png`);

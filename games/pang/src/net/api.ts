@@ -61,7 +61,7 @@ export interface PangApi {
   state(): Promise<PangState>;
   /** 판 시작 → 판 번호 (결과를 보낼 때 쓴다) · 목숨 1개를 쓴다 */
   start(stage: number): Promise<StartResult>;
-  /** 판 끝. 멈춤에서 나간 판은 보내지 않는다 (시아코인도 없다) */
+  /** 판 끝. 멈춤에서 나간 판은 보내지 않는다 (해피코인도 없다) */
   finish(run: string, stage: number, report: RunReport): Promise<FinishResult>;
   themes(): Promise<ThemeInfo>;
   buyTheme(id: string): Promise<BuyThemeResult>;
@@ -129,7 +129,7 @@ interface LocalRow {
   owned?: string[];
   theme?: string;
 }
-/** admin = 관리자처럼 (목숨이 줄지 않고 모든 판이 열린다 — 테스트 모드 &admin=1) · coins = 시험용 시아코인 (&coins=) */
+/** admin = 관리자처럼 (목숨이 줄지 않고 모든 판이 열린다 — 테스트 모드 &admin=1) · coins = 시험용 해피코인 (&coins=) */
 export function createLocalApi(store: Store, key = 'siapang:local', now: () => number = Date.now, admin = false, coins: number | null = null): PangApi {
   const read = (): LocalRow => {
     try {

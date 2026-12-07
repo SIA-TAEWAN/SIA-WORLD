@@ -4,7 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * SIA WORLD 저장소 최상위 (games/finger 에서 두 단계 위). import.meta.url 이 아니라 이 설정 파일이 있는 곳(process.cwd 가 아닌
+ * HAPPY WORLD 저장소 최상위 (games/finger 에서 두 단계 위). import.meta.url 이 아니라 이 설정 파일이 있는 곳(process.cwd 가 아닌
  * vite 가 아는 패키지 폴더)에서 센다: vite 가 설정을 node_modules/.vite-temp 로 묶어 돌리면 import.meta.url 이 그쪽을 가리켜
  * /shared/*.js 를 못 찾고(소리·PWA 스크립트 404) 게임 HTML 을 대신 돌려주던 것.
  */
@@ -25,7 +25,7 @@ const TYPES: Record<string, string> = {
 
 /**
  * 개발 서버를 배포와 같은 모양으로: 시아핑거는 /games/finger/, 나머지 주소(/index.html, /shared/...)는
- * SIA WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
+ * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
   return {

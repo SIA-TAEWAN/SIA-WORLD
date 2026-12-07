@@ -78,12 +78,12 @@ export interface MissionView {
   list: MissionRow[];
   /** 3개 다 깬 보너스를 받았나 */
   bonus: boolean;
-  /** 오늘 미션으로 받은 시아코인 */
+  /** 오늘 미션으로 받은 해피코인 */
   coins: number;
-  /** 이 판으로 받은 미션 시아코인 · 새로 깬 미션 id (홈에서 불러온 값은 0 · []) */
+  /** 이 판으로 받은 미션 해피코인 · 새로 깬 미션 id (홈에서 불러온 값은 0 · []) */
   gained: number;
   newly: string[];
-  /** 오늘 보너스를 받은 수박 팡 수 · 하루 한도 · 한 번에 시아코인 */
+  /** 오늘 보너스를 받은 수박 팡 수 · 하루 한도 · 한 번에 해피코인 */
   melons: number;
   melonMax: number;
   melonCoin: number;

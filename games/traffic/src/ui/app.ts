@@ -262,14 +262,14 @@ export function startApp(opts: AppOpts) {
     $('todayWrap').classList.add('hidden');
     bgm('main');
     renderHome();
-    // 보관했던 판을 보내고 진행 · 시아코인을 서버 값으로 다시 맞춘다
+    // 보관했던 판을 보내고 진행 · 해피코인을 서버 값으로 다시 맞춘다
     void (async () => { if (finishing) await finishing; await api.flush().catch(() => 0); await refreshInfo(); })();
   }
   async function refreshInfo() {
     try { info = await api.state(); noteLost(); if (phase === 'home') renderHome(); } catch { return; }
     claimOwed();
   }
-  /** 다 깬 뒤 밀린 판 시아코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (traffic_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
+  /** 다 깬 뒤 밀린 판 해피코인 (15초 · 하루 한도로 못 받았던 것): 홈이 보이는 동안 60초에 하나씩 (traffic_start 를 더 부르지 않으므로. 간격은 net/owed.ts) */
   const owed = createOwedClaimer({
     claim: () => api.claimOwed(),
     ready: () => phase === 'home' && allCleared() && !info.pending,
@@ -277,7 +277,7 @@ export function startApp(opts: AppOpts) {
     onResult: r => {
       info = { ...info, siaCoins: r.siaCoins };
       if (phase === 'home') renderHome();
-      if (r.paid) toast('밀린 시아코인 1개를 받았어요');
+      if (r.paid) toast('밀린 해피코인 1개를 받았어요');
     },
   });
   const claimOwed = () => owed.kick();
@@ -304,7 +304,7 @@ export function startApp(opts: AppOpts) {
       starting = false;
       for (const b of btns) b.disabled = false;
       if (e instanceof ApiError && e.message === 'all cleared') { info = { ...info, stage: info.lastStage + 1 }; showAllCleared(); return; }
-      toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'SIA WORLD에 연결하지 못했어요. 다시 해 주세요');
+      toast(e instanceof ApiError && e.message === 'no level' ? '없는 판이에요' : 'HAPPY WORLD에 연결하지 못했어요. 다시 해 주세요');
       return;
     }
     starting = false;
@@ -448,14 +448,14 @@ export function startApp(opts: AppOpts) {
   }
   function renderResult(st: TrafficState, r: StartResult, res: FinishResult | null, waiting: boolean) {
     let line = '';
-    if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 시아코인에 들어가지 않아요</div>';
+    if (r.test) line = '<div class="note">관리자 시험 판이라 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>';
     else if (waiting) line = '<div class="note">기록을 보내는 중…</div>';
     else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
     else if (!res.verified && (res.reason === 'old rules' || res.reason === 'new levels')) line = '<div class="note bad">새 버전이 있어요. 새로 고침해 주세요</div>';
     else if (!res.verified && (res.lost ?? 0) > 1) line = `<div class="note bad">기록 ${fmt(res.lost!)}개를 서버가 받지 않아 ${fmt(res.stage)}판부터 다시 해요</div>`;
     else if (!res.verified) line = '<div class="note bad">서버가 이 기록을 받지 않았어요</div>';
     else line = `<div class="ranks"><span>전체 <b>${res.rank ? res.rank + '위' : '-'}</b></span><span>이번 주 <b>${res.weekRank ? res.weekRank + '위' : '-'}</b></span></div>`;
-    const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 시아코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
+    const coin = res?.verified && res.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
     // 마지막 판: 서버가 받았을 때(또는 서버 진행이 이미 끝을 넘었을 때)만 '모두 깼어요'
     const last = !r.test && r.stage >= LEVELS.length && !!res && (res.verified || res.stage > LEVELS.length);
     popup(`<h3>${fmt(r.stage)}판 깼어요!</h3>
@@ -627,7 +627,7 @@ export function startApp(opts: AppOpts) {
   $('adminBtn').addEventListener('click', () => {
     sfx('click');
     popup(`<h3>판 고르기</h3>
-      <div class="info">관리자 시험 판 (1~${LEVELS.length}) · 진행 · 랭킹 · 시아코인에 들어가지 않아요</div>
+      <div class="info">관리자 시험 판 (1~${LEVELS.length}) · 진행 · 랭킹 · 해피코인에 들어가지 않아요</div>
       <input class="numin" id="aStage" type="number" inputmode="numeric" min="1" max="${LEVELS.length}" value="${Math.min(LEVELS.length, info.stage)}" aria-label="판 번호" />
       <div class="row"><button class="btn primary" id="aGo">시험하기</button><button class="btn" id="aClose">닫기</button></div>`, el => {
       const inp = el.querySelector<HTMLInputElement>('#aStage')!;

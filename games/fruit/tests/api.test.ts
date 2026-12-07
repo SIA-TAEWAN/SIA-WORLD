@@ -23,7 +23,7 @@ describe('주 (월요일 시작, 한국 시간)', () => {
 });
 
 describe('테스트 모드 기록', () => {
-  it('끝난 판을 검사해 최고 점수 · 도감 · 시아코인을 정한다', async () => {
+  it('끝난 판을 검사해 최고 점수 · 도감 · 해피코인을 정한다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', () => t, () => 42);
     const { run, seed } = await api.start();
@@ -104,7 +104,7 @@ describe('서버 제출', () => {
 });
 
 describe('테마 (테스트 모드)', () => {
-  it('시아코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
+  it('해피코인 40개로 사고, 산 것만 쓸 수 있다', async () => {
     const st = mem();
     const api = createLocalApi(st, 'k', () => 0, undefined, 110);
     expect(await api.themes()).toEqual({ owned: [], current: 'basic', price: 40, siaCoins: 110 });

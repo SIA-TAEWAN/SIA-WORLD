@@ -1,4 +1,4 @@
-// SIA WORLD 프로필 · 칭호 표시.
+// HAPPY WORLD 프로필 · 칭호 표시.
 //   openProfile(userId)        프로필 창: 닉네임 · 칭호 · 대표 캐릭터 · 기록 · 업적 · (내 것이면) 칭호 고르기 · 꾸미기 상점
 //   mountLobbyProfile(...)     로비: 닉네임 알약에 칭호 · 꾸미기, 들어올 때 업적 확인 → '업적 달성!' 알림, 로비 배경 무늬
 //   watchRankRows(table, meId) 랭킹 창: 줄이 그려질 때마다 화면에 나온 사람들의 칭호 · 꾸미기를 한 번에 받아(get_public_profiles) 붙이고,
@@ -516,7 +516,7 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
     const tiles = el('div', 'pf-tiles');
     const tile = (label, value) => { const t = el('div', 'pf-tile'); t.append(el('small', '', label), el('b', '', value)); return t; };
     if (p.me) {
-      tiles.append(tile('🌟 시아코인', st.shop ? fmt(st.shop.siaCoins) : '-'), tile('📅 출석', `${fmt(s.days)}일`), tile('🎮 끝낸 판', fmt(s.plays)), tile('🥇 1등', `${fmt(p.firsts)}개`));
+      tiles.append(tile('🌟 해피코인', st.shop ? fmt(st.shop.siaCoins) : '-'), tile('📅 출석', `${fmt(s.days)}일`), tile('🎮 끝낸 판', fmt(s.plays)), tile('🥇 1등', `${fmt(p.firsts)}개`));
     } else {
       tiles.append(tile('🥇 1등', `${fmt(p.firsts)}개`), tile('🏅 업적', `${(p.earned ?? []).filter((a) => ACHIEVEMENTS[a.id]).length}개`));
     }
@@ -632,7 +632,7 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
     const coins = el('div', 'pf-coins');
     const left = el('span', '', '🌟 ');
     left.append(el('b', '', fmt(s.siaCoins)));
-    coins.append(left, el('small', '', '시아코인으로 사는 꾸미기 · 사면 바로 달아요'));
+    coins.append(left, el('small', '', '해피코인으로 사는 꾸미기 · 사면 바로 달아요'));
     const parts = [coins, hintEl()];
     for (const slot of SLOTS) {
       parts.push(el('h4', '', `${slot.icon} ${slot.name}`));
@@ -705,9 +705,9 @@ export function openProfile(userId, { meId = null, onEditNickname = null, tab = 
         st.prof.style = r.equip;
         say(`「${COSMETICS[id].name}」을 샀어요! 바로 달았어요`);
         changed(userId);
-        // 로비 지갑의 시아코인 숫자도 맞춘다 (index.html 이 'sia:coins' 를 듣는다)
+        // 로비 지갑의 해피코인 숫자도 맞춘다 (index.html 이 'sia:coins' 를 듣는다)
         window.dispatchEvent(new CustomEvent('sia:coins', { detail: { userId, siaCoins: r.siaCoins } }));
-      } else say(r.reason === 'owned' ? '이미 가지고 있어요' : '시아코인이 모자라요', true);
+      } else say(r.reason === 'owned' ? '이미 가지고 있어요' : '해피코인이 모자라요', true);
     } catch {
       say('사지 못했어요. 잠시 후 다시 시도해 주세요', true);
     }

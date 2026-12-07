@@ -1,6 +1,6 @@
 # 시아산책 그림 (ASSETS)
 
-캐릭터 옆모습 · 지역 배경 · 로비 카드는 SpriteCook 으로 새로 그린 **SIA WORLD 공용 그림**이다 (`art/spritecook/side/notes.json`, `art/spritecook/regions/`, `art/spritecook/pack/`). 게임 폴더에 복사하지 않고 실행 중 전체 주소로 읽는다 (`src/assets.ts` 의 `sideUrl` · `regionUrl` · `fullUrl` · `faceUrl`, `new URL('../../shared/images/...', document.baseURI)`).
+캐릭터 옆모습 · 지역 배경 · 로비 카드는 SpriteCook 으로 새로 그린 **HAPPY WORLD 공용 그림**이다 (`art/spritecook/side/notes.json`, `art/spritecook/regions/`, `art/spritecook/pack/`). 게임 폴더에 복사하지 않고 실행 중 전체 주소로 읽는다 (`src/assets.ts` 의 `sideUrl` · `regionUrl` · `fullUrl` · `faceUrl`, `new URL('../../shared/images/...', document.baseURI)`).
 요괴 · 소품은 아직 다른 게임의 그림을 빌드할 때 가져온다 (`import.meta.glob(..., { query: '?url' })` — 복사하지 않음).
 그림을 못 읽으면 그리는 쪽(`src/ui/scene.ts` · `hero.ts`)이 대신한다: 옆모습 시트 → 전신 그림 한 장 → 동그란 몸, 배경 → 하늘 그라데이션. 땅 · 연못 · 덩굴 줄 · 결승 아치 · 언덕 · 대나무 · 돌 울타리 · 구름 발판은 처음부터 코드로 그린다.
 

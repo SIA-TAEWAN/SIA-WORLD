@@ -1,6 +1,6 @@
 import type { HeroId } from './sim';
 
-/** SIA WORLD 최상위 (games/finger/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/finger/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지 얼굴 그림 (shared/images/zodiac/face) — 파티 줄 구슬 안에 넣는다 */
 export const zodiacFaceUrl = (id: HeroId) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;

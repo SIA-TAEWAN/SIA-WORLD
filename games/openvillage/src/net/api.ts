@@ -30,7 +30,7 @@ export interface Snapshot {
   coins: number;
   nickname: string;
   admin: boolean;
-  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish · coinGot = 알바 시아코인을 받았나) */
+  /** 동작의 덧붙인 답 (id · got · alba · seori · demolish · coinGot = 알바 해피코인을 받았나) */
   out: Record<string, unknown>;
 }
 
@@ -239,7 +239,7 @@ export async function getApi(nickname: string): Promise<Api> {
 /** 거절 글자 → 화면 글 */
 const REASONS: Record<string, string> = {
   'not enough': '돈 · 목재 · 돌이 모자라요',
-  'not enough coin': '시아코인이 모자라요',
+  'not enough coin': '해피코인이 모자라요',
   'not empty': '그 자리는 비어 있지 않아요',
   busy: '동시에 공사는 2개까지예요',
   'busy item': '이 건물은 공사 중이에요',

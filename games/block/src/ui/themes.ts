@@ -1,5 +1,5 @@
 // 시아블록 테마: 판과 블록 모양만 바꾼다 (점수 · 규칙과 상관없음). 정령 9종의 색 구별과 얼굴은 모든 테마에서 그대로.
-// 기본 'basic' 은 무료, 나머지는 시아코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
+// 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import * as SPR from '../../../pang/src/game/spirits.js';
 import { drawSeason } from '../../../../shared/season.js';
 

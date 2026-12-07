@@ -100,7 +100,7 @@ export const LIMITS = {
   timeSlack: 3,
   /** 시작한 지 이보다 오래된 판은 받지 않는다 (초) */
   maxAge: 7200,
-  /** 시아코인: 이보다 짧은 판 · 내 레벨이 권장 레벨보다 이만큼 이상 높으면 주지 않는다 (PRD '랭킹과 시아코인') */
+  /** 해피코인: 이보다 짧은 판 · 내 레벨이 권장 레벨보다 이만큼 이상 높으면 주지 않는다 (PRD '랭킹과 해피코인') */
   coinMinTime: 60,
   coinLevelGap: 15,
 };
@@ -171,7 +171,7 @@ export const normalDone = (p: TwelveProfile) => (p.maps.normal[FINAL_MAP]?.clear
 
 /**
  * 함께하는 대원: 처음 3종 + 지형 보스를 처음 잡을 때마다 한 명 (보통·어려움 어느 쪽이든).
- * 고양이는 시아코인으로 산 뒤에만 (cat = shared/characters.js 의 loadOwnedCharacters('twelve') 에 있는지)
+ * 고양이는 해피코인으로 산 뒤에만 (cat = shared/characters.js 의 loadOwnedCharacters('twelve') 에 있는지)
  */
 export function heroesOf(p: TwelveProfile, cat = false): HeroId[] {
   return HEROES.filter((h) => (h.hidden ? cat : h.join === 0 || cleared(p, `${h.join}-${MAPS_PER_REGION}`, 'normal') || cleared(p, `${h.join}-${MAPS_PER_REGION}`, 'hard'))).map((h) => h.id);
@@ -261,7 +261,7 @@ export interface FinishResult {
   joined: HeroId | null;
   /** 보스의 선물로 받은 강화석 (10~12지형 보스를 처음 잡았을 때. stones 에도 들어 있다) */
   gift: number;
-  /** 시아코인을 받았는지 (서버만) */
+  /** 해피코인을 받았는지 (서버만) */
   siaCoin: boolean;
   /** 얻은 것 (클리어한 판만): 장비 · 강화석 · 물약 [체력 소·중·대, 마력 소·중·대] · 열쇠 */
   items: Item[];

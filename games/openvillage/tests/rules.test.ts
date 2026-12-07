@@ -241,7 +241,7 @@ describe('재건축 돈', () => {
 });
 
 describe('알바 · 서리', () => {
-  it('알바: 점수에 따라 품삯, 하루 5번, 같은 가게는 하루 한 번, 주인 보너스, 시아코인 기록', () => {
+  it('알바: 점수에 따라 품삯, 하루 5번, 같은 가게는 하루 한 번, 주인 보너스, 해피코인 기록', () => {
     const { a, b } = pair();
     rich(b);
     const ids = [0, 1, 2, 3, 4, 5].map((i) => act(b, 'build', ['market', i * 2, 0], T0 + i * HOUR).out.id as string);
@@ -307,7 +307,7 @@ describe('장식 · 랜드마크 · 땅', () => {
     expect(s.profile.dev).toBe(1);
     expect(() => act(s, 'deco', ['tree', 3, 3], T0)).toThrow('too far');
   });
-  it('랜드마크: 발전도 500 에 하나, 시아코인 200, 종류마다 마을에 하나', () => {
+  it('랜드마크: 발전도 500 에 하나, 해피코인 200, 종류마다 마을에 하나', () => {
     const { a, b } = pair();
     rich(a);
     rich(b);

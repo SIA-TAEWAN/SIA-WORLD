@@ -1,7 +1,7 @@
-/* VOICE: 포근한 랜선 고양이 방, 밝고 귀엽게 (SIA WORLD DESIGN.md)
+/* VOICE: 포근한 랜선 고양이 방, 밝고 귀엽게 (HAPPY WORLD DESIGN.md)
    IDEA: 크림 벽지 + 나무 바닥의 작은 방 하나. 고양이가 주인공, 물건은 스티커처럼 굵은 외곽선
    COLOUR and TYPE: 하늘 그라데이션 바깥, 방은 --nyang-* (theme.css), 크림 판, 노란 버튼, Jua 하나
-   LAYOUT: 480px 세로 띠. 위 띠(← SIA WORLD · 엽전 · 시아코인 · ⚙️) → 방(남은 높이 전부) → 아래 도구 띠(한 손 엄지) */
+   LAYOUT: 480px 세로 띠. 위 띠(← HAPPY WORLD · 엽전 · 해피코인 · ⚙️) → 방(남은 높이 전부) → 아래 도구 띠(한 손 엄지) */
 @import '../../../shared/theme.css';
 :root{color-scheme:light}
 *{box-sizing:border-box;min-width:0}

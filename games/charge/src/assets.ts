@@ -1,6 +1,6 @@
 import type { LeaderId } from './data/balance';
 
-/** SIA WORLD 최상위 (games/charge/ 에서 두 단계 위) */
+/** HAPPY WORLD 최상위 (games/charge/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지·고양이 전신 그림 (shared/images/zodiac/full). 십이지 12종은 오른쪽을 보고, 고양이는 거의 정면 */
 export const zodiacFullUrl = (id: LeaderId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;

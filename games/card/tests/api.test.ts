@@ -80,7 +80,7 @@ describe('상태 · 문구', () => {
     expect(n.runs.endless?.log.length).toBe(1);
   });
   it('거절 문구', () => {
-    expect(friendly(new ApiError('locked character'))).toContain('시아코인 80');
+    expect(friendly(new ApiError('locked character'))).toContain('해피코인 80');
     expect(friendly(new Error('timeout'))).toContain('서버에 연결하지 못했어요');
   });
 });

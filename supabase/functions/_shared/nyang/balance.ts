@@ -10,7 +10,7 @@
 export const CONST = {
   /** 상태 가득 */
   max: 10000,
-  /** 절반: 네 상태가 모두 이 값 이상이면 친밀도가 쌓인다 · 이 값 아래면 '돌봐야 함'(느낌표, 시아코인) */
+  /** 절반: 네 상태가 모두 이 값 이상이면 친밀도가 쌓인다 · 이 값 아래면 '돌봐야 함'(느낌표, 해피코인) */
   half: 5000,
   /** 밥그릇이 이만큼 차 있으면 더 붓지 않는다 ('bowl full') */
   feed_full: 9000,
@@ -50,7 +50,7 @@ export const CONST = {
   gift_pct: 20,
   gift_min: 3,
   gift_span: 8,
-  /** 시아코인: 필요한 돌보기 한 번에 1개, 하루 최대 */
+  /** 해피코인: 필요한 돌보기 한 번에 1개, 하루 최대 */
   sia_day_max: 5,
   /** 이름 길이 (글자) */
   name_max: 8,
@@ -523,7 +523,7 @@ export const isTreatId = (v: unknown): v is TreatId => v === 'catgrass' || v ===
 
 /**
  * 상점 (PRD 7 · 8장). id 는 보관함 열쇠 (가구는 'furniture:<id>').
- *   price : 엽전 (하나 살 때) · sia : 시아코인 (하나 살 때) · give : 하나 사면 보관함에 들어가는 개수
+ *   price : 엽전 (하나 살 때) · sia : 해피코인 (하나 살 때) · give : 하나 사면 보관함에 들어가는 개수
  *   once  : 1 이면 하나만 가질 수 있다 (장난감 · 가구) · level : 이 친밀도 단계부터 (씨앗)
  */
 export type ShopTab = 'food' | 'snack' | 'churu' | 'seed' | 'toy' | 'furniture' | 'style';

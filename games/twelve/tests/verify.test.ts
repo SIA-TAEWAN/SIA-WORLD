@@ -118,7 +118,7 @@ describe('맵 판: 서버가 입력을 다시 돌려 결과를 낸다', () => {
     expect(() => runAction(server(profile, { run: { ...run, startedAt: NOW - Math.floor(s.t / 2) * 1000 } }), 'run_chunk', ['r1', 0, rec.encode(0, rec.ticks - 10)])).toThrow('too early');
   });
 
-  it('쓰러진 판: 실제로 잡은 요괴의 경험치만 (엽전 · 드랍 · 시아코인 없음, PRD "죽으면")', { timeout: 60000 }, () => {
+  it('쓰러진 판: 실제로 잡은 요괴의 경험치만 (엽전 · 드랍 · 해피코인 없음, PRD "죽으면")', { timeout: 60000 }, () => {
     const p = emptyProfile();
     for (let n = 1; n <= 7; n++) p.maps.normal[`1-${n}`] = { stars: 7, clears: 1, best: 100 };
     // 맨몸 Lv1 로 보스 맵을 끝까지 버티지 못한다

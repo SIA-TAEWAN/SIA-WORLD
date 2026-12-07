@@ -9,10 +9,10 @@
  */
 import { FRUITS, TOP } from './config.ts';
 
-/** 미션 하나 깨면 · 3개 다 깨면 더 (시아코인) */
+/** 미션 하나 깨면 · 3개 다 깨면 더 (해피코인) */
 export const MISSION_REWARD = 10;
 export const MISSION_BONUS = 20;
-/** 수박 팡(수박 + 수박) 한 번에 시아코인 · 하루(한국 날짜)에 이만큼까지 */
+/** 수박 팡(수박 + 수박) 한 번에 해피코인 · 하루(한국 날짜)에 이만큼까지 */
 export const MELON_COIN = 10;
 export const MELON_MAX = 3;
 

@@ -2,7 +2,7 @@ import { EXTRA_IDS, isCharId, type ZodiacId } from './constants';
 
 /**
  * 추가 캐릭터(고양이) 잠금. 내가 고를 수 있는지는 여기 isCharOpen 한 곳에서만 판단한다.
- * 고양이는 게임마다 따로, 이 게임의 캐릭터 고르기 화면에서 시아코인으로 연다 (071_characters.sql 의 buy_character).
+ * 고양이는 게임마다 따로, 이 게임의 캐릭터 고르기 화면에서 해피코인으로 연다 (071_characters.sql 의 buy_character).
  * 연 목록은 shared/characters.js 의 loadOwnedCharacters(게임) (서버 my_characters) 로 채운다.
  * 서버도 시작·기록 때 _check_character(user, character, 게임) 로 다시 검사한다 ('locked character').
  * 남이 고른 캐릭터 표시에는 쓰지 않는다.
@@ -22,10 +22,10 @@ export const openOr = (id: ZodiacId, fallback: ZodiacId = DEFAULT_CHAR): ZodiacI
 
 /** 이 게임의 id (shared/games.js · SQL _character_games). 고양이는 게임마다 따로 연다 */
 export const GAME_ID = 'volleyball';
-/** 고양이를 여는 값 (시아코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price('cat') 와 같게 */
+/** 고양이를 여는 값 (해피코인). shared/characters.js 의 CHARACTER_PRICE.cat · SQL _character_price('cat') 와 같게 */
 export const CAT_PRICE = 80;
 /** 잠긴 칸의 버튼 글 (shared/characters.js 의 unlockLabel('cat') 과 같은 글) */
-export const UNLOCK_LABEL = `시아코인 ${CAT_PRICE}개로 열기`;
+export const UNLOCK_LABEL = `해피코인 ${CAT_PRICE}개로 열기`;
 /** 한 번 더 누르라는 확인 글 (4초) */
 export const UNLOCK_CONFIRM = `${CAT_PRICE}코인을 쓸까요? 한 번 더 누르기`;
 export const UNLOCK_CONFIRM_MS = 4000;
@@ -41,7 +41,7 @@ export const condText = (have?: number | null, need = CAT_NEED): string =>
 /** 하루 한도로 기록되지 않은 판의 꼬리 글: 고양이가 잠겨 있을 때만 (열었으면 판 수는 상관없다) */
 export const limitCatTail = (catLocked = !isCharOpen('cat')): string => (catLocked ? ' · 고양이 판 수에도 들어가지 않아요' : '');
 /** 서버가 'locked character' 로 거절했을 때 */
-export const LOCKED_MSG = `고양이는 캐릭터 고르기 화면에서 시아코인 ${CAT_PRICE}개로 열 수 있어요`;
+export const LOCKED_MSG = `고양이는 캐릭터 고르기 화면에서 해피코인 ${CAT_PRICE}개로 열 수 있어요`;
 
 let owned = new Set<string>();
 let allOpen = false;
@@ -78,7 +78,7 @@ export async function refreshProgress(): Promise<void> {
   if (Array.isArray(p.owned)) setOwned(p.owned);
 }
 
-/** 시아코인으로 열어야 하는 캐릭터인가 */
+/** 해피코인으로 열어야 하는 캐릭터인가 */
 export const needsUnlock = (id: string): boolean => (EXTRA_IDS as readonly string[]).includes(id);
 /** 아직 안 연 추가 캐릭터가 있는가 */
 const hasLocked = (): boolean => !allOpen && (EXTRA_IDS as readonly string[]).some((id) => !owned.has(id));

@@ -50,7 +50,7 @@ export interface FinishResult {
 }
 export interface TowerApi {
   state(): Promise<TowerState>;
-  /** 외형 정하기 (처음은 무료, 바꾸면 시아코인 24). 거절이면 ApiError */
+  /** 외형 정하기 (처음은 무료, 바꾸면 해피코인 24). 거절이면 ApiError */
   setLook(look: Look): Promise<LookResult>;
   /** 층 하나 시작 (floor = 지금 층 말고 고를 때: 1층 · 체크포인트 · 다 오른 뒤 체크포인트/100층). 못 보낸 기록부터 보낸다. 거절은 ApiError, 통신 실패는 Error */
   begin(floor?: number | null): Promise<BeginResult>;
