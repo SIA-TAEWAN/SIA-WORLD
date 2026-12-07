@@ -11,15 +11,10 @@ export const texKey = (type: BuildingType, look: number) => `b-${type}-${upgrada
 export const ripeKey = (type: BuildingType, look: number) => `${texKey(type, look)}-ripe`;
 /**
  * 아직 그림 파일이 없는 것: 불러오지 않고 코드 그림을 쓴다. 그림을 넣으면 여기서 뺀다 (public/art/b-<종류>-<모습>.png).
- * 163 업데이트까지의 건물은 모두 그림 파일이 있다 (코드 그림은 못 불러올 때 쓴다). 2026-12-07 에 더한 기념물 30종은 아직 코드 그림뿐이다.
+ * 지금은 모든 건물 · 기념물에 그림 파일이 있어 비어 있다 (코드 그림은 못 불러올 때 쓴다). 2026-12-07 에 더한 기념물 30종도 SpriteCook 그림(시트 monG ~ monK)이 있다.
  * 수박밭은 익었을 때의 그림도 따로 있다 (ripeKey: b-melon-<모습>-ripe.png)
  */
-const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([
-  // 기념물 30종 (2026-12-07 village_monuments_more): 코드 그림뿐 (art.ts MON_MORE). SpriteCook 그림을 넣으면 여기서 뺀다 (ASSETS.md "새 기념물 30종")
-  'mon_tower50', 'mon_tower100', 'mon_card1', 'mon_card5', 'mon_ace6', 'mon_ace12', 'mon_pang100', 'mon_pang200', 'mon_block10k', 'mon_block30k',
-  'mon_swipe192', 'mon_swipe768', 'mon_fruit_melon', 'mon_fruit5k', 'mon_box100', 'mon_box200', 'mon_traffic100', 'mon_traffic200', 'mon_wall1', 'mon_wall10',
-  'mon_nyang7', 'mon_nyang30', 'mon_walk18', 'mon_walk36', 'mon_bubble48', 'mon_bubble96', 'mon_war1', 'mon_war10', 'mon_dungeon4', 'mon_dungeon8',
-]);
+const NO_FILE: ReadonlySet<BuildingType> = new Set<BuildingType>([]);
 /** 수확 방울이 있는 자원 (그림 파일 public/art/bubble-<자원>.png, 없으면 코드 그림) */
 export const BUBBLE_RES = ['rice', 'wood', 'stone', 'cake', 'fruit', 'fish', 'special', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'] as const;
 /** 그림 파일로 먼저 채우는 텍스처 이름 (public/art/<이름>.png) */

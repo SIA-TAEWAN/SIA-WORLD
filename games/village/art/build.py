@@ -35,6 +35,12 @@ SHEET = {
     'monE': ('g32', ['b-mon_twelve_keys-1', 'b-mon_twelve_final-1', 'b-mon_twelve_hard-1', 'b-mon_twelve_tower-1', None, 'b-mon_daily_first-1']),
     # 레이스 주간 시상대 · 도전 달력 (나머지 네 칸은 쓰지 않는 다른 시안)
     'monF': ('g32', ['b-mon_race_week-1', 'b-mon_daily7-1', None, None, None, None]),
+    # 새 기념물 30종 (2026-12-07, 나중에 나온 게임 15개 × 2): 윗줄 = 쉬운 것(돌 받침) · 아랫줄 = 어려운 것(금빛 받침)
+    'monG': ('g32', ['b-mon_tower50-1', 'b-mon_card1-1', 'b-mon_ace6-1', 'b-mon_tower100-1', 'b-mon_card5-1', 'b-mon_ace12-1']),
+    'monH': ('g32', ['b-mon_pang100-1', 'b-mon_block10k-1', 'b-mon_swipe192-1', 'b-mon_pang200-1', 'b-mon_block30k-1', 'b-mon_swipe768-1']),
+    'monI': ('g32', ['b-mon_fruit_melon-1', 'b-mon_box100-1', 'b-mon_traffic100-1', 'b-mon_fruit5k-1', 'b-mon_box200-1', 'b-mon_traffic200-1']),
+    'monJ': ('g32', ['b-mon_wall1-1', 'b-mon_nyang7-1', 'b-mon_walk18-1', 'b-mon_wall10-1', 'b-mon_nyang30-1', 'b-mon_walk36-1']),
+    'monK': ('g32', ['b-mon_bubble48-1', 'b-mon_war1-1', 'b-mon_dungeon4-1', 'b-mon_bubble96-1', 'b-mon_war10-1', 'b-mon_dungeon8-1']),
     # 고양이 선물 (한 장짜리)
     'giftC': ('one', ['b-gift_cat-1']),
     # 특별 건물 열두 지신 문
@@ -77,6 +83,8 @@ BOXES = {
     # 낚시 창의 찌 (가만히 / 입질). 물방울 · 느낌표가 지워지지 않게 clean 없이 자른다. 연못 바탕은 pond()
     'fishing': {'bobber': (1000, 0, 1376, 374), 'bobber-bite': (1000, 374, 1376, 768)},
 }
+# 떠 있는 조각(비눗방울)이 그림의 뜻이라 clean 으로 지우지 않는 것 (칸에 옆 칸 조각이 없는 것을 눈으로 확인한 시트만)
+KEEP_BITS = {'b-mon_bubble96-1'}
 BIG = {'hall', 'pavilion', 'feast', 'shrine', 'jisin', 'lake'}
 # 수확 방울 bubble-<자원> (아이콘 시트의 같은 이름 icon-<자원> 으로)
 BUBBLES = ['rice', 'wood', 'stone', 'cake', 'special', 'fruit', 'fish', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa']
@@ -133,8 +141,9 @@ def clean(im):
     return out
 
 
-def trim(im):
-    im = clean(im)
+def trim(im, keep_bits=False):
+    if not keep_bits:
+        im = clean(im)
     box = im.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox()
     return im.crop(box) if box else im
 
@@ -159,7 +168,7 @@ def place(src, W, H, fit_w, fit_h, bottom):
 
 
 def sprite(name, src):
-    src = trim(src)
+    src = trim(src, name in KEEP_BITS)
     if name.startswith(('icon-', 'menu-', 'fish-', 'title-')):
         return place(src, 96, 96, 0.92, 0.92, 4)
     if name.startswith('n-'):
