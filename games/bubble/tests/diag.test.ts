@@ -149,7 +149,9 @@ describe('진단 기록기', () => {
     r.ev('other');
     await flushMicro();
     await flushMicro();
-    const mine = sent.filter((x) => x.b.room === 'end001');
+    const mine = sent.filter((x) => x.b.room === 'end001').sort((a, b) => a.b.part - b.b.part);
+    // 끊김에 가까운 마지막 묶음부터 보낸다
+    expect(sent[0].b.fin).toBe(true);
     expect(mine.length).toBeGreaterThan(1);
     expect(mine.at(-1)!.b.fin).toBe(true);
     expect(mine.slice(0, -1).every((x) => !x.b.fin)).toBe(true);
@@ -166,5 +168,36 @@ describe('진단 기록기', () => {
     expect(candType('candidate:2 1 udp 1686052607 1.2.3.4 54321 typ srflx raddr 0.0.0.0 rport 0')).toBe('srflx');
     expect(candType('candidate:3 1 tcp 1518280447 10.0.0.2 9 typ host tcptype active')).toBe('host.tcp');
     expect(candType(undefined)).toBe('?');
+  });
+
+  it('보내는 중인 사건은 end · beacon 이 다시 보내지 않는다 · 실패하면 다음 올리기가 다시 보낸다', async () => {
+    let release: (r: DiagResult) => void = () => {};
+    let calls = 0;
+    const { r, sent } = setup({ result: () => (++calls === 1 ? new Promise<DiagResult>((res) => { release = res; }) : 'ok') });
+    r.begin('dup001');
+    r.ev('a');
+    const p = r.flush('lost');
+    r.ev('b');
+    void r.flush('hidden', true);
+    expect(sent[1].b.ev.map((e) => e[1])).toEqual(['b']);
+    release('fail');
+    await p;
+    r.ev('c');
+    await r.flush('x');
+    expect(sent[2].b.ev.map((e) => e[1])).toEqual(['begin', 'a', 'c']);
+  });
+
+  it('end: 밀린 것이 너무 많으면 새 사건을 남기고 오래된 것을 버린다', async () => {
+    const { r, sent } = setup({ maxBatchBytes: 1000 });
+    r.begin('trim01');
+    for (let i = 0; i < 400; i++) r.ev('m', { i, pad: 'x'.repeat(30) });
+    r.end('leave');
+    await new Promise((res) => setTimeout(res, 30));
+    const all = sent.flatMap((x) => x.b.ev);
+    expect(all.at(-1)?.[1] === 'end' || all.some((e) => e[1] === 'end')).toBe(true);
+    expect(all.some((e) => (e[2] as { i?: number })?.i === 399)).toBe(true);
+    expect(all.some((e) => (e[2] as { i?: number })?.i === 0)).toBe(false);
+    expect(sent.length).toBeLessThanOrEqual(8);
+    expect(sent[0].b.dropped).toBeGreaterThan(300);
   });
 });

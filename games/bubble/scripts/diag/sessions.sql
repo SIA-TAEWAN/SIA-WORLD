@@ -8,7 +8,8 @@
 with l as (
   select * from public.bubble_diag_logs where created_at > now() - interval '3 days'
 ), e as (
-  select l.session, x.e ->> 1 as kind, x.e -> 2 as d
+  -- 같은 사건이 두 번 올라왔으면 (답이 늦어 다시 보냄) 한 번만 센다
+  select distinct on (l.session, x.e::text) l.session, x.e ->> 1 as kind, x.e -> 2 as d
   from l cross join lateral jsonb_array_elements(l.body -> 'ev') as x(e)
 ), s as (
   select session, min(room) as room, (array_agg(role order by part desc, id desc))[1] as role, max(run::text) as run, min(version) as ver, min(device) as device,

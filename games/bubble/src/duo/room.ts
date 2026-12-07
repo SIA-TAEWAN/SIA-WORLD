@@ -256,6 +256,7 @@ export class DuoRoom {
 
   async join() {
     diag.begin(this.code, 'join');
+    this.diagSession = diag.session;
     diag.setProbe('room', () => this.diagProbe());
     try {
       await this.ch.join(this.meta);
@@ -272,6 +273,8 @@ export class DuoRoom {
   private playing: 'host' | 'guest' | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pingN = 0;
+  /** 이 방의 진단 세션 id (나갈 때 이 세션만 끝낸다) */
+  private diagSession: string | null = null;
   /** 마지막으로 본 직접 연결 사용 가능 여부 (경로 전환 ⚡↔🌐 기록) */
   private lastFast: boolean | null = null;
 
@@ -392,8 +395,9 @@ export class DuoRoom {
     this.p2p = null;
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = null;
-    diag.end('leave');
     await this.ch.leave().catch(() => undefined);
+    // 채널을 닫은 뒤 (닫힘 사건까지 들어가게) · 이 방의 세션일 때만
+    if (this.diagSession) diag.end('leave', false, this.diagSession);
   }
 
   private mergeMe() {

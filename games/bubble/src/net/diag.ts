@@ -51,13 +51,20 @@ export interface DiagOptions {
   clearTimer?: (id: unknown) => void;
 }
 
+/** 방을 나갈 때 한꺼번에 올리는 묶음 수 한도 (서버 한도 1분 20번 안에서) */
+const END_BATCHES = 6;
+/** 묶음에서 사건 밖의 칸 (세션 · 방 · 버전 …) 어림 */
+const BATCH_OVERHEAD = 400;
+
 export const DIAG_LIMITS = { maxEvents: 3000, maxBatchBytes: 48_000, uploadMs: 20_000, summaryMs: 2000, eventBytes: 1000, minGapMs: 3000 } as const;
 
 const rand = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
 /** 기기 이름 (짧게): iPhone · iPad · Android · Windows · Mac · Linux + 브라우저 */
 export function deviceLabel(ua: string): string {
-  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile\//.test(ua)) ? 'iPad' : /Android/.test(ua) ? 'Android'
+  // iPadOS 13+ Safari 는 기본이 데스크톱 모드 (UA 가 Macintosh, Mobile/ 없음) — 터치 점이 여럿이면 iPad
+  const touchMac = /Macintosh/.test(ua) && (/Mobile\//.test(ua) || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1));
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || touchMac ? 'iPad' : /Android/.test(ua) ? 'Android'
     : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'other';
   const br = /SamsungBrowser/.test(ua) ? 'Samsung' : /KAKAOTALK/i.test(ua) ? 'Kakao' : /NAVER/.test(ua) ? 'Naver' : /CriOS|Chrome\//.test(ua) && !/Edg/.test(ua) ? 'Chrome'
     : /Edg/.test(ua) ? 'Edge' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'web';
@@ -99,7 +106,15 @@ interface Session {
   t0: number;
   part: number;
   off: boolean;
+  /** 답을 기다리는 보통 올리기가 있다 (세션마다 — 앞 방의 늦은 답이 새 방의 표시를 지우지 않게) */
+  inflight: boolean;
+  /** 보낸 beacon 이 아직 끝나지 않았다 (시각) — keepalive 요청은 모두 합쳐 64 KB 까지라 하나씩만 */
+  beaconAt: number;
 }
+
+/** UTF-8 바이트 수 (keepalive 한도는 바이트로 센다 — 한글은 글자당 3바이트) */
+const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+export const utf8Len = (text: string) => (enc ? enc.encode(text).length : text.length * 3);
 
 export class DiagRecorder {
   private o: Required<Omit<DiagOptions, 'upload' | 'version'>> & { upload: DiagUpload; version: string } | null = null;
@@ -107,15 +122,16 @@ export class DiagRecorder {
   /** 사건 줄 (buf[0] 의 번호 = base) */
   private buf: DiagEvent[] = [];
   private base = 0;
-  /** 여기 번호부터 아직 안 올림 */
+  /** 여기 번호부터 아직 안 보냄 */
   private sent = 0;
+  /** 보냈다가 실패해서 다시 보낼 사건 (줄에서 sent 앞쪽 — 다음 묶음에 먼저 들어간다) */
+  private redo: DiagEvent[] = [];
   dropped = 0;
   private counts = new Map<string, [number, number]>();
   private peaks = new Map<string, number>();
   private probes = new Map<string, () => Record<string, unknown>>();
   private upTimer: unknown = null;
   private stTimer: unknown = null;
-  private inflight = false;
   private lastUpload = -Infinity;
   private listening = false;
   readonly dev: string = typeof navigator !== 'undefined' ? deviceLabel(navigator.userAgent) : 'node';
@@ -138,20 +154,20 @@ export class DiagRecorder {
   get session() { return this.ses?.id ?? null; }
   /** 아직 메모리에 있는 사건 (테스트 · 확인용) */
   get events(): readonly DiagEvent[] { return this.buf; }
-  get pending() { return this.base + this.buf.length - this.sent; }
+  get pending() { return this.redo.length + this.base + this.buf.length - Math.max(this.sent, this.base); }
 
   /** 방에 들어간다: 새 세션 (앞 세션이 남아 있으면 끝낸다) */
   begin(room: string, role = 'wait') {
     if (!this.o) return;
     if (this.ses) this.end('new');
     const o = this.o;
-    this.ses = { id: `${room.slice(0, 24)}-${rand()}`, room: room.slice(0, 24), role, run: null, t0: o.now(), part: 0, off: false };
+    this.ses = { id: `${room.slice(0, 24)}-${rand()}`, room: room.slice(0, 24), role, run: null, t0: o.now(), part: 0, off: false, inflight: false, beaconAt: -Infinity };
     this.buf = [];
     this.base = this.sent = 0;
+    this.redo = [];
     this.dropped = 0;
     this.counts.clear();
     this.peaks.clear();
-    this.inflight = false;
     this.ev('begin', { room, role, dev: this.dev, env: envInfo() });
     this.upTimer = o.setTimer(() => void this.flush('tick'), o.uploadMs);
     this.stTimer = o.setTimer(() => this.summary(), o.summaryMs);
@@ -212,44 +228,57 @@ export class DiagRecorder {
     this.ev('st', d);
   }
 
-  /** 아직 안 올린 사건으로 묶음 하나 (maxBatchBytes 까지). 동기 — 부르는 쪽이 sent 를 옮긴다 */
-  private take(s: Session, fin: boolean): { b: DiagBatch; upTo: number; more: boolean } {
-    const o = this.o!;
-    const from = this.sent;
-    const evs: DiagEvent[] = [];
-    let bytes = 400;
-    for (let i = from - this.base; i < this.buf.length; i++) {
-      const n = JSON.stringify(this.buf[i]).length + 1;
-      if (evs.length && bytes + n > o.maxBatchBytes) break;
-      evs.push(this.buf[i]);
-      bytes += n;
-    }
-    const upTo = from + evs.length;
-    const more = upTo < this.base + this.buf.length;
-    const b: DiagBatch = {
-      s: s.id, room: s.room, role: s.role, run: s.run, ver: o.version, dev: this.dev, part: s.part++, t0: s.t0,
-      ev: evs, dropped: this.dropped, fin: fin && !more,
-    };
-    return { b, upTo, more };
+  /** 아직 안 보낸 사건 (다시 보낼 것 먼저, 그다음 줄에서 sent 부터) */
+  private unsent(): DiagEvent[] {
+    return [...this.redo, ...this.buf.slice(Math.max(0, this.sent - this.base))];
   }
 
-  /** 지금까지 적은 것을 올린다. beacon = 페이지가 닫히는 중 (기다리지 않고 keepalive 로) */
+  /** list 앞에서부터 묶음 하나 (maxBatchBytes 까지). 몇 개를 담았는지 */
+  private pack(s: Session, list: readonly DiagEvent[], fin: boolean): { b: DiagBatch; n: number } {
+    const o = this.o!;
+    const evs: DiagEvent[] = [];
+    let bytes = BATCH_OVERHEAD;
+    for (const e of list) {
+      const n = utf8Len(JSON.stringify(e)) + 1;
+      if (evs.length && bytes + n > o.maxBatchBytes) break;
+      evs.push(e);
+      bytes += n;
+    }
+    const b: DiagBatch = {
+      s: s.id, room: s.room, role: s.role, run: s.run, ver: o.version, dev: this.dev, part: s.part++, t0: s.t0,
+      ev: evs, dropped: this.dropped, fin: fin && evs.length === list.length,
+    };
+    return { b, n: evs.length };
+  }
+
+  /**
+   * 지금까지 적은 것을 올린다. beacon = 페이지가 닫히는 중 (기다리지 않고 keepalive 로).
+   * 보내는 순간 그 사건들은 줄에서 '보냄' 이 된다 (다른 올리기 · end 가 같은 것을 두 번 보내지 않게). 보통 올리기가 실패하면
+   * 그 사건들을 redo 에 되돌려 다음 올리기가 먼저 보낸다. beacon 은 결과를 알 수 없어 되돌리지 않는다.
+   */
   async flush(why = '', beacon = false): Promise<DiagResult | 'skip'> {
     const o = this.o, s = this.ses;
     if (!o || !s || s.off || this.pending === 0) return 'skip';
-    if (this.inflight && !beacon) return 'skip';
+    if (s.inflight && !beacon) return 'skip';
+    // beacon 은 하나씩 (keepalive 요청은 모두 합쳐 64 KB — 앞 beacon 이 10초 안에 끝나지 않았으면 건너뛴다)
+    if (beacon && o.now() - s.beaconAt < 10_000) return 'skip';
     if (why === 'tick' && o.now() - this.lastUpload < DIAG_LIMITS.minGapMs) return 'skip';
-    const t = this.take(s, false);
+    const list = this.unsent();
+    const { b, n } = this.pack(s, list, false);
+    const fromRedo = Math.min(n, this.redo.length);
+    this.redo.splice(0, fromRedo);
+    this.sent = Math.max(this.sent, this.base) + (n - fromRedo);
+    const more = n < list.length;
     this.lastUpload = o.now();
-    // beacon: 답을 못 받을 수 있으니 보낸 것으로 친다
-    if (beacon) this.sent = t.upTo;
-    this.inflight = true;
-    const r = await this.send(t.b, beacon);
-    this.inflight = false;
-    if (r === 'ok' && this.ses === s && this.sent < t.upTo) this.sent = t.upTo;
-    else if (r === 'off') { s.off = true; this.stopTimers(); }
+    // beacon 은 '보내는 중' 으로 막지 않는다 (얼어붙은 페이지에서 답이 안 오면 다음 올리기가 막힌다)
+    if (beacon) s.beaconAt = o.now(); else s.inflight = true;
+    const r = await this.send(b, beacon);
+    if (beacon) s.beaconAt = -Infinity; else s.inflight = false;
+    if (this.ses !== s) return r;
+    if (r === 'off') { s.off = true; this.stopTimers(); }
+    else if (r === 'fail' && !beacon) this.redo = [...b.ev, ...this.redo].slice(-this.o!.maxEvents);
     // 한 묶음에 다 못 담았으면 이어서 (판 끝 · 끊김처럼 부른 쪽이 있을 때만 — 20초 박자는 다음 차례에)
-    if (r === 'ok' && t.more && this.ses === s && why !== 'tick') return this.flush(why, beacon);
+    if (r === 'ok' && more && why !== 'tick') return this.flush(why, beacon);
     return r;
   }
 
@@ -267,28 +296,41 @@ export class DiagRecorder {
   }
 
   /** 방을 나왔다: 마지막 사건 · 남은 것 모두 (세션은 바로 비운다 — 올리는 동안 새 방에 들어가도 섞이지 않게) */
-  end(why: string, beacon = false) {
+  end(why: string, beacon = false, session?: string | null) {
     const s = this.ses;
     if (!s || !this.o) return;
+    if (session !== undefined && session !== s.id) return;
     this.ev('end', { why });
     this.stopTimers();
     const batches: DiagBatch[] = [];
     if (!s.off) {
-      for (let i = 0; i < 20; i++) {
-        const t = this.take(s, true);
-        batches.push(t.b);
-        this.sent = t.upTo;
-        if (!t.more) break;
+      let list = this.unsent();
+      // 밀린 것이 너무 많으면 (오래 못 올림) 끊김에 가까운 새 사건을 남기고 오래된 것을 버린다
+      const budget = (this.o.maxBatchBytes - BATCH_OVERHEAD) * END_BATCHES;
+      let bytes = 0;
+      let keep = list.length;
+      while (keep > 0) {
+        bytes += utf8Len(JSON.stringify(list[keep - 1])) + 1;
+        if (bytes > budget) break;
+        keep--;
+      }
+      if (keep > 0) { this.dropped += keep; list = list.slice(keep); }
+      while (list.length && batches.length < END_BATCHES + 2) {
+        const { b, n } = this.pack(s, list, true);
+        batches.push(b);
+        list = list.slice(n);
       }
     }
     this.ses = null;
     this.buf = [];
+    this.redo = [];
     this.base = this.sent = 0;
     this.probes.clear();
     this.counts.clear();
     this.peaks.clear();
+    // 마지막 묶음(끊김 · 나가기 바로 앞)부터 — 한도에 걸려도 가장 중요한 것이 먼저 간다
     void (async () => {
-      for (const b of batches) if ((await this.send(b, beacon)) !== 'ok') break;
+      for (const b of batches.reverse()) if ((await this.send(b, beacon)) === 'off') break;
     })();
   }
 
@@ -337,7 +379,7 @@ export function supabaseDiagUpload(opts: { url: string; key: string; rpc: string
       p_session: b.s, p_room: b.room, p_role: b.role, p_run: b.run, p_version: b.ver, p_device: b.dev, p_part: b.part, p_body: b,
     });
     const res = await fetch(`${opts.url}/rest/v1/rpc/${opts.rpc}`, {
-      method: 'POST', keepalive: body.length < 60_000,
+      method: 'POST', keepalive: utf8Len(body) < 60_000,
       headers: { apikey: opts.key, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body,
     });
