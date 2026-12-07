@@ -446,12 +446,17 @@ export function loginUrl(redirect = currentRelative()) {
  * (들어올 때 한 번만 확인한다 → 닫기 전에 들어와 있던 사람은 그대로 한다)
  */
 export async function requireLogin() {
+  // 게임 열림 확인은 회원 정보 읽기(my_profile)를 기다리지 않고 같이 보낸다 (서로 기대지 않는다 — 왕복 한 번을 아낀다).
+  // 로그인돼 있지 않으면(세션 없음 — 기기 안에서 바로 안다) 보내지 않는다. 관리자면 결과를 쓰지 않을 뿐이다.
+  const { data: s } = await supabase.auth.getSession();
+  const closed = s.session ? isClosedHere() : null;
+  closed?.catch(() => {}); // 아래에서 기다리기 전에(또는 기다리지 않고 끝날 때) 처리 안 된 오류로 남지 않게
   const user = await getCurrentUser();
   if (!user) {
     location.replace(loginUrl());
     return new Promise(() => {});
   }
-  if (!user.isAdmin && (await isClosedHere())) {
+  if (!user.isAdmin && (await (closed ?? isClosedHere()))) {
     showClosed();
     return new Promise(() => {});
   }
