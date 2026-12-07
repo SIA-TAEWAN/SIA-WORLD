@@ -72,9 +72,10 @@ export interface TwelveApi {
   buy(what: string, n?: number): Promise<TwelveProfile>;
   /** 끝없는 탑에 들어간다 (floor = 1 또는 깬 보스 층의 다음 층). 거절이면 ApiError, 통신 실패면 Error */
   towerStart(floor: number, hero: string): Promise<TowerStart>;
-  /** 깬 층 보고. log = 그 층의 입력 (서버가 다시 돌려 본다). time · potions = 기기가 낸 같은 값 (테스트 모드 · 답을 못 받았을 때). 통신 실패면 null.
-   * 답을 못 받아 다시 보냈는데 서버가 이미 받은 층이면 상태를 다시 읽어 결과를 맞춰 돌려준다 */
-  towerFloor(run: string, floor: number, time: number, potions: number[][], log: string): Promise<{ profile: TwelveProfile; result: TowerFloorResult } | null>;
+  /** 깬 층 보고. log = 그 층의 입력 (서버가 다시 돌려 본다). time · potions = 기기가 낸 같은 값 (테스트 모드 · 답을 못 받았을 때).
+   * 답을 못 받았으면 탑 판을 다시 읽어(tower_run) 서버가 그 층을 받았는지 본다: 받았으면 상태를 다시 읽어 결과를 맞춰 돌려주고,
+   * 받지 않은 것이 확실하면 null (그 층의 입력으로 tower_end), 알 수 없으면 'unknown' (입력 없이 tower_end — 잘못 빼지 않게) */
+  towerFloor(run: string, floor: number, time: number, potions: number[][], log: string): Promise<{ profile: TwelveProfile; result: TowerFloorResult } | null | 'unknown'>;
   /** 탑 판 끝 (쓰러졌거나 그만뒀다). log = 마지막 층의 입력 (서버는 그 층에서 쓴 물약을 뺀다), potions = 기기가 낸 같은 값 (통신 실패면 null) */
   towerEnd(run: string, potions: number[][], log: string): Promise<TwelveProfile | null>;
 }
@@ -283,6 +284,17 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
   const state = async (action: string, args: unknown[] = []) => keep(normalize(await call(action, args)));
   /** 탑 판마다 체크포인트에서 더해지는 시간 (초) */
   const towerBase = new Map<string, number>();
+  /** 탑 판이 서버에 어디까지 기록됐는지 (tower_run — 바꾸는 것 없음). 읽지 못하면 'unknown' */
+  const towerSeen = async (run: string): Promise<{ floor: number; done: boolean; profile: TwelveProfile } | 'unknown'> => {
+    try {
+      const d = (await call('tower_run', [run])) as { state?: unknown; tower?: { floor?: unknown; done?: unknown } };
+      const floor = Number(d?.tower?.floor);
+      if (!d?.state || !Number.isSafeInteger(floor)) return 'unknown';
+      return { floor, done: d.tower?.done === true, profile: normalize(d.state) };
+    } catch {
+      return 'unknown';
+    }
+  };
   /** 판 도중 입력 조각 (twelve-action run_chunk) → 서버가 지금까지 돌린 간격 수 */
   const chunk = async (run: string, from: number, log: string) => {
     const d = (await call('run_chunk', [run, from, log])) as { ticks?: unknown };
@@ -425,6 +437,36 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
     },
     async towerFloor(run, floor, time, _potions, log) {
       const before = known;
+      /** 서버가 받은 층의 결과를 지금 상태와 앞 상태의 차이로 맞춘다 (답을 못 받았을 때). sure = 서버가 그 층을 받은 것이 확실 */
+      const recovered = (now: TwelveProfile, sure: boolean) => {
+        // 층을 받았으면 엽전이 그 층 몫만큼 늘어 있다 (탑 도중에는 엽전이 줄지 않고, 장신구 보너스는 늘리기만 한다)
+        let coins = before ? now.coins - before.coins : 0;
+        // 관리자 계정은 twelve_state 가 엽전·강화석을 1만으로 되돌린다 (102·103): 그러면 엽전으로는 알 수 없다 → 탑 기록·층 수로 판정한다
+        const reset = coins < towerCoins(floor) && now.coins === ADMIN_FILL && now.stones === ADMIN_FILL;
+        const b = before?.tower;
+        const t = now.tower;
+        const recMoved = !!t && (!b || t.floor !== b.floor || t.time !== b.time || t.cps[String(floor)] !== b.cps[String(floor)]);
+        const got = sure || coins >= towerCoins(floor) || (reset && !!t && (recMoved || t.floor >= floor));
+        if (!got) return null;
+        if (reset || !before) coins = towerCoins(floor);
+        else coins = Math.max(0, coins);
+        keep(now);
+        const had = new Set((before?.items ?? now.items).map((it) => it.id));
+        const total = (towerBase.get(run) ?? 0) + Math.floor(time);
+        return {
+          profile: now,
+          result: {
+            floor,
+            coins,
+            stones: before ? Math.max(0, now.stones - before.stones) : 0,
+            items: now.items.filter((it) => !had.has(it.id)).map((it) => ({ ...it })),
+            // 답을 못 받아 알 수 없다 (받았다면 지갑에는 들어가 있다)
+            siaCoin: false,
+            time: total,
+            best: !!now.tower && now.tower.floor === floor && now.tower.time === total && !(before?.tower && before.tower.floor === floor && before.tower.time === total),
+          },
+        };
+      };
       // 통신 문제면 한 번 더 보내 본다 (서버는 같은 층을 두 번 받지 않는다: 이미 받았으면 'bad floor')
       for (let i = 0; i < 2; i++) {
         try {
@@ -444,42 +486,33 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
           };
         } catch (e) {
           if (!(e instanceof ApiError)) continue;
-          // 다시 보낸 것이 'bad floor' 면 앞 요청이 닿았는데 답만 못 받은 것일 수 있다 → 상태를 다시 읽어 확인한다
-          if (i === 0 || e.message !== 'bad floor' || !before) throw e;
-          let now: TwelveProfile;
-          try {
-            now = normalize(await call('state'));
-          } catch {
-            return null;
+          // 다시 보낸 것이 'bad floor' 면 앞 요청이 닿았는데 답만 못 받은 것일 수 있다 → 탑 판을 다시 읽어 확인한다
+          if (i === 0 || e.message !== 'bad floor') throw e;
+          const seen = await towerSeen(run);
+          if (seen === 'unknown') {
+            if (!before) throw e;
+            // 탑 판을 못 읽으면 예전처럼 엽전 · 탑 기록으로 판정한다
+            let now: TwelveProfile;
+            try {
+              now = normalize(await call('state'));
+            } catch {
+              return 'unknown';
+            }
+            const r = recovered(now, false);
+            if (!r) throw e;
+            return r;
           }
-          // 층을 받았으면 엽전이 그 층 몫만큼 늘어 있다 (탑 도중에는 엽전이 줄지 않고, 장신구 보너스는 늘리기만 한다)
-          let coins = now.coins - before.coins;
-          // 관리자 계정은 twelve_state 가 엽전·강화석을 1만으로 되돌린다 (102·103): 그러면 엽전으로는 알 수 없다 → 탑 기록·층 수로 판정한다
-          const reset = coins < towerCoins(floor) && now.coins === ADMIN_FILL && now.stones === ADMIN_FILL;
-          const b = before.tower;
-          const t = now.tower;
-          const recMoved = !!t && (!b || t.floor !== b.floor || t.time !== b.time || t.cps[String(floor)] !== b.cps[String(floor)]);
-          const got = coins >= towerCoins(floor) || (reset && !!t && (recMoved || t.floor >= floor));
-          if (!got) throw e;
-          if (reset) coins = towerCoins(floor);
-          keep(now);
-          const had = new Set(before.items.map((it) => it.id));
-          const total = (towerBase.get(run) ?? 0) + Math.floor(time);
-          return {
-            profile: now,
-            result: {
-              floor,
-              coins,
-              stones: Math.max(0, now.stones - before.stones),
-              items: now.items.filter((it) => !had.has(it.id)).map((it) => ({ ...it })),
-              // 답을 못 받아 알 수 없다 (받았다면 지갑에는 들어가 있다)
-              siaCoin: false,
-              time: total,
-              best: !!now.tower && now.tower.floor === floor && now.tower.time === total && !(before.tower && before.tower.floor === floor && before.tower.time === total),
-            },
-          };
+          if (seen.floor < floor) throw e;
+          return recovered(seen.profile, true)!;
         }
       }
+      // 두 번 다 답을 못 받았다: 서버가 그 층을 받았는지 탑 판을 다시 읽어 본다
+      // (받았는데 '기록 안 됨' 으로 끝내면 tower_end 가 다음 층 자리에서 이 층의 입력을 다시 돌려 물약을 잘못 빼거나 거절된다)
+      const seen = await towerSeen(run);
+      if (seen === 'unknown') return 'unknown';
+      if (seen.floor >= floor && !seen.done) return recovered(seen.profile, true)!;
+      if (seen.floor >= floor) return 'unknown';
+      keep(seen.profile);
       return null;
     },
     async towerEnd(run, _potions, log) {

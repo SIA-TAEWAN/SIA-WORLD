@@ -508,7 +508,8 @@ export function hitEnemy(s: GameState, pi: number, e: Enemy, dmg0: number, o: Hi
   // 붙잡던 방망이 도깨비가 맞으면 놓친다
   if (e.st === 'grab') releaseGrab(s, e);
   // 저주받은 무기: 칠 때마다 가끔 자기 체력이 조금 깎인다 (체력 1 아래로는 안 감)
-  if (p && p.named === 1 && (o.melee || (p.cls === 'mage' && (o.spell || o.kind === 'orb'))) && randInt(s, 100) < EQUIP.curseChance) {
+  // 살아 있을 때만 (규칙 16): 시전자가 쓰러진 뒤 날아가던 주문이 닿아도 쓰러진 영웅의 체력이 1 이 되지 않게
+  if (p && p.mode === 'play' && p.named === 1 && (o.melee || (p.cls === 'mage' && (o.spell || o.kind === 'orb'))) && randInt(s, 100) < EQUIP.curseChance) {
     p.hp = Math.max(1, p.hp - Math.max(1, pct(p.maxHp, EQUIP.curseHpPct)));
   }
   if (e.hp <= 0) {

@@ -10,6 +10,7 @@
  *   tower_start(floor, hero)       → { run, seed, base, init }
  *   tower_floor(run, floor, { v, log }) → { state, result }   그 층의 입력을 다시 돌려 깼을 때만
  *   tower_end(run, { v, log })     마지막 층의 입력 (쓴 물약)
+ *   tower_run(run)                 → { state, tower: { floor, done } }  탑 판이 어디까지 기록됐는지 (층 보고의 답을 못 받았을 때 — 바꾸는 것 없음)
  *
  * 184 전에 시작한 판(sim 이 없는 줄)은 예전 모양(보고한 숫자)을 그대로 받는다 — 맵 판은 2시간(LIMITS.maxAge) 뒤 'too late',
  * 탑 판도 시작한 지 2시간이 지나면 'old version' 이라, 배포한 뒤 두 시간이 지나면 이 길은 쓰이지 않는다.
@@ -122,8 +123,8 @@ export function parseReport(raw: unknown, run: { id: string; map: string; mode: 
 /** 동작 결과: 새 서버 상태 · 화면에 줄 답의 재료 · 줄 시아코인 (기록 번호) */
 export interface ActResult {
   state: TwelveServerState;
-  /** 답 모양: state = 새 상태만 (예전 RPC 대부분) · result = { state, result } · run = { run, seed, base?, init } · chunk = { ticks } */
-  reply: 'state' | 'result' | 'run' | 'chunk';
+  /** 답 모양: state = 새 상태만 (예전 RPC 대부분) · result = { state, result } · run = { run, seed, base?, init } · chunk = { ticks } · tower = { state, tower: result } */
+  reply: 'state' | 'result' | 'run' | 'chunk' | 'tower';
   result?: Record<string, unknown>;
   seed?: number;
   base?: number;
@@ -331,6 +332,12 @@ export const ACTIONS: Record<string, Action> = {
     why(endTower(st.profile, run, used));
     return plain(st);
   },
+  tower_run: (st, a) => {
+    // 읽기만 한다 (판 씨앗은 주지 않는다) — 끝난 판도 답한다 (그사이 다른 요청이 끝냈을 수 있다)
+    const run = st.tower;
+    if (!run || typeof a[0] !== 'string' || a[0].toLowerCase() !== run.id.toLowerCase()) throw new RuleError('no run');
+    return { state: st, reply: 'tower', result: { floor: run.floor, done: run.done }, grants: [] };
+  },
   equip: (st, a) => {
     why(equip(st.profile, itemId(a[0])));
     return plain(st);
@@ -371,10 +378,10 @@ export const ACTIONS: Record<string, Action> = {
 
 export const isAction = (name: unknown): name is string => typeof name === 'string' && Object.prototype.hasOwnProperty.call(ACTIONS, name);
 
-/** twelve_load 에 넘길 판 번호: finish · run_chunk → 맵 판, tower_floor · tower_end → 탑 판 (uuid 가 아니면 없음 → 'no run') */
+/** twelve_load 에 넘길 판 번호: finish · run_chunk → 맵 판, tower_floor · tower_end · tower_run → 탑 판 (uuid 가 아니면 없음 → 'no run') */
 export function loadArgs(name: string, args: readonly unknown[]): { run: string | null; tower: string | null } {
   const id = typeof args[0] === 'string' && UUID.test(args[0]) ? args[0] : null;
-  return { run: name === 'finish' || name === 'run_chunk' ? id : null, tower: name === 'tower_floor' || name === 'tower_end' ? id : null };
+  return { run: name === 'finish' || name === 'run_chunk' ? id : null, tower: name === 'tower_floor' || name === 'tower_end' || name === 'tower_run' ? id : null };
 }
 
 /** 저장해도 되는 상태인지: 숫자는 모두 유한한 정수 (규칙이 실수로 NaN · 소수를 만들면 저장하지 않는다) */
@@ -414,6 +421,7 @@ export interface Saved {
 export function buildReply(r: ActResult, saved: Saved): unknown {
   if (r.reply === 'run') return r.base === undefined ? { run: saved.run ?? null, seed: r.seed, init: r.init } : { run: saved.tower ?? null, seed: r.seed, base: r.base, init: r.init };
   if (r.reply === 'chunk') return { ticks: r.ticks };
+  if (r.reply === 'tower') return { state: saved.state, tower: r.result };
   if (r.reply === 'result') {
     const ids = saved.ids ?? {};
     const res = r.result ?? {};

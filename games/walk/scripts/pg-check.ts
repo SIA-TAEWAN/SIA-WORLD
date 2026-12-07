@@ -130,6 +130,9 @@ ok((await start(a, 1, 'ox')).error?.includes('locked character') === true, '소�
 ok((await start(a, 1, 'cat')).error?.includes('locked character') === true, '고양이는 사야');
 ok((await start(a, 1, 'unicorn')).error?.includes('bad character') === true, '없는 캐릭터');
 ok((await start(a, 37)).error?.includes('bad stage') === true, '없는 판');
+// 규칙 판이 다른 탭 (탭을 연 뒤 새 규칙 배포): 목숨을 쓰기 전에 거절, 같은 판이면 그대로 (인자 없는 예전 호출도 그대로)
+ok((await call(a, 'select public.walk_start($1, $2, $3) r', [1, 'rat', WALK_RULES - 1])).error?.includes('old rules') === true, '다른 규칙 판은 old rules');
+ok((await call(a, 'select public.walk_state() r')).ok?.lives === 5, 'old rules 로 거절된 시작은 목숨을 쓰지 않음');
 ok((await call(a, 'select count(*)::int r from public.walk_runs')).error?.includes('permission') === true, 'walk_runs 직접 못 읽음');
 
 // ---- 1판 ----

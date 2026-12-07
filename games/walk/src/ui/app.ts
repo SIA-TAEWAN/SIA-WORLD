@@ -104,6 +104,19 @@ export function startApp(opts: AppOpts) {
     return pop;
   }
   const closePop = () => $('overlay').classList.add('hidden');
+  /** 서버의 규칙 판(WALK_RULES)이 이 탭과 다르다 (탭을 연 뒤 새 규칙이 배포됐다): 새로고침 안내 (맞고의 '새 버전' 창과 같은 방식) */
+  const OUTDATED = '새 버전이 나왔어요 — 새로고침해 주세요';
+  const reload = () => {
+    // 캐시에 남은 예전 화면 파일을 다시 받지 않게 주소에 시각을 붙여 새로 연다
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    location.replace(u.href);
+  };
+  function showOutdated() {
+    const pop = openPop(`<h2>새 버전이 나왔어요</h2><p>새로고침해 주세요 · 목숨은 쓰지 않았어요</p>
+      <div class="popbtns"><button class="btn primary" id="oReload" type="button">새로고침</button></div>`);
+    pop.querySelector('#oReload')!.addEventListener('click', reload);
+  }
   $('overlay').addEventListener('click', e => {
     if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
   });
@@ -356,7 +369,8 @@ export function startApp(opts: AppOpts) {
     } catch (e) {
       starting = false;
       const why = e instanceof ApiError ? e.message : '';
-      if (why === 'no lives') toast('목숨이 없어요. 조금 기다려 주세요');
+      if (why === 'old rules') showOutdated();
+      else if (why === 'no lives') toast('목숨이 없어요. 조금 기다려 주세요');
       else if (why === 'locked character' || why === 'bad character') { toast('아직 함께할 수 없는 친구예요'); hero = 'rat'; }
       else if (why.startsWith('locked')) toast('아직 열리지 않았어요');
       else toast('시작하지 못했어요. 인터넷 연결을 확인해 주세요');
@@ -571,6 +585,11 @@ export function startApp(opts: AppOpts) {
     const box = document.getElementById('srvNotes');
     if (!box) return;
     if (!res) { box.innerHTML = '<span class="wait">기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>'; return; }
+    if (!res.verified && res.reason === 'old rules') {
+      box.innerHTML = `<span class="bad">${OUTDATED}</span> <button class="btn" id="oReload" type="button">새로고침</button>`;
+      box.querySelector('#oReload')!.addEventListener('click', reload);
+      return;
+    }
     if (!res.verified) { box.innerHTML = `<span class="bad">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</span>`; return; }
     const notes: string[] = [];
     if (res.newRecord) notes.push('<span class="tag">신기록!</span>');

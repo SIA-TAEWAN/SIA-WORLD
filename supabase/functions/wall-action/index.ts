@@ -84,6 +84,15 @@ function dbStore(clock: () => number): Store {
       }
       return data as Record<string, unknown>;
     },
+    async unrecorded(user, before) {
+      // 하루 안에 끝난 판만 (오래된 실패는 다시 하지 않는다)
+      const { data, error } = await sb.from('wall_games').select('id').eq('status', 'done').eq('recorded', false)
+        .or(`host.eq.${user},guest.eq.${user}`)
+        .lte('done_at', new Date(before).toISOString()).gte('done_at', new Date(before - 86_400_000).toISOString())
+        .order('done_at', { ascending: false }).limit(5);
+      fail('unrecorded', error);
+      return ((data ?? []) as { id: string }[]).map((x) => String(x.id));
+    },
     async names(ids) {
       const list = [...new Set(ids)].filter((x) => /^[0-9a-f-]{36}$/.test(x));
       const t = Date.now();

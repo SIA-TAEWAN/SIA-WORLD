@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng } from './engine.ts';
 import { ENGINES } from './engines.ts';
-import { GameError, Runner, SOLO_DEADLINE_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
+import { GameError, Runner, SOLO_DEADLINE_MS, TURN_MS, type DeckRow, type GameId, type RoomRow, type SeatRow, type Store } from './runner.ts';
 import { matgo, MATGO_RULES, type MatgoAction, type MatgoState } from './matgo.ts';
 import { RULES_CHANGED, soloOf, soloStep } from './solo.ts';
 import { payoutOf, type RBet } from './roulette.ts';
@@ -216,6 +216,43 @@ describe('Runner', () => {
     expect(last.pub.waitingBets).toEqual([]);
     expect(last.pub.events.some((e: any) => e.t === 'deal')).toBe(true);
     expect(last.pub.dealer.cards.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('블랙잭: 베팅 마감은 단계가 시작될 때 한 번 정하고, 다른 사람이 걸어도 다시 늘지 않는다 · 플레이 차례는 차례마다 20초', async () => {
+    const m = memStore('blackjack', ['u1', 'u2', 'u3'], 4);
+    let now = 5_000_000;
+    const runner = new Runner(m.store, ENGINES, seededRng(63), () => now);
+    await runner.start('r1', 'u1');
+    let last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    // 15초 뒤 u1 이 걸어도 u2·u3 의 마감은 처음 그대로
+    now += 15_000;
+    await runner.act('r1', 'u1', { type: 'bet', amount: 100 });
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    now += 3_000;
+    await runner.act('r1', 'u2', { type: 'bet', amount: 100 });
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).toBe('bet');
+    expect(last.deadline?.getTime()).toBe(5_000_000 + TURN_MS);
+    // 마감이 지나면 남은 u3 는 이번 판을 쉬고, 플레이 단계는 지금부터 보통 차례 시간
+    now += 5_000;
+    await runner.timeout('r1');
+    last = m.published[m.published.length - 1];
+    expect(last.pub.phase).not.toBe('bet');
+    expect(last.pub.seats.find((x: any) => x.seat === 2).out).toBe(true);
+    if (last.pub.phase === 'play') {
+      expect(last.deadline?.getTime()).toBe(now + TURN_MS);
+      // 다음 차례(행동)마다 다시 20초
+      const seat = last.pending[0];
+      const user = m.seats.find((s) => s.seat_no === seat)!.user_id!;
+      now += 7_000;
+      await runner.act('r1', user, { type: 'stand' });
+      last = m.published[m.published.length - 1];
+      if (last.pub.phase === 'play' && last.pending.length) expect(last.deadline?.getTime()).toBe(now + TURN_MS);
+    }
   });
 
   it('블랙잭: 쉬기를 고른 사람·나간 사람은 기다리지 않는다', async () => {

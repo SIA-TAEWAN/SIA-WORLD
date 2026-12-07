@@ -6,12 +6,13 @@
  *     out    답에 덧붙일 것 (build → id, collect → got, alba → wage …)
  *     spend  이번에 쓴 시아코인 { n, ref } (랜드마크 · 꾸미기) — 지갑은 SQL(_spend_sia_coin)이 줄인다
  *     coin   받을 시아코인 기록 (알바 한 판 = 1개, _grant_sia_coin 의 ref)
- *     worldChanged  World 를 바꿨나 (그냥 읽기에서 안 바뀌었으면 World 는 다시 쓰지 않는다)
+ *     worldChanged  World 를 저장해야 하나 (끝난 공사 마무리 · 내 접속 시각(1시간 안)만 바뀌었으면 false — mustSaveWorld)
+ *     worldSize     읽은 World JSON 글자 수 (서버 기록용)
  * 규칙이 거절하면 RuleError. 상태는 복사본을 바꾼다 (거절되면 원래 그대로).
  */
 import { kstDay } from './data.ts';
 import {
-  RuleError, alba, build, collect, demolish, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, type GameState,
+  RuleError, alba, build, collect, demolish, finishJobs, moveIn, paint, placeDeco, rebuild, seori, settle, tutorial, upgrade, type GameState,
 } from './rules.ts';
 
 export interface ActionCtx {
@@ -27,6 +28,8 @@ export interface ActionResult {
   spend: { n: number; ref: string } | null;
   coin: string | null;
   worldChanged: boolean;
+  /** 읽은 땅 JSON 의 글자 수 (서버 기록용) */
+  worldSize: number;
 }
 type Act = (s: GameState, a: readonly unknown[], t: number, ctx: ActionCtx) => { out?: Record<string, unknown>; spend?: number; spendRef?: string; coin?: string } | void;
 
@@ -63,32 +66,60 @@ const ACTIONS: Record<string, Act> = {
 export const isAction = (v: unknown): v is string => typeof v === 'string' && Object.hasOwn(ACTIONS, v);
 export const ACTION_NAMES = Object.keys(ACTIONS);
 
-export function cloneState(s: GameState): GameState {
-  return JSON.parse(JSON.stringify(s)) as GameState;
-}
+const HOUR_MS = 3_600_000;
 
 export function runAction(s0: GameState, action: string, args: readonly unknown[], t: number, ctx: ActionCtx): ActionResult {
   if (!isAction(action)) throw new RuleError('bad action');
-  const s = cloneState(s0);
+  // 땅(약 1 MB)은 글자로 한 번만 바꾸고, 그 글자로 복사본을 만든다 (비교에도 같은 글자를 쓴다)
   const before = JSON.stringify(s0.world);
+  const s: GameState = { me: s0.me, profile: JSON.parse(JSON.stringify(s0.profile)), world: JSON.parse(before) };
+  // 끝난 공사 마무리는 시각만으로 정해진다 (rules.ts finishJobs) — 저장하지 않아도 다음에 읽는 쪽이 같게 다시 계산한다.
+  // 마무리 직후 모습을 건물별로 적어 두었다가, 동작 뒤에도 그대로면 '바뀐 것'으로 치지 않는다
+  const done = finishJobs(s.world, t);
+  const doneJson = done.map((id) => JSON.stringify(s.world.items[id]));
   settle(s, t);
   const r = ACTIONS[action](s, args, t, ctx) ?? {};
-  let worldChanged = JSON.stringify(s.world) !== before;
-  // 어떤 동작이든 '내 접속 시각'만 바뀐 것은 1시간에 한 번만 저장한다 (모두가 같은 땅 한 줄을 쓰니 부딪힘을 줄인다).
-  // 땅의 다른 것이 바뀌었으면 접속 시각도 함께 적는다 (어차피 다시 쓰므로)
-  if (worldChanged) {
-    const probe = cloneState(s);
-    probe.world.seen[s.me] = s0.world.seen[s.me] ?? -1;
-    if (JSON.stringify(probe.world) === before && t - (s0.world.seen[s.me] ?? 0) < 3_600_000) {
-      worldChanged = false;
-      s.world.seen[s.me] = s0.world.seen[s.me];
-    }
-  }
   return {
     state: s,
     out: r.out ?? {},
     spend: r.spend ? { n: r.spend, ref: r.spendRef! } : null,
     coin: r.coin ?? null,
-    worldChanged,
+    worldChanged: mustSaveWorld(s0, s, before, done, doneJson, t),
+    worldSize: before.length,
   };
+}
+
+/**
+ * 땅을 다시 저장해야 하나. 모두가 같은 땅 한 줄을 쓰니 쓰기를 줄인다:
+ *   - 바뀐 것이 끝난 공사 마무리(시각만으로 정해짐)와 내 접속 시각뿐이면 저장하지 않는다
+ *   - 단 내 접속 시각은 1시간에 한 번은 적는다 (폐가 · 랭킹이 그것을 본다). 적을 때는 끝난 공사도 함께 적힌다
+ * 비교는 끝난 건물을 원래 것으로, 내 접속 시각을 원래 값으로 잠깐 되돌려 놓고 땅 글자 하나를 처음 글자와 견준다 (복사본을 더 만들지 않는다).
+ * 저장하지 않으면 답의 땅에서도 내 접속 시각을 원래대로 둔다 (저장된 것과 같게)
+ */
+function mustSaveWorld(s0: GameState, s: GameState, before: string, done: string[], doneJson: string[], t: number): boolean {
+  const w = s.world;
+  const me = s.me;
+  for (let i = 0; i < done.length; i++) {
+    const it = w.items[done[i]];
+    // 동작이 끝난 건물을 더 바꿨거나(수확 · 강화 …) 없앴으면 진짜 바뀐 것
+    if (!it || JSON.stringify(it) !== doneJson[i]) return true;
+  }
+  const seenOld = s0.world.seen[me];
+  const seenNow = w.seen[me];
+  const swapped = done.map((id) => w.items[id]);
+  for (const id of done) w.items[id] = s0.world.items[id];
+  if (seenOld === undefined) delete w.seen[me];
+  else w.seen[me] = seenOld;
+  const same = JSON.stringify(w) === before;
+  done.forEach((id, i) => (w.items[id] = swapped[i]));
+  if (!same) {
+    w.seen[me] = seenNow;
+    return true;
+  }
+  if (seenOld === undefined || t - seenOld >= HOUR_MS) {
+    w.seen[me] = seenNow;
+    return true;
+  }
+  // 저장하지 않는다: 내 접속 시각은 원래 값 그대로 둔다
+  return false;
 }

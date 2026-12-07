@@ -176,7 +176,7 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
   const sql139 = read('139_twelve_action.sql');
   it('twelve_load · twelve_commit 의 마지막 정의는 184 (twelve_load 는 189 = 184 그대로 + 맨 앞 닫힌 게임 검사 한 줄; 뒤 파일이 다시 정의하면 이 시험을 옮긴다)', () => {
     const files = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-    const want: Record<string, string> = { twelve_load: '189_require_open.sql', twelve_commit: '184_twelve_verify.sql' };
+    const want: Record<string, string> = { twelve_load: '189_require_open.sql', twelve_commit: '20261207074528_twelve_play_mark.sql' };
     for (const name of ['twelve_load', 'twelve_commit']) {
       const last = files.filter((f) => read(f).includes(`create or replace function public.${name}(`)).pop();
       expect(last, name).toBe(want[name]);
@@ -185,6 +185,18 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
     const n189 = of(read('189_require_open.sql'), 'twelve_load');
     expect(n189).toContain(line);
     expect(n189.replace(line, '')).toBe(of(t, 'twelve_load'));
+  });
+  it('twelve_commit 의 마지막 정의 (20261207074528) = 184 의 모든 줄 + 끝난 판마다 _mark_play 한 번', () => {
+    const now = of(read('20261207074528_twelve_play_mark.sql'), 'twelve_commit');
+    const lines = new Set(now.split('\n'));
+    for (const l of of(t, 'twelve_commit').split('\n')) expect(lines.has(l), l).toBe(true);
+    expect(now).toContain("if run_done is not null then perform public._mark_play(p_user, 'twelve', run_done); end if;");
+    expect(now).toContain("if tower_done is not null then perform public._mark_play(p_user, 'twelve', 'tower:' || tower_done); end if;");
+    // 시아코인(_grant_sia_coin) 다음에 적어야 코인을 받은 맵 판에 표시가 따로 생기지 않는다
+    expect(now.indexOf('_mark_play')).toBeGreaterThan(now.indexOf('_grant_sia_coin'));
+    const file = read('20261207074528_twelve_play_mark.sql');
+    expect(file).toContain('revoke all on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean) from public, anon, authenticated;');
+    expect(file).toContain('grant execute on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean) to service_role;');
   });
   it("twelve_load 는 149 그대로, 판 줄의 sim · 탑 판 시작 시각 · 앞의 깨지 못한 판 수(fails, '안 쓰러지고' 별)만 더 읽는다", () => {
     const now = of(t, 'twelve_load');

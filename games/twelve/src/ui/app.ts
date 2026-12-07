@@ -1362,12 +1362,17 @@ async function floorCleared(t: TowerPlay, s: RunState) {
   const used = s.used.map((r) => [...r]);
   let res: TowerFloorResult | null = null;
   let why = '';
+  // 서버가 이 층을 받았는지 알 수 없으면 tower_end 에 이 층의 입력을 보내지 않는다 (받았다면 다음 층 자리에서 다시 돌려 물약을 잘못 뺀다)
+  let endLog = log;
   if (t.dev) res = applyTowerFloor(structuredClone(profile), t.dev, t.floor, total, used, Date.now());
   else {
     try {
       toast('기록 확인 중…', 4000);
       const r = await api.towerFloor(t.run, t.floor, total, used, log);
-      if (r) {
+      if (r === 'unknown') {
+        why = '서버에 연결하지 못해 여기까지만 기록됐어요';
+        endLog = '';
+      } else if (r) {
         profile = view(r.profile);
         res = r.result;
       } else why = '서버에 연결하지 못해 여기까지만 기록됐어요';
@@ -1376,7 +1381,7 @@ async function floorCleared(t: TowerPlay, s: RunState) {
     }
   }
   // 기록하지 못한 층에서 판을 끝낸다 (그 층의 입력을 보내 서버가 쓴 물약만 뺀다)
-  if (!res) return void endTowerPlay(t, used, why, true, log);
+  if (!res) return void endTowerPlay(t, used, why, true, endLog);
   t.played = total;
   t.coins += res.coins;
   t.stones += res.stones;

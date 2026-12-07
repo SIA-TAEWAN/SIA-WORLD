@@ -95,7 +95,7 @@ describe('서버 API (createSupabaseApi)', () => {
     const store = mem();
     const api = createSupabaseApi(c, 'u', store);
     const st = await api.start(1, 'rat');
-    expect(calls[0]).toEqual({ fn: 'walk_start', args: { p_stage: 1, p_character: 'rat' } });
+    expect(calls[0]).toEqual({ fn: 'walk_start', args: { p_stage: 1, p_character: 'rat', p_rules: WALK_RULES } });
     expect(st).toEqual({ run: 'r1', stage: 1, seed: 9, lives: 4, nextLife: 1200 });
     expect(await api.finish(makeReport(st, '2a'))).toBeNull();
     expect(api.pendingCount()).toBe(1);
