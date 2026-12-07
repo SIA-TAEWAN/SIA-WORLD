@@ -1059,7 +1059,7 @@ export class DuelGame {
     const extra = !res ? '<p class="hint">기록을 보내지 못했어요 (상대 기기가 보냈으면 기록돼요)</p>'
       : res.error ? `<p class="hint">${esc(rejectText(res.error))}</p>`
         : res.disputed ? '<p class="hint">두 기기의 결과가 달라 이 판은 기록하지 않았어요</p>'
-          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 한 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
+          : `${draw ? '<p class="hint">무승부는 승수에 들어가지 않아요</p>' : res.pending ? '<p class="hint">상대 기록을 기다려요 — 상대가 보내지 않으면 판을 시작하고 열두 시간쯤 지나 시아대전을 다시 열 때 기록돼요</p>' : res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}<p class="hint">1:1 대전 ${info.pvpWins}승 / ${info.pvpGames}판</p>`;
     const pop = this.ctx.openPop(`${head}<p>${esc(why)}</p><p class="hint">${SIDE_NAME[this.me]} · ${r.turns}턴 · 전투 ${r.played + r.auto}</p>${extra}</div>
       <div class="popbtns"><button class="btn" id="rsHome">나가기</button><button class="btn primary" id="rsAgain">방으로 (한 판 더)</button></div>`);
     this.ctx.onBtn(pop, 'rsHome', () => { this.ctx.closePop(); this.hooks.leave(); });

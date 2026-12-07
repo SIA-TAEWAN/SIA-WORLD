@@ -29,8 +29,10 @@ export interface Row {
   /** 다시 하기를 누른 사람 id, 나간 사람은 'x:<id>' */
   rematch: string[];
   next_id: string | null;
+  /** wall_record 를 마쳤나 (표의 recorded, 읽기만 — 저장은 wall_record 만 한다). 모르면 undefined */
+  recorded?: boolean;
 }
-export type NewRow = Omit<Row, 'id' | 'version'>;
+export type NewRow = Omit<Row, 'id' | 'version' | 'recorded'>;
 
 export interface Stats {
   wins: number;
@@ -52,6 +54,8 @@ export interface Store {
   mine(user: string): Promise<Row[]>;
   /** 끝난 판을 전적 · 해피코인에 (한 번만). → { status, coins } */
   record(id: string): Promise<Record<string, unknown> | null>;
+  /** 내가 둔 판 중 끝났는데 아직 기록 안 된 판 id (done_at 이 before 보다 앞, 최근 것 몇 개). 기록 다시 시도용 */
+  unrecorded?(user: string, before: number): Promise<string[]>;
   names(ids: string[]): Promise<Record<string, string>>;
   stats(user: string): Promise<Stats>;
 }
@@ -69,6 +73,11 @@ export const REMATCH_MS = 60_000;
 export const GRACE_MS = 1_500;
 export const AI_LEVELS = LEVELS;
 export const PER_DAY = 30;
+/**
+ * 끝난 판의 기록(wall_record)이 실패했으면 (Edge Function 이 오류를 삼킨다) 나중에 판을 읽을 때 다시 한다.
+ * 판을 끝낸 요청이 바로 이어서 기록하므로, 그 사이에 다른 기기가 먼저 기록해 가지 않게 끝난 뒤 이만큼 지난 판만
+ */
+export const RECORD_RETRY_MS = 5_000;
 
 export class ActError extends Error {}
 
@@ -165,6 +174,13 @@ export async function act(store: Store, user: string, action: string, args: Reco
   throw new ActError('busy');
 }
 
+/** 끝났는데 기록이 안 된 판이면 다시 기록한다 (wall_record 는 recorded + for update 로 한 번만). 처음 기록했으면 그 결과 */
+async function retryRecord(store: Store, r: Row, t: number): Promise<Record<string, unknown> | undefined> {
+  if (r.status !== 'done' || r.recorded !== false || (r.done_at !== null && t - r.done_at < RECORD_RETRY_MS)) return undefined;
+  const rec = await store.record(r.id);
+  return rec && rec.status !== 'none' ? rec : undefined;
+}
+
 async function view(store: Store, r: Row, user: string): Promise<View> {
   const seat = seatOf(r, user) ?? 0;
   const names = await store.names([r.host, ...(r.guest ? [r.guest] : [])]);
@@ -223,6 +239,15 @@ async function once(store: Store, user: string, action: string, a: Record<string
 
   switch (action) {
     case 'lobby': {
+      // 기록이 실패한 채 끝난 내 판 (결과 화면을 닫고 나왔어도): 전적 · 해피코인을 먼저 마저 넣는다
+      //   (다시 하기가 또 실패해도 로비는 그대로 보인다)
+      if (store.unrecorded) {
+        try {
+          for (const gid of await store.unrecorded(user, t - RECORD_RETRY_MS)) await store.record(gid);
+        } catch (e) {
+          console.error('wall unrecorded', e);
+        }
+      }
       const [rooms, mine, stats] = await Promise.all([store.waiting(t - ROOM_STALE_MS), store.mine(user), store.stats(user)]);
       const open = rooms.filter((r) => r.kind === 'pvp' && !r.guest && r.host !== user);
       const names = await store.names(open.map((r) => r.host));
@@ -284,7 +309,10 @@ async function once(store: Store, user: string, action: string, a: Record<string
         r.touched_at = t;
         changed = true;
       }
-      if (!changed) return reply(r0);
+      if (!changed) {
+        const record = await retryRecord(store, r0, t);
+        return reply(r0, record !== undefined ? { record } : {});
+      }
       if (!(await store.save(r, r0.version))) return 'conflict';
       const record = r.status === 'done' && r0.status !== 'done' ? await store.record(r.id) : undefined;
       return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});
@@ -334,6 +362,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
     case 'rematch': {
       const r0 = await load();
       if (r0.status !== 'done') throw new ActError('not done');
+      await retryRecord(store, r0, t);
       if (r0.next_id) {
         const nx = await store.get(r0.next_id);
         if (nx) return reply(nx);
@@ -398,6 +427,7 @@ export function rowFrom(d: Record<string, unknown>): Row {
     touched_at: ms(d.touched_at) ?? 0,
     rematch: Array.isArray(d.rematch) ? d.rematch.filter((x): x is string => typeof x === 'string') : [],
     next_id: d.next_id ? String(d.next_id) : null,
+    ...(typeof d.recorded === 'boolean' ? { recorded: d.recorded } : {}),
   };
 }
 
@@ -418,14 +448,15 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
       return r ? copy(r) : null;
     },
     async insert(r) {
-      const row = { ...copy(r as Row), id: `g${++n}`, version: 0 };
+      const row: Row = { ...copy(r as Row), id: `g${++n}`, version: 0, recorded: false };
       rows.set(row.id, row);
       return copy(row);
     },
     async save(r, version) {
       const cur = rows.get(r.id);
       if (!cur || cur.version !== version) return false;
-      rows.set(r.id, { ...copy(r), version: version + 1 });
+      // recorded 는 기록(record)만 바꾼다 (표의 저장도 그 칸을 쓰지 않는다)
+      rows.set(r.id, { ...copy(r), version: version + 1, recorded: cur.recorded });
       return true;
     },
     async waiting(since) {
@@ -436,6 +467,8 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
     },
     async record(id) {
       const r = rows.get(id);
+      if (!r || r.status !== 'done' || r.recorded) return { status: 'none' };
+      r.recorded = true;
       const res = r?.state?.result;
       if (!r || !res || res.winner === null) return { status: 'none' };
       if (r.kind === 'ai' && r.level === 'easy') return { status: 'easy' };
@@ -449,6 +482,11 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
         recs.set(u, s);
       });
       return { status: 'done', coins: {} };
+    },
+    async unrecorded(user, before) {
+      return [...rows.values()]
+        .filter((r) => (r.host === user || r.guest === user) && r.status === 'done' && r.recorded === false && (r.done_at ?? 0) <= before)
+        .map((r) => r.id);
     },
     async names(ids) {
       return Object.fromEntries(ids.map((i) => [i, names[i] ?? i]));
