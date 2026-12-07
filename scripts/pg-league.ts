@@ -1,6 +1,7 @@
 /**
- * 20261207050049_casino_weekly_league.sql 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
- *   - 주 계산 · 종목 순환(기준 주 2026-12-07 = 포커 → 홀덤 → 블랙잭) · 관리자 끄기 / 종목 바꾸기
+ * 20261207050049_casino_weekly_league.sql (+ 20261207074431_league_matgo.sql 맞고) 을 실제 Postgres(PGlite)에서 확인한다 (모든 마이그레이션을 올린 뒤):
+ *   - 주 계산 · 종목 순환(기준 주 2026-12-07 = 포커 → 홀덤 → 블랙잭 → 맞고) · 관리자 끄기 / 종목 바꾸기
+ *   - 맞고 주: 리그 방(나 + AI 1) · 리그 칩 정산(지갑 냥 그대로) · 나가리도 1판 · 700 미만이면 끝 · game_open:matgo
  *   - league_enter: 리그 방(나 + AI 3, 비밀번호) · 이번 주 종목만 · 같은 방으로 돌아오기 · 남은 못 들어옴
  *   - begin_round / apply_round_result: 리그 칩에만 정산(지갑 · 시아코인 그대로, play_marks 남김), 판 수 +1, 10판 · 칩 100 미만이면 시작 안 함,
  *     같은 판 두 번 정산 안 함, 보통 방은 예전 그대로
@@ -95,7 +96,7 @@ async function round(u: string, room: string, deltas: Record<string, number>): P
 }
 
 // ---------- 1. 주 · 종목 순환 ----------
-for (const [wk, g] of [['2026-12-07', 'poker'], ['2026-12-14', 'holdem'], ['2026-12-21', 'blackjack'], ['2026-12-28', 'poker'], ['2026-11-30', 'blackjack'], ['2026-11-23', 'holdem']]) {
+for (const [wk, g] of [['2026-12-07', 'poker'], ['2026-12-14', 'holdem'], ['2026-12-21', 'blackjack'], ['2026-12-28', 'matgo'], ['2027-01-04', 'poker'], ['2026-11-30', 'matgo'], ['2026-11-23', 'blackjack']]) {
   ok((await one('select public._league_auto_game($1::date) r', [wk])) === g, `${wk} 주 자동 종목 ${g}`);
 }
 ok(String(await one(`select public._league_week('2026-12-13'::date)::text r`)) === '2026-12-07', '일요일 → 그 주 월요일');
@@ -262,9 +263,9 @@ await as(u6, `select public.set_league_game('blackjack') r`);
 ok((await as(u1, 'select public.league_status() r'))?.game === 'blackjack', '관리자가 블랙잭으로');
 ok((await entry(u1, '2026-12-14'))?.game === 'blackjack', '판 안 한 참가자는 새 종목으로');
 ok((await as(u6, 'select public.league_admin_info() r'))?.setting === 'blackjack', '관리자 정보: 이번 주에 고른 종목');
-// 고른 종목은 그 주만: 다음 주는 다시 자동 차례 (12-21 = 블랙잭 차례라 그다음 주 12-28 포커로 본다)
+// 고른 종목은 그 주만: 다음 주는 다시 자동 차례 (12-21 = 블랙잭 차례라 그다음 주 12-28 맞고로 본다)
 await today('2026-12-28');
-ok((await as(u1, 'select public.league_status() r'))?.game === 'poker', '관리자가 고른 종목은 그 주만, 다음 주는 자동 차례');
+ok((await as(u1, 'select public.league_status() r'))?.game === 'matgo', '관리자가 고른 종목은 그 주만, 다음 주는 자동 차례');
 await today('2026-12-14');
 await as(u6, `select public.set_league_game('off') r`);
 st = await as(u1, 'select public.league_status() r');
@@ -278,6 +279,57 @@ ok(info?.setting === 'auto' && info?.auto === 'holdem' && info?.next === 'blackj
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:casino'`);
 ok(/game closed/.test(await err(u1, `select public.league_enter('holdem', 'tiger') r`)), '카지노가 닫히면 참가 못 함');
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:casino'`);
+
+// ---------- 7b. 맞고 주 (20261207074431_league_matgo.sql) ----------
+await as(u6, `select public.set_league_game('matgo') r`);
+st = await as(u1, 'select public.league_status() r');
+ok(st?.game === 'matgo' && st?.open === true, `관리자가 맞고로 (${st?.game})`);
+ok((await entry(u1, '2026-12-14'))?.game === 'matgo', '판 안 한 참가자는 맞고로');
+ok((await as(u6, 'select public.league_admin_info() r'))?.setting === 'matgo', '관리자 정보: 맞고');
+ok((await one(`select public._league_min_chips('matgo') r`)) === 700, '맞고 한 판 최소 리그 칩 700 (7점 × 100)');
+ok(/league game/.test(await err(u1, `select public.league_enter('holdem', 'tiger') r`)), '맞고 주에는 홀덤 참가 거절');
+const nyang0 = Number((await db.query('select nyang from public.wallets where user_id = $1', [u1])).rows[0].nyang);
+const mg = await enter(u1, 'matgo', 'tiger');
+const mgRoom = (await db.query('select * from public.game_rooms where id = $1', [mg])).rows[0] as Row;
+ok(mgRoom.game === 'matgo' && mgRoom.base_unit === 100 && mgRoom.has_password === true, '맞고 리그 방 · 점당 100 · 비밀번호');
+ok((await one('select count(*)::int r from public.room_seats where room_id = $1', [mg])) === 2
+  && (await one('select count(*)::int r from public.room_seats where room_id = $1 and user_id is null', [mg])) === 1, '맞고 리그 방 = 나 + AI 1');
+const logs0 = await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u1]);
+ok((await round(u1, mg, { 0: -1200, 1: 1200 })) != null, '맞고 리그 판 시작');
+let em = await entry(u1, '2026-12-14');
+ok(Number(em?.chips) === 8800 && em?.plays === 1, `맞고 리그 칩 8,800 · 1판 (${em?.chips}, ${em?.plays})`);
+ok(Number((await db.query('select nyang from public.wallets where user_id = $1', [u1])).rows[0].nyang) === nyang0, '지갑 냥 그대로');
+ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u1])) === logs0, '맞고 리그 판: 시아코인 판 보상 없음');
+ok((await one(`select count(*)::int r from public.play_marks where user_id = $1 and game = 'matgo'`, [u1])) === 1, "play_marks 에 'matgo' (주말 이벤트 맞고 한 판)");
+const reached = String(em?.reached_at);
+await round(u1, mg, { 0: 0, 1: 0 });
+em = await entry(u1, '2026-12-14');
+ok(em?.plays === 2 && Number(em?.chips) === 8800 && String(em?.reached_at) === reached, '나가리도 1판 · 칩 · 도달 시각 그대로');
+ok(/league started/.test(await err(u6, `select public.set_league_game('poker') r`)), '맞고 판이 시작된 주는 종목을 못 바꿈');
+await db.query(`update public.league_entries set chips = 650 where week = '2026-12-14' and user_id = $1`, [u1]);
+ok((await round(u1, mg, { 0: 0, 1: 0 })) === null, '리그 칩 700 미만이면 맞고 판 시작 안 함');
+st = await as(u1, 'select public.league_status() r');
+ok(st?.me?.over === true, '700 미만 → 이번 주 끝');
+await as(u1, 'select public.leave_room($1) r', [mg]);
+// 열림은 맞고 기준: 카지노가 닫혀도 맞고 주에는 참가, 맞고가 닫히면 못 함
+const u9 = await signUp('lg9');
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:casino'`);
+const mg9 = await enter(u9, 'matgo', 'dog');
+ok(typeof mg9 === 'string' && (await as(u9, 'select public.league_status() r'))?.open === true, '카지노가 닫혀도 맞고 주에는 참가');
+await as(u9, 'select public.leave_room($1) r', [mg9]);
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:casino'`);
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:matgo'`);
+ok(/game closed/.test(await err(u9, `select public.league_enter('matgo', 'dog') r`)), '맞고가 닫히면 참가 못 함');
+ok((await as(u9, 'select public.league_status() r'))?.open === false, '맞고가 닫히면 open false');
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:matgo'`);
+// 보통 맞고 방은 그대로 (지갑 냥)
+const u10 = await signUp('lg10');
+await db.query('select public._ensure_wallet($1)', [u10]);
+const nm = await as(u10, `select public.create_room('matgo', '', '', 100, 'ox') r`);
+const ny10 = Number((await db.query('select nyang from public.wallets where user_id = $1', [u10])).rows[0].nyang);
+await round(u10, nm, { 0: 900, 1: -900 });
+ok(Number((await db.query('select nyang from public.wallets where user_id = $1', [u10])).rows[0].nyang) === ny10 + 900, '보통 맞고 방: 지갑 냥에 정산');
+ok((await one(`select count(*)::int r from public.league_entries where user_id = $1`, [u10])) === 0, '보통 맞고 방: 리그와 상관없음');
 
 // ---------- 8. 보통 방은 그대로 ----------
 const u8 = await signUp('lg8');
