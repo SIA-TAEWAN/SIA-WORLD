@@ -15,7 +15,7 @@
 -- 두 보상 모두 wallets.sia_coins 에 바로 더하고 fruit_missions.coins (미션) · melon_coins (수박 팡)에 남긴다
 --   (sia_coin_logs 에는 쓰지 않는다: '게임 한 판' 기록이 아니다). 잠금 순서: 지갑 줄 → fruit_missions 줄 (_grant_sia_coin 과 같은 순서).
 --   판마다 주는 시아코인(_grant_sia_coin)이 15초 간격 · 하루 100개 한도로 빠진 판도 센다 (보상은 하루 최대 80 으로 따로 막혀 있다).
--- 업적 '받은 시아코인'(_ach_stats coins, 20261207045257 정의 그대로)에 fruit_missions.coins + melon_coins 를 더한다.
+-- 업적 '받은 시아코인'(_ach_stats coins, 20261207050049 정의 그대로)에 fruit_missions.coins + melon_coins 를 더한다.
 --
 --   fruit_missions() → { day, list: [{ id, tier, stat, need, have, done }], bonus, coins, gained: 0, newly: [], melons, melonMax, melonCoin, melonGained: 0 }   (authenticated)
 --   fruit_finish_verified(...) → 예전 값 + missions: 위와 같고 gained = 이 판으로 받은 미션 코인, newly = 이 판으로 깬 미션 id,
@@ -199,7 +199,7 @@ end $$;
 revoke all on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) from public, anon, authenticated;
 grant execute on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) to service_role;
 
--- 20261207045257 의 _ach_stats 그대로 + 받은 시아코인(coins)에 과일 하루 미션 · 수박 팡 보상 (fruit_missions.coins + melon_coins)
+-- 20261207050049_casino_weekly_league.sql 의 _ach_stats 그대로 + 받은 시아코인(coins)에 과일 하루 미션 · 수박 팡 보상 (fruit_missions.coins + melon_coins)
 create or replace function public._ach_stats(p_user uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -218,12 +218,13 @@ begin
     select * from (values
       ('days', 'select count(*) from public.attendance_logs where user_id = $1'),
       ('streak', 'select max(streak) from public.attendance_logs where user_id = $1'),
-      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 블록 · 과일 하루 미션, 과일 수박 팡)
+      -- 받은 시아코인 = 판마다 받은 것 + 지갑에 바로 더한 보상 (출석 · 연속 보너스 attendance_logs.sia_bonus, 주말 이벤트, 오늘의 도전 1위, 블록 · 과일 하루 미션, 과일 수박 팡, 주간리그 상금)
       ('coins', 'select coalesce((select sum(amount) from public.sia_coin_logs where user_id = $1), 0)
                 + coalesce((select sum(sia_bonus) from public.attendance_logs where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.weekend_claims where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.daily_top_rewards where user_id = $1), 0)
                 + coalesce((select sum(coins) from public.block_missions where user_id = $1), 0)
+                + coalesce((select sum(coins) from public.league_prizes where user_id = $1), 0)
                 + coalesce((select sum(coins + melon_coins) from public.fruit_missions where user_id = $1), 0)'),
       ('plays', 'select count(*) from public.sia_coin_logs where user_id = $1'),
       ('tried', 'select count(*) from public.game_visits where user_id = $1 and visits > 0'),
@@ -266,7 +267,9 @@ begin
       ('village_level', 'select level from public.village_profiles where user_id = $1'),
       ('village_prosperity', 'select prosperity from public.village_profiles where user_id = $1'),
       ('nyang_days', 'select care_days from public.nyang_profiles where user_id = $1'),
-      ('ov_dev', 'select dev from public.ov_profiles where user_id = $1')
+      ('ov_dev', 'select dev from public.ov_profiles where user_id = $1'),
+      ('league_wins', 'select count(*) from public.league_prizes where user_id = $1 and place = 1'),
+      ('league_top3', 'select count(*) from public.league_prizes where user_id = $1')
     ) t(k, sql)
   loop
     begin

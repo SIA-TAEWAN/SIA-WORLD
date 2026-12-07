@@ -181,6 +181,7 @@ describe('서버 SQL (마지막 정의)', () => {
     const b = lastDef('_ach_stats').body;
     expect(b).toContain('select sum(coins + melon_coins) from public.fruit_missions where user_id = $1');
     expect(b).toContain('select sum(coins) from public.block_missions where user_id = $1');
+    expect(b).toContain('select sum(coins) from public.league_prizes where user_id = $1');
   });
 });
 
