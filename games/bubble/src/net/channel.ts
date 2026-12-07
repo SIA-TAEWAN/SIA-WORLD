@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { debugEvent } from '../ui/debug.ts';
+import { diag } from './diag.ts';
 
 export interface Member<M> {
   key: string;
@@ -124,12 +125,20 @@ export class SupaChannel<M> implements Channel<M> {
         const last = metas[metas.length - 1];
         if (last) list.push({ key: k, meta: last.meta });
       }
-      if (this.name !== 'bubble-rooms' && list.length !== this.seen) { debugEvent(`방 사람 ${this.seen} → ${list.length}`); this.seen = list.length; }
+      if (this.name !== 'bubble-rooms' && list.length !== this.seen) { debugEvent(`방 사람 ${this.seen} → ${list.length}`); diag.ev('ps', { c: this.tag, n: list.length, was: this.seen }); this.seen = list.length; }
       this.presenceCbs.forEach((cb) => cb(list));
     });
     ch.on('broadcast', { event: 'm' }, ({ payload }) => this.msgCbs.forEach((cb) => cb(payload as NetMsg)));
+    // 진단 기록: 방 채널에 누가 들어오고 나갔나 (사람 id 앞 6자)
+    if (this.tag === 'R') {
+      ch.on('presence', { event: 'join' }, ({ key }) => diag.ev('pj', { c: this.tag, k: String(key).slice(0, 6) }));
+      ch.on('presence', { event: 'leave' }, ({ key }) => diag.ev('pl', { c: this.tag, k: String(key).slice(0, 6) }));
+    }
     // 확인용: 서버가 채널을 닫는 까닭 (한도 넘김 등)
-    ch.on('system' as never, {} as never, (p: { status?: string; message?: string }) => { if (p?.status === 'error') debugEvent(`서버 ${String(p.message).slice(0, 60)}`); });
+    ch.on('system' as never, {} as never, (p: { status?: string; message?: string; extension?: string }) => {
+      if (p?.status === 'error') debugEvent(`서버 ${String(p.message).slice(0, 60)}`);
+      if (p?.status !== 'ok' || this.tag === 'R') diag.ev('sys', { c: this.tag, s: p?.status, m: String(p?.message ?? '').slice(0, 120), x: p?.extension });
+    });
     return ch;
   }
 
@@ -143,7 +152,7 @@ export class SupaChannel<M> implements Channel<M> {
         clearTimeout(timer);
         reject(new Error(why));
       };
-      const timer = setTimeout(() => fail('JOIN_TIMEOUT'), JOIN_TIMEOUT_MS);
+      const timer = setTimeout(() => { diag.ev('ch', { c: this.tag, s: 'JOIN_TIMEOUT' }); fail('JOIN_TIMEOUT'); }, JOIN_TIMEOUT_MS);
       void this.open().then(
         (ch) => {
           // 기다리는 사이에 나갔거나 시간이 다 됐으면 만든 채널을 바로 치운다
@@ -152,7 +161,8 @@ export class SupaChannel<M> implements Channel<M> {
             return fail('CLOSED');
           }
           this.ch = ch;
-          ch.subscribe((status) => {
+          ch.subscribe((status, err) => {
+            diag.ev('ch', err ? { c: this.tag, s: status, e: String(err.message ?? err).slice(0, 160) } : { c: this.tag, s: status });
             // 채널 상태를 적어 둔다: SUBSCRIBED 면 이어져 있고, CHANNEL_ERROR · TIMED_OUT · CLOSED 면 끊긴 것
             this.up = status === 'SUBSCRIBED';
             if (this.name !== 'bubble-rooms') debugEvent(`채널 ${status}`);
@@ -190,14 +200,20 @@ export class SupaChannel<M> implements Channel<M> {
     if (this.ch) this.pacer.want(JSON.stringify(meta));
   }
   private pacer = new TrackPacer((json) => {
-    void this.ch?.track({ meta: JSON.parse(json) }).catch(() => undefined);
+    const tag = this.tag;
+    diag.ev('tr', { c: tag, b: json.length });
+    void this.ch?.track({ meta: JSON.parse(json) }).then((r) => { if (r !== 'ok') diag.ev('trx', { c: tag, r }); }, (e) => diag.ev('trx', { c: tag, r: String((e as Error)?.message ?? e).slice(0, 80) }));
   });
+  /** 진단 기록 이름: L = 방 목록 · R = 방 */
+  private get tag() { return this.name === 'bubble-rooms' ? 'L' : 'R'; }
 
   send(msg: NetMsg) {
-    if (this.ch) void this.ch.send({ type: 'broadcast', event: 'm', payload: msg });
+    // 결과가 'ok' 가 아니면(아직 못 들어감 → REST 로 보냄 · 시간 초과 · 오류) 진단 기록에 센다
+    if (this.ch) void this.ch.send({ type: 'broadcast', event: 'm', payload: msg }).then((r) => { if (r !== 'ok') diag.count(`sendx.${r}`); }, () => diag.count('sendx.throw'));
   }
 
   async leave() {
+    if (this.ch) diag.ev('ch', { c: this.tag, s: 'leave' });
     this.closed = true;
     this.up = false;
     this.pacer.stop();

@@ -26,13 +26,15 @@ import { LOCAL_BOT, LOCAL_COINS, LOCAL_DUO_BOT, LOCAL_LAG, LOCAL_LOCKED, LOCAL_M
 import { LocalChannel, SupaChannel } from './net/channel.ts';
 import type { NetMsg } from './net/channel.ts';
 import {
-  buyCat, enterLandscape, enterLobby, exitLandscape, loadAuth, loadOwnedCharacters, loadSound, mountLandscape, openWorldRanking, worldHome, worldSupabase,
+  buyCat, enterLandscape, enterLobby, exitLandscape, loadAuth, loadOwnedCharacters, loadSound, mountLandscape, openWorldRanking, worldHome, worldSupabaseInfo,
   type SoundModule, type WorldUser,
 } from './net/world.ts';
 import { createDuoUi, type DuoStart, type DuoUi } from './duo/ui.ts';
 import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
 import { GuestSession, HostSession } from './duo/session.ts';
 import { debugEvent, debugLine } from './ui/debug.ts';
+import { diag } from './net/diag.ts';
+import { setupDiag } from './duo/diag-setup.ts';
 import type { DuoRoom, ChannelFactory } from './duo/room.ts';
 import { EMOTES, EMOTE_RECV_GAP_MS, EmoteGate, emoteChips, emoteText, readEmote } from './duo/emote.ts';
 
@@ -330,7 +332,10 @@ function beginDuo(g: DuoStart) {
   if (g.role === 'host') {
     duo.host = new HostSession(g.room, g.run, run);
     sender = new ChunkSender(api, g.run);
-    sender.onError = (e, fatal) => { if (current && !current.ended && fatal) toast(`기록을 보내지 못했어요 · ${reasonText(e)}`, 3200); };
+    sender.onError = (e, fatal) => {
+      diag.ev('chunkErr', { e: String((e as Error)?.message ?? e).slice(0, 80), fatal });
+      if (current && !current.ended && fatal) toast(`기록을 보내지 못했어요 · ${reasonText(e)}`, 3200);
+    };
   } else {
     const gs = new GuestSession(g.room, g.run, run, g.me);
     duo.guest = gs;
@@ -340,6 +345,10 @@ function beginDuo(g: DuoStart) {
   current = { run, sender, id: g.run, characters: [...g.chars], startRegion: g.region, quit: false, ended: false, bestBefore: info.bestDuo, duo };
   duo.offMsg = g.room.onMsg((m) => onDuoMsg(m));
   duo.timer = window.setInterval(() => watchDuo(), 400);
+  // 진단 기록 (net/diag.ts): 판 시작 · 2초마다 판 숫자
+  g.room.setPlaying(g.role, g.run);
+  diag.ev('start', { role: g.role, run: g.run, seed: g.seed, region: g.region, chars: g.chars, me: g.me, fast: g.room.fast() ? 1 : 0 });
+  diag.setProbe('game', () => duoProbe(duo));
   enterPlay();
 }
 
@@ -420,6 +429,7 @@ async function endRun(kind: 'over' | 'ending' | 'quit', s: GameState) {
   cur.run.paused = true;
   const duo = cur.duo;
   if (duo) stopDuoGame(duo);
+  if (duo) { diag.ev('runEnd', { kind, n: cur.run.n, round: s.round }); void diag.flush('runEnd'); }
   let sending: Promise<void> = Promise.resolve();
   if (cur.sender) {
     const { log, ticks } = cur.run.takeChunk();
@@ -605,6 +615,18 @@ function frameStats() {
   return { slow: frameGaps.length, max: Math.round(frameGaps.reduce((m, g) => Math.max(m, g.ms), 0)) };
 }
 
+/** 진단 기록 요약에 넣는 판 숫자 (2초마다, net/diag.ts) */
+function duoProbe(duo: DuoGame): Record<string, unknown> {
+  const c = current;
+  if (!c || c.duo !== duo) return {};
+  const fs = frameStats();
+  const o: Record<string, unknown> = { tick: c.run.n, ps: c.run.paused ? 1 : 0, fs: fs.slow, fmax: fs.max, rd: c.run.s.round };
+  const g = duo.guest;
+  if (g) Object.assign(o, { vn: g.view.n, skip: g.skips, back: g.backs, desync: g.desyncs, dly: Math.round(g.track.delay * 10) / 10, stall: g.track.stalls, pmax: Math.round(g.predictMax * 10) / 10 });
+  if (duo.host) Object.assign(o, { q: duo.host.queue.size, drain: duo.host.queue.drained });
+  return o;
+}
+
 /** 판 도중 끊김 · 숨긴 탭 살피기 (0.4초마다) */
 function watchDuo() {
   const cur = current;
@@ -619,24 +641,29 @@ function watchDuo() {
   if (frameRunOf !== cur.run) { frameRunOf = cur.run; frameRun.slow = 0; frameRun.max = 0; }
   const g = duo.guest;
   const pm = g ? ` 예측=${g.ahead}틱/${g.predictMs.toFixed(1)}ms(판최대 ${g.predictMax.toFixed(1)}) 건너뜀=${g.skips} 뒤로=${g.backs}` : '';
-  if (g) g.predictMs = 0;
+  if (g) { diag.peak('pred', g.predictMs); diag.peak('ahead', g.ahead); g.predictMs = 0; }
+  diag.peak('heard', (duo.host ?? duo.guest)?.lastHeard() ?? -1);
+  if (duo.host) diag.peak('q', duo.host.queue.size);
+  if (!here) diag.peak('gone', 1);
   const hq = duo.host ? ` 손님줄=${duo.host.queue.size} 줄임=${duo.host.queue.drained}` : '';
   debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm}${hq} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)
     const quiet = duo.host!.lastHeard();
-    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); partnerLost('친구와 연결이 끊겼어요'); }
+    if ((!here && quiet > 4000) || quiet > 12_000) { debugEvent(`손님 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); diag.ev('judge', { who: 'guest', here, quiet: Math.round(quiet) }); partnerLost('친구와 연결이 끊겼어요'); }
   } else if (duo.role === 'guest') {
     const quiet = duo.guest!.lastHeard();
     $('netwait').classList.toggle('hidden', quiet < 2500);
-    if ((!here && quiet > 4000) || quiet > 15_000) { debugEvent(`방장 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); hostLost(); }
+    if ((!here && quiet > 4000) || quiet > 15_000) { debugEvent(`방장 끊김 판정 here=${here} 조용=${Math.round(quiet)}ms`); diag.ev('judge', { who: 'host', here, quiet: Math.round(quiet) }); hostLost(); }
   }
 }
 
 /** 방장: 손님이 끊겼다 → 혼자 계속 / 끝내기 */
 function partnerLost(why: string) {
   debugEvent(`partnerLost: ${why}`);
+  diag.ev('lost', { why });
+  void diag.flush('lost');
   const cur = current;
   const duo = cur?.duo;
   if (!cur || !duo?.host) return;
@@ -652,6 +679,7 @@ function partnerLost(why: string) {
       closePop();
       if (current !== cur || cur.ended) return;
       duo.host!.drop();
+      diag.ev('drop');
       duo.room?.send({ t: 'drop', r: cur.id });
       cur.run.paused = false;
     });
@@ -669,6 +697,8 @@ function hostLost() {
 /** 손님이 판에서 빠진다 (나가기 · 끊김 · 빠짐) */
 function guestLeave(why: string) {
   debugEvent(`guestLeave: ${why}`);
+  diag.ev('lost', { why });
+  void diag.flush('lost');
   const cur = current;
   const duo = cur?.duo;
   if (!cur || !duo || cur.ended) return;
@@ -691,6 +721,8 @@ function guestLeave(why: string) {
 /** 판 통신을 멈춘다 (방 메시지 구독은 결과 화면의 기록 'rec' 때문에 leaveResult 까지 둔다) */
 function stopDuoGame(duo: DuoGame) {
   clearInterval(duo.timer);
+  diag.setProbe('game', null);
+  duo.room?.setPlaying(null);
   duo.host?.dispose();
   duo.guest?.dispose();
   if (duo.guest) duo.guest.sending = false;
@@ -894,6 +926,7 @@ async function start() {
       api = createLocalApi({ coins: LOCAL_COINS, locked: LOCAL_LOCKED, seed: LOCAL_SEED });
       who = localMe();
       channel = (name, key) => new LocalChannel(name, key, LOCAL_LAG);
+      setupDiag({ local: true });
     } else {
       const auth = await loadAuth();
       me = await auth.requireLogin();
@@ -904,8 +937,9 @@ async function start() {
         message(`지금은 시아보글에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 SIA WORLD로</a>`);
         return;
       }
-      const sb = await worldSupabase();
+      const { sb, url, key } = await worldSupabaseInfo();
       api = createSupabaseApi(sb);
+      setupDiag({ local: false, sb, url, key });
       who = { id: me.userId, name: me.nickname };
       channel = (name, key) => new SupaChannel(sb, name, key);
     }
