@@ -84,6 +84,8 @@ export async function artUrls(onProgress?: (p: number) => void, waitMs = PREFETC
     const got = await Promise.race([all, new Promise<typeof late>((ok) => (limit = setTimeout(() => ok(late), waitMs)))]);
     // 늦으면 그때까지 끝난 것만 쓴다 (나머지는 장면이 원래 주소로 받는다)
     const done = got === late ? await Promise.all([...r.urls].map(async ([k, p]) => [k, await Promise.race([p, null])] as const)) : got;
+    // 늦은 것은 끊는다: 장면이 원래 주소로 다시 받으니, 계속 받으면 좁은 회선에서 같은 그림을 두 번 받는다 (받아 둔 blob 은 그대로)
+    if (got === late) r.stop?.abort();
     let n = 0;
     for (const [k, u] of done) {
       if (!u) continue;

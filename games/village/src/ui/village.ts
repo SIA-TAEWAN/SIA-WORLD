@@ -568,13 +568,20 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     );
   }
   /** [서리] 방울을 눌렀다 */
+  /** 서리를 보내 답을 기다리는 중 (한 마을은 하루 한 번: 그동안 다른 방울은 받지 않는다) */
+  let seoriBusy = false;
   function doSeori(id: string) {
     const v = visiting;
-    if (!v || !look) return void scene?.harvested([id], {});
+    if (!v || !look || seoriBusy) return void scene?.harvested([id], {});
     if (look.block) {
       toast(reason(new ApiError(look.block), state, 'seori'), 2600);
       return void scene?.harvested([id], {});
     }
+    // 누르자마자: 다른 [서리] 방울은 걷고 (같은 마을은 하루 한 번 — 여러 개 누르면 하나씩 차례로 가서 둘째부터 거절되던 것), 소리 · 글로 바로 알린다
+    seoriBusy = true;
+    scene?.setSeori(look.items.filter((x) => x.id === id));
+    sfx('click');
+    toast('🤫 살금살금 서리하는 중…', 1500);
     void act(() => api.seori(v.userId, id), (r) => {
       apply(r.state);
       const x = r.seori;
@@ -591,6 +598,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         scene?.refresh();
       }
     }, false, true, 'seori').finally(() => {
+      seoriBusy = false;
       scene?.harvested([id], {});
       if (visiting?.userId === v.userId) loadLook(v.userId);
     });
@@ -640,6 +648,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     scene?.switchVillage();
     scene?.refresh();
     scene?.fit();
+    // 구경하는 동안은 내 마을을 1분마다 읽지 않았다: 돌아오면 한 번
+    void reload();
   }
   $('#visitback').addEventListener('click', () => {
     sfx('click');
@@ -1784,6 +1794,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     loadingEl.querySelector('#reboot')?.addEventListener('click', () => location.reload());
   };
   const boot = () => {
+    // 그림을 기다리는 사이 화면이 실패 화면으로 바뀌었으면(showVillage 가 중간에 던짐) 장면을 띄우지 않는다 (떼어진 땅에 떠도는 Phaser)
+    if (!fieldEl.isConnected) return;
     try {
       start();
     } catch {
@@ -1865,7 +1877,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     tickHud();
   }, 500);
   // 다른 기기에서 한 일이나 놓친 완공을 반영한다: 1분마다, 그리고 화면으로 돌아왔을 때
-  setInterval(() => document.visibilityState === 'visible' && void reload(), 60000);
+  // 구경 중에는 내 마을을 읽지 않는다 (서리 · 칭찬이 그 뒤에 줄을 서서 늦어지지 않게. 돌아오면 다시 읽는다)
+  setInterval(() => document.visibilityState === 'visible' && !visiting && void reload(), 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     void reload();

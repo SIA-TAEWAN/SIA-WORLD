@@ -31,6 +31,17 @@ export const LOCAL_MODE =
 /** 서버가 거절했을 때의 까닭 (SQL 의 raise exception 글자 = RuleError 의 글자) */
 export class ApiError extends Error {}
 
+const OFFSET_KEY = 'siavillage:clockOffset';
+/** 지난번에 잰 기기 시계와 서버 시각의 차이 (ms, 없으면 0) — 서버에 묻기 전에 서버 시각이 필요할 때 */
+export function clockOffset(): number {
+  try {
+    const v = Number(localStorage.getItem(OFFSET_KEY));
+    return Number.isFinite(v) && Math.abs(v) < 86400_000 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** 랭킹의 한 줄 */
 export interface RankRow {
   userId: string;
@@ -465,6 +476,14 @@ export function createSupabaseApi(
 ): VillageApi {
   /** 서버 시각 − 기기 시각 */
   let offset = 0;
+  /** 기기 시계와 서버 시각의 차이를 남겨 둔다: 다음에 들어올 때 정원 순서를 서버 시각으로 정하는 데 (main.ts · clockOffset) */
+  const saveOffset = (v: number) => {
+    try {
+      localStorage.setItem(OFFSET_KEY, String(Math.round(v)));
+    } catch {
+      /* 저장 못 하면 다음에도 기기 시계 */
+    }
+  };
   const call = async (fn: string, args?: Record<string, unknown>, limitMs = timeoutMs): Promise<Record<string, unknown>> => {
     const ctrl = typeof AbortController === 'undefined' ? null : new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -491,7 +510,7 @@ export function createSupabaseApi(
     if (!d || typeof d !== 'object') throw new Error('network');
     // 서버 시각은 요청을 보낸 때와 답을 받은 때의 한가운데로 본다
     const got = deviceNow();
-    if (typeof d.now === 'number') offset = d.now - (sent + got) / 2;
+    if (typeof d.now === 'number') saveOffset((offset = d.now - (sent + got) / 2));
     return d;
   };
   /**
@@ -535,7 +554,7 @@ export function createSupabaseApi(
     if (!d || typeof d !== 'object') throw new Error('network');
     // 서버 시각은 요청을 보낸 때와 답을 받은 때의 한가운데로 본다
     const got = deviceNow();
-    if (typeof d.now === 'number') offset = d.now - (sent + got) / 2;
+    if (typeof d.now === 'number') saveOffset((offset = d.now - (sent + got) / 2));
     return d;
   };
   const load = async (entry = false, limitMs = fnTimeoutMs) => cleanState(await act('state', [entry], limitMs));
