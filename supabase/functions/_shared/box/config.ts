@@ -5,7 +5,7 @@
  *   이미 내보낸 판은 고치거나 순서를 바꾸지 않으므로, 기기 판본이 서버보다 낮아도 그 판은 같다.
  */
 export const BOX_RULES = 1;
-export const BOX_LEVELS = 1;
+export const BOX_LEVELS = 2;
 
 /** 판 크기 상한 (휴대폰 세로 화면) */
 export const MAX_W = 10;

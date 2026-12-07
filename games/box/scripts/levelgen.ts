@@ -32,7 +32,7 @@ export const TUTORIALS: string[][] = [
 /** 장(10판)마다 조건. 상자 수 · 방 크기(벽 포함) · 최소 밀기 범위 · 방 안 벽 조각 비율 */
 export interface ChapterRule { boxes: [number, number]; w: [number, number]; h: [number, number]; pushes: [number, number]; walls: number }
 export function chapterRule(ch: number): ChapterRule {
-  // 20장(200판): 1장 상자 1~2개 작은 방 → 20장 상자 7개. 방은 가로 10 · 세로 12 칸 안 (벽 포함)
+  // 30장(300판): 1장 상자 1~2개 작은 방 → 20장 상자 7개 → 30장 상자 8개. 방은 가로 10 · 세로 12 칸 안 (벽 포함)
   const T: ChapterRule[] = [
     { boxes: [1, 2], w: [5, 7], h: [5, 7], pushes: [3, 10], walls: 0.08 },
     { boxes: [2, 2], w: [6, 8], h: [6, 8], pushes: [6, 16], walls: 0.1 },
@@ -54,6 +54,17 @@ export function chapterRule(ch: number): ChapterRule {
     { boxes: [6, 7], w: [9, 10], h: [10, 12], pushes: [32, 70], walls: 0.17 },
     { boxes: [6, 7], w: [9, 10], h: [10, 12], pushes: [33, 74], walls: 0.17 },
     { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [34, 78], walls: 0.17 },
+    // 21~30장(201~300판, 12-07 덧붙임): 방 크기는 상한 그대로, 최소 밀기 아래쪽을 한 장에 1씩 올리고 26장부터 상자 8개를 섞고 29장부터는 모두 8개
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [36, 80], walls: 0.17 },
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [37, 82], walls: 0.17 },
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [38, 84], walls: 0.18 },
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [39, 86], walls: 0.18 },
+    { boxes: [7, 7], w: [9, 10], h: [10, 12], pushes: [40, 88], walls: 0.18 },
+    { boxes: [7, 8], w: [9, 10], h: [10, 12], pushes: [40, 90], walls: 0.18 },
+    { boxes: [7, 8], w: [9, 10], h: [10, 12], pushes: [41, 92], walls: 0.18 },
+    { boxes: [7, 8], w: [9, 10], h: [10, 12], pushes: [42, 94], walls: 0.19 },
+    { boxes: [8, 8], w: [9, 10], h: [10, 12], pushes: [42, 96], walls: 0.19 },
+    { boxes: [8, 8], w: [9, 10], h: [10, 12], pushes: [43, 100], walls: 0.19 },
   ];
   return T[Math.min(ch, T.length) - 1];
 }
@@ -407,9 +418,12 @@ function main() {
     const need = Math.min(ch * 10 - n + 1, count - added.length);
     const rule = chapterRule(ch);
     const rng = rngOf(0x5a17 + n * 7919);
-    // 장 안에서는 쉬운 판부터 (이미 있는 판보다 쉬운 후보는 버림), 새 장은 앞 장 아래쪽 30% 판보다 쉽지 않게 (장 경계에서 갑자기 쉬워지지 않게)
+    // 장 안에서는 쉬운 판부터 (이미 있는 판보다 쉬운 후보는 버림), 새 장은 앞 장 아래쪽 30% 판보다 쉽지 않게 (장 경계에서 갑자기 쉬워지지 않게).
+    // 21장부터는 방 크기 상한 · 거꾸로 탐색 한계에 닿아 점수가 장마다 조금씩만 오른다: 앞 장 아래쪽 10% 판 기준, 후보 아래쪽까지 고르게 쓴다
+    // (30% 를 그대로 쓰면 장마다 기준이 후보 분포 꼬리로 밀려 올라가 몇 장 만에 후보가 바닥난다)
+    const late = ch > 20;
     const prev = all().filter(l => Math.ceil(l.n / 10) === ch - 1 && l.n > TUTORIALS.length).map(l => l.score).sort((x, y) => x - y);
-    const floorScore = Math.max(0, ...all().filter(l => Math.ceil(l.n / 10) === ch).map(l => l.score), prev.length ? prev[Math.floor(prev.length * 0.3)] : 0);
+    const floorScore = Math.max(0, ...all().filter(l => Math.ceil(l.n / 10) === ch).map(l => l.score), prev.length ? prev[Math.floor(prev.length * (late ? 0.1 : 0.3))] : 0);
     const cands: Candidate[] = [];
     const local = new Set<string>();
     // 미리 만든 후보 (--pools <폴더>: 장마다 따로 돌린 --pool 결과 ch<장>.json · ch<장>-<아무거나>.json)
@@ -421,14 +435,14 @@ function main() {
       }
     }
     let tries = 0;
-    while (cands.length < need * (poolFiles.length ? 2 : 8) && tries < 60000) {
+    while (cands.length < need * (poolFiles.length ? (late ? 1.2 : 2) : 8) && tries < 60000) {
       tries++;
       const c = tryOne(rng, rule);
       if (!c || keys.has(c.key) || local.has(c.key) || c.score < floorScore) continue;
       local.add(c.key); cands.push(c);
     }
     if (cands.length < need) throw new Error(`${ch}장: 후보 ${cands.length}개뿐 (필요 ${need}, 시도 ${tries})`);
-    for (const c of pickSpread(cands, need, ch === 1 ? 0 : 0.1, 0.9)) {
+    for (const c of pickSpread(cands, need, ch === 1 || late ? 0 : 0.1, 0.9)) {
       const lv: LevelDef = { n: all().length + 1, rows: c.rows, minSteps: c.minSteps, minPushes: c.minPushes, boxes: c.boxes, score: c.score };
       added.push(lv); keys.add(c.key);
     }
