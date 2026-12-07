@@ -17,6 +17,7 @@ import { EMOTE_RECV_GAP_MS, EMOTES, EmoteGate, emoteChips, emoteText, readEmote 
 import {
   DuoLobby, DuoRoom, canStart, cleanCode, cleanTitle, leaderOf, maxStart, newCode, pwHash, seated, validCode, type ChannelFactory, type Mate,
 } from './room.ts';
+import { diag } from '../net/diag.ts';
 
 export interface DuoStart {
   role: 'host' | 'guest';
@@ -401,6 +402,7 @@ export function createDuoUi(ctx: DuoCtx) {
     try {
       st = await ctx.api.start(r.meta.char, region, 'duo');
     } catch (e) {
+      diag.ev('apiErr', { f: 'start', e: String((e as Error)?.message ?? e).slice(0, 80) });
       starting = null;
       r.set({ busy: false, ready: false });
       toast(e instanceof ApiError ? reasonText(e) : '판을 열지 못했어요 · 인터넷 연결을 확인해 주세요', 3000);
@@ -424,6 +426,7 @@ export function createDuoUi(ctx: DuoCtx) {
       r.send(go);
     });
     if (room !== r) { starting = null; return; }
+    diag.ev('handshake', { ok: result.ok, why: result.why });
     if (!result.ok) {
       starting = null;
       r.send({ t: 'abort', r: st.run, from: ctx.me.id });
@@ -465,6 +468,7 @@ export function createDuoUi(ctx: DuoCtx) {
     try {
       await ctx.api.join(m.r, r.meta.char);
     } catch (e) {
+      diag.ev('apiErr', { f: 'join', e: String((e as Error)?.message ?? e).slice(0, 80) });
       starting = null;
       guestRun = null;
       r.send({ t: 'joinFail', r: m.r, from: ctx.me.id, why: e instanceof ApiError ? e.message : 'network' });

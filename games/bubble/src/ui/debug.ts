@@ -5,7 +5,7 @@
  */
 declare const __BUILD__: string | undefined;
 /** 배포한 커밋 앞 7자 — 두 기기가 같은 버전인지 본다 */
-const BUILD = typeof __BUILD__ !== 'undefined' && __BUILD__ ? __BUILD__ : 'dev';
+export const BUILD = typeof __BUILD__ !== 'undefined' && __BUILD__ ? __BUILD__ : 'dev';
 let on = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1';
 let box: HTMLElement | null = null;
 const events: string[] = [];
