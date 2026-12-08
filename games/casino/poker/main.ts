@@ -344,7 +344,13 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   },
 
   // 컷인 이펙트 세기: 내 컷인만 (상대의 큰 족보는 컷인만, 올인은 아직 이긴 게 아니라 없음). 로열 · 스트레이트 플러시 = 잭팟, 그 밖 = 큰 승리
-  cutinFx: (ev, t: Ctx) => (ev.t === 'allin' || ev.seat !== t.mySeat ? null : ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big'),
+  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만. 'win' 사건은 이긴 자리에만 나온다)
+  cutinFx: (ev, t: Ctx) => {
+    if (ev.t === 'allin' || ev.seat !== t.mySeat || t.mySeat === null) return null;
+    const hand = ev.t === 'royal' || ev.t === 'straight_flush' || ev.t === 'four_kind';
+    if (hand && (!(t.pubNext ?? t.pub)?.winners?.includes(t.mySeat) || refunded(t, t.mySeat))) return null;
+    return ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big';
+  },
 
   cutin(ev, t: Ctx) {
     if (ev.t === 'royal') return '로열 스트레이트 플러시!';

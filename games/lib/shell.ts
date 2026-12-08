@@ -23,7 +23,7 @@ import {
   type WorldUser,
   type ZodiacModule, type PresenceHandle } from './world.ts';
 import { isRulesChanged, type LocalHost, type LocalPlay } from './solo-play.ts';
-import { FX, celebrate, centerOf, countTo, type FxLevel } from './fx.ts';
+import { FX, celebrate, centerOf, countTo, stopCount, type FxLevel } from './fx.ts';
 import { EMOTES, EMOTE_GAP_MS, EMOTE_SHOW_MS, emoteReady, emoteSpread, parseEmote } from './emote.ts';
 
 export interface GameEventLite {
@@ -1271,6 +1271,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       }, () => undefined);
     }, delay);
   };
+  /** 테이블에서 내 승리 이펙트(ReplayStep.fx)가 터진 판 번호 (결과 창 이펙트를 겹치지 않게) */
+  let fxRound = -2;
   /** 지금 상단에 보이는(보이게 될) 금액 (숫자 세기의 출발점) */
   let shownMoney: number | null = null;
   const paintMoney = () => {
@@ -1283,6 +1285,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     const el = $(root, '#money');
     if (!wallet) {
       shownMoney = null;
+      stopCount(el); // 세던 숫자가 '-' 를 다시 덮어쓰지 않게
       el.textContent = '-';
       return;
     }
@@ -1556,7 +1559,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     document.body.append(d);
     const shownAt = performance.now();
     // 이긴 판: 결과 창에서 별 · 색종이 (기본 단위의 50배 넘게 땄으면 한 단계 크게). 진 판은 소리만 짧게
-    if (won) {
+    // (테이블에서 내 승리 이펙트가 이미 터진 판이면 결과 창에서는 반짝이만 — 한 번 이겼는데 세 번 터지지 않게)
+    if (won && fxRound !== (st?.round_no ?? -1)) {
       const gain = deltas?.[String(c.resultSeat)] ?? 0;
       const at = centerOf(d.querySelector('.box'));
       celebrate(at.x, at.y - 40, gain >= (room?.base_unit ?? 100) * 50 ? 'big' : 'win', null);
@@ -1582,8 +1586,14 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       else paintControls();
     });
     // 결과 창 어디를 눌러도 (다른 버튼만 빼고) 바로 넘어간다. 뜬 직후의 탭은 앞서 누르던 손가락일 수 있어 잠깐 받지 않는다
+    // 한마디 창이 열려 있을 때의 탭은 그 창을 닫는 탭이다 (결과 창까지 닫지 않는다). 문서의 pointerdown 이 창을 닫기 전에 본다
+    let popOpen = false;
+    d.addEventListener('pointerdown', () => {
+      popOpen = !!root.querySelector<HTMLElement>('#emote-pop:not([hidden])');
+    }, true);
     d.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('button, a, input')) return;
+      if (popOpen) return;
       if (performance.now() - shownAt < FX.RESULT_TAP_GUARD_MS) return;
       okBtn.click();
     });
@@ -2290,6 +2300,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     if (step.fx && step.at !== undefined) {
       const a = anchorOf(step.at);
       if (a) {
+        fxRound = st?.round_no ?? -1;
         const lvl = step.fx;
         const r = stageEl.getBoundingClientRect();
         setTimeout(() => !closed && celebrate(r.left + a.x, r.top + Math.max(a.y, 48), lvl, stageEl), step.chips ? FX.CHIP_FLY_MS : 0);

@@ -189,6 +189,14 @@ export function centerOf(el: Element | null): { x: number; y: number } {
 
 /** 칩 숫자 세기: 요소의 숫자가 from → to 로 COUNT_MS 동안 올라가거나 내려간다 (render 가 글자를 만든다). 진행 중이면 이어서 */
 const counting = new WeakMap<HTMLElement, { raf: number; value: number }>();
+/** 세던 숫자를 멈춘다 (그 자리에 다른 글자를 쓸 때) */
+export function stopCount(el: HTMLElement) {
+  const prev = counting.get(el);
+  if (prev) cancelAnimationFrame(prev.raf);
+  counting.delete(el);
+  el.classList.remove('count-up', 'count-down');
+}
+
 export function countTo(el: HTMLElement, from: number, to: number, render: (n: number) => string, ms: number = FX.COUNT_MS) {
   const prev = counting.get(el);
   if (prev) cancelAnimationFrame(prev.raf);

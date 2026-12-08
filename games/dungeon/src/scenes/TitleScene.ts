@@ -37,7 +37,8 @@ export class TitleScene extends Phaser.Scene {
     this.game.events.on('dungeon-lead', this.onLead, this);
     this.game.events.on('dungeon-ending', this.onEnding, this);
     // 화면 크기가 바뀌면 (세로 → 가로) 직업 카드 위치가 바뀌니 다시 세운다
-    const relayout = () => this.layout();
+    // (Phaser 의 FIT 은 다음 프레임에 캔버스 크기를 고치므로 한 프레임 뒤에 잰다)
+    const relayout = () => requestAnimationFrame(() => this.sys.isActive() && this.layout());
     window.addEventListener('resize', relayout);
     this.events.once('shutdown', () => {
       this.game.events.off('dungeon-lead', this.onLead, this);

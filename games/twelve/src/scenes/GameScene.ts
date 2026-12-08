@@ -582,7 +582,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
     // 대원 발밑: 바라보는 방향
-    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x, p.y + 4, 46, 20);
+    // 그림자는 벽 옆에서 밀린 몸 그림(wallNudge)을 따라간다
+    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x + this.wallNudge, p.y + 4, 46, 20);
     const fa = Math.atan2(p.fy, p.fx);
     g.fillStyle(COLOR.primary, 0.95).fillTriangle(
       p.x + Math.cos(fa) * 44, p.y + Math.sin(fa) * 44,

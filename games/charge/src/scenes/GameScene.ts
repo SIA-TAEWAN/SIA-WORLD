@@ -622,7 +622,7 @@ export class GameScene extends Phaser.Scene {
     switch (e.type) {
       case 'gate': {
         const d = e.after - e.before;
-        this.float(`${d >= 0 ? '+' : ''}${d}`, CX + s.x, CROWD_Y - 110, d >= 0 ? TXT.skyMid : TXT.pink);
+        this.float(`${d >= 0 ? '+' : ''}${d}`, this.crowdDrawX(), CROWD_Y - 110, d >= 0 ? TXT.skyMid : TXT.pink);
         this.hooks.sound(d >= 0 ? 'boost' : 'logHit');
         break;
       }
@@ -648,19 +648,19 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'fire':
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x + 40, CROWD_Y - 90, TXT.pink, 34);
+          this.float(`-${e.lost}`, this.crowdDrawX() + 40, CROWD_Y - 90, TXT.pink, 34);
           this.hooks.sound('survHurt', { volume: 0.5 });
         }
         break;
       case 'clash':
-        for (let i = 0; i < 5; i++) this.pop(CX + s.x + (Math.random() * 2 - 1) * 80, CROWD_Y - 20 + Math.random() * 40, 110);
-        if (e.lost > 0) this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+        for (let i = 0; i < 5; i++) this.pop(this.crowdDrawX() + (Math.random() * 2 - 1) * 80, CROWD_Y - 20 + Math.random() * 40, 110);
+        if (e.lost > 0) this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
         this.cameras.main.shake(160, 0.006);
         this.hooks.sound('survHurt');
         break;
       case 'obstacle':
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+          this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
           this.cameras.main.shake(140, 0.008);
           this.hooks.sound('logHit');
         }
@@ -679,7 +679,7 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.012);
         for (const bd of e.bands) this.pop(CX + (bd[0] + bd[1]) / 2, CROWD_Y + 20, 220);
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+          this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
           this.hooks.sound('survHurt');
         } else this.hooks.sound('slap', { volume: 0.5 });
         break;
@@ -687,15 +687,15 @@ export class GameScene extends Phaser.Scene {
         // 불길 피해는 조금씩 자주 나므로 모아서 0.5초마다 보여 준다
         this.burnLost += e.lost;
         if (this.burnLost > 0 && s.t - this.burnShown >= 0.5) {
-          this.float(`-${this.burnLost}`, CX + s.x + 40, CROWD_Y - 90, TXT.primaryDeep, 30);
+          this.float(`-${this.burnLost}`, this.crowdDrawX() + 40, CROWD_Y - 90, TXT.primaryDeep, 30);
           this.burnLost = 0;
           this.burnShown = s.t;
         }
         break;
       case 'lives':
         // 고양이 "아홉 목숨": 쓰러진 자리에서 다시 일어난다
-        for (let i = 0; i < 4; i++) this.pop(CX + s.x + (Math.random() * 2 - 1) * 60, CROWD_Y + Math.random() * 30, 140);
-        this.float(`아홉 목숨! +${e.troops}`, CX + s.x, CROWD_Y - 130, TXT.primaryLight);
+        for (let i = 0; i < 4; i++) this.pop(this.crowdDrawX() + (Math.random() * 2 - 1) * 60, CROWD_Y + Math.random() * 30, 140);
+        this.float(`아홉 목숨! +${e.troops}`, this.crowdDrawX(), CROWD_Y - 130, TXT.primaryLight);
         this.hooks.sound('boost');
         break;
       case 'summon':

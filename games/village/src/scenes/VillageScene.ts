@@ -656,7 +656,14 @@ export class VillageScene extends Phaser.Scene {
       if (this.occupied(Math.floor(w.tx / CELL), Math.floor(w.ty / CELL))) continue;
       // 건물 칸을 돌아가는 길 (곧게 가면 건물 뒤에 숨거나 지붕 위로 지나갔다). 막혀 못 가면 다른 곳을 고른다
       const route = gridRoute({ x: w.x, y: w.y }, { x: w.tx, y: w.ty }, CELL, (cx, cy) => !!this.occupied(cx, cy), { x0, y0: x0, x1: x0 + size, y1: x0 + size });
-      if (!route) continue;
+      if (!route) {
+        // 막 지은 건물 칸 한가운데에 갇혀 사방이 막혔으면 예전처럼 곧게 걸어 나온다 (그 자리에 계속 서 있지 않게)
+        if (this.occupied(Math.floor(w.x / CELL), Math.floor(w.y / CELL))) {
+          w.via = [];
+          return;
+        }
+        continue;
+      }
       const first = route.shift()!;
       w.tx = first.x;
       w.ty = first.y;

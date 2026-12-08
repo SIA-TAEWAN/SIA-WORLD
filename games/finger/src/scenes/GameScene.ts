@@ -1547,7 +1547,8 @@ export class GameScene extends Phaser.Scene {
       // 너무 멀리는 밀지 않는다 (몸 하나 남짓까지 — 세로로 겹치면 체력 막대까지 비켜야 해서 조금 더)
       const t = tgt[i], tl = Math.hypot(t.x, t.y), cap = h.r * 2.4;
       if (tl > cap) { t.x *= cap / tl; t.y *= cap / tl; }
-      if (!still[i]) { o.x = 0; o.y = 0; return; }
+      // 움직이는 대원 · 지금 조준하는 대원은 바로 제자리 (조준 고리 · 조준선과 몸이 어긋나지 않게)
+      if (!still[i] || fixed(i)) { o.x = 0; o.y = 0; return; }
       o.x += (t.x - o.x) * 0.2;
       o.y += (t.y - o.y) * 0.2;
       // 방 밖(화면 가장자리)으로는 내보내지 않는다

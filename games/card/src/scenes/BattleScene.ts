@@ -1055,7 +1055,9 @@ export class BattleScene extends Phaser.Scene {
     g.fillRoundedRect(22, BY, W - 44, bh, 16);
     g.lineStyle(3, COLOR.outline, 1);
     g.strokeRoundedRect(22, BY, W - 44, bh, 16);
-    this.coach.add([g, t]);
+    // 상자를 누른 손가락이 밑의 '턴 끝' · 더미 버튼까지 가지 않게 막는다 ('알겠어요' 는 이 위에 따로)
+    const shield = this.add.zone(W / 2, BY + bh / 2, W - 44, bh + 4).setInteractive();
+    this.coach.add([g, t, shield]);
     if (next) {
       const by = BY + bh - 26;
       const btn = this.add.graphics();

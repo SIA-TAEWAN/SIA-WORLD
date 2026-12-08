@@ -119,7 +119,7 @@ export class TitleScene extends Phaser.Scene {
     for (const w of this.walkers) {
       w.t += k;
       // 창이 새로 생겨 이미 그 밑에 있으면 보이는 곳으로 옮긴다
-      if (w.sp.x > this.walkMax + 4) { w.sp.x = this.walkMax - (w.speed * 60) % 120; w.dir = -1; }
+      if (w.sp.x > this.walkMax + 4) { w.sp.x = Math.max(40, this.walkMax - (w.speed * 60) % 120); w.dir = -1; }
       w.sp.x += w.dir * w.speed * k;
       if (w.sp.x < 40) w.dir = 1;
       if (w.sp.x > this.walkMax) w.dir = -1;

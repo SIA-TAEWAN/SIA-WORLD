@@ -35,6 +35,9 @@ export function followCamera(w: World, cam: Cam, px: number, py: number, locked:
     cam.x += Math.max(-CAMERA.lockSpeed, Math.min(CAMERA.lockSpeed, d));
     // 플레이어는 늘 창 안쪽
     cam.x = Math.max(px - (VIEW_W - CAMERA.lockEdge), Math.min(px - CAMERA.lockEdge, cam.x));
+    // 그래도 방 밖은 보이지 않게 (방 안이 먼저: 왼쪽 벽에 붙으면 플레이어가 lockEdge 보다 가장자리에 올 수 있다)
+    const room = w.room;
+    cam.x = Math.max(room.x0, Math.min(Math.max(room.x0, room.x1 - VIEW_W), cam.x));
     cam.x = clampX(w, cam.x);
   } else {
     if (px - cam.x > CAMERA.right) cam.x = px - CAMERA.right;
