@@ -11,7 +11,7 @@
 //   시아마을은 번영도 순 → 먼저 달성한 순. 줄마다 [구경]으로 그 마을에 가 볼 수 있다
 //   시아집사도 줄마다 [구경]으로 그 집에 놀러 가 볼 수 있다 (games/nyang/?visit=, 135_nyang_visit.sql)
 //   시아열두길은 레벨 랭킹(레벨 → 경험치 → 먼저 달성한 순)과 끝없는 탑 랭킹(최고 층 → 걸린 시간 → 먼저 달성한 순)이 따로다
-//   오늘의 도전(레이스 · 서바이벌 · 돌격대 · 핑거 · 디펜스): 모드 고르기 줄의 "오늘의 도전" → 그날 순위 상위 50명 + 내 순위 (shared/daily.js, 082_daily.sql). ◀ ▶ 로 30일 전까지
+//   오늘의 도전(DAILY_TABS: 레이스 · 서바이벌 · 돌격대 · 핑거 · 디펜스 · 카드배틀 · 블록 · 스와이프 · 과일 · 에이스 · 산책): 모드 고르기 줄(에이스 · 산책은 .amodes · .wmodes 끝)의 "오늘의 도전" → 그날 순위 상위 50명 + 내 순위 (shared/daily.js, 082_daily.sql). ◀ ▶ 로 30일 전까지
 // 색은 DESIGN.md / shared/theme.css 값을 그대로 적는다 (시아탱크는 --panel 같은 변수 이름을 다른 뜻으로 써서 변수를 빌려 쓸 수 없다).
 import { getRanking, formatAmount, RANKINGS } from './wallet.js';
 import { withTiers, tierSvg, tierOfPlace } from './rank.js';
@@ -200,6 +200,9 @@ const DAILY_TABS = {
   block: { game: 'block', note: '모두 같은 조각 순서 · 점수 순' },
   swipe: { game: 'swipe', note: '모두 같은 첫 판 · 숫자 순서 · 점수 순' },
   fruit: { game: 'fruit', note: '모두 같은 과일 순서 · 점수 순' },
+  // 시아에이스 · 시아산책: 고르기 줄 끝(.amodes · .wmodes)의 '오늘의 도전' 단추
+  ace: { game: 'ace', note: '모두 같은 기체 · 같은 끝없는 모드 · 점수 순' },
+  walk: { game: 'walk', note: '모두 같은 끝없는 길 · 간 거리 순' },
 };
 /** 레이스 탭의 고르기 줄 첫 단추 (레이스는 원래 모드가 없다) */
 const RACE_BEST_NAME = '최고 기록';
@@ -1112,8 +1115,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="modes">${SURVIVAL_MODES.map((m) => `<button type="button" data-sm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-sm="${DAILY_MODE}">${DAILY_NAME}</button></div>
     <div class="subs">${SURVIVAL_MAPS.map((m) => `<button type="button" data-m="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dmodes">${DEFENSE_MODES.map((m) => `<button type="button" data-dm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-dm="${DAILY_MODE}">${DAILY_NAME}</button><button type="button" data-dm="${WEEKLY_MODE}" hidden>${WEEKLY_NAME}</button></div>
-    <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}</div>
-    <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}</div>
+    <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}<button type="button" data-am="${DAILY_MODE}">${DAILY_NAME}</button></div>
+    <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}<button type="button" data-wm="${DAILY_MODE}">${DAILY_NAME}</button></div>
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="cmodes">${CASINO_MODES.map((m) => `<button type="button" data-cm="${m.id}">${m.name}</button>`).join('')}</div>
@@ -1152,7 +1155,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const am = e.target.closest('[data-am]');
     if (am) void showAce(am.dataset.am);
     const wm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-wm]'));
-    if (wm) void showWalk(Number(wm.dataset.wm));
+    if (wm) void showWalk(wm.dataset.wm === DAILY_MODE ? DAILY_MODE : Number(wm.dataset.wm));
     const bm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-bm]'));
     if (bm) void showBubble(bm.dataset.bm);
     const xm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-xm]'));
@@ -1827,8 +1830,14 @@ export function openRanking({ meId = null, first = null } = {}) {
   /** 시아에이스: 모드마다 상위 100명 + 내 순위 (탄 기체 얼굴 · 점수나 시간 · 달성 날짜) */
   let aceMode = ACE_MODES[0].id;
   async function showAce(mode = aceMode) {
+    if (mode === DAILY_MODE) {
+      aceMode = DAILY_MODE;
+      dim.querySelectorAll('.amodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.am === DAILY_MODE));
+      return showDaily('ace');
+    }
     const m = ACE_MODES.find((v) => v.id === mode) ?? ACE_MODES[0];
     aceMode = m.id;
+    $('.dday').classList.remove('on');
     dim.querySelectorAll('.amodes button').forEach((b) => b.classList.toggle('sel', b.dataset.am === m.id));
     const time = m.id === 'rush' || m.id === 'endless';
     const val = (r) => (time ? twelveTime(r.value) : r.value.toLocaleString('ko-KR') + '점');
@@ -1856,10 +1865,17 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (shown === 'ace' && aceMode === m.id) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
-  /** 시아산책: 모험 총점 / 끝없는 산책 거리, 전체 · 이번 주. 줄마다 순위 · 등급 · 닉네임 · 점수(m) · 달성 날짜 */
+  /** 시아산책: 모험 총점 / 끝없는 산책 거리, 전체 · 이번 주 (+ 오늘의 도전). 줄마다 순위 · 등급 · 닉네임 · 점수(m) · 달성 날짜 */
+  /** @type {number | string} WALK_MODES 의 자리, 오늘의 도전이면 DAILY_MODE */
   let walkMode = 0;
   async function showWalk(i = walkMode) {
-    const m = WALK_MODES[i] ?? WALK_MODES[0];
+    if (i === DAILY_MODE) {
+      walkMode = DAILY_MODE;
+      dim.querySelectorAll('.wmodes button').forEach((b) => b.classList.toggle('sel', /** @type {HTMLElement} */ (b).dataset.wm === DAILY_MODE));
+      return showDaily('walk');
+    }
+    const m = WALK_MODES[Number(i)] ?? WALK_MODES[0];
+    $('.dday').classList.remove('on');
     walkMode = WALK_MODES.indexOf(m);
     dim.querySelectorAll('.wmodes button').forEach((b) => b.classList.toggle('sel', Number(/** @type {HTMLElement} */ (b).dataset.wm) === walkMode));
     const val = (r) => r.value.toLocaleString('ko-KR') + (m.id === 'endless' ? 'm' : '점');
@@ -2111,7 +2127,7 @@ export function openRanking({ meId = null, first = null } = {}) {
   let dailyDay = null; // 보고 있는 날짜 (null = 오늘)
   let dailyToday = null; // 서버가 알려 준 오늘
   let dailySeq = 0;
-  const modeOfTab = (tab) => (tab === 'race' ? raceMode : tab === 'survival' ? survivalMode : tab === 'defense' ? defenseMode : tab === 'charge' ? chargeMode : tab === 'finger' ? fingerMode : tab === 'card' ? cardMode : tab === 'block' ? blockMode : tab === 'swipe' || tab === 'fruit' ? swipeMode : '');
+  const modeOfTab = (tab) => (tab === 'race' ? raceMode : tab === 'survival' ? survivalMode : tab === 'defense' ? defenseMode : tab === 'charge' ? chargeMode : tab === 'finger' ? fingerMode : tab === 'card' ? cardMode : tab === 'block' ? blockMode : tab === 'swipe' || tab === 'fruit' ? swipeMode : tab === 'ace' ? aceMode : tab === 'walk' ? walkMode : '');
   const DAILY_VIEW = {
     race: (d, score) => {
       const ms = Number(d.ms) > 0 ? Number(d.ms) : Math.abs(Number(score) || 0);
@@ -2152,6 +2168,17 @@ export function openRanking({ meId = null, first = null } = {}) {
       main: `${num(score).toLocaleString()}점`,
       sub: num(d.tile) ? `최대 ${num(d.tile).toLocaleString()}` : '',
       line: `${num(score).toLocaleString()}점`,
+    }),
+    // 시아에이스 detail { sec, kills } (기체는 그날 모두 같다) · 시아산책 detail { m, sec }
+    ace: (d, score) => ({
+      main: `${num(score).toLocaleString()}점`,
+      sub: [num(d.sec) ? twelveTime(num(d.sec)) : '', num(d.kills) ? `처치 ${num(d.kills).toLocaleString()}` : ''].filter(Boolean).join(' · '),
+      line: `${num(score).toLocaleString()}점`,
+    }),
+    walk: (d, score) => ({
+      main: `${num(score).toLocaleString()}m`,
+      sub: num(d.sec) ? twelveTime(num(d.sec)) : '',
+      line: `${num(score).toLocaleString()}m`,
     }),
     fruit: (d, score) => ({
       main: `${num(score).toLocaleString()}점`,

@@ -7,11 +7,13 @@
  * ace_runs 에서 판(주인 · 서버가 고른 씨앗 · 모드 · 기체 · 앞 조각까지의 상태)을 읽고 → 같은 시뮬레이션으로 이 조각을 이어서 돌려
  * (_shared/ace/replay.ts) → ace_finish_verified(service_role 만)로 상태 · 깬 스테이지(기체 해금) · (끝이면) 기록 · 해피코인을 저장한다.
  * 기기가 계산한 점수는 받지 않는다.
- * 출력 { seq, final, cleared, unlocked: 새로 연 기체 배열, gotCoin, siaCoins, best, result }
+ * 판 끝이면 하루 미션 통계(_shared/ace/missions.ts missionStats)도 넘긴다 (p_stats). 오늘의 도전 판(ace_daily_start)도 같은 길이다.
+ * 출력 { seq, final, cleared, unlocked: 새로 연 기체 배열, gotCoin, siaCoins, best, daily, missions, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 같은 seq 로 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ACE_RULES, ReplayError, RunReplay, type RunInfo, type RunJson } from '../_shared/ace/replay.ts';
+import { missionStats } from '../_shared/ace/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -78,6 +80,8 @@ Deno.serve(async (req) => {
     const { data, error } = await sb.rpc('ace_finish_verified', {
       p_user: userId, p_run: runId, p_seq: body.seq, p_ticks: replay.ticks, p_state: final ? null : replay.toJSON(),
       p_log: typeof body.log === 'string' ? body.log : '', p_final: final, p_result: result,
+      // 하루 미션: 판 끝에만 판 전체 통계 (SQL 이 싸우는 중에 그만둔 판은 빼고 _mission_add('ace'))
+      p_stats: final ? missionStats(result) : null,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

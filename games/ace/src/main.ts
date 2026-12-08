@@ -1,6 +1,7 @@
 // 시아에이스: 타이틀 → 기체·난이도 고르기 → 스테이지 → 정산 → (다음 스테이지 | 타이틀).
 // 모드 4개: 아케이드(1~12 · 이어하기 1회) · 스테이지 연습 · 보스 러시 · 끝없는 모드.
 // HAPPY WORLD 연동 (121_ace.sql · 180_ace_verify.sql): 통합 로그인 · 진행(해금)과 최고 기록은 서버 · 판마다 해피코인 +1 · 고양이호는 해피코인 80개 · 랭킹은 공용 랭킹 창.
+// 📅 오늘의 도전 (끝없는 모드 · 보통 · 그날의 기체 · 그날 모두 같은 씨앗, 기록은 오늘의 도전 순위에만) · 🎯 하루 미션 (20261208033418_ace_daily_missions.sql).
 // 서버 판(아케이드 · 보스 러시 · 끝없는 모드)은 서버가 고른 씨앗으로 시작하고, 스텝마다 넣은 입력을 기록해 조각으로 보낸다 (ace-finish 가 다시 돌려 점수를 센다).
 // 개발용: ?local=1 (로그인 없이 이 기기에만), &all=1 (모두 열림), ?stage=n, ?at=초, ?power=4, ?fps=1, ?stress=1, ?canvas=1, ?proto=1
 // 시험 페이지(아티팩트)는 window.ACE_ALL = true: 로그인 없이 이 기기에만, 모두 열림.
@@ -14,7 +15,10 @@ import { SHIPS, SHIP_ORDER, type ShipId } from './data/ships';
 import { RUSH } from './data/bosses';
 import { LAST_STAGE, MODES, PLAY_DIFFICULTIES, loadProgress, recordClear, saveProgress, shipOpen } from './game/progress';
 import { StageScene, shared, type HudState } from './scenes/StageScene';
-import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type ServerMode } from './net/api';
+import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type DailyToday, type ServerMode } from './net/api';
+import { createMissionWatch, kstDay, missionView, rowText, type MissionRow } from '../../../supabase/functions/_shared/missions.ts';
+import { DAILY_DIFFICULTY, DAILY_MODE, MISSIONS, dailyShip } from '../../../supabase/functions/_shared/ace/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../shared/missions-ui.js';
 import { ChunkSender } from './net/chunks';
 import { LogWriter, simOptions, type RunInfo } from '../../../supabase/functions/_shared/ace/replay.ts';
 import { LOCAL_MODE } from './net/local';
@@ -42,7 +46,13 @@ let siaCoins = 0;
 type Mode = 'arcade' | 'practice' | 'rush' | 'endless';
 /** 이번 판. rankScore = 랭킹에 올릴 점수 (아케이드 이어하기 전 점수, 화면 표시용 — 서버는 다시 돌려 센다).
  *  id = 서버 판 번호 (연습은 없음), info = 서버 판 설정 (씨앗), sender = 입력 기록 조각 보내기 */
-const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, id: '' as string, info: null as RunInfo | null, sender: null as ChunkSender | null };
+const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, id: '' as string, info: null as RunInfo | null, sender: null as ChunkSender | null,
+  /** 오늘의 도전 판이면 그날 'YYYY-MM-DD' */
+  day: '',
+  /** 하루 미션 판 중 알림용: 끝난 아케이드 스테이지들의 격추 · 보스 · 스텝 · 깬 수 */
+  acc: { kills: 0, bosses: 0, frames: 0, clears: 0 } };
+/** 오늘의 도전 메뉴 카드 (서버에서 못 받으면 null — 기체는 날짜로 계산) */
+let dailyInfo: DailyToday | null = null;
 
 const LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
 const face = (id: string) => shared(`images/zodiac/face/${id}.png`);
@@ -133,18 +143,35 @@ function cutin(html: string, cls = '', ms = 1800) {
   clearTimeout(cutinTimer);
   cutinTimer = window.setTimeout(() => c.classList.add('hidden'), ms);
 }
+// ---------------- 🎯 오늘의 미션 (진행 · 보상은 서버 ace_finish_verified → _mission_add('ace')) ----------------
+const misText = (m: MissionRow) => rowText(MISSIONS, m);
+const mis = createMissionStore({
+  fetch: () => api.missions(),
+  empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+  onUpdate: () => renderHomeMissions(document.getElementById('homeMissions'), mis.today(), misText),
+});
+/** 판 중 알림 (서버 판만 — 연습은 base 가 null 이라 아무것도 안 한다) */
+let watch = createMissionWatch(MISSIONS, null, () => {});
+/** 지금 판의 미션 통계 (판 끝에야 느는 runs 는 빼고) */
+function liveStats() {
+  const s = scene.sim, a = run.acc;
+  return { kills: a.kills + s.kills, bosses: a.bosses + s.bossKills, clears: a.clears, total: Math.floor(s.score), score: Math.floor(s.score), time: Math.floor((a.frames + s.frame) / 60) };
+}
+
 function mmss(sec: number) { const t = Math.floor(sec); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
 function stageName(n: number) { return `${n}. ${STAGES[n - 1].name}`; }
 function runLabel() {
   if (run.mode === 'rush') return `보스 러시 ${Math.max(1, scene?.sim?.rushIdx ?? 1)} / ${RUSH.length}`;
-  if (run.mode === 'endless') return `끝없는 모드 ${mmss((scene?.sim?.frame ?? 0) / 60)}`;
+  if (run.mode === 'endless') return `${run.day ? '오늘의 도전' : '끝없는 모드'} ${mmss((scene?.sim?.frame ?? 0) / 60)}`;
   return stageName(run.stage);
 }
 
 // ---------------- 서버 기록 ----------------
 /** 서버 상태를 화면 진행에 맞춘다 (해금 · 최고 기록은 서버가 기준) */
 async function syncState() {
-  const s = await api.state();
+  const [s, d, m] = await Promise.all([api.state(), api.dailyToday().catch(() => null), api.missions().catch(() => null)]);
+  if (d) dailyInfo = d;
+  if (m) mis.set(m);
   progress.cleared = s.cleared;
   progress.allClear = s.allClear;
   progress.best = { ...s.best };
@@ -177,7 +204,7 @@ function sendPiece() {
  * 판 끝: 남은 기록을 마지막 조각으로 보내고 (판 번호를 비워서 두 번 보내지 않게) 서버 답을 기다린다.
  * 서버가 끝 조각까지 받았으면 true. 연습이면 false. 못 보냈으면 까닭을 알리고 false
  */
-async function endRun(): Promise<boolean> {
+async function endRun(): Promise<ChunkAnswer | null | false> {
   const sender = run.sender, rec = scene.rec;
   if (!run.id || !sender) return false;
   run.id = ''; run.info = null; run.sender = null; scene.rec = null;
@@ -190,8 +217,20 @@ async function endRun(): Promise<boolean> {
   // 끝 조각이 닿았는데 답만 잃은 경우('already finished')에는 last 가 없거나 앞 조각의 답이다 → 기록은 남은 것으로 치고 서버 상태만 다시 읽는다
   const r = sender.last;
   if (r?.final && r.gotCoin) toast(`해피코인 +1 (모두 ${r.siaCoins.toLocaleString()}개)`);
+  if (r?.final && r.missions) { mis.set(r.missions); watch.rebase(r.missions); if (r.missions.gained) sfx('coin'); }
+  if (r?.final && r.daily && dailyInfo && dailyInfo.day === r.daily.day && !r.daily.late) dailyInfo = { ...dailyInfo, best: r.daily.best, place: r.daily.place, total: r.daily.total };
   await syncState().catch(() => {});
-  return true;
+  return r?.final ? r : null;
+}
+
+/** 판 끝 답 → 결과 창 줄 (오늘의 도전 순위 · 오늘의 미션) */
+function answerHtml(r: ChunkAnswer | null) {
+  let out = '';
+  const d = r?.daily;
+  if (d?.late) out += '<div class="note">그날 오늘의 도전 정산이 끝나 기록되지 않았어요</div>';
+  else if (d) out += `<div class="dailyline">📅 오늘의 도전 ${d.improved ? '<em>새 최고!</em> ' : ''}내 최고 <b>${(d.best ?? 0).toLocaleString()}</b>점 · <b>${d.place ?? '-'}</b>위 / ${d.total.toLocaleString()}명</div>`;
+  if (r?.missions) out += missionsHtml(r.missions, misText, { compact: true });
+  return out;
 }
 
 /** 결과 창의 '기록 확인 중…' 줄 번호 (판 끝마다 하나씩 · 앞 판의 늦은 답이 다음 결과 창에 쓰지 않게) */
@@ -201,11 +240,11 @@ const verifyNote = () => `<div class="note" id="verifyNote${noteSeq}">기록 확
 /** 판 끝을 보내고 그 판 결과 창의 '기록 확인 중…' 을 바꾼다 */
 function finishRun() {
   const id = 'verifyNote' + (++noteSeq);
-  const note = (ok: boolean) => {
+  const note = (r: ChunkAnswer | null | false) => {
     const el = document.getElementById(id);
     if (!el) return;
-    if (ok) el.textContent = '기록을 남겼어요';
-    else el.remove();
+    if (r === false) el.remove();
+    else el.outerHTML = `<div class="note">기록을 남겼어요</div>${answerHtml(r)}`;
   };
   endRun().then(note, () => note(false));
 }
@@ -221,6 +260,9 @@ function showTitle() {
   $('weather').className = 'weather hidden';
   scene?.setPaused(true);
   const open = SHIP_ORDER.filter(id => shipOpen(progress, id, ALL)).length;
+  const today = kstDay(Date.now());
+  const di = dailyInfo && dailyInfo.day >= today ? dailyInfo : null;
+  const dShip = di?.ship ?? dailyShip(today);
   const mode = (ic: string, name: string, sub: string, right: string, ok: boolean, id: string, need: string) => ok
     ? `<button class="mode" type="button" data-mode="${id}"><span class="ic">${ic}</span><span class="tx">${name}<small>${sub}</small></span><span class="rt">${right}</span></button>`
     : `<button class="mode locked" type="button" data-need="${need}"><span class="ic">${LOCK}</span><span class="tx">${name}<small>${need}</small></span></button>`;
@@ -236,16 +278,20 @@ function showTitle() {
     </div>
     <div class="modes">
       <button class="mode arcade" type="button" data-mode="arcade"><span class="ic">✈️</span><span class="tx">아케이드<small>스테이지 1~${LAST_STAGE} · 이어하기 1회</small></span><span class="rt">최고<b>${progress.best[progress.difficulty].toLocaleString()}</b></span></button>
+      <button class="mode daily" type="button" data-mode="daily"><span class="ic"><img src="${face(dShip)}" alt=""></span><span class="tx">📅 오늘의 도전<small>${SHIPS[dShip].name} · 끝없는 모드 보통 · 모두 같은 판</small></span><span class="rt">${di?.best != null ? `오늘 최고<b>${di.best.toLocaleString()}</b>${di.place ? `${di.place}위 / ${di.total}명` : ''}` : '하루 1등<b>🪙+50</b>'}</span></button>
       ${mode('🎯', '스테이지 연습', '깬 스테이지를 파워 최대로', `${ALL ? LAST_STAGE : progress.cleared}개 열림`, ALL || MODES.practice(progress), 'practice', '스테이지 1을 깨면 열려요')}
       ${mode('👹', '보스 러시', `보스 ${RUSH.length}마리 연속 · 목숨 3`, progress.rushBest ? `최단<b>${mmss(progress.rushBest)}</b>` : '', ALL || MODES.bossRush(progress), 'rush', '아케이드를 한 번 끝까지 깨면 열려요')}
       ${mode('♾️', '끝없는 모드', '점점 빨라지는 적 · 목숨 1', progress.endlessBest ? `최장<b>${mmss(progress.endlessBest)}</b>` : '', ALL || MODES.endless(progress), 'endless', '스테이지 6을 깨면 열려요')}
     </div>
-    <div class="pills"><span class="pill">✈️ 기체 ${open} / 13</span><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정">⚙️</button></div>`;
+    <div class="pills"><span class="pill">✈️ 기체 ${open} / 13</span><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정">⚙️</button></div>
+    <div class="panel sia-homemis hidden" id="homeMissions" aria-live="polite"></div>`;
+  renderHomeMissions($('homeMissions'), mis.today(), misText);
   bgm('main');
   $('soundBtn').addEventListener('click', openSound);
   $('menu').querySelectorAll<HTMLButtonElement>('.mode').forEach(b => b.addEventListener('click', () => {
     sfx('click');
     if (b.dataset.need) { toast(b.dataset.need); return; }
+    if (b.dataset.mode === 'daily') { void startDaily(); return; }
     run.mode = b.dataset.mode as Mode;
     showSelect();
   }));
@@ -365,14 +411,44 @@ async function startServerRun(mode: ServerMode, go: () => void, stage = 1) {
     const { run: id, seed } = await api.start(mode, progress.difficulty, progress.ship, stage);
     // 기다리는 사이 다른 화면으로 갔으면 시작하지 않는다 (그 판은 서버에서 하루 뒤 지워진다)
     if (myView !== viewSeq) return;
-    run.id = id;
-    run.info = { mode, seed, ship: progress.ship, difficulty: progress.difficulty, firstStage: stage };
-    const sender = run.sender = new ChunkSender(api, id);
-    sender.onResult = applyAnswer;
-    // 판 중간 조각이 끝내 안 가면 알린다 (판 끝에 한 번 더 보낸다)
-    sender.onError = (e, fatal) => { if (fatal) toast('기록을 보내지 못했어요 · ' + reasonText(e)); };
-    scene.rec = new LogWriter();
+    run.day = '';
+    beginServerRun(id, { mode, seed, ship: progress.ship, difficulty: progress.difficulty, firstStage: stage });
     go();
+  } catch (e) {
+    toast(reasonText(e));
+  } finally {
+    starting = false;
+    $('app').classList.remove('busy');
+  }
+}
+
+/** 서버 판 하나를 연다: 판 번호 · 설정 · 조각 보내기 · 입력 기록 · 미션 알림 */
+function beginServerRun(id: string, info: RunInfo) {
+  run.id = id;
+  run.info = info;
+  run.acc = { kills: 0, bosses: 0, frames: 0, clears: 0 };
+  const sender = run.sender = new ChunkSender(api, id);
+  sender.onResult = applyAnswer;
+  // 판 중간 조각이 끝내 안 가면 알린다 (판 끝에 한 번 더 보낸다)
+  sender.onError = (e, fatal) => { if (fatal) toast('기록을 보내지 못했어요 · ' + reasonText(e)); };
+  scene.rec = new LogWriter();
+  watch = createMissionWatch(MISSIONS, mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`); sfx('coin'); });
+}
+
+/** 📅 오늘의 도전: 끝없는 모드 · 보통 · 그날의 기체 (서버가 정한다 · 해금 없이) */
+async function startDaily() {
+  if (starting) return;
+  starting = true;
+  const myView = viewSeq;
+  $('app').classList.add('busy');
+  try {
+    const d = await api.dailyStart();
+    if (myView !== viewSeq) return;
+    run.mode = 'endless';
+    run.day = d.day;
+    if (!dailyInfo || dailyInfo.day !== d.day) dailyInfo = { day: d.day, ship: d.ship, best: d.best, place: null, total: 0 };
+    beginServerRun(d.run, { mode: DAILY_MODE, seed: d.seed, ship: d.ship, difficulty: DAILY_DIFFICULTY, firstStage: 1 });
+    startScript(ENDLESS_STAGE, 1);
   } catch (e) {
     toast(reasonText(e));
   } finally {
@@ -388,7 +464,7 @@ function enterGame(st: StageDef) {
   $('bossbar').classList.add('hidden');
   $('weather').className = 'weather' + (st.fog ? ' fog' : st.snow ? ' snow' : st.lava ? ' lava' : ' hidden');
   $('windChip').classList.toggle('hidden', !st.wind);
-  $<HTMLImageElement>('lifeFace').src = face(progress.ship);
+  $<HTMLImageElement>('lifeFace').src = face(run.id && run.info ? run.info.ship : progress.ship);
   inGame = true;
   menuSnow(false);
   slowTicks = 0;
@@ -430,7 +506,9 @@ function startScript(st: StageDef, lives: number) {
   readyThen = () => {
     scene.setPaused(false);
     if (document.hidden || !document.hasFocus()) pause();
-    cutin(`<b>${st.name}</b><small>${run.mode === 'rush' ? `보스 ${RUSH.length}마리를 가장 빨리` : '얼마나 버틸 수 있을까?'}</small>`, 'stage', 2200);
+    cutin(run.day && run.info
+      ? `<b>📅 오늘의 도전</b><small>${SHIPS[run.info.ship].name} · 오늘 모두 같은 판</small>`
+      : `<b>${st.name}</b><small>${run.mode === 'rush' ? `보스 ${RUSH.length}마리를 가장 빨리` : '얼마나 버틸 수 있을까?'}</small>`, 'stage', 2200);
   };
 }
 let readyThen: (() => void) | null = null;
@@ -483,6 +561,21 @@ function over(s: HudState) {
   const sim = scene.sim;
   bgm('lose');
   sfx('lose');
+  if (run.mode === 'endless' && run.day) {
+    // 오늘의 도전: 점수가 기록 (높을수록 좋음). 순위 · 미션은 서버 답이 오면 '기록 확인 중…' 자리에
+    const sec = Math.floor(sim.frame / 60), server = !!run.id, prev = dailyInfo?.day === run.day ? dailyInfo.best : null;
+    const ship = run.info?.ship ?? progress.ship;
+    finishRun();
+    popup(`<h3>${prev == null || s.score > prev ? '오늘 최고!' : '끝났어요'}</h3>
+      <div class="chap">📅 오늘의 도전 · ${SHIPS[ship].name} · ${mmss(sec)} · 격추 ${s.kills}</div>
+      <div class="total">${s.score.toLocaleString()}</div>
+      ${prev != null ? `<div class="note">오늘 최고 ${Math.max(prev, s.score).toLocaleString()}점</div>` : ''}${server ? verifyNote() : ''}
+      <div class="col"><button class="btn primary" id="again" type="button">다시 도전 ▶</button><button class="btn" id="toTitle" type="button">타이틀로</button></div>`, el => {
+      el.querySelector('#again')!.addEventListener('click', () => void startDaily());
+      el.querySelector('#toTitle')!.addEventListener('click', showTitle);
+    });
+    return;
+  }
   if (run.mode === 'endless') {
     const sec = Math.floor(sim.frame / 60), best = sec > progress.endlessBest, server = !!run.id;
     finishRun();
@@ -579,6 +672,8 @@ function clear(sim: Sim) {
 
   const n = run.stage, arcade = run.mode === 'arcade';
   const last = n >= LAST_STAGE;
+  // 하루 미션 판 중 알림: 끝난 스테이지 값을 판 합계에 (다음 스테이지는 새 Sim)
+  if (arcade && run.id) { run.acc.kills += sim.kills; run.acc.bosses += sim.bossKills; run.acc.frames += sim.frame; run.acc.clears++; }
   // 화면은 바로 (이 기기 진행으로 계산), 서버에는 스테이지 클리어를 알린다 (기체 해금은 서버 기준)
   const unlocked = arcade && !ALL ? recordClear(progress, n) : null;
   if (!arcade) progress.practice[n] = Math.max(progress.practice[n] ?? 0, t.total);
@@ -723,6 +818,8 @@ async function boot() {
       if (slowTicks >= 8) { setLite(true, false); toast('화면이 느려서 가벼운 화면으로 바꿨어요 (멈춤에서 끌 수 있어요)'); }
     }
     if (run.mode === 'endless') $('stageChip').textContent = runLabel();
+    // 하루 미션 알림 (서버 판만)
+    if (run.id && scene.sim.state === 'play') watch.update(liveStats());
     // 바람 고원: 지금 바람 방향
     const w = scene.sim.wind;
     if (scene.stage.wind) $('windChip').textContent = Math.abs(w) < 0.4 ? '🍃 잔잔' : w > 0 ? '🍃 바람 →' : '← 바람 🍃';

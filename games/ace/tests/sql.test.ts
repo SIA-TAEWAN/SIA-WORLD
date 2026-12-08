@@ -85,7 +85,9 @@ describe('테스트 모드 API (서버와 같은 흐름)', () => {
     // 같은 seq 를 다시 보내면 stale
     await expect(api.chunk(run, 0, bot.chunks[0], false)).rejects.toThrow('stale seq');
     const f = await api.chunk(run, 1, '', true);
-    expect(f).toMatchObject({ final: true, gotCoin: true, siaCoins: 101, best: res.rankScore });
+    // 해피코인 = 판 +1 + 하루 미션 보상 (스테이지 1 판으로 깬 미션이 있으면)
+    expect(f).toMatchObject({ final: true, gotCoin: true, siaCoins: 101 + (f.missions?.gained ?? 0), best: res.rankScore });
+    expect(f.missions?.list.length).toBe(3);
     const s = await api.state();
     expect([s.cleared, s.best.normal]).toEqual([1, res.rankScore]);
     await expect(api.start('arcade', 'normal', 'tiger', 1)).resolves.toBeTruthy();

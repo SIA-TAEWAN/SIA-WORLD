@@ -147,6 +147,9 @@ export interface RunJson {
   cleared: number;
   /** 이 판에서 받은 스텝 합 */
   ticks: number;
+  /** 끝난 스테이지들의 보스 격파 · 깬 스테이지 수 (하루 미션. 이 필드가 생기기 전에 저장한 상태에는 없다 → 0) */
+  bosses?: number;
+  clears?: number;
 }
 
 /** 판 기록 결과 (ace_finish_verified 의 p_result) */
@@ -164,6 +167,10 @@ export interface RunResult {
   /** 보스 러시: 12마리 모두 시간 안에 */
   done: boolean;
   bossKills: number;
+  /** 이 판 전체 보스 격파 (중간 보스 빼고, 아케이드는 스테이지를 이어서 · 하루 미션) */
+  bosses: number;
+  /** 이 판에서 깬 아케이드 스테이지 수 (하루 미션) */
+  clears: number;
   /** 판이 끝났다 (게임오버 · 마지막 스테이지 · 보스 러시 끝) — 아케이드 스테이지 사이도 끝낼 수 있다 */
   over: boolean;
   /** 아직 싸우는 중 (이때 끝내면 기록 · 해피코인 없음 — 그만하기) */
@@ -181,6 +188,9 @@ export class RunReplay {
   rankScore = 0;
   cleared = 0;
   ticks = 0;
+  /** 끝난 스테이지들의 보스 격파 · 깬 스테이지 수 */
+  bosses = 0;
+  clears = 0;
 
   constructor(readonly info: RunInfo) {
     checkInfo(info);
@@ -193,6 +203,7 @@ export class RunReplay {
     if (typeof j !== 'object' || j.v !== ACE_RULES) throw new ReplayError('old rules');
     r.stage = j.stage; r.carry = j.carry ? { ...j.carry } : null; r.kills = j.kills; r.frames = j.frames;
     r.continued = j.continued; r.rankScore = j.rankScore; r.cleared = j.cleared; r.ticks = j.ticks;
+    r.bosses = Number(j.bosses) || 0; r.clears = Number(j.clears) || 0;
     try {
       r.sim = j.sim ? Sim.restore(simOptions(info, r.stage, r.carry ?? undefined), j.sim) : null;
     } catch {
@@ -205,6 +216,7 @@ export class RunReplay {
     return {
       v: ACE_RULES, stage: this.stage, sim: this.sim ? this.sim.snapshot() : null, carry: this.carry, kills: this.kills, frames: this.frames,
       continued: this.continued, rankScore: this.rankScore, cleared: this.cleared, ticks: this.ticks,
+      bosses: this.bosses, clears: this.clears,
     };
   }
 
@@ -257,6 +269,8 @@ export class RunReplay {
     this.cleared = Math.max(this.cleared, this.stage);
     this.kills += s.kills;
     this.frames += s.frame;
+    this.bosses += s.bossKills;
+    this.clears++;
     this.carry = s.carry();
     this.sim = null;
     this.stage++;
@@ -274,7 +288,7 @@ export class RunReplay {
       stage: mode === 'arcade' ? (s ? this.stage : Math.max(this.cleared, this.info.firstStage)) : 0,
       cleared: this.cleared,
       done: mode === 'rush' && !!s && s.state === 'clear' && s.fled === 0,
-      bossKills: s ? s.bossKills : 0, over, playing, ticks: this.ticks,
+      bossKills: s ? s.bossKills : 0, bosses: this.bosses + (s ? s.bossKills : 0), clears: this.clears, over, playing, ticks: this.ticks,
     };
   }
 }
