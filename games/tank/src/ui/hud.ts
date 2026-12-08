@@ -381,7 +381,13 @@ export class Hud {
     });
   }
 
+  /** 각도판을 마지막으로 그린 값 — 같으면 매 프레임 다시 그리지 않는다 */
+  private dialKey = '';
+
   private drawDial(t: TankState, off: number) {
+    const key = `${t.facing}|${t.angle}|${off}|${t.def.angleMin}|${t.def.angleMax}`;
+    if (key === this.dialKey) return;
+    this.dialKey = key;
     const c = this.dial.getContext('2d')!;
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const W = 84;

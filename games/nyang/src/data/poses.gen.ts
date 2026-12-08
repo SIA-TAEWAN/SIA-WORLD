@@ -1,4 +1,4 @@
-// art/build.py 가 만든다 — 고치지 말 것. 자세 그림(public/art/cat/<자세>.png)의 크기와 발 바닥 기준점 (px)
+// art/build.py 가 만든다 — 고치지 말 것. 자세 그림(public/art/cat/<자세>.webp)의 크기와 발 바닥 기준점 (px)
 export const POSE_ART = {
   'sit': { w: 381, h: 381, fx: 191, fy: 374, anchor: 'feet' },
   'sit-blink': { w: 381, h: 381, fx: 191, fy: 374, anchor: 'feet' },

@@ -151,11 +151,19 @@ export async function enterGame(topic, user) {
   };
   try {
     ch = supabase.channel(topic, { config: { presence: { key: user.userId } } });
+    /** @type {(() => void) | null} 정원 판정을 기다리는 중이면: 내 정보가 목록에 보일 때 부른다 */
+    let onMine = null;
     ch.on('presence', { event: 'sync' }, () => {
       members = membersOf(ch);
       fns.forEach((f) => f());
+      if (onMine && hasMine()) onMine();
     });
     const meta = { name: user.nickname, seen: Date.now() };
+    /** 이번에 올린 내 정보(seen 이 같은 것)가 받은 목록에 들어와 있는가 */
+    const hasMine = () => {
+      const metas = /** @type {any[]} */ (ch?.presenceState()[user.userId] ?? []);
+      return metas.some((x) => x?.meta?.seen === meta.seen);
+    };
     await new Promise((resolve, reject) => {
       let done = false;
       ch.subscribe(async (status) => {
@@ -172,8 +180,20 @@ export async function enterGame(topic, user) {
         }
       });
     });
-    // 먼저 와 있던 사람들의 정보가 도착할 시간을 잠깐 준다
-    await new Promise((r) => setTimeout(r, 900));
+    // 먼저 와 있던 사람들의 정보가 도착할 때까지 기다린다 (길어야 0.9초).
+    // 서버는 들어올 때 그때까지의 전체 목록(presence_state)을 먼저 보내고, 그 전에 온 변경(내 정보 포함)은
+    // 목록이 올 때까지 미뤄 두었다가 목록 뒤에 반영한다(phoenix Presence pendingDiffs) → 내 정보가 목록에 보이면
+    // 먼저 와 있던 사람들은 이미 다 들어와 있으니 바로 판정한다. 그렇지 않으면 예전처럼 0.9초 뒤에 판정한다
+    await new Promise((r) => {
+      const t = setTimeout(finish, 900);
+      function finish() {
+        clearTimeout(t);
+        onMine = null;
+        r(undefined);
+      }
+      onMine = finish;
+      if (hasMine()) finish();
+    });
     members = membersOf(ch);
     const idx = members.findIndex((m) => m.key === user.userId);
     if (idx >= GAME_MAX) {

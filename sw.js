@@ -2,7 +2,8 @@
  * HAPPY WORLD 서비스 워커 (사이트 최상위 = 앱 범위 전체: 로비 + 모든 게임).
  *
  * 판본: VERSION 은 배포할 때 deploy.yml 이 커밋 해시로 바꿔 넣는다 → 배포마다 이 파일 내용이 달라져
- * 브라우저가 새 워커를 받는다. 캐시 이름에 판본이 들어가 있어 새 워커가 켜지면 예전 캐시는 지운다.
+ * 브라우저가 새 워커를 받는다. 캐시 이름에 판본이 들어가 있어 새 워커가 켜지면 예전 캐시는 지운다
+ * (바로 앞 판본의 STATIC 칸만 해시 파일·CDN 모듈·글꼴 파일을 남겨 두었다가 옮겨 쓴다 — 배포마다 큰 게임 묶음을 다시 받지 않게).
  * 로컬에서는 바뀌지 않은 값 그대로 동작한다.
  *
  * 받는 규칙
@@ -45,9 +46,23 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([PAGES, STATIC]);
-      for (const key of await caches.keys()) if (key.startsWith('sia-') && !keep.has(key)) await caches.delete(key);
+      const keys = await caches.keys();
+      // 바로 앞 판본의 STATIC 칸 하나는 남긴다: 그 안의 '주소가 같으면 내용도 같은' 파일(해시 파일·글꼴·판본 박은 CDN 모듈)은
+      // 배포마다 다시 받지 않고 cacheFirst 가 이번 칸으로 옮겨 쓴다. 그 밖의 그림·소리는 판본이 바뀌면 새로 받아야 하므로(같은 이름으로
+      // 바뀐 그림을 새 코드와 맞추려고) 남긴 칸에서도 지운다. 칸 목록은 만든 순서라 맨 뒤가 가장 최근 것이다. 그보다 오래된 칸은 지운다
+      const olderStatic = keys.filter((k) => k.startsWith('sia-static-') && k !== STATIC);
+      const carry = olderStatic[olderStatic.length - 1] ?? null;
+      const keep = new Set([PAGES, STATIC, carry]);
+      for (const key of keys) if (key.startsWith('sia-') && !keep.has(key)) await caches.delete(key);
       await self.clients.claim();
+      if (carry) {
+        try {
+          const old = await caches.open(carry);
+          for (const r of await old.keys()) if (!isImmutable(r.url)) await old.delete(r);
+        } catch {
+          /* 못 지워도 아래에서 그 칸의 그림·소리는 쓰지 않는다 */
+        }
+      }
     })(),
   );
 });
@@ -123,13 +138,28 @@ function withoutSearch(href) {
   return u.href;
 }
 
+/**
+ * 주소가 같으면 내용도 같은 파일 (Vite 해시 파일 · 판본을 박은 CDN 모듈 · 구글 글꼴 파일 fonts.gstatic.com) — 지난 판본 칸에서 꺼내 써도 된다.
+ * 구글 글꼴 CSS(fonts.googleapis.com)는 주소가 같아도 내용이 바뀔 수 있어 넣지 않는다 (판본마다 새로 받는다, 예전과 같다)
+ */
+function isImmutable(href) {
+  const url = new URL(href);
+  return url.hostname === 'fonts.gstatic.com' || PINNED_CDN_RE.test(href) || (url.origin === self.location.origin && HASHED_RE.test(url.pathname));
+}
+
 /** 캐시 먼저 → 없으면 받아서 넣는다. 다른 사이트(구글 글꼴)는 불투명 응답도 넣는다 */
 async function cacheFirst(event, crossOrigin) {
   const req = event.request;
   const cache = await caches.open(STATIC);
-  // 미리 넣어 둔 것(오프라인 화면의 아이콘은 PAGES 칸에 있다)까지 모든 칸에서 찾는다
-  const hit = (await cache.match(req)) || (await caches.match(req));
-  if (hit) return hit;
+  const own = await cache.match(req);
+  if (own) return own;
+  // 주소가 같으면 내용도 같은 파일이면 다른 칸(바로 앞 판본에서 남긴 STATIC 칸 포함)에서도 찾아 이번 칸으로 옮겨 두고 준다.
+  // 그 밖(구글 글꼴 CSS)은 미리 넣어 둔 PAGES 칸에서만 찾는다 (이번 판본의 것만 — 예전과 같다)
+  const hit = isImmutable(req.url) ? await caches.match(req) : await (await caches.open(PAGES)).match(req);
+  if (hit) {
+    keep(event, cache, req, hit);
+    return hit;
+  }
   const res = await fetch(req);
   if (res.ok || (crossOrigin && res.type === 'opaque')) keep(event, cache, req, res);
   return res;
@@ -143,7 +173,8 @@ async function cacheFirst(event, crossOrigin) {
 async function staleWhileRevalidate(event) {
   const req = event.request;
   const cache = await caches.open(STATIC);
-  const hit = (await cache.match(req)) || (await caches.match(req));
+  // 이번 칸 · 미리 넣어 둔 PAGES 칸에서만 찾는다 (앞 판본에서 남긴 STATIC 칸의 그림은 쓰지 않는다 — 같은 이름으로 바뀐 그림일 수 있다)
+  const hit = (await cache.match(req)) || (await (await caches.open(PAGES)).match(req));
   // 뒤에서 다시 받을 때는 HTTP 캐시(GitHub Pages max-age=600)를 건너뛰고 서버에 확인한다.
   // new Request(req, init) 는 mode(그림은 no-cors)·credentials 를 그대로 물려받는다 (networkFirst 와 같은 방식)
   const fresh = fetch(hit ? new Request(req, { cache: 'no-cache' }) : req).then((res) => {

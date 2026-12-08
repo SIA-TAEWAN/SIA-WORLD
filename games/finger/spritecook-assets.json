@@ -414,32 +414,32 @@
     {
       "asset_id": "50f9a9f5-5f66-4a66-8585-4388904d51ef",
       "sha12": "b57157edcfbf",
-      "label": "main → public/art/main.png (1080x600)"
+      "label": "main → public/art/main.webp (1080x600)"
     },
     {
       "asset_id": "26bb0cf6-c761-4e0e-bdc4-e04b7389b1e6",
       "sha12": "ff7dd278c730",
-      "label": "bg-field → public/art/bg-field.png (480x270)"
+      "label": "bg-field → public/art/bg-field.webp (480x270)"
     },
     {
       "asset_id": "06f7c80c-360e-46c0-91a8-e4b4408f961a",
       "sha12": "9a6bc02fa507",
-      "label": "bg-bamboo → public/art/bg-bamboo.png (480x270)"
+      "label": "bg-bamboo → public/art/bg-bamboo.webp (480x270)"
     },
     {
       "asset_id": "c8980bd7-4616-40c6-8976-32655886bef3",
       "sha12": "471c5e2a07ec",
-      "label": "bg-palace → public/art/bg-palace.png (480x270)"
+      "label": "bg-palace → public/art/bg-palace.webp (480x270)"
     },
     {
       "asset_id": "a4831b92-1aa7-4b8c-95de-4cc649f278e9",
       "sha12": "c3090d262496",
-      "label": "bg-underworld → public/art/bg-underworld.png (480x270)"
+      "label": "bg-underworld → public/art/bg-underworld.webp (480x270)"
     },
     {
       "asset_id": "b01f3259-e4a8-4d2d-9222-9506c85b325b",
       "sha12": "d4aa708e4789",
-      "label": "bg-tower → public/art/bg-tower.png (720x405)"
+      "label": "bg-tower → public/art/bg-tower.webp (720x405)"
     },
     {
       "asset_id": "d08e55e9-08e2-448c-97ec-0534751b3884",

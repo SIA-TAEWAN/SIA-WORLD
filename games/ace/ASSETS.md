@@ -20,7 +20,7 @@
 ## SpriteCook 로 만든 것 (2026-11-27)
 
 모델 GPT 2.5 Flare · medium · 2K 투명 배경. 원본 시트 `art/spritecook/*.webp`, asset id 는 `spritecook-assets.json`,
-`python art/build.py` 가 잘라서 `public/art/` 에 넣고 `art/preview.png` (전체 미리보기)를 만든다.
+`python art/build.py` 가 잘라서 `public/art/` 에 넣고 `art/preview.png` (전체 미리보기)를 만든다. 게임이 읽는 그림은 `.webp` (2026-12-08 PNG → WebP: 아이템은 무손실, 나머지 품질 88 — 아래 표의 `.png` 이름은 같은 이름의 `.webp`). 시아트래픽·시아산책이 빌드할 때 가져가는 `floor-sea · floor-cloud · floor-castle · floor-lava · item-clock` 은 `.png` 도 같이 둔다 (`build.py` 의 `PNG_TOO`).
 
 | 묶음 | 파일 (`public/art/`) | 크기 | 방법 | 쓴 크레딧 |
 |---|---|---|---|---|

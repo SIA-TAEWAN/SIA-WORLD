@@ -115,8 +115,8 @@ export class StageScene extends Phaser.Scene {
     this.load.image('face-' + this.simOpts.ship, shared(`images/zodiac/face/${this.simOpts.ship}.png`));
     const floor = this.stage.floor ?? 'floor-r01';
     // 에이스 전용 바닥이 안 불러와지면 쓸 열두길 바닥도 같이 (바다·구름은 코드 무늬가 대신한다)
-    for (const f of [floor, FLOOR_BACKUP[floor], this.stage.sea && this.stage.sea !== 'full' ? 'floor-sea' : undefined]) if (f) this.load.image('floor:' + f, `art/${f}.png`);
-    for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts(), this.looks())) this.load.image('img:' + f, `art/${f}.png`);
+    for (const f of [floor, FLOOR_BACKUP[floor], this.stage.sea && this.stage.sea !== 'full' ? 'floor-sea' : undefined]) if (f) this.load.image('floor:' + f, `art/${f}.webp`);
+    for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts(), this.looks())) this.load.image('img:' + f, `art/${f}.webp`);
     // 없는 그림은 코드 그림으로 (오류로 멈추지 않음)
     this.load.on('loaderror', () => {});
   }

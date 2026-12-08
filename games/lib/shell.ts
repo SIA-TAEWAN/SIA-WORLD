@@ -225,7 +225,12 @@ export interface GameUI<P = any, Q = any> {
   /** 대기방 '게임 방법' 창 내용 (HTML). 없으면 버튼을 숨긴다 */
   manual?: string;
   /** Phaser에 미리 불러올 그림 (key → url) */
-  preload?(scene: PhaserNS.Scene, avatarUrl: (id: string) => string): void;
+  preload?(scene: PhaserNS.Scene, avatarUrl: (id: string) => string, fullUrl: (id: string) => string): void;
+  /**
+   * 참이면 십이지 전신 그림(full-<id>)을 셸이 미리 받지 않는다 (맞고: 화투 그림이 있으면 쓰지 않는다 → 그림을 못 받은 패가 있을 때 게임의 preload 가 직접 받는다).
+   * 테이블은 preload 가 다 끝나야 그려지므로, 쓰지 않는 그림을 빼면 방 입장이 빨라진다
+   */
+  lazyFullArt?: boolean;
   /**
    * 기기에서 진행하는 판 (혼자 하는 맞고: lib/solo-play.ts). 있으면 셸이 방에 들어갈 때 만들어, 내 행동을 먼저 여기에 묻고
    * (기기에서 처리했으면 서버로 보내지 않는다) 서버에서 온 상태도 먼저 여기를 거친다 (기기 진행보다 낡은 것은 버린다).
@@ -386,12 +391,34 @@ function loadSeason() {
 let here: PresenceHandle | null = null;
 let hereMax = 30;
 
+/**
+ * Phaser (테이블 그리기, 큰 덩어리 약 330KB gz). 한 번만 불러오고 같은 약속을 나눠 쓴다.
+ * 방 화면에서 처음 부르면 그만큼 입장이 늦어지므로, 방 목록을 그린 뒤 · 방 주소로 바로 들어올 때는 처음부터 미리 받아 둔다
+ */
+let phaserLoad: Promise<typeof PhaserNS> | null = null;
+function loadPhaser(): Promise<typeof PhaserNS> {
+  if (!phaserLoad) {
+    phaserLoad = import('phaser').then((mod) => ((mod as unknown as { default?: typeof PhaserNS }).default ?? mod) as typeof PhaserNS);
+    // 못 받았으면 다음에 다시 시도한다 (미리 받기 실패는 조용히: 방에 들어갈 때 다시 부른다)
+    phaserLoad.catch(() => (phaserLoad = null));
+  }
+  return phaserLoad;
+}
+/** 미리 받기 (실패해도 아무 일 없다) */
+const prefetchPhaser = () => void loadPhaser().catch(() => undefined);
+
 export async function bootGame(ui: GameUI) {
   document.title = ui.title;
   linkThemeCss();
   bgmGame = ui.game === 'matgo' ? 'matgo' : 'casino';
   loadSound();
   loadSeason();
+  // 공용 모듈은 아래에서 차례로 기다리지만 받기는 한꺼번에 시작한다 (모듈마다 왕복을 한 번씩 기다리지 않게. 실행 순서는 그대로)
+  for (const load of [world.theme, world.auth, world.room, world.wallet, world.zodiac, world.presence]) void load().catch(() => undefined);
+  {
+    const p = new URLSearchParams(location.search);
+    if (p.get('room') || p.get('league') === '1') prefetchPhaser();
+  }
   app().innerHTML = '<div class="center">불러오는 중…</div>';
   let me: WorldUser;
   let mods: Mods;
@@ -664,6 +691,8 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
     window.removeEventListener('focus', onFocus);
   };
   await Promise.all([loadWallet(), paintRooms()]);
+  // 방 목록이 보인 뒤: 방에 들어갈 때 쓸 Phaser 를 미리 받아 둔다 (입장 대기 줄이기)
+  if (alive) setTimeout(prefetchPhaser, 300);
 }
 
 // ---------- 방 ----------
@@ -924,8 +953,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   });
 
   // ----- Phaser 테이블 -----
-  const PhaserMod = await import('phaser');
-  const Phaser = ((PhaserMod as unknown as { default?: typeof PhaserNS }).default ?? PhaserMod) as typeof PhaserNS;
+  const Phaser = await loadPhaser();
   let scene: PhaserNS.Scene | null = null;
   const stage = $(root, '#stage');
   // 고해상도 화면(휴대폰 등): 캔버스는 기기 픽셀만큼 크게 만들고 CSS로 줄여 보여 준다.
@@ -945,11 +973,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         // av-: 얼굴(원형 아바타·칩·카드 뒷면), full-: 전신(트럼프 그림 카드·화투)
         for (const z of m.z.ZODIAC_IDS) {
           this.load.image(`av-${z}`, m.z.avatarUrl(z));
-          this.load.image(`full-${z}`, m.z.fullUrl(z));
+          if (!ui.lazyFullArt) this.load.image(`full-${z}`, m.z.fullUrl(z));
         }
         // 트럼프 뒷면 그림 (못 불러오면 cards.ts가 코드로 그린다)
         this.load.image('back-casino', new URL('shared/images/cards/back.png?v=simple1', worldRoot()).href);
-        ui.preload?.(this, m.z.avatarUrl);
+        ui.preload?.(this, m.z.avatarUrl, m.z.fullUrl);
       },
       create(this: PhaserNS.Scene) {
         scene = this;
@@ -2208,6 +2236,31 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     void showLobby(ui, m, me);
   };
 
+  /** 자리 다시 읽기 (실시간 자리 알림 → 아래 onSeats 가 겹치지 않게 부른다) */
+  let seatsReading = false;
+  let seatsAgain = false;
+  const readSeats = async () => {
+    if (closed) return;
+    const before = JSON.stringify(seats);
+    seats = await m.room.getSeats(roomId).catch(() => seats);
+    if (closed) return;
+    // touch_room(20초마다 last_seen 만 바뀜)으로 온 알림이면 그대로 둔다: 조작부를 다시 만들면 끌던 슬라이더가 끊긴다
+    if (JSON.stringify(seats) === before) return;
+    if (!seats.some((s) => s.user_id === me.userId || s.pending_user_id === me.userId)) {
+      // 오래 자리를 비워 정리되었으면
+      toast('방에서 나와졌어요');
+      cleanup();
+      return void showLobby(ui, m, me);
+    }
+    // 기기에서 진행하는 판: 상대가 나갔으면 바로 혼자 하는 판으로 넘어간다
+    try {
+      local?.onSeats?.();
+    } catch (e) {
+      console.warn('local', e);
+    }
+    paint();
+  };
+
   const unwatch = m.room.watchRoom(roomId, {
     onRoom: (r) => {
       if (closed) return;
@@ -2219,25 +2272,21 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       paintResult();
     },
     onSeats: async () => {
-      if (closed) return;
-      const before = JSON.stringify(seats);
-      seats = await m.room.getSeats(roomId).catch(() => seats);
-      if (closed) return;
-      // touch_room(20초마다 last_seen 만 바뀜)으로 온 알림이면 그대로 둔다: 조작부를 다시 만들면 끌던 슬라이더가 끊긴다
-      if (JSON.stringify(seats) === before) return;
-      if (!seats.some((s) => s.user_id === me.userId || s.pending_user_id === me.userId)) {
-        // 오래 자리를 비워 정리되었으면
-        toast('방에서 나와졌어요');
-        cleanup();
-        return void showLobby(ui, m, me);
+      // 자리 알림이 한꺼번에 여러 개 와도 (판 시작 · 레디 등 여러 줄이 함께 바뀜) 읽기는 한 번에 하나씩: 읽는 중에 온 알림은 끝난 뒤 한 번 더 읽는다
+      // (예전에는 알림마다 동시에 읽어 늦게 온 옛 응답이 새 자리 정보를 덮을 수 있었다)
+      if (seatsReading) {
+        seatsAgain = true;
+        return;
       }
-      // 기기에서 진행하는 판: 상대가 나갔으면 바로 혼자 하는 판으로 넘어간다
+      seatsReading = true;
       try {
-        local?.onSeats?.();
-      } catch (e) {
-        console.warn('local', e);
+        do {
+          seatsAgain = false;
+          await readSeats();
+        } while (seatsAgain && !closed);
+      } finally {
+        seatsReading = false;
       }
-      paint();
     },
     onState: (s) => {
       if (closed) return;

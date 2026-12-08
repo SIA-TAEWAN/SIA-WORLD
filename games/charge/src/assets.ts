@@ -6,5 +6,7 @@ const worldRoot = () => new URL('../../', document.baseURI);
 export const zodiacFullUrl = (id: LeaderId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 /** 십이지·고양이 얼굴 그림 (shared/images/zodiac/face) */
 export const zodiacFaceUrl = (id: LeaderId) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
-/** 게임 그림 (public/art/<이름>.png, ASSETS.md). 요괴·보스·배경은 시아디펜스 그림을 그대로 쓴다 */
-export const artUrl = (name: string) => `${import.meta.env.BASE_URL}art/${name}.png`;
+/** webp 로 바꾼 불투명 큰 그림 (메인 그림 · 지역 바닥). 나머지는 256색 png 가 더 작아서 png 그대로 */
+const WEBP_ART = new Set(['main', 'tile-field', 'tile-bamboo', 'tile-palace', 'tile-underworld']);
+/** 게임 그림 (public/art/<이름>.png|webp, ASSETS.md). 요괴·보스·배경은 시아디펜스 그림을 그대로 쓴다 */
+export const artUrl = (name: string) => `${import.meta.env.BASE_URL}art/${name}.${WEBP_ART.has(name) ? 'webp' : 'png'}`;

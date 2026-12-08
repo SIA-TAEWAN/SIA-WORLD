@@ -206,12 +206,12 @@
     {
       "asset_id": "878c43af-234d-4b5b-8fb8-ad39ba6fe076",
       "sha12": "7fb9413c8649",
-      "label": "메인 그림 (9:16, 마을 앞의 십이지와 산에서 내려오는 요괴) → art/main.png → public/art/main.png (540x960)"
+      "label": "메인 그림 (9:16, 마을 앞의 십이지와 산에서 내려오는 요괴) → art/main.png → public/art/main.webp (540x960)"
     },
     {
       "asset_id": "e717ac4d-3a06-4161-863b-ae80f64f59ca",
       "sha12": "3737fd31663d",
-      "label": "지역 지도 그림 (16:9, 들판 → 대숲 → 궁궐 → 저승) → art/map.png → public/art/map.png (960x400)"
+      "label": "지역 지도 그림 (16:9, 들판 → 대숲 → 궁궐 → 저승) → art/map.png → public/art/map.webp (960x400)"
     },
     {
       "asset_id": "e7c368e1-be42-45a3-9ddd-b1cdaf60cfa0",

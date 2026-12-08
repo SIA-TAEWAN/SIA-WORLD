@@ -35,6 +35,12 @@ async function start() {
   } catch {
     return failed('HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
+  // 첫 화면의 전적 · 열린 방(lobby)을 정원 확인(채널 연결 + 0.9초 기다림)과 동시에 미리 읽는다 — 서버 왕복 한 번을 기다리지 않게.
+  // 초대 링크(?room=)로 왔으면 바로 방에 들어가므로 미리 읽지 않는다
+  const apiP = getApi(user.userId, user.nickname);
+  apiP.catch(() => undefined);
+  const firstLobby = new URLSearchParams(location.search).get('room') ? undefined : apiP.then((a) => a.act('lobby'));
+  firstLobby?.catch(() => undefined);
   if (!LOCAL_MODE) {
     try {
       await enterLobby(await worldSupabase(), { id: user.userId, name: user.nickname }, Date.now());
@@ -43,8 +49,8 @@ async function start() {
     }
   }
   try {
-    const api = await getApi(user.userId, user.nickname);
-    await startApp(api, user);
+    const api = await apiP;
+    await startApp(api, user, firstLobby);
   } catch (e) {
     failed(`시아벽바둑을 불러오지 못했어요.<br/>${reasonText(e)}`);
   }

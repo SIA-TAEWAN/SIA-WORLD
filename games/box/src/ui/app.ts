@@ -8,7 +8,6 @@ import {
   DIRS, FLOOR, LEVELS, logCap, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
   type BoxState, type Dir,
 } from '../rules.ts';
-import { autoPath } from '../bot.ts';
 import { ApiError, LEAGUE_GAME, makeReport, type BoxApi, type BoxInfo, type FinishResult, type LeagueStart, type LeagueStatus, type StartResult } from '../net/api.ts';
 import type { PuzzleLeagueModule } from '../net/world.ts';
 import { clearResume, loadResume, resumeFits, saveResume } from '../net/resume.ts';
@@ -144,6 +143,9 @@ export function startApp(opts: AppOpts) {
   let capWarned = false;
   /** 자동 진행 (&solve=1) 남은 걸음 */
   let autoQ = '';
+  /** 풀이기 (bot.ts) 는 &solve=1 (개발용) 일 때만 따로 불러온다 — 첫 화면 번들에서 뺀다 */
+  let autoPath: ((st: BoxState) => string | null) | null = null;
+  if (opts.solve) void import('../bot.ts').then(m => { autoPath = m.autoPath; });
   const timers: { at: number; fn: () => void }[] = [];
   const later = (sec: number, fn: () => void) => timers.push({ at: T0 + sec, fn });
   const fx = createFx();
@@ -944,7 +946,7 @@ export function startApp(opts: AppOpts) {
         doStep(d, fromPath ? PATH_T : STEP_T);
       } else if (hold && T0 >= hold.at) {
         doStep(hold.dir);
-      } else if (opts.solve) {
+      } else if (opts.solve && autoPath) {
         if (!autoQ) autoQ = autoPath(G) ?? '';
         if (autoQ) { const d = autoQ[0] as Dir; autoQ = autoQ.slice(1); doStep(d, STEP_T); }
       }

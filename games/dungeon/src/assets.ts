@@ -1,7 +1,7 @@
 /**
  * 시아던전 그림 — 모든 그림은 이 파일에서 이름(텍스처 키)으로 부른다 (ASSETS.md 대응표).
  *
- *  - 주인공: public/art/hero/<직업>.png + .json (같은 크기 칸 격자, 오른쪽을 봄, 발 기준선 foot). 1배로 그린다.
+ *  - 주인공: public/art/hero/<직업>.webp (무손실) + .json (같은 크기 칸 격자, 오른쪽을 봄, 발 기준선 foot). 1배로 그린다.
  *    동작 이름이 없으면 ANIM_FALLBACK 순서로 대신하고, 파일이 아예 없으면 코드로 그린 사람 (makeFallbacks).
  *  - 요괴 12종: public/art/foe/<종류>.png + .json 동작 시트 (왼쪽을 봄, 처음에 불러옴). 말 탄 요괴는 public/art/boss/rider (처음에 불러옴).
  *    보스 13: public/art/boss/<종류>.png + .json — 그 장을 시작할 때만 불러오고 (loadChapterArt) 다른 장 것은 지운다.
@@ -565,7 +565,7 @@ export function queueSheets(scene: Phaser.Scene, done: () => void) {
     const j = scene.cache.json.get(heroJsonKey(id)) as HeroSheet | undefined;
     if (!j || !(j.fw > 0) || !(j.fh > 0) || !j.anims) continue;
     SHEETS[id] = { fw: j.fw, fh: j.fh, foot: j.foot, cx: j.cx, cols: j.cols, anims: j.anims };
-    scene.load.spritesheet(heroKey(id), `art/hero/${id}.png`, { frameWidth: j.fw, frameHeight: j.fh });
+    scene.load.spritesheet(heroKey(id), `art/hero/${id}.webp`, { frameWidth: j.fw, frameHeight: j.fh });
     n++;
   }
   const kinds = [...FOE_KINDS, RIDER_KIND];

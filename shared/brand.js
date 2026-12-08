@@ -41,6 +41,9 @@ function fixTree(root) {
   if (root.nodeType === 3) return fixNode(root);
   if (root.nodeType !== 1 && root.nodeType !== 9) return;
   if (root.nodeType === 1 && SKIP.has(root.nodeName)) return;
+  // 새로 붙은 조각 안에 '시아'가 한 글자도 없으면 걸을 것도 없다 (textContent 는 모든 글자를 합친 것이라 빠뜨리지 않는다 —
+  // 화면을 자주 다시 그리는 게임에서 글자 노드를 하나씩 도는 비용을 줄인다)
+  if (root.nodeType === 1 && !(root.textContent ?? '').includes('시아')) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) fixNode(n);
 }

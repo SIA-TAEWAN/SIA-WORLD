@@ -104,7 +104,7 @@ export function catArt(color: ColorId, art: ArtName, pattern: string | null = nu
   const key = `${color}:${pattern ?? ''}:${art}:${k}`;
   let p = cache.get(key);
   if (p) return p;
-  const src = artUrl(`art/cat/${art}.png`);
+  const src = artUrl(`art/cat/${art}.webp`);
   p = (async () => {
     if (color === 'white' && !pattern && k >= 1) return src;
     const im = await loadImage(src);

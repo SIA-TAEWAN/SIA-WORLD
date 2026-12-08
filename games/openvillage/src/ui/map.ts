@@ -40,13 +40,11 @@ export function createMap(o: MapOpts): MapView {
     draw();
   };
   const cell = () => BASE * cam.z;
-  /** 칸 → 화면 px (CSS px) */
-  const toScreen = (x: number, y: number) => {
-    const r = cv.getBoundingClientRect();
+  /** 칸 → 화면 px (CSS px). r: 캔버스 크기 (paint 는 한 번 읽어 넘긴다 — 칸마다 getBoundingClientRect 를 부르지 않게) */
+  const toScreen = (x: number, y: number, r: { width: number; height: number } = cv.getBoundingClientRect()) => {
     return { x: r.width / 2 + (x - cam.x) * cell(), y: r.height / 2 + (y - cam.y) * cell() };
   };
-  const toCell = (sx: number, sy: number) => {
-    const r = cv.getBoundingClientRect();
+  const toCell = (sx: number, sy: number, r: { width: number; height: number } = cv.getBoundingClientRect()) => {
     return { x: Math.floor(cam.x + (sx - r.width / 2) / cell()), y: Math.floor(cam.y + (sy - r.height / 2) / cell()) };
   };
 
@@ -65,7 +63,7 @@ export function createMap(o: MapOpts): MapView {
     c.fillStyle = '#5fa772';
     c.fillRect(0, 0, r.width, r.height);
     const s = cell();
-    const a = toScreen(-w.r, -w.r);
+    const a = toScreen(-w.r, -w.r, r);
     const span = 2 * w.r * s;
     // 땅: 흙 두께 + 풀밭
     c.fillStyle = '#8d6e4a';
@@ -77,15 +75,15 @@ export function createMap(o: MapOpts): MapView {
       c.strokeStyle = 'rgba(255,255,255,0.18)';
       c.lineWidth = 1;
       c.beginPath();
-      const x0 = Math.max(-w.r, toCell(0, 0).x), x1 = Math.min(w.r, toCell(r.width, 0).x + 1);
-      const y0 = Math.max(-w.r, toCell(0, 0).y), y1 = Math.min(w.r, toCell(0, r.height).y + 1);
+      const x0 = Math.max(-w.r, toCell(0, 0, r).x), x1 = Math.min(w.r, toCell(r.width, 0, r).x + 1);
+      const y0 = Math.max(-w.r, toCell(0, 0, r).y), y1 = Math.min(w.r, toCell(0, r.height, r).y + 1);
       for (let x = x0; x <= x1; x++) {
-        const p = toScreen(x, 0).x;
+        const p = toScreen(x, 0, r).x;
         c.moveTo(p, Math.max(a.y, 0));
         c.lineTo(p, Math.min(a.y + span, r.height));
       }
       for (let y = y0; y <= y1; y++) {
-        const p = toScreen(0, y).y;
+        const p = toScreen(0, y, r).y;
         c.moveTo(Math.max(a.x, 0), p);
         c.lineTo(Math.min(a.x + span, r.width), p);
       }
@@ -101,7 +99,7 @@ export function createMap(o: MapOpts): MapView {
     for (const p of items) {
       const d = DECO_BY_ID[p.t];
       if (!d?.road) continue;
-      const q = toScreen(p.x, p.y);
+      const q = toScreen(p.x, p.y, r);
       if (q.x > r.width || q.y > r.height || q.x + s < 0 || q.y + s < 0) continue;
       drawRoad(c, d, q.x, q.y, s, [roads.has(`${p.x},${p.y - 1}`), roads.has(`${p.x + 1},${p.y}`), roads.has(`${p.x},${p.y + 1}`), roads.has(`${p.x - 1},${p.y}`)]);
     }
@@ -109,7 +107,7 @@ export function createMap(o: MapOpts): MapView {
     const solid = items.filter((p) => !DECO_BY_ID[p.t]?.road).sort((p, q) => p.y + sizeOf(p) - (q.y + sizeOf(q)) || p.x - q.x);
     for (const p of solid) {
       const size = sizeOf(p) * s;
-      const q = toScreen(p.x, p.y);
+      const q = toScreen(p.x, p.y, r);
       if (q.x > r.width || q.y > r.height + size || q.x + size < 0 || q.y + size < -size) continue;
       const age = ageOf(w, p.o, t);
       const bd = defOf(p);
@@ -136,7 +134,7 @@ export function createMap(o: MapOpts): MapView {
       }
     }
     if (sel) {
-      const q = toScreen(sel.x, sel.y);
+      const q = toScreen(sel.x, sel.y, r);
       c.strokeStyle = '#ffeb3b';
       c.lineWidth = 3;
       c.setLineDash([6, 4]);

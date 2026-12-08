@@ -12,8 +12,12 @@ export const sideUrl = (id: ZodiacId) => new URL(`shared/images/side/${id}.png`,
 /** 십이지 얼굴 그림 (shared/images/zodiac/face) */
 export const zodiacFaceUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
 
-/** 경주 화면 그림 이름 (public/art/<이름>.png). 장면(scenes/art.ts)과 출발 전 미리 받기(warmRaceArt)가 같이 쓴다 */
+/** 경주 화면 그림 이름 (public/art/<이름>.webp). 장면(scenes/art.ts)과 출발 전 미리 받기(warmRaceArt)가 같이 쓴다 */
 export const ART_FILES = ['track', 'sky', 'stands', 'hurdle', 'banana', 'log', 'mudShort', 'mudLong', 'boost', 'bar', 'marker', 'flag', 'dust', 'splash', 'star', 'spark'] as const;
+/** flag · log 는 시아산책(games/walk/src/assets.ts)이 .png 로 가져다 쓰므로 png 그대로, 나머지는 webp */
+const PNG_ART: ReadonlySet<string> = new Set(['flag', 'log']);
+/** 경주 그림 주소 (BASE_URL 기준 상대) */
+export const artUrl = (k: (typeof ART_FILES)[number]) => `${import.meta.env.BASE_URL}art/${k}.${PNG_ART.has(k) ? 'png' : 'webp'}`;
 
 /**
  * 경주 장면이 preload 에서 받을 그림(트랙 그림 + 나오는 캐릭터의 옆모습 시트·전신·얼굴)을 출발 전에 미리 받아 브라우저 캐시를 데운다.
@@ -21,7 +25,6 @@ export const ART_FILES = ['track', 'sky', 'stands', 'hurdle', 'banana', 'log', '
  * chars 는 바로 받기 시작하고, more(고스트를 받은 뒤 정해지는 AI·고스트 캐릭터)는 정해지는 대로 더한다
  */
 export function warmRaceArt(chars: readonly ZodiacId[], more: Promise<readonly ZodiacId[]> | null = null, waitMs = 2500): Promise<void> {
-  const base = import.meta.env.BASE_URL;
   const started = new Set<ZodiacId>();
   const one = (src: string) =>
     new Promise<void>((done) => {
@@ -31,7 +34,7 @@ export function warmRaceArt(chars: readonly ZodiacId[], more: Promise<readonly Z
     });
   const charUrls = (ids: readonly ZodiacId[]) =>
     ids.filter((id) => !started.has(id) && (started.add(id), true)).flatMap((id) => [sideUrl(id), zodiacFullUrl(id), zodiacFaceUrl(id)]);
-  const first = Promise.all([...ART_FILES.map((k) => `${base}art/${k}.png`), ...charUrls(chars)].map(one));
+  const first = Promise.all([...ART_FILES.map(artUrl), ...charUrls(chars)].map(one));
   const later = more ? more.then((ids) => Promise.all(charUrls(ids).map(one))).catch(() => undefined) : null;
   return Promise.race([Promise.all([first, later]).then(() => undefined), new Promise<void>((r) => setTimeout(r, waitMs))]);
 }

@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { COLOR, RACE } from '../theme';
 import { isCharId, type ZodiacId } from '../game/constants';
-import { ART_FILES, sideUrl, zodiacFullUrl } from '../assets';
+import { ART_FILES, artUrl, sideUrl, zodiacFullUrl } from '../assets';
 
 export { ART_FILES };
 
 /**
- * 그림 목록. public/art/<이름>.png (SpriteCook, 원본 asset id: spritecook-assets.json) 를 쓰고,
+ * 그림 목록. public/art/<이름>.webp (flag · log 는 .png) (SpriteCook, 원본 asset id: spritecook-assets.json) 를 쓰고,
  * 파일을 못 불러오면 아래 코드 그림(임시 그림)으로 대신한다.
  */
 export type ArtKey = (typeof ART_FILES)[number];
@@ -30,8 +30,7 @@ export const SIDE_FEET = 186;
 export const sideStand = (id: ZodiacId) => (id === 'snake' ? 151 : 168);
 
 export function preloadArt(scene: Phaser.Scene, chars: readonly ZodiacId[]) {
-  const base = import.meta.env.BASE_URL;
-  for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, `${base}art/${k}.png`);
+  for (const k of ART_FILES) if (!scene.textures.exists(k)) scene.load.image(k, artUrl(k));
   for (const id of chars) {
     if (!isCharId(id)) continue;
     if (!scene.textures.exists(sKey(id))) scene.load.spritesheet(sKey(id), sideUrl(id), { frameWidth: SIDE_CELL, frameHeight: SIDE_CELL });

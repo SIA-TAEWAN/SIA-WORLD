@@ -11,7 +11,14 @@ import { errorText } from '../net/api';
 import { POSE_IMAGE, catArt } from './catart';
 import { buzz, esc, sfx, toast } from './common';
 import type { RoomCtx } from './ctx';
-import { domToJpeg } from 'modern-screenshot';
+/** 방 사진 찍기 모듈 (modern-screenshot) — 첫 화면 번들에서 빼고 방이 열린 뒤 받아 둔다 (preloadCapture) */
+let shotMod: Promise<typeof import('modern-screenshot')> | null = null;
+const loadShot = () => {
+  shotMod ??= import('modern-screenshot');
+  shotMod.catch(() => (shotMod = null));
+  return shotMod;
+};
+export const preloadCapture = () => void loadShot().catch(() => undefined);
 
 /** 사진 id → 그림 주소 (방금 찍은 것은 기기의 그림, 나머지는 서명된 주소) */
 const shots = new Map<number, { url: string; until: number }>();
@@ -33,6 +40,7 @@ const shotUrl = (id: number) => {
 export async function captureRoom(room: HTMLElement): Promise<Blob> {
   // 가로 640px · 세로 1000px 안으로 (버킷 한도 512 KB)
   const scale = Math.min(2, 640 / Math.max(1, room.clientWidth), 1000 / Math.max(1, room.clientHeight));
+  const { domToJpeg } = await loadShot();
   const url = await domToJpeg(room, {
     scale, quality: 0.82, font: false,
     // 여러 번 다시 그리기(그림마다 0.1초)는 Safari(아이폰은 모든 브라우저) · Firefox 의 SVG 그림 풀기 문제 때문 — Chrome 은 한 번이면 된다

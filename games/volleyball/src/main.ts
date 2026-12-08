@@ -61,9 +61,11 @@ async function start() {
     return;
   }
   state.user = { id: user.userId, name: user.nickname };
-  // 연 추가 캐릭터(고양이)를 먼저 불러온다: 저장된 캐릭터가 잠겨 있으면 기본 캐릭터로
-  await initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress);
-  state.char = loadChar();
+  // 연 추가 캐릭터(고양이)를 불러온다: 저장된 캐릭터가 잠겨 있으면 기본 캐릭터로.
+  // 대기실 입장(채널 연결 + 정원 확인)과 겹쳐서 받는다 — 캐릭터(state.char)는 첫 화면을 그리기 직전에 정한다.
+  // (initUnlock 은 예외를 던지지 않는다: 서버를 못 읽으면 잠긴 것으로 시작)
+  const unlockReady = initUnlock(loadOwnedCharacters, LOCAL_MODE, new URLSearchParams(location.search).get('cat'), loadCharacterProgress);
+  unlockReady.catch(() => undefined);
   state.api = await getApi(user.userId);
   // 대기실 채널: 방 목록을 받고, 내가 들어간 방을 알린다 (연결을 기다리지 않는다)
   // 테스트 모드에서는 ?lobbymax=2 처럼 정원을 줄여 볼 수 있다
@@ -85,6 +87,8 @@ async function start() {
     root.querySelector('#retry')!.addEventListener('click', () => location.reload());
     return;
   }
+  await unlockReady;
+  state.char = loadChar();
   // 주소에 방 코드가 있으면 바로 그 방으로 (친구가 보낸 방 링크)
   const code = cleanRoomCode(new URLSearchParams(location.search).get('room'));
   if (validRoomCode(code)) nav.room(code);
