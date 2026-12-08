@@ -52,10 +52,11 @@ export const BOLT_WARN = 70;
 export const BOLT_HIT = 22;
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
-/** bulletSpeed = 적 탄 속도 배율, fireMul = 적·보스 발사 간격 배율 (작을수록 자주 쏜다). 2026-12-01 모든 난이도 탄 1.2배 → 같은 날 다시 1.5배(1.8) · 간격 0.75배 · 목숨 2 */
+/** bulletSpeed = 적 탄 속도 배율, fireMul = 적·보스 발사 간격 배율 (작을수록 자주 쏜다). 2026-12-01 모든 난이도 탄 1.2배 → 같은 날 다시 1.5배(1.8) · 간격 0.75배 · 목숨 2
+ * 2026-12-08 보통만 완화 (탄 1.5 · 간격 0.85 · 목숨 3) */
 export const DIFFICULTY: Record<Difficulty, { bulletSpeed: number; fireMul: number; lives: number; revenge: boolean; label: string }> = {
   easy: { bulletSpeed: 1.26, fireMul: 0.75, lives: 2, revenge: false, label: '쉬움' },
-  normal: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: false, label: '보통' },
+  normal: { bulletSpeed: 1.5, fireMul: 0.85, lives: 3, revenge: false, label: '보통' },
   hard: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: true, label: '어려움' },
 };
 

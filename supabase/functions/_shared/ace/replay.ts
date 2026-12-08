@@ -20,7 +20,7 @@ import { DIFFICULTY, Sim, type Carry, type Difficulty, type Input, type SimOptio
 import { SHIPS, type ShipId } from './ships.ts';
 import { ENDLESS_STAGE, RUSH_STAGE, STAGES } from './stages/index.ts';
 
-export const ACE_RULES = 1;
+export const ACE_RULES = 2;
 export const LAST_STAGE = 12;
 
 /** SQL _ace_verify_const (180_ace_verify.sql) 와 같다 — games/ace/tests/sql.test.ts */
