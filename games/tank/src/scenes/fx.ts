@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { MapTheme } from '../data/maps';
 import { hex, makeFxTextures } from './art';
+import { phaserFx } from '../../../../shared/pixelfx.js';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 
@@ -103,6 +104,8 @@ export class Fx {
       const ring2 = s.add.circle(x, y, r * 1.4, 0xffffff, 0).setStrokeStyle(3, 0xffffff, 0.7).setDepth(26).setScale(0.2);
       s.tweens.add({ targets: ring2, scale: 1.3, alpha: 0, duration: 700, delay: 80, ease: 'Cubic.easeOut', onComplete: () => ring2.destroy() });
     }
+    // pixelfx 폭발을 불덩이 아래층에 (그림을 못 읽었으면 없음)
+    phaserFx(s, 'boom', x, y + r * 0.45, { scale: (r / 62) * (big ? 1.2 : 1), depth: 25 });
     const k = r / 40;
     this.fire.updateConfig({ speed: { min: 30 * k, max: 150 * k }, scale: { start: 1.1 * k + 0.5, end: 0.2 } });
     this.fire.explode(big ? 44 : 24, x, y);

@@ -3,9 +3,11 @@
  * 게임 좌표(px, 길 0..2400)는 화면과 상관없다. 손님(1편)은 좌우를 뒤집어 그려 늘 내 성이 왼쪽이다 (mirror).
  *
  * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 시아디펜스 앞모습 그림(assets.ts foeUrl), 배경 = 공용 지역 배경 rNN.
- * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체 · 번개는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
+ * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
+ * 천둥 북 번개 · 맞음 · 쓰러짐 · 성 폭발 · 얼음 · 땅울림 = pixelfx 효과 (shared/pixelfx.js, 못 읽으면 번개는 코드 그림).
  */
-import { bottomPad, foeUrl, img, regionUrl } from '../assets.ts';
+import { bottomPad, foeUrl, img, pfxUrl, regionUrl } from '../assets.ts';
+import { PixelFx } from '../../../../shared/pixelfx.js';
 import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 
@@ -79,6 +81,9 @@ export class FieldView {
   private rings: Ring[] = [];
   private flash = 0;
   private bolts: { x: number; born: number }[] = [];
+  /** pixelfx 효과 (보기 좌표, 기준 px) */
+  private pfx = new PixelFx(pfxUrl);
+  private pfxLast = 0;
   private shake = 0;
   private castleHitAt: [number, number] = [-1e9, -1e9];
   private deaths: { u: { type: string; side: Side; isBoss: boolean; isFoe: boolean; air: boolean }; x: number; born: number }[] = [];
@@ -86,6 +91,12 @@ export class FieldView {
   constructor(cv: HTMLCanvasElement) {
     this.cv = cv;
     this.ctx = cv.getContext('2d')!;
+    this.pfx.load(['bolt', 'hit', 'poof', 'boom', 'frost', 'blunt']);
+  }
+
+  /** 효과 하나 (한꺼번에 너무 많으면 건너뛴다 — 유닛이 많은 판에서 느려지지 않게) */
+  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; delay?: number } = {}) {
+    if (this.pfx.list.length < 36) this.pfx.play(name, x, y, o);
   }
 
   resize() {
@@ -144,6 +155,7 @@ export class FieldView {
           const y = u ? this.unitTop(u) : GROUND_Y - 80;
           const mine = e.side === (this.mirror ? 1 : 0);
           this.floaters.push({ x: this.vx(e.x / SUB) + (Math.random() - 0.5) * 16, y, text: String(e.dmg), color: e.kind === 'poison' ? '#7BD88F' : mine ? '#FFFFFF' : '#FFD34D', born: now, big: e.dmg >= 60 });
+          if (e.kind === 'melee' || e.kind === 'splash' || e.kind === 'stomp') this.fx('hit', this.vx(e.x / SUB), (u?.air ? AIR_Y : GROUND_Y) - 45, { scale: e.dmg >= 60 ? 1.1 : 0.75, flip: this.dirOnScreen(e.side) < 0 });
           break;
         }
         case 'shot': {
@@ -162,6 +174,7 @@ export class FieldView {
           const u = this.meta.get(e.id) ?? sim.units.find((x) => x.id === e.id);
           if (u) this.deaths.push({ u: { type: u.type, side: u.side, isBoss: u.isBoss, isFoe: u.isFoe, air: u.air }, x: this.vx(e.x / SUB), born: now });
           this.puffs.push({ x: this.vx(e.x / SUB), y: u?.air ? AIR_Y : GROUND_Y - 30, born: now, color: CREAM, r: u?.isBoss ? 90 : 34 });
+          this.fx('poof', this.vx(e.x / SUB), u?.air ? AIR_Y + 20 : GROUND_Y, { scale: u?.isBoss ? 2.6 : 1.2 });
           break;
         }
         case 'heal':
@@ -174,6 +187,7 @@ export class FieldView {
           } else {
             this.castleHitAt[this.screenSlot(e.side)] = now;
             this.shake = Math.max(this.shake, e.dmg >= 100 ? 10 : 4);
+            if (e.dmg >= 60) this.fx('boom', vxC + (Math.random() - 0.5) * 80, GROUND_Y - 60, { scale: e.dmg >= 100 ? 1.4 : 1 });
             if (this.floaters.length < 50) this.floaters.push({ x: vxC + (Math.random() - 0.5) * 60, y: GROUND_Y - 260, text: String(e.dmg), color: '#FF8FA3', born: now, big: e.dmg >= 60 });
           }
           break;
@@ -182,12 +196,20 @@ export class FieldView {
           this.flash = now;
           const front = this.vx(e.side === 0 ? 200 : 2200);
           const dir = this.dirOnScreen(e.side);
-          for (let i = 0; i < 6; i++) this.bolts.push({ x: front + dir * (60 + i * 95 + Math.random() * 40), born: now + i * 40 });
+          // pixelfx 번개 (주인 2026-12-08: 픽셀 효과로) — 그림을 못 읽었으면 예전 코드 번개
+          const pfx = this.pfx.ready('bolt');
+          for (let i = 0; i < 6; i++) {
+            const bx = front + dir * (60 + i * 95 + Math.random() * 40);
+            if (pfx) this.pfx.play('bolt', bx, GROUND_Y + 6, { scale: 2.2, delay: i * 0.06, flip: i % 2 === 1 });
+            else this.bolts.push({ x: bx, born: now + i * 40 });
+          }
           this.shake = 12;
           break;
         }
         case 'ability':
           this.rings.push({ x: this.vx(e.x / SUB), y: GROUND_Y - 20, born: now, color: e.kind === 'freeze' ? '#9FD6FF' : e.kind === 'burn' ? '#FF9A2E' : e.kind === 'trip' ? CREAM : '#FFD34D', r: e.kind === 'trip' ? 40 : 140 });
+          if (e.kind === 'freeze') this.fx('frost', this.vx(e.x / SUB), GROUND_Y - 30, { scale: 2 });
+          else if (e.kind === 'stomp') this.fx('blunt', this.vx(e.x / SUB), GROUND_Y - 10, { scale: 2.4 });
           break;
         case 'spawn':
           this.puffs.push({ x: this.vx(e.x / SUB), y: e.air ? AIR_Y : GROUND_Y - 20, born: now, color: e.boss ? '#B8A6FF' : '#FFFFFF', r: e.boss ? 80 : 26 });
@@ -239,6 +261,9 @@ export class FieldView {
     for (const u of list) this.drawUnit(c, sim, u, alpha, now);
     this.drawDeaths(c, now);
     this.drawShots(c, now);
+    this.pfx.update(this.pfxLast ? Math.min(0.1, (now - this.pfxLast) / 1000) : 0);
+    this.pfxLast = now;
+    this.pfx.draw(c);
     this.drawPuffs(c, now);
     this.drawFloaters(c, now);
     c.restore();

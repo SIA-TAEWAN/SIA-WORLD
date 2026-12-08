@@ -4,6 +4,22 @@ import { CHAR_SCALE, FRAME_H, FRAME_W, TS, attackCol, enemySize, frameIndex, til
 import { T, TILE } from '../game/floorgen';
 import { BODY_UP, STEP, beamAng, prm, running, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
 import { COLOR } from '../theme';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+
+/** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소). 효과 그림은 캐릭터처럼 0.5배 안팎으로 — 탑의 촘촘한 캐릭터 그림과 점 크기가 맞는다 */
+const PFX = ['slash', 'cleave', 'hit', 'crit', 'poof', 'boom', 'bolt', 'frost', 'shatter', 'heal', 'confetti'];
+const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, new URL('../../', document.baseURI)).href;
+const PFX_DEPTH = 5100;
+/** 구슬 스킬·장치 효과(sim Fx) → pixelfx (이름, 반지름 r 에 곱할 배율 또는 고정 배율) */
+const FX_PFX: Partial<Record<string, [string, (r: number) => number]>> = {
+  explode: ['boom', (r) => Math.min(1, Math.max(0.3, r / 75))],
+  bolt: ['bolt', () => 0.3],
+  zap: ['bolt', () => 0.22],
+  freeze: ['frost', (r) => Math.min(1, Math.max(0.3, r / 55))],
+  icicle: ['shatter', () => 0.35],
+  heal: ['heal', (r) => Math.min(0.9, Math.max(0.35, r / 45))],
+  spark: ['hit', () => 0.25],
+};
 
 /** 캐릭터 머리 위 (p.y 기준): 그림 아래 끝이 p.y + 3 이고 화면 높이는 FRAME_H × CHAR_SCALE (64×80 칸 → 40) */
 const HEAD_TOP = 3 - FRAME_H * CHAR_SCALE;
@@ -69,6 +85,8 @@ export class GameScene extends Phaser.Scene {
   private nums: Num[] = [];
   private numNext = 0;
   private slash: { t: number; face: number; big: boolean } | null = null;
+  /** pixelfx 로 이미 띄운 sim 효과 */
+  private fxSeen = new WeakSet<Fx>();
   /** 싸움 밖 빨리 걷기의 발밑 먼지 */
   private puffs: { x: number; y: number; t: number }[] = [];
   private puffNext = 0;
@@ -132,6 +150,8 @@ export class GameScene extends Phaser.Scene {
     for (const [id, cv] of Object.entries(art.enemies)) this.sheetTexture(`E:${id}`, cv, enemySize(id), enemySize(id), true);
     this.dark = this.add.graphics().setDepth(5500);
     this.makeFx();
+    phaserLoadFx(this, PFX, pfxUrl);
+    this.load.start();
 
     // 바닥 (타일맵)
     this.map = this.make.tilemap({ tileWidth: TILE, tileHeight: TILE, width: s.map.w, height: s.map.h });
@@ -477,10 +497,15 @@ export class GameScene extends Phaser.Scene {
     for (const ev of evs) {
       switch (ev.t) {
         case 'swing':
-          if (ev.kind !== 'snake') this.slash = { t: 0.14, face: this.run.p.face, big: ev.combo === 3 || ev.kind !== 'basic' };
+          if (ev.kind !== 'snake') {
+            const big = ev.combo === 3 || ev.kind !== 'basic';
+            // pixelfx 베기 (주인 2026-12-08). 그림을 못 읽었으면 예전 코드 칼 자국
+            if (!this.swingFx(this.run.p.face, big)) this.slash = { t: 0.14, face: this.run.p.face, big };
+          }
           break;
         case 'hit':
           this.number(ev.x, ev.y, ev.dmg, ev.big);
+          phaserFx(this, ev.big ? 'crit' : 'hit', ev.x, ev.y, { scale: ev.big ? 0.4 : 0.36, flip: ev.x < this.run.p.x, depth: PFX_DEPTH });
           break;
         case 'hurt':
           if (ev.dmg > 0) this.number(this.run.p.x, this.run.p.y + HEAD_TOP - 2, ev.dmg, false, true);
@@ -488,13 +513,20 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'kill': {
           const sp = this.foes.get(ev.id);
-          if (sp) this.tweens.add({ targets: sp, alpha: 0, scale: 1.4, duration: 260, onComplete: () => sp.setVisible(false) });
+          if (sp) {
+            this.tweens.add({ targets: sp, alpha: 0, scale: 1.4, duration: 260, onComplete: () => sp.setVisible(false) });
+            phaserFx(this, 'poof', sp.x, sp.y + sp.displayHeight / 2, { scale: Math.max(0.35, sp.displayWidth / 60), depth: PFX_DEPTH });
+          }
           break;
         }
-        case 'bossDown':
+        case 'bossDown': {
+          const b = this.run.boss;
+          if (b) for (let i = 0; i < 3; i++) this.time.delayedCall(i * 140, () => phaserFx(this, 'boom', b.x + (i - 1) * 14, b.y + 10, { scale: 0.55, depth: PFX_DEPTH }));
+          phaserFx(this, 'confetti', this.run.p.x, this.run.p.y - 30, { scale: 0.7, depth: PFX_DEPTH });
           this.shake = 0.5;
           this.cameras.main.flash(300, 255, 255, 255);
           break;
+        }
         case 'gate':
         case 'plate':
         case 'plateReset':
@@ -718,6 +750,12 @@ export class GameScene extends Phaser.Scene {
     }
     for (const e of s.enemies) if (e.alive && e.active && !e.pending && e.hp < e.max && !e.def.boss) this.hpBar(o, e);
     for (const f of s.fx) this.drawFx(o, f, true);
+    for (const f of s.fx) {
+      if (this.fxSeen.has(f)) continue;
+      this.fxSeen.add(f);
+      const m = FX_PFX[f.kind];
+      if (m) phaserFx(this, m[0], f.x, f.y + (m[0] === 'bolt' ? 2 : m[0] === 'boom' || m[0] === 'heal' || m[0] === 'frost' ? f.r * 0.25 : 0), { scale: m[1](f.r), depth: PFX_DEPTH });
+    }
     this.drawAura(o);
     if (s.wind) this.drawWind(o, s.wind.dx, s.wind.dy);
     if (s.vortex) this.drawVortex(o, s.vortex.x, s.vortex.y);
@@ -918,6 +956,17 @@ export class GameScene extends Phaser.Scene {
       g.fillStyle(COLOR.skyTop, 0.9);
       for (let i = 0; i < Math.min(20, p.stacks); i++) g.fillRect(Math.round(x - 10 + (i % 10) * 2), Math.round(p.y + HEAD_TOP - 3 - Math.floor(i / 10) * 2), 1, 1);
     }
+  }
+
+  /** pixelfx 칼 휘두르기 (보는 쪽으로 돌린다). 그림이 아직 없으면 false */
+  private swingFx(face: number, big: boolean): boolean {
+    const p = this.run.p;
+    const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][face];
+    const angle = fy > 0 ? Math.PI / 2 : fy < 0 ? -Math.PI / 2 : 0;
+    // 효과의 기준점(칼자루 쪽)을 몸 뒤쪽에 두어 칼끝 호가 앞을 덮게
+    const x = p.x - fx * 6;
+    const y = p.y - BODY_UP - fy * 6 + (fy === 0 ? 8 : 0);
+    return !!phaserFx(this, big ? 'cleave' : 'slash', x, y, { scale: big ? 0.5 : 0.45, flip: fx < 0, angle: fy === 0 ? 0 : angle, depth: PFX_DEPTH });
   }
 
   private drawSlash(o: Phaser.GameObjects.Graphics, face: number, big: boolean, k: number) {

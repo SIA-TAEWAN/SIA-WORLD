@@ -15,3 +15,9 @@
 5. 요괴 옆모습 동작 (달리기 · 던지기 · 맞음) — 리그 8팀 주장 먼저.
 6. 팀 유니폼 (색 바뀌는 조끼) — PRD 7 의상, 아직 기능 없음.
 7. 조작 버튼 아이콘 (던지기 · 패스 · 받기 · 점프 · 달리기), 결과 화면 트로피 · MVP 별.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/ui/scene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 필살슛 불꽃 꼬리 `fireball` (공 지름의 약 4배, 날아가는 쪽으로 돌림), 맞음 `hit` · 필살 맞음 = 효과별 `crit` / 폭발 `boom` / 땅울림 `blunt` / 기절 `zap` / 얼음 `frost` / 느려짐 `splash`, 받기 `collect`, 탈락 `poof`.

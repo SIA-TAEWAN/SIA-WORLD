@@ -35,3 +35,9 @@ SpriteCook 으로 다시 그릴 목록은 `art/spritecook/REDRAW-QUEUE.md` 20 (�
 3. 맵 테마 12종 지형 타일 + 배경 12장.
 4. 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 2 · 함정 받침).
 5. 이야기 3장 · 엔딩 3장 (1280×720, 글자 없음).
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/ui/scene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 근접 휘두르기 (소 `cleave` · 호랑이 / 고양이 `claw` · 원숭이 `thrust`, 3단계 `spin`; 맞는 상자의 약 1.5배, 위 · 아래 공격은 돌림), 맞음 `hit`, 처치 `poof`, 폭발 `boom`, 아이템 · 열쇠 `collect`, 단계 업 `heal`, 체크포인트 `smite`, 죽음 `crit`, 보스 쓰러짐 `boom` × 3, 클리어 `confetti`.

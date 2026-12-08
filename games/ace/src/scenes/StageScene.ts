@@ -10,6 +10,7 @@ import { BOSSES, RUSH } from '../data/bosses';
 import type { StageDef, WaveScript } from '../data/waves';
 import { CONTINUE, LogWriter, SERVER, quantize } from '../../../../supabase/functions/_shared/ace/replay.ts';
 import { FONT, COLOR, css } from '../theme';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 
 export interface BossHud { name: string; hp: number; left: number; phase: number; phases: number; mid: boolean }
 export interface HudState {
@@ -121,6 +122,8 @@ export class StageScene extends Phaser.Scene {
     for (const f of artFiles(this.simOpts.ship, this.stage.ground ?? 'harbor', this.bossArts(), this.looks())) this.load.image('img:' + f, `art/${f}.webp`);
     // 없는 그림은 코드 그림으로 (오류로 멈추지 않음)
     this.load.on('loaderror', () => {});
+    // pixelfx 폭발 (shared/images/pixelfx) — 못 읽으면 원래 코드 효과만
+    phaserLoadFx(this, ['boom', 'plasma'], (n) => shared(`images/pixelfx/${n}.webp`));
   }
 
   create() {
@@ -287,6 +290,7 @@ export class StageScene extends Phaser.Scene {
     switch (e.t) {
       case 'kill':
         this.spawnFx('boom', e.x, e.y, e.kind === 'medium' ? 0.5 : 0.3, e.kind === 'medium' ? 1.6 : 0.9, 18);
+        if (!this.lite) phaserFx(this, e.kind === 'small' ? 'boom' : 'plasma', e.x, e.y + (e.kind === 'small' ? 14 : 30), { scale: e.kind === 'small' ? 0.42 : 0.8, depth: 6 });
         if (e.kind !== 'small') { this.floatText(e.x, e.y - 30, '+' + e.score.toLocaleString()); cam.shake(120, 0.006); }
         break;
       case 'hit':

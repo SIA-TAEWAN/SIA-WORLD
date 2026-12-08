@@ -161,3 +161,9 @@ asset id 는 `games/tower/spritecook-assets.json`. 만드는 방법은 이 문�
 - **맨 아랫점은 앞 33줄 · 옆 32줄로 고정**(`FACE_CHIN`) — 턱 끝 테두리와 같은 줄: `src/art/load.ts` 의 2등신 만들기가 얼굴 레이어의 아래 끝을 턱으로 써서 머리와 몸을 나눈다. 얼굴을 고칠 때 그 아래로 점을 찍으면 턱이 내려가 목이 어긋난다 (`face_hand` 가 막는다).
 - 턱 손도트(2026-11-27, `JAW_ART` · `jaw`): 잘라 온 머리는 턱 아래 테두리가 없거나(옆모습) 목 · 옷깃 조각과 섞여(앞모습) 있어, 2등신으로 머리와 몸을 나누면 턱이 일자로 잘려 네모났다. 몸 레이어 머리의 아래쪽(앞 29~33줄 · 옆 29~32줄)을 손으로 다시 찍어 뺨에서 턱 끝까지 둥글게 닫고, 얼굴 자리의 얼룩은 고른 살색으로 덮는다. 옷 레이어에 섞여 있던 턱 밑 · 목 그늘(`JAW_OUTFIT`)과 짧은 머리에 남은 옛 턱 테두리 1점은 지운다. 2등신 머리는 몸과 1px 만 겹친다 (2px 이면 옷깃이 턱 선을 덮는다).
 - 코드 대체 그림은 `src/art/sheets.ts` 의 `facePaint` — 같은 생김새로 맞춰 둔다.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/GameScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 칼 휘두르기 `slash` / 큰 베기 `cleave` (못 읽으면 예전 코드 칼 자국), 맞음 `hit` / 큰 피해 `crit`, 처치 `poof`, 보스 쓰러짐 `boom` × 3 + `confetti`, 구슬 · 장치 효과 explode → `boom`, bolt · zap → `bolt`, freeze → `frost`, icicle → `shatter`, heal → `heal`, spark → `hit` (코드 원 그림 위에 겹침).

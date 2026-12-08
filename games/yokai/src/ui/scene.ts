@@ -14,7 +14,8 @@ import {
   hazardPhase, meleeBox, platPos, shotSpec, tileAt,
   type BossState, type Foe, type Run, type Shot, type YokaiEvent,
 } from '../rules.ts';
-import { faceUrl, img, itemUrl, regionUrl, sheetOf, sideUrl, type FoeSheet, type ItemArt } from '../assets.ts';
+import { faceUrl, img, itemUrl, pfxUrl, regionUrl, sheetOf, sideUrl, type FoeSheet, type ItemArt } from '../assets.ts';
+import { PixelFx } from '../../../../shared/pixelfx.js';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 import { BOSS_ART, FOE_ART, themeOf, type ThemeLook } from './looks.ts';
 
@@ -98,6 +99,9 @@ export class Scene {
   private dyn: { water: number[]; lava: number[] };
   private runFrame = 0;
   private landT = 0;
+  /** pixelfx 효과 (세계 좌표). 근접 휘두르기 · 맞음 · 처치 · 폭발 · 아이템 · 체크포인트 · 보스 */
+  private pfx = new PixelFx(pfxUrl);
+  private meleeT = 0;
 
   constructor(run: Run, char: string) {
     this.run = run;
@@ -115,6 +119,12 @@ export class Scene {
     for (const f of new Set(w.foes.map(f => FOES[f.k].id))) { const a = FOE_ART[f]; if (a?.sheet) sheet(a.sheet); }
     for (const b of w.def.bosses) { const a = BOSS_ART[b]; if (a) sheet(a.sheet); }
     sheet('caster');
+    this.pfx.load(['slash', 'cleave', 'claw', 'thrust', 'spin', 'hit', 'crit', 'poof', 'boom', 'collect', 'heal', 'smite', 'confetti']);
+  }
+
+  /** 효과 하나 (너무 많으면 건너뛴다) */
+  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; angle?: number; delay?: number } = {}) {
+    if (this.pfx.list.length < 40) this.pfx.play(name, x, y, o);
   }
 
   // ---------------------------------------------------------------- 사건 → 연출
@@ -125,14 +135,15 @@ export class Scene {
     switch (e.type) {
       case 'land': this.landT = 0.12; this.dust(s.x / SUB, s.y / SUB, 5, '#E2D3B5'); break;
       case 'jump': this.dust(s.x / SUB, s.y / SUB, 3, '#E2D3B5'); break;
-      case 'hit': this.burst(e.x, e.y - 14, 6, '#FFF4C2', 'spark'); break;
+      case 'hit': this.burst(e.x, e.y - 14, 6, '#FFF4C2', 'spark'); this.fx('hit', e.x, e.y - 14, { scale: 1, flip: e.x < s.x / SUB }); break;
       case 'kill':
+        this.fx('poof', e.x, e.y, { scale: 1.15 });
         this.burst(e.x, e.y - 16, 12, '#B388FF', 'smoke');
         this.burst(e.x, e.y - 16, 8, '#FFE066', 'spark');
         if (e.score) this.text(e.x, e.y - 40, `+${e.score}`, '#FFE066');
         break;
       case 'block': this.burst(e.x, e.y, 8, '#FFFFFF', 'spark'); this.ring(e.x, e.y, 18, '#FFE066'); break;
-      case 'boom': this.ring(e.x, e.y - 6, Math.max(18, e.r), '#FFB24D'); this.burst(e.x, e.y - 8, 12, '#FF9A2E', 'spark'); this.shakeBy(e.r > 30 ? 6 : 2); break;
+      case 'boom': this.fx('boom', e.x, e.y + 10, { scale: Math.max(0.45, Math.min(1.4, e.r / 45)) }); this.ring(e.x, e.y - 6, Math.max(18, e.r), '#FFB24D'); this.burst(e.x, e.y - 8, 12, '#FF9A2E', 'spark'); this.shakeBy(e.r > 30 ? 6 : 2); break;
       case 'open': {
         const b = w.boxes[e.index];
         if (b) this.burst(b.x, b.y - 14, 10, b.kind === 0 ? '#B0703A' : '#D9A05B', 'shard');
@@ -140,31 +151,33 @@ export class Scene {
       }
       case 'rise': { const b = w.boxes[e.index]; if (b) this.dust(b.x, b.y, 10, '#C9B48E'); break; }
       case 'trap': this.burst(e.x, e.y - 20, 16, '#8A5AD6', 'smoke'); break;
-      case 'item': if (e.score) this.text(e.x, e.y - 30, `+${e.score}`, '#FFE066'); this.burst(e.x, e.y - 12, 8, '#FFF4C2', 'spark'); break;
+      case 'item': this.fx('collect', e.x, e.y + 4, { scale: 1 }); if (e.score) this.text(e.x, e.y - 30, `+${e.score}`, '#FFE066'); this.burst(e.x, e.y - 12, 8, '#FFF4C2', 'spark'); break;
       case 'bubble': this.ring(s.x / SUB, s.y / SUB - 22, 34, '#9FD6FF'); break;
       case 'bubblePop': this.popBubble(s.x / SUB, s.y / SUB - 22); break;
-      case 'lvUp': this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
+      case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3 }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
       case 'transform': case 'untransform': this.burst(s.x / SUB, s.y / SUB - 16, 16, '#FF8FB1', 'smoke'); break;
       case 'die':
+        this.fx('crit', e.x, e.y - 20, { scale: 0.9 });
         this.burst(e.x, e.y - 20, 18, '#FFFFFF', 'spark');
         this.shakeBy(10);
         this.flash('#FF4D6D', 0.25);
         break;
       case 'respawn': this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFFFFF'); break;
-      case 'checkpoint': { const c = w.cps[e.index - 1]; if (c) { this.burst(c.x, c.y - 50, 16, '#FFD34D', 'spark'); this.ring(c.x, c.y - 30, 40, '#FFD34D'); } break; }
+      case 'checkpoint': { const c = w.cps[e.index - 1]; if (c) { this.fx('smite', c.x, c.y, { scale: 0.8 }); this.burst(c.x, c.y - 50, 16, '#FFD34D', 'spark'); this.ring(c.x, c.y - 30, 40, '#FFD34D'); } break; }
       case 'crumble': this.dust(e.x, e.y, 6, '#9A8C7E'); break;
       case 'bossIntro': this.shakeBy(8); this.flash('#2A1A10', 0.35); break;
       case 'bossHit': break;
       case 'bossDie': {
         const b = s.boss;
+        if (b) for (let i = 0; i < 3; i++) this.fx('boom', b.x / SUB + (i - 1) * 40, b.y / SUB + 10, { scale: 1.1, delay: i * 0.15 });
         if (b) { for (let i = 0; i < 4; i++) this.burst(b.x / SUB + (i - 1.5) * 20, b.y / SUB - 40, 14, i % 2 ? '#FFD34D' : '#FF9A2E', 'spark'); }
         this.shakeBy(14);
         this.flash('#FFFFFF', 0.4);
         break;
       }
       case 'key': this.burst(e.x, e.y, 14, '#FFD34D', 'spark'); break;
-      case 'keyGet': this.ring(s.x / SUB, s.y / SUB - 22, 46, '#FFD34D'); break;
-      case 'clear': this.flash('#FFF4C2', 0.5); break;
+      case 'keyGet': this.fx('collect', s.x / SUB, s.y / SUB, { scale: 1.1 }); this.ring(s.x / SUB, s.y / SUB - 22, 46, '#FFD34D'); break;
+      case 'clear': this.flash('#FFF4C2', 0.5); this.fx('confetti', s.x / SUB, s.y / SUB - 60, { scale: 1.4 }); break;
       default: break;
     }
   }
@@ -212,6 +225,26 @@ export class Scene {
     }
     const s = this.run.s;
     if (s.mode === MODE.ground && s.vx !== 0) this.runFrame += dt * 11;
+    this.pfx.update(dt);
+    // 근접 휘두르기가 새로 시작되면 pixelfx 베기 (그림이 있으면 drawSwing 의 코드 그림은 옅게 남는다)
+    const m = s.melee;
+    const L = CHARS[s.char].lv[s.lv - 1];
+    if (m && m.t > 0 && L.melee && m.t > this.meleeT) this.swingFx(meleeBox(s, L.melee, m.dir), s.face, m.dir, s.lv);
+    this.meleeT = m && m.t > 0 ? m.t : 0;
+  }
+
+  /** 근접 공격 pixelfx (주인 2026-12-08: 픽셀 효과, 작은 효과는 크게) — 맞는 상자보다 조금 크게 */
+  private swingFx(box: readonly number[], face: number, dir: number, lv: number) {
+    const char = this.run.s.char;
+    const name = char === 'ox' ? 'cleave' : char === 'tiger' || char === 'cat' ? 'claw' : char === 'monkey' ? (lv >= 3 ? 'spin' : 'thrust') : 'slash';
+    const [x0, y0, x1, y1] = box;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const span = dir === ADIR.fwd ? x1 - x0 : y1 - y0;
+    const w = { cleave: 100, claw: 60, spin: 150, thrust: 120, slash: 90 }[name] ?? 90;
+    const scale = Math.max(0.5, (span * 1.5) / w);
+    const angle = dir === ADIR.up ? -Math.PI / 2 * face : dir === ADIR.down ? Math.PI / 2 * face : 0;
+    const back = dir === ADIR.fwd ? span * 0.45 : 0;
+    this.fx(name, cx - face * back, dir === ADIR.fwd ? y1 - 4 : cy, { scale, flip: face < 0, angle });
   }
 
   // ---------------------------------------------------------------- 그리기
@@ -245,6 +278,7 @@ export class Scene {
     this.drawPlayer(ctx);
     this.drawBullets(ctx);
     this.drawParticles(ctx);
+    this.pfx.draw(ctx);
     this.drawBossEdge(ctx, camX, x0, x1, camY);
     // 맵 밖 (왼쪽 · 오른쪽 · 아래)
     ctx.fillStyle = 'rgba(10,6,10,0.88)';
