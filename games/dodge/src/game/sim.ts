@@ -502,6 +502,8 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
       continue;
     }
     const holding = b.mode === 'held' && b.owner === q.i;
+    // 사람이 조종하는 선수만 걷는 쪽을 본다 — AI 는 걸어도(뒷걸음 · 옆걸음) 공 쪽을 본다 (주인: "상대 선수들이 아직도 반대쪽을 봄")
+    const steered = m.human[q.team] && m.ctrl[q.team] === q.i;
     const spdMul = q.slow > 0 ? 0.6 : 1;
     const walk = walkSpeed(q.s) * spdMul;
 
@@ -534,7 +536,7 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
       const vy = pad.dy * walk * 0.8;
       q.x += vx;
       q.y += vy;
-      if (Math.abs(pad.dx) >= 0.35) q.face = pad.dx > 0 ? 1 : -1;
+      if (steered && Math.abs(pad.dx) >= 0.35) q.face = pad.dx > 0 ? 1 : -1;
       if (grounded(q)) setSt(q, vx !== 0 || vy !== 0 ? 'walk' : 'stand');
     }
     // 내야: 가운데 선 — 달리다 닿으면 멈칫, 공을 들고 그대로 있으면 반칙
@@ -582,8 +584,8 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
       }
     }
     // 가로로 움직이지 않으면 공 쪽을 본다 (주인: "움직이는 선수 빼고 공 쪽을 보게"). 위아래로만 걷거나 AI 가 아주 조금씩
-    // 자리를 고칠 때도 공을 본다. 공을 든 선수는 상대 쪽(외야는 코트 쪽)을 본다.
-    const stillX = Math.abs(pad.dx) < 0.35 || Math.abs(pad.dx) < Math.abs(pad.dy) * 0.5;
+    // 자리를 고칠 때도 공을 본다. AI 선수는 걸을 때도 언제나 (달릴 때만 달리는 쪽). 공을 든 선수는 상대 쪽(외야는 코트 쪽)을 본다.
+    const stillX = !steered || Math.abs(pad.dx) < 0.35 || Math.abs(pad.dx) < Math.abs(pad.dy) * 0.5;
     if (stillX && q.dashT < 0 && q.st !== 'duck') {
       if (holding) {
         const opp = m.p.filter((o) => o.team !== q.team && o.slot < 3 && alive(o));
