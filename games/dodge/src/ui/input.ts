@@ -1,12 +1,13 @@
 /**
  * 조작 → Pad (틱마다 한 번 take()). 버튼은 '눌린 순간'만 한 번 true.
- *  - 키보드: 방향키/WASD · J 던지기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 (같은 방향 두 번 빠르게도 달리기)
- *  - 터치: 왼쪽 아래 조이스틱(8방향, 같은 쪽으로 두 번 튕기면 달리기) + 오른쪽 버튼 4개(마름모) + 달리기 버튼
- *  - 게임패드: A 던지기 · B 패스 · X 받기 · Y 점프 · RB 달리기 · 왼쪽 스틱/십자키
+ *  - 던지기/받기는 한 버튼(act): 공을 들었으면 던지기, 아니면 받기 — 고르는 건 시뮬레이션 (sim.ts Pad.act)
+ *  - 키보드: 방향키/WASD · J 던지기/받기 · K 패스 · L 받기(숙이기) · Space 점프 · Shift 달리기 (같은 방향 두 번 빠르게도 달리기)
+ *  - 터치: 왼쪽 아래 조이스틱(8방향, 같은 쪽으로 두 번 튕기면 달리기) + 오른쪽 버튼 한 줄 [달리기][점프][던지기/받기], 패스는 던지기/받기 위
+ *  - 게임패드: A 던지기/받기 · B 패스 · X 받기 · Y 점프 · RB 달리기 · 왼쪽 스틱/십자키
  */
 import { NO_PAD, type Pad } from '../game/sim.ts';
 
-type Btn = 'throw' | 'pass' | 'catch' | 'jump' | 'run';
+type Btn = 'throw' | 'pass' | 'catch' | 'jump' | 'run' | 'act';
 const DOUBLE_MS = 260;
 
 export class Input {
@@ -28,7 +29,7 @@ export class Input {
       if (e.repeat) return;
       const k = e.code;
       this.keys.add(k);
-      if (k === 'KeyJ' || k === 'KeyZ') this.pressed.add('throw');
+      if (k === 'KeyJ' || k === 'KeyZ') this.pressed.add('act');
       if (k === 'KeyK' || k === 'KeyX') this.pressed.add('pass');
       if (k === 'KeyL' || k === 'KeyC') this.pressed.add('catch');
       if (k === 'Space') { this.pressed.add('jump'); e.preventDefault(); }
@@ -132,7 +133,7 @@ export class Input {
     const gp = gps && [...gps].find((g) => g);
     if (!gp) return { dx: 0, dy: 0 };
     const btn = (i: number) => !!gp.buttons[i]?.pressed;
-    const map: [number, Btn][] = [[0, 'throw'], [1, 'pass'], [2, 'catch'], [3, 'jump'], [5, 'run']];
+    const map: [number, Btn][] = [[0, 'act'], [1, 'pass'], [2, 'catch'], [3, 'jump'], [5, 'run']];
     for (const [i, b] of map) {
       if (btn(i) && !this.gpPrev[i]) this.pressed.add(b);
       this.gpPrev[i] = btn(i);
@@ -162,6 +163,7 @@ export class Input {
       catch: this.pressed.has('catch'),
       jump: this.pressed.has('jump'),
       run: this.pressed.has('run'),
+      act: this.pressed.has('act'),
     };
     this.pressed.clear();
     return p;

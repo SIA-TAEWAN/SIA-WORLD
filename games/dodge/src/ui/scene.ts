@@ -57,10 +57,16 @@ export class Scene {
     this.W = w;
     this.H = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.S = Math.min(w / 1430, h / 540);
+    // 보여야 하는 세계 범위: 가로 = 양쪽 외야 벽 + 선수 반 몸, 세로 = 먼 쪽 외야 선수 머리(화살표) ~ 가까운 쪽 외야 발
+    const halfW = (COURT.wallX1 - COURT.wallX0) / 2 + 25;
+    const yTop = (COURT.wallY0 + 14) * 0.6 - 115 * 0.9;
+    const yBot = (COURT.wallY1 - 6) * 0.6;
+    const hud = 46;
+    this.S = Math.min(w / (halfW * 2), (h - hud) / (yBot - yTop));
     this.cx = w / 2;
-    // 위 HUD 자리를 조금 비우고 코트를 가운데에
-    this.top = h / 2 - 150 * this.S + 18;
+    // 남는 세로 자리는 위 30% · 아래 70% (아래 조작 버튼이 코트를 덜 가리게)
+    const spare = h - hud - (yBot - yTop) * this.S;
+    this.top = hud + spare * 0.3 - yTop * this.S;
     this.bg = null;
   }
 
@@ -68,17 +74,14 @@ export class Scene {
   proj(x: number, y: number, z = 0): [number, number, number] {
     const f = 0.84 + 0.16 * (y / COURT.h);
     if (this.mirror) x = COURT.w - x;
-    return [this.cx + (x - COURT.mid) * f * this.S, this.top + (y + 80) * 0.6 * this.S - z * 0.9 * this.S, f * this.S];
+    return [this.cx + (x - COURT.mid) * f * this.S, this.top + y * 0.6 * this.S - z * 0.9 * this.S, f * this.S];
   }
 
   onEvents(ev: SimEvent[], m: Match) {
     for (const e of ev) {
       if (e.k === 'hit') {
-        const q = m.p[e.p];
         this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
-        this.fx.push({ kind: 'num', x: e.x, y: e.y, z: 80, t: 0, life: 50, text: `-${e.dmg}`, color: e.special ? '#FF4D6D' : '#FFFFFF' });
-        this.shake = e.special ? 12 : 5;
-        void q;
+        this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
@@ -96,7 +99,7 @@ export class Scene {
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 70, text: '되살아났다!', color: '#C9D1DD' });
       } else if (e.k === 'whistle' && (e.why === 'foul' || e.why === 'hold')) {
         const q = m.ball.owner >= 0 ? m.p[m.ball.owner] : null;
-        this.fx.push({ kind: 'text', x: q?.x ?? 600, y: q?.y ?? 180, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : '5초! 공 넘어감', color: '#FFFFFF' });
+        this.fx.push({ kind: 'text', x: q?.x ?? COURT.mid, y: q?.y ?? COURT.h / 2, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : '5초! 공 넘어감', color: '#FFFFFF' });
       }
     }
   }
@@ -193,9 +196,9 @@ export class Scene {
     c.fillRect(0, wallY, this.W, this.H - wallY);
     c.strokeStyle = 'rgba(120,70,30,.18)';
     c.lineWidth = 1;
-    for (let x = -1400; x < 2800; x += 60) {
+    for (let x = COURT.mid - 1800; x < COURT.mid + 1800; x += 40) {
       const [x0, y0] = this.proj(x, COURT.wallY0 - 30);
-      const [x1, y1] = this.proj(x, 700);
+      const [x1, y1] = this.proj(x, COURT.h + 400);
       c.beginPath();
       c.moveTo(x0, y0);
       c.lineTo(x1, y1);
@@ -214,7 +217,7 @@ export class Scene {
       c.lineTo(e[0], e[1]);
       c.closePath();
     };
-    quad(-60, -50, 1260, 410);
+    quad(COURT.wallX0 + 10, COURT.wallY0 + 6, COURT.wallX1 - 10, COURT.wallY1 - 10);
     c.fillStyle = 'rgba(255,248,232,.12)';
     c.fill();
     quad(0, 0, COURT.mid, COURT.h);
@@ -236,7 +239,7 @@ export class Scene {
     // 가운데 원
     const [ccx, ccy, cf] = this.proj(COURT.mid, COURT.h / 2);
     c.beginPath();
-    c.ellipse(ccx, ccy, 60 * cf, 36 * cf, 0, 0, Math.PI * 2);
+    c.ellipse(ccx, ccy, 46 * cf, 28 * cf, 0, 0, Math.PI * 2);
     c.stroke();
     // 외야 줄 (점선)
     c.setLineDash([8, 8]);
@@ -344,17 +347,10 @@ export class Scene {
       else this.blob(H, '👹', q.team, sq);
     }
     c.restore();
-    // 머리 위: 체력바 (내야) · 조종 화살표 · 필살 대기
+    // 머리 위: 외야 표시 · 조종 화살표 · 필살 대기 (체력은 없다 — 한 번 맞으면 탈락)
     if (q.st === 'out') return;
     const [hx, hy] = this.proj(q.x, q.y, q.z + 106);
-    if (q.slot < 3) {
-      const bw = 40 * f;
-      c.fillStyle = 'rgba(42,26,16,.7)';
-      c.fillRect(hx - bw / 2 - 1, hy - 1, bw + 2, 6 * f + 2);
-      const k = q.hp / q.max;
-      c.fillStyle = k > 0.5 ? '#4CB86A' : k > 0.25 ? '#FFD34D' : '#E86A5A';
-      c.fillRect(hx - bw / 2, hy, bw * k, 6 * f);
-    } else {
+    if (q.slot === 3) {
       c.fillStyle = this.col(q.team);
       c.font = `${Math.round(13 * f)}px Jua, sans-serif`;
       c.textAlign = 'center';

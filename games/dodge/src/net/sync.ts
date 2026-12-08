@@ -34,7 +34,7 @@ export function makeSnap(m: Match, ev: SimEvent[], seq: number): Snap {
   const b = m.ball;
   return {
     q: seq, k: m.tick, tm: m.time, ot: m.overtime ? 1 : 0, oo: m.otTime, kk: m.kick, fz: m.freeze, cut: m.cut, c: [...m.ctrl] as [number, number], o: m.over, oT: m.overT,
-    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.hp, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow, q.stats.hits, q.stats.catches, q.stats.specials, q.stats.outs, q.stats.thrown]),
+    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.revived ? 1 : 0, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow, q.stats.hits, q.stats.catches, q.stats.specials, q.stats.outs, q.stats.thrown]),
     b: [MODES.indexOf(b.mode), b.owner, r1(b.x), r1(b.y), r1(b.z), b.live ? 1 : 0, b.poss, b.holdT],
     f: b.fly ? { ...b.fly, special: b.fly.special ? { ...b.fly.special, desc: '' } : null } : null,
     ps: b.pass,
@@ -60,7 +60,8 @@ export function applySnap(m: Match, s: Snap): SimEvent[] {
     [q.x, q.y, q.z, q.vz] = [a[0], a[1], a[2], a[3]];
     q.face = a[4] < 0 ? -1 : 1;
     q.st = ST[a[5]] ?? 'stand';
-    [q.t, q.hp, q.lock, q.catchT] = [a[6], a[7], a[8], a[9]];
+    [q.t, q.lock, q.catchT] = [a[6], a[8], a[9]];
+    q.revived = !!a[7];
     q.counter = !!a[10];
     [q.outT, q.dashT, q.jumpT] = [a[11], a[12], a[13]];
     q.jumpDash = !!a[14];
@@ -80,13 +81,18 @@ export function applySnap(m: Match, s: Snap): SimEvent[] {
   return Array.isArray(s.e) ? s.e : [];
 }
 
-/** 손님 조작: 'dx,dy,던지기,패스,받기,점프,달리기' (버튼은 누른 횟수 — 메시지를 놓쳐도 한 번은 들어간다) */
+/**
+ * 손님 조작: 'dx,dy,던지기,패스,받기,점프,달리기,던지기/받기' (버튼은 누른 횟수 — 메시지를 놓쳐도 한 번은 들어간다).
+ * 마지막 '던지기/받기'(act)는 손님 기기가 고르지 않고 방장의 시뮬레이션이 그 틱에 공을 들었는지로 고른다 (sim.ts Pad.act).
+ * 예전 7칸(act 없음)도 받는다.
+ */
 export function packPad(dx: number, dy: number, counts: number[]): string {
   return [dx, dy, ...counts].join(',');
 }
 export function unpackPad(s: string): { dx: number; dy: number; counts: number[] } | null {
   const a = s.split(',').map(Number);
-  if (a.length !== 7 || a.some((v) => !Number.isFinite(v))) return null;
+  if ((a.length !== 7 && a.length !== 8) || a.some((v) => !Number.isFinite(v))) return null;
+  if (a.length === 7) a.push(0);
   const clamp = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
   return { dx: clamp(a[0]), dy: clamp(a[1]), counts: a.slice(2).map((v) => Math.max(0, Math.floor(v))) };
 }
