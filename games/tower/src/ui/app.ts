@@ -9,7 +9,10 @@ import { endingBgUrl, enemySheet, orbIcons, preloadOrbIcons, tileSheet } from '.
 import { FLOORS, ITEMS, LAST_READY, ORBS, SHARDS_TO_AWAKEN, TOTAL_FLOORS, ZONE_SIZE, enemyDef, expNeed, floorReady, floorRule, itemDef, orbDef, priceOf, statsAt, zoneData, type ItemId } from '../data';
 import { clearFloor, climbAgain, clone, die, isLook, isReplay, sameLook, towerDone, type Look, type TowerData } from '../game/progress';
 import { canAwaken, equippedOrb, interactLabel, interactTarget, maxHp, maxMp, plateLeft, type RunState, type SimEvent } from '../game/sim';
-import { Recorder, startRun, type RunEnd } from '../game/replay';
+import { Recorder, countEvents, startRun, type RunEnd, type Seen } from '../game/replay';
+import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, liveStats } from '../../../../supabase/functions/_shared/tower/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { ApiError, type FinishResult, type RunTicket, type TowerApi } from '../net/api';
 import { DEV_AWAKEN, DEV_COINS, DEV_ENDING, DEV_FLOOR, DEV_GOD, DEV_LEVEL, DEV_ORBS, DEV_RESET, DEV_SHARDS, LOCAL_MODE } from '../net/local';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
@@ -62,11 +65,44 @@ export function toast(text: string, ms = 1800) {
   setTimeout(() => el.remove(), ms);
 }
 
+// ---------- 오늘의 미션 ----------
+const misText = (m: Pick<MissionRow, 'stat' | 'need'>) => rowText(MISSIONS, m);
+/** 오늘 미션 (처음 화면 카드 · 결과 창 · 층 중 알림). 처음에 받지 못하면 카드를 숨긴다 */
+let mis: ReturnType<typeof createMissionStore> | null = null;
+function paintHomeMissions() {
+  const el = document.querySelector<HTMLElement>('.title-screen #homeMissions');
+  if (el && mis) renderHomeMissions(el, mis.today(), misText);
+}
+/** 이 층에서 지금까지 센 사건 · 층 중 미션 알림 (newRun 이 층마다 새로) */
+let floorSeen: Seen = { hurt: 0, chest: 0, boss: 0 };
+let floorWatch = createMissionWatch(MISSIONS, null, () => undefined);
+/** 서버가 준 미션 (층 끝 기록의 답) → 보관 · 보상 알림 */
+function takeMissions(r: FinishResult | null) {
+  if (!r?.missions || !mis) return;
+  mis.set(r.missions);
+  floorWatch.rebase(r.missions);
+  if (r.missions.gained > 0) {
+    toast(`🎯 미션 보상 해피코인 +${r.missions.gained}`, 2400);
+    sfx('coin');
+  }
+}
+/** 결과 창의 미션 카드 (답이 오면 채운다) */
+function misSlot(r: FinishResult | null) {
+  const v = r?.missions ?? null;
+  return v ? missionsHtml(v, misText, { compact: true }) : '';
+}
+
 // ---------- 시작 ----------
 export async function boot(api: TowerApi, user: WorldUser | null) {
   if (LOCAL_MODE && DEV_RESET) localStorage.removeItem('siatower:local');
   const st = await api.state();
   ctx = { api, user, look: st.look, data: st.data, siaCoins: st.siaCoins, lookPrice: st.lookPrice, sound: null, next: null, finishing: null };
+  mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: (day: string) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: paintHomeMissions,
+  });
+  void mis.refresh();
   if (LOCAL_MODE) {
     applyDev(ctx.data);
     api.devSet?.(ctx.data);
@@ -192,10 +228,12 @@ function title() {
           <button class="btn" id="sound">⚙️ 소리 설정</button>
           <button class="btn" id="help">❓ 조작법</button>
         </div>
+        <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
         ${pending ? `<p class="light center" id="pendingNote">보내지 못한 저장 ${pending}개 — 연결되면 다시 보내요</p>` : ''}
       </div>
     </div>`;
   if (ctx.look) titlePreview = makePreview($<HTMLCanvasElement>('.hero-cv'), ctx.look, 2);
+  paintHomeMissions();
   $('#go', app())?.addEventListener('click', () => {
     sfx('click');
     play();
@@ -578,6 +616,11 @@ function itemIcon(it: { id: string; icon: string }): string {
 /** 서버가 연 판으로 층을 만든다 (진행 ctx.data = 그 판의 처음 상태) */
 function newRun(ticket: RunTicket): { run: RunState; rec: Recorder } {
   const run = startRun(ctx.data, ticket.seed, { god: DEV_GOD });
+  floorSeen = { hurt: 0, chest: 0, boss: 0 };
+  floorWatch = createMissionWatch(MISSIONS, mis?.today() ?? null, (m) => {
+    toast(`🎯 미션 달성! ${misText(m)}`, 2400);
+    sfx('coin');
+  });
   return { run, rec: new Recorder(run) };
 }
 
@@ -749,6 +792,8 @@ function hooks(): SceneHooks {
     },
     onEvents: (evs, s) => {
       for (const ev of evs) onEvent(ev, s);
+      countEvents(floorSeen, evs);
+      floorWatch.update(liveStats(s, floorSeen));
     },
     onFrame: (s) => drawHud(s),
     paused: () => !!cur?.paused,
@@ -1105,6 +1150,7 @@ function finishRun(end: RunEnd): Promise<FinishResult | null> {
       ctx.siaCoins = Number.isFinite(r.siaCoins) ? r.siaCoins : ctx.siaCoins;
       if (end !== 'save') ctx.next = r.run;
       if (r.gotCoin) toast('🪙 해피코인 +1 (처음 오른 층)', 2200);
+      takeMissions(r);
       return r;
     } catch (e) {
       if (e instanceof ApiError && e.message === 'stale run') void reloadNewer();
@@ -1204,6 +1250,7 @@ async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {
         <div><span>구슬 조각</span><b>${ctx.data.shards}</b></div>
       </div>
       <p class="soft center save-line">기록 확인 중…</p>
+      <div class="mis-slot"></div>
       ${last
         ? `<div class="loot-big"><b>🏯 ${ctx.data.checkpoint}층부터는 아직 준비 중이에요</b><small>다음 구역이 열리면 체크포인트에서 이어서 올라요</small></div>
       <button class="btn primary big" data-close>처음 화면으로</button>`
@@ -1218,7 +1265,9 @@ async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {
     ov.remove();
     startFloor();
   });
-  const r = await saving;
+  const r = (await saving) as FinishResult | null;
+  const slot = ov.querySelector('.mis-slot');
+  if (slot) slot.innerHTML = misSlot(r);
   const line = ov.querySelector('.save-line');
   if (line) line.textContent = r ? '체크포인트를 저장했어요. 다른 기기에서도 이어서 할 수 있어요' : '저장하지 못했어요. 연결되면 다시 보낼게요';
 }
@@ -1232,7 +1281,7 @@ function onDead(s: RunState) {
   const floor = s.map.floor;
   die(data, floor);
   ctx.data = data;
-  void finishRun('dead');
+  const saving = finishRun('dead');
   const mine = cur;
   setTimeout(() => {
     if (!cur || cur !== mine) return;
@@ -1247,11 +1296,16 @@ function onDead(s: RunState) {
           <div><span>엽전</span><b class="coin">${coinFmt(data.coins)}냥</b></div>
         </div>
         ${isReplay(data, data.floor) ? '<p class="soft center">이미 깬 층이라 경험치가 절반이에요</p>' : ''}
+        <div class="mis-slot"></div>
         <div class="btns">
           <button class="btn primary big" id="again">${data.floor}층 다시 ▶</button>
           <button class="btn" id="home">처음 화면</button>
         </div>
       </div>`);
+    void saving.then((r) => {
+      const slot = ov.querySelector('.mis-slot');
+      if (slot) slot.innerHTML = misSlot(r);
+    });
     ov.querySelector('#again')!.addEventListener('click', () => {
       ov.remove();
       startFloor();

@@ -1,4 +1,7 @@
 import type Phaser from 'phaser';
+import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, towerFloorStats } from '../../../../supabase/functions/_shared/twelve/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { artUrl, heroFaceUrl, heroFullUrl } from '../assets';
 import { skillLevelMul } from '../data/balance';
 import { BOSSES, FINAL_BOSS } from '../data/bosses';
@@ -269,10 +272,36 @@ function redrawKeep(root: HTMLElement, redraw: () => void) {
   if (next && top) next.scrollTop = top;
 }
 
+// ---------- 오늘의 미션 ----------
+const misText = (m: Pick<MissionRow, 'stat' | 'need'>) => rowText(MISSIONS, m);
+/** 오늘 미션 (메인 카드 · 결과 창 · 판 중 알림). 처음에 받지 못하면 카드를 숨긴다 */
+let mis: ReturnType<typeof createMissionStore> | null = null;
+/** 마지막 맵 판의 서버 미션 답 (결과 창에 보인다) */
+let lastMis: MissionView | null = null;
+function paintHomeMissions() {
+  const el = document.querySelector<HTMLElement>('#homeMissions');
+  if (el && mis) renderHomeMissions(el, mis.today(), misText);
+}
+/** 서버가 준 미션 (판 결과의 답) → 보관 · 보상 알림 */
+function takeMissions(v: MissionView | null | undefined) {
+  if (!v || !mis) return;
+  mis.set(v);
+  if (v.gained > 0) {
+    toast(`🎯 미션 보상 해피코인 +${v.gained}`, 2600);
+    play('coin');
+  }
+}
+
 /** 처음 한 번: 기록을 불러온다 */
 export async function boot(a: TwelveApi, user: WorldUser | null) {
   api = a;
   me = user;
+  mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: (day: string) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: paintHomeMissions,
+  });
+  void mis.refresh();
   loadSettings();
   // 기록과 연 캐릭터는 서로 기다릴 까닭이 없다: 동시에 묻는다 (loadOwnedCharacters 는 실패해도 null 로 끝난다)
   const [p, owned] = await Promise.all([api.loadProfile(), LOCAL_MODE ? null : loadOwnedCharacters()]);
@@ -427,6 +456,7 @@ export function showMain() {
         <div class="lv"><i style="width:${need ? Math.min(100, (profile.exp / need) * 100) : 100}%"></i></div>
         <span class="soft">Lv ${profile.level}${need ? ` · 경험치 ${profile.exp.toLocaleString()} / ${need.toLocaleString()}` : ' (최고 레벨)'} · ${MODE_NAME[profile.mode]} 모드${cleared(profile, FINAL.id) ? ' 클리어 ✔' : ''}${hardDone(profile) ? ' 👑' : ''}</span></div>
     </div>
+    <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="menu-btns">
       <button class="btn primary big" id="go">▶ 이어하기${nm ? ` <small>${nm.final ? '최종보스' : nm.id} ${nm.name}</small>` : ''}</button>
       <button class="btn big" id="world">🗺️ 십이지 지도</button>
@@ -437,6 +467,7 @@ export function showMain() {
     </div>
     <div class="grow"></div>
     ${LOCAL_MODE ? `<p class="soft center light">테스트 모드: 기록은 이 기기에만 저장돼요${DEV_PLAY ? ' (개발 옵션으로 하는 판은 저장하지 않아요)' : ''}</p>` : ''}`);
+  paintHomeMissions();
   on(root, '#go', () => (nm ? restOf(nm) : showWorld()));
   // 어려움 모드: 보통 모드를 끝내면 버튼이 나타난다. 보통 ↔ 어려움을 오갈 수 있다
   on(root, '#hard', () => askMode(profile.mode === 'hard' ? 'normal' : 'hard'));
@@ -914,6 +945,8 @@ async function startMap(map: MapDef, deaths: number) {
       const r = await api.finish({ run: runId, v: TWELVE_REPLAY, from, log: rec.encode(from), deaths, report });
       if (r) {
         profile = view(r.profile);
+        lastMis = r.missions ?? null;
+        takeMissions(r.missions);
         return r.result;
       }
       // 통신 실패·시간 초과: 결과는 보관되어 있다. 서버에 이미 들어갔을 수 있으니 그 자리에서 한 번 다시 보내고 기록을 읽어 반영한다
@@ -981,6 +1014,11 @@ interface PlayOpts {
 
 function playRun(run: RunState, o: PlayOpts) {
   const map = run.map;
+  // 판 중 미션 알림: 이 판의 요괴 · 정예 · 보스 (판이 끝나야 늘어나는 맵 깨기 · 별 · 탑 층은 결과에서). 개발 판은 세지 않는다
+  const watch = createMissionWatch(MISSIONS, DEV_PLAY ? null : (mis?.today() ?? null), (m) => {
+    toast(`🎯 미션 달성! ${misText(m)}`, 2400);
+    play('coin');
+  });
   const bossDef = map.boss ? BOSSES[bossIdOf(map)] : null;
   const need = exitNeed(run.total);
   // 배경음: 최종보스 맵은 처음부터 boss, 보스 맵(탑 보스 층 포함)은 보스가 깨어나면 boss 로 바꾸고 판이 끝날 때까지 둔다. 나머지는 main
@@ -1130,6 +1168,11 @@ function playRun(run: RunState, o: PlayOpts) {
         }
         const inp = o.rec.push(ctl.input);
         o.onTick?.();
+        // 30간격(0.5초)마다 — 한 간격 앞 상태로 충분하다
+        if (o.rec.ticks % 30 === 0) {
+          const st = towerFloorStats(run, false);
+          watch.update({ kills: st.kills, elites: st.elites, bosses: st.bosses });
+        }
         return inp;
       },
       consume: () => ctl.consume(),
@@ -1224,6 +1267,9 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
   // 최종보스를 처음 잡았다: 결과 다음에 엔딩 (PRD '이야기')
   const ending = win && !!map.final && (r ? r.first : !!lost?.first);
   const stars = r?.stars ?? 0;
+  // 오늘의 미션: 이 판의 서버 답 (기록하지 못한 판 · 개발 판은 없음)
+  const misCard = r && lastMis ? missionsHtml(lastMis, misText, { compact: true }) : '';
+  lastMis = null;
   const box = overlay(`<div class="card pop result ${win ? 'win' : 'lose'}">
       <h2>${win ? (map.final ? (s.mode === 'hard' ? '진짜 봉인 완료! 👑' : '봉인 완료!') : '클리어!') : '쓰러졌어요'}</h2>
       ${
@@ -1243,6 +1289,7 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
       ${r?.joined ? `<div class="new-hero">${face(r.joined)}<span>${heroOf(r.joined).name}(${heroOf(r.joined).animal})${iGa(heroOf(r.joined).name)} 합류했어요!${heroOf(r.joined).hello ? `<small>“${heroOf(r.joined).hello}”</small>` : ''}</span></div>` : ''}
       ${r?.gift ? `<div class="new-hero"><span class="ic">🎁</span><span>보스의 선물! 강화석 꾸러미 ${r.gift}개를 받았어요<small>${map.final ? `${MODE_NAME[s.mode]} 모드의 열두 길을 끝까지 걸었어요` : '열두 대원이 모두 모여서, 이제 보스는 선물을 남겨요'}</small></span></div>` : ''}
       ${DEV_PLAY ? '<p class="soft center">개발 옵션으로 한 판이라 저장하지 않았어요</p>' : r ? '' : `<p class="soft center">${lost?.note ?? '기록을 저장하지 못했어요'}</p>`}
+      ${misCard}
       <div class="btns">
         ${ending ? `<button class="btn primary big" id="ending">이야기 계속 ▶</button>` : nextOk ? `<button class="btn primary big" id="next">${next!.final ? '최종보스로 ▶' : '다음 맵 ▶'}</button>` : ''}
         ${ending ? '' : `<button class="btn ${nextOk ? '' : 'primary big'}" id="again">${win ? '다시 하기' : '다시 도전'}</button><button class="btn" id="rest">쉼터로</button>`}
@@ -1398,6 +1445,7 @@ async function floorCleared(t: TowerPlay, s: RunState) {
       } else if (r) {
         profile = view(r.profile);
         res = r.result;
+        takeMissions(r.missions);
       } else why = '서버에 연결하지 못해 여기까지만 기록됐어요';
     } catch (e) {
       why = errText(e);

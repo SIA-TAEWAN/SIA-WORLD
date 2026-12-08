@@ -6,11 +6,13 @@
  *   log   = { rules, ticks, inputs, cmds } (_shared/tower/replay.ts Recorder)
  * tower_profiles 의 열린 판(처음 진행 run_data · 씨앗 run_seed)에서 같은 규칙으로 다시 돌려 (_shared/tower/replay.ts verifyRun) →
  * tower_finish_verified(service_role 만)로 진행 · 최고 층 · 처음 깬 층 해피코인을 저장하고, 층이 끝났으면 다음 판을 연다.
- * 출력 { bestFloor, gotCoin, siaCoins, data, run: { runNo, seed } | null, savedAt }
+ * 층이 끝났으면(clear · dead) 하루 미션 통계(_shared/tower/missions.ts floorStats)도 넘긴다 (p_stats).
+ * 출력 { bestFloor, gotCoin, siaCoins, data, run: { runNo, seed } | null, savedAt, missions }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ReplayError, TOWER_RULES, verifyRun, type RunEnd } from '../_shared/tower/replay.ts';
+import { floorStats } from '../_shared/tower/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -68,6 +70,8 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('tower_finish_verified', {
       p_user: userId, p_run: runNo, p_end: end, p_ticks: v.ticks, p_data: v.data, p_cleared: v.cleared,
+      // 하루 미션: 층이 끝난 기록(clear · dead)만, 다시 돌린 결과로 센 통계 (_shared/tower/missions.ts)
+      p_stats: floorStats(v, end),
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

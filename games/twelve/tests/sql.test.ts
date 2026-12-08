@@ -176,7 +176,7 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
   const sql139 = read('139_twelve_action.sql');
   it('twelve_load · twelve_commit 의 마지막 정의는 184 (twelve_load 는 189 = 184 그대로 + 맨 앞 닫힌 게임 검사 한 줄; 뒤 파일이 다시 정의하면 이 시험을 옮긴다)', () => {
     const files = readdirSync(new URL('../../../supabase/migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
-    const want: Record<string, string> = { twelve_load: '189_require_open.sql', twelve_commit: '20261207074528_twelve_play_mark.sql' };
+    const want: Record<string, string> = { twelve_load: '189_require_open.sql', twelve_commit: '20261208070358_twelve_missions.sql' };
     for (const name of ['twelve_load', 'twelve_commit']) {
       const last = files.filter((f) => read(f).includes(`create or replace function public.${name}(`)).pop();
       expect(last, name).toBe(want[name]);
@@ -197,6 +197,25 @@ describe('184: 판을 서버가 다시 돌려 본다 — 판 줄의 sim', () => 
     const file = read('20261207074528_twelve_play_mark.sql');
     expect(file).toContain('revoke all on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean) from public, anon, authenticated;');
     expect(file).toContain('grant execute on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean) to service_role;');
+  });
+  it('twelve_commit 의 마지막 정의 (20261208070358) = 20261207074528 의 모든 줄 (머리 · 답 줄 빼고) + 하루 미션 (p_missions → _mission_add)', () => {
+    const prev = of(read('20261207074528_twelve_play_mark.sql'), 'twelve_commit');
+    const file = read('20261208070358_twelve_missions.sql');
+    const now = of(file, 'twelve_commit');
+    const lines = new Set(now.split('\n'));
+    for (const l of prev.split('\n')) {
+      if (l.startsWith('create or replace function') || l.includes("'ids', ids, 'run', run_id")) continue;
+      expect(lines.has(l), l).toBe(true);
+    }
+    expect(now).toContain('p_entry boolean, p_missions jsonb default null) returns jsonb');
+    expect(now).toContain("v_mis := public._mission_add('twelve', p_user, p_missions);");
+    expect(now).toContain("public._mission_const('twelve') is not null");
+    expect(now).toContain("'sia', sia, 'missions', v_mis);");
+    // 미션은 해피코인 · 판 끝냄 표시 다음 (잠금 순서: 프로필 줄 → 지갑 줄)
+    expect(now.indexOf('_mission_add')).toBeGreaterThan(now.indexOf('_mark_play'));
+    expect(file).toContain('drop function if exists public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean);');
+    expect(file).toContain('revoke all on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean, jsonb) from public, anon, authenticated;');
+    expect(file).toContain('grant execute on function public.twelve_commit(uuid, bigint, bigint, jsonb, text[], boolean, jsonb) to service_role;');
   });
   it("twelve_load 는 149 그대로, 판 줄의 sim · 탑 판 시작 시각 · 앞의 깨지 못한 판 수(fails, '안 쓰러지고' 별)만 더 읽는다", () => {
     const now = of(t, 'twelve_load');

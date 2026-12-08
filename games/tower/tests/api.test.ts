@@ -43,7 +43,8 @@ describe('기기 저장 (테스트 모드) — 서버와 같은 규칙 (같은 v
     expect(over).toBe('clear');
     await expect(api.finish(b.run, 'clear', { ...log, ticks: log.ticks + 1 })).rejects.toThrow('bad log');
     const r = (await api.finish(b.run, 'clear', log))!;
-    expect(r).toMatchObject({ bestFloor: 1, gotCoin: true, siaCoins: 101 });
+    // 해피코인: 처음 깬 층 1 + 이 층으로 깬 하루 미션 보상 (missions.gained)
+    expect(r).toMatchObject({ bestFloor: 1, gotCoin: true, siaCoins: 101 + (r.missions?.gained ?? 0) });
     expect(r.data.floor).toBe(2);
     expect(r.data.level > 1 || r.data.exp > 0).toBe(true);
     expect(r.run?.runNo).toBe(b.run.runNo + 1);

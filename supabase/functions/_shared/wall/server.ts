@@ -10,6 +10,7 @@ import { decideMove, aiRng, LEVELS, type Level } from './ai.ts';
 import {
   RuleError, TURN_MS, cleanMove, newGame, play, resign, type FirstOpt, type Options, type Seat, type State,
 } from './rules.ts';
+import { recordStats, type MissionStats } from './missions.ts';
 
 export interface Row {
   id: string;
@@ -52,8 +53,11 @@ export interface Store {
   waiting(since: number): Promise<Row[]>;
   /** 내가 들어가 있는 기다림 · 진행 중 판 */
   mine(user: string): Promise<Row[]>;
-  /** 끝난 판을 전적 · 해피코인에 (한 번만). → { status, coins } */
-  record(id: string): Promise<Record<string, unknown> | null>;
+  /**
+   * 끝난 판을 전적 · 해피코인 · 하루 미션에 (한 번만). → { status, coins, missions? }
+   * stats = 끝까지 남은 사람마다 그 판의 미션 통계 (missions.ts recordStats — 서버가 둔 판에서 센다)
+   */
+  record(id: string, stats?: Record<string, MissionStats>): Promise<Record<string, unknown> | null>;
   /** 내가 둔 판 중 끝났는데 아직 기록 안 된 판 id (done_at 이 before 보다 앞, 최근 것 몇 개). 기록 다시 시도용 */
   unrecorded?(user: string, before: number): Promise<string[]>;
   names(ids: string[]): Promise<Record<string, string>>;
@@ -117,6 +121,9 @@ export function cleanOpts(v: unknown): Options {
 }
 
 const seatOf = (r: Row, user: string): Seat | null => (r.host === user ? 0 : r.guest === user ? 1 : null);
+/** 끝난 판 기록 (미션 통계와 같이) */
+const recordRow = (store: Store, r: Row) => store.record(r.id, recordStats(r));
+
 /** AI 자리 (AI 판에서 나는 늘 0) */
 const AI_SEAT: Seat = 1;
 
@@ -177,7 +184,7 @@ export async function act(store: Store, user: string, action: string, args: Reco
 /** 끝났는데 기록이 안 된 판이면 다시 기록한다 (wall_record 는 recorded + for update 로 한 번만). 처음 기록했으면 그 결과 */
 async function retryRecord(store: Store, r: Row, t: number): Promise<Record<string, unknown> | undefined> {
   if (r.status !== 'done' || r.recorded !== false || (r.done_at !== null && t - r.done_at < RECORD_RETRY_MS)) return undefined;
-  const rec = await store.record(r.id);
+  const rec = await recordRow(store, r);
   return rec && rec.status !== 'none' ? rec : undefined;
 }
 
@@ -207,7 +214,7 @@ async function closeOld(store: Store, user: string, keep: string | null): Promis
       r.rematch = [`x:${user}`];
     } else continue;
     if (await store.save(r, r0.version)) {
-      if ((r.status as Row['status']) === 'done') await store.record(r.id);
+      if ((r.status as Row['status']) === 'done') await recordRow(store, r);
     }
   }
 }
@@ -243,7 +250,10 @@ async function once(store: Store, user: string, action: string, a: Record<string
       //   (다시 하기가 또 실패해도 로비는 그대로 보인다)
       if (store.unrecorded) {
         try {
-          for (const gid of await store.unrecorded(user, t - RECORD_RETRY_MS)) await store.record(gid);
+          for (const gid of await store.unrecorded(user, t - RECORD_RETRY_MS)) {
+            const g = await store.get(gid);
+            await store.record(gid, g ? recordStats(g) : undefined);
+          }
         } catch (e) {
           console.error('wall unrecorded', e);
         }
@@ -314,7 +324,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
         return reply(r0, record !== undefined ? { record } : {});
       }
       if (!(await store.save(r, r0.version))) return 'conflict';
-      const record = r.status === 'done' && r0.status !== 'done' ? await store.record(r.id) : undefined;
+      const record = r.status === 'done' && r0.status !== 'done' ? await recordRow(store, r) : undefined;
       return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});
     }
     case 'move': {
@@ -337,7 +347,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
       const thought = runAi(r);
       afterMove(r, t, t + thought);
       if (!(await store.save(r, r0.version))) return 'conflict';
-      const record = (r.status as Row['status']) === 'done' ? await store.record(r.id) : undefined;
+      const record = (r.status as Row['status']) === 'done' ? await recordRow(store, r) : undefined;
       return reply({ ...r, version: r0.version + 1 }, record !== undefined ? { record } : {});
     }
     case 'leave': {
@@ -356,7 +366,7 @@ async function once(store: Store, user: string, action: string, a: Record<string
         r.rematch = [...r.rematch.filter((x) => x !== user), `x:${user}`];
       } else return { now: t };
       if (!(await store.save(r, r0.version))) return 'conflict';
-      const record = r.status === 'done' && r0.status === 'playing' ? await store.record(r.id) : undefined;
+      const record = r.status === 'done' && r0.status === 'playing' ? await recordRow(store, r) : undefined;
       return { now: t, ...(record !== undefined ? { record } : {}) };
     }
     case 'rematch': {
@@ -431,8 +441,12 @@ export function rowFrom(d: Record<string, unknown>): Row {
   };
 }
 
-/** 메모리 Store (테스트 모드 · vitest). record 는 전적만 센다 */
-export function memoryStore(clock: () => number = () => Date.now(), names: Record<string, string> = {}): Store & { rows: Map<string, Row>; recs: Map<string, Stats> } {
+/**
+ * 메모리 Store (테스트 모드 · vitest). record 는 전적만 센다.
+ * mission = 하루 미션 (테스트 모드가 기기에 저장 — 기록한 판에서 끝까지 남은 사람마다 부르고, 돌려준 값을 record.missions[사람] 에)
+ */
+export function memoryStore(clock: () => number = () => Date.now(), names: Record<string, string> = {},
+  mission?: (user: string, stats: MissionStats) => unknown): Store & { rows: Map<string, Row>; recs: Map<string, Stats> } {
   const rows = new Map<string, Row>();
   const recs = new Map<string, Stats>();
   let n = 0;
@@ -465,7 +479,7 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
     async mine(user) {
       return [...rows.values()].filter((r) => (r.host === user || r.guest === user) && (r.status === 'waiting' || r.status === 'playing')).map(copy);
     },
-    async record(id) {
+    async record(id, stats) {
       const r = rows.get(id);
       if (!r || r.status !== 'done' || r.recorded) return { status: 'none' };
       r.recorded = true;
@@ -481,7 +495,9 @@ export function memoryStore(clock: () => number = () => Date.now(), names: Recor
         if (r.kind === 'ai') s.aiToday++;
         recs.set(u, s);
       });
-      return { status: 'done', coins: {} };
+      const missions: Record<string, unknown> = {};
+      if (mission) for (const [u, st] of Object.entries(stats ?? {})) if (u === r.host || u === r.guest) missions[u] = mission(u, st);
+      return { status: 'done', coins: {}, ...(Object.keys(missions).length ? { missions } : {}) };
     },
     async unrecorded(user, before) {
       return [...rows.values()]
