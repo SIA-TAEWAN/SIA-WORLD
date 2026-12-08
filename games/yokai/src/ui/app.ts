@@ -561,8 +561,9 @@ export function startApp(opts: AppOpts) {
     const log = p.play.giveUp();
     p.play.destroy();
     p.sent = true;
+    document.querySelectorAll<HTMLButtonElement>('.pausepop button').forEach(b => { b.disabled = true; });
     const res = await api.giveUp(reportOf(p, log)).catch(() => null);
-    applyResult(res);
+    applyResult(res, p.play.run.s);
     playing = null;
     if (retry) {
       closePop();
@@ -598,15 +599,15 @@ export function startApp(opts: AppOpts) {
     bgm(clear ? 'win' : 'lose');
     showEnd(p, undefined);
     const res = await api.finish(reportOf(p, log)).catch(() => null);
-    applyResult(res);
+    applyResult(res, p.play.run.s);
     if (playing === p) showEnd(p, res);
   }
 
-  function applyResult(res: FinishResult | null | undefined) {
+  function applyResult(res: FinishResult | null | undefined, s: Parameters<typeof codexOf>[0]) {
     if (!res || !res.verified) return;
     info.cleared = res.cleared.length ? res.cleared : info.cleared;
     info.total = res.total;
-    info.siaCoins = res.siaCoins || info.siaCoins;
+    if (typeof res.siaCoins === 'number') info.siaCoins = res.siaCoins;
     if (res.totalRank != null) info.totalRank = res.totalRank;
     if (res.unlocked && !info.unlocked.includes(res.unlocked)) info.unlocked = [...info.unlocked, res.unlocked];
     if (res.result === 'clear') {
@@ -615,8 +616,7 @@ export function startApp(opts: AppOpts) {
       b.score = Math.max(b.score, res.bestScore);
       info.best[String(res.map)] = b;
     }
-    const s = playing?.play.run.s;
-    if (s) {
+    {
       const cx = codexOf(s);
       info.codex = { foe: [...new Set([...info.codex.foe, ...cx.foe])], boss: [...new Set([...info.codex.boss, ...cx.boss])] };
     }
@@ -666,7 +666,13 @@ export function startApp(opts: AppOpts) {
     pop.querySelector('#rNext')?.addEventListener('click', () => {
       sfx('click');
       const n = p.map + 1;
-      if (!mapOpen(info, n)) { toast('기록을 보낸 뒤에 열려요 — 잠시만요'); return; }
+      if (!mapOpen(info, n)) {
+        toast('기록을 보내는 중이에요 — 잠시만요');
+        void api.flush().catch(() => null).then(() => refresh()).then(() => {
+          if (!mapOpen(info, n)) toast('기록을 아직 못 보냈어요 — 지도에서 다시 해 보세요');
+        });
+        return;
+      }
       leave();
       closePop();
       selMap = n;

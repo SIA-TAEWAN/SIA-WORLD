@@ -234,17 +234,20 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     return normalizeFinish(res.data);
   };
   let chain: Promise<unknown> = Promise.resolve();
+  /** end() 가 기다리는 판의 결과만 담는다 (state() 의 flush 로 보낸 것은 담지 않음) */
   const results = new Map<string, FinishResult>();
+  const waiting = new Set<string>();
+  const keep = (run: string, r: FinishResult) => { if (waiting.has(run)) results.set(run, r); };
   const flush = (): Promise<number> => {
     const p = chain.then(async () => {
       let n = 0;
       for (const r of readPending()) {
         try {
-          results.set(r.run, await send(r));
+          keep(r.run, await send(r));
           n++;
         } catch (e) {
           if (!(e instanceof ApiError)) break;
-          results.set(r.run, rejected(e.message));
+          keep(r.run, rejected(e.message));
         }
         writePending(readPending().filter(x => x.run !== r.run));
       }
@@ -257,7 +260,9 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     const { dev: _dev, ...plain } = report;
     void _dev;
     writePending([...readPending().filter(x => x.run !== plain.run), plain]);
+    waiting.add(plain.run);
     await flush().catch(() => 0);
+    waiting.delete(plain.run);
     const out = results.get(plain.run);
     results.delete(plain.run);
     return out ?? null;
