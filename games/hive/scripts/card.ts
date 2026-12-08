@@ -1,10 +1,10 @@
 // 로비 카드 그림 만들기 (shared/images/card-hive.png, 640×400).
 // npm run dev 뒤 http://localhost:5317/games/hive/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음, 제목이 'ready' 가 되면).
-// 벌집 판 위에서 호랑이가 회오리 베기로 둘레 요괴 셋을 한꺼번에 베는 모습. 바닥은 열두길 호랑이 고개 바닥 그림.
+// 글자는 넣지 않는다 (다른 로비 카드처럼). 벌집 판 위에서 호랑이가 회오리 베기로 둘레 요괴 셋을 한꺼번에 베는 모습. 바닥은 열두길 호랑이 고개 바닥 그림.
 import { COLOR, css } from '../../../shared/theme.js';
 import { drawFoe, drawHero, drawSlash, floorImg, onArtLoad, preload } from '../src/ui/art.ts';
 import { center, layoutOf } from '../src/ui/geom.ts';
-import { paintTile, rr, THEMES, type TileKind } from '../src/ui/themes.ts';
+import { paintBoard, paintTile, rr, THEMES, type TileKind } from '../src/ui/themes.ts';
 
 const W = 640, H = 400;
 const cv = document.getElementById('card') as HTMLCanvasElement;
@@ -30,7 +30,8 @@ function paint() {
   x.save();
   x.translate(ox, oy);
   x.fillStyle = 'rgba(0,0,0,.25)'; rr(x, 4, 10, L.W, L.H, 24); x.fill();
-  x.fillStyle = th.board; x.strokeStyle = css(COLOR.outline); x.lineWidth = 5; rr(x, 0, 0, L.W, L.H, 24); x.fill(); x.stroke();
+  paintBoard(x, th, L.W, L.H, 24, L.R);
+  x.strokeStyle = css(COLOR.outline); x.lineWidth = 5; rr(x, 0, 0, L.W, L.H, 24); x.stroke();
   KIND.forEach((k, i) => { const [cx, cy] = center(L, i); paintTile(x, th, k, cx, cy, L.R, fl); });
   const foot = L.R * 0.55;
   // 아직 요괴 (오른쪽)
@@ -47,10 +48,6 @@ function paint() {
   drawSlash(x, hx, hy - L.R * 0.2, L.R * 1.5, 0.45);
   drawHero(x, 'tiger', hx, hy + foot, L.R * 2.9, 0, 'attack');
   x.restore();
-  // 글자
-  x.font = `52px Jua, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  x.strokeStyle = css(COLOR.outline); x.lineWidth = 10; x.strokeText('3마리!', W - 104, 46);
-  x.fillStyle = '#FFB3C8'; x.fillText('3마리!', W - 104, 46);
 }
 preload(STAGE);
 onArtLoad(paint);
