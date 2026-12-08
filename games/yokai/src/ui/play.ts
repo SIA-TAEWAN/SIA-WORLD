@@ -37,7 +37,7 @@ export class Play {
   private hooks: PlayHooks;
   private cv: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private view: ViewBox = { s: 1, offX: 0, offY: 0, cssW: 1280, cssH: 720, dpr: 1 };
+  private view: ViewBox = { s: 1, offX: 0, offY: 0, cssW: VIEW_W, cssH: VIEW_H, dpr: 1 };
   private raf = 0;
   private last = 0;
   private acc = 0;
@@ -76,7 +76,7 @@ export class Play {
     const cssH = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const s = Math.min(cssH / VIEW_H, cssW / VIEW_W);
-    // 1280 창은 오른쪽 끝에 붙인다: 남는 폭은 전부 왼쪽(지나온 길) — 앞으로 보이는 거리는 화면 비율과 상관없이 같다
+    // VIEW_W 창은 오른쪽 끝에 붙인다: 남는 폭은 전부 왼쪽(지나온 길) — 앞으로 보이는 거리는 화면 비율과 상관없이 같다
     this.view = { s, offX: cssW - VIEW_W * s, offY: (cssH - VIEW_H * s) / 2, cssW, cssH, dpr };
     const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
     if (this.cv.width !== pw || this.cv.height !== ph) { this.cv.width = pw; this.cv.height = ph; }

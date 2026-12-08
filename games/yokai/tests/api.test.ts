@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLocalApi, createSupabaseApi, mapOpen, rejectOf, unlockOfMap, unlockedZodiac, type ServerClient, type Store } from '../src/net/api.ts';
+import { YOKAI_RULES } from '../src/rules.ts';
 
 const mem = (): Store => {
   const m = new Map<string, string>();
@@ -40,7 +41,7 @@ describe('테스트 모드 api', () => {
   it('빈 기록 = 0틱 실패 (해피코인 없음)', async () => {
     const api = createLocalApi(mem());
     const s = await api.start(1, 'ox');
-    const r = await api.giveUp({ run: s.run, log: '', rules: 1 });
+    const r = await api.giveUp({ run: s.run, log: '', rules: YOKAI_RULES });
     expect(r?.verified).toBe(true);
     expect(r?.result).toBe('fail');
     expect(r?.coin).toBe(false);
@@ -49,7 +50,7 @@ describe('테스트 모드 api', () => {
   it('개발용 기기 결과(dev)로 깸 → 다음 맵 · 띠 열림', async () => {
     const api = createLocalApi(mem());
     const s = await api.start(1, 'rat');
-    const r = await api.finish({ run: s.run, log: '', rules: 1, dev: { result: 'clear', why: 'clear', score: 9000, ticks: 3000, deaths: 0, codex: { foe: ['imp'], boss: ['dokkaebi'] } } });
+    const r = await api.finish({ run: s.run, log: '', rules: YOKAI_RULES, dev: { result: 'clear', why: 'clear', score: 9000, ticks: 3000, deaths: 0, codex: { foe: ['imp'], boss: ['dokkaebi'] } } });
     expect(r?.newClear).toBe(true);
     expect(r?.unlocked).toBe('dragon');
     const info = await api.state();
@@ -76,14 +77,14 @@ describe('서버 api: 보내지 못한 기록은 보관했다가 다시', () => 
       },
     };
     const api = createSupabaseApi(client, 'u1', store);
-    expect(await api.giveUp({ run: 'r1', log: 'a1', rules: 1 })).toBeNull();
+    expect(await api.giveUp({ run: 'r1', log: 'a1', rules: YOKAI_RULES })).toBeNull();
     expect(api.pendingCount()).toBe(1);
     online = true;
     const info = await api.state();
     expect(sent).toHaveLength(1);
     expect(info.pending).toBe(0);
     client.functions.invoke = async () => ({ data: null, error: { message: 'x', context: { status: 409, json: async () => ({ error: 'already finished' }) } } });
-    const r = await api.finish({ run: 'r2', log: 'a1', rules: 1 });
+    const r = await api.finish({ run: 'r2', log: 'a1', rules: YOKAI_RULES });
     expect(r?.verified).toBe(false);
     expect(r?.reason).toBe('already finished');
     expect(api.pendingCount()).toBe(0);

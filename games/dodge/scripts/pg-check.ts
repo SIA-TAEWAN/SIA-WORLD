@@ -135,7 +135,7 @@ let r = (await start(a, 'easy', 1)).ok;
 ok(typeof r?.run === 'string' && Number.isInteger(r.seed) && r.seed >= 1 && r.seed <= 2147483647, `1판 시작 ${JSON.stringify(r)}`);
 ok(err(await finish(b, r.run, true), 'no run'), '다른 사람 판');
 let f = (await finish(a, r.run, true)).ok;
-ok(f?.recorded === false && f.reason === 'too fast' && f.won === false && f.cleared === 0 && f.gotCoin === false, `20초 안에 이김 ${JSON.stringify(f)}`);
+ok(f?.recorded === false && f.reason === 'too fast' && f.won === false && f.cleared === 0 && f.gotCoin === false, `8초 안에 이김 ${JSON.stringify(f)}`);
 f = (await finish(a, r.run, true)).ok;
 ok(f?.recorded === false && f.reason === 'done', `닫힌 판 ${JSON.stringify(f)}`);
 r = (await start(a, 'easy', 1)).ok;

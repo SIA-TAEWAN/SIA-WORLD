@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FOES, HAZARDS, MAPS, T, TILE, VIEW_W, BOSSES, buildWorld, checkMap, joinRows, maxScore, tileAt, type World,
+  FOES, HAZARDS, MAPS, T, TILE, ROOM_W, BOSSES, buildWorld, checkMap, joinRows, maxScore, tileAt, type World,
 } from '../src/rules.ts';
 import { distanceField } from '../src/bot.ts';
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ describe('맵 12개', () => {
         expect(w.cps[0].x).toBeLessThan(w.cps[1].x);
         const room = w.room!;
         expect(room).toBeTruthy();
-        expect(room.x1 - room.x0).toBe(VIEW_W);
+        expect(room.x1 - room.x0).toBe(ROOM_W);
         expect(room.x1).toBeLessThanOrEqual(w.wpx);
         expect(w.cps[1].x).toBeLessThan(room.x0);
         expect(w.door!.x).toBeGreaterThan(room.x0);

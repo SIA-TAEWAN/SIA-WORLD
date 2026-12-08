@@ -537,7 +537,8 @@ export class FieldView {
       c.save();
       c.globalAlpha = a;
       c.translate(x, y - bob);
-      c.scale(sx * (dir > 0 ? -1 : 1), sy);
+      // 요괴 · 보스 그림은 오른쪽을 본다 → 왼쪽으로 가면(dir < 0) 뒤집어 늘 가는 쪽을 보게
+      c.scale(sx * (dir < 0 ? -1 : 1), sy);
       if (im) c.drawImage(im, -h / 2, -h, h, h);
       else {
         c.fillStyle = u.isBoss ? '#B8A6FF' : '#9A8C7E';
@@ -610,7 +611,7 @@ export class FieldView {
         const h = d.u.isBoss ? BOSS_H : FOE_H;
         const im = img(foeUrl(d.u.type, d.u.isBoss));
         c.translate(d.x, y);
-        c.scale(1 + t * 0.3, 1 - t * 0.6);
+        c.scale((1 + t * 0.3) * (this.dirOnScreen(d.u.side) < 0 ? -1 : 1), 1 - t * 0.6);
         if (im) c.drawImage(im, -h / 2, -h, h, h);
       } else if (HERO[d.u.type]) {
         drawHero(c, heroArt(d.u.type), d.x, y, HERO_H[d.u.type] ?? 90, FRAME.hurt, this.dirOnScreen(d.u.side), { rot: -this.dirOnScreen(d.u.side) * t * 1.2, pivot: 0.3 });

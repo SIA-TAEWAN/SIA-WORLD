@@ -1,5 +1,5 @@
 /**
- * 경기 화면 하나: 캔버스 + 위 HUD(양 팀 체력 · 남은 시간) + 아래 조작 버튼.
+ * 경기 화면 하나: 캔버스 + 위 HUD(양 팀 내야 선수 — 살아 있음 / 탈락 · 남은 시간) + 아래 조작 버튼.
  *  - 'solo' : 이 기기가 시뮬레이션을 돌린다 (리그 · 연습). Esc / ⏸ 로 멈춤.
  *  - 'host' : 대전 방장 — 시뮬레이션을 돌리고 상대 조작을 받아 넣고, 상태를 20Hz 로 보낸다.
  *  - 'guest': 대전 손님 — 받은 상태를 그리고 내 조작만 보낸다 (화면은 좌우를 뒤집어 내 팀이 왼쪽).
@@ -56,8 +56,10 @@ export class MatchView {
   private ended = false;
   private offs: (() => void)[] = [];
   private remotePad: Pad = { ...NO_PAD };
-  private remoteCounts = [0, 0, 0, 0, 0];
-  private myCounts = [0, 0, 0, 0, 0];
+  /** 대전 손님 버튼 누른 횟수: 던지기 · 패스 · 받기 · 점프 · 달리기 · 던지기/받기(act) */
+  private remoteCounts = [0, 0, 0, 0, 0, 0];
+  private myCounts = [0, 0, 0, 0, 0, 0];
+  private actHolding: boolean | null = null;
   private lastPadSent = '';
   private lastHeard = performance.now();
   private waitingSince = 0;
@@ -125,7 +127,7 @@ export class MatchView {
   private buildHud() {
     const side = (t: 0 | 1, el: HTMLElement) => {
       const list = this.m.p.filter((q) => q.team === t && q.slot < 3);
-      el.innerHTML = `<div class="tname" data-nobrand>${esc(this.m.names[t])}</div>` + list.map((q) => `<div class="hp" data-i="${q.i}"><span class="who">${playerDef(q.id).art === 'zodiac' ? CHARS[q.id as keyof typeof CHARS]?.emoji ?? '' : '👹'}</span><span class="bar"><i></i></span></div>`).join('');
+      el.innerHTML = `<div class="tname" data-nobrand>${esc(this.m.names[t])}</div>` + `<div class="pls">${list.map((q) => `<span class="pl" data-i="${q.i}">${playerDef(q.id).art === 'zodiac' ? CHARS[q.id as keyof typeof CHARS]?.emoji ?? '' : '👹'}</span>`).join('')}</div>`;
     };
     const me = this.o.mySide;
     side(me, $('hudL'));
@@ -133,12 +135,8 @@ export class MatchView {
   }
 
   private paintHud() {
-    for (const el of document.querySelectorAll<HTMLElement>('#hud .hp')) {
+    for (const el of document.querySelectorAll<HTMLElement>('#hud .pl')) {
       const q = this.m.p[Number(el.dataset.i)];
-      const k = q.st === 'out' ? 0 : q.hp / q.max;
-      const bar = el.querySelector('i')!;
-      bar.style.width = `${Math.round(k * 100)}%`;
-      bar.className = k > 0.5 ? 'g' : k > 0.25 ? 'y' : 'r';
       el.classList.toggle('out', q.st === 'out');
     }
     const m = this.m;
@@ -155,6 +153,12 @@ export class MatchView {
     const my = m.p[m.ctrl[this.o.mySide]];
     const holding = m.ball.mode === 'held' && m.ball.owner === my?.i;
     $('controls').classList.toggle('holding', holding);
+    // 던지기/받기 한 버튼: 공을 들었으면 던지기, 아니면 받기 (실제로 고르는 건 시뮬레이션 — sim.ts Pad.act)
+    if (holding !== this.actHolding) {
+      this.actHolding = holding;
+      const act = document.getElementById('cAct');
+      if (act) act.textContent = holding ? '던지기' : '받기';
+    }
   }
 
   // ---------------------------------------------------------------- 돌리기
@@ -210,7 +214,7 @@ export class MatchView {
       // 방장 = 팀 0, 상대 = 팀 1
       const remote = this.remotePad;
       ev = step(this.m, [mine, remote]);
-      this.remotePad = { ...remote, throw: false, pass: false, catch: false, jump: false, run: false };
+      this.remotePad = { ...remote, throw: false, pass: false, catch: false, jump: false, run: false, act: false };
       this.pendingEv.push(...ev);
       if (this.m.tick % 3 === 0 || ev.some((e) => e.k === 'special' || e.k === 'end')) this.sendSnap();
     }
@@ -232,6 +236,7 @@ export class MatchView {
     if (p.catch) this.myCounts[2]++;
     if (p.jump) this.myCounts[3]++;
     if (p.run) this.myCounts[4]++;
+    if (p.act) this.myCounts[5]++;
     const packed = packPad(p.dx, p.dy, this.myCounts);
     if (packed !== this.lastPadSent || this.frame % 6 === 0) {
       this.lastPadSent = packed;
@@ -251,7 +256,7 @@ export class MatchView {
       const r = this.remotePad;
       this.remotePad = {
         dx: u.dx, dy: u.dy,
-        throw: r.throw || press[0], pass: r.pass || press[1], catch: r.catch || press[2], jump: r.jump || press[3], run: r.run || press[4],
+        throw: r.throw || press[0], pass: r.pass || press[1], catch: r.catch || press[2], jump: r.jump || press[3], run: r.run || press[4], act: r.act || !!press[5],
       };
     } else if (msg.t === 'snap' && this.o.mode === 'guest') {
       const s = msg.s as Snap;

@@ -3,10 +3,21 @@
  * 실력(AiSkill)에 따라 반응이 늦고, 받기 타이밍을 놓치고, 필살 걸음을 빗나간다 — 가장 어려운 단계도 100% 받지 않는다.
  */
 import { nextRand } from './rng.ts';
-import { COURT, HOLD_LIMIT, STEP_TICKS, playerDef } from './data.ts';
-import { NO_PAD, areaOf, catchWindowOf, dirOf, infieldX, pickTarget, zoneClamp, type Ball, type Flight, type Match, type Pad, type Player } from './sim.ts';
+import { COURT, COURT_K, HOLD_LIMIT, STEP_TICKS, dashSpeed, playerDef } from './data.ts';
+import { NO_PAD, areaOf, catchWindowOf, dirOf, flightPos, infieldX, pickTarget, zoneClamp, type Ball, type Flight, type Match, type Pad, type Player } from './sim.ts';
 
 const APEX = Math.round(7.2 / 0.42);
+/** 코트 기준 자리 · 거리 (코트 크기가 바뀌어도 AI 가 같은 모양으로 움직이게 모두 COURT 에서 셈한다) */
+const K = COURT_K;
+const MIDY = COURT.h / 2;
+/** 내야 세 자리의 줄 (위 · 가운데 · 아래) */
+const LANES = [COURT.h * 0.19, COURT.h * 0.5, COURT.h * 0.81];
+/** 외야가 뒤쪽으로 돌아갈 때 서는 x (코트 끝에서 40) */
+const OUT_BACK = 40;
+/** 받기를 고르는 비율 배수 (한 방 탈락 규칙에서 경기가 너무 빨리 끝나지 않게, `npm run balance` 로 맞춤) */
+const CATCH_BOOST = 1.8;
+/** 패스를 고르는 비율 배수 (같은 까닭) */
+const PASS_BOOST = 1.5;
 
 export function aiPad(m: Match, q: Player): Pad {
   const pad: Pad = { ...NO_PAD };
@@ -30,7 +41,7 @@ const near = (b: Ball, q: Player, r: number) => Math.abs(b.x - q.x) < r && Math.
 function steer(pad: Pad, q: Player, gx: number, gy: number, slack: number) {
   // 외야: 위 옆줄 ↔ 아래 옆줄은 코트를 가로지를 수 없으니 뒤쪽으로 돌아간다
   if (q.slot === 3 && ((q.y < 0 && gy > COURT.h) || (q.y > COURT.h && gy < 0))) {
-    const backX = q.team === 0 ? COURT.w + 40 : -40;
+    const backX = q.team === 0 ? COURT.w + OUT_BACK : -OUT_BACK;
     const behind = q.team === 0 ? q.x >= COURT.w + 22 : q.x <= -22;
     gx = backX;
     if (!behind) gy = q.y;
@@ -67,18 +78,20 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
   const fwd = dirOf(q.team);
   if (mem.poss !== b.poss) {
     mem.poss = b.poss;
-    mem.wait = Math.round(sk.hold * (0.5 + r()));
+    mem.wait = Math.round(sk.hold * (m.overtime ? 0.5 + r() : 1 + r() * 1.2)); // 한 방 탈락이라 서두르지 않는다 (예전 0.5~1.5배)
     mem.aimStep = 0;
     const roll = r();
+    // 한 방 탈락이라 패스로 빈틈을 더 노린다 (PASS_BOOST)
+    const pass = Math.min(0.6, sk.pass * PASS_BOOST);
     if (q.counter) mem.plan = 'throw';
-    else if (q.slot === 3) mem.plan = roll < sk.pass * 0.7 ? 'pass' : 'throw';
-    else if (roll < sk.pass) mem.plan = 'pass';
-    else if (roll < sk.pass + sk.dash) mem.plan = r() < 0.3 ? 'jumpdash' : 'dash';
+    else if (q.slot === 3) mem.plan = roll < pass * 0.7 ? 'pass' : 'throw';
+    else if (roll < pass) mem.plan = 'pass';
+    else if (roll < pass + sk.dash) mem.plan = r() < 0.3 ? 'jumpdash' : 'dash';
     else mem.plan = 'throw';
   }
-  // 약한 상대 쪽으로 조준
+  // 빈틈이 가장 큰 상대(가깝고 받기 어려운 상태) 쪽으로 조준
   const weak = pickTarget(m, q, 0, true);
-  const aimDy = weak && Math.abs(weak.y - q.y) > 50 ? Math.sign(weak.y - q.y) : 0;
+  const aimDy = weak && Math.abs(weak.y - q.y) > 50 * K ? Math.sign(weak.y - q.y) : 0;
   const late = b.holdT > HOLD_LIMIT - 50;
   if (late || q.brake > 0) {
     pad.throw = true;
@@ -91,8 +104,8 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
       // 던지기 전에 조금 앞으로
       if (q.slot < 3) {
         const [x0, x1] = infieldX(q.team);
-        const goal = q.team === 0 ? x1 - 90 : x0 + 90;
-        if (Math.abs(q.x - goal) > 30 && mem.wait % 40 < 25) pad.dx = Math.sign(goal - q.x);
+        const goal = q.team === 0 ? x1 - 90 * K : x0 + 90 * K;
+        if (Math.abs(q.x - goal) > 30 * K && mem.wait % 40 < 25) pad.dx = Math.sign(goal - q.x);
       } else {
         pad.dy = aimDy;
       }
@@ -106,11 +119,12 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
   const def = playerDef(q.id);
   if (q.dashT < 0 && q.jumpT < 0) {
     const [x0, x1] = infieldX(q.team);
-    const need = (def.step + 1) * STEP_TICKS * 6.5;
+    // 필살 걸음까지 달릴 거리 (+ 한 걸음 여유)
+    const need = (def.step + 1) * STEP_TICKS * dashSpeed(q.s);
     const backX = q.team === 0 ? Math.max(x0 + 10, x1 - need) : Math.min(x1 - 10, x0 + need);
     if ((q.x - backX) * fwd > 12) {
       pad.dx = -fwd;
-      pad.dy = Math.abs(q.y - 180) > 90 ? Math.sign(180 - q.y) : 0;
+      pad.dy = Math.abs(q.y - MIDY) > COURT.h / 4 ? Math.sign(MIDY - q.y) : 0;
       return pad;
     }
     if (mem.wait > 0) { mem.wait = Math.max(0, mem.wait - 3); return pad; }
@@ -136,7 +150,13 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
 
 /** 공이 이 선수에게 닿기까지 남은 틱 (대강) */
 function eta(b: Ball, f: Flight, q: Player): number {
-  if (!f.free && f.kind !== 'homing') return Math.max(0, f.T - f.t);
+  if (!f.free && f.kind !== 'homing') {
+    // 길을 따라 나는 공: 길이 끝나는 때와, 지금 빠르기로 몸(가슴 높이)에 닿는 때 중 이른 쪽 — 휘는 공은 길 끝보다 먼저 닿기도 한다
+    const [nx, ny, nz] = flightPos(f, Math.min(1, (f.t + 1) / f.T));
+    const v = Math.max(1, Math.sqrt((nx - b.x) ** 2 + (ny - b.y) ** 2 + (nz - b.z) ** 2));
+    const d = Math.sqrt((b.x - q.x) ** 2 + (b.y - q.y) ** 2 + (b.z - q.z - 30) ** 2);
+    return Math.max(0, Math.min(f.T - f.t, d / v));
+  }
   const v = Math.max(1, Math.sqrt(b.vx * b.vx + b.vy * b.vy));
   return Math.sqrt((b.x - q.x) ** 2 + (b.y - q.y) ** 2) / v;
 }
@@ -149,18 +169,21 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
   if (mem.seen !== f.id) {
     mem.seen = f.id;
     const sp = f.shot === 'special';
-    const catchP = sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.5 : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.7 : 1);
+    // 한 번 맞으면 탈락이라 받기를 더 자주 노린다 (CATCH_BOOST) — 그래도 85% 를 넘지 않는다
+    // 연장(서든 데스)에서는 받기를 덜 노린다 — 무승부로 끝나지 않게
+    const catchP = Math.min(0.85, (m.overtime ? 0.9 : CATCH_BOOST) * sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.5 + q.s.tuf * 0.05 : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.8 : 1));
     const low = f.kind === 'skip' || f.kind === 'crawl';
     const roll = r();
     if (f.target !== q.i) mem.act = r() < sk.dodge ? 'side' : 'none';
     else if (roll < catchP) mem.act = 'catch';
-    else if (roll < catchP + sk.dodge * 0.7) mem.act = low ? 'jump' : f.kind === 'drop' || f.kind === 'orbit' || r() < 0.55 ? 'side' : 'jump';
-    else mem.act = r() < 0.6 ? 'none' : 'catch';
+    // 피하기: 낮게 오는 공은 점프, 나머지는 옆으로 (가슴 높이 공은 점프로 못 넘는다)
+    else if (roll < catchP + sk.dodge * 0.7) mem.act = low ? 'jump' : 'side';
+    else mem.act = r() < 0.4 ? 'none' : 'catch';
     // 'catch' 인데 실력 밖이면 타이밍을 놓친다 (너무 이르게)
     mem.at = f.t + sk.react + Math.floor(r() * 4);
     mem.side = Math.abs(b.y - q.y) > 8 ? Math.sign(q.y - b.y) : r() < 0.5 ? -1 : 1;
-    if (q.y < 50) mem.side = 1;
-    if (q.y > 310) mem.side = -1;
+    if (q.y < COURT.h * 0.14) mem.side = 1;
+    if (q.y > COURT.h * 0.86) mem.side = -1;
     mem.aimStep = mem.act === 'catch' && roll >= catchP ? 1 : 0; // 1 = 놓칠 받기
   }
   if (f.t < mem.at) return pad;
@@ -194,34 +217,40 @@ function position(m: Match, q: Player, pad: Pad): Pad {
   const r = () => nextRand(m.airng);
   const holderP = b.mode === 'held' ? m.p[b.owner] : null;
   const oppHolds = holderP && holderP.team !== q.team;
-  if (mem.regoal <= 0 || (oppHolds && mem.regoal > 40)) {
+  // 상대가 공을 새로 잡으면 한 번만 자리를 다시 고른다. (예전에는 '상대가 공을 가짐 && regoal > 40' 이라
+  // 새 regoal(50~109)이 늘 40 을 넘어 매 틱 목표를 새로 뽑았다 → 공을 든 상대 앞에서 이리저리 안절부절)
+  const newHold = !!oppHolds && mem.oppPoss !== b.poss;
+  if (newHold) mem.oppPoss = b.poss;
+  if (mem.regoal <= 0 || newHold) {
     mem.regoal = 50 + Math.floor(r() * 60);
     if (q.slot === 3) {
       const opp = m.p.filter((o) => o.team !== q.team && o.slot < 3 && o.st !== 'out');
-      const avgY = opp.length ? opp.reduce((s, o) => s + o.y, 0) / opp.length : 180;
-      const xMid = q.team === 0 ? 900 : 300;
+      const avgY = opp.length ? opp.reduce((s, o) => s + o.y, 0) / opp.length : MIDY;
+      // 상대 코트 한가운데 x
+      const xMid = q.team === 0 ? COURT.mid + COURT.w / 4 : COURT.w / 4;
+      const spread = COURT.w * 0.3;
       const roll = r();
-      if (roll < 0.4) { mem.gx = xMid + (r() - 0.5) * 360; mem.gy = avgY < 180 ? COURT.h + 30 : -30; }
-      else if (roll < 0.75) { mem.gx = q.team === 0 ? COURT.w + 40 : -40; mem.gy = 60 + r() * 240; }
-      else { mem.gx = xMid + (r() - 0.5) * 360; mem.gy = avgY >= 180 ? COURT.h + 30 : -30; }
+      if (roll < 0.4) { mem.gx = xMid + (r() - 0.5) * spread; mem.gy = avgY < MIDY ? COURT.h + 30 : -30; }
+      else if (roll < 0.75) { mem.gx = q.team === 0 ? COURT.w + OUT_BACK : -OUT_BACK; mem.gy = COURT.h * (0.17 + r() * 0.66); }
+      else { mem.gx = xMid + (r() - 0.5) * spread; mem.gy = avgY >= MIDY ? COURT.h + 30 : -30; }
     } else {
       const [x0, x1] = infieldX(q.team);
       const back = q.team === 0 ? x0 : x1;
       const fwd = dirOf(q.team);
-      const lane = [70, 180, 290][q.slot];
-      let gx = back + fwd * (120 + r() * 220);
-      let gy = lane + (r() - 0.5) * 90;
+      const lane = LANES[q.slot];
+      let gx = back + fwd * (120 + r() * 220) * K;
+      let gy = lane + (r() - 0.5) * 90 * K;
       if (oppHolds && holderP) {
         if (holderP.slot === 3) {
           // 상대 외야가 뒤에서 노린다 → 가운데 쪽으로
-          gx = back + fwd * (300 + r() * 160);
+          gx = back + fwd * (300 + r() * 160) * K;
         } else {
-          gx = back + fwd * (60 + r() * 170);
+          gx = back + fwd * (60 + r() * 170) * K;
         }
-        if (Math.abs(gy - holderP.y) < 80) gy += gy < holderP.y ? -70 : 70;
+        if (Math.abs(gy - holderP.y) < 80 * K) gy += (gy < holderP.y ? -70 : 70) * K;
       }
       mem.gx = gx;
-      mem.gy = Math.max(20, Math.min(340, gy));
+      mem.gy = Math.max(20, Math.min(COURT.h - 20, gy));
     }
   }
   mem.regoal--;

@@ -1,6 +1,7 @@
 /**
  * 시아피구 데이터: 선수(십이지 13 + 요괴) 능력치 · 필살슛 · 리그 요괴 팀 · AI 성향 · 경기 숫자.
  * 능력치 4가지는 1~5, 십이지 · 고양이는 합이 모두 12 (PRD 4장). 숫자를 바꾸면 `npm run balance` 로 승률을 다시 본다.
+ * 체력은 없다: 내야 선수는 한 번 맞으면 바로 탈락 (받으면 산다). 예전 '체력' 칸은 '버티기'(센 공 받기)로 바뀌었다.
  */
 
 /** 필살슛이 날아가는 모양 (sim.ts flightOffset) */
@@ -16,8 +17,6 @@ export interface Special {
   effect: ShotEffect;
   /** 공 빠르기 배수 (기본 필살 속도 기준) */
   speed: number;
-  /** 피해 배수 (기본 필살 피해 기준) */
-  power: number;
   /** 날아가는 공의 색 (그림 꼬리 · 빛) */
   color: string;
   /** 짧은 설명 (선수 화면) */
@@ -25,14 +24,14 @@ export interface Special {
 }
 
 export interface Stats {
-  /** 힘: 피해 */
+  /** 힘: 던진 공 빠르기 */
   pow: number;
-  /** 빠르기: 달리기 · 공 속도 */
+  /** 빠르기: 걷기 · 달리기 */
   spd: number;
-  /** 받기: 받기 타이밍 여유 */
+  /** 받기: 받기 타이밍 여유 (모든 공) */
   cat: number;
-  /** 체력 */
-  hp: number;
+  /** 버티기: 센 공(달리기 슛 · 필살 · 대포)을 받을 때 여유가 덜 줄고 덜 밀린다 (예전 '체력' 자리) */
+  tuf: number;
 }
 
 export interface PlayerDef {
@@ -50,7 +49,7 @@ export interface PlayerDef {
   emoji: string;
 }
 
-const sp = (name: string, kind: ShotKind, effect: ShotEffect, color: string, desc: string, speed = 1, power = 1): Special => ({ name, kind, effect, speed, power, color, desc });
+const sp = (name: string, kind: ShotKind, effect: ShotEffect, color: string, desc: string, speed = 1): Special => ({ name, kind, effect, speed, color, desc });
 
 export const ZODIAC_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'] as const;
 export const CHAR_IDS = [...ZODIAC_IDS, 'cat'] as const;
@@ -70,7 +69,7 @@ export function unlockedByWins(wins: number): CharId[] {
 }
 
 const Z = (id: CharId, name: string, emoji: string, s: [number, number, number, number], step: number, a: Special, b: Special): PlayerDef => ({
-  id, name, emoji, art: 'zodiac', stats: { pow: s[0], spd: s[1], cat: s[2], hp: s[3] }, step, stepShot: a, jumpShot: b,
+  id, name, emoji, art: 'zodiac', stats: { pow: s[0], spd: s[1], cat: s[2], tuf: s[3] }, step, stepShot: a, jumpShot: b,
 });
 
 export const CHARS: Record<CharId, PlayerDef> = {
@@ -78,17 +77,17 @@ export const CHARS: Record<CharId, PlayerDef> = {
     sp('분신슛', 'decoy', 'none', '#7FD3FF', '공이 셋으로 보여요. 진짜는 하나!'),
     sp('찍찍 낙하슛', 'drop', 'none', '#9FE3FF', '높이 솟았다가 머리 위로 똑 떨어져요')),
   ox: Z('ox', '소', '🐮', [4, 1, 2, 5], 7,
-    sp('돌진 쇠뿔슛', 'cannon', 'none', '#9BE27A', '아주 무거운 직선. 받아도 크게 밀려나요', 0.95, 1.15),
+    sp('돌진 쇠뿔슛', 'cannon', 'none', '#9BE27A', '아주 무거운 직선. 받아도 크게 밀려나요', 0.95),
     sp('땅울림슛', 'drop', 'quake', '#C8A060', '땅에 꽂히며 옆 선수까지 흔들어요')),
   tiger: Z('tiger', '호랑이', '🐯', [5, 3, 2, 2], 6,
     sp('발톱 지그재그슛', 'zigzag', 'none', '#FFB347', '위아래로 꺾이며 날아가요'),
-    sp('포효슛', 'straight', 'stun', '#FF8A3C', '맞으면 오래 어질어질해요', 1.1)),
+    sp('포효슛', 'straight', 'stun', '#FF8A3C', '맞히면 둘레 선수까지 오래 어질어질해요', 1.1)),
   rabbit: Z('rabbit', '토끼', '🐰', [2, 4, 3, 3], 5,
     sp('달토끼 깡총슛', 'skip', 'none', '#FF9AD5', '땅을 두 번 튀어도 아파요. 점프로 피해요'),
     sp('보름달슛', 'lob', 'none', '#FFE680', '크게 솟았다 떨어져요')),
   dragon: Z('dragon', '용', '🐲', [4, 2, 2, 4], 6,
     sp('승천 물결슛', 'wave', 'none', '#6FE0C8', 'S자 물결로 날아가요'),
-    sp('여의주 폭발슛', 'straight', 'blast', '#5FC8FF', '맞은 자리에서 터져 옆 선수도 다쳐요')),
+    sp('여의주 폭발슛', 'straight', 'blast', '#5FC8FF', '맞은 자리에서 터져 옆 선수도 탈락!')),
   snake: Z('snake', '뱀', '🐍', [2, 3, 5, 2], 6,
     sp('뱀꼬리슛', 'crawl', 'none', '#C6EC6A', '땅을 기다가 바로 앞에서 튀어 올라요'),
     sp('똬리슛', 'orbit', 'none', '#A8D85A', '상대 둘레를 한 바퀴 돌고 맞혀요', 0.95)),
@@ -97,18 +96,18 @@ export const CHARS: Record<CharId, PlayerDef> = {
     sp('질풍슛', 'straight', 'pierce', '#FFF08A', '두 명을 연달아 맞히고 지나가요', 1.2)),
   sheep: Z('sheep', '양', '🐑', [2, 2, 4, 4], 6,
     sp('뭉게구름슛', 'float', 'none', '#D9C7FF', '느리게 둥둥 오다가 갑자기 빨라져요'),
-    sp('양털 폭신슛', 'lob', 'slow', '#F0E8FF', '맞으면 한동안 느려져요')),
+    sp('양털 폭신슛', 'lob', 'slow', '#F0E8FF', '맞히면 둘레 선수가 한동안 느려져요')),
   monkey: Z('monkey', '원숭이', '🐵', [3, 4, 3, 2], 5,
     sp('여의봉슛', 'pulse', 'none', '#FFA07A', '공이 커졌다 작아졌다 해서 받기 헷갈려요'),
     sp('분신 원숭이슛', 'kink', 'none', '#FFC08A', '공중에서 방향을 한 번 꺾어요')),
   rooster: Z('rooster', '닭', '🐔', [3, 3, 3, 3], 6,
-    sp('새벽 울림슛', 'straight', 'freeze', '#FF7A7A', '맞으면 옆 선수도 잠깐 멈춰요', 1.05),
+    sp('새벽 울림슛', 'straight', 'freeze', '#FF7A7A', '맞히면 옆 선수도 잠깐 멈춰요', 1.05),
     sp('회오리 날개슛', 'spiral', 'none', '#FFB0B0', '회오리처럼 돌며 날아가요')),
   dog: Z('dog', '개', '🐶', [2, 3, 2, 5], 6,
-    sp('추적슛', 'homing', 'none', '#E0B98A', '체력이 가장 적은 상대를 따라가요', 0.85),
+    sp('추적슛', 'homing', 'none', '#E0B98A', '빈틈이 가장 큰 상대를 따라가요', 0.85),
     sp('멍멍 연타슛', 'rapid', 'none', '#F0D0A0', '작은 공이 연달아 날아와요')),
   pig: Z('pig', '돼지', '🐷', [4, 2, 1, 5], 7,
-    sp('대포슛', 'cannon', 'none', '#FFB6C8', '크고 무거운 공. 받아도 조금 아파요', 0.9, 1.2),
+    sp('대포슛', 'cannon', 'none', '#FFB6C8', '크고 무거운 공. 받기 어렵고 받아도 한참 밀려나요', 0.9),
     sp('엉덩방아슛', 'drop', 'quake', '#FF9AB0', '높이 떠서 내리찍고 충격파!')),
   cat: Z('cat', '고양이', '🐱', [3, 4, 4, 1], 5,
     sp('번개 발톱슛', 'blink', 'none', '#FFE066', '중간에 사라졌다가 바로 앞에서 나타나요', 1.1),
@@ -118,7 +117,7 @@ export const CHARS: Record<CharId, PlayerDef> = {
 // ---------------------------------------------------------------- 요괴
 
 const Y = (id: string, name: string, img: string, s: [number, number, number, number], step: number, a: Special, b: Special): PlayerDef => ({
-  id, name, img, art: 'yokai', emoji: '👹', stats: { pow: s[0], spd: s[1], cat: s[2], hp: s[3] }, step, stepShot: a, jumpShot: b,
+  id, name, img, art: 'yokai', emoji: '👹', stats: { pow: s[0], spd: s[1], cat: s[2], tuf: s[3] }, step, stepShot: a, jumpShot: b,
 });
 
 /** 요괴 선수 (그림: 열두길 public/art) */
@@ -150,7 +149,7 @@ export const YOKAI: Record<string, PlayerDef> = {
   spirit2: Y('spirit2', '큰 숲 정령', 'e-spirit-elite', [4, 4, 3, 3], 5, sp('꽃보라슛', 'spiral', 'none', '#FF9FD0', '', 1.1), sp('나무뿌리슛', 'crawl', 'stun', '#8FD08F', '')),
   lynx2: Y('lynx2', '큰 살쾡이', 'e-lynx-elite', [5, 4, 2, 3], 5, sp('번개 발톱슛', 'blink', 'none', '#FFE060', '', 1.1), sp('맹수 덮치기슛', 'drop', 'stun', '#E0A040', '')),
   gumiho: Y('gumiho', '구미호', 'b-gumiho', [5, 4, 3, 4], 5, sp('아홉 꼬리 분신슛', 'decoy', 'none', '#FF70B0', '', 1.15), sp('여우 구슬 폭발슛', 'kink2', 'blast', '#FF4090', '')),
-  yeomra: Y('yeomra', '염라대왕', 'b-yeomra', [5, 3, 4, 5], 6, sp('저승 심판슛', 'homing', 'none', '#FF5050', '', 1.05), sp('지옥불 폭발슛', 'drop', 'blast', '#FF3030', '', 1, 1.1)),
+  yeomra: Y('yeomra', '염라대왕', 'b-yeomra', [5, 3, 4, 5], 6, sp('저승 심판슛', 'homing', 'none', '#FF5050', '', 1.05), sp('지옥불 폭발슛', 'drop', 'blast', '#FF3030', '')),
   reaper: Y('reaper', '저승사자', 'b-reaper', [5, 4, 3, 3], 6, sp('명부슛', 'blink', 'none', '#B0B0D0', '', 1.15), sp('저승길슛', 'orbit', 'stun', '#9090B0', '')),
   tiger2: Y('tiger2', '장산범', 'b-jangsanbeom', [5, 4, 3, 4], 6, sp('흰 털 회오리슛', 'spiral', 'none', '#F0F0F0', '', 1.15), sp('산울림슛', 'straight', 'freeze', '#D0D0E0', '', 1.2)),
 };
@@ -192,7 +191,7 @@ export const AI_LEVEL: Record<Level, AiSkill> = {
 export const AI_MATE: AiSkill = { react: 12, catchSkill: 0.45, dodge: 0.5, special: 0.4, dash: 0.5, pass: 0.2, hold: 30 };
 
 /** 팀 특성 (리그 요괴 팀) */
-export type TeamTrait = 'none' | 'regen' | 'revive' | 'catcher' | 'specials' | 'fastball' | 'passer' | 'boss';
+export type TeamTrait = 'none' | 'slippery' | 'revive' | 'catcher' | 'specials' | 'fastball' | 'passer' | 'boss';
 
 export interface LeagueTeam {
   name: string;
@@ -209,7 +208,7 @@ export interface LeagueTeam {
 export const LEAGUE: readonly LeagueTeam[] = [
   { name: '꼬마 도깨비단', desc: '느리고 단순해요. 연습 상대', members: ['imp', 'acorn', 'mud', 'club'], trait: 'none', ai: { react: 8, catchSkill: -0.12, special: -0.1, dash: -0.15 }, emoji: '👺' },
   { name: '도깨비불단', desc: '공이 빨라요. 필살슛은 거의 안 써요', members: ['wisp', 'wisp2', 'firecart', 'bomber'], trait: 'fastball', ai: { special: -0.2, dash: -0.2 }, emoji: '🔥' },
-  { name: '물귀신단', desc: '체력이 조금씩 차올라요', members: ['water', 'catfish', 'toad', 'ferryman'], trait: 'regen', ai: {}, emoji: '💧' },
+  { name: '물귀신단', desc: '미끌미끌 몸을 잘 피해요', members: ['water', 'catfish', 'toad', 'ferryman'], trait: 'slippery', ai: { dodge: 0.2 }, emoji: '💧' },
   { name: '여우불단', desc: '패스로 흔들고 외야 공격이 날카로워요', members: ['fox', 'lynx', 'fox2', 'spirit'], trait: 'passer', ai: { pass: 0.3 }, emoji: '🦊' },
   { name: '해골 병사단', desc: '쓰러져도 한 명은 한 번 되살아나요', members: ['skeleton', 'skeleton2', 'shade', 'sleeper'], trait: 'revive', ai: {}, emoji: '💀' },
   { name: '수문장단', desc: '받기를 아주 잘해요', members: ['guard', 'guard2', 'yaksha', 'bamboo'], trait: 'catcher', ai: { catchSkill: 0.18 }, emoji: '🛡️' },
@@ -251,14 +250,24 @@ export const SPECIAL_WINDOW = 6;
 export const FREEZE_FULL = 48;
 export const FREEZE_SHORT = 18;
 
-/** 코트 (세계 좌표): x 0~1200 (가운데 선 600), y 0~360 (0 = 먼 쪽). 바깥 벽 */
-export const COURT = { w: 1200, h: 360, mid: 600, wallX0: -90, wallX1: 1290, wallY0: -70, wallY1: 430 } as const;
+/**
+ * 코트 (세계 좌표): x 0~780 (가운데 선 390), y 0~234 (0 = 먼 쪽). 바깥 벽.
+ * 예전 1200×360 을 COURT_K 배로 줄였다 — 선수 몸(키 90 · 맞는 범위)은 그대로라 화면에서 선수가 1.5배쯤 크게 보인다.
+ * 코트 안 자리 · 거리(AI 자리, 공 궤적 너비 …)는 모두 COURT 나 COURT_K 에서 셈한다.
+ */
+export const COURT_K = 0.65;
+/** 달리기 · 공 · 패스 빠르기 배수: 코트와 거의 같이 줄여서 필살 걸음 거리 · 공이 날아오는 시간(틱)이 예전과 비슷하게 */
+export const SPEED_K = 0.68;
+/** 걷기 · 밀려나기 배수: 몸 크기(맞는 범위)는 그대로라 거의 줄이지 않는다 — 옆으로 비켜 피하기가 예전만큼 되게 */
+export const WALK_K = 0.9;
+export const COURT = { w: 780, h: 234, mid: 390, wallX0: -70, wallX1: 850, wallY0: -56, wallY1: 290 } as const;
 
 /** 능력치 → 실제 값 */
-export const maxHp = (s: Stats) => 48 + s.hp * 12;
-export const walkSpeed = (s: Stats) => 2.3 + s.spd * 0.25;
-export const dashSpeed = (s: Stats) => 5.2 + s.spd * 0.35;
+export const walkSpeed = (s: Stats) => (2.3 + s.spd * 0.25) * WALK_K;
+export const dashSpeed = (s: Stats) => (5.2 + s.spd * 0.35) * SPEED_K;
 /** 받기 여유 (틱) */
 export const catchWindow = (s: Stats) => 7 + s.cat * 2;
-export const throwSpeed = (s: Stats) => 10 + s.spd * 0.5;
-export const baseDamage = (s: Stats) => 8 + s.pow * 2.4;
+/** 던진 공 빠르기: 힘이 크고, 빠르기가 조금 더한다 */
+export const throwSpeed = (s: Stats) => (9.8 + s.pow * 0.35 + s.spd * 0.15) * SPEED_K;
+/** 센 공(필살)을 받을 때 받기 여유를 나누는 수: 버티기 1 → 2.7, 5 → 1.9 (예전엔 모두 2.5) */
+export const strongDiv = (s: Stats) => 2.9 - s.tuf * 0.2;

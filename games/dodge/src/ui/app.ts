@@ -124,7 +124,7 @@ export function startApp(ctx: AppCtx) {
       <div class="optrow"><span>왼손잡이 (좌우 바꾸기)</span>${seg('lefty', [['false', '끔'], ['true', '켬']])}</div>
       <div class="optrow"><span>📳 진동</span>${seg('vibrate', [['true', '켬'], ['false', '끔']])}</div>
       <div class="popbtns"><button class="btn" id="oSound">🎵 소리 설정</button><button class="btn primary" id="oClose">닫기</button></div>
-      <p class="hint">PC: 방향키 · J 던지기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤</p>`);
+      <p class="hint">PC: 방향키 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤</p>`);
     for (const s of $('pop').querySelectorAll<HTMLElement>('.seg')) {
       s.onclick = (e) => {
         const b = (e.target as HTMLElement).closest('button');
@@ -214,7 +214,8 @@ export function startApp(ctx: AppCtx) {
       }
     }
     $('tmInfo').innerHTML = `<h3>${d.emoji} ${d.name} <small>필살 걸음 ${d.step}걸음</small></h3>
-      ${bar('힘', s.pow)}${bar('빠르기', s.spd)}${bar('받기', s.cat)}${bar('체력', s.hp)}
+      ${bar('힘', s.pow)}${bar('빠르기', s.spd)}${bar('받기', s.cat)}${bar('버티기', s.tuf)}
+      <p class="hint stathint">한 번 맞으면 탈락! 힘 = 공 빠르기 · 빠르기 = 달리기 · 받기 = 받기 여유 · 버티기 = 센 공(달리기 슛 · 필살) 받기</p>
       <div class="shot"><b>🏃 ${d.stepShot.name}</b><br/><em>${d.step}걸음째에 던지기 —</em> ${d.stepShot.desc}</div>
       <div class="shot"><b>🦘 ${d.jumpShot.name}</b><br/><em>달리다 점프, 가장 높을 때 던지기 —</em> ${d.jumpShot.desc}</div>${lock}`;
     const bc = document.getElementById('buyCat');
@@ -351,8 +352,8 @@ export function startApp(ctx: AppCtx) {
     const won = e.winner === side;
     const draw = e.winner === -1;
     const mvp = mvpOf(m, side);
-    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.slot === 3 ? ' (외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? '-' : q.st === 'out' ? '탈락' : `${q.hp}`}</td></tr>`).join('');
-    const why = e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수 · 체력으로' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : '';
+    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.slot === 3 ? ' (외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? '-' : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
+    const why = e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : '';
     const notes: string[] = [];
     let next = '';
     if (rc.kind === 'league') {
@@ -371,7 +372,7 @@ export function startApp(ctx: AppCtx) {
     const champ = rc.kind === 'league' && won && rc.stage === 8;
     pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
       <p class="hint">${esc(why)}</p>
-      <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>체력</th></tr>${rows}</table>
+      <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
       <div class="popbtns">${next}<button class="btn ${next ? '' : 'primary'}" id="rAgain">${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button><button class="btn" id="rHome">메인으로</button></div></div>`);
     const nx = document.getElementById('rNext');
@@ -488,7 +489,9 @@ export function startApp(ctx: AppCtx) {
       : '<div class="panel pcard empty">상대를 기다리는 중…<br/>🔗 링크를 보내 친구를 불러요</div>');
     $('rmCards').innerHTML = `${card(ps[0], 0)}<span class="vsmark">VS</span>${card(ps[1], 1)}`;
     $('rmReady').textContent = r.meta.ready ? '준비 취소' : '준비';
-    $('rmNote').textContent = `방 코드 ${r.code} · 둘 다 [준비]를 누르면 시작해요`;
+    $('rmNote').textContent = r.otherVersion
+      ? '두 기기의 게임 판이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요'
+      : `방 코드 ${r.code} · 둘 다 [준비]를 누르면 시작해요`;
   }
   $('rmReady').onclick = () => {
     if (!room) return;
