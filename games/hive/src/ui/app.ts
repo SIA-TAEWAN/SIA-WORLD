@@ -380,7 +380,7 @@ export function startApp(opts: AppOpts) {
       } else if (saved) { clearResume(lsStore, resumeWho(r)); stale = !r.league; }
     }
     const lr = r.league ? (r as LeagueStart) : null;
-    if (lr) { leagueAt = lr.resume ? Math.min(Date.now(), lr.startedAt) : Date.now(); leagueStop = null; clockText = ''; }
+    if (lr) { leagueAt = Math.min(Date.now(), lr.startedAt || Date.now()); leagueStop = null; clockText = ''; }
     lastResult = null; fx.clear(); timers.length = 0;
     snapVisual();
     phase = 'play'; busy = false;

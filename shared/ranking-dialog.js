@@ -153,7 +153,7 @@ const BOX_INFO = { label: '📦 상자', note: '깬 판 수 순 (같으면 먼�
 const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼저 달성한 사람이 위)';
 /** 시아트래픽: 시아상자와 같은 모양 (146_traffic.sql 의 traffic_ranking · traffic_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
 const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
-/** 시아벌집: 시아상자와 같은 모양 (20261208030031_hive.sql 의 hive_ranking · hive_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
+/** 시아벌집: 시아상자와 같은 모양 (20261208035024_hive.sql 의 hive_ranking · hive_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
 const HIVE_INFO = { label: '🐝 벌집', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 /**
  * 시아산책: 모험 총점(판마다 최고 점수의 합) · 끝없는 산책 최고 거리(m), 전체 · 이번 주(월요일 시작) 따로

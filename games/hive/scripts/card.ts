@@ -2,7 +2,7 @@
 // npm run dev 뒤 http://localhost:5317/games/hive/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음, 제목이 'ready' 가 되면).
 // 벌집 판 위에서 호랑이가 회오리 베기로 둘레 요괴 셋을 한꺼번에 베는 모습. 바닥은 열두길 호랑이 고개 바닥 그림.
 import { COLOR, css } from '../../../shared/theme.js';
-import { drawFoe, drawHero, drawPop, drawSlash, floorImg, onArtLoad, preload } from '../src/ui/art.ts';
+import { drawFoe, drawHero, drawSlash, floorImg, onArtLoad, preload } from '../src/ui/art.ts';
 import { center, layoutOf } from '../src/ui/geom.ts';
 import { paintTile, rr, THEMES, type TileKind } from '../src/ui/themes.ts';
 

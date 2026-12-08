@@ -554,3 +554,37 @@ begin
   return n;
 end $$;
 revoke all on function public._ach_firsts(uuid) from public, anon, authenticated;
+
+-- ---------- 퍼즐 주간리그 관리자 '자동' 되돌리기 (← 20261207094056_puzzle_league.sql) ----------
+-- 누가 이미 시작한 주에 '끄기 → 자동' 으로 돌리면, 고르기 목록에 벌집이 늘어 해시가 다른 게임을 골라도 그 주 게임을 그대로 둔다
+-- (전에는 'league started' 로 막혔다. 관리자가 직접 다른 게임을 고르는 것은 그대로 막는다)
+create or replace function public.set_puzzle_league_game(p_value text) returns text
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); wk date := public._league_week(public._kst_today()); g text; cur_game text; how text;
+begin
+  if me is null then raise exception 'need login'; end if;
+  if not exists (select 1 from public.profiles where id = me and is_admin) then raise exception 'not admin'; end if;
+  if p_value is null or not (p_value = any (array['auto', 'off'] || public._pleague_games())) then raise exception 'bad value'; end if;
+  perform pg_advisory_xact_lock(hashtext('pleague:' || wk::text));
+  perform public._pleague_now();  -- 이번 주 줄을 만들어 둔다
+  if p_value <> 'off' then
+    g := case when p_value = 'auto'
+      then public._pleague_pick(wk, (select w.game from public.pleague_weeks w where w.week = wk - 7)) else p_value end;
+    how := case when p_value = 'auto' then 'auto' else 'admin' end;
+    select w.game into cur_game from public.pleague_weeks w where w.week = wk and w.settled_at is null for update;
+    if cur_game is not null and cur_game is distinct from g
+       and exists (select 1 from public.pleague_entries where week = wk) then
+      -- 자동으로 되돌릴 때는 이미 시작한 주의 게임을 그대로 둔다 (고르기 목록이 바뀌어 해시가 다른 게임을 골라도)
+      if p_value = 'auto' then g := cur_game; how := (select w.picked_by from public.pleague_weeks w where w.week = wk);
+      else raise exception 'league started'; end if;
+    end if;
+    update public.pleague_weeks set game = g, stage = public._pleague_stage(g, wk), seed = public._pleague_seed(g, wk), picked_by = how
+      where week = wk and settled_at is null;
+  end if;
+  insert into public.app_settings (key, value, updated_at, updated_by)
+  values ('puzzle_league_game', to_jsonb(case when p_value = 'off' then 'off' else 'auto' end), now(), me)
+  on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = me;
+  return p_value;
+end $$;
+revoke all on function public.set_puzzle_league_game(text) from public, anon;
+grant execute on function public.set_puzzle_league_game(text) to authenticated;

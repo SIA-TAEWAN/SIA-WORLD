@@ -8,7 +8,7 @@ import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/hive/
 export type { MissionView };
 
 /**
- * 시아벌집 서버 통신 (PRD 9, 20261208030031_hive.sql · hive-finish). 화면은 이 파일의 HiveApi 만 쓴다.
+ * 시아벌집 서버 통신 (PRD 9, 20261208035024_hive.sql · hive-finish). 화면은 이 파일의 HiveApi 만 쓴다.
  *
  *   getApi(local, uid, opts?)            → HiveApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
  *   api.state()                          → HiveInfo   { stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin, pending, lost }
@@ -107,7 +107,7 @@ export interface LeagueResult {
 export interface RunReport {
   run: string;
   stage: number;
-  /** 'u' 'd' 'l' 'r' 문자열 */
+  /** '12a,5c,…' 출발 칸 번호 + 방향 글자 a~f, 쉼표로 잇는다 (logOf) */
   log: string;
   rules: number;
   levels: number;
@@ -166,7 +166,7 @@ export interface HiveApi {
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
-/** 상식 검사: 턴 수 × 0.3초보다 빨리 깰 수 없다 (서버 20261208030031_hive.sql 의 _hive_const 와 같이 고친다 — tests/sql.test.ts) */
+/** 상식 검사: 턴 수 × 0.3초보다 빨리 깰 수 없다 (서버 20261208035024_hive.sql 의 _hive_const 와 같이 고친다 — tests/sql.test.ts) */
 export const LIMITS = { secPerTurn: SEC_PER_TURN, maxHours: 24 } as const;
 /** 안 끝난 같은 판을 다시 주는 때 (서버 hive_start 의 12시간과 같다. 다시 준 판도 maxHours 까지 넉넉히 남게) */
 export const REUSE_HOURS = 12;
@@ -337,7 +337,7 @@ export interface ServerClient {
 /** 서버가 일부러 거절한 까닭 — 다시 보내도 소용없다 */
 const REJECTS = [
   'game closed', 'already finished', 'too fast', 'too late', 'no run', 'old rules', 'new levels', 'wrong stage', 'no level',
-  'after solved', 'not solved', 'not admin', 'all cleared', 'not owned', 'bad ',
+  'after solved', 'after lost', 'not solved', 'not admin', 'all cleared', 'not owned', 'bad ',
 ];
 export const rejectOf = (msg: string): string | null => {
   const w = REJECTS.find(x => msg.includes(x));

@@ -270,6 +270,6 @@ function fingerprint(count: number) {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   return `${s.length}:${h.toString(16)}`;
 }
-const FINGERPRINT_120 = 'TODO';
+const FINGERPRINT_120 = '8634:7170bbae';
 // 사용하지 않는 이름 경고 막기
 void isFoe; void ([] as HiveState[]);
