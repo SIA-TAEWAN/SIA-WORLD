@@ -1,8 +1,8 @@
 /** 화면 조각 (main.ts · duo/ui.ts 공용): 메뉴 · 알림 · 창 · 그림 주소 */
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const shared = (p: string) => new URL(`../../shared/${p}`, document.baseURI).href;
-export const face = (id: string) => shared(`images/zodiac/face/${id}.png`);
-export const full = (id: string) => shared(`images/zodiac/full/${id}.png`);
+export const face = (id: string) => shared(`images/zodiac/face/${id}.webp`);
+export const full = (id: string) => shared(`images/zodiac/full/${id}.webp`);
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** 다른 기기가 보낸 값(캐릭터 id 등) 중 아는 것만 — 모르면 fallback (그림 주소 · 이름 표시용) */
 export const known = <T extends string>(id: unknown, list: readonly T[], fallback: T): T =>

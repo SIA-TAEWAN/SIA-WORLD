@@ -337,7 +337,7 @@ export const volleyRate = (wins, losses) => (wins + losses > 0 ? `${Math.round((
 // 십이지 12 + 고양이
 const ZODIAC = ALL_CHARACTER_IDS;
 /** 캐릭터 얼굴 그림 (shared/images/zodiac/face) */
-const faceUrl = (id) => new URL(`images/zodiac/face/${ZODIAC.includes(id) ? id : 'tiger'}.png`, import.meta.url).href;
+const faceUrl = (id) => new URL(`images/zodiac/face/${ZODIAC.includes(id) ? id : 'tiger'}.webp`, import.meta.url).href;
 
 /**
  * 시아배구 랭킹 (volleyball_ranking 뷰: 승수 → 승률 → 먼저 달성한 순).

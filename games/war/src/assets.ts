@@ -162,8 +162,8 @@ export function preloadWar(ids: string[]): void {
 }
 
 /** HAPPY WORLD 공용 캐릭터 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일, 메뉴 화면 DOM 용) */
-export const fullUrl = memo((id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href);
-export const faceUrl = memo((id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href);
+export const fullUrl = memo((id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href);
+export const faceUrl = memo((id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href);
 
 // ---------- 흰 그림을 진영 색으로 (multiply) ----------
 

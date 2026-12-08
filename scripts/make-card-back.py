@@ -74,4 +74,5 @@ def back(pattern, R=104, soft=255):
     paw(d, cx, cy + 4 * k, (R * 1.28) * k, PAW, OUTLINE, 6 * k)
     return img.resize((W, H), Image.LANCZOS)
 
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/cards/back.png (scripts/check-webp.mjs 가 확인)
 back('diamonds', R=104, soft=150).save(os.path.join(REPO, 'shared', 'images', 'cards', 'back.png'))

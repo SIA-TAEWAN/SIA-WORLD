@@ -8,6 +8,8 @@ for f in shared/*.js; do node --check "$f" || exit 1; done
 node --check sw.js
 # 새 게임 등록에서 빠진 곳 (묶음 · 채널 · 랭킹 탭 · game_open · E2E · 배경음 · PWA · CLAUDE.md)
 node scripts/check-games.mjs
+# 공용 그림 PNG 옆의 webp (실행 중에는 webp 를 받는다): 있는지 · 크기 같은지 · PNG 만 다시 그리지 않았는지
+node scripts/check-webp.mjs
 # 마이그레이션 파일 이름 (시각 이름 · 같은 판본 두 개 없음)
 node scripts/check-migrations.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }

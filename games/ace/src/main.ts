@@ -55,8 +55,8 @@ const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, 
 let dailyInfo: DailyToday | null = null;
 
 const LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
-const face = (id: string) => shared(`images/zodiac/face/${id}.png`);
-const full = (id: string) => shared(`images/zodiac/full/${id}.png`);
+const face = (id: string) => shared(`images/zodiac/face/${id}.webp`);
+const full = (id: string) => shared(`images/zodiac/full/${id}.webp`);
 const shipArt = (id: string) => new URL(`art/ship-${id}.webp`, location.href).href;
 const floorArt = (f: string) => new URL(`art/${f}.webp`, location.href).href;
 const REASON: Record<string, string> = {

@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { BUILDING, BUILDINGS, isGift, isMonument, type BuildingType } from '../data/buildings';
 import { COLOR, MATGO, RACE, ROULETTE, TABLE } from '../theme';
-import { BUBBLE_RES, ripeKey, texKey } from './art-files';
+import { ART_SET, BUBBLE_RES, ripeKey, texKey } from './art-files';
 // 그림 파일 목록 · 이름은 Phaser 없이 쓸 수 있게 art-files.ts 에 있다 (main.ts 가 로그인 · 마을 읽기를 기다리는 동안 미리 받는다)
-export { ART_FILES, BUBBLE_RES, ripeKey, texKey } from './art-files';
+export { ART_FILES, ART_SET, BUBBLE_RES, artFileUrl, ripeKey, texKey } from './art-files';
 
 /**
  * 그림 파일 (SpriteCook, public/art/<이름>.png): 장면이 먼저 불러오고, 못 불러온 이름만 아래 코드 그림으로 채운다.
@@ -829,18 +829,46 @@ function makeSideWalls(scene: Phaser.Scene, files: Set<string>) {
   }
 }
 
+/** 건물 그림 이름 → 코드 그림 (크기 · 그리기). 이름마다 처음 것 하나 (모습이 하나인 건물은 1 · 2 · 3 이 같은 이름) */
+let codeArt: Map<string, { w: number; h: number; draw: (g: G) => void }> | null = null;
+function codeArtOf(key: string) {
+  if (!codeArt) {
+    const m = new Map<string, { w: number; h: number; draw: (g: G) => void }>();
+    const put = (k: string, w: number, h: number, draw: (g: G) => void) => void (m.has(k) || m.set(k, { w, h, draw }));
+    let gifts = 0;
+    for (const d of BUILDINGS) {
+      const sz = texSize(d.w, d.h);
+      const main = MAIN[d.id];
+      if (main) for (const look of [1, 2, 3]) put(texKey(d.id, look), sz.w, sz.h, (g) => main(g, look));
+      if (d.id === 'melon') for (const look of [1, 2, 3]) put(ripeKey(d.id, look), sz.w, sz.h, (g) => drawMelon(g, look, true));
+      else if (isGift(d.id)) {
+        const i = gifts++;
+        put(texKey(d.id, 1), sz.w, sz.h, (g) => drawGift(g, i));
+      } else if (isMonument(d.id)) put(texKey(d.id, 1), sz.w, sz.h, (g) => MON[d.id]?.(g));
+      else put(texKey(d.id, 1), sz.w, sz.h, (g) => DECO[d.id]?.(g));
+    }
+    codeArt = m;
+  }
+  return codeArt.get(key);
+}
+
+/** 그림 파일 대신 쓰는 건물의 코드 그림을 텍스처 이름 as 로 만든다 (그림 파일을 아직 못 받았거나 못 불러왔을 때). 건물 그림이 아니면 false */
+export function makeFallback(scene: Phaser.Scene, key: string, as: string): boolean {
+  const c = codeArtOf(key);
+  if (!c) return false;
+  make(scene, as, c.w, c.h, c.draw);
+  return true;
+}
+
+/**
+ * 장면이 쓰는 코드 그림 텍스처를 만든다. 그림 파일이 있는 건물(ART_SET)은 여기서 만들지 않는다 — 장면이 처음에 받은 것은 파일 그대로,
+ * 아직 받지 않은 것 · 못 불러온 것은 쓰는 순간 VillageScene.artKey 가 makeFallback 으로 다른 이름(fb:…)에 만든다
+ */
 export function makeTextures(scene: Phaser.Scene, files: Set<string> = new Set()) {
-  let gifts = 0;
   for (const d of BUILDINGS) {
-    const sz = texSize(d.w, d.h);
-    const main = MAIN[d.id];
-    if (main) for (const look of [1, 2, 3]) make(scene, texKey(d.id, look), sz.w, sz.h, (g) => main(g, look));
-    if (d.id === 'melon') for (const look of [1, 2, 3]) make(scene, ripeKey(d.id, look), sz.w, sz.h, (g) => drawMelon(g, look, true));
-    else if (isGift(d.id)) {
-      const i = gifts++;
-      make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => drawGift(g, i));
-    } else if (isMonument(d.id)) make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => MON[d.id]?.(g));
-    else make(scene, texKey(d.id, 1), sz.w, sz.h, (g) => DECO[d.id]?.(g));
+    for (const look of [1, 2, 3]) {
+      for (const k of [texKey(d.id, look), ripeKey(d.id, look)]) if (!ART_SET.has(k)) makeFallback(scene, k, k);
+    }
   }
   makeSideWalls(scene, files);
   for (const w of [1, 2]) {

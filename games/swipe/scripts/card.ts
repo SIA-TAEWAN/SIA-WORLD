@@ -1,5 +1,6 @@
 // 로비 카드 그림 만들기 (shared/images/card-swipe.png, 640×400).
 // npm run dev 뒤 http://localhost:5304/games/swipe/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음).
+// 저장한 뒤 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-swipe.png — 로비는 같은 이름 .webp 를 받는다 (scripts/check-webp.mjs 가 확인).
 // 시아블록 카드처럼: 정령 마당 숲 배경 + 크림 판 안의 밤하늘 4×4 판 + 정령 숫자 타일, 위에 '1 + 2 = 3' 으로 미끄러지는 타일.
 import * as SPR from '../../pang/src/game/spirits.js';
 import * as PangScene from '../../pang/src/ui/scene.js';

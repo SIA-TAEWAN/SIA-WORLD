@@ -121,7 +121,7 @@ function streakCut(text: string, avatar: string) {
     if (!el) return stopCutinTimer();
     if (document.querySelector('.modal .result')) return;
     stopCutinTimer();
-    el.innerHTML = `<div><img src="${new URL(`shared/images/zodiac/full/${avatar}.png`, worldRoot()).href}" alt=""/><span>${esc(text)}</span></div>`;
+    el.innerHTML = `<div><img src="${new URL(`shared/images/zodiac/full/${avatar}.webp`, worldRoot()).href}" alt=""/><span>${esc(text)}</span></div>`;
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');

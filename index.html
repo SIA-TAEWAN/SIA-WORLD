@@ -339,7 +339,7 @@
   </div>
   <div id="login-view" class="auth-wrap hidden">
     <form class="auth-card" id="login-form" novalidate>
-      <div class="brand"><img src="shared/images/zodiac/full/cat.png" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>로그인하고 친구들과 놀아요</p></div>
+      <div class="brand"><img src="shared/images/zodiac/full/cat.webp" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>로그인하고 친구들과 놀아요</p></div>
       <label class="field"><span>아이디</span>
         <input id="li-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" /></label>
       <label class="field"><span>비밀번호</span>
@@ -357,7 +357,7 @@
   <!-- 회원가입 -->
   <div id="signup-view" class="auth-wrap hidden">
     <form class="auth-card" id="signup-form" novalidate>
-      <div class="brand"><img src="shared/images/zodiac/full/rabbit.png" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>회원가입</p></div>
+      <div class="brand"><img src="shared/images/zodiac/full/rabbit.webp" alt="" /><h1>HAPPY <b>WORLD</b></h1><p>회원가입</p></div>
       <label class="field" data-f="loginId"><span>아이디 (영문 소문자·숫자 4~16자)</span>
         <input id="su-id" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16" />
         <p class="msg"></p></label>
@@ -416,7 +416,7 @@
       </section>
       <p class="note" id="w-note"></p>
       <section class="cat-card hidden" id="cat-card" aria-labelledby="cat-title">
-        <img src="./shared/images/zodiac/full/cat.png" alt="고양이 야옹이" width="92" height="113" />
+        <img src="./shared/images/zodiac/full/cat.webp" alt="고양이 야옹이" width="92" height="113" />
         <div class="txt">
           <span class="tag">13번째 대원</span>
           <h3 id="cat-title">고양이 야옹이</h3>
@@ -495,7 +495,7 @@
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
       changeNickname, changePassword, adminListAccounts, adminResetPassword,
     } from './shared/auth.js';
-    import { GAMES, GROUPS, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
+    import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
     import { supabase } from './shared/supabase.js';
     import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
@@ -875,7 +875,7 @@
       collage.className = `collage n${pics.length}`;
       collage.append(...pics.map((g) => {
         const img = document.createElement('img');
-        img.src = g.image; img.alt = ''; img.loading = 'lazy';
+        img.src = cardImage(g); img.onerror = () => { img.onerror = null; img.src = g.image; }; img.alt = ''; img.loading = 'lazy';
         return img;
       }));
       const info = document.createElement('div');
@@ -928,7 +928,7 @@
           a.href = g.path;
           a.addEventListener('click', () => markSeen([g.id]));
           const img = document.createElement('img');
-          img.src = g.image; img.alt = ''; img.loading = 'lazy';
+          img.src = cardImage(g); img.onerror = () => { img.onerror = null; img.src = g.image; }; img.alt = ''; img.loading = 'lazy';
           const info = document.createElement('div');
           info.className = 'gi';
           const h = document.createElement('h3'); h.textContent = g.name;

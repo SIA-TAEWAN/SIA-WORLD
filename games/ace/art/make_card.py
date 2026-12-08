@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 ART = HERE.parent / 'public' / 'art'
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-ace.png (scripts/check-webp.mjs 가 확인)
 OUT = HERE.parent.parent.parent / 'shared' / 'images' / 'card-ace.png'
 W, H = 640, 400
 INK = (42, 26, 16)

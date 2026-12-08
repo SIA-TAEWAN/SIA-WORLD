@@ -3,7 +3,7 @@
  * 처음 → 영웅 고르기 → 지도 ↔ 칸(전투·보상·상점·쉼터·보물·이야기) → 막 보스 → 결과.
  * 판 상태는 규칙 코드(apply)만 바꾼다. 칸에 들어갈 때마다(전투 밖의 입력마다) 기기에 자동 저장 — 전투 중에 끄면 그 전투 처음부터.
  */
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import {
   CARDS,
   ENEMIES,
@@ -47,8 +47,8 @@ import {
 import { DEV_ACT, DEV_ELITES, DEV_ENDING, DEV_FOES, DEV_GOLD, DEV_HERO, DEV_KIND, DEV_RELICS, DEV_RESET, DEV_SEED, LOCAL_MODE } from '../net/local';
 import { ApiError, createApi, friendly, type CardApi, type CardState, type FinishResult, type ServerRun } from '../net/api';
 import { loadCharacters, loadSound, openWorldRanking, worldHome, worldSupabase, type SoundModule, type WorldUser } from '../net/world';
-import { BattleScene, H, W, type BattleHooks } from '../scenes/BattleScene';
-import { RES } from '../scenes/art';
+import type { BattleHooks, BattleScene } from '../scenes/BattleScene';
+import { H, RES, W } from '../scenes/consts';
 import { MAP_NODE_FRAME, artState, artUrl, hasArt } from '../art';
 import { artImg, cardHtml, keywordsHtml, potionHtml, potionIcon, relicHtml, relicIcon } from './cards';
 import { addToCodex, loadCodex, saveCodex } from './codex';
@@ -110,8 +110,8 @@ function bgm(scene: BgmScene) {
   }
 }
 const worldRoot = () => new URL('../../', document.baseURI);
-const heroImg = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
-const heroFace = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+const heroImg = (id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href;
+const heroFace = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 
 export function toast(text: string, ms = 1800) {
   const el = document.createElement('div');
@@ -398,8 +398,31 @@ export function showFirst() {
   showTitle();
 }
 
+/** 전투 화면 묶음 (Phaser + BattleScene) — 메뉴 화면 번들에서 빼고 전투를 열 때 받는다 (scenes/engine.ts) */
+type EngineModule = typeof import('../scenes/engine');
+let engineMod: EngineModule | null = null;
+let engineLoad: Promise<EngineModule> | null = null;
+/** 전투 묶음 받기 (한 번만. 실패하면 다음에 다시 시도) */
+function loadEngine(): Promise<EngineModule> {
+  engineLoad ??= import('../scenes/engine').then(
+    (m) => (engineMod = m),
+    (e) => {
+      engineLoad = null;
+      throw e;
+    },
+  );
+  return engineLoad;
+}
+/** 처음 화면이 뜬 뒤 한가할 때 전투 묶음을 미리 받아 둔다 (첫 화면은 기다리지 않고, 전투는 바로) */
+function prefetchEngine() {
+  if (engineMod || engineLoad) return;
+  setTimeout(() => void loadEngine().catch(() => undefined), 300);
+}
+const ENGINE_FAIL = '전투 화면을 받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요';
+
 function stopGame() {
-  if (ctx.game) {
+  if (ctx.game && engineMod) {
+    const { Phaser } = engineMod;
     // WebGL 컨텍스트도 놓는다 (Phaser destroy 는 loseContext 를 부르지 않는다 — 아이폰은 컨텍스트 수 · GPU 메모리가 빠듯하다)
     const g = ctx.game;
     const r = g.renderer;
@@ -469,6 +492,7 @@ function buildTitleStage(): string {
 }
 
 function showTitle() {
+  prefetchEngine();
   const cont = resumeText('normal');
   const endless = resumeText('endless');
   const daily = resumeText('daily');
@@ -854,6 +878,12 @@ async function startRun(mode: RunMode, hero: string, mastery: number, daily?: { 
     let seed: number;
     // 시작 엽전: 서버가 정한 값 (관리자 시험 판 1만, 보통·끝없는 모드만 — card_start). 없으면 기본
     let gold: number | null = null;
+    // 전투 묶음(Phaser)을 먼저 받는다 — 못 받으면 서버에 판을 열지 않는다 (처음 화면에서 미리 받아 두므로 보통 바로 끝난다)
+    try {
+      await loadEngine();
+    } catch {
+      return toast(ENGINE_FAIL, 2600);
+    }
     if (LOCAL_MODE) {
       seed = daily?.seed ?? DEV_SEED ?? Math.floor(Math.random() * 2 ** 32) >>> 0;
     } else {
@@ -1188,6 +1218,32 @@ function showAbyss() {
 // ---------- 전투 ----------
 
 function showBattle() {
+  // 전투 묶음(Phaser)이 아직 없으면 받는 동안 기다림 화면, 받으면 이어서 전투 (못 받으면 다시 시도 · 처음으로)
+  if (!engineMod) {
+    const music: BgmScene = ctx.run?.battle && ctx.run.battle.kind !== 'battle' ? 'boss' : 'main';
+    screen('<div class="connecting"><div class="spinner"></div><p>전투 준비 중…</p></div>', '', 'battle-wait', music);
+    loadEngine().then(
+      () => {
+        if (ctx.view === 'battle-wait' && ctx.run?.phase === 'battle') showBattle();
+      },
+      () => {
+        if (ctx.view !== 'battle-wait') return;
+        const s = screen(
+          `<div class="connecting"><p>${ENGINE_FAIL}</p><button class="btn primary" id="retry">다시 시도</button> <button class="btn" id="home">← 처음</button></div>`,
+          '',
+          'battle-wait',
+          music,
+        );
+        on(s, '#retry', () => showBattle());
+        on(s, '#home', () => {
+          tutorialNext = null; // 연습 판 안내가 다음 전투에 남지 않게
+          showTitle();
+        });
+      },
+    );
+    return;
+  }
+  const { Phaser, BattleScene } = engineMod;
   ctx.view = 'battle'; // 늦게 온 서버 상태가 처음 화면을 다시 그리지 않게
   app().innerHTML = '';
   stopGame();

@@ -25,6 +25,7 @@ RAW = os.path.join(HERE, 'raw')
 OUT = os.path.join(HERE, '..', 'public', 'art')
 MANIFEST = os.path.join(HERE, '..', 'spritecook-assets.json')
 FINGER = os.path.join(HERE, '..', '..', 'finger')
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-twelve.png (scripts/check-webp.mjs 가 확인)
 CARD = os.path.join(HERE, '..', '..', '..', 'shared', 'images', 'card-twelve.png')
 FIT = 0.97
 MODEL = 'gemini-nano-banana-2.1'

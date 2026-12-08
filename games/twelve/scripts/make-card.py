@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[3]
 ART = ROOT / 'games/twelve/public/art'
 FULL = ROOT / 'shared/images/zodiac/full'
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-twelve.png (scripts/check-webp.mjs 가 확인)
 OUT = ROOT / 'shared/images/card-twelve.png'
 W, H = 640, 400
 OUTLINE = (58, 42, 26, 255)  # DESIGN.md --outline #3a2a1a
