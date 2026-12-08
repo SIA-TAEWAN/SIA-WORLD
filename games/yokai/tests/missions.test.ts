@@ -1,4 +1,4 @@
-// 하루 미션 (20261208070357_yokai_missions.sql · supabase/functions/_shared/missions.ts + _shared/yokai/missions.ts)
+// 하루 미션 (20261208070355_yokai_missions.sql · supabase/functions/_shared/missions.ts + _shared/yokai/missions.ts)
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { kstDay, MISSION_BONUS, MISSION_REWARD, missionConst, missionsOf, normalizeMissions, rowText } from '../../../supabase/functions/_shared/missions.ts';

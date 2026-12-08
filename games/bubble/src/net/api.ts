@@ -6,7 +6,7 @@
  *   api.join(run, character)           → StartInfo (bubble_join: 둘이 하기 손님)
  *   api.partnerJoined(run, character)  → 테스트 모드만: 손님이 들어왔다고 이 기기의 가짜 서버에 알린다 (Supabase 는 아무 일 없음)
  *   api.chunk(run, seq, log, final)    → ChunkResult (bubble-finish). 거절(4xx)은 ApiError(reason, serverSeq), 일시 오류(5xx · 통신)는 Error
- *                                        missions = 이 조각까지 더한 내(방장) 오늘 미션 진행 (20261208070358_bubble_missions.sql, 안 센 조각은 null)
+ *                                        missions = 이 조각까지 더한 내(방장) 오늘 미션 진행 (20261208070354_bubble_missions.sql, 안 센 조각은 null)
  *   api.missions()                     → MissionView 오늘의 미션 3개 + 내 진행 (mission_today('bubble')) — 둘이 하기 손님은 결과 뒤 이것으로 다시 읽는다
  *
  * 조각을 순서대로 보내고 다시 보내는 일은 ../game/chunks.ts (ChunkSender) 가 한다.

@@ -9,7 +9,7 @@
 --   AI 대전      ai_match_finish_verified — volleyball-finish 가 내 조작 기록을 다시 돌린 점수로 만든 새 인자 p_stats.
 --                전적에 반영된 판(counted, 하루 30판)만. 도중에 나간 판은 p_stats 가 null 이라 세지 않는다. 답에 missions (안 센 판은 null).
 --                p_stats jsonb default null 이 늘어 옛 3인자 함수를 지운다 (tank-finish 의 3개 이름 호출도 그대로 받는다).
---                탱크 판(game = 'tank')은 p_stats 가 와도 미션을 세지 않는다.
+--                탱크 판은 20261208070324_tank_missions.sql 의 탱크 미션 줄을 그대로 옮겨 함께 둔다 (이 파일이 더 늦어 이 정의가 최신).
 -- 온라인 대전의 결과 화면은 기록이 끝난 뒤 mission_today('volleyball') 를 다시 읽어 이번 경기로 깬 미션을 보인다 (결과 함수 모양은 그대로).
 --
 -- 다시 정의하는 함수와 이전 최신 정의:
@@ -152,6 +152,11 @@ begin
     if m.game = 'volleyball' and jsonb_typeof(p_stats) = 'object' and public._mission_const('volleyball') is not null then
       v_mis := public._mission_add('volleyball', p_user, p_stats);
     end if;
+  end if;
+  -- 하루 미션 (탱크, ← 20261208070324_tank_missions.sql 의 같은 함수와 합침): 이기거나 진 판(하루 전적 한도와 상관없이), 관리자 판 빼고
+  if m.game = 'tank' and jsonb_typeof(p_stats) = 'object' and not coalesce((m.setup->>'admin')::boolean, false)
+     and public._mission_const('tank') is not null then
+    v_mis := public._mission_add('tank', p_user, p_stats);
   end if;
   if m.game = 'tank' then
     select pp.wins, pp.losses into w, l from public.player_points pp where pp.user_id = p_user;

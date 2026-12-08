@@ -18,7 +18,7 @@ export type { MissionView };
  *   api.giveUp(report)              → FinishResult | null   그만둘 때: 그때까지의 기록 (서버는 실패로 본다)
  *                                      null = 보내지 못함 (기기에 보관했다가 다음 state() · finish() 때 다시 보낸다).
  *                                      서버가 거절하면 throw 하지 않고 { verified: false, reason } (보관하지 않는다).
- *   api.missions()                  → MissionView  오늘의 미션 3개 + 내 진행 (mission_today('yokai'), 20261208070357_yokai_missions.sql).
+ *   api.missions()                  → MissionView  오늘의 미션 3개 + 내 진행 (mission_today('yokai'), 20261208070355_yokai_missions.sql).
  *                                      보상은 yokai-finish 가 판을 받을 때 서버가 준다 (FinishResult.missions)
  *   api.rankings(map | null)        → { rows, mine, total }  map = 그 맵 최단 시간, null = 전체 점수 (맵마다 최고 점수 합)
  *   api.ownedCat() · catProgress() · buyCat()   (shared/characters.js, 고양이 = 3맵을 깨면 해피코인 80개)

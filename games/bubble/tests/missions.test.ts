@@ -1,4 +1,4 @@
-// 하루 미션 (20261208070358_bubble_missions.sql · supabase/functions/_shared/missions.ts + _shared/bubble/missions.ts)
+// 하루 미션 (20261208070354_bubble_missions.sql · supabase/functions/_shared/missions.ts + _shared/bubble/missions.ts)
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { kstDay, MISSION_BONUS, MISSION_REWARD, missionConst, missionsOf, normalizeMissions, rowText } from '../../../supabase/functions/_shared/missions.ts';

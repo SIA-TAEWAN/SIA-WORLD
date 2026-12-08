@@ -121,7 +121,7 @@ const play = () => (game?.scene.getScene('play') as PlayScene | undefined) ?? nu
 const isOpen = (id: string) => (id === 'cat' ? catOwned : id === 'rat' || info.chars.includes(id));
 const regionName = (n: number) => `${n}지역 · ${REGIONS[n - 1].name}`;
 
-// ---------------- 🎯 오늘의 미션 (진행 · 보상은 서버 bubble_finish_verified → _mission_add('bubble'), 20261208070358_bubble_missions.sql) ----------------
+// ---------------- 🎯 오늘의 미션 (진행 · 보상은 서버 bubble_finish_verified → _mission_add('bubble'), 20261208070354_bubble_missions.sql) ----------------
 const misText = (m: MissionRow) => rowText(MISSIONS, m);
 const mis = createMissionStore({
   fetch: () => api.missions(),

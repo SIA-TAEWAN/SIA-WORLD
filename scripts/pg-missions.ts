@@ -19,6 +19,21 @@ import { MISSIONS as PANG } from '../supabase/functions/_shared/pang/missions.ts
 import { MISSIONS as SWIPE } from '../supabase/functions/_shared/swipe/missions.ts';
 import { MISSIONS as BOX } from '../supabase/functions/_shared/box/missions.ts';
 import { MISSIONS as TRAFFIC } from '../supabase/functions/_shared/traffic/missions.ts';
+import { MISSIONS as M_RACE } from '../supabase/functions/_shared/race/missions.ts';
+import { MISSIONS as M_CHARGE } from '../supabase/functions/_shared/charge/missions.ts';
+import { MISSIONS as M_FINGER } from '../supabase/functions/_shared/finger/missions.ts';
+import { MISSIONS as M_TOWER } from '../supabase/functions/_shared/tower/missions.ts';
+import { MISSIONS as M_TWELVE } from '../supabase/functions/_shared/twelve/missions.ts';
+import { MISSIONS as M_WALL } from '../supabase/functions/_shared/wall/missions.ts';
+import { MISSIONS as M_WAR } from '../supabase/functions/_shared/war/missions.ts';
+import { MISSIONS as M_SIEGE } from '../supabase/functions/_shared/siege/missions.ts';
+import { MISSIONS as M_TANK } from '../supabase/functions/_shared/tank/missions.ts';
+import { MISSIONS as M_BUBBLE } from '../supabase/functions/_shared/bubble/missions.ts';
+import { MISSIONS as M_DUNGEON } from '../supabase/functions/_shared/dungeon/missions.ts';
+import { MISSIONS as M_YOKAI } from '../supabase/functions/_shared/yokai/missions.ts';
+import { MISSIONS as M_VOLLEYBALL } from '../supabase/functions/_shared/volleyball/missions.ts';
+import { MISSIONS as M_SURVIVAL } from '../supabase/functions/_shared/survival/missions.ts';
+import { MISSIONS as M_DEFENSE } from '../supabase/functions/_shared/defense/missions.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -90,6 +105,8 @@ const coins = async (u: string) => Number(await one('select sia_coins r from pub
 const achCoins = async (u: string) => Number(await one(`select (public._ach_stats($1)->>'coins')::bigint r`, [u]));
 const denied = (m: string) => /permission denied/.test(m);
 const TABLES: Record<string, MissionTable> = { pang: PANG, swipe: SWIPE, box: BOX, traffic: TRAFFIC };
+/** 20261208081846_missions_all_games.sql 로 더한 15개 게임: 표 값 · 고르기만 확인 (판 → 미션은 게임마다 pgcheck · tests/missions.test.ts) */
+const MORE: Record<string, MissionTable> = { race: M_RACE, charge: M_CHARGE, finger: M_FINGER, tower: M_TOWER, twelve: M_TWELVE, wall: M_WALL, war: M_WAR, siege: M_SIEGE, tank: M_TANK, bubble: M_BUBBLE, dungeon: M_DUNGEON, yokai: M_YOKAI, volleyball: M_VOLLEYBALL, survival: M_SURVIVAL, defense: M_DEFENSE };
 
 // ---------- 1. 권한 ----------
 const u1 = await signUp('mis1');
@@ -110,7 +127,7 @@ for (const g of ['box', 'traffic']) {
 }
 
 // ---------- 2. 고르기 · 표: SQL = TS ----------
-for (const [g, t] of Object.entries(TABLES)) {
+for (const [g, t] of Object.entries({ ...TABLES, ...MORE })) {
   const k = await one('select public._mission_const($1) r', [g]);
   const c = missionConst(t);
   ok(JSON.stringify([k.reward, k.bonus, k.stats, k.max, k.pool]) === JSON.stringify([c.reward, c.bonus, c.stats, c.max, c.pool]), `${g}: 표 값 SQL = TS`);
