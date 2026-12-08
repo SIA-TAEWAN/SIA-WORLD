@@ -194,7 +194,11 @@ function position(m: Match, q: Player, pad: Pad): Pad {
   const r = () => nextRand(m.airng);
   const holderP = b.mode === 'held' ? m.p[b.owner] : null;
   const oppHolds = holderP && holderP.team !== q.team;
-  if (mem.regoal <= 0 || (oppHolds && mem.regoal > 40)) {
+  // 상대가 공을 새로 잡으면 한 번만 자리를 다시 고른다. (예전에는 '상대가 공을 가짐 && regoal > 40' 이라
+  // 새 regoal(50~109)이 늘 40 을 넘어 매 틱 목표를 새로 뽑았다 → 공을 든 상대 앞에서 이리저리 안절부절)
+  const newHold = !!oppHolds && mem.oppPoss !== b.poss;
+  if (newHold) mem.oppPoss = b.poss;
+  if (mem.regoal <= 0 || newHold) {
     mem.regoal = 50 + Math.floor(r() * 60);
     if (q.slot === 3) {
       const opp = m.p.filter((o) => o.team !== q.team && o.slot < 3 && o.st !== 'out');

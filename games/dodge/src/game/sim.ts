@@ -146,6 +146,8 @@ export interface AiMem {
   gx: number;
   gy: number;
   regoal: number;
+  /** 상대가 공을 잡은 소유 번호 — 그때 한 번만 자리를 다시 고른다 */
+  oppPoss: number;
 }
 
 export interface Match {
@@ -255,7 +257,7 @@ function newPlayer(i: number, team: 0 | 1, slot: number, id: string): Player {
   };
 }
 
-const emptyMem = (): AiMem => ({ poss: -1, plan: '', wait: 0, aimStep: 0, seen: -1, act: '', at: 0, side: 0, gx: 0, gy: 0, regoal: 0 });
+const emptyMem = (): AiMem => ({ poss: -1, plan: '', wait: 0, aimStep: 0, seen: -1, act: '', at: 0, side: 0, gx: 0, gy: 0, regoal: 0, oppPoss: -1 });
 
 export function createMatch(setup: MatchSetup): Match {
   const p: Player[] = [];
