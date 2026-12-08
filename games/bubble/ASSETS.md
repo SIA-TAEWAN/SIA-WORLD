@@ -49,3 +49,9 @@
 | food-7 (대장 보물) | food-treasure | | | |
 
 - 96px 를 30px 로 줄여 그려도 (화면 배율 2 에서 60px) 충분히 선명해 2x(192px)는 복사하지 않았다. 원본 폴더의 여분(떡 · 약과 · 번개 · 하트)은 지금 쓰지 않는다.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/PlayScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 요괴를 가둔 거품 터짐 `poof` (한 번에 6개까지), 십자가 처치 `smite`, 천둥십자가 번개 `bolt` (판 높이).

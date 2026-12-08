@@ -14,6 +14,7 @@ import { cloudDataUrl, tierOf, type Tier } from '../ui/rank';
 import { ART_SCALE, TANK_ART, faceColor, tankArtUrl, tankTextureSvg, TEX_BOX, TEX_SCALE } from '../ui/tankSvg';
 import { ALL_TANK_IDS } from '../game/data';
 import { Fx } from './fx';
+import { phaserLoadFx } from '../../../../shared/pixelfx.js';
 import { drawShell, SHELL_LOOKS, SPIN_LOOKS, TRAIL } from './shells';
 import { music } from '../ui/music';
 import { Hud } from '../ui/hud';
@@ -537,6 +538,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload() {
+    phaserLoadFx(this, ['boom'], (n) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href);
     for (const tr of ['gold', 'silver', 'bronze', 'white'] as Tier[]) if (!this.textures.exists(`cloud-${tr}`)) this.load.svg(`cloud-${tr}`, cloudDataUrl(tr), { width: 64, height: 44 });
     for (const l of SHELL_LOOKS) if (!this.textures.exists(`shell-${l}`)) this.load.image(`shell-${l}`, `${import.meta.env.BASE_URL}shells/${l}.webp`);
     // SpriteCook 아이콘 (특수 벽·상자·낙하산·비행기)과 땅 질감

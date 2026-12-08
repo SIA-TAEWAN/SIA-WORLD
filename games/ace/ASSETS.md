@@ -49,3 +49,9 @@
 `src/data/looks.ts`: 스테이지 → 그림 묶음. 1·2 바다(날치 · 거북 포대) / 3·4·6 숲·늪(벚꽃 나비 · 두꺼비 연) / 5·8 하늘(구름 도깨비불 · 뇌공 북 비행선) /
 7·9 사막·얼음(모래 박쥐 · 눈덩이 기구) / 10·11 불(해골 까마귀 · 불 도깨비 비행선) / 12 소형만 부적 요괴. 보스 러시 · 끝없는 모드는 편대 8개마다 다음 묶음.
 판정 크기 · 체력은 그대로. 그림을 못 불러오면 예전 코드 도형.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/StageScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 요괴 격추: 작은 요괴 `boom`, 중간 요괴 `plasma` (가벼운 화면에서는 끔).

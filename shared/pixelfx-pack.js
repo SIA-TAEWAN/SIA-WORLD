@@ -1,0 +1,25 @@
+// art/pixelfx/build.py 가 만든다 — 손으로 고치지 않는다. pixelfx (MIT) https://github.com/patch-gg/pixelfx
+/** @type {Record<string, {src: string, w: number, h: number, cols: number, rows: number, frames: number, fps: number, loop: boolean, pivot: number[], fade: boolean}>} */
+export const PIXELFX = {
+  slash: {"src": "melee/sword-slash", "w": 128, "h": 102, "cols": 8, "rows": 2, "frames": 12, "fps": 15, "loop": false, "pivot": [44, 91], "fade": true},
+  cleave: {"src": "melee/heavy-cleave", "w": 142, "h": 106, "cols": 8, "rows": 2, "frames": 15, "fps": 15, "loop": false, "pivot": [43, 87], "fade": true},
+  claw: {"src": "melee/claw-swipe", "w": 76, "h": 60, "cols": 8, "rows": 2, "frames": 14, "fps": 15, "loop": false, "pivot": [6, 49], "fade": true},
+  thrust: {"src": "melee/thrust", "w": 147, "h": 66, "cols": 8, "rows": 2, "frames": 12, "fps": 15, "loop": false, "pivot": [8, 55], "fade": true},
+  spin: {"src": "melee/spin-slash", "w": 178, "h": 101, "cols": 8, "rows": 2, "frames": 12, "fps": 15, "loop": false, "pivot": [77, 82], "fade": true},
+  hit: {"src": "impacts/hit-spark", "w": 119, "h": 71, "cols": 8, "rows": 1, "frames": 8, "fps": 15, "loop": false, "pivot": [34, 56], "fade": true},
+  crit: {"src": "impacts/crit-hit", "w": 173, "h": 131, "cols": 8, "rows": 2, "frames": 14, "fps": 15, "loop": false, "pivot": [77, 102], "fade": true},
+  blunt: {"src": "impacts/blunt-hit", "w": 91, "h": 81, "cols": 8, "rows": 2, "frames": 14, "fps": 15, "loop": false, "pivot": [47, 66], "fade": true},
+  boom: {"src": "explosions/small-explosion", "w": 208, "h": 185, "cols": 8, "rows": 3, "frames": 21, "fps": 15, "loop": false, "pivot": [103, 142], "fade": true},
+  plasma: {"src": "explosions/plasma-explosion", "w": 206, "h": 190, "cols": 8, "rows": 3, "frames": 21, "fps": 15, "loop": false, "pivot": [108, 95], "fade": true},
+  fireball: {"src": "fire/fireball", "w": 117, "h": 54, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": true, "pivot": [94, 27], "fade": false},
+  bolt: {"src": "lightning/lightning-strike", "w": 231, "h": 262, "cols": 8, "rows": 2, "frames": 15, "fps": 15, "loop": false, "pivot": [115, 227], "fade": true},
+  zap: {"src": "lightning/zap-hit", "w": 129, "h": 104, "cols": 8, "rows": 2, "frames": 14, "fps": 15, "loop": false, "pivot": [75, 52], "fade": true},
+  frost: {"src": "ice/snowflake-burst", "w": 130, "h": 116, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [65, 104], "fade": true},
+  shatter: {"src": "ice/ice-shatter", "w": 173, "h": 110, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [60, 88], "fade": true},
+  poof: {"src": "spawn/poof", "w": 91, "h": 76, "cols": 8, "rows": 2, "frames": 15, "fps": 15, "loop": false, "pivot": [43, 65], "fade": true},
+  collect: {"src": "pickups/collect-burst", "w": 77, "h": 88, "cols": 8, "rows": 3, "frames": 21, "fps": 15, "loop": false, "pivot": [36, 81], "fade": true},
+  heal: {"src": "holy/heal", "w": 54, "h": 83, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [27, 72], "fade": true},
+  smite: {"src": "holy/smite", "w": 179, "h": 174, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [90, 146], "fade": true},
+  splash: {"src": "water/splash", "w": 126, "h": 99, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [66, 78], "fade": true},
+  confetti: {"src": "ui/confetti", "w": 198, "h": 94, "cols": 8, "rows": 4, "frames": 30, "fps": 15, "loop": false, "pivot": [99, 81], "fade": true},
+};

@@ -5,7 +5,9 @@
  */
 import { COURT, playerDef } from '../game/data.ts';
 import { ballVisible, flightPos, specialNow, type Match, type Player, type SimEvent } from '../game/sim.ts';
-import { SIDE, SIDE_CELL, SIDE_FEET, faceUrl, img, loadImg, sideUrl, yokaiUrl } from '../assets.ts';
+import { SIDE, SIDE_CELL, SIDE_FEET, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
+import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
+import type { ShotEffect } from '../game/data.ts';
 
 const TEAM_COL = ['#3D8BFF', '#FF4D6D'];
 const INK = '#2A1A10';
@@ -15,6 +17,11 @@ const BODY_K = 1.3;
 const BALL_R = 15;
 /** 코트를 맞추고 남는 세로 자리 중 위쪽 몫 (나머지는 아래 = 현수막 · 버튼 쪽) */
 const SPARE_TOP = 0.62;
+/** pixelfx 효과 (shared/images/pixelfx): 맞음 · 필살 효과별 · 받기 · 탈락 · 필살 불꽃 꼬리. 크기는 세계 단위 배수 */
+const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect', 'poof', 'fireball'];
+const PFX_HIT: Record<ShotEffect, [string, number]> = {
+  none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['crit', 1.5], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
+};
 
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
 
@@ -39,6 +46,14 @@ export class Scene {
   private fx: Fx[] = [];
   private trail: { x: number; y: number; z: number }[] = [];
   private shake = 0;
+  /** pixelfx 효과 (세계 좌표 x, y, z) */
+  private pfx = new PixelFx(pfxUrl);
+  private pfxAt = (it: FxItem) => { const [x, y, f] = this.proj(it.x, it.y, it.z ?? 0); return [x, y, f]; };
+  private pfxLast = 0;
+  /** 날아가는 필살슛의 불꽃 꼬리 (pixelfx fireball, 공을 따라간다) */
+  private flame: FxItem | null = null;
+  /** 마지막 필살슛의 효과 (맞았을 때 무엇을 터뜨릴지) */
+  private lastEffect: ShotEffect = 'none';
   /** 결승(요괴 경기장) 꾸미기 */
   arena = false;
   /** 내가 조종하는 팀 (화살표 · 빛나는 원) */
@@ -52,6 +67,7 @@ export class Scene {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
+    this.pfx.load(PFX);
   }
 
   resize() {
@@ -106,21 +122,31 @@ export class Scene {
 
   onEvents(ev: SimEvent[], m: Match) {
     for (const e of ev) {
-      if (e.k === 'hit') {
+      if (e.k === 'special') {
+        const d = playerDef(m.p[e.p].id);
+        this.lastEffect = (e.jump ? d.jumpShot : d.stepShot).effect;
+      } else if (e.k === 'hit') {
         this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
+        const [name, k] = e.special ? PFX_HIT[this.lastEffect] : ['hit', 1.4];
+        const away = m.p[e.by] ? m.p[e.by].x > e.x : false;
+        this.pfx.play(name, e.x, e.y, { z: name === 'blunt' || name === 'boom' ? 0 : 50, scale: k, flip: name === 'hit' || name === 'crit' ? away !== this.mirror : false });
+        if (e.special && name !== 'crit') this.pfx.play('crit', e.x, e.y, { z: 50, scale: 1.3, flip: away !== this.mirror });
         this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
         if (e.special) this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 60, text: '필살 받기!', color: '#FFD34D' });
+        this.pfx.play('collect', q.x, q.y, { z: 0, scale: e.special ? 2 : 1.4 });
       } else if (e.k === 'quake') {
         this.fx.push({ kind: 'ring', x: e.x, y: e.y, z: 0, t: 0, life: 30 });
+        this.pfx.play('blunt', e.x, e.y, { z: 0, scale: 2.1 });
         this.shake = 10;
       } else if (e.k === 'bounce') {
         this.fx.push({ kind: 'dust', x: e.x, y: e.y, z: 0, t: 0, life: 18 });
       } else if (e.k === 'out') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 70, text: '탈락!', color: '#FF4D6D' });
+        this.pfx.play('poof', q.x, q.y, { z: 0, scale: 1.7, delay: 0.25 });
       } else if (e.k === 'sub') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 90, text: '외야 선수 투입!', color: '#FFD34D' });
@@ -137,6 +163,9 @@ export class Scene {
   draw(m: Match, frame: number) {
     const c = this.ctx;
     if (!this.bg) this.bg = this.paintBg();
+    const now = performance.now();
+    if (m.freeze === 0) this.pfx.update(this.pfxLast ? Math.min(0.1, (now - this.pfxLast) / 1000) : 0);
+    this.pfxLast = now;
     c.save();
     if (this.shake > 0 && m.freeze === 0) {
       c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
@@ -158,6 +187,7 @@ export class Scene {
     items.push({ y: b.mode === 'held' ? m.p[b.owner].y + 0.5 : b.y, draw: () => this.ball(m, frame) });
     items.sort((a, d) => a.y - d.y);
     for (const it of items) it.draw();
+    this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame && !it.stop);
     this.drawFx();
     c.restore();
     if (m.cut) this.cutin(m);
@@ -436,7 +466,7 @@ export class Scene {
     const c = this.ctx;
     const b = m.ball;
     const f = b.fly;
-    if (!ballVisible(b)) { this.trail.length = 0; return; }
+    if (!ballVisible(b)) { this.trail.length = 0; this.stopFlame(); return; }
     let r = BALL_R;
     if (f?.kind === 'cannon') r = BALL_R * 1.55;
     if (f?.kind === 'grow' && !f.free) r = BALL_R * (1 + 0.9 * Math.min(1, f.t / f.T));
@@ -463,14 +493,35 @@ export class Scene {
         c.fill();
       }
       c.globalAlpha = 1;
+      this.drawFlame(b.x, b.y, b.z, r);
       // 분신 · 연타: 가짜 공
       if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid' || f.kind === 'split')) {
         const u = f.t / f.T;
         const ghosts = f.kind === 'rapid' ? [flightPos(f, Math.min(1, u + 0.07)), flightPos(f, Math.min(1, u + 0.14))] : [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l));
         for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? BALL_R * 0.73 : r, sp.color, 0.85, frame);
       }
-    } else this.trail.length = 0;
+    } else { this.trail.length = 0; this.stopFlame(); }
     this.ballAt(b.x, b.y, b.z, r, sp?.color ?? null, 1, frame);
+  }
+
+  /** 필살슛 불꽃 꼬리: 공 자리에 머리, 날아온 쪽으로 꼬리 (주인 2026-12-08: 시안의 불꽃이 작다 → 공 지름의 약 4배, 길이는 선수 키 정도) */
+  private drawFlame(x: number, y: number, z: number, r: number) {
+    if (!this.flame) this.flame = this.pfx.play('fireball', x, y, { z, loop: true });
+    const it = this.flame;
+    if (!it) return;
+    const t = this.trail;
+    if (t.length >= 2) {
+      const [ax, ay] = this.proj(t[0].x, t[0].y, t[0].z);
+      const [bx, by] = this.proj(x, y, z);
+      if (Math.hypot(bx - ax, by - ay) > 2) it.angle = Math.atan2(by - ay, bx - ax);
+    }
+    it.x = x; it.y = y; it.z = z;
+    it.scale = (r / BALL_R) * 2.1;
+    this.pfx.draw(this.ctx, this.pfxAt, (q) => q === it);
+  }
+
+  private stopFlame() {
+    if (this.flame) { this.flame.stop = true; this.flame = null; }
   }
 
   private ballAt(x: number, y: number, z: number, r: number, glow: string | null, a: number, frame: number) {

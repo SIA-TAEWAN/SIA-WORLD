@@ -44,3 +44,7 @@ npm run pgcheck -- <pg folder>    # 185 on PGlite: seat checks, start_game seed,
 ```
 
 Dev URL flags: `?local=1` (no login / Supabase; localhost only), `?l=<code>` (another lobby), `?cat=0` / `?cat=cond` (local mode: cat locked / progress condition not met; default unlocked). E2E start path: `#ai` → `#start` (landscape).
+
+## pixelfx 효과 (2026-12-08)
+
+- `src/scenes/fx.ts` `Fx.boom` 이 pixelfx `boom` (shared/images/pixelfx, MIT — `shared/pixelfx.js` · `art/pixelfx/build.py`) 을 불덩이 아래층(depth 25)에 함께 띄운다. 크기 = 폭발 반지름 / 62 (큰 폭발 × 1.2). 그림은 `GameScene.preload` 에서 `phaserLoadFx`; 못 읽으면 원래 입자 효과만.

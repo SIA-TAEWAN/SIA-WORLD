@@ -9,6 +9,8 @@
 const worldRoot = () => new URL('../../', document.baseURI);
 export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
 export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+/** pixelfx 효과 그림 (shared/images/pixelfx, 실행 중 주소) */
+export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;
 export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 
 const YOKAI_ART = import.meta.glob([

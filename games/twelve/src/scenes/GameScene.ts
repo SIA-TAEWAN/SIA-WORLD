@@ -9,6 +9,11 @@ import type { Drop } from '../game/drops';
 import { eunNeun, iGa } from '../game/progress';
 import { STEP, sightOf, step, tileAt, type Enemy, type Input, type RunState, type SimEvent, type Warn } from '../game/sim';
 import { COLOR, css } from '../theme';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+
+/** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 처치 · 폭발 · 치명타 */
+const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
+const PFX_DEPTH = 56;
 import { H, W, dropIcon, dropName } from './view';
 import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
 
@@ -161,6 +166,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload() {
+    phaserLoadFx(this, ['poof', 'boom', 'crit'], pfxUrl);
     // 대원: 전용 시트(앞 · 옆 · 뒤)가 있으면 그것, 없거나 못 읽으면 공용 전신 그림 한 장
     const id = this.run.hero.id;
     // 못 읽은 그림의 예비 (다른 파일이 먼저 실패해도 놓치지 않게 on 으로 걸고, 다 받으면 뗀다):
@@ -325,10 +331,12 @@ export class GameScene extends Phaser.Scene {
   private takeEvents(evs: SimEvent[]) {
     const numbers = this.hooks.numbers();
     let shown = 0;
+    let crits = 0;
     for (const ev of evs) {
       switch (ev.e) {
         case 'dmg':
           if (numbers && shown++ < 10) this.number(ev.x, ev.y, ev.n, ev.crit ? COLOR.primary : COLOR.white, ev.crit ? 1.25 : 0.85);
+          if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y, { scale: 0.55, depth: PFX_DEPTH });
           break;
         case 'hurt':
           this.number(ev.x, ev.y, ev.n, COLOR.pink, 1.1);
@@ -338,6 +346,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'kill':
           this.pop(ev.x, ev.y, ev.size * (ev.boss ? 5 : 3.4));
+          phaserFx(this, ev.boss ? 'boom' : 'poof', ev.x, ev.y + ev.size * 0.9, { scale: ev.boss ? 1.6 : Math.max(0.5, ev.size / 30), depth: PFX_DEPTH });
           this.sfx(ev.boss ? 'survBossDown' : 'survPop', 60, { volume: ev.boss ? 1 : 0.7 });
           break;
         case 'fx':
@@ -348,6 +357,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'boom':
           this.shocks.push({ x: ev.x, y: ev.y, r: ev.r, t: 0.3 });
+          phaserFx(this, 'boom', ev.x, ev.y + ev.r * 0.4, { scale: Math.max(0.4, ev.r / 70), depth: PFX_DEPTH });
           this.shake = Math.max(this.shake, 0.12);
           this.sfx('tankBoom', 120, { volume: 0.5 });
           break;

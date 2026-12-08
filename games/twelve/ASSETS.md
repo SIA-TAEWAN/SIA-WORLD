@@ -127,3 +127,9 @@
 | `shared/images/card-twelve.png` ✅ | 1 | 640×400 | 로비 카드: 대원 셋이 열쇠를 든 보스와 맞서는 한 장면 | **만듦** (10단계 · `art/build.py`) |
 | 쉼터 화면 `shop` · `forge` ✅ | 2 | 720×320 | 상점·대장간 화면 그림 | **만듦** (11단계) |
 | 쉼터 UI 키트 | 1세트 | — | 버튼 · 틀 (5단계) | DESIGN.md 공용 UI |
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/GameScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 처치 `poof` (보스 `boom`), 폭발 사건 `boom`, 치명타 `crit`.

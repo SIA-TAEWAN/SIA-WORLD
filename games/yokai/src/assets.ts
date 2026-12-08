@@ -71,6 +71,8 @@ export const preload = (urls: (string | null)[]) => urls.forEach(u => img(u));
 
 /** HAPPY WORLD 공용 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일) */
 const worldRoot = () => new URL('../../', document.baseURI);
+/** pixelfx 효과 그림 (shared/images/pixelfx, 실행 중 주소) */
+export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;
 export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
 /** 옆모습 동작 시트 (960×384, 192px 칸 5×2, 오른쪽 보기 — `ui/hero.ts` 의 FRAME) */

@@ -26,3 +26,9 @@
 | 땅 띠 | 지역별 풀 색 + 흙길 + 점선 무늬 | 지역 4종 땅 타일 (좌우 이어짐) |
 
 이 목록은 `art/spritecook/REDRAW-QUEUE.md` 에도 올려야 한다 (그 파일은 이 패키지 밖이라 이번에는 손대지 않았다).
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/ui/draw.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 천둥 북 번개 `bolt` 6줄 (못 읽으면 예전 코드 번개), 근접 맞음 `hit`, 쓰러짐 `poof`, 성 큰 피해 `boom`, 얼음 `frost`, 땅울림 `blunt` (한 번에 36개까지).

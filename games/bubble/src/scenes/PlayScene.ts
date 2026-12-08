@@ -15,6 +15,11 @@ import {
 import type { Inputs, Run, TickInfo } from '../game/run.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import { Particles, chainColor, hex } from './fx.ts';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+
+/** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 요괴 거품 터짐 · 십자가 처치 · 천둥 번개 */
+const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
+const PFX_DEPTH = 14;
 
 const W = 960;
 /** 판 왼쪽 위 (화면 좌표) */
@@ -106,6 +111,8 @@ export class PlayScene extends Phaser.Scene {
 
   create() {
     hiDpi(this);
+    phaserLoadFx(this, ['poof', 'smite', 'bolt'], pfxUrl);
+    this.load.start();
     this.bubbles.clear(); this.foes.clear(); this.items.clear(); this.shots.clear(); this.fireballs.clear();
     this.boss = null; this.drawnRound = 0; this.heroes = []; this.rideBub = []; this.tags = []; this.says = [];
     this.hudObjs = []; this.pHud = []; this.lastRound = -1; this.lastNow = 0;
@@ -352,7 +359,10 @@ export class PlayScene extends Phaser.Scene {
         const at = traps.length ? traps : this.popped;
         let x = p ? sx(p.x + BODY / 2) : BX + BOARD_W / 2, y = p ? sy(p.y) : BY + BOARD_H / 2;
         if (at.length) { x = at.reduce((a, b) => a + sx(b.x + BODY / 2), 0) / at.length; y = at.reduce((a, b) => a + sy(b.y + BODY / 2), 0) / at.length; }
-        if (e.enemies > 0) this.chainFx(x, y, e.enemies, e.score);
+        if (e.enemies > 0) {
+          this.chainFx(x, y, e.enemies, e.score);
+          for (const b of traps.slice(0, 6)) phaserFx(this, 'poof', sx(b.x + BODY / 2), sy(b.y + BODY), { scale: 0.75, depth: PFX_DEPTH });
+        }
         break;
       }
       case 'escape': h.sfx('bubbleEscape'); break;
@@ -382,11 +392,13 @@ export class PlayScene extends Phaser.Scene {
         h.sfx('bubblePop', { rate: 1.6, volume: 0.6 });
         this.parts.emit({ key: 'flare', x, y, life: 360, color: 0xbff4ff, s0: 1.2, s1: 2.2, alpha: 0.9, add: true });
         this.burst(x, y, 0x9fefff, 8, 30);
+        phaserFx(this, 'smite', x, y + 20, { scale: 0.55, depth: PFX_DEPTH });
         this.popup(x, y - 14, `+${SCORE.crossKill.toLocaleString()}`, 14, '#bff4ff');
         break;
       }
       case 'strike':
         h.sfx('bubbleStrike');
+        phaserFx(this, 'bolt', sx(e.x + CROSS.strikeW / 2), BY + BOARD_H - 4, { scale: 2, depth: PFX_DEPTH });
         this.cameras.main.shake(140, 0.006);
         this.flashBoard(0.35, 220, 0xfff4c2);
         for (let k = 0; k < 8; k++) {
