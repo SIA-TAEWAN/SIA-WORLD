@@ -193,10 +193,34 @@ export const SOUNDS = {
   bubbleCross: [0.6, 0, 784, 0.01, 0.15, 0.45, 0, 1.3, 0, 0, 392, 0.06, 0.06, 0, 10],
   bubbleFlood: [0.6, 0.3, 220, 0.12, 0.5, 0.7, 4, 0.5, -1, 0, 0, 0, 0, 1.5],
   bubbleStrike: [0.8, 0.1, 90, 0, 0.08, 0.5, 4, 2.6, -0.3, 0, 0, 0, 0, 3],
+  // 시아요괴행: 점프 · 착지 · 공격(던지기 · 휘두르기 · 포물선/굴리기 · 할퀴기) · 맞힘 · 상자 열기 · 아이템 · 방울 생김 · 터짐 · 쓰러짐 ·
+  // 무기 강화 · 변신(아기) · 중간 지점 · 보스 등장 경고 · 보스 공격 예고 · 보스 맞음 · 열쇠 · 맵 클리어 · 시간 경고
+  yokaiJump: [0.4, 0.05, 330, 0, 0.03, 0.08, 0, 1.4, 9, 0, 0, 0, 0, 0.3],
+  yokaiLand: [0.35, 0.1, 120, 0, 0.01, 0.06, 4, 1, -2, 0, 0, 0, 0, 0.6],
+  yokaiThrow: [0.3, 0.05, 1100, 0, 0.01, 0.05, 3, 1.6, -18, 0, 0, 0, 0, 0.4],
+  yokaiSwing: [0.45, 0.1, 260, 0.01, 0.04, 0.1, 4, 1.4, -6, 0, 0, 0, 0, 1.1],
+  yokaiLob: [0.35, 0.05, 520, 0, 0.03, 0.09, 0, 1.3, 7, 0, 0, 0, 0, 0.2],
+  yokaiClaw: [0.35, 0.1, 700, 0, 0.02, 0.05, 4, 1.8, -12, 0, 0, 0, 0, 1.4],
+  yokaiHit: [0.4, 0.05, 220, 0, 0.02, 0.07, 2, 1.6, -5, 0, 0, 0, 0, 0.6],
+  yokaiKill: [0.5, 0.05, 420, 0.005, 0.05, 0.16, 1, 1.5, -4, 0, 210, 0.04],
+  yokaiOpen: [0.45, 0.05, 180, 0, 0.04, 0.12, 4, 1.2, 2, 0, 360, 0.04, 0, 0.5],
+  yokaiItem: [0.5, 0, 988, 0.005, 0.05, 0.16, 1, 1.4, 0, 0, 494, 0.04],
+  yokaiBubble: [0.45, 0.02, 600, 0.02, 0.08, 0.2, 0, 1.2, 10, 0, 300, 0.05],
+  yokaiPop: [0.55, 0.05, 1000, 0, 0.015, 0.08, 1, 1.8, 0, 0, -500, 0.02],
+  yokaiDie: [0.6, 0, 523, 0.02, 0.18, 0.5, 1, 1.3, -4, 0, -131, 0.12],
+  yokaiLvUp: [0.55, 0, 523, 0.01, 0.12, 0.3, 0, 1.3, 0, 0, 262, 0.05, 0.05, 0, 8],
+  yokaiTransform: [0.5, 0.1, 300, 0.02, 0.2, 0.3, 0, 1.2, 0, 4, 0, 0, 0.04],
+  yokaiCheckpoint: [0.55, 0, 659, 0.01, 0.12, 0.3, 1, 1.4, 0, 0, 330, 0.06, 0.06],
+  yokaiBossWarn: [0.7, 0, 110, 0.05, 0.3, 0.5, 2, 1, 0, 0, 0, 0, 0.15, 0, 0, 0, 0.2],
+  yokaiTell: [0.35, 0, 440, 0.01, 0.06, 0.08, 1, 1, 0, 0, 0, 0, 0.06],
+  yokaiBossHit: [0.5, 0.05, 160, 0, 0.03, 0.12, 2, 1.8, -4, 0, 0, 0, 0, 0.8],
+  yokaiKey: [0.55, 0, 1319, 0, 0.06, 0.3, 0, 1.2, 0, 0, 659, 0.05, 0.05, 0, 10],
+  yokaiClear: [0.65, 0, 523, 0.02, 0.25, 0.45, 0, 1.3, 0, 0, 262, 0.07, 0.07, 0, 12],
+  yokaiWarn: [0.6, 0, 880, 0.01, 0.08, 0.12, 1, 1.2, 0, 0, -220, 0.08, 1],
 };
 
 /** 이름별 최소 간격(ms): 칩 여러 개 → 짧은 간격으로 한 번씩 */
-const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, fruitDrop: 60, fruitMerge: 45, fruitChain: 80, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, walkPouch: 50, walkVine: 80, walkFlag: 120, bubbleShoot: 50, bubblePop: 40, bubbleTrap: 50, bubbleEat: 50, bubbleBossHit: 70, bubbleEscape: 120, bubbleStrike: 60 };
+const MIN_GAP = { nyangPour: 70, nyangHeart: 120, nyangPurr: 600, nyangLick: 90, nyangBrush: 110, nyangSwish: 120, nyangSqueeze: 160, nyangSprinkle: 350, nyangCoin: 60, chip: 60, deal: 60, tick: 120, spinTick: 45, flip: 60, click: 40, step: 130, jump: 60, land: 60, slide: 60, volleyHit: 50, volleyWall: 50, volleyNet: 50, survShot: 80, survSlash: 80, survPop: 80, survHurt: 150, twelveSlash: 80, twelveBow: 80, twelveMagic: 80, twelveHurt: 150, pangSwap: 60, pangPop: 70, pangIce: 60, pangBox: 60, pangVine: 60, pangBonus: 70, pangTap: 80, blockPick: 50, blockPlace: 50, blockNope: 80, blockClear: 60, fruitDrop: 60, fruitMerge: 45, fruitChain: 80, swipeMove: 45, swipeMerge: 50, swipeNope: 80, swipeFlip: 45, boxStep: 60, boxBump: 80, boxPush: 60, boxUndo: 40, trafficGo: 40, trafficThud: 80, walkPouch: 50, walkVine: 80, walkFlag: 120, bubbleShoot: 50, bubblePop: 40, bubbleTrap: 50, bubbleEat: 50, bubbleBossHit: 70, bubbleEscape: 120, bubbleStrike: 60, yokaiThrow: 45, yokaiSwing: 60, yokaiLob: 60, yokaiClaw: 40, yokaiHit: 40, yokaiKill: 50, yokaiItem: 50, yokaiTell: 120, yokaiBossHit: 60, yokaiLand: 80 };
 const DEFAULT_GAP = 90;
 const MAX_VOICES = 6;
 

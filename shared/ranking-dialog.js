@@ -175,6 +175,21 @@ export const BUBBLE_MODES = [
  */
 const DUNGEON_INFO = { label: '🗡️ 던전', note: '이어하기로 점수가 0이 돼도 그 판에서 가장 높았던 점수 · 같으면 도달한 장이 높은 쪽, 그다음 먼저 달성한 쪽이 위' };
 const DUNGEON_CLASS = { knight: '기사', mage: '마법사', elf: '엘프', cleric: '성직자', thief: '도적' };
+/**
+ * 시아요괴행: 전체 점수(12맵 각각의 최고 점수 합 → 먼저 달성) · 맵별 최단 시간(깬 시간 → 먼저 달성)
+ * (…_yokai.sql 의 yokai_score_ranking · yokai_time_ranking). 고르기 줄 .ymodes · 맵 고르기 .ymaps 는 이 탭에만
+ */
+const YOKAI_INFO = { label: '👹 요괴행', note: '같으면 먼저 달성한 사람이 위' };
+export const YOKAI_MODES = [
+  { id: 'score', name: '전체 점수', note: '12맵 각각의 최고 점수를 더한 점수 순' },
+  { id: 'time', name: '맵별 최단 시간', note: '그 맵을 깬 가장 짧은 시간 순 (죽은 횟수 포함 기록)' },
+];
+export const YOKAI_MAPS = 12;
+/** 깬 시간(60틱 = 1초) → 1:23.45 */
+const yokaiTime = (ticks) => {
+  const cs = Math.floor((Math.max(0, Number(ticks) || 0) * 100) / 60);
+  return `${Math.floor(cs / 6000)}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
+};
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 오픈빌리지: 발전도 순 → 먼저 달성한 순 (20261205053830_openvillage.sql 의 ov_ranking) */
 const WALL_INFO = { label: '🧱 벽바둑', note: '승수 순 · 1:1 대전 + AI 보통 · 어려움 (같으면 승률, 그다음 먼저 달성한 사람이 위)' };
@@ -236,7 +251,7 @@ const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게�
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,
-  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, yokai: YOKAI_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
@@ -748,6 +763,32 @@ export async function getWalkRanking(mode, weekly = false, meId = null) {
   return { rows, mine, total };
 }
 /**
+ * 시아요괴행 랭킹 (mode 'score': yokai_score_ranking 전체 점수 · 'time': yokai_time_ranking 의 map 맵 최단 시간).
+ * → { rows: 상위 100명 [{ key, nickname, score, maps, ticks, deaths, character, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ */
+export async function getYokaiRanking(mode = 'score', map = 1, meId = null) {
+  const time = mode === 'time';
+  const cols = time ? 'user_id,nickname,ticks,deaths,character,achieved_at,place,total' : 'user_id,nickname,score,maps,achieved_at,place,total';
+  const view = () => (time ? supabase.from('yokai_time_ranking').select(cols).eq('map', map) : supabase.from('yokai_score_ranking').select(cols));
+  const { data, error } = await view().order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const conv = (r) => ({
+    key: r.user_id, nickname: r.nickname, score: Number(r.score ?? 0), maps: Number(r.maps ?? 0), ticks: Number(r.ticks ?? 0),
+    deaths: Number(r.deaths ?? 0), character: r.character ?? null, at: r.achieved_at, place: Number(r.place),
+  });
+  const rows = (data ?? []).map(conv);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await view().eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = conv(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
  * 시아블록 랭킹 (weekly false: block_ranking 각자 최고 점수 · true: block_weekly_ranking 이번 주).
  * → { rows: 상위 100명 [{ key, nickname, best, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
@@ -904,7 +945,7 @@ export async function getVillageRanking(meId = null) {
 /**
  * 전체 랭킹: 게임마다 1등인 것의 합.
  * 게임(탭)마다 대표 랭킹 하나만 센다 (주인 요청 2026-12-06): 그 판에서 1등이면 1점. 대표 = 그 탭을 열면 처음 보이는 판
- * (서바이벌 4분 모드 들판 · 디펜스/돌격대/핑거 스테이지 · 열두길 레벨 · 에이스 아케이드 보통 · 산책 모험 · 보글/던전 혼자 · 대전 1:1 승수).
+ * (서바이벌 4분 모드 들판 · 디펜스/돌격대/핑거 스테이지 · 열두길 레벨 · 에이스 아케이드 보통 · 산책 모험 · 보글/던전 혼자 · 대전 1:1 승수 · 요괴행 전체 점수).
  * 카드배틀은 숙련 랭킹. 무한 · 끝없는 모드와 오늘의 도전 · 주간처럼 바뀌는 판은 세지 않는다.
  * 같은 점수면 닉네임 순. 랭킹 뷰의 place 는 row_number 라 판마다 1등은 한 명(먼저 달성한 사람)이고,
  * 지갑 판(탱크·카지노·맞고)만 withTiers 로 같은 기록을 함께 1등으로 친다.
@@ -936,6 +977,7 @@ export async function getOverallRanking(tabs) {
     bubble: [first('bubble_solo_ranking')],
     war: [first('war_ranking', (q) => q.eq('mode', WAR_MODES[0].id))],
     dungeon: [first('dungeon_solo_ranking')],
+    yokai: [first('yokai_score_ranking')],
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
   const results = await Promise.allSettled(jobs.map((j) => j.load()));
@@ -1023,6 +1065,15 @@ const CSS = `
 .sia-rank .warmodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
 .sia-rank .warmodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .ymodes, .sia-rank .ymaps { display: none; gap: 6px; margin-bottom: 6px; }
+.sia-rank .ymodes.on, .sia-rank .ymaps.on { display: flex; flex-wrap: wrap; }
+.sia-rank .ymodes button { flex: 1 0 auto; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
+  background: #ffffff; border: 2px solid #2a1a10; border-radius: 12px; padding: 3px 8px; }
+.sia-rank .ymodes button.sel { background: #ffd34d; box-shadow: 0 3px 0 #2a1a10; }
+.sia-rank .ymaps { gap: 4px; }
+.sia-rank .ymaps button { flex: 1 0 calc(100% / 6 - 4px); font: inherit; font-size: 13px; color: #2a1a10; cursor: pointer;
+  border: 2px solid #e2d3b5; background: #fff; border-radius: 999px; padding: 3px 0; }
+.sia-rank .ymaps button.sel { border-color: #2a1a10; background: #fff4c2; }
 .sia-rank .dday { display: none; align-items: center; gap: 6px; margin-bottom: 2px; }
 .sia-rank .dday.on { display: flex; }
 .sia-rank .dday span { flex: 1; min-width: 0; text-align: center; font-size: 14px; color: #2a1a10; }
@@ -1083,7 +1134,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'yokai' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1116,6 +1167,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}</div>
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="ymodes">${YOKAI_MODES.map((m) => `<button type="button" data-ym="${m.id}">${m.name}</button>`).join('')}</div>
+    <div class="ymaps">${Array.from({ length: YOKAI_MAPS }, (_, i) => `<button type="button" data-yp="${i + 1}" aria-label="맵 ${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="cmodes">${CASINO_MODES.map((m) => `<button type="button" data-cm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dday"><button type="button" data-dd="-1" aria-label="하루 전" disabled>◀</button><span></span><button type="button" data-dd="1" aria-label="하루 뒤" disabled>▶</button></div>
     <p class="wk"></p>
@@ -1157,6 +1210,10 @@ export function openRanking({ meId = null, first = null } = {}) {
     if (bm) void showBubble(bm.dataset.bm);
     const xm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-xm]'));
     if (xm) void showWar(xm.dataset.xm);
+    const ym = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-ym]'));
+    if (ym) void showYokai(ym.dataset.ym);
+    const yp = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-yp]'));
+    if (yp) void showYokai('time', Number(yp.dataset.yp));
     const cm = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-cm]'));
     if (cm) void showCasino(cm.dataset.cm);
   });
@@ -1185,6 +1242,9 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.bmodes').classList.toggle('on', game === 'bubble' || game === 'dungeon');
     // 시아대전 고르기 줄 (1:1 대전 승수 · 어려움 최단 턴)
     $('.warmodes').classList.toggle('on', game === 'war');
+    // 시아요괴행 고르기 줄 (전체 점수 · 맵별 최단 시간). 맵 고르기 줄은 showYokai 가 맵별일 때만 켠다
+    $('.ymodes').classList.toggle('on', game === 'yokai');
+    $('.ymaps').classList.remove('on');
     // 카지노 · 맞고 고르기 줄 (보유 칩 · 냥 · 주간리그)
     $('.cmodes').classList.toggle('on', game in LEAGUE_TABS);
     if (game in LEAGUE_TABS) /** @type {HTMLElement} */ (dim.querySelector('.cmodes [data-cm="chips"]')).textContent = LEAGUE_TABS[game];
@@ -1209,7 +1269,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       village: () => showVillage(), tower: () => showTower(), card: () => showCard(cardMode), pang: () => showPang(),
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
-      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
+      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), yokai: () => showYokai(yokaiMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
       casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode), [PLEAGUE_TAB]: () => showPuzzleLeague(),
     };
     if (SHOW[game]) return SHOW[game]();
@@ -1884,6 +1944,44 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
       if (shown === 'walk' && walkMode === want) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 시아요괴행: 전체 점수(점수 · 깬 맵 수) / 맵별 최단 시간(시간 · 죽은 횟수 · 캐릭터 얼굴). 줄마다 달성 날짜 */
+  let yokaiMode = YOKAI_MODES[0].id;
+  let yokaiMap = 1;
+  async function showYokai(mode = yokaiMode, map = yokaiMap) {
+    const m = YOKAI_MODES.find((v) => v.id === mode) ?? YOKAI_MODES[0];
+    yokaiMode = m.id;
+    yokaiMap = Math.min(YOKAI_MAPS, Math.max(1, Math.floor(Number(map)) || 1));
+    const time = m.id === 'time';
+    const want = `${yokaiMode}:${yokaiMap}`;
+    const current = () => shown === 'yokai' && `${yokaiMode}:${yokaiMap}` === want;
+    /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.ymodes button')).forEach((b) => b.classList.toggle('sel', b.dataset.ym === yokaiMode));
+    /** @type {NodeListOf<HTMLElement>} */ (dim.querySelectorAll('.ymaps button')).forEach((b) => b.classList.toggle('sel', Number(b.dataset.yp) === yokaiMap));
+    $('.ymaps').classList.toggle('on', time);
+    $('.note').textContent = `${time ? `맵 ${yokaiMap} · ` : ''}${m.note} · ${YOKAI_INFO.note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    const val = (r) => (time ? yokaiTime(r.ticks) : `${r.score.toLocaleString('ko-KR')}점`);
+    const sub = (r) => (time ? `죽음 ${r.deaths} · ${dateText(r.at)}` : `${r.maps}맵 깸 · ${dateText(r.at)}`);
+    try {
+      const { rows, mine, total } = await getYokaiRanking(yokaiMode, yokaiMap, meId);
+      if (!current()) return;
+      const tier = (r) => tierOfPlace(r.place, total);
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${val(mine)}${time ? ` · 죽음 ${mine.deaths}` : ''}`
+        : time ? `아직 맵 ${yokaiMap} 기록이 없어요` : '아직 이 랭킹 기록이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              (time ? `<td class="ch"><img src="${faceUrl(r.character)}" alt="" /></td>` : '') +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${val(r)}<small>${esc(sub(r))}</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (current()) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아보글 · 시아던전: 혼자 / 둘이 상위 100줄 + 내 순위 (점수 · 도달 라운드(던전은 장 · 직업) · 달성 날짜). 둘이는 팀 두 사람 이름 */
