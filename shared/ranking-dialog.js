@@ -201,6 +201,7 @@ const yokaiTime = (ticks) => {
   const cs = Math.floor((Math.max(0, Number(ticks) || 0) * 100) / 60);
   return `${Math.floor(cs / 6000)}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
 };
+/**
  * 시아공성전: 공략(siege_stage_ranking 모은 별 → 깬 판 수 → 먼저, 전체랭킹이 세는 판) ·
  * 공성대전(siege_pvp_ranking 빠른 대전 점수 → 먼저, 등급 · 승패 · 자주 쓴 영웅 3) 두 탭 (20261208022333_siege.sql)
  */
