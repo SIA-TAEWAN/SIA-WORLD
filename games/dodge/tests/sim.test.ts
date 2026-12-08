@@ -19,6 +19,24 @@ function run(m: Match, pads: [Pad | null, Pad | null] = [null, null], max = 3000
 }
 
 describe('데이터', () => {
+
+  it('AI 선수는 걸어도 공 쪽을 본다 (달릴 때 · 공을 들었을 때 빼고)', () => {
+    const m = aiMatch(11, 60 * 60);
+    let n = 0, away = 0;
+    for (let k = 0; k < 60 * 40 && !m.over; k++) {
+      step(m, [null, null]);
+      for (const q of m.p) {
+        if (q.st !== 'walk' || q.enter || (m.ball.mode === 'held' && m.ball.owner === q.i)) continue;
+        const fx = m.ball.x - q.x;
+        if (Math.abs(fx) <= 12) continue;
+        n++;
+        if (Math.sign(fx) !== q.face) away++;
+      }
+    }
+    expect(n).toBeGreaterThan(500);
+    // 선수가 먼저 움직이고 공이 그 뒤에 움직여, 공이 선수 옆을 지나가는 틱에는 한 틱 늦게 돈다
+    expect(away / n).toBeLessThan(0.01);
+  });
   it('십이지 · 고양이 능력치 합은 모두 12, 걸음은 5~7', () => {
     for (const id of CHAR_IDS) {
       const s = CHARS[id].stats;
