@@ -4,7 +4,8 @@
   python art/build.py
 
 1) 고양이 자세 (art/spritecook/poses/*.png + assets.json 의 foot · scale) 와 츄르 핥기 8칸 (art/spritecook/churu/lick-*.png,
-   assets-world.json 의 foot · scale) → public/art/cat/<자세>.png + src/data/poses.gen.ts
+   assets-world.json 의 foot · scale) → public/art/cat/<자세>.webp (무손실, 픽셀 그대로) + src/data/poses.gen.ts
+   (같은 그림의 PNG 는 art/cat/<자세>.png — 사이트에는 안 올라가고 tests/cat-head.test.ts 가 머리 높이를 잰다)
    모든 자세를 같은 배율(K × scale)로 줄이고 가장자리에 여백(PAD)을 덧댄다. 그래서 화면에서는 모든 자세를 같은 크기로 그리고
    기준점(foot)을 바닥의 같은 자리에 놓으면 자세를 바꿔도 고양이가 튀지 않는다.
 2) 방 · 베란다 · 물건 · 식물 · 가구 (art/spritecook/<폴더>/ + assets-world.json) → public/art/world/*.webp + src/data/world.gen.ts
@@ -21,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 SC = HERE / 'spritecook'
 SRC = SC / 'poses'
 OUT = HERE.parent / 'public' / 'art' / 'cat'
+PNG_OUT = HERE / 'cat'
 WOUT = HERE.parent / 'public' / 'art' / 'world'
 GEN = HERE.parent / 'src' / 'data' / 'poses.gen.ts'
 WGEN = HERE.parent / 'src' / 'data' / 'world.gen.ts'
@@ -31,6 +33,7 @@ PAD = 6
 meta = json.loads((SRC / 'assets.json').read_text(encoding='utf8'))
 world = json.loads((SC / 'assets-world.json').read_text(encoding='utf8'))
 OUT.mkdir(parents=True, exist_ok=True)
+PNG_OUT.mkdir(parents=True, exist_ok=True)
 items = [(name, SRC / p['file'], p['foot'], p['scale'], p['anchor']) for name, p in meta['poses'].items()]
 for i in range(8):
     a = world['assets'][f'churu/lick-{i}']
@@ -48,13 +51,15 @@ for name, path, foot, scale, anchor in items:
     small = im.resize((w, h), Image.LANCZOS)
     canvas = Image.new('RGBA', (w + PAD * 2, h + PAD * 2), (0, 0, 0, 0))
     canvas.paste(small, (PAD, PAD))
-    canvas.save(OUT / f'{name}.png', optimize=True)
+    canvas.save(PNG_OUT / f'{name}.png', optimize=True)
+    # 사이트용은 무손실 WebP (PNG 보다 약 32% 작다; exact = 투명 픽셀의 색도 그대로 — 털 색 바꾸기 결과가 같다)
+    canvas.save(OUT / f'{name}.webp', 'WEBP', lossless=True, exact=True, quality=100, method=6)
     fx, fy = foot
     rows.append(f"  '{name}': {{ w: {w + PAD * 2}, h: {h + PAD * 2}, fx: {round(fx * k) + PAD}, fy: {round(fy * k) + PAD}, anchor: '{anchor}' }},")
     print(name, canvas.size)
 
 GEN.write_text(
-    '// art/build.py 가 만든다 — 고치지 말 것. 자세 그림(public/art/cat/<자세>.png)의 크기와 발 바닥 기준점 (px)\n'
+    '// art/build.py 가 만든다 — 고치지 말 것. 자세 그림(public/art/cat/<자세>.webp)의 크기와 발 바닥 기준점 (px)\n'
     'export const POSE_ART = {\n' + '\n'.join(rows) + '\n} as const;\n', encoding='utf8')
 print('->', GEN)
 

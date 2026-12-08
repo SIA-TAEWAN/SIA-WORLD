@@ -21,6 +21,7 @@
 | 메뉴 얼굴 | `shared/images/zodiac/face|full` (실행 중 주소) | — |
 | 로비 카드 `shared/images/card-war.png` | SpriteCook `art/spritecook/pack/cards/card-war.png` (640×400) | — |
 
+- **파일 형식 (2026-12-08)**: 위 표의 `public/art/*.png` 는 `horse.png` 만 PNG 로 남고 나머지는 같은 이름의 `.webp` (q90, 크기 · 투명 그대로, 2.7MB → 0.65MB). `horse.png` 는 시아던전이 그대로 가져다 써서 바꾸지 않았다. 새 소품도 webp 로 넣는다 (`propUrl` 은 `PNG` 목록 밖이면 `.webp`).
 - 소품 원본 · 기준점 · 프레임 순서: `art/spritecook/pack/war/README.md` · `map.json` (2차 그림은 '2차' 절). 쓰는 것만 `public/art/` 로 복사했다 (게임 전용). 새 소품 기준점은 `src/assets.ts` 의 `ART`, 흰 그림을 진영 색으로 물들이는 것은 `tinted(k, color, clip?)`.
 - 아직 코드: 진영 색 띠(`drawBand`), 갈 수 있는 곳 고리, 병력 수 동그라미, 포 조준선, 다리 금, 객차 이음새. 🪙 ⚙️ 💾 같은 HAPPY WORLD 공통 이모지는 그대로.
 

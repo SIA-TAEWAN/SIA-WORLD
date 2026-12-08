@@ -47,8 +47,8 @@ const run = { mode: 'arcade' as Mode, stage: 1, rankScore: 0, continued: false, 
 const LOCK = '<svg class="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
 const face = (id: string) => shared(`images/zodiac/face/${id}.png`);
 const full = (id: string) => shared(`images/zodiac/full/${id}.png`);
-const shipArt = (id: string) => new URL(`art/ship-${id}.png`, location.href).href;
-const floorArt = (f: string) => new URL(`art/${f}.png`, location.href).href;
+const shipArt = (id: string) => new URL(`art/ship-${id}.webp`, location.href).href;
+const floorArt = (f: string) => new URL(`art/${f}.webp`, location.href).href;
 const REASON: Record<string, string> = {
   'locked mode': '아직 열리지 않은 모드예요', 'locked ship': '아직 열리지 않은 기체예요', 'locked character': '고양이호는 해피코인으로 먼저 열어야 해요',
   'bad ship': '탈 수 없는 기체예요', 'bad stage': '그 스테이지는 할 수 없어요', 'too fast': '기록이 너무 빨라서 받지 않았어요',
@@ -232,7 +232,7 @@ function showTitle() {
     <div class="hero">
       <i class="cloud" style="left:4%;top:58%;width:24%;height:9%"></i><i class="cloud" style="right:2%;top:20%;width:20%;height:8%"></i>
       <img class="h-ship" src="${shipArt(progress.ship)}" alt="">
-      <img class="h-foe a" src="${new URL('art/enemy-small-forest.png', location.href).href}" alt=""><img class="h-foe b" src="${new URL('art/enemy-medium-fire.png', location.href).href}" alt="">
+      <img class="h-foe a" src="${new URL('art/enemy-small-forest.webp', location.href).href}" alt=""><img class="h-foe b" src="${new URL('art/enemy-medium-fire.webp', location.href).href}" alt="">
     </div>
     <div class="modes">
       <button class="mode arcade" type="button" data-mode="arcade"><span class="ic">✈️</span><span class="tx">아케이드<small>스테이지 1~${LAST_STAGE} · 이어하기 1회</small></span><span class="rt">최고<b>${progress.best[progress.difficulty].toLocaleString()}</b></span></button>

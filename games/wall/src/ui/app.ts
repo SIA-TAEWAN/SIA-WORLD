@@ -62,9 +62,13 @@ function sheet(html: string): HTMLElement {
   return w;
 }
 
-export async function startApp(a: Api, u: WorldUser) {
+/** main.ts 가 정원 확인과 동시에 미리 보낸 첫 lobby 읽기 (홈의 첫 refresh 가 한 번만 쓴다) */
+let firstLobby: Promise<Reply> | undefined;
+
+export async function startApp(a: Api, u: WorldUser, first?: Promise<Reply>) {
   api = a;
   user = u;
+  firstLobby = first;
   wireFaces();
   loadSound().then((s) => {
     sound = s;
@@ -131,7 +135,9 @@ async function showHome() {
   const refresh = async () => {
     let r: Reply;
     try {
-      r = await api.act('lobby');
+      const pre = firstLobby;
+      firstLobby = undefined;
+      r = await (pre ?? api.act('lobby'));
     } catch (e) {
       if (e instanceof ApiError && e.message === 'game closed') {
         $('#stats').innerHTML = '<span class="stats-msg">지금은 닫혀 있는 게임이에요</span>';

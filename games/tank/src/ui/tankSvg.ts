@@ -1,10 +1,10 @@
 import { TANKS, tankOr, type TankId } from '../game/data';
 import tankArtJson from '../data/tankArt.json';
 
-/** SpriteCook으로 만든 탱크 그림 (public/tanks/*.png). w·h는 px, cx는 무한궤도 가운데(0~1). 무한궤도 폭 108px = 게임 36px */
+/** SpriteCook으로 만든 탱크 그림 (public/tanks/*.webp). w·h는 px, cx는 무한궤도 가운데(0~1). 무한궤도 폭 108px = 게임 36px */
 export const TANK_ART = tankArtJson as Record<string, { w: number; h: number; cx: number }>;
 export const ART_SCALE = 3;
-export const tankArtUrl = (id: string) => `${import.meta.env.BASE_URL}tanks/${id}.png`;
+export const tankArtUrl = (id: string) => `${import.meta.env.BASE_URL}tanks/${id}.webp`;
 
 /**
  * 12지신 탱크 그림 (오른쪽을 보는 모습).

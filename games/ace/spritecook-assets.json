@@ -9,10 +9,10 @@
       "label": "기체 시트 A — 쥐 재빠르호 · 소 황소호 · 호랑이 백호호 · 토끼 옥토끼호 (2×2, 참조 faces-a)",
       "source": "art/spritecook/ships-a.webp",
       "files": [
-        "public/art/ship-rat.png",
-        "public/art/ship-ox.png",
-        "public/art/ship-tiger.png",
-        "public/art/ship-rabbit.png"
+        "public/art/ship-rat.webp",
+        "public/art/ship-ox.webp",
+        "public/art/ship-tiger.webp",
+        "public/art/ship-rabbit.webp"
       ]
     },
     {
@@ -23,10 +23,10 @@
       "label": "기체 시트 B — 용 청룡호 · 뱀 흑사호 · 말 천마호 · 양 운양호 (2×2, 참조 faces-b)",
       "source": "art/spritecook/ships-b.webp",
       "files": [
-        "public/art/ship-dragon.png",
-        "public/art/ship-snake.png",
-        "public/art/ship-horse.png",
-        "public/art/ship-sheep.png"
+        "public/art/ship-dragon.webp",
+        "public/art/ship-snake.webp",
+        "public/art/ship-horse.webp",
+        "public/art/ship-sheep.webp"
       ]
     },
     {
@@ -37,11 +37,11 @@
       "label": "기체 시트 C — 원숭이 금원호 · 닭 홍닭호 · 개 견우호 / 돼지 복돼지호 · 고양이호 (3+2, 참조 faces-c)",
       "source": "art/spritecook/ships-c.webp",
       "files": [
-        "public/art/ship-monkey.png",
-        "public/art/ship-rooster.png",
-        "public/art/ship-dog.png",
-        "public/art/ship-pig.png",
-        "public/art/ship-cat.png"
+        "public/art/ship-monkey.webp",
+        "public/art/ship-rooster.webp",
+        "public/art/ship-dog.webp",
+        "public/art/ship-pig.webp",
+        "public/art/ship-cat.webp"
       ]
     },
     {
@@ -52,8 +52,8 @@
       "label": "보스 — 1 거대 게 전함 · 2 해룡 항모 (참조 style-boss)",
       "source": "art/spritecook/boss-1-2.webp",
       "files": [
-        "public/art/boss-1.png",
-        "public/art/boss-2.png"
+        "public/art/boss-1.webp",
+        "public/art/boss-2.webp"
       ]
     },
     {
@@ -64,8 +64,8 @@
       "label": "보스 — 3 천년 너구리 · 5 뇌신 비행선 (참조 style-boss)",
       "source": "art/spritecook/boss-3-5.webp",
       "files": [
-        "public/art/boss-3.png",
-        "public/art/boss-5.png"
+        "public/art/boss-3.webp",
+        "public/art/boss-5.webp"
       ]
     },
     {
@@ -76,8 +76,8 @@
       "label": "보스 — 7 모래벌레 요새 · 8 회오리 거인 (참조 style-boss)",
       "source": "art/spritecook/boss-7-8.webp",
       "files": [
-        "public/art/boss-7.png",
-        "public/art/boss-8.png"
+        "public/art/boss-7.webp",
+        "public/art/boss-8.webp"
       ]
     },
     {
@@ -88,8 +88,8 @@
       "label": "보스 — 9 설인 요새 · 10 해골 장군 비행탑 (참조 style-boss)",
       "source": "art/spritecook/boss-9-10.webp",
       "files": [
-        "public/art/boss-9.png",
-        "public/art/boss-10.png"
+        "public/art/boss-9.webp",
+        "public/art/boss-10.webp"
       ]
     },
     {
@@ -100,8 +100,8 @@
       "label": "보스 — 11 화산 거인 · 12 요괴왕 모함 (참조 style-boss)",
       "source": "art/spritecook/boss-11-12.webp",
       "files": [
-        "public/art/boss-11.png",
-        "public/art/boss-12.png"
+        "public/art/boss-11.webp",
+        "public/art/boss-12.webp"
       ]
     },
     {
@@ -112,15 +112,15 @@
       "label": "지상 목표 9 (3×3, 참조 style-boss) — 대숲 포대 · 모래 전차 · 포함 / 항구 포 · 얼음 포탑 · 폐허 포 / 용암 배 · 늪 박격포 · 하늘성 포탑",
       "source": "art/spritecook/ground.webp",
       "files": [
-        "public/art/ground-bamboo.png",
-        "public/art/ground-sandtank.png",
-        "public/art/ground-gunboat.png",
-        "public/art/ground-harbor.png",
-        "public/art/ground-ice.png",
-        "public/art/ground-ruin.png",
-        "public/art/ground-lava.png",
-        "public/art/ground-swamp.png",
-        "public/art/ground-castle.png"
+        "public/art/ground-bamboo.webp",
+        "public/art/ground-sandtank.webp",
+        "public/art/ground-gunboat.webp",
+        "public/art/ground-harbor.webp",
+        "public/art/ground-ice.webp",
+        "public/art/ground-ruin.webp",
+        "public/art/ground-lava.webp",
+        "public/art/ground-swamp.webp",
+        "public/art/ground-castle.webp"
       ]
     },
     {
@@ -131,15 +131,15 @@
       "label": "아이템 9 (3×3, 참조 없음) — P · B · 엽전 / 큰 엽전 · 보조기 · 목숨 / 시계 · 방패 · 별",
       "source": "art/spritecook/items.webp",
       "files": [
-        "public/art/item-p.png",
-        "public/art/item-b.png",
-        "public/art/item-coin.png",
-        "public/art/item-coinbig.png",
-        "public/art/item-option.png",
-        "public/art/item-life.png",
-        "public/art/item-clock.png",
-        "public/art/item-shield.png",
-        "public/art/item-star.png"
+        "public/art/item-p.webp",
+        "public/art/item-b.webp",
+        "public/art/item-coin.webp",
+        "public/art/item-coinbig.webp",
+        "public/art/item-option.webp",
+        "public/art/item-life.webp",
+        "public/art/item-clock.webp",
+        "public/art/item-shield.webp",
+        "public/art/item-star.webp"
       ]
     },
     {
@@ -150,12 +150,12 @@
       "label": "잡몹 중형 5 + 운반기 (3×2, 참조 style-boss, 2026-11-30) — 거북 포대 · 두꺼비 연 · 뇌공 북 비행선 / 눈덩이 기구 · 불 도깨비 비행선 · 보따리 날개 여우",
       "source": "art/spritecook/enemies-m.webp",
       "files": [
-        "public/art/enemy-medium-sea.png",
-        "public/art/enemy-medium-forest.png",
-        "public/art/enemy-medium-sky.png",
-        "public/art/enemy-medium-sand.png",
-        "public/art/enemy-medium-fire.png",
-        "public/art/enemy-carrier.png"
+        "public/art/enemy-medium-sea.webp",
+        "public/art/enemy-medium-forest.webp",
+        "public/art/enemy-medium-sky.webp",
+        "public/art/enemy-medium-sand.webp",
+        "public/art/enemy-medium-fire.webp",
+        "public/art/enemy-carrier.webp"
       ]
     },
     {
@@ -166,12 +166,12 @@
       "label": "잡몹 소형 6 (3×2, 참조 style-boss, 2026-11-30) — 날치 · 벚꽃 나비 · 구름 도깨비불 / 모래 박쥐 · 해골 까마귀 · 부적 요괴",
       "source": "art/spritecook/enemies-s.webp",
       "files": [
-        "public/art/enemy-small-sea.png",
-        "public/art/enemy-small-forest.png",
-        "public/art/enemy-small-sky.png",
-        "public/art/enemy-small-sand.png",
-        "public/art/enemy-small-fire.png",
-        "public/art/enemy-small-castle.png"
+        "public/art/enemy-small-sea.webp",
+        "public/art/enemy-small-forest.webp",
+        "public/art/enemy-small-sky.webp",
+        "public/art/enemy-small-sand.webp",
+        "public/art/enemy-small-fire.webp",
+        "public/art/enemy-small-castle.webp"
       ]
     },
     {
@@ -218,7 +218,7 @@
       "label": "바닥 — 넓은 바다 (2스테이지, 1스테이지 바다 띠) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
       "source": "art/spritecook/floor-sea.webp",
       "files": [
-        "public/art/floor-sea.png"
+        "public/art/floor-sea.webp"
       ]
     },
     {
@@ -229,7 +229,7 @@
       "label": "바닥 — 구름 위 (5스테이지 · 끝없는 모드) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
       "source": "art/spritecook/floor-cloud.webp",
       "files": [
-        "public/art/floor-cloud.png"
+        "public/art/floor-cloud.webp"
       ]
     },
     {
@@ -240,7 +240,7 @@
       "label": "바닥 — 불타는 화산 (11스테이지) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
       "source": "art/spritecook/floor-lava.webp",
       "files": [
-        "public/art/floor-lava.png"
+        "public/art/floor-lava.webp"
       ]
     },
     {
@@ -251,7 +251,7 @@
       "label": "바닥 — 요괴 하늘성 (12스테이지 · 보스 러시) · 2026-12-01 · mode=texture · 1K(1024×1024) · medium · 배경 포함 · 참조 없음",
       "source": "art/spritecook/floor-castle.webp",
       "files": [
-        "public/art/floor-castle.png"
+        "public/art/floor-castle.webp"
       ]
     }
   ]

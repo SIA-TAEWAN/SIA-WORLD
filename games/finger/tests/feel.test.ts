@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ART_FILES, ART_SLICE, SLICE_GAP, artFor, floorOf, hasArt, type OptionalArt } from '../src/artlist';
 import { BUZZ_GAP, CHAIN_MAX, chainRate, makeBuzzer } from '../src/ui/feel';
+import { WEBP_ART } from '../src/assets';
 
 describe('튕김 소리 높이', () => {
   it('한 발사 안에서 이어질수록 높아지고, 두 옥타브에서 멈춘다', () => {
@@ -50,7 +51,7 @@ describe('전용 그림 자리', () => {
   const ART = fileURLToPath(new URL('../public/art/', import.meta.url));
 
   it('ART_FILES 에 적은 그림은 public/art 에 파일이 있다 (없는 파일을 부르지 않는다)', () => {
-    for (const n of ART_FILES) expect(existsSync(`${ART}${n}.png`), n).toBe(true);
+    for (const n of ART_FILES) expect(existsSync(`${ART}${n}.${WEBP_ART.has(n) ? 'webp' : 'png'}`), n).toBe(true);
     expect(new Set(ART_FILES).size).toBe(ART_FILES.length);
   });
 

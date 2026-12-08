@@ -621,6 +621,24 @@ export function startApp(opts: AppOpts) {
     return { sh, spirit: p.spirit, r, c, ok, rows, cols };
   }
 
+  /** 빈 칸 64개 (테마 · 판 크기가 같으면 한 번 그려 두고 매 프레임 그림 한 장으로 붙인다) */
+  let cellsCv: HTMLCanvasElement | null = null, cellsKey = '';
+  function cellsImage(th: ReturnType<typeof theme>): HTMLCanvasElement {
+    const key = th.id + ':' + BW + ':' + dpr;
+    if (cellsCv && cellsKey === key) return cellsCv;
+    const c = cellsCv ?? document.createElement('canvas');
+    c.width = c.height = Math.round(BW * dpr);
+    const x = c.getContext('2d')!;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, BW, BW);
+    for (let r = 0; r < SIZE; r++) for (let cc = 0; cc < SIZE; cc++) {
+      x.fillStyle = (r + cc) % 2 ? th.cell : th.cellAlt;
+      rr(x, cc * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
+      if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
+    }
+    cellsCv = c; cellsKey = key;
+    return c;
+  }
   function drawBoard(T: number, k: number) {
     if (!G) return;
     const x = bx;
@@ -629,11 +647,7 @@ export function startApp(opts: AppOpts) {
     const th = theme();
     x.fillStyle = th.board; x.fillRect(0, 0, BW, BW);
     if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= Math.pow(0.86, k); } else shake = 0;
-    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-      x.fillStyle = (r + c) % 2 ? th.cell : th.cellAlt;
-      rr(x, c * S + 1.5, r * S + 1.5, S - 3, S - 3, S * 0.18); x.fill();
-      if (th.grid) { x.strokeStyle = th.grid; x.lineWidth = 1; x.stroke(); }
-    }
+    x.drawImage(cellsImage(th), 0, 0, BW, BW);
     const a = aim();
     const lineSet = new Set<number>();
     if (a) { for (const rr0 of a.rows) for (let j = 0; j < SIZE; j++) lineSet.add(rr0 * SIZE + j); for (const cc of a.cols) for (let j = 0; j < SIZE; j++) lineSet.add(j * SIZE + cc); }

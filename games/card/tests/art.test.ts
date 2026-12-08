@@ -1,15 +1,18 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ART_FILES, BOSS_ARTS, HERO_IDS, fxForCard } from '../src/art';
+import { ART_FILES, BOSS_ARTS, HERO_IDS, artExt, fxForCard } from '../src/art';
 import { CARDS, ENEMIES, EVENTS, HEROES, POTIONS, RELICS, REGIONS, cardOps } from '../src/game/rules';
 
-const files = readdirSync(new URL('../public/art/', import.meta.url))
-  .filter((f) => f.endsWith('.png'))
-  .map((f) => f.replace(/\.png$/, ''));
+const all = readdirSync(new URL('../public/art/', import.meta.url)).filter((f) => /\.(png|webp)$/.test(f));
+const files = all.map((f) => f.replace(/\.(png|webp)$/, ''));
 
 describe('그림 목록 (art.ts ART_FILES)', () => {
   it('ART_FILES 와 public/art 폴더가 같다 (없는 이름을 받지 않고, 안 쓰는 파일을 두지 않는다)', () => {
     expect([...ART_FILES].sort()).toEqual([...files].sort());
+  });
+
+  it('그림마다 artExt 가 고른 확장자 파일 하나만 있다 (png 를 webp 로 바꾸면 artExt 도 같이)', () => {
+    expect(all.sort()).toEqual([...ART_FILES].map((n) => `${n}.${artExt(n)}`).sort());
   });
 
   it('데이터의 그림 이름은 다 있다 (카드 · 부적 · 물약 · 요괴 · 이야기 · 지역)', () => {

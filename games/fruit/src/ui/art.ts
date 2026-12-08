@@ -1,13 +1,13 @@
-// 과일 그림: assets/fruits/default 의 512×512 PNG 11장 (PRD "과일 그림"). 그림은 고치지 않고 그대로 쓴다.
+// 과일 그림: assets/fruits/default 의 512×512 그림 11장 (무손실 WebP — PNG 와 픽셀까지 같다) (PRD "과일 그림"). 그림은 고치지 않고 그대로 쓴다.
 // 그림 안의 바닥 그림자는 과일이 구르면 같이 돌아 어색해서, 판에 그릴 때는 그림자를 뺀 그림(unshadow)을 쓴다.
 import { FRUITS, TOP } from '../rules.ts';
 
-const urls = import.meta.glob('../../assets/fruits/default/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const urls = import.meta.glob('../../assets/fruits/default/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 /** 단계 순서대로 (파일 이름의 번호는 처음 그릴 때의 순서라 단계와 다르다 — 순서는 config.ts 의 FRUITS) */
 const FILES = ['01_cherry', '03_grape', '04_tangerine', '02_strawberry', '07_pear', '05_persimmon', '08_peach', '06_apple', '10_melon', '09_pineapple', '11_watermelon'];
 /** 그림 주소 (단계 1~11). 결과 창 · 메인의 <img> 에 쓴다 */
 export const fruitUrl = (level: number): string => {
-  const hit = Object.keys(urls).find(k => k.endsWith('/' + FILES[level - 1] + '.png'));
+  const hit = Object.keys(urls).find(k => k.endsWith('/' + FILES[level - 1] + '.webp'));
   return hit ? urls[hit] : '';
 };
 

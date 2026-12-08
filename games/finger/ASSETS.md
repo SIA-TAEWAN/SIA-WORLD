@@ -48,7 +48,7 @@
 
 넣은 그림은 `src/artlist.ts` 의 `ART_FILES` 에 적혀 있다. 적은 이름만 받고, 판은 그 판에 쓰는 것만 받는다(`artFor`: 데려간 대원의 구슬, 나오는 요괴·보스의 맞는 표정, 쓰는 바닥의 방 테두리, 첫 방의 지역 바닥, 장애물·효과). **판이 열린 뒤에 받는 것**(`GameScene.fetchArt`, Phaser 로더를 다시 돌림): 필살기 컷인은 그 대원 게이지가 2턴(`CUT_AHEAD`) 남았을 때 또는 필살기를 쓸 때 받고, 컷인이 지나가면 텍스처에서 뺀다(다음에 다시 차 가면 브라우저 캐시에서 다시 받음). 아직 못 받았으면 얼굴 그림 컷인. 끝없는 탑은 방의 지역이 바뀔 때 그 지역 바닥을 받고 지나간 바닥은 뺀다(받는 동안은 앞 바닥 그대로), 보스 맞는 표정은 그 보스가 나올 때 받고 쓰러지면 뺀다. 판을 닫으면(씬 SHUTDOWN) 받는 중인 것은 버리고 나중에 받은 텍스처를 뺀다. 메인 그림·화면 배경·메뉴 아이콘은 판 밖 HTML 화면에서만 쓴다. **못 읽으면** 판은 텍스처가 있는지 보고 위의 코드 그림으로, HTML 화면은 단색 배경·이모지·얼굴 그림으로 그린다. `tests/feel.test.ts` 가 적은 이름마다 파일과 asset id(`spritecook-assets.json`), 9칸 그림의 파일 크기를 확인한다.
 
-**만드는 법:** SpriteCook 원본은 저장소에 넣지 않는다(`art/raw/` 는 `.gitignore`). `art/ids.tsv` 의 asset id 로 받아 `art/raw/<이름>.png` 로 두고(`art/get.sh <이름> <asset_id> <url>`) `python art/build.py` 를 돌리면 `public/art/*.png`(256색 팔레트) · `spritecook-assets.json` · 로비 카드 `shared/images/card-finger.png`(640×400) 를 새로 만든다. 십이지 전신 참고 그림 id 는 `art/refs.tsv`. 공통 화풍: 굵은 갈색 외곽선, 밝은 단색, 장난감·스티커 느낌, 글자 없음. 모델 `gemini-3.1-flash-image`, 화풍 참고 `b1e84f6b-…`(꼬마 도깨비) 등.
+**만드는 법:** SpriteCook 원본은 저장소에 넣지 않는다(`art/raw/` 는 `.gitignore`). `art/ids.tsv` 의 asset id 로 받아 `art/raw/<이름>.png` 로 두고(`art/get.sh <이름> <asset_id> <url>`) `python art/build.py` 를 돌리면 `public/art/*.png`(256색 팔레트 — 메인·화면 배경 `main` · `bg-*` 은 `.webp`, `src/assets.ts` 의 `WEBP_ART`) · `spritecook-assets.json` · 로비 카드 `shared/images/card-finger.png`(640×400) 를 새로 만든다. 십이지 전신 참고 그림 id 는 `art/refs.tsv`. 공통 화풍: 굵은 갈색 외곽선, 밝은 단색, 장난감·스티커 느낌, 글자 없음. 모델 `gemini-3.1-flash-image`, 화풍 참고 `b1e84f6b-…`(꼬마 도깨비) 등.
 
 | 이름 | 수 | 파일 크기 | 쓰는 곳 |
 | --- | --- | --- | --- |

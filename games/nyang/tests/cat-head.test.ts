@@ -60,7 +60,7 @@ function topRow(file: URL): number {
 describe('말풍선 · 💢 기준: 자세 그림의 머리 꼭대기', () => {
   it('ART_TOP 이 모든 자세 그림의 맨 위 불투명 줄과 같다 (그림을 다시 만들면 고친다)', () => {
     for (const art of Object.keys(POSE_ART) as (keyof typeof POSE_ART)[]) {
-      const top = topRow(new URL(`../public/art/cat/${art}.png`, import.meta.url));
+      const top = topRow(new URL(`../art/cat/${art}.png`, import.meta.url));
       expect([art, ART_TOP[art]]).toEqual([art, top]);
       expect(top).toBeLessThan(POSE_ART[art].fy);
     }
@@ -76,6 +76,22 @@ describe('옆모습 자세의 머리 자리 (HEAD_SIDE)', () => {
       expect(h.top, art).toBeLessThan(m.fy);
       expect(m.fx + h.dx, art).toBeGreaterThan(0);
       expect(m.fx + h.dx, art).toBeLessThan(m.w);
+    }
+  });
+});
+
+describe('사이트용 자세 그림 (public/art/cat/*.webp)', () => {
+  it('모든 자세가 무손실 WebP 로 있고 크기가 POSE_ART · art/cat/*.png 와 같다', () => {
+    for (const art of Object.keys(POSE_ART) as (keyof typeof POSE_ART)[]) {
+      const b = readFileSync(new URL(`../public/art/cat/${art}.webp`, import.meta.url));
+      // RIFF … WEBP · VP8L(무손실) · 서명 0x2f 뒤 14비트씩 (너비 - 1) · (높이 - 1)
+      expect([art, b.toString('latin1', 0, 4), b.toString('latin1', 8, 16), b[20]]).toEqual([art, 'RIFF', 'WEBPVP8L', 0x2f]);
+      const bits = b.readUInt32LE(21);
+      const w = (bits & 0x3fff) + 1;
+      const h = ((bits >>> 14) & 0x3fff) + 1;
+      const png = readFileSync(new URL(`../art/cat/${art}.png`, import.meta.url));
+      expect([art, w, h]).toEqual([art, POSE_ART[art].w, POSE_ART[art].h]);
+      expect([art, png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([art, w, h]);
     }
   });
 });

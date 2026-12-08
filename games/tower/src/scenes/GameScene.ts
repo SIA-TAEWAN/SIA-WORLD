@@ -45,6 +45,11 @@ interface Num {
   vy: number;
 }
 
+/** 나는 쪽으로 돌려 그리는 투사체 (프레임마다 배열을 새로 만들지 않게 모듈에 한 번) */
+const AIMED = new Set(['crescent', 'thorn', 'ice', 'feather', 'fireFeather', 'sonic', 'wind', 'shard', 'dart', 'straw', 'quill', 'arrow', 'spike', 'crowfeather']);
+/** 되받아치면 흰빛이 되는 투사체 */
+const REFLECT_TINT = new Set(['spore', 'rock', 'thorn', 'venom', 'shard', 'dart', 'straw', 'quill', 'leaf', 'whirl', 'arrow', 'spike', 'web', 'crowfeather', 'pollen', 'petal', 'storm', 'shade']);
+
 export class GameScene extends Phaser.Scene {
   private run!: RunState;
   private hooks!: SceneHooks;
@@ -594,11 +599,11 @@ export class GameScene extends Phaser.Scene {
         this.projs.set(pr.id, o);
       }
       o.setPosition(Math.round(pr.x), Math.round(pr.y));
-      if (['crescent', 'thorn', 'ice', 'feather', 'fireFeather', 'sonic', 'wind', 'shard', 'dart', 'straw', 'quill', 'arrow', 'spike', 'crowfeather'].includes(pr.kind)) o.setRotation(Math.atan2(pr.vy, pr.vx));
+      if (AIMED.has(pr.kind)) o.setRotation(Math.atan2(pr.vy, pr.vx));
       else if (pr.kind === 'tornado' || pr.kind === 'whirl' || pr.kind === 'storm') o.setFlipX(Math.floor(s.t * 10) % 2 === 0);
       else if (pr.kind === 'leaf' || pr.kind === 'petal' || pr.kind === 'web') o.setRotation(s.t * 6);
       // 되받아친 투사체는 흰빛
-      if (pr.from === 'p' && ['spore', 'rock', 'thorn', 'venom', 'shard', 'dart', 'straw', 'quill', 'leaf', 'whirl', 'arrow', 'spike', 'web', 'crowfeather', 'pollen', 'petal', 'storm', 'shade'].includes(pr.kind)) o.setTint(COLOR.white);
+      if (pr.from === 'p' && REFLECT_TINT.has(pr.kind)) o.setTint(COLOR.white);
     }
     for (const [id, o] of this.projs) {
       if (!live.has(id)) {

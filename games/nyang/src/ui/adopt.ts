@@ -28,7 +28,7 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
     </section>`;
   root.querySelector('#adoptBack')?.addEventListener('click', () => opts.cancel?.());
   root.querySelectorAll<HTMLImageElement>('.kitten img').forEach((im) => {
-    void catArt(im.dataset.color as ColorId, 'sit').then((u) => (im.src = u), () => (im.src = artUrl('art/cat/sit.png')));
+    void catArt(im.dataset.color as ColorId, 'sit').then((u) => (im.src = u), () => (im.src = artUrl('art/cat/sit.webp')));
   });
   const info = root.querySelector<HTMLElement>('#adoptInfo')!;
   const ideas = [...NAME_IDEAS].sort(() => Math.random() - 0.5);

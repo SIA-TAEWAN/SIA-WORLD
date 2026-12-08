@@ -16,7 +16,7 @@ import {
 import { WINDOW_GLASS } from '../data/world.gen';
 import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
 import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
-import { captureRoom, flash, openAlbum, setShot } from './album';
+import { captureRoom, flash, openAlbum, preloadCapture, setShot } from './album';
 import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl, ico } from './art';
 import { ATTIC_BTN_HTML, ATTIC_FLOOR_HTML, ATTIC_WALL_HTML, mountAttic } from './attic';
@@ -1510,6 +1510,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
       shooting = false;
     }
   }
+  // 사진 모듈은 방이 열리고 조금 뒤에 받아 둔다 (첫 셔터가 기다리지 않게)
+  later(preloadCapture, 3000);
   /** 아래 띠 📷: 한 마리면 바로, 여러 마리면 찍을 고양이를 누른다 */
   $('#camBtn').addEventListener('click', () => {
     if (busy || view !== 'room') return;

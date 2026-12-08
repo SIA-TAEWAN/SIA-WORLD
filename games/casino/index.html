@@ -13,6 +13,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
     <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <!-- 속도: 로그인에 쓰는 공용 모듈(shared/auth.js · supabase.js)과 Supabase 라이브러리(jsdelivr) · 서버 연결을 게임 번들과 함께 미리 준비한다 (실행은 main.ts 가 같은 주소를 불러올 때) -->
+    <link rel="modulepreload" href="../../shared/supabase.js" vite-ignore />
+    <link rel="modulepreload" href="../../shared/auth.js" vite-ignore />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://ssbopykmgqrjrrtfespm.supabase.co" crossorigin />
     <title>시아카지노</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎰</text></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

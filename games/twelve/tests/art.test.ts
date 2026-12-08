@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BOSSES, FINAL_BOSS } from '../src/data/bosses';
 import { ALL_MAPS } from '../src/data/maps';
+import { artExt } from '../src/assets';
 import { ART_FILES, artFor, floorArt, floorOf } from '../src/scenes/art';
 
-const file = (name: string) => new URL(`../public/art/${name}.png`, import.meta.url);
+const file = (name: string) => new URL(`../public/art/${name}.${artExt(name)}`, import.meta.url);
 
 describe('그림 목록', () => {
   it('ART_FILES 에 적은 이름마다 파일이 있고 asset id 가 적혀 있다', () => {

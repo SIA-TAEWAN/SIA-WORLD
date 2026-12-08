@@ -40,22 +40,22 @@
     {
       "asset_id": "ccc932fd-d013-4a9c-8211-9dddf43d78ae",
       "sha12": "49e3816d66ea",
-      "label": "땅 질감 흙 (뒷동산·백발백중) → public/tex/soil.png"
+      "label": "땅 질감 흙 (뒷동산·백발백중) → public/tex/soil.webp"
     },
     {
       "asset_id": "7b26276a-33ed-467a-924b-40345581e98a",
       "sha12": "a2bd7e4478ea",
-      "label": "땅 질감 모래 (모래밭) → public/tex/sand.png"
+      "label": "땅 질감 모래 (모래밭) → public/tex/sand.webp"
     },
     {
       "asset_id": "79316f9d-8e1f-4ce6-b281-869ece1bf6e2",
       "sha12": "47c7eedf7f55",
-      "label": "땅 질감 바위 (둥둥섬·아슬아슬) → public/tex/rock.png"
+      "label": "땅 질감 바위 (둥둥섬·아슬아슬) → public/tex/rock.webp"
     },
     {
       "asset_id": "a8afc07e-c3fe-49e0-be4e-22fc9d0e2b23",
       "sha12": "2908d283e22f",
-      "label": "아이콘 12종 4x3 (특수 벽 4·아이템 4·상자·낙하산·비행기·바람) → public/icons/*.png"
+      "label": "아이콘 12종 4x3 (특수 벽 4·아이템 4·상자·낙하산·비행기·바람) → public/icons/*.webp"
     },
     {
       "asset_id": "75a9f006-4fcb-4cbd-9ad8-c4efaf41f7ae",
@@ -65,7 +65,7 @@
     {
       "asset_id": "fa2aad45-0196-457d-a9b9-86ade525ac03",
       "sha12": "a57487a92cba",
-      "label": "고양이(cat) 탱크 원본 = art/spritecook/cat/tank-src.png (2048x2048) → public/tanks/cat.png · shared/images/zodiac/cat.png (124x138, 무한궤도 108px 로 축소). 귀 둘 + 금관 (귀가 하나였던 첫 그림 eec6ab71-b9a7-47e5-8386-7e81fb3c59e3 를 edit)"
+      "label": "고양이(cat) 탱크 원본 = art/spritecook/cat/tank-src.png (2048x2048) → public/tanks/cat.webp · shared/images/zodiac/cat.png (124x138, 무한궤도 108px 로 축소). 귀 둘 + 금관 (귀가 하나였던 첫 그림 eec6ab71-b9a7-47e5-8386-7e81fb3c59e3 를 edit)"
     }
   ]
 }

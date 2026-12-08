@@ -8,55 +8,55 @@
   },
   {
    "asset_id": "0bba07ae-6c61-4835-a47b-9ccd8cc4f447",
-   "label": "자세 sit — 입 다문 정면 앉기 (기본 대기) → public/art/cat/sit.png"
+   "label": "자세 sit — 입 다문 정면 앉기 (기본 대기) → public/art/cat/sit.webp"
   },
   {
    "asset_id": "82b06736-04ab-4c78-86de-461a4aedcf11",
-   "label": "자세 sit-blink — 앉아서 눈 감음 (깜빡임·골골송) → public/art/cat/sit-blink.png"
+   "label": "자세 sit-blink — 앉아서 눈 감음 (깜빡임·골골송) → public/art/cat/sit-blink.webp"
   },
   {
    "asset_id": "2f52c6e6-f477-4bb3-b4de-390777fc7173",
-   "label": "자세 walk-1 — 걷기 1 (다리 벌린 걸음, 오른쪽) → public/art/cat/walk-1.png"
+   "label": "자세 walk-1 — 걷기 1 (다리 벌린 걸음, 오른쪽) → public/art/cat/walk-1.webp"
   },
   {
    "asset_id": "fd8db068-c5df-470a-95e6-c07281e75e46",
-   "label": "자세 walk-2 — 걷기 2 (다리 모은 걸음, 오른쪽) → public/art/cat/walk-2.png"
+   "label": "자세 walk-2 — 걷기 2 (다리 모은 걸음, 오른쪽) → public/art/cat/walk-2.webp"
   },
   {
    "asset_id": "cdc2a81f-fbff-4857-b0b8-c852c946d2c1",
-   "label": "자세 loaf — 식빵 굽기 → public/art/cat/loaf.png"
+   "label": "자세 loaf — 식빵 굽기 → public/art/cat/loaf.webp"
   },
   {
    "asset_id": "436853fa-44d1-4d96-89ab-d2341ec24014",
-   "label": "자세 sleep — 동그랗게 말고 자기 → public/art/cat/sleep.png"
+   "label": "자세 sleep — 동그랗게 말고 자기 → public/art/cat/sleep.webp"
   },
   {
    "asset_id": "2b850a0f-be76-41a4-8643-425c3bfa56f4",
-   "label": "자세 eat — 고개 숙여 먹기 (그릇 없음) → public/art/cat/eat.png"
+   "label": "자세 eat — 고개 숙여 먹기 (그릇 없음) → public/art/cat/eat.webp"
   },
   {
    "asset_id": "15ee9b64-72cf-4fcc-a951-0ad8630b36db",
-   "label": "자세 stretch — 기지개 → public/art/cat/stretch.png"
+   "label": "자세 stretch — 기지개 → public/art/cat/stretch.webp"
   },
   {
    "asset_id": "6e7dd130-9c0e-45d5-b4d6-c3fc54495080",
-   "label": "자세 pounce — 놀이: 몸 낮추고 엉덩이 실룩 → public/art/cat/pounce.png"
+   "label": "자세 pounce — 놀이: 몸 낮추고 엉덩이 실룩 → public/art/cat/pounce.webp"
   },
   {
    "asset_id": "8ed2a871-2d24-4d04-bc88-8e775b5dd1d5",
-   "label": "자세 jump — 놀이: 뛰어오르기 (공중) → public/art/cat/jump.png"
+   "label": "자세 jump — 놀이: 뛰어오르기 (공중) → public/art/cat/jump.webp"
   },
   {
    "asset_id": "9cae1aea-6712-4fe5-addb-0fe762000b36",
-   "label": "자세 beg — 뒷발로 서서 조르기 (츄르) → public/art/cat/beg.png"
+   "label": "자세 beg — 뒷발로 서서 조르기 (츄르) → public/art/cat/beg.webp"
   },
   {
    "asset_id": "88018cc6-cabd-4a46-affe-ec7cae9af0be",
-   "label": "자세 knead — 꾹꾹이 (앞발 하나 듦) → public/art/cat/knead.png"
+   "label": "자세 knead — 꾹꾹이 (앞발 하나 듦) → public/art/cat/knead.webp"
   },
   {
    "asset_id": "23b710db-cd79-4c3e-a6d3-3594a300b827",
-   "label": "자세 belly — 배 보여 주며 누움 → public/art/cat/belly.png"
+   "label": "자세 belly — 배 보여 주며 누움 → public/art/cat/belly.webp"
   },
   {
    "asset_id": "1ec72756-b9b9-42ee-b2e0-4c836ecd6987",
@@ -108,15 +108,15 @@
   },
   {
    "asset_id": "e9ff0485-07f8-49e3-9ec4-74280aaef50b",
-   "label": "자세 walk-3 → public/art/cat/walk-3.png"
+   "label": "자세 walk-3 → public/art/cat/walk-3.webp"
   },
   {
    "asset_id": "bc7269cb-79fa-49bc-a878-9a17d36f56e3",
-   "label": "자세 walk-4 → public/art/cat/walk-4.png"
+   "label": "자세 walk-4 → public/art/cat/walk-4.webp"
   },
   {
    "asset_id": "4b269a00-f6ec-4227-b930-66b533796406",
-   "label": "자세 drink (물 마시기) → public/art/cat/drink.png"
+   "label": "자세 drink (물 마시기) → public/art/cat/drink.webp"
   },
   {
    "asset_id": "b6f52481-c248-4760-b0f7-faa416a540e6",
@@ -124,7 +124,7 @@
   },
   {
    "asset_id": "0411434d-defe-4423-95c5-9f27c5762a46",
-   "label": "걷기 8칸 애니메이션 (walk-1 원본) → public/art/cat/walk-a0~7.png (walk-3·4 는 안 씀)"
+   "label": "걷기 8칸 애니메이션 (walk-1 원본) → public/art/cat/walk-a0~7.webp (walk-3·4 는 안 씀)"
   },
   {
    "asset_id": "e65e65ad-200b-42bd-91f7-9661b670ecc1",
@@ -152,7 +152,7 @@
   },
   {
    "asset_id": "7169c3df-fa24-42f7-b866-796f4132ca81",
-   "label": "자세 angry — 화난 앉기 (잠자리 자리싸움에 졌을 때, 2026-11-30) → public/art/cat/angry.png"
+   "label": "자세 angry — 화난 앉기 (잠자리 자리싸움에 졌을 때, 2026-11-30) → public/art/cat/angry.webp"
   }
  ]
 }

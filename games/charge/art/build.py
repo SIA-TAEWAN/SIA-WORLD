@@ -124,8 +124,9 @@ def main():
             continue
         out = os.path.join(OUT, name + '.png')
         if name in WIDE:
+            # 메인 그림(불투명 1080x600)은 webp (png 의 약 1/3 크기, src/assets.ts 의 WEBP_ART)
             im = wide(Image.open(path), w, h)
-            im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(out, optimize=True)
+            im.convert('RGB').save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=88, method=6)
         else:
             im = fit(Image.open(path), w, h, name in STRETCH)
             if name == 'gate':

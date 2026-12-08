@@ -536,10 +536,10 @@ export class GameScene extends Phaser.Scene {
 
   preload() {
     for (const tr of ['gold', 'silver', 'bronze', 'white'] as Tier[]) if (!this.textures.exists(`cloud-${tr}`)) this.load.svg(`cloud-${tr}`, cloudDataUrl(tr), { width: 64, height: 44 });
-    for (const l of SHELL_LOOKS) if (!this.textures.exists(`shell-${l}`)) this.load.image(`shell-${l}`, `${import.meta.env.BASE_URL}shells/${l}.png`);
+    for (const l of SHELL_LOOKS) if (!this.textures.exists(`shell-${l}`)) this.load.image(`shell-${l}`, `${import.meta.env.BASE_URL}shells/${l}.webp`);
     // SpriteCook 아이콘 (특수 벽·상자·낙하산·비행기)과 땅 질감
     for (const id of ICON_IDS) if (!this.textures.exists(`icon-${id}`)) this.load.image(`icon-${id}`, iconUrl(id));
-    for (const t of new Set(Object.values(TERRAIN_TEX))) if (!this.textures.exists(`tex-${t}`)) this.load.image(`tex-${t}`, `${import.meta.env.BASE_URL}tex/${t}.png`);
+    for (const t of new Set(Object.values(TERRAIN_TEX))) if (!this.textures.exists(`tex-${t}`)) this.load.image(`tex-${t}`, `${import.meta.env.BASE_URL}tex/${t}.webp`);
     // 탱크 그림은 메뉴와 같은 SVG를 2배 크기로 굽는다
     for (const id of ALL_TANK_IDS) {
       const key = `tank-${id}`;

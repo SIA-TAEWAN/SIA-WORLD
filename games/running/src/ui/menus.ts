@@ -6,14 +6,13 @@ import { LOCAL_MODE } from '../net/api';
 import { SoloSession, loadGhostRun, soloRoster, type GhostRun } from '../net/solo';
 import type { RaceApi } from '../net/api';
 import { loadRankIcons, openWorldRanking, worldDailyRanking, worldDailyTodayStrict, worldHome, type DailyRanking } from '../net/world';
-import { warmRaceArt, zodiacFaceUrl, zodiacFullUrl } from '../assets';
+import { artUrl, warmRaceArt, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { UNLOCK_LABEL, isCharOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, unlockButtonHtml } from './unlockBtn';
 import { loadBestReaction, reactionText } from '../game/reaction';
 import { esc, fontsReady, loadEngine, nav, openSettings, saveChar, screen, state, toast } from './app';
 import { sfx } from './sfx';
 
-const ART = `${import.meta.env.BASE_URL}art/`;
 const NO_DAY = '오늘 날짜를 받지 못했어요';
 
 /** 랭킹 창 (HAPPY WORLD 공용, 시아레이스 탭부터) */
@@ -71,7 +70,7 @@ export function showLobby() {
     `<div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><span class="spacer"></span><span class="me">${esc(state.user.name)}</span>
       <button class="icon-btn" id="settings" aria-label="설정">⚙️</button></div>
     <h1 class="logo">시아레이스</h1>
-    <div class="hero"><div class="hero-bg" style="background-image:url('${ART}stands.png')"></div><div class="ground" style="background-image:url('${ART}track.png')"></div>
+    <div class="hero"><div class="hero-bg" style="background-image:url('${artUrl('stands')}')"></div><div class="ground" style="background-image:url('${artUrl('track')}')"></div>
       ${cast.map((c, i) => `<img class="runner" src="${zodiacFullUrl(c)}" alt="" style="left:${48.3 + (i - 1.5) * 21}%;" />`).join('')}
     </div>
     <div class="card today">

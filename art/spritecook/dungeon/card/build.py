@@ -1,4 +1,4 @@
-"""시아던전 로비 카드: 요괴 궁궐 문 그림 (이 폴더의 card-bg.png — bg/build.py 가 만든다, 사이트에는 싣지 않음) 위에 다섯 주인공 (hero/*.png 의 idle 첫 칸) 을 세운다.
+"""시아던전 로비 카드: 요괴 궁궐 문 그림 (이 폴더의 card-bg.png — bg/build.py 가 만든다, 사이트에는 싣지 않음) 위에 다섯 주인공 (hero/*.webp 의 idle 첫 칸) 을 세운다.
 
   python art/spritecook/dungeon/card/build.py     → shared/images/card-dungeon.png (640×400, 팔레트 PNG — 다른 카드와 같은 형식)
 """
@@ -15,7 +15,7 @@ PLACE = [('elf', 118, 318, 150), ('thief', 522, 318, 150), ('mage', 226, 338, 16
 
 def cell(cls: str) -> tuple[Image.Image, int, int]:
     meta = json.loads((ART / 'hero' / f'{cls}.json').read_text(encoding='utf-8'))
-    sheet = Image.open(ART / 'hero' / f'{cls}.png').convert('RGBA')
+    sheet = Image.open(ART / 'hero' / f'{cls}.webp').convert('RGBA')
     fw, fh = meta['fw'], meta['fh']
     i = meta['anims']['idle']['start']
     x, y = (i % meta['cols']) * fw, (i // meta['cols']) * fh
