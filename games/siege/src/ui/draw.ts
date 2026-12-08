@@ -1,0 +1,775 @@
+/**
+ * 전장 그리기 (Canvas 2D). 기준 화면 높이 720 — 높이에 맞춰 늘이고 줄이며, 넓은 화면은 길을 더 넓게 보여 준다.
+ * 게임 좌표(px, 길 0..2400)는 화면과 상관없다. 손님(1편)은 좌우를 뒤집어 그려 늘 내 성이 왼쪽이다 (mirror).
+ *
+ * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 시아디펜스 앞모습 그림(assets.ts foeUrl), 배경 = 공용 지역 배경 rNN.
+ * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체 · 번개는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
+ */
+import { foeUrl, img, regionUrl } from '../assets.ts';
+import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
+import { FRAME, drawHero, heroArt } from './hero.ts';
+
+/** 기준 화면 높이 */
+export const BASE_H = 720;
+/** 땅 (발끝) 높이 */
+export const GROUND_Y = 560;
+/** 하늘 유닛 높이 */
+const AIR_Y = 395;
+const INK = '#2A1A10';
+const CREAM = '#FFF8E8';
+const TEAM_A = '#3D8BFF';
+const TEAM_B = '#FF4D6D';
+const YOKAI_ROOF = '#2B2350'; // --pang-board (작은 면)
+const WIN = '#4CB86A';
+
+/** 지역 배경의 땅 띠 높이 비율 · 땅 색 (시아산책 regions.ts 와 같은 값) */
+const LOOK: Record<string, { horizon: number; grass: string; grassDark: string; dirt: string; dirtDark: string }> = {
+  r01: { horizon: 0.779, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
+  r02: { horizon: 0.786, grass: '#9CCB6A', grassDark: '#78A84E', dirt: '#C98F58', dirtDark: '#A9733F' },
+  r03: { horizon: 0.797, grass: '#6CC6B5', grassDark: '#4BA394', dirt: '#B07A4A', dirtDark: '#A9733F' },
+  r04: { horizon: 0.821, grass: '#8FB8C8', grassDark: '#6A94A8', dirt: '#9A7A6A', dirtDark: '#7A5E52' },
+  r05: { horizon: 0.798, grass: '#8FCC9B', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
+  r06: { horizon: 0.812, grass: '#C9D1DD', grassDark: '#9AA3B2', dirt: '#8A8F9C', dirtDark: '#6C7180' },
+  r07: { horizon: 0.794, grass: '#7CC08A', grassDark: '#5FA772', dirt: '#C98F58', dirtDark: '#A9733F' },
+  r08: { horizon: 0.832, grass: '#E8F2FC', grassDark: '#C9DDF2', dirt: '#D6E6F5', dirtDark: '#B5CBE2' },
+  r09: { horizon: 0.828, grass: '#E2D3B5', grassDark: '#C9B48E', dirt: '#9A8C7E', dirtDark: '#7E7266' },
+  r10: { horizon: 0.85, grass: '#6A7A96', grassDark: '#4E5C78', dirt: '#E8DCC8', dirtDark: '#C9B9A0' },
+  r11: { horizon: 0.845, grass: '#6FA88A', grassDark: '#4E8068', dirt: '#8C6A50', dirtDark: '#6C503C' },
+  r12: { horizon: 0.803, grass: '#E2B07A', grassDark: '#C98F58', dirt: '#D9A05B', dirtDark: '#B07A4A' },
+};
+
+/** 영웅 그림 키 (px, 기준 화면) */
+const HERO_H: Record<string, number> = { rat: 72, ox: 128, tiger: 112, rabbit: 100, dragon: 118, snake: 96, horse: 118, sheep: 106, monkey: 100, rooster: 92, dog: 106, pig: 118, cat: 100 };
+const FOE_H = 100;
+const BOSS_H = 210;
+
+interface Floater { x: number; y: number; text: string; color: string; born: number; big: boolean }
+interface Shot { x0: number; y0: number; x1: number; y1: number; born: number; dur: number; kind: string; side: Side }
+interface Puff { x: number; y: number; born: number; color: string; r: number }
+interface Ring { x: number; y: number; born: number; color: string; r: number }
+
+export interface ViewSides {
+  /** 성 모양: 'zodiac' | 'yokai' */
+  castle: [string, string];
+}
+
+export class FieldView {
+  readonly cv: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  /** 화면 css px */
+  w = 0;
+  h = 0;
+  /** 기준 → 화면 배율 */
+  k = 1;
+  /** 화면에 보이는 길 폭 (기준 px) */
+  viewW = 1280;
+  /** 카메라 왼쪽 끝 (보기 좌표 px) */
+  camX = 0;
+  mirror = false;
+  bg = 'r01';
+  sides: ViewSides = { castle: ['zodiac', 'yokai'] };
+  /** 아래 HUD 가 덮는 높이 (화면 px) — 땅(발끝)이 그 위에 오게 배율을 줄인다 */
+  hudBottom = 0;
+  private prevX = new Map<number, number>();
+  private meta = new Map<number, { type: string; side: Side; isBoss: boolean; isFoe: boolean; air: boolean }>();
+  private hurtAt = new Map<number, number>();
+  private floaters: Floater[] = [];
+  private shots: Shot[] = [];
+  private puffs: Puff[] = [];
+  private rings: Ring[] = [];
+  private flash = 0;
+  private bolts: { x: number; born: number }[] = [];
+  private shake = 0;
+  private castleHitAt: [number, number] = [-1e9, -1e9];
+  private deaths: { u: { type: string; side: Side; isBoss: boolean; isFoe: boolean; air: boolean }; x: number; born: number }[] = [];
+
+  constructor(cv: HTMLCanvasElement) {
+    this.cv = cv;
+    this.ctx = cv.getContext('2d')!;
+  }
+
+  resize() {
+    const r = this.cv.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.w = Math.max(1, r.width);
+    this.h = Math.max(1, r.height);
+    this.cv.width = Math.round(this.w * dpr);
+    this.cv.height = Math.round(this.h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.k = Math.min(this.h / BASE_H, Math.max(0.2, (this.h - this.hudBottom) / (GROUND_Y + 18)));
+    this.viewW = this.w / this.k;
+    this.clampCam();
+  }
+
+  /** 게임 x (px) → 보기 x */
+  vx(px: number) {
+    return this.mirror ? LANE_PX - px : px;
+  }
+  /** 편이 화면에서 가는 쪽 (+1 오른쪽) */
+  dirOnScreen(side: Side) {
+    const d = side === 0 ? 1 : -1;
+    return this.mirror ? -d : d;
+  }
+
+  clampCam() {
+    const min = -40;
+    const max = LANE_PX + 40 - this.viewW;
+    this.camX = max < min ? (LANE_PX - this.viewW) / 2 : Math.max(min, Math.min(max, this.camX));
+  }
+  /** 보기 x 를 화면 가운데로 */
+  centerOn(vx: number) {
+    this.camX = vx - this.viewW / 2;
+    this.clampCam();
+  }
+
+  /** 판이 한 틱 나아가기 전: 위치를 기억해 두고 (보간용) */
+  beforeStep(sim: Sim) {
+    this.prevX.clear();
+    this.meta.clear();
+    for (const u of sim.units) {
+      this.prevX.set(u.id, u.x);
+      this.meta.set(u.id, { type: u.type, side: u.side, isBoss: u.isBoss, isFoe: u.isFoe, air: u.air });
+    }
+  }
+
+  /** 틱 사건 → 연출 */
+  onEvents(sim: Sim, evs: SimEvent[], now: number) {
+    let hits = 0;
+    for (const e of evs) {
+      switch (e.t) {
+        case 'hit': {
+          this.hurtAt.set(e.id, now);
+          if (hits++ > 10 || this.floaters.length > 46) break;
+          const u = sim.units.find((x) => x.id === e.id);
+          const y = u ? this.unitTop(u) : GROUND_Y - 80;
+          const mine = e.side === (this.mirror ? 1 : 0);
+          this.floaters.push({ x: this.vx(e.x / SUB) + (Math.random() - 0.5) * 16, y, text: String(e.dmg), color: e.kind === 'poison' ? '#7BD88F' : mine ? '#FFFFFF' : '#FFD34D', born: now, big: e.dmg >= 60 });
+          break;
+        }
+        case 'shot': {
+          const shooter = this.meta.get(e.from) ?? sim.units.find((x) => x.id === e.from);
+          const x0 = this.vx(e.x0 / SUB);
+          const x1 = this.vx(e.x1 / SUB);
+          let y0 = GROUND_Y - 50;
+          if (e.from === -1) y0 = GROUND_Y - 230;
+          else if (shooter?.air) y0 = AIR_Y;
+          const kind = e.type;
+          const dur = kind === 'dragon' ? 160 : kind === 'rabbit' ? 420 : 260;
+          if (this.shots.length < 60) this.shots.push({ x0, y0, x1, y1: GROUND_Y - 45, born: now, dur, kind, side: e.side });
+          break;
+        }
+        case 'death': {
+          const u = this.meta.get(e.id) ?? sim.units.find((x) => x.id === e.id);
+          if (u) this.deaths.push({ u: { type: u.type, side: u.side, isBoss: u.isBoss, isFoe: u.isFoe, air: u.air }, x: this.vx(e.x / SUB), born: now });
+          this.puffs.push({ x: this.vx(e.x / SUB), y: u?.air ? AIR_Y : GROUND_Y - 30, born: now, color: CREAM, r: u?.isBoss ? 90 : 34 });
+          break;
+        }
+        case 'heal':
+          if (this.floaters.length < 46) this.floaters.push({ x: this.vx(e.x / SUB), y: GROUND_Y - 110, text: `+${e.amount}`, color: WIN, born: now, big: false });
+          break;
+        case 'castle': {
+          const vxC = this.castleX(e.side);
+          if (e.blocked) {
+            this.rings.push({ x: vxC, y: GROUND_Y - 120, born: now, color: '#B8A6FF', r: 110 });
+          } else {
+            this.castleHitAt[this.screenSlot(e.side)] = now;
+            this.shake = Math.max(this.shake, e.dmg >= 100 ? 10 : 4);
+            if (this.floaters.length < 50) this.floaters.push({ x: vxC + (Math.random() - 0.5) * 60, y: GROUND_Y - 260, text: String(e.dmg), color: '#FF8FA3', born: now, big: e.dmg >= 60 });
+          }
+          break;
+        }
+        case 'drum': {
+          this.flash = now;
+          const front = this.vx(e.side === 0 ? 200 : 2200);
+          const dir = this.dirOnScreen(e.side);
+          for (let i = 0; i < 6; i++) this.bolts.push({ x: front + dir * (60 + i * 95 + Math.random() * 40), born: now + i * 40 });
+          this.shake = 12;
+          break;
+        }
+        case 'ability':
+          this.rings.push({ x: this.vx(e.x / SUB), y: GROUND_Y - 20, born: now, color: e.kind === 'freeze' ? '#9FD6FF' : e.kind === 'burn' ? '#FF9A2E' : e.kind === 'trip' ? CREAM : '#FFD34D', r: e.kind === 'trip' ? 40 : 140 });
+          break;
+        case 'spawn':
+          this.puffs.push({ x: this.vx(e.x / SUB), y: e.air ? AIR_Y : GROUND_Y - 20, born: now, color: e.boss ? '#B8A6FF' : '#FFFFFF', r: e.boss ? 80 : 26 });
+          break;
+        case 'revive':
+          this.rings.push({ x: this.vx(e.x / SUB), y: GROUND_Y - 40, born: now, color: '#B8A6FF', r: 50 });
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  /** 편의 성 가운데 (보기 x) */
+  castleX(side: Side) {
+    return this.vx(side === 0 ? 100 : 2300);
+  }
+  /** 0 = 화면 왼쪽 성, 1 = 오른쪽 성 */
+  screenSlot(side: Side): 0 | 1 {
+    return (this.mirror ? 1 - side : side) as 0 | 1;
+  }
+
+  private unitTop(u: Unit) {
+    const h = u.isBoss ? BOSS_H : u.isFoe ? FOE_H : HERO_H[u.type] ?? 90;
+    return (u.air ? AIR_Y : GROUND_Y) - h - 6;
+  }
+
+  /** 한 장 그리기. alpha = 지난 틱과 다음 틱 사이 (0..1) */
+  draw(sim: Sim, alpha: number, now: number) {
+    const c = this.ctx;
+    const k = this.k;
+    c.save();
+    c.clearRect(0, 0, this.w, this.h);
+    let sx = 0;
+    let sy = 0;
+    if (this.shake > 0.3) {
+      sx = (Math.random() - 0.5) * this.shake;
+      sy = (Math.random() - 0.5) * this.shake;
+      this.shake *= 0.86;
+    }
+    c.scale(k, k);
+    c.translate(sx, sy);
+    this.drawBackground(c);
+    c.translate(-this.camX, 0);
+    // 성
+    for (const side of [0, 1] as Side[]) this.drawCastle(c, sim, side, now);
+    // 유닛: 땅 → 하늘, 같은 층은 깊이(아이디) 순
+    const list = sim.units.slice().sort((a, b) => Number(a.air) - Number(b.air) || (a.id % 5) - (b.id % 5));
+    for (const u of list) this.drawUnit(c, sim, u, alpha, now);
+    this.drawDeaths(c, now);
+    this.drawShots(c, now);
+    this.drawPuffs(c, now);
+    this.drawFloaters(c, now);
+    c.restore();
+    // 천둥 북 번쩍
+    const f = now - this.flash;
+    if (f < 380) {
+      c.save();
+      c.globalAlpha = (1 - f / 380) * 0.55;
+      c.fillStyle = '#FFF8C8';
+      c.fillRect(0, 0, this.w, this.h);
+      c.restore();
+    }
+  }
+
+  // ---------- 배경 ----------
+
+  private drawBackground(c: CanvasRenderingContext2D) {
+    const look = LOOK[this.bg] ?? LOOK.r01;
+    const im = img(regionUrl(this.bg));
+    const vw = this.viewW;
+    if (im) {
+      // 그림의 땅 띠가 시작하는 곳을 길 높이에 맞춘다 (+ 조금 더 아래)
+      const scale = (GROUND_Y + 10) / (look.horizon * im.naturalHeight);
+      const iw = im.naturalWidth * scale;
+      const ih = im.naturalHeight * scale;
+      const par = this.camX * 0.45;
+      let x0 = -(((par % iw) + iw) % iw);
+      for (; x0 < vw; x0 += iw) c.drawImage(im, x0, 0, iw + 1, ih);
+      // 위쪽이 남으면 하늘색
+      if (ih < GROUND_Y) {
+        c.fillStyle = '#9FD6FF';
+        c.fillRect(0, ih, vw, GROUND_Y - ih);
+      }
+      // 살짝 흐리게 (유닛이 잘 보이게)
+      c.fillStyle = 'rgba(255,248,232,0.16)';
+      c.fillRect(0, 0, vw, GROUND_Y);
+    } else {
+      const g = c.createLinearGradient(0, 0, 0, GROUND_Y);
+      g.addColorStop(0, '#4AA8FF');
+      g.addColorStop(0.6, '#9FD6FF');
+      g.addColorStop(1, '#FFE9B8');
+      c.fillStyle = g;
+      c.fillRect(0, 0, vw, GROUND_Y);
+      // 먼 산
+      c.fillStyle = look.grassDark;
+      c.beginPath();
+      c.moveTo(0, GROUND_Y);
+      for (let x = 0; x <= vw + 200; x += 200) {
+        const wx = x + this.camX * 0.45;
+        c.lineTo(x - ((this.camX * 0.45) % 200), GROUND_Y - 80 - 50 * Math.abs(Math.sin(wx / 330)));
+      }
+      c.lineTo(vw, GROUND_Y);
+      c.fill();
+    }
+    // 땅 띠: 풀 → 흙길
+    c.fillStyle = look.grass;
+    c.fillRect(0, GROUND_Y - 14, vw, 24);
+    c.fillStyle = look.dirt;
+    c.fillRect(0, GROUND_Y + 8, vw, Math.max(BASE_H, this.h / this.k) - GROUND_Y);
+    c.fillStyle = look.dirtDark;
+    const off = -((this.camX % 120) + 120) % 120;
+    for (let x = off; x < vw; x += 120) {
+      c.fillRect(x, GROUND_Y + 40, 46, 7);
+      c.fillRect(x + 64, GROUND_Y + 90, 30, 6);
+    }
+    c.fillStyle = look.grassDark;
+    c.fillRect(0, GROUND_Y + 6, vw, 4);
+    c.strokeStyle = INK;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(0, GROUND_Y - 14);
+    c.lineTo(vw, GROUND_Y - 14);
+    c.stroke();
+  }
+
+  // ---------- 성 (코드 그림) ----------
+
+  private drawCastle(c: CanvasRenderingContext2D, sim: Sim, side: Side, now: number) {
+    const cx = this.castleX(side);
+    if (cx < this.camX - 260 || cx > this.camX + this.viewW + 260) return;
+    const kind = this.sides.castle[side];
+    const slot = this.screenSlot(side);
+    const ratio = sim.castleMax[side] > 0 ? Math.max(0, sim.castle[side]) / sim.castleMax[side] : 1;
+    const stage = ratio <= 0 ? 3 : ratio < 0.34 ? 2 : ratio < 0.67 ? 1 : 0;
+    const face = slot === 0 ? 1 : -1; // 성문이 길 쪽
+    const hitT = now - this.castleHitAt[slot];
+    c.save();
+    c.translate(cx, GROUND_Y);
+    if (hitT < 160) c.translate((Math.random() - 0.5) * 6, 0);
+    c.lineJoin = 'round';
+    c.lineWidth = 4;
+    c.strokeStyle = INK;
+    const yokai = kind === 'yokai';
+    const roof = yokai ? YOKAI_ROOF : slot === 0 ? TEAM_A : TEAM_B;
+    const stone = yokai ? '#9A8C7E' : '#E2D3B5';
+    const stoneDark = yokai ? '#7E7266' : '#C9B48E';
+    // 받침 돌
+    c.fillStyle = stoneDark;
+    c.beginPath();
+    c.moveTo(-100, 0);
+    c.lineTo(100, 0);
+    c.lineTo(88, -46);
+    c.lineTo(-88, -46);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    // 벽
+    const wallTop = stage >= 3 ? -70 : -150;
+    c.fillStyle = stone;
+    c.beginPath();
+    c.rect(-80, wallTop, 160, -wallTop - 46);
+    c.fill();
+    c.stroke();
+    // 벽돌 줄
+    c.strokeStyle = 'rgba(42,26,16,0.25)';
+    c.lineWidth = 2;
+    for (let y = -70; y > wallTop; y -= 26) {
+      c.beginPath();
+      c.moveTo(-78, y);
+      c.lineTo(78, y);
+      c.stroke();
+    }
+    c.strokeStyle = INK;
+    c.lineWidth = 4;
+    // 성가퀴
+    if (stage < 3) {
+      c.fillStyle = stone;
+      for (let i = -3; i <= 3; i++) {
+        if (stage === 2 && (i === -1 || i === 2)) continue;
+        c.beginPath();
+        c.rect(i * 22 - 8, wallTop - 16, 16, 16);
+        c.fill();
+        c.stroke();
+      }
+    }
+    // 성문 (길 쪽)
+    const gx = face * 22;
+    c.fillStyle = INK;
+    c.beginPath();
+    c.moveTo(gx - 26, -46);
+    c.lineTo(gx - 26, -92);
+    c.quadraticCurveTo(gx, -120, gx + 26, -92);
+    c.lineTo(gx + 26, -46);
+    c.closePath();
+    c.fill();
+    // 보스 성: 성문 봉인
+    if (sim.boss && !sim.boss.killed && side === (this.mirror ? 0 : 1) && sim.mode === 'solo') {
+      const p = 0.6 + 0.4 * Math.sin(now / 200);
+      c.save();
+      c.globalAlpha = p;
+      c.strokeStyle = '#B8A6FF';
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(gx, -80, 44, 0, Math.PI * 2);
+      c.stroke();
+      c.font = '34px Jua, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#FFF8E8';
+      c.fillText('封', gx, -78);
+      c.restore();
+    }
+    // 망루 + 지붕
+    if (stage < 3) {
+      const towerTop = wallTop - 70;
+      c.fillStyle = stone;
+      c.beginPath();
+      c.rect(-face * 30 - 34, towerTop, 68, wallTop - towerTop);
+      c.fill();
+      c.stroke();
+      c.fillStyle = INK;
+      c.fillRect(-face * 30 - 10, towerTop + 18, 20, 24);
+      // 지붕 (처마가 휘어 오른 기와)
+      const rx = -face * 30;
+      const ry = towerTop;
+      c.fillStyle = roof;
+      c.beginPath();
+      if (stage === 2) {
+        // 부서진 지붕: 반쪽
+        c.moveTo(rx - 56, ry + 4);
+        c.quadraticCurveTo(rx - 30, ry - 6, rx - 4, ry - 40);
+        c.lineTo(rx + 10, ry - 22);
+        c.lineTo(rx + 4, ry + 4);
+      } else {
+        c.moveTo(rx - 62, ry - 2);
+        c.quadraticCurveTo(rx - 34, ry - 8, rx - 18, ry - 46);
+        c.lineTo(rx + 18, ry - 46);
+        c.quadraticCurveTo(rx + 34, ry - 8, rx + 62, ry - 2);
+        c.lineTo(rx + 50, ry + 6);
+        c.lineTo(rx - 50, ry + 6);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+      if (yokai) {
+        // 요괴 성: 뿔 두 개 + 노란 눈
+        c.fillStyle = '#E86A5A';
+        for (const s of [-1, 1]) {
+          c.beginPath();
+          c.moveTo(rx + s * 14, ry - 44);
+          c.lineTo(rx + s * 26, ry - 70);
+          c.lineTo(rx + s * 4, ry - 46);
+          c.closePath();
+          c.fill();
+          c.stroke();
+        }
+        c.fillStyle = '#FFD34D';
+        c.fillRect(rx - 12, ry + 22, 8, 8);
+        c.fillRect(rx + 4, ry + 22, 8, 8);
+      } else if (stage === 0) {
+        // 깃발
+        c.beginPath();
+        c.moveTo(rx, ry - 46);
+        c.lineTo(rx, ry - 96);
+        c.stroke();
+        c.fillStyle = roof;
+        const wave = Math.sin(now / 240) * 5;
+        c.beginPath();
+        c.moveTo(rx, ry - 96);
+        c.quadraticCurveTo(rx + face * 22, ry - 92 + wave, rx + face * 40, ry - 86);
+        c.lineTo(rx, ry - 72);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      }
+    }
+    // 금 · 연기
+    if (stage >= 1) {
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(-50, wallTop + 10);
+      c.lineTo(-38, wallTop + 34);
+      c.lineTo(-52, wallTop + 56);
+      c.moveTo(40, wallTop + 20);
+      c.lineTo(30, wallTop + 42);
+      c.stroke();
+    }
+    if (stage >= 2) {
+      for (let i = 0; i < 3; i++) {
+        const t = ((now / 1400 + i / 3) % 1);
+        c.globalAlpha = 0.5 * (1 - t);
+        c.fillStyle = '#9A8C7E';
+        c.beginPath();
+        c.arc(-20 + i * 24 + t * 10, wallTop - 20 - t * 90, 14 + t * 18, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+    if (hitT < 140) {
+      c.globalAlpha = 0.45 * (1 - hitT / 140);
+      c.fillStyle = '#FFFFFF';
+      c.fillRect(-90, wallTop - 80, 180, -wallTop + 80);
+      c.globalAlpha = 1;
+    }
+    c.restore();
+  }
+
+  // ---------- 유닛 ----------
+
+  private drawUnit(c: CanvasRenderingContext2D, sim: Sim, u: Unit, alpha: number, now: number) {
+    const px = this.prevX.get(u.id);
+    const xs = (px == null ? u.x : px + (u.x - px) * alpha) / SUB;
+    let x = this.vx(xs);
+    if (x < this.camX - 160 || x > this.camX + this.viewW + 160) return;
+    const dir = this.dirOnScreen(u.side);
+    const lane = ((u.id * 7) % 5) * 3 - 6; // 겹치지 않게 살짝 위아래
+    let y = (u.air ? AIR_Y + Math.sin(now / 260 + u.id) * 8 : GROUND_Y) + lane;
+    const hurt = now - (this.hurtAt.get(u.id) ?? -1e9) < 140;
+    const atkAge = u.atkAt >= 0 ? sim.tick - u.atkAt : 99;
+    let a = u.act === 'hidden' || u.hidden ? 0.35 : 1;
+    if (u.act === 'leap') {
+      const p = Math.min(1, Math.max(0, (u.leapT ?? 0) / 12));
+      y -= Math.sin(p * Math.PI) * 120;
+    }
+    // 그림자
+    if (!u.air) {
+      c.fillStyle = 'rgba(42,26,16,0.22)';
+      c.beginPath();
+      c.ellipse(x, GROUND_Y + lane + 2, u.isBoss ? 70 : 26, u.isBoss ? 12 : 6, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    let h: number;
+    if (u.isFoe || u.isBoss) {
+      h = u.isBoss ? BOSS_H : FOE_H;
+      const im = img(foeUrl(u.type, u.isBoss));
+      const bob = u.act === 'walk' ? Math.abs(Math.sin(now / 150 + u.id)) * 5 : 0;
+      let sx = 1;
+      let sy = 1;
+      if (atkAge < 5) {
+        sx = 1.14;
+        sy = 0.88;
+        x += dir * 8;
+      }
+      if (u.act === 'stun') sy *= 0.94;
+      c.save();
+      c.globalAlpha = a;
+      c.translate(x, y - bob);
+      c.scale(sx * (dir > 0 ? -1 : 1), sy);
+      if (im) c.drawImage(im, -h / 2, -h, h, h);
+      else {
+        c.fillStyle = u.isBoss ? '#B8A6FF' : '#9A8C7E';
+        c.strokeStyle = INK;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.ellipse(0, -h / 2, h * 0.38, h / 2, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = '#FFD34D';
+        c.fillRect(-h * 0.16, -h * 0.62, h * 0.08, h * 0.1);
+        c.fillRect(h * 0.08, -h * 0.62, h * 0.08, h * 0.1);
+      }
+      if (hurt) {
+        c.globalCompositeOperation = 'source-atop';
+        c.fillStyle = 'rgba(255,255,255,0.5)';
+        c.fillRect(-h / 2, -h, h, h);
+      }
+      c.restore();
+    } else {
+      h = HERO_H[u.type] ?? 90;
+      let frame: number = FRAME.idle;
+      if (u.act === 'stun' || hurt) frame = FRAME.hurt;
+      else if (u.act === 'leap') frame = FRAME.jumpUp;
+      else if (atkAge < 6) frame = FRAME.attack;
+      else if (u.act === 'walk') frame = FRAME.run1 + (Math.floor(now / 110 + u.id) % 4);
+      if (u.air && frame !== FRAME.attack && frame !== FRAME.hurt) frame = FRAME.run1 + (Math.floor(now / 90 + u.id) % 4);
+      drawHero(c, heroArt(u.type), x + (atkAge < 4 ? dir * 6 : 0), y, h, frame, dir, { alpha: a });
+      // 편 표시 (발밑 띠)
+      if (!u.air) {
+        c.fillStyle = this.screenSlot(u.side) === 0 ? TEAM_A : TEAM_B;
+        c.fillRect(x - 14, GROUND_Y + lane + 6, 28, 4);
+      }
+    }
+    // 상태: 기절 별 · 독 · 느림
+    if (u.act === 'stun' || u.stun > 0) {
+      c.fillStyle = '#FFD34D';
+      c.font = '20px Jua, sans-serif';
+      c.textAlign = 'center';
+      c.fillText('✦', x + Math.sin(now / 120) * 12, y - h - 10);
+    }
+    if (u.poisonT > 0) {
+      c.fillStyle = '#7BD88F';
+      c.beginPath();
+      c.arc(x - 16, y - h + 10 + ((now / 30) % 10), 5, 0, Math.PI * 2);
+      c.fill();
+    }
+    // 체력 막대 (다쳤을 때만)
+    if (u.hp < u.maxHp && !u.isBoss) {
+      const bw = u.isFoe ? 44 : Math.max(36, h * 0.5);
+      const bx = x - bw / 2;
+      const by = y - h - 12;
+      c.fillStyle = INK;
+      c.fillRect(bx - 2, by - 2, bw + 4, 9);
+      c.fillStyle = '#EEE2C8';
+      c.fillRect(bx, by, bw, 5);
+      c.fillStyle = this.screenSlot(u.side) === 0 ? TEAM_A : TEAM_B;
+      c.fillRect(bx, by, (bw * Math.max(0, u.hp)) / u.maxHp, 5);
+    }
+  }
+
+  private drawDeaths(c: CanvasRenderingContext2D, now: number) {
+    this.deaths = this.deaths.filter((d) => now - d.born < 450);
+    for (const d of this.deaths) {
+      const t = (now - d.born) / 450;
+      const y = (d.u.air ? AIR_Y : GROUND_Y) + t * (d.u.air ? 140 : 0);
+      c.save();
+      c.globalAlpha = 1 - t;
+      if (d.u.isFoe || d.u.isBoss) {
+        const h = d.u.isBoss ? BOSS_H : FOE_H;
+        const im = img(foeUrl(d.u.type, d.u.isBoss));
+        c.translate(d.x, y);
+        c.scale(1 + t * 0.3, 1 - t * 0.6);
+        if (im) c.drawImage(im, -h / 2, -h, h, h);
+      } else if (HERO[d.u.type]) {
+        drawHero(c, heroArt(d.u.type), d.x, y, HERO_H[d.u.type] ?? 90, FRAME.hurt, this.dirOnScreen(d.u.side), { rot: -this.dirOnScreen(d.u.side) * t * 1.2, pivot: 0.3 });
+      }
+      c.restore();
+    }
+  }
+
+  private drawShots(c: CanvasRenderingContext2D, now: number) {
+    this.shots = this.shots.filter((s) => now - s.born < s.dur);
+    for (const s of this.shots) {
+      const t = Math.max(0, (now - s.born) / s.dur);
+      c.save();
+      c.lineCap = 'round';
+      if (s.kind === 'dragon') {
+        c.globalAlpha = 1 - t;
+        c.strokeStyle = '#FFD34D';
+        c.lineWidth = 16;
+        c.beginPath();
+        c.moveTo(s.x0, s.y0 - 10);
+        c.lineTo(s.x1, s.y0 - 10);
+        c.stroke();
+        c.strokeStyle = '#FFFFFF';
+        c.lineWidth = 6;
+        c.stroke();
+      } else {
+        const x = s.x0 + (s.x1 - s.x0) * t;
+        const arc = s.kind === 'rabbit' ? Math.sin(t * Math.PI) * 120 : 0;
+        const y = s.y0 + (s.y1 - s.y0) * t - arc;
+        c.strokeStyle = INK;
+        c.lineWidth = 3;
+        if (s.kind === 'arrow') {
+          const ang = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
+          c.translate(x, y);
+          c.rotate(ang);
+          c.strokeStyle = '#8A6A4A';
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(-18, 0);
+          c.lineTo(12, 0);
+          c.stroke();
+          c.fillStyle = INK;
+          c.beginPath();
+          c.moveTo(16, 0);
+          c.lineTo(8, -5);
+          c.lineTo(8, 5);
+          c.fill();
+        } else {
+          const col: Record<string, string> = { rabbit: '#FFF8E8', snake: '#7BD88F', sheep: '#FFFFFF', water: '#8FD3F5', fox: '#FF9A2E', spirit: '#B8A6FF' };
+          c.fillStyle = col[s.kind] ?? '#FFD34D';
+          c.beginPath();
+          c.arc(x, y, s.kind === 'rabbit' ? 11 : 8, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+    // 번개
+    this.bolts = this.bolts.filter((b) => now - b.born < 320);
+    for (const b of this.bolts) {
+      const t = (now - b.born) / 320;
+      if (t < 0) continue;
+      c.save();
+      c.globalAlpha = 1 - t;
+      c.strokeStyle = '#FFE066';
+      c.lineWidth = 10;
+      c.lineJoin = 'round';
+      c.beginPath();
+      let x = b.x;
+      c.moveTo(x, 0);
+      for (let y = 80; y <= GROUND_Y; y += 80) {
+        x += (y / 80) % 2 ? 22 : -22;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+      c.strokeStyle = '#FFFFFF';
+      c.lineWidth = 4;
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  private drawPuffs(c: CanvasRenderingContext2D, now: number) {
+    this.puffs = this.puffs.filter((p) => now - p.born < 360);
+    for (const p of this.puffs) {
+      const t = (now - p.born) / 360;
+      c.globalAlpha = 0.8 * (1 - t);
+      c.fillStyle = p.color;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        c.beginPath();
+        c.arc(p.x + Math.cos(a) * p.r * t, p.y + Math.sin(a) * p.r * 0.5 * t, p.r * 0.35 * (1 - t * 0.5), 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    this.rings = this.rings.filter((r) => now - r.born < 420);
+    for (const r of this.rings) {
+      const t = (now - r.born) / 420;
+      c.globalAlpha = 1 - t;
+      c.strokeStyle = r.color;
+      c.lineWidth = 6;
+      c.beginPath();
+      c.ellipse(r.x, r.y, r.r * (0.3 + t), r.r * 0.3 * (0.3 + t), 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  private drawFloaters(c: CanvasRenderingContext2D, now: number) {
+    this.floaters = this.floaters.filter((f) => now - f.born < 700);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    for (const f of this.floaters) {
+      const t = (now - f.born) / 700;
+      c.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+      c.font = `${f.big ? 30 : 22}px Jua, sans-serif`;
+      c.strokeStyle = INK;
+      c.lineWidth = 5;
+      const y = f.y - t * 40;
+      c.strokeText(f.text, f.x, y);
+      c.fillStyle = f.color;
+      c.fillText(f.text, f.x, y);
+    }
+    c.globalAlpha = 1;
+  }
+}
+
+// ---------- 미니맵 (위 띠) ----------
+
+export function drawMinimap(cv: HTMLCanvasElement, sim: Sim, view: FieldView, mySide: Side) {
+  const r = cv.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(r.width * dpr));
+  const h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w;
+    cv.height = h;
+  }
+  const c = cv.getContext('2d')!;
+  c.clearRect(0, 0, w, h);
+  const sx = w / LANE_PX;
+  c.fillStyle = 'rgba(255,248,232,0.85)';
+  c.fillRect(0, 0, w, h);
+  // 성
+  c.fillStyle = TEAM_A;
+  c.fillRect(0, 0, 200 * sx, h);
+  c.fillStyle = sim.mode === 'solo' ? YOKAI_ROOF : TEAM_B;
+  c.fillRect(2200 * sx, 0, 200 * sx, h);
+  for (const u of sim.units) {
+    const x = view.vx(u.x / SUB) * sx;
+    const mine = u.side === mySide;
+    c.fillStyle = mine ? TEAM_A : u.isBoss ? '#B8A6FF' : TEAM_B;
+    const s = (u.isBoss ? 5 : 3) * dpr;
+    c.fillRect(x - s / 2, u.air ? h * 0.18 : h * 0.55, s, s);
+  }
+  // 보이는 곳
+  c.strokeStyle = INK;
+  c.lineWidth = 2 * dpr;
+  c.strokeRect(Math.max(1, view.camX * sx), 1, Math.min(w - 2, view.viewW * sx), h - 2);
+}

@@ -63,6 +63,8 @@ export const GAMES = [
     path: 'games/box/', image: 'shared/images/card-box.png', open: false, channels: ['box-lobby'] },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false, channels: ['traffic-lobby'] },
+  { id: 'hive', name: '시아벌집', desc: '벌집 판 위에서 한 칸씩 · 베어서 뺏고 또 뺏는 십이지 전술 퍼즐 · 1인용',
+    path: 'games/hive/', image: 'shared/images/card-hive.png', open: false, channels: ['hive-lobby'] },
   { id: 'wall', name: '시아벽바둑', desc: '말을 움직이고 벽을 세워 더 넓은 땅을 차지해요 · 7×7 전략 보드게임 · 1:1 대전 · AI 대전',
     path: 'games/wall/', image: 'shared/images/card-wall.png', open: false, channels: ['wall-lobby'] },
   { id: 'walk', name: '시아산책', desc: '십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘어요 · 가로 화면 점프 · 1인용',
@@ -72,7 +74,14 @@ export const GAMES = [
   { id: 'war', name: '시아대전', desc: '청군 · 홍군 십이지 부대로 지도를 차지하고 옆에서 보는 전투를 벌여요 · 가로 화면 전략 액션 · 혼자 또는 1:1 대전',
     path: 'games/war/', image: 'shared/images/card-war.png', open: false, channels: ['war-lobby'] },
   { id: 'dungeon', name: '시아던전', desc: '기사 · 마법사 · 엘프 · 성직자 · 도적이 되어 요괴에게 빼앗긴 십이지 땅을 되찾아요 · 가로 화면 벨트스크롤 액션 RPG · 혼자 또는 둘이 협동',
-    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },  { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
+    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },
+  { id: 'yokai', name: '시아요괴행', desc: '십이지 친구와 요괴가 들끓는 밤길을 달려 보스를 물리쳐요 · 12맵 · 가로 화면 횡스크롤 액션 · 1인용',
+    path: 'games/yokai/', image: 'shared/images/card-yokai.png', open: false, channels: ['yokai-lobby'] },
+  { id: 'dodge', name: '시아피구', desc: '십이지 친구들과 팀을 짜서 요괴 팀과 피구 한 판 · 필살슛 · 1:1 대전 · 가로 화면',
+    path: 'games/dodge/', image: 'shared/images/card-dodge.png', open: false, channels: ['dodge-lobby'] },
+  { id: 'siege', name: '시아공성전', desc: '십이지 영웅을 불러 요괴 성을 무너뜨려요 · 가로 화면 공성 대전 · 혼자 또는 1:1 대전',
+    path: 'games/siege/', image: 'shared/images/card-siege.png', open: false, channels: ['siege-lobby'], tabs: ['siege', 'siegepvp'] },
+  { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
 ];
 
@@ -80,7 +89,7 @@ export const GAMES = [
  * 로비 묶음. 로비 첫 화면은 묶음 카드이고, 누르면 그 묶음의 게임 카드가 나온다.
  * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
  * 보이는 게임이 없는 묶음은 로비에 나오지 않는다.
- * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아보글이 두 번째이고 games/dodge · siege · yokai 가 들어올 자리.
+ * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전이 뒤를 잇는다.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
  */
 export const GROUPS = [
@@ -88,9 +97,9 @@ export const GROUPS = [
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'wall', 'defense'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
 ];
 
 /** 랭킹 창 탭 id들 (게임 목록 순서) */

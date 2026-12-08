@@ -1,0 +1,960 @@
+/**
+ * 시아공성전 화면 흐름: 메인 → (혼자하기 지도 | 1:1 대전 | 영웅 | 도감 | 랭킹) → 출전 준비 → 판(battle.ts) → 결과.
+ * 1:1: 빠른 대전(짝짓기) · 친구 방(?room=코드) · AI 연습. 대기실에서 둘 다 준비 → 방장이 판을 연다 (net/room.ts).
+ */
+import {
+  BOSS, ECON, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, STAGE, STAGES, LEVEL_PCT, UPGRADE_KEYS, levelCost, tierOf,
+  type AiLevel, type MatchConfig, type Side, type SiegeResult,
+} from '../rules.ts';
+import { ApiError, LOCAL_FLAGS, rejectText, type PvpFinish, type SiegeApi, type SoloFinish } from '../net/api.ts';
+import { enterLandscape, type SoundModule } from '../net/world.ts';
+import { Room, QuickSearch, botFactory, cleanRoomCode, newRoomCode, openRoom, type RoomMeta } from '../net/room.ts';
+import { faceUrl, foeUrl, fullUrl, regionUrl, preload, sideUrl } from '../assets.ts';
+import {
+  NICK, UPGRADE_INFO, heroLockText, heroOpen, nextStage, regionLock, stageLock, type SiegeState,
+} from '../progress.ts';
+import { EMOTES, runBattle, type BattleEnd, type BattleMode } from './battle.ts';
+import { $, confirmPop, esc, openPop, showScreen, toast } from './dom.ts';
+
+export interface AppOpts {
+  api: SiegeApi;
+  state: SiegeState;
+  local: boolean;
+  me: { id: string; name: string };
+  roomCode: string | null;
+  loadSound: () => Promise<SoundModule>;
+  openRanking: () => Promise<boolean>;
+}
+
+type Prep =
+  | { kind: 'solo'; stage: string }
+  | { kind: 'ai'; level: AiLevel };
+
+const AI_NAME: Record<AiLevel, string> = { easy: '쉬움', normal: '보통', hard: '어려움' };
+
+export function startApp(o: AppOpts) {
+  const { api } = o;
+  let st = o.state;
+  let cat = false;
+  let snd: SoundModule | null = null;
+  let bgmScene = 'main';
+  let bgmGame = 'siege';
+  const bgm = (scene: string, game = 'siege') => {
+    bgmScene = scene;
+    bgmGame = game;
+    try {
+      snd?.playBgm(game, scene);
+    } catch { /* 배경음 없어도 계속 */ }
+  };
+  o.loadSound().then((m) => {
+    snd = m;
+    bgm(bgmScene, bgmGame);
+  }).catch(() => {});
+  const sfx = (n: string) => {
+    try {
+      snd?.play(n);
+    } catch { /* 그대로 */ }
+  };
+  void api.catOwned().then((v) => {
+    cat = v;
+  });
+  // 그림 미리 읽기 (옆모습 · 배경 첫 지역)
+  preload([...HERO_IDS.map(sideUrl), regionUrl('r01')]);
+
+  let deckIdx = 0;
+  let editDecks = st.decks.map((d) => d.slice());
+  let decksDirty = false;
+  let selSlot = -1;
+  let prep: Prep = { kind: 'solo', stage: '1-1' };
+
+  // ---------- 메인 ----------
+  function renderHome() {
+    $('hCoins').textContent = `🪙 ${st.coins}`;
+    $('hStars').textContent = `⭐ ${st.totalStars}`;
+    $('hTier').textContent = `${tierIcon(st.rating)} ${tierOf(st.rating).name} ${st.rating}`;
+    $('soloNote').textContent = nextStage(st);
+    ($('hArtA') as HTMLImageElement).src = fullUrl('tiger');
+    ($('hArtB') as HTMLImageElement).src = foeUrl('bigDokkaebi', true) ?? fullUrl('ox');
+    const pend = api.pending();
+    const pn = $('pendNote');
+    pn.classList.toggle('hidden', !pend);
+    if (pend) {
+      pn.textContent = `보내지 못한 기록 ${pend}개 — 다시 보내는 중…`;
+      void api.flush().then(async (n) => {
+        if (n > 0) {
+          st = await api.state();
+          renderHome();
+        } else pn.textContent = `보내지 못한 기록 ${api.pending()}개 — 인터넷이 이어지면 다시 보내요`;
+      }).catch(() => {});
+    }
+  }
+  function home() {
+    showScreen('home');
+    bgm('main');
+    renderHome();
+  }
+
+  $('hSound').onclick = () => {
+    try {
+      snd?.openSoundSettings();
+    } catch { toast('소리 설정을 열지 못했어요'); }
+  };
+  $('soloBtn').onclick = () => {
+    enterLandscape();
+    sfx('click');
+    openMap();
+  };
+  $('pvpBtn').onclick = () => {
+    enterLandscape();
+    sfx('click');
+    openPvp();
+  };
+  $('heroBtn').onclick = () => {
+    sfx('click');
+    openHeroes();
+  };
+  $('codexBtn').onclick = () => {
+    sfx('click');
+    openCodex();
+  };
+  $('rankBtn').onclick = async () => {
+    sfx('click');
+    if (!(await o.openRanking())) toast(o.local ? '테스트 모드에서는 랭킹이 없어요' : '랭킹을 열지 못했어요');
+  };
+
+  // ---------- 지도 ----------
+  function openMap() {
+    showScreen('map');
+    $('mStars').textContent = `⭐ ${st.totalStars}`;
+    $('mCoins').textContent = `🪙 ${st.coins}`;
+    const box = $('regions');
+    box.innerHTML = REGIONS.map((r) => {
+      const lock = regionLock(st, r.no);
+      const stages = [1, 2, 3].map((sub) => {
+        const id = `${r.no}-${sub}`;
+        const sl = stageLock(st, id);
+        const stars = st.stages[id];
+        const starTxt = stars == null ? '' : '★'.repeat(stars) + '☆'.repeat(3 - stars);
+        return `<button class="stage${sl ? ' locked' : ''}${sub === 3 ? ' boss' : ''}${stars != null ? ' done' : ''}" type="button" data-stage="${id}" ${sl ? 'aria-disabled="true"' : ''}>
+          <b>${sub === 3 ? '👹 ' : ''}${id}</b><small>${sl ? '🔒' : starTxt || '도전!'}</small></button>`;
+      }).join('');
+      const bg = regionUrl(r.bg);
+      return `<div class="region${lock ? ' locked' : ''}" style="background-image:url('${bg}')">
+        <div class="rhead"><span class="rno">${r.no}</span><b>${esc(r.name)}</b><img class="rboss" src="${foeUrl(r.boss, true) ?? ''}" alt="" /></div>
+        ${lock ? `<div class="rlock">🔒 ${esc(lock)}</div>` : ''}
+        <div class="rstages">${stages}</div></div>`;
+    }).join('');
+    box.onclick = (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('.stage');
+      if (!b) return;
+      const id = b.dataset.stage!;
+      const lock = stageLock(st, id);
+      if (lock) {
+        toast(lock);
+        return;
+      }
+      sfx('click');
+      openPrep({ kind: 'solo', stage: id });
+    };
+    // 다음 판이 보이게
+    const nx = box.querySelector<HTMLElement>(`[data-stage="${nextStage(st)}"]`)?.closest<HTMLElement>('.region');
+    if (nx) box.scrollLeft = Math.max(0, nx.offsetLeft - 20);
+  }
+  $('mapBack').onclick = home;
+
+  // ---------- 출전 준비 ----------
+  function openPrep(p: Prep) {
+    prep = p;
+    editDecks = st.decks.map((d) => d.slice());
+    decksDirty = false;
+    selSlot = -1;
+    showScreen('prep');
+    $('pCoins').textContent = `🪙 ${st.coins}`;
+    void api.catOwned().then((v) => {
+      if (v !== cat) {
+        cat = v;
+        renderDeck();
+      }
+    });
+    if (p.kind === 'solo') {
+      const s = STAGE[p.stage];
+      $('prepTitle').textContent = `${s.id} ${REGIONS[s.region - 1].name}`;
+      const foes = s.pool.map(([id]) => id);
+      $('prepInfo').innerHTML = `<b class="ptitle">${s.boss ? '👹 보스 성' : '🏯 요괴 성'}</b>
+        <div class="foes">${foes.map((id) => `<span class="foe" title="${esc(FOE[id].name)}"><img src="${foeUrl(id, false)}" alt="" /><small>${esc(FOE[id].name)}</small></span>`).join('')}
+        ${s.boss ? `<span class="foe boss"><img src="${foeUrl(s.boss, true)}" alt="" /><small>${esc(BOSS[s.boss].name)}</small></span>` : ''}</div>
+        <p class="hint">${s.boss ? '1분 30초에 보스가 나와요. 보스를 쓰러뜨려야 성문이 열려요.' : '요괴 성을 무너뜨리면 이겨요.'}<br/>★ 승리 · ★★ 내 성 50% 이상 · ★★★ 2분 안에</p>
+        <div class="mystars">${st.stages[s.id] != null ? `지금 별 ${'★'.repeat(st.stages[s.id])}${'☆'.repeat(3 - st.stages[s.id])}` : '처음 도전'}</div>`;
+    } else {
+      $('prepTitle').textContent = `AI 연습 · ${AI_NAME[p.level]}`;
+      $('prepInfo').innerHTML = `<b class="ptitle">🤖 AI 연습</b>
+        <div class="seg" id="prepAi">${(['easy', 'normal', 'hard'] as AiLevel[]).map((l) => `<button type="button" data-lv="${l}" class="${l === p.level ? 'sel' : ''}">${AI_NAME[l]}</button>`).join('')}</div>
+        <p class="hint">대전과 같은 규칙이에요 (영웅 레벨 · 강화 없음).<br/>기록 · 엽전 · 해피코인은 없어요.</p>`;
+      $('prepAi').onclick = (e) => {
+        const b = (e.target as Element).closest<HTMLElement>('button');
+        if (!b) return;
+        prep = { kind: 'ai', level: b.dataset.lv as AiLevel };
+        openPrep(prep);
+      };
+    }
+    renderDeck();
+  }
+
+  function renderDeck() {
+    const deck = editDecks[deckIdx];
+    $('deckTabs').innerHTML = [0, 1, 2].map((i) => `<button type="button" data-d="${i}" class="${i === deckIdx ? 'sel' : ''}">덱 ${i + 1}</button>`).join('');
+    const lvOf = (id: string) => (prep.kind === 'solo' ? st.levels[id] ?? 1 : 1);
+    $('deckSlots').innerHTML = deck.map((id, i) => {
+      const h = HERO[id];
+      const open = heroOpen(st, id, cat);
+      return `<button class="slot${i === selSlot ? ' sel' : ''}${open ? '' : ' locked'}" type="button" data-slot="${i}">
+        <img src="${faceUrl(id)}" alt="" /><b class="cost">${h.cost}</b><span>${h.name}</span>${prep.kind === 'solo' ? `<i class="lv">Lv${lvOf(id)}</i>` : ''}</button>`;
+    }).join('');
+    $('pool').innerHTML = HERO_IDS.map((id) => {
+      const open = heroOpen(st, id, cat);
+      const inDeck = deck.includes(id);
+      return `<button class="hero${open ? '' : ' locked'}${inDeck ? ' in' : ''}" type="button" data-hero="${id}" title="${esc(HERO[id].name)}"><img src="${faceUrl(id)}" alt="" />${open ? '' : '<i class="lock">🔒</i>'}</button>`;
+    }).join('');
+    $('goBtn').toggleAttribute('disabled', !deck.every((id) => heroOpen(st, id, cat)));
+  }
+
+  function heroInfoHtml(id: string) {
+    const h = HERO[id];
+    const open = heroOpen(st, id, cat);
+    const str = h.strong.map((x) => HERO[x]?.name ?? x).join(' · ') || '오래 싸우는 상황';
+    const wk = h.weak.map((x) => HERO[x]?.name ?? x).join(' · ') || '없음';
+    let html = `<b>${h.name}</b> <small>${NICK[id]} · ${h.roleName} · 기운 ${h.cost}</small><br/><span class="desc">${esc(h.desc)}</span><br/><small>💪 ${esc(str)} · 😣 ${esc(wk)}</small>`;
+    if (!open) {
+      html += `<br/><small class="locktxt">🔒 ${esc(heroLockText(id))}</small>`;
+      if (id === 'cat') html += ` <button class="btn small" type="button" id="buyCat">🐱 해피코인 80개로 열기</button>`;
+    }
+    return html;
+  }
+
+  $('deckTabs').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    deckIdx = Number(b.dataset.d);
+    selSlot = -1;
+    renderDeck();
+  };
+  $('deckSlots').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.slot');
+    if (!b) return;
+    const i = Number(b.dataset.slot);
+    selSlot = selSlot === i ? -1 : i;
+    $('heroInfo').innerHTML = selSlot >= 0 ? `${heroInfoHtml(editDecks[deckIdx][i])}<br/><small>아래에서 바꿀 영웅을 눌러요</small>` : '덱 칸을 누르고 아래 영웅을 눌러 바꿔요';
+    bindBuyCat();
+    renderDeck();
+  };
+  $('pool').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.hero');
+    if (!b) return;
+    const id = b.dataset.hero!;
+    $('heroInfo').innerHTML = heroInfoHtml(id);
+    bindBuyCat();
+    if (!heroOpen(st, id, cat)) return;
+    const deck = editDecks[deckIdx];
+    if (selSlot < 0) {
+      if (!deck.includes(id)) toast('바꿀 덱 칸을 먼저 눌러요', 1000);
+      return;
+    }
+    const at = deck.indexOf(id);
+    if (at >= 0) [deck[at], deck[selSlot]] = [deck[selSlot], deck[at]];
+    else deck[selSlot] = id;
+    decksDirty = true;
+    selSlot = -1;
+    sfx('toggle');
+    renderDeck();
+  };
+  function bindBuyCat() {
+    const b = document.getElementById('buyCat');
+    if (!b) return;
+    b.onclick = async () => {
+      b.toggleAttribute('disabled', true);
+      const r = await api.buyCat();
+      toast(r.msg, 2200);
+      if (r.ok) {
+        cat = true;
+        sfx('coin');
+        $('heroInfo').innerHTML = heroInfoHtml('cat');
+        renderDeck();
+      } else b.toggleAttribute('disabled', false);
+    };
+  }
+  async function saveDecksIfDirty() {
+    if (!decksDirty) return true;
+    try {
+      st = await api.saveDecks(editDecks);
+      decksDirty = false;
+      return true;
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '덱을 저장하지 못했어요');
+      return false;
+    }
+  }
+  $('prepBack').onclick = () => {
+    void saveDecksIfDirty();
+    if (prep.kind === 'solo') openMap();
+    else openPvp();
+  };
+  let starting = false;
+  $('goBtn').onclick = async () => {
+    if (starting) return;
+    enterLandscape();
+    const deck = editDecks[deckIdx].slice();
+    if (!deck.every((id) => heroOpen(st, id, cat))) return toast('잠긴 영웅이 덱에 있어요');
+    starting = true;
+    $('goBtn').toggleAttribute('disabled', true);
+    try {
+      await saveDecksIfDirty();
+      if (prep.kind === 'solo') await playSolo(prep.stage, deck);
+      else await playAi(prep.level, deck);
+    } finally {
+      starting = false;
+      $('goBtn').toggleAttribute('disabled', false);
+    }
+  };
+
+  // ---------- 판 ----------
+  async function playSolo(stage: string, deck: string[]) {
+    let start;
+    try {
+      start = await api.start(stage, deck);
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '서버에 이어지지 않았어요 — 잠시 뒤 다시 해 주세요');
+      if (e instanceof ApiError) oldRules(e.message);
+      return;
+    }
+    const s = STAGE[stage];
+    const cfg: MatchConfig = { mode: 'solo', seed: start.seed, stage, decks: [deck, []], levels: start.levels, upgrades: start.upgrades };
+    showScreen('');
+    bgm('main');
+    const end = await runBattle({ cfg, mode: { kind: 'solo', stage, region: s.region, boss: !!s.boss }, bg: s.bg, snd: () => snd, bgm: (x) => bgm(x) });
+    showResult(end, { kind: 'solo', stage }, null);
+    const fin = await api.finishSolo(start.run, end.inputs);
+    if (fin?.state) st = fin.state;
+    fillSoloReward(end, fin);
+  }
+
+  async function playAi(level: AiLevel, deck: string[]) {
+    // AI 덱: 해금한 영웅 수와 상관없이 처음 6 + 레벨에 따라 조금 섞는다
+    const pool = level === 'easy' ? ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'] : HERO_IDS.filter((id) => id !== 'cat');
+    const seed = (Math.random() * 2 ** 31) >>> 0;
+    const aiDeck = shuffle(pool.slice(), seed).slice(0, 6);
+    const cfg: MatchConfig = { mode: 'pvp', seed, decks: [deck, aiDeck] };
+    showScreen('');
+    bgm('main');
+    const bg = REGIONS[seed % 12].bg;
+    const end = await runBattle({ cfg, mode: { kind: 'ai', level }, bg, snd: () => snd, bgm: (x) => bgm(x) });
+    if (end.left) {
+      openPvp();
+      return;
+    }
+    showResult(end, { kind: 'ai', level }, null);
+  }
+
+  // ---------- 결과 ----------
+  type ResultCtx = { kind: 'solo'; stage: string } | { kind: 'ai'; level: AiLevel } | { kind: 'pvp'; me: Side; names: [string, string] };
+  let lastCtx: ResultCtx | null = null;
+
+  function showResult(end: BattleEnd, ctx: ResultCtx, _unused: null) {
+    lastCtx = ctx;
+    showScreen('result');
+    const r = end.result;
+    const me: Side = ctx.kind === 'pvp' ? ctx.me : 0;
+    const won = r.winner === me;
+    const draw = r.winner === -1;
+    const band = $('resBand');
+    band.className = `resband ${end.void ? 'draw' : won ? 'win' : draw ? 'draw' : 'lose'}`;
+    $('resTitle').textContent = end.void ? '무효' : won ? '승리!' : draw ? '무승부' : '패배';
+    $('resStars').textContent = ctx.kind === 'solo' ? '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars) : '';
+    try {
+      snd?.playBgm('common', won ? 'win' : 'lose');
+    } catch { /* 그대로 */ }
+    const opp = (1 - me) as Side;
+    const oppName = ctx.kind === 'solo' ? '요괴 성' : ctx.kind === 'ai' ? `AI ${AI_NAME[ctx.level]}` : ctx.names[opp];
+    const bar = (s: Side, name: string, cls: string) => {
+      const [hp, max] = r.castle[s];
+      return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
+    };
+    $('resCastles').innerHTML = bar(me, '내 성', 'cme') + bar(opp, oppName, 'cfoe') + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
+    $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
+    // 활약상
+    const stats = r.heroes[me];
+    const ids = Object.keys(stats).filter((id) => HERO[id]).sort((a, b) => score(stats[b]) - score(stats[a]));
+    const mvp = me === 0 ? r.mvp[0] : ids[0] ?? null;
+    $('resStats').innerHTML = `<tr><th></th><th>피해</th><th>성</th><th>처치</th><th>소환</th></tr>` + (ids.length
+      ? ids.map((id) => {
+        const s = stats[id];
+        return `<tr class="${id === mvp ? 'mvp' : ''}"><td><img src="${faceUrl(id)}" alt="" />${HERO[id].name}${id === mvp ? ' <em>일등공신</em>' : ''}</td><td>${s.dmgUnits}</td><td>${s.dmgCastle}</td><td>${s.kills}</td><td>${s.summons}</td></tr>`;
+      }).join('')
+      : '<tr><td colspan="5" class="hint">소환한 영웅이 없어요</td></tr>');
+    // 버튼
+    const next = ctx.kind === 'solo' && won ? STAGES[STAGE[ctx.stage].index + 1] : null;
+    $('resNext').classList.add('hidden');
+    $('resNext').dataset.stage = next?.id ?? '';
+    $('resAgain').textContent = ctx.kind === 'pvp' ? '⚔️ 재대결' : '다시하기 ▶';
+    $('resMain').textContent = ctx.kind === 'pvp' ? '대기실로' : '🏠 메인으로';
+    $('resAgain').toggleAttribute('disabled', ctx.kind === 'pvp' && !room);
+  }
+  /** 서버 규칙 판본이 바뀌었으면 새로고침을 권한다 */
+  function oldRules(why?: string) {
+    if (!why?.includes('old rules')) return;
+    void confirmPop('새 판본이 나왔어요', '새로고침하면 바뀐 규칙으로 할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
+  }
+  const score = (s: { dmgUnits: number; dmgCastle: number; kills: number }) => s.dmgUnits + s.dmgCastle * 2 + s.kills * 30;
+
+  function fillSoloReward(end: BattleEnd, fin: SoloFinish | null) {
+    const el = $('resReward');
+    if (!fin) {
+      el.innerHTML = '<small class="hint">기록을 보내지 못했어요 — 기기에 두었다가 다시 보내요</small>';
+      return;
+    }
+    if (!fin.ok) {
+      el.innerHTML = `<small class="hint">${esc(rejectText(fin.reason ?? ''))}</small>`;
+      oldRules(fin.reason);
+      return;
+    }
+    const bits = [`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`];
+    if (fin.firstClear) bits.push('<span class="tag">첫 클리어!</span>');
+    if (fin.newStars > 0) bits.push(`<span class="tag">새 별 +${fin.newStars}</span>`);
+    if (fin.unlocked && HERO[fin.unlocked]) bits.push(`<div class="unlock"><img src="${faceUrl(fin.unlocked)}" alt="" /> ${HERO[fin.unlocked].name} 영웅이 합류했어요!</div>`);
+    if (fin.gotCoin) bits.push('<span class="tag">해피코인 +1</span>');
+    if (fin.codexNew.length) bits.push(`<small class="hint">도감에 ${fin.codexNew.length}개가 새로 실렸어요</small>`);
+    el.innerHTML = bits.join(' ');
+    if (fin.unlocked) sfx('survChest');
+    const nx = $('resNext');
+    if (end.result.winner === 0 && nx.dataset.stage && !stageLock(st, nx.dataset.stage)) nx.classList.remove('hidden');
+  }
+
+  function fillPvpReward(fin: PvpFinish | null, me?: Side, mine?: number) {
+    const el = $('resReward');
+    // 서버에 먼저 기록된 결과가 이 기기 결과와 다르면(예: 화면을 잠가 상대 기기가 나를 항복 처리) 서버 쪽으로 다시 그린다
+    if (fin?.ok && me !== undefined && fin.winner !== mine && fin.winner >= -1 && fin.winner <= 1) {
+      const won = fin.winner === me, draw = fin.winner === -1;
+      $('resBand').className = `resband ${won ? 'win' : draw ? 'draw' : 'lose'}`;
+      $('resTitle').textContent = won ? '승리!' : draw ? '무승부' : '패배';
+    }
+    if (!fin) {
+      el.innerHTML = '<small class="hint">기록을 보내지 못했어요 — 기기에 두었다가 다시 보내요</small>';
+      return;
+    }
+    if (!fin.ok) {
+      el.innerHTML = `<small class="hint">${esc(rejectText(fin.reason ?? ''))}</small>`;
+      oldRules(fin.reason);
+      return;
+    }
+    const bits: string[] = [];
+    if (fin.coins) bits.push(`<div class="coins">🪙 +${fin.coins} <small>엽전</small></div>`);
+    if (fin.gotCoin) bits.push('<span class="tag">해피코인 +1</span>');
+    if (fin.rating != null && fin.delta) bits.push(`<span class="tag">${fin.delta > 0 ? '+' : ''}${fin.delta}점 → ${fin.rating}</span>`);
+    if (!bits.length) bits.push(o.local ? '<small class="hint">테스트 모드라 기록하지 않아요</small>' : '<small class="hint">기록했어요</small>');
+    el.innerHTML = bits.join(' ');
+  }
+
+  $('resMain').onclick = () => {
+    if (lastCtx?.kind === 'pvp' && room) {
+      showScreen('room');
+      renderRoom();
+      return;
+    }
+    if (lastCtx?.kind === 'solo') openMap();
+    else if (lastCtx?.kind === 'ai') openPvp();
+    else home();
+  };
+  $('resNext').onclick = () => {
+    const id = $('resNext').dataset.stage;
+    if (id) openPrep({ kind: 'solo', stage: id });
+  };
+  $('resAgain').onclick = () => {
+    enterLandscape();
+    if (!lastCtx) return home();
+    if (lastCtx.kind === 'solo') openPrep({ kind: 'solo', stage: lastCtx.stage });
+    else if (lastCtx.kind === 'ai') openPrep({ kind: 'ai', level: lastCtx.level });
+    else askRematch();
+  };
+
+  // ---------- 영웅 ----------
+  function openHeroes() {
+    showScreen('heroes');
+    renderHeroes();
+  }
+  function renderHeroes() {
+    $('eCoins').textContent = `🪙 ${st.coins}`;
+    $('heroList').innerHTML = HERO_IDS.map((id) => {
+      const h = HERO[id];
+      const open = heroOpen(st, id, cat);
+      const L = st.levels[id] ?? 1;
+      const pct = 100 + LEVEL_PCT * (L - 1);
+      const cost = L < MAX_HERO_LEVEL ? levelCost(L) : 0;
+      return `<div class="hrow${open ? '' : ' locked'}">
+        <img src="${faceUrl(id)}" alt="" />
+        <div class="hmain"><b>${h.name} <small>${NICK[id]} · ${h.roleName}</small></b>
+          <small>체력 ${Math.floor((h.hp * pct) / 100)} · 공격 ${Math.floor((h.atk * pct) / 100)} · 기운 ${h.cost}</small>
+          ${open ? '' : `<small class="locktxt">🔒 ${esc(heroLockText(id))}</small>`}</div>
+        <span class="lv">Lv ${L}</span>
+        ${open ? (cost ? `<button class="btn small lvup" type="button" data-hero="${id}" ${st.coins < cost ? 'disabled' : ''}>⬆ 🪙${cost}</button>` : '<span class="maxtag">최고</span>') : id === 'cat' ? `<button class="btn small" type="button" data-cat="1">🐱 열기</button>` : ''}
+      </div>`;
+    }).join('');
+    $('upList').innerHTML = UPGRADE_KEYS.map((k) => {
+      const v = st.upgrades[k];
+      const info = UPGRADE_INFO[k];
+      const cost = v < MAX_UPGRADE ? ECON.upgradeStep * (v + 1) : 0;
+      return `<div class="uprow"><span class="ic">${info.icon}</span><div class="hmain"><b>${info.name}</b><small>단계마다 ${info.per} · 지금 ${v}/${MAX_UPGRADE}</small></div>
+        ${cost ? `<button class="btn small" type="button" data-up="${k}" ${st.coins < cost ? 'disabled' : ''}>⬆ 🪙${cost}</button>` : '<span class="maxtag">최고</span>'}</div>`;
+    }).join('');
+  }
+  $('heroList').onclick = async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.cat) {
+      const r = await api.buyCat();
+      toast(r.msg, 2200);
+      if (r.ok) cat = true;
+      renderHeroes();
+      return;
+    }
+    b.disabled = true;
+    try {
+      st = await api.levelUp(b.dataset.hero!);
+      sfx('survLevel');
+    } catch (err) {
+      toast(err instanceof ApiError ? rejectText(err.message) : '레벨을 올리지 못했어요');
+    }
+    renderHeroes();
+  };
+  $('upList').onclick = async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      st = await api.upgrade(b.dataset.up as never);
+      sfx('survLevel');
+    } catch (err) {
+      toast(err instanceof ApiError ? rejectText(err.message) : '강화하지 못했어요');
+    }
+    renderHeroes();
+  };
+  $('heroBack').onclick = home;
+
+  // ---------- 도감 ----------
+  let codexTab = 'hero';
+  function openCodex() {
+    showScreen('codex');
+    renderCodex();
+  }
+  function renderCodex() {
+    for (const b of $('codexTabs').querySelectorAll<HTMLElement>('button')) b.classList.toggle('sel', b.dataset.tab === codexTab);
+    let items: { id: string; name: string; img: string; seen: boolean }[];
+    if (codexTab === 'hero') items = HERO_IDS.map((id) => ({ id, name: HERO[id].name, img: faceUrl(id), seen: heroOpen(st, id, cat) }));
+    else if (codexTab === 'foe') items = Object.keys(FOE).map((id) => ({ id, name: FOE[id].name, img: foeUrl(id, false) ?? '', seen: st.codex.foes.includes(id) }));
+    else items = REGIONS.map((r) => ({ id: r.boss, name: BOSS[r.boss].name, img: foeUrl(r.boss, true) ?? '', seen: st.codex.bosses.includes(r.boss) }));
+    $('codexGrid').innerHTML = items.map((it) => `<button class="ctile${it.seen ? '' : ' unseen'}" type="button" data-id="${it.id}"><img src="${it.img}" alt="" /><small>${it.seen ? esc(it.name) : '???'}</small></button>`).join('');
+    const n = items.filter((x) => x.seen).length;
+    $('codexInfo').innerHTML = `<b class="ptitle">${codexTab === 'hero' ? '영웅' : codexTab === 'foe' ? '요괴' : '보스'} ${n} / ${items.length}</b><p class="hint">못 만난 것은 그림자로 보여요. 눌러서 자세히 봐요.</p>`;
+  }
+  $('codexTabs').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    codexTab = b.dataset.tab!;
+    renderCodex();
+  };
+  $('codexGrid').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.ctile');
+    if (!b) return;
+    const id = b.dataset.id!;
+    const seen = !b.classList.contains('unseen');
+    const info = $('codexInfo');
+    if (!seen) {
+      info.innerHTML = `<b class="ptitle">???</b><p class="hint">${codexTab === 'hero' ? esc(heroLockText(id)) : '혼자하기에서 만나면 도감에 실려요'}</p>`;
+      return;
+    }
+    if (codexTab === 'hero') info.innerHTML = `<div class="cbig"><img src="${fullUrl(id)}" alt="" /></div>${heroInfoHtml(id)}`;
+    else if (codexTab === 'foe') {
+      const f = FOE[id];
+      info.innerHTML = `<div class="cbig"><img src="${foeUrl(id, false)}" alt="" /></div><b>${esc(f.name)}</b>${f.air ? ' <span class="tag">하늘</span>' : ''}<br/><span class="desc">${esc(f.desc)}</span><br/><small>잘 듣는 영웅: ${f.good.map((x) => HERO[x]?.name ?? x).join(' · ')}</small>`;
+    } else {
+      const bs = BOSS[id];
+      const r = REGIONS.find((x) => x.boss === id)!;
+      info.innerHTML = `<div class="cbig"><img src="${foeUrl(id, true)}" alt="" /></div><b>${esc(bs.name)}</b> <small>${r.no}지역 보스</small><br/><span class="desc">${esc(bs.desc)}</span>`;
+    }
+  };
+  $('codexBack').onclick = home;
+
+  // ---------- 1:1 대전 메뉴 ----------
+  let aiLevel: AiLevel = 'normal';
+  function openPvp() {
+    showScreen('pvp');
+    bgm('main');
+    $('vTier').textContent = `${tierIcon(st.rating)} ${tierOf(st.rating).name} ${st.rating} · ${st.wins}승 ${st.losses}패`;
+  }
+  $('pvpBack').onclick = home;
+  $('aiLevels').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    aiLevel = b.dataset.lv as AiLevel;
+    for (const x of $('aiLevels').querySelectorAll('button')) x.classList.toggle('sel', x === b);
+  };
+  $('aiBtn').onclick = () => {
+    enterLandscape();
+    openPrep({ kind: 'ai', level: aiLevel });
+  };
+  $('makeRoomBtn').onclick = () => {
+    enterLandscape();
+    void enterRoom(newRoomCode(), 'friend');
+  };
+  $('joinRoomBtn').onclick = () => {
+    enterLandscape();
+    const code = cleanRoomCode(($('roomCodeIn') as HTMLInputElement).value);
+    if (code.length < 4) return toast('방 코드를 확인해 주세요');
+    void enterRoom(code, 'friend');
+  };
+  $('quickBtn').onclick = () => {
+    enterLandscape();
+    void startQuick();
+  };
+
+  // ---------- 빠른 대전 ----------
+  let quick: QuickSearch | null = null;
+  let quickTimer = 0;
+  async function startQuick() {
+    if (quick) return;
+    showScreen('room');
+    room = null;
+    $('roomTitle').textContent = '빠른 대전';
+    $('roomCodePill').textContent = '상대 찾는 중';
+    $('seats').innerHTML = seatHtml({ id: o.me.id, name: o.me.name, deck: st.decks[deckIdx], ready: true, at: 0, rating: st.rating, rules: 0 }, true) + '<div class="seat empty"><div class="spin">🔍</div><b>상대를 찾는 중…</b><small id="qCount"></small></div>';
+    $('roomReady').classList.add('hidden');
+    $('roomInvite').classList.add('hidden');
+    $('roomAi').classList.add('hidden');
+    renderRoomDecks();
+    $('roomStatus').textContent = '점수가 비슷한 상대를 찾고 있어요';
+    $('roomEmos').innerHTML = '';
+    quick = new QuickSearch(o.local, { id: o.me.id, name: o.me.name, rating: st.rating }, (_opp, code) => {
+      clearInterval(quickTimer);
+      quick = null;
+      toast('상대를 찾았어요!', 1200);
+      sfx('turn');
+      void enterRoom(code, 'quick');
+    }, (n) => {
+      const el = document.getElementById('qCount');
+      if (el) el.textContent = `기다리는 사람 ${Math.max(0, n - 1)}명`;
+    });
+    const t0 = Date.now();
+    quickTimer = window.setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      $('roomStatus').textContent = s >= 30 ? `${s}초 — 점수 범위를 넓혀서 찾는 중` : `${s}초 — 점수가 비슷한 상대를 찾는 중`;
+      if (s >= 60) $('roomAi').classList.remove('hidden');
+    }, 1000);
+    try {
+      await quick.start();
+    } catch {
+      clearInterval(quickTimer);
+      quick = null;
+      toast('대기열에 들어가지 못했어요 — 인터넷을 확인해 주세요');
+      openPvp();
+    }
+  }
+  async function stopQuick() {
+    clearInterval(quickTimer);
+    const q = quick;
+    quick = null;
+    await q?.stop();
+  }
+
+  // ---------- 대기실 ----------
+  let room: Room | null = null;
+  let roomMode: 'friend' | 'quick' = 'friend';
+  let roomDeck = 0;
+  /** 지금 판 (방장이 연 판 번호) */
+  let match: { id: string; seed: number; decks: [string[], string[]]; names: [string, string] } | null = null;
+  let playing = false;
+  let goTimer = 0;
+  let rematch = { me: '', peer: '' };
+  let roomOff: (() => void)[] = [];
+
+  async function enterRoom(code: string, mode: 'friend' | 'quick') {
+    await leaveRoom();
+    roomMode = mode;
+    roomDeck = deckIdx;
+    showScreen('room');
+    $('roomTitle').textContent = mode === 'quick' ? '빠른 대전' : '친구와 대전';
+    $('roomCodePill').textContent = mode === 'quick' ? '상대를 찾았어요' : `방 코드 ${code}`;
+    $('roomReady').classList.remove('hidden');
+    $('roomInvite').classList.toggle('hidden', mode === 'quick');
+    $('roomAi').classList.add('hidden');
+    $('roomStatus').textContent = '방에 들어가는 중…';
+    $('seats').innerHTML = '';
+    const meta: RoomMeta = { id: o.me.id, name: o.me.name, deck: st.decks[roomDeck].slice(), ready: mode === 'quick', at: Date.now(), rating: st.rating, rules: st.rules || 1 };
+    try {
+      const r = await openRoom(o.local, code, meta, LOCAL_FLAGS.bot && mode === 'friend' ? botFactory() : undefined);
+      room = r;
+    } catch {
+      toast('방에 들어가지 못했어요 — 다시 해 주세요');
+      openPvp();
+      return;
+    }
+    const r = room!;
+    if (mode === 'friend') {
+      const url = new URL(location.href);
+      url.searchParams.set('room', code);
+      history.replaceState(null, '', url.href);
+    }
+    roomOff.push(r.onPresence(() => {
+      renderRoom();
+      maybeOpen();
+    }));
+    roomOff.push(r.on((m) => {
+      if (m.t === 'go') void onGo(m);
+      else if (m.t === 'ls' && match && m.m === match.id) clearInterval(goTimer);
+      else if (m.t === 'rm' && match && m.m === match.id) {
+        rematch.peer = match.id;
+        toast('상대가 재대결을 원해요!', 1500);
+        maybeRematch();
+      } else if (m.t === 'emo' && !playing) {
+        const p = r.peer();
+        if (p) toast(`${p.name}: ${EMOTES[Number(m.e)] ?? ''}`, 1200, true);
+      } else if (m.t === 'bye' && !playing) renderRoom();
+    }));
+    if (mode === 'quick') {
+      // 짝 맞추는 사이 다른 사람이 끼어들면 기기마다 짝이 엇갈려 혼자 남을 수 있다 → 15초 안에 상대가 안 보이면 다시 찾는다
+      const t = window.setTimeout(() => {
+        if (room !== r || playing || r.peer()) return;
+        toast('상대가 들어오지 않아 다시 찾아요', 1500);
+        void leaveRoom().then(() => startQuick());
+      }, 15000);
+      roomOff.push(() => clearTimeout(t));
+    }
+    renderRoom();
+    void maybeOpen();
+  }
+
+  async function leaveRoom() {
+    clearInterval(goTimer);
+    roomOff.forEach((f) => f());
+    roomOff = [];
+    const r = room;
+    room = null;
+    match = null;
+    rematch = { me: '', peer: '' };
+    if (r) await r.leave();
+    const url = new URL(location.href);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      history.replaceState(null, '', url.href);
+    }
+  }
+
+  function seatHtml(m: RoomMeta, me: boolean) {
+    return `<div class="seat${me ? ' me' : ''}${m.ready ? ' ready' : ''}">
+      <img class="av" src="${faceUrl(m.deck[0] ?? 'tiger')}" alt="" />
+      <b data-nobrand>${esc(m.name)}</b><small>${tierIcon(m.rating)} ${tierOf(m.rating).name} ${m.rating}</small>
+      <div class="mini">${m.deck.map((id) => `<img src="${faceUrl(id)}" alt="" />`).join('')}</div>
+      <span class="rtag">${m.ready ? '준비 완료' : '준비 중'}</span></div>`;
+  }
+
+  function renderRoomDecks() {
+    $('roomDecks').innerHTML = st.decks.map((d, i) => `<button type="button" data-d="${i}" class="${i === roomDeck ? 'sel' : ''}"><span class="fc">${d.slice(0, 3).map((id) => `<img src="${faceUrl(id)}" alt="" />`).join('')}</span><small>덱 ${i + 1}</small></button>`).join('');
+  }
+
+  function renderRoom() {
+    if (!room || playing) return;
+    const r = room;
+    const peer = r.peer();
+    $('seats').innerHTML = seatHtml(r.meta, true) + (peer ? seatHtml(peer, false) : `<div class="seat empty"><div class="spin">⏳</div><b>친구를 기다리는 중</b><small>[링크로 초대]를 보내요</small></div>`);
+    renderRoomDecks();
+    $('roomReady').textContent = r.meta.ready ? '준비 풀기' : '준비!';
+    $('roomReady').classList.toggle('primary', !r.meta.ready);
+    $('roomStatus').textContent = !peer ? '상대가 들어오면 둘 다 [준비!]를 눌러요' : r.meta.ready && peer.ready ? '곧 시작해요!' : r.meta.ready ? '상대가 준비하기를 기다려요' : '덱을 고르고 [준비!]를 눌러요';
+    $('roomEmos').innerHTML = EMOTES.map((e, i) => `<button class="emo" type="button" data-e="${i}">${e}</button>`).join('');
+  }
+
+  $('roomDecks').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    roomDeck = Number(b.dataset.d);
+    deckIdx = roomDeck;
+    const deck = st.decks[roomDeck];
+    if (!deck.every((id) => heroOpen(st, id, cat))) toast('잠긴 영웅이 있는 덱이에요', 1200);
+    if (room && !room.meta.ready) room.update({ deck: deck.slice() });
+    renderRoom();
+    if (!room) renderRoomDecks();
+  };
+  $('roomReady').onclick = () => {
+    if (!room) return;
+    const deck = st.decks[roomDeck];
+    if (!room.meta.ready && !deck.every((id) => heroOpen(st, id, cat))) return toast('잠긴 영웅이 덱에 있어요 — [혼자하기]에서 덱을 고쳐요');
+    sfx('toggle');
+    room.update({ ready: !room.meta.ready, deck: deck.slice() });
+    renderRoom();
+    maybeOpen();
+  };
+  $('roomInvite').onclick = async () => {
+    if (!room) return;
+    const url = new URL(location.href);
+    url.searchParams.set('room', room.code);
+    const link = url.href;
+    try {
+      if (navigator.share) await navigator.share({ title: '시아공성전 한 판!', text: '시아공성전 1:1 대전에 초대해요', url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        toast('초대 링크를 복사했어요');
+      }
+    } catch {
+      openPop(`<h2>초대 링크</h2><p class="body"><input class="linkbox" value="${esc(link)}" readonly /></p><div class="row2"><button class="btn primary" type="button" data-close>닫기</button></div>`);
+    }
+  };
+  $('roomEmos').onclick = (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.emo');
+    if (!b || !room) return;
+    room.send({ t: 'emo', m: '', e: Number(b.dataset.e) });
+    toast(`나: ${EMOTES[Number(b.dataset.e)]}`, 900);
+  };
+  $('roomAi').onclick = async () => {
+    await stopQuick();
+    await leaveRoom();
+    openPrep({ kind: 'ai', level: 'normal' });
+  };
+  $('roomLeave').onclick = async () => {
+    await stopQuick();
+    await leaveRoom();
+    openPvp();
+  };
+
+  /** 방장: 둘 다 준비되면 판을 연다 */
+  let opening = false;
+  async function maybeOpen() {
+    const r = room;
+    if (!r || playing || opening || !r.isHost()) return;
+    const peer = r.peer();
+    if (!peer || !peer.ready || !r.meta.ready) return;
+    opening = true;
+    try {
+      const m = await api.pvpOpen(peer.id, roomMode);
+      if (room !== r) return;
+      const go = { t: 'go', m: m.match, s: m.seed, d: [r.meta.deck, peer.deck], n: [r.meta.name, peer.name], mode: roomMode };
+      r.send(go);
+      clearInterval(goTimer);
+      let n = 0;
+      goTimer = window.setInterval(() => {
+        if (++n > 20) clearInterval(goTimer);
+        else r.send(go);
+      }, 1500);
+      void startMatch(0, String(m.match), m.seed, [r.meta.deck.slice(), peer.deck.slice()], [r.meta.name, peer.name]);
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '대전을 열지 못했어요 — 다시 준비해 주세요');
+      r.update({ ready: false });
+      renderRoom();
+    } finally {
+      opening = false;
+    }
+  }
+
+  /** 손님: 방장이 연 판 */
+  async function onGo(m: Record<string, unknown>) {
+    const r = room;
+    if (!r || r.isHost()) return;
+    if (!r.meta.ready) return; // 준비를 푼 손님은 끌려 들어가지 않는다 (방장은 들어오지 않은 판을 'not joined' 로 버린다)
+    const id = String(m.m);
+    if (match?.id === id) return;
+    const decks = m.d as [string[], string[]];
+    const names = m.n as [string, string];
+    let seed = Number(m.s) >>> 0;
+    try {
+      const j = await api.pvpJoin(id);
+      if (!o.local && j.seed) seed = j.seed;
+    } catch (e) {
+      toast(e instanceof ApiError ? rejectText(e.message) : '대전에 들어가지 못했어요');
+      r.update({ ready: false });
+      renderRoom();
+      return;
+    }
+    if (room !== r) return;
+    void startMatch(1, id, seed, decks, names);
+  }
+
+  async function startMatch(me: Side, id: string, seed: number, decks: [string[], string[]], names: [string, string]) {
+    const r = room;
+    if (!r || playing) return;
+    playing = true;
+    match = { id, seed, decks, names };
+    rematch = { me: '', peer: '' };
+    const cfg: MatchConfig = { mode: 'pvp', seed, decks };
+    showScreen('');
+    bgm('main');
+    const mode: BattleMode = { kind: 'pvp', me, match: id, link: r.link(), names };
+    let end: BattleEnd;
+    try {
+      end = await runBattle({ cfg, mode, bg: REGIONS[seed % 12].bg, snd: () => snd, bgm: (x) => bgm(x) });
+    } finally {
+      playing = false;
+      clearInterval(goTimer);
+    }
+    r.update({ ready: false });
+    showResult(end, { kind: 'pvp', me, names }, null);
+    if (end.void) return;
+    const fin = await api.finishPvp(id, decks, end.inputs);
+    if (fin?.state) st = fin.state;
+    fillPvpReward(fin, me, end.result.winner);
+  }
+
+  function askRematch() {
+    const r = room;
+    if (!r || !match) return toast('상대가 방을 나갔어요');
+    if (!r.peer()) return toast('상대가 방을 나갔어요');
+    rematch.me = match.id;
+    r.send({ t: 'rm', m: match.id });
+    $('resAgain').toggleAttribute('disabled', true);
+    $('resAgain').textContent = '상대를 기다리는 중…';
+    maybeRematch();
+  }
+  function maybeRematch() {
+    const r = room;
+    if (!r || !match || rematch.me !== match.id || rematch.peer !== match.id) return;
+    // 재대결 = 같은 덱으로 둘 다 준비
+    r.meta = { ...r.meta, ready: true };
+    const peer = r.peer();
+    if (peer) peer.ready = true;
+    if (r.isHost()) void maybeOpen();
+  }
+
+  // ---------- 처음 ----------
+  if (o.roomCode) {
+    enterLandscape();
+    void enterRoom(o.roomCode, 'friend');
+  } else if (LOCAL_FLAGS.stage) {
+    const id = LOCAL_FLAGS.stage;
+    void playSolo(id, st.decks[0].filter((x) => heroOpen(st, x, cat)).length === 6 ? st.decks[0] : ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake']);
+  } else if (LOCAL_FLAGS.ai) {
+    void playAi(LOCAL_FLAGS.ai, st.decks[0]);
+  } else if (LOCAL_FLAGS.bot) {
+    home();
+    void enterRoom(newRoomCode(), 'friend');
+  } else home();
+
+  // 다른 탭에서 돌아오면 메인 숫자 새로
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !$('home').classList.contains('hidden')) void api.state().then((s) => {
+      st = s;
+      renderHome();
+    }).catch(() => {});
+  });
+}
+
+function tierIcon(rating: number) {
+  const id = tierOf(rating).id;
+  return ({ wood: '🪵', stone: '🪨', bronze: '🥉', silver: '🥈', gold: '🥇', jade: '💠', dragon: '🐉' } as Record<string, string>)[id] ?? '🏅';
+}
+
+function shuffle<T>(a: T[], seed: number): T[] {
+  let s = seed >>> 0 || 1;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export type { SiegeResult };

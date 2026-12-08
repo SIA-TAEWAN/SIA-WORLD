@@ -89,7 +89,7 @@ const start = (u: string, game: string) => as(u, 'select public.puzzle_league_st
 const status = (u: string) => as(u, 'select public.puzzle_league_status() r');
 /** 판 줄 시작 시각을 앞당긴다 ('too fast' 를 피하고, 상자 · 트래픽 시간은 이 값으로 정해진다) */
 const backdate = (table: string, run: string, sec: number) => db.query(`update public.${table} set started_at = now() - make_interval(secs => $2) where id = $1`, [run, sec]);
-const GAMES = ['pang', 'block', 'box', 'fruit', 'swipe', 'traffic'];
+const GAMES = ['pang', 'block', 'box', 'fruit', 'swipe', 'traffic', 'hive'];
 
 const admin = await signUp('admin');
 await db.query('update public.profiles set is_admin = true where id = $1', [admin]);
@@ -108,7 +108,7 @@ for (let i = 0; i < 12; i++) {
   picks.push(g);
 }
 ok(new Set(picks).size >= 3, `12주에 여러 게임 (${picks.join(',')})`);
-await db.exec(`update public.app_settings set value = 'false'::jsonb where key in ('game_open:pang', 'game_open:block', 'game_open:box', 'game_open:fruit', 'game_open:swipe')`);
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key in ('game_open:pang', 'game_open:block', 'game_open:box', 'game_open:fruit', 'game_open:swipe', 'game_open:hive')`);
 ok((await one(`select public._pleague_pick('2026-12-07', null) r`)) === 'traffic', '열린 게임(트래픽)만 고른다');
 ok((await one(`select public._pleague_pick('2026-12-07', 'traffic') r`)) !== 'traffic', '열린 게임이 지난 주 게임뿐이면 나머지 다섯에서');
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
