@@ -559,11 +559,11 @@ revoke all on function public._cat_progress_siege(uuid) from public, anon, authe
 -- 156_war.sql 의 목록에 'siege' 를 더한다 (shared/characters.js CHARACTER_GAMES 와 같게)
 create or replace function public._character_games() returns text[]
 language sql immutable as $$
-  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','walk','bubble','war','siege']::text[]
+  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','walk','bubble','war','dodge','siege']::text[]
 $$;
 revoke all on function public._character_games() from public, anon, authenticated;
 
--- 20261207020548_weekend_event.sql 의 돌림 후보에 'siege' 를 더한다
+-- 20261207020548_weekend_event.sql 의 돌림 후보에 'siege' 를 더한다 (20261208012054_dodge.sql 의 목록 + siege)
 create or replace function public._weekend_games() returns table (id text, plays text[], ord int)
 language sql immutable as $$
   select t.id, t.plays, t.ord::int from (values
@@ -573,7 +573,7 @@ language sql immutable as $$
     ('card', array['card'], 12), ('pang', array['pang'], 13), ('ace', array['ace'], 14), ('block', array['block'], 15),
     ('swipe', array['swipe'], 16), ('fruit', array['fruit'], 17), ('box', array['box'], 18), ('traffic', array['traffic'], 19),
     ('wall', array['wall'], 20), ('walk', array['walk'], 21), ('bubble', array['bubble'], 22), ('war', array['war'], 23),
-    ('dungeon', array['dungeon'], 24), ('siege', array['siege'], 25)
+    ('dungeon', array['dungeon'], 24), ('dodge', array['dodge'], 25), ('siege', array['siege'], 26)
   ) as t(id, plays, ord)
 $$;
 revoke all on function public._weekend_games() from public, anon, authenticated;

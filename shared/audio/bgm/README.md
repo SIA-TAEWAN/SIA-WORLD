@@ -35,6 +35,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | bubble | 시아보글 | cute bouncy arcade chiptune instrumental | intense chiptune boss battle instrumental |
 | war | 시아대전 | marching drum strategy instrumental | epic battle drums instrumental |
 | dungeon | 시아던전 | medieval fantasy adventure instrumental | epic dark fantasy boss battle instrumental |
+| dodge | 시아피구 | korean sports anime rock instrumental | intense final battle rock instrumental |
 | openvillage | 오픈빌리지 | cheerful town building city builder instrumental | (없음) |
 | wall | 시아벽바둑 | calm thinking board game instrumental | tense strategy countdown instrumental |
 | siege | 시아공성전 | asian fantasy march battle instrumental | epic taiko war drums instrumental |
