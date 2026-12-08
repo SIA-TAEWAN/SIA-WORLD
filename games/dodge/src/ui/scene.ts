@@ -9,6 +9,8 @@ import { SIDE, SIDE_CELL, SIDE_FEET, faceUrl, img, loadImg, sideUrl, yokaiUrl } 
 
 const TEAM_COL = ['#3D8BFF', '#FF4D6D'];
 const INK = '#2A1A10';
+/** 선수 그림 크기 배수 (주인 2026-12-08: "캐릭터가 더 크게 보이고 싶어"). 맞는 범위 · 코트는 그대로, 그림만 */
+const BODY_K = 1.3;
 
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
 
@@ -59,7 +61,7 @@ export class Scene {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // 보여야 하는 세계 범위: 가로 = 양쪽 외야 벽 + 선수 반 몸, 세로 = 먼 쪽 외야 선수 머리(화살표) ~ 가까운 쪽 외야 발
     const halfW = (COURT.wallX1 - COURT.wallX0) / 2 + 25;
-    const yTop = (COURT.wallY0 + 14) * 0.6 - 115 * 0.9;
+    const yTop = (COURT.wallY0 + 14) * 0.6 - (25 + 90 * BODY_K) * 0.9;
     const yBot = (COURT.wallY1 - 6) * 0.6;
     const hud = 46;
     // 터치 조작 버튼(달리기 · 점프 · 패스 · 던지기/받기) 윗선: 코트 · 외야 전체를 그 위에 맞춘다.
@@ -114,6 +116,9 @@ export class Scene {
       } else if (e.k === 'out') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 70, text: '탈락!', color: '#FF4D6D' });
+      } else if (e.k === 'sub') {
+        const q = m.p[e.p];
+        this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 120, t: 0, life: 90, text: '외야 선수 투입!', color: '#FFD34D' });
       } else if (e.k === 'revive') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 70, text: '되살아났다!', color: '#C9D1DD' });
@@ -323,7 +328,7 @@ export class Scene {
     const def = playerDef(q.id);
     const face = this.mirror ? -q.face : q.face;
     const [sx, sy, f] = this.proj(q.x, q.y, q.z);
-    const H = 90 * f; // 서 있는 키
+    const H = 90 * BODY_K * f; // 서 있는 키 (그림만 크게 — 맞는 범위는 sim.ts 그대로)
     let alpha = 1;
     if (q.st === 'out') alpha = Math.max(0, 1 - q.outT / 90);
     if (q.st === 'down' && q.lock > 0 && frame % 8 < 3) alpha *= 0.7;
@@ -376,7 +381,7 @@ export class Scene {
     c.restore();
     // 머리 위: 외야 표시 · 조종 화살표 · 필살 대기 (체력은 없다 — 한 번 맞으면 탈락)
     if (q.st === 'out') return;
-    const [hx, hy] = this.proj(q.x, q.y, q.z + 106);
+    const [hx, hy] = this.proj(q.x, q.y, q.z + 16 + 90 * BODY_K);
     if (q.slot === 3) {
       c.fillStyle = this.col(q.team);
       c.font = `${Math.round(13 * f)}px Jua, sans-serif`;
@@ -429,6 +434,14 @@ export class Scene {
     if (!ballVisible(b)) { this.trail.length = 0; return; }
     let r = 11;
     if (f?.kind === 'cannon') r = 17;
+    if (f?.kind === 'grow' && !f.free) r = 11 + 10 * Math.min(1, f.t / f.T);
+    // 유성슛: 떨어질 자리 표시
+    if (f?.kind === 'meteor' && !f.free) {
+      const [mx, my, mf] = this.proj(f.tx, f.ty);
+      const u = f.t / f.T;
+      this.ctx.fillStyle = `rgba(255,77,109,${0.2 + 0.4 * Math.min(1, u)})`;
+      this.ctx.beginPath(); this.ctx.ellipse(mx, my, 26 * mf, 10 * mf, 0, 0, Math.PI * 2); this.ctx.fill();
+    }
     if (f?.kind === 'pulse' && !f.free) r = 11 * (1 + 0.6 * Math.sin((f.t / f.T) * Math.PI * 6));
     const sp = f?.special;
     // 필살 꼬리
@@ -446,9 +459,9 @@ export class Scene {
       }
       c.globalAlpha = 1;
       // 분신 · 연타: 가짜 공
-      if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid')) {
+      if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid' || f.kind === 'split')) {
         const u = f.t / f.T;
-        const ghosts = f.kind === 'decoy' ? [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l)) : [flightPos(f, Math.min(1, u + 0.07)), flightPos(f, Math.min(1, u + 0.14))];
+        const ghosts = f.kind === 'rapid' ? [flightPos(f, Math.min(1, u + 0.07)), flightPos(f, Math.min(1, u + 0.14))] : [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l));
         for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? 8 : r, sp.color, 0.85, frame);
       }
     } else this.trail.length = 0;

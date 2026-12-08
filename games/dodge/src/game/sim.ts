@@ -79,6 +79,13 @@ export interface Player {
   counter: boolean;
   revived: boolean;
   outT: number;
+  /**
+   * 외야 → 내야 들어가기 (주인 2026-12-08: "안에 선수가 죽으면 외야 선수가 안으로"): 0 = 아님, 1 옆줄로 · 2 옆줄 따라 · 3 내야 자리로.
+   * 들어가는 동안은 맞지도 · 움직이지도 않는다. 목표 자리 = enterX · enterY
+   */
+  enter: number;
+  enterX: number;
+  enterY: number;
   stats: PlayerStats;
 }
 
@@ -181,6 +188,8 @@ export interface Match {
   over: { winner: 0 | 1 | -1; why: 'ko' | 'time' | 'overtime' | 'draw' } | null;
   /** 마지막으로 경기를 끝낸 뒤 틱 (결과 연출) */
   overT: number;
+  /** 팀마다 외야 선수가 이미 내야로 들어갔나 (한 번만) */
+  sub: [boolean, boolean];
 }
 
 export type SimEvent =
@@ -192,6 +201,8 @@ export type SimEvent =
   | { k: 'hit'; p: number; by: number; special: boolean; x: number; y: number }
   | { k: 'out'; p: number }
   | { k: 'revive'; p: number }
+  /** 외야 선수 p 가 내야로 들어가고, 탈락한 out 은 외야로 나간다 */
+  | { k: 'sub'; p: number; out: number }
   | { k: 'glow'; p: number }
   | { k: 'step'; p: number }
   | { k: 'jump'; p: number }
@@ -257,7 +268,7 @@ function newPlayer(i: number, team: 0 | 1, slot: number, id: string): Player {
     i, team, slot, id, s, x, y, z: 0, vz: 0, kx: 0, ky: 0,
     face: slot < 3 ? dirOf(team) : (-dirOf(team) as 1 | -1), st: 'stand', t: 0, lock: 0,
     dashT: -1, dashDir: dirOf(team), brake: 0, jumpT: -1, jumpDash: false,
-    catchT: 0, catchCd: 0, duckCd: 0, slow: 0, counter: false, revived: false, outT: 0,
+    catchT: 0, catchCd: 0, duckCd: 0, slow: 0, counter: false, revived: false, outT: 0, enter: 0, enterX: 0, enterY: 0,
     stats: { hits: 0, catches: 0, specials: 0, outs: 0, thrown: 0 },
   };
 }
@@ -277,7 +288,7 @@ export function createMatch(setup: MatchSetup): Match {
     time: setup.ticks ?? MATCH_TICKS, overtime: false, otTime: 0, kick: 100, freeze: 0, cut: null, cutMode: setup.cutin ?? 'full',
     ctrl: [1, 5], human: setup.human, skill: [setup.teams[0].skill, setup.teams[1].skill],
     traits: [setup.teams[0].trait ?? 'none', setup.teams[1].trait ?? 'none'], names: [setup.teams[0].name, setup.teams[1].name],
-    flightId: 0, ai: p.map(emptyMem), over: null, overT: 0,
+    flightId: 0, ai: p.map(emptyMem), over: null, overT: 0, sub: [false, false],
   };
   // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수
   const first = nextRand(m.rng) < 0.5 ? 1 : 5;
@@ -290,8 +301,8 @@ export function createMatch(setup: MatchSetup): Match {
 const alive = (q: Player) => q.st !== 'out';
 const grounded = (q: Player) => q.jumpT < 0;
 /** 맞을 수 있는 내야 선수인가 (쓰러진 동안 · 밀리는 동안은 무적) */
-const hittable = (q: Player) => q.slot < 3 && q.st !== 'out' && q.st !== 'down';
-const canAct = (q: Player) => q.st !== 'out' && q.st !== 'down' && q.st !== 'skid';
+const hittable = (q: Player) => q.slot < 3 && q.st !== 'out' && q.st !== 'down' && q.enter === 0;
+const canAct = (q: Player) => q.st !== 'out' && q.st !== 'down' && q.st !== 'skid' && q.enter === 0;
 const dist = (ax: number, ay: number, bx: number, by: number) => Math.sqrt((ax - bx) ** 2 + (ay - by) ** 2);
 /** 받기 여유: 필살슛은 1/(1.9~2.7, 버티기), 달리기 슛은 버티기가 낮으면 조금 짧다, 여의봉슛은 더 짧다 */
 function windowFor(q: Player, f: Flight | null): number {
@@ -407,8 +418,8 @@ function chooseCtrl(m: Match) {
       }
     }
     // 외야 선수는 공을 가졌을 때만, 탈락한 선수는 넘긴다
-    if (!alive(next) || (next.slot === 3 && !(b.mode === 'held' && b.owner === next.i) && !(b.mode === 'pass' && b.pass?.to === next.i) && !(b.mode === 'loose' && areaOf(b.x, b.y).out))) {
-      const list = infield(m, t);
+    if (!alive(next) || next.enter > 0 || (next.slot === 3 && !(b.mode === 'held' && b.owner === next.i) && !(b.mode === 'pass' && b.pass?.to === next.i) && !(b.mode === 'loose' && areaOf(b.x, b.y).out))) {
+      const list = infield(m, t).filter(canAct);
       if (list.length) next = list.reduce((a, q) => (dist(q.x, q.y, b.x, b.y) < dist(a.x, a.y, b.x, b.y) ? q : a));
     }
     m.ctrl[t] = next.i;
@@ -443,8 +454,21 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
         if (Math.abs(q.kx) < 0.1) q.kx = 0;
         if (Math.abs(q.ky) < 0.1) q.ky = 0;
       }
+      // 외야로 나가기로 한 선수 (외야 선수와 자리를 바꿈): 잠깐 쓰러져 있다가 외야 띠에서 다시 선다
+      if (q.slot === 3 && q.outT >= 70 && !m.over) {
+        const xMid = q.team === 0 ? COURT.mid + COURT.w / 4 : COURT.w / 4;
+        [q.x, q.y] = clampOutfield(q.team, xMid, q.y < COURT.h / 2 ? -OUT_GAP : COURT.h + OUT_GAP);
+        q.z = 0; q.vz = 0; q.kx = 0; q.ky = 0; q.jumpT = -1; q.dashT = -1;
+        q.face = -dirOf(q.team) as 1 | -1;
+        setSt(q, 'stand');
+        continue;
+      }
       // 코트 밖으로 걸어 나간다
       if (q.outT > 40) q.y += q.y < COURT.h / 2 ? -2 : 2;
+      continue;
+    }
+    if (q.enter > 0) {
+      enterStep(q);
       continue;
     }
     // 공중 (점프 · 맞아서 튐)
@@ -510,7 +534,7 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
       const vy = pad.dy * walk * 0.8;
       q.x += vx;
       q.y += vy;
-      if (pad.dx !== 0) q.face = pad.dx > 0 ? 1 : -1;
+      if (Math.abs(pad.dx) >= 0.35) q.face = pad.dx > 0 ? 1 : -1;
       if (grounded(q)) setSt(q, vx !== 0 || vy !== 0 ? 'walk' : 'stand');
     }
     // 내야: 가운데 선 — 달리다 닿으면 멈칫, 공을 들고 그대로 있으면 반칙
@@ -557,10 +581,18 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
         ev.push({ k: 'duck', p: q.i });
       }
     }
-    // 공을 들지 않았으면 공 쪽을 본다 (움직이지 않을 때)
-    if (!holding && pad.dx === 0 && q.dashT < 0 && q.st !== 'duck') {
-      const fx = b.x - q.x;
-      if (Math.abs(fx) > 20) q.face = fx > 0 ? 1 : -1;
+    // 가로로 움직이지 않으면 공 쪽을 본다 (주인: "움직이는 선수 빼고 공 쪽을 보게"). 위아래로만 걷거나 AI 가 아주 조금씩
+    // 자리를 고칠 때도 공을 본다. 공을 든 선수는 상대 쪽(외야는 코트 쪽)을 본다.
+    const stillX = Math.abs(pad.dx) < 0.35 || Math.abs(pad.dx) < Math.abs(pad.dy) * 0.5;
+    if (stillX && q.dashT < 0 && q.st !== 'duck') {
+      if (holding) {
+        const opp = m.p.filter((o) => o.team !== q.team && o.slot < 3 && alive(o));
+        const ax = opp.length ? opp.reduce((s2, o) => s2 + o.x, 0) / opp.length : COURT.mid;
+        if (Math.abs(ax - q.x) > 10) q.face = ax > q.x ? 1 : -1;
+      } else {
+        const fx = b.x - q.x;
+        if (Math.abs(fx) > 12) q.face = fx > 0 ? 1 : -1;
+      }
     }
     clampPos(q);
   }
@@ -661,9 +693,11 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
   if (kind === 'float') T *= 1.7;
   if (kind === 'lob' || kind === 'drop') T *= 1.35;
   if (kind === 'orbit') T *= 1.7;
-  if (kind === 'skip' || kind === 'crawl' || kind === 'spiral' || kind === 'kink2') T *= 1.15;
+  if (kind === 'skip' || kind === 'crawl' || kind === 'spiral' || kind === 'kink2' || kind === 'curve' || kind === 'split') T *= 1.15;
+  if (kind === 'stop' || kind === 'ricochet' || kind === 'grow') T *= 1.25;
+  if (kind === 'boomerang' || kind === 'meteor') T *= 1.5;
   if (kind === 'cannon') speed *= 0.9;
-  const lane = kind === 'decoy' ? Math.floor(nextRand(m.rng) * 3) - 1 : 0;
+  const lane = kind === 'decoy' ? Math.floor(nextRand(m.rng) * 3) - 1 : 0; // split: 진짜 공은 가운데 (0)
   m.flightId++;
   const b = m.ball;
   b.mode = 'fly';
@@ -694,7 +728,7 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
 }
 
 function doPass(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
-  const mates = m.p.filter((o) => o.team === q.team && o.i !== q.i && alive(o) && o.st !== 'down');
+  const mates = m.p.filter((o) => o.team === q.team && o.i !== q.i && alive(o) && o.st !== 'down' && o.enter === 0);
   if (!mates.length) return;
   let to: Player;
   if (q.slot === 3) {
@@ -708,7 +742,14 @@ function doPass(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
     const inner = mates.filter((o) => o.slot < 3 && (o.y - q.y) * pad.dy > 10);
     to = inner.length ? inner.reduce((a, o) => (Math.abs(o.y - q.y) < Math.abs(a.y - q.y) ? o : a)) : (mates.find((o) => o.slot === 3) ?? mates[0]);
   } else {
-    to = mates.find((o) => o.slot === 3) ?? mates[0];
+    // 보는(누르는) 쪽으로 준다 (주인: "뒤를 보고 패스했는데 멀리 외야로 감"): 앞(상대 코트) = 외야, 뒤 = 그쪽 가까운 내야 동료
+    const dir = pad.dx !== 0 ? Math.sign(pad.dx) : q.face;
+    const out = mates.find((o) => o.slot === 3);
+    const inner = mates.filter((o) => o.slot < 3);
+    const ahead = inner.filter((o) => (o.x - q.x) * dir > 4);
+    const near = (list: Player[]) => list.reduce((a, o) => (dist(q.x, q.y, o.x, o.y) < dist(q.x, q.y, a.x, a.y) ? o : a));
+    if (dir === dirOf(q.team)) to = out ?? (inner.length ? near(inner) : mates[0]);
+    else to = ahead.length ? near(ahead) : inner.length ? near(inner) : (out ?? mates[0]);
   }
   const b = m.ball;
   const d = dist(q.x, q.y, to.x, to.y);
@@ -745,6 +786,8 @@ export function flightPos(f: Flight, u: number, lane = f.lane): [number, number,
   const W = COURT_K;
   let w = u;
   if (f.kind === 'float') w = u < 0.6 ? u * 0.4167 : 0.25 + (u - 0.6) * 1.875;
+  // 멈칫: 반쯤 빨리 와서 잠깐 서 있다가 번개처럼
+  if (f.kind === 'stop') w = u < 0.3 ? (u / 0.3) * 0.45 : u < 0.62 ? 0.45 : 0.45 + ((u - 0.62) / 0.38) * 0.55;
   let x = lerp(f.sx, f.tx, w);
   let y = lerp(f.sy, f.ty, w);
   let z = lerp(f.sz, 30, u);
@@ -759,6 +802,36 @@ export function flightPos(f: Flight, u: number, lane = f.lane): [number, number,
     case 'decoy': off = lane * 60 * W * Math.sin(Math.PI * u); break;
     case 'spiral': off = 50 * W * (1 - u) * Math.sin(u * Math.PI * 6); z += 26 * (1 - u) * Math.cos(u * Math.PI * 6); break;
     case 'lob': z += 210 * 4 * u * (1 - u); break;
+    // 휘는 쪽은 코트 가운데 쪽 (옆줄 가까이서 던져도 벽에 닿지 않게)
+    case 'curve': off = inward(f, ny) * 150 * W * Math.sin(Math.PI * u); break;
+    case 'split': off = lane * 95 * W * Math.sin(Math.PI * u); z += lane * 26 * Math.sin(Math.PI * u); break;
+    case 'grow': z += 18 * Math.sin(Math.PI * u); break;
+    case 'boomerang': {
+      // 상대 옆을 지나 뒤로 돌아서 들어온다 (2차 베지어: 조절점 = 상대 뒤쪽 옆)
+      const ux = dx / len;
+      const uy = dy / len;
+      const sg = inward(f, ny);
+      const cx = f.tx + ux * 230 * W + sg * nx * 170 * W;
+      const cy = f.ty + uy * 230 * W + sg * ny * 170 * W * 0.6;
+      const a = (1 - u) * (1 - u), c2 = 2 * u * (1 - u), e = u * u;
+      x = a * f.sx + c2 * cx + e * f.tx;
+      y = a * f.sy + c2 * cy + e * f.ty;
+      break;
+    }
+    case 'ricochet': {
+      // 가까운 옆줄(코트 위 · 아래 끝)에 튕겨 꺾여 온다
+      const wy = f.ty < COURT.h / 2 ? -6 : COURT.h + 6;
+      const bx = (f.sx + f.tx) / 2;
+      if (u < 0.5) { x = lerp(f.sx, bx, u * 2); y = lerp(f.sy, wy, u * 2); } else { x = lerp(bx, f.tx, u * 2 - 1); y = lerp(wy, f.ty, u * 2 - 1); }
+      break;
+    }
+    case 'meteor': {
+      // 던진 자리에서 하늘로 솟아 (화면 밖) → 상대 머리 위에서 빠르게 내리꽂힘
+      if (u < 0.4) { x = f.sx; y = f.sy; z = f.sz + 460 * (u / 0.4) * (u / 0.4); }
+      else if (u < 0.6) { x = f.tx; y = f.ty; z = f.sz + 460; }
+      else { const v = (u - 0.6) / 0.4; x = f.tx; y = f.ty; z = f.sz + 460 - (f.sz + 460 - 20) * v; }
+      break;
+    }
     case 'skip': z = 6 + 72 * Math.abs(Math.sin(u * Math.PI * 3)) * (1 - u * 0.4); break;
     case 'crawl': z = u < 0.78 ? 5 : 5 + 38 * ((u - 0.78) / 0.22); break;
     case 'drop': {
@@ -816,11 +889,18 @@ export function flightPos(f: Flight, u: number, lane = f.lane): [number, number,
   return [x, y, z];
 }
 
+/** 옆으로 휘는 공이 코트 가운데(세로) 쪽으로 휘게 하는 부호 (+1 = 법선 n 쪽) */
+function inward(f: Flight, ny: number): number {
+  return (COURT.h / 2 - (f.sy + f.ty) / 2) * ny >= 0 ? 1 : -1;
+}
+
 /** 공이 지금 보이는가 (번개 발톱슛은 가운데서 사라진다) */
 export function ballVisible(b: Ball): boolean {
   const f = b.fly;
-  if (b.mode !== 'fly' || !f || f.free || f.kind !== 'blink') return true;
+  if (b.mode !== 'fly' || !f || f.free) return true;
   const u = f.t / f.T;
+  if (f.kind === 'meteor') return u < 0.38 || u > 0.62;
+  if (f.kind !== 'blink') return true;
   return u < 0.3 || u > 0.72;
 }
 
@@ -919,7 +999,7 @@ function flyStep(m: Match, b: Ball, f: Flight, ev: SimEvent[]) {
       b.vx = b.x - px;
       b.vy = b.y - py;
       b.vz = b.z - pz;
-      if (f.kind === 'drop') { b.vx = 0; b.vy = 0; }
+      if (f.kind === 'drop' || f.kind === 'meteor') { b.vx = 0; b.vy = 0; }
     }
   }
   if (f.free) {
@@ -929,7 +1009,7 @@ function flyStep(m: Match, b: Ball, f: Flight, ev: SimEvent[]) {
     b.vz -= 0.18;
   }
   // 맞힘 · 받기
-  const hitR = f.kind === 'cannon' ? 30 : 22;
+  const hitR = f.kind === 'cannon' ? 30 : f.kind === 'grow' && !f.free ? 22 + 14 * Math.min(1, f.t / f.T) : 22;
   for (const q of m.p) {
     if (q.team === f.team || !hittable(q) || f.hit.includes(q.i)) continue;
     const dx = b.x - q.x;
@@ -971,9 +1051,10 @@ function contact(m: Match, b: Ball, f: Flight, q: Player, ev: SimEvent[]) {
     if (sp) {
       // 필살을 받으면 밀려난다 (대포 · 쇠뿔은 더 멀리 · 더 오래). 버티기가 높으면 덜 밀린다
       q.counter = true;
-      q.kx = dirX * (f.kind === 'cannon' ? 9 : 6) * (1.3 - q.s.tuf * 0.1) * WALK_K;
+      const heavy = f.kind === 'cannon' || f.kind === 'grow';
+      q.kx = dirX * (heavy ? 9 : 6) * (1.3 - q.s.tuf * 0.1) * WALK_K;
       q.dashT = -1;
-      setSt(q, 'skid', f.kind === 'cannon' ? 26 - q.s.tuf * 2 : 16);
+      setSt(q, 'skid', heavy ? 26 - q.s.tuf * 2 : 16);
     }
     giveBall(m, q.i);
     ev.push({ k: 'catch', p: q.i, special: sp });
@@ -1015,8 +1096,56 @@ function knockOut(m: Match, q: Player, by: Player | undefined, ev: SimEvent[]) {
   if (by) by.stats.outs++;
   ev.push({ k: 'out', p: q.i });
   if (m.ball.mode === 'held' && m.ball.owner === q.i) loose(m.ball, 0, 0, 2);
+  substitute(m, q, ev);
   if (!infield(m, q.team).length && !reviveLeft(m, q.team)) finish(m, (1 - q.team) as 0 | 1, 'ko', ev);
 }
+
+/**
+ * 첫 탈락 때 한 번: 외야 선수가 내야로 걸어 들어오고 (옆줄 → 옆줄 따라 → 자기 코트 자리), 탈락한 선수는 외야로 나간다.
+ * 그래서 팀마다 내야에서 쓰러질 수 있는 선수는 4명, 외야에는 늘 한 명이 있다.
+ */
+function substitute(m: Match, q: Player, ev: SimEvent[]) {
+  // 연장(서든 데스)에서는 이 탈락으로 경기가 끝나니 바꾸지 않는다
+  if (q.slot >= 3 || m.sub[q.team] || m.over || m.overtime) return;
+  const o = m.p.find((x) => x.team === q.team && x.slot === 3 && alive(x));
+  if (!o) return;
+  m.sub[q.team] = true;
+  // 외야 선수가 공을 들고 있었으면 (반칙이 아니니 호루라기 없이) 상대 쪽 가장 가까운 선수에게
+  if (m.ball.mode === 'held' && m.ball.owner === o.i) giveBall(m, nearestOf(m, (1 - o.team) as 0 | 1, o.x, o.y).i);
+  if (m.ball.mode === 'pass' && m.ball.pass?.to === o.i) loose(m.ball, 0, 0, 2);
+  o.slot = q.slot;
+  q.slot = 3;
+  const [sx, sy] = START[o.slot];
+  o.enterX = o.team === 0 ? sx : COURT.w - sx;
+  o.enterY = sy;
+  o.enter = 1;
+  o.dashT = -1; o.jumpT = -1; o.z = 0; o.vz = 0; o.kx = 0; o.ky = 0; o.catchT = 0; o.counter = false;
+  setSt(o, 'walk');
+  ev.push({ k: 'sub', p: o.i, out: q.i });
+}
+
+/** 들어가는 걸음 (한 틱) */
+function enterStep(q: Player) {
+  const sideY = q.enterY < COURT.h / 2 ? -OUT_GAP * 0.6 : COURT.h + OUT_GAP * 0.6;
+  const [gx, gy] = q.enter === 1 ? [q.x, sideY] : q.enter === 2 ? [q.enterX, sideY] : [q.enterX, q.enterY];
+  const dx = gx - q.x;
+  const dy = gy - q.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  const v = ENTER_SPEED;
+  if (Math.abs(dx) > 1) q.face = dx > 0 ? 1 : -1;
+  setSt(q, 'walk');
+  if (d <= v) {
+    q.x = gx;
+    q.y = gy;
+    q.enter = q.enter >= 3 ? 0 : q.enter + 1;
+    if (q.enter === 0) { setSt(q, 'stand'); q.face = dirOf(q.team); }
+  } else {
+    q.x += (dx / d) * v;
+    q.y += (dy / d) * v;
+  }
+}
+/** 외야 → 내야 걷는 빠르기 (코트를 2초 남짓에 돈다) */
+const ENTER_SPEED = 9 * SPEED_K;
 
 /** 해골 병사단: 아직 한 번 되살아날 수 있나 */
 const reviveLeft = (m: Match, t: 0 | 1) => m.traits[t] === 'revive' && !m.p.some((q) => q.team === t && q.revived);

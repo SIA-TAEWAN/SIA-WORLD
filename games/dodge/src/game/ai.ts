@@ -201,7 +201,7 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
       break;
     case 'side':
       pad.dy = mem.side;
-      if (f.kind === 'drop') pad.dx = -dirOf(q.team);
+      if (f.kind === 'drop' || f.kind === 'meteor') pad.dx = -dirOf(q.team);
       break;
     default:
       break;

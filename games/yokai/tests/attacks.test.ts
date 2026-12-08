@@ -50,7 +50,7 @@ describe('캐릭터 13명 · 공격 1~3단계', () => {
     expect(ev.filter(e => e.type === 'attack').length).toBe(Math.floor(60 / CHARS.tiger.lv[0].cd) + 1);
     // 쥐: 화면에 3발까지
     const rat = run(testMap(), 'rat');
-    hold(rat, A, 25);
+    hold(rat, A, 2 * CHARS.rat.lv[0].cd + 1);
     expect(rat.s.shots.length).toBe(3);
   });
 

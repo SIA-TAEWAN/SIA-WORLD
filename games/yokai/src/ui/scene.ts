@@ -714,6 +714,22 @@ export class Scene {
     });
   }
 
+  /** 보스 착지 자리: 바닥에 붉은 그림자 + 양옆 충격파 범위 + 아래 화살표 */
+  private leapMark(ctx: CanvasRenderingContext2D, x: number, floor: number, hw: number, strength: number, blink: number): void {
+    ctx.save();
+    ctx.fillStyle = `rgba(255,77,109,${0.25 + 0.35 * strength * blink})`;
+    ctx.beginPath(); ctx.ellipse(x, floor - 3, hw + 10, 9, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(255,224,102,${0.5 + 0.5 * blink})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.ellipse(x, floor - 3, hw + 10, 9, 0, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * blink})`;
+    const ay = floor - 40 - 8 * Math.abs(Math.sin(this.time * 6));
+    ctx.beginPath(); ctx.moveTo(x - 11, ay - 14); ctx.lineTo(x + 11, ay - 14); ctx.lineTo(x, ay); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
   /** 예고 표시 '!' (u = 0~1 예고가 얼마나 지났나) */
   private warnMark(ctx: CanvasRenderingContext2D, x: number, y: number, u: number): void {
     const k = 1 + (u > 0.6 ? Math.sin(this.time * 30) * 0.12 : 0);
@@ -984,7 +1000,11 @@ export class Scene {
       } else if (pat.kind === 'sweep') {
         ctx.fillStyle = `rgba(255,77,109,${blink * 0.5})`;
         ctx.fillRect(room.x0, floor - 56 - d.h / 2 - 6, room.x1 - room.x0, d.h / 2 + 12);
-      } else if (pat.kind === 'leap' || pat.kind === 'wave') {
+      } else if (pat.kind === 'leap') {
+        // 착지 자리 미리 보기: 예고 동안은 플레이어를 따라다니고 (뛰는 순간의 플레이어 자리에 내려앉음)
+        const lo = room.x0 + d.hw + 24, hi = room.x1 - d.hw - 24;
+        this.leapMark(ctx, Math.max(lo, Math.min(hi, this.run.s.x / SUB)), floor, d.hw, 0.35 + 0.5 * u, blink);
+      } else if (pat.kind === 'wave') {
         ctx.strokeStyle = `rgba(255,224,102,${blink})`;
         ctx.lineWidth = 3;
         for (const dir of [-1, 1]) {
@@ -1003,6 +1023,12 @@ export class Scene {
           ctx.beginPath(); ctx.ellipse(sx, floor - 4, 26 * u + 6, 8 * u + 2, 0, 0, TAU); ctx.stroke();
         }
       }
+    }
+    if (b.st === BST.act && pat && pat.kind === 'leap') {
+      // 뛰는 동안: 정해진 착지 자리 (내려올수록 진해짐)
+      const fl = b.floor / SUB;
+      const near = b.vy > 0 ? 1 - Math.min(1, (fl - y) / 160) : 0.4;
+      this.leapMark(ctx, b.lx / SUB, fl, d.hw, 0.5 + 0.5 * near, 0.5 + 0.4 * Math.abs(Math.sin(t * 16)));
     }
     if (b.st === BST.act && pat && (pat.kind === 'charge' || pat.kind === 'sweep') && Math.random() < 0.6) this.dust(x - b.face * d.hw, y, 1, '#C9B48E');
   }

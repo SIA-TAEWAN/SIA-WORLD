@@ -352,7 +352,7 @@ export function startApp(ctx: AppCtx) {
     const won = e.winner === side;
     const draw = e.winner === -1;
     const mvp = mvpOf(m, side);
-    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.slot === 3 ? ' (외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? '-' : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
+    const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.i % 4 === 3 ? (q.slot === 3 ? ' (외야)' : ' (외야→내야)') : q.slot === 3 ? ' (탈락→외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? (q.i % 4 === 3 ? '-' : '탈락') : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
     const why = e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : '';
     const notes: string[] = [];
     let next = '';

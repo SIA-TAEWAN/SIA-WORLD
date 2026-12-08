@@ -17,7 +17,7 @@ export interface RoomInfo { code: string; title: string; host: string; count: nu
  * 판본이 다른 두 기기(배포 전에 열어 둔 탭)는 서로 그림이 어긋나고 결과 보고가 달라지므로 같이 시작하지 않는다.
  * 2 = 2026-12-08 한 방 탈락 · 코트 780×234 · 던지기/받기 한 버튼 (판본 표시가 없는 옛 기기 = 1)
  */
-export const NET_V = 2;
+export const NET_V = 3;
 export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean; v?: number }
 export interface StartMsg { t: 'start'; v?: number; n: number; seed: number; host: { id: string; name: string; team: string[] }; guest: { id: string; name: string; team: string[] } }
 
