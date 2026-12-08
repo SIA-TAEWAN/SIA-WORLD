@@ -1122,13 +1122,14 @@ export class ActionPlay {
     ctx.textBaseline = 'middle';
     const w = ctx.measureText(t).width + 32;
     ctx.fillStyle = 'rgba(255,248,231,.9)';
-    roundRect(ctx, W / 2 - w / 2, 96, w, 40, 20);
+    // 위 띠(목표 글 · 진행 막대, DOM)와 겹치지 않게 조금 아래 (낮은 가로 화면 기준)
+    roundRect(ctx, W / 2 - w / 2, 150, w, 40, 20);
     ctx.fill();
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.fillText(t, W / 2, 117);
+    ctx.fillText(t, W / 2, 171);
   }
 
   /** 열차 그림이 없을 때: 코드 객차 · 기관차 */

@@ -84,7 +84,7 @@ body.in-game .menubg{display:none}
 .mapcard:active:not(.locked){transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
 .mapcard.next{box-shadow:0 5px 0 var(--ink),0 0 0 4px var(--primary)}
 .mpic{position:relative;display:block;height:clamp(80px,28vh,140px);background-size:auto 124%;background-position:center top;border-bottom:3px solid var(--ink)}
-.mnum{position:absolute;left:8px;top:6px;width:32px;height:32px;border-radius:50%;background:var(--band);border:3px solid var(--ink);display:grid;place-items:center;font-size:17px}
+.mpic .mnum{position:absolute;left:8px;top:6px;width:32px;height:32px;border-radius:50%;background:var(--band);border:3px solid var(--ink);display:grid;place-items:center;font-size:17px}
 .mz{position:absolute;right:6px;bottom:-14px;width:46px;height:46px;border-radius:50%;background:var(--white);border:3px solid var(--ink);object-fit:contain}
 .mdone{position:absolute;left:46px;top:9px;background:var(--win);color:var(--white);border:2px solid var(--ink);border-radius:999px;padding:0 8px;font-size:14px}
 .mlock{position:absolute;left:8px;right:8px;top:42%;text-align:center;background:rgba(42,26,16,.75);color:var(--white);border-radius:12px;padding:3px;font-size:13px}

@@ -470,6 +470,16 @@ export function startApp(opts: AppOpts) {
         <div class="cdesc small">체력 ${f.hp} · ${fmt(f.score)}점</div><div class="cdesc small">🗺️ ${esc(maps || '—')}</div>`;
     }
   }
+  /** 캔버스에서 그림이 있는(불투명) 곳의 사각형 */
+  function alphaBox(c: CanvasRenderingContext2D, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
+    let d: Uint8ClampedArray;
+    try { d = c.getImageData(0, 0, W, H).data; } catch { return { x: 0, y: 0, w: W, h: H }; }
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
   function paintCodex() {
     $('codexGrid').querySelectorAll<HTMLCanvasElement>('canvas').forEach(cv => {
       const ctx = cv.getContext('2d')!;
@@ -479,7 +489,16 @@ export function startApp(opts: AppOpts) {
       const id = cv.dataset.id!;
       const isSeen = (boss ? info.codex.boss : info.codex.foe).includes(id);
       const h = boss ? 84 : (FOE_ART[id]?.sheet ? 74 : 60);
-      drawFoeIcon(ctx, id, boss, 48, 90, h, !isSeen);
+      // 넓은 요괴(박쥐 날개 · 뱀 등)가 칸 밖으로 잘리지 않게: 넓은 판에 그린 뒤 그림이 있는 곳만 칸에 맞춰 줄인다
+      const tmp = document.createElement('canvas');
+      tmp.width = 384; tmp.height = 128;
+      const tc = tmp.getContext('2d', { willReadFrequently: true })!;
+      drawFoeIcon(tc, id, boss, 192, 122, h, !isSeen);
+      const box = alphaBox(tc, tmp.width, tmp.height);
+      if (!box) return;
+      const M = 4, k = Math.min(1, (cv.width - M * 2) / box.w, (cv.height - M * 2) / box.h);
+      const w = box.w * k, hh = box.h * k;
+      ctx.drawImage(tmp, box.x, box.y, box.w, box.h, (cv.width - w) / 2, cv.height - M - hh, w, hh);
     });
   }
 
