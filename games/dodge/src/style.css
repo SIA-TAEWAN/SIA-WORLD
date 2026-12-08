@@ -131,7 +131,7 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .charinfo h3{margin:0;font-weight:normal;font-size:20px;text-align:center}
 .charinfo h3 small{font-size:13px;color:var(--ink-soft)}
 .stat{display:flex;align-items:center;gap:6px;font-size:13px}
-.stat span{width:34px;flex:none}
+.stat span{width:46px;flex:none;white-space:nowrap}
 .stat i{flex:1;height:10px;background:var(--track);border:2px solid var(--ink);border-radius:999px;overflow:hidden;position:relative}
 .stathint{font-size:11px;margin:4px 0 2px}
 .stat i b{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(var(--primary-light),var(--primary-deep))}

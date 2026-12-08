@@ -44,6 +44,8 @@ export async function pressUnlock(h: UnlockHooks): Promise<void> {
     clearTimeout(timer);
     timer = setTimeout(h.repaint, UNLOCK_CONFIRM_MS + 50);
     h.repaint();
+    // 낮은 가로 화면에서는 버튼이 스크롤 칸 아래에 숨어 있을 수 있다 → 확인 글이 보이게
+    document.querySelector('[data-unlock]')?.scrollIntoView({ block: 'nearest' });
     return;
   }
   clearTimeout(timer);

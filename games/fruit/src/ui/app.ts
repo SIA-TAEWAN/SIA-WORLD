@@ -673,7 +673,8 @@ export function startApp(opts: AppOpts) {
     const x = rx, RW = rcv.width / dpr;
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, RW, RING_H);
-    const step = RW / TOP, r = Math.min(RING_H / 2 - 5, step / 2 - 4);
+    // 동그라미 사이에 화살표(›) 자리를 남긴다
+    const step = RW / TOP, r = Math.max(4, Math.min(RING_H / 2 - 5, step / 2 - 7));
     for (let lv = 1; lv <= TOP; lv++) {
       const X = (lv - 0.5) * step, Y = RING_H / 2 + 1, lit = lv <= top;
       x.globalAlpha = lit ? 1 : 0.38;
@@ -681,7 +682,7 @@ export function startApp(opts: AppOpts) {
       x.fillStyle = lit ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.5)'; x.fill();
       x.lineWidth = 2; x.strokeStyle = lit ? colorOf(lv) : 'rgba(90,60,40,.45)'; x.stroke();
       // 작게 보이는 고리 그림은 단계와 상관없이 같은 크기
-      drawFruit(x, lv, X, Y + 1, r * 0.78, dpr, 0, !lit);
+      drawFruit(x, lv, X, Y + 1, r * 0.72, dpr, 0, !lit);
       if (lv < TOP) { x.globalAlpha = 0.5; x.fillStyle = '#5a3c28'; x.font = '10px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('›', X + step / 2, Y); }
     }
     x.globalAlpha = 1;

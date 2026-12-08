@@ -86,9 +86,12 @@ button{font:inherit;color:inherit}
 .btn.small.primary{font-size:15px}
 .btn:disabled{opacity:.55;cursor:default}
 .tlist{display:flex;flex-direction:column;gap:6px;margin-top:8px;text-align:left}
-.trow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;background:var(--white);border:2px solid var(--line-soft);border-radius:14px;padding:6px 8px}
+/* 테마 줄: 그림 | 이름 · 설명, 그 아래 버튼 (버튼 글이 '40 내고 사기'로 길어져도 이름이 찌그러지지 않게) */
+.trow{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;row-gap:4px;align-items:center;background:var(--white);border:2px solid var(--line-soft);border-radius:14px;padding:6px 8px}
 .trow.on{border-color:var(--primary-deep);background:var(--panel-strong)}
-.trow canvas{display:block;border-radius:8px}
+.trow canvas{display:block;border-radius:8px;grid-row:1 / span 2}
+.trow .btn{justify-self:end}
+.tname{min-width:0}
 .tname b{display:block;font-weight:normal;font-size:17px}
 .tname small{display:block;font-size:12px;color:var(--ink-soft);line-height:1.3}
 /* 오늘의 도전: 시작 단추 아래 (그날 모두 같은 판, 20261207020549_daily_more_games.sql) */

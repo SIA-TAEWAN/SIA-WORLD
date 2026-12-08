@@ -568,7 +568,7 @@ function showHeroes(back: () => void, region = 0) {
     <div class="card"><div class="heroes">${HEROES.filter(catShown)
       .map((h) => {
         const ok = mine.includes(h.id);
-        return `<button class="hero-btn ${ok ? '' : 'locked'}" data-id="${h.id}">${face(h.id)}<b>${h.name}</b>${ok ? (rec.includes(h.id) ? '<em class="tag">추천</em>' : '') : `<em>🔒 ${h.hidden ? `해피코인 ${h.price}` : `${h.join}지형`}</em>`}</button>`;
+        return `<button class="hero-btn ${ok ? '' : 'locked'}" data-id="${h.id}">${face(h.id)}<b>${h.name}</b>${ok ? (rec.includes(h.id) ? '<em class="tag">추천</em>' : '') : `<em>🔒 ${h.hidden ? `🪙${h.price}` : `${h.join}지형`}</em>`}</button>`;
       })
       .join('')}</div></div>
     <div class="card" id="detail"></div>

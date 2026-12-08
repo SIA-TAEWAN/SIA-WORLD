@@ -11,8 +11,8 @@ import { sfx } from './sfx';
 /** 강화 단계 한 줄의 효과 (도감·게임 패널이 함께 쓴다) */
 export function levelText(L: TowerLevel): string {
   if (L.income) return `웨이브마다 기운 +${L.income}${L.coin ? ` · 엽전 +${L.coin}` : ''}`;
-  if (L.slow) return `사거리 ${Math.round(L.range)} · 이동 속도 ${Math.round(L.slow * 100)}%로${L.vuln ? ` · 받는 피해 +${Math.round(L.vuln * 100)}%` : ''}`;
-  const parts = [`피해 ${Math.round(L.dmg * 10) / 10}${L.count && L.count > 1 ? `×${L.count}` : ''}`, `사거리 ${Math.round(L.range)}`, `간격 ${Math.round(L.every * 100) / 100}초`];
+  if (L.slow) return `사거리\u00a0${Math.round(L.range)} · 이동 속도 ${Math.round(L.slow * 100)}%로${L.vuln ? ` · 받는 피해 +${Math.round(L.vuln * 100)}%` : ''}`;
+  const parts = [`피해\u00a0${Math.round(L.dmg * 10) / 10}${L.count && L.count > 1 ? `×${L.count}` : ''}`, `사거리\u00a0${Math.round(L.range)}`, `간격\u00a0${Math.round(L.every * 100) / 100}초`];
   if (L.stun) parts.push(`멈춤 ${L.stun}초`);
   if (L.splash) parts.push(`범위 ${L.splash}`);
   if (L.poison) parts.push(`독 초당 ${Math.round(L.poison)}`);

@@ -606,6 +606,8 @@ button{font:inherit;color:inherit}
 .topbar .spacer{flex:1}
 .topbar .back{flex:0 1 auto;display:block;min-width:44px;min-height:44px;line-height:32px;padding:6px 11px;overflow:hidden;text-overflow:ellipsis}
 .topbar .pill{min-height:36px}
+/* 좁은 폰에서 지갑 숫자가 커져도 'HAPPY WORLD' 가 잘리지 않게 알약을 조금 줄인다 */
+@media (max-width:430px){.topbar{gap:4px}.topbar .pill{font-size:14px;padding:3px 8px 3px 4px;gap:4px}.topbar .back{padding:6px 9px;font-size:15px}}
 .tray{flex-direction:column;align-items:stretch;gap:7px;padding:8px 10px;padding-bottom:max(10px,env(safe-area-inset-bottom));min-height:0}
 .tray-main{flex:none;min-height:72px;gap:8px}
 .tray-scene{flex:none;min-height:130px;display:flex;flex-direction:column;justify-content:center}
@@ -673,7 +675,9 @@ button{font:inherit;color:inherit}
 .visiting .stage{touch-action:manipulation}
 
 /* 받은 칭찬 알림: 방 무대 위 왼쪽 (오른쪽 위 무대 단추와 겹치지 않게) */
-.praise-note{position:absolute;left:8px;right:64px;top:8px;z-index:4900;display:flex;align-items:center;gap:6px}
+.praise-note{position:absolute;left:8px;right:64px;top:8px;z-index:4790;display:flex;align-items:center;gap:6px}
+/* 꾸미는 동안에는 칭찬 알림을 숨긴다 (꾸미기 줄의 취소 · 저장을 가리지 않게) */
+.stage:has(.room.deco) .praise-note{display:none}
 .praise-note.mini{right:auto}
 .praise-note.mini .pn-main{flex:none;min-height:40px;padding:4px}
 .praise-note.mini .pn-main b,.praise-note.mini .pn-main .tag,.praise-note.mini .pn-x{display:none}

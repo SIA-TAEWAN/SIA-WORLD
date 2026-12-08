@@ -89,6 +89,8 @@ button, input { font: inherit; color: inherit; }
 }
 .card:disabled { opacity: 0.55; cursor: default; }
 .card .nm { flex: 1; font-size: 16px; display: flex; flex-direction: column; }
+/* 할인 배지는 글 길이만큼만 (세로 줄에서 카드 폭으로 늘어나지 않게) */
+.card .nm em { align-self: flex-start; }
 .card .nm small, .mon-card .nm small { font-size: 12px; color: var(--ink-soft); }
 .card .cost { font-size: 13px; text-align: right; white-space: nowrap; }
 .card em, .mon-card em { font-style: normal; background: var(--pink); color: var(--white); border-radius: var(--radius-pill); font-size: 11px; padding: 0 6px; }

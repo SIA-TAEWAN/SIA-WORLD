@@ -213,11 +213,12 @@ export function startApp(ctx: AppCtx) {
         lock = `<p class="hint">🔒 리그에서 ${need}승 하면 열려요 (지금 ${info.leagueWins}승)</p>`;
       }
     }
-    $('tmInfo').innerHTML = `<h3>${d.emoji} ${d.name} <small>필살 걸음 ${d.step}걸음</small></h3>
+    // 잠긴 선수의 여는 방법 · 열기 버튼은 이름 바로 아래 (낮은 가로 화면에서 스크롤 칸 아래로 숨지 않게)
+    $('tmInfo').innerHTML = `<h3>${d.emoji} ${d.name} <small>필살 걸음 ${d.step}걸음</small></h3>${lock}
       ${bar('힘', s.pow)}${bar('빠르기', s.spd)}${bar('받기', s.cat)}${bar('버티기', s.tuf)}
       <p class="hint stathint">한 번 맞으면 탈락! 힘 = 공 빠르기 · 빠르기 = 달리기 · 받기 = 받기 여유 · 버티기 = 센 공(달리기 슛 · 필살) 받기</p>
       <div class="shot"><b>🏃 ${d.stepShot.name}</b><br/><em>${d.step}걸음째에 던지기 —</em> ${d.stepShot.desc}</div>
-      <div class="shot"><b>🦘 ${d.jumpShot.name}</b><br/><em>달리다 점프, 가장 높을 때 던지기 —</em> ${d.jumpShot.desc}</div>${lock}`;
+      <div class="shot"><b>🦘 ${d.jumpShot.name}</b><br/><em>달리다 점프, 가장 높을 때 던지기 —</em> ${d.jumpShot.desc}</div>`;
     const bc = document.getElementById('buyCat');
     if (bc) bc.onclick = async () => {
       bc.setAttribute('disabled', '');

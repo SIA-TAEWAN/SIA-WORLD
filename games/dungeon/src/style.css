@@ -189,7 +189,7 @@ button{font:inherit;color:inherit}
 .holyw{filter:drop-shadow(0 0 3px #ffe066)}
 .slot{cursor:pointer;padding:0;position:relative}
 .slot:disabled{cursor:default}
-.slot small{max-width:58px;overflow:hidden;text-overflow:ellipsis}
+.slot small{max-width:calc(100% - 4px);overflow:hidden;text-overflow:ellipsis}
 .ringmark{position:absolute;right:-4px;bottom:-4px;font-size:.55em;font-style:normal}
 .slot b,.rp .ico,.shop-it .ic,.touch .ring b{position:relative;display:inline-block}
 .hud .card .downtag{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-8deg);background:var(--lose);color:var(--white);border:2px solid var(--outline);border-radius:999px;padding:1px 10px;font-size:14px}
