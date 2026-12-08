@@ -4,13 +4,13 @@
 
 ## Where things live
 
-- **Rules and data are shared with the server** in `supabase/functions/_shared/charge/` (`balance.ts`, `growth.ts`, `stages.ts`, `calib.ts`, `sim.ts`, `autopilot.ts`, `dmath.ts`, `replay.ts`). `src/data/*.ts`, `src/game/sim.ts`, `src/game/autopilot.ts`, `src/game/replay.ts` only re-export them. Edit the shared files; imports there use `.ts` extensions (Deno).
+- **Rules and data are shared with the server** in `supabase/functions/_shared/charge/` (`balance.ts`, `growth.ts`, `stages.ts`, `calib.ts`, `sim.ts`, `autopilot.ts`, `dmath.ts`, `replay.ts`). `src/data/{balance,growth,stages,calib}.ts`, `src/game/sim.ts`, `src/game/autopilot.ts`, `src/game/replay.ts` only re-export them. Edit the shared files; imports there use `.ts` extensions (Deno).
 - `src/game/progress.ts` — out-of-run rules (coins, stars, unlocks). The server applies the same rules in SQL; local mode (`?local=1`) uses this file.
 - `src/net/api.ts` — server calls; `src/scenes/GameScene.ts` — Phaser drawing + the fixed-tick loop; `src/ui/app.ts` — screens.
 
 ## Server verification (183_charge_verify.sql, Edge Function `charge-finish`)
 
-- `charge_start(stage, leader, mode, day)` stores the run's upgrades snapshot and rules version on `charge_runs` and returns `{ run, upgrades, rules }`. The device builds the run with **those** upgrades (falls back to its profile only when the start call failed = unrecorded run).
+- `charge_start(stage, leader, mode, day)` (latest `189_require_open.sql` = 183 + `_require_open`) stores the run's upgrades snapshot and rules version on `charge_runs` and returns `{ run, upgrades, rules }`. The device builds the run with **those** upgrades (falls back to its profile only when the start call failed = unrecorded run).
 - The only player input is the finger's x target. Each tick `GameScene` does `aim = aimOf(s.targetX)` (integer px) → `tick(s, aim)` → `LogWriter.push(aim)`. The log is RLE text (`replay.ts` header). Nothing else may change the sim from the screen, or replays diverge.
 - At the end (clear / wipe / quit) the device sends `{ runId, log, rules }` to `charge-finish`, which rebuilds the course from the run row (`courseOf`: stage id, endless, or daily seed from `daily_day`), replays with `verifyWhole`, and calls `charge_finish_verified` (service_role only; body = 120's `charge_finish` with `me = p_user`, time = ticks ÷ 60, rules check, coin upgrade multiplier from the run's stored `upgrades` — never the current profile). The old client-trusting `charge_finish` is dropped. A log that stops before the run ends = quit (fail); input after the end = `after end`.
 - One request, no chunks: replay costs ≈1.4 µs/tick, so the longest run (endless 1 h = 216,000 ticks) is ≈0.3 s (`tests/replay.test.ts` measures it).

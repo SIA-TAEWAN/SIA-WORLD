@@ -12,4 +12,4 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 Run inside `games/survival` (`npm run dev` · `npm test` · `npm run build` as everywhere).
 
-- `games/survival`: `npm run balance -- <runs> [dps|chars|maps|endless] [map,map]` runs the balance sweep (9 worker processes, minutes long). `games/tank` has `npm run balance` / `stats`.
+- `games/survival`: `npm run balance -- <runs> [dps|chars|maps|endless|hell] [map,map]` runs the balance sweep (one worker process per CPU core − 1, up to 12; minutes long). `games/tank` has `npm run balance` / `stats`.
