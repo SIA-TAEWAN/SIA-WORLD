@@ -331,13 +331,20 @@ export function predictAll(s: GameState, n: number, me: number, other: number, m
 // ---------------- 손님: 상대(방장) 캐릭터 틀어 주기 ----------------
 
 const TICK_MS = 1000 / TPS;
-/** 상대 캐릭터 재생: 도착 시각을 보는 창(ms) · 여유(틱) · 늦추는 폭(틱) · 따라잡는 빠르기 · 이보다 벌어지면 바로 옮김(틱) */
-export const REMOTE = { window: 8000, margin: 2, min: 2, max: 16, rate: 0.15, snap: 30 } as const;
+/**
+ * 상대 캐릭터 재생: 도착 시각을 보는 창(ms) · 여유(틱) · 늦추는 폭(틱) · 따라잡는 빠르기 · 이보다 벌어지면 바로 옮김(틱) ·
+ * pick = 창 안 늦음 중 몇 번째 백분위까지 기다릴지 · brake = 받아 둔 틱이 이만큼보다 적게 남으면 미리 천천히 튼다(틱).
+ * (2026-12-08: 창 안 '가장 늦은 것'에 맞추던 것을 99 % 로 · 미리 늦추기 추가 — 실기기 직접 연결에서 몇 초마다 한 번 0.15~0.2초씩
+ *  밀려 오는 것 하나 때문에 8초 동안 12~16틱씩 늦게 보였다. 이제 그 한 번은 잠깐 느려지는 것으로 넘기고 평소에는 7~8틱.)
+ */
+export const REMOTE = { window: 8000, margin: 2, min: 2, max: 16, rate: 0.15, snap: 30, pick: 0.99, brake: 6 };
+export type RemoteCfg = typeof REMOTE;
 
 /**
  * 확정된 틱마다 상대 캐릭터를 받아 두고(push), 화면이 그릴 때(sample) 일정한 빠르기로 틀어 준다.
- * 틱 n 이 도착한 시각 − n × 틱 길이 = 그 틱의 '늦음'. 최근 창에서 가장 늦었던 만큼(+여유) 늦춰 틀면
- * 묶음으로 오거나 들쭉날쭉 와도 그릴 틱이 늘 와 있다. 늦춤이 바뀌면 재생 빠르기를 ±15 % 안에서 조절해 따라간다.
+ * 틱 n 이 도착한 시각 − n × 틱 길이 = 그 틱의 '늦음'. 최근 창에서 거의 가장 늦었던 만큼(99 %, +여유) 늦춰 틀면
+ * 묶음으로 오거나 들쭉날쭉 와도 그릴 틱이 거의 늘 와 있다. 늦춤이 바뀌면 재생 빠르기를 ±15 % 안에서 조절해 따라간다.
+ * 드물게 그보다 늦게 오면, 받아 둔 틱이 brake 아래로 줄어드는 동안 재생을 미리 늦춰(최저 30 %) 딱 멈추지 않게 한다.
  */
 export class RemoteTrack {
   private snaps: Player[] = [];
@@ -356,6 +363,8 @@ export class RemoteTrack {
   stalls = 0;
   private dry = false;
 
+  constructor(private cfg: RemoteCfg = REMOTE) {}
+
   reset() { this.snaps = []; this.offs = []; this.pt = NaN; }
 
   /** 틱 n 을 돈 뒤의 상대. now = 이 틱이 도착한(돌린) 시각 — 한 번에 여러 틱이 오면 같은 값 */
@@ -371,17 +380,25 @@ export class RemoteTrack {
   /** 지금 그릴 상대 (아직 받은 것이 없으면 null) */
   sample(now: number): Player | null {
     if (!this.snaps.length) return null;
-    while (this.offs.length > 1 && now - this.offs[0].at > REMOTE.window) this.offs.shift();
+    const R = this.cfg;
+    while (this.offs.length > 1 && now - this.offs[0].at > R.window) this.offs.shift();
     let lo = Infinity, hi = -Infinity;
     for (const o of this.offs) { if (o.off < lo) lo = o.off; if (o.off > hi) hi = o.off; }
-    const delay = Math.min(REMOTE.max, Math.max(REMOTE.min, (hi - lo) / TICK_MS + REMOTE.margin));
+    if (R.pick < 1 && this.offs.length > 1) {
+      const xs = this.offs.map((o) => o.off).sort((a, b) => a - b);
+      hi = xs[Math.min(xs.length - 1, Math.floor(xs.length * R.pick))];
+    }
+    const delay = Math.min(R.max, Math.max(R.min, (hi - lo) / TICK_MS + R.margin));
     const target = (now - lo) / TICK_MS - delay;
     const dt = Math.max(0, (now - this.lastMs) / TICK_MS);
     this.lastMs = now;
-    if (Number.isNaN(this.pt) || Math.abs(target - (this.pt + dt)) > REMOTE.snap) this.pt = target;
+    if (Number.isNaN(this.pt) || Math.abs(target - (this.pt + dt)) > R.snap) this.pt = target;
     else {
       const err = target - (this.pt + dt);
-      this.pt += dt + Math.max(-REMOTE.rate * dt, Math.min(REMOTE.rate * dt, err));
+      let adv = dt + Math.max(-R.rate * dt, Math.min(R.rate * dt, err));
+      const room = this.newest - this.pt;
+      if (R.brake > 0 && room < R.brake && adv > 0) adv *= Math.max(0.3, room / R.brake);
+      this.pt += adv;
     }
     this.delay = delay;
     const dryNow = this.pt > this.newest;
