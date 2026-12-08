@@ -21,10 +21,15 @@ import {
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 import { SPELL_LOOK, playBlast, playSpell } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
 import { hiDpi } from '../ui/dpr.ts';
 import type { Run, Inputs } from '../game/run.ts';
+
+/** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 휘두르기 · 맞음 · 처치 · 번개 · 회복 · 줍기 · 폭발 · 빛 (주인 2026-12-08: "전부 다 넣어줘") */
+const PFX = ['slash', 'cleave', 'hit', 'crit', 'poof', 'bolt', 'heal', 'collect', 'boom', 'smite'];
+const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
 
 const W = 960, H = 540;
 const BG_SCALE = 0.5;
@@ -145,6 +150,8 @@ export class PlayScene extends Phaser.Scene {
     this.transText = this.add.text(W / 2, H / 2, '', { fontFamily: 'Jua, sans-serif', fontSize: '40px', color: '#ffffff', stroke: '#2a1a10', strokeThickness: 8 }).setOrigin(0.5).setDepth(D_TOP + 21).setAlpha(0);
     this.spellText = this.add.text(W / 2, 215, '', { fontFamily: 'Jua, sans-serif', fontSize: '44px', color: '#ffe066', stroke: '#2a1a10', strokeThickness: 8 }).setOrigin(0.5).setDepth(D_TOP + 10).setVisible(false);
     this.fx = new Fx(this, D_FX);
+    phaserLoadFx(this, PFX, pfxUrl);
+    this.load.start();
     this.amb = this.add.graphics().setDepth(D_BG + 0.5).setBlendMode(Phaser.BlendModes.ADD);
     this.dust = this.add.graphics().setDepth(D_FX - 3).setBlendMode(Phaser.BlendModes.ADD);
     if (!this.textures.exists('vignette')) {
@@ -1859,6 +1866,11 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------------- 사건 → 연출 · 소리 ----------------
 
+  /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로) */
+  private pfx(name: string, x: number, y: number, scale: number, flip = false, angle = 0) {
+    phaserFx(this, name, x, y, { scale, flip, angle, depth: D_FX - 0.5 });
+  }
+
   private onEvent(e: GameEvent) {
     const run = this.run!;
     const s = run.s;
@@ -1869,9 +1881,16 @@ export class PlayScene extends Phaser.Scene {
     const X = (x: number) => x / P - camPx;
     const Y = (y: number) => FLOOR_TOP + y / P;
     const hero = (i: number) => s.players[i];
+    /** 내 화면(길 / 숨은 방)에 보이는 영웅인가 — 둘이 할 때 다른 곳에 있는 짝의 pixelfx 는 띄우지 않는다 */
+    const shown = (h: { where: string } | undefined) => !!h && h.where === (inRoom ? 'room' : 'main');
     const foe = (id: number) => s.enemies.find((q) => q.id === id);
     switch (e.t) {
-      case 'swing': o.sfx('twelveSlash', { rate: [1, 1.12, 0.86, 1.05, 0.9, 0.95][e.n] ?? 1, volume: 0.7 }); break;
+      case 'swing': {
+        o.sfx('twelveSlash', { rate: [1, 1.12, 0.86, 1.05, 0.9, 0.95][e.n] ?? 1, volume: 0.7 });
+        const h = hero(e.p);
+        if (h && shown(h)) this.pfx(e.n >= 2 ? 'cleave' : 'slash', X(h.x) - h.dir * 24, Y(h.y) - h.z / P - 20, e.n >= 2 ? 1.9 : 1.8, h.dir < 0, e.n === 4 ? -h.dir * 0.9 : 0);
+        break;
+      }
       case 'hit': {
         const x = X(e.x), y = Y(e.y) - e.z / P;
         if (e.kind === 'prop') { this.fx.spark(x, y, 0xffe2a0, 6, 3); o.sfx('step', { rate: 0.8 }); break; }
@@ -1881,6 +1900,7 @@ export class PlayScene extends Phaser.Scene {
         const shot = e.kind === 'orb' || e.kind === 'arrow' || e.kind === 'knife';
         this.fx.spark(x, y, col, e.down ? 22 : 14, e.down ? 9 : 6.5);
         this.fx.impact(x, y, hdir, col, e.down || !!e.gap);
+        this.pfx(e.down || e.gap ? 'crit' : 'hit', x, y, e.down || e.gap ? 1.2 : 1.1, hdir < 0);
         if (e.down) this.fx.ring(x, y, 10, 70, 0xffffff, 14, 6, 1);
         this.punch.set(e.e, { t: s.tick, dir: hdir, big: e.down });
         if (o.hitstop) this.stopMs = Math.max(this.stopMs, e.down || e.gap ? 75 : shot ? 20 : 40);
@@ -1905,6 +1925,7 @@ export class PlayScene extends Phaser.Scene {
           const x = X(q.x), y = Y(q.y) - q.z / P - 50;
           this.fx.burst(x, y, [0xffffff, 0xffe066, 0xffb347], 18, 7, 7, 1);
           this.fx.ring(x, y, 12, 90, 0xffe066, 16, 7, 1);
+          this.pfx('poof', X(q.x), Y(q.y) - q.z / P, 1.9);
         }
         if (o.hitstop) this.stopMs = Math.max(this.stopMs, 90);
         this.cameras.main.shake(140, 0.006);
@@ -1945,6 +1966,7 @@ export class PlayScene extends Phaser.Scene {
         const R = sp.kind === 'turn' ? sp.radius : 230;
         this.fx.flash(0.5, 0xfffbe0);
         this.fx.beam(x, y - 300, y, 80, 0xfff0a0, 34);
+        this.pfx('smite', x, y, 1.8);
         this.fx.ring(x, y, 20, R * 1.1, 0xfff0a0, 34, 14, 0.45);
         this.fx.ring(x, y, 10, R * 0.8, 0xffffff, 26, 8, 0.45);
         this.fx.streak(x - 80, y - 110, x + 80, y - 110, 0xfff0a0, 0, 12, 8);
@@ -1955,7 +1977,7 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'throw': o.sfx('twelveBow', { volume: 0.6 }); break;
-      case 'heal': { const h = hero(e.p); this.fx.burst(X(h.x), Y(h.y) - 60, [0x9be27a, 0xffffff], 20, 3, 6, 2); this.fx.number(X(h.x), Y(h.y) - 160, `+${e.hp}`, '#9be27a'); o.sfx('tankHeal'); break; }
+      case 'heal': { const h = hero(e.p); if (shown(h)) this.pfx('heal', X(h.x), Y(h.y), 2); this.fx.burst(X(h.x), Y(h.y) - 60, [0x9be27a, 0xffffff], 20, 3, 6, 2); this.fx.number(X(h.x), Y(h.y) - 160, `+${e.hp}`, '#9be27a'); o.sfx('tankHeal'); break; }
       case 'cast': o.sfx('twelveMagic', { rate: 0.8 }); break;
       case 'castCancel': { const h = hero(e.p); this.fx.number(X(h.x), Y(h.y) - 170, '주문 취소', '#cfd8e3', 20); break; }
       case 'freeze': o.sfx('cutin'); this.fx.flash(0.25); break;
@@ -1989,6 +2011,7 @@ export class PlayScene extends Phaser.Scene {
         const h = hero(e.p);
         const big = e.kind === 'gem' || e.kind === 'item' || e.kind === 'holy';
         this.fx.burst(X(h.x), Y(h.y) - 40, [0xffe066, 0xffffff], big ? 12 : 6, 3, 5, 2);
+        if (shown(h)) this.pfx('collect', X(h.x), Y(h.y), big ? 1.8 : 1.3);
         if (e.kind === 'gold' || e.kind === 'gem') this.fx.number(X(h.x), Y(h.y) - 160, `+${e.value}`, '#ffe066', 20);
         if (e.kind === 'food') this.fx.number(X(h.x), Y(h.y) - 160, `+${e.value}`, '#9be27a', 20);
         if (e.kind === 'item' && e.item) { const it = itemInfo(e.item); this.fx.number(X(h.x), Y(h.y) - 160, `${it.icon} ${it.name}`, '#ffffff', 22); }
@@ -2002,9 +2025,9 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'open': { const pr = s.props.find((q) => q.id === e.prop); if (pr) { this.fx.burst(X(pr.x), Y(pr.y) - 40 - pr.alt, [0xffe066, 0xffffff], 26, 5, 6, 2); this.fx.number(X(pr.x), Y(pr.y) - 110 - pr.alt, '🔓 열었다!', '#ffe066', 22); } o.sfx('coin'); break; }
-      case 'trap': { this.fx.burst(X(e.x), Y(e.y) - 40, [0x7be38a, 0x4a8a3a, 0xff9a3c], 40, 6, 12, 1); this.cameras.main.shake(150, 0.008); o.sfx('tankBoom', { volume: 0.5 }); break; }
-      case 'burn': { const pr = s.props.find((q) => q.id === e.prop); if (pr) this.fx.burst(X(pr.x), Y(pr.y) - 50, [0xff4d1a, 0xff9a3c, 0xffe066], 40, 6, 12, 2); o.sfx('tankBoom', { volume: 0.4, rate: 1.3 }); break; }
-      case 'levelUp': { const h = hero(e.p); this.fx.ring(X(h.x), Y(h.y), 20, 120, 0xffe066, 40, 8); this.fx.burst(X(h.x), Y(h.y) - 60, [0xffe066, 0xffffff], 30, 4, 7, 3); this.fx.number(X(h.x), Y(h.y) - 190, `레벨 업! Lv ${e.lv}`, '#ffe066', 30); o.sfx('survLevel'); break; }
+      case 'trap': { this.pfx('boom', X(e.x), Y(e.y) + 10, 1.3); this.fx.burst(X(e.x), Y(e.y) - 40, [0x7be38a, 0x4a8a3a, 0xff9a3c], 40, 6, 12, 1); this.cameras.main.shake(150, 0.008); o.sfx('tankBoom', { volume: 0.5 }); break; }
+      case 'burn': { const pr = s.props.find((q) => q.id === e.prop); if (pr) this.pfx('boom', X(pr.x), Y(pr.y) + 10, 1.1); if (pr) this.fx.burst(X(pr.x), Y(pr.y) - 50, [0xff4d1a, 0xff9a3c, 0xffe066], 40, 6, 12, 2); o.sfx('tankBoom', { volume: 0.4, rate: 1.3 }); break; }
+      case 'levelUp': { const h = hero(e.p); if (shown(h)) this.pfx('smite', X(h.x), Y(h.y), 1.5); this.fx.ring(X(h.x), Y(h.y), 20, 120, 0xffe066, 40, 8); this.fx.burst(X(h.x), Y(h.y) - 60, [0xffe066, 0xffffff], 30, 4, 7, 3); this.fx.number(X(h.x), Y(h.y) - 190, `레벨 업! Lv ${e.lv}`, '#ffe066', 30); o.sfx('survLevel'); break; }
       case 'rock': o.sfx('twelveBow', { rate: 0.7, volume: 0.5 }); break;
       case 'grab': o.sfx('survHurt', { rate: 0.7 }); break;
       case 'escape': { const h = hero(e.p); this.fx.burst(X(h.x), Y(h.y) - 70, [0xffffff, 0xffe066], 16, 5, 6); this.fx.number(X(h.x), Y(h.y) - 170, '탈출!', '#ffe066', 22); o.sfx('jump'); break; }
@@ -2016,6 +2039,7 @@ export class PlayScene extends Phaser.Scene {
         this.fx.lightning(x + (Math.random() - 0.5) * 120, -10, x, y, 0xffe066, 20, 9);
         this.fx.lightning(x + (Math.random() - 0.5) * 60, -10, x, y, 0xffffff, 12, 4, 2);
         this.fx.beam(x, 0, y, 46, 0xfff6c0, 14);
+        this.pfx('bolt', x, y + 8, 2.1);
         this.fx.ring(x, y, 10, 110, 0xffe066, 22, 9, 0.55);
         this.fx.burst(x, y - 10, [0xffffff, 0xffe066, 0x9fd6ff], 22, 8, 8, 1);
         this.fx.flash(0.45, 0xfffbe0);

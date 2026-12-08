@@ -45,3 +45,9 @@
 | `propUrl('pouch')` · `propUrl('treasure')` | `games/bubble/public/art/food-pouch.png` · `food-treasure.png` | 주머니 · 금주머니 | 그대로 |
 | `decoUrl(n)` | `games/twelve/public/art/deco-r01~r12.png` 앞 8칸 (지역마다 고른 칸: `regions.ts` 의 `deco`) | 땅 위 작은 장식 (풀 · 꽃 · 버섯 · 반딧불) | 그대로 |
 | `fullUrl` · `faceUrl` | `shared/images/zodiac/full|face/<id>.png` (실행 중 주소) | 친구 고르기 · 지도 얼굴 · 옆모습 시트가 없을 때 | 그대로 |
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/ui/scene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 요괴에 맞음 `crit`, 걸려 넘어짐 `blunt`, 물에 빠짐 `splash`, 줍기 `collect` (금화는 크게), 방울이 막음 `heal`, 깃발 `confetti`. 한 번에 16 개까지.

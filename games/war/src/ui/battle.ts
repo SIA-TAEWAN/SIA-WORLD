@@ -22,7 +22,8 @@ import {
 import { Pilot } from './pilot.ts';
 import { unpackTick } from '../net/duelSync.ts';
 import { H, INK, Pad, TEAM, TEAM_DARK, Ticker, W, backdropReady, beginFrame, drawBackdrop, sideExtra, drawBand, drawFlag, drawMusket, drawSide, fitCanvas, roundRect, sideScale, type View } from './draw.ts';
-import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, pattern, propUrl, sideHand, tinted, type PropArt } from '../assets.ts';
+import { ART as PIC, HORSE, SF, SIDE_FEET, bgGround, img, pattern, pfxUrl, propUrl, sideHand, tinted, type PropArt } from '../assets.ts';
+import { PixelFx } from '../../../../shared/pixelfx.js';
 
 export interface BattleHooks {
   sfx(name: string, o?: { volume?: number; rate?: number }): void;
@@ -112,6 +113,8 @@ export class BattlePlay {
   private form: number = FORM.normal;
   private tlane: number = BTL.art.lane;
   private fx: Fx[] = [];
+  /** pixelfx (주인 2026-12-08: "전부 다 넣어줘"): 칼에 맞음 · 포탄 터짐 위 불꽃 (SpriteCook 그림 위에 겹친다) */
+  private pfx = new PixelFx(pfxUrl);
   private dead = new Map<number, number>();
   /** 병사별 마지막으로 쏘거나 휘두른 때 (그리기 시간) — 쿨다운이 다시 늘어난 것을 보고 안다 */
   private fired = new Map<number, number>();
@@ -511,6 +514,7 @@ export class BattlePlay {
         }
         case 'slash':
           this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team, d: e.team === 0 ? 1 : -1 });
+          if (e.hit && this.pfx.list.length < 30) this.pfx.play('hit', e.x + (e.team === 0 ? 16 : -16), laneY(e.lane) - 26, { scale: 0.55, flip: e.team !== 0 });
           this.hooks.sfx('survSlash', { volume: 0.5 });
           break;
         case 'fire':
@@ -519,6 +523,7 @@ export class BattlePlay {
           break;
         case 'boom':
           this.fx.push({ k: 'boom', x: e.x, y: laneY(e.lane) + 2 - groundAt(b.cfg.terrain, e.x * FP) / FP, r: e.r, t: 0, life: 0.5, team: side });
+          if (this.pfx.list.length < 30) this.pfx.play('boom', e.x, laneY(e.lane) + 6 - groundAt(b.cfg.terrain, e.x * FP) / FP, { scale: Math.max(0.35, e.r / 90) });
           this.hooks.sfx('tankBoom', { volume: 0.6 });
           break;
         case 'die':
@@ -586,6 +591,7 @@ export class BattlePlay {
       this.waitT = 0;
     }
     for (const f of this.fx) f.t += dt;
+    this.pfx.update(this.paused ? 0 : dt);
     this.fx = this.fx.filter(f => f.t < f.life);
     this.draw();
     this.hud();
@@ -769,6 +775,7 @@ export class BattlePlay {
     }
     if (terr === 'forest' && !pic) this.trees(true);
     this.effects();
+    this.pfx.draw(this.ctx);
     ctx.restore();
   }
 
