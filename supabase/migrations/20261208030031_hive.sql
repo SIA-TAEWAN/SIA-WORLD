@@ -18,7 +18,8 @@
 --   다시 정의 (이전 최신): _pleague_games · _pleague_timed · _pleague_stage · _pleague_me · puzzle_league_start · puzzle_league_forfeit
 --   ← 20261207094056_puzzle_league.sql, pleague_weeks.game 검사 ← 같은 파일 (hive 더함).
 --   닫힌 게임은 주의 게임으로 뽑히지 않으므로(_pleague_pick) 시아벌집이 닫혀 있는 동안 다른 게임의 리그는 그대로다.
--- 주말 이벤트: _weekend_games 에 hive 줄 (← 20261208012054_dodge.sql).
+-- 주말 이벤트: _weekend_games 에 hive 줄 28 (← 20261208030521_yokai.sql).
+-- 업적 전체랭킹 1위 수: _ach_firsts 에 hive_ranking 한 줄 (← 20261208030521_yokai.sql, 로비 BOARDS 와 같은 판).
 -- _mission_const ← 20261207085547_puzzle_missions_cleanup.sql (hive 줄 더함).
 -- 판을 뒤에 덧붙일 때는 새 마이그레이션에서 _hive_level_count() 만 올린다 (games/hive 의 npm run sqlrows).
 
@@ -491,7 +492,65 @@ language sql immutable as $$
     ('card', array['card'], 12), ('pang', array['pang'], 13), ('ace', array['ace'], 14), ('block', array['block'], 15),
     ('swipe', array['swipe'], 16), ('fruit', array['fruit'], 17), ('box', array['box'], 18), ('traffic', array['traffic'], 19),
     ('wall', array['wall'], 20), ('walk', array['walk'], 21), ('bubble', array['bubble'], 22), ('war', array['war'], 23),
-    ('dungeon', array['dungeon'], 24), ('dodge', array['dodge'], 25), ('hive', array['hive'], 26)
+    ('dungeon', array['dungeon'], 24), ('dodge', array['dodge'], 25), ('siege', array['siege'], 26), ('yokai', array['yokai'], 27),
+    ('hive', array['hive'], 28)
   ) as t(id, plays, ord)
 $$;
 revoke all on function public._weekend_games() from public, anon, authenticated;
+
+-- ---------- 전체랭킹 1위 수 (업적): 로비 getOverallRanking BOARDS 와 같은 판 — 벌집 깬 판 수 추가 ----------
+-- (20261208030521_yokai.sql 정의 위에 hive 한 줄)
+create or replace function public._ach_firsts(p_user uuid) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare
+  n int := 0;
+  b record;
+  hit boolean;
+begin
+  for b in
+    select * from (values
+      ('race', 'select 1 from public.race_ranking where place = 1 and user_id = $1'),
+      ('volleyball', 'select 1 from public.volleyball_ranking where place = 1 and user_id = $1'),
+      ('survival', 'select 1 from public.survival_ranking where place = 1 and map_id = ''field'' and user_id = $1'),
+      ('defense', 'select 1 from public.defense_stage_ranking where place = 1 and user_id = $1'),
+      ('charge', 'select 1 from public.charge_stage_ranking where place = 1 and user_id = $1'),
+      ('finger', 'select 1 from public.finger_stage_ranking where place = 1 and user_id = $1'),
+      ('twelve', 'select 1 from public.twelve_level_ranking where place = 1 and user_id = $1'),
+      ('village', 'select 1 from public.village_ranking where place = 1 and user_id = $1'),
+      ('tower', 'select 1 from public.tower_ranking where place = 1 and user_id = $1'),
+      ('card', 'select 1 from public.card_mastery_ranking where place = 1 and user_id = $1'),
+      ('pang', 'select 1 from public.pang_ranking where place = 1 and user_id = $1'),
+      ('nyang', 'select 1 from public.nyang_ranking where place = 1 and user_id = $1'),
+      ('openvillage', 'select 1 from public.ov_ranking where place = 1 and user_id = $1'),
+      ('wall', 'select 1 from public.wall_ranking where place = 1 and user_id = $1'),
+      ('block', 'select 1 from public.block_ranking where place = 1 and user_id = $1'),
+      ('box', 'select 1 from public.box_ranking where place = 1 and user_id = $1'),
+      ('traffic', 'select 1 from public.traffic_ranking where place = 1 and user_id = $1'),
+      ('swipe', 'select 1 from public.swipe_ranking where place = 1 and user_id = $1'),
+      ('fruit', 'select 1 from public.fruit_ranking where place = 1 and user_id = $1'),
+      ('ace', 'select 1 from public.ace_ranking where place = 1 and mode = ''arcade_normal'' and user_id = $1'),
+      ('walk', 'select 1 from public.walk_ranking where place = 1 and mode = ''adventure'' and user_id = $1'),
+      ('bubble', 'select 1 from public.bubble_solo_ranking where place = 1 and user_id = $1'),
+      ('war', 'select 1 from public.war_ranking where place = 1 and mode = ''pvp'' and user_id = $1'),
+      ('dungeon', 'select 1 from public.dungeon_solo_ranking where place = 1 and user_id = $1'),
+      ('yokai', 'select 1 from public.yokai_score_ranking where place = 1 and user_id = $1'),
+      ('hive', 'select 1 from public.hive_ranking where place = 1 and user_id = $1'),
+      -- 탱크 승수: 로비와 같은 순서 (승수 → 승률, wallet.js tankWinRanking). 둘 다 같으면 함께 1등
+      ('tank', 'select 1 from public.player_points m where m.user_id = $1 and m.wins > 0 and not exists (select 1 from public.player_points o
+                where o.wins > m.wins or (o.wins = m.wins and o.wins::numeric / greatest(o.wins + o.losses, 1) > m.wins::numeric / greatest(m.wins + m.losses, 1)))'),
+      ('tank', 'select 1 from public.target_scores where user_id = $1 and best > 0 and best = (select max(best) from public.target_scores)'),
+      ('casino', 'select 1 from public.wallets where user_id = $1 and chips > 10000 and chips = (select max(chips) from public.wallets)'),
+      ('matgo', 'select 1 from public.wallets where user_id = $1 and nyang > 10000 and nyang = (select max(nyang) from public.wallets)')
+    ) t(game, q)
+  loop
+    continue when public._game_closed(b.game);
+    begin
+      execute 'select exists (' || b.q || ')' into hit using p_user;
+      if hit then n := n + 1; end if;
+    exception when others then
+      raise warning '_ach_firsts %: %', b.game, sqlerrm; -- 그 판을 못 읽으면 세지 않는다 (표 이름이 바뀌었으면 로그에 남는다)
+    end;
+  end loop;
+  return n;
+end $$;
+revoke all on function public._ach_firsts(uuid) from public, anon, authenticated;
