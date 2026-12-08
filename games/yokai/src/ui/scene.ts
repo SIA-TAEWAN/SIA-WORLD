@@ -714,7 +714,6 @@ export class Scene {
     });
   }
 
-  /** 예고 표시 '!' (u = 0~1 예고가 얼마나 지났나) */
   /** 보스 착지 자리: 바닥에 붉은 그림자 + 양옆 충격파 범위 + 아래 화살표 */
   private leapMark(ctx: CanvasRenderingContext2D, x: number, floor: number, hw: number, strength: number, blink: number): void {
     ctx.save();
@@ -731,6 +730,7 @@ export class Scene {
     ctx.restore();
   }
 
+  /** 예고 표시 '!' (u = 0~1 예고가 얼마나 지났나) */
   private warnMark(ctx: CanvasRenderingContext2D, x: number, y: number, u: number): void {
     const k = 1 + (u > 0.6 ? Math.sin(this.time * 30) * 0.12 : 0);
     ctx.save();

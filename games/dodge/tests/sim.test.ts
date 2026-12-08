@@ -102,6 +102,8 @@ describe('경기', () => {
       const i = ev.indexOf(hit);
       expect(ev.slice(i, i + 3).some((e) => e.k === 'out' && e.p === hit.p)).toBe(true);
       if (ot) expect(m.over).toEqual({ winner: m.p[hit.by].team, why: 'overtime' });
+      // 연장의 결승 한 방에는 외야 투입이 없다
+      if (ot) expect(ev.some((e) => e.k === 'sub')).toBe(false);
     }
   });
   it('첫 탈락: 외야 선수가 걸어 들어와 내야가 되고, 탈락한 선수는 외야로 (팀마다 한 번)', () => {

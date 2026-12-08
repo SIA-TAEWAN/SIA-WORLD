@@ -418,7 +418,7 @@ function chooseCtrl(m: Match) {
       }
     }
     // 외야 선수는 공을 가졌을 때만, 탈락한 선수는 넘긴다
-    if (!alive(next) || (next.slot === 3 && !(b.mode === 'held' && b.owner === next.i) && !(b.mode === 'pass' && b.pass?.to === next.i) && !(b.mode === 'loose' && areaOf(b.x, b.y).out))) {
+    if (!alive(next) || next.enter > 0 || (next.slot === 3 && !(b.mode === 'held' && b.owner === next.i) && !(b.mode === 'pass' && b.pass?.to === next.i) && !(b.mode === 'loose' && areaOf(b.x, b.y).out))) {
       const list = infield(m, t).filter(canAct);
       if (list.length) next = list.reduce((a, q) => (dist(q.x, q.y, b.x, b.y) < dist(a.x, a.y, b.x, b.y) ? q : a));
     }
@@ -728,7 +728,7 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
 }
 
 function doPass(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
-  const mates = m.p.filter((o) => o.team === q.team && o.i !== q.i && alive(o) && o.st !== 'down');
+  const mates = m.p.filter((o) => o.team === q.team && o.i !== q.i && alive(o) && o.st !== 'down' && o.enter === 0);
   if (!mates.length) return;
   let to: Player;
   if (q.slot === 3) {
@@ -802,15 +802,17 @@ export function flightPos(f: Flight, u: number, lane = f.lane): [number, number,
     case 'decoy': off = lane * 60 * W * Math.sin(Math.PI * u); break;
     case 'spiral': off = 50 * W * (1 - u) * Math.sin(u * Math.PI * 6); z += 26 * (1 - u) * Math.cos(u * Math.PI * 6); break;
     case 'lob': z += 210 * 4 * u * (1 - u); break;
-    case 'curve': off = 150 * W * Math.sin(Math.PI * u); break;
+    // 휘는 쪽은 코트 가운데 쪽 (옆줄 가까이서 던져도 벽에 닿지 않게)
+    case 'curve': off = inward(f, ny) * 150 * W * Math.sin(Math.PI * u); break;
     case 'split': off = lane * 95 * W * Math.sin(Math.PI * u); z += lane * 26 * Math.sin(Math.PI * u); break;
     case 'grow': z += 18 * Math.sin(Math.PI * u); break;
     case 'boomerang': {
       // 상대 옆을 지나 뒤로 돌아서 들어온다 (2차 베지어: 조절점 = 상대 뒤쪽 옆)
       const ux = dx / len;
       const uy = dy / len;
-      const cx = f.tx + ux * 230 * W + nx * 170 * W;
-      const cy = f.ty + uy * 230 * W + ny * 170 * W * 0.6;
+      const sg = inward(f, ny);
+      const cx = f.tx + ux * 230 * W + sg * nx * 170 * W;
+      const cy = f.ty + uy * 230 * W + sg * ny * 170 * W * 0.6;
       const a = (1 - u) * (1 - u), c2 = 2 * u * (1 - u), e = u * u;
       x = a * f.sx + c2 * cx + e * f.tx;
       y = a * f.sy + c2 * cy + e * f.ty;
@@ -885,6 +887,11 @@ export function flightPos(f: Flight, u: number, lane = f.lane): [number, number,
   x += nx * off;
   y += ny * off * 0.6;
   return [x, y, z];
+}
+
+/** 옆으로 휘는 공이 코트 가운데(세로) 쪽으로 휘게 하는 부호 (+1 = 법선 n 쪽) */
+function inward(f: Flight, ny: number): number {
+  return (COURT.h / 2 - (f.sy + f.ty) / 2) * ny >= 0 ? 1 : -1;
 }
 
 /** 공이 지금 보이는가 (번개 발톱슛은 가운데서 사라진다) */
@@ -1098,11 +1105,13 @@ function knockOut(m: Match, q: Player, by: Player | undefined, ev: SimEvent[]) {
  * 그래서 팀마다 내야에서 쓰러질 수 있는 선수는 4명, 외야에는 늘 한 명이 있다.
  */
 function substitute(m: Match, q: Player, ev: SimEvent[]) {
-  if (q.slot >= 3 || m.sub[q.team] || m.over) return;
+  // 연장(서든 데스)에서는 이 탈락으로 경기가 끝나니 바꾸지 않는다
+  if (q.slot >= 3 || m.sub[q.team] || m.over || m.overtime) return;
   const o = m.p.find((x) => x.team === q.team && x.slot === 3 && alive(x));
   if (!o) return;
   m.sub[q.team] = true;
-  if (m.ball.mode === 'held' && m.ball.owner === o.i) turnover(m, o.team, ev, 'hold');
+  // 외야 선수가 공을 들고 있었으면 (반칙이 아니니 호루라기 없이) 상대 쪽 가장 가까운 선수에게
+  if (m.ball.mode === 'held' && m.ball.owner === o.i) giveBall(m, nearestOf(m, (1 - o.team) as 0 | 1, o.x, o.y).i);
   if (m.ball.mode === 'pass' && m.ball.pass?.to === o.i) loose(m.ball, 0, 0, 2);
   o.slot = q.slot;
   q.slot = 3;
