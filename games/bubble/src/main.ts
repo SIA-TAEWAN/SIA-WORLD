@@ -940,6 +940,11 @@ async function bootGame(): Promise<void> {
   await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
 }
 
+/** 들어가지 못하고 멈출 때(정원 · 연결 실패): 미리 띄운 Phaser(타이틀 장면)를 끈다 — 안내 뒤에서 계속 그리지 않게 */
+function stopBoot(booted: Promise<void>) {
+  void booted.then(() => { try { game.destroy(true); } catch { /* 이미 없음 */ } }, () => undefined);
+}
+
 async function start() {
   const booted = bootGame();
   let channel: ChannelFactory;
@@ -958,6 +963,7 @@ async function start() {
       if (lobby?.full) {
         void lobby.leave();
         message(`지금은 시아보글에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
+        stopBoot(booted);
         return;
       }
       const { sb, url, key } = await worldSupabaseInfo();
@@ -976,6 +982,7 @@ async function start() {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
       <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
+    stopBoot(booted);
     return;
   }
   duoUi = createDuoUi({

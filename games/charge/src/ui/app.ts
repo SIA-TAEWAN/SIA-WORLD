@@ -799,6 +799,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
   const modsP = loadGameMods();
   let mods: GameMods;
   try {
+    // 판 그리기 모듈을 먼저 받는다 (보통 메인 화면에서 미리 받아 두었다): 못 받으면 서버에 판을 열지 않는다
+    mods = await modsP;
     if (!DEV_ALL) {
       // 보관해 둔(못 보낸) 판을 먼저 보낸다: 새 판이 끝난 뒤에 보내면 서버가 시간이 겹친다(overlap)며 버린다.
       // 오래 걸리면 RESEND_WAIT_MS 만 기다리고, 남은 보내기는 뒤에서 마저 한다
@@ -810,7 +812,6 @@ export async function startGame(stage: StageDef, endless: boolean) {
       ticket = await api.start(stage.id, leader, daily ? 'daily' : endless ? 'endless' : 'normal', daily ? runDay : undefined);
       runId = ticket.run;
     }
-    mods = await modsP;
   } catch (e) {
     busy = false;
     wait?.remove();

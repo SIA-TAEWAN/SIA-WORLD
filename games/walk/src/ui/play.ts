@@ -23,7 +23,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const STEP = 1 / TICKS_PER_SEC;
 /** HUD 는 매 프레임 갱신 — 값이 바뀔 때만 DOM 에 쓴다 (같은 글자를 다시 넣어도 레이아웃이 다시 돈다) */
 const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
-const setPct = (st: CSSStyleDeclaration, key: 'width' | 'left', v: string) => { if (st[key] !== v) st[key] = v; };
+/** 마지막으로 쓴 값을 따로 기억한다 (style 에서 다시 읽으면 브라우저가 바꿔 적은 값이라 늘 달라 보인다) */
+const lastPct = new WeakMap<CSSStyleDeclaration, Record<string, string>>();
+const setPct = (st: CSSStyleDeclaration, key: 'width' | 'left', v: string) => {
+  let m = lastPct.get(st);
+  if (!m) lastPct.set(st, (m = {}));
+  if (m[key] !== v) { m[key] = v; st[key] = v; }
+};
 const fmtTime = (ticks: number) => {
   const sec = Math.ceil(ticks / TICKS_PER_SEC);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;

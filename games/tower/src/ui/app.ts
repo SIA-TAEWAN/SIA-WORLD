@@ -484,10 +484,15 @@ async function startPlay(floor: number | null) {
   // 여는 동안 처음 화면 버튼을 모두 막는다 (체크포인트 · 100층 다시 · 이어 오르기 …)
   const btns = [...app().querySelectorAll<HTMLButtonElement>('.menu-btns button')].filter((b) => !b.disabled);
   btns.forEach((b) => (b.disabled = true));
-  // 서버에 층을 여는 동안 Phaser 도 함께 받는다 (보통은 처음 화면에서 이미 받아 두었다)
-  const [ticket, eng] = await Promise.all([openRun(floor), loadEngine().catch(() => null)]);
-  if (!ticket || !eng) {
-    if (ticket && !eng) toast('게임을 불러오지 못했어요. 연결을 확인하고 다시 해 주세요', 2800);
+  // Phaser 를 먼저 받고(보통은 처음 화면에서 이미 받아 두었다) 서버에 층을 연다 — 못 받으면 서버에 층을 열지 않는다
+  const eng = await loadEngine().catch(() => null);
+  if (!eng) {
+    toast('게임을 불러오지 못했어요. 연결을 확인하고 다시 해 주세요', 2800);
+    btns.forEach((b) => (b.disabled = false));
+    return;
+  }
+  const ticket = await openRun(floor);
+  if (!ticket) {
     btns.forEach((b) => (b.disabled = false));
     return;
   }
