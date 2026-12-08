@@ -904,7 +904,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   app().innerHTML = `<div class="table-page" data-game="${ui.game}">
     <header class="bar"><button class="btn ghost" id="leave">← 나가기</button>
       <h1>${esc(room.name)} <small>${ui.icon} ${leagueRoom ? '주간리그 · ' : ''}기본 ${m.wallet.formatAmount(room.base_unit)}</small></h1>
-      <span class="money" id="money">-</span>${ui.autoStart ? '<button class="btn small auto-sw" id="auto" role="switch" aria-checked="false" title="결과 창을 3초 뒤 닫고 다음 판에 자동으로 레디해요">자동 시작<i></i></button>' : ''}<button class="btn small emote-btn" id="emote" aria-label="한마디 보내기" aria-haspopup="true" aria-expanded="false" title="한마디 보내기" hidden>💬</button>${leagueRoom ? '' : '<button class="btn small" id="invite">🔗 초대</button>'}</header>
+      <span class="money" id="money">-</span>${ui.autoStart && !leagueRoom ? '<button class="btn small auto-sw" id="auto" role="switch" aria-checked="false" title="결과 창을 3초 뒤 닫고 다음 판에 자동으로 레디해요">자동 시작<i></i></button>' : ''}<button class="btn small emote-btn" id="emote" aria-label="한마디 보내기" aria-haspopup="true" aria-expanded="false" title="한마디 보내기" hidden>💬</button>${leagueRoom ? '' : '<button class="btn small" id="invite">🔗 초대</button>'}</header>
     <div class="seats" id="seats"></div>
     <div class="stage" id="stage"></div>
     <div class="timer"><i id="timer"></i></div>
@@ -922,7 +922,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   let autoArmed = false;
   /** 자동 레디를 이미 해 본 판 (레디를 취소했거나 서버가 풀었으면 그 판에는 다시 하지 않는다) */
   let autoReadyRound = -1;
-  if (ui.autoStart) {
+  // 리그 방에는 자동 시작이 없다: 자리를 비운 채 판이 돌면 블랙잭은 쉰 판이 되고, 쉰 판은 10판에 세지 않아 끝없이 돈다
+  if (ui.autoStart && !leagueRoom) {
     try {
       auto = localStorage.getItem(AUTO_KEY) === '1';
     } catch {

@@ -271,7 +271,7 @@ const LEAGUE_NOTE = '남은 리그 칩(맞고 주는 냥) 순 (같으면 판 수
  * 20261207094056_puzzle_league.sql puzzle_league_board — 이번 주 퍼즐 게임 하나의 순위 (도전 한 번, 관리자 제외) + 지난 주 1~3등
  */
 const PLEAGUE_TAB = 'pleague';
-const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게임 하나 · 한 사람 한 번 도전 · 점수 높은 순(상자 · 트래픽은 깬 시간 짧은 순, 같으면 걸음 적은 순 → 먼저 기록한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)' };
+const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게임 하나 · 한 사람 한 번 도전 · 점수 높은 순(상자 · 트래픽 · 벌집은 깬 시간 짧은 순, 같으면 걸음 · 누름 · 턴 적은 순 → 먼저 기록한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)' };
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,

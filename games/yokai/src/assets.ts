@@ -21,7 +21,7 @@ export interface FoeSheet {
 const SHEET_PNG = import.meta.glob(['../../dungeon/public/art/foe/{captain,caster,club,goblin,shadow,shield,slime,thrower,undead,winged,wisp}.png', '../../dungeon/public/art/boss/{bigWisp,cloudYokai,fireSnake,gumiho,imugi,monkeyKing,mortar,shadowBoss,shadowDragon,thunderRooster,windYokai,yokaiKing}.png'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const SHEET_JSON = import.meta.glob(['../../dungeon/public/art/foe/{captain,caster,club,goblin,shadow,shield,slime,thrower,undead,winged,wisp}.json', '../../dungeon/public/art/boss/{bigWisp,cloudYokai,fireSnake,gumiho,imugi,monkeyKing,mortar,shadowBoss,shadowDragon,thunderRooster,windYokai,yokaiKing}.json'], { import: 'default', eager: true }) as Record<string, FoeSheet>;
 const ITEM_PNG = import.meta.glob(
-  ['../../ace/public/art/item-clock.png', '../../ace/public/art/item-coin.png', '../../ace/public/art/item-coinbig.png',
+  ['../../ace/public/art/item-clock.png', '../../ace/public/art/item-coin.webp', '../../ace/public/art/item-coinbig.webp',
     '../../bubble/public/art/food-pouch.png', '../../bubble/public/art/food-treasure.png'],
   { query: '?url', import: 'default', eager: true },
 ) as Record<string, string>;
@@ -41,7 +41,7 @@ export function sheetOf(name: string): { url: string; meta: FoeSheet } | null {
 /** 아이템 그림 (없으면 코드 도형): 시계 · 엽전 · 금괴 · 복주머니 · 보물 */
 export type ItemArt = 'clock' | 'coin' | 'gold' | 'pouch' | 'treasure';
 const ITEM_FILE: Record<ItemArt, string> = {
-  clock: '/item-clock.png', coin: '/item-coin.png', gold: '/item-coinbig.png', pouch: '/food-pouch.png', treasure: '/food-treasure.png',
+  clock: '/item-clock.png', coin: '/item-coin.webp', gold: '/item-coinbig.webp', pouch: '/food-pouch.png', treasure: '/food-treasure.png',
 };
 export const itemUrl = (k: ItemArt): string | null => pick(ITEM_PNG, ITEM_FILE[k]);
 

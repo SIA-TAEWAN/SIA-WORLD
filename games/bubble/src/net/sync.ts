@@ -37,7 +37,7 @@ export const DRAIN_TICKS_SLOW = 120;
 /** 일찍 닿은 거품 누름을 미뤄 주는 최대 틱 (줄이 한 번에 당겨질 수 있는 만큼 ≈ QUEUE_MAX) */
 export const FIRE_HOLD = 8;
 export const DRAIN_KEEP = 2; // 꺼내기 전 길이 — 여유 한 개는 남긴다 (조금 늦게 와도 빈 줄이 되지 않게)
-/** 예측으로 앞서 돌리는 최대 틱 (직접 연결 ≈ 5~15틱, 시드니 서버를 거치면 40~60틱). 넘으면 손님 화면이 거기서 기다린다 */
+/** 예측으로 앞서 돌리는 최대 틱 (직접 연결 ≈ 5~15틱, 시드니 서버를 거치던 때 40~60틱 — 서울로 옮긴 뒤엔 더 짧다). 넘으면 손님 화면이 거기서 기다린다 */
 export const PREDICT_MAX = 90;
 /** 거품 · 점프: 버려지는 값에서도 누름은 살린다 */
 const PRESS = INPUT.JUMP | INPUT.FIRE;
