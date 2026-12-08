@@ -153,6 +153,8 @@ const BOX_INFO = { label: '📦 상자', note: '깬 판 수 순 (같으면 먼�
 const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼저 달성한 사람이 위)';
 /** 시아트래픽: 시아상자와 같은 모양 (146_traffic.sql 의 traffic_ranking · traffic_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
 const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
+/** 시아벌집: 시아상자와 같은 모양 (20261208035024_hive.sql 의 hive_ranking · hive_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
+const HIVE_INFO = { label: '🐝 벌집', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 /**
  * 시아산책: 모험 총점(판마다 최고 점수의 합) · 끝없는 산책 최고 거리(m), 전체 · 이번 주(월요일 시작) 따로
  * (152_walk.sql 의 walk_ranking · walk_weekly_ranking, mode 'adventure' | 'endless'). 고르기 줄은 이 탭에만 (.wmodes)
@@ -270,7 +272,7 @@ const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게�
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,
-  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, yokai: YOKAI_INFO, dodge: DODGE_INFO, siege: SIEGE_INFO, siegepvp: SIEGEPVP_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, hive: HIVE_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, yokai: YOKAI_INFO, dodge: DODGE_INFO, siege: SIEGE_INFO, siegepvp: SIEGEPVP_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
@@ -899,6 +901,10 @@ export async function getDodgeRanking(mode, meId = null) {
 export async function getTrafficRanking(meId = null, weekly = false) {
   return weekBoardRanking('traffic', 'cleared', meId, weekly);
 }
+/** 시아벌집 랭킹 (시아상자와 같은 모양: hive_ranking · hive_weekly_ranking) */
+export async function getHiveRanking(meId = null, weekly = false) {
+  return weekBoardRanking('hive', 'cleared', meId, weekly);
+}
 /** <game>_ranking · <game>_weekly_ranking 의 col 열을 best 로 읽는다 (시아블록 · 시아상자 · 시아트래픽) */
 async function weekBoardRanking(game, col, meId, weekly) {
   const cols = `user_id,nickname,${col},achieved_at,place,total`;
@@ -966,6 +972,10 @@ export async function getBoxWeeklyLastTop() {
 /** 시아트래픽 지난주 1~3등 (traffic_weekly_last_top) → getBoxWeeklyLastTop 과 같은 모양 */
 export async function getTrafficWeeklyLastTop() {
   return weekLastTop('traffic', 'cleared');
+}
+/** 시아벌집 지난주 1~3등 (hive_weekly_last_top) → getBoxWeeklyLastTop 과 같은 모양 */
+export async function getHiveWeeklyLastTop() {
+  return weekLastTop('hive', 'cleared');
 }
 async function weekLastTop(game, col) {
   try {
@@ -1042,7 +1052,7 @@ export async function getOverallRanking(tabs) {
     twelve: [first('twelve_level_ranking')],
     village: [first('village_ranking')], tower: [first('tower_ranking')],
     card: [first('card_mastery_ranking')],
-    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
+    pang: [first('pang_ranking')], nyang: [first('nyang_ranking')], openvillage: [first('ov_ranking')], wall: [first('wall_ranking')], block: [first('block_ranking')], box: [first('box_ranking')], traffic: [first('traffic_ranking')], hive: [first('hive_ranking')], swipe: [first('swipe_ranking')], fruit: [first('fruit_ranking')],
     ace: [first('ace_ranking', (q) => q.eq('mode', ACE_MODES[0].id))],
     walk: [first('walk_ranking', (q) => q.eq('mode', 'adventure'))],
     bubble: [first('bubble_solo_ranking')],
@@ -1213,7 +1223,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'yokai' | 'dodge' | 'siege' | 'siegepvp' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'hive' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'yokai' | 'dodge' | 'siege' | 'siegepvp' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1276,7 +1286,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     const sm = e.target.closest('[data-sm]');
     if (sm) void showSurvival(survivalMap, sm.dataset.sm);
     const dm = e.target.closest('[data-dm]');
-    if (dm && (shown === 'block' || shown === 'box' || shown === 'traffic')) void showBlock(dm.dataset.dm === WEEKLY_MODE || dm.dataset.dm === DAILY_MODE ? dm.dataset.dm : 'all');
+    if (dm && (shown === 'block' || shown === 'box' || shown === 'traffic' || shown === 'hive')) void showBlock(dm.dataset.dm === WEEKLY_MODE || dm.dataset.dm === DAILY_MODE ? dm.dataset.dm : 'all');
     else if (dm && (shown === 'swipe' || shown === 'fruit')) void showSwipe(dm.dataset.dm === WEEKLY_MODE || dm.dataset.dm === DAILY_MODE ? dm.dataset.dm : 'all');
     else if (dm && shown === 'race') void showRace(dm.dataset.dm === DAILY_MODE || dm.dataset.dm === WEEKLY_MODE ? dm.dataset.dm : 'best');
     else if (dm) void (shown === 'charge' ? showCharge(dm.dataset.dm) : shown === 'finger' ? showFinger(dm.dataset.dm) : shown === 'twelve' ? showTwelve(dm.dataset.dm) : shown === 'card' ? showCard(dm.dataset.dm) : showDefense(dm.dataset.dm));
@@ -1315,7 +1325,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     $('.subs').classList.toggle('on', game === 'survival');
     $('.modes').classList.toggle('on', game === 'survival');
     // 스테이지 / 끝없는 모드 고르기 줄은 시아디펜스·돌격대·핑거·열두길 탭에서만 보인다 (버튼 글자는 탭마다 바꾼다)
-    $('.dmodes').classList.toggle('on', game === 'defense' || game === 'charge' || game === 'finger' || game === 'twelve' || game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic');
+    $('.dmodes').classList.toggle('on', game === 'defense' || game === 'charge' || game === 'finger' || game === 'twelve' || game === 'race' || game === 'card' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive');
     // 시아에이스 모드 고르기 줄 (아케이드 난이도 3 · 보스 러시 · 끝없는)
     $('.amodes').classList.toggle('on', game === 'ace');
     // 시아산책 고르기 줄 (모험 총점 · 끝없는 산책 × 전체 · 이번 주)
@@ -1336,9 +1346,9 @@ export function openRanking({ meId = null, first = null } = {}) {
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
       // 카드배틀은 [숙련 · 끝없는 모드 · 오늘의 도전] 셋 (디펜스 두 단추를 바꿔 씀)
-      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' : (game === 'race' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic') && i > 0);
+      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' && game !== 'hive' : (game === 'race' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive') && i > 0);
       // 주간 단추 글자: 시아블록 · 시아스와이프 · 시아상자는 '이번 주'
-      if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' ? BLOCK_MODES[1].name : WEEKLY_NAME;
+      if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive' ? BLOCK_MODES[1].name : WEEKLY_NAME;
       b.style.order = game === 'race' ? String(RACE_MODE_ORDER[dm === DAILY_MODE || dm === WEEKLY_MODE ? dm : 'best']) : '';
     });
     // 주간 줄(남은 날 · 지난주 1~3등)은 레이스 주간에서만 (showRace 가 켠다)
@@ -1351,7 +1361,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       all: () => showOverall(), survival: () => showSurvival(survivalMap), defense: () => showDefense(defenseMode), charge: () => showCharge(chargeMode),
       finger: () => showFinger(fingerMode), twelve: () => showTwelve(twelveMode), race: () => showRace(), volley: () => showVolley(),
       village: () => showVillage(), tower: () => showTower(), card: () => showCard(cardMode), pang: () => showPang(),
-      nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
+      nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode), hive: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
       dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), yokai: () => showYokai(yokaiMode), dodge: () => showDodge(dodgeMode), siege: () => showSiege('stage'), siegepvp: () => showSiege('pvp'), openvillage: () => showOpenVillage(), wall: () => showWall(),
       casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode), [PLEAGUE_TAB]: () => showPuzzleLeague(),
@@ -2167,7 +2177,7 @@ export function openRanking({ meId = null, first = null } = {}) {
   let blockMode = 'all';
   let blockSeq = 0;
   async function showBlock(mode = blockMode) {
-    const game = shown === 'box' || shown === 'traffic' ? shown : 'block';
+    const game = shown === 'box' || shown === 'traffic' || shown === 'hive' ? shown : 'block';
     // 오늘의 도전은 시아블록만 (상자 · 트래픽 탭에서는 전체로)
     if (mode === DAILY_MODE && !DAILY_TABS[game]) mode = 'all';
     blockMode = mode === WEEKLY_MODE || mode === DAILY_MODE ? mode : 'all';
@@ -2182,7 +2192,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       return showDaily(game);
     }
     $('.dday').classList.remove('on');
-    // 시아상자 · 시아트래픽: 깬 판 수 (같은 모양)
+    // 시아상자 · 시아트래픽 · 시아벌집: 깬 판 수 (같은 모양)
     const box = game !== 'block';
     const unit = (n) => (box ? `${n.toLocaleString()}판` : `${n.toLocaleString()}점`);
     const current = () => seq === blockSeq && shown === game && blockMode === mode;
@@ -2191,7 +2201,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       if (i === 0) b.textContent = BLOCK_MODES[0].name;
     });
     $('.wk').classList.toggle('on', weekly);
-    $('.note').textContent = `${weekly ? (box ? BOX_WEEKLY_NOTE : BLOCK_WEEKLY_NOTE) : (game === 'traffic' ? TRAFFIC_INFO : box ? BOX_INFO : BLOCK_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.note').textContent = `${weekly ? (box ? BOX_WEEKLY_NOTE : BLOCK_WEEKLY_NOTE) : (game === 'traffic' ? TRAFFIC_INFO : game === 'hive' ? HIVE_INFO : box ? BOX_INFO : BLOCK_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
     $('.me-line').textContent = '불러오는 중…';
     $('table').innerHTML = '';
     const medals = ['🥇', '🥈', '🥉'];
@@ -2202,10 +2212,10 @@ export function openRanking({ meId = null, first = null } = {}) {
           : '';
       $('.wk').innerHTML = `<span class="left">📅 ${esc(raceWeekLeftText(today))}</span>${lastHtml}`;
     };
-    const lastP = weekly ? (game === 'traffic' ? getTrafficWeeklyLastTop() : box ? getBoxWeeklyLastTop() : getBlockWeeklyLastTop()) : null;
+    const lastP = weekly ? (game === 'traffic' ? getTrafficWeeklyLastTop() : game === 'hive' ? getHiveWeeklyLastTop() : box ? getBoxWeeklyLastTop() : getBlockWeeklyLastTop()) : null;
     if (weekly) paintWeek(dailyToday ?? localDailyDay(), null);
     try {
-      const { rows, mine, total } = await (game === 'traffic' ? getTrafficRanking : box ? getBoxRanking : getBlockRanking)(meId, weekly);
+      const { rows, mine, total } = await (game === 'traffic' ? getTrafficRanking : game === 'hive' ? getHiveRanking : box ? getBoxRanking : getBlockRanking)(meId, weekly);
       if (!current()) return;
       const tier = (r) => tierOfPlace(r.place, total);
       $('.me-line').innerHTML = mine

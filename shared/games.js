@@ -63,6 +63,8 @@ export const GAMES = [
     path: 'games/box/', image: 'shared/images/card-box.png', open: false, channels: ['box-lobby'] },
   { id: 'traffic', name: '시아트래픽', desc: '꽉 막힌 십이지 친구들을 하나씩 빼내요 · 한 판씩 이어지는 길 비우기 퍼즐 · 1인용',
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false, channels: ['traffic-lobby'] },
+  { id: 'hive', name: '시아벌집', desc: '벌집 판 위에서 한 칸씩 · 베어서 뺏고 또 뺏는 십이지 전술 퍼즐 · 1인용',
+    path: 'games/hive/', image: 'shared/images/card-hive.png', open: false, channels: ['hive-lobby'] },
   { id: 'wall', name: '시아벽바둑', desc: '말을 움직이고 벽을 세워 더 넓은 땅을 차지해요 · 7×7 전략 보드게임 · 1:1 대전 · AI 대전',
     path: 'games/wall/', image: 'shared/images/card-wall.png', open: false, channels: ['wall-lobby'] },
   { id: 'walk', name: '시아산책', desc: '십이지 친구들과 공원을 달리며 연못 · 울타리를 뛰어넘어요 · 가로 화면 점프 · 1인용',
@@ -95,7 +97,7 @@ export const GROUPS = [
   { id: 'rpg', icon: '⚔️', name: '모험·RPG', games: ['twelve', 'tower', 'finger', 'card'] },
   { id: 'action', icon: '🔥', name: '액션·슈팅', games: ['survival', 'ace', 'charge'] },
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
-  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'wall', 'defense'] },
+  { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'hive', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
   { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge', 'siege'] },
 ];
