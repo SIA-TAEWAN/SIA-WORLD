@@ -1,6 +1,6 @@
 -- 시아보글 둘이 하기 진단 기록: 최근 3일 세션 목록 (새것부터). 세션 = 기기 하나가 방 하나에 들어가 있던 동안.
 -- 같은 room 의 두 줄(방장 · 손님)이 한 번의 2인 플레이. 다음으로 timeline.sql · before-drop.sql 에 room 을 넣어 본다.
---   npx supabase db query --remote=ssbopykmgqrjrrtfespm --read-only -o csv -f games/bubble/scripts/diag/sessions.sql
+--   npx supabase db query --remote=yusssvwpkbnqgdrgnvpc --read-only -o csv -f games/bubble/scripts/diag/sessions.sql
 -- 칸: start_kst · last_kst · room · role(마지막 역할: host · guest · leader · member · join) · who(닉네임) · device · ver(커밋 7자) · run ·
 --     parts(묶음 수) · events · dropped(메모리 한도로 버린 사건) · fin(방을 정상으로 나가며 마지막 묶음을 올렸나) ·
 --     ch_bad(채널 CHANNEL_ERROR · TIMED_OUT · CLOSED · JOIN_TIMEOUT 횟수) · sys_err(서버가 보낸 오류) · rtc_fail(직접 연결 실패) · path_sw(⚡↔🌐 바뀜) ·

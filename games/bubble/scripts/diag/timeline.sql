@@ -1,7 +1,7 @@
 -- 시아보글 둘이 하기 진단 기록: 방 하나의 방장 · 손님 사건을 시간순으로 합친 것.
 -- room 을 비워 두면 최근 하루 안에서 두 기기 이상이 기록한 가장 최근 방. 특정 방은 아래 p 의 room 에 방 코드를 넣는다 (sessions.sql 의 room).
 -- st = 2초마다 요약 (빼려면 with_st 를 false 로).
---   npx supabase db query --remote=ssbopykmgqrjrrtfespm --read-only -o csv -f games/bubble/scripts/diag/timeline.sql
+--   npx supabase db query --remote=yusssvwpkbnqgdrgnvpc --read-only -o csv -f games/bubble/scripts/diag/timeline.sql
 -- 칸: at_kst (그 기기 시계, ms까지) · sec (방에서 처음 사건 뒤 초) · who (역할 · 기기 · 닉네임) · kind · data
 --   시계: 두 기기 시계는 조금 다를 수 있다 — rtt 사건의 off (상대 - 나, ms) 로 어림. sessions.sql 의 clock_off.
 -- 사건 종류는 games/bubble/CLAUDE.md '진단 기록' 표.

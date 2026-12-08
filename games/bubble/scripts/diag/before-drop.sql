@@ -2,7 +2,7 @@
 -- 끊김 시각 = 그 방에서 처음 나온 것: 끊김 판정(judge) · 판에서 빠짐(lost) → 없으면 방 채널 오류(ch CHANNEL_ERROR · TIMED_OUT · CLOSED) ·
 -- 서버 오류(sys error) → 없으면 직접 연결 실패(rtc fail) → 그것도 없으면 마지막 사건.
 -- room 을 비워 두면 timeline.sql 과 같이 가장 최근 2인 방. 다른 때를 보려면 p 의 at_kst 에 'HH24:MI:SS' (그날 KST) 를 넣는다.
---   npx supabase db query --remote=ssbopykmgqrjrrtfespm --read-only -o csv -f games/bubble/scripts/diag/before-drop.sql
+--   npx supabase db query --remote=yusssvwpkbnqgdrgnvpc --read-only -o csv -f games/bubble/scripts/diag/before-drop.sql
 -- 칸: mark ('>>>' = 끊김으로 본 사건) · rel (끊김 기준 초, 음수 = 전) · who · kind · data
 with p as (
   select ''::text as room, ''::text as at_kst, 30 as before_s, 5 as after_s
