@@ -106,7 +106,7 @@ button{font:inherit;color:inherit}
 .hearts span.pop{animation:hbreak .45s ease-out}
 @keyframes hbreak{0%{transform:scale(1.5) rotate(-12deg)}40%{transform:scale(.7) rotate(10deg)}100%{transform:none}}
 .statbox div{min-width:46px}
-.floortag{position:absolute;left:50%;top:16px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:rgba(255,248,232,.95);border:2px solid var(--ink);border-radius:999px;padding:3px 12px;font-size:14px;pointer-events:none;opacity:0}
+.floortag{position:absolute;left:50%;top:2px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:rgba(255,248,232,.95);border:2px solid var(--ink);border-radius:999px;padding:3px 12px;font-size:14px;pointer-events:none;opacity:0}
 .floortag.on{animation:tagIn 2.8s ease-out both}
 @keyframes tagIn{0%{opacity:0;transform:translate(-50%,-6px)}10%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 .todaywrap{margin:12px auto 0;max-width:456px;padding:6px 10px;text-align:center}
