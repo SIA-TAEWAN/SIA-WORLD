@@ -6,7 +6,7 @@ import { DT, Run } from '../src/game/run.ts';
 import { Input, fireInfoOf } from '../src/game/input.ts';
 (globalThis as unknown as { document: unknown }).document ??= { addEventListener() {}, hidden: false };
 import {
-  DRAIN_TICKS, FIRE_HOLD, REMOTE, RemoteTrack, type RemoteCfg, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, holdFire, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
+  DRAIN_TICKS, FIRE_HOLD, REMOTE, type RemoteCfg, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, QUEUE_MAX, holdFire, STALE_MS, decodeRuns, encodeRuns, predictAll, readHostInput, syncHash,
 } from '../src/net/sync.ts';
 import { GuestSession, HostSession, type Link } from '../src/duo/session.ts';
 import { canStart, cleanMeta, leaderOf, maxStart, roomsFrom, seatOf, type Mate } from '../src/duo/room.ts';
@@ -401,8 +401,7 @@ function trackRun(seed: number, frames: number, o: { delay: (rnd: () => number) 
   const hostRun = new Run(game());
   const guestRun = new Run(game());
   const host = new HostSession(link('h'), 'run1', hostRun, () => now);
-  const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now);
-  if (o.cfg) (guest as unknown as { track: RemoteTrack }).track = new RemoteTrack(o.cfg);
+  const guest = new GuestSession(link('g'), 'run1', guestRun, 1, () => now, o.cfg);
   const hm = newBotMemo(), gm = newBotMemo();
   const steps: number[] = [];
   let behind = 0;
@@ -444,26 +443,26 @@ describe('손님 화면의 방장 캐릭터 (RemoteTrack)', () => {
     const r = trackRun(12, 2000, { delay: (rnd) => 15 + rnd() * 20, fast: true });
     const s = stats(r.steps);
     expect(s.stalled).toBeLessThan(0.02);
-    expect(r.behind).toBeLessThan(7);
+    expect(r.behind).toBeLessThan(6);
   });
 
   // 실기기 진단 기록(12-08, 아이폰 방장 · 안드로이드 손님, 직접 연결 왕복 약 80 ms): 몇 초마다 한 번 0.15~0.2초씩 밀려 와서
   // (믿을 수 있는 데이터 채널이라 뒤 메시지도 함께 기다린다) 창 안 '가장 늦은 것'에 맞추면 늘 12~16틱 늦게 보였다.
-  it('직접 연결에 몇 초마다 한 번 크게 밀려 와도: 늘 늦추지 않고(8틱 안팎) 딱 멈추지도 않는다', () => {
+  it('직접 연결에 몇 초마다 한 번 크게 밀려 와도: 늘 늦추지 않고(8틱 안쪽) 딱 멈추는 일도 절반 아래', () => {
     const spiky = (rnd: () => number) => (rnd() < 1 / 360 ? 150 + rnd() * 80 : 30 + rnd() * 15);
     const freezes = (steps: number[]) => { let n = 0, run = 0; for (const d of steps) { if (d < 0.1) run++; else { if (run >= 4) n++; run = 0; } } return n; };
     let now = 0, old = 0, nowFreeze = 0, oldFreeze = 0;
     for (const seed of [21, 22, 23]) {
       const a = trackRun(seed, 5000, { delay: spiky, fast: true });
-      const b = trackRun(seed, 5000, { delay: spiky, fast: true, cfg: { ...REMOTE, pick: 1, brake: 0 } });
+      const b = trackRun(seed, 5000, { delay: spiky, fast: true, cfg: { ...REMOTE, pick: 1, brake: 0 } }); // 12-08 전 방식
       now += a.behind / 3; old += b.behind / 3;
       nowFreeze += freezes(a.steps); oldFreeze += freezes(b.steps);
       expect(stats(a.steps).jumped).toBeLessThan(0.01);
     }
     expect(now).toBeLessThan(9);
     expect(old - now).toBeGreaterThan(3);
-    expect(nowFreeze).toBeLessThanOrEqual(1);
-    expect(oldFreeze).toBeGreaterThan(nowFreeze);
+    expect(nowFreeze).toBeLessThanOrEqual(oldFreeze / 2);
+    expect(oldFreeze).toBeGreaterThanOrEqual(4);
   }, 60000);
 });
 

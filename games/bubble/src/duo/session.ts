@@ -12,7 +12,7 @@ import type { NetMsg } from '../net/channel.ts';
 import type { GameEvent } from '../rules.ts';
 import { DT, Run } from '../game/run.ts';
 import {
-  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, RemoteTrack, combine2, holdFire, predictAll, readFull, readGuestInput, readHostInput, syncHash,
+  BATCH_TICKS, GUEST_BATCH, GuestFeed, GuestInputQueue, GuestInputs, HostFeed, RemoteTrack, type RemoteCfg, combine2, holdFire, predictAll, readFull, readGuestInput, readHostInput, syncHash,
 } from '../net/sync.ts';
 
 export interface Link {
@@ -115,7 +115,7 @@ export class GuestSession {
   /** 전체 상태로 갈아 끼웠다: 다음 예측에서 사라진 것을 연출하지 않는다 */
   private quiet = false;
   /** 상대 캐릭터: 확정된 틱의 실제 위치를 고르게 틀어 준다 (예측하지 않는다) */
-  readonly track = new RemoteTrack();
+  readonly track: RemoteTrack;
   /** 이번 update 에서 틱을 돌린 시각 */
   private ranAt = 0;
   /** 방장이 마지막으로 쓴 내 q (추정) */
@@ -126,7 +126,8 @@ export class GuestSession {
   /** 내 입력을 보낸다 (판이 끝나면 끈다) */
   sending = true;
 
-  constructor(private link: Link, readonly runId: string, readonly run: Run, readonly me: number, private now: () => number = () => performance.now()) {
+  constructor(private link: Link, readonly runId: string, readonly run: Run, readonly me: number, private now: () => number = () => performance.now(), remote?: RemoteCfg) {
+    this.track = new RemoteTrack(remote);
     this.lastAt = now();
     run.record = false;
     this.view = new Run(structuredClone(run.s));

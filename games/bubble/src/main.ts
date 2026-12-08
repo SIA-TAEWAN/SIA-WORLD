@@ -622,7 +622,7 @@ function duoProbe(duo: DuoGame): Record<string, unknown> {
   const fs = frameStats();
   const o: Record<string, unknown> = { tick: c.run.n, ps: c.run.paused ? 1 : 0, fs: fs.slow, fmax: fs.max, rd: c.run.s.round };
   const g = duo.guest;
-  if (g) Object.assign(o, { vn: g.view.n, skip: g.skips, back: g.backs, desync: g.desyncs, dly: Math.round(g.track.delay * 10) / 10, stall: g.track.stalls, pmax: Math.round(g.predictMax * 10) / 10 });
+  if (g) Object.assign(o, { vn: g.view.n, skip: g.skips, back: g.backs, desync: g.desyncs, dly: Math.round(g.track.delay * 10) / 10, lag: Math.round(g.track.lag * 10) / 10, stall: g.track.stalls, pmax: Math.round(g.predictMax * 10) / 10 });
   if (duo.host) Object.assign(o, { q: duo.host.queue.size, drain: duo.host.queue.drained });
   return o;
 }
@@ -646,7 +646,7 @@ function watchDuo() {
   if (duo.host) diag.peak('q', duo.host.queue.size);
   if (!here) diag.peak('gone', 1);
   const hq = duo.host ? ` 손님줄=${duo.host.queue.size} 줄임=${duo.host.queue.drained}` : '';
-  debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm}${hq} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
+  debugLine(`${duo.role} 끊긴화면 8초=${fs.slow}/${fs.max}ms 판전체=${frameRun.slow}/${Math.round(frameRun.max)}ms${pm}${hq} here=${here} p2p=${room?.direct ?? '-'} fast=${room?.fast() ?? '-'} heard=${Math.round((duo.host ?? duo.guest)?.lastHeard() ?? -1)}ms n=${cur.run.n} paused=${cur.run.paused}${duo.guest ? ` 1P늦춤=${duo.guest.track.delay.toFixed(1)}/${duo.guest.track.lag.toFixed(1)}틱 멈춤=${duo.guest.track.stalls} 다시맞춤=${duo.guest.desyncs}` : ''}`);
   if (duo.role === 'host') {
     if (duo.lost) { if (cur.run.paused) duo.host!.hold(); return; }
     // 손님 Realtime 이 잠깐 다시 이어지는 동안 Presence 에서 빠져도, 소식(입력)이 오고 있으면 4초는 기다린다 (손님 쪽과 같은 여유)
