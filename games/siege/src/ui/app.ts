@@ -708,7 +708,7 @@ export function startApp(o: AppOpts) {
         maybeRematch();
       } else if (m.t === 'emo' && !playing) {
         const p = r.peer();
-        if (p) toast(`${p.name}: ${EMOTES[Number(m.e)] ?? ''}`, 1200);
+        if (p) toast(`${p.name}: ${EMOTES[Number(m.e)] ?? ''}`, 1200, true);
       } else if (m.t === 'bye' && !playing) renderRoom();
     }));
     renderRoom();

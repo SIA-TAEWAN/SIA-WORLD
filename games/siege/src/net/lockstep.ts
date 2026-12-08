@@ -10,7 +10,7 @@
  *   f 가 내가 아는 끝보다 뒤면(사이가 빠짐) 그 메시지는 버린다 — 다음 메시지가 f 를 앞으로 당겨 다시 보낸다.
  * 해시 'h': { t:'h', m, k: 틱, v: hashState } — 100틱마다. 어긋나면 그 판은 무효.
  */
-import type { Input, InputKind, Side } from '../rules.ts';
+import { END_TICKS, type Input, type InputKind, type Side } from '../rules.ts';
 
 export type WireInput = [number, string, number?];
 export interface LsMsg {
@@ -166,8 +166,10 @@ export class Lockstep {
 
   /** 두 쪽 입력 전부 (틱 순서, endTick 까지) — siege-finish 에 보낸다. 두 기기가 같은 목록을 만든다 */
   log(endTick: number): Input[] {
+    // 4:00 에 끝난 판은 endTick = END_TICKS 다. 그 틱의 입력은 적용되지 않고 replay 가 'past end' 로 거절하니 뺀다
+    const last = Math.min(endTick, END_TICKS - 1);
     // 틱 → 편 → 그 편에서 넣은 순서 (두 기기가 같은 목록을 만들게)
-    const tag = (list: Input[]) => list.map((x, n) => ({ x, n })).filter((o) => o.x[0] <= endTick);
+    const tag = (list: Input[]) => list.map((x, n) => ({ x, n })).filter((o) => o.x[0] <= last);
     return [...tag(this.mine), ...tag(this.theirs)]
       .sort((a, b) => a.x[0] - b.x[0] || a.x[1] - b.x[1] || a.n - b.n)
       .map((o) => o.x);

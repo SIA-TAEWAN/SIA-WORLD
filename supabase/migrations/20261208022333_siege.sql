@@ -326,7 +326,7 @@ language plpgsql security definer set search_path = public as $$
 declare
   ru public.siege_runs; k jsonb := public._siege_const(); e jsonb := k->'econ';
   w int; st int; tk int; win boolean; reg int; sub int; prev int; fc boolean := false; ns int := 0; c int;
-  newhero text; got boolean; f text; cx jsonb; cnew text[] := '{}'; p public.siege_profiles;
+  newhero text; got boolean; quick boolean; f text; cx jsonb; cnew text[] := '{}'; p public.siege_profiles;
 begin
   select * into ru from public.siege_runs where id = p_run for update;
   if ru.id is null then raise exception 'no run'; end if;
@@ -356,6 +356,9 @@ begin
   if win and fc then c := c + (e->>'firstBase')::int + (e->>'firstPerRegion')::int * (reg - 1); end if;
   if win then c := c + (e->>'newStar')::int * ns; end if;
   c := (c * (100 + (e->>'coinUpgradePct')::int * coalesce((ru.upgrades->>'coin')::int, 0))) / 100;
+  -- 30초(600틱) 안에 그만둔 판은 엽전 · 해피코인 없음 (시작 → 바로 그만두기로 모으지 못하게)
+  quick := not win and (p_result->>'quitBy') = '0' and coalesce((p_result->>'ticks')::int, 0) < 600;
+  if quick then c := 0; end if;
 
   -- 보스 성을 처음 깨면 그 지역 영웅
   if win and fc and sub = 3 then
@@ -385,7 +388,7 @@ begin
     updated_at = now()
   where user_id = ru.user_id;
   update public.siege_runs set done = true, finished_at = now(), winner = w, stars = st, coins = c, result = p_result where id = ru.id;
-  got := public._grant_sia_coin(ru.user_id, 'siege', 'run:' || ru.id::text);
+  got := case when quick then false else public._grant_sia_coin(ru.user_id, 'siege', 'run:' || ru.id::text) end;
   return jsonb_build_object('ok', true, 'winner', w, 'stars', st, 'newStars', ns, 'coins', c, 'firstClear', fc,
     'unlocked', newhero, 'codexNew', to_jsonb(cnew), 'gotCoin', got, 'state', public._siege_state(ru.user_id));
 end $$;

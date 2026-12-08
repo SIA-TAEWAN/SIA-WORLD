@@ -94,6 +94,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     let lastHitSnd = 0;
     let muteEmo = false;
     let lastEmo = 0;
+    let peerGone = false;
     const cleanups: (() => void)[] = [];
 
     // ---------- HUD ----------
@@ -537,7 +538,9 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
             const left = Math.ceil((PEER_TIMEOUT_MS - silent) / 1000);
             wait.textContent = silent > 3000 ? `상대를 기다리는 중… ${Math.max(0, left)}초 뒤 내 승리` : '상대를 기다리는 중…';
           } else wait.classList.add('hidden');
-          if (silent > PEER_TIMEOUT_MS && !ls.quitting) {
+          // 한 번만 (같은 프레임에 판이 끝났거나 이미 넣었으면 다시 넣지 않는다)
+          if (silent > PEER_TIMEOUT_MS && !ls.quitting && !peerGone && !ended) {
+            peerGone = true;
             ls.forfeitPeer();
             toast('상대의 연결이 끊겨 내 승리예요', 2500);
           }

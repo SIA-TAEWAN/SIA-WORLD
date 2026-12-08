@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Lockstep, type LsMsg } from '../src/net/lockstep.ts';
-import { Rng, SiegeAi, createSim, hashState, replay, stepSim, type MatchConfig, type Side, type Sim } from '../src/rules.ts';
+import { END_TICKS, Rng, SiegeAi, createSim, hashState, replay, stepSim, type MatchConfig, type Side, type Sim } from '../src/rules.ts';
 
 const CFG: MatchConfig = {
   mode: 'pvp',
@@ -71,6 +71,23 @@ describe('락스텝', () => {
     expect(sim.over).toBe(true);
     expect(sim.winner).toBe(0);
     expect(replay(CFG, a.log(sim.endTick)).winner).toBe(0);
+  });
+
+  it('4:00 시간 끝 판: 마지막 틱(END_TICKS)에 넣은 입력은 기록에서 빠져 replay 가 거절하지 않는다', () => {
+    const a = new Lockstep(0, 'm', 0);
+    const sim = createSim(CFG);
+    // 상대는 아무것도 안 하고 끝까지 정해 둔 것으로
+    a.receive({ t: 'ls', m: 'm', f: 0, h: END_TICKS + 20, a: 0, i: [] }, 0);
+    while (!sim.over) {
+      // 마지막 몇 틱에 누른 입력은 tick + delay = END_TICKS 이상에 들어간다
+      if (sim.tick === END_TICKS - a.delay) a.push('jar');
+      a.advance(sim.tick);
+      stepSim(sim, a.inputsAt(sim.tick));
+    }
+    expect(sim.endTick).toBe(END_TICKS);
+    const log = a.log(sim.endTick);
+    expect(log.every((x) => x[0] < END_TICKS)).toBe(true);
+    expect(() => replay(CFG, log)).not.toThrow();
   });
 
   it('해시가 어긋나면 desync', () => {

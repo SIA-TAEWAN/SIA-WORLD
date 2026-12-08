@@ -9,9 +9,11 @@ export const $ = (id: string): HTMLElement => {
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 let toastT = 0;
-export function toast(text: string, ms = 1800) {
+/** nobrand: 다른 사람 닉네임이 든 글 — shared/brand.js 가 '시아'를 내 닉네임으로 바꾸지 않게 */
+export function toast(text: string, ms = 1800, nobrand = false) {
   if (!text) return;
   const el = $('toast');
+  el.toggleAttribute('data-nobrand', nobrand);
   el.textContent = text;
   el.classList.add('on');
   clearTimeout(toastT);

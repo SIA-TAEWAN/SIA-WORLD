@@ -4,7 +4,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Structure
 
-- `games/siege` (dev port 5312) — 시아공성전, 가로본능 lane siege battle: my castle on the left, the opponent's on the right, summoned zodiac heroes walk along one lane (ground + air layers) and fight. Solo = 12 regions × 3 stages against a yokai castle; 1:1 = friend room / quick match / AI practice (lockstep, inputs only).
+- `games/siege` (dev port 5316) — 시아공성전, 가로본능 lane siege battle: my castle on the left, the opponent's on the right, summoned zodiac heroes walk along one lane (ground + air layers) and fight. Solo = 12 regions × 3 stages against a yokai castle; 1:1 = friend room / quick match / AI practice (lockstep, inputs only).
 - **Rules live once in `supabase/functions/_shared/siege/`** (pure TS, 20 ticks/s integer engine, seeded `Rng`, `.ts` imports; only `+ − × ÷ Math.floor/min/max/abs/imul`, so iPhone Safari, Chrome and Deno agree bit for bit). The browser (`src/rules.ts` re-exports it), the Edge Function `siege-finish` and `scripts/balance.ts` all import the same files.
   - `data.ts` — every number: `SIEGE_RULES`, time/lane constants, energy `JAR` (5 levels), `DRUM`, `CASTLE`, `HEROES` (13, Korean names, cost / cooldown / hp / atk / range / speed / special flags, role, strong/weak, unlock), `FOES` (9 yokai, art `games/defense/public/art/e-<id>.png`), `BOSSES` (12, `b-<id>.png`), `REGIONS`, `STAGE_POW` (per-stage yokai power, calibrated) + `STAGE_TUNE` → `STAGES` (36), growth (`LEVEL_PCT`, `UPGRADE_PCT`), `ECON` + `levelCost` / `upgradeCost` / `soloCoins`, `TIERS` / `tierOf`.
   - `sim.ts` — `createSim` / `stepSim` / `hashState` / `resultOf`, the yokai director (solo side 1), all combat. Top comment lists the order of one tick.
@@ -89,7 +89,7 @@ HEROES / HERO / HERO_IDS / START_HEROES / REGION_UNLOCK, FOES / FOE / FOE_ORDER,
 
 ## Commands
 
-- `npm test` (vitest, ~10 s), `npx tsc --noEmit -p .`, `npm run balance`, `npm run dev` (port 5312, once the screens exist; `?local=1`, `&stage=`, `&lv=`, `&ai=` per PRD).
+- `npm test` (vitest, ~10 s), `npx tsc --noEmit -p .`, `npm run balance`, `npm run dev` (port 5316, once the screens exist; `?local=1`, `&stage=`, `&lv=`, `&ai=` per PRD).
 - Performance: a full 4-minute replay takes ~40 ms in Node on the dev machine (`tests/replay.test.ts` asserts < 1 s, also for a both-sides rat flood).
 
 ## Server
