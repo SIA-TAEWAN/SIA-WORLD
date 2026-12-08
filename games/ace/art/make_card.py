@@ -30,7 +30,7 @@ def cloud(cx, cy, s):
 cloud(90, 300, 46); cloud(560, 330, 40); cloud(150, 80, 30)
 
 def paste(name, w, cx, cy, rot=0):
-    im = Image.open(ART / f'{name}.png').convert('RGBA')
+    im = Image.open(ART / f'{name}.webp').convert('RGBA')
     im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
     if rot:
         im = im.rotate(rot, resample=Image.BICUBIC, expand=True)

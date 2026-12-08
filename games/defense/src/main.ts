@@ -190,6 +190,8 @@ async function start() {
   // 시아디펜스에서 해피코인으로 연 추가 캐릭터(고양이, 게임마다 따로): 프로필을 읽기 전에 (cleanProfile 이 이 목록으로 p.unlocked 를 만든다).
   // 테스트 모드는 로그인이 없으니 열린 것으로 (&cat=0 이면 잠긴 모습, 열기 버튼은 서버 없이 바로 열린다)
   let owned: string[] = [];
+  /** 연 목록 · 구매 조건 읽기 (cleanProfile 이 쓰므로 프로필을 읽기 전에 끝나야 한다) */
+  let ownedJob: Promise<void> = Promise.resolve();
   /** 연 목록을 바꾸고 화면에 반영한다 (열린 캐릭터가 달라졌을 때만 다시 그린다) */
   const applyOwned = (list: string[]) => {
     owned = list;
@@ -213,9 +215,6 @@ async function start() {
       return true;
     };
   } else {
-    // 처음에 못 읽으면 잠긴 것으로 시작한다 (서버도 판 시작 때 다시 본다)
-    owned = (await loadOwnedCharacters()) ?? [];
-    setOwnedExtras(owned);
     // 구매 조건 진행 (잠겨 있을 때만 묻는다. 못 읽으면 기기의 프로필로 본다). 값이 바뀌면 떠 있는 화면(출전 준비의 조건 글·열기 버튼)을 다시 그린다
     const loadProgress = async () => {
       if (!EXTRAS.some((id) => !owned.includes(id))) return;
@@ -225,7 +224,13 @@ async function start() {
       extraShop.progress = { have: p.have, need: p.need };
       if (before?.have !== p.have || before?.need !== p.need) setProfile(state.profile);
     };
-    await loadProgress();
+    // 연 목록 · 구매 조건은 아래의 접속(api · 접속 인원 채널)과 함께 묻고, 프로필을 읽기 전에 기다린다 (차례로 묻던 왕복 시간을 줄인다).
+    // 처음에 못 읽으면 잠긴 것으로 시작한다 (서버도 판 시작 때 다시 본다)
+    ownedJob = (async () => {
+      owned = (await loadOwnedCharacters()) ?? [];
+      setOwnedExtras(owned);
+      await loadProgress();
+    })().catch(() => {});
     extraShop.buy = async (id: CharId) => {
       const { r, msg } = await buyCharacter(id);
       toast(msg, 2800);
@@ -242,7 +247,8 @@ async function start() {
     // 다른 기기에서 열었으면 화면이 다시 보일 때 반영한다. 못 읽었으면(null) 가진 목록을 그대로 둔다
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
-      void loadOwnedCharacters(true).then((list) => {
+      // 처음 읽기가 끝나기 전에는 그쪽이 읽는다 (늦게 온 처음 답이 새 목록을 덮지 않게)
+      void ownedJob.then(() => loadOwnedCharacters(true)).then((list) => {
         if (list) applyOwned(list);
       });
       void loadProgress();
@@ -276,6 +282,7 @@ async function start() {
       lobby = null;
     }
   }
+  await ownedJob;
   // 프로필(엽전·별·레벨·강화·해금). 못 읽으면 처음 상태로 플레이는 할 수 있다 (그 판은 기록되지 않는다)
   try {
     if (!api) throw new Error('no api');

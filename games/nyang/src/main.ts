@@ -20,6 +20,8 @@ async function start() {
   app.innerHTML = '<div class="connecting">고양이에게 가는 중…</div>';
   // 개발용: ?local=1&gallery=1 → 털 색 × 자세 그림 확인
   if (LOCAL_MODE && new URLSearchParams(location.search).get('gallery') === '1') return showGallery(app);
+  // 효과음 모듈(shared/sound.js)은 로그인 확인과 동시에 받아 둔다 (아래 loadSound() 는 같은 약속을 다시 쓴다. 실패하면 거기서 다시 시도)
+  void loadSound().catch(() => undefined);
   let user: WorldUser | null = null;
   try {
     if (!LOCAL_MODE) {

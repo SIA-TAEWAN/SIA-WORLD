@@ -16,6 +16,15 @@ function message(html: string) {
 
 async function start() {
   message('<div class="spinner"></div><p>불러오는 중…</p>');
+  // 카드 틀·지도 칸 그림 · 글꼴은 로그인과 상관없어서 로그인 확인과 동시에 받기 시작한다 (아래에서 기다림)
+  const uiArt = preloadUi();
+  const font = (async () => {
+    try {
+      await Promise.race([document.fonts.load('20px Jua'), new Promise((r) => setTimeout(r, 2500))]);
+    } catch {
+      /* 글꼴 없이도 된다 */
+    }
+  })();
   let user: WorldUser | null = null;
   try {
     if (!LOCAL_MODE) {
@@ -31,14 +40,8 @@ async function start() {
         return;
       }
     }
-    // 글꼴이 준비된 뒤에 캔버스 글자를 그린다
-    try {
-      await Promise.race([document.fonts.load('20px Jua'), new Promise((r) => setTimeout(r, 2500))]);
-    } catch {
-      /* 글꼴 없이도 된다 */
-    }
-    // 카드 틀·지도 칸 그림 (못 읽으면 코드 그림)
-    await preloadUi();
+    // 글꼴이 준비된 뒤에 캔버스 글자를 그린다 · 카드 틀·지도 칸 그림 (못 읽으면 코드 그림)
+    await Promise.all([font, uiArt]);
     boot(user);
   } catch {
     const app = message(`HAPPY WORLD에 연결하지 못했어요.<br/>인터넷 연결을 확인하고 다시 시도해 주세요.<br/><br/>

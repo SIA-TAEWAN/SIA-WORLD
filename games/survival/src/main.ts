@@ -105,6 +105,14 @@ async function start() {
   const api = state.api;
   // 보류했던 결과가 나중에(판 시작 직전·저장 성공 직후) 올라가면 새 프로필을 화면에 반영한다
   if (api) api.onProfile = setProfile;
+  // 프로필(엽전·강화·해금·도감)은 접속 인원 확인(채널 입장 + 잠깐 기다림)과 함께 읽는다 (차례로 하면 그만큼 첫 화면이 늦다).
+  // 지난번에 올리지 못한 판 결과가 있으면 먼저 다시 보낸다
+  const profileTask = (async () => {
+    if (!api) throw new Error('no api');
+    const sent = await api.resend().catch(() => 0);
+    return { sent, profile: await api.loadProfile() };
+  })();
+  profileTask.catch(() => undefined); // 정원이 차서 끝날 때 처리되지 않은 실패로 남지 않게
   if (api) {
     // 접속 인원 채널: 정원(최대 30명)을 확인한다. 게임을 하는 동안에도 채널에 남아 있는다
     // 테스트 모드에서는 ?lobbymax=2 처럼 정원을 줄여 볼 수 있다
@@ -126,12 +134,10 @@ async function start() {
       return;
     }
   }
-  // 프로필(엽전·강화·해금·도감). 못 읽으면 처음 상태로 플레이는 할 수 있다 (그 판은 기록되지 않는다)
+  // 프로필을 못 읽으면 처음 상태로 플레이는 할 수 있다 (그 판은 기록되지 않는다)
   try {
-    if (!api) throw new Error('no api');
-    // 지난번에 올리지 못한 판 결과가 있으면 먼저 다시 보낸다
-    const sent = await api.resend().catch(() => 0);
-    setProfile(await api.loadProfile());
+    const { sent, profile } = await profileTask;
+    setProfile(profile);
     profileOk = true;
     if (sent > 0) toast(`지난번에 올리지 못한 결과 ${sent}판을 올렸어요`, 3200);
   } catch {

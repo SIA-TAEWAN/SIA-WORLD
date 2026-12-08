@@ -103,6 +103,10 @@ def wide(name, out, w, h, colors=256):
         y = (src.height - ch) // 2
         src = src.crop((0, y, src.width, y + ch))
     im = src.resize((w, h), Image.LANCZOS)
+    if out.endswith('.webp'):
+        # 메인 · 지도 그림: 불투명 사진풍이라 webp 가 256색 PNG 의 절반 크기
+        im.save(out, 'WEBP', quality=88, method=6)
+        return out
     im.quantize(colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(out, optimize=True)
     return out
 
@@ -116,8 +120,8 @@ if __name__ == '__main__':
         made.append((name, tile(name, base, keep)))
     a, b = slots()
     made += [('slot', a), ('slotOn', b)]
-    made.append(('main', wide('main', os.path.join(OUT, 'main.png'), 540, 960)))
-    made.append(('map', wide('map', os.path.join(OUT, 'map.png'), 960, 400)))
+    made.append(('main', wide('main', os.path.join(OUT, 'main.webp'), 540, 960)))
+    made.append(('map', wide('map', os.path.join(OUT, 'map.webp'), 960, 400)))
     total = 0
     for name, out in made:
         total += os.path.getsize(out)

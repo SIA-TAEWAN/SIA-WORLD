@@ -1,6 +1,6 @@
 /**
  * 잡몹 그림 묶음 (2026-11-30). 판정 · 체력은 그대로, 그림만 스테이지 지역에 맞춘다.
- * 그림: public/art/enemy-small-<look>.png · enemy-medium-<look>.png (art/build.py 의 enemies-s · enemies-m 시트)
+ * 그림: public/art/enemy-small-<look>.webp · enemy-medium-<look>.webp (art/build.py 의 enemies-s · enemies-m 시트)
  */
 export type SmallLook = 'sea' | 'forest' | 'sky' | 'sand' | 'fire' | 'castle';
 export type MediumLook = 'sea' | 'forest' | 'sky' | 'sand' | 'fire';

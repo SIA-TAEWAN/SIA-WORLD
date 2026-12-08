@@ -301,6 +301,10 @@ def floor(name):
     return small
 
 
+def ext(name):
+    return 'webp' if name in WIDE else 'png'
+
+
 def main():
     ids = dict(line.rstrip('\n').split('\t') for line in open(os.path.join(HERE, 'ids.tsv'), encoding='utf-8') if line.strip())
     made = {}
@@ -349,7 +353,8 @@ def main():
     for name, (w, h) in WIDE.items():
         if not os.path.exists(raw(name)):
             continue
-        save(wide(Image.open(raw(name)), w, h), os.path.join(OUT, name + '.png'), Image.Quantize.MEDIANCUT, Image.Dither.FLOYDSTEINBERG)
+        # 불투명 큰 그림은 webp (256색 png 보다 3분의 1 크기 · src/assets.ts 의 WEBP_ART 와 같은 목록)
+        wide(Image.open(raw(name)), w, h).convert('RGB').save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=88, method=6)
         made[name] = (name, f'{w}x{h}')
     assets = []
     if os.path.exists(raw('main')):
@@ -357,7 +362,7 @@ def main():
         assets.append({'asset_id': ids['main'], 'sha12': sha12(raw('main')), 'label': '로비 카드 → shared/images/card-finger.png (640x400, main 과 같은 그림을 16:10 으로 자름)'})
         print('로비 카드: shared/images/card-finger.png (640x400)')
     for out_name, (src_name, note) in made.items():
-        assets.append({'asset_id': ids[src_name], 'sha12': sha12(raw(src_name)), 'label': f'{out_name} → public/art/{out_name}.png ({note})'})
+        assets.append({'asset_id': ids[src_name], 'sha12': sha12(raw(src_name)), 'label': f'{out_name} → public/art/{out_name}.{ext(out_name)} ({note})'})
     refs = os.path.join(HERE, 'refs.tsv')
     if os.path.exists(refs):
         for line in open(refs, encoding='utf-8'):
@@ -370,7 +375,7 @@ def main():
     open(MANIFEST, 'a', encoding='utf-8').write('\n')
     names = sorted(made)
     print(f'만듦 {len(names)}장:', ', '.join(names))
-    total = sum(os.path.getsize(os.path.join(OUT, n + '.png')) for n in names)
+    total = sum(os.path.getsize(os.path.join(OUT, f'{n}.{ext(n)}')) for n in names)
     print(f'합계 {total / 1024:.0f} KB')
 
 

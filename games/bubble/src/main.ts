@@ -893,8 +893,9 @@ function leaveResult() {
 
 async function refreshInfo() {
   try {
-    info = await api.state();
-    if (!api.local) { const owned = await loadOwnedCharacters(true); if (owned) catOwned = owned.includes('cat'); }
+    const [st, owned] = await Promise.all([api.state(), api.local ? Promise.resolve(null) : loadOwnedCharacters(true)]);
+    info = st;
+    if (owned) catOwned = owned.includes('cat');
     const pill = document.querySelector('.topbar .coin');
     if (pill) pill.textContent = `🪙 ${info.siaCoins.toLocaleString()}`;
   } catch { /* 다음에 */ }
@@ -918,7 +919,34 @@ function localMe(): { id: string; name: string } {
   return { id, name: `테스트${parseInt(id.slice(-3), 36) % 100}` };
 }
 
+/**
+ * 글꼴 → Phaser → 그림 불러오기(BootScene). 로그인 · 서버 확인과 동시에 시작한다 — 차례로 하면 서버 왕복이 끝난 뒤에야
+ * 그림(캐릭터 시트 · 배경 · 요괴)을 받기 시작해 첫 화면이 그만큼 늦었다.
+ */
+async function bootGame(): Promise<void> {
+  try { await Promise.race([document.fonts.load('28px Jua'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
+  game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    width: GAME_W * RES,
+    height: GAME_H * RES,
+    backgroundColor: '#4aa8ff',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    // 조작은 HTML 버튼 · 키보드(Input) 로만 받는다 (Phaser 손가락 좌표는 쓰지 않는다)
+    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+    render: { antialias: true, roundPixels: false },
+    scene: [BootScene, TitleScene, PlayScene],
+  });
+  await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
+}
+
+/** 들어가지 못하고 멈출 때(정원 · 연결 실패): 미리 띄운 Phaser(타이틀 장면)를 끈다 — 안내 뒤에서 계속 그리지 않게 */
+function stopBoot(booted: Promise<void>) {
+  void booted.then(() => { try { game.destroy(true); } catch { /* 이미 없음 */ } }, () => undefined);
+}
+
 async function start() {
+  const booted = bootGame();
   let channel: ChannelFactory;
   let who: { id: string; name: string };
   try {
@@ -935,6 +963,7 @@ async function start() {
       if (lobby?.full) {
         void lobby.leave();
         message(`지금은 시아보글에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
+        stopBoot(booted);
         return;
       }
       const { sb, url, key } = await worldSupabaseInfo();
@@ -943,34 +972,24 @@ async function start() {
       who = { id: me.userId, name: me.nickname };
       channel = (name, key) => new SupaChannel(sb, name, key);
     }
-    info = await api.state();
+    // 서로 기다릴 일이 없는 두 요청은 동시에
+    const [st, owned] = await Promise.all([api.state(), api.local ? Promise.resolve(null) : loadOwnedCharacters(true)]);
+    info = st;
     // 언제나 1지역부터 (2026-12-02). &region= 은 테스트 모드에서만
     region = LOCAL_MODE ? Math.min(LOCAL_REGION ?? 1, info.unlockedRegion) : 1;
-    if (!api.local) { const owned = await loadOwnedCharacters(true); catOwned = !!owned?.includes('cat'); }
+    if (!api.local) catOwned = !!owned?.includes('cat');
   } catch (e) {
     message(`HAPPY WORLD에 연결하지 못했어요.<br/>${e instanceof ApiError ? esc(reasonText(e)) : '인터넷 연결을 확인하고 다시 시도해 주세요.'}<br/><br/>
       <button class="btn primary" id="retry" type="button">다시 시도</button> <a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
     document.getElementById('retry')?.addEventListener('click', () => location.reload());
+    stopBoot(booted);
     return;
   }
   duoUi = createDuoUi({
     me: who, api, channel, info: () => info, isOpen, pick: () => pick, setPick: (id) => { pick = id; }, setMenu, topbar, sfx,
     showTitle: () => { showTitle(); }, lockedInfo, beginGame: beginDuo, enterLandscape, jump: LOCAL_MODE ? LOCAL_ROUND : null, startRegion: LOCAL_MODE ? (LOCAL_REGION ?? 1) : 1,
   });
-  try { await Promise.race([document.fonts.load('28px Jua'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
-  game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: 'game',
-    width: GAME_W * RES,
-    height: GAME_H * RES,
-    backgroundColor: '#4aa8ff',
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    // 조작은 HTML 버튼 · 키보드(Input) 로만 받는다 (Phaser 손가락 좌표는 쓰지 않는다)
-    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    render: { antialias: true, roundPixels: false },
-    scene: [BootScene, TitleScene, PlayScene],
-  });
-  await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
+  await booted;
   // 화면을 돌리거나 주소창이 줄 때: 아이폰은 크기를 늦게 알려 줘서 바로 한 번 · 조금 뒤 두 번 더 맞춘다 (안 하면 위아래가 잘린 채 남는다)
   const refit = () => { try { game.scale.refresh(); } catch { /* 아직 없음 */ } };
   const refitSoon = () => { refit(); setTimeout(refit, 150); setTimeout(refit, 600); };

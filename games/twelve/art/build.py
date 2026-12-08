@@ -287,6 +287,10 @@ def scene(src, w, h, ax, ay):
 
 
 def save_scene(img, out):
+    # 게임 장면 그림(public/art/*.webp)은 webp 로 (같은 그림이 png 의 약 2/3 크기 — 2026-12-08 속도 개선). 로비 카드는 png 그대로
+    if out.endswith('.webp'):
+        img.convert('RGB').save(out, 'WEBP', quality=88, method=6)
+        return
     img.convert('RGB').quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).save(out, optimize=True)
 
 
@@ -347,9 +351,9 @@ def main():
     ids = dict(line.strip().split('\t') for line in open(os.path.join(HERE, 'ids.tsv'), encoding='utf-8') if '\t' in line)
     assets = []
 
-    def add(src_name, name, size, text, path=None):
-        out = path or os.path.join(OUT, name + '.png')
-        where = 'shared/images/card-twelve.png' if path else f'public/art/{name}.png'
+    def add(src_name, name, size, text, path=None, ext='png'):
+        out = path or os.path.join(OUT, f'{name}.{ext}')
+        where = 'shared/images/card-twelve.png' if path else f'public/art/{name}.{ext}'
         assets.append({'asset_id': ids[src_name], 'sha12': sha12(out), 'label': f'{name} → {where} ({size[0]}x{size[1]}) · {text}'})
 
     for name, (w, h) in SIZES.items():
@@ -457,8 +461,8 @@ def main():
     for name, (src_name, w, h, ax, ay, text) in SCENES.items():
         raw = os.path.join(RAW, src_name + '.png')
         if os.path.exists(raw):
-            save_scene(scene(Image.open(raw), w, h, ax, ay), os.path.join(OUT, name + '.png'))
-        add(src_name, name, (w, h), f'{text} ({MODEL} 16:9 를 자름)')
+            save_scene(scene(Image.open(raw), w, h, ax, ay), os.path.join(OUT, name + '.webp'))
+        add(src_name, name, (w, h), f'{text} ({MODEL} 16:9 를 자름)', ext='webp')
     raw = os.path.join(RAW, 'card.png')
     if os.path.exists(raw):
         save_scene(scene(Image.open(raw), *CARD_BOX), CARD)

@@ -996,7 +996,8 @@ export class VillageScene extends Phaser.Scene {
   /** 하늘 색 · 등불 (200ms 마다). 등불은 하나씩 조금씩 다르게 깜박인다 */
   private updateSky() {
     const sky = skyAt(this.hooks.hour());
-    this.tint.setFillStyle(sky.color, sky.alpha);
+    // 낮(진하기 0 = 흰색 곱하기)에는 아무것도 바뀌지 않으니 그리지 않는다 (화면 가득한 곱하기 사각형 · 섞기 모드 바꿈이 매 프레임 빠진다)
+    this.tint.setFillStyle(sky.color, sky.alpha).setVisible(sky.alpha > 0);
     this.glowLevel = sky.glow;
     const on = sky.glow > 0.02;
     const t = this.time.now / 600;

@@ -18,23 +18,33 @@ applySavedTheme();
 async function start() {
   let user: WorldUser | null = null;
   try {
+    let lobbyP: ReturnType<typeof enterLobby> | null = null;
     if (!LOCAL_MODE) {
       const auth = await loadAuth();
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
-      // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
-      const lobby = await enterLobby(user);
+      // 접속 인원 (로비에 보인다). 정원 확인(구독 + 0.9초 기다림)과 내 기록 읽기를 동시에 한다 — 정원이 차면 읽은 것은 버린다
+      lobbyP = enterLobby(user);
+    }
+    const startBoard = LOCAL_BIG ? BIG_START : undefined;
+    const uid = user?.userId ?? null;
+    const dataP = (async () => {
+      const api = await getApi(LOCAL_MODE, uid, LOCAL_SEED, LOCAL_COINS, startBoard);
+      // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
+      const [info, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
+      return { api, info, themes, missions };
+    })();
+    dataP.catch(() => {}); // 정원 확인을 기다리는 동안 실패해도 처리 안 된 거절로 보이지 않게 (아래 await 에서 그대로 잡힌다)
+    if (lobbyP) {
+      const lobby = await lobbyP;
       if (lobby?.full) {
         void lobby.leave();
         message(`지금은 시아스와이프에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
         return;
       }
     }
-    const startBoard = LOCAL_BIG ? BIG_START : undefined;
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null, LOCAL_SEED, LOCAL_COINS, startBoard);
-    // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
-    const [info, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
+    const { api, info, themes, missions } = await dataP;
     if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');

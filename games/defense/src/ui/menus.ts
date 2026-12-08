@@ -37,7 +37,7 @@ export function showMain() {
      <h1 class="logo">시아디펜스</h1>
      <p class="tagline">길목을 지켜 마을로 가는 요괴를 막아라!</p>
      <div class="hero">
-       <img class="hero-art" src="${artUrl('main')}" alt="" />
+       <img class="hero-art" src="${artUrl('main', 'webp')}" alt="" />
        <div class="hero-road"></div>
        <img class="hero-char c1" src="${zodiacFullUrl('tiger')}" alt="" />
        <img class="hero-char c2" src="${zodiacFullUrl('rabbit')}" alt="" />
@@ -116,7 +116,7 @@ function drawRegions(keepScroll: number | null) {
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 돌아가기</button><h2>지역 지도</h2><span class="spacer"></span></div>
      <div class="regions" id="regions">
-       <img class="map-art" src="${artUrl('map')}" alt="" onerror="this.remove()" />
+       <img class="map-art" src="${artUrl('map', 'webp')}" alt="" onerror="this.remove()" />
        ${REGIONS.map(card).join('')}
        <button class="region endless ${endless ? '' : 'closed'}" id="endless">
          <span class="region-face"><em>♾️</em></span>

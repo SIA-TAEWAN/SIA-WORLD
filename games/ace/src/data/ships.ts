@@ -5,7 +5,7 @@ export { SHIP_ORDER } from '../../../../supabase/functions/_shared/ace/ships.ts'
 export type { BombKind, ChargeKind, OptionKind, ShipId, ShotKind, ShotSpec } from '../../../../supabase/functions/_shared/ace/ships.ts';
 
 export interface Ship extends BaseShip {
-  /** 임시 그림 색 (몸통 · 날개). 받은 그림(public/art/ship-<id>.png)을 못 읽을 때만 */
+  /** 임시 그림 색 (몸통 · 날개). 받은 그림(public/art/ship-<id>.webp)을 못 읽을 때만 */
   color: [number, number];
 }
 const COLORS: Record<ShipId, [number, number]> = {

@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { artUrl, zodiacFaceUrl } from '../assets';
 import { hasArt } from '../scenes/art';
 import { LEADERS, ZODIAC_IDS, leaderOf, type LeaderId } from '../data/balance';
@@ -29,7 +29,6 @@ import { createRun, metersOf, progressOf, starsFor, type RunState, type SimEvent
 import { ApiError, type ChargeApi, type RunTicket, type StageTop, type StageTops } from '../net/api';
 import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { GameScene, H, W } from '../scenes/GameScene';
 import { TABLE } from '../theme';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
@@ -179,6 +178,8 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
     /* 저장 공간 없음: 이번 실행 동안만 기억 */
   }
   codex = createCodex(store, user?.userId ?? 'local');
+  // 가진 캐릭터(고양이)는 기록과 함께 묻는다 (서버 왕복 한 번을 줄인다. 못 읽으면 null 이라 던지지 않는다)
+  const ownedP = LOCAL_MODE ? null : loadOwnedCharacters();
   profile = await api.loadProfile();
   if (DEV_ALL) {
     // 개발용 ?local=1&all=1: 모든 스테이지·대장을 연 상태로 본다 (저장하지 않음)
@@ -186,7 +187,7 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
   }
   // 고양이(이 게임에서 해피코인으로 여는 대장): 들어올 때 한 번 (못 읽으면 잠긴 것으로 시작),
   // 다른 기기에서 열었을 수 있으니 화면이 다시 보이면 또 묻는다 (못 읽으면 가진 목록을 그대로 둔다)
-  applyOwned(LOCAL_MODE ? DEV_OWNED : ((await loadOwnedCharacters()) ?? []));
+  applyOwned(LOCAL_MODE ? DEV_OWNED : ((await ownedP) ?? []));
   if (!LOCAL_MODE) {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
@@ -207,6 +208,8 @@ export async function boot(a: ChargeApi, user: WorldUser | null) {
     .resend()
     .then(noteResent)
     .catch(() => null);
+  // 판 그리기(Phaser)는 메인 화면이 뜬 뒤 미리 받아 둔다 (시작 버튼을 누를 때 기다리지 않게)
+  setTimeout(() => void loadGameMods().catch(() => null), 1000);
 }
 
 /** 기기에 저장한 대장을 고를 수 있으면 그 대장으로 */
@@ -744,6 +747,23 @@ function showUpgrades() {
 // ---------- 게임 ----------
 
 let game: Phaser.Game | null = null;
+
+/**
+ * Phaser 와 판 장면은 첫 화면에 필요 없어서 따로 받는다 (첫 화면 번들이 가벼워진다).
+ * 메인 화면이 뜬 뒤 미리 받아 두고, 시작 버튼을 누르면 서버 요청과 함께 기다린다
+ */
+type GameMods = [typeof Phaser, typeof import('../scenes/GameScene')];
+let gameMods: Promise<GameMods> | null = null;
+function loadGameMods() {
+  // phaser 는 CommonJS 라 번들러가 default 로 감싼다 (없으면 모듈 그대로)
+  gameMods ??= Promise.all([
+    import('phaser').then((m) => (m as unknown as { default?: typeof Phaser }).default ?? (m as unknown as typeof Phaser)),
+    import('../scenes/GameScene'),
+  ]);
+  // 실패(통신 끊김)하면 다음에 다시 받는다
+  gameMods.catch(() => { gameMods = null; });
+  return gameMods;
+}
 let busy = false;
 /** 판을 시작하기 전 못 보낸 기록을 기다리는 최대 시간: 넘으면 보내기는 뒤에서 계속하고 판을 시작한다 */
 const RESEND_WAIT_MS = 4000;
@@ -776,7 +796,11 @@ export async function startGame(stage: StageDef, endless: boolean) {
   const fromBoot = !!app().querySelector('.connecting');
   // 개발용 ?all=1 은 기기에만 연 상태라 기록하지 않는다
   const wait = DEV_ALL ? null : waitBox('연결 중…');
+  const modsP = loadGameMods();
+  let mods: GameMods;
   try {
+    // 판 그리기 모듈을 먼저 받는다 (보통 메인 화면에서 미리 받아 두었다): 못 받으면 서버에 판을 열지 않는다
+    mods = await modsP;
     if (!DEV_ALL) {
       // 보관해 둔(못 보낸) 판을 먼저 보낸다: 새 판이 끝난 뒤에 보내면 서버가 시간이 겹친다(overlap)며 버린다.
       // 오래 걸리면 RESEND_WAIT_MS 만 기다리고, 남은 보내기는 뒤에서 마저 한다
@@ -827,12 +851,15 @@ export async function startGame(stage: StageDef, endless: boolean) {
   const meters = root.querySelector<HTMLElement>('#meters');
   const troops = root.querySelector<HTMLElement>('#troops')!;
   let hinted = false;
+  /** 지금 HUD 에 적힌 값 (같으면 다시 쓰지 않는다) */
+  const hud = { prog: '', meters: '', troops: troops.textContent ?? '' };
   let sent = false;
   /** 이번 판에서 도감에 새로 적힌 것 (결과 창에 알린다). 개발용 ?all=1 은 기록하지 않는다 */
   const newFoes: CodexId[] = [];
+  const [Phaser, { GameScene, H, W }] = mods;
   const scene = new GameScene();
   closeGame();
-  game = new Phaser.Game({
+  const g = new Phaser.Game({
     type: Phaser.AUTO,
     parent: root.querySelector<HTMLElement>('#game')!,
     width: W,
@@ -843,7 +870,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
     scene: [],
     banner: false,
   });
-  fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  game = g;
+  fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   const finish = async (s: RunState) => {
     if (sent) return null;
     sent = true;
@@ -876,7 +904,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
       return { result: null, note: null };
     }
   };
-  game.scene.add('game', scene, true, {
+  g.scene.add('game', scene, true, {
     run,
     log,
     hooks: {
@@ -887,9 +915,13 @@ export async function startGame(stage: StageDef, endless: boolean) {
         if (id && codex.add(id)) newFoes.push(id);
       },
       onFrame: (s: RunState) => {
-        if (prog) prog.style.width = `${Math.round(progressOf(s) * 100)}%`;
-        if (meters) meters.textContent = `${metersOf(s).toLocaleString()}m · 보스 ${s.bosses}`;
-        troops.textContent = `🪖 ${s.troops.toLocaleString()}`;
+        // 값이 바뀔 때만 DOM 을 고친다 (매 프레임 글자를 새로 넣으면 스타일 계산 · 공용 brand.js 의 MutationObserver 가 매번 돈다)
+        const p = `${Math.round(progressOf(s) * 100)}%`;
+        if (prog && p !== hud.prog) prog.style.width = hud.prog = p;
+        const m = meters ? `${metersOf(s).toLocaleString()}m · 보스 ${s.bosses}` : '';
+        if (meters && m !== hud.meters) meters.textContent = hud.meters = m;
+        const t = `🪖 ${s.troops.toLocaleString()}`;
+        if (t !== hud.troops) troops.textContent = hud.troops = t;
         // 배경음: 보스와 싸우는 동안 보스 곡 (끝없는 길은 보스를 쓰러뜨리면 다시 main)
         if (s.phase === 'boss') bgm('boss');
         else if (s.phase === 'run') bgm('main');

@@ -20,7 +20,7 @@
 - 축제 광장(r12)의 큰 북(그림 x 1345~1525)은 놀이의 빨간 튕기는 북과 헷갈려서, 배경 타일을 만들 때 옆 담장 · 나무(그림 x 1245~1345)와 그 좌우 뒤집기로 덮는다 (`regions.ts` 의 `cover`, `scene.ts` 의 `coverPart`, 가장자리는 흐리게 섞음). 공용 그림 파일은 그대로다.
 - 지도 카드(`.rpic`)도 같은 그림 (`background-size: auto 124%` 로 땅 띠를 숨김).
 
-## 시아산책 소품 (`public/art/`, SpriteCook, `spritecook-assets.json`)
+## 시아산책 소품 (`public/art/*.webp` — PNG 를 webp 품질 90 으로 바꿈, 크기 그대로; SpriteCook, `spritecook-assets.json`)
 
 - `drum` 240×146 · `drum-hit` 264×141 (튕긴 뒤 0.25초): 가죽 윗면이 그림 맨 위 = 판정 윗면, 폭 = 판정 + 8.
 - `vine-anchor` 440×206: 매듭(`VINE_KNOT` 45.5%, 80%)이 덩굴 뿌리. 그림 윗변 왼쪽(0~60px)으로 나가는 가지는 코드가 화면 위까지 같은 색 막대로 잇는다.

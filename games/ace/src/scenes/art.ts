@@ -87,7 +87,7 @@ function drawShip(x: CanvasRenderingContext2D, ship: Ship, face: CanvasImageSour
   x.restore();
 }
 
-/** 불러온 그림 (public/art/<name>.png → 텍스처 'img:<name>'). 못 불러왔으면 null → 코드 그림 */
+/** 불러온 그림 (public/art/<name>.webp → 텍스처 'img:<name>'). 못 불러왔으면 null → 코드 그림 */
 function loaded(scene: Phaser.Scene, name: string): HTMLImageElement | null {
   const k = 'img:' + name;
   if (!scene.textures.exists(k)) return null;
@@ -110,7 +110,7 @@ export function artHeight(scene: Phaser.Scene, name: string, w: number) {
   return Math.round(im ? (w * im.height) / im.width : w * 0.8);
 }
 
-/** 이 판에 필요한 그림 이름 (public/art/<name>.png). 없는 그림은 조용히 코드 그림 */
+/** 이 판에 필요한 그림 이름 (public/art/<name>.webp). 없는 그림은 조용히 코드 그림 */
 export function artFiles(ship: string, ground: string, bosses: BossArt[], looks: Looks) {
   const files = new Set([
     'ship-' + ship, 'enemy-carrier',

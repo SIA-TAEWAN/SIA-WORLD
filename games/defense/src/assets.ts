@@ -6,5 +6,5 @@ const worldRoot = () => new URL('../../', document.baseURI);
 export const zodiacFullUrl = (id: CharId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
 /** 캐릭터 얼굴 그림 (shared/images/zodiac/face, 십이지 12 + 고양이) */
 export const zodiacFaceUrl = (id: CharId) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
-/** 게임 그림 (public/art/<이름>.png, ASSETS.md) */
-export const artUrl = (name: string) => `${import.meta.env.BASE_URL}art/${name}.png`;
+/** 게임 그림 (public/art/<이름>.png, ASSETS.md. 메인 · 지도 그림은 webp) */
+export const artUrl = (name: string, ext: 'png' | 'webp' = 'png') => `${import.meta.env.BASE_URL}art/${name}.${ext}`;

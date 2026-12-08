@@ -60,7 +60,7 @@ export const GROUND_ART: Record<'grass' | 'stone' | 'plaza' | 'cloud' | 'roof', 
   cloud: { tile: 'ground-cloud', edge: 'ground-cloud-edge', surf: 5, k: 0.6, fill: '#C9DCEF' },
   roof: { tile: 'ground-roof', edge: 'ground-roof-edge', surf: 18, k: 0.75, fill: '#854719' },
 };
-export const walkArt = (k: WalkArt): string => new URL(`art/${k}.png`, document.baseURI).href;
+export const walkArt = (k: WalkArt): string => new URL(`art/${k}.webp`, document.baseURI).href;
 /** 덩굴 걸이 그림에서 덩굴이 매달리는 곳 (그림 크기에 대한 비율) */
 export const VINE_KNOT = { x: 0.455, y: 0.8 };
 

@@ -1,5 +1,5 @@
 /**
- * 그림 목록 (ASSETS.md). 시아열두길 art.ts 와 같은 방식: public/art/<이름>.png 로 넣고 여기 ART_FILES 에 이름을 적으면
+ * 그림 목록 (ASSETS.md). 시아열두길 art.ts 와 같은 방식: public/art/<이름>.png (큰 그림은 .webp — artExt) 로 넣고 여기 ART_FILES 에 이름을 적으면
  * 화면이 그 그림을 쓰고, 목록에 없거나 못 읽으면 코드 그림(또는 글자)으로 그린다. 파일이 없는 이름은 적지 않는다 (404 요청).
  * tests/art.test.ts 가 이 목록과 public/art 폴더가 같은지, 데이터의 그림 이름이 다 있는지 본다.
  */
@@ -56,6 +56,14 @@ export const ART_FILES: ReadonlySet<string> = new Set<string>([
   'map-nodes',
 ]);
 
+/**
+ * webp 로 바꾼 그림 (큰 배경·장면·틀 — PNG 보다 4~10배 작다). 나머지는 PNG 그대로:
+ * 작은 아이콘·요괴·시트는 webp 로 줄지 않고, 시아던전·시아마을(열린)·openvillage 서버 데이터가 이 폴더의 b-*-hit · e-* PNG 를 직접 쓴다.
+ */
+const WEBP_RE = /^(bg|ev|ending|finale|tile)-/;
+const WEBP_NAMES: ReadonlySet<string> = new Set(['story-4', 'shop', 'forge', 'card-frame', 'map-nodes', 'intent']);
+export const artExt = (name: string) => (WEBP_RE.test(name) || WEBP_NAMES.has(name) ? 'webp' : 'png');
+
 export const hasArt = (name: string | null | undefined): name is string => !!name && ART_FILES.has(name);
 
 declare const __CARD_BUILD__: string;
@@ -64,7 +72,7 @@ const VER = typeof __CARD_BUILD__ === 'string' ? __CARD_BUILD__ : 'dev';
 const BASE = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.BASE_URL : './';
 /** 그림 주소 (페이지 기준 전체 주소 — 배포 빌드는 base './' 라 상대 주소를 CSS 변수(--tile·--frame)에 넣으면 assets/ 기준으로 풀려 404) */
 export const artUrl = (name: string) => {
-  const rel = `${BASE}art/${name}.png?v=${VER}`;
+  const rel = `${BASE}art/${name}.${artExt(name)}?v=${VER}`;
   return typeof location !== 'undefined' ? new URL(rel, location.href).href : rel;
 };
 

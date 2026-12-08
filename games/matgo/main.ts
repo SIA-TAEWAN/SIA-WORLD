@@ -1051,10 +1051,19 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     planQuiet.clear();
   },
 
-  preload(scene) {
-    for (let m = 1; m <= 12; m++) scene.load.image(plantKey(m), plantUrl(m));
+  // 화투 그림만 미리 받는다. 코드로 그리는 대신 그림(hwatu: 12달 식물 · 십이지 전신)은 화투 그림을 못 받은 패가 있을 때만
+  // 같은 불러오기 안에서 더 받는다 (불러오기가 끝나기 전에 넣으므로 테이블을 그릴 때는 이미 있다). 예전에는 늘 받았다 (식물 12장 · 전신 12장)
+  lazyFullArt: true,
+  preload(scene, _avatarUrl, fullUrl) {
     for (const c of CARDS) scene.load.image(cardKey(c.id), cardUrl(c.id));
     scene.load.image(cardKey('back'), cardUrl('back'));
+    let fallbackArt = false;
+    scene.load.on('loaderror', (file: { key?: string }) => {
+      if (fallbackArt || !String(file?.key ?? '').startsWith('hw-')) return;
+      fallbackArt = true;
+      for (let m = 1; m <= 12; m++) scene.load.image(plantKey(m), plantUrl(m));
+      for (const a of ANIMAL_KEY) if (a) scene.load.image(`full-${a}`, fullUrl(a));
+    });
   },
 
   draw(t: Ctx) {
