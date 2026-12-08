@@ -4,7 +4,9 @@
  * walk_runs 에서 판(주인 · 아직 안 끝남 · 판 번호 · 씨앗)을 읽고 → 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/walk/verify.ts)
  * 결과(깸 · 점수 · 별 / 실패 · 거리)를 정한 뒤 → walk_finish_verified(service_role 만)로 진행 · 목숨 · 랭킹 · 해피코인을 저장한다.
  * 기록이 판이 끝나기 전에 멈추면 포기(실패)로 본다 — 포기도 이 함수로 보낸다 (해피코인 1개).
- * 출력: walk_finish_verified 의 결과 + { why, ticks, misses, gold, timeLeft } (152_walk.sql 맨 위 설명)
+ * 다시 돌리며 센 하루 미션 통계(_shared/walk/missions.ts)는 p_stats 로 넘긴다 (서버가 _mission_add('walk')).
+ * 오늘의 도전 판(walk_runs.daily, 끝없는 산책 + 그날 씨앗)도 같은 길: walk_finish_verified 가 갈래를 나눈다.
+ * 출력: walk_finish_verified 의 결과(+ daily · missions, 20261208*_walk_daily_missions.sql) + { why, ticks, misses, gold, timeLeft } (152_walk.sql 맨 위 설명)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -65,7 +67,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('walk_finish_verified', {
       p_user: userId, p_run: runId, p_result: v.result, p_score: v.score, p_stars: v.stars, p_ticks: v.ticks,
-      p_distance: v.distance, p_log: body.log,
+      p_distance: v.distance, p_log: body.log, p_stats: v.stats,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

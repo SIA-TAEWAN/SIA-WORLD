@@ -13,6 +13,8 @@ import { NO_INPUT } from '../src/game/sim';
 import { ACE_RULES, ReplayError, RunReplay, SERVER, type RunInfo, type RunJson } from '../../../supabase/functions/_shared/ace/replay.ts';
 import { VERIFY } from '../src/net/api';
 import { botPlay } from '../tests/bot';
+import { missionConst } from '../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, dailyShip, missionStats } from '../../../supabase/functions/_shared/ace/missions.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -54,6 +56,18 @@ console.log(`마이그레이션 적용 끝 (${migDir})`);
 // 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
 await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
+// 하루 미션 표 · 오늘의 도전 목록의 'ace' 는 공용 마이그레이션이 더한다 — 아직 없으면 이 검사 안에서만 더한다
+if ((await db.query(`select public._mission_const('ace') r`)).rows[0]?.r == null) {
+  const def = (await db.query(`select pg_get_functiondef('public._mission_const(text)'::regprocedure) d`)).rows[0] as Row;
+  await db.exec((def.d as string).replace(/\bend\s*\$function\$/, `when 'ace' then '${JSON.stringify(missionConst(MISSIONS))}'::jsonb end $function$`));
+  console.log("(_mission_const 에 'ace' 를 임시로 더함)");
+}
+if (!(await db.query(`select 'ace' = any (public._daily_games()) r`)).rows[0]?.r) {
+  const cur = (await db.query(`select public._daily_games() r`)).rows[0] as Row;
+  const list = [...(cur.r as string[]), 'ace'].map(g => `'${g}'`).join(',');
+  await db.exec(`create or replace function public._daily_games() returns text[] language sql immutable set search_path = public as $q$ select array[${list}]::text[] $q$`);
+  console.log("(_daily_games 에 'ace' 를 임시로 더함)");
+}
 
 let fails = 0;
 let checks = 0;
@@ -94,7 +108,7 @@ const backdate = (run: string, sec: number) => db.query(`update public.ace_runs 
 const oldCoins = (u: string) => db.query(`update public.sia_coin_logs set created_at = created_at - interval '1 minute' where user_id = $1`, [u]);
 
 /** Edge Function ace-finish 가 하는 일 (읽기 → 앞 상태에서 이어 돌리기 → 저장) */
-async function finish(user: string, runId: string, seq: number, log: string, final: boolean): Promise<{ ok?: any; error?: string }> {
+async function finish(user: string, runId: string, seq: number, log: string, final: boolean, oldFn = false): Promise<{ ok?: any; error?: string }> {
   const run = (await db.query('select * from public.ace_runs where id = $1', [runId])).rows[0] as Row | undefined;
   if (!run || run.user_id !== user) return { error: 'no run' };
   if (run.finished_at) return { error: 'already finished' };
@@ -109,7 +123,11 @@ async function finish(user: string, runId: string, seq: number, log: string, fin
     if (e instanceof ReplayError) return { error: 'bad log' };
     throw e;
   }
-  return svc('select public.ace_finish_verified($1, $2, $3, $4, $5, $6, $7, $8) r', [user, runId, seq, r.ticks, final ? null : r.toJSON(), log, final, r.result()]);
+  // oldFn = 옛 Edge Function (p_stats 없이 8개 이름 인자로 부른다 — 배포 중 SQL 이 먼저 올라간 사이)
+  if (oldFn) return svc('select public.ace_finish_verified(p_user => $1, p_run => $2, p_seq => $3, p_ticks => $4, p_state => $5, p_log => $6, p_final => $7, p_result => $8) r',
+    [user, runId, seq, r.ticks, final ? null : r.toJSON(), log, final, r.result()]);
+  return svc('select public.ace_finish_verified(p_user => $1, p_run => $2, p_seq => $3, p_ticks => $4, p_state => $5, p_log => $6, p_final => $7, p_result => $8, p_stats => $9) r',
+    [user, runId, seq, r.ticks, final ? null : r.toJSON(), log, final, r.result(), final ? missionStats(r.result()) : null]);
 }
 const infoOf = async (run: string): Promise<RunInfo> => {
   const r = (await db.query('select * from public.ace_runs where id = $1', [run])).rows[0] as Row;
@@ -195,6 +213,63 @@ ok(JSON.stringify(none.ok?.unlocked) === '[]', `새로 연 기체 없음 → [] 
 const st4 = (await call(b, `select public.ace_start('endless', 'normal', 'rat', 1) r`)).ok;
 await backdate(st4.run, 3600);
 ok((await finish(b, st4.run, 0, '0*' + (SERVER.chunkTicks + 1).toString(36), false)).error === 'bad log', '한 조각 한도 넘음 거절');
+
+// ---------------- 오늘의 도전 · 하루 미션 (20261208033418_ace_daily_missions.sql) ----------------
+const dd = await signUp('aced');
+const today = (await db.query(`select to_char(public._daily_day(), 'YYYY-MM-DD') d`)).rows[0].d as string;
+const dt = (await call(dd, 'select public.ace_daily_today() r')).ok;
+ok(dt?.day === today && dt?.ship === dailyShip(today) && dt?.best == null && dt?.total === 0, `ace_daily_today = TS dailyShip ${JSON.stringify(dt)}`);
+// SQL 기체 고르기 = TS (여러 날)
+const shipRows = (await db.query(`select to_char(d, 'YYYY-MM-DD') d, public._ace_daily_ship(d::date) s from generate_series('2026-12-01'::date, '2027-02-28'::date, '1 day') d`)).rows as Row[];
+ok(shipRows.every(x => x.s === dailyShip(x.d)), `_ace_daily_ship = dailyShip (${shipRows.length}일)`);
+ok(!!(await call(null, 'select public.ace_daily_start() r')).error, '로그인 없이 ace_daily_start 거절');
+// 새 사람(스테이지 0 깸)도 오늘의 도전은 할 수 있다 · 그날 모두 같은 씨앗
+const ds = (await call(dd, 'select public.ace_daily_start() r')).ok;
+const ds2 = (await call(a, 'select public.ace_daily_start() r')).ok;
+ok(typeof ds?.run === 'string' && ds.ship === dailyShip(today) && ds.day === today && ds.rules === ACE_RULES && ds.best == null, `ace_daily_start ${JSON.stringify(ds)}`);
+ok(ds2?.seed === ds?.seed && ds2?.ship === ds?.ship, '그날 모두 같은 씨앗 · 기체');
+const drow = (await db.query('select mode, difficulty, ship, daily from public.ace_runs where id = $1', [ds.run])).rows[0] as Row;
+ok(drow.mode === 'endless' && drow.difficulty === 'normal' && drow.ship === ds.ship && !!drow.daily, `오늘의 판 줄 ${JSON.stringify(drow)}`);
+// 판 하나: 가만히 있다 끝날 때까지
+const dInfo = await infoOf(ds.run);
+const d1 = new RunReplay(dInfo);
+while (d1.canStep && d1.ticks < 60 * 60 * 8) d1.step(NO_INPUT);
+const d1r = d1.result();
+await backdate(ds.run, d1r.ticks / 60 + 1);
+const dEnd = await finish(dd, ds.run, 0, '0*' + d1r.ticks.toString(36), true);
+ok(dEnd.ok?.daily?.day === today && dEnd.ok?.daily?.best === d1r.score && dEnd.ok?.daily?.place === 1 && dEnd.ok?.daily?.improved === true,
+  `오늘의 도전 기록 ${JSON.stringify(dEnd.ok?.daily ?? dEnd.error)}`);
+ok(dEnd.ok?.best === 0 && !(await as(dd, `select * from public.ace_records where user_id = $1`, [dd])).length, '오늘의 판은 모드 기록 · 랭킹에 없음');
+ok(((await db.query('select plays from public.ace_profiles where user_id = $1', [dd])).rows[0] as Row)?.plays === 0, '오늘의 판은 판 수(plays)에 없음');
+const dm = dEnd.ok?.missions;
+const runsRow = dm?.list?.find((m: Row) => m.stat === 'runs');
+ok(dm?.day === today && Array.isArray(dm?.list) && dm.list.length === 3 && (!runsRow || runsRow.have === 1), `하루 미션 진행 ${JSON.stringify(dm)}`);
+const gm = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'ace'`, [dd])).rows[0] as Row;
+ok(gm?.stats?.runs === 1 && gm?.stats?.kills === d1r.kills && gm?.stats?.score === d1r.score && gm?.stats?.time === d1r.seconds, `game_missions 통계 ${JSON.stringify(gm?.stats)}`);
+const mt = (await call(dd, `select public.mission_today('ace') r`)).ok;
+ok(mt?.day === today && mt?.list?.length === 3, `mission_today('ace') ${JSON.stringify(mt)}`);
+const dt2 = (await call(dd, 'select public.ace_daily_today() r')).ok;
+ok(dt2?.best === d1r.score && dt2?.place === 1 && dt2?.total === 1, `ace_daily_today 내 최고 ${JSON.stringify(dt2)}`);
+// 두 번째 판 (옛 Edge Function: p_stats 없이) — 점수가 같으면 improved 아님, 통계는 결과에서
+const ds3 = (await call(dd, 'select public.ace_daily_start() r')).ok;
+ok(ds3?.best === d1r.score, `다시 시작하면 오늘 최고가 온다 (${ds3?.best})`);
+await backdate(ds3.run, d1r.ticks / 60 + 1);
+const dEnd2 = await finish(dd, ds3.run, 0, '0*' + d1r.ticks.toString(36), true, true);
+ok(dEnd2.ok?.daily?.improved === false && dEnd2.ok?.daily?.best === d1r.score, `같은 점수 다시 → improved 아님 ${JSON.stringify(dEnd2.ok?.daily ?? dEnd2.error)}`);
+const gm2 = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'ace'`, [dd])).rows[0] as Row;
+ok(gm2?.stats?.runs === 2 && gm2?.stats?.total === d1r.score * 2 && gm2?.stats?.score === d1r.score, `옛 함수 판도 미션에 (runs 2) ${JSON.stringify(gm2?.stats)}`);
+// 싸우는 중에 그만둔 오늘의 판: 기록 · 미션 없음
+const ds4 = (await call(dd, 'select public.ace_daily_start() r')).ok;
+await backdate(ds4.run, 60);
+const dq = await finish(dd, ds4.run, 0, '0*' + (60).toString(36), true);
+ok(dq.ok?.final === true && dq.ok?.daily == null && dq.ok?.missions == null, `그만둔 오늘의 판 → 기록 · 미션 없음 ${JSON.stringify(dq.ok ?? dq.error)}`);
+// 보통 판(아케이드 · 끝없는 모드)도 판 끝에 미션
+ok(!!ef.ok?.missions && ef.ok.missions.day === today, `끝없는 모드 판 끝 → missions ${JSON.stringify(ef.ok?.missions)}`);
+ok(f1.ok?.missions?.day === today && c1.ok?.missions == null, '아케이드: 판 끝 조각에만 missions');
+const gma = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'ace'`, [a])).rows[0] as Row;
+ok(gma?.stats?.clears === 1 && gma?.stats?.bosses === 1 && gma?.stats?.runs === 1, `아케이드 미션 통계 (스테이지 1 깸, 그만둔 판 빼고) ${JSON.stringify(gma?.stats)}`);
+ok(!!(await call(a, `select public._mission_add('ace', $1, '{}'::jsonb) r`, [a])).error, '_mission_add 사용자 직접 호출 거절');
+ok((await db.query(`select count(*)::int n from pg_proc where proname = 'ace_finish_verified'`)).rows[0].n === 1, '옛 8인자 ace_finish_verified 는 지웠다');
 
 console.log(`${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

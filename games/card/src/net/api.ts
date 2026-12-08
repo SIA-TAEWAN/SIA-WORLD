@@ -2,11 +2,16 @@
  * 시아카드배틀 서버 연결 (112_card.sql · Edge Function card-finish).
  *  - state(): 진행 중인 판(서버가 확인한 입력 기록 포함) · 영웅별 숙련·클리어 · 끝없는 최고
  *  - start(): 판 시작 → 판 번호·씨앗 (보통·끝없는 판의 씨앗은 서버가 정한다)
+ *  - missions(): mission_today('card') — 🎯 오늘의 미션 3개 + 내 진행 (20261207085547_puzzle_missions_cleanup.sql). 진행 · 보상은 card-finish 가 판을 받을 때 서버가 준다
  *  - upload(): 막이 끝날 때 · 판이 끝날 때 판 처음부터의 입력 기록을 보낸다. 보내기 전에 기기에 보관하고,
  *    통신 실패·서버 오류(5xx)면 보관한 채로 두었다가 flush() 때 다시 보낸다. 서버가 거절(4xx)하면 버린다 (친목용: 더 막지 않는다).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { RULES_VERSION, type Input, type RunMode } from '../game/rules';
+import { normalizeMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/card/missions.ts';
+
+export type { MissionView };
 
 export interface ServerRun {
   runId: string;
@@ -52,6 +57,8 @@ export interface FinishResult {
   mastery: number;
   daily: { recorded: boolean; score: number; best?: number; improved?: boolean } | null;
   endless: { floors: number; best: number; improved: boolean } | null;
+  /** 하루 미션 (이번 업로드로 늘어난 진행 · 받은 코인). 세지 않았으면 null */
+  missions: MissionView | null;
 }
 
 /** 서버가 일부러 거절한 것 (다시 보내도 소용없다) */
@@ -101,6 +108,8 @@ interface Pending {
 
 export interface CardApi {
   state(): Promise<CardState>;
+  /** 오늘의 미션 + 내 진행 */
+  missions(): Promise<MissionView>;
   /** retry: 직전 시작이 시간초과·통신 실패로 끝난 뒤 같은 판을 다시 누른 것 (서버가 방금 만든 같은 오늘의 도전 판을 돌려준다 — 119) */
   start(mode: RunMode, hero: string, mastery: number, day?: string | null, seed?: number | null, retry?: boolean): Promise<ServerRun>;
   /** 보내고 결과 (보관만 하고 못 보냈으면 null, 거절이면 ApiError) */
@@ -202,7 +211,8 @@ export function createApi(sb: SupabaseClient | ServerClient, uid: string, store:
       const why = status && status < 500 ? (rejectOf(msg) ?? 'rejected') : null;
       throw why ? new ApiError(why) : new Error(msg);
     }
-    return (res.data as { result: FinishResult }).result;
+    const r = (res.data as { result: FinishResult }).result;
+    return r ? { ...r, missions: normalizeMissions(MISSIONS, (r as { missions?: unknown }).missions) } : r;
   };
   let chain: Promise<unknown> = Promise.resolve();
   /** 한 번에 하나씩 보낸다 (앞 막 기록이 뒤 막보다 늦게 닿지 않게) */
@@ -227,6 +237,11 @@ export function createApi(sb: SupabaseClient | ServerClient, uid: string, store:
   return {
     async state() {
       return normState(await call('card_state'));
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'card' }));
+      if (!m) throw new Error('bad missions');
+      return m;
     },
     async start(mode, hero, mastery, day = null, seed = null, retry = false) {
       const r = normRun(await call('card_start', { p_mode: mode, p_hero: hero, p_mastery: mastery, p_day: day, p_seed: seed, p_retry: retry }));

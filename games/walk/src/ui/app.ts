@@ -2,12 +2,17 @@
  * 시아산책 화면: 처음(모험 · 끝없는 산책 · 랭킹 · 친구 · 상점) → 친구 고르기 → 지역 지도(12지역 × 3판, 별 · 최고 점수 · 목숨) →
  * 판(캔버스 + 점수 · 시간 · 진행 막대 + 조이스틱 · 점프 버튼) → 결과(점수 정산 · 별 / 실패 / 끝없는 산책 거리).
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 끝나면 입력 기록을 보내 서버(walk-finish)가 다시 돌려 확정한다.
+ * 📅 오늘의 도전: 끝없는 산책을 그날 모두 같은 길로 (누구나 · 목숨 없이, 기록은 오늘의 도전 순위에만).
+ * 🎯 오늘의 미션: 처음 화면 카드(넓은 화면) · 위 띠 알약(누르면 창), 판 중 알림, 결과 창 (진행 · 보상은 서버 walk_finish_verified → _mission_add('walk')).
  */
 import { REGIONS, STAGES, STAGE_COUNT, ZODIAC, createRun, quit, type EndWhy } from '../rules.ts';
 import {
   ApiError, fmtCountdown, livesNow, makeReport, stageOpen,
-  type FinishResult, type StartResult, type WalkApi, type WalkInfo,
+  type DailyStatus, type FinishResult, type StartResult, type WalkApi, type WalkInfo,
 } from '../net/api.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/walk/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
 import { faceUrl, fullUrl, preload, propUrl, regionUrl, sideUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { ANIMAL, LOOKS, NICK, lookOf } from './regions.ts';
@@ -121,6 +126,37 @@ export function startApp(opts: AppOpts) {
     if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
   });
 
+  // ---------- 🎯 오늘의 미션 ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => renderMissions(),
+  });
+  void mis.refresh();
+  /** 판 중 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판 통계) */
+  let watch = createMissionWatch(MISSIONS, null, () => {});
+  function renderMissions() {
+    const v = mis.today();
+    renderHomeMissions($('titleMis'), v, misText);
+    const pill = $<HTMLButtonElement>('tMis');
+    pill.classList.toggle('hidden', !v);
+    if (v) pill.textContent = `🎯 ${v.list.filter(m => m.done).length}/3`;
+  }
+  $('tMis').addEventListener('click', () => {
+    sfx('click');
+    const v = mis.today();
+    if (!v) return;
+    const pop = openPop(`${missionsHtml({ ...v, gained: 0, newly: [] }, misText)}
+      <div class="popbtns"><button class="btn" id="popClose" type="button">닫기</button></div>`, 'mispop dismiss');
+    pop.querySelector('#popClose')!.addEventListener('click', closePop);
+  });
+
+  // ---------- 📅 오늘의 도전 (오늘 내 기록) ----------
+  let daily: DailyStatus | null = null;
+  const refreshDaily = () => api.dailyStatus().then(d => { if (d) { daily = d; if (screen === 'title') renderTitle(); } }).catch(() => {});
+  void refreshDaily();
+
   function show(s: Screen) {
     screen = s;
     for (const id of ['title', 'select', 'map', 'play'] as const) $(id).classList.toggle('hidden', id !== s);
@@ -160,6 +196,8 @@ export function startApp(opts: AppOpts) {
     const eb = $<HTMLButtonElement>('endlessBtn');
     eb.classList.toggle('locked', !info.endlessOpen);
     $('endlessNote').textContent = info.endlessOpen ? (info.endlessBest ? `최고 ${fmt(info.endlessBest)}m` : '갈수록 빨라져요') : '🔒 36판을 모두 깨면';
+    $('dailyNote').textContent = daily?.best != null ? `오늘 ${fmt(daily.best)}m${daily.place ? ` · ${fmt(daily.place)}위` : ''}` : '모두 같은 길 · 목숨 없이';
+    renderMissions();
     const pn = $('pendingNote');
     const pend = api.pendingCount();
     pn.textContent = pend ? `아직 못 보낸 기록 ${pend}개 — 다음에 다시 보낼게요` : '';
@@ -172,6 +210,12 @@ export function startApp(opts: AppOpts) {
     if (lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
     enterLandscape();
     void begin(null);
+  });
+  $('dailyBtn').addEventListener('click', () => {
+    sfx('click');
+    // 안드로이드: 이 터치 안에서 전체 화면 + 가로 잠금 (목숨은 쓰지 않는다)
+    enterLandscape();
+    void begin(null, true);
   });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('charBtn').addEventListener('click', () => { sfx('click'); openSelect('title', hero); });
@@ -353,19 +397,20 @@ export function startApp(opts: AppOpts) {
   // ---------- 판 ----------
   /** hidden = 페이지를 떠나며(pagehide) 보낸 판 (bfcache 로 돌아오면 치운다) */
   /** finishing = 끝난 판의 finish 답을 받아 반영하기까지 (다시 · 다음은 이걸 기다린 뒤 시작해야 다음 판이 열려 있고 목숨 수가 맞다) */
-  let playing: { start: StartResult; stage: number | null; play: Play; sent: boolean; hidden?: boolean; finishing?: Promise<void> } | null = null;
+  /** day = 오늘의 도전 판이면 그날 (끝없는 산책과 같은 규칙, 그날 모두 같은 씨앗) */
+  let playing: { start: StartResult; stage: number | null; day?: string; play: Play; sent: boolean; hidden?: boolean; finishing?: Promise<void> } | null = null;
   let starting = false;
   /** 판 시작을 보낼 때마다 +1: 늦게 온 finish 답이 그 뒤 시작으로 줄어든 목숨을 덮어쓰지 않게 */
   let startSeq = 0;
 
-  /** 판 시작. 시작하지 못했으면 false */
-  async function begin(stage: number | null): Promise<boolean> {
+  /** 판 시작 (isDaily = 오늘의 도전). 시작하지 못했으면 false */
+  async function begin(stage: number | null, isDaily = false): Promise<boolean> {
     if (starting) return false;
     starting = true;
     startSeq++;
     let start: StartResult;
     try {
-      start = await api.start(stage, hero);
+      start = isDaily ? await api.dailyStart(hero) : await api.start(stage, hero);
     } catch (e) {
       starting = false;
       const why = e instanceof ApiError ? e.message : '';
@@ -386,10 +431,18 @@ export function startApp(opts: AppOpts) {
     show('play');
     const region = stage == null ? 12 : STAGES[stage - 1].region;
     bgm(region === 12 ? 'boss' : 'main');
-    const play = new Play(run, hero, { sfx, vibe, onEnd: log => void ended(log), onPause: () => pauseRun() });
-    playing = { start, stage, play, sent: false };
-    $('hStage').textContent = stage == null ? '끝없는 산책' : `${stageName(stage)} ${lookOf(region).name}`;
-    $('hBestNum').textContent = `${fmt(info.endlessBest)}m`;
+    const day = isDaily ? (start.day ?? 'today') : undefined;
+    // 오늘의 미션 판 중 알림: 이 판의 지금까지 통계 (서버 verify.ts 와 같은 셈)
+    const w = createMissionWatch(MISSIONS, mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    watch = w;
+    const play = new Play(run, hero, {
+      sfx, vibe, onEnd: log => void ended(log), onPause: () => pauseRun(),
+      onStep: (jumps, ticks) => w.update(runStats(run.world, run.s, jumps, ticks, !!run.s.result)),
+    });
+    playing = { start, stage, day, play, sent: false };
+    $('hStage').textContent = day ? '📅 오늘의 도전' : stage == null ? '끝없는 산책' : `${stageName(stage)} ${lookOf(region).name}`;
+    $('hBestNum').textContent = `${fmt(day ? (start.dailyBest ?? 0) : info.endlessBest)}m`;
+    $('hBestLabel').textContent = day ? '오늘 최고' : '최고';
     const tip = $('tip');
     if (stage != null && (STAGES[stage - 1].stage === 1 || !info.best[String(stage)])) {
       const tips = TIPS[region - 1];
@@ -409,7 +462,7 @@ export function startApp(opts: AppOpts) {
     p.play.pause();
     const pop = openPop(`<h2>잠깐 쉬어요</h2>
       <div class="popbtns col"><button class="btn primary" id="pResume" type="button">계속하기 ▶</button>
-      <button class="btn" id="pRetry" type="button">처음부터 다시 ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button>
+      <button class="btn" id="pRetry" type="button">처음부터 다시 ${info.isAdmin || p.day ? '' : '<small>목숨 1개</small>'}</button>
       <button class="btn" id="pQuit" type="button">그만두기</button>
       <button class="btn" id="pSound" type="button">⚙️ 소리</button></div>`, 'pausepop');
     pop.querySelector('#pResume')!.addEventListener('click', () => { sfx('click'); closePop(); p.play.start(); });
@@ -417,7 +470,7 @@ export function startApp(opts: AppOpts) {
     pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); void giveUp(false); });
     pop.querySelector('#pRetry')!.addEventListener('click', () => {
       sfx('click');
-      if (!info.isAdmin && lives().lives < 1) { toast('목숨이 없어요'); return; }
+      if (!p.day && !info.isAdmin && lives().lives < 1) { toast('목숨이 없어요'); return; }
       enterLandscape();
       void giveUp(true);
     });
@@ -440,10 +493,10 @@ export function startApp(opts: AppOpts) {
     playing = null;
     if (retry) {
       closePop();
-      if (await begin(stage)) return;
+      if (await begin(stage, !!p.day)) return;
       // 다시 시작하지 못했으면(인터넷 · 목숨) 멈춘 판 화면에 갇히지 않게 결과 창을 띄운다
     }
-    showEnd(stage, res, p.play, 'quit');
+    showEnd(stage, res, p.play, 'quit', p.day);
   }
 
   // 페이지를 떠나면 (로비로 · 탭 닫기) 하던 판을 그만둔 것으로 보낸다 (기기에 먼저 적어 두고 보내 본다)
@@ -480,15 +533,23 @@ export function startApp(opts: AppOpts) {
     const seq = startSeq;
     p.finishing = pend.then(res => {
       applyResult(res, seq);
-      if (playing === p) fillServer(p.stage, res);
+      if (playing === p) fillServer(p.stage, res, p.day);
     });
-    showEnd(p.stage, undefined, p.play, why);
+    showEnd(p.stage, undefined, p.play, why, p.day);
     await p.finishing;
   }
 
   /** seq = 보낼 때의 startSeq. 그 사이 새 판을 시작했으면 목숨은 시작 답(더 새것)을 그대로 둔다 */
   function applyResult(res: FinishResult | null | undefined, seq = startSeq) {
     if (!res || !res.verified) return;
+    if (res.missions) {
+      mis.set(res.missions);
+      if (res.missions.gained) sfx('coin', { delay: 300 });
+      // 결과를 기다리는 사이 새 판을 열었으면 그 판의 알림 기준도 서버 진행으로
+      watch.rebase(res.missions);
+    }
+    if (res.daily && !res.daily.late && daily && res.daily.day === daily.day) daily = { ...daily, best: res.daily.best, place: res.daily.place, total: res.daily.total };
+    else if (res.daily) void refreshDaily();
     if (seq === startSeq) {
       info.lives = res.lives;
       info.nextLife = res.nextLife;
@@ -510,17 +571,27 @@ export function startApp(opts: AppOpts) {
     info.endlessOpen = info.endlessOpen || info.cleared >= STAGE_COUNT;
   }
 
-  /** 결과 창 (res undefined = 서버 답 기다리는 중) */
-  function showEnd(stage: number | null, res: FinishResult | null | undefined, play: Play, why: EndWhy) {
+  /** 결과 창 (res undefined = 서버 답 기다리는 중). day = 오늘의 도전 판 */
+  function showEnd(stage: number | null, res: FinishResult | null | undefined, play: Play, why: EndWhy, day?: string) {
     const s = play.run.s;
     const clear = s.result === 1;
-    if (stage == null) {
+    if (day) {
+      const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
+      const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
+      openPop(`<h2>📅 오늘의 도전</h2>
+        ${cause ? `<p class="hint">${cause}</p>` : ''}
+        <div class="bignum"><b>${fmt(m)}</b>m</div>
+        <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div id="srvMis"></div>
+        <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶</button></div>`, 'endpop');
+    } else if (stage == null) {
       const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
       const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
       openPop(`<h2>${why === 'quit' ? '산책을 마쳤어요' : '앗, 걸렸어요!'}</h2>
         ${cause ? `<p class="hint">${cause}</p>` : ''}
         <div class="bignum"><b>${fmt(m)}</b>m</div>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div id="srvMis"></div>
         <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop');
     } else if (clear) {
       openPop(`<h2>${stageName(stage)} 깼어요!</h2>
@@ -532,6 +603,7 @@ export function startApp(opts: AppOpts) {
           <div class="sum"><span>합계</span><b id="t4">0</b></div>
         </div>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div id="srvMis"></div>
         <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn" id="eAgain" type="button">다시 ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button>${stage < STAGE_COUNT ? '<button class="btn primary" id="eNext" type="button">다음 ▶</button>' : ''}</div>`, 'endpop clear');
       tally(s.score - s.timeBonus - s.noMissBonus, s.timeBonus, s.noMissBonus, s.stars);
     } else {
@@ -539,6 +611,7 @@ export function startApp(opts: AppOpts) {
       openPop(`<h2>${title}</h2>
         <p class="hint">${why === 'time' ? '실수를 줄이면 시간이 넉넉해요. 다시 해 볼까요?' : '언제든 다시 도전해요!'}</p>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
+        <div id="srvMis"></div>
         <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop fail');
     }
     const pop = $('pop');
@@ -556,7 +629,7 @@ export function startApp(opts: AppOpts) {
     const again = (n: number | null) => {
       sfx('click');
       if (going) return;
-      if (lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
+      if (!day && lives().lives < 1) { toast(`목숨이 없어요 · 다음 목숨까지 ${fmtCountdown(lives().next)}`); return; }
       enterLandscape();
       // 끝난 판의 기록이 아직 가는 중이면 그 답(깬 판 · 목숨)을 받은 뒤 시작한다 (먼저 시작하면 다음 판이 'locked' 로 막히던 것)
       const mine = playing?.play === play;
@@ -568,7 +641,7 @@ export function startApp(opts: AppOpts) {
         if (mine && playing?.play !== play) { going = false; return; }
         play.destroy();
         if (mine) playing = null;
-        await begin(n);
+        await begin(n, !!day);
         going = false;
       })();
     };
@@ -578,12 +651,20 @@ export function startApp(opts: AppOpts) {
       if (!stageOpen({ cleared: Math.max(info.cleared, stage ?? 0), isAdmin: info.isAdmin }, n)) { leave('map'); return; }
       again(n);
     });
-    if (res !== undefined) fillServer(stage, res);
+    if (res !== undefined) fillServer(stage, res, day);
   }
 
-  function fillServer(stage: number | null, res: FinishResult | null) {
+  function fillServer(stage: number | null, res: FinishResult | null, day?: string) {
     const box = document.getElementById('srvNotes');
     if (!box) return;
+    // 오늘의 미션: 이 판으로 깬 미션이 있으면 카드, 아니면 한 줄
+    const mb = document.getElementById('srvMis');
+    if (mb) {
+      const mv = res?.verified ? res.missions : null;
+      if (mv && mv.newly.length) mb.innerHTML = missionsHtml(mv, misText, { compact: true });
+      else if (mv) mb.innerHTML = `<div class="misline">🎯 오늘의 미션 ${mv.list.filter(m => m.done).length}/3</div>`;
+      else mb.textContent = '';
+    }
     if (!res) { box.innerHTML = '<span class="wait">기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>'; return; }
     if (!res.verified && res.reason === 'old rules') {
       box.innerHTML = `<span class="bad">${OUTDATED}</span> <button class="btn" id="oReload" type="button">새로고침</button>`;
@@ -592,6 +673,18 @@ export function startApp(opts: AppOpts) {
     }
     if (!res.verified) { box.innerHTML = `<span class="bad">기록이 확인되지 않았어요 (${esc(res.reason ?? '')})</span>`; return; }
     const notes: string[] = [];
+    if (day) {
+      const d = res.daily;
+      if (d?.late) notes.push('<span class="bad">그날 오늘의 도전 정산이 끝나 기록되지 않았어요</span>');
+      else if (d) {
+        if (d.improved) notes.push('<span class="tag">오늘 최고!</span>');
+        notes.push(`<span>오늘 최고 ${d.best != null ? fmt(d.best) : 0}m</span>`);
+        notes.push(`<span>${d.place ? fmt(d.place) + '위' : '-'} / ${fmt(d.total)}명</span>`);
+      }
+      if (res.gotCoin) notes.push('<span class="coin">🪙 해피코인 +1</span>');
+      box.innerHTML = notes.join('');
+      return;
+    }
     if (res.newRecord) notes.push('<span class="tag">신기록!</span>');
     if (stage == null) {
       notes.push(`<span>최고 ${fmt(res.endlessBest)}m</span>`);

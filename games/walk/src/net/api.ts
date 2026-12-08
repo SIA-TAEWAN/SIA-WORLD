@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LIVES, MAX_STAGE_SCORE, SEC_PER_TICK_MIN, STAGE_COUNT, WALK_RULES, ZODIAC, VerifyError, verifyRun, type EndWhy } from '../rules.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
+import { addRun, fnv, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/walk/missions.ts';
+
+export type { MissionView };
 
 /**
  * 시아산책 서버 통신 (152_walk.sql · walk-finish). 화면은 이 파일의 WalkApi 만 쓴다.
@@ -12,7 +16,11 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.start(stage | null, character) → StartResult { run, stage, seed, lives, nextLife }   stage null = 끝없는 모드.
  *                                         목숨 1개를 쓴다 (관리자는 안 줄어듦). 거절은 ApiError:
  *                                         'no lives' · 'locked stage' · 'locked endless' · 'locked character' · 'bad character' · 'bad stage'
- *   api.finish(report)                 → FinishResult | null   판이 끝났을 때 (깸 · 시간 끝 · 끝없는 모드에서 걸림)
+ *   api.dailyStart(character)          → StartResult (+ day · dailyBest)   오늘의 도전 (walk_daily_start, 20261208032947_walk_daily_missions.sql):
+ *                                         끝없는 산책을 그날 모두 같은 씨앗으로. 누구나, 목숨을 쓰지 않는다. 기록은 오늘의 도전 순위에만 (점수 = 거리 m).
+ *   api.dailyStatus()                  → { day, best, place, total } | null   오늘 내 기록 (daily_ranking('walk'))
+ *   api.missions()                     → MissionView   오늘의 미션 3개 + 내 진행 (mission_today('walk')). 보상은 walk-finish 가 판을 받을 때 서버가 준다
+ *   api.finish(report)                 → FinishResult | null   판이 끝났을 때 (깸 · 시간 끝 · 끝없는 모드에서 걸림). daily · missions 포함
  *   api.giveUp(report)                 → FinishResult | null   그만둘 때: 그때까지의 기록을 보낸다 (서버는 포기 = 실패로 본다, 해피코인 1개)
  *                                         null = 보내지 못함 (기기에 보관했다가 다음 state() · finish() 때 다시 보낸다 → '나중에 다시 보낼게요').
  *                                         서버가 거절하면 throw 하지 않고 { verified: false, reason } (보관하지 않는다).
@@ -74,7 +82,15 @@ export interface StartResult {
   seed: number;
   lives: number;
   nextLife: number;
+  /** 오늘의 도전 판이면 그날 'YYYY-MM-DD' */
+  day?: string;
+  /** 오늘의 도전: 시작할 때 오늘 내 최고 (m, 없으면 null) */
+  dailyBest?: number | null;
 }
+/** 오늘의 도전 결과 (walk_finish_verified 의 daily) */
+export interface DailyResult { day: string; best: number | null; place: number | null; total: number; improved: boolean; late: boolean }
+/** 오늘 내 오늘의 도전 기록 */
+export interface DailyStatus { day: string; best: number | null; place: number | null; total: number }
 export interface RunReport {
   run: string;
   log: string;
@@ -117,6 +133,10 @@ export interface FinishResult {
   misses: number;
   gold: number;
   timeLeft: number;
+  /** 오늘의 도전 판이면 (아니면 null) */
+  daily: DailyResult | null;
+  /** 하루 미션 (서버가 이 판을 센 결과, 안 센 판이면 null) */
+  missions: MissionView | null;
 }
 export interface RankRow { place: number; userId: string; nickname: string; value: number; achievedAt: string | null }
 export type RankMode = 'adventure' | 'endless';
@@ -124,6 +144,9 @@ export type RankMode = 'adventure' | 'endless';
 export interface WalkApi {
   state(): Promise<WalkInfo>;
   start(stage: number | null, character: string): Promise<StartResult>;
+  dailyStart(character: string): Promise<StartResult>;
+  dailyStatus(): Promise<DailyStatus | null>;
+  missions(): Promise<MissionView>;
   finish(report: RunReport): Promise<FinishResult | null>;
   giveUp(report: RunReport): Promise<FinishResult | null>;
   flush(): Promise<number>;
@@ -237,8 +260,24 @@ export function normalizeFinish(d: unknown): FinishResult {
     lifeBack: o.lifeBack === true, gotCoin: o.gotCoin === true, siaCoins: num(o.siaCoins),
     rank: numOrNull(o.rank), endlessRank: numOrNull(o.endlessRank), weekRank: numOrNull(o.weekRank), weekEndlessRank: numOrNull(o.weekEndlessRank),
     ticks: num(o.ticks), misses: num(o.misses), gold: num(o.gold), timeLeft: num(o.timeLeft),
+    daily: normalizeDaily(o.daily), missions: normalizeMissions(MISSIONS, o.missions),
     ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
   };
+}
+export function normalizeDaily(d: unknown): DailyResult | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (typeof o.day !== 'string') return null;
+  return { day: o.day, best: numOrNull(o.best), place: numOrNull(o.place), total: num(o.total), improved: o.improved === true, late: o.late === true };
+}
+/** daily_ranking 답 → 오늘 내 기록 */
+export function normalizeDailyStatus(d: unknown): DailyStatus | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  const day = typeof o.day === 'string' ? o.day : null;
+  if (!day) return null;
+  const mine = o.mine && typeof o.mine === 'object' ? (o.mine as Record<string, unknown>) : null;
+  return { day, best: mine ? numOrNull(mine.score) : null, place: mine ? numOrNull(mine.place) : null, total: num(o.total) };
 }
 const rejected = (reason: string): FinishResult => ({ ...normalizeFinish({}), verified: false, reason });
 
@@ -320,6 +359,23 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       if (!run) throw new Error('no run');
       return { run, stage: numOrNull(d.stage), seed: num(d.seed), lives: num(d.lives), nextLife: num(d.nextLife) };
     },
+    async dailyStart(character) {
+      const d = (await call('walk_daily_start', { p_character: character, p_rules: WALK_RULES })) as Record<string, unknown>;
+      const run = String(d?.run ?? '');
+      if (!run) throw new Error('no run');
+      return {
+        run, stage: null, seed: num(d.seed), lives: num(d.lives), nextLife: num(d.nextLife),
+        day: typeof d.day === 'string' ? d.day : kstDay(Date.now()), dailyBest: numOrNull(d.best),
+      };
+    },
+    async dailyStatus() {
+      return normalizeDailyStatus(await call('daily_ranking', { p_game: 'walk', p_day: null }));
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'walk' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     finish: end,
     giveUp: end,
     flush,
@@ -354,8 +410,14 @@ export interface LocalOptions { all?: boolean; coins?: number | null; reset?: bo
 interface LocalRow {
   lives: number; livesAt: number | null; cleared: number; best: Record<string, number>; stars: Record<string, number>;
   endlessBest: number; character: string; siaCoins: number; cat: boolean;
-  runs: Record<string, { stage: number | null; seed: number; at: number }>;
+  runs: Record<string, { stage: number | null; seed: number; at: number; day?: string }>;
+  /** 오늘의 도전: 날 → 그날 최고 m (오늘 것만 남긴다) */
+  daily?: Record<string, number>;
+  /** 하루 미션 (서버 _mission_add 와 같은 셈) */
+  mis?: LocalMissions;
 }
+/** 테스트 모드의 오늘의 길 씨앗 (서버는 _daily_seed 의 md5 — 값은 달라도 그날 모두 같은 길이면 된다) */
+export const localDailySeed = (day: string) => fnv(`walk:${day}`) & 0x7fffffff;
 
 export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalOptions = {}): WalkApi {
   const now = opts.now ?? (() => Date.now());
@@ -396,7 +458,16 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
     const regs0 = Math.floor(r.cleared / 3);
     let newRecord = false;
     let lifeBack = false;
-    if (run.stage != null && v.result === 'clear') {
+    let daily: DailyResult | null = null;
+    if (run.day) {
+      // 오늘의 도전: 끝없는 산책 최고 거리는 그대로, 그날 최고만
+      const old = r.daily?.[run.day];
+      const improved = old == null || v.distance > old;
+      if (improved) r.daily = { [run.day]: v.distance };
+      newRecord = improved;
+      const best = r.daily?.[run.day] ?? null;
+      daily = { day: run.day, best, place: best == null ? null : 1, total: best == null ? 0 : 1, improved, late: false };
+    } else if (run.stage != null && v.result === 'clear') {
       const k = String(run.stage);
       if (v.score > (r.best[k] ?? -1)) { r.best[k] = v.score; newRecord = true; }
       r.stars[k] = Math.max(r.stars[k] ?? 0, v.stars);
@@ -409,6 +480,11 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
       r.endlessBest = Math.max(r.endlessBest, v.distance);
     }
     r.siaCoins++;
+    // 하루 미션 (확인된 판 모두)
+    const m = localDay(r.mis, kstDay(now()));
+    const added = addRun(MISSIONS, m, v.stats);
+    r.mis = m;
+    r.siaCoins += added.gain;
     const next = fill(r);
     write(r);
     const regs1 = Math.floor(r.cleared / 3);
@@ -418,7 +494,7 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
       newRecord, cleared: r.cleared, regions: regs1, unlocked: unlockedZodiac(r.cleared, admin),
       newUnlock: regs1 > regs0 && regs1 >= 2 ? ZODIAC[regs1 - 1] : null, title: r.cleared >= 3 ? '첫걸음' : null, total: total(r), endlessBest: r.endlessBest,
       lives: r.lives, nextLife: next, lifeBack, gotCoin: true, siaCoins: r.siaCoins, rank: null, endlessRank: null, weekRank: null, weekEndlessRank: null,
-      ticks: v.ticks, misses: v.misses, gold: v.gold, timeLeft: v.timeLeft,
+      ticks: v.ticks, misses: v.misses, gold: v.gold, timeLeft: v.timeLeft, daily, missions: added.view,
     };
   };
   return {
@@ -446,6 +522,29 @@ export function createLocalApi(store: Store, key = 'siawalk:local', opts: LocalO
       r.character = character;
       write(r);
       return { run, stage, seed, lives: r.lives, nextLife: next };
+    },
+    async dailyStart(character) {
+      const r = read();
+      if (character === 'cat') { if (!r.cat) throw new ApiError('locked character'); }
+      else if (!(ZODIAC as readonly string[]).includes(character)) throw new ApiError('bad character');
+      else if (!unlockedZodiac(r.cleared, admin).includes(character)) throw new ApiError('locked character');
+      const next = fill(r);
+      const day = kstDay(now());
+      const run = 'local-' + now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
+      r.runs = Object.fromEntries(Object.entries(r.runs).slice(-10));
+      r.runs[run] = { stage: null, seed: localDailySeed(day), at: now(), day };
+      r.character = character;
+      write(r);
+      return { run, stage: null, seed: localDailySeed(day), lives: r.lives, nextLife: next, day, dailyBest: r.daily?.[day] ?? null };
+    },
+    async dailyStatus() {
+      const day = kstDay(now());
+      const best = read().daily?.[day] ?? null;
+      return { day, best, place: best == null ? null : 1, total: best == null ? 0 : 1 };
+    },
+    async missions() {
+      const m = localDay(read().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
     finish: end,
     giveUp: end,

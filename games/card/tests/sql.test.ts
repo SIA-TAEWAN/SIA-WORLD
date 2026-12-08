@@ -148,7 +148,7 @@ describe('Edge Function card-finish (Deno 규칙)', () => {
   it('card-finish 는 verify.ts 로 다시 돌리고 card_finish_verified 를 부른다', () => {
     const fn = readFileSync(new URL('../../../supabase/functions/card-finish/index.ts', import.meta.url), 'utf8');
     expect(fn).toContain("from '../_shared/card/verify.ts'");
-    expect(fn).toContain("sb.rpc('card_finish_verified', { p_user: userId, p_run: runId, p_result: v.result, p_log: v.log })");
+    expect(fn).toContain("sb.rpc('card_finish_verified', { p_user: userId, p_run: runId, p_result: v.result, p_log: v.log, p_stats: v.stats })");
     expect(fn).toContain('body?.rules !== CARD_RULES');
   });
 });

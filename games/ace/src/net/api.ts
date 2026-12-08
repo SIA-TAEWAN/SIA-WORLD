@@ -3,12 +3,20 @@ import { SHIPS, type ShipId } from '../data/ships';
 import type { Difficulty } from '../game/sim';
 import { ACE_RULES, LAST_STAGE, ReplayError, RunReplay, SERVER, type RunInfo, type RunJson, type RunResult } from '../../../../supabase/functions/_shared/ace/replay.ts';
 import { worldSupabase } from './world';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { DAILY_DIFFICULTY, DAILY_MODE, MISSIONS, dailyShip, missionStats } from '../../../../supabase/functions/_shared/ace/missions.ts';
+
+export type { MissionView };
 
 /**
  * 서버 약속 (121_ace.sql · 180_ace_verify.sql · ace-finish):
  *   ace_state() → { cleared, allClear, best: {easy, normal, hard}, rushBest, endlessBest, siaCoins, admin }
  *   ace_start(p_mode, p_difficulty, p_ship, p_stage) → { run, seed, rules }      씨앗은 서버가 고른다
- *   ace-finish { rules, runId, seq, log, final } → { seq, final, cleared, unlocked, gotCoin, siaCoins, best, result }
+ *   ace-finish { rules, runId, seq, log, final } → { seq, final, cleared, unlocked, gotCoin, siaCoins, best, daily, missions, result }
+ *   오늘의 도전 · 하루 미션 (20261208033418_ace_daily_missions.sql):
+ *     ace_daily_today() → { day, ship, best, place, total }   ace_daily_start() → { run, seed, rules, day, ship, best }
+ *     (끝없는 모드 · 보통 · 그날의 기체 · 그날 모두 같은 씨앗. 해금 없이. 판 끝 답의 daily = 오늘의 도전 순위)
+ *     mission_today('ace') → MissionView (판 끝 답의 missions = 이 판으로 더한 진행 · 받은 코인)
  *     기기는 스텝마다 넣은 입력 기록만 보낸다 (스테이지를 깰 때 · 4분마다 · 판 끝). 서버가 같은 시뮬레이션으로 다시 돌려
  *     점수 · 시간 · 깬 스테이지(기체 해금) · 보스 러시 완주를 센다 (_shared/ace/replay.ts). 조각 순서 · 다시 보내기는 ./chunks.ts.
  * 스테이지 연습은 서버를 부르지 않는다 (해피코인 · 랭킹 없음, 개인 최고 기록은 이 기기에).
@@ -31,6 +39,12 @@ export interface AceState {
   admin: boolean;
 }
 export interface StartInfo { run: string; seed: number }
+/** 오늘의 도전 시작 (기체 · 난이도는 서버가 정한 것) */
+export interface DailyStart extends StartInfo { day: string; ship: ShipId; best: number | null }
+/** 오늘의 도전 메뉴 카드 */
+export interface DailyToday { day: string; ship: ShipId; best: number | null; place: number | null; total: number }
+/** 판 끝 답의 오늘의 도전 순위 */
+export interface DailyResult { day: string; best: number | null; place: number | null; total: number; improved: boolean; late: boolean }
 export interface ChunkAnswer {
   seq: number;
   final: boolean;
@@ -42,12 +56,19 @@ export interface ChunkAnswer {
   gotCoin: boolean;
   siaCoins: number;
   best: number;
+  /** 오늘의 도전 판의 끝 조각이면 그날 순위 */
+  daily: DailyResult | null;
+  /** 판 끝 조각이면 이 판을 더한 오늘의 미션 (싸우는 중에 그만둔 판은 null) */
+  missions: MissionView | null;
   result: RunResult | null;
 }
 export interface AceApi {
   state(): Promise<AceState>;
   start(mode: ServerMode, difficulty: Difficulty, ship: ShipId, stage: number): Promise<StartInfo>;
   chunk(run: string, seq: number, log: string, final: boolean): Promise<ChunkAnswer>;
+  dailyToday(): Promise<DailyToday>;
+  dailyStart(): Promise<DailyStart>;
+  missions(): Promise<MissionView>;
 }
 
 /** 서버 _ace_const (121 · 133) 와 같다 — tests/sql.test.ts. 지금 쓰는 것은 catNeed (고양이호 조건) 뿐 */
@@ -72,8 +93,15 @@ export const safeStore = (): Store => {
     return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) };
   }
 };
-interface LocalRun { info: RunInfo; at: number; seq: number; state: RunJson | null }
-interface LocalRow { state: AceState; runs: Record<string, LocalRun> }
+interface LocalRun { info: RunInfo; at: number; seq: number; state: RunJson | null; day?: string }
+interface LocalRow { state: AceState; runs: Record<string, LocalRun>; daily?: Record<string, number>; mis?: LocalMissions }
+
+/** 테스트 모드의 오늘의 판 씨앗 (서버는 _daily_seed 의 md5 — 값은 달라도 그날 같은 판이면 된다) */
+export function localDailySeed(day: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of 'ace:' + day) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h & 0x7fffffff;
+}
 
 /**
  * 서버(ace_finish_verified)와 같은 기록 규칙을 이 기기에서. 조각은 서버처럼 _shared/ace/replay.ts 로 다시 돌려 본다.
@@ -84,14 +112,30 @@ export function createLocalApi(store: Store, key = 'ace:local', now: () => numbe
   const read = (): LocalRow => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
-      if (v?.state) return { runs: v.runs ?? {}, state: { ...empty().state, ...v.state, admin: all } };
+      if (v?.state) return { runs: v.runs ?? {}, daily: v.daily, mis: v.mis, state: { ...empty().state, ...v.state, admin: all } };
     } catch { /* 처음부터 */ }
     return empty();
   };
   const write = (r: LocalRow) => { try { store.setItem(key, JSON.stringify(r)); } catch { /* 저장 못 해도 게임은 계속 */ } };
   let seq = 0;
+  const today = () => kstDay(now());
   return {
     async state() { return read().state; },
+    async dailyToday() {
+      const r = read(), day = today(), best = r.daily?.[day] ?? null;
+      return { day, ship: dailyShip(day), best, place: best == null ? null : 1, total: best == null ? 0 : 1 };
+    },
+    async dailyStart() {
+      const r = read(), day = today(), ship = dailyShip(day);
+      const id = `local-d-${now()}-${seq++}`, seed = localDailySeed(day);
+      r.runs = { [id]: { info: { mode: DAILY_MODE, seed, ship, difficulty: DAILY_DIFFICULTY, firstStage: 1 }, at: now(), seq: 0, state: null, day } };
+      write(r);
+      return { run: id, seed, day, ship, best: r.daily?.[day] ?? null };
+    },
+    async missions() {
+      const m = localDay(read().mis, today());
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async start(mode, difficulty, ship, stage) {
       const r = read(), s = r.state;
       if (!all && ((mode === 'rush' && !s.allClear) || (mode === 'endless' && s.cleared < 6))) throw new ApiError('locked mode');
@@ -123,20 +167,34 @@ export function createLocalApi(store: Store, key = 'ace:local', now: () => numbe
       if (ru.info.mode === 'arcade' && res.cleared > s.cleared) { unlocked = SHIP_BY_STAGE.slice(s.cleared, res.cleared); s.cleared = res.cleared; }
       if (res.cleared >= LAST_STAGE) s.allClear = true;
       let best = 0, gotCoin = false;
+      let daily: DailyResult | null = null, missions: MissionView | null = null;
       if (final) {
         delete r.runs[run];
-        if (!res.playing) {
+        if (!res.playing && ru.day) {
+          // 오늘의 도전: 모드 기록은 그대로, 그날 기록만 (테스트 모드는 나 혼자라 1위)
+          const old = r.daily?.[ru.day];
+          const improved = old == null || res.score > old;
+          if (improved) r.daily = { [ru.day]: res.score };
+          const b = r.daily?.[ru.day] ?? null;
+          daily = { day: ru.day, best: b, place: b == null ? null : 1, total: b == null ? 0 : 1, improved, late: false };
+        } else if (!res.playing) {
           if (ru.info.mode === 'arcade') best = s.best[ru.info.difficulty] = Math.max(s.best[ru.info.difficulty], res.rankScore);
           else if (ru.info.mode === 'rush' && res.done) best = s.rushBest = s.rushBest ? Math.min(s.rushBest, res.seconds) : res.seconds;
           else if (ru.info.mode === 'endless') best = s.endlessBest = Math.max(s.endlessBest, res.seconds);
+        }
+        if (!res.playing) {
           if (rp.ticks >= VERIFY.coinMinSec * 60) { s.siaCoins++; gotCoin = true; }
+          // 하루 미션 (서버 _mission_add('ace') 와 같은 셈)
+          const m = localDay(r.mis, today());
+          const { gain, view } = addRun(MISSIONS, m, missionStats(res));
+          r.mis = m; s.siaCoins += gain; missions = view;
         }
       } else {
         ru.seq++;
         ru.state = rp.toJSON();
       }
       write(r);
-      return { seq: sq + 1, final, cleared: s.cleared, unlocked, gotCoin, siaCoins: s.siaCoins, best, result: res };
+      return { seq: sq + 1, final, cleared: s.cleared, unlocked, gotCoin, siaCoins: s.siaCoins, best, daily, missions, result: res };
     },
   };
 }
@@ -161,9 +219,19 @@ const withTimeout = <T,>(p: PromiseLike<T>, ms: number) => {
   return Promise.race([Promise.resolve(p), t]).finally(() => clearTimeout(timer));
 };
 
+const numOrNull = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+export function normalizeDaily(d: unknown): DailyResult | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  if (typeof o.day !== 'string') return null;
+  return { day: o.day, best: numOrNull(o.best), place: numOrNull(o.place), total: n0(o.total), improved: o.improved === true, late: o.late === true };
+}
+const shipOr = (v: unknown, day: string): ShipId => (typeof v === 'string' && v in SHIPS ? (v as ShipId) : dailyShip(day));
+
 export function normalizeChunk(d: unknown): ChunkAnswer {
   const o = (d ?? {}) as Record<string, unknown>;
   return {
+    daily: normalizeDaily(o.daily), missions: normalizeMissions(MISSIONS, o.missions),
     seq: n0(o.seq), final: o.final === true, cleared: n0(o.cleared), unlocked: Array.isArray(o.unlocked) ? (o.unlocked.filter((x) => typeof x === 'string') as ShipId[]) : [],
     gotCoin: o.gotCoin === true, siaCoins: n0(o.siaCoins), best: n0(o.best),
     result: o.result && typeof o.result === 'object' ? (o.result as RunResult) : null,
@@ -194,6 +262,23 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): AceApi {
       if (typeof d.run !== 'string' || !Number.isInteger(Number(d.seed))) throw new Error('no run');
       if (d.rules !== undefined && Number(d.rules) !== ACE_RULES) throw new ApiError('old rules');
       return { run: d.run, seed: Number(d.seed) };
+    },
+    async dailyToday() {
+      const d = await call('ace_daily_today');
+      const day = typeof d.day === 'string' ? d.day : kstDay(Date.now());
+      return { day, ship: shipOr(d.ship, day), best: numOrNull(d.best), place: numOrNull(d.place), total: n0(d.total) };
+    },
+    async dailyStart() {
+      const d = await call('ace_daily_start');
+      if (typeof d.run !== 'string' || !Number.isInteger(Number(d.seed))) throw new Error('no run');
+      if (d.rules !== undefined && Number(d.rules) !== ACE_RULES) throw new ApiError('old rules');
+      const day = typeof d.day === 'string' ? d.day : kstDay(Date.now());
+      return { run: d.run, seed: Number(d.seed), day, ship: shipOr(d.ship, day), best: numOrNull(d.best) };
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'ace' }));
+      if (!m) throw new Error('bad missions');
+      return m;
     },
     async chunk(run, seq, log, final) {
       if (!c.functions) throw new Error('no functions');

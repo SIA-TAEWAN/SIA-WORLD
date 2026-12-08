@@ -56,6 +56,11 @@ import { shrinkOverflow } from './fit';
 import { COLOR, css } from '../theme';
 import { pickResume, startedRun, type Saved } from './resume';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, createCounter, emptyRunStats, since, type MissionStats } from '../../../../supabase/functions/_shared/card/missions.ts';
+import { countRun } from '../../../../supabase/functions/_shared/card/verify.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
+import { createLocalMissions } from '../net/missions';
 
 interface Ctx {
   user: WorldUser | null;
@@ -205,7 +210,7 @@ async function initServer() {
   } catch {
     return;
   }
-  await Promise.all([refreshState(), refreshOwned()]);
+  await Promise.all([refreshState(), refreshOwned(), mis.refresh()]);
   // 못 보낸 막 기록이 있으면 다시 보낸다 → 상태도 다시
   // 처음 화면이 이미 그려졌으면 바뀐 상태로 다시 그린다 (끝난 판의 '이어하기' 단추가 남지 않게)
   void ctx.api.flush().then(async (n) => {
@@ -239,10 +244,16 @@ function uploadRun() {
   // 서버가 돌려주는 mastery 는 영웅이 지금까지 연 최고 단계 — 판 단계가 아니라 올리기 전 영웅 단계와 비교해야 '새로 열림'이다
   const before = Math.max(run.mastery, ctx.state?.heroes[run.hero]?.mastery ?? 0);
   ctx.masteryBefore = before;
+  const t = track?.run === run ? track : null;
+  const snap = t ? t.counter.of(run) : null;
   const p = ctx.api
     .upload(ctx.runId, run.log)
     .then((res) => {
       if (res?.newCoins) toast(`해피코인 +${res.newCoins}`, 2200);
+      if (res?.missions) {
+        if (res.missions.gained) toast(`🎯 미션 보상 해피코인 +${res.missions.gained}`, 2200);
+        misArrived(res.missions, t, snap);
+      }
       // 숨은 4막으로 가는 판은 4막 시작 업로드가 클리어로 셈한다 — 판 끝 결과 화면에는 안 나오니 여기서 알린다
       if (res?.cleared && !res.over && res.mastery > before) toast(`숙련 ${res.mastery}단계가 열렸어요!`, 2600);
       return res;
@@ -265,17 +276,94 @@ function noteCodex(run: RunState) {
   if (addToCodex(codex, run)) saveCodex(CODEX_KEY, codex);
 }
 
+// ---------- 🎯 오늘의 미션 (진행 · 보상은 서버 card_finish_verified → _mission_add('card'), 테스트 모드는 이 기기) ----------
+
+const misText = (m: MissionRow) => rowText(MISSIONS, m);
+const misLocal = LOCAL_MODE ? createLocalMissions(localStorage) : null;
+const mis = createMissionStore({
+  fetch: () => (misLocal ? Promise.resolve(misLocal.today()) : ctx.api ? ctx.api.missions() : Promise.reject(new Error('no api'))),
+  empty: (day) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+  onUpdate: () => {
+    if (ctx.view === 'title') renderHomeMissions(document.getElementById('homeMissions'), mis.today(), misText);
+  },
+});
+if (misLocal) mis.set(misLocal.today());
+const misToast = (m: MissionRow) => {
+  toast(`🎯 미션 달성! ${misText(m)}`, 2600);
+  sfx('coin');
+};
+/**
+ * 지금 판의 미션 통계: counter = 판 처음부터 지금까지 (card-finish 와 같은 셈), sent = 서버(테스트 모드는 기기)에 이미 센 곳까지.
+ * watch = 판 중 달성 알림 (오늘 진행 + 아직 세지 않은 이 판 통계)
+ */
+interface MisTrack {
+  run: RunState;
+  counter: ReturnType<typeof createCounter>;
+  sent: MissionStats;
+  watch: ReturnType<typeof createMissionWatch>;
+}
+let track: MisTrack | null = null;
+/** 결과 화면에 보일 마지막 미션 결과 (테스트 모드) */
+let lastLocalMissions: MissionView | null = null;
+
+/** 이 판의 미션 통계를 잡는다 (새 판 · 이어 하기 · 다른 기기 판: 기록을 한 번 다시 돌려 센다) */
+function trackOf(run: RunState): MisTrack | null {
+  if (run.practice || (!LOCAL_MODE && !ctx.runId)) return null;
+  if (track?.run === run) return track;
+  let counter = createCounter();
+  let sent = emptyRunStats();
+  if (run.log.length) {
+    const opts = { mode: run.mode, mastery: run.mastery };
+    // 서버(테스트 모드는 기기)는 마지막으로 시작한 막의 처음까지 셌다
+    const cut = run.actStart[run.actStart.length - 1] ?? 0;
+    try {
+      counter = createCounter(countRun(run.seed, run.hero, run.log, opts).stats);
+      sent = countRun(run.seed, run.hero, run.log.slice(0, cut), opts).stats;
+    } catch {
+      /* 못 세면 지금부터 */
+    }
+  }
+  track = { run, counter, sent, watch: createMissionWatch(MISSIONS, mis.today(), misToast) };
+  track.watch.update(since(counter.of(run), sent));
+  return track;
+}
+
+/** 오늘 진행이 새로 왔다 (업로드 결과): 그 진행을 기준으로 알림을 다시 잡는다 */
+function misArrived(v: MissionView, t: MisTrack | null, snap: MissionStats | null) {
+  mis.set(v);
+  if (v.gained) sfx('coin');
+  if (!t || !snap) return;
+  t.sent = snap;
+  t.watch = createMissionWatch(MISSIONS, v, misToast);
+  t.watch.update(since(t.counter.of(t.run), t.sent));
+}
+
 /** 입력 하나 — 받아들여지면 저장 (전투 중 입력은 저장하지 않음: 전투에 들어간 순간이 저장점) */
 function send(i: Input) {
   const run = ctx.run;
   if (!run) return null;
   const acts = run.actStart.length;
+  const t = trackOf(run);
   const r = apply(run, i);
   if (r.ok) {
     if (i.t === 'go' || run.phase !== 'battle') saveRun();
     noteCodex(run);
+    if (t) {
+      t.counter.add(i, r.ev);
+      t.watch.update(since(t.counter.of(run), t.sent));
+    }
     // 막을 넘겼거나(다음 막 시작) 판이 끝났으면 서버로
-    if (!run.practice && (run.actStart.length !== acts || run.phase === 'dead' || run.phase === 'won')) uploadRun();
+    if (!run.practice && (run.actStart.length !== acts || run.phase === 'dead' || run.phase === 'won')) {
+      uploadRun();
+      // 테스트 모드: 서버 대신 이 기기에서 늘어난 만큼 미션에 더한다
+      if (misLocal && t) {
+        const snap = t.counter.of(run);
+        const v = misLocal.add(since(snap, t.sent));
+        if (v.gained) toast(`🎯 미션 보상 해피코인 +${v.gained}`, 2200);
+        lastLocalMissions = v;
+        misArrived(v, t, snap);
+      }
+    }
   }
   return r;
 }
@@ -405,10 +493,12 @@ function showTitle() {
       </div>
       ${LOCAL_MODE ? '<button class="btn small" id="practice">개발: 연습 전투</button>' : ''}
     </div>
+    <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
   `,
     '',
     'title',
   );
+  renderHomeMissions(s.querySelector<HTMLElement>('#homeMissions'), mis.today(), misText);
   // ⚙️ 소리 설정: 배경음·효과음을 따로 켜고 끈다 (시아레이스와 같은 공용 창)
   on(s, '#sound', () => ctx.sound?.openSoundSettings());
   on(s, '#cont', () => {
@@ -1430,6 +1520,7 @@ function showResult(step = 0) {
       <h2 class="${win ? 'win' : 'lose'}">${title}</h2>
       ${run.practice ? `<p>남은 체력 ${run.hp} / ${run.maxHp}</p>` : `<p>${where} · ${st.floors}칸 · 정예 ${st.elites} · 보스 ${st.bosses}</p><p class="soft">${hint}</p>`}
       ${!run.practice && ctx.runId ? '<p class="srv soft">기록을 보내는 중…</p>' : ''}
+      ${run.practice ? '' : '<div class="mis-slot"></div>'}
       <button class="btn primary big" id="again">처음 화면 ▶</button>
     </div>
     <div class="grow"></div>`, '', '', win ? 'win' : 'lose');
@@ -1443,8 +1534,22 @@ function showResult(step = 0) {
     void ctx.lastResult.then((r) => {
       const el = s.querySelector<HTMLElement>('.srv');
       if (el?.isConnected) el.innerHTML = serverLine(r, mastery);
+      if (r !== 'rejected') resultMissions(s, r?.missions ?? null);
     });
-  } else s.querySelector('.srv')?.remove();
+  } else {
+    s.querySelector('.srv')?.remove();
+    if (!run.practice) resultMissions(s, LOCAL_MODE ? lastLocalMissions : null);
+  }
+}
+
+/** 결과 화면의 🎯 오늘의 미션 (이번 판으로 깬 것 반짝 · 받은 코인). 결과가 없으면 오늘 진행 */
+function resultMissions(s: HTMLElement, v: MissionView | null) {
+  const el = s.querySelector<HTMLElement>('.mis-slot');
+  const today = mis.today();
+  const mv = v ?? (today ? { ...today, gained: 0, newly: [] } : null);
+  if (!el?.isConnected || !mv) return;
+  el.innerHTML = missionsHtml(mv, misText, { compact: true });
+  requestAnimationFrame(() => shrinkOverflow(app()));
 }
 
 /** 결과 화면의 서버 기록 한 줄 */
