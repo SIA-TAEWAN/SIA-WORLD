@@ -2,7 +2,7 @@ import type { ZodiacId } from '../game/constants';
 import { dailyRoomKey, dailyTrack, dailyTrackSeed } from '../game/daily';
 import { aiName, lineup, type SeatRole } from '../game/lineup';
 import { acceptGhost, ghostName, type Ghost } from '../game/ghost';
-import { GO_GAP_MS, GoTooSoonError, serverNow, type FinishInput, type FinishResult, type GoInfo, type GhostTop, type RaceApi, type SubmitResult } from './api';
+import { GO_GAP_MS, GoTooSoonError, serverNow, type FinishInput, type FinishResult, type GoInfo, type GhostTop, type MissionView, type RaceApi, type SubmitResult } from './api';
 
 /**
  * 오늘의 도전 한 판 (2026-11-23: 방 경기를 없애고 혼자 + AI 로만 달린다. 실시간 채널 없음).
@@ -163,17 +163,22 @@ export class SoloSession {
 
 /**
  * 완주 기록 올리기 (race-finish 한 번): record = 역대 기록 결과, dailySaved = 오늘의 도전에 들어간 날짜 또는 null,
- * ghostSaved = 이 판이 그날 내 고스트가 되었는가. 누름 기록이 없거나 넘쳤으면(presses null) 올리지 않는다
+ * ghostSaved = 이 판이 그날 내 고스트가 되었는가, missions = 하루 미션 결과 (없으면 null). 누름 기록이 없거나 넘쳤으면(presses null) 올리지 않는다
  */
 export function submitRun(
   api: RaceApi,
   input: Omit<FinishInput, 'presses'> & { presses: FinishInput['presses'] | null },
-): { record: Promise<SubmitResult>; dailySaved: Promise<string | null>; ghostSaved: Promise<boolean> } {
+): { record: Promise<SubmitResult>; dailySaved: Promise<string | null>; ghostSaved: Promise<boolean>; missions: Promise<MissionView | null> } {
   const { presses } = input;
   const fin: Promise<FinishResult> = presses
     ? api.finish({ ...input, presses }).catch(() => ({ record: { saved: false, bestMs: null, improved: false }, day: null, ghostSaved: false }))
     : Promise.resolve({ record: { saved: false, bestMs: null, improved: false }, day: null, ghostSaved: false });
-  return { record: fin.then((f) => f.record), dailySaved: fin.then((f) => f.day), ghostSaved: fin.then((f) => f.ghostSaved) };
+  return {
+    record: fin.then((f) => f.record),
+    dailySaved: fin.then((f) => f.day),
+    ghostSaved: fin.then((f) => f.ghostSaved),
+    missions: fin.then((f) => f.missions ?? null),
+  };
 }
 
 /**

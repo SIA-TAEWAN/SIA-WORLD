@@ -13,6 +13,7 @@ import { DPR } from './dpr';
 import { COLOR, css } from '../theme';
 import { sfx } from './sfx';
 import { music } from './music';
+import { missionWatch } from './missions';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 /** 배경음을 보스 곡(마지막 직선)으로 바꾸는 지점: 트랙 길이의 이 비율 */
@@ -204,7 +205,11 @@ export function showRace(start: SoloStart) {
   let lastTime = '';
   let lastPlace = 0;
   let lastBtn = '';
+  // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계
+  const watch = missionWatch();
   function frame() {
+    const mst = race.missionStats();
+    if (mst) watch.update(mst);
     const phase = race.phase();
     const t = race.clock();
     const mine = me >= 0 ? race.view(me) : null;

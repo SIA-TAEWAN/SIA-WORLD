@@ -59,7 +59,7 @@ describe('정상 판은 그대로 받는다 (여러 날짜 · 실수 · 쓸데�
       };
       for (const run of [botRun(obs, plan(obs)), botRun(obs, plan(obs, 3)), botRun(obs, plan(obs, 4), noise)]) {
         expect(run.ms).toBeGreaterThanOrEqual(MIN_VALID_MS);
-        expect(verifyRun({ rules: RACE_RULES, day, presses: run.presses, ms: run.ms })).toEqual({ ms: run.ms, presses: run.presses });
+        expect(verifyRun({ rules: RACE_RULES, day, presses: run.presses, ms: run.ms })).toMatchObject({ ms: run.ms, presses: run.presses });
       }
     }
   });
@@ -71,7 +71,7 @@ describe('정상 판은 그대로 받는다 (여러 날짜 · 실수 · 쓸데�
       stepRunner(r, obs, step === 30);
       r.events.length = 0;
     }
-    expect(verifyRun({ rules: RACE_RULES, day, presses: [[30, 0]], ms: r.finishMs })).toEqual({ ms: r.finishMs, presses: [[30, 0]] });
+    expect(verifyRun({ rules: RACE_RULES, day, presses: [[30, 0]], ms: r.finishMs })).toMatchObject({ ms: r.finishMs, presses: [[30, 0]] });
   });
 });
 

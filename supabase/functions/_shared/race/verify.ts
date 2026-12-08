@@ -1,5 +1,6 @@
 import { DT, END_AFTER_GO, MIN_VALID_MS } from './constants.ts';
 import { dailyTrack, isDailyDay } from './daily.ts';
+import { countEvent, hazardsOf, missionStats, newCounts, type MissionStats, type RunCounts } from './missions.ts';
 import { newRunner, stepRunner, type Press, type Runner, type SimEvent } from './sim.ts';
 import type { Obstacle } from './track.ts';
 
@@ -58,6 +59,8 @@ export interface Replay {
   runner: Runner;
   /** 모든 누름이 적힌 종류 그대로 들어갔고, 도착 뒤의 누름이 없다 */
   clean: boolean;
+  /** 하루 미션용으로 센 것 (점프 · 슬라이딩 · 부스트 · 넘어짐) */
+  counts: RunCounts;
 }
 
 /** 누름 기록으로 처음부터 도착(또는 90초)까지 다시 달린다 */
@@ -65,14 +68,16 @@ export function replayPresses(presses: PressLog, obs: readonly Obstacle[]): Repl
   const r = newRunner();
   let i = 0;
   let clean = true;
+  const counts = newCounts();
   for (let step = 1; step <= RACE_MAX_STEP && r.finishMs === null; step++) {
     const p = i < presses.length && presses[i][0] === step ? presses[i++] : null;
     stepRunner(r, obs, p ? pressOf(p[1]) : false);
     if (p && pressKindOf(r.events) !== p[1]) clean = false;
+    for (const ev of r.events) countEvent(counts, ev);
     r.events.length = 0;
   }
   if (i < presses.length) clean = false;
-  return { runner: r, clean };
+  return { runner: r, clean, counts };
 }
 
 export class VerifyError extends Error {}
@@ -90,16 +95,18 @@ export interface VerifyInput {
  * 다시 달려 도착 기록을 정한다. 거절은 VerifyError(까닭):
  * 'old rules' · 'bad day' · 'bad log'(형식 · 들어가지 않은 누름 · 도착 뒤 누름) · 'no finish' · 'bad result'(기기 기록과 다름) · 'too fast'
  */
-export function verifyRun(input: VerifyInput): { ms: number; presses: PressLog } {
+export function verifyRun(input: VerifyInput): { ms: number; presses: PressLog; stats: MissionStats } {
   if (input.rules !== RACE_RULES) throw new VerifyError('old rules');
   if (!isDailyDay(input.day)) throw new VerifyError('bad day');
   const presses = parsePresses(input.presses);
   if (!presses) throw new VerifyError('bad log');
-  const { runner, clean } = replayPresses(presses, dailyTrack(input.day));
+  const obs = dailyTrack(input.day);
+  const { runner, clean, counts } = replayPresses(presses, obs);
   if (!clean) throw new VerifyError('bad log');
   const ms = runner.finishMs;
   if (ms === null) throw new VerifyError('no finish');
   if (ms !== input.ms) throw new VerifyError('bad result');
   if (ms < MIN_VALID_MS) throw new VerifyError('too fast');
-  return { ms, presses };
+  // 하루 미션 통계: 다시 달리며 센 것 (기기가 보낸 값은 받지 않는다)
+  return { ms, presses, stats: missionStats(counts, hazardsOf(obs), ms) };
 }

@@ -107,6 +107,11 @@ button, input { font: inherit; color: inherit; }
 .lobby #run { flex: none; }
 .lobby .sub-actions { display: flex; gap: 8px; flex: none; }
 .lobby .sub-actions .btn { flex: 1; min-height: 40px; }
+/* 🎯 오늘의 미션 (카드 모양은 shared/missions-ui.js) */
+.lobby .mis-card { flex: none; padding: 8px 12px 10px; }
+.result-card .mis-box:empty { display: none; }
+.result-card .mis-box .mis-line { text-align: center; margin: 4px 0 8px; font-size: 14px; }
+.result-card .mis-box .sia-missions.compact { margin: 0 0 10px; }
 /* 내 최고 기록 + 역대 순위 등급 (한 줄) */
 .best-line { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--white); font-size: 15px; text-shadow: 0 2px 0 var(--outline); }
 .best-line .soft { color: var(--white); }
