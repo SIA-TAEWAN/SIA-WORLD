@@ -15,6 +15,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'public', 'art')
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-survival.png (scripts/check-webp.mjs 가 확인)
 CARD_OUT = os.path.join(HERE, '..', '..', '..', 'shared', 'images', 'card-survival.png')
 FIT = 0.9
 

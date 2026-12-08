@@ -1,7 +1,9 @@
 /**
  * 152_walk.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * walk_state · walk_start (판 잠금 · 띠 잠금 · 고양이 · 목숨) · (walk-finish 가 하는 일: 규칙으로 다시 돌리기 → walk_finish_verified) ·
- * 목숨 채우기 · 지역 띠 열기 · 끝없는 모드 · 랭킹 뷰 · 밀린 해피코인 · 권한.
+ * 목숨 채우기 · 지역 띠 열기 · 끝없는 모드 · 랭킹 뷰 · 밀린 해피코인 · 권한 ·
+ * 오늘의 도전 (walk_daily_start → walk_finish_verified 의 daily 갈래) · 하루 미션 (p_stats → _mission_add('walk')).
+ * 공용 마이그레이션이 아직 _mission_const · _daily_games 에 'walk' 를 넣지 않았으면 이 검사 안에서만 잠시 더한다.
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -11,6 +13,8 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WALK_RULES, createRun, encodeLog, step, verifyRun } from '../src/rules.ts';
+import { missionConst } from '../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../supabase/functions/_shared/walk/missions.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -51,6 +55,18 @@ for (const f of readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()) {
 console.log(`마이그레이션 적용 끝 (${migDir})`);
 // 189: 닫힌 게임(game_open:<id> = false)은 보통 사람의 시작이 막힌다 — 이 검사는 게임 규칙을 보므로 모두 연다 (닫힘 확인은 scripts/pg-require-open.ts).
 // 마이그레이션이 정한 값은 shipped_open (임시 표)에 남겨 둔다
+// 하루 미션 표 · 오늘의 도전 목록에 'walk' 가 아직 없으면 (공용 마이그레이션 전) 이 검사에서만 감싸서 더한다
+if ((await db.query(`select public._mission_const('walk') is null as n`)).rows[0]['n']) {
+  await db.exec(`alter function public._mission_const(text) rename to _mission_const_base;
+    create function public._mission_const(p_game text) returns jsonb language sql immutable as $$
+      select case when p_game = 'walk' then '${JSON.stringify(missionConst(MISSIONS))}'::jsonb else public._mission_const_base(p_game) end $$;`);
+  console.log('(_mission_const 에 walk 를 이 검사에서만 더함)');
+}
+if (!(await db.query(`select 'walk' = any(public._daily_games()) as y`)).rows[0]['y']) {
+  await db.exec(`alter function public._daily_games() rename to _daily_games_base;
+    create function public._daily_games() returns text[] language sql immutable as $$ select array_append(public._daily_games_base(), 'walk') $$;`);
+  console.log('(_daily_games 에 walk 를 이 검사에서만 더함)');
+}
 await db.exec(`create temp table shipped_open as select key, value from public.app_settings where key like 'game_open:%'`);
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key like 'game_open:%'`);
 
@@ -94,6 +110,10 @@ const ageCoins = (u: string) => db.query(`update public.sia_coin_logs set create
 const setProfile = (u: string, set: string, params: unknown[] = []) => db.query(`update public.walk_profiles set ${set} where user_id = $1`, [u, ...params]);
 const start = (u: string, stage: number | null, ch = 'rat') => call(u, 'select public.walk_start($1, $2) r', [stage, ch]);
 const FINISH = 'select public.walk_finish_verified($1, $2, $3, $4, $5, $6, $7, $8) r';
+const FINISH9 = 'select public.walk_finish_verified($1, $2, $3, $4, $5, $6, $7, $8, $9) r';
+/** 지금까지 받은 하루 미션 코인 */
+const misCoins = async (u: string): Promise<number> =>
+  (await db.query(`select coalesce(sum(coins), 0)::int n from public.game_missions where user_id = $1 and game = 'walk'`, [u])).rows[0]['n'] as number;
 
 /** Edge Function walk-finish 가 하는 일 (읽기 → 다시 돌리기 → 저장) */
 async function finish(user: string, runId: string, log: string): Promise<{ ok?: any; error?: string }> {
@@ -102,7 +122,7 @@ async function finish(user: string, runId: string, log: string): Promise<{ ok?: 
   if (run.finished_at) return { error: 'already finished' };
   let v;
   try { v = verifyRun({ stage: run.stage, seed: Number(run.seed) }, { log, rules: WALK_RULES }); } catch (e) { return { error: (e as Error).message }; }
-  return svc(FINISH, [user, runId, v.result, v.score, v.stars, v.ticks, v.distance, log]);
+  return svc(FINISH9, [user, runId, v.result, v.score, v.stars, v.ticks, v.distance, log, JSON.stringify(v.stats)]);
 }
 /** 판 n 을 봇 기록으로 깬다 (시작 → 시간 당기기 → 끝) */
 async function clearStage(u: string, n: number, ch = 'rat'): Promise<any> {
@@ -147,7 +167,7 @@ ok((await svc(FINISH, [a, r1.run, 'fail', 100, 0, 10, 0, 'x'])).error?.includes(
 ok((await svc(FINISH, [b, r1.run, 'fail', 0, 0, 10, 0, 'x'])).error?.includes('no run') === true, '다른 사람 판');
 let f = (await finish(a, r1.run, BOT[0].log)).ok;
 ok(f?.verified === true && f.result === 'clear' && f.stage === 1 && f.score === BOT[0].score && f.stars === 3 && f.best === BOT[0].score && f.bestStars === 3
-  && f.newRecord === true && f.cleared === 1 && f.lives === 5 && f.lifeBack === true && f.gotCoin === true && f.siaCoins === 1 && f.rank === 1 && f.weekRank === 1
+  && f.newRecord === true && f.cleared === 1 && f.lives === 5 && f.lifeBack === true && f.gotCoin === true && f.siaCoins === 1 + f.missions?.gained && f.rank === 1 && f.weekRank === 1
   && f.total === BOT[0].score && f.newUnlock === null, `1판 깸 ${JSON.stringify(f)}`);
 ok((await finish(a, r1.run, BOT[0].log)).error === 'already finished', '같은 판 두 번');
 ok((await svc(FINISH, [a, r1.run, 'clear', 100, 3, 10, 0, 'x'])).error?.includes('already finished') === true, 'SQL 도 두 번은 거절');
@@ -161,7 +181,7 @@ ok(f?.result === 'fail' && f.score === 0 && f.stars === 0 && f.lifeBack === fals
 await ageCoins(a);
 const r3 = (await start(a, 2)).ok;
 s = (await call(a, 'select public.walk_state() r')).ok;
-ok(r3?.lives === 3 && s?.siaCoins === 2, `못 받은 판 코인은 다음 시작 때 ${JSON.stringify(s?.siaCoins)}`);
+ok(r3?.lives === 3 && s?.siaCoins === 2 + await misCoins(a), `못 받은 판 코인은 다음 시작 때 ${JSON.stringify(s?.siaCoins)}`);
 ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'walk'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
 await backdate(r3.run, 7 * 3600);
 ok((await finish(a, r3.run, '2a')).error?.includes('too late') === true, '6시간 지난 판');
@@ -210,6 +230,59 @@ const re2 = (await start(a, null)).ok;
 await backdate(re2.run, 600);
 const bad = await svc(FINISH, [a, re2.run, 'clear', 10, 0, 100, 10, 'x']);
 ok(bad.error?.includes('bad result') === true, `끝없는 모드는 깸이 없다 ${JSON.stringify(bad)}`);
+
+// ---- 오늘의 도전 ----
+const c = await signUp('walkc');
+const dStart = (u: string, ch = 'rat', rules: number | null = WALK_RULES) => call(u, 'select public.walk_daily_start($1, $2) r', [ch, rules]);
+ok((await dStart(c, 'rat', WALK_RULES - 1)).error?.includes('old rules') === true, '오늘의 도전도 다른 규칙 판은 old rules');
+ok((await dStart(c, 'ox')).error?.includes('locked character') === true, '오늘의 도전도 잠긴 띠는 못 씀');
+const today = (await db.query(`select to_char(public._daily_day(), 'YYYY-MM-DD') d, public._daily_seed('walk', public._daily_day()) s`)).rows[0] as Row;
+const d1 = (await dStart(c)).ok;
+ok(typeof d1?.run === 'string' && d1.stage === null && d1.day === today['d'] && Number(d1.seed) === Number(today['s']) && d1.best === null && d1.lives === 5,
+  `36판을 안 깨도 오늘의 도전 시작 (목숨 그대로, 그날 씨앗) ${JSON.stringify(d1)}`);
+ok((await dStart(a)).ok?.seed === d1.seed, '오늘의 길은 모두 같은 씨앗');
+const drun = createRun({ endless: true, seed: Number(d1.seed) });
+const dbits: number[] = [];
+while (!drun.s.result) { dbits.push(dbits.length % 50 < 12 ? 6 : 2); step(drun, dbits[dbits.length - 1], null); }
+await backdate(d1.run, 600);
+const dv = verifyRun({ stage: null, seed: Number(d1.seed) }, { log: encodeLog(dbits), rules: WALK_RULES });
+f = (await finish(c, d1.run, encodeLog(dbits))).ok;
+ok(f?.result === 'fail' && f.stage === null && f.score === dv.distance && f.endlessBest === 0 && f.lives === 5 && f.gotCoin === true && f.newRecord === true
+  && f.daily?.day === today['d'] && f.daily.best === dv.distance && f.daily.place === 1 && f.daily.total === 1 && f.daily.improved === true && f.daily.late === false,
+  `오늘의 도전 끝 → daily, 끝없는 산책 최고는 그대로 ${JSON.stringify(f)}`);
+ok(f?.missions?.day === today['d'] && Array.isArray(f.missions.list) && f.missions.list.length === 3, `오늘의 도전도 미션에 센다 ${JSON.stringify(f?.missions)}`);
+let gm = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'walk'`, [c])).rows[0] as Row | undefined;
+ok(gm?.['stats']?.jumps === dv.stats.jumps && gm['stats'].far === dv.distance && gm['stats'].walked === dv.distance && gm['stats'].runs === dv.stats.runs,
+  `미션 통계 = 다시 돌린 통계 ${JSON.stringify(gm?.['stats'])} / ${JSON.stringify(dv.stats)}`);
+s = (await call(c, 'select public.walk_state() r')).ok;
+ok(s?.endlessBest === 0 && s.endlessRank === null && s.lives === 5, `오늘의 도전은 끝없는 산책 기록 · 랭킹 · 목숨을 건드리지 않음 ${JSON.stringify(s)}`);
+ok((await as(null, `select count(*)::int n from public.walk_ranking where user_id = '${c}'`))[0].n === 0, '오늘의 도전은 랭킹에 없음');
+// 짧게 그만둔 두 번째 판: 오늘 최고는 그대로, 판 수에는 안 들어감 (10초 안)
+const d2 = (await dStart(c)).ok;
+await backdate(d2.run, 600);
+await ageCoins(c);
+f = (await finish(c, d2.run, '2a')).ok;
+ok(f?.daily?.best === dv.distance && f.daily.improved === false && f.newRecord === false, `더 짧은 판은 오늘 최고 그대로 ${JSON.stringify(f?.daily)}`);
+gm = (await db.query(`select stats from public.game_missions where user_id = $1 and game = 'walk'`, [c])).rows[0] as Row | undefined;
+ok(gm?.['stats']?.runs === dv.stats.runs && gm['stats'].far === dv.distance, `10초 안 판은 판 수에 없음, far 는 하루 최댓값 ${JSON.stringify(gm?.['stats'])}`);
+const rank = (await call(c, `select public.daily_ranking('walk') r`)).ok;
+ok(rank?.mine?.score === dv.distance && rank.total === 1, `오늘의 도전 순위 ${JSON.stringify(rank)}`);
+// 그저께 시작한 판은 순위에 넣지 않는다 (late)
+const d3 = (await dStart(c)).ok;
+await db.query(`update public.walk_runs set daily = daily - 2, started_at = now() - interval '10 minutes' where id = $1`, [d3.run]);
+f = (await finish(c, d3.run, '2a')).ok;
+ok(f?.daily?.late === true && f.daily.improved === false, `오래된 오늘의 도전 판은 late ${JSON.stringify(f?.daily)}`);
+// 옛 Edge Function (p_stats 없이 8개) 도 받는다: 통계는 SQL 값으로만
+const d4 = (await dStart(c)).ok;
+await backdate(d4.run, 600);
+const old8 = await svc(FINISH, [c, d4.run, 'fail', 3, 0, 700, 3, '0jg']);
+ok(old8.ok?.missions?.day === today['d'] && old8.ok.daily?.best === dv.distance, `p_stats 없는 옛 호출 ${JSON.stringify(old8)}`);
+ok((await call(c, 'select public.walk_finish_verified($1, $2, $3, $4, $5, $6, $7, $8, $9) r', [c, d4.run, 'fail', 0, 0, 1, 0, '', null])).error?.includes('permission') === true,
+  '사용자는 9인자 walk_finish_verified 를 못 부름');
+ok((await call(null, 'select public.walk_daily_start($1, $2) r', ['rat', WALK_RULES])).error !== undefined, '로그인 안 하면 오늘의 도전 못 함');
+await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:walk'`);
+ok((await dStart(c)).error?.includes('game closed') === true, '닫힌 게임은 오늘의 도전도 막힘');
+await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:walk'`);
 
 // ---- 관리자 ----
 s = (await call(adm, 'select public.walk_state() r')).ok;

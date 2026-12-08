@@ -17,6 +17,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'public', 'art')
 MANIFEST = os.path.join(HERE, '..', 'spritecook-assets.json')
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-volleyball.png (scripts/check-webp.mjs 가 확인)
 CARD_OUT = os.path.join(HERE, '..', '..', '..', 'shared', 'images', 'card-volleyball.png')
 
 # 경기장 720×840, 바닥 선 y 776 (src/game/constants.ts). 그림은 2배

@@ -2,9 +2,10 @@
  * card-finish: 시아카드배틀 막 끝 · 판 끝 기록 (PRD [기술] · [진행·재화]).
  * 입력 { rules, runId, log: Input[] } (사용자 JWT로 호출). 화면은 판 처음부터의 입력 목록 전부를 보낸다.
  * card_runs 에서 판(주인 · 진행 중)과 시작 때 정한 씨앗·영웅·모드·숙련·시작 엽전(관리자 시험 판)을 읽고 → 같은 규칙 코드로 다시 돌려
- * (_shared/card/verify.ts) → card_finish_verified(service_role 만)로 깬 막·해피코인·숙련·끝없는 기록·오늘의 도전 점수를 저장한다.
+ * (_shared/card/verify.ts) → card_finish_verified(service_role 만)로 깬 막·해피코인·숙련·끝없는 기록·오늘의 도전 점수·하루 미션을 저장한다.
+ * 하루 미션 통계(p_stats)는 기록한 곳까지의 판 전체 누계 — SQL 이 지난번 누계를 빼서 늘어난 만큼만 센다.
  * 진행 중인 판은 마지막으로 시작한 막의 처음까지만 기록한다 (다른 기기는 거기서 이어 한다).
- * 출력 { result: { mode, acts, floors, over, cleared, newCoins, coins, mastery, daily, endless } }
+ * 출력 { result: { mode, acts, floors, over, cleared, newCoins, coins, mastery, daily, endless, missions } }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
       throw e;
     }
 
-    const { data, error } = await sb.rpc('card_finish_verified', { p_user: userId, p_run: runId, p_result: v.result, p_log: v.log });
+    const { data, error } = await sb.rpc('card_finish_verified', { p_user: userId, p_run: runId, p_result: v.result, p_log: v.log, p_stats: v.stats });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));
       if (hit) return json({ error: hit[0] }, hit[1]);

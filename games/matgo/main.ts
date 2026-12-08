@@ -11,10 +11,10 @@ import type PhaserNS from 'phaser';
 type Ctx = TableCtx<MatgoPublic, MatgoPrivate>;
 
 const DAN_NAME: Record<string, string> = { hong: '홍단', cheong: '청단', cho: '초단' };
-/** 원래 화투 그림(식물·배경): SpriteCook으로 그린 12달 식물 (shared/images/hwatu/plant-MM.png) */
+/** 원래 화투 그림(식물·배경): SpriteCook으로 그린 12달 식물 (shared/images/hwatu/plant-MM.webp) */
 const plantKey = (m: number) => `plant-${String(m).padStart(2, '0')}`;
-const plantUrl = (m: number) => new URL(`shared/images/hwatu/${plantKey(m)}.png`, worldRoot()).href;
-/** 전통 화투 그림 (SpriteCook, shared/images/hwatu/cards/<카드 id>.png, 뒷면 back.png) */
+const plantUrl = (m: number) => new URL(`shared/images/hwatu/${plantKey(m)}.webp`, worldRoot()).href;
+/** 전통 화투 그림 (SpriteCook, shared/images/hwatu/cards/<카드 id>.png, 뒷면 back.png — 256색 PNG 라 webp 로 바꾸지 않음) */
 const cardKey = (id: string) => `hw-${id}`;
 const cardUrl = (id: string) => new URL(`shared/images/hwatu/cards/${id}.png`, worldRoot()).href;
 const ANIMAL_KEY = ['', 'rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'];
@@ -452,7 +452,7 @@ export function miniCardDrawn(id: string) {
   const card = cardById(id);
   const animal = ANIMAL_KEY[card.month];
   const big = card.kind === 'yeol' || card.kind === 'gwang';
-  const char = card.kind === 'pi' ? '' : `<img class="ch ${big ? 'big' : 'small'}" src="${new URL(`shared/images/zodiac/${big ? 'full' : 'face'}/${animal}.png`, worldRoot()).href}" alt=""/>`;
+  const char = card.kind === 'pi' ? '' : `<img class="ch ${big ? 'big' : 'small'}" src="${new URL(`shared/images/zodiac/${big ? 'full' : 'face'}/${animal}.webp`, worldRoot()).href}" alt=""/>`;
   const tti = card.kind === 'tti' ? `<i class="tti ${card.dan ?? 'plain'}">${card.dan ? DAN_NAME[card.dan] : ''}</i>` : '';
   const tag = card.kind === 'gwang' ? `<b class="stamp">${card.bigwang ? '비' : '광'}</b>` : '';
   const foot = card.kind === 'pi' ? `<em>${card.ssangpi ? '🐾🐾' : '🐾'}</em>` : card.godori ? '<em class="tag">고도리</em>' : card.gukjin ? '<em class="tag">국진</em>' : '';
@@ -1526,7 +1526,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
   resultHtml(t: Ctx) {
     const r = (t.pub as unknown as { result?: MatgoSummary })?.result;
     if (!r) return '<p>판이 끝났어요</p>';
-    const full = (seat: number) => new URL(`shared/images/zodiac/full/${t.seatAvatar(seat)}.png`, worldRoot()).href;
+    const full = (seat: number) => new URL(`shared/images/zodiac/full/${t.seatAvatar(seat)}.webp`, worldRoot()).href;
     const name = (seat: number) => t.pub?.players[seat]?.name ?? t.seatName(seat);
     // 뻑 보너스 (첫 차례의 첫뻑 기본금 ×2, 판의 맨 첫 패면 완전 첫뻑 ×3 · 이어서 둘째 차례에도 뻑이면 연뻑 ×3): 뻑을 낸 사람이 상대에게서 받는다.
     // 보너스가 붙지 않은 뻑(판 중간의 뻑)은 줄을 만들지 않는다. 예전 판 결과에는 없거나 몫(units)이 없을 수 있다 (그때는 횟수 기준)

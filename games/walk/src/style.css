@@ -61,6 +61,24 @@ body.in-game .menubg{display:none}
 .titlehero img{position:relative;width:78%;height:auto;max-height:82%;object-fit:contain;animation:hop 1.6s ease-in-out infinite;filter:drop-shadow(0 4px 0 rgba(42,26,16,.25))}
 .titlehero .heroname{position:relative;margin-top:2px;background:var(--panel);border:3px solid var(--ink);border-radius:999px;padding:2px 16px;font-size:18px;box-shadow:0 3px 0 var(--ink)}
 .titlehero .herotitle{position:absolute;top:0;right:-6px;background:var(--pink);color:var(--white);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;font-size:13px;transform:rotate(6deg)}
+/* 끝없는 산책 · 오늘의 도전 (나란히, 둘째 줄 = 최고 기록) */
+.menu .modes .wide{flex-direction:column;justify-content:center;align-items:center;gap:0;padding:4px 6px;font-size:16px}
+.menu .modes .wide small{margin:0;font-size:12px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .wide.daily{background:var(--panel-strong)}
+/* 🎯 오늘의 미션: 넓은 화면은 처음 화면 오른쪽 카드, 좁은 · 낮은 화면(가로 폰)은 위 띠 알약 → 창 */
+.mispill{cursor:pointer}
+.menu .modes .wide{flex:1 1 0}
+.titlemis{flex:none;width:250px;margin:0;padding:8px 10px 10px;max-height:100%;overflow:auto}
+@media (max-width:899px),(max-height:419px){.titlemis{display:none!important}}
+/* 카드가 있는 화면: 메뉴 · 친구를 조금 줄여 셋이 한 줄에 (큰 화면 zoom 1.35 에서도 1100px 부터 들어간다) */
+@media (min-width:900px) and (min-height:420px){
+  .mispill{display:none!important}
+  .titlewrap{gap:24px}
+  .menu{width:290px;min-width:0}
+  .titlecol{min-width:0}
+  .titlehero{width:min(30vh,200px)}
+}
+.misline{margin-top:6px;font-size:14px;color:var(--ink-soft)}
 @keyframes hop{0%,100%{transform:translateY(0) scaleY(1)}40%{transform:translateY(-10px) scaleY(1.03)}55%{transform:translateY(0) scaleY(.95)}}
 @media (prefers-reduced-motion:reduce){.titlehero img{animation:none}}
 

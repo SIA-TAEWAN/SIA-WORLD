@@ -43,7 +43,9 @@ describe('테스트 모드 API (createLocalApi)', () => {
     expect(fast).toMatchObject({ verified: false, reason: 'too fast' });
     c.add(BOT[0].ticks * 17);
     const f = await api.finish(makeReport(st, BOT[0].log));
-    expect(f).toMatchObject({ verified: true, result: 'clear', score: BOT[0].score, stars: 3, best: BOT[0].score, newRecord: true, cleared: 1, lives: 5, lifeBack: true, gotCoin: true, siaCoins: 1 });
+    expect(f).toMatchObject({ verified: true, result: 'clear', score: BOT[0].score, stars: 3, best: BOT[0].score, newRecord: true, cleared: 1, lives: 5, lifeBack: true, gotCoin: true });
+    // 해피코인 = 판 1개 + 이 판으로 깬 하루 미션 보상
+    expect(f!.siaCoins).toBe(1 + f!.missions!.gained);
     expect(await api.finish(makeReport(st, BOT[0].log))).toMatchObject({ verified: false, reason: 'no run' });
     s = await api.state();
     expect([s.cleared, s.best['1'], s.stars['1'], s.total]).toEqual([1, BOT[0].score, 3, BOT[0].score]);

@@ -25,6 +25,7 @@
       <section id="title" class="screen">
         <div class="topbar">
           <a class="back" id="worldLink" href="../../index.html">← HAPPY WORLD</a><span class="spacer"></span>
+          <button class="pill mispill hidden" id="tMis" type="button" title="오늘의 미션"></button>
           <span class="pill lifepill" id="tLives"></span><span class="pill" id="tCoins" title="해피코인"></span>
           <button class="iconbtn" id="tSound" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
         </div>
@@ -34,7 +35,10 @@
             <div class="sub">십이지 친구들과 공원 한 바퀴!</div>
             <div class="menu">
               <button class="btn primary big" id="advBtn" type="button">🗺️ 모험 ▶</button>
-              <button class="btn wide" id="endlessBtn" type="button"><span>♾️ 끝없는 산책</span><small id="endlessNote"></small></button>
+              <div class="row modes">
+                <button class="btn wide" id="endlessBtn" type="button"><span>♾️ 끝없는 산책</span><small id="endlessNote"></small></button>
+                <button class="btn wide daily" id="dailyBtn" type="button"><span>📅 오늘의 도전</span><small id="dailyNote"></small></button>
+              </div>
               <div class="row">
                 <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
                 <button class="btn" id="charBtn" type="button">🐾 친구</button>
@@ -48,6 +52,7 @@
             <span class="heroname" id="titleHeroName"></span>
             <span class="herotitle hidden" id="titleBadge"></span>
           </button>
+          <div class="panel titlemis sia-homemis hidden" id="titleMis"></div>
         </div>
         <div class="pendnote hidden" id="pendingNote"></div>
       </section>
@@ -81,7 +86,7 @@
           <div class="hbox"><small id="hScoreLabel">점수</small><b id="hScore">0</b></div>
           <div class="hbox timebox" id="timeBox"><small>남은 시간</small><b id="hTime">0:00</b></div>
           <div class="prog" id="hProg"><div class="fill" id="hProgFill"></div><div class="flags" id="hProgFlags"></div><span class="goal">🏁</span><span class="me" id="hProgMe"></span></div>
-          <div class="hbox hidden" id="hBest"><small>최고</small><b id="hBestNum">0m</b></div>
+          <div class="hbox hidden" id="hBest"><small id="hBestLabel">최고</small><b id="hBestNum">0m</b></div>
           <span class="bellmark hidden" id="hBell" title="방울: 한 번 막아 줘요">🔔</span>
           <span class="stagetag" id="hStage"></span>
           <button class="iconbtn pausebtn" id="pauseBtn" type="button" aria-label="멈춤">⏸</button>

@@ -19,7 +19,7 @@ const NAME: Record<string, string> = {
 const SEASON_KEY = ['spring', 'summer', 'autumn', 'winter'] as const;
 /** 칸 → 계절 번호 */
 const seasonOf = (cell: number) => [0, 1, 2, 3].find((t) => seasonCells(t).includes(cell))!;
-const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 const SPIN_ANIM = 6000;
 /** 버튼용 짧은 이름 ('AI 어흥이' → '어흥이') */
 const short = (n: string) => n.replace(/^AI /, '');

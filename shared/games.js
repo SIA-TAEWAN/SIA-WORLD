@@ -109,6 +109,12 @@ export const TAB_GAME = Object.fromEntries(GAMES.flatMap((g) => (g.tabs ?? [g.id
 /** 해피코인 기록의 게임 id → 랭킹 탭 (그 게임의 첫 탭). 목록에 없는 id(예전 백발백중 'target')는 그 이름의 탭 (탭이 없으면 세지 않는다) */
 export const PLAY_TAB = Object.fromEntries(GAMES.flatMap((g) => (g.plays ?? [g.id]).map((p) => [p, (g.tabs ?? [g.id])[0]])));
 
+/**
+ * 로비 카드 그림 주소: image 가 .png 면 옆의 같은 이름 .webp (scripts/make-webp.py 가 만든다, 4분의 1 크기).
+ * image 는 .png 로 둔다 — 그림 생성 스크립트 · 다른 브랜치 · 테스트가 PNG 경로를 쓴다. webp 가 없으면 화면은 onerror 로 PNG 를 다시 받는다.
+ */
+export const cardImage = (g) => g.image.replace(/\.png$/, '.webp');
+
 /** 로비 카드로 펼친 목록: parts 가 있는 게임(카지노)은 그 게임들로 (id·open 은 원래 게임 것) */
 export function expandParts(games) {
   return games.flatMap((g) => g.parts ? g.parts.map((p) => ({ ...g, ...p, parts: undefined })) : [g]);

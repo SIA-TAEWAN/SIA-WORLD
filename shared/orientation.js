@@ -114,7 +114,7 @@ function build(zIndex) {
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.append(style);
-  const pic = new URL('images/zodiac/full/tiger.png', import.meta.url).href;
+  const pic = new URL('images/zodiac/full/tiger.webp', import.meta.url).href;
   overlay = document.createElement('div');
   overlay.className = 'sia-rotate';
   overlay.hidden = true;

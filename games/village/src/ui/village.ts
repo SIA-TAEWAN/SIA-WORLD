@@ -14,7 +14,7 @@ import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '..
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
 import { VillageScene, type SceneData, type SceneHooks } from '../scenes/VillageScene';
 import { flipOf, texKey } from '../scenes/art';
-import { artUrls, releaseArt } from '../scenes/art-files';
+import { ART_SET, artFileUrl, artKeysFor, artUrls, prefetchArt, releaseArt } from '../scenes/art-files';
 import { kstHour } from '../scenes/sky';
 import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
@@ -634,7 +634,13 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     scene?.fit();
   }
   function startVisit(id: string, then?: () => void) {
-    void act(() => api.visit(id), (v) => {
+    const job = async () => {
+      const v = await api.visit(id);
+      // 그 마을의 건물 그림을 먼저 받는다 (늦어도 1.5초 — 넘으면 코드 그림으로 보였다가 받는 대로 바뀐다)
+      if (scene) await scene.ensureArt(artKeysFor(v.buildings), 1500);
+      return v;
+    };
+    void act(job, (v) => {
       showVisit(v);
       then?.();
     });
@@ -808,10 +814,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let feastTable = true;
   const wrap = $('#sheetwrap');
   const sheetEl = $('#sheet');
-  /** 건물 그림 (Phaser 가 그린 임시 그림을 그대로 쓴다) */
+  /**
+   * 건물 그림. 그림 파일이 있으면 파일 그대로 (장면이 아직 받지 않은 건물도 — 짓기 목록 · 기념물 · 보관함은 장면 밖이라 따로 받는다.
+   * 서비스 워커 · 브라우저 캐시라 장면과 두 번 받지 않는다). 못 불러오면 장면의 코드 그림 (아래 error). 파일이 없는 건물은 Phaser 가 그린 코드 그림
+   */
   const artCache = new Map<string, string>();
   function art(type: BuildingType, look: number, flip = false): string {
     const key = texKey(type, look);
+    if (ART_SET.has(key)) return `<img class="b-art" src="${artFileUrl(key)}" data-art="${key}" alt="" loading="lazy" decoding="async"${flip ? ' style="transform:scaleX(-1)"' : ''} />`;
     let src = artCache.get(key);
     if (!src && scene?.textures.exists(key)) {
       src = scene.textures.getBase64(key);
@@ -819,6 +829,21 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     }
     return src ? `<img class="b-art" src="${src}" alt=""${flip ? ' style="transform:scaleX(-1)"' : ''} />` : '<span class="b-art"></span>';
   }
+
+  // 건물 그림 파일을 못 불러왔으면 코드 그림으로 (예전처럼). error 는 거품이 일지 않아 잡는 단계에서 받는다
+  sheetEl.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || !img.dataset.art) return;
+      const key = img.dataset.art;
+      delete img.dataset.art;
+      const fb = scene?.artKey(key);
+      if (fb && scene?.textures.exists(fb)) img.src = scene.textures.getBase64(fb);
+      else img.replaceWith(Object.assign(document.createElement('span'), { className: 'b-art' }));
+    },
+    true,
+  );
 
   function openSheet(s: Sheet) {
     if (s?.kind === 'building' && (sheet?.kind !== 'building' || sheet.id !== s.id)) {
@@ -1782,6 +1807,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const b = loadingEl?.querySelector('b');
     if (b) b.textContent = `${Math.floor(Math.max(0, Math.min(1, p)) * 100)}%`;
   };
+  // 장면을 띄우기 전에는 이 마을을 그릴 그림만 받는다 (땅 · 자연물 · 서 있는 건물의 지금 모습). 마을에 없는 건물(기념물 · 다른 모습 등)은 장면이 뜬 뒤 뒤에서
+  const firstArt = artKeysFor(first.buildings);
+  prefetchArt(firstArt);
   let urls: ReadonlyMap<string, string> | undefined;
   /** 미리 받은 몫 (0 ~ 1): 장면이 나머지를 받는 진행은 그 뒤에 잇는다 */
   let got = 0;
@@ -1826,7 +1854,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
     const data: SceneData = {
-      hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide, artUrls: urls,
+      hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide, artUrls: urls, artKeys: firstArt,
       // 미리 받지 못한 그림은 장면이 받는다: 그 진행은 같은 표시에 (미리 받은 몫 다음)
       onProgress: (p) => showLoading(got + (1 - got) * p),
       onReady: ready,
@@ -1852,7 +1880,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   };
   const fonts = document.fonts?.load ? Promise.race([document.fonts.load('24px Jua'), new Promise((r) => setTimeout(r, 1200))]) : Promise.resolve();
   // 글꼴과 미리 받은 그림을 같이 기다린다 (그림을 못 받았으면 장면이 원래 주소로 다시 받는다)
-  void Promise.all([fonts.catch(() => undefined), artUrls(showLoading).then((a) => {
+  void Promise.all([fonts.catch(() => undefined), artUrls(firstArt, showLoading).then((a) => {
     urls = a.urls;
     got = a.got;
     showLoading(got);

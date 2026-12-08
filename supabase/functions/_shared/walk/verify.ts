@@ -7,7 +7,8 @@
  */
 import { LOG_CAP, WALK_RULES } from './config.ts';
 import { LogError, decodeLog } from './log.ts';
-import { RESULT, createRun, endlessDistance, quit, step, type EndWhy } from './sim.ts';
+import { RESULT, createRun, endlessDistance, quit, step, type EndWhy, type WalkEvent } from './sim.ts';
+import { runStats, type MissionStats } from './missions.ts';
 import { STAGES } from './levels/stages.ts';
 import type { StageDef } from './world.ts';
 
@@ -32,6 +33,8 @@ export interface VerifiedRun {
   distance: number;
   /** 남은 시간 (틱) */
   timeLeft: number;
+  /** 하루 미션 판 통계 (missions.ts runStats — walk_finish_verified 의 p_stats) */
+  stats: MissionStats;
 }
 
 export interface RunTargetRow {
@@ -58,11 +61,15 @@ export function verifyRun(target: RunTargetRow, report: { log: unknown; rules: u
   }
   const run = createRun(endless ? { endless: true, seed: target.seed } : def!);
   let ticks = 0;
+  let jumps = 0;
+  const ev: WalkEvent[] = [];
   for (let k = 0; k < segs.length; k++) {
     const [bits, n] = segs[k];
     for (let i = 0; i < n; i++) {
       if (run.s.result) throw new VerifyError('after end');
-      step(run, bits, null);
+      ev.length = 0;
+      step(run, bits, ev);
+      for (const e of ev) if (e.type === 'jump') jumps++;
       ticks++;
     }
   }
@@ -76,5 +83,6 @@ export function verifyRun(target: RunTargetRow, report: { log: unknown; rules: u
     score: endless ? distance : s.result === RESULT.clear ? s.score : 0,
     stars: s.result === RESULT.clear ? s.stars : 0,
     ticks, misses: s.misses, gold: s.gold, pouches: s.pouches, distance, timeLeft: s.timer,
+    stats: runStats(run.world, s, jumps, ticks, true),
   };
 }

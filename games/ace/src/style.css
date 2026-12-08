@@ -63,6 +63,9 @@ button { font: inherit; color: inherit; }
 .pop .logo { font-size: 46px; line-height: 1.05; color: var(--primary); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 5px 0 var(--outline); }
 .pop .chap { color: var(--ink-soft); font-size: 14px; margin: 4px 0 10px; }
 .pop .note { color: var(--ink-soft); font-size: 13px; margin-top: 4px; }
+.pop .dailyline { font-size: 15px; margin-top: 6px; }
+.pop .dailyline b { color: var(--primary-deep); font-weight: normal; }
+.pop .dailyline em { font-style: normal; color: var(--win); }
 .pop .total { font-size: 36px; color: var(--primary-deep); -webkit-text-stroke: 1px var(--outline); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
 .pop .col { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .intro { background: var(--panel-strong); border: 2px dashed var(--primary-deep); border-radius: 12px; padding: 8px 10px; font-size: 14px; text-align: left; }

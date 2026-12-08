@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[4]
 ART = ROOT / 'games/dungeon/public/art'
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-dungeon.png (scripts/check-webp.mjs 가 확인)
 OUT = ROOT / 'shared/images/card-dungeon.png'
 # (직업, 발 x, 발 y, 키 px) — 뒤에서 앞 순서. 가운데 기사가 가장 앞 · 크게
 PLACE = [('elf', 118, 318, 150), ('thief', 522, 318, 150), ('mage', 226, 338, 166), ('cleric', 414, 338, 166), ('knight', 320, 368, 196)]

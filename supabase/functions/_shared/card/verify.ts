@@ -4,11 +4,13 @@
  *  - 입력 하나라도 받아들여지지 않으면 'bad log'
  *  - 판이 끝났으면(쓰러짐·엔딩) 그 끝 상태를, 아니면 마지막으로 시작한 막의 처음(actStart 의 마지막)까지만 기록한다
  *    → 다른 기기는 그 기록으로 '마지막으로 깬 막 다음부터' 이어 한다
+ *  - 하루 미션 통계(stats): 기록한 곳까지의 판 전체 누계 (SQL 이 지난번 누계를 빼서 늘어난 만큼만 센다)
  * Deno · Node · 브라우저 모두에서 돈다 (Node/Deno 전용 API 없음).
  */
 import { dailyRun, isDayText } from './daily.ts';
 import { MAX_LOG, RUN_MODES, type RunMode } from './data/modes.ts';
-import { RULES_VERSION, replay } from './run.ts';
+import { createCounter, type MissionStats } from './missions.ts';
+import { apply, newRun, RULES_VERSION, type RunOpts } from './run.ts';
 import type { Input, RunState } from './state.ts';
 
 export const CARD_RULES = RULES_VERSION;
@@ -71,6 +73,18 @@ function cleanLog(raw: unknown): Input[] {
   return raw as Input[];
 }
 
+/** replay(run.ts) 와 같고 + 하루 미션 판 통계 */
+export function countRun(seed: number, hero: string, log: Input[], opts: RunOpts = {}): { run: RunState; bad: number; stats: MissionStats } {
+  const run = newRun({ seed, hero, ...opts });
+  const c = createCounter();
+  for (let i = 0; i < log.length; i++) {
+    const r = apply(run, log[i]);
+    if (!r.ok) return { run, bad: i, stats: c.of(run) };
+    c.add(log[i], r.ev);
+  }
+  return { run, bad: -1, stats: c.of(run) };
+}
+
 const resultOf = (run: RunState, logLen: number, over: boolean): VerifiedResult => ({
   rules: RULES_VERSION,
   logLen,
@@ -87,7 +101,7 @@ const resultOf = (run: RunState, logLen: number, over: boolean): VerifiedResult 
 });
 
 /** 다시 돌려 확인 → 기록할 결과와 입력 목록 */
-export function verifyRun(snap: RunSnap, rawLog: unknown): { result: VerifiedResult; log: Input[]; run: RunState } {
+export function verifyRun(snap: RunSnap, rawLog: unknown): { result: VerifiedResult; log: Input[]; run: RunState; stats: MissionStats } {
   if (!RUN_MODES.includes(snap.mode)) throw new VerifyError('bad run');
   const seed = Number(snap.seed) >>> 0;
   if (snap.mode === 'daily') {
@@ -102,16 +116,16 @@ export function verifyRun(snap: RunSnap, rawLog: unknown): { result: VerifiedRes
   const opts = { mode: snap.mode, mastery: snap.mastery, gold: snap.mode === 'daily' ? null : (g ?? null) };
   let full;
   try {
-    full = replay(seed, snap.hero, log, opts);
+    full = countRun(seed, snap.hero, log, opts);
   } catch {
     throw new VerifyError('bad log');
   }
   if (full.bad >= 0) throw new VerifyError('bad log');
   const run = full.run;
-  if (run.phase === 'dead' || run.phase === 'won') return { result: resultOf(run, log.length, true), log, run };
+  if (run.phase === 'dead' || run.phase === 'won') return { result: resultOf(run, log.length, true), log, run, stats: full.stats };
   // 아직 진행 중: 마지막으로 시작한 막의 처음까지만
   const cut = run.actStart[run.actStart.length - 1] ?? 0;
   const part = log.slice(0, cut);
-  const at = replay(seed, snap.hero, part, opts).run;
-  return { result: resultOf(at, part.length, false), log: part, run: at };
+  const at = countRun(seed, snap.hero, part, opts);
+  return { result: resultOf(at.run, part.length, false), log: part, run: at.run, stats: at.stats };
 }

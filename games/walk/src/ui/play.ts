@@ -17,6 +17,8 @@ export interface PlayHooks {
   onEnd(log: string): void;
   /** Esc · 탭 가림 → 멈춤 창 */
   onPause(): void;
+  /** 틱을 돌린 뒤 (하루 미션 판 중 알림: 지금까지 점프 수 · 돈 틱). 없어도 된다 */
+  onStep?(jumps: number, ticks: number): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -39,6 +41,8 @@ export class Play {
   readonly run: Run;
   readonly scene: Scene;
   readonly log = new LogWriter();
+  /** 이 판의 점프 수 (하루 미션 — 서버 verify.ts 와 같은 'jump' 이벤트 수) */
+  jumps = 0;
   private hooks: PlayHooks;
   private cv: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -282,8 +286,9 @@ export class Play {
       this.log.push(bits);
       const ev: WalkEvent[] = [];
       step(this.run, bits, ev);
-      for (const e of ev) this.onEvent(e);
+      for (const e of ev) { if (e.type === 'jump') this.jumps++; this.onEvent(e); }
     }
+    this.hooks.onStep?.(this.jumps, this.log.ticks);
     if (this.run.s.result !== RESULT.none && !this.ended) {
       this.ended = true;
       this.clearInput();

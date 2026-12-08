@@ -1,6 +1,6 @@
 // 캐릭터 그림: 시아열두길 대원 시트(games/twelve/public/art/hero-<id>.png)를 복사하지 않고 빌드할 때 가져온다.
 // 시트 = 가로 5칸(서기 · 걷기 A · 걷기 B · 공격 · 구르기) × 세로 3줄(앞 · 옆(오른쪽) · 뒤), 칸 HERO_FRAME (열두길 src/scenes/art.ts 와 같다).
-// 시트를 못 불러오면 얼굴 그림(shared/images/zodiac/face/<id>.png, 실행 중에 불러옴), 그것도 안 되면 동그라미 + 이모지.
+// 시트를 못 불러오면 얼굴 그림(shared/images/zodiac/face/<id>.webp, 실행 중에 불러옴), 그것도 안 되면 동그라미 + 이모지.
 import type { Dir } from '../rules.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -33,7 +33,7 @@ export function faceUrl(id: string): string {
   // 게임 화면(games/traffic/) · 미리 보기(games/traffic/scripts/) 어디서 열어도 HAPPY WORLD 최상위의 shared/
   const u = new URL(document.baseURI), i = u.pathname.indexOf('/games/traffic/');
   const root = i >= 0 ? new URL(u.pathname.slice(0, i + 1), u.origin) : new URL('../../', u);
-  return new URL(`shared/images/zodiac/face/${id}.png`, root).href;
+  return new URL(`shared/images/zodiac/face/${id}.webp`, root).href;
 }
 
 type Got = { im: HTMLImageElement; ok: boolean; bad: boolean };

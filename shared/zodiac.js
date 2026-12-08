@@ -24,9 +24,9 @@ const BY_ID = new Map(ZODIAC.map((z, i) => [z.id, { ...z, month: i + 1 }]));
 export const zodiacOf = (id) => BY_ID.get(id);
 
 /** 원형 아바타용 얼굴 그림 (SpriteCook, 탱크 없는 캐릭터) */
-export const avatarUrl = (id) => new URL(`images/zodiac/face/${id}.png`, import.meta.url).href;
+export const avatarUrl = (id) => new URL(`images/zodiac/face/${id}.webp`, import.meta.url).href;
 /** 전신 그림 (카드·컷인·화면 장식) */
-export const fullUrl = (id) => new URL(`images/zodiac/full/${id}.png`, import.meta.url).href;
+export const fullUrl = (id) => new URL(`images/zodiac/full/${id}.webp`, import.meta.url).href;
 /** 시아탱크의 탱크에 탄 그림 (시아탱크 화면용) */
 export const tankUrl = (id) => new URL(`images/zodiac/${id}.png`, import.meta.url).href;
 

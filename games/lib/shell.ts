@@ -976,7 +976,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
           if (!ui.lazyFullArt) this.load.image(`full-${z}`, m.z.fullUrl(z));
         }
         // 트럼프 뒷면 그림 (못 불러오면 cards.ts가 코드로 그린다)
-        this.load.image('back-casino', new URL('shared/images/cards/back.png?v=simple1', worldRoot()).href);
+        this.load.image('back-casino', new URL('shared/images/cards/back.webp?v=simple1', worldRoot()).href);
         ui.preload?.(this, m.z.avatarUrl, m.z.fullUrl);
       },
       create(this: PhaserNS.Scene) {

@@ -1,5 +1,5 @@
 /**
- * 십이지 얼굴 (shared/images/zodiac/face/<id>.png — 이미 있는 그림만 쓴다).
+ * 십이지 얼굴 (shared/images/zodiac/face/<id>.webp — 이미 있는 그림만 쓴다).
  * 그림을 못 읽으면 그 띠를 기억해 두고 코드로 그린 돌(얼굴)만 보여 준다.
  */
 import { zodiacFace } from '../net/world';
