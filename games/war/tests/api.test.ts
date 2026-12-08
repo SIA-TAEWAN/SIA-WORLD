@@ -46,7 +46,7 @@ describe('테스트 모드 api', () => {
     expect(r?.verified).toBe(true);
     expect(r?.turns).toBe(g2.result()!.turns);
     expect(r?.result).toBe(g2.result()!.playerWon ? 'win' : g2.result()!.winner === -1 ? 'draw' : 'lose');
-    expect(r?.siaCoins).toBe(1);
+    expect(r?.siaCoins).toBe(1 + (r?.missions?.gained ?? 0)); // 해피코인 1 + 하루 미션 보상
     expect((await api.state()).saved).toBeNull();
     expect((await api.finish(st.run, g2.acts))?.reason).toBe('no run');
   });

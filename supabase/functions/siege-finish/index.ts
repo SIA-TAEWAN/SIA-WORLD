@@ -7,12 +7,14 @@
  *   → { ok, winner, stars, newStars, coins, firstClear, unlocked, codexNew, gotCoin, state }
  * 1:1: { kind: 'pvp', match, decks: [덱0, 덱1], inputs } (양쪽 입력) — siege_matches 의 시드로 다시 돌려 →
  *   siege_pvp_verified(match, reporter, result, decks): 처음 확인된 보고 하나만 기록, 다음 보고는 저장된 결과
- *   → { ok, winner, recorded, rating, delta, coins, gotCoin, state }
+ *   → { ok, winner, recorded, rating, delta, coins, gotCoin, state, missions }
+ * 하루 미션: 다시 돌린 결과로 만든 통계(_shared/siege/missions.ts missionStats)를 p_stats 로 넘긴다 (혼자하기 = 나, 1:1 = [0편, 1편]).
  * 거절은 4xx { error: '<까닭>' } ('old rules' · 'no run' · 'done' · 'bad inputs' · …, 화면은 보관하지 않고 버린다),
  * 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ConfigError, HERO, ReplayError, SIEGE_RULES, replay, type MatchConfig, type ReplayOutput } from '../_shared/siege/index.ts';
+import { missionStats } from '../_shared/siege/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -97,7 +99,8 @@ Deno.serve(async (req) => {
         body.inputs,
       );
       if ('error' in out) return json({ error: out.error }, 400);
-      return await rpc('siege_finish_verified', { p_run: ru.id, p_result: slim(out) });
+      // 하루 미션: 다시 돌린 결과로 만든 나(0편)의 통계 (SQL 이 바로 그만둔 판은 빼고 _mission_add('siege'))
+      return await rpc('siege_finish_verified', { p_run: ru.id, p_result: slim(out), p_stats: missionStats(out, 0, 'solo') });
     }
 
     if (body?.kind === 'pvp') {
@@ -118,7 +121,11 @@ Deno.serve(async (req) => {
       if (!Array.isArray(decks) || decks.length !== 2 || !isDeck(decks[0]) || !isDeck(decks[1])) return json({ error: 'bad deck' }, 400);
       const out = run({ mode: 'pvp', seed: Number(m.seed), decks: [decks[0], decks[1]] }, body.inputs);
       if ('error' in out) return json({ error: out.error }, 400);
-      return await rpc('siege_pvp_verified', { p_match: m.id, p_reporter: userId, p_result: slim(out), p_decks: [decks[0], decks[1]] });
+      // 하루 미션: 양쪽(0편 방장 · 1편 손님) 통계 — SQL 이 처음 기록할 때만 두 사람에게 더한다
+      return await rpc('siege_pvp_verified', {
+        p_match: m.id, p_reporter: userId, p_result: slim(out), p_decks: [decks[0], decks[1]],
+        p_stats: [missionStats(out, 0, 'pvp'), missionStats(out, 1, 'pvp')],
+      });
     }
 
     return json({ error: 'bad kind' }, 400);
