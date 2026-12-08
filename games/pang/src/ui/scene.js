@@ -241,6 +241,31 @@ function create(canvas, PS) {
     st.bg = c;
   }
   function actorPos(a) { return [a.x * st.W, gy() - 20 * size() - a.y]; }
+  /** 배경에 그린 계절 소품(오른쪽 0.9)의 왼쪽 끝 — 정령은 이보다 오른쪽으로 가지 않는다 (소품 위를 걸어 다니지 않게). 소품이 없으면 0.93 */
+  function maxX() {
+    if (!st.W || !TREE || !TREE.complete || !TREE.naturalWidth) return 0.93;
+    const h = st.H * 0.42, w = h * TREE.naturalWidth / TREE.naturalHeight;
+    return Math.max(0.5, Math.min(0.93, (st.W * 0.9 - w / 2 - 18 * size()) / st.W));
+  }
+  /** 정령끼리 한자리에 겹치지 않게: x 순으로 이웃과 최소 간격을 두고, 부딪히면 서로 반대로 돌아선다 */
+  function spread(lo, hi) {
+    const as = st.actors.slice().sort((p, q) => p.x - q.x), n = as.length;
+    if (n < 2 || !st.W) return;
+    const gap = Math.min(40 * size() / st.W, (hi - lo) / (n - 1));
+    for (let it = 0; it < 3; it++) {
+      for (let i = 1; i < n; i++) {
+        const a = as[i - 1], b = as[i], d = b.x - a.x;
+        if (d >= gap) continue;
+        const m = (gap - d) / 2;
+        a.x -= m; b.x += m;
+        if (it === 0) { a.vx = -Math.abs(a.vx); b.vx = Math.abs(b.vx); }
+      }
+      // 양 끝을 넘으면 안쪽으로 밀어 넣고 다음 번에 다시 고른다
+      if (as[0].x < lo) { const o = lo - as[0].x; for (const a of as) a.x += o; }
+      if (as[n - 1].x > hi) { const o = as[n - 1].x - hi; for (const a of as) a.x -= o; }
+    }
+    for (const a of as) a.x = Math.max(lo, Math.min(hi, a.x));
+  }
 
   function hop(a, v) { if (a.y <= 0.5) a.vy = v || (3 + R() * 1.5) * size(); }
   function ability(k, power) {
@@ -278,7 +303,7 @@ function create(canvas, PS) {
   function cheer() { for (const a of st.actors) hop(a, (3 + R() * 2) * size()); }
 
   function update(dt) {
-    const s = size(), k = dt * 60;
+    const s = size(), k = dt * 60, hi = maxX();
     st.t += dt;
     for (const a of st.actors) {
       a.T += dt;
@@ -286,7 +311,7 @@ function create(canvas, PS) {
       if (a.pause > 0) a.pause -= dt;
       else {
         a.x += a.vx * dt * 0.3 * (st.W > 0 ? 400 / st.W : 1);
-        if (a.x < 0.07) { a.x = 0.07; a.vx = Math.abs(a.vx); } if (a.x > 0.93) { a.x = 0.93; a.vx = -Math.abs(a.vx); }
+        if (a.x < 0.07) { a.x = 0.07; a.vx = Math.abs(a.vx); } if (a.x > hi) { a.x = hi; a.vx = -Math.abs(a.vx); }
         if (R() < 0.006) { a.pause = 0.8 + R() * 1.8; }
         if (R() < 0.012) hop(a, (2 + R() * 1.5) * s);
         if (R() < 0.004) a.vx = -a.vx;
@@ -296,6 +321,7 @@ function create(canvas, PS) {
       if (a.y > 0 || a.vy > 0) { a.y += a.vy * k; a.vy -= 0.25 * s * k; if (a.y <= 0) { a.y = 0; a.vy = 0; a.squash = Math.max(a.squash, 0.6); if (a.stomp) { a.stomp = false; land(a); } } }
       if (a.squash > 0) a.squash = Math.max(0, a.squash - 0.08 * k);
     }
+    spread(0.07, hi);
     // ambient
     const ch = st.ch;
     // 겨울 눈은 제 날씨가 없는 챕터에만 (12월 크리스마스는 예전처럼 모든 챕터에)

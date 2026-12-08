@@ -446,10 +446,11 @@ export class RaceScene extends Phaser.Scene {
     let sx = 1;
     let sy = 1;
     let shadowK = 1;
+    let lie = 0;
     const dx = v.x - a.lastX;
     a.lastX = v.x;
 
-    if (a.side) ({ oy, ox, rot, sx, sy, shadowK } = this.poseSide(a, v, phase, now, dx));
+    if (a.side) ({ oy, ox, rot, sx, sy, shadowK, lie } = this.poseSide(a, v, phase, now, dx));
     else switch (v.state) {
       case 'wait':
         if (phase === 'ready' || phase === 'go') {
@@ -547,8 +548,13 @@ export class RaceScene extends Phaser.Scene {
     a.spr.setVisible(vis);
     a.shadow.setVisible(vis);
     a.label.setVisible(vis);
-    const lying = v.state === 'fall' || v.state === 'slip' || v.state === 'slide';
-    a.label.setPosition(Phaser.Math.Clamp(x, 44, this.W - 44), gy - h * (lying ? 0.62 : 1.0) + Math.min(0, oy) * 0.5 - 7);
+    // 이름표: 머리 위. 누운 만큼(lie) 내려오고 일어나는 만큼 같이 올라가며, 점프하면 몸이 뜬 만큼(oy) 그대로 따라 올라간다
+    // (전에는 oy 의 절반만 따라가 점프 꼭대기에서 이름표가 얼굴을 가렸고, 일어나는 마지막 순간에도 낮게 남아 있었다)
+    if (!a.side) {
+      if (v.state === 'slide') lie = Math.min(1, v.slideT / SLIDE_TIME / 0.18, (1 - v.slideT / SLIDE_TIME) / 0.2);
+      else if (v.state === 'fall' || v.state === 'slip') lie = Math.min(1, Math.abs(rot) / 1.45);
+    }
+    a.label.setPosition(Phaser.Math.Clamp(x, 44, this.W - 44), gy - h * Math.max(1, sy) * (1 - 0.38 * Math.max(0, lie)) + Math.min(0, oy) - 7);
     if (!vis || dt <= 0) return;
 
     // 달릴 때 먼지, 진흙 튀김, 부스트 잔상
@@ -593,6 +599,8 @@ export class RaceScene extends Phaser.Scene {
     let sx = 1;
     let sy = 1;
     let shadowK = 1;
+    /** 누운 정도 0~1 (이름표 높이용 — 몸이 일어나는 만큼 이름표도 올라간다) */
+    let lie = 0;
     switch (v.state) {
       case 'wait':
         if (phase === 'ready' || phase === 'go') {
@@ -641,6 +649,7 @@ export class RaceScene extends Phaser.Scene {
         ox = h * 0.1 * k;
         oy = h * 0.04 * k + Math.sin(now * 40 + a.slot) * h * 0.006;
         shadowK = 1 + 0.25 * k;
+        lie = k;
         break;
       }
       case 'fall': {
@@ -651,6 +660,7 @@ export class RaceScene extends Phaser.Scene {
         rot = 0.55 * inK * (1 - outK);
         oy = -h * 0.08 * Math.sin(inK * Math.PI) + h * 0.03 * inK * (1 - outK);
         ox = h * 0.14 * inK * (1 - outK);
+        lie = inK * (1 - outK);
         break;
       }
       case 'slip': {
@@ -661,6 +671,7 @@ export class RaceScene extends Phaser.Scene {
         rot = -0.6 * inK * (1 - outK);
         oy = -h * 0.22 * Math.sin(inK * Math.PI) + h * 0.02 * inK * (1 - outK);
         ox = -h * 0.1 * inK * (1 - outK);
+        lie = inK * (1 - outK);
         break;
       }
       case 'done': {
@@ -676,7 +687,7 @@ export class RaceScene extends Phaser.Scene {
         break;
     }
     if (String(a.spr.frame.name) !== String(frame)) a.spr.setFrame(frame);
-    return { oy, ox, rot, sx, sy, shadowK };
+    return { oy, ox, rot, sx, sy, shadowK, lie };
   }
 
   /** 작은 이펙트 하나: 날아가며 사라진다 */

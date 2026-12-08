@@ -133,8 +133,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     const nOpp = Math.max(1, (p?.seats.length ?? 4) - 1);
     const oc = portrait ? Math.min(cw * 0.55, W / nOpp / 3.2) : cw * 0.55;
     const center = { x: W / 2, y: portrait ? H * 0.43 : H * 0.38 };
-    // 카드 더미: 가로는 공용 카드 오른쪽 위, 세로는 공용 카드 바로 위 오른쪽 (화면 밖으로 나가지 않게)
-    const deck = portrait ? { x: Math.min(W - bc * 0.4 - 16, center.x + bc * 2.1), y: center.y - bc * 1.55 } : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
+    // 카드 더미: 가로는 공용 카드 오른쪽 위, 세로는 공용 카드 아래 왼쪽 (판돈 왼쪽 빈자리 — 위쪽은 다른 사람 이름패에 가린다)
+    const deck = portrait ? { x: Math.max(bc * 0.4 + 12, center.x - bc * 1.95), y: center.y + bc * 1.2 } : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
     deckPos = deck;
     for (let i = 0; i < 3; i++) playingCard(scene, deck.x + i * 2, deck.y - i * 2, null, bc * 0.6);
     if (!p) {

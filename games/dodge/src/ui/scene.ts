@@ -62,12 +62,32 @@ export class Scene {
     const yTop = (COURT.wallY0 + 14) * 0.6 - 115 * 0.9;
     const yBot = (COURT.wallY1 - 6) * 0.6;
     const hud = 46;
-    this.S = Math.min(w / (halfW * 2), (h - hud) / (yBot - yTop));
+    // 터치 조작 버튼(달리기 · 점프 · 패스 · 던지기/받기) 윗선: 코트 · 외야 전체를 그 위에 맞춘다.
+    // (가로 휴대폰에서 코트 오른쪽 아래 · 오른쪽 외야 선수가 버튼 밑에 깔리던 것. 버튼이 없는 화면 = 아래 끝까지)
+    const padTop = this.padTop(h);
+    const bottom = padTop < h ? padTop - 6 : h;
+    this.S = Math.min(w / (halfW * 2), (bottom - hud) / (yBot - yTop));
     this.cx = w / 2;
     // 남는 세로 자리는 위 30% · 아래 70% (아래 조작 버튼이 코트를 덜 가리게)
-    const spare = h - hud - (yBot - yTop) * this.S;
+    const spare = bottom - hud - (yBot - yTop) * this.S;
     this.top = hud + spare * 0.3 - yTop * this.S;
+    this.yBotPx = hud + spare * 0.3 + (yBot - yTop) * this.S;
     this.bg = null;
+  }
+
+  /** 경기 자리(가까운 쪽 외야 발)의 화면 아래 끝 (CSS px) — 현수막 자리 */
+  private yBotPx = 0;
+
+  /** 화면에 보이는 터치 버튼 묶음의 윗선 (CSS px), 없으면 h */
+  private padTop(h: number): number {
+    const pad = document.querySelector<HTMLElement>('#controls .pad');
+    if (!pad) return h;
+    let top = h;
+    for (const el of pad.querySelectorAll<HTMLElement>('.cbtn')) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) top = Math.min(top, r.top);
+    }
+    return top;
   }
 
   /** 세계 좌표 → 화면 */
@@ -172,22 +192,28 @@ export class Scene {
         c.fillRect(x + step * 0.08, y - step * 0.06, step * 0.06, step * 0.06);
       }
     }
-    // 현수막
+    // 현수막: 먼 쪽 벽 위(관중석 아래)에 걸면 뒷줄 선수 머리 · ▼ 표시와 겹친다. 경기 자리 아래(가까운 쪽 바닥, 버튼 사이)에
+    // 자리가 있으면 거기에 코트 옆 광고판처럼 (바닥을 칠한 뒤), 없으면 예전처럼 먼 쪽 벽 위에 건다.
     const bw = Math.min(this.W * 0.5, 520 * this.S * 1.4);
-    c.fillStyle = this.arena ? '#2A1A2A' : '#FFF8E8';
-    c.strokeStyle = INK;
-    c.lineWidth = 3;
-    const bx = this.W / 2 - bw / 2;
-    const by = wallY - rowH * 1.1;
-    c.beginPath();
-    c.roundRect(bx, by, bw, rowH * 0.95, 8);
-    c.fill();
-    c.stroke();
-    c.fillStyle = this.arena ? '#FF7070' : INK;
-    c.font = `${Math.round(rowH * 0.6)}px Jua, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(this.arena ? '👑 요괴 경기장 결승전 👑' : 'HAPPY WORLD 피구 대회', this.W / 2, by + rowH * 0.5);
+    const bh = Math.max(rowH * 0.95, 22);
+    const nearY = this.yBotPx + 10;
+    const onFloor = nearY + bh <= this.H - 6;
+    const banner = (by: number, h: number) => {
+      c.fillStyle = this.arena ? '#2A1A2A' : '#FFF8E8';
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      const bx = this.W / 2 - bw / 2;
+      c.beginPath();
+      c.roundRect(bx, by, bw, h, 8);
+      c.fill();
+      c.stroke();
+      c.fillStyle = this.arena ? '#FF7070' : INK;
+      c.font = `${Math.round(h * 0.63)}px Jua, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(this.arena ? '👑 요괴 경기장 결승전 👑' : 'HAPPY WORLD 피구 대회', this.W / 2, by + h * 0.53);
+    };
+    if (!onFloor) banner(wallY - rowH * 1.1, rowH * 0.95);
     // 바닥 (나무)
     const fg = c.createLinearGradient(0, wallY, 0, this.H);
     fg.addColorStop(0, this.arena ? '#7A4A3A' : '#D9A45E');
@@ -248,6 +274,7 @@ export class Scene {
     quad(-22, -22, COURT.w + 22, COURT.h + 22);
     c.stroke();
     c.setLineDash([]);
+    if (onFloor) banner(nearY, bh);
     return cv;
   }
 

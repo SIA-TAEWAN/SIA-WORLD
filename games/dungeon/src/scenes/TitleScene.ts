@@ -36,9 +36,13 @@ export class TitleScene extends Phaser.Scene {
     this.layout();
     this.game.events.on('dungeon-lead', this.onLead, this);
     this.game.events.on('dungeon-ending', this.onEnding, this);
+    // 화면 크기가 바뀌면 (세로 → 가로) 직업 카드 위치가 바뀌니 다시 세운다
+    const relayout = () => this.layout();
+    window.addEventListener('resize', relayout);
     this.events.once('shutdown', () => {
       this.game.events.off('dungeon-lead', this.onLead, this);
       this.game.events.off('dungeon-ending', this.onEnding, this);
+      window.removeEventListener('resize', relayout);
     });
   }
 
@@ -77,8 +81,27 @@ export class TitleScene extends Phaser.Scene {
     this.layout();
   }
 
+  /**
+   * 직업 고르기 화면: 오른쪽 아래 직업 카드 묶음(.select .grid)의 윗선 (세계 y). 왼쪽 글 상자 · 카드 밑에 서면 다리만 보이므로
+   * 모험가들은 카드 위(궁궐 문 앞마당)에 세운다. 못 재면 기본값.
+   */
+  private cardsTop(): number {
+    const grid = document.querySelector('.select .grid');
+    const cv = this.game.canvas;
+    if (!grid || !cv) return 380;
+    const g = grid.getBoundingClientRect();
+    const c = cv.getBoundingClientRect();
+    if (!g.height || !c.height) return 380;
+    return Math.max(300, Math.min(520, ((g.top - c.top) * 540) / c.height));
+  }
+
   private layout() {
-    const x0 = this.side === 'left' ? 90 : 560, gap = 78;
+    if (!this.heroes.length) return;
+    const right = this.side === 'right';
+    const x0 = right ? 560 : 90, gap = 78;
+    // 'right' (직업 고르기) = 카드 위에 서기: 고른 직업은 카드 윗선 바로 위, 나머지는 조금 뒤
+    const footOn = right ? this.cardsTop() - 6 : 520;
+    const footOff = right ? footOn - 22 : 490;
     // 타이틀 그림은 그대로 보이게 옅게만 (직업을 고르는 동안은 조금 더 어둡게), 엔딩은 따뜻한 빛
     this.shade.setFillStyle(this.ending ? 0xffe2a0 : 0x1a1030, this.ending ? 0.06 : this.lead ? 0.3 : 0.12);
     // 엔딩 그림의 땅 (그림 높이 비율 → 화면) — 파티는 비어 있는 가운데 아래 (왼쪽 글 상자와 오른쪽 결과 창 사이) 에 선다
@@ -94,7 +117,7 @@ export class TitleScene extends Phaser.Scene {
         return;
       }
       const on = id === this.lead;
-      h.setVisible(true).setPosition(x0 + i * gap, on ? 520 : 490 - (i % 2) * 10).setDepth(on ? 10 : 3 + i);
+      h.setVisible(true).setPosition(x0 + i * gap, on ? footOn : footOff - (i % 2) * 10).setDepth(on ? 10 : 3 + i);
       h.setAlpha(this.lead && !on ? 0.55 : 1).setScale(on ? 1.08 : 0.92);
       h.setTint(this.lead && !on ? 0x8888aa : 0xffffff);
     });

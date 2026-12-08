@@ -275,7 +275,7 @@ export class GameScene extends Phaser.Scene {
       for (let y = -120 + off; y < H; y += 120) g.fillRect(CX - 4, y, 8, 60);
     }
     // 화력 강화 중: 무리 아래가 노랗게 빛난다
-    if (s.t < s.powerUntil) g.fillStyle(COLOR.primary, 0.35 + 0.15 * Math.sin(now * 12)).fillEllipse(CX + s.x, CROWD_Y + 40, crowdRadius(s.troops) * 2 + 60, 130);
+    if (s.t < s.powerUntil) g.fillStyle(COLOR.primary, 0.35 + 0.15 * Math.sin(now * 12)).fillEllipse(this.crowdDrawX(), CROWD_Y + 40, crowdRadius(s.troops) * 2 + 60, 130);
 
     this.things.clear();
     this.seen.clear();
@@ -492,12 +492,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * 무리를 그리는 가운데 x (화면 좌표). 규칙(sim)은 무리 반지름(crowdRadius)만큼만 길 끝에서 띄우는데,
+   * 그림은 대장 몸 반 폭 · 가장자리 대원 몸 반 폭만큼 더 넓어서 길 끝에 붙으면 검은 테두리에 걸친다.
+   * 그만큼만 그림을 안쪽으로 당긴다 (규칙 위치는 그대로 — 그림만, 길 끝에서 최대 몇십 px)
+   */
+  private crowdDrawX(): number {
+    const s = this.run;
+    const R = crowdRadius(s.troops);
+    const leaderHalf = this.leaderImg ? this.leaderImg.displayWidth / 2 : 0;
+    const troopHalf = s.troops > 1 && this.crowd[0] ? this.crowd[0].displayWidth / 2 : 0;
+    const over = Math.max(0, leaderHalf - R, troopHalf) + 2;
+    const lim = ROAD_W / 2 - R - over;
+    return CX + (lim > 0 ? Phaser.Math.Clamp(s.x, -lim, lim) : s.x);
+  }
+
   private drawCrowd(now: number) {
     const s = this.run;
     const shown = Math.min(DRAW_MAX, Math.max(0, s.troops - 1));
     const R = crowdRadius(s.troops);
     const k = shown > 0 ? R / Math.sqrt(shown + 1.5) : 0;
-    const cx = CX + s.x;
+    const cx = this.crowdDrawX();
     const stunned = s.t < s.stunUntil;
     for (let i = 0; i < DRAW_MAX; i++) {
       const img = this.crowd[i];
@@ -576,7 +591,7 @@ export class GameScene extends Phaser.Scene {
       const b = this.bullets.find((o) => !o.visible);
       if (!b) return;
       const r = crowdRadius(s.troops) * 0.7;
-      const fromX = CX + s.x + (Math.random() * 2 - 1) * r;
+      const fromX = this.crowdDrawX() + (Math.random() * 2 - 1) * r;
       const toY = s.shot.kind === 'boss' ? this.sy(s.shot.z) - bossArt(s.boss.kind, s.stage.region).size / 2 : this.sy(s.shot.z) - 30;
       const toX = CX + s.shot.x + (Math.random() * 2 - 1) * 30;
       b.setPosition(fromX, CROWD_Y).setVisible(true).setAlpha(1);
@@ -718,7 +733,10 @@ function layoutHorde(h: Horde, imgs: Phaser.GameObjects.Image[], y: number, now:
     }
     const c = i % cols;
     const r = Math.floor(i / cols);
+    // 마지막 줄이 덜 찼으면 왼쪽에 붙이지 않고 가운데로 모은다
+    const inRow = Math.min(cols, shown - r * cols);
+    const pad = ((used - inRow) * 38) / 2;
     const iy = y - r * 30 + Math.sin(now * 9 + i) * 2;
-    img.setVisible(true).setPosition(left + c * 38 + (r % 2) * 10, iy).setDepth(2000 + iy);
+    img.setVisible(true).setPosition(left + pad + c * 38 + (r % 2) * 10, iy).setDepth(2000 + iy);
   });
 }

@@ -155,8 +155,10 @@ class TankView {
       .text(0, -52 + this.dy, t.name, { fontFamily: 'Jua, sans-serif', fontSize: '14px', color: '#fff', stroke: TEAM_COLORS[t.team], strokeThickness: 4 })
       .setOrigin(0.5, 1);
     this.hpBar = scene.add.graphics();
-    this.arrow = scene.add.text(0, -72 + this.dy, '▼', { fontSize: '18px', color: '#ffe14d', stroke: '#7a4b00', strokeThickness: 3 }).setOrigin(0.5).setVisible(false);
-    scene.tweens.add({ targets: this.arrow, y: -66 + this.dy, duration: 400, yoyo: true, repeat: -1 });
+    // 차례 표시 ▼: 이름 · 랭킹 구름(위 끝 약 -74) 위에 아래 끝을 맞추고 위로만 통통 튄다
+    // (내 차례에 2배로 키워도 아래 끝이 그대로라 이름을 가리지 않는다)
+    this.arrow = scene.add.text(0, -76 + this.dy, '▼', { fontSize: '18px', color: '#ffe14d', stroke: '#7a4b00', strokeThickness: 3 }).setOrigin(0.5, 1).setVisible(false);
+    scene.tweens.add({ targets: this.arrow, y: -82 + this.dy, duration: 400, yoyo: true, repeat: -1 });
     this.hpBar.y = this.dy;
     // 랭킹 구름 (AI는 없음)
     const parts: Phaser.GameObjects.GameObject[] = [name, this.hpBar, this.arrow];

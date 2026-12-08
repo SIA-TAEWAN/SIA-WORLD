@@ -5,7 +5,7 @@
  * 그림: 영웅 = 공용 옆모습 시트(hero.ts), 요괴 · 보스 = 시아디펜스 앞모습 그림(assets.ts foeUrl), 배경 = 공용 지역 배경 rNN.
  * 성(십이지 성 · 요괴 성, 부서짐 3단계) · 땅 띠 · 투사체 · 번개는 코드 그림 (ASSETS.md 'SpriteCook 으로 다시 그릴 것').
  */
-import { foeUrl, img, regionUrl } from '../assets.ts';
+import { bottomPad, foeUrl, img, regionUrl } from '../assets.ts';
 import { HERO, LANE_PX, SUB, type Side, type Sim, type SimEvent, type Unit } from '../rules.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 
@@ -534,9 +534,11 @@ export class FieldView {
         x += dir * 8;
       }
       if (u.act === 'stun') sy *= 0.94;
+      // 그림 아래 빈칸만큼 내려서 발이 그림자에 닿게
+      const drop = im ? bottomPad(im) * h : 0;
       c.save();
       c.globalAlpha = a;
-      c.translate(x, y - bob);
+      c.translate(x, y - bob + drop);
       // 요괴 · 보스 그림은 오른쪽을 본다 → 왼쪽으로 가면(dir < 0) 뒤집어 늘 가는 쪽을 보게
       c.scale(sx * (dir < 0 ? -1 : 1), sy);
       if (im) c.drawImage(im, -h / 2, -h, h, h);
@@ -610,7 +612,7 @@ export class FieldView {
       if (d.u.isFoe || d.u.isBoss) {
         const h = d.u.isBoss ? BOSS_H : FOE_H;
         const im = img(foeUrl(d.u.type, d.u.isBoss));
-        c.translate(d.x, y);
+        c.translate(d.x, y + (im ? bottomPad(im) * h : 0));
         c.scale((1 + t * 0.3) * (this.dirOnScreen(d.u.side) < 0 ? -1 : 1), 1 - t * 0.6);
         if (im) c.drawImage(im, -h / 2, -h, h, h);
       } else if (HERO[d.u.type]) {

@@ -237,7 +237,7 @@ export const sideExtra = (v: View): number => Math.max(0, v.ox / v.s);
  * 지역 배경 (1920×960, 좌우 이어짐): 그림 아래 맨땅 띠가 groundY 에서 시작하게 높이 hh 로 그리고, 옆으로 이어 붙인다.
  * 그림 아래(hh 밖)는 맨땅 띠 줄을 늘려 채운다. shiftX = 옆으로 흐르는 배경. 그림이 없으면 하늘 그라데이션 + 땅 색.
  */
-export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, groundY: number, hh = H, shiftX = 0, x0 = 0, x1 = W, sky: [string, string] = ['#4AA8FF', '#FFE9B8']): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, groundY: number, hh = H, shiftX = 0, x0 = 0, x1 = W, sky: [string, string] = ['#4AA8FF', '#FFE9B8'], y1 = H): void {
   const im = img(bgUrl(k));
   if (im) {
     const iw = im.naturalWidth;
@@ -252,7 +252,8 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, groundY: n
       ctx.drawImage(im, 0, 0, iw, ih, sx, top, dw + 0.5, hh);
       // 그림 위(하늘)가 모자라면 맨 윗줄을 늘려 채운다
       if (top > 0) ctx.drawImage(im, 0, 0, iw, 4, sx, 0, dw + 0.5, top + 1);
-      if (top + hh < H) ctx.drawImage(im, 0, ih - 24, iw, 20, sx, top + hh - 1, dw + 0.5, H - top - hh + 1);
+      // 그림 아래가 모자라면(화면을 위로 올려 H 아래가 보일 때 포함) 맨 아랫줄을 늘려 채운다
+      if (top + hh < y1) ctx.drawImage(im, 0, ih - 24, iw, 20, sx, top + hh - 1, dw + 0.5, y1 - top - hh + 1);
     }
     return;
   }
@@ -262,7 +263,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, k: BgArt, groundY: n
   ctx.fillStyle = g;
   ctx.fillRect(x0, 0, x1 - x0, groundY);
   ctx.fillStyle = bgGround(k);
-  ctx.fillRect(x0, groundY, x1 - x0, H - groundY);
+  ctx.fillRect(x0, groundY, x1 - x0, y1 - groundY);
 }
 
 /** 배경 그림이 준비됐나 (코드 땅 · 나무를 덜 그릴지) */

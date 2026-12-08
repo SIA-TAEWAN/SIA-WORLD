@@ -196,6 +196,8 @@ function chooseBed(ctx: RoomCtx, v: CatView, nearest: boolean, except?: string):
 /** 잠자리가 없어 바닥에서 자는 자리 (밤에 다시 생각해도 그 자리에서 계속 자게) */
 const floorBeds = new WeakMap<CatView, Spot2>();
 function lieOn(ctx: RoomCtx, v: CatView, b: FurnView | null, at: Spot2, ms: number, pose: 'sleep' | 'knead' | 'loaf') {
+  // 맨 왼쪽 · 오른쪽 칸 잠자리면 누운 몸이 방 테두리 밖으로 잘리지 않게 안쪽으로 (한 칸 잠자리 위에서 조금만 비킨다)
+  at = v.actor.keepInside(at, pose);
   if (b) floorBeds.delete(v);
   else floorBeds.set(v, at);
   ctx.walkTo(v, at, { kind: 'pose', pose, until: 0, ms });
@@ -796,6 +798,52 @@ async function groom(ctx: RoomCtx, v: CatView, u: CatView) {
   release(v, kv);
   release(u, ku);
 }
+/**
+ * 둘이 나란히 눕는 자리 c(가운데 발 자리, 두 마리는 ±0.07)가 비었나: 발 자리 줄(조금 뒤까지)이 빈 바닥이고,
+ * 누운 두 몸 그림(화면 px)이 바닥 가구 그림과 겹치지 않아야 — 발 자리 두 점만 보면 몸 반쪽이 옆 방석 · 바구니에 얹히거나 앞 가구에 가려졌다
+ */
+function cuddleFree(ctx: RoomCtx, v: CatView, c: Spot2): boolean {
+  if (c.x - 0.17 < 0.02 || c.x + 0.17 > 0.98) return false;
+  for (const dx of [-0.17, -0.11, -0.05, 0, 0.05, 0.11, 0.17]) {
+    for (const dy of [0, -0.05]) if (!ctx.freeFloor({ x: c.x + dx, y: c.y + dy })) return false;
+  }
+  // 잠든 그림(sleep)의 불투명 부분: 기준점에서 왼쪽 207 · 오른쪽 171 · 위 329 (그림 px) — 마주 보니 양쪽 다 207, 가장자리 15% 는 둥근 몸이라 뺀다
+  const s = v.actor.screen(c).s;
+  const fw = v.actor.floor.width;
+  const p = ctx.toScreen(c);
+  const half = 0.07 * fw + 207 * s * 0.85;
+  const body = { l: p.x - half, r: p.x + half, t: p.y - 329 * s * 0.85, b: p.y };
+  const room = ctx.room.getBoundingClientRect();
+  const floorTop = ctx.toScreen({ x: 0, y: 0 }).y;
+  for (const el of ctx.room.querySelectorAll<HTMLElement>('.furn')) {
+    if (el.classList.contains('use-rug') || el.classList.contains('away')) continue;
+    const q = el.getBoundingClientRect();
+    if (!(q.width > 0)) continue;
+    // 그림 가장자리 투명한 곳은 10% 씩 빼고, 벽 가구(바닥 위로 안 내려오는 것)는 빼기
+    const fl = q.left - room.left + q.width * 0.1;
+    const fr = q.right - room.left - q.width * 0.1;
+    const ft = q.top - room.top + q.height * 0.1;
+    const fb = q.bottom - room.top - q.height * 0.05;
+    if (fb < floorTop) continue;
+    if (fl < body.r && fr > body.l && ft < body.b && fb > body.t) return false;
+  }
+  return true;
+}
+/** 둘이 같이 잘 빈 바닥 (가운데 발 자리) — 다른 고양이와 떨어진 곳, 칸을 고르게 훑는다. 없으면 null */
+function cuddleSpot(ctx: RoomCtx, v: CatView, u: CatView): Spot2 | null {
+  const others = ctx.views.filter((w) => w !== v && w !== u && !w.actor.vanish).map((w) => (w.actor.act.kind === 'walk' ? w.actor.act.to : w.actor.pos));
+  let best: Spot2 | null = null;
+  let bestD = -1;
+  for (let y = 0.55; y <= 0.981; y += 0.035) {
+    for (let x = 0.2; x <= 0.801; x += 0.03) {
+      const p = { x: x + rand(-0.01, 0.01), y };
+      if (!cuddleFree(ctx, v, p)) continue;
+      const d = (others.length ? Math.min(...others.map((o) => Math.hypot((o.x - p.x) * 1.4, o.y - p.y))) : 1) + rand(0, 0.15);
+      if (d > bestD) (best = p), (bestD = d);
+    }
+  }
+  return best;
+}
 /** 꼭 붙어 자기: 같은 잠자리에 나란히 */
 async function cuddle(ctx: RoomCtx, v: CatView, u: CatView) {
   const kv = hold(v, 'social', u.slot);
@@ -815,14 +863,28 @@ async function cuddle(ctx: RoomCtx, v: CatView, u: CatView) {
     // 잠자리 가구 앞 바닥 (bedPoint 는 그림 안쪽 · 가구 뒤라 두 마리가 가구 테두리에 가려졌다) — 가구 그림과 겹치지 않게 조금 더 앞에
     const bed = fb ? { x: bedPoint(ctx, fb).x, y: fb.at.y } : floorSleepSpot(ctx, v);
     // 잠자리 앞이 다른 가구로 막혀 있으면 (겹쳐 놓은 배치) 조금씩 더 앞으로 — 가구 뒤에 가려 눕지 않게
-    const pairFree = (c: Spot2, dy: number) => c.y + dy <= 1 && ctx.freeFloor({ x: clamp(c.x - 0.07, 0.03, 0.97), y: c.y + dy }) && ctx.freeFloor({ x: clamp(c.x + 0.07, 0.03, 0.97), y: c.y + dy });
+    // 두 마리의 누운 몸 전체(발 자리 ±0.07 에서 양옆 · 조금 뒤까지)가 빈 바닥이어야 — 발 자리 두 점만 보면 몸 반쪽이 옆 방석 · 바구니에 얹혔다
+    const pairFree = (c: Spot2, dy: number) => c.y + dy <= 1 && cuddleFree(ctx, v, { x: c.x, y: c.y + dy });
     let c = bed;
     let dy = 0.07;
     while (dy < 0.3 && !pairFree(c, dy)) dy += 0.05;
     // 앞이 다 막혔으면 잠자리와 상관없는 빈 바닥에서 같이 잔다
-    if (dy >= 0.3) (c = floorSleepSpot(ctx, v)), (dy = 0.07);
-    ctx.walkTo(v, { x: clamp(c.x - 0.07, 0.03, 0.97), y: clamp(c.y + dy, 0, 1) }, { kind: 'hold', pose: 'sleep' });
-    ctx.walkTo(u, { x: clamp(c.x + 0.07, 0.03, 0.97), y: clamp(c.y + dy + 0.005, 0, 1) }, { kind: 'hold', pose: 'sleep' });
+    if (dy >= 0.3) {
+      const s = cuddleSpot(ctx, v, u);
+      // 둘이 누울 빈 바닥이 없으면 (가구로 꽉 찬 방) 같이 자지 않는다 — 가구 위 · 뒤에 반쯤 걸쳐 눕던 것
+      if (!s) {
+        if (fb) claimsOf(ctx).drop(v);
+        return (release(v, kv), release(u, ku));
+      }
+      (c = s), (dy = 0);
+    }
+    // 가운데를 먼저 정하고 두 마리를 ±0.07 — 방 끝에서 한 마리만 안쪽으로 당겨져 둘이 겹치지 않게
+    const cy = clamp(c.y + dy, 0, 1);
+    const pv = v.actor.keepInside({ x: c.x - 0.07, y: cy }, 'sleep');
+    const pu = u.actor.keepInside({ x: c.x + 0.07, y: cy }, 'sleep');
+    const shift = pv.x - (c.x - 0.07) || pu.x - (c.x + 0.07);
+    ctx.walkTo(v, { x: c.x - 0.07 + shift, y: cy }, { kind: 'hold', pose: 'sleep' });
+    ctx.walkTo(u, { x: c.x + 0.07 + shift, y: clamp(cy + 0.005, 0, 1) }, { kind: 'hold', pose: 'sleep' });
   }
   if (!(await waitStill([v, u], [kv, ku], 15000))) return (release(v, kv), release(u, ku));
   if (pb) {

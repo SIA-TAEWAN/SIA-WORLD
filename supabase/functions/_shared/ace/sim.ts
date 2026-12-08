@@ -16,6 +16,8 @@ import { PI, atan2, cos, hypot, sin } from './dmath.ts';
 
 export const W = 720;
 export const H = 1280;
+/** 기체가 갈 수 있는 좌우 끝 (기체 그림 반 폭 — 날개가 화면 밖으로 잘리지 않게) */
+export const SHIP_EDGE_X = 56;
 /** 풀 크기: 적 탄은 화면에 동시에 최대 400발 */
 export const CAP = { eb: 400, ps: 200, en: 48, item: 48, zone: 4, bolt: 6 } as const;
 
@@ -475,7 +477,8 @@ export class Sim {
     const m = hypot(dx, dy), lim = sp * 2.6;
     if (m > lim) { dx *= lim / m; dy *= lim / m; }
     const ox = this.px;
-    this.px = clamp(this.px + dx, 36, W - 36);
+    // 좌우 끝: 기체 그림(폭 약 110)의 날개가 화면 밖으로 잘리지 않게 반 폭(56)까지만 간다 (규칙 3, 전에는 36)
+    this.px = clamp(this.px + dx, SHIP_EDGE_X, W - SHIP_EDGE_X);
     this.py = clamp(this.py + dy, 120, H - 60);
     this.pvx = this.px - ox;
     this.moveOptions();

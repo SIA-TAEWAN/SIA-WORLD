@@ -381,14 +381,15 @@ function showSelect(duo: boolean) {
     m.querySelectorAll<HTMLElement>('.ch').forEach((b) => b.addEventListener('click', () => {
       sfx('click');
       pick = b.dataset.id as HeroId;
-      game.events.emit('dungeon-lead', pick, 'left');
+      // 직업 고르기: 왼쪽은 글 상자라 모험가들은 오른쪽 카드 위에 선다 (TitleScene 'right')
+      game.events.emit('dungeon-lead', pick, 'right');
       render();
     }));
     // 시작: 안드로이드 전체 화면 + 가로 잠금은 이 터치 안에서 바로
     m.querySelector('#go')!.addEventListener('click', () => { enterLandscape(); sfx('click'); startRun(pick, duo); });
   };
   render();
-  game.events.emit('dungeon-lead', pick, 'left');
+  game.events.emit('dungeon-lead', pick, 'right');
 }
 
 // ---------------- 판 ----------------

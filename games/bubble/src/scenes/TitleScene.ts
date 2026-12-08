@@ -21,6 +21,9 @@ export class TitleScene extends Phaser.Scene {
   /** 고른 캐릭터 (캐릭터 고르기 화면에서 맨 앞 친구를 바꾼다) */
   private lead = 'rat';
   private ground = GROUND_CODE;
+  /** 친구들이 달릴 수 있는 오른쪽 끝 (세계 x) — 캐릭터 고르기의 오른쪽 정보 창 밑으로는 가지 않게 */
+  private walkMax = W - 40;
+  private zoneAt = -1;
 
   constructor() { super('title'); }
 
@@ -28,6 +31,8 @@ export class TitleScene extends Phaser.Scene {
     hiDpi(this);
     this.walkers = [];
     this.bubbles = [];
+    this.walkMax = W - 40;
+    this.zoneAt = -1;
     const hasBg = this.textures.exists(bgKey(1));
     this.ground = hasBg ? GROUND_BG : GROUND_CODE;
     if (hasBg) {
@@ -83,14 +88,41 @@ export class TitleScene extends Phaser.Scene {
     this.bubbles.push(c);
   }
 
+  /**
+   * 화면의 HTML 창(캐릭터 고르기의 오른쪽 정보 창 .select .pick)이 바닥 띠를 덮으면 그 왼쪽 끝까지만 달린다.
+   * 창 위치는 화면 크기 · 메뉴가 바뀔 때 달라지므로 0.5초마다 다시 잰다 (없으면 화면 끝까지).
+   */
+  private walkZone() {
+    if (this.zoneAt >= 0 && this.t - this.zoneAt < 30) return;
+    this.zoneAt = this.t;
+    let max = W - 40;
+    const cv = this.game.canvas;
+    const box = document.querySelector<HTMLElement>('.select .pick');
+    if (cv && box) {
+      const c = cv.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      if (c.width && c.height && b.width && b.height) {
+        const sx = W / c.width, sy = H / c.height;
+        const top = (b.top - c.top) * sy, bottom = (b.bottom - c.top) * sy;
+        const left = (b.left - c.left) * sx;
+        // 친구 키 ≈ 70 (0.4 배) — 바닥 띠(ground - 70 ~ ground)와 겹치면 창 왼쪽 앞에서 돌아선다
+        if (bottom > this.ground - 70 && top < this.ground) max = Math.max(80, Math.min(max, left - 36));
+      }
+    }
+    this.walkMax = max;
+  }
+
   update(_time: number, delta: number) {
     const k = Math.min(delta, 50) / 16.67;
     this.t += k;
+    this.walkZone();
     for (const w of this.walkers) {
       w.t += k;
+      // 창이 새로 생겨 이미 그 밑에 있으면 보이는 곳으로 옮긴다
+      if (w.sp.x > this.walkMax + 4) { w.sp.x = this.walkMax - (w.speed * 60) % 120; w.dir = -1; }
       w.sp.x += w.dir * w.speed * k;
       if (w.sp.x < 40) w.dir = 1;
-      if (w.sp.x > W - 40) w.dir = -1;
+      if (w.sp.x > this.walkMax) w.dir = -1;
       w.sp.setFlipX(w.dir < 0);
       w.sp.setFrame(RUN_CYCLE[Math.floor(w.t / 6) % RUN_CYCLE.length]);
     }

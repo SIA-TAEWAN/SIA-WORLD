@@ -63,7 +63,8 @@ const HAND_Y = 772;
 /** 기력이 다했을 때 자동 턴 끝까지 기다리는 시간 (ms) */
 const AUTO_END_MS = 600;
 const HERO_Y = 470;
-const FOE_Y = 250;
+// 요괴 줄 — 보스 상태 줄(r+54)이 영웅 머리(HERO_Y − 168×0.58 + 그림 여백 ≈ 385)에 닿지 않게
+const FOE_Y = 236;
 const ROW_Y = 612;
 const HERO_SIZE = 168;
 
@@ -120,6 +121,20 @@ interface Disp {
 /** 그림을 정해진 크기 상자 안에 맞춤 */
 function fit(img: Phaser.GameObjects.Image, size: number) {
   img.setScale(size / Math.max(img.frame.width, img.frame.height));
+}
+
+/** 화면 위 HUD(엽전 줄) 아래 끝 — 의도 그림이 이보다 위로 가지 않게 */
+const HUD_BOTTOM = 96;
+
+/**
+ * 의도 그림 자리 (요괴 컨테이너 기준). 보통은 머리 위,
+ * 어둑시니(grow)는 그림이 화면 위 끝까지 자라므로 가는 꼭대기 오른쪽 옆 (그림 위에 겹치지 않게)
+ */
+function intentAt(v: { r: number; size: number; y: number }, grow: boolean): { x: number; y: number } {
+  if (!grow) return { x: 0, y: -v.r - 30 };
+  // 그림 위 끝: 그림 가운데(r − size×0.45) − size/2, 그림 안 위쪽 여백 5%
+  const top = v.r - v.size * 0.9;
+  return { x: v.size * 0.4, y: Math.max(top + v.size * 0.12, HUD_BOTTOM - v.y) };
 }
 
 export class BattleScene extends Phaser.Scene {
@@ -429,7 +444,7 @@ export class BattleScene extends Phaser.Scene {
     const big = foes.filter((f) => !f.minion);
     const out = new Map<number, { x: number; y: number; r: number }>();
     if (n === 0) return out;
-    const radius = (f: Foe) => (enemyDef(f.id).grow ? 80 : f.boss || f.elite ? (n > 2 ? 50 : 60) : f.minion ? 28 : n >= 3 ? 36 : 42);
+    const radius = (f: Foe) => (enemyDef(f.id).grow ? 80 : f.boss || f.elite ? (n > 2 ? 50 : 60) : f.minion ? 28 : n >= 4 ? 34 : n >= 3 ? 36 : 42);
     // 보스를 가운데, 분신은 양옆
     const order = [...foes];
     if (big.length === 1 && n > 1) {
@@ -442,10 +457,12 @@ export class BattleScene extends Phaser.Scene {
     let x = W / 2 - (total * scale) / 2;
     order.forEach((f, i) => {
       const w = widths[i] * scale;
-      const r = radius(f) * Math.min(1, scale + 0.15);
+      // 줄이 넘치면 몸도 그만큼 줄인다 (몸 그림이 옆 요괴와 겹치지 않게)
+      const r = radius(f) * scale;
       // 어둑시니는 커지므로 조금 위에 (아래쪽 이름·체력이 영웅에 겹치지 않게)
       const lift = enemyDef(f.id).grow ? -30 : 0;
-      out.set(f.uid, { x: x + w / 2, y: FOE_Y + lift + (f.minion ? 18 : 0) + (i % 2 && n > 3 ? 14 : 0), r });
+      // 4마리 이상이면 하나 건너 아래로 — 이름표·체력 막대가 옆 요괴 것과 다른 줄에 오게 (이름 글자 높이 16 보다 크게)
+      out.set(f.uid, { x: x + w / 2, y: FOE_Y + lift + (f.minion ? 18 : 0) + (i % 2 && n > 3 ? 22 : 0), r });
       x += w;
     });
     return out;
@@ -504,7 +521,8 @@ export class BattleScene extends Phaser.Scene {
       body = g;
     }
     c.add(body);
-    const name = txt(this, 0, r + 12, d.name + (f.elite ? ' (정예)' : ''), 13, COLOR.white, 3);
+    // 좁은 요괴(4마리 이상)는 이름 글자도 조금 작게
+    const name = txt(this, 0, r + 12, d.name + (f.elite ? ' (정예)' : ''), r < 36 ? 12 : 13, COLOR.white, 3);
     c.add(name);
     const hpBar = this.add.graphics();
     c.add(hpBar);
@@ -512,7 +530,8 @@ export class BattleScene extends Phaser.Scene {
     c.add(hpText);
     const st = this.add.container(0, 0);
     c.add(st);
-    const intent = this.add.container(0, -r - 30);
+    const ip = intentAt({ r, size, y }, !!d.grow);
+    const intent = this.add.container(ip.x, ip.y);
     c.add(intent);
     const hit = this.add.zone(0, 0, r * 2 + 10, r * 2 + 40).setInteractive();
     hit.on('pointerdown', () => this.onFoeTap(f.uid));
@@ -540,7 +559,10 @@ export class BattleScene extends Phaser.Scene {
     }
     v.hpText.setText(`${Math.max(0, d.hp)}/${f.maxHp}`).setPosition(0, v.r + 32);
     v.st.removeAll(true);
-    this.statusRow(v.st, 0, v.r + 56, f.st, f.str, f.dodge, !!f.dark);
+    this.statusRow(v.st, 0, v.r + 54, f.st, f.str, f.dodge, !!f.dark);
+    // 어둑시니는 커질 때마다 의도 자리도 바뀐다
+    const ip = intentAt(v, !!enemyDef(f.id).grow);
+    v.intent.setPosition(ip.x, ip.y);
     v.intent.removeAll(true);
     if (f.stun && !f.dead) {
       // 시간 멈춤: 다음 행동을 건너뜀
@@ -1002,7 +1024,8 @@ export class BattleScene extends Phaser.Scene {
     const cardAt = (h: { x: number; y: number }) => ({ x: h.x, y: h.y - CARD_H / 2 - 8 });
     if (!this.coachIntro && fv) {
       text = '요괴 머리 위 그림은 다음 행동(의도)이에요.\n칼 그림 + 숫자 = 그만큼 공격해요.';
-      at = { x: fv.x, y: fv.y - fv.r - 52 };
+      const ip = intentAt(fv, !!enemyDef(foe.id).grow);
+      at = { x: fv.x + ip.x, y: fv.y + ip.y - 22 };
       next = true;
     } else if (b.turn === 1 && b.t.attacks === 0 && playable('atk')) {
       text = '공격 카드를 요괴 위로 끌어 놓으세요.\n(카드를 누르고 요괴를 눌러도 돼요)';
@@ -1020,10 +1043,11 @@ export class BattleScene extends Phaser.Scene {
       text = '기력을 다 썼어요. 턴 끝을 누르면 요괴가 행동해요.\n남은 손패는 버려지고, 다음 턴에 5장을 새로 뽑아요.';
       at = { x: 362, y: ROW_Y - 34 };
     }
-    // 글 상자 (요괴 아래 · 영웅 머리 위 — 요괴 의도와 손패를 가리지 않게)
-    const BY = 368;
+    // 글 상자 — 영웅을 가리지 않게: 의도 설명(화살표가 위쪽 요괴 의도)은 아래 기력·더미 줄 위에 (손패 바로 위까지),
+    // 카드·턴 끝 안내(화살표가 아래쪽)는 위쪽 HUD·건너뛰기 바로 아래에
+    const BY = next ? ROW_Y - 40 : 94;
     const t = this.add.text(W / 2, BY + 8, text, { fontFamily: FONT, resolution: RES, fontSize: '15px', color: css(COLOR.ink), align: 'center', wordWrap: { width: W - 70 }, lineSpacing: 4 }).setOrigin(0.5, 0);
-    const bh = t.height + (next ? 56 : 22);
+    const bh = t.height + (next ? 56 : 16);
     const g = this.add.graphics();
     g.fillStyle(COLOR.outline, 1);
     g.fillRoundedRect(22, BY + 4, W - 44, bh, 16);
@@ -1089,7 +1113,8 @@ export class BattleScene extends Phaser.Scene {
       if (!v) continue;
       if (f.intent && !f.stun) {
         const m = moveDef(enemyDef(f.id), f.phase, f.intent);
-        list.push({ key: `intent:${m.intent}`, text: INTENT_TIP[m.intent] ?? '', x: v.x, y: v.y - v.r - 48, below: false });
+        const ip = intentAt(v, !!enemyDef(f.id).grow);
+        list.push({ key: `intent:${m.intent}`, text: INTENT_TIP[m.intent] ?? '', x: v.x + ip.x, y: v.y + ip.y - 18, below: false });
       }
       for (const [id, n] of Object.entries(f.st) as [StatusId, number][])
         if (n > 0) list.push({ key: `st:${id}`, text: `${STATUS_NAME[id]}: ${STATUS_HELP[id]}`, x: v.x, y: v.y + v.r + 72, below: true });

@@ -131,6 +131,24 @@ export function faceOfDir(d: number): { row: keyof typeof HERO_ROWS; flip: boole
 }
 export type HeroFrame = keyof typeof HERO_COLS;
 
+/** 시트 한 칸을 붉게 물들인 그림 (그림이 있는 곳만). 캔버스 하나를 돌려 쓴다 */
+let tintCv: HTMLCanvasElement | null = null;
+function tintFrame(sh: HTMLImageElement, sx: number, sy: number, a: number): HTMLCanvasElement | null {
+  try {
+    if (!tintCv) { tintCv = document.createElement('canvas'); tintCv.width = HERO_FRAME; tintCv.height = HERO_FRAME; }
+    const t = tintCv.getContext('2d');
+    if (!t) return null;
+    t.globalCompositeOperation = 'source-over';
+    t.clearRect(0, 0, HERO_FRAME, HERO_FRAME);
+    t.drawImage(sh, sx, sy, HERO_FRAME, HERO_FRAME, 0, 0, HERO_FRAME, HERO_FRAME);
+    t.globalCompositeOperation = 'source-atop';
+    t.fillStyle = `rgba(232,106,90,${a})`;
+    t.fillRect(0, 0, HERO_FRAME, HERO_FRAME);
+    t.globalCompositeOperation = 'source-over';
+    return tintCv;
+  } catch { return null; }
+}
+
 /** 내 편 한 명 (발 위치 fx, fy · 그림 칸 크기 size) */
 export function drawHero(x: Ctx, id: string, fx: number, fy: number, size: number, dir: number, frame: HeroFrame, alpha = 1, flash = 0) {
   if (alpha <= 0) return;
@@ -143,12 +161,11 @@ export function drawHero(x: Ctx, id: string, fx: number, fy: number, size: numbe
   if (sh) {
     x.translate(fx, fy);
     if (f.flip && f.row === 'side') x.scale(-1, 1);
-    x.drawImage(sh, HERO_COLS[frame] * HERO_FRAME, HERO_ROWS[f.row] * HERO_FRAME, HERO_FRAME, HERO_FRAME, -size / 2, -size * FOOT, size, size);
-    if (flash > 0) {
-      x.globalCompositeOperation = 'source-atop';
-      x.fillStyle = `rgba(232,106,90,${Math.min(0.8, flash)})`;
-      x.fillRect(-size / 2, -size * FOOT, size, size);
-    }
+    const sx = HERO_COLS[frame] * HERO_FRAME, sy = HERO_ROWS[f.row] * HERO_FRAME;
+    // 맞은 번쩍임은 따로 만든 캔버스에서 물들여 그린다 — 판 캔버스에 바로 source-atop 을 하면 칸·이웃까지 네모로 물든다
+    const tinted = flash > 0 ? tintFrame(sh, sx, sy, Math.min(0.8, flash)) : null;
+    if (tinted) x.drawImage(tinted, -size / 2, -size * FOOT, size, size);
+    else x.drawImage(sh, sx, sy, HERO_FRAME, HERO_FRAME, -size / 2, -size * FOOT, size, size);
   } else {
     // 대신 그리기: 동그라미 + 이모지
     const r = size * 0.28, cy = fy - size * 0.34 + (frame === 'walkA' ? -size * 0.03 : 0);

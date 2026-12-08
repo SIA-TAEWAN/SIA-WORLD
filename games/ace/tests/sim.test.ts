@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BONUS, CAP, DIFFICULTY, CHARGE_CELL, COIN_STEP, H, HIT_IFRAMES, MAX_POWER, NO_INPUT, SCORE, Sim, START_BOMBS, W, type Input } from '../src/game/sim';
+import { BONUS, CAP, DIFFICULTY, CHARGE_CELL, COIN_STEP, H, HIT_IFRAMES, MAX_POWER, NO_INPUT, SCORE, Sim, SHIP_EDGE_X, START_BOMBS, W, type Input } from '../src/game/sim';
 import { BOSS_SCORE_PER_STAGE, PART_SCORE } from '../src/data/bosses';
 import { STAGES } from '../src/data/stages';
 const STAGE1 = STAGES[0];
@@ -34,7 +34,7 @@ describe('시아에이스 시뮬레이션', () => {
     s.step({ ...NO_INPUT, dx: 20 });
     expect(s.px).toBe(x0 + 20);
     run(s, 200, { ...NO_INPUT, dx: 30, dy: 30 });
-    expect(s.px).toBeLessThanOrEqual(W - 36);
+    expect(s.px).toBeLessThanOrEqual(W - SHIP_EDGE_X);
     expect(s.py).toBeLessThanOrEqual(H - 60);
   });
 

@@ -207,6 +207,9 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
     // 세로 화면(휴대폰): 왼쪽 위 딜러 · 왼쪽 가운데 카드 더미 · 왼쪽 아래 나 · 오른쪽에 다른 사람 1·2·3
     const portrait = H > W * 1.15 || W < 520;
     const LW = W * 0.56;
+    // 펠트 안쪽 끝 (lib/cards.ts drawTable 과 같은 계산) — 이름패가 테두리 밖으로 나가지 않게
+    const feltIn = Math.max(6, Math.min(W, H) * 0.012) + Math.max(10, Math.min(W, H) * 0.025);
+    const feltBottom = H - feltIn - theme().SHAPE.depthPanel - 4;
     const n = Math.max(1, p?.seats.length ?? 4);
     const cols = portrait ? 1 : n;
     // 카드 크기 (가로 화면은 자리 수로, 세로 화면은 왼쪽 칸 너비로)
@@ -247,11 +250,13 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       const isTurn = p.turn?.seat === s.seat;
       const me = s.seat === t.mySeat;
       const k = clamp(scw / 80, 0.75, 1.15);
+      // 왼쪽 끝 이름패: 얼굴 원(반지름 19k)이 펠트 왼쪽 테두리 안에 들어오게
+      const tagX = tagLeft ? Math.max(30 * k, feltIn + 19 * k + 5) : x - 44 * k;
       t.anchor(`seat:${s.seat}`, x, y - scw * 0.75);
       // 베팅 칩은 이름패에서 칩 자리로 날아간다
-      t.anchor(`tag:${s.seat}`, tagLeft ? 30 * k : x - 44 * k, rowTop + rowH - 24 * k);
+      t.anchor(`tag:${s.seat}`, tagX, rowTop + rowH - 24 * k);
       t.anchor(`bet:${s.seat}`, x, y);
-      nameTag(scene, tagLeft ? 30 * k : x - 44 * k, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
+      nameTag(scene, tagX, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
         turn: isTurn || (p.phase === 'bet' && p.waitingBets.includes(s.seat) && (!me || t.myTurn)),
         me,
         size: k,
@@ -322,7 +327,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       const RX0 = LW;
       const RW = W - LW;
       const top = 16;
-      const orowH = (H - top - 10) / Math.max(1, others.length);
+      // 맨 아래 칸의 이름패가 아래 테두리에 걸치지 않게 펠트 안쪽 끝까지만 나눈다
+      const orowH = (feltBottom - top) / Math.max(1, others.length);
       const ocw = clamp(Math.min(RW / 2.4, orowH / 2.7), 30, 70);
       others.forEach((s, j) => {
         const rowTop = top + orowH * j;
@@ -333,7 +339,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       if (meIdx >= 0) {
         const meCw = clamp(Math.min(LW / 2.6, H / 6.2), 44, 100);
         const meH = Math.min(H * 0.4, meCw * 2.25);
-        drawSeat(seats[meIdx], LW * 0.48, H - meH, meH, meCw, LW, true);
+        drawSeat(seats[meIdx], LW * 0.48, feltBottom - meH, meH, meCw, LW, true);
       }
       if (!dealerFirst) drawDealer();
       flushLabels();

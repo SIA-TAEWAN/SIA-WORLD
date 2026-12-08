@@ -4,7 +4,7 @@ import { BUILDING, upgradable, type BuildingType } from '../data/buildings';
 import type { ResidentId } from '../data/residents';
 import { canHarvest, feasting, isFull, isRipe, ripenSec, landRect, pavilionRange, placeError, ratePct, recipeAt, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
-import { faceLeft, stepWalk } from './walk';
+import { faceLeft, gridRoute, stepWalk } from './walk';
 import { ART_FILES, ART_SET, BUBBLE, CELL, GLOWS, RISE, artFileUrl, bubbleKey, flipOf, makeFallback, makeTextures, pickNature, ripeKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
@@ -74,6 +74,8 @@ interface Walker {
   head: number;
   spd: number;
   faceL: boolean;
+  /** 목적지까지 남은 지나갈 점들 (건물 칸을 돌아가는 길, 지금 tx·ty 다음부터) */
+  via: { x: number; y: number }[];
   /** 서 있는 시간 (ms) · 걸음 흔들림 */
   rest: number;
   step: number;
@@ -513,7 +515,7 @@ export class VillageScene extends Phaser.Scene {
           .setResolution(2)
           .setVisible(false);
         const box = this.add.container(x, y, [mark, bubble]);
-        w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, head: Math.random() * Math.PI * 2, spd: 0, faceL: Math.random() < 0.5, rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
+        w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, head: Math.random() * Math.PI * 2, spd: 0, faceL: Math.random() < 0.5, via: [], rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
         if (this.cheerSoon.delete(r.id)) w.joy = JOY_MS;
         this.walkers.set(r.id, w);
         this.loadWalker(r.id);
@@ -651,11 +653,20 @@ export class VillageScene extends Phaser.Scene {
       }
       w.tx = Math.max(lo, Math.min(hi, w.tx));
       w.ty = Math.max(lo + 40, Math.min(hi, w.ty));
-      if (!this.occupied(Math.floor(w.tx / CELL), Math.floor(w.ty / CELL))) return;
+      if (this.occupied(Math.floor(w.tx / CELL), Math.floor(w.ty / CELL))) continue;
+      // 건물 칸을 돌아가는 길 (곧게 가면 건물 뒤에 숨거나 지붕 위로 지나갔다). 막혀 못 가면 다른 곳을 고른다
+      const route = gridRoute({ x: w.x, y: w.y }, { x: w.tx, y: w.ty }, CELL, (cx, cy) => !!this.occupied(cx, cy), { x0, y0: x0, x1: x0 + size, y1: x0 + size });
+      if (!route) continue;
+      const first = route.shift()!;
+      w.tx = first.x;
+      w.ty = first.y;
+      w.via = route;
+      return;
     }
     // 빈 칸이 없으면 그 자리에 선다
     w.tx = w.x;
     w.ty = w.y;
+    w.via = [];
     w.workX = null;
   }
 
@@ -672,7 +683,18 @@ export class VillageScene extends Phaser.Scene {
         w.rest -= dt;
         if (w.rest <= 0) this.nextSpot(id, w);
       } else {
-        if (stepWalk(w, dt, WALK_SPEED)) {
+        // 지나갈 점 가까이 오면 다음 점으로 (멈추지 않고 이어 걷는다)
+        if (w.via.length && Math.hypot(w.tx - w.x, w.ty - w.y) < 18) {
+          const n = w.via.shift()!;
+          w.tx = n.x;
+          w.ty = n.y;
+        }
+        const arrived = stepWalk(w, dt, WALK_SPEED);
+        if (arrived && w.via.length) {
+          const n = w.via.shift()!;
+          w.tx = n.x;
+          w.ty = n.y;
+        } else if (arrived) {
           // 일터 앞이면 건물 쪽을 보고 조금 더 오래 일한다
           const work = w.workX !== null && w.sheet;
           w.rest = work ? 2600 + Math.random() * 3400 : 1200 + Math.random() * 3200;
