@@ -13,7 +13,7 @@ This file holds what is specific to this game. The repository-wide rules (deploy
   - `rng.ts` — mulberry32 `Rng` + `mixSeed` (same as 시아대전).
   - `index.ts` — the public API (everything below).
 - `scripts/balance.ts` (`npm run balance`), `scripts/calibrate.ts` (stage power search), `scripts/solo-deck.ts` (the bot's deck per region).
-- `tests/` — vitest: `rules.test.ts` (energy, jar, summon, cap, drum, arrows, air/melee, overtime, ratio, quit, config), `heroes.test.ts` (every hero special + yokai specials), `replay.test.ts` (determinism, per-tick hash, equal-tick order, validation, speed < 1 s), `solo.test.ts` (stage data, unlocks, ECON, boss gate, region 1 cleared by a naive player, levels needed for 7-2, stars), `ai.test.ts` (inputs replay, determinism, easy < normal < hard).
+- `tests/` — vitest: `rules.test.ts` (energy, jar, summon, cap, drum, arrows, air/melee, overtime, ratio, quit, config), `heroes.test.ts` (every hero special + yokai specials), `replay.test.ts` (determinism, per-tick hash, equal-tick order, validation, speed < 1 s), `solo.test.ts` (stage data, unlocks, ECON, boss gate, region 1 cleared by a naive player, levels needed for 7-2, stars), `ai.test.ts` (inputs replay, determinism, easy < normal < hard), `lockstep.test.ts` and `sql.test.ts` (see "Client" / "Server").
 - Screens: see "Client" below. Server: see "Server" below.
 
 ## Public API (`supabase/functions/_shared/siege/index.ts`)
@@ -89,7 +89,7 @@ HEROES / HERO / HERO_IDS / START_HEROES / REGION_UNLOCK, FOES / FOE / FOE_ORDER,
 
 ## Commands
 
-- `npm test` (vitest, ~10 s), `npx tsc --noEmit -p .`, `npm run balance`, `npm run dev` (port 5316, once the screens exist; `?local=1`, `&stage=`, `&lv=`, `&ai=` per PRD).
+- `npm test` (vitest, ~10 s), `npx tsc --noEmit -p .`, `npm run balance`, `npm run dev` (port 5316; `?local=1` + the dev flags under "Client"), `npm run pgcheck` (see "Server").
 - Performance: a full 4-minute replay takes ~40 ms in Node on the dev machine (`tests/replay.test.ts` asserts < 1 s, also for a both-sides rat flood).
 
 ## Server
@@ -103,14 +103,14 @@ HEROES / HERO / HERO_IDS / START_HEROES / REGION_UNLOCK, FOES / FOE / FOE_ORDER,
 - Rankings (admins left out): `siege_stage_ranking` (user_id, nickname, total_stars, cleared, reached_at, place, total — the 전체랭킹 board, tab `siege` 🏯 공성), `siege_pvp_ranking` (… rating, tier, tier_id, wins, losses, draws, top_heroes text[3], reached_at — tab `siegepvp` ⚔️ 공성대전, not counted in 전체랭킹).
 - Edge Function `supabase/functions/siege-finish/index.ts`: solo `{kind:'solo', run, inputs}` / pvp `{kind:'pvp', match, decks, inputs}`; reads the run / match with the service role, 'old rules' (409) when its `rules` ≠ `SIEGE_RULES`, re-plays with `replay` (ReplayError code / ConfigError message → 400), pvp checks reporter ∈ {host, guest} (403 'not player'), joined, decks = 6 distinct known heroes each ('bad deck'); an already recorded match skips the replay.
 - Check with PGlite: `npm run pgcheck -- <folder with @electric-sql/pglite ≥ 0.4>` (all migrations, then state / decks / stage locks / bot-played solo wins re-played like the Edge Function / coins / unlocks / level-up / upgrade / cat / pvp open-join-verified / Elo / daily cap / rankings / permissions).
-- Latest definitions: everything `siege*` and `_siege*`, `_cat_progress_siege`, `_character_games`, `_weekend_games` → `20261208022333_siege.sql` (includes dodge from `20261208012054_dodge.sql`).
+- Latest definitions: everything `siege*` and `_siege*`, `_cat_progress_siege` → `20261208022333_siege.sql`; `_character_games` → `20261208030521_yokai.sql`, `_weekend_games` → `20261208035024_hive.sql` (both still list `siege`; redefine on top of the latest file).
 
 ## Client
 
 Canvas 2D battlefield + DOM HUD / menus (no Phaser), base height 720 scaled to the screen (wider screens show more lane; the scale also shrinks so the ground line stays above the bottom hand HUD), safe-area insets on every bar. All text Korean, design per `DESIGN.md` (theme tokens via `@import shared/theme.css`).
 
 - `index.html` — sections `#home` · `#map` · `#prep` · `#heroes` · `#codex` · `#pvp` · `#room` · `#result` (`.screen`, one shown by `showScreen`) and `#battle` (canvas `#field` + HUD), `#overlay` pop-up, `#toast`. PWA head block as in tank.
-- `src/main.ts` — `requireLogin` (not in local), `enterGame('siege-lobby')` (full → message), `getApi`, `startApp`; `mountSeason({when: !body.in-game})`, `mountLandscape()`, `exitLandscape()` on the HAPPY WORLD link. `enterLandscape()` is called inside the taps of 혼자하기 / 1:1 대전 / 출전 / room / quick / AI buttons.
+- `src/main.ts` — `requireLogin` (not in local), `enterLobby` (= `enterGame('siege-lobby')` in `world.ts`; full → message), `getApi`, `startApp`; `mountSeason({when: !body.in-game})`, `mountLandscape()`, `exitLandscape()` on the HAPPY WORLD link. `enterLandscape()` is called inside the taps of 혼자하기 / 1:1 대전 / 출전 / room / quick / AI buttons.
 - `src/net/world.ts` — runtime imports of `shared/*.js` (auth, supabase, ranking dialog `first: 'siege'`, sound, presence `siege-lobby`, characters, orientation) — copied from 시아대전.
 - `src/net/api.ts` — `SiegeApi` (CONTRACT names): `state` · `saveDecks` · `levelUp` · `upgrade` · `start` · `finishSolo` · `pvpOpen` · `pvpJoin` · `finishPvp` · `pending` / `flush` · `catOwned` / `buyCat`. Finish bodies go to `siege-finish`; a network / 5xx / 401 failure keeps the body in `localStorage siege:pending:<uid>` (max 5) and `state()` / the home screen send them again; a 4xx with a known reason is dropped and shown (`rejectText`, 'old rules' → reload prompt). `createLocalApi` = `?local=1` store in `localStorage siege:local`, same unlock rules (`progress.ts`) and `ECON` / `replay` / `soloCoins` as the server.
 - `src/progress.ts` — `SiegeState` + `normalizeState`, `regionLock` / `stageLock` / `nextStage` (same rule as SQL: region r needs (r−1)-3 cleared and (r−1)×5 stars), hero lock text, nicknames, upgrade labels.
