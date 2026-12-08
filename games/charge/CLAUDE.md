@@ -18,6 +18,11 @@
 - **Rules version:** a change that makes the same log give a different result (sim, stage data, balance numbers, upgrade effects) must bump `CHARGE_RULES` in `replay.ts` **and** `_charge_const('rules')` in a new migration (`tests/sql.test.ts` compares). Runs started under the old version get `old rules`.
 - Client shows "기록 확인 중…" while `charge-finish` runs. 4xx answers are rejections (dropped, toast); 401 / 5xx / network → kept in `siacharge:pending:<uid>` (max 5) and re-sent before the next start. Pending entries without a `log` (pre-183) are discarded.
 
+## 하루 미션 (20261208072852_charge_missions.sql)
+
+- Shared framework (root CLAUDE.md). Table `supabase/functions/_shared/charge/missions.ts` (15 rows; stats runs ≥ 20 s or cleared · clears · stars · star3 · kills · peak troops (max) · far = endless/daily m (max)). `verifyWhole` returns `stats` (`missionStats(s, ticks, true)`), `charge-finish` passes `p_stats`; `charge_finish_verified` (trailing `p_stats jsonb default null`, old 11-arg version dropped) calls `_mission_add('charge')` for every verified run (quits too) and returns `result.missions`. The `_mission_const` 'charge' row comes from a shared migration — until it exists the function skips missions.
+- Screen (`src/ui/missions.ts`): main-screen card `#mis`, toast during play (`onFrame` → `missionStats(s, log.ticks, false)`), result card / line. Local mode keeps progress on the device (`<key>:missions`, `addRun`). Tests `tests/missions.test.ts`.
+
 ## Commands
 
 ```bash

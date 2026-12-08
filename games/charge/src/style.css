@@ -269,3 +269,7 @@ img.unseen { filter: brightness(0); opacity: 0.4; }
 .foes img, .new-foes img { width: 20px; height: 20px; object-fit: contain; }
 .new-foes { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; background: var(--panel-strong); border-radius: var(--radius-item); padding: 6px 10px; font-size: 14px; }
 .new-foes span { margin-right: 4px; }
+/* 🎯 오늘의 미션 (카드 모양은 shared/missions-ui.js) */
+.mis-card { padding: 8px 12px 10px; }
+.result .mis-line { margin: 4px 0; }
+.result .mis-box .sia-missions.compact { margin-top: 6px; }
