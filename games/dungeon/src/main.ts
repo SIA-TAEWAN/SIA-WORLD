@@ -212,6 +212,15 @@ const mis = createMissionStore({
 /** 판 중 알림 (판을 시작할 때의 오늘 진행 + 이 판에서 내가 센 통계) */
 let misWatch = createMissionWatch(MISSIONS, null, () => {});
 let misTally: MissionTally | null = null;
+/** 마지막으로 서버 답을 받았을 때의 내 판 통계 — 그 답의 진행에는 이미 들어 있으므로 알림에서는 그 뒤에 늘어난 만큼만 더한다 */
+let misBase: Record<string, number> | null = null;
+/** 판 통계 − 서버가 이미 센 몫 (하루 최대값 통계는 빼지 않는다) */
+function misSince(mine: Record<string, number>): Record<string, number> {
+  if (!misBase) return mine;
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(mine)) out[k] = (MISSIONS.max as readonly string[]).includes(k) ? mine[k] : Math.max(0, mine[k] - (misBase[k] ?? 0));
+  return out;
+}
 /** 이번 판에서 깬 미션 · 받은 코인 (조각 답마다 모은다 — 결과 창) */
 let runNewly = new Set<string>();
 let runGained = 0;
@@ -236,6 +245,8 @@ function takeMissions(v: MissionView | null) {
   if (!v) return;
   mis.set(v);
   misWatch.rebase(v);
+  const now = current ? misTally?.stats[current.me] : undefined;
+  misBase = now ? { ...now } : null;
   for (const id of v.newly) runNewly.add(id);
   runGained += v.gained;
   if (v.gained) sfx('coin');
@@ -621,6 +632,7 @@ function enterPlay() {
   tipQueue.length = 0; window.clearTimeout(tipTimer); tipTimer = 0; nextTip();
   // 하루 미션 판 중 알림: 확정 판의 사건으로 내 통계를 센다 (손님도 확정 판 run.onTick → onGameEvent). 관리자 모드 판은 세지 않는다
   misTally = new MissionTally(cur.run.s.players.length);
+  misBase = null;
   runNewly = new Set();
   runGained = 0;
   misWatch = createMissionWatch(MISSIONS, runAdmin ? null : mis.today(), (m) => { toast(`🎯 미션 달성! ${misText(m)}`); sfx('coin'); });
@@ -1101,7 +1113,7 @@ function onGameEvent(e: GameEvent, s: GameState) {
   if (misTally) {
     misTally.addEvent(e, s);
     const mine = misTally.stats[cur.me];
-    if (mine) misWatch.update(mine);
+    if (mine) misWatch.update(misSince(mine));
   }
   if (e.t === 'tip') showTip(e.id, cur.cls, s);
   if (e.t === 'curseAsk' && e.p === cur.me && !LOCAL_BOT) askCurse(e.drop);

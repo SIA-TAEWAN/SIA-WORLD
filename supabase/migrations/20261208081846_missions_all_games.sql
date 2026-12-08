@@ -4,7 +4,7 @@
 -- 게임마다의 _mission_add 호출은 같은 날 만든 <게임>_missions.sql 파일들에 있다 — 이 줄이 없으면 그쪽은 미션을 건너뛴다.
 --
 -- 다시 정의하는 함수와 이전 최신 정의:
---   _mission_const(text)  ← 20261208035024_hive.sql (기존 9개 줄 그대로 + 15개 줄)
+--   _mission_const(text)  ← 20261208035024_hive.sql (기존 8개 줄 그대로 + 15개 줄)
 
 create or replace function public._mission_const(p_game text) returns jsonb language sql immutable as $$
   select case p_game

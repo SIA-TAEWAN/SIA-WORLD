@@ -131,6 +131,15 @@ const mis = createMissionStore({
 /** 판 중 알림 (판을 시작할 때의 오늘 진행 + 이 판에서 내가 센 통계) */
 let misWatch = createMissionWatch(MISSIONS, null, () => {});
 let misTally: MissionTally | null = null;
+/** 마지막으로 서버 답을 받았을 때의 내 판 통계 — 그 답의 진행에는 이미 들어 있으므로 알림에서는 그 뒤에 늘어난 만큼만 더한다 */
+let misBase: Record<string, number> | null = null;
+/** 판 통계 − 서버가 이미 센 몫 (하루 최대값 통계는 빼지 않는다) */
+function misSince(mine: Record<string, number>): Record<string, number> {
+  if (!misBase) return mine;
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(mine)) out[k] = (MISSIONS.max as readonly string[]).includes(k) ? mine[k] : Math.max(0, mine[k] - (misBase[k] ?? 0));
+  return out;
+}
 function renderMisPill() {
   const pill = document.getElementById('misPill');
   if (!pill) return;
@@ -150,6 +159,8 @@ function takeMissions(v: MissionView | null) {
   if (!v) return;
   mis.set(v);
   misWatch.rebase(v);
+  const now = misTally?.stats[current?.duo?.me ?? 0];
+  misBase = now ? { ...now } : null;
   if (v.gained) sfx('coin');
   renderMisPill();
 }
@@ -422,6 +433,7 @@ function enterPlay() {
   input.enabled = true;
   // 하루 미션 판 중 알림: 확정 판의 사건으로 내 통계를 센다 (손님도 확정 판 run.onTick → onGameEvent)
   misTally = new MissionTally(cur.run.s.players.length);
+  misBase = null;
   misWatch = createMissionWatch(MISSIONS, mis.today(), (m) => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin'); });
   const memo = newBotMemo();
   const memo2 = newBotMemo();
@@ -464,7 +476,7 @@ function onGameEvent(e: GameEvent, s: GameState) {
   if (misTally) {
     misTally.addEvent(e, s);
     const mine = misTally.stats[cur.duo?.me ?? 0];
-    if (mine) misWatch.update(mine);
+    if (mine) misWatch.update(misSince(mine));
   }
   if (e.t === 'regionClear') {
     if (cur.sender) {
