@@ -3,11 +3,11 @@
 // PNG 는 원본으로 남겨 둔다. 그래서:
 //  1. 아래 묶음의 PNG 마다 같은 이름의 .webp 가 있어야 한다 (새 로비 카드 · 새 캐릭터를 넣었으면 python scripts/make-webp.py)
 //  2. 둘의 크기(px)가 같아야 한다
-//  3. PNG 를 고친 커밋이 webp 를 고친 커밋보다 나중이면 안 된다 (PNG 를 다시 그리고 webp 를 안 만든 것)
+//  3. PNG 내용이 webp 를 만들 때와 같아야 한다 (shared/images/webp-sources.json 의 해시 — PNG 를 다시 그리고 webp 를 안 만든 것)
 // 묶음은 scripts/make-webp.py 의 GLOBS 와 같게 둔다.
 import fs from 'node:fs';
 import path from 'node:path';
-import cp from 'node:child_process';
+import crypto from 'node:crypto';
 
 const GLOBS = [
   ['shared/images', /^card-.*\.png$/],
@@ -35,16 +35,10 @@ function webpSize(buf) {
   return null;
 }
 
-// 파일마다 마지막으로 고친 커밋 시각 (얕은 clone 이면 모두 같아서 3번은 그냥 통과)
-const touched = new Map();
-try {
-  const log = cp.execFileSync('git', ['log', '--format=@%ct', '--name-only', '--', 'shared/images'], { encoding: 'utf8', maxBuffer: 64 << 20 });
-  let t = 0;
-  for (const line of log.split('\n')) {
-    if (line.startsWith('@')) t = Number(line.slice(1));
-    else if (line && !touched.has(line)) touched.set(line, t);
-  }
-} catch { /* git 이 없으면 3번은 건너뛴다 */ }
+// webp 를 만들 때의 PNG 해시 (scripts/make-webp.py 가 적는다)
+const SOURCES = 'shared/images/webp-sources.json';
+const sources = fs.existsSync(SOURCES) ? JSON.parse(fs.readFileSync(SOURCES, 'utf8')) : {};
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
 
 const bad = [];
 let n = 0;
@@ -58,11 +52,11 @@ for (const [dir, re] of GLOBS) {
       bad.push(`${webp} 이 없어요 — python scripts/make-webp.py ${png}`);
       continue;
     }
-    const a = pngSize(fs.readFileSync(png));
+    const pngBuf = fs.readFileSync(png);
+    const a = pngSize(pngBuf);
     const b = webpSize(fs.readFileSync(webp));
     if (!a || !b || a[0] !== b[0] || a[1] !== b[1]) bad.push(`${webp} 크기가 PNG 와 달라요 (${a?.join('×')} / ${b?.join('×')}) — python scripts/make-webp.py ${png}`);
-    const tp = touched.get(png), tw = touched.get(webp);
-    if (tp && tw && tp > tw) bad.push(`${png} 을 webp 보다 나중에 고쳤어요 — python scripts/make-webp.py ${png}`);
+    if (sources[png] !== sha(pngBuf)) bad.push(`${png} 이 webp 를 만든 뒤 바뀌었어요 (또는 기록이 없어요) — python scripts/make-webp.py ${png}`);
   }
 }
 if (bad.length) {

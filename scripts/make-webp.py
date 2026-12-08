@@ -9,9 +9,13 @@
 - webp 가 PNG 보다 크면 만들지 않는다 (있던 webp 는 지운다) → 그 그림은 PNG 를 계속 쓴다.
   지금 GLOBS 의 그림은 모두 webp 가 더 작다. 코드는 webp 가 있다고 보고 주소를 만드니,
   만들지 않은 것이 생기면 그 그림을 쓰는 코드도 .png 로 돌려야 한다 (scripts/check-webp.mjs 가 알려 준다).
-- PNG 를 새로 그렸으면 이 스크립트를 다시 돌린다 (그림 생성 스크립트들도 끝에 이것을 부른다).
+- PNG 를 새로 그렸으면 이 스크립트를 다시 돌린다 (그림 생성 스크립트는 부르지 않는다 — 돌린 뒤 손으로).
+  만든 webp 의 원본 PNG 해시를 shared/images/webp-sources.json 에 적는다: check-webp.mjs 가 PNG 가 바뀌었는데
+  webp 를 다시 만들지 않은 것을 이것으로 찾는다 (얕은 clone 인 CI 에서도 된다).
 """
 import glob
+import hashlib
+import json
 import os
 import sys
 
@@ -30,6 +34,12 @@ GLOBS = [
 # 넣지 않은 것: hwatu/cards (화투 49장) — 이미 256색 PNG 라 11장은 webp 가 더 크고, 나머지도 25%만 줄어 PNG 그대로 쓴다.
 # zodiac/*.png (탱크 그림) · side/ (옆모습 시트) · app/ (PWA 아이콘, PNG 여야 한다)도 그대로.
 QUALITY = 88
+SOURCES = os.path.join(ROOT, 'shared/images/webp-sources.json')
+
+
+def sha(path: str) -> str:
+    with open(path, 'rb') as fh:
+        return hashlib.sha256(fh.read()).hexdigest()[:16]
 
 
 def convert(png: str) -> tuple[int, int] | None:
@@ -56,14 +66,20 @@ def main() -> None:
         f for g in GLOBS for f in glob.glob(os.path.join(ROOT, g)))
     total_png = total_webp = 0
     skipped = []
+    sources = json.load(open(SOURCES, encoding='utf-8')) if os.path.exists(SOURCES) else {}
     for f in files:
         r = convert(f)
         rel = os.path.relpath(f, ROOT).replace(os.sep, '/')
         if r is None:
             skipped.append(rel)
+            sources.pop(rel, None)
             continue
+        sources[rel] = sha(f)
         total_png += r[0]
         total_webp += r[1]
+    with open(SOURCES, 'w', encoding='utf-8', newline=chr(10)) as fh:
+        json.dump(dict(sorted(sources.items())), fh, ensure_ascii=False, indent=1)
+        fh.write(chr(10))
     print(f'webp {len(files) - len(skipped)}장: PNG {total_png:,} B → webp {total_webp:,} B')
     for s in skipped:
         print(f'  webp 가 더 커서 만들지 않음 (PNG 그대로): {s}')
