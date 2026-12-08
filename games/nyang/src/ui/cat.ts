@@ -24,7 +24,7 @@ const HAS_TRANSLATE = typeof CSS !== 'undefined' && CSS.supports?.('translate', 
 
 /**
  * 자세 그림에서 맨 위 불투명 픽셀 (px, 그림 위 끝에서) — 말풍선 · 💢 · 하트를 '그림 속 머리 꼭대기 위'에 띄우는 기준.
- * public/art/cat/<자세>.png 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
+ * art/cat/<자세>.png (public/art/cat/*.webp 와 같은 픽셀) 의 알파 > 40 인 영역 위 끝 (2026-11-30 잼). 자세 그림을 다시 만들면 tests/cat-head.test.ts 가 알려 준다.
  */
 export const ART_TOP: Record<ArtName, number> = {
   sit: 6, 'sit-blink': 6, 'walk-1': 23, 'walk-2': 23, loaf: 6, sleep: 30, eat: 100, stretch: 37, pounce: 6, jump: 6, beg: 6, knead: 6,
@@ -35,7 +35,7 @@ export const ART_TOP: Record<ArtName, number> = {
 
 /**
  * 옆모습 자세의 머리 (px, 그림 기준): dx = 발 기준점(fx)에서 머리 가운데까지 (오른쪽 보는 그림), top = 머리 꼭대기 y.
- * 그림 맨 위가 꼬리(먹기 · 마시기) · 엉덩이(기지개)라 ART_TOP 대신 쓴다 (2026-12-04 public/art/cat/*.png 에서 잼)
+ * 그림 맨 위가 꼬리(먹기 · 마시기) · 엉덩이(기지개)라 ART_TOP 대신 쓴다 (2026-12-04 art/cat/*.png 에서 잼)
  */
 export const HEAD_SIDE: Partial<Record<ArtName, { dx: number; top: number }>> = {
   // 걷기 프레임은 머리가 그림 맨 위 — top 은 ART_TOP 그대로
@@ -414,7 +414,7 @@ export class CatActor {
 export const CAT_SIZE = 0.6;
 export const catScale = (W: number, H: number) => (Math.min(H * 0.27, W * 0.42) / 381) * CAT_SIZE;
 /**
- * 먹기 · 마시기 그림에서 주둥이 끝 (그림 비율, 오른쪽을 보는 그림 기준 — public/art/cat/eat.png · drink.png 에서 잰 값).
+ * 먹기 · 마시기 그림에서 주둥이 끝 (그림 비율, 오른쪽을 보는 그림 기준 — art/cat/eat.png · drink.png 에서 잰 값).
  * 2026-12-01: 예전엔 그릇에서 오른쪽으로 고정 0.1 떨어져 서서 화면 비율에 따라 머리가 그릇 뒤에 묻히거나 그릇 옆 바닥을 먹었다 →
  * 이 점이 그릇 뒤쪽 테두리에 오도록 설 자리를 계산한다 (CatActor.standForMouth).
  */

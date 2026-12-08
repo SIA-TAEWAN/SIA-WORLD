@@ -998,83 +998,83 @@
     },
     {
       "asset_id": "b29ab7aa-7cbb-4c88-a055-bd42949050cb",
-      "sha12": "d7d238bb4112",
-      "label": "story-1 → public/art/story-1.png (720x400) · 십이지가 요괴를 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "6c79d797a9c3",
+      "label": "story-1 → public/art/story-1.webp (720x400) · 십이지가 요괴를 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "c860de03-c8d1-4dba-8988-fb7f0e6ec8be",
-      "sha12": "17582ce2c435",
-      "label": "story-2 → public/art/story-2.png (720x400) · 봉인이 풀려 요괴가 쏟아짐 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "df9f988492ed",
+      "label": "story-2 → public/art/story-2.webp (720x400) · 봉인이 풀려 요괴가 쏟아짐 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "fa32c6fc-9f83-47ac-8cea-a3f3029bd8db",
-      "sha12": "491618fe54f7",
-      "label": "story-3 → public/art/story-3.png (720x400) · 우두머리 요괴들이 열쇠를 차지 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "344902685361",
+      "label": "story-3 → public/art/story-3.webp (720x400) · 우두머리 요괴들이 열쇠를 차지 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "c53b5b20-d3a4-49e9-8bff-fb7a719b7e96",
-      "sha12": "6942cee580a9",
-      "label": "story-4 → public/art/story-4.png (720x400) · 쥐·소·호랑이가 길을 나섬 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "ce441cafcc6b",
+      "label": "story-4 → public/art/story-4.webp (720x400) · 쥐·소·호랑이가 길을 나섬 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "daf13b25-7698-4334-b8a4-e8d757916b71",
-      "sha12": "76756d4f9945",
-      "label": "ending-1 → public/art/ending-1.png (720x400) · 흩어지는 어둑시니와 열두 열쇠 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "5f837c9e8c84",
+      "label": "ending-1 → public/art/ending-1.webp (720x400) · 흩어지는 어둑시니와 열두 열쇠 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "96c8186d-e177-48a3-9ec4-cd278978a46d",
-      "sha12": "8fecb455a058",
-      "label": "ending-2 → public/art/ending-2.png (720x400) · 아침을 맞은 열두 대원 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "8ac84477701e",
+      "label": "ending-2 → public/art/ending-2.webp (720x400) · 아침을 맞은 열두 대원 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "be5dfd56-ebbd-4417-98e6-8a40512e61c0",
-      "sha12": "91efdf213689",
-      "label": "ending-3 → public/art/ending-3.png (720x400) · 다시 흔들리는 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "9f922e473ae7",
+      "label": "ending-3 → public/art/ending-3.webp (720x400) · 다시 흔들리는 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "c3e5cdd5-3b61-4afc-b355-a3c57c6f9798",
-      "sha12": "7b67cd5556c1",
-      "label": "ending-4 → public/art/ending-4.png (720x400) · 봉인 아래의 더 깊은 어둠 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "6da8b2f1d9ea",
+      "label": "ending-4 → public/art/ending-4.webp (720x400) · 봉인 아래의 더 깊은 어둠 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "eb7b3dad-67ba-4913-8213-bac9249f875c",
-      "sha12": "d268223edf39",
-      "label": "finale-1 → public/art/finale-1.png (720x400) · 무릎 꿇은 어둑시니 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "9b2447f79140",
+      "label": "finale-1 → public/art/finale-1.webp (720x400) · 무릎 꿇은 어둑시니 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "739545d1-aad6-4d80-83d6-9936761f8dea",
-      "sha12": "0ef3db0964f1",
-      "label": "finale-2 → public/art/finale-2.png (720x400) · 열두 열쇠로 다시 잠긴 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "35e21da59f12",
+      "label": "finale-2 → public/art/finale-2.webp (720x400) · 열두 열쇠로 다시 잠긴 봉인 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "17ba50b9-0236-4684-8697-53a37058eaf5",
-      "sha12": "b962b1c931b8",
-      "label": "finale-3 → public/art/finale-3.png (720x400) · 제자리로 돌아간 요괴들과 달 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "f33541b63594",
+      "label": "finale-3 → public/art/finale-3.webp (720x400) · 제자리로 돌아간 요괴들과 달 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "40d306b6-eb22-4512-9ab2-598c203bc2a8",
-      "sha12": "8a20f92ce9ca",
-      "label": "finale-4 → public/art/finale-4.png (720x400) · 손을 흔드는 열두 대원 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "5c6ffdbd716a",
+      "label": "finale-4 → public/art/finale-4.webp (720x400) · 손을 흔드는 열두 대원 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "e4f1d037-b379-41cb-abbf-14ccd1c38419",
-      "sha12": "cb3ec6c33ecd",
-      "label": "cat-scene → public/art/cat-scene.png (720x320) · 쉼터에 헐레벌떡 달려온 고양이 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "c04786dc21d2",
+      "label": "cat-scene → public/art/cat-scene.webp (720x320) · 쉼터에 헐레벌떡 달려온 고양이 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "acecf0d8-5f11-4dbe-b72b-ec2ef3e17336",
-      "sha12": "3018c2f415db",
-      "label": "main → public/art/main.png (720x400) · 메인 화면 그림: 열두 길 앞에 선 대원 셋 (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "a9cfa56d28be",
+      "label": "main → public/art/main.webp (720x400) · 메인 화면 그림: 열두 길 앞에 선 대원 셋 (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "09c0ebed-24ee-45a3-9e08-0b8ad6329317",
-      "sha12": "704965e70c13",
-      "label": "shop → public/art/shop.png (720x320) · 상점 화면 그림 (너구리 상인의 좌판) (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "f44594fd325b",
+      "label": "shop → public/art/shop.webp (720x320) · 상점 화면 그림 (너구리 상인의 좌판) (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "bd6cc827-d3a0-4f7e-b023-87af3063c7ac",
-      "sha12": "6cdba4db1ee8",
-      "label": "forge → public/art/forge.png (720x320) · 대장간 화면 그림 (곰 대장장이의 화덕) (gemini-nano-banana-2.1 16:9 를 자름)"
+      "sha12": "1f4258432cf2",
+      "label": "forge → public/art/forge.webp (720x320) · 대장간 화면 그림 (곰 대장장이의 화덕) (gemini-nano-banana-2.1 16:9 를 자름)"
     },
     {
       "asset_id": "5565d6c2-41e7-4760-bde6-7ebe13c8420a",

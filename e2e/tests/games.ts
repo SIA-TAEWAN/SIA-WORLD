@@ -47,6 +47,8 @@ export const GAMES: SmokeGame[] = [
   // 혼자 하기 → 직업 고르기 → 1장 시작 (1장 첫 구간까지만, PRD)
   { dir: 'dungeon', name: '던전', landscape: true, start: ['#solo', '#go'] },
   { dir: 'yokai', name: '요괴행', landscape: true, start: ['#advBtn','#storySkip','button.mapcard >> nth=0','#goBtn'] },
+  // 연습 → 팀 짜기 → 경기 시작
+  { dir: 'dodge', name: '피구', landscape: true, start: ['#practiceBtn', '#teamGo'] },
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면

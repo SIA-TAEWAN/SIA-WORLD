@@ -1,4 +1,5 @@
-"""SpriteCook 원본 시트(art/spritecook/*.webp) → 게임이 쓰는 그림(public/art/*.png).
+"""SpriteCook 원본 시트(art/spritecook/*.webp) → 게임이 쓰는 그림(public/art/*.webp).
+  WebP: 품질 88, 아이템(item-*)은 작은 그림이라 무손실. 다른 게임이 빌드할 때 가져가는 PNG_TOO 는 .png 도 같이 쓴다.
 
 쓰는 법 (games/ace 에서):  python art/build.py
 - 시트 한 장에 여러 그림이 빈 틈을 두고 놓여 있다. 투명한 줄(가로) → 투명한 칸(세로) 순서로
@@ -20,6 +21,19 @@ SRC = os.path.join(HERE, 'spritecook')
 OUT = os.path.join(HERE, '..', 'public', 'art')
 PARTS_TS = os.path.join(HERE, '..', '..', '..', 'supabase', 'functions', '_shared', 'ace', 'boss-parts.ts')
 ALPHA = 24      # 이보다 옅은 알파는 빈 곳으로 본다
+# 다른 게임이 import.meta.glob 으로 가져가는 그림 (games/traffic/src/ui/floors.ts · games/walk/src/assets.ts) — .png 도 남긴다
+PNG_TOO = {'floor-sea', 'floor-cloud', 'floor-castle', 'floor-lava', 'item-clock'}
+
+
+def save_art(im, name):
+    """public/art/<name>.webp (+ PNG_TOO 면 <name>.png)"""
+    rgb = im.convert('RGB') if im.mode == 'P' else im   # 바닥은 256색 팔레트 (PNG 는 그대로 팔레트로)
+    if name.startswith('item-'):
+        rgb.save(os.path.join(OUT, name + '.webp'), 'WEBP', lossless=True, quality=100, method=6)
+    else:
+        rgb.save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=88, method=6)
+    if name in PNG_TOO:
+        im.save(os.path.join(OUT, name + '.png'), optimize=True)
 
 # 시트 → (줄마다의 그림 이름, (최대 너비, 최대 높이))
 SHEETS = {
@@ -110,9 +124,9 @@ def floors():
         im = Image.fromarray(a.round().clip(0, 255).astype(np.uint8))
         im = im.resize((FLOOR_W, round(im.height * FLOOR_W / im.width)), Image.LANCZOS)
         im = Image.blend(im, Image.new('RGB', im.size, colour), amount)
-        im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(os.path.join(OUT, name + '.png'), optimize=True)
+        save_art(im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE), name)
         tiles.append(im)
-        print(f'{name}.png  {im.width}x{im.height}')
+        print(f'{name}.webp  {im.width}x{im.height}')
     if tiles:
         # 이음매 확인용: 한 장씩 2×2 로 이어 붙인다
         sheet = Image.new('RGB', (FLOOR_W * 2 * len(tiles), max(t.height for t in tiles) * 2), '#FFF6E0')
@@ -136,9 +150,9 @@ def build():
                 ys, xs = np.flatnonzero(cell.any(axis=1)), np.flatnonzero(cell.any(axis=0))
                 crop = im.crop((x0 + int(xs[0]), y0 + int(ys[0]), x0 + int(xs[-1]) + 1, y0 + int(ys[-1]) + 1))
                 out = shrink(crop, box, SCALE.get(name, 1.0))
-                out.save(os.path.join(OUT, name + '.png'), optimize=True)
+                save_art(out, name)
                 made.append(name)
-                print(f'{name}.png  {out.width}x{out.height}  (원본 {crop.width}x{crop.height})')
+                print(f'{name}.webp  {out.width}x{out.height}  (원본 {crop.width}x{crop.height})')
     return made
 
 
@@ -159,7 +173,7 @@ def preview(names):
     rows = []
     for gi, g in enumerate(groups):
         for i in range(0, len(g), cols[gi]):
-            rows.append([(n, Image.open(os.path.join(OUT, n + '.png'))) for n in g[i:i + cols[gi]]])
+            rows.append([(n, Image.open(os.path.join(OUT, n + '.webp'))) for n in g[i:i + cols[gi]]])
     height = pad + sum(max(im.height for _, im in r) + label + pad for r in rows)
     sheet = Image.new('RGB', (width, height), '#FFF6E0')
     d = ImageDraw.Draw(sheet)
@@ -175,7 +189,7 @@ def preview(names):
             for p in parts.get(n, []):
                 px, py = x + p['x'] * im.width, y + (rh - im.height) // 2 + p['y'] * im.height
                 d.ellipse((px - 9, py - 9, px + 9, py + 9), outline='#FF2D6F', width=3)
-            d.text((pad + i * cw, y + rh + 2), f'{n}.png {im.width}x{im.height}', fill='#2A1A10', font=font(12))
+            d.text((pad + i * cw, y + rh + 2), f'{n}.webp {im.width}x{im.height}', fill='#2A1A10', font=font(12))
         y += rh + label + pad
     sheet.save(os.path.join(HERE, 'preview.png'))
     print('preview.png', sheet.size)

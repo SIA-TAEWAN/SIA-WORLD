@@ -589,7 +589,7 @@ window.addEventListener('resize', () => { if (G) layoutScene(); });
 
 function toMap() {
   const wasLeague = !!leagueRun; leagueRun = null;   // 리그 판 중간에 나가면 기록 없이 이번 주 도전 끝 (서버 줄은 그대로)
-  bgm('main'); G = null; phase = 'none'; $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap();
+  bgm('main'); G = null; phase = 'none'; iconCanvases.length = 0; /* 숨은 판 화면의 목표 그림을 지도에서 매 프레임 다시 그리지 않게 */ $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap();
   void (finishing ?? Promise.resolve()).finally(() => mis.refresh());
   if (wasLeague) void refreshLeague();
 }

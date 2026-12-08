@@ -21,6 +21,15 @@ export interface PlayHooks {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / TICKS_PER_SEC;
+/** HUD 는 매 프레임 갱신 — 값이 바뀔 때만 DOM 에 쓴다 (같은 글자를 다시 넣어도 레이아웃이 다시 돈다) */
+const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
+/** 마지막으로 쓴 값을 따로 기억한다 (style 에서 다시 읽으면 브라우저가 바꿔 적은 값이라 늘 달라 보인다) */
+const lastPct = new WeakMap<CSSStyleDeclaration, Record<string, string>>();
+const setPct = (st: CSSStyleDeclaration, key: 'width' | 'left', v: string) => {
+  let m = lastPct.get(st);
+  if (!m) lastPct.set(st, (m = {}));
+  if (m[key] !== v) { m[key] = v; st[key] = v; }
+};
 const fmtTime = (ticks: number) => {
   const sec = Math.ceil(ticks / TICKS_PER_SEC);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -322,10 +331,10 @@ export class Play {
   private hud(): void {
     const s = this.run.s;
     const w = this.run.world;
-    $('hScore').textContent = (w.endless ? endlessDistance(w, s) : s.score).toLocaleString('ko-KR');
-    $('hScoreLabel').textContent = w.endless ? '거리(m)' : '점수';
+    setText($('hScore'), (w.endless ? endlessDistance(w, s) : s.score).toLocaleString('ko-KR'));
+    setText($('hScoreLabel'), w.endless ? '거리(m)' : '점수');
     const tb = $('timeBox');
-    $('hTime').textContent = fmtTime(s.timer);
+    setText($('hTime'), fmtTime(s.timer));
     tb.classList.toggle('warn', s.timer <= WARN_TICKS && !s.result);
     const sec = Math.ceil(s.timer / TICKS_PER_SEC);
     if (!s.result && s.timer <= WARN_TICKS && sec !== this.lastSec && this.lastSec !== -1) this.hooks.sfx('tick', { volume: 0.5 });
@@ -340,8 +349,8 @@ export class Play {
       prog.classList.remove('hidden');
       const span = Math.max(1, w.goal - w.startX);
       const u = Math.max(0, Math.min(1, (s.x / SUB - w.startX) / span));
-      $('hProgFill').style.width = `${u * 100}%`;
-      $('hProgMe').style.left = `${u * 100}%`;
+      setPct($('hProgFill').style, 'width', `${u * 100}%`);
+      setPct($('hProgMe').style, 'left', `${u * 100}%`);
       if (!this.flagsDrawn) {
         this.flagsDrawn = true;
         const box = $('hProgFlags');

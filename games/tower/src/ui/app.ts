@@ -4,7 +4,7 @@
  * 입력과 메뉴·상점의 일은 Recorder 로 적어 층이 끝날 때(깸 · 쓰러짐) 또는 메뉴·상점에서 바꾼 것을 저장할 때 tower-finish 로 보낸다 —
  * 서버가 같은 규칙으로 다시 돌려 나온 진행을 저장하고 돌려준다 (181_tower_verify.sql).
  */
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { endingBgUrl, enemySheet, orbIcons, preloadOrbIcons, tileSheet } from '../art/load';
 import { FLOORS, ITEMS, LAST_READY, ORBS, SHARDS_TO_AWAKEN, TOTAL_FLOORS, ZONE_SIZE, enemyDef, expNeed, floorReady, floorRule, itemDef, orbDef, priceOf, statsAt, zoneData, type ItemId } from '../data';
 import { clearFloor, climbAgain, clone, die, isLook, isReplay, sameLook, towerDone, type Look, type TowerData } from '../game/progress';
@@ -13,7 +13,7 @@ import { Recorder, startRun, type RunEnd } from '../game/replay';
 import { ApiError, type FinishResult, type RunTicket, type TowerApi } from '../net/api';
 import { DEV_AWAKEN, DEV_COINS, DEV_ENDING, DEV_FLOOR, DEV_GOD, DEV_LEVEL, DEV_ORBS, DEV_RESET, DEV_SHARDS, LOCAL_MODE } from '../net/local';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { GameScene, type SceneArt, type SceneHooks } from '../scenes/GameScene';
+import type { GameScene, SceneArt, SceneHooks } from '../scenes/GameScene';
 import { COLOR } from '../theme';
 import { createControls, potionSvg, type Controls } from './controls';
 import { lookLayers, makePreview, stillImage } from './preview';
@@ -122,7 +122,28 @@ function applyDev(d: TowerData) {
   }
 }
 
+/**
+ * Phaser 와 게임 장면은 탑에 들어갈 때만 쓰니 따로 받는다 (처음 화면 · 캐릭터 만들기가 Phaser 없이 먼저 뜬다).
+ * 처음 화면이 뜬 뒤 미리 받아 두어 '오르기' 를 누를 때 기다리지 않게 한다.
+ */
+type Engine = { Phaser: typeof Phaser; GameScene: typeof GameScene };
+let engineP: Promise<Engine> | null = null;
+let engine: Engine | null = null;
+function loadEngine(): Promise<Engine> {
+  engineP ??= Promise.all([import('phaser'), import('../scenes/GameScene')]).then(([p, s]) => (engine = { Phaser: p.default, GameScene: s.GameScene }));
+  // 받지 못했으면(연결 끊김) 다음에 다시 받는다
+  engineP.catch(() => (engineP = null));
+  return engineP;
+}
+function preloadEngine() {
+  const go = () => void loadEngine().catch(() => {});
+  const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(go, { timeout: 1500 });
+  else setTimeout(go, 300);
+}
+
 export function showFirst() {
+  preloadEngine();
   if (!ctx.look) openCreator({ first: true, onDone: () => (LOCAL_MODE && DEV_FLOOR ? play() : LOCAL_MODE && DEV_ENDING ? endingScreen(title) : title()) });
   else if (LOCAL_MODE && DEV_ENDING) endingScreen(title);
   else if (LOCAL_MODE && DEV_FLOOR) play();
@@ -463,11 +484,19 @@ async function startPlay(floor: number | null) {
   // 여는 동안 처음 화면 버튼을 모두 막는다 (체크포인트 · 100층 다시 · 이어 오르기 …)
   const btns = [...app().querySelectorAll<HTMLButtonElement>('.menu-btns button')].filter((b) => !b.disabled);
   btns.forEach((b) => (b.disabled = true));
+  // Phaser 를 먼저 받고(보통은 처음 화면에서 이미 받아 두었다) 서버에 층을 연다 — 못 받으면 서버에 층을 열지 않는다
+  const eng = await loadEngine().catch(() => null);
+  if (!eng) {
+    toast('게임을 불러오지 못했어요. 연결을 확인하고 다시 해 주세요', 2800);
+    btns.forEach((b) => (b.disabled = false));
+    return;
+  }
   const ticket = await openRun(floor);
   if (!ticket) {
     btns.forEach((b) => (b.disabled = false));
     return;
   }
+  const { Phaser, GameScene } = eng;
   // HUD 는 새로 그리니 '바뀔 때만 쓰기' 기억도 지운다 (안 그러면 같은 값인 칸이 빈 채로 남는다)
   hudCache.clear();
   titlePreview?.destroy();
@@ -514,7 +543,7 @@ async function startPlay(floor: number | null) {
     scene: [],
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
-  if (LOCAL_MODE) (window as unknown as { __towerGame?: Phaser.Game }).__towerGame = game;
+  if (LOCAL_MODE) (window as unknown as { __towerGame?: typeof game }).__towerGame = game;
   // 화면을 돌리거나 창 크기가 바뀌면 그림판을 다시 맞춘다 (Phaser 가 창 크기 바뀜을 놓칠 때가 있다 — 시아열두길과 같은 방법)
   if (typeof ResizeObserver !== 'undefined') {
     gameWatch?.disconnect();
@@ -649,9 +678,10 @@ function leavePlay(to: () => void) {
     // 판마다 WebGL 컨텍스트가 남지 않게: Phaser 가 렌더러를 치운 뒤(다음 틱) 컨텍스트를 놓는다 (WebGL 일 때만)
     const game = cur.game;
     const r = game.renderer;
-    const gl = r instanceof Phaser.Renderer.WebGL.WebGLRenderer ? r.gl : null;
+    const P = engine!.Phaser; // 판이 있으면 이미 받아 둔 것
+    const gl = r instanceof P.Renderer.WebGL.WebGLRenderer ? r.gl : null;
     if (gl) {
-      game.events.once(Phaser.Core.Events.DESTROY, () =>
+      game.events.once(P.Core.Events.DESTROY, () =>
         setTimeout(() => {
           try {
             gl.getExtension('WEBGL_lose_context')?.loseContext();

@@ -6,7 +6,7 @@
 바닥 무늬 4종(`tile-*`) · 배치 칸(`slot` `slotOn`) · 투사체 7종(`p-*`) · 이펙트 5종(`fx-pop` `fx-wool` `fx-coin` `fx-slash` `fx-bell`) · 메인 그림(`main`) · 지역 지도 그림(`map`) · 로비 카드(`shared/images/card-defense.png`).
 아직 **코드로 그리는 것**: 길(굵은 선 + 테두리 + 가운데 점) · 입구/출구 표지판 · 사거리 원 · 고리·원판·광선(색을 입혀 쓰는 흰 그림) · 강화 별 · 체력 바.
 - 판 위의 그림: `src/scenes/art.ts` (받은 그림 이름 `ART_FILES` + 못 받았을 때의 코드 그림) · `src/scenes/GameScene.ts` 의 `drawBoard`(길·표지판)
-- 메뉴의 그림: 메인의 `.hero`(받은 그림 `main.png`, 못 받으면 CSS 로 그린 길 위의 캐릭터와 요괴) · 지역 지도 위의 `map.png` · 스테이지 축소 그림 `.thumb`(코드) · HUD 아이콘은 이모지
+- 메뉴의 그림: 메인의 `.hero`(받은 그림 `main.webp`, 못 받으면 CSS 로 그린 길 위의 캐릭터와 요괴) · 지역 지도 위의 `map.webp` · 스테이지 축소 그림 `.thumb`(코드) · HUD 아이콘은 이모지
 
 새 그림은 SpriteCook으로 만들어 원본을 `games/defense/art/<이름>.png` 에 두고 `art/build.py` 의 표에 크기를 적어 `public/art/` 로 만든 다음,
 `src/scenes/art.ts`의 `ART_FILES`(와 어느 판에서나 쓰면 `COMMON_ART`)에 그 이름(확장자 빼고)을 적는다. 그러면 그 그림을 먼저 쓰고, 못 불러올 때만 코드 그림으로 대신한다 (시아서바이벌과 같은 방식).

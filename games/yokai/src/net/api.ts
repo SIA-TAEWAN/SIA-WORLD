@@ -3,7 +3,7 @@ import { CHAR_IDS, MAPS, VerifyError, YOKAI_RULES, verifyRun, type EndWhy, type 
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
 
 /**
- * 시아요괴행 서버 통신 (20261208012023_yokai.sql · yokai-finish). 화면은 이 파일의 YokaiApi 만 쓴다.
+ * 시아요괴행 서버 통신 (20261208030521_yokai.sql · yokai-finish). 화면은 이 파일의 YokaiApi 만 쓴다.
  *
  *   getApi(local, uid)              → YokaiApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
  *   api.state()                     → YokaiInfo  깬 맵 · 맵별 최고 기록(시간 · 점수) · 쓸 수 있는 캐릭터 · 도감 · 해피코인 · 순위.

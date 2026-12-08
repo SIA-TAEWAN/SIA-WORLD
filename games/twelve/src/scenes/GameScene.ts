@@ -9,14 +9,9 @@ import type { Drop } from '../game/drops';
 import { eunNeun, iGa } from '../game/progress';
 import { STEP, sightOf, step, type Enemy, type Input, type RunState, type SimEvent, type Warn } from '../game/sim';
 import { COLOR, css } from '../theme';
+import { H, W, dropIcon, dropName } from './view';
 import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
 
-/** 기준 화면 크기 (세로 9:16). 더 긴 화면(아이폰 19.5:9 등)은 위아래로 더 보여 준다 — 띠를 남기지 않게 */
-export const W = 720;
-export const H = 1280;
-export const H_MAX = 1600;
-/** 화면 비율에 맞는 그림판 높이 (9:16 보다 넓은 화면은 기준 높이 그대로 두고 가운데에 맞춘다) */
-export const viewHeight = (w: number, h: number) => (w > 0 && h > 0 ? Math.round(Math.min(H_MAX, Math.max(H, (W * h) / w))) : H);
 const WORLD_W = MAP_W * TILE;
 /** 바닥을 미리 그려 두는 조각의 높이 (칸). 화면 가까이의 조각만 만들어 두고 멀어지면 지운다 (아이폰 메모리) */
 const CHUNK_ROWS = 16;
@@ -53,10 +48,6 @@ export interface SceneHooks {
   rare(): void;
 }
 
-/** 떨어진 것의 그림 글자 · 이름 */
-export const dropIcon = (d: Drop) => (d.t === 'potion' ? (d.slot ? '💧' : '❤️') : d.t === 'stone' ? '💎' : d.t === 'key' ? '🗝️' : (itemDef(d.base)?.icon ?? '🎁'));
-export const dropName = (d: Drop) =>
-  d.t === 'potion' ? `${d.slot ? '마력' : '체력'} 물약(${'소중대'[d.size]})` : d.t === 'stone' ? `강화석 ${d.n}개` : d.t === 'key' ? '지형 열쇠' : (itemDef(d.base)?.name ?? '장비');
 const isRare = (d: Drop) => d.t === 'key' || (d.t === 'item' && d.rare);
 /** 떨어진 것의 아이콘 그림 이름 (판이 받아 둔 ic-* — 없으면 글자 그림으로 그린다) */
 const dropArt = (d: Drop): string => {

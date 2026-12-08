@@ -17,6 +17,20 @@
   <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
   <!-- 서비스 워커 등록·새 버전 띠. 아래 로비 스크립트도 같은 모듈을 가져오지만, 그쪽이 못 열려도 이것은 따로 돈다 -->
   <script type="module" src="./shared/pwa.js"></script>
+  <!-- 미리 잇기 · 미리 받기: 로그인 서버(Supabase)와 supabase-js 모듈(jsDelivr). supabase-js 는 모듈이 모듈을 부르는 3단 사슬이라
+       (shared/supabase.js → supabase-js → 5개 묶음 → tslib·phoenix·iceberg) 차례로 받으면 왕복이 쌓인다 → 처음부터 한꺼번에 받는다.
+       shared/supabase.js 의 판본(2.118.0)을 바꾸면 여기 주소도 같이 바꾼다 (안 바꿔도 동작은 같고, 미리 받은 것이 헛될 뿐이다) -->
+  <link rel="preconnect" href="https://ssbopykmgqrjrrtfespm.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/auth-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/realtime-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/postgrest-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/functions-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/storage-js@2.118.0/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/tslib@2.8.1/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/phoenix@0.4.5/+esm" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/iceberg-js@0.8.1/+esm" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
@@ -473,7 +487,16 @@
     import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
     import { mountRewards, clearRewards } from './shared/rewards.js';
-    import { openRanking } from './shared/ranking-dialog.js';
+    // 랭킹 창(shared/ranking-dialog.js, 150KB)은 버튼을 누를 때 불러온다 (로비가 뜨기 전에 받지 않게). 로비가 뜬 뒤 미리 받아 둔다
+    /** @type {Promise<typeof import('./shared/ranking-dialog.js')> | null} */
+    let rankingMod = null;
+    const loadRanking = () => {
+      if (!rankingMod) {
+        rankingMod = import('./shared/ranking-dialog.js');
+        rankingMod.catch(() => { rankingMod = null; }); // 못 받았으면 다음에 다시
+      }
+      return rankingMod;
+    };
     import { watchWorld } from './shared/presence.js';
     import { onInstallChange, promptInstall, dismissIosHint, openInBrowser } from './shared/pwa.js';
     import { CAT, CAT_PRICE } from './shared/characters.js';
@@ -1006,6 +1029,8 @@
       renderCat();
       // 서버의 오픈 여부로 다시 그린다 (못 읽으면 기본값 그대로)
       refreshGameOpen(user);
+      // 랭킹 창 코드를 미리 받아 둔다 (처음 누를 때 기다리지 않게)
+      setTimeout(() => void loadRanking().catch(() => {}), 1500);
     }
     /** 서버의 오픈 여부로 다시 그린다 (못 읽으면 지금 값 그대로. 기다리는 사이 로그아웃·다른 사람이면 버린다) */
     function refreshGameOpen(user) {
@@ -1343,7 +1368,10 @@
     $('#invite-url').addEventListener('focus', (e) => /** @type {HTMLInputElement} */ (e.target).select());
 
     // ---------- 랭킹 (시아탱크와 같은 창: shared/ranking-dialog.js) ----------
-    $('#rank-btn').addEventListener('click', () => openRanking({ meId: me?.userId ?? null }));
+    $('#rank-btn').addEventListener('click', () => {
+      const meId = me?.userId ?? null;
+      loadRanking().then((m) => m.openRanking({ meId }), () => toast('랭킹을 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요'));
+    });
     $('#logout').addEventListener('click', async () => {
       stopWorld();
       await signOut();

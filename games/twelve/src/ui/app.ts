@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { artUrl, heroFaceUrl, heroFullUrl } from '../assets';
 import { skillLevelMul } from '../data/balance';
 import { BOSSES, FINAL_BOSS } from '../data/bosses';
@@ -51,7 +51,7 @@ import { ApiError, buyLocalCat, localCatOwned, type TwelveApi } from '../net/api
 import { Uploader } from '../net/upload';
 import { DEV_ALL, DEV_MODE, DEV_GOD, DEV_HERO, DEV_LEVEL, DEV_MAP, DEV_WEAPON, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadCharacterProgress, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { GameScene, W, dropIcon, dropName, viewHeight } from '../scenes/GameScene';
+import { W, dropIcon, dropName, viewHeight } from '../scenes/view';
 import { groundOf, hasArt } from '../scenes/art';
 import { COLOR, css } from '../theme';
 import { createControls, type Controls } from './controls';
@@ -274,10 +274,12 @@ export async function boot(a: TwelveApi, user: WorldUser | null) {
   api = a;
   me = user;
   loadSettings();
-  profile = view(await api.loadProfile());
+  // 기록과 연 캐릭터는 서로 기다릴 까닭이 없다: 동시에 묻는다 (loadOwnedCharacters 는 실패해도 null 로 끝난다)
+  const [p, owned] = await Promise.all([api.loadProfile(), LOCAL_MODE ? null : loadOwnedCharacters()]);
+  profile = view(p);
   if (LOCAL_MODE) cat = localCatOwned();
   else {
-    cat = !!(await loadOwnedCharacters())?.includes('cat');
+    cat = !!owned?.includes('cat');
     // 지난번에 못 보낸 판 결과가 있으면 다시 보내고 기록을 새로 읽는다
     if ((await api.resend().catch(() => 0)) > 0) profile = view(await api.loadProfile());
   }
@@ -286,6 +288,8 @@ export async function boot(a: TwelveApi, user: WorldUser | null) {
 
 /** 처음 화면: 개발용 ?map= 이면 바로 그 맵, 아니면 메인 */
 export function showFirst() {
+  // 전투 화면(Phaser)은 첫 화면이 뜬 뒤 뒤에서 미리 받아 둔다 (첫 화면 그림 · 글꼴을 먼저 받게 조금 늦춘다)
+  setTimeout(() => void loadEngine().catch(() => null), 800);
   const m = mapOf(DEV_MAP);
   if (m) return void startMap(m, 0);
   // 처음 온 사람에게는 시작 장면부터 (PRD '이야기'. 건너뛸 수 있고, 설정에서 다시 볼 수 있다)
@@ -306,7 +310,7 @@ export function showFirst() {
 
 // ---------- 시작 장면 ----------
 
-/** 그림 4장 + 자막. 전용 그림(public/art/story-N.png)이 생기기 전에는 기존 그림을 모아 장면을 만든다 */
+/** 그림 4장 + 자막. 전용 그림(public/art/story-N.webp)이 생기기 전에는 기존 그림을 모아 장면을 만든다 */
 const STORY: { bg: string; text: string; art: () => string }[] = [
   {
     bg: 'bg-underworld',
@@ -332,7 +336,7 @@ const STORY: { bg: string; text: string; art: () => string }[] = [
 
 /**
  * 보통 모드 엔딩 (PRD '이야기': 봉인이 다시 흔들리며 어려움 모드로 이어진다). 그림 4장 + 자막, 건너뛰기.
- * 전용 그림(public/art/ending-N.png)이 생기기 전에는 기존 그림을 모아 장면을 만든다
+ * 전용 그림(public/art/ending-N.webp)이 생기기 전에는 기존 그림을 모아 장면을 만든다
  */
 const ENDING: typeof STORY = [
   {
@@ -359,7 +363,7 @@ const ENDING: typeof STORY = [
 
 /**
  * 진짜 엔딩 (PRD '이야기': 어려움 모드의 최종보스를 잡으면). 그림 4장 + 자막, 건너뛰기.
- * 전용 그림(public/art/finale-N.png)이 생기기 전에는 기존 그림을 모아 장면을 만든다
+ * 전용 그림(public/art/finale-N.webp)이 생기기 전에는 기존 그림을 모아 장면을 만든다
  */
 const TRUE_ENDING: typeof STORY = [
   {
@@ -798,6 +802,18 @@ function showRegion(region: number) {
 // ---------- 맵 (전투) ----------
 
 let game: Phaser.Game | null = null;
+type Engine = typeof import('../scenes/engine');
+/** 전투 화면 (Phaser + GameScene, scenes/engine.ts). 첫 화면에는 필요 없어서 따로 받는다 — 쉼터를 보는 동안 뒤에서 미리 받아 두고, 판을 열기 전에 기다린다 */
+let engine: Engine | null = null;
+let engineLoad: Promise<Engine> | null = null;
+function loadEngine(): Promise<Engine> {
+  if (!engineLoad) {
+    engineLoad = import('../scenes/engine').then((m) => (engine = m));
+    // 못 받았으면 다음에 다시 받는다
+    engineLoad.catch(() => (engineLoad = null));
+  }
+  return engineLoad;
+}
 let controls: Controls | null = null;
 let busy = false;
 /** 전투 화면 자리의 크기가 바뀌면 그림판을 다시 맞춘다 (Phaser 는 창 크기 변화만 믿을 만하게 따라온다) */
@@ -814,9 +830,10 @@ function closeGame() {
   if (game) {
     // 판마다 WebGL 컨텍스트가 남지 않게: Phaser 가 렌더러를 치운 뒤(다음 틱) 컨텍스트를 놓는다 (WebGL 일 때만)
     const r = game.renderer;
-    const gl = r instanceof Phaser.Renderer.WebGL.WebGLRenderer ? r.gl : null;
+    const P = engine!.Phaser;
+    const gl = r instanceof P.Renderer.WebGL.WebGLRenderer ? r.gl : null;
     if (gl) {
-      game.events.once(Phaser.Core.Events.DESTROY, () =>
+      game.events.once(P.Core.Events.DESTROY, () =>
         setTimeout(() => {
           try {
             gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -841,6 +858,8 @@ async function startMap(map: MapDef, deaths: number) {
   // 못 보낸 결과가 있으면 start 가 먼저 보낸다 (조각이 많으면 몇 초 걸린다): 그동안 멈춘 듯 보이지 않게 알린다
   const sending = !DEV_PLAY && api.pending() > 0 ? overlay('<div class="card pop"><div class="spinner"></div><p class="soft center">기록 올리는 중…</p></div>') : null;
   try {
+    // 전투 화면(Phaser)부터: 보통은 쉼터에서 미리 받아 두었다. 못 받으면 서버에 판을 열지 않고 멈춘다
+    await loadEngine();
     if (!DEV_PLAY) {
       const st = await api.start(map.id, profile.mode, profile.hero).finally(() => sending?.remove());
       ({ run: runId, seed } = st);
@@ -851,6 +870,7 @@ async function startMap(map: MapDef, deaths: number) {
     // 숫자 그림(피해 숫자)을 그리기 전에 글꼴이 있어야 한다
     await Promise.race([document.fonts.load("34px 'Jua'"), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => null);
   } catch (e) {
+    sending?.remove();
     busy = false;
     toast(errText(e));
     if (!app().querySelector('.screen')) showMain();
@@ -1069,6 +1089,8 @@ function playRun(run: RunState, o: PlayOpts) {
     dot(s.p.x, s.p.y, COLOR.teamA, 3.5);
   };
 
+  // 판을 여는 쪽(startMap · startTower)이 loadEngine 을 기다린 뒤에 온다
+  const { Phaser, GameScene } = engine!;
   const scene = new GameScene();
   game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -1303,6 +1325,7 @@ async function startTower(floor: number) {
   const init: RunInit = { v: TWELVE_REPLAY, lo: loadoutOf(profile), stock: profile.potions.map((r) => [...r]) };
   const t: TowerPlay = { run: '', seed: 0, init, rec: new InputLog(), dev: null, first: floor, floor, base: 0, played: 0, sending: false, coins: 0, stones: 0, items: [], sia: 0, best: false };
   try {
+    await loadEngine(); // 전투 화면(Phaser) 먼저 — 못 받으면 탑을 열지 않는다
     if (DEV_PLAY) {
       t.dev = beginTower(structuredClone(profile), floor, profile.hero, 'dev', (Math.random() * 0x7fffffff) >>> 0, Date.now());
       t.seed = t.dev.seed;

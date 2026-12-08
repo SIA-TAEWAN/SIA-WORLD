@@ -4,6 +4,7 @@ import { LOCAL_COINS, LOCAL_MODE, LOCAL_SEED } from './net/local.ts';
 import { applySavedTheme, applyTheme } from './ui/theme-shop.ts';
 import { enterLobby, loadAuth, loadPuzzleLeague, loadSound, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { startApp } from './ui/app.ts';
+import { loadFruits } from './ui/art.ts';
 
 const boot = document.getElementById('boot')!;
 function message(html: string) {
@@ -13,6 +14,9 @@ function message(html: string) {
 }
 
 applySavedTheme();
+// 과일 그림 · 효과음 모듈은 로그인 · 서버 왕복을 기다리지 않고 지금 받기 시작한다 (둘 다 한 번만 불러온다 — startApp 이 같은 약속을 다시 쓴다)
+void loadFruits();
+loadSound().catch(() => {});
 
 async function start() {
   let user: WorldUser | null = null;

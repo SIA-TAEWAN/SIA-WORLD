@@ -206,7 +206,7 @@
 
 2026-12-03. 포즈 시트(`art/spritecook/dnd-preview/<직업>-sheets/clean/`)를 잘라 `public/art/hero/`에 직업마다 세 파일을 둔다. 새로 그린 것은 없다.
 
-- `<직업>.png` — 같은 크기 칸(`fw`×`fh`)의 격자, 한 줄 8칸, 줄 순서대로 번호. 오른쪽 보기, 배경 투명, 최근접 확대만.
+- `<직업>.webp` (무손실 WebP, 옛 PNG 와 픽셀이 같다) — 같은 크기 칸(`fw`×`fh`)의 격자, 한 줄 8칸, 줄 순서대로 번호. 오른쪽 보기, 배경 투명, 최근접 확대만.
 - `<직업>.json` — `{ fw, fh, foot, cx, cols, anims: { 이름: { start, count, ms, loop } } }`. `foot` = 칸 안의 발 기준선 y, `cx` = 칸 안의 몸 가운데 x(모든 칸 공통이라 제자리에서 돌려도 안 흔들림). `ms`(칸마다 보여 줄 시간)와 `loop`는 참고 값 — 안 써도 된다.
 - `face-<직업>.png` — 96×96, 서기 첫 칸의 머리~허리.
 - 다시 만들기: `python art/spritecook/dnd-preview/game-export/export.py [직업…]` (자르기는 `tools/slicelib.py` 그대로 씀). 확인용은 같은 폴더의 `<직업>/all.png`(칸 테두리 + 이름) · `<직업>/<동작>.gif`.

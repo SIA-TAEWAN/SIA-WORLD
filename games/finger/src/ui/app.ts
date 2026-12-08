@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { artUrl, cardUrl, zodiacFaceUrl } from '../assets';
 import { hasArt, type OptionalArt } from '../artlist';
 import { TABLE, css } from '../theme';
@@ -32,7 +32,6 @@ import { dailyChallenge, dailyDetailText, dailyLevels, dailySeed, dayLabel, loca
 import { ApiError, type FingerApi, type StageBests } from '../net/api';
 import { DEV_ALL, DEV_AUTO, LOCAL_MODE } from '../net/local';
 import { loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
-import { GameScene, H, W } from '../scenes/GameScene';
 import {
   BOSSES,
   BOSS_IDS,
@@ -298,6 +297,8 @@ function setProfile(p: FingerProfile) {
 // ---------- 메인 ----------
 
 export function showMain() {
+  // 판 화면 묶음(Phaser)을 한가할 때 미리 받아 둔다 — 첫 화면은 기다리지 않고, 출발은 바로
+  setTimeout(() => void loadPlay().catch(() => undefined), 300);
   const root = screen(`
     <div class="bar"><a class="back" href="${worldHome()}">← HAPPY WORLD</a><div class="spacer"></div><div class="pills">${starPill()}${coinsPill()}</div><button class="icon-btn" id="help" aria-label="하는 법">❓</button></div>
     <div class="title"><h1>시아핑거</h1><p>당겼다 놓아 튕겨서 요괴를 부숴라!</p></div>
@@ -878,9 +879,26 @@ function showTower() {
 let game: Phaser.Game | null = null;
 let busy = false;
 
+/** 판 화면 묶음 (Phaser + GameScene) — 메인 화면 번들에서 빼고 판을 열 때 받는다 (scenes/play.ts) */
+type PlayModule = typeof import('../scenes/play');
+let playMod: PlayModule | null = null;
+let playLoad: Promise<PlayModule> | null = null;
+/** 판 묶음 받기 (한 번만. 실패하면 다음에 다시 시도) */
+export function loadPlay(): Promise<PlayModule> {
+  playLoad ??= import('../scenes/play').then(
+    (m) => (playMod = m),
+    (e) => {
+      playLoad = null;
+      throw e;
+    },
+  );
+  return playLoad;
+}
+
 function closeGame() {
   if (game) {
     // WebGL 컨텍스트도 놓는다 (Phaser destroy 는 loseContext 를 부르지 않는다 — 아이폰은 컨텍스트 수 · GPU 메모리가 빠듯하다)
+    const Phaser = playMod!.Phaser;
     const r = game.renderer;
     const gl = r instanceof Phaser.Renderer.WebGL.WebGLRenderer ? r.gl : null;
     if (gl) game.events.once(Phaser.Core.Events.DESTROY, () => setTimeout(() => { try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* 이미 잃음 */ } }, 0));
@@ -911,7 +929,10 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   const mode = tower ? 'tower' : 'normal';
   busy = true;
   let runId = '';
+  let P: PlayModule;
   try {
+    // 판 화면 묶음 (메인 화면에서 미리 받아 두므로 보통 바로 끝난다). 서버에 판을 열기 전에 받아서, 못 받으면 판을 열지 않는다
+    P = await loadPlay();
     // 개발용 ?all=1 은 기기에만 연 상태라 기록하지 않는다
     if (!DEV_ALL) {
       // 보관해 둔(못 보낸) 판을 먼저 보낸다 (늦게 도착해도 서버는 먼저 시작한 판의 최소 판 시간으로만 겹침을 본다: 070).
@@ -965,6 +986,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     <div class="hint" id="hint">화면을 누른 채 당겼다 놓으세요</div>`;
   const waveEl = root.querySelector<HTMLElement>('#wave')!;
   const turnsEl = root.querySelector<HTMLElement>('#turns')!;
+  const { Phaser, GameScene, W, H } = P;
   const scene = new GameScene();
   const hintEl = root.querySelector<HTMLButtonElement>('#hint-btn');
   let hintKey = '';

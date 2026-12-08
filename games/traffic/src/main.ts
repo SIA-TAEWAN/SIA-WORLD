@@ -23,6 +23,14 @@ async function start() {
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+    // 접속 인원 채널에 들어가는 동안 테마 · 하루 미션(읽기만 하는 요청)을 같이 받아 둔다 (차례로 기다리던 왕복 한 번 줄이기).
+    // 판 상태(api.state)는 보관 기록을 보내기도 하므로 정원 확인 뒤에 부른다
+    const apiP = getApi(LOCAL_MODE, user?.userId ?? null, { stage: LOCAL_STAGE, coins: LOCAL_COINS, reset: LOCAL_RESET });
+    // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
+    const extraP = apiP.then(a => Promise.all([a.themes().catch(() => null), a.missions().catch(() => null)]));
+    extraP.catch(() => {});
+    if (!LOCAL_MODE && user) {
       // 접속 인원 (로비에 보인다). 정원이 차면 들어가지 않는다
       const lobby = await enterLobby(user);
       if (lobby?.full) {
@@ -31,9 +39,8 @@ async function start() {
         return;
       }
     }
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null, { stage: LOCAL_STAGE, coins: LOCAL_COINS, reset: LOCAL_RESET });
-    // 테마 · 하루 미션은 불러오지 못해도 계속 (테마는 지난번 것, 미션 카드는 숨긴다)
-    const [info, themes, missions] = await Promise.all([api.state(), api.themes().catch(() => null), api.missions().catch(() => null)]);
+    const api = await apiP;
+    const [info, [themes, missions]] = await Promise.all([api.state(), extraP]);
     if (themes) applyTheme(themes.current);
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');

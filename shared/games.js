@@ -75,6 +75,8 @@ export const GAMES = [
     path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },
   { id: 'yokai', name: '시아요괴행', desc: '십이지 친구와 요괴가 들끓는 밤길을 달려 보스를 물리쳐요 · 12맵 · 가로 화면 횡스크롤 액션 · 1인용',
     path: 'games/yokai/', image: 'shared/images/card-yokai.png', open: false, channels: ['yokai-lobby'] },
+  { id: 'dodge', name: '시아피구', desc: '십이지 친구들과 팀을 짜서 요괴 팀과 피구 한 판 · 필살슛 · 1:1 대전 · 가로 화면',
+    path: 'games/dodge/', image: 'shared/images/card-dodge.png', open: false, channels: ['dodge-lobby'] },
   { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
 ];
@@ -83,7 +85,7 @@ export const GAMES = [
  * 로비 묶음. 로비 첫 화면은 묶음 카드이고, 누르면 그 묶음의 게임 카드가 나온다.
  * 이름에는 '시아'를 넣지 않는다 (shared/brand.js 가 닉네임으로 바꾸지 않게).
  * 보이는 게임이 없는 묶음은 로비에 나오지 않는다.
- * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행이 뒤를 잇는다.
+ * 가로본능: 가로 화면 전용 게임 (shared/orientation.js 로 세로면 '가로로 돌려주세요' 안내). 시아탱크가 첫 게임, 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구가 뒤를 잇는다. games/siege 가 들어올 자리.
  *   게임 주소(games/tank/)·id·game_open:tank·접속자 채널·랭킹은 그대로 — 로비에서 보이는 묶음만 바뀐다.
  */
 export const GROUPS = [
@@ -93,7 +95,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'yokai', 'dodge'] },
 ];
 
 /** 랭킹 창 탭 id들 (게임 목록 순서) */

@@ -44,6 +44,15 @@ async function start() {
       // 로그인 안 했으면 HAPPY WORLD 로그인 화면으로 갔다가 이 주소로 돌아온다 (게스트 플레이 없음)
       user = await auth.requireLogin();
       auth.onSignedOut(() => location.replace(auth.loginUrl()));
+    }
+    const me = user ? { id: user.userId, name: user.nickname } : localMe();
+    // 기록 불러오기(war_state)는 접속 인원 채널 들어가기와 동시에 (서버 왕복을 차례로 기다리지 않게). 정원이 차면 결과는 버린다
+    const loaded = (async () => {
+      const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id });
+      return { api, info: await api.state() };
+    })();
+    loaded.catch(() => { /* 아래 await 에서 처리 (정원이 차서 그냥 끝나도 처리 안 된 거절로 남지 않게) */ });
+    if (user) {
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
@@ -51,9 +60,7 @@ async function start() {
         return;
       }
     }
-    const me = user ? { id: user.userId, name: user.nickname } : localMe();
-    const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id });
-    const info = await api.state();
+    const { api, info } = await loaded;
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;

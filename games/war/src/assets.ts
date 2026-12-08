@@ -7,13 +7,27 @@
  */
 const HEROES = import.meta.glob('../../twelve/public/art/hero-*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
+/**
+ * 같은 인자 → 같은 주소를 한 번만 만든다. 그리는 쪽이 매 프레임 · 병사마다 주소를 물어서 (new URL · 문자열 · 표 훑기)
+ * 쓰레기가 쌓이던 것 (아이폰 Safari GC 끊김). 주소는 이 페이지 폴더 기준이라 바뀌지 않는다.
+ */
+function memo<A, R>(f: (a: A) => R): (a: A) => R {
+  const m = new Map<A, R>();
+  return a => {
+    if (m.has(a)) return m.get(a) as R;
+    const v = f(a);
+    m.set(a, v);
+    return v;
+  };
+}
+
 const pick = (m: Record<string, string>, tail: string): string | null => {
   for (const [k, v] of Object.entries(m)) if (k.endsWith(tail)) return v;
   return null;
 };
 
 /** 지도 말 (시아열두길 대원 시트: 5칸 × 3줄, 192px 칸. 첫 줄 = 앞모습) */
-export const heroUrl = (id: string): string | null => pick(HEROES, `/hero-${id}.png`);
+export const heroUrl = memo((id: string): string | null => pick(HEROES, `/hero-${id}.png`));
 export const HERO_CELL = 192;
 
 /** HAPPY WORLD 최상위 (shared/ 가 있는 곳, 실행 중 주소) */
@@ -24,7 +38,7 @@ const own = (p: string) => new URL(p, document.baseURI).href;
 // ---------- 옆모습 동작 시트 (shared/images/side/<id>.png) ----------
 
 /** 960×384, 192px 칸 5×2, 오른쪽 보기. 첫 줄 idle run1..run4, 둘째 줄 jumpUp jumpDown hurt attack hang. 발 = 칸 y 186 */
-export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
+export const sideUrl = memo((id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href);
 export const SIDE_CELL = 192;
 export const SIDE_FEET = 186;
 /** 서 있는 키 (칸 px). 닭 · 뱀은 작게 그려져 있다 */
@@ -48,7 +62,7 @@ const BG: Record<BgArt, { file: string; band: number; ground: string }> = {
   train: { file: 'r07', band: 764 / 960, ground: '#AECB6C' },
   fort: { file: 'r09', band: 796 / 960, ground: '#C9C0AE' },
 };
-export const bgUrl = (k: BgArt): string => new URL(`shared/images/regions/${BG[k].file}.webp`, worldRoot()).href;
+export const bgUrl = memo((k: BgArt): string => new URL(`shared/images/regions/${BG[k].file}.webp`, worldRoot()).href);
 /** 그림 아래 맨땅 띠가 시작하는 높이 (그림 높이의 비율) */
 export const bgBand = (k: BgArt): number => BG[k].band;
 /** 맨땅 띠 색 (그림 없을 때 · 코드 언덕) */
@@ -72,12 +86,16 @@ export type PropArt =
   | 'icon-crown' | 'icon-fort' | 'icon-station' | 'icon-battle' | 'icon-train'
   | 'icon-duel' | 'icon-trophy' | 'icon-book' | 'icon-scroll' | 'icon-money' | 'icon-flag' | 'icon-medal' | 'icon-ship'
   | 'icon-sleep' | 'icon-chat' | 'icon-clock' | 'icon-link';
-const WEBP: ReadonlySet<PropArt> = new Set<PropArt>(['map', 'map2', 'title']);
+/**
+ * 소품은 webp (2026-12-08 속도: PNG 2.7MB → webp q90 0.65MB, 크기 · 투명 그대로). 말 시트만 PNG —
+ * 시아던전(games/dungeon/src/assets.ts)이 `war/public/art/horse.png` 를 그대로 가져다 쓴다.
+ */
+const PNG: ReadonlySet<PropArt> = new Set<PropArt>(['horse']);
 /**
  * 지도 바탕 그림. 17지역 그림 map2.webp (1440×810, 지역 자리 = REGIONS cx/cy × 1.5). null 이면 코드로 그린 지도. 예전 map.webp (12지역 땅 모양)는 쓰지 않는다.
  */
 export const MAP_ART: PropArt | null = 'map2';
-export const propUrl = (k: PropArt): string => own(`art/${k}.${WEBP.has(k) ? 'webp' : 'png'}`);
+export const propUrl = memo((k: PropArt): string => own(`art/${k}.${PNG.has(k) ? 'png' : 'webp'}`));
 /**
  * 새 소품 기준점 (그림 px). 원본 · 자르기: art/spritecook/pack/war/README.md
  * - musket 224×88 오른쪽이 총구: 총열 높이 y 27
@@ -144,8 +162,8 @@ export function preloadWar(ids: string[]): void {
 }
 
 /** HAPPY WORLD 공용 캐릭터 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일, 메뉴 화면 DOM 용) */
-export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
-export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+export const fullUrl = memo((id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href);
+export const faceUrl = memo((id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href);
 
 // ---------- 흰 그림을 진영 색으로 (multiply) ----------
 
