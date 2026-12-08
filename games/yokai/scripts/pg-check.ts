@@ -244,7 +244,7 @@ ok(rk?.rows.length === 3 && rk.rows[0].nickname === 'yokaia' && rk.rows[0].maps 
 
 // ---- 주말 이벤트 · 고양이 게임 목록 ----
 ok((await db.query(`select plays from public._weekend_games() where id = 'yokai'`)).rows[0]?.['plays']?.[0] === 'yokai', '주말 이벤트 후보에 yokai');
-ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] === 25, '주말 후보 25개 (예전 24 + yokai)');
+ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] === 26, '주말 후보 26개 (예전 24 + dodge + yokai)');
 ok((await db.query(`select 'yokai' = any(public._character_games()) and 'war' = any(public._character_games()) r`)).rows[0]['r'] === true, '_character_games 에 yokai (예전 목록 그대로)');
 
 // ---- 표 · 도우미는 막혀 있다 ----
