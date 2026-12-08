@@ -5,17 +5,10 @@
         "source": "github",
         "repo": "DietrichGebert/ponytail"
       }
-    },
-    "pixelfx": {
-      "source": {
-        "source": "github",
-        "repo": "patch-gg/pixelfx"
-      }
     }
   },
   "enabledPlugins": {
-    "ponytail@ponytail": true,
-    "pixelfx@pixelfx": true
+    "ponytail@ponytail": true
   },
   "hooks": {
     "PreToolUse": [
