@@ -15,6 +15,7 @@ import { COLOR, css } from '../theme';
 import { bubble, emoteChips, emoteHub, primaryPress, wireChips } from './emote';
 import { sfx } from './sfx';
 import { music } from './music';
+import { mis, missionWatch } from './missions';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 declare global {
@@ -69,6 +70,8 @@ export function showMatch(setup: MatchSetup) {
   let drawing = false;
   const pump = online ? setInterval(() => drawing || match.update(performance.now()), 50) : null;
   const me = match.mySide;
+  // 🎯 경기 중 미션 알림 ('점수 내기'만. 경기 전의 오늘 진행에 이 경기의 내 점수를 더해 본다)
+  const watchMissions = missionWatch(mis.today());
 
   let game: Phaser.Game | null = null;
   let ro: ResizeObserver | null = null;
@@ -431,6 +434,7 @@ export function showMatch(setup: MatchSetup) {
           paintScore();
           bump(e.side);
           const sc = match.state.score;
+          if (e.side === me) watchMissions(sc[me]);
           if (match.state.phase !== 'over') {
             setCut(`${e.side === me ? '득점!' : '실점…'}<small>${sc[0]} : ${sc[1]}</small>`, e.side === me ? 'go' : 'bad');
             cutin.dataset.k = 'point';

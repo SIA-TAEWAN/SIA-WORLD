@@ -3,6 +3,7 @@ import type { MatchSetup } from '../match/game';
 import { VolleyRoom, newRoomCode, type StartMsg } from '../net/room';
 import { SEATS, cleanTitle } from '../net/seats';
 import { LOCAL_MODE } from '../net/api';
+import { mountHomeMissions } from './missions';
 import { pendingStore, settlePending } from '../net/record';
 import { openWorldRanking, worldHome } from '../net/world';
 import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
@@ -127,6 +128,7 @@ export function showLobby() {
     </div>
     <div class="main-actions two"><button class="btn primary big" id="create">방 만들기 ▶</button><button class="btn big" id="ai">AI 대전</button></div>
     <div class="card rooms-card"><h3>방 목록 <span class="soft" id="rooms-n"></span><span class="people" id="people"></span></h3><div class="rooms" id="rooms"><p class="empty">불러오는 중…</p></div></div>
+    <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="sub-actions"><button class="btn" id="rank">🏆 랭킹</button><button class="btn" id="howto">❓ 방법</button></div>`,
     'lobby',
     'main',
@@ -134,6 +136,8 @@ export function showLobby() {
   );
   const $ = <T extends HTMLElement>(s: string) => root.querySelector(s) as T;
   paintHero($('#hero'));
+  // 🎯 오늘의 미션 (로비에 들어올 때마다 서버 값으로 다시 맞춘다)
+  mountHomeMissions(root.querySelector('#homeMissions'));
   $('#settings').addEventListener('click', () => openSettings());
   $('#ai').addEventListener('click', () => {
     sfx('click');

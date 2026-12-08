@@ -13,6 +13,7 @@ import { openWorldRanking, worldHome } from '../net/world';
 import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { bindUnlock, catCondition, esc, josa, loadEngine, lockHint, unlockLabel, nav, saveSquad, screen, soundButton, starsHtml, state, toast, watchProfile } from './app';
 import { sfx } from './sfx';
+import { loadMissions, mountHomeMissions } from './missions';
 import { dailySquad, type DailyChallenge } from '../game/daily';
 
 const zodiacNick = (id: CharId) => ROSTER.find((r) => r.id === id)?.nick ?? '';
@@ -54,6 +55,7 @@ export function showMain() {
          <button class="btn" id="ranking">🏆 랭킹</button>
        </div>
      </div>
+     <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
      <p class="soft foot">${esc(state.user.name)} 님 · 스테이지 ${clearedCount(state.profile)}개 클리어</p>`,
     'main',
     () => off(),
@@ -66,6 +68,9 @@ export function showMain() {
   artOn();
   root.querySelector('.hero')!.addEventListener('error', (e) => e.target instanceof HTMLImageElement && (e.target.style.visibility = 'hidden'), true);
   const off = watchProfile(() => (root.querySelector('#pills')!.innerHTML = pills()));
+  // 🎯 오늘의 미션 (메인에 들어올 때마다 서버 값으로 다시 맞춘다)
+  mountHomeMissions(root.querySelector('#homeMissions'));
+  loadMissions();
   root.querySelector('#go')!.addEventListener('click', () => {
     sfx('click');
     nav.regions();

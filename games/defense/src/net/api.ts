@@ -11,6 +11,8 @@ import type { Upgrades } from '../data/growth';
 import { ENDLESS_ID } from '../data/endless';
 import { dropPending, flushPending, keepPending, type SendOutcome, type Store } from './pending';
 import { worldSupabase } from './world';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/defense/missions.ts';
 import { LocalChannel, SupaChannel } from './channel';
 import type { LobbyNet } from './lobby';
 
@@ -64,6 +66,8 @@ export interface DefenseApi {
   /** 아래 둘은 새 프로필을 돌려준다. 안 되면 ApiError(까닭) */
   levelUp(id: CharId): Promise<DefenseProfile>;
   buyUpgrade(key: string): Promise<DefenseProfile>;
+  /** 오늘의 미션 + 내 진행 (mission_today('defense'), 테스트 모드는 이 기기). 못 읽으면 예외 */
+  missions(): Promise<MissionView>;
 }
 
 function browserStore(): Store {
@@ -118,6 +122,17 @@ export function createLocalApi(store: Store, key = LOCAL_KEY, now: () => number 
     } catch {
       /* 무시 */
     }
+  };
+  // 하루 미션 (테스트 모드): 서버 game_missions 의 오늘 줄과 같은 모양
+  const misKey = `${key}:missions`;
+  const readMissions = (): LocalMissions => {
+    let saved: LocalMissions | null = null;
+    try {
+      saved = JSON.parse(store.getItem(misKey) ?? 'null') as LocalMissions | null;
+    } catch {
+      /* 빈 줄 */
+    }
+    return localDay(saved, kstDay(now()));
   };
   const change = (fn: (p: DefenseProfile) => DefenseProfile): DefenseProfile => {
     const d = read();
@@ -184,7 +199,18 @@ export function createLocalApi(store: Store, key = LOCAL_KEY, now: () => number 
       d.done[report.run] = { started: rn.started, time: report.time };
       d.profile = out.profile;
       write(d);
-      return out;
+      // 하루 미션: 서버(defense_finish)와 같이 정상 판 · count_min_time 이상만 (별은 서버 셈 그대로인 out.result.stars)
+      let missions: MissionView | null = null;
+      if (out.result.valid && report.time >= LIMITS.count_min_time) {
+        const m = readMissions();
+        missions = addRun(MISSIONS, m, runStats({ time: report.time, kills: report.kills, cleared: report.cleared, stars: out.result.stars })).view;
+        try {
+          store.setItem(misKey, JSON.stringify(m));
+        } catch {
+          /* 무시 */
+        }
+      }
+      return { ...out, result: { ...out.result, missions } };
     },
     async resend() {
       return 0;
@@ -195,6 +221,10 @@ export function createLocalApi(store: Store, key = LOCAL_KEY, now: () => number 
     },
     async buyUpgrade(k) {
       return change((p) => buyUpgrade(p, k));
+    },
+    async missions() {
+      const m = readMissions();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
@@ -283,7 +313,7 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
         if (/already finished/.test(error.message ?? '')) return { outcome: 'done', why: error.message };
         return { outcome: 'rejected', why: error.message };
       }
-      const d = data as { profile?: unknown; result?: Partial<FinishResult> } | null;
+      const d = data as { profile?: unknown; result?: Partial<FinishResult>; missions?: unknown } | null;
       if (!d?.result) return { outcome: 'failed' };
       const res = d.result;
       const profile = cleanProfile(d.profile);
@@ -302,6 +332,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
             valid: res.valid !== false,
             wave: num(res.wave), bestWave: num(res.bestWave), newRecord: res.newRecord === true,
             daily: dailyRecord(res.daily),
+            // 하루 미션 (답의 맨 위 'missions' 칸. 안 센 판 · 옛 서버 답에는 없다)
+            missions: normalizeMissions(MISSIONS, d.missions),
           },
         },
       };
@@ -371,6 +403,12 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     onProfile: null,
     levelUp: (id) => profileRpc('defense_level_up', { p_character: id }),
     buyUpgrade: (key) => profileRpc('defense_buy_upgrade', { p_key: key }),
+    async missions() {
+      const { data, error } = await call('mission_today', { p_game: 'defense' });
+      const m = error ? null : normalizeMissions(MISSIONS, data);
+      if (!m) throw new Error(error?.message ?? 'bad missions');
+      return m;
+    },
   };
   return self;
 }

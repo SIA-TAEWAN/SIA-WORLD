@@ -18,6 +18,7 @@ import { fillBench } from '../run/devtools';
 import { Run, SPEEDS, type Speed } from '../run/run';
 import { GameScene, type SceneData } from '../scenes/GameScene';
 import { COLOR } from '../theme';
+import { missionWatch } from './missions';
 import { esc, mmss, nav, openSettings, screen, setProfile, showNumbers, stage, state, toast, type GameResult, type GameSetup } from './app';
 import { DPR } from './dpr';
 import { icon } from './icons';
@@ -774,6 +775,8 @@ export function showGame(setup: GameSetup) {
 
   // ---------- 매 프레임: 바뀐 값만 HUD에 반영 ----------
   const shown = { sec: -1, kills: -1, coins: -1, lv: -1, xp: -1, boss: -2, bossHp: -1 };
+  // 🎯 판 중 미션 알림 (1초에 한 번, 기록되지 않는 판은 알리지 않는다)
+  const watchMissions = missionWatch();
   function frame() {
     // 알림을 놓쳤을 때의 대비 (한 걸음에 알림이 너무 많으면 빠질 수 있다): 상태를 보고 창을 띄우거나 판을 끝낸다
     if (!ended) {
@@ -787,6 +790,7 @@ export function showGame(setup: GameSetup) {
       el.clock.textContent = mmss(sec);
       // 4분 모드: 최종 보스와 싸우는 동안 / 무한 모드: 4분을 넘겨 요괴가 계속 강해지는 동안
       el.clock.classList.toggle('final', s.time >= RUN_SEC);
+      if (!ended && !unrecorded) watchMissions({ time: sec, kills: s.kills, bossKills: s.bossKills, cakes: s.cakes });
     }
     if (s.kills !== shown.kills) el.kills.textContent = `💀 ${(shown.kills = s.kills)}`;
     const coins = Math.floor(s.coins);
