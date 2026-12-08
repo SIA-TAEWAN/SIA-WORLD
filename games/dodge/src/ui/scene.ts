@@ -11,6 +11,10 @@ const TEAM_COL = ['#3D8BFF', '#FF4D6D'];
 const INK = '#2A1A10';
 /** 선수 그림 크기 배수 (주인 2026-12-08: "캐릭터가 더 크게 보이고 싶어"). 맞는 범위 · 코트는 그대로, 그림만 */
 const BODY_K = 1.3;
+/** 공 그림 반지름 (주인 2026-12-08: "공을 더 크게" — 11 → 15). 맞는 범위는 sim.ts 그대로 */
+const BALL_R = 15;
+/** 코트를 맞추고 남는 세로 자리 중 위쪽 몫 (나머지는 아래 = 현수막 · 버튼 쪽) */
+const SPARE_TOP = 0.62;
 
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
 
@@ -70,10 +74,10 @@ export class Scene {
     const bottom = padTop < h ? padTop - 6 : h;
     this.S = Math.min(w / (halfW * 2), (bottom - hud) / (yBot - yTop));
     this.cx = w / 2;
-    // 남는 세로 자리는 위 30% · 아래 70% (아래 조작 버튼이 코트를 덜 가리게)
+    // 남는 세로 자리는 위 SPARE_TOP · 아래 나머지 (주인 2026-12-08: "경기장이 너무 위쪽" → 30 % 에서 높임; 아래 끝은 여전히 버튼 위)
     const spare = bottom - hud - (yBot - yTop) * this.S;
-    this.top = hud + spare * 0.3 - yTop * this.S;
-    this.yBotPx = hud + spare * 0.3 + (yBot - yTop) * this.S;
+    this.top = hud + spare * SPARE_TOP - yTop * this.S;
+    this.yBotPx = hud + spare * SPARE_TOP + (yBot - yTop) * this.S;
     this.bg = null;
   }
 
@@ -85,7 +89,8 @@ export class Scene {
     const pad = document.querySelector<HTMLElement>('#controls .pad');
     if (!pad) return h;
     let top = h;
-    for (const el of pad.querySelectorAll<HTMLElement>('.cbtn')) {
+    // 작은 [패스] 버튼(오른쪽 끝, 던지기/받기 위)은 빼고 본다 — 넣으면 코트가 화면 위쪽으로 몰린다 (주인 2026-12-08)
+    for (const el of pad.querySelectorAll<HTMLElement>('.cbtn:not(.pass)')) {
       const r = el.getBoundingClientRect();
       if (r.height > 0) top = Math.min(top, r.top);
     }
@@ -432,9 +437,9 @@ export class Scene {
     const b = m.ball;
     const f = b.fly;
     if (!ballVisible(b)) { this.trail.length = 0; return; }
-    let r = 11;
-    if (f?.kind === 'cannon') r = 17;
-    if (f?.kind === 'grow' && !f.free) r = 11 + 10 * Math.min(1, f.t / f.T);
+    let r = BALL_R;
+    if (f?.kind === 'cannon') r = BALL_R * 1.55;
+    if (f?.kind === 'grow' && !f.free) r = BALL_R * (1 + 0.9 * Math.min(1, f.t / f.T));
     // 유성슛: 떨어질 자리 표시
     if (f?.kind === 'meteor' && !f.free) {
       const [mx, my, mf] = this.proj(f.tx, f.ty);
@@ -442,7 +447,7 @@ export class Scene {
       this.ctx.fillStyle = `rgba(255,77,109,${0.2 + 0.4 * Math.min(1, u)})`;
       this.ctx.beginPath(); this.ctx.ellipse(mx, my, 26 * mf, 10 * mf, 0, 0, Math.PI * 2); this.ctx.fill();
     }
-    if (f?.kind === 'pulse' && !f.free) r = 11 * (1 + 0.6 * Math.sin((f.t / f.T) * Math.PI * 6));
+    if (f?.kind === 'pulse' && !f.free) r = BALL_R * (1 + 0.6 * Math.sin((f.t / f.T) * Math.PI * 6));
     const sp = f?.special;
     // 필살 꼬리
     if (b.mode === 'fly' && sp) {
@@ -462,7 +467,7 @@ export class Scene {
       if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid' || f.kind === 'split')) {
         const u = f.t / f.T;
         const ghosts = f.kind === 'rapid' ? [flightPos(f, Math.min(1, u + 0.07)), flightPos(f, Math.min(1, u + 0.14))] : [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l));
-        for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? 8 : r, sp.color, 0.85, frame);
+        for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? BALL_R * 0.73 : r, sp.color, 0.85, frame);
       }
     } else this.trail.length = 0;
     this.ballAt(b.x, b.y, b.z, r, sp?.color ?? null, 1, frame);
