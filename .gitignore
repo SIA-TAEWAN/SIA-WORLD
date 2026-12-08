@@ -16,3 +16,6 @@ e2e/playwright-report/
 
 # Supabase CLI 가 만드는 임시 폴더
 supabase/.temp/
+
+# Supabase 서울 이전 백업 (회원 데이터 포함 — 절대 커밋 금지)
+migrate-backup/

@@ -235,8 +235,8 @@ jobs:
     env:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       # 세션 풀러 주소 (비밀번호 자리는 시크릿에서 채운다)
-      DB_HOST: aws-0-ap-southeast-2.pooler.supabase.com
-      DB_USER: postgres.ssbopykmgqrjrrtfespm
+      DB_HOST: aws-0-ap-northeast-2.pooler.supabase.com
+      DB_USER: postgres.yusssvwpkbnqgdrgnvpc
     steps:
       - uses: actions/checkout@v7
       - uses: supabase/setup-cli@v3
@@ -259,7 +259,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      PROJECT_REF: ssbopykmgqrjrrtfespm
+      PROJECT_REF: yusssvwpkbnqgdrgnvpc
       FUNCS: ${{ needs.plan.outputs.functions }}
     steps:
       - if: needs.plan.outputs.functions == ''
