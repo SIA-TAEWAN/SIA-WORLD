@@ -1,6 +1,6 @@
 /**
  * 가로본능 게임 공용: 가로 화면 처리. 게임 페이지가 실행 중에 불러온다 (빌드에 넣지 않는다 — pwa.js 와 같은 모듈을 함께 쓰려고).
- * 쓰는 게임: 시아탱크 · 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 (shared/games.js GROUPS 의 landscape).
+ * 쓰는 게임: 시아탱크 · 시아산책 · 시아보글 · 시아대전 · 시아던전 · 시아요괴행 · 시아피구 · 시아공성전 (shared/games.js GROUPS 의 landscape).
  *
  *   const o = await import(new URL('shared/orientation.js', root).href);
  *   o.mountLandscape();                 // 한 줄: 세로로 들면 '가로로 돌려주세요' 안내 + 아이폰 홈 화면 추가 안내

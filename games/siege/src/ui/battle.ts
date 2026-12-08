@@ -566,7 +566,11 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       banner('대전 시작!', '', 1200);
       // 다른 탭으로 갔다 와도 바로 이어서 보낸다
       const vis = () => {
-        if (!document.hidden) send(performance.now());
+        if (document.hidden) return;
+        // 화면을 잠갔다 돌아온 첫 프레임에 '상대가 30초 조용했다'고 잘못 판정하지 않게 다시 센다
+        // (내가 자리를 비운 동안 상대가 나를 항복 처리했다면 상대 메시지/서버 결과가 그쪽으로 정한다)
+        if (ls) ls.lastHeard = Date.now();
+        send(performance.now());
       };
       document.addEventListener('visibilitychange', vis);
       cleanups.push(() => document.removeEventListener('visibilitychange', vis));

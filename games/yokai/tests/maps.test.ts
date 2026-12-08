@@ -3,6 +3,10 @@ import {
   FOES, HAZARDS, MAPS, T, TILE, VIEW_W, BOSSES, buildWorld, checkMap, joinRows, maxScore, tileAt, type World,
 } from '../src/rules.ts';
 import { distanceField } from '../src/bot.ts';
+import { readFileSync } from 'node:fs';
+
+const SQL_MAX: number[] = JSON.parse(/"maxScore": (\[[^\]]*\])/.exec(
+  readFileSync(new URL('../../../supabase/migrations/20261208030521_yokai.sql', import.meta.url), 'utf8'))![1]);
 
 /** (x, y) px 발 아래 칸이 밟히는가 */
 const standable = (w: World, x: number, y: number) => {
@@ -77,6 +81,8 @@ describe('맵 12개', () => {
 
       it('점수 상한이 실제 최대보다 넉넉하다', () => {
         expect(maxScore(def.id)).toBeGreaterThan(100000);
+        // 서버는 점수를 _yokai_const().maxScore 로 자른다 → SQL 상한이 엔진의 실제 최대보다 작으면 높은 점수가 조용히 깎인다
+        expect(SQL_MAX[def.id - 1]).toBeGreaterThanOrEqual(maxScore(def.id));
       });
     });
   }

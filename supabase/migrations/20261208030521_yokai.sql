@@ -83,7 +83,7 @@ revoke all on public.yokai_best from anon, authenticated;
 -- coinTicks = 해피코인을 주는 가장 짧은 판 (15초)
 create or replace function public._yokai_const() returns jsonb language sql immutable as $$
   select '{"rules": 1, "maps": 12, "tickHz": 60, "realRatio": 0.9, "slackSec": 2, "maxHours": 6, "coinTicks": 900, "catNeed": 3,
-    "maxScore": [200000, 200000, 200000, 200000, 200000, 200000, 200000, 200000, 200000, 200000, 200000, 200000]}'::jsonb
+    "maxScore": [595050, 609700, 628400, 630850, 672150, 651400, 668800, 669250, 690450, 693150, 709700, 743350]}'::jsonb
 $$;
 revoke all on function public._yokai_const() from public, anon, authenticated;
 

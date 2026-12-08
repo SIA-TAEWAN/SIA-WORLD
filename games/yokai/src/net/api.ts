@@ -261,6 +261,14 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     void _dev;
     writePending([...readPending().filter(x => x.run !== plain.run), plain]);
     waiting.add(plain.run);
+    // 기기 저장이 꽉 차 보관 목록에 못 적었으면 flush 가 이 판을 모른다 → 직접 한 번 보낸다 (실패하면 다시 보낼 수 없음)
+    if (!readPending().some(x => x.run === plain.run)) {
+      const p = chain.then(async () => {
+        try { keep(plain.run, await send(plain)); } catch (e) { if (e instanceof ApiError) keep(plain.run, rejected(e.message)); }
+      });
+      chain = p.catch(() => 0);
+      await p.catch(() => 0);
+    }
     await flush().catch(() => 0);
     waiting.delete(plain.run);
     const out = results.get(plain.run);

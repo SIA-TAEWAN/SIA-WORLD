@@ -537,6 +537,8 @@ begin
       ('war', 'select 1 from public.war_ranking where place = 1 and mode = ''pvp'' and user_id = $1'),
       ('dungeon', 'select 1 from public.dungeon_solo_ranking where place = 1 and user_id = $1'),
       ('yokai', 'select 1 from public.yokai_score_ranking where place = 1 and user_id = $1'),
+      ('dodge', 'select 1 from public.dodge_ranking where place = 1 and mode = ''league'' and user_id = $1'),
+      ('siege', 'select 1 from public.siege_stage_ranking where place = 1 and user_id = $1'),
       ('hive', 'select 1 from public.hive_ranking where place = 1 and user_id = $1'),
       -- 탱크 승수: 로비와 같은 순서 (승수 → 승률, wallet.js tankWinRanking). 둘 다 같으면 함께 1등
       ('tank', 'select 1 from public.player_points m where m.user_id = $1 and m.wins > 0 and not exists (select 1 from public.player_points o

@@ -428,8 +428,14 @@ export function startApp(o: AppOpts) {
     if (end.result.winner === 0 && nx.dataset.stage && !stageLock(st, nx.dataset.stage)) nx.classList.remove('hidden');
   }
 
-  function fillPvpReward(fin: PvpFinish | null) {
+  function fillPvpReward(fin: PvpFinish | null, me?: Side, mine?: number) {
     const el = $('resReward');
+    // 서버에 먼저 기록된 결과가 이 기기 결과와 다르면(예: 화면을 잠가 상대 기기가 나를 항복 처리) 서버 쪽으로 다시 그린다
+    if (fin?.ok && me !== undefined && fin.winner !== mine && fin.winner >= -1 && fin.winner <= 1) {
+      const won = fin.winner === me, draw = fin.winner === -1;
+      $('resBand').className = `resband ${won ? 'win' : draw ? 'draw' : 'lose'}`;
+      $('resTitle').textContent = won ? '승리!' : draw ? '무승부' : '패배';
+    }
     if (!fin) {
       el.innerHTML = '<small class="hint">기록을 보내지 못했어요 — 기기에 두었다가 다시 보내요</small>';
       return;
@@ -711,6 +717,15 @@ export function startApp(o: AppOpts) {
         if (p) toast(`${p.name}: ${EMOTES[Number(m.e)] ?? ''}`, 1200, true);
       } else if (m.t === 'bye' && !playing) renderRoom();
     }));
+    if (mode === 'quick') {
+      // 짝 맞추는 사이 다른 사람이 끼어들면 기기마다 짝이 엇갈려 혼자 남을 수 있다 → 15초 안에 상대가 안 보이면 다시 찾는다
+      const t = window.setTimeout(() => {
+        if (room !== r || playing || r.peer()) return;
+        toast('상대가 들어오지 않아 다시 찾아요', 1500);
+        void leaveRoom().then(() => startQuick());
+      }, 15000);
+      roomOff.push(() => clearTimeout(t));
+    }
     renderRoom();
     void maybeOpen();
   }
@@ -840,6 +855,7 @@ export function startApp(o: AppOpts) {
   async function onGo(m: Record<string, unknown>) {
     const r = room;
     if (!r || r.isHost()) return;
+    if (!r.meta.ready) return; // 준비를 푼 손님은 끌려 들어가지 않는다 (방장은 들어오지 않은 판을 'not joined' 로 버린다)
     const id = String(m.m);
     if (match?.id === id) return;
     const decks = m.d as [string[], string[]];
@@ -880,7 +896,7 @@ export function startApp(o: AppOpts) {
     if (end.void) return;
     const fin = await api.finishPvp(id, decks, end.inputs);
     if (fin?.state) st = fin.state;
-    fillPvpReward(fin);
+    fillPvpReward(fin, me, end.result.winner);
   }
 
   function askRematch() {

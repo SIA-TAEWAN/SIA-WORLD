@@ -268,7 +268,7 @@ ok(p?.status === 'done' && p.delta < 0 && p.losses === 2, `항복 → 바로 끝
 // ---- 지어낸 경기 (상대가 시작을 알리지 않음) ----
 await begin(c, 'fake1', 1, c, b);
 p = (await report(c, 'fake1', 1, c, b, c, 'left')).ok;
-await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'fake1'`);
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds', report_host = case when report_host is null then null else jsonb_set(report_host, '{at}', to_jsonb(now() - interval '121 seconds')) end, report_guest = case when report_guest is null then null else jsonb_set(report_guest, '{at}', to_jsonb(now() - interval '121 seconds')) end where room = 'fake1'`);
 ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 0
   && (await db.query(`select status from public.dodge_pvp where room = 'fake1'`)).rows[0]['status'] === 'waiting', '한쪽만 시작한 경기는 혼자 보고로 끝나지 않음');
 await db.query(`delete from public.dodge_pvp where room = 'fake1'`);
@@ -278,14 +278,14 @@ await both('room3', 1, c, a);
 p = (await report(c, 'room3', 1, c, a, c, 'left')).ok;
 ok(p?.status === 'waiting', `나감 보고는 120초 기다림 ${JSON.stringify(p)}`);
 ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 0, '아직 정리할 것 없음');
-await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'room3'`);
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds', report_host = case when report_host is null then null else jsonb_set(report_host, '{at}', to_jsonb(now() - interval '121 seconds')) end, report_guest = case when report_guest is null then null else jsonb_set(report_guest, '{at}', to_jsonb(now() - interval '121 seconds')) end where room = 'room3'`);
 ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 1, '120초 지나면 정리');
 s = (await state(c)).ok;
 ok(s?.pvpWins === 1 && s.rating > 1000 && s.pvpRank !== null, `나감 → 남은 사람 승 ${JSON.stringify([s?.pvpWins, s?.rating, s?.pvpRank])}`);
 // state 에서도 늦게 정리된다
 await both('room3', 2, c, a);
 p = (await report(c, 'room3', 2, c, a, c, 'left')).ok;
-await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'room3' and match = 2`);
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds', report_host = case when report_host is null then null else jsonb_set(report_host, '{at}', to_jsonb(now() - interval '121 seconds')) end, report_guest = case when report_guest is null then null else jsonb_set(report_guest, '{at}', to_jsonb(now() - interval '121 seconds')) end where room = 'room3' and match = 2`);
 s = (await state(a)).ok;
 ok((await db.query(`select status from public.dodge_pvp where room = 'room3' and match = 2`)).rows[0]['status'] === 'done', 'dodge_state 에서 정리');
 // 나감 보고 뒤 상대가 다른 승자로 보고 → 무효
@@ -297,7 +297,7 @@ ok(p?.status === 'void', '나감 보고와 다른 결과 → 무효');
 await both('room4', 1, a, c);
 p = (await report(a, 'room4', 1, a, c, a, 'normal')).ok;
 ok(p?.status === 'waiting', '보통 혼자 보고는 기다림');
-await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'room4'`);
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds', report_host = case when report_host is null then null else jsonb_set(report_host, '{at}', to_jsonb(now() - interval '121 seconds')) end, report_guest = case when report_guest is null then null else jsonb_set(report_guest, '{at}', to_jsonb(now() - interval '121 seconds')) end where room = 'room4'`);
 ok((await call(a, 'select public.dodge_pvp_settle() r')).ok?.settled === 1, '보통 혼자 보고도 120초 뒤 정리');
 
 // ---- 대전 랭킹 ----
@@ -310,13 +310,13 @@ ok(s?.pvpRank === pr.findIndex((x) => x.nickname === 'dodgeb') + 1 && s.pvpLosse
 // ---- 닫힘 ----
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:dodge'`);
 ok(err(await start(a, 'easy', 1), 'game closed'), '닫히면 시작 못 함');
-ok(err(await report(a, 'room9', 1, a, b, a, 'normal'), 'game closed'), '닫히면 대전 보고 못 함');
+ok(!(await report(a, 'room9', 1, a, b, a, 'normal')).error, '닫혀도 이미 시작한 경기의 보고는 받음 (begin 만 막음)');
 ok(!(await start(adm, 'easy', 1)).error, '관리자는 닫혀도');
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:dodge'`);
 
 // ---- 주말 이벤트 · 캐릭터 게임 목록 ----
 ok((await db.query(`select plays from public._weekend_games() where id = 'dodge'`)).rows[0]?.['plays']?.[0] === 'dodge', '주말 이벤트 후보에 dodge');
-ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] === 25, '주말 이벤트 후보 25개 (예전 것 그대로)');
+ok((await db.query(`select count(*)::int n from public._weekend_games()`)).rows[0]['n'] === 28, '주말 이벤트 후보 28개 (예전 24 + dodge · siege · yokai · hive)');
 ok((await db.query(`select 'dodge' = any(public._character_games()) r`)).rows[0]['r'] === true, '_character_games 에 dodge');
 
 // ---- 권한 ----

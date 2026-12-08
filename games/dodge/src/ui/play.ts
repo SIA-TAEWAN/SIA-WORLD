@@ -102,9 +102,17 @@ export class MatchView {
     }
     if (o.net) this.offs.push(o.net.onMsg((msg) => this.onNet(msg)));
     // 화면을 세로로 돌리거나 탭을 숨기면 혼자 하는 판은 멈춘다
-    const vis = () => { if (document.hidden && o.mode === 'solo') this.pause(true); };
+    // (세로 = shared/orientation.js 가 '가로로 돌려주세요' 카드로 덮는 때: 터치 기기 + 세로 화면)
+    const upright = () => window.matchMedia('(pointer: coarse)').matches && window.innerHeight > window.innerWidth;
+    const vis = () => { if ((document.hidden || upright()) && o.mode === 'solo' && !this.paused) this.pause(true); };
     document.addEventListener('visibilitychange', vis);
-    this.offs.push(() => document.removeEventListener('visibilitychange', vis));
+    window.addEventListener('resize', vis);
+    window.addEventListener('orientationchange', vis);
+    this.offs.push(() => {
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('resize', vis);
+      window.removeEventListener('orientationchange', vis);
+    });
     this.scene.resize();
     void preloadTeams(this.m.p.map((q) => q.id));
     o.sound?.playBgm('dodge', o.boss ? 'boss' : 'main');

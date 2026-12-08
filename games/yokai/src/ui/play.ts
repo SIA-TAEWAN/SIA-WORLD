@@ -240,6 +240,7 @@ export class Play {
     this.pause();
     for (const f of this.off) f();
     this.off = [];
+    this.scene.dropCache();
   }
   get finished(): boolean {
     return this.run.s.result !== null;

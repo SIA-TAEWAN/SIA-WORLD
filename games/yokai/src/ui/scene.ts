@@ -78,6 +78,8 @@ const CHAR_COLOR: Record<string, string> = {
   monkey: '#E8564A', rooster: '#FFD34D', dog: '#FFF4C2', pig: '#7CC08A', cat: '#FF8FB1',
 };
 
+const free = (c: HTMLCanvasElement) => { c.width = 0; c.height = 0; };
+
 export class Scene {
   readonly run: Run;
   readonly char: string;
@@ -320,12 +322,18 @@ export class Scene {
     ctx.fillRect(0, 0, v.cssW, v.cssH);
   }
 
+  /** 지형 그림 캐시를 비운다 — 아이폰 Safari 는 캔버스 메모리 총량이 작아 width 0 으로 바로 돌려준다 */
+  dropCache(): void {
+    for (const c of this.cache.values()) free(c);
+    this.cache.clear();
+  }
+
   // ---------- 지형
 
   private drawTiles(ctx: CanvasRenderingContext2D, v: ViewBox, x0: number, x1: number, y0: number, y1: number): void {
     const w = this.run.world;
     const q = Math.max(1, Math.min(2, Math.ceil(v.s * v.dpr * 2) / 2));
-    if (q !== this.cacheQ) { this.cache.clear(); this.cacheQ = q; }
+    if (q !== this.cacheQ) { this.dropCache(); this.cacheQ = q; }
     const SW = 40 * TILE;
     const i0 = Math.max(0, Math.floor(x0 / SW)), i1 = Math.min(Math.ceil(w.W / 40) - 1, Math.floor(x1 / SW));
     for (let i = i0; i <= i1; i++) {
@@ -334,7 +342,7 @@ export class Scene {
         c = this.buildSection(i, q);
         this.cache.set(i, c);
         if (this.cache.size > 5) {
-          for (const k of this.cache.keys()) if (k < i0 || k > i1) { this.cache.delete(k); if (this.cache.size <= 5) break; }
+          for (const [k, old] of this.cache) if (k < i0 || k > i1) { free(old); this.cache.delete(k); if (this.cache.size <= 5) break; }
         }
       }
       ctx.drawImage(c, 0, 0, c.width, c.height, i * SW, 0, c.width / q, c.height / q);

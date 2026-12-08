@@ -243,8 +243,9 @@ begin
     if rep is null or not (m.begun_host and m.begun_guest) then return false; end if;
     if rep->>'reason' = 'forfeit' then
       w := (rep->>'winner')::uuid;
-    elsif m.created_at <= now() - make_interval(secs => (k->>'leftWaitSec')::int) then
-      -- 'left' 와 'normal' (상대가 결과를 보내기 전에 나감) 모두 기다린 뒤 보낸 쪽 결과로
+    elsif (rep->>'at')::timestamptz <= now() - make_interval(secs => (k->>'leftWaitSec')::int) then
+      -- 'left' 와 'normal' (상대가 결과를 보내기 전에 나감) 모두 첫 보고 뒤 기다린 다음 보낸 쪽 결과로
+      -- (킥오프 시각 기준이면 2분 넘게 걸린 경기는 두 번째 보고를 기다리지 않고 바로 정산돼 맞춰 보기가 사라진다)
       w := (rep->>'winner')::uuid;
     else
       return false;
@@ -278,9 +279,13 @@ create or replace function public._dodge_pvp_sweep(p_user uuid) returns int
 language plpgsql security definer set search_path = public as $$
 declare m record; n int := 0;
 begin
+  -- 하루가 지나도 정산되지 않은 경기(무승부 · 한쪽만 시작을 알림 · 둘 다 보고 전에 꺼짐)는 무효로 닫는다 — 매번 다시 잠그지 않게
+  update public.dodge_pvp set status = 'void', settled_at = now()
+    where (host = p_user or guest = p_user) and status = 'waiting' and created_at <= now() - interval '1 day';
   for m in select room, match, host, guest from public.dodge_pvp
     where (host = p_user or guest = p_user) and status = 'waiting'
-      and created_at <= now() - make_interval(secs => (public._dodge_const()->>'leftWaitSec')::int)
+      and coalesce(report_host->>'at', report_guest->>'at')::timestamptz
+          <= now() - make_interval(secs => (public._dodge_const()->>'leftWaitSec')::int)
   loop
     begin
       if public._dodge_pvp_try(m.room, m.match, m.host, m.guest) then n := n + 1; end if;
@@ -455,7 +460,7 @@ language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); m public.dodge_pvp; other uuid; col text; r public.dodge_profiles; d int := 0;
 begin
   if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'need login'; end if;
-  perform public._require_open('dodge');
+  -- _require_open 은 begin 에만: 경기 도중 게임이 닫혀도 이미 시작한 경기의 결과는 받는다
   if p_room is null or length(p_room) > 100 or p_match is null or p_host is null or p_guest is null or p_host = p_guest
      or me not in (p_host, p_guest) then
     raise exception 'bad match';
