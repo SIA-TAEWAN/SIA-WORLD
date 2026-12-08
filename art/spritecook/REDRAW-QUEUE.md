@@ -23,6 +23,8 @@ SpriteCook 크레딧이 없을 때 Fable 5.2 로 손수 그리거나 임시로 �
 | 17 | 시아돌격대 | 메인 그림 · 로비 카드(지금은 합친 임시 카드) 등 9장 | `games/charge/ASSETS.md` | 추정 전 (9장) |
 | 18 | 시아트래픽 · 로비 | 트래픽 테마 5종(젤리 · 보석 · 원목 · 네온 · 크리스마스)의 길 · 판 테두리 · 바위 · 장식, 가로본능 묶음 카드 그림 | `games/traffic/ASSETS.md` · `shared/games.js` `GROUPS` | 트래픽 추정 전 · 묶음 카드 40~110 |
 | 19 | 계절 꾸미기 · 추석 | 추석 로비 배너(보름달 · 한복 입은 십이지 친구들 · 송편 · 기와집 마을, 글자 없음) + 소품(송편 접시 또는 보름달 등). 신년 그림과 같은 설정 — `shared/images/spritecook-assets.json` 의 신년 항목 참고. 그린 뒤 `raw/banner-chuseok.png` · `raw/prop-chuseok.png` → `art/spritecook/season/build.py` 목록에 'chuseok' 추가 → `shared/season.js` `SPECIAL_ART.chuseok` 경로를 `banner-chuseok` · `prop-chuseok` 로 (지금은 가을 그림을 빌려 씀). 2026-12-07 주인 요청, 첫 추석 테마 2027-09-08 전에 | `shared/season.js` `SPECIAL_ART` | 38 (배너 22 + 소품 16) |
+| 20 | 시아피구 · 로비 카드 | 로비 카드 `shared/images/card-dodge.png` (640×400) — 지금은 코드로 그린 체육관 코트(나무 바닥 · 가운데 선 · 빨간 피구공) 위에 공용 옆모습 시트 캐릭터 4명(던지는 호랑이 · 쥐 / 피하는 토끼 · 소)을 얹은 임시 카드 (`python art/dodge/card.py`). 다른 카드처럼 SpriteCook 한 장 그림(체육관 피구 경기 · 필살슛을 던지는 십이지 친구들, 글자 없음)으로 다시 그린다 | `art/dodge/card.py` | 18 |
+| 21 | 시아피구 · 경기 그림 | 코드로 그린 체육관 배경 · 요괴 경기장(결승) · 피구공과 필살슛 효과 26종 · 컷인 집중선 띠 · 요괴 8팀 주장 옆모습 동작(달리기 · 던지기 · 맞음) · 조작 버튼 아이콘 · 결과 트로피. 목록과 크기는 `games/dodge/ASSETS.md` | `games/dodge/src/ui/scene.ts` | 약 150 |
 
 합계는 보글 캐릭터 동작을 빼고 대략 4,700~5,500 + 추정 전 항목.
 
