@@ -109,7 +109,9 @@ body.in-game .menubg{display:none}
 .ch .lock{position:absolute;top:2px;right:4px;font-style:normal;font-size:14px}
 .ch.cat{background:linear-gradient(#FFF8E8,#FFF4C2)}
 .charinfo{width:clamp(250px,34vw,340px);padding:10px 14px 12px;display:flex;flex-direction:column;align-items:stretch;text-align:center;max-height:100%;overflow:auto}
-.prevwrap{position:relative;border:3px solid var(--ink);border-radius:14px;overflow:hidden;background:#1E1A3A}
+.prevwrap{flex:none;position:relative;border:3px solid var(--ink);border-radius:14px;overflow:hidden;background:#1E1A3A}
+/* 패널이 꽉 차도 미리보기 · 글 · 버튼이 줄어들어 잘리지 않게 (넘치면 패널이 스크롤) */
+#charText,#charAct{flex:none}
 #prevCv{display:block;width:100%;height:clamp(96px,26vh,160px)}
 .lvtabs{position:absolute;left:6px;top:6px;display:flex;gap:4px}
 .lvtabs button{font-size:12px;border:2px solid var(--ink);border-radius:999px;background:rgba(255,248,232,.85);padding:1px 8px;cursor:pointer}
@@ -121,6 +123,8 @@ body.in-game .menubg{display:none}
 .cdesc .good{color:#2E7D46}
 .cdesc .bad{color:#B5473A}
 .charinfo .btn{width:100%}
+#buyBtn{white-space:nowrap;font-size:clamp(14px,1.8vw,18px)}
+#charAct .cdesc{margin:2px 0 4px}
 
 /* 도감 */
 .codexwrap{flex:1;display:flex;gap:14px;min-height:0;align-items:stretch;justify-content:center;padding-bottom:6px}
