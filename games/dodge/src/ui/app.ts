@@ -489,7 +489,9 @@ export function startApp(ctx: AppCtx) {
       : '<div class="panel pcard empty">상대를 기다리는 중…<br/>🔗 링크를 보내 친구를 불러요</div>');
     $('rmCards').innerHTML = `${card(ps[0], 0)}<span class="vsmark">VS</span>${card(ps[1], 1)}`;
     $('rmReady').textContent = r.meta.ready ? '준비 취소' : '준비';
-    $('rmNote').textContent = `방 코드 ${r.code} · 둘 다 [준비]를 누르면 시작해요`;
+    $('rmNote').textContent = r.otherVersion
+      ? '두 기기의 게임 판이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요'
+      : `방 코드 ${r.code} · 둘 다 [준비]를 누르면 시작해요`;
   }
   $('rmReady').onclick = () => {
     if (!room) return;

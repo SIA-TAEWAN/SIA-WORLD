@@ -208,7 +208,7 @@ export interface LeagueTeam {
 export const LEAGUE: readonly LeagueTeam[] = [
   { name: '꼬마 도깨비단', desc: '느리고 단순해요. 연습 상대', members: ['imp', 'acorn', 'mud', 'club'], trait: 'none', ai: { react: 8, catchSkill: -0.12, special: -0.1, dash: -0.15 }, emoji: '👺' },
   { name: '도깨비불단', desc: '공이 빨라요. 필살슛은 거의 안 써요', members: ['wisp', 'wisp2', 'firecart', 'bomber'], trait: 'fastball', ai: { special: -0.2, dash: -0.2 }, emoji: '🔥' },
-  { name: '물귀신단', desc: '미끌미끌 잘 피하고 자주 숙여요', members: ['water', 'catfish', 'toad', 'ferryman'], trait: 'slippery', ai: { dodge: 0.2 }, emoji: '💧' },
+  { name: '물귀신단', desc: '미끌미끌 몸을 잘 피해요', members: ['water', 'catfish', 'toad', 'ferryman'], trait: 'slippery', ai: { dodge: 0.2 }, emoji: '💧' },
   { name: '여우불단', desc: '패스로 흔들고 외야 공격이 날카로워요', members: ['fox', 'lynx', 'fox2', 'spirit'], trait: 'passer', ai: { pass: 0.3 }, emoji: '🦊' },
   { name: '해골 병사단', desc: '쓰러져도 한 명은 한 번 되살아나요', members: ['skeleton', 'skeleton2', 'shade', 'sleeper'], trait: 'revive', ai: {}, emoji: '💀' },
   { name: '수문장단', desc: '받기를 아주 잘해요', members: ['guard', 'guard2', 'yaksha', 'bamboo'], trait: 'catcher', ai: { catchSkill: 0.18 }, emoji: '🛡️' },

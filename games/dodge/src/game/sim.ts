@@ -429,6 +429,20 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
 
     if (q.st === 'out') {
       q.outT++;
+      // 맞고 바로 탈락해도 튕겨 오르고 밀려나는 모습은 그대로 (hit 이 준 vz · kx)
+      if (q.z > 0 || q.vz !== 0) {
+        q.z += q.vz;
+        q.vz -= 0.42;
+        if (q.z <= 0) { q.z = 0; q.vz = 0; }
+      }
+      if (q.kx !== 0 || q.ky !== 0) {
+        q.x += q.kx;
+        q.y += q.ky;
+        q.kx *= 0.86;
+        q.ky *= 0.86;
+        if (Math.abs(q.kx) < 0.1) q.kx = 0;
+        if (Math.abs(q.ky) < 0.1) q.ky = 0;
+      }
       // 코트 밖으로 걸어 나간다
       if (q.outT > 40) q.y += q.y < COURT.h / 2 ? -2 : 2;
       continue;
@@ -538,10 +552,8 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
         }
       } else if (q.duckCd === 0 && grounded(q) && q.slot < 3) {
         q.dashT = -1;
-        // 물귀신단(미끌미끌): 더 오래 숙이고 더 자주 숙인다
-        const slip = m.traits[q.team] === 'slippery';
-        setSt(q, 'duck', slip ? 30 : 24);
-        q.duckCd = slip ? 40 : 70;
+        setSt(q, 'duck', 24);
+        q.duckCd = 70;
         ev.push({ k: 'duck', p: q.i });
       }
     }
@@ -1033,6 +1045,7 @@ function tickTraits(m: Match, ev: SimEvent[]) {
       const dead = m.p.find((q) => q.team === t && q.slot < 3 && q.st === 'out' && !q.revived && q.outT > 150);
       if (dead && !m.p.some((q) => q.team === t && q.revived)) {
         dead.revived = true;
+        dead.z = 0; dead.vz = 0; dead.kx = 0; dead.ky = 0; dead.jumpT = -1; dead.dashT = -1;
         dead.x = t === 0 ? 40 : COURT.w - 40;
         dead.y = COURT.h / 2;
         setSt(dead, 'stand');
