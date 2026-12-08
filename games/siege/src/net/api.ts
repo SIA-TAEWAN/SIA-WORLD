@@ -1,0 +1,541 @@
+/**
+ * 시아공성전 서버 통신 (CONTRACT: siege_state · siege_save_decks · siege_level_up · siege_upgrade · siege_start ·
+ * siege_pvp_open · siege_pvp_join · Edge Function siege-finish). 화면은 이 파일의 SiegeApi 만 쓴다.
+ *
+ *   state()                       → SiegeState (보관해 둔 끝 기록이 있으면 먼저 보내 본다)
+ *   saveDecks(decks) · levelUp(hero) · upgrade(kind) → SiegeState    거절은 ApiError ('not enough coins' · 'max level' · 'locked hero' …)
+ *   start(stage, deck)            → { run, seed, levels, upgrades, rules }
+ *   finishSolo(run, inputs)       → SoloFinish | null   null = 보내지 못함 (기기에 보관, 다음 state() · flush() 때 다시)
+ *   pvpOpen(opp, mode)            → { match, seed }    방장 (0편)
+ *   pvpJoin(match)                → { match, seed, host, guest, mode }   손님 (1편)
+ *   finishPvp(match, decks, inputs) → PvpFinish | null
+ *   catOwned() · buyCat()         고양이 (shared/characters.js 'siege')
+ *
+ * 테스트 모드(?local=1, localhost 만): 서버 대신 localStorage 에 같은 규칙(ECON · replay)으로 저장한다.
+ *   &reset=1 처음부터 · &coins=N 엽전 · &lv=N 모든 영웅 레벨 · &all=1 모든 판 · 영웅 열기 · &cat=1 고양이 산 것으로
+ */
+import {
+  ECON, HERO, MAX_HERO_LEVEL, MAX_UPGRADE, REGION_UNLOCK, SIEGE_RULES, STAGE, STAGES, UPGRADE_KEYS, levelCost, replay, soloCoins, tierOf,
+  type Input, type Upgrades,
+} from '../rules.ts';
+import { DEFAULT_DECKS, normalizeState, stageLock, type SiegeState } from '../progress.ts';
+import { loadCharacters, worldSupabase } from './world.ts';
+
+export class ApiError extends Error {}
+
+export interface StartResult {
+  run: string;
+  seed: number;
+  levels: Record<string, number>;
+  upgrades: Partial<Upgrades>;
+  rules: number;
+}
+export interface SoloFinish {
+  ok: boolean;
+  /** 서버가 거절한 까닭 (ok=false) */
+  reason?: string;
+  winner: number;
+  stars: number;
+  newStars: number;
+  coins: number;
+  firstClear: boolean;
+  unlocked: string | null;
+  codexNew: string[];
+  /** 해피코인 1개를 받았는가 */
+  gotCoin: boolean;
+  state: SiegeState | null;
+}
+export interface PvpFinish {
+  ok: boolean;
+  reason?: string;
+  winner: number;
+  recorded: boolean;
+  rating: number | null;
+  delta: number;
+  coins: number;
+  gotCoin: boolean;
+  state: SiegeState | null;
+}
+export interface PvpMatch {
+  match: string;
+  seed: number;
+}
+
+export interface SiegeApi {
+  readonly local: boolean;
+  state(): Promise<SiegeState>;
+  saveDecks(decks: string[][]): Promise<SiegeState>;
+  levelUp(hero: string): Promise<SiegeState>;
+  upgrade(kind: keyof Upgrades): Promise<SiegeState>;
+  start(stage: string, deck: string[]): Promise<StartResult>;
+  finishSolo(run: string, inputs: Input[]): Promise<SoloFinish | null>;
+  pvpOpen(opp: string, mode: 'quick' | 'friend'): Promise<PvpMatch>;
+  pvpJoin(match: string): Promise<PvpMatch>;
+  finishPvp(match: string, decks: [string[], string[]], inputs: Input[]): Promise<PvpFinish | null>;
+  /** 아직 못 보낸 끝 기록 수 */
+  pending(): number;
+  /** 보관한 끝 기록 다시 보내기 → 보낸 수 */
+  flush(): Promise<number>;
+  catOwned(force?: boolean): Promise<boolean>;
+  /** 고양이 사기 → 화면 글 + 성공 여부 */
+  buyCat(): Promise<{ ok: boolean; msg: string }>;
+}
+
+// ---------- 거절 글 ----------
+
+const REJECTS = ['game closed', 'not enough coins', 'max level', 'max upgrade', 'locked hero', 'locked stage', 'locked character', 'bad character', 'bad deck',
+  'old rules', 'no run', 'done', 'daily limit', 'no match', 'not player', 'not joined', 'too late', 'too fast', 'busy', 'need login', 'bad '];
+export const rejectOf = (msg: string): string | null => {
+  const w = REJECTS.find((x) => msg.includes(x));
+  return w ? (w === 'bad ' ? (msg.match(/bad \w+/)?.[0] ?? 'bad inputs') : w) : null;
+};
+export const rejectText = (why: string): string =>
+  why.includes('game closed') ? '지금은 시아공성전이 닫혀 있어요'
+    : why.includes('not enough coins') ? '엽전이 모자라요'
+      : why.includes('max level') ? '이미 가장 높은 레벨이에요'
+        : why.includes('max upgrade') ? '이미 가장 높은 단계예요'
+        : why.includes('busy') ? '아직 시작하지 않은 대전이 너무 많아요 — 잠시 뒤 다시 해 주세요'
+        : why.includes('too fast') ? '판이 너무 빨리 끝나 기록하지 않았어요'
+        : why.includes('not joined') ? '상대가 대전에 들어오지 않아 기록하지 않았어요'
+        : why.includes('need login') ? '다시 로그인해 주세요'
+        : why.includes('bad character') ? '고를 수 없는 영웅이 있어요'
+        : why.includes('locked hero') ? '아직 열리지 않은 영웅이 있어요'
+          : why.includes('locked stage') ? '아직 열리지 않은 판이에요'
+            : why.includes('locked character') ? '고양이를 먼저 열어 주세요'
+              : why.includes('old rules') ? '게임이 새 판본으로 바뀌었어요 — 새로고침해 주세요'
+                : why.includes('daily limit') ? '오늘 대전 보상은 다 받았어요'
+                  : why.includes('no match') || why.includes('not player') || why.includes('too late') ? '대전을 열지 못했어요 — 다시 준비해 주세요'
+                    : `서버가 받아 주지 않았어요 (${why})`;
+
+// ---------- 서버 ----------
+
+const RPC_TIMEOUT_MS = 10_000;
+const FN_TIMEOUT_MS = 30_000;
+const PENDING_MAX = 5;
+
+interface Answer {
+  data: unknown;
+  error: { message: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
+}
+interface ServerClient {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<Answer>;
+  functions: { invoke(name: string, opts: { body: unknown }): Promise<Answer> };
+}
+const withTimeout = <T>(p: PromiseLike<T>, ms: number) =>
+  Promise.race([Promise.resolve(p), new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+interface Pending {
+  key: string;
+  body: Record<string, unknown>;
+}
+
+function normalizeSolo(d: unknown): SoloFinish {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    ok: o.ok !== false,
+    winner: Number(o.winner ?? -1),
+    stars: Number(o.stars) || 0,
+    newStars: Number(o.newStars) || 0,
+    coins: Number(o.coins) || 0,
+    firstClear: !!o.firstClear,
+    unlocked: typeof o.unlocked === 'string' ? o.unlocked : null,
+    codexNew: Array.isArray(o.codexNew) ? o.codexNew.map(String) : [],
+    gotCoin: !!o.gotCoin,
+    state: o.state ? normalizeState(o.state) : null,
+  };
+}
+function normalizePvp(d: unknown): PvpFinish {
+  const o = (d ?? {}) as Record<string, unknown>;
+  return {
+    ok: o.ok !== false,
+    winner: Number(o.winner ?? -1),
+    recorded: !!o.recorded,
+    rating: o.rating == null ? null : Number(o.rating),
+    delta: Number(o.delta) || 0,
+    coins: Number(o.coins) || 0,
+    gotCoin: !!o.gotCoin,
+    state: o.state ? normalizeState(o.state) : null,
+  };
+}
+
+export function createSupabaseApi(sb: unknown, uid: string, store: Storage): SiegeApi {
+  const c = sb as ServerClient;
+  const pKey = `siege:pending:${uid}`;
+  const readPending = (): Pending[] => {
+    try {
+      const v = JSON.parse(store.getItem(pKey) ?? '[]');
+      return Array.isArray(v) ? v.filter((r) => r && typeof r.key === 'string' && r.body) : [];
+    } catch {
+      return [];
+    }
+  };
+  const writePending = (list: Pending[]) => {
+    try {
+      if (!list.length) store.removeItem(pKey);
+      else store.setItem(pKey, JSON.stringify(list.slice(-PENDING_MAX)));
+    } catch { /* 보관 못 해도 계속 */ }
+  };
+  const call = async (fn: string, args?: Record<string, unknown>) => {
+    const res = await withTimeout(c.rpc(fn, args), RPC_TIMEOUT_MS);
+    if (res.error) {
+      const why = rejectOf(res.error.message);
+      throw why ? new ApiError(why) : new Error(res.error.message);
+    }
+    return res.data;
+  };
+  const send = async (body: Record<string, unknown>): Promise<unknown> => {
+    const res = await withTimeout(c.functions.invoke('siege-finish', { body }), FN_TIMEOUT_MS);
+    if (res.error) {
+      const status = res.error.context?.status;
+      let msg = res.error.message;
+      try {
+        const j = (await res.error.context?.json?.()) as { error?: string } | undefined;
+        if (j?.error) msg = j.error;
+      } catch { /* 그대로 */ }
+      // 401(로그인 만료) · 5xx 는 보관해 두고 다시 보낸다. 우리 함수가 알려 준 까닭(4xx)일 때만 버린다
+      const why = status && status < 500 && status !== 401 ? rejectOf(msg) ?? msg : null;
+      throw why ? new ApiError(why) : new Error(msg);
+    }
+    return res.data;
+  };
+  let chain: Promise<unknown> = Promise.resolve();
+  const flush = (): Promise<number> => {
+    const p = chain.then(async () => {
+      let n = 0;
+      for (const r of readPending()) {
+        try {
+          await send(r.body);
+          n++;
+        } catch (e) {
+          if (!(e instanceof ApiError)) break;
+        }
+        writePending(readPending().filter((x) => x.key !== r.key));
+      }
+      return n;
+    });
+    chain = p.catch(() => 0);
+    return p;
+  };
+  /** 끝 기록 보내기: 못 보내면 보관하고 null */
+  const finish = async <T>(key: string, body: Record<string, unknown>, norm: (d: unknown) => T, reject: (why: string) => T): Promise<T | null> => {
+    writePending([...readPending().filter((x) => x.key !== key), { key, body }]);
+    try {
+      const d = await send(body);
+      writePending(readPending().filter((x) => x.key !== key));
+      return norm(d);
+    } catch (e) {
+      if (e instanceof ApiError) {
+        writePending(readPending().filter((x) => x.key !== key));
+        return reject(e.message);
+      }
+      return null;
+    }
+  };
+  let catCache: boolean | null = null;
+  return {
+    local: false,
+    async state() {
+      if (readPending().length) await flush().catch(() => 0);
+      return normalizeState(await call('siege_state'));
+    },
+    async saveDecks(decks) {
+      return normalizeState(await call('siege_save_decks', { p_decks: decks }));
+    },
+    async levelUp(hero) {
+      return normalizeState(await call('siege_level_up', { p_hero: hero }));
+    },
+    async upgrade(kind) {
+      return normalizeState(await call('siege_upgrade', { p_kind: kind }));
+    },
+    async start(stage, deck) {
+      const d = (await call('siege_start', { p_stage: stage, p_deck: deck })) as Record<string, unknown>;
+      const seed = Number(d?.seed);
+      if (!d || d.run == null || !Number.isInteger(seed)) throw new Error('bad start');
+      return {
+        run: String(d.run),
+        seed: seed >>> 0,
+        levels: (d.levels ?? {}) as Record<string, number>,
+        upgrades: (d.upgrades ?? {}) as Partial<Upgrades>,
+        rules: Number(d.rules) || SIEGE_RULES,
+      };
+    },
+    finishSolo(run, inputs) {
+      return finish(`solo:${run}`, { kind: 'solo', run: Number(run), inputs, rules: SIEGE_RULES }, normalizeSolo, (why) => ({
+        ...normalizeSolo({}), ok: false, reason: why,
+      }));
+    },
+    async pvpOpen(opp, mode) {
+      const d = (await call('siege_pvp_open', { p_opp: opp, p_mode: mode })) as Record<string, unknown>;
+      if (!d || d.match == null || !Number.isInteger(Number(d.seed))) throw new Error('bad open');
+      return { match: String(d.match), seed: Number(d.seed) >>> 0 };
+    },
+    async pvpJoin(match) {
+      const d = (await call('siege_pvp_join', { p_match: Number(match) })) as Record<string, unknown>;
+      if (!d || !Number.isInteger(Number(d.seed))) throw new Error('bad join');
+      return { match: String(d.match ?? match), seed: Number(d.seed) >>> 0 };
+    },
+    finishPvp(match, decks, inputs) {
+      return finish(`pvp:${match}`, { kind: 'pvp', match: Number(match), decks, inputs, rules: SIEGE_RULES }, normalizePvp, (why) => ({
+        ...normalizePvp({}), ok: false, reason: why,
+      }));
+    },
+    pending: () => readPending().length,
+    flush,
+    async catOwned(force = false) {
+      if (catCache && !force) return true;
+      try {
+        const m = await loadCharacters();
+        const list = await m.loadOwnedCharacters('siege', force);
+        if (list) catCache = list.includes('cat');
+      } catch { /* 그대로 */ }
+      return !!catCache;
+    },
+    async buyCat() {
+      try {
+        const m = await loadCharacters();
+        const r = await m.buyCharacter('siege', 'cat');
+        if (r.ok || r.reason === 'owned') {
+          catCache = true;
+          await m.loadOwnedCharacters('siege', true);
+        }
+        return { ok: r.ok || r.reason === 'owned', msg: m.buyMessage(r, 'cat') };
+      } catch {
+        return { ok: false, msg: '고양이를 열지 못했어요 — 잠시 뒤 다시 해 주세요' };
+      }
+    },
+  };
+}
+
+// ---------- 테스트 모드 (이 기기에만) ----------
+
+interface LocalRun {
+  stage: string;
+  seed: number;
+  deck: string[];
+  levels: Record<string, number>;
+  upgrades: Upgrades;
+}
+interface LocalSave {
+  coins: number;
+  levels: Record<string, number>;
+  upgrades: Upgrades;
+  unlocked: string[];
+  decks: string[][];
+  stages: Record<string, number>;
+  codex: { foes: string[]; bosses: string[] };
+  rating: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  cat: boolean;
+  runs: Record<string, LocalRun>;
+  nextRun: number;
+}
+
+export interface LocalOpts {
+  reset?: boolean;
+  coins?: number | null;
+  lv?: number | null;
+  all?: boolean;
+  cat?: boolean;
+}
+
+export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
+  const KEY = 'siege:local';
+  const fresh = (): LocalSave => ({
+    coins: 200,
+    levels: {},
+    upgrades: { castle: 0, energy: 0, regen: 0, drum: 0, coin: 0 },
+    unlocked: ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake'],
+    decks: DEFAULT_DECKS.map((d) => d.slice()),
+    stages: {},
+    codex: { foes: [], bosses: [] },
+    rating: 1000,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    cat: false,
+    runs: {},
+    nextRun: 1,
+  });
+  let s: LocalSave = fresh();
+  if (!opts.reset) {
+    try {
+      const v = JSON.parse(store.getItem(KEY) ?? 'null');
+      if (v && typeof v === 'object') s = { ...s, ...v, runs: {} };
+    } catch { /* 새로 */ }
+  }
+  if (opts.coins != null) s.coins = opts.coins;
+  if (opts.lv != null) for (const id of Object.keys(HERO)) s.levels[id] = Math.max(1, Math.min(MAX_HERO_LEVEL, opts.lv));
+  if (opts.all) {
+    s.unlocked = Object.keys(HERO).filter((id) => id !== 'cat');
+    for (const st of STAGES) s.stages[st.id] ??= 3;
+  }
+  if (opts.cat) s.cat = true;
+  const save = () => {
+    try {
+      store.setItem(KEY, JSON.stringify({ ...s, runs: {} }));
+    } catch { /* 저장 못 해도 계속 */ }
+  };
+  save();
+  const view = (): SiegeState => {
+    const total = Object.values(s.stages).reduce((a, b) => a + b, 0);
+    return normalizeState({
+      ...s,
+      total_stars: total,
+      cleared: Object.keys(s.stages).length,
+      tier: tierOf(s.rating).name,
+      pvp_today: 0,
+      rules: SIEGE_RULES,
+    });
+  };
+  const fail = (why: string): never => {
+    throw new ApiError(why);
+  };
+  const checkDeck = (deck: string[]) => {
+    if (!Array.isArray(deck) || deck.length !== 6 || new Set(deck).size !== 6) fail('bad deck');
+    for (const id of deck) {
+      if (!HERO[id]) fail('bad deck');
+      if (id === 'cat' ? !s.cat : !s.unlocked.includes(id)) fail(id === 'cat' ? 'locked character' : 'locked hero');
+    }
+  };
+  const later = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 60));
+  let seedN = 12345;
+  const rndSeed = () => {
+    seedN = (Math.imul(seedN ^ Date.now(), 2654435761) + 0x9e3779b9) >>> 0;
+    return seedN;
+  };
+  return {
+    local: true,
+    state: async () => later(view()),
+    async saveDecks(decks) {
+      if (!Array.isArray(decks) || decks.length !== 3) fail('bad deck');
+      decks.forEach(checkDeck);
+      s.decks = decks.map((d) => d.slice());
+      save();
+      return later(view());
+    },
+    async levelUp(hero) {
+      if (!HERO[hero]) fail('bad hero');
+      if (hero === 'cat' ? !s.cat : !s.unlocked.includes(hero)) fail('locked hero');
+      const L = s.levels[hero] ?? 1;
+      if (L >= MAX_HERO_LEVEL) fail('max level');
+      const cost = levelCost(L);
+      if (s.coins < cost) fail('not enough coins');
+      s.coins -= cost;
+      s.levels[hero] = L + 1;
+      save();
+      return later(view());
+    },
+    async upgrade(kind) {
+      if (!UPGRADE_KEYS.includes(kind)) fail('bad kind');
+      const cur = s.upgrades[kind] ?? 0;
+      if (cur >= MAX_UPGRADE) fail('max upgrade');
+      const cost = ECON.upgradeStep * (cur + 1);
+      if (s.coins < cost) fail('not enough coins');
+      s.coins -= cost;
+      s.upgrades[kind] = cur + 1;
+      save();
+      return later(view());
+    },
+    async start(stage, deck) {
+      if (!STAGE[stage]) fail('bad stage');
+      if (stageLock(view(), stage)) fail('locked stage');
+      checkDeck(deck);
+      const run = String(s.nextRun++);
+      const levels: Record<string, number> = {};
+      for (const id of deck) levels[id] = s.levels[id] ?? 1;
+      s.runs[run] = { stage, seed: rndSeed(), deck: deck.slice(), levels, upgrades: { ...s.upgrades } };
+      return later({ run, seed: s.runs[run].seed, levels, upgrades: { ...s.upgrades }, rules: SIEGE_RULES });
+    },
+    async finishSolo(run, inputs) {
+      const r = s.runs[run];
+      if (!r) return { ...normalizeSolo({}), ok: false, reason: 'no run' };
+      delete s.runs[run];
+      let out;
+      try {
+        out = replay({ mode: 'solo', seed: r.seed, stage: r.stage, decks: [r.deck, []], levels: r.levels, upgrades: r.upgrades }, inputs);
+      } catch (e) {
+        return { ...normalizeSolo({}), ok: false, reason: (e as Error).message };
+      }
+      const st = STAGE[r.stage];
+      const win = out.winner === 0;
+      const prev = s.stages[r.stage];
+      const firstClear = win && prev == null;
+      const newStars = win ? Math.max(0, out.stars - (prev ?? 0)) : 0;
+      const coins = soloCoins(win, st.region, firstClear, newStars, r.upgrades.coin);
+      s.coins += coins;
+      let unlocked: string | null = null;
+      if (win) {
+        s.stages[r.stage] = Math.max(prev ?? 0, out.stars);
+        const u = REGION_UNLOCK[st.region];
+        if (st.sub === 3 && u && !s.unlocked.includes(u)) {
+          s.unlocked.push(u);
+          unlocked = u;
+        }
+      }
+      const codexNew: string[] = [];
+      for (const id of out.foesSeen) {
+        const list = st.boss === id ? s.codex.bosses : s.codex.foes;
+        if (!list.includes(id)) {
+          list.push(id);
+          codexNew.push(id);
+        }
+      }
+      save();
+      return later({ ok: true, winner: out.winner, stars: out.stars, newStars, coins, firstClear, unlocked, codexNew, gotCoin: false, state: view() });
+    },
+    async pvpOpen() {
+      return later({ match: `L${Date.now().toString(36)}`, seed: rndSeed() });
+    },
+    async pvpJoin(match) {
+      // 테스트 모드: 씨앗은 방장이 방 메시지로 알려 준 값을 쓴다 (서버가 없다)
+      return later({ match, seed: 0 });
+    },
+    async finishPvp(_match, decks, inputs) {
+      try {
+        const out = replay({ mode: 'pvp', seed: 1, decks }, inputs);
+        return later({ ok: true, winner: out.winner, recorded: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view() });
+      } catch (e) {
+        return { ...normalizePvp({}), ok: false, reason: (e as Error).message };
+      }
+    },
+    pending: () => 0,
+    flush: async () => 0,
+    catOwned: async () => s.cat,
+    async buyCat() {
+      if (s.stages['3-3'] == null) return { ok: false, msg: '혼자하기 3지역을 깨면 살 수 있어요' };
+      s.cat = true;
+      save();
+      return { ok: true, msg: '고양이 야옹이가 합류했어요!' };
+    },
+  };
+}
+
+// ---------- 고르기 ----------
+
+const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const loc = typeof location !== 'undefined' ? location : null;
+export const LOCAL_MODE = !!loc && params.get('local') === '1' && (import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(loc.hostname));
+const numParam = (k: string) => (LOCAL_MODE && params.get(k) != null && params.get(k) !== '' ? Math.max(0, Math.floor(Number(params.get(k)) || 0)) : null);
+export const LOCAL_FLAGS = {
+  reset: LOCAL_MODE && params.get('reset') === '1',
+  coins: numParam('coins'),
+  lv: numParam('lv'),
+  all: LOCAL_MODE && params.get('all') === '1',
+  cat: LOCAL_MODE && params.get('cat') === '1',
+  /** 바로 그 판으로 (&stage=1-3) */
+  stage: LOCAL_MODE && params.get('stage') && STAGE[params.get('stage')!] ? params.get('stage')! : null,
+  /** 바로 AI 연습 (&ai=easy|normal|hard) */
+  ai: LOCAL_MODE && ['easy', 'normal', 'hard'].includes(params.get('ai') ?? '') ? (params.get('ai') as 'easy' | 'normal' | 'hard') : null,
+  /** 친구 방에 봇 상대 (&bot=1) */
+  bot: LOCAL_MODE && params.get('bot') === '1',
+};
+
+export async function getApi(local: boolean, uid: string | null): Promise<SiegeApi> {
+  if (local || !uid) {
+    // stage 로 바로 들어갈 때는 그 판이 열려 있게 모든 판을 연다
+    return createLocalApi(localStorage, { ...LOCAL_FLAGS, all: LOCAL_FLAGS.all || !!LOCAL_FLAGS.stage });
+  }
+  return createSupabaseApi(await worldSupabase(), uid, localStorage);
+}

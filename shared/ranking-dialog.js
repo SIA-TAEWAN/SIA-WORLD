@@ -186,6 +186,14 @@ export const BUBBLE_MODES = [
  */
 const DUNGEON_INFO = { label: '🗡️ 던전', note: '이어하기로 점수가 0이 돼도 그 판에서 가장 높았던 점수 · 같으면 도달한 장이 높은 쪽, 그다음 먼저 달성한 쪽이 위' };
 const DUNGEON_CLASS = { knight: '기사', mage: '마법사', elf: '엘프', cleric: '성직자', thief: '도적' };
+/**
+ * 시아공성전: 공략(siege_stage_ranking 모은 별 → 깬 판 수 → 먼저, 전체랭킹이 세는 판) ·
+ * 공성대전(siege_pvp_ranking 빠른 대전 점수 → 먼저, 등급 · 승패 · 자주 쓴 영웅 3) 두 탭 (20261208022333_siege.sql)
+ */
+const SIEGE_INFO = { label: '🏯 공성', note: '혼자하기 · 모은 별 순 (같으면 깬 판 수가 많은 사람, 그다음 먼저 달성한 사람이 위)' };
+const SIEGEPVP_INFO = { label: '⚔️ 공성대전', note: '빠른 대전 점수 순 (1000점에서 시작 · 친구 대전과 AI 연습은 빼고 · 같으면 먼저 달성한 사람이 위)' };
+/** 공성대전 줄의 자주 쓴 영웅 그림 (shared/zodiac.js 의 emoji + 고양이) */
+const SIEGE_HERO_EMOJI = { rat: '🐭', ox: '🐮', tiger: '🐯', rabbit: '🐰', dragon: '🐲', snake: '🐍', horse: '🐴', sheep: '🐑', monkey: '🐵', rooster: '🐔', dog: '🐶', pig: '🐷', cat: '🐱' };
 const NYANG_INFO = { label: '🐱 집사', note: '고양이들의 친밀도 합 순 (같으면 돌본 날이 많은 사람, 그다음 먼저 달성한 사람이 위)' };
 /** 오픈빌리지: 발전도 순 → 먼저 달성한 순 (20261205053830_openvillage.sql 의 ov_ranking) */
 const WALL_INFO = { label: '🧱 벽바둑', note: '승수 순 · 1:1 대전 + AI 보통 · 어려움 (같으면 승률, 그다음 먼저 달성한 사람이 위)' };
@@ -247,7 +255,7 @@ const PLEAGUE_INFO = { label: '🧩 퍼즐리그', note: '주마다 퍼즐 게�
 /** 탭 → 이름 · 설명 (지갑 랭킹 탭 tank · casino · matgo 는 shared/wallet.js 의 RANKINGS) */
 const TAB_INFO = {
   [PLEAGUE_TAB]: PLEAGUE_INFO,
-  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, dodge: DODGE_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
+  race: RACE_INFO, volley: VOLLEY_INFO, survival: SURVIVAL_INFO, defense: DEFENSE_INFO, village: VILLAGE_INFO, charge: CHARGE_INFO, finger: FINGER_INFO, twelve: TWELVE_INFO, tower: TOWER_INFO, pang: PANG_INFO, card: CARD_INFO, ace: ACE_INFO, block: BLOCK_INFO, swipe: SWIPE_INFO, fruit: FRUIT_INFO, box: BOX_INFO, traffic: TRAFFIC_INFO, walk: WALK_INFO, bubble: BUBBLE_INFO, war: WAR_INFO, dungeon: DUNGEON_INFO, dodge: DODGE_INFO, siege: SIEGE_INFO, siegepvp: SIEGEPVP_INFO, nyang: NYANG_INFO, openvillage: OPENVILLAGE_INFO, wall: WALL_INFO,
 };
 const tabInfo = (g) => (g === 'all' ? OVERALL_INFO : TAB_INFO[g] ?? RANKINGS[g]);
 
@@ -625,6 +633,33 @@ export async function getPangRanking(meId = null) {
   return { rows, mine, total };
 }
 /**
+ * 시아공성전 랭킹. kind 'stage' = siege_stage_ranking (모은 별 → 깬 판 수 → 먼저), 'pvp' = siege_pvp_ranking (빠른 대전 점수 → 먼저).
+ * → { rows: 상위 100명 [{ key, nickname, stars, cleared, rating, tier, wins, losses, draws, heroes, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
+ */
+export async function getSiegeRanking(kind = 'stage', meId = null) {
+  const pvp = kind === 'pvp';
+  const cols = pvp ? 'user_id,nickname,rating,tier,wins,losses,draws,top_heroes,reached_at,place,total' : 'user_id,nickname,total_stars,cleared,reached_at,place,total';
+  const view = () => supabase.from(pvp ? 'siege_pvp_ranking' : 'siege_stage_ranking');
+  const { data, error } = await view().select(cols).order('place', { ascending: true }).limit(DEFENSE_TOP);
+  if (error) throw new Error('랭킹을 불러오지 못했어요');
+  const map = (r) => ({
+    key: r.user_id, nickname: r.nickname, stars: Number(r.total_stars ?? 0), cleared: Number(r.cleared ?? 0),
+    rating: Number(r.rating ?? 0), tier: r.tier ?? '', wins: Number(r.wins ?? 0), losses: Number(r.losses ?? 0), draws: Number(r.draws ?? 0),
+    heroes: Array.isArray(r.top_heroes) ? r.top_heroes : [], at: r.reached_at, place: Number(r.place),
+  });
+  const rows = (data ?? []).map(map);
+  let mine = meId ? (rows.find((r) => r.key === meId) ?? null) : null;
+  let total = Number(data?.[0]?.total ?? 0);
+  if (meId && !mine && rows.length >= DEFENSE_TOP) {
+    const res = await view().select(cols).eq('user_id', meId).maybeSingle();
+    if (res.data) {
+      mine = map(res.data);
+      total = Number(res.data.total);
+    }
+  }
+  return { rows, mine, total };
+}
+/**
  * 시아집사 집사 랭킹 (nyang_ranking 뷰: 친밀도 합 → 돌본 날 수 → 먼저 달성한 순).
  * → { rows: 상위 100명 [{ key, nickname, love, cats, days, at, place }], mine: 내 줄(100위 밖이어도) | null, total }
  */
@@ -973,6 +1008,8 @@ export async function getOverallRanking(tabs) {
     war: [first('war_ranking', (q) => q.eq('mode', WAR_MODES[0].id))],
     dungeon: [first('dungeon_solo_ranking')],
     dodge: [first('dodge_ranking', (q) => q.eq('mode', DODGE_MODES[0].id))],
+    // 공성전은 공략(별) 판이 대표. 공성대전 탭은 세지 않는다
+    siege: [first('siege_stage_ranking')], siegepvp: [],
   };
   const jobs = tabs.flatMap((tab) => (BOARDS[tab] ?? []).map((load) => ({ tab, load })));
   const results = await Promise.allSettled(jobs.map((j) => j.load()));
@@ -1125,7 +1162,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 /**
  * 랭킹 창 열기.
  * 탭은 내가 많이 한 게임 순서 (기록을 받기 전에는 기본 순서). first 를 주지 않으면(로비) 맨 앞 탭을 보여 준다.
- * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'dodge' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
+ * meId: 내 사용자 ID (내 줄 강조), first: 처음 보여 줄 탭 ('tank' | 'casino' | 'matgo' | 'race' | 'volley' | 'survival' | 'defense' | 'village' | 'charge' | 'finger' | 'twelve' | 'tower' | 'pang' | 'card' | 'ace' | 'block' | 'swipe' | 'fruit' | 'box' | 'traffic' | 'walk' | 'bubble' | 'war' | 'dungeon' | 'dodge' | 'siege' | 'siegepvp' | 'nyang' | 'openvillage' | 'wall' | 'pleague' (퍼즐 주간리그))
  */
 export function openRanking({ meId = null, first = null } = {}) {
   // 이미 열린 창이 있으면 하나 더 띄우지 않는다 (버튼을 빠르게 두 번 눌렀을 때). 돌려주는 닫기는 그 창을 닫는다
@@ -1256,7 +1293,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       village: () => showVillage(), tower: () => showTower(), card: () => showCard(cardMode), pang: () => showPang(),
       nyang: () => showNyang(), block: () => showBlock(blockMode), box: () => showBlock(blockMode), traffic: () => showBlock(blockMode),
       swipe: () => showSwipe(swipeMode), fruit: () => showSwipe(swipeMode), ace: () => showAce(aceMode), walk: () => showWalk(walkMode), bubble: () => showBubble(bubbleMode),
-      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), dodge: () => showDodge(dodgeMode), openvillage: () => showOpenVillage(), wall: () => showWall(),
+      dungeon: () => showBubble(bubbleMode), war: () => showWar(warMode), dodge: () => showDodge(dodgeMode), siege: () => showSiege('stage'), siegepvp: () => showSiege('pvp'), openvillage: () => showOpenVillage(), wall: () => showWall(),
       casino: () => showCasino(casinoMode), matgo: () => showCasino(casinoMode), [PLEAGUE_TAB]: () => showPuzzleLeague(),
     };
     if (SHOW[game]) return SHOW[game]();
@@ -1767,6 +1804,35 @@ export function openRanking({ meId = null, first = null } = {}) {
           .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
     } catch {
       if (shown === 'pang') $('.me-line').textContent = '랭킹을 불러오지 못했어요';
+    }
+  }
+  /** 시아공성전: 공략(별 · 깬 판 수) · 공성대전(점수 · 등급 · 승패 · 자주 쓴 영웅). 상위 100명 + 내 순위 */
+  async function showSiege(kind) {
+    const tab = kind === 'pvp' ? 'siegepvp' : 'siege';
+    $('.note').textContent = `${(kind === 'pvp' ? SIEGEPVP_INFO : SIEGE_INFO).note} · 상위 ${DEFENSE_TOP}명 · 해 상위 10% · 달 30% · 별 60% · 그 외 구름`;
+    $('.me-line').textContent = '불러오는 중…';
+    $('table').innerHTML = '';
+    try {
+      const { rows, mine, total } = await getSiegeRanking(kind, meId);
+      if (shown !== tab) return;
+      const tier = (r) => tierOfPlace(r.place, total);
+      const heroes = (r) => r.heroes.map((h) => SIEGE_HERO_EMOJI[h] ?? '').join('');
+      const rec = (r) => `${r.wins}승 ${r.losses}패${r.draws ? ` ${r.draws}무` : ''}`;
+      const main = (r) => (kind === 'pvp' ? `${r.rating}점 · ${esc(r.tier)}` : `⭐ ${r.stars}`);
+      const sub = (r) => (kind === 'pvp' ? `${rec(r)}${r.heroes.length ? ` · ${heroes(r)}` : ''}` : `${r.cleared}판`) + ` · ${esc(dateText(r.at))}`;
+      $('.me-line').innerHTML = mine
+        ? `내 순위 <b>${mine.place}위</b> / ${total}명 · ${tierSvg(tier(mine), 20)} · ${main(mine)}${kind === 'pvp' ? ` · ${rec(mine)}` : ` · ${mine.cleared}판`}`
+        : kind === 'pvp' ? '아직 빠른 대전 기록이 없어요' : '아직 모은 별이 없어요';
+      $('table').innerHTML =
+        rows
+          .map(
+            (r) =>
+              `<tr class="${r.key === meId ? 'me' : ''}" data-uid="${esc(r.key ?? '')}"><td class="pl">${r.place}</td><td class="tr">${tierSvg(tier(r), 26)}</td>` +
+              `<td class="nm" data-nobrand>${esc(r.nickname)}</td><td class="am">${main(r)}<small>${sub(r)}</small></td></tr>`,
+          )
+          .join('') || '<tr><td>아직 랭킹이 없어요</td></tr>';
+    } catch {
+      if (shown === tab) $('.me-line').textContent = '랭킹을 불러오지 못했어요';
     }
   }
   /** 시아집사: 친밀도 합 · 돌본 날 · 고양이 수 · 달성 날짜. 상위 100명 + 내 순위 */
