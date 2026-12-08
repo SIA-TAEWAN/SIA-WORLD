@@ -186,7 +186,10 @@ export class MatchView {
       return false;
     }
     if (!this.waitingSince) this.waitingSince = performance.now();
-    if (performance.now() - this.waitingSince > LINK_GIVEUP && !this.m.over) this.end(this.o.mySide, 'left');
+    // 휘슬이 이미 울렸으면 결과는 정해졌다 — 기다리지 않고 끝낸다
+    if (this.m.over) {
+      if (!this.ended) this.end(this.m.over.winner, 'normal');
+    } else if (performance.now() - this.waitingSince > LINK_GIVEUP) this.end(this.o.mySide, 'left');
     return true;
   }
 

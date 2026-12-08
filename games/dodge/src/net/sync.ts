@@ -34,7 +34,7 @@ export function makeSnap(m: Match, ev: SimEvent[], seq: number): Snap {
   const b = m.ball;
   return {
     q: seq, k: m.tick, tm: m.time, ot: m.overtime ? 1 : 0, oo: m.otTime, kk: m.kick, fz: m.freeze, cut: m.cut, c: [...m.ctrl] as [number, number], o: m.over, oT: m.overT,
-    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.hp, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow]),
+    p: m.p.map((q) => [r1(q.x), r1(q.y), r1(q.z), r1(q.vz), q.face, ST.indexOf(q.st), q.t, q.hp, q.lock, q.catchT, q.counter ? 1 : 0, q.outT, q.dashT, q.jumpT, q.jumpDash ? 1 : 0, q.slow, q.stats.hits, q.stats.catches, q.stats.specials, q.stats.outs, q.stats.thrown]),
     b: [MODES.indexOf(b.mode), b.owner, r1(b.x), r1(b.y), r1(b.z), b.live ? 1 : 0, b.poss, b.holdT],
     f: b.fly ? { ...b.fly, special: b.fly.special ? { ...b.fly.special, desc: '' } : null } : null,
     ps: b.pass,
@@ -65,6 +65,8 @@ export function applySnap(m: Match, s: Snap): SimEvent[] {
     [q.outT, q.dashT, q.jumpT] = [a[11], a[12], a[13]];
     q.jumpDash = !!a[14];
     q.slow = a[15] ?? 0;
+    // 결과 화면 · 보고용 기록 (손님은 시뮬레이션을 돌리지 않는다)
+    q.stats = { hits: a[16] ?? 0, catches: a[17] ?? 0, specials: a[18] ?? 0, outs: a[19] ?? 0, thrown: a[20] ?? 0 };
   });
   const b = m.ball;
   b.mode = MODES[s.b[0]] ?? 'loose';

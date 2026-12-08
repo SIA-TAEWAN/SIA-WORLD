@@ -98,6 +98,9 @@ async function play(u: string, level: string, stage: number, won: boolean, team:
 }
 const report = (u: string, room: string, match: number, host: string, guest: string, winner: string, reason: string, team: string[] = TEAM) =>
   call(u, 'select public.dodge_pvp_report($1, $2, $3, $4, $5, $6, $7, $8) r', [room, match, host, guest, winner, reason, { me: 3, you: 1 }, team]);
+const begin = (u: string, room: string, match: number, host: string, guest: string) =>
+  call(u, 'select public.dodge_pvp_begin($1, $2, $3, $4) r', [room, match, host, guest]);
+const both = async (room: string, match: number, host: string, guest: string) => { await begin(host, room, match, host, guest); await begin(guest, room, match, host, guest); };
 const lv = (s: any, level: string) => JSON.stringify(s?.league?.[level]);
 
 const a = await signUp('dodgea');
@@ -188,12 +191,16 @@ f = await play(a, 'normal', 5, true);
 ok(f?.champion === false && f.cleared === 8, '우승한 단계의 다른 판');
 r = (await start(a, 'normal', 1)).ok;
 s = (await state(a)).ok;
-ok(s?.league?.normal?.games === 1 && s.league.normal.cleared === 8, `우승한 단계 1판부터 = 새 도전 ${lv(s, 'normal')}`);
+ok(s?.league?.normal?.games === 1 && s.league.normal.cleared === 0 && s.league.normal.champs === 1, `우승한 단계 1판부터 = 새 도전 ${lv(s, 'normal')}`);
 await call(a, 'select public.dodge_forfeit($1) r', [r.run]);
+ok(err(await start(a, 'normal', 8), 'locked stage'), '새 도전에서 바로 결승은 못 함');
+await setProfile(a, `league = jsonb_set(league, '{normal}', '{"cleared": 7, "champs": 1, "games": 1}')`);
 f = await play(a, 'normal', 8, true);
 ok(f?.champion === true && f.bestLevel === 2 && f.bestGames === 2, `더 적은 경기로 우승 → 최고 기록 ${JSON.stringify(f)}`);
 s = (await state(a)).ok;
 ok(s?.league?.normal?.champs === 2, '우승 2번');
+f = await play(a, 'normal', 8, true);
+ok(f?.champion === false && f.bestGames === 2, `우승한 뒤 결승만 다시 이김 = 우승 아님 ${JSON.stringify(f)}`);
 // 쉬움 우승은 최고 기록이 아니다
 await state(b);
 await setProfile(b, `league = '{"easy": {"cleared": 7, "champs": 0, "games": 3}}'`);
@@ -252,10 +259,22 @@ ok(p?.status === 'void' && p.delta === 0 && p.rating === 984, `다른 승자 →
 ok((await report(a, 'room1', 2, a, b, a, 'normal')).ok?.status === 'void', '무효는 그대로');
 
 // ---- 항복 (혼자 보고) ----
+p = (await report(b, 'room2', 9, b, a, a, 'forfeit')).ok;
+ok(p?.status === 'waiting', `시작을 알리지 않은 경기의 혼자 보고는 끝나지 않음 ${JSON.stringify(p)}`);
+await both('room2', 1, b, a);
 p = (await report(b, 'room2', 1, b, a, a, 'forfeit')).ok;
 ok(p?.status === 'done' && p.delta < 0 && p.losses === 2, `항복 → 바로 끝 ${JSON.stringify(p)}`);
 
+// ---- 지어낸 경기 (상대가 시작을 알리지 않음) ----
+await begin(c, 'fake1', 1, c, b);
+p = (await report(c, 'fake1', 1, c, b, c, 'left')).ok;
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'fake1'`);
+ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 0
+  && (await db.query(`select status from public.dodge_pvp where room = 'fake1'`)).rows[0]['status'] === 'waiting', '한쪽만 시작한 경기는 혼자 보고로 끝나지 않음');
+await db.query(`delete from public.dodge_pvp where room = 'fake1'`);
+
 // ---- 나감 (120초) ----
+await both('room3', 1, c, a);
 p = (await report(c, 'room3', 1, c, a, c, 'left')).ok;
 ok(p?.status === 'waiting', `나감 보고는 120초 기다림 ${JSON.stringify(p)}`);
 ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 0, '아직 정리할 것 없음');
@@ -264,14 +283,22 @@ ok((await call(c, 'select public.dodge_pvp_settle() r')).ok?.settled === 1, '120
 s = (await state(c)).ok;
 ok(s?.pvpWins === 1 && s.rating > 1000 && s.pvpRank !== null, `나감 → 남은 사람 승 ${JSON.stringify([s?.pvpWins, s?.rating, s?.pvpRank])}`);
 // state 에서도 늦게 정리된다
+await both('room3', 2, c, a);
 p = (await report(c, 'room3', 2, c, a, c, 'left')).ok;
 await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'room3' and match = 2`);
 s = (await state(a)).ok;
 ok((await db.query(`select status from public.dodge_pvp where room = 'room3' and match = 2`)).rows[0]['status'] === 'done', 'dodge_state 에서 정리');
 // 나감 보고 뒤 상대가 다른 승자로 보고 → 무효
+await both('room3', 3, c, a);
 p = (await report(c, 'room3', 3, c, a, c, 'left')).ok;
 p = (await report(a, 'room3', 3, c, a, a, 'normal')).ok;
 ok(p?.status === 'void', '나감 보고와 다른 결과 → 무효');
+// 보통 결과를 한쪽만 보냄 (상대가 보고 전에 나감) → 120초 뒤 정리
+await both('room4', 1, a, c);
+p = (await report(a, 'room4', 1, a, c, a, 'normal')).ok;
+ok(p?.status === 'waiting', '보통 혼자 보고는 기다림');
+await db.query(`update public.dodge_pvp set created_at = now() - interval '121 seconds' where room = 'room4'`);
+ok((await call(a, 'select public.dodge_pvp_settle() r')).ok?.settled === 1, '보통 혼자 보고도 120초 뒤 정리');
 
 // ---- 대전 랭킹 ----
 const pr = await as(b, `select nickname, place, rating, wins, losses, top_chars from public.dodge_ranking where mode = 'pvp' order by place`);

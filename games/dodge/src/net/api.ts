@@ -3,7 +3,9 @@
  *
  *   state()                                  → DodgeInfo   (리그 진행 · 쓸 수 있는 선수 · 대전 점수 · 순위). 못 보낸 결과가 있으면 먼저 보낸다
  *   leagueStart(level, stage, team)          → { run, seed }   거절: 'game closed' · 'locked stage' · 'locked character' · 'bad team' …
- *   leagueFinish(run, won, stats)            → FinishResult | null  (null = 못 보냄 → 기기에 두었다 다음 state() 때 다시)
+ *   leagueFinish(run, won, stats)            → FinishResult | null  (null = 못 보냄 → 기기에 두었다 다음 state() 때 다시;
+ *                                               서버가 거절하면 recorded false + reason 'rejected')
+ *   pvpBegin(room, match, host, guest)       → 1:1 경기 시작을 서버에 알림 (두 기기 모두 알린 경기만 한쪽 보고로 끝낼 수 있다)
  *   forfeit(run)                             → 그만둠 = 패배 (기록 · 해피코인 없음)
  *   pvpReport(r)                             → { status 'waiting'|'done'|'void', rating, delta, wins, losses } | null
  *   buyCat() · catProgress()                 → shared/characters.js (고양이: 리그 3승 뒤 해피코인)
@@ -69,6 +71,7 @@ export interface DodgeApi {
   leagueFinish(run: string, won: boolean, stats: MatchStats): Promise<FinishResult | null>;
   forfeit(run: string): Promise<void>;
   pvpReport(r: PvpReport): Promise<PvpResult | null>;
+  pvpBegin(room: string, match: number, host: string, guest: string): Promise<void>;
   catProgress(): Promise<{ have: number; need: number } | null>;
   buyCat(): Promise<BuyCharacterResult>;
   pendingCount(): number;
@@ -155,7 +158,6 @@ class ServerApi implements DodgeApi {
   }
   async state() {
     await this.flush().catch(() => undefined);
-    void this.rpc('dodge_pvp_settle').catch(() => undefined);
     return normInfo(await this.rpc<Record<string, unknown>>('dodge_state'));
   }
   async leagueStart(level: Level, stage: number, team: string[]) {
@@ -166,13 +168,18 @@ class ServerApi implements DodgeApi {
     try {
       return (await this.rpc<FinishResult>('dodge_league_finish', { p_run: run, p_won: won, p_stats: stats })) ?? null;
     } catch (e) {
-      if (REJECT.some((r) => String((e as Error).message).includes(r))) return null;
+      if (REJECT.some((r) => String((e as Error).message).includes(r))) return { recorded: false, reason: 'rejected' } as FinishResult;
       this.savePending([...this.pending(), { run, won, stats }]);
       return null;
     }
   }
   async forfeit(run: string) {
     await this.rpc('dodge_forfeit', { p_run: run }).catch(() => undefined);
+  }
+  async pvpBegin(room: string, match: number, host: string, guest: string) {
+    for (let i = 0; i < 2; i++) {
+      try { await this.rpc('dodge_pvp_begin', { p_room: room, p_match: match, p_host: host, p_guest: guest }); return; } catch { await new Promise((res) => setTimeout(res, 1000)); }
+    }
   }
   async pvpReport(r: PvpReport): Promise<PvpResult | null> {
     for (let i = 0; i < 3; i++) {
@@ -224,7 +231,7 @@ class LocalApi implements DodgeApi {
     const open = this.info().unlocked;
     if (team.length !== 4 || new Set(team).size !== 4) throw new ApiError('bad team');
     if (team.some((c) => !open.includes(c))) throw new ApiError('locked character');
-    if (stage === 1 && lv.cleared >= 8) lv.games = 0;
+    if (stage === 1 && lv.cleared >= 8) { lv.cleared = 0; lv.games = 0; } // 새 도전 (서버와 같게)
     lv.games++;
     const run = `local-${Date.now()}`;
     this.s.runs = { [run]: { level, stage, at: Date.now() } };
@@ -243,8 +250,9 @@ class LocalApi implements DodgeApi {
       this.s.leagueWins++;
       const after = unlockedByWins(this.s.leagueWins);
       newUnlock = after.find((c) => !before.includes(c)) ?? null;
-      if (r.stage === lv.cleared + 1) lv.cleared = r.stage;
-      if (r.stage === 8) {
+      const fresh = r.stage === lv.cleared + 1;
+      if (fresh) lv.cleared = r.stage;
+      if (r.stage === 8 && fresh) {
         champion = true;
         lv.champs++;
         const n = LEVEL_NUM[r.level];
@@ -262,6 +270,7 @@ class LocalApi implements DodgeApi {
     delete this.s.runs[run];
     this.save();
   }
+  async pvpBegin() { /* 테스트 모드: 기록 없음 */ }
   async pvpReport(r: PvpReport): Promise<PvpResult | null> {
     void r;
     return { status: 'waiting', rating: this.s.rating, delta: 0, wins: this.s.pvpWins, losses: this.s.pvpLosses };

@@ -23,9 +23,12 @@
 --   dodge_pvp_report(p_room, p_match, p_host, p_guest, p_winner, p_reason 'normal'|'forfeit'|'left', p_score, p_team)
 --                  → { status 'waiting'|'done'|'void', rating, delta(내 점수 변화, 끝나지 않았으면 0), wins, losses }
 --                    두 사람이 각자 보고한다. 둘 다 같은 승자 → done (Elo K 32, 최소 1점, 해피코인 각 1개 ref 'pvp:<room>:<match>'),
---                    다르면 void. 혼자 보고: 'forfeit'(진 사람이 항복) → 바로 done, 'left'(상대가 30초 끊김) → 120초 지나도 혼자면 done
---                    (dodge_state · dodge_pvp_report · dodge_pvp_settle 에서 늦게 정리). 같은 사람의 두 번째 보고는 지금 상태만 돌려준다.
---   dodge_pvp_settle() → { settled }   (내 오래된 '나감' 보고를 정리)
+--                    다르면 void. 혼자 보고는 두 기기가 모두 dodge_pvp_begin 을 부른 경기만: 'forfeit'(진 사람이 항복) → 바로 done,
+--                    'left'(상대가 30초 끊김) · 'normal'(상대가 보고 전에 나감) → 120초 지나도 혼자면 done
+--                    (dodge_state · dodge_pvp_settle 에서 늦게 정리). 같은 사람의 두 번째 보고는 지금 상태만 돌려준다.
+--   dodge_pvp_begin(p_room, p_match, p_host, p_guest) → { ok }   (경기 시작 알림, 두 기기가 각자)
+--   dodge_pvp_settle() → { settled }   (내 오래된 혼자 보고를 정리)
+--   잠금 순서는 언제나 두 사람 프로필 줄(user_id 순) → 경기 줄. 정리 한 건은 하위 트랜잭션이라 겹치면 건너뛰고 다음에 다시.
 -- 캐릭터: 쥐 · 소 · 호랑이 · 토끼 · 용 · 뱀은 처음부터, 리그 승리 수(leagueWins) 1~6 마다 말 · 양 · 원숭이 · 닭 · 개 · 돼지.
 --   고양이: 리그 3승이면 buy_character('dodge', 'cat') (_cat_progress_dodge). 관리자는 모든 판 · 캐릭터가 열려 있다.
 -- 랭킹 dodge_ranking (관리자는 빠진다): mode 'league' = 보통 · 어려움 우승 (높은 단계 → 적은 경기 수 → 먼저),
@@ -44,6 +47,7 @@ create table if not exists public.dodge_profiles (
   best_level int check (best_level between 1 and 3),
   best_games int check (best_games >= 0),
   best_at timestamptz,
+  pvp_at timestamptz,                               -- 마지막으로 대전 점수가 바뀐 때 (대전 랭킹 날짜 · 같은 점수면 먼저)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -71,6 +75,8 @@ create table if not exists public.dodge_pvp (
   match int not null,
   host uuid not null references public.profiles(id) on delete cascade,
   guest uuid not null references public.profiles(id) on delete cascade,
+  begun_host boolean not null default false,   -- 경기 시작을 알렸나 (dodge_pvp_begin). 둘 다 알린 경기만 한쪽 보고로 끝낸다
+  begun_guest boolean not null default false,
   report_host jsonb,     -- { winner, reason, score, team, at }
   report_guest jsonb,
   status text not null default 'waiting' check (status in ('waiting', 'done', 'void')),
@@ -201,7 +207,7 @@ create or replace view public.dodge_ranking as
     from public.dodge_profiles d join public.profiles p on p.id = d.user_id
     where d.best_level >= 2 and not coalesce(p.is_admin, false)
     union all
-    select 'pvp'::text, d.user_id, p.nickname, d.updated_at, null::int, null::int, d.rating, d.pvp_wins, d.pvp_losses,
+    select 'pvp'::text, d.user_id, p.nickname, d.pvp_at, null::int, null::int, d.rating, d.pvp_wins, d.pvp_losses,
       array(select e.key from jsonb_each_text(d.char_uses) e order by e.value::int desc, e.key limit 3),
       d.rating, 0
     from public.dodge_profiles d join public.profiles p on p.id = d.user_id
@@ -219,6 +225,10 @@ declare
   m public.dodge_pvp; w uuid; l uuid; rw int; rl int; d int; k jsonb := public._dodge_const();
   rep jsonb; who uuid; c text; ref text := 'pvp:' || p_room || ':' || p_match::text;
 begin
+  -- 잠그는 순서: 두 사람 줄 (user_id 순) → 경기 줄. 모든 경로가 같은 순서라 서로 기다리다 멈추지 않는다
+  perform public._dodge_row(p_host);
+  perform public._dodge_row(p_guest);
+  perform 1 from public.dodge_profiles where user_id in (p_host, p_guest) order by user_id for update;
   select * into m from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest for update;
   if m.room is null or m.status <> 'waiting' then return false; end if;
   if m.report_host is not null and m.report_guest is not null then
@@ -228,26 +238,24 @@ begin
     end if;
     w := (m.report_host->>'winner')::uuid;
   else
+    -- 한쪽 보고만 있으면: 두 기기가 모두 시작을 알린 경기만 (지어낸 경기로 남의 점수를 깎지 못하게)
     rep := coalesce(m.report_host, m.report_guest);
-    if rep is null then return false; end if;
+    if rep is null or not (m.begun_host and m.begun_guest) then return false; end if;
     if rep->>'reason' = 'forfeit' then
       w := (rep->>'winner')::uuid;
-    elsif rep->>'reason' = 'left' and m.created_at <= now() - make_interval(secs => (k->>'leftWaitSec')::int) then
+    elsif m.created_at <= now() - make_interval(secs => (k->>'leftWaitSec')::int) then
+      -- 'left' 와 'normal' (상대가 결과를 보내기 전에 나감) 모두 기다린 뒤 보낸 쪽 결과로
       w := (rep->>'winner')::uuid;
     else
       return false;
     end if;
   end if;
   l := case when w = m.host then m.guest else m.host end;
-  perform public._dodge_row(m.host);
-  perform public._dodge_row(m.guest);
-  -- 두 줄을 같은 순서로 잠근다
-  perform 1 from public.dodge_profiles where user_id in (m.host, m.guest) order by user_id for update;
   select rating into rw from public.dodge_profiles where user_id = w;
   select rating into rl from public.dodge_profiles where user_id = l;
   d := greatest(1, round((k->>'eloK')::int * (1 - 1 / (1 + power(10::numeric, (rl - rw)::numeric / 400))))::int);
-  update public.dodge_profiles set rating = rating + d, pvp_wins = pvp_wins + 1, updated_at = now() where user_id = w;
-  update public.dodge_profiles set rating = rating - d, pvp_losses = pvp_losses + 1, updated_at = now() where user_id = l;
+  update public.dodge_profiles set rating = rating + d, pvp_wins = pvp_wins + 1, pvp_at = now(), updated_at = now() where user_id = w;
+  update public.dodge_profiles set rating = rating - d, pvp_losses = pvp_losses + 1, pvp_at = now(), updated_at = now() where user_id = l;
   -- 보고에 적힌 팀을 쓴 횟수에 더한다
   foreach who in array array[m.host, m.guest] loop
     rep := case when who = m.host then m.report_host else m.report_guest end;
@@ -274,7 +282,11 @@ begin
     where (host = p_user or guest = p_user) and status = 'waiting'
       and created_at <= now() - make_interval(secs => (public._dodge_const()->>'leftWaitSec')::int)
   loop
-    if public._dodge_pvp_try(m.room, m.match, m.host, m.guest) then n := n + 1; end if;
+    begin
+      if public._dodge_pvp_try(m.room, m.match, m.host, m.guest) then n := n + 1; end if;
+    exception when deadlock_detected or lock_not_available then
+      null;   -- 다른 정리와 겹침 — 다음에 다시
+    end;
   end loop;
   return n;
 end $$;
@@ -323,8 +335,11 @@ begin
   cl := (lv->>'cleared')::int;
   if not adm and p_stage > cl + 1 then raise exception 'locked stage'; end if;
   perform public._dodge_check_team(me, p_team, adm, r.league_wins);
-  -- 우승한 단계를 1판부터 다시 → 새 도전 (경기 수 0 부터)
-  gm := case when p_stage = 1 and cl >= 8 then 0 else (lv->>'games')::int end;
+  -- 우승한 단계를 1판부터 다시 → 새 도전 (이긴 팀 · 경기 수 0 부터, 우승 횟수는 그대로)
+  if p_stage = 1 and cl >= 8 then
+    lv := jsonb_set(jsonb_set(lv, '{cleared}', '0'::jsonb), '{games}', '0'::jsonb);
+  end if;
+  gm := (lv->>'games')::int;
   lv := jsonb_set(lv, '{games}', to_jsonb(gm + 1));
   update public.dodge_profiles set league = public._dodge_league_all(r.league) || jsonb_build_object(p_level, lv), updated_at = now()
     where user_id = me;
@@ -368,7 +383,7 @@ begin
     if p_won then
       wins := wins + 1;
       if ru.stage = cl0 + 1 then cl := ru.stage; end if;
-      champ := ru.stage = (k->>'stages')::int and cl >= (k->>'stages')::int;
+      champ := ru.stage = (k->>'stages')::int and cl0 = ru.stage - 1;   -- 이번 도전에서 7팀을 이긴 뒤 결승을 이겼을 때만
       lv := jsonb_set(jsonb_set(lv, '{cleared}', to_jsonb(cl)), '{champs}', to_jsonb((lv->>'champs')::int + case when champ then 1 else 0 end));
       if wins between 1 and array_length(public._dodge_extra(), 1) then unlock := (public._dodge_extra())[wins]; end if;
       bl := r.best_level; bg := r.best_games;
@@ -411,6 +426,29 @@ grant execute on function public.dodge_forfeit(uuid) to authenticated;
 
 -- ---------- 1:1 대전 ----------
 
+-- 경기 시작 알림: 두 기기가 시작할 때 한 번씩 부른다
+create or replace function public.dodge_pvp_begin(p_room text, p_match int, p_host uuid, p_guest uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then raise exception 'need login'; end if;
+  perform public._require_open('dodge');
+  if p_room is null or length(p_room) > 100 or p_match is null or p_host is null or p_guest is null or p_host = p_guest
+     or me not in (p_host, p_guest) then
+    raise exception 'bad match';
+  end if;
+  if (select count(*) from public.profiles where id in (p_host, p_guest)) <> 2 then raise exception 'bad match'; end if;
+  insert into public.dodge_pvp (room, match, host, guest) values (p_room, p_match, p_host, p_guest) on conflict do nothing;
+  if me = p_host then
+    update public.dodge_pvp set begun_host = true where room = p_room and match = p_match and host = p_host and guest = p_guest and status = 'waiting';
+  else
+    update public.dodge_pvp set begun_guest = true where room = p_room and match = p_match and host = p_host and guest = p_guest and status = 'waiting';
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.dodge_pvp_begin(text, int, uuid, uuid) from public, anon;
+grant execute on function public.dodge_pvp_begin(text, int, uuid, uuid) to authenticated;
+
 create or replace function public.dodge_pvp_report(p_room text, p_match int, p_host uuid, p_guest uuid, p_winner uuid,
   p_reason text, p_score jsonb, p_team text[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -436,6 +474,8 @@ begin
   col := case when me = p_host then 'host' else 'guest' end;
 
   insert into public.dodge_pvp (room, match, host, guest) values (p_room, p_match, p_host, p_guest) on conflict do nothing;
+  perform public._dodge_row(other);
+  perform 1 from public.dodge_profiles where user_id in (p_host, p_guest) order by user_id for update;
   select * into m from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest for update;
   if m.status = 'waiting' and (case when col = 'host' then m.report_host else m.report_guest end) is null then
     if col = 'host' then
@@ -447,7 +487,6 @@ begin
     end if;
     perform public._dodge_pvp_try(p_room, p_match, p_host, p_guest);
   end if;
-  perform public._dodge_pvp_sweep(me);
 
   select * into m from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest;
   if m.status = 'done' then d := case when m.winner = me then m.delta else -m.delta end; end if;

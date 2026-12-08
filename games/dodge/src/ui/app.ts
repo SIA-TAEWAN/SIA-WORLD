@@ -155,7 +155,7 @@ export function startApp(ctx: AppCtx) {
         <span class="no">${n}</span>${won ? '<span class="won">이김</span>' : ''}
         <img src="${yokaiUrl(cap.img!) ?? ''}" alt="" /><b>${t.emoji} ${esc(t.name)}</b><small>${locked ? '앞 팀을 이기면 열려요' : esc(t.desc)}</small></button>`;
     }).join('');
-    $('lgNote').textContent = `${LEVEL_NAME[opt.level]}: ${lv.cleared}/8 팀을 이겼어요${lv.champs ? ` · 우승 ${lv.champs}번` : ''} · 리그 ${info.leagueWins}승 (이길 때마다 새 선수)${opt.level === 'easy' ? ' · 랭킹은 보통 이상' : ''}`;
+    $('lgNote').textContent = `${LEVEL_NAME[opt.level]}: ${lv.cleared}/8 팀을 이겼어요${lv.champs ? ` · 우승 ${lv.champs}번` : ''} · 리그 ${info.leagueWins}승 (이길 때마다 새 선수)${lv.cleared >= 8 ? ' · 1번 팀부터 다시 하면 새 도전 (경기 수를 다시 세요)' : ''}${opt.level === 'easy' ? ' · 랭킹은 보통 이상' : ''}`;
   }
   $('lgLevels').onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
@@ -314,7 +314,7 @@ export function startApp(ctx: AppCtx) {
         }
         const won = e.winner === 0;
         const res = await api.leagueFinish(run.run, won, statsOf(e.m, 0));
-        if (res) info = { ...info, siaCoins: res.siaCoins, leagueWins: res.leagueWins };
+        if (res?.recorded) info = { ...info, siaCoins: res.siaCoins, leagueWins: res.leagueWins };
         await refresh();
         resultPop(e, { kind: 'league', level, stage, res });
       },
@@ -344,6 +344,7 @@ export function startApp(ctx: AppCtx) {
     if (ctx.local) (window as unknown as { __dodge: unknown }).__dodge = view;
   }
 
+  const REASON: Record<string, string> = { rejected: '서버가 받지 않은 경기', 'bad stats': '기록이 이상해요', 'too old': '너무 오래된 경기', 'too fast': '너무 빨리 끝남', done: '이미 기록한 경기' };
   type ResCtx = { kind: 'league'; level: Level; stage: number; res: FinishResult | null } | { kind: 'practice' } | { kind: 'pvp'; note: string };
   function resultPop(e: EndInfo, rc: ResCtx, side: 0 | 1 = 0) {
     const m = e.m;
@@ -357,7 +358,7 @@ export function startApp(ctx: AppCtx) {
     if (rc.kind === 'league') {
       const r = rc.res;
       if (!r) notes.push('<span>기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>');
-      else if (!r.recorded) notes.push(`<span>기록하지 않았어요 (${esc(r.reason ?? '')})</span>`);
+      else if (!r.recorded) notes.push(`<span>기록하지 않았어요 (${esc(REASON[r.reason ?? ''] ?? r.reason ?? '')})</span>`);
       else {
         if (r.gotCoin) notes.push('<span class="tag">🪙 해피코인 +1</span>');
         if (r.newUnlock) notes.push(`<span class="tag">🎉 새 선수: ${esc(nameOf(r.newUnlock))}</span>`);
@@ -507,6 +508,7 @@ export function startApp(ctx: AppCtx) {
     if (room !== r || view) return;
     const side: 0 | 1 = s.host.id === ctx.me.id ? 0 : 1;
     r.update({ busy: true, ready: false });
+    if (!ctx.local) void api.pvpBegin(r.code, s.n, s.host.id, s.guest.id);
     syncList();
     const setup = pvpSetup(s.seed, { team: s.host.team, name: s.host.name }, { team: s.guest.team, name: s.guest.name }, opt.cutin);
     closePop();
