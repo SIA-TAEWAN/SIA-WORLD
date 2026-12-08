@@ -46,6 +46,10 @@ export const GAMES: SmokeGame[] = [
   { dir: 'war', name: '대전', landscape: true, start: ['#soloBtn','#goBtn','#endBtn'] },
   // 혼자 하기 → 직업 고르기 → 1장 시작 (1장 첫 구간까지만, PRD)
   { dir: 'dungeon', name: '던전', landscape: true, start: ['#solo', '#go'] },
+  // 혼자하기 → 지도 1-1 → 출전 (요괴 성 공략 판)
+  { dir: 'siege', name: '공성전', landscape: true, start: ['#soloBtn', 'button.stage >> nth=0', '#goBtn'] },
+  // 친구 방에 테스트용 봇 상대 → 둘 다 준비 → 락스텝 대전
+  { dir: 'siege', name: '공성전 대전(봇)', landscape: true, query: '?local=1&bot=1', start: ['#roomReady'], play: 5000 },
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면

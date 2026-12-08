@@ -72,7 +72,10 @@ export const GAMES = [
   { id: 'war', name: '시아대전', desc: '청군 · 홍군 십이지 부대로 지도를 차지하고 옆에서 보는 전투를 벌여요 · 가로 화면 전략 액션 · 혼자 또는 1:1 대전',
     path: 'games/war/', image: 'shared/images/card-war.png', open: false, channels: ['war-lobby'] },
   { id: 'dungeon', name: '시아던전', desc: '기사 · 마법사 · 엘프 · 성직자 · 도적이 되어 요괴에게 빼앗긴 십이지 땅을 되찾아요 · 가로 화면 벨트스크롤 액션 RPG · 혼자 또는 둘이 협동',
-    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },  { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
+    path: 'games/dungeon/', image: 'shared/images/card-dungeon.png', open: false, channels: ['dungeon-lobby'] },
+  { id: 'siege', name: '시아공성전', desc: '십이지 영웅을 불러 요괴 성을 무너뜨려요 · 가로 화면 공성 대전 · 혼자 또는 1:1 대전',
+    path: 'games/siege/', image: 'shared/images/card-siege.png', open: false, channels: ['siege-lobby'], tabs: ['siege', 'siegepvp'] },
+  { id: 'openvillage', name: '오픈빌리지', desc: '모두가 같이 쓰는 넓은 땅에 건물을 지어요 · 알바 · 서리 · 농촌에서 미래 도시까지 · 함께 키우는 마을',
     path: 'games/openvillage/', image: 'shared/images/card-openvillage.png', open: false, channels: ['openvillage-lobby'] },
 ];
 
@@ -90,7 +93,7 @@ export const GROUPS = [
   { id: 'sports', icon: '🏃', name: '스포츠', games: ['race', 'volleyball'] },
   { id: 'puzzle', icon: '🧩', name: '퍼즐·전략', games: ['pang', 'block', 'swipe', 'fruit', 'box', 'traffic', 'wall', 'defense'] },
   { id: 'grow', icon: '🌱', name: '키우기', games: ['village', 'nyang', 'openvillage'] },
-  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon'] },
+  { id: 'landscape', icon: '📱', turn: true, name: '가로본능', games: ['tank', 'walk', 'bubble', 'war', 'dungeon', 'siege'] },
 ];
 
 /** 랭킹 창 탭 id들 (게임 목록 순서) */
