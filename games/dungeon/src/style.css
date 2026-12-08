@@ -445,3 +445,9 @@ button{font:inherit;color:inherit}
 .routemap.pathmap.parch{padding:4px 6px}
 .routemap.pathmap.parch .link{width:5px}
 @media (max-height:430px){.routemap.parch{padding:5px 6px}.routemap.pathmap.parch{padding:3px 2px}.routemap.pathmap.parch .link{width:2px;border-top-width:1px}.routemap.pathmap.parch .col{min-width:25px}}
+
+/* 🎯 오늘의 미션 (알약 · 창 · 결과 칸 — 카드 모양은 shared/missions-ui.js) */
+.mispill{cursor:pointer;font-family:inherit;color:var(--ink)}
+.res-mis:empty{display:none}
+.res-mis .sia-missions.compact{margin-top:4px;padding-top:6px}
+.misline{font-size:14px;color:var(--ink-soft);text-align:center;border-top:2px dashed var(--line-soft);padding-top:4px}

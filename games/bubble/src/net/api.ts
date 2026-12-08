@@ -6,12 +6,18 @@
  *   api.join(run, character)           → StartInfo (bubble_join: 둘이 하기 손님)
  *   api.partnerJoined(run, character)  → 테스트 모드만: 손님이 들어왔다고 이 기기의 가짜 서버에 알린다 (Supabase 는 아무 일 없음)
  *   api.chunk(run, seq, log, final)    → ChunkResult (bubble-finish). 거절(4xx)은 ApiError(reason, serverSeq), 일시 오류(5xx · 통신)는 Error
+ *                                        missions = 이 조각까지 더한 내(방장) 오늘 미션 진행 (20261208070358_bubble_missions.sql, 안 센 조각은 null)
+ *   api.missions()                     → MissionView 오늘의 미션 3개 + 내 진행 (mission_today('bubble')) — 둘이 하기 손님은 결과 뒤 이것으로 다시 읽는다
  *
  * 조각을 순서대로 보내고 다시 보내는 일은 ../game/chunks.ts (ChunkSender) 가 한다.
  * 테스트 모드(createLocalApi)는 서버처럼 같은 엔진으로 조각을 이어서 다시 돌려 결과를 만든다 (이 기기에만 저장).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BUBBLE_RULES, CAT_NEED, REGION_CHAR, createGame, isOver, replayChunk, resultOf, type GameState, type RunResult } from '../rules.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, MissionTally } from '../../../../supabase/functions/_shared/bubble/missions.ts';
+
+export type { MissionView };
 
 export class ApiError extends Error {
   constructor(message: string, readonly serverSeq?: number) {
@@ -43,6 +49,8 @@ export interface ChunkResult {
   players: ChunkPlayer[];
   /** 둘이 하기 팀 순위 (마지막 조각) */
   duoRank: number | null;
+  /** 하루 미션: 이 조각까지 더한 내 오늘 진행 (players 에는 넣지 않는다 — 손님에게 가는 rec 메시지는 그대로) */
+  missions: MissionView | null;
   result: RunResult | null;
 }
 
@@ -53,6 +61,7 @@ export interface BubbleApi {
   join(run: string, character: string): Promise<StartInfo>;
   partnerJoined(run: string, character: string): void;
   chunk(run: string, seq: number, log: string, final: boolean): Promise<ChunkResult>;
+  missions(): Promise<MissionView>;
 }
 
 /** 거절 까닭 → 화면 글 */
@@ -110,7 +119,8 @@ export function normalizeChunk(d: unknown): ChunkResult {
     const q = (p ?? {}) as Record<string, unknown>;
     return { user: typeof q.user === 'string' ? q.user : null, score: num(q.score), gotCoin: q.gotCoin === true, best: num(q.best), rank: q.rank == null ? null : num(q.rank), siaCoins: q.siaCoins == null ? null : num(q.siaCoins) };
   });
-  return { seq: num(o.seq), final: o.final === true, round: num(o.round), unlockedRegion: num(o.unlockedRegion, 1), players, duoRank: o.duoRank == null ? null : num(o.duoRank), result: (o.result as RunResult) ?? null };
+  return { seq: num(o.seq), final: o.final === true, round: num(o.round), unlockedRegion: num(o.unlockedRegion, 1), players, duoRank: o.duoRank == null ? null : num(o.duoRank),
+    missions: normalizeMissions(MISSIONS, o.missions), result: (o.result as RunResult) ?? null };
 }
 
 interface ServerClient {
@@ -160,12 +170,18 @@ export function createSupabaseApi(sb: SupabaseClient): BubbleApi {
       }
       return normalizeChunk(res.data);
     },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'bubble' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
   };
 }
 
 // ---------------- 테스트 모드 ----------------
 
 const LOCAL_KEY = 'sia:bubble:local';
+const LOCAL_MIS_KEY = 'sia:bubble:local:mis';
 interface LocalSave { unlockedRegion: number; chars: string[]; cleared: number[]; titles: string[]; bestSolo: number; bestSoloRound: number; normalEnding: boolean; siaCoins: number }
 
 export function createLocalApi(opts: { coins: number; locked: boolean; seed: number | null }): BubbleApi {
@@ -177,6 +193,9 @@ export function createLocalApi(opts: { coins: number; locked: boolean; seed: num
     if (v && !opts.locked) save = { ...save, bestSolo: num(v.bestSolo), bestSoloRound: num(v.bestSoloRound), cleared: Array.isArray(v.cleared) ? v.cleared : [], normalEnding: v.normalEnding === true };
   } catch { /* 처음부터 */ }
   const persist = () => { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(save)); } catch { /* 이번만 */ } };
+  // 하루 미션 (서버 _mission_add 와 같은 셈, 1P 것만)
+  const readMis = (): LocalMissions | null => { try { return JSON.parse(localStorage.getItem(LOCAL_MIS_KEY) ?? 'null') as LocalMissions | null; } catch { return null; } };
+  const writeMis = (m: LocalMissions) => { try { localStorage.setItem(LOCAL_MIS_KEY, JSON.stringify(m)); } catch { /* 이번만 */ } };
   const runs = new Map<string, { state: GameState | null; seq: number; done: boolean; seed: number; region: number; chars: string[] }>();
   return {
     local: true,
@@ -209,7 +228,8 @@ export function createLocalApi(opts: { coins: number; locked: boolean; seed: num
       if (!r.state) throw new ApiError('no partner');
       if (r.done) throw new ApiError('already finished');
       if (seq !== r.seq) throw new ApiError('stale seq', r.seq);
-      replayChunk(r.state, log);
+      const tally = new MissionTally(r.state.players.length);
+      replayChunk(r.state, log, undefined, (st) => tally.add(st));
       r.seq++;
       const result = resultOf(r.state);
       for (const n of result.regionsCleared) {
@@ -227,12 +247,21 @@ export function createLocalApi(opts: { coins: number; locked: boolean; seed: num
         save.siaCoins++;
         gotCoin = true;
       }
+      if (done) tally.finish(r.state);
+      const m = localDay(readMis(), kstDay(Date.now()));
+      const added = addRun(MISSIONS, m, tally.stats[0]);
+      writeMis(m);
+      save.siaCoins += added.gain;
       persist();
       return {
-        seq: r.seq, final: done, round: result.round, unlockedRegion: save.unlockedRegion, result,
+        seq: r.seq, final: done, round: result.round, unlockedRegion: save.unlockedRegion, result, missions: added.view,
         duoRank: done && r.chars.length > 1 ? 1 : null,
         players: result.scores.map((score, i) => ({ user: i === 0 ? 'local-me' : 'local-partner', score: r.chars.length > 1 ? score : result.total, gotCoin, best: r.chars.length > 1 ? Math.max(score, result.total) : save.bestSolo, rank: done ? 1 : null, siaCoins: save.siaCoins })),
       };
+    },
+    async missions() {
+      const m = localDay(readMis(), kstDay(Date.now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
