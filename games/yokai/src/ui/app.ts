@@ -1,0 +1,701 @@
+/**
+ * 시아요괴행 화면들 (DOM): 처음 · 이야기 · 지도(맵 고르기) · 캐릭터 고르기(움직이는 미리 보기) · 도감 · 판 · 멈춤 · 결과 · 엔딩 · 랭킹.
+ * 판 진행은 play.ts, 서버는 net/api.ts 만 쓴다.
+ */
+import {
+  BOSSES, CHARS, CHAR_IDS, FOES, IN_ATTACK, IN_UP, MAPS, SUB, TICKS_PER_SEC, buildWorld, codexOf, createRun, meleeBox, shotSpec, step,
+  type CharId, type MapDef, type Run,
+} from '../rules.ts';
+import {
+  ApiError, DEV, DEV_RUN, makeReport, mapOpen, unlockOfMap,
+  type FinishResult, type RankBoard, type RunReport, type StartResult, type YokaiApi, type YokaiInfo,
+} from '../net/api.ts';
+import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
+import { fullUrl, onArt, preload, regionUrl, sideUrl, storyUrl, type StoryArt } from '../assets.ts';
+import { FRAME, drawHero, heroArt } from './hero.ts';
+import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.ts';
+import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
+import { Play, fmtTime } from './play.ts';
+import { applyControls, bindControls, controlsHtml } from './controls.ts';
+
+export interface AppOpts {
+  api: YokaiApi;
+  info: YokaiInfo;
+  local: boolean;
+  loadSound(): Promise<SoundModule>;
+  openRanking(): Promise<boolean>;
+}
+
+type Screen = 'title' | 'story' | 'map' | 'select' | 'codex' | 'play';
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const fmt = (n: number) => n.toLocaleString('ko-KR');
+const store = {
+  get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 저장 못 함 */ } },
+};
+const HERO_KEY = 'siayokai:hero';
+const STORY_KEY = 'siayokai:story';
+
+const STORY: { pic: StoryArt; text: string }[] = [
+  { pic: 'title', text: '어느 보름달 밤, 요괴 왕 염라대왕이 이끄는 요괴 떼가 십이지 마을을 덮쳤어요.' },
+  { pic: 'map', text: '마을 사람들은 모두 요괴 땅 열두 곳으로 끌려갔어요. 남은 건 십이지 영웅들뿐!' },
+  { pic: 'room', text: '한 대만 맞아도 쓰러지는 험한 길이에요. 거품 방어막과 무기 구슬을 챙겨 요괴 왕에게 가요!' },
+];
+const ENDING: { pic: StoryArt; text: string }[] = [
+  { pic: 'ending-moon-roof', text: '염라대왕이 쓰러지자 요괴 땅을 덮던 어둠이 걷혔어요.' },
+  { pic: 'ending-moon-shrine', text: '마을 사람들이 모두 집으로 돌아왔어요. 고마워요, 십이지 영웅!' },
+  { pic: 'title', text: '끝 — 더 빠른 기록과 높은 점수에 도전해 보세요!' },
+];
+
+export function startApp(opts: AppOpts) {
+  const { api } = opts;
+  let info = opts.info;
+  let screen: Screen = 'title';
+  applyControls();
+
+  // ---------- 소리 · 진동 ----------
+  let snd: SoundModule | null = null;
+  const sfx = (name: string, o?: { volume?: number; rate?: number; delay?: number }) => { try { snd?.play(name, o); } catch { /* 소리 없어도 계속 */ } };
+  let bgmScene = 'main';
+  const bgm = (scene: string) => { if (scene === bgmScene && snd) return; bgmScene = scene; try { snd?.playBgm('yokai', scene); } catch { /* 배경음 없어도 계속 */ } };
+  opts.loadSound().then(m => { snd = m; try { m.playBgm('yokai', bgmScene); } catch { /* 없음 */ } }).catch(() => {});
+  const openSound = (onClose?: () => void) => { try { snd ? snd.openSoundSettings(onClose) : onClose?.(); } catch { onClose?.(); } };
+  const vibe = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* 막힌 기기 */ } };
+
+  // ---------- 캐릭터 ----------
+  let catOwned = false;
+  let catProg: { have: number; need: number } | null = null;
+  const refreshCat = async () => {
+    const [o, p] = await Promise.all([api.ownedCat().catch(() => null), api.catProgress().catch(() => null)]);
+    if (o != null) catOwned = o;
+    catProg = p;
+  };
+  const available = (id: string) => (id === 'cat' ? catOwned : info.unlocked.includes(id));
+  let hero: string = DEV.char ?? store.get(HERO_KEY) ?? info.character ?? 'rat';
+  const fixHero = () => { if (!DEV.char && !available(hero)) hero = available(info.character) ? info.character : 'rat'; };
+  fixHero();
+  void refreshCat().then(() => { const h = store.get(HERO_KEY); if (h && available(h) && !DEV.char) hero = h; fixHero(); renderAll(); });
+
+  const menuBg = document.createElement('div');
+  menuBg.className = 'menubg';
+  menuBg.setAttribute('aria-hidden', 'true');
+  menuBg.style.backgroundImage = `url("${regionUrl(11)}")`;
+  document.body.prepend(menuBg);
+  preload([sideUrl(hero), fullUrl(hero), regionUrl(11), storyUrl('title')]);
+
+  // ---------- 공통 ----------
+  let toastH = 0;
+  function toast(msg: string, ms = 2400) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastH);
+    toastH = window.setTimeout(() => t.classList.remove('on'), ms);
+  }
+  function openPop(html: string, cls = ''): HTMLElement {
+    const pop = $('pop');
+    pop.className = `panel pop ${cls}`;
+    pop.innerHTML = html;
+    $('overlay').classList.remove('hidden');
+    return pop;
+  }
+  const closePop = () => $('overlay').classList.add('hidden');
+  $('overlay').addEventListener('click', e => {
+    if (e.target === $('overlay') && $('pop').classList.contains('dismiss')) closePop();
+  });
+  const reload = () => {
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    location.replace(u.href);
+  };
+  function showOutdated() {
+    const pop = openPop(`<h2>새 버전이 나왔어요</h2><p>새로고침해 주세요</p>
+      <div class="popbtns"><button class="btn primary" id="oReload" type="button">새로고침</button></div>`);
+    pop.querySelector('#oReload')!.addEventListener('click', reload);
+  }
+
+  function show(s: Screen) {
+    screen = s;
+    for (const id of ['title', 'story', 'map', 'select', 'codex', 'play'] as const) $(id).classList.toggle('hidden', id !== s);
+    document.body.classList.toggle('in-game', s === 'play');
+    if (s !== 'select') stopPreview();
+    if (s !== 'play' && s !== 'story') bgm('main');
+  }
+  const heroName = (id: string) => `${NICK[id] ?? id}`;
+  const coinsHtml = () => `🪙 ${fmt(info.siaCoins)}`;
+
+  // ---------- 처음 ----------
+  const nextMap = () => {
+    for (let n = 1; n <= MAPS.length; n++) if (!info.cleared.includes(n)) return mapOpen(info, n) ? n : null;
+    return null;
+  };
+  function renderTitle() {
+    $('tCoins').textContent = coinsHtml();
+    $('tProgress').textContent = `⛩️ ${info.cleared.length} / ${MAPS.length}`;
+    $<HTMLImageElement>('titleHeroImg').src = fullUrl(hero);
+    $('titleHeroName').textContent = heroName(hero);
+    const n = nextMap();
+    $('contNote').textContent = n ? `${n}. ${MAPS[n - 1].name}` : info.cleared.length >= MAPS.length ? '모두 깼어요!' : '';
+    $<HTMLButtonElement>('contBtn').disabled = !n;
+    const pn = $('pendingNote');
+    const pend = api.pendingCount();
+    pn.classList.toggle('hidden', !pend);
+    pn.textContent = pend ? `보내지 못한 기록 ${pend}개 — 인터넷이 이어지면 다시 보내요` : '';
+  }
+  $('advBtn').addEventListener('click', () => {
+    sfx('click');
+    if (!store.get(STORY_KEY)) { openStory(STORY, () => { store.set(STORY_KEY, '1'); openMap(); }); return; }
+    openMap();
+  });
+  $('contBtn').addEventListener('click', () => {
+    const n = nextMap();
+    if (!n) return;
+    sfx('click');
+    selMap = n;
+    openSelect('title');
+  });
+  $('charBtn').addEventListener('click', () => { sfx('click'); selMap = null; openSelect('title'); });
+  $('titleHero').addEventListener('click', () => { sfx('click'); selMap = null; openSelect('title'); });
+  $('codexBtn').addEventListener('click', () => { sfx('click'); openCodex(); });
+  $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(null); });
+  $('storyBtn').addEventListener('click', () => { sfx('click'); openStory(STORY, () => { show('title'); renderTitle(); }); });
+  $('tSound').addEventListener('click', () => openSound());
+  $('tPad').addEventListener('click', () => openControls());
+
+  function openControls(onClose?: () => void) {
+    const pop = openPop(`<h2>🎮 조작 설정</h2>${controlsHtml(JSON.parse(JSON.stringify(loadC())))}
+      <div class="popbtns"><button class="btn primary" id="cOk" type="button">확인</button></div>`, 'dismiss');
+    bindControls(pop);
+    pop.querySelector('#cOk')!.addEventListener('click', () => { closePop(); onClose?.(); });
+  }
+  const loadC = () => {
+    try { return JSON.parse(localStorage.getItem('siayokai:controls') ?? '{}'); } catch { return {}; }
+  };
+
+  // ---------- 이야기 · 엔딩 ----------
+  function openStory(pages: { pic: StoryArt; text: string }[], done: () => void) {
+    show('story');
+    let i = 0;
+    const draw = () => {
+      const u = storyUrl(pages[i].pic);
+      $('storyPic').style.backgroundImage = u ? `url("${new URL(u, location.href).href}")` : '';
+      $('storyText').textContent = pages[i].text;
+      $('storyDots').innerHTML = pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+      $('storyNext').textContent = i === pages.length - 1 ? '시작! ▶' : '다음 ▶';
+    };
+    const finish = () => { $('storyNext').onclick = null; $('storySkip').onclick = null; done(); };
+    $('storyNext').onclick = () => { sfx('click'); if (++i >= pages.length) finish(); else draw(); };
+    $('storySkip').onclick = () => { sfx('click'); finish(); };
+    draw();
+  }
+
+  // ---------- 지도 ----------
+  let selMap: number | null = null;
+  function openMap() {
+    show('map');
+    renderMap();
+    const n = nextMap() ?? 1;
+    const card = $('maps').querySelector<HTMLElement>(`[data-map="${n}"]`);
+    card?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+  function renderMap() {
+    $('mCoins').textContent = coinsHtml();
+    $('mHero').innerHTML = `<img src="${fullUrl(hero)}" alt="" />${esc(heroName(hero))}`;
+    const box = $('maps');
+    box.innerHTML = MAPS.map((m: MapDef) => {
+      const n = m.id;
+      const open = mapOpen(info, n);
+      const done = info.cleared.includes(n);
+      const b = info.best[String(n)];
+      const look = themeOf(m.theme);
+      const isNext = open && !done;
+      const boss = m.bosses.map(id => BOSSES[id]?.name ?? id).join(' · ');
+      return `<button type="button" class="mapcard${open ? '' : ' locked'}${done ? ' clear' : ''}${isNext ? ' next' : ''}" data-map="${n}" style="--band:${look.band}">
+        <span class="mpic" style="background-image:url('${regionUrl(look.bg)}')"><span class="mnum">${n}</span>${done ? '<span class="mdone">깸</span>' : ''}
+          <img class="mz" src="${fullUrl(MAP_ZODIAC[n - 1])}" alt="" />${open ? '' : `<span class="mlock">🔒 ${n - 1}맵을 깨면</span>`}</span>
+        <span class="mname">${esc(m.name)}</span>
+        <span class="mboss">👹 ${esc(boss)}</span>
+        <span class="mbest">${b?.ticks != null ? `⏱ ${fmtTime(b.ticks)} · ${fmt(b.score)}점` : open ? `⏳ 제한 ${Math.floor(m.limit / 60)}분${m.limit % 60 ? ` ${m.limit % 60}초` : ''}` : ''}</span>
+      </button>`;
+    }).join('');
+    box.querySelectorAll<HTMLButtonElement>('.mapcard').forEach(el => el.addEventListener('click', () => {
+      const n = Number(el.dataset.map);
+      if (!mapOpen(info, n)) { sfx('error'); toast(`${n - 1}. ${MAPS[n - 2].name}을(를) 먼저 깨요`); return; }
+      sfx('click');
+      selMap = n;
+      openSelect('map');
+    }));
+    $('mapTotal').textContent = `깬 맵 ${info.cleared.length} / ${MAPS.length} · 총점 ${fmt(info.total)}${info.totalRank ? ` · ${info.totalRank}위` : ''}`;
+  }
+  $('mapBack').addEventListener('click', () => { sfx('click'); show('title'); renderTitle(); });
+  $('mHero').addEventListener('click', () => { sfx('click'); selMap = null; openSelect('map'); });
+
+  // ---------- 캐릭터 고르기 ----------
+  let selFrom: Screen = 'title';
+  let selId = hero;
+  let prevLv = 1;
+  function openSelect(from: Screen) {
+    selFrom = from;
+    selId = hero;
+    prevLv = 1;
+    show('select');
+    renderSelect();
+  }
+  $('selBack').addEventListener('click', () => {
+    sfx('click');
+    if (selFrom === 'map') openMap();
+    else { show('title'); renderTitle(); }
+  });
+  function unlockText(id: string): string {
+    const u = CHARS[id as CharId].unlock;
+    if (u === 'buy') return '';
+    if (typeof u === 'number') return `🔒 ${u}. ${MAPS[u - 1].name}을(를) 깨면 함께해요`;
+    return '';
+  }
+  function renderSelect() {
+    $('sCoins').textContent = coinsHtml();
+    $('selTitle').textContent = selMap ? `${selMap}. ${MAPS[selMap - 1].name}` : '캐릭터 고르기';
+    $('charGrid').innerHTML = (CHAR_IDS as readonly string[]).map(id => {
+      const ok = available(id);
+      return `<button type="button" class="ch${id === selId ? ' sel' : ''}${id === hero ? ' cur' : ''}${ok ? '' : ' locked'}${id === 'cat' ? ' cat' : ''}" data-id="${id}">
+        <img src="${fullUrl(id)}" alt="" /><span>${esc(heroName(id))}</span>${ok ? '' : '<i class="lock">🔒</i>'}</button>`;
+    }).join('');
+    $('charGrid').querySelectorAll<HTMLButtonElement>('.ch').forEach(el => el.addEventListener('click', () => {
+      sfx('click');
+      selId = el.dataset.id!;
+      renderSelect();
+    }));
+    const c = CHARS[selId as CharId];
+    const ok = available(selId);
+    $('charText').innerHTML = `<div class="cname">${esc(heroName(selId))} <small>${esc(ANIMAL[selId] ?? '')} · ${esc(c.weapon)}</small></div>
+      <div class="cdesc"><span class="good">👍 ${esc(c.good)}</span><span class="bad">👎 ${esc(c.bad)}</span></div>
+      <div class="cdesc small">무기 구슬: 2단계 ${esc(c.lv2)} · 3단계 ${esc(c.lv3)}</div>`;
+    const act = $('charAct');
+    if (ok) {
+      act.innerHTML = selMap
+        ? `<button class="btn primary" id="goBtn" type="button">이 캐릭터로 출발! ▶</button>`
+        : `<button class="btn primary" id="pickBtn" type="button">${selId === hero ? '✓ 함께하는 중' : '이 캐릭터로 정하기'}</button>`;
+      act.querySelector('#goBtn')?.addEventListener('click', () => {
+        sfx('click');
+        setHero(selId);
+        enterLandscape();
+        void begin(selMap!, selId);
+      });
+      act.querySelector('#pickBtn')?.addEventListener('click', () => {
+        sfx('click');
+        setHero(selId);
+        renderSelect();
+        toast(`${heroName(selId)}와(과) 함께해요!`);
+      });
+    } else if (selId === 'cat') {
+      const have = catProg?.have ?? Math.min(info.cleared.length, info.catNeed);
+      const need = catProg?.need ?? info.catNeed;
+      const ready = have >= need;
+      act.innerHTML = `<p class="cdesc">${ready ? '' : `🔒 맵 ${need}개를 깨면 살 수 있어요 (${have}/${need})`}</p>
+        <button class="btn primary" id="buyBtn" type="button" ${ready ? '' : 'disabled'}>🐱 해피코인 80개로 함께하기</button>`;
+      act.querySelector('#buyBtn')?.addEventListener('click', () => void buyCat());
+    } else {
+      act.innerHTML = `<p class="cdesc">${esc(unlockText(selId))}</p>`;
+    }
+    $('lvTabs').querySelectorAll<HTMLButtonElement>('button').forEach(b => b.classList.toggle('sel', Number(b.dataset.lv) === prevLv));
+    startPreview(selId, prevLv);
+  }
+  $('lvTabs').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-lv]');
+    if (!b) return;
+    sfx('click');
+    prevLv = Number(b.dataset.lv);
+    $('lvTabs').querySelectorAll<HTMLButtonElement>('button').forEach(x => x.classList.toggle('sel', x === b));
+    startPreview(selId, prevLv);
+  });
+  function setHero(id: string) {
+    hero = id;
+    store.set(HERO_KEY, id);
+    preload([sideUrl(id)]);
+  }
+  async function buyCat() {
+    sfx('click');
+    let r: BuyCharacterResult;
+    try { r = await api.buyCat(); } catch { r = { ok: false, reason: 'error' }; }
+    if (r.ok) {
+      catOwned = true;
+      if (r.siaCoins != null) info.siaCoins = r.siaCoins;
+      setHero('cat');
+      sfx('yokaiLvUp');
+      toast('야옹이가 함께해요!');
+    } else {
+      toast(r.reason === 'coin' ? '해피코인이 모자라요' : r.reason === 'condition' ? '맵을 더 깨야 해요' : r.reason === 'owned' ? '이미 함께하고 있어요' : '사지 못했어요. 다시 해 주세요');
+      if (r.reason === 'owned') catOwned = true;
+    }
+    renderSelect();
+  }
+
+  // 미리 보기: 진짜 규칙으로 평평한 땅에서 공격만 (오른쪽으로 쏘다가 위로)
+  const PREVIEW_MAP: MapDef = {
+    id: 0, name: '미리 보기', theme: 'graveyard', region: 11, limit: 999, loot: '', bosses: ['dokkaebi'],
+    sections: [
+      [...Array(8).fill('.'.repeat(40)), '.....P........................K.........', '#'.repeat(40)],
+      [...Array(8).fill('.'.repeat(40)), '..........K.............................', '#'.repeat(40)],
+      [...Array(8).fill('.'.repeat(40)), 'R...................B..............D....', '#'.repeat(40)],
+    ],
+  };
+  let prev: { run: Run; char: string; raf: number; t0: number; acc: number; lv: number } | null = null;
+  function stopPreview() {
+    if (prev) cancelAnimationFrame(prev.raf);
+    prev = null;
+  }
+  function startPreview(char: string, lv: number) {
+    stopPreview();
+    let run: Run;
+    try { buildWorld(PREVIEW_MAP); run = createRun(PREVIEW_MAP, char as CharId, 1, { lv, god: true }); } catch { return; }
+    const p = { run, char, raf: 0, t0: performance.now(), acc: 0, lv };
+    prev = p;
+    const cv = $<HTMLCanvasElement>('prevCv');
+    const ctx = cv.getContext('2d')!;
+    heroArt(char);
+    const look = themeOf('graveyard');
+    const frame = (now: number) => {
+      if (prev !== p) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = cv.clientWidth || 300, H = cv.clientHeight || 170;
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      p.acc += Math.min(0.1, (now - p.t0) / 1000);
+      p.t0 = now;
+      while (p.acc >= 1 / TICKS_PER_SEC) {
+        p.acc -= 1 / TICKS_PER_SEC;
+        const t = p.run.s.t % 240;
+        const dirs = CHARS[char as CharId].dirs;
+        step(p.run, t < 150 ? IN_ATTACK : t < 200 && dirs ? IN_ATTACK | IN_UP : 0, null);
+        if (p.run.s.t > 2400 || p.run.s.result) { try { p.run = createRun(PREVIEW_MAP, char as CharId, 1, { lv: p.lv, god: true }); } catch { return; } }
+      }
+      const s = p.run.s;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, look.sky[0]); g.addColorStop(1, look.sky[1]);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      const k = H / 150;
+      const gy = H - 22;
+      ctx.fillStyle = look.top; ctx.fillRect(0, gy, W, 6);
+      ctx.fillStyle = look.fill; ctx.fillRect(0, gy + 6, W, H - gy);
+      ctx.fillStyle = '#2A1A10'; ctx.fillRect(0, gy, W, 2);
+      const hx = s.x / SUB, hy = s.y / SUB;
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (54 - hx * k), dpr * (gy - hy * k));
+      const L = CHARS[char as CharId].lv[s.lv - 1];
+      drawHero(ctx, heroArt(char), hx, hy, 54, s.atkT > 0 ? FRAME.attack : FRAME.idle, s.face);
+      for (const sh of s.shots) {
+        const sp = shotSpec(char as CharId, sh);
+        drawShotShape(ctx, char, sp.kind, sh.si, sh.tr === 1, sh.x / SUB, sh.y / SUB, sp.hw, sp.hh, sh.vx, sh.vy, sh.age, sh.lv);
+      }
+      if (s.melee && s.melee.t > 0 && L.melee) drawSwing(ctx, char, meleeBox(s, L.melee, s.melee.dir), 1 - s.melee.t / L.melee.active, s.face, s.melee.dir, s.lv, now / 1000);
+      p.raf = requestAnimationFrame(frame);
+    };
+    p.raf = requestAnimationFrame(frame);
+  }
+
+  // ---------- 도감 ----------
+  const foeMaps = new Map<string, number[]>();
+  for (const m of MAPS) {
+    try {
+      const w = buildWorld(m);
+      for (const f of w.foes) { const id = FOES[f.k].id; const l = foeMaps.get(id) ?? []; if (!l.includes(m.id)) l.push(m.id); foeMaps.set(id, l); }
+      for (const b of m.bosses) { const l = foeMaps.get('boss:' + b) ?? []; if (!l.includes(m.id)) l.push(m.id); foeMaps.set('boss:' + b, l); }
+    } catch { /* 맵 오류는 테스트가 잡는다 */ }
+  }
+  let codexSel = '';
+  let codexOff: (() => void) | null = null;
+  function openCodex() {
+    show('codex');
+    renderCodex();
+    codexOff?.();
+    codexOff = onArt(() => { if (screen === 'codex') paintCodex(); });
+  }
+  $('codexBack').addEventListener('click', () => { sfx('click'); codexOff?.(); codexOff = null; show('title'); renderTitle(); });
+  const codexItems = () => [
+    ...FOES.map(f => ({ key: f.id, id: f.id, boss: false, name: f.name })),
+    ...Object.values(BOSSES).map(b => ({ key: 'boss:' + b.id, id: b.id, boss: true, name: b.name })),
+  ];
+  const seen = (it: { id: string; boss: boolean }) => (it.boss ? info.codex.boss : info.codex.foe).includes(it.id);
+  function renderCodex() {
+    const items = codexItems();
+    const n = items.filter(seen).length;
+    $('codexCount').textContent = `📖 ${n} / ${items.length}`;
+    $('codexGrid').innerHTML = items.map(it => `<button type="button" class="cx${seen(it) ? '' : ' unseen'}${it.boss ? ' boss' : ''}${codexSel === it.key ? ' sel' : ''}" data-key="${it.key}">
+      <canvas width="96" height="96" data-id="${it.id}" data-boss="${it.boss ? 1 : 0}"></canvas><span>${seen(it) ? esc(it.name) : '???'}</span></button>`).join('');
+    $('codexGrid').querySelectorAll<HTMLButtonElement>('.cx').forEach(el => el.addEventListener('click', () => { sfx('click'); codexSel = el.dataset.key!; renderCodex(); }));
+    paintCodex();
+    const it = items.find(x => x.key === codexSel) ?? items.find(seen);
+    const box = $('codexInfo');
+    if (!it || !seen(it)) { box.innerHTML = `<p class="cdesc">${it ? '아직 만나지 못했어요' : '판에서 만난 요괴가 여기에 모여요'}</p>`; return; }
+    const maps = (foeMaps.get(it.key) ?? []).map(m => `${m}. ${MAPS[m - 1].name}`).join(', ');
+    if (it.boss) {
+      const b = BOSSES[it.id];
+      const kinds = [...new Set(b.patterns.map(p => ({ shoot: '쏘기', leap: '뛰어 찍기', charge: '돌진', rain: '떨어뜨리기', pillar: '기둥', wave: '충격파', summon: '부르기', sweep: '휘두르기' })[p.kind]))].join(' · ');
+      box.innerHTML = `<div class="cname">👑 ${esc(b.name)}</div><div class="cdesc">체력 ${b.hp} · ${fmt(b.score)}점${b.fly ? ' · 날아다님' : ''}</div>
+        <div class="cdesc small">공격: ${esc(kinds)}</div><div class="cdesc small">🗺️ ${esc(maps)}</div>`;
+    } else {
+      const f = FOES.find(x => x.id === it.id)!;
+      box.innerHTML = `<div class="cname">${esc(f.name)}</div><div class="cdesc">${esc(KIND_TEXT[f.kind] ?? '')}</div>
+        <div class="cdesc small">체력 ${f.hp} · ${fmt(f.score)}점</div><div class="cdesc small">🗺️ ${esc(maps || '—')}</div>`;
+    }
+  }
+  function paintCodex() {
+    $('codexGrid').querySelectorAll<HTMLCanvasElement>('canvas').forEach(cv => {
+      const ctx = cv.getContext('2d')!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const boss = cv.dataset.boss === '1';
+      const id = cv.dataset.id!;
+      const isSeen = (boss ? info.codex.boss : info.codex.foe).includes(id);
+      const h = boss ? 84 : (FOE_ART[id]?.sheet ? 74 : 60);
+      drawFoeIcon(ctx, id, boss, 48, 90, h, !isSeen);
+    });
+  }
+
+  // ---------- 랭킹 ----------
+  let rankTab: number | null = null;
+  async function openRank(map: number | null) {
+    rankTab = map;
+    const pop = openPop(`<h2>🏆 랭킹</h2>
+      <div class="ranktabs"><button type="button" data-m="0">전체 점수</button>${MAPS.map(m => `<button type="button" data-m="${m.id}">${m.id}</button>`).join('')}</div>
+      <div class="ranklist" id="rankList"><p class="wait">불러오는 중…</p></div>
+      <div class="popbtns">${opts.local ? '' : '<button class="btn" id="rkWorld" type="button">HAPPY WORLD 랭킹</button>'}<button class="btn primary" id="rkOk" type="button">닫기</button></div>`, 'dismiss rankpop');
+    pop.querySelector('#rkOk')!.addEventListener('click', closePop);
+    pop.querySelector('#rkWorld')?.addEventListener('click', () => { closePop(); void opts.openRanking(); });
+    pop.querySelectorAll<HTMLButtonElement>('.ranktabs button').forEach(b => b.addEventListener('click', () => { sfx('click'); void loadRank(Number(b.dataset.m) || null); }));
+    await loadRank(map);
+  }
+  async function loadRank(map: number | null) {
+    rankTab = map;
+    document.querySelectorAll<HTMLButtonElement>('.ranktabs button').forEach(b => b.classList.toggle('sel', (Number(b.dataset.m) || null) === map));
+    const list = document.getElementById('rankList');
+    if (!list) return;
+    list.innerHTML = '<p class="wait">불러오는 중…</p>';
+    let board: RankBoard;
+    try { board = await api.rankings(map, 50); } catch { if (rankTab === map) list.innerHTML = '<p class="wait">불러오지 못했어요</p>'; return; }
+    if (rankTab !== map) return;
+    const row = (r: RankBoard['rows'][number], me = false) => `<li class="${me ? 'me' : ''}"><b>${r.place}</b><span class="nm" data-nobrand>${esc(r.nickname)}</span>
+      ${map ? `<img src="${fullUrl(r.character ?? 'rat')}" alt="" /><em>${fmtTime(r.ticks ?? 0)}</em><small>💀${r.deaths ?? 0}</small>` : `<em>${fmt(r.score ?? 0)}</em><small>⛩️${r.maps ?? 0}</small>`}</li>`;
+    const title = map ? `${map}. ${MAPS[map - 1].name} — 가장 빨리 깬 순서` : '맵마다 최고 점수의 합';
+    list.innerHTML = `<p class="hint">${esc(title)}</p>${board.rows.length ? `<ol>${board.rows.map(r => row(r, !!board.mine && r.userId === board.mine.userId)).join('')}</ol>` : '<p class="wait">아직 기록이 없어요</p>'}
+      ${board.mine && !board.rows.some(r => r.userId === board.mine!.userId) ? `<ol class="mine">${row(board.mine, true)}</ol>` : ''}`;
+  }
+
+  // ---------- 판 ----------
+  let playing: { start: StartResult; map: number; char: string; play: Play; sent: boolean; hidden?: boolean } | null = null;
+  let starting = false;
+
+  async function begin(map: number, char: string): Promise<boolean> {
+    if (starting) return false;
+    starting = true;
+    let start: StartResult;
+    try {
+      start = await api.start(map, char);
+    } catch (e) {
+      starting = false;
+      const why = e instanceof ApiError ? e.message : '';
+      if (why === 'old rules') showOutdated();
+      else if (why === 'game closed') toast('지금은 문을 닫았어요');
+      else if (why === 'locked character' || why === 'bad character') { toast('아직 함께할 수 없는 캐릭터예요'); setHero('rat'); }
+      else if (why === 'locked map') toast('아직 열리지 않은 맵이에요');
+      else toast('시작하지 못했어요. 인터넷 연결을 확인해 주세요');
+      void refresh();
+      return false;
+    }
+    starting = false;
+    closePop();
+    const run = createRun(start.map, start.character as CharId, start.seed, DEV_RUN ? { god: DEV.god, lv: DEV.lv || undefined, cp: DEV.cp || undefined } : {});
+    show('play');
+    bgm('main');
+    const play = new Play(run, {
+      sfx, vibe,
+      onEnd: log => void ended(log),
+      onPause: () => pauseRun(),
+      onBoss: on => bgm(on ? 'boss' : 'main'),
+    });
+    play.speed = DEV.slow;
+    playing = { start, map: start.map, char: start.character, play, sent: false };
+    const def = MAPS[start.map - 1];
+    $('hStage').textContent = `${def.id}. ${def.name}`;
+    $('keyHint').classList.toggle('hidden', !matchMedia('(pointer: fine)').matches);
+    play.start();
+    if (opts.local) (window as unknown as { __yokai?: unknown }).__yokai = { feed: (log: string) => play.feed(log), run, play };
+    return true;
+  }
+
+  const reportOf = (p: NonNullable<typeof playing>, log: string): RunReport => {
+    const r = makeReport(p.start, log);
+    if (DEV_RUN) {
+      const s = p.play.run.s;
+      r.dev = { result: s.result === 'clear' ? 'clear' : 'fail', why: s.why, score: s.score, ticks: p.play.log.ticks, deaths: s.deaths, codex: codexOf(s) };
+    }
+    return r;
+  };
+
+  function pauseRun() {
+    const p = playing;
+    if (!p || p.play.paused || p.play.finished) return;
+    p.play.pause();
+    const pop = openPop(`<h2>잠깐 쉬어요</h2>
+      <div class="popbtns col"><button class="btn primary" id="pResume" type="button">계속하기 ▶</button>
+      <button class="btn" id="pRetry" type="button">처음부터 다시</button>
+      <div class="row"><button class="btn" id="pPad" type="button">🎮 조작</button><button class="btn" id="pSound" type="button">⚙️ 소리</button></div>
+      <button class="btn" id="pQuit" type="button">그만두기</button></div>
+      <p class="hint">그만두면 이 판은 실패로 기록돼요</p>`, 'pausepop');
+    pop.querySelector('#pResume')!.addEventListener('click', () => { sfx('click'); closePop(); p.play.start(); });
+    pop.querySelector('#pSound')!.addEventListener('click', () => openSound());
+    pop.querySelector('#pPad')!.addEventListener('click', () => openControls(() => pauseAgain()));
+    pop.querySelector('#pQuit')!.addEventListener('click', () => { sfx('click'); void giveUp(false); });
+    pop.querySelector('#pRetry')!.addEventListener('click', () => { sfx('click'); enterLandscape(); void giveUp(true); });
+  }
+  const pauseAgain = () => {
+    const p = playing;
+    if (p && p.play.paused && !p.play.finished) { p.play.start(); pauseRun(); }
+  };
+  $('pauseBtn').addEventListener('click', () => pauseRun());
+
+  async function giveUp(retry: boolean) {
+    const p = playing;
+    if (!p || p.sent) return;
+    const log = p.play.giveUp();
+    p.play.destroy();
+    p.sent = true;
+    document.querySelectorAll<HTMLButtonElement>('.pausepop button').forEach(b => { b.disabled = true; });
+    const res = await api.giveUp(reportOf(p, log)).catch(() => null);
+    applyResult(res, p.play.run.s);
+    playing = null;
+    if (retry) {
+      closePop();
+      if (await begin(p.map, p.char)) return;
+    }
+    closePop();
+    openMap();
+  }
+
+  addEventListener('pagehide', () => {
+    const p = playing;
+    if (!p || p.sent) return;
+    p.sent = true;
+    p.hidden = true;
+    const log = p.play.finished ? p.play.log.toString() : p.play.giveUp();
+    void (p.play.finished ? api.finish(reportOf(p, log)) : api.giveUp(reportOf(p, log))).catch(() => null);
+  });
+  addEventListener('pageshow', e => {
+    const p = playing;
+    if (!e.persisted || !p || !p.hidden) return;
+    p.play.destroy();
+    playing = null;
+    closePop();
+    openMap();
+    void refresh();
+  });
+
+  async function ended(log: string) {
+    const p = playing;
+    if (!p || p.sent) return;
+    p.sent = true;
+    const clear = p.play.run.s.result === 'clear';
+    bgm(clear ? 'win' : 'lose');
+    showEnd(p, undefined);
+    const res = await api.finish(reportOf(p, log)).catch(() => null);
+    applyResult(res, p.play.run.s);
+    if (playing === p) showEnd(p, res);
+  }
+
+  function applyResult(res: FinishResult | null | undefined, s: Parameters<typeof codexOf>[0]) {
+    if (!res || !res.verified) return;
+    info.cleared = res.cleared.length ? res.cleared : info.cleared;
+    info.total = res.total;
+    if (typeof res.siaCoins === 'number') info.siaCoins = res.siaCoins;
+    if (res.totalRank != null) info.totalRank = res.totalRank;
+    if (res.unlocked && !info.unlocked.includes(res.unlocked)) info.unlocked = [...info.unlocked, res.unlocked];
+    if (res.result === 'clear') {
+      const b = info.best[String(res.map)] ?? { ticks: null, deaths: 0, character: null, score: 0 };
+      if (res.bestTicks != null) b.ticks = res.bestTicks;
+      b.score = Math.max(b.score, res.bestScore);
+      info.best[String(res.map)] = b;
+    }
+    {
+      const cx = codexOf(s);
+      info.codex = { foe: [...new Set([...info.codex.foe, ...cx.foe])], boss: [...new Set([...info.codex.boss, ...cx.boss])] };
+    }
+  }
+
+  /** 결과 창 (res undefined = 서버 답 기다리는 중) */
+  function showEnd(p: NonNullable<typeof playing>, res: FinishResult | null | undefined) {
+    const s = p.play.run.s;
+    const clear = s.result === 'clear';
+    const def = MAPS[p.map - 1];
+    const notes: string[] = [];
+    if (res === undefined) notes.push('<span class="wait">기록 보내는 중…</span>');
+    else if (res === null) notes.push('<span class="bad">기록을 보내지 못했어요 — 나중에 다시 보내요</span>');
+    else if (!res.verified) notes.push(`<span class="bad">기록이 인정되지 않았어요 (${esc(res.reason ?? '')})</span>`);
+    else {
+      if (res.newBestTime) notes.push('<span class="tag">⏱ 새 최단 기록!</span>');
+      if (res.newBestScore) notes.push('<span class="tag">⭐ 새 최고 점수!</span>');
+      if (res.unlocked) notes.push(`<span class="tag pink">🎉 ${esc(heroName(res.unlocked))} 함께해요!</span>`);
+      if (res.coin) notes.push('<span class="coin">🪙 해피코인 +1</span>');
+      if (res.mapRank) notes.push(`<span>🏆 이 맵 ${res.mapRank}위</span>`);
+    }
+    const deathTxt = s.deaths ? `💀 ${s.deaths}번` : '💀 0번 (노 데스!)';
+    const body = clear
+      ? `<h2>🎉 ${def.id}. ${esc(def.name)} 깼다!</h2>
+        <div class="tally">
+          <div><span>걸린 시간</span><b>${fmtTime(p.play.log.ticks)}</b></div>
+          <div><span>쓰러진 횟수</span><b>${deathTxt}</b></div>
+          <div><span>물리친 요괴 · 보물</span><b>${fmt(s.score - s.timeBonus - s.noDeathBonus)}</b></div>
+          <div><span>남은 시간 보너스</span><b>+${fmt(s.timeBonus)}</b></div>
+          ${s.noDeathBonus ? `<div><span>노 데스 보너스</span><b>+${fmt(s.noDeathBonus)}</b></div>` : ''}
+          <div class="sum"><span>점수</span><b>${fmt(res?.verified ? res.score : s.score)}</b></div>
+        </div>`
+      : `<h2>${s.why === 'quit' ? '그만뒀어요' : '게임 오버'} <small>${def.id}. ${esc(def.name)}</small></h2>
+        <div class="tally">
+          <div><span>버틴 시간</span><b>${fmtTime(p.play.log.ticks)}</b></div>
+          <div><span>쓰러진 횟수</span><b>💀 ${s.deaths}번</b></div>
+          <div class="sum"><span>점수</span><b>${fmt(s.score)}</b></div>
+        </div><p class="hint">이어하기는 몇 번이든 — 목숨 3개로 맵 처음부터</p>`;
+    const last = p.map >= MAPS.length;
+    const btns = clear
+      ? `${last ? '<button class="btn primary" id="rEnding" type="button">🌕 엔딩 보기</button>' : `<button class="btn primary" id="rNext" type="button">다음 맵 ▶</button>`}
+         <button class="btn" id="rRetry" type="button">다시하기</button><button class="btn" id="rMap" type="button">🗺️ 지도</button><button class="btn" id="rHome" type="button">처음으로</button>`
+      : `<button class="btn primary" id="rRetry" type="button">이어하기 ▶</button><button class="btn" id="rMap" type="button">🗺️ 지도</button><button class="btn" id="rHome" type="button">처음으로</button>`;
+    const pop = openPop(`${body}<div class="notes">${notes.join('')}</div><div class="popbtns">${btns}</div>`, clear ? 'endpop win' : 'endpop');
+    const leave = () => { p.play.destroy(); if (playing === p) playing = null; };
+    pop.querySelector('#rRetry')?.addEventListener('click', () => { sfx('click'); enterLandscape(); leave(); void begin(p.map, p.char).then(ok => { if (!ok) openMap(); }); });
+    pop.querySelector('#rNext')?.addEventListener('click', () => {
+      sfx('click');
+      const n = p.map + 1;
+      if (!mapOpen(info, n)) {
+        toast('기록을 보내는 중이에요 — 잠시만요');
+        void api.flush().catch(() => null).then(() => refresh()).then(() => {
+          if (!mapOpen(info, n)) toast('기록을 아직 못 보냈어요 — 지도에서 다시 해 보세요');
+        });
+        return;
+      }
+      leave();
+      closePop();
+      selMap = n;
+      openSelect('map');
+    });
+    pop.querySelector('#rMap')?.addEventListener('click', () => { sfx('click'); leave(); closePop(); openMap(); });
+    pop.querySelector('#rHome')?.addEventListener('click', () => { sfx('click'); leave(); closePop(); show('title'); renderTitle(); });
+    pop.querySelector('#rEnding')?.addEventListener('click', () => { sfx('click'); leave(); closePop(); openStory(ENDING, () => { show('title'); renderTitle(); }); });
+    if (res && clear && res.newClear && unlockOfMap(p.map)) preload([fullUrl(unlockOfMap(p.map)!)]);
+  }
+
+  async function refresh() {
+    try { info = await api.state(); } catch { /* 그대로 */ }
+    renderAll();
+  }
+  function renderAll() {
+    if (screen === 'title') renderTitle();
+    else if (screen === 'map') renderMap();
+    else if (screen === 'select') renderSelect();
+  }
+
+  // 시작 화면
+  show('title');
+  renderTitle();
+  if (DEV.map) { selMap = DEV.map; void begin(DEV.map, hero); }
+}
