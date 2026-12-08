@@ -4,7 +4,7 @@
  * war_runs 에서 판(주인 · 아직 안 끝남 · 난이도 · 진영 · 씨앗)을 읽고 → 같은 규칙으로 처음부터 다시 돌려 (_shared/war/run.ts verifySolo)
  * 결과(이긴 진영 · 까닭 · 턴)를 정한 뒤 → war_finish_verified(service_role 만)로 별 · 기록 · 해피코인을 저장한다.
  * 기록이 판이 끝나기 전에 멈추면 항복(짐)으로 본다 — 항복도 이 함수로 보낸다 (해피코인 1개).
- * 출력: war_finish_verified 의 결과 + { regions, played, auto } (156_war.sql 맨 위 설명)
+ * 출력: war_finish_verified 의 결과 + { regions, played, auto } (156_war.sql 맨 위 설명). 결과의 missions = 하루 미션 (_shared/war/missions.ts, 안 센 판은 null)
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  *
  * 1:1 대전 (mode 'pvp'): { mode: 'pvp', rules, room: '<방 코드>:<판 번호>', log: DuelAct[] } (seed · players 를 보내도 쓰지 않는다)
@@ -12,13 +12,15 @@
  *   씨앗 · 두 사람은 war_pvp_matches 에서 읽고, 보낸 사람이 두 사람 중 하나여야 한다. _shared/war/duel.ts checkPvpReport 가
  *   기록을 처음부터 다시 돌려 이긴 진영을 정하고 war_pvp_report_verified(room, user, claim, turns) 로 보낸다
  *   (진 사람의 결과 · 두 사람이 같은 결과면 기록, 어긋나면 남기지 않음, 이긴 사람만 보냈으면 잠깐 기다렸다 기록).
- *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 해피코인을 받았는가), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
+ *   출력: { recorded, pending, disputed, winnerWins, gotCoin(부른 사람이 해피코인을 받았는가), missions(부른 사람의 하루 미션, 판이 기록됐을 때), winner(청 0 · 홍 1 · 무승부 -1), why, turns }.
+ *   하루 미션 통계는 두 사람 몫(p_stats [청, 홍])을 보내고, SQL 이 판이 기록될 때(_war_pvp_record) 두 사람 모두에게 더한다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { VerifyError, verifySolo } from '../_shared/war/run.ts';
 import { WAR_RULES_OK } from '../_shared/war/config.ts';
 import { PVP_ROOM, checkPvpReport } from '../_shared/war/duel.ts';
 import type { Difficulty, Side } from '../_shared/war/config.ts';
+import { missionStats } from '../_shared/war/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -65,13 +67,17 @@ Deno.serve(async (req) => {
       const c = checkPvpReport({ ...body, seed: m.seed, players: [m.blue, m.red] }, userId);
       if (!c.ok) return json({ error: c.error }, c.status);
       const info = { winner: c.result.winner, why: c.result.why, turns: c.turns };
-      const { data, error } = await sb.rpc('war_pvp_report_verified', { p_room: room, p_user: userId, p_claim: c.result.winner, p_turns: c.turns });
+      // 하루 미션: 두 사람(청 · 홍)의 통계. SQL 이 판이 기록될 때만 두 사람에게 더한다
+      const stats = [missionStats(c.result, 0, null), missionStats(c.result, 1, null)];
+      const { data, error } = await sb.rpc('war_pvp_report_verified', {
+        p_room: room, p_user: userId, p_claim: c.result.winner, p_turns: c.turns, p_stats: stats,
+      });
       if (error) {
         for (const w of ['bad result', 'no game', 'not joined']) if (error.message.includes(w)) return json({ error: w }, w === 'no game' ? 404 : w === 'not joined' ? 409 : 400);
         throw new Error(error.message);
       }
       const d = (data ?? {}) as Record<string, unknown>;
-      return json({ recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, ...info });
+      return json({ recorded: d.recorded === true, pending: d.pending === true, disputed: d.disputed === true, winnerWins: d.winnerWins ?? null, gotCoin: d.gotCoin === true, missions: d.missions ?? null, ...info });
     }
     // 규칙 6 으로 시작한 판(저장해 둔 판 · 배포 때 두던 탭)은 예전 AI 로 다시 돌린다 (run.ts verifySolo).
     // war_runs 에 판본을 따로 적지 않아 기기가 보낸 판본을 믿는다 (친목용: 조작 방지는 가볍게 — 6 을 골라도 예전 AI 와 싸우는 것뿐)
@@ -102,6 +108,8 @@ Deno.serve(async (req) => {
     const result = v.winner === -1 ? 'draw' : v.playerWon ? 'win' : 'lose';
     const { data, error } = await sb.rpc('war_finish_verified', {
       p_user: userId, p_run: runId, p_result: result, p_why: v.why, p_turns: v.turns, p_log: body.log,
+      // 하루 미션: 다시 돌린 판의 통계 (_shared/war/missions.ts)
+      p_stats: missionStats(v, v.side, v.difficulty),
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

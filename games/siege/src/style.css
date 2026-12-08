@@ -321,3 +321,16 @@ img{-webkit-user-drag:none}
   .seat.empty{min-height:140px}
 }
 @media (prefers-reduced-motion:reduce){.homeart img,.spin,.drum.ready,.timer.ot{animation:none!important}}
+
+/* 🎯 오늘의 미션 (shared/missions-ui.js 카드: 메인 오른쪽 · 결과 창) — 낮은 가로 화면에서는 작게, 넘치면 스크롤 */
+.homewrap .homemis{flex:none;width:min(290px,31vw);max-height:calc(100% - 8px);overflow:auto;margin:0}
+@media (max-width:900px){.homewrap:has(.homemis:not(.hidden)) .homeart{display:none}}
+@media (max-height:500px){
+  .homewrap .homemis{padding:4px 8px 6px}
+  .homemis .sia-missions .mhead b{font-size:15px}
+  .homemis .sia-missions ul{gap:3px;margin-top:3px}
+  .homemis .sia-missions .mrow,#resMissions .sia-missions .mrow{padding:2px 6px;row-gap:2px}
+  .homemis .sia-missions .mtext,#resMissions .sia-missions .mtext{font-size:12px}
+  .homemis .sia-missions .mfoot{font-size:11px;margin-top:3px}
+  #resMissions .sia-missions.compact{margin-top:4px;padding-top:4px}
+}

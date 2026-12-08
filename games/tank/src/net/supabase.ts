@@ -206,6 +206,7 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
         winner: typeof d.winner === 'number' ? d.winner : null,
         score: typeof d.score === 'number' ? d.score : undefined,
         best: typeof d.best === 'number' ? d.best : undefined,
+        missions: d.missions && typeof d.missions === 'object' ? d.missions : undefined,
       };
     },
     async getTargetRanking(): Promise<TargetEntry[]> {

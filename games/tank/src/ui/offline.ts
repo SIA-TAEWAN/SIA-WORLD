@@ -25,6 +25,7 @@ import { mapBgUrl } from './icons';
 import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
 import { lockBadge, lockNote, lockTitle } from './lock';
+import { fillResultMissions, mountMissionButton } from './missions';
 
 // ---------- 1. 처음 화면 ----------
 // 로그인하면 바로 대기실로 간다. 이 화면은 대기실에 못 들어갔을 때(서버 문제 등) 보인다.
@@ -106,6 +107,7 @@ export function showSetup() {
   );
 
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  mountMissionButton(root.querySelector('header.bar h2'), true);
 
   const renderTanks = () => {
     const rnd = state.tank === 'random';
@@ -503,10 +505,13 @@ export interface ResultActions {
 }
 
 /** record: AI 전 전적 기록 (반영되는 판일 때만. 무승부 판은 record.draw()) */
-export function showResult(s: MatchSummary, actions?: ResultActions, record: Promise<AiOutcome> | null = null) {
+export function showResult(s: MatchSummary, actions?: ResultActions, record: Promise<AiOutcome> | null = null): HTMLElement | null {
   const act: ResultActions = actions ?? { primary: '다시 하기', onPrimary: showSetup, secondary: '대기실로', onSecondary: () => nav.lobby() };
   music.keepResult(); // 판 끝의 승리·패배 곡을 결과 화면 동안 이어 간다
-  if (s.practice) return showTargetResult(s, act);
+  if (s.practice) {
+    showTargetResult(s, act);
+    return null;
+  }
   const winText = s.winner === -1 ? '무승부!' : `${TEAM_NAMES[s.winner]} 승리!`;
   const meWon = s.players.some((p) => p.team === s.winner && p.mine);
   const vsAi = true;
@@ -529,6 +534,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
       </table>
       ${awardsHtml(s)}
       </div>
+      <div class="res-missions hidden" id="res-mis"></div>
       <div class="actions ${act.secondary ? '' : 'one'}">
         <button class="btn big primary" id="again">${act.primary}</button>
         ${act.secondary ? `<button class="btn" id="home">${act.secondary}</button>` : ''}
@@ -547,7 +553,10 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
       // 무승부를 알리지 못했으면 다음 판 시작 전에 다시 알린다 (기기에 맡겨 둠)
       rec.textContent = s.winner === -1 && o.state === 'failed' ? '무승부를 서버에 알리지 못했어요 · 다음 판을 시작할 때 다시 알려요' : outcomeText(o);
       rec.classList.toggle('ok', o.state === 'saved');
+      // 하루 미션: 서버가 다시 돌려 센 판 (테스트 모드는 이 기기에서 판 요약으로)
+      fillResultMissions(root.querySelector<HTMLElement>('#res-mis'), o.state === 'saved' || o.state === 'limit' ? o.missions : undefined, s);
     });
   }
+  return root.querySelector<HTMLElement>('#res-mis');
 }
 

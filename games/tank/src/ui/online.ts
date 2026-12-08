@@ -24,6 +24,7 @@ import { isTankOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, type UnlockHooks } from './unlockBtn';
 import { lockBadge, lockNote, lockTitle } from './lock';
 import { showResult } from './offline';
+import { fillResultMissions, mountMissionButton } from './missions';
 
 let backend: Backend | null = null;
 let lobby: LobbySession | null = null;
@@ -237,6 +238,8 @@ function renderLobby(sess: LobbySession) {
     sfx.click();
     showManualModal();
   });
+  // 하루 미션 버튼 (게임 설명 옆)
+  mountMissionButton(root.querySelector('#manual'), true);
   $(root, '#rank').addEventListener('click', async () => {
     sfx.click();
     await refreshRanking();
@@ -825,6 +828,7 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       };
       const done = settle().catch(() => undefined);
       settling = done;
+      let resMis: HTMLElement | null = null;
       const finish = async () => {
         // 승패 · 해피코인은 서버가 정한다: 내가 본 턴 기록을 tank-finish 가 처음부터 다시 돌린다 (185_tank_verify.sql).
         // 중간에 받은 판 상태로 이어 와서 앞 기록이 없으면 올리지 못한다 (다른 사람 기기가 올린다)
@@ -845,6 +849,8 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
           if (typeof res.score === 'number') toast(`🎯 ${res.score}점 · 내 최고 ${res.best ?? res.score}점`);
           return;
         }
+        // 하루 미션: 이번 호출로 판이 주어졌으면 결과 화면에 (테스트 모드는 이 기기에서 판 요약으로)
+        if (!s.practice) fillResultMissions(resMis?.isConnected ? resMis : null, res.missions, s);
         if (res.disputed) return void toast('기기마다 결과가 달라 이번 판은 기록되지 않았어요');
         if (res.pending) return void toast('상대 기기의 결과를 기다리는 중이에요. 곧 전적에 반영돼요');
         // 내 전적 (승패가 난 판만 기록된다)
@@ -856,7 +862,7 @@ function startOnline(room: Room, game: OnlineGame | null, resume?: Parameters<ty
       online = null;
       closeGame();
       state.shop[0] = [];
-      showResult(s, {
+      resMis = showResult(s, {
         primary: '게임방으로',
         onPrimary: () => backToRoom(room.id),
       });

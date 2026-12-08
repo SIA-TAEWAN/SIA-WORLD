@@ -2,7 +2,9 @@
  * 20261208022333_siege.sql 을 실제 Postgres(PGlite)에서 돌려 본다: 모든 마이그레이션을 차례로 올린 뒤
  * siege_state · siege_save_decks · siege_level_up · siege_upgrade · siege_start (판 잠금 · 덱 · 고양이) ·
  * (siege-finish 가 하는 일: 규칙으로 다시 돌리기 → siege_finish_verified) · 별 · 엽전 · 처음 깸 · 영웅 해금 · 도감 · 지역 열림 ·
- * 1:1 open / join / siege_pvp_verified (처음 보고만 기록, Elo, 하루 엽전 한도) · 랭킹 뷰 · 고양이 조건 · 권한.
+ * 1:1 open / join / siege_pvp_verified (처음 보고만 기록, Elo, 하루 엽전 한도) · 랭킹 뷰 · 고양이 조건 · 권한 ·
+ * 하루 미션 (20261208070414_siege_missions.sql: 혼자하기 · 1:1 첫 보고에서 두 사람, 바로 그만둔 판 · 나중 보고는 안 셈;
+ * _mission_const 에 'siege' 줄이 아직 없으면 이 검사 안에서만 덧붙인다).
  *
  *   npm run pgcheck -- <pg 폴더> [마이그레이션 폴더]
  *   <pg 폴더> = @electric-sql/pglite ≥ 0.4 를 설치한 폴더 (npm i @electric-sql/pglite@0.4)
@@ -14,6 +16,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ECON, HERO, SIEGE_RULES, SiegeAi, createSim, playAi, replay, soloCoins, stepSim, type Input, type MatchConfig, type Side,
 } from '../src/rules.ts';
+import { missionConst } from '../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, missionStats } from '../../../supabase/functions/_shared/siege/missions.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2).filter((a) => a !== '--');
@@ -325,6 +329,42 @@ ok(pr.length === 2 && pr.every((r) => typeof r.tier === 'string' && r.top_heroes
 ok(!pr.some((r) => r.user_id === c), '친구 대전만 한 사람은 대전 랭킹에 없음');
 ok((await db.query(`select public._siege_tier(899)->>'name' a, public._siege_tier(900)->>'name' b, public._siege_tier(1450)->>'name' c, public._siege_tier(-50)->>'name' d`)).rows
   .every((r: Row) => r.a === '나무' && r.b === '돌' && r.c === '용' && r.d === '나무'), '등급 경계');
+
+// ---- 하루 미션 ----
+if (!(await db.query(`select public._mission_const('siege') k`)).rows[0].k) {
+  ok((await svc('select public.siege_pvp_verified($1, $2, null, null) r', [op.match, a])).ok?.missions == null, "미션 표가 없으면 미션만 건너뜀");
+  await db.exec(`alter function public._mission_const(text) rename to _mission_const_base;
+    create function public._mission_const(p text) returns jsonb language sql immutable as $$
+      select case when p = 'siege' then '${JSON.stringify(missionConst(MISSIONS))}'::jsonb else public._mission_const_base(p) end $$;`);
+}
+const runsOf = async (u: string) => Number((await db.query(`select coalesce((stats->>'runs')::int, 0) n from public.game_missions where user_id = $1 and game = 'siege'`, [u])).rows[0]?.n ?? 0);
+{
+  const s = await start(c, '1-1');
+  const cfg: MatchConfig = { mode: 'solo', seed: s.ok.seed, stage: '1-1', decks: [D0, []], levels: s.ok.levels, upgrades: s.ok.upgrades };
+  const ins = botInputs(cfg);
+  const out = replay(cfg, ins);
+  await backdate(s.ok.run);
+  const r = (await svc('select public.siege_finish_verified($1, $2, $3) r', [s.ok.run, { winner: out.winner, ticks: out.ticks, stars: out.stars }, missionStats(out, 0, 'solo')])).ok;
+  ok(r?.missions?.list?.length === 3 && (await runsOf(c)) === 1, '혼자하기 판 → 미션 (판 1)');
+  const q = await start(c, '1-1');
+  const qr = (await svc('select public.siege_finish_verified($1, $2, $3) r', [q.ok.run, { winner: 1, ticks: 10, stars: 0, quitBy: 0 }, { runs: 1 }])).ok;
+  ok(qr && qr.missions == null && (await runsOf(c)) === 1, '바로 그만둔 판은 미션 안 셈');
+  const mt = (await call(c, `select public.mission_today('siege') r`)).ok;
+  ok(mt?.list?.length === 3, "mission_today('siege')");
+}
+{
+  const [ra0, rc0] = [await runsOf(a), await runsOf(c)];
+  const m = (await call(a, `select public.siege_pvp_open($1, 'friend') r`, [c])).ok;
+  await call(c, 'select public.siege_pvp_join($1) r', [m.match]);
+  const cfg: MatchConfig = { mode: 'pvp', seed: m.seed, decks: [D0, D1] };
+  const out = replay(cfg, botInputs(cfg, [0, 1]));
+  const st = [missionStats(out, 0, 'pvp'), missionStats(out, 1, 'pvp')];
+  const r1 = (await svc('select public.siege_pvp_verified($1, $2, $3, $4, $5) r', [m.match, c, { winner: out.winner }, [D0, D1], JSON.stringify(st)])).ok;
+  ok(r1?.recorded === true && r1?.missions?.list?.length === 3, '1:1 첫 보고 → 보고한 사람의 미션');
+  ok((await runsOf(a)) === ra0 + 1 && (await runsOf(c)) === rc0 + 1, '1:1 첫 보고에서 두 사람 모두 판 1');
+  const r2 = (await svc('select public.siege_pvp_verified($1, $2, $3, $4, $5) r', [m.match, a, { winner: out.winner }, [D0, D1], JSON.stringify(st)])).ok;
+  ok(r2?.recorded === false && r2?.missions == null && (await runsOf(a)) === ra0 + 1, '나중 보고는 다시 안 셈');
+}
 
 // 해피코인 기록
 const logs = (await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'siege'`)).rows[0].n;

@@ -49,7 +49,8 @@ async function start() {
     // 기록 불러오기(war_state)는 접속 인원 채널 들어가기와 동시에 (서버 왕복을 차례로 기다리지 않게). 정원이 차면 결과는 버린다
     const loaded = (async () => {
       const api = await getApi(LOCAL_MODE, user?.userId ?? null, { seed: LOCAL_SEED, coins: LOCAL_COINS, reset: LOCAL_RESET, cat: LOCAL_CAT, me: me.id });
-      return { api, info: await api.state() };
+      const [info, missions] = await Promise.all([api.state(), api.missions().catch(() => null)]);
+      return { api, info, missions };
     })();
     loaded.catch(() => { /* 아래 await 에서 처리 (정원이 차서 그냥 끝나도 처리 안 된 거절로 남지 않게) */ });
     if (user) {
@@ -60,13 +61,13 @@ async function start() {
         return;
       }
     }
-    const { api, info } = await loaded;
+    const { api, info, missions } = await loaded;
     boot.classList.add('hidden');
     document.getElementById('main')!.classList.remove('hidden');
     const meId = user?.userId ?? null;
     startApp({
       api, info, local: LOCAL_MODE, loadSound, tryScene: LOCAL_TRY, trySeed: LOCAL_SEED,
-      me,
+      me, missions,
       roomCode: cleanRoomCode(new URLSearchParams(location.search).get('room')) || null,
       openRanking: () => (meId ? openWorldRanking(meId) : Promise.resolve(false)),
     });
