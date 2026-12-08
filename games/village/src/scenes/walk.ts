@@ -61,3 +61,90 @@ export function faceLeft(b: WalkBody, faceL: boolean): boolean {
   if (b.spd < 6 || Math.abs(vx) < b.spd * 0.35) return faceL;
   return vx < 0;
 }
+
+/** 칸 하나 (칸 번호) */
+export interface Cell {
+  cx: number;
+  cy: number;
+}
+
+/**
+ * 건물 칸을 돌아가는 길 (칸 크기 cell 의 격자, 상하좌우 너비 우선 찾기 — 땅이 20×20 칸 이하라 가볍다).
+ * 돌려주는 것: 지나갈 점들 (칸 가운데, 마지막은 목적지 그대로). 곧게 가도 건물을 밟지 않는 점은 건너뛴다.
+ * 시작 칸은 막혀 있어도 된다 (방금 그 자리에 건물을 지었을 때 걸어 나온다). 못 가면 null.
+ */
+export function gridRoute(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  cell: number,
+  blocked: (cx: number, cy: number) => boolean,
+  bounds: { x0: number; y0: number; x1: number; y1: number },
+): { x: number; y: number }[] | null {
+  const c = (v: number) => Math.floor(v / cell);
+  const s: Cell = { cx: c(from.x), cy: c(from.y) };
+  const g: Cell = { cx: c(to.x), cy: c(to.y) };
+  if (blocked(g.cx, g.cy)) return null;
+  const inside = (cx: number, cy: number) => cx >= bounds.x0 && cx < bounds.x1 && cy >= bounds.y0 && cy < bounds.y1;
+  const free = (cx: number, cy: number) => inside(cx, cy) && !blocked(cx, cy);
+  // 곧게 가도 되나: 선을 따라 조금씩, 몸 너비(칸의 1/6)만큼 양옆도 빈 칸이어야
+  const clear = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(len / (cell / 8)));
+    const ox = len ? (-(b.y - a.y) / len) * (cell / 6) : 0;
+    const oy = len ? ((b.x - a.x) / len) * (cell / 6) : 0;
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n;
+      const y = a.y + ((b.y - a.y) * i) / n;
+      for (const k of [-1, 0, 1]) {
+        const px = x + ox * k;
+        const py = y + oy * k;
+        const pc = { cx: c(px), cy: c(py) };
+        // 시작 칸(막혔어도 걸어 나오는 중)은 봐주기
+        if (pc.cx === s.cx && pc.cy === s.cy) continue;
+        if (!free(pc.cx, pc.cy)) return false;
+      }
+    }
+    return true;
+  };
+  if (clear(from, to)) return [{ x: to.x, y: to.y }];
+  // 너비 우선 찾기 (상하좌우)
+  const key = (cx: number, cy: number) => cy * 1000 + cx;
+  const prev = new Map<number, number>([[key(s.cx, s.cy), -1]]);
+  const queue: Cell[] = [s];
+  let found = false;
+  for (let i = 0; i < queue.length && !found; i++) {
+    const q = queue[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { cx: q.cx + dx, cy: q.cy + dy };
+      const k = key(n.cx, n.cy);
+      if (prev.has(k) || !free(n.cx, n.cy)) continue;
+      prev.set(k, key(q.cx, q.cy));
+      if (n.cx === g.cx && n.cy === g.cy) {
+        found = true;
+        break;
+      }
+      queue.push(n);
+    }
+  }
+  if (!found && !(s.cx === g.cx && s.cy === g.cy)) return null;
+  // 거꾸로 따라가 칸 가운데 점들로
+  const cells: { x: number; y: number }[] = [];
+  for (let k = key(g.cx, g.cy); k !== key(s.cx, s.cy) && k !== -1; k = prev.get(k) ?? -1) {
+    cells.unshift({ x: ((k % 1000) + 0.5) * cell, y: (Math.floor(k / 1000) + 0.5) * cell });
+  }
+  // 마지막 칸 가운데 대신 목적지 (같은 칸이면 목적지만)
+  if (!cells.length) return [{ x: to.x, y: to.y }];
+  cells[cells.length - 1] = { x: to.x, y: to.y };
+  // 곧게 갈 수 있는 점은 건너뛴다
+  const out: { x: number; y: number }[] = [];
+  let at = from;
+  let i = 0;
+  while (i < cells.length) {
+    let j = cells.length - 1;
+    while (j > i && !clear(at, cells[j])) j--;
+    out.push(cells[j]);
+    at = cells[j];
+    i = j + 1;
+  }
+  return out;
+}

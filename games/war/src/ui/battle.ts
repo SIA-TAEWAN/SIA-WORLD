@@ -166,7 +166,31 @@ export class BattlePlay {
 
   resize = (): void => {
     this.view = fitCanvas(this.cv);
+    this.lifted = false;
   };
+
+  /**
+   * 가로 휴대폰처럼 낮은 화면에서는 960×540 이 높이에 꽉 차서 아래 줄(3번 줄) 병사가 오른쪽 아래 버튼(줄 ▲▼ · 모여 …) 밑에 깔린다.
+   * 맨 아래 줄 발밑(기병 줄 간격 포함)이 버튼 윗선보다 위에 오도록 세계를 위로 올린다 (위쪽 하늘은 HUD 밑).
+   * 버튼 아래로 드러난 곳은 땅 · 물을 이어 그린다. 그리기만 — 계산 · 입력은 그대로. 화면이 보일 때 한 번 잰다.
+   */
+  private lift(): void {
+    if (this.lifted) return;
+    if ($('battle').classList.contains('hidden')) return;
+    this.lifted = true;
+    let top = Infinity;
+    for (const el of document.querySelectorAll<HTMLElement>('#battle .units button, #bActs button')) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) top = Math.min(top, r.top);
+    }
+    if (!Number.isFinite(top)) return;
+    const v = this.view;
+    const need = v.oy + (laneY(3) + 3 * CAV_LANE_GAP + 4) * v.s - (top - 4);
+    if (need > 0) v.oy -= Math.min(need, 60);
+  }
+  private lifted = false;
+  /** 캔버스 아래 끝의 세계 y (위로 올렸으면 H 보다 크다) */
+  private Y1 = H;
 
   private banner(t: string, cls = ''): void {
     const el = $('bBanner');
@@ -588,13 +612,15 @@ export class BattlePlay {
     const ctx = this.ctx;
     const b = this.b;
     const terr = b.cfg.terrain;
+    this.lift();
     beginFrame(ctx, this.view, '#2A1A10');
     const ex = sideExtra(this.view);
     const X0 = -ex;
     const X1 = W + ex;
+    const Y1 = (this.Y1 = Math.max(H, (this.view.ch - this.view.oy) / this.view.s));
     ctx.save();
     ctx.beginPath();
-    ctx.rect(X0, 0, X1 - X0, H);
+    ctx.rect(X0, 0, X1 - X0, Y1);
     ctx.clip();
     // 내가 팀 1 이면 좌우를 뒤집어 그린다 (내 군대가 왼쪽)
     if (this.my === 1) {
@@ -602,17 +628,17 @@ export class BattlePlay {
       ctx.scale(-1, 1);
     }
     // 지역 배경: 그림 아래 맨땅 띠가 땅 줄(GROUND - 4)에서 시작한다
-    if (terr === 'river') drawBackdrop(ctx, 'river', RIVER_BG_GROUND, H, RIVER_BG_SHIFT, X0, X1);
-    else drawBackdrop(ctx, this.bg, GROUND - 4, H, 0, X0, X1);
+    if (terr === 'river') drawBackdrop(ctx, 'river', RIVER_BG_GROUND, H, RIVER_BG_SHIFT, X0, X1, undefined, Y1);
+    else drawBackdrop(ctx, this.bg, GROUND - 4, H, 0, X0, X1, undefined, Y1);
     const pic = backdropReady(this.bg);
     if (!pic) {
       // 그림이 없을 때: 코드 땅
       const gcol = terr === 'forest' ? ['#5FA772', '#4C8F5E'] : terr === 'mountain' ? ['#8FC56A', '#7AAE58'] : ['#8FD06A', '#76B957'];
-      const gg = ctx.createLinearGradient(0, GROUND - 10, 0, H);
+      const gg = ctx.createLinearGradient(0, GROUND - 10, 0, Y1);
       gg.addColorStop(0, gcol[0]);
       gg.addColorStop(1, gcol[1]);
       ctx.fillStyle = gg;
-      ctx.fillRect(X0, GROUND - 4, X1 - X0, H - GROUND + 4);
+      ctx.fillRect(X0, GROUND - 4, X1 - X0, Y1 - GROUND + 4);
     }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
@@ -620,7 +646,7 @@ export class BattlePlay {
     const turf = soil ? img(propUrl('grass-edge')) : null;
     if (terr === 'mountain') {
       // 가운데 언덕 (계산과 같은 높이) — SpriteCook 흙 무늬 (화면 아래까지), 없으면 그림 맨땅 띠 색
-      const below = soil ? H : GROUND + 70;
+      const below = soil ? Y1 : GROUND + 70;
       ctx.fillStyle = soil ?? (pic ? bgGround('mountain') : '#A7C76A');
       ctx.beginPath();
       ctx.moveTo(X0, below);
@@ -632,7 +658,7 @@ export class BattlePlay {
       ctx.fill();
       if (soil) {
         // 아래로 갈수록 살짝 어둡게 (병사 발밑이 떠 보이지 않게)
-        const sh = ctx.createLinearGradient(0, GROUND - 90, 0, H);
+        const sh = ctx.createLinearGradient(0, GROUND - 90, 0, Y1);
         sh.addColorStop(0, 'rgba(90,60,30,0)');
         sh.addColorStop(1, 'rgba(90,60,30,.22)');
         ctx.fillStyle = sh;
@@ -827,14 +853,15 @@ export class BattlePlay {
       ctx.fillStyle = g;
       ctx.fill();
     };
-    water(L, wy, R, H, 20);
+    const Y1 = this.Y1;
+    water(L, wy, R, Y1, 20);
     ctx.strokeStyle = pic ? 'rgba(42,26,16,.55)' : INK;
     ctx.lineWidth = pic ? 2 : 3;
     ctx.beginPath();
     ctx.moveTo(L, wy);
-    ctx.lineTo(L - 20, H);
+    ctx.lineTo(L - 20, Y1);
     ctx.moveTo(R, wy);
-    ctx.lineTo(R + 20, H);
+    ctx.lineTo(R + 20, Y1);
     ctx.stroke();
     // 물결 (그림 물결처럼 흰 줄)
     const ripples = (x0: number, x1: number, y0: number, y1: number, n: number) => {
@@ -851,7 +878,7 @@ export class BattlePlay {
       }
       ctx.lineCap = 'butt';
     };
-    if (!wpat) ripples(L, R, wy + 6, H - 4, pic ? 4 : 8);
+    if (!wpat) ripples(L, R, wy + 6, Y1 - 4, pic ? 4 : 8);
     // 다리 판: 줄 4개(GROUND+12 ~ +60)를 덮는다. 색은 그림 다리 나무 (윗면 #CCA472 · 옆 #876646)
     const y0 = GROUND + 2;
     const y1 = GROUND + 66;

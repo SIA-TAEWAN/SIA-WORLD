@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAR_IDS, MAPS, VerifyError, YOKAI_RULES, verifyRun, type EndWhy, type VerifiedRun } from '../rules.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, missionStats } from '../../../../supabase/functions/_shared/yokai/missions.ts';
+
+export type { MissionView };
 
 /**
  * 시아요괴행 서버 통신 (20261208030521_yokai.sql · yokai-finish). 화면은 이 파일의 YokaiApi 만 쓴다.
@@ -14,6 +18,8 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.giveUp(report)              → FinishResult | null   그만둘 때: 그때까지의 기록 (서버는 실패로 본다)
  *                                      null = 보내지 못함 (기기에 보관했다가 다음 state() · finish() 때 다시 보낸다).
  *                                      서버가 거절하면 throw 하지 않고 { verified: false, reason } (보관하지 않는다).
+ *   api.missions()                  → MissionView  오늘의 미션 3개 + 내 진행 (mission_today('yokai'), 20261208070355_yokai_missions.sql).
+ *                                      보상은 yokai-finish 가 판을 받을 때 서버가 준다 (FinishResult.missions)
  *   api.rankings(map | null)        → { rows, mine, total }  map = 그 맵 최단 시간, null = 전체 점수 (맵마다 최고 점수 합)
  *   api.ownedCat() · catProgress() · buyCat()   (shared/characters.js, 고양이 = 3맵을 깨면 해피코인 80개)
  *
@@ -70,6 +76,8 @@ export interface FinishResult {
   siaCoins: number;
   mapRank: number | null;
   totalRank: number | null;
+  /** 하루 미션: 이 판까지 더한 오늘 진행 · 이 판으로 받은 코인 (안 센 판 · 옛 서버는 null) */
+  missions: MissionView | null;
 }
 export interface RankRow { place: number; userId: string; nickname: string; ticks?: number; deaths?: number; character?: string; score?: number; maps?: number; achievedAt: string | null }
 export interface RankBoard { rows: RankRow[]; mine: RankRow | null; total: number }
@@ -82,6 +90,7 @@ export interface YokaiApi {
   flush(): Promise<number>;
   pendingCount(): number;
   rankings(map: number | null, limit?: number): Promise<RankBoard>;
+  missions(): Promise<MissionView>;
   ownedCat(): Promise<boolean | null>;
   catProgress(): Promise<{ have: number; need: number } | null>;
   buyCat(): Promise<BuyCharacterResult>;
@@ -177,7 +186,7 @@ export function normalizeFinish(d: unknown): FinishResult {
     map: num(o.map), ticks: num(o.ticks), deaths: num(o.deaths), score: num(o.score), newBestTime: o.newBestTime === true, newBestScore: o.newBestScore === true,
     bestTicks: numOrNull(o.bestTicks), bestScore: num(o.bestScore), unlocked: typeof o.unlocked === 'string' ? o.unlocked : null,
     cleared: nums(o.cleared), newClear: o.newClear === true, total: num(o.total), coin: o.coin === true, siaCoins: num(o.siaCoins),
-    mapRank: numOrNull(o.mapRank), totalRank: numOrNull(o.totalRank),
+    mapRank: numOrNull(o.mapRank), totalRank: numOrNull(o.totalRank), missions: normalizeMissions(MISSIONS, o.missions),
     ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
   };
 }
@@ -293,6 +302,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     async rankings(map, limit = 100) {
       return normalizeBoard(map == null ? await call('yokai_total_ranking', { p_limit: limit }) : await call('yokai_map_ranking', { p_map: map, p_limit: limit }));
     },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'yokai' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async ownedCat() {
       const m = await loadCharacters();
       const list = await m.loadOwnedCharacters('yokai', true);
@@ -315,6 +329,8 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
 export interface LocalOptions { all?: boolean; coins?: number | null; reset?: boolean; now?: () => number }
 interface LocalRow {
   cleared: number[]; best: Record<string, MapBest>; codex: { foe: string[]; boss: string[] }; character: string; siaCoins: number; cat: boolean; plays: number;
+  /** 하루 미션 (서버 _mission_add 와 같은 셈) */
+  mis?: LocalMissions;
   runs: Record<string, { map: number; char: string; seed: number; at: number }>;
 }
 
@@ -342,7 +358,7 @@ export function createLocalApi(store: Store, key = 'siayokai:local', opts: Local
     const r = read();
     const run = r.runs[report.run];
     if (!run) return rejected('no run');
-    let v: Pick<VerifiedRun, 'result' | 'why' | 'score' | 'ticks' | 'deaths' | 'codex'>;
+    let v: Pick<VerifiedRun, 'result' | 'why' | 'score' | 'ticks' | 'deaths' | 'codex'> & Partial<Pick<VerifiedRun, 'kills' | 'treasure'>>;
     if (report.dev) v = report.dev;
     else {
       try {
@@ -372,12 +388,17 @@ export function createLocalApi(store: Store, key = 'siayokai:local', opts: Local
     r.plays++;
     const coin = v.ticks >= 900;
     if (coin) r.siaCoins++;
+    // 하루 미션 (개발용 판은 기기 결과라 요괴 · 보물 수는 0)
+    const m = localDay(r.mis, kstDay(now()));
+    const added = addRun(MISSIONS, m, missionStats({ kills: 0, treasure: 0, ...v }));
+    r.mis = m;
+    r.siaCoins += added.gain;
     write(r);
     const b = r.best[k];
     return {
       verified: true, result: v.result, why: v.why, map: run.map, ticks: v.ticks, deaths: v.deaths, score: v.score, newBestTime, newBestScore,
       bestTicks: b?.ticks ?? null, bestScore: b?.score ?? 0, unlocked: unlock, cleared: r.cleared.slice(), newClear, total: total(r), coin,
-      siaCoins: r.siaCoins, mapRank: b?.ticks != null ? 1 : null, totalRank: total(r) > 0 ? 1 : null,
+      siaCoins: r.siaCoins, mapRank: b?.ticks != null ? 1 : null, totalRank: total(r) > 0 ? 1 : null, missions: added.view,
     };
   };
   return {
@@ -411,6 +432,10 @@ export function createLocalApi(store: Store, key = 'siayokai:local', opts: Local
       const b = r.best[String(map)];
       const me: RankRow | null = b?.ticks != null ? { place: 1, userId: 'local', nickname: '나', ticks: b.ticks, deaths: b.deaths, character: b.character ?? 'rat', achievedAt: null } : null;
       return { rows: me ? [me] : [], mine: me, total: me ? 1 : 0 };
+    },
+    async missions() {
+      const m = localDay(read().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
     async ownedCat() { return read().cat; },
     async catProgress() { return { have: Math.min(3, read().cleared.length), need: 3 }; },

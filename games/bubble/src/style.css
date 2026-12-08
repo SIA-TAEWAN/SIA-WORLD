@@ -248,3 +248,10 @@ button{font:inherit;color:inherit}
   .room-row{min-height:44px}
 }
 
+
+/* 🎯 오늘의 미션 (알약 · 창 · 결과 칸 — 카드 모양은 shared/missions-ui.js) */
+.mispill{cursor:pointer;font-family:inherit;color:var(--ink)}
+.res-mis:empty{display:none}
+.res-mis{padding:4px 12px 8px}
+.res-mis .sia-missions.compact{margin-top:0;padding-top:4px;border-top:0}
+.misline{font-size:15px;color:var(--ink-soft);padding-top:4px;text-align:center}

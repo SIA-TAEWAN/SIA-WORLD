@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI_LEVEL, CHARS, CHAR_IDS, LEAGUE, STEP_TICKS, YOKAI, playerDef, unlockedByWins } from '../src/game/data.ts';
+import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, YOKAI, playerDef, unlockedByWins } from '../src/game/data.ts';
 import { NO_PAD, areaOf, clampOutfield, createMatch, giveBall, step, specialNow, type Match, type Pad } from '../src/game/sim.ts';
 import { leagueSetup } from '../src/game/setup.ts';
 
@@ -22,7 +22,7 @@ describe('데이터', () => {
   it('십이지 · 고양이 능력치 합은 모두 12, 걸음은 5~7', () => {
     for (const id of CHAR_IDS) {
       const s = CHARS[id].stats;
-      expect(s.pow + s.spd + s.cat + s.hp, id).toBe(12);
+      expect(s.pow + s.spd + s.cat + s.tuf, id).toBe(12);
       expect(CHARS[id].step).toBeGreaterThanOrEqual(5);
       expect(CHARS[id].step).toBeLessThanOrEqual(7);
     }
@@ -41,13 +41,21 @@ describe('데이터', () => {
 describe('구역', () => {
   it('코트 안은 내야, 밖은 상대 쪽 외야', () => {
     expect(areaOf(100, 100)).toEqual({ team: 0, out: false });
-    expect(areaOf(700, 100)).toEqual({ team: 1, out: false });
-    expect(areaOf(1250, 100)).toEqual({ team: 0, out: true });
+    expect(areaOf(COURT.mid + 100, 100)).toEqual({ team: 1, out: false });
+    expect(areaOf(COURT.w + 50, 100)).toEqual({ team: 0, out: true });
     expect(areaOf(-30, 100)).toEqual({ team: 1, out: true });
   });
   it('외야 선수는 상대 코트 안으로 못 들어간다', () => {
-    const [x, y] = clampOutfield(0, 900, 180);
-    expect(x > 1200 || y < 0 || y > 360).toBe(true);
+    const [x, y] = clampOutfield(0, COURT.mid + COURT.w / 4, COURT.h / 2);
+    expect(x > COURT.w || y < 0 || y > COURT.h).toBe(true);
+  });
+  it('처음 자리는 모두 자기 구역 안', () => {
+    const m = aiMatch(1);
+    for (const q of m.p) {
+      const a = areaOf(q.x, q.y);
+      if (q.slot < 3) expect(a, `${q.i}`).toEqual({ team: q.team, out: false });
+      else expect(a, `${q.i}`).toEqual({ team: q.team, out: true });
+    }
   });
 });
 
@@ -68,16 +76,47 @@ describe('경기', () => {
     run(b, [null, null], 3000);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
-  it('시간이 끝나면 남은 선수 · 체력으로 정하고, 같으면 연장', () => {
-    const m = aiMatch(3, 200);
+  it('시간이 끝나면 남은 선수 수로 정하고, 같으면 연장(서든 데스)', () => {
+    const m = aiMatch(3, 5);
     m.kick = 0;
-    // 아무도 못 움직이게 공을 계속 쥔 채로 두기는 어렵다 → 체력을 맞춰 둔다
-    const ev = [];
-    for (let i = 0; i < 400 && !m.overtime && !m.over; i++) {
-      for (const q of m.p) q.hp = q.max;
-      ev.push(...step(m, [null, null]));
+    for (let i = 0; i < 5; i++) step(m, [null, null]);
+    expect(m.overtime).toBe(true);
+    expect(m.over).toBeNull();
+    const n = aiMatch(3, 5);
+    n.kick = 0;
+    n.p[5].st = 'out';
+    for (let i = 0; i < 5; i++) step(n, [null, null]);
+    expect(n.over).toEqual({ winner: 0, why: 'time' });
+  });
+  it('한 번 맞으면 바로 탈락, 연장에서는 먼저 맞힌 쪽이 이긴다', () => {
+    for (const ot of [false, true]) {
+      const m = aiMatch(11);
+      m.kick = 0;
+      m.overtime = ot;
+      const ev = run(m, [null, null], 20000);
+      const hit = ev.find((e) => e.k === 'hit');
+      expect(hit).toBeTruthy();
+      if (hit?.k !== 'hit') continue;
+      expect(m.p[hit.p].st).toBe('out');
+      const i = ev.indexOf(hit);
+      expect(ev.slice(i, i + 3).some((e) => e.k === 'out' && e.p === hit.p)).toBe(true);
+      if (ot) expect(m.over).toEqual({ winner: m.p[hit.by].team, why: 'overtime' });
     }
-    expect(m.overtime || m.over).toBeTruthy();
+  });
+  it('던지기/받기 한 버튼: 공을 들었으면 던지기, 아니면 받기', () => {
+    const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    giveBall(m, 1);
+    const ev = step(m, [{ ...NO_PAD, act: true }, null]);
+    expect(ev.some((e) => e.k === 'throw' && e.p === 1)).toBe(true);
+    // 공이 없고 날아오는 공도 없으면 받기 = 숙이기
+    const n = createMatch(s);
+    n.kick = 0;
+    giveBall(n, 5);
+    n.ai[5].poss = n.ball.poss; n.ai[5].plan = 'pass'; n.ai[5].wait = 999;
+    step(n, [{ ...NO_PAD, act: true }, null]);
+    expect(n.p[n.ctrl[0]].st).toBe('duck');
   });
   it('달리다 정해진 걸음에 던지면 필살슛, 화면이 멈춘다', () => {
     const s = leagueSetup('easy', 1, { seed: 7, myTeam: team });
@@ -85,8 +124,8 @@ describe('경기', () => {
     m.kick = 0;
     giveBall(m, 1);
     const q = m.p[1];
-    q.x = 60;
-    q.y = 180;
+    q.x = 40;
+    q.y = COURT.h / 2;
     const at = playerDef(q.id).step * STEP_TICKS;
     step(m, [{ ...NO_PAD, run: true, dx: 1 }, null]);
     let ev: ReturnType<typeof step> = [];
@@ -105,11 +144,11 @@ describe('경기', () => {
     m.kick = 0;
     giveBall(m, 5);
     // 상대(팀 1) 선수가 던지고, 목표가 된 내 선수가 받기
-    m.p[5].x = 700;
-    m.p[5].y = 180;
-    m.p[1].x = 450;
-    m.p[1].y = 180;
-    m.p[0].y = 40; m.p[2].y = 320;
+    m.p[5].x = COURT.mid + 70;
+    m.p[5].y = COURT.h / 2;
+    m.p[1].x = COURT.mid - 80;
+    m.p[1].y = COURT.h / 2;
+    m.p[0].y = 20; m.p[2].y = COURT.h - 20;
     m.ai[5].poss = m.ball.poss;
     m.ai[5].plan = 'throw';
     m.ai[5].wait = 0;
@@ -125,5 +164,14 @@ describe('경기', () => {
       if (ev.some((e) => e.k === 'catch')) caught = true;
     }
     expect(caught).toBe(true);
+  });
+});
+
+describe('대전 조작 묶음', () => {
+  it('던지기/받기(act) 칸까지 8칸, 예전 7칸도 받는다', async () => {
+    const { packPad, unpackPad } = await import('../src/net/sync.ts');
+    expect(unpackPad(packPad(1, -1, [0, 0, 0, 0, 0, 3]))).toEqual({ dx: 1, dy: -1, counts: [0, 0, 0, 0, 0, 3] });
+    expect(unpackPad('0,0,1,0,0,0,0')?.counts).toEqual([1, 0, 0, 0, 0, 0]);
+    expect(unpackPad('0,0,1')).toBeNull();
   });
 });

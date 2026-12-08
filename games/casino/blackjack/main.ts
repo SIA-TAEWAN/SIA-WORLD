@@ -6,6 +6,7 @@ import { chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, t
 import type { BjPublic, BjResult, BjSummary } from '../../../supabase/functions/_shared/blackjack.ts';
 import { bjAddBet, bjClampBet, bjDayKey, bjDoubleBet, bjHint, bjLoad, bjRecord, bjSeenAdd, bjSeenLoad, bjStripHtml, nextStreak, streakCutin, type BjDay } from '../../lib/extras.ts';
 import { worldRoot } from '../../lib/world.ts';
+import { FX } from '../../lib/fx.ts';
 import { rewindBlackjack } from '../../../supabase/functions/_shared/blackjack-rewind.ts';
 
 type Ctx = TableCtx<BjPublic, Record<string, never>>;
@@ -189,8 +190,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
   autoStart: true,
   title: '블랙잭',
   manual: BLACKJACK_MANUAL,
-  // 한 장씩 게임하듯이 (내 차례가 끝난 뒤 AI·딜러 카드도 차례로)
-  dealGap: 450,
+  // 한 장씩 게임하듯이 (내 차례가 끝난 뒤 AI·딜러 카드도 차례로). 실제 값은 draw 가 판 단계마다 정한다
+  dealGap: FX.DEAL_GAP_SLOW,
   icon: '🃏',
   back: '#g=cards',
   backLabel: '카드·카지노',
@@ -206,6 +207,9 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
     // 세로 화면(휴대폰): 왼쪽 위 딜러 · 왼쪽 가운데 카드 더미 · 왼쪽 아래 나 · 오른쪽에 다른 사람 1·2·3
     const portrait = H > W * 1.15 || W < 520;
     const LW = W * 0.56;
+    // 펠트 안쪽 끝 (lib/cards.ts drawTable 과 같은 계산) — 이름패가 테두리 밖으로 나가지 않게
+    const feltIn = Math.max(6, Math.min(W, H) * 0.012) + Math.max(10, Math.min(W, H) * 0.025);
+    const feltBottom = H - feltIn - theme().SHAPE.depthPanel - 4;
     const n = Math.max(1, p?.seats.length ?? 4);
     const cols = portrait ? 1 : n;
     // 카드 크기 (가로 화면은 자리 수로, 세로 화면은 왼쪽 칸 너비로)
@@ -220,7 +224,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
     if (p.shoeRemaining) label(scene, shoe.x, shoe.y + cw * 0.72, `${p.shoeRemaining}장`, clamp(cw * 0.17, 11, 15));
     // 처음 나눠 줄 때는 빠르게, 그 뒤(다른 사람·딜러가 받는 카드)는 한 장씩 천천히
     const firstDeal = p.phase === 'play' && p.seats.every((s) => s.hands.every((h) => h.cards.length <= 2)) && p.dealer.cards.length <= 2;
-    ui.dealGap = firstDeal ? 300 : 650;
+    ui.dealGap = firstDeal ? FX.DEAL_GAP : FX.DEAL_GAP_SLOW;
 
     /** 글자는 그 카드들이 다 놓인 뒤에 보이게 (한 장씩 진행하는 느낌) */
     const showAfter = (obj: PhaserNS.GameObjects.Text, ms: number) => {
@@ -246,11 +250,13 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       const isTurn = p.turn?.seat === s.seat;
       const me = s.seat === t.mySeat;
       const k = clamp(scw / 80, 0.75, 1.15);
+      // 왼쪽 끝 이름패: 얼굴 원(반지름 19k)이 펠트 왼쪽 테두리 안에 들어오게
+      const tagX = tagLeft ? Math.max(30 * k, feltIn + 19 * k + 5) : x - 44 * k;
       t.anchor(`seat:${s.seat}`, x, y - scw * 0.75);
       // 베팅 칩은 이름패에서 칩 자리로 날아간다
-      t.anchor(`tag:${s.seat}`, tagLeft ? 30 * k : x - 44 * k, rowTop + rowH - 24 * k);
+      t.anchor(`tag:${s.seat}`, tagX, rowTop + rowH - 24 * k);
       t.anchor(`bet:${s.seat}`, x, y);
-      nameTag(scene, tagLeft ? 30 * k : x - 44 * k, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
+      nameTag(scene, tagX, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
         turn: isTurn || (p.phase === 'bet' && p.waitingBets.includes(s.seat) && (!me || t.myTurn)),
         me,
         size: k,
@@ -281,10 +287,12 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
             t.track(card, `mv:${key}`, { at: home, still: cl > 0, fromScale: was ? was / hcw : undefined, depth: 0 });
           }
         });
-        const tot = `${h.total}${h.soft && h.total <= 21 ? 's' : ''}`;
+        // 처음 두 장으로 21 (스플릿한 핸드는 아니다) = 블랙잭: 숫자 대신 이름으로 (끝난 뒤의 결과 꼬리표와 겹치지 않게 결과 전에만)
+        const natural = !h.fromSplit && h.cards.length === 2 && h.total === 21 && !h.result;
+        const tot = natural ? '블랙잭!' : `${h.total}${h.soft && h.total <= 21 ? 's' : ''}`;
         const res = h.result ? ` · ${RESULT[h.result]}${h.delta ? ` ${h.delta > 0 ? '+' : ''}${t.fmt(h.delta)}` : ''}` : '';
         const bad = h.result === 'lose' || h.result === 'bust';
-        const lt = label(scene, hx, y - hcw * 0.98, `${tot}${h.doubled ? ' ×2' : ''}${res}`, clamp(hcw * 0.22, 12, 22), bad ? tc('lose') : h.result === 'win' || h.result === 'blackjack' ? tc('primary') : tc('white'));
+        const lt = label(scene, hx, y - hcw * 0.98, `${tot}${h.doubled ? ' ×2' : ''}${res}`, clamp(hcw * 0.22, 12, 22), bad ? tc('lose') : natural || h.result === 'win' || h.result === 'blackjack' ? tc('primary') : tc('white'));
         // 결과는 딜러 카드까지 다 놓인 뒤에 (딜러를 나중에 그릴 수 있어 모아 두었다가 맨 끝에)
         pendingLabels.push({ lt, land, result: !!h.result });
         // 칩은 카드 오른쪽 (아래 이름패와 겹치지 않게)
@@ -319,7 +327,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       const RX0 = LW;
       const RW = W - LW;
       const top = 16;
-      const orowH = (H - top - 10) / Math.max(1, others.length);
+      // 맨 아래 칸의 이름패가 아래 테두리에 걸치지 않게 펠트 안쪽 끝까지만 나눈다
+      const orowH = (feltBottom - top) / Math.max(1, others.length);
       const ocw = clamp(Math.min(RW / 2.4, orowH / 2.7), 30, 70);
       others.forEach((s, j) => {
         const rowTop = top + orowH * j;
@@ -330,7 +339,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       if (meIdx >= 0) {
         const meCw = clamp(Math.min(LW / 2.6, H / 6.2), 44, 100);
         const meH = Math.min(H * 0.4, meCw * 2.25);
-        drawSeat(seats[meIdx], LW * 0.48, H - meH, meH, meCw, LW, true);
+        drawSeat(seats[meIdx], LW * 0.48, feltBottom - meH, meH, meCw, LW, true);
       }
       if (!dealerFirst) drawDealer();
       flushLabels();
@@ -396,6 +405,9 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
         return typeof ev.seat === 'number' ? { at: ev.seat, text: `${who} 스플릿!`, chips: { from: `tag:${ev.seat}`, to: `bet:${ev.seat}`, amount: Number(ev.bet) || 0 }, gap: 1000 } : null;
       case 'bust':
         return typeof ev.seat === 'number' ? { at: ev.seat, text: `${who} 버스트!`, sound: 'bust', after: true } : null;
+      case 'blackjack':
+        // 내 블랙잭은 컷인으로, 다른 사람 블랙잭은 그 자리 말풍선으로. 딜러도 블랙잭이면 무승부라 이펙트는 정산(result) 때만
+        return typeof ev.seat === 'number' && ev.seat !== t.mySeat ? { at: ev.seat, text: `${who} 블랙잭!`, sound: 'tick', gap: 700 } : null;
       case 'dealer_reveal':
         return { at: 'dealer', text: `딜러 ${ev.total}`, sound: 'flip', gap: 800, after: true };
       case 'dealer_hit':
@@ -413,8 +425,11 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
           const push = rs.length > 0 && rs.every((r) => r === 'push');
           return { at: ev.seat, text: push ? `${who} 무승부` : `${who} ±0`, gap: 500, after: true };
         }
+        // 내가 이긴 손: 칩이 닿을 때 별 · 색종이 (블랙잭으로 이겼으면 한 단계 크게)
+        const rs: unknown[] = Array.isArray(ev.results) ? ev.results : [];
+        const fx = ev.seat === t.mySeat ? (rs.includes('blackjack') ? 'big' : 'win') : undefined;
         return d > 0
-          ? { at: ev.seat, text: `${who} +${t.fmt(d)}`, chips: { from: 'dealer', to: ev.seat, amount: d }, sound: 'coin', gap: 600, after: true }
+          ? { at: ev.seat, text: `${who} +${t.fmt(d)}`, chips: { from: 'dealer', to: ev.seat, amount: d }, sound: 'coin', gap: 600, after: true, fx }
           : { at: ev.seat, text: `${who} ${t.fmt(d)}`, chips: { from: ev.seat, to: 'dealer', amount: -d }, gap: 600, after: true };
       }
       default:
@@ -432,6 +447,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
 
   // 블랙잭 이펙트는 그 카드가 보인 바로 뒤에 띄우고, 다 보인 뒤에 다음(칩 지급·회수)으로 넘어간다
   cutinHold: (ev) => ev.t === 'blackjack' || ev.t === 'dealer_blackjack',
+  // cutinFx 없음: 블랙잭 컷인은 딜러 확인 전이라 (딜러도 블랙잭이면 무승부), 더블다운 승리는 같은 정산 걸음이 이미 터뜨린다.
+  // 별 · 색종이는 내 정산 걸음(result)에서만 (블랙잭으로 이겼으면 'big')
 
   cutin(ev, t: Ctx) {
     if (ev.t === 'blackjack') return ev.seat === t.mySeat ? '블랙잭!' : null;

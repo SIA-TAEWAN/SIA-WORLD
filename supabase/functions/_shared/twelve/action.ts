@@ -39,6 +39,7 @@ import {
   type RunInit,
 } from './replay.ts';
 import { buy, claim, enhance, equip, scrap, sell, setLock, unequip } from './rules.ts';
+import { mapRunStats, towerFloorStats, type MissionStats } from './missions.ts';
 import { applyTowerFloor, beginTower, checkTowerFloor, checkTowerStart, endTower } from './tower.ts';
 import type { EnemyKind } from './data/enemies.ts';
 import type { HeroId } from './data/heroes.ts';
@@ -134,6 +135,8 @@ export interface ActResult {
   ticks?: number;
   /** _grant_sia_coin(user, 'twelve', ref) 로 줄 기록 번호 (SQL 이 준다 — 중복 · 15초 · 하루 한도는 SQL 안에서) */
   grants: string[];
+  /** 하루 미션 통계 (서버가 다시 돌린 판만 — missions.ts). twelve_commit 이 같은 저장에서 _mission_add('twelve') */
+  missions?: MissionStats;
 }
 type Action = (st: TwelveServerState, a: readonly unknown[]) => ActResult;
 const plain = (st: TwelveServerState): ActResult => ({ state: st, reply: 'state', grants: [] });
@@ -202,6 +205,7 @@ function finish(st: TwelveServerState, a: readonly unknown[]): ActResult {
   const map = mapOf(run.map);
   if (!map) throw new RuleError('bad map');
   let r: RunReport;
+  const verified = !!run.sim;
   if (run.sim) {
     const o = replayArg(a[1], run.sim);
     const from = pgInt(o.from);
@@ -238,7 +242,9 @@ function finish(st: TwelveServerState, a: readonly unknown[]): ActResult {
   run.exp = res.exp;
   run.coins = res.coins;
   run.report = { time: r.time, cleared: r.cleared, kills: r.kills, elites: r.elites, boss: r.boss, chest: r.chest, deaths: r.deaths, potions: potionGrid(r.potions) };
-  return { state: st, reply: 'result', result: { ...res, siaCoin: false, items: itemsOut(res.items) }, grants };
+  // 하루 미션: 서버가 입력을 다시 돌린 판만 (184 전 판은 기기가 보고한 숫자라 세지 않는다)
+  const missions = verified ? mapRunStats(r, res.stars) : undefined;
+  return { state: st, reply: 'result', result: { ...res, siaCoin: false, items: itemsOut(res.items) }, grants, missions };
 }
 
 /** 끝없는 탑 판 (판 번호가 맞아야) */
@@ -293,6 +299,7 @@ export const ACTIONS: Record<string, Action> = {
     let time: number | null;
     let used: unknown;
     let next: ReturnType<typeof towerNext> | null = null;
+    let missions: MissionStats | undefined;
     if (run.sim) {
       const o = replayArg(a[2], run.sim);
       // 예전 순서: 끝난 판 → 층 → (다시 돌려 본) 시간
@@ -304,6 +311,7 @@ export const ACTIONS: Record<string, Action> = {
       time = towerTime(run.played, s, floor);
       used = s.used.map((r) => [...r]);
       next = towerNext(s, floor);
+      missions = towerFloorStats(s, true);
     } else {
       time = intOrNull(a[2]);
       used = a[3] ?? undefined;
@@ -316,11 +324,12 @@ export const ACTIONS: Record<string, Action> = {
       run.sim.carry = next.carry;
     }
     const grants = floorKind(floor!) === 'boss' ? [`${run.id}:${floor}`] : [];
-    return { state: st, reply: 'result', result: { ...res, siaCoin: false, items: itemsOut(res.items) }, grants };
+    return { state: st, reply: 'result', result: { ...res, siaCoin: false, items: itemsOut(res.items) }, grants, missions };
   },
   tower_end: (st, a) => {
     const run = openTower(st, a[0]);
     let used: unknown = a[1] ?? undefined;
+    let missions: MissionStats | undefined;
     if (run.sim) {
       if (run.done) throw new RuleError('already finished');
       const o = replayArg(a[1], run.sim);
@@ -328,9 +337,11 @@ export const ACTIONS: Record<string, Action> = {
       const s = newTowerFloor(run.floor + 1, run.seed, run.sim.init, run.sim.stock, run.sim.carry);
       replayed(() => replayInto(s, decodeLog(o.log, REPLAY.floorTicks)));
       used = s.used.map((r) => [...r]);
+      // 마지막 층 (깨지 못한 층): 쓰러뜨린 요괴만 센다
+      missions = towerFloorStats(s, false);
     }
     why(endTower(st.profile, run, used));
-    return plain(st);
+    return { ...plain(st), missions };
   },
   tower_run: (st, a) => {
     // 읽기만 한다 (판 씨앗은 주지 않는다) — 끝난 판도 답한다 (그사이 다른 요청이 끝냈을 수 있다)
@@ -415,6 +426,8 @@ export interface Saved {
   tower?: string | null;
   /** 해피코인을 받았는지 */
   sia?: boolean;
+  /** 하루 미션 (이 동작이 미션 통계를 넘겼고 서버에 미션 표가 있을 때) */
+  missions?: unknown;
 }
 
 /** 화면에 줄 답 — 예전 RPC 가 돌려주던 모양 그대로 (판 씨앗은 start · tower_start 가 예전처럼 주는 것 말고는 없다) */
@@ -426,7 +439,13 @@ export function buildReply(r: ActResult, saved: Saved): unknown {
     const ids = saved.ids ?? {};
     const res = r.result ?? {};
     const items = (Array.isArray(res.items) ? res.items : []) as { id: string; base: string; box: boolean }[];
-    return { state: saved.state, result: { ...res, siaCoin: saved.sia === true, items: items.map((it) => ({ ...it, id: ids[it.id] ?? it.id })) } };
+    return {
+      state: saved.state,
+      result: {
+        ...res, siaCoin: saved.sia === true, items: items.map((it) => ({ ...it, id: ids[it.id] ?? it.id })),
+        ...(saved.missions !== undefined ? { missions: saved.missions } : {}),
+      },
+    };
   }
   return saved.state;
 }

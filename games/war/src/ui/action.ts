@@ -54,6 +54,11 @@ const WALK = 210;
 const DGROUND = 470;
 /** 요새 지키기: 땅의 적 사수 자리 (그리기만, 화면 x — 아래 양쪽 버튼에 가리지 않게 가운데) */
 const SHOOTERS = [250, 360, 470, 580];
+/** 요새 지키기: 땅의 적 사수 발 (그리기만 — 성벽 아래 흙길 앞쪽, 화면 아래 버튼보다 위에 오게) */
+const SHOOT_Y = DGROUND + 34;
+/** 화면 아래 버튼 윗선과 지켜야 할 땅 사이 여백 (CSS px) · 위로 올리는 최대 (CSS px) */
+const PAD_GAP = 4;
+const LIFT_MAX = 60;
 /** 달리기 run1 → run2 → run3 → run2 */
 const RUN = [SF.run1, SF.run2, SF.run3, SF.run2];
 type CarArt = 'train-passenger' | 'train-loco' | 'train-cargo';
@@ -178,12 +183,46 @@ export class ActionPlay {
 
   resize = (): void => {
     this.view = fitCanvas(this.cv);
+    this.lifted = false;
   };
+
+  /** 아래 버튼에 가리면 안 되는 가장 낮은 세계 y (병사 · 적의 발밑) */
+  private keepY(): number {
+    const kind = this.a.cfg.kind;
+    if (kind === 'fortdef') return SHOOT_Y + 2;
+    if (kind === 'fort') return FLOOR + 4;
+    return GROUND + 6;
+  }
+
+  /**
+   * 화면이 낮으면(가로 휴대폰) 960×540 이 높이에 꽉 차서 땅(열차 옆 흙길 · 성벽 아래 사수)이 아래 버튼 밑에 깔린다.
+   * 그만큼 세계를 위로 올린다 (위쪽 하늘은 HUD 밑이라 조금 잘려도 된다). 버튼 아래로 드러난 곳은 땅을 이어 그린다.
+   * 그리기만 — 계산과 입력은 그대로. 화면이 보이고 버튼 크기를 잴 수 있을 때 한 번.
+   */
+  private lift(): void {
+    if (this.lifted) return;
+    if ($('action').classList.contains('hidden')) return;
+    this.lifted = true;
+    let top = Infinity;
+    for (const id of ['aLeft', 'aRight', 'aDuck', 'aPunch', 'aJump']) {
+      const r = $(id).getBoundingClientRect();
+      if (r.height > 0) top = Math.min(top, r.top);
+    }
+    if (!Number.isFinite(top)) return; // 지켜보는 화면 (버튼 없음)
+    const v = this.view;
+    const need = v.oy + this.keepY() * v.s - (top - PAD_GAP);
+    if (need > 0) v.oy -= Math.min(need, LIFT_MAX);
+  }
+  private lifted = false;
+  /** 캔버스 아래 끝의 세계 y (위로 올렸으면 H 보다 크다) */
+  private Y1 = H;
 
   private banner(t: string, cls = ''): void {
     const el = $('aBanner');
     el.textContent = t;
     el.className = `banner on ${cls}`;
+    // 요새 지키기: 가운데 위(38 %)는 내 병사가 서는 성벽 윗길이라 글자를 성벽 한가운데로 내린다
+    el.style.top = this.a.cfg.kind === 'fortdef' ? '60%' : '';
   }
 
   private bits(): number {
@@ -392,13 +431,15 @@ export class ActionPlay {
 
   private draw(): void {
     const ctx = this.ctx;
+    this.lift();
     beginFrame(ctx, this.view);
     const ex = sideExtra(this.view);
     this.X0 = -ex;
     this.X1 = W + ex;
+    this.Y1 = Math.max(H, (this.view.ch - this.view.oy) / this.view.s);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(this.X0, 0, this.X1 - this.X0, H);
+    ctx.rect(this.X0, 0, this.X1 - this.X0, this.Y1);
     ctx.clip();
     const kind = this.a.cfg.kind;
     if (kind === 'fort') this.drawFort();
@@ -543,11 +584,11 @@ export class ActionPlay {
       const fh = 46;
       const fw = (floor.naturalWidth * fh) / floor.naturalHeight;
       ctx.fillStyle = '#73401E';
-      ctx.fillRect(this.X0, FLOOR + fh - 6, this.X1 - this.X0, H - FLOOR - fh + 6);
+      ctx.fillRect(this.X0, FLOOR + fh - 6, this.X1 - this.X0, this.Y1 - FLOOR - fh + 6);
       this.tiles(fw, (_i, x) => ctx.drawImage(floor, x, FLOOR - 3, fw + 0.6, fh));
     } else {
       ctx.fillStyle = '#8A6A4A';
-      ctx.fillRect(this.X0, FLOOR, this.X1 - this.X0, H - FLOOR);
+      ctx.fillRect(this.X0, FLOOR, this.X1 - this.X0, this.Y1 - FLOOR);
       ctx.fillStyle = '#A88560';
       for (let x = this.X0 - (this.cam % 40) - 40; x < this.X1; x += 40) ctx.fillRect(x, FLOOR + 6, 30, 8);
       ctx.strokeStyle = INK;
@@ -968,7 +1009,7 @@ export class ActionPlay {
     if (dirt && tuft && peb) {
       // SpriteCook 흙길 (좌우로 이어짐, 병사 발 = 밝은 윗면) + 땅과 같이 흐르는 풀 · 돌
       const top = RAIL + 20;
-      const k = (H - top + 6) / ART.dirt.h;
+      const k = (this.Y1 - top + 6) / ART.dirt.h;
       const tw = ART.dirt.w * k;
       for (let x = this.X0 - (((run % tw) + tw) % tw); x < this.X1; x += tw) ctx.drawImage(dirt, x, top, tw + 0.5, ART.dirt.h * k);
       const gap = 90;
@@ -982,9 +1023,9 @@ export class ActionPlay {
       return;
     }
     ctx.fillStyle = '#C9A877';
-    ctx.fillRect(this.X0, RAIL + 14, this.X1 - this.X0, H - RAIL - 14);
+    ctx.fillRect(this.X0, RAIL + 14, this.X1 - this.X0, this.Y1 - RAIL - 14);
     ctx.fillStyle = '#A9875A';
-    ctx.fillRect(this.X0, GROUND + 6, this.X1 - this.X0, H - GROUND - 6);
+    ctx.fillRect(this.X0, GROUND + 6, this.X1 - this.X0, this.Y1 - GROUND - 6);
     ctx.strokeStyle = 'rgba(42,26,16,.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1306,12 +1347,12 @@ export class ActionPlay {
     // 땅 (성벽 아래)
     const dirt = img(propUrl('dirt'));
     if (dirt) {
-      const k = (H - DGROUND + 6) / ART.dirt.h;
+      const k = (this.Y1 - DGROUND + 6) / ART.dirt.h;
       const tw = ART.dirt.w * k;
       this.tiles(tw, (_i, x) => ctx.drawImage(dirt, x, DGROUND - 6, tw + 0.5, ART.dirt.h * k));
     } else {
       ctx.fillStyle = '#A9875A';
-      ctx.fillRect(this.X0, DGROUND, this.X1 - this.X0, H - DGROUND);
+      ctx.fillRect(this.X0, DGROUND, this.X1 - this.X0, this.Y1 - DGROUND);
     }
     // 사다리 (벽에 기댐, 위 끝이 성가퀴 위로)
     const lad = img(propUrl('ladder'));
@@ -1398,10 +1439,10 @@ export class ActionPlay {
       const aim = aims.some((ax) => SHOOTERS.reduce((m, v) => (Math.abs(v - ax) < Math.abs(m - ax) ? v : m), SHOOTERS[0]) === sx0);
       const id = this.enemyZodiac(i + 3);
       const flip = sx > W / 2;
-      if (!aim) drawMusket(ctx, id, sx, H - 8, 58, flip, false);
-      drawSide(ctx, id, sx, H - 8, 58, aim ? SF.attack : SF.idle, flip);
-      drawBand(ctx, 1 - this.me, sx, H - 8, 58, flip);
-      if (aim) drawMusket(ctx, id, sx, H - 8, 58, flip, true);
+      if (!aim) drawMusket(ctx, id, sx, SHOOT_Y, 58, flip, false);
+      drawSide(ctx, id, sx, SHOOT_Y, 58, aim ? SF.attack : SF.idle, flip);
+      drawBand(ctx, 1 - this.me, sx, SHOOT_Y, 58, flip);
+      if (aim) drawMusket(ctx, id, sx, SHOOT_Y, 58, flip, true);
     });
     // 총알 자국
     this.shotFx = this.shotFx.filter((f) => this.time - f.t < 0.25);
@@ -1410,7 +1451,7 @@ export class ActionPlay {
       ctx.strokeStyle = `rgba(255,240,150,${1 - k})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(f.from, H - 40);
+      ctx.moveTo(f.from, SHOOT_Y - 32);
       ctx.lineTo(f.x - this.cam, WALK - 20);
       ctx.stroke();
     }

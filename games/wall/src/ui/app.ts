@@ -8,7 +8,10 @@ import {
   TURN_MS, breakable, clone, freeSides, play, reach, territory, type FirstOpt, type Move, type Options, type Seat, type State,
 } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { PER_DAY } from '../../../../supabase/functions/_shared/wall/server.ts';
-import { ApiError, reasonText, type Api } from '../net/api';
+import { ApiError, reasonText, recordMissions, type Api } from '../net/api';
+import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 import { loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { boardSvg, guideSvg, hitOf, logoSvg, type Marks } from './board';
 import { MY_FACE, avatar, oppFace, wireFaces, type Side } from './faces';
@@ -21,6 +24,29 @@ let api: Api;
 let user: WorldUser;
 let sound: SoundModule | null = null;
 const sfx = (name: string) => sound?.play(name);
+
+// ---------------- 오늘의 미션 ----------------
+
+const misText = (m: Pick<MissionRow, 'stat' | 'need'>) => rowText(MISSIONS, m);
+/** 오늘 미션 (홈 카드 · 결과 창 · 판 중 알림). 처음에 받지 못하면 카드를 숨긴다 */
+let mis: ReturnType<typeof createMissionStore>;
+function paintHomeMissions() {
+  const el = document.querySelector<HTMLElement>('.screen.home #homeMissions');
+  if (el) renderHomeMissions(el, mis.today(), misText);
+}
+/** 판 하나의 지금까지 통계 (판 중 알림용 — 세운 벽 · 부순 벽만. 판이 끝나야 늘어나는 값은 결과 창에서) */
+function liveStats(s: State, seat: Seat): Partial<MissionStats> {
+  let walls = 0;
+  let breaks = 0;
+  for (const p of s.log) {
+    if (p.s !== seat) continue;
+    const m = p.m.k === 'timeout' ? p.auto : p.m;
+    if (m?.k !== 'move') continue;
+    walls++;
+    if (typeof m.b === 'number') breaks++;
+  }
+  return { walls, breaks };
+}
 
 /** 지금 화면을 떠날 때 할 일 (타이머 끄기) */
 let cleanup: (() => void) | null = null;
@@ -69,6 +95,12 @@ export async function startApp(a: Api, u: WorldUser, first?: Promise<Reply>) {
   api = a;
   user = u;
   firstLobby = first;
+  mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: (day: string) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: paintHomeMissions,
+  });
+  void mis.refresh();
   wireFaces();
   loadSound().then((s) => {
     sound = s;
@@ -121,11 +153,13 @@ async function showHome() {
     <header class="top"><a class="btn small" href="${worldHome()}">🌏</a><span class="me" data-nobrand>${esc(user.nickname)}</span><button class="btn small" id="snd">⚙️</button></header>
     <div class="title">${logoSvg([MY_FACE, 'tiger'])}<h1>시아벽바둑</h1><p>말을 움직이고 벽을 세워 더 넓은 땅을 차지하세요</p></div>
     <div class="stats panel" id="stats"><span class="stats-msg">전적 불러오는 중…</span></div>
+    <div class="panel sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="main-btns"><button class="btn primary big" id="ai"><span>🤖 AI 대전</span><small>혼자서 연습 · 기록</small></button><button class="btn big" id="mk"><span>👥 방 만들기</span><small>친구와 1:1</small></button></div>
     <div class="panel rooms"><h3>열린 방 <small>누르면 들어가요</small></h3><ul id="rooms"><li class="empty">불러오는 중…</li></ul></div>
     <div class="panel guide"><h3>처음이면 이렇게!</h3>${guideSvg()}</div>
     <div class="sub-btns"><button class="btn small" id="rank">🏆 랭킹</button><button class="btn small" id="help">📖 규칙</button></div>
   </div>`, () => clearInterval(timer));
+  paintHomeMissions();
   $('#snd').addEventListener('click', () => sound?.openSoundSettings());
   $('#rank').addEventListener('click', () => void openWorldRanking(user.userId).then((ok) => !ok && toast('랭킹은 로그인하면 볼 수 있어요')));
   $('#help').addEventListener('click', showRules);
@@ -401,6 +435,12 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   let resultPending = false;
   /** 시간 경고 소리를 마지막으로 낸 초 */
   let tickedAt = -1;
+  /** 이 판이 미션에 들어가나 (AI 쉬움은 연습 — 기록하지 않는다) · 판 중 미션 알림 */
+  const counts = g.kind === 'pvp' || g.level !== 'easy';
+  const watch = createMissionWatch(MISSIONS, counts && g.status !== 'done' ? mis.today() : null, (m) => {
+    toast(`🎯 미션 달성! ${misText(m)}`);
+    sfx('coin');
+  });
 
   setScreen(`<div class="screen game">
     <div class="pbar theirs" id="pb-opp"></div>
@@ -583,6 +623,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
   function showStep() {
     paint();
     const s = st();
+    if (s) watch.update(liveStats(s, me));
     if (g.status === 'playing' && s.phase !== 'end' && s.turn !== lastTurn) {
       lastTurn = s.turn;
       banner(s.turn);
@@ -614,6 +655,11 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     }
     g = r.game;
     if (r.record) record = r.record;
+    const rm = recordMissions(r.record, api.me);
+    if (rm) {
+      mis.set(rm);
+      if (rm.gained) sfx('coin');
+    }
     if ((g.state?.ply ?? -1) !== before) {
       mode = { k: 'idle' };
       broken = null;
@@ -810,9 +856,25 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       <div class="big-score">${sideHtml(me, 'mine', '내 땅')}<span class="colon">:</span>${sideHtml(opp, 'theirs', '상대 땅')}</div>
       <div class="split" aria-hidden="true"><i class="mine" style="--w:${(r.score[me] / total) * 100}%"></i><i class="theirs" style="--w:${(r.score[opp] / total) * 100}%"></i></div>
       <p class="why">${why || '내 말만 있는 구역의 칸 수예요'}</p>${coin}${note}
+      <div id="resMis"></div>
       <div class="row"><button class="btn" id="home">홈으로</button><button class="btn primary" id="again">재대결</button></div>
       <button class="link" id="see">판 보기</button></div>`;
     app().appendChild(w);
+    // 오늘의 미션: 이 판을 기록한 답(record.missions)이 있으면 그것, 없으면(상대 기기가 기록함 · 아직 기록 전) 서버에서 다시 읽는다
+    const paintMis = (v: MissionView | null) => {
+      const el = w.querySelector<HTMLElement>('#resMis');
+      if (el) el.innerHTML = v ? missionsHtml(v, misText, { compact: true }) : '';
+    };
+    const own = recordMissions(record, api.me);
+    if (own) paintMis(own);
+    else if (counts) {
+      const today = mis.today();
+      paintMis(today ? { ...today, gained: 0, newly: [] } : null);
+      void mis.refresh().then(() => {
+        const v = mis.today();
+        if (v) paintMis({ ...v, gained: 0, newly: [] });
+      });
+    }
     w.querySelectorAll<HTMLElement>('.num').forEach(countUp);
     requestAnimationFrame(() => w.classList.add('show'));
     $('#res').classList.add('hidden');

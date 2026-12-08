@@ -31,6 +31,8 @@ import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { TABLE } from '../theme';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { missionStats } from '../../../../supabase/functions/_shared/charge/missions.ts';
+import { keepMissions, missionWatch, mountHomeMissions, resultMissionsHtml, setMissionFetcher } from './missions';
 
 /**
  * 메뉴·지역 지도·강화·게임 화면·결과 (PRD 10장).
@@ -171,6 +173,8 @@ function errText(e: unknown) {
 export async function boot(a: ChargeApi, user: WorldUser | null) {
   api = a;
   me = user;
+  // 🎯 오늘의 미션: 메인 카드 값 (못 받으면 카드를 숨긴다). 개발용 ?all=1 은 기록하지 않으므로 받지 않는다
+  if (!DEV_ALL) setMissionFetcher(() => api.missions());
   let store: Storage | null = null;
   try {
     store = localStorage;
@@ -323,11 +327,13 @@ export function showMain() {
       </div>
     </div>
     ${profile.endless ? `<p class="soft center light">끝없는 길 최고 기록 ${profile.endless.meters.toLocaleString()}m</p>` : ''}
+    <div class="card mis-card hidden" id="mis"></div>
     <div class="grow"></div>
     ${LOCAL_MODE ? '<p class="soft center light">테스트 모드: 기록은 이 기기에만 저장돼요</p>' : ''}`);
   // 메인은 내용이 길어 스크롤된다: 떠 있는 소리 버튼이 아래 '끝없는 길' 버튼을 덮지 않게, 위 그림 오른쪽 모서리에 붙여 내용과 함께 움직이게 한다
   const sb = app().querySelector<HTMLElement>(':scope > .sound-btn');
   if (sb) { sb.classList.add('on-hero'); root.appendChild(sb); }
+  mountHomeMissions(root.querySelector<HTMLElement>('#mis'));
   root.querySelectorAll<HTMLButtonElement>('.leader').forEach((b) =>
     b.addEventListener('click', () => {
       const id = b.dataset.id as LeaderId;
@@ -856,6 +862,11 @@ export async function startGame(stage: StageDef, endless: boolean) {
   let sent = false;
   /** 이번 판에서 도감에 새로 적힌 것 (결과 창에 알린다). 개발용 ?all=1 은 기록하지 않는다 */
   const newFoes: CodexId[] = [];
+  // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계 (서버 charge-finish 와 같은 셈)
+  const watch = missionWatch((text) => {
+    toast(`🎯 미션 달성! ${text}`, 2600);
+    play('coin');
+  });
   const [Phaser, { GameScene, H, W }] = mods;
   const scene = new GameScene();
   closeGame();
@@ -915,6 +926,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
         if (id && codex.add(id)) newFoes.push(id);
       },
       onFrame: (s: RunState) => {
+        if (!DEV_ALL) watch.update(missionStats(s, log.ticks, false));
         // 값이 바뀔 때만 DOM 을 고친다 (매 프레임 글자를 새로 넣으면 스타일 계산 · 공용 brand.js 의 MutationObserver 가 매번 돈다)
         const p = `${Math.round(progressOf(s) * 100)}%`;
         if (prog && p !== hud.prog) prog.style.width = hud.prog = p;
@@ -968,6 +980,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
       const wait = waitBox('기록 확인 중…');
       const out = await finish(run);
       wait.remove();
+      keepMissions(out?.result?.missions);
       if (endless) return showResult(run, true, out?.result ?? null, out?.note ?? null, newFoes);
       closeGame();
       showMain();
@@ -1027,6 +1040,7 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
       ${r && r.newLeaders.length ? `<div class="new-leaders">${r.newLeaders.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${leaderOf(id).nick} 대장이 합류했어요!</span>`).join('')}</div>` : ''}
       ${newFoes.length ? `<p class="new-foes"><span>📖 도감에 새로 적었어요</span>${newFoes.map((id) => `<i>${foeImg(codexEntry(id), true)}</i>`).join('')}</p>` : ''}
       ${daily ? '<p class="daily-place" hidden></p>' : ''}
+      ${resultMissionsHtml(r?.missions)}
       ${wantTops ? '<div class="tops-box wait"><span class="soft">🏅 최다 생존 대원</span><small class="tops"><em><u>&nbsp;</u></em></small></div>' : ''}
       ${note === 'kept' ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 2시간 안에 다시 들어오면 보내요</p>' : ''}
       ${note === 'unrecorded' ? '<p class="soft center">이번 판은 기록되지 않았어요</p>' : ''}
@@ -1039,6 +1053,7 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
       </div></div>`;
   app().appendChild(box);
   if (r?.newLeaders.length) play('newRecord');
+  else if (r?.missions?.gained) play('coin');
   // 이 스테이지 친구 기록: 방금 판이 반영되게 새로 받는다 (불러오기 실패는 자리만 둔 채 보이지 않게)
   const topsBox = box.querySelector<HTMLElement>('.tops-box');
   if (topsBox) {

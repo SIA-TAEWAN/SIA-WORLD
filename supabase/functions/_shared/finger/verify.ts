@@ -1,6 +1,7 @@
 import { ConfigError, buildConfig } from './config.ts';
+import { countEvents, missionStats, newCounts, type MissionStats } from './missions.ts';
 import { ALL_HERO_IDS, isHeroId, type HeroId, type UpgradeKey, type Upgrades } from './heroes.ts';
-import { MAX_TURNS, POWER_MAX, TOWER_TURNS, replayRun, type RunResult, type ShotInput } from './sim.ts';
+import { MAX_TURNS, POWER_MAX, TOWER_TURNS, replayRun, type RunResult, type ShotInput, type SimEvent } from './sim.ts';
 
 /**
  * 서버 다시 돌리기 (PRD "서버와 검증"). Edge Function finger-finish 와 테스트가 같은 함수를 부른다.
@@ -79,7 +80,7 @@ function snapUpgrades(snap: RunSnapshot): Upgrades {
  *  · 'bad mode' · 'bad stage' · 'bad party' 스냅숏이 틀림
  * 판이 끝나지 않은 결과(ended = false)는 '그만하기'로 끝낸 실패 판이다.
  */
-export function verifyRun(snap: RunSnapshot, inputs: unknown): RunResult {
+export function verifyRun(snap: RunSnapshot, inputs: unknown, onEvents?: (ev: SimEvent[]) => void): RunResult {
   if (!snap || (snap.mode !== 'normal' && snap.mode !== 'tower')) throw new VerifyError('bad mode');
   const tower = snap.mode === 'tower';
   if (!Array.isArray(snap.party) || !snap.party.every(isHeroId)) throw new VerifyError('bad party');
@@ -91,7 +92,17 @@ export function verifyRun(snap: RunSnapshot, inputs: unknown): RunResult {
     if (e instanceof ConfigError) throw new VerifyError(e.message === 'stage' ? 'bad stage' : 'bad party');
     throw e;
   }
-  const r = replayRun(cfg, list);
+  const r = replayRun(cfg, list, onEvents);
   if (r.extra > 0) throw new VerifyError('extra inputs');
   return r;
+}
+
+/**
+ * verifyRun + 하루 미션 통계 (missions.ts, 다시 돌리며 센 이벤트 + 결과). finger-finish · 테스트 모드가 쓴다.
+ * 서버에 온 판은 그만두기도 끝난 판이다 (ended = true)
+ */
+export function verifyRunStats(snap: RunSnapshot, inputs: unknown): { result: RunResult; stats: MissionStats } {
+  const c = newCounts();
+  const result = verifyRun(snap, inputs, (ev) => countEvents(c, ev));
+  return { result, stats: missionStats(result, c, true, snap.mode === 'tower') };
 }

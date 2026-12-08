@@ -6,6 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { act, memoryStore, ActError, type Reply, type Row, type Store } from '../../../../supabase/functions/_shared/wall/server.ts';
 import { TURN_MS } from '../../../../supabase/functions/_shared/wall/rules.ts';
 import { aiRng, decide } from '../../../../supabase/functions/_shared/wall/ai.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/wall/missions.ts';
 import { worldSupabase } from './world';
 
 const loc = typeof location === 'undefined' ? null : location;
@@ -29,6 +31,14 @@ export interface Api {
   listen(id: string, onPing: () => void, onReady?: () => void): () => void;
   /** 듣고 있는 판에 '바뀌었어요' 알리기 (보내기가 끝나면 풀린다 — 채널을 끊기 전에 기다릴 때) */
   ping(id: string): Promise<void>;
+  /** 오늘의 미션 + 내 진행 (mission_today('wall'), 20261207085547_puzzle_missions_cleanup.sql) */
+  missions(): Promise<MissionView>;
+}
+
+/** 기록 결과(record.missions[나])의 오늘 미션 — 이 판이 미션에 들어가지 않았으면 null */
+export function recordMissions(record: Record<string, unknown> | null | undefined, me: string): MissionView | null {
+  const m = record?.missions;
+  return m && typeof m === 'object' ? normalizeMissions(MISSIONS, (m as Record<string, unknown>)[me]) : null;
 }
 
 const FN_TIMEOUT_MS = 15_000;
@@ -71,6 +81,12 @@ export function createSupabaseApi(sb: SupabaseClient, me: string): Api {
       await channels.get(id)?.send({ type: 'broadcast', event: 'ping', payload: {} }).catch(() => undefined);
     },
     now: () => Math.floor(Date.now() + offset),
+    async missions() {
+      const { data, error } = await sb.rpc('mission_today', { p_game: 'wall' });
+      const m = error ? null : normalizeMissions(MISSIONS, data);
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async act(action, args = {}) {
       const ctrl = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -131,8 +147,16 @@ async function botStep(store: Store & { rows: Map<string, Row> }) {
 }
 
 /** 테스트 모드: 같은 server.ts 를 메모리 저장소로 */
-export function createLocalApi(name: string): Api {
-  const store = memoryStore(() => Date.now(), { local: name, bot: '봇 친구' });
+export function createLocalApi(name: string, keep: MissionKeep = browserKeep()): Api {
+  // 하루 미션: 이 기기에 저장 (서버 _mission_add 와 같은 셈 — addRun). 봇 자리는 세지 않는다
+  const loadMis = () => localDay(keep.load(), kstDay(Date.now()));
+  const store = memoryStore(() => Date.now(), { local: name, bot: '봇 친구' }, (u: string, st: MissionStats) => {
+    if (u !== 'local') return null;
+    const m = loadMis();
+    const { view } = addRun(MISSIONS, m, st);
+    keep.save(m);
+    return view;
+  });
   const bot = params.get('bot') === '1';
   /** ?lag=<ms>: 서버 왕복 시간 흉내 (기본 60ms) — 느린 연결에서 화면 반응을 시험 */
   const lag = Math.min(5000, Math.max(0, Number(params.get('lag') ?? 60) || 0));
@@ -142,6 +166,10 @@ export function createLocalApi(name: string): Api {
     listen: () => () => undefined,
     ping: async () => undefined,
     now: () => Date.now(),
+    async missions() {
+      const m = loadMis();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async act(action, args = {}) {
       await new Promise((r) => setTimeout(r, lag));
       try {
@@ -151,6 +179,29 @@ export function createLocalApi(name: string): Api {
         if (e instanceof ActError) throw new ApiError(e.message);
         throw e;
       }
+    },
+  };
+}
+
+/** 테스트 모드 미션 저장 */
+export interface MissionKeep {
+  load(): LocalMissions | null;
+  save(m: LocalMissions): void;
+}
+const MIS_KEY = 'siawall:local-missions';
+function browserKeep(): MissionKeep {
+  return {
+    load() {
+      try {
+        return JSON.parse(localStorage.getItem(MIS_KEY) ?? 'null') as LocalMissions | null;
+      } catch {
+        return null;
+      }
+    },
+    save(m) {
+      try {
+        localStorage.setItem(MIS_KEY, JSON.stringify(m));
+      } catch { /* 저장 못 해도 판은 그대로 */ }
     },
   };
 }

@@ -275,7 +275,7 @@ export class GameScene extends Phaser.Scene {
       for (let y = -120 + off; y < H; y += 120) g.fillRect(CX - 4, y, 8, 60);
     }
     // 화력 강화 중: 무리 아래가 노랗게 빛난다
-    if (s.t < s.powerUntil) g.fillStyle(COLOR.primary, 0.35 + 0.15 * Math.sin(now * 12)).fillEllipse(CX + s.x, CROWD_Y + 40, crowdRadius(s.troops) * 2 + 60, 130);
+    if (s.t < s.powerUntil) g.fillStyle(COLOR.primary, 0.35 + 0.15 * Math.sin(now * 12)).fillEllipse(this.crowdDrawX(), CROWD_Y + 40, crowdRadius(s.troops) * 2 + 60, 130);
 
     this.things.clear();
     this.seen.clear();
@@ -492,12 +492,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * 무리를 그리는 가운데 x (화면 좌표). 규칙(sim)은 무리 반지름(crowdRadius)만큼만 길 끝에서 띄우는데,
+   * 그림은 대장 몸 반 폭 · 가장자리 대원 몸 반 폭만큼 더 넓어서 길 끝에 붙으면 검은 테두리에 걸친다.
+   * 그만큼만 그림을 안쪽으로 당긴다 (규칙 위치는 그대로 — 그림만, 길 끝에서 최대 몇십 px)
+   */
+  private crowdDrawX(): number {
+    const s = this.run;
+    const R = crowdRadius(s.troops);
+    const leaderHalf = this.leaderImg ? this.leaderImg.displayWidth / 2 : 0;
+    const troopHalf = s.troops > 1 && this.crowd[0] ? this.crowd[0].displayWidth / 2 : 0;
+    const over = Math.max(0, leaderHalf - R, troopHalf) + 2;
+    const lim = ROAD_W / 2 - R - over;
+    return CX + (lim > 0 ? Phaser.Math.Clamp(s.x, -lim, lim) : s.x);
+  }
+
   private drawCrowd(now: number) {
     const s = this.run;
     const shown = Math.min(DRAW_MAX, Math.max(0, s.troops - 1));
     const R = crowdRadius(s.troops);
     const k = shown > 0 ? R / Math.sqrt(shown + 1.5) : 0;
-    const cx = CX + s.x;
+    const cx = this.crowdDrawX();
     const stunned = s.t < s.stunUntil;
     for (let i = 0; i < DRAW_MAX; i++) {
       const img = this.crowd[i];
@@ -576,7 +591,7 @@ export class GameScene extends Phaser.Scene {
       const b = this.bullets.find((o) => !o.visible);
       if (!b) return;
       const r = crowdRadius(s.troops) * 0.7;
-      const fromX = CX + s.x + (Math.random() * 2 - 1) * r;
+      const fromX = this.crowdDrawX() + (Math.random() * 2 - 1) * r;
       const toY = s.shot.kind === 'boss' ? this.sy(s.shot.z) - bossArt(s.boss.kind, s.stage.region).size / 2 : this.sy(s.shot.z) - 30;
       const toX = CX + s.shot.x + (Math.random() * 2 - 1) * 30;
       b.setPosition(fromX, CROWD_Y).setVisible(true).setAlpha(1);
@@ -607,7 +622,7 @@ export class GameScene extends Phaser.Scene {
     switch (e.type) {
       case 'gate': {
         const d = e.after - e.before;
-        this.float(`${d >= 0 ? '+' : ''}${d}`, CX + s.x, CROWD_Y - 110, d >= 0 ? TXT.skyMid : TXT.pink);
+        this.float(`${d >= 0 ? '+' : ''}${d}`, this.crowdDrawX(), CROWD_Y - 110, d >= 0 ? TXT.skyMid : TXT.pink);
         this.hooks.sound(d >= 0 ? 'boost' : 'logHit');
         break;
       }
@@ -633,19 +648,19 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'fire':
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x + 40, CROWD_Y - 90, TXT.pink, 34);
+          this.float(`-${e.lost}`, this.crowdDrawX() + 40, CROWD_Y - 90, TXT.pink, 34);
           this.hooks.sound('survHurt', { volume: 0.5 });
         }
         break;
       case 'clash':
-        for (let i = 0; i < 5; i++) this.pop(CX + s.x + (Math.random() * 2 - 1) * 80, CROWD_Y - 20 + Math.random() * 40, 110);
-        if (e.lost > 0) this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+        for (let i = 0; i < 5; i++) this.pop(this.crowdDrawX() + (Math.random() * 2 - 1) * 80, CROWD_Y - 20 + Math.random() * 40, 110);
+        if (e.lost > 0) this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
         this.cameras.main.shake(160, 0.006);
         this.hooks.sound('survHurt');
         break;
       case 'obstacle':
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+          this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
           this.cameras.main.shake(140, 0.008);
           this.hooks.sound('logHit');
         }
@@ -664,7 +679,7 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.012);
         for (const bd of e.bands) this.pop(CX + (bd[0] + bd[1]) / 2, CROWD_Y + 20, 220);
         if (e.lost > 0) {
-          this.float(`-${e.lost}`, CX + s.x, CROWD_Y - 110, TXT.pink);
+          this.float(`-${e.lost}`, this.crowdDrawX(), CROWD_Y - 110, TXT.pink);
           this.hooks.sound('survHurt');
         } else this.hooks.sound('slap', { volume: 0.5 });
         break;
@@ -672,15 +687,15 @@ export class GameScene extends Phaser.Scene {
         // 불길 피해는 조금씩 자주 나므로 모아서 0.5초마다 보여 준다
         this.burnLost += e.lost;
         if (this.burnLost > 0 && s.t - this.burnShown >= 0.5) {
-          this.float(`-${this.burnLost}`, CX + s.x + 40, CROWD_Y - 90, TXT.primaryDeep, 30);
+          this.float(`-${this.burnLost}`, this.crowdDrawX() + 40, CROWD_Y - 90, TXT.primaryDeep, 30);
           this.burnLost = 0;
           this.burnShown = s.t;
         }
         break;
       case 'lives':
         // 고양이 "아홉 목숨": 쓰러진 자리에서 다시 일어난다
-        for (let i = 0; i < 4; i++) this.pop(CX + s.x + (Math.random() * 2 - 1) * 60, CROWD_Y + Math.random() * 30, 140);
-        this.float(`아홉 목숨! +${e.troops}`, CX + s.x, CROWD_Y - 130, TXT.primaryLight);
+        for (let i = 0; i < 4; i++) this.pop(this.crowdDrawX() + (Math.random() * 2 - 1) * 60, CROWD_Y + Math.random() * 30, 140);
+        this.float(`아홉 목숨! +${e.troops}`, this.crowdDrawX(), CROWD_Y - 130, TXT.primaryLight);
         this.hooks.sound('boost');
         break;
       case 'summon':
@@ -718,7 +733,10 @@ function layoutHorde(h: Horde, imgs: Phaser.GameObjects.Image[], y: number, now:
     }
     const c = i % cols;
     const r = Math.floor(i / cols);
+    // 마지막 줄이 덜 찼으면 왼쪽에 붙이지 않고 가운데로 모은다
+    const inRow = Math.min(cols, shown - r * cols);
+    const pad = ((used - inRow) * 38) / 2;
     const iy = y - r * 30 + Math.sin(now * 9 + i) * 2;
-    img.setVisible(true).setPosition(left + c * 38 + (r % 2) * 10, iy).setDepth(2000 + iy);
+    img.setVisible(true).setPosition(left + pad + c * 38 + (r % 2) * 10, iy).setDepth(2000 + iy);
   });
 }

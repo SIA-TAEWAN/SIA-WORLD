@@ -8,6 +8,8 @@ import { TWELVE_REPLAY, decodeLog, splitLog, type RunInit } from '../game/replay
 import { buy, claim, enhance, equip, scrap, sell, setLock, unequip } from '../game/rules';
 import { applyTowerFloor, beginTower, checkTowerFloor, checkTowerStart, endTower, type TowerFloorResult, type TowerRun } from '../game/tower';
 import { normalize } from '../../../../supabase/functions/_shared/twelve/state-json.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, mapRunStats } from '../../../../supabase/functions/_shared/twelve/missions.ts';
 import { LOCAL_MODE } from './local';
 import { worldSupabase } from './world';
 
@@ -48,8 +50,8 @@ export interface TwelveApi {
   loadProfile(): Promise<TwelveProfile>;
   /** 판 시작 (거절이면 ApiError, 통신 실패면 run '' = 기록되지 않는 판) */
   start(map: string, mode: Mode, hero: string): Promise<StartInfo>;
-  /** 판 결과 → 새 프로필과 결과 (통신 실패면 null: 보관해 두었다가 resend 로 다시 보낸다) */
-  finish(sub: RunSubmit): Promise<{ profile: TwelveProfile; result: FinishResult } | null>;
+  /** 판 결과 → 새 프로필과 결과 · 하루 미션 (통신 실패면 null: 보관해 두었다가 resend 로 다시 보낸다) */
+  finish(sub: RunSubmit): Promise<{ profile: TwelveProfile; result: FinishResult; missions?: MissionView | null } | null>;
   /** 판 도중 입력 조각 (from 간격부터) → 서버가 지금까지 돌린 간격 수. 거절이면 ApiError, 통신 실패면 Error */
   chunk(run: string, from: number, log: string): Promise<number>;
   /** 못 보낸 결과 다시 보내기 → 서버에 들어간 수 (서버가 이미 받아 둔 판 'already finished' 도 센다: 기록을 다시 읽어야 한다) */
@@ -75,9 +77,11 @@ export interface TwelveApi {
   /** 깬 층 보고. log = 그 층의 입력 (서버가 다시 돌려 본다). time · potions = 기기가 낸 같은 값 (테스트 모드 · 답을 못 받았을 때).
    * 답을 못 받았으면 탑 판을 다시 읽어(tower_run) 서버가 그 층을 받았는지 본다: 받았으면 상태를 다시 읽어 결과를 맞춰 돌려주고,
    * 받지 않은 것이 확실하면 null (그 층의 입력으로 tower_end), 알 수 없으면 'unknown' (입력 없이 tower_end — 잘못 빼지 않게) */
-  towerFloor(run: string, floor: number, time: number, potions: number[][], log: string): Promise<{ profile: TwelveProfile; result: TowerFloorResult } | null | 'unknown'>;
+  towerFloor(run: string, floor: number, time: number, potions: number[][], log: string): Promise<{ profile: TwelveProfile; result: TowerFloorResult; missions?: MissionView | null } | null | 'unknown'>;
   /** 탑 판 끝 (쓰러졌거나 그만뒀다). log = 마지막 층의 입력 (서버는 그 층에서 쓴 물약을 뺀다), potions = 기기가 낸 같은 값 (통신 실패면 null) */
   towerEnd(run: string, potions: number[][], log: string): Promise<TwelveProfile | null>;
+  /** 오늘의 미션 + 내 진행 (mission_today('twelve'), 20261207085547_puzzle_missions_cleanup.sql) */
+  missions(): Promise<MissionView>;
 }
 
 export interface TowerStart {
@@ -137,7 +141,28 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
   const seeds = new Map<string, number>();
   const towers = new Map<string, TowerRun>();
   let n = 0;
+  // 하루 미션: 이 기기에 (서버 _mission_add 와 같은 셈 — addRun). 테스트 모드는 판을 다시 돌리지 않으니 기기의 결과로 센다
+  const misKey = `${key}:missions`;
+  const loadMis = (): LocalMissions => {
+    let saved: LocalMissions | null = null;
+    try {
+      saved = JSON.parse(store.getItem(misKey) ?? 'null') as LocalMissions | null;
+    } catch {
+      /* 깨진 기록은 처음부터 */
+    }
+    return localDay(saved, kstDay(clock()));
+  };
+  const addMis = (st: Partial<Record<string, number>>) => {
+    const m = loadMis();
+    const { view } = addRun(MISSIONS, m, st);
+    store.setItem(misKey, JSON.stringify(m));
+    return view;
+  };
   return {
+    async missions() {
+      const m = loadMis();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async loadProfile() {
       return load();
     },
@@ -161,7 +186,7 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
       const result = applyReport(p, report, seeds.get(report.run) ?? 0);
       seeds.delete(report.run);
       save(p);
-      return { profile: p, result };
+      return { profile: p, result, missions: addMis(mapRunStats(report, result.stars)) };
     },
     async resend() {
       return 0;
@@ -197,7 +222,8 @@ export function createLocalApi(store: Store, key = 'sia-twelve-local-v2', clock:
       const p = load();
       const result = applyTowerFloor(p, run, floor, time, potions, clock());
       save(p);
-      return { profile: p, result };
+      // 테스트 모드는 층을 다시 돌리지 않는다: 깬 층만 센다 (서버는 그 층의 요괴 · 정예 · 보스도)
+      return { profile: p, result, missions: addMis({ floors: 1 }) };
     },
     async towerEnd(id, potions) {
       const run = towers.get(id);
@@ -231,6 +257,8 @@ interface FnAnswer {
 /** Edge Function 을 부를 수 있는 것 (SupabaseClient · 테스트의 가짜) */
 export interface FnClient {
   functions: { invoke(name: string, options: { body: unknown }): PromiseLike<FnAnswer> };
+  /** 하루 미션 읽기 (mission_today) — 시험의 가짜에는 없을 수 있다 */
+  rpc?(fn: string, args?: Record<string, unknown>): PromiseLike<FnAnswer>;
 }
 const nums = (list: string[]) => list.map(Number);
 
@@ -319,7 +347,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
     return { v: r.v, from, log: parts[0], deaths: r.deaths };
   };
   const send = async (r: Pending) => {
-    const data = (await call('finish', [r.run, await finishArgs(r)])) as { state: unknown; result: Partial<FinishResult> };
+    const data = (await call('finish', [r.run, await finishArgs(r)])) as { state: unknown; result: Partial<FinishResult> & { missions?: unknown } };
     const res = data.result ?? {};
     const result: FinishResult = {
       exp: Number(res.exp) || 0,
@@ -338,7 +366,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       key: !!res.key,
       starItem: typeof res.starItem === 'string' ? res.starItem : null,
     };
-    return { profile: keep(normalize(data.state)), result };
+    return { profile: keep(normalize(data.state)), result, missions: normalizeMissions(MISSIONS, res.missions) };
   };
   let sending: Promise<number> | null = null;
   /** 다시 보낸 판을 서버가 이미 받아 두었다 ('already finished' — 지난번 답만 못 받았다): known 이 옛것이라 twelve_state 로 다시 읽어야 한다 */
@@ -374,6 +402,14 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
   };
   return {
     loadProfile,
+    async missions() {
+      const c = sb as FnClient;
+      if (!c.rpc) throw new Error('no rpc');
+      const res = await withTimeout(c.rpc('mission_today', { p_game: 'twelve' }), FN_TIMEOUT_MS);
+      const m = res.error ? null : normalizeMissions(MISSIONS, res.data);
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async start(map, mode, hero) {
       // 못 보낸 결과가 있으면 새 판을 시작하기 전에 먼저 보낸다 (새 판과 시간이 겹치면 서버가 받지 않는다)
       const sent = readPending().length ? await resend().catch(() => 0) : 0;
@@ -470,7 +506,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       // 통신 문제면 한 번 더 보내 본다 (서버는 같은 층을 두 번 받지 않는다: 이미 받았으면 'bad floor')
       for (let i = 0; i < 2; i++) {
         try {
-          const data = (await call('tower_floor', [run, floor, { v: TWELVE_REPLAY, log }])) as { state: unknown; result: Partial<TowerFloorResult> };
+          const data = (await call('tower_floor', [run, floor, { v: TWELVE_REPLAY, log }])) as { state: unknown; result: Partial<TowerFloorResult> & { missions?: unknown } };
           const res = data.result ?? {};
           return {
             profile: keep(normalize(data.state)),
@@ -483,6 +519,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
               time: Number(res.time) || 0,
               best: !!res.best,
             },
+            missions: normalizeMissions(MISSIONS, res.missions),
           };
         } catch (e) {
           if (!(e instanceof ApiError)) continue;

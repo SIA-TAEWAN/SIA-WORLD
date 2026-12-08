@@ -12,8 +12,14 @@ import { worldSupabase } from './world.ts';
 
 export interface LobbyMeta { name: string; room: string | null; title: string; at: number; busy: boolean }
 export interface RoomInfo { code: string; title: string; host: string; count: number; busy: boolean; open: boolean; at: number }
-export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean }
-export interface StartMsg { t: 'start'; n: number; seed: number; host: { id: string; name: string; team: string[] }; guest: { id: string; name: string; team: string[] } }
+/**
+ * 1:1 통신 판본. 조작 · 스냅샷 모양이나 경기 규칙(코트 크기 · 한 방 탈락 …)이 바뀌면 올린다.
+ * 판본이 다른 두 기기(배포 전에 열어 둔 탭)는 서로 그림이 어긋나고 결과 보고가 달라지므로 같이 시작하지 않는다.
+ * 2 = 2026-12-08 한 방 탈락 · 코트 780×234 · 던지기/받기 한 버튼 (판본 표시가 없는 옛 기기 = 1)
+ */
+export const NET_V = 2;
+export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean; v?: number }
+export interface StartMsg { t: 'start'; v?: number; n: number; seed: number; host: { id: string; name: string; team: string[] }; guest: { id: string; name: string; team: string[] } }
 
 export function newRoomCode(): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -107,7 +113,7 @@ export class Room {
   title = '';
 
   constructor(private local: boolean, readonly code: string, me: Me, team: string[]) {
-    this.meta = { id: me.id, name: me.name, at: Date.now(), team, ready: false, busy: false };
+    this.meta = { id: me.id, name: me.name, at: Date.now(), team, ready: false, busy: false, v: NET_V };
   }
 
   async join() {
@@ -120,7 +126,7 @@ export class Room {
     ch.onMessage((msg) => {
       if (msg.t === 'start') {
         const s = msg as unknown as StartMsg;
-        if (s.guest?.id !== this.meta.id || s.n === this.lastStart) return;
+        if (s.guest?.id !== this.meta.id || s.n === this.lastStart || s.v !== NET_V) return; // 판본이 다른 방장(옛 탭)의 시작은 받지 않는다
         this.lastStart = s.n;
         this.startFns.forEach((f) => f(s));
         return;
@@ -138,6 +144,10 @@ export class Room {
   get isHost(): boolean {
     return this.players[0]?.id === this.meta.id;
   }
+  /** 둘 중 상대 기기의 판본이 나와 다르다 (한쪽이 새로고침해야 같이 할 수 있다) */
+  get otherVersion(): boolean {
+    return this.players.some((p) => p.id !== this.meta.id && p.v !== NET_V);
+  }
   /** 셋째로 들어온 사람: 방이 가득 찼다 */
   get full(): boolean {
     return this.members.length > 2 && !this.players.some((p) => p.id === this.meta.id);
@@ -154,10 +164,10 @@ export class Room {
   private maybeStart() {
     if (!this.isHost || this.meta.busy) return;
     const ps = this.players;
-    if (ps.length < 2 || !ps.every((p) => p.ready && !p.busy && p.team?.length === 4)) return;
+    if (ps.length < 2 || !ps.every((p) => p.ready && !p.busy && p.team?.length === 4 && p.v === NET_V)) return;
     const guest = ps[1];
     const msg: StartMsg = {
-      t: 'start', n: Math.floor(Date.now() / 1000), seed: (Math.random() * 2 ** 31) >>> 0,
+      t: 'start', v: NET_V, n: Math.floor(Date.now() / 1000), seed: (Math.random() * 2 ** 31) >>> 0,
       host: { id: this.meta.id, name: this.meta.name, team: this.meta.team }, guest: { id: guest.id, name: guest.name, team: guest.team },
     };
     this.meta = { ...this.meta, busy: true, ready: false };

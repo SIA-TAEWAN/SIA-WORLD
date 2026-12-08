@@ -116,7 +116,7 @@ describe('오늘의 도전 판 기록', () => {
     const run = await api.startDaily(c);
     const out = await api.finish({ run, stage: c.stage, inputs: playAll(), rules: FINGER_RULES });
     expect(out!.replay!.cleared).toBe(true);
-    expect(out!.result).toEqual({ coins: 0, stars: out!.replay!.stars, floors: 0, first: false, best: false, siaCoin: false, newHeroes: [], daily: { day: c.day, recorded: false } });
+    expect(out!.result).toEqual({ coins: 0, stars: out!.replay!.stars, floors: 0, first: false, best: false, siaCoin: false, newHeroes: [], daily: { day: c.day, recorded: false }, missions: expect.objectContaining({ list: expect.any(Array) }) });
     expect(await api.loadProfile()).toEqual(before);
     await expect(api.startDaily({ ...c, stage: '1-1' })).rejects.toThrow(ApiError);
     // 보통 판은 그대로 (잠긴 스테이지는 거절)

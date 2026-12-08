@@ -16,6 +16,8 @@ import { PI, atan2, cos, hypot, sin } from './dmath.ts';
 
 export const W = 720;
 export const H = 1280;
+/** 기체가 갈 수 있는 좌우 끝 (기체 그림 반 폭 — 날개가 화면 밖으로 잘리지 않게) */
+export const SHIP_EDGE_X = 56;
 /** 풀 크기: 적 탄은 화면에 동시에 최대 400발 */
 export const CAP = { eb: 400, ps: 200, en: 48, item: 48, zone: 4, bolt: 6 } as const;
 
@@ -52,10 +54,11 @@ export const BOLT_WARN = 70;
 export const BOLT_HIT = 22;
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
-/** bulletSpeed = 적 탄 속도 배율, fireMul = 적·보스 발사 간격 배율 (작을수록 자주 쏜다). 2026-12-01 모든 난이도 탄 1.2배 → 같은 날 다시 1.5배(1.8) · 간격 0.75배 · 목숨 2 */
+/** bulletSpeed = 적 탄 속도 배율, fireMul = 적·보스 발사 간격 배율 (작을수록 자주 쏜다). 2026-12-01 모든 난이도 탄 1.2배 → 같은 날 다시 1.5배(1.8) · 간격 0.75배 · 목숨 2
+ * 2026-12-08 보통만 완화 (탄 1.5 · 간격 0.85 · 목숨 3) */
 export const DIFFICULTY: Record<Difficulty, { bulletSpeed: number; fireMul: number; lives: number; revenge: boolean; label: string }> = {
   easy: { bulletSpeed: 1.26, fireMul: 0.75, lives: 2, revenge: false, label: '쉬움' },
-  normal: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: false, label: '보통' },
+  normal: { bulletSpeed: 1.5, fireMul: 0.85, lives: 3, revenge: false, label: '보통' },
   hard: { bulletSpeed: 1.8, fireMul: 0.75, lives: 2, revenge: true, label: '어려움' },
 };
 
@@ -474,7 +477,8 @@ export class Sim {
     const m = hypot(dx, dy), lim = sp * 2.6;
     if (m > lim) { dx *= lim / m; dy *= lim / m; }
     const ox = this.px;
-    this.px = clamp(this.px + dx, 36, W - 36);
+    // 좌우 끝: 기체 그림(폭 약 110)의 날개가 화면 밖으로 잘리지 않게 반 폭(56)까지만 간다 (규칙 3, 전에는 36)
+    this.px = clamp(this.px + dx, SHIP_EDGE_X, W - SHIP_EDGE_X);
     this.py = clamp(this.py + dy, 120, H - 60);
     this.pvx = this.px - ox;
     this.moveOptions();

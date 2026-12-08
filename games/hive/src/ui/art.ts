@@ -1,9 +1,9 @@
 // 시아벌집 그림. 기존 게임 그림을 복사하지 않고 원래 자리에서 빌드할 때 가져온다 (import.meta.glob ?url, 시아트래픽과 같은 방식):
 //   내 편 = 시아열두길 대원 시트 games/twelve/public/art/hero-<id>.png (가로 5칸: 서기 · 걷기 A · 걷기 B · 공격 · 구르기 × 세로 3줄: 앞 · 옆(오른쪽) · 뒤)
 //   요괴 = 시아카드배틀 games/card/public/art/e-<이름>.png + 맞는 그림 -hit, 장의 마지막 판 대장 = b-<이름>.png / -hit
-//   돌장승 = 열두길 구역 장식 deco-r01.png 의 장승 칸 (넷째 줄 첫째) · 도깨비불 = e-wisp
-//   바닥 = 열두길 구역 바닥 floor-r01~r12 · 판 바깥 장식 = deco-r01~r12 · 바위 = 시아마을 n-rocks · 베기 = 시아디펜스 fx-slash · 쓰러짐 fx-pop
-// 그림을 못 불러오면 코드로 그린 모양으로 대신 (ASSETS.md 'SpriteCook로 그릴 항목').
+//   도깨비불 = e-wisp · 바닥 = 열두길 구역 바닥 floor-r01~r12 · 판 바깥 장식 = deco-r01~r12 · 바위 = 시아마을 n-rocks · 베기 = 시아디펜스 fx-slash · 쓰러짐 fx-pop
+// 이 게임 그림 (public/art, art/build.py 로 만든다): 벌집 칸 hex-<테마>.webp · 판 바깥 바탕 bg-<테마>.webp · 돌장승 totem.webp
+// 그림을 못 불러오면 코드로 그린 모양으로 대신 (ASSETS.md).
 import { COLOR, css } from '../../../../shared/theme.js';
 
 type Ctx = CanvasRenderingContext2D;
@@ -49,7 +49,8 @@ const G = import.meta.glob([
   '../../../village/public/art/n-rocks.png',
 ], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 // 시아카드배틀 요괴 그림은 일부가 webp 로 바뀌었다 (12-08) — png 이름으로 찾고 없으면 같은 이름의 webp
-const url = (path: string): string | null => G[`../../../${path}`] ?? G[`../../../${path.replace(/\.png$/, '.webp')}`] ?? null;
+const OWN = 'own:';
+const url = (path: string): string | null => path.startsWith(OWN) ? `${import.meta.env.BASE_URL}art/${path.slice(OWN.length)}` : G[`../../../${path}`] ?? G[`../../../${path.replace(/\.png$/, '.webp')}`] ?? null;
 
 type Got = { im: HTMLImageElement; ok: boolean; bad: boolean };
 const cache = new Map<string, Got>();
@@ -77,12 +78,29 @@ export const floorImg = (stage: number) => ready(`twelve/public/art/floor-r${two
 export const decoImg = (stage: number) => ready(`twelve/public/art/deco-r${two(r12(stage) + 1)}.png`);
 export const slashImg = () => ready('defense/public/art/fx-slash.png');
 export const popImg = () => ready('defense/public/art/fx-pop.png');
+/** 벌집 칸 시트 (public/art/hex-<테마>.webp): 가로 4칸 = 빈 칸 · 내 편 · 요괴 · 바위 바닥. 한 칸 w × h 안에 반지름 R 인 칸이 가운데 (art/build.py 와 같은 수) */
+export const HEX_SHEET = { R: 96, w: 200, h: 216 } as const;
+export const hexSheet = (theme: string) => ready(`${OWN}hex-${theme}.webp`);
+/** 판 바깥 바탕 무늬 (public/art/bg-<테마>.webp, 이어 붙는 그림 · 작은 칸 한 변 BG_CELL px) */
+export const BG_CELL = 64;
+export const boardBg = (theme: string) => ready(`${OWN}bg-${theme}.webp`);
+/** 테마 칸 그림들을 불러 둔다 (테마 창의 작은 판용). 다 불러오거나 못 불러오면 끝난다 */
+export function loadHexSheets(themes: readonly string[], waitMs = 1500): Promise<void> {
+  const gs = themes.map(t => img(`${OWN}hex-${t}.webp`)).filter((g): g is Got => !!g && !g.ok && !g.bad);
+  if (!gs.length) return Promise.resolve();
+  return new Promise(done => {
+    let left = gs.length;
+    const one = () => { if (--left <= 0) done(); };
+    for (const g of gs) { g.im.addEventListener('load', one, { once: true }); g.im.addEventListener('error', one, { once: true }); }
+    setTimeout(done, waitMs);
+  });
+}
 /** 판에 쓸 그림을 미리 불러 둔다 */
 export function preload(stage: number) {
   img(`twelve/public/art/hero-${zodOf(stage)}.png`);
   img(`twelve/public/art/floor-r${two(r12(stage) + 1)}.png`);
   img(`twelve/public/art/deco-r${two(r12(stage) + 1)}.png`);
-  img('twelve/public/art/deco-r01.png');
+  img(`${OWN}totem.webp`);
   const f = foeOf(stage);
   img(`card/public/art/e-${f}.png`); img(`card/public/art/e-${f}-hit.png`);
   img('card/public/art/e-wisp.png'); img('card/public/art/e-wisp-hit.png');
@@ -113,6 +131,24 @@ export function faceOfDir(d: number): { row: keyof typeof HERO_ROWS; flip: boole
 }
 export type HeroFrame = keyof typeof HERO_COLS;
 
+/** 시트 한 칸을 붉게 물들인 그림 (그림이 있는 곳만). 캔버스 하나를 돌려 쓴다 */
+let tintCv: HTMLCanvasElement | null = null;
+function tintFrame(sh: HTMLImageElement, sx: number, sy: number, a: number): HTMLCanvasElement | null {
+  try {
+    if (!tintCv) { tintCv = document.createElement('canvas'); tintCv.width = HERO_FRAME; tintCv.height = HERO_FRAME; }
+    const t = tintCv.getContext('2d');
+    if (!t) return null;
+    t.globalCompositeOperation = 'source-over';
+    t.clearRect(0, 0, HERO_FRAME, HERO_FRAME);
+    t.drawImage(sh, sx, sy, HERO_FRAME, HERO_FRAME, 0, 0, HERO_FRAME, HERO_FRAME);
+    t.globalCompositeOperation = 'source-atop';
+    t.fillStyle = `rgba(232,106,90,${a})`;
+    t.fillRect(0, 0, HERO_FRAME, HERO_FRAME);
+    t.globalCompositeOperation = 'source-over';
+    return tintCv;
+  } catch { return null; }
+}
+
 /** 내 편 한 명 (발 위치 fx, fy · 그림 칸 크기 size) */
 export function drawHero(x: Ctx, id: string, fx: number, fy: number, size: number, dir: number, frame: HeroFrame, alpha = 1, flash = 0) {
   if (alpha <= 0) return;
@@ -125,12 +161,11 @@ export function drawHero(x: Ctx, id: string, fx: number, fy: number, size: numbe
   if (sh) {
     x.translate(fx, fy);
     if (f.flip && f.row === 'side') x.scale(-1, 1);
-    x.drawImage(sh, HERO_COLS[frame] * HERO_FRAME, HERO_ROWS[f.row] * HERO_FRAME, HERO_FRAME, HERO_FRAME, -size / 2, -size * FOOT, size, size);
-    if (flash > 0) {
-      x.globalCompositeOperation = 'source-atop';
-      x.fillStyle = `rgba(232,106,90,${Math.min(0.8, flash)})`;
-      x.fillRect(-size / 2, -size * FOOT, size, size);
-    }
+    const sx = HERO_COLS[frame] * HERO_FRAME, sy = HERO_ROWS[f.row] * HERO_FRAME;
+    // 맞은 번쩍임은 따로 만든 캔버스에서 물들여 그린다 — 판 캔버스에 바로 source-atop 을 하면 칸·이웃까지 네모로 물든다
+    const tinted = flash > 0 ? tintFrame(sh, sx, sy, Math.min(0.8, flash)) : null;
+    if (tinted) x.drawImage(tinted, -size / 2, -size * FOOT, size, size);
+    else x.drawImage(sh, sx, sy, HERO_FRAME, HERO_FRAME, -size / 2, -size * FOOT, size, size);
   } else {
     // 대신 그리기: 동그라미 + 이모지
     const r = size * 0.28, cy = fy - size * 0.34 + (frame === 'walkA' ? -size * 0.03 : 0);
@@ -176,23 +211,19 @@ export function drawFoe(x: Ctx, stage: number, look: FoeLook, fx: number, fy: nu
   x.restore();
 }
 
-/** 돌장승: 열두길 구역 장식 시트(deco-r01)의 장승 칸 (128px 칸 4×4 중 넷째 줄 첫째). 못 불러오면 코드로 그린 돌기둥 얼굴 */
+/** 돌장승 (public/art/totem.webp: 192px 2칸 = 보통 · 맞음). 못 불러오면 코드로 그린 돌기둥 얼굴 */
 export function drawTotem(x: Ctx, fx: number, fy: number, size: number, hit = false, alpha = 1) {
   if (alpha <= 0) return;
   x.save();
   x.globalAlpha = alpha;
   x.fillStyle = 'rgba(0,0,0,.25)';
-  x.beginPath(); x.ellipse(fx, fy - size * 0.01, size * 0.2, size * 0.06, 0, 0, PI2); x.fill();
+  x.beginPath(); x.ellipse(fx, fy - size * 0.01, size * 0.24, size * 0.065, 0, 0, PI2); x.fill();
   if (hit) x.translate((Math.random() - 0.5) * size * 0.05, 0);
-  const sheet = ready('twelve/public/art/deco-r01.png');
+  const sheet = ready(`${OWN}totem.webp`);
   const s = size * 0.95;
   if (sheet) {
-    const cell = sheet.naturalWidth / 4;
-    x.drawImage(sheet, 0, cell * 3, cell, cell, fx - s / 2, fy - s * 0.97, s, s);
-    // 돌장승: 잿빛으로 (나무 장승 그림을 돌처럼)
-    x.globalCompositeOperation = 'source-atop';
-    x.fillStyle = hit ? 'rgba(232,106,90,.45)' : 'rgba(140,150,160,.5)';
-    x.fillRect(fx - s / 2, fy - s * 0.97, s, s);
+    const cell = sheet.naturalHeight;
+    x.drawImage(sheet, hit ? cell : 0, 0, cell, cell, fx - s / 2, fy - s * 0.955, s, s);
   } else {
     const w = s * 0.34, h = s * 0.78;
     x.fillStyle = hit ? '#C9A39E' : '#A8AEB5'; x.strokeStyle = INK; x.lineWidth = Math.max(1.5, s * 0.03);
@@ -211,6 +242,7 @@ export function drawRock(x: Ctx, cx: number, cy: number, R: number, gem = false,
   if (im) {
     const h = R * 1.55, w = (h * im.naturalWidth) / im.naturalHeight;
     x.drawImage(im, cx - w / 2, cy - h * 0.62, w, h);
+    if (snow) { const cap = snowCap(im); if (cap) x.drawImage(cap, cx - w / 2, cy - h * 0.62, w, h); }
   } else {
     const stones: [number, number, number][] = [[-0.32, 0.18, 0.42], [0.3, 0.2, 0.38], [0, -0.12, 0.5]];
     for (const [dx, dy, r] of stones) {
@@ -220,11 +252,38 @@ export function drawRock(x: Ctx, cx: number, cy: number, R: number, gem = false,
       x.fillStyle = 'rgba(255,255,255,.45)'; x.beginPath(); x.ellipse(cx + dx * R - r * R * 0.3, cy + dy * R - r * R * 0.3, r * R * 0.25, r * R * 0.15, -0.5, 0, PI2); x.fill();
     }
   }
-  if (snow) {
+  if (snow && !im) {
     x.fillStyle = '#FFFFFF'; x.strokeStyle = 'rgba(150,180,210,.7)'; x.lineWidth = Math.max(1, R * 0.04);
     x.beginPath(); x.ellipse(cx, cy - R * 0.42, R * 0.5, R * 0.16, 0, 0, PI2); x.fill(); x.stroke();
   }
   x.restore();
+}
+
+/** 바위 그림 윤곽의 위쪽 가장자리에만 얹히는 눈 (그림과 같은 크기의 캔버스, 한 번 만들어 둔다) */
+const caps = new WeakMap<HTMLImageElement, HTMLCanvasElement | null>();
+function snowCap(im: HTMLImageElement): HTMLCanvasElement | null {
+  if (caps.has(im)) return caps.get(im)!;
+  let out: HTMLCanvasElement | null = null;
+  try {
+    const W = im.naturalWidth, H = im.naturalHeight, d = Math.max(3, Math.round(H * 0.05));
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+    // 1) 눈 띠 = 돌 윤곽 − 아래로 d 만큼 민 윤곽 (위에서 d px 두께)
+    const band = mk(), b = band.getContext('2d')!;
+    b.drawImage(im, 0, 0);
+    b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, W, H);
+    b.globalCompositeOperation = 'destination-out'; b.drawImage(im, 0, d);
+    // 2) 아래 가장자리를 물결로 늘어뜨리고 (조금씩 아래로 겹쳐 그림) 옅은 하늘색 그림자 + 윗면 광택
+    out = mk(); const o = out.getContext('2d')!;
+    o.globalAlpha = 0.55; o.filter = 'blur(0.6px)';
+    for (let k = 1; k <= 3; k++) o.drawImage(band, 0, Math.round(d * 0.25 * k));
+    o.globalAlpha = 1; o.filter = 'none';
+    o.globalCompositeOperation = 'source-in'; o.fillStyle = '#B9D3EA'; o.fillRect(0, 0, W, H);
+    o.globalCompositeOperation = 'source-over'; o.drawImage(band, 0, 0);
+    // 돌 밖으로 나간 부분은 잘라 낸다
+    o.globalCompositeOperation = 'destination-in'; o.drawImage(im, 0, 0);
+  } catch { out = null; }
+  caps.set(im, out);
+  return out;
 }
 
 /** 베기 (시아디펜스 fx-slash, 못 불러오면 흰 호) — t 0→1 */

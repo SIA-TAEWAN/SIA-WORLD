@@ -93,7 +93,8 @@ button, input { font: inherit; color: inherit; }
 .leader.on { background: var(--primary-gradient); transform: translateY(-2px); }
 .leader.locked { cursor: default; }
 .leader.locked img { filter: grayscale(1) brightness(0.6); }
-.leader em { position: absolute; top: 2px; left: 0; right: 0; font-style: normal; font-size: 10px; color: var(--white); text-shadow: 0 1px 0 var(--outline); }
+/* 잠김 표시(🔒 N지역)는 얼굴 위에 겹치지 않게 이름 밑 줄에 둔다 */
+.leader em { font-style: normal; font-size: 10px; line-height: 1.15; color: var(--ink-soft); word-break: keep-all; }
 #trait { margin-top: 8px; font-size: 15px; color: var(--ink); }
 .stage-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .btn.stage { flex-direction: column; gap: 1px; padding: 8px 2px; font-size: 14px; }
@@ -344,3 +345,7 @@ img.ball.pierce { border-color: var(--accent); }
   .hud-mid { font-size: 13px; gap: 2px; }
   .hud .troop-pill { font-size: 15px; padding: 4px 8px; }
 }
+/* 🎯 오늘의 미션 (카드 모양은 shared/missions-ui.js) */
+.mis-card { padding: 8px 12px 10px; }
+.result .mis-line { margin: 4px 0; }
+.result .mis-box .sia-missions.compact { margin-top: 6px; }

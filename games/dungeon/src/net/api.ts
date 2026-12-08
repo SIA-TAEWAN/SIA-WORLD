@@ -6,12 +6,20 @@
  *   api.load(run)                        → StartInfo { run, seed, seq, state: 저장 지점 | null } (dungeon_load: 이어하기)
  *   api.join(run, cls)                   → StartInfo (dungeon_join: 둘이 하기 손님 — M2)
  *   api.chunk(run, seq, log, cmds, final) → ChunkAnswer (dungeon-finish). 거절(4xx)은 ApiError(reason, serverSeq), 일시 오류(5xx · 통신)는 Error
+ *                                          하루 미션(20261208070359_dungeon_missions.sql)의 내 진행은 answerMissions(답) — ChunkAnswer 칸이 아니다
+ *                                          (방장이 손님에게 답을 그대로 전하는 'rec' 메시지에 내 미션이 실려 가지 않게)
+ *   api.missions()                       → MissionView 오늘의 미션 3개 + 내 진행 (mission_today('dungeon'))
+ *   localMissions() · localMissionsAdd(통계) — 테스트 모드: 기기에만 (서버 _mission_add 와 같은 셈)
  *
  * 조각을 순서대로 보내고 다시 보내는 일은 ./chunks.ts (ChunkSender) 가 한다.
  */
 import { DUNGEON_RULES } from '../../../../supabase/functions/_shared/dungeon/server.ts';
 import type { ClassId, GameState } from '../rules.ts';
 import type { ServerClient } from './world.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/dungeon/missions.ts';
+
+export type { MissionView };
 
 export class ApiError extends Error {
   constructor(message: string, readonly serverSeq?: number) {
@@ -61,6 +69,7 @@ export interface DungeonApi {
   load(run: string): Promise<StartInfo>;
   join(run: string, cls: ClassId): Promise<StartInfo>;
   chunk(run: string, seq: number, log: string, cmds: string, final: boolean): Promise<ChunkAnswer>;
+  missions(): Promise<MissionView>;
 }
 
 /** 거절 까닭 → 화면 글 */
@@ -137,13 +146,20 @@ export function normalizeStart(d: unknown): StartInfo {
   return { run, seed: num(o.seed), seq: num(o.seq), classes: players.map((p) => cls(p?.cls)), state, admin: o.admin === true };
 }
 
+/** 조각 답 → 그 답의 내 하루 미션 진행 (안 센 조각 · 손님에게 전해진 답은 null) */
+const ANSWER_MISSIONS = new WeakMap<ChunkAnswer, MissionView>();
+export const answerMissions = (a: ChunkAnswer | null | undefined): MissionView | null => (a ? ANSWER_MISSIONS.get(a) ?? null : null);
+
 export function normalizeChunk(d: unknown): ChunkAnswer {
   const o = (d ?? {}) as Record<string, unknown>;
   const players = (Array.isArray(o.players) ? o.players : []).map((p) => {
     const q = (p ?? {}) as Record<string, unknown>;
     return { user: typeof q.user === 'string' ? q.user : null, score: num(q.score), coins: num(q.coins), best: num(q.best), rank: q.rank == null ? null : num(q.rank), siaCoins: q.siaCoins == null ? null : num(q.siaCoins) };
   });
-  return { seq: num(o.seq), final: o.final === true, saved: o.saved === true, chapter: num(o.chapter, 1), cleared: num(o.cleared), players, duoRank: o.duoRank == null ? null : num(o.duoRank) };
+  const a: ChunkAnswer = { seq: num(o.seq), final: o.final === true, saved: o.saved === true, chapter: num(o.chapter, 1), cleared: num(o.cleared), players, duoRank: o.duoRank == null ? null : num(o.duoRank) };
+  const m = normalizeMissions(MISSIONS, o.missions);
+  if (m) ANSWER_MISSIONS.set(a, m);
+  return a;
 }
 
 export function createServerApi(c: ServerClient): DungeonApi {
@@ -177,5 +193,26 @@ export function createServerApi(c: ServerClient): DungeonApi {
       }
       return normalizeChunk(res.data);
     },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'dungeon' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
   };
+}
+
+// ---------------- 테스트 모드 하루 미션 (기기에만) ----------------
+const LOCAL_MIS_KEY = 'sia:dungeon:local:mis';
+const readLocalMis = (): LocalMissions | null => { try { return JSON.parse(localStorage.getItem(LOCAL_MIS_KEY) ?? 'null') as LocalMissions | null; } catch { return null; } };
+/** 테스트 모드: 오늘 미션 */
+export function localMissions(now = Date.now()): MissionView {
+  const m = localDay(readLocalMis(), kstDay(now));
+  return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+}
+/** 테스트 모드: 끝난 판 하나를 더한다 */
+export function localMissionsAdd(stats: Partial<MissionStats>, now = Date.now()): MissionView {
+  const m = localDay(readLocalMis(), kstDay(now));
+  const { view } = addRun(MISSIONS, m, stats);
+  try { localStorage.setItem(LOCAL_MIS_KEY, JSON.stringify(m)); } catch { /* 이번만 */ }
+  return view;
 }

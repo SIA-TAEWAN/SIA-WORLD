@@ -21,7 +21,7 @@ import {
 import { createFx } from './fx.ts';
 import { center, cellAt, fitR, layoutOf, type Layout } from './geom.ts';
 import { drawLogo } from './logo.ts';
-import { decorateBoard, paintTile, rr, theme, themeVersion } from './themes.ts';
+import { decorateBoard, paintBoard, paintTile, theme, themeVersion } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
@@ -193,7 +193,7 @@ export function startApp(opts: AppOpts) {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, L.W, L.H);
     const th = theme();
-    rr(x, 0, 0, L.W, L.H, 14); x.fillStyle = th.board; x.fill();
+    paintBoard(x, th, L.W, L.H, 14, L.R);
     const cells = G0!.cells;
     // 구멍 칸: 장 장식 그림 (기본 테마만, 칸마다 정해진 그림)
     if (th.floorArt && dc) {
@@ -210,9 +210,7 @@ export function startApp(opts: AppOpts) {
       if (c === OFF) return;
       const [cx, cy] = center(L, i);
       if (c === ROCK) {
-        x.save(); x.globalAlpha = 0.9;
-        paintTile(x, { ...th, empty: { fill: th.rock, line: th.empty.line } }, 'empty', cx, cy, L.R, null);
-        x.restore();
+        paintTile(x, th, 'rock', cx, cy, L.R);
         drawRock(x, cx, cy, L.R * 0.9, th.look === 'gem', th.snow);
       } else paintTile(x, th, 'empty', cx, cy, L.R, fl);
     });

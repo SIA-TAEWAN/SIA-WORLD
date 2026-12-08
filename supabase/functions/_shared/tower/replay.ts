@@ -168,6 +168,21 @@ export interface Verified {
   cleared: number | null;
   ticks: number;
   s: RunState;
+  /** 다시 돌리며 센 사건 (하루 미션 — missions.ts floorStats): 맞은 횟수(피해 있음) · 연 상자 · 쓰러뜨린 보스 */
+  seen: Seen;
+}
+export interface Seen {
+  hurt: number;
+  chest: number;
+  boss: number;
+}
+/** 한 간격의 사건을 센다 (규칙 결과에는 영향 없음 → TOWER_RULES 와 상관없다) */
+export function countEvents(seen: Seen, events: RunState['events']) {
+  for (const e of events) {
+    if (e.t === 'hurt' && e.dmg > 0) seen.hurt++;
+    else if (e.t === 'chest') seen.chest++;
+    else if (e.t === 'bossDown') seen.boss++;
+  }
 }
 
 /**
@@ -184,6 +199,7 @@ export function verifyRun(startData: unknown, seed: number, log: unknown, end: R
   const floor = data.floor;
   const s = startRun(data, seed, { god: opts.god });
   let ci = 0;
+  const seen: Seen = { hurt: 0, chest: 0, boss: 0 };
   const applyDue = () => {
     while (ci < cmds.length && cmds[ci].t === s.tick) {
       const c = cmds[ci++];
@@ -197,6 +213,7 @@ export function verifyRun(startData: unknown, seed: number, log: unknown, end: R
       if (s.over) throw new ReplayError('bad log');
       applyDue();
       step(s, input);
+      countEvents(seen, s.events);
       s.events.length = 0;
     }
   }
@@ -209,5 +226,5 @@ export function verifyRun(startData: unknown, seed: number, log: unknown, end: R
   if (end === 'clear') cleared = clearFloor(out, floor);
   else if (end === 'dead') die(out, floor);
   else out.floor = floor;
-  return { data: out, cleared, ticks: s.tick, s };
+  return { data: out, cleared, ticks: s.tick, s, seen };
 }

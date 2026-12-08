@@ -4,7 +4,8 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 ## Structure
 
-- `games/finger` (5296) — 시아핑거, 1인 턴제 튕기기 RPG. Simulation in `supabase/functions/_shared/finger/` (shared with the `finger-finish` Edge Function, which re-plays the submitted inputs), SQL in `067_finger.sql` (the latest `finger_finish_verified` is `20261205064728_finger_overlap_lock.sql`, the latest `_finger_const` `070_finger_limits.sql`).
+- `games/finger` (5296) — 시아핑거, 1인 턴제 튕기기 RPG. Simulation in `supabase/functions/_shared/finger/` (shared with the `finger-finish` Edge Function, which re-plays the submitted inputs), SQL in `067_finger.sql` (the latest `finger_finish_verified` is `20261208080105_finger_missions.sql`, the latest `_finger_const` `070_finger_limits.sql`).
+- **하루 미션** (`20261208080105_finger_missions.sql`, now the latest `finger_finish_verified`: trailing `p_stats jsonb default null`, old 3-arg version dropped; listed in `tests/sql.test.ts` `FILES`). Table `supabase/functions/_shared/finger/missions.ts` (15 rows; stats runs ≥ 3 turns or cleared · clears · stars · star3 · kills · combos (우정 콤보 events) · specials (필살기 events) · floors = tower floors (max)). `replayRun` / `verifyRun` take an optional event sink; `verifyRunStats` = result + stats, used by `finger-finish` (passes `p_stats`) and local mode. Every verified run (daily too) calls `_mission_add('finger')` → `result.missions`; the `_mission_const` 'finger' row comes from a shared migration — until it exists the function skips missions. Screen (`src/ui/missions.ts`): main card `#mis`, toast during play (GameScene hook `onEvents` → `countEvents`), card / line on the stage, tower and daily results. Tests `tests/missions.test.ts`.
 
 ## Commands
 

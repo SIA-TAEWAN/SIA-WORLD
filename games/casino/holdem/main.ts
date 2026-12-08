@@ -1,6 +1,7 @@
 /** 텍사스 홀덤 화면: 가운데 공용 카드 5장 · 나는 아래 · 다른 사람은 왼쪽·위·오른쪽 (세로 화면은 위 한 줄) */
 import { HOLDEM_MANUAL } from '../../lib/manuals.ts';
-import { holdemAdvice, holdemAdviceText, holdemBookAction, holdemBookKeep, holdemToCall, potOddsNeed, potRealWinners, potRefundOf, potRefundOnly, sidePotCount, type HoldemBook } from '../../lib/extras.ts';
+import { FX } from '../../lib/fx.ts';
+import { fullHouseCutin, handFxLevel, holdemAdvice, holdemAdviceText, holdemBookAction, holdemBookKeep, holdemToCall, potOddsNeed, potRealWinners, potRefundOf, potRefundOnly, sidePotCount, type HoldemBook } from '../../lib/extras.ts';
 import { bootGame, esc, sfx, type GameUI, type TableCtx } from '../../lib/shell.ts';
 import { cardRadius, chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
 import type { HoldemPrivate, HoldemPublic } from '../../../supabase/functions/_shared/holdem.ts';
@@ -132,8 +133,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     const nOpp = Math.max(1, (p?.seats.length ?? 4) - 1);
     const oc = portrait ? Math.min(cw * 0.55, W / nOpp / 3.2) : cw * 0.55;
     const center = { x: W / 2, y: portrait ? H * 0.43 : H * 0.38 };
-    // 카드 더미: 가로는 공용 카드 오른쪽 위, 세로는 공용 카드 바로 위 오른쪽 (화면 밖으로 나가지 않게)
-    const deck = portrait ? { x: Math.min(W - bc * 0.4 - 16, center.x + bc * 2.1), y: center.y - bc * 1.55 } : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
+    // 카드 더미: 가로는 공용 카드 오른쪽 위, 세로는 공용 카드 아래 왼쪽 (판돈 왼쪽 빈자리 — 위쪽은 다른 사람 이름패에 가린다)
+    const deck = portrait ? { x: Math.max(bc * 0.4 + 12, center.x - bc * 1.95), y: center.y + bc * 1.2 } : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
     deckPos = deck;
     for (let i = 0; i < 3; i++) playingCard(scene, deck.x + i * 2, deck.y - i * 2, null, bc * 0.6);
     if (!p) {
@@ -141,7 +142,7 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
       return;
     }
     // 올인 뒤 남은 공용 카드는 한 장씩 천천히
-    ui.dealGap = p.runout ? 1100 : 200;
+    ui.dealGap = p.runout ? FX.RUNOUT_GAP : FX.DEAL_GAP;
 
     // 공용 카드 5칸 (빈칸은 점선)
     const T = theme();
@@ -404,11 +405,22 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
           // 이기고 아무도 못 받은 베팅도 돌려받았으면 둘을 나눠 적는다
           const back = Math.min(amount, potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary));
           const text = back > 0 ? `${who} +${t.fmt(amount - back)} · 돌려받음 ${t.fmt(back)}` : `${who} +${t.fmt(amount)}`;
-          return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true };
+          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게)
+          const fx = ev.seat === t.mySeat ? handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name) : undefined;
+          return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true, fx };
         }
       default:
         return null;
     }
+  },
+
+  // 컷인 이펙트 세기: 내 컷인만 (상대의 큰 족보는 컷인만, 올인은 아직 이긴 게 아니라 없음). 로열 · 스트레이트 플러시 = 잭팟, 그 밖 = 큰 승리
+  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만. 'win' 사건은 이긴 자리에만 나온다)
+  cutinFx: (ev, t: Ctx) => {
+    if (ev.t === 'allin' || ev.seat !== t.mySeat || t.mySeat === null) return null;
+    const hand = ev.t === 'royal' || ev.t === 'straight_flush' || ev.t === 'four_kind';
+    if (hand && (!(t.pubNext ?? t.pub)?.winners?.includes(t.mySeat) || refunded(t, t.mySeat))) return null;
+    return ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big';
   },
 
   cutin(ev, t: Ctx) {
@@ -418,6 +430,11 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     // 돌려받은 남는 팟은 승리가 아니다 → 컷인 없음
     if (ev.t === 'win' && typeof ev.seat === 'number' && refunded(t, ev.seat)) return null;
     if (ev.t === 'win' && ev.allIn) return '올인 승리!';
+    // 풀하우스로 이긴 판
+    if (ev.t === 'win' && typeof ev.seat === 'number') {
+      const fh = fullHouseCutin((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name);
+      if (fh) return fh;
+    }
     // 돌려받은 몫(refund 팟)은 뺀 딴 돈으로만 (돌려받기만 했으면 0)
     if (ev.t === 'win' && typeof ev.amount === 'number' && t.pub && ev.amount - (typeof ev.seat === 'number' ? potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary) : 0) >= t.pub.bb * 50) return '대박 판돈!';
     if (ev.t === 'allin' && ev.seat === t.mySeat) return '올인!';

@@ -512,7 +512,7 @@ export function step(run: Run, bits: number, out: YokaiEvent[] | null = []): Yok
   }
   {
     const cam = { x: s.cx, y: s.cy };
-    followCamera(w, cam, px(), py(), !!s.lock);
+    followCamera(w, cam, px(), py(), !!s.lock, s.boss ? Math.floor(s.boss.x / SUB) : -1);
     s.cx = cam.x; s.cy = cam.y;
   }
 
@@ -1179,7 +1179,7 @@ function updateShots(run: Run, emit: (e: YokaiEvent) => void): void {
         break;
     }
     const xp = Math.floor(sh.x / SUB), yp = Math.floor(sh.y / SUB);
-    if (xp < s.cx - 64 || xp > s.cx + VIEW_W + 64 || yp < s.cy - 160 || yp > s.cy + VIEW_H + 64) alive = false;
+    if (xp < viewL(run) - 64 || xp > viewR(run) + 64 || yp < s.cy - 160 || yp > s.cy + VIEW_H + 64) alive = false;
     if (alive && sp.trail && !sh.tr && sh.age % sp.trail.every === 0) {
       add.push({ ...sh, tr: 1, age: 0, vx: 0, vy: 0, hits: [], y: sp.kind === 'crawl' ? sh.y + (sp.hh - sp.trail.hh) * SUB : sh.y });
     }
@@ -1401,7 +1401,7 @@ function updateBullets(run: Run): void {
       if (solidAt(w, s, Math.floor(b.x / TS), Math.floor(b.y / TS))) alive = false;
     }
     const xp = Math.floor(b.x / SUB), yp = Math.floor(b.y / SUB);
-    if (xp < s.cx - 96 || xp > s.cx + VIEW_W + 96 || yp > Math.max(s.cy + VIEW_H + 64, w.hpx + 32) || yp < s.cy - 400) alive = false;
+    if (xp < viewL(run) - 96 || xp > viewR(run) + 96 || yp > Math.max(s.cy + VIEW_H + 64, w.hpx + 32) || yp < s.cy - 400) alive = false;
     if (alive) keep.push(b);
   }
   s.bullets = keep;
@@ -1478,6 +1478,21 @@ function pickup(run: Run, c: ItemCode, x: number, y: number, emit: (e: YokaiEven
   emit({ type: 'item', item: ITEMS[c].id, x, y, score: pts });
 }
 
+/**
+ * 투사체가 사라지는 가로 범위 (px): 보통은 카메라 창, 보스 방에 잠기면 방 전체도 — 방(1280)이 창(896)보다 넓어서
+ * 창 밖에 있는 보스가 쏜 탄 · 창 밖 보스를 향한 내 탄이 카메라 때문에 사라지지 않게.
+ */
+function viewL(run: Run): number {
+  const s = run.s, room = run.world.room;
+  return s.lock && room ? Math.min(s.cx, room.x0) : s.cx;
+}
+function viewR(run: Run): number {
+  const s = run.s, room = run.world.room;
+  return s.lock && room ? Math.max(s.cx + VIEW_W, room.x1) : s.cx + VIEW_W;
+}
+/** 보스 '비' 가 떨어지기 시작하는 높이 (방 바닥에서 px 위) */
+const DROP_FROM = 568;
+
 // ───────────────────────── 보스
 
 function spawnBoss(run: Run, emit: (e: YokaiEvent) => void): void {
@@ -1504,7 +1519,8 @@ function updateBoss(run: Run, emit: (e: YokaiEvent) => void, rand: (n: number) =
   // 예고 → 떨어지는 것
   if (s.marks.length) {
     s.marks = s.marks.filter(m => {
-      if (m.kind === 0 && s.t === m.at) s.bullets.push(bullet('drop', m.x, s.cy + 24, 0, 384, m.r, m.r, FOE_GRAV));
+      // 떨어지는 높이는 카메라와 상관없이 방 바닥에서 568 px 위 (규칙 1 의 1280×720 창 위쪽 끝 + 24 와 같은 높이)
+      if (m.kind === 0 && s.t === m.at) s.bullets.push(bullet('drop', m.x, w.room ? w.room.floor - DROP_FROM : s.cy + 24, 0, 384, m.r, m.r, FOE_GRAV));
       return m.kind === 0 ? s.t < m.at : s.t < m.at + m.dur;
     });
   }

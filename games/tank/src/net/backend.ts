@@ -147,6 +147,8 @@ export interface MatchFinish {
   /** 백발백중 방: 내 점수 · 최고 점수 */
   score?: number;
   best?: number;
+  /** 하루 미션 (이번 호출로 판이 주어졌을 때만, ui/missions.ts 가 읽는다) */
+  missions?: unknown;
 }
 
 /** 서버(tank-finish)가 거절한 까닭 (4xx). 다시 보내도 같다 */

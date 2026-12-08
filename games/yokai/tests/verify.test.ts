@@ -23,8 +23,13 @@ describe('verifyRun (서버 다시 돌리기)', () => {
   it('입력을 바꾸면 결과가 달라진다', () => {
     const segs = real.log.split(',');
     const cut = segs.map((s, k) => (k > segs.length / 3 ? 'A' + s.slice(1) : s)).join(',');
-    const r = v(cut);
-    expect(r.result === 'clear' && r.score === real.score && r.ticks === real.ticks).toBe(false);
+    // 멈춰 선 채로 목숨을 다 잃으면 기록이 남아 있어도 판이 끝남 → 'after end' 도 '다른 결과'
+    const err = why(() => v(cut));
+    if (err) expect(err).toBe('after end');
+    else {
+      const r = v(cut);
+      expect(r.result === 'clear' && r.score === real.score && r.ticks === real.ticks).toBe(false);
+    }
   });
   it('끝난 뒤 입력 · 옛 규칙 · 없는 맵 · 캐릭터 · 모양이 틀린 기록은 거절', () => {
     expect(why(() => v(real.log + ',C5'))).toBe('after end');

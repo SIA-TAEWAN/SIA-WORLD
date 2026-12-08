@@ -3,6 +3,8 @@ import { TOTAL_FLOORS, ZONE_SIZE, isCheckpoint } from '../data';
 import { LOOK_PRICE, isLook, normalize, sameLook, type Look, type TowerData } from '../game/progress';
 import { ReplayError, TOWER_RULES, verifyRun, type RunEnd, type TowerLog } from '../game/replay';
 import { DEV_GOD, LOCAL_MODE } from './local';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, floorStats } from '../../../../supabase/functions/_shared/tower/missions.ts';
 import { worldSupabase } from './world';
 
 /**
@@ -47,6 +49,8 @@ export interface FinishResult {
   siaCoins: number;
   /** 층이 끝났으면 서버가 연 다음 판 (다음 층 · 쓰러진 층 처음부터). save 면 null */
   run: RunTicket | null;
+  /** 하루 미션 (층이 끝난 기록만 — save · 미션 표가 아직 없는 서버는 null) */
+  missions: MissionView | null;
 }
 export interface TowerApi {
   state(): Promise<TowerState>;
@@ -64,6 +68,8 @@ export interface TowerApi {
   takeStale(): boolean;
   /** 테스트 모드: 개발용 주소 값으로 바꾼 진행을 기기 기록에 넣는다 */
   devSet?(data: TowerData): void;
+  /** 오늘의 미션 + 내 진행 (mission_today('tower'), 20261207085547_puzzle_missions_cleanup.sql) */
+  missions(): Promise<MissionView>;
 }
 
 export interface Store {
@@ -117,14 +123,17 @@ interface LocalRow {
   siaCoins: number;
   coinFloors: number[];
   run?: { runNo: number; seed: number; data: unknown; open: boolean };
+  /** 하루 미션 (서버 _mission_add 와 같은 셈 — addRun) */
+  mis?: LocalMissions;
 }
-/** opts.god = 개발용 무적(?god=1) — 다시 돌릴 때도 무적으로 */
-export function createLocalApi(store: Store, key = 'siatower:local', opts: { god?: boolean } = {}): TowerApi {
+/** opts.god = 개발용 무적(?god=1) — 다시 돌릴 때도 무적으로. opts.now = 시험용 시계 (미션 날짜) */
+export function createLocalApi(store: Store, key = 'siatower:local', opts: { god?: boolean; now?: () => number } = {}): TowerApi {
+  const now = opts.now ?? Date.now;
   const read = (): LocalRow => {
     try {
       const v = JSON.parse(store.getItem(key) ?? 'null');
       if (v && typeof v === 'object')
-        return { look: isLook(v.look) ? v.look : null, data: v.data ?? {}, best: Number(v.best) || 0, siaCoins: Number(v.siaCoins) || 0, coinFloors: Array.isArray(v.coinFloors) ? v.coinFloors : [], run: v.run };
+        return { look: isLook(v.look) ? v.look : null, data: v.data ?? {}, best: Number(v.best) || 0, siaCoins: Number(v.siaCoins) || 0, coinFloors: Array.isArray(v.coinFloors) ? v.coinFloors : [], run: v.run, mis: v.mis };
     } catch {
       /* 깨진 기록은 처음부터 */
     }
@@ -193,8 +202,21 @@ export function createLocalApi(store: Store, key = 'siatower:local', opts: { god
       }
       r.data = v.data;
       const next = end === 'save' ? null : open(r, v.data);
+      let missions: MissionView | null = null;
+      const st = floorStats(v, end);
+      if (st) {
+        const m = localDay(r.mis, kstDay(now()));
+        const { gain, view } = addRun(MISSIONS, m, st);
+        r.mis = m;
+        r.siaCoins += gain;
+        missions = view;
+      }
       write(r);
-      return { data: v.data, bestFloor: r.best, gotCoin, siaCoins: r.siaCoins, run: next };
+      return { data: v.data, bestFloor: r.best, gotCoin, siaCoins: r.siaCoins, run: next, missions };
+    },
+    async missions() {
+      const m = localDay(read().mis, kstDay(now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
     pending: () => 0,
     resend: async () => 0,
@@ -243,7 +265,7 @@ const toRun = (v: unknown): RunTicket | null => {
 };
 const toFinish = (d: unknown): FinishResult => {
   const o = (d ?? {}) as Record<string, unknown>;
-  return { data: normalize(o.data), bestFloor: Number(o.bestFloor) || 0, gotCoin: !!o.gotCoin, siaCoins: Number(o.siaCoins) || 0, run: toRun(o.run) };
+  return { data: normalize(o.data), bestFloor: Number(o.bestFloor) || 0, gotCoin: !!o.gotCoin, siaCoins: Number(o.siaCoins) || 0, run: toRun(o.run), missions: normalizeMissions(MISSIONS, o.missions) };
 };
 
 export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, store: Store): TowerApi {
@@ -360,6 +382,11 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
       const r = await flush();
       if (r instanceof ApiError) throw r;
       return r;
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'tower' }));
+      if (!m) throw new Error('bad missions');
+      return m;
     },
     pending: () => (readPending() ? 1 : 0),
     async resend() {

@@ -1,3 +1,4 @@
+import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { COINS, STAR2_LIVES, START_LIVES, SQUAD_SIZE, WAVES, WAVE_SEC, CHAR_IDS, type CharId } from '../data/balance';
 import { BOSSES } from '../data/bosses';
 import { CAT_STAGE, EXTRAS, ROSTER, STARTERS } from '../data/characters';
@@ -241,6 +242,8 @@ export interface FinishResult {
   newRecord: boolean;
   /** 오늘의 고개 판이고 서버가 오늘 순위에 기록했으면 그 결과 (아니면 없거나 null) */
   daily?: DailyRecord | null;
+  /** 하루 미션 (20261208070832_defense_missions.sql): 이 판을 더한 오늘 진행 · 이번 판으로 받은 코인 · 깬 미션. 안 센 판 · 옛 서버 답은 없다 */
+  missions?: MissionView | null;
 }
 
 /** 도달 웨이브: 넘긴 웨이브 + 1 (서버도 판 시간으로 이렇게 센다) */

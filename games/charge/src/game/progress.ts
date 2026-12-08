@@ -15,6 +15,7 @@ import {
 } from '../data/growth';
 import { DAILY_ID, ENDLESS_ID, ENDLESS_SEG, STAGES, crateCoinsOf, stageOf } from '../data/stages';
 import { starsOf } from './sim';
+import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 
 /**
  * 판 밖 기록 규칙 (PRD 9·11장). 서버(061_charge.sql 의 charge_finish 등)가 같은 규칙으로 다시 계산한다.
@@ -75,6 +76,8 @@ export interface FinishResult {
   /** 오늘의 도전 판: 기록된 날 · 오늘 기록이 늘었는지 · 오늘 최고 거리 (기록하지 못했으면 없음) */
   /** late: 그날 1위 정산이 끝나 기록되지 않은 판 (best 는 순위에 있는 기록, 없으면 null) */
   daily?: { day: string; improved: boolean; best: number | null; late?: boolean } | null;
+  /** 🎯 하루 미션: 이 판을 더한 오늘 진행 (서버 _mission_add('charge') · 테스트 모드 addRun). 없으면 null */
+  missions?: MissionView | null;
 }
 
 /** 서버 검증 값 (SQL _charge_const 와 같다) */

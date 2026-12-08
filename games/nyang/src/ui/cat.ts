@@ -149,6 +149,23 @@ export class CatActor {
     return { x: f.left + p.x * f.width, y: f.top + p.y * f.height, s: f.scale * (0.86 + 0.22 * p.y) };
   }
 
+  /**
+   * 이 자세 그림이 방 양 끝(벽 테두리)에 잘리지 않는 발 자리 — x 만 안쪽으로 당긴다.
+   * 누운 그림은 한 칸보다 넓어서 맨 왼쪽 · 오른쪽 칸 잠자리에서 몸이 방 밖으로 나갔다.
+   * 어느 쪽을 볼지 아직 모르니 기준점 양쪽 중 넓은 쪽 너비로 잰다.
+   */
+  keepInside(p: Spot2, pose: Pose): Spot2 {
+    const meta = POSE_ART[POSE_IMAGE[pose]];
+    const f = this.floor;
+    if (!(f.width > 0)) return p;
+    const half = Math.max(meta.fx, meta.w - meta.fx) * this.screen(p).s + 4;
+    const roomW = f.left * 2 + f.width;
+    const lo = (half - f.left) / f.width;
+    const hi = (roomW - half - f.left) / f.width;
+    if (lo > hi) return p;
+    return { x: Math.min(hi, Math.max(lo, p.x)), y: p.y };
+  }
+
   say(text: string, ms = 1800, now = performance.now()) {
     this.bubbleEl.textContent = text;
     this.bubbleEl.classList.remove('hidden');

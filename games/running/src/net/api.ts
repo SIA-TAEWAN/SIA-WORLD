@@ -5,6 +5,10 @@ import { isLockedError } from '../game/unlock';
 import { isCharId } from '../game/constants';
 import { GHOST_MAX_PRESSES, parseGhost, type Ghost, type GhostKind } from '../game/ghost';
 import { RACE_RULES, VerifyError, verifyRun } from '../../../../supabase/functions/_shared/race/verify.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/race/missions.ts';
+
+export type { MissionView };
 
 /** 한 판의 시각 (모두 서버 시각 ms): '준비' 표시와 GO */
 export interface GoInfo {
@@ -47,6 +51,8 @@ export interface FinishResult {
   record: SubmitResult;
   day: string | null;
   ghostSaved: boolean;
+  /** 하루 미션 (서버 _mission_add('race') 결과: 이번 판으로 받은 코인 · 깬 미션). 없거나 못 받았으면 null */
+  missions?: MissionView | null;
 }
 
 export interface RankRow {
@@ -96,6 +102,8 @@ export interface RaceApi {
    * 이번 주 기록이 없으면 null, 못 읽으면(통신 오류·테스트 모드) undefined
    */
   weeklyPlace(): Promise<number | null | undefined>;
+  /** 🎯 오늘의 미션 3개 + 내 진행 (mission_today('race'), 테스트 모드는 기기 저장). 못 읽으면 던진다 */
+  missions(): Promise<MissionView>;
 }
 
 /** race_ghost_top 의 답 → GhostTop (모양이 이상하면 null) */
@@ -175,7 +183,24 @@ function readLocalGhost(uid: string, day: string): Ghost | null {
   }
 }
 
-function createLocalApi(uid: string): RaceApi {
+/** 테스트 모드: 기기에 오늘 미션 (서버 _mission_add 와 같은 셈) */
+const misKey = (uid: string) => `siarace:missions:${uid}`;
+function readLocalMissions(uid: string, day: string): LocalMissions {
+  try {
+    return localDay(JSON.parse(localStorage.getItem(misKey(uid)) ?? 'null') as LocalMissions | null, day);
+  } catch {
+    return localDay(null, day);
+  }
+}
+function saveLocalMissions(uid: string, m: LocalMissions) {
+  try {
+    localStorage.setItem(misKey(uid), JSON.stringify(m));
+  } catch {
+    /* 저장 못 해도 계속 */
+  }
+}
+
+export function createLocalApi(uid: string): RaceApi {
   return {
     kind: 'local',
     async syncClock() {},
@@ -184,8 +209,9 @@ function createLocalApi(uid: string): RaceApi {
     },
     async finish(input) {
       // 서버와 같은 검증을 기기에서 (테스트 모드에서도 다시 달려 맞는 기록만 남긴다)
+      let stats;
       try {
-        verifyRun({ rules: RACE_RULES, day: input.day, presses: input.presses, ms: input.ms });
+        stats = verifyRun({ rules: RACE_RULES, day: input.day, presses: input.presses, ms: input.ms }).stats;
       } catch (e) {
         if (!(e instanceof VerifyError)) throw e;
         console.warn('[시아레이스] 기록 검증 실패', e.message);
@@ -207,7 +233,11 @@ function createLocalApi(uid: string): RaceApi {
           }
         }
       }
-      return { record, day: null, ghostSaved }; // 테스트 모드: 서버 오늘의 도전 기록 없음
+      // 하루 미션: 다시 달려 센 통계로 (서버와 같은 셈)
+      const mis = readLocalMissions(uid, kstDay(Date.now()));
+      const missions = addRun(MISSIONS, mis, stats).view;
+      saveLocalMissions(uid, mis);
+      return { record, day: null, ghostSaved, missions }; // 테스트 모드: 서버 오늘의 도전 기록 없음
     },
     async myBest() {
       return readLocalBest(uid);
@@ -221,6 +251,10 @@ function createLocalApi(uid: string): RaceApi {
     },
     async weeklyPlace() {
       return undefined; // 테스트 모드: 서버 순위 없음
+    },
+    async missions() {
+      const m = readLocalMissions(uid, kstDay(Date.now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
@@ -273,13 +307,14 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
             FN_TIMEOUT_MS,
           );
           if (!res.error) {
-            const d = (res.data ?? {}) as { best_ms?: unknown; improved?: unknown; day?: unknown; ghost_saved?: unknown };
+            const d = (res.data ?? {}) as { best_ms?: unknown; improved?: unknown; day?: unknown; ghost_saved?: unknown; missions?: unknown };
             const best = Number(d.best_ms);
             if (best > 0) saveLocalBest(uid, best);
             return {
               record: { saved: true, bestMs: best > 0 ? best : input.ms, improved: d.improved === true },
               day: typeof d.day === 'string' ? d.day : null,
               ghostSaved: d.ghost_saved === true,
+              missions: normalizeMissions(MISSIONS, d.missions),
             };
           }
           const ctx = (res.error as { context?: { status?: number; json?: () => Promise<unknown> } }).context;
@@ -346,6 +381,13 @@ function createSupabaseApi(sb: SupabaseClient, uid: string): RaceApi {
       } catch {
         return undefined;
       }
+    },
+    async missions() {
+      const { data, error } = await sb.rpc('mission_today', { p_game: 'race' });
+      if (error) throw new Error(error.message);
+      const m = normalizeMissions(MISSIONS, data);
+      if (!m) throw new Error('bad missions');
+      return m;
     },
   };
 }

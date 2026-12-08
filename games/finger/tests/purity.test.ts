@@ -38,7 +38,8 @@ describe('시뮬레이션 소스 검사', () => {
   it.each(files)('%s: 상대 경로 .ts import 만 쓴다 (Deno 규칙)', (f) => {
     const src = code(f);
     for (const m of src.matchAll(/(?:import|export)[^'"]*from\s+['"]([^'"]+)['"]/g)) {
-      expect(m[1], `${f}: ${m[1]}`).toMatch(/^\.\/[\w-]+\.ts$/);
+      // 같은 폴더 파일 + 공용 하루 미션 틀(../missions.ts — 이것도 Deno 규칙을 지키는 순수 TS)만
+      expect(m[1], `${f}: ${m[1]}`).toMatch(/^(\.\/[\w-]+|\.\.\/missions)\.ts$/);
     }
   });
 

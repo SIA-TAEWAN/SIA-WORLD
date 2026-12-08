@@ -57,28 +57,51 @@ export class Scene {
     this.W = w;
     this.H = h;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.S = Math.min(w / 1430, h / 540);
+    // 보여야 하는 세계 범위: 가로 = 양쪽 외야 벽 + 선수 반 몸, 세로 = 먼 쪽 외야 선수 머리(화살표) ~ 가까운 쪽 외야 발
+    const halfW = (COURT.wallX1 - COURT.wallX0) / 2 + 25;
+    const yTop = (COURT.wallY0 + 14) * 0.6 - 115 * 0.9;
+    const yBot = (COURT.wallY1 - 6) * 0.6;
+    const hud = 46;
+    // 터치 조작 버튼(달리기 · 점프 · 패스 · 던지기/받기) 윗선: 코트 · 외야 전체를 그 위에 맞춘다.
+    // (가로 휴대폰에서 코트 오른쪽 아래 · 오른쪽 외야 선수가 버튼 밑에 깔리던 것. 버튼이 없는 화면 = 아래 끝까지)
+    const padTop = this.padTop(h);
+    const bottom = padTop < h ? padTop - 6 : h;
+    this.S = Math.min(w / (halfW * 2), (bottom - hud) / (yBot - yTop));
     this.cx = w / 2;
-    // 위 HUD 자리를 조금 비우고 코트를 가운데에
-    this.top = h / 2 - 150 * this.S + 18;
+    // 남는 세로 자리는 위 30% · 아래 70% (아래 조작 버튼이 코트를 덜 가리게)
+    const spare = bottom - hud - (yBot - yTop) * this.S;
+    this.top = hud + spare * 0.3 - yTop * this.S;
+    this.yBotPx = hud + spare * 0.3 + (yBot - yTop) * this.S;
     this.bg = null;
+  }
+
+  /** 경기 자리(가까운 쪽 외야 발)의 화면 아래 끝 (CSS px) — 현수막 자리 */
+  private yBotPx = 0;
+
+  /** 화면에 보이는 터치 버튼 묶음의 윗선 (CSS px), 없으면 h */
+  private padTop(h: number): number {
+    const pad = document.querySelector<HTMLElement>('#controls .pad');
+    if (!pad) return h;
+    let top = h;
+    for (const el of pad.querySelectorAll<HTMLElement>('.cbtn')) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) top = Math.min(top, r.top);
+    }
+    return top;
   }
 
   /** 세계 좌표 → 화면 */
   proj(x: number, y: number, z = 0): [number, number, number] {
     const f = 0.84 + 0.16 * (y / COURT.h);
     if (this.mirror) x = COURT.w - x;
-    return [this.cx + (x - COURT.mid) * f * this.S, this.top + (y + 80) * 0.6 * this.S - z * 0.9 * this.S, f * this.S];
+    return [this.cx + (x - COURT.mid) * f * this.S, this.top + y * 0.6 * this.S - z * 0.9 * this.S, f * this.S];
   }
 
   onEvents(ev: SimEvent[], m: Match) {
     for (const e of ev) {
       if (e.k === 'hit') {
-        const q = m.p[e.p];
         this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
-        this.fx.push({ kind: 'num', x: e.x, y: e.y, z: 80, t: 0, life: 50, text: `-${e.dmg}`, color: e.special ? '#FF4D6D' : '#FFFFFF' });
-        this.shake = e.special ? 12 : 5;
-        void q;
+        this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'catch', x: q.x, y: q.y, z: 40, t: 0, life: 26, color: e.special ? '#FFD34D' : '#FFFFFF' });
@@ -96,7 +119,7 @@ export class Scene {
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 70, text: '되살아났다!', color: '#C9D1DD' });
       } else if (e.k === 'whistle' && (e.why === 'foul' || e.why === 'hold')) {
         const q = m.ball.owner >= 0 ? m.p[m.ball.owner] : null;
-        this.fx.push({ kind: 'text', x: q?.x ?? 600, y: q?.y ?? 180, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : '5초! 공 넘어감', color: '#FFFFFF' });
+        this.fx.push({ kind: 'text', x: q?.x ?? COURT.mid, y: q?.y ?? COURT.h / 2, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : '5초! 공 넘어감', color: '#FFFFFF' });
       }
     }
   }
@@ -169,22 +192,28 @@ export class Scene {
         c.fillRect(x + step * 0.08, y - step * 0.06, step * 0.06, step * 0.06);
       }
     }
-    // 현수막
+    // 현수막: 먼 쪽 벽 위(관중석 아래)에 걸면 뒷줄 선수 머리 · ▼ 표시와 겹친다. 경기 자리 아래(가까운 쪽 바닥, 버튼 사이)에
+    // 자리가 있으면 거기에 코트 옆 광고판처럼 (바닥을 칠한 뒤), 없으면 예전처럼 먼 쪽 벽 위에 건다.
     const bw = Math.min(this.W * 0.5, 520 * this.S * 1.4);
-    c.fillStyle = this.arena ? '#2A1A2A' : '#FFF8E8';
-    c.strokeStyle = INK;
-    c.lineWidth = 3;
-    const bx = this.W / 2 - bw / 2;
-    const by = wallY - rowH * 1.1;
-    c.beginPath();
-    c.roundRect(bx, by, bw, rowH * 0.95, 8);
-    c.fill();
-    c.stroke();
-    c.fillStyle = this.arena ? '#FF7070' : INK;
-    c.font = `${Math.round(rowH * 0.6)}px Jua, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(this.arena ? '👑 요괴 경기장 결승전 👑' : 'HAPPY WORLD 피구 대회', this.W / 2, by + rowH * 0.5);
+    const bh = Math.max(rowH * 0.95, 22);
+    const nearY = this.yBotPx + 10;
+    const onFloor = nearY + bh <= this.H - 6;
+    const banner = (by: number, h: number) => {
+      c.fillStyle = this.arena ? '#2A1A2A' : '#FFF8E8';
+      c.strokeStyle = INK;
+      c.lineWidth = 3;
+      const bx = this.W / 2 - bw / 2;
+      c.beginPath();
+      c.roundRect(bx, by, bw, h, 8);
+      c.fill();
+      c.stroke();
+      c.fillStyle = this.arena ? '#FF7070' : INK;
+      c.font = `${Math.round(h * 0.63)}px Jua, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(this.arena ? '👑 요괴 경기장 결승전 👑' : 'HAPPY WORLD 피구 대회', this.W / 2, by + h * 0.53);
+    };
+    if (!onFloor) banner(wallY - rowH * 1.1, rowH * 0.95);
     // 바닥 (나무)
     const fg = c.createLinearGradient(0, wallY, 0, this.H);
     fg.addColorStop(0, this.arena ? '#7A4A3A' : '#D9A45E');
@@ -193,9 +222,9 @@ export class Scene {
     c.fillRect(0, wallY, this.W, this.H - wallY);
     c.strokeStyle = 'rgba(120,70,30,.18)';
     c.lineWidth = 1;
-    for (let x = -1400; x < 2800; x += 60) {
+    for (let x = COURT.mid - 1800; x < COURT.mid + 1800; x += 40) {
       const [x0, y0] = this.proj(x, COURT.wallY0 - 30);
-      const [x1, y1] = this.proj(x, 700);
+      const [x1, y1] = this.proj(x, COURT.h + 400);
       c.beginPath();
       c.moveTo(x0, y0);
       c.lineTo(x1, y1);
@@ -214,7 +243,7 @@ export class Scene {
       c.lineTo(e[0], e[1]);
       c.closePath();
     };
-    quad(-60, -50, 1260, 410);
+    quad(COURT.wallX0 + 10, COURT.wallY0 + 6, COURT.wallX1 - 10, COURT.wallY1 - 10);
     c.fillStyle = 'rgba(255,248,232,.12)';
     c.fill();
     quad(0, 0, COURT.mid, COURT.h);
@@ -236,7 +265,7 @@ export class Scene {
     // 가운데 원
     const [ccx, ccy, cf] = this.proj(COURT.mid, COURT.h / 2);
     c.beginPath();
-    c.ellipse(ccx, ccy, 60 * cf, 36 * cf, 0, 0, Math.PI * 2);
+    c.ellipse(ccx, ccy, 46 * cf, 28 * cf, 0, 0, Math.PI * 2);
     c.stroke();
     // 외야 줄 (점선)
     c.setLineDash([8, 8]);
@@ -245,6 +274,7 @@ export class Scene {
     quad(-22, -22, COURT.w + 22, COURT.h + 22);
     c.stroke();
     c.setLineDash([]);
+    if (onFloor) banner(nearY, bh);
     return cv;
   }
 
@@ -344,17 +374,10 @@ export class Scene {
       else this.blob(H, '👹', q.team, sq);
     }
     c.restore();
-    // 머리 위: 체력바 (내야) · 조종 화살표 · 필살 대기
+    // 머리 위: 외야 표시 · 조종 화살표 · 필살 대기 (체력은 없다 — 한 번 맞으면 탈락)
     if (q.st === 'out') return;
     const [hx, hy] = this.proj(q.x, q.y, q.z + 106);
-    if (q.slot < 3) {
-      const bw = 40 * f;
-      c.fillStyle = 'rgba(42,26,16,.7)';
-      c.fillRect(hx - bw / 2 - 1, hy - 1, bw + 2, 6 * f + 2);
-      const k = q.hp / q.max;
-      c.fillStyle = k > 0.5 ? '#4CB86A' : k > 0.25 ? '#FFD34D' : '#E86A5A';
-      c.fillRect(hx - bw / 2, hy, bw * k, 6 * f);
-    } else {
+    if (q.slot === 3) {
       c.fillStyle = this.col(q.team);
       c.font = `${Math.round(13 * f)}px Jua, sans-serif`;
       c.textAlign = 'center';

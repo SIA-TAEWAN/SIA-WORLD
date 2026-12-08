@@ -41,3 +41,36 @@ export function img(url: string | null): HTMLImageElement | null {
   return null;
 }
 export const preload = (urls: (string | null)[]) => urls.forEach((u) => img(u));
+
+// ---------- 그림 아래 빈칸 ----------
+
+const padCache = new WeakMap<HTMLImageElement, number>();
+/**
+ * 그림 아래쪽 투명한 줄의 비율 (0..1). 디펜스 요괴·보스 그림은 발밑에 빈칸이 있어
+ * (e-* 약 5 %, 보스 11~16 %) 그대로 그리면 발이 그림자 위로 뜬다 — 그만큼 내려 그린다.
+ * 그림마다 한 번만 재고, 읽을 수 없으면 0.
+ */
+export function bottomPad(im: HTMLImageElement): number {
+  const got = padCache.get(im);
+  if (got !== undefined) return got;
+  let pad = 0;
+  try {
+    const w = Math.min(128, im.naturalWidth);
+    const h = Math.max(1, Math.round((im.naturalHeight * w) / im.naturalWidth));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    if (g) {
+      g.drawImage(im, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data;
+      let row = h - 1;
+      scan: for (; row >= 0; row--) for (let x = 0; x < w; x++) if (d[(row * w + x) * 4 + 3] > 40) break scan;
+      pad = row < 0 ? 0 : (h - 1 - row) / h;
+    }
+  } catch {
+    pad = 0;
+  }
+  padCache.set(im, pad);
+  return pad;
+}

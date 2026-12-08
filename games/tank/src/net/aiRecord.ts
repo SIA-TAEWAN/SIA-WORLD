@@ -28,6 +28,8 @@ export interface AiFinish {
   losses: number;
   /** 하루에 반영되는 AI 판 수 */
   perDay: number;
+  /** 하루 미션 (서버 _mission_add 의 답, 안 센 판은 없음 — ui/missions.ts 가 읽는다) */
+  missions?: unknown;
 }
 
 /** ai_match_cancel 의 답: cancelled 지웠다 · kept 최소 시간이 지나 서버가 그대로 둔다(다음 시작 때 패배) · none 지울 판이 없다 */
@@ -89,8 +91,8 @@ export function localPending(key: string): PendingStore {
  * · unrecorded 앞 판 결과를 아직 올리지 못해 이 판은 서버에 알리지 않았다 · none 올릴 것이 없음(테스트 모드)
  */
 export type AiOutcome =
-  | { state: 'saved'; coin: boolean; wins: number; losses: number }
-  | { state: 'limit'; perDay: number; wins: number; losses: number }
+  | { state: 'saved'; coin: boolean; wins: number; losses: number; missions?: unknown }
+  | { state: 'limit'; perDay: number; wins: number; losses: number; missions?: unknown }
   | { state: 'draw' }
   | { state: 'failed' }
   | { state: 'unrecorded' }
@@ -242,8 +244,9 @@ export class AiMatchRecorder {
       }
     }
     this.store?.set(null);
-    if (!r.counted) return { state: 'limit', perDay: r.perDay, wins: r.wins, losses: r.losses };
-    return { state: 'saved', coin: r.coin, wins: r.wins, losses: r.losses };
+    const mis = r.missions ? { missions: r.missions } : {};
+    if (!r.counted) return { state: 'limit', perDay: r.perDay, wins: r.wins, losses: r.losses, ...mis };
+    return { state: 'saved', coin: r.coin, wins: r.wins, losses: r.losses, ...mis };
   }
 
   private async sendDraw(log?: unknown): Promise<AiOutcome> {
@@ -271,9 +274,11 @@ export function parseStart(data: unknown): { id: string; minSec: number; seed?: 
   return out;
 }
 export function parseFinish(data: unknown): AiFinish {
-  const d = data as { status?: unknown; counted?: unknown; coin?: unknown; wins?: unknown; losses?: unknown; per_day?: unknown } | null;
+  const d = data as { status?: unknown; counted?: unknown; coin?: unknown; wins?: unknown; losses?: unknown; per_day?: unknown; missions?: unknown } | null;
   if (!d || d.status !== 'done') throw new Error('bad answer');
-  return { counted: d.counted === true, coin: d.coin === true, wins: Number(d.wins) || 0, losses: Number(d.losses) || 0, perDay: Number(d.per_day) || 0 };
+  const out: AiFinish = { counted: d.counted === true, coin: d.coin === true, wins: Number(d.wins) || 0, losses: Number(d.losses) || 0, perDay: Number(d.per_day) || 0 };
+  if (d.missions && typeof d.missions === 'object') out.missions = d.missions;
+  return out;
 }
 /** tank_ai_forfeit 의 답 (187): lost 패배로 마감 · cancelled 최소 시간 전이라 지움 · none 마감할 판이 없다 */
 export function parseForfeit(data: unknown): AiFinish {

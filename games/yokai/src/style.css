@@ -291,3 +291,9 @@ body[data-hand=left] .abtns .cbtn.on{transform:scaleX(-1) translateY(3px)}
   #title > *,#select > *,#map > *,#codex > *{zoom:1.6}
   #pop{zoom:1.5}
 }
+
+/* 🎯 오늘의 미션 (알약 · 창 · 결과 한 줄 — 카드 모양은 shared/missions-ui.js) */
+.mispill{cursor:pointer;font-family:inherit}
+.mispop{text-align:left}
+.misline{margin-top:6px;font-size:14px;color:var(--ink-soft)}
+.endpop .sia-missions.compact .mrow{padding:3px 8px}

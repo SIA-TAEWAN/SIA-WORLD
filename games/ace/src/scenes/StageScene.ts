@@ -26,6 +26,8 @@ export interface StageHooks {
   ready?(): void;
   /** 입력 기록이 한 조각(SERVER.cutTicks)만큼 쌓였다 — 서버로 보낼 때 */
   cut?(): void;
+  /** 매 그림마다 기체 자리 (판 좌표, 보일 때만) — 기체가 지나가는 HUD 알약을 흐리게 하려고 */
+  ship?(x: number, y: number, shown: boolean): void;
 }
 
 const FX_CAP = 48;
@@ -378,6 +380,7 @@ export class StageScene extends Phaser.Scene {
     this.ship.setVisible(shown).setPosition(s.px, s.py + lunge).setRotation(this.tilt * 0.12).setScale(1 - Math.abs(this.tilt) * 0.14, 1).setAlpha(blink ? 0.35 : 1);
     this.flame.setVisible(shown).setPosition(s.px - this.tilt * 6, s.py + lunge + 56).setScale(1, 0.8 + ((s.frame >> 1) & 1) * 0.35).setAlpha(blink ? 0.35 : 1);
     this.dot.setVisible(!!this.drag && alive).setPosition(s.px, s.py);
+    this.hooks.ship?.(s.px, s.py + lunge, shown);
     for (let i = 0; i < 2; i++) this.optImgs[i].setVisible(s.power >= 3 && alive).setPosition(s.opts[i].x, s.opts[i].y).setRotation(s.frame * 0.15).setScale(s.ship.option === 'cloud' ? 1.5 : 1);
     // 돌진 기운 · 방어막 (양털·흡수·자석·깃털 폭탄·황소 실드)
     if (DASH.has(act)) this.aura.setVisible(true).setPosition(s.px, s.py - 80).setScale((180 + s.act.cells * 40) / 116).setAlpha(0.8);

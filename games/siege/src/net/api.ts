@@ -10,6 +10,7 @@
  *   pvpJoin(match)                → { match, seed, host, guest, mode }   손님 (1편)
  *   finishPvp(match, decks, inputs) → PvpFinish | null
  *   catOwned() · buyCat()         고양이 (shared/characters.js 'siege')
+ *   missions()                    → 오늘의 미션 + 내 진행 (mission_today('siege')). 끝 기록 답에도 missions (서버가 센 판만, 아니면 null)
  *
  * 테스트 모드(?local=1, localhost 만): 서버 대신 localStorage 에 같은 규칙(ECON · replay)으로 저장한다.
  *   &reset=1 처음부터 · &coins=N 엽전 · &lv=N 모든 영웅 레벨 · &all=1 모든 판 · 영웅 열기 · &cat=1 고양이 산 것으로
@@ -20,6 +21,8 @@ import {
 } from '../rules.ts';
 import { DEFAULT_DECKS, normalizeState, stageLock, type SiegeState } from '../progress.ts';
 import { loadCharacters, worldSupabase } from './world.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, missionStats } from '../../../../supabase/functions/_shared/siege/missions.ts';
 
 export class ApiError extends Error {}
 
@@ -44,6 +47,8 @@ export interface SoloFinish {
   /** 해피코인 1개를 받았는가 */
   gotCoin: boolean;
   state: SiegeState | null;
+  /** 하루 미션 (이 판을 센 뒤의 오늘 진행, 안 센 판은 null) */
+  missions: MissionView | null;
 }
 export interface PvpFinish {
   ok: boolean;
@@ -55,6 +60,8 @@ export interface PvpFinish {
   coins: number;
   gotCoin: boolean;
   state: SiegeState | null;
+  /** 하루 미션 (처음 기록한 보고만, 아니면 null — 화면은 missions() 로 다시 받는다) */
+  missions: MissionView | null;
 }
 export interface PvpMatch {
   match: string;
@@ -79,6 +86,8 @@ export interface SiegeApi {
   catOwned(force?: boolean): Promise<boolean>;
   /** 고양이 사기 → 화면 글 + 성공 여부 */
   buyCat(): Promise<{ ok: boolean; msg: string }>;
+  /** 오늘의 미션 + 내 진행 */
+  missions(): Promise<MissionView>;
 }
 
 // ---------- 거절 글 ----------
@@ -142,6 +151,7 @@ function normalizeSolo(d: unknown): SoloFinish {
     codexNew: Array.isArray(o.codexNew) ? o.codexNew.map(String) : [],
     gotCoin: !!o.gotCoin,
     state: o.state ? normalizeState(o.state) : null,
+    missions: normalizeMissions(MISSIONS, o.missions),
   };
 }
 function normalizePvp(d: unknown): PvpFinish {
@@ -155,6 +165,7 @@ function normalizePvp(d: unknown): PvpFinish {
     coins: Number(o.coins) || 0,
     gotCoin: !!o.gotCoin,
     state: o.state ? normalizeState(o.state) : null,
+    missions: normalizeMissions(MISSIONS, o.missions),
   };
 }
 
@@ -279,6 +290,11 @@ export function createSupabaseApi(sb: unknown, uid: string, store: Storage): Sie
         ...normalizePvp({}), ok: false, reason: why,
       }));
     },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'siege' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     pending: () => readPending().length,
     flush,
     async catOwned(force = false) {
@@ -330,6 +346,8 @@ interface LocalSave {
   cat: boolean;
   runs: Record<string, LocalRun>;
   nextRun: number;
+  /** 하루 미션 (서버 _mission_add('siege') 와 같은 셈, 받은 해피코인은 이 기기에서만) */
+  mis?: LocalMissions;
 }
 
 export interface LocalOpts {
@@ -408,6 +426,10 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
   return {
     local: true,
     state: async () => later(view()),
+    async missions() {
+      const m = localDay(s.mis, kstDay(Date.now()));
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async saveDecks(decks) {
       if (!Array.isArray(decks) || decks.length !== 3) fail('bad deck');
       decks.forEach(checkDeck);
@@ -482,8 +504,15 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
           codexNew.push(id);
         }
       }
+      // 하루 미션: 바로(30초 안) 그만둔 판은 세지 않는다 (서버 siege_finish_verified 의 quick 과 같다)
+      let missions: MissionView | null = null;
+      if (!(!win && out.quitBy === 0 && out.ticks < 600)) {
+        const m = localDay(s.mis, kstDay(Date.now()));
+        missions = addRun(MISSIONS, m, missionStats(out, 0, 'solo')).view;
+        s.mis = m;
+      }
       save();
-      return later({ ok: true, winner: out.winner, stars: out.stars, newStars, coins, firstClear, unlocked, codexNew, gotCoin: false, state: view() });
+      return later({ ok: true, winner: out.winner, stars: out.stars, newStars, coins, firstClear, unlocked, codexNew, gotCoin: false, state: view(), missions });
     },
     async pvpOpen() {
       return later({ match: `L${Date.now().toString(36)}`, seed: rndSeed() });
@@ -495,7 +524,7 @@ export function createLocalApi(store: Storage, opts: LocalOpts = {}): SiegeApi {
     async finishPvp(_match, decks, inputs) {
       try {
         const out = replay({ mode: 'pvp', seed: 1, decks }, inputs);
-        return later({ ok: true, winner: out.winner, recorded: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view() });
+        return later({ ok: true, winner: out.winner, recorded: false, rating: s.rating, delta: 0, coins: 0, gotCoin: false, state: view(), missions: null });
       } catch (e) {
         return { ...normalizePvp({}), ok: false, reason: (e as Error).message };
       }

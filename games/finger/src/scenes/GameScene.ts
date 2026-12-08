@@ -43,6 +43,8 @@ const SP_X = 4 * SLOT_W + 14;
 const SP_W = W - SP_X - 8;
 /** 이만큼 당기면 힘 100 */
 const PULL_FULL = 300;
+/** 겹친 대원 그림을 벌릴 때 세로 거리를 이만큼 더 본다 (spreadHeroes) */
+const HERO_TALL = 1.7;
 /** 시작 자리에서 이 거리 안으로 돌아와 떼면 취소 */
 const CANCEL_R = 40;
 
@@ -53,6 +55,8 @@ export interface SceneHooks {
   onFrame(s: RunState): void;
   /** 효과음 */
   sound(name: string, opts?: { volume?: number; rate?: number }): void;
+  /** 시뮬레이션이 낸 이벤트 (하루 미션 셈 — 서버 다시 돌리기와 같은 이벤트: 발사 · 날아가는 스텝 · 요괴 차례) */
+  onEvents?(ev: SimEvent[]): void;
 }
 
 type Mode = 'aim' | 'fly' | 'wait' | 'enemy' | 'end';
@@ -647,6 +651,7 @@ export class GameScene extends Phaser.Scene {
 
   private fire(inp: ShotInput) {
     const ev = beginShot(this.run, inp);
+    this.hooks.onEvents?.(ev);
     this.armed = false;
     this.hintJob = null;
     this.hint = null;
@@ -683,7 +688,9 @@ export class GameScene extends Phaser.Scene {
         this.acc = Math.min(this.acc + (deltaMs / 1000) * mul, 0.25 * mul);
         while (this.acc >= STEP && this.mode === 'fly') {
           this.acc -= STEP;
-          this.handle(stepShot(s));
+          const sev = stepShot(s);
+          this.hooks.onEvents?.(sev);
+          this.handle(sev);
           if (shotDone(s)) {
             this.mode = 'wait';
             this.waitUntil = time + 220 / DEV_SPEED;
@@ -691,6 +698,7 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (this.mode === 'wait' && time >= this.waitUntil) {
         this.queue = endTurn(s);
+        this.hooks.onEvents?.(this.queue);
         this.mode = 'enemy';
         this.nextEventAt = time;
       }
@@ -1504,12 +1512,58 @@ export class GameScene extends Phaser.Scene {
     return this.bodyFull[hero] ? (r * BODY_H) / img.frame.height : (r * 2.1) / img.frame.width;
   }
 
+  /**
+   * 아군끼리는 규칙상 서로 지나간다(스치면 우정 콤보, 부딪혀 튕기지 않는다) — 그래서 쏜 대원이 동료와 같은 자리에 멈추면
+   * 그림 · 체력 막대가 겹친다. 멈춰 있는 두 대원이 너무 가까우면 그림만 서로 밀어 벌린다 (규칙 위치 h.x · h.y 는 그대로).
+   * 조준 중인 대원은 조준선이 몸에서 나가야 하므로 움직이지 않고 동료만 비킨다. 갑자기 튀지 않게 조금씩 따라간다
+   */
+  private heroOff: { x: number; y: number }[] = [];
+  private spreadHeroes() {
+    const s = this.run;
+    const hs = s.heroes;
+    while (this.heroOff.length < hs.length) this.heroOff.push({ x: 0, y: 0 });
+    const tgt = hs.map(() => ({ x: 0, y: 0 }));
+    const still = hs.map((h, i) => !h.fallen && !s.movers.some((m) => m.hero === i && !m.clone));
+    const fixed = (i: number) => this.mode === 'aim' && i === s.cur;
+    for (let i = 0; i < hs.length; i++) {
+      for (let j = i + 1; j < hs.length; j++) {
+        if (!still[i] || !still[j]) continue;
+        const a = hs[i], b = hs[j];
+        // 몸 그림 + 머리 위 체력 막대는 위아래로 길어서 세로는 HERO_TALL 배 더 떨어져야 안 겹친다 (세로를 눌러 재고 다시 편다)
+        const need = (a.r + b.r) * 0.95;
+        let dx = b.x - a.x, dy = (b.y - a.y) / HERO_TALL;
+        const d = Math.hypot(dx, dy);
+        if (d >= need) continue;
+        // 거의 같은 자리면 옆으로 (번호 순서대로 왼쪽 · 오른쪽)
+        if (d < 0.5) { dx = 1; dy = 0; } else { dx /= d; dy = (dy / d) * HERO_TALL; }
+        const push = need - d;
+        const wa = fixed(i) ? 0 : fixed(j) ? 1 : 0.5;
+        tgt[i].x -= dx * push * wa; tgt[i].y -= dy * push * wa;
+        tgt[j].x += dx * push * (1 - wa); tgt[j].y += dy * push * (1 - wa);
+      }
+    }
+    hs.forEach((h, i) => {
+      const o = this.heroOff[i];
+      // 너무 멀리는 밀지 않는다 (몸 하나 남짓까지 — 세로로 겹치면 체력 막대까지 비켜야 해서 조금 더)
+      const t = tgt[i], tl = Math.hypot(t.x, t.y), cap = h.r * 2.4;
+      if (tl > cap) { t.x *= cap / tl; t.y *= cap / tl; }
+      // 움직이는 대원 · 지금 조준하는 대원은 바로 제자리 (조준 고리 · 조준선과 몸이 어긋나지 않게)
+      if (!still[i] || fixed(i)) { o.x = 0; o.y = 0; return; }
+      o.x += (t.x - o.x) * 0.2;
+      o.y += (t.y - o.y) * 0.2;
+      // 방 밖(화면 가장자리)으로는 내보내지 않는다
+      const lo = Math.min(h.x, h.r), hi = Math.max(h.x, W - RX * 2 - h.r);
+      o.x = Math.max(lo, Math.min(hi, h.x + o.x)) - h.x;
+    });
+  }
+
   private drawHeroes(time: number) {
     const s = this.run;
     const g = this.fx;
     const fg = this.footG;
     g.clear();
     fg.clear();
+    this.spreadHeroes();
     s.heroes.forEach((h, i) => {
       const img = this.heroImgs[i];
       const icons = this.heroIcons[i];
@@ -1520,8 +1574,9 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       const m = s.movers.find((x) => x.hero === i && !x.clone);
-      const x = RX + (m ? m.x : h.x) + this.shakeOff(img, time);
-      const y = RY + (m ? m.y : h.y);
+      const off = this.heroOff[i];
+      const x = RX + (m ? m.x : h.x + off.x) + this.shakeOff(img, time);
+      const y = RY + (m ? m.y : h.y + off.y);
       const r = m ? m.r : h.r;
       const full = this.bodyFull[i];
       const base = this.bodyScale(i, r, img);

@@ -20,6 +20,7 @@
 import { modsOf, type Upgrades } from './growth.ts';
 import { createRun, metersOf, progressOf, starsFor, step, type RunState } from './sim.ts';
 import { DAILY_ID, ENDLESS_ID, dailyStage, endlessStage, stageOf, type StageDef } from './stages.ts';
+import { missionStats, type MissionStats } from './missions.ts';
 
 /** 같은 입력의 결과가 달라지는 규칙 · 판 변경이면 올린다 (SQL _charge_const('rules') 와 같이 — tests/sql.test.ts) */
 export const CHARGE_RULES = 1;
@@ -190,9 +191,10 @@ export function resultOf(s: RunState, ticks: number): VerifiedResult {
 }
 
 /** 판 하나를 처음부터 끝까지 한 번에 (테스트 · 테스트 모드) */
-export function verifyWhole(stage: StageDef, leaderId: string, upgrades: Upgrades, log: unknown): VerifiedResult & { ticks: number } {
+export function verifyWhole(stage: StageDef, leaderId: string, upgrades: Upgrades, log: unknown): VerifiedResult & { ticks: number; stats: MissionStats } {
   const max = stage.id === ENDLESS_ID || stage.id === DAILY_ID ? REPLAY.endlessMaxTicks : REPLAY.stageMaxTicks;
   const s = newRun(stage, leaderId, upgrades);
   const ticks = replayInto(s, decodeLog(log, max));
-  return { ...resultOf(s, ticks), ticks };
+  // 하루 미션 통계 (missions.ts): 다시 돌린 판 상태에서. 기록이 끝난 곳이 판의 끝 (그만두기 포함)
+  return { ...resultOf(s, ticks), ticks, stats: missionStats(s, ticks, true) };
 }

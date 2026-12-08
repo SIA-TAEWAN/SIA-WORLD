@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_INPUT, Sim, W, type Input } from '../src/game/sim';
+import { DIFFICULTY, NO_INPUT, Sim, W, type Input } from '../src/game/sim';
 import { ENDLESS_STAGE, RUSH_STAGE, STAGES } from '../src/data/stages';
 import { BOSSES, RUSH } from '../src/data/bosses';
 
@@ -40,7 +40,7 @@ describe('M4: 스테이지 7~12 · 최종 보스', () => {
     s.iframes = 0;
     s.addBolt(s.px, 60, true);
     run(s, 100);
-    expect(s.lives).toBe(1);
+    expect(s.lives).toBe(DIFFICULTY.normal.lives - 1);
   });
 });
 
@@ -115,7 +115,7 @@ describe('검토 반영 (11-27)', () => {
     s.iframes = 0;
     s.px = b.x + b.def.core.x; s.py = b.y + b.def.core.y;
     s.step(NO_INPUT);
-    expect(s.lives).toBe(1);
+    expect(s.lives).toBe(DIFFICULTY.normal.lives - 1);
     (s as unknown as { hitBoss(d: number): void }).hitBoss(1e9);
     run(s, 5);
     expect(s.iframes).toBeGreaterThan(100);

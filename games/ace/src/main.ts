@@ -86,7 +86,7 @@ app.innerHTML = `
     </div>
     <div class="cutin hidden" id="cutin"></div>
     <div class="hud-bot">
-      <span class="chip"><img id="lifeFace" alt="">×<b id="lives">2</b></span>
+      <span class="chip"><img id="lifeFace" alt="">×<b id="lives">3</b></span>
       <span class="chip"><i class="mini p">P</i><b id="power">1</b></span>
       <span class="chip coin" id="coinChip"><i class="mini c"></i>×<b id="coin">0</b><small id="coinNext"></small></span>
       <span class="chip fps hidden" id="fps"></span>
@@ -324,7 +324,7 @@ function showSelect() {
         const ok = shipOpen(progress, id, ALL), u = SHIPS[id].unlock;
         return `<button type="button" class="cell${id === pick ? ' sel' : ''}${ok ? '' : ' lk'}" data-id="${id}" aria-label="${SHIPS[id].name}"><img src="${face(id)}" alt="">${!ok && u === 'buy' ? '<span class="cost">🪙80</span>' : ''}</button>`;
       }).join('')}</div>
-      <div class="seg">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '되받아치기탄'}</small></button>`).join('')}</div>
+      <div class="seg">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '반격탄'} · 목숨 ${DIFFICULTY[d].lives}</small></button>`).join('')}</div>
       <button class="btn primary go" id="goBtn" type="button">${run.mode === 'practice' ? '스테이지 고르기 ▶' : '출격 ▶'}</button>`;
     $('backBtn').addEventListener('click', showTitle);
     $('menu').querySelectorAll<HTMLButtonElement>('.cell').forEach(b => b.addEventListener('click', () => {
@@ -700,6 +700,29 @@ function clear(sim: Sim) {
   });
 }
 
+/** 기체가 HUD 알약(멈춤 · 스테이지 · 점수 · 목숨 · 파워 · 코인 · 폭탄) 밑을 지나가면 그 알약을 흐리게 해 기체가 보이게 한다.
+ *  알약 자리는 30번 그릴 때마다 다시 잰다 (글자가 바뀌면 폭이 달라진다). 판 좌표 → 화면: #stage 폭 / W */
+const underHud = { els: [] as HTMLElement[], rects: [] as DOMRect[], n: 0, stage: null as DOMRect | null };
+/** 기체 그림이 차지하는 판 좌표 반 폭 · 위 · 아래 (불꽃 포함) */
+const SHIP_BOX = { half: 55, up: 58, down: 90 };
+function shipUnderHud(x: number, y: number, shown: boolean) {
+  const u = underHud;
+  if (!u.els.length) u.els = [...document.querySelectorAll<HTMLElement>('#hud .hud-top > :not(.sp), #hud .hud-bot > .chip, #bombBtn')];
+  if (u.n-- <= 0 || !u.stage) {
+    u.n = 30;
+    u.stage = $('stage').getBoundingClientRect();
+    u.rects = u.els.map(e => e.getBoundingClientRect());
+  }
+  const k = u.stage.width / W, ox = u.stage.left, oy = u.stage.top;
+  const l = ox + (x - SHIP_BOX.half) * k, r = ox + (x + SHIP_BOX.half) * k;
+  const t = oy + (y - SHIP_BOX.up) * k, b = oy + (y + SHIP_BOX.down) * k;
+  for (let i = 0; i < u.els.length; i++) {
+    const e = u.rects[i];
+    const hit = shown && e.width > 0 && l < e.right && r > e.left && t < e.bottom && b > e.top;
+    if (u.els[i].classList.contains('under') !== hit) u.els[i].classList.toggle('under', hit);
+  }
+}
+
 function hud(s: HudState) {
   $('score').textContent = s.score.toLocaleString();
   $('lives').textContent = String(Math.max(0, s.lives));
@@ -777,7 +800,7 @@ async function boot() {
   // 캔버스 글자(P·B·떠오르는 점수)가 Jua 로 나오게 글꼴을 먼저 읽는다 (못 읽어도 시작)
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
   scene = new StageScene({
-    hud, over, clear, event: onEvent, cut: sendPiece,
+    hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud,
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }

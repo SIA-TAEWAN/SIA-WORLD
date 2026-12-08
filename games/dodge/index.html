@@ -107,7 +107,7 @@
       </section>
 
       <section id="play" class="hidden">
-        <canvas id="stage" aria-label="시아피구 경기 — 방향키 이동 · J 던지기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤"></canvas>
+        <canvas id="stage" aria-label="시아피구 경기 — 방향키 이동 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤"></canvas>
         <div class="hud" id="hud">
           <div class="hside l" id="hudL"></div>
           <div class="hmid"><b id="hTime">3:00</b></div>
@@ -121,11 +121,10 @@
           <div class="joyzone" id="cJoy" aria-label="이동 (조이스틱)"><div class="joy" id="cStick"><span class="knob" id="cKnob"></span></div></div>
           <div class="pad">
             <button class="cbtn run" data-btn="run" type="button">달리기</button>
-            <div class="diamond">
-              <button class="cbtn jump" data-btn="jump" type="button">점프</button>
-              <button class="cbtn catch" data-btn="catch" type="button">받기</button>
-              <button class="cbtn throw" data-btn="throw" type="button">던지기</button>
+            <button class="cbtn jump" data-btn="jump" type="button">점프</button>
+            <div class="actcol">
               <button class="cbtn pass" data-btn="pass" type="button">패스</button>
+              <button class="cbtn act" id="cAct" data-btn="act" type="button" aria-label="던지기 / 받기">받기</button>
             </div>
           </div>
         </div>

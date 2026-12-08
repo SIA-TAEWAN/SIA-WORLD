@@ -14,6 +14,10 @@ const LATER = ['124_review_1127d_sql.sql', '133_review_1130c.sql'].map(f => read
 const last = (fn: string) => [...LATER].reverse().find(t => t.includes(`function public.${fn}(`)) ?? SQL;
 const CHARS = readFileSync(ROOT + 'shared/characters.js', 'utf8');
 const VSQL = readFileSync(ROOT + 'supabase/migrations/180_ace_verify.sql', 'utf8');
+// _ace_rules 는 규칙을 바꿀 때마다 새 마이그레이션에서 다시 정의한다 → 파일 이름 순으로 마지막 정의
+const MIG = ROOT + 'supabase/migrations/';
+const RULES_SQL = readdirSync(MIG).filter(f => f.endsWith('.sql')).sort().map(f => readFileSync(MIG + f, 'utf8'))
+  .filter(t => /function public\._ace_rules\(\) returns int/.test(t)).at(-1)!;
 
 describe('121_ace.sql 과 같은 규칙', () => {
   it('_ace_const = LIMITS', () => {
@@ -34,7 +38,7 @@ describe('121_ace.sql 과 같은 규칙', () => {
 
   it('180: _ace_verify_const = VERIFY, _ace_rules = ACE_RULES, 기기 숫자를 믿던 함수는 지운다', () => {
     expect(JSON.parse(VSQL.match(/_ace_verify_const\(\)[\s\S]*?select '(\{[^']+\})'::jsonb/)![1])).toEqual(VERIFY);
-    expect(Number(VSQL.match(/_ace_rules\(\) returns int language sql immutable as \$\$ select (\d+)/)![1])).toBe(ACE_RULES);
+    expect(Number(RULES_SQL.match(/_ace_rules\(\) returns int language sql immutable as \$\$ select (\d+)/)![1])).toBe(ACE_RULES);
     expect(VSQL).toMatch(/drop function if exists public\.ace_clear\(uuid, int\)/);
     expect(VSQL).toMatch(/drop function if exists public\.ace_finish\(uuid, int, int, int, int, int, boolean\)/);
     expect(VSQL).toMatch(/grant execute on function public\.ace_finish_verified\([^)]*\) to service_role/);

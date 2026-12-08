@@ -12,6 +12,7 @@ import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { esc, loadEngine, mmss, nav, openSettings, refreshOwned, refreshProgress, saveChar, screen, setProfile, state, toast, watchProfile } from './app';
 import { icon } from './icons';
 import { sfx } from './sfx';
+import { loadMissions, mountHomeMissions } from './missions';
 import { whyText } from './upgrade';
 
 /** 잠금을 적용한다: 프로필의 해금 목록에 없는 캐릭터·맵은 고를 수 없다 (해금은 서버가 판 결과를 보고 정한다) */
@@ -61,6 +62,7 @@ export function showMain() {
          <button class="btn" id="ranking">🏆 랭킹</button>
        </div>
      </div>
+     <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
      <p class="soft foot">${esc(state.user.name)} 님 · 공격은 저절로, 움직이기만 하면 돼요</p>`,
     'main',
     'main',
@@ -78,6 +80,9 @@ export function showMain() {
     },
     true,
   );
+  // 🎯 오늘의 미션 (메인에 들어올 때마다 서버 값으로 다시 맞춘다)
+  mountHomeMissions(root.querySelector('#homeMissions'));
+  loadMissions();
   // 판 저장 답이 메인에 온 뒤에 도착하면 엽전을 새로 적는다
   const offProfile = watchProfile(() => (root.querySelector('#mycoins')!.textContent = coinsText()));
   root.querySelector('#go')!.addEventListener('click', () => {

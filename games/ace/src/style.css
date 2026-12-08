@@ -34,6 +34,9 @@ button { font: inherit; color: inherit; }
 .hud { position: absolute; inset: 0; }
 .hud-top { position: absolute; left: calc(var(--px) * 10); right: calc(var(--px) * 10); top: max(calc(var(--px) * 10), var(--sat)); display: flex; gap: calc(var(--px) * 6); align-items: center; }
 .hud-top .sp { flex: 1; }
+/* 기체가 밑을 지나가는 알약은 흐리게 (main.ts shipUnderHud) — 기체가 가려지지 않게 */
+.hud .chip, .hud .iconbtn, .bombbtn { transition: opacity .15s; }
+.hud .under, .hud .bombbtn.under { opacity: .3; }
 .hud-bot { position: absolute; left: calc(var(--px) * 10); bottom: max(calc(var(--px) * 12), var(--sab)); display: flex; gap: calc(var(--px) * 6); align-items: center; flex-wrap: wrap; max-width: 70%; }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--px) * 4); background: var(--panel); border: 2px solid var(--outline); border-radius: 999px; padding: calc(var(--px) * 2) calc(var(--px) * 10); font-size: calc(var(--px) * 15); line-height: 1.2; white-space: nowrap; }
 .chip b { font-weight: normal; }

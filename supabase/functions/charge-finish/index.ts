@@ -5,6 +5,7 @@
  * 같은 규칙 · 같은 코스로 처음부터 다시 돌려 결과(클리어 · 대원 · 처치 · 진행도 · 거리 · 보스 · 상자 엽전 · 판 시간)를 정한 뒤 →
  * charge_finish_verified(service_role 만)로 별 · 엽전 · 해금 · 끝없는 길 최고 · 오늘의 길 순위 · 해피코인을 저장한다.
  * 기록이 판이 끝나기 전에 멈추면 그만두기(실패)로 본다.
+ * 다시 돌린 판에서 만든 하루 미션 통계(_shared/charge/missions.ts)는 p_stats 로 넘긴다 (서버가 _mission_add('charge'), 결과의 result.missions).
  * 출력: charge_finish_verified 의 결과 { profile, result } + { verified: 다시 돌린 결과 }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('charge_finish_verified', {
       p_user: userId, p_run: runId, p_rules: CHARGE_RULES, p_ticks: v.ticks, p_cleared: v.cleared, p_troops: v.troops, p_kills: v.kills,
-      p_progress: v.progress, p_meters: v.meters, p_bosses: v.bosses, p_crate: v.crate,
+      p_progress: v.progress, p_meters: v.meters, p_bosses: v.bosses, p_crate: v.crate, p_stats: v.stats,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

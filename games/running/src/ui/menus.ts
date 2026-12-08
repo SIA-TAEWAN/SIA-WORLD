@@ -12,6 +12,7 @@ import { pressUnlock, unlockButtonHtml } from './unlockBtn';
 import { loadBestReaction, reactionText } from '../game/reaction';
 import { esc, fontsReady, loadEngine, nav, openSettings, saveChar, screen, state, toast } from './app';
 import { sfx } from './sfx';
+import { mountHomeMissions } from './missions';
 
 const NO_DAY = '오늘 날짜를 받지 못했어요';
 
@@ -80,6 +81,7 @@ export function showLobby() {
     </div>
     <button class="btn primary big" id="run">달리기 ▶</button>
     <div class="sub-actions"><button class="btn" id="rank">🏆 랭킹</button><button class="btn" id="howto">❓ 방법</button></div>
+    <div class="card mis-card hidden" id="mis"></div>
     <div class="best-line"><span>🏅 내 최고 기록</span><span id="best"><span class="soft">불러오는 중…</span></span></div>
     ${reactLineHtml()}`,
     'lobby',
@@ -92,6 +94,8 @@ export function showLobby() {
   $('#settings').addEventListener('click', openSettings);
   $('#rank').addEventListener('click', () => void showRanking());
   $('#howto').addEventListener('click', showHowTo);
+  // 🎯 오늘의 미션 카드 (못 받으면 숨김)
+  mountHomeMissions($('#mis'));
   $('#run').addEventListener('click', () => {
     sfx('click');
     nav.pick();

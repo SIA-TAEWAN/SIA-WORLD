@@ -344,5 +344,50 @@ ok(rows.length === 2 && rows.some((r) => r.mode === 'pvp' && r.nickname === 'war
 ok((await db.query(`select value::boolean v from shipped_open where key = 'game_open:war'`)).rows[0]?.v === false, 'game_open:war 닫힘');
 ok((await svc(`select ('war' = any(public._character_games())) r`)).ok === true, '_character_games 에 war');
 
+// ---- 하루 미션 (20261208070407_war_missions.sql) ----
+{
+  const misToday = async (u: string) => (await db.query(`select * from public.game_missions where user_id = $1 and game = 'war'`, [u])).rows[0] as Row | undefined;
+  const st = { runs: 1, wins: 1, strong: 1, battles: 7, regions: 11, turns: 8 };
+  // 표 줄이 아직 없으면(하루 미션 표 모음 마이그레이션 전) 미션은 건너뛰고 판 기록은 그대로
+  if ((await svc(`select public._mission_const('war') r`)).ok == null) {
+    const c = await signUp('warm0');
+    const s0 = (await start(c, 'easy', 0, 'tiger')).ok;
+    await backdate(s0.run, 600);
+    const f0 = await svc('select public.war_finish_verified($1, $2, $3, $4, $5, $6, $7) r', [c, s0.run, 'win', 'capital', 6, '[]', st]);
+    ok(f0.ok?.verified === true && f0.ok.missions === null && !(await misToday(c)), `표 줄 없음: 기록은 되고 미션은 없음 ${f0.error ?? ''}`);
+    // 검사용 표 줄 (실제 줄은 _shared/war/missions.ts missionConst)
+    const { MISSIONS } = await import('../../../supabase/functions/_shared/war/missions.ts');
+    const { missionConst } = await import('../../../supabase/functions/_shared/missions.ts');
+    await db.exec(`alter function public._mission_const(text) rename to _mission_const_base;
+      create function public._mission_const(p_game text) returns jsonb language sql immutable as $$
+        select coalesce(public._mission_const_base(p_game), case when p_game = 'war' then '${JSON.stringify(missionConst(MISSIONS))}'::jsonb end) $$;`);
+  }
+  const c = await signUp('warm1');
+  const s1 = (await start(c, 'normal', 0, 'tiger')).ok;
+  await backdate(s1.run, 600);
+  const f1 = await svc('select public.war_finish_verified($1, $2, $3, $4, $5, $6, $7) r', [c, s1.run, 'win', 'capital', 8, '[]', st]);
+  const row = await misToday(c);
+  ok(f1.ok?.missions?.list?.length === 3 && row?.stats?.battles === 7 && row.stats.regions === 11, `혼자 하기 판 → 미션 ${JSON.stringify(f1.ok?.missions ?? f1.error)}`);
+  const coins = f1.ok?.siaCoins;
+  ok(!!row && coins === 1 + row.coins, `미션 코인은 지갑에 (${coins}, 미션 ${row?.coins})`);
+  const s2 = (await start(c, 'normal', 0, 'tiger')).ok;
+  const f2 = await svc(FINISH, [c, s2.run, 'lose', 'resign', 1, '[]']);
+  ok(f2.ok?.verified === true && f2.ok.missions === null && (await misToday(c))?.stats?.battles === 7, 'p_stats 없는 옛 호출은 미션을 세지 않음');
+  // 1:1: 진 사람(홍)이 먼저 보내면 바로 기록 → 두 사람 모두
+  const d = await signUp('warm2');
+  const o = (await call(c, OPEN, ['misroom', d, 0])).ok;
+  const room = `misroom:${o.no}`;
+  await call(d, JOIN, [room]);
+  await db.query(`update public.war_pvp_matches set created_at = created_at - interval '10 minutes' where room_key = $1`, [room]);
+  const pst = [{ ...st, battles: 3, regions: 12 }, { runs: 1, wins: 0, strong: 0, battles: 3, regions: 4, turns: 8 }];
+  const REP = 'select public.war_pvp_report_verified($1, $2, $3, $4, $5) r';
+  const r1 = await svc(REP, [room, d, 0, 8, JSON.stringify(pst)]);
+  ok(r1.ok?.recorded === true && r1.ok.missions?.list?.length === 3, `1:1 진 사람 보고 → 기록 · 그 사람 미션 ${JSON.stringify(r1.ok ?? r1.error)}`);
+  ok((await misToday(c))?.stats?.battles === 10 && (await misToday(c))?.stats?.regions === 12 && (await misToday(d))?.stats?.regions === 4, '1:1 두 사람 모두 미션');
+  const r2 = await svc(REP, [room, c, 0, 8, JSON.stringify([{ ...st, battles: 99 }, st])]);
+  ok(r2.ok?.recorded === true && (await misToday(c))?.stats?.battles === 10, '두 번째 보고는 다시 더하지 않음');
+  ok((await call(c, REP, [room, c, 0, 8, '[]'])).error?.includes('permission') === true, '사용자는 war_pvp_report_verified 를 못 부름');
+}
+
 console.log(`${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

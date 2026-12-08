@@ -2,7 +2,7 @@
  * 시아요괴행 맵: 글자 데이터(MapDef, 형식은 config.ts 맨 위) → 판 세계(World). 화면과 서버가 같이 쓴다.
  * 움직이는 발판의 자리는 판 틱 t 의 함수(platPos) — 화면도 같은 함수로 그린다. 가라앉는 발판만 상태(s.sink)를 더한다.
  */
-import { ITEMS, SUB, TILE, TS, sinWave, type ItemCode } from './config.ts';
+import { ITEMS, ROOM_W, SUB, TILE, TS, sinWave, type ItemCode } from './config.ts';
 import { BOSSES, FOE_BY_CH, HAZARD_BY_CH } from './enemies.ts';
 
 /** 맵마다 정하는 발판 (legend 글자). 자리 = 그 글자 칸의 왼쪽 위 = 발판 윗면 왼쪽 */
@@ -177,7 +177,7 @@ export function buildWorld(def: MapDef): World {
       const t = tiles[r * W + Math.floor(w.bossAt.x / TILE)];
       if (t !== T.empty && t !== T.ladder && t !== T.water && t !== T.lava && t !== T.spike) { floor = r * TILE; break; }
     }
-    w.room = { x0: roomC * TILE, x1: Math.min(W * TILE, roomC * TILE + 1280), floor };
+    w.room = { x0: roomC * TILE, x1: Math.min(W * TILE, roomC * TILE + ROOM_W), floor };
   }
   cache.set(def, w);
   return w;

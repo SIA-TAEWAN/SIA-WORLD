@@ -82,8 +82,8 @@ export const isOver = (s: GameState) => s.phase === 'over' || s.phase === 'end';
 /** 깬 장 수 (결과 · 상점 · 갈림길 · 끝이면 지금 장까지) */
 export const chaptersCleared = (s: GameState) => (s.phase === 'clear' || s.phase === 'shop' || s.phase === 'route' || s.phase === 'end' ? s.chapter : s.chapter - 1);
 
-/** 상태 s 에서 기록을 이어서 돌린다 (s 를 바꾼다). 돈 틱 수 */
-export function replayInto(s: GameState, log: unknown, commands: unknown = ''): number {
+/** 상태 s 에서 기록을 이어서 돌린다 (s 를 바꾼다). 돈 틱 수. onStep = 틱마다 step 뒤에 (그 틱의 s.events — 하루 미션 통계, missions.ts). 결과에는 영향 없음 */
+export function replayInto(s: GameState, log: unknown, commands: unknown = '', onStep?: (s: GameState) => void): number {
   const { runs } = decodeLog(log, s.players.length);
   const cmds = typeof commands === 'string' ? decodeCommands(commands) : (commands as Command[]);
   let ci = 0;
@@ -96,6 +96,7 @@ export function replayInto(s: GameState, log: unknown, commands: unknown = ''): 
       now.length = 0;
       while (ci < cmds.length && cmds[ci].tick <= s.tick) { if (cmds[ci].tick === s.tick) now.push(cmds[ci]); ci++; }
       step(s, s.players.length === 2 ? inp : [inp[0]], now);
+      onStep?.(s);
       n++;
     }
   }

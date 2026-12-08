@@ -6,11 +6,14 @@
  *   final = 판 끝 (게임오버 · 엔딩 · 나가기). 엔진이 끝났으면 final 이 아니어도 끝으로 본다
  * bubble_runs 에서 판(방장 · 시드 · 시작 지역 · 캐릭터 · 앞 조각까지의 상태)을 읽고 → 같은 엔진으로 이 조각을 이어서 돌려 →
  * bubble_finish_verified(service_role 만)로 상태 · 해금 · (끝이면) 최고 점수 · 해피코인을 저장한다. 2인 판은 방장 한 번으로 두 사람 모두.
- * 출력 { seq, ticks, final, round, players: [{ user, score, gotCoin, best, rank, siaCoins }], unlockedRegion, duoRank, result }
+ * 하루 미션: 조각을 다시 돌리며 사람마다 센 통계(_shared/bubble/missions.ts MissionTally)를 p_stats(배열, 1P · 2P 순서)로 넘긴다 —
+ * 조각마다 그 조각에서 늘어난 만큼, 판 수 · 한 판 점수는 끝 조각에만.
+ * 출력 { seq, ticks, final, round, players: [{ user, score, gotCoin, best, rank, siaCoins, missions }], unlockedRegion, duoRank, missions, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다 — 같은 seq 로).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { BUBBLE_RULES, LIMITS, ReplayError, createGame, isOver, replayChunk, resultOf, type GameState } from '../_shared/bubble/index.ts';
+import { MissionTally } from '../_shared/bubble/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -67,8 +70,9 @@ Deno.serve(async (req) => {
     const chars = run.mode === 'duo' ? [run.host_char, run.guest_char] : [run.host_char];
     const state: GameState = run.state ?? createGame({ seed: run.seed, startRegion: run.start_region, players: chars.map((character: string) => ({ character })) });
     let ticks: number;
+    const tally = new MissionTally(chars.length);
     try {
-      ticks = replayChunk(state, body?.log);
+      ticks = replayChunk(state, body?.log, undefined, (s) => tally.add(s));
     } catch (e) {
       if (e instanceof ReplayError) return json({ error: e.message }, 400);
       throw e;
@@ -78,10 +82,11 @@ Deno.serve(async (req) => {
     const result = resultOf(state);
     const final = body?.final === true || isOver(state);
     state.events = [];
+    if (final) tally.finish(state);
 
     const { data, error } = await sb.rpc('bubble_finish_verified', {
       p_user: userId, p_run: runId, p_seq: body.seq, p_ticks: total, p_state: final ? null : state, p_log: body.log,
-      p_final: final, p_result: result,
+      p_final: final, p_result: result, p_stats: tally.stats,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

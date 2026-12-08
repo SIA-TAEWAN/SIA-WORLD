@@ -21,6 +21,7 @@ import { BG } from '../scenes/art';
 import { css } from '../theme';
 import { artUrl, zodiacFaceUrl } from '../assets';
 import { esc, mmss, nav, screen, setProfile, stage, state, toast, type GameResult, type GameSetup } from './app';
+import { missionWatch } from './missions';
 import { levelText } from './codex';
 import { DPR } from './dpr';
 import { music } from './music';
@@ -757,6 +758,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
 
   // ---------- 매 프레임: 바뀐 값만 HUD에 반영 ----------
   const shown = { lives: -1, wave: -2, sec: -1, energy: -1, phase: '', nextIn: -1, left: -1, boss: -2, bossHp: -1, over: false, panelPoor: null as boolean | null };
+  const watchMissions = missionWatch();
   function frame() {
     // 알림을 놓쳤을 때의 대비: 상태를 보고 판을 끝낸다
     if (!ended) {
@@ -789,6 +791,8 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
     if (sec !== shown.sec) {
       shown.sec = sec;
       el.clock.textContent = mmss(sec);
+      // 🎯 판 중 미션 알림 (1초에 한 번, 기록되지 않는 판은 알리지 않는다)
+      if (!ended && !unrecorded) watchMissions({ time: s.time, kills: s.kills });
     }
     const over = !s.endless && s.time >= RUN_SEC;
     if (over !== shown.over) el.clock.classList.toggle('final', (shown.over = over));

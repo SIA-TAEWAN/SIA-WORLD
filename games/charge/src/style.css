@@ -94,7 +94,8 @@ button, input { font: inherit; color: inherit; }
 .leader.on { background: var(--primary-gradient); transform: translateY(-2px); }
 .leader.locked { cursor: default; }
 .leader.locked img { filter: grayscale(1) brightness(0.6); }
-.leader em { position: absolute; top: 2px; left: 0; right: 0; font-style: normal; font-size: 11px; color: var(--white); text-shadow: 0 1px 0 var(--outline); }
+/* 잠김 표시(🔒 N지역)는 얼굴 위에 겹치지 않게 이름 밑 줄에 둔다 */
+.leader em { font-style: normal; font-size: 11px; line-height: 1.15; color: var(--ink-soft); word-break: keep-all; }
 /* 잠긴 고양이 옆 "해피코인으로 열기" (셋째 줄의 남은 5칸) */
 .leaders .unlock { grid-column: span 5; font-size: 15px; padding: 4px 8px; line-height: 1.2; }
 .leaders .unlock.armed { background: var(--white); }
@@ -269,3 +270,7 @@ img.unseen { filter: brightness(0); opacity: 0.4; }
 .foes img, .new-foes img { width: 20px; height: 20px; object-fit: contain; }
 .new-foes { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; background: var(--panel-strong); border-radius: var(--radius-item); padding: 6px 10px; font-size: 14px; }
 .new-foes span { margin-right: 4px; }
+/* 🎯 오늘의 미션 (카드 모양은 shared/missions-ui.js) */
+.mis-card { padding: 8px 12px 10px; }
+.result .mis-line { margin: 4px 0; }
+.result .mis-box .sia-missions.compact { margin-top: 6px; }

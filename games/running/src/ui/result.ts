@@ -11,6 +11,7 @@ import { esc, nav, screen, state, toast } from './app';
 import { showRanking } from './menus';
 import { sfx } from './sfx';
 import { showOutdated } from './outdated';
+import { fillResultMissions } from './missions';
 
 /** 결과 화면: 오늘 내 순위(크게), 1~4등, 기록, 개인 최고 기록 갱신 여부, '다시 도전'(바로 다음 판) · '나가기' */
 export function showResult(race: RaceGame, results: RankedEntry[]) {
@@ -50,6 +51,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
       }</p>
       ${reactHtml}
       ${ghostLine}
+      <div class="mis-box" id="mis-box"></div>
       ${
         badges.length
           ? `<ul class="badges" aria-label="이번 판 배지">${badges.map((b, i) => `<li class="badge" role="button" tabindex="0" data-desc="${esc(`${b.label}: ${b.desc}`)}" title="${esc(b.desc)}" style="animation-delay:${500 + i * 160}ms"><i aria-hidden="true">${b.icon}</i>${esc(b.label)}</li>`).join('')}</ul>`
@@ -147,6 +149,14 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
         el.insertAdjacentHTML('beforeend', '<br/><span class="soft">새 버전이 나왔어요 — 새로고침해 주세요 (이번 판은 기록되지 않았어요)</span>');
       } else if (!rec.saved && !LOCAL_MODE) el.insertAdjacentHTML('beforeend', `<br/><span class="soft">${rec.locked ? LOCKED_MSG : rec.late ? '달린 시간이 서버 시계와 맞지 않아 기록이 인정되지 않았어요 (달리는 도중 화면을 가리거나 다른 앱으로 가면 그래요)' : '서버에 기록을 올리지 못했어요'}</span>`);
     });
+  }
+
+  // 🎯 오늘의 미션: 서버가 이 판을 더한 결과 (이번 판으로 깬 미션이 있으면 카드, 아니면 한 줄)
+  if (race.missions) {
+    void race.missions.then((v) => {
+      const el = root.querySelector<HTMLElement>('#mis-box');
+      fillResultMissions(el && el.isConnected ? el : null, v);
+    }).catch(() => undefined);
   }
 
   // 오늘의 도전: 그날 기록에 넣은 뒤 오늘 순위를 보인다 (못 넣었거나 못 읽으면 줄을 숨긴다)

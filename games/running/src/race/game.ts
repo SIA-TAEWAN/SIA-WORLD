@@ -6,7 +6,8 @@ import { rankResults, type RaceEntry, type RankedEntry } from '../game/ranking';
 import { foul, newRunner, stepRunner, type Press, type RunState, type Runner, type SimEvent } from '../game/sim';
 import { makeTrack, type Obstacle } from '../game/track';
 import { GhostPlayer, GhostRecorder, pressKindOf, replayGhost, type DayRow, type Ghost } from '../game/ghost';
-import { serverNow, type RaceApi, type SubmitResult } from '../net/api';
+import { serverNow, type MissionView, type RaceApi, type SubmitResult } from '../net/api';
+import { hazardsOf, missionStats, type MissionStats } from '../../../../supabase/functions/_shared/race/missions.ts';
 import { submitRun, type GhostRun, type RosterEntry, type SoloStart } from '../net/solo';
 
 /** 화면에 그릴 주자 한 명의 지금 모습 */
@@ -79,6 +80,8 @@ export class RaceGame {
   record: Promise<SubmitResult> | null = null;
   /** 오늘의 도전 기록을 넣은 결과 (들어갔으면 기록된 날짜, 아니면 null) */
   dailySaved: Promise<string | null> | null = null;
+  /** 하루 미션 결과 (서버가 다시 달려 센 판 통계로 더한 오늘 진행, 못 받았으면 null) */
+  missions: Promise<MissionView | null> | null = null;
   onOver: ((r: RankedEntry[]) => void) | null = null;
   /** 화면이 가려진 동안 도는 타이머 (requestAnimationFrame 이 멈추므로, 내 도착을 제때 서버에 보내려고) */
   private hiddenTick: ReturnType<typeof setInterval> | null = null;
@@ -246,6 +249,15 @@ export class RaceGame {
     return badgesOf(this.tally, this.obs.filter((o) => o.kind === 'boost').length, finished);
   }
 
+  /** 하루 미션: 이번 판의 지금까지 통계 (판 중 알림용, 서버 race-finish 가 다시 달려 세는 것과 같은 셈) */
+  missionStats(): MissionStats | null {
+    if (this.mySlot < 0) return null;
+    const r = this.runners[this.mySlot];
+    if (!r) return null;
+    const t = this.tally;
+    return missionStats({ jumps: t.jumps, slides: t.slides, boosts: t.boosts, falls: t.falls }, hazardsOf(this.obs), r.finishMs);
+  }
+
   /** 내 출발 반응 (GO 부터 내가 출발한 걸음까지). 출발 전·실격이면 null */
   reaction(): Reaction | null {
     if (this.mySlot < 0) return null;
@@ -290,6 +302,7 @@ export class RaceGame {
     this.record = r.record;
     this.dailySaved = r.dailySaved;
     this.ghostSaved = r.ghostSaved;
+    this.missions = r.missions;
   }
 
   /** 이번 판의 내 고스트 (완주했을 때). 기록이 넘쳤거나 다시 달린 기록이 다르면 null */

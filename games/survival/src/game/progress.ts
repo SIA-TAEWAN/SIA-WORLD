@@ -6,6 +6,7 @@
  *   · tests/sql.test.ts 가 SQL의 표·상수와 같은지 비교한다.
  * 시간 단위는 모두 초.
  */
+import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { DAILY_COIN_MUL, ENDLESS, HELL, RUN_SEC, type CharId } from '../data/balance';
 import { BOSSES } from '../data/bosses';
 import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters';
@@ -81,6 +82,8 @@ export interface FinishResult {
    */
   /** late: 그날 1위 정산이 끝나 순위에 기록되지 않았다 (20261207020550_daily_top_reward.sql) */
   daily?: { day: string; improved: boolean; first: boolean; late?: boolean } | null;
+  /** 하루 미션 (20261208070813_survival_missions.sql): 이 판을 더한 오늘 진행 · 이번 판으로 받은 코인 · 깬 미션. 안 센 판 · 옛 서버 답은 없다 */
+  missions?: MissionView | null;
 }
 
 /** 판 검증 값. SQL의 _survival_const (055_survival_hell.sql) 와 같아야 한다 (열쇠 이름은 SQL 이름을 그대로 쓴다) */

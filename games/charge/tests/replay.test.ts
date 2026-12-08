@@ -22,6 +22,7 @@ import {
   verifyWhole,
 } from '../../../supabase/functions/_shared/charge/replay.ts';
 import { dailySeed } from '../src/game/daily';
+import { missionStats } from '../../../supabase/functions/_shared/charge/missions.ts';
 
 const MAX_UP: Upgrades = Object.fromEntries(UPGRADES.map((u) => [u.key, u.max]));
 const MID_UP: Upgrades = Object.fromEntries(UPGRADES.map((u) => [u.key, Math.round(u.max / 2)]));
@@ -70,7 +71,7 @@ describe('다시 돌리기', () => {
       const { s, log } = play(st, leader, up, REPLAY.stageMaxTicks, 40);
       const v = verifyWhole(st, leader, up, encodeLog(log.segs));
       expect(v.ticks).toBe(log.ticks);
-      expect(v).toEqual({ ...resultOf(s, log.ticks), ticks: log.ticks });
+      expect(v).toEqual({ ...resultOf(s, log.ticks), ticks: log.ticks, stats: missionStats(s, log.ticks, true) });
       expect(v.troops).toBe(s.troops);
     }
   }, 60_000);

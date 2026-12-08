@@ -10,6 +10,8 @@ import {
 import { LocalChannel, SupaChannel, type Channel } from './channel';
 import { dropPending, flushPending, keepPending, mayBeLive, type SendOutcome, type Store } from './pending';
 import { worldSupabase } from './world';
+import { addRun, localDay, missionView, normalizeMissions, kstDay, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/survival/missions.ts';
 
 /**
  * 서버 연결. 시아서바이벌은 1인 전용이라 게임 중에는 서버와 통신하지 않는다 (PRD 1장).
@@ -19,7 +21,7 @@ import { worldSupabase } from './world';
  *     남겨 두었다가 다음 판을 시작할 때·다음 저장이 성공했을 때·다음 접속 때 다시 보낸다 (net/pending.ts)
  *   · 판 도중에 창이 닫히거나 숨으면(새로고침·탭 닫기·로그아웃·다른 앱) 그때까지의 결과를 중간 결과로 보관해 둔다 (stash).
  *     판을 하는 동안은 판 잠금(hold, navigator.locks)을 잡아 두어, 다른 탭의 다시 보내기가 아직 이어지는 판의 중간 결과를 올리지 않게 한다
- * 엽전·강화·해금·기록은 모두 서버 함수가 정한다 (supabase/migrations/038_survival.sql, 039_survival_hardening.sql, 040_survival_5min.sql, 041_survival_3min.sql, 042_survival_speed.sql, 043_survival_4min.sql, 044_survival_endless.sql, 045_survival_review.sql, 055_survival_hell.sql, 073_cat_survival.sql, 084_survival_daily.sql).
+ * 엽전·강화·해금·기록은 모두 서버 함수가 정한다 (supabase/migrations/038_survival.sql, 039_survival_hardening.sql, 040_survival_5min.sql, 041_survival_3min.sql, 042_survival_speed.sql, 043_survival_4min.sql, 044_survival_endless.sql, 045_survival_review.sql, 055_survival_hell.sql, 073_cat_survival.sql, 084_survival_daily.sql, 20261208070813_survival_missions.sql).
  */
 
 /** 주소 (화면 없이 시험할 때는 없다) */
@@ -62,6 +64,8 @@ export interface SurvivalApi {
   buyUpgrade(key: string): Promise<SurvivalProfile>;
   resetUpgrades(): Promise<SurvivalProfile>;
   unlockCharacter(id: CharId): Promise<SurvivalProfile>;
+  /** 오늘의 미션 + 내 진행 (mission_today('survival'), 테스트 모드는 이 기기). 못 읽으면 예외 */
+  missions(): Promise<MissionView>;
 }
 
 function browserStore(): Store {
@@ -78,6 +82,8 @@ function browserStore(): Store {
 // ───────────────────────── 테스트 모드: 이 기기에만 저장하는 프로필 (서버와 같은 규칙, game/progress.ts) ─────────────────────────
 
 const LOCAL_KEY = 'siasurvival:local';
+/** 테스트 모드의 하루 미션 (서버 game_missions 의 오늘 줄과 같은 모양) */
+const LOCAL_MISSIONS_KEY = 'siasurvival:missions';
 
 export function createLocalApi(store: Store, now: () => number = () => Date.now()): SurvivalApi {
   interface Saved {
@@ -119,6 +125,22 @@ export function createLocalApi(store: Store, now: () => number = () => Date.now(
   const write = (d: Saved) => {
     try {
       store.setItem(LOCAL_KEY, JSON.stringify(d));
+    } catch {
+      /* 무시 */
+    }
+  };
+  const readMissions = (): LocalMissions => {
+    let saved: LocalMissions | null = null;
+    try {
+      saved = JSON.parse(store.getItem(LOCAL_MISSIONS_KEY) ?? 'null') as LocalMissions | null;
+    } catch {
+      /* 빈 줄 */
+    }
+    return localDay(saved, kstDay(now()));
+  };
+  const writeMissions = (m: LocalMissions) => {
+    try {
+      store.setItem(LOCAL_MISSIONS_KEY, JSON.stringify(m));
     } catch {
       /* 무시 */
     }
@@ -200,7 +222,14 @@ export function createLocalApi(store: Store, now: () => number = () => Date.now(
       d.endless = out.endless;
       d.hell = out.hell;
       write(d);
-      return { profile: out.profile, result: out.result };
+      // 하루 미션: 서버(survival_finish)와 같이 정상 판 · 처치 수 하한 이상 · count_min_time 이상만
+      let missions: MissionView | null = null;
+      if (out.result.valid && !out.result.lowKills && report.time >= LIMITS.count_min_time) {
+        const m = readMissions();
+        missions = addRun(MISSIONS, m, runStats(report)).view;
+        writeMissions(m);
+      }
+      return { profile: out.profile, result: { ...out.result, missions } };
     },
     async resend() {
       return 0;
@@ -217,6 +246,10 @@ export function createLocalApi(store: Store, now: () => number = () => Date.now(
     },
     async unlockCharacter(id) {
       return change((p) => unlockCharacter(p, id));
+    },
+    async missions() {
+      const m = readMissions();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
@@ -329,7 +362,7 @@ export function createSupabaseApi(
       // 'too early': 판 시작 알림이 늦게 닿았을 때. 조금 뒤에 다시 보내면 통과하므로 버리지 않는다
       // 'too early' · 'need login'(로그인이 풀림)은 보관해 두고 나중에 다시 보낸다
       if (error) return rejected(error) && !/too early|need login/.test(error.message ?? '') ? { outcome: 'rejected', why: error.message } : { outcome: 'failed' };
-      const d = data as { profile?: unknown; result?: Partial<FinishResult>; daily?: { day?: unknown; improved?: unknown; first?: unknown; late?: unknown } | null } | null;
+      const d = data as { profile?: unknown; result?: Partial<FinishResult>; daily?: { day?: unknown; improved?: unknown; first?: unknown; late?: unknown } | null; missions?: unknown } | null;
       if (!d?.result) return { outcome: 'failed' };
       const res = d.result;
       const dl = d.daily;
@@ -351,6 +384,8 @@ export function createSupabaseApi(
                 ? { day: dl.day, improved: false, first: false, late: true }
                 : { day: dl.day, improved: dl.improved === true, first: dl.first === true }
               : null,
+            // 하루 미션 (답의 맨 위 'missions' 칸. 안 센 판 · 옛 서버 답에는 없다)
+            missions: normalizeMissions(MISSIONS, d.missions),
           },
         },
       };
@@ -451,6 +486,12 @@ export function createSupabaseApi(
     buyUpgrade: (key) => profileRpc('survival_buy_upgrade', { p_key: key }),
     resetUpgrades: () => profileRpc('survival_reset_upgrades'),
     unlockCharacter: (id) => profileRpc('survival_unlock_character', { p_character: id }),
+    async missions() {
+      const { data, error } = await call('mission_today', { p_game: 'survival' });
+      const m = error ? null : normalizeMissions(MISSIONS, data);
+      if (!m) throw new Error(error?.message ?? 'bad missions');
+      return m;
+    },
   };
   return self;
 }

@@ -602,3 +602,19 @@ export function pokerWeak(cards: readonly string[]): boolean {
     return false;
   }
 }
+
+// ── 큰 족보 연출 (포커 · 홀덤 공용): 족보 이름 → 컷인 문구 · 이펙트 세기 ──
+/**
+ * 풀하우스 이상이면 컷인 문구 ('풀하우스!' 등), 아니면 null. 로열 · 스트레이트 플러시 · 포카드는 엔진이 따로 사건을 내므로
+ * (그 사건의 컷인이 먼저 뜬다) 여기서는 풀하우스만 본다. 이름은 엔진의 족보 이름 ('K 풀하우스')
+ */
+export function fullHouseCutin(name: string | undefined | null): string | null {
+  return name && /풀하우스$/.test(name) ? '풀하우스!' : null;
+}
+/** 족보 이름 → 이펙트 세기 (로열 · 스트레이트 플러시 = 잭팟, 포카드 · 풀하우스 = 큰 승리, 그 밖 = 보통 승리) */
+export function handFxLevel(name: string | undefined | null): 'win' | 'big' | 'jackpot' {
+  if (!name) return 'win';
+  if (/로열|스트레이트 플러시/.test(name)) return 'jackpot';
+  if (/포카드|풀하우스/.test(name)) return 'big';
+  return 'win';
+}

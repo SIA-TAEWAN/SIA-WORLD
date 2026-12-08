@@ -23,6 +23,7 @@ import {
   type WorldUser,
   type ZodiacModule, type PresenceHandle } from './world.ts';
 import { isRulesChanged, type LocalHost, type LocalPlay } from './solo-play.ts';
+import { FX, celebrate, centerOf, countTo, stopCount, type FxLevel } from './fx.ts';
 import { EMOTES, EMOTE_GAP_MS, EMOTE_SHOW_MS, emoteReady, emoteSpread, parseEmote } from './emote.ts';
 
 export interface GameEventLite {
@@ -161,8 +162,10 @@ export interface ReplayStep {
   /** 칩 이동: from → to (anchor 이름 'pot' · 'dealer' 또는 자리 번호), 금액은 칩 개수 정할 때만 */
   chips?: { from: number | string; to: number | string; amount: number };
   sound?: SoundName;
-  /** 다음 걸음까지 (ms). 없으면 AI 0.8초, 사람 0.35초 */
+  /** 다음 걸음까지 (ms). 없으면 AI FX.AI_GAP, 사람 FX.HUMAN_GAP, 결과 걸음 FX.AFTER_GAP */
   gap?: number;
+  /** 이펙트 (lib/fx.ts): 그 자리(at)에서 별 · 색종이 (칩이 날아가 닿을 때). 내 승리 · 블랙잭 · 큰 족보 등 */
+  fx?: FxLevel;
   /** 새 상태(카드)를 그리고 카드 연출이 끝난 뒤에 보여 줄 걸음 (승패·정산·버스트 등: 결과가 카드보다 먼저 보이지 않게) */
   after?: boolean;
 }
@@ -184,6 +187,8 @@ export interface GameUI<P = any, Q = any> {
   resultHtml(t: TableCtx<P, Q>): string;
   /** 컷인 문구 (없으면 null) */
   cutin?(ev: GameEventLite, t: TableCtx<P, Q>): string | null;
+  /** 그 컷인과 함께 터뜨릴 이펙트 세기 (lib/fx.ts). 없거나 null 이면 이펙트 없음 (내게 좋은 컷인만 고른다) */
+  cutinFx?(ev: GameEventLite, t: TableCtx<P, Q>): FxLevel | null;
   /**
    * 그 컷인을 지금부터 몇 ms 뒤에 띄울지 (그 사건의 연출이 보이는 순간). null·없으면 진행 중인 카드 연출이 모두 끝난 뒤.
    * 한 번에 여러 차례가 들어온 상태에서 내 차례의 컷인이 상대 차례 연출 뒤에 뜨지 않게 한다 (맞고).
@@ -464,8 +469,8 @@ const leagueCanPlay = (s: LeagueStatus | null, room: RoomRow) =>
   !!s && s.active && s.game === room.game && s.week === room.league_week && !!s.me && !s.me.over;
 /** 리그 방 아래 줄 글자 (시작할 수 없을 때) */
 function leagueStopText(s: LeagueStatus | null, room: RoomRow, fmt: (n: number) => string, unit: string) {
-  if (!s) return '주간리그 정보를 불러오는 중…';
-  if (!s.active || s.game !== room.game || s.week !== room.league_week) return '이 주간리그는 끝났어요. 로비에서 이번 주 리그를 확인해 주세요';
+  if (!s) return '카지노 주간리그 정보를 불러오는 중…';
+  if (!s.active || s.game !== room.game || s.week !== room.league_week) return '이 카지노 주간리그는 끝났어요. 로비에서 이번 주 리그를 확인해 주세요';
   const me = s.me;
   if (!me) return '';
   const place = me.place ? ` · 지금 ${me.place}위` : '';
@@ -474,7 +479,7 @@ function leagueStopText(s: LeagueStatus | null, room: RoomRow, fmt: (n: number) 
 }
 
 async function enterLeague(ui: GameUI, m: Mods, me: WorldUser) {
-  app().innerHTML = '<div class="center">🏆 주간리그 방을 준비하는 중…</div>';
+  app().innerHTML = '<div class="center">🏆 카지노 주간리그 방을 준비하는 중…</div>';
   const url = new URL(location.href);
   url.searchParams.delete('league');
   history.replaceState(null, '', url);
@@ -672,7 +677,7 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
       : `리그 ${unit} ${fmt(s.startChips ?? 10000)}으로 최대 ${max}판 · 지갑 ${unit}은 그대로`;
     const slot = root.querySelector('#league-slot');
     if (!slot) return;
-    slot.innerHTML = `<section class="card league-card"><div class="lg-txt"><span class="lg-tag">🏆 주간리그</span>
+    slot.innerHTML = `<section class="card league-card"><div class="lg-txt"><span class="lg-tag">🏆 카지노 주간리그</span>
         <b>이번 주는 ${esc(ui.title)}</b><small>${esc(line)} · 참가 ${s.participants ?? 0}명</small></div>
         <button class="btn ${over ? '' : 'primary'}" id="lg-go" ${over ? 'disabled' : ''}>${over ? '이번 주 끝' : mine && mine.plays > 0 ? '이어하기 →' : '참가하기 →'}</button></section>`;
     slot.querySelector('#lg-go')?.addEventListener('click', () => {
@@ -795,9 +800,9 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     dealSeq++;
     return start;
   };
-  // 모션 속도 (너무 빠르지 않게): 받기 0.42초 · 뒤집기 0.36초 · 패 이동 0.56초 · 낸 패→뒤집은 패→가져가기 사이 0.5초
-  const SLIDE_MS = 420;
-  const FLIP_MS = 360;
+  // 모션 속도 (너무 빠르지 않게, 값은 lib/fx.ts FX): 받기 0.42초 · 뒤집기 0.36초 · 패 이동 0.56초
+  const SLIDE_MS = FX.SLIDE_MS;
+  const FLIP_MS = FX.FLIP_MS;
   /** 카드 이동 연출: key → 목표 위치와 진행 중인 이동 (경유점이 있으면 출발 → 경유점 → 목표) */
   const moves = new Map<string, MoveRec>();
   /** 이번에 그리기 직전의 위치들 (같은 그림 안에서 먼저 옮겨진 카드의 '원래 자리'를 알려고) */
@@ -805,7 +810,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   let moveRound = -1;
   /** 순서별 출발 시각: 낸 패 0 → 뒤집은 패 0.76초 → 가져가기 1.65초 */
   const ORDER_AT = [0, 650, 1400];
-  const MOVE_MS = 560;
+  const MOVE_MS = FX.MOVE_MS;
   const moveEnd = (r: MoveRec) => (r.via ? r.s2 + MOVE_MS : r.s1 + r.dur);
   /** 시각 t의 위치·기울기·크기 */
   const posAt = (r: MoveRec, t: number) => {
@@ -893,7 +898,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   let itemApplied = false;
   const queue: { s: StateRow; events: GameEventLite[]; exact: boolean; newRound: boolean }[] = [];
   /** 컷인 하나가 보이는 시간 (style.css의 cutin 애니메이션 1.2초 + 여유), 지금 예정된 컷인이 모두 끝나는 시각 */
-  const CUTIN_MS = 1300;
+  const CUTIN_MS = FX.CUTIN_MS;
   let cutinUntil = 0;
   const afterAnim = (fn: () => void) => {
     const wait = animEnd - performance.now();
@@ -903,8 +908,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
 
   app().innerHTML = `<div class="table-page" data-game="${ui.game}">
     <header class="bar"><button class="btn ghost" id="leave">← 나가기</button>
-      <h1>${esc(room.name)} <small>${ui.icon} ${leagueRoom ? '주간리그 · ' : ''}기본 ${m.wallet.formatAmount(room.base_unit)}</small></h1>
-      <span class="money" id="money">-</span>${ui.autoStart && !leagueRoom ? '<button class="btn small auto-sw" id="auto" role="switch" aria-checked="false" title="결과 창을 3초 뒤 닫고 다음 판에 자동으로 레디해요">자동 시작<i></i></button>' : ''}<button class="btn small emote-btn" id="emote" aria-label="한마디 보내기" aria-haspopup="true" aria-expanded="false" title="한마디 보내기" hidden>💬</button>${leagueRoom ? '' : '<button class="btn small" id="invite">🔗 초대</button>'}</header>
+      <h1>${esc(room.name)} <small>${ui.icon} ${leagueRoom ? '카지노 주간리그 · ' : ''}기본 ${m.wallet.formatAmount(room.base_unit)}</small></h1>
+      <span class="money" id="money">-</span>${ui.autoStart && !leagueRoom ? '<button class="btn small auto-sw" id="auto" role="switch" aria-checked="false" title="결과 창을 ' + FX.RESULT_AUTO_MS / 1000 + '초 뒤 닫고 다음 판에 자동으로 레디해요">자동 시작<i></i></button>' : ''}<button class="btn small emote-btn" id="emote" aria-label="한마디 보내기" aria-haspopup="true" aria-expanded="false" title="한마디 보내기" hidden>💬</button>${leagueRoom ? '' : '<button class="btn small" id="invite">🔗 초대</button>'}</header>
     <div class="seats" id="seats"></div>
     <div class="stage" id="stage"></div>
     <div class="timer"><i id="timer"></i></div>
@@ -916,7 +921,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
 
   // ----- 자동 시작 스위치 (ui.autoStart 인 게임만) -----
   const AUTO_KEY = `sia-auto-start:${ui.game}:${me.userId}`;
-  const AUTO_CLOSE_MS = 3000;
+  const AUTO_CLOSE_MS = FX.RESULT_AUTO_MS;
   let auto = false;
   /** 이 방에서 한 판을 마쳤거나 스위치를 켰다 (그 뒤부터 자동으로 레디한다. 방에 막 들어왔을 때는 하지 않는다) */
   let autoArmed = false;
@@ -949,7 +954,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   paintAuto();
   root.querySelector('#auto')?.addEventListener('click', () => {
     setAuto(!auto);
-    toast(auto ? '자동 시작을 켰어요. 결과를 3초 보여 주고 다음 판에 레디해요' : '자동 시작을 껐어요');
+    toast(auto ? `자동 시작을 켰어요. 결과를 ${FX.RESULT_AUTO_MS / 1000}초 보여 주고 다음 판에 레디해요` : '자동 시작을 껐어요');
     if (!closed) paintControls();
   });
 
@@ -1266,6 +1271,10 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       }, () => undefined);
     }, delay);
   };
+  /** 테이블에서 내 승리 이펙트(ReplayStep.fx)가 터진 판 번호 (결과 창 이펙트를 겹치지 않게) */
+  let fxRound = -2;
+  /** 지금 상단에 보이는(보이게 될) 금액 (숫자 세기의 출발점) */
+  let shownMoney: number | null = null;
   const paintMoney = () => {
     if (closed) return;
     if (leagueRoom) {
@@ -1273,7 +1282,20 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       $(root, '#money').textContent = mine ? `🏆 ${m.wallet.formatAmount(mine.chips)}${unit} · ${mine.plays}/${league?.maxPlays ?? 10}판` : '🏆 -';
       return;
     }
-    $(root, '#money').textContent = wallet ? `${cur === 'nyang' ? '💰' : '🪙'} ${m.wallet.formatAmount(wallet[cur])}${unit}` : '-';
+    const el = $(root, '#money');
+    if (!wallet) {
+      shownMoney = null;
+      stopCount(el); // 세던 숫자가 '-' 를 다시 덮어쓰지 않게
+      el.textContent = '-';
+      return;
+    }
+    const to = wallet[cur];
+    const render = (n: number) => `${cur === 'nyang' ? '💰' : '🪙'} ${m.wallet.formatAmount(n)}${unit}`;
+    // 바뀐 만큼 숫자가 올라가거나 내려간다 (처음 보일 때는 바로)
+    // (같은 값이어도 countTo 로: 세는 중이면 그대로 이어 가고, 아니면 바로 쓴다)
+    if (shownMoney === null) el.textContent = render(to);
+    else countTo(el, shownMoney, to, render);
+    shownMoney = to;
   };
 
   /** 화면에 '차례'로 보여 줄 자리 (게임이 정한다: GameUI.turnSeat). 따로 없으면 undefined → 상태의 차례 그대로 */
@@ -1533,8 +1555,16 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     }
     d.innerHTML = `<div class="box result ${won ? 'win' : ''}">${sparkles}${ui.resultHtml(c)}<div class="row">${
       mySeatRow() ? '<button type="button" class="btn small emote-btn" data-emote-open aria-label="한마디 보내기" title="한마디 보내기">💬</button>' : ''
-    }<button class="btn primary" data-x>확인</button></div></div>`;
+    }<button class="btn primary" data-x>확인</button></div><p class="tap-note">화면을 누르면 넘어가요</p></div>`;
     document.body.append(d);
+    const shownAt = performance.now();
+    // 이긴 판: 결과 창에서 별 · 색종이 (기본 단위의 50배 넘게 땄으면 한 단계 크게). 진 판은 소리만 짧게
+    // (테이블에서 내 승리 이펙트가 이미 터진 판이면 결과 창에서는 반짝이만 — 한 번 이겼는데 세 번 터지지 않게)
+    if (won && fxRound !== (st?.round_no ?? -1)) {
+      const gain = deltas?.[String(c.resultSeat)] ?? 0;
+      const at = centerOf(d.querySelector('.box'));
+      celebrate(at.x, at.y - 40, gain >= (room?.base_unit ?? 100) * 50 ? 'big' : 'win', null);
+    }
     // 결과 창이 상단 바의 💬 를 가린다 → 결과 창 안에서도 한마디를 보낼 수 있게
     const eo = d.querySelector<HTMLButtonElement>('[data-emote-open]');
     eo?.addEventListener('click', () => toggleEmotePop(eo));
@@ -1549,10 +1579,23 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     else paintControls();
     const okBtn = $<HTMLButtonElement>(d, '[data-x]');
     okBtn.addEventListener('click', () => {
+      if (!d.isConnected) return;
       closeEmotePop();
       d.remove();
       if (tidy === 'wait' && tidyRound === round) runTidy(round);
       else paintControls();
+    });
+    // 결과 창 어디를 눌러도 (다른 버튼만 빼고) 바로 넘어간다. 뜬 직후의 탭은 앞서 누르던 손가락일 수 있어 잠깐 받지 않는다
+    // 한마디 창이 열려 있을 때의 탭은 그 창을 닫는 탭이다 (결과 창까지 닫지 않는다). 문서의 pointerdown 이 창을 닫기 전에 본다
+    let popOpen = false;
+    d.addEventListener('pointerdown', () => {
+      popOpen = !!root.querySelector<HTMLElement>('#emote-pop:not([hidden])');
+    }, true);
+    d.addEventListener('click', (ev) => {
+      if ((ev.target as HTMLElement).closest('button, a, input')) return;
+      if (popOpen) return;
+      if (performance.now() - shownAt < FX.RESULT_TAP_GUARD_MS) return;
+      okBtn.click();
     });
     // 자동 시작: 3초 보여 주고 저절로 닫는다 (남은 초를 버튼에 적는다. 직접 눌러도 된다. 스위치를 끄면 멈춘다)
     if (ui.autoStart) {
@@ -1598,6 +1641,17 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     void el.offsetWidth;
     el.classList.add('show');
     sfx('cutin');
+    // 이펙트: 컷인 뒤에서. 게임이 cutinFx 로 고른 컷인만 (반갑지 않은 컷인 — 상대의 큰 족보 · 딜러 블랙잭 · 맞고의 박 — 은 없음)
+    let lvl: FxLevel | null = null;
+    try {
+      lvl = ui.cutinFx ? ui.cutinFx(e, c) : null;
+    } catch {
+      lvl = null;
+    }
+    if (lvl) {
+      const at = centerOf($(root, '#stage'));
+      celebrate(at.x, at.y, lvl, $(root, '#stage'));
+    }
   };
   /** 연출 재생기가 제때 이미 띄운(띄울) 컷인 ('판:사건 번호'): 새 상태를 그릴 때 한 번 더 띄우지 않는다 */
   const heldCutins = new Set<string>();
@@ -1854,7 +1908,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   };
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** 한 동작에서 다음 동작으로 넘어가는 쉬는 시간의 배율 (클수록 천천히. 카드가 움직이는 시간은 그대로) */
-  const PACE = 1.15;
+  const PACE = FX.PACE;
   /** 진행 중인 카드 연출이 다 끝날 때까지 (다시 그리면서 늘어날 수 있어 되풀이해서 확인) */
   const waitAnim = async (pad = 120) => {
     for (let i = 0; i < 40 && !closed; i++) {
@@ -2010,11 +2064,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         // 내 시간이 많이 줄었으면 (서버 마감까지 12초 미만) 남은 연출은 기다리지 않고 바로 버튼을 켠다
         const dl = myNext && item.s.turn_deadline ? Date.parse(item.s.turn_deadline) : 0;
         const hurry = () => !!dl && dl - Date.now() < 12000;
-        const quick = (ms: number) => (hurry() ? Math.min(ms, 100) : myNext ? Math.min(ms, 500) : ms);
+        const quick = (ms: number) => (hurry() ? Math.min(ms, 100) : myNext ? Math.min(ms, FX.MY_TURN_GAP) : ms);
         const waitA = async () => {
           if (!hurry()) await waitAnim();
         };
-        const gapOf = (step: ReplayStep) => quick(Math.round((step.gap ?? (step.after ? 800 : isAiStep(step) ? 800 : 350)) * PACE));
+        const gapOf = (step: ReplayStep) => quick(Math.round((step.gap ?? (step.after ? FX.AFTER_GAP : isAiStep(step) ? FX.AI_GAP : FX.HUMAN_GAP)) * PACE));
         // 앞 상태의 카드 연출이 끝난 뒤에 시작
         // (내가 방금 기기에서 둔 행동은 서버 답을 기다릴 일이 없다: 누른 패가 바닥에 내려앉을 시간만 두고 바로 이어 간다.
         //  이때 남아 있는 연출은 손패가 자리를 고치는 것뿐이다 — 조작은 앞 차례의 연출이 끝난 뒤에만 켜진다)
@@ -2060,18 +2114,32 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
             await sleep(quick(900));
             await waitA();
           }
+          /** 앞 사건이 카드만 날린 사건이라 그 카드가 아직 날아가는 중일 수 있다 */
+          let flying = false;
           for (let i = 0; i < item.events.length && !stale(); i++) {
             const step = stepOf(item.events[i]);
-            const t0 = performance.now();
-            if (step && !step.after) tryStep(step);
             // 제때 띄울 컷인: 새 상태를 그릴 때(apply) 맨 끝에 한 번 더 뜨지 않게 먼저 표시해 둔다
             const hold = holdsCutin(item.events[i]);
+            const last = i === item.events.length - 1;
+            // 카드만 오가는 사건(말풍선 · 컷인 없음, 마지막 아님): 앞 카드가 내려앉기를 기다리지 않고 FX.CARD_STEP_MS 뒤에 다음 카드
+            // (다시 그려도 날아가던 카드는 이어서 난다 → 한 장씩 차례로 날아가는 모양). 말풍선이 있는 사건 앞에서는 카드가 다 놓이기를 기다린다
+            const cardOnly = !step && !hold && !last;
+            if (flying && !cardOnly) await waitA();
+            if (stale()) break;
+            const t0 = performance.now();
+            if (step && !step.after) tryStep(step);
             if (hold) {
               if (heldCutins.size > 200) heldCutins.clear();
               heldCutins.add(`${item.s.round_no}:${item.events[i].id}`);
             }
-            if (i === item.events.length - 1) apply();
+            if (last) apply();
             else showFrame(frames[i + 1]);
+            if (cardOnly) {
+              flying = true;
+              await sleep(quick(FX.CARD_STEP_MS));
+              continue;
+            }
+            flying = false;
             await waitA();
             if (stale()) break;
             // 이 사건의 이펙트(컷인)를 다 보여 준 뒤에 다음 걸음 (블랙잭 이펙트 → 그 뒤에 칩 지급·회수)
@@ -2135,7 +2203,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         }
         if (ending) {
           // 결과(승패 말풍선)는 적어도 2초는 보인 뒤에 결과 창
-          if (afterAt) await sleep(Math.max(0, 2000 - (performance.now() - afterAt)));
+          if (afterAt) await sleep(Math.max(0, FX.RESULT_MIN_MS - (performance.now() - afterAt)));
           if (closed) return;
           holdResult = false;
           if (pendingPriv !== undefined && !queue.length) {
@@ -2184,7 +2252,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     b.className = 'say banner';
     b.textContent = text;
     $(root, '#stage').append(b);
-    setTimeout(() => b.remove(), 1500);
+    setTimeout(() => b.remove(), FX.BANNER_MS);
   };
   const anchorOf = (k: number | string) => anchors.get(typeof k === 'number' ? `seat:${k}` : k) ?? null;
   /** 한 걸음: 말풍선 + 칩 이동 + 소리 (Phaser 위 HTML이라 다시 그려도 끊기지 않는다) */
@@ -2200,7 +2268,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         b.style.left = `${a.x}px`;
         b.style.top = `${Math.max(a.y, 48)}px`;
         stageEl.append(b);
-        setTimeout(() => b.remove(), 1500);
+        setTimeout(() => b.remove(), FX.SAY_MS);
       }
     }
     if (step.chips && step.chips.amount > 0) {
@@ -2221,11 +2289,21 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
               { transform: `translate(${from.x + dx * 0.5}px, ${from.y + dy * 0.5 - lift}px) scale(1.1)`, opacity: 1, offset: 0.5 },
               { transform: `translate(${to.x}px, ${to.y}px) scale(0.9)`, opacity: 1 },
             ],
-            { duration: 520, delay: i * 70, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'both' },
+            { duration: FX.CHIP_FLY_MS, delay: i * FX.CHIP_FLY_GAP, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'both' },
           );
           anim.onfinish = () => chip.remove();
         }
-        sfxMany('chip', n, 70);
+        sfxMany('chip', n, FX.CHIP_FLY_GAP);
+      }
+    }
+    // 이펙트: 그 자리에서 (칩이 날아오면 닿는 때에) 별 · 색종이
+    if (step.fx && step.at !== undefined) {
+      const a = anchorOf(step.at);
+      if (a) {
+        fxRound = st?.round_no ?? -1;
+        const lvl = step.fx;
+        const r = stageEl.getBoundingClientRect();
+        setTimeout(() => !closed && celebrate(r.left + a.x, r.top + Math.max(a.y, 48), lvl, stageEl), step.chips ? FX.CHIP_FLY_MS : 0);
       }
     }
   };

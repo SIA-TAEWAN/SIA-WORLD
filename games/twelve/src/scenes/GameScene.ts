@@ -7,12 +7,16 @@ import { BOSSES } from '../data/bosses';
 import { bossIdOf, envOf } from '../data/maps';
 import type { Drop } from '../game/drops';
 import { eunNeun, iGa } from '../game/progress';
-import { STEP, sightOf, step, type Enemy, type Input, type RunState, type SimEvent, type Warn } from '../game/sim';
+import { STEP, sightOf, step, tileAt, type Enemy, type Input, type RunState, type SimEvent, type Warn } from '../game/sim';
 import { COLOR, css } from '../theme';
 import { H, W, dropIcon, dropName } from './view';
 import { BOSS_ATK_FRAME, ENEMY_TINT, EXIT_FRAME, HARD_BOSS_TINT, HERO_COLS, HERO_FRAME, HERO_FRAMES, HERO_ROLL_ORIGIN, HERO_ROWS, HERO_FEET, SIDE_FEET, SIDE_FRAMES, sideScale, DECO_CELL, DECO_SKIP, DUAL_FRAME, TILESET_CELL, artFor, bossAtkArt, decoArt, eliteArt, floorOf, groundOf, hasArt, slowArt, slowTiles, wallArt, wallTiles } from './art';
 
 const WORLD_W = MAP_W * TILE;
+/** 대원 그림의 몸 반 폭 (꼬리 · 무기 빼고) · 벽 무늬가 칸 경계 밖으로 튀어나오는 정도 · 그림을 미는 최대 거리 (heroWallNudge) */
+const HERO_HALF_W = 30;
+const WALL_BULGE = 12;
+const HERO_NUDGE = 20;
 /** 바닥을 미리 그려 두는 조각의 높이 (칸). 화면 가까이의 조각만 만들어 두고 멀어지면 지운다 (아이폰 메모리) */
 const CHUNK_ROWS = 16;
 const CHUNK_H = CHUNK_ROWS * TILE;
@@ -85,6 +89,8 @@ export class GameScene extends Phaser.Scene {
   private hero!: Phaser.GameObjects.Image;
   private heroScale = 1;
   private faceLeft = false;
+  /** 옆 벽에 붙었을 때 대원 그림만 벽에서 떼어 놓는 거리 (heroWallNudge, 천천히 따라간다) */
+  private wallNudge = 0;
   /** 대원 시트(앞 · 옆 · 뒤)를 받았는지. 못 받았으면 공용 전신 그림 한 장을 쓴다 */
   private heroSheet = false;
   /** 공용 옆모습 동작 시트의 텍스처 키 (못 받았으면 null — 옆 줄도 hero-<id> 로 그린다) */
@@ -215,6 +221,24 @@ export class GameScene extends Phaser.Scene {
     this.camX = Phaser.Math.Clamp(s.p.x - W / 2, 0, WORLD_W - W);
     this.camY = this.camTargetY();
     this.draw(0);
+  }
+
+  /**
+   * 옆 벽(덤불 등)에 붙어 설 때 대원 그림을 벽 반대쪽으로 조금 민다 (그림만 — 규칙의 위치 · 충돌은 그대로).
+   * 규칙의 몸 반지름(PLAYER_R 20)보다 그림이 넓고, 벽 무늬도 칸 경계보다 조금 튀어나와 몸 절반이 벽 그림에 묻혀 보였다.
+   * 발 높이 두 줄만 본다 (위쪽 벽은 3/4 시점이라 머리가 벽 앞에 겹치는 게 맞다). 최대 HERO_NUDGE 만큼만
+   */
+  private heroWallNudge(s: RunState): number {
+    const p = s.p;
+    const wall = (x: number) => tileAt(s, x, p.y - 8) === 1 || tileAt(s, x, p.y + 14) === 1;
+    const r = wall(p.x + HERO_HALF_W), l = wall(p.x - HERO_HALF_W);
+    if (r === l) return 0;
+    if (r) {
+      const edge = Math.floor((p.x + HERO_HALF_W) / TILE) * TILE - WALL_BULGE;
+      return -Math.min(HERO_NUDGE, Math.max(0, p.x + HERO_HALF_W - edge));
+    }
+    const edge = (Math.floor((p.x - HERO_HALF_W) / TILE) + 1) * TILE + WALL_BULGE;
+    return Math.min(HERO_NUDGE, Math.max(0, edge - (p.x - HERO_HALF_W)));
   }
 
   /** 그림을 못 읽었을 때 쓰는 코드 그림 (대원 · 요괴 · 터짐) */
@@ -558,7 +582,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
     // 대원 발밑: 바라보는 방향
-    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x, p.y + 4, 46, 20);
+    // 그림자는 벽 옆에서 밀린 몸 그림(wallNudge)을 따라간다
+    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x + this.wallNudge, p.y + 4, 46, 20);
     const fa = Math.atan2(p.fy, p.fx);
     g.fillStyle(COLOR.primary, 0.95).fillTriangle(
       p.x + Math.cos(fa) * 44, p.y + Math.sin(fa) * 44,
@@ -599,8 +624,9 @@ export class GameScene extends Phaser.Scene {
         if (rolling) rollLift = (0.86 - HERO_ROLL_ORIGIN) * HERO_FRAME * this.heroScale;
       }
     }
+    this.wallNudge += (this.heroWallNudge(s) - this.wallNudge) * 0.35;
     this.hero
-      .setPosition(p.x, p.y + PLAYER_R - bob - rollLift)
+      .setPosition(p.x + this.wallNudge, p.y + PLAYER_R - bob - rollLift)
       .setFlipX(this.faceLeft)
       .setDepth(10 + p.y / 100000)
       .setRotation(sideDead ? (this.faceLeft ? 1 : -1) * 0.35 : dead ? Math.PI / 2 : rolling ? (1 - p.rollT / 0.28) * Math.PI * 2 * (this.faceLeft ? -1 : 1) : p.swing > 0 && !this.heroSheet ? (this.faceLeft ? -0.18 : 0.18) : 0)

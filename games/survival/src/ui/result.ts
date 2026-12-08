@@ -13,6 +13,7 @@ import { zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { icon } from './icons';
 import { esc, mmss, nav, screen, state, type GameResult } from './app';
 import { sfx } from './sfx';
+import { resultMissionsHtml } from './missions';
 
 /** 빌드 요약: 든 무기(레벨·진화)·패시브 아이콘 + 무기별 피해 비율 막대 (많이 준 순) */
 function buildHtml(b: RunBuild | undefined): string {
@@ -81,6 +82,7 @@ export function showResult(r: GameResult) {
        <div class="unlocks" id="unlocks"></div>
        ${buildHtml(r.build)}
        <p class="soft note" id="note">결과를 저장하는 중…</p>
+       <div id="missions"></div>
      </div>
      <div class="actions">
        <button class="btn" id="home">메인으로</button>
@@ -191,6 +193,8 @@ export function showResult(r: GameResult) {
         lines.push(`<p>♾️ <b>${esc(map.name)}</b>의 무한 모드가 열렸어요!</p>`);
       }
       root.querySelector('#unlocks')!.innerHTML = lines.join('');
+      // 🎯 오늘의 미션 (서버가 이 판을 셌으면 그 진행, 아니면 오늘 진행 그대로)
+      root.querySelector('#missions')!.innerHTML = resultMissionsHtml(s.missions);
     }
   });
   let going = false;

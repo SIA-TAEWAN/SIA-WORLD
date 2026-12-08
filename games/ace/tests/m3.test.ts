@@ -42,7 +42,7 @@ describe('M3: 기체 13종', () => {
     s.iframes = 0;
     s.addBullet(s.px, s.py, 0, 0);
     s.step(NO_INPUT);
-    expect(s.lives).toBe(2);
+    expect(s.lives).toBe(DIFFICULTY.normal.lives);
     expect(s.shieldUp).toBe(false);
   });
 

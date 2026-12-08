@@ -4,7 +4,8 @@
  *   presses = 한 판 동안 실제로 들어간 누름 [[걸음 번호(GO 뒤 첫 걸음 = 1), 0 출발 · 1 점프 · 2 슬라이딩], …]
  * 그날 트랙에서 같은 계산으로 처음부터 다시 달려 (_shared/race/verify.ts) 도착 기록을 정하고 → 기기가 본 기록(ms)과 같을 때만
  * race_finish_verified(service_role 만, 182_race_verify.sql)로 역대 기록 · 해피코인 · 고양이 판 수 · 오늘의 도전 · 주간 · 고스트를 남긴다.
- * 출력: race_finish_verified 의 결과 { accepted, time_ms, best_ms, improved, plays, day, daily, ghost_saved }
+ * 다시 달리며 센 하루 미션 통계(_shared/race/missions.ts)는 p_stats 로 넘긴다 (서버가 _mission_add('race')).
+ * 출력: race_finish_verified 의 결과 { accepted, time_ms, best_ms, improved, plays, day, daily, ghost_saved, missions }
  * 거절은 4xx { error: '<까닭>' } (화면이 다시 보내지 않는다), 서버 문제는 5xx (화면이 잠깐 뒤 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
 
     const { data, error } = await sb.rpc('race_finish_verified', {
       p_user: userId, p_room_key: room, p_round: round, p_day: body.day, p_character: char, p_time_ms: v.ms,
-      p_presses: v.presses, p_rules: RACE_RULES,
+      p_presses: v.presses, p_rules: RACE_RULES, p_stats: v.stats,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));

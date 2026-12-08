@@ -4,6 +4,7 @@ import { EXTRAS, ROSTER, STARTERS, towerOf } from './data/characters';
 import { cleanProfile, setOwnedExtras } from './game/progress';
 import type { CharId } from './data/balance';
 import { ApiError, LOCAL_MODE, devSetup, getApi, lobbyNet, type StartInfo } from './net/api';
+import { loadMissions } from './ui/missions';
 import { DefenseLobby, LOBBY_MAX, LobbyFullError } from './net/lobby';
 import { buyCharacter, loadAuth, loadCharacterProgress, loadOwnedCharacters, worldHome, type WorldUser } from './net/world';
 import { app, catCondition, extraShop, loadEngine, loadSquad, nav, screen, setProfile, state, toast, whyText, type GameSetup } from './ui/app';
@@ -262,6 +263,8 @@ async function start() {
   const api = state.api;
   // 보류했던 결과가 나중에(판 시작 직전·저장 성공 직후) 올라가면 새 프로필을 화면에 반영한다
   if (api) api.onProfile = setProfile;
+  // 🎯 오늘의 미션: 메인 카드에 쓸 값을 미리 받아 둔다 (못 받으면 카드를 숨긴다)
+  if (api) loadMissions();
   // 접속 인원 채널(defense-lobby): 정원(최대 30명)을 확인한다. 게임을 하는 동안에도 채널에 남아 있는다 (시아서바이벌과 같은 방식)
   // 채널 연결이 안 되면 인원 확인 없이 들어간다. 테스트 모드에서는 ?lobbymax=2 처럼 정원을 줄여 볼 수 있다
   if (api) {

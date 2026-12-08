@@ -1,6 +1,7 @@
 /** 세븐포커 화면: 나는 아래, 다른 사람은 왼쪽·위·오른쪽. 4장 받고 1장 버리고 1장 공개 → 4~6구 공개, 7구 히든 */
 import { POKER_MANUAL } from '../../lib/manuals.ts';
-import { pokerHint, pokerStory, pokerWeak, potRealWinners, potRefundOf, potRefundOnly, sidePotCount } from '../../lib/extras.ts';
+import { fullHouseCutin, handFxLevel, pokerHint, pokerStory, pokerWeak, potRealWinners, potRefundOf, potRefundOnly, sidePotCount } from '../../lib/extras.ts';
+import { FX } from '../../lib/fx.ts';
 import { bootGame, esc, sfx, type GameUI, type TableCtx } from '../../lib/shell.ts';
 import { chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
 import type { PokerPrivate, PokerPublic } from '../../../supabase/functions/_shared/poker.ts';
@@ -54,6 +55,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   // 끝난 판(result 있음)은 셸이 긴장 곡을 묻지 않는다
   bgmBoss: (pub) => pub.phase === 'bet7',
   icon: '♠️',
+  // 카드는 한 장씩 차례로 (lib/fx.ts)
+  dealGap: FX.DEAL_GAP,
   back: '#g=cards',
   backLabel: '카드·카지노',
   felt: () => theme().COLOR.skyMid,
@@ -331,17 +334,35 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
           // 이기고 아무도 못 받은 베팅도 돌려받았으면 둘을 나눠 적는다
           const back = Math.min(amount, potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary));
           const text = back > 0 ? `${who} +${t.fmt(amount - back)} · 돌려받음 ${t.fmt(back)}` : `${who} +${t.fmt(amount)}`;
-          return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true };
+          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게)
+          const fx = ev.seat === t.mySeat ? handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name) : undefined;
+          return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true, fx };
         }
       default:
         return null;
     }
   },
 
+  // 컷인 이펙트 세기: 내 컷인만 (상대의 큰 족보는 컷인만, 올인은 아직 이긴 게 아니라 없음). 로열 · 스트레이트 플러시 = 잭팟, 그 밖 = 큰 승리
+  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만. 'win' 사건은 이긴 자리에만 나온다)
+  cutinFx: (ev, t: Ctx) => {
+    if (ev.t === 'allin' || ev.seat !== t.mySeat || t.mySeat === null) return null;
+    const hand = ev.t === 'royal' || ev.t === 'straight_flush' || ev.t === 'four_kind';
+    if (hand && (!(t.pubNext ?? t.pub)?.winners?.includes(t.mySeat) || refunded(t, t.mySeat))) return null;
+    return ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big';
+  },
+
   cutin(ev, t: Ctx) {
     if (ev.t === 'royal') return '로열 스트레이트 플러시!';
     if (ev.t === 'straight_flush') return '스트레이트 플러시!';
     if (ev.t === 'four_kind') return '포카드!';
+    // 풀하우스로 이긴 판 (돌려받기만 한 자리는 빼고)
+    if (ev.t === 'win' && typeof ev.seat === 'number' && !refunded(t, ev.seat)) {
+      const fh = fullHouseCutin((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name);
+      if (fh) return fh;
+    }
+    // 내가 스스로 건 올인만 (앤티만으로 칩이 다 들어간 올인은 빼고)
+    if (ev.t === 'allin' && ev.seat === t.mySeat && Number(ev.amount) > (t.pub?.baseUnit ?? 0)) return '올인!';
     // 돌려받은 몫(refund 팟)은 뺀 딴 돈으로만 (돌려받기만 했으면 0)
     if (ev.t === 'win' && typeof ev.amount === 'number' && t.pub && ev.amount - (typeof ev.seat === 'number' ? potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary) : 0) >= t.pub.baseUnit * 100) return '대박 판돈!';
     return null;
