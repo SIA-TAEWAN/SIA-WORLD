@@ -20,7 +20,7 @@ const SPARE_TOP = 0.62;
 /** pixelfx 효과 (shared/images/pixelfx): 맞음 · 필살 효과별 · 받기 · 탈락 · 필살 불꽃 꼬리. 크기는 세계 단위 배수 */
 const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect', 'poof', 'fireball'];
 const PFX_HIT: Record<ShotEffect, [string, number]> = {
-  none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['blunt', 2.1], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
+  none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['crit', 1.5], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
 };
 
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
@@ -187,7 +187,7 @@ export class Scene {
     items.push({ y: b.mode === 'held' ? m.p[b.owner].y + 0.5 : b.y, draw: () => this.ball(m, frame) });
     items.sort((a, d) => a.y - d.y);
     for (const it of items) it.draw();
-    this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame);
+    this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame && !it.stop);
     this.drawFx();
     c.restore();
     if (m.cut) this.cutin(m);

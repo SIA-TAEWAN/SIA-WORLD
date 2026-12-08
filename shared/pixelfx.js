@@ -134,6 +134,9 @@ export function drawFx(ctx, img, name, t, x, y, scale, flip = false, angle = 0, 
 
 // ---------------------------------------------------------------- Phaser
 
+/** 장면마다 살아 있는 효과 수 @type {WeakMap<object, number>} */
+const LIVE = new WeakMap();
+
 /**
  * Phaser preload 에서 부른다: 효과 그림을 'pfx-<이름>' 스프라이트시트로.
  * @param {any} scene Phaser.Scene
@@ -149,24 +152,28 @@ export function phaserLoadFx(scene, names, urlOf) {
 
 /**
  * Phaser 효과 하나: 불투명 스프라이트 + 빛(ADD) 스프라이트. 한 번 도는 효과는 끝나면 스스로 사라진다.
- * 그림을 못 읽었으면 null (부르는 쪽이 원래 효과를 그린다).
+ * 그림을 못 읽었으면 null (부르는 쪽이 원래 효과를 그린다). 한 장면에 살아 있는 효과가 o.max (기본 40) 개면 건너뛴다
+ * (적이 많이 한꺼번에 맞는 판에서 휴대폰이 느려지지 않게).
  * @param {any} scene
  * @param {string} name
  * @param {number} x
  * @param {number} y
- * @param {{ scale?: number, flip?: boolean, angle?: number, depth?: number, loop?: boolean, alpha?: number, speed?: number }} [o]
+ * @param {{ scale?: number, flip?: boolean, angle?: number, depth?: number, loop?: boolean, alpha?: number, speed?: number, max?: number }} [o]
  * @returns {{ solid: any, glow: any, setPosition: (x: number, y: number) => void, destroy: () => void } | null}
  */
 export function phaserFx(scene, name, x, y, o = {}) {
   const d = PIXELFX[name];
   const key = 'pfx-' + name;
   if (!d || !scene.textures.exists(key) || scene.textures.get(key).frameTotal < 2 * d.cols * d.rows) return null;
+  const live = LIVE.get(scene) ?? 0;
+  if (live >= (o.max ?? 40)) return null;
   const loop = o.loop ?? d.loop;
+  const speed = o.speed ?? 1;
   for (const part of ['s', 'g']) {
     const ak = `${key}-${part}`;
     if (scene.anims.exists(ak)) continue;
     const off = part === 'g' ? d.rows * d.cols : 0;
-    scene.anims.create({ key: ak, frames: Array.from({ length: d.frames }, (_, i) => ({ key, frame: off + i })), frameRate: d.fps * (o.speed ?? 1), repeat: -1 });
+    scene.anims.create({ key: ak, frames: Array.from({ length: d.frames }, (_, i) => ({ key, frame: off + i })), frameRate: d.fps, repeat: -1 });
   }
   const s = o.scale ?? 1;
   const mk = (part) => {
@@ -174,20 +181,30 @@ export function phaserFx(scene, name, x, y, o = {}) {
     sp.setOrigin(d.pivot[0] / d.w, d.pivot[1] / d.h).setScale(s).setFlipX(!!o.flip).setRotation(o.angle ?? 0).setAlpha(o.alpha ?? 1);
     if (o.depth !== undefined) sp.setDepth(o.depth + (part === 'g' ? 0.01 : 0));
     if (part === 'g') sp.setBlendMode(1); // ADD
-    sp.play({ key: `${key}-${part}`, repeat: loop ? -1 : 0 });
+    sp.play({ key: `${key}-${part}`, repeat: loop ? -1 : 0, timeScale: speed });
     return sp;
   };
   const solid = mk('s');
   const glow = mk('g');
+  LIVE.set(scene, live + 1);
+  let alive = true;
   const fx = {
     solid, glow,
     setPosition(nx, ny) { solid.setPosition(nx, ny); glow.setPosition(nx, ny); },
-    destroy() { solid.destroy(); glow.destroy(); },
+    destroy() {
+      if (!alive) return;
+      alive = false;
+      LIVE.set(scene, Math.max(0, (LIVE.get(scene) ?? 1) - 1));
+      solid.destroy();
+      glow.destroy();
+    },
   };
+  // 장면이 다시 시작되면 스프라이트는 Phaser 가 지운다 → 셈도 처음부터
+  if (live === 0) scene.events.once('shutdown', () => LIVE.delete(scene));
   if (!loop) {
     solid.once('animationcomplete', () => fx.destroy());
     if (d.fade) {
-      const dur = (d.frames / d.fps) * 1000 / (o.speed ?? 1);
+      const dur = (d.frames / d.fps) * 1000 / speed;
       scene.tweens.add({ targets: [solid, glow], alpha: 0, delay: dur * 0.7, duration: dur * 0.3 });
     }
   }

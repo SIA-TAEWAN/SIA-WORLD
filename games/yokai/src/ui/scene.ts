@@ -226,7 +226,7 @@ export class Scene {
     const s = this.run.s;
     if (s.mode === MODE.ground && s.vx !== 0) this.runFrame += dt * 11;
     this.pfx.update(dt);
-    // 근접 휘두르기가 새로 시작되면 pixelfx 베기 (그림이 있으면 drawSwing 의 코드 그림은 옅게 남는다)
+    // 근접 휘두르기가 새로 시작되면 pixelfx 베기 (drawSwing 의 코드 빛 · 선도 그대로 함께 그린다)
     const m = s.melee;
     const L = CHARS[s.char].lv[s.lv - 1];
     if (m && m.t > 0 && L.melee && m.t > this.meleeT) this.swingFx(meleeBox(s, L.melee, m.dir), s.face, m.dir, s.lv);
