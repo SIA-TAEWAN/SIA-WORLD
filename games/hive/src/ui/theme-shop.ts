@@ -1,6 +1,6 @@
 // 🎨 테마 창: 테마마다 작은 판 그림 · 이름 · 쓰기 / 사기 (해피코인 THEME_PRICE 개, 한 번 더 눌러 확인). 시아상자 theme-shop 과 같은 모양
 import { ApiError, type HiveApi, type ThemeInfo } from '../net/api.ts';
-import { drawFoe, drawHero, drawRock } from './art.ts';
+import { drawFoe, drawHero, drawRock, loadHexSheets } from './art.ts';
 import { center, layoutOf } from './geom.ts';
 import { paintTile, rr, THEME_PRICE, THEMES, themeOf, useTheme, type Theme, type TileKind } from './themes.ts';
 
@@ -15,7 +15,7 @@ export function applyTheme(id: string) {
 }
 
 /** 작은 판 (4칸 × 2줄): 내 편 칸 · 빈 칸 · 바위 · 요괴 칸이 다 보이게 */
-const MINI: TileKind[] = ['ally', 'empty', 'foe', 'foe', 'empty', 'ally', 'empty', 'foe'];
+const MINI: TileKind[] = ['ally', 'empty', 'foe', 'foe', 'empty', 'ally', 'rock', 'foe'];
 export function preview(th: Theme, cv: HTMLCanvasElement, R = 12) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const L = layoutOf(4, 2, R);
@@ -45,7 +45,7 @@ export interface ShopDeps {
 
 export async function openThemes(d: ShopDeps) {
   let info: ThemeInfo;
-  try { info = await d.api.themes(); } catch { d.toast('테마를 불러오지 못했어요. 다시 해 주세요'); return; }
+  try { [info] = await Promise.all([d.api.themes(), loadHexSheets(THEMES.map(t => t.id))]); } catch { d.toast('테마를 불러오지 못했어요. 다시 해 주세요'); return; }
   if (!d.isHome()) return;
   applyTheme(info.current);
   let asking = '';

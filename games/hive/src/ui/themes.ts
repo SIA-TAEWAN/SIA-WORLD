@@ -1,8 +1,9 @@
 // 시아벌집 테마: 판 바탕 · 벌집 칸 색 · 테두리 모양만 바꾼다 (규칙과 상관없음).
+// 칸 · 판 바탕은 그림 (public/art/hex-<테마>.webp · bg-<테마>.webp, art/build.py — 여기 색을 바꾸면 거기도), 못 불러오면 아래 색으로 코드가 그린다.
 // 내 편 칸 = 분홍 계열, 요괴 칸 = 청록 계열, 빈 칸 = 크림 계열은 모든 테마에서 지킨다 (누가 누구 편인지 한눈에).
 // 기본 'basic' 은 무료 (장 바닥 그림을 깐다), 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import { drawSeason, drawSnow } from '../../../../shared/season.js';
-import { hexPath } from './art.ts';
+import { BG_CELL, boardBg, HEX_SHEET, hexPath, hexSheet } from './art.ts';
 import type { ThemeId } from './theme-data.ts';
 export { THEME_IDS, THEME_PRICE, type ThemeId } from './theme-data.ts';
 
@@ -72,15 +73,60 @@ export function useTheme(id: string) {
   document.body.dataset.theme = current.id;
 }
 
-export type TileKind = 'empty' | 'ally' | 'foe';
+export type TileKind = 'empty' | 'ally' | 'foe' | 'rock';
+const FRAME: Record<TileKind, number> = { empty: 0, ally: 1, foe: 2, rock: 3 };
+
+/** 판 바탕 (둥근 네모 W × H): 테마 색 위에 작은 벌집 무늬 그림. R = 판의 칸 반지름 (무늬 칸은 그 0.4배) */
+export function paintBoard(x: Ctx, th: Theme, W: number, H: number, rad: number, R: number) {
+  rr(x, 0, 0, W, H, rad); x.fillStyle = th.board; x.fill();
+  const bg = boardBg(th.id);
+  if (!bg) return;
+  x.save();
+  x.clip();
+  const k = (R * 0.4) / BG_CELL, w = bg.naturalWidth * k, h = bg.naturalHeight * k;
+  // 가운데를 기준으로 이어 깐다 (한 장씩 살짝 겹쳐 이음매가 보이지 않게)
+  for (let px = W / 2 - Math.ceil(W / 2 / w) * w; px < W; px += w) for (let py = H / 2 - Math.ceil(H / 2 / h) * h; py < H; py += h) x.drawImage(bg, px, py, w + 0.5, h + 0.5);
+  // 가장자리를 살짝 어둡게 (판이 가운데로 모여 보이게)
+  const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.28)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.restore();
+}
+
 /**
  * 벌집 칸 하나 (가운데 cx, cy · 반지름 R). floor = 빈 칸에 깔 바닥 그림 (기본 테마).
  * glow = 0~1 (칸이 막 바뀐 반짝임)
  */
 export function paintTile(x: Ctx, th: Theme, kind: TileKind, cx: number, cy: number, R: number, floor: HTMLImageElement | null = null, glow = 0) {
-  const t = th[kind];
+  const sheet = hexSheet(th.id);
+  if (!sheet) { paintTileCode(x, th, kind, cx, cy, R, floor, glow); return; }
+  x.save();
+  if (th.floorArt && kind === 'empty') {
+    // 기본 테마 빈 칸 그림은 안쪽이 반투명: 밑에 칸 색, 그 위에 장 바닥 그림 (칸마다 같은 자리 = 이어 깔린 것처럼)
+    hexPath(x, cx, cy, R * 0.9);
+    x.fillStyle = th.empty.fill; x.fill();
+    if (floor) {
+      x.save(); x.clip();
+      const s = R * 4;
+      const ox = Math.floor(cx / s) * s, oy = Math.floor(cy / s) * s;
+      for (let dx = -s; dx <= s; dx += s) for (let dy = -s; dy <= s; dy += s) x.drawImage(floor, ox + dx, oy + dy, s, s);
+      x.restore();
+    }
+  }
+  const k = R / HEX_SHEET.R, w = HEX_SHEET.w * k, h = HEX_SHEET.h * k;
+  x.drawImage(sheet, FRAME[kind] * HEX_SHEET.w, 0, HEX_SHEET.w, HEX_SHEET.h, cx - w / 2, cy - h / 2, w, h);
+  if (glow > 0) { hexPath(x, cx, cy, R * 0.94); x.globalAlpha = glow; x.fillStyle = '#FFFFFF'; x.fill(); }
+  x.restore();
+}
+
+/** 칸 그림을 못 불러왔을 때: 코드로 그린 칸 (색 · 광택) */
+function paintTileCode(x: Ctx, th: Theme, tk: TileKind, cx: number, cy: number, R: number, floor: HTMLImageElement | null, glow: number) {
+  const kind = tk === 'rock' ? 'empty' : tk;
+  const t = tk === 'rock' ? { fill: th.rock, line: th.empty.line } : th[tk];
+  if (tk === 'rock') floor = null;
   const r = R * 0.94;
   x.save();
+  if (tk === 'rock') x.globalAlpha *= 0.9;
   hexPath(x, cx, cy, r);
   x.fillStyle = t.fill; x.fill();
   if (th.floorArt && floor) {
