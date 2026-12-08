@@ -234,6 +234,11 @@
     .ios-hint b { display: block; font-weight: normal; font-size: 16px; }
     .ios-hint small { display: block; color: var(--ink-soft); font-size: 13px; margin-top: 2px; line-height: 1.4; }
     .ios-hint .close { flex: 0 0 auto; background: none; border: none; color: var(--ink-soft); font-size: 18px; cursor: pointer; padding: 0 2px; }
+    /* 로그인·가입 화면의 설치 안내: 링크를 받은 사람이 가입 전에 먼저 앱으로 설치하게 */
+    .auth-install { margin-top: 14px; padding-top: 14px; border-top: var(--line) dashed var(--outline); text-align: center; }
+    .auth-install .btn { width: 100%; }
+    .auth-install p { margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+    .auth-install p b { color: var(--ink); font-weight: normal; }
     .ios-hint .close:focus-visible { outline: var(--line) solid var(--sky-deep); outline-offset: 2px; border-radius: 6px; }
     @media (max-width: 420px) {
       .top .logo { font-size: 24px; }
@@ -328,6 +333,10 @@
       <p class="form-err" id="li-err"></p>
       <button class="btn" id="li-btn">로그인</button>
       <p class="switch">처음이에요? <button type="button" class="link" id="to-signup">회원가입</button></p>
+      <div class="auth-install hidden" data-auth-install>
+        <button type="button" class="btn hidden" data-install-btn>📲 앱으로 설치하기</button>
+        <p class="hidden" data-ios-tip>📲 아이폰·아이패드는 공유 버튼을 누르고 <b>'홈 화면에 추가'</b>를 고르면 앱처럼 쓸 수 있어요. 홈 화면 앱에서 로그인해 주세요</p>
+      </div>
     </form>
   </div>
 
@@ -352,6 +361,10 @@
       <p class="form-err" id="su-err"></p>
       <button class="btn" id="su-btn">가입하기</button>
       <p class="switch">이미 계정이 있어요 <button type="button" class="link" id="to-login">로그인</button></p>
+      <div class="auth-install hidden" data-auth-install>
+        <button type="button" class="btn hidden" data-install-btn>📲 앱으로 설치하기</button>
+        <p class="hidden" data-ios-tip>📲 아이폰·아이패드는 공유 버튼을 누르고 <b>'홈 화면에 추가'</b>를 고르면 앱처럼 쓸 수 있어요. 홈 화면 앱에서 로그인해 주세요</p>
+      </div>
     </form>
   </div>
 
@@ -1362,8 +1375,13 @@
     } catch {
       /* 저장소를 못 쓰면 닫기는 이번에만 */
     }
-    onInstallChange(({ canInstall, iosHint, inApp, ios }) => {
+    onInstallChange(({ canInstall, iosHint, inApp, ios, iosSafari, standalone }) => {
       $('#install-btn').classList.toggle('hidden', !canInstall);
+      // 로그인·가입 화면: 같은 설치 버튼 + 아이폰 사파리 안내 (로비 안내를 닫았어도 여기서는 늘 짧게 보여 준다)
+      for (const el of document.querySelectorAll('[data-install-btn]')) el.classList.toggle('hidden', !canInstall);
+      const iosTip = !!iosSafari && !standalone;
+      for (const el of document.querySelectorAll('[data-ios-tip]')) el.classList.toggle('hidden', !iosTip);
+      for (const el of document.querySelectorAll('[data-auth-install]')) el.classList.toggle('hidden', !canInstall && !iosTip);
       $('#ios-hint').classList.toggle('hidden', !iosHint);
       const browser = ios ? '사파리' : '브라우저';
       $('#inapp-hint').classList.toggle('hidden', !inApp || inappClosed);
@@ -1386,6 +1404,7 @@
       }
     });
     $('#install-btn').addEventListener('click', () => void promptInstall());
+    for (const el of document.querySelectorAll('[data-install-btn]')) el.addEventListener('click', () => void promptInstall());
     $('#ios-hint-close').addEventListener('click', dismissIosHint);
 
     // ---------- 로그인 ----------
