@@ -85,6 +85,29 @@ export function photoHtml(p: Photo, big = false): string {
     <div class="pcap"><b>${esc(BEHAVIOR[p.behavior]?.name ?? p.behavior)}</b><small>${esc(p.name)} · ${when(p.at)}</small></div></div>`;
 }
 
+/** 그림을 못 불러온 사진(파일이 없는 서명 주소 등)은 그동안 다시 그린 사진으로 바꾼다 */
+function watchBrokenShots(root: HTMLElement, find: (id: number) => Photo | undefined) {
+  root.addEventListener(
+    'error',
+    (e) => {
+      const im = e.target;
+      if (!(im instanceof HTMLImageElement) || !im.classList.contains('pshot')) return;
+      const box = im.closest<HTMLElement>('[data-photo]');
+      const id = Number(box?.dataset.photo);
+      const p = find(id);
+      dropShot(id);
+      shots.set(id, { url: '', until: Date.now() + SIGNED_MS });
+      if (!box || !p) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = photoHtml(p, box.classList.contains('big'));
+      const el = tmp.firstElementChild as HTMLElement;
+      box.replaceWith(el);
+      fillCats(el);
+    },
+    true,
+  );
+}
+
 export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
   if (document.querySelector('.album-dim')) return;
   let tab = tab0;
@@ -99,6 +122,8 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
   sfx('click');
   const body = dim.querySelector<HTMLElement>('.shop-body')!;
   const close = () => dim.remove();
+  const findPhoto = (id: number) => ctx.state().album.find((x) => x.id === id);
+  watchBrokenShots(dim, findPhoto);
 
   function paint() {
     const s = ctx.state();
@@ -142,6 +167,7 @@ export function openAlbum(ctx: RoomCtx, tab0: 'album' | 'book' = 'album') {
     v.innerHTML = `<div class="photo-view">${photoHtml(p, true)}
       <div class="photo-btns"><button class="btn" type="button" data-del>🗑️ 지우기</button><button class="btn primary" type="button" data-close>닫기</button></div></div>`;
     document.body.append(v);
+    watchBrokenShots(v, findPhoto);
     fillCats(v);
     // 사진을 열 때마다 '한 번 더' 를 처음부터 (예전엔 닫았다 다시 열면 한 번만 눌러도 지워졌다)
     armed = 0;
