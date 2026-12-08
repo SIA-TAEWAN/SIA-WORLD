@@ -324,7 +324,7 @@ function showSelect() {
         const ok = shipOpen(progress, id, ALL), u = SHIPS[id].unlock;
         return `<button type="button" class="cell${id === pick ? ' sel' : ''}${ok ? '' : ' lk'}" data-id="${id}" aria-label="${SHIPS[id].name}"><img src="${face(id)}" alt="">${!ok && u === 'buy' ? '<span class="cost">🪙80</span>' : ''}</button>`;
       }).join('')}</div>
-      <div class="seg">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '반격탄'} · 목숨 ${DIFFICULTY[d].lives}</small></button>`).join('')}</div>
+      <div class="seg" style="grid-template-columns:repeat(${PLAY_DIFFICULTIES.length},1fr)">${PLAY_DIFFICULTIES.map(d => `<button type="button" data-d="${d}" class="${d === diff ? 'on' : ''}">${DIFFICULTY[d].label}<small>${d === 'normal' ? '기본' : '반격탄'} · 목숨 ${DIFFICULTY[d].lives}</small></button>`).join('')}</div>
       <button class="btn primary go" id="goBtn" type="button">${run.mode === 'practice' ? '스테이지 고르기 ▶' : '출격 ▶'}</button>`;
     $('backBtn').addEventListener('click', showTitle);
     $('menu').querySelectorAll<HTMLButtonElement>('.cell').forEach(b => b.addEventListener('click', () => {

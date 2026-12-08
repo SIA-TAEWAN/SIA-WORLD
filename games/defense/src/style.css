@@ -309,6 +309,8 @@ button, input { font: inherit; color: inherit; }
 .big-stars i:nth-child(2) { translate: 0 -8px; }
 @keyframes star-pop { from { transform: scale(0) rotate(-120deg); } }
 .result-char { display: block; height: 96px; margin: 0 auto 8px; object-fit: contain; transform-origin: 50% 100%; animation: hero-hop 0.9s ease-in-out infinite; }
+/* 키 915 쯤 휴대폰에서 결과 카드가 화면보다 조금 커서 아래 버튼이 걸리던 것 */
+@media (max-height: 960px) { .result-char { height: 72px; } }
 .result-card.lost .result-char { animation: none; rotate: -8deg; filter: grayscale(0.4); }
 .goals { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
 .goals li { font-size: 13px; color: var(--ink-soft); border: 2px dashed var(--empty-line); border-radius: var(--radius-pill); padding: 1px 9px; }

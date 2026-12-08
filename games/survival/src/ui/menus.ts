@@ -15,6 +15,12 @@ import { sfx } from './sfx';
 import { loadMissions, mountHomeMissions } from './missions';
 import { whyText } from './upgrade';
 
+/** 을/를: 받침이 있으면 '을' */
+function josa(w: string): string {
+  const c = w.charCodeAt(w.length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '을' : '를';
+}
+
 /** 잠금을 적용한다: 프로필의 해금 목록에 없는 캐릭터·맵은 고를 수 없다 (해금은 서버가 판 결과를 보고 정한다) */
 const LOCKS_ON = true;
 
@@ -302,7 +308,7 @@ export function showMapSelect() {
     const best = state.profile.endlessBest[pick];
     const hBest = state.profile.hellBest[pick];
     const name = MAPS.find((m) => m.id === pick)!.name;
-    const lockNote = `🔒 ${esc(name)}을(를) 4분 모드로 클리어하면 열려요`;
+    const lockNote = `🔒 ${esc(name)}${josa(name)} 4분 모드로 클리어하면 열려요`;
     const endlessNote = locked ? lockNote : best ? `죽을 때까지 버텨요 · 내 최고 ${mmss(best.time)}` : '4분 뒤로도 죽을 때까지 버텨요';
     const hellNote = hLocked
       ? lockNote
@@ -337,7 +343,7 @@ export function showMapSelect() {
     if (!b) return;
     sfx('toggle');
     const want: RunMode = b.dataset.mode === 'endless' ? 'endless' : b.dataset.mode === 'hell' ? 'hell' : 'normal';
-    if (modeLocked(want, pick)) return toast(`🔒 ${MAPS.find((m) => m.id === pick)!.name}을(를) 4분 모드로 클리어하면 ${want === 'hell' ? '헬 모드' : '무한 모드'}가 열려요`, 2800);
+    if (modeLocked(want, pick)) return toast(`🔒 ${MAPS.find((m) => m.id === pick)!.name}${josa(MAPS.find((m) => m.id === pick)!.name)} 4분 모드로 클리어하면 ${want === 'hell' ? '헬 모드' : '무한 모드'}가 열려요`, 2800);
     wanted = want;
     state.mode = wanted;
     paintModes();

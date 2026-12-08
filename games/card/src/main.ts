@@ -6,6 +6,11 @@ import { boot, showFirst } from './ui/app';
 import { mountSeason } from '../../../shared/season.js';
 import { reloadOnStaleChunk } from '../../../shared/stale-reload.js';
 
+// 구글 글꼴 Jua 는 한글을 글자 범위별 파일로 나눠 준다. 캔버스(전투 화면) 글자는 그 파일을 받게 하지 못해서,
+// 화면에 아직 안 나온 범위의 글자(예: '숫')는 기본 글꼴로 그려졌다 — 전투 화면·문구·카드 자료의 한글(빌드 때 모음, vite.config.ts)을 모두 미리 받는다
+declare const __CARD_CANVAS_CHARS__: string;
+const CANVAS_CHARS = typeof __CARD_CANVAS_CHARS__ === 'string' ? __CARD_CANVAS_CHARS__ : '';
+
 // 배포 뒤 열려 있던 탭: 판 화면 묶음의 옛 주소가 404 면 새로 고친다
 reloadOnStaleChunk();
 
@@ -24,7 +29,7 @@ async function start() {
   const uiArt = preloadUi();
   const font = (async () => {
     try {
-      await Promise.race([document.fonts.load('20px Jua'), new Promise((r) => setTimeout(r, 2500))]);
+      await Promise.race([document.fonts.load('20px Jua', CANVAS_CHARS || undefined), new Promise((r) => setTimeout(r, 2500))]);
     } catch {
       /* 글꼴 없이도 된다 */
     }

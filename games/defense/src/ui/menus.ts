@@ -25,7 +25,7 @@ function regionLockText(no: number): string {
   const prev = REGIONS[no - 2];
   const need: string[] = [];
   if (!regionCleared(state.profile, no - 1)) need.push(`${prev.name} 보스 클리어`);
-  if (totalStars(state.profile) < def.stars) need.push(`별 ${def.stars}개 (지금 ${totalStars(state.profile)}개)`);
+  if (totalStars(state.profile) < def.stars) need.push(`별 ${def.stars}개 (지금\u00a0${totalStars(state.profile)}개)`);
   return need.join(' + ');
 }
 

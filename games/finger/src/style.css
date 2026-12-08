@@ -188,7 +188,8 @@ img.ball { border-radius: 50%; background: var(--panel); border: 4px solid var(-
 img.ball.pierce { border-color: var(--accent); }
 .party-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .party-mini span { position: relative; display: flex; flex-direction: column; align-items: center; font-size: 14px; }
-.party-mini img { width: 48px; height: 48px; }
+/* 얼굴 그림이 몸통 중간에서 잘려 보이지 않게 동그란 틀 안에 (대원 고르기 얼굴과 같은 모양) */
+.party-mini img { width: 48px; height: 48px; object-fit: cover; border-radius: 50%; border: var(--line-thin) solid var(--outline); background: var(--white); }
 .party-mini b { position: absolute; top: -4px; left: 6px; font-weight: normal; font-size: 13px; background: var(--outline); color: var(--white); border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; }
 .hero-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 .hero-row img { width: 54px; height: 54px; flex: none; }

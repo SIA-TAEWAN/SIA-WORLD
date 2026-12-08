@@ -202,7 +202,7 @@ em > .ico { margin: 0 auto; }
 .map-tx small.boss { font-size: 12px; }
 .map-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 13px; }
 .map-side em { font-style: normal; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); padding: 0 8px; color: var(--accent); }
-.map-side i { font-style: normal; font-size: 12px; background: var(--outline); color: var(--white); border-radius: var(--radius-pill); padding: 1px 8px; max-width: 150px; text-align: right; }
+.map-side i { font-style: normal; font-size: 12px; background: var(--outline); color: var(--white); border-radius: var(--radius-pill); padding: 1px 8px; max-width: 120px; text-align: right; }
 .tag.lv0 { background: var(--win); }
 .tag.lv1 { background: var(--team-a); }
 .tag.lv2 { background: var(--accent); }
