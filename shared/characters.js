@@ -36,7 +36,7 @@ export const CHARACTER_PRICE = { cat: 80 };
 export const CAT_PRICE = CHARACTER_PRICE.cat;
 
 /** 추가 캐릭터를 고를 수 있는 게임 (shared/games.js 의 id). SQL _character_games 와 같게 */
-export const CHARACTER_GAMES = ['tank', 'race', 'volleyball', 'survival', 'defense', 'charge', 'finger', 'village', 'twelve', 'card', 'ace', 'walk', 'bubble', 'war'];
+export const CHARACTER_GAMES = ['tank', 'race', 'volleyball', 'survival', 'defense', 'charge', 'finger', 'village', 'twelve', 'card', 'ace', 'walk', 'bubble', 'war', 'dodge'];
 
 /** 잠긴 캐릭터 칸의 버튼 글 */
 export const unlockLabel = (id) => `해피코인 ${CHARACTER_PRICE[id] ?? ''}개로 열기`;
