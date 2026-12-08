@@ -53,6 +53,8 @@ export interface SceneHooks {
   onFrame(s: RunState): void;
   /** 효과음 */
   sound(name: string, opts?: { volume?: number; rate?: number }): void;
+  /** 시뮬레이션이 낸 이벤트 (하루 미션 셈 — 서버 다시 돌리기와 같은 이벤트: 발사 · 날아가는 스텝 · 요괴 차례) */
+  onEvents?(ev: SimEvent[]): void;
 }
 
 type Mode = 'aim' | 'fly' | 'wait' | 'enemy' | 'end';
@@ -647,6 +649,7 @@ export class GameScene extends Phaser.Scene {
 
   private fire(inp: ShotInput) {
     const ev = beginShot(this.run, inp);
+    this.hooks.onEvents?.(ev);
     this.armed = false;
     this.hintJob = null;
     this.hint = null;
@@ -683,7 +686,9 @@ export class GameScene extends Phaser.Scene {
         this.acc = Math.min(this.acc + (deltaMs / 1000) * mul, 0.25 * mul);
         while (this.acc >= STEP && this.mode === 'fly') {
           this.acc -= STEP;
-          this.handle(stepShot(s));
+          const sev = stepShot(s);
+          this.hooks.onEvents?.(sev);
+          this.handle(sev);
           if (shotDone(s)) {
             this.mode = 'wait';
             this.waitUntil = time + 220 / DEV_SPEED;
@@ -691,6 +696,7 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (this.mode === 'wait' && time >= this.waitUntil) {
         this.queue = endTurn(s);
+        this.hooks.onEvents?.(this.queue);
         this.mode = 'enemy';
         this.nextEventAt = time;
       }
