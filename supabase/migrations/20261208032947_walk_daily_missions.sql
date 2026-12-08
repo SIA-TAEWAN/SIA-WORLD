@@ -164,11 +164,12 @@ begin
     'clears', case when p_result = 'clear' then 1 else 0 end,
     'stars', case when p_result = 'clear' then p_stars else 0 end,
     'star3', case when p_result = 'clear' and p_stars >= 3 then 1 else 0 end,
-    'walked', p_distance, 'far', p_distance) end);
+    'walked', p_distance, 'far', case when ru.stage is null then p_distance else 0 end) end);
   select * into lv from public._walk_refill(p_user);
   select * into r from public.walk_profiles where user_id = p_user;
   return jsonb_build_object('verified', true, 'result', p_result, 'stage', ru.stage, 'score', p_score, 'stars', p_stars,
-    'best', case when ru.stage is null then r.endless_best else coalesce((r.best->>ru.stage::text)::int, 0) end,
+    -- 오늘의 판은 그날 내 최고 (끝없는 산책 최고가 아니다)
+    'best', case when ru.daily is not null then coalesce((v_daily->>'best')::int, 0) when ru.stage is null then r.endless_best else coalesce((r.best->>ru.stage::text)::int, 0) end,
     'bestStars', case when ru.stage is null then 0 else coalesce((r.stars->>ru.stage::text)::int, 0) end,
     'newRecord', newrec,
     'cleared', r.cleared, 'regions', r.cleared / 3, 'unlocked', to_jsonb(public._walk_unlocked(r.cleared, adm)), 'newUnlock', unlock,

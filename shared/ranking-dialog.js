@@ -1837,6 +1837,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     }
     const m = ACE_MODES.find((v) => v.id === mode) ?? ACE_MODES[0];
     aceMode = m.id;
+    $('.dday').classList.remove('on');
     dim.querySelectorAll('.amodes button').forEach((b) => b.classList.toggle('sel', b.dataset.am === m.id));
     const time = m.id === 'rush' || m.id === 'endless';
     const val = (r) => (time ? twelveTime(r.value) : r.value.toLocaleString('ko-KR') + '점');
@@ -1874,6 +1875,7 @@ export function openRanking({ meId = null, first = null } = {}) {
       return showDaily('walk');
     }
     const m = WALK_MODES[Number(i)] ?? WALK_MODES[0];
+    $('.dday').classList.remove('on');
     walkMode = WALK_MODES.indexOf(m);
     dim.querySelectorAll('.wmodes button').forEach((b) => b.classList.toggle('sel', Number(/** @type {HTMLElement} */ (b).dataset.wm) === walkMode));
     const val = (r) => r.value.toLocaleString('ko-KR') + (m.id === 'endless' ? 'm' : '점');
