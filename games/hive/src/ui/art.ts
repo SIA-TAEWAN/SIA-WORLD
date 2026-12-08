@@ -225,6 +225,7 @@ export function drawRock(x: Ctx, cx: number, cy: number, R: number, gem = false,
   if (im) {
     const h = R * 1.55, w = (h * im.naturalWidth) / im.naturalHeight;
     x.drawImage(im, cx - w / 2, cy - h * 0.62, w, h);
+    if (snow) { const cap = snowCap(im); if (cap) x.drawImage(cap, cx - w / 2, cy - h * 0.62, w, h); }
   } else {
     const stones: [number, number, number][] = [[-0.32, 0.18, 0.42], [0.3, 0.2, 0.38], [0, -0.12, 0.5]];
     for (const [dx, dy, r] of stones) {
@@ -234,11 +235,38 @@ export function drawRock(x: Ctx, cx: number, cy: number, R: number, gem = false,
       x.fillStyle = 'rgba(255,255,255,.45)'; x.beginPath(); x.ellipse(cx + dx * R - r * R * 0.3, cy + dy * R - r * R * 0.3, r * R * 0.25, r * R * 0.15, -0.5, 0, PI2); x.fill();
     }
   }
-  if (snow) {
+  if (snow && !im) {
     x.fillStyle = '#FFFFFF'; x.strokeStyle = 'rgba(150,180,210,.7)'; x.lineWidth = Math.max(1, R * 0.04);
     x.beginPath(); x.ellipse(cx, cy - R * 0.42, R * 0.5, R * 0.16, 0, 0, PI2); x.fill(); x.stroke();
   }
   x.restore();
+}
+
+/** 바위 그림 윤곽의 위쪽 가장자리에만 얹히는 눈 (그림과 같은 크기의 캔버스, 한 번 만들어 둔다) */
+const caps = new WeakMap<HTMLImageElement, HTMLCanvasElement | null>();
+function snowCap(im: HTMLImageElement): HTMLCanvasElement | null {
+  if (caps.has(im)) return caps.get(im)!;
+  let out: HTMLCanvasElement | null = null;
+  try {
+    const W = im.naturalWidth, H = im.naturalHeight, d = Math.max(3, Math.round(H * 0.05));
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+    // 1) 눈 띠 = 돌 윤곽 − 아래로 d 만큼 민 윤곽 (위에서 d px 두께)
+    const band = mk(), b = band.getContext('2d')!;
+    b.drawImage(im, 0, 0);
+    b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, W, H);
+    b.globalCompositeOperation = 'destination-out'; b.drawImage(im, 0, d);
+    // 2) 아래 가장자리를 물결로 늘어뜨리고 (조금씩 아래로 겹쳐 그림) 옅은 하늘색 그림자 + 윗면 광택
+    out = mk(); const o = out.getContext('2d')!;
+    o.globalAlpha = 0.55; o.filter = 'blur(0.6px)';
+    for (let k = 1; k <= 3; k++) o.drawImage(band, 0, Math.round(d * 0.25 * k));
+    o.globalAlpha = 1; o.filter = 'none';
+    o.globalCompositeOperation = 'source-in'; o.fillStyle = '#B9D3EA'; o.fillRect(0, 0, W, H);
+    o.globalCompositeOperation = 'source-over'; o.drawImage(band, 0, 0);
+    // 돌 밖으로 나간 부분은 잘라 낸다
+    o.globalCompositeOperation = 'destination-in'; o.drawImage(im, 0, 0);
+  } catch { out = null; }
+  caps.set(im, out);
+  return out;
 }
 
 /** 베기 (시아디펜스 fx-slash, 못 불러오면 흰 호) — t 0→1 */
