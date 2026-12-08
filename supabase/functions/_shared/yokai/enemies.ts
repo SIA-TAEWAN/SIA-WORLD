@@ -133,7 +133,8 @@ export interface BossPattern {
   r?: number;
 }
 
-/** 보스 체력: 규칙 3 에서 연사가 약 1/3 로 느려져 체력도 약 1/2.8 로 줄였다 (싸움 길이는 그대로) */
+/** 보스 체력: 규칙 3 에서 연사가 약 1/3 로 느려져 체력도 약 1/2.8 로 줄였다 (싸움 길이는 그대로),
+ *  규칙 4 에서 연사가 약 1.4배 빨라지고 근접이 넓어져 약 1.3배로 올렸다 */
 export interface BossDef {
   id: string;
   name: string;
@@ -152,7 +153,7 @@ export interface BossDef {
 
 export const BOSSES: Record<string, BossDef> = {
   dokkaebi: {
-    id: 'dokkaebi', name: '큰 도깨비', hp: 15, hw: 34, h: 96, speed: 256, rest: 70, score: 5000,
+    id: 'dokkaebi', name: '큰 도깨비', hp: 20, hw: 34, h: 96, speed: 256, rest: 70, score: 5000,
     patterns: [
       { kind: 'leap', warn: 46 },
       { kind: 'shoot', warn: 40, n: 3, spread: 2, speed: 768, r: 10 },
@@ -160,7 +161,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   dueoksini: {
-    id: 'dueoksini', name: '두억시니', hp: 17, hw: 36, h: 100, speed: 288, rest: 66, score: 6000,
+    id: 'dueoksini', name: '두억시니', hp: 22, hw: 36, h: 100, speed: 288, rest: 66, score: 6000,
     patterns: [
       { kind: 'charge', warn: 52, speed: 1280 },
       { kind: 'rain', warn: 56, n: 6, r: 14 },
@@ -168,7 +169,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   jangsanbeom: {
-    id: 'jangsanbeom', name: '장산범', hp: 18, hw: 40, h: 70, speed: 384, rest: 60, score: 7000,
+    id: 'jangsanbeom', name: '장산범', hp: 23, hw: 40, h: 70, speed: 384, rest: 60, score: 7000,
     patterns: [
       { kind: 'charge', warn: 48, speed: 1536 },
       { kind: 'leap', warn: 40 },
@@ -176,7 +177,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   gumiho: {
-    id: 'gumiho', name: '구미호', hp: 20, hw: 32, h: 72, fly: 150, speed: 320, rest: 64, score: 8000,
+    id: 'gumiho', name: '구미호', hp: 26, hw: 32, h: 72, fly: 150, speed: 320, rest: 64, score: 8000,
     patterns: [
       { kind: 'shoot', warn: 44, n: 5, spread: 3, speed: 704, r: 10 },
       { kind: 'sweep', warn: 54, speed: 1280 },
@@ -185,7 +186,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   imugi: {
-    id: 'imugi', name: '이무기', hp: 22, hw: 48, h: 64, fly: 170, speed: 320, rest: 62, score: 9000,
+    id: 'imugi', name: '이무기', hp: 29, hw: 48, h: 64, fly: 170, speed: 320, rest: 62, score: 9000,
     patterns: [
       { kind: 'sweep', warn: 54, speed: 1408 },
       { kind: 'rain', warn: 54, n: 7, r: 12 },
@@ -193,7 +194,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   jine: {
-    id: 'jine', name: '왕지네', hp: 23, hw: 56, h: 48, speed: 384, rest: 60, score: 10000,
+    id: 'jine', name: '왕지네', hp: 30, hw: 56, h: 48, speed: 384, rest: 60, score: 10000,
     patterns: [
       { kind: 'charge', warn: 50, speed: 1536 },
       { kind: 'rain', warn: 56, n: 7, r: 12 },
@@ -201,7 +202,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   gangcheori: {
-    id: 'gangcheori', name: '강철이', hp: 25, hw: 40, h: 80, fly: 160, speed: 352, rest: 58, score: 11000,
+    id: 'gangcheori', name: '강철이', hp: 33, hw: 40, h: 80, fly: 160, speed: 352, rest: 58, score: 11000,
     patterns: [
       { kind: 'pillar', warn: 54, dur: 44, n: 3, gap: 320 },
       { kind: 'shoot', warn: 40, n: 5, spread: 2, speed: 896, r: 10 },
@@ -210,7 +211,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   noegong: {
-    id: 'noegong', name: '뇌공', hp: 27, hw: 38, h: 84, fly: 180, speed: 352, rest: 56, score: 12000,
+    id: 'noegong', name: '뇌공', hp: 35, hw: 38, h: 84, fly: 180, speed: 352, rest: 56, score: 12000,
     patterns: [
       { kind: 'pillar', warn: 52, dur: 40, n: 3, gap: 288 },
       { kind: 'shoot', warn: 40, n: 3, spread: 3, speed: 1024, r: 10 },
@@ -219,7 +220,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   sumunjang: {
-    id: 'sumunjang', name: '수문장 대장', hp: 29, hw: 36, h: 104, speed: 352, rest: 54, score: 13000,
+    id: 'sumunjang', name: '수문장 대장', hp: 38, hw: 36, h: 104, speed: 352, rest: 54, score: 13000,
     patterns: [
       { kind: 'charge', warn: 48, speed: 1536 },
       { kind: 'shoot', warn: 40, n: 3, spread: 1, speed: 1152, r: 8 },
@@ -228,7 +229,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   yagwanggwi: {
-    id: 'yagwanggwi', name: '야광귀', hp: 30, hw: 34, h: 80, fly: 160, speed: 384, rest: 54, score: 14000,
+    id: 'yagwanggwi', name: '야광귀', hp: 39, hw: 34, h: 80, fly: 160, speed: 384, rest: 54, score: 14000,
     patterns: [
       { kind: 'shoot', warn: 40, n: 5, spread: 2, speed: 960, r: 10 },
       { kind: 'sweep', warn: 50, speed: 1536 },
@@ -237,7 +238,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   saja: {
-    id: 'saja', name: '저승사자', hp: 32, hw: 30, h: 100, fly: 140, speed: 384, rest: 52, score: 15000,
+    id: 'saja', name: '저승사자', hp: 42, hw: 30, h: 100, fly: 140, speed: 384, rest: 52, score: 15000,
     patterns: [
       { kind: 'pillar', warn: 50, dur: 42, n: 4, gap: 256 },
       { kind: 'shoot', warn: 40, n: 5, spread: 3, speed: 960, r: 10 },
@@ -246,7 +247,7 @@ export const BOSSES: Record<string, BossDef> = {
     ],
   },
   yeomra: {
-    id: 'yeomra', name: '염라대왕', hp: 36, hw: 44, h: 120, speed: 320, rest: 50, score: 20000,
+    id: 'yeomra', name: '염라대왕', hp: 47, hw: 44, h: 120, speed: 320, rest: 50, score: 20000,
     patterns: [
       { kind: 'rain', warn: 50, n: 8, r: 13 },
       { kind: 'pillar', warn: 50, dur: 42, n: 3, gap: 320 },

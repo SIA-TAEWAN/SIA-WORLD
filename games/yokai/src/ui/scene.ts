@@ -1457,7 +1457,15 @@ export function drawSwing(ctx: CanvasRenderingContext2D, char: string, box: read
   const rw = (x1 - x0) / 2, rh = (y1 - y0) / 2;
   const col = CHAR_COLOR[char] ?? '#FFFFFF';
   ctx.save();
-  ctx.globalAlpha = 0.9 * (1 - p * 0.5);
+  // 규칙 4 (주인: "이펙트도 키워줘"): 맞는 상자 전체에 번쩍이는 빛 + 굵은 선
+  const flash = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rw, rh) * 1.15);
+  flash.addColorStop(0, 'rgba(255,255,255,.75)');
+  flash.addColorStop(0.45, col);
+  flash.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = 0.45 * (1 - p);
+  ctx.fillStyle = flash;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rw * 1.15, rh * 1.1, 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = 0.95 * (1 - p * 0.5);
   ctx.strokeStyle = col;
   ctx.lineCap = 'round';
   if (char === 'monkey') {
@@ -1466,35 +1474,35 @@ export function drawSwing(ctx: CanvasRenderingContext2D, char: string, box: read
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     const len = Math.max(rw, rh);
-    ctx.lineWidth = 9; ctx.strokeStyle = OUT;
+    ctx.lineWidth = 13; ctx.strokeStyle = OUT;
     ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(0, len); ctx.stroke();
-    ctx.lineWidth = 5; ctx.strokeStyle = '#E8564A';
+    ctx.lineWidth = 8; ctx.strokeStyle = '#E8564A';
     ctx.beginPath(); ctx.moveTo(0, -len); ctx.lineTo(0, len); ctx.stroke();
     ctx.fillStyle = '#FFD34D';
-    ctx.fillRect(-4, -len, 8, 8); ctx.fillRect(-4, len - 8, 8, 8);
+    ctx.fillRect(-6, -len, 12, 12); ctx.fillRect(-6, len - 12, 12, 12);
   } else if (char === 'tiger' || char === 'cat') {
     // 발톱 자국 3줄
-    ctx.lineWidth = char === 'cat' ? 3 : 5;
+    ctx.lineWidth = char === 'cat' ? 5 : 8;
     for (let k = -1; k <= 1; k++) {
       ctx.beginPath();
       const a0 = -1.2 + p * 0.6, a1 = a0 + 1.6 * Math.min(1, p * 2 + 0.3);
-      ctx.ellipse(cx - face * rw * 0.3, cy + k * rh * 0.25, rw * 0.9, rh * 0.75, 0, face > 0 ? a0 : Math.PI - a1, face > 0 ? a1 : Math.PI - a0);
+      ctx.ellipse(cx - face * rw * 0.3, cy + k * rh * 0.28, rw * 1.05, rh * 0.85, 0, face > 0 ? a0 : Math.PI - a1, face > 0 ? a1 : Math.PI - a0);
       ctx.stroke();
     }
   } else {
     // 철퇴: 반달 휘두름 + 방울
-    ctx.lineWidth = 7;
-    ctx.globalAlpha *= 0.5;
+    ctx.lineWidth = 12;
+    ctx.globalAlpha *= 0.6;
     const start = dir === ADIR.up ? Math.PI : dir === ADIR.down ? 0 : -Math.PI / 2;
     const sweep = Math.PI * Math.min(1, 0.3 + p * 1.2);
     ctx.beginPath();
-    ctx.ellipse(cx - face * rw * 0.4, cy, rw * 0.9, rh * 0.9, 0, face > 0 ? start : Math.PI - start - sweep, face > 0 ? start + sweep : Math.PI - start);
+    ctx.ellipse(cx - face * rw * 0.4, cy, rw * 1.05, rh * 1.0, 0, face > 0 ? start : Math.PI - start - sweep, face > 0 ? start + sweep : Math.PI - start);
     ctx.stroke();
     ctx.globalAlpha = 1;
     const a = (face > 0 ? start + sweep : Math.PI - start - sweep);
-    const bx = cx - face * rw * 0.4 + Math.cos(a) * rw * 0.9, by = cy + Math.sin(a) * rh * 0.9;
+    const bx = cx - face * rw * 0.4 + Math.cos(a) * rw * 1.05, by = cy + Math.sin(a) * rh * 1.0;
     ctx.fillStyle = '#F0A500'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(bx, by, 9, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx, by, 13, 0, TAU); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
 }

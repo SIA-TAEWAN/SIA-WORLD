@@ -31,7 +31,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 맵 변경이면 올린다 (SQL 의 rules 숫자와 같이) */
-export const YOKAI_RULES = 3;
+export const YOKAI_RULES = 4;
 
 export const TICKS_PER_SEC = 60;
 /** 1 px = 256 SUB */
