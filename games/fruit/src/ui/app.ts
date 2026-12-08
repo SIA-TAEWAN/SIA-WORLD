@@ -674,7 +674,7 @@ export function startApp(opts: AppOpts) {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, RW, RING_H);
     // 동그라미 사이에 화살표(›) 자리를 남긴다
-    const step = RW / TOP, r = Math.min(RING_H / 2 - 5, step / 2 - 7);
+    const step = RW / TOP, r = Math.max(4, Math.min(RING_H / 2 - 5, step / 2 - 7));
     for (let lv = 1; lv <= TOP; lv++) {
       const X = (lv - 0.5) * step, Y = RING_H / 2 + 1, lit = lv <= top;
       x.globalAlpha = lit ? 1 : 0.38;

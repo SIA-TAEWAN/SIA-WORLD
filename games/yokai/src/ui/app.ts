@@ -491,9 +491,9 @@ export function startApp(opts: AppOpts) {
       const h = boss ? 84 : (FOE_ART[id]?.sheet ? 74 : 60);
       // 넓은 요괴(박쥐 날개 · 뱀 등)가 칸 밖으로 잘리지 않게: 넓은 판에 그린 뒤 그림이 있는 곳만 칸에 맞춰 줄인다
       const tmp = document.createElement('canvas');
-      tmp.width = 384; tmp.height = 128;
+      tmp.width = 384; tmp.height = 256;
       const tc = tmp.getContext('2d', { willReadFrequently: true })!;
-      drawFoeIcon(tc, id, boss, 192, 122, h, !isSeen);
+      drawFoeIcon(tc, id, boss, 192, 250, h, !isSeen);
       const box = alphaBox(tc, tmp.width, tmp.height);
       if (!box) return;
       const M = 4, k = Math.min(1, (cv.width - M * 2) / box.w, (cv.height - M * 2) / box.h);

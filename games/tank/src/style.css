@@ -2582,8 +2582,7 @@ a.btn { text-decoration: none; text-align: center; }
     font-size: 15px;
   }
 }
-/* 가로로 눕힌 작은 휴대폰(너비 760 이하): 바람 표시가 오른쪽 위에 있으므로 그 아래로 */
-/* 좁은 가로 폰: 바람 칸(오른쪽 위 56px, 높이 약 50px) 아래로 내려 바람 숫자를 가리지 않게 */
+/* 가로로 눕힌 작은 휴대폰(너비 760 이하): 바람 칸(오른쪽 위 56px, 높이 약 50px) 아래로 내려 바람 숫자를 가리지 않게 */
 @media (max-height: 520px) and (orientation: landscape) and (min-width: 560px) and (max-width: 760px) {
   .emo {
     top: 116px;
