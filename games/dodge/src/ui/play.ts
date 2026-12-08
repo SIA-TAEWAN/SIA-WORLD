@@ -126,7 +126,8 @@ export class MatchView {
 
   private buildHud() {
     const side = (t: 0 | 1, el: HTMLElement) => {
-      const list = this.m.p.filter((q) => q.team === t && q.slot < 3);
+      // 내야 3자리 (외야에서 들어오는 중인 선수 포함) + 이미 탈락한 원래 내야 선수
+      const list = this.m.p.filter((q) => q.team === t && (q.slot < 3 || (q.i % 4 !== 3 && q.st === 'out')));
       el.innerHTML = `<div class="tname" data-nobrand>${esc(this.m.names[t])}</div>` + `<div class="pls">${list.map((q) => `<span class="pl" data-i="${q.i}">${playerDef(q.id).art === 'zodiac' ? CHARS[q.id as keyof typeof CHARS]?.emoji ?? '' : '👹'}</span>`).join('')}</div>`;
     };
     const me = this.o.mySide;
@@ -137,7 +138,7 @@ export class MatchView {
   private paintHud() {
     for (const el of document.querySelectorAll<HTMLElement>('#hud .pl')) {
       const q = this.m.p[Number(el.dataset.i)];
-      el.classList.toggle('out', q.st === 'out');
+      el.classList.toggle('out', q.st === 'out' || q.slot === 3);
     }
     const m = this.m;
     const sec = m.overtime ? Math.max(0, 90 - Math.floor(m.otTime / 60)) : Math.ceil(m.time / 60);
@@ -289,6 +290,8 @@ export class MatchView {
   /** 소리 · 화면 효과 */
   private react(ev: SimEvent[], fromNet = false) {
     if (!fromNet) this.scene.onEvents(ev, this.m);
+    // 외야 선수가 내야로: HUD 의 내야 아이콘을 다시 만든다 (탈락한 선수 ✖ 대신 들어온 선수)
+    if (ev.some((e) => e.k === 'sub')) this.buildHud();
     const s = this.o.sound;
     if (!s) return;
     for (const e of ev) {
@@ -306,6 +309,7 @@ export class MatchView {
         case 'overtime': s.play('walkWarn'); s.playBgm('dodge', 'boss'); break;
         case 'quake': s.play('tankBigBoom'); break;
         case 'revive': s.play('survLevel'); break;
+        case 'sub': s.play('raceGo'); break;
         default: break;
       }
     }

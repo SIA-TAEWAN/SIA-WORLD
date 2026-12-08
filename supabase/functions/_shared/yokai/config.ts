@@ -31,7 +31,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 맵 변경이면 올린다 (SQL 의 rules 숫자와 같이) */
-export const YOKAI_RULES = 2;
+export const YOKAI_RULES = 3;
 
 export const TICKS_PER_SEC = 60;
 /** 1 px = 256 SUB */
@@ -52,10 +52,13 @@ export const VIEW_H = 504;
 export const ROOM_W = 1280;
 
 /**
- * 카메라 (camera.ts): 플레이어가 화면 왼쪽에서 left~right px 사이, 위에서 top~bottom px 사이에 있게 따라간다.
+ * 카메라 (camera.ts): 플레이어가 화면 왼쪽에서 left~right px 사이에 있게 따라간다.
+ * 세로 (규칙 3, 주인: "2층에 올라가면 1층이 안 보여"): 땅 · 사다리 위에 있을 때만 발이 위에서 top~bottom px 사이에 오도록 ySpeed px/틱 씩
+ *   천천히 맞춘다 — 점프로는 움직이지 않는다. 공중에서는 발이 airTop~airBottom 를 넘을 때만 따라간다.
+ *   22줄 맵: 1층(18줄) 발 = 화면 376 px, 2층(10줄) 발 = 120 px 로 두 층이 늘 같이 보인다.
  * 보스 방: 플레이어와 보스의 가운데를 화면 가운데로 (방 안으로 자름), lockSpeed px/틱 씩. 플레이어는 늘 lockEdge px 이상 화면 안.
  */
-export const CAMERA = { left: 320, right: 400, top: 160, bottom: 420, lockSpeed: 8, lockEdge: 128 } as const;
+export const CAMERA = { left: 320, right: 400, top: 110, bottom: 360, airTop: 40, airBottom: 452, ySpeed: 6, lockSpeed: 8, lockEdge: 128 } as const;
 /** 요괴 · 함정이 깨어나는 범위: 화면 밖으로 이만큼 (px) */
 export const SPAWN_MARGIN = 32;
 /** 화면 밖으로 이만큼 멀어지면 요괴가 사라진다 (px) */

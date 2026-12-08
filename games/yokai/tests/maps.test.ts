@@ -3,10 +3,17 @@ import {
   FOES, HAZARDS, MAPS, T, TILE, ROOM_W, BOSSES, buildWorld, checkMap, joinRows, maxScore, tileAt, type World,
 } from '../src/rules.ts';
 import { distanceField } from '../src/bot.ts';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { YOKAI_RULES } from '../src/rules.ts';
 
-const SQL_MAX: number[] = JSON.parse(/"maxScore": (\[[^\]]*\])/.exec(
-  readFileSync(new URL('../../../supabase/migrations/20261208030521_yokai.sql', import.meta.url), 'utf8'))![1]);
+/** 가장 늦은(파일 이름 순) _yokai_const 정의 */
+const MIG = new URL('../../../supabase/migrations/', import.meta.url);
+const SQL_CONST = readdirSync(MIG).sort().map(f => readFileSync(new URL(f, MIG), 'utf8')).filter(t => /function public\._yokai_const\(\)/.test(t)).pop()!;
+const SQL_MAX: number[] = JSON.parse(/"maxScore": (\[[^\]]*\])/.exec(SQL_CONST)![1]);
+
+it('SQL 규칙 판본 = YOKAI_RULES', () => {
+  expect(Number(/"rules": (\d+)/.exec(SQL_CONST)![1])).toBe(YOKAI_RULES);
+});
 
 /** (x, y) px 발 아래 칸이 밟히는가 */
 const standable = (w: World, x: number, y: number) => {
@@ -17,12 +24,12 @@ const standable = (w: World, x: number, y: number) => {
 const empty = (w: World, x: number, y: number) => tileAt(w, Math.floor(x / TILE), Math.floor((y - 1) / TILE)) === T.empty;
 
 describe('맵 12개', () => {
-  it('번호 1~12 · 지역 · 제한 시간 240~300초', () => {
+  it('번호 1~12 · 지역 · 제한 시간 180~240초', () => {
     expect(MAPS.map(m => m.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     for (const m of MAPS) {
       expect(m.region).toBe(m.id);
-      expect(m.limit).toBeGreaterThanOrEqual(240);
-      expect(m.limit).toBeLessThanOrEqual(300);
+      expect(m.limit).toBeGreaterThanOrEqual(180);
+      expect(m.limit).toBeLessThanOrEqual(240);
       for (const b of m.bosses) expect(BOSSES[b]).toBeTruthy();
     }
     expect(MAPS[11].bosses.length).toBeGreaterThan(1);

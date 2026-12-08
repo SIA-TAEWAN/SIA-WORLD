@@ -4,7 +4,8 @@
  *   가로: 플레이어가 창 왼쪽에서 CAMERA.left ~ right px 사이에 있게. 맵 양 끝에서 멈춤.
  *   보스 방 (ROOM_W 1280 > 창 896): 잠기면 플레이어와 보스의 가운데가 창 가운데에 오도록 (방 안으로 자름) lockSpeed px/틱 씩
  *     다가간다. 플레이어는 늘 창 가장자리에서 lockEdge px 안쪽. 보스가 창 밖이면 화면이 가장자리에 표시를 그린다 (scene.ts).
- *   세로: 맵이 VIEW_H 보다 낮으면 바닥에 맞춤 (위가 조금 빔). 높으면 top ~ bottom 사이에 있게 따라간다 (22줄 맵도 이제 따라감).
+ *   세로: 맵이 VIEW_H 보다 낮으면 바닥에 맞춤 (위가 조금 빔). 높으면 서 있을 때 발이 top ~ bottom 사이에 오도록 천천히,
+ *     공중에서는 airTop ~ airBottom 을 넘을 때만 따라간다 (점프로 화면이 흔들리지 않게).
  */
 import { CAMERA, VIEW_H, VIEW_W } from './config.ts';
 import type { World } from './map.ts';
@@ -28,8 +29,8 @@ function lockTarget(w: World, px: number, bx: number): number {
   return Math.max(room.x0, Math.min(Math.max(room.x0, room.x1 - VIEW_W), x));
 }
 
-/** 한 틱 따라가기. locked = 보스 방에 잠김, bx = 보스 x (px, 없으면 -1) */
-export function followCamera(w: World, cam: Cam, px: number, py: number, locked: boolean, bx = -1): void {
+/** 한 틱 따라가기. locked = 보스 방에 잠김, bx = 보스 x (px, 없으면 -1), grounded = 땅 · 사다리 위 */
+export function followCamera(w: World, cam: Cam, px: number, py: number, locked: boolean, bx = -1, grounded = true): void {
   if (locked && w.room) {
     const d = lockTarget(w, px, bx) - cam.x;
     cam.x += Math.max(-CAMERA.lockSpeed, Math.min(CAMERA.lockSpeed, d));
@@ -44,7 +45,15 @@ export function followCamera(w: World, cam: Cam, px: number, py: number, locked:
     else if (px - cam.x < CAMERA.left) cam.x = px - CAMERA.left;
     cam.x = clampX(w, cam.x);
   }
-  if (py - cam.y > CAMERA.bottom) cam.y = py - CAMERA.bottom;
-  else if (py - cam.y < CAMERA.top) cam.y = py - CAMERA.top;
+  if (grounded) {
+    // 서 있을 때만 천천히 맞춘다 (점프 · 떨어지는 중에는 그대로 → 2층에서 뛰어도 1층이 화면 밖으로 밀리지 않는다)
+    let ty = cam.y;
+    if (py - ty > CAMERA.bottom) ty = py - CAMERA.bottom;
+    else if (py - ty < CAMERA.top) ty = py - CAMERA.top;
+    ty = clampY(w, ty);
+    cam.y += Math.max(-CAMERA.ySpeed, Math.min(CAMERA.ySpeed, ty - cam.y));
+  }
+  if (py - cam.y > CAMERA.airBottom) cam.y = py - CAMERA.airBottom;
+  else if (py - cam.y < CAMERA.airTop) cam.y = py - CAMERA.airTop;
   cam.y = clampY(w, cam.y);
 }

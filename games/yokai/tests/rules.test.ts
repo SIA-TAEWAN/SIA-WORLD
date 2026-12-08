@@ -116,7 +116,7 @@ describe('목숨 · 중간 지점 · 시간', () => {
     const def = testMap(g => { g[17][8] = 'j'; g[17][14] = 'h'; }, { loot: 'wg' });
     const r = run(def);
     hold(r, 0, 40);
-    const ev = hold(r, A, 30);
+    const ev = hold(r, A, 60);
     expect(ev.find(e => e.type === 'open')).toMatchObject({ item: 'w' });
     const ev2 = hold(r, R, 200);
     expect(ev2.some(e => e.type === 'lvUp')).toBe(true);
@@ -141,7 +141,7 @@ describe('목숨 · 중간 지점 · 시간', () => {
     const def = testMap(g => { g[17][6] = 'j'; }, { loot: 'm' });
     const r2 = run(def, 'rat');
     hold(r2, 0, 40);
-    const ev3 = hold(r2, A, 60);
+    const ev3 = hold(r2, A, 120);
     expect(ev3.some(e => e.type === 'trap')).toBe(true);
     expect(ev3.some(e => e.type === 'kill' && e.foe === 'mage')).toBe(true);
     expect(r2.s.form).toBe(0);

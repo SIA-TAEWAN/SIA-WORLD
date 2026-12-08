@@ -113,6 +113,8 @@ export interface BossState {
   flash: number;
   /** 땅 높이 (SUB, 발) */
   floor: number;
+  /** leap: 내려앉을 x (SUB) — 화면이 착지 자리를 미리 그린다 */
+  lx: number;
 }
 
 export interface MeleeState { t: number; dir: number; rep: number; gap: number; hits: number[] }
@@ -512,7 +514,7 @@ export function step(run: Run, bits: number, out: YokaiEvent[] | null = []): Yok
   }
   {
     const cam = { x: s.cx, y: s.cy };
-    followCamera(w, cam, px(), py(), !!s.lock, s.boss ? Math.floor(s.boss.x / SUB) : -1);
+    followCamera(w, cam, px(), py(), !!s.lock, s.boss ? Math.floor(s.boss.x / SUB) : -1, s.mode === MODE.ground || s.mode === MODE.ladder);
     s.cx = cam.x; s.cy = cam.y;
   }
 
@@ -1506,7 +1508,7 @@ function spawnBoss(run: Run, emit: (e: YokaiEvent) => void): void {
   const at = w.bossAt!;
   s.boss = {
     n: s.bossIdx, id, x: at.x * SUB, y: d.fly ? floor - d.fly * SUB : floor, vx: 0, vy: 0, face: -1, hp: max, max, st: BST.intro, tm: BOSS.intro,
-    pi: 0, pat: -1, flash: 0, floor,
+    pi: 0, pat: -1, flash: 0, floor, lx: 0,
   };
   s.marks = [];
   emit({ type: 'bossIntro', id, name: d.name, n: s.bossIdx });
@@ -1667,6 +1669,7 @@ function startAct(run: Run, P: BossPattern, emit: (e: YokaiEvent) => void, lo: n
       const tx = Math.max(lo, Math.min(hi, s.x));
       b.vx = Math.floor((tx - b.x) / T);
       b.vy = -Math.floor((FOE_GRAV * T) / 2);
+      b.lx = Math.max(lo, Math.min(hi, b.x + b.vx * T));
       b.face = toward;
       break;
     }

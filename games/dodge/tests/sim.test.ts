@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, YOKAI, playerDef, unlockedByWins } from '../src/game/data.ts';
-import { NO_PAD, areaOf, clampOutfield, createMatch, giveBall, step, specialNow, type Match, type Pad } from '../src/game/sim.ts';
+import { NO_PAD, areaOf, clampOutfield, createMatch, flightPos, giveBall, infieldX, step, specialNow, type Flight, type Match, type Pad } from '../src/game/sim.ts';
 import { leagueSetup } from '../src/game/setup.ts';
 
 const team = ['rat', 'ox', 'tiger', 'rabbit'];
@@ -97,11 +97,83 @@ describe('경기', () => {
       const hit = ev.find((e) => e.k === 'hit');
       expect(hit).toBeTruthy();
       if (hit?.k !== 'hit') continue;
-      expect(m.p[hit.p].st).toBe('out');
+      // 탈락 (첫 탈락이면 외야 선수와 자리를 바꿔 외야로 나가 있다)
+      expect(m.p[hit.p].st === 'out' || m.p[hit.p].slot === 3).toBe(true);
       const i = ev.indexOf(hit);
       expect(ev.slice(i, i + 3).some((e) => e.k === 'out' && e.p === hit.p)).toBe(true);
       if (ot) expect(m.over).toEqual({ winner: m.p[hit.by].team, why: 'overtime' });
     }
+  });
+  it('첫 탈락: 외야 선수가 걸어 들어와 내야가 되고, 탈락한 선수는 외야로 (팀마다 한 번)', () => {
+    const m = aiMatch(11);
+    m.kick = 0;
+    const ev = run(m, [null, null], 20000);
+    const subs = ev.filter((e) => e.k === 'sub');
+    expect(subs.length).toBeGreaterThan(0);
+    for (const t of [0, 1]) expect(subs.filter((e) => e.k === 'sub' && m.p[e.p].team === t).length).toBeLessThanOrEqual(1);
+    const sub = subs[0];
+    if (sub?.k !== 'sub') return;
+    const o = m.p[sub.p];
+    const d = m.p[sub.out];
+    expect(o.slot).toBeLessThan(3);
+    expect(d.slot).toBe(3);
+    expect(sub.p % 4).toBe(3);
+    // 들어온 뒤에는 자기 내야 안에 있거나 (다시) 탈락
+    expect(o.enter).toBe(0);
+  });
+  it('들어오는 동안은 맞지 않고, 다 들어오면 자기 내야에 선다', () => {
+    let seen = 0;
+    for (const seed of [11, 12, 13, 14]) {
+      const m = aiMatch(seed);
+      m.kick = 0;
+      let entering = -1;
+      for (let k = 0; k < 20000 && !m.over; k++) {
+        const ev = step(m, [null, null]);
+        for (const e of ev) {
+          if (e.k === 'sub') entering = e.p;
+          if (e.k === 'hit') expect(m.p[e.p].enter).toBe(0);
+        }
+        if (entering >= 0 && m.p[entering].enter === 0 && m.p[entering].st !== 'out') {
+          const o = m.p[entering];
+          const [x0, x1] = infieldX(o.team);
+          expect(o.x).toBeGreaterThanOrEqual(x0 - 1);
+          expect(o.x).toBeLessThanOrEqual(x1 + 1);
+          entering = -1;
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('패스: 뒤를 보고 주면 뒤쪽 내야 동료, 앞을 보면 외야', () => {
+    const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
+    for (const back of [true, false]) {
+      const m = createMatch(s);
+      m.kick = 0;
+      giveBall(m, 1);
+      const q = m.p[1];
+      q.face = back ? -1 : 1;
+      const ev = step(m, [{ ...NO_PAD, pass: true }, null]);
+      const pe = ev.find((e) => e.k === 'pass');
+      expect(pe).toBeTruthy();
+      if (pe?.k !== 'pass') continue;
+      if (back) {
+        expect(m.p[pe.to].slot).toBeLessThan(3);
+        expect(m.p[pe.to].x).toBeLessThan(q.x);
+      } else expect(m.p[pe.to].slot).toBe(3);
+    }
+  });
+  it('필살슛 모양: 모든 종류가 끝(u=1)에 목표 자리에 닿는다', () => {
+    const kinds = new Set([...Object.values(CHARS), ...Object.values(YOKAI)].flatMap((d) => [d.stepShot.kind, d.jumpShot.kind]));
+    for (const kind of kinds) {
+      if (kind === 'homing') continue;
+      const f = { sx: 100, sy: 60, sz: 36, tx: 600, ty: 180, kind, lane: 0 } as Flight;
+      const [x, y] = flightPos(f, 1);
+      expect(Math.abs(x - 600) + Math.abs(y - 180), kind).toBeLessThan(2);
+    }
+    // 13명 선수의 필살 26개는 거의 모두 다른 모양
+    const zk = Object.values(CHARS).flatMap((d) => [d.stepShot.kind, d.jumpShot.kind]);
+    expect(new Set(zk).size).toBeGreaterThanOrEqual(24);
   });
   it('던지기/받기 한 버튼: 공을 들었으면 던지기, 아니면 받기', () => {
     const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
