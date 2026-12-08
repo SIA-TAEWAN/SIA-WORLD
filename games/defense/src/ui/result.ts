@@ -7,6 +7,7 @@ import { featScore, supportLine, type Feats } from '../game/feats';
 import { zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { esc, josa, nav, screen, state, type GameResult } from './app';
 import { sfx } from './sfx';
+import { resultMissionsHtml } from './missions';
 import { music } from './music';
 import { DAILY_GAME, dailyScore } from '../game/daily';
 import { LOCAL_MODE } from '../net/api';
@@ -79,6 +80,7 @@ export function showResult(r: GameResult) {
        ${featsHtml(r.feats)}
        <div class="unlocks" id="unlocks"></div>
        <p class="soft note" id="note">결과를 저장하는 중…</p>
+       <div id="missions"></div>
      </div>
      <div class="actions">
        <button class="btn" id="home">${daily ? '오늘 순위' : '메인으로'}</button>
@@ -121,6 +123,11 @@ export function showResult(r: GameResult) {
     row.classList.toggle('hidden', html === null);
     if (html !== null) row.querySelector('#dailyRank')!.innerHTML = html;
   };
+  // 🎯 오늘의 미션 (서버가 이 판을 셌으면 그 진행, 아니면 오늘 진행 그대로. 저장하지 못한 판은 숨긴다)
+  void r.saved.then((s) => {
+    const box = root.querySelector('#missions');
+    if (box && root.isConnected && typeof s === 'object') box.innerHTML = resultMissionsHtml(s.missions);
+  });
   void r.saved.then((s) => {
     if (!root.isConnected) return;
     if (s === 'done') {

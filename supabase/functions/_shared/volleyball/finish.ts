@@ -8,7 +8,7 @@
  *      점수는 이어받은 때의 것 (방장: 기록을 take 틱까지 다시 돌린 점수, 상대: 마지막으로 받은 스냅샷의 점수 — 스냅샷이 그 전에 끊겼어야 한다).
  *      그 안에 상대 몫이 오면 2)로 (둘 다 이어받았으면 무효)
  *   그 밖에는 null (상대 몫을 기다린다)
- * AI 대전(decideAi, 188): 내가 나갔으면 패배, 아니면 replayAi 로 다시 돌린 승패.
+ * AI 대전(decideAi, 188): 내가 나갔으면 패배, 아니면 replayAi 로 다시 돌린 승패 + 점수 [나, AI] (끝까지 한 판만 — 하루 미션 통계).
  */
 import { STEP_MS } from './constants.ts';
 import { VerifyError, replayAi, replayHostUntilTake, replayMatch, type AiPart, type Part } from './verify.ts';
@@ -77,11 +77,12 @@ export function decide(seed: number, liveMs: number, host: Part | null, guest: P
  * 기록이 판을 연 뒤 흐른 시간보다 길거나 다시 돌린 것이 맞지 않으면 { reject } (기록하지 않는다: 판은 열린 채로 남아
  * 다음 판을 시작할 때 서버가 패배로 마감한다 — 아무것도 올리지 않고 떠난 판과 같다)
  */
-export function decideAi(seed: number, startedMs: number, part: AiPart, nowMs: number): { won: boolean } | { reject: string } {
+export function decideAi(seed: number, startedMs: number, part: AiPart, nowMs: number): { won: boolean; score?: [number, number] } | { reject: string } {
   if (part.left != null) return { won: false };
   if (!Number.isFinite(startedMs) || part.end > (nowMs - startedMs) / STEP_MS + TICK_SLACK) return { reject: 'too long' };
   try {
-    return { won: replayAi(seed, part).winner === 0 };
+    const r = replayAi(seed, part);
+    return { won: r.winner === 0, score: [r.score[0], r.score[1]] };
   } catch (e) {
     if (e instanceof VerifyError) return { reject: e.message };
     throw e;

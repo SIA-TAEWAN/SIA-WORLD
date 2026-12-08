@@ -2,6 +2,10 @@
 
 This file holds what is specific to this game. The repository-wide rules (deploy, SQL conventions, shared/*.js, adding a game) are in the root `CLAUDE.md`.
 
+## Notes
+
+- 하루 미션 (`20261208070832_defense_missions.sql`, shared framework in the root `CLAUDE.md`): table `supabase/functions/_shared/defense/missions.ts` (runs · clears · stars · star3 · kills · time; stars = the server's `n_stars`). No Edge Function: `defense_finish` (087 + missions; listed in `tests/sql.test.ts` FILES) counts only `counted` runs (stage · daily · endless) from values it already checks, calls `_mission_add('defense')` only when `_mission_const('defense')` exists, and returns top-level `missions`. Client: `src/ui/missions.ts` (main card, result card, in-run toast for kills/time from 20 s), `?local=1` keeps progress on the device (`<local key>:missions`). Tests: `tests/missions.test.ts`.
+
 ## Commands
 
 Run inside `games/defense` (`npm run dev` · `npm test` · `npm run build` as everywhere).

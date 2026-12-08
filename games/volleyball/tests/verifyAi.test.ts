@@ -96,7 +96,7 @@ describe('decideAi (volleyball-finish 의 AI 대전 판단)', () => {
   it('끝까지 한 경기는 다시 돌린 승패, 나간 경기는 패배, 흐른 시간보다 긴 기록 · 맞지 않는 기록은 거절', () => {
     const seed = 2024;
     const { result, part } = playAi(seed);
-    expect(decideAi(seed, NOW - 30 * 60_000, part, NOW)).toEqual({ won: result!.winner === 0 });
+    expect(decideAi(seed, NOW - 30 * 60_000, part, NOW)).toEqual({ won: result!.winner === 0, score: [result!.score[0], result!.score[1]] });
     const left: AiPart = { ...clone(part), left: 100 };
     expect(decideAi(seed, NOW - 30 * 60_000, left, NOW)).toEqual({ won: false });
     expect(decideAi(seed, NOW - 5_000, part, NOW)).toEqual({ reject: 'too long' });
