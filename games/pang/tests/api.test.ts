@@ -30,7 +30,8 @@ describe('테스트 모드 기록', () => {
     const api = createLocalApi(mem(), 'k', () => t);
     await expect(api.start(2)).rejects.toThrow(ApiError);
     const a = await api.start(1);
-    t = 1000;
+    // 0.1초: 한 번만 바꿔도 너무 빠르다 (1초였을 때는 시드에 따라 두 번 바꿔 깨는 판이면 통과해 가끔 실패했다)
+    t = 100;
     await expect(finishPlayed(api, a, 1, true)).rejects.toThrow('too fast');
     const b = await api.start(1);
     t = 60_000;
