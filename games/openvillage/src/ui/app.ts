@@ -515,8 +515,13 @@ export function showApp(api: Api, first: Snapshot) {
   const poll = setInterval(() => {
     if (document.visibilityState === 'visible' && !document.querySelector('.mg-wrap')) void act('state', [], true);
   }, 30_000);
-  window.addEventListener('pagehide', () => {
+  // 뒤로 가기 캐시(bfcache)에 들어갈 때는 타이머를 남긴다 (돌아오면 그대로 이어지고, 한 번 바로 다시 읽는다)
+  window.addEventListener('pagehide', (e) => {
+    if (e.persisted) return;
     clearInterval(poll);
     clearTimeout(jobTimer);
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) void act('state', [], true);
   });
 }

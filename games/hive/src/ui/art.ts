@@ -43,12 +43,13 @@ export const bossOf = (stage: number): string | null => (stage % 10 === 0 ? BOSS
 const G = import.meta.glob([
   '../../../twelve/public/art/hero-*.png', '!**/hero-cat.png',
   '../../../twelve/public/art/floor-r*.png', '../../../twelve/public/art/deco-r*.png',
-  '../../../card/public/art/e-{club,fox,skeleton,water,bamboo,guard,spirit,imp,wisp}{,-hit}.png',
+  '../../../card/public/art/e-{club,fox,skeleton,water,bamboo,guard,spirit,imp,wisp}{,-hit}.{png,webp}',
   '../../../card/public/art/b-*.png',
   '../../../defense/public/art/fx-{slash,pop}.png',
   '../../../village/public/art/n-rocks.png',
 ], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const url = (path: string): string | null => G[`../../../${path}`] ?? null;
+// 시아카드배틀 요괴 그림은 일부가 webp 로 바뀌었다 (12-08) — png 이름으로 찾고 없으면 같은 이름의 webp
+const url = (path: string): string | null => G[`../../../${path}`] ?? G[`../../../${path.replace(/\.png$/, '.webp')}`] ?? null;
 
 type Got = { im: HTMLImageElement; ok: boolean; bad: boolean };
 const cache = new Map<string, Got>();

@@ -28,7 +28,7 @@ export function setupDiag(o: { local: true } | { local: false; sb: SupabaseClien
       token: async () => (await o.sb.auth.getSession()).data.session?.access_token ?? null,
     }),
   });
-  // Realtime 연결 자체의 왕복 (heartbeat, 기본 25초마다) — 서버(시드니)까지 걸리는 시간 · 끊김
+  // Realtime 연결 자체의 왕복 (heartbeat, 기본 25초마다) — 서버(서울, 12-08 전엔 시드니)까지 걸리는 시간 · 끊김
   try {
     const rt = (o.sb as unknown as { realtime?: { onHeartbeat?: (cb: (s: string, ms?: number) => void) => void } }).realtime;
     rt?.onHeartbeat?.((s, ms) => {

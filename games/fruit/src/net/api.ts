@@ -54,7 +54,7 @@ export interface LeagueMe {
   total: number;
   resumable: boolean;
 }
-/** 퍼즐 주간리그 상태 (puzzle_league_status 그대로 + 읽은 값). 이번 주 리그 게임이 시아블록일 때만 */
+/** 퍼즐 주간리그 상태 (puzzle_league_status 그대로 + 읽은 값). 이번 주 리그 게임이 시아과일일 때만 */
 export interface LeagueStatus {
   active: true;
   game: string;
@@ -74,19 +74,6 @@ export interface LeagueResult {
   late: boolean;
   finished: boolean;
   [k: string]: unknown;
-}
-/** 오늘의 도전 판의 결과 (보통 판은 null) */
-export interface DailyResult {
-  day: string;
-  /** 오늘 내 최고 점수 (기록이 없으면 null) */
-  best: number | null;
-  /** 오늘 내 순위 · 도전한 사람 수 */
-  place: number | null;
-  total: number;
-  /** 이 판으로 오늘 기록이 올랐나 */
-  improved: boolean;
-  /** 그날 1위 정산이 끝나 기록하지 않음 (자정을 한참 넘겨 끝낸 판) */
-  late: boolean;
 }
 /** 오늘의 도전 판의 결과 (보통 판은 null) */
 export interface DailyResult {

@@ -4,6 +4,10 @@ import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
 import { boot, showFirst } from './ui/app';
 import { mountSeason } from '../../../shared/season.js';
+import { reloadOnStaleChunk } from '../../../shared/stale-reload.js';
+
+// 배포 뒤 열려 있던 탭: 판 화면 묶음의 옛 주소가 404 면 새로 고친다
+reloadOnStaleChunk();
 
 // 12월 꾸미기: 메뉴 · 결과 화면에만 눈 (싸우는 중에는 끈다)
 mountSeason({ zIndex: 40, density: 0.8, when: () => !document.querySelector('#game canvas') || !!document.querySelector('.overlay .result') });
