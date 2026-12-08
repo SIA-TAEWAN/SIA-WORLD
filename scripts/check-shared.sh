@@ -10,6 +10,8 @@ node --check sw.js
 node scripts/check-games.mjs
 # 공용 그림 PNG 옆의 webp (실행 중에는 webp 를 받는다): 있는지 · 크기 같은지 · PNG 만 다시 그리지 않았는지
 node scripts/check-webp.mjs
+# 다른 게임 그림을 import.meta.glob 으로 가져올 때 이름 그대로 적은 파일이 있는지 (없으면 조용히 코드 도형이 된다)
+node scripts/check-globs.mjs
 # 마이그레이션 파일 이름 (시각 이름 · 같은 판본 두 개 없음)
 node scripts/check-migrations.mjs
 grep -q "__SW_VERSION__" sw.js || { echo 'sw.js 에 판본 자리(__SW_VERSION__)가 없어요'; exit 1; }

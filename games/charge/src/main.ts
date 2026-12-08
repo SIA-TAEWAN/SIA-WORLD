@@ -5,6 +5,10 @@ import { LOCAL_MODE } from './net/local';
 import { enterLobby, loadAuth, worldHome, type WorldUser } from './net/world';
 import { boot, showMain, startGame } from './ui/app';
 import { mountSeason } from '../../../shared/season.js';
+import { reloadOnStaleChunk } from '../../../shared/stale-reload.js';
+
+// 배포 뒤 열려 있던 탭: 판 화면 묶음의 옛 주소가 404 면 새로 고친다
+reloadOnStaleChunk();
 
 // 12월 꾸미기: 메뉴 화면에만 눈 (판 안에서는 끈다 — 결과 창이 뜨면 다시 내린다). 창(.overlay 50)보다는 아래
 mountSeason({ zIndex: 30, density: 0.8, when: () => !document.querySelector('#app > #game') || !!document.querySelector('#app > .overlay .result') });

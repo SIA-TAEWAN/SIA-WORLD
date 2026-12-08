@@ -575,7 +575,20 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       let lostNow = 0;
       if (report.league) {
         writeLeague(report);
-        try { out = await send(report); writeLeague(null); } catch (e) { if (!(e instanceof ApiError)) return null; writeLeague(null); out = { reject: e.message }; }
+        // 리그 시간은 서버가 결과를 받은 시각으로 잰다 → 통신이 끊겨도 나중이 아니라 바로 몇 번 더 보낸다
+        // (보관했다가 다음에 보내면 그 사이 시간이 기록에 들어간다). 앞서 보낸 것이 실제로는 닿았으면 'already …' 거절 → 받은 것으로 친다
+        for (let i = 0; ; i++) {
+          try { out = await send(report); writeLeague(null); break; } catch (e) {
+            if (e instanceof ApiError) {
+              writeLeague(null);
+              if (i > 0 && /already/.test(e.message)) return null;
+              out = { reject: e.message };
+              break;
+            }
+            if (i >= 2) return null;
+            await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+          }
+        }
       } else if (report.test) {
         try { out = await send(report); } catch (e) { if (!(e instanceof ApiError)) return null; out = { reject: e.message }; }
       } else {

@@ -2,7 +2,7 @@
  * 둘이 하기 직접 연결 (WebRTC DataChannel). 시아보글 games/bubble/src/net/p2p.ts 를 그대로 옮겼다 (DataChannel 이름 · DIRECT 에 'gc' 만 다름).
  * 화면을 모른다 — tests/duo-net.test.ts 가 가짜 RTCPeerConnection 으로 돌려 본다.
  *
- * 왜: Supabase 서버가 시드니(ap-southeast-2)에 있어, 방 채널(Broadcast)로 보내면 메시지마다 한국 → 시드니 → 한국을 돈다.
+ * 왜: 방 채널(Broadcast)로 보내면 메시지마다 Supabase 서버를 한 번 거친다 (2026-12-08 까지는 시드니 ap-southeast-2, 지금은 서울 ap-northeast-2).
  * 두 기기가 직접 이어지면 그 왕복이 빠진다. 이어지지 않으면(일부 휴대폰 망 · 회사 망) 지금처럼 방 채널로 보낸다.
  *
  *  - 신호(offer · answer · ice)는 방 채널로: { t: 'rtc', k, to, from, sid, sdp?, c? }. 받는 사람(to)만 쓴다.

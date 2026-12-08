@@ -153,6 +153,9 @@ ok(/league over/.test(await err(u1, `select public.league_enter('poker', 'tiger'
 
 // 올인: 칩보다 많이 잃어도 0 까지, 그 뒤 시작 안 함
 const room2 = await enter(u2, 'poker', 'ox');
+// 쉰 판(deltas 에 내 자리 없음 — 블랙잭 쉬기 · 베팅 시간 초과)은 판 수에 넣지 않는다
+await round(u2, room2, { 1: 100, 2: -100 });
+ok((await entry(u2))?.plays === 0 && Number((await entry(u2))?.chips) === 10000, `쉰 판은 0판 · 칩 그대로 (${(await entry(u2))?.plays})`);
 await round(u2, room2, { 0: -20000 });
 const e2 = await entry(u2);
 ok(Number(e2?.chips) === 0 && e2?.plays === 1, `올인 → 0칩 (${e2?.chips})`);
