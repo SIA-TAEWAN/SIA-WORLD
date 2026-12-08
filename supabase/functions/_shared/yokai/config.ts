@@ -4,7 +4,7 @@
  * ── 판 시뮬레이션 ──
  * 1초 60틱 고정. 상태 값은 모두 정수: 위치 · 속도는 1/256 px (SUB), 시간은 틱. + − × ÷ 와 Math.floor/abs/min/max 만 쓴다
  * (Math.sin/cos/atan2/hypot/pow/random 금지 — 각도는 아래 SIN64 · DIR32 정수 표). 그래서 아이폰 JavaScriptCore · Chrome · Deno 가 비트 단위로 같다.
- * 좌표: x 오른쪽 +, y 아래 + (화면과 같음). 플레이어 · 요괴 · 아이템의 (x, y) = 발 가운데. 기준 화면 1280×720 (VIEW_W 만큼만 앞을 본다).
+ * 좌표: x 오른쪽 +, y 아래 + (화면과 같음). 플레이어 · 요괴 · 아이템의 (x, y) = 발 가운데. 기준 화면 896×504 (VIEW_W 만큼만 앞을 본다).
  * 난수(rng.ts, 씨앗)는 보스가 쉬는 틱 · 비 떨어지는 자리의 아주 작은 흔들림에만 쓴다.
  *
  * ── 맵 형식 (maps/m01.ts …) ──
@@ -15,7 +15,7 @@
  *              ^  가시 (칸 아래 절반)     ~  물 · 늪     L  용암     I  얼음 (미끄러움)     <  >  밀어내는 바닥 (그쪽으로)
  *              %  무너지는 바닥 (밟으면 흔들리다 꺼지고 잠시 뒤 돌아옴)
  *   물건 글자 (그 칸은 빈칸이 된다. 자리 = 칸의 아래 가운데):
- *              P  시작   K  중간 지점 (맵에 2개: 중간 · 보스 방 앞)   R  보스 방 왼쪽 벽 (여기서 40칸 = 화면 하나가 보스 방)
+ *              P  시작   K  중간 지점 (맵에 2개: 중간 · 보스 방 앞)   R  보스 방 왼쪽 벽 (여기서 40칸 = ROOM_W 가 보스 방)
  *              B  보스   D  문 (열쇠를 들고 닿으면 깸)   j  항아리   c  궤짝   h  숨은 궤짝 (가까이 가면 땅에서 솟음)
  *              요괴 = 소문자 (enemies.ts FOES 의 ch),  함정 = 대문자 (enemies.ts HAZARDS 의 ch)
  *              legend 의 글자 (보통 숫자) = 맵마다 정하는 발판: { plat: 'h'|'v'|'c'|'sink'|'bob', w(칸), range(px), period, phase, pause }
@@ -31,7 +31,7 @@
  */
 
 /** 같은 입력의 결과가 달라지는 규칙 · 맵 변경이면 올린다 (SQL 의 rules 숫자와 같이) */
-export const YOKAI_RULES = 1;
+export const YOKAI_RULES = 2;
 
 export const TICKS_PER_SEC = 60;
 /** 1 px = 256 SUB */
@@ -41,12 +41,21 @@ export const TILE = 32;
 /** 한 칸 (SUB) */
 export const TS = TILE * SUB;
 
-/** 기준 화면 (px). 넓은 화면도 앞으로는 VIEW_W 만큼만 보인다 */
-export const VIEW_W = 1280;
-export const VIEW_H = 720;
+/**
+ * 기준 화면 (px) = 판이 보는 창. 넓은 화면도 앞으로는 VIEW_W 만큼만 보인다.
+ * 896×504 (28 × 15.75칸, 16:9): 캐릭터(그림 키 60)가 화면 높이의 약 12 % — 마계촌(224줄 화면에 아서 ≈ 30 px ≈ 13 %)과 비슷한 크기 (규칙 2).
+ * 규칙 1 은 1280×720 (캐릭터 ≈ 7.5 %).
+ */
+export const VIEW_W = 896;
+export const VIEW_H = 504;
+/** 보스 방 너비 (px, R 부터 40칸) — 화면보다 넓어서 잠긴 방 안에서도 카메라가 플레이어 · 보스를 따라간다 (camera.ts) */
+export const ROOM_W = 1280;
 
-/** 카메라 (camera.ts): 플레이어가 화면 왼쪽에서 left~right px 사이, 위에서 top~bottom px 사이에 있게 따라간다 */
-export const CAMERA = { left: 448, right: 576, top: 300, bottom: 520, lockSpeed: 12 } as const;
+/**
+ * 카메라 (camera.ts): 플레이어가 화면 왼쪽에서 left~right px 사이, 위에서 top~bottom px 사이에 있게 따라간다.
+ * 보스 방: 플레이어와 보스의 가운데를 화면 가운데로 (방 안으로 자름), lockSpeed px/틱 씩. 플레이어는 늘 lockEdge px 이상 화면 안.
+ */
+export const CAMERA = { left: 320, right: 400, top: 160, bottom: 420, lockSpeed: 8, lockEdge: 128 } as const;
 /** 요괴 · 함정이 깨어나는 범위: 화면 밖으로 이만큼 (px) */
 export const SPAWN_MARGIN = 32;
 /** 화면 밖으로 이만큼 멀어지면 요괴가 사라진다 (px) */

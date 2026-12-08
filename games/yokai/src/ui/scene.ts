@@ -1,9 +1,10 @@
 /**
  * 시아요괴행 판 그리기 (Canvas 2D). 판 상태(run.s)와 맵(run.world)만 보고 그린다 — 규칙은 건드리지 않는다.
  *
- * 화면: 기준 1280×720 창(VIEW_W × VIEW_H)을 화면 높이에 맞춰 s 배로 (play.ts resize). 창은 화면 **오른쪽 끝**에 붙여서,
+ * 화면: 기준 896×504 창(VIEW_W × VIEW_H, 규칙 2 — 마계촌 비율)을 화면 높이에 맞춰 s 배로 (play.ts resize). 창은 화면 **오른쪽 끝**에 붙여서,
  * 넓은 화면의 남는 폭은 모두 왼쪽 = 지나온 길(맵 밖이면 어둡게)만 보인다 — 앞으로 보이는 거리는 화면 비율과 상관없이 같다.
- * 카메라 = 판의 s.cx · s.cy (요괴가 깨어나는 범위가 카메라에 달려 있어서 판과 같은 값).
+ * 카메라 = 판의 s.cx · s.cy (요괴가 깨어나는 범위가 카메라에 달려 있어서 판과 같은 값). 보스 방(1280)은 창보다 넓어서
+ * 보스가 창 밖이면 가장자리에 화살표(공격 예고 중이면 빨간 '!')를 그린다.
  *
  * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 요괴 · 보스 = 시아던전 동작 시트 (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
  * 배경 = 공용 지역 그림 (테마 색으로 덮음), 나머지(지형 · 상자 · 아이템 · 깃발 · 문 · 열쇠 · 투사체 · 예고 · 함정)는 코드 도형 (ASSETS.md).
@@ -19,8 +20,8 @@ import { BOSS_ART, FOE_ART, themeOf, type ThemeLook } from './looks.ts';
 
 export interface ViewBox { s: number; offX: number; offY: number; cssW: number; cssH: number; dpr: number }
 
-/** 서 있는 캐릭터를 그릴 키 (px, 판정 몸 키 40) */
-export const HERO_H = 54;
+/** 서 있는 캐릭터를 그릴 키 (px, 판정 몸 키 40) — 창 높이 504 의 약 12 % */
+export const HERO_H = 60;
 const BABY_H = 32;
 const OUT = '#2A1A10';
 const TAU = Math.PI * 2;
@@ -244,6 +245,7 @@ export class Scene {
     this.drawPlayer(ctx);
     this.drawBullets(ctx);
     this.drawParticles(ctx);
+    this.drawBossEdge(ctx, camX, x0, x1, camY);
     // 맵 밖 (왼쪽 · 오른쪽 · 아래)
     ctx.fillStyle = 'rgba(10,6,10,0.88)';
     if (x0 < 0) ctx.fillRect(x0, y0, -x0, y1 - y0);
@@ -252,7 +254,8 @@ export class Scene {
     ctx.setTransform(d, 0, 0, d, 0, 0);
     if (w.def.dark) {
       const px = ox + (s.x / SUB) * v.s, py = oy + (s.y / SUB - 22) * v.s;
-      const r = (s.mode === MODE.dead ? 260 : 380 + Math.sin(this.time * 7) * 8) * v.s;
+      // 등불 반지름은 창 높이에 맞춰 (규칙 1 의 720 창에서 380)
+      const r = ((s.mode === MODE.dead ? 260 : 380 + Math.sin(this.time * 7) * 8) * VIEW_H / 720) * v.s;
       const g = ctx.createRadialGradient(px, py, r * 0.45, px, py, r);
       g.addColorStop(0, 'rgba(8,4,2,0)');
       g.addColorStop(1, 'rgba(8,4,2,0.86)');
@@ -887,6 +890,34 @@ export class Scene {
     const b = this.run.s.boss;
     if (!b) return;
     this.drawBossAt(ctx, b);
+  }
+
+  /** 보스가 보이는 범위(x0~x1) 밖이면 그쪽 가장자리에 화살표 + 보스 머리 높이 — 공격 예고 중이면 빨간 '!' 로 깜빡임 */
+  private drawBossEdge(ctx: CanvasRenderingContext2D, camX: number, x0: number, x1: number, camY: number): void {
+    const b = this.run.s.boss;
+    if (!b || b.st === BST.dying) return;
+    const d = BOSSES[b.id];
+    const bx = b.x / SUB;
+    const side = bx + d.hw < x0 + 8 ? -1 : bx - d.hw > x1 - 8 ? 1 : 0;
+    if (!side) return;
+    const ex = side > 0 ? Math.min(x1 - 8, camX + VIEW_W) - 26 : x0 + 8 + 26;
+    // 높이는 보스 몸 가운데, 단 오른쪽 아래 [점프] [공격] 버튼에 가리지 않게 창 위쪽 55 % 안으로
+    const ey = Math.max(camY + 110, Math.min(camY + Math.floor(VIEW_H * 0.55), b.y / SUB - d.h / 2));
+    const warn = b.st === BST.warn;
+    const pulse = 0.6 + 0.4 * Math.abs(Math.sin(this.time * (warn ? 12 : 4)));
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = warn ? '#FF4D6D' : '#FFD34D';
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ex + side * 22, ey);
+    ctx.lineTo(ex - side * 6, ey - 18);
+    ctx.lineTo(ex - side * 6, ey + 18);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (warn) this.warnMark(ctx, ex - side * 22, ey, 1);
   }
 
   private drawBossAt(ctx: CanvasRenderingContext2D, b: BossState): void {
