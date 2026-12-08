@@ -38,6 +38,8 @@ const own = (p: string) => new URL(p, document.baseURI).href;
 // ---------- 옆모습 동작 시트 (shared/images/side/<id>.png) ----------
 
 /** 960×384, 192px 칸 5×2, 오른쪽 보기. 첫 줄 idle run1..run4, 둘째 줄 jumpUp jumpDown hurt attack hang. 발 = 칸 y 186 */
+/** pixelfx 효과 그림 (shared/images/pixelfx, 실행 중 주소) */
+export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;
 export const sideUrl = memo((id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href);
 export const SIDE_CELL = 192;
 export const SIDE_FEET = 186;

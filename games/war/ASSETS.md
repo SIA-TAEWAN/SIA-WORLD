@@ -38,3 +38,9 @@
 | 글자 속 이모지 | `icon-*.png` 17개 (128×128) + 2차 버튼 그림 | `watchEmojiArt()` (`assets.ts`): 화면 글자의 ⚔️ 🤝 🏆 📖 📜 💰 🚩 🎖️ 🏅 ⛵ 💤 💬 ⏱ 🔗 👑 🏰 🚉 🚂 🔫 🐎 💣 🤖 🏳️ 를 `<i class="ico" data-art data-emo>` 로 바꾼다 (MutationObserver, 뒤에 바뀌는 글자도). 못 읽으면 이모지 그대로. 입력 칸 · `data-nobrand`(남이 쓴 글)는 건드리지 않는다. **코드에서는 계속 이모지로 쓰면 된다** |
 - 옆모습 시트 칸별 자료: `art/spritecook/side/notes.json`. 손 끝 좌표(`sideHand`)는 attack 칸의 가장 오른쪽 불투명 픽셀에서 잰 값.
 - 확인용 주소 (localhost): `?local=1&try=battle&terrain=field|forest|mountain|river&side=0|1&general=<띠|cat>`, `&try=fort`, `&try=train`.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/ui/battle.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 근접 공격이 맞으면 `hit` (팀 1 은 좌우 반전), 폭발 `boom` (반지름에 맞춰 크기). 한 번에 30 개까지.

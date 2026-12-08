@@ -97,3 +97,4 @@ export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.
 export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
 /** 지역 배경 r01~r12 (1920×960, 좌우가 이어짐, 아래 약 20% 는 땅 색 띠 — `regions.ts` 의 horizon 에서 자른다) */
 export const regionUrl = (region: number) => new URL(`shared/images/regions/r${String(region).padStart(2, '0')}.webp`, worldRoot()).href;
+export const pfxUrl = (name: string) => new URL(`shared/images/pixelfx/${name}.webp`, worldRoot()).href;

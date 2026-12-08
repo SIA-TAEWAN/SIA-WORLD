@@ -125,3 +125,9 @@
 메뉴·지도·판 = `shared/audio/bgm/defense/main.mp3`, 보스 경고(끝없는 모드는 보스 등장)부터 보스가 남아 있는 동안 = `boss.mp3`,
 클리어(끝없는 모드는 끝난 판) = `common/win.mp3`, 실패 = `common/lose.mp3` (결과 화면까지, 포기하면 메인 곡).
 ⚙️ 설정 버튼(오른쪽 아래)과 일시정지 창에서 배경음·효과음을 따로 켜고 끈다 (공용 설정 `sia:bgm` · `sia:sound`, 시아레이스와 같다).
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/GameScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 시뮬 효과 풀에서 새로 생긴 것만 골라 (`pfxSeen`) 처치 · 연기 → `poof`, 베기 → `hit`, 폭발 → `boom`, 번개 → `bolt`. 한 번에 24 개까지.

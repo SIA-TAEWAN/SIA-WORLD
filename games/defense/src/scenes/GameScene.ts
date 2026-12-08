@@ -9,7 +9,25 @@ import { makePoint, routePos, type Route } from '../game/path';
 import { FX, PROJ, type State } from '../game/state';
 import type { Run } from '../run/run';
 import { COLOR, FONT, css } from '../theme';
+import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+
 import { BG, COMMON_ART, PROJ_KEYS, TILE_SPAN, bossKey, enemyKey, ensureArt, pipKey, preloadArt, tileKey, zKey } from './art';
+
+/** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소; 주인 2026-12-08 "전부 다 넣어줘"): 판의 효과가 새로 생길 때 한 번씩 겹쳐 띄운다 */
+const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
+/** 오른쪽을 보는 그림을 방향 a 로: 왼쪽이면 좌우를 뒤집어 거꾸로 서지 않게 */
+const pfxAim = (a: number) => {
+  const n = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(n) > Math.PI / 2 ? { angle: n - Math.PI * Math.sign(n), flip: true } : { angle: n, flip: false };
+};
+/** 판 효과 종류 → pixelfx (이름, 반지름 → 배율, 기준점을 반지름의 몇 배 아래로). 요괴가 많은 게임이라 한꺼번에 24개까지 */
+const PFX_OF: Record<number, [string, (r: number) => number, number]> = {
+  [FX.pop]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0.5],
+  [FX.slash]: ['hit', (r) => Math.min(1.6, Math.max(0.4, r / 40)), 0],
+  [FX.burst]: ['boom', (r) => Math.min(2.2, Math.max(0.4, r / 70)), 0.5],
+  [FX.zap]: ['bolt', (r) => Math.max(0.35, Math.min(0.8, r / 90)), 0.2],
+  [FX.puff]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0.5],
+};
 
 export interface SceneData {
   run: Run;
@@ -189,6 +207,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    phaserLoadFx(this, ['poof', 'hit', 'boom', 'bolt'], pfxUrl);
+    this.load.start();
     const s = this.run.state;
     const bg = stageBg(s.stage);
     const squadIds = s.squad.map((c) => TOWERS[c].id as CharId);
@@ -450,9 +470,22 @@ export class GameScene extends Phaser.Scene {
     this.projs.end(n);
   }
 
+  /** 판 효과마다 지난 장에 본 [지난 시간, 길이] (효과는 풀에서 다시 쓴다) */
+  private pfxSeen = new WeakMap<object, [number, number]>();
+
   private drawFx(s: State) {
     const list = s.fx.items;
     const n = s.fx.n;
+    for (let i = 0; i < n; i++) {
+      const f = list[i];
+      // 풀에서 다시 쓰는 효과: 지난 시간(maxLife - life)이 줄었거나 길이가 바뀌었으면 새 효과
+      const age = f.maxLife - f.life;
+      const last = this.pfxSeen.get(f);
+      this.pfxSeen.set(f, [age, f.maxLife]);
+      if (last && age >= last[0] && f.maxLife === last[1]) continue;
+      const m = PFX_OF[f.kind];
+      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), ...(f.kind === FX.slash ? pfxAim(f.a) : {}), depth: D.fx + 0.5, max: 24 });
+    }
     let bells = 0;
     for (let i = 0; i < n; i++) {
       const f = list[i];

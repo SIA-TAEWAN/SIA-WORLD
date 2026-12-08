@@ -203,3 +203,9 @@ SpriteCook (Nano Banana 2.1, 십이지 전신 시트를 화풍 참고) 으로 �
 | 맵 썸네일 | 4 | `map-<맵 id>.png` | 640×200 | 보조색 단색 카드 |
 | 로비 카드 | 1 | `shared/images/card-survival.png` | 640×400 | **완료** |
 | 배경음 | 2 | `shared/audio/bgm/survival/main.mp3` · `boss.mp3` | — | 승리·패배는 common/ |
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/GameScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 시뮬 효과 풀에서 새로 생긴 것만 골라 (`pfxSeen`) 베기 → `claw`, 연기 → `poof`, 폭발 → `boom`, 충격파 → `blunt`. 한 번에 24 개까지.

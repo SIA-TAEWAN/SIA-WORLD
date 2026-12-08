@@ -249,3 +249,9 @@
 | 모두 | `guard` 1칸, 맞고 날아가는 칸 1개, 얼굴 그림이 머리~허리라 HUD에서 작게 보일 수 있음 | 필요해지면 |
 
 - 2026-12-06: `public/art/icon/rArrow.png` (마법 화살 반지) — 새로 만들지 않고 `rHaste.png` 반지의 보석을 보라색으로 칠하고 흰 화살을 그려 넣은 것 (코드로 합성, SpriteCook 자산 아님). 다른 반지와 같은 96×96.
+
+## pixelfx 효과 (2026-12-08)
+
+- 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
+- 재생: `shared/pixelfx.js` (`src/scenes/PlayScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
+- 쓰는 곳: 휘두르기 `slash` (2타 이상 `cleave`, 올려치기는 비스듬히), 맞음 `hit` / 다운 · 빈틈 `crit`, 처치 `poof`, 사제의 언데드 없애기 · 레벨업 `smite`, 회복 `heal`, 줍기 `collect`, 함정 · 불붙음 `boom`, 번개 `bolt` (코드 효과 위에 겹침).

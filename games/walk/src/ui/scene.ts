@@ -7,9 +7,10 @@ import {
   BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
-import { DECO_CELL, GROUND_ART, VINE_KNOT, decoUrl, img, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
+import { DECO_CELL, GROUND_ART, VINE_KNOT, decoUrl, img, pfxUrl, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
 import { FRAME, HANG_SCALE, HANG_Y, drawHero, heroArt } from './hero.ts';
 import { lookOf, type RegionLook } from './regions.ts';
+import { PixelFx } from '../../../../shared/pixelfx.js';
 
 const INK = '#2A1A10';
 const G = GROUND_Y;
@@ -55,6 +56,8 @@ export class Scene {
   cam = 0;
   parts: Part[] = [];
   floats: Float[] = [];
+  /** pixelfx 효과 (화면 연출만, 세계 좌표) */
+  private pfx = new PixelFx(pfxUrl);
   /** 연출 시계 (프레임 시간, 초) */
   T = 0;
   private runPhase = 0;
@@ -76,6 +79,11 @@ export class Scene {
     this.hero = hero;
     this.look = lookOf(run.world.endless ? 1 : run.world.region);
     this.cam = run.s.x / SUB - CAMERA_LEAD;
+    this.pfx.load(['crit', 'blunt', 'splash', 'collect', 'heal', 'confetti']);
+  }
+
+  private fx(name: string, x: number, y: number, scale: number): void {
+    if (this.pfx.list.length < 16) this.pfx.play(name, x, y, { scale });
   }
 
   /** 카메라: 앞을 CAMERA_LEAD 이상 더 보여 주지 않는다 (뒤로는 조금 늦게 따라가도 된다) */
@@ -110,6 +118,7 @@ export class Scene {
         break;
       case 'stumble':
         this.burst(e.x, e.y - 30, '#FFFFFF', 6, 'star');
+        this.fx('blunt', e.x, e.y - 20, 0.9);
         break;
       case 'splash':
         this.deathKind = 'splash';
@@ -117,20 +126,24 @@ export class Scene {
         this.deathY = WATER_Y;
         for (let i = 0; i < 16; i++) this.parts.push({ x: e.x + rnd(-14, 14), y: WATER_Y, vx: rnd(-2.4, 2.4), vy: rnd(-7, -3), life: 0, max: rnd(0.5, 0.8), r: rnd(3, 6), color: this.look.water, kind: 'drop' });
         this.parts.push({ x: e.x, y: WATER_Y, vx: 0, vy: 0, life: 0, max: 0.6, r: 10, color: '#FFFFFF', kind: 'ring' });
+        this.fx('splash', e.x, WATER_Y, 1.5);
         break;
       case 'hit':
         this.deathKind = 'hit';
         this.deathX = e.x;
         this.deathY = e.y;
         this.burst(e.x, e.y - 24, '#FF4D6D', 10, 'star');
+        this.fx('crit', e.x, e.y - 20, 1.0);
         break;
       case 'bell-save':
         this.parts.push({ x: e.x, y: e.y - 24, vx: 0, vy: 0, life: 0, max: 0.5, r: 16, color: '#FFD34D', kind: 'ring' });
         this.float(e.x, e.y - 80, '방울이 막아 줬어요!', '#FFE066', true);
+        this.fx('heal', e.x, e.y, 1.6);
         break;
       case 'pickup': {
         const c = e.kind === 'gold' ? '#FFD34D' : e.kind === 'pouch' ? '#FF8FA8' : e.kind === 'hourglass' ? '#9FD6FF' : '#FFE066';
         this.burst(e.x, e.y, c, e.kind === 'gold' ? 14 : 8, 'star');
+        this.fx('collect', e.x, e.y, e.kind === 'gold' ? 1.6 : 1.1);
         const txt = e.points ? `+${e.points}` : e.kind === 'hourglass' ? '+10초' : e.kind === 'bell' ? '방울!' : '';
         if (txt) this.float(e.x, e.y - 20, txt, c, e.kind === 'gold');
         break;
@@ -141,6 +154,7 @@ export class Scene {
       case 'flag':
         this.flagT.set(e.index, this.T);
         this.burst(e.x, G - 90, '#FFD34D', 10, 'star');
+        this.fx('confetti', e.x, G - 90, 1.4);
         break;
       case 'gate':
         this.float(s.x / SUB, s.y / SUB - 90, `+${Math.round(e.add / 60)}초`, '#9FD6FF');
@@ -170,6 +184,7 @@ export class Scene {
   /** 프레임마다 (dt 초) */
   tick(dt: number): void {
     this.T += dt;
+    this.pfx.update(dt);
     if (this.landSquash > 0) this.landSquash = Math.max(0, this.landSquash - dt);
     if (this.celebrate > 0) this.celebrate += dt;
     const s = this.run.s;
@@ -362,6 +377,7 @@ export class Scene {
     this.drawPlayer(ctx);
     for (const i of this.near(w, 'y', x0, x1)) this.drawYokai(ctx, i, t);
     this.drawParts(ctx);
+    this.pfx.draw(ctx);
     void look;
   }
 
