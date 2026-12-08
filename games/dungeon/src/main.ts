@@ -34,7 +34,12 @@ import {
   enterLandscape, enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, worldRealtime, worldSupabase,
   type SoundModule, type WorldUser,
 } from './net/world.ts';
-import { ApiError, createServerApi, reasonText, type ChunkAnswer, type ChunkPlayer, type DungeonApi, type DungeonInfo } from './net/api.ts';
+import {
+  ApiError, answerMissions, createServerApi, localMissions, localMissionsAdd, reasonText, type ChunkAnswer, type ChunkPlayer, type DungeonApi, type DungeonInfo,
+} from './net/api.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, MissionTally } from '../../../supabase/functions/_shared/dungeon/missions.ts';
+import { createMissionStore, missionsHtml } from '../../../shared/missions-ui.js';
 import { LocalChannel, SupaChannel, type NetMsg, type RealtimeClient } from './net/channel.ts';
 import { createDuoUi, type DuoApi, type DuoStart, type DuoUi } from './duo/ui.ts';
 import { GuestSession, HostSession } from './duo/session.ts';
@@ -197,6 +202,55 @@ function toTitleScene() {
   if (!game.scene.isActive('title')) game.scene.start('title');
 }
 
+// ---------------- 🎯 오늘의 미션 (진행 · 보상은 서버 dungeon_finish_verified → _mission_add('dungeon'), 20261208070359_dungeon_missions.sql) ----------------
+const misText = (m: MissionRow) => rowText(MISSIONS, m);
+const mis = createMissionStore({
+  fetch: () => (api ? api.missions() : Promise.resolve(localMissions())),
+  empty: (day) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+  onUpdate: () => renderMisPill(),
+});
+/** 판 중 알림 (판을 시작할 때의 오늘 진행 + 이 판에서 내가 센 통계) */
+let misWatch = createMissionWatch(MISSIONS, null, () => {});
+let misTally: MissionTally | null = null;
+/** 이번 판에서 깬 미션 · 받은 코인 (조각 답마다 모은다 — 결과 창) */
+let runNewly = new Set<string>();
+let runGained = 0;
+/** 관리자 모드 판: 서버가 미션을 세지 않는다 */
+let runAdmin = false;
+function renderMisPill() {
+  const pill = document.getElementById('misPill');
+  if (!pill) return;
+  const v = mis.today();
+  pill.classList.toggle('hidden', !v);
+  if (v) pill.textContent = `🎯 ${v.list.filter((m) => m.done).length}/3`;
+}
+function openMissions() {
+  const v = mis.today();
+  if (!v) return;
+  sfx('click');
+  popup(`${missionsHtml({ ...v, gained: 0, newly: [] }, misText)}<div class="btns"><button class="btn" id="misClose" type="button">닫기</button></div>`,
+    (el) => el.querySelector('#misClose')!.addEventListener('click', () => closePop()));
+}
+/** 서버(또는 테스트 모드) 답의 내 미션 진행 */
+function takeMissions(v: MissionView | null) {
+  if (!v) return;
+  mis.set(v);
+  misWatch.rebase(v);
+  for (const id of v.newly) runNewly.add(id);
+  runGained += v.gained;
+  if (v.gained) sfx('coin');
+  renderMisPill();
+  paintResultMissions();
+}
+/** 결과 창 미션 칸: 이 판으로 깬 미션이 있으면 카드, 아니면 한 줄 */
+function paintResultMissions() {
+  const el = document.getElementById('resMis');
+  const v = mis.view;
+  if (!el || !v) return;
+  el.innerHTML = runNewly.size ? missionsHtml({ ...v, newly: [...runNewly], gained: runGained }, misText, { compact: true })
+    : `<div class="misline">🎯 오늘의 미션 ${v.list.filter((m) => m.done).length}/3</div>`;
+}
+
 function showTitle() {
   toTitleScene();
   bgm('main');
@@ -225,6 +279,15 @@ function showTitle() {
         </div>
       </div>
     </div>`, 'title');
+  // 🎯 오늘의 미션 알약 (위 띠 오른쪽, 누르면 창)
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.id = 'misPill';
+  pill.className = 'pill mispill hidden';
+  pill.setAttribute('aria-label', '오늘의 미션');
+  pill.addEventListener('click', openMissions);
+  m.querySelector('.topbar')?.appendChild(pill);
+  if (mis.view) renderMisPill(); else void mis.refresh();
   m.querySelector('#solo')!.addEventListener('click', () => {
     sfx('click');
     // 저장한 판이 있는데 새로 하면 그 판은 닫힌다 (저장은 한 사람에 하나)
@@ -339,6 +402,7 @@ function startRun(cls: ClassId, duo: boolean) {
     void startServerRun(cls);
     return;
   }
+  runAdmin = false;
   const seed = LOCAL_SEED ?? Math.floor(Math.random() * 2 ** 31);
   const players = duo ? [{ cls }, { cls: partnerOf(cls) }] : [{ cls }];
   const s = createGame({
@@ -357,6 +421,7 @@ function beginRun(s: GameState, cls: ClassId, duo: boolean, net: NetRun | null) 
 
 /** 둘이 하기 시작 (대기실에서 시작이 맞춰진 뒤 — duo/ui.ts) */
 function beginDuo(g: DuoStart) {
+  runAdmin = false;
   const s = g.state ? (JSON.parse(JSON.stringify(g.state)) as GameState) : newRunState(g.seed, g.classes);
   s.events = [];
   const run = new Run(s);
@@ -423,6 +488,7 @@ async function startServerRun(cls: ClassId, resumeRun?: string, admin = false) {
     sender.onResult = (r) => onChunkAnswer(net, r);
     sender.onError = (e, fatal) => onChunkError(e, fatal);
     if (info) info.saved = null;
+    runAdmin = st.admin === true;
     beginRun(s, classes[0], false, net);
   } catch (e) {
     toast(reasonText(e));
@@ -478,6 +544,7 @@ function sendPiece(cur: Current, kind: PieceKind) {
 
 function onChunkAnswer(net: NetRun, r: ChunkAnswer) {
   net.answer = r;
+  takeMissions(answerMissions(r));
   const mine = r.players[0];
   if (mine?.coins) {
     net.coins += mine.coins;
@@ -552,6 +619,11 @@ function enterPlay() {
   // 앞 판에서 남은 것: 성직자 쿨다운 표시 · 줄 서 있던 팁
   touch.setCooldown(0);
   tipQueue.length = 0; window.clearTimeout(tipTimer); tipTimer = 0; nextTip();
+  // 하루 미션 판 중 알림: 확정 판의 사건으로 내 통계를 센다 (손님도 확정 판 run.onTick → onGameEvent). 관리자 모드 판은 세지 않는다
+  misTally = new MissionTally(cur.run.s.players.length);
+  runNewly = new Set();
+  runGained = 0;
+  misWatch = createMissionWatch(MISSIONS, runAdmin ? null : mis.today(), (m) => { toast(`🎯 미션 달성! ${misText(m)}`); sfx('coin'); });
   const memo0: BotMemo = newBotMemo();
   const memo1: BotMemo = newBotMemo();
   const online = cur.online;
@@ -707,8 +779,17 @@ function endRun() {
   touch.reset();
   resultNet = cur.net;
   resultDuo = online;
+  // 테스트 모드: 하루 미션을 기기에만 (끝난 판이면 판 수 1)
+  const tally = misTally;
+  misTally = null;
+  if (!api && LOCAL_MODE && tally && !online) {
+    if (cur.run.over) tally.finish(cur.run.s);
+    takeMissions(localMissionsAdd(tally.stats[cur.me] ?? {}));
+  }
   showResult(cur.run.s, cur.cls, cur.duo);
   current = null;
+  // 둘이 하기 손님: 서버가 방장 한 번으로 두 사람 모두 더했다 — 내 진행은 서버에서 다시 읽는다 (방장이 전해 준 답에는 없다)
+  if (online?.role === 'guest' && api) void mis.refresh().then(() => paintResultMissions());
 }
 
 
@@ -1017,6 +1098,11 @@ function nextTip() {
 function onGameEvent(e: GameEvent, s: GameState) {
   const cur = current;
   if (!cur) return;
+  if (misTally) {
+    misTally.addEvent(e, s);
+    const mine = misTally.stats[cur.me];
+    if (mine) misWatch.update(mine);
+  }
   if (e.t === 'tip') showTip(e.id, cur.cls, s);
   if (e.t === 'curseAsk' && e.p === cur.me && !LOCAL_BOT) askCurse(e.drop);
   if (e.t === 'cursed' && e.p === cur.me) toast('🩸 저주받은 무기를 들었어요');
@@ -1155,6 +1241,7 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
           ${rows}
           ${net || (online && !LOCAL_MODE) ? '<div class="row" id="srv"></div>' : ''}
         </div>
+        ${runAdmin ? '' : '<div class="res-mis" id="resMis"></div>'}
         ${quit ? `<div class="small">저장한 ${savePlace} 이어할 수 있어요</div>` : ''}
         ${duoQuit && !LOCAL_MODE ? `<div class="small">대기실에서 [이어하기]를 고르면 둘이 ${savePlace} 다시 할 수 있어요</div>` : ''}
         ${online
@@ -1165,6 +1252,7 @@ function showResult(s: GameState, cls: ClassId, duo: boolean) {
   sfx(won || open ? 'win' : 'lose');
   bgm(quit ? 'main' : won || open ? 'win' : 'lose');
   paintServerLine();
+  paintResultMissions();
   if (online) {
     const go = async (stay: boolean) => {
       sfx('click');

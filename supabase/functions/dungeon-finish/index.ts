@@ -10,12 +10,15 @@
  * 2인 판은 방장 한 번으로 두 사람 모두. 조각이 장 시작 · 상점 · 갈림길 입구에서 끝나면(isSavePoint) 그 상태가 저장 지점.
  * 끝이 아니면 이어하기 상태(resumeState: 저장 지점 + 지금까지 쓴 이어하기)도 같이 저장한다 — dungeon_load 가 그것을 돌려준다.
  * 틱 없는 조각은 끝 조각만 받는다.
- * 출력 { seq, final, saved, chapter, cleared, newCleared, players: [{ user, score, coins, best, rank, siaCoins }], duoRank, result }
+ * 하루 미션: 조각을 다시 돌리며 사람마다 센 통계(_shared/dungeon/missions.ts MissionTally)를 p_stats(배열, 1P · 2P 순서)로 넘긴다 —
+ * 조각마다 그 조각에서 늘어난 만큼, 판 수는 끝 조각에만 (관리자 모드 판은 SQL 이 세지 않는다).
+ * 출력 { seq, final, saved, chapter, cleared, newCleared, players: [{ user, score, coins, best, rank, siaCoins, missions }], duoRank, missions, result }
  * 거절은 4xx { error }, 서버 문제는 5xx (화면이 보관했다 다시 보낸다 — 같은 seq 로).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ReplayError, type ClassId, type GameState } from '../_shared/dungeon/index.ts';
 import { DUNGEON_RULES, chunkResult, isSavePoint, newRunState, replayChunk, resumeState } from '../_shared/dungeon/server.ts';
+import { MissionTally } from '../_shared/dungeon/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -73,8 +76,9 @@ Deno.serve(async (req) => {
     const admin = run.admin === true;
     const state: GameState = run.state ?? newRunState(run.seed, classes, admin);
     let ticks: number;
+    const tally = new MissionTally(classes.length);
     try {
-      ticks = replayChunk(state, body?.log, body?.cmds ?? '');
+      ticks = replayChunk(state, body?.log, body?.cmds ?? '', (s) => tally.add(s));
     } catch (e) {
       if (e instanceof ReplayError) return json({ error: 'bad log' }, 400);
       throw e;
@@ -85,6 +89,7 @@ Deno.serve(async (req) => {
     const final = body?.final === true || result.over;
     if (ticks === 0 && !final) return json({ error: 'bad log' }, 400);
     const save = !final && isSavePoint(state);
+    if (final) tally.finish(state);
     state.events = [];
     // 나갔다 오면 여기서: 저장 지점 (아직 없으면 판 처음 — 그것도 장 시작) + 지금까지 쓴 이어하기
     const base: GameState | null = final ? null : save ? state : (run.save_state ?? newRunState(run.seed, classes, admin));
@@ -93,6 +98,7 @@ Deno.serve(async (req) => {
     const { data, error } = await sb.rpc('dungeon_finish_verified', {
       p_user: userId, p_run: runId, p_seq: body.seq, p_ticks: Number(run.ticks) + ticks, p_state: final ? null : state, p_save: save,
       p_log: body.log, p_cmds: typeof body.cmds === 'string' ? body.cmds : '', p_final: final, p_result: result, p_resume: resume,
+      p_stats: tally.stats,
     });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));
