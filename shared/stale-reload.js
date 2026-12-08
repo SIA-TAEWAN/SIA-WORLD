@@ -6,13 +6,13 @@ const KEY = 'sia:stale-reload';
 
 export function reloadOnStaleChunk() {
   if (typeof window === 'undefined') return;
-  window.addEventListener('vite:preloadError', (e) => {
+  window.addEventListener('vite:preloadError', () => {
     if (navigator.onLine === false) return;
     let last = 0;
     try { last = Number(sessionStorage.getItem(KEY) || 0); } catch { /* 사파리 비공개 창 */ }
     if (Date.now() - last < 30_000) return;
     try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* 그대로 */ }
-    e.preventDefault();
+    // preventDefault 는 하지 않는다: import 는 그대로 실패하고 (게임의 오류 처리), 그사이 새로 고친다
     location.reload();
   });
 }

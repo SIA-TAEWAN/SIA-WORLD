@@ -4,8 +4,9 @@
 // (12-08 시아에이스 엽전 그림 → 시아요괴행). check-shared.sh 에서 부른다.
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const gamesDir = join(root, 'games');
 const SKIP = new Set(['node_modules', 'dist', 'public', 'art', 'tests', 'scripts']);
 

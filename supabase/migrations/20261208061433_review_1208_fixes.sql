@@ -34,8 +34,3 @@ begin
   return true;
 end $$;
 revoke all on function public._league_apply(uuid, int, jsonb) from public, anon, authenticated;
-
--- 서울 이전: 019_cron.sql 이 적은 functions_url 은 옛 시드니 주소. 운영은 이전 도구가 이미 바꿨지만 (12-08 확인)
--- 마이그레이션만으로 새로 만드는 DB 에서도 cron_tick → game-timeout 이 새 프로젝트로 가게 한다.
-update public.app_config set value = 'https://yusssvwpkbnqgdrgnvpc.supabase.co/functions/v1'
-where key = 'functions_url' and value like '%ssbopykmgqrjrrtfespm%';
