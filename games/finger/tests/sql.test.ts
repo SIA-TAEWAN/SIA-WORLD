@@ -12,7 +12,7 @@ import { EXTRA_HERO_IDS, HEROES, MAX_SHOT_STEPS, STAGES } from '../src/sim';
  * 다르면 npm run sqlrows 로 줄을 만들어 넣는다 (이미 올라간 마이그레이션은 고치지 않고 새 파일에 넣는다).
  */
 // 시아핑거 함수를 정의하는 마이그레이션 (순서대로). 함수를 다시 정의하는 새 파일을 만들면 여기에 넣는다 — 마지막 정의를 본다
-const FILES = ['067_finger.sql', '070_finger_limits.sql', '076_cat_finger.sql', '086_finger_daily.sql', '100_finger_overlap.sql', '102_admin_coins.sql', '189_require_open.sql', '20261205064728_finger_overlap_lock.sql'];
+const FILES = ['067_finger.sql', '070_finger_limits.sql', '076_cat_finger.sql', '086_finger_daily.sql', '100_finger_overlap.sql', '102_admin_coins.sql', '189_require_open.sql', '20261205064728_finger_overlap_lock.sql', '20261208080105_finger_missions.sql'];
 const SQL = FILES.map((f) => readFileSync(new URL(`../../../supabase/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 /** fn 의 최신 정의 (뒤 파일의 create or replace 가 이긴다) */
 const block = (fn: string) => {
@@ -201,6 +201,10 @@ describe('SQL 표', () => {
   });
 
   it('권한: finish_verified 는 service_role 만, 나머지 RPC 는 authenticated', () => {
+    // 하루 미션(20261208080105): 4인자(p_stats)로 바뀌고 옛 3인자는 지운다
+    expect(SQL).toContain('drop function if exists public.finger_finish_verified(uuid, uuid, jsonb);');
+    expect(SQL).toContain('revoke all on function public.finger_finish_verified(uuid, uuid, jsonb, jsonb) from public, anon, authenticated;');
+    expect(SQL).toContain('grant execute on function public.finger_finish_verified(uuid, uuid, jsonb, jsonb) to service_role;');
     expect(SQL).toContain('revoke all on function public.finger_finish_verified(uuid, uuid, jsonb) from public, anon, authenticated;');
     expect(SQL).toContain('grant execute on function public.finger_finish_verified(uuid, uuid, jsonb) to service_role;');
     for (const f of ['finger_profile()', 'finger_start(text, text[], text)', 'finger_buy_upgrade(text)', 'finger_level_up(text)'])

@@ -1,5 +1,6 @@
 import './style.css';
 import { LOCAL_MODE, devSetup, getApi } from './net/api';
+import { loadMissions } from './ui/missions';
 import { loadAuth, worldHome, type WorldUser } from './net/world';
 import { LOBBY_MAX, LobbyFullError, SurvivalLobby } from './net/lobby';
 import { loadChar, loadEngine, nav, refreshOwned, screen, setProfile, state, toast } from './ui/app';
@@ -105,6 +106,8 @@ async function start() {
   const api = state.api;
   // 보류했던 결과가 나중에(판 시작 직전·저장 성공 직후) 올라가면 새 프로필을 화면에 반영한다
   if (api) api.onProfile = setProfile;
+  // 🎯 오늘의 미션: 메인 카드에 쓸 값을 미리 받아 둔다 (못 받으면 카드를 숨긴다)
+  if (api) loadMissions();
   // 프로필(엽전·강화·해금·도감)은 접속 인원 확인(채널 입장 + 잠깐 기다림)과 함께 읽는다 (차례로 하면 그만큼 첫 화면이 늦다).
   // 지난번에 올리지 못한 판 결과가 있으면 먼저 다시 보낸다
   const profileTask = (async () => {

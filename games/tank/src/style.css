@@ -3049,3 +3049,62 @@ a.btn { text-decoration: none; text-align: center; }
     grid-template-columns: 1.6fr 1fr;
   }
 }
+
+/* 🎯 하루 미션 (ui/missions.ts · shared/missions-ui.js 카드). 이 게임은 shared/theme.css 를 쓰지 않아 카드가 읽는 토큰만 여기서 (theme.css 와 같은 값) */
+.mission-box,
+.res-missions {
+  --panel-strong: #fff4c2;
+  --ink-soft: #8a6a4a;
+  --line-soft: #e2d3b5;
+  --primary: #ffd34d;
+  --primary-deep: #f0a500;
+  --accent: #f0a500;
+  --track: #eee2c8;
+  --white: #ffffff;
+  --win: #4cb86a;
+  --lose: #e86a5a;
+  --gauge-gradient: linear-gradient(90deg, var(--primary), var(--primary-deep));
+  --fs-small: 12px;
+  --radius-pill: 999px;
+}
+.mission-btn.all {
+  background: #d8f5de;
+}
+.mission-box {
+  width: min(420px, 100%);
+}
+.mission-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  margin-top: 8px;
+}
+.res-missions {
+  margin: 0 auto 8px;
+  max-width: 460px;
+}
+/* 가로로 눕힌 휴대폰: 결과 화면 미션 세 줄을 나란히 (높이를 아낀다) */
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {
+  .res-missions {
+    max-width: none;
+  }
+  .res-missions .sia-missions ul {
+    flex-direction: row;
+  }
+  .res-missions .sia-missions .mrow {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 3px 6px;
+  }
+  .res-missions .sia-missions .mtext {
+    font-size: 12px;
+  }
+  .res-missions .sia-missions .mfoot,
+  .res-missions .sia-missions .mgain {
+    margin-top: 3px;
+    font-size: 12px;
+  }
+  .mission-box .sia-missions .mrow {
+    padding: 3px 8px;
+  }
+}

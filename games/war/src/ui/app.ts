@@ -9,6 +9,9 @@ import {
   type Army, type BattleConfig, type Difficulty, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
+import { createMissionWatch, kstDay, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/war/missions.ts';
+import { createMissionStore, missionsHtml } from '../../../../shared/missions-ui.js';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
 import { faceUrl, fullUrl, mountArt, preloadWar, watchEmojiArt } from '../assets.ts';
 import { MapView } from './mapview.ts';
@@ -31,6 +34,8 @@ export interface AppOpts {
   me: { id: string; name: string };
   /** 주소의 ?room= (초대 링크로 들어옴) */
   roomCode: string | null;
+  /** 오늘의 미션 (받지 못했으면 null → 처음 화면 미션 버튼을 숨긴다) */
+  missions: MissionView | null;
 }
 
 type Screen = 'title' | 'side' | 'pvp' | 'map' | 'battle' | 'action';
@@ -113,10 +118,49 @@ export function startApp(opts: AppOpts) {
   };
   void refreshCat().then(() => { if (screen === 'side') renderSide(); });
 
+  // ---------- 오늘의 미션 (처음 화면 버튼 → 카드 창 · 결과 창 카드 · 판 중 알림) ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => { if (screen === 'title') renderMisBtn(); },
+  });
+  mis.set(opts.missions);
+  /** 서버가 돌려준 이 판의 미션 → 보관하고 결과 창 카드 HTML (없으면 '') */
+  function missionCard(v: MissionView | null | undefined): string {
+    if (!v) return '';
+    mis.set(v);
+    if (v.gained > 0) sfx('coin', { delay: 300 });
+    return missionsHtml(v, misText, { compact: true });
+  }
+  function renderMisBtn() {
+    const v = mis.today();
+    $('misBtn').classList.toggle('hidden', !v);
+    if (v) $('misNote').textContent = v.bonus ? '✅' : `${v.list.filter(m => m.done).length}/3`;
+  }
+  function openMissions() {
+    const v = mis.today();
+    if (!v) return;
+    const pop = openPop(`${missionsHtml({ ...v, gained: 0, newly: [] }, misText)}
+      <div class="popbtns"><button class="btn primary" id="misClose">닫기</button></div>`, 'dismiss misPop');
+    onBtn(pop, 'misClose', closePop);
+  }
+  /** 판 중 알림: 판을 시작할 때의 오늘 진행 + 지금까지 전투 · 지역 (끝낸 판 · 승리 · 턴은 결과 창에서) */
+  let watch: ReturnType<typeof createMissionWatch<string>> | null = null;
+  function watchStart() {
+    const v = mis.view;
+    watch = createMissionWatch(MISSIONS, v && v.day === kstDay(Date.now()) ? v : null, m => toast(`🎯 미션 달성! ${misText(m)}`, 2600));
+  }
+  function watchGame(g: Solo) {
+    const s = g.s;
+    watch?.update({ battles: g.played + g.auto, regions: s.owner.filter(o => o === g.human).length });
+  }
+
   // ---------- 처음 ----------
   mountArt();
   watchEmojiArt();
   function renderTitle() {
+    renderMisBtn();
     $('tCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;
     $('tStars').innerHTML = `<span class="stars" style="font-size:16px;letter-spacing:1px">${starHtml(info.stars)}</span>`;
     $('tBlue').setAttribute('src', fullUrl('tiger'));
@@ -151,6 +195,7 @@ export function startApp(opts: AppOpts) {
   $('pvpBtn').addEventListener('click', () => { sfx('click'); enterLandscape(); void pvp.open(); });
   $('rankBtn').addEventListener('click', () => { sfx('click'); void openRank(); });
   $('helpBtn').addEventListener('click', () => { sfx('click'); openHelp(); });
+  $('misBtn').addEventListener('click', () => { sfx('click'); openMissions(); });
   $('tSound').addEventListener('click', () => openSound());
 
   async function openRank() {
@@ -281,6 +326,7 @@ export function startApp(opts: AppOpts) {
       return false;
     }
     game = { g, run, general, setup, logIdx: g.s.log.length };
+    watchStart();
     const me = setup.side;
     preloadWar([general, ...SIDE_ZODIAC[1 - me], ...SIDE_ZODIAC[me]]);
     mapView?.dispose();
@@ -477,6 +523,7 @@ export function startApp(opts: AppOpts) {
     // 턴 끝 · 막기 뒤에 저장 (막기를 다시 하려고 나갔다 들어오지 못하게)
     if (a[0] === 'e' || a[0] === 'd') void api.save(game.run, g.acts, game.setup.rules);
     if (a[0] === 'm') sfx('step');
+    if (!g.over) watchGame(g);
     proceed();
     return true;
   }
@@ -684,7 +731,7 @@ export function startApp(opts: AppOpts) {
       extra = `<div class="stars">${starHtml(res.stars, res.newStar ? res.difficulty : null)}</div>
         ${res.newStar ? `<p>⭐ ${DIFF_NAME[res.difficulty]} 첫 승리!</p>` : ''}
         ${res.newRecord ? `<p>🏅 어려움 최단 기록 ${res.turns}턴!</p>` : ''}
-        ${res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}`;
+        ${res.gotCoin ? '<span class="coin">🪙 해피코인 +1</span>' : ''}${missionCard(res.missions)}`;
     } else if (res && !res.verified) {
       extra = `<p class="hint">${esc(rejectText(res.reason ?? ''))}</p>`;
     } else {
@@ -729,7 +776,7 @@ export function startApp(opts: AppOpts) {
     info: () => info,
     refreshInfo: async () => { try { const n = await api.state(); info = { ...n, saved: n.saved ?? info.saved }; } catch { /* 그대로 */ } },
     catOwned: () => catOwned,
-    toast, openPop, closePop, popOpen, onBtn, sfx, vibe, bgm, openSound, openHelp, mapBanner,
+    toast, openPop, closePop, popOpen, onBtn, sfx, vibe, bgm, openSound, openHelp, mapBanner, missionCard,
     show: s => show(s),
     playEndBgm: won => { try { snd?.playBgm('common', won ? 'win' : 'lose'); } catch { /* 그대로 */ } },
     backToTitle: () => { show('title'); renderTitle(); },

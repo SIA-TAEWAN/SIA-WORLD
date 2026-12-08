@@ -30,6 +30,8 @@ import {
 import { HINT_USES, hintMode } from '../game/hint';
 import { dailyChallenge, dailyDetailText, dailyLevels, dailySeed, dayLabel, localDay, type DailyChallenge, type DailyRanking } from '../game/daily';
 import { ApiError, type FingerApi, type StageBests } from '../net/api';
+import { countEvents, missionStats, newCounts } from '../../../../supabase/functions/_shared/finger/missions.ts';
+import { keepMissions, missionWatch, mountHomeMissions, resultMissionsHtml, setMissionFetcher } from './missions';
 import { DEV_ALL, DEV_AUTO, LOCAL_MODE } from '../net/local';
 import { loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import {
@@ -55,6 +57,7 @@ import {
   type HeroId,
   type RunResult,
   type RunState,
+  type SimEvent,
   type StageDef,
   type UpgradeKey,
   FINGER_RULES,
@@ -251,6 +254,8 @@ function soundButton(root: HTMLElement) {
 export async function boot(a: FingerApi, user: WorldUser | null) {
   api = a;
   me = user;
+  // 🎯 오늘의 미션: 메인 카드 값 (못 받으면 카드를 숨긴다). 개발용 ?all=1 은 기록하지 않으므로 받지 않는다
+  if (!DEV_ALL) setMissionFetcher(() => api.missions());
   profile = await api.loadProfile();
   lastParty = loadParty(userKey());
   watchOwned();
@@ -321,10 +326,12 @@ export function showMain() {
         <button class="btn" id="daily">📅 오늘의 도전</button>
       </div>
     </div>
+    <div class="card mis-card hidden" id="mis"></div>
     <div class="grow"></div>
     ${LOCAL_MODE ? '<p class="soft center light">테스트 모드: 기록은 이 기기에만 저장돼요</p>' : ''}`);
   // 짧은 화면(아이폰 SE 가로 375 × 세로 553 등)에서 한 화면에 들어오게 줄이는 규칙을 메인에만 건다 (style.css .screen.home)
   root.classList.add('home');
+  mountHomeMissions(root.querySelector<HTMLElement>('#mis'));
   const on = (sel: string, fn: () => void) =>
     root.querySelector(sel)!.addEventListener('click', () => {
       play('click');
@@ -806,6 +813,7 @@ function showDailyResult(s: RunState, st: StageDef, c: DailyChallenge, out: Sent
         <div><span>쓰러진 대원</span><b>${r.fallen}</b></div>
         ${out.result?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
+      ${resultMissionsHtml(out.result?.missions)}
       ${out.offline ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 다음 판을 시작할 때 다시 보내요</p>' : ''}
       ${out.unrecorded ? '<p class="soft center">서버에 연결하지 못한 판이라 기록되지 않았어요</p>' : ''}
       ${out.error ? `<p class="soft center">${out.error}</p>` : ''}
@@ -1045,6 +1053,12 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   root.addEventListener('touchstart', dropHint, { once: true, passive: true });
   let ended = false;
   let sent: Promise<Sent> | null = null;
+  // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계 (서버 finger-finish 와 같은 셈)
+  const misCounts = newCounts();
+  const watch = missionWatch((text) => {
+    toast(`🎯 미션 달성! ${text}`, 2600);
+    play('coin');
+  });
   /** 조작 목록을 서버로 (한 판에 한 번) */
   const finish = (s: RunState, inputs = s.log.slice()): Promise<Sent> => {
     sent ??= (async (): Promise<Sent> => {
@@ -1080,6 +1094,11 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     grounds: tower ? (['field', 'bamboo', 'palace', 'underworld'] as const).slice() : undefined,
     hooks: {
       sound: play,
+      onEvents: (ev: SimEvent[]) => {
+        if (DEV_ALL) return;
+        countEvents(misCounts, ev);
+        watch.update(missionStats(resultOf(run), misCounts, false, tower));
+      },
       onFrame: (s: RunState) => {
         paintHint();
         // 지역 보스(rank 2)가 있는 웨이브·탑 층이면 boss, 아니면 main. 판이 끝난 뒤에는 결과 화면이 win/lose 를 튼다.
@@ -1146,6 +1165,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
       // 지금까지 끝난 턴의 조작만 보낸다: 서버가 다시 돌리면 판이 끝나지 않은 실패 판이 된다.
       // 날아가는 중(조준이 아닌 때)이면 그 발사는 이미 s.log 에 있으니 빼야 한다 — 넣으면 서버가 그 발사를 끝까지 돌려 클리어로 남길 수 있다
       const out = await finishWithWait(run, run.phase === 'aim' ? run.log.slice() : run.log.slice(0, run.turn));
+      keepMissions(out.result?.missions);
       closeGame();
       if (out.error) toast(out.error);
       else if (out.result?.coins) toast(tower ? `${out.replay?.floors ?? run.wave}층까지 기록했어요 · 엽전 +${out.result.coins}` : `실패로 기록했어요 · 엽전 +${out.result.coins}`);
@@ -1178,6 +1198,7 @@ function showTowerResult(s: RunState, party: HeroId[], out: Sent) {
         ${res?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       <div class="party-mini">${party.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${HEROES[id].name}</span>`).join('')}</div>
+      ${resultMissionsHtml(out.result?.missions)}
       ${out.offline ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 다음 판을 시작할 때 다시 보내요</p>' : ''}
       ${out.unrecorded ? '<p class="soft center">서버에 연결하지 못한 판이라 기록되지 않았어요</p>' : ''}
       ${out.error ? `<p class="soft center">${out.error}</p>` : ''}
@@ -1232,6 +1253,7 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
       </div>
       <p class="soft center best-line">${bestText(st.id)}</p>
       ${res && res.newHeroes.length ? `<div class="new-leaders">${res.newHeroes.map((id) => `<span><img src="${zodiacFaceUrl(id)}" alt="" />${HEROES[id].name}이(가) 합류했어요!</span>`).join('')}</div>` : ''}
+      ${resultMissionsHtml(out.result?.missions)}
       ${out.offline ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 다음 판을 시작할 때 다시 보내요</p>' : ''}
       ${out.unrecorded ? '<p class="soft center">서버에 연결하지 못한 판이라 기록되지 않았어요</p>' : ''}
       ${out.error ? `<p class="soft center">${out.error}</p>` : ''}

@@ -1,6 +1,7 @@
 /**
  * 시아요괴행 화면들 (DOM): 처음 · 이야기 · 지도(맵 고르기) · 캐릭터 고르기(움직이는 미리 보기) · 도감 · 판 · 멈춤 · 결과 · 엔딩 · 랭킹.
  * 판 진행은 play.ts, 서버는 net/api.ts 만 쓴다.
+ * 🎯 오늘의 미션: 처음 화면 위 띠 알약(누르면 창) · 판 중 알림 · 결과 창 (진행 · 보상은 서버 yokai_finish_verified → _mission_add('yokai')).
  */
 import {
   BOSSES, CHARS, CHAR_IDS, FOES, IN_ATTACK, IN_UP, MAPS, SUB, TICKS_PER_SEC, buildWorld, codexOf, createRun, meleeBox, shotSpec, step,
@@ -17,6 +18,9 @@ import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.t
 import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
 import { Play, fmtTime } from './play.ts';
 import { applyControls, bindControls, controlsHtml } from './controls.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, liveStats } from '../../../../supabase/functions/_shared/yokai/missions.ts';
+import { createMissionStore, missionsHtml } from '../../../../shared/missions-ui.js';
 
 export interface AppOpts {
   api: YokaiApi;
@@ -123,6 +127,31 @@ export function startApp(opts: AppOpts) {
     if (s !== 'play' && s !== 'story') bgm('main');
   }
   const heroName = (id: string) => `${NICK[id] ?? id}`;
+
+  // ---------- 🎯 오늘의 미션 ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: day => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => renderMissions(),
+  });
+  void mis.refresh();
+  /** 판 중 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판 통계) */
+  let watch = createMissionWatch(MISSIONS, null, () => {});
+  function renderMissions() {
+    const v = mis.today();
+    const pill = $<HTMLButtonElement>('tMis');
+    pill.classList.toggle('hidden', !v);
+    if (v) pill.textContent = `🎯 ${v.list.filter(m => m.done).length}/3`;
+  }
+  $('tMis').addEventListener('click', () => {
+    sfx('click');
+    const v = mis.today();
+    if (!v) return;
+    const pop = openPop(`${missionsHtml({ ...v, gained: 0, newly: [] }, misText)}
+      <div class="popbtns"><button class="btn" id="popClose" type="button">닫기</button></div>`, 'mispop dismiss');
+    pop.querySelector('#popClose')!.addEventListener('click', closePop);
+  });
   const coinsHtml = () => `🪙 ${fmt(info.siaCoins)}`;
 
   // ---------- 처음 ----------
@@ -142,6 +171,7 @@ export function startApp(opts: AppOpts) {
     const pend = api.pendingCount();
     pn.classList.toggle('hidden', !pend);
     pn.textContent = pend ? `보내지 못한 기록 ${pend}개 — 인터넷이 이어지면 다시 보내요` : '';
+    renderMissions();
   }
   $('advBtn').addEventListener('click', () => {
     sfx('click');
@@ -508,8 +538,12 @@ export function startApp(opts: AppOpts) {
     const run = createRun(start.map, start.character as CharId, start.seed, DEV_RUN ? { god: DEV.god, lv: DEV.lv || undefined, cp: DEV.cp || undefined } : {});
     show('play');
     bgm('main');
-    const play = new Play(run, {
+    // 오늘의 미션 판 중 알림: 이 판의 지금까지 통계 (서버 missions.ts 와 같은 셈, 판이 끝나야 정해지는 값은 결과 창에서)
+    const w = createMissionWatch(MISSIONS, DEV_RUN ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    watch = w;
+    const play: Play = new Play(run, {
       sfx, vibe,
+      onStep: ticks => w.update(liveStats(run.s, ticks)),
       onEnd: log => void ended(log),
       onPause: () => pauseRun(),
       onBoss: on => bgm(on ? 'boss' : 'main'),
@@ -609,6 +643,12 @@ export function startApp(opts: AppOpts) {
     info.total = res.total;
     if (typeof res.siaCoins === 'number') info.siaCoins = res.siaCoins;
     if (res.totalRank != null) info.totalRank = res.totalRank;
+    if (res.missions) {
+      mis.set(res.missions);
+      if (res.missions.gained) sfx('coin', { delay: 300 });
+      // 결과를 기다리는 사이 새 판을 열었으면 그 판의 알림 기준도 서버 진행으로
+      watch.rebase(res.missions);
+    }
     if (res.unlocked && !info.unlocked.includes(res.unlocked)) info.unlocked = [...info.unlocked, res.unlocked];
     if (res.result === 'clear') {
       const b = info.best[String(res.map)] ?? { ticks: null, deaths: 0, character: null, score: 0 };
@@ -638,6 +678,10 @@ export function startApp(opts: AppOpts) {
       if (res.coin) notes.push('<span class="coin">🪙 해피코인 +1</span>');
       if (res.mapRank) notes.push(`<span>🏆 이 맵 ${res.mapRank}위</span>`);
     }
+    // 오늘의 미션: 이 판으로 깬 미션이 있으면 카드, 아니면 한 줄
+    const mv = res?.verified ? res.missions : null;
+    const misBox = mv && mv.newly.length ? missionsHtml(mv, misText, { compact: true })
+      : mv ? `<div class="misline">🎯 오늘의 미션 ${mv.list.filter(m => m.done).length}/3</div>` : '';
     const deathTxt = s.deaths ? `💀 ${s.deaths}번` : '💀 0번 (노 데스!)';
     const body = clear
       ? `<h2>🎉 ${def.id}. ${esc(def.name)} 깼다!</h2>
@@ -660,7 +704,7 @@ export function startApp(opts: AppOpts) {
       ? `${last ? '<button class="btn primary" id="rEnding" type="button">🌕 엔딩 보기</button>' : `<button class="btn primary" id="rNext" type="button">다음 맵 ▶</button>`}
          <button class="btn" id="rRetry" type="button">다시하기</button><button class="btn" id="rMap" type="button">🗺️ 지도</button><button class="btn" id="rHome" type="button">처음으로</button>`
       : `<button class="btn primary" id="rRetry" type="button">이어하기 ▶</button><button class="btn" id="rMap" type="button">🗺️ 지도</button><button class="btn" id="rHome" type="button">처음으로</button>`;
-    const pop = openPop(`${body}<div class="notes">${notes.join('')}</div><div class="popbtns">${btns}</div>`, clear ? 'endpop win' : 'endpop');
+    const pop = openPop(`${body}<div class="notes">${notes.join('')}</div>${misBox}<div class="popbtns">${btns}</div>`, clear ? 'endpop win' : 'endpop');
     const leave = () => { p.play.destroy(); if (playing === p) playing = null; };
     pop.querySelector('#rRetry')?.addEventListener('click', () => { sfx('click'); enterLandscape(); leave(); void begin(p.map, p.char).then(ok => { if (!ok) openMap(); }); });
     pop.querySelector('#rNext')?.addEventListener('click', () => {

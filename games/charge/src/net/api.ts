@@ -12,6 +12,8 @@ import {
   type RunReport,
 } from '../game/progress';
 import { LOCAL_MODE } from './local';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/charge/missions.ts';
 import { worldSupabase } from './world';
 
 /**
@@ -44,6 +46,8 @@ export interface ChargeApi {
   buyUpgrade(key: UpgradeKey): Promise<ChargeProfile>;
   /** 한 지역의 스테이지별 친구 기록 (079 charge_stage_tops). 테스트 모드는 빈 값. 실패하면 던진다 → 화면은 조용히 숨긴다 */
   stageTops(region: number): Promise<StageTops>;
+  /** 🎯 오늘의 미션 3개 + 내 진행 (mission_today('charge'), 테스트 모드는 기기 저장). 못 읽으면 던진다 */
+  missions(): Promise<MissionView>;
 }
 
 /** 한 스테이지의 최다 생존 대원: 1~3위 · 기록한 사람 수 · 내 기록 (없으면 null) */
@@ -108,7 +112,16 @@ export function normalize(p: unknown): ChargeProfile {
 
 // ---------- 테스트 모드: 이 기기에만 ----------
 
-export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): ChargeApi {
+export function createLocalApi(store: Store, key = 'sia-charge-local-v1', now: () => number = Date.now): ChargeApi {
+  const misKey = `${key}:missions`;
+  /** 하루 미션 (서버 _mission_add 와 같은 셈) */
+  const loadMis = (): LocalMissions => {
+    try {
+      return localDay(JSON.parse(store.getItem(misKey) ?? 'null') as LocalMissions | null, kstDay(now()));
+    } catch {
+      return localDay(null, kstDay(now()));
+    }
+  };
   const load = () => {
     try {
       return normalize(JSON.parse(store.getItem(key) ?? 'null'));
@@ -136,6 +149,7 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
       const p = load();
       const t = runs.get(report.run);
       let r = report;
+      let stats: MissionStats | null = null;
       if (t && typeof report.log === 'string') {
         // 서버(charge-finish)와 같이: 기록을 다시 돌린 값으로 적는다
         const course = courseOf(t.stage, t.mode, t.day ?? null);
@@ -143,6 +157,7 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
         try {
           const v = verifyWhole(course, t.leader, t.upgrades, report.log);
           r = { ...report, time: v.time, cleared: v.cleared, troops: v.troops, kills: v.kills, progress: v.progress, meters: v.meters, bosses: v.bosses, crate: v.crate };
+          stats = v.stats;
         } catch (e) {
           if (e instanceof ReplayError) throw new ApiError(e.message);
           throw e;
@@ -151,6 +166,12 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
       runs.delete(report.run);
       const result = applyReport(p, r);
       save(p);
+      // 하루 미션: 다시 돌린 판의 통계로만 (서버도 다시 돌려 확인한 판만 센다)
+      if (stats) {
+        const m = loadMis();
+        result.missions = addRun(MISSIONS, m, stats).view;
+        store.setItem(misKey, JSON.stringify(m));
+      }
       return { profile: p, result };
     },
     async resend() {
@@ -165,6 +186,10 @@ export function createLocalApi(store: Store, key = 'sia-charge-local-v1'): Charg
     },
     async stageTops() {
       return {};
+    },
+    async missions() {
+      const m = loadMis();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
@@ -258,7 +283,10 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     }
     const data = (res.data ?? {}) as { profile: unknown; result: FinishResult };
     if (!data.result) throw new Error('bad answer');
-    return { profile: normalize(data.profile), result: { ...data.result, newLeaders: data.result.newLeaders ?? [] } as FinishResult };
+    return {
+      profile: normalize(data.profile),
+      result: { ...data.result, newLeaders: data.result.newLeaders ?? [], missions: normalizeMissions(MISSIONS, data.result.missions) } as FinishResult,
+    };
   };
   let sending: Promise<number> | null = null;
   return {
@@ -316,6 +344,11 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
     },
     async stageTops(region) {
       return normalizeTops(await call('charge_stage_tops', { p_region: region }));
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'charge' }));
+      if (!m) throw new Error('bad missions');
+      return m;
     },
   };
 }

@@ -12,6 +12,7 @@
  *
  * 184 부터 판 결과(finish · run_chunk · tower_floor · tower_end)는 기기가 보낸 입력 기록을 _shared/twelve/replay.ts 로 다시 돌려 얻는다
  * (한 번에 받는 입력은 3분 · 탑 한 층 10분까지 — CPU 한도). 답은 { run, seed, init } / { ticks } 가 더해졌다.
+ * 하루 미션: 그 판 결과에서 센 통계(r.missions)를 twelve_commit 이 같은 저장에서 _mission_add('twelve') 하고, 답의 result.missions 로 준다.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { RuleError, buildReply, isAction, loadArgs, runAction } from '../_shared/twelve/action.ts';
@@ -77,6 +78,8 @@ Deno.serve(async (req) => {
         p_state: r.state,
         p_grants: r.grants,
         p_entry: action === 'state',
+        // 하루 미션 통계 (판 결과를 서버가 다시 돌려 정한 동작만 — _shared/twelve/missions.ts)
+        p_missions: r.missions ?? null,
       });
       if (saveErr) {
         if (saveErr.message === 'conflict') { await pause(attempt); continue; }

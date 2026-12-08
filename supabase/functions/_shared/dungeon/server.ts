@@ -99,15 +99,16 @@ export function newRunState(seed: number, classes: readonly ClassId[], admin = f
 /**
  * 조각 하나를 state 에서 이어서 돌린다 (state 를 바꾼다). 돈 틱 수.
  * 기록이 이상하거나 한 조각이 너무 길거나 명령이 너무 많으면 ReplayError ('bad log' · 'bad commands').
+ * onStep = 틱마다 step 뒤에 (하루 미션 통계 MissionTally.add — 결과에는 영향 없음).
  */
-export function replayChunk(state: GameState, log: unknown, cmds: unknown = ''): number {
+export function replayChunk(state: GameState, log: unknown, cmds: unknown = '', onStep?: (s: GameState) => void): number {
   if (cmds !== undefined && cmds !== null && typeof cmds !== 'string') throw new ReplayError('bad commands');
   const n = state.players.length;
   const { ticks } = decodeLog(log, n);
   if (ticks > SERVER.chunkTicks) throw new ReplayError('bad log');
   const list = decodeCommands(cmds ?? '');
   if (list.length > n * (SERVER.cmdsBase + Math.floor(ticks / SERVER.cmdsPerTicks))) throw new ReplayError('bad commands');
-  return replayInto(state, log, list);
+  return replayInto(state, log, list, onStep);
 }
 
 export function chunkResult(s: GameState): ChunkResult {

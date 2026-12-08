@@ -1,6 +1,7 @@
 import { EXTRA_HERO_IDS, HERO_IDS, HEROES, isExtraHero, MAX_LEVEL, MAX_TURNS, STAGES, TOWER_TURNS, isHeroId, stageOf, type HeroId, type RunResult, type RunSnapshot, type UpgradeKey, type Upgrades } from '../sim';
 import { REGIONS } from '../data/regions';
 import { clearCoins, failCoins, levelCost, levelOf, rewardFor, totalCoins, towerCoins, upgradeCost, upgradeLv, upgradeOf } from '../data/growth';
+import type { MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 
 /**
  * 판 밖 기록 규칙 (PRD "성장·재화", "서버와 검증"). 서버(067_finger.sql 의 finger_start · finger_finish_verified 등)가
@@ -181,6 +182,8 @@ export interface FinishResult {
   /** 오늘의 도전 판만 (086): 그날 순위에 넣었는지 · 내 그날 최고 점수(−턴 수) · 이번에 고쳤는지 */
   /** late: 그날 1위 정산이 끝나 기록되지 않은 판 (서버는 recorded 를 true 로 보내니 late 를 먼저 본다). best 는 순위에 있는 기록 (없으면 null) */
   daily?: { day: string; recorded: boolean; improved?: boolean; best?: number | null; first?: boolean; late?: boolean };
+  /** 🎯 하루 미션: 이 판을 더한 오늘 진행 (서버 _mission_add('finger') · 테스트 모드 addRun). 없으면 null */
+  missions?: MissionView | null;
 }
 
 /** 다시 계산한 결과를 프로필에 반영 (finger_finish_verified 와 같은 식). up = 판 시작 때 강화 */

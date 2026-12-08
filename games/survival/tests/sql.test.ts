@@ -13,12 +13,12 @@ import { ENDLESS, HELL, RUN_SEC } from '../src/data/balance';
 import { LIMITS, characterPrice, coinCap, endlessCoinCap } from '../src/game/progress';
 
 /**
- * 서버 SQL(supabase/migrations/038_survival.sql + 039 · 040 · 041 · 042 · 043 · 044 · 045 · 055 · 073 · 084 · 093 · 110)의 표·상수가 게임 데이터와 같은지 본다.
+ * 서버 SQL(supabase/migrations/038_survival.sql + 039 · 040 · 041 · 042 · 043 · 044 · 045 · 055 · 073 · 084 · 093 · 110 · 20261208070813_survival_missions)의 표·상수가 게임 데이터와 같은지 본다.
  * 엽전·강화·해금은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  */
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8');
 // 뒤 파일이 같은 함수를 다시 정의하면 그쪽이 실제 값이다
-const FILES = ['038_survival.sql', '039_survival_hardening.sql', '040_survival_5min.sql', '041_survival_3min.sql', '042_survival_speed.sql', '043_survival_4min.sql', '044_survival_endless.sql', '045_survival_review.sql', '055_survival_hell.sql', '073_cat_survival.sql', '084_survival_daily.sql', '093_survival_codex_evo.sql', '110_survival_codex_passives.sql'];
+const FILES = ['038_survival.sql', '039_survival_hardening.sql', '040_survival_5min.sql', '041_survival_3min.sql', '042_survival_speed.sql', '043_survival_4min.sql', '044_survival_endless.sql', '045_survival_review.sql', '055_survival_hell.sql', '073_cat_survival.sql', '084_survival_daily.sql', '093_survival_codex_evo.sql', '110_survival_codex_passives.sql', '20261208070813_survival_missions.sql'];
 // 189 (닫힌 게임은 서버에서도 막는다): 여러 게임의 시작 함수를 모은 파일 — 서바이벌 함수만 떼어 붙인다 (084 그대로 + 맨 앞 한 줄)
 const OPEN_FILE = '189_require_open.sql';
 const OPEN_LINE = "  perform public._require_open('survival');\n";
@@ -320,7 +320,13 @@ describe('SQL의 권한 규칙', () => {
     expect(own).toContain('grant execute on function public.survival_start(text, text, text) to authenticated;');
     // 끝: 4분 판의 검증 그대로. 맵별 기록 · 다음 맵 해금 · 시간/클리어 조건 해금 · 최고 생존 시간에는 넣지 않는다
     const f = body('survival_finish').replace(/\s+/g, ' ');
-    expect(own.replace(/\s+/g, ' ')).toContain(f);
+    // 20261208070813_survival_missions.sql 은 084 그대로 + 하루 미션만 더했다 (그 부분을 빼면 084 와 같다)
+    const base = f
+      .replace(' v_mis jsonb := null;', '')
+      .replace(/ -- 하루 미션: .*?end if;(?= return jsonb_build_object)/, '')
+      .replace(" 'missions', v_mis,", '');
+    expect(base).not.toContain('mission');
+    expect(own.replace(/\s+/g, ' ')).toContain(base);
     expect(f).toContain("daily := rn.mode = 'daily';");
     expect(f).toContain('elsif daily then');
     expect(f).toContain('if not daily and next_map is not null and not (next_map = any(pr.unlocked_maps)) then');

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { EXTRA_HERO_IDS, isExtraHero, verifyRun, VerifyError, type HeroId, type RunResult, type RunSnapshot, type ShotInput, type UpgradeKey } from '../sim';
+import { EXTRA_HERO_IDS, isExtraHero, verifyRunStats, VerifyError, type HeroId, type RunResult, type RunSnapshot, type ShotInput, type UpgradeKey } from '../sim';
 import {
   applyResult,
   buyUpgrade,
@@ -17,6 +17,8 @@ import {
 import { checkDaily, dailySnapshot, type DailyChallenge } from '../game/daily';
 import { DEV_CAT_COND, DEV_CAT_LOCKED, LOCAL_MODE } from './local';
 import { worldSupabase } from './world';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, type MissionStats } from '../../../../supabase/functions/_shared/finger/missions.ts';
 
 /**
  * 기록 저장 (PRD "서버와 검증"): 판을 시작할 때 finger_start, 끝나면 조작 목록만 Edge Function finger-finish 로 보낸다.
@@ -84,6 +86,8 @@ export interface FingerApi {
   levelUp(hero: HeroId): Promise<FingerProfile>;
   /** 추가 대원(고양이)을 해피코인으로 열기 — 시아핑거에서만 열린다 (071 buy_character(game, id)). 성공·이미 연 경우면 새 프로필도 */
   unlock(hero: HeroId): Promise<{ answer: UnlockAnswer; profile: FingerProfile | null }>;
+  /** 🎯 오늘의 미션 3개 + 내 진행 (mission_today('finger'), 테스트 모드는 기기 저장). 못 읽으면 던진다 */
+  missions(): Promise<MissionView>;
 }
 
 export interface Store {
@@ -107,7 +111,28 @@ const safeStore = (): Store => {
 // ---------- 테스트 모드: 이 기기에만 ----------
 
 /** owned = 테스트 모드에서 연 것으로 볼 추가 대원 (기본: 모두. ?local=1&cat=0 이면 없음) */
-export function createLocalApi(store: Store, key = 'siafinger:profile:local', ownedAtStart: readonly HeroId[] = EXTRA_HERO_IDS, catReadyAs?: boolean): FingerApi {
+export function createLocalApi(
+  store: Store,
+  key = 'siafinger:profile:local',
+  ownedAtStart: readonly HeroId[] = EXTRA_HERO_IDS,
+  catReadyAs?: boolean,
+  now: () => number = Date.now,
+): FingerApi {
+  const misKey = `${key}:missions`;
+  /** 하루 미션 (서버 _mission_add 와 같은 셈) */
+  const loadMis = (): LocalMissions => {
+    try {
+      return localDay(JSON.parse(store.getItem(misKey) ?? 'null') as LocalMissions | null, kstDay(now()));
+    } catch {
+      return localDay(null, kstDay(now()));
+    }
+  };
+  const addMis = (stats: MissionStats) => {
+    const m = loadMis();
+    const v = addRun(MISSIONS, m, stats).view;
+    store.setItem(misKey, JSON.stringify(m));
+    return v;
+  };
   // 테스트 모드의 '연 대원' (서버 없이 흉내: 열기 버튼을 누르면 바로 열린다. 새로고침하면 ?cat= 대로 처음부터)
   const owned: HeroId[] = [...ownedAtStart];
   const load = () => {
@@ -156,8 +181,9 @@ export function createLocalApi(store: Store, key = 'siafinger:profile:local', ow
       if (!snap) throw new ApiError('no run');
       runs.delete(report.run);
       let replay: RunResult;
+      let stats: MissionStats;
       try {
-        replay = verifyRun(snap, report.inputs);
+        ({ result: replay, stats } = verifyRunStats(snap, report.inputs));
       } catch (e) {
         if (e instanceof VerifyError) throw new ApiError(e.message);
         throw e;
@@ -167,10 +193,13 @@ export function createLocalApi(store: Store, key = 'siafinger:profile:local', ow
       if (day !== undefined) {
         // 오늘의 도전: 서버(086)처럼 엽전·별·기록은 그대로. 테스트 모드에는 순위가 없다
         dailyRuns.delete(report.run);
-        return { profile: p, result: { coins: 0, stars: replay.stars, floors: 0, first: false, best: false, siaCoin: false, newHeroes: [], daily: { day, recorded: false } }, replay };
+        const missions = addMis(stats);
+        return { profile: p, result: { coins: 0, stars: replay.stars, floors: 0, first: false, best: false, siaCoin: false, newHeroes: [], daily: { day, recorded: false }, missions }, replay };
       }
       const result = applyResult(p, snap.stage, replay, snap.upgrades);
       save(p);
+      // 하루 미션: 다시 돌린 판의 통계로 (서버와 같은 셈)
+      result.missions = addMis(stats);
       return { profile: p, result, replay };
     },
     async resend() {
@@ -197,6 +226,10 @@ export function createLocalApi(store: Store, key = 'siafinger:profile:local', ow
       if (prog.have < prog.need) return { answer: { ok: false, reason: 'condition', price: CAT_PRICE, ...prog }, profile: load() };
       owned.push(id);
       return { answer: { ok: true, price: CAT_PRICE }, profile: load() };
+    },
+    async missions() {
+      const m = loadMis();
+      return missionView(MISSIONS, m.day, m.stats, m.done, m.bonus, m.coins, 0, []);
     },
   };
 }
@@ -275,7 +308,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       throw why ? new ApiError(why) : new Error(msg);
     }
     const data = res.data as { profile: unknown; result: FinishResult; replay?: RunResult };
-    return { profile: normalize(data.profile), result: { ...data.result, newHeroes: data.result.newHeroes ?? [] }, replay: data.replay ?? null };
+    return {
+      profile: normalize(data.profile),
+      result: { ...data.result, newHeroes: data.result.newHeroes ?? [], missions: normalizeMissions(MISSIONS, data.result.missions) },
+      replay: data.replay ?? null,
+    };
   };
   const drop = (run: string) => writePending(readPending().filter((x) => x.run !== run));
   let sending: Promise<number> | null = null;
@@ -358,6 +395,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
     },
     async levelUp(id) {
       return normalize(await call('finger_level_up', { p_hero: id }));
+    },
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'finger' }));
+      if (!m) throw new Error('bad missions');
+      return m;
     },
   };
 }

@@ -16,6 +16,7 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { decide, decideAi } from '../_shared/volleyball/finish.ts';
+import { matchStats } from '../_shared/volleyball/missions.ts';
 import { VOLLEY_RULES, VerifyError, checkAiPart, checkPart, type AiPart, type Part } from '../_shared/volleyball/verify.ts';
 
 const CORS = {
@@ -56,6 +57,7 @@ const AI_REJECTS: [string, number][] = [
  * AI 대전 (188_volleyball_ai_verify.sql): 입력 { ai: '<ai_matches id>', part: AiPart }.
  * 서버가 판을 열 때 정한 씨앗으로 내 조작 기록을 다시 돌려(AI 의 난수도 그 씨앗) 승패를 정하고 ai_match_finish_verified 로 기록한다.
  * 내가 나간 판(part.left)은 패배로만. 맞지 않으면 400 { error: 'bad record' } (기록 없음)
+ * 끝까지 한 판은 다시 돌린 점수로 하루 미션 통계(p_stats, _shared/volleyball/missions.ts matchStats)도 보낸다 → 답에 missions.
  */
 async function finishAi(userId: string, id: string, raw: unknown): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'no match' }, 404);
@@ -79,7 +81,8 @@ async function finishAi(userId: string, id: string, raw: unknown): Promise<Respo
     console.warn(`[volleyball-finish] AI ${id} 거절: ${d.reject}`);
     return json({ error: 'bad result', detail: d.reject }, 400);
   }
-  const { data, error } = await sb.rpc('ai_match_finish_verified', { p_user: userId, p_id: id, p_won: d.won });
+  const stats = d.score ? matchStats(d.score[0], d.score[1], d.won) : null;
+  const { data, error } = await sb.rpc('ai_match_finish_verified', { p_user: userId, p_id: id, p_won: d.won, p_stats: stats });
   if (error) {
     const hit = AI_REJECTS.find(([w]) => error.message.includes(w));
     if (hit) return json({ error: hit[0] }, hit[1]);

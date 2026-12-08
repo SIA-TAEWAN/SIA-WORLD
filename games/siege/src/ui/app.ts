@@ -15,6 +15,9 @@ import {
 } from '../progress.ts';
 import { EMOTES, runBattle, type BattleEnd, type BattleMode } from './battle.ts';
 import { $, confirmPop, esc, openPop, showScreen, toast } from './dom.ts';
+import { missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS } from '../../../../supabase/functions/_shared/siege/missions.ts';
+import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
 
 export interface AppOpts {
   api: SiegeApi;
@@ -67,12 +70,40 @@ export function startApp(o: AppOpts) {
   let selSlot = -1;
   let prep: Prep = { kind: 'solo', stage: '1-1' };
 
+  // ---------- 🎯 오늘의 미션 (서버가 다시 돌린 판만 센다: siege-finish → _mission_add('siege'), AI 연습은 세지 않음) ----------
+  const misText = (m: MissionRow) => rowText(MISSIONS, m);
+  const mis = createMissionStore({
+    fetch: () => api.missions(),
+    empty: (day) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+    onUpdate: () => {
+      if (!$('home').classList.contains('hidden')) renderHomeMissions($('homeMissions'), mis.today(), misText);
+    },
+  });
+  void mis.refresh();
+  /** 결과 창 미션 카드: 이 판을 센 값(mv) 또는 오늘 진행 */
+  function showResultMissions(mv: MissionView | null) {
+    const el = $('resMissions');
+    if (mv) {
+      mis.set(mv);
+      if (mv.gained > 0) {
+        sfx('coin');
+        for (const id of mv.newly) {
+          const m = mv.list.find((x) => x.id === id);
+          if (m) toast(`🎯 미션 달성! ${misText(m)}`);
+        }
+      }
+    }
+    const v = mv ?? mis.today();
+    el.innerHTML = v ? missionsHtml(mv ?? { ...v, gained: 0, newly: [] }, misText, { compact: true }) : '';
+  }
+
   // ---------- 메인 ----------
   function renderHome() {
     $('hCoins').textContent = `🪙 ${st.coins}`;
     $('hStars').textContent = `⭐ ${st.totalStars}`;
     $('hTier').textContent = `${tierIcon(st.rating)} ${tierOf(st.rating).name} ${st.rating}`;
     $('soloNote').textContent = nextStage(st);
+    renderHomeMissions($('homeMissions'), mis.today(), misText);
     ($('hArtA') as HTMLImageElement).src = fullUrl('tiger');
     ($('hArtB') as HTMLImageElement).src = foeUrl('bigDokkaebi', true) ?? fullUrl('ox');
     const pend = api.pending();
@@ -379,6 +410,7 @@ export function startApp(o: AppOpts) {
       return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
     };
     $('resCastles').innerHTML = bar(me, '내 성', 'cme') + bar(opp, oppName, 'cfoe') + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
+    $('resMissions').innerHTML = '';
     $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
     // 활약상
     const stats = r.heroes[me];
@@ -423,6 +455,7 @@ export function startApp(o: AppOpts) {
     if (fin.gotCoin) bits.push('<span class="tag">해피코인 +1</span>');
     if (fin.codexNew.length) bits.push(`<small class="hint">도감에 ${fin.codexNew.length}개가 새로 실렸어요</small>`);
     el.innerHTML = bits.join(' ');
+    showResultMissions(fin.missions);
     if (fin.unlocked) sfx('survChest');
     const nx = $('resNext');
     if (end.result.winner === 0 && nx.dataset.stage && !stageLock(st, nx.dataset.stage)) nx.classList.remove('hidden');
@@ -451,6 +484,10 @@ export function startApp(o: AppOpts) {
     if (fin.rating != null && fin.delta) bits.push(`<span class="tag">${fin.delta > 0 ? '+' : ''}${fin.delta}점 → ${fin.rating}</span>`);
     if (!bits.length) bits.push(o.local ? '<small class="hint">테스트 모드라 기록하지 않아요</small>' : '<small class="hint">기록했어요</small>');
     el.innerHTML = bits.join(' ');
+    if (o.local) return;
+    // 처음 기록한 보고만 미션 값이 온다 — 나중 보고(상대가 먼저 기록)는 오늘 진행을 다시 받아 보인다
+    if (fin.missions) showResultMissions(fin.missions);
+    else void mis.refresh().then(() => showResultMissions(null));
   }
 
   $('resMain').onclick = () => {

@@ -344,3 +344,7 @@ img.ball.pierce { border-color: var(--accent); }
   .hud-mid { font-size: 13px; gap: 2px; }
   .hud .troop-pill { font-size: 15px; padding: 4px 8px; }
 }
+/* 🎯 오늘의 미션 (카드 모양은 shared/missions-ui.js) */
+.mis-card { padding: 8px 12px 10px; }
+.result .mis-line { margin: 4px 0; }
+.result .mis-box .sia-missions.compact { margin-top: 6px; }

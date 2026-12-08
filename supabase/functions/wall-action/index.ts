@@ -2,6 +2,7 @@
  * wall-action: 시아벽바둑 동작 하나 (20261205143037_wall.sql). 입력 { action, args } (사용자 JWT 로 호출).
  * 규칙 · 동작은 _shared/wall/server.ts (화면 테스트 모드와 같은 코드 한 벌). 여기는 Store 를 wall_games 표로 잇기만 한다.
  * 표는 service role 로만 읽고 쓴다 (기기는 직접 못 읽음). 저장은 version 이 그대로일 때만 (낙관적 잠금, 어긋나면 server.ts 가 다시 한다).
+ * 끝난 판의 기록(wall_record)에는 끝까지 남은 사람마다 하루 미션 통계도 넘긴다 (record.missions[사람] = 그 사람의 오늘 미션).
  * 출력: server.ts 의 Reply. 규칙 · 동작이 거절하면 400 { error }, 로그인 안 됨 401, 닫힌 게임 400 'game closed', 서버 문제 5xx.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -76,8 +77,9 @@ function dbStore(clock: () => number): Store {
       fail('mine', error);
       return (data ?? []).map(rowFrom);
     },
-    async record(id) {
-      const { data, error } = await sb.rpc('wall_record', { p_id: id });
+    async record(id, stats) {
+      // 하루 미션 통계 (_shared/wall/missions.ts recordStats — 서버가 둔 판에서 센다). SQL 이 기록하는 판 · 사람만 더한다
+      const { data, error } = await sb.rpc('wall_record', { p_id: id, p_stats: stats ?? null });
       if (error) {
         console.error('wall_record', error.message);
         return null;

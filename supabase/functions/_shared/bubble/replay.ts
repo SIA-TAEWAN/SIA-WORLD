@@ -74,8 +74,11 @@ export function decodeLog(log: unknown, players: number, caps: { ticks: number; 
 
 export const isOver = (s: GameState) => s.phase === 'over' || s.phase === 'ending';
 
-/** 상태 s 에서 기록 조각을 이어서 돌린다 (s 를 바꾼다). 끝난 뒤의 틱은 그냥 넘긴다. 돌린 기록 틱 수를 돌려준다 */
-export function replayChunk(s: GameState, log: unknown, caps?: { ticks: number; chars: number }): number {
+/**
+ * 상태 s 에서 기록 조각을 이어서 돌린다 (s 를 바꾼다). 끝난 뒤의 틱은 그냥 넘긴다. 돌린 기록 틱 수를 돌려준다.
+ * onStep = 틱마다 step 뒤에 (그 틱의 s.events 를 읽는다 — 하루 미션 통계, missions.ts MissionTally). 결과에는 영향 없음
+ */
+export function replayChunk(s: GameState, log: unknown, caps?: { ticks: number; chars: number }, onStep?: (s: GameState) => void): number {
   const { runs, ticks } = decodeLog(log, s.players.length, caps);
   const inp = [0, 0];
   for (const [v, n] of runs) {
@@ -83,6 +86,7 @@ export function replayChunk(s: GameState, log: unknown, caps?: { ticks: number; 
     for (let k = 0; k < n; k++) {
       if (isOver(s)) return ticks;
       step(s, inp);
+      onStep?.(s);
     }
   }
   return ticks;

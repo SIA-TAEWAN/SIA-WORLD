@@ -5,11 +5,12 @@
  * (_shared/finger/verify.ts) → finger_finish_verified(service_role 만)로 엽전·별·합류·해피코인을 저장한다.
  * 스테이지 판(mode normal, 조작 40개까지)과 끝없는 탑 판(mode tower, stage_id = 'tower', 조작 200개까지)을 같은 길로 처리한다 —
  * verifyRun 이 스냅숏의 mode 를 보고 탑 설정(_shared/finger/tower.ts)을 만들고, SQL 이 floors(올라간 층)로 탑 기록·엽전을 저장한다.
- * 출력 { profile, result: { coins, stars, floors, first, best, siaCoin, newHeroes }, replay: RunResult }
+ * 다시 돌리며 센 하루 미션 통계(_shared/finger/missions.ts)는 p_stats 로 넘긴다 (서버가 _mission_add('finger'), result.missions).
+ * 출력 { profile, result: { coins, stars, floors, first, best, siaCoin, newHeroes, missions }, replay: RunResult }
  * 거절은 4xx { error: '<까닭>' } (화면이 보관하지 않고 버린다), 서버 문제는 5xx (화면이 보관했다 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { FINGER_RULES, VerifyError, verifyRun } from '../_shared/finger/verify.ts';
+import { FINGER_RULES, VerifyError, verifyRunStats } from '../_shared/finger/verify.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -58,9 +59,9 @@ Deno.serve(async (req) => {
     if (!run || run.user_id !== userId) return json({ error: 'no run' }, 404);
     if (run.finished_at) return json({ error: 'already finished' }, 409);
 
-    let replay;
+    let v: ReturnType<typeof verifyRunStats>;
     try {
-      replay = verifyRun(
+      v = verifyRunStats(
         { stage: run.stage_id, mode: run.mode, party: run.party ?? [], levels: run.levels ?? {}, upgrades: run.upgrades ?? {} },
         body?.inputs,
       );
@@ -68,8 +69,9 @@ Deno.serve(async (req) => {
       if (e instanceof VerifyError) return json({ error: e.message }, 400);
       throw e;
     }
+    const { result: replay, stats } = v;
 
-    const { data, error } = await sb.rpc('finger_finish_verified', { p_user: userId, p_run: runId, p_result: replay });
+    const { data, error } = await sb.rpc('finger_finish_verified', { p_user: userId, p_run: runId, p_result: replay, p_stats: stats });
     if (error) {
       const hit = REJECTS.find(([w]) => error.message.includes(w));
       if (hit) return json({ error: hit[0] }, hit[1]);

@@ -37,6 +37,9 @@ import { diag } from './net/diag.ts';
 import { setupDiag } from './duo/diag-setup.ts';
 import type { DuoRoom, ChannelFactory } from './duo/room.ts';
 import { EMOTES, EMOTE_RECV_GAP_MS, EmoteGate, emoteChips, emoteText, readEmote } from './duo/emote.ts';
+import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, MissionTally } from '../../../supabase/functions/_shared/bubble/missions.ts';
+import { createMissionStore, missionsHtml } from '../../../shared/missions-ui.js';
 
 // ---------------- 화면 틀 ----------------
 const app = $('app');
@@ -118,6 +121,55 @@ const play = () => (game?.scene.getScene('play') as PlayScene | undefined) ?? nu
 const isOpen = (id: string) => (id === 'cat' ? catOwned : id === 'rat' || info.chars.includes(id));
 const regionName = (n: number) => `${n}지역 · ${REGIONS[n - 1].name}`;
 
+// ---------------- 🎯 오늘의 미션 (진행 · 보상은 서버 bubble_finish_verified → _mission_add('bubble'), 20261208070354_bubble_missions.sql) ----------------
+const misText = (m: MissionRow) => rowText(MISSIONS, m);
+const mis = createMissionStore({
+  fetch: () => api.missions(),
+  empty: (day) => missionView(MISSIONS, day, {}, [], false, 0, 0, []),
+  onUpdate: () => renderMisPill(),
+});
+/** 판 중 알림 (판을 시작할 때의 오늘 진행 + 이 판에서 내가 센 통계) */
+let misWatch = createMissionWatch(MISSIONS, null, () => {});
+let misTally: MissionTally | null = null;
+/** 마지막으로 서버 답을 받았을 때의 내 판 통계 — 그 답의 진행에는 이미 들어 있으므로 알림에서는 그 뒤에 늘어난 만큼만 더한다 */
+let misBase: Record<string, number> | null = null;
+/** 판 통계 − 서버가 이미 센 몫 (하루 최대값 통계는 빼지 않는다) */
+function misSince(mine: Record<string, number>): Record<string, number> {
+  if (!misBase) return mine;
+  const out: Record<string, number> = {};
+  for (const k of Object.keys(mine)) out[k] = (MISSIONS.max as readonly string[]).includes(k) ? mine[k] : Math.max(0, mine[k] - (misBase[k] ?? 0));
+  return out;
+}
+function renderMisPill() {
+  const pill = document.getElementById('misPill');
+  if (!pill) return;
+  const v = mis.today();
+  pill.classList.toggle('hidden', !v);
+  if (v) pill.textContent = `🎯 ${v.list.filter((m) => m.done).length}/3`;
+}
+function openMissions() {
+  const v = mis.today();
+  if (!v) return;
+  sfx('click');
+  popup(`${missionsHtml({ ...v, gained: 0, newly: [] }, misText)}<div class="btns"><button class="btn" id="misClose" type="button">닫기</button></div>`,
+    (el) => el.querySelector('#misClose')!.addEventListener('click', closePop));
+}
+/** 서버 답의 미션 진행 (방장 · 혼자: 조각마다) */
+function takeMissions(v: MissionView | null) {
+  if (!v) return;
+  mis.set(v);
+  misWatch.rebase(v);
+  const now = misTally?.stats[current?.duo?.me ?? 0];
+  misBase = now ? { ...now } : null;
+  if (v.gained) sfx('coin');
+  renderMisPill();
+}
+/** 결과 창 미션 칸: 이 판으로 깬 미션이 있으면 카드, 아니면 한 줄 */
+function resultMissionsHtml(v: MissionView | null) {
+  if (!v) return '';
+  return v.newly.length ? missionsHtml(v, misText, { compact: true }) : `<div class="misline">🎯 오늘의 미션 ${v.list.filter((m) => m.done).length}/3</div>`;
+}
+
 // ---------------- 타이틀 ----------------
 function setMenu(html: string, cls: string) {
   menuOpen = true;
@@ -160,6 +212,15 @@ function showTitle() {
         <button class="btn sm" id="howBtn" type="button">어떻게 해요?</button>
       </div>
     </div>`, 'title');
+  // 🎯 오늘의 미션 알약 (해피코인 알약 앞, 누르면 창)
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.id = 'misPill';
+  pill.className = 'pill mispill hidden';
+  pill.setAttribute('aria-label', '오늘의 미션');
+  pill.addEventListener('click', openMissions);
+  m.querySelector('.topbar .pill.coin')?.before(pill);
+  if (mis.view) renderMisPill(); else void mis.refresh();
   m.querySelector('#solo')!.addEventListener('click', () => { sfx('click'); showSelect('solo'); });
   m.querySelector('#duo')!.addEventListener('click', () => {
     sfx('click');
@@ -287,6 +348,7 @@ async function startRun(character: string, startRegion: number) {
     const run = new Run(s);
     current = { run, sender: new ChunkSender(api, st.run), id: st.run, characters: [character], startRegion: st.startRegion, quit: false, ended: false, bestBefore: info.bestSolo, duo: null };
     current.sender!.onError = (e, fatal) => { if (current && !current.ended && fatal) toast(`기록을 보내지 못했어요 · ${reasonText(e)}`, 3200); };
+    current.sender!.onResult = (r) => takeMissions(r.missions);
     enterPlay();
   } catch (e) {
     toast(e instanceof ApiError ? reasonText(e) : '판을 열지 못했어요 · 인터넷 연결을 확인해 주세요', 3000);
@@ -311,6 +373,7 @@ async function startBotDuo(character: string, startRegion: number) {
       run: new Run(s), sender: new ChunkSender(api, st.run), id: st.run, characters: [character, partner], startRegion: st.startRegion, quit: false, ended: false, bestBefore: info.bestDuo,
       duo: { role: 'bot', me: 0, names: ['나', '봇 친구'], ids: ['local-me', 'local-partner'], chars: [character, partner], room: null, host: null, guest: null, lost: false, rec: null, onRec: null, offMsg: null, timer: 0 },
     };
+    current.sender!.onResult = (r) => takeMissions(r.missions);
     enterPlay();
   } catch (e) {
     toast(e instanceof ApiError ? reasonText(e) : '판을 열지 못했어요', 3000);
@@ -336,6 +399,7 @@ function beginDuo(g: DuoStart) {
       diag.ev('chunkErr', { e: String((e as Error)?.message ?? e).slice(0, 80), fatal });
       if (current && !current.ended && fatal) toast(`기록을 보내지 못했어요 · ${reasonText(e)}`, 3200);
     };
+    sender.onResult = (r) => takeMissions(r.missions);
   } else {
     const gs = new GuestSession(g.room, g.run, run, g.me);
     duo.guest = gs;
@@ -367,6 +431,10 @@ function enterPlay() {
   showTouch(true);
   input.clear();
   input.enabled = true;
+  // 하루 미션 판 중 알림: 확정 판의 사건으로 내 통계를 센다 (손님도 확정 판 run.onTick → onGameEvent)
+  misTally = new MissionTally(cur.run.s.players.length);
+  misBase = null;
+  misWatch = createMissionWatch(MISSIONS, mis.today(), (m) => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin'); });
   const memo = newBotMemo();
   const memo2 = newBotMemo();
   const read = () => (LOCAL_BOT ? botInput(cur.run.s, duo?.me ?? 0, memo) : input.read());
@@ -405,6 +473,11 @@ function enterPlay() {
 function onGameEvent(e: GameEvent, s: GameState) {
   const cur = current;
   if (!cur) return;
+  if (misTally) {
+    misTally.addEvent(e, s);
+    const mine = misTally.stats[cur.duo?.me ?? 0];
+    if (mine) misWatch.update(misSince(mine));
+  }
   if (e.t === 'regionClear') {
     if (cur.sender) {
       const { log, ticks } = cur.run.takeChunk();
@@ -748,6 +821,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
       </div>
       <div class="res-side">
         <div class="panel res-rec" id="rec"><div class="sending">기록을 보내는 중…</div></div>
+        <div class="panel res-mis" id="resMis"></div>
         ${unlockBox(cleared)}
         <div class="btns">
           <button class="btn primary" id="again" type="button">다시 하기 ▶</button>
@@ -775,6 +849,8 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
         <div class="row"><span>해피코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
       if (r?.gotCoin) sfx('coin');
       if (newBest) sfx('newRecord');
+      const mb = m.querySelector('#resMis') as HTMLElement | null;
+      if (mb) mb.innerHTML = resultMissionsHtml(snd.last?.missions ?? null);
       void refreshInfo();
     } else senderTrouble(el, snd, fill);
   };
@@ -827,6 +903,7 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
       </div>
       <div class="res-side">
         <div class="panel res-rec" id="rec"><div class="sending">${duo.role === 'guest' ? '방장 기기가 기록을 보내는 중…' : '기록을 보내는 중…'}</div></div>
+        <div class="panel res-mis" id="resMis"></div>
         ${unlockBox(s.regionsCleared)}
         <div class="btns">
           <button class="btn primary" id="again" type="button">다시 하기 ▶</button>
@@ -869,6 +946,11 @@ function showDuoResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: 
       <div class="row"><span>해피코인</span><b>${r?.gotCoin ? '+1 🪙' : '다음 판에 받아요'}</b></div>`;
     if (r?.gotCoin) sfx('coin');
     if (newBest) sfx('newRecord');
+    // 하루 미션: 방장은 서버 답, 손님은 방장이 보낸 rec 대신 서버에서 내 진행을 다시 읽는다 (서버가 방장 한 번으로 두 사람 모두 더했다)
+    const mb = m.querySelector('#resMis') as HTMLElement | null;
+    if (duo.role === 'guest') {
+      void mis.refresh().then(() => { if (mb && current === cur) mb.innerHTML = resultMissionsHtml(mis.view); });
+    } else if (mb) mb.innerHTML = resultMissionsHtml(cur.sender!.last?.missions ?? null);
     void refreshInfo();
   };
   if (duo.role === 'guest') {

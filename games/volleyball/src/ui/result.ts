@@ -8,6 +8,8 @@ import { LOCKED_MSG, PVP_PER_DAY, limitCatTail } from '../game/unlock';
 import { highlightView } from '../game/highlight';
 import { bubble, emoteChips, emoteHub, wireChips } from './emote';
 import { fillH2h } from './h2h';
+import { mis, missionsAfterMatch, paintResultMissions } from './missions';
+import { LOCAL_MODE } from '../net/api';
 
 /**
  * 결과 화면: 승/패, 점수, 하이라이트(최장 랠리·최고 가속·내 터치), 이모티콘, [다시하기] · [로비로].
@@ -59,6 +61,7 @@ export function showResult(result: MatchResult) {
       <p class="soft note" id="note">${note}</p>
       <p class="soft note" id="rec">${online || result.aiRecord ? '기록 확인 중…' : ''}</p>
       <p class="h2h" id="h2h"></p>
+      <div id="missions"></div>
       <p class="again-st" id="again-st"></p>
       <div class="actions"><button class="btn" id="exit">로비로</button><button class="btn primary" id="again">다시하기 ▶</button></div>
       <div class="emo-row" id="emo">${emoteChips()}</div>
@@ -86,11 +89,18 @@ export function showResult(result: MatchResult) {
     says.forEach((b) => b.clear());
   };
 
+  // 🎯 오늘의 미션: 서버가 이 경기를 기록했으면(AI 대전 saved · 온라인 saved, 나간 사람 빼고) 다시 읽어 경기 전 값과 비교한다.
+  // 테스트 모드는 끝까지 한 경기를 이 기기에 더한다. 기록되지 않은 경기는 오늘 진행 그대로
+  const misBase = mis.today();
+  const showMissions = (recorded: boolean) =>
+    void missionsAfterMatch(misBase, recorded && !iLeft, score[me], score[me === 0 ? 1 : 0], won).then((v) => paintResultMissions($('#missions'), v));
+
   if (!online) {
     // AI 대전: 전적 +1 · 해피코인 / 하루 한도 / 기록 실패
     const line = $('#rec');
-    void result.aiRecord?.then((o) => {
-      if (line.isConnected) line.textContent = outcomeText(o);
+    void (result.aiRecord ?? Promise.resolve({ state: 'none' as const })).then((o) => {
+      if (line.isConnected && result.aiRecord) line.textContent = outcomeText(o);
+      showMissions(LOCAL_MODE ? reason === 'normal' : o.state === 'saved');
     });
     $('#again').addEventListener('click', () => {
       sfx('click');
@@ -109,6 +119,7 @@ export function showResult(result: MatchResult) {
   const total = (w?: number, l?: number) => (w === undefined || l === undefined ? '' : `내 전적 <b>${w}승 ${l}패</b>`);
   void (result.record ?? Promise.resolve<RecordOutcome>({ state: 'none' })).then((o) => {
     if (!rec.isConnected) return;
+    showMissions(LOCAL_MODE ? reason === 'normal' || vsAi : o.state === 'saved');
     if (o.state === 'saved') rec.innerHTML = total(o.wins, o.losses) || '기록했어요';
     else if (o.state === 'void') rec.innerHTML = `서버에서 경기를 확인하지 못해 기록되지 않았어요${total(o.wins, o.losses) ? ` · ${total(o.wins, o.losses)}` : ''}`;
     else if (o.state === 'waiting') rec.textContent = vsAi ? '상대가 3분 안에 돌아오지 않으면 승리로 기록돼요 · 로비에 들어오면 확인해요' : '상대 기기의 기록을 기다리는 중이에요 · 확인되면 기록돼요';

@@ -1255,11 +1255,14 @@ export function resultOf(s: RunState, extra = 0): RunResult {
   };
 }
 
-/** 조작 목록으로 판을 처음부터 끝까지 다시 돌린다 (서버 finger-finish 가 쓴다) */
-export function replayRun(cfg: RunConfig, inputs: ShotInput[]): RunResult {
+/** 조작 목록으로 판을 처음부터 끝까지 다시 돌린다 (서버 finger-finish 가 쓴다). onEvents: 턴마다 생긴 일 (하루 미션 셈) */
+export function replayRun(cfg: RunConfig, inputs: ShotInput[], onEvents?: (ev: SimEvent[]) => void): RunResult {
   const s = createRun(cfg);
   let i = 0;
-  for (; i < inputs.length && s.phase === 'aim'; i++) playShot(s, inputs[i]);
+  for (; i < inputs.length && s.phase === 'aim'; i++) {
+    const ev = playShot(s, inputs[i]);
+    onEvents?.(ev);
+  }
   return resultOf(s, inputs.length - i);
 }
 

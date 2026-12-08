@@ -17,10 +17,13 @@
  *   남으면 확인한 곳을 tank_ai_progress_verified 로 남기고 { more: true, turns } — 화면이 같은 기록으로 다시 부른다.
  *   끝까지 맞으면 ai_match_finish_verified(이기면 true · 지면 false · 무승부 null)로 전적 · 해피코인. 출력은 그 함수의 답.
  *
+ * 하루 미션 (_shared/tank/missions.ts): 온라인 판 · AI 판 모두 내 자리의 판 통계를 p_stats 로 넘기고, 답에 missions (안 센 판은 null).
+ *
  * 거절은 4xx { error: '<까닭>' } (화면이 다시 보내지 않는다), 서버 문제는 5xx (화면이 몇 번 다시 보낸다).
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { AI_TURNS_PER_CALL, TANK_RULES, VerifyError, replayAi, replayRoom, replayTarget, type AiGame, type AiProgress } from '../_shared/tank/replay.ts';
+import { missionStats } from '../_shared/tank/missions.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -120,6 +123,8 @@ Deno.serve(async (req) => {
       const score = m.practice ? v.match.tanks[me].damageDealt : null;
       const { data, error } = await sb.rpc('tank_match_report_verified', {
         p_match: m.id, p_user: userId, p_claim: m.practice ? null : v.winner, p_turns: v.turns, p_score: score,
+        // 하루 미션: 내 자리의 판 통계 (SQL 이 판이 기록되고 같은 결과를 보낸 사람에게만 _mission_add('tank'))
+        p_stats: m.practice ? null : missionStats(v.match, me, v.winner),
       });
       if (error) {
         const hit = rejectOf(error.message);
@@ -170,6 +175,8 @@ Deno.serve(async (req) => {
       if (v.winner === null) return json({ error: 'not finished' }, 400);
       const { data, error } = await sb.rpc('ai_match_finish_verified', {
         p_user: userId, p_id: id, p_won: v.winner === -1 ? null : v.winner === 0,
+        // 하루 미션: 내 자리(0)의 판 통계 (SQL 이 무승부 · 관리자 판은 빼고 _mission_add('tank'))
+        p_stats: missionStats(v.match, 0, v.winner),
       });
       if (error) {
         const hit = rejectOf(error.message);

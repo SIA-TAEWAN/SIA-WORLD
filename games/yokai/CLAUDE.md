@@ -46,6 +46,11 @@ This file holds what is specific to this game. The repository-wide rules are in 
 
 `&all=1` everything open (admin-like) · `&coins=N` · `&reset=1` wipe local progress · `&map=N` start that map right away · `&char=id` · `&god=1` · `&lv=1..3` · `&cp=1|2` start at that checkpoint · `&slow=0.05..2` sim speed · `&seed=N` fixed seed (replay a bot log: `window.__yokai.feed(log)`; `__yokai.play.speed = 8` to fast-forward). Runs with god / lv / cp are recorded locally from the device result (`report.dev`), never re-played.
 
+## 하루 미션 (2026-12-08)
+
+- Shared framework (root CLAUDE.md "하루 미션"). Table `supabase/functions/_shared/yokai/missions.ts` (15: runs · clears · kills · treasure · bosses · nodeath · time · score (max)); `yokai-finish` builds the run's stats from the re-played `VerifiedRun` (`missionStats`: runs = clear or ≥ 600 ticks, bosses = `codex.boss` length, score only on a clear) and passes `p_stats`; `20261208070355_yokai_missions.sql` (latest `yokai_finish_verified`, 9 args) calls `_mission_add('yokai')` for every verified finish (clear · fail · give-up) — skipped while `_mission_const('yokai')` has no row — and returns `missions`. `api.missions()` = `mission_today('yokai')`; local mode adds runs on the device (`FinishResult.missions`).
+- Screen: 🎯 n/3 pill in the title top bar (`#tMis`, opens the card), toast during play (`createMissionWatch` fed by `Play` `onStep` with `liveStats` — kills · treasure · bosses (`s.beat` bits) · seconds), result popup = compact card when a mission was cleared by this run, else one line. Test `tests/missions.test.ts`.
+
 ## Commands
 
 ```bash

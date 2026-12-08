@@ -58,6 +58,11 @@ To find why real phones (iPhone host · Android guest) drop or stutter, every de
 - Checks: `tests/diag.test.ts` (ring buffer, batch size split, failure / exception / off, beacon, summary, end), `npm run diagcheck -- <pg folder>` (all migrations on PGlite, recorder batches through `bubble_diag_put`, limits / permissions / off, runs the three query files).
 - What the owner does for a test: nothing special — play 둘이 하기 on the two phones as usual (stay in the room / leave normally if possible; a closed tab still sends what it can).
 
+## 하루 미션 (2026-12-08)
+
+- Shared framework (root CLAUDE.md "하루 미션"). Table `supabase/functions/_shared/bubble/missions.ts` (16: runs · kills · pops · chain (max) · letters · eats · rounds · bosses · score (max)). `MissionTally` counts per player from each tick's `state.events` (`replayChunk(state, log, caps, onStep)` hook — no rules change): own events (`p`) go to that player, `clear` / `skip` / `bossDown` to every player not `out`; `finish` = runs 1 + own score. `bubble-finish` sends the chunk's increase as `p_stats` = [1P, 2P]; `20261208070354_bubble_missions.sql` (latest `bubble_finish_verified`, 9 args) calls `_mission_add('bubble', users[i], p_stats[i])` on **every chunk** (runs / score only on the final one; a resent chunk is refused by `stale seq` first), skipped while `_mission_const('bubble')` has no row, and returns `missions` (host) + `players[].missions`.
+- Client: `ChunkResult.missions` (host's own; `players` stay as before, so the `rec` message to the guest is unchanged); the guest re-reads `mission_today('bubble')` on its result screen. 🎯 pill in the title top bar (popup card), toast during play from the confirmed run's events (`onGameEvent`, guest too), result panel `#resMis`. Local mode keeps 1P progress in `sia:bubble:local:mis`. Test `tests/missions.test.ts`.
+
 ## Commands
 
 - `npm test` (engine + round data + SQL text checks + `tests/client.test.ts`: Run / Input / ChunkSender, `tests/sync.test.ts`: input queue · feeds · two devices over an in-memory channel with lag and a lost message end in the same state and the host log replays to it · prediction · room rules · emotes) · `npm run build` · `npm run dev` (port 5308).

@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { LOG_CAP, SIDE_ZODIAC, VerifyError, WAR_RULES, checkPvpReport, verifySolo, type DuelAct, type Difficulty, type Side, type SoloAct, type EndWhy } from '../rules.ts';
 import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.ts';
+import { addRun, kstDay, localDay, missionView, normalizeMissions, type LocalMissions, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
+import { MISSIONS, missionStats, type MissionStats } from '../../../../supabase/functions/_shared/war/missions.ts';
 
 /**
  * 시아대전 서버 통신 (156_war.sql · war-finish). 화면은 이 파일의 WarApi 만 쓴다.
@@ -20,6 +22,7 @@ import { loadCharacters, worldSupabase, type BuyCharacterResult } from './world.
  *   api.pvpFinish(report, me)        → PvpResult | null   1:1 대전 끝 (war-finish mode 'pvp'). 두 기기 모두 보낸다.
  *                                        진 사람 결과 · 두 사람이 같은 결과 = 기록, 어긋남 = disputed, 이긴 사람만 = pending (잠시 뒤 기록). null = 보내지 못함
  *   api.ownedCat() · api.catProgress() · api.buyCat()   고양이 장군 (shared/characters.js, 'war')
+ *   api.missions()                    → MissionView  오늘의 미션 + 내 진행 (mission_today('war')). finish · pvpFinish 결과의 missions = 이 판으로 바뀐 진행
  *
  * 테스트 모드(?local=1 &seed=씨앗 &coins=500 &reset=1 &cat=1): LOCAL_MODE · LOCAL_SEED · LOCAL_COINS · LOCAL_RESET · LOCAL_CAT
  */
@@ -73,6 +76,8 @@ export interface FinishResult {
   siaCoins: number;
   pvpRank: number | null;
   hardRank: number | null;
+  /** 하루 미션 (이 판으로 바뀐 진행, 안 센 판 · 옛 서버는 null) */
+  missions: MissionView | null;
 }
 interface Report {
   run: string;
@@ -106,12 +111,14 @@ export interface PvpResult {
   gotCoin: boolean;
   /** 청 0 · 홍 1 · 무승부 -1 */
   winner: -1 | 0 | 1;
+  /** 하루 미션 (판이 기록돼 이 사람 진행이 바뀌었을 때) */
+  missions?: MissionView | null;
   error?: string;
 }
 export function normalizePvp(d: unknown): PvpResult {
   const o = (d ?? {}) as Record<string, unknown>;
   const w = num(o.winner, -1);
-  return { recorded: o.recorded === true, pending: o.pending === true, disputed: o.disputed === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1 };
+  return { recorded: o.recorded === true, pending: o.pending === true, disputed: o.disputed === true, winnerWins: numOrNull(o.winnerWins), gotCoin: o.gotCoin === true, winner: w === 0 || w === 1 ? w : -1, missions: normalizeMissions(MISSIONS, o.missions) };
 }
 
 export interface WarApi {
@@ -129,6 +136,8 @@ export interface WarApi {
   ownedCat(): Promise<boolean | null>;
   catProgress(): Promise<{ have: number; need: number } | null>;
   buyCat(): Promise<BuyCharacterResult>;
+  /** 오늘의 미션 + 내 진행 (mission_today('war'), 20261207085547_puzzle_missions_cleanup.sql) */
+  missions(): Promise<MissionView>;
 }
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -190,6 +199,7 @@ export function normalizeFinish(d: unknown): FinishResult {
     why: (typeof o.why === 'string' ? o.why : '') as EndWhy, turns: num(o.turns), difficulty: diffOf(o.difficulty), stars: diffs(o.stars),
     newStar: o.newStar === true, soloWins: num(o.soloWins), hardBest: numOrNull(o.hardBest), newRecord: o.newRecord === true,
     gotCoin: o.gotCoin === true, siaCoins: num(o.siaCoins), pvpRank: numOrNull(o.pvpRank), hardRank: numOrNull(o.hardRank),
+    missions: normalizeMissions(MISSIONS, o.missions),
     ...(typeof o.reason === 'string' ? { reason: o.reason } : {}),
   };
 }
@@ -353,6 +363,11 @@ export function createSupabaseApi(sb: SupabaseClient | ServerClient, uid: string
       return null;
     },
     pendingCount: () => readPending().length,
+    async missions() {
+      const m = normalizeMissions(MISSIONS, await call('mission_today', { p_game: 'war' }));
+      if (!m) throw new Error('bad missions');
+      return m;
+    },
     async ownedCat() {
       const m = await loadCharacters();
       const list = await m.loadOwnedCharacters('war', true);
@@ -392,6 +407,8 @@ interface LocalRow {
   pvpMatches?: Record<string, { seed: number; players: [string, string]; host: string; joined: boolean; at: number }>; hardBest: number | null; plays: number; general: string; siaCoins: number; cat: boolean;
   /** acts = 저장한 그대로 (packSaved, 옛 기록은 표시 없음) */
   runs: Record<string, { difficulty: Difficulty; side: Side; general: string; seed: number; at: number; acts: unknown[]; savedAt: string | null }>;
+  /** 오늘의 미션 (테스트 모드, 이 기기) */
+  mis?: LocalMissions;
 }
 
 export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOptions = {}): WarApi {
@@ -416,6 +433,14 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
   const savedOf = (r: LocalRow): SavedRun | null => {
     const e = Object.entries(r.runs).sort((a, b) => b[1].at - a[1].at)[0];
     return e ? { run: e[0], difficulty: e[1].difficulty, side: e[1].side, general: e[1].general, seed: e[1].seed, ...unpackSaved(e[1].acts), savedAt: e[1].savedAt } : null;
+  };
+  /** 확인된 판 하나를 오늘 미션에 더한다 (서버 _mission_add 와 같은 셈, 받은 코인은 해피코인에) */
+  const addMissions = (r: LocalRow, stats: MissionStats): MissionView => {
+    const m = localDay(r.mis, kstDay(now()));
+    const { gain, view } = addRun(MISSIONS, m, stats);
+    r.mis = m;
+    r.siaCoins += gain;
+    return view;
   };
   return {
     async state() {
@@ -472,10 +497,11 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       }
       r.plays++;
       r.siaCoins++;
+      const missions = addMissions(r, missionStats(v, x.side, x.difficulty));
       write(r);
       return {
         verified: true, result, why: v.why, turns: v.turns, difficulty: x.difficulty, stars: [...r.stars], newStar, soloWins: r.soloWins,
-        hardBest: r.hardBest, newRecord, gotCoin: true, siaCoins: r.siaCoins, pvpRank: null, hardRank: null,
+        hardBest: r.hardBest, newRecord, gotCoin: true, siaCoins: r.siaCoins, pvpRank: null, hardRank: null, missions,
       };
     },
     async pvpOpen(code, opp, side) {
@@ -516,10 +542,17 @@ export function createLocalApi(store: Store, key = 'siawar:local', opts: LocalOp
       r.pvpRooms = [...rooms, c.room].slice(-50);
       for (const u of [c.winner, c.loser]) by[u] = { wins: (by[u]?.wins ?? 0) + (u === c.winner ? 1 : 0), games: (by[u]?.games ?? 0) + 1 };
       r.siaCoins++;
+      // 하루 미션: 이 기기 저장소는 두 탭이 같이 쓴다 — 기록한 탭의 사람 몫만
+      const missions = addMissions(r, missionStats(c.result, (m.players[0] === me ? 0 : 1) as Side, null));
       write(r);
-      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner };
+      return { recorded: true, winnerWins: by[c.winner].wins, gotCoin: true, winner, missions };
     },
     pendingCount: () => 0,
+    async missions() {
+      const day = kstDay(now());
+      const m = localDay(read().mis, day);
+      return missionView(MISSIONS, day, m.stats, m.done, m.bonus, m.coins, 0, []);
+    },
     async ownedCat() { return read().cat; },
     async catProgress() { return { have: Math.min(3, read().soloWins), need: 3 }; },
     async buyCat() {
