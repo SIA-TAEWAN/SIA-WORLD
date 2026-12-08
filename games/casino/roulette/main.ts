@@ -9,6 +9,7 @@ import { bootGame, esc, sfx, sfxMany, type GameUI, type TableCtx } from '../../l
 import { clamp, drawTable, label, tc, theme, viewSize } from '../../lib/cards.ts';
 import { BET_MS, MULT, SEASONS, WHEEL, hits, inThisSpin, seasonCells, type BetKind, type RBet, type RoulettePublic } from '../../../supabase/functions/_shared/roulette.ts';
 import { world, worldRoot } from '../../lib/world.ts';
+import { FX, celebrate, ring, type FxLevel } from '../../lib/fx.ts';
 import type PhaserNS from 'phaser';
 
 type Ctx = TableCtx<RoulettePublic, Record<string, never>>;
@@ -181,6 +182,16 @@ const capOf = (t: Ctx, p: RoulettePublic) => {
   return money === null ? p.maxTotal : Math.max(0, Math.min(p.maxTotal, money));
 };
 const overMsg = (t: Ctx, p: RoulettePublic) => (capOf(t, p) < p.maxTotal ? `가진 칩(${t.fmt(capOf(t, p))})까지만 걸 수 있어요` : `한 번에 ${t.fmt(p.maxTotal)}칩까지 걸 수 있어요`);
+/**
+ * 당첨 이펙트 세기 (네 게임 공통 단계): 띠 적중(×12)이 들어간 큰 당첨 = 잭팟, 순이익이 건 금액의 2배 이상 = 큰 승리, 그 밖의 이득 = 승리.
+ * 이득이 없으면 null (본전 · 꽝은 이펙트 없이 짧게)
+ */
+function winFx(bets: RBet[], result: number, net: number): FxLevel | null {
+  if (net <= 0) return null;
+  const bet = sumOf(bets);
+  if (bets.some((b) => b.kind === 'zodiac' && hits(b, result))) return 'jackpot';
+  return net >= bet * 2 ? 'big' : 'win';
+}
 /** 결과 한 줄: 받은 돈이 아니라 순이익(받은 돈 − 건 금액)으로 */
 function outcome(t: Ctx, bet: number, win: number) {
   const net = win - bet;
@@ -337,7 +348,18 @@ const ui: GameUI<RoulettePublic, Record<string, never>> = {
             sfx('spinStop');
             const ms = spinSeat(t, p);
             const mine = ms !== null ? (p.wins[String(ms)] ?? 0) : 0;
-            const bet = ms !== null ? sumOf(p.bets[String(ms)] ?? []) : 0;
+            const myBets = ms !== null ? (p.bets[String(ms)] ?? []) : [];
+            const bet = sumOf(myBets);
+            // 당첨 칸이 정해진 순간: 휠 가운데에서 강조 고리 (모두에게). 내가 땄으면 세기에 맞는 별 · 색종이
+            const stageEl = document.getElementById('stage');
+            if (stageEl) {
+              const sr = stageEl.getBoundingClientRect();
+              const at = { x: sr.left + cx, y: sr.top + cy };
+              ring(at.x, at.y, r * 1.4);
+              const net = outcome(t, bet, mine).net;
+              const lvl = winFx(myBets, result, net);
+              if (lvl) setTimeout(() => celebrate(at.x, at.y, lvl, stageEl), 250);
+            }
             // 결과 창과 같은 기준: 받은 돈이 건 돈보다 많을 때만 동전 소리
             if (mine > 0 && outcome(t, bet, mine).net > 0) sfxMany('coin', 3, 120, { delay: 250 });
             t.redraw();
@@ -621,10 +643,17 @@ function showResult(t: Ctx, p: RoulettePublic, key: string) {
     d.className = 'modal';
     d.innerHTML = `<div class="box result ${oc.good ? 'win' : ''}"><h3>🎡 결과: ${esc(NAME[animal])}</h3>
       <p>${SEASONS[seasonOf(p.landed)]} · ${p.landed % 2 === 0 ? '양' : '음'}</p><p>${line}</p>
-      <div class="row"><button class="btn primary big" data-x>확인 ▶ 다음 판</button></div></div>`;
+      <div class="row"><button class="btn primary big" data-x>확인 ▶ 다음 판</button></div><p class="tap-note">화면을 누르면 넘어가요</p></div>`;
     if (!document.querySelector('#stage')) return; // 그 사이 방을 나갔다
     document.body.append(d);
     resultEl = d;
+    const shownAt = performance.now();
+    // 결과 창 어디를 눌러도 다음 판으로 (뜬 직후의 탭은 받지 않는다 — 다른 판들과 같은 FX 값)
+    d.addEventListener('click', (ev) => {
+      if ((ev.target as HTMLElement).closest('button')) return;
+      if (performance.now() - shownAt < FX.RESULT_TAP_GUARD_MS) return;
+      d.querySelector<HTMLButtonElement>('[data-x]:not(:disabled)')?.click();
+    });
     // 방을 나가거나 판이 끝나면 (조작부가 더는 그려지지 않아 닫을 기회가 없다) 스스로 닫는다
     const watch = setInterval(() => {
       if (resultEl !== d) return clearInterval(watch);

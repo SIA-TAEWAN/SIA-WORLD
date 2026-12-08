@@ -262,7 +262,7 @@ const num = (v) => Math.max(0, Math.floor(Number(v) || 0));
  * (20261207050049_casino_weekly_league.sql league_board: 이번 주 남은 리그 칩 순 + 지난 주 1~3등. 두 탭이 같은 보드를 본다
  *  — 주마다 종목 하나 (맞고는 20261207074431_league_matgo.sql). 전체랭킹에는 세지 않는다)
  */
-const CASINO_MODES = [{ id: 'chips', name: '보유 칩' }, { id: 'league', name: '🏆 주간리그' }];
+const CASINO_MODES = [{ id: 'chips', name: '보유 칩' }, { id: 'league', name: '🏆 카지노 주간리그' }];
 /** 리그 고르기 줄이 있는 탭 → 첫 단추 이름 (지갑 랭킹) */
 const LEAGUE_TABS = { casino: '보유 칩', matgo: '보유 냥' };
 const LEAGUE_NOTE = '남은 리그 칩(맞고 주는 냥) 순 (같으면 판 수 적은 → 먼저 도달한 사람) · 월요일에 1~3등 해피코인 200 · 100 · 50 (관리자 제외)';

@@ -909,3 +909,16 @@ input:focus { outline: var(--line) solid var(--primary); }
   .controls .rl-tools .btn { padding: 4px 4px; font-size: 13px; }
   .rl-slots .btn[data-ps] { min-width: 34px; }
 }
+
+/* ---------- 이펙트 층 (lib/fx.ts): 별 · 색종이 · 강조 고리 · 번쩍. 누르기는 그대로 통과 ---------- */
+#fx-layer { position: fixed; inset: 0; z-index: 105; pointer-events: none; overflow: hidden; contain: strict; }
+#fx-layer .fx-p { position: absolute; left: 0; top: 0; display: none; will-change: transform, opacity; }
+#fx-layer .fx-p.star { margin: -12px 0 0 -12px; font-size: 24px; line-height: 1; -webkit-text-stroke: 1px var(--outline); paint-order: stroke fill; }
+#fx-layer .fx-p.bit { width: 9px; height: 13px; margin: -6px 0 0 -4px; border-radius: 2px; border: 1.5px solid var(--outline); }
+#fx-layer .fx-ring { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; border: 6px solid var(--primary); box-shadow: 0 0 24px 6px var(--primary), inset 0 0 18px 4px var(--primary); }
+#fx-layer .fx-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 45%, var(--white), var(--primary) 70%); }
+/* 칩 숫자가 올라가는(초록) · 내려가는(빨강) 동안 */
+.money.count-up { color: var(--win); }
+.money.count-down { color: var(--lose); }
+/* 결과 창: 어디를 눌러도 닫힌다는 안내 */
+.modal .box.result .tap-note { margin: 8px 0 0; font-size: var(--fs-small); color: var(--ink-soft); text-align: center; }

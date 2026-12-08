@@ -22,9 +22,9 @@ const ERRORS = {
   'busy, try again': '잠시 후 다시 해 주세요',
   'bad password': '비밀번호는 20자까지예요',
   // 주간리그 (league_enter)
-  'league closed': '이번 주 주간리그는 쉬어요',
-  'league game': '이번 주 주간리그 종목이 아니에요',
-  'league over': '이번 주 주간리그를 모두 마쳤어요',
+  'league closed': '이번 주 카지노 주간리그는 쉬어요',
+  'league game': '이번 주 카지노 주간리그 종목이 아니에요',
+  'league over': '이번 주 카지노 주간리그를 모두 마쳤어요',
 };
 
 export class RoomError extends Error {}
