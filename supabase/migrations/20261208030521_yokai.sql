@@ -359,7 +359,7 @@ revoke all on function public._cat_progress_yokai(uuid) from public, anon, authe
 -- 156_war.sql 의 목록에 'yokai' 를 더한다 (shared/characters.js CHARACTER_GAMES 와 같게)
 create or replace function public._character_games() returns text[]
 language sql immutable as $$
-  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','walk','bubble','war','dodge','yokai']::text[]
+  select array['tank','race','volleyball','survival','defense','charge','finger','village','twelve','card','ace','walk','bubble','war','dodge','siege','yokai']::text[]
 $$;
 revoke all on function public._character_games() from public, anon, authenticated;
 
@@ -375,7 +375,7 @@ language sql immutable as $$
     ('card', array['card'], 12), ('pang', array['pang'], 13), ('ace', array['ace'], 14), ('block', array['block'], 15),
     ('swipe', array['swipe'], 16), ('fruit', array['fruit'], 17), ('box', array['box'], 18), ('traffic', array['traffic'], 19),
     ('wall', array['wall'], 20), ('walk', array['walk'], 21), ('bubble', array['bubble'], 22), ('war', array['war'], 23),
-    ('dungeon', array['dungeon'], 24), ('dodge', array['dodge'], 25), ('yokai', array['yokai'], 26)
+    ('dungeon', array['dungeon'], 24), ('dodge', array['dodge'], 25), ('siege', array['siege'], 26), ('yokai', array['yokai'], 27)
   ) as t(id, plays, ord)
 $$;
 revoke all on function public._weekend_games() from public, anon, authenticated;

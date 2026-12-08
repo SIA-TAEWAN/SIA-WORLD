@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#4aa8ff" />
+    <!-- HAPPY WORLD 앱(PWA): 로비와 같은 manifest·아이콘·서비스 워커. vite-ignore = Vite 가 건드리지 않고 그대로 둔다 -->
+    <link rel="manifest" href="../../manifest.webmanifest" vite-ignore />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" vite-ignore />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js" vite-ignore></script>
+    <meta name="description" content="십이지 영웅을 불러 요괴 성과 상대 성을 무너뜨리는 가로 화면 공성 대전" />
+    <title>시아공성전</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏯</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="boot" class="boot">불러오는 중…</div>
+    <div id="main" class="hidden">
+      <!-- 메인 -->
+      <section id="home" class="screen">
+        <div class="topbar">
+          <a class="back" id="worldLink" href="../../index.html">← HAPPY WORLD</a><span class="spacer"></span>
+          <span class="pill" id="hCoins" title="엽전"></span><span class="pill" id="hStars" title="모은 별"></span><span class="pill" id="hTier" title="대전 등급"></span>
+          <button class="iconbtn" id="hSound" type="button" aria-label="소리 설정" title="소리 설정">⚙️</button>
+        </div>
+        <div class="homewrap">
+          <div class="homeart" aria-hidden="true">
+            <img id="hArtA" alt="" /><span class="vsmark">VS</span><img id="hArtB" alt="" />
+          </div>
+          <div class="titlecol">
+            <div class="logo">시아공성전</div>
+            <div class="sub">십이지 영웅을 불러 성을 무너뜨려라!</div>
+            <div class="menu">
+              <button class="btn primary big" id="soloBtn" type="button">🏯 혼자하기 <small id="soloNote"></small></button>
+              <button class="btn wide" id="pvpBtn" type="button"><span>⚔️ 1:1 대전</span><small id="pvpNote">빠른 대전 · 친구 · AI 연습</small></button>
+              <div class="row">
+                <button class="btn" id="heroBtn" type="button">🦸 영웅</button>
+                <button class="btn" id="codexBtn" type="button">📖 도감</button>
+                <button class="btn" id="rankBtn" type="button">🏆 랭킹</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pendnote hidden" id="pendNote"></div>
+      </section>
+
+      <!-- 혼자하기 지도 -->
+      <section id="map" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="mapBack" type="button">← 메인</button>
+          <h1 class="title">혼자하기</h1><span class="spacer"></span>
+          <span class="pill" id="mStars"></span><span class="pill" id="mCoins"></span>
+        </div>
+        <div class="regions" id="regions"></div>
+      </section>
+
+      <!-- 출전 준비 -->
+      <section id="prep" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="prepBack" type="button">← 돌아가기</button>
+          <h1 class="title" id="prepTitle">출전 준비</h1><span class="spacer"></span><span class="pill" id="pCoins"></span>
+        </div>
+        <div class="prepwrap">
+          <div class="panel deckpanel">
+            <div class="deckhead"><b>덱</b><div class="seg" id="deckTabs"></div></div>
+            <div class="slots" id="deckSlots"></div>
+            <div class="pool" id="pool"></div>
+            <div class="heroinfo" id="heroInfo">덱 칸을 누르고 아래 영웅을 눌러 바꿔요</div>
+          </div>
+          <div class="panel stagepanel">
+            <div id="prepInfo"></div>
+            <button class="btn primary big" id="goBtn" type="button">출전! ▶</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 영웅 -->
+      <section id="heroes" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="heroBack" type="button">← 메인</button>
+          <h1 class="title">영웅</h1><span class="spacer"></span><span class="pill" id="eCoins"></span>
+        </div>
+        <div class="herowrap">
+          <div class="herolist" id="heroList"></div>
+          <div class="panel uppanel">
+            <b class="ptitle">공통 강화 <small>(혼자하기만)</small></b>
+            <div id="upList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 도감 -->
+      <section id="codex" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="codexBack" type="button">← 메인</button>
+          <h1 class="title">도감</h1><span class="spacer"></span>
+          <div class="seg tabs" id="codexTabs"><button type="button" data-tab="hero" class="sel">영웅</button><button type="button" data-tab="foe">요괴</button><button type="button" data-tab="boss">보스</button></div>
+        </div>
+        <div class="codexwrap">
+          <div class="codexgrid" id="codexGrid"></div>
+          <div class="panel codexinfo" id="codexInfo"></div>
+        </div>
+      </section>
+
+      <!-- 1:1 대전 -->
+      <section id="pvp" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="pvpBack" type="button">← 메인</button>
+          <h1 class="title">1:1 대전</h1><span class="spacer"></span><span class="pill" id="vTier"></span>
+        </div>
+        <div class="pvpwrap">
+          <div class="panel pvpcard">
+            <b class="ptitle">⚡ 빠른 대전</b>
+            <p class="hint">점수가 비슷한 사람과 바로 겨뤄요. 대전 랭킹에 들어가요.</p>
+            <button class="btn primary" id="quickBtn" type="button">상대 찾기 ▶</button>
+          </div>
+          <div class="panel pvpcard">
+            <b class="ptitle">🤝 친구와 대전</b>
+            <button class="btn" id="makeRoomBtn" type="button">방 만들기</button>
+            <div class="joinrow"><input id="roomCodeIn" maxlength="16" placeholder="방 코드" autocomplete="off" /><button class="btn small" id="joinRoomBtn" type="button">입장</button></div>
+          </div>
+          <div class="panel pvpcard">
+            <b class="ptitle">🤖 AI 연습</b>
+            <div class="seg" id="aiLevels"><button type="button" data-lv="easy">쉬움</button><button type="button" data-lv="normal" class="sel">보통</button><button type="button" data-lv="hard">어려움</button></div>
+            <button class="btn" id="aiBtn" type="button">연습하기 ▶</button>
+            <p class="hint">기록 · 엽전이 없어요</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 대기실 -->
+      <section id="room" class="screen hidden">
+        <div class="topbar">
+          <button class="back" id="roomLeave" type="button">← 나가기</button>
+          <h1 class="title" id="roomTitle">대기실</h1><span class="spacer"></span><span class="pill" id="roomCodePill"></span>
+        </div>
+        <div class="roomwrap">
+          <div class="seats" id="seats"></div>
+          <div class="panel roomopts">
+            <div class="optrow"><span class="lab">덱</span><div class="seg" id="roomDecks"></div></div>
+            <div class="roomstatus" id="roomStatus"></div>
+            <div class="row2">
+              <button class="btn" id="roomInvite" type="button">🔗 링크로 초대</button>
+              <button class="btn primary" id="roomReady" type="button">준비!</button>
+            </div>
+            <button class="btn hidden" id="roomAi" type="button">🤖 AI 연습으로 하기</button>
+            <div class="emos" id="roomEmos"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 결과 -->
+      <section id="result" class="screen hidden">
+        <div class="resultwrap">
+          <div class="panel big resultcard">
+            <div class="resband" id="resBand"><span id="resTitle"></span><span class="stars" id="resStars"></span></div>
+            <div class="resbody">
+              <div class="rescol">
+                <div class="castles" id="resCastles"></div>
+                <div class="reward" id="resReward"></div>
+              </div>
+              <div class="rescol">
+                <table class="stats" id="resStats"></table>
+              </div>
+            </div>
+            <div class="row2 resbtns">
+              <button class="btn" id="resMain" type="button">🏠 메인으로</button>
+              <button class="btn hidden" id="resNext" type="button">다음 판 ▶</button>
+              <button class="btn primary" id="resAgain" type="button">다시하기 ▶</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 판 -->
+      <section id="battle" class="hidden">
+        <canvas id="field" aria-label="시아공성전 전장 — 1~6 영웅 소환, Q 기운 단지, Space 천둥 북, A D 화면 이동, Esc 멈춤"></canvas>
+        <div class="bhud">
+          <div class="castlebar left"><span class="cname" id="hpLName" data-nobrand></span><div class="hpbar"><i id="hpLFill"></i><b id="hpLNum"></b></div></div>
+          <div class="bmid">
+            <canvas id="minimap" aria-label="미니맵 — 누르면 그곳으로"></canvas>
+            <div class="midrow"><b class="timer" id="timer">3:00</b><div class="bossbar hidden" id="bossBar"><span>보스</span><div class="hpbar"><i id="bossFill"></i></div></div></div>
+          </div>
+          <div class="castlebar right" id="hpR"><span class="cname" id="hpRName" data-nobrand></span><div class="hpbar"><i id="hpRFill"></i><b id="hpRNum"></b></div></div>
+          <div class="bbtns">
+            <button class="iconbtn small" id="speedBtn" type="button" aria-label="빠르기">1×</button>
+            <button class="iconbtn small" id="pauseBtn" type="button" aria-label="멈춤">⏸</button>
+            <button class="btn small surr hidden" id="surrBtn" type="button">🏳️ 항복</button>
+          </div>
+        </div>
+        <div class="emobar hidden" id="emoBar"></div>
+        <div class="emobub l" id="emoL"></div><div class="emobub r" id="emoR"></div>
+        <div class="bottom">
+          <div class="energy">
+            <div class="enum"><b id="energyN">0</b><small id="energyMax">/120</small><span>기운</span></div>
+            <button class="jar" id="jarBtn" type="button" aria-label="기운 단지 키우기 (Q)"><span class="ico"></span><span class="jt"><b id="jarLv">단지 1단계</b><small id="jarCost"></small></span><i class="key">Q</i></button>
+          </div>
+          <div class="cards" id="cards"></div>
+          <button class="drum" id="drumBtn" type="button" aria-label="천둥 북 (Space)"><span class="ring"></span><span class="ico"></span><b>천둥 북</b><small id="drumPct">0%</small><i class="key">␣</i></button>
+        </div>
+        <div class="waitnote hidden" id="waitNote"></div>
+        <div class="banner" id="banner"></div>
+      </section>
+    </div>
+    <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop" role="dialog" aria-modal="true"></div></div>
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

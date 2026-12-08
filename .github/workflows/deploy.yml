@@ -314,6 +314,8 @@ jobs:
           deploy_fn bubble-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아대전 혼자 하기 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/war
           deploy_fn war-finish --project-ref "$PROJECT_REF" --use-api --yes
+          # 시아공성전 혼자하기 · 1:1 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/siege
+          deploy_fn siege-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아탱크 백발백중 · 온라인 판 끝 기록: 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙은 _shared/tank
           deploy_fn tank-finish --project-ref "$PROJECT_REF" --use-api --yes
           # 시아던전 판 기록 조각 (장마다): 방장 화면이 사용자 JWT 로 부른다 (JWT 확인은 켠 채로), 규칙 · 장은 _shared/dungeon
