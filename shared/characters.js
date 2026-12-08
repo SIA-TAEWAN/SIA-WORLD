@@ -1,6 +1,6 @@
 // 십이지 밖의 추가 캐릭터 (지금은 고양이 하나).
 // 카드 게임(맞고·카지노)은 12띠 = 화투 12달이라 shared/zodiac.js 의 ZODIAC(12) 만 쓴다. 여기 캐릭터는 그 밖의 게임에서만 쓴다.
-// 그림은 십이지와 같은 자리: images/zodiac/face/<id>.png · images/zodiac/full/<id>.png
+// 그림은 십이지와 같은 자리: images/zodiac/face/<id>.webp · images/zodiac/full/<id>.webp
 
 /**
  * 고양이: 십이지 경주에 늦어서 빠진 "13번째 대원" (늦잠 자다 금관을 비뚤게 쓰고 달려온 귀족 고양이).
@@ -24,9 +24,9 @@ export const ALL_CHARACTER_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'sna
 export const isCharacterId = (id) => ALL_CHARACTER_IDS.includes(id);
 
 /** 원형 아바타용 얼굴 그림 */
-export const faceUrl = (id) => new URL(`images/zodiac/face/${isCharacterId(id) ? id : 'tiger'}.png`, import.meta.url).href;
+export const faceUrl = (id) => new URL(`images/zodiac/face/${isCharacterId(id) ? id : 'tiger'}.webp`, import.meta.url).href;
 /** 전신 그림 */
-export const fullUrl = (id) => new URL(`images/zodiac/full/${isCharacterId(id) ? id : 'tiger'}.png`, import.meta.url).href;
+export const fullUrl = (id) => new URL(`images/zodiac/full/${isCharacterId(id) ? id : 'tiger'}.webp`, import.meta.url).href;
 
 // ---------- 해피코인으로 열기 (071_characters.sql) ----------
 // 게임마다 따로 연다: 한 게임에서 열어도 다른 게임은 그 게임의 캐릭터 선택 화면에서 따로 연다.

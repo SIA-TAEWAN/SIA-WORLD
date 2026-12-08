@@ -22,6 +22,7 @@ import chest_open  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 ART = ROOT / 'games/tower/public/art'
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-tower.png (scripts/check-webp.mjs 가 확인)
 CARD = ROOT / 'shared/images/card-tower.png'
 
 

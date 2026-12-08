@@ -46,6 +46,7 @@ import { DESC_BOX, DESC_LINE, DESC_MIN, fitDesc } from '../ui/fit';
 /** 글자 외곽선 (art.ts txt 와 같은 색) */
 const INK = css(COLOR.ink);
 import { KIND_COLOR, RARITY_RING, STATUS_COLOR, STATUS_SHORT, drawFoe, drawHero, drawIntent, drawKindGlyph, RES, txt } from './art';
+import { H, W } from './consts';
 
 /** 보스 단계 특성 설명 (요괴를 누르면) */
 const PASSIVE_HELP: Record<string, string> = {
@@ -55,8 +56,7 @@ const PASSIVE_HELP: Record<string, string> = {
   execute: '내 체력 30% 이하면 주는 피해 2배',
 };
 
-export const W = 430;
-export const H = 860;
+export { H, W };
 const CARD_W = 100;
 const CARD_H = 139;
 const HAND_Y = 772;
@@ -189,7 +189,14 @@ export class BattleScene extends Phaser.Scene {
       img(`${d.art}-hit`);
       if (d.boss) sheet(`${d.art}-atk`, BOSS_ATK_FRAME);
     }
-    for (const c of CARDS) img(c.art);
+    // 카드 그림: 이 전투에 나올 수 있는 카드만 (예전에는 CARDS 전체를 전투마다 올렸다).
+    // 전투 중 새로 생기는 카드는 저주(요괴의 curse → 저주 카드)와 복제(pick clone → 손에 있던 카드와 같은 카드)뿐이고,
+    // 흉내(mimic)는 덱에서 낸 카드를 다시 쓸 뿐 카드를 그리지 않는다 (battle.ts). 그래서 덱 + 지금 더미 + 저주 카드면 다 된다.
+    // 혹시 빠져도 카드 그림 자리는 코드 그림으로 그린다 (cardView 의 textures.exists)
+    const cardIds = new Set(run.deck.map((c) => c.id));
+    for (const pile of [b.hand, b.draw, b.discard, b.exhaust]) for (const c of pile) cardIds.add(c.id);
+    for (const c of CARDS) if (c.kind === 'curse') cardIds.add(c.id);
+    for (const id of cardIds) img(cardDef(id).art);
     for (const r of run.relics) img(relicDef(r).art);
     for (const p of POTIONS) img(p.art);
     for (const n of FX_ARTS) img(`fx-${n}`);

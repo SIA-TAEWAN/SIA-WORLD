@@ -3,14 +3,14 @@ import type { ZodiacId } from './game/constants';
 /** HAPPY WORLD 최상위 (games/running/ 에서 두 단계 위) */
 const worldRoot = () => new URL('../../', document.baseURI);
 /** 십이지 전신 그림 (shared/images/zodiac/full) */
-export const zodiacFullUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
+export const zodiacFullUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href;
 /**
  * 공용 옆모습 동작 시트 (shared/images/side, 960×384 · 192px 칸 5×2 · 오른쪽을 본다). 경주 화면의 달리는 캐릭터.
  * 공용 그림이라 복사하지 않고 실행 중에 부른다 (시아산책 · 시아보글 · 시아열두길과 같은 파일)
  */
 export const sideUrl = (id: ZodiacId) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
 /** 십이지 얼굴 그림 (shared/images/zodiac/face) */
-export const zodiacFaceUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+export const zodiacFaceUrl = (id: ZodiacId) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 
 /** 경주 화면 그림 이름 (public/art/<이름>.webp). 장면(scenes/art.ts)과 출발 전 미리 받기(warmRaceArt)가 같이 쓴다 */
 export const ART_FILES = ['track', 'sky', 'stands', 'hurdle', 'banana', 'log', 'mudShort', 'mudLong', 'boost', 'bar', 'marker', 'flag', 'dust', 'splash', 'star', 'spark'] as const;

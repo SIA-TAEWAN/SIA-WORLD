@@ -1,5 +1,6 @@
 // 로비 카드 그림 만들기 (shared/images/card-fruit.png, 640×400).
 // npm run dev 뒤 http://localhost:5311/games/fruit/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음).
+// 저장한 뒤 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-fruit.png — 로비는 같은 이름 .webp 를 받는다 (scripts/check-webp.mjs 가 확인).
 // 하늘 아래 나무 상자에 과일 11종이 쌓여 있고, 위에서 체리가 떨어지는 모습. 과일은 assets/fruits/default 그림 그대로.
 import { COLOR, css } from '../../../shared/theme.js';
 import { drawFruit, loadFruits } from '../src/ui/art.ts';

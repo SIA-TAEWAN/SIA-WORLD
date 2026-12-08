@@ -1,5 +1,6 @@
 // 로비 카드 그림 만들기 (shared/images/card-block.png, 640×400).
 // npm run dev 뒤 http://localhost:5302/games/block/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음).
+// 저장한 뒤 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-block.png — 로비는 같은 이름 .webp 를 받는다 (scripts/check-webp.mjs 가 확인).
 // 시아팡팡 카드처럼: 정령 마당 숲 배경 + 크림 판 안의 밤하늘 보드 + 정령 블록, 위에 끌어 오는 조각 하나.
 import * as SPR from '../../pang/src/game/spirits.js';
 import * as PangScene from '../../pang/src/ui/scene.js';

@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'raw')
 OUT = os.path.join(HERE, '..', 'public', 'art')
 MANIFEST = os.path.join(HERE, '..', 'spritecook-assets.json')
+# 로비 · 게임은 이 PNG 옆의 같은 이름 .webp 를 받는다 → 다시 만들면 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-finger.png (scripts/check-webp.mjs 가 확인)
 CARD_OUT = os.path.join(HERE, '..', '..', '..', 'shared', 'images', 'card-finger.png')
 FIT = 0.97
 GAP = 4

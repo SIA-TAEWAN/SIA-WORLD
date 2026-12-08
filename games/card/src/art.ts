@@ -59,9 +59,16 @@ export const ART_FILES: ReadonlySet<string> = new Set<string>([
 /**
  * webp 로 바꾼 그림 (큰 배경·장면·틀 — PNG 보다 4~10배 작다). 나머지는 PNG 그대로:
  * 작은 아이콘·요괴·시트는 webp 로 줄지 않고, 시아던전·시아마을(열린)·openvillage 서버 데이터가 이 폴더의 b-*-hit · e-* PNG 를 직접 쓴다.
+ * 큰 일반 요괴(384×384, 약 100KB) 13장은 webp (약 4배 작다) — 다른 게임이 PNG 로 가져다 쓰는 것은 빼고:
+ * e-wisp-hit · e-club-hit (시아던전 assets.ts), e-acorn · e-lynx · e-firecart · e-catfish · e-ferryman · e-bomber · e-fox-elite
+ * (열린마을 ui/art.ts · supabase/functions/_shared/openvillage/data.ts) 는 PNG 그대로 둔다.
  */
 const WEBP_RE = /^(bg|ev|ending|finale|tile)-/;
-const WEBP_NAMES: ReadonlySet<string> = new Set(['story-4', 'shop', 'forge', 'card-frame', 'map-nodes', 'intent']);
+const WEBP_NAMES: ReadonlySet<string> = new Set([
+  'story-4', 'shop', 'forge', 'card-frame', 'map-nodes', 'intent',
+  ...['water', 'skeleton', 'fox', 'bamboo', 'spirit', 'imp'].flatMap((e) => [`e-${e}`, `e-${e}-hit`]),
+  'e-wisp',
+]);
 export const artExt = (name: string) => (WEBP_RE.test(name) || WEBP_NAMES.has(name) ? 'webp' : 'png');
 
 export const hasArt = (name: string | null | undefined): name is string => !!name && ART_FILES.has(name);

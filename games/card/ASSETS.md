@@ -49,7 +49,7 @@
 
 - **전투 배경** `bg-bamboo|field|palace|underworld|abyss` (840×960): 핑거 지역 그림(작은 섬 모양)을 공용 지역 배경 `shared/images/regions/*.webp` (1920×960) 의 가운데를 세로로 잘라 PNG 로 바꿈 — 대나무숲 r03 · 들판 r02 · 궁궐 r09 · 저승 b12 · 숨은 4막 '어둠의 끝' b06(오른쪽 굴·물웅덩이 쪽, 전에는 저승 그림을 같이 씀). 화면은 위 580 에 꽉 채운다.
 - **이야기 장면** `ev-<사건>` (720×400): 같은 지역 배경의 위 82% 를 1.8:1 로 잘라 줄임 — 장승 r01 · 주막 r11 · 우물 속 목소리 b05 · 떠돌이 화가 r05 · 서낭당 r04 · 산삼 밭 r06 · 무당의 굿 r12 · 탁발승 r09 · 저승 문지기 b12. 도깨비 씨름 = 열두길 `finale-3`, 갈림길의 여우 = `story-4`, 대장간 = `forge` 그대로. 안 쓰게 된 `story-1~3` 은 뺐다.
-- **파일 형식** (12-08 속도 개선): 큰 그림 `bg-*` · `ev-*` · `ending-*` · `finale-*` · `tile-*` · `story-4` · `shop` · `forge` · `card-frame` · `map-nodes` · `intent` 는 같은 크기의 `.webp` (quality 88, 약 8.0MB → 1.7MB). 나머지는 PNG (작은 그림은 webp 로 줄지 않고, `b-*-hit` · `e-*` 일부는 시아던전 · 열린마을이 PNG 로 가져다 씀). 확장자는 `src/art.ts` `artExt`.
+- **파일 형식** (12-08 속도 개선): 큰 그림 `bg-*` · `ev-*` · `ending-*` · `finale-*` · `tile-*` · `story-4` · `shop` · `forge` · `card-frame` · `map-nodes` · `intent` 는 같은 크기의 `.webp` (quality 88, 약 8.0MB → 1.7MB). 나머지는 PNG (작은 그림은 webp 로 줄지 않고, `b-*-hit` · `e-*` 일부는 시아던전 · 열린마을이 PNG 로 가져다 씀). 큰 일반 요괴 13장 `e-water|skeleton|fox|bamboo|spirit|imp` (+ `-hit`) · `e-wisp` 도 webp (quality 88, 약 1.38MB → 0.31MB); `e-wisp-hit` · `e-club-hit` (시아던전) 와 열린마을이 쓰는 `e-acorn|lynx|firecart|catfish|ferryman|bomber` · `e-fox-elite` 는 PNG 그대로. 확장자는 `src/art.ts` `artExt`.
 - **영웅 전용2 카드** = 핑거 컷인 `cut-<영웅>` (전용1 은 `ic-u-<영웅>` 그대로) — 두 장이 같은 그림이던 것.
 - **저승 원귀** (`spirit3`, 사나운 판 포함) = 열두길 `e-shade` (전에는 궁궐 원혼 `e-spirit` 과 같은 그림).
 - **날쌘 물약** `ic-pot-swift` = 기력 물약 `ic-mp` 의 물빛을 연두로 바꾼 것 (전에는 흰 유리 풍경 `ic-acc-speed` 라 흰 상점 칸에서 하얀 덩어리로 보였다; 부적·카드의 `ic-acc-speed` 는 그대로).

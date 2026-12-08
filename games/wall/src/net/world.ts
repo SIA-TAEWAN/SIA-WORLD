@@ -116,7 +116,7 @@ export function loadRankIcons(): Promise<RankIconModule> {
 }
 
 /** 십이지 그림 (shared/images/zodiac): 얼굴(원형 아바타용) · 전신 */
-export const zodiacFace = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, root()).href;
-export const zodiacFull = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, root()).href;
+export const zodiacFace = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, root()).href;
+export const zodiacFull = (id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, root()).href;
 /** 공용 옆모습 동작 시트 (shared/images/side/<id>.png, 960×384 · 192px 칸 5×2 · 오른쪽을 본다) — 걸어 다니는 주민 */
 export const zodiacSide = (id: string) => new URL(`shared/images/side/${id}.png`, root()).href;

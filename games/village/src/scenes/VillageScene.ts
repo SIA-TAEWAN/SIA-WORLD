@@ -5,7 +5,7 @@ import type { ResidentId } from '../data/residents';
 import { canHarvest, feasting, isFull, isRipe, ripenSec, landRect, pavilionRange, placeError, ratePct, recipeAt, storageCap, stored, workplace, type Building, type VillageState } from '../game/rules';
 import { COLOR, FONT, MATGO, css } from '../theme';
 import { faceLeft, stepWalk } from './walk';
-import { ART_FILES, BUBBLE, CELL, GLOWS, RISE, bubbleKey, flipOf, makeTextures, pickNature, ripeKey, texKey, texSize, viewKey } from './art';
+import { ART_FILES, ART_SET, BUBBLE, CELL, GLOWS, RISE, artFileUrl, bubbleKey, flipOf, makeFallback, makeTextures, pickNature, ripeKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
 
 /**
@@ -44,6 +44,8 @@ export interface SceneData {
   sideUrl(id: string): string;
   /** 그림 파일 이름 → 불러올 주소 (미리 받은 blob 주소. 없는 이름은 public/art/<이름>.png) */
   artUrls?: ReadonlyMap<string, string>;
+  /** 장면을 띄우기 전에 읽을 그림 (artKeysFor: 땅 · 자연물 · 지금 마을의 건물). 없으면 전부. 나머지는 장면이 뜬 뒤 뒤에서 받는다 */
+  artKeys?: readonly string[];
   /** 그림 불러오기 진행 (0 ~ 1) */
   onProgress?(p: number): void;
   /** 장면이 그림을 다 읽고 만들어졌다 (미리 받은 blob 주소를 풀고 불러오는 중 표시를 걷는다) */
@@ -176,6 +178,15 @@ export class VillageScene extends Phaser.Scene {
   /** 그림 파일로 불러온 텍스처 이름 */
   private files = new Set<string>();
   private artUrls?: ReadonlyMap<string, string>;
+  private artKeys?: readonly string[];
+  /** 뒤에서 받는 그림: 급한 것(지금 화면에 쓰는 것 — 코드 그림으로 대신 보이는 중) · 차례로 받을 나머지 · 받는 중 · 못 받은 것 */
+  private artHot: string[] = [];
+  private artCold: string[] = [];
+  private artBusy = new Set<string>();
+  private artFailed = new Set<string>();
+  /** 그림 하나가 들어오거나 실패할 때마다 (ensureArt 의 기다림) */
+  private artWaiters = new Set<() => void>();
+  private artGone = false;
   private onProgress?: (p: number) => void;
   private onReady?: () => void;
   /** 하늘 색 (마을 전체에 곱하기로 덮는다) · 등불의 세기 */
@@ -219,6 +230,7 @@ export class VillageScene extends Phaser.Scene {
     this.zodiacUrl = data.zodiacUrl;
     this.sideUrl = data.sideUrl;
     this.artUrls = data.artUrls;
+    this.artKeys = data.artKeys;
     this.onProgress = data.onProgress;
     this.onReady = data.onReady;
   }
@@ -227,9 +239,10 @@ export class VillageScene extends Phaser.Scene {
     const base = `${import.meta.env.BASE_URL}art/`;
     this.load.on('filecomplete', (key: string) => this.files.add(key));
     // 못 불러온 그림은 코드 그림으로 채운다 (makeTextures)
-    this.load.on('loaderror', () => undefined);
+    // 처음에 못 받은 건물 그림은 다시 묻지 않는다 (예전처럼 코드 그림. 뒤에서 받기 · artKey 가 거른다)
+    this.load.on('loaderror', (file: Phaser.Loader.File) => void (ART_SET.has(file.key) && this.artFailed.add(file.key)));
     if (this.onProgress) this.load.on('progress', this.onProgress);
-    for (const k of ART_FILES) this.load.image(k, this.artUrls?.get(k) ?? `${base}${k}.png`);
+    for (const k of this.artKeys ?? ART_FILES) this.load.image(k, this.artUrls?.get(k) ?? `${base}${k}.png`);
   }
 
   create() {
@@ -260,7 +273,8 @@ export class VillageScene extends Phaser.Scene {
     this.lockSigns = this.add.container(0, 0).setDepth(-7);
     this.trees = this.add.container(0, 0).setDepth(-5);
     this.ghostTile = this.add.graphics();
-    this.ghostImg = this.add.image(0, 0, texKey('paddy', 1)).setOrigin(0, 1).setAlpha(0.8);
+    // 그림은 놓기 시작할 때 고른다 (startPlacing). 처음엔 늘 있는 공사 자리 그림 (아직 안 받은 건물 그림을 부르지 않게)
+    this.ghostImg = this.add.image(0, 0, 'site-1').setOrigin(0, 1).setAlpha(0.8);
     this.ghost = this.add.container(0, 0, [this.ghostImg, this.ghostTile]).setDepth(50000).setVisible(false);
     this.input.addPointer(2);
     this.input.on('pointerdown', this.onDown, this);
@@ -271,6 +285,120 @@ export class VillageScene extends Phaser.Scene {
     this.fit();
     this.refresh();
     this.onReady?.();
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
+      this.artGone = true;
+      this.artWaiters.clear();
+    });
+    // 마을에 없는 건물 그림(짓기 목록 · 기념물 · 다른 마을)은 첫 화면이 그려진 뒤 차례로 받는다
+    this.time.delayedCall(1500, () => {
+      for (const k of ART_FILES) if (!this.hasArt(k) && !this.artFailed.has(k) && !this.artBusy.has(k) && !this.artHot.includes(k)) this.artCold.push(k);
+      this.pumpArt();
+    });
+  }
+
+  // ───────────────────────── 나눠 받는 그림 ─────────────────────────
+
+  /** 그림 파일을 받아 텍스처가 됐다 */
+  hasArt(key: string): boolean {
+    return this.files.has(key) && this.textures.exists(key);
+  }
+
+  /**
+   * 텍스처 이름 key 대신 지금 쓸 이름. 그림 파일이 있는데 아직 받지 않았으면 코드 그림을 fb:<key> 에 만들어 그것을 주고, 그 그림을 먼저 받게 한다
+   * (받으면 swapArt 가 fb:<key> 를 쓰는 그림을 key 로 바꾼다). 못 불러온 그림은 계속 코드 그림 (예전과 같다)
+   */
+  artKey(key: string): string {
+    if (!ART_SET.has(key) || this.textures.exists(key)) return key;
+    const fb = `fb:${key}`;
+    if (!this.textures.exists(fb) && !makeFallback(this, key, fb)) return key;
+    this.wantArt([key]);
+    return fb;
+  }
+
+  /** 이 그림들을 먼저 받는다 (지금 받는 중 · 이미 받은 것 · 못 받은 것은 그대로) */
+  wantArt(keys: readonly string[]) {
+    const add = keys.filter((k) => ART_SET.has(k) && !this.textures.exists(k) && !this.artFailed.has(k) && !this.artBusy.has(k));
+    if (!add.length) return;
+    const set = new Set(add);
+    this.artHot = [...add, ...this.artHot.filter((k) => !set.has(k))];
+    this.artCold = this.artCold.filter((k) => !set.has(k));
+    this.pumpArt();
+  }
+
+  /** 이 그림들이 들어올 때까지 (늦어도 ms) 기다린다. 다른 마을을 보여 주기 전에 */
+  ensureArt(keys: readonly string[], ms: number): Promise<void> {
+    const want = keys.filter((k) => ART_SET.has(k));
+    this.wantArt(want);
+    const done = () => this.artGone || want.every((k) => this.textures.exists(k) || this.artFailed.has(k));
+    if (done()) return Promise.resolve();
+    return new Promise((ok) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.artWaiters.delete(check);
+        ok();
+      };
+      const check = () => void (done() && finish());
+      const timer = setTimeout(finish, ms);
+      this.artWaiters.add(check);
+    });
+  }
+
+  /** 급한 것부터 받는다. 한꺼번에 급한 것은 6장까지, 차례로 받을 나머지는 2장까지 (첫 화면 · 손으로 하는 일의 회선을 덜 차지하게) */
+  private pumpArt() {
+    while (!this.artGone) {
+      const hot = this.artHot.length > 0;
+      if (this.artBusy.size >= (hot ? 6 : 2)) return;
+      const key = hot ? this.artHot.shift() : this.artCold.shift();
+      if (key === undefined) return;
+      if (this.textures.exists(key) || this.artFailed.has(key) || this.artBusy.has(key)) continue;
+      this.loadArt(key);
+    }
+  }
+
+  private loadArt(key: string) {
+    this.artBusy.add(key);
+    const img = new Image();
+    img.decoding = 'async';
+    const loaded = new Promise<void>((ok, no) => {
+      img.onload = () => ok();
+      img.onerror = () => no(new Error(key));
+    });
+    img.src = artFileUrl(key);
+    // decode: 텍스처로 올리기 전에 풀어 둔다 (그리는 프레임이 덜 걸린다)
+    void loaded
+      .then(() => (typeof img.decode === 'function' ? img.decode().catch(() => undefined) : undefined))
+      .then(
+        () => {
+          if (this.artGone) return;
+          if (!this.textures.exists(key)) {
+            this.textures.addImage(key, img);
+            this.files.add(key);
+          }
+          this.swapArt(key);
+        },
+        () => void this.artFailed.add(key),
+      )
+      .finally(() => {
+        this.artBusy.delete(key);
+        if (this.artGone) return;
+        for (const w of [...this.artWaiters]) w();
+        this.pumpArt();
+      });
+  }
+
+  /** 코드 그림(fb:<key>)으로 대신 보이던 그림을 받은 그림으로 바꾼다. 보이는 크기 · 원점 · 뒤집기는 그대로 (둘 다 같은 칸에 setDisplaySize 로 맞춘 그림) */
+  private swapArt(key: string) {
+    const fb = `fb:${key}`;
+    if (!this.textures.exists(fb)) return;
+    const swap = (img: Phaser.GameObjects.Image) => {
+      if (img.texture.key !== fb) return;
+      const w = img.displayWidth;
+      const h = img.displayHeight;
+      img.setTexture(key).setDisplaySize(w, h);
+    };
+    for (const v of this.views.values()) swap(v.img);
+    if (this.ghostImg) swap(this.ghostImg);
+    this.textures.remove(fb);
   }
 
   // ───────────────────────── 밖에서 부르는 것 ─────────────────────────
@@ -644,7 +772,7 @@ export class VillageScene extends Phaser.Scene {
     this.place = { type, movingId, x, y, ok: false };
     const d = BUILDING[type];
     const sz = texSize(d.w, d.h);
-    this.ghostImg.setTexture(viewKey(type, lookOf(moving?.level ?? 1), moving?.dir)).setDisplaySize(sz.w, sz.h).setFlipX(flipOf(type, moving?.dir)).setPosition(0, d.h * CELL);
+    this.ghostImg.setTexture(this.artKey(viewKey(type, lookOf(moving?.level ?? 1), moving?.dir))).setDisplaySize(sz.w, sz.h).setFlipX(flipOf(type, moving?.dir)).setPosition(0, d.h * CELL);
     this.ghost.setVisible(true);
     this.gridHint.setVisible(true);
     if (movingId) this.views.get(movingId)?.box.setAlpha(0.25);
@@ -839,7 +967,8 @@ export class VillageScene extends Phaser.Scene {
     const sig = `${b.type}|${b.level}|${b.x}|${b.y}|${b.state}|${b.dir ?? 0}`;
     let v = this.views.get(b.id);
     if (!v) {
-      const img = this.add.image(0, d.h * CELL, texKey(b.type, 1)).setOrigin(0, 1);
+      // 그림은 아래에서 바로 정한다 (늘 있는 공사 자리 그림으로 만들어 둔다 — 안 쓸 모습의 그림을 부르지 않게)
+      const img = this.add.image(0, d.h * CELL, `site-${d.w}`).setOrigin(0, 1);
       const bar = this.add.graphics();
       const label = this.add.text((d.w * CELL) / 2, d.h * CELL - 30, '', { fontFamily: FONT, fontSize: '22px', color: css(COLOR.white), stroke: css(COLOR.outline), strokeThickness: 5 }).setOrigin(0.5, 1).setResolution(2);
       // 레벨: 오른쪽 아래 귀퉁이의 작은 동그라미 (그림을 덜 가리게)
@@ -856,7 +985,7 @@ export class VillageScene extends Phaser.Scene {
     if (v.sig === sig) return;
     v.sig = sig;
     const sz = texSize(d.w, d.h);
-    v.img.setTexture(b.state === 'building' ? `site-${d.w}` : viewKey(b.type, lookOf(b.level), b.dir)).setDisplaySize(sz.w, sz.h).setFlipX(b.state !== 'building' && flipOf(b.type, b.dir));
+    v.img.setTexture(b.state === 'building' ? `site-${d.w}` : this.artKey(viewKey(b.type, lookOf(b.level), b.dir))).setDisplaySize(sz.w, sz.h).setFlipX(b.state !== 'building' && flipOf(b.type, b.dir));
     // 길은 바닥에 깔린다 (다른 것보다 늘 아래)
     v.box.setPosition(b.x * CELL, b.y * CELL).setDepth(d.kind === 'road' ? 1 + b.y : (b.y + d.h) * CELL);
     v.bubble.setPosition((b.x + d.w / 2) * CELL, b.y * CELL + 18).setDepth(40000 + b.y);
@@ -955,7 +1084,8 @@ export class VillageScene extends Phaser.Scene {
       v.boost.setVisible(b.state === 'done' && !!d.product && (ratePct(s, b) > 0 || feasting(s, now)));
       // 익는 건물(수박밭): 익으면 큰 수박 그림으로
       if (ripenSec(b.type) > 0 && b.state === 'done') {
-        const key = isRipe(b, now) ? ripeKey(b.type, lookOf(b.level)) : viewKey(b.type, lookOf(b.level));
+        const raw = isRipe(b, now) ? ripeKey(b.type, lookOf(b.level)) : viewKey(b.type, lookOf(b.level));
+        const key = this.artKey(raw);
         if (v.img.texture.key !== key && this.textures.exists(key)) {
           const sz = texSize(d.w, d.h);
           v.img.setTexture(key).setDisplaySize(sz.w, sz.h);

@@ -1,5 +1,6 @@
 // 로비 카드 그림 만들기 (shared/images/card-traffic.png, 640×400).
 // npm run dev 뒤 http://localhost:5306/games/traffic/scripts/card.html 을 열고 캔버스를 PNG 로 저장한다 (Playwright 로 찍음, 제목이 'ready' 가 되면).
+// 저장한 뒤 저장소 맨 위에서 python scripts/make-webp.py shared/images/card-traffic.png — 로비는 같은 이름 .webp 를 받는다 (scripts/check-webp.mjs 가 확인).
 // 시아상자 카드처럼: 마을 마당 흙길 위 크림 판 안에 꽉 막힌 친구 줄들, 그 사이로 호랑이 줄이 오른쪽 길로 걸어 나가는 모습 (열두길 대원 시트).
 import { COLOR, css } from '../../../shared/theme.js';
 import { parseLevel } from '../src/rules.ts';

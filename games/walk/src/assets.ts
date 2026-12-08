@@ -91,8 +91,8 @@ export const preload = (urls: (string | null)[]) => urls.forEach(u => img(u));
 
 /** HAPPY WORLD 공용 그림 (shared/images, 실행 중 주소 — 로비와 같은 파일) */
 const worldRoot = () => new URL('../../', document.baseURI);
-export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.png`, worldRoot()).href;
-export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.png`, worldRoot()).href;
+export const fullUrl = (id: string) => new URL(`shared/images/zodiac/full/${id}.webp`, worldRoot()).href;
+export const faceUrl = (id: string) => new URL(`shared/images/zodiac/face/${id}.webp`, worldRoot()).href;
 /** 옆모습 동작 시트 (960×384, 192px 칸 5×2, 오른쪽 보기 — 시아보글 · 시아대전과 같은 그림, `hero.ts` 의 FRAME) */
 export const sideUrl = (id: string) => new URL(`shared/images/side/${id}.png`, worldRoot()).href;
 /** 지역 배경 r01~r12 (1920×960, 좌우가 이어짐, 아래 약 20% 는 땅 색 띠 — `regions.ts` 의 horizon 에서 자른다) */
