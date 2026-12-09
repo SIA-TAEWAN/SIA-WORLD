@@ -1390,8 +1390,18 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private async animateEvents(ev: SimEvent[]) {
-    for (const e of ev) {
+    for (const [i, e] of ev.entries()) {
       switch (e.e) {
+        case 'draw': {
+          // 무한 부채: 뽑는 카드마다 방어가 붙는 것을 한 장씩 보여준다 (다른 뽑기는 지금처럼 연출 없이 끝에 손패를 다시 그림)
+          const nx = ev[i + 1];
+          if (nx && nx.e === 'block' && nx.to === 'hero' && nx.n > 0) {
+            this.hooks.sfx('deal');
+            this.flyDraw();
+            await this.wait(170);
+          }
+          break;
+        }
         case 'play': {
           this.hooks.sfx('deal');
           const d = cardDef(e.id);
@@ -1463,7 +1473,11 @@ export class BattleScene extends Phaser.Scene {
             this.drawHeroBar();
             if (e.n > 0) {
               this.spawnFx('fx-shield', W / 2, HERO_Y, 120);
-              this.float(W / 2 - 60, HERO_Y + 40, `방어 +${e.n}`, COLOR.teamA);
+              // 카드를 뽑아 얻은 방어(무한 부채)는 글자가 겹치지 않게 짧게 띄우고 다음 장까지 기다린다
+              if (ev[i - 1]?.e === 'draw') {
+                this.float(W / 2 - 60, HERO_Y + 40, `방어 +${e.n}`, COLOR.teamA, 420);
+                await this.wait(160);
+              } else this.float(W / 2 - 60, HERO_Y + 40, `방어 +${e.n}`, COLOR.teamA);
             } else this.float(W / 2 - 60, HERO_Y + 40, '방어 0', COLOR.teamA);
           } else {
             const d = this.disp.foes.get(e.to);
@@ -1820,9 +1834,20 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: o, x: side ? o.x + 8 : o.x, y: side ? y : y + 6, duration: 50, yoyo: true, repeat: 2, onComplete: () => o.setY(y) });
   }
 
-  private float(x: number, y: number, s: string, color: number) {
+  private float(x: number, y: number, s: string, color: number, duration = 800) {
     const t = txt(this, x, y, s, 22, color, 5).setDepth(45);
-    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 800, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+  }
+
+  /** 뽑을 더미에서 손패 쪽으로 카드 한 장이 날아가는 연출 (무한 부채) */
+  private flyDraw() {
+    const g = this.add.graphics().setDepth(44);
+    g.fillStyle(COLOR.primary, 1);
+    g.lineStyle(3, COLOR.outline, 1);
+    g.fillRoundedRect(-17, -24, 34, 48, 6);
+    g.strokeRoundedRect(-17, -24, 34, 48, 6);
+    g.setPosition(124, ROW_Y);
+    this.tweens.add({ targets: g, x: W / 2, y: HAND_Y - 60, alpha: 0.2, duration: 220, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
   }
 
   private speech(x: number, y: number, s: string) {
