@@ -77,6 +77,8 @@ export class GameScene extends Phaser.Scene {
   private shown: number[] = [];
   private hero!: Phaser.GameObjects.Container;
   private heroParts: Phaser.GameObjects.Sprite[] = [];
+  /** 조금 늦게 띄울 이펙트 (남은 게임 시간 초) */
+  private later: { t: number; go: () => void }[] = [];
   private shadow!: Phaser.GameObjects.Ellipse;
   private foes = new Map<number, Phaser.GameObjects.Sprite>();
   private projs = new Map<number, Phaser.GameObjects.Image>();
@@ -111,6 +113,7 @@ export class GameScene extends Phaser.Scene {
     this.heroParts = [];
     this.slash = null;
     this.puffs = [];
+    this.later = [];
   }
 
   /** 캐릭터 외형이 바뀌었다 (메뉴의 외형 바꾸기) */
@@ -564,6 +567,7 @@ export class GameScene extends Phaser.Scene {
   private draw(dt: number) {
     const s = this.run;
     const p = s.p;
+    if (this.later.length) this.later = this.later.filter(l => (l.t -= dt) > 0 || (l.go(), false));
     // 캐릭터
     this.hero.setPosition(Math.round(p.x), Math.round(p.y + 3));
     this.hero.setDepth(p.y);
@@ -958,15 +962,30 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** pixelfx 칼 휘두르기 (보는 쪽으로 돌린다). 그림이 아직 없으면 false */
+  /**
+   * pixelfx 칼 휘두르기 — 이펙트의 호가 캐릭터 그림의 칼끝이 지나가는 길 위에 오게 놓는다 (주인 2026-12-09 "칼 끝쪽에").
+   * 칼 레이어(public/art/char/sword_*.png · swordBack_*.png) 공격 칸 5 → 6 → 7 의 칼끝이 발에서 (월드 px):
+   *   아래 (9.5,-34.5) → (9,0.5) → (-1.5,-4.5) · 왼쪽 (-9.5,-35) → (-22.5,-14) → (-16.5,-1.5)
+   *   오른쪽 (9,-35) → (22,-14) → (16,-1.5) · 위 (-9.5,-35.5) → (12.5,-34) → (17,-15.5)
+   * 베기(slash) 호의 세 점 (10,-53) · (38,-32) · 끝 반짝임 (32,-16) 을 이 세 칼끝에 맞춘 배율 · 각도 · 자리 (최소제곱).
+   * 큰 베기(cleave)는 땅을 내리찍는 그림이라 기울이지 않고, 땅 불꽃이 칼이 내려오는 앞쪽 땅에 오게 놓는다 (아래를 볼 때는 얼굴을 가려 베기를 쓴다).
+   * 칼이 내려오기 시작하는 칸 6 에 맞춰 늦게 띄운다. 그림이 아직 없으면 false
+   */
   private swingFx(face: number, big: boolean): boolean {
+    if (!this.textures.exists('pfx-slash') || !this.textures.exists('pfx-cleave')) return false;
     const p = this.run.p;
-    const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][face];
-    const angle = fy > 0 ? Math.PI / 2 : fy < 0 ? -Math.PI / 2 : 0;
-    // 효과의 기준점(칼자루 쪽)을 몸 뒤쪽에 두어 칼끝 호가 앞을 덮게
-    const x = p.x - fx * 6;
-    const y = p.y - BODY_UP - fy * 6 + (fy === 0 ? 8 : 0);
-    return !!phaserFx(this, big ? 'cleave' : 'slash', x, y, { scale: big ? 0.5 : 0.45, flip: fx < 0, angle: fy === 0 ? 0 : angle, depth: PFX_DEPTH });
+    const dur = p.swing?.dur ?? 0.26;
+    type Pose = [name: 'slash' | 'cleave', x: number, y: number, scale: number, angle: number, flip: boolean];
+    // 얼굴 방향 0 아래 · 1 왼쪽 · 2 오른쪽 · 3 위
+    const SLASH: Pose[] = [['slash', -29.3, -15, 0.82, 0.96, false], ['slash', 11.7, 1, 0.76, -0.32, true], ['slash', -11.7, 1, 0.76, 0.32, false], ['slash', 0.4, 3.1, 0.75, -0.47, false]];
+    const CLEAVE: Pose[] = [SLASH[0], ['cleave', -8.2, -2, 0.51, 0, true], ['cleave', 8.2, -2, 0.51, 0, false], ['cleave', -0.7, -13.8, 0.5, 0, false]];
+    const [name, x, y, scale, angle, flip] = (big ? CLEAVE : SLASH)[face];
+    // 베기는 15fps 1칸째에 호가 반쯤, 2칸째에 끝까지 그려진다 → 칸 6 이 보일 때 시작. 큰 베기는 4칸째(0.27초)에 땅을 친다 → 칸 7 에 맞춘다
+    const delay = name === 'slash' ? dur * 0.25 : Math.max(0, dur * 0.67 - 0.27);
+    const go = () => { phaserFx(this, name, p.x + x, p.y + y, { scale, angle, flip, depth: PFX_DEPTH }); };
+    // 게임 시간으로 센다 (일시정지 · 느려짐과 같이 멈춘다)
+    if (delay > 0.01) this.later.push({ t: delay, go }); else go();
+    return true;
   }
 
   private drawSlash(o: Phaser.GameObjects.Graphics, face: number, big: boolean, k: number) {
