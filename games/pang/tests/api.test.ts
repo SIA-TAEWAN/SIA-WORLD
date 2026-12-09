@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, createLocalApi, createSupabaseApi, LIVES, refill, starsFor, type PangApi } from '../src/net/api';
 import { autoplay } from './autoplay';
 import { LEVELS } from '../../../supabase/functions/_shared/pang/levels.ts';
@@ -59,6 +59,9 @@ describe('테스트 모드 기록', () => {
 });
 
 describe('목숨', () => {
+  // 판 시드는 Math.random — 시드에 따라 2판을 일부러 질 수 없는 판이 드물게 나와 (≈0.3%) 고정한다
+  beforeEach(() => { vi.spyOn(Math, 'random').mockReturnValue(0.123); });
+  afterEach(() => { vi.restoreAllMocks(); });
   it('시작마다 1개 쓰고, 처음 깬 판만 1개 돌려받는다', async () => {
     let t = 0;
     const api = createLocalApi(mem(), 'k', () => t);
