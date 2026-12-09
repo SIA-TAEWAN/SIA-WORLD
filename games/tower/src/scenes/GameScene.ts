@@ -958,16 +958,21 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** pixelfx 칼 휘두르기 (보는 쪽으로 돌린다). 그림이 아직 없으면 false */
+  /**
+   * pixelfx 칼 휘두르기. 그림을 잰 값 (shared/images/pixelfx): 베기 호의 끝(칼끝 반짝임)이 기준점에서 (33, -16), 내려찍기는 (33, -5).
+   * 캐릭터 그림의 칼끝은 휘두르기 끝에 발에서 (21, -11), 들었을 때 (9, -32) 쯤 → 호의 끝이 칼끝에 오도록 기준점 · 배율을 맞춘다 (주인 2026-12-09 "칼 끝쪽에").
+   * 왼쪽은 좌우로 뒤집는다. 그림이 아직 없으면 false
+   */
   private swingFx(face: number, big: boolean): boolean {
     const p = this.run.p;
     const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][face];
-    const name = big ? 'cleave' : 'slash';
-    const scale = big ? 0.5 : 0.45;
-    // 위 · 아래: 몸 한가운데에서 그 방향으로 뻗게 (그림의 발밑 기준점 둘레로 돌리면 호가 왼쪽 위 · 오른쪽 아래로 비껴 갔다 — 주인 2026-12-09)
-    if (fy !== 0) return !!phaserFx(this, name, p.x, p.y - BODY_UP + fy * 4, { scale, aim: fy > 0 ? Math.PI / 2 : -Math.PI / 2, depth: PFX_DEPTH });
-    // 옆: 효과의 기준점(칼자루 쪽)을 몸 뒤쪽에 두어 칼끝 호가 앞을 덮게
-    return !!phaserFx(this, name, p.x - fx * 6, p.y - BODY_UP + 8, { scale, flip: fx < 0, depth: PFX_DEPTH });
+    // 오른쪽을 볼 때 기준점 (몸 한가운데 p.y - BODY_UP 에서)
+    const [ax, ay] = big ? [5, BODY_UP - 8] : [3, BODY_UP - 2];
+    const cx = p.x, cy = p.y - BODY_UP;
+    if (fy === 0) return !!phaserFx(this, big ? 'cleave' : 'slash', cx + fx * ax, cy + ay, { scale: big ? 0.5 : 0.55, flip: fx < 0, depth: PFX_DEPTH });
+    // 위 · 아래: 캐릭터 그림은 몸 오른쪽에서 칼을 위 (12, -34) → 아래 (9, 1) 로 내리긋는다 (위를 볼 때도 같은 쪽) — 그 궤적에 맞춰 기울인다
+    const [bx, by, ang] = big ? [-4, -2.4, 0.82] : [-11, 7.6, 0.47];
+    return !!phaserFx(this, big ? 'cleave' : 'slash', cx + bx, cy + by, { scale: big ? 0.5 : 0.55, angle: ang, depth: PFX_DEPTH });
   }
 
   private drawSlash(o: Phaser.GameObjects.Graphics, face: number, big: boolean, k: number) {
