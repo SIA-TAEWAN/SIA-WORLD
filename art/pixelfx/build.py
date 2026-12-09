@@ -56,6 +56,7 @@ def main(src, only=None):
     os.makedirs(out, exist_ok=True)
     pack_js = os.path.join(root, 'shared', 'pixelfx-pack.js')
     pack = {'fx': {}}
+    if only and only - set(FX): sys.exit(f'FX 에 없는 이름: {sorted(only - set(FX))}')
     if only:
         for m in re.finditer(r'^  (\w+): (\{.*\}),$', open(pack_js, encoding='utf-8').read(), re.M):
             pack['fx'][m.group(1)] = json.loads(m.group(2))
