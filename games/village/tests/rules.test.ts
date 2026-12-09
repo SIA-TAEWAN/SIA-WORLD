@@ -1569,10 +1569,10 @@ describe('8단계: 기념물', () => {
     let n = 0;
     const id = () => `mon-${++n}`;
     const got = (st: Partial<ReturnType<typeof noStats>>) => grantMonuments(s, { ...noStats(), ...st }, T0, id).map((b) => b.type);
-    expect(got({ tower_floor: 49, card_mastery: 4, ace_cleared: 5, pang_cleared: 99, block_best: 9999, swipe_tile: 96, fruit_top: 10, fruit_best: 4999,
+    expect(got({ tower_floor: 49, card_mastery: 1, ace_cleared: 5, pang_cleared: 99, block_best: 9999, swipe_tile: 96, fruit_top: 10, fruit_best: 4999,
       box_cleared: 99, traffic_cleared: 99, nyang_days: 6, walk_cleared: 17, bubble_round: 47, dungeon_chapter: 3 })).toEqual([]);
     expect(got({ tower_floor: 100, fruit_top: 11, war_wins: 1, wall_wins: 10 })).toEqual(['mon_tower50', 'mon_tower100', 'mon_fruit_melon', 'mon_wall1', 'mon_wall10', 'mon_war1']);
-    expect(got({ card_clears: 1, card_mastery: 5, swipe_tile: 768, dungeon_chapter: 8 })).toEqual(['mon_card1', 'mon_card5', 'mon_swipe192', 'mon_swipe768', 'mon_dungeon4', 'mon_dungeon8']);
+    expect(got({ card_clears: 1, card_mastery: 2, swipe_tile: 768, dungeon_chapter: 8 })).toEqual(['mon_card1', 'mon_card5', 'mon_swipe192', 'mon_swipe768', 'mon_dungeon4', 'mon_dungeon8']);
   });
 
   it('열두 지신 문 (099): 해피코인 40 · 마을 레벨 12 · 하나만 · 번영도 60', () => {

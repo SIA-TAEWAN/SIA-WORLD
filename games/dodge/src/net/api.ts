@@ -128,7 +128,7 @@ function normInfo(d: Record<string, unknown>): DodgeInfo {
 // ------------------------------------------------------------------ 서버
 
 interface Pending { run: string; won: boolean; stats: MatchStats }
-const REJECT = ['no run', 'bad ', 'need login', 'game closed'];
+const REJECT = ['no run', 'bad ', 'need login', 'game closed', 'too many'];
 
 class ServerApi implements DodgeApi {
   readonly local = false;
@@ -184,6 +184,7 @@ class ServerApi implements DodgeApi {
     for (let i = 0; i < 3; i++) {
       try { await this.rpc('dodge_pvp_begin', { p_room: room, p_match: match, p_host: host, p_guest: guest }); return 'ok' as const; } catch (e) {
         if (String((e as Error).message).includes('game closed')) return 'closed' as const;
+        if (REJECT.some((x) => String((e as Error).message).includes(x))) break; // 다시 불러도 같은 답 (대기 줄 20개 등)
         await new Promise((res) => setTimeout(res, 1000));
       }
     }

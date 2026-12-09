@@ -53,7 +53,7 @@ export const ACHIEVEMENTS = {
   tower50: { emoji: '🧗', name: '탑 50층', desc: '탑 50층 오르기', title: '구름 위 등반가' },
   tower100: { emoji: '🔮', name: '탑 꼭대기', desc: '탑 100층 오르기', title: '탑의 주인' },
   card1: { emoji: '🃏', name: '첫 클리어', desc: '카드배틀 이야기 모드 한 번 깨기', title: '카드 입문' },
-  card5: { emoji: '🎓', name: '숙련 5단계', desc: '카드배틀 숙련 5단계 깨기', title: '카드 마스터' },
+  card5: { emoji: '🎓', name: '숙련 2단계', desc: '카드배틀 숙련 2단계 깨기', title: '카드 마스터' },
   pang10: { emoji: '💖', name: '팡팡 10판', desc: '팡팡 10스테이지 깨기', title: '팡팡 새싹' },
   pang100: { emoji: '💎', name: '팡팡 100판', desc: '팡팡 100스테이지 깨기', title: '팡팡 고수' },
   pang200: { emoji: '🌈', name: '팡팡 완주', desc: '팡팡 200스테이지 깨기', title: '정령의 친구' },

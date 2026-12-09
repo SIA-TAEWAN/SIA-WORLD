@@ -100,7 +100,7 @@ export const MONUMENTS: MonumentDef[] = [
   { id: 'mon_tower50', game: 'tower', cond: '50층 오르기', stat: 'tower_floor', need: 50 },
   { id: 'mon_tower100', game: 'tower', cond: '100층 오르기 (꼭대기)', stat: 'tower_floor', need: 100 },
   { id: 'mon_card1', game: 'card', cond: '처음으로 끝까지 깨기', stat: 'card_clears', need: 1 },
-  { id: 'mon_card5', game: 'card', cond: '숙련 5단계 깨기', stat: 'card_mastery', need: 5 },
+  { id: 'mon_card5', game: 'card', cond: '숙련 2단계 깨기', stat: 'card_mastery', need: 2 },
   { id: 'mon_ace6', game: 'ace', cond: '아케이드 6스테이지 깨기', stat: 'ace_cleared', need: 6 },
   { id: 'mon_ace12', game: 'ace', cond: '아케이드 12스테이지 모두 깨기', stat: 'ace_cleared', need: 12 },
   { id: 'mon_pang100', game: 'pang', cond: '100스테이지 깨기', stat: 'pang_cleared', need: 100 },
