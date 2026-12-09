@@ -6,9 +6,10 @@
  * 연결이 3초 넘게 끊기면 멈추고 30초 기다린다. 그래도 안 오면 남은 사람의 승리.
  */
 import { CHARS, TICK_HZ, playerDef } from '../game/data.ts';
-import { NO_PAD, createMatch, step, type Match, type MatchSetup, type Pad, type SimEvent } from '../game/sim.ts';
+import { NO_PAD, createMatch, leftOf, step, type Match, type MatchSetup, type Pad, type SimEvent } from '../game/sim.ts';
 import { Input } from './input.ts';
 import { Scene, preloadTeams } from './scene.ts';
+import { yokaiUrl } from '../assets.ts';
 import { applySnap, makeSnap, packPad, unpackPad, type Snap } from '../net/sync.ts';
 import type { SoundModule } from '../net/world.ts';
 
@@ -37,12 +38,22 @@ export interface PlayOpts {
   onEnd(e: EndInfo): void;
   /** 멈춤에서 '그만두기' 눌렀을 때 확인 문구 */
   quitText: string;
+  /** 필살 컷인을 그리지 않는다 (대전 손님이 컷인을 껐을 때 — 멈추는 시간은 방장 설정 그대로) */
+  hideCut?: boolean;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
 const TICK_MS = 1000 / TICK_HZ;
 const LINK_WAIT = 3000;
 const LINK_GIVEUP = 30000;
+/** 방장이 상태를 보내는 간격 (3틱) — 손님 화면은 직전 두 상태 사이를 이 시간 동안 이어 그린다 */
+const SNAP_MS = 3 * TICK_MS;
+/** 한 상태 사이에 이보다 많이 움직였으면(교체 · 공 넘어감 등) 이어 그리지 않고 바로 옮긴다 */
+const LERP_MAX = 150;
+/** 경기 중 뒤로 가기를 막으려고 넣는 기록 표시 */
+const HIST = 'siadodgeMatch';
+/** 휴대폰 조작 한 줄 안내 (멈춤 창 · 설정) */
+export const TOUCH_HINT = '휴대폰: 조이스틱으로 움직이고, 같은 쪽으로 두 번 튕기면 달리기 · 큰 버튼은 공을 들면 던지기, 공이 날아오면 받기, 아니면 숙이기';
 
 export class MatchView {
   readonly m: Match;
@@ -59,13 +70,17 @@ export class MatchView {
   /** 대전 손님 버튼 누른 횟수: 던지기 · 패스 · 받기 · 점프 · 달리기 · 던지기/받기(act) */
   private remoteCounts = [0, 0, 0, 0, 0, 0];
   private myCounts = [0, 0, 0, 0, 0, 0];
-  private actHolding: boolean | null = null;
+  private actLabel = '';
   private lastPadSent = '';
   private lastHeard = performance.now();
   private waitingSince = 0;
   private pendingEv: SimEvent[] = [];
   private snapSeq = 0;
   private lastSnap = -1;
+  /** 손님 화면 이어 그리기: 마지막 상태를 받은 때와 그 직전 선수 · 공 자리 */
+  private ip: { at: number; p: number[][]; b: number[]; key: string } | null = null;
+  /** 화면이 숨겨진 때 (대전: 30초 넘게 비웠다 돌아오면 내가 진 것) */
+  private hiddenAt = 0;
 
   constructor(private o: PlayOpts) {
     this.m = createMatch(o.setup);
@@ -74,6 +89,7 @@ export class MatchView {
     this.scene.myTeam = o.mySide;
     this.scene.mirror = o.mySide === 1;
     this.scene.arena = !!o.arena;
+    this.scene.hideCut = !!o.hideCut;
     this.input = new Input($('play'));
     this.input.vibrate = o.vibrate;
     document.body.classList.add('in-game');
@@ -106,7 +122,10 @@ export class MatchView {
     // 화면을 세로로 돌리거나 탭을 숨기면 혼자 하는 판은 멈춘다
     // (세로 = shared/orientation.js 가 '가로로 돌려주세요' 카드로 덮는 때: 터치 기기 + 세로 화면)
     const upright = () => window.matchMedia('(pointer: coarse)').matches && window.innerHeight > window.innerWidth;
-    const vis = () => { if ((document.hidden || upright()) && o.mode === 'solo' && !this.paused) this.pause(true); };
+    const vis = () => {
+      if (document.hidden) { if (!this.hiddenAt) this.hiddenAt = performance.now(); } else this.backFromHidden();
+      if ((document.hidden || upright()) && o.mode === 'solo' && !this.paused) this.pause(true);
+    };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('resize', vis);
     window.addEventListener('orientationchange', vis);
@@ -114,6 +133,18 @@ export class MatchView {
       document.removeEventListener('visibilitychange', vis);
       window.removeEventListener('resize', vis);
       window.removeEventListener('orientationchange', vis);
+    });
+    // 경기 중 뒤로 가기(아이폰 왼쪽 끝 쓸기 · 안드로이드 뒤로) = 멈춤 창. 경기가 끝나면 넣은 기록을 빼서 평소처럼 뒤로 간다
+    history.pushState({ [HIST]: true }, '');
+    const onPop = () => {
+      if (this.ended) return;
+      history.pushState({ [HIST]: true }, '');
+      if (o.mode === 'solo') { if (!this.paused) this.pause(true); } else if (!this.m.over) this.askQuit();
+    };
+    window.addEventListener('popstate', onPop);
+    this.offs.push(() => {
+      window.removeEventListener('popstate', onPop);
+      if ((history.state as Record<string, unknown> | null)?.[HIST]) history.back();
     });
     this.scene.resize();
     void preloadTeams(this.m.p.map((q) => q.id));
@@ -128,7 +159,14 @@ export class MatchView {
     const side = (t: 0 | 1, el: HTMLElement) => {
       // 원래 내야 3명 + 외야에서 들어온 선수 (탈락 · 외야로 나간 선수는 ✖)
       const list = this.m.p.filter((q) => q.team === t && (q.i % 4 !== 3 || q.slot < 3));
-      el.innerHTML = `<div class="tname" data-nobrand>${esc(this.m.names[t])}</div>` + `<div class="pls">${list.map((q) => `<span class="pl" data-i="${q.i}">${playerDef(q.id).art === 'zodiac' ? CHARS[q.id as keyof typeof CHARS]?.emoji ?? '' : '👹'}</span>`).join('')}</div>`;
+      // 십이지 = 이모지, 요괴 = 작은 그림 (모두 👹 이면 누가 탈락했는지 모른다)
+      const icon = (id: string) => {
+        const d = playerDef(id);
+        if (d.art === 'zodiac') return CHARS[id as keyof typeof CHARS]?.emoji ?? '';
+        const url = d.img ? yokaiUrl(d.img) : null;
+        return url ? `<img src="${url}" alt="${esc(d.name)}" />` : '👹';
+      };
+      el.innerHTML = `<div class="tname" data-nobrand>${esc(this.m.names[t])}</div>` + `<div class="pls">${list.map((q) => `<span class="pl" data-i="${q.i}">${icon(q.id)}</span>`).join('')}</div>`;
     };
     const me = this.o.mySide;
     side(me, $('hudL'));
@@ -145,24 +183,29 @@ export class MatchView {
       el.classList.toggle('out', q.st === 'out' || q.slot === 3);
     }
     const m = this.m;
-    const sec = m.overtime ? Math.max(0, 90 - Math.floor(m.otTime / 60)) : Math.ceil(m.time / 60);
-    $('hTime').textContent = m.overtime ? '연장' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-    $('hTime').classList.toggle('hot', !m.overtime && sec <= 10);
+    // 연장은 남은 90초를 같이 보인다 (0이 되면 무승부)
+    const sec = m.overtime ? Math.max(0, Math.ceil((90 * 60 - m.otTime) / 60)) : Math.ceil(m.time / 60);
+    const clock = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    setText($('hTime'), m.overtime ? `연장 ${clock}` : clock);
+    $('hTime').classList.toggle('hot', sec <= 10);
     let msg = '';
     if (m.kick > 0) msg = m.kick > 40 ? '준비!' : '시작!';
     else if (this.waitingSince) msg = `상대 연결을 기다려요… ${Math.max(0, Math.ceil((LINK_GIVEUP - (performance.now() - this.waitingSince)) / 1000))}`;
     const b = $('banner');
-    b.textContent = msg;
+    setText(b, msg);
     b.classList.toggle('on', !!msg);
     // 공을 가졌을 때 / 아닐 때 버튼 강조
     const my = m.p[m.ctrl[this.o.mySide]];
     const holding = m.ball.mode === 'held' && m.ball.owner === my?.i;
     $('controls').classList.toggle('holding', holding);
-    // 던지기/받기 한 버튼: 공을 들었으면 던지기, 아니면 받기 (실제로 고르는 건 시뮬레이션 — sim.ts Pad.act)
-    if (holding !== this.actHolding) {
-      this.actHolding = holding;
+    // 던지기/받기 한 버튼: 공을 들었으면 던지기, 상대 공이 날아오면 받기, 아니면 숙이기 (실제로 고르는 건 시뮬레이션 — sim.ts Pad.act)
+    const f = m.ball.fly;
+    const incoming = m.ball.mode === 'fly' && !!f && f.team !== this.o.mySide && m.ball.live;
+    const label = holding ? '던지기' : incoming ? '받기' : '숙이기';
+    if (label !== this.actLabel) {
+      this.actLabel = label;
       const act = document.getElementById('cAct');
-      if (act) act.textContent = holding ? '던지기' : '받기';
+      if (act) act.textContent = label;
     }
   }
 
@@ -171,6 +214,7 @@ export class MatchView {
   private loop(t: number) {
     if (this.ended) return;
     this.raf = requestAnimationFrame((n) => this.loop(n));
+    if (this.hiddenAt && !document.hidden && this.backFromHidden()) return;
     let dt = t - this.last;
     this.last = t;
     if (dt > 250) dt = 250;
@@ -190,8 +234,43 @@ export class MatchView {
         }
       }
     }
-    this.scene.draw(this.m, this.frame);
+    this.drawScene();
     this.paintHud();
+  }
+
+  /** 화면이 다시 보일 때: 대전에서 30초 넘게 비웠으면 내가 진 것 (상대는 'left' 로 이긴다). 끝냈으면 true */
+  private backFromHidden(): boolean {
+    if (!this.hiddenAt) return false;
+    const away = performance.now() - this.hiddenAt;
+    this.hiddenAt = 0;
+    this.lastHeard = performance.now(); // 돌아온 순간 바로 '끊김'으로 치지 않게
+    if (this.o.mode === 'solo' || this.ended || away <= LINK_GIVEUP) return false;
+    if (this.m.over) this.end(this.m.over.winner, 'normal');
+    else this.end((1 - this.o.mySide) as 0 | 1, 'lost');
+    return true;
+  }
+
+  /** 그리기. 손님은 선수 · 공을 직전 두 상태 사이에서 이어 그린다 (그린 뒤 원래 값으로 되돌린다 — 상태는 그대로) */
+  private drawScene() {
+    const ip = this.o.mode === 'guest' ? this.ip : null;
+    const a = ip ? (performance.now() - ip.at) / SNAP_MS : 1;
+    if (!ip || a >= 1) { this.scene.draw(this.m, this.paused); return; }
+    const saved: [{ x: number; y: number; z: number }, number, number, number][] = [];
+    const lerp = (o: { x: number; y: number; z: number }, from: number[] | undefined) => {
+      if (!from || Math.abs(o.x - from[0]) + Math.abs(o.y - from[1]) + Math.abs(o.z - from[2]) > LERP_MAX) return;
+      saved.push([o, o.x, o.y, o.z]);
+      o.x = from[0] + (o.x - from[0]) * a;
+      o.y = from[1] + (o.y - from[1]) * a;
+      o.z = from[2] + (o.z - from[2]) * a;
+    };
+    this.m.p.forEach((q, i) => lerp(q, ip.p[i]));
+    const b = this.m.ball;
+    if (ip.key === `${b.mode}:${b.owner}`) lerp(b, ip.b);
+    try {
+      this.scene.draw(this.m, this.paused);
+    } finally {
+      for (const [o, x, y, z] of saved) { o.x = x; o.y = y; o.z = z; }
+    }
   }
 
   /** 연결이 끊겼나 (대전). 30초 넘으면 남은 사람의 승리 */
@@ -206,7 +285,12 @@ export class MatchView {
     // 휘슬이 이미 울렸으면 결과는 정해졌다 — 기다리지 않고 끝낸다
     if (this.m.over) {
       if (!this.ended) this.end(this.m.over.winner, 'normal');
-    } else if (performance.now() - this.waitingSince > LINK_GIVEUP) this.end(this.o.mySide, 'left');
+    } else if (performance.now() - this.waitingSince > LINK_GIVEUP) {
+      // 손님이 끝 상태를 놓쳤어도 연장이 다 끝났고 양쪽 남은 선수가 같으면 무승부 (방장은 무승부를 보고하지 않는다)
+      const m = this.m;
+      if (this.o.mode === 'guest' && m.overtime && m.otTime >= 90 * 60 - 30 && leftOf(m, 0) === leftOf(m, 1)) this.end(-1, 'normal');
+      else this.end(this.o.mySide, 'left');
+    }
     return true;
   }
 
@@ -267,6 +351,8 @@ export class MatchView {
       const s = msg.s as Snap;
       if (!s || s.q <= this.lastSnap) return;
       this.lastSnap = s.q;
+      const b = this.m.ball;
+      this.ip = { at: performance.now(), p: this.m.p.map((q) => [q.x, q.y, q.z]), b: [b.x, b.y, b.z], key: `${b.mode}:${b.owner}` }; // 공 상태 · 가진 사람이 바뀌면 공은 이어 그리지 않는다
       const ev = applySnap(this.m, s);
       this.scene.onEvents(ev, this.m);
       this.react(ev, true);
@@ -331,11 +417,12 @@ export class MatchView {
   pause(on: boolean) {
     if (this.o.mode !== 'solo' || this.ended) return;
     this.paused = on;
-    this.input.clear();
+    if (on) this.input.release();
+    else this.input.clear();
     const ov = $('pauseOv');
     ov.classList.toggle('hidden', !on);
     if (on) {
-      ov.innerHTML = `<div class="panel pop"><h2>멈춤</h2><div class="popbtns"><button class="btn primary" id="pResume">▶ 계속</button><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pQuit">그만두기</button></div><p class="hint">${esc(this.o.quitText)}</p></div>`;
+      ov.innerHTML = `<div class="panel pop"><h2>멈춤</h2><div class="popbtns"><button class="btn primary" id="pResume">▶ 계속</button><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pQuit">그만두기</button></div><p class="hint">${esc(this.o.quitText)}</p>${window.matchMedia('(pointer: coarse)').matches ? `<p class="hint">${TOUCH_HINT}</p>` : ''}</div>`;
       $('pResume').onclick = () => this.pause(false);
       $('pSound').onclick = () => this.o.sound?.openSoundSettings();
       $('pQuit').onclick = () => this.end(-1, 'quit');
@@ -350,6 +437,7 @@ export class MatchView {
     $('qNo').onclick = () => ov.classList.add('hidden');
     $('qYes').onclick = () => {
       ov.classList.add('hidden');
+      if (this.ended || this.m.over) return; // 창을 띄운 사이 휘슬이 울렸으면 정해진 결과대로
       this.o.net?.send({ t: 'quit' });
       this.end((1 - this.o.mySide) as 0 | 1, 'quit');
     };
@@ -374,6 +462,11 @@ export class MatchView {
     $('play').classList.add('hidden');
     document.body.classList.remove('in-game');
   }
+}
+
+/** 글자가 바뀔 때만 쓴다 (매 프레임 쓰면 brand.js 의 MutationObserver 가 초당 60번 깨어난다) */
+function setText(el: HTMLElement, v: string) {
+  if (el.textContent !== v) el.textContent = v;
 }
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

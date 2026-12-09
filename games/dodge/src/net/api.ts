@@ -71,7 +71,10 @@ export interface DodgeApi {
   leagueFinish(run: string, won: boolean, stats: MatchStats): Promise<FinishResult | null>;
   forfeit(run: string): Promise<void>;
   pvpReport(r: PvpReport): Promise<PvpResult | null>;
-  pvpBegin(room: string, match: number, host: string, guest: string): Promise<void>;
+  /** 'closed' = 게임이 닫혀 있어 이 경기는 기록되지 않는다 */
+  pvpBegin(room: string, match: number, host: string, guest: string): Promise<'ok' | 'closed'>;
+  /** 상대 보고를 기다리던 대전을 정리한다 (첫 보고 뒤 120초) */
+  pvpSettle(): Promise<void>;
   catProgress(): Promise<{ have: number; need: number } | null>;
   buyCat(): Promise<BuyCharacterResult>;
   pendingCount(): number;
@@ -161,6 +164,7 @@ class ServerApi implements DodgeApi {
     return normInfo(await this.rpc<Record<string, unknown>>('dodge_state'));
   }
   async leagueStart(level: Level, stage: number, team: string[]) {
+    await this.flush().catch(() => undefined); // 못 보낸 승리가 있으면 먼저 — 아니면 다음 팀이 '잠김' 으로 막힌다
     const d = await this.rpc<{ run: string; seed: number }>('dodge_league_start', { p_level: level, p_stage: stage, p_team: team });
     return { run: String(d.run), seed: Number(d.seed) >>> 0 };
   }
@@ -177,9 +181,16 @@ class ServerApi implements DodgeApi {
     await this.rpc('dodge_forfeit', { p_run: run }).catch(() => undefined);
   }
   async pvpBegin(room: string, match: number, host: string, guest: string) {
-    for (let i = 0; i < 2; i++) {
-      try { await this.rpc('dodge_pvp_begin', { p_room: room, p_match: match, p_host: host, p_guest: guest }); return; } catch { await new Promise((res) => setTimeout(res, 1000)); }
+    for (let i = 0; i < 3; i++) {
+      try { await this.rpc('dodge_pvp_begin', { p_room: room, p_match: match, p_host: host, p_guest: guest }); return 'ok' as const; } catch (e) {
+        if (String((e as Error).message).includes('game closed')) return 'closed' as const;
+        await new Promise((res) => setTimeout(res, 1000));
+      }
     }
+    return 'ok' as const; // 통신 문제: 보고가 시작 알림을 겸한다 (SQL)
+  }
+  async pvpSettle() {
+    await this.rpc('dodge_pvp_settle').catch(() => undefined);
   }
   async pvpReport(r: PvpReport): Promise<PvpResult | null> {
     for (let i = 0; i < 3; i++) {
@@ -270,7 +281,8 @@ class LocalApi implements DodgeApi {
     delete this.s.runs[run];
     this.save();
   }
-  async pvpBegin() { /* 테스트 모드: 기록 없음 */ }
+  async pvpBegin() { return 'ok' as const; /* 테스트 모드: 기록 없음 */ }
+  async pvpSettle() { /* 없음 */ }
   async pvpReport(r: PvpReport): Promise<PvpResult | null> {
     void r;
     return { status: 'waiting', rating: this.s.rating, delta: 0, wins: this.s.pvpWins, losses: this.s.pvpLosses };

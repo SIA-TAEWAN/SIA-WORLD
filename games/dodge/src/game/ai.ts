@@ -3,8 +3,8 @@
  * 실력(AiSkill)에 따라 반응이 늦고, 받기 타이밍을 놓치고, 필살 걸음을 빗나간다 — 가장 어려운 단계도 100% 받지 않는다.
  */
 import { nextRand } from './rng.ts';
-import { COURT, COURT_K, HOLD_LIMIT, STEP_TICKS, dashSpeed, playerDef } from './data.ts';
-import { NO_PAD, areaOf, catchWindowOf, dirOf, flightPos, infieldX, pickTarget, zoneClamp, type Ball, type Flight, type Match, type Pad, type Player } from './sim.ts';
+import { COURT, COURT_K, HOLD_LIMIT, STEP_TICKS, TEAM_HOLD_LIMIT, dashSpeed, playerDef } from './data.ts';
+import { NO_PAD, areaOf, catchWindowOf, dirOf, flightPos, hitRadius, inHitBox, infieldX, pickTarget, zoneClamp, type Ball, type Flight, type Match, type Pad, type Player } from './sim.ts';
 
 const APEX = Math.round(7.2 / 0.42);
 /** 코트 기준 자리 · 거리 (코트 크기가 바뀌어도 AI 가 같은 모양으로 움직이게 모두 COURT 에서 셈한다) */
@@ -18,6 +18,8 @@ const OUT_BACK = 40;
 const CATCH_BOOST = 1.8;
 /** 패스를 고르는 비율 배수 (같은 까닭) */
 const PASS_BOOST = 1.5;
+/** 받기를 고르는 비율 상한 */
+const CATCH_CAP = 0.85;
 
 export function aiPad(m: Match, q: Player): Pad {
   const pad: Pad = { ...NO_PAD };
@@ -81,8 +83,8 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
     mem.wait = Math.round(sk.hold * (m.overtime ? 0.5 + r() : 1 + r() * 1.2)); // 한 방 탈락이라 서두르지 않는다 (예전 0.5~1.5배)
     mem.aimStep = 0;
     const roll = r();
-    // 한 방 탈락이라 패스로 빈틈을 더 노린다 (PASS_BOOST)
-    const pass = Math.min(0.6, sk.pass * PASS_BOOST);
+    // 한 방 탈락이라 패스로 빈틈을 더 노린다 (PASS_BOOST). 팀 소유 시간(15초)이 반을 넘으면 패스는 그만
+    const pass = b.teamT > TEAM_HOLD_LIMIT / 2 ? 0 : Math.min(0.6, sk.pass * PASS_BOOST);
     if (q.counter) mem.plan = 'throw';
     else if (q.slot === 3) mem.plan = roll < pass * 0.7 ? 'pass' : 'throw';
     else if (roll < pass) mem.plan = 'pass';
@@ -92,7 +94,7 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
   // 빈틈이 가장 큰 상대(가깝고 받기 어려운 상태) 쪽으로 조준
   const weak = pickTarget(m, q, 0, true);
   const aimDy = weak && Math.abs(weak.y - q.y) > 50 * K ? Math.sign(weak.y - q.y) : 0;
-  const late = b.holdT > HOLD_LIMIT - 50;
+  const late = b.holdT > HOLD_LIMIT - 50 || b.teamT > TEAM_HOLD_LIMIT - 50;
   if (late || q.brake > 0) {
     pad.throw = true;
     pad.dy = aimDy;
@@ -148,17 +150,28 @@ function holder(m: Match, q: Player, pad: Pad): Pad {
 
 // ------------------------------------------------------------------ 공이 날아올 때
 
+/** 앞으로 길을 따라 미리 볼 틱 수 (받기 여유보다 넉넉히) */
+const LOOK = 40;
+/** 몸에 닿는 틱에 더하는 틱 (받기를 누르는 때를 조금 늦춘다 — 실력 맞춤, `npm run balance`) */
+const PRESS_LAG = 2;
+
 /** 공이 이 선수에게 닿기까지 남은 틱 (대강) */
 function eta(b: Ball, f: Flight, q: Player): number {
   if (!f.free && f.kind !== 'homing') {
-    // 길을 따라 나는 공: 길이 끝나는 때와, 지금 빠르기로 몸(가슴 높이)에 닿는 때 중 이른 쪽 — 휘는 공은 길 끝보다 먼저 닿기도 한다
     const [nx, ny, nz] = flightPos(f, Math.min(1, (f.t + 1) / f.T));
     const v = Math.max(1, Math.sqrt((nx - b.x) ** 2 + (ny - b.y) ** 2 + (nz - b.z) ** 2));
+    // 앞으로 길을 따라가 보고 몸(맞는 범위)에 처음 닿는 틱 + PRESS_LAG — 휘거나 도는 공(똬리) · 커지는 공(쇠뿔) · 큰 공(대포)도
+    // 닿는 때에 맞춰 누른다 (예전엔 공 한가운데까지 거리로 재서 이런 공은 거의 못 받았다)
+    for (let k = 1; k <= LOOK && f.t + k <= f.T; k++) {
+      const [x, y, z] = flightPos(f, (f.t + k) / f.T);
+      if (inHitBox(q, x, y, z, hitRadius(f, f.t + k))) return k + PRESS_LAG;
+    }
+    // 앞에서 못 찾으면 (멀거나 비켜 감): 길이 끝나는 때와, 지금 빠르기로 몸(가슴 높이)에 닿는 때 중 이른 쪽
     const d = Math.sqrt((b.x - q.x) ** 2 + (b.y - q.y) ** 2 + (b.z - q.z - 30) ** 2);
     return Math.max(0, Math.min(f.T - f.t, d / v));
   }
   const v = Math.max(1, Math.sqrt(b.vx * b.vx + b.vy * b.vy));
-  return Math.sqrt((b.x - q.x) ** 2 + (b.y - q.y) ** 2) / v;
+  return Math.max(0, Math.sqrt((b.x - q.x) ** 2 + (b.y - q.y) ** 2) - (hitRadius(f, f.t) - 22)) / v;
 }
 
 function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
@@ -171,7 +184,8 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
     const sp = f.shot === 'special';
     // 한 번 맞으면 탈락이라 받기를 더 자주 노린다 (CATCH_BOOST) — 그래도 85% 를 넘지 않는다
     // 연장(서든 데스)에서는 받기를 덜 노린다 — 무승부로 끝나지 않게
-    const catchP = Math.min(0.85, (m.overtime ? 0.9 : CATCH_BOOST) * sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.5 + q.s.tuf * 0.05 : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.8 : 1));
+    // 필살은 받기를 덜 고른다 (0.3 + 버티기): 받기 타이밍을 제대로 재게 된 뒤 어려움 경기가 너무 길어져서 (`npm run balance`)
+    const catchP = Math.min(CATCH_CAP, (m.overtime ? 0.9 : CATCH_BOOST) * sk.catchSkill * (0.55 + q.s.cat * 0.12) * (sp ? 0.3 + q.s.tuf * 0.05 : f.shot === 'dash' ? 0.85 : 1) * (f.kind === 'pulse' ? 0.8 : 1));
     const low = f.kind === 'skip' || f.kind === 'crawl';
     const roll = r();
     if (f.target !== q.i) mem.act = r() < sk.dodge ? 'side' : 'none';
@@ -192,7 +206,7 @@ function defend(m: Match, q: Player, f: Flight, pad: Pad): Pad {
   switch (mem.act) {
     case 'catch':
       if (q.catchT === 0 && q.catchCd === 0) {
-        const pressAt = mem.aimStep === 1 ? w + 6 : Math.max(1, Math.floor(w / 2));
+        const pressAt = mem.aimStep === 1 ? w + 6 : Math.max(1 + PRESS_LAG, Math.floor(w / 2)); // 받기 여유가 짧아도 닿기 한 틱 전에는 누른다
         if (e <= pressAt) pad.catch = true;
       }
       break;
