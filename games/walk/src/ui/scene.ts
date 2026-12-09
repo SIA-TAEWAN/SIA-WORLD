@@ -82,8 +82,9 @@ export class Scene {
     this.pfx.load(['crit', 'blunt', 'splash', 'collect', 'heal', 'confetti']);
   }
 
-  private fx(name: string, x: number, y: number, scale: number): void {
-    if (this.pfx.list.length < 16) this.pfx.play(name, x, y, { scale });
+  /** center: (x, y) = 효과 그림 한가운데, 아니면 효과 발밑(pivot) */
+  private fx(name: string, x: number, y: number, scale: number, center = false): void {
+    if (this.pfx.list.length < 16) this.pfx.play(name, x, y, { scale, center });
   }
 
   /** 카메라: 앞을 CAMERA_LEAD 이상 더 보여 주지 않는다 (뒤로는 조금 늦게 따라가도 된다) */
@@ -133,7 +134,7 @@ export class Scene {
         this.deathX = e.x;
         this.deathY = e.y;
         this.burst(e.x, e.y - 24, '#FF4D6D', 10, 'star');
-        this.fx('crit', e.x, e.y - 20, 1.0);
+        this.fx('crit', e.x, e.y - HERO_H / 2, 1.0, true);
         break;
       case 'bell-save':
         this.parts.push({ x: e.x, y: e.y - 24, vx: 0, vy: 0, life: 0, max: 0.5, r: 16, color: '#FFD34D', kind: 'ring' });
@@ -143,7 +144,7 @@ export class Scene {
       case 'pickup': {
         const c = e.kind === 'gold' ? '#FFD34D' : e.kind === 'pouch' ? '#FF8FA8' : e.kind === 'hourglass' ? '#9FD6FF' : '#FFE066';
         this.burst(e.x, e.y, c, e.kind === 'gold' ? 14 : 8, 'star');
-        this.fx('collect', e.x, e.y, e.kind === 'gold' ? 1.6 : 1.1);
+        this.fx('collect', e.x, e.y, e.kind === 'gold' ? 1.6 : 1.1, true);
         const txt = e.points ? `+${e.points}` : e.kind === 'hourglass' ? '+10초' : e.kind === 'bell' ? '방울!' : '';
         if (txt) this.float(e.x, e.y - 20, txt, c, e.kind === 'gold');
         break;
@@ -154,7 +155,7 @@ export class Scene {
       case 'flag':
         this.flagT.set(e.index, this.T);
         this.burst(e.x, G - 90, '#FFD34D', 10, 'star');
-        this.fx('confetti', e.x, G - 90, 1.4);
+        this.fx('confetti', e.x, G - 90, 1.4, true);
         break;
       case 'gate':
         this.float(s.x / SUB, s.y / SUB - 90, `+${Math.round(e.add / 60)}초`, '#9FD6FF');

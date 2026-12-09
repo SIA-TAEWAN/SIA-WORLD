@@ -1868,9 +1868,9 @@ export class PlayScene extends Phaser.Scene {
 
   // ---------------- 사건 → 연출 · 소리 ----------------
 
-  /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로) */
-  private pfx(name: string, x: number, y: number, scale: number, flip = false, angle = 0) {
-    if (!angle) { phaserFx(this, name, x, y, { scale, flip, depth: D_FX - 0.5 }); return; }
+  /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로). center = (x, y) 가 그림 한가운데 (아니면 발밑 기준점) */
+  private pfx(name: string, x: number, y: number, scale: number, flip = false, angle = 0, center = false) {
+    if (!angle) { phaserFx(this, name, x, y, { scale, flip, center, depth: D_FX - 0.5 }); return; }
     // 기울일 때는 그림 한가운데 둘레로 (발밑 기준점 둘레로 돌리면 효과가 옆으로 비껴 간다): 안 기울였을 때의 한가운데 자리에 둔다
     const c = FX_CENTER[name] ?? [0, 0];
     phaserFx(this, name, x + (flip ? -c[0] : c[0]) * scale, y + c[1] * scale, { scale, flip, angle, center: true, depth: D_FX - 0.5 });
@@ -1893,7 +1893,9 @@ export class PlayScene extends Phaser.Scene {
       case 'swing': {
         o.sfx('twelveSlash', { rate: [1, 1.12, 0.86, 1.05, 0.9, 0.95][e.n] ?? 1, volume: 0.7 });
         const h = hero(e.p);
-        if (h && shown(h)) this.pfx(e.n >= 2 ? 'cleave' : 'slash', X(h.x) - h.dir * 24, Y(h.y) - h.z / P - 20, e.n >= 2 ? 1.9 : 1.8, h.dir < 0, e.n === 4 ? -h.dir * 0.9 : 0);
+        // 베기는 그림 한가운데가 drawSwing 의 호 한가운데(발에서 앞 70 · 위 86)에, 내리찍기는 땅 불꽃이 발 높이 앞 70 에 오게 기준점을 놓는다
+        const big = e.n >= 2;
+        if (h && shown(h)) this.pfx(big ? 'cleave' : 'slash', X(h.x) + h.dir * (big ? 15 : 23), Y(h.y) - h.z / P - (big ? 0 : 7), big ? 1.9 : 1.8, h.dir < 0, e.n === 4 ? -h.dir * 0.9 : 0);
         break;
       }
       case 'hit': {
@@ -1905,7 +1907,7 @@ export class PlayScene extends Phaser.Scene {
         const shot = e.kind === 'orb' || e.kind === 'arrow' || e.kind === 'knife';
         this.fx.spark(x, y, col, e.down ? 22 : 14, e.down ? 9 : 6.5);
         this.fx.impact(x, y, hdir, col, e.down || !!e.gap);
-        this.pfx(e.down || e.gap ? 'crit' : 'hit', x, y, e.down || e.gap ? 1.2 : 1.1, hdir < 0);
+        this.pfx(e.down || e.gap ? 'crit' : 'hit', x, y, e.down || e.gap ? 1.2 : 1.1, hdir < 0, 0, true); // (x, y) = 요괴 몸 한가운데
         if (e.down) this.fx.ring(x, y, 10, 70, 0xffffff, 14, 6, 1);
         this.punch.set(e.e, { t: s.tick, dir: hdir, big: e.down });
         if (o.hitstop) this.stopMs = Math.max(this.stopMs, e.down || e.gap ? 75 : shot ? 20 : 40);

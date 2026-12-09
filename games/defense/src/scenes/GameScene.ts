@@ -20,13 +20,13 @@ const pfxAim = (a: number) => {
   const n = Math.atan2(Math.sin(a), Math.cos(a));
   return Math.abs(n) > Math.PI / 2 ? { angle: n - Math.PI * Math.sign(n), flip: true } : { angle: n, flip: false };
 };
-/** 판 효과 종류 → pixelfx (이름, 반지름 → 배율, 기준점을 반지름의 몇 배 아래로). 요괴가 많은 게임이라 한꺼번에 24개까지 */
+/** 판 효과 종류 → pixelfx (이름, 반지름 → 배율, 번개만: 땅에 닿는 기준점을 반지름의 몇 배 아래로 — 나머지는 그림 한가운데를 판 효과 자리에). 요괴가 많은 게임이라 한꺼번에 24개까지 */
 const PFX_OF: Record<number, [string, (r: number) => number, number]> = {
-  [FX.pop]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0.5],
+  [FX.pop]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0],
   [FX.slash]: ['hit', (r) => Math.min(1.6, Math.max(0.4, r / 40)), 0],
-  [FX.burst]: ['boom', (r) => Math.min(2.2, Math.max(0.4, r / 70)), 0.5],
+  [FX.burst]: ['boom', (r) => Math.min(2.2, Math.max(0.4, r / 70)), 0],
   [FX.zap]: ['bolt', (r) => Math.max(0.35, Math.min(0.8, r / 90)), 0.2],
-  [FX.puff]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0.5],
+  [FX.puff]: ['poof', (r) => Math.min(1.8, Math.max(0.45, r / 26)), 0],
 };
 
 export interface SceneData {
@@ -484,7 +484,7 @@ export class GameScene extends Phaser.Scene {
       this.pfxSeen.set(f, [age, f.maxLife]);
       if (last && age >= last[0] && f.maxLife === last[1]) continue;
       const m = PFX_OF[f.kind];
-      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), ...(f.kind === FX.slash ? { center: true, ...pfxAim(f.a) } : {}), depth: D.fx + 0.5, max: 24 });
+      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), center: f.kind !== FX.zap, ...(f.kind === FX.slash ? pfxAim(f.a) : {}), depth: D.fx + 0.5, max: 24 });
     }
     let bells = 0;
     for (let i = 0; i < n; i++) {

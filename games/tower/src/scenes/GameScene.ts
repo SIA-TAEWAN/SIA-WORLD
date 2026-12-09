@@ -508,7 +508,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'hit':
           this.number(ev.x, ev.y, ev.dmg, ev.big);
-          phaserFx(this, ev.big ? 'crit' : 'hit', ev.x, ev.y, { scale: ev.big ? 0.4 : 0.36, flip: ev.x < this.run.p.x, depth: PFX_DEPTH });
+          phaserFx(this, ev.big ? 'crit' : 'hit', ev.x, ev.y, { scale: ev.big ? 0.4 : 0.36, flip: ev.x < this.run.p.x, center: true, depth: PFX_DEPTH });
           break;
         case 'hurt':
           if (ev.dmg > 0) this.number(this.run.p.x, this.run.p.y + HEAD_TOP - 2, ev.dmg, false, true);
@@ -758,7 +758,7 @@ export class GameScene extends Phaser.Scene {
       if (this.fxSeen.has(f)) continue;
       this.fxSeen.add(f);
       const m = FX_PFX[f.kind];
-      if (m) phaserFx(this, m[0], f.x, f.y + (m[0] === 'bolt' ? 2 : m[0] === 'boom' || m[0] === 'heal' || m[0] === 'frost' ? f.r * 0.25 : 0), { scale: m[1](f.r), depth: PFX_DEPTH });
+      if (m) phaserFx(this, m[0], f.x, f.y + (m[0] === 'bolt' ? 2 : m[0] === 'boom' || m[0] === 'heal' || m[0] === 'frost' ? f.r * 0.25 : 0), { scale: m[1](f.r), center: m[0] === 'hit' || m[0] === 'shatter', depth: PFX_DEPTH });
     }
     this.drawAura(o);
     if (s.wind) this.drawWind(o, s.wind.dx, s.wind.dy);

@@ -44,11 +44,12 @@ export class PixelFx {
   }
 
   /**
-   * 효과 하나 띄우기. x, y = 효과의 기준점(pivot) 자리 (draw 의 at 이 없으면 화면 좌표).
+   * 효과 하나 띄우기. x, y = 효과의 기준점(pivot = 원본 캐릭터의 발밑) 자리 (draw 의 at 이 없으면 화면 좌표).
+   * center: true 면 x, y 가 효과 그림의 한가운데 (FX_CENTER) — 맞은 자리 · 몸 한가운데에 띄울 때.
    * @param {string} name
    * @param {number} x
    * @param {number} y
-   * @param {{ scale?: number, flip?: boolean, angle?: number, alpha?: number, delay?: number, loop?: boolean, speed?: number, [k: string]: any }} [o]
+   * @param {{ scale?: number, flip?: boolean, angle?: number, alpha?: number, delay?: number, loop?: boolean, speed?: number, center?: boolean, [k: string]: any }} [o]
    * @returns {FxItem | null}
    */
   play(name, x, y, o = {}) {
@@ -89,7 +90,7 @@ export class PixelFx {
     for (const it of this.list) {
       if (it.t < 0 || (only && !only(it))) continue;
       const p = at ? at(it) : [it.x, it.y, 1];
-      if (p) drawFx(ctx, this.imgs.get(it.name), it.name, it.t, p[0], p[1], it.scale * (p[2] ?? 1), it.flip, it.angle, it.alpha, it.loop);
+      if (p) drawFx(ctx, this.imgs.get(it.name), it.name, it.t, p[0], p[1], it.scale * (p[2] ?? 1), it.flip, it.angle, it.alpha, it.loop, !!it.center);
     }
   }
 }
@@ -107,8 +108,9 @@ export class PixelFx {
  * @param {number} angle
  * @param {number} alpha
  * @param {boolean} loop
+ * @param {boolean} [center] (x, y) = 그림 한가운데 (FX_CENTER), 아니면 기준점
  */
-export function drawFx(ctx, img, name, t, x, y, scale, flip = false, angle = 0, alpha = 1, loop = false) {
+export function drawFx(ctx, img, name, t, x, y, scale, flip = false, angle = 0, alpha = 1, loop = false, center = false) {
   const d = PIXELFX[name];
   if (!d || !img || !img.complete || !img.naturalWidth) return;
   let i = Math.floor(t * d.fps);
@@ -120,15 +122,17 @@ export function drawFx(ctx, img, name, t, x, y, scale, flip = false, angle = 0, 
   const sx = (i % d.cols) * d.w;
   const sy = Math.floor(i / d.cols) * d.h;
   const gy = sy + d.rows * d.h;
+  const c = center ? FX_CENTER[name] ?? [0, 0] : [0, 0];
+  const ox = -d.pivot[0] - c[0], oy = -d.pivot[1] - c[1];
   ctx.save();
   ctx.translate(x, y);
   if (angle) ctx.rotate(angle);
   ctx.scale(flip ? -scale : scale, scale);
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = a;
-  ctx.drawImage(img, sx, sy, d.w, d.h, -d.pivot[0], -d.pivot[1], d.w, d.h);
+  ctx.drawImage(img, sx, sy, d.w, d.h, ox, oy, d.w, d.h);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(img, sx, gy, d.w, d.h, -d.pivot[0], -d.pivot[1], d.w, d.h);
+  ctx.drawImage(img, sx, gy, d.w, d.h, ox, oy, d.w, d.h);
   ctx.restore();
 }
 
@@ -151,14 +155,16 @@ export function phaserLoadFx(scene, names, urlOf) {
 }
 
 /**
- * 효과 그림의 한가운데 = 기준점(pivot)에서 몇 px (오른쪽 +, 아래 +). 모든 장(불투명 줄)에서 보이는 부분(알파 > 40)을 합친 사각형의 가운데를 잰 값
- * (shared/images/pixelfx/*.webp, 2026-12-09). 효과를 다시 구우면 다시 잰다.
+ * 효과 그림의 한가운데 = 기준점(pivot)에서 몇 px (오른쪽 +, 아래 +). 모든 장(불투명 + 빛)의 밝기 가중 무게중심
+ * (shared/images/pixelfx/*.webp, 2026-12-09). 보이는 사각형의 가운데로 재면 hit · crit 처럼 가는 꼬리가 긴 효과는 빛나는 점이 옆으로 빠졌다.
+ * hit 만은 무게중심(19, -20)이 아니라 가장 밝은 장의 별 자리 — 뒤로 끌리는 꼬리가 무게를 오른쪽으로 끌었다.
+ * 효과를 다시 구우면 다시 잰다.
  * @type {Record<string, [number, number]>}
  */
 export const FX_CENTER = {
-  slash: [26, -44], cleave: [28, -34], claw: [22, -18], thrust: [65, -19], spin: [12, -31], hit: [38, -26], crit: [20, -36], blunt: [-4, -22],
-  boom: [-6, -44], plasma: [-2, 0], fireball: [-27, 0], bolt: [2, -110], zap: [-16, -4], frost: [-2, -46], shatter: [32, -30], poof: [4, -26],
-  collect: [3, -38], heal: [0, -32], smite: [0, -59], splash: [-2, -32], confetti: [0, -40],
+  slash: [30, -36], cleave: [27, -15], claw: [33, -18], thrust: [61, -21], spin: [3, -17], hit: [4, -22], crit: [6, -26], blunt: [-1, -22],
+  boom: [4, -29], plasma: [0, 0], fireball: [-20, -1], bolt: [3, -72], zap: [-7, -4], frost: [-1, -51], shatter: [11, -18], poof: [0, -22],
+  collect: [0, -31], heal: [0, -20], smite: [-1, -12], splash: [-3, -7], confetti: [2, -31],
 };
 
 /**

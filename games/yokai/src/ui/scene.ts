@@ -123,7 +123,7 @@ export class Scene {
   }
 
   /** 효과 하나 (너무 많으면 건너뛴다) */
-  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; angle?: number; delay?: number } = {}) {
+  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; angle?: number; delay?: number; center?: boolean } = {}) {
     if (this.pfx.list.length < 40) this.pfx.play(name, x, y, o);
   }
 
@@ -135,7 +135,7 @@ export class Scene {
     switch (e.type) {
       case 'land': this.landT = 0.12; this.dust(s.x / SUB, s.y / SUB, 5, '#E2D3B5'); break;
       case 'jump': this.dust(s.x / SUB, s.y / SUB, 3, '#E2D3B5'); break;
-      case 'hit': this.burst(e.x, e.y - 14, 6, '#FFF4C2', 'spark'); this.fx('hit', e.x, e.y - 14, { scale: 1, flip: e.x < s.x / SUB }); break;
+      case 'hit': this.burst(e.x, e.y - 14, 6, '#FFF4C2', 'spark'); this.fx('hit', e.x, e.y - 14, { center: true, scale: 1, flip: e.x < s.x / SUB }); break;
       case 'kill':
         this.fx('poof', e.x, e.y, { scale: 1.15 });
         this.burst(e.x, e.y - 16, 12, '#B388FF', 'smoke');
@@ -157,7 +157,7 @@ export class Scene {
       case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3 }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
       case 'transform': case 'untransform': this.burst(s.x / SUB, s.y / SUB - 16, 16, '#FF8FB1', 'smoke'); break;
       case 'die':
-        this.fx('crit', e.x, e.y - 20, { scale: 0.9 });
+        this.fx('crit', e.x, e.y - 20, { center: true, scale: 0.9 });
         this.burst(e.x, e.y - 20, 18, '#FFFFFF', 'spark');
         this.shakeBy(10);
         this.flash('#FF4D6D', 0.25);
@@ -243,8 +243,8 @@ export class Scene {
     const w = { cleave: 100, claw: 60, spin: 150, thrust: 120, slash: 90 }[name] ?? 90;
     const scale = Math.max(0.5, (span * 1.5) / w);
     const angle = dir === ADIR.up ? -Math.PI / 2 * face : dir === ADIR.down ? Math.PI / 2 * face : 0;
-    const back = dir === ADIR.fwd ? span * 0.45 : 0;
-    this.fx(name, cx - face * back, dir === ADIR.fwd ? y1 - 4 : cy, { scale, flip: face < 0, angle });
+    // 그림 한가운데를 맞는 상자 한가운데에 (기준점으로 두면 위·아래 · 원숭이 봉에서 상자 밖으로 40~70px 비껴 갔다)
+    this.fx(name, cx, cy, { center: true, scale, flip: face < 0, angle });
   }
 
   // ---------------------------------------------------------------- 그리기

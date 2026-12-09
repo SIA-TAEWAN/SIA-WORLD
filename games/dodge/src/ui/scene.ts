@@ -129,8 +129,10 @@ export class Scene {
         this.fx.push({ kind: 'star', x: e.x, y: e.y, z: 50, t: 0, life: 36 });
         const [name, k] = e.special ? PFX_HIT[this.lastEffect] : ['hit', 1.4];
         const away = m.p[e.by] ? m.p[e.by].x > e.x : false;
-        this.pfx.play(name, e.x, e.y, { z: name === 'blunt' || name === 'boom' ? 0 : 50, scale: k, flip: name === 'hit' || name === 'crit' ? away !== this.mirror : false });
-        if (e.special && name !== 'crit') this.pfx.play('crit', e.x, e.y, { z: 50, scale: 1.3, flip: away !== this.mirror });
+        const ground = name === 'blunt' || name === 'boom';
+        // 땅 효과는 기준점(아래)을 발밑에, 나머지는 그림 한가운데를 몸 한가운데(z 50, ★ 자리)에
+        this.pfx.play(name, e.x, e.y, { z: ground ? 0 : 50, center: !ground, scale: k, flip: name === 'hit' || name === 'crit' ? away !== this.mirror : false });
+        if (e.special && name !== 'crit') this.pfx.play('crit', e.x, e.y, { z: 50, center: true, scale: 1.3, flip: away !== this.mirror });
         this.shake = e.special ? 12 : 6;
       } else if (e.k === 'catch') {
         const q = m.p[e.p];

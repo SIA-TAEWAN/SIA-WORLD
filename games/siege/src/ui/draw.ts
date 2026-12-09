@@ -95,7 +95,7 @@ export class FieldView {
   }
 
   /** 효과 하나 (한꺼번에 너무 많으면 건너뛴다 — 유닛이 많은 판에서 느려지지 않게) */
-  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; delay?: number } = {}) {
+  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; delay?: number; center?: boolean } = {}) {
     if (this.pfx.list.length < 36) this.pfx.play(name, x, y, o);
   }
 
@@ -155,7 +155,7 @@ export class FieldView {
           const y = u ? this.unitTop(u) : GROUND_Y - 80;
           const mine = e.side === (this.mirror ? 1 : 0);
           this.floaters.push({ x: this.vx(e.x / SUB) + (Math.random() - 0.5) * 16, y, text: String(e.dmg), color: e.kind === 'poison' ? '#7BD88F' : mine ? '#FFFFFF' : '#FFD34D', born: now, big: e.dmg >= 60 });
-          if (e.kind === 'melee' || e.kind === 'splash' || e.kind === 'stomp') this.fx('hit', this.vx(e.x / SUB), (u?.air ? AIR_Y : GROUND_Y) - 45, { scale: e.dmg >= 60 ? 1.1 : 0.75, flip: this.dirOnScreen(e.side) < 0 });
+          if (e.kind === 'melee' || e.kind === 'splash' || e.kind === 'stomp') this.fx('hit', this.vx(e.x / SUB), (u?.air ? AIR_Y : GROUND_Y) - 45, { center: true, scale: e.dmg >= 60 ? 1.1 : 0.75, flip: this.dirOnScreen(e.side) < 0 });
           break;
         }
         case 'shot': {
@@ -208,7 +208,7 @@ export class FieldView {
         }
         case 'ability':
           this.rings.push({ x: this.vx(e.x / SUB), y: GROUND_Y - 20, born: now, color: e.kind === 'freeze' ? '#9FD6FF' : e.kind === 'burn' ? '#FF9A2E' : e.kind === 'trip' ? CREAM : '#FFD34D', r: e.kind === 'trip' ? 40 : 140 });
-          if (e.kind === 'freeze') this.fx('frost', this.vx(e.x / SUB), GROUND_Y - 30, { scale: 2 });
+          if (e.kind === 'freeze') this.fx('frost', this.vx(e.x / SUB), GROUND_Y, { scale: 2 }); // 기준점 = 땅
           else if (e.kind === 'stomp') this.fx('blunt', this.vx(e.x / SUB), GROUND_Y - 10, { scale: 2.4 });
           break;
         case 'spawn':
