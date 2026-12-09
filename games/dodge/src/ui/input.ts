@@ -39,8 +39,22 @@ export class Input {
       if (k.startsWith('Arrow')) e.preventDefault();
     });
     on(window, 'keyup', (e) => this.keys.delete(e.code));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'blur', () => this.release());
+    const vis = () => { if (document.hidden) this.release(); };
+    document.addEventListener('visibilitychange', vis);
+    this.offs.push(() => document.removeEventListener('visibilitychange', vis));
     this.mountTouch(on);
+  }
+
+  /** 조이스틱을 놓은 것으로 (손가락이 떨어진 소식을 못 받는 때: 앱 전환 · 시스템 제스처 · 멈춤) */
+  private restJoy: () => void = () => undefined;
+
+  /** 눌려 있는 것을 모두 놓는다 */
+  release() {
+    this.keys.clear();
+    this.pressed.clear();
+    this.restJoy();
+    for (const el of this.root.querySelectorAll('.cbtn.down')) el.classList.remove('down');
   }
 
   private tapDir(d: 'l' | 'r') {
@@ -57,12 +71,13 @@ export class Input {
       let finger: number | null = null;
       let bx = 0;
       let by = 0;
-      let prevX = 0;
+      /** 두 번 튕기기 = 달리기: 가운데(0.15·r 안)로 돌아왔다가 0.5·r 을 넘을 때만 한 번 센다 (문턱 근처에서 떨려도 달리지 않게) */
+      let armed = true;
       const R = () => base.offsetWidth / 2 || 50;
       const rest = () => {
         finger = null;
         this.joy = { dx: 0, dy: 0 };
-        prevX = 0;
+        armed = true;
         base.classList.remove('on');
         base.style.left = '';
         base.style.top = '';
@@ -91,12 +106,13 @@ export class Input {
         const nx = Math.abs(dx) > k ? Math.sign(dx) : 0;
         const ny = Math.abs(dy) > k ? Math.sign(dy) : 0;
         // 같은 쪽으로 두 번 튕기면 달리기
-        if (nx !== 0 && prevX === 0) this.tapDir(nx > 0 ? 'r' : 'l');
-        prevX = nx;
+        if (Math.abs(dx) < 0.15 * rad) armed = true;
+        else if (armed && Math.abs(dx) > 0.5 * rad) { armed = false; this.tapDir(dx > 0 ? 'r' : 'l'); }
         this.joy = { dx: nx, dy: ny };
       };
+      this.restJoy = rest;
       on(zone, 'pointerdown', (e) => {
-        if (finger !== null) return;
+        // 이미 잡힌 손가락이 있어도 새 손가락이 이어받는다 — 떨어진 소식을 놓친 손가락 때문에 조이스틱이 먹통이 되지 않게
         e.preventDefault();
         finger = e.pointerId;
         try { zone.setPointerCapture(e.pointerId); } catch { /* 계속 */ }
