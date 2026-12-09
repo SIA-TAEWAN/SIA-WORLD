@@ -955,7 +955,7 @@ let dealStartAt = 0;
 let dealFresh = false;
 let planDelayedFor = '';
 /** 내 손패 10장을 다 받는 데 걸리는 시간 (그 뒤에 달 순서로 정렬한다) */
-const HAND_DEAL_MS = 3300;
+const HAND_DEAL_MS = 2500;
 let sortTimer: ReturnType<typeof setTimeout> | null = null;
 /**
  * 총통 (처음 받은 손패에 같은 달 4장 → 그 자리에서 승리): 패를 다 나눠 준 뒤 그 4장을 바닥 가운데에 펼쳐 보여 주고 '총통!' → 결과 창.
@@ -964,8 +964,8 @@ let sortTimer: ReturnType<typeof setTimeout> | null = null;
 let chongTimer: ReturnType<typeof setTimeout> | null = null;
 const CHONG_GAP = 150;
 const CHONG_CUTIN_AT = 3 * CHONG_GAP + 800;
-/** 패를 다 나눠 주는 데 걸리는 시간 (손패 10장씩 + 바닥 8장을 0.13초 간격으로) */
-const DEAL_MS = 4300;
+/** 패를 다 나눠 주는 데 걸리는 시간 (손패 10장씩 + 바닥 8장을 0.09초 간격으로) */
+const DEAL_MS = 3200;
 /** 방금 누른 내 패 (서버 답을 기다리지 않고 바로 바닥에 내려놓는다) */
 let picked: string | null = null;
 /** 이 화면의 '내가 패를 낼 차례' (방·판·마지막 사건 id). 내 차례가 아니면 '' — 흔들기 체크를 되살릴 때 같은 차례인지 본다 */
@@ -1141,7 +1141,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       for (const a of planActors) a.at += DEAL_MS;
     }
 
-    const DEAL_GAP = 130;
+    const DEAL_GAP = 90;
     // 총통: 나눠 주기가 끝나면 그 4장을 펼쳐 보여 준다 (그때 한 번 다시 그린다). 이어 보는 판(새로고침 등)은 바로 펼친 채로
     const chongEv = (p.events ?? []).find((e) => e.t === 'chongtong');
     const chongCards = chongEv && Array.isArray(chongEv.cards) && chongEv.cards.length === 4 ? (chongEv.cards as string[]) : [];

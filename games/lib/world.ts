@@ -103,6 +103,8 @@ export interface RoomModule {
   touchRoom(roomId: string): Promise<void>;
   setReady(roomId: string, ready: boolean, onStart?: (res: unknown) => void): Promise<boolean>;
   startRound(roomId: string): Promise<unknown>;
+  /** 판 시작을 처리하는 서버 함수를 미리 깨워 둔다 (예전 shared/room.js 에는 없다) */
+  warmUp?(): void;
   /** n: 기기에서 먼저 진행하는 화면이 보내는 진행 수 (서버 상태와 다르면 409 'out of sync'). 없으면 지금 상태에 적용 */
   act(roomId: string, payload: unknown, n?: number): Promise<unknown>;
   /** 기기에서 진행하는 판의 전체 상태 (이어서 두려고). duo = 사람이 둘인 판. 실패하면 code(서버 문구)·status 가 실린 오류 */
