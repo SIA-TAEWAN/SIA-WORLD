@@ -9,34 +9,21 @@ export type RunMode = (typeof RUN_MODES)[number];
 
 /**
  * 숙련 단계 (영웅별, 한 판을 깨면 다음 단계가 열린다). 누적 — n단계는 1~n 규칙을 모두 쓴다.
- * 이번엔 1~5 만 고를 수 있고(MASTERY_OPEN), 6~10 은 데이터만 있고 잠겨 있다.
+ * 2단계까지만 있다 (주인 결정 2026-12-09: 3단계부터는 없앰 — 예전 3 상점 가격 · 4 쉼터 회복 · 5 막 보스 체력, 6~10 은 데이터만 있었다).
  */
 export const MASTERY = [
   { lv: 1, text: '정예 체력 +10%' },
   { lv: 2, text: '일반 요괴 공격 +1' },
-  { lv: 3, text: '상점 가격 +15%' },
-  { lv: 4, text: '쉼터 회복 20%' },
-  { lv: 5, text: '막 보스 체력 +10%' },
-  { lv: 6, text: '시작 덱에 도깨비 장난 1' },
-  { lv: 7, text: '정예 칸 +3%' },
-  { lv: 8, text: '전투 엽전 -20%' },
-  { lv: 9, text: '보스 승리 회복 25%' },
-  { lv: 10, text: '3막 보스가 정예 하나와 함께' },
 ] as const;
-/** 고를 수 있는 가장 높은 숙련 단계 (6~10 은 잠금) */
-export const MASTERY_OPEN = 5;
+/** 고를 수 있는 가장 높은 숙련 단계 (= 마지막 단계) */
+export const MASTERY_OPEN = 2;
 export const MASTERY_MAX = MASTERY.length;
 /** 숙련 1: 정예 체력 배수 */
 export const MASTERY_ELITE_HP = 1.1;
 /** 숙련 2: 일반 전투 요괴 공격 + */
 export const MASTERY_NORMAL_ATK = 1;
-/** 숙련 3: 상점 가격 배수 */
-export const MASTERY_SHOP = 1.15;
-/** 숙련 4: 쉼터 회복 (최대 체력 비율, 보통 35%) */
+/** 쉼터 회복 (최대 체력 비율) */
 export const REST_HEAL = 0.35;
-export const MASTERY_REST_HEAL = 0.2;
-/** 숙련 5: 막 보스 체력 배수 */
-export const MASTERY_BOSS_HP = 1.1;
 
 /** 끝없는 모드: 3막 뒤 지역 순서 (되풀이) */
 export const ENDLESS_REGIONS = ['bamboo', 'field', 'palace', 'underworld'] as const;

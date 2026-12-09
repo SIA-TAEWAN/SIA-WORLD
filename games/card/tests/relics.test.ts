@@ -91,7 +91,7 @@ describe('일반 부적', () => {
   it('돌탑 조각: 최대 체력+8 · 엽전 돈주머니: 얻을 때 엽전+100', () => {
     const run = newRun({ seed: 1, hero: 'pig' });
     gainRelic(run, 'cairnStone');
-    expect([run.hp, run.maxHp]).toEqual([98, 98]);
+    expect([run.hp, run.maxHp]).toEqual([103, 103]);
     gainRelic(run, 'coinPurse');
     expect(run.gold).toBe(199);
   });
@@ -162,9 +162,9 @@ describe('고급 부적', () => {
     expect(restUpgrades(run)).toBe(1);
     gainRelic(run, 'smithHammer');
     expect(restUpgrades(run)).toBe(2);
-    expect(restHeal(run)).toBe(31);
+    expect(restHeal(run)).toBe(33);
     gainRelic(run, 'wildGinseng');
-    expect(restHeal(run)).toBe(46);
+    expect(restHeal(run)).toBe(48);
     gainRelic(run, 'dragonPearl');
     expect(restHeal(run)).toBe(0);
   });
@@ -265,7 +265,7 @@ describe('보스 부적', () => {
     f.str = 0;
     b.hand = [];
     apply(run, { t: 'end' });
-    expect(run.hp).toBe(18);
+    expect(run.hp).toBe(19);
     expect(run.flags.ironUsed).toBe(true);
     run.hp = 3;
     f.intent = 'stab';

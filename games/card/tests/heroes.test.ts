@@ -378,7 +378,7 @@ describe('전용 카드', () => {
     expect(f.hp).toBe(hp - 9);
     run.hp = 50;
     play(run, 801);
-    expect(run.maxHp).toBe(92);
+    expect(run.maxHp).toBe(97);
     expect(run.hp).toBe(60);
     expect(b.exhaust.some((c) => c.id === 'gluttony')).toBe(true);
   });

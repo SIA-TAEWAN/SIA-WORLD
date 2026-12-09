@@ -12,7 +12,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'bamboo',
     name: '대나무 요괴',
-    hp: [36, 40],
+    hp: [34, 38],
     art: 'e-bamboo',
     phase1: {
       moves: [
@@ -26,7 +26,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'fox',
     name: '여우',
-    hp: [26, 30],
+    hp: [25, 29],
     art: 'e-fox',
     phase1: {
       moves: [
@@ -40,7 +40,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'acorn',
     name: '도토리 요괴',
-    hp: [14, 18],
+    hp: [13, 17],
     art: 'e-acorn',
     phase1: {
       moves: [
@@ -53,7 +53,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'lynx',
     name: '스라소니',
-    hp: [44, 48],
+    hp: [42, 46],
     art: 'e-lynx',
     phase1: {
       moves: [
@@ -69,7 +69,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'gumiho',
     name: '구미호',
-    hp: [130, 130],
+    hp: [124, 124],
     art: 'b-gumiho',
     eliteMod: { hp: 55, dmg: 85 },
     boss: true,
@@ -96,7 +96,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'gumihoClone',
     name: '여우 분신',
-    hp: [12, 12],
+    hp: [11, 11],
     art: 'e-fox',
     minion: true,
     phase1: {
@@ -107,7 +107,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'jangsanbeom',
     name: '장산범',
-    hp: [165, 165],
+    hp: [157, 157],
     art: 'b-jangsanbeom',
     boss: true,
     phase1: {
@@ -131,7 +131,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'centipede',
     name: '왕지네',
-    hp: [135, 135],
+    hp: [128, 128],
     art: 'b-centipede',
     boss: true,
     phase1: {
@@ -153,7 +153,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'club',
     name: '몽둥이 도깨비',
-    hp: [40, 44],
+    hp: [38, 42],
     art: 'e-club',
     phase1: {
       moves: [
@@ -167,7 +167,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'imp',
     name: '꼬마 도깨비',
-    hp: [20, 24],
+    hp: [19, 23],
     art: 'e-imp',
     phase1: {
       moves: [
@@ -180,7 +180,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'wisp',
     name: '도깨비불',
-    hp: [22, 26],
+    hp: [21, 25],
     art: 'e-wisp',
     phase1: {
       moves: [
@@ -193,7 +193,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'firecart',
     name: '불수레',
-    hp: [46, 50],
+    hp: [44, 48],
     art: 'e-firecart',
     phase1: {
       moves: [
@@ -209,7 +209,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'bigDokkaebi',
     name: '큰도깨비',
-    hp: [150, 150],
+    hp: [143, 143],
     art: 'b-bigDokkaebi',
     eliteMod: { hp: 55, dmg: 80 },
     boss: true,
@@ -232,7 +232,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'bulgasal',
     name: '불가살',
-    hp: [210, 210],
+    hp: [200, 200],
     art: 'b-bulgasal',
     boss: true,
     phase1: {
@@ -256,7 +256,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'gangcheori',
     name: '강철이',
-    hp: [190, 190],
+    hp: [181, 181],
     art: 'b-gangcheori',
     eliteMod: { hp: 66 },
     boss: true,
@@ -285,7 +285,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'guard',
     name: '궁궐 수문병',
-    hp: [62, 68],
+    hp: [59, 65],
     art: 'e-guard',
     phase1: {
       moves: [
@@ -299,7 +299,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'spirit',
     name: '궁녀 원혼',
-    hp: [48, 53],
+    hp: [46, 50],
     art: 'e-spirit',
     phase1: {
       moves: [
@@ -313,7 +313,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'water',
     name: '물귀신',
-    hp: [55, 62],
+    hp: [52, 59],
     art: 'e-water',
     phase1: {
       moves: [
@@ -326,7 +326,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'catfish',
     name: '메기 장수',
-    hp: [79, 86],
+    hp: [75, 82],
     art: 'e-catfish',
     phase1: {
       moves: [
@@ -342,7 +342,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'guardCaptain',
     name: '수문장 대장',
-    hp: [255, 255],
+    hp: [242, 242],
     art: 'b-guardCaptain',
     boss: true,
     phase1: {
@@ -364,7 +364,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'soldier',
     name: '병졸',
-    hp: [20, 20],
+    hp: [19, 19],
     art: 'e-guard',
     minion: true,
     phase1: {
@@ -375,7 +375,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'dueoksini',
     name: '두억시니',
-    hp: [250, 250],
+    hp: [238, 238],
     art: 'b-dueoksini',
     boss: true,
     phase1: {
@@ -399,7 +399,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'imugi',
     name: '이무기',
-    hp: [300, 300],
+    hp: [285, 285],
     art: 'b-imugi',
     eliteMod: { hp: 70, dmg: 120 },
     boss: true,
@@ -429,7 +429,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'skeleton',
     name: '해골 병사',
-    hp: [73, 79],
+    hp: [69, 75],
     art: 'e-skeleton',
     phase1: {
       moves: [
@@ -443,7 +443,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'ferryman',
     name: '저승 뱃사공',
-    hp: [92, 99],
+    hp: [87, 94],
     art: 'e-ferryman',
     phase1: {
       moves: [
@@ -457,7 +457,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'spirit3',
     name: '저승 원귀',
-    hp: [62, 68],
+    hp: [59, 65],
     art: 'e-shade',
     phase1: {
       moves: [
@@ -471,7 +471,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'bomber',
     name: '불폭탄 귀신',
-    hp: [44, 51],
+    hp: [42, 48],
     art: 'e-bomber',
     phase1: {
       moves: [
@@ -487,7 +487,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'reaper',
     name: '저승사자',
-    hp: [330, 330],
+    hp: [314, 314],
     art: 'b-reaper',
     boss: true,
     phase1: {
@@ -508,7 +508,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'yagwanggwi',
     name: '야광귀',
-    hp: [400, 400],
+    hp: [380, 380],
     art: 'b-yagwanggwi',
     eliteMod: { hp: 75, dmg: 125 },
     boss: true,
@@ -533,7 +533,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'yeomra',
     name: '염라대왕',
-    hp: [330, 330],
+    hp: [314, 314],
     art: 'b-yeomra',
     eliteMod: { hp: 65, dmg: 120 },
     boss: true,
@@ -560,7 +560,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'reaperMinion',
     name: '저승사자',
-    hp: [60, 60],
+    hp: [57, 57],
     art: 'b-reaper',
     minion: true,
     phase1: {
@@ -576,7 +576,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'final',
     name: '어둑시니',
-    hp: [450, 450],
+    hp: [428, 428],
     art: 'b-final',
     boss: true,
     // 내가 공격카드를 쓸 때마다 힘 +1 · 66%·33% 에서 커짐 (그림 230 → 262 → 296)
@@ -606,7 +606,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'foxElite',
     name: '천년 여우',
-    hp: [82, 88],
+    hp: [78, 84],
     art: 'e-fox-elite',
     phase1: {
       moves: [
@@ -620,7 +620,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'foxElite2',
     name: '천년 여우',
-    hp: [130, 140],
+    hp: [124, 133],
     art: 'e-fox-elite',
     phase1: {
       moves: [

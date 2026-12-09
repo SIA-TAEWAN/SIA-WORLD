@@ -37,8 +37,8 @@ const toPhase = (f: Foe, p: 2 | 3) => {
 describe('보스 데이터', () => {
   it('지역마다 보스 3마리, 체력은 스펙 값에서 밸런스로 바꾼 값(PROGRESS 바꾼 값 표, 11-26 확정), 2단계가 있다', () => {
     const hp: Record<string, number> = {
-      gumiho: 130, jangsanbeom: 165, centipede: 135, bigDokkaebi: 150, bulgasal: 210, gangcheori: 190,
-      guardCaptain: 255, dueoksini: 250, imugi: 300, reaper: 330, yagwanggwi: 400, yeomra: 330, final: 450,
+      gumiho: 124, jangsanbeom: 157, centipede: 128, bigDokkaebi: 143, bulgasal: 200, gangcheori: 181,
+      guardCaptain: 242, dueoksini: 238, imugi: 285, reaper: 314, yagwanggwi: 380, yeomra: 314, final: 428,
     };
     for (const r of REGIONS.filter((x) => !x.hidden)) {
       expect(r.bosses).toHaveLength(3);
@@ -70,7 +70,7 @@ describe('보스 데이터', () => {
 });
 
 describe('1막 보스', () => {
-  it('구미호: 할퀴기9 → 여우불6+화상2 → 분신2(체력12·공격4) / 2단계 매 턴 분신1, 분신 있으면 받는 피해 -50%', () => {
+  it('구미호: 할퀴기9 → 여우불6+화상2 → 분신2(체력11·공격4) / 2단계 매 턴 분신1, 분신 있으면 받는 피해 -50%', () => {
     const { run, b, f } = boss('gumiho');
     expect(f.intent).toBe('claw');
     expect(hurt(foeDoes(run, b, f))).toBe(9);
@@ -80,7 +80,7 @@ describe('1막 보스', () => {
     foeDoes(run, b, f);
     const clones = b.foes.filter((x) => x.minion && !x.dead);
     expect(clones).toHaveLength(2);
-    expect(clones[0].maxHp).toBe(12);
+    expect(clones[0].maxHp).toBe(11);
     expect(foeHits(run, b, clones[0])[0].n).toBe(4);
     // 2단계
     f.hp = 60;
@@ -163,7 +163,7 @@ describe('1막 보스', () => {
     hand(b, ['slash', 'slash']);
     const ev = play(run, 800, f.uid).ev;
     expect(ev.some((e) => e.e === 'foeRevive')).toBe(true);
-    expect(f.hp).toBe(63);
+    expect(f.hp).toBe(60);
     expect(f.dead).toBe(false);
     f.hp = 5;
     play(run, 801, f.uid);
@@ -254,7 +254,7 @@ describe('2막 보스', () => {
     expect(f.block).toBe(15);
     // 2단계: 체력 50% 아래로 → 승천 예고부터
     const x = boss('imugi');
-    x.f.hp = 151;
+    x.f.hp = 148;
     hand(x.b, ['slash']);
     play(x.run, 800, x.f.uid);
     expect(x.f.phase).toBe(2);
@@ -325,7 +325,7 @@ describe('3막 보스', () => {
     expect(f.dark).toBe(false);
   });
 
-  it('염라대왕: 심판16 → 업보(쓴 공격카드 수×2) → 저승 사슬2 / 2단계 저승사자(체력60) 소환, 매 턴 업보(×1)', () => {
+  it('염라대왕: 심판16 → 업보(쓴 공격카드 수×2) → 저승 사슬2 / 2단계 저승사자(체력57) 소환, 매 턴 업보(×1)', () => {
     const { run, b, f } = boss('yeomra');
     expect(hurt(foeDoes(run, b, f, 'judge'))).toBe(16);
     hand(b, ['slash', 'slash', 'slash']);
@@ -341,7 +341,7 @@ describe('3막 보스', () => {
     f.intent = 'summon';
     foeDoes(run, b, f);
     const minion = b.foes.find((x) => x.id === 'reaperMinion')!;
-    expect(minion.maxHp).toBe(60);
+    expect(minion.maxHp).toBe(57);
     // 업보 매 턴 (+ 심판)
     f.intent = 'judge';
     expect(foeHits(run, b, f)).toEqual([
@@ -365,7 +365,7 @@ describe('숨은 최종보스 어둑시니', () => {
     expect(f.str).toBe(2);
     expect(foeHits(run, b, f)).toEqual([{ n: 14, times: 1 }]);
     f.str = 0;
-    f.hp = 300;
+    f.hp = 286;
     hand(b, ['slash']);
     const ev = play(run, 800, f.uid).ev;
     expect(f.phase).toBe(2);
@@ -373,7 +373,7 @@ describe('숨은 최종보스 어둑시니', () => {
     f.intent = 'triple';
     f.str = 0;
     expect(foeHits(run, b, f)).toEqual([{ n: 8, times: 3 }]);
-    f.hp = 150;
+    f.hp = 146;
     hand(b, ['slash']);
     const ev3 = play(run, 800, f.uid).ev;
     expect(f.phase).toBe(3);
@@ -382,7 +382,7 @@ describe('숨은 최종보스 어둑시니', () => {
 
   it('정예로 나온 보스는 체력 60%(염라대왕은 eliteMod 65%), 막 보스가 아니다', () => {
     const { f } = boss('yeomra', 'elite');
-    expect(f.maxHp).toBe(215); // 330 × 65% (214.5 → 215, 9단계)
+    expect(f.maxHp).toBe(204); // 314 × 65% (204.1 → 204, 9단계)
     expect(f.elite).toBe(true);
     expect(f.boss).toBeFalsy();
   });

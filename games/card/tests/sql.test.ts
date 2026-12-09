@@ -10,7 +10,7 @@ const def132 = (src: string, name: string) => { const at = src.indexOf(`public.$
 const shared = (f: string) => readFileSync(new URL(`../../../shared/${f}`, import.meta.url), 'utf8');
 const files = readdirSync(MIG).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
 /** 카드배틀 마이그레이션 (뒤의 것이 앞의 정의를 create or replace 로 바꾼다) */
-const CARD_FILES = ['112_card.sql', '114_card_tune.sql', '116_card_elite.sql', '117_card_cleanup.sql', '119_review_fixes.sql', '125_review_1130.sql', '128_card_clear_once.sql', '177_card_rules8.sql', '20261209032100_card_rules9.sql'];
+const CARD_FILES = ['112_card.sql', '114_card_tune.sql', '116_card_elite.sql', '117_card_cleanup.sql', '119_review_fixes.sql', '125_review_1130.sql', '128_card_clear_once.sql', '177_card_rules8.sql', '20261209032100_card_rules9.sql', '20261209051531_card_rules10.sql'];
 
 /** 함수의 마지막 정의 (create or replace — 가장 늦은 마이그레이션이 이긴다) → 본문, 파일 */
 function lastDef(fn: string): { body: string; from: string } {
@@ -31,7 +31,7 @@ describe('112_card.sql · 114_card_tune.sql 과 규칙 코드', () => {
   for (const m of c.body.matchAll(/when '(\w+)' then (\d+)/g)) vals[m[1]] = Number(m[2]);
 
   it('_card_const: 규칙 판본 · 숙련 · 해피코인 · 기록 길이 · 오늘의 도전 점수', () => {
-    expect(c.from).toBe('20261209032100_card_rules9.sql');
+    expect(c.from).toBe('20261209051531_card_rules10.sql');
     for (const f of CARD_FILES) expect(files).toContain(f);
     expect(vals.rules).toBe(RULES_VERSION);
     expect(vals.mastery_open).toBe(MASTERY_OPEN);

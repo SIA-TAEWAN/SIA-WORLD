@@ -233,7 +233,7 @@ describe('보스', () => {
   it('체력 50% 이하에서 2단계 (행동 목록 교체)', () => {
     const { run, b } = setup(['centipede']);
     const f = b.foes[0];
-    expect(f.maxHp).toBe(135);
+    expect(f.maxHp).toBe(128);
     f.hp = 70;
     hand(b, ['slash']);
     const ev = play(run, 800, f.uid).ev;
@@ -275,11 +275,11 @@ describe('보스', () => {
   it('정예로 나오면 체력 60% (eliteMod 가 있으면 그 값 — 9단계)', () => {
     const run = newRun({ seed: 1, hero: 'tiger' });
     enterTestBattle(run, ['centipede'], 'elite');
-    expect(run.battle!.foes[0].maxHp).toBe(81); // 135 × 60%
+    expect(run.battle!.foes[0].maxHp).toBe(77); // 128 × 60% (76.8 → 77)
     expect(run.battle!.foes[0].elite).toBe(true);
     const r2 = newRun({ seed: 1, hero: 'tiger' });
     enterTestBattle(r2, ['gumiho'], 'elite');
-    expect(r2.battle!.foes[0].maxHp).toBe(72); // 130 × 55% (71.5 → 72)
+    expect(r2.battle!.foes[0].maxHp).toBe(68); // 124 × 55% (68.2 → 68)
   });
 
   it('9단계: 정예 전용 공격 배율 (eliteMod.dmg) — 막 보스로 만나면 그대로', () => {
@@ -289,14 +289,14 @@ describe('보스', () => {
     enterTestBattle(boss, ['bigDokkaebi'], 'boss');
     const fe = elite.battle!.foes[0];
     const fb = boss.battle!.foes[0];
-    expect(fe.maxHp).toBe(83); // 150 × 55% (82.5 → 83)
-    expect(fb.maxHp).toBe(150);
+    expect(fe.maxHp).toBe(79); // 143 × 55% (78.65 → 79)
+    expect(fb.maxHp).toBe(143);
     expect(foeDamage(elite.battle!, fe, 11)).toBe(8); // 11 × 80% = 8.8 → 8
     expect(foeDamage(boss.battle!, fb, 11)).toBe(11);
     // (호랑이는 시작에 약화를 걸어 개로 잰다) 공격을 키운 정예 (야광귀 125%) · eliteMod 없는 정예는 그대로
     const y = newRun({ seed: 1, hero: 'dog' });
     enterTestBattle(y, ['yagwanggwi'], 'elite');
-    expect(y.battle!.foes[0].maxHp).toBe(300); // 400 × 75%
+    expect(y.battle!.foes[0].maxHp).toBe(285); // 380 × 75%
     expect(foeDamage(y.battle!, y.battle!.foes[0], 20)).toBe(25);
     const c = newRun({ seed: 1, hero: 'dog' });
     enterTestBattle(c, ['centipede'], 'elite');
