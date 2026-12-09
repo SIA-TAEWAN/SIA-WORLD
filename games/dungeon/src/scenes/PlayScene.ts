@@ -24,7 +24,7 @@ import { Fx, dot } from './fx.ts';
 import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 import { SPELL_LOOK, playBlast, playSpell } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
-import { hiDpi } from '../ui/dpr.ts';
+import { hiDpi, RES } from '../ui/dpr.ts';
 import type { Run, Inputs } from '../game/run.ts';
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 휘두르기 · 맞음 · 처치 · 번개 · 회복 · 줍기 · 폭발 · 빛 (주인 2026-12-08: "전부 다 넣어줘") */
@@ -209,6 +209,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   update(_t: number, delta: number) {
+    // 카메라 확대가 캔버스 배율(RES)과 어긋나면 판이 화면 가운데 반 크기로 그려진다 — 혹시 그렇게 되면 바로 되돌린다
+    if (RES !== 1 && this.cameras.main.zoom !== RES) hiDpi(this);
     const run = this.run;
     if (!run || !this.opts) return;
     // 타격 멈춤: 맞는 순간 판만 잠깐 세운다 (효과 · 흔들림은 계속 움직인다)
