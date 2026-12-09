@@ -514,7 +514,8 @@ export class BattlePlay {
         }
         case 'slash':
           this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team, d: e.team === 0 ? 1 : -1 });
-          if (e.hit && this.pfx.list.length < 30) this.pfx.play('hit', e.x + (e.team === 0 ? 16 : -16), laneY(e.lane) - 26, { scale: 0.55, flip: e.team !== 0 });
+          // 칼이 닿는 자리(앞 reach 16 · 맞은 병사 몸)에 불꽃 한가운데 — 산 지형은 땅 높이만큼 올린다
+          if (e.hit && this.pfx.list.length < 30) this.pfx.play('hit', e.x + (e.team === 0 ? 16 : -16), laneY(e.lane) - 26 - groundAt(b.cfg.terrain, e.x * FP) / FP, { scale: 0.55, flip: e.team !== 0, center: true });
           this.hooks.sfx('survSlash', { volume: 0.5 });
           break;
         case 'fire':

@@ -290,7 +290,7 @@ export class StageScene extends Phaser.Scene {
     switch (e.t) {
       case 'kill':
         this.spawnFx('boom', e.x, e.y, e.kind === 'medium' ? 0.5 : 0.3, e.kind === 'medium' ? 1.6 : 0.9, 18);
-        if (!this.lite) phaserFx(this, e.kind === 'small' ? 'boom' : 'plasma', e.x, e.y + (e.kind === 'small' ? 14 : 30), { scale: e.kind === 'small' ? 0.42 : 0.8, depth: 6 });
+        if (!this.lite) phaserFx(this, e.kind === 'small' ? 'boom' : 'plasma', e.x, e.y, { scale: e.kind === 'small' ? 0.42 : 0.8, center: true, depth: 6 });
         if (e.kind !== 'small') { this.floatText(e.x, e.y - 30, '+' + e.score.toLocaleString()); cam.shake(120, 0.006); }
         break;
       case 'hit':

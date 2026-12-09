@@ -336,7 +336,7 @@ export class GameScene extends Phaser.Scene {
       switch (ev.e) {
         case 'dmg':
           if (numbers && shown++ < 10) this.number(ev.x, ev.y, ev.n, ev.crit ? COLOR.primary : COLOR.white, ev.crit ? 1.25 : 0.85);
-          if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y, { scale: 0.55, depth: PFX_DEPTH });
+          if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y, { scale: 0.55, center: true, depth: PFX_DEPTH });
           break;
         case 'hurt':
           this.number(ev.x, ev.y, ev.n, COLOR.pink, 1.1);

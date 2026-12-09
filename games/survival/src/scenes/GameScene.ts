@@ -666,7 +666,8 @@ export class GameScene extends Phaser.Scene {
       if (!m) continue;
       const slash = f.kind === FX.slash;
       if (slash && f.b >= Math.PI) continue;
-      phaserFx(this, m[0], f.x, f.y + (slash ? 0 : f.r * 0.5), { scale: m[1](f.r), ...(slash ? { aim: f.a } : {}), depth: D.fx + 0.5, max: 24 });
+      // 판 효과는 (f.x, f.y) 가 한가운데 → 그림 한가운데를 거기에 (발톱만 그 자리에서 겨눈 쪽으로 뻗는다)
+      phaserFx(this, m[0], f.x, f.y, { scale: m[1](f.r), ...(slash ? { aim: f.a } : { center: true }), depth: D.fx + 0.5, max: 24 });
     }
     // MAX 발톱의 베기 · MAX 여의봉은 금빛
     const maxCone = this.maxKind(s, 'cone');
