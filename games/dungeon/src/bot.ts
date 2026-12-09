@@ -22,7 +22,7 @@ function pacedOf(e: Enemy, b: BossDef, v: number) {
 export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number; lastY: number; yStuck: number }
 export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0, lastY: 0, yStuck: 0 });
 
-const hittable = (e: Enemy) => e.st !== 'dying' && e.st !== 'down' && e.st !== 'getup' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'sleep' && e.st !== 'flee';
+const hittable = (e: Enemy) => e.st !== 'dying' && e.st !== 'down' && e.st !== 'getup' && !(e.st === 'enter' && e.z > 0 && ENEMIES[e.kind].ai !== 'winged') && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'sleep' && e.st !== 'flee';
 const isBossKind = (e: Enemy) => ENEMIES[e.kind].ai === 'boss';
 
 /** 이 틱의 명령 (봇 하나 몫) */

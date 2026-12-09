@@ -286,6 +286,18 @@ describe('주문 · 화면 멈춤', () => {
     const alive = hitMany('play');
     expect(alive.hp).toBeLessThan(alive.hp0);
   });
+  it('걸어 들어오는 요괴 (enter) 도 맞는다 — 위에서 떨어지는 중에는 안 맞음 (규칙 17)', () => {
+    const swing = (z: number) => {
+      const s = play(solo('knight'));
+      const e = foe(s, 'goblin', 50);
+      e.st = 'enter'; e.z = z * P; e.hp = e.maxHp = 1_000_000;
+      e.postX = e.x + 400 * P; // 아직 제자리에 못 옴
+      const ev = [...run(s, 1, INPUT.ATTACK), ...run(s, 30)];
+      return ev.some((q) => q.t === 'hit' && q.e === e.id);
+    };
+    expect(swing(0)).toBe(true);
+    expect(swing(320)).toBe(false);
+  });
   it('준비 중에 맞으면 주문은 취소되고 횟수는 그대로', () => {
     const s = play(solo('mage'));
     const p = s.players[0];
