@@ -29,7 +29,7 @@ function pass(run: RunState) {
 }
 
 describe('카드 설명', () => {
-  it('86장 모두 설명이 있고, 강화하면 설명이나 기력이 바뀐다', () => {
+  it('87장 모두 설명이 있고, 강화하면 설명이나 기력이 바뀐다', () => {
     for (const c of CARDS) {
       expect(cardText(c.id).length, c.id).toBeGreaterThan(1);
       if (c.up) expect(cardText(c.id, true) !== cardText(c.id) || c.up.cost !== undefined, c.id).toBe(true);
@@ -43,6 +43,24 @@ describe('카드 설명', () => {
 });
 
 describe('일반 카드', () => {
+  it('정화수 (누구나): 내 상태이상 모두 제거 + 1장 뽑기, 강화하면 기력 0', () => {
+    const { run, b } = setup();
+    hand(b, ['cleanWater', ['cleanWater', true]], 1);
+    b.st = { fire: 2, weak: 1, mud: 1 };
+    const draw = b.draw.length + b.discard.length;
+    play(run, 800);
+    expect(b.st).toEqual({});
+    expect(b.energy).toBe(0);
+    expect(b.hand.map((c) => c.uid)).toContain(801);
+    expect(b.hand).toHaveLength(2);
+    expect(b.draw.length + b.discard.length).toBe(draw);
+    b.st = { poison: 3 };
+    play(run, 801);
+    expect(b.st).toEqual({});
+    expect(cardText('cleanWater')).toBe('내 상태이상 모두 제거, 1장 뽑기');
+    expect(CARDS.find((c) => c.id === 'cleanWater')!.hero).toBeUndefined();
+  });
+
   it('엽전 던지기: 이기면 엽전 +5', () => {
     const run = newRun({ seed: 11, hero: 'pig' });
     apply(run, { t: 'go', col: 0 });
