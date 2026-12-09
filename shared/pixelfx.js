@@ -219,6 +219,8 @@ export function phaserFx(scene, name, x, y, o = {}) {
   };
   const solid = mk('s');
   const glow = mk('g');
+  // 장면이 다시 시작되면 스프라이트는 Phaser 가 지운다 → 셈도 처음부터 (장면마다 한 번만 건다)
+  if (!LIVE.has(scene)) scene.events.once('shutdown', () => LIVE.delete(scene));
   LIVE.set(scene, live + 1);
   let alive = true;
   const fx = {
@@ -232,8 +234,6 @@ export function phaserFx(scene, name, x, y, o = {}) {
       glow.destroy();
     },
   };
-  // 장면이 다시 시작되면 스프라이트는 Phaser 가 지운다 → 셈도 처음부터
-  if (live === 0) scene.events.once('shutdown', () => LIVE.delete(scene));
   if (!loop) {
     solid.once('animationcomplete', () => fx.destroy());
     if (d.fade) {
