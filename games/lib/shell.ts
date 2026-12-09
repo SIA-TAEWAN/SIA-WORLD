@@ -2572,6 +2572,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   window.addEventListener('pagehide', onPageHide);
   const touch = setInterval(() => void m.room.touchRoom(roomId), m.room.TOUCH_MS);
   void m.room.touchRoom(roomId);
+  // 판 시작을 처리하는 서버 함수를 미리 깨워 둔다 (첫 판에서 레디 뒤 패가 늦게 나오지 않게)
+  m.room.warmUp?.();
   // 백그라운드 탭에서는 타이머가 느려지므로, 다시 보이면 바로 신호를 보내고 상태를 다시 읽는다
   const onVisible = () => {
     if (document.visibilityState !== 'visible' || closed) return;
