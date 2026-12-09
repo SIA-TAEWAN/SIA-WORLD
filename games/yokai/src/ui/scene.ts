@@ -97,6 +97,8 @@ export class Scene {
   private cache = new Map<number, HTMLCanvasElement>();
   private cacheQ = 0;
   private dyn: { water: number[]; lava: number[] };
+  /** 물 · 용암으로 그리는 칸 (수면 = 위 칸이 여기 없을 때) */
+  private wet: { water: Set<number>; lava: Set<number> };
   private runFrame = 0;
   private landT = 0;
   /** pixelfx 효과 (세계 좌표). 근접 휘두르기 · 맞음 · 처치 · 폭발 · 아이템 · 체크포인트 · 보스 */
@@ -115,7 +117,17 @@ export class Scene {
       if (w.tiles[i] === T.water) water.push(i);
       else if (w.tiles[i] === T.lava) lava.push(i);
     }
+    // 통나무 · 배가 놓인 칸은 맵 글자가 발판이라 빈칸이다 → 옆이 물(용암)이면 화면에서는 같이 채운다
+    // (안 채우면 그 칸만 수면이 한 칸 아래로 꺼져 보였다, 주인 2026-12-09). 규칙의 칸(w.tiles)은 그대로.
+    for (const p of w.plats) {
+      const c = Math.floor(p.x / TILE), r = Math.floor(p.y / TILE);
+      if (tileAt(w, c, r) !== T.empty) continue;
+      const side = [tileAt(w, c - 1, r), tileAt(w, c + 1, r)];
+      if (side.includes(T.water)) water.push(r * w.W + c);
+      else if (side.includes(T.lava)) lava.push(r * w.W + c);
+    }
     this.dyn = { water, lava };
+    this.wet = { water: new Set(water), lava: new Set(lava) };
     for (const f of new Set(w.foes.map(f => FOES[f.k].id))) { const a = FOE_ART[f]; if (a?.sheet) sheet(a.sheet); }
     for (const b of w.def.bosses) { const a = BOSS_ART[b]; if (a) sheet(a.sheet); }
     sheet('caster');
@@ -393,7 +405,7 @@ export class Scene {
         const c = idx % w.W, r = (idx / w.W) | 0;
         if (!vis(c, r)) continue;
         const x = c * TILE, y = r * TILE;
-        const top = tileAt(w, c, r - 1) !== (kind === 'water' ? T.water : T.lava);
+        const top = !this.wet[kind].has(idx - w.W);
         ctx.fillStyle = kind === 'water' ? 'rgba(70,150,210,0.72)' : '#E8501A';
         const wave = top ? 6 + Math.sin(t * 3 + c * 0.9) * 2 : 0;
         ctx.fillRect(x, y + wave, TILE, TILE - wave);
