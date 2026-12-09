@@ -86,12 +86,11 @@ function addFoe(b: Battle, id: string, elite: boolean): Foe {
   let hp = d.hp[0] === d.hp[1] ? d.hp[0] : r.int(d.hp[0], d.hp[1]);
   // 정예로 나온 보스: 체력 60% (보스마다 eliteMod.hp 로 따로 정할 수 있다)
   if (elite && d.boss) hp = d.eliteMod?.hp !== undefined ? Math.round((hp * d.eliteMod.hp) / 100) : Math.round(hp * 0.6);
-  // 끝없는 모드 막마다 · 숙련 1(정예) · 숙련 5(막 보스)
+  // 끝없는 모드 막마다 · 숙련 1(정예)
   const m = b.mods;
   if (m) {
     let k = m.hp;
     if (elite) k *= m.eliteHp;
-    else if (d.boss && !d.minion) k *= m.bossHp;
     if (k !== 1) hp = Math.max(1, Math.round(hp * k));
   }
   const f: Foe = { uid: b.nextFoe++, id, hp, maxHp: hp, block: 0, st: {}, str: 0, phase: 1, intent: null, cyc: 0, last: null, dodge: 0, minion: !!d.minion, dead: false };

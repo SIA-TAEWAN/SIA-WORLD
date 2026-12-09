@@ -3,7 +3,7 @@
  *   npm run bot                      # 영웅마다 100판, 숙련 0
  *   npm run bot -- 300               # 영웅마다 300판
  *   npm run bot -- 200 tiger,dog     # 고른 영웅만
- *   npm run bot -- 200 --mastery=all # 숙련 0~5 추세 (영웅 모두 합쳐)
+ *   npm run bot -- 200 --mastery=all # 숙련 0~2 추세 (영웅 모두 합쳐)
  *   npm run bot -- 100 --endless     # 끝없는 모드: 평균 몇 칸·몇 막
  *   npm run bot -- 200 --simple      # 예전 단순 봇(tests/bot.ts)으로
  *   --workers=4                      # 프로세스 수
@@ -24,7 +24,7 @@ const endless = !!flag('endless');
 const simple = !!flag('simple');
 const diag = !!flag('diag');
 const masteryArg = flag('mastery') ?? '0';
-const masteries = masteryArg === 'all' ? [0, 1, 2, 3, 4, 5] : masteryArg.split(',').map(Number);
+const masteries = masteryArg === 'all' ? [0, 1, 2] : masteryArg.split(',').map(Number);
 const workerArg = flag('worker');
 const W = Math.max(1, Number(flag('workers') ?? 9));
 const heroes = HEROES.filter((h) => !only.length || only.includes(h.id));

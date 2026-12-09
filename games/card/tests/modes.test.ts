@@ -19,7 +19,6 @@ import {
   replay,
   restHeal,
   runScore,
-  shopPrice,
   startBattle,
   storyAct,
   verifyRun,
@@ -113,16 +112,17 @@ describe('끝없는 모드', () => {
   });
 });
 
-describe('숙련 단계 1~5 (누적, 6~10 은 데이터만)', () => {
-  it('데이터: 10단계, 고를 수 있는 것은 5까지', () => {
-    expect(MASTERY.map((m) => m.lv)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(MASTERY_OPEN).toBe(5);
-    expect(newRun({ seed: 1, hero: 'rat', mastery: 9 }).mastery).toBe(5);
-    expect(newRun({ seed: 1, hero: 'rat', mastery: 3, mode: 'endless' }).mastery).toBe(0);
-    expect(newRun({ seed: 1, hero: 'rat', mastery: 3, mode: 'daily' }).mastery).toBe(0);
+describe('숙련 단계 1~2 (누적)', () => {
+  it('데이터: 2단계까지 (3단계부터는 없앰)', () => {
+    expect(MASTERY.map((m) => m.lv)).toEqual([1, 2]);
+    expect(MASTERY_OPEN).toBe(2);
+    expect(newRun({ seed: 1, hero: 'rat', mastery: 9 }).mastery).toBe(2);
+    expect(newRun({ seed: 1, hero: 'rat', mastery: 3 }).mastery).toBe(2);
+    expect(newRun({ seed: 1, hero: 'rat', mastery: 2, mode: 'endless' }).mastery).toBe(0);
+    expect(newRun({ seed: 1, hero: 'rat', mastery: 2, mode: 'daily' }).mastery).toBe(0);
   });
 
-  it('1 정예 체력 +10% · 2 일반 요괴 공격 +1 · 5 막 보스 체력 +10%', () => {
+  it('1 정예 체력 +10% · 2 일반 요괴 공격 +1 (막 보스 체력 · 상점 · 쉼터는 그대로)', () => {
     const at = (m: number) => newRun({ seed: 4, hero: 'ox', mastery: m });
     const hp = (m: number, kind: 'battle' | 'elite' | 'boss', foe: string) => {
       const run = at(m);
@@ -130,9 +130,8 @@ describe('숙련 단계 1~5 (누적, 6~10 은 데이터만)', () => {
     };
     expect(hp(1, 'elite', 'gumiho')).toBe(Math.round(hp(0, 'elite', 'gumiho') * 1.1));
     expect(hp(1, 'boss', 'gumiho')).toBe(hp(0, 'boss', 'gumiho'));
-    expect(hp(4, 'boss', 'gumiho')).toBe(hp(0, 'boss', 'gumiho'));
-    expect(hp(5, 'boss', 'gumiho')).toBe(Math.round(hp(0, 'boss', 'gumiho') * 1.1));
-    expect(hp(5, 'battle', 'lynx')).toBe(hp(0, 'battle', 'lynx'));
+    expect(hp(2, 'boss', 'gumiho')).toBe(hp(0, 'boss', 'gumiho'));
+    expect(hp(2, 'battle', 'lynx')).toBe(hp(0, 'battle', 'lynx'));
     const dmg = (m: number, kind: 'battle' | 'boss') => {
       const run = at(m);
       const b = startBattle(run, { kind, foes: [kind === 'boss' ? 'gumiho' : 'lynx'], seed: 77, mods: foeMods(run) }, []);
@@ -140,25 +139,22 @@ describe('숙련 단계 1~5 (누적, 6~10 은 데이터만)', () => {
     };
     expect(dmg(1, 'battle')).toBe(9);
     expect(dmg(2, 'battle')).toBe(10);
-    expect(dmg(5, 'boss')).toBe(9);
+    expect(dmg(2, 'boss')).toBe(9);
   });
 
-  it('3 상점 가격 +15% (카드 없애기 포함) · 4 쉼터 회복 20%', () => {
+  it('숙련이 높아도 상점 가격 · 쉼터 회복은 같다 (예전 3 · 4단계 규칙은 없앰)', () => {
     const r0 = newRun({ seed: 2, hero: 'rabbit' });
-    const r3 = newRun({ seed: 2, hero: 'rabbit', mastery: 3 });
-    const r4 = newRun({ seed: 2, hero: 'rabbit', mastery: 4 });
-    expect(shopPrice(r0, 100)).toBe(100);
-    expect(shopPrice(r3, 100)).toBe(115);
-    expect(removePrice(r3)).toBe(Math.round(75 * 1.15));
+    const r2 = newRun({ seed: 2, hero: 'rabbit', mastery: 2 });
+    expect(removePrice(r0)).toBe(75);
+    expect(removePrice(r2)).toBe(75);
     expect(restHeal(r0)).toBe(Math.floor(r0.maxHp * 0.35) + 10);
-    expect(restHeal(r3)).toBe(restHeal(r0));
-    expect(restHeal(r4)).toBe(Math.floor(r4.maxHp * 0.2) + 10);
+    expect(restHeal(r2)).toBe(restHeal(r0));
   });
 
   it('숙련 판도 기록으로 다시 돌리면 같다', () => {
-    const run = newRun({ seed: 31, hero: 'pig', mastery: 5 });
+    const run = newRun({ seed: 31, hero: 'pig', mastery: 2 });
     playRun(run);
-    const again = replay(31, 'pig', run.log, { mastery: 5 });
+    const again = replay(31, 'pig', run.log, { mastery: 2 });
     expect(again.bad).toBe(-1);
     expect(again.run).toEqual(run);
     // 숙련을 다르게 주면 (보통은) 다른 판이 된다

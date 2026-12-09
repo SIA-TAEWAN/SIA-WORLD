@@ -116,9 +116,8 @@ export interface FoeMods {
   hp: number;
   /** 모든 요괴 공격 피해 배수 (끝없는 모드) */
   dmg: number;
-  /** 정예 체력 배수 (숙련 1) · 막 보스 체력 배수 (숙련 5) */
+  /** 정예 체력 배수 (숙련 1) */
   eliteHp: number;
-  bossHp: number;
   /** 공격 피해 더하기 (숙련 2: 일반 전투) */
   add: number;
 }

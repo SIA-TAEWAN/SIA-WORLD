@@ -8,7 +8,7 @@
 import { MAX_POTIONS, endTurn, heal, pickHand, playCard, startBattle, usePotion } from './battle.ts';
 import { CARD_ODDS, CARD_ODDS_MAGPIE, EASY_BATTLES, FINAL_ELITES, GOLD, PRICES, STRONG_CHANCE, STRONG_FOES, STRONG_FROM, STRONG_GOLD } from './data/acts.ts';
 import { ACTS, CARDS, EVENTS, POTIONS, RELICS, RELIC_READY, canUpgrade, cardDef, enemyDef, eventDef, heroDef, regionDef } from './data.ts';
-import { ENDLESS_STEP_PCT, MASTERY_BOSS_HP, MASTERY_ELITE_HP, MASTERY_NORMAL_ATK, MASTERY_OPEN, MASTERY_REST_HEAL, MASTERY_SHOP, REST_HEAL, type RunMode } from './data/modes.ts';
+import { ENDLESS_STEP_PCT, MASTERY_ELITE_HP, MASTERY_NORMAL_ATK, MASTERY_OPEN, REST_HEAL, type RunMode } from './data/modes.ts';
 import { genMap, reachable } from './map.ts';
 import { Rng, hashSeed } from './rng.ts';
 import type { DeckCard, FoeMods, Input, RewardItem, RunState, Shop, SimEvent } from './state.ts';
@@ -163,7 +163,7 @@ export function endlessScale(act: number): number {
 
 /**
  * 이 전투의 요괴가 강해지는 정도.
- * 끝없는 모드: 2막부터 막마다 체력·피해 +15% (1 + 0.15×(막-1)). 숙련: 1 정예 체력+10% · 2 일반 요괴 공격+1 · 5 막 보스 체력+10% (3·4 는 상점·쉼터)
+ * 끝없는 모드: 2막부터 막마다 체력·피해 +15% (1 + 0.15×(막-1)). 숙련: 1 정예 체력+10% · 2 일반 요괴 공격+1
  */
 export function foeMods(run: RunState): FoeMods | undefined {
   const k = run.mode === 'endless' ? endlessScale(run.act) : 1;
@@ -173,9 +173,8 @@ export function foeMods(run: RunState): FoeMods | undefined {
     dmg: k,
     eliteHp: m >= 1 ? MASTERY_ELITE_HP : 1,
     add: m >= 2 ? MASTERY_NORMAL_ATK : 0,
-    bossHp: m >= 5 ? MASTERY_BOSS_HP : 1,
   };
-  return mods.hp === 1 && mods.eliteHp === 1 && mods.add === 0 && mods.bossHp === 1 ? undefined : mods;
+  return mods.hp === 1 && mods.eliteHp === 1 && mods.add === 0 ? undefined : mods;
 }
 const nodeRng = (run: RunState, tag: string) => new Rng({ s: hashSeed(run.seed, tag, run.act, run.row, run.col) }, 's');
 
@@ -497,7 +496,7 @@ function nextAct(run: RunState) {
 
 function makeShop(run: RunState): Shop {
   const r = nodeRng(run, 'shop');
-  const price = (range: readonly number[]) => shopPrice(run, r.int(range[0], range[1]));
+  const price = (range: readonly number[]) => r.int(range[0], range[1]);
   const cards: Shop['cards'] = [];
   for (let k = 0; k < 20 && cards.length < 5; k++) {
     const rar = rarityOf(run, r);
@@ -519,9 +518,7 @@ function makeShop(run: RunState): Shop {
   return { cards, relics, potions, removed: false };
 }
 
-/** 숙련 3: 상점 가격 +15% (카드·부적·물약·카드 없애기) */
-export const shopPrice = (run: RunState, n: number) => ((run.mastery ?? 0) >= 3 ? Math.round(n * MASTERY_SHOP) : n);
-export const removePrice = (run: RunState) => shopPrice(run, PRICES.remove + PRICES.removeStep * run.removes);
+export const removePrice = (run: RunState) => PRICES.remove + PRICES.removeStep * run.removes;
 
 function spend(run: RunState, n: number): boolean {
   if (run.gold < n) return false;
@@ -572,7 +569,7 @@ function shopStep(run: RunState, i: Input): boolean {
 
 export function restHeal(run: RunState): number {
   if (has(run, 'dragonPearl')) return 0;
-  return Math.floor(run.maxHp * ((run.mastery ?? 0) >= 4 ? MASTERY_REST_HEAL : REST_HEAL)) + (run.hero === 'rabbit' ? 10 : 0) + (has(run, 'wildGinseng') ? 15 : 0);
+  return Math.floor(run.maxHp * REST_HEAL) + (run.hero === 'rabbit' ? 10 : 0) + (has(run, 'wildGinseng') ? 15 : 0);
 }
 export const restUpgrades = (run: RunState) => (has(run, 'smithHammer') ? 2 : 1);
 export const upgradable = (run: RunState) => run.deck.filter((c) => canUpgrade(c.id, c.up));

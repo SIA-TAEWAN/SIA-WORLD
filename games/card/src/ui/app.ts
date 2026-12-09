@@ -784,11 +784,11 @@ function showHeroes(mode: 'normal' | 'endless' = 'normal') {
           <div class="mastery-row">${[0, ...MASTERY.map((m) => m.lv)]
             .map((n) => {
               const cls = n === lv ? ' sel' : n > open ? ' off' : '';
-              const label = n === 0 ? '기본' : n > MASTERY_OPEN ? `${n}` : n > open ? `🔒${n}` : `${n}`;
-              return `<button class="m-lv${cls}" data-lv="${n}" ${n > open ? 'disabled' : ''} title="${n > MASTERY_OPEN ? '준비 중' : ''}">${label}</button>`;
+              const label = n === 0 ? '기본' : n > open ? `🔒${n}` : `${n}`;
+              return `<button class="m-lv${cls}" data-lv="${n}" ${n > open ? 'disabled' : ''}>${label}</button>`;
             })
             .join('')}</div>
-          <p class="soft">${lv === 0 ? '기본 규칙' : MASTERY.slice(0, lv).map((m) => `${m.lv} ${m.text}`).join(' · ')}${open < MASTERY_OPEN ? '' : ' · 6~10단계는 준비 중'}</p></div>`
+          <p class="soft">${lv === 0 ? '기본 규칙' : MASTERY.slice(0, lv).map((m) => `${m.lv} ${m.text}`).join(' · ')}</p></div>`
         : '';
     const lockLine = h.locked && !ok ? `보통 판을 한 번 깨면 해피코인 80으로 열 수 있어요 · 지금 클리어 ${clears}번` : '';
     const s = screen(
