@@ -2,7 +2,7 @@
 // 판은 기기에서 돌고(src/game/world.ts), 끝나면 떨어뜨린 기록과 점수를 보내 서버가 상식 검사 뒤 기록한다.
 import { COLOR, css } from '../../../../shared/theme.js';
 import { mountSeason } from '../../../../shared/season.js';
-import { BOX_H, BOX_W, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
+import { BOX_H, BOX_W, DROP_GAP, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
 import { ApiError, kstDay, missionView, type FruitApi, type FruitInfo, type FinishResult, type LeagueStatus, type MissionView, type RunReport } from '../net/api.ts';
 import type { PuzzleLeagueModule } from '../net/world.ts';
@@ -32,6 +32,8 @@ const COMBO_SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 const MELON_RGB = [rgb(COLOR.win), rgb(COLOR.pink), '255,255,255'];
 /** 합쳐져 생긴 과일의 '뽁' 등장 (틱) */
 const POP_TICKS = 16;
+/** 다음 과일을 놓을 수 있기까지 이만큼(틱, 0.15초) 남았을 때 누른 것만 미리 받아 둔다 — 그보다 일찍 누른 것은 버린다 */
+const QUEUE_TICKS = 9;
 /** 등장 크기: 작게 시작해 부풀었다가 한 번 출렁이고 제 크기로 (t 0~1). 큰 과일일수록 더 부푼다 */
 const popScale = (t: number, level: number) => 1 - Math.pow(1 - t, 3) * 0.3 + Math.sin(t * Math.PI * 2.2) * (1 - t) * (0.16 + level * 0.012);
 /** 끝날 때 과일이 위에서부터 회색으로 바뀌는 시간 (초) */
@@ -99,7 +101,7 @@ export function startApp(opts: AppOpts) {
   let aimX = BOX_W / 2;
   /** 누르고 있는 손가락 */
   let aimId: number | null = null;
-  /** 아직 못 놓을 때 눌러 둔 떨어뜨리기 (놓을 수 있게 되면 바로) */
+  /** 아직 못 놓을 때 눌러 둔 떨어뜨리기 (놓을 수 있게 되면 바로 — 기다림이 QUEUE_TICKS 이하로 남았을 때 누른 것만) */
   let queued = false;
   const keys = { left: false, right: false };
   let shake = 0;
@@ -441,7 +443,8 @@ export function startApp(opts: AppOpts) {
   // ---------- 떨어뜨리기 ----------
   function tryDrop() {
     if (!W || phase !== 'play') return;
-    if (!W.canDrop()) { queued = true; return; }
+    // 기다리는 시간이 거의 끝났을 때 누른 것만 기억한다: 더블클릭 · 두 번 눌리는 마우스의 두 번째 클릭이 0.5초 뒤 하나 더 떨어지지 않게
+    if (!W.canDrop()) { queued = W.wait * DROP_GAP <= QUEUE_TICKS; return; }
     queued = false;
     const f = W.drop(aimX);
     if (!f) return;
