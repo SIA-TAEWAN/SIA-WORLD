@@ -30,7 +30,7 @@ import {
   type SoundModule, type WorldUser,
 } from './net/world.ts';
 import { createDuoUi, type DuoStart, type DuoUi } from './duo/ui.ts';
-import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
+import { GAME_H, GAME_W, keepFit, RES } from './ui/dpr.ts';
 import { GuestSession, HostSession } from './duo/session.ts';
 import { debugEvent, debugLine } from './ui/debug.ts';
 import { diag } from './net/diag.ts';
@@ -1072,12 +1072,8 @@ async function start() {
     showTitle: () => { showTitle(); }, lockedInfo, beginGame: beginDuo, enterLandscape, jump: LOCAL_MODE ? LOCAL_ROUND : null, startRegion: LOCAL_MODE ? (LOCAL_REGION ?? 1) : 1,
   });
   await booted;
-  // 화면을 돌리거나 주소창이 줄 때: 아이폰은 크기를 늦게 알려 줘서 바로 한 번 · 조금 뒤 두 번 더 맞춘다 (안 하면 위아래가 잘린 채 남는다)
-  const refit = () => { try { game.scale.refresh(); } catch { /* 아직 없음 */ } };
-  const refitSoon = () => { refit(); setTimeout(refit, 150); setTimeout(refit, 600); };
-  window.addEventListener('resize', refitSoon);
-  window.addEventListener('orientationchange', refitSoon);
-  window.visualViewport?.addEventListener('resize', refitSoon);
+  // 화면을 돌리거나 전체 화면 · 주소창이 바뀔 때 캔버스를 다시 맞춘다 (ui/dpr.ts keepFit)
+  keepFit(game);
   (window as unknown as { __bubble?: unknown }).__bubble = LOCAL_MODE ? {
     get state() { return current?.run.s ?? null; }, get sender() { return current?.sender ?? null; }, get duo() { return current?.duo ?? null; },
   } : undefined;

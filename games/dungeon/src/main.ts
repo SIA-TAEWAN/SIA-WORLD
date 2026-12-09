@@ -49,7 +49,7 @@ import { debugEvent, debugLine, debugOn } from './ui/debug.ts';
 import { ChunkSender } from './net/chunks.ts';
 import { DUNGEON_RULES, newRunState } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { mountSeason } from '../../../shared/season.js';
-import { GAME_H, GAME_W, RES } from './ui/dpr.ts';
+import { GAME_H, GAME_W, keepFit, RES } from './ui/dpr.ts';
 
 // ---------------- 화면 틀 ----------------
 const app = $('app');
@@ -1349,11 +1349,8 @@ async function main() {
     scene: [BootScene, TitleScene, PlayScene],
   });
   await new Promise<void>((r) => game.events.once('dungeon-ready', () => r()));
-  const refit = () => { try { game.scale.refresh(); } catch { /* 아직 없음 */ } };
-  const refitSoon = () => { refit(); setTimeout(refit, 150); setTimeout(refit, 600); };
-  window.addEventListener('resize', refitSoon);
-  window.addEventListener('orientationchange', refitSoon);
-  window.visualViewport?.addEventListener('resize', refitSoon);
+  // 화면을 돌리거나 전체 화면 · 주소창이 바뀔 때 캔버스를 다시 맞춘다 (ui/dpr.ts keepFit)
+  keepFit(game);
   (window as unknown as { __dungeon?: unknown }).__dungeon = LOCAL_MODE ? {
     get state() { return current?.run.s ?? null; },
     get run() { return current?.run ?? null; },
