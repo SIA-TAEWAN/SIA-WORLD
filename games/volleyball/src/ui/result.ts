@@ -61,10 +61,11 @@ export function showResult(result: MatchResult) {
       <p class="soft note" id="note">${note}</p>
       <p class="soft note" id="rec">${online || result.aiRecord ? '기록 확인 중…' : ''}</p>
       <p class="h2h" id="h2h"></p>
-      <div id="missions"></div>
       <p class="again-st" id="again-st"></p>
       <div class="actions"><button class="btn" id="exit">로비로</button><button class="btn primary" id="again">다시하기 ▶</button></div>
       <div class="emo-row" id="emo">${emoteChips()}</div>
+      <!-- 미션 카드는 버튼 아래: 작은 화면에서 카드가 버튼을 화면 밖으로 밀지 않게 -->
+      <div id="missions"></div>
     </div><div class="cheer" id="cheer"></div>`,
     'result',
     won ? 'win' : 'lose',

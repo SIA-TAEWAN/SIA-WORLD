@@ -907,7 +907,8 @@ export function startApp(opts: AppOpts) {
       lids.set(bi, lid);
       const gi = b.goals.indexOf(bi);
       const kind = boxKind(stage, gi >= 0 ? gi : 0);
-      const hide = !inPlay && clearT > 0;
+      // 깬 뒤 뚜껑 열기: 마지막 상자가 다 미끄러진 다음부터 (moveT < 1 이면 아직 미는 중)
+      const hide = !inPlay && clearT > 0 && moveT >= 1;
       items.push({ y: r, draw: () => drawBox(x, th, (c + 0.5) * S, (r + 0.5) * S, S, hide ? 0.35 : lid, kind, T, stuck.includes(bi) ? warn : 0, XMAS) });
     });
     items.push({ y: pr + 0.01, draw: () => drawPlayer(x, playerKind(stage), (pc + 0.5) * S, (pr + 0.5) * S, S, T, facing, pushPose, moveT < 1 ? moveT : 0, bump, XMAS) });

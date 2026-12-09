@@ -23,6 +23,9 @@ export const seasonText = (turn: number): string => {
 
 /** 다음 적 열차 안내 (me = 내 진영) */
 export function trainText(s: MapState, me: Side): string {
+  // 적 열차가 지금 지나가는 중(습격할지 고르기 · 습격 중): '다음 열차' 대신 지금 열차를 말한다
+  const p = s.pending;
+  if ((p.k === 'raid' || p.k === 'train') && p.victim !== me) return `🚂 적 열차 지나가는 중 💰${p.amount}`;
   const t = nextTrain(s, (1 - me) as Side);
   if (!t) return '🚂 남은 적 열차 없음';
   return `🚂 다음 적 열차: ${t.turns === 0 ? '이번 턴' : '다음 턴'} 💰${t.amount}${t.route.length > 1 ? ' · 철도 위 · 옆에서 습격' : ''}`;

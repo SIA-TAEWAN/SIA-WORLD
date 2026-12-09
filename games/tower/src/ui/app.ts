@@ -61,7 +61,12 @@ export function toast(text: string, ms = 1800) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = text;
-  document.getElementById('stage')!.appendChild(el);
+  const stage = document.getElementById('stage')!;
+  // 이미 떠 있는 알림 위로 쌓는다 (겹쳐서 앞의 글이 가려지지 않게)
+  let up = 0;
+  for (const t of stage.querySelectorAll<HTMLElement>('.toast')) up += t.offsetHeight + 8; // 두 줄짜리 알림도 겹치지 않게 실제 높이로
+  if (up) el.style.bottom = `calc(30% + ${up}px)`;
+  stage.appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
 

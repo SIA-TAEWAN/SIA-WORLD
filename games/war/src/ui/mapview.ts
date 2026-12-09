@@ -68,7 +68,8 @@ export class MapView {
   }
 
   resize = (): void => {
-    this.view = fitCanvas(this.cv, 34, 0);
+    // 낮은 가로 화면(667×375 등)에서는 아래를 비워 왼쪽 아래 모병 버튼(#mBuy)이 서남 들 부대를 덮지 않게
+    this.view = fitCanvas(this.cv, 34, window.innerHeight < 400 ? 40 : 0);
   };
 
   setState(s: MapState): void {

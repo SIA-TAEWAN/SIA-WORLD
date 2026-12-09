@@ -70,10 +70,29 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     drawTable(scene, 'poker');
     const portrait = H > W * 1.15 || W < 520;
     // 내 카드 크기: 화면 비율에 맞춰 (7장이 한 줄에 들어오게). 다른 사람은 0.6배
-    const cw = clamp(Math.min(W / 5.8, H / 4.9), 40, 118);
+    // (낮은 화면에서는 위 줄 이름패와 내 카드 사이에 판돈이 들어갈 틈이 남게 조금 작게)
+    const cw = clamp(Math.min(W / 5.8, H / 5.2), 40, 118);
     const nOpp = Math.max(1, (p?.seats.length ?? 4) - 1);
     const oc = portrait ? Math.min(cw * 0.6, W / nOpp / 3.9) : cw * 0.6;
-    const center = { x: W / 2, y: portrait ? H * 0.42 : H * 0.36 };
+    const chip = clamp(cw * 0.22, 13, 22);
+    const midFs = clamp(cw * 0.18, 12, 18);
+    // 자리 높이: 판돈 자리를 정하려고 먼저 잰다
+    const myY = H - cw * 0.71 - Math.max(46, cw * 0.55);
+    // 내 카드 윗변 (올린 카드 기준)
+    const myTop = myY - cw * 0.87;
+    const kOpp = clamp(cw / 100, 0.75, 1);
+    const topY = oc * 0.71 + (portrait ? 16 : 24);
+    // 위쪽 자리 이름패 아랫변 (카드 아래 이름패 + 아래 두께)
+    const topTagBottom = topY + oc * 0.71 + 44 * kOpp + 3;
+    // 판돈 칩 묶음의 위 (칩 더미) · 아래 ('판돈' 글자) 크기
+    const potN = p && p.pot >= 10000 ? 4 : p && p.pot >= 1000 ? 3 : 2;
+    const potUp = chip * (1 + 0.3 * (potN - 1)) + 2;
+    const potDown = chip * 2.3 + 6;
+    // 낮은 가로 화면: 위 자리 이름패와 내 카드 사이에 판돈이 들어갈 틈이 없으면 위 자리 이름패를 카드 오른쪽에 붙인다
+    const topSide = !portrait && topTagBottom + potUp + potDown > myTop;
+    const topBottom = topSide ? topY + Math.max(oc * 0.71, oc * 0.3 + 20 * kOpp + 3) : topTagBottom;
+    // 판돈: 위 자리 이름패 아래 · 내 카드 위 (둘 다 안 되면 이름패를 피한다)
+    const center = { x: W / 2, y: Math.max(topBottom + potUp, Math.min(H * (portrait ? 0.42 : 0.36), myTop - potDown)) };
     const deck = { x: center.x + cw * 1.15, y: center.y };
     deckPos = deck;
     for (let i = 0; i < 3; i++) playingCard(scene, deck.x + i * 2, deck.y - i * 2, null, oc);
@@ -82,31 +101,32 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
       return;
     }
     // 가운데 판돈
-    const chip = clamp(cw * 0.22, 13, 22);
-    chipStack(scene, center.x - cw * 0.15, center.y, p.pot, `판돈 ${t.fmt(p.pot)}`, chip);
-    t.anchor('pot', center.x - cw * 0.15, center.y);
-    const midFs = clamp(cw * 0.18, 12, 18);
+    const potX = center.x - cw * 0.15;
+    const potStack = chipStack(scene, potX, center.y, p.pot, `판돈 ${t.fmt(p.pot)}`, chip);
+    t.anchor('pot', potX, center.y);
+    const midParts = [ROUND(p.phase), p.curBet ? `베팅 ${t.fmt(p.curBet)}` : '', sidePotCount(p.seats) ? `사이드 팟 ${sidePotCount(p.seats)}` : ''].filter(Boolean);
     const midY = center.y + chip * 2.3 + midFs;
-    label(
-      scene,
-      center.x,
-      midY,
-      `${ROUND(p.phase)}${p.curBet ? ` · 베팅 ${t.fmt(p.curBet)}` : ''}${sidePotCount(p.seats) ? ` · 사이드 팟 ${sidePotCount(p.seats)}` : ''}`,
-      midFs,
-    );
+    // 가운데 묶음(판돈 · 단계 글자)의 아랫변: 내 카드 위 힌트 · 족보 글자가 여기에 닿으면 이름패로 옮긴다
+    let centerBottom = center.y + potDown;
+    if (midY + midFs * 0.8 <= myTop) {
+      label(scene, center.x, midY, midParts.join(' · '), midFs);
+      centerBottom = midY + midFs * 0.8;
+    } else {
+      // 판돈 아래에 자리가 없다 (낮은 화면: 내 카드 밑에 숨는다) → 판돈 칩 · '판돈' 글자 왼쪽에 줄을 나눠서
+      label(scene, potStack.getBounds().x - 8, center.y, midParts.join('\n'), midFs).setOrigin(1, 0.5).setAlign('right');
+    }
 
     // 자리 배치: 내 자리가 아래 가운데
     const order = [...p.seats].sort((a, b) => a.seat - b.seat);
     const myIdx = Math.max(0, order.findIndex((s) => s.seat === t.mySeat));
     const side = Math.max(oc * 2.1, W * 0.16);
-    const myY = H - cw * 0.71 - Math.max(46, cw * 0.55);
     // 가로: 왼쪽·위·오른쪽 / 세로: 위에 한 줄
     const spots: number[][] = portrait
-      ? [[W / 2, myY], ...Array.from({ length: nOpp }, (_, j) => [(W * (j + 0.5)) / nOpp, oc * 0.71 + 22])]
+      ? [[W / 2, myY], ...Array.from({ length: nOpp }, (_, j) => [(W * (j + 0.5)) / nOpp, topY])]
       : [
           [W / 2, myY],
           [side, H * 0.36],
-          [W / 2, oc * 0.71 + 24],
+          [W / 2, topY],
           [W - side, H * 0.36],
         ];
     const shown = new Map((p.showdown ?? []).map((h) => [h.seat, h]));
@@ -196,23 +216,38 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
       const mineHand = me && !sd && handNow && p.phase !== 'choose' ? `내 패 ${handNow}` : '';
       // 진행 중 내 패 옆 한 줄 힌트: 한 장만 더 오면 되는 족보 ('플러시까지 1장'). 화면의 카드와 내 패가 같은 때만
       const hint = me && !sd && !s.folded && handNow && pv && /^bet[4-6]$/.test(p.phase) ? pokerHint([...pv.hidden, ...pv.open]) : null;
-      // 낮은 가로 화면: 내 카드 위 힌트가 가운데 'N구 · 베팅' 글자와 겹친다 → 그때는 이름패 아랫줄에 붙인다
+      // 낮은 화면: 내 카드 위 힌트가 가운데 판돈 · 'N구 · 베팅' 글자와 겹친다 → 그때는 이름패 아랫줄에 붙인다
       const hintFs = clamp(w * 0.19, 12, 18);
       const hintY = y - w * 1.02;
-      const hintInTag = !!hint && hintY - hintFs * 0.8 < midY + midFs * 0.8;
-      const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : [s.last, s.allIn ? '올인' : '', mineHand || (s.openLabel ?? ''), hintInTag ? `💡 ${hint}` : ''].filter(Boolean).join(' · ');
-      const k = me ? clamp(cw / 85, 0.85, 1.15) : clamp(cw / 100, 0.75, 1);
-      const tagY = y + w * 0.71 + 24 * k;
-      nameTag(scene, clamp(x - 52 * k, 26, W - 150 * k), tagY, t.seatName(s.seat), t.seatAvatar(s.seat), { turn: p.turn === s.seat, me, size: k, sub: sub || undefined });
-      t.anchor(`seat:${s.seat}`, x, y - w * 0.72);
-      // 위쪽 줄 자리: 한마디 말풍선이 카드를 가리지 않게 이름패 아래에 띄운다
-      if (!me && (portrait || y < H * 0.3)) t.anchor(`seat-below:${s.seat}`, x, tagY + 22 * k);
+      const hintInTag = !!hint && hintY - hintFs * 0.8 < centerBottom;
       const fs = clamp(w * (me ? 0.2 : 0.28), 12, 22);
-      if (s.total) label(scene, x + ((cards.length - 1) / 2) * gap + w * 0.62, y - w * 0.55, `${t.fmt(s.total)}`, fs * 0.85, tc('primary'));
-      if (hint && !hintInTag) label(scene, x, hintY, `💡 ${hint}`, hintFs, tc('primary'));
       // 🏆 는 진짜 승자만 (돌려받기만 한 사람은 빼고)
       const won = p.winners.includes(s.seat) && !refunded(t, s.seat);
-      if (sd) label(scene, x, y - w * 0.92, `${sd.hand}${won ? ' 🏆' : ''}`, fs, won ? tc('primary') : tc('white'));
+      // 쇼다운 족보: 카드 위 (내 자리는 판돈 글자와 겹치면 이름패 아랫줄에)
+      const sdY = y - w * 0.92;
+      const sdInTag = !!sd && me && sdY - fs * 0.7 < centerBottom;
+      const handPart = sdInTag ? `${sd.hand}${won ? ' 🏆' : ''}` : mineHand || (s.openLabel ?? '');
+      // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게)
+      const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : [s.last, s.allIn && s.last !== '올인' ? '올인' : '', handPart, hintInTag ? `💡 ${hint}` : ''].filter(Boolean).join(' · ');
+      const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
+      // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (판돈 자리를 비운다)
+      const sideTag = topSide && !me && y === topY;
+      const tagY = sideTag ? y + oc * 0.3 : y + w * 0.71 + 24 * k;
+      const tagX = sideTag ? Math.min(x + ((cards.length - 1) / 2) * gap + w * 0.5 + 10 + 19 * k, W - 150 * k) : clamp(x - 52 * k, 26, W - 150 * k);
+      nameTag(scene, tagX, tagY, t.seatName(s.seat), t.seatAvatar(s.seat), { turn: p.turn === s.seat, me, size: k, sub: sub || undefined });
+      t.anchor(`seat:${s.seat}`, x, y - w * 0.72);
+      // 위쪽 줄 자리: 한마디 말풍선이 카드를 가리지 않게 이름패 아래에 띄운다
+      if (!me && (portrait || y < H * 0.3)) t.anchor(`seat-below:${s.seat}`, sideTag ? tagX + 40 * k : x, tagY + 22 * k);
+      if (s.total) {
+        // 낸 돈: 카드 오른쪽 위. 오른쪽 끝 자리에서 화면 밖으로 잘리면 안으로 들인다
+        // (다른 사람은 마지막 카드의 오른쪽 — 카드 글자는 왼쪽 위라 가리지 않는다 / 내 자리는 카드 윗변 위로)
+        const tt = label(scene, x + ((cards.length - 1) / 2) * gap + w * 0.62, y - w * 0.55, `${t.fmt(s.total)}`, fs * 0.85, tc('primary'));
+        const inX = W - 18 - tt.width / 2;
+        if (tt.x > inX) tt.setPosition(inX, me ? Math.max(tt.height / 2, y - w * 0.87 - tt.height * 0.4) : tt.y);
+      }
+      if (hint && !hintInTag) label(scene, x, hintY, `💡 ${hint}`, hintFs, tc('primary'));
+      // (위 줄 자리: 화면 위로 잘리지 않게)
+      if (sd && !sdInTag) label(scene, x, Math.max(sdY, fs * 0.75 + 2), `${sd.hand}${won ? ' 🏆' : ''}`, fs, won ? tc('primary') : tc('white'));
     });
   },
 
@@ -334,8 +369,9 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
           // 이기고 아무도 못 받은 베팅도 돌려받았으면 둘을 나눠 적는다
           const back = Math.min(amount, potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary));
           const text = back > 0 ? `${who} +${t.fmt(amount - back)} · 돌려받음 ${t.fmt(back)}` : `${who} +${t.fmt(amount)}`;
-          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게)
-          const fx = ev.seat === t.mySeat ? handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name) : undefined;
+          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게).
+          // 이긴 판의 컷인('풀하우스!' · '대박 판돈!')이 뜨면 적어도 큰 승리로 — 컷인 쪽(cutinFx)은 'win' 에 이펙트를 내지 않아 한 번만 터진다
+          const fx = ev.seat === t.mySeat ? winFx(handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name), !!ui.cutin?.(ev, t)) : undefined;
           return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true, fx };
         }
       default:
@@ -344,9 +380,10 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   },
 
   // 컷인 이펙트 세기: 내 컷인만 (상대의 큰 족보는 컷인만, 올인은 아직 이긴 게 아니라 없음). 로열 · 스트레이트 플러시 = 잭팟, 그 밖 = 큰 승리
-  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만. 'win' 사건은 이긴 자리에만 나온다)
+  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만.
+  //  'win' 사건의 이펙트는 칩이 닿을 때 replay 의 fx 가 낸다 → 여기서는 없음: 같은 승리에 두 번 터지지 않게)
   cutinFx: (ev, t: Ctx) => {
-    if (ev.t === 'allin' || ev.seat !== t.mySeat || t.mySeat === null) return null;
+    if (ev.t === 'allin' || ev.t === 'win' || ev.seat !== t.mySeat || t.mySeat === null) return null;
     const hand = ev.t === 'royal' || ev.t === 'straight_flush' || ev.t === 'four_kind';
     if (hand && (!(t.pubNext ?? t.pub)?.winners?.includes(t.mySeat) || refunded(t, t.mySeat))) return null;
     return ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big';
@@ -368,6 +405,11 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     return null;
   },
 };
+
+/** 내 승리 이펙트 세기: 족보로 정한 세기, 컷인이 뜨는 승리면 적어도 큰 승리 */
+function winFx(lvl: 'win' | 'big' | 'jackpot', cutin: boolean): 'win' | 'big' | 'jackpot' {
+  return cutin && lvl === 'win' ? 'big' : lvl;
+}
 
 /** 카드 고르기: 첫 번째는 버릴 카드, 두 번째는 공개할 카드 (버린 카드를 다시 누르면 취소) */
 function pickChoice(t: Ctx, c: string) {

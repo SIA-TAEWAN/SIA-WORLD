@@ -32,6 +32,8 @@ export interface SceneHooks {
   due(): void;
   /** 지금 한국 시각 (0 ~ 24, 서버 시각 기준. 하늘 색) */
   hour(): number;
+  /** 땅을 가리는 위 HUD · 아래 메뉴의 높이 (화면 높이에 대한 비율, 0 ~ 1). 못 재면 null (처음 맞춤만 씀) */
+  insets?(): { top: number; bottom: number } | null;
 }
 
 export interface SceneData {
@@ -409,8 +411,20 @@ export class VillageScene extends Phaser.Scene {
   fit() {
     const { x0, size } = landRect(this.hooks.state().profile.landStage);
     const c = (x0 + size / 2) * CELL;
-    this.zoom = Math.max(ZOOM_MIN, Math.min(0.82, 720 / ((size + 1.1) * CELL)));
-    this.cameras.main.setZoom(this.unit * this.zoom).centerOn(c, c - CELL * 0.4);
+    const cam = this.cameras.main;
+    // 위 HUD · 아래 메뉴가 가리는 몫 (못 재거나 이상하면 0 = 화면 전체 기준, 예전 그대로)
+    const ins = this.hooks.insets?.() ?? null;
+    const ok = !!ins && ins.top >= 0 && ins.bottom >= 0 && ins.top + ins.bottom < 0.8;
+    const top = ok ? ins.top : 0;
+    const bottom = ok ? ins.bottom : 0;
+    // 너비에 맞추되, 보이는 높이(HUD · 메뉴 사이)에도 땅이 들어오게
+    const span = (size + 1.5) * CELL; // 땅 + 울타리 + 가운데를 0.4칸 위로 잡는 몫
+    const byH = ((1 - top - bottom) * cam.height) / (this.unit * span);
+    this.zoom = Math.max(ZOOM_MIN, Math.min(0.82, 720 / span, byH));
+    cam.setZoom(this.unit * this.zoom);
+    // 보이는 영역의 가운데에 땅 가운데가 오게: 화면 가운데에서 (위 - 아래)/2 만큼 내린 자리
+    const shift = (((top - bottom) / 2) * cam.height) / cam.zoom;
+    cam.centerOn(c, c - CELL * 0.4 - shift);
   }
 
   /** 화면 크기가 바뀌었다 */
@@ -484,7 +498,9 @@ export class VillageScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(60000)
       .setResolution(2);
-    this.tweens.add({ targets: t, y: t.y - 70, alpha: { from: 1, to: 0 }, duration: 1100, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+    // 오르기와 사라지기를 나눈다: 한 트윈(easeOut)이면 0.3초 만에 거의 투명해져 숫자를 읽을 수 없었다
+    this.tweens.add({ targets: t, y: t.y - 70, duration: 1100, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: t, alpha: { from: 1, to: 0 }, delay: 650, duration: 450, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
   }
 
   // ───────────────────────── 주민 ─────────────────────────
@@ -1062,7 +1078,9 @@ export class VillageScene extends Phaser.Scene {
         if (this.files.has('fx-planks')) fx.push(this.add.image(W * 0.2, H - 34, 'fx-planks').setOrigin(0.5, 1).setDisplaySize(W * 0.36, W * 0.36));
       }
       const hs = Math.min(64, W * 0.5);
-      const hammer = this.add.image(W - hs * 0.42, H * 0.34 - RISE * d.w * 0.5, 'fx-hammer').setOrigin(0.3, 0.85).setDisplaySize(hs, hs).setAngle(18);
+      // 짓는 중: 공사 자리 그림은 칸 아래쪽에 낮게 깔려 있어 건물 높이에 맞춘 자리면 허공에 뜬다 → 공사 자리 높이로
+      const hy = b.state === 'building' ? H * 0.7 : H * 0.34 - RISE * d.w * 0.5;
+      const hammer = this.add.image(W - hs * 0.42, hy, 'fx-hammer').setOrigin(0.3, 0.85).setDisplaySize(hs, hs).setAngle(18);
       this.tweens.add({ targets: hammer, angle: { from: 18, to: -34 }, duration: 260, yoyo: true, repeat: -1, repeatDelay: 240, ease: 'Quad.easeIn' });
       fx.push(hammer);
       // 그림 바로 위, 진행 막대 · 남은 시간 아래

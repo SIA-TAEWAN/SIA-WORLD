@@ -58,17 +58,25 @@ export function createFx() {
     x.globalAlpha = 1;
     texts = texts.filter(t => t.l > 0);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    // 판 끝 칸 위 글자가 캔버스 밖으로 잘리지 않게 (CSS 픽셀 폭 = canvas.width / dpr)
+    const W = x.canvas.width / (x.getTransform().a || 1);
     for (const t of texts) {
       t.l -= 0.016 * k * t.speed; t.y -= 0.5 * k;
       const a = Math.min(1, t.l * 2.5), pop = t.l > 0.9 ? 1 + (t.l - 0.9) * 3 : 1;
       x.globalAlpha = a;
       x.font = Math.round(t.size * pop) + 'px ' + FONT;
-      x.strokeStyle = INK; x.lineWidth = Math.max(3, t.size * 0.18); x.strokeText(t.s, t.x, t.y);
-      x.fillStyle = t.col; x.fillText(t.s, t.x, t.y);
+      x.lineWidth = Math.max(3, t.size * 0.18);
+      const hw = x.measureText(t.s).width / 2 + x.lineWidth;
+      const tx = hw * 2 >= W ? W / 2 : Math.min(W - hw, Math.max(hw, t.x));
+      const ty = Math.max(t.size * 0.6, t.y);
+      x.strokeStyle = INK; x.strokeText(t.s, tx, ty);
+      x.fillStyle = t.col; x.fillText(t.s, tx, ty);
     }
     x.globalAlpha = 1;
   }
   const busy = () => parts.length > 0 || texts.length > 0;
   function clear() { parts = []; texts = []; }
-  return { burst, sparkle, text, draw, busy, clear, get texts() { return texts; } };
+  /** tag 가 같은 떠오르는 글자를 지운다 */
+  function drop(tag: string) { texts = texts.filter(t => t.tag !== tag); }
+  return { burst, sparkle, text, draw, busy, clear, drop, get texts() { return texts; } };
 }

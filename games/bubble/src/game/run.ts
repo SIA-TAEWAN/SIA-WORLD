@@ -148,6 +148,7 @@ export class Run {
     for (const e of s.enemies) m.set(`e${e.id}`, { x: e.x, y: e.y });
     for (const i of s.items) m.set(`i${i.id}`, { x: i.x, y: i.y });
     for (const o of s.shots) m.set(`s${o.id}`, { x: o.x, y: o.y });
+    for (const f of s.fireballs) m.set(`f${f.id}`, { x: f.x, y: f.y });
     if (s.boss) m.set('boss', { x: s.boss.x, y: s.boss.y });
   }
 

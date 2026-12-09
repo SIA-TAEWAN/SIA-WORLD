@@ -513,7 +513,8 @@ export function startApp(opts: AppOpts) {
     addMove(runStats, ev);
     watch.update(withState(runStats, { ...state, over: false }));
     // 줄 서 있는 입력이 있으면 짧게 (손이 빠른 사람을 기다리게 하지 않는다)
-    anim = { prev, ev, t: Math.min(0.9, from), dur: queue.length ? 0.07 : 0.12 };
+    // from = 끌던 거리(칸 비율). 그 자리에서 이어지도록 ease(t) = from 인 t 에서 시작 (안 그러면 0.5칸 → 0.875칸으로 튄다)
+    anim = { prev, ev, t: 1 - Math.cbrt(1 - Math.min(0.9, from)), dur: queue.length ? 0.07 : 0.12 };
     sfx('swipeMove', { rate: 0.9 + Math.random() * 0.2, volume: 0.7 });
     vibe(8);
     if (ev.over) {
@@ -541,14 +542,16 @@ export function startApp(opts: AppOpts) {
       for (const m of ev.merges) { const k = spiritOf(m.v); cnt[k] = (cnt[k] ?? 0) + 1; }
       for (const k in cnt) scene.ability(k, Math.min(12, 2 + cnt[k] * 2));
     } else streak = 0;
+    // 큰 '처음 만났어요!' (192 이상) 가 판 가운데를 쓰는 밀기에는 칭찬 글자를 겹쳐 띄우지 않는다
+    const bigFirst = biggest > seenMax && biggest >= 192;
     if (ev.merges.length >= 3) {
       vibe([30, 30, 50]);
       shake = Math.max(shake, 6);
       sfx('blockCombo', { rate: 1.1, volume: 0.8 });
-      fx.text('정령 폭풍!', BW / 2, BW * 0.42, Math.min(BW * 0.13, 44), TEXT_PINK, 'praise');
+      if (!bigFirst) fx.text('정령 폭풍!', BW / 2, BW * 0.42, Math.min(BW * 0.13, 44), TEXT_PINK, 'praise');
       scene.cheer();
     } else if (PRAISE[streak] || (streak > 10 && streak % 5 === 0)) {
-      fx.text(PRAISE[streak] ?? '대단해요!', BW / 2, BW * 0.42, Math.min(BW * 0.1, 34), GOLD_LIGHT, 'praise');
+      if (!bigFirst) fx.text(PRAISE[streak] ?? '대단해요!', BW / 2, BW * 0.42, Math.min(BW * 0.1, 34), GOLD_LIGHT, 'praise');
       vibe(20);
     }
     // 처음 만든 숫자
@@ -564,7 +567,11 @@ export function startApp(opts: AppOpts) {
       if (biggest >= 192) {
         fx.text(fmt(biggest), BW / 2, BW * 0.36, Math.min(BW * 0.24, 84), GOLD_LIGHT, 'first', 0.5);
         fx.text('처음 만났어요!', BW / 2, BW * 0.36 + Math.min(BW * 0.15, 54), Math.min(BW * 0.09, 30), WHITE, 'first2', 0.5);
-      } else fx.text('처음 만났어요!', X, Math.max(TS * 0.5, Y - TS * 0.6), Math.min(BW * 0.07, 22), GOLD_LIGHT, 'first', 0.8);
+      } else {
+        // 가장자리 칸에서도 글자가 판 밖으로 잘리지 않게 가로 위치를 판 안으로
+        const sz = Math.min(BW * 0.07, 22), half = 7 * sz * 0.55 + 6;
+        fx.text('처음 만났어요!', Math.min(BW - half, Math.max(half, X)), Math.max(TS * 0.5, Y - TS * 0.6), sz, GOLD_LIGHT, 'first', 0.8);
+      }
     }
     if (ev.spawn.bonus) {
       const [X, Y] = T(ev.spawn.at);

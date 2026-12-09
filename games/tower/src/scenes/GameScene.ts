@@ -47,7 +47,10 @@ export interface SceneArt {
 }
 
 /** 화면에 늘 보이는 넓이 (월드 픽셀, 가로 180 · 세로 190 이상) 를 지키는 가장 큰 정수 배율. 폰 세로·가로 2배, PC 3~4배 */
-export const zoomFor = (w: number, h: number) => Math.max(1, Math.floor(Math.min(w / 180, h / 190)));
+// (+0.05: 가로 667×375 처럼 190 에 조금 모자란 화면도 2배 — 몇 픽셀 덜 보이는 편이 1배보다 낫다)
+export const zoomFor = (w: number, h: number) => Math.max(1, Math.floor(Math.min(w / 180, h / 190) + 0.05));
+/** 카메라 따라가기 세로 오프셋. Phaser 는 주인공 위치에서 이 값을 뺀 곳을 가운데로 둔다 → -12 = 주인공이 화면 가운데보다 12 위 (아래쪽 버튼·HUD 를 피해서) */
+const FOLLOW_Y = -12;
 
 const DIGITS = '0123456789';
 const DW = 5;
@@ -182,7 +185,7 @@ export class GameScene extends Phaser.Scene {
     cam.setBackgroundColor(COLOR.inkSoft);
     cam.setRoundPixels(true);
     cam.setBounds(0, 0, s.map.w * TILE, s.map.h * TILE);
-    cam.startFollow(this.hero, true, 0.18, 0.18, 0, 8);
+    cam.startFollow(this.hero, true, 0.18, 0.18, 0, FOLLOW_Y);
     this.fitZoom();
     this.scale.on('resize', this.fitZoom, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.fitZoom, this));
@@ -200,7 +203,9 @@ export class GameScene extends Phaser.Scene {
     const vw = this.scale.width / this.zoom;
     const vh = this.scale.height / this.zoom;
     const mw = this.run.map.w * TILE;
-    const mh = this.run.map.h * TILE;
+    // 세로 화면: 아래쪽은 물약 버튼·HUD 가 덮는다 → 경계를 그만큼 아래로 늘려 맵 아래쪽 방에서도 주인공이 그 위에 오게
+    const padB = this.scale.height > this.scale.width ? Math.ceil(170 / this.zoom) : 0;
+    const mh = this.run.map.h * TILE + padB;
     cam.setBounds(Math.min(0, (mw - vw) / 2), Math.min(0, (mh - vh) / 2), Math.max(mw, vw), Math.max(mh, vh));
   }
 
@@ -592,17 +597,12 @@ export class GameScene extends Phaser.Scene {
       // 아직 나오지 않은 무리 · 땅속의 이무기는 보이지 않는다
       sp.setVisible(!e.pending && !e.hidden);
       if (e.pending || e.hidden) continue;
-      // 하늘에 오른 영등할미·뛰어오른 정예: 높이 띄우고 그림자 쪽으로 옮긴다
-      const air = e.guard === 'air' ? 26 : e.guard === 'cloud' ? 14 : 0;
       const S = enemySize(e.def.art ?? e.def.id);
       const frozen = e.freeze > 0 || e.stun > 0;
       const bob = e.active && e.def.ai !== 'ranged' && !frozen ? Math.floor(s.t * 6 + e.id) % 2 : 0;
       const wind = e.state === 'windup' || e.state.endsWith('Wind');
       sp.setFrame(e.hitFlash > 0 ? 3 : wind ? 2 : bob);
-      // 두꺼비가 뛰어오르는 중: 포물선으로 들어 올린다
-      const hopLift = e.state === 'hop' && e.def.hop ? Math.sin(Math.PI * (1 - Math.max(0, e.t) / e.def.hop.time)) * 14 : 0;
-      const leapLift = e.state === 'leap' && e.def.leap ? Math.sin(Math.PI * (1 - Math.max(0, e.t) / e.def.leap.time)) * 18 : 0;
-      const lift = hopLift + leapLift + air;
+      const lift = this.foeLift(e);
       sp.setPosition(Math.round(e.x), Math.round(e.y - (e.def.fly ? 4 : 0) - (S > 16 ? S / 2 - e.def.r : 0) - lift));
       sp.setFlipX(e.faceX < 0);
       sp.setDepth(e.y + e.def.r + (lift ? 200 : 0));
@@ -782,8 +782,8 @@ export class GameScene extends Phaser.Scene {
     // 흔들림
     if (this.shake > 0) {
       this.shake -= dt;
-      this.cameras.main.setFollowOffset(Math.round((Math.random() - 0.5) * 3), 8 + Math.round((Math.random() - 0.5) * 3));
-    } else this.cameras.main.setFollowOffset(0, 8);
+      this.cameras.main.setFollowOffset(Math.round((Math.random() - 0.5) * 3), FOLLOW_Y + Math.round((Math.random() - 0.5) * 3));
+    } else this.cameras.main.setFollowOffset(0, FOLLOW_Y);
   }
 
   private foeSprite(e: Enemy) {
@@ -1000,10 +1000,21 @@ export class GameScene extends Phaser.Scene {
     o.strokePath();
   }
 
+  /** 적 그림을 들어 올리는 높이 (화면만) */
+  private foeLift(e: Enemy) {
+    // 하늘에 오른 영등할미·뛰어오른 정예: 높이 띄우고 그림자 쪽으로 옮긴다
+    const air = e.guard === 'air' ? 26 : e.guard === 'cloud' ? 14 : 0;
+    // 두꺼비가 뛰어오르는 중: 포물선으로 들어 올린다
+    const hopLift = e.state === 'hop' && e.def.hop ? Math.sin(Math.PI * (1 - Math.max(0, e.t) / e.def.hop.time)) * 14 : 0;
+    const leapLift = e.state === 'leap' && e.def.leap ? Math.sin(Math.PI * (1 - Math.max(0, e.t) / e.def.leap.time)) * 18 : 0;
+    return hopLift + leapLift + air;
+  }
+
   private hpBar(o: Phaser.GameObjects.Graphics, e: Enemy) {
     const w = Math.max(10, e.def.r * 2);
     const x = Math.round(e.x - w / 2);
-    const y = Math.round(e.y - e.def.r - (e.def.size > 16 ? e.def.size / 2 : 6) - 3);
+    // 뛰어오르거나 떠 있는 적은 체력 막대도 그림을 따라 올린다
+    const y = Math.round(e.y - e.def.r - (e.def.size > 16 ? e.def.size / 2 : 6) - 3 - (e.def.fly ? 4 : 0) - this.foeLift(e));
     o.fillStyle(COLOR.outline, 1);
     o.fillRect(x - 1, y - 1, w + 2, 4);
     o.fillStyle(COLOR.pink, 1);

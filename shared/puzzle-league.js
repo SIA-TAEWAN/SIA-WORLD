@@ -193,10 +193,14 @@ export function puzzleLeagueBanner(st, opts = {}) {
     Object.assign(document.createElement('b'), { textContent: prizes.join(' · ') }));
   const meLine = Object.assign(document.createElement('small'), { className: 'pl-me', textContent: meText(st) });
   const left = document.createElement('small');
+  const end = Date.parse(st.endsAt);
+  /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다). 주가 끝났으면 배너를 거두고 false */
   const tick = () => {
+    if (Number.isFinite(end) && end <= Date.now()) { box.remove(); return false; }
     left.textContent = `⏰ ${weekendLeftText(st.endsAt)} · 기록 ${fmt(st.participants)}명`;
+    return true;
   };
-  tick();
+  if (!tick()) return null; // 이미 끝난 주: 배너를 만들지 않는다
   txt.append(meLine, left);
   box.append(txt);
   if (chance === 'done' || chance === 'closed') {

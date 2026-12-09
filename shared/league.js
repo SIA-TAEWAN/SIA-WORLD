@@ -125,10 +125,14 @@ export function leagueBanner(st, opts = {}) {
     ? `내 리그 ${unit} ${fmt(me.chips)} · 남은 판 ${Math.max(0, max - Number(me.plays || 0))}/${max}${me.place ? ` · ${me.place}위` : ''}`
     : `리그 ${unit} ${fmt(st.startChips ?? LEAGUE_START_CHIPS)}으로 최대 ${max}판 (내 ${unit}은 그대로)`;
   const left = document.createElement('small');
+  const end = Date.parse(st.endsAt);
+  /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다). 주가 끝났으면 배너를 거두고 false */
   const tick = () => {
+    if (Number.isFinite(end) && end <= Date.now()) { box.remove(); return false; }
     left.textContent = `⏰ ${weekendLeftText(st.endsAt)} · 참가 ${fmt(st.participants)}명`;
+    return true;
   };
-  tick();
+  if (!tick()) return null; // 이미 끝난 주: 배너를 만들지 않는다
   txt.append(meLine, left);
   box.append(txt);
   if (over) {

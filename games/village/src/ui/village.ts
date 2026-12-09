@@ -1157,7 +1157,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       say.innerHTML = html;
       const e = fishEnergy(state, api.now());
       const can = state.admin || e.n > 0;
-      actions.innerHTML = `<button class="btn" data-close>닫기</button><button class="btn primary" data-again ${can ? '' : 'disabled'}>${can ? `한 번 더 (기력 ${e.n})` : '기력이 없어요'}</button>`;
+      actions.innerHTML = `<button class="btn" data-close>닫기</button><button class="btn primary" data-again ${can ? '' : 'disabled'}>${can ? `한 번 더 <small>(기력 ${e.n})</small>` : '기력이 없어요'}</button>`;
     };
     dim.addEventListener('pointerdown', (ev) => {
       const el = ev.target as HTMLElement;
@@ -1783,6 +1783,21 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       $('#placeok').classList.toggle('off', !p.ok);
     },
     due: () => void (visiting ? null : reload()),
+    insets() {
+      // 땅 위를 덮는 위 HUD(구경 중이면 구경 표시) 아래 끝과 아래 메뉴(구경 중이면 구경 버튼) 위 끝. 하나라도 못 재면 null
+      const f = fieldEl.getBoundingClientRect();
+      if (f.height < 1) return null;
+      const box = (sel: string) => {
+        const el = $(sel);
+        if (!el || el.classList.contains('hidden')) return null;
+        const r = el.getBoundingClientRect();
+        return r.height > 0 ? r : null;
+      };
+      const topEl = box('.hud') ?? box('#visittop');
+      const botEl = box('#menu') ?? box('#visitbar');
+      if (!topEl || !botEl) return null;
+      return { top: Math.max(0, topEl.bottom - f.top) / f.height, bottom: Math.max(0, f.bottom - botEl.top) / f.height };
+    },
   };
 
   // 그림 불러오는 중 표시 (마을 땅 자리). 그림은 main.ts 가 로그인 · 마을 읽기 동안 미리 받기 시작했다 (art-files.ts)

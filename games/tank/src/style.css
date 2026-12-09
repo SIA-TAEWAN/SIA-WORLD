@@ -470,6 +470,12 @@ textarea {
   grid-area: desc;
   font-size: 11px;
   color: #8a6a4a;
+  /* 좁은 칸에서 낱글자로 끊기지 않게 낱말 단위로 줄바꿈 */
+  word-break: keep-all;
+}
+.shop-card h3 small,
+.shop-item .dl {
+  word-break: keep-all;
 }
 .shop-item .price {
   grid-area: price;
@@ -2766,6 +2772,13 @@ a.btn { text-decoration: none; text-align: center; }
   .emo {
     right: calc(8px + env(safe-area-inset-right));
     top: 44px;
+  }
+}
+/* 가로로 눕힌 작은 휴대폰(너비 760 이하): 바로 위 블록의 top:44px 가 앞쪽(2586줄 근처) 규칙을 덮으므로
+   여기서 다시 바람 칸 아래로 내린다 — 😆 버튼이 바람 숫자를 가리지 않게 */
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 760px) {
+  .emo {
+    top: 116px;
   }
 }
 

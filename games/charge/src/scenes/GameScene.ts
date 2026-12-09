@@ -26,6 +26,8 @@ export const W = 720;
 export const H = 1280;
 /** 무리 앞쪽이 서는 화면 높이 */
 const CROWD_Y = 980;
+/** 문을 화면에서만 아래로 내려 그리는 양 (무리 발밑 ≈ CROWD_Y + 34) */
+const GATE_DY = 36;
 const CX = W / 2;
 /** 한 요괴 무리에 그리는 최대 마리 수 */
 const HORDE_DRAW = 70;
@@ -421,21 +423,23 @@ export class GameScene extends Phaser.Scene {
       }
       const h = gate.rail ? 46 : 70;
       const w = gate.x1 - gate.x0;
+      // 화면에서만 문을 무리 발밑(CROWD_Y + 34) 쪽으로 내려 그린다: 지나는 순간 문이 머리 위에서 사라지지 않게 (규칙의 z 는 그대로)
+      const gy = y + GATE_DY;
       v.box.clear();
       if (v.frame) {
         // 흰 문 틀 그림을 좋은 문은 파랑, 나쁜 문은 빨강으로 물들여 폭에 맞게 늘인다
         v.frame
           .setSize((w - 6) * 2, h * 2)
-          .setPosition(CX + (gate.x0 + gate.x1) / 2, y - h / 2)
+          .setPosition(CX + (gate.x0 + gate.x1) / 2, gy - h / 2)
           .setTint(good ? COLOR.teamA : COLOR.teamB)
           .setAlpha(gate.rail ? 0.85 : 1);
-        v.label.setPosition(CX + (gate.x0 + gate.x1) / 2, y - h / 2);
+        v.label.setPosition(CX + (gate.x0 + gate.x1) / 2, gy - h / 2);
         continue;
       }
       v.box.fillStyle(good ? COLOR.teamA : COLOR.teamB, gate.rail ? 0.75 : 0.85);
-      v.box.fillRoundedRect(CX + gate.x0 + 3, y - h, w - 6, h, 12);
-      v.box.lineStyle(5, COLOR.outline, 1).strokeRoundedRect(CX + gate.x0 + 3, y - h, w - 6, h, 12);
-      v.label.setPosition(CX + (gate.x0 + gate.x1) / 2, y - h / 2);
+      v.box.fillRoundedRect(CX + gate.x0 + 3, gy - h, w - 6, h, 12);
+      v.box.lineStyle(5, COLOR.outline, 1).strokeRoundedRect(CX + gate.x0 + 3, gy - h, w - 6, h, 12);
+      v.label.setPosition(CX + (gate.x0 + gate.x1) / 2, gy - h / 2);
     }
   }
 
@@ -630,7 +634,7 @@ export class GameScene extends Phaser.Scene {
         if (Math.random() < 0.4) this.hooks.sound('tick', { volume: 0.4 });
         break;
       case 'gateDown':
-        this.float('−1', CX + (e.gate.x0 + e.gate.x1) / 2, this.sy(e.gate.z) - 90, TXT.pink, 34);
+        this.float('−1', CX + (e.gate.x0 + e.gate.x1) / 2, this.sy(e.gate.z) + GATE_DY - 90, TXT.pink, 34);
         break;
       case 'kill':
         if (this.popBudget >= 1) {

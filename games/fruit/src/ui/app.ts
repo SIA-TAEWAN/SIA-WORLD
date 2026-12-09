@@ -383,7 +383,9 @@ export function startApp(opts: AppOpts) {
     const coin = res?.gotCoin ? `<div class="coin">🪙 해피코인 +1 (모두 ${fmt(res.siaCoins)})</div>` : '';
     // 하루 미션 · 수박 보너스: 서버가 이 판을 센 결과 (확인 못 한 판이면 지금까지의 진행)
     const mv = waiting ? null : (res?.missions ?? (missions ? { ...missions, gained: 0, newly: [], melonGained: 0 } : null));
-    const mis = (waiting ? '' : melonGainHtml(res?.missions ?? null)) + (mv ? missionsHtml(mv, true) : '');
+    // 버튼을 미션 카드 앞에 둔다: 작은 화면(375×667)에서 결과 창이 길어도 [다시 하기] · [메인] · [랭킹] 이 첫 화면에 보이게
+    const melon = waiting ? '' : melonGainHtml(res?.missions ?? null);
+    const mis = mv ? missionsHtml(mv, true) : '';
     popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
       <div class="score ${newBest ? 'big' : ''}">${fmt(w.score)}</div>
       <div class="topfruit"><small>이번 판 최고 과일</small>${fruitTag(w.topFruit)}</div>
@@ -392,9 +394,10 @@ export function startApp(opts: AppOpts) {
         <div><small>합친 횟수</small><b>${fmt(w.merges)}</b></div>
         <div><small>최대 연쇄</small><b>${fmt(w.maxChain)}</b></div>
       </div>
-      ${rankLine}${coin}${mis}
+      ${rankLine}${coin}${melon}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
-      <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>`, el => {
+      <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>
+      ${mis}`, el => {
       el.querySelector('#rAgain')!.addEventListener('click', () => void startRun(!!day));
       el.querySelector('#rHome')!.addEventListener('click', toHome);
       el.querySelector('#rRank')!.addEventListener('click', () => void openRank());
@@ -461,7 +464,11 @@ export function startApp(opts: AppOpts) {
     // 과즙 방울 + 파편 + 과일 색 고리 + 번쩍임 (큰 과일일수록 크게)
     fx.burst(rgbOf(ev.level), ev.x, ev.y, r, ev.level);
     const size = Math.min(34, 15 + ev.level * 1.6);
-    fx.text('+' + fmt(ev.points), Math.max(24, Math.min(BOX_W - 24, ev.x)), Math.max(LINE_Y * 0.5, ev.y - r - 6), size, WHITE, undefined, 1.3);
+    // 수박 제목('수박 완성!' · '수박 팡!')이 뜨는 합치기는 점수를 제목 아래에 (제목 뒤에 가려지지 않게)
+    const melonTitle = !ev.made ? 62 : ev.first && lv === TOP ? 58 : 0;
+    const pointsY = BOX_H * 0.6 + melonTitle * 0.8;
+    if (melonTitle) fx.text('+' + fmt(ev.points), BOX_W / 2, pointsY, size, WHITE, undefined, 1.3);
+    else fx.text('+' + fmt(ev.points), Math.max(24, Math.min(BOX_W - 24, ev.x)), Math.max(LINE_Y * 0.5, ev.y - r - 6), size, WHITE, undefined, 1.3);
     if (ev.chain >= 2) comboFx(ev);
     if (ev.first && lv === TOP) {
       // 이번 판 첫 수박
@@ -474,7 +481,7 @@ export function startApp(opts: AppOpts) {
       sfx('fruitMelon', { rate: 1.2 });
       // 수박 팡 보너스: 오늘 한도가 남았으면 '+10 🪙' (미리 셈 — 해피코인은 판이 끝나 서버가 받을 때)
       if (watch.melonPaid(++popsSeen)) {
-        fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 10} 🪙`, BOX_W / 2, BOX_H * 0.6 + 52, 30, GOLD_LIGHT, 'melonCoin', 0.9));
+        fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 10} 🪙`, BOX_W / 2, pointsY + size + 6, 30, GOLD_LIGHT, 'melonCoin', 0.9));
         sfx('coin', { delay: 350 });
       }
       vibe([40, 40, 100]);

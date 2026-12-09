@@ -77,6 +77,8 @@ button, input { font: inherit; color: inherit; }
   animation: toast-in 160ms ease-out;
 }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* 판 중에는 무리·문 숫자를 가리지 않게 HUD 바로 밑에 띄운다 */
+#stage:has(#game) > .toast { bottom: auto; top: calc(72px + env(safe-area-inset-top)); }
 
 .connecting { margin: auto; text-align: center; color: var(--white); font-size: 17px; text-shadow: 0 2px 0 var(--outline); line-height: 1.6; }
 .spinner { width: 38px; height: 38px; margin: 0 auto 12px; border-radius: 50%; border: 5px solid var(--white); border-top-color: var(--primary); animation: spin 0.8s linear infinite; }
@@ -115,13 +117,16 @@ button, input { font: inherit; color: inherit; }
 .hud { position: absolute; left: 0; right: 0; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px;
   padding: calc(8px + env(safe-area-inset-top)) 10px 8px; pointer-events: none; }
 .hud > * { pointer-events: auto; }
-.hud-mid { flex: 1; display: flex; flex-direction: column; gap: 4px; color: var(--white); text-shadow: 0 2px 0 var(--outline); font-size: 15px; pointer-events: none; }
+/* 밝은 배경(들판·궁궐) 위에서도 읽히게 반투명 어두운 바탕 */
+.hud-mid { flex: 1; display: flex; flex-direction: column; gap: 4px; color: var(--white); text-shadow: 0 2px 0 var(--outline); font-size: 15px; pointer-events: none;
+  background: var(--dim); border-radius: var(--radius-item); padding: 4px 8px; }
 .hud-mid b { font-weight: normal; }
 .prog { position: relative; height: 14px; background: var(--track); border: var(--line) solid var(--outline); border-radius: var(--radius-pill); overflow: visible; }
 .prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gauge-gradient); border-radius: var(--radius-pill); }
 .prog .boss-mark { position: absolute; right: -10px; top: -9px; font-size: 20px; }
 .troop-pill { background: var(--white); border: var(--line) solid var(--outline); border-radius: var(--radius-pill); padding: 4px 12px; font-size: 18px; color: var(--team-a); white-space: nowrap; }
-.hint { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); z-index: 10; background: var(--outline); color: var(--white);
+/* 시작 안내: 무리(화면 77~83%) 아래 맨 밑에 */
+.hint { position: absolute; left: 50%; bottom: calc(4% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10; background: var(--outline); color: var(--white);
   border-radius: var(--radius-item); padding: 8px 14px; font-size: 15px; pointer-events: none; animation: hint-blink 1s ease-in-out infinite alternate; white-space: nowrap; }
 @keyframes hint-blink { to { opacity: 0.55; } }
 
@@ -150,7 +155,8 @@ button, input { font: inherit; color: inherit; }
   background: var(--bg); border: var(--line) solid var(--outline); border-radius: var(--radius-item); box-shadow: 0 3px 0 var(--outline); color: var(--white); }
 .region img { width: 52px; height: 52px; object-fit: contain; background: var(--white); border: var(--line) solid var(--outline); border-radius: 50%; }
 .region b { position: absolute; top: 4px; left: 8px; font-weight: normal; font-size: 18px; -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; }
-.region span { font-size: 13px; text-shadow: 0 1px 0 var(--outline); white-space: nowrap; }
+/* 밝은 지역 바탕(대나무 숲·궁궐)에서도 흰 글자가 읽히게 외곽선 */
+.region span { font-size: 13px; -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; white-space: nowrap; }
 .region em { font-style: normal; font-size: 12px; background: var(--outline); border-radius: var(--radius-pill); padding: 0 8px; }
 .region.locked img { filter: grayscale(1) brightness(0.6); }
 .region.locked { opacity: 0.75; }
@@ -216,7 +222,7 @@ button, input { font: inherit; color: inherit; }
 /* 오늘의 도전 (오늘의 길) */
 .daily-card { display: flex; flex-direction: column; gap: 8px; }
 .daily-card h3 { margin: 0; }
-.daily-rule { margin: 0; text-align: center; font-size: 15px; line-height: 1.45; }
+.daily-rule { margin: 0; text-align: center; font-size: 15px; line-height: 1.45; word-break: keep-all; text-wrap: balance; }
 .daily-rule b { font-weight: normal; color: var(--team-a); }
 .daily-boss { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; background: var(--panel-strong); border-radius: var(--radius-item); padding: 6px 10px; font-size: 13px; }
 .daily-boss[hidden], .daily-rank[hidden], .daily-place[hidden] { display: none; }

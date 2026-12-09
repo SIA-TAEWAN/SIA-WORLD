@@ -341,7 +341,7 @@ function goalList(goals, live) {
     const row = document.createElement('div');
     row.appendChild(iconCanvas(g));
     const s = document.createElement('span'); s.textContent = goalText(g);
-    if (live) { s.className = g.left <= 0 ? 'ok' : 'no'; if (g.left > 0) s.textContent += ' · ' + g.left + ' 남음'; }
+    if (live) { s.className = g.left <= 0 ? 'ok' : 'no'; if (g.left > 0) s.textContent += ' · ' + g.left.toLocaleString() + ' 남음'; }
     row.appendChild(s); wrap.appendChild(row);
   }
   return wrap;
@@ -790,7 +790,7 @@ function applyEvent(ev) {
     for (let i = 0; i < 10; i++) burst('earth', X, Y, 1);
     floatText('열매!', X, Math.max(S * 0.4, Y - S * 0.8), 16, GOLD_LIGHT);
   }
-  for (const [r, c] of ev.bombs || []) { const [X, Y] = cxy(r, c); floatText('휴~', X, Y - S * 0.6, 14, CREAM); }
+  for (const [r, c] of ev.bombs || []) { const [X, Y] = cxy(r, c); floatText('휴~', X, Math.max(S * 0.4, Y - S * 0.6), 14, CREAM); }
   const cnt = {};
   for (const c of ev.cleared) if (c.k !== 'orb') cnt[c.k] = (cnt[c.k] || 0) + (c.sp ? 4 : 1);
   for (const b of ev.blasts) if (b.k !== 'orb') cnt[b.k] = (cnt[b.k] || 0) + 6;
@@ -798,7 +798,14 @@ function applyEvent(ev) {
   if (ev.combo >= 3) scene.cheer();
   if (ev.cleared.length) {
     sx /= ev.cleared.length; sy /= ev.cleared.length;
-    if (ev.gain) floatText('+' + ev.gain.toLocaleString(), sx, sy + S * 0.15, 18);
+    let gy = sy + S * 0.15;
+    if (ev.combo >= 2 && G.state === 'play') {
+      // 콤보 글자(BH*0.38 + 칭찬)와 겹치면 점수 글자를 그 띠 위나 아래로 비킨다
+      const size = Math.min(BW * 0.24, 26 + (ev.combo - 1) * 8), sub = Math.min(32, 16 + ev.combo * 2);
+      const top = BH * 0.38 - size * 0.6 - 12, bottom = BH * 0.38 + size * 0.55 + sub * 1.2 + 12;
+      if (gy > top && gy < bottom) gy = gy < BH * 0.38 && top > S * 0.4 ? top : bottom;
+    }
+    if (ev.gain) floatText('+' + ev.gain.toLocaleString(), sx, gy, 18);
   }
   if (ev.combo >= 2 && G.state === 'play') {
     // 연쇄 콤보 수 (크게) + 칭찬 (작게)
@@ -877,22 +884,28 @@ function afterSettle(r) {
   }
   if (r === 'idle') { phase = 'idle'; idle = 0; }
   else if (r === 'shuffle') { sfx('deal'); floatText('섞는 중', BW / 2, BH / 2, 28); for (const sp of sprites.values()) sp.pop = 1; later(0.8, 'resolve'); }
-  else if (r === 'win') { sfx('goal'); floatText('목표 달성!', BW / 2, BH * 0.4, 34, GOLD_LIGHT); if (G.moves > 0) floatText('보너스 타임', BW / 2, BH * 0.55, 24, CREAM); later(1.1, 'bonus'); }
+  else if (r === 'win') {
+    // 가운데 '목표 달성!' · '보너스 타임' 과 겹치지 않게 남은 콤보 · 점수 글자를 지운다
+    texts = texts.filter(t => t.y < BH * 0.25 || t.y > BH * 0.7);
+    sfx('goal'); floatText('목표 달성!', BW / 2, BH * 0.4, 34, GOLD_LIGHT); if (G.moves > 0) floatText('보너스 타임', BW / 2, BH * 0.55, 24, CREAM); later(1.1, 'bonus'); }
   else if (r === 'bonus') phase = 'bonus';
   else if (r === 'done') later(0.6, 'resultWin');
   else if (r === 'lose') later(0.5, 'resultLose');
 }
 function bonusTick() {
   const bs = E.bonusStep(G, E.bonusCount(G.moves));
-  if (bs) { sfx('pangBonus', { rate: 1 + Math.random() * 0.2 }); for (const b of bs) { const [X, Y] = cxy(b.r, b.c); burst('light', X, Y, 10); floatText('+200', X, Y - S * 0.4, 14, CREAM); } later(0.15, 'resolve'); }
+  if (bs) { sfx('pangBonus', { rate: 1 + Math.random() * 0.2 }); for (const b of bs) { const [X, Y] = cxy(b.r, b.c); burst('light', X, Y, 10); floatText('+200', X, Math.max(S * 0.4, Y - S * 0.4), 14, CREAM); } later(0.15, 'resolve'); }
   else afterSettle(E.settle(G));
 }
 
 // ---------- draw ----------
-function drawBoard(T) {
+// 판 위 연출(흔들림 · 사라지는 정령 · 마법 · 조각 · 글자)은 화면 주사율과 상관없이 같은 빠르기 — k = 60fps 한 프레임 기준 배수.
+// 그리기 값만 바꾼다: 판 진행(wait · phase)과 서버 재생(verify.ts)은 step(dt) 쪽이라 영향 없음
+function drawBoard(T, dt) {
+  const k = Math.min(3, dt * 60);
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.clearRect(0, 0, BW, BH);
-  if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= 0.86; } else shake = 0;
+  if (shake > 0.3) { x.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake * 0.6); shake *= Math.pow(0.86, k); } else shake = 0;
   const th = theme();
   for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) {
     const e = G.cells[r][c];
@@ -957,25 +970,27 @@ function drawBoard(T) {
   th.over?.(x, BW, BH, T);
   // dying sprites
   dying = dying.filter(d => d.t < 1);
-  for (const d of dying) { d.t += 0.09; x.save(); x.globalAlpha = Math.max(0, 1 - d.t); x.translate(d.x, d.y); const s = sc * (1 + d.t * 0.7); x.scale(s, s); if (d.k === E.NUT) drawNut(x, 50, T); else SPR.draw(x, d.sp === 'orb' ? 'orb' : d.k, T, null); x.restore(); }
-  drawFx(T);
-  drawParts();
-  drawTexts();
+  for (const d of dying) { d.t += 0.09 * k; x.save(); x.globalAlpha = Math.max(0, 1 - d.t); x.translate(d.x, d.y); const s = sc * (1 + d.t * 0.7); x.scale(s, s); if (d.k === E.NUT) drawNut(x, 50, T); else SPR.draw(x, d.sp === 'orb' ? 'orb' : d.k, T, null); x.restore(); }
+  drawFx(T, dt, k);
+  drawParts(k);
+  drawTexts(k);
 }
 /** 그 줄에서 정령이 놓이는 맨 아래 · 맨 위 칸 (정령 문 표시 자리) */
 function lastHolding(c) { for (let r = G.rows - 1; r >= 0; r--) { const e = G.cells[r][c]; if (!e.hole) return r; } return null; }
 function firstHolding(c) { for (let r = 0; r < G.rows; r++) { const e = G.cells[r][c]; if (!e.hole) return r; } return null; }
 function jagged(x0, y0, x1, y1, n, amp) { x.moveTo(x0, y0); const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; for (let i = 1; i < n; i++) { const f = i / n, o = (Math.random() - 0.5) * amp * 2; x.lineTo(x0 + dx * f + nx * o, y0 + dy * f + ny * o); } x.lineTo(x1, y1); }
-function drawFx(T) {
+function drawFx(T, dt, k) {
   fx = fx.filter(f => f.t < f.dur);
   x.save(); x.globalCompositeOperation = 'lighter';
   for (const f of fx) {
-    f.t += 1 / 60; const p = f.t / f.dur, a = 1 - p, X = f.X, Y = f.Y;
+    // 한 번만 터지는 조각은 첫 프레임에 (주사율이 높아도 같은 수)
+    const first = !f.started; f.started = true;
+    f.t += dt; const p = f.t / f.dur, a = 1 - p, X = f.X, Y = f.Y;
     if (f.type === 'fire') {
       const h = S * (0.5 + 0.3 * Math.sin(p * Math.PI)), w = BW * Math.min(1, p * 3);
       const g = x.createLinearGradient(0, Y - h / 2, 0, Y + h / 2); g.addColorStop(0, 'rgba(255,90,20,0)'); g.addColorStop(0.5, 'rgba(255,200,90,' + a + ')'); g.addColorStop(1, 'rgba(255,90,20,0)');
       x.fillStyle = g; x.fillRect(X - w, Y - h / 2, w * 2, h);
-      if (Math.random() < 0.8) burst('fire', X + (Math.random() - 0.5) * w * 2, Y, 1);
+      if (Math.random() < 0.8 * k) burst('fire', X + (Math.random() - 0.5) * w * 2, Y, 1);
     } else if (f.type === 'water') {
       const w = S * (0.55 + 0.25 * Math.sin(p * Math.PI)), h = BH * Math.min(1, p * 3);
       const g = x.createLinearGradient(X - w / 2, 0, X + w / 2, 0); g.addColorStop(0, 'rgba(60,140,255,0)'); g.addColorStop(0.5, 'rgba(160,215,255,' + a + ')'); g.addColorStop(1, 'rgba(60,140,255,0)');
@@ -983,7 +998,7 @@ function drawFx(T) {
       for (let yy = -h; yy <= h; yy += 8) x.lineTo(X - w / 2 + Math.sin(yy * 0.08 + T * 10) * 4, Y + yy);
       for (let yy = h; yy >= -h; yy -= 8) x.lineTo(X + w / 2 + Math.sin(yy * 0.08 + T * 10 + 1) * 4, Y + yy);
       x.fill();
-      if (Math.random() < 0.7) burst('water', X, Y + (Math.random() - 0.5) * h * 2, 1);
+      if (Math.random() < 0.7 * k) burst('water', X, Y + (Math.random() - 0.5) * h * 2, 1);
     } else if (f.type === 'bolt') {
       x.lineJoin = 'round';
       for (const [w, c] of [[S * 0.22, 'rgba(170,120,255,' + a * 0.4 + ')'], [S * 0.07, 'rgba(255,250,210,' + a + ')']]) {
@@ -994,22 +1009,22 @@ function drawFx(T) {
       x.strokeStyle = 'rgba(255,245,200,' + a + ')'; x.lineCap = 'round';
       for (const [w, al] of [[S * 0.5, 0.25], [S * 0.16, 1]]) { x.globalAlpha = al; x.lineWidth = w; x.beginPath(); x.moveTo(X - L2, Y - L2); x.lineTo(X + L2, Y + L2); x.moveTo(X - L2, Y + L2); x.lineTo(X + L2, Y - L2); x.stroke(); }
       x.globalAlpha = 1;
-      if (Math.random() < 0.6) { const d = (Math.random() - 0.5) * L2 * 1.4, s = Math.random() < 0.5 ? 1 : -1; burst('light', X + d, Y + d * s, 1); }
+      if (Math.random() < 0.6 * k) { const d = (Math.random() - 0.5) * L2 * 1.4, s = Math.random() < 0.5 ? 1 : -1; burst('light', X + d, Y + d * s, 1); }
     } else if (f.type === 'leaf') {
-      if (f.t < 0.05) for (let i = 0; i < 26; i++) burst('leaf', X + (Math.random() - 0.5) * S * 3, Y + (Math.random() - 0.5) * S * 3, 1);
+      if (first) for (let i = 0; i < 52; i++) burst('leaf', X + (Math.random() - 0.5) * S * 3, Y + (Math.random() - 0.5) * S * 3, 1);
       x.fillStyle = 'rgba(140,230,110,' + a * 0.35 + ')'; rr(x, X - S * 1.5 * (0.6 + p * 0.4), Y - S * 1.5 * (0.6 + p * 0.4), S * 3 * (0.6 + p * 0.4), S * 3 * (0.6 + p * 0.4), S * 0.3); x.fill();
     } else if (f.type === 'dark') {
       const r = S * 2.6 * (1 - p);
       const g = x.createRadialGradient(X, Y, 0, X, Y, S * 2.6); g.addColorStop(0, 'rgba(150,80,230,' + a * 0.6 + ')'); g.addColorStop(1, 'rgba(60,20,120,0)');
       x.fillStyle = g; x.beginPath(); x.arc(X, Y, S * 2.6, 0, PI2); x.fill();
       x.strokeStyle = 'rgba(210,170,255,' + a + ')'; x.lineWidth = 3; x.beginPath(); x.arc(X, Y, Math.max(1, r), 0, PI2); x.stroke();
-      for (let i = 0; i < 4; i++) { const an = Math.random() * PI2, rr2 = S * (1 + Math.random() * 1.6); parts.push({ x: X + Math.cos(an) * rr2, y: Y + Math.sin(an) * rr2, vx: -Math.cos(an) * rr2 * 0.06, vy: -Math.sin(an) * rr2 * 0.06, g: 0, l: 1, d: 0.06, z: 2 * S / 50, c: '205,160,255', kind: 'dot' }); }
+      for (let i = 0; i < 4 * k; i++) { const an = Math.random() * PI2, rr2 = S * (1 + Math.random() * 1.6); parts.push({ x: X + Math.cos(an) * rr2, y: Y + Math.sin(an) * rr2, vx: -Math.cos(an) * rr2 * 0.06, vy: -Math.sin(an) * rr2 * 0.06, g: 0, l: 1, d: 0.06, z: 2 * S / 50, c: '205,160,255', kind: 'dot' }); }
     } else if (f.type === 'heart') {
       x.strokeStyle = 'rgba(255,170,205,' + a + ')'; x.lineWidth = 4 * a + 1;
       SPR.heartPath(x, X, Y + S * 0.3 * p, S * (0.4 + p * 1.9)); x.stroke();
-      if (f.t < 0.05) for (let i = 0; i < 14; i++) burst('heart', X, Y, 1);
+      if (first) for (let i = 0; i < 28; i++) burst('heart', X, Y, 1);
     } else if (f.type === 'earth') {
-      if (f.t < 0.05) { for (let i = 0; i < 18; i++) chips(X, Y, i % 2 ? '176,122,70' : '140,92,50', 1); }
+      if (first) { for (let i = 0; i < 36; i++) chips(X, Y, i % 2 ? '176,122,70' : '140,92,50', 1); }
       x.strokeStyle = 'rgba(230,170,100,' + a * 0.8 + ')'; x.lineWidth = S * 0.2;
       x.beginPath(); x.moveTo(X - S * 2.5 * Math.min(1, p * 3), Y); x.lineTo(X + S * 2.5 * Math.min(1, p * 3), Y); x.moveTo(X, Y - S * 2.5 * Math.min(1, p * 3)); x.lineTo(X, Y + S * 2.5 * Math.min(1, p * 3)); x.stroke();
     } else if (f.type === 'wind') {
@@ -1031,11 +1046,11 @@ function drawFx(T) {
   }
   x.restore();
 }
-function drawParts() {
+function drawParts(k) {
   parts = parts.filter(p => p.l > 0);
   if (parts.length > 900) parts.splice(0, parts.length - 900);
   for (const p of parts) {
-    p.vy += p.g; p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.l -= p.d; if (p.vr) p.rot += p.vr;
+    p.vy += p.g * k; p.x += p.vx * k; p.y += p.vy * k; p.vx *= Math.pow(0.97, k); p.l -= p.d * k; if (p.vr) p.rot += p.vr * k;
     const a = Math.max(0, Math.min(1, p.l * 1.4));
     if (p.kind === 'dot' || p.kind === 'star' || p.kind === 'streak') {
       x.globalCompositeOperation = 'lighter';
@@ -1055,11 +1070,11 @@ function drawParts() {
   }
   x.globalAlpha = 1;
 }
-function drawTexts() {
+function drawTexts(k) {
   texts = texts.filter(t => t.l > 0);
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   for (const t of texts) {
-    t.l -= 0.016; t.y -= 0.5;
+    t.l -= 0.016 * k; t.y -= 0.5 * k;
     const a = Math.min(1, t.l * 2.5), pop = t.l > 0.9 ? 1 + (t.l - 0.9) * 3 : 1;
     x.globalAlpha = a;
     x.font = Math.round(t.size * pop) + "px Jua, 'Apple SD Gothic Neo', sans-serif";
@@ -1077,7 +1092,7 @@ function frame(now) {
     if (phase === 'bonus') bonusTick();
     else if (phase === 'resultWin') showResult(true);
     else if (phase === 'resultLose') showResult(false);
-    if (G) { if (phase !== 'end' || dying.length || parts.length) step(dt); drawBoard(T0); if (scene.st.on) { scene.update(dt); scene.draw(); } }
+    if (G) { if (phase !== 'end' || dying.length || parts.length) step(dt); drawBoard(T0, dt); if (scene.st.on) { scene.update(dt); scene.draw(); } }
   }
   for (const ic of iconCanvases) drawGoalIcon(ic.x, ic.g, T0);
   requestAnimationFrame(frame);

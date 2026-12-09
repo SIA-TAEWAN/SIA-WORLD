@@ -477,6 +477,7 @@ export function startApp(opts: AppOpts) {
     const bossBefore = boss;
     boss = bossAfter(boss, ev);
     busy = true; sel = -1; targets = [];
+    fx.drop('chapter'); // 판 이름 글자가 이번 턴 글자와 겹치지 않게
     if (run && keepsMoves(run)) saveResume(lsStore, resumeWho(run), stage, logOf(moves), run.run);
     hideTip(stage === 1 || stage === 2);
     // 1) 내 친구 한 칸
@@ -500,7 +501,7 @@ export function startApp(opts: AppOpts) {
         sfx('pangPop', { rate: 0.9 + n * 0.08 }); if (n >= 2) sfx('pangMake', { delay: 120 });
         vibe(n >= 3 ? [20, 30, 40] : 18);
         const [cx, cy] = center(L, ev.to);
-        if (n >= 2) fx.text(n >= 4 ? '싹쓸이!' : `${n}마리!`, cx, cy - L.R * 1.6, Math.min(L.R * (n >= 4 ? 1.5 : 1.2), 44), n >= 4 ? GOLD_LIGHT : TEXT_PINK, 'take', 0.7);
+        if (n >= 2) fx.text(n >= 4 ? '싹쓸이!' : `${n}마리!`, cx, cy - L.R * 1.6, Math.min(L.R * (n >= 4 ? 1.5 : 1.2), 44), n >= 4 ? GOLD_LIGHT : TEXT_PINK, 'turn', 0.7);
         later(CUT * 0.6, () => {
           for (const j of ev.took) {
             view[j] = ALLY; faces.set(j, 1); glows.set(j, T0); hits.delete(j); foeLeft.delete(j);
@@ -536,7 +537,7 @@ export function startApp(opts: AppOpts) {
           for (const j of fm.took) { slashes.push({ cell: j, at: T0 }); hits.set(j, T0 + CUT * 0.6); }
           sfx('trafficThud'); vibe([30, 20, 30]);
           const [cx, cy] = center(L, fm.to);
-          fx.text(fm.took.length >= 2 ? `앗! ${fm.took.length}마리 뺏겼어요` : '앗! 뺏겼어요', cx, cy - L.R * 1.6, Math.min(L.R * 1.05, 30), TEXT_TEAL, 'lose', 0.7);
+          fx.text(fm.took.length >= 2 ? `앗! ${fm.took.length}마리 뺏겼어요` : '앗! 뺏겼어요', cx, cy - L.R * 1.6, Math.min(L.R * 1.05, 30), TEXT_TEAL, 'turn', 0.7);
           later(CUT * 0.6, () => {
             for (const j of fm.took) {
               view[j] = FOE; faces.delete(j); glows.set(j, T0); hits.delete(j); foeLeft.set(j, center(L, j)[0] > fx1);
@@ -584,6 +585,10 @@ export function startApp(opts: AppOpts) {
   /** 🔄 / R: 수가 있는 판은 2초 안에 한 번 더 눌러야 처음부터 (잘못 눌러 다 잃지 않게). sure = 바로 */
   let restartArmAt = 0;
   function doRestart(sure = false) {
+    // 멈춤 창 · 실패 창의 [처음부터] 는 턴 연출 중이어도 바로: 남은 연출을 버린다 (이긴 수의 연출은 그대로 두어 판 깨기로 이어지게)
+    if (sure && busy && G && G.status !== 'won' && (phase === 'play' || phase === 'lost')) {
+      timers.length = 0; busy = false; mover = null; fx.clear();
+    }
     if (!G || !G0 || busy) return;
     if (phase !== 'play' && phase !== 'lost') return;
     if (!moves.length && G.status === 'play') return;
@@ -950,9 +955,13 @@ export function startApp(opts: AppOpts) {
   // ---------- 반복 ----------
   let last = performance.now(), T0 = 0;
   function frame(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; T0 += dt;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const k = dt * 60;
-    for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= T0) { const t = timers[i]; timers.splice(i, 1); t.fn(); }
+    // 멈춤 중에는 연출 시계와 예약 연출을 세운다 (멈춤 창 뒤에서 턴이 끝나 실패 창이 뜨지 않게)
+    if (phase !== 'paused') {
+      T0 += dt;
+      for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= T0) { const t = timers[i]; timers.splice(i, 1); t.fn(); }
+    }
     if (G && phase === 'play' && !busy && opts.solve && autoMove && T0 > autoAt) {
       const m = autoMove(G);
       autoAt = T0 + 0.35;

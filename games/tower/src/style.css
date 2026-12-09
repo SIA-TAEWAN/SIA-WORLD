@@ -81,6 +81,8 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .me-info small { font-size: 13px; color: var(--ink-soft); }
 .menu-btns { display: flex; flex-direction: column; gap: 10px; flex: none; }
 .soon-card b { font-weight: normal; font-size: 17px; }
+/* 오늘의 미션 카드: 공용 320px 폭 대신 다른 카드와 같은 폭 */
+.title-screen .sia-homemis { max-width: none; width: 100%; }
 
 /* ---------- 캐릭터 만들기 ---------- */
 .creator-wrap { position: absolute; inset: 0; background: var(--sky-gradient); }
@@ -92,6 +94,8 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .step.done i { background: var(--win); color: var(--white); }
 .stage-card { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--sky-mid); }
 .big-cv { width: 160px; height: 200px; }
+/* 키 낮은 화면: 캐릭터 만들기 그림을 줄여 아래 고르기 칸이 보이게 */
+@media (max-height: 700px) { .big-cv { width: 128px; height: 160px; } }
 .stage-card .who { font-weight: normal; font-size: 18px; background: var(--pill); color: var(--white); border-radius: var(--radius-item); padding: 2px 12px; }
 .opts { display: grid; gap: 8px; }
 .opts.n2 { grid-template-columns: repeat(2, 1fr); }

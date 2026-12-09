@@ -45,7 +45,7 @@ button{font:inherit;color:inherit}
 .menu .wide.rejoin{background:linear-gradient(var(--primary-light),var(--primary) 55%,var(--primary-deep));box-shadow:0 5px 0 var(--ink)}
 .menu .wide.rejoin small{color:var(--ink)}
 .menu .row{display:flex;gap:8px}
-.menu .row .btn{flex:1;padding:6px 4px;font-size:17px}
+.menu .row .btn{flex:1;min-width:0;padding:6px 2px;font-size:clamp(12px,2.3vw,17px);white-space:nowrap}
 .vs{position:relative;display:flex;align-items:flex-end;gap:0;flex:none}
 .vs img{width:min(24vh,18vw,170px);aspect-ratio:1;object-fit:contain;border-radius:50%;border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink);background:radial-gradient(circle,#fff 0,var(--team-a) 120%)}
 .vs img#tRed{background:radial-gradient(circle,#fff 0,var(--team-b) 120%);transform:scaleX(-1);margin-left:-14px}

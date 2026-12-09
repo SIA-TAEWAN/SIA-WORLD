@@ -539,7 +539,8 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     $('#pb-me').classList.toggle('turn', g.status === 'playing' && s.turn === me);
     $('#pb-opp').classList.toggle('turn', g.status === 'playing' && s.turn === opp);
     $('#hint').textContent = hintText();
-    const canBreak = myTurn() && s.phase === 'play' && broken === null && breakable(s, me).length > 0;
+    // 벽 자리를 고르는 중(mode 'wall')에는 부수기를 보이지 않는다 (누르면 고른 자리가 풀린다 — 부수려면 '취소' 뒤에)
+    const canBreak = myTurn() && s.phase === 'play' && broken === null && mode.k !== 'wall' && breakable(s, me).length > 0;
     $('#brk').classList.toggle('hidden', !canBreak && mode.k !== 'break');
     $('#brk').textContent = mode.k === 'break' ? '🔨 부수기 그만' : '🔨 벽 부수기';
     $('#cancel').classList.toggle('hidden', !(myTurn() && (mode.k === 'wall' || mode.k === 'pick' || broken !== null)));
@@ -598,6 +599,9 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const b = document.createElement('div');
     b.className = `turn-banner ${turn === me ? 'mine' : 'theirs'}`;
     b.innerHTML = `<span>${avatar(faces[turn === me ? 0 : 1], turn === me ? 'mine' : 'theirs')}<em>${turn === me ? '내 차례!' : oppTurnText}</em></span>`;
+    // 판 위가 아니라 차례인 사람의 줄 위에 (방금 둔 수를 가리지 않게)
+    const bar = $(turn === me ? '#pb-me' : '#pb-opp');
+    b.style.top = `${bar.offsetTop + bar.offsetHeight / 2}px`;
     $('.screen.game').appendChild(b);
     setTimeout(() => b.remove(), 1100);
   }
@@ -691,10 +695,10 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
       if (g.kind === 'pvp') api.ping(g.id);
       // AI 대답이 너무 빨리 오면 내 수를 볼 틈이 없다: 내 수를 먼저 보이고, AI 가 생각한 시간(서버가 기록에 남긴 t, 0.5~2초 —
       // 어려운 자리일수록 길다)이 지나서 AI 수를 보인다. 서버 답이 늦었으면 그만큼 덜 기다린다. t 가 없는 옛 기록은 0.7초.
+      // 다음 기록이 AI 수가 아니면 (내 수로 판이 끝남 · AI 가 움직일 수 없어 건너뜀) 기다리지 않는다
       if (local && g.kind === 'ai') {
         const nx = r.game?.state?.log[local.ply];
-        const think = nx && nx.s !== me && nx.t ? nx.t : 700;
-        await wait(Math.max(0, think - (Date.now() - shownAt)));
+        if (nx && nx.s !== me) await wait(Math.max(0, (nx.t || 700) - (Date.now() - shownAt)));
       }
       await apply(r);
     } catch (e) {
@@ -807,6 +811,7 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     });
   }
   $('#brk').addEventListener('click', () => {
+    if (mode.k === 'wall') return;
     mode = mode.k === 'break' ? { k: 'idle' } : { k: 'break' };
     sfx('toggle');
     paint();

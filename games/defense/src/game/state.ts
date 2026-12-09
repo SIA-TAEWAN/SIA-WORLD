@@ -357,6 +357,11 @@ export function emit(s: State, t: number, a = 0, b = 0, x = 0, y = 0) {
   e.y = y;
 }
 
+/** 공중 요괴 그림을 길 위로 띄우는 높이 (그리기만. 판정은 e.y 그대로 — scenes/GameScene.ts 가 같은 값을 쓴다) */
+export const AIR_LIFT = 26;
+/** 요괴 자리에 띄우는 효과의 y: 공중 요괴는 그림 높이에 맞춘다 (효과는 그리기에만 쓰인다) */
+export const fxY = (e: Enemy): number => (e.air ? e.y - AIR_LIFT : e.y);
+
 export function addFx(s: State, kind: number, x: number, y: number, r: number, life: number, a = 0) {
   const f = take(s.fx);
   if (!f) return;

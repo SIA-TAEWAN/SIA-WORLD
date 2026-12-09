@@ -3,6 +3,7 @@
  */
 import { COLOR, CONST, NAME_IDEAS, NAME_RE, PERSONALITY, SPOT_NAME, kstDay, shelterKittens, type ColorId, type PersonalityId } from '../data/balance';
 import { errorText, type NyangApi } from '../net/api';
+import { worldHome } from '../net/world';
 import type { NyangState } from '../game/rules';
 import { artUrl, catArt } from './catart';
 import { buzz, esc, sfx, toast } from './common';
@@ -14,7 +15,7 @@ export function showAdopt(root: HTMLElement, api: NyangApi, done: (state: NyangS
   const nth = ['', '첫', '두', '세', '네'][(opts.more ?? 0) + 1] ?? '새';
   root.innerHTML = `
     <section class="adopt">
-      ${opts.cancel ? '<button class="btn small adopt-back" type="button" id="adoptBack">← 집으로</button>' : ''}
+      ${opts.cancel ? '<button class="btn small adopt-back" type="button" id="adoptBack">← 집으로</button>' : `<a class="btn small adopt-back" href="${worldHome()}" aria-label="HAPPY WORLD 로 돌아가기">← HAPPY WORLD</a>`}
       <div class="logo">시아집사</div>
       <div class="sub">${opts.more ? `${nth} 번째 가족을 맞이할 수 있어요!<br/>먼저 사는 고양이와 사이좋게 지낼 아이를 골라 주세요` : '보호소에서 기다리는 아기 고양이예요.<br/>함께 살 아이를 골라 주세요'}</div>
       <div class="kittens">${kittens

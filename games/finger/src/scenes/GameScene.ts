@@ -38,6 +38,8 @@ export const RY = 150;
 /** 아래 파티 줄 */
 const BAR_Y = 1124;
 const SLOT_W = 150;
+/** 파티 줄 칸 안 내용을 아래로 내리는 양 (칸 높이 150 의 가운데에 오게) */
+const SLOT_DY = 26;
 /** 필살기 버튼 */
 const SP_X = 4 * SLOT_W + 14;
 const SP_W = W - SP_X - 8;
@@ -416,9 +418,10 @@ export class GameScene extends Phaser.Scene {
       this.bodyKeys[i] = this.bodyFull[i] ? full : this.ballKeys[i];
       this.heroImgs[i] = this.add.image(0, 0, this.bodyKeys[i]).setDepth(500);
       this.heroIcons[i] = HERO_ICONS.map(([key, tint]) => this.add.image(0, 0, key).setTint(tint).setDisplaySize(26, 26).setDepth(520).setVisible(false));
-      const slotImg = this.add.image(i * SLOT_W + 44, BAR_Y + 58, this.ballKeys[i]).setDisplaySize(64, 64).setDepth(1001);
+      // 파티 줄 내용(이름 · 구슬 · 막대)은 아래 칸 가운데에 오게 SLOT_DY 만큼 내린다
+      const slotImg = this.add.image(i * SLOT_W + 44, BAR_Y + SLOT_DY + 58, this.ballKeys[i]).setDisplaySize(64, 64).setDepth(1001);
       const name = this.add
-        .text(i * SLOT_W + 82, BAR_Y + 22, HEROES[hero.id].name, { fontFamily: FONT, fontSize: '24px', color: css(COLOR.outline) })
+        .text(i * SLOT_W + 82, BAR_Y + SLOT_DY + 22, HEROES[hero.id].name, { fontFamily: FONT, fontSize: '24px', color: css(COLOR.outline) })
         .setOrigin(0, 0.5)
         .setDepth(1001);
       this.slots.push({ img: slotImg, name });
@@ -799,13 +802,20 @@ export class GameScene extends Phaser.Scene {
           this.chainSound('survPop', 1, e.weak ? 1.5 : 1);
           if (e.weak) this.hooks.sound('chip', { volume: 0.9 });
           fx.pop(e.x, e.y, e.weak ? 110 : 64);
-          if (e.weak) {
-            fx.burst(e.x, e.y, G.star, COLOR.primary, 5, 70, 26, 360);
-            fx.text(e.x, e.y - 34, `${e.dmg}`, HEX.pink, 50, true);
-            fx.text(e.x, e.y - 86, '약점!', HEX.primary, 30);
-          } else {
-            fx.text(e.x, e.y - 30, `${e.dmg}`, e.shield ? HEX.sky : HEX.white, e.shield ? 26 : 32);
-            if (e.shield) fx.text(e.x, e.y - 66, '방패!', HEX.sky, 24);
+          {
+            // 피해 숫자는 머리 위 남은 턴 숫자와 붙어 "330" 처럼 읽히지 않게 머리보다 위, 턴 숫자 반대쪽으로 비켜 띄운다
+            const f = this.run.foes.find((x) => x.id === e.id);
+            const r = f?.r ?? 36;
+            const top = e.y - r - 14;
+            const dx = f && this.turnOnRight(f) ? -r * 0.3 : r * 0.3;
+            if (e.weak) {
+              fx.burst(e.x, e.y, G.star, COLOR.primary, 5, 70, 26, 360);
+              fx.text(e.x + dx, top, `${e.dmg}`, HEX.pink, 50, true);
+              fx.text(e.x + dx, top - 50, '약점!', HEX.primary, 30);
+            } else {
+              fx.text(e.x + dx, top, `${e.dmg}`, e.shield ? HEX.sky : HEX.white, e.shield ? 26 : 32);
+              if (e.shield) fx.text(e.x + dx, top - 34, '방패!', HEX.sky, 24);
+            }
           }
           this.hitFoe(e.id, e.weak);
           this.buzz(e.weak ? 22 : 10);
@@ -856,12 +866,12 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'debuff': {
-          const h = this.run.heroes[e.hero];
+          const h = this.heroAt(e.hero);
           fx.text(h.x, h.y - 70, DEBUFF_NAMES[e.kind], HEX.pink, 24);
           break;
         }
         case 'tick': {
-          const h = this.run.heroes[e.hero];
+          const h = this.heroAt(e.hero);
           fx.text(h.x, h.y - 40, `-${e.dmg}`, e.kind === 'fire' ? HEX.accent : HEX.win, 26);
           if (e.kind === 'poison') fx.rise(h.x, h.y - 10, G.bubble, COLOR.win, 24, 36, 480);
           else fx.burst(h.x, h.y, G.dot, COLOR.accent, 4, 40, 12, 300);
@@ -869,13 +879,13 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'skip': {
-          const h = this.run.heroes[e.hero];
+          const h = this.heroAt(e.hero);
           fx.text(h.x, h.y - 40, '얼어서 쉼', HEX.sky, 26);
           break;
         }
         case 'cleanse':
           for (const i of e.heroes) {
-            const h = this.run.heroes[i];
+            const h = this.heroAt(i);
             fx.text(h.x, h.y - 60, '깨끗!', HEX.white, 24);
             fx.burst(h.x, h.y, G.star, COLOR.white, 4, 50, 18, 360);
           }
@@ -946,8 +956,8 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'revive': {
-          const h = this.run.heroes[e.hero];
-          this.shownHp[e.hero] = h.hp;
+          const h = this.heroAt(e.hero);
+          this.shownHp[e.hero] = this.run.heroes[e.hero].hp;
           this.hooks.sound('survChest');
           fx.ring(h.x, h.y, h.r + 40, COLOR.primary, 460);
           fx.burst(h.x, h.y, G.star, COLOR.primary, 6, 70, 22, 460);
@@ -955,7 +965,7 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'heal': {
-          const h = this.run.heroes[e.hero];
+          const h = this.heroAt(e.hero);
           fx.text(h.x, h.y - 30, `+${e.v}`, HEX.win, 26);
           break;
         }
@@ -987,7 +997,7 @@ export class GameScene extends Phaser.Scene {
             fx.ring(f.x, f.y, 300, COLOR.white, 520, 0.1, 80);
           }
           for (const hit of e.hits) {
-            const h = this.run.heroes[hit.hero];
+            const h = this.heroAt(hit.hero);
             fx.text(h.x, h.y - 40, `-${hit.dmg}`, HEX.lose, 32);
             fx.burst(h.x, h.y, G.dot, COLOR.lose, 4, 44, 12, 280);
             this.shake(this.heroImgs[hit.hero]);
@@ -1332,15 +1342,26 @@ export class GameScene extends Phaser.Scene {
           // 원 위쪽 가장자리에 (대원·요괴에 가리지 않게 맨 위에 그린다)
           this.warnImg(warns++).setVisible(true).setPosition(cx, Math.max(RY + 30, cy - t.r)).setDisplaySize(size, size);
         } else if ((t.kind === 'near' || t.kind === 'double') && t.hero !== null) {
-          const h = this.run.heroes[t.hero];
+          const h = this.heroAt(t.hero);
           g.lineStyle(3, COLOR.lose, 0.55);
           dashed(g, RX + t.x, RY + t.y, RX + h.x, RY + h.y, 12, 10);
         } else if (t.kind === 'all') {
-          for (const h of this.run.heroes) if (!h.fallen) g.lineStyle(4, COLOR.lose, blink * 2.2).strokeCircle(RX + h.x, RY + h.y, h.r + 14);
+          this.run.heroes.forEach((hh, i) => {
+            if (hh.fallen) return;
+            const h = this.heroAt(i);
+            g.lineStyle(4, COLOR.lose, blink * 2.2).strokeCircle(RX + h.x, RY + h.y, h.r + 14);
+          });
         }
       }
     }
     for (let i = warns; i < this.warnImgs.length; i++) this.warnImgs[i].setVisible(false);
+  }
+
+  /** 약점 점이 왼쪽 위(턴 숫자 자리)에 있으면 턴 숫자를 오른쪽 위로 옮긴다 (구미호처럼 225° 쪽 약점) */
+  private turnOnRight(f: { weak: number | null }): boolean {
+    if (f.weak === null) return false;
+    const ang = (f.weak / 10) * (Math.PI / 180);
+    return Math.cos(ang) < -0.3 && Math.sin(ang) < -0.3;
   }
 
   private drawFoes(time: number) {
@@ -1352,17 +1373,18 @@ export class GameScene extends Phaser.Scene {
       seen.add(f.id);
       let v = this.foeViews.get(f.id);
       if (!v) {
-        const img = this.add.image(0, 0, f.art).setDepth(400);
+        // 요괴 그림도 대원(500 + y)처럼 아래쪽이 앞에 오게 y 로 겹침 순서를 정한다. 막대 · 숫자 · 아이콘은 대원 그림 위 (560~)
+        const img = this.add.image(0, 0, f.art).setDepth(500 + (RY + f.y) * 0.001);
         const size = f.r * (f.rank === 2 ? 2.4 : 2.5);
         img.setDisplaySize(size, size);
         const hit = `${f.art}-hit` as const;
         v = {
           img,
-          bar: this.add.graphics().setDepth(420),
+          bar: this.add.graphics().setDepth(560),
           num: this.add
             .text(0, 0, '', { fontFamily: FONT, fontSize: f.rank === 2 ? '40px' : '30px', color: css(COLOR.white), stroke: css(COLOR.outline), strokeThickness: 7 })
             .setOrigin(0.5)
-            .setDepth(430),
+            .setDepth(570),
           icons: [],
           base: img.scaleX,
           art: f.art,
@@ -1379,7 +1401,7 @@ export class GameScene extends Phaser.Scene {
       }
       const x = RX + f.x + this.shakeOff(v.img, time);
       const y = RY + f.y;
-      v.img.setPosition(x, y);
+      v.img.setPosition(x, y).setDepth(500 + y * 0.001);
       // 맞은 직후: 잠깐 하얗게 · 살짝 커짐 (맞는 표정 그림이 있으면 그 그림)
       const left = ((v.img.getData('hitUntil') as number | undefined) ?? 0) - time;
       const hot = left > 0;
@@ -1436,14 +1458,16 @@ export class GameScene extends Phaser.Scene {
       // 단단해짐 (회색 고리, 두꺼울수록 단단)
       const hard = f.hard > 0 && !!f.traits?.harden;
       if (hard) v.bar.lineStyle(Math.min(10, 2 + f.hard * 1.5), COLOR.draw, 0.9).strokeCircle(x, y, f.r + 2);
-      // 상태 아이콘 (오른쪽 위에서 아래로): 방패 · 숨음 · 독 · 단단함
+      // 상태 아이콘 (오른쪽 위에서 아래로): 방패 · 숨음 · 독 · 단단함 — 턴 숫자가 오른쪽 위로 가면 한 칸 아래부터
+      const numRight = this.turnOnRight(f);
+      const slot0 = numRight ? 1 : 0;
       let n = 0;
       const isz = f.rank === 2 ? 36 : 28;
       const icon = (kind: keyof typeof FOE_ICONS) => {
         const [key, tint] = FOE_ICONS[kind];
-        const ic = (v.icons[n] ??= this.add.image(0, 0, key).setDepth(431));
+        const ic = (v.icons[n] ??= this.add.image(0, 0, key).setDepth(571));
         if (ic.texture.key !== key) ic.setTexture(key);
-        ic.setTint(tint).setVisible(true).setDisplaySize(isz, isz).setPosition(x + f.r * 0.78, y - f.r * 0.78 + n * (isz + 2));
+        ic.setTint(tint).setVisible(true).setDisplaySize(isz, isz).setPosition(x + f.r * 0.78, y - f.r * 0.78 + (n + slot0) * (isz + 2));
         n++;
       };
       if (sh) icon('shield');
@@ -1453,7 +1477,8 @@ export class GameScene extends Phaser.Scene {
       for (let i = n; i < v.icons.length; i++) v.icons[i].setVisible(false);
       // 머리 위 남은 턴 (다음 행동이 공격이 아니면 이름도)
       const act = f.left === 1 ? next.get(f.id) : undefined;
-      v.num.setText(f.frozen > 0 ? '멈춤' : act ? `${f.left} ${act}` : String(f.left)).setPosition(x - f.r * 0.7, y - f.r * 0.8);
+      // (약점 점이 왼쪽 위에 있으면 숫자가 점을 가리지 않게 오른쪽 위로)
+      v.num.setText(f.frozen > 0 ? '멈춤' : act ? `${f.left} ${act}` : String(f.left)).setPosition(x + (numRight ? 0.7 : -0.7) * f.r, y - f.r * 0.8);
       colorOf(v.num, f.left <= 1 ? HEX.pink : HEX.white);
     }
     // 필살기 컷인이 지나가는 동안은 쓰러진 요괴도 그대로 둔다 (컷인 뒤에 한꺼번에 터진다)
@@ -1518,6 +1543,12 @@ export class GameScene extends Phaser.Scene {
    * 조준 중인 대원은 조준선이 몸에서 나가야 하므로 움직이지 않고 동료만 비킨다. 갑자기 튀지 않게 조금씩 따라간다
    */
   private heroOff: { x: number; y: number }[] = [];
+  /** 대원 그림이 실제로 보이는 자리 (판 좌표): 규칙 위치 + 벌린 만큼. 대원 위 글자 · 효과는 여기에 띄운다 */
+  private heroAt(i: number): { x: number; y: number; r: number } {
+    const h = this.run.heroes[i];
+    const o = this.heroOff[i];
+    return { x: h.x + (o?.x ?? 0), y: h.y + (o?.y ?? 0), r: h.r };
+  }
   private spreadHeroes() {
     const s = this.run;
     const hs = s.heroes;
@@ -1785,18 +1816,19 @@ export class GameScene extends Phaser.Scene {
       // 체력 바
       const bx = x + 74;
       const bw = SLOT_W - 86;
-      g.fillStyle(COLOR.outline, 1).fillRoundedRect(bx - 2, BAR_Y + 46, bw + 4, 16, 6);
-      g.fillStyle(COLOR.track, 1).fillRoundedRect(bx, BAR_Y + 48, bw, 12, 5);
-      g.fillStyle(COLOR.win, 1).fillRoundedRect(bx, BAR_Y + 48, Math.max(0, (bw * this.shownHp[i]) / h.maxHp), 12, 5);
+      const top = BAR_Y + SLOT_DY;
+      g.fillStyle(COLOR.outline, 1).fillRoundedRect(bx - 2, top + 46, bw + 4, 16, 6);
+      g.fillStyle(COLOR.track, 1).fillRoundedRect(bx, top + 48, bw, 12, 5);
+      g.fillStyle(COLOR.win, 1).fillRoundedRect(bx, top + 48, Math.max(0, (bw * this.shownHp[i]) / h.maxHp), 12, 5);
       // 필살기 게이지 (CUT_AHEAD 턴 안으로 남으면 그 대원의 컷인 그림을 받아 둔다)
       const full = h.charge >= h.chargeMax;
       if (!h.fallen && h.chargeMax - h.charge <= CUT_AHEAD) this.wantCut(h.id);
-      g.fillStyle(COLOR.outline, 1).fillRoundedRect(bx - 2, BAR_Y + 72, bw + 4, 14, 6);
-      g.fillStyle(COLOR.track, 1).fillRoundedRect(bx, BAR_Y + 74, bw, 10, 4);
-      g.fillStyle(full ? COLOR.pink : COLOR.teamA, 1).fillRoundedRect(bx, BAR_Y + 74, (bw * Math.min(h.charge, h.chargeMax)) / h.chargeMax, 10, 4);
+      g.fillStyle(COLOR.outline, 1).fillRoundedRect(bx - 2, top + 72, bw + 4, 14, 6);
+      g.fillStyle(COLOR.track, 1).fillRoundedRect(bx, top + 74, bw, 10, 4);
+      g.fillStyle(full ? COLOR.pink : COLOR.teamA, 1).fillRoundedRect(bx, top + 74, (bw * Math.min(h.charge, h.chargeMax)) / h.chargeMax, 10, 4);
       if (full && !h.fallen) {
         const k = 0.6 + 0.4 * Math.sin(time / 160);
-        g.lineStyle(3, COLOR.pink, k).strokeRoundedRect(bx - 4, BAR_Y + 70, bw + 8, 18, 7);
+        g.lineStyle(3, COLOR.pink, k).strokeRoundedRect(bx - 4, top + 70, bw + 8, 18, 7);
       }
     });
     // 필살기 버튼

@@ -43,6 +43,8 @@ export async function giveChuru(ctx: RoomCtx, v: CatView, flavor: ChuruId): Prom
   const tube = document.createElement('div');
   tube.className = 'churu-tube';
   tube.innerHTML = artImg(`objects-churu-${flavor}` as WorldArt, churuTube(CHURU[flavor].color));
+  // 입 앞 자리는 고양이가 도착한 뒤 첫 프레임에 정한다 — 그 전엔 방 왼쪽 위(0,0)에 떠 보이지 않게 숨긴다
+  tube.style.visibility = 'hidden';
   room.append(tube);
   const tray = ctx.tray(`<div class="churu-ctrl">
       <div class="churu-name">${CHURU[flavor].name} 츄르${liked ? ' <em>♥ 제일 좋아하는 맛</em>' : ''}</div>
@@ -105,6 +107,7 @@ export async function giveChuru(ctx: RoomCtx, v: CatView, flavor: ChuruId): Prom
       tube.style.transformOrigin = '78% 8%';
       // 2026-12-01: 222 · 230도면 몸통이 오른쪽 약간 위로 누워 오른쪽 볼 · 눈을 덮었다 (얼굴은 입의 오른쪽 위) → 오른쪽 약간 아래(턱 선)로
       tube.style.transform = `translate(${m.x + tw * 0.12 - tw * 0.78}px, ${m.y - tw * 1.25 * 0.08}px) rotate(${pressing ? 256 : 278}deg)`;
+      tube.style.visibility = '';
       tube.classList.toggle('squeezing', pressing);
       tube.style.zIndex = String(Math.round(ctx.toScreen(a.pos).y) + 405); // 고양이(연출 중 +400)보다 앞
       tube.style.setProperty('--left', String(1 - progress));
@@ -179,8 +182,17 @@ export async function brushCat(ctx: RoomCtx, v: CatView): Promise<void> {
   a.sink = 0;
   ctx.walkTo(v, { x: 0.5, y: 0.78 }, { kind: 'hold', pose: 'loaf' });
   const tray = ctx.tray(`<div class="brush-ctrl"><div class="comb-slot"><div class="comb">${combArt()}</div><small>빗</small></div>
-    <div class="brush-info"><span>빗을 끌어서 등을 쓸어 주세요</span><div class="churu-bar"><i></i></div></div><div class="furball"><i>${artImg('objects-fur-ball', '')}</i><small>털 뭉치</small></div></div>`);
-  while (a.act.kind === 'walk') await sleep(50);
+    <div class="brush-info"><span>빗을 끌어서 등을 쓸어 주세요</span><div class="churu-bar"><i></i></div></div><div class="furball"><i>${artImg('objects-fur-ball', '')}</i><small>털 뭉치</small></div>
+    <button class="btn small brush-stop" type="button">그만</button></div>`);
+  // '그만': 서버에 쓰지 않고(오늘 빗질 횟수 그대로) 화면만 끝낸다
+  let stopped = false;
+  let stopNow = () => {};
+  tray.querySelector<HTMLButtonElement>('.brush-stop')!.addEventListener('click', () => {
+    stopped = true;
+    stopNow();
+  });
+  while (a.act.kind === 'walk' && !stopped) await sleep(50);
+  if (stopped) return endBrush(ctx, v);
   a.facing = 1;
   a.say('빗질이다옹?', 1200);
   ctx.saw(v, 'brush');
@@ -189,8 +201,14 @@ export async function brushCat(ctx: RoomCtx, v: CatView): Promise<void> {
   const ball = tray.querySelector<HTMLElement>('.furball i')!;
   const NEED = 1400; // 고양이 위에서 움직인 거리(px)
   let rubbed = 0;
+  let dragEnd = () => {};
   await new Promise<void>((done) => {
+    stopNow = () => {
+      dragEnd();
+      done();
+    };
     combEl.addEventListener('pointerdown', (e) => {
+      if (stopped) return;
       e.preventDefault();
       combEl.setPointerCapture(e.pointerId);
       const ghost = document.createElement('div');
@@ -235,12 +253,16 @@ export async function brushCat(ctx: RoomCtx, v: CatView): Promise<void> {
         combEl.removeEventListener('pointercancel', end);
         combEl.classList.remove('lifted');
         ghost.remove();
+        dragEnd = () => {};
       };
+      dragEnd = end;
       combEl.addEventListener('pointermove', move);
       combEl.addEventListener('pointerup', end);
       combEl.addEventListener('pointercancel', end);
     });
   });
+  if (stopped) return endBrush(ctx, v);
+  tray.querySelector<HTMLButtonElement>('.brush-stop')!.disabled = true; // 다 빗었으면 서버에 쓰는 중 — 그만은 없다
   try {
     const r = await ctx.api.brush(v.slot);
     ctx.apply(r);
@@ -256,6 +278,15 @@ export async function brushCat(ctx: RoomCtx, v: CatView): Promise<void> {
   } catch (e) {
     toast(errorText(e));
   }
+  ctx.tray(null);
+  v.scene = null;
+  ctx.setBusy(false);
+}
+
+/** 빗질을 '그만'으로 끝냈을 때: 서버 호출 없이 tray · scene · busy 만 원래대로 */
+function endBrush(ctx: RoomCtx, v: CatView) {
+  const a = v.actor;
+  a.act = { kind: 'pose', pose: 'sit', until: performance.now() + 800 };
   ctx.tray(null);
   v.scene = null;
   ctx.setBusy(false);

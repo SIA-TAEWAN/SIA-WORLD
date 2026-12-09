@@ -98,6 +98,15 @@ app.innerHTML = `
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
   <div class="toast" id="toast"></div>`;
 
+// 메뉴 화면은 9:16 판 밖 위아래 여백까지 쓴다 (판보다 키 큰 폰에서 알약 줄 · 미션 카드가 잘리지 않게, menu.css).
+// 판 위 · 아래 여백을 재서 --gap-t · --gap-b 로 넘긴다
+const menuGaps = () => {
+  const st = $('stage'), r = st.getBoundingClientRect();
+  st.style.setProperty('--gap-t', Math.max(0, Math.round(r.top)) + 'px');
+  st.style.setProperty('--gap-b', Math.max(0, Math.round(innerHeight - r.bottom)) + 'px');
+};
+menuGaps(); window.addEventListener('resize', menuGaps);
+
 const intro = `<div class="intro">
   <div><span class="key">끌기</span>화면 어디든 드래그해서 움직여요 · 사격은 자동</div>
   <div><span class="key">꾹</span>손가락을 대고 있으면 아래 게이지가 차요. 1칸 이상에서 떼면 차지샷</div>

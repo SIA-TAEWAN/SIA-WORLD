@@ -171,6 +171,8 @@ export class PlayScene extends Phaser.Scene {
     }
     this.boss?.destroy();
     this.boss = null;
+    for (const b of this.boltFx) b.destroy();
+    this.boltFx = [];
   }
 
   // ---------------- 정보판 ----------------
@@ -345,6 +347,8 @@ export class PlayScene extends Phaser.Scene {
   private livesSeen: number[] = [];
   /** 글자 네 개로 라운드를 건너뛴 틱 (그 틱의 'skip' 띠는 네 글자 연출이 대신한다) */
   private letterSkip = -1;
+  /** 떠 있는 번개 효과 (다음 라운드 시작 때 지운다) */
+  private boltFx: { solid: Phaser.GameObjects.Sprite; destroy(): void }[] = [];
 
   /** evs · i = 이번 틱 사건 줄과 그 안의 자리 (엔진은 네 글자 완성을 letter → extend → (skip) 바로 붙여 넣는다) */
   private onEvent(e: GameEvent, s: GameState, evs: readonly GameEvent[], i: number) {
@@ -396,15 +400,22 @@ export class PlayScene extends Phaser.Scene {
         this.popup(x, y - 14, `+${SCORE.crossKill.toLocaleString()}`, 14, '#bff4ff');
         break;
       }
-      case 'strike':
+      case 'strike': {
+        // CLEAR 중에는 번개 효과를 건너뛴다 (화면만 — 엔진은 그대로)
+        if (s.phase === 'clear') break;
         h.sfx('bubbleStrike');
-        phaserFx(this, 'bolt', sx(e.x + CROSS.strikeW / 2), BY + BOARD_H - 4, { scale: 2, depth: PFX_DEPTH });
+        const bolt = phaserFx(this, 'bolt', sx(e.x + CROSS.strikeW / 2), BY + BOARD_H - 4, { scale: 2, depth: PFX_DEPTH });
+        if (bolt) {
+          this.boltFx = this.boltFx.filter((b) => b.solid.active);
+          this.boltFx.push(bolt);
+        }
         this.cameras.main.shake(140, 0.006);
         this.flashBoard(0.35, 220, 0xfff4c2);
         for (let k = 0; k < 8; k++) {
           this.parts.emit({ key: 'dot', x: sx(e.x + CROSS.strikeW / 2) + (Math.random() - 0.5) * 30, y: BY + BOARD_H - 6, vx: (Math.random() - 0.5) * 220, vy: -120 - Math.random() * 160, g: 500, life: 500, color: 0xffe066, s0: 0.6, s1: 0.2 });
         }
         break;
+      }
       case 'item': h.sfx('bubbleItem', { volume: 0.5 }); break;
       case 'letter': h.sfx('bubbleLetter', { rate: 1 + e.letter * 0.1 }); if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, LETTERS[e.letter], 30, hex(LETTER_COLORS[e.letter])); break;
       case 'extend':
@@ -1033,7 +1044,8 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     // 번개 기둥: 경고 (깜빡이는 기둥 + 위 먹구름) → 내리침 (지그재그 + 빛)
-    for (const k of s.strikes) {
+    // CLEAR 중에는 번개 기둥을 그리지 않는다 (화면만)
+    for (const k of s.phase === 'clear' ? [] : s.strikes) {
       const x0 = sx(k.x), w = CROSS.strikeW * PX, cx = x0 + w / 2;
       if (k.t < TIMES.strikeWarn) {
         const blink = (Math.floor(tick / 3) & 1) ? 0.28 : 0.12;

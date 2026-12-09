@@ -972,7 +972,7 @@ function runBar(title: string) {
       <span class="pill hp">❤ ${run.hp}/${run.maxHp}</span>
       <span class="pill gold">엽전 <b>${run.gold}</b></span>
       <span class="pill">덱 ${run.deck.length}</span>
-      ${[0, 1, 2].map((i) => `<button class="pot${run.potions[i] ? '' : ' empty'}" data-pot="${i}">${run.potions[i] ? potionIcon(run.potions[i], 'pot-ic') : ''}</button>`).join('')}
+      <span class="pots">${[0, 1, 2].map((i) => `<button class="pot${run.potions[i] ? '' : ' empty'}" data-pot="${i}">${run.potions[i] ? potionIcon(run.potions[i], 'pot-ic') : ''}</button>`).join('')}</span>
     </div>
     ${run.relics.length ? `<div class="relic-row">${run.relics.map((id) => `<button class="relic-btn" data-relic="${id}">${relicIcon(id)}</button>`).join('')}</div>` : ''}`;
 }
@@ -1200,7 +1200,7 @@ function showAbyss() {
     `${runBar('숨은 4막 · 어둠의 끝')}
     <div class="card scene-card">${artImg('ending-4', '', 'scene-art')}
       <p class="scene-say">정예 ${run.stats.elites}마리를 물리친 기운에 봉인이 흔들렸다! 땅이 갈라지고, 모든 어둠의 뿌리 <b>어둑시니</b>가 깨어났다.</p></div>
-    <div class="card center abyss-boss">${artImg('b-final', '👺', 'boss-face big')}<p><b>어둑시니</b> · 체력 450</p>
+    <div class="card center abyss-boss">${artImg('b-final', '👺', 'boss-face big')}<p><b>${enemyDef('final').name}</b> · 체력 ${enemyDef('final').hp[0]}</p>
       <p class="soft">내가 공격카드를 쓸 때마다 힘이 세지고, 체력이 줄면 점점 커져요. 보스와 한 번만 싸워요.</p></div>
     <div class="grow"></div>
     <button class="btn primary big" id="fight">맞서 싸우기 ▶</button>`,
@@ -1415,6 +1415,8 @@ function showRest() {
   const run = ctx.run!;
   const rs = run.rest!;
   const healN = restHeal(run);
+  // 실제로 차는 양 — 체력이 가득이면 쉬기는 아무 것도 안 해서 버튼을 끈다 (강화는 그대로)
+  const heals = Math.max(0, Math.min(healN, run.maxHp - run.hp));
   const can = upgradable(run);
   const s = screen(`${runBar('쉼터')}
     <div class="card scene-card">${artImg('forge', '<span class="fire">🔥</span>', 'scene-art')}
@@ -1423,7 +1425,7 @@ function showRest() {
       rs.done
         ? '<div class="card center"><b>푹 쉬었어요!</b></div>'
         : `<div class="btns">
-      <button class="btn big" id="heal" ${healN > 0 ? '' : 'disabled'}>쉬기 <small>체력 +${Math.min(healN, run.maxHp - run.hp)}${healN === 0 ? ' (여의주 조각: 회복 불가)' : ''}</small></button>
+      <button class="btn big" id="heal" ${heals > 0 ? '' : 'disabled'}>쉬기 <small>체력 +${heals}${healN === 0 ? ' (여의주 조각: 회복 불가)' : heals === 0 ? ' (체력 가득)' : ''}</small></button>
       <button class="btn big" id="up" ${can.length ? '' : 'disabled'}>카드 강화 <small>${restUpgrades(run)}장</small></button>
     </div>`
     }

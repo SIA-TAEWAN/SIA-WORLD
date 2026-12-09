@@ -4,7 +4,7 @@
  * 넓은 화면은 960 창을 오른쪽 끝에 붙이고 남는 왼쪽에 지나온 길을 그린다 (앞은 더 멀리 보여 주지 않는다).
  */
 import {
-  BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
+  BODY_H, CAMERA_LEAD, DEAD_TICKS, GROUND_Y, M_PX, MODE, RESULT, SIZES, STUMBLE_TICKS, SUB, VIEW_W, BIN,
   emittedAt, platAt, vineTip, yokaiAt, type Run, type WalkEvent, type World,
 } from '../rules.ts';
 import { DECO_CELL, GROUND_ART, VINE_KNOT, decoUrl, img, pfxUrl, propUrl, regionUrl, walkArt, yokaiUrl } from '../assets.ts';
@@ -65,6 +65,9 @@ export class Scene {
   private deathKind: 'splash' | 'hit' = 'splash';
   private deathX = 0;
   private deathY = 0;
+  /** 끝없는 모드에서 판이 끝난 순간 (연출 시계 T, -1 = 아직). 규칙은 그 틱에서 멈추고 mode 를 dead 로 바꾸지 않으니
+   *  빠짐 · 부딪힘 · 울타리 연출은 화면이 이 시각부터 따로 흘려 그린다 */
+  private endT = -1;
   private drumHit = new Map<number, number>();
   private flagT = new Map<number, number>();
   /** 결승 뒤 제자리 점프 세 번 (초, 0 = 아님) */
@@ -111,11 +114,11 @@ export class Scene {
         this.drumHit.set(e.index, this.T);
         const d = this.run.world.drums[e.index];
         if (d) this.burst(d.x + d.w / 2, G - SIZES.drumH, '#FFD34D', 8, 'star');
-        if (e.points) this.float(s.x / SUB, s.y / SUB - 70, `+${e.points}`, '#FFE066');
+        if (e.points) this.float(s.x / SUB, this.overHead(), `+${e.points}`, '#FFE066');
         break;
       }
       case 'vine-release':
-        if (e.points) this.float(s.x / SUB, s.y / SUB - 70, `+${e.points}`, '#FFE066');
+        if (e.points) this.float(s.x / SUB, this.overHead(),`+${e.points}`, '#FFE066');
         break;
       case 'stumble':
         this.burst(e.x, e.y - 30, '#FFFFFF', 6, 'star');
@@ -146,11 +149,11 @@ export class Scene {
         this.burst(e.x, e.y, c, e.kind === 'gold' ? 14 : 8, 'star');
         this.fx('collect', e.x, e.y, e.kind === 'gold' ? 1.6 : 1.1, true);
         const txt = e.points ? `+${e.points}` : e.kind === 'hourglass' ? '+10초' : e.kind === 'bell' ? '방울!' : '';
-        if (txt) this.float(e.x, e.y - 20, txt, c, e.kind === 'gold');
+        if (txt) this.float(e.x, Math.min(e.y - 20, this.overHead()), txt, c, e.kind === 'gold');
         break;
       }
       case 'obstacle':
-        if (e.points) this.float(s.x / SUB, s.y / SUB - 76, e.combo > 0 ? `+${e.points} 콤보 ${e.combo + 1}` : `+${e.points}`, e.combo > 0 ? '#FFB3C8' : '#FFFFFF', e.combo >= 3);
+        if (e.points) this.float(s.x / SUB, this.overHead(),e.combo > 0 ? `+${e.points} 콤보 ${e.combo + 1}` : `+${e.points}`, e.combo > 0 ? '#FFB3C8' : '#FFFFFF', e.combo >= 3);
         break;
       case 'flag':
         this.flagT.set(e.index, this.T);
@@ -158,7 +161,7 @@ export class Scene {
         this.fx('confetti', e.x, G - 90, 1.4, true);
         break;
       case 'gate':
-        this.float(s.x / SUB, s.y / SUB - 90, `+${Math.round(e.add / 60)}초`, '#9FD6FF');
+        this.float(s.x / SUB, this.overHead() - 16, `+${Math.round(e.add / 60)}초`, '#9FD6FF');
         break;
       case 'respawn':
         this.cam = e.x - CAMERA_LEAD;
@@ -178,6 +181,10 @@ export class Scene {
       this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0, max: rnd(0.45, 0.7), r: rnd(4, 7), color, kind });
     }
   }
+  /** 점수 글자 자리: 머리(HERO_H) 위로 띄워 얼굴에 겹치지 않게 */
+  private overHead(): number {
+    return this.run.s.y / SUB - HERO_H - 22;
+  }
   float(x: number, y: number, text: string, color: string, big = false): void {
     this.floats.push({ x, y, text, life: 0, color, big });
   }
@@ -190,7 +197,8 @@ export class Scene {
     if (this.celebrate > 0) this.celebrate += dt;
     const s = this.run.s;
     // 걸음: 40px 마다 한 칸 (걷는 속도 180px/초 → 초당 4.5칸 · 규칙 3 걷기)
-    if (s.mode === MODE.ground) this.runPhase += (Math.abs(s.vx) / SUB) * dt * 60 / 40;
+    if (this.run.world.endless && s.result !== RESULT.none && this.endT < 0) this.endT = this.T;
+    if (s.mode === MODE.ground && s.result === RESULT.none) this.runPhase +=(Math.abs(s.vx) / SUB) * dt * 60 / 40;
     for (const p of this.parts) {
       p.life += dt;
       p.x += p.vx * dt * 60;
@@ -540,7 +548,8 @@ export class Scene {
     const half = (lo: number, hi: number) => {
       ctx.fillStyle = ga.fill;
       const f0 = Math.max(lo, mid), f1 = Math.min(hi, gx1 - ew * 0.5);
-      if (f1 > f0 && bottom > top + th - 2) ctx.fillRect(f0, top + th - 2, f1 - f0, bottom - top - th + 2);
+      // 구름 땅은 아래가 둥글게 끝나는 그림이라 채우면 각진 띠가 보인다 → 채우지 않는다 (구름은 떠 있는 것으로)
+      if (this.look.ground !== 'cloud' && f1 > f0 && bottom > top + th - 2) ctx.fillRect(f0, top + th - 2, f1 - f0, bottom - top - th + 2);
       ctx.drawImage(edge, gx1 - ew, top, ew, th);
       for (let x = gx1 - ew - tw; x + tw > Math.max(lo, mid) - 1; x -= tw) {
         if (x > hi) continue;
@@ -1167,6 +1176,13 @@ export class Scene {
     const face = s.face;
     const t = s.t;
     let alpha = s.safe > 0 && Math.floor(t / 4) % 2 ? 0.4 : 1;
+    // 끝없는 모드가 빠짐 · 부딪힘으로 끝났으면 규칙은 멈춘 채라 모험 모드의 dead 연출을 화면 시계로 흘린다
+    const endTicks = this.endT >= 0 ? (this.T - this.endT) * 60 : -1;
+    const endDeath = endTicks >= 0 && (s.why === 'fall' || s.why === 'hit');
+    if (endDeath) {
+      this.drawDeath(ctx, art, Math.min(DEAD_TICKS, endTicks), face);
+      return;
+    }
     // 그림자 (땅 위일 때)
     if (s.mode !== MODE.dead && s.mode !== MODE.vine) {
       const above = Math.max(0, G - y);
@@ -1212,7 +1228,8 @@ export class Scene {
         break;
       }
       case MODE.stumble: {
-        const e = STUMBLE_TICKS - s.stun;
+        // 끝없는 모드 울타리('fence'): 규칙이 멈춰 stun 이 줄지 않으니 화면 시계로 돈다
+        const e = endTicks >= 0 ? Math.min(STUMBLE_TICKS, Math.floor(endTicks)) : STUMBLE_TICKS - s.stun;
         if (e < 26) drawHero(ctx, art, x, y, HERO_H, FRAME.hurt, face, { rot: -face * (e / 26) * Math.PI * 2, pivot: 0.45 });
         else {
           drawHero(ctx, art, x, y, HERO_H, FRAME.idle, face, { sy: 0.92 });
@@ -1224,21 +1241,9 @@ export class Scene {
         }
         break;
       }
-      case MODE.dead: {
-        const e = DEAD_TICKS - s.stun;
-        if (this.deathKind === 'splash') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(this.deathX - 80, -400, 160, WATER_Y + 400);
-          ctx.clip();
-          drawHero(ctx, art, this.deathX, WATER_Y + 10 + e * 1.6, HERO_H, FRAME.hurt, face, { alpha: Math.max(0, 1 - e / DEAD_TICKS), rot: 0.2 * Math.sin(e / 3) });
-          ctx.restore();
-        } else {
-          const up = e * 5 - e * e * 0.16;
-          drawHero(ctx, art, this.deathX - face * e * 1.5, this.deathY - up, HERO_H, FRAME.hurt, face, { rot: -face * e * 0.25, pivot: 0.5, alpha: Math.max(0, 1 - e / DEAD_TICKS) });
-        }
+      case MODE.dead:
+        this.drawDeath(ctx, art, DEAD_TICKS - s.stun, face);
         break;
-      }
       default:
         drawHero(ctx, art, x, y, HERO_H, FRAME.idle, face, { alpha });
     }
@@ -1250,6 +1255,21 @@ export class Scene {
       else star(ctx, bx, by, 7, '#FFD34D');
     }
     alpha = 1;
+  }
+
+  /** 빠짐(물 속으로 가라앉기) · 부딪힘(튕겨 오르며 돌기). e = 그 뒤 지난 틱 (0…DEAD_TICKS) */
+  private drawDeath(ctx: CanvasRenderingContext2D, art: ReturnType<typeof heroArt>, e: number, face: number): void {
+    if (this.deathKind === 'splash') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(this.deathX - 80, -400, 160, WATER_Y + 400);
+      ctx.clip();
+      drawHero(ctx, art, this.deathX, WATER_Y + 10 + e * 1.6, HERO_H, FRAME.hurt, face, { alpha: Math.max(0, 1 - e / DEAD_TICKS), rot: 0.2 * Math.sin(e / 3) });
+      ctx.restore();
+    } else {
+      const up = e * 5 - e * e * 0.16;
+      drawHero(ctx, art, this.deathX - face * e * 1.5, this.deathY - up, HERO_H, FRAME.hurt, face, { rot: -face * e * 0.25, pivot: 0.5, alpha: Math.max(0, 1 - e / DEAD_TICKS) });
+    }
   }
 
   private drawParts(ctx: CanvasRenderingContext2D): void {

@@ -42,6 +42,46 @@ export function image(url: string | null, onLoad: () => void): HTMLImageElement 
   return null;
 }
 
+// ---- 낡은 · 폐가 색 빼기 ----
+// ctx.filter 를 못 쓰는 브라우저(일부 Safari)에서는 그림을 따로 그린 캔버스에 회색을 source-atop 으로 덮어 그린다.
+// 쓸 수 있는 브라우저는 지금처럼 filter 를 쓴다.
+let filterOk: boolean | null = null;
+function canFilter(): boolean {
+  if (filterOk !== null) return filterOk;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    const x = cv.getContext('2d', { willReadFrequently: true })!;
+    x.filter = 'grayscale(1)';
+    x.fillStyle = '#f00';
+    x.fillRect(0, 0, 1, 1);
+    const [r, g] = x.getImageData(0, 0, 1, 1).data;
+    filterOk = Math.abs(r - g) < 16;
+  } catch {
+    filterOk = false;
+  }
+  return filterOk;
+}
+const AGE_FILTER = { ruin: 'grayscale(0.9) brightness(0.7)', old: 'saturate(0.45)' } as const;
+const AGE_WASH = { ruin: 'rgba(90,90,90,0.72)', old: 'rgba(160,160,160,0.4)' } as const;
+let scratch: HTMLCanvasElement | null = null;
+/** 그림 하나 그리기 — age 가 있으면 색을 뺀다 (filter 또는 회색 덮기) */
+function drawAged(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, age: 'old' | 'ruin' | null) {
+  if (!age || canFilter()) return c.drawImage(img, x, y, w, h);
+  const k = Math.max(1, Math.abs(c.getTransform().a));
+  const cw = Math.max(1, Math.ceil(w * k)), ch = Math.max(1, Math.ceil(h * k));
+  scratch ??= document.createElement('canvas');
+  scratch.width = cw;
+  scratch.height = ch;
+  const s = scratch.getContext('2d');
+  if (!s) return c.drawImage(img, x, y, w, h);
+  s.drawImage(img, 0, 0, cw, ch);
+  s.globalCompositeOperation = 'source-atop';
+  s.fillStyle = AGE_WASH[age];
+  s.fillRect(0, 0, cw, ch);
+  c.drawImage(scratch, x, y, w, h);
+}
+
 /** 색을 밝게 · 어둡게 (#rrggbb, k: -1 ~ 1) */
 export function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -77,12 +117,12 @@ export function drawBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: nu
   if (o.building) return drawSite(c, px, py, size, o);
   const img = image(villageArt(d.art, o.level), o.onLoad);
   c.save();
-  if (o.age === 'ruin') c.filter = 'grayscale(0.9) brightness(0.7)';
-  else if (o.age === 'old') c.filter = 'saturate(0.45)';
+  const aged = o.age === 'ok' ? null : o.age;
+  if (aged && canFilter()) c.filter = AGE_FILTER[aged];
   if (img) {
     const w = size * 0.98;
     const h = (img.naturalHeight / img.naturalWidth) * w;
-    c.drawImage(img, px + (size - w) / 2, py + size - h - size * 0.02, w, h);
+    drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.02, w, h, aged);
     if (o.tint) {
       c.globalAlpha = 0.28;
       c.fillStyle = TINTS[o.tint];
@@ -237,11 +277,11 @@ function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: n
 export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, ruin: boolean, onLoad: () => void) {
   const img = image(villageArt(d.art, 1), onLoad);
   c.save();
-  if (ruin) c.filter = 'grayscale(0.9) brightness(0.7)';
+  if (ruin && canFilter()) c.filter = AGE_FILTER.ruin;
   if (img) {
     const w = size * 0.9;
     const h = (img.naturalHeight / img.naturalWidth) * w;
-    c.drawImage(img, px + (size - w) / 2, py + size - h - size * 0.04, w, h);
+    drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.04, w, h, ruin ? 'ruin' : null);
   } else {
     c.fillStyle = 'rgba(0,0,0,0.12)';
     c.beginPath();

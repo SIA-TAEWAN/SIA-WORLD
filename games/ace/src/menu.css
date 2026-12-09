@@ -2,6 +2,13 @@
    크기는 9:16 판 너비 기준 (--px = 판 너비 / 360) */
 .menu { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: calc(var(--px) * 8); padding: max(calc(var(--px) * 12), env(safe-area-inset-top)) calc(var(--px) * 12) max(calc(var(--px) * 14), env(safe-area-inset-bottom)); background: linear-gradient(180deg, var(--sky-top) 0, var(--sky-mid) 36%, var(--sky-bottom) 100%); overflow-y: auto; font-size: calc(var(--px) * 15); }
 .menu.hidden { display: none; }
+/* 판보다 키 큰 폰: 메뉴가 보이는 동안만 판 밖 위아래 여백까지 쓴다 (--gap-t · --gap-b = main.ts menuGaps).
+   :has 를 모르는 브라우저는 예전처럼 판 안에서 스크롤 (판이 잘라 내니 메뉴도 늘리지 않는다).
+   팝업(.overlay) · 토스트는 그대로 판 안 */
+@supports selector(:has(*)) {
+  #stage:has(> #app > .menu:not(.hidden)) { overflow: visible; }
+  .menu { top: calc(-1 * var(--gap-t, 0px)); bottom: calc(-1 * var(--gap-b, 0px)); }
+}
 .menu .topbar { display: flex; align-items: center; gap: calc(var(--px) * 6); }
 .menu .topbar .sp { flex: 1; }
 .menu .back { color: var(--white); background: var(--pill); border: 0; border-radius: 999px; padding: calc(var(--px) * 6) calc(var(--px) * 12); font-size: calc(var(--px) * 14); text-decoration: none; cursor: pointer; }
@@ -12,10 +19,13 @@
 .menu .pills { display: flex; justify-content: center; gap: calc(var(--px) * 6); }
 .menu .pill { background: var(--pill); color: var(--white); border-radius: 999px; padding: calc(var(--px) * 3) calc(var(--px) * 11); font-size: calc(var(--px) * 13); }
 .lock { width: calc(var(--px) * 16); height: calc(var(--px) * 16); color: var(--empty-line); }
+/* 그림 자리(.hero)가 낮아져도 구름이 납작한 막대가 되지 않게 최소 높이 */
+.hero .cloud { min-height: calc(var(--px) * 14); }
 .cloud { position: absolute; background: var(--white); border: calc(var(--px) * 3) solid var(--outline); border-radius: 999px; }
-.hero { position: relative; flex: 1; min-height: calc(var(--px) * 150); }
-.hero .h-ship { position: absolute; left: 50%; top: 50%; width: 36%; transform: translate(-50%, -50%) rotate(-8deg); animation: float 2.4s ease-in-out infinite; }
-.hero .h-foe { position: absolute; width: 14%; }
+/* 그림 자리는 남는 높이만 쓴다 (낮은 화면에서는 줄어들어 아래 모드 · 미션 카드가 먼저 보이게). 그림은 높이에도 맞춰 줄어든다 */
+.hero { position: relative; flex: 1; min-height: calc(var(--px) * 70); }
+.hero .h-ship { position: absolute; left: 50%; top: 50%; width: 36%; max-height: 86%; object-fit: contain; transform: translate(-50%, -50%) rotate(-8deg); animation: float 2.4s ease-in-out infinite; }
+.hero .h-foe { position: absolute; width: 14%; max-height: 46%; object-fit: contain; }
 .hero .h-foe.a { left: 12%; top: 8%; }
 .hero .h-foe.b { right: 8%; top: 46%; width: 16%; }
 @keyframes float { 50% { transform: translate(-50%, -56%) rotate(-5deg); } }

@@ -57,7 +57,8 @@ button{font:inherit;color:inherit}
 .select .stars td i{color:rgba(42,26,16,.18);font-style:normal}
 .select .note{font-size:14px;color:var(--ink-soft)}
 .select .btns{display:flex;gap:8px;margin-top:4px}
-.select .btns .start{flex:1}
+/* '1장 곳간 ▶' 이 좁은 가로 화면(667×375)에서 ▶ 만 다음 줄로 떨어지지 않게 — 넘치면 말줄임 */
+.select .btns .start{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px;padding-right:10px}
 .select .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-self:end;margin-bottom:4px}
 .ch{position:relative;border:var(--line) solid var(--outline);border-radius:var(--radius-item);background:var(--panel);box-shadow:0 4px 0 var(--outline);padding:4px 4px 6px;display:flex;flex-direction:column;align-items:center;cursor:pointer;min-height:44px}
 .ch img{width:100%;max-width:84px;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#cfe7ff}
@@ -140,12 +141,12 @@ button{font:inherit;color:inherit}
 /* ---------- 화면 버튼 (PRD 「버튼 배치」) ---------- */
 .touch{position:absolute;inset:0;z-index:11;pointer-events:none!important}
 .touch .joyzone{position:absolute;left:0;bottom:0;width:45vw;height:78vh;pointer-events:auto;touch-action:none}
-.touch .joy{--r:clamp(46px,16vh,64px);position:absolute;left:calc(max(14px,env(safe-area-inset-left)) + var(--r) + 10px);top:calc(100% - max(14px,env(safe-area-inset-bottom)) - var(--r) - 10px);width:calc(var(--r)*2);height:calc(var(--r)*2);margin:calc(var(--r)*-1) 0 0 calc(var(--r)*-1);border-radius:50%;border:3px solid rgba(42,26,16,.55);background:rgba(255,255,255,.25);opacity:.6;pointer-events:none;transition:opacity .15s}
+.touch .joy{--r:clamp(46px,16vh,64px);position:absolute;left:calc(max(14px,env(safe-area-inset-left)) + var(--r) + 10px);top:calc(100% - max(14px,env(safe-area-inset-bottom)) - var(--r) - 10px);width:calc(var(--r)*2);height:calc(var(--r)*2);margin:calc(var(--r)*-1) 0 0 calc(var(--r)*-1);border-radius:50%;border:3px solid rgba(42,26,16,.55);background:rgba(255,255,255,.25);opacity:.4;pointer-events:none;transition:opacity .15s}
 .touch .joy.on{opacity:1;background:rgba(255,255,255,.38)}
 .touch .joy .knob{position:absolute;left:50%;top:50%;width:46%;height:46%;margin:-23% 0 0 -23%;border-radius:50%;border:3px solid rgba(42,26,16,.75);background:rgba(255,255,255,.75);box-shadow:0 3px 0 rgba(42,26,16,.35)}
 /* A = ⚔️ (가장 큼), B = 다른 버튼, g = 사이 */
 .touch .acts{--A:clamp(72px,24vh,104px);--B:clamp(52px,16vh,74px);--R:clamp(46px,13vh,60px);--g:8px;position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:calc(var(--A) + var(--B)*2 + var(--g)*2);height:calc(var(--A) + var(--B) + var(--R) + var(--g)*2);pointer-events:none!important;touch-action:none}
-.touch .tk{position:absolute;width:var(--B);height:var(--B);border-radius:50%;border:3px solid rgba(42,26,16,.75);background:rgba(255,255,255,.5);color:var(--outline);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:0;touch-action:none;pointer-events:auto;cursor:pointer}
+.touch .tk{position:absolute;width:var(--B);height:var(--B);border-radius:50%;border:3px solid rgba(42,26,16,.45);background:rgba(255,255,255,.22);color:var(--outline);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:0;touch-action:none;pointer-events:auto;cursor:pointer}
 .touch .tk b{font-weight:normal}
 .touch .tk small{font-size:10px;margin-top:1px}
 .touch .tk.on{background:rgba(255,211,77,.85);transform:scale(.94)}
@@ -170,6 +171,7 @@ button{font:inherit;color:inherit}
   .go-hint{font-size:34px}
   .res-card .score{font-size:32px}
   .select .pick .nm{font-size:22px}
+  .select .btns .start{font-size:19px}
 }
 .res-card .btns .btn{font-size:20px;white-space:nowrap;min-height:46px}
 

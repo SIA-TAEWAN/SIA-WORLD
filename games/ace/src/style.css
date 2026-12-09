@@ -37,7 +37,12 @@ button { font: inherit; color: inherit; }
 /* 기체가 밑을 지나가는 알약은 흐리게 (main.ts shipUnderHud) — 기체가 가려지지 않게 */
 .hud .chip, .hud .iconbtn, .bombbtn { transition: opacity .15s; }
 .hud .under, .hud .bombbtn.under { opacity: .3; }
-.hud-bot { position: absolute; left: calc(var(--px) * 10); bottom: max(calc(var(--px) * 12), var(--sab)); display: flex; gap: calc(var(--px) * 6); align-items: center; flex-wrap: wrap; max-width: 70%; }
+/* 아래 알약은 한 줄로 (금화 연속 '다음 …' 글자가 늘어도 두 줄로 튀지 않게) · 오른쪽은 폭탄 버튼(오른쪽 14 + 폭 64) 앞까지.
+   넘칠 때는 금화 알약만 줄어든다 */
+.hud-bot { position: absolute; left: calc(var(--px) * 10); right: calc(var(--px) * 84); bottom: max(calc(var(--px) * 12), var(--sab)); display: flex; gap: calc(var(--px) * 6); align-items: center; flex-wrap: nowrap; }
+.hud-bot > .chip { flex: none; }
+.hud-bot > .chip.coin { flex: 0 1 auto; min-width: calc(var(--px) * 56); overflow: hidden; }
+.hud-bot > .chip.fps { flex: 0 100 auto; min-width: 0; overflow: hidden; }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--px) * 4); background: var(--panel); border: 2px solid var(--outline); border-radius: 999px; padding: calc(var(--px) * 2) calc(var(--px) * 10); font-size: calc(var(--px) * 15); line-height: 1.2; white-space: nowrap; }
 .chip b { font-weight: normal; }
 .chip img { width: calc(var(--px) * 22); height: calc(var(--px) * 22); border-radius: 50%; background: var(--white); border: 2px solid var(--outline); margin-left: calc(var(--px) * -7); }
@@ -107,7 +112,7 @@ button { font: inherit; color: inherit; }
 
 .mini.c { background: var(--primary); border-radius: 50%; position: relative; }
 .mini.c::after { content: ""; position: absolute; inset: 30%; background: var(--primary-deep); border: 1.5px solid var(--outline); }
-.chip.coin small { font-size: calc(var(--px) * 11); color: var(--ink-soft); }
+.chip.coin small { font-size: calc(var(--px) * 10.5); color: var(--ink-soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip.coin.lost { animation: lost .5s; }
 @keyframes lost { 30% { background: var(--pink); color: var(--white); transform: translateX(-4px); } 60% { transform: translateX(4px); } }
 

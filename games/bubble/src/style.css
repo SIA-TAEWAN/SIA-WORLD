@@ -140,7 +140,7 @@ button{font:inherit;color:inherit}
 .touch .joy .ar.l{left:7%}.touch .joy .ar.r{right:7%}
 .touch .joy.gl .ar.l,.touch .joy.gr .ar.r{color:var(--outline)}
 .touch .acts{right:max(10px,env(safe-area-inset-right));align-items:flex-end}
-.touch .tk{width:clamp(56px,17vh,78px);height:clamp(56px,17vh,78px);border-radius:50%;border:3px solid rgba(42,26,16,.75);background:rgba(255,255,255,.5);color:var(--outline);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:0;touch-action:none}
+.touch .tk{width:clamp(56px,17vh,78px);height:clamp(56px,17vh,78px);border-radius:50%;border:3px solid rgba(42,26,16,.75);background:rgba(255,255,255,.32);color:var(--outline);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;line-height:1;padding:0;touch-action:none}
 .touch .tk small{font-size:12px;margin-top:2px}
 .touch .tk b{font-weight:normal}
 .touch .tk.on{background:rgba(255,211,77,.8);transform:scale(.94)}
@@ -229,7 +229,7 @@ button{font:inherit;color:inherit}
 .netwait{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--white);border-radius:999px;padding:5px 14px;font-size:15px;pointer-events:none}
 
 /* 둘이 하기: 오른쪽 위는 2P 정보판이라 버튼은 그 아래 (터치 버튼보다 위) */
-.play-ui.duo .iconbtn.pause,.play-ui.duo .iconbtn.chat{top:56%}
+.play-ui.duo .iconbtn.pause,.play-ui.duo .iconbtn.chat{top:59%}
 .play-ui.duo .chips{top:auto;bottom:calc(44% + 8px)}
 
 /* 둘이 하기 결과 */

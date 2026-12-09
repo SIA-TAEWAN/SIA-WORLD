@@ -41,7 +41,7 @@ button{font:inherit;color:inherit}
 .iconbtn{width:48px;height:48px;padding:0;display:grid;place-items:center;font-size:22px}
 .scorebox{text-align:center;line-height:1}
 .scorebox small{display:block;font-size:14px;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill}
-.scorebox b{font-weight:normal;font-size:38px;color:var(--white);-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
+.scorebox b{font-weight:normal;font-size:clamp(20px,7.6vw,38px);white-space:nowrap;color:var(--white);-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .bestbox{padding:4px 12px;text-align:center;min-width:86px}
 .bestbox small{display:block;font-size:12px;color:var(--ink-soft)}
 .bestbox b{font-weight:normal;font-size:20px;line-height:1.1}

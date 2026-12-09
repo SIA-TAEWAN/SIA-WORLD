@@ -244,28 +244,46 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
     const seats = p.seats;
     const areaTop = H * 0.42;
     type Seat = (typeof seats)[number];
-    /** 자리 하나 그리기: (x, 칸 위, 칸 높이, 카드 크기, 칸 너비, 이름패를 왼쪽 끝에) */
-    const drawSeat = (s: Seat, x: number, rowTop: number, rowH: number, scw: number, slot: number, tagLeft = false, chipLeft = false) => {
+    /** 자리 하나 그리기: (x, 칸 위, 칸 높이, 카드 크기, 칸 너비, 이름패를 왼쪽 끝에, 칩을 왼쪽에, 카드·칩이 들어갈 왼쪽·오른쪽 끝) */
+    const drawSeat = (s: Seat, x0: number, rowTop: number, rowH: number, scw: number, slot: number, tagLeft = false, chipLeft = false, xl = x0 - slot / 2, xr = x0 + slot / 2) => {
       const y = rowTop + Math.min(rowH * 0.42, scw * 0.98 + 18);
       const isTurn = p.turn?.seat === s.seat;
       const me = s.seat === t.mySeat;
       const k = clamp(scw / 80, 0.75, 1.15);
       // 왼쪽 끝 이름패: 얼굴 원(반지름 19k)이 펠트 왼쪽 테두리 안에 들어오게
-      const tagX = tagLeft ? Math.max(30 * k, feltIn + 19 * k + 5) : x - 44 * k;
+      const tagX = tagLeft ? Math.max(30 * k, feltIn + 19 * k + 5) : x0 - 44 * k;
+      const hands = s.hands;
+      // 카드·칩이 들어갈 가로 범위 (펠트 안쪽 · 이 자리 칸 안)
+      const L = Math.max(xl, feltIn + 4);
+      const R = Math.min(xr, W - feltIn - 4);
+      // 스플릿: 두 핸드가 칸 안에 나란히 들어가게 카드를 줄이고(핸드 하나 폭 = 1.72장), 칩은 각 핸드 카드 위 오른쪽에
+      const split = hands.length > 1;
+      const hcw = split ? Math.max(24, Math.min(scw * 0.86, (R - L - 8 * (hands.length - 1)) / (1.72 * hands.length))) : scw * 0.92;
+      const half = hcw * 0.86;
+      const hw = split ? half * 2 + 8 : 0;
+      const chipR = split ? clamp(hcw * 0.2, 9, 16) : clamp(scw * 0.18, 9, 18);
+      // 한 핸드: 칩은 카드 옆 (아래 이름패와 겹치지 않게)
+      const spread = hcw * 1.14;
+      const ext0 = split ? -((hands.length - 1) * hw) / 2 - half : chipLeft ? -spread - chipR * 1.6 : -half;
+      const ext1 = split ? ((hands.length - 1) * hw) / 2 + half : chipLeft ? half : spread + chipR * 1.6;
+      // 칸 끝(펠트 테두리 · 옆 자리)을 넘으면 안쪽으로 민다
+      let x = x0;
+      if (x + ext1 > R) x = R - ext1;
+      if (x + ext0 < L) x = L - ext0;
       t.anchor(`seat:${s.seat}`, x, y - scw * 0.75);
       // 베팅 칩은 이름패에서 칩 자리로 날아간다
       t.anchor(`tag:${s.seat}`, tagX, rowTop + rowH - 24 * k);
       t.anchor(`bet:${s.seat}`, x, y);
-      nameTag(scene, tagX, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
+      const tag = nameTag(scene, tagX, rowTop + rowH - 24 * k, t.seatName(s.seat), t.seatAvatar(s.seat), {
         turn: isTurn || (p.phase === 'bet' && p.waitingBets.includes(s.seat) && (!me || t.myTurn)),
         me,
         size: k,
         sub: s.out ? '쉬는 중' : s.bet ? `베팅 ${t.fmt(s.bet)}` : undefined,
         badge: streakBadge(t, s.seat),
       });
-      const hands = s.hands;
-      const hw = hands.length > 1 ? Math.min(scw * 1.5, slot / 2.05) : 0;
-      const hcw = hands.length > 1 ? Math.min(scw * 0.86, slot / 2.6) : scw * 0.92;
+      // 낮은 가로 화면: 이름패를 펠트 안에 두면 카드 아랫단과 겹칠 수 있다 → 이름패를 카드(움직이는 동안 깊이 10~11) 위에 그려 이름이 가려지지 않게
+      if (!portrait) tag.setDepth(12);
+      const tagTop = rowTop + rowH - 24 * k - (s.out || s.bet ? 20 : 15) * k;
       hands.forEach((h, hi) => {
         const hx = x + (hi - (hands.length - 1) / 2) * hw;
         const active = isTurn && p.turn?.hand === hi;
@@ -294,10 +312,14 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
         const bad = h.result === 'lose' || h.result === 'bust';
         const lt = label(scene, hx, y - hcw * 0.98, `${tot}${h.doubled ? ' ×2' : ''}${res}`, clamp(hcw * 0.22, 12, 22), bad ? tc('lose') : natural || h.result === 'win' || h.result === 'blackjack' ? tc('primary') : tc('white'));
         // 결과는 딜러 카드까지 다 놓인 뒤에 (딜러를 나중에 그릴 수 있어 모아 두었다가 맨 끝에)
+        // 스플릿: 결과 글자가 옆 핸드 글자와 겹치지 않게 핸드 폭 안으로 줄인다
+        if (split && lt.width > hw - 6) lt.setScale((hw - 6) / lt.width);
         pendingLabels.push({ lt, land, result: !!h.result });
-        // 칩은 카드 오른쪽 (아래 이름패와 겹치지 않게)
-        const spread = chipLeft ? hcw * 1.14 : hcw * 1.14;
-        chipStack(scene, chipLeft ? hx - spread : hx + spread, y + hcw * 0.3, h.bet, undefined, clamp(scw * 0.18, 9, 18));
+        // 스플릿 칩: 마지막 카드 오른쪽 가운데 (금액 글자가 아래 이름패에 닿지 않게)
+        // (옆 핸드 카드보다 위에: 금액 글자가 가리지 않게)
+        if (split) chipStack(scene, hx + half - chipR * 0.8, Math.min(y + hcw * 0.1, tagTop - chipR * 2.3 - 6), h.bet, undefined, chipR).setDepth(1);
+        // 한 핸드 칩: 금액 글자가 아래 이름패에 가리지 않게 (낮은 칸이면 조금 위로)
+        else chipStack(scene, chipLeft ? hx - spread : hx + spread, Math.min(y + hcw * 0.3, tagTop - chipR * 2.3 - 6), h.bet, undefined, chipR);
       });
       // 베팅만 하고 카드가 없을 때: 칩은 칸 가운데
       if (!hands.length && s.bet) chipStack(scene, x, y, s.bet, undefined, clamp(scw * 0.2, 10, 20));
@@ -314,7 +336,11 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
         const card = playingCard(scene, dx - dcw * 0.62 + i * dstep, dy, c, dcw);
         dealerLand = Math.max(dealerLand, t.deal(card, `d:${i}`, c, shoe));
       });
-      showAfter(label(scene, dx, dy + dcw * 0.95, dlabel, clamp(dcw * 0.22, 14, 22)), dealerLand);
+      // 가로 화면: 딜러 글자는 카드 왼쪽에 (아래에 두면 가운데 자리(1·3명)의 점수 글자와 겹친다)
+      const dl = portrait
+        ? label(scene, dx, dy + dcw * 0.95, dlabel, clamp(dcw * 0.22, 14, 22))
+        : label(scene, dx - dcw * 1.12 - 10, dy, dlabel, clamp(dcw * 0.22, 14, 22)).setOrigin(1, 0.5);
+      showAfter(dl, dealerLand);
     };
 
     const meIdx = seats.findIndex((s) => s.seat === t.mySeat);
@@ -347,8 +373,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
     }
     drawDealer();
     const slot = W / cols;
-    // 자리 칸: 딜러 아래부터 바닥까지
-    const rowH = H - areaTop;
+    // 자리 칸: 딜러 아래부터 펠트 안쪽 끝까지 (이름패가 아래 테두리에 걸치지 않게)
+    const rowH = feltBottom - areaTop;
     seats.forEach((s, i) => drawSeat(s, slot * ((i % cols) + 0.5), areaTop, rowH, cw, slot));
     flushLabels();
   },

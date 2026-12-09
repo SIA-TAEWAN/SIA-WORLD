@@ -83,14 +83,16 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
     ...(league ? [league.el] : []),
     ...(puzzle ? [puzzle.el] : []),
   );
-  // 1분마다 남은 시간을 고친다. 주말이 끝나면 배너는 스스로 거두고(tick() = false), 둘 다 없으면 멈춘다
+  // 1분마다 남은 시간을 고친다. 주말 · 리그 주가 끝나면 배너는 스스로 거두고(tick() = false), 다 없으면 멈춘다
   if (banner || league || puzzle) {
     let week = banner;
+    let lg = league;
+    let pz = puzzle;
     timer = window.setInterval(() => {
       if (week && !week.tick()) week = null;
-      league?.tick();
-      puzzle?.tick();
-      if (!week && !league && !puzzle) { clearInterval(timer); timer = 0; }
+      if (lg && !lg.tick()) lg = null;
+      if (pz && !pz.tick()) pz = null;
+      if (!week && !lg && !pz) { clearInterval(timer); timer = 0; }
     }, 60_000);
   }
   // 주말 보상을 방금 받았으면 지갑 숫자를 서버 값으로 (1위 보상은 밤사이 이미 지갑에 들어가 있다)

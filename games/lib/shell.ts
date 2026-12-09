@@ -1340,6 +1340,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
    */
   let ctlLockH = 0;
   let ctlLockW = 0;
+  let ctlLockH0 = 0; // 처음 잡은 높이 (게임이 정한 controlsMin 은 상한보다 커도 지킨다)
   const lockControls = () => {
     if (ui.stableControls === false) return;
     const el = root.querySelector<HTMLElement>('#controls');
@@ -1354,9 +1355,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       ctlLockW = window.innerWidth;
       // 처음부터 넉넉히 잡아 둔다 (대기 → 베팅 → 진행으로 넘어가도 테이블 크기가 그대로이게). 화면 높이의 1/4까지만
       ctlLockH = ui.controlsMin ? ui.controlsMin(window.innerWidth) : Math.min(window.innerWidth < 700 ? 210 : 150, Math.round(window.innerHeight * 0.25));
+      ctlLockH0 = ctlLockH;
     }
     el.style.minHeight = '';
-    ctlLockH = Math.max(ctlLockH, el.offsetHeight);
+    // 가장 컸던 높이를 유지하되 화면의 1/3 까지만: 한 번 큰 조작부(베팅 판 등)가 떴다고 판 내내 테이블이 작아지지 않게
+    ctlLockH = Math.min(Math.max(ctlLockH, el.offsetHeight), Math.max(ctlLockH0, Math.round(window.innerHeight * 0.34)));
     el.style.minHeight = `${ctlLockH}px`;
   };
   const paintControls = () => {
@@ -2268,6 +2271,16 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         b.style.left = `${a.x}px`;
         b.style.top = `${Math.max(a.y, 48)}px`;
         stageEl.append(b);
+        // 가장자리 자리의 긴 말풍선이 테이블 밖으로 잘리지 않게 안으로 당기고, 꼬리는 그 자리를 가리키게 둔다
+        const bw = b.offsetWidth;
+        const sw = stageEl.clientWidth;
+        if (bw > 0 && sw > bw + 8) {
+          const x = Math.min(Math.max(a.x, bw / 2 + 4), sw - bw / 2 - 4);
+          if (x !== a.x) {
+            b.style.left = `${x}px`;
+            b.style.setProperty('--tail', `${Math.min(88, Math.max(12, 50 + ((a.x - x) / bw) * 100))}%`);
+          }
+        }
         setTimeout(() => b.remove(), FX.SAY_MS);
       }
     }

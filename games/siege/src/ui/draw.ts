@@ -45,6 +45,34 @@ const HERO_H: Record<string, number> = { rat: 72, ox: 128, tiger: 112, rabbit: 1
 const FOE_H = 100;
 const BOSS_H = 210;
 
+/** 그림별 흰 실루엣 (맞을 때 번쩍) — 오프스크린 캔버스에 한 번 만들어 둔다. 메인 캔버스에 source-atop 을 쓰면 배경째 하얗게 칠해진다 */
+const whiteCache = new WeakMap<HTMLImageElement, HTMLCanvasElement | null>();
+function whiteOf(im: HTMLImageElement): HTMLCanvasElement | null {
+  const got = whiteCache.get(im);
+  if (got !== undefined) return got;
+  let cv: HTMLCanvasElement | null = null;
+  try {
+    const s = Math.min(1, 256 / Math.max(im.naturalWidth, im.naturalHeight));
+    cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(im.naturalWidth * s));
+    cv.height = Math.max(1, Math.round(im.naturalHeight * s));
+    const g = cv.getContext('2d');
+    if (g) {
+      g.drawImage(im, 0, 0, cv.width, cv.height);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#FFFFFF';
+      g.fillRect(0, 0, cv.width, cv.height);
+    } else cv = null;
+  } catch {
+    cv = null;
+  }
+  whiteCache.set(im, cv);
+  return cv;
+}
+
+/** 투사체가 날아가는 시간 (ms) — 용 빛줄기는 바로 닿는다 */
+const shotDur = (kind: string) => (kind === 'dragon' ? 160 : kind === 'rabbit' ? 420 : 260);
+
 interface Floater { x: number; y: number; text: string; color: string; born: number; big: boolean }
 interface Shot { x0: number; y0: number; x1: number; y1: number; born: number; dur: number; kind: string; side: Side }
 interface Puff { x: number; y: number; born: number; color: string; r: number }
@@ -149,13 +177,16 @@ export class FieldView {
     for (const e of evs) {
       switch (e.t) {
         case 'hit': {
-          this.hurtAt.set(e.id, now);
+          // 투사체(화살 · 탄 · 토끼 포탄)가 날아가는 동안은 숫자 · 번쩍임을 미룬다 (피해는 같은 틱에 들어가지만 화면은 도착에 맞춘다)
+          const delay = e.kind === 'shot' || e.kind === 'arrow' ? shotDur('') : e.kind === 'splash' ? shotDur('rabbit') : 0;
+          this.hurtAt.set(e.id, now + delay);
           if (hits++ > 10 || this.floaters.length > 46) break;
-          const u = sim.units.find((x) => x.id === e.id);
+          // 이번 틱에 쓰러진 유닛은 sim.units 에 없다 → 틱 전 정보(meta)로 높이를 잡는다
+          const u = sim.units.find((x) => x.id === e.id) ?? this.meta.get(e.id);
           const y = u ? this.unitTop(u) : GROUND_Y - 80;
           const mine = e.side === (this.mirror ? 1 : 0);
-          this.floaters.push({ x: this.vx(e.x / SUB) + (Math.random() - 0.5) * 16, y, text: String(e.dmg), color: e.kind === 'poison' ? '#7BD88F' : mine ? '#FFFFFF' : '#FFD34D', born: now, big: e.dmg >= 60 });
-          if (e.kind === 'melee' || e.kind === 'splash' || e.kind === 'stomp') this.fx('hit', this.vx(e.x / SUB), (u?.air ? AIR_Y : GROUND_Y) - 45, { center: true, scale: e.dmg >= 60 ? 1.1 : 0.75, flip: this.dirOnScreen(e.side) < 0 });
+          this.floaters.push({ x: this.vx(e.x / SUB) + (Math.random() - 0.5) * 16, y, text: String(e.dmg), color: e.kind === 'poison' ? '#7BD88F' : mine ? '#FFFFFF' : '#FFD34D', born: now + delay, big: e.dmg >= 60 });
+          if (e.kind === 'melee' || e.kind === 'splash' || e.kind === 'stomp') this.fx('hit', this.vx(e.x / SUB), (u?.air ? AIR_Y : GROUND_Y) - 45, { center: true, scale: e.dmg >= 60 ? 1.1 : 0.75, flip: this.dirOnScreen(e.side) < 0, delay: delay / 1000 });
           break;
         }
         case 'shot': {
@@ -166,8 +197,8 @@ export class FieldView {
           if (e.from === -1) y0 = GROUND_Y - 230;
           else if (shooter?.air) y0 = AIR_Y;
           const kind = e.type;
-          const dur = kind === 'dragon' ? 160 : kind === 'rabbit' ? 420 : 260;
-          if (this.shots.length < 60) this.shots.push({ x0, y0, x1, y1: GROUND_Y - 45, born: now, dur, kind, side: e.side });
+          const y1 = this.shotTargetAir(sim, e) ? AIR_Y - 45 : GROUND_Y - 45;
+          if (this.shots.length < 60) this.shots.push({ x0, y0, x1, y1, born: now, dur: shotDur(kind), kind, side: e.side });
           break;
         }
         case 'death': {
@@ -232,7 +263,21 @@ export class FieldView {
     return (this.mirror ? 1 - side : side) as 0 | 1;
   }
 
-  private unitTop(u: Unit) {
+  /** 투사체 과녁이 하늘 유닛인가 (쏜 유닛의 tgt, 성 화살은 도착 x 에 있는 적) */
+  private shotTargetAir(sim: Sim, e: { from: number; side: Side; x1: number }): boolean {
+    if (e.from >= 0) {
+      const tid = sim.units.find((x) => x.id === e.from)?.tgt ?? -1;
+      if (tid < 0) return false;
+      return !!(sim.units.find((x) => x.id === tid) ?? this.meta.get(tid))?.air;
+    }
+    const t = sim.units.find((x) => x.side !== e.side && x.x === e.x1);
+    if (t) return t.air;
+    // 이번 틱에 쓰러진 과녁: 틱 전 위치로
+    for (const [id, m] of this.meta) if (m.side !== e.side && this.prevX.get(id) === e.x1) return m.air;
+    return false;
+  }
+
+  private unitTop(u: { type: string; isBoss: boolean; isFoe: boolean; air: boolean }) {
     const h = u.isBoss ? BOSS_H : u.isFoe ? FOE_H : HERO_H[u.type] ?? 90;
     return (u.air ? AIR_Y : GROUND_Y) - h - 6;
   }
@@ -514,10 +559,37 @@ export class FieldView {
       c.globalAlpha = 1;
     }
     if (hitT < 140) {
+      // 맞음 번쩍: 받침 · 벽 · 성가퀴 · 망루 · 지붕 모양 안만 (하늘까지 하얗게 칠하지 않게)
+      // 모든 조각을 같은 방향(화면에서 시계 방향)으로 그려 겹친 곳이 구멍 나지 않게 (nonzero)
+      c.save();
+      c.beginPath();
+      c.moveTo(-100, 0);
+      c.lineTo(-88, -46);
+      c.lineTo(88, -46);
+      c.lineTo(100, 0);
+      c.closePath();
+      c.rect(-80, wallTop, 160, -wallTop - 46);
+      if (stage < 3) {
+        for (let i = -3; i <= 3; i++) {
+          if (stage === 2 && (i === -1 || i === 2)) continue;
+          c.rect(i * 22 - 8, wallTop - 16, 16, 16);
+        }
+        const towerTop = wallTop - 70;
+        const rx = -face * 30;
+        c.rect(rx - 34, towerTop, 68, wallTop - towerTop);
+        c.moveTo(rx - 62, towerTop - 2);
+        c.lineTo(rx - 18, towerTop - 46);
+        c.lineTo(rx + 18, towerTop - 46);
+        c.lineTo(rx + 62, towerTop - 2);
+        c.lineTo(rx + 50, towerTop + 6);
+        c.lineTo(rx - 50, towerTop + 6);
+        c.closePath();
+      }
+      c.clip('nonzero');
       c.globalAlpha = 0.45 * (1 - hitT / 140);
       c.fillStyle = '#FFFFFF';
-      c.fillRect(-90, wallTop - 80, 180, -wallTop + 80);
-      c.globalAlpha = 1;
+      c.fillRect(-110, wallTop - 140, 220, -wallTop + 150);
+      c.restore();
     }
     c.restore();
   }
@@ -532,11 +604,14 @@ export class FieldView {
     const dir = this.dirOnScreen(u.side);
     const lane = ((u.id * 7) % 5) * 3 - 6; // 겹치지 않게 살짝 위아래
     let y = (u.air ? AIR_Y + Math.sin(now / 260 + u.id) * 8 : GROUND_Y) + lane;
-    const hurt = now - (this.hurtAt.get(u.id) ?? -1e9) < 140;
+    const hurtAge = now - (this.hurtAt.get(u.id) ?? -1e9);
+    const hurt = hurtAge >= 0 && hurtAge < 140; // 투사체 도착 전(음수)은 아직
     const atkAge = u.atkAt >= 0 ? sim.tick - u.atkAt : 99;
     let a = u.act === 'hidden' || u.hidden ? 0.35 : 1;
     if (u.act === 'leap') {
-      const p = Math.min(1, Math.max(0, (u.leapT ?? 0) / 12));
+      // leapT 는 틱마다 1씩 준다 → 지난 틱과 이번 틱 사이를 보간 (x 보간과 같은 alpha)
+      const lt = (u.leapT ?? 0) + 1 - alpha;
+      const p = Math.min(1, Math.max(0, lt / 12));
       y -= Math.sin(p * Math.PI) * 120;
     }
     // 그림자
@@ -566,8 +641,15 @@ export class FieldView {
       c.translate(x, y - bob + drop);
       // 요괴 · 보스 그림은 오른쪽을 본다 → 왼쪽으로 가면(dir < 0) 뒤집어 늘 가는 쪽을 보게
       c.scale(sx * (dir < 0 ? -1 : 1), sy);
-      if (im) c.drawImage(im, -h / 2, -h, h, h);
-      else {
+      if (im) {
+        c.drawImage(im, -h / 2, -h, h, h);
+        // 맞음: 그림 모양 그대로 흰 실루엣을 반투명으로 덧그린다
+        const wh = hurt ? whiteOf(im) : null;
+        if (wh) {
+          c.globalAlpha = a * 0.5;
+          c.drawImage(wh, -h / 2, -h, h, h);
+        }
+      } else {
         c.fillStyle = u.isBoss ? '#B8A6FF' : '#9A8C7E';
         c.strokeStyle = INK;
         c.lineWidth = 4;
@@ -578,11 +660,13 @@ export class FieldView {
         c.fillStyle = '#FFD34D';
         c.fillRect(-h * 0.16, -h * 0.62, h * 0.08, h * 0.1);
         c.fillRect(h * 0.08, -h * 0.62, h * 0.08, h * 0.1);
-      }
-      if (hurt) {
-        c.globalCompositeOperation = 'source-atop';
-        c.fillStyle = 'rgba(255,255,255,0.5)';
-        c.fillRect(-h / 2, -h, h, h);
+        if (hurt) {
+          c.globalAlpha = a * 0.5;
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.ellipse(0, -h / 2, h * 0.38, h / 2, 0, 0, Math.PI * 2);
+          c.fill();
+        }
       }
       c.restore();
     } else {
@@ -725,7 +809,8 @@ export class FieldView {
   private drawPuffs(c: CanvasRenderingContext2D, now: number) {
     this.puffs = this.puffs.filter((p) => now - p.born < 360);
     for (const p of this.puffs) {
-      const t = (now - p.born) / 360;
+      // born 은 사건을 받은 때(performance.now)라 늦은 프레임에서는 그리기 시각보다 조금 앞설 수 있다 → 0 아래로 내려가지 않게
+      const t = Math.max(0, (now - p.born) / 360);
       c.globalAlpha = 0.8 * (1 - t);
       c.fillStyle = p.color;
       for (let i = 0; i < 5; i++) {
@@ -737,7 +822,7 @@ export class FieldView {
     }
     this.rings = this.rings.filter((r) => now - r.born < 420);
     for (const r of this.rings) {
-      const t = (now - r.born) / 420;
+      const t = Math.max(0, (now - r.born) / 420); // 음수면 ellipse 반지름이 음수가 되어 예외 → 판이 멈췄다
       c.globalAlpha = 1 - t;
       c.strokeStyle = r.color;
       c.lineWidth = 6;
@@ -755,6 +840,7 @@ export class FieldView {
     c.lineJoin = 'round';
     for (const f of this.floaters) {
       const t = (now - f.born) / 700;
+      if (t < 0) continue; // 투사체가 아직 날아가는 중
       c.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
       c.font = `${f.big ? 30 : 22}px Jua, sans-serif`;
       c.strokeStyle = INK;

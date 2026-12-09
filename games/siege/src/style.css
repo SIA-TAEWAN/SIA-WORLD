@@ -100,7 +100,7 @@ img{-webkit-user-drag:none}
 .slot.sel{border-color:var(--ink);background:var(--panel-strong);box-shadow:0 0 0 3px var(--primary)}
 .slot.locked img{filter:brightness(0) opacity(.35)}
 .slot .cost,.card .cost{position:absolute;left:-4px;top:-6px;background:var(--sky-deep);color:var(--white);border:2px solid var(--ink);border-radius:999px;font-weight:normal;font-size:12px;padding:0 6px;line-height:18px}
-.slot .lv{position:absolute;right:2px;top:2px;font-style:normal;font-size:11px;background:var(--primary);border:2px solid var(--ink);border-radius:8px;padding:0 3px}
+.slot .lv{position:absolute;right:-4px;bottom:20px;font-style:normal;font-size:11px;background:var(--primary);border:2px solid var(--ink);border-radius:8px;padding:0 3px}
 .pool{display:flex;flex-wrap:wrap;gap:5px}
 .pool .hero{position:relative;width:clamp(36px,8vh,50px);aspect-ratio:1;border-radius:50%;border:3px solid var(--line-soft);background:var(--white);padding:0;cursor:pointer}
 .pool .hero img{width:100%;height:100%;border-radius:50%}
@@ -264,6 +264,8 @@ img{-webkit-user-drag:none}
 .card img{width:78%;aspect-ratio:1;border-radius:50%;background:var(--white);border:2px solid var(--ink);margin-top:3px}
 .card .nm{font-size:clamp(11px,1.5vw,14px);line-height:1.1;white-space:nowrap}
 .card .key{right:-5px;top:-7px}
+/* 키보드 없는 터치 기기에서는 단축키 배지를 숨긴다 */
+@media (hover:none){.key{display:none}}
 .card .sweep{position:absolute;inset:0;border-radius:11px;background:conic-gradient(rgba(42,26,16,.6) calc(var(--cd,0) * 1turn),transparent 0);pointer-events:none}
 .card .why{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-style:normal;font-size:12px;background:var(--pink);color:var(--white);border-radius:999px;padding:0 6px;white-space:nowrap;pointer-events:none}
 .card .why:empty{display:none}

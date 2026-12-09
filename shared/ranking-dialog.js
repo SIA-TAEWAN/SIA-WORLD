@@ -1097,7 +1097,7 @@ export async function getOverallRanking(tabs) {
 }
 const OVERALL_INFO = { label: '🏆 전체랭킹', note: '게임마다 1등인 것의 합 · 게임마다 대표 랭킹 하나(그 탭을 열면 처음 보이는 랭킹)만 셉니다 · 무한 · 끝없는 모드 · 둘이 하기 · 오늘의 도전 · 주간은 빼고 셉니다' };
 const CSS = `
-.sia-rank-dim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px;
+.sia-rank-dim { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; overscroll-behavior: contain;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr); box-sizing: border-box;
   background: rgba(42, 26, 16, 0.55); font-family: 'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; }
 /* 높이는 vh 대신 덮개(화면에 꼭 맞는 fixed 판)의 칸 높이로: 안드로이드 설치 앱은 vh 를 실제보다 크게 잡아 창이 잘렸다 */
@@ -1109,7 +1109,9 @@ const CSS = `
 .sia-rank .rh h3 { margin: 0; font-size: 22px; font-weight: normal; }
 .sia-rank .rh button { font: inherit; font-size: 15px; cursor: pointer; color: #2a1a10; background: #fff;
   border: 3px solid #2a1a10; border-radius: 12px; padding: 4px 12px; box-shadow: 0 3px 0 #2a1a10; }
-.sia-rank .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+/* 탭이 많아도(게임 30개 남짓) 순위 칸을 밀어내지 않게: 세 줄까지만 보이고 그 안에서 넘긴다 */
+.sia-rank .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; flex: 0 0 auto; max-height: 122px; overflow-y: auto;
+  overscroll-behavior: contain; padding-bottom: 3px; scrollbar-width: thin; }
 .sia-rank .tabs button { flex: 1 0 auto; min-width: 72px; white-space: nowrap; font: inherit; font-size: 14px; color: #2a1a10; cursor: pointer;
   border: 2px solid #2a1a10; background: #fff; border-radius: 12px; padding: 7px 4px; }
 .sia-rank .tabs button[hidden] { display: none; }
@@ -1183,7 +1185,7 @@ const CSS = `
 .sia-rank .wk .last i { font-style: normal; white-space: nowrap; }
 .sia-rank .me-line { text-align: center; font-size: 15px; margin: 6px 0; }
 .sia-rank .me-line b { font-weight: normal; color: #f0a500; }
-.sia-rank .list { flex: 1; min-height: 0; overflow-y: auto; border-top: 2px dashed #e2d3b5; }
+.sia-rank .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 2px dashed #e2d3b5; }
 .sia-rank table { width: 100%; border-collapse: collapse; }
 .sia-rank td { padding: 6px; border-bottom: 2px dashed #e2d3b5; font-size: 16px; vertical-align: middle; }
 .sia-rank td.pl { width: 36px; text-align: center; }
@@ -1209,7 +1211,7 @@ const CSS = `
   .sia-rank { height: 100%; overflow-y: auto; padding: 10px 12px; border-radius: 22px; }
   .sia-rank .rh { margin-bottom: 6px; }
   .sia-rank .rh h3 { font-size: 19px; }
-  .sia-rank .tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-bottom: 6px; scrollbar-width: thin; }
+  .sia-rank .tabs { flex-wrap: nowrap; max-height: none; overflow-x: auto; padding-bottom: 4px; margin-bottom: 6px; scrollbar-width: thin; }
   .sia-rank .tabs button { flex: 0 0 auto; padding: 5px 8px; }
   .sia-rank .modes.on { flex-wrap: nowrap; }
   .sia-rank .modes button { flex: 1 1 auto; }
@@ -1319,6 +1321,8 @@ export function openRanking({ meId = null, first = null } = {}) {
     const tabs = $('.tabs');
     const selTab = tabs.querySelector('.sel');
     if (selTab && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = selTab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - selTab.offsetWidth) / 2;
+    // 세로 화면: 탭이 세 줄을 넘으면 그 안에서 넘기므로 고른 탭이 있는 줄을 보이게
+    if (selTab && tabs.scrollHeight > tabs.clientHeight) tabs.scrollTop = selTab.offsetTop - tabs.offsetTop - (tabs.clientHeight - selTab.offsetHeight) / 2;
   }
   async function show(game) {
     shown = game;

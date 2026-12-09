@@ -13,7 +13,7 @@ import { createMissionWatch, kstDay, missionView, rowText, type MissionRow, type
 import { MISSIONS } from '../../../../supabase/functions/_shared/war/missions.ts';
 import { createMissionStore, missionsHtml } from '../../../../shared/missions-ui.js';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { faceUrl, fullUrl, mountArt, preloadWar, watchEmojiArt } from '../assets.ts';
+import { MAP_ART, faceUrl, fullUrl, mountArt, preload, preloadWar, propUrl, watchEmojiArt } from '../assets.ts';
 import { MapView } from './mapview.ts';
 import { BattlePlay, TERRAIN_NAME } from './battle.ts';
 import { ActionPlay } from './action.ts';
@@ -159,6 +159,8 @@ export function startApp(opts: AppOpts) {
   // ---------- 처음 ----------
   mountArt();
   watchEmojiArt();
+  // 지도 바탕 그림은 커서(1440×810) 첫 지도에서 늦게 뜬다 → 제목 화면에서 미리 받기
+  if (MAP_ART) preload([propUrl(MAP_ART), propUrl('token')]);
   function renderTitle() {
     renderMisBtn();
     $('tCoins').textContent = `🪙 ${info.siaCoins.toLocaleString('ko-KR')}`;

@@ -26,6 +26,8 @@ button{font:inherit;color:inherit}
 .sia-ico{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pink);color:var(--white);border:2px solid var(--outline);font-size:11px;font-style:normal;line-height:1}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translate(-50%,-12px);background:var(--ink);color:var(--white);padding:10px 18px;font-size:16px;opacity:0;pointer-events:none;transition:.2s;z-index:300;width:max-content;max-width:min(440px,92vw);text-align:center;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;border-radius:18px}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+/* 무대 위쪽 줄(받은 칭찬 알림 · 꾸미기 취소/저장)이 있을 때는 그 아래로 내려 가리지 않는다 */
+body:has(.praise-note:not(.hidden)) .toast,body:has(.room.deco) .toast{top:calc(124px + env(safe-area-inset-top))}
 .tag{display:inline-block;background:var(--primary);border:2px solid var(--outline);border-radius:999px;padding:1px 10px;font-size:14px}
 .tag.pink{background:var(--pink);color:var(--white)}
 .tag.blue{background:var(--sky-mid)}
@@ -320,6 +322,8 @@ button{font:inherit;color:inherit}
 .furball i{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--white),var(--nyang-fur));border:3px solid var(--outline);transform:scale(calc(.3 + .7 * var(--k,0)));transition:transform .2s;position:relative}
 .furball i img{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);object-fit:contain}
 .furball i:has(img){background:none;border:0}
+.brush-stop{flex:none;font-size:15px}
+.brush-stop:disabled{opacity:.5}
 
 /* 정보 창: 장난감 · 츄르 고르기, 선물 카드 */
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 8px;margin:14px 0 10px}
@@ -446,6 +450,8 @@ button{font:inherit;color:inherit}
 .prop.bowl.water .alert{left:auto;right:-14px;top:-6px;transform:none;animation-name:bob-side}
 /* 2마리 이상이면 그릇이 붙어 있어 옆 그릇을 덮지 않게 그릇 바로 위 가운데로 작게 (아래에 두면 먹는 고양이에 가렸다) */
 .prop.bowl.water.many .alert{right:auto;left:50%;top:-18px;transform:translateX(-50%) scale(.8);animation-name:bob-many}
+/* 밥그릇도 2마리 이상이면 ! 를 작게 · 그릇 가까이 (옆 그릇에서 먹는 고양이 얼굴을 덜 덮게) */
+.prop.bowl.many:not(.water) .alert{top:-16px;transform:translateX(-50%) scale(.8);animation-name:bob-many}
 @keyframes bob-many{50%{transform:translate(-50%,-4px) scale(.8)}}
 .bowl-dot{position:absolute;left:50%;bottom:-8px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--dot);border:2px solid var(--outline);pointer-events:none}
 .litter-art .poop-n{position:absolute;right:-6px;top:-10px;background:var(--white);border:2px solid var(--outline);border-radius:999px;font-weight:normal;font-size:13px;padding:0 6px}
@@ -527,7 +533,8 @@ button{font:inherit;color:inherit}
 .deco-tabs button.sel{background:var(--primary)}
 .deco-list{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 6px;touch-action:pan-x}
 .dcard{flex:none;position:relative;width:74px;min-height:84px;background:var(--panel);border:3px solid var(--outline);border-radius:14px;display:flex;flex-direction:column;align-items:center;padding:4px;cursor:grab;touch-action:none}
-.dcard .dico{width:56px;height:46px;display:grid;place-items:center;font-size:28px;overflow:hidden}
+/* 칸 크기를 고정해야 세로로 긴 그림(꽃병)이 칸을 늘려 위아래가 잘리지 않고 contain 으로 줄어든다 */
+.dcard .dico{width:56px;height:46px;display:grid;grid-template:100%/100%;place-items:center;font-size:28px;overflow:hidden}
 .dcard .dico img,.dcard .dico svg{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .dcard small{font-size:12px;line-height:1.15;text-align:center}
 .dcard em{position:absolute;right:-4px;top:-8px;font-style:normal;font-size:11px;background:var(--white);border:2px solid var(--outline);border-radius:999px;padding:0 5px}
@@ -567,6 +574,8 @@ button{font:inherit;color:inherit}
 .cat-chips .chip i{width:12px;height:12px;border-radius:50%;background:var(--dot);border:2px solid var(--outline)}
 .adopt{position:relative}
 .adopt-back{position:sticky;top:0;z-index:2;margin-bottom:-40px}
+/* 첫 입양 화면의 ← HAPPY WORLD (링크라 단추 모양을 맞춘다) */
+a.adopt-back{display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
 /* 앨범 · 도감 */
 .album .shop-body{max-height:62vh;overflow-y:auto}
 .album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
