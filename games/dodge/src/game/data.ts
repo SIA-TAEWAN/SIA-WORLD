@@ -4,7 +4,7 @@
  * 체력은 없다: 내야 선수는 한 번 맞으면 바로 탈락 (받으면 산다). 예전 '체력' 칸은 '버티기'(센 공 받기)로 바뀌었다.
  */
 
-/** 필살슛이 날아가는 모양 (sim.ts flightOffset) */
+/** 필살슛이 날아가는 모양 (sim.ts flightPos) */
 export type ShotKind =
   | 'straight' | 'zigzag' | 'wave' | 'drop' | 'lob' | 'skip' | 'crawl' | 'orbit' | 'decoy'
   | 'blink' | 'pulse' | 'kink' | 'kink2' | 'spiral' | 'homing' | 'float' | 'cannon' | 'rapid'
@@ -211,7 +211,7 @@ export const LEAGUE: readonly LeagueTeam[] = [
   { name: '꼬마 도깨비단', desc: '느리고 단순해요. 연습 상대', members: ['imp', 'acorn', 'mud', 'club'], trait: 'none', ai: { react: 8, catchSkill: -0.12, special: -0.1, dash: -0.15 }, emoji: '👺' },
   { name: '도깨비불단', desc: '공이 빨라요. 필살슛은 거의 안 써요', members: ['wisp', 'wisp2', 'firecart', 'bomber'], trait: 'fastball', ai: { special: -0.2, dash: -0.2 }, emoji: '🔥' },
   { name: '물귀신단', desc: '미끌미끌 몸을 잘 피해요', members: ['water', 'catfish', 'toad', 'ferryman'], trait: 'slippery', ai: { dodge: 0.2 }, emoji: '💧' },
-  { name: '여우불단', desc: '패스로 흔들고 외야 공격이 날카로워요', members: ['fox', 'lynx', 'fox2', 'spirit'], trait: 'passer', ai: { pass: 0.3 }, emoji: '🦊' },
+  { name: '여우불단', desc: '패스를 자주 돌려 빈틈을 노려요', members: ['fox', 'lynx', 'fox2', 'spirit'], trait: 'passer', ai: { pass: 0.3 }, emoji: '🦊' },
   { name: '해골 병사단', desc: '쓰러져도 한 명은 한 번 되살아나요', members: ['skeleton', 'skeleton2', 'shade', 'sleeper'], trait: 'revive', ai: {}, emoji: '💀' },
   { name: '수문장단', desc: '받기를 아주 잘해요', members: ['guard', 'guard2', 'yaksha', 'bamboo'], trait: 'catcher', ai: { catchSkill: 0.18 }, emoji: '🛡️' },
   { name: '구미호단', desc: '필살슛을 자주 써요', members: ['gumiho', 'fox2', 'lynx2', 'spirit2'], trait: 'specials', ai: { special: 0.2, dash: 0.25 }, emoji: '🌙' },
@@ -244,6 +244,8 @@ export const TICK_HZ = 60;
 export const MATCH_TICKS = 180 * TICK_HZ;
 /** 공을 들고 이만큼 안 던지면 상대 공 (5초) */
 export const HOLD_LIMIT = 5 * TICK_HZ;
+/** 한 팀이 상대에게 던지지 않고(패스만 돌리며) 공을 가질 수 있는 시간 (15초) — 넘으면 상대 공 */
+export const TEAM_HOLD_LIMIT = 15 * TICK_HZ;
 /** 달리기 한 걸음 틱 */
 export const STEP_TICKS = 8;
 /** 필살 걸음 · 점프 꼭대기 앞뒤 여유 (0.1초) */
