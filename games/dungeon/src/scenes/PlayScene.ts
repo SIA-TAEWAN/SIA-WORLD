@@ -21,14 +21,14 @@ import {
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
-import { FX_CENTER, PIXELFX, fxDuration, phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+import { PIXELFX, fxDuration, phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 import { SPELL_LOOK, playBlast, playSpell, type SpellPfx } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
 import { hiDpi, RES } from '../ui/dpr.ts';
 import type { Run, Inputs } from '../game/run.ts';
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 휘두르기 · 맞음 · 처치 · 번개 · 회복 · 줍기 · 폭발 · 빛 (주인 2026-12-08: "전부 다 넣어줘") */
-const PFX = ['slash', 'cleave', 'hit', 'crit', 'poof', 'bolt', 'heal', 'collect', 'boom', 'smite',
+const PFX = ['hit', 'crit', 'poof', 'bolt', 'heal', 'collect', 'boom', 'smite',
   // 마법 (spellFx.ts)
   'frost', 'mana', 'bigboom', 'nova', 'wind', 'healaoe', 'grasp', 'blessing', 'pillar'];
 const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
@@ -1871,11 +1871,8 @@ export class PlayScene extends Phaser.Scene {
   // ---------------- 사건 → 연출 · 소리 ----------------
 
   /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로). center = (x, y) 가 그림 한가운데 (아니면 발밑 기준점) */
-  private pfx(name: string, x: number, y: number, scale: number, flip = false, angle = 0, center = false) {
-    if (!angle) { phaserFx(this, name, x, y, { scale, flip, center, depth: D_FX - 0.5 }); return; }
-    // 기울일 때는 그림 한가운데 둘레로 (발밑 기준점 둘레로 돌리면 효과가 옆으로 비껴 간다): 안 기울였을 때의 한가운데 자리에 둔다
-    const c = FX_CENTER[name] ?? [0, 0];
-    phaserFx(this, name, x + (flip ? -c[0] : c[0]) * scale, y + c[1] * scale, { scale, flip, angle, center: true, depth: D_FX - 0.5 });
+  private pfx(name: string, x: number, y: number, scale: number, flip = false, center = false) {
+    phaserFx(this, name, x, y, { scale, flip, center, depth: D_FX - 0.5 });
   }
 
   /**
@@ -1909,10 +1906,7 @@ export class PlayScene extends Phaser.Scene {
     switch (e.t) {
       case 'swing': {
         o.sfx('twelveSlash', { rate: [1, 1.12, 0.86, 1.05, 0.9, 0.95][e.n] ?? 1, volume: 0.7 });
-        const h = hero(e.p);
-        // 베기는 그림 한가운데가 drawSwing 의 호 한가운데(발에서 앞 70 · 위 86)에, 내리찍기는 땅 불꽃이 발 높이 앞 70 에 오게 기준점을 놓는다
-        const big = e.n >= 2;
-        if (h && shown(h)) this.pfx(big ? 'cleave' : 'slash', X(h.x) + h.dir * (big ? 15 : 23), Y(h.y) - h.z / P - (big ? 0 : 7), big ? 1.9 : 1.8, h.dir < 0, e.n === 4 ? -h.dir * 0.9 : 0);
+        // 휘두르기는 코드 칼 호(drawSwing)만 — pixelfx 베기는 뺐다 (주인 2026-12-09: 기본 · 콤보 공격에는 쓰지 않기)
         break;
       }
       case 'hit': {
@@ -1924,7 +1918,7 @@ export class PlayScene extends Phaser.Scene {
         const shot = e.kind === 'orb' || e.kind === 'arrow' || e.kind === 'knife';
         this.fx.spark(x, y, col, e.down ? 22 : 14, e.down ? 9 : 6.5);
         this.fx.impact(x, y, hdir, col, e.down || !!e.gap);
-        this.pfx(e.down || e.gap ? 'crit' : 'hit', x, y, e.down || e.gap ? 1.2 : 1.1, hdir < 0, 0, true); // (x, y) = 요괴 몸 한가운데
+        this.pfx(e.down || e.gap ? 'crit' : 'hit', x, y, e.down || e.gap ? 1.2 : 1.1, hdir < 0, true); // (x, y) = 요괴 몸 한가운데
         if (e.down) this.fx.ring(x, y, 10, 70, 0xffffff, 14, 6, 1);
         this.punch.set(e.e, { t: s.tick, dir: hdir, big: e.down });
         if (o.hitstop) this.stopMs = Math.max(this.stopMs, e.down || e.gap ? 75 : shot ? 20 : 40);
