@@ -437,8 +437,11 @@ export interface HitOpts {
   lying?: boolean;
 }
 
+/** 등장 중 위에서 떨어지는 요괴 (그림자 예고) — 땅에 닿을 때까지는 안 맞는다. 날개 요괴는 떠서 들어올 뿐이라 아님 */
+const dropping = (e: Enemy) => e.st === 'enter' && e.z > 0 && edef(e).ai !== 'winged';
+/** 규칙 17: 걸어 들어오는 요괴 (enter) 도 맞는다 — 보이는데 안 맞던 것 (사용자 요청). 맞으면 다른 요괴처럼 hurt → chase */
 export const enemyHittable = (e: Enemy) =>
-  e.st !== 'down' && e.st !== 'getup' && e.st !== 'dying' && e.st !== 'enter' && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee' &&
+  e.st !== 'down' && e.st !== 'getup' && e.st !== 'dying' && !dropping(e) && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'flee' &&
   !(e.st === 'air' && e.juggle >= COMBAT.juggleMax) && !(e.st === 'bBlink' && e.aimX === 1);
 
 /** 기름병 불이 넘어져 있는 요괴도 태운다 (쓰러지는 중 · 등장 · 보스 · 도망은 아님) */
