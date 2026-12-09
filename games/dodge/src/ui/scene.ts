@@ -13,6 +13,29 @@ const TEAM_COL = ['#3D8BFF', '#FF4D6D'];
 const INK = '#2A1A10';
 /** 선수 그림 크기 배수 (주인 2026-12-08: "캐릭터가 더 크게 보이고 싶어"). 맞는 범위 · 코트는 그대로, 그림만 */
 const BODY_K = 1.3;
+
+const boxes = new WeakMap<HTMLImageElement, { x: number; y: number; w: number; h: number }>();
+/** 그림에서 실제로 보이는 부분 (투명 여백을 뺀 상자, 그림 px) — 한 번 재고 기억한다 */
+function inkBox(im: HTMLImageElement) {
+  let b = boxes.get(im);
+  if (b) return b;
+  const N = 64; // 줄여서 잰다 (오차 1/64 — 크기 맞추기에는 충분)
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(im, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data;
+  let x0 = N, y0 = N, x1 = -1, y1 = -1;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (d[(y * N + x) * 4 + 3] < 40) continue;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) { x0 = y0 = 0; x1 = y1 = N - 1; }
+  const sx = im.width / N, sy = im.height / N;
+  b = { x: x0 * sx, y: y0 * sy, w: (x1 - x0 + 1) * sx, h: (y1 - y0 + 1) * sy };
+  boxes.set(im, b);
+  return b;
+}
 /** 공 그림 반지름 (주인 2026-12-08: "공을 더 크게" — 11 → 15). 맞는 범위는 sim.ts 그대로 */
 const BALL_R = 15;
 /** 코트를 맞추고 남는 세로 자리 중 위쪽 몫 (나머지는 아래 = 현수막 · 버튼 쪽) */
@@ -401,8 +424,9 @@ export class Scene {
       }
     } else {
       const im = img(yokaiUrl(def.img!));
-      const big = def.img!.startsWith('b-') ? 1.35 : 1;
-      const size = H * 1.15 * big;
+      // 요괴 그림은 장마다 여백이 달라 보이는 크기가 제각각이었다 → 보이는 부분의 키를 십이지와 같은 H 로 맞춘다 (주인 2026-12-09: 모두 같은 크기)
+      const b = im ? inkBox(im) : null;
+      const k = b ? Math.min(H / b.h, (H * 1.2) / b.w) : 0; // 옆으로 퍼진 요괴는 폭 1.2H 까지
       let bob = 0;
       let sq = 1;
       if (q.st === 'walk' || q.st === 'dash') bob = Math.abs(Math.sin(q.t * (q.st === 'dash' ? 0.5 : 0.3))) * 6 * f;
@@ -412,7 +436,7 @@ export class Scene {
       c.translate(sx, sy - bob);
       c.rotate(rot);
       if (face > 0) c.scale(-1, 1);
-      if (im) c.drawImage(im, -size / 2, -size * sq * 0.95, size, size * sq);
+      if (im && b) c.drawImage(im, -(b.x + b.w / 2) * k, -(b.y + b.h) * k * sq, im.width * k, im.height * k * sq);
       else this.blob(H, '👹', q.team, sq);
     }
     c.restore();
