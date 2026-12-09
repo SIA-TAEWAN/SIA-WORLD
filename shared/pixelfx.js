@@ -151,6 +151,17 @@ export function phaserLoadFx(scene, names, urlOf) {
 }
 
 /**
+ * 효과 그림의 한가운데 = 기준점(pivot)에서 몇 px (오른쪽 +, 아래 +). 모든 장(불투명 줄)에서 보이는 부분(알파 > 40)을 합친 사각형의 가운데를 잰 값
+ * (shared/images/pixelfx/*.webp, 2026-12-09). 효과를 다시 구우면 다시 잰다.
+ * @type {Record<string, [number, number]>}
+ */
+export const FX_CENTER = {
+  slash: [26, -44], cleave: [28, -34], claw: [22, -18], thrust: [65, -19], spin: [12, -31], hit: [38, -26], crit: [20, -36], blunt: [-4, -22],
+  boom: [-6, -44], plasma: [-2, 0], fireball: [-27, 0], bolt: [2, -110], zap: [-16, -4], frost: [-2, -46], shatter: [32, -30], poof: [4, -26],
+  collect: [3, -38], heal: [0, -32], smite: [0, -59], splash: [-2, -32], confetti: [0, -40],
+};
+
+/**
  * Phaser 효과 하나: 불투명 스프라이트 + 빛(ADD) 스프라이트. 한 번 도는 효과는 끝나면 스스로 사라진다.
  * 그림을 못 읽었으면 null (부르는 쪽이 원래 효과를 그린다). 한 장면에 살아 있는 효과가 o.max (기본 40) 개면 건너뛴다
  * (적이 많이 한꺼번에 맞는 판에서 휴대폰이 느려지지 않게).
@@ -158,7 +169,10 @@ export function phaserLoadFx(scene, names, urlOf) {
  * @param {string} name
  * @param {number} x
  * @param {number} y
- * @param {{ scale?: number, flip?: boolean, angle?: number, depth?: number, loop?: boolean, alpha?: number, speed?: number, max?: number }} [o]
+ * 돌릴 때 (angle · aim): 그림의 기준점은 발밑(땅)이라 그대로 돌리면 효과가 옆으로 비껴 간다 (시아의탑 위로 베기, 주인 2026-12-09).
+ *  - center: true → (x, y) 가 효과 그림의 한가운데 (FX_CENTER), 그 둘레로 angle 만큼 돈다.
+ *  - aim: 방향(라디안) → (x, y) 에서 그 방향으로 뻗는 효과 (베기 · 발톱 · 찌르기). 그림 가운데 높이의 선을 축으로 돌리고, 왼쪽을 보면 좌우를 뒤집어 거꾸로 서지 않게 한다.
+ * @param {{ scale?: number, flip?: boolean, angle?: number, center?: boolean, aim?: number, depth?: number, loop?: boolean, alpha?: number, speed?: number, max?: number }} [o]
  * @returns {{ solid: any, glow: any, setPosition: (x: number, y: number) => void, destroy: () => void } | null}
  */
 export function phaserFx(scene, name, x, y, o = {}) {
@@ -176,9 +190,21 @@ export function phaserFx(scene, name, x, y, o = {}) {
     scene.anims.create({ key: ak, frames: Array.from({ length: d.frames }, (_, i) => ({ key, frame: off + i })), frameRate: d.fps, repeat: -1 });
   }
   const s = o.scale ?? 1;
+  const c = FX_CENTER[name] ?? [0, 0];
+  let ox = d.pivot[0], oy = d.pivot[1], flip = !!o.flip, angle = o.angle ?? 0;
+  if (o.aim !== undefined) {
+    const n = Math.atan2(Math.sin(o.aim), Math.cos(o.aim));
+    flip = Math.abs(n) > Math.PI / 2;
+    angle = flip ? n - Math.PI * Math.sign(n) : n;
+    oy += c[1];
+  } else if (o.center) {
+    ox += c[0];
+    oy += c[1];
+  }
   const mk = (part) => {
     const sp = scene.add.sprite(x, y, key, part === 'g' ? d.rows * d.cols : 0);
-    sp.setOrigin(d.pivot[0] / d.w, d.pivot[1] / d.h).setScale(s).setFlipX(!!o.flip).setRotation(o.angle ?? 0).setAlpha(o.alpha ?? 1);
+    // Phaser 의 flipX 는 기준점이 아니라 그림 칸 안에서 좌우를 뒤집는다 → 뒤집으면 기준점도 거울 자리 (안 그러면 왼쪽을 볼 때 효과가 (칸 너비 - 2 × 기준점) 만큼 비껴 갔다)
+    sp.setOrigin((flip ? d.w - ox : ox) / d.w, oy / d.h).setScale(s).setFlipX(flip).setRotation(angle).setAlpha(o.alpha ?? 1);
     if (o.depth !== undefined) sp.setDepth(o.depth + (part === 'g' ? 0.01 : 0));
     if (part === 'g') sp.setBlendMode(1); // ADD
     sp.play({ key: `${key}-${part}`, repeat: loop ? -1 : 0, timeScale: speed });

@@ -15,7 +15,7 @@ import { BG, COMMON_ART, PROJ_KEYS, TILE_SPAN, bossKey, enemyKey, ensureArt, pip
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소; 주인 2026-12-08 "전부 다 넣어줘"): 판의 효과가 새로 생길 때 한 번씩 겹쳐 띄운다 */
 const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
-/** 오른쪽을 보는 그림을 방향 a 로: 왼쪽이면 좌우를 뒤집어 거꾸로 서지 않게 */
+/** 오른쪽을 보는 그림을 방향 a 로: 왼쪽이면 좌우를 뒤집어 거꾸로 서지 않게 (맞은 자리 한가운데 둘레로 돈다 — center) */
 const pfxAim = (a: number) => {
   const n = Math.atan2(Math.sin(a), Math.cos(a));
   return Math.abs(n) > Math.PI / 2 ? { angle: n - Math.PI * Math.sign(n), flip: true } : { angle: n, flip: false };
@@ -484,7 +484,7 @@ export class GameScene extends Phaser.Scene {
       this.pfxSeen.set(f, [age, f.maxLife]);
       if (last && age >= last[0] && f.maxLife === last[1]) continue;
       const m = PFX_OF[f.kind];
-      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), ...(f.kind === FX.slash ? pfxAim(f.a) : {}), depth: D.fx + 0.5, max: 24 });
+      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), ...(f.kind === FX.slash ? { center: true, ...pfxAim(f.a) } : {}), depth: D.fx + 0.5, max: 24 });
     }
     let bells = 0;
     for (let i = 0; i < n; i++) {

@@ -21,7 +21,7 @@ import {
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
-import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+import { FX_CENTER, phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 import { SPELL_LOOK, playBlast, playSpell } from './spellFx.ts';
 import { itemInfo, spellOf } from '../ui/icons.ts';
 import { hiDpi, RES } from '../ui/dpr.ts';
@@ -1870,7 +1870,10 @@ export class PlayScene extends Phaser.Scene {
 
   /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로) */
   private pfx(name: string, x: number, y: number, scale: number, flip = false, angle = 0) {
-    phaserFx(this, name, x, y, { scale, flip, angle, depth: D_FX - 0.5 });
+    if (!angle) { phaserFx(this, name, x, y, { scale, flip, depth: D_FX - 0.5 }); return; }
+    // 기울일 때는 그림 한가운데 둘레로 (발밑 기준점 둘레로 돌리면 효과가 옆으로 비껴 간다): 안 기울였을 때의 한가운데 자리에 둔다
+    const c = FX_CENTER[name] ?? [0, 0];
+    phaserFx(this, name, x + (flip ? -c[0] : c[0]) * scale, y + c[1] * scale, { scale, flip, angle, center: true, depth: D_FX - 0.5 });
   }
 
   private onEvent(e: GameEvent) {

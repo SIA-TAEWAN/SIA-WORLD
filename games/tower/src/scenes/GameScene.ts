@@ -962,11 +962,12 @@ export class GameScene extends Phaser.Scene {
   private swingFx(face: number, big: boolean): boolean {
     const p = this.run.p;
     const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][face];
-    const angle = fy > 0 ? Math.PI / 2 : fy < 0 ? -Math.PI / 2 : 0;
-    // 효과의 기준점(칼자루 쪽)을 몸 뒤쪽에 두어 칼끝 호가 앞을 덮게
-    const x = p.x - fx * 6;
-    const y = p.y - BODY_UP - fy * 6 + (fy === 0 ? 8 : 0);
-    return !!phaserFx(this, big ? 'cleave' : 'slash', x, y, { scale: big ? 0.5 : 0.45, flip: fx < 0, angle: fy === 0 ? 0 : angle, depth: PFX_DEPTH });
+    const name = big ? 'cleave' : 'slash';
+    const scale = big ? 0.5 : 0.45;
+    // 위 · 아래: 몸 한가운데에서 그 방향으로 뻗게 (그림의 발밑 기준점 둘레로 돌리면 호가 왼쪽 위 · 오른쪽 아래로 비껴 갔다 — 주인 2026-12-09)
+    if (fy !== 0) return !!phaserFx(this, name, p.x, p.y - BODY_UP + fy * 4, { scale, aim: fy > 0 ? Math.PI / 2 : -Math.PI / 2, depth: PFX_DEPTH });
+    // 옆: 효과의 기준점(칼자루 쪽)을 몸 뒤쪽에 두어 칼끝 호가 앞을 덮게
+    return !!phaserFx(this, name, p.x - fx * 6, p.y - BODY_UP + 8, { scale, flip: fx < 0, depth: PFX_DEPTH });
   }
 
   private drawSlash(o: Phaser.GameObjects.Graphics, face: number, big: boolean, k: number) {
