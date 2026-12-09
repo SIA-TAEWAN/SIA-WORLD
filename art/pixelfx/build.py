@@ -1,6 +1,9 @@
 """pixelfx 효과 묶음 만들기 → shared/images/pixelfx/<이름>.webp + shared/pixelfx-pack.js
 
-  python art/pixelfx/build.py <pixelfx 체크아웃 폴더>      (git clone https://github.com/patch-gg/pixelfx, 저장소 바깥)
+  python art/pixelfx/build.py <pixelfx 체크아웃 폴더> [이름,이름…]     (git clone https://github.com/patch-gg/pixelfx, 저장소 바깥)
+
+이름을 주면 그 효과만 굽고 나머지는 pixelfx-pack.js 의 지금 값을 그대로 둔다 — 효과를 더할 때는 이렇게 한다
+(전부 다시 구우면 몇몇 그림이 기기마다 조금 다르게 나와 shared/pixelfx.js FX_CENTER 를 다시 재야 한다).
 
 pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx) 의 효과를 tools/render.mjs --sheet 로
 스프라이트 시트로 구운 뒤 게임에서 쓰기 좋게 바꾼다:
@@ -9,7 +12,7 @@ pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx) 의 
   뒤 n 칸은 반투명 빛(더하기 'lighter' / Phaser ADD) — 밝은 배경에서도 빛이 탁해지지 않는다.
 재생은 shared/pixelfx.js (캔버스 · Phaser 공용).
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 from PIL import Image
 
 FPS = 15
@@ -36,14 +39,28 @@ FX = {
     'smite':    ('holy/smite', 1.2),
     'splash':   ('water/splash', 1.2),
     'confetti': ('ui/confetti', 2.0),
+    # 시아던전 마법 (2026-12-09)
+    'mana':     ('arcane/mana-burst', 1.0),
+    'bigboom':  ('explosions/big-explosion', 1.4),
+    'nova':     ('ice/frost-nova', 1.4),
+    'wind':     ('nature/leaf-storm', 1.2),
+    'healaoe':  ('holy/heal-aoe', 1.6),
+    'grasp':    ('shadow/grasping-hands', 1.8),
+    'blessing': ('holy/blessing', 1.5),
+    'pillar':   ('holy/holy-pillar', 1.8),
 }
 
-def main(src):
+def main(src, only=None):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = os.path.join(root, 'shared', 'images', 'pixelfx')
     os.makedirs(out, exist_ok=True)
+    pack_js = os.path.join(root, 'shared', 'pixelfx-pack.js')
     pack = {'fx': {}}
+    if only:
+        for m in re.finditer(r'^  (\w+): (\{.*\}),$', open(pack_js, encoding='utf-8').read(), re.M):
+            pack['fx'][m.group(1)] = json.loads(m.group(2))
     for name, (fid, cap) in FX.items():
+        if only and name not in only: continue
         subprocess.run(['node', 'tools/render.mjs', fid, '--sheet'], cwd=src, check=True, stdout=subprocess.DEVNULL)
         base = fid.split('/')[-1]
         meta = json.load(open(os.path.join(src, 'records', fid, base + '.json')))['meta']['pixelfx']
@@ -90,15 +107,15 @@ def main(src):
             'fade': (not loop) and end < dur - 1e-6,
         }
         print(f'{name:10s} {fid:28s} {k:2d}장 {cw}x{ch}  {os.path.getsize(os.path.join(out, name + ".webp")) // 1024} KB')
-    with open(os.path.join(root, 'shared', 'pixelfx-pack.js'), 'w') as fh:
+    with open(pack_js, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write('// art/pixelfx/build.py 가 만든다 — 손으로 고치지 않는다. pixelfx (MIT) https://github.com/patch-gg/pixelfx\n')
         fh.write('/** @type {Record<string, {src: string, w: number, h: number, cols: number, rows: number, frames: number, fps: number, loop: boolean, pivot: number[], fade: boolean}>} */\n')
         fh.write('export const PIXELFX = {\n')
         for k, v in pack['fx'].items():
             fh.write(f"  {k}: {json.dumps(v, separators=(', ', ': '))},\n")
         fh.write('};\n')
-    with open(os.path.join(out, 'LICENSE.txt'), 'w') as fh:
-        fh.write(open(os.path.join(src, 'LICENSE')).read())
+    with open(os.path.join(out, 'LICENSE.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write(open(os.path.join(src, 'LICENSE'), encoding='utf-8').read())
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None)

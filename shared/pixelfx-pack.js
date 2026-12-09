@@ -22,4 +22,12 @@ export const PIXELFX = {
   smite: {"src": "holy/smite", "w": 179, "h": 174, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [90, 146], "fade": true},
   splash: {"src": "water/splash", "w": 126, "h": 99, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": false, "pivot": [66, 78], "fade": true},
   confetti: {"src": "ui/confetti", "w": 198, "h": 94, "cols": 8, "rows": 4, "frames": 30, "fps": 15, "loop": false, "pivot": [99, 81], "fade": true},
+  mana: {"src": "arcane/mana-burst", "w": 170, "h": 146, "cols": 8, "rows": 2, "frames": 15, "fps": 15, "loop": false, "pivot": [85, 121], "fade": true},
+  bigboom: {"src": "explosions/big-explosion", "w": 290, "h": 210, "cols": 8, "rows": 3, "frames": 21, "fps": 15, "loop": false, "pivot": [151, 180], "fade": true},
+  nova: {"src": "ice/frost-nova", "w": 254, "h": 136, "cols": 8, "rows": 3, "frames": 21, "fps": 15, "loop": false, "pivot": [125, 96], "fade": true},
+  wind: {"src": "nature/leaf-storm", "w": 97, "h": 94, "cols": 8, "rows": 3, "frames": 18, "fps": 15, "loop": true, "pivot": [46, 84], "fade": false},
+  healaoe: {"src": "holy/heal-aoe", "w": 234, "h": 113, "cols": 8, "rows": 3, "frames": 24, "fps": 15, "loop": false, "pivot": [117, 83], "fade": true},
+  grasp: {"src": "shadow/grasping-hands", "w": 144, "h": 99, "cols": 8, "rows": 4, "frames": 27, "fps": 15, "loop": false, "pivot": [72, 83], "fade": true},
+  blessing: {"src": "holy/blessing", "w": 52, "h": 126, "cols": 8, "rows": 3, "frames": 23, "fps": 15, "loop": true, "pivot": [26, 108], "fade": false},
+  pillar: {"src": "holy/holy-pillar", "w": 184, "h": 218, "cols": 8, "rows": 4, "frames": 27, "fps": 15, "loop": false, "pivot": [89, 204], "fade": true},
 };

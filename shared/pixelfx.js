@@ -165,6 +165,7 @@ export const FX_CENTER = {
   slash: [30, -36], cleave: [27, -15], claw: [33, -18], thrust: [61, -21], spin: [3, -17], hit: [4, -22], crit: [6, -26], blunt: [-1, -22],
   boom: [4, -29], plasma: [0, 0], fireball: [-20, -1], bolt: [3, -72], zap: [-7, -4], frost: [-1, -51], shatter: [11, -18], poof: [0, -22],
   collect: [0, -31], heal: [0, -20], smite: [-1, -12], splash: [-3, -7], confetti: [2, -31],
+  mana: [1, -35], bigboom: [3, -46], nova: [-2, -6], wind: [-1, -35], healaoe: [3, -5], grasp: [-1, -15], blessing: [0, -34], pillar: [1, -106],
 };
 
 /**
