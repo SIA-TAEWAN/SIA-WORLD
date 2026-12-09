@@ -1020,8 +1020,9 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
   // 판은 기기에서 먼저 진행한다 (lib/solo-play.ts): 혼자 하는 판(사람 1명 + AI)은 서버 응답을 기다리지 않고 바로 두고 AI 는 내 차례의 연출이 다 끝난 뒤에 두며,
   // 사람 둘인 판은 내 행동을 바로 적용해 방 채널로 알리고 서버(심판)에는 뒤에서 차례로 보낸다
   local: soloPlay(matgo, {
-    // 낸 패 → 뒤집은 패 → 먹기까지의 연출 계획이 끝날 때까지
-    busyLeft: () => animLeft(),
+    // 낸 패 → 뒤집은 패 → 먹기까지의 연출 계획이 끝날 때까지.
+    // 판 시작에는 패 나눠 주기(와 손패 정렬)가 끝날 때까지도: 내 화면에 패가 다 깔리기 전에 AI · 상대의 첫 수가 들어오지 않게
+    busyLeft: () => Math.max(animLeft(), dealLeft()),
     onJump: (pub, round, roomId) => {
       const events = (pub as unknown as MatgoPublic).events ?? [];
       planSkip = { key: `${roomId}:${round}`, id: Math.max(0, ...events.map((e) => e.id)) };
@@ -1130,15 +1131,17 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     }
     const noMoveYet = !p.turnCards && allCaptured(op).length + allCaptured(mp).length === 0 && !(p.events ?? []).some((e) => e.t === 'play' || e.t === 'flip');
     const dealing = noMoveYet || (dealFresh && performance.now() - dealStartAt < 1200);
-    // 상대의 첫 수는 패를 다 나눠 준 뒤에 보여 준다 (한 번만 늦춘다)
-    if (dealing && !noMoveYet && plan.size && planDelayedFor !== dealKeyNow) {
+    // 상대의 첫 수는 패를 다 나눠 준 뒤에 보여 준다 (한 번만 늦춘다).
+    // 나눠 주는 도중에 도착한 수도 (상대 기기가 먼저 시작했다 · 서버가 공개한 상태로 따라간다) 남은 나눠 주기 시간만큼 늦춘다
+    const dealRest = dealFresh ? dealStartAt + DEAL_MS - performance.now() : 0;
+    if (dealRest > 0 && !noMoveYet && plan.size && planDelayedFor !== dealKeyNow) {
       planDelayedFor = dealKeyNow;
       for (const pl of plan.values()) {
-        pl.startAt += DEAL_MS;
-        if (pl.captureAt !== null) pl.captureAt += DEAL_MS;
+        pl.startAt += dealRest;
+        if (pl.captureAt !== null) pl.captureAt += dealRest;
       }
-      for (const [k, v] of eventBase) eventBase.set(k, v + DEAL_MS);
-      for (const a of planActors) a.at += DEAL_MS;
+      for (const [k, v] of eventBase) eventBase.set(k, v + dealRest);
+      for (const a of planActors) a.at += dealRest;
     }
 
     const DEAL_GAP = 90;
