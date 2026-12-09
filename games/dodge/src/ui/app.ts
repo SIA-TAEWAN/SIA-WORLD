@@ -558,7 +558,8 @@ export function startApp(ctx: AppCtx) {
     if (room !== r || view) return;
     const side: 0 | 1 = s.host.id === ctx.me.id ? 0 : 1;
     r.update({ busy: true, ready: false });
-    if (!ctx.local) void api.pvpBegin(r.code, s.n, s.host.id, s.guest.id);
+    let closed = false; // 게임이 닫혀 있으면 서버가 이 경기를 기록하지 않는다
+    if (!ctx.local) void api.pvpBegin(r.code, s.n, s.host.id, s.guest.id).then((b) => { closed = b === 'closed'; });
     syncList();
     const setup = pvpSetup(s.seed, { team: s.host.team, name: s.host.name }, { team: s.guest.team, name: s.guest.name }, opt.cutin);
     closePop();
@@ -592,7 +593,12 @@ export function startApp(ctx: AppCtx) {
           if (!res) note = '결과를 보내지 못했어요';
           else if (res.status === 'done') note = `대전 점수 ${res.rating}점 (${res.delta >= 0 ? '+' : ''}${res.delta}) · ${res.wins}승 ${res.losses}패`;
           else if (res.status === 'void') note = '두 기기의 결과가 달라서 기록하지 않았어요';
-          else note = '상대 결과를 기다리는 중 — 곧 반영돼요';
+          else if (closed) note = '게임이 닫혀 있어 기록하지 않아요';
+          else {
+            note = '상대 결과를 기다리는 중 — 2분쯤 뒤 반영돼요';
+            // 상대가 보고 없이 나간 경기는 첫 보고 120초 뒤에 정리된다 — 그때 한 번 정리를 부르고 점수를 다시 읽는다
+            setTimeout(() => void api.pvpSettle().then(() => refresh()), 125_000);
+          }
         } catch { note = '결과를 보내지 못했어요'; }
         reporting = false;
         paintRoom();
