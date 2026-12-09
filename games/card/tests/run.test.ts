@@ -143,14 +143,14 @@ describe('칸', () => {
     if (br && br.k === 'bossRelic') expect(br.options.some((id) => run.relics.includes(id))).toBe(true);
   });
 
-  it('쉼터: 체력 30% 회복 또는 카드 1장 강화 (둘 중 하나)', () => {
+  it('쉼터: 체력 35% 회복 또는 카드 1장 강화 (둘 중 하나)', () => {
     let tried = 0;
     for (let seed = 1; seed < 40 && tried < 3; seed++) {
       const run = newRun({ seed, hero: 'tiger' });
       if (!walkTo(run, 'rest')) continue;
       tried++;
       run.hp = 20;
-      expect(restHeal(run)).toBe(Math.floor(run.maxHp * 0.3));
+      expect(restHeal(run)).toBe(Math.floor(run.maxHp * 0.35));
       const up = run.deck.find((c) => !c.up)!;
       expect(apply(run, { t: 'upgrade', uids: [up.uid] }).ok).toBe(true);
       expect(up.up).toBe(true);

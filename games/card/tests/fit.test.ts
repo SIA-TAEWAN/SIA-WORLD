@@ -15,7 +15,7 @@ describe('카드 설명 맞추기', () => {
     for (const l of wrapLines('이번 턴 뽑은 카드 1장당 모든 적 피해 2', 8)) expect(textEm(l)).toBeLessThanOrEqual(8);
   });
 
-  it('카드 86장 + 강화 모두 전투 카드·HTML 카드 설명 칸에 들어간다', () => {
+  it('카드 87장 + 강화 모두 전투 카드·HTML 카드 설명 칸에 들어간다', () => {
     const sizes: number[] = [];
     for (const c of CARDS) {
       for (const up of [false, true]) {

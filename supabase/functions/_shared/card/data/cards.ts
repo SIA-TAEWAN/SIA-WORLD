@@ -1,7 +1,7 @@
 /**
  * 카드 데이터 (games/card/src/data/cards.json 과 같은 내용 — `npm run json` 이 만들고 tests/data.test.ts 가 같은지 본다).
  * 값은 PRD 사용자 스펙 그대로. 강화(up) 값은 스펙의 '수치 30~50% 상승 또는 기력-1' 안에서 정한 것.
- * 카드 86장 = 기본 2 + 일반 28 + 고급 20 + 전설 10 + 영웅 전용 26장(13명 × 2), 그 밖에 내림카드 2장.
+ * 카드 87장 = 기본 2 + 일반 28 + 고급 21 + 전설 10 + 영웅 전용 26장(13명 × 2), 그 밖에 내림카드 2장.
  * 영웅 전용 카드 중 연산으로 설명을 못 만드는 것('무엇 1당' 피해 등)은 text/textUp 으로 적는다.
  */
 import type { CardDef } from '../types.ts';
@@ -62,6 +62,7 @@ export const CARDS: CardDef[] = [
   { id: 'viperPath', name: '독사의 길', kind: 'power', rarity: 'uncommon', cost: 1, target: 'none', ops: [{ op: 'power', id: 'poisonUp', n: 1 }], up: { cost: 0 }, art: 'ic-w-spear-6' },
   { id: 'swiftBody', name: '날랜 몸', kind: 'power', rarity: 'uncommon', cost: 2, target: 'none', ops: [{ op: 'power', id: 'drawUp', n: 1 }], up: { cost: 1 }, art: 'ic-acc-speed' },
   { id: 'guardian', name: '수호신', kind: 'power', rarity: 'uncommon', cost: 2, target: 'none', ops: [{ op: 'power', id: 'guard', n: 3 }], up: { ops: [{ op: 'power', id: 'guard', n: 4 }] }, art: 'ic-star' },
+  { id: 'cleanWater', name: '정화수', kind: 'skill', rarity: 'uncommon', cost: 1, target: 'none', ops: [{ op: 'cleanse' }, { op: 'draw', n: 1 }], up: { cost: 0 }, art: 'ic-acc-potion' },
 
   // ---------- 전설 ----------
   { id: 'diamond', name: '금강', kind: 'def', rarity: 'legend', cost: 2, target: 'none', ops: [{ op: 'block', n: 30 }], exhaust: true, up: { ops: [{ op: 'block', n: 42 }] }, art: 'ic-w-fan-11' },

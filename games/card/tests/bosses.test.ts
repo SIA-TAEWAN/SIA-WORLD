@@ -38,7 +38,7 @@ describe('보스 데이터', () => {
   it('지역마다 보스 3마리, 체력은 스펙 값에서 밸런스로 바꾼 값(PROGRESS 바꾼 값 표, 11-26 확정), 2단계가 있다', () => {
     const hp: Record<string, number> = {
       gumiho: 130, jangsanbeom: 165, centipede: 135, bigDokkaebi: 150, bulgasal: 210, gangcheori: 190,
-      guardCaptain: 255, dueoksini: 265, imugi: 300, reaper: 330, yagwanggwi: 400, yeomra: 330, final: 450,
+      guardCaptain: 255, dueoksini: 250, imugi: 300, reaper: 330, yagwanggwi: 400, yeomra: 330, final: 450,
     };
     for (const r of REGIONS.filter((x) => !x.hidden)) {
       expect(r.bosses).toHaveLength(3);

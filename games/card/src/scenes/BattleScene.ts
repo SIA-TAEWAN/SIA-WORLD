@@ -735,7 +735,7 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * 카드 설명: 칸(DESC_BOX.canvas)에 맞는 크기로 줄을 나눠 쓰고(ui/fit.ts), 실제로 그린 크기가 넘치면 더 줄인다.
-   * 개발 확인: ?local=1 전투에서 window.__cardFit() — 카드 86장(+강화) 중 넘치는 것 목록.
+   * 개발 확인: ?local=1 전투에서 window.__cardFit() — 카드 87장(+강화) 중 넘치는 것 목록.
    */
   private descText(text: string, y: number): Phaser.GameObjects.Text {
     const box = DESC_BOX.canvas;

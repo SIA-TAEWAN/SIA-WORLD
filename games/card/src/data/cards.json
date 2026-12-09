@@ -1326,6 +1326,27 @@
     "art": "ic-star"
   },
   {
+    "id": "cleanWater",
+    "name": "정화수",
+    "kind": "skill",
+    "rarity": "uncommon",
+    "cost": 1,
+    "target": "none",
+    "ops": [
+      {
+        "op": "cleanse"
+      },
+      {
+        "op": "draw",
+        "n": 1
+      }
+    ],
+    "up": {
+      "cost": 0
+    },
+    "art": "ic-acc-potion"
+  },
+  {
     "id": "diamond",
     "name": "금강",
     "kind": "def",

@@ -162,9 +162,9 @@ describe('고급 부적', () => {
     expect(restUpgrades(run)).toBe(1);
     gainRelic(run, 'smithHammer');
     expect(restUpgrades(run)).toBe(2);
-    expect(restHeal(run)).toBe(27);
+    expect(restHeal(run)).toBe(31);
     gainRelic(run, 'wildGinseng');
-    expect(restHeal(run)).toBe(42);
+    expect(restHeal(run)).toBe(46);
     gainRelic(run, 'dragonPearl');
     expect(restHeal(run)).toBe(0);
   });

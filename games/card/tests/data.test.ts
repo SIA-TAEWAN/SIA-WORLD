@@ -18,10 +18,10 @@ describe('데이터', () => {
     }
   });
 
-  it('카드 86장 = 기본 2 · 일반 28 · 고급 20 · 전설 10 · 영웅 전용 26 (+ 내림카드 2)', () => {
+  it('카드 87장 = 기본 2 · 일반 28 · 고급 21 · 전설 10 · 영웅 전용 26 (+ 내림카드 2)', () => {
     const count = (r: string) => CARDS.filter((c) => c.rarity === r).length;
-    expect([count('basic'), count('common'), count('uncommon'), count('legend'), count('hero') + count('hero2')]).toEqual([2, 28, 20, 10, 26]);
-    expect(CARDS.filter((c) => c.rarity !== 'curse')).toHaveLength(86);
+    expect([count('basic'), count('common'), count('uncommon'), count('legend'), count('hero') + count('hero2')]).toEqual([2, 28, 21, 10, 26]);
+    expect(CARDS.filter((c) => c.rarity !== 'curse')).toHaveLength(87);
     expect(count('curse')).toBe(2);
   });
 
