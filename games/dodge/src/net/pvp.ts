@@ -17,7 +17,7 @@ export interface RoomInfo { code: string; title: string; host: string; count: nu
  * 판본이 다른 두 기기(배포 전에 열어 둔 탭)는 서로 그림이 어긋나고 결과 보고가 달라지므로 같이 시작하지 않는다.
  * 2 = 2026-12-08 한 방 탈락 · 코트 780×234 · 던지기/받기 한 버튼 (판본 표시가 없는 옛 기기 = 1)
  */
-export const NET_V = 4;
+export const NET_V = 5;
 export interface RoomMeta { id: string; name: string; at: number; team: string[]; ready: boolean; busy: boolean; v?: number }
 export interface StartMsg { t: 'start'; v?: number; n: number; seed: number; host: { id: string; name: string; team: string[] }; guest: { id: string; name: string; team: string[] } }
 
@@ -41,7 +41,7 @@ export function roomsFrom(members: readonly Member<LobbyMeta>[]): RoomInfo[] {
   const rooms: RoomInfo[] = [];
   for (const [code, list] of by) {
     list.sort((a, b) => (Number(a.meta.at) || 0) - (Number(b.meta.at) || 0) || (a.key < b.key ? -1 : 1));
-    const host = list[0].meta;
+    const host = (list.find((m) => cleanTitle(m.meta.title)) ?? list[0]).meta; // 손님이 방장과 같은 at 를 올려도 방장이 정한 제목을 쓴다
     const name = String(host.name ?? '').slice(0, 12) || '이름 없음';
     const busy = list.some((m) => m.meta.busy === true);
     const count = Math.min(2, list.length);
@@ -110,6 +110,9 @@ export class Room {
   private msgFns = new Set<(m: NetMsg) => void>();
   private startFns = new Set<(s: StartMsg) => void>();
   private lastStart = 0;
+  private pair: string[] = [];
+  private sent = '';
+  private trackT: ReturnType<typeof setTimeout> | null = null;
   title = '';
 
   constructor(private local: boolean, readonly code: string, me: Me, team: string[]) {
@@ -119,22 +122,29 @@ export class Room {
   async join() {
     const ch = await makeChannel<RoomMeta>(this.local, `dodge-room:${this.code}`, this.meta.id);
     ch.onPresence((list) => {
-      this.members = list.filter((m) => m.meta && typeof m.meta.id === 'string').sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
+      const all = list.filter((m) => m.meta && typeof m.meta.id === 'string').sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
+      // 이미 둘이 정해진 방: 그 둘이 남아 있는 동안은 앞자리 (기기 시계가 이른 셋째가 들어와도 밀려나지 않는다)
+      const kept = this.pair.length === 2 && this.pair.every((id) => all.some((m) => m.meta.id === id));
+      this.members = kept ? [...all.filter((m) => this.pair.includes(m.meta.id)), ...all.filter((m) => !this.pair.includes(m.meta.id))] : all;
+      if (!kept) this.pair = all.length === 2 ? all.map((m) => m.meta.id) : [];
       this.emit();
       this.maybeStart();
     });
     ch.onMessage((msg) => {
       if (msg.t === 'start') {
         const s = msg as unknown as StartMsg;
-        if (s.guest?.id !== this.meta.id || s.n === this.lastStart || s.v !== NET_V) return; // 판본이 다른 방장(옛 탭)의 시작은 받지 않는다
+        if (s.guest?.id !== this.meta.id || s.n === this.lastStart || s.v !== NET_V || this.players[0]?.id !== s.host?.id) return; // 내 방장이 아닌 사람의 시작도 // 판본이 다른 방장(옛 탭)의 시작은 받지 않는다
         this.lastStart = s.n;
         this.startFns.forEach((f) => f(s));
         return;
       }
       this.msgFns.forEach((f) => f(msg));
     });
+    const joined = JSON.stringify(this.meta);
     await ch.join(this.meta);
+    this.sent = joined;
     this.ch = ch;
+    this.track(); // 들어가는 동안 바뀐 것 (준비 등)
   }
 
   /** 들어온 차례 (0 = 방장) */
@@ -155,7 +165,7 @@ export class Room {
 
   update(part: Partial<RoomMeta>) {
     this.meta = { ...this.meta, ...part };
-    void this.ch?.track(this.meta).catch(() => undefined);
+    this.track();
     this.emit();
     this.maybeStart();
   }
@@ -171,11 +181,22 @@ export class Room {
       host: { id: this.meta.id, name: this.meta.name, team: this.meta.team }, guest: { id: guest.id, name: guest.name, team: guest.team },
     };
     this.meta = { ...this.meta, busy: true, ready: false };
-    void this.ch?.track(this.meta).catch(() => undefined);
+    this.track();
     for (const ms of [0, 300, 900]) setTimeout(() => this.ch?.send(msg as unknown as NetMsg), ms);
     this.startFns.forEach((f) => f(msg));
   }
 
+  /** presence 알림을 0.4초에 한 번으로 묶고, 같은 내용은 다시 보내지 않는다 (자주 부르면 서버가 채널을 닫는다) */
+  private track() {
+    if (this.trackT) return;
+    this.trackT = setTimeout(() => {
+      this.trackT = null;
+      const now = JSON.stringify(this.meta);
+      if (!this.ch || now === this.sent) return; // 들어가는 중이면 join 뒤에 다시 보낸다
+      this.sent = now;
+      void this.ch?.track(this.meta).catch(() => { this.sent = ''; });
+    }, 400);
+  }
   send(msg: NetMsg) { this.ch?.send(msg); }
   onMsg(fn: (m: NetMsg) => void) {
     this.msgFns.add(fn);
@@ -193,6 +214,7 @@ export class Room {
   async leave() {
     const ch = this.ch;
     this.ch = null;
+    if (this.trackT) clearTimeout(this.trackT);
     this.fns.clear();
     this.msgFns.clear();
     this.startFns.clear();

@@ -139,6 +139,17 @@ async function invoke(body) {
 
 export const startRound = (roomId) => invoke({ roomId, action: 'start' });
 /**
+ * 방에 들어왔을 때 game-action 함수를 미리 깨워 둔다: 한동안 쓰지 않은 함수는 첫 요청에서 켜지는 데 0.5초쯤 걸려
+ * 첫 판은 레디를 누른 뒤 패가 늦게 나온다. 내용 없는 OPTIONS 요청이라 로그인 정보도 보내지 않고 아무것도 바꾸지 않는다.
+ */
+export function warmUp() {
+  try {
+    void fetch(`${SUPABASE_URL}/functions/v1/game-action`, { method: 'OPTIONS' }).catch(() => undefined);
+  } catch {
+    /* 못 깨워도 그만 */
+  }
+}
+/**
  * 게임 행동 (payload 모양은 게임마다 다르다).
  * n: 기기에서 먼저 진행하는 화면(맞고)이 보내는 진행 수 — 서버 상태와 다르면 409 'out of sync' (중복·순서 뒤바뀜 방지)
  */

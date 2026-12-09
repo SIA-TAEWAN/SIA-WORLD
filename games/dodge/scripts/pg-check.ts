@@ -311,8 +311,17 @@ ok(s?.pvpRank === pr.findIndex((x) => x.nickname === 'dodgeb') + 1 && s.pvpLosse
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:dodge'`);
 ok(err(await start(a, 'easy', 1), 'game closed'), '닫히면 시작 못 함');
 ok(!(await report(a, 'room9', 1, a, b, a, 'normal')).error, '닫혀도 이미 시작한 경기의 보고는 받음 (begin 만 막음)');
+ok(err(await begin(a, 'room9', 1, a, b), 'game closed'), '닫히면 대전 시작 알림도 막힘');
+p = (await report(b, 'room9', 1, a, b, a, 'normal')).ok;
+ok(p?.status === 'waiting' && (await db.query(`select count(*)::int n from public.sia_coin_logs where game = 'dodge' and ref = 'pvp:room9:1'`)).rows[0]['n'] === 0,
+  `닫힌 게임의 대전은 두 보고가 맞아도 정산하지 않음 ${JSON.stringify(p)}`);
 ok(!(await start(adm, 'easy', 1)).error, '관리자는 닫혀도');
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:dodge'`);
+// 시작 알림이 빠졌어도 (통신 문제) 열린 게임에서는 두 보고가 시작 알림을 겸해 정산된다
+await report(a, 'room10', 1, a, b, a, 'normal');
+p = (await report(b, 'room10', 1, a, b, a, 'normal')).ok;
+ok(p?.status === 'done', `begin 없이 두 보고 → 정산 ${JSON.stringify(p)}`);
+ok(err(await call(a, 'select public.dodge_pvp_report($1, $2, $3, $4, $5, $6, $7, $8) r', ['room11', 1, a, b, a, 'normal', { big: 'x'.repeat(3000) }, TEAM]), 'bad score'), '너무 큰 score 거절');
 
 // ---- 주말 이벤트 · 캐릭터 게임 목록 ----
 ok((await db.query(`select plays from public._weekend_games() where id = 'dodge'`)).rows[0]?.['plays']?.[0] === 'dodge', '주말 이벤트 후보에 dodge');

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, YOKAI, playerDef, unlockedByWins } from '../src/game/data.ts';
-import { NO_PAD, areaOf, clampOutfield, createMatch, flightPos, giveBall, infieldX, step, specialNow, type Flight, type Match, type Pad } from '../src/game/sim.ts';
+import { AI_LEVEL, CHARS, CHAR_IDS, COURT, LEAGUE, STEP_TICKS, TEAM_HOLD_LIMIT, YOKAI, ZODIAC_IDS, playerDef, unlockedByWins, type AiSkill } from '../src/game/data.ts';
+import { NO_PAD, areaOf, clampOutfield, createMatch, flightPos, giveBall, hittable, infieldX, step, specialNow, zoneClamp, type Flight, type Match, type Pad } from '../src/game/sim.ts';
+import { pvpSetup } from '../src/game/setup.ts';
 import { leagueSetup } from '../src/game/setup.ts';
 
 const team = ['rat', 'ox', 'tiger', 'rabbit'];
@@ -256,6 +257,157 @@ describe('경기', () => {
       if (ev.some((e) => e.k === 'catch')) caught = true;
     }
     expect(caught).toBe(true);
+  });
+});
+
+describe('오래 돌려 보기 (AI 끼리)', () => {
+  it('공이 10초 넘게 안 줍히는 일 · 맞을 수 없는 선수에게 던지기 · NaN · 구역 밖 선수가 없다', () => {
+    let seed = 3;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    const pick = () => [...ZODIAC_IDS].sort(() => rnd() - 0.5).slice(0, 4);
+    let throws = 0;
+    const bad: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const lv = (['easy', 'normal', 'hard'] as const)[i % 3];
+      const s = pvpSetup(700 + i, { team: pick(), name: 'a' }, { team: pick(), name: 'b' }, 'off');
+      s.human = [false, false];
+      s.teams[0].skill = s.teams[1].skill = AI_LEVEL[lv];
+      const m = createMatch(s);
+      let loose = 0;
+      while (!m.over && m.tick < 60 * 300) {
+        const ev = step(m, [null, null]);
+        for (const e of ev) if (e.k === 'throw') {
+          throws++;
+          if (!hittable(m.p[m.ball.fly!.target])) bad.push(`판 ${i} 틱 ${m.tick}: 맞을 수 없는 목표`);
+        }
+        loose = m.ball.mode === 'loose' ? loose + 1 : 0;
+        if (loose === 600) bad.push(`판 ${i} 틱 ${m.tick}: 공 (${m.ball.x}, ${m.ball.y}) 10초`);
+        for (const q of m.p) {
+          if (!Number.isFinite(q.x + q.y + q.z + m.ball.x + m.ball.y + m.ball.z)) bad.push(`판 ${i} 틱 ${m.tick}: NaN`);
+          if (q.st === 'out' || q.enter > 0) continue;
+          const [cx, cy] = zoneClamp(q, q.x, q.y);
+          if (Math.abs(cx - q.x) + Math.abs(cy - q.y) > 1) bad.push(`판 ${i} 틱 ${m.tick}: 선수 ${q.i} 구역 밖`);
+        }
+        if (bad.length > 5) break;
+      }
+      if (!m.over) bad.push(`판 ${i}: 안 끝남`);
+    }
+    expect(bad).toEqual([]);
+    expect(throws).toBeGreaterThan(600);
+  });
+  it('코트 밖 가운데 선 옆에 멈춘 공도 외야 선수가 줍는다', () => {
+    for (const [x, y] of [[COURT.mid + 5, -3], [COURT.mid - 5, -3], [COURT.mid + 5, COURT.h + 3]]) {
+      const m = aiMatch(3);
+      m.kick = 0;
+      const b = m.ball;
+      Object.assign(b, { mode: 'loose', owner: -1, x, y, z: 0, vx: 0, vy: 0, vz: 0, fly: null, pass: null, live: false });
+      for (let t = 0; t < 600 && m.ball.mode === 'loose'; t++) step(m, [null, null]);
+      expect(m.ball.mode, `${x},${y}`).toBe('held');
+      expect(m.p[m.ball.owner].slot).toBe(3);
+    }
+  });
+});
+
+describe('필살 받기 (AI)', () => {
+  const catcher: AiSkill = { react: 6, catchSkill: 0.85, dodge: 0, special: 0, dash: 0, pass: 0, hold: 9999 };
+  const still: AiSkill = { react: 9999, catchSkill: 0, dodge: 0, special: 0, dash: 0, pass: 0, hold: 9999 };
+  /** id 선수의 필살 (jump = 점프 필살)을 받기 잘하는 뱀 팀에 n번 던져 받은 비율 */
+  function catchRate(id: string, jump: boolean, n: number): number {
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+    let caught = 0;
+    for (let k = 0; k < n; k++) {
+      const m = createMatch({ seed: 100 + k, teams: [{ members: [id, 'rat', 'rat', 'rat'], skill: still, name: 'a' }, { members: ['snake', 'snake', 'snake', 'snake'], skill: catcher, name: 'b' }], human: [true, false], cutin: 'off' });
+      m.kick = 0;
+      for (const q of m.p) {
+        if (q.team === 1 && q.slot < 3) { q.x = COURT.mid + 10 + rnd() * (COURT.w / 2 - 24); q.y = 12 + rnd() * (COURT.h - 24); }
+        Object.assign(m.ai[q.i], { regoal: 1e9, gx: q.x, gy: q.y });
+      }
+      const t = m.p[0];
+      t.x = 30 + rnd() * (COURT.mid - 50);
+      t.y = 12 + rnd() * (COURT.h - 24);
+      giveBall(m, 0);
+      if (jump) Object.assign(t, { jumpT: 16, jumpDash: true, z: 60, vz: 0.1, dashT: 40, st: 'dash', brake: 1 });
+      else t.counter = true;
+      step(m, [{ ...NO_PAD, throw: true }, null]);
+      for (let s = 0; s < 400 && m.ball.mode === 'fly'; s++) step(m, [NO_PAD, null]);
+      if (m.ball.mode === 'held' && m.p[m.ball.owner].team === 1) caught++;
+    }
+    return caught / n;
+  }
+  it('필살 모양마다 AI 가 받을 수 있다 (크거나 휘거나 도는 공도 곧은 공의 절반 이상)', () => {
+    const shots = new Map<string, [string, boolean]>();
+    for (const d of [...Object.values(CHARS), ...Object.values(YOKAI)]) {
+      if (!shots.has(d.stepShot.kind)) shots.set(d.stepShot.kind, [d.id, false]);
+      if (!shots.has(d.jumpShot.kind)) shots.set(d.jumpShot.kind, [d.id, true]);
+    }
+    const straight = catchRate('horse', false, 30);
+    expect(straight).toBeGreaterThan(0.5);
+    for (const [kind, [id, jump]] of shots) {
+      const r = catchRate(id, jump, 12);
+      expect(r, kind).toBeGreaterThan(0);
+      if (kind === 'grow' || kind === 'cannon' || kind === 'orbit') expect(r, kind).toBeGreaterThanOrEqual(straight / 2);
+    }
+  });
+});
+
+describe('규칙 구석', () => {
+  it('충격파로 쓰러진 선수도 맞으면 탈락한다', () => {
+    const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    const q = m.p[5];
+    for (const o of m.p) if (o.team === 1 && o.slot < 3 && o !== q) { o.x = COURT.w - 14; o.y = o.slot === 0 ? 14 : COURT.h - 14; }
+    q.x = COURT.mid + 150; q.y = COURT.h / 2;
+    q.st = 'down'; q.lock = 70;
+    const t = m.p[1];
+    t.x = COURT.mid - 60; t.y = COURT.h / 2;
+    giveBall(m, 1);
+    const ev = run(m, [{ ...NO_PAD, throw: true }, null], 120);
+    expect(ev.some((e) => e.k === 'out' && e.p === 5)).toBe(true);
+  });
+  it('패스만 돌리면 팀 소유 시간(15초)에 상대 공이 된다', () => {
+    const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    giveBall(m, 1);
+    const ev: ReturnType<typeof step> = [];
+    for (let i = 0; i < TEAM_HOLD_LIMIT + 200 && m.p[m.ball.owner]?.team !== 1; i++) {
+      const holding = m.ball.mode === 'held' && m.p[m.ball.owner].team === 0;
+      ev.push(...step(m, [holding && i % 60 === 59 ? { ...NO_PAD, pass: true } : NO_PAD, null]));
+    }
+    expect(ev.filter((e) => e.k === 'pass').length).toBeGreaterThan(5);
+    expect(ev.some((e) => e.k === 'whistle' && e.why === 'team')).toBe(true);
+    expect(m.p[m.ball.owner].team).toBe(1);
+  });
+  it('들어오는 외야 선수는 상대 코트 안을 지나지 않는다', () => {
+    let seen = 0;
+    for (const seed of [11, 12, 13, 14, 15, 16]) {
+      const m = aiMatch(seed);
+      m.kick = 0;
+      while (!m.over && m.tick < 20000) {
+        step(m, [null, null]);
+        for (const q of m.p) if (q.enter > 0) {
+          seen++;
+          const inside = q.y > 0 && q.y < COURT.h && (q.team === 0 ? q.x > COURT.mid && q.x < COURT.w : q.x < COURT.mid && q.x > 0);
+          expect(inside, `${seed} ${q.i} (${q.x}, ${q.y})`).toBe(false);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('벽에 막힌 달리기는 멈춘다', () => {
+    const s = leagueSetup('easy', 1, { seed: 5, myTeam: team });
+    const m = createMatch(s);
+    m.kick = 0;
+    giveBall(m, 5);
+    m.ai[5].poss = m.ball.poss; m.ai[5].plan = 'pass'; m.ai[5].wait = 999;
+    const q = m.p[m.ctrl[0]];
+    step(m, [{ ...NO_PAD, run: true, dx: -1 }, null]);
+    expect(q.dashT).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 120; i++) step(m, [NO_PAD, null]);
+    expect(q.dashT).toBe(-1);
+    expect(q.st).not.toBe('dash');
   });
 });
 
