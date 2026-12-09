@@ -254,5 +254,5 @@
 
 - 그림: `shared/images/pixelfx/<이름>.webp` — pixelfx (MIT, © Patch · Hugo Duprez, https://github.com/patch-gg/pixelfx, 라이선스 `shared/images/pixelfx/LICENSE.txt`) 의 효과를 `art/pixelfx/build.py` 로 구운 것. 원본 id 는 `shared/pixelfx-pack.js` 의 `src`.
 - 재생: `shared/pixelfx.js` (`src/scenes/PlayScene.ts`). 화면 그리기에만 쓰고 규칙 · 서버 검증과는 무관. 그림을 못 읽으면 효과만 빠지고 원래 코드 효과는 그대로.
-- 쓰는 곳: 휘두르기 `slash` (2타 이상 `cleave`, 올려치기는 비스듬히), 맞음 `hit` / 다운 · 빈틈 `crit`, 처치 `poof`, 사제의 언데드 없애기 · 레벨업 `smite`, 회복 `heal`, 줍기 `collect`, 함정 · 불붙음 `boom`, 번개 `bolt` (코드 효과 위에 겹침).
+- 쓰는 곳 (기본 · 콤보 공격의 휘두르기에는 쓰지 않는다 — 코드 칼 호 `drawSwing` 만, 주인 2026-12-09): 맞음 `hit` / 다운 · 빈틈 `crit`, 처치 `poof`, 사제의 언데드 없애기 · 레벨업 `smite`, 회복 `heal`, 줍기 `collect`, 함정 · 불붙음 `boom`, 번개 `bolt` (코드 효과 위에 겹침).
 - 마법 (2026-12-09, `src/scenes/spellFx.ts` — 가운데 그림만 pixelfx, 맞는 범위 고리 · 번쩍임 · 흔들림 · 날아가는 화살 · 불덩이 · 유성은 코드 그림. 그림을 못 읽으면 예전 코드 그림): 마법 화살 꽂힘 `mana`, 화염구 폭발 `bigboom` + 둘레 `boom`, 번개 `bolt` (맞은 요괴 · 화면 곳곳), 얼음 폭풍 `nova` (쓰는 사람 발밑) + 요괴마다 `frost`, 가속 `wind`, 대폭발 유성 `boom`, 치유 `healaoe`, 붙잡기 `grasp` (요괴 키에 맞춘 크기), 축복 `blessing`, 성스러운 일격 `pillar`. `status/haste` · `ice/freeze` 는 그림에 예시 캐릭터가 들어 있어 쓰지 않았다. 효과를 더할 때는 `python art/pixelfx/build.py <pixelfx 폴더> 이름,이름` (그 효과만 굽는다).
