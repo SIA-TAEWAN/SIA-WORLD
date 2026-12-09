@@ -589,7 +589,8 @@ export function startApp(ctx: AppCtx) {
         try {
           const reason = e.how === 'quit' ? 'forfeit' : e.how === 'left' ? 'left' : 'normal';
           const w = e.how === 'quit' ? otherId : e.how === 'left' || e.how === 'oppQuit' ? meId : winner;
-          const res = await api.pvpReport({ room: r.code, match: s.n, host: s.host.id, guest: s.guest.id, winner: w, reason, score: statsOf(e.m, side) as unknown as Record<string, number>, team: side === 0 ? s.host.team : s.guest.team });
+          // 답이 아예 안 오면 [준비] 가 계속 잠기므로 20초까지만 기다린다 (보고는 뒤에서 계속 간다)
+          const res = await Promise.race([api.pvpReport({ room: r.code, match: s.n, host: s.host.id, guest: s.guest.id, winner: w, reason, score: statsOf(e.m, side) as unknown as Record<string, number>, team: side === 0 ? s.host.team : s.guest.team }), new Promise<null>((ok) => setTimeout(() => ok(null), 20_000))]);
           if (!res) note = '결과를 보내지 못했어요';
           else if (res.status === 'done') note = `대전 점수 ${res.rating}점 (${res.delta >= 0 ? '+' : ''}${res.delta}) · ${res.wins}승 ${res.losses}패`;
           else if (res.status === 'void') note = '두 기기의 결과가 달라서 기록하지 않았어요';

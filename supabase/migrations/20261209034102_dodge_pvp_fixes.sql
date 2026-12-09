@@ -72,9 +72,9 @@ begin
     raise exception 'bad match';
   end if;
   if (select count(*) from public.profiles where id in (p_host, p_guest)) <> 2 then raise exception 'bad match'; end if;
-  -- 끝나지 않은 경기 줄을 한 사람이 끝없이 만들지 못하게 (상대의 정리가 느려진다)
+  -- 끝나지 않은 경기 줄을 한 사람이 끝없이 만들지 못하게 (상대의 정리가 느려진다). 내가 시작을 알린 줄만 센다 — 남이 내 이름으로 만든 줄로 나를 막지 못하게
   if not exists (select 1 from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest)
-     and (select count(*) from public.dodge_pvp where (host = me or guest = me) and status = 'waiting') >= 20 then
+     and (select count(*) from public.dodge_pvp where ((host = me and begun_host) or (guest = me and begun_guest)) and status = 'waiting') >= 20 then
     raise exception 'too many matches';
   end if;
   insert into public.dodge_pvp (room, match, host, guest) values (p_room, p_match, p_host, p_guest) on conflict do nothing;
@@ -113,13 +113,15 @@ begin
   perform public._dodge_row(me);
   col := case when me = p_host then 'host' else 'guest' end;
 
-  -- 끝나지 않은 경기 줄을 한 사람이 끝없이 만들지 못하게 (상대의 정리가 느려진다)
+  -- 끝나지 않은 경기 줄을 한 사람이 끝없이 만들지 못하게 (상대의 정리가 느려진다). 내가 시작을 알린 줄만 센다 — 남이 내 이름으로 만든 줄로 나를 막지 못하게
   if not exists (select 1 from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest)
-     and (select count(*) from public.dodge_pvp where (host = me or guest = me) and status = 'waiting') >= 20 then
+     and (select count(*) from public.dodge_pvp where ((host = me and begun_host) or (guest = me and begun_guest)) and status = 'waiting') >= 20 then
     raise exception 'too many matches';
   end if;
   insert into public.dodge_pvp (room, match, host, guest) values (p_room, p_match, p_host, p_guest) on conflict do nothing;
   perform public._dodge_row(other);
+  perform 1 from public.dodge_profiles where user_id in (p_host, p_guest) order by user_id for update;
+  -- (잠그는 순서를 지킨다: 프로필 줄 다음에 경기 줄)
   -- 시작 알림(begin)이 통신 문제로 빠졌어도 게임이 열려 있으면 보고가 내 시작 알림을 겸한다 (닫힌 게임이면 그대로 둔다)
   begin
     perform public._require_open('dodge');
@@ -128,7 +130,6 @@ begin
   exception when raise_exception then
     null;
   end;
-  perform 1 from public.dodge_profiles where user_id in (p_host, p_guest) order by user_id for update;
   select * into m from public.dodge_pvp where room = p_room and match = p_match and host = p_host and guest = p_guest for update;
   if m.status = 'waiting' and (case when col = 'host' then m.report_host else m.report_guest end) is null then
     if col = 'host' then

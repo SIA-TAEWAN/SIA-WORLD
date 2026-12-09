@@ -377,7 +377,7 @@ describe('규칙 구석', () => {
       ev.push(...step(m, [holding && i % 60 === 59 ? { ...NO_PAD, pass: true } : NO_PAD, null]));
     }
     expect(ev.filter((e) => e.k === 'pass').length).toBeGreaterThan(5);
-    expect(ev.some((e) => e.k === 'whistle' && e.why === 'hold')).toBe(true);
+    expect(ev.some((e) => e.k === 'whistle' && e.why === 'team')).toBe(true);
     expect(m.p[m.ball.owner].team).toBe(1);
   });
   it('들어오는 외야 선수는 상대 코트 안을 지나지 않는다', () => {

@@ -22,7 +22,8 @@ function inkBox(im: HTMLImageElement) {
   const N = 64; // 줄여서 잰다 (오차 1/64 — 크기 맞추기에는 충분)
   const cv = document.createElement('canvas');
   cv.width = cv.height = N;
-  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  if (!g) { b = { x: 0, y: 0, w: im.width, h: im.height }; boxes.set(im, b); return b; } // 캔버스를 못 만들면 그림 전체로 (매 프레임 다시 시도하지 않게)
   g.drawImage(im, 0, 0, N, N);
   const d = g.getImageData(0, 0, N, N).data;
   let x0 = N, y0 = N, x1 = -1, y1 = -1;
@@ -182,9 +183,9 @@ export class Scene {
       } else if (e.k === 'revive') {
         const q = m.p[e.p];
         this.fx.push({ kind: 'text', x: q.x, y: q.y, z: 110, t: 0, life: 70, text: '되살아났다!', color: '#C9D1DD' });
-      } else if (e.k === 'whistle' && (e.why === 'foul' || e.why === 'hold')) {
+      } else if (e.k === 'whistle' && (e.why === 'foul' || e.why === 'hold' || e.why === 'team')) {
         const q = m.ball.owner >= 0 ? m.p[m.ball.owner] : null;
-        this.fx.push({ kind: 'text', x: q?.x ?? COURT.mid, y: q?.y ?? COURT.h / 2, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : '5초! 공 넘어감', color: '#FFFFFF' });
+        this.fx.push({ kind: 'text', x: q?.x ?? COURT.mid, y: q?.y ?? COURT.h / 2, z: 120, t: 0, life: 70, text: e.why === 'foul' ? '선 넘음! 공 넘어감' : e.why === 'hold' ? '5초! 공 넘어감' : '패스만 15초! 공 넘어감', color: '#FFFFFF' });
       }
     }
   }

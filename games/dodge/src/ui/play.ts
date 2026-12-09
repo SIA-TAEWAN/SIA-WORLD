@@ -243,7 +243,7 @@ export class MatchView {
     if (!this.hiddenAt) return false;
     const away = performance.now() - this.hiddenAt;
     this.hiddenAt = 0;
-    this.lastHeard = Math.max(this.lastHeard, performance.now() - LINK_WAIT); // 돌아온 순간 바로 '끊김'으로 치지 않게
+    this.lastHeard = performance.now(); // 돌아온 순간 바로 '끊김'으로 치지 않게
     if (this.o.mode === 'solo' || this.ended || away <= LINK_GIVEUP) return false;
     if (this.m.over) this.end(this.m.over.winner, 'normal');
     else this.end((1 - this.o.mySide) as 0 | 1, 'lost');

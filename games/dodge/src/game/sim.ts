@@ -196,7 +196,7 @@ export interface Match {
 }
 
 export type SimEvent =
-  | { k: 'whistle'; why: 'start' | 'end' | 'foul' | 'hold' }
+  | { k: 'whistle'; why: 'start' | 'end' | 'foul' | 'hold' | 'team' } // hold = 한 선수 5초 · team = 팀 15초
   | { k: 'throw'; p: number; shot: 'normal' | 'dash' | 'special' }
   | { k: 'special'; p: number; name: string; color: string; jump: boolean }
   | { k: 'pass'; p: number; to: number }
@@ -360,7 +360,7 @@ function nearestOf(m: Match, t: 0 | 1, x: number, y: number): Player {
 }
 
 /** 공을 상대에게 넘긴다 (반칙 · 시간 끌기) */
-function turnover(m: Match, from: 0 | 1, ev: SimEvent[], why: 'foul' | 'hold') {
+function turnover(m: Match, from: 0 | 1, ev: SimEvent[], why: 'foul' | 'hold' | 'team') {
   const holder = m.p[m.ball.owner];
   const to = nearestOf(m, (1 - from) as 0 | 1, holder?.x ?? COURT.mid, holder?.y ?? COURT.h / 2);
   giveBall(m, to.i);
@@ -923,7 +923,7 @@ function tickBall(m: Match, ev: SimEvent[]) {
     if (!m.over) {
       b.holdT++;
       b.teamT++;
-      if (b.holdT >= HOLD_LIMIT || b.teamT >= TEAM_HOLD_LIMIT) turnover(m, m.p[b.owner].team, ev, 'hold');
+      if (b.holdT >= HOLD_LIMIT || b.teamT >= TEAM_HOLD_LIMIT) turnover(m, m.p[b.owner].team, ev, b.holdT >= HOLD_LIMIT ? 'hold' : 'team');
     }
     return;
   }
@@ -1099,6 +1099,7 @@ function contact(m: Match, b: Ball, f: Flight, q: Player, ev: SimEvent[]) {
 
 /** 맞음 = 탈락 (한 방). 직접 맞음 · 폭발에 휩쓸림 모두 */
 function hit(m: Match, f: Flight, q: Player, dirX: number, ev: SimEvent[], direct: boolean) {
+  if (m.over) return; // 끝 휘슬 뒤에 날던 공은 아무도 탈락시키지 않는다 (결과표의 남은 선수 수가 바뀌지 않게)
   const by = m.p[f.thrower];
   q.catchT = 0;
   q.dashT = -1;

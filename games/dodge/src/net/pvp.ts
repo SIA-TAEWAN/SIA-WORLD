@@ -140,9 +140,11 @@ export class Room {
       }
       this.msgFns.forEach((f) => f(msg));
     });
+    const joined = JSON.stringify(this.meta);
     await ch.join(this.meta);
-    this.sent = JSON.stringify(this.meta);
+    this.sent = joined;
     this.ch = ch;
+    this.track(); // 들어가는 동안 바뀐 것 (준비 등)
   }
 
   /** 들어온 차례 (0 = 방장) */
@@ -190,7 +192,7 @@ export class Room {
     this.trackT = setTimeout(() => {
       this.trackT = null;
       const now = JSON.stringify(this.meta);
-      if (now === this.sent) return;
+      if (!this.ch || now === this.sent) return; // 들어가는 중이면 join 뒤에 다시 보낸다
       this.sent = now;
       void this.ch?.track(this.meta).catch(() => { this.sent = ''; });
     }, 400);
