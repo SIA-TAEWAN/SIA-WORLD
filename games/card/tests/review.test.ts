@@ -28,7 +28,7 @@ describe('요괴 차례 중 단계가 바뀌면 새 단계 첫 행동이 남는�
   it('수문장 대장: 행동 뒤 화상으로 2단계 → 다음 의도 = 병졸 부르기', () => {
     const { run, b, f } = fight('guardCaptain');
     f.st = { fire: 10 };
-    f.hp = 132; // 127.5 이하가 2단계 (체력 255)
+    f.hp = 126; // 121 이하가 2단계 (체력 242)
     const r = endEmpty(run, b, f, 'spear');
     expect(r.ok).toBe(true);
     expect(f.phase).toBe(2);
@@ -37,7 +37,7 @@ describe('요괴 차례 중 단계가 바뀌면 새 단계 첫 행동이 남는�
 
   it('염라대왕: 반격(지킴이)으로 행동 중 2단계 → 다음 의도 = 저승사자 부르기', () => {
     const { run, b, f } = fight('yeomra');
-    f.hp = 170; // 165 이하가 2단계 (체력 330)
+    f.hp = 162; // 157 이하가 2단계 (체력 314)
     hand(b, ['watchdog']);
     apply(run, { t: 'play', uid: 800 });
     endEmpty(run, b, f, 'judge');

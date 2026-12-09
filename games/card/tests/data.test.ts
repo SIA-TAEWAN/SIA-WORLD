@@ -27,7 +27,7 @@ describe('데이터', () => {
 
   it('고를 수 있는 영웅의 카드는 다 있다, 체력은 스펙 값 (6단계 밸런스로 바꾼 값 — PROGRESS.md 스펙에서 바꾼 값)', () => {
     const hp = Object.fromEntries(HEROES.map((h) => [h.id, h.hp]));
-    expect(hp).toEqual({ rat: 68, ox: 80, tiger: 80, rabbit: 74, dragon: 75, snake: 72, horse: 62, sheep: 64, monkey: 70, rooster: 70, dog: 62, pig: 90, cat: 70 });
+    expect(hp).toEqual({ rat: 71, ox: 84, tiger: 84, rabbit: 78, dragon: 79, snake: 76, horse: 65, sheep: 67, monkey: 74, rooster: 74, dog: 65, pig: 95, cat: 74 });
     for (const h of HEROES.filter((x) => x.ready)) for (const c of h.cards) expect(hasCard(c), c).toBe(true);
   });
 
