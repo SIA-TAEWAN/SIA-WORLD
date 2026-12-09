@@ -190,6 +190,8 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .pls{display:flex;align-items:center;gap:6px;flex:1}
 .hside.r .pls{flex-direction:row-reverse}
 .pl{position:relative;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--white);border:2px solid var(--ink);font-size:15px;line-height:1;transition:opacity .2s}
+.pl{overflow:hidden}
+.pl img{width:130%;height:130%;object-fit:contain;pointer-events:none}
 .pl.out{opacity:.4;filter:grayscale(1)}
 .pl.out::after{content:'✖';position:absolute;inset:0;display:grid;place-items:center;color:var(--lose);font-size:20px;-webkit-text-stroke:1px var(--ink)}
 .hmid{flex:none;background:rgba(255,248,232,.95);border:3px solid var(--ink);border-radius:14px;padding:0 12px;box-shadow:0 3px 0 var(--ink)}

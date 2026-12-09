@@ -73,6 +73,10 @@ export class Scene {
   private pfx = new PixelFx(pfxUrl);
   private pfxAt = (it: FxItem) => { const [x, y, f] = this.proj(it.x, it.y, it.z ?? 0); return [x, y, f]; };
   private pfxLast = 0;
+  /** 화면 시계 (60분의 1초 단위). 효과 수명 · 흔들림 · 깜빡임을 화면 주사율(90/120Hz)이 아니라 실제 시간으로 센다. 멈춤 동안은 서 있다 */
+  private clock = 0;
+  /** 손님이 컷인을 껐으면 그리지 않는다 (대전 컷인 길이는 방장 설정 — 멈추는 시간은 같다) */
+  hideCut = false;
   /** 날아가는 필살슛의 불꽃 꼬리 (pixelfx fireball, 공을 따라간다) */
   private flame: FxItem | null = null;
   /** 마지막 필살슛의 효과 (맞았을 때 무엇을 터뜨릴지) */
@@ -185,16 +189,20 @@ export class Scene {
     }
   }
 
-  draw(m: Match, frame: number) {
+  draw(m: Match, paused = false) {
     const c = this.ctx;
     if (!this.bg) this.bg = this.paintBg();
     const now = performance.now();
-    if (m.freeze === 0) this.pfx.update(this.pfxLast ? Math.min(0.1, (now - this.pfxLast) / 1000) : 0);
+    const dt = paused || !this.pfxLast ? 0 : Math.min(0.1, (now - this.pfxLast) / 1000);
     this.pfxLast = now;
+    const k = dt * 60;
+    this.clock += k;
+    const frame = this.clock;
+    if (m.freeze === 0) this.pfx.update(dt);
     c.save();
-    if (this.shake > 0 && m.freeze === 0) {
+    if (this.shake > 0 && m.freeze === 0 && !paused) {
       c.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
-      this.shake *= 0.85;
+      this.shake *= Math.pow(0.85, k);
       if (this.shake < 0.5) this.shake = 0;
     }
     c.drawImage(this.bg, 0, 0, this.W, this.H);
@@ -213,9 +221,9 @@ export class Scene {
     items.sort((a, d) => a.y - d.y);
     for (const it of items) it.draw();
     this.pfx.draw(c, this.pfxAt, (it) => it !== this.flame && !it.stop);
-    this.drawFx();
+    this.drawFx(k);
     c.restore();
-    if (m.cut) this.cutin(m);
+    if (m.cut && !this.hideCut) this.cutin(m);
   }
 
   // ---------------------------------------------------------------- 배경
@@ -391,7 +399,7 @@ export class Scene {
     const H = 90 * BODY_K * f; // 서 있는 키 (그림만 크게 — 맞는 범위는 sim.ts 그대로)
     let alpha = 1;
     if (q.st === 'out') alpha = Math.max(0, 1 - q.outT / 90);
-    if (q.st === 'down' && q.lock > 0 && frame % 8 < 3) alpha *= 0.7;
+    if (q.st === 'down' && q.lock > 0 && Math.floor(frame) % 8 < 3) alpha *= 0.7;
     c.save();
     c.globalAlpha = alpha;
     let rot = 0;
@@ -492,10 +500,6 @@ export class Scene {
     const c = this.ctx;
     const b = m.ball;
     const f = b.fly;
-    if (!ballVisible(b)) { this.trail.length = 0; this.stopFlame(); return; }
-    let r = BALL_R;
-    if (f?.kind === 'cannon') r = BALL_R * 1.55;
-    if (f?.kind === 'grow' && !f.free) r = BALL_R * (1 + 0.9 * Math.min(1, f.t / f.T));
     // 유성슛: 떨어질 자리 표시
     if (f?.kind === 'meteor' && !f.free) {
       const [mx, my, mf] = this.proj(f.tx, f.ty);
@@ -503,6 +507,10 @@ export class Scene {
       this.ctx.fillStyle = `rgba(255,77,109,${0.2 + 0.4 * Math.min(1, u)})`;
       this.ctx.beginPath(); this.ctx.ellipse(mx, my, 26 * mf, 10 * mf, 0, 0, Math.PI * 2); this.ctx.fill();
     }
+    if (!ballVisible(b)) { this.trail.length = 0; this.stopFlame(); return; }
+    let r = BALL_R;
+    if (f?.kind === 'cannon') r = BALL_R * 1.55;
+    if (f?.kind === 'grow' && !f.free) r = BALL_R * (1 + 0.9 * Math.min(1, f.t / f.T));
     if (f?.kind === 'pulse' && !f.free) r = BALL_R * (1 + 0.6 * Math.sin((f.t / f.T) * Math.PI * 6));
     const sp = f?.special;
     // 필살 꼬리
@@ -523,7 +531,7 @@ export class Scene {
       // 분신 · 연타: 가짜 공
       if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid' || f.kind === 'split')) {
         const u = f.t / f.T;
-        const ghosts = f.kind === 'rapid' ? [flightPos(f, Math.min(1, u + 0.07)), flightPos(f, Math.min(1, u + 0.14))] : [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l));
+        const ghosts = f.kind === 'rapid' ? [flightPos(f, Math.max(0, u - 0.07)), flightPos(f, Math.max(0, u - 0.14))] : [-1, 0, 1].filter((l) => l !== f.lane).map((l) => flightPos(f, u, l));
         for (const g of ghosts) this.ballAt(g[0], g[1], g[2], f.kind === 'rapid' ? BALL_R * 0.73 : r, sp.color, 0.85, frame);
       }
     } else { this.trail.length = 0; this.stopFlame(); }
@@ -586,9 +594,10 @@ export class Scene {
 
   // ---------------------------------------------------------------- 효과
 
-  private drawFx() {
+  private drawFx(k: number) {
     const c = this.ctx;
-    this.fx = this.fx.filter((e) => ++e.t < e.life);
+    for (const e of this.fx) e.t += k;
+    this.fx = this.fx.filter((e) => e.t < e.life);
     for (const e of this.fx) {
       const k = e.t / e.life;
       const [x, y, f] = this.proj(e.x, e.y, e.z + (e.kind === 'num' || e.kind === 'text' ? k * 40 : 0));
@@ -696,14 +705,15 @@ export class Scene {
     c.restore();
     // 기술 이름
     const tx = left ? this.W * 0.66 : this.W * 0.34;
-    const size = Math.min(72, this.W / Math.max(6, cut.name.length) * 0.9);
+    // 글자 가운데가 0.66W(또는 0.34W)라 쓸 수 있는 반쪽 폭은 0.34W — 처음 커지는 1.15배까지 넣어 화면 밖으로 안 나가게
+    const size = Math.min(72, (this.W * 0.6) / (cut.name.length + 1) / 1.15);
     c.font = `${Math.round(size)}px Jua, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.lineWidth = 8;
     c.strokeStyle = INK;
     c.lineJoin = 'round';
-    const scale = 1 + Math.max(0, 0.4 - k) * 1.5;
+    const scale = 1 + Math.max(0, 0.4 - k) * 0.375;
     c.save();
     c.translate(tx, cy);
     c.scale(scale, scale);

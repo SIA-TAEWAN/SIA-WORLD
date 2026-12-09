@@ -10,7 +10,7 @@ import { ApiError, friendly, type DodgeApi, type DodgeInfo, type FinishResult, t
 import { Room, RoomList, cleanRoomCode, newRoomCode, validRoomCode, type StartMsg } from '../net/pvp.ts';
 import { enterLandscape, type SoundModule } from '../net/world.ts';
 import { fullUrl, yokaiUrl } from '../assets.ts';
-import { MatchView, esc, type EndInfo } from './play.ts';
+import { MatchView, TOUCH_HINT, esc, type EndInfo } from './play.ts';
 
 export interface AppCtx {
   api: DodgeApi;
@@ -44,9 +44,28 @@ export function startApp(ctx: AppCtx) {
 
   const load = <T,>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v ?? d; } catch { return d; } };
   const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 없음 */ } };
-  const teams: string[][] = load('siadodge:teams', DEFAULT_TEAMS).slice(0, 3).map((t, i) => (Array.isArray(t) && t.length === 4 ? t : DEFAULT_TEAMS[i]));
+  // 저장된 값은 깨졌을 수 있다 — 모양이 다르면 기본값 (깨진 값으로 처음 화면이 죽으면 '연결하지 못했어요'만 계속 보인다)
+  const savedTeams = load<unknown>('siadodge:teams', DEFAULT_TEAMS);
+  const teams: string[][] = [0, 1, 2].map((i) => {
+    const t = Array.isArray(savedTeams) ? savedTeams[i] : null;
+    return Array.isArray(t) && t.length === 4 && t.every((c) => typeof c === 'string') ? t : [...DEFAULT_TEAMS[i]];
+  });
   let preset = Math.min(2, Math.max(0, Number(load('siadodge:preset', 0)) || 0));
-  const opt: Opts = { cutin: 'full', vibrate: true, run: true, size: 'm', lefty: false, practice: 'easy', level: 'easy', ...load<Partial<Opts>>('siadodge:opt', {}) };
+  const opt: Opts = { cutin: 'full', vibrate: true, run: true, size: 'm', lefty: false, practice: 'easy', level: 'easy' };
+  {
+    const raw = load<Record<string, unknown>>('siadodge:opt', {});
+    const pick = <K extends keyof Opts>(k: K, ok: readonly Opts[K][]) => {
+      const v = raw && typeof raw === 'object' ? raw[k] : undefined;
+      if (ok.includes(v as Opts[K])) opt[k] = v as Opts[K];
+    };
+    pick('cutin', ['full', 'short', 'off']);
+    pick('vibrate', [true, false]);
+    pick('run', [true, false]);
+    pick('size', ['s', 'm', 'l']);
+    pick('lefty', [true, false]);
+    pick('practice', LEVELS);
+    pick('level', LEVELS);
+  }
   const saveTeams = () => { save('siadodge:teams', teams); save('siadodge:preset', preset); };
   const saveOpt = () => { save('siadodge:opt', opt); applyOpt(); };
   function applyOpt() {
@@ -81,11 +100,17 @@ export function startApp(ctx: AppCtx) {
     if (toastT) clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove('on'), 2400);
   }
-  function pop(html: string) {
+  /** 지금 떠 있는 팝업 번호 — 늦게 온 서버 답이 다른 팝업을 덮어쓰지 않게 */
+  let popNo = 0;
+  function pop(html: string): number {
     $('pop').innerHTML = html;
     $('overlay').classList.remove('hidden');
+    return ++popNo;
   }
-  const closePop = () => $('overlay').classList.add('hidden');
+  const closePop = () => { popNo++; $('overlay').classList.add('hidden'); };
+  const popOpen = (no: number) => no === popNo && !$('overlay').classList.contains('hidden');
+  /** 메뉴 배경음 (결과 음악은 한 번만 나오고 끝나므로, 메뉴로 돌아갈 때 다시 튼다) */
+  const menuBgm = () => sound?.playBgm('common', 'main');
   const faceHtml = (id: string | null, pos = '', cls = '') => (id
     ? `<span class="face ${cls}"><img src="${picUrl(id)}" alt="${esc(nameOf(id))}" />${pos ? `<span class="pos">${pos}</span>` : ''}</span>`
     : `<span class="face empty ${cls}">?</span>`);
@@ -124,7 +149,7 @@ export function startApp(ctx: AppCtx) {
       <div class="optrow"><span>왼손잡이 (좌우 바꾸기)</span>${seg('lefty', [['false', '끔'], ['true', '켬']])}</div>
       <div class="optrow"><span>📳 진동</span>${seg('vibrate', [['true', '켬'], ['false', '끔']])}</div>
       <div class="popbtns"><button class="btn" id="oSound">🎵 소리 설정</button><button class="btn primary" id="oClose">닫기</button></div>
-      <p class="hint">PC: 방향키 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤</p>`);
+      <p class="hint">${matchMedia('(pointer: coarse)').matches ? TOUCH_HINT : 'PC: 방향키 · J 던지기/받기 · K 패스 · L 받기 · Space 점프 · Shift 달리기 · Esc 멈춤'}</p>`);
     for (const s of $('pop').querySelectorAll<HTMLElement>('.seg')) {
       s.onclick = (e) => {
         const b = (e.target as HTMLElement).closest('button');
@@ -270,13 +295,18 @@ export function startApp(ctx: AppCtx) {
     else if (tctx.kind === 'pvp') { show('pvp'); paintRoom(); }
     else { paintTitle(); show('title'); }
   };
-  $('teamGo').onclick = () => {
+  /** 경기를 여는 중 (서버 답 기다림) — 두 번 눌러 두 판이 시작되지 않게 */
+  let starting = false;
+  $('teamGo').onclick = async () => {
     const c = tctx;
     if (c.kind === 'edit') { paintTitle(); show('title'); return; }
     if (c.kind === 'pvp') { room?.update({ team: myTeam() }); show('pvp'); paintRoom(); return; }
+    if (starting || view) return;
     enterLandscape();
-    if (c.kind === 'league') void startLeague(c.level, c.stage);
-    else startPractice();
+    if (c.kind === 'practice') { startPractice(); return; }
+    starting = true;
+    $('teamGo').setAttribute('disabled', '');
+    try { await startLeague(c.level, c.stage); } finally { starting = false; $('teamGo').removeAttribute('disabled'); }
   };
 
   // ---------------------------------------------------------------- 경기 (리그 · 연습)
@@ -309,16 +339,18 @@ export function startApp(ctx: AppCtx) {
       quitText: '그만두면 이번 경기는 진 것으로 쳐요.',
       onEnd: async (e) => {
         if (e.how === 'quit') {
-          await api.forfeit(run.run);
           paintLeague();
           show('league');
+          await api.forfeit(run.run);
           return;
         }
         const won = e.winner === 0;
+        // 결과창은 바로, 기록 결과(해피코인 · 새 선수 · 다음 팀)는 서버 답이 오면 채운다
+        const no = resultPop(e, { kind: 'league', level, stage, res: 'wait' });
         const res = await api.leagueFinish(run.run, won, statsOf(e.m, 0));
         if (res?.recorded) info = { ...info, siaCoins: res.siaCoins, leagueWins: res.leagueWins };
         await refresh();
-        resultPop(e, { kind: 'league', level, stage, res });
+        if (popOpen(no)) resultPop(e, { kind: 'league', level, stage, res });
       },
     });
   }
@@ -341,25 +373,33 @@ export function startApp(ctx: AppCtx) {
     closePop();
     view = new MatchView({
       mode: 'solo', setup: p.setup, mySide: 0, arena: p.arena, boss: p.boss, sound, vibrate: opt.vibrate, quitText: p.quitText,
-      onEnd: (e) => { view = null; sound?.playBgm('common', e.winner === 0 ? 'win' : 'lose'); p.onEnd(e); },
+      onEnd: (e) => {
+        view = null;
+        if (e.how === 'quit') menuBgm(); // 그만두기는 결과 음악 없이
+        else sound?.playBgm('common', e.winner === 0 ? 'win' : 'lose');
+        p.onEnd(e);
+      },
     });
     if (ctx.local) (window as unknown as { __dodge: unknown }).__dodge = view;
   }
 
   const REASON: Record<string, string> = { rejected: '서버가 받지 않은 경기', 'bad stats': '기록이 이상해요', 'too old': '너무 오래된 경기', 'too fast': '너무 빨리 끝남', done: '이미 기록한 경기' };
-  type ResCtx = { kind: 'league'; level: Level; stage: number; res: FinishResult | null } | { kind: 'practice' } | { kind: 'pvp'; note: string };
-  function resultPop(e: EndInfo, rc: ResCtx, side: 0 | 1 = 0) {
+  /** res 'wait' = 아직 서버 답을 기다리는 중 */
+  type ResCtx = { kind: 'league'; level: Level; stage: number; res: FinishResult | null | 'wait' } | { kind: 'practice' } | { kind: 'pvp'; note: string };
+  function resultPop(e: EndInfo, rc: ResCtx, side: 0 | 1 = 0): number {
     const m = e.m;
     const won = e.winner === side;
     const draw = e.winner === -1;
     const mvp = mvpOf(m, side);
     const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.i % 4 === 3 ? (q.slot === 3 ? ' (외야)' : ' (외야→내야)') : q.slot === 3 ? ' (탈락→외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? (q.i % 4 === 3 ? '-' : '탈락') : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
-    const why = e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : '';
+    const why = e.how === 'lost' ? '오래 자리를 비워서 진 것으로 처리됐어요' : e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : '';
     const notes: string[] = [];
     let next = '';
+    let champ = false;
     if (rc.kind === 'league') {
       const r = rc.res;
-      if (!r) notes.push('<span>기록을 보내지 못했어요 — 다음에 다시 보낼게요</span>');
+      if (r === 'wait') notes.push('<span>기록하는 중…</span>');
+      else if (!r) notes.push(`<span>기록을 보내지 못했어요 — 다음에 다시 보낼게요${won && rc.stage < 8 ? ' (다음 팀은 기록이 들어간 뒤 열려요)' : ''}</span>`);
       else if (!r.recorded) notes.push(`<span>기록하지 않았어요 (${esc(REASON[r.reason ?? ''] ?? r.reason ?? '')})</span>`);
       else {
         if (r.gotCoin) notes.push('<span class="tag">🪙 해피코인 +1</span>');
@@ -367,19 +407,21 @@ export function startApp(ctx: AppCtx) {
         if (r.champion) notes.push(`<span class="tag">👑 ${LEVEL_NAME[rc.level]} 우승!</span>`);
         if (r.leagueRank) notes.push(`<span>리그 랭킹 ${r.leagueRank}위</span>`);
       }
-      if (won && rc.stage < 8) next = `<button class="btn primary" id="rNext">다음 팀 ▶</button>`;
+      // 다음 팀 · 우승은 서버가 기록한 승리일 때만
+      if (r && r !== 'wait' && r.recorded && won && rc.stage < 8) next = `<button class="btn primary" id="rNext">다음 팀 ▶</button>`;
+      champ = !!(r && r !== 'wait' && r.champion);
     } else if (rc.kind === 'pvp') notes.push(`<span>${esc(rc.note)}</span>`);
     else notes.push('<span>연습은 기록하지 않아요</span>');
-    const champ = rc.kind === 'league' && won && rc.stage === 8;
-    pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
+    const no = pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
       <p class="hint">${esc(why)}</p>
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
       <div class="popbtns">${next}<button class="btn ${next ? '' : 'primary'}" id="rAgain">${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button><button class="btn" id="rHome">메인으로</button></div></div>`);
     const nx = document.getElementById('rNext');
-    if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
+    if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
     $('rAgain').onclick = () => {
       closePop();
+      menuBgm();
       if (rc.kind === 'league') openTeam({ kind: 'league', level: rc.level, stage: rc.stage });
       else if (rc.kind === 'practice') openTeam({ kind: 'practice' });
       else { show('pvp'); paintRoom(); }
@@ -387,10 +429,11 @@ export function startApp(ctx: AppCtx) {
     $('rHome').onclick = () => {
       closePop();
       if (rc.kind === 'pvp') void leaveRoom();
-      sound?.playBgm('common', 'main');
+      menuBgm();
       paintTitle();
       show('title');
     };
+    return no;
   }
 
   // ---------------------------------------------------------------- 1:1 대전
@@ -489,13 +532,16 @@ export function startApp(ctx: AppCtx) {
       ? `<div class="panel pcard"><h3 data-nobrand>${i === 0 ? '👑 ' : ''}${esc(p.name)}${p.id === ctx.me.id ? ' (나)' : ''}</h3><div class="faces">${(p.team ?? []).map((c, k) => faceHtml(c, k === 3 ? '외' : '', k === 3 ? 'outf' : '')).join('')}</div><span class="state ${p.ready ? 'ok' : ''}">${p.busy ? '경기 중' : p.ready ? '준비 완료' : '준비 중…'}</span></div>`
       : '<div class="panel pcard empty">상대를 기다리는 중…<br/>🔗 링크를 보내 친구를 불러요</div>');
     $('rmCards').innerHTML = `${card(ps[0], 0)}<span class="vsmark">VS</span>${card(ps[1], 1)}`;
-    $('rmReady').textContent = r.meta.ready ? '준비 취소' : '준비';
+    $('rmReady').textContent = reporting ? '결과 보내는 중…' : r.meta.ready ? '준비 취소' : '준비';
+    $('rmReady').toggleAttribute('disabled', reporting);
     $('rmNote').textContent = r.otherVersion
       ? '두 기기의 게임 판이 달라요. 둘 다 새로고침한 뒤 다시 들어와 주세요'
       : `방 코드 ${r.code} · 둘 다 [준비]를 누르면 시작해요`;
   }
+  /** 대전 결과를 서버에 보내는 중 — 그동안 [준비]를 못 누른다 (새 경기 위에 지난 결과창이 뜨지 않게) */
+  let reporting = false;
   $('rmReady').onclick = () => {
-    if (!room) return;
+    if (!room || reporting || view) return;
     enterLandscape();
     room.update({ ready: !room.meta.ready, team: myTeam() });
   };
@@ -518,6 +564,7 @@ export function startApp(ctx: AppCtx) {
     closePop();
     view = new MatchView({
       mode: side === 0 ? 'host' : 'guest', setup, mySide: side, sound, vibrate: opt.vibrate, quitText: '',
+      hideCut: side === 1 && opt.cutin === 'off',
       net: { send: (msg) => r.send(msg), onMsg: (cb) => r.onMsg(cb) },
       onEnd: async (e) => {
         view = null;
@@ -528,10 +575,17 @@ export function startApp(ctx: AppCtx) {
         const meId = ctx.me.id;
         const otherId = side === 0 ? s.guest.id : s.host.id;
         const winner = e.winner === -1 ? null : e.winner === 0 ? s.host.id : s.guest.id;
+        show('pvp');
+        // 결과창은 바로, 서버 답은 오면 노트만 채운다
+        if (ctx.local) { paintRoom(); resultPop(e, { kind: 'pvp', note: '테스트 모드라 기록하지 않아요' }, side); return; }
+        if (!winner) { paintRoom(); resultPop(e, { kind: 'pvp', note: '무승부는 기록하지 않아요' }, side); return; }
+        // 오래 자리를 비워 진 경기는 보고하지 않는다 — 상대 기기가 'left' 로 보고한다
+        if (e.how === 'lost') { paintRoom(); resultPop(e, { kind: 'pvp', note: '결과는 상대 기기의 보고로 기록돼요' }, side); return; }
+        reporting = true;
+        paintRoom();
+        const no = resultPop(e, { kind: 'pvp', note: '결과를 보내는 중…' }, side);
         let note = '';
-        if (ctx.local) note = '테스트 모드라 기록하지 않아요';
-        else if (!winner) note = '무승부는 기록하지 않아요';
-        else {
+        try {
           const reason = e.how === 'quit' ? 'forfeit' : e.how === 'left' ? 'left' : 'normal';
           const w = e.how === 'quit' ? otherId : e.how === 'left' || e.how === 'oppQuit' ? meId : winner;
           const res = await api.pvpReport({ room: r.code, match: s.n, host: s.host.id, guest: s.guest.id, winner: w, reason, score: statsOf(e.m, side) as unknown as Record<string, number>, team: side === 0 ? s.host.team : s.guest.team });
@@ -539,11 +593,11 @@ export function startApp(ctx: AppCtx) {
           else if (res.status === 'done') note = `대전 점수 ${res.rating}점 (${res.delta >= 0 ? '+' : ''}${res.delta}) · ${res.wins}승 ${res.losses}패`;
           else if (res.status === 'void') note = '두 기기의 결과가 달라서 기록하지 않았어요';
           else note = '상대 결과를 기다리는 중 — 곧 반영돼요';
-          void refresh();
-        }
-        show('pvp');
+        } catch { note = '결과를 보내지 못했어요'; }
+        reporting = false;
         paintRoom();
-        resultPop(e, { kind: 'pvp', note }, side);
+        void refresh();
+        if (popOpen(no)) $('pop').querySelector('.notes')!.innerHTML = `<span>${esc(note)}</span>`;
       },
     });
   }
