@@ -94,16 +94,16 @@ describe('영웅의 젖음', () => {
     const { run, b, f } = fight('water', 'pig', 'battle');
     const dealt = (ev: { e: string; to?: unknown; n?: number; blocked?: number }[]) =>
       ev.filter((e) => e.e === 'hit' && e.to === 'hero').map((e) => (e.n ?? 0) + (e.blocked ?? 0));
-    // 1차례: 끌어당기기 9 + 젖음2 (맞은 뒤 걸림)
-    expect(dealt(endEmpty(run, b, f, 'drag').ev)).toEqual([9]);
+    // 1차례: 끌어당기기 8 + 젖음2 (맞은 뒤 걸림)
+    expect(dealt(endEmpty(run, b, f, 'drag').ev)).toEqual([8]);
     expect(b.st.wet).toBe(2);
-    // 2·3차례: 물보라 6×2 가 젖음으로 9×2
-    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([9, 9]);
+    // 2·3차례: 물보라 5×2 가 젖음으로 7×2 (7.5 내림)
+    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([7, 7]);
     expect(b.st.wet).toBe(1);
-    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([9, 9]);
+    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([7, 7]);
     expect(b.st.wet ?? 0).toBe(0);
     // 4차례: 젖음 끝
-    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([6, 6]);
+    expect(dealt(endEmpty(run, b, f, 'splash').ev)).toEqual([5, 5]);
   });
 });
 

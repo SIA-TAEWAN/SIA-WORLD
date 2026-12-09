@@ -32,8 +32,8 @@ export const MASTERY_ELITE_HP = 1.1;
 export const MASTERY_NORMAL_ATK = 1;
 /** 숙련 3: 상점 가격 배수 */
 export const MASTERY_SHOP = 1.15;
-/** 숙련 4: 쉼터 회복 (최대 체력 비율, 보통 30%) */
-export const REST_HEAL = 0.3;
+/** 숙련 4: 쉼터 회복 (최대 체력 비율, 보통 35%) */
+export const REST_HEAL = 0.35;
 export const MASTERY_REST_HEAL = 0.2;
 /** 숙련 5: 막 보스 체력 배수 */
 export const MASTERY_BOSS_HP = 1.1;

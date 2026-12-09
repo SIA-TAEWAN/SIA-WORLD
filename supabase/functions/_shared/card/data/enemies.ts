@@ -289,7 +289,7 @@ const BASE: EnemyDef[] = [
     art: 'e-guard',
     phase1: {
       moves: [
-        { id: 'thrust', name: '창 찌르기', intent: 'atk', ops: [{ op: 'dmg', n: 14 }] },
+        { id: 'thrust', name: '창 찌르기', intent: 'atk', ops: [{ op: 'dmg', n: 12 }] },
         { id: 'shield', name: '방패 세우기', intent: 'def', ops: [{ op: 'block', n: 12 }] },
         { id: 'shout', name: '호령', intent: 'buff', ops: [{ op: 'str', n: 2 }] },
       ],
@@ -317,8 +317,8 @@ const BASE: EnemyDef[] = [
     art: 'e-water',
     phase1: {
       moves: [
-        { id: 'drag', name: '끌어당기기', intent: 'atk', ops: [{ op: 'dmg', n: 9 }, { op: 'status', id: 'wet', n: 2 }] },
-        { id: 'splash', name: '물보라', intent: 'atk', ops: [{ op: 'dmg', n: 6, times: 2 }] },
+        { id: 'drag', name: '끌어당기기', intent: 'atk', ops: [{ op: 'dmg', n: 8 }, { op: 'status', id: 'wet', n: 2 }] },
+        { id: 'splash', name: '물보라', intent: 'atk', ops: [{ op: 'dmg', n: 5, times: 2 }] },
       ],
       ai: { type: 'cycle', order: ['drag', 'splash', 'splash'] },
     },
@@ -331,8 +331,8 @@ const BASE: EnemyDef[] = [
     phase1: {
       moves: [
         { id: 'mire', name: '진흙탕', intent: 'debuff', ops: [{ op: 'status', id: 'mud', n: 2 }, { op: 'block', n: 10 }] },
-        { id: 'quake', name: '땅 울림', intent: 'atk', ops: [{ op: 'dmg', n: 18 }] },
-        { id: 'whip', name: '수염 채찍', intent: 'atk', ops: [{ op: 'dmg', n: 6, times: 3 }] },
+        { id: 'quake', name: '땅 울림', intent: 'atk', ops: [{ op: 'dmg', n: 16 }] },
+        { id: 'whip', name: '수염 채찍', intent: 'atk', ops: [{ op: 'dmg', n: 5, times: 3 }] },
       ],
       ai: { type: 'cycle', order: ['mire', 'quake', 'whip'] },
     },
@@ -375,7 +375,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'dueoksini',
     name: '두억시니',
-    hp: [265, 265],
+    hp: [250, 250],
     art: 'b-dueoksini',
     boss: true,
     phase1: {
@@ -447,8 +447,8 @@ const BASE: EnemyDef[] = [
     art: 'e-ferryman',
     phase1: {
       moves: [
-        { id: 'river', name: '저승 물', intent: 'debuff', ops: [{ op: 'status', id: 'wet', n: 2 }, { op: 'status', id: 'poison', n: 3 }] },
-        { id: 'oar', name: '노 휘두르기', intent: 'atk', ops: [{ op: 'dmg', n: 10, times: 2 }] },
+        { id: 'river', name: '저승 물', intent: 'debuff', ops: [{ op: 'status', id: 'wet', n: 2 }, { op: 'status', id: 'poison', n: 2 }] },
+        { id: 'oar', name: '노 휘두르기', intent: 'atk', ops: [{ op: 'dmg', n: 8, times: 2 }] },
         { id: 'fare', name: '뱃삯 받기', intent: 'atk', ops: [{ op: 'discardNext', n: 1 }, { op: 'dmg', n: 12 }] },
       ],
       ai: { type: 'cycle', order: ['river', 'oar', 'fare'] },
