@@ -1,0 +1,51 @@
+---
+name: new-game
+description: SIA-WORLD(HAPPY WORLD)에 새 게임 패키지를 추가할 때 쓰는 체크리스트와 순서. "새 게임 추가", "games/<name> 만들어", PRD대로 새 게임 개발을 시작할 때 사용.
+argument-hint: <folder> <한글이름>
+---
+
+# 새 게임 추가 (games/$0)
+
+정답은 항상 루트 `CLAUDE.md`(특히 "Adding a game means", "Server rules for a new game", "Background music")다. 이 스킬은 순서와 빠뜨리기 쉬운 곳만 묶는다. 두 내용이 다르면 CLAUDE.md를 따른다.
+
+## 0. 먼저 읽기
+- `games/$0/PRD.md`가 있으면 읽는다. 없으면 사용자에게 사양을 묻는다.
+- 비슷한 기존 게임 하나를 모델로 고른다 (1인 기록형 → `games/block` + `block-finish` + `122_block.sql`, 상태 저장형 → `games/nyang` + `nyang-action`). 그 게임의 `games/<model>/CLAUDE.md`를 읽는다.
+- `DESIGN.md`와 `shared/theme.css` / `shared/theme.js`를 따른다. 화면 글은 모두 한국어.
+
+## 1. 서버 규칙 방식 고르기 (규칙은 한 번만 쓴다)
+- 기본: **끝에 재생** — 규칙은 `supabase/functions/_shared/$0/`(순수 TS, seeded `Rng`, `.ts` 확장자 import, `Math.sin` 등 대신 `dmath.ts`), Edge Function `$0-finish`, SQL은 `$0_start`(seed 저장)와 `$0_finish_verified`(`security definer`, `service_role`만) — 기록·랭킹·해피코인만.
+- 상태가 서버 시간에 따라 바뀌는 키우기류만 **`$0-action`** 방식.
+- SQL에 규칙을 복사하지 않는다. 규칙 버전 번호만 둔다.
+
+## 2. 패키지
+- `games/$0/` Vite + TS 패키지 (모델 게임의 `package.json`, `tsconfig.json`, `vite.config.ts`, `base: './'` 복사, 새 dev 포트는 기존 최대값 + 1).
+- `?local=1`로 로그인·Supabase 없이 돌아가게 한다.
+- 페이지에서 `requireLogin` 호출 (자동 닫힘 방문 기록).
+- `index.html`에 PWA head 블록 (`games/tank/index.html`에서 복사, 상대 경로 수정).
+- CSS 변수에 상대 `url(...)`을 넣지 않는다 (`new URL(rel, location.href).href`).
+- 규칙 vitest를 패키지 안에 둔다.
+- `games/$0/CLAUDE.md`에 게임 고유 내용(구조, 최신 마이그레이션 지도, 명령, dev URL 플래그)을 적는다.
+
+## 3. 마이그레이션
+- `node scripts/new-migration.mjs $0` 로만 만든다. 이미 푸시된 파일은 절대 고치지 않는다.
+- `game_open:$0` 행을 반드시 insert. 모든 start/join/resume RPC는 `_require_open('$0')`를 먼저 부른다.
+- 캐릭터 선택이 있으면 `_check_character`, `_character_games`, `_cat_progress_$0` 정의.
+- 판당 해피코인이 있으면 `_weekend_games()` 행 추가 검토. 미션·보상 테이블을 새로 만들면 `_ach_stats`와 `_mission_cleanup`에도 추가.
+
+## 4. 공용 파일에 등록
+- `shared/games.js`: 한 줄(id·이름·경로·이미지·`open`·`channels`·`tabs`·`plays`) + `GROUPS` 중 하나에 id.
+- `shared/ranking-dialog.js`: `TAB_INFO`, `SHOW`, `BOARDS`(`getOverallRanking`) 세 곳.
+- `.github/workflows/deploy.yml`: Edge Function이 있으면 `deploy_fn` 줄만 추가 (패키지는 자동으로 찾는다).
+- `e2e/tests/games.ts`: 첫 화면 → 실제 플레이까지 버튼 경로.
+- BGM: `shared/audio/bgm/$0/.gitkeep` + `shared/audio/bgm/README.md` 표에 행 추가.
+
+## 5. 확인
+- `node scripts/check-games.mjs` — 빠진 항목이 없을 때까지.
+- `cd games/$0 && npm test && npm run build`
+- `bash scripts/check-shared.sh`
+- 가능하면 E2E: 빌드 → `bash scripts/assemble-site.sh` → `cd e2e && npx playwright test -g <이름>`.
+
+## 6. 마무리 보고 (한국어)
+- BGM 안내: Pixabay Music(https://pixabay.com/music/)에서 받을 main / boss 검색어(모두 `instrumental`로 끝남), 폴더 `C:\Claude\SIA-WORLD\shared\audio\bgm\$0`, 파일 이름 `main.mp3`, `boss.mp3`.
+- 배포까지 가려면 `/ship`.
