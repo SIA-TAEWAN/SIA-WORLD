@@ -406,6 +406,8 @@
       <!-- 출석 카드 (shared/attendance.js) · 주말 이벤트 · 카지노 주간리그 배너 · 오늘의 도전 1위 · 리그 상금 알림 (shared/rewards.js) -->
       <div class="hidden" id="attend"></div>
       <div id="rewards"></div>
+      <!-- 친구 소식 (shared/feed.js): 다른 사람들이 요즘 한 일 -->
+      <div id="feed"></div>
       <section class="wallet">
         <div class="pill hidden"><span class="ic">🪙</span>
           <span class="amt"><small>카지노 칩</small><b id="w-chips">-</b><span class="left" id="l-chips"></span></span>
@@ -502,6 +504,7 @@
     import { claimAttendance, refill, canRefill, formatAmount, REFILLS_PER_DAY } from './shared/wallet.js';
     import { paintAttendance } from './shared/attendance.js';
     import { mountRewards, clearRewards } from './shared/rewards.js';
+    import { mountFeed, clearFeed } from './shared/feed.js';
     // 랭킹 창(shared/ranking-dialog.js, 150KB)은 버튼을 누를 때 불러온다 (로비가 뜨기 전에 받지 않게). 로비가 뜬 뒤 미리 받아 둔다
     /** @type {Promise<typeof import('./shared/ranking-dialog.js')> | null} */
     let rankingMod = null;
@@ -1138,6 +1141,7 @@
       $('#w-note').textContent = '';
       paintAttendance($('#attend'), null);
       clearRewards($('#rewards'), $('#admin-weekend'));
+      clearFeed($('#feed'));
       renderWallet();
     }
     async function loadWallet(user) {
@@ -1163,6 +1167,8 @@
         slot: $('#rewards'), adminSlot: $('#admin-weekend'), user,
         onCoins: (n) => { if (me === user && wallet) { wallet = { ...wallet, siaCoins: n }; renderWallet(); } },
       });
+      // 친구 소식 (shared/feed.js): 줄을 누르면 그 게임으로 — 보이는 게임만
+      void mountFeed({ slot: $('#feed'), canOpen: (id) => gameShown(id) });
     }
     // 프로필 꾸미기 상점에서 해피코인을 쓰면 (shared/profile.js 가 보낸다) 지갑 숫자를 맞춘다
     window.addEventListener('sia:coins', (e) => {
