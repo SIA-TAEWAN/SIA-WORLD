@@ -29,7 +29,7 @@ button{font:inherit;color:inherit}
 .btn.big{display:block;width:100%;max-width:300px;margin:14px auto 10px;font-size:30px;min-height:68px;border-radius:20px}
 .btn:focus-visible{outline:3px solid var(--white);outline-offset:2px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--pill);color:var(--white);border-radius:999px;padding:4px 12px;font-size:16px}
-.soundpill{border:0;font:inherit;cursor:pointer;min-height:36px;justify-content:center}
+.soundpill{border:0;font:inherit;cursor:pointer;min-height:44px;min-width:44px;justify-content:center}
 .topline{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
 .homebox{max-width:320px;margin:6px auto 0;padding:10px 16px}
 .homebox .line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:2px 0}
