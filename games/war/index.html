@@ -125,6 +125,16 @@
           <button class="iconbtn small" id="mClose" type="button" aria-label="고르기 풀기">✕</button>
         </div>
         <div class="maphint" id="mHint"></div>
+        <div class="bhint mcoach panel hidden" id="mCoach" role="note">
+          <b>🗺️ 이렇게 해요</b>
+          <ol>
+            <li>내 장군 얼굴이 있는 <b>내 부대</b>를 누르고 → <b>노란</b> 곳을 누르면 옮겨요. <b>빨간</b> 곳은 전투!</li>
+            <li>말 옆 숫자 = 병력. <b>적보다 많을 때</b> 싸워요 (합치기 · 🎖️ 모병으로 키우기)</li>
+            <li>다 옮겼으면 [턴 끝 ▶] — 그다음 적 차례예요</li>
+          </ol>
+          <p class="goal" id="mCoachGoal"></p>
+          <small>눌러서 닫기</small>
+        </div>
         <div class="saybox hidden" id="mSay"></div>
         <div class="banner" id="mBanner"></div>
       </section>
@@ -156,14 +166,13 @@
         <div class="autonote">🤖 자동 전투 중에는 사격·장전 속도가 줄어들어요 (90%) · 버튼을 누르면 직접 조종</div>
         <div class="bhint panel hidden" id="bHint" role="note">
           <b>⚔️ 이렇게 싸워요</b>
+          <p class="bhauto hidden" id="bHintAuto">🤖 첫 전투는 <b>부관(자동)</b>이 대신 싸워요 — 지켜보다가 아래 버튼을 누르면 바로 직접 조종!</p>
           <ol>
-            <li>왼쪽 아래에서 <b>병종</b>(보병 · 기병 · 포병)을 골라요</li>
-            <li><b>▶ 전진</b> · 돌진 · 발사로 움직이고, <b>▲▼</b>로 한 <b>줄</b>씩 옮겨요 (포병은 각도, 🎯 줄은 포탄이 떨어질 줄)</li>
-            <li>보병은 <b>모여</b>(잘 맞히지만 포탄에 약함) · <b>흩어져</b>(포탄에 강함)와 <b>일제 사격</b>을 써요</li>
-            <li>적 보병이 없는 줄로 기병이 달리면 적 포까지 닿아요. 빨간 그림자 = 적 포탄이 떨어질 곳!</li>
-            <li>🤖 자동을 켜면 부관이 대신 싸우지만 사격·장전 속도가 줄어들어요 (90%)</li>
+            <li><b>보병</b>: [전진 ▶]을 <b>누르고 있으면</b> 걸어가고, 떼면 멈춰서 쏴요</li>
+            <li><b>기병</b>: [돌진!] · <b>포병</b>: [발사!] (▲▼ 로 포 각도)</li>
+            <li>공격하는 쪽은 <b>2분 30초 안에</b> 이겨야 해요. 어려우면 [🤖 자동] (사격·장전 90%)</li>
           </ol>
-          <small>눌러서 닫기</small>
+          <small>줄 옮기기 · 모여 · 일제 사격은 📖 하는 법에 · 눌러서 닫기</small>
         </div>
         <div class="banner" id="bBanner"></div>
       </section>
