@@ -5,7 +5,7 @@ import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
 import { isXmas, mountSeason } from '../../../../shared/season.js';
 import {
-  DIRS, FLOOR, LEVELS, logCap, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
+  deadSquares, DIRS, FLOOR, LEVELS, logCap, logOf, parseLevel, replay, restart, step, stuckBoxes, undo,
   type BoxState, type Dir,
 } from '../rules.ts';
 import { ApiError, LEAGUE_GAME, makeReport, type BoxApi, type BoxInfo, type FinishResult, type LeagueStart, type LeagueStatus, type StartResult } from '../net/api.ts';
@@ -650,9 +650,16 @@ export function startApp(opts: AppOpts) {
     tip.classList.add('hidden');
     resize();
   }
+  /**
+   * 막힘 알림: 구석뿐 아니라 '죽은 칸'(벽을 따라 갈 곳 없는 칸 포함) 전체 — 다시는 둥지로 못 가는 상자.
+   * 구석만 보면 서툰 봇 기준 1~30판 막힘의 32% 를 놓친다 (2 · 5 · 11 · 20판은 하나도 못 알림). 판마다 한 번만 계산.
+   */
+  const deadOf = new WeakMap<BoxState['board'], boolean[]>();
   function checkStuck(alert: boolean) {
     if (!G) return;
-    const now = stuckBoxes(G, 'corner');
+    let dead = deadOf.get(G.board);
+    if (!dead) { dead = deadSquares(G.board); deadOf.set(G.board, dead); }
+    const now = stuckBoxes(G, 'dead', dead);
     const fresh = now.some(b => !stuck.includes(b));
     stuck = now;
     $('stuckTip').classList.toggle('hidden', !stuck.length || phase === 'clearing');
