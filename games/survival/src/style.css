@@ -349,6 +349,14 @@ em > .ico { margin: 0 auto; }
 .cutin.go { color: var(--primary); }
 .cutin.bad { color: var(--pink); }
 @keyframes cut-pop { from { transform: scale(0.3); opacity: 0; } }
+/* 첫 판 안내 (처음 한 번만): 움직이는 법. 화면을 누르는 데 방해되지 않게 클릭은 지나간다 */
+.howto { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); z-index: 5; pointer-events: none; width: min(320px, 88%); text-align: center; background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-item); box-shadow: 0 4px 0 var(--outline); padding: 10px 14px 12px; color: var(--ink); transition: opacity 0.4s; }
+.howto b { display: block; font-weight: normal; font-size: 20px; }
+.howto small { display: block; font-size: 15px; color: var(--ink-soft); margin-top: 4px; line-height: 1.35; }
+.howto .finger { display: block; font-size: 34px; line-height: 1; margin-bottom: 4px; animation: howto-drag 1.6s ease-in-out infinite; }
+.howto.gone { opacity: 0; }
+@keyframes howto-drag { 0%, 100% { transform: translateX(-34px); } 50% { transform: translateX(34px); } }
+@media (prefers-reduced-motion: reduce) { .howto .finger { animation: none; } }
 /* 가상 조이스틱: 누른 자리에 나타난다 */
 .stick { position: absolute; z-index: 4; width: calc(56px * 2 + 44px); height: calc(56px * 2 + 44px); margin: calc(-56px - 22px); border-radius: 50%; background: var(--pill); border: var(--line) solid var(--white); pointer-events: none; display: grid; place-items: center; }
 .stick i { width: 56px; height: 56px; border-radius: 50%; background: var(--white); border: var(--line) solid var(--outline); box-shadow: 0 3px 0 var(--outline); }
@@ -435,6 +443,10 @@ em > .ico { margin: 0 auto; }
 /* 결과 화면: 내 위 한 명과의 차이 · 빌드 요약 */
 .rank-gap { margin: 8px 0 0; text-align: center; font-size: var(--fs-body); background: var(--panel-strong); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 5px 8px; overflow-wrap: anywhere; }
 .rank-gap b { font-weight: normal; color: var(--accent); }
+/* 게임 오버: 왜 졌나 + 다음 판에 해 볼 것 */
+.why-lost { margin: 8px 0 0; text-align: center; font-size: var(--fs-body); background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 6px 10px; overflow-wrap: anywhere; }
+.why-lost b { font-weight: normal; color: var(--lose); }
+.why-lost small { display: block; font-size: 14px; color: var(--ink-soft); line-height: 1.35; margin-top: 2px; }
 .build { --u: 1px; margin-top: 10px; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 8px 10px 10px; }
 .build h3 { margin: 0 0 8px; font-weight: normal; font-size: var(--fs-body); color: var(--ink-soft); text-align: center; }
 .build-own { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 8px; padding-bottom: 6px; }

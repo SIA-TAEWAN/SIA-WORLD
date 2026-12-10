@@ -142,6 +142,100 @@ export function normalPolicy(seed: number): Policy {
   };
 }
 
+/**
+ * '서툰 사람' (첫 3분 검토, 2026-12-10): 게임을 잘 못하는 친구의 첫 판을 흉내 낸다.
+ * 0.5초마다 한 번만 방향을 다시 정하고(그중 30 % 는 하던 대로), 가까운(150px 안) 요괴만 보고 피하며, 방향이 ±40° 흔들린다.
+ * 적이 쏜 탄·장애물은 보지 않고, 범위 공격은 그 안에 들어가 있을 때만 피한다. 구슬은 한가할 때만 느슨하게 주우러 간다.
+ * 레벨업 카드는 아무거나. 밸런스 확인용으로만 쓴다 (npm run novice).
+ */
+export function novicePolicy(seed: number): Policy {
+  const rng = makeRng(seed);
+  let mx = 0;
+  let my = 0;
+  let wait = 0;
+  return (s, input) => {
+    input.reroll = false;
+    if (s.phase === 'levelup') {
+      input.pick = Math.floor(rng() * s.cardN);
+      return;
+    }
+    input.pick = -1;
+    if (--wait > 0) {
+      input.mx = mx;
+      input.my = my;
+      return;
+    }
+    wait = 30;
+    if (rng() < 0.3) {
+      input.mx = mx;
+      input.my = my;
+      return;
+    }
+    const p = s.player;
+    let ax = 0;
+    let ay = 0;
+    let nearest = 1e9;
+    for (let i = 0; i < s.enemies.n; i++) {
+      const e = s.enemies.items[i];
+      if (e.hidden) continue;
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const d = Math.max(1, Math.hypot(dx, dy) - e.r);
+      if (d < nearest) nearest = d;
+      if (d > 150) continue;
+      const w = (60 / d) * (60 / d) * (e.boss >= 0 ? 2 : 1);
+      ax += (dx / (d + e.r)) * w;
+      ay += (dy / (d + e.r)) * w;
+    }
+    for (let i = 0; i < s.zones.n; i++) {
+      const z = s.zones.items[i];
+      if (z.owner !== 1 || z.delay <= 0) continue;
+      const dx = p.x - z.x;
+      const dy = p.y - z.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      if (d > z.r) continue;
+      ax += (dx / d) * 4;
+      ay += (dy / d) * 4;
+    }
+    const W = 160;
+    const gl = p.x + ARENA.halfW;
+    const gr = ARENA.halfW - p.x;
+    const gt = p.y + ARENA.halfH;
+    const gb = ARENA.halfH - p.y;
+    if (gl < W) ax += ((W - gl) / W) * 3;
+    if (gr < W) ax -= ((W - gr) / W) * 3;
+    if (gt < W) ay += ((W - gt) / W) * 3;
+    if (gb < W) ay -= ((W - gb) / W) * 3;
+    if (nearest > 120) {
+      let best = -1;
+      let bd = 300 * 300;
+      for (let i = 0; i < s.pickups.n; i++) {
+        const it = s.pickups.items[i];
+        const d2 = (it.x - p.x) ** 2 + (it.y - p.y) ** 2;
+        if (d2 < bd) {
+          bd = d2;
+          best = i;
+        }
+      }
+      if (best >= 0) {
+        const it = s.pickups.items[best];
+        const d = Math.max(1, Math.hypot(it.x - p.x, it.y - p.y));
+        ax += ((it.x - p.x) / d) * 1.2;
+        ay += ((it.y - p.y) / d) * 1.2;
+      }
+    }
+    const len = Math.hypot(ax, ay);
+    if (len < 0.15) mx = my = 0;
+    else {
+      const a = Math.atan2(ay, ax) + (rng() * 2 - 1) * ((40 * Math.PI) / 180);
+      mx = Math.cos(a);
+      my = Math.sin(a);
+    }
+    input.mx = mx;
+    input.my = my;
+  };
+}
+
 export interface SimResult extends RunSummary {
   /** 최종 보스 싸움까지 포함한 실제 걸린 시간 (초) */
   elapsed: number;
