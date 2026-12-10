@@ -3,7 +3,7 @@ import { HOLDEM_MANUAL } from '../../lib/manuals.ts';
 import { FX } from '../../lib/fx.ts';
 import { fullHouseCutin, handFxLevel, holdemAdvice, holdemAdviceText, holdemBookAction, holdemBookKeep, holdemToCall, potOddsNeed, potRealWinners, potRefundOf, potRefundOnly, sidePotCount, type HoldemBook } from '../../lib/extras.ts';
 import { bootGame, esc, sfx, type GameUI, type TableCtx } from '../../lib/shell.ts';
-import { cardRadius, chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
+import { cardRadius, chipStack, shortChips, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
 import type { HoldemPrivate, HoldemPublic } from '../../../supabase/functions/_shared/holdem.ts';
 import { holdemRoundStart, rewindHoldem } from '../../../supabase/functions/_shared/holdem-rewind.ts';
 import type PhaserNS from 'phaser';
@@ -22,7 +22,6 @@ let lastPub: HoldemPublic | null = null;
 /** 말풍선용 짧은 이름 ('AI 어흥이' → '어흥이') */
 const short = (n: string) => n.replace(/^AI /, '');
 /** 좁은 이름패용 남은 칩: 1만 이상은 '9.9만' 처럼 짧게 */
-const shortChips = (n: number) => (n >= 10000 ? `${Math.floor(n / 1000) / 10}만` : n.toLocaleString('ko-KR'));
 
 /** 이 자리가 받은 것이 아무도 못 받은 베팅을 돌려받은 것(refund 팟)뿐인가 (재생 중이면 재생해 가는 판 결과로 가른다: 중간 화면의 pub 은 결과가 비어 있다) */
 const refunded = (t: Ctx, seat: number) => potRefundOnly(seat, (t.pubNext ?? t.pub)?.summary);
@@ -241,11 +240,14 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
       const mineHand = sdInTag ? `${sd!.hand}${won ? ' 🏆' : ''}`.trim() : me && !sd?.hand && t.priv?.hand ? t.priv.hand : '';
       // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게).
       // 세로 화면의 다른 사람은 남은 칩을 짧게 적는다 (위 한 줄의 이름패 셋이 서로 겹치지 않게)
+      // AI 자리: 가상 칩 대신 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank) 에서 이번 판에 낸 만큼 뺀 값
+      const bank = t.seatBank(s.seat);
+      const left = bank === null ? s.stackLeft : Math.max(0, bank - s.total);
       const sub = s.excluded
         ? '이번 판 쉼'
         : s.folded
           ? '폴드'
-          : [s.last, s.allIn && s.last !== '올인' ? '올인' : '', mineHand, tags, portrait && !me ? shortChips(s.stackLeft) : `칩 ${t.fmt(s.stackLeft)}`].filter(Boolean).join(' · ');
+          : [s.last, s.allIn && s.last !== '올인' ? '올인' : '', mineHand, tags, portrait && !me ? shortChips(left) : `칩 ${t.fmt(left)}`].filter(Boolean).join(' · ');
       const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
       // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (공용 카드 자리를 비운다)
       const sideTag = topSide && !me && y === topY;

@@ -3,7 +3,7 @@ import { POKER_MANUAL } from '../../lib/manuals.ts';
 import { fullHouseCutin, handFxLevel, pokerHint, pokerStory, pokerWeak, potRealWinners, potRefundOf, potRefundOnly, sidePotCount } from '../../lib/extras.ts';
 import { FX } from '../../lib/fx.ts';
 import { bootGame, esc, sfx, type GameUI, type TableCtx } from '../../lib/shell.ts';
-import { chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
+import { chipStack, shortChips, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
 import type { PokerPrivate, PokerPublic } from '../../../supabase/functions/_shared/poker.ts';
 import { pokerRoundStart, rewindPoker } from '../../../supabase/functions/_shared/poker-rewind.ts';
 
@@ -228,7 +228,9 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
       const sdInTag = !!sd && me && sdY - fs * 0.7 < centerBottom;
       const handPart = sdInTag ? `${sd.hand}${won ? ' 🏆' : ''}` : mineHand || (s.openLabel ?? '');
       // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게)
-      const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : [s.last, s.allIn && s.last !== '올인' ? '올인' : '', handPart, hintInTag ? `💡 ${hint}` : ''].filter(Boolean).join(' · ');
+      // AI 자리: 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank) — 세로 화면에서는 위 이름패들이 겹치지 않게 다른 글이 없을 때만
+      const bank = t.seatBank(s.seat);
+      const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : ((parts) => (bank === null || (portrait && parts.length) ? parts : [...parts, `칩 ${shortChips(bank)}`]))([s.last, s.allIn && s.last !== '올인' ? '올인' : '', handPart, hintInTag ? `💡 ${hint}` : ''].filter(Boolean) as string[]).join(' · ');
       const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
       // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (판돈 자리를 비운다)
       const sideTag = topSide && !me && y === topY;

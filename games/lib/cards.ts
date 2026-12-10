@@ -327,3 +327,6 @@ export function sweepTable(
   }
   return cards.length ? (cards.length - 1) * stagger + dur + 140 : 320;
 }
+
+/** 금액을 짧게: 1억 이상 '1.2억', 1만 이상 '12.3만', 그 아래는 쉼표 숫자 */
+export const shortChips = (n: number) => (n >= 100000000 ? `${Math.floor(n / 10000000) / 10}억` : n >= 10000 ? `${Math.floor(n / 1000) / 10}만` : n.toLocaleString('ko-KR'));

@@ -1,7 +1,7 @@
 /** 시아맞고 화면: 상대(위) · 바닥(가운데) · 나(아래). 손패를 눌러 내고, 고르기·고/스톱은 아래 버튼 */
 import { bootGame, esc, sfx, type GameUI, type TableCtx, type TrackOpts } from '../lib/shell.ts';
 import { worldRoot } from '../lib/world.ts';
-import { cardBack, clamp, label, sweepTable, tc, theme, viewSize } from '../lib/cards.ts';
+import { cardBack, clamp, label, shortChips, sweepTable, tc, theme, viewSize } from '../lib/cards.ts';
 import { soloPlay } from '../lib/solo-play.ts';
 import { MATGO_MANUAL } from '../lib/manuals.ts';
 import { matgoChips, matgoMulText, matgoRiskText, matgoStopPreview } from '../lib/extras.ts';
@@ -1198,6 +1198,9 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       const row = t.seats.find((s) => s.seat_no === seat);
       if (!row) return [];
       const out: PanelTag[] = [];
+      // AI 자리: 보여 주기용 자본금 (랭킹 상위 사용자의 보유 냥, shell seatBank)
+      const bank = t.seatBank(seat);
+      if (bank !== null) out.push({ text: `💰 ${shortChips(bank)}냥`, color: 'track' } as PanelTag);
       if (row.user_id && row.left_game) out.push({ text: 'AI 대신', color: 'track' } as PanelTag);
       if (row.pending_user_id) out.push({ text: `다음 판: ${row.pending_nickname ?? '새 친구'}`, color: 'teamA' } as PanelTag);
       if (t.room.status === 'waiting' && row.user_id && !row.left_game) out.push(row.ready ? ({ text: '레디!', color: 'win' } as PanelTag) : ({ text: '대기', color: 'track' } as PanelTag));
