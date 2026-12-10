@@ -53,6 +53,8 @@ button, input { font: inherit; color: inherit; }
   border: var(--line) solid var(--outline); border-radius: var(--radius-item); padding: 6px 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; justify-content: space-between;
   box-shadow: 0 3px 0 var(--outline);
 }
+.tut > span { flex: 1; min-width: 0; word-break: keep-all; }
+.tut > button { flex: none; white-space: nowrap; }
 .bar { display: flex; justify-content: space-around; background: var(--panel); border-top: var(--line) solid var(--outline); padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); }
 .bar > * {
   position: relative; display: flex; flex-direction: column; align-items: center; background: none; border: 0; font-size: 20px; cursor: pointer; padding: 2px 4px;

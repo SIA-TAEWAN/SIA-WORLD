@@ -3,7 +3,7 @@
  */
 import { BUILDING_BY_ID, DECO_BY_ID } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import { ageOf, defOf, decoOf, pendingOf, type Placed, type World } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
-import { drawBuilding, drawDeco, drawRoad, drawSite } from './art';
+import { drawBuilding, drawDeco, drawRoad, drawSite, roundRect } from './art';
 
 export interface MapView {
   /** 다시 그리기 (상태가 바뀌었을 때) */
@@ -121,7 +121,11 @@ export function createMap(o: MapOpts): MapView {
         const building = !!p.job && p.job.k !== 'up';
         // 재건축 중이면 새 건물 크기의 공사터
         const siteSize = building && p.job?.to ? (BUILDING_BY_ID[p.job.to]?.size ?? 1) * s : size;
-        if (building) drawSite(c, q.x, q.y, siteSize, { mine: p.o === me });
+        if (building) {
+          drawSite(c, q.x, q.y, siteSize, { mine: p.o === me });
+          // 내 공사: 남은 시간을 터 아래에 (눌러 보지 않아도 언제 끝나는지 알게)
+          if (p.o === me && p.job) timeTag(q.x + siteSize / 2, q.y + siteSize - Math.max(9, s * 0.2), Math.max(11, s * 0.3), p.job.end - t);
+        }
         else drawBuilding(c, bd, q.x, q.y, size, { level: p.lv, tint: p.tint, building, upgrading: p.job?.k === 'up', age, mine: p.o === me, onLoad: draw });
         // 내 건물: 수확할 것이 있으면 방울
         if (p.o === me && !building && bd.income > 0) {
@@ -162,6 +166,22 @@ export function createMap(o: MapOpts): MapView {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(icon, x, y + 1);
+  }
+
+  /** 공사 남은 시간 꼬리표 (가운데 x, 가운데 y, 글자 크기 px, 남은 ms) */
+  function timeTag(x: number, y: number, fs: number, left: number) {
+    const m = Math.max(0, Math.ceil(left / 60_000));
+    const text = left <= 0 ? '곧 끝나요' : m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
+    c.font = `${fs}px Jua, sans-serif`;
+    const w = c.measureText(text).width + fs * 0.8;
+    const h = fs * 1.35;
+    c.fillStyle = '#5a3b1c';
+    roundRect(c, x - w / 2, y - h / 2, w, h, h / 2);
+    c.fill();
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, x, y + 1);
   }
 
   // ---- 입력: 끌기 · 두 손가락 · 휠 · 누르기 ----
