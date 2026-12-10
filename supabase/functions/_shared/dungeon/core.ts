@@ -3,7 +3,7 @@
  * hero.ts · foes.ts · magic.ts · stage.ts · flow.ts 가 같이 쓴다 (이 파일은 그쪽을 import 하지 않는다 — 순환 없음).
  */
 import {
-  ACC, BOSSES, CLASSES, FOE, COMBAT, HIT_W, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, PACE, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
+  ACC, BOSSES, CLASSES, EASE, FOE, COMBAT, HIT_W, DEPTH, DEPTH_PX, DROPS, EDGE, ENEMIES, EQUIP, GIMMICK, HERO_BODY, ITEMS, JUMP, PACE, LIMITS, LIVES, MAGIC_RINGS, MAX_LV,
   P, PERKS, RING_KINDS, SCREEN_W, SCORE, SPELL, SPELLS, clamp, idiv, isMagicRing, isSpell, laneIn, levelOf, pct, ringIndex, ringItemOf, sign,
   type BossDef, type BossPhase, type ClassDef, type EnemyDef, type EnemyKind, type RingKind, type SpellId,
 } from './config.ts';
@@ -650,7 +650,7 @@ function leaveStatue(s: GameState, e: Enemy) {
 export function newEnemyBase(s: GameState, kind: EnemyKind, x: number, y: number, alert: number): Enemy {
   const d = ENEMIES[kind];
   // 장 난이도 (보스 빼고): 뒤 장일수록 체력 % 를 올린다
-  const base = BOSSES[kind] ? d.hp : idiv(d.hp * (chapterById(s.region).foeHpPct ?? 100), 100);
+  const base = BOSSES[kind] ? idiv(d.hp * EASE.bossHpPct, 100) : idiv(d.hp * (chapterById(s.region).foeHpPct ?? 100), 100);
   const hp = activeCount(s) >= 2 ? idiv(base * 3, 2) : base;
   return {
     id: s.nextId++, kind, x, y, z: 0, vz: 0, vx: 0, dir: -1, hp, maxHp: hp, st: 'enter', t: 0, cd: 30, alert, target: 0, postX: x, postY: y,

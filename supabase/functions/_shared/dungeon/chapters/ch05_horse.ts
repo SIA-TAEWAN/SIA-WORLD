@@ -15,7 +15,7 @@ export const CH05_HORSE: ChapterDef = {
   targetSec: 450,
   clearXp: 260,
   foeHpPct: 110,
-  foeDmgPct: 135,
+  foeDmgPct: 95,
   intro: ['말 마을 목동: 바람 요괴가 초원의 말들을 다 흩어 놓았어요!', '요괴들이 말을 타고 달려와요. 빨간 화살표가 보이면 그 줄에서 비켜요!'],
   sections: [
     {

@@ -61,6 +61,7 @@ app.innerHTML = `
     <div class="go-hint hidden" id="goHint">GO →</div>
     <div class="tipbox hidden" id="tip"></div>
     <div class="mash hidden" id="mash">⚔️ 연타! 연타!</div>
+    <div class="pot-hint hidden" id="potHint">💎 포션!</div>
     <div class="spectate hidden" id="spectate"></div>
     <div class="dialog hidden" id="dialog"></div>
     <div class="phase hidden" id="phase"></div>
@@ -1099,7 +1100,7 @@ function showTip(id: string, cls: ClassId, s: GameState) {
 function nextTip() {
   const t = tipQueue.shift();
   const el = $('tip');
-  if (!t) { el.classList.add('hidden'); touch.flash(null); tipTimer = 0; return; }
+  if (!t) { el.classList.add('hidden'); touch.flash((uiCache.pot || null) as Parameters<TouchUi['flash']>[0]); tipTimer = 0; return; }
   const i = t.indexOf('|');
   const id = t.slice(0, i), text = t.slice(i + 1);
   el.textContent = text;
@@ -1163,6 +1164,16 @@ function frame() {
     const near = s.props.some((pr) => !pr.broken && pr.kind === 'chest' && Math.abs(pr.x - me.x) <= PERKS.pickReach * P && Math.abs(pr.y - me.y) <= 30 * P);
     if (uiCache.pick !== String(near)) { uiCache.pick = String(near); touch.setSpecial(near ? '🔓' : HERO_INFO.thief.special, near ? '따기' : HERO_INFO.thief.specialName); }
   }
+  // 체력 30% 아래 + 링에 포션: 💎 (포션이 골라져 있지 않으면 링 칸) 반짝 + '💎 포션!' (화면만)
+  const potK = me.ring[RING_KINDS.indexOf('potion')] > 0 || me.ring[RING_KINDS.indexOf('bigPotion')] > 0;
+  const pot = me.mode === 'play' && s.phase === 'play' && me.hp * 100 < me.maxHp * 30 && potK
+    ? (kind === 'potion' || kind === 'bigPotion' ? 'item' : 'ring') : '';
+  if (uiCache.pot !== pot) {
+    uiCache.pot = pot;
+    setHidden('potHint', !pot);
+    if (pot) touch.flash(pot);
+    else if (!tipTimer) touch.flash(null);
+  }
   // 붙잡힘: 연타
   setHidden('mash', !(me.act === 'grabbed' && me.mode === 'play'));
   // 들어가기 대사 (장마다)
@@ -1197,7 +1208,7 @@ function frame() {
     input.enabled = false;
     touch.reset();
     uiCache.deadPop = '1';
-    popup(`<h3>쓰러졌어요…</h3><p class="msg">이어하면 체력이 가득 찬 채 그 자리에서 일어나요.<br>레벨 · 장비 · 아이템은 그대로, <b>점수는 0부터</b> (최고 점수 ${s.best.toLocaleString()}는 남아요)</p>
+    popup(`<h3>쓰러졌어요…</h3><p class="msg why">${esc(deathHint(s, me))}</p><p class="msg">이어하면 체력이 가득 찬 채 그 자리에서 일어나요.<br>레벨 · 장비 · 아이템은 그대로, <b>점수는 0부터</b> (최고 점수 ${s.best.toLocaleString()}는 남아요)</p>
       <div class="btns"><button class="btn danger" id="end" type="button">끝내기</button><button class="btn primary" id="cont1" type="button">이어하기 (남은 ${s.continues}번)</button></div>`, (el) => {
       const sent = () => { uiCache.deadPop = `sent:${(current?.view.s ?? s).tick}`; };
       el.querySelector('#cont1')!.addEventListener('click', () => { cmd('continue', 1); closePop(); input.enabled = true; sent(); });
@@ -1208,6 +1219,16 @@ function frame() {
     if (uiCache.deadPop === '1' && s.phase !== 'dead') { closePop(); input.enabled = true; }
     uiCache.deadPop = '';
   }
+}
+
+/** 쓰러짐 창의 이유 · 요령 한 줄 (화면만) */
+function deathHint(s: GameState, me: GameState['players'][number]): string {
+  const potions = me.ring[RING_KINDS.indexOf('potion')] + me.ring[RING_KINDS.indexOf('bigPotion')];
+  if (potions > 0) return `💎 포션이 ${potions}개 남아 있었어요 — 체력이 빨갛게 줄면 💎 로 마셔요`;
+  if (s.bossRoom) return '보스가 번쩍이거나 땅에 그림자가 생기면 위아래로 비켜요 — 쉬는 틈에 치기!';
+  const near = s.enemies.filter((e) => e.st !== 'dying' && Math.abs(e.x - me.x) < 200 * P && Math.abs(e.y - me.y) < 60 * P).length;
+  if (near >= 3) return '둘러싸이면 ⚔️ + ⤴️ 같이 — 메가크래시로 밀어내요';
+  return '요괴를 한 줄로 모아 앞쪽에서만 싸우면 덜 맞아요 · 무리를 다 물리치면 체력이 조금 차요';
 }
 
 // ---------------- 끝 화면 (엔딩 · 아직 없는 장 · 게임오버 · 그만두기) ----------------

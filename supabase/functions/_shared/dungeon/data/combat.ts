@@ -89,6 +89,13 @@ export const GIMMICK = {
   cartJumpDist: 60,
 } as const;
 
+/**
+ * 규칙 18 (2026-12-10, 주인: 초보가 1장도 못 깬다): 장 안 회복과 보스 체력.
+ * 무리를 다 물리쳐 GO 가 뜰 때 (승강 구간은 도착할 때) 살아 있는 사람 체력 waveHealPct % · 보스방에 들어갈 때 bossHealPct % 회복,
+ * 보스 체력 bossHpPct % (모든 보스, 둘이 하기 ×1.5 는 그대로). 장마다 받는 피해 % 는 각 장 파일의 foeDmgPct.
+ */
+export const EASE = { waveHealPct: 25, bossHealPct: 50, bossHpPct: 75 } as const;
+
 /** 목숨 · 이어하기 (혼자 2번, 둘이 함께 4번) */
 export const LIVES = {
   continuesSolo: 2,

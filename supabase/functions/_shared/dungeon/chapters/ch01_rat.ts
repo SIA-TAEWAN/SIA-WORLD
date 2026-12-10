@@ -13,6 +13,7 @@ export const CH01_RAT: ChapterDef = {
   bossBg: 'b01',
   targetSec: 360,
   clearXp: 40,
+  foeDmgPct: 55,
   intro: ['쥐 마을 촌장: 요괴들이 곳간의 쌀을 몽땅 가져갔다오!', '곳간 안에는 큰 도깨비불이 버티고 있다오… 부탁하오, 모험가님!'],
   sections: [
     {
@@ -46,7 +47,7 @@ export const CH01_RAT: ChapterDef = {
       waves: [
         { at: 480, alert: true, tip: 'spell', spawn: [{ e: 'goblin', n: 4, from: 'door' }] },
         { at: 1150, tip: 'upper', spawn: [{ e: 'goblin', n: 3, from: 'sides' }, { e: 'thrower', n: 2, from: 'back' }] },
-        { at: 1900, alert: true, tip: 'mega', spawn: [{ e: 'goblin', n: 6, from: 'sides' }] },
+        { at: 1900, alert: true, tip: 'mega', spawn: [{ e: 'goblin', n: 4, from: 'sides' }] },
       ],
       exitTip: 'exit',
     },

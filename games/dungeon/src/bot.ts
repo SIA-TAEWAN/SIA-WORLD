@@ -19,8 +19,13 @@ function pacedOf(e: Enemy, b: BossDef, v: number) {
 }
 
 /** back: 석상 사이에 끼었을 때 왼쪽으로 물러나는 남은 틱 */
-export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number; lastY: number; yStuck: number }
-export const newBotMemo = (): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0, lastY: 0, yStuck: 0 });
+/**
+ * novice: 초보 흉내 (난이도 맞추기용, `npm run novice`) — 가장 가까운 요괴 쪽으로 걸어가 ⚔️ 만 누르고 있는다.
+ * 점프 · 막기 · 대시 · 특수 버튼 · 주문 · 던지기 · 메가크래시 · 피하기 없음, 체력 30% 아래면 포션 (있을 때). 상점은 포션만.
+ * 요괴가 없을 때 길 찾기 (석상 비켜 가기 · 승강대 턱 점프 · 소품 부수기) 는 보통 봇과 같다.
+ */
+export interface BotMemo { t: number; last: number; stuck: number; lastX: number; bought: number; back: number; lastY: number; yStuck: number; novice?: boolean }
+export const newBotMemo = (novice = false): BotMemo => ({ t: 0, last: 0, stuck: 0, lastX: 0, bought: 0, back: 0, lastY: 0, yStuck: 0, ...(novice ? { novice } : {}) });
 
 const hittable = (e: Enemy) => e.st !== 'dying' && e.st !== 'down' && e.st !== 'getup' && !(e.st === 'enter' && e.z > 0 && ENEMIES[e.kind].ai !== 'winged') && e.st !== 'bUp' && e.st !== 'bAir' && e.st !== 'sleep' && e.st !== 'flee';
 const isBossKind = (e: Enemy) => ENEMIES[e.kind].ai === 'boss';
@@ -36,7 +41,7 @@ export function botCommands(s: GameState, pi: number, m: BotMemo): Command[] {
   if (s.phase === 'shop' && !p.shopDone) {
     // 살 것: 무기 · 갑옷 → 포션 → 그 직업에 맞는 반지
     const hasW = p.wpn, hasA = p.arm;
-    const want = [
+    const want = m.novice ? ['potion', 'potion'] : [
       ...(hasW < 2 ? ['weapon2'] : []), ...(hasA < 2 ? ['armor2'] : []), ...(hasW < 1 ? ['weapon1'] : []), ...(hasA < 1 ? ['armor1'] : []),
       ...(p.feather ? [] : ['feather']), ...(p.acc.includes('hpRing') ? [] : ['acc:hpRing']), 'bigPotion', 'potion', 'potion', 'dagger5',
     ];
@@ -109,28 +114,33 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     tap(INPUT.ITEM);
     return done();
   };
+  const nov = !!m.novice;
+  if (nov && p.hp * 100 < p.maxHp * 30 && p.act === 'none') {
+    if (ringAt(p, 'bigPotion') > 0) return useKind('bigPotion');
+    if (ringAt(p, 'potion') > 0) return useKind('potion');
+  }
   const lowHp = p.hp * 100 < p.maxHp * 35;
-  if (lowHp && p.act === 'none') {
+  if (!nov && lowHp && p.act === 'none') {
     if (ringAt(p, 'bigPotion') > 0) return useKind('bigPotion');
     if (ringAt(p, 'potion') > 0) return useKind('potion');
     if (cls.spells.includes('heal') && ringAt(p, 'heal') > 0 && s.spellLock === 0) return useKind('heal');
     if (ringAt(p, 'rHeal') > 0 && s.spellLock === 0) return useKind('rHeal');
   }
   // 날아오는 것은 점프
-  for (const o of s.shots) {
+  if (!nov) for (const o of s.shots) {
     if (o.owner >= 0) continue;
     const ahead = (p.x - o.x) * Math.sign(o.vx);
     const eta = ahead / Math.max(1, Math.abs(o.vx));
     if (ahead > 0 && eta >= (o.kind === 'boulder' ? 4 : 3) && eta <= (o.kind === 'boulder' ? 12 : 16) && Math.abs(o.y - p.y) < (o.kind === 'boulder' ? 40 : 30) * P && p.z === 0 && (p.act === 'none' || p.act === 'shoot')) { v = 0; tap(INPUT.JUMP); return done(); }
   }
   // 황소 · 말 탄 요괴 줄 피하기
-  for (const h of s.hazards) {
+  if (!nov) for (const h of s.hazards) {
     if ((h.kind !== 'bull' && h.kind !== 'rider') || Math.abs(h.y - p.y) > 30 * P) continue;
     v |= h.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
     return done();
   }
   // 불길 (불 뿜는 석상 · 보스 불길) 줄에서 비킴
-  for (const h of s.hazards) {
+  if (!nov) for (const h of s.hazards) {
     if (h.kind !== 'breath' || h.hitP & (1 << p.idx)) continue;
     const ahead = (p.x - h.x) * h.dir;
     if (ahead > -20 * P && ahead <= h.r * P + 30 * P && Math.abs(p.y - h.y) <= 34 * P) {
@@ -139,7 +149,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     }
   }
   // 불 뿜는 석상 앞 줄: 곧 뿜으면 그 줄에 들어가지 않음
-  for (const pr of s.props) {
+  if (!nov) for (const pr of s.props) {
     if (pr.kind !== 'fireStatue' || pr.broken) continue;
     const every = Math.max(30, pr.every);
     const soon = every - (s.tick % every);
@@ -152,7 +162,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
 
   const foes = s.enemies.filter((e) => e.st !== 'dying' && e.st !== 'sleep' && e.x > s.camX - 20 * P && e.x < s.camX + VIEW_W + 20 * P);
   const boss = foes.find(isBossKind);
-  if (boss) {
+  if (boss && !nov) {
     // 돌진 줄 피하기
     if ((boss.st === 'bWarn' || boss.st === 'bCharge') && Math.abs(boss.y - p.y) < 70 * P) {
       // 위 · 아래 가운데 갈 수 있는 쪽으로 (화면 끝에서 오가며 멈추지 않게)
@@ -248,20 +258,20 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
 
   // 주문: 요괴가 많거나 보스 빈틈
   const visible = foes.filter(hittable);
-  if (p.act === 'none' && s.spellLock === 0) {
+  if (!nov && p.act === 'none' && s.spellLock === 0) {
     const attack: RingKind[] = ['meteor', 'fireball', 'bolt', 'ice', 'arrow', 'hold', 'rFireball', 'rBolt', 'rIce', 'rArrow'];
     const many = visible.length >= 3 || (boss && (boss.st === 'bGap' || boss.st === 'bDizzy' || boss.st === 'bStag'));
     if (many) for (const k of attack) if (ringAt(p, k) > 0 && (k !== 'hold' || !boss)) return useKind(k);
     if (visible.length >= 2) for (const k of ['haste', 'bless', 'holy'] as RingKind[]) if (ringAt(p, k) > 0 && p.haste === 0 && p.bless === 0 && p.holy === 0) return useKind(k);
   }
   // 성직자: 언데드 · 둘러싸이면 언데드 없애기
-  if (cls.special.kind === 'turn' && p.spCd === 0 && p.act === 'none') {
+  if (!nov && cls.special.kind === 'turn' && p.spCd === 0 && p.act === 'none') {
     const close = visible.filter((e) => !isBossKind(e) && Math.abs(e.x - p.x) < 200 * P && Math.abs(e.y - p.y) < 60 * P);
     if (close.some((e) => ENEMIES[e.kind].undead) || close.length >= 3) { tap(INPUT.SPECIAL); return done(); }
   }
   // 둘러싸이면 메가크래시
   const near = visible.filter((e) => Math.abs(e.x - p.x) < 110 * P && Math.abs(e.y - p.y) < 40 * P).length;
-  if (near >= 3 && p.hp * 100 > p.maxHp * 40 && (p.act === 'none' || p.act === 'hurt')) {
+  if (!nov && near >= 3 && p.hp * 100 > p.maxHp * 40 && (p.act === 'none' || p.act === 'hurt')) {
     if (!(m.last & (INPUT.ATTACK | INPUT.JUMP))) { v = INPUT.ATTACK | INPUT.JUMP; return done(); }
   }
 
@@ -272,7 +282,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     if (!tgt || d < bd) { tgt = e; bd = d; }
   }
   // 도적: 상자 따기
-  if (p.cls === 'thief' && !tgt) {
+  if (!nov && p.cls === 'thief' && !tgt) {
     const chest = s.props.find((o) => !o.broken && o.kind === 'chest' && !o.alt && !o.sealed && Math.abs(o.x - p.x) < 300 * P && o.x > s.camX && o.x < s.camX + VIEW_W);
     if (chest) {
       if (Math.abs(chest.x - p.x) < 70 * P && Math.abs(chest.y - p.y) < 24 * P) { if (p.act !== 'pick') tap(INPUT.SPECIAL); return done(); }
@@ -328,13 +338,13 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   // 멀리서 쏘는 직업: 멀면 특수 버튼 (방패 요괴 앞은 안 쏨)
   const lo = Math.min(p.x, tgt.x), hi = Math.max(p.x, tgt.x);
   const clear = !s.props.some((o) => !o.broken && !o.alt && !o.hidden && o.x > lo && o.x < hi && Math.abs(o.y - p.y) < 46 * P);
-  if (cls.special.kind === 'shot' && clear && !isBoss && !d.guardFront && Math.abs(tgt.y - p.y) <= COMBAT.tol * P && adx > 150 * P && adx < 520 * P) {
+  if (!nov && cls.special.kind === 'shot' && clear && !isBoss && !d.guardFront && Math.abs(tgt.y - p.y) <= COMBAT.tol * P && adx > 150 * P && adx < 520 * P) {
     if ((tgt.x - p.x) * p.dir < 0) v |= tgt.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
     else v |= INPUT.SPECIAL;
     return done();
   }
   // 던지는 아이템 (단검 등)
-  if (adx > 140 * P && adx < 420 * P && Math.abs(tgt.y - p.y) <= COMBAT.tol * P && p.act === 'none' && (tgt.x - p.x) * p.dir > 0) {
+  if (!nov && adx > 140 * P && adx < 420 * P && Math.abs(tgt.y - p.y) <= COMBAT.tol * P && p.act === 'none' && (tgt.x - p.x) * p.dir > 0) {
     for (const k of ['dagger', 'sarrow', 'dart', 'hammer'] as RingKind[]) if (ringAt(p, k) > 0 && !isCast(k)) return useKind(k);
   }
   const side = p.x >= tgt.x ? 1 : -1;
@@ -344,7 +354,7 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
   // 잠깐은 대시로 지나가 보고, 그래도 안 되면 등 뒤를 포기하고 옆에서 친다
   if (Math.abs(tgt.y - p.y) > 4 * P && p.y === m.lastY && p.act === 'none') m.yStuck++; else if (p.y !== m.lastY) m.yStuck = Math.max(0, m.yStuck - 30);
   m.lastY = p.y;
-  const wantBack = (d.guardFront || (p.cls === 'thief' && d.ai === 'melee')) && !isBoss && m.stuck < 30 && m.yStuck < 90;
+  const wantBack = !nov && (d.guardFront || (p.cls === 'thief' && d.ai === 'melee')) && !isBoss && m.stuck < 30 && m.yStuck < 90;
   const backSide = -tgt.dir;
   const s2 = wantBack ? backSide : side;
   const wantX = tgt.x + s2 * (reach + d.bw - 20) * P;
@@ -360,15 +370,21 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     return done();
   }
   // 기사: 보스 돌진 · 던지기 앞에서는 막기
-  if (cls.special.kind === 'guard' && tgt.st === 'wind' && inRange && aligned && facing && d.atk.dmg >= 14 && !d.guardFront) { v |= INPUT.SPECIAL; return done(); }
+  if (!nov && cls.special.kind === 'guard' && tgt.st === 'wind' && inRange && aligned && facing && d.atk.dmg >= 14 && !d.guardFront) { v |= INPUT.SPECIAL; return done(); }
   if (aligned && inRange && (!wantBack || Math.abs(dx) < 24 * P || (tgt.st !== 'idle' && tgt.st !== 'chase'))) {
     if (!facing) v |= tgt.x > p.x ? INPUT.RIGHT : INPUT.LEFT;
-    if (!isBoss || BOSS_OPEN.includes(tgt.st)) v |= INPUT.ATTACK;
+    if (nov || !isBoss || BOSS_OPEN.includes(tgt.st)) v |= INPUT.ATTACK;
     return done();
   }
   if (Math.abs(dx) > 6 * P) v |= dx > 0 ? INPUT.RIGHT : INPUT.LEFT;
   if (m.stuck > 20) v |= (m.t >> 6) % 2 ? INPUT.UP : INPUT.DOWN;
   else if (Math.abs(dy) > 4 * P) v |= dy > 0 ? INPUT.DOWN : INPUT.UP;
+  // 초보도 오래 막히면 옆으로 비켜 걸어 본다 (돌아가는 길)
+  if (nov) {
+    if (m.stuck > 120) { m.back = 90; m.stuck = 0; }
+    if (m.back > 0) { m.back--; v = (v & ~(INPUT.LEFT | INPUT.RIGHT)) | (m.back > 45 ? INPUT.RIGHT : 0); }
+    return done();
+  }
   if (Math.abs(dx) > 260 * P && Math.abs(dy) < 20 * P && p.act === 'none' && !isBoss) tap(INPUT.DASH);
   else if (wantBack && m.yStuck > 12 && m.yStuck % 20 === 13 && Math.abs(dx) > 30 * P && p.act === 'none') tap(INPUT.DASH);
   return done();

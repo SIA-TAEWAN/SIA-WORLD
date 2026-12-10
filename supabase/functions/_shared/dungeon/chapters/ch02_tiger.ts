@@ -14,6 +14,7 @@ export const CH02_TIGER: ChapterDef = {
   bossBg: 'r03',
   targetSec: 420,
   clearXp: 60,
+  foeDmgPct: 65,
   intro: ['호랑이 마을 나무꾼: 대나무숲에 들어간 사람들이 돌아오질 않아요!', '숲 깊은 곳 여우 굴에 꼬리가 아홉인 여우가 산대요… 위를 잘 보세요!'],
   sections: [
     {
