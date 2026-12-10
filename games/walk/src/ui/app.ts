@@ -5,7 +5,7 @@
  * 📅 오늘의 도전: 끝없는 산책을 그날 모두 같은 길로 (누구나 · 목숨 없이, 기록은 오늘의 도전 순위에만).
  * 🎯 오늘의 미션: 처음 화면 카드(넓은 화면) · 위 띠 알약(누르면 창), 판 중 알림, 결과 창 (진행 · 보상은 서버 walk_finish_verified → _mission_add('walk')).
  */
-import { REGIONS, STAGES, STAGE_COUNT, ZODIAC, createRun, quit, type EndWhy } from '../rules.ts';
+import { GROUND_Y, REGIONS, STAGES, STAGE_COUNT, SUB, ZODIAC, createRun, quit, type EndWhy, type Run } from '../rules.ts';
 import {
   ApiError, fmtCountdown, livesNow, makeReport, stageOpen,
   type DailyStatus, type FinishResult, type StartResult, type WalkApi, type WalkInfo,
@@ -32,6 +32,10 @@ const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const stageName = (n: number) => `${Math.ceil(n / 3)}-${((n - 1) % 3) + 1}`;
 const HERO_KEY = 'siawalk:hero';
+/** 맨 처음 판의 조이스틱 · 점프 버튼 안내를 다 봤나 */
+const GUIDE_KEY = 'siawalk:guided';
+/** 판마다 빠짐 · 부딪힘 횟수 (화면이 센 것 — 결과 창의 '왜 졌는지') */
+const missOf = new WeakMap<Run, { fall: number; hit: number }>();
 const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 저장 못 함 */ } },
@@ -403,6 +407,94 @@ export function startApp(opts: AppOpts) {
   /** 판 시작을 보낼 때마다 +1: 늦게 온 finish 답이 그 뒤 시작으로 줄어든 목숨을 덮어쓰지 않게 */
   let startSeq = 0;
 
+  // ---------- 처음 하는 친구 안내 ----------
+  let tipH = 0;
+  function showTip(text: string, ms: number) {
+    const tip = $('tip');
+    tip.textContent = `💡 ${text}`;
+    tip.classList.remove('hidden');
+    clearTimeout(tipH);
+    tipH = window.setTimeout(() => tip.classList.add('hidden'), ms);
+  }
+  function hideTip() { clearTimeout(tipH); $('tip').classList.add('hidden'); }
+  function showGuide(walk: boolean, jump: boolean) {
+    $('gWalk').classList.toggle('hidden', !walk);
+    $('gJump').classList.toggle('hidden', !jump);
+    $('play').classList.toggle('guidewalk', walk);
+  }
+
+  /**
+   * 판마다 틱 뒤에 부르는 안내 (화면만, 규칙과 상관없음):
+   *  - 맨 처음 판: 조이스틱 '밀면 걸어요' → 걷기 시작하면 점프 버튼 '꾹 누르면 멀리' → 장애물 둘을 넘으면 끝 (기기에 한 번만)
+   *  - 아직 못 깬 판: 처음 빠짐 · 걸림 · 부딪힘마다 그 까닭에 맞는 한 줄 (한 판에 종류마다 한 번)
+   *  세는 빠짐 · 부딪힘은 결과 창의 '왜 졌는지'에도 쓴다 (missOf)
+   */
+  function guideFor(run: Run, stage: number | null): () => void {
+    const s = run.s;
+    const startX = run.world.startX * SUB;
+    let step = stage != null && !store.get(GUIDE_KEY) ? 1 : 0;
+    const teach = stage != null && !info.best[String(stage)];
+    const told = new Set<string>();
+    const count = { fall: 0, hit: 0 };
+    missOf.set(run, count);
+    let misses = 0;
+    let stumbles = 0;
+    showGuide(step === 1, false);
+    const tell = (key: string, text: string) => {
+      if (!teach || told.has(key)) return;
+      told.add(key);
+      showTip(text, 3800);
+    };
+    return () => {
+      if (step === 1 && s.x - startX >= 48 * SUB) { step = 2; showGuide(false, true); }
+      if (step === 2 && s.obsIdx >= 2) { step = 0; showGuide(false, false); store.set(GUIDE_KEY, '1'); }
+      if (s.misses !== misses) {
+        misses = s.misses;
+        // 물 아래로 내려갔으면 빠짐, 아니면 위험물에 부딪힘
+        if (s.y > GROUND_Y * SUB) { count.fall++; tell('fall', '걸으면서 점프를 꾹 길게 누르면 멀리 뛰어요'); }
+        else { count.hit++; tell('hit', '요괴 · 통나무는 지나간 뒤에 가요 (멈춰서 기다려도 돼요)'); }
+      }
+      if (s.stumbles !== stumbles) {
+        stumbles = s.stumbles;
+        const o = run.world.obstacles[s.spoiled];
+        if (o?.kind === 'wall' || o?.kind === 'wallpond') tell('wall', '높은 돌담은 점프를 끝까지 꾹 눌러요');
+        else tell('fence', '울타리 조금 앞에서 점프를 길게 눌러요');
+      }
+    };
+  }
+
+  /** 시간이 다 된 판: 얼마나 왔고 무엇에 몇 번 걸렸는지 + 가장 많은 실수에 맞는 한 줄 */
+  function whyLost(run: Run): string {
+    const w = run.world;
+    const s = run.s;
+    const pct = Math.max(0, Math.min(99, Math.floor(((s.maxX - w.startX) * 100) / Math.max(1, w.goal - w.startX))));
+    const c = missOf.get(run) ?? { fall: s.misses, hit: 0 };
+    const parts = [`결승까지 <b>${pct}%</b> 왔어요`];
+    if (c.fall) parts.push(`물에 빠짐 ${c.fall}번`);
+    if (s.stumbles) parts.push(`걸림 ${s.stumbles}번`);
+    if (c.hit) parts.push(`부딪힘 ${c.hit}번`);
+    const most = Math.max(c.fall, s.stumbles, c.hit);
+    const advice = !most ? '쉬지 말고 걸으면 시간이 넉넉해요'
+      : most === c.fall ? '걸으면서 점프를 꾹 길게 누르면 멀리 뛰어요'
+        : most === s.stumbles ? '울타리 · 돌담은 조금 앞에서 길게 눌러 넘어요'
+          : '요괴 · 통나무는 지나간 뒤에 가요';
+    return `<p class="hint">${parts.join(' · ')}</p><p class="advice">💡 ${advice}</p>`;
+  }
+
+  /** 깬 판의 다음 목표 한 줄 (지역 끝 판을 깨면 새 친구 · 칭호, 끝 판이면 다음 지역) */
+  function nextGoal(stage: number): string {
+    const d = STAGES[stage - 1];
+    const r = d.region;
+    if (d.stage < 3) {
+      if (info.cleared >= r * 3) return '';
+      const z = ZODIAC[r - 1];
+      const reward = (r === 1 ? "칭호 🏅 '첫걸음'" : `새 친구 <b>${NICK[z]}</b>(${ANIMAL[z]})`) + (r < REGIONS ? ` · ${r + 1}지역이 열려요` : '');
+      return `<p class="goalline">🎁 ${r}-3까지 깨면 ${reward}</p>`;
+    }
+    if (stage >= STAGE_COUNT) return '';
+    return `<p class="goalline">🗺️ 다음은 ${r + 1}지역 '${esc(LOOKS[r].name)}'</p>`;
+  }
+
   /** 판 시작 (isDaily = 오늘의 도전). 시작하지 못했으면 false */
   async function begin(stage: number | null, isDaily = false): Promise<boolean> {
     if (starting) return false;
@@ -435,21 +527,19 @@ export function startApp(opts: AppOpts) {
     // 오늘의 미션 판 중 알림: 이 판의 지금까지 통계 (서버 verify.ts 와 같은 셈)
     const w = createMissionWatch(MISSIONS, mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     watch = w;
+    const guide = guideFor(run, stage);
     const play = new Play(run, hero, {
       sfx, vibe, onEnd: log => void ended(log), onPause: () => pauseRun(),
-      onStep: (jumps, ticks) => w.update(runStats(run.world, run.s, jumps, ticks, !!run.s.result)),
+      onStep: (jumps, ticks) => { w.update(runStats(run.world, run.s, jumps, ticks, !!run.s.result)); guide(); },
     });
     playing = { start, stage, day, play, sent: false };
     $('hStage').textContent = day ? '📅 오늘의 도전' : stage == null ? '끝없는 산책' : `${stageName(stage)} ${lookOf(region).name}`;
     $('hBestNum').textContent = `${fmt(day ? (start.dailyBest ?? 0) : info.endlessBest)}m`;
     $('hBestLabel').textContent = day ? '오늘 최고' : '최고';
-    const tip = $('tip');
     if (stage != null && (STAGES[stage - 1].stage === 1 || !info.best[String(stage)])) {
       const tips = TIPS[region - 1];
-      tip.textContent = `💡 ${typeof tips === 'string' ? tips : tips[(STAGES[stage - 1].stage - 1) % tips.length]}`;
-      tip.classList.remove('hidden');
-      setTimeout(() => tip.classList.add('hidden'), 4200);
-    } else tip.classList.add('hidden');
+      showTip(typeof tips === 'string' ? tips : tips[(STAGES[stage - 1].stage - 1) % tips.length], 4200);
+    } else hideTip();
     $('keyHint').classList.toggle('hidden', !matchMedia('(pointer: fine)').matches);
     play.start();
     if (opts.local) (window as unknown as { __walk?: unknown }).__walk = { feed: (log: string) => play.feed(log), run };
@@ -575,6 +665,8 @@ export function startApp(opts: AppOpts) {
   function showEnd(stage: number | null, res: FinishResult | null | undefined, play: Play, why: EndWhy, day?: string) {
     const s = play.run.s;
     const clear = s.result === 1;
+    showGuide(false, false);
+    hideTip();
     if (day) {
       const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
       const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
@@ -602,6 +694,7 @@ export function startApp(opts: AppOpts) {
           <div><span>실수 없이 보너스</span><b id="t3">0</b></div>
           <div class="sum"><span>합계</span><b id="t4">0</b></div>
         </div>
+        ${nextGoal(stage)}
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
         <div id="srvMis"></div>
         <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn" id="eAgain" type="button">다시 ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button>${stage < STAGE_COUNT ? '<button class="btn primary" id="eNext" type="button">다음 ▶</button>' : ''}</div>`, 'endpop clear');
@@ -609,7 +702,7 @@ export function startApp(opts: AppOpts) {
     } else {
       const title = why === 'time' ? '시간이 다 됐어요' : '그만뒀어요';
       openPop(`<h2>${title}</h2>
-        <p class="hint">${why === 'time' ? '실수를 줄이면 시간이 넉넉해요. 다시 해 볼까요?' : '언제든 다시 도전해요!'}</p>
+        ${why === 'time' ? whyLost(play.run) : '<p class="hint">언제든 다시 도전해요!</p>'}
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
         <div id="srvMis"></div>
         <div class="popbtns"><button class="btn" id="eMap" type="button">지도</button><button class="btn primary" id="eAgain" type="button">다시 ▶ ${info.isAdmin ? '' : '<small>목숨 1개</small>'}</button></div>`, 'endpop fail');
