@@ -28,6 +28,7 @@ argument-hint: "[한 줄 요약 (커밋·PR 제목에 씀)]"
 ## 2. 코드 리뷰
 
 - `/code-review` 를 이 브랜치 변경에 돌리고, 나온 것 중 진짜인 것은 고친 뒤 1 의 검사를 다시 돌린다.
+- 새 마이그레이션이 있으면 `migration-reviewer`, 해피코인 · 지갑 · 보상 · 미션 · 리그를 건드렸으면 `economy-reviewer` 서브에이전트(`.claude/agents/`, 읽기만 함)로도 본다.
 
 ## 3. 커밋 · push
 
