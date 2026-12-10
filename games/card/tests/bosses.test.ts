@@ -38,7 +38,7 @@ describe('보스 데이터', () => {
   it('지역마다 보스 3마리, 체력은 스펙 값에서 밸런스로 바꾼 값(PROGRESS 바꾼 값 표, 11-26 확정), 2단계가 있다', () => {
     const hp: Record<string, number> = {
       gumiho: 124, jangsanbeom: 157, centipede: 128, bigDokkaebi: 143, bulgasal: 200, gangcheori: 181,
-      guardCaptain: 242, dueoksini: 238, imugi: 285, reaper: 314, yagwanggwi: 380, yeomra: 314, final: 428,
+      guardCaptain: 242, dueoksini: 238, imugi: 285, reaper: 314, yagwanggwi: 380, yeomra: 314, final: 370,
     };
     for (const r of REGIONS.filter((x) => !x.hidden)) {
       expect(r.bosses).toHaveLength(3);
@@ -352,28 +352,28 @@ describe('3막 보스', () => {
 });
 
 describe('숨은 최종보스 어둑시니', () => {
-  it('덮침12, 공격카드 쓸 때마다 힘+1, 66%·33% 에서 커짐(230→262→296), 덮침 8×3', () => {
+  it('덮침11, 공격카드 쓸 때마다 힘+1, 66%·33% 에서 커짐(230→262→296), 덮침 7×3', () => {
     const d = enemyDef('final');
     expect(d.grow).toEqual([230, 262, 296]);
     expect(phaseAt(d)).toEqual([0.66, 0.33]);
     const { run, b, f } = boss('final');
-    expect(foeHits(run, b, f)).toEqual([{ n: 12, times: 1 }]);
+    expect(foeHits(run, b, f)).toEqual([{ n: 11, times: 1 }]);
     hand(b, ['slash', 'slash', 'guard']);
     play(run, 800, f.uid);
     play(run, 801, f.uid);
     play(run, 802);
     expect(f.str).toBe(2);
-    expect(foeHits(run, b, f)).toEqual([{ n: 14, times: 1 }]);
+    expect(foeHits(run, b, f)).toEqual([{ n: 13, times: 1 }]);
     f.str = 0;
-    f.hp = 286;
+    f.hp = 246;
     hand(b, ['slash']);
     const ev = play(run, 800, f.uid).ev;
     expect(f.phase).toBe(2);
     expect(ev.find((e) => e.e === 'phase')).toMatchObject({ n: 2 });
     f.intent = 'triple';
     f.str = 0;
-    expect(foeHits(run, b, f)).toEqual([{ n: 8, times: 3 }]);
-    f.hp = 146;
+    expect(foeHits(run, b, f)).toEqual([{ n: 7, times: 3 }]);
+    f.hp = 124;
     hand(b, ['slash']);
     const ev3 = play(run, 800, f.uid).ev;
     expect(f.phase).toBe(3);

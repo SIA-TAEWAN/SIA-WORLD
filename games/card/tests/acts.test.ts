@@ -118,7 +118,7 @@ describe('막과 지역', () => {
     const f = run.battle!.foes[0];
     expect(f.id).toBe('final');
     expect(f.boss).toBe(true);
-    expect(f.maxHp).toBe(428);
+    expect(f.maxHp).toBe(370);
     winBattle(run);
     expect(run.phase).toBe('won');
     expect(run.ending).toBe('true');

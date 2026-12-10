@@ -576,7 +576,7 @@ const BASE: EnemyDef[] = [
   {
     id: 'final',
     name: '어둑시니',
-    hp: [428, 428],
+    hp: [370, 370],
     art: 'b-final',
     boss: true,
     // 내가 공격카드를 쓸 때마다 힘 +1 · 66%·33% 에서 커짐 (그림 230 → 262 → 296)
@@ -584,20 +584,20 @@ const BASE: EnemyDef[] = [
     phaseAt: [0.66, 0.33],
     grow: [230, 262, 296],
     phase1: {
-      moves: [{ id: 'pounce', name: '덮침', intent: 'atk', ops: [{ op: 'dmg', n: 12 }] }],
+      moves: [{ id: 'pounce', name: '덮침', intent: 'atk', ops: [{ op: 'dmg', n: 11 }] }],
       ai: { type: 'cycle', order: ['pounce'] },
     },
     phase2: {
       shout: '어둠이 부풀어 오른다!',
       moves: [
-        { id: 'triple', name: '덮침 세 번', intent: 'atk', ops: [{ op: 'dmg', n: 8, times: 3 }] },
-        { id: 'pounce', name: '덮침', intent: 'atk', ops: [{ op: 'dmg', n: 12 }] },
+        { id: 'triple', name: '덮침 세 번', intent: 'atk', ops: [{ op: 'dmg', n: 7, times: 3 }] },
+        { id: 'pounce', name: '덮침', intent: 'atk', ops: [{ op: 'dmg', n: 11 }] },
       ],
       ai: { type: 'cycle', order: ['triple', 'pounce'] },
     },
     phase3: {
       shout: '온 세상이 어둠에 잠긴다!',
-      moves: [{ id: 'triple', name: '덮침 세 번', intent: 'atk', ops: [{ op: 'dmg', n: 8, times: 3 }] }],
+      moves: [{ id: 'triple', name: '덮침 세 번', intent: 'atk', ops: [{ op: 'dmg', n: 7, times: 3 }] }],
       ai: { type: 'cycle', order: ['triple'] },
     },
   },
