@@ -13,7 +13,7 @@ import { PROTO, type StageDef } from './data/waves';
 import { ENDLESS_STAGE, RUSH_STAGE, STAGES } from './data/stages';
 import { SHIPS, SHIP_ORDER, type ShipId } from './data/ships';
 import { RUSH } from './data/bosses';
-import { LAST_STAGE, MODES, PLAY_DIFFICULTIES, loadProgress, recordClear, saveProgress, shipOpen } from './game/progress';
+import { LAST_STAGE, MODES, PLAY_DIFFICULTIES, loadProgress, recordClear, saveProgress, shipOpen, unlockedBy } from './game/progress';
 import { StageScene, shared, type HudState } from './scenes/StageScene';
 import { ApiError, LIMITS, getApi, type AceApi, type ChunkAnswer, type DailyToday, type ServerMode } from './net/api';
 import { createMissionWatch, kstDay, missionView, rowText, type MissionRow } from '../../../supabase/functions/_shared/missions.ts';
@@ -94,6 +94,19 @@ app.innerHTML = `
     <button class="bombbtn" id="bombBtn" type="button" aria-label="폭탄">💣<em id="bombs">2</em></button>
   </div>
   <div class="weather hidden" id="weather"></div>
+  <div class="coach hidden" id="coach">
+    <div class="panel coach-card">
+      <b>이렇게 해요</b>
+      <div><span class="key">👆</span>화면 아무 데나 손가락을 대고 끌면 기체가 따라 움직여요</div>
+      <div><span class="key">🔫</span>총은 저절로 쏴요. 움직이기만 하면 돼요</div>
+      <div><span class="key">🔴</span>빨간 탄이나 적에 닿으면 목숨이 줄어요</div>
+      <div><span class="key">💣</span>위험할 땐 오른쪽 아래 폭탄! 탄이 모두 사라져요</div>
+      <button class="btn primary" id="coachGo" type="button">시작 ▶</button>
+      <small>화면 아무 데나 눌러도 시작해요</small>
+    </div>
+    <i class="coach-finger" aria-hidden="true">👆</i>
+    <i class="coach-bomb" aria-hidden="true">💣 위험하면 여기!</i>
+  </div>
   <div class="menu" id="menu"><div class="loading">불러오는 중…</div></div>
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
   <div class="toast" id="toast"></div>`;
@@ -267,6 +280,7 @@ function showTitle() {
   closePop();
   $('hud').classList.add('hidden');
   $('weather').className = 'weather hidden';
+  $('coach').classList.add('hidden');
   scene?.setPaused(true);
   const open = SHIP_ORDER.filter(id => shipOpen(progress, id, ALL)).length;
   const today = kstDay(Date.now());
@@ -498,10 +512,33 @@ function startStage(n: number, fresh: boolean, carry?: ReturnType<Sim['carry']>)
     const at = Number(params.get('at')), pw = Number(params.get('power'));
     if (ALL && !run.id && at > 0) scene.sim.skipTo(at);
     if (ALL && !run.id && pw >= 1 && pw <= 4) scene.sim.power = pw;
-    scene.setPaused(false);
-    if (document.hidden || !document.hasFocus()) pause();
-    cutin(`<b>스테이지 ${n}</b><small>${st.name}</small>`, 'stage', 2200);
+    const go = () => {
+      scene.setPaused(false);
+      if (document.hidden || !document.hasFocus()) pause();
+      cutin(`<b>스테이지 ${n}</b><small>${st.name}</small>`, 'stage', 2200);
+    };
+    // 처음 하는 사람: 첫 아케이드 판은 짧은 안내를 띄우고 첫 터치에 시작 (한 번 보면 다시 안 나온다)
+    if (run.mode === 'arcade' && !coachSeen()) showCoach(go); else go();
   };
+}
+
+// ---------------- 처음 하는 사람 안내 (첫 판 한 번) ----------------
+const COACH_KEY = 'ace:coach';
+function coachSeen() { try { return localStorage.getItem(COACH_KEY) === '1'; } catch { return true; } }
+/** 판을 멈춘 채 안내를 띄우고, 화면 어디든 처음 누르거나(그 손가락으로 바로 끌기 시작) 키를 누르면 시작한다 */
+function showCoach(go: () => void) {
+  const el = $('coach');
+  el.classList.remove('hidden');
+  const start = () => {
+    window.removeEventListener('pointerdown', start, true);
+    window.removeEventListener('keydown', start, true);
+    el.classList.add('hidden');
+    try { localStorage.setItem(COACH_KEY, '1'); } catch { /* 이번만 */ }
+    if (inGame) go();
+  };
+  // capture: 캔버스(Phaser)가 같은 터치를 받기 전에 판을 풀어서, 처음 댄 손가락으로 바로 끌 수 있게
+  window.addEventListener('pointerdown', start, true);
+  window.addEventListener('keydown', start, true);
 }
 
 /** 보스 러시 · 끝없는 모드 */
@@ -566,6 +603,23 @@ function pause() {
 }
 function resume() { closePop(); scene.setPaused(false); }
 
+/** 아케이드 · 연습에서 졌을 때: 어디까지 왔는지 · 왜 졌는지 한 줄 도움말 · 깨면 받는 것 (다시 할 이유) */
+function overHelp(sim: Sim) {
+  const n = run.stage, st = STAGES[n - 1], b = sim.boss;
+  const stageBoss = b && b.def.kind === 'stage';
+  const pct = stageBoss ? 100 : Math.min(99, Math.round(sim.stageT / (st.length * 60) * 100));
+  const where = stageBoss
+    ? `보스까지 왔어요! 보스 체력 <b>${Math.max(1, Math.round(b.hp / b.maxHp * 100))}%</b> 남음`
+    : `스테이지 ${n}의 <b>${pct}%</b>까지 왔어요`;
+  const tip = sim.bombs > 0
+    ? `💣 폭탄 ${sim.bombs}개를 안 쓰고 남겼어요. 탄이 많을 땐 오른쪽 아래 폭탄 버튼을 눌러요. 탄이 모두 사라져요`
+    : '기체 가운데 작은 동그라미에만 탄이 안 닿으면 돼요. 크게 피하지 말고 조금씩 움직여요';
+  const u = run.mode === 'arcade' && !ALL && n > progress.cleared ? unlockedBy(n) : null;
+  const goal = u ? `<div class="goal"><img src="${face(u)}" alt=""><span>스테이지 ${n}을 깨면 <b>${SHIPS[u].name}</b> 열림${n === 1 ? ' · 스테이지 연습도 열려요' : ''}</span></div>` : '';
+  return `<div class="far"><span>${where}</span><div class="gauge"><i style="width:${stageBoss ? 100 - Math.round(b.hp / b.maxHp * 100) : pct}%"></i></div></div>
+    <div class="tip">${tip}</div>${goal}`;
+}
+
 function over(s: HudState) {
   const sim = scene.sim;
   bgm('lose');
@@ -621,7 +675,7 @@ function over(s: HudState) {
   if (server) finishRun();
   popup(`<h3>격추당했어요</h3>
     <div class="chap">${stageName(run.stage)} · ${mmss(s.seconds)} · 격추 ${s.kills}</div>
-    <div class="total">${s.score.toLocaleString()}</div>${server ? verifyNote() : ''}
+    <div class="total">${s.score.toLocaleString()}</div>${overHelp(sim)}${server ? verifyNote() : ''}
     <div class="note">${canContinue ? '이어하면 이 자리에서 다시 시작해요. 점수는 0부터, 랭킹에는 지금 점수가 남아요' : run.mode === 'arcade' ? `${DIFFICULTY[progress.difficulty].label} 최고 ${Math.max(progress.best[progress.difficulty], run.rankScore).toLocaleString()}` : '연습 기록이 남았어요'}</div>
     <div class="col">${canContinue ? '<button class="btn primary" id="cont" type="button">이어하기 (1회) ▶</button><button class="btn" id="giveUp" type="button">그만하기</button>'
       : `<button class="btn primary" id="again" type="button">${run.mode === 'arcade' ? '처음부터 다시 ▶' : '다시 하기 ▶'}</button><button class="btn" id="toTitle" type="button">타이틀로</button>`}</div>`, el => {
@@ -756,7 +810,11 @@ function hud(s: HudState) {
 function onEvent(e: SimEvent) {
   switch (e.t) {
     case 'kill': sfx(e.kind === 'small' ? 'survPop' : 'tankBoom', e.kind === 'small' ? { volume: 0.6 } : undefined); break;
-    case 'hit': sfx('survHurt'); break;
+    case 'hit':
+      sfx('survHurt');
+      // 아직 스테이지 1도 못 깬 사람: 맞은 걸 알아차리게 (남은 목숨)
+      if (progress.cleared === 0 && !ALL && scene.sim.lives > 0) toast(`앗, 맞았어요! 남은 목숨 ${scene.sim.lives}`);
+      break;
     case 'shield': sfx('tankHeal'); break;
     case 'bomb': sfx('tankBigBoom'); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
     case 'boom': sfx('tankBoom', { volume: 0.6 }); break;

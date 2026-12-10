@@ -126,3 +126,26 @@ button { font: inherit; color: inherit; }
 /* 서버에 판 시작을 묻는 동안 다른 버튼을 누르지 못하게 */
 #app.busy .menu, #app.busy .overlay { pointer-events: none; }
 #app.busy .menu .go, #app.busy .overlay .btn.primary { opacity: .6; }
+
+/* 처음 하는 사람 안내 (첫 아케이드 판 한 번, main.ts showCoach). 판은 멈춰 있고 누르는 곳은 판 전체 — 카드 밖도 그대로 터치가 지나간다 */
+#app > .coach { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: color-mix(in srgb, var(--outline) 25%, transparent); }
+.coach-card { position: absolute; left: calc(var(--px) * 16); right: calc(var(--px) * 16); top: 24%; padding: calc(var(--px) * 14); text-align: left; font-size: calc(var(--px) * 15); line-height: 1.35; }
+.coach-card > b { display: block; text-align: center; font-weight: normal; font-size: calc(var(--px) * 22); margin-bottom: calc(var(--px) * 8); }
+.coach-card > div { display: flex; align-items: center; gap: calc(var(--px) * 8); }
+.coach-card > div + div { margin-top: calc(var(--px) * 6); }
+.coach-card .key { min-width: calc(var(--px) * 30); height: calc(var(--px) * 26); font-size: calc(var(--px) * 14); }
+.coach-card .btn { pointer-events: auto; display: flex; width: 100%; margin-top: calc(var(--px) * 12); }
+.coach-card small { display: block; text-align: center; color: var(--ink-soft); font-size: calc(var(--px) * 12); margin-top: calc(var(--px) * 6); }
+.coach-finger { position: absolute; left: 50%; bottom: 22%; font-size: calc(var(--px) * 40); font-style: normal; animation: coachDrag 1.6s ease-in-out infinite; }
+.coach-bomb { position: absolute; right: calc(var(--px) * 10); bottom: calc(var(--px) * 88); font-style: normal; background: var(--outline); color: var(--white); border-radius: 999px; padding: calc(var(--px) * 4) calc(var(--px) * 10); font-size: calc(var(--px) * 13); }
+@keyframes coachDrag { 0%, 100% { transform: translateX(-180%); } 50% { transform: translateX(80%); } }
+@media (prefers-reduced-motion: reduce) { .coach-finger { animation: none; } }
+
+/* 졌을 때: 어디까지 왔는지 · 도움말 · 깨면 받는 것 (main.ts overHelp) */
+.pop .far { margin-top: 6px; font-size: 14px; }
+.pop .far b, .pop .goal b { font-weight: normal; color: var(--primary-deep); }
+.pop .far .gauge { margin-top: 4px; height: 12px; border-radius: 999px; background: var(--track); border: 2px solid var(--outline); overflow: hidden; }
+.pop .far .gauge i { display: block; height: 100%; border-radius: 999px; background: var(--gauge-gradient); }
+.pop .tip { margin-top: 8px; background: var(--panel-strong); border: 2px dashed var(--primary-deep); border-radius: 12px; padding: 6px 10px; font-size: 13px; text-align: left; }
+.pop .goal { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; text-align: left; }
+.pop .goal img { width: 36px; height: 36px; border-radius: 50%; background: var(--white); border: 2px solid var(--outline); flex: none; }

@@ -115,3 +115,5 @@
 .menu .loading .btn { -webkit-text-stroke: 0; color: var(--ink); text-decoration: none; margin: 6px; }
 .menu .coinpill { background: var(--white); color: var(--accent); border: 2px solid var(--outline); }
 .menu .soundpill { border: 0; font: inherit; cursor: pointer; min-width: calc(var(--px) * 40); }
+/* 손가락 터치 영역: 위 줄 버튼 · 소리 알약도 높이 44px 이상 (첫 3분 검토 2026-12-10) */
+.menu .back, .menu .soundpill, .menu .topbar .btn.sm { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
