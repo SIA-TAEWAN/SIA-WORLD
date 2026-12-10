@@ -287,7 +287,7 @@ function showTitle() {
     </div>
     <div class="modes">
       <button class="mode arcade" type="button" data-mode="arcade"><span class="ic">✈️</span><span class="tx">아케이드<small>스테이지 1~${LAST_STAGE} · 이어하기 1회</small></span><span class="rt">최고<b>${progress.best[progress.difficulty].toLocaleString()}</b></span></button>
-      <button class="mode daily" type="button" data-mode="daily"><span class="ic"><img src="${face(dShip)}" alt=""></span><span class="tx">📅 오늘의 도전<small>${SHIPS[dShip].name} · 끝없는 모드 보통 · 모두 같은 판</small></span><span class="rt">${di?.best != null ? `오늘 최고<b>${di.best.toLocaleString()}</b>${di.place ? `${di.place}위 / ${di.total}명` : ''}` : '하루 1등<b>🪙+50</b>'}</span></button>
+      <button class="mode daily daily-entry" type="button" data-mode="daily"><span class="ic"><img src="${face(dShip)}" alt=""></span><span class="tx">📅 오늘의 도전<small>${SHIPS[dShip].name} · 끝없는 모드 보통 · 모두 같은 판</small></span><span class="rt">${di?.best != null ? `오늘 최고<b>${di.best.toLocaleString()}</b>${di.place ? `${di.place}위 / ${di.total}명` : ''}` : '하루 1등<b>🪙+50</b>'}</span></button>
       ${mode('🎯', '스테이지 연습', '깬 스테이지를 파워 최대로', `${ALL ? LAST_STAGE : progress.cleared}개 열림`, ALL || MODES.practice(progress), 'practice', '스테이지 1을 깨면 열려요')}
       ${mode('👹', '보스 러시', `보스 ${RUSH.length}마리 연속 · 목숨 3`, progress.rushBest ? `최단<b>${mmss(progress.rushBest)}</b>` : '', ALL || MODES.bossRush(progress), 'rush', '아케이드를 한 번 끝까지 깨면 열려요')}
       ${mode('♾️', '끝없는 모드', '점점 빨라지는 적 · 목숨 1', progress.endlessBest ? `최장<b>${mmss(progress.endlessBest)}</b>` : '', ALL || MODES.endless(progress), 'endless', '스테이지 6을 깨면 열려요')}

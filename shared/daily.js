@@ -4,6 +4,13 @@
 // 게임 코드는 런타임 import 로 쓴다: import(new URL('shared/daily.js', root()).href)
 import { supabase } from './supabase.js';
 
+/**
+ * 오늘의 도전을 화면에 보일지 (2026-12-10 사장님: 하는 사람이 거의 없어 숨김 — 서버 · 기록은 그대로).
+ * 다시 켜려면: 여기를 true 로 + shared/theme.css 의 `.daily-entry { display: none }` 한 줄 지우기.
+ * 시아레이스는 오늘의 도전이 게임 그 자체라 숨기지 않는다 (랭킹 창도 레이스 탭만 보인다).
+ */
+export const DAILY_ON = false;
+
 export const DAILY_GAMES = ['running', 'survival', 'charge', 'finger', 'defense', 'card', 'block', 'swipe', 'fruit', 'ace', 'walk'];
 
 /** 기기 시계로 만든 한국 날짜 'YYYY-MM-DD' (서버를 못 부를 때만) */

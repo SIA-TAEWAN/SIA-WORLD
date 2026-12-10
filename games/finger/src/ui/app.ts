@@ -323,7 +323,7 @@ export function showMain() {
       </div>
       <div class="row2">
         <button class="btn ${towerOpen(profile) ? '' : 'soon'}" id="tower">${menuIcon('ui-tower', '🏯')} 끝없는 탑 ${towerOpen(profile) ? (profile.tower ? `<small>${profile.tower.floor}층</small>` : '') : '🔒'}</button>
-        <button class="btn" id="daily">📅 오늘의 도전</button>
+        <button class="btn daily-entry" id="daily">📅 오늘의 도전</button>
       </div>
     </div>
     <div class="card mis-card hidden" id="mis"></div>
