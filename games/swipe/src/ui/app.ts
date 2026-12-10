@@ -17,6 +17,7 @@ import { createFx } from './fx.ts';
 import { rr, scoreTile, tile } from './tiles.ts';
 import { crowned, decorateBoard, drawCrown, spiritOf, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { sameBump, sameBumpText } from './hint.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
 /** 큰 글자 (시아팡팡 · 시아블록과 같은 분홍) */
@@ -26,6 +27,8 @@ const PRAISE: Record<number, string> = { 4: '좋아요!', 7: '멋져요!', 10: '
 /** 마우스 쓰는 기기: 판 아래에 '방향키로 밀어요' 안내 */
 const FINE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
 const HOWTO_KEY = 'sia:swipe:howto';
+/** 1+1 · 2+2 안내를 이미 본 숫자들 ('1' · '2' · '12') */
+const SAME_TIP_KEY = 'sia:swipe:tipSame';
 /** 방향 → [x, y] */
 const VEC: Record<Dir, [number, number]> = { 0: [0, -1], 1: [1, 0], 2: [0, 1], 3: [-1, 0] };
 const KEYS: Record<string, Dir> = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3, W: 0, D: 1, S: 2, A: 3 };
@@ -253,7 +256,7 @@ export function startApp(opts: AppOpts) {
   // ---------- 규칙 안내 ----------
   function showHowto(onDone?: () => void) {
     popup(`<h3>어떻게 해요?</h3>
-      <div class="howrow"><canvas data-how="1,2,3" aria-hidden="true"></canvas><p><b>1</b>과 <b>2</b>가 만나면 <b>3</b>!</p></div>
+      <div class="howrow"><canvas data-how="1,2,3" aria-hidden="true"></canvas><p><b>1</b>과 <b>2</b>가 만나면 <b>3</b>!<br><small>1+1 · 2+2 는 안 붙어요</small></p></div>
       <div class="howrow"><canvas data-how="3,3,6" aria-hidden="true"></canvas><p>3부터는 <b>같은 숫자</b>끼리 합쳐 두 배</p></div>
       <div class="howrow"><canvas data-how="6,6,12" aria-hidden="true"></canvas><p>밀면 모든 타일이 <b>한 칸씩</b> 움직이고 새 타일이 들어와요</p></div>
       <div class="note">어느 쪽으로도 밀 수 없으면 끝! 판에 남은 큰 숫자가 점수가 돼요</div>
@@ -530,16 +533,29 @@ export function startApp(opts: AppOpts) {
     if (anim) { if (queue.length < 3) queue.push(d); return; }
     doMove(d);
   }
+  /** 1+1 · 2+2 를 합치려다 막힌 것 같으면 그 숫자마다 기기에서 한 번만 알려 준다 (2048 과 다른 점) */
+  function sameTip(board: readonly number[], d: Dir, moved: ReadonlySet<number>) {
+    if (log.length < 2) return;
+    const v = sameBump(board, d, moved);
+    if (!v) return;
+    let shown = '';
+    try { shown = localStorage.getItem(SAME_TIP_KEY) ?? ''; } catch { /* 처음처럼 */ }
+    if (shown.includes(String(v))) return;
+    try { localStorage.setItem(SAME_TIP_KEY, shown + v); } catch { /* 저장 못 함 */ }
+    toast(sameBumpText(v), 3400);
+  }
   function doMove(d: Dir, from = 0) {
     if (!G || phase !== 'play') return;
     if (!canMove(G.board, d)) {
       queue = [];
       bump = { d, t: 1 };
       sfx('swipeNope'); vibe([6, 30, 6]);
+      sameTip(G.board, d, new Set());
       return;
     }
     const prev = G.board.slice();
     const { state, ev } = move(G, d);
+    sameTip(prev, d, new Set(ev.slides.map(s => s.from)));
     G = state;
     log.push(d);
     addMove(runStats, ev);
