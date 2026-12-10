@@ -15,6 +15,7 @@ import { faceUrl } from '../assets.ts';
 import { clock } from '../progress.ts';
 import { FieldView, drawMinimap } from './draw.ts';
 import { $, confirmPop, toast } from './dom.ts';
+import { Coach } from './coach.ts';
 
 export interface PvpLink {
   send(msg: NetMsg): void;
@@ -96,6 +97,12 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     let lastEmo = 0;
     let peerGone = false;
     const cleanups: (() => void)[] = [];
+    // 처음 하는 사람 말풍선 (혼자하기 · AI 연습만)
+    const coach = new Coach(mode.kind !== 'pvp');
+    const startAt = performance.now();
+    // 카메라: 손대지 않으면 내 맨 앞 영웅(또는 다가오는 요괴)을 따라간다 — 끌기 · 미니맵 · 키 뒤 6초는 손으로
+    let manualCamUntil = 0;
+    const holdCam = () => (manualCamUntil = performance.now() + 6000);
 
     // ---------- HUD ----------
     const deck = cfg.decks[me];
@@ -210,7 +217,15 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       for (const e of evs) {
         switch (e.t) {
           case 'summon':
-            if (e.side === me) sfx('tankBuild', { volume: 0.6 });
+            if (e.side === me) {
+              sfx('tankBuild', { volume: 0.6 });
+              if (coach.wants('summon')) {
+                coach.done('summon');
+                setTimeout(() => {
+                  if (!ended && !coach.busy) coach.show('goal', '영웅은 <b>알아서 걸어가</b> 싸워요<br>오른쪽 <b>요괴 성 체력</b>을 0으로 만들면 승리!', $('hpR'), 5000);
+                }, 700);
+              }
+            }
             break;
           case 'denied':
             if (e.side === me) {
@@ -230,11 +245,13 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
             break;
           case 'jar':
             if (e.side === me) {
+              coach.done('jar');
               sfx('survLevel');
               toast(`기운 단지 ${e.level + 1}단계!`, 900);
             }
             break;
           case 'drum':
+            if (e.side === me) coach.done('drum');
             sfx('bubbleThunder');
             banner(e.side === me ? '⚡ 천둥 북!' : '⚡ 상대의 천둥 북!', 'small', 1000);
             break;
@@ -395,11 +412,15 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     };
     cv.onpointermove = (e) => {
       if (!drag || drag.id !== e.pointerId) return;
+      // 살짝 누른 것(손 떨림)은 끌기가 아니다 — 자동 카메라를 멈추지 않는다
+      if (Math.abs(e.clientX - drag.x) < 6 && performance.now() > manualCamUntil) return;
+      holdCam();
       view.camX = drag.cam - (e.clientX - drag.x) / view.k;
       view.clampCam();
     };
     cv.onpointerup = cv.onpointercancel = () => (drag = null);
     const miniJump = (e: PointerEvent) => {
+      holdCam();
       const r = mini.getBoundingClientRect();
       view.centerOn(((e.clientX - r.left) / r.width) * 2400);
     };
@@ -489,12 +510,56 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     function cleanup() {
       if (disposed) return;
       disposed = true;
+      coach.hide();
       cleanups.forEach((f) => f());
       cv.onpointerdown = cv.onpointermove = cv.onpointerup = cv.onpointercancel = null;
       mini.onpointerdown = mini.onpointermove = mini.onpointerup = null;
       cards.onclick = null;
       root.classList.add('hidden');
       document.body.classList.remove('in-game');
+    }
+
+    /**
+     * 자동 카메라 (보기 좌표: 내 성이 늘 왼쪽). 내 맨 앞 영웅을 화면 오른쪽 2/3 쯤에 두고,
+     * 그보다 내 성 가까이 들어온 요괴가 있으면 그쪽을 먼저 보인다. 영웅이 없으면 내 성 앞.
+     */
+    function followCam(dt: number) {
+      let lead = -1;
+      let threat = Infinity;
+      for (const u of sim.units) {
+        if (u.hp <= 0 || (u.hidden && u.side !== me)) continue;
+        const x = view.vx(u.x / 16);
+        if (u.side === me) lead = Math.max(lead, x);
+        else threat = Math.min(threat, x);
+      }
+      const W = view.viewW;
+      let target = -40;
+      if (lead >= 0) target = lead - W * 0.66;
+      if (threat < Infinity && threat < target + W * 0.12) target = threat - W * 0.2;
+      if (lead < 0 && threat < Infinity) target = Math.min(threat - W * 0.6, target);
+      view.camX += (target - view.camX) * Math.min(1, dt / 450);
+    }
+
+    function coachTick(now: number) {
+      if (ended || paused) return coach.hide();
+      coach.tick(now);
+      if (coach.busy) return;
+      const since = now - startAt;
+      if (since > 1500 && coach.wants('summon')) {
+        let slot = cardEls.findIndex((_, i) => !summonBlock(sim, me, i));
+        if (slot < 0) slot = 0;
+        coach.show('summon', '<span class="fing">👇</span> <b>카드를 눌러</b> 영웅을 불러요<br>카드 숫자만큼 <b>기운</b>(왼쪽 아래)이 들어요', cardEls[slot]);
+        return;
+      }
+      if (coach.wants('summon')) return;
+      const jc = jarCost(sim, me);
+      if (since > 15_000 && coach.wants('jar') && jc && energyOf(sim, me) >= jc) {
+        coach.show('jar', '<span class="fing">👇</span> 기운이 남으면 <b>단지</b>를 키워요<br>기운이 더 빨리, 더 많이 차요', $('jarBtn'), 6000, now);
+        return;
+      }
+      if (coach.wants('drum') && drumReady(sim, me)) {
+        coach.show('drum', '<span class="fing">👇</span> <b>천둥 북</b>이 찼어요!<br>누르면 내 성 앞 요괴를 날려 보내요', $('drumBtn'), 6000, now);
+      }
     }
 
     // ---------- 돌리기 ----------
@@ -549,9 +614,14 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
         }
       }
       // 카메라 키
-      if (keys.has('a') || keys.has('arrowleft')) view.camX -= dt * 1.1;
-      if (keys.has('d') || keys.has('arrowright')) view.camX += dt * 1.1;
+      const camKeyL = keys.has('a') || keys.has('arrowleft');
+      const camKeyR = keys.has('d') || keys.has('arrowright');
+      if (camKeyL || camKeyR) holdCam();
+      if (camKeyL) view.camX -= dt * 1.1;
+      if (camKeyR) view.camX += dt * 1.1;
+      if (!drag && now > manualCamUntil && !paused) followCam(dt);
       view.clampCam();
+      coachTick(now);
       const alpha = ended || paused ? 1 : Math.min(1, acc / TICK_MS);
       // 그리기에서 예외가 나도 판(프레임 고리)은 멈추지 않게 (기록은 한 번만)
       try {

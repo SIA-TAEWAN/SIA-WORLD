@@ -4,7 +4,8 @@
  */
 import './style.css';
 import { mountSeason } from '../../../shared/season.js';
-import { LOCAL_MODE, getApi } from './net/api.ts';
+import { LOCAL_FLAGS, LOCAL_MODE, getApi } from './net/api.ts';
+import { resetCoach } from './ui/coach.ts';
 import { enterLobby, exitLandscape, loadAuth, loadSound, mountLandscape, openWorldRanking, worldHome, type WorldUser } from './net/world.ts';
 import { cleanRoomCode } from './net/room.ts';
 import { startApp } from './ui/app.ts';
@@ -56,6 +57,7 @@ async function start() {
       }
     }
     const me = user ? { id: user.userId, name: user.nickname } : localMe();
+    if (LOCAL_FLAGS.reset) resetCoach();
     const api = await getApi(LOCAL_MODE, user?.userId ?? null);
     const state = await api.state();
     boot.classList.add('hidden');
