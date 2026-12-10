@@ -10,12 +10,12 @@
  * 상태는 서버가 준 기록을 서버 시각으로 풀어서(game/rules.ts) 보여 준다. 돌보기는 모두 api 를 거친다.
  */
 import {
-  BEHAVIOR, BEHAVIORS, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
+  BEHAVIOR, BEHAVIORS, CAT_NEED, CHURU, CHURU_IDS, COLOR, CONST, FOOD, FOODS, FURNITURE_NAME, FURNITURE_OF, PERSONALITY, PLANT, SEED_IDS, SEED_NAME, SPOT_NAME, TOYS, TOY_IDS, kstDay, kstHour, loveLevel,
   type ChuruId, type FoodId, type ToyId,
 } from '../data/balance';
 import { WINDOW_GLASS } from '../data/world.gen';
 import { DEV_ATTIC, errorText, type CareOut, type NyangApi } from '../net/api';
-import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
+import { atticOpen, catRoom, hasToy, itemCount, layoutStyle, levelsOf, needs, potStage, potWet, spotKind, type Cat, type Levels, type NyangState, type Present } from '../game/rules';
 import { captureRoom, flash, openAlbum, preloadCapture, setShot } from './album';
 import { Furnishing, applyStyles, chooseVase, furnFoot, openDeco } from './deco';
 import { artImg, bgLayer, preloadWorld, ratioOf, worldUrl, ico } from './art';
@@ -41,6 +41,8 @@ const ART = themeArt();
 const SEASON_VIEW: Record<TimeOfDay, string> = { morning: `view-day-${ART.view}`, day: `view-day-${ART.view}`, dusk: `view-night-${ART.view}`, night: `view-night-${ART.view}` };
 const SEASON_PROP = new URL('../../shared/' + ART.prop, location.href).href;
 
+/** 급한 돌보기가 없을 때의 기본 안내 (오늘 첫 돌보기 전) */
+const IDLE_HINT = '고양이를 문지르면 쓰다듬어요 · 누르면 놀아 주기';
 /** 사료 봉투 그림 (상점 사료는 봉투 위에 표시) */
 /** 아래 띠의 베란다 단추 */
 const GO_VERANDA_HTML = () => `${ico('plants-daisy-3', '🌱')}<small>베란다</small>`;
@@ -613,11 +615,11 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
                 ? `${josa(catOf(pc!.slot).name, '이', '가')} 선물을 물어 왔어요 — 눌러서 받아요`
                 : mC
                   ? `${josa(mC.name, '이', '가')} 심심해해요 — 고양이를 눌러 놀아 주세요`
-                  : '고양이를 문지르면 쓰다듬어요 · 누르면 놀아 주기';
+                  : IDLE_HINT;
     void nd;
     void lv;
     const ready = state.pots.filter((p) => potStage(p, t) === 3).length;
-    $('#hint').textContent = hint === '고양이를 문지르면 쓰다듬어요 · 누르면 놀아 주기' && ready ? `베란다에 다 자란 꽃이 ${ready}개 있어요 — 방을 옆으로 밀어요` : attic.hint(hint, !sickC && !curingC && !!(fC || wC || litterNeed));
+    $('#hint').textContent = hint === IDLE_HINT ? (ready ? `베란다에 다 자란 꽃이 ${ready}개 있어요 — 방을 옆으로 밀어요` : nextTodo(t)) : attic.hint(hint, !sickC && !curingC && !!(fC || wC || litterNeed));
     $('#goBtn').classList.toggle('ready', ready > 0 && view === 'room');
     const tod = timeOfDay();
     room.dataset.time = tod;
@@ -645,6 +647,52 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     bgmScene = sc;
     snd.playBgm('nyang', sc);
   }
+  /**
+   * 급한 돌보기가 없을 때 아래 안내 글 (첫 3분 검토 12-10: 예전엔 같은 한 줄만 계속 보여 다음에 뭘 할지 몰랐다).
+   * 오늘 첫 돌보기 전에는 기본 안내 → 그다음 빗질 · 츄르 · 베란다 → 다 했으면 언제 다시 오면 되는지.
+   */
+  let todoKey = '';
+  let todoText = '';
+  function nextTodo(t: number): string {
+    const day = kstDay(t);
+    const key = `${applied}:${view}:${Math.floor(t / 60)}`;
+    if (key === todoKey) return todoText;
+    todoKey = key;
+    todoText = (() => {
+      if (state.profile.bonusDay < day) return IDLE_HINT;
+      const well = state.cats.filter((x) => !levels(x.slot).sick);
+      const many = state.cats.length > 1;
+      const unbrushed = well.find((x) => x.brushDay !== day);
+      if (unbrushed) return `${many ? `${unbrushed.name}에게 ` : ''}오늘 빗질을 아직 안 했어요 — 고양이를 눌러 빗질해요`;
+      const churuHave = CHURU_IDS.some((id) => itemCount(state.profile, `churu:${id}`) > 0);
+      const hungry = well.find((x) => (x.churuDay === day ? x.churuN : 0) < CONST.churu_day_max);
+      if (churuHave && hungry) return `츄르가 있어요 — ${josa(hungry.name, '을', '를')} 눌러 츄르를 줘 보세요`;
+      if (view === 'room') {
+        const dry = state.pots.filter((p) => potStage(p, t) < 3 && !potWet(p, t)).length;
+        if (dry) return `베란다 화분이 목말라요 — 방을 옆으로 밀어 물을 줘요`;
+        const empty = state.profile.pots - state.pots.length;
+        const seeds = SEED_IDS.some((id) => itemCount(state.profile, `seed:${id}`) > 0);
+        if (empty > 0 && seeds) return '베란다 빈 화분에 씨앗을 심어 보세요 — 방을 옆으로 밀어요';
+        if (empty > 0 && !state.pots.length && state.profile.coins >= PLANT.daisy.seed) return `상점에서 씨앗을 사서 베란다에 심어 보세요 (데이지 ${PLANT.daisy.seed}엽전)`;
+      }
+      // 다 했으면: 가장 먼저 다시 돌봐야 할 때 (밥 · 물 · 화장실 · 기분) — 다음에 올 이유
+      let soon = Infinity;
+      for (const x of well) {
+        for (let dt = 600; dt <= 86400 && dt < soon; dt += 600) {
+          const n = needs(x, t + dt);
+          if (n.food || n.water || n.litter || n.mood) {
+            soon = dt;
+            break;
+          }
+        }
+      }
+      const when = soon === Infinity ? '' : soon < 3600 ? ` ${Math.round(soon / 600) * 10}분쯤 뒤에 또 챙겨 주세요` : ` 약 ${Math.round(soon / 3600)}시간 뒤에 또 챙겨 주세요`;
+      return `할 일 끝!${when} · 쓰다듬기는 언제나 좋아요`;
+    })();
+    return todoText;
+  }
+  /** 고양이마다 마지막으로 본 친밀도 단계 (오르면 축하) */
+  const shownLevel = new Map<number, number>();
   /** 받은 상태 수 (늦게 온 refresh 답이 그사이 바뀐 상태를 덮지 않게) */
   let applied = 0;
   function apply(r: { state: NyangState }) {
@@ -655,6 +703,32 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     state = r.state;
     applied++;
     paint();
+    levelUps();
+  }
+  /** 친밀도 단계가 오르면 축하 + 새로 열린 것 · 다음 목표 (첫 3분 검토 12-10: 예전엔 정보 창의 숫자만 조용히 바뀌었다) */
+  function levelUps() {
+    for (const c of state.cats) {
+      const lv = loveLevel(c.love).level;
+      const was = shownLevel.get(c.slot);
+      shownLevel.set(c.slot, lv);
+      if (was == null || lv <= was) continue;
+      const opened: string[] = [];
+      if (c.slot === 1 && CAT_NEED.includes(lv)) opened.push('새 가족을 입양할 수 있어요');
+      if (c.slot === 1 && lv === CONST.attic_need) opened.push('다락방이 열렸어요');
+      const seeds = SEED_IDS.filter((id) => PLANT[id].level === lv).map((id) => SEED_NAME[id]);
+      if (seeds.length) opened.push(`새 씨앗: ${seeds.join(' · ')}`);
+      const nextAdopt = c.slot === 1 ? CAT_NEED.find((n) => n > lv) : undefined;
+      const goal = opened.length ? opened.join(' · ') : nextAdopt ? `다음 목표: Lv${nextAdopt}부터 새 가족을 입양할 수 있어요` : '';
+      const v = views.find((x) => x.slot === c.slot);
+      if (v) {
+        v.actor.say('더 좋아졌다옹!', 1800);
+        const m = v.actor.floatPoint();
+        floatAt(room, m.x, m.y - 50, `💗 친밀도 Lv${lv}!`, 'float big');
+      }
+      sfx('nyangHeart');
+      buzz([10, 30, 10, 30]);
+      later(() => toast(`💗 ${josa(c.name, '과', '와')} 더 친해졌어요! 친밀도 Lv${lv}${goal ? ` — ${goal}` : ''}`, 3400), 1500);
+    }
   }
   function rewards(r: CareOut) {
     if (r.bonus) setTimeout(() => toast(`하루 첫 돌보기 · 엽전 +${r.bonus}`), 300);
@@ -745,6 +819,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   /** 방이 닫히면 끝나지 않는 기다림 (연출이 거기서 멈춘다) */
   const wait = (ms: number) => new Promise<void>((ok) => later(ok, ms));
   paint();
+  levelUps(); // 지금 단계를 기억만 한다 (들어올 때는 축하하지 않는다)
 
   // ---------- 밥 주기: 사료 봉투를 끌어다 밥그릇 위에서 기울인다 ----------
   const bag = $('#bag');
