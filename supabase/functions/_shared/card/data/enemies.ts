@@ -68,6 +68,7 @@ const BASE: EnemyDef[] = [
   // ---------- 대나무숲 보스 ----------
   {
     id: 'gumiho',
+    bossMod: { hp: 108, dmg: 115 },
     name: '구미호',
     hp: [124, 124],
     art: 'b-gumiho',
@@ -106,6 +107,7 @@ const BASE: EnemyDef[] = [
   },
   {
     id: 'jangsanbeom',
+    bossMod: { hp: 108, dmg: 108 },
     name: '장산범',
     hp: [157, 157],
     art: 'b-jangsanbeom',
@@ -208,6 +210,7 @@ const BASE: EnemyDef[] = [
   // ---------- 들판 보스 ----------
   {
     id: 'bigDokkaebi',
+    bossMod: { dmg: 115 },
     name: '큰도깨비',
     hp: [143, 143],
     art: 'b-bigDokkaebi',
@@ -231,6 +234,7 @@ const BASE: EnemyDef[] = [
   },
   {
     id: 'bulgasal',
+    bossMod: { hp: 110, dmg: 115 },
     name: '불가살',
     hp: [200, 200],
     art: 'b-bulgasal',
@@ -398,6 +402,7 @@ const BASE: EnemyDef[] = [
   },
   {
     id: 'imugi',
+    bossMod: { hp: 124, dmg: 135 },
     name: '이무기',
     hp: [285, 285],
     art: 'b-imugi',
@@ -507,6 +512,7 @@ const BASE: EnemyDef[] = [
   },
   {
     id: 'yagwanggwi',
+    bossMod: { hp: 115, dmg: 125 },
     name: '야광귀',
     hp: [380, 380],
     art: 'b-yagwanggwi',

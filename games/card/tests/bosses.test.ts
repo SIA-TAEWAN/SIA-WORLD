@@ -1,6 +1,20 @@
 /** 보스 12종 + 어둑시니 정식 패턴 (PRD [요괴·보스]) */
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ENEMIES, REGIONS, apply, enemyDef, enterTestBattle, foeHits, newRun, phaseAt, type Battle, type Foe, type RunState } from '../src/game/rules';
+
+/**
+ * 막 보스 전용 배율 (bossMod, 규칙 12). 아래 패턴 시험은 스펙 숫자(배율 없는 값)로 보려고 이 파일에서만 잠시 떼어 두고,
+ * 맨 아래 '막 보스 전용 배율' 에서 실제 값과 효과를 따로 확인한다.
+ */
+const BOSS_MODS = new Map(ENEMIES.filter((e) => e.bossMod).map((e) => [e.id, e.bossMod!]));
+const withoutBossMod = () => {
+  beforeAll(() => {
+    for (const e of ENEMIES) delete e.bossMod;
+  });
+  afterAll(() => {
+    for (const e of ENEMIES) if (BOSS_MODS.has(e.id)) e.bossMod = BOSS_MODS.get(e.id);
+  });
+};
 
 /** 보스 하나와 전투 (영웅은 꿀꿀이, 체력 넉넉히 · 호랑이 약화 같은 시작 상태 없음) */
 function boss(id: string, kind: 'boss' | 'elite' = 'boss') {
@@ -70,6 +84,7 @@ describe('보스 데이터', () => {
 });
 
 describe('1막 보스', () => {
+  withoutBossMod();
   it('구미호: 할퀴기9 → 여우불6+화상2 → 분신2(체력11·공격4) / 2단계 매 턴 분신1, 분신 있으면 받는 피해 -50%', () => {
     const { run, b, f } = boss('gumiho');
     expect(f.intent).toBe('claw');
@@ -210,6 +225,7 @@ describe('1막 보스', () => {
 });
 
 describe('2막 보스', () => {
+  withoutBossMod();
   it('수문장 대장: 창 찌르기15 → 방패벽(방어20)+병졸1 / 2단계 화살 비4×4, 병졸2', () => {
     const { run, b, f } = boss('guardCaptain');
     expect(hurt(foeDoes(run, b, f, 'spear'))).toBe(15);
@@ -289,6 +305,7 @@ describe('2막 보스', () => {
 });
 
 describe('3막 보스', () => {
+  withoutBossMod();
   it('저승사자: 명부 낫15 → 이름 부르기(저승 사슬1) / 2단계 낫10×2, 내 체력 30% 이하면 피해 2배', () => {
     const { run, b, f } = boss('reaper');
     expect(hurt(foeDoes(run, b, f, 'scythe'))).toBe(15);
@@ -352,6 +369,7 @@ describe('3막 보스', () => {
 });
 
 describe('숨은 최종보스 어둑시니', () => {
+  withoutBossMod();
   it('덮침11, 공격카드 쓸 때마다 힘+1, 66%·33% 에서 커짐(230→262→296), 덮침 7×3', () => {
     const d = enemyDef('final');
     expect(d.grow).toEqual([230, 262, 296]);
@@ -385,5 +403,33 @@ describe('숨은 최종보스 어둑시니', () => {
     expect(f.maxHp).toBe(204); // 314 × 65% (204.1 → 204, 9단계)
     expect(f.elite).toBe(true);
     expect(f.boss).toBeFalsy();
+  });
+});
+
+describe('막 보스 전용 배율 (bossMod, 규칙 12)', () => {
+  it('쉬웠던 보스 6종만: 막 보스로 나올 때 체력 % · 공격 %, 정예로 나오면 그대로', () => {
+    expect(Object.fromEntries(BOSS_MODS)).toEqual({
+      gumiho: { hp: 108, dmg: 115 },
+      jangsanbeom: { hp: 108, dmg: 108 },
+      bigDokkaebi: { dmg: 115 },
+      bulgasal: { hp: 110, dmg: 115 },
+      imugi: { hp: 124, dmg: 135 },
+      yagwanggwi: { hp: 115, dmg: 125 },
+    });
+    // 체력: 구미호 124 → 134 · 장산범 157 → 170 · 큰도깨비 그대로 · 불가살 200 → 220 · 이무기 285 → 353 · 야광귀 380 → 437
+    const hp = (id: string) => boss(id).f.maxHp;
+    expect(['gumiho', 'jangsanbeom', 'bigDokkaebi', 'bulgasal', 'imugi', 'yagwanggwi'].map(hp)).toEqual([134, 170, 143, 220, 353, 437]);
+    expect(hp('centipede')).toBe(128);
+    // 공격: 구미호 할퀴기 9 → 10 · 이무기 물보라 9 → 12 · 야광귀 신발 훔치기 6 → 7
+    const first = (id: string) => {
+      const { run, b, f } = boss(id);
+      return foeHits(run, b, f);
+    };
+    expect(first('gumiho')).toEqual([{ n: 10, times: 1 }]);
+    expect(first('imugi')).toEqual([{ n: 12, times: 1 }]);
+    expect(first('yagwanggwi')).toEqual([{ n: 7, times: 1 }]);
+    // 정예로 나오면 bossMod 는 쓰지 않는다 (불가살 정예 200 × 60% = 120 · 장산범 157 × 60% = 94)
+    expect(boss('bulgasal', 'elite').f.maxHp).toBe(120);
+    expect(boss('jangsanbeom', 'elite').f.maxHp).toBe(94);
   });
 });

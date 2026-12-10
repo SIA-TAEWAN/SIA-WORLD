@@ -229,6 +229,10 @@
   },
   {
     "id": "gumiho",
+    "bossMod": {
+      "hp": 108,
+      "dmg": 115
+    },
     "name": "구미호",
     "hp": [
       124,
@@ -374,6 +378,10 @@
   },
   {
     "id": "jangsanbeom",
+    "bossMod": {
+      "hp": 108,
+      "dmg": 108
+    },
     "name": "장산범",
     "hp": [
       157,
@@ -759,6 +767,9 @@
   },
   {
     "id": "bigDokkaebi",
+    "bossMod": {
+      "dmg": 115
+    },
     "name": "큰도깨비",
     "hp": [
       143,
@@ -847,6 +858,10 @@
   },
   {
     "id": "bulgasal",
+    "bossMod": {
+      "hp": 110,
+      "dmg": 115
+    },
     "name": "불가살",
     "hp": [
       200,
@@ -1460,6 +1475,10 @@
   },
   {
     "id": "imugi",
+    "bossMod": {
+      "hp": 124,
+      "dmg": 135
+    },
     "name": "이무기",
     "hp": [
       285,
@@ -1911,6 +1930,10 @@
   },
   {
     "id": "yagwanggwi",
+    "bossMod": {
+      "hp": 115,
+      "dmg": 125
+    },
     "name": "야광귀",
     "hp": [
       380,

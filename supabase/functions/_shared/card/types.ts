@@ -196,6 +196,8 @@ export interface EnemyDef {
    * 9단계: 1막 정예 쓰러짐률을 다른 보스와 맞춤 (games/card/PROGRESS.md)
    */
   eliteMod?: { hp?: number; dmg?: number };
+  /** bossMod: 막 보스로 나왔을 때만 쓰는 체력 % · 공격 % (규칙 12 — 쉬운 보스를 쓰러짐 10%대로, 정예로 나올 때는 그대로) */
+  bossMod?: { hp?: number; dmg?: number };
 }
 
 export interface HeroDef {
