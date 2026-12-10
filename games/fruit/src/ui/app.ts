@@ -2,7 +2,7 @@
 // 판은 기기에서 돌고(src/game/world.ts), 끝나면 떨어뜨린 기록과 점수를 보내 서버가 상식 검사 뒤 기록한다.
 import { COLOR, css } from '../../../../shared/theme.js';
 import { mountSeason } from '../../../../shared/season.js';
-import { BOX_H, BOX_W, DROP_GAP, FRUIT_RULES, HANG_Y, LINE_Y, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
+import { BOX_H, BOX_W, DROP_GAP, FRUIT_RULES, HANG_Y, LINE_Y, MAX_DROPS, TICKS, TOP, mergeStats, missionText, runStats } from '../rules.ts';
 import { World, clampX, radiusOf, type MergeEvent } from '../game/world.ts';
 import { ApiError, kstDay, missionView, type FruitApi, type FruitInfo, type FinishResult, type LeagueStatus, type MissionView, type StartResult, type RunReport } from '../net/api.ts';
 import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } from '../net/world.ts';
@@ -164,6 +164,11 @@ export function startApp(opts: AppOpts) {
     hm.classList.toggle('hidden', !mv);
     if (mv) hm.innerHTML = missionsHtml({ ...mv, gained: 0, newly: [], melonGained: 0 });
     renderLeague();
+    // 처음 온 친구(기록 0): 하는 법을 시작 단추 바로 아래로 (미션 카드 밑, 첫 화면 밖에 묻히지 않게)
+    const how = $('howto'), first = info.best <= 0;
+    const anchor = first ? $('startBtn') : $('home').querySelector<HTMLElement>('.topline')!;
+    if (how.previousElementSibling !== anchor) anchor.after(how);
+    how.classList.toggle('first', first);
   }
   /** 홈의 퍼즐 주간리그 카드 (📅 오늘의 도전 아래) */
   function renderLeague() {
@@ -223,11 +228,52 @@ export function startApp(opts: AppOpts) {
   }
   const closePop = () => $('overlay').classList.add('hidden');
 
+  // ---------- 첫 판 안내 (말풍선, 화면만) ----------
+  // 처음 하는 친구: ① 끌고 떼기 → ② 같은 과일끼리 합쳐짐 → ③ 처음 합쳐진 순간 '수박까지' + 아래 진화 고리 반짝. 한 번 다 보면 다시 안 나온다.
+  // 점선 경고는 과일이 처음 선 위에 걸칠 때 판마다 한 번, 처음 3판까지
+  const COACH_KEY = 'siafruit:coach', LINE_KEY = 'siafruit:lineTip', LINE_TIPS = 3;
+  const getN = (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } };
+  const setN = (k: string, n: number) => { try { localStorage.setItem(k, String(n)); } catch { /* 저장 못 함 */ } };
+  let coachStep: '' | 'drag' | 'merge' | 'merged' = '';
+  let coachUntil = 0, lineTip = false, lineUntil = -1, coachKey = '';
+  function coachSet(key: string, html = '', warn = false) {
+    if (key === coachKey) return;
+    coachKey = key;
+    const c = $('coach');
+    c.classList.toggle('hidden', !key);
+    if (!key) return;
+    c.innerHTML = html; c.classList.toggle('warn', warn);
+  }
+  function coachStart() {
+    coachStep = getN(COACH_KEY) ? '' : 'drag';
+    lineTip = getN(LINE_KEY) < LINE_TIPS; lineUntil = -1;
+    coachSet(''); $('ring').classList.remove('hint');
+  }
+  function coachTick(w: World) {
+    // 점선 경고: 걸친 동안 + 내려온 뒤 1초 더 (판마다 처음 걸친 때 한 번 센다)
+    if (lineTip && w.danger > 0) {
+      if (lineUntil < 0) setN(LINE_KEY, getN(LINE_KEY) + 1);
+      lineUntil = w.tick + TICKS;
+    }
+    if (lineUntil >= 0 && w.tick <= lineUntil) { coachSet('line', '⚠️ <b>점선 위</b>에 2초 넘게 있으면 끝!', true); return; }
+    if (coachStep === 'drag' && w.log.length > 0) coachStep = 'merge';
+    if (coachStep === 'merge' && w.merges > 0) {
+      coachStep = 'merged'; coachUntil = w.tick + 3 * TICKS;
+      setN(COACH_KEY, 1);
+      $('ring').classList.add('hint');
+    }
+    if (coachStep === 'merged' && w.tick > coachUntil) coachStep = '';
+    if (coachStep === 'drag') coachSet('drag', '<span class="hand">👆</span>좌우로 끌어 자리를 정하고<br>손을 떼면 <b>떨어져요</b>');
+    else if (coachStep === 'merge') coachSet('merge', '<b>같은 과일</b>끼리 닿으면<br>한 단계 큰 과일로 합쳐져요');
+    else if (coachStep === 'merged') coachSet('merged', '합쳐졌어요! 아래 순서대로 커져요<br>🍉 <b>수박</b>까지 만들어 봐요');
+    else coachSet('');
+  }
+
   // ---------- 시작 · 끝 ----------
   const report = (w: World): RunReport => ({ run: runId, seed, log: w.log.slice(), score: w.score, merges: w.merges, maxChain: w.maxChain, topFruit: w.topFruit, pops: w.pops.slice(), rules: FRUIT_RULES });
   function dropWorld() { W?.destroy(); W = null; }
   function toHome() {
-    phase = 'home'; dropWorld(); aimId = null; queued = false; closePop();
+    phase = 'home'; dropWorld(); aimId = null; queued = false; closePop(); coachSet('');
     $('game').classList.add('hidden'); $('home').classList.remove('hidden');
     bgm('main');
     renderHome();
@@ -290,6 +336,7 @@ export function startApp(opts: AppOpts) {
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
     fx.clear(); aimId = null; queued = false; shake = 0; acc = 0; aimX = BOX_W / 2; keys.left = keys.right = false;
     phase = 'play';
+    coachStart();
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
     resize(); hud();
     bgm('main');
@@ -395,7 +442,12 @@ export function startApp(opts: AppOpts) {
     // 버튼을 미션 카드 앞에 둔다: 작은 화면(375×667)에서 결과 창이 길어도 [다시 하기] · [메인] · [랭킹] 이 첫 화면에 보이게
     const melon = waiting ? '' : melonGainHtml(res?.missions ?? null);
     const mis = mv ? missionsHtml(mv, true) : '';
-    popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>
+    // 왜 끝났나 (점선) + 한 판 더 할 목표: 최고까지 남은 점수, 최고를 넘었으면 이번 판에 못 만든 다음 과일
+    const endWhy = w.log.length < MAX_DROPS ? '<div class="why">과일이 점선 위에 2초 넘게 있어서 끝났어요</div>' : '';
+    const goal = waiting ? ''
+      : !newBest && best > w.score ? `<div class="goal">${day ? '오늘 최고' : '최고 기록'}까지 <b>${fmt(best - w.score)}</b>점 남았어요!</div>`
+      : w.topFruit < TOP ? `<div class="goal">다음 목표: ${fruitTag(w.topFruit + 1)} 만들기</div>` : '';
+    popup(`<h3>${newBest ? (day ? '오늘 최고 기록!' : '최고 기록!') : day ? '오늘의 도전 끝' : '게임 끝'}</h3>${endWhy}
       <div class="score ${newBest ? 'big' : ''}">${fmt(w.score)}</div>
       <div class="topfruit"><small>이번 판 최고 과일</small>${fruitTag(w.topFruit)}</div>
       <div class="stats">
@@ -403,7 +455,7 @@ export function startApp(opts: AppOpts) {
         <div><small>합친 횟수</small><b>${fmt(w.merges)}</b></div>
         <div><small>최대 연쇄</small><b>${fmt(w.maxChain)}</b></div>
       </div>
-      ${rankLine}${coin}${melon}
+      ${goal}${rankLine}${coin}${melon}
       <div class="row"><button class="btn primary" id="rAgain">다시 하기</button></div>
       <div class="row"><button class="btn" id="rHome">메인</button><button class="btn" id="rRank">🏆 랭킹</button></div>
       ${mis}`, el => {
@@ -587,7 +639,9 @@ export function startApp(opts: AppOpts) {
     const evs = W.step();
     for (const ev of evs) effects(ev);
     if (evs.length) { hud(); watch.update(W); }
+    coachTick(W);
     if (W.over) {
+      coachSet('');
       phase = 'dying'; dieT = 0; aimId = null; queued = false;
       sfx('fruitOver');
       vibe([80, 60, 200]);
