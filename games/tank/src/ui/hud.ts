@@ -65,10 +65,15 @@ export class Hud {
   private waterShown = '';
   /** 서든데스 안내 (다른 안내 글에 덮이지 않게 따로 띄운다) */
   private alertEl = el('div', 'toast water-alert');
+  /** 첫 판 안내 말풍선 (coach) — 발사 버튼 위 (터치) / 아래 가운데 (키보드) */
+  private coachEl = el('div', 'coach hidden');
   private lastTimer = -1;
+  private readonly touch: boolean;
 
   constructor(parent: HTMLElement, input: Input, touch: boolean, chat?: GameChat) {
     this.root = el('div', 'hud');
+    this.touch = touch;
+    this.coachEl.setAttribute('role', 'status');
     const top = el('div', 'hud-top');
     const timerBox = el('div', 'timer-box');
     timerBox.append(this.timer, this.waterEl);
@@ -144,7 +149,7 @@ export class Hud {
     });
     bottom.append(angleBox, gauges, wbox, ibox);
 
-    this.root.append(top, miniBox, this.banner, this.toastEl, this.alertEl, bottom);
+    this.root.append(top, miniBox, this.banner, this.toastEl, this.alertEl, this.coachEl, bottom);
     if (chat) this.buildChat(chat);
     this.buildEmotes();
 
@@ -510,6 +515,25 @@ export class Hud {
     this.alertEl.classList.remove('show');
     void this.alertEl.offsetWidth;
     this.alertEl.classList.add('show');
+  }
+
+  /**
+   * 첫 판 안내 말풍선. 'fire' = 조작법 (첫 발 전), 'retry' = 빗나간 뒤 고치는 법 (둘째 발 전), null = 숨김.
+   * 언제 띄울지는 GameScene 이 정한다 (기기에 몇 번 봤는지 기억).
+   */
+  coach(kind: 'fire' | 'retry' | null) {
+    this.root.classList.toggle('coaching', kind === 'fire');
+    if (!kind) {
+      this.coachEl.classList.add('hidden');
+      return;
+    }
+    const k = this.touch;
+    this.coachEl.innerHTML =
+      kind === 'fire'
+        ? `<b>👆 ${k ? '[발사]를 꾹' : '스페이스를 꾹'} 누르고 있으면 힘이 차요</b><span>손을 떼는 순간 날아가요 · 오래 누를수록 멀리!</span><span>${k ? '▲▼' : '↑↓'} 포신 각도 · ${k ? '◀▶' : '←→'} 탱크 이동</span>`
+        : `<b>💡 빗나갔다면 힘을 조금 바꿔 봐요</b><span>POWER 막대의 ▮ 표시가 지난번 힘이에요</span><span>바람(WIND) 화살표 쪽으로 포탄이 밀려요</span>`;
+    this.coachEl.classList.toggle('kb', !k);
+    this.coachEl.classList.remove('hidden');
   }
 
   toast(msg: string) {

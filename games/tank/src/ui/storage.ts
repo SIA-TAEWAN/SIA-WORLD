@@ -6,6 +6,8 @@ export interface Saved {
   map?: string;
   difficulty?: string;
   opponent?: string;
+  /** AI 1:1 게임 모드 (easy = 초보: 내 탄이 적 쪽으로 휜다) */
+  mode?: string;
   /** 서든데스 켬/끔 (AI 1:1) */
   sudden?: boolean;
 }
