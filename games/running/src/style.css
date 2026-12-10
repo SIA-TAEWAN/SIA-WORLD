@@ -187,6 +187,13 @@ button, input { font: inherit; color: inherit; }
 .pad.down .go-btn:not(.slide), .pad.down-l .go-btn.slide { transform: translateY(6px); box-shadow: 0 2px 0 var(--outline); }
 .go-btn.off { background: var(--track); color: var(--ink-soft); }
 .pad .hint { margin: 0; font-size: 13px; color: var(--ink-soft); }
+/* GO 뒤 '출발!' · 처음 온 사람에게 낮은 막대가 다가오면 슬라이딩 버튼: 흰 테두리가 깜빡인다 (크기는 그대로 — 아래 안내 글을 가리지 않게) */
+.go-btn.pulse, .pad.cue-slide .go-btn.slide { animation: btn-pulse 0.45s ease-in-out infinite alternate; }
+@keyframes btn-pulse {
+  from { box-shadow: 0 var(--depth-big) 0 var(--outline), 0 0 0 0 var(--white); }
+  to { box-shadow: 0 var(--depth-big) 0 var(--outline), 0 0 0 7px var(--white); }
+}
+@media (prefers-reduced-motion: reduce) { .go-btn.pulse, .pad.cue-slide .go-btn.slide { animation: none; } }
 
 /* ---------- 결과 ---------- */
 /* 가운데 정렬은 카드의 위아래 auto 여백으로: 카드가 화면보다 길면(낮은 화면에 줄이 모두 뜬 경우) 위부터 스크롤된다 */
@@ -229,6 +236,9 @@ button, input { font: inherit; color: inherit; }
 .result-card .daily-line .week-up[hidden] { display: none; }
 .result-card .ghost-diff { text-align: center; margin: -4px 0 8px; font-size: 15px; color: var(--ink-soft); }
 .result-card .ghost-diff.win { color: var(--ink); }
+/* 왜 느렸나: 늦은 출발 · 넘어진 횟수 · 요령 */
+.result-card .why { margin: -4px 0 8px; text-align: center; font-size: 14px; line-height: 1.3; color: var(--ink); }
+.result-card .why p { margin: 0 0 2px; }
 .result-card h2.crown-cut { color: var(--primary); -webkit-text-stroke: 2px var(--outline); paint-order: stroke fill; animation: rec-pop 500ms cubic-bezier(0.2, 1.8, 0.4, 1) backwards; }
 .rrow.ghost { background: var(--panel); }
 .rrow.ghost img.av { opacity: 0.5; }
@@ -298,6 +308,7 @@ button, input { font: inherit; color: inherit; }
   .result-card .daily-line .week-up { margin-top: 1px; }
   .result-card .mine { margin-bottom: 4px; line-height: 1.25; }
   .result-card .react-line, .result-card .ghost-diff { margin: -2px 0 3px; line-height: 1.25; }
+  .result-card .why { margin: -2px 0 3px; font-size: 12px; line-height: 1.2; }
   .result-card .badges { margin: 0 0 4px; }
   .rows { gap: 4px; }
   .rrow { padding: 3px 8px 3px 5px; }

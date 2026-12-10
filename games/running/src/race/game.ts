@@ -28,6 +28,9 @@ export interface RunnerView {
 
 export type RaceEvent = { slot: number; ev: SimEvent | 'foul' };
 
+/** 넘어지게 하는 방해물 */
+export type HitKind = 'hurdle' | 'banana' | 'log' | 'bar';
+
 /**
  * 한 판의 진행 (오늘의 도전: 나 + AI. 모두 이 기기에서 계산한다).
  * - 고정 간격(DT) 물리, 서버 시각(serverNow) 기준 '준비'·GO.
@@ -54,6 +57,8 @@ export class RaceGame {
   readonly mySlot: number;
   /** 이번 판에 내가 한 일을 센 것 (결과 화면 배지용) */
   private tally = newTally();
+  /** 이번 판에 내가 걸려 넘어진 방해물 종류별 횟수 (결과 화면의 '왜 느렸나' 한 줄용, 기록과는 무관) */
+  readonly hits: Record<HitKind, number> = { hurdle: 0, banana: 0, log: 0, bar: 0 };
   private runners: Runner[] = [];
   private plans: (AiPlan | null)[] = [];
   /** 고스트 자리의 버튼 (자리 번호 → 재생기) */
@@ -189,7 +194,11 @@ export class RaceGame {
           stepRunner(r, this.obs, press);
           if (mine) {
             // 배지용 집계: 생긴 걸음의 시각으로 센다
-            for (let i = before; i < r.events.length; i++) tallyEvent(this.tally, r.events[i], r.t);
+            for (let i = before; i < r.events.length; i++) {
+              const ev = r.events[i];
+              tallyEvent(this.tally, ev, r.t);
+              if (ev === 'hurdle' || ev === 'banana' || ev === 'log' || ev === 'bar') this.hits[ev]++;
+            }
             // 고스트 기록: 누른 것이 실제로 들어간 걸음만 (출발·점프·슬라이딩이 생긴 걸음)
             if (press) {
               const kind = pressKindOf(r.events.slice(before));

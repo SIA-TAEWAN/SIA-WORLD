@@ -5,6 +5,7 @@ import { loadRankIcons, worldDailyRanking } from '../net/world';
 import { DAILY_GAME, dailyLabel, dailyMs } from '../game/daily';
 import { ghostDiffText, ghostTag, ghostWho } from '../game/ghost';
 import { reactionLine, saveBestReaction } from '../game/reaction';
+import { LATE_START, addFinish, adviceLines } from '../game/coach';
 import type { RaceGame } from '../race/game';
 import { zodiacFaceUrl } from '../assets';
 import { esc, nav, screen, state, toast } from './app';
@@ -34,8 +35,13 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   const react = raced && mine.status !== 'foul' ? race.reaction() : null;
   const reactBest = react ? saveBestReaction(state.user.id, react) : false;
   const reactHtml = react
-    ? `<p class="react-line g-${react.grade.toLowerCase()}">${esc(reactionLine(react))}${reactBest ? ' <span class="react-rec">⚡ 반응 신기록</span>' : ''}</p>`
+    ? `<p class="react-line g-${react.grade.toLowerCase()}">${esc(reactionLine(react))}${reactBest && react.ms <= LATE_START * 1000 ? ' <span class="react-rec">⚡ 반응 신기록</span>' : ''}</p>`
     : '';
+  // 왜 느렸나 (늦은 출발 · 넘어진 횟수와 잃은 시간 · 가장 많이 걸린 방해물 요령 · 미완주 이유)
+  const why = raced ? adviceLines(mine.status, race.hits, react?.ms ?? null) : [];
+  const whyHtml = why.length ? `<div class="why">${why.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : '';
+  // 처음 온 사람 안내(실격 대신 '아직이에요' 등)는 완주한 판 수로 정한다
+  if (raced && mine.status === 'finish') addFinish(state.user.id);
   const root = screen(
     `<div class="result-card">
       <h2>🏁 경기 결과</h2>
@@ -50,6 +56,7 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
                 : `미완주 (${Math.floor(mine.x)}m)`
       }</p>
       ${reactHtml}
+      ${whyHtml}
       ${ghostLine}
       <div class="mis-box" id="mis-box"></div>
       ${

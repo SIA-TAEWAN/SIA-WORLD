@@ -14,7 +14,11 @@ import { COLOR, css } from '../theme';
 import { sfx } from './sfx';
 import { music } from './music';
 import { missionWatch } from './missions';
+import { isBeginner } from '../game/coach';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+
+/** 손가락으로 누르는 기기 (버튼 아래 안내에서 키보드 글을 뺀다) */
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 /** 배경음을 보스 곡(마지막 직선)으로 바꾸는 지점: 트랙 길이의 이 비율 */
 const FINAL_STRETCH = 0.7;
@@ -130,10 +134,22 @@ export function showRace(start: SoloStart) {
 
   /** 버튼이 둘(슬라이딩·점프)로 나뉘어 있는가. 출발 전에는 '출발' 하나 */
   let split = false;
+  /** 처음 온 사람 (아직 완주한 적 없음): '준비' 때 먼저 눌러도 실격 대신 안내만, 낮은 막대가 다가오면 슬라이딩 버튼을 반짝인다 */
+  const beginner = isBeginner(state.user.id, state.best);
+  /** '아직이에요' 안내를 보이는 끝 시각 (performance.now) */
+  let warnUntil = 0;
   function press(kind: 'jump' | 'slide') {
     // 출발 전에는 어느 쪽을 눌러도 출발
     const k = split ? kind : 'jump';
     pad.classList.add(k === 'slide' ? 'down-l' : 'down');
+    const ph = race.phase();
+    const mineNow = me >= 0 ? race.view(me) : null;
+    // GO 전에 누름: '제자리에' 때는 원래 무시된다. '준비' 때는 실격이지만 처음 온 사람에게는 안내만 (GO 전 누름은 기록에 아무 도움이 안 된다)
+    if (mineNow?.state === 'wait' && (ph === 'intro' || (ph === 'ready' && beginner))) {
+      warnUntil = performance.now() + 1200;
+      sfx('click');
+      return;
+    }
     race.press(k);
   }
   pad.addEventListener('pointerdown', (e) => {
@@ -221,9 +237,12 @@ export function showRace(start: SoloStart) {
     // 큰 글자
     if (mine?.state === 'foul') setCut('foul', '실격!<small>GO 전에 눌렀어요</small>', 'bad');
     else if (mine?.finishMs != null && race.amRacing()) setCut('fin', `도착!<small>${formatTime(mine.finishMs)}초</small>`, 'go');
-    else if (phase === 'intro') setCut('intro', '제자리에');
-    else if (phase === 'ready') setCut('ready', '준비');
+    else if (mine?.state === 'wait' && phase !== 'go' && performance.now() < warnUntil) setCut('warn', '아직이에요!<small>GO! 가 뜨면 눌러요</small>', 'bad');
+    else if (phase === 'intro') setCut('intro', '제자리에<small>GO! 가 뜨면 출발 버튼</small>');
+    else if (phase === 'ready') setCut('ready', '준비<small>GO! 가 뜨면 출발 버튼</small>');
     else if (phase === 'go' && t < 0.9) setCut('go', 'GO!', 'go');
+    // GO 가 지났는데 아직 출발하지 않았으면 (무엇을 눌러야 할지 모를 때)
+    else if (phase === 'go' && mine?.state === 'wait' && t >= 1.2) setCut('tap', '눌러서 출발!<small>👇 아래 버튼</small>', 'go');
     else if (phase === 'over') setCut('over', '경기 끝!');
     else setCut('', '');
 
@@ -249,21 +268,50 @@ export function showRace(start: SoloStart) {
     if (mine && mine.state !== 'wait' && mine.state !== 'foul' && mine.x >= TRACK_LEN * FINAL_STRETCH) music.play('boss');
 
     // 버튼: 출발 전 '출발' 하나, 달리는 중에는 '슬라이딩'(왼쪽)과 '점프'(오른쪽)
+    // GO 전에는 '출발'을 흐리게 두고 'GO! 뒤에' (밝은 '출발' 버튼이 GO 전에 누르게 만들어 첫 판이 실격으로 끝나곤 했다)
     let label = '출발';
     let off = false;
+    let pulse = false;
     if (!mine) [label, off] = ['-', true];
     else if (mine.state === 'foul') [label, off] = ['실격', true];
     else if (mine.state === 'done') [label, off] = ['도착!', true];
     else if (mine.state !== 'wait') label = '점프';
+    else if (phase !== 'go') [label, off] = ['GO! 뒤에', true];
+    else [label, pulse] = ['출발!', true];
     if (label !== lastBtn) {
       lastBtn = label;
       goBtn.textContent = label;
       goBtn.classList.toggle('off', off);
+      goBtn.classList.toggle('pulse', pulse);
       split = label === '점프';
       pad.classList.toggle('solo', !split);
-      hint.textContent = split ? '슬라이딩 ↓·S  ·  점프 스페이스·↑' : '스페이스 키 · 이 아래 아무 곳이나 눌러도 돼요';
+      hint.textContent = split
+        ? TOUCH
+          ? '🚧 허들·🍌·🪵 점프 · 🚩 막대는 슬라이딩'
+          : '점프 스페이스·↑ · 🚩 막대는 슬라이딩 ↓·S'
+        : label === 'GO! 뒤에'
+          ? beginner
+            ? 'GO! 가 뜬 뒤에 눌러요'
+            : '먼저 누르면 실격이에요'
+          : off
+            ? ''
+            : TOUCH
+            ? '이 아래 아무 곳이나 눌러도 돼요'
+            : '스페이스 키 · 이 아래 아무 곳이나 눌러도 돼요';
     }
-
+    // 처음 온 사람: 낮은 막대가 가까이 오면 슬라이딩 버튼을 반짝인다 (어느 버튼인지만 알려 준다. 누를 때는 정하지 않는다)
+    const cue = beginner && split && mine?.state === 'run' && barAhead(mine.x);
+    if (cue !== lastCue) {
+      lastCue = cue;
+      pad.classList.toggle('cue-slide', cue);
+    }
+  }
+  let lastCue = false;
+  /** 내 앞 8m 안에 다음 방해물이 낮은 막대인가 (진흙·부스트 발판은 건너뛴다) */
+  const hazards = race.obs.filter((o) => o.kind !== 'boost' && o.kind !== 'mudShort' && o.kind !== 'mudLong' && o.kind !== 'log');
+  function barAhead(x: number): boolean {
+    const next = hazards.find((o) => o.x + o.len >= x);
+    return !!next && next.kind === 'bar' && next.x - x <= 8;
   }
 
   // ---------- Phaser ----------
