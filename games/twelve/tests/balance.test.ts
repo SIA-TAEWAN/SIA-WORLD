@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BAG, DROP, POTION, buyPrice, enhanceCost, regionTier } from '../src/data/economy';
 import { GROWTH_TARGETS, addExp } from '../src/data/growth';
 import { PAR, parOf } from '../src/data/mapgen';
-import { MAPS, mapKillMax, mapsOf } from '../src/data/maps';
+import { EASY_PAR } from '../../../supabase/functions/_shared/twelve/data/maps/easy-par.ts';
+import { FINAL, MAPS, mapKillMax, mapPar, mapsOf } from '../src/data/maps';
 import { MAPS_PER_REGION, REGIONS_READY, mapLevel } from '../src/data/regions';
 import { mapReward } from '../src/game/progress';
 
@@ -63,11 +64,13 @@ describe('성장 곡선 (PRD 성장 표: 보통 1~4지형 약 4시간에 Lv25)',
 });
 
 describe('맵 크기 · 별 시간', () => {
-  it('맵마다 요괴가 60~200마리, 지형 안에서 뒤로 갈수록 대체로 늘어난다 (맵 한 판 5~6분)', () => {
+  it('보통 모드는 맵마다 요괴가 40~140마리(보스 맵 30~), 지형 안에서 뒤로 갈수록 대체로 늘어난다 (2026-12-10 완화: 무리 × EASY.count)', () => {
     for (const m of MAPS) {
       const n = mapKillMax(m, 'normal').total;
-      expect(n, m.id).toBeGreaterThanOrEqual(m.boss ? 50 : 60);
-      expect(n, m.id).toBeLessThanOrEqual(200);
+      expect(n, m.id).toBeGreaterThanOrEqual(m.boss ? 30 : 40);
+      expect(n, m.id).toBeLessThanOrEqual(140);
+      // 어려움 모드는 예전 그대로 (맵 파일의 무리 × HARD.count)
+      expect(mapKillMax(m, 'hard').total, m.id).toBeGreaterThanOrEqual(m.boss ? 50 : 60);
     }
     for (let r = 1; r <= REGIONS_READY; r++) {
       const maps = mapsOf(r);
@@ -82,6 +85,19 @@ describe('맵 크기 · 별 시간', () => {
       expect(m.par, m.id).toBeLessThanOrEqual(840);
     }
     expect(PAR.slack).toBeGreaterThan(1.2);
+  });
+
+  it('보통 모드 별 시간은 잰 표(maps/easy-par.ts): 맵마다 있고 1분 40초~6분, 맵 파일의 예전 별 시간보다 짧다', () => {
+    for (const m of [...MAPS, FINAL]) {
+      expect(EASY_PAR[m.id], m.id).toBeDefined();
+      expect(mapPar(m, 'normal'), m.id).toBe(EASY_PAR[m.id]);
+      expect(mapPar(m, 'normal'), m.id).toBeGreaterThanOrEqual(100);
+      expect(mapPar(m, 'normal'), m.id).toBeLessThanOrEqual(m.final ? 420 : 360);
+      expect(mapPar(m, 'normal'), m.id).toBeLessThan(m.par);
+    }
+    // 1-1 · 1-2 는 2분 30초 안
+    expect(mapPar(MAPS[0], 'normal')).toBeLessThanOrEqual(150);
+    expect(mapPar(MAPS[1], 'normal')).toBeLessThanOrEqual(150);
   });
 });
 

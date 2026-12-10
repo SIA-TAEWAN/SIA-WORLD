@@ -17,6 +17,24 @@ export interface Controls {
   destroy(): void;
 }
 
+/** 물약 알림: 체력이 이 비율 아래로 처음 떨어질 때 (기기마다 한 번) */
+const POTION_HINT_AT = 0.4;
+const POTION_HINT_KEY = 'siatwelve:hint:potion';
+const potionHinted = () => {
+  try {
+    return localStorage.getItem(POTION_HINT_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+const markPotionHinted = () => {
+  try {
+    localStorage.setItem(POTION_HINT_KEY, '1');
+  } catch {
+    /* 저장 못 하면 다음에 또 알려 준다 */
+  }
+};
+
 type Key = 'atk' | 's0' | 's1' | 'uq' | 'roll' | 'p0' | 'p1';
 const STICK_R = 56;
 /** 이만큼(STICK_R 비율) 넘게 끌어야 움직인다 — 손 떨림만 거른다 (2026-12-03 8px ≈ 15 % → 5 %) */
@@ -29,11 +47,12 @@ export function createControls(root: HTMLElement, run: RunState, opts: { lefty: 
   pad.className = `pad ${opts.lefty ? 'lefty' : ''}`;
   pad.innerHTML = `
     <div class="stick-zone"><div class="stick"><i></i></div></div>
-    <button class="act potion p0" data-k="p0"><span>${IC.hp}</span><b></b><i class="cd"></i><kbd>1</kbd></button>
-    <button class="act potion p1" data-k="p1"><span>${IC.mp}</span><b></b><i class="cd"></i><kbd>2</kbd></button>
-    <button class="act skill uq" data-k="uq"><span>${icon(run.hero.unique.icon)}</span><i class="cd"></i><em></em><kbd>U</kbd></button>
-    <button class="act skill s1" data-k="s1"><span>${icon(w.skills[1].icon)}</span><i class="cd"></i><em></em><kbd>L</kbd></button>
-    <button class="act skill s0" data-k="s0"><span>${icon(w.skills[0].icon)}</span><i class="cd"></i><em></em><kbd>K</kbd></button>
+    <button class="act potion p0" data-k="p0"><span>${IC.hp}</span><b></b><i class="cd"></i><small>체력</small><kbd>1</kbd></button>
+    <button class="act potion p1" data-k="p1"><span>${IC.mp}</span><b></b><i class="cd"></i><small>마력</small><kbd>2</kbd></button>
+    <button class="act skill uq" data-k="uq"><span>${icon(run.hero.unique.icon)}</span><i class="cd"></i><em></em><small>${run.hero.unique.name}</small><kbd>U</kbd></button>
+    <button class="act skill s1" data-k="s1"><span>${icon(w.skills[1].icon)}</span><i class="cd"></i><em></em><small>${w.skills[1].name}</small><kbd>L</kbd></button>
+    <button class="act skill s0" data-k="s0"><span>${icon(w.skills[0].icon)}</span><i class="cd"></i><em></em><small>${w.skills[0].name}</small><kbd>K</kbd></button>
+    <div class="potion-hint hidden">❤️ 물약을 눌러요</div>
     <button class="act roll" data-k="roll"><span>${IC.roll}</span><i class="cd"></i><small>구르기</small></button>
     <button class="act attack" data-k="atk"><span>${icon(w.icon)}</span><kbd>J</kbd></button>`;
   root.appendChild(pad);
@@ -193,6 +212,18 @@ export function createControls(root: HTMLElement, run: RunState, opts: { lefty: 
     set(`${k}:off`, String(left > 0 || mpShort), (v) => btn[k].classList.toggle('off', v === 'true'));
   };
 
+  // 체력이 처음 40% 아래로 떨어지면 체력 물약 버튼을 깜빡이고 한 줄 알려 준다 (한 번만 — 기기에 적어 둔다)
+  const hintEl = pad.querySelector<HTMLElement>('.potion-hint')!;
+  let hinted = potionHinted();
+  let hintEnd = 0;
+  const hintOff = () => {
+    hintEnd = 0;
+    btn.p0.classList.remove('blink');
+    hintEl.classList.add('hidden');
+  };
+  btn.p0.addEventListener('touchstart', hintOff);
+  btn.p0.addEventListener('mousedown', hintOff);
+
   return {
     input,
     consume() {
@@ -213,6 +244,14 @@ export function createControls(root: HTMLElement, run: RunState, opts: { lefty: 
         cool(k, p.potionCd, 3, s.potions[i] <= 0);
         set(`${k}:n`, String(s.potions[i]), (v) => (btn[k].querySelector('b')!.textContent = v));
       }
+      if (!hinted && s.phase === 'play' && s.potions[0] > 0 && p.hp < s.stats.hp * POTION_HINT_AT) {
+        hinted = true;
+        markPotionHinted();
+        btn.p0.classList.add('blink');
+        hintEl.classList.remove('hidden');
+        hintEnd = performance.now() + 6000;
+      }
+      if (hintEnd && (performance.now() > hintEnd || input.potion[0])) hintOff();
     },
     destroy() {
       window.removeEventListener('mousemove', onMouseMove);

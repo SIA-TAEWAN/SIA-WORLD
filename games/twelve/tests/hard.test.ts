@@ -183,8 +183,11 @@ describe('어려움 모드 — 요괴 · 보스 · 장비', () => {
     expect(f.hp).toBeLessThan(top.hp);
     expect(f.atk).toBeLessThan(top.atk);
     expect(f.hp).toBeGreaterThan(levelScale(99).hp);
+    // 어려움은 완화(EASY) 없이 예전 배율 그대로
+    expect([h.bossHp, h.eliteHp, h.eliteAtk, h.pack]).toEqual([1, 1, 1, 1]);
     for (const m of ALL_MAPS) {
-      expect(mapPar(m, 'normal')).toBe(m.par);
+      // 보통 모드 별 시간은 따로 잰 표 (2026-12-10 완화)
+      expect(mapPar(m, 'normal')).toBeLessThan(m.par);
       expect(mapPar(m, 'hard')).toBe(Math.round(m.par * HARD.par));
     }
     // 별 '시간 안에'는 그 모드의 기준 시간으로 본다

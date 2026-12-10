@@ -5,6 +5,7 @@
  */
 import { FINAL_BOSS, type BossId } from './bosses.ts';
 import type { EnemyKind } from './enemies.ts';
+import { EASY_PAR } from './maps/easy-par.ts';
 import { FINAL } from './maps/final.ts';
 import { R01 } from './maps/r01.ts';
 import { R02 } from './maps/r02.ts';
@@ -84,8 +85,11 @@ export const envOf = (map: MapDef): EnvId => (map.final ? 'none' : regionOf(map.
 /** 고향 보너스를 따지는 지형 (최종보스맵은 0 = 누구의 고향도 아니다) */
 export const homeRegionOf = (map: MapDef): number => (map.final ? 0 : map.region);
 
-/** 별 '시간 안에'의 기준 시간 (초). 어려움은 요괴가 더 세고 많은 만큼 넉넉하다 (서버 맵 표의 par) */
-export const mapPar = (map: MapDef, mode: Mode): number => (mode === 'hard' ? Math.round(map.par * HARD.par) : map.par);
+/**
+ * 별 '시간 안에'의 기준 시간 (초). 어려움은 요괴가 더 세고 많은 만큼 넉넉하다 (map.par × HARD.par).
+ * 보통 모드는 2026-12-10 완화로 맵이 짧아져서 따로 잰 표(maps/easy-par.ts, npm run novice -- par)를 쓴다 (탑의 방처럼 표에 없으면 map.par)
+ */
+export const mapPar = (map: MapDef, mode: Mode): number => (mode === 'hard' ? Math.round(map.par * HARD.par) : (EASY_PAR[map.id] ?? map.par));
 
 /** 그 모드에서 무리의 [요괴, 마리 수] (어려움은 수가 늘어난다) */
 export function groupList(g: GroupDef, countMul: number): [EnemyKind, number][] {

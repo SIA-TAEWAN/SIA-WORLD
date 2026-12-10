@@ -121,8 +121,8 @@ describe('맵 판: 서버가 입력을 다시 돌려 결과를 낸다', () => {
   it('쓰러진 판: 실제로 잡은 요괴의 경험치만 (엽전 · 드랍 · 해피코인 없음, PRD "죽으면")', { timeout: 60000 }, () => {
     const p = emptyProfile();
     for (let n = 1; n <= 7; n++) p.maps.normal[`1-${n}`] = { stars: 7, clears: 1, best: 100 };
-    // 맨몸 Lv1 로 보스 맵을 끝까지 버티지 못한다
-    const { s, rec, run, profile } = startAndPlay(p, '1-8', (st, r) => void autoplay(st, 900, { rec: r }));
+    // 맨몸 Lv1 서툰 사람(구르기 없음)은 보스 맵을 끝까지 버티지 못한다 (2026-12-10 완화 뒤에는 잘하는 자동 조종은 깬다)
+    const { s, rec, run, profile } = startAndPlay(p, '1-8', (st, r) => void autoplay(st, 900, { rec: r, novice: true }));
     expect(s.phase).toBe('dead');
     const r = runAction(server(profile, { run }), 'finish', ['r1', finishArg(rec.encode(), 0, 0)]);
     const raw = rewardOf('1-8', 'normal', { kills: s.kills, elites: s.eliteKills, boss: s.bossDead, chest: s.chest });

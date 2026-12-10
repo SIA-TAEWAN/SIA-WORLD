@@ -22,7 +22,8 @@ export const group = (x: number, y: number, kind: EnemyKind = 'imp', n = 1, elit
 export const lo = (hero: HeroId = 'ox', weapon: WeaponKind = 'sword', level = 1): Loadout => defaultLoadout(hero, level, weapon, 0);
 
 export function run(map: MapDef, o: { hero?: HeroId; weapon?: WeaponKind; level?: number; mode?: Mode } & RunOpts = {}): RunState {
-  return createRun(map, o.mode ?? 'normal', lo(o.hero, o.weapon, o.level), o);
+  // 동작 시험은 보통 모드 완화(EASY) 없이 권장 레벨 배율 그대로 본다 (무리 수 · 체력 · 공격이 적은 그대로). 완화는 balance · maps · play 시험이 본다
+  return createRun(map, o.mode ?? 'normal', lo(o.hero, o.weapon, o.level), { plain: true, ...o });
 }
 
 /** sec 초 동안 같은 입력으로 진행 (눌렀다 떼는 버튼은 첫 간격에만) */

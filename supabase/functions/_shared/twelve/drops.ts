@@ -5,7 +5,7 @@
  * 잡은 수만 받아 같은 규칙으로 다시 판정한다. **여기를 바꾸면 SQL 의 _twelve_roll · twelve_finish 도 같이 바꾼다**
  * (scripts/pg-check.mjs 가 같은 씨앗으로 두 쪽 결과를 맞춰 본다).
  */
-import { ACC_STATS, DROP, PITY, bossStones, eliteStones, potionSizeForTier, regionTier } from './data/economy.ts';
+import { ACC_STATS, DROP, EARLY_STONE_REGIONS, PITY, bossStones, eliteStones, potionSizeForTier, regionTier } from './data/economy.ts';
 import { accessory, gearDrops, regionRares } from './data/items.ts';
 import type { Mode } from './data/regions.ts';
 
@@ -57,6 +57,7 @@ export function normalDrop(c: DropCtx, i: number): Drop[] {
   const tier = regionTier(c.region, c.mode);
   if (r < DROP.potion) return [{ t: 'potion', slot: roll(c.seed, TAG.normalPick, i) % 2, size: potionSizeForTier(tier) }];
   if (r < DROP.potion + DROP.gear) return [{ t: 'item', base: pick(c.seed, TAG.normalPick, i, gearDrops(tier)), rare: false }];
+  if (c.mode === 'normal' && c.region <= EARLY_STONE_REGIONS && r < DROP.potion + DROP.gear + DROP.earlyStone) return [{ t: 'stone', n: 1 }];
   return [];
 }
 

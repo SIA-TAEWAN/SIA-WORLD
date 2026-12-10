@@ -365,6 +365,7 @@ export function createSupabaseApi(sb: SupabaseClient | FnClient, uid: string, st
       potions: [0, 1].map((s) => Array.from({ length: POTION_SIZES }, (_, z) => Number(res.potions?.[s]?.[z]) || 0)),
       key: !!res.key,
       starItem: typeof res.starItem === 'string' ? res.starItem : null,
+      sold: Number(res.sold) || 0,
     };
     return { profile: keep(normalize(data.state)), result, missions: normalizeMissions(MISSIONS, res.missions) };
   };

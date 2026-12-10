@@ -5,7 +5,7 @@ import { ENEMIES } from '../src/data/enemies';
 import { FX } from '../src/data/economy';
 import { HOME_BONUS, playerStats } from '../src/data/growth';
 import { HEROES, heroOf, joinsAt } from '../src/data/heroes';
-import { REGION_TABLE, mapScale, regionOf } from '../src/data/regions';
+import { REGION_TABLE, levelScale, mapLevel, regionOf } from '../src/data/regions';
 import { POOL_TICK, createRun, noInput, sightOf, step, type RunState } from '../src/game/sim';
 import { alive, arena, group, lo, place, play, run } from './helpers';
 
@@ -312,7 +312,7 @@ describe('7지형 말의 성문 — 자폭 · 성벽 화살 · 수문장 대장'
     expect(s.warns.every((w) => w.shape === 'circle' && w.r === a.r && w.src === -1 && w.total >= 0.7)).toBe(true);
     expect(Math.hypot(s.warns[0].x - s.p.x, s.warns[0].y - s.p.y)).toBeLessThan(3);
     for (const w of s.warns.slice(1)) expect(Math.hypot(w.x - s.p.x, w.y - s.p.y)).toBeLessThanOrEqual(a.spread + 3);
-    expect(s.warns[0].dmg).toBeCloseTo(a.dmg * mapScale(7, 1, 'normal').atk);
+    expect(s.warns[0].dmg).toBeCloseTo(a.dmg * levelScale(mapLevel(7, 1, 'normal')).atk); // 시험은 완화 없는 배율(helpers.run 의 plain) — 실제 판은 × EASY.atk
     // 서 있으면 맞고, 다음 차례에 또 온다
     const hp = s.p.hp;
     play(s, a.warn + 0.1);

@@ -55,7 +55,11 @@ export interface BotResult {
 }
 
 /** o.rec = 기기처럼 입력을 눈금에 맞춰 적으며 돌린다 (서버가 그 기록을 다시 돌려 볼 수 있게) */
-export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean; log?: Input[]; rec?: InputLog } = {}): BotResult {
+/**
+ * o.novice = 서툰 사람 기준 (밸런스 측정용, npm run novice): 길은 따라가되 가까운 요괴를 베기만 한다 —
+ * 구르기·피하기 없음, 스킬은 대기가 끝나면 그냥 누르고, 체력이 35% 아래면 체력 물약(마력 물약은 안 쓴다).
+ */
+export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean; log?: Input[]; rec?: InputLog; novice?: boolean } = {}): BotResult {
   let field: Int16Array | null = null;
   let key = '';
   const inp: Input = noInput();
@@ -134,6 +138,20 @@ export function autoplay(s: RunState, maxSec = 900, o: { chest?: boolean; log?: 
     // 물길(5지형): 물살에 떠밀리는 만큼 거슬러 올라간다 (사람도 그렇게 한다)
     if (s.env.id === 'water' && s.env.f > 0 && tileAt(s, p.x, p.y) === 2) inp.my -= (ENV.water.push * s.env.f) / (s.stats.speed * 0.6);
     inp.attack = fight && best < s.weapon.aim + 40;
+    if (o.novice) {
+      // 서툰 사람: 요괴가 보이면 스킬은 대기가 끝나는 대로, 체력 35% 아래면 물약, 구르지 않는다
+      const near = fight && best < 320;
+      inp.skill[0] = near && p.skillCd[0] <= 0;
+      inp.skill[1] = near && p.skillCd[1] <= 0;
+      inp.unique = near && p.uniqueCd <= 0;
+      inp.potion[0] = p.hp < s.stats.hp * 0.35;
+      inp.potion[1] = false;
+      inp.roll = false;
+      if (o.log) o.log.push({ ...inp, skill: [...inp.skill], potion: [...inp.potion] });
+      step(s, o.rec ? o.rec.push(inp) : inp);
+      s.events.length = 0;
+      continue;
+    }
     const skillRange = ranged ? s.weapon.aim * 0.8 : 200;
     inp.skill[0] = fight && best < skillRange && p.skillCd[0] <= 0;
     inp.skill[1] = fight && best < skillRange && p.skillCd[1] <= 0;

@@ -27,8 +27,10 @@ export const NO_MP_MUL = 0.8;
 export const AIM_HALF = 1.05;
 /** 요괴 무리가 깨어나는 거리 */
 export const WAKE_DIST = 430;
-/** 출구가 열리는 처치 비율 (보스 맵은 보스를 잡아야 열린다) */
-export const EXIT_KILL_RATIO = 0.7;
+/** 출구가 열리는 처치 비율 (보스 맵은 보스를 잡아야 열린다). 보통 모드는 2026-12-10 에 0.7 → 0.5 (regions.ts 의 EASY). 어려움 · 끝없는 탑은 그대로 */
+export const EXIT_KILL_RATIO = { normal: 0.5, hard: 0.7, tower: 0.7 } as const;
+/** 출구가 열리는 처치 수 (정수 계산 — 기기·서버가 같다). 클리어 보고의 최소 처치 수이기도 하다 */
+export const exitNeed = (total: number, mode: keyof typeof EXIT_KILL_RATIO) => Math.ceil((total * Math.round(EXIT_KILL_RATIO[mode] * 100)) / 100);
 /** 물(느려지는 땅) 위의 이동 배율 */
 export const SLOW_TILE_MUL = 0.6;
 /**

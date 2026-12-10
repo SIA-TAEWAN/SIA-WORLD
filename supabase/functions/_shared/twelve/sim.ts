@@ -12,7 +12,7 @@ import {
   AIM_HALF,
   CRIT_MUL,
   ENV,
-  EXIT_KILL_RATIO,
+  exitNeed,
   HURT_INVULN,
   MAP_W,
   MP_REGEN,
@@ -33,7 +33,7 @@ import { ELITE, ENEMIES, type EnemyDef, type EnemyKind } from './data/enemies.ts
 import { playerStats, type Loadout, type PlayerStats } from './data/growth.ts';
 import { heroOf, type HeroDef } from './data/heroes.ts';
 import { T_SLOW, T_WALL, bossIdOf, envOf, groupList, homeRegionOf, type MapDef } from './data/maps.ts';
-import { mapScale, regionOf, type EnvId, type Mode } from './data/regions.ts';
+import { levelScale, mapLevel, mapScale, regionOf, type EnvId, type Mode } from './data/regions.ts';
 import { towerScale } from './data/tower.ts';
 import { WEAPONS, type SkillDef, type WeaponDef } from './data/weapons.ts';
 import { bossDrop, copyCtx, eliteDrop, normalDrop, type Drop, type DropCtx } from './drops.ts';
@@ -242,6 +242,8 @@ export interface RunOpts {
   god?: boolean;
   /** 끝없는 탑: 앞 층에서 이어 온 체력·마력 (없으면 가득) */
   carry?: { hp: number; mp: number };
+  /** 보통 모드 완화(regions.ts 의 EASY) 없이 권장 레벨 배율 그대로 — 시험 도구용 (기기 · 서버는 넘기지 않는다) */
+  plain?: boolean;
 }
 
 /** 땅에 떨어진 것 (장비·강화석·열쇠). 가까이 가면 자동으로 줍는다 */
@@ -319,6 +321,8 @@ export interface RunState {
   loot: Drop[];
   picks: Pickup[];
   god: boolean;
+  /** 완화 없는 배율 (RunOpts.plain, 시험 도구용) */
+  plain: boolean;
   /**
    * 지형 환경 효과 (balance.ts 의 ENV). f = 받는 정도: 1 그대로 · 수호 방어구 0.5 · 막는 대원 0.
    * gust = 지금 부는 골바람 방향 (-1 왼쪽 · 1 오른쪽 · 0 없음), warn = 곧 불 방향 (예고 중일 때만),
@@ -497,12 +501,13 @@ function inShape(shape: Shape, x: number, y: number, ang: number, px: number, py
 // ---------- 판 만들기 ----------
 
 /** 이 판의 요괴 배율: 맵은 권장 레벨, 끝없는 탑은 층 */
-export const scaleOf = (map: MapDef, mode: Mode) => (map.tower ? towerScale(map.tower) : mapScale(map.region, map.no, mode));
+export const scaleOf = (map: MapDef, mode: Mode, plain = false) =>
+  map.tower ? towerScale(map.tower) : plain && mode === 'normal' ? levelScale(mapLevel(map.region, map.no, mode)) : mapScale(map.region, map.no, mode);
 
 function newEnemy(s: RunState, def: EnemyDef, x: number, y: number, group: number, o: { elite?: boolean; summoned?: boolean; boss?: BossDef; mini?: { hp: number; size: number; atk?: number }; owner?: number } = {}): Enemy {
-  const sc = scaleOf(s.map, s.mode);
+  const sc = scaleOf(s.map, s.mode, s.plain);
   const b = o.boss;
-  const hp = Math.max(1, Math.round((b ? b.hp : def.hp * (o.elite ? ELITE.hp : 1) * (o.mini?.hp ?? 1)) * sc.hp));
+  const hp = Math.max(1, Math.round((b ? b.hp * sc.bossHp : def.hp * (o.elite ? ELITE.hp * sc.eliteHp : 1) * (o.mini?.hp ?? 1)) * sc.hp));
   const e: Enemy = {
     id: s.nextId++,
     kind: def.kind,
@@ -516,11 +521,11 @@ function newEnemy(s: RunState, def: EnemyDef, x: number, y: number, group: numbe
     r: b ? b.r : def.r * (o.elite ? ELITE.size : 1) * (o.mini?.size ?? 1),
     hp,
     maxHp: hp,
-    atk: (b ? b.atk : def.atk * (o.elite ? ELITE.atk : 1) * (o.mini?.atk ?? 1)) * sc.atk,
+    atk: (b ? b.atk : def.atk * (o.elite ? ELITE.atk * sc.eliteAtk : 1) * (o.mini?.atk ?? 1)) * sc.atk,
     armor: sc.def * (b ? 1 : 0.5),
     speed: b ? b.speed : def.speed,
-    exp: o.summoned ? 0 : Math.round((b ? b.exp : def.exp * (o.elite ? ELITE.reward : 1)) * sc.exp),
-    coin: o.summoned ? 0 : Math.round((b ? b.coin : def.coin * (o.elite ? ELITE.reward : 1)) * sc.reward),
+    exp: o.summoned ? 0 : Math.round((b ? b.exp : def.exp * (o.elite ? ELITE.reward : sc.pack)) * sc.exp),
+    coin: o.summoned ? 0 : Math.round((b ? b.coin : def.coin * (o.elite ? ELITE.reward : sc.pack)) * sc.reward),
     awake: !!o.summoned,
     dead: false,
     cd: 0.4 + rand(s) * 0.8,
@@ -563,7 +568,7 @@ export function createRun(map: MapDef, mode: Mode, loadout: Loadout, opts: RunOp
   const rows = map.rows.length;
   const grid = new Uint8Array(cols * rows);
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) grid[y * cols + x] = map.rows[y][x] === T_WALL ? 1 : map.rows[y][x] === T_SLOW ? 2 : 0;
-  const sc = scaleOf(map, mode);
+  const sc = scaleOf(map, mode, !!opts.plain);
   const stats = playerStats(loadout, homeRegionOf(map));
   const region = regionOf(map.region);
   const s: RunState = {
@@ -633,6 +638,7 @@ export function createRun(map: MapDef, mode: Mode, loadout: Loadout, opts: RunOp
     loot: [],
     picks: [],
     god: !!opts.god,
+    plain: !!opts.plain,
     env: { id: envOf(map), f: loadout.hero === region.counter ? 0 : loadout.fx?.includes('ward') ? FX.ward.env : 1, gust: 0, warn: 0, acc: 0, k: 0, still: 0, vx: 0, vy: 0, blind: false },
     foeAtk: sc.atk,
     tag: 1,
@@ -744,7 +750,7 @@ function killEnemy(s: RunState, e: Enemy) {
       if (s.drops) dropAt(s, e, normalDrop(s.drops, s.killed - s.eliteKills));
     }
   }
-  const open = s.map.boss ? s.bossDead : s.killed >= Math.ceil(s.total * EXIT_KILL_RATIO);
+  const open = s.map.boss ? s.bossDead : s.killed >= exitNeed(s.total, s.map.tower ? 'tower' : s.mode);
   if (open && !s.exitOpen) {
     s.exitOpen = true;
     push(s, { e: 'exit' });

@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { BOSSES } from '../src/data/bosses';
 import { ENEMIES } from '../src/data/enemies';
 import { MAX_LEVEL, addExp, expNeed, expPenalty } from '../src/data/growth';
-import { mapKillMax, mapOf } from '../src/data/maps';
-import { REGIONS_READY, mapLevel, mapScale } from '../src/data/regions';
+import { mapKillMax, mapOf, mapPar } from '../src/data/maps';
+import { EASY, REGIONS_READY, mapLevel, mapScale } from '../src/data/regions';
 import {
   LIMITS,
   applyReport,
@@ -124,8 +124,9 @@ describe('결과 적기', () => {
     const m = mapOf('1-1')!;
     const n = mapKillMax(m, 'normal').kinds.imp!;
     const r = applyReport(p, report('1-1'));
-    expect(r.exp).toBe(n * ENEMIES.imp.exp);
-    expect(r.coins).toBe(n * ENEMIES.imp.coin + chestCoins(1));
+    // 보통 모드는 일반 요괴 한 마리의 경험치 · 엽전 × EASY.reward (무리가 줄어든 만큼). 같은 장비를 바꾼 엽전(sold)도 들어 있다
+    expect(r.exp).toBe(n * Math.round(ENEMIES.imp.exp * EASY.reward));
+    expect(r.coins).toBe(n * Math.round(ENEMIES.imp.coin * EASY.reward) + chestCoins(1) + r.sold);
     expect(r.first).toBe(true);
     expect(r.ups).toBeGreaterThan(0);
     expect(p.coins).toBe(r.coins);
@@ -135,7 +136,7 @@ describe('결과 적기', () => {
   it('쓰러지면 경험치는 남고 엽전은 잃는다. 맵 기록은 그대로', () => {
     const p = emptyProfile();
     const r = applyReport(p, report('1-1', { cleared: false, kills: { imp: 5 }, chest: true }));
-    expect(r.exp).toBe(5 * ENEMIES.imp.exp);
+    expect(r.exp).toBe(5 * Math.round(ENEMIES.imp.exp * EASY.reward));
     expect(r.coins).toBe(0);
     expect(r.stars).toBe(0);
     expect(p.coins).toBe(0);
@@ -144,7 +145,7 @@ describe('결과 적기', () => {
 
   it('별 3개는 따로따로 모을 수 있다', () => {
     const p = emptyProfile();
-    const par = mapOf('1-1')!.par;
+    const par = mapPar(mapOf('1-1')!, 'normal');
     let r = applyReport(p, report('1-1', { time: par + 50, deaths: 1, chest: false }));
     expect(r.stars).toBe(0);
     r = applyReport(p, report('1-1', { time: par, deaths: 2, chest: false }));

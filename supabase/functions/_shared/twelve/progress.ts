@@ -3,10 +3,10 @@
  * 테스트 모드(?local=1)는 이 파일의 규칙으로 기기에만 저장한다. 5단계에서 서버(078_twelve.sql)가 같은 규칙으로 계산한다:
  * 클라이언트는 잡은 요괴 수(종류별)와 시간만 보내고, 경험치·엽전은 맵별 표로 서버가 계산한다.
  */
-import { EXIT_KILL_RATIO } from './data/balance.ts';
+import { exitNeed } from './data/balance.ts';
 import { BOSSES } from './data/bosses.ts';
 import { ELITE, ENEMIES, ENEMY_IDS, type EnemyKind } from './data/enemies.ts';
-import { BAG, FINAL_GIFT, POTION, POTION_SIZES, bossGift } from './data/economy.ts';
+import { BAG, DUP_GEAR_REGIONS, FINAL_GIFT, POTION, POTION_SIZES, bossGift, sellPrice } from './data/economy.ts';
 import { addExp, expPenaltyPct, type Loadout } from './data/growth.ts';
 import { HEROES, STARTERS, heroOf, isHero, joinsAt, type HeroId } from './data/heroes.ts';
 import { bossIdOf, mapKillMax, mapOf, mapPar, mapsOf, type MapDef } from './data/maps.ts';
@@ -270,6 +270,8 @@ export interface FinishResult {
   key: boolean;
   /** 지형 별 24개 보상으로 받은 장신구 (items 에도 들어 있다) */
   starItem: string | null;
+  /** 이미 가진 것과 같아 엽전으로 바꾼 일반 장비의 값 (보통 모드 1·2지형, coins 에도 들어 있다) */
+  sold: number;
 }
 
 /** 처치 수로 계산한 경험치·엽전 (맵 표 기준. 최대치를 넘는 수는 잘라 낸다) */
@@ -315,7 +317,7 @@ export function mapReward(map: MapDef, mode: Mode): MapReward {
   const max = mapKillMax(map, mode);
   const kinds: MapReward['kinds'] = {};
   for (const k of ENEMY_IDS) {
-    if (max.kinds[k]) kinds[k] = { max: max.kinds[k]!, exp: Math.round(ENEMIES[k].exp * sc.exp), coin: Math.round(ENEMIES[k].coin * sc.reward) };
+    if (max.kinds[k]) kinds[k] = { max: max.kinds[k]!, exp: Math.round(ENEMIES[k].exp * sc.pack * sc.exp), coin: Math.round(ENEMIES[k].coin * sc.pack * sc.reward) };
   }
   // 정예는 맵마다 한 종류다 (그 맵 무리의 elite)
   const eliteKind = map.groups.find((g) => g.elite)?.elite;
@@ -333,8 +335,7 @@ export function mapReward(map: MapDef, mode: Mode): MapReward {
   };
 }
 
-/** 출구가 열리는 처치 수 (보스 맵은 보스) — 클리어 보고의 최소 처치 수이기도 하다 */
-export const exitNeed = (total: number) => Math.ceil((total * Math.round(EXIT_KILL_RATIO * 100)) / 100);
+export { exitNeed };
 const normalKills = (r: Pick<RunReport, 'kills'>) => ENEMY_IDS.reduce((n, k) => n + (r.kills[k] ?? 0), 0);
 export const potionGrid = (v: unknown): number[][] | null => {
   if (v === undefined || v === null) return [0, 1].map(() => Array<number>(POTION_SIZES).fill(0));
@@ -363,7 +364,7 @@ export function checkReport(r: RunReport): string | null {
   if (!potionGrid(r.potions)) return 'bad potions';
   if (r.cleared) {
     if (r.time < LIMITS.clearMinTime) return 'too early';
-    if (map.boss ? !r.boss : normalKills(r) + r.elites < exitNeed(max.total)) return 'bad result';
+    if (map.boss ? !r.boss : normalKills(r) + r.elites < exitNeed(max.total, r.mode)) return 'bad result';
   }
   return null;
 }
@@ -408,6 +409,7 @@ export function applyReport(p: TwelveProfile, r: RunReport, seed = 0, coinPct = 
     potions: [0, 1].map(() => Array<number>(POTION_SIZES).fill(0)),
     key: false,
     starItem: null,
+    sold: 0,
   };
   if (!r.cleared) return out;
 
@@ -440,6 +442,12 @@ export function applyReport(p: TwelveProfile, r: RunReport, seed = 0, coinPct = 
       // 지형 번호 순서로 둔다 (서버가 주는 모양과 같게)
       if (!p.keys[r.mode].includes(map.region)) p.keys[r.mode] = [...p.keys[r.mode], map.region].sort((x, y) => x - y);
       out.key = true;
+    } else if (!d.rare && r.mode === 'normal' && map.region <= DUP_GEAR_REGIONS && p.items.some((it) => it.base === d.base)) {
+      // 이미 가진 것과 같은 일반 장비 → 판 값만큼 엽전 (가방에 쌓이지 않게)
+      const v = sellPrice(itemDef(d.base)?.tier ?? 0, 'normal');
+      p.coins += v;
+      out.coins += v;
+      out.sold += v;
     } else out.items.push({ ...addItem(p, d.base) });
   }
   // 모두 0 인 줄은 두지 않는다 (서버가 주는 모양과 같게)
