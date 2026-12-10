@@ -22,7 +22,7 @@ export const GAMES: SmokeGame[] = [
   { dir: 'casino', name: '카지노', query: '' },
   { dir: 'tank', name: '탱크', landscape: true, start: ['#ai','#start'] },
   { dir: 'running', name: '레이스', start: ['#run','#go'] },
-  { dir: 'volleyball', name: '배구', start: ['#ai','#start'] },
+  { dir: 'volleyball', name: '배구', start: ['#ai','#start','[data-go]'] },
   { dir: 'survival', name: '서바이벌', start: ['#go','#next'] },
   { dir: 'defense', name: '디펜스', start: ['#go','button.region >> nth=0','text=1-1 들판 어귀','#start'] },
   { dir: 'village', name: '마을', start: ['text=짓기'] },

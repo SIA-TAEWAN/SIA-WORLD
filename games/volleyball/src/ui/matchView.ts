@@ -16,6 +16,7 @@ import { bubble, emoteChips, emoteHub, primaryPress, wireChips } from './emote';
 import { sfx } from './sfx';
 import { music } from './music';
 import { mis, missionWatch } from './missions';
+import { countAiPlay, missTip } from './coach';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 
 declare global {
@@ -72,6 +73,9 @@ export function showMatch(setup: MatchSetup) {
   const me = match.mySide;
   // 🎯 경기 중 미션 알림 ('점수 내기'만. 경기 전의 오늘 진행에 이 경기의 내 점수를 더해 본다)
   const watchMissions = missionWatch(mis.today());
+  // 처음 몇 판(AI 대전)은 실점할 때 요령 한 줄 (ui/coach.ts)
+  if (!online) countAiPlay();
+  let misses = 0;
 
   let game: Phaser.Game | null = null;
   let ro: ResizeObserver | null = null;
@@ -436,7 +440,8 @@ export function showMatch(setup: MatchSetup) {
           const sc = match.state.score;
           if (e.side === me) watchMissions(sc[me]);
           if (match.state.phase !== 'over') {
-            setCut(`${e.side === me ? '득점!' : '실점…'}<small>${sc[0]} : ${sc[1]}</small>`, e.side === me ? 'go' : 'bad');
+            const tip = !online && e.side !== me ? missTip(++misses) : '';
+            setCut(`${e.side === me ? '득점!' : '실점…'}<small>${sc[0]} : ${sc[1]}</small>${tip ? `<em class="tip">💡 ${tip}</em>` : ''}`, e.side === me ? 'go' : 'bad');
             cutin.dataset.k = 'point';
           }
           break;

@@ -48,10 +48,18 @@ export interface AiOptions {
   refineKeep: number;
   /** 빈 곳 노리기 세기 (0 = 상대 자리를 안 본다) */
   openWeight: number;
+  /**
+   * 첫 점 봐주기 (규칙 3): 상대가 아직 0점인데 내가 앞서 있으면(1:0 · 2:0) 느슨하게 한다 —
+   * 반응이 mercyReact 초 더 늦고 · 예측 오차가 mercyError 배 · 욕심내기는 하지 않고 높게(여유 +MERCY_SAFETY) 상대 쪽으로 넘긴다.
+   * 처음 하는 사람도 한 점은 내 보게 (서툰 사람 봇 npm run novice: 0점으로 끝나는 판이 절반이었다). 상대가 한 점이라도 내면 평소대로라
+   * 이기고 지는 것은 거의 그대로다 (novice 승률 10.3% → 10.0%, decent 81.7% → 83.0%). mercyError 0 이면 끈다
+   */
+  mercyReact: number;
+  mercyError: number;
 }
 export const AI_NORMAL: AiOptions = {
   reactMin: AI_REACT_MIN, reactMax: AI_REACT_MAX, error: AI_ERROR, jumpRate: 0.5, behind: 44, safety: 8, riskRate: 0.5, jumpDyMin: 100, jumpDyMax: 170,
-  lapseRate: 0.14, lapseMin: 0.08, lapseMax: 0.2, whiffRate: 0.12, refineKeep: 0.55, openWeight: 1,
+  lapseRate: 0.14, lapseMin: 0.08, lapseMax: 0.2, whiffRate: 0.12, refineKeep: 0.55, openWeight: 1, mercyReact: 0.3, mercyError: 4,
 };
 
 /** 성격: 신중형 · 공격형 · 변칙형 */
@@ -134,6 +142,8 @@ const REFINE_EVERY = 8;
  * 서버의 움직임 검사(verify.ts checkMoves: 패킷으로 본 공중 시간)가 이어 뛰기를 한 번의 긴 체공으로 보지 않게.
  */
 const LAND_TICKS = 4;
+/** 첫 점 봐주기 때 더 두는 여유 (px): 높고 느린 공 */
+const MERCY_SAFETY = 10;
 
 export function makeAi(side: Side, seed: number, opts: AiOptions = AI_NORMAL): Ai {
   return {
@@ -192,7 +202,7 @@ export function hitLanding(arr: Readonly<BallState>, side: Side, stage: number, 
  * 칠 자리(공 뒤로 물러설 거리)를 고른다: 네트를 여유 있게 넘기는 자리들 가운데
  * 상대(oppX)에게서 멀리 떨어지고(빈 곳) · 낮고 빠른(많이 물러선) 쪽, 바로 앞과 같은 자리는 덜.
  */
-function chooseAim(ai: Ai, arr: Readonly<BallState>, stage: number, safety: number, oppX: number): number {
+function chooseAim(ai: Ai, arr: Readonly<BallState>, stage: number, safety: number, oppX: number, open = 1): number {
   const { side, opts, rng } = ai;
   const tr = TRAIT[ai.persona];
   let best = -1;
@@ -200,7 +210,7 @@ function chooseAim(ai: Ai, arr: Readonly<BallState>, stage: number, safety: numb
   for (let d = opts.behind; d >= AIM_MIN; d -= AIM_STEP) {
     const land = hitLanding(arr, side, stage, d);
     if (land === null || hitLanding(arr, side, stage, d + safety) === null) continue;
-    let score = d * 1.5 + Math.abs(land - oppX) * opts.openWeight * tr.open + (rng() * 2 - 1) * tr.noise;
+    let score = d * 1.5 + Math.abs(land - oppX) * opts.openWeight * tr.open * open + (rng() * 2 - 1) * tr.noise;
     if (d === ai.lastAim) score -= tr.variety;
     if (score > bestScore) {
       bestScore = score;
@@ -240,16 +250,19 @@ export function aiInput(ai: Ai, s: SimState): Input {
   }
   ai.last = { ...b };
   ai.lastTick = s.tick;
+  // 첫 점 봐주기 (AiOptions.mercyReact): 상대 0점 · 내가 앞섬
+  const mercy = opts.mercyError > 0 && s.score[side === 0 ? 1 : 0] === 0 && s.score[side] >= 1;
   if (turned) {
     // 조금 뒤에야 알아챈다 (이미 기다리는 중이면 그 시각을 그대로 둔다). 가끔은 멍하니 더 늦다
     let delay = opts.reactMin + rng() * (opts.reactMax - opts.reactMin);
     if (rng() < opts.lapseRate) delay += opts.lapseMin + rng() * (opts.lapseMax - opts.lapseMin);
+    if (mercy) delay += opts.mercyReact;
     if (ai.noticeAt < 0) ai.noticeAt = s.tick + Math.round(delay * TICK_RATE);
   }
   if (ai.noticeAt >= 0 && s.tick >= ai.noticeAt) {
     ai.noticeAt = -1;
     const { b: arr, ticks } = arrival(b, s.stage);
-    ai.err = (rng() * 2 - 1) * opts.error;
+    ai.err = (rng() * 2 - 1) * opts.error * (mercy ? opts.mercyError : 1);
     ai.errTicks = Math.max(1, ticks);
     ai.refineAt = s.tick + REFINE_EVERY;
     ai.landX = arr.x + ai.err;
@@ -258,9 +271,9 @@ export function aiInput(ai: Ai, s: SimState): Input {
     ai.jumpShift = rng() < opts.whiffRate ? (rng() < 0.5 ? -1 : 1) * (35 + rng() * 25) : 0;
     if (side === 0 ? arr.x < NET_X : arr.x > NET_X) {
       const md = mood(s, side);
-      const risk = Math.min(0.9, opts.riskRate * tr.risk * md.risk);
-      const safety = Math.max(2, opts.safety + tr.safety + md.safety);
-      ai.aim = rng() < risk ? opts.behind : chooseAim(ai, arr, s.stage, safety, s.players[side === 0 ? 1 : 0].x);
+      const risk = mercy ? 0 : Math.min(0.9, opts.riskRate * tr.risk * md.risk);
+      const safety = Math.max(2, opts.safety + tr.safety + md.safety) + (mercy ? MERCY_SAFETY : 0);
+      ai.aim = rng() < risk ? opts.behind : chooseAim(ai, arr, s.stage, safety, s.players[side === 0 ? 1 : 0].x, mercy ? -1 : 1);
       ai.lastAim = ai.aim;
     }
   } else if (ai.noticeAt < 0 && ai.refineAt >= 0 && s.tick >= ai.refineAt) {

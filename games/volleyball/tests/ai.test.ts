@@ -64,6 +64,36 @@ describe('AI', () => {
     expect(lapses).toBeLessThanOrEqual(10);
   });
 
+  it('첫 점 봐주기 (규칙 3): 상대가 0점이고 AI 가 앞서면 늦게 알아채고, 상대가 한 점이라도 내면 평소대로', () => {
+    const reactAt = (score: [number, number], seed: number) => {
+      const s = createState(1);
+      s.score = score;
+      const a = makeAi(1, seed);
+      // 봐주기 중엔 처음 공도 늦게 알아챈다: 떠올랐다 떨어지는 공을 넉넉히(50틱) 지켜본 뒤에 바꾼다
+      s.ball = { x: 100, y: 400, vx: 0, vy: -12 };
+      s.players[0].x = PLAYER_MAX_X[0];
+      for (let i = 0; i < 50; i++) step(s, [NO_INPUT, aiInput(a, s)]);
+      s.ball = { x: 640, y: 150, vx: 0, vy: 0 };
+      for (let i = 0; i < 80; i++) {
+        const k = aiInput(a, s);
+        if (k.left || k.right) return i;
+        step(s, [NO_INPUT, k]);
+      }
+      return 99;
+    };
+    const slow = Math.round((AI_NORMAL.reactMin + AI_NORMAL.mercyReact) * 60);
+    let off = 0;
+    let on = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(reactAt([0, 2], seed)).toBeGreaterThanOrEqual(slow);
+      expect(reactAt([0, 1], seed)).toBeGreaterThanOrEqual(slow);
+      expect(reactAt([1, 2], seed)).toBeLessThanOrEqual(Math.round((AI_NORMAL.reactMax + AI_NORMAL.lapseMax) * 60));
+      on += reactAt([0, 2], seed);
+      off += reactAt([1, 2], seed);
+    }
+    expect(on - off).toBeGreaterThanOrEqual(20 * Math.round(AI_NORMAL.mercyReact * 60) * 0.8);
+  });
+
   it('성격은 씨앗으로 정해지고 세 가지가 고루 나온다', () => {
     const n = { careful: 0, bold: 0, tricky: 0 };
     for (let seed = 1; seed <= 300; seed++) n[personaOf(seed)]++;

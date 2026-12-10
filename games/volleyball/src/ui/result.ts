@@ -38,7 +38,9 @@ export function showResult(result: MatchResult) {
       <span class="nm" data-nobrand>${ai ? '<i class="ai-tag">AI</i>' : ''}${esc(f.name)}</span><span class="wl">${unsure ? '' : w ? '승' : '패'}</span></div>`;
   };
   const note = !online
-    ? 'AI 대전은 도중에 나가면 패배로 기록돼요'
+    ? won
+      ? 'AI 대전은 도중에 나가면 패배로 기록돼요'
+      : '💡 공 바로 밑보다 살짝 뒤(내 벽 쪽)에 서서 받으면 네트를 잘 넘어가요'
     : unsure
       ? '상대 기기에서 AI가 내 자리를 이어받았어요 · 결과는 서버 확인으로 정해져요'
       : iLeft
