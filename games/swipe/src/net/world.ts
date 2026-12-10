@@ -115,3 +115,42 @@ export function loadPuzzleLeague(): Promise<PuzzleLeagueModule> {
   leagueMod.catch(() => (leagueMod = null));
   return leagueMod;
 }
+
+/** 도전장 (shared/duel.js · 20261210091849_duel.sql) 가운데 게임 화면이 쓰는 것. 판 끝은 *-finish 그대로 → 결과에 duel 이 붙는다 */
+export interface DuelView {
+  id: string;
+  game: string;
+  stage: number | null;
+  side: 'from' | 'to';
+  result: string;
+  me?: { state?: string; score?: number | null };
+  opponent?: { nickname?: string };
+  [k: string]: unknown;
+}
+export interface DuelModule {
+  getDuel(id: string): Promise<DuelView>;
+  /** 이 도전장을 지금 할 수 없는 까닭 (할 수 있으면 '') */
+  duelBlockedText(d: DuelView | null): string;
+  /** 시작 확인 창 (한 사람 한 번) */
+  confirmDuel(d: DuelView): Promise<boolean>;
+  startDuel(id: string): Promise<{ run: string; seed: number; stage: number | null; game: string; duel: string; opponent?: string }>;
+  duelErrorText(e: unknown): string;
+  /** 결과 화면 한 줄 (판 끝 결과의 duel) */
+  duelResultEl(duel: object | null): HTMLElement | null;
+}
+let duelMod: Promise<DuelModule> | null = null;
+/** HAPPY WORLD 도전장 화면 조각 (shared/duel.js) */
+export function loadDuel(): Promise<DuelModule> {
+  duelMod ??= import(/* @vite-ignore */ new URL('shared/duel.js', root()).href) as Promise<DuelModule>;
+  duelMod.catch(() => (duelMod = null));
+  return duelMod;
+}
+/** 로비 도전장 카드에서 ?duel=<id> 로 왔으면 그 id (한 번 읽고 주소에서 뺀다 — 새로 고침에 확인 창이 또 뜨지 않게). 없으면 null */
+export function takeDuelParam(): string | null {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('duel')) return null;
+  const v = url.searchParams.get('duel') ?? '';
+  url.searchParams.delete('duel');
+  try { history.replaceState(history.state, '', url.href); } catch { /* 주소는 그대로 */ }
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null;
+}

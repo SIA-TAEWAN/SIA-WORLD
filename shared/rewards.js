@@ -6,6 +6,7 @@
 // 로비를 다시 보일 때마다 다시 불러도 된다 (앞의 것을 지우고 새로 그린다).
 import { mountCommunityEvent } from './community-event.js';
 import { localDailyDay } from './daily.js';
+import { mountDuel } from './duel.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
 import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
 import { loadPuzzleLeague, loadPuzzleLeagueNotices, mountPuzzleLeagueAdmin, puzzleLeagueBanner, puzzleLeagueNotice } from './puzzle-league.js';
@@ -86,6 +87,7 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
     ...(league ? [league.el] : []),
     ...(puzzle ? [puzzle.el] : []),
   );
+  void mountDuel(slot, { user, current }); // 도전장 카드 · 결과 알림 (shared/duel.js)
   // 1분마다 남은 시간을 고친다. 주말 · 리그 주가 끝나면 배너는 스스로 거두고(tick() = false), 다 없으면 멈춘다
   if (banner || league || puzzle) {
     let week = banner;

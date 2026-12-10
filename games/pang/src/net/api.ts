@@ -56,6 +56,8 @@ export interface FinishResult {
   match: boolean;
   /** 퍼즐 주간리그 판이면 리그 기록 { recorded, score, place, total, late, … } (별 · 최고 · 목숨 · 해피코인은 그대로) */
   league?: Record<string, unknown> | null;
+  /** 도전장 판이면 도전장 결과 (shared/duel.js · 20261210091849_duel.sql) */
+  duel?: Record<string, unknown> | null;
   /** 하루 미션 진행 (이 판을 센 뒤) */
   missions?: MissionView | null;
 }
@@ -342,7 +344,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient): PangApi {
       }
       const d = (res.data ?? {}) as Record<string, unknown>;
       return { stars: Number(d.stars) || 0, best: Number(d.best) || 0, gotCoin: !!d.gotCoin, siaCoins: Number(d.siaCoins) || 0, lives: num(d.lives, 0), nextLife: num(d.nextLife, 0), lifeBack: d.lifeBack === true, match: d.match !== false, missions: normalizeMissions(MISSIONS, d.missions),
-        league: d.league && typeof d.league === 'object' ? (d.league as Record<string, unknown>) : null };
+        league: d.league && typeof d.league === 'object' ? (d.league as Record<string, unknown>) : null,
+        duel: d.duel && typeof d.duel === 'object' ? (d.duel as Record<string, unknown>) : null };
     },
   };
 }
