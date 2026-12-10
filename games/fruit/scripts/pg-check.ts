@@ -151,17 +151,17 @@ ok(/bad result/.test((await call(null, 'select public.fruit_finish_verified($1, 
 const s1 = (await call(u1, 'select public.fruit_state() r')).ok!;
 ok(s1.best === a.score && s1.weekBest === a.score && s1.topFruit === a.top && (s1.weekTop as Row)?.name === 'fruit1', `상태 ${JSON.stringify(s1)}`);
 
-// 관리자도 랭킹에 (132 이후). 닫혀 있어도 관리자는 시작할 수 있다
+// 관리자는 랭킹에서 빠진다 (20261210133708_ranking_no_admin.sql). 닫혀 있어도 관리자는 시작할 수 있다
 await db.query('update public.profiles set is_admin = true where id = $1', [u2]);
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:fruit'`);
 const big = await play(u2, 70);
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:fruit'`);
 const fbig = (await fin(u2, big)).ok!;
-ok(fbig.verified === true && (big.score > a.score ? fbig.rank === 1 : fbig.rank === 2), `관리자 순위 ${fbig.rank} (점수 ${big.score} vs ${a.score})`);
+ok(fbig.verified === true && fbig.rank == null, `관리자 순위 없음 ${fbig.rank} (점수 ${big.score} vs ${a.score})`);
 const rows = await as(u1, 'authenticated', 'select nickname, best, place, total, top_fruit from public.fruit_ranking order by place');
-ok(rows.length === 2 && rows.some(r => r.nickname === 'fruit2'), `랭킹 뷰에 관리자 포함 ${JSON.stringify(rows)}`);
+ok(rows.length === 1 && !rows.some(r => r.nickname === 'fruit2'), `랭킹 뷰에 관리자 없음 ${JSON.stringify(rows)}`);
 const wrows = await as(u1, 'authenticated', 'select nickname, place from public.fruit_weekly_ranking order by place');
-ok(wrows.length === 2, '이번 주 랭킹 2명');
+ok(wrows.length === 1, '이번 주 랭킹 1명 (관리자 빠짐)');
 // 지난주 1등: 한 줄을 지난주로 옮겨 본다
 await db.query('update public.fruit_weekly set week = week - 7 where user_id = $1', [u1]);
 const last = (await call(u1, 'select public.fruit_weekly_last_top() r')).ok!;

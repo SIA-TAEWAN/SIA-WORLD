@@ -80,9 +80,9 @@ class SupaChannel<M> implements Channel<M> {
 }
 
 /** 랭킹 줄의 이름: 가입자는 닉네임, 아직 이어받지 않은 예전 기록은 예전 ID */
-type RankRowDb = { user_id: string | null; legacy_id: string | null; profiles: { nickname: string } | null };
+type RankRowDb = { user_id: string | null; legacy_id: string | null; nickname: string | null };
 const keyOf = (r: RankRowDb) => (r.user_id ? r.user_id : `legacy:${r.legacy_id ?? ''}`);
-const nameOf = (r: RankRowDb) => r.profiles?.nickname ?? r.legacy_id ?? '?';
+const nameOf = (r: RankRowDb) => r.nickname ?? r.legacy_id ?? '?';
 
 /** sb: HAPPY WORLD 공통 클라이언트 (로그인 세션을 그대로 쓴다. 서버는 auth.uid()로 본인을 확인) */
 export function createSupabaseBackend(sb: SupabaseClient): Backend {
@@ -153,8 +153,8 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     endGame: (id, gameNo, present, winner) => rpc<void>('end_game', { p_id: id, p_game_no: gameNo, p_present: present, p_winner: winner ?? null }),
     async getRanking(): Promise<RankEntry[]> {
       const { data, error } = await sb
-        .from('player_points')
-        .select('user_id,legacy_id,points,wins,losses,profiles(nickname)')
+        .from('tank_points_ranking') // 관리자 뺀 뷰 (20261210133708_ranking_no_admin.sql)
+        .select('user_id,legacy_id,points,wins,losses,nickname')
         .order('wins', { ascending: false })
         .order('losses', { ascending: true })
         .limit(1000);
@@ -211,8 +211,8 @@ export function createSupabaseBackend(sb: SupabaseClient): Backend {
     },
     async getTargetRanking(): Promise<TargetEntry[]> {
       const { data, error } = await sb
-        .from('target_scores')
-        .select('user_id,legacy_id,best,profiles(nickname)')
+        .from('tank_target_ranking') // 관리자 뺀 뷰
+        .select('user_id,legacy_id,best,nickname')
         .order('best', { ascending: false })
         .limit(1000);
       if (error) throw new Error(error.message);

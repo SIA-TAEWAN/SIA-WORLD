@@ -131,17 +131,17 @@ ok(/bad result/.test((await call(null, 'select public.swipe_finish_verified($1, 
 const s1 = (await call(u1, 'select public.swipe_state() r')).ok!;
 ok(s1.best === a.score && s1.weekBest === a.score && s1.bestTile === a.v.maxTile && (s1.weekTop as Row)?.name === 'swipe1', `상태 ${JSON.stringify(s1)}`);
 
-// 관리자도 랭킹에 (132 이후)
+// 관리자는 랭킹에서 빠진다 (20261210133708_ranking_no_admin.sql)
 await db.query('update public.profiles set is_admin = true where id = $1', [u2]);
 let big = await play(u2, 0);
 for (let i = 0; i < 6 && big.score <= a.score; i++) big = await play(u2, 0);
 // 15초 해피코인 간격과 상관없이 기록은 들어간다
 const fbig = (await fin(u2, big, big.score)).ok!;
-ok(big.score > a.score ? fbig.rank === 1 : fbig.rank === 2, `관리자 순위 ${fbig.rank} (점수 ${big.score} vs ${a.score})`);
+ok(fbig.rank == null, `관리자 순위 없음 ${fbig.rank} (점수 ${big.score} vs ${a.score})`);
 const rows = await as(u1, 'authenticated', 'select nickname, best, place, total, best_tile from public.swipe_ranking order by place');
-ok(rows.length === 2 && rows.some(r => r.nickname === 'swipe2'), `랭킹 뷰에 관리자 포함 ${JSON.stringify(rows)}`);
+ok(rows.length === 1 && !rows.some(r => r.nickname === 'swipe2'), `랭킹 뷰에 관리자 없음 ${JSON.stringify(rows)}`);
 const wrows = await as(u1, 'authenticated', 'select nickname, place from public.swipe_weekly_ranking order by place');
-ok(wrows.length === 2, '이번 주 랭킹 2명');
+ok(wrows.length === 1, '이번 주 랭킹 1명 (관리자 빠짐)');
 // 지난주 1등: 한 줄을 지난주로 옮겨 본다
 await db.query('update public.swipe_weekly set week = week - 7 where user_id = $1', [u1]);
 const last = (await call(u1, 'select public.swipe_weekly_last_top() r')).ok!;
