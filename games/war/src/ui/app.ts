@@ -5,7 +5,7 @@
  * 판은 기기에서 돌고(규칙 = 서버와 같은 src/rules.ts), 턴을 끝낼 때마다 · 막기를 끝낼 때마다 지금까지의 기록(acts)을 war_save 로 맡긴다 (이어하기).
  */
 import {
-  BUY, BattleAi, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, WAR_RULES_OK, actionLimit, mixSeed, reachable, regionCount, total,
+  BUY, BattleAi, CAPITAL, DEF, FACTION_MAP, MAP, REGIONS, SIDE_NAME, SIDE_ZODIAC, Solo, TPS, WAR_RULES, WAR_RULES_OK, actionLimit, mixSeed, reachable, regionCount, total,
   type Army, type BattleConfig, type Difficulty, type Side, type SoloAct, type SoloSetup, type Terrain,
 } from '../rules.ts';
 import { ApiError, rejectText, type FinishResult, type WarApi, type WarInfo } from '../net/api.ts';
@@ -334,7 +334,7 @@ export function startApp(opts: AppOpts) {
     mapView?.dispose();
     mapView = new MapView(g.s, me, general, {
       onSelect: renderPanel,
-      move: (army, to) => doAct(['m', army, to]),
+      move: (army, to) => { if (!askAttack(army, to)) doAct(['m', army, to]); },
       ship: (army, to) => { if (doAct(['h', army, to])) toast(`⛵ 배를 탔어요 — 다음 내 차례 처음에 ${REGIONS[to].name}에 내려요`, 2600); },
       hint: msg => toast(msg, 1800),
       sfx: n => sfx(n),
@@ -500,6 +500,7 @@ export function startApp(opts: AppOpts) {
   }
 
   function leaveGame() {
+    $('mCoach').classList.add('hidden');
     mapView?.dispose();
     mapView = null;
     lastSeasonTurn = 0;
@@ -599,6 +600,7 @@ export function startApp(opts: AppOpts) {
         // 계절이 바뀐 첫 차례: 이번 계절 안내
         if (myTurn !== lastSeasonTurn) { lastSeasonTurn = myTurn; toast(seasonText(myTurn), 2600); }
       }
+      mapCoach();
       return;
     }
     if (w.k === 'battle') return askBattle();
@@ -620,6 +622,43 @@ export function startApp(opts: AppOpts) {
       return;
     }
     if (w.k === 'train') startAction();
+  }
+
+  /**
+   * 이 기기 첫 판의 첫 내 차례: 지도 안내 (부대 누르기 → 노랑 옮기기 · 빨강 전투, 숫자 = 병력, 턴 끝, 목표). 누르면 닫히고 다시 안 뜬다.
+   * 처음 온 사람이 지도에서 무엇을 눌러야 하는지 · 무엇을 하면 이기는지 몰라서 (2026-12-10 첫 3분 검토).
+   */
+  function mapCoach() {
+    if (store.get('siawar:mapHint') === '1' || !game) return;
+    store.set('siawar:mapHint', '1');
+    const el = $('mCoach');
+    const foeCap = REGIONS[CAPITAL[game.g.enemy]];
+    $('mCoachGoal').textContent = `🏆 목표: 적 수도 👑 ${foeCap.name}를 차지하면 승리! ${MAP.turns}턴이 끝나면 땅 🚩이 많은 쪽이 이겨요.`;
+    el.classList.remove('hidden');
+    // 안내를 누르거나 지도 어디를 눌러도 닫힌다 (지도 누름은 그대로 부대 고르기로 간다)
+    $('map').addEventListener('pointerdown', () => el.classList.add('hidden'), { once: true, capture: true });
+  }
+
+  /**
+   * 아직 혼자 하기를 이긴 적 없는 사람이 더 많은 적에게 쳐들어가려 하면 한 번 묻는다 (true = 물었음 → 대답을 기다린다).
+   * 서툰 사람 봇은 6·3·1 로 6·5·1 을 치면 거의 진다 (보통 AI 5%, 부관 43%) — 처음 온 사람은 말 옆 숫자를 비교하지 않았다.
+   */
+  function askAttack(army: number, to: number): boolean {
+    if (!game || info.soloWins > 0 || info.stars.length > 0) return false;
+    const s = game.g.s;
+    const a = s.armies.find(x => x.id === army);
+    const foes = s.armies.filter(x => x.region === to && x.side !== game!.setup.side);
+    if (!a || !foes.length) return false;
+    const mine = total(a);
+    const theirs = foes.reduce((n, f) => n + total(f), 0);
+    const fort = !!REGIONS[to].fort;
+    if ((fort ? Math.ceil(theirs * 1.3) : theirs) <= mine) return false;
+    const pop = openPop(`<h2>⚔️ 적이 더 강해요</h2><p><b>${REGIONS[to].name}</b> — 나 <b>${mine}</b> : 적 <b>${theirs}</b>${fort ? ' (요새라 적이 30% 더 강해요)' : ''}</p>
+      <p class="hint">지면 병력을 잃어요. 부대를 합치거나 🎖️ 모병으로 키운 뒤 싸우면 더 잘 이겨요.</p>
+      <div class="popbtns"><button class="btn" id="atNo">그만두기</button><button class="btn primary" id="atGo">그래도 싸우기</button></div>`, 'dismiss');
+    onBtn(pop, 'atNo', closePop);
+    onBtn(pop, 'atGo', () => { closePop(); if (game) doAct(['m', army, to]); });
+    return true;
   }
 
   /** AI 가 내 요새(수도)를 공격하거나 내 열차를 습격한다: 짧은 안내 → 막기 화면 → 결과 알림 */
