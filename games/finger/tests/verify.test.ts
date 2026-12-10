@@ -38,8 +38,8 @@ describe('서버 다시 돌리기 = 브라우저 결과', () => {
     expect(r.snap.levels).toEqual({ tiger: 5, rat: 12, ox: 20 });
     expect(verifyRun(r.snap, r.inputs)).toEqual(resultOf(r.s));
     // 스냅숏의 레벨이 실제로 판에 들어간다 (같은 조작이라도 레벨 1 로 돌리면 다른 판)
-    const asLv1 = verifyRun({ ...r.snap, levels: {}, upgrades: {} }, r.inputs.slice(0, 3));
-    const asIs = verifyRun(r.snap, r.inputs.slice(0, 3));
+    const asLv1 = verifyRun({ ...r.snap, levels: {}, upgrades: {} }, r.inputs.slice(0, 5));
+    const asIs = verifyRun(r.snap, r.inputs.slice(0, 5));
     expect(asLv1).not.toEqual(asIs);
   });
 

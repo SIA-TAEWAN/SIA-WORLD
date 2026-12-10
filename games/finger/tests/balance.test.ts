@@ -1,33 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { CALIB_PILOT, EXPECT_LEVEL, expectLevel, partyFor, testLevel } from '../src/data/balance';
-import { autoPlay } from '../src/data/calibrate';
+import { EXPECT_LEVEL, NOVICE_MIN_WINS, TURN_GOAL, expectLevel, partyFor } from '../src/data/balance';
+import { noviceWins, parOf, passes, playAt, playWith } from '../src/data/calibrate';
 import { levelCost, rewardOf } from '../src/data/growth';
-import { HEROES, buildConfig, createRun, stageOf, type StageDef } from '../src/sim';
+import { decent } from '../src/game/human';
+import { HEROES, buildConfig, createRun, stageOf, stagesOf, type StageDef } from '../src/sim';
 import { choose } from '../src/game/autopilot';
 
 /**
- * 밸런스 곡선 (PRD "밸런스 목표"). 60스테이지 전체는 npm run calib 이 돌리고 표를 찍는다 (몇 분).
- * 여기서는 지역마다 대표 스테이지 두 개(앞쪽 하나 + 보스)를 자동 플레이어로 둔다.
- *  · 1~5지역: 강화 0, 레벨 1~3 (testLevel) 으로 깬다
- *  · 6지역부터: 예상 레벨보다 3레벨 낮은 testLevel 로 깬다 (예상 레벨은 그때까지 모을 수 있는 엽전으로 정함)
+ * 밸런스 곡선 (PRD "밸런스 목표"). 60스테이지 전체는 npm run calib 이 돌리고 표를 찍는다 (수십 초).
+ * 보정 기준은 '보통 사람' 흉내(game/human.ts decent)를 예상 레벨에 둔 것:
+ *  · 일반 판 TURN_GOAL.normal(20)턴 · 보스 판 TURN_GOAL.boss(25)턴 안에, 쓰러진 대원 1명 이하로 깬다
+ *  · 초보 씨앗 셋 중 둘 이상이 40턴 안에 깬다 (1지역은 셋 모두)
+ *  · 자동 조종은 그보다 빨리 깨고, 별 기준 턴(par)은 보통 사람 턴 근처 (parOf)
  *  · 늦은 지역은 레벨 1로는 못 깬다 (레벨을 올려야 하는 곡선)
+ * 여기서는 지역마다 대표 스테이지 두 개(앞쪽 하나 + 보스)와 1지역 다섯 판을 본다.
  */
-const pick = (r: number): StageDef[] => [stageOf(`${r}-${(r % 4) + 1}`)!, stageOf(`${r}-5`)!];
+const pick = (r: number): StageDef[] => (r === 1 ? stagesOf(1) : [stageOf(`${r}-${(r % 4) + 1}`)!, stageOf(`${r}-5`)!]);
 const cases = Array.from({ length: 12 }, (_, i) => i + 1).flatMap((r) => pick(r).map((st) => [st.id, st] as const));
 
-describe('밸런스: 지역 대표 스테이지를 자동 플레이어가 깬다', () => {
+describe('밸런스: 지역 대표 스테이지 (사람 기준)', () => {
   it.each(cases)('%s', (_, st) => {
-    const lv = testLevel(st.region);
-    if (st.region <= 5) expect(lv).toBeLessThanOrEqual(3);
-    const r = autoPlay(st, { level: lv, party: partyFor(st.region), pilot: CALIB_PILOT });
-    expect(r.cleared).toBe(true);
-    expect(r.fallen).toBeLessThanOrEqual(1);
-    expect(r.turns).toBeLessThanOrEqual(st.par);
+    const boss = st.no === 5;
+    const d = playAt(st, 'decent');
+    expect(passes(d, boss), `보통 사람 ${d.cleared ? d.turns : '실패'}턴 쓰러짐 ${d.fallen}`).toBe(true);
+    const a = playAt(st, 'auto');
+    expect(a.cleared).toBe(true);
+    expect(a.turns).toBeLessThanOrEqual(d.turns);
+    // 별 기준 턴: 보정 식 그대로 · 자동 조종은 별 기준 안
+    expect(st.par).toBe(parOf(d.turns, a.turns));
+    expect(a.turns).toBeLessThanOrEqual(st.par);
+    expect(noviceWins(st), '초보 씨앗 셋 중 깬 수').toBeGreaterThanOrEqual(st.region === 1 ? 3 : NOVICE_MIN_WINS);
   }, 60_000);
 
-  // 밸런스 기준인 보정용 자동 플레이어(사람에 가까운 30° 탐색)로 잰다. 10° 탐색 자동 플레이어는 앞을 다 보는 거의 완벽한 수라 11-5 를 레벨 1로도 깬다
+  it('보통 사람: 일반 판 20턴 · 보스 판 25턴이 보정 목표', () => {
+    expect(TURN_GOAL).toEqual({ normal: 20, boss: 25 });
+  });
+
   it('늦은 지역 보스는 레벨 1로 못 깬다', () => {
-    for (const id of ['11-5', '12-5']) expect(autoPlay(stageOf(id)!, { level: 1, party: partyFor(12), pilot: CALIB_PILOT }).cleared, id).toBe(false);
+    for (const id of ['11-5', '12-5']) expect(playWith(stageOf(id)!, 1, partyFor(12), decent).cleared, id).toBe(false);
   }, 60_000);
 });
 

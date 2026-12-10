@@ -350,3 +350,10 @@ img.ball.pierce { border-color: var(--accent); }
 .mis-card { padding: 8px 12px 10px; }
 .result .mis-line { margin: 4px 0; }
 .result .mis-box .sia-missions.compact { margin-top: 6px; }
+/* 처음 하는 사람 말풍선 (ui/tips.ts): HUD 아래 가운데, 한 번씩만 · 눌러도 판이 막히지 않게 */
+.tip-bubble { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: 86%;
+  background: var(--panel); color: var(--ink); border: var(--line) solid var(--outline); border-radius: var(--radius-item); box-shadow: 0 3px 0 var(--outline);
+  padding: 8px 14px; font-size: 15px; text-align: center; pointer-events: none; animation: tip-life 3000ms ease-out forwards; }
+.tip-bubble::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 12px; height: 12px; margin-left: -6px; background: var(--panel);
+  border-right: var(--line) solid var(--outline); border-bottom: var(--line) solid var(--outline); transform: rotate(45deg); }
+@keyframes tip-life { 0% { opacity: 0; transform: translate(-50%, -6px); } 8% { opacity: 1; transform: translate(-50%, 0); } 85% { opacity: 1; } 100% { opacity: 0; } }

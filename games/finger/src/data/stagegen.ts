@@ -1,4 +1,4 @@
-import { BOSSES, BOSS_IDS, ENEMIES, PORTAL_R, ROOM_W, chiefDef, type EnemyKind, type FoeDef, type FoeSpec, type HeroType, type Pillar, type Portal, type StageDef, type Zone } from '../sim';
+import { BOSSES, BOSS_IDS, ENEMIES, PORTAL_R, REGION1_LAYOUT, ROOM_W, chiefDef, type EnemyKind, type FoeDef, type FoeSpec, type HeroType, type Pillar, type Portal, type StageDef, type Zone } from '../sim';
 import { atkMulOf } from './balance';
 
 /**
@@ -266,8 +266,32 @@ export function stageFrom(l: Layout, c: Calib): StageDef {
 
 export const GEN_REGIONS = Array.from({ length: 11 }, (_, i) => i + 2);
 
+/** 1지역 손으로 만든 판 모양 (_shared/finger/stages.ts REGION1_LAYOUT) */
+export const handLayouts = (): Layout[] =>
+  REGION1_LAYOUT.map((st) => ({
+    id: st.id,
+    region: st.region,
+    no: st.no,
+    name: st.name,
+    waves: st.waves,
+    blocks: st.blocks ?? [],
+    pillars: st.pillars ?? [],
+    zones: st.zones ?? [],
+    portals: st.portals ?? [],
+    tip: st.tip,
+  }));
+
 /** 2~12지역 모든 판 모양 */
 export const allLayouts = (): Layout[] => GEN_REGIONS.flatMap((region) => [1, 2, 3, 4, 5].map((no) => layoutOf(region, no)));
+
+/** 보정하는 60스테이지 판 모양 (1지역 손 + 2~12지역 생성) */
+export const calibLayouts = (): Layout[] => [...handLayouts(), ...allLayouts()];
+
+/** 스테이지 id → 판 모양 */
+export const layoutById = (id: string): Layout => {
+  const [r, n] = id.split('-').map(Number);
+  return r === 1 ? handLayouts().find((l) => l.id === id)! : layoutOf(r, n);
+};
 
 /** 생성 파일 내용 (scripts/gen-stages.ts 가 쓰고, tests/stagegen.test.ts 가 최신인지 확인한다) */
 export function generatedSource(calib: Record<string, Calib>): string {
@@ -280,6 +304,14 @@ export function generatedSource(calib: Record<string, Calib>): string {
     'export const GENERATED: StageDef[] = [',
     ...rows,
     '];',
+    '',
+    '/** 1지역 손 스테이지(stages.ts REGION1_LAYOUT)의 보정 값 */',
+    "export const REGION1_TUNE: Record<string, Pick<StageDef, 'par' | 'hpMul' | 'atkMul'>> = {",
+    ...handLayouts().map((l) => {
+      const c = calib[l.id] ?? { hp: 1, par: 20 };
+      return `  '${l.id}': ${JSON.stringify({ par: c.par, hpMul: c.hp, ...(c.atk !== undefined ? { atkMul: c.atk } : {}) })},`;
+    }),
+    '};',
     '',
   ].join('\n');
 }
