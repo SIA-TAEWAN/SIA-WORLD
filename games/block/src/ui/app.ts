@@ -15,6 +15,7 @@ import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
 import { decorateBoard, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { createTip } from './tip.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), CREAM = css(COLOR.panelStrong), WHITE = css(COLOR.white);
 /** 큰 콤보 · 판 비우기 글자 (시아팡팡과 같은 분홍) */
@@ -77,6 +78,8 @@ export function startApp(opts: AppOpts) {
   let lastResult: FinishResult | null = null;
   /** 판 중 미션 달성 알림 (판을 시작할 때의 오늘 진행 기준) */
   let watch = createMissionWatch(null, () => {});
+  /** 처음 온 사람의 첫 판 안내 (한 번 보면 끝) */
+  const tip = createTip($('tip'));
 
   // 계절 꾸미기: 메뉴 화면(메인 · 결과 · 멈춤)에서만 (시아스와이프와 같게)
   mountSeason({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
@@ -210,7 +213,7 @@ export function startApp(opts: AppOpts) {
 
   // ---------- 시작 · 끝 ----------
   function toHome() {
-    phase = 'home'; G = null; drag = null; kb = null; closePop();
+    phase = 'home'; G = null; drag = null; kb = null; closePop(); tip.stop();
     $('game').classList.add('hidden'); $('home').classList.remove('hidden');
     scene.st.on = false;
     bgm('main');
@@ -267,13 +270,13 @@ export function startApp(opts: AppOpts) {
     pops = []; lands.clear(); trayPop = [1, 1, 1].map(() => 0); fx.clear(); drag = null; kb = null; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
-    resize(); hud();
+    resize(); hud(); tip.start();
     bgm('main');
     sfx('blockPick');
   }
   function showPause() {
     if (phase !== 'play') return;
-    phase = 'paused'; drag = null; kb = null;
+    phase = 'paused'; drag = null; kb = null; tip.hold(false);
     popup(`<h3>멈춤</h3>
       <div class="info">지금 점수 <b>${fmt(G?.score ?? 0)}</b></div>
       <div class="col">
@@ -431,8 +434,10 @@ export function startApp(opts: AppOpts) {
     watch.place(ev, state);
     effects(ev);
     hud();
+    tip.placed(ev.rows.length + ev.cols.length);
     if (ev.over) {
       phase = 'dying'; dieT = ev.cleared.length ? -0.5 : -0.2; drag = null; kb = null;
+      tip.stop();
       // 끝나는 연출 중에 앱을 닫아도 다음에 보낼 수 있게 바로 보관
       api.keep({ run: runId, seed, log: log.slice(), score: state.score, rules: BLOCK_RULES });
     }
@@ -497,7 +502,11 @@ export function startApp(opts: AppOpts) {
       bgm('boss');
     }
     if (ev.dealt) { trayPop = [1, 1, 1]; sfx('blockPick', { rate: 1.3, volume: 0.6, delay: 120 }); }
-    if (ev.over) sfx('blockOver', { delay: 450 });
+    if (ev.over) {
+      sfx('blockOver', { delay: 450 });
+      // 왜 끝났는지: 남은 조각을 놓을 곳이 없다 (받침의 흐린 조각과 같은 뜻)
+      fx.text('놓을 곳이 없어요!', BW / 2, ev.cleared.length ? BW * 0.86 : BW / 2, Math.min(BW * 0.1, 34), WHITE, 'over', 0.45);
+    }
   }
 
   // ---------- 끌어서 놓기 ----------
@@ -547,6 +556,7 @@ export function startApp(opts: AppOpts) {
     kb = null;
     drag = { slot, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', grow: 0, ghost: null };
     try { tcv.setPointerCapture(e.pointerId); } catch { /* 그대로 */ }
+    tip.hold(true);
     sfx('blockPick');
     vibe(6);
     updateGhost();
@@ -558,6 +568,7 @@ export function startApp(opts: AppOpts) {
   });
   const release = (e: PointerEvent, cancel: boolean) => {
     if (!drag || drag.back || e.pointerId !== drag.id) return;
+    tip.hold(false);
     drag.x = e.clientX; drag.y = e.clientY;
     if (!cancel) updateGhost();
     const g = cancel ? null : drag.ghost;
