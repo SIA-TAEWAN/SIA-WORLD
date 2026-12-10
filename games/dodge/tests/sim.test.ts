@@ -232,7 +232,8 @@ describe('경기', () => {
     expect(m.freeze).toBeGreaterThan(0);
   });
   it('받기를 맞춰 누르면 공을 잡는다', () => {
-    const s = leagueSetup('easy', 1, { seed: 9, myTeam: team });
+    // 3번 팀 = 도움 없음 (1~2번 팀은 상대 공이 느려 몸에 닿는 틱이 T 끝보다 한참 이르다)
+    const s = leagueSetup('easy', 3, { seed: 9, myTeam: team });
     const m = createMatch(s);
     m.kick = 0;
     giveBall(m, 5);
@@ -417,5 +418,44 @@ describe('대전 조작 묶음', () => {
     expect(unpackPad(packPad(1, -1, [0, 0, 0, 0, 0, 3]))).toEqual({ dx: 1, dy: -1, counts: [0, 0, 0, 0, 0, 3] });
     expect(unpackPad('0,0,1,0,0,0,0')?.counts).toEqual([1, 0, 0, 0, 0, 0]);
     expect(unpackPad('0,0,1')).toBeNull();
+  });
+});
+
+describe('혼자 하는 판 도움 (첫 3분 검토)', () => {
+  it('리그 쉬움 1~2번 팀만 받기 여유 · 느린 공, 줍기 도움은 리그 · 연습 모두, 대전은 없음', async () => {
+    const { leagueAssist, practiceSetup, HELP_CATCH_K, HELP_MIN_T } = await import('../src/game/setup.ts');
+    expect(leagueAssist('easy', 1)).toEqual({ fetch: true, catchK: HELP_CATCH_K, minT: HELP_MIN_T });
+    expect(leagueAssist('easy', 2).catchK).toBe(HELP_CATCH_K);
+    expect(leagueAssist('easy', 3)).toEqual({ fetch: true, catchK: 1, minT: 0 });
+    expect(leagueAssist('normal', 1)).toEqual({ fetch: true, catchK: 1, minT: 0 });
+    expect(practiceSetup('easy', team, { seed: 1, myTeam: team }).assist).toEqual({ fetch: true, catchK: 1, minT: 0 });
+    expect(createMatch(pvpSetup(1, { team, name: 'A' }, { team, name: 'B' })).assist).toBeNull();
+  });
+  it('1~2번 팀 상대 공은 가까이서 던져도 minT 틱 날아온다', () => {
+    const m = createMatch(leagueSetup('easy', 1, { seed: 9, myTeam: team }));
+    m.kick = 0;
+    giveBall(m, 5);
+    m.p[5].x = COURT.mid + 50; m.p[5].y = COURT.h / 2;
+    m.p[1].x = COURT.mid - 60; m.p[1].y = COURT.h / 2;
+    m.ai[5].poss = m.ball.poss; m.ai[5].plan = 'throw'; m.ai[5].wait = 0;
+    for (let i = 0; i < 30 && m.ball.mode !== 'fly'; i++) step(m, [NO_PAD, null]);
+    expect(m.ball.fly?.team).toBe(1);
+    expect(m.ball.fly!.T).toBeGreaterThanOrEqual(m.assist!.minT);
+  });
+  it('사람이 가만히 있으면 우리 구역에 떨어진 공을 대신 줍는다 (도움이 없으면 줍지 않음)', () => {
+    const run = (assist: boolean) => {
+      const s = leagueSetup('easy', 3, { seed: 11, myTeam: team });
+      if (!assist) s.assist = undefined;
+      const m = createMatch(s);
+      m.kick = 0;
+      // 공을 우리 내야 앞쪽 구석(선수들 처음 자리에서 먼 곳)에 떨어뜨린다
+      const b = m.ball;
+      b.mode = 'loose'; b.owner = -1; b.fly = null; b.live = false;
+      b.x = COURT.mid * 0.8; b.y = COURT.h * 0.08; b.z = 0; b.vx = 0; b.vy = 0; b.vz = 0;
+      for (let i = 0; i < 200 && m.ball.mode === 'loose'; i++) step(m, [NO_PAD, null]);
+      return m.ball.mode === 'held' && m.p[m.ball.owner].team === 0;
+    };
+    expect(run(true)).toBe(true);
+    expect(run(false)).toBe(false);
   });
 });

@@ -373,6 +373,8 @@ export function startApp(ctx: AppCtx) {
     closePop();
     view = new MatchView({
       mode: 'solo', setup: p.setup, mySide: 0, arena: p.arena, boss: p.boss, sound, vibrate: opt.vibrate, quitText: p.quitText,
+      // 처음 하는 사람 안내: 줍기 · 던지기 · 받기를 두 번씩 해 보면 이 기기에서는 다시 나오지 않는다
+      coach: !load('siadodge:coach', false), onCoached: () => save('siadodge:coach', true),
       onEnd: (e) => {
         view = null;
         if (e.how === 'quit') menuBgm(); // 그만두기는 결과 음악 없이
@@ -394,6 +396,11 @@ export function startApp(ctx: AppCtx) {
     const rows = m.p.filter((q) => q.team === side).map((q) => `<tr class="${q === mvp ? 'mvp' : ''}"><td>${q === mvp ? '⭐ ' : ''}${playerDef(q.id).emoji} ${esc(nameOf(q.id))}${q.i % 4 === 3 ? (q.slot === 3 ? ' (외야)' : ' (외야→내야)') : q.slot === 3 ? ' (탈락→외야)' : ''}</td><td>${q.stats.hits}</td><td>${q.stats.catches}</td><td>${q.stats.specials}</td><td>${q.slot === 3 ? (q.i % 4 === 3 ? '-' : '탈락') : q.st === 'out' ? '탈락' : q.revived ? '되살아남' : '살아남음'}</td></tr>`).join('');
     const why = e.how === 'lost' ? '오래 자리를 비워서 진 것으로 처리됐어요' : e.how === 'oppQuit' ? '상대가 항복했어요' : e.how === 'left' ? '상대가 돌아오지 않았어요' : m.over?.why === 'time' ? '시간 끝! 남은 선수가 많은 쪽 승리' : m.over?.why === 'overtime' ? '연장전 한 방!' : m.over?.why === 'draw' ? '연장에서도 못 갈랐어요' : m.over?.why === 'ko' ? (won ? '상대 내야를 모두 맞혔어요!' : '우리 내야가 모두 탈락했어요') : '';
     const notes: string[] = [];
+    // 진 까닭을 모르면 다시 하지 않는다 — 리그 · 연습에서 지면 한 줄 요령 (받기를 한 번도 못 했으면 받기부터)
+    const caught = m.p.some((q) => q.team === side && q.stats.catches > 0);
+    const tip = rc.kind !== 'pvp' && !won && !draw && e.how === 'normal'
+      ? caught ? '요령: 달리다가 필살 걸음째에 던지면 필살슛! (걸음 수는 선수 정보에)' : '요령: 공이 날아오면 몸에 닿기 직전에 큰 [받기] 버튼 — 받으면 우리 공이 돼요'
+      : '';
     let next = '';
     let champ = false;
     if (rc.kind === 'league') {
@@ -413,18 +420,29 @@ export function startApp(ctx: AppCtx) {
     } else if (rc.kind === 'pvp') notes.push(`<span>${esc(rc.note)}</span>`);
     else notes.push('<span>연습은 기록하지 않아요</span>');
     const no = pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
-      <p class="hint">${esc(why)}</p>
+      <p class="hint">${esc(why)}</p>${tip ? `<p class="hint tip">${esc(tip)}</p>` : ''}
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
-      <div class="popbtns">${next}<button class="btn ${next ? '' : 'primary'}" id="rAgain">${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button><button class="btn" id="rHome">메인으로</button></div></div>`);
+      <div class="popbtns">${next}<button class="btn ${next ? '' : 'primary'}" id="rAgain">${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">메인으로</button></div></div>`);
     const nx = document.getElementById('rNext');
     if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
-    $('rAgain').onclick = () => {
+    // 다시하기 = 같은 팀으로 바로 한 판 더 (한 번 누르기). 팀을 바꾸려면 [팀 바꾸기]
+    $('rAgain').onclick = async () => {
+      if (rc.kind === 'pvp') { closePop(); menuBgm(); show('pvp'); paintRoom(); return; }
+      if (starting || view) return;
+      enterLandscape();
+      closePop();
+      if (rc.kind === 'practice') { startPractice(); return; }
+      starting = true;
+      try { await startLeague(rc.level, rc.stage); } finally { starting = false; }
+      if (!view) { menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage }); } // 시작하지 못했으면 (서버 오류) 팀 화면으로
+    };
+    const tm = document.getElementById('rTeam');
+    if (tm && rc.kind !== 'pvp') tm.onclick = () => {
       closePop();
       menuBgm();
       if (rc.kind === 'league') openTeam({ kind: 'league', level: rc.level, stage: rc.stage });
-      else if (rc.kind === 'practice') openTeam({ kind: 'practice' });
-      else { show('pvp'); paintRoom(); }
+      else openTeam({ kind: 'practice' });
     };
     $('rHome').onclick = () => {
       closePop();
