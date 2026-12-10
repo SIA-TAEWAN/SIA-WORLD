@@ -78,6 +78,7 @@ button{font:inherit;color:inherit}
 .pop .info{font-size:16px;margin:8px 0}
 .pop .info b{font-weight:normal;color:var(--primary-deep)}
 .pop .col{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pop .failhow{font-size:15px;line-height:1.4;margin:10px 0 4px;padding:8px 10px;background:var(--white);border:2px dashed var(--primary-deep);border-radius:12px;text-align:left}
 .pop .note{font-size:13px;color:var(--ink-soft);margin-top:8px}
 .pop .note.bad{color:var(--lose)}
 .pop .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 6px}
