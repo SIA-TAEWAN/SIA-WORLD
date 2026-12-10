@@ -2,7 +2,7 @@
 import type PhaserNS from 'phaser';
 import { BLACKJACK_MANUAL } from '../../lib/manuals.ts';
 import { bootGame, esc, sfx, type GameUI, type TableCtx } from '../../lib/shell.ts';
-import { chipStack, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
+import { chipStack, shortChips, clamp, drawTable, label, nameTag, playingCard, sweepTable, tc, theme, viewSize } from '../../lib/cards.ts';
 import type { BjPublic, BjResult, BjSummary } from '../../../supabase/functions/_shared/blackjack.ts';
 import { bjAddBet, bjClampBet, bjDayKey, bjDoubleBet, bjHint, bjLoad, bjRecord, bjSeenAdd, bjSeenLoad, bjStripHtml, nextStreak, streakCutin, type BjDay } from '../../lib/extras.ts';
 import { worldRoot } from '../../lib/world.ts';
@@ -278,7 +278,8 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
         turn: isTurn || (p.phase === 'bet' && p.waitingBets.includes(s.seat) && (!me || t.myTurn)),
         me,
         size: k,
-        sub: s.out ? '쉬는 중' : s.bet ? `베팅 ${t.fmt(s.bet)}` : undefined,
+        // AI 자리는 베팅이 없을 때 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank)
+        sub: s.out ? '쉬는 중' : s.bet ? `베팅 ${t.fmt(s.bet)}` : t.seatBank(s.seat) !== null ? `칩 ${shortChips(t.seatBank(s.seat)!)}` : undefined,
         badge: streakBadge(t, s.seat),
       });
       // 낮은 가로 화면: 이름패를 펠트 안에 두면 카드 아랫단과 겹칠 수 있다 → 이름패를 카드(움직이는 동안 깊이 10~11) 위에 그려 이름이 가려지지 않게
@@ -395,7 +396,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       .map((s) => {
         const d = s.delta;
         const res = s.out ? '쉼' : s.hands.map((h) => RESULT[h.result]).join(' / ');
-        return `<tr><td>${esc(s.name)}${s.seat === t.resultSeat ? ' (나)' : ''}</td><td>${res}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
+        return `<tr><td>${esc(t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name)}${s.seat === t.resultSeat ? ' (나)' : ''}</td><td>${res}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
       })
       .join('');
     return `<h3>🃏 판 결과</h3><p>딜러 ${r.dealer.total}${r.dealer.blackjack ? ' (블랙잭)' : r.dealer.bust ? ' (버스트)' : ''}</p><table>${rows}</table>`;
