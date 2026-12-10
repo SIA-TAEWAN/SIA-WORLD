@@ -63,6 +63,9 @@ export async function checkLegacy(loginId, password = '') {
 
 // ---------- 가입 / 로그인 / 로그아웃 ----------
 
+/** 서버(Supabase Auth)가 보낸 원래 문장을 작게 덧붙인다 — 어떤 제한에 걸렸는지 알 수 있게 (주인 2026-12-10) */
+const serverSaid = (m) => (m ? ` · 서버: ${String(m).slice(0, 120)}` : '');
+
 /**
  * 회원가입. 성공하면 바로 로그인 상태가 된다.
  * legacyPassword가 있으면 예전 시아탱크 기록을 이어받는다.
@@ -97,8 +100,8 @@ export async function signUp({ loginId, password, password2, nickname, legacyPas
       throw new AuthError('가입하지 못했어요. 아이디·닉네임을 다시 확인해 주세요');
     }
     if (/email/i.test(m) && /invalid|validate/i.test(m)) throw new AuthError('서버가 아이디 형식을 받지 않았어요. 관리자에게 알려 주세요');
-    if (/rate limit/i.test(m)) throw new AuthError('잠시 후 다시 시도해 주세요 (요청이 너무 많아요)');
-    throw new AuthError('가입하지 못했어요. 잠시 후 다시 시도해 주세요');
+    if (/rate limit/i.test(m)) throw new AuthError('잠시 후 다시 시도해 주세요 (요청이 너무 많아요)' + serverSaid(m));
+    throw new AuthError('가입하지 못했어요. 잠시 후 다시 시도해 주세요' + serverSaid(m));
   }
   if (!data.session) {
     // 대시보드에서 'Confirm email'이 켜져 있으면 세션이 바로 오지 않는다
@@ -149,7 +152,7 @@ export async function signIn(loginId, password) {
   if (!LOGIN_ID_RE.test(loginId) || !password) throw new AuthError('아이디 또는 비밀번호가 맞지 않아요');
   const { error } = await supabase.auth.signInWithPassword({ email: toEmail(loginId), password });
   if (error) {
-    if (/rate limit/i.test(error.message ?? '')) throw new AuthError('잠시 후 다시 시도해 주세요 (요청이 너무 많아요)');
+    if (/rate limit/i.test(error.message ?? '')) throw new AuthError('잠시 후 다시 시도해 주세요 (요청이 너무 많아요)' + serverSaid(error.message));
     if (/fetch|network/i.test(error.message ?? '')) throw new AuthError('서버와 통신하지 못했어요. 잠시 후 다시 시도해 주세요');
     throw new AuthError('아이디 또는 비밀번호가 맞지 않아요');
   }
