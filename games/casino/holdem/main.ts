@@ -38,9 +38,11 @@ const HELP_KEY = 'sia-holdem-helper';
 let helpOn: boolean | null = null;
 function helperOn(): boolean {
   if (helpOn === null) {
-    helpOn = false;
+    // 처음 온 사람(이 기기에서 스위치를 한 번도 안 건드림)은 켜 둔다: 콜할지 폴드할지 감이 없는 첫 판에 이길 확률이 보이게 (첫 3분 검토 2026-12-10)
+    helpOn = true;
     try {
-      helpOn = localStorage.getItem(HELP_KEY) === '1';
+      const v = localStorage.getItem(HELP_KEY);
+      if (v !== null) helpOn = v === '1';
     } catch {
       /* 기억하지 못해도 스위치는 쓴다 */
     }
