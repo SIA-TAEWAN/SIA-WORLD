@@ -6,6 +6,8 @@ This file holds what is specific to this game. The repository-wide rules (deploy
 
 - 하루 미션 (`20261208070832_defense_missions.sql`, shared framework in the root `CLAUDE.md`): table `supabase/functions/_shared/defense/missions.ts` (runs · clears · stars · star3 · kills · time; stars = the server's `n_stars`). No Edge Function: `defense_finish` (087 + missions; listed in `tests/sql.test.ts` FILES) counts only `counted` runs (stage · daily · endless) from values it already checks, calls `_mission_add('defense')` only when `_mission_const('defense')` exists, and returns top-level `missions`. Client: `src/ui/missions.ts` (main card, result card, in-run toast for kills/time from 20 s), `?local=1` keeps progress on the device (`<local key>:missions`). Tests: `tests/missions.test.ts`.
 
+- 처음 하는 사람 안내 (2026-12-10 첫 3분 검토, 화면만 — 규칙·수치·SQL 그대로): 1지역 스테이지(끝없는 모드·오늘의 고개 제외)에서 판 중에 기운이 남은 채 5초(`COACH_WAIT`)가 지나거나 요괴가 마을에 들어가면 `#hint` 에 '✨ 기운이 남았어요! 빈 칸에 더 놓아요'(놓을 칸이 없으면 '놓은 캐릭터를 눌러 강화해요')를 띄우고 놓을 수 있는 카드가 통통 튄다 (`.cards.nudge`, `coachTick` in `src/ui/gameView.ts`). 까닭: 하나만 놓고 [시작] 뒤 기다리기만 하면 1-1 도 못 깬다 (처음 하는 사람 봇 클리어 0/40, 판 중에 느리게라도 계속 놓으면 34~36/40). 진 판의 결과 화면은 실패 까닭 한 줄(`.fail-tip`: 놓은 캐릭터가 3개 이하면 '판 중에도 더 놓고 강화', 아니면 강화·레벨업)을 보여 주고, [다시하기]가 한 화면에 보이도록 오늘의 미션 카드를 버튼 아래(`.mis-after`)로 내린다.
+
 ## Commands
 
 Run inside `games/defense` (`npm run dev` · `npm test` · `npm run build` as everywhere).

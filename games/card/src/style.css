@@ -114,6 +114,10 @@ h2.lose { color: var(--lose); }
 .btn small { margin-left: 4px; }
 .result-hero { height: 140px; display: block; margin: 0 auto 6px; }
 .result-hero.down { transform: rotate(-80deg) translateX(-20px); opacity: 0.85; }
+/* 쓰러진 까닭 · 다음에 해 볼 것 */
+.lost-to { margin: 6px 0 2px; }
+.lost-tip { margin: 0 0 10px; background: var(--panel-strong); border: 2px solid var(--line-soft); border-radius: 12px; padding: 8px 10px; text-align: left; }
+.big-panel #retry + #again { margin-top: 8px; }
 
 /* ---------- 영웅 고르기 ---------- */
 .hero-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex: none; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
 import {
-  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, CROSS, CROSSES, H, INPUT, ITEM_AT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
+  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, CROSS, CROSSES, FREE_LIFE_ROUNDS, H, INPUT, ITEM_AT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
   checkRound, createGame, decodeLog, encodeLog, hashState, jumpToRound, replay, replayChunk, resultOf, step,
   type Bubble, type Enemy, type EnemyType, type GameEvent, type GameState, type ItemKind,
 } from '../src/rules.ts';
@@ -237,8 +237,8 @@ describe('서둘러 · 저승사자', () => {
 });
 
 describe('목숨', () => {
-  it(`시작 목숨 ${LIVES}개, 닿으면 하나 잃고 다시 나온다, 다 잃으면 게임오버 (1인)`, () => {
-    const s = play(solo());
+  it(`시작 목숨 ${LIVES}개, 닿으면 하나 잃고 다시 나온다, 다 잃으면 게임오버 (1인, 2지역)`, () => {
+    const s = play(solo(7, 2));
     const p = s.players[0];
     expect(p.lives).toBe(2);
     const touch = () => { const e = s.enemies[0]; e.x = p.x; e.y = p.y; step(s, [0]); };
@@ -256,8 +256,74 @@ describe('목숨', () => {
     expect(s.phase).toBe('over');
     expect(resultOf(s).over).toBe(true);
   });
+  it('1지역(연습 라운드)은 쓰러져도 목숨이 줄지 않는다 (규칙 7)', () => {
+    expect(FREE_LIFE_ROUNDS).toBe(8);
+    const s = play(solo());
+    const p = s.players[0];
+    p.lives = 1;
+    for (let k = 0; k < 3; k++) {
+      const e = s.enemies[0]; e.x = p.x; e.y = p.y;
+      step(s, [0]);
+      expect(p.mode).toBe('dead');
+      expect(p.lives).toBe(1);
+      run(s, TIMES.dead);
+      expect(p.mode).toBe('play');
+      p.invuln = 0;
+    }
+    expect(s.phase).not.toBe('over');
+    // 9라운드(2지역)부터는 줄어든다
+    jumpToRound(s, FREE_LIFE_ROUNDS + 1);
+    play(s);
+    const e = s.enemies[0]; e.x = p.x; e.y = p.y;
+    step(s, [0]);
+    expect(p.lives).toBe(0);
+  });
+  const reaperIn = (s: GameState) => {
+    s.hurryT = TIMES.hurry + TIMES.reaperDelay - 1;
+    s.hurry = true;
+    step(s, [0]);
+    const r = s.enemies.find((e) => e.type === 'reaper');
+    expect(r).toBeTruthy();
+    return r!;
+  };
+  it('1지역이어도 저승사자에게 잡히면 목숨이 준다 (규칙 7)', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    const r = reaperIn(s);
+    for (const e of s.enemies) if (e !== r) { e.x = 2 * T; e.y = 2 * T; }
+    r.x = p.x; r.y = p.y;
+    step(s, [0]);
+    expect(p.mode).toBe('dead');
+    expect(p.lives).toBe(LIVES - 1);
+    // 목숨을 잃었으니 저승사자는 물러가고 서둘러 시간은 처음부터
+    expect(s.enemies.some((e) => e.type === 'reaper')).toBe(false);
+    expect(s.hurry).toBe(false);
+  });
+  it('1지역에서 일반 요괴에게 쓰러지면 목숨 그대로, 서둘러 시계도 그대로', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    const r = reaperIn(s);
+    r.x = 20 * T; r.y = 2 * T;
+    const before = s.hurryT;
+    const e = s.enemies.find((o) => o.type !== 'reaper')!;
+    e.x = p.x; e.y = p.y;
+    step(s, [0]);
+    expect(p.mode).toBe('dead');
+    expect(p.lives).toBe(LIVES);
+    expect(s.enemies.some((o) => o.type === 'reaper')).toBe(true);
+    expect(s.hurry).toBe(true);
+    expect(s.hurryT).toBe(before + 1);
+  });
+  it('1지역에 머물러도 (요괴를 남겨 두고 버텨도) 판이 결국 끝난다', () => {
+    const s = play(solo());
+    const limit = 60 * 60 * 10; // 10분
+    let n = 0;
+    while (s.phase !== 'over' && n < limit) { step(s, [0]); n++; }
+    expect(s.round).toBeLessThanOrEqual(FREE_LIFE_ROUNDS);
+    expect(s.phase).toBe('over');
+  });
   it('2인: 한 사람이 다 잃으면 지켜보고 (목숨을 나눠 주지 않음), 둘 다 잃어야 게임오버', () => {
-    const s = play(duo());
+    const s = play(duo(7, 2));
     const [a, b] = s.players;
     a.lives = 1;
     const e = s.enemies[0];
@@ -270,7 +336,7 @@ describe('목숨', () => {
     // 다음 라운드에도 a 는 그대로 out
     s.enemies = [];
     run(s, TIMES.clear + 2, [0, 0]);
-    expect(s.round).toBe(2);
+    expect(s.round).toBe(10);
     expect(a.mode).toBe('out');
     b.lives = 1;
     play(s);

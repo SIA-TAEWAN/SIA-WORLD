@@ -534,6 +534,7 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
         </div>
         <div class="units" id="units"></div>
         <button class="btn primary big" id="c-go">방 만들기 ▶</button>
+        <p class="create-note">${ui.noAi ? '혼자서도 바로 할 수 있어요 · 친구가 들어오면 같이 걸어요' : 'AI와 바로 한 판 할 수 있어요 · 친구가 들어오면 AI 자리에 앉아요'}</p>
         <p class="hint" id="c-hint"></p>
       </div>
     </section>
@@ -1482,7 +1483,13 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     }
     // 리그 방: 지갑 대신 이번 주 리그 (10판 전 · 칩 남음)
     const enough = leagueRoom ? leagueCanPlay(league, room) : !!wallet && wallet[cur] >= m.wallet.minEntry(room.base_unit);
-    const stopText = leagueRoom ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n), unit) : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요`;
+    // 무료 충전을 오늘 다 썼으면 언제 다시 되는지도 (버튼이 사라져 길이 막힌 것처럼 보이지 않게)
+    const refillsGone = !!wallet && !wallet.refillUnlimited && wallet[`${cur}RefillsLeft`] <= 0
+      // 내일 충전하면 정말 들어올 수 있을 때만 (충전은 잔액이 REFILL_TO 아래일 때만 되고, 그만큼을 더한다)
+      && wallet[cur] < m.wallet.REFILL_TO && wallet[cur] + m.wallet.REFILL_TO >= m.wallet.minEntry(room.base_unit);
+    const stopText = leagueRoom
+      ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n), unit)
+      : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요${refillsGone ? ' · 무료 충전은 내일 다시 할 수 있어요' : ''}`;
     const allHumansReady = seats.filter((x) => x.user_id && !x.left_game).every((x) => x.ready);
     // 자동 시작: 칩이 모자라면 스위치를 끄고 알린다. 넉넉하면 (이번 판에 한 번) 저절로 레디한다
     if (ui.autoStart && auto && autoArmed) {
@@ -1509,7 +1516,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     el.innerHTML = `<div class="row">
       <button class="btn" id="av">🐾 동물 바꾸기</button>
       ${ui.manual ? '<button class="btn" id="manual">📖 게임 방법</button>' : ''}
-      ${!enough && !leagueRoom && m.wallet.canRefill(wallet, cur, room.base_unit) ? `<button class="btn" id="refill">무료 충전</button>` : ''}
+      ${!enough && !leagueRoom && m.wallet.canRefill(wallet, cur, room.base_unit) ? `<button class="btn primary" id="refill">무료 충전</button>` : ''}
       <button class="btn big ${mine.ready ? '' : 'primary'}" id="ready" ${enough ? '' : 'disabled'}>${mine.ready ? '레디 취소' : '레디 ▶'}</button>
     </div>
     <p class="msg">${!enough ? esc(stopText) : !mine.ready ? '레디를 누르면 시작해요' : allHumansReady ? '모두 레디! 곧 시작해요…' : '다른 사람을 기다리는 중… 사람이 모두 레디하면 시작해요'}</p>`;

@@ -9,7 +9,7 @@
  */
 import {
   BODY, BOSS_BODY, BUBBLE, BUBBLE_RULES, COLS, CROSS, CROSSES, H, INPUT, ITEM_AT, LIVES, MAX_LIVES, PHYS, REGIONS, ROUND_COUNT,
-  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, idiv,
+  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, idiv, losesLife,
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { ROUNDS } from './rounds.ts';
@@ -267,11 +267,16 @@ function newBubble(s: GameState, kind: BubbleKind, x: number, y: number, phase: 
   return { id: s.nextId++, kind, x, y, phase, vx, shotT, age: 0, owner, enemy: null, letter: 0 };
 }
 
-function kill(s: GameState, p: Player) {
-  p.mode = 'dead'; p.timer = TIMES.dead; p.lives--; p.carried = 0; p.vx = 0; p.vy = 0;
+function kill(s: GameState, p: Player, byReaper: boolean) {
+  p.mode = 'dead'; p.timer = TIMES.dead; p.carried = 0;
+  const lose = losesLife(s.round, byReaper);
+  if (lose) p.lives--;
+  p.vx = 0; p.vy = 0;
   p.shoes = false; p.candyRange = false; p.candySpeed = false; p.candyRate = false;
   s.events.push({ t: 'die', p: p.idx });
-  // 저승사자는 물러가고 서둘러 시간은 처음부터 (원작과 같이)
+  // 저승사자는 물러가고 서둘러 시간은 처음부터 (원작과 같이).
+  // 목숨이 그대로인 쓰러짐(1지역 일반 요괴)은 시계를 되돌리지 않는다 — 일부러 쓰러져 저승사자를 무한히 미루지 못하게
+  if (!lose) return;
   s.enemies = s.enemies.filter((e) => e.type !== 'reaper');
   s.hurryT = 0; s.hurry = false;
 }
@@ -865,11 +870,13 @@ function collide(s: GameState) {
     }
     for (const it of [...s.items]) if (overlap(p.x, p.y, BODY, BODY, it.x, it.y, BODY, BODY, 64)) eat(s, p, it);
     if (p.invuln > 0 || p.carried || p.mode !== 'play') continue;
-    let hit = s.enemies.some((e) => overlap(p.x, p.y, BODY, BODY, e.x, e.y, BODY, BODY, 96));
+    const touching = s.enemies.filter((e) => overlap(p.x, p.y, BODY, BODY, e.x, e.y, BODY, BODY, 96));
+    const byReaper = touching.some((e) => e.type === 'reaper');
+    let hit = touching.length > 0;
     if (!hit) hit = s.shots.some((o) => overlap(p.x, p.y, BODY, BODY, o.x, o.y, o.w, o.h, 48));
     const bo = s.boss;
     if (!hit && bo && !bo.dying) hit = overlap(p.x, p.y, BODY, BODY, bo.x, bo.y, BOSS_BODY, BOSS_BODY, 128);
-    if (hit) kill(s, p);
+    if (hit) kill(s, p, byReaper);
   }
 }
 

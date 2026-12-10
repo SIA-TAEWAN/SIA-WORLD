@@ -3,11 +3,11 @@
  * 상태는 늘 서버가 돌려준 것(Snapshot)을 그대로 보여 준다. 동작은 한 번에 하나씩 (queue).
  */
 import {
-  ALBA_WAGE, BUILDINGS, BUILDING_BY_ID, CONST, DECOS, DECO_BY_ID, LANDMARK_COIN, LANDMARK_DEV, MAX_LEVEL, MINIGAME_NAMES, MONSTERS, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
+  ALBA_WAGE, BUILDINGS, BUILDING_BY_ID, CONST, MIN, DECOS, DECO_BY_ID, LANDMARK_COIN, LANDMARK_DEV, MAX_LEVEL, MINIGAME_NAMES, MONSTERS, MONSTER_BY_ID, MONSTER_FEE, MONSTER_PLAYS,
   SALE_NAMES, STAGE_DEV, kstDay, STAGE_NAMES, TINTS, VILLAGERS, WEATHER_NAMES, homesAt, weatherOf, type BuildingDef, type DecoDef,
 } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 import {
-  TUT_DONE, TUT_STEPS, ageOf, buildCost, decoCost, defOf, decoOf, fits, gap, inLand, isReady, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
+  TUT_DONE, TUT_STEPS, ageOf, buildCost, buildMs, decoCost, defOf, decoOf, fits, gap, inLand, isReady, itemAt, landmarkCap, landmarksOf, leftToday, myBuildings, pendingOf, rateOf,
   onSale, rebuildFits, saleOf, seoriPctOf, slotsLeft, upCost, type GameState, type Placed,
 } from '../../../../supabase/functions/_shared/openvillage/rules.ts';
 import { ApiError, reasonText, type Api, type Snapshot } from '../net/api';
@@ -39,7 +39,7 @@ export function showApp(api: Api, first: Snapshot) {
         </div>
         <div class="today" id="today"></div>
       </header>
-      <div class="tut hidden" id="tut"><span id="tutText"></span><button class="link" id="tutSkip">건너뛰기</button></div>
+      <div class="tut hidden" id="tut"><span id="tutText"></span><button class="btn small hidden" id="tutGo">가게 찾기</button><button class="link" id="tutSkip">건너뛰기</button></div>
       <canvas id="map"></canvas>
       <nav class="bar">
         <button id="bCollect">🌾<small>모두 수확</small></button>
@@ -62,7 +62,7 @@ export function showApp(api: Api, first: Snapshot) {
   }).catch(() => undefined);
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  const toast = (msg: string) => {
+  const toast = (msg: string, ms = 2600) => {
     const t = $('#toast');
     t.textContent = msg;
     // 튜토리얼 띠가 보이면 그 아래에 (띠를 덮지 않게)
@@ -70,11 +70,13 @@ export function showApp(api: Api, first: Snapshot) {
     t.style.top = tut.classList.contains('hidden') ? '' : `${Math.max(120, tut.offsetTop + tut.offsetHeight + 6)}px`;
     t.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
   };
 
   // ---- 동작: 한 번에 하나씩 ----
   let chain: Promise<unknown> = Promise.resolve();
+  /** 서버가 'same device' 로 알바를 거절한 가게 id (같은 집 와이파이의 가족 등) — 이 화면에서는 [가게 찾기]가 다시 고르지 않는다 */
+  const sameNetShops = new Set<string>();
   const act = (action: string, args: unknown[] = [], quiet = false): Promise<Snapshot | null> => {
     const run = chain.then(async () => {
       try {
@@ -84,6 +86,7 @@ export function showApp(api: Api, first: Snapshot) {
         return s;
       } catch (e) {
         if (e instanceof ApiError && e.message === 'need login') location.reload();
+        if (e instanceof ApiError && e.message === 'same device' && action === 'alba' && typeof args[0] === 'string') sameNetShops.add(args[0]);
         if (quiet) return null;
         toast(reasonText(e));
         sound?.play('error');
@@ -121,7 +124,10 @@ export function showApp(api: Api, first: Snapshot) {
     const tut = $('#tut');
     if (p.tut >= 0 && p.tut < TUT_DONE) {
       tut.classList.remove('hidden');
-      $('#tutText').textContent = `🧭 ${p.tut + 1}/${TUT_DONE} ${TUT_STEPS[p.tut]}`;
+      $('#tutText').textContent = `🧭 ${p.tut + 1}/${TUT_DONE} ${tutText(p.tut, t)}`;
+      // 3단계 '가게 찾기'(넓은 땅에서 알바할 곳을 찾아 준다) · 4단계 '규칙 보기'(❓ 버튼이 아래 창에 가려 있을 때가 많다)
+      $('#tutGo').textContent = p.tut === 3 ? '가게 찾기' : '규칙 보기';
+      $('#tutGo').classList.toggle('hidden', p.tut !== 3 && p.tut !== 4);
     } else tut.classList.add('hidden');
     const fresh = p.news.filter((n) => n.t > newsSeen).length;
     $('#newsBadge').textContent = String(fresh);
@@ -129,6 +135,49 @@ export function showApp(api: Api, first: Snapshot) {
     map.draw();
     sheetRefresh?.();
     watchJobs();
+  }
+
+  /**
+   * 튜토리얼 띠 글: 기다려야 하는 단계는 얼마나 남았는지와 그동안 무엇을 해도 되는지까지 (첫 논밭은 10분 넘게 걸린다 —
+   * '수확해 보세요'만 보이면 무엇이 잘못됐는지 모른 채 기다리게 된다)
+   */
+  function tutText(step: number, t: number): string {
+    if (step === 1) {
+      const fields = myBuildings(snap.world, snap.me).filter((b) => defOf(b)!.kind === 'field');
+      if (fields.length && !fields.some((b) => isReady(b))) {
+        const end = Math.min(...fields.map((b) => b.job?.end ?? t));
+        return `논밭 짓는 중 · ${end > t ? `${dur(end - t)} 뒤에` : '곧'} 수확할 수 있어요 (앱을 닫아도 공사는 계속돼요)`;
+      }
+      const ready = fields.filter((b) => isReady(b));
+      if (ready.length && !ready.some((b) => pendingOf(snap.world, b, t) > 0)) {
+        const mins = Math.min(...ready.map((b) => {
+          const rate = rateOf(snap.world, b, t);
+          return rate > 0 ? ((1 + b.taken) / rate) * 60 - (t - b.acc) / MIN : 1;
+        }));
+        return `논밭에 곡식이 자라는 중 · 약 ${dur(Math.max(1, mins) * MIN)} 뒤 💰방울이 뜨면 눌러 수확해요`;
+      }
+    }
+    if (step === 3 && leftToday(snap.profile, t).alba <= 0) return '오늘 알바를 다 했어요 · 내일 다른 사람 가게에서 해 보세요';
+    return TUT_STEPS[step];
+  }
+  /** 알바할 수 있는 이웃 가게 중 내 땅(없으면 가운데)에서 가장 가까운 것 */
+  function nearestAlba(): Placed | null {
+    const t = api.now();
+    const mine = myBuildings(snap.world, snap.me)[0];
+    const from = { x: mine?.x ?? 0, y: mine?.y ?? 0, s: 1 };
+    const done = snap.profile.day === kstDay(t) ? snap.profile.albaDone : [];
+    let best: Placed | null = null;
+    let bestGap = Infinity;
+    for (const p of Object.values(snap.world.items)) {
+      const d = defOf(p);
+      if (p.o === snap.me || !d?.alba || !isReady(p) || ageOf(snap.world, p.o, t) === 'ruin' || done.includes(p.id) || sameNetShops.has(p.id)) continue;
+      const g = gap(from, { x: p.x, y: p.y, s: d.size });
+      if (g < bestGap) {
+        bestGap = g;
+        best = p;
+      }
+    }
+    return best;
   }
 
   // 공사가 끝나는 때에 맞춰 한 번 다시 읽는다 (30초 읽기만 기다리면 '곧 끝나요'가 오래 남는다).
@@ -232,7 +281,7 @@ export function showApp(api: Api, first: Snapshot) {
         const s = await act('build', [d.id, x, y]);
         if (s) {
           closeSheet();
-          toast(`${d.name} 공사를 시작했어요 (${dur(d.min * 60000)})`);
+          toast(`${d.name} 공사를 시작했어요 (${dur(buildMs(d, t))})`);
           sound?.play('click');
         }
       }));
@@ -252,7 +301,7 @@ export function showApp(api: Api, first: Snapshot) {
     const sale = onSale(t, d);
     const effect = d.kind === 'public' || d.kind === 'landmark' ? `발전도 +${d.dev}` : d.kind === 'home' ? `주민 ${d.homes}명 · 시간당 💰${d.income}` : `시간당 ${d.res === 'wood' ? '🪵' : d.res === 'stone' ? '🪨' : '💰'}${d.income}`;
     const extra = d.guard ? ` · 서리 방어 ${d.guard.range}칸` : d.needs === 'parking' ? ' · 주차장 필요' : d.alba ? ` · 알바 ${MINIGAME_NAMES[d.alba]}` : '';
-    return `<button class="card" data-build="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${sale ? ' <em>할인</em>' : ''}<small>${d.size}×${d.size} · ${dur(d.min * 60000)} · ${effect}${extra}</small></span>
+    return `<button class="card" data-build="${d.id}" ${why ? 'disabled' : ''}>${thumb(d.id)}<span class="nm">${d.name}${sale ? ' <em>할인</em>' : ''}<small>${d.size}×${d.size} · ${dur(buildMs(d, t))} · ${effect}${extra}</small></span>
       <span class="cost">${why ? `<small class="why">${why}</small>` : costText(c)}${d.kind === 'landmark' ? ' 🪙' : ''}</span></button>`;
   }
   function decoCard(d: DecoDef, t: number, why: string | null): string {
@@ -478,7 +527,12 @@ export function showApp(api: Api, first: Snapshot) {
 
   // ---- 규칙 ----
   function showHelp() {
-    if (snap.profile.tut === 4) void act('tutorial', ['rules']);
+    if (snap.profile.tut === 4) {
+      void act('tutorial', ['rules']).then((s) => {
+        // 첫걸음 끝: 받은 돈과 다음 목표 (띠가 사라지기만 하면 무엇을 받았는지 · 이제 무엇을 할지 모른다)
+        if (s?.profile.tut === TUT_DONE) toast(`🎉 첫걸음 끝! 💰${fmt(CONST.tutorial_money)} 을 받았어요 · 다음 목표: 우물 · 정자 같은 공공 건물로 발전도 ${STAGE_DEV[1]} → 도심 건물이 열려요`, 6000);
+      });
+    }
     openSheet('❓ 오픈빌리지 규칙', (root) => {
       root.innerHTML = `<div class="help">
         <p><b>모두가 같이 쓰는 땅</b>에 각자 건물을 지어요. 공사를 시작하면 그 칸에 '공사 중' 울타리가 서고, 다른 사람은 그 칸에 지을 수 없어요.</p>
@@ -519,6 +573,14 @@ export function showApp(api: Api, first: Snapshot) {
     if (sound) sound.openSoundSettings();
   });
   $('#tutSkip').addEventListener('click', () => void act('tutorial', ['skip']));
+  $('#tutGo').addEventListener('click', () => {
+    if (snap.profile.tut === 4) return showHelp();
+    if (leftToday(snap.profile, api.now()).alba <= 0) return toast('오늘 알바를 다 했어요 · 내일 다시 해 보세요');
+    const shop = nearestAlba();
+    if (!shop) return toast('아직 알바할 수 있는 이웃 가게가 없어요 · 이웃이 가게를 지으면 할 수 있어요', 4000);
+    map.center(shop.x, shop.y);
+    showItem(shop.id);
+  });
 
   // 처음: 내 건물 쪽으로 (없으면 가운데)
   const mine = myBuildings(snap.world, snap.me)[0];

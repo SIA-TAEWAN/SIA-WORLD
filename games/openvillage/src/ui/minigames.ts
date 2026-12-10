@@ -66,7 +66,8 @@ function order(c: Ctx) {
   c.onClean(() => clearInterval(timer));
   let want: string[] = [];
   let got = 0;
-  const drawInfo = () => (c.info.textContent = `손님 ${round + 1}/3 · 남은 시간 ${left}초`);
+  // 처음 하는 사람도 알게: 무엇을 누르는지까지
+  const drawInfo = () => (c.info.textContent = `손님 ${round + 1}/3 · 위 주문을 왼쪽부터 골라요 · ${left}초`);
   const next = () => {
     if (round >= 3) return c.finish(Math.min(100, (good / 9) * 100 + left * 1.5));
     want = shuffle([...FOODS]).slice(0, 3);
@@ -188,7 +189,8 @@ function timing(c: Ctx) {
     raf = requestAnimationFrame(step);
   };
   setZone();
-  c.info.textContent = '1/5';
+  const tip = (n: number) => (c.info.textContent = `${n}/5 · 바늘이 초록 칸에 오면 '지금!'`);
+  tip(1);
   c.body.querySelector('#mgHit')!.addEventListener('click', () => {
     const mid = zl + zw / 2;
     const off = Math.abs(pos - mid);
@@ -196,7 +198,7 @@ function timing(c: Ctx) {
     tries += 1;
     speed += 0.25;
     if (tries >= 5) return c.finish(score);
-    c.info.textContent = `${tries + 1}/5`;
+    tip(tries + 1);
     setZone();
   });
   step();

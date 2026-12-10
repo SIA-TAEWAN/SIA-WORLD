@@ -2,7 +2,7 @@ import type { GameConfig } from '../scenes/GameScene';
 import { TANK_IDS, type ItemId, type TankChoice, type TankId } from '../game/data';
 import type { MapId } from '../data/maps';
 import type { Difficulty } from '../game/types';
-import { load } from './storage';
+import { load, save } from './storage';
 import { music } from './music';
 import { sfx } from './sfx';
 import { DPR } from './dpr';
@@ -19,6 +19,12 @@ const hudEl = document.getElementById('hud-layer')!;
 export const touch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 const saved = load();
+/**
+ * 처음 온 기기 (탱크 · 상대 · 맵 · 모드를 한 번도 고르지 않았다): AI 쉬움 + 초보 모드로 시작한다.
+ * 서툰 사람 봇(tools/novice.ts) 승률 — AI 보통 · 일반 10.8% (43% 판은 한 발도 못 맞힘), AI 쉬움 · 초보 90%.
+ * 전적 · 해피코인은 보통 · 어려움 + 일반에서만이라 (aiRanked) 첫 판 뒤 결과 화면이 도전을 권한다.
+ */
+export const firstVisit = Object.keys(saved).length === 0;
 export const state = {
   /** 내 닉네임 (HAPPY WORLD 계정, 시작할 때 정해진다) */
   name: '',
@@ -26,7 +32,7 @@ export const state = {
   isAdmin: false,
   tank: (TANK_IDS.includes(saved.tank as TankId) || saved.tank === 'random' ? saved.tank : 'tiger') as TankChoice,
   oppTank: 'random' as TankId | 'random',
-  opponent: (['easy', 'normal', 'hard', 'local'].includes(saved.opponent ?? '') ? saved.opponent : 'normal') as Opponent,
+  opponent: (['easy', 'normal', 'hard', 'local'].includes(saved.opponent ?? '') ? saved.opponent : firstVisit ? 'easy' : 'normal') as Opponent,
   map: (saved.map && saved.map !== 'target' ? saved.map : 'valley') as MapId | 'random',
   /** 플레이어별 산 아이템 (매 판 초기화) */
   shop: [[], []] as ItemId[][],
@@ -38,10 +44,13 @@ export const state = {
   speed: 1.5,
   wind: 'slow' as 'slow' | 'normal' | 'fast',
   /** 게임 모드 (초보: 내 탄이 적 쪽으로 휜다) */
-  mode: 'normal' as 'easy' | 'normal',
+  mode: (saved.mode === 'easy' || (saved.mode === undefined && firstVisit) ? 'easy' : 'normal') as 'easy' | 'normal',
   /** 서든데스 (30턴 뒤 물이 차오른다). AI 1:1 설정에서 끌 수 있다 */
   sudden: saved.sudden !== false,
 };
+// 처음 온 기기의 기본값 (쉬움 · 초보) 을 한 번 저장해 둔다 — 탱크만 골라 save({tank}) 가 기록되면
+// 다음 방문엔 firstVisit 이 거짓이라 보통 · 일반으로 돌아가던 것을 막는다
+if (firstVisit) save({ opponent: 'easy', mode: 'easy' });
 
 /** 화면 이동 (모듈끼리 서로 import하지 않도록 여기에 등록) */
 export const nav = {

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "levels": "node --experimental-strip-types scripts/levelgen.ts",
+    "novice": "node --experimental-strip-types scripts/novice.ts",
     "pgcheck": "node --experimental-strip-types scripts/pg-check.ts"
   },
   "dependencies": {

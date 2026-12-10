@@ -179,6 +179,8 @@ input:focus { outline: var(--line) solid var(--primary); }
   .create-form #c-go { margin-top: 0; }
 }
 .hint { color: var(--pink); min-height: 1em; margin: 8px 0 0; font-size: 14px; }
+/* 방 만들기 버튼 아래 한 줄: 처음 온 사람에게 '만들면 AI와 바로 시작'을 알린다 (빈 방에서 기다리는 줄 알고 나가지 않게) */
+.create-note { margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); text-align: center; word-break: keep-all; }
 /* 방 한 줄 (시아탱크 .shop-item) */
 .rooms { display: flex; flex-direction: column; gap: 8px; }
 .room-row {

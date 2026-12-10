@@ -26,6 +26,7 @@ import {
 } from '../game/progress';
 import { CHARGE_RULES, LogWriter, TICKS_PER_SEC, encodeLog } from '../game/replay';
 import { createRun, metersOf, progressOf, starsFor, type RunState, type SimEvent } from '../game/sim';
+import { lossLine, noteLoss, type LossWhy } from '../game/why';
 import { ApiError, type ChargeApi, type RunTicket, type StageTop, type StageTops } from '../net/api';
 import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
@@ -45,6 +46,22 @@ let profile: ChargeProfile = emptyProfile();
 /** 요괴 도감: 만난 것은 이 기기에만 저장한다 (계정마다 따로) */
 let codex: Codex = createCodex(null, 'local');
 const LEADER_KEY = 'siacharge:leader';
+/** 이 기기에서 무리를 끌어 움직여 본 적이 있다 (첫 판 안내를 그만 띄운다) */
+const DRAG_KEY = 'siacharge:dragged';
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeFlag(key: string) {
+  try {
+    localStorage.setItem(key, '1');
+  } catch {
+    /* 저장 공간 없음: 다음 판에도 안내 */
+  }
+}
 let leader: LeaderId = 'rat';
 
 let sound: SoundModule | null = null;
@@ -843,6 +860,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
   /** 입력 기록: 판이 끝나면 서버(charge-finish)가 이것으로 처음부터 다시 돌려 결과를 정한다 */
   const log = new LogWriter();
   bgm('main');
+  // 처음 하는 사람: 무리를 한 번 움직일 때까지 안내와 손가락을 띄워 둔다 (가만히 두면 무리가 두 문 사이로 지나가 아무 문도 못 지난다)
+  const knowsDrag = readFlag(DRAG_KEY);
   const root = app();
   root.innerHTML = `
     <div id="game"></div>
@@ -852,7 +871,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
         ${endless ? '<span id="meters">0m · 보스 0</span>' : '<div class="prog"><i id="prog"></i><span class="boss-mark">👹</span></div>'}</div>
       <span class="troop-pill" id="troops">🪖 ${run.troops}</span>
     </div>
-    <div class="hint" id="hint">화면을 누른 채 좌우로 끌어 문을 고르세요</div>`;
+    ${knowsDrag ? '' : '<div class="drag-hand" id="hand" aria-hidden="true">👆</div>'}
+    <div class="hint" id="hint">${knowsDrag ? '화면을 누른 채 좌우로 끌어 문을 고르세요' : '누른 채 좌우로 끌어 <b>파란 문</b>을 지나세요'}</div>`;
   const prog = root.querySelector<HTMLElement>('#prog');
   const meters = root.querySelector<HTMLElement>('#meters');
   const troops = root.querySelector<HTMLElement>('#troops')!;
@@ -862,6 +882,8 @@ export async function startGame(stage: StageDef, endless: boolean) {
   let sent = false;
   /** 이번 판에서 도감에 새로 적힌 것 (결과 창에 알린다). 개발용 ?all=1 은 기록하지 않는다 */
   const newFoes: CodexId[] = [];
+  /** 결과 창의 "왜 졌나" (마지막으로 대원을 잃은 까닭 · 지난 파란 문 수) */
+  const why: LossWhy = { cause: null, good: 0 };
   // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계 (서버 charge-finish 와 같은 셈)
   const watch = missionWatch((text) => {
     toast(`🎯 미션 달성! ${text}`, 2600);
@@ -921,6 +943,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
     hooks: {
       sound: play,
       onEvent: (e: SimEvent, s: RunState) => {
+        noteLoss(why, e);
         if (DEV_ALL) return;
         const id = seenOf(s, e);
         if (id && codex.add(id)) newFoes.push(id);
@@ -937,16 +960,19 @@ export async function startGame(stage: StageDef, endless: boolean) {
         // 배경음: 보스와 싸우는 동안 보스 곡 (끝없는 길은 보스를 쓰러뜨리면 다시 main)
         if (s.phase === 'boss') bgm('boss');
         else if (s.phase === 'run') bgm('main');
-        if (!hinted && s.t > 3) {
+        // 안내는 무리를 실제로 움직이면 사라진다 (해 본 적 있는 기기는 전처럼 3초 뒤)
+        if (!hinted && (knowsDrag ? s.t > 3 : Math.abs(s.x) > 40)) {
           hinted = true;
           root.querySelector('#hint')?.remove();
+          root.querySelector('#hand')?.remove();
+          if (!knowsDrag) writeFlag(DRAG_KEY);
         }
       },
       onEnd: async (s: RunState) => {
         // 서버가 기록을 다시 돌려 확인하는 동안 (보통 1초 안)
         const wait = DEV_ALL ? null : waitBox('기록 확인 중…');
         const out = await finish(s).finally(() => wait?.remove());
-        showResult(s, endless, out?.result ?? null, out?.note ?? null, newFoes);
+        showResult(s, endless, out?.result ?? null, out?.note ?? null, newFoes, why);
       },
     },
   });
@@ -981,7 +1007,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
       const out = await finish(run);
       wait.remove();
       keepMissions(out?.result?.missions);
-      if (endless) return showResult(run, true, out?.result ?? null, out?.note ?? null, newFoes);
+      if (endless) return showResult(run, true, out?.result ?? null, out?.note ?? null, newFoes, why);
       closeGame();
       showMain();
       // 결과 창을 건너뛰므로 기록이 남지 않은 사정은 결과 창과 같은 글로 알려 준다
@@ -1012,7 +1038,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
 /** note: 'kept' = 서버에 못 보내 기기에 보관, 'unrecorded' = 시작을 알리지 못해 기록되지 않는 판 */
 type RecordNote = 'kept' | 'unrecorded' | null;
 
-function showResult(s: RunState, endless: boolean, r: FinishResult | null, note: RecordNote, newFoes: CodexId[] = []) {
+function showResult(s: RunState, endless: boolean, r: FinishResult | null, note: RecordNote, newFoes: CodexId[] = [], why: LossWhy | null = null) {
   const st = s.stage;
   const daily = st.id === DAILY_ID;
   const win = !endless && s.phase === 'clear';
@@ -1025,6 +1051,10 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
   // 친구 기록 상자: 받아 오는 동안 버튼이 밀리지 않게 자리를 미리 잡아 둔다 (.wait = 보이지 않음).
   // 끝없는 길·테스트 모드, 그리고 서버에 닿지 않아 보관한 판('kept': 받아 올 수도 없다)에는 넣지 않는다
   const wantTops = !endless && !LOCAL_MODE && !DEV_ALL && note !== 'kept';
+  // 전멸했으면 왜 졌는지와 다음에 할 일 (그만하기로 끝낸 판은 대원이 남아 있어 쓰지 않는다)
+  const loss = !win && s.troops <= 0 && why ? lossLine(why) : null;
+  // 엽전으로 살 수 있는 강화가 있으면 결과 창에서 바로 강화 화면으로
+  const canUp = !win && !DEV_ALL && UPGRADES.some((u) => (profile.upgrades[u.key] ?? 0) < u.max && profile.coins >= upgradeCost(u, profile.upgrades[u.key] ?? 0));
   const box = document.createElement('div');
   box.className = 'overlay';
   box.innerHTML = `<div class="card pop result ${win || endless ? 'win' : 'lose'}">
@@ -1045,11 +1075,12 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
       ${note === 'kept' ? '<p class="soft center">서버에 연결하지 못해 기록을 보관했어요. 2시간 안에 다시 들어오면 보내요</p>' : ''}
       ${note === 'unrecorded' ? '<p class="soft center">이번 판은 기록되지 않았어요</p>' : ''}
       ${win && stars < 3 ? `<p class="soft center">별 ${stars + 1}개: 대원 ${st.stars[stars - 1]}명 이상 남기기</p>` : ''}
-      ${!endless && !win ? '<p class="soft center">💪 강화하거나 다른 길을 골라 보세요</p>' : ''}
+      ${loss ? `<div class="why"><b>${loss[0]}</b><span>💡 ${loss[1]}</span></div>` : ''}
+      ${!endless && !win && !loss ? '<p class="soft center">💪 강화하거나 다른 길을 골라 보세요</p>' : ''}
       <div class="btns">
         ${nextOk ? `<button class="btn primary big" id="next">다음 스테이지 ▶</button>` : ''}
         <button class="btn ${nextOk ? '' : 'primary big'}" id="again">다시하기</button>
-        <button class="btn" id="menu">메뉴로</button>
+        ${canUp ? `<div class="row2"><button class="btn" id="upg">💪 강화하기</button><button class="btn" id="menu">메뉴로</button></div>` : '<button class="btn" id="menu">메뉴로</button>'}
       </div></div>`;
   app().appendChild(box);
   if (r?.newLeaders.length) play('newRecord');
@@ -1092,6 +1123,11 @@ function showResult(s: RunState, endless: boolean, r: FinishResult | null, note:
     // 오늘의 길: 날짜를 다시 받아 보고 시작한다 (못 받거나 시작이 실패하면 결과 창에 그대로 머문다)
     if (daily) return void startDaily(runDay);
     void startGame(endless ? endlessStage() : st, endless);
+  });
+  box.querySelector('#upg')?.addEventListener('click', () => {
+    play('click');
+    closeGame();
+    showUpgrades();
   });
   box.querySelector('#menu')!.addEventListener('click', () => {
     play('click');

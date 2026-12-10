@@ -201,7 +201,12 @@ function renderLobby(sess: LobbySession) {
             </div>`;
           })
           .join('')
-      : `<div class="empty lobby-empty"><img src="${import.meta.env.BASE_URL}lobby.jpg" alt="" /><p>아직 게임방이 없어요. 방을 만들어 친구를 불러보세요!</p></div>`;
+      : // 방이 없을 때: 혼자 온 친구가 빈 방에서 기다리다 나가지 않게, AI 와 바로 한 판을 가장 크게 보여 준다
+        `<div class="empty lobby-empty"><img src="${import.meta.env.BASE_URL}lobby.jpg" alt="" /><p>아직 게임방이 없어요. 혼자라면 AI와 먼저 한 판 해 봐요!</p><button class="btn big primary" id="ai-now">🤖 AI와 바로 한 판</button><small>친구와 하려면 위의 ＋ 방 만들기</small></div>`;
+    root.querySelector('#ai-now')?.addEventListener('click', () => {
+      sfx.click();
+      void leaveLobby(nav.setup);
+    });
     root.querySelectorAll<HTMLElement>('.room-row button[data-id]').forEach((b) => b.addEventListener('click', () => enterRoom(b.dataset.id!)));
     $(root, '#people').innerHTML = sess.members
       .map((m) => {

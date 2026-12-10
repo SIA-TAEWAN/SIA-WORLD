@@ -71,6 +71,7 @@ button{font:inherit;color:inherit}
 .pop h2{margin:0 0 6px;font-weight:normal;font-size:26px}
 .pop h2 small{font-size:16px;color:var(--ink-soft)}
 .pop .hint{margin:4px 0 8px;font-size:13px;color:var(--ink-soft)}
+.pop .hint.tip{color:var(--ink);background:var(--white);border:2px solid var(--line-soft);border-radius:12px;padding:4px 10px}
 .popbtns{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .popbtns .btn{flex:1;min-width:96px}
 .popbtns.col{flex-direction:column}
@@ -200,6 +201,11 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .pausebtn{pointer-events:auto;flex:none}
 .banner{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);font-size:clamp(30px,9vh,60px);color:var(--white);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink);opacity:0;transition:transform .2s,opacity .2s;pointer-events:none;white-space:nowrap}
 .banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* 처음 하는 사람 안내: 관중석 위 한 줄 (코트를 가리지 않게) + 그때 누를 곳 반짝 */
+.coach{position:absolute;left:50%;top:calc(max(4px,var(--safe-t)) + clamp(48px,13vh,66px));transform:translateX(-50%);max-width:calc(100% - 24px);background:var(--panel);border:3px solid var(--ink);border-radius:999px;box-shadow:0 4px 0 var(--ink);padding:4px 16px;font-size:clamp(15px,4.4vh,21px);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transition:opacity .2s}
+.coach.on{opacity:1}
+.hintme{animation:hintme 1s ease-in-out infinite}
+@keyframes hintme{50%{box-shadow:0 0 0 6px rgba(255,255,255,.9),0 0 0 10px var(--primary)}}
 .emotes{position:absolute;left:50%;top:calc(48px + var(--safe-t));transform:translateX(-50%);display:flex;gap:4px}
 .emotes.hidden{display:none}
 .emotes button{font-size:18px;background:rgba(255,255,255,.6);border:2px solid var(--ink);border-radius:999px;width:34px;height:34px;padding:0;cursor:pointer}

@@ -23,6 +23,11 @@
 - Shared framework (root CLAUDE.md). Table `supabase/functions/_shared/charge/missions.ts` (15 rows; stats runs ≥ 20 s or cleared · clears · stars · star3 · kills · peak troops (max) · far = endless/daily m (max)). `verifyWhole` returns `stats` (`missionStats(s, ticks, true)`), `charge-finish` passes `p_stats`; `charge_finish_verified` (trailing `p_stats jsonb default null`, old 11-arg version dropped) calls `_mission_add('charge')` for every verified run (quits too) and returns `result.missions`. The `_mission_const` 'charge' row comes from a shared migration — until it exists the function skips missions.
 - Screen (`src/ui/missions.ts`): main-screen card `#mis`, toast during play (`onFrame` → `missionStats(s, log.ticks, false)`), result card / line. Local mode keeps progress on the device (`<key>:missions`, `addRun`). Tests `tests/missions.test.ts`.
 
+## First-run help (screen only, no rules)
+
+- The crowd starts at x = 0, exactly in the gap between a two-gate row, so a player who never drags passes no gate and is wiped in 1-1 (`tests/why.test.ts`). Until the crowd has moved once (`|x| > 40`) the game screen keeps the hint '누른 채 좌우로 끌어 파란 문을 지나세요' plus a swaying 👆 (`#hand`); after that `siacharge:dragged` is stored and later runs show the old 3-second hint.
+- Result card on a wipe: `src/game/why.ts` collects the last loss cause from sim events (clash · fire · obstacle · bossHit · burn · red gate, or "no blue gate passed") → `.why` line with a tip. A failed run also shows '💪 강화하기' when some upgrade is affordable.
+
 ## Commands
 
 ```bash
@@ -30,6 +35,7 @@ npm test                      # vitest (replay determinism, bot runs through the
 npm run build
 npm run calib                 # re-measure stage calibration → supabase/functions/_shared/charge/calib.ts
 npm run sqlrows               # SQL table rows from the game data
+npm run novice                # 1-1~1-5 clear rate of human-like bots (idle / novice / casual; UP='{"troops":2}' for upgrades, WHY=1 for fail causes)
 npm run pgcheck -- <pg>       # all migrations in PGlite: start → replay → charge_finish_verified, endless, daily, forgery, grants
 ```
 

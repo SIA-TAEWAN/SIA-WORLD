@@ -8,8 +8,8 @@ import {
   canMove, encodeLog, move, newGame, slide, spawnCells, SIZE, SWIPE_RULES, tileScore,
   type Dir, type MoveEvent, type SwipeState,
 } from '../rules.ts';
-import type { PuzzleLeagueModule } from '../net/world.ts';
-import { ApiError, type SwipeApi, type SwipeInfo, type FinishResult, type LeagueStatus, type MissionView } from '../net/api.ts';
+import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } from '../net/world.ts';
+import { ApiError, type SwipeApi, type SwipeInfo, type FinishResult, type LeagueStatus, type MissionView, type StartResult } from '../net/api.ts';
 import { createMissionWatch, missionView, rowText, type MissionRow } from '../../../../supabase/functions/_shared/missions.ts';
 import { addMove, emptyRunStats, MISSIONS, withState } from '../../../../supabase/functions/_shared/swipe/missions.ts';
 import { createMissionStore, missionsHtml, renderHomeMissions } from '../../../../shared/missions-ui.js';
@@ -17,6 +17,7 @@ import { createFx } from './fx.ts';
 import { rr, scoreTile, tile } from './tiles.ts';
 import { crowned, decorateBoard, drawCrown, spiritOf, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { sameBump, sameBumpText } from './hint.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), WHITE = css(COLOR.white);
 /** 큰 글자 (시아팡팡 · 시아블록과 같은 분홍) */
@@ -26,6 +27,8 @@ const PRAISE: Record<number, string> = { 4: '좋아요!', 7: '멋져요!', 10: '
 /** 마우스 쓰는 기기: 판 아래에 '방향키로 밀어요' 안내 */
 const FINE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
 const HOWTO_KEY = 'sia:swipe:howto';
+/** 1+1 · 2+2 안내를 이미 본 숫자들 ('1' · '2' · '12') */
+const SAME_TIP_KEY = 'sia:swipe:tipSame';
 /** 방향 → [x, y] */
 const VEC: Record<Dir, [number, number]> = { 0: [0, -1], 1: [1, 0], 2: [0, 1], 3: [-1, 0] };
 const KEYS: Record<string, Dir> = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3, W: 0, D: 1, S: 2, A: 3 };
@@ -81,6 +84,9 @@ export function startApp(opts: AppOpts) {
   /** 이번 주 퍼즐 주간리그 (이번 주 게임이 시아스와이프일 때만, 테스트 모드는 늘 null) */
   let league: LeagueStatus | null = null;
   let leagueUi: PuzzleLeagueModule | null = null;
+  /** 지금 판이 도전장 판이면 그 도전장 id (shared/duel.js — 한 번뿐이라 다시 하기 · 처음부터가 없고 최고 · 미션 · 해피코인도 없다) */
+  let duelId = '';
+  let duelUi: DuelModule | null = null;
   let bestAtStart = 0, passedBest = false;
   /** 내 기록에서 지금까지 만든 가장 큰 숫자 (넘으면 '처음 만났어요!') */
   let seenMax = 3;
@@ -213,7 +219,7 @@ export function startApp(opts: AppOpts) {
   }
   function hud() {
     if (!G) return;
-    $('bestLabel').textContent = leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
+    $('bestLabel').textContent = duelId ? '⚔️ 도전장' : leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
     $('scoreNum').textContent = fmt(G.score);
     $('bestNum').textContent = fmt(Math.max(bestAtStart, G.score));
     $('bestBox').classList.toggle('beat', passedBest);
@@ -250,7 +256,7 @@ export function startApp(opts: AppOpts) {
   // ---------- 규칙 안내 ----------
   function showHowto(onDone?: () => void) {
     popup(`<h3>어떻게 해요?</h3>
-      <div class="howrow"><canvas data-how="1,2,3" aria-hidden="true"></canvas><p><b>1</b>과 <b>2</b>가 만나면 <b>3</b>!</p></div>
+      <div class="howrow"><canvas data-how="1,2,3" aria-hidden="true"></canvas><p><b>1</b>과 <b>2</b>가 만나면 <b>3</b>!<br><small>1+1 · 2+2 는 안 붙어요</small></p></div>
       <div class="howrow"><canvas data-how="3,3,6" aria-hidden="true"></canvas><p>3부터는 <b>같은 숫자</b>끼리 합쳐 두 배</p></div>
       <div class="howrow"><canvas data-how="6,6,12" aria-hidden="true"></canvas><p>밀면 모든 타일이 <b>한 칸씩</b> 움직이고 새 타일이 들어와요</p></div>
       <div class="note">어느 쪽으로도 밀 수 없으면 끝! 판에 남은 큰 숫자가 점수가 돼요</div>
@@ -290,8 +296,8 @@ export function startApp(opts: AppOpts) {
   let starting = false;
   /** daily: 오늘의 도전 판 (그날 모두 같은 첫 판 · 숫자 순서 — 기록은 오늘의 도전 순위에만).
    *  'league': 퍼즐 주간리그 판 (그 주 모두 같은 시드, 한 번뿐 — 확인 창은 startLeague 가 먼저 연다) */
-  async function startRun(kind: boolean | 'league' = false) {
-    const daily = kind === true, isLeague = kind === 'league';
+  async function startRun(kind: boolean | 'league' | { duel: string } = false) {
+    const daily = kind === true, isLeague = kind === 'league', duel = typeof kind === 'object' ? kind.duel : '';
     if (starting) return;
     starting = true;
     const btns = [...$('pop').querySelectorAll<HTMLButtonElement>('button'), $<HTMLButtonElement>('startBtn'), $<HTMLButtonElement>('dailyBtn'), ...$('leagueBox').querySelectorAll<HTMLButtonElement>('button')];
@@ -299,16 +305,21 @@ export function startApp(opts: AppOpts) {
     const from = phase;
     let best = info.best;
     try {
-      const r = isLeague ? await api.leagueStart() : daily ? await api.dailyStart() : await api.start();
+      const r: StartResult = duel ? await duelUi!.startDuel(duel) : isLeague ? await api.leagueStart() : daily ? await api.dailyStart() : await api.start();
       runId = r.run; seed = r.seed;
       dailyDay = daily ? (r.day ?? 'today') : '';
       leagueWeek = isLeague ? (r.league ?? 'league') : '';
+      duelId = duel;
       if (daily) best = r.dailyBest ?? 0;
       // 리그: 한 번뿐인 판이라 '최고 기록!' 기준이 없다
-      if (isLeague) best = 0;
+      if (isLeague || duel) best = 0;
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
+      if (duel) {
+        toast(duelUi ? duelUi.duelErrorText(e) : '도전장 판을 시작하지 못했어요', 2800);
+        return;
+      }
       if (isLeague) {
         toast(leagueUi ? leagueUi.puzzleLeagueErrorText(e) : '리그 판을 시작하지 못했어요. 잠시 뒤 다시 해 주세요', 2800);
         void refreshLeague();
@@ -326,7 +337,7 @@ export function startApp(opts: AppOpts) {
     seenMax = Math.max(3, seenEver, info.bestTile, ...G.board);
     runStats = emptyRunStats();
     // 하루 미션은 보통 판 · 오늘의 판만 센다 (리그 판은 서버가 미션에 넣지 않는다)
-    watch = createMissionWatch(MISSIONS, leagueWeek ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    watch = createMissionWatch(MISSIONS, leagueWeek || duelId ? null : mis.today(), m => { toast(`🎯 미션 달성! ${misText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     streak = 0; pops.clear(); glows.clear(); fx.clear(); drag = null; anim = null; queue = []; bump = null; flips = []; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
@@ -346,11 +357,11 @@ export function startApp(opts: AppOpts) {
       <div class="info">지금 점수 <b>${fmt(G?.score ?? 0)}</b></div>
       <div class="col">
         <button class="btn primary" id="pResume">이어서</button>
-        ${leagueWeek ? '' : '<button class="btn" id="pRestart">처음부터</button>'}
+        ${leagueWeek || duelId ? '' : '<button class="btn" id="pRestart">처음부터</button>'}
         <button class="btn" id="pHome">메인으로</button>
         <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
       </div>
-      <div class="note${leagueWeek ? ' bad' : ''}">${leagueWeek ? '메인으로 나가면 이번 주 리그 도전이 기록 없이 끝나요' : '처음부터 · 메인으로 나가면 이 판은 기록되지 않아요'}</div>`, el => {
+      <div class="note${leagueWeek || duelId ? ' bad' : ''}">${duelId ? '메인으로 나가면 이 도전장은 0점으로 끝나요' : leagueWeek ? '메인으로 나가면 이번 주 리그 도전이 기록 없이 끝나요' : '처음부터 · 메인으로 나가면 이 판은 기록되지 않아요'}</div>`, el => {
       // 멈춘 사이 마지막 밀기가 끝나 끝 연출(dying)로 넘어갔으면 판으로 되돌리지 않는다
       el.querySelector('#pResume')!.addEventListener('click', () => { closePop(); if (phase === 'paused') phase = 'play'; });
       el.querySelector('#pRestart')?.addEventListener('click', () => void startRun(!!dailyDay));
@@ -370,7 +381,7 @@ export function startApp(opts: AppOpts) {
     if (!G) return;
     phase = 'result';
     const st = G;
-    const day = dailyDay, lg = leagueWeek;
+    const day = dailyDay, lg = leagueWeek || (duelId ? 'duel' : '');
     const localNew = !lg && st.score > bestAtStart;
     bgm(lg || localNew ? 'win' : 'lose');
     if (localNew) sfx('newRecord');
@@ -399,7 +410,7 @@ export function startApp(opts: AppOpts) {
       info = { ...info, best: Math.max(info.best, st.score), weekBest: Math.max(info.weekBest, st.score), bestTile: Math.max(info.bestTile, st.maxTile) };
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로 (같은 종류의 판일 때)
-    if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day && !lg && !leagueWeek) {
+    if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day && !lg && !leagueWeek && !duelId) {
       // 오늘의 판: 서버가 순위에 둔 기록만 (검사에 걸린 판 · 정산이 끝나 기록되지 않은 판 · 거절된 판의 점수는 넣지 않는다)
       bestAtStart = Math.max(bestAtStart, day ? (res ? (res.daily?.best ?? bestAtStart) : why ? bestAtStart : st.score) : info.best);
     }
@@ -409,6 +420,7 @@ export function startApp(opts: AppOpts) {
     renderResult(st, res, false, why);
   }
   function renderResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why = '') {
+    if (duelId) { renderDuelResult(st, res, waiting, why); return; }
     if (leagueWeek) { renderLeagueResult(st, res, waiting, why); return; }
     const day = dailyDay;
     const newBest = res ? (day ? !!res.daily?.improved && res.verified : res.newBest) : !why && st.score > bestAtStart;
@@ -468,6 +480,29 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openLeagueRank());
     });
   }
+  /** 도전장 판의 결과: 내 점수 + 승패 / 상대 기다리는 중 (shared/duel.js duelResultEl). 다시 하기 = 보통 판 */
+  function renderDuelResult(st: SwipeState, res: FinishResult | null, waiting: boolean, why: string) {
+    let line = '';
+    if (waiting) line = '<div class="note">기록을 확인하는 중…</div>';
+    else if (!res && why === 'old rules') line = '<div class="note bad">새 버전이 있어요. 이 판은 기록되지 않았어요</div>';
+    else if (!res && why) line = '<div class="note bad">이 판은 기록되지 않았어요</div>';
+    else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 나중에 다시 보낼게요</div>';
+    popup(`<h3>⚔️ 도전장 끝</h3>
+      <div class="score">${fmt(st.score)}</div>
+      <div class="stats">
+        <div><small>가장 큰 타일</small><b>${fmt(st.maxTile)}</b></div>
+        <div><small>민 횟수</small><b>${fmt(st.moves)}</b></div>
+      </div>
+      ${line}<div id="rDuel"></div>
+      <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
+      <div class="row"><button class="btn" id="rHome">메인</button></div>`, el => {
+      const de = res && duelUi ? duelUi.duelResultEl(res.duel ?? null) : null;
+      const slot = el.querySelector('#rDuel')!;
+      if (de) slot.replaceWith(de); else slot.remove();
+      el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
+      el.querySelector('#rHome')!.addEventListener('click', toHome);
+    });
+  }
   async function openLeagueRank() {
     try {
       if (!leagueUi) throw new Error('no league');
@@ -498,16 +533,29 @@ export function startApp(opts: AppOpts) {
     if (anim) { if (queue.length < 3) queue.push(d); return; }
     doMove(d);
   }
+  /** 1+1 · 2+2 를 합치려다 막힌 것 같으면 그 숫자마다 기기에서 한 번만 알려 준다 (2048 과 다른 점) */
+  function sameTip(board: readonly number[], d: Dir, moved: ReadonlySet<number>) {
+    if (log.length < 2) return;
+    const v = sameBump(board, d, moved);
+    if (!v) return;
+    let shown = '';
+    try { shown = localStorage.getItem(SAME_TIP_KEY) ?? ''; } catch { /* 처음처럼 */ }
+    if (shown.includes(String(v))) return;
+    try { localStorage.setItem(SAME_TIP_KEY, shown + v); } catch { /* 저장 못 함 */ }
+    toast(sameBumpText(v), 3400);
+  }
   function doMove(d: Dir, from = 0) {
     if (!G || phase !== 'play') return;
     if (!canMove(G.board, d)) {
       queue = [];
       bump = { d, t: 1 };
       sfx('swipeNope'); vibe([6, 30, 6]);
+      sameTip(G.board, d, new Set());
       return;
     }
     const prev = G.board.slice();
     const { state, ev } = move(G, d);
+    sameTip(prev, d, new Set(ev.slides.map(s => s.from)));
     G = state;
     log.push(d);
     addMove(runStats, ev);
@@ -841,6 +889,21 @@ export function startApp(opts: AppOpts) {
     });
   }
   requestAnimationFrame(frame);
+  // 도전장: 로비 카드에서 ?duel=<id> 로 왔으면 확인 창 → 시작 (확인 없이 시작하지 않는다). 테스트 모드에는 없다
+  const duelArg = local ? null : takeDuelParam();
+  if (duelArg) {
+    void (async () => {
+      try {
+        duelUi = await loadDuel();
+        const d = await duelUi.getDuel(duelArg);
+        const why = duelUi.duelBlockedText(d);
+        if (why) { toast(why, 2800); return; }
+        if (phase === 'home' && await duelUi.confirmDuel(d) && phase === 'home') await startRun({ duel: d.id });
+      } catch (e) {
+        toast(duelUi ? duelUi.duelErrorText(e) : '도전장을 불러오지 못했어요', 2800);
+      }
+    })();
+  }
   if (local) (window as unknown as Record<string, unknown>).__swipe = {
     get G() { return G; }, get phase() { return phase; }, get log() { return log; }, get texts() { return fx.texts; }, get result() { return lastResult; },
     swipe: request, startRun,

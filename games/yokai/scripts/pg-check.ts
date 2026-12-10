@@ -148,7 +148,8 @@ await ageCoins(a);
 let f = (await fin(a, r1.run, 'clear', 60 * 120, 2, MAX1 + 5000, { foes: ['kappa', 'oni'], bosses: ['gumiho'], junk: 3 })).ok;
 ok(f?.verified === true && f.result === 'clear' && f.map === 1 && f.ticks === 7200 && f.deaths === 2 && f.score === MAX1 && f.newBestTime === true
   && f.newBestScore === true && f.bestTicks === 7200 && f.bestScore === MAX1 && f.unlocked === 'dragon' && JSON.stringify(f.cleared) === '[1]'
-  && f.newClear === true && f.total === MAX1 && f.coin === true && f.siaCoins === 1 && f.mapRank === 1 && f.totalRank === 1,
+  // 지갑에는 하루 미션 몫(+10, sia_coin_logs 에는 안 적힘)도 들어가서 판당 해피코인은 미션 몫을 빼고 본다
+  && f.newClear === true && f.total === MAX1 && f.coin === true && f.siaCoins - (f.missions?.gained ?? 0) === 1 && f.mapRank === 1 && f.totalRank === 1,
   `맵 1 깸 (점수는 상한으로 자름 · 용 열림) ${JSON.stringify(f)}`);
 ok((await fin(a, r1.run, 'clear', 10)).error?.includes('already finished') === true, '같은 판 두 번');
 s = (await call(a, 'select public.yokai_state() r')).ok;
@@ -168,6 +169,8 @@ ok(s?.best['1'].character === 'dragon' && s.best['1'].deaths === 5, `최단 기�
 // ---- 실패 · 짧은 판 · 밀린 코인 ----
 await ageCoins(a);
 const coins0 = (await call(a, 'select public.yokai_state() r')).ok.siaCoins as number;
+const coinLogs = async () => (await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'yokai'`, [a])).rows[0]['n'] as number;
+const logs0 = await coinLogs();   // 지갑 값에는 미션 몫도 섞이니 판당 해피코인은 sia_coin_logs 개수로 센다
 const r2 = (await start(a, 2)).ok;
 ok(!!r2?.run, `맵 1 을 깨서 맵 2 열림 ${JSON.stringify(r2)}`);
 await backdate(r2.run, 20);
@@ -189,7 +192,7 @@ await ageCoins(a);
 await start(a, 2);
 s = (await call(a, 'select public.yokai_state() r')).ok;
 ok(s?.siaCoins === coins0 + 2, `못 받은 판 코인은 다음 시작 때 ${s?.siaCoins}`);
-ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'yokai'`, [a])).rows[0]['n'] === coins0 + 2, '판마다 한 번');
+ok(await coinLogs() === logs0 + 2, '판마다 한 번');
 const r5 = (await start(a, 2)).ok;
 await backdate(r5.run, 7 * 3600);
 ok((await fin(a, r5.run, 'fail', 600)).error?.includes('too late') === true, '6시간 지난 판');

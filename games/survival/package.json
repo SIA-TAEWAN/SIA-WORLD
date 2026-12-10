@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run --testTimeout=60000",
-    "balance": "node scripts/sweep.mjs"
+    "balance": "node scripts/sweep.mjs",
+    "novice": "vite-node scripts/novice.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

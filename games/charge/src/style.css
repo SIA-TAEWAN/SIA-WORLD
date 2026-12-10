@@ -129,6 +129,11 @@ button, input { font: inherit; color: inherit; }
 .hint { position: absolute; left: 50%; bottom: calc(4% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10; background: var(--outline); color: var(--white);
   border-radius: var(--radius-item); padding: 8px 14px; font-size: 15px; pointer-events: none; animation: hint-blink 1s ease-in-out infinite alternate; white-space: nowrap; }
 @keyframes hint-blink { to { opacity: 0.55; } }
+.hint b { font-weight: normal; color: var(--primary); }
+/* 첫 판 안내 손가락: 무리를 처음 움직일 때까지 무리 아래에서 좌우로 끄는 시늉 */
+.drag-hand { position: absolute; left: 50%; bottom: calc(10% + env(safe-area-inset-bottom)); z-index: 10; font-size: 48px; pointer-events: none;
+  filter: drop-shadow(0 3px 0 var(--outline)); animation: drag-hand 1.6s ease-in-out infinite; }
+@keyframes drag-hand { 0%, 100% { transform: translateX(-150%) rotate(-12deg); } 50% { transform: translateX(50%) rotate(12deg); } }
 
 /* ---------- 일시정지 · 결과 ---------- */
 .overlay { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--dim); padding: 20px; }
@@ -143,6 +148,10 @@ button, input { font: inherit; color: inherit; }
 .rows div { display: flex; justify-content: space-between; font-size: 16px; }
 .rows b { font-weight: normal; color: var(--team-a); }
 .btns { display: flex; flex-direction: column; gap: 8px; }
+/* 전멸한 까닭 + 다음에 할 일 */
+.why { display: flex; flex-direction: column; gap: 2px; text-align: center; background: var(--panel-strong); border-radius: var(--radius-item); padding: 8px 10px; word-break: keep-all; }
+.why b { font-weight: normal; font-size: 16px; color: var(--lose); }
+.why span { font-size: 14px; color: var(--ink-soft); }
 
 /* ---------- 메뉴 버튼 · 지도 · 스테이지 · 강화 (4단계) ---------- */
 .screen[class*='bg-'] { background: var(--bg); }

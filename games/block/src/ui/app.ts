@@ -8,13 +8,14 @@ import {
   BLOCK_RULES, canPlace, fitsAnywhere, missionText, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
   type BlockState, type Move, type PlaceEvent, type Shape,
 } from '../rules.ts';
-import { ApiError, kstDay, missionView, type BlockApi, type BlockInfo, type FinishResult, type LeagueStatus, type MissionView } from '../net/api.ts';
-import type { PuzzleLeagueModule } from '../net/world.ts';
+import { ApiError, kstDay, missionView, type BlockApi, type BlockInfo, type FinishResult, type LeagueStatus, type MissionView, type StartResult } from '../net/api.ts';
+import { loadDuel, takeDuelParam, type DuelModule, type PuzzleLeagueModule } from '../net/world.ts';
 import { createMissionWatch, missionsHtml } from './missions.ts';
 import { createFx } from './fx.ts';
 import { rr, tile } from './tiles.ts';
 import { decorateBoard, theme } from './themes.ts';
 import { openThemes } from './theme-shop.ts';
+import { createTip } from './tip.ts';
 
 const GOLD_LIGHT = css(COLOR.primaryLight), CREAM = css(COLOR.panelStrong), WHITE = css(COLOR.white);
 /** 큰 콤보 · 판 비우기 글자 (시아팡팡과 같은 분홍) */
@@ -72,11 +73,16 @@ export function startApp(opts: AppOpts) {
   /** 이번 주 퍼즐 주간리그 (이번 주 게임이 시아블록일 때만, 테스트 모드는 늘 null) */
   let league: LeagueStatus | null = null;
   let leagueUi: PuzzleLeagueModule | null = null;
+  /** 지금 판이 도전장 판이면 그 도전장 id (shared/duel.js — 한 번뿐이라 다시 하기 · 처음부터가 없고 최고 · 미션 · 해피코인도 없다) */
+  let duelId = '';
+  let duelUi: DuelModule | null = null;
   let bestAtStart = 0, passedBest = false;
   let dieT = 0;
   let lastResult: FinishResult | null = null;
   /** 판 중 미션 달성 알림 (판을 시작할 때의 오늘 진행 기준) */
   let watch = createMissionWatch(null, () => {});
+  /** 처음 온 사람의 첫 판 안내 (한 번 보면 끝) */
+  const tip = createTip($('tip'));
 
   // 계절 꾸미기: 메뉴 화면(메인 · 결과 · 멈춤)에서만 (시아스와이프와 같게)
   mountSeason({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
@@ -195,7 +201,7 @@ export function startApp(opts: AppOpts) {
   }
   function hud() {
     if (!G) return;
-    $('bestLabel').textContent = leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
+    $('bestLabel').textContent = duelId ? '⚔️ 도전장' : leagueWeek ? '🏆 리그' : dailyDay ? '📅 오늘' : '👑 최고';
     $('scoreNum').textContent = fmt(G.score);
     $('bestNum').textContent = fmt(Math.max(bestAtStart, G.score));
     $('bestBox').classList.toggle('beat', passedBest);
@@ -210,7 +216,7 @@ export function startApp(opts: AppOpts) {
 
   // ---------- 시작 · 끝 ----------
   function toHome() {
-    phase = 'home'; G = null; drag = null; kb = null; closePop();
+    phase = 'home'; G = null; drag = null; kb = null; closePop(); tip.stop();
     $('game').classList.add('hidden'); $('home').classList.remove('hidden');
     scene.st.on = false;
     bgm('main');
@@ -227,8 +233,8 @@ export function startApp(opts: AppOpts) {
   let starting = false;
   /** daily: 오늘의 도전 판 (그날 모두 같은 조각 순서 — 기록은 오늘의 도전 순위에만).
    *  'league': 퍼즐 주간리그 판 (그 주 모두 같은 시드, 한 번뿐 — 확인 창은 startLeague 가 먼저 연다) */
-  async function startRun(kind: boolean | 'league' = false) {
-    const daily = kind === true, isLeague = kind === 'league';
+  async function startRun(kind: boolean | 'league' | { duel: string } = false) {
+    const daily = kind === true, isLeague = kind === 'league', duel = typeof kind === 'object' ? kind.duel : '';
     if (starting) return;
     starting = true;
     // 기다리는 동안 창의 다른 단추(메인으로 · 이어서)를 누르지 못하게
@@ -237,16 +243,21 @@ export function startApp(opts: AppOpts) {
     const from = phase;
     let best = info.best;
     try {
-      const r = isLeague ? await api.leagueStart() : daily ? await api.dailyStart() : await api.start();
+      const r: StartResult = duel ? await duelUi!.startDuel(duel) : isLeague ? await api.leagueStart() : daily ? await api.dailyStart() : await api.start();
       runId = r.run; seed = r.seed;
       dailyDay = daily ? (r.day ?? 'today') : '';
       leagueWeek = isLeague ? (r.league ?? 'league') : '';
+      duelId = duel;
       if (daily) best = r.dailyBest ?? 0;
-      // 리그: 한 번뿐인 판이라 '최고 기록!' 기준이 없다
-      if (isLeague) best = 0;
+      // 리그 · 도전장: 한 번뿐인 판이라 '최고 기록!' 기준이 없다
+      if (isLeague || duel) best = 0;
     } catch (e) {
       starting = false;
       for (const b of btns) b.disabled = false;
+      if (duel) {
+        toast(duelUi ? duelUi.duelErrorText(e) : '도전장 판을 시작하지 못했어요', 2800);
+        return;
+      }
       if (isLeague) {
         toast(leagueUi ? leagueUi.puzzleLeagueErrorText(e) : '리그 판을 시작하지 못했어요. 잠시 뒤 다시 해 주세요', 2800);
         void refreshLeague();
@@ -262,27 +273,27 @@ export function startApp(opts: AppOpts) {
     closePop();
     G = newGame(seed); log = [];
     // 리그 판은 하루 미션에 세지 않는다 (서버도 세지 않음)
-    watch = createMissionWatch(isLeague ? null : todayMissions(), m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
+    watch = createMissionWatch(isLeague || duel ? null : todayMissions(), m => { toast(`🎯 미션 달성! ${missionText(m)}`, 2600); sfx('coin', { delay: 200 }); });
     bestAtStart = best; passedBest = false; dieT = 0; lastResult = null;
     pops = []; lands.clear(); trayPop = [1, 1, 1].map(() => 0); fx.clear(); drag = null; kb = null; shake = 0;
     phase = 'play';
     $('home').classList.add('hidden'); $('game').classList.remove('hidden');
-    resize(); hud();
+    resize(); hud(); tip.start();
     bgm('main');
     sfx('blockPick');
   }
   function showPause() {
     if (phase !== 'play') return;
-    phase = 'paused'; drag = null; kb = null;
+    phase = 'paused'; drag = null; kb = null; tip.hold(false);
     popup(`<h3>멈춤</h3>
       <div class="info">지금 점수 <b>${fmt(G?.score ?? 0)}</b></div>
       <div class="col">
         <button class="btn primary" id="pResume">이어서</button>
-        ${leagueWeek ? '' : '<button class="btn" id="pRestart">처음부터</button>'}
+        ${leagueWeek || duelId ? '' : '<button class="btn" id="pRestart">처음부터</button>'}
         <button class="btn" id="pHome">메인으로</button>
         <div class="row"><button class="btn" id="pSound">⚙️ 소리</button><button class="btn" id="pVibe">${vibeOn ? '📳 진동 켜짐' : '📴 진동 꺼짐'}</button></div>
       </div>
-      <div class="note${leagueWeek ? ' bad' : ''}">${leagueWeek ? '메인으로 나가면 이번 주 리그 도전이 기록 없이 끝나요' : '처음부터 · 메인으로 나가면 이 판은 기록되지 않아요'}</div>`, el => {
+      <div class="note${leagueWeek || duelId ? ' bad' : ''}">${duelId ? '메인으로 나가면 이 도전장은 0점으로 끝나요' : leagueWeek ? '메인으로 나가면 이번 주 리그 도전이 기록 없이 끝나요' : '처음부터 · 메인으로 나가면 이 판은 기록되지 않아요'}</div>`, el => {
       el.querySelector('#pResume')!.addEventListener('click', () => { closePop(); phase = 'play'; });
       el.querySelector('#pRestart')?.addEventListener('click', () => void startRun(!!dailyDay));
       el.querySelector('#pHome')!.addEventListener('click', toHome);
@@ -301,7 +312,7 @@ export function startApp(opts: AppOpts) {
     if (!G) return;
     phase = 'result';
     const st = G;
-    const day = dailyDay, lg = leagueWeek;
+    const day = dailyDay, lg = leagueWeek || (duelId ? 'duel' : '');
     const localNew = !lg && st.score > bestAtStart;
     bgm(lg || localNew ? 'win' : 'lose');
     if (localNew) sfx('newRecord');
@@ -332,7 +343,7 @@ export function startApp(opts: AppOpts) {
       info = { ...info, best: Math.max(info.best, st.score), weekBest: Math.max(info.weekBest, st.score) };
     }
     // 결과를 기다리는 사이 [다시 하기]로 새 판을 열었으면 그 판의 '최고 기록!' 기준도 새 최고로
-    if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day && !lg && !leagueWeek) {
+    if ((phase as Phase) === 'play' && G !== st && !passedBest && dailyDay === day && !lg && !leagueWeek && !duelId) {
       // 오늘의 판: 서버가 순위에 둔 기록만 (검사에 걸린 판 · 정산이 끝나 기록되지 않은 판 · 거절된 판의 점수는 넣지 않는다)
       bestAtStart = Math.max(bestAtStart, day ? (res ? (res.daily?.best ?? bestAtStart) : why ? bestAtStart : st.score) : info.best);
     }
@@ -342,6 +353,7 @@ export function startApp(opts: AppOpts) {
     renderResult(st, res, false, why);
   }
   function renderResult(st: BlockState, res: FinishResult | null, waiting: boolean, why = '') {
+    if (duelId) { renderDuelResult(st, res, waiting, why); return; }
     if (leagueWeek) { renderLeagueResult(st, res, waiting, why); return; }
     const day = dailyDay;
     const newBest = res ? (day ? !!res.daily?.improved && res.verified : res.newBest) : !why && st.score > bestAtStart;
@@ -402,6 +414,29 @@ export function startApp(opts: AppOpts) {
       el.querySelector('#rRank')!.addEventListener('click', () => void openLeagueRank());
     });
   }
+  /** 도전장 판의 결과: 내 점수 + 승패 / 상대 기다리는 중 (shared/duel.js duelResultEl). 다시 하기 = 보통 판 */
+  function renderDuelResult(st: BlockState, res: FinishResult | null, waiting: boolean, why: string) {
+    let line = '';
+    if (waiting) line = '<div class="note">기록을 확인하는 중…</div>';
+    else if (!res && why === 'old rules') line = '<div class="note bad">새 버전이 있어요. 이 판은 기록되지 않았어요</div>';
+    else if (!res && why) line = '<div class="note bad">이 판은 기록되지 않았어요</div>';
+    else if (!res) line = '<div class="note">연결이 끊겨 기록을 보관했어요. 다음에 다시 보낼게요</div>';
+    popup(`<h3>⚔️ 도전장 끝</h3>
+      <div class="score">${fmt(st.score)}</div>
+      <div class="stats">
+        <div><small>지운 줄</small><b>${fmt(st.lines)}</b></div>
+        <div><small>최대 콤보</small><b>${fmt(st.maxCombo)}</b></div>
+      </div>
+      ${line}<div id="rDuel"></div>
+      <div class="row"><button class="btn primary" id="rAgain">보통 판 하기</button></div>
+      <div class="row"><button class="btn" id="rHome">메인</button></div>`, el => {
+      const de = res && duelUi ? duelUi.duelResultEl(res.duel ?? null) : null;
+      const slot = el.querySelector('#rDuel')!;
+      if (de) slot.replaceWith(de); else slot.remove();
+      el.querySelector('#rAgain')!.addEventListener('click', () => void startRun());
+      el.querySelector('#rHome')!.addEventListener('click', toHome);
+    });
+  }
   async function openLeagueRank() {
     try {
       if (!leagueUi) throw new Error('no league');
@@ -431,8 +466,10 @@ export function startApp(opts: AppOpts) {
     watch.place(ev, state);
     effects(ev);
     hud();
+    tip.placed(ev.rows.length + ev.cols.length);
     if (ev.over) {
       phase = 'dying'; dieT = ev.cleared.length ? -0.5 : -0.2; drag = null; kb = null;
+      tip.stop();
       // 끝나는 연출 중에 앱을 닫아도 다음에 보낼 수 있게 바로 보관
       api.keep({ run: runId, seed, log: log.slice(), score: state.score, rules: BLOCK_RULES });
     }
@@ -497,7 +534,11 @@ export function startApp(opts: AppOpts) {
       bgm('boss');
     }
     if (ev.dealt) { trayPop = [1, 1, 1]; sfx('blockPick', { rate: 1.3, volume: 0.6, delay: 120 }); }
-    if (ev.over) sfx('blockOver', { delay: 450 });
+    if (ev.over) {
+      sfx('blockOver', { delay: 450 });
+      // 왜 끝났는지: 남은 조각을 놓을 곳이 없다 (받침의 흐린 조각과 같은 뜻)
+      fx.text('놓을 곳이 없어요!', BW / 2, ev.cleared.length ? BW * 0.86 : BW / 2, Math.min(BW * 0.1, 34), WHITE, 'over', 0.45);
+    }
   }
 
   // ---------- 끌어서 놓기 ----------
@@ -547,6 +588,7 @@ export function startApp(opts: AppOpts) {
     kb = null;
     drag = { slot, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', grow: 0, ghost: null };
     try { tcv.setPointerCapture(e.pointerId); } catch { /* 그대로 */ }
+    tip.hold(true);
     sfx('blockPick');
     vibe(6);
     updateGhost();
@@ -558,6 +600,7 @@ export function startApp(opts: AppOpts) {
   });
   const release = (e: PointerEvent, cancel: boolean) => {
     if (!drag || drag.back || e.pointerId !== drag.id) return;
+    tip.hold(false);
     drag.x = e.clientX; drag.y = e.clientY;
     if (!cancel) updateGhost();
     const g = cancel ? null : drag.ghost;
@@ -809,5 +852,20 @@ export function startApp(opts: AppOpts) {
     });
   }
   requestAnimationFrame(frame);
+  // 도전장: 로비 카드에서 ?duel=<id> 로 왔으면 확인 창 → 시작 (확인 없이 시작하지 않는다). 테스트 모드에는 없다
+  const duelArg = local ? null : takeDuelParam();
+  if (duelArg) {
+    void (async () => {
+      try {
+        duelUi = await loadDuel();
+        const d = await duelUi.getDuel(duelArg);
+        const why = duelUi.duelBlockedText(d);
+        if (why) { toast(why, 2800); return; }
+        if (phase === 'home' && await duelUi.confirmDuel(d) && phase === 'home') await startRun({ duel: d.id });
+      } catch (e) {
+        toast(duelUi ? duelUi.duelErrorText(e) : '도전장을 불러오지 못했어요', 2800);
+      }
+    })();
+  }
   if (local) (window as unknown as Record<string, unknown>).__block = { get G() { return G; }, get phase() { return phase; }, get log() { return log; }, place: doPlace, startRun, get texts() { return fx.texts; }, get result() { return lastResult; }, get missions() { return missions; } };
 }

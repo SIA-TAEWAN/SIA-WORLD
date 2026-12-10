@@ -4,10 +4,11 @@
  *   포병 각도 ▲▼ · 🎯 포탄 줄 ▲▼ · 발사) + 후퇴. 대형 · 포탄 줄은 화면이 들고 있다가 틱마다 입력 칸(FORM · TLANE)으로 늘 보낸다.
  * 키보드: 1 2 3 병종 · → / D / Space 전진 · 돌진 · 발사 · ← / A 뒤로 · ↑ ↓ 줄 옮기기(보병 · 기병) · 포 각도(포병) · Z X 포탄 줄 ▲▼ ·
  *   C 모여 · V 흩어져 · G 일제 사격 · R 후퇴 · T 자동 켜기/끄기 · Esc 멈춤
- * 🤖 자동 (ui/pilot.ts): 처음엔 꺼져 있다 (직접 조종). 켜면 자동 AI(부관)가 내 진영 입력을 낸다 (버튼은 흐리게, 고른 병종 · 대형 · 포탄 줄 표시는 AI 를 따라간다).
+ * 🤖 자동 (ui/pilot.ts): 처음엔 꺼져 있다 (직접 조종) — 혼자 하기의 이 기기 첫 전투만 켜고 시작한다 (firstHint). 켜면 자동 AI(부관)가 내 진영 입력을 낸다 (버튼은 흐리게, 고른 병종 · 대형 · 포탄 줄 표시는 AI 를 따라간다).
  *   자동 중에는 AUTO 비트가 함께 기록되어 내 병사의 사격 · 장전이 90% 빠르기 (battle.ts BTL.autoSpeedPct).
  *   [🤖 자동] 을 누르거나 병종 · 이동 버튼 · 키를 누르면 꺼지고 내가 조종한다. 기록에는 실제로 쓴 입력이 들어간다.
  * 처음 전투(이 기기 localStorage siawar:battleHint)에는 하는 법 안내 #bHint 를 띄운다.
+ * 지면 배너 둘째 줄에 까닭 한 줄 (loseTip: 병력 차이 · 적 요새 · 공격 시간 끝 · 자동 권하기).
  *
  * 1:1 대전 (net): 팀 = 진영. 방장 기기('host')는 틱마다 내 입력(Pilot) + 상대 입력(net.other: 받은 입력, 상대가 자동이면 방장이 돌리는 상대 자동 AI)으로
  * 계산하고 net.onStep 으로 알린다. 손님('guest')은 받은 틱 입력(net.pull)으로 같은 시뮬을 돌려 그리고, 내 입력 · 자동 여부는 net.sendIn 으로 보낸다.
@@ -143,6 +144,8 @@ export class BattlePlay {
     this.sides = net ? [0, 1] : [humanSide, (1 - humanSide) as Side];
     this.generals = net ? net.generals : [general, ''];
     this.bg = cfg.terrain;
+    this.cfg = cfg;
+    $('battle').classList.remove('ended');
     this.general = general;
     this.ticker = new Ticker(() => this.tick(), dt => this.frame(dt));
     this.bind();
@@ -166,6 +169,9 @@ export class BattlePlay {
   }
   private general: string;
   private generals: [string, string];
+  private cfg: BattleConfig;
+  /** 이 전투에서 🤖 자동을 한 번이라도 켰나 (진 까닭에 '자동을 켜 보세요'를 붙일지) */
+  private autoUsed = false;
 
   resize = (): void => {
     this.view = fitCanvas(this.cv);
@@ -230,17 +236,24 @@ export class BattlePlay {
     let seen = true;
     try { seen = localStorage.getItem('siawar:battleHint') === '1'; } catch { /* 저장 못 함 = 안 보임 */ }
     // 1:1 은 방장 기기가 시간을 재므로 기다리지 않는다 (안내만 보여 준다)
+    $('bHintAuto').classList.toggle('hidden', seen || !!this.net);
     if (seen || this.net) {
       if (seen) el.classList.add('hidden');
       else this.showHint(el, () => {});
       go();
       return;
     }
+    // 혼자 하기의 이 기기 첫 전투는 🤖 자동(부관)으로 시작한다: 처음 온 사람이 버튼 13개를 모르고 혼자 싸우면
+    // 첫 전투를 거의 진다 (서툰 사람 봇: 보통 AI 상대 첫 전투 27% → 부관 57%). 버튼을 누르면 바로 직접 조종(takeOver).
+    this.setAuto(true, false);
     this.showHint(el, go);
   }
 
   private showHint(el: HTMLElement, done: () => void): void {
-    try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
+    // 1:1 에서 본 안내는 '봤음'으로 치지 않는다: 첫 혼자 하기 전투가 자동(부관)으로 시작하도록
+    if (!this.net) {
+      try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
+    }
     el.classList.remove('hidden');
     let shut = false;
     const close = () => {
@@ -249,7 +262,8 @@ export class BattlePlay {
       el.classList.add('hidden');
       done();
     };
-    el.addEventListener('pointerdown', close, { once: true });
+    // 안내를 누르거나 전투 화면 어디를 눌러도 닫힌다 (누른 버튼은 그대로 들어간다)
+    $('battle').addEventListener('pointerdown', close, { once: true, capture: true });
     window.setTimeout(close, 15000);
   }
 
@@ -274,6 +288,7 @@ export class BattlePlay {
   setAuto(on: boolean, sound = true): void {
     const was = this.pilot.auto;
     this.pilot.auto = on;
+    if (on) this.autoUsed = true;
     const btn = $('bAuto');
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-pressed', String(on));
@@ -384,13 +399,13 @@ export class BattlePlay {
   private async retreat(): Promise<void> {
     if (this.ended || this.asking || this.wantRetreat) return;
     this.asking = true;
-    const was = this.ticker.running;
     if (!this.net) this.ticker.running = false;
     this.pad.clear();
     const ok = await this.hooks.askRetreat();
     this.asking = false;
     if (ok) this.wantRetreat = true;
-    if (!this.net && (was || ok)) this.ticker.running = true;
+    // 준비 시간(ready) 중에 물었다가 그 뒤에 대답해도 다시 돈다 (frame 은 asking 중이면 켜지 않음, 1:1 포함)
+    if (this.ready <= 0 && !this.paused && !this.ended) this.ticker.running = true;
   }
 
   dispose(): void {
@@ -565,11 +580,36 @@ export class BattlePlay {
     const r = this.b.result!;
     this.ended = true;
     this.ticker.running = false;
+    $('battle').classList.add('ended');
     const won = r.winner === this.my;
     const why = r.why === 'retreat' ? (won ? '적이 물러났어요' : '물러났어요') : r.why === 'time' ? '시간이 다 됐어요' : won ? '적을 모두 물리쳤어요' : '모두 쓰러졌어요';
+    const tip = won ? '' : this.loseTip(r);
     this.banner(`${won ? '승리!' : '패배…'} ${why}`, won ? 'win' : 'lose');
+    if (tip) {
+      const t = document.createElement('span');
+      t.className = 'why';
+      t.textContent = tip;
+      $('bBanner').append(t);
+    }
     this.hooks.sfx(won ? 'win' : 'lose');
-    this.endWait = 1.8;
+    // 까닭을 읽을 시간 (1:1 은 두 기기가 맞춰 닫히도록 그대로)
+    this.endWait = tip && !this.net ? 3.4 : 1.8;
+  }
+
+  /** 진 까닭 한 줄 (그리기만): 공격 시간 끝 · 병력 차이 · 적 요새 · 자동을 안 써 봤으면 자동 권하기 */
+  private loseTip(r: BattleResult): string {
+    if (r.why === 'retreat') return '';
+    const me = this.my;
+    const foe = (1 - me) as 0 | 1;
+    const iAttack = this.cfg.defender === foe;
+    if (r.why === 'time') return iAttack ? '공격하는 쪽은 2분 30초 안에 이겨야 해요 — 보병을 ▶ 전진시켜 다가가요' : '';
+    const n = (f: { inf: number; cav: number; art: number }) => f.inf + f.cav + f.art;
+    const a = n(this.cfg.forces[me]);
+    const e = n(this.cfg.forces[foe]);
+    if (e > a) return `적이 더 많았어요 (나 ${a} : 적 ${e}) — 부대를 합치거나 🎖️ 모병으로 키워서!`;
+    if (this.cfg.fort && iAttack) return '요새를 지키는 적은 30% 더 강해요 — 병력을 더 모아서!';
+    if (!this.autoUsed && !this.net) return '어려우면 [🤖 자동]을 켜 보세요';
+    return '';
   }
 
   // ---------------------------------------------------------------- 그리기

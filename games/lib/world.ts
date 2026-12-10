@@ -148,6 +148,7 @@ export interface WalletModule {
   getRanking(game: 'casino' | 'matgo'): Promise<{ key: string; nickname: string; amount: number }[]>;
   BASE_UNITS: number[];
   START_AMOUNT: number;
+  REFILL_TO: number;
 }
 
 export interface ZodiacModule {

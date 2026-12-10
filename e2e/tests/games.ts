@@ -22,8 +22,8 @@ export const GAMES: SmokeGame[] = [
   { dir: 'casino', name: '카지노', query: '' },
   { dir: 'tank', name: '탱크', landscape: true, start: ['#ai','#start'] },
   { dir: 'running', name: '레이스', start: ['#run','#go'] },
-  { dir: 'volleyball', name: '배구', start: ['#ai','#start'] },
-  { dir: 'survival', name: '서바이벌', start: ['#go','#next','#start'] },
+  { dir: 'volleyball', name: '배구', start: ['#ai','#start','[data-go]'] },
+  { dir: 'survival', name: '서바이벌', start: ['#go','#next'] },
   { dir: 'defense', name: '디펜스', start: ['#go','button.region >> nth=0','text=1-1 들판 어귀','#start'] },
   { dir: 'village', name: '마을', start: ['text=짓기'] },
   { dir: 'charge', name: '돌격대', start: ['#go','text=쥐의 들판'] },
@@ -32,7 +32,7 @@ export const GAMES: SmokeGame[] = [
   { dir: 'tower', name: '의탑', start: ['#next','#next','#next','#next','#go'] },
   { dir: 'card', name: '카드배틀', start: ['#new'] },
   { dir: 'pang', name: '팡팡', start: ['button.stage.next','button.btn.primary:has-text(\'시작\')'] },
-  { dir: 'ace', name: '에이스', start: ['button.mode.arcade','#goBtn'] },
+  { dir: 'ace', name: '에이스', start: ['button.mode.arcade','#goBtn','#coachGo'] },
   { dir: 'block', name: '블록', start: ['#startBtn'] },
   { dir: 'swipe', name: '스와이프', start: ['#startBtn', '#hOk'] },
   { dir: 'fruit', name: '과일', start: ['#startBtn'] },
@@ -57,5 +57,5 @@ export const GAMES: SmokeGame[] = [
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면
-  { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', 'svg.board'] },
+  { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', '#coachGo', 'svg.board'] },
 ];

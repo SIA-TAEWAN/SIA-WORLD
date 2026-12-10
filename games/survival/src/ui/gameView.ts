@@ -41,6 +41,27 @@ const STICK_DEAD = 0.05;
 /** 레벨업 창이 뜬 직후 이만큼(ms)은 카드 클릭을 받지 않는다 (조이스틱을 잡으려던 탭이 카드 선택이 되지 않게) */
 const LEVELUP_GUARD_MS = 300;
 
+/**
+ * 첫 판 안내 (첫 3분 검토 2026-12-10): 움직이는 법을 모르는 채 가만히 서 있다가 지는 일이 없게, 판 아래쪽에 짧게 알려 준다.
+ * 실제로 HOWTO_MOVE_SEC 만큼 움직여 보면 사라지고 기기에 기억해 다음 판부터는 띄우지 않는다
+ */
+const HOWTO_KEY = 'siasurvival:howto';
+const HOWTO_MOVE_SEC = 1;
+function howtoSeen(): boolean {
+  try {
+    return localStorage.getItem(HOWTO_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+function markHowtoSeen() {
+  try {
+    localStorage.setItem(HOWTO_KEY, '1');
+  } catch {
+    /* 무시 */
+  }
+}
+
 /** 배속 선택을 기기에 기억한다 (다음 판도 같은 배속으로 시작) */
 const SPEED_KEY = 'siasurvival:speed';
 function loadSpeed(): Speed {
@@ -116,6 +137,10 @@ export function showGame(setup: GameSetup) {
   const s = run.state;
   /** 화면에 보이는 시계: 4분 모드는 4분에서 멈추고(최종 보스와 싸우는 동안), 무한 모드는 계속 올라간다 */
   const clockSec = () => Math.min(s.endless ? ENDLESS.maxSec : RUN_SEC, s.time);
+  /** 첫 판 안내를 띄우나 (움직여 본 적이 없는 기기에서만), 안내가 뜬 뒤 실제로 움직인 걸음 수 */
+  const showHowto = !howtoSeen();
+  let howtoMoved = 0;
+  let howtoT = 0;
   let game: Phaser.Game | null = null;
   let ro: ResizeObserver | null = null;
   let endTimer: ReturnType<typeof setTimeout> | null = null;
@@ -161,6 +186,7 @@ export function showGame(setup: GameSetup) {
     ${s.hell ? '<div class="hellmood"><div class="embers" id="embers"></div></div>' : ''}
     <div class="edge" id="edge"></div>
     <div class="cutin" id="cutin"></div>
+    ${showHowto ? '<div class="howto" id="howto" aria-live="polite"><span class="finger">👆</span><b>화면을 누른 채 끌면 움직여요</b><small>공격은 저절로 해요! 요괴를 피하고<br>💎 구슬을 주우면 레벨 업</small></div>' : ''}
     <div class="stick hidden" id="stick"><i></i></div>`,
     `game m-${s.map.id}${s.hell ? ' hell' : ''}`,
     'main',
@@ -198,6 +224,7 @@ export function showGame(setup: GameSetup) {
   );
   const $ = <T extends HTMLElement>(q: string) => root.querySelector(q) as T;
   const fieldEl = $('#field');
+  let howtoEl = root.querySelector('#howto') as HTMLElement | null;
   // 헬 모드: 화면 가장자리에서 불씨(위로)와 재(아래로)가 흩날린다. 가운데(내 캐릭터 둘레)는 비워 둔다
   const embers = root.querySelector('#embers');
   if (embers) {
@@ -657,7 +684,11 @@ export function showGame(setup: GameSetup) {
     });
     // 저장 답이 오기 전의 값 (답이 오면 프로필이 바뀐다)
     const endlessWasOpen = endlessOpen(state.profile, setup.map);
-    const result: GameResult = { ...summary, quit, setup, endlessWasOpen, saved };
+    const boss = activeBoss(s);
+    // 무한 모드에서 상한 (ENDLESS.maxSec) 까지 버틴 판은 진 판이 아니다
+    const survivedAll = s.endless && s.time >= ENDLESS.maxSec;
+    const lostTo: GameResult['lostTo'] = quit || survivedAll || s.phase !== 'over' ? undefined : boss ? { boss: BOSSES[boss.boss].name } : 'crowd';
+    const result: GameResult = { ...summary, quit, setup, endlessWasOpen, saved, lostTo };
     if (quit) return nav.result(result);
     endTimer = setTimeout(() => nav.result(result), 1900);
   }
@@ -783,6 +814,16 @@ export function showGame(setup: GameSetup) {
       if (s.phase === 'levelup' && !levelDim) showLevelUp();
       else if (s.phase === 'over') onOver();
       else if (s.phase === 'clear') onClear();
+    }
+    // 첫 판 안내: 움직인 동안의 판 시간을 모아(1초) 다 되면 사라지고 다시 띄우지 않는다 (프레임 수는 기기마다 달라 판 시간으로 센다)
+    if (howtoEl && (run.input.mx || run.input.my)) howtoMoved += Math.max(0, s.time - howtoT);
+    howtoT = s.time;
+    if (howtoEl && howtoMoved >= HOWTO_MOVE_SEC) {
+      const h = howtoEl;
+      howtoEl = null;
+      markHowtoSeen();
+      h.classList.add('gone');
+      setTimeout(() => h.remove(), 450);
     }
     const sec = Math.floor(clockSec());
     if (sec !== shown.sec) {

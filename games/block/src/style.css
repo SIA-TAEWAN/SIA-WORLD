@@ -50,6 +50,17 @@ button{font:inherit;color:inherit}
 .bestbox.beat{background:linear-gradient(var(--primary-light),var(--primary));animation:beat 1s ease-in-out infinite}
 @keyframes beat{50%{transform:scale(1.06)}}
 .boardwrap{padding:7px;border-radius:20px;background:var(--panel);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
+/* 첫 판 안내 말풍선 (src/ui/tip.ts, 한 번 보면 끝). 판 위에 떠 있고 터치는 그대로 지나간다 */
+.boardwrap{position:relative}
+.tip{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:var(--panel-strong);border:3px solid var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);padding:8px 14px;font-size:18px;line-height:1.3;text-align:center;pointer-events:none;z-index:2;animation:tipin .22s ease-out}
+@keyframes tipin{from{transform:translateX(-50%) scale(.85);opacity:0}}
+.tip b{font-weight:normal;color:var(--primary-deep)}
+.tip.dim{opacity:.2}
+.tip.drag{bottom:14px}
+.tip.line{top:14px}
+.tip .hand{display:inline-block;margin-left:6px;animation:tiphand 1s ease-in-out infinite}
+@keyframes tiphand{50%{transform:translateY(5px)}}
+@media (prefers-reduced-motion:reduce){.tip,.tip .hand{animation:none}}
 #board{display:block;width:100%;border-radius:12px;background:var(--board);touch-action:none}
 #tray{display:block;width:100%;margin-top:10px;touch-action:none;cursor:grab}
 #drag{position:fixed;left:0;top:0;pointer-events:none;z-index:8}

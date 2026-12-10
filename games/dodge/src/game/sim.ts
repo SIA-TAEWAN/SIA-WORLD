@@ -146,7 +146,20 @@ export interface MatchSetup {
   cutin?: 'full' | 'short' | 'off';
   /** 한 판 길이 (틱, 기본 3분) */
   ticks?: number;
+  /** 혼자 하는 판의 도움 (리그 · 연습만, 대전은 없음) — `Assist` */
+  assist?: Assist;
 }
+
+/**
+ * 혼자 하는 판의 사람 도움 (첫 3분 검토 2026-12-10, `npm run novice`):
+ *  - fetch: 사람이 1초 넘게 아무것도 안 누르는 동안 공이 우리 구역에 떨어져 있으면 그 선수를 AI 가 주우러 간다
+ *    (같은 편 AI 는 사람이 줍게 비켜 있어서, 줍는 줄 모르면 경기가 몇 분이고 멈춰 있었다)
+ *  - catchK: 내가 조종하는 선수의 받기 여유 배수 (리그 쉬움 첫 두 팀만 1 보다 크다)
+ *  - minT: 사람이 없는 팀(AI)이 던진 공이 날아오는 가장 짧은 틱 (리그 쉬움 첫 두 팀만 0 보다 크다)
+ */
+export interface Assist { fetch: boolean; catchK: number; minT: number }
+/** 사람이 이만큼(1초) 아무것도 안 누르면 떨어진 공을 대신 주우러 간다 */
+export const IDLE_FETCH = 60;
 
 export interface AiMem {
   poss: number;
@@ -193,6 +206,10 @@ export interface Match {
   overT: number;
   /** 팀마다 외야 선수가 이미 내야로 들어갔나 (한 번만) */
   sub: [boolean, boolean];
+  /** 혼자 하는 판의 도움 (없으면 null — 대전) */
+  assist: Assist | null;
+  /** 팀마다 사람이 아무것도 안 누른 틱 */
+  idle: [number, number];
 }
 
 export type SimEvent =
@@ -294,6 +311,7 @@ export function createMatch(setup: MatchSetup): Match {
     ctrl: [1, 5], human: setup.human, skill: [setup.teams[0].skill, setup.teams[1].skill],
     traits: [setup.teams[0].trait ?? 'none', setup.teams[1].trait ?? 'none'], names: [setup.teams[0].name, setup.teams[1].name],
     flightId: 0, ai: p.map(emptyMem), over: null, overT: 0, sub: [false, false],
+    assist: setup.assist ?? null, idle: [0, 0],
   };
   // 첫 공: 씨앗으로 정한 팀의 가운데 내야 선수
   const first = nextRand(m.rng) < 0.5 ? 1 : 5;
@@ -391,7 +409,17 @@ export function step(m: Match, pads: [Pad | null, Pad | null]): SimEvent[] {
   }
   chooseCtrl(m);
   const input: Pad[] = m.p.map((q) => {
-    if (m.human[q.team] && m.ctrl[q.team] === q.i) return pads[q.team] ?? NO_PAD;
+    if (m.human[q.team] && m.ctrl[q.team] === q.i) {
+      const pad = pads[q.team] ?? NO_PAD;
+      const busy = pad.dx !== 0 || pad.dy !== 0 || pad.throw || pad.pass || pad.catch || pad.jump || pad.run || pad.act;
+      m.idle[q.team] = busy ? 0 : m.idle[q.team] + 1;
+      // 도움: 가만히 있는 사이 공이 우리 구역에 떨어져 있으면 AI 가 대신 주우러 간다 (aiPad 의 fetcher)
+      if (m.assist?.fetch && m.idle[q.team] >= IDLE_FETCH && m.ball.mode === 'loose') {
+        const a = areaOf(m.ball.x, m.ball.y);
+        if (a.team === q.team && a.out === (q.slot === 3)) return aiPad(m, q);
+      }
+      return pad;
+    }
     return aiPad(m, q);
   });
   tickPlayers(m, input, ev, false);
@@ -579,6 +607,8 @@ function tickPlayers(m: Match, input: Pad[], ev: SimEvent[], ending: boolean) {
       if (incoming && q.slot < 3) {
         if (q.catchT === 0 && q.catchCd === 0) {
           q.catchT = windowFor(q, f);
+          // 도움(리그 쉬움 첫 두 팀): 내가 조종하는 선수는 받기 여유가 더 길다
+          if (steered && m.assist && m.assist.catchK > 1) q.catchT = Math.round(q.catchT * m.assist.catchK);
           // 받을 때는 공 쪽을 본다
           q.face = b.x >= q.x ? 1 : -1;
         }
@@ -708,6 +738,8 @@ function doThrow(m: Match, q: Player, pad: Pad, ev: SimEvent[]) {
   if (kind === 'skip' || kind === 'crawl' || kind === 'spiral' || kind === 'kink2' || kind === 'curve' || kind === 'split') T *= 1.15;
   if (kind === 'stop' || kind === 'ricochet' || kind === 'grow') T *= 1.25;
   if (kind === 'boomerang' || kind === 'meteor') T *= 1.5;
+  // 도움(리그 쉬움 첫 두 팀): 상대(AI 팀) 공은 적어도 minT 틱 날아온다 — 가까이서 던져도 받기 · 피하기를 볼 틈
+  if (m.assist && m.assist.minT > 0 && !m.human[q.team]) T = Math.max(T, m.assist.minT);
   const lane = kind === 'decoy' ? Math.floor(nextRand(m.rng) * 3) - 1 : 0; // split: 진짜 공은 가운데 (0)
   m.flightId++;
   const b = m.ball;

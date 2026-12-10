@@ -10,6 +10,7 @@
     "test": "vitest run",
     "rounds": "node scripts/roundgen.ts",
     "bot": "node scripts/bot-run.ts",
+    "novice": "node scripts/novice-run.ts",
     "pgcheck": "node scripts/pg-check.ts",
     "diagcheck": "node scripts/diag/pg-diag-check.ts"
   },

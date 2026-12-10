@@ -6,7 +6,7 @@
  * 연결이 3초 넘게 끊기면 멈추고 30초 기다린다. 그래도 안 오면 남은 사람의 승리.
  */
 import { CHARS, TICK_HZ, playerDef } from '../game/data.ts';
-import { NO_PAD, createMatch, leftOf, step, type Match, type MatchSetup, type Pad, type SimEvent } from '../game/sim.ts';
+import { IDLE_FETCH, NO_PAD, areaOf, createMatch, leftOf, step, type Match, type MatchSetup, type Pad, type SimEvent } from '../game/sim.ts';
 import { Input } from './input.ts';
 import { Scene, preloadTeams } from './scene.ts';
 import { yokaiUrl } from '../assets.ts';
@@ -40,7 +40,20 @@ export interface PlayOpts {
   quitText: string;
   /** 필살 컷인을 그리지 않는다 (대전 손님이 컷인을 껐을 때 — 멈추는 시간은 방장 설정 그대로) */
   hideCut?: boolean;
+  /** 처음 하는 사람 안내 (혼자 하는 판): 줍기 · 던지기 · 받기를 각각 COACH_TIMES 번 해 보면 끝나고 onCoached 를 부른다 */
+  coach?: boolean;
+  onCoached?(): void;
 }
+
+/** 안내 하나를 끝내려면 해 봐야 하는 횟수 */
+const COACH_TIMES = 2;
+/** 처음 하는 사람 안내 (그 상황일 때만 화면 위쪽에 한 줄) */
+const COACH = {
+  kick: '▼ 표시가 내 선수예요 · 왼쪽 조이스틱으로 움직여요',
+  walk: '공까지 걸어가면 주워요 (조이스틱)',
+  throw: '큰 [던지기] 버튼 → 가까운 상대에게 던져요',
+  catch: '공이 와요! 닿기 직전에 큰 [받기] 버튼',
+} as const;
 
 const $ = (id: string) => document.getElementById(id)!;
 const TICK_MS = 1000 / TICK_HZ;
@@ -81,6 +94,9 @@ export class MatchView {
   private ip: { at: number; p: number[][]; b: number[]; key: string } | null = null;
   /** 화면이 숨겨진 때 (대전: 30초 넘게 비웠다 돌아오면 내가 진 것) */
   private hiddenAt = 0;
+  /** 처음 하는 사람 안내: 해 본 횟수 (줍기 · 던지기 · 받기). null = 안내 없음 */
+  private coached: { walk: number; throw: number; catch: number } | null = null;
+  private coachText = '';
 
   constructor(private o: PlayOpts) {
     this.m = createMatch(o.setup);
@@ -92,6 +108,8 @@ export class MatchView {
     this.scene.hideCut = !!o.hideCut;
     this.input = new Input($('play'));
     this.input.vibrate = o.vibrate;
+    if (o.coach && o.mode === 'solo') this.coached = { walk: 0, throw: 0, catch: 0 };
+    this.paintCoach('');
     document.body.classList.add('in-game');
     $('play').classList.remove('hidden');
     $('pauseBtn').textContent = o.mode === 'solo' ? '⏸' : '🏳️';
@@ -207,6 +225,44 @@ export class MatchView {
       const act = document.getElementById('cAct');
       if (act) act.textContent = label;
     }
+    if (this.coached) {
+      const c = this.coached;
+      // 공이 우리 내야에 떨어져 있다 (내가 주울 공)
+      const area = areaOf(m.ball.x, m.ball.y);
+      const loose = m.ball.mode === 'loose' && area.team === this.o.mySide && !area.out;
+      let tip = '';
+      if (m.kick > 0) tip = COACH.kick;
+      else if (holding && c.throw < COACH_TIMES) tip = COACH.throw;
+      else if (incoming && f && f.target === my?.i && c.catch < COACH_TIMES) tip = COACH.catch;
+      else if (loose && c.walk < COACH_TIMES) tip = COACH.walk;
+      this.paintCoach(tip);
+    }
+  }
+
+  /** 처음 하는 사람 안내 한 줄 + 그때 누를 버튼 반짝 */
+  private paintCoach(tip: string) {
+    if (tip === this.coachText) return;
+    this.coachText = tip;
+    const el = $('coach');
+    if (tip) setText(el, tip);
+    el.classList.toggle('on', !!tip);
+    document.getElementById('cAct')?.classList.toggle('hintme', tip === COACH.throw || tip === COACH.catch);
+    document.getElementById('cStick')?.classList.toggle('hintme', tip === COACH.walk || tip === COACH.kick);
+  }
+
+  /** 안내: 내가 실제로 한 것을 센다 (step 전 상태 + 누른 버튼, step 이 낸 사건) */
+  private countCoach(before: { holding: boolean; incoming: boolean }, mine: Pad, ev: SimEvent[]) {
+    const c = this.coached;
+    if (!c) return;
+    if (before.holding && (mine.act || mine.throw)) c.throw++;
+    if (before.incoming && (mine.act || mine.catch)) c.catch++;
+    const me = this.m.ctrl[this.o.mySide];
+    if (ev.some((e) => e.k === 'pickup' && e.p === me) && this.m.idle[this.o.mySide] < IDLE_FETCH) c.walk++;
+    if (c.walk >= COACH_TIMES && c.throw >= COACH_TIMES && c.catch >= COACH_TIMES) {
+      this.coached = null;
+      this.paintCoach('');
+      this.o.onCoached?.();
+    }
   }
 
   // ---------------------------------------------------------------- 돌리기
@@ -298,7 +354,15 @@ export class MatchView {
     const mine = this.input.take(this.scene.mirror);
     let ev: SimEvent[];
     if (this.o.mode === 'solo') {
-      ev = step(this.m, this.o.mySide === 0 ? [mine, null] : [null, mine]);
+      const m = this.m;
+      const my = m.p[m.ctrl[this.o.mySide]];
+      const f = m.ball.fly;
+      const before = {
+        holding: m.ball.mode === 'held' && m.ball.owner === my?.i,
+        incoming: m.ball.mode === 'fly' && !!f && m.ball.live && f.team !== this.o.mySide && f.target === my?.i,
+      };
+      ev = step(m, this.o.mySide === 0 ? [mine, null] : [null, mine]);
+      this.countCoach(before, mine, ev);
     } else {
       // 방장 = 팀 0, 상대 = 팀 1
       const remote = this.remotePad;
@@ -458,6 +522,7 @@ export class MatchView {
     this.offs.forEach((f) => f());
     this.offs = [];
     this.input.destroy();
+    this.paintCoach('');
     $('pauseOv').classList.add('hidden');
     $('play').classList.add('hidden');
     document.body.classList.remove('in-game');

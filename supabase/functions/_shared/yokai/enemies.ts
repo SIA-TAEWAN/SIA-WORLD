@@ -152,12 +152,12 @@ export interface BossDef {
 }
 
 export const BOSSES: Record<string, BossDef> = {
+  // 1맵(연습 맵) 보스: 규칙 5 에서 체력 20 → 12 · 쉬는 틱 70 → 90 · 꼬마 도깨비 부르기 뺌 (서툰 사람 봇이 1맵 보스에서 많이 쓰러짐, 다른 맵에는 안 나옴)
   dokkaebi: {
-    id: 'dokkaebi', name: '큰 도깨비', hp: 20, hw: 34, h: 96, speed: 256, rest: 70, score: 5000,
+    id: 'dokkaebi', name: '큰 도깨비', hp: 12, hw: 34, h: 96, speed: 256, rest: 90, score: 5000,
     patterns: [
       { kind: 'leap', warn: 46 },
       { kind: 'shoot', warn: 40, n: 3, spread: 2, speed: 768, r: 10 },
-      { kind: 'summon', warn: 40, foe: 'imp' },
     ],
   },
   dueoksini: {

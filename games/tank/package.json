@@ -12,6 +12,7 @@
     "balance": "node --import tsx tools/balance.ts",
     "balance:par": "node --import tsx tools/balance-par.ts",
     "duel": "node --import tsx tools/ai-duel.ts",
+    "novice": "node --import tsx tools/novice.ts",
     "pgcheck": "node --import tsx scripts/pg-check.ts"
   },
   "dependencies": {

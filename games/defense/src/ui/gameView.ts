@@ -222,6 +222,9 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
   // ---------- 고른 것: armed = 놓으려고 고른 캐릭터(카드), sel = 고른 배치 칸 ----------
   let armed = -1;
   let sel = -1;
+  /** 처음 하는 사람 안내 (아래 coachTick): 1지역 스테이지에서만 */
+  const COACH_WAIT = 5;
+  const coach = { on: !s.endless && !setup.daily && s.stage.region === 1, mode: '' as '' | 'place' | 'up', since: -1, leaked: false };
   let hoverSlot = -1;
   let hoverCard = -1;
   const blocked = () => ended || run.paused || run.over || !!stage.querySelector('.dim');
@@ -266,8 +269,36 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
           ? '여기에 놓을 캐릭터를 골라요'
           : armed >= 0
             ? `${TOWERS[armed].nick}: 놓을 칸을 눌러요`
-            : '';
+            : onTower
+              ? '' // 놓은 캐릭터를 골라 아래 판이 열려 있을 때는 '더 놓아요' 안내가 판과 어긋난다
+              : coach.mode === 'place'
+              ? '✨ 기운이 남았어요! 빈 칸에 더 놓아요'
+              : coach.mode === 'up'
+                ? '놓은 캐릭터를 눌러 강화해요'
+                : '';
+    el.cards.classList.toggle('nudge', coach.mode === 'place' && sel < 0 && armed < 0);
     if (onTower) paintPanel();
+  }
+
+  // ---------- 처음 하는 사람 안내 (1지역만) ----------
+  // 첫 판에서 하나만 놓고 [시작]을 누른 뒤 기다리기만 하면 2분 안에 진다 (서툰 사람 봇: 1-1 클리어 0/40).
+  // 판 중에도 놓고 강화해야 한다는 것을 모르는 사람에게: 기운이 남은 채 COACH_WAIT 초가 지나거나 요괴가 마을에 들어가면
+  // 안내 글로 알리고 놓을 수 있는 카드를 통통 튀게 한다. 놓을 칸이 없으면 강화를 알린다. 고른 것이 있을 때는 그 안내가 먼저.
+  function coachTick() {
+    if (!coach.on) return;
+    let mode: typeof coach.mode = '';
+    if (s.phase === 'play') {
+      const cheap = Math.min(...s.squad.map((c) => s.cost[c]));
+      const canPut = s.energy >= cheap && s.towers.some((t) => t.char < 0 && t.off <= 0) && placeRoom(s);
+      const canUp = !canPut && s.towers.some((t, i) => t.char >= 0 && (upgradeCost(s, i) ?? Infinity) <= s.energy) && cmdRoom(s);
+      if (canPut || canUp) {
+        if (coach.since < 0) coach.since = s.time;
+        if (coach.leaked || s.time - coach.since >= COACH_WAIT) mode = canPut ? 'place' : 'up';
+      } else coach.since = -1;
+    }
+    if (mode === coach.mode) return;
+    coach.mode = mode;
+    refresh();
   }
 
   /** 아래 패널: 고른 캐릭터의 단계·수치와 [강화] [되팔기] */
@@ -687,6 +718,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
         sfx('survHurt');
         flashEdge('hurt');
         scene()?.burst('leak');
+        coach.leaked = true;
         // 보스가 지나갔으면 (남은 보스가 없을 때) 메인 곡으로 돌아간다
         if (e.b >= 0 && st.phase === 'play' && !bossAlive(st)) music.play('main');
         break;
@@ -841,6 +873,7 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
         el.bossFill.style.width = `${hp / 2}%`;
       }
     }
+    coachTick();
   }
 
   // ---------- Phaser: 캔버스는 화면 크기 × 기기 픽셀 배율, 장면 좌표는 가로 720 기준 ----------

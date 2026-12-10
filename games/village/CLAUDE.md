@@ -27,6 +27,12 @@ Run inside `games/village` (`npm run dev` · `npm test` · `npm run build` as ev
 - 정원 순서: `seen` = 기기 시계 + 지난번에 잰 서버 시계 차이 (`clockOffset`, localStorage `siavillage:clockOffset`), 같은 계정 탭은 가장 이른 것.
 - 불러오기: 장면 `refresh()` 는 create 전이면 돌아감, Phaser 를 띄운 뒤 60초(`BOOT_WAIT_MS`) 안에 장면이 안 되면 '다시 시도', 미리 받기가 15초를 넘기면 남은 요청을 끊음.
 
+## 첫 3분 검토 (2026-12-10, 화면만)
+
+- 새 마을 첫 15분을 규칙 그대로 흉내 내 보니 (목표만 따라가는 사람, 5초마다 한 번) 레벨 2 ≈ 1분 10초, 레벨 3 ≈ 4분, 장터까지 7분 반 동안 자원이 모자라 멈추는 때는 없었다 (목표 보상이 다음 건물 값을 늘 넘는다). 규칙 · 수치는 그대로.
+- 목표 줄을 눌러도(아직 못 했을 때) 같은 문구를 토스트로 한 번 더 보여 주기만 했다 → `goalHint` (`src/game/goal-hint.ts`, 규칙을 읽기만, `tests/goal-hint.test.ts`)가 갈 곳 + 한 줄 도움말을 정한다: 짓기 목표 = 짓기 목록을 열고 그 건물 줄(`.b-row[data-type]`)을 가운데로 · `.hot` 으로 빛나게, 업그레이드 · 가공 · 팔기 = 그 건물 판, 부탁 = 부탁 판, 배치 · 이사 = 주민 판, 수확 = 방울을 누르라는 말. 짓는 중이면 기다리라고만.
+- 처음 빨간 배지를 보고 부탁 셋(쌀 110 · 88 · 66 — 새 마을은 모두 같은 부탁)을 먼저 들어주면, 레벨 2의 '주민의 부탁을 들어주세요' 목표에 왔을 때 세 칸이 모두 20분(`REQ.wait_done`) 쉬는 중이라 목표가 그동안 멈춘다 (규칙상 그 목표는 시작된 뒤의 부탁만 센다). 규칙은 두고, 목표 줄에 `⏳ n분 뒤` (`askWait`)와 누르면 남은 시간 · 그동안 할 일을 보여 준다.
+
 ## 주민 그림 (Walker)
 
 - `VillageScene` walkers use the shared side-view sheet `shared/images/side/<id>.png` (`zodiacSide` in `src/net/world.ts`, loaded at runtime as Phaser spritesheet `side-<id>`, 192px cells, faces right, feet y=186 → origin `186/192`; scale `WALK_H / 168`, snake `/ 151`, rooster stays small). `poseWalker` picks the cell: walking = run1–4 every `WALK_FRAME_MS` 145 ms (flip when going left) · rest = idle · resting at a workplace spot (`workX`, facing the building) = attack ↔ idle every 0.9 s · `scene.cheer(id?)` = jumpUp → jumpDown hop 0.7 s (request thanks, move-in welcome, affinity up, praising a visited village = all its residents; a cheer for a resident not yet on screen waits in `cheerSoon`). Movement is `src/scenes/walk.ts` (`stepWalk`: turn toward the target a little each frame (2.6 rad/s, faster when close) so paths curve, speed up / slow down near the target and in sharp turns; `faceLeft`: flip only when moving sideways enough; tested in `tests/walk.test.ts`). If the sheet fails to load (or has fewer than 10 cells) the walker falls back to the old `zodiac/full/<id>.png` image moved in code (hop + tilt). Looks only — no rules / SQL. Details in `ASSETS.md` §5.

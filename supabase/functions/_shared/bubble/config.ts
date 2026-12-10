@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 6; // 6: 중력 6 → 8 (점프 높이는 그대로), 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
+export const BUBBLE_RULES = 7; // 7: 1지역(라운드 1~8)은 쓰러져도 목숨 그대로 (FREE_LIFE_ROUNDS), 6: 중력 6 → 8 (점프 높이는 그대로), 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -123,6 +123,17 @@ export const foodValue = (n: number) => SCORE.food[Math.min(Math.max(n, 1), 7)];
 /** 목숨 (한 사람당 시작 2개. 둘이 하기에서도 나눠 주지 않는다) */
 export const LIVES = 2;
 export const MAX_LIVES = 9;
+/**
+ * 연습 라운드 (규칙 7, 2026-12-10 첫 3분 검토): 이 라운드까지(1지역 = 라운드 1~8, 전체의 앞 8 %)는 쓰러져도 목숨이 줄지 않는다.
+ * 목숨 두 개로는 처음 하는 사람이 30초 안에 끝났다 (games/bubble/scripts/novice-run.ts: 초보 봇 40판 중 1지역 클리어 0, 5라운드 1).
+ */
+export const FREE_LIFE_ROUNDS = 8;
+export const freeLife = (round: number) => round <= FREE_LIFE_ROUNDS;
+/**
+ * 쓰러지면 목숨을 잃는가: 연습 라운드라도 저승사자(서둘러)에게 잡히면 잃는다 — 1지역에 요괴 하나를 남겨 두고
+ * 거품을 주워 점수를 끝없이 쌓지 못하게 (2026-12-10 전체검사, 같은 규칙 7)
+ */
+export const losesLife = (round: number, byReaper: boolean) => byReaper || !freeLife(round);
 
 /** 아이템이 나오는 조건 (사람마다 센 수) */
 export const ITEM_AT = {

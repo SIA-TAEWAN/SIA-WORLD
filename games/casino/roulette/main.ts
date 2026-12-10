@@ -523,7 +523,7 @@ function betControls(t: Ctx, el: HTMLElement) {
           .map((s, i) => `<button type="button" class="btn small ${s ? 'has' : ''}" data-ps="${i}" ${dis} title="${s ? `자주 쓰는 배치 ${i + 1} (${s.length}칸 · ${t.fmt(s.reduce((a, b) => a + b.units, 0) * base)}칩)` : `빈 칸 ${i + 1}`}">★${i + 1}</button>`)
           .join('')}<button type="button" class="btn small ${saving ? 'sel' : ''}" id="rl-save" aria-pressed="${saving}" ${dis || (local.length ? '' : 'disabled')} title="지금 배치를 ★ 칸에 저장">저장</button></span>
       </div>
-      ${saving ? '<p class="rl-tip">저장할 ★ 칸을 누르세요</p>' : ''}
+      ${saving ? '<p class="rl-tip">저장할 ★ 칸을 누르세요</p>' : !local.length ? '<p class="rl-tip">띠·계절·음양 칸을 눌러 칩을 놓고 <b>베팅 확정</b>을 누르세요</p>' : ''}
       ${
         leaders.length
           ? `<div class="row rl-follow"><span>따라 걸기</span>${leaders
@@ -534,7 +534,7 @@ function betControls(t: Ctx, el: HTMLElement) {
       <div class="row rl-end">
         <button class="btn" id="rl-undo" ${dis || (undoLog.length ? '' : 'disabled')} title="방금 한 것 하나 되돌리기" aria-label="되돌리기">↩<span> 되돌리기</span></button>
         <button class="btn" id="rl-clear" ${dis || (local.length ? '' : 'disabled')}>취소</button>
-        <button class="btn big primary" id="rl-go" ${dis}>${local.length ? '베팅 확정' : '이번엔 안 걸기'}</button>
+        <button class="btn big ${local.length ? 'primary' : ''}" id="rl-go" ${dis}>${local.length ? '베팅 확정' : '이번엔 안 걸기'}</button>
       </div>`;
     el.querySelectorAll<HTMLButtonElement>('[data-u]').forEach((b) =>
       b.addEventListener('click', () => {

@@ -4,7 +4,7 @@
  */
 import {
   BOSS, ECON, FOE, HERO, HERO_IDS, MAX_HERO_LEVEL, MAX_UPGRADE, REGIONS, STAGE, STAGES, LEVEL_PCT, UPGRADE_KEYS, levelCost, tierOf,
-  type AiLevel, type MatchConfig, type Side, type SiegeResult,
+  type AiLevel, type Input, type MatchConfig, type Side, type SiegeResult,
 } from '../rules.ts';
 import { ApiError, LOCAL_FLAGS, rejectText, type PvpFinish, type SiegeApi, type SoloFinish } from '../net/api.ts';
 import { enterLandscape, type SoundModule } from '../net/world.ts';
@@ -410,6 +410,7 @@ export function startApp(o: AppOpts) {
       return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
     };
     $('resCastles').innerHTML = bar(me, '내 성', 'cme') + bar(opp, oppName, 'cfoe') + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
+    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai') : '';
     $('resMissions').innerHTML = '';
     $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
     // 활약상
@@ -425,6 +426,8 @@ export function startApp(o: AppOpts) {
     // 버튼
     const next = ctx.kind === 'solo' && won ? STAGES[STAGE[ctx.stage].index + 1] : null;
     $('resNext').classList.add('hidden');
+    $('resNext').classList.remove('primary');
+    $('resAgain').classList.add('primary');
     $('resNext').dataset.stage = next?.id ?? '';
     $('resAgain').textContent = ctx.kind === 'pvp' ? '⚔️ 재대결' : '다시하기 ▶';
     $('resMain').textContent = ctx.kind === 'pvp' ? '대기실로' : '🏠 메인으로';
@@ -436,6 +439,29 @@ export function startApp(o: AppOpts) {
     void confirmPop('새 판본이 나왔어요', '새로고침하면 바뀐 규칙으로 할 수 있어요.', '🔄 새로고침', '나중에').then((ok) => ok && location.reload());
   }
   const score = (s: { dmgUnits: number; dmgCastle: number; kills: number }) => s.dmgUnits + s.dmgCastle * 2 + s.kills * 30;
+
+  /**
+   * 졌을 때: 왜 졌는지 한 줄 + 다음에 해 볼 것 하나.
+   * 서툰 사람 봇(아무 카드나 2~4초마다)으로 2-1 승률: 그대로 23 % · 단지 2번 키우면 70 % · + 천둥 북 83 % · 레벨 3 은 27 %
+   * → 단지 → 북 → 자주 부르기 → 레벨 순서로 권한다.
+   */
+  function loseTip(r: SiegeResult, me: Side, inputs: readonly Input[], ai = false): string {
+    const mine = inputs.filter((i) => i[1] === me);
+    const n = (k: string) => mine.filter((i) => i[2] === k).length;
+    const why = r.quitBy === me ? '그만두어서 졌어요' : r.castle[me][0] <= 0 ? (ai ? '상대가 내 성을 무너뜨렸어요' : '요괴가 내 성을 무너뜨렸어요') : '시간이 다 돼서, 성 체력이 더 많이 남은 쪽이 이겼어요';
+    // AI 연습은 영웅 레벨이 적용되지 않으므로 레벨 대신 덱을 권한다
+    const last = ai
+      ? '💡 상대 영웅에 강한 영웅으로 <b>덱</b>을 바꿔 봐요'
+      : '💡 <b>🧑 영웅</b> 메뉴에서 엽전으로 레벨을 올리면 더 세져요';
+    const tip = n('jar') === 0
+      ? '💡 기운이 남으면 <b>단지</b>를 키워요 — 기운이 더 빨리, 더 많이 차서 영웅을 더 자주 불러요'
+      : n('drum') === 0
+        ? '💡 <b>천둥 북</b>이 차면 눌러요 — 내 성 앞 요괴를 한꺼번에 날려요'
+        : n('summon') < 12
+          ? '💡 기운이 찰 때마다 바로 <b>영웅</b>을 불러요'
+          : last;
+    return `<span class="why">${why}</span><span class="tip">${tip}</span>`;
+  }
 
   function fillSoloReward(end: BattleEnd, fin: SoloFinish | null) {
     const el = $('resReward');
@@ -458,7 +484,13 @@ export function startApp(o: AppOpts) {
     showResultMissions(fin.missions);
     if (fin.unlocked) sfx('survChest');
     const nx = $('resNext');
-    if (end.result.winner === 0 && nx.dataset.stage && !stageLock(st, nx.dataset.stage)) nx.classList.remove('hidden');
+    if (end.result.winner === 0 && nx.dataset.stage && !stageLock(st, nx.dataset.stage)) {
+      // 이겼으면 '다음 판'이 큰 버튼 (다시하기는 옆의 보통 버튼)
+      nx.classList.remove('hidden');
+      nx.classList.add('primary');
+      $('resAgain').classList.remove('primary');
+      $('resAgain').textContent = '다시하기';
+    }
   }
 
   function fillPvpReward(fin: PvpFinish | null, me?: Side, mine?: number) {

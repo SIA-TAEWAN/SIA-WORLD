@@ -41,6 +41,7 @@ button{font:inherit;color:inherit}
 .fruit img{width:28px;height:28px;object-fit:contain}
 .howto{max-width:340px;margin:4px auto 0;background:rgba(255,248,232,.85);border:2px dashed var(--primary-deep);border-radius:14px;padding:8px 12px;font-size:14px;color:var(--ink-soft)}
 .howto p{margin:2px 0}
+.howto.first{margin:0 auto 12px;font-size:15px;color:var(--ink)}
 /* game */
 .hud{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;margin-bottom:8px}
 .iconbtn{width:48px;height:48px;padding:0;display:grid;place-items:center;font-size:22px}
@@ -56,15 +57,30 @@ button{font:inherit;color:inherit}
 .nextbox small{display:block;font-size:12px;color:var(--ink-soft)}
 #nextCv{display:block;width:34px;height:34px;margin:0 auto}
 #playArea{touch-action:none;cursor:pointer}
-.boardwrap{padding:7px;border-radius:20px;background:var(--box-frame);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),inset 0 2px 0 rgba(255,255,255,.35)}
+.boardwrap{position:relative;padding:7px;border-radius:20px;background:var(--box-frame);border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink),inset 0 2px 0 rgba(255,255,255,.35)}
 #board{display:block;width:100%;border-radius:10px;touch-action:none}
 #ring{display:block;width:100%;margin-top:10px;touch-action:none}
+#ring.hint{animation:ringhint .8s ease-in-out 4}
+@keyframes ringhint{50%{transform:scale(1.06)}}
+/* 첫 판 안내 말풍선 (src/ui/app.ts coach) — 상자 위에 떠 있고 터치는 통과한다 */
+.coach{position:absolute;left:50%;top:34%;transform:translateX(-50%);width:max-content;max-width:86%;pointer-events:none;background:var(--panel);border:3px solid var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink);padding:8px 14px;font-size:17px;line-height:1.35;text-align:center;color:var(--ink);animation:coachpop .22s ease-out}
+.coach b{font-weight:normal;color:var(--primary-deep)}
+/* 경고는 상자 아래쪽에 — 점선(높이의 약 20%) 바로 밑에 뜨면 점선에 걸친 과일을 가린다 */
+.coach.warn{top:auto;bottom:6%;padding:4px 12px;font-size:15px;background:var(--panel-strong);border-color:var(--lose);color:var(--lose)}
+.coach .hand{display:block;font-size:30px;line-height:1;margin-bottom:2px;animation:hand 1.6s ease-in-out infinite}
+@keyframes hand{0%,100%{transform:translateX(-26px)}50%{transform:translateX(26px)}}
+@media (prefers-reduced-motion:reduce){.coach,.coach .hand,#ring.hint{animation:none}}
+.pop .why{font-size:14px;color:var(--ink-soft);margin:2px 0 0}
+.pop .goal{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px;font-size:16px;color:var(--ink);margin-top:6px}
+.pop .goal .fruit img{width:26px;height:26px}
+.pop .goal b{font-weight:normal;color:var(--primary-deep)}
 #game{margin:0 auto}
 #sab{position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 /* popups */
 .overlay{position:fixed;inset:0;background:var(--dim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
 .pop{width:100%;max-width:360px;max-height:calc(100dvh - 32px);overflow:auto;padding:18px 18px 20px;text-align:center;animation:pop .22s ease-out}
 @keyframes pop{from{transform:scale(.85);opacity:0}}
+@keyframes coachpop{from{transform:translateX(-50%) scale(.85);opacity:0}}
 .pop h3{margin:0;font-weight:normal;font-size:32px;line-height:1.15;color:var(--primary);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
 .pop .info{font-size:16px;margin:8px 0}
 .pop .info b{font-weight:normal;color:var(--primary-deep)}

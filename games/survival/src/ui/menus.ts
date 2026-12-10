@@ -39,6 +39,11 @@ const endlessLocked = (id: string) => LOCKS_ON && !endlessOpen(state.profile, id
 const hellLocked = (id: string) => LOCKS_ON && !hellOpen(state.profile, id);
 /** 이 맵에서 그 모드를 시작할 수 있나 */
 const modeLocked = (mode: RunMode, id: string) => (mode === 'endless' ? endlessLocked(id) : mode === 'hell' ? hellLocked(id) : false);
+/**
+ * 맵 고르기 화면에서 고를 것이 없나 (열린 맵이 첫 맵 하나뿐이고 그 맵의 헬·무한 모드도 잠김 = 처음 온 사람).
+ * 그러면 캐릭터 고르기에서 바로 출전한다 (첫 3분 검토 2026-12-10: 처음 들어와 판을 시작하기까지의 화면을 줄인다)
+ */
+const nothingToPick = () => MAPS.filter((m) => m.ready && !mapLocked(m.id)).length === 1 && !mapLocked(MAPS[0].id) && endlessLocked(MAPS[0].id) && hellLocked(MAPS[0].id);
 
 // ───────────────────────── 메인 ─────────────────────────
 
@@ -192,13 +197,15 @@ export function showCharSelect() {
       return;
     }
     next.disabled = locked && (price === null || state.profile.coins < price);
-    next.textContent = !locked ? '맵 고르기 ▶' : price !== null ? `🪙 ${price.toLocaleString()}닢으로 풀기` : `🔒 ${c.unlock.text}`;
+    next.textContent = !locked ? (nothingToPick() ? `${MAPS[0].name}으로 출전 ▶` : '맵 고르기 ▶') : price !== null ? `🪙 ${price.toLocaleString()}닢으로 풀기` : `🔒 ${c.unlock.text}`;
   };
   paint();
   // 판 저장 답이 늦게 오면 엽전·해금 표시를 새로 그린다
   const off = watchProfile(paint);
   // 고양이가 잠겨 있으면 구매 조건 진행을 서버에서 읽어 온다 (다 읽으면 setProfile → paint)
   if (CHARACTERS.some((x) => siaChar(x.id) && charLocked(x.id))) void refreshProgress();
+  // 맵 고르기 없이 바로 출전할 수 있으니 판 화면 코드를 미리 받아 둔다
+  void loadEngine();
   root.querySelector('#chars')!.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('.char') as HTMLElement | null;
     if (!b) return;
@@ -264,6 +271,11 @@ export function showCharSelect() {
     }
     sfx('click');
     saveChar(pick);
+    if (nothingToPick()) {
+      // 고를 맵·모드가 없다: 첫 맵 4분 모드로 바로 시작 (맵 고르기 화면의 시작 버튼과 같은 일)
+      state.map = MAPS[0].id;
+      return nav.game({ char: pick, map: MAPS[0].id, mode: 'normal' });
+    }
     nav.maps();
   });
 }

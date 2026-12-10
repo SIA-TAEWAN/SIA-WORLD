@@ -4,7 +4,7 @@
  * 그리기는 scene.ts, 목숨 · 시간 · 점수 · 보스 체력은 DOM(#hud).
  */
 import {
-  BOSSES, IN_ATTACK, IN_DOWN, IN_JUMP, IN_LEFT, IN_RIGHT, IN_UP, LOG_CAP, LogWriter, TICKS_PER_SEC, TIME_WARN, VIEW_H, VIEW_W, decodeLog, quit, step,
+  BOSSES, IN_ATTACK, IN_DOWN, IN_JUMP, IN_LEFT, IN_RIGHT, IN_UP, LOG_CAP, LogWriter, MODE, TICKS_PER_SEC, TIME_WARN, VIEW_H, VIEW_W, decodeLog, quit, step,
   type Run, type YokaiEvent,
 } from '../rules.ts';
 import { Scene, type ViewBox } from './scene.ts';
@@ -30,6 +30,16 @@ export const fmtTime = (ticks: number) => {
   const sec = Math.ceil(ticks / TICKS_PER_SEC);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 };
+/** 첫 판 안내 문장 (틱 = 판 시작부터) */
+const GUIDE: readonly (readonly [number, string])[] = [
+  [20, '공격 버튼을 누르고 있으면 계속 쏴요'],
+  [240, '◀ ▶ 로 걸어서 오른쪽 끝 문까지 가요'],
+  [480, '점프는 꾹 누르면 높이, 톡 누르면 낮게'],
+  [720, '요괴에 닿으면 쓰러져요 — 멀리서 먼저 쏴요!'],
+];
+const GUIDE_KEY = 'siayokai:guide';
+const guideSeen = () => { try { return !!localStorage.getItem(GUIDE_KEY); } catch { return true; } };
+const markGuide = () => { try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* 저장 못 함 */ } };
 const HEART = '<svg viewBox="0 0 20 18"><path d="M10 17 2.5 9.6A4.6 4.6 0 0 1 10 3.4a4.6 4.6 0 0 1 7.5 6.2Z"/></svg>';
 
 export class Play {
@@ -58,6 +68,8 @@ export class Play {
   private off: (() => void)[] = [];
   private hudKey = '';
   private bossOn = false;
+  /** 첫 판 안내 (1맵, 이 기기에서 한 번): [틱, 말] — 하나씩 보여 주고 다 보이면 GUIDE_KEY 에 적는다 */
+  private guide: [number, string][] = [];
 
   constructor(run: Run, hooks: PlayHooks) {
     this.run = run;
@@ -69,6 +81,7 @@ export class Play {
     this.resize();
     this.hud();
     this.banner(`${run.world.def.id}. ${run.world.def.name}`, '');
+    if (run.world.def.id === 1 && !guideSeen()) this.guide = GUIDE.map(g => [g[0], g[1]]);
   }
 
   // ---------------------------------------------------------------- 크기
@@ -300,6 +313,10 @@ export class Play {
       step(this.run, bits, ev);
       for (const e of ev) this.onEvent(e);
       this.hooks.onStep?.(this.log.ticks);
+      if (this.guide.length && this.run.s.t >= this.guide[0][0] && this.run.s.mode !== MODE.dead) {
+        this.tip(this.guide.shift()![1], 3600);
+        if (!this.guide.length) markGuide();
+      }
     }
     if (this.run.s.result && !this.ended) {
       this.ended = true;
@@ -338,7 +355,7 @@ export class Play {
       case 'untransform': h.sfx('yokaiTransform', { rate: 1.3 }); break;
       case 'die': {
         h.sfx('yokaiDie'); vibe([40, 60, 80]);
-        const why: Record<string, string> = { time: '시간이 다 됐어요', pit: '떨어졌어요', spike: '가시!', water: '물에 빠졌어요', lava: '용암!' };
+        const why: Record<string, string> = { hit: '요괴에 맞았어요', time: '시간이 다 됐어요', pit: '떨어졌어요', spike: '가시에 찔렸어요', water: '물에 빠졌어요', lava: '용암!' };
         this.banner(why[e.why] ?? '앗!', 'bad', 1100);
         break;
       }

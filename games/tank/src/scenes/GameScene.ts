@@ -968,6 +968,11 @@ export class GameScene extends Phaser.Scene {
     sfx.turn();
     this.cameras.main.pan(t.x, this.focusY(t.y, 0.7), 600, 'Sine.easeInOut');
     this.ai = null;
+    // 첫 판 안내: 이 기기에서 처음 두 발까지만 (조작법 → 빗나갔을 때 고치는 법), 백발백중은 빼고
+    // 한 기기 2인 (사람 탱크 둘 이상, 온라인 아님) 은 'retry' (지난번 힘) 를 뺀다 — 2P 첫 차례에 1P 이야기가 된다
+    const hotseat = !this.cfg.net && this.match.tanks.filter((x) => !x.ai).length > 1;
+    const kind = ctrl === 'human' && !this.match.practice ? coachKind() : null;
+    this.hud.coach(hotseat && kind === 'retry' ? null : kind);
     if (ctrl === 'human') this.phase = 'aim';
     else if (ctrl === 'ai') this.startAi();
     else {
@@ -1444,11 +1449,20 @@ export class GameScene extends Phaser.Scene {
     if (this.charging) {
       this.power = Math.min(this.limitOf(t), this.power + 52 * dt);
       if (!c.fire) {
+        this.coachShot(this.power);
         const input = this.turnInput(this.power);
         this.sendTurn(input);
         this.fire(input);
       }
     }
+  }
+
+  /** 내가 손으로 쏜 한 발: 첫 판 안내를 한 단계 넘기고, 톡 건드려 힘 없이 쏜 발이면 꾹 누르라고 알려 준다 */
+  private coachShot(power: number) {
+    this.hud.coach(null);
+    if (this.match.practice) return;
+    coachSeen();
+    if (power < 12) this.hud.toast('발사 버튼을 더 오래 꾹 눌러야 멀리 날아가요');
   }
 
   private turnInput(power: number): TurnInput {
@@ -2011,5 +2025,28 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(40);
     this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1300, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
+  }
+}
+
+/** 첫 판 안내를 이 기기에서 몇 발째 봤나 (0 = 조작법, 1 = 고치는 법, 2 이상 = 안 띄움) */
+const COACH_KEY = 'siatank:coach';
+function coachCount(): number {
+  try {
+    return Number(localStorage.getItem(COACH_KEY)) || 0;
+  } catch {
+    return 2;
+  }
+}
+function coachKind(): 'fire' | 'retry' | null {
+  const n = coachCount();
+  return n === 0 ? 'fire' : n === 1 ? 'retry' : null;
+}
+function coachSeen() {
+  const n = coachCount();
+  if (n >= 2) return;
+  try {
+    localStorage.setItem(COACH_KEY, String(n + 1));
+  } catch {
+    /* 무시 */
   }
 }

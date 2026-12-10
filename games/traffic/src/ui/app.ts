@@ -263,6 +263,8 @@ export function startApp(opts: AppOpts) {
     $('pendingNote').classList.toggle('hidden', !info.pending);
     $('pendingNote').textContent = `깬 판 ${info.pending}개를 아직 보내지 못했어요. 나중에 다시 보낼게요`;
     $('adminBtn').classList.toggle('hidden', !info.isAdmin);
+    // 관리자가 아니면 그 줄 전체를 숨긴다 (빈 줄이 여백 12px 을 차지해 홈이 조금 스크롤됐다)
+    $('adminRow').classList.toggle('hidden', !info.isAdmin);
     renderLeague();
     renderHomeMissions($('homeMissions'), mis.today(), misText);
     drawLogo($<HTMLCanvasElement>('logoArt'), T0);

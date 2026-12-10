@@ -4,6 +4,9 @@
  *   - 나 자신 · 관리자는 빠짐, 7일 지난 일은 빠짐
  *   - 종류마다 한 줄 (업적 · 판 · 최고 기록 · 상금 · 오늘 많이 한 게임), 내 기록보다 높으면 b
  *   - 한 사람은 3줄까지, 새것부터
+ * 20261210091739_feed_reactions.sql (소식 반응):
+ *   - 누르기 · 같은 이모지 = 취소 · 다른 이모지 = 바꿈, lobby_feed 의 개수 · 내 반응, 기존 줄은 그대로
+ *   - 내 소식 · 잘못된 열쇠 · 이모지는 막힘, 하루 100번, 받은 사람 알림은 한 번만, 14일 정리
  *
  *   node --experimental-strip-types scripts/pg-feed.ts <pg 폴더> [마이그레이션 폴더]
  */
@@ -114,6 +117,68 @@ ok(rows.filter((r) => r.n === 'aaa').length === 3, '한 사람은 3줄까지');
 ok(find('stage', 'traffic', 'aaa')?.v === 30 && find('stage', 'traffic', 'aaa')?.b === false, '트래픽 30판 (stage - 1) · 내 기록이 없으면 b 는 false');
 ok((await feed(me, 1)).length === 1, 'p_limit');
 ok((await feed(a)).some((r) => r.n === 'me' && r.k === 'stage'), '다른 사람에게는 내 소식이 보인다');
+
+// ---- 반응 (20261210091739_feed_reactions.sql) ----
+const strip = (rs: Row[]) => rs.map(({ k, g, n, v, at, b, more }) => ({ k, g, n, v, at, b, more }));
+const before = strip(rows);
+const react = (uid: string, r: Row, e: string) => as(uid, 'select public.feed_react($1, $2, $3, $4, $5) r', [r.u, r.k, r.g, r.r, e]);
+const reactErr = (uid: string, r: Row, e: string) => err(uid, 'select public.feed_react($1, $2, $3, $4, $5) r', [r.u, r.k, r.g, r.r, e]);
+const notices = (uid: string): Promise<Row[]> => as(uid, 'select public.feed_reaction_notices() r');
+
+ok(rows.every((r) => typeof r.u === 'string' && typeof r.r === 'string' && r.mine === null && Object.keys(r.x).length === 0), '줄마다 열쇠(u · r) · 빈 반응');
+const lineA = find('stage', 'traffic', 'aaa')!;
+const achB = rows.find((r) => r.k === 'ach' && r.n === 'bbb')!;
+ok(lineA.r === '30' && achB.r === '', '열쇠: 판 = 판 수(30), 업적 = 빈 글자');
+ok((await err(null, 'select public.feed_react($1, $2, $3, $4, $5) r', [a, 'stage', 'pang', '12', 'clap'], 'anon')).includes('permission denied'), 'anon 은 반응 못 함');
+ok((await err(me, 'select r.* from public.feed_reactions r')).includes('permission denied'), '표는 직접 못 읽음');
+
+let res = await react(me, lineA, 'clap');
+ok(res.mine === 'clap' && res.x.clap === 1, '누르면 내 반응 + 개수 1');
+res = await react(b, lineA, 'clap');
+ok(res.mine === 'clap' && res.x.clap === 2, '다른 사람도 같은 줄에 → 2');
+res = await react(me, lineA, 'heart');
+ok(res.mine === 'heart' && res.x.clap === 1 && res.x.heart === 1, '다른 이모지면 바꿈');
+res = await react(me, lineA, 'heart');
+ok(res.mine === null && res.x.clap === 1 && !res.x.heart, '같은 이모지를 다시 누르면 취소');
+await react(me, lineA, 'fire');
+await react(me, achB, 'wow');
+
+rows = await feed(me);
+ok(JSON.stringify(strip(rows)) === JSON.stringify(before), '반응이 생겨도 기존 줄 내용 · 순서 그대로');
+ok(find('stage', 'traffic', 'aaa')?.mine === 'fire' && find('stage', 'traffic', 'aaa')?.x.fire === 1 && find('stage', 'traffic', 'aaa')?.x.clap === 1, 'lobby_feed 에 개수 · 내 반응');
+const fromB = (await feed(b)).find((r) => r.k === 'stage' && r.g === 'traffic' && r.n === 'aaa');
+ok(fromB?.mine === 'clap' && fromB?.x.fire === 1, '다른 사람에게는 그 사람의 반응');
+
+// 자기 소식 · 잘못된 열쇠 · 이모지
+const mine = (await feed(a)).find((r) => r.n === 'me' && r.k === 'stage')!;
+ok((await reactErr(me, mine, 'clap')).includes('own feed'), '내 소식에는 반응 못 함');
+ok((await reactErr(a, mine, 'thumbs')).includes('bad emoji'), '네 이모지만');
+ok((await reactErr(a, { ...mine, r: 'abc' }, 'clap')).includes('bad key'), '판 수가 아닌 열쇠');
+ok((await reactErr(a, { ...mine, k: 'zzz' }, 'clap')).includes('bad key'), '모르는 종류');
+ok((await reactErr(a, { ...mine, u: boss }, 'clap')).includes('bad key'), '관리자 소식은 없음');
+ok((await reactErr(a, { k: 'hot', g: 'traffic', u: b, r: '2020-01-01' }, 'clap')).includes('bad key'), '오래된 날짜');
+ok((await reactErr(a, { k: 'hot', g: 'traffic', u: b, r: '2026-13-45' }, 'clap')).includes('bad key'), '없는 날짜');
+
+// 알림: 사람 · 이모지로 묶어 한 번만
+const nA = await notices(a);
+console.log(JSON.stringify(nA));
+ok(nA.length === 2 && nA.some((r) => r.n === 'me' && r.e === 'fire' && r.c === 1) && nA.some((r) => r.n === 'bbb' && r.e === 'clap' && r.c === 1), '받은 사람 알림: me 🔥 · bbb 👏');
+ok((await notices(a)).length === 0, '알림은 한 번만');
+ok((await notices(b)).some((r) => r.n === 'me' && r.e === 'wow'), 'bbb 는 업적에 😮');
+ok((await err(null, 'select public.feed_reaction_notices() r', [], 'anon')).includes('permission denied'), 'anon 은 알림 못 읽음');
+await react(me, lineA, 'clap');
+ok((await notices(a)).some((r) => r.n === 'me' && r.e === 'clap'), '바꾸면 다시 알림');
+
+// 하루 100번
+await db.query(`update public.feed_react_days set n = 99 where user_id = $1`, [b]);
+ok((await react(b, lineA, 'clap')).mine === null, '99번째까지는 됨 (100번째 누름)');
+ok((await reactErr(b, lineA, 'clap')).includes('react limit'), '하루 100번 넘으면 막힘');
+
+// 정리: 14일 지난 반응은 지움
+await db.query(`update public.feed_reactions set created_at = now() - interval '15 days' where user_id = $1 and k = 'ach'`, [me]);
+await db.query('select public._feed_react_cleanup()');
+ok(Number(await one(`select count(*) r from public.feed_reactions where k = 'ach'`)) === 0 && Number(await one('select count(*) r from public.feed_reactions')) > 0, '14일 지난 반응만 지움');
+ok(Number(await one(`select count(*) r from cron.jobs where name = 'sia-feed-react-cleanup'`)) === 1, '정리 cron');
 
 console.log(`\n${checks - fails}/${checks} 통과`);
 process.exit(fails ? 1 : 0);

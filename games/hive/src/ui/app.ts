@@ -40,6 +40,16 @@ const FAIL_TEXT: Record<string, string> = {
   stuck: '움직일 수 있는 친구가 없어요',
   time: '정해진 턴 안에 요괴를 다 물리치지 못했어요',
 };
+/** 실패 창의 다음 판 요령 (왜 졌는지 → 무엇을 바꿀지) */
+const FAIL_HOW: Record<string, string> = {
+  wiped: '💡 빨간 칸(!)은 요괴가 바로 되뺏는 칸이에요. 미끼로 내줄 때만 들어가요',
+  stuck: '💡 친구 옆에 빈 칸을 남겨 두면 갇히지 않아요',
+  time: '💡 요괴는 베일 자리엔 오지 않아요. 친구 하나를 미끼로 내주면 다가와요',
+};
+/** 💡 힌트 버튼이 보이는 판 (1장: 처음 배우는 판들. 풀이기가 바로 푸는 작은 판이라 기다림 없음) */
+const HINT_UPTO = 10;
+/** 요괴가 처음 친구를 뺏을 때 '미끼' 요령을 알려 주는 판 */
+const BAIT_UPTO = 5;
 
 interface SoundModule {
   play(name: string, o?: { volume?: number; rate?: number; delay?: number }): void;
@@ -155,7 +165,12 @@ export function startApp(opts: AppOpts) {
   /** 풀이기 (bot.ts) 는 &solve=1 (개발용) 일 때만 따로 불러온다 — 첫 화면 번들에서 뺀다 */
   let autoMove: ((st: HiveState) => Move | null) | null = null;
   let autoAt = 0;
-  if (opts.solve) void import('../bot.ts').then(m => { autoMove = m.nextMove; });
+  let botMod: Promise<typeof import('../bot.ts')> | null = null;
+  const loadBot = () => (botMod ??= import('../bot.ts'));
+  if (opts.solve) void loadBot().then(m => { autoMove = m.nextMove; });
+  /** 💡 힌트가 가리키는 칸 (-1 = 없음) · 이 판에서 미끼 요령을 보였나 */
+  let hintTo = -1;
+  let baitShown = false;
 
   // ---------- 판 크기 ----------
   const cv = $<HTMLCanvasElement>('board'), bx = cv.getContext('2d')!;
@@ -287,8 +302,12 @@ export function startApp(opts: AppOpts) {
     const can = phase === 'play' && !busy;
     $('undoBtn').toggleAttribute('disabled', !past.length || !can);
     $('restartBtn').toggleAttribute('disabled', !moves.length || !can);
+    $('hintBtn').classList.toggle('hidden', !hintOn());
+    $('hintBtn').toggleAttribute('disabled', !can);
   }
   const count = (cells: readonly number[], f: (c: number) => boolean) => { let n = 0; for (const c of cells) if (f(c)) n++; return n; };
+  /** 💡 힌트: 앞 판들(1장)의 보통 판만 (리그 판은 11판부터라 늘 빠진다) */
+  const hintOn = () => !!run && !run.league && stage <= HINT_UPTO;
   function leagueClock() {
     const ms = Math.max(0, (leagueStop ?? Date.now()) - leagueAt);
     const sec = Math.floor(ms / 1000);
@@ -362,6 +381,7 @@ export function startApp(opts: AppOpts) {
     preload(stage);
     G0 = parseLevel(lv.rows, lv.maxTurns);
     G = G0; moves = []; past = []; undos = 0;
+    baitShown = false; $('hintBtn').classList.remove('nudge'); $('undoBtn').classList.remove('nudge');
     boss = bossOf(stage) ? G0.cells.findIndex(c => c === FOE) : -1;
     let resumed = false, stale = false;
     if (keepsMoves(r)) {
@@ -388,7 +408,8 @@ export function startApp(opts: AppOpts) {
     const tips: string[] = [];
     if (!r.test || r.league) {
       if (stage === 1) tips.push('👆 친구를 눌러 요괴 옆으로 한 칸!', '친구 둘레의 요괴가 모두 내 편이 돼요');
-      if (stage === 2) tips.push('요괴도 한 칸 움직여요. 빨간 칸은 위험해요');
+      // 2판은 미끼(빨간 칸으로 가서 일부러 내주기)로만 풀린다 — '빨간 칸 = 피하기'만 알려 주면 턴이 다 된다
+      if (stage === 2) tips.push('👹 요괴도 한 칸 와서 옆 친구를 뺏어요 (빨간 칸)', '일부러 내주면 요괴가 다가와요. 그때 다시 베어요!');
       if (stage === FIRST_ROCK) tips.push('🪨 바위 칸에는 아무도 못 들어가요');
       if (stage === FIRST_TOTEM) tips.push('🗿 돌장승은 움직이지 않는 요괴예요. 옆으로 가면 내 편!');
       if (stage === FIRST_WISP) tips.push('🔥 도깨비불은 위험해도 늘 다가와요');
@@ -423,7 +444,7 @@ export function startApp(opts: AppOpts) {
     view = G.cells.slice();
     faces = new Map(); foeLeft = new Map();
     glows.clear(); hits.clear(); attackUntil.clear(); slashes = []; pops = [];
-    mover = null; sel = -1; targets = [];
+    mover = null; sel = -1; targets = []; hintTo = -1;
   }
   function showPause() {
     if (phase !== 'play') return;
@@ -476,7 +497,7 @@ export function startApp(opts: AppOpts) {
     const ev = r.events;
     const bossBefore = boss;
     boss = bossAfter(boss, ev);
-    busy = true; sel = -1; targets = [];
+    busy = true; sel = -1; targets = []; hintTo = -1;
     fx.drop('chapter'); // 판 이름 글자가 이번 턴 글자와 겹치지 않게
     if (run && keepsMoves(run)) saveResume(lsStore, resumeWho(run), stage, logOf(moves), run.run);
     hideTip(stage === 1 || stage === 2);
@@ -557,7 +578,11 @@ export function startApp(opts: AppOpts) {
       busy = false;
       hud();
       if (G.status === 'lost') onLost();
-      else if (G.maxTurns - G.turn === 3) toast('⏰ 해가 지기까지 3턴 남았어요', 2200);
+      else if (fm?.took.length && stage <= BAIT_UPTO && !baitShown) {
+        // 처음 뺏긴 순간이 '미끼' 요령을 배우는 때: 요괴가 내 편 옆으로 왔다
+        baitShown = true;
+        toast('앗, 뺏겼어요! 요괴가 가까이 왔으니 옆으로 가서 다시 베어요', 3600);
+      } else if (G.maxTurns - G.turn === 3) toast('⏰ 해가 지기까지 3턴 남았어요', 2200);
     });
     hud();
   }
@@ -576,6 +601,7 @@ export function startApp(opts: AppOpts) {
     moves.pop();
     G = p.st; boss = p.boss;
     undos++;
+    $('undoBtn').classList.remove('nudge');
     snapVisual();
     phase = 'play';
     sfx('boxUndo'); vibe(6);
@@ -600,6 +626,7 @@ export function startApp(opts: AppOpts) {
     }
     restartArmAt = 0;
     G = G0; moves = []; past = [];
+    $('undoBtn').classList.remove('nudge');
     boss = bossOf(stage) ? G0.cells.findIndex(c => c === FOE) : -1;
     snapVisual();
     phase = 'play';
@@ -612,11 +639,14 @@ export function startApp(opts: AppOpts) {
     phase = 'lost';
     sfx('trafficFail'); vibe([60, 40, 60]);
     const reason = G.reason ?? 'wiped';
+    // 앞 판에서 지면 💡 힌트 버튼을 눈에 띄게 (누르면 꺼진다)
+    if (hintOn()) $('hintBtn').classList.add('nudge');
     later(0.5, () => {
       if (phase !== 'lost') return;
       popup(`<h3>${FAIL_TITLE[reason]}</h3>
         <div class="info">${FAIL_TEXT[reason]}</div>
         <div class="info">${fmt(stage)}판 · ${G!.turn}턴</div>
+        <div class="failhow">${FAIL_HOW[reason]}${hintOn() ? '<br/>다시 하기 뒤 막히면 아래 💡 힌트를 눌러 보세요' : ''}</div>
         <div class="col">
           <button class="btn primary" id="fRetry">다시 하기</button>
           <button class="btn" id="fUndo">↩️ 되돌리기 한 번</button>
@@ -752,7 +782,7 @@ export function startApp(opts: AppOpts) {
   // ---------- 고르기 · 옮기기 ----------
   function select(i: number) {
     if (!G) return;
-    sel = i;
+    sel = i; hintTo = -1;
     targets = [];
     for (let d = 0; d < 6; d++) {
       const m = { from: i, dir: d };
@@ -811,6 +841,29 @@ export function startApp(opts: AppOpts) {
     if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); doRestart(); }
   });
 
+  /** 💡 힌트: 지금 상태에서 남은 턴 안에 깨는 풀이의 다음 수를 보여 준다 (친구를 골라 두고 갈 칸을 반짝) */
+  let hinting = false;
+  async function showHint() {
+    if (!canInput() || !G || !hintOn() || hinting) return;
+    $('hintBtn').classList.remove('nudge');
+    hinting = true;
+    const st = G;
+    let m: Move | null = null;
+    try { const b = await loadBot(); m = b.solveAny(st)?.moves[0] ?? null; } catch { m = null; }
+    hinting = false;
+    if (G !== st || !canInput()) return;
+    if (!m) {
+      toast(past.length ? '이대로는 깰 수 없어요. ↩️ 되돌리기로 돌아가 보세요' : '힌트를 찾지 못했어요', 2600);
+      if (past.length) $('undoBtn').classList.add('nudge');
+      return;
+    }
+    select(m.from);
+    hintTo = neighbor(st.geo, m.from, m.dir);
+    const t = targets.find(x => x.to === hintTo);
+    sfx('tick');
+    toast(t?.danger ? '💡 반짝이는 칸으로! 빨간 칸이지만 미끼가 돼요' : '💡 반짝이는 칸으로 옮겨 보세요', 2400);
+  }
+  $('hintBtn').addEventListener('click', () => void showHint());
   $('pauseBtn').addEventListener('click', () => { sfx('click'); showPause(); });
   $('undoBtn').addEventListener('click', () => doUndo());
   $('restartBtn').addEventListener('click', () => doRestart());
@@ -826,8 +879,10 @@ export function startApp(opts: AppOpts) {
         <p>⚔️ 옮긴 친구 <b>둘레의 요괴가 모두</b> 내 편이 돼요. 한 번에 여럿을 노려 보세요!</p>
         <p>👹 그다음 요괴 하나가 한 칸 움직여, 그 둘레의 내 편을 뺏어 가요.</p>
         <p>🟢 초록 칸은 안전, 🔴 빨간 칸은 요괴가 바로 되뺏는 칸이에요. 작은 숫자는 그 칸에서 벨 요괴 수예요.</p>
+        <p>🎣 요괴는 베일 자리엔 오지 않아요. 친구 하나를 빨간 칸에 미끼로 내주면 요괴가 다가오고, 그 옆으로 가서 다시 벨 수 있어요.</p>
         <p>🏁 요괴를 모두 내 편으로 만들면 깨요. 내 편이 다 넘어가거나, 움직일 친구가 없거나, 턴이 다 되면 실패예요.</p>
         <p>🪨 바위엔 못 들어가요 · 🗿 돌장승은 움직이지 않아요 · 🔥 도깨비불은 늘 다가와요</p>
+        <p>💡 ${HINT_UPTO}판까지는 힌트 버튼이 다음 수를 알려 줘요.</p>
         <p>↩️ 되돌리기는 내 수와 요괴 수를 함께 되돌려요. ⌨️ PC: Z 되돌리기, R 처음부터, Esc 멈춤</p>
         <p>📜 판은 1판부터 차례로 이어져요. 깬 판은 다시 할 수 없고, 못 깬 판은 다음에 그 판부터 해요.</p>
       </div>
@@ -891,6 +946,12 @@ export function startApp(opts: AppOpts) {
         if (t.danger) {
           x.fillStyle = WHITE; x.font = `${Math.round(R * 0.7)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
           x.fillText('!', cx, cy + R * 0.05);
+        }
+        if (t.to === hintTo) {
+          // 💡 힌트 칸: 금빛 고리가 숨 쉬듯 커졌다 작아진다
+          const pulse = 0.92 + 0.12 * Math.sin(T * 7);
+          x.lineWidth = Math.max(3, R * 0.16); x.strokeStyle = GOLD_LIGHT;
+          hexPathAt(x, cx, cy, R * pulse); x.stroke();
         }
         if (t.take > 0) {
           const bx2 = cx + R * 0.48, by = cy - R * 0.48, br = Math.max(7, R * 0.3);

@@ -24,9 +24,11 @@ const HINT_KEY = 'sia-bj-hint';
 let hintOn: boolean | null = null;
 function hinting(): boolean {
   if (hintOn === null) {
-    hintOn = false;
+    // 처음 온 사람(이 기기에서 스위치를 한 번도 안 건드림)은 켜 둔다: 무엇을 누를지 모르는 첫 판에 '추천'이 보이게 (첫 3분 검토 2026-12-10)
+    hintOn = true;
     try {
-      hintOn = localStorage.getItem(HINT_KEY) === '1';
+      const v = localStorage.getItem(HINT_KEY);
+      if (v !== null) hintOn = v === '1';
     } catch {
       /* 기억하지 못해도 스위치는 쓴다 */
     }
@@ -545,8 +547,10 @@ function playControls(t: Ctx, el: HTMLElement) {
     // 기본 전략 힌트 (켰을 때만): 엔진의 기본 전략표가 고르는 행동의 버튼에 '추천' 꼬리표
     const hand = mine?.hands[p.turn.hand ?? 0];
     const rec = hinting() && hand ? bjHint(hand.cards, p.dealer.cards[0], p.legal) : null;
+    // 노란 버튼: 힌트를 켰으면 추천 행동 (20에서도 히트가 노랗게 눈에 띄어 처음 온 사람이 누르지 않게), 껐으면 예전처럼 히트
+    const main = rec ?? 'hit';
     el.innerHTML = `<div class="row">${p.legal
-      .map((a) => `<button class="btn big ${a === 'hit' ? 'primary' : a === 'stand' ? 'alt' : ''} ${a === rec ? 'rec' : ''}" data-a="${a}" ${t.busy ? 'disabled' : ''}>${ACTION[a]}${a === rec ? '<em class="rec-tag">추천</em>' : ''}</button>`)
+      .map((a) => `<button class="btn big ${a === main ? 'primary' : a === 'stand' ? 'alt' : ''} ${a === rec ? 'rec' : ''}" data-a="${a}" ${t.busy ? 'disabled' : ''}>${ACTION[a]}${a === rec ? '<em class="rec-tag">추천</em>' : ''}</button>`)
       .join('')}</div>
       <div class="hd-help bj-help"><button type="button" class="btn small auto-sw ${hinting() ? 'on' : ''}" id="bj-hint" role="switch" aria-checked="${hinting()}" title="기본 전략표가 고르는 행동을 알려 줘요 (이긴다는 뜻은 아니에요)">전략 힌트<i></i></button>${rec ? `<b>기본 전략: ${ACTION[rec]}</b>` : ''}</div>
       <p class="msg">${(mine?.hands.length ?? 0) > 1 ? `${(p.turn.hand ?? 0) + 1}번째 핸드 · ` : ''}20초 안에 고르지 않으면 스탠드해요</p>`;
