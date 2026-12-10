@@ -765,8 +765,14 @@ const canPickHero = (id: string) => {
 /** 이 영웅의 연 숙련 단계 (0 = 기본) */
 const masteryOpen = (hero: string) => (LOCAL_MODE ? MASTERY_OPEN : Math.min(MASTERY_OPEN, ctx.state?.heroes[hero]?.mastery ?? 0));
 
+/** 처음 하는 사람에게 먼저 골라 두는 영웅 (= 연습 전투 영웅) */
+const FIRST_HERO = 'tiger';
+
 function showHeroes(mode: 'normal' | 'endless' = 'normal') {
-  let pick = HEROES.find((h) => canPickHero(h.id))!.id;
+  // 처음 하는 사람(아직 어느 영웅으로도 판 기록이 없음): 연습 전투에서 써 본 어흥이를 먼저 골라 둔다.
+  // 서툰 사람 봇(scripts/novice.ts) 1막 보스까지 간 비율: 찍찍이 6% · 어흥이 15% (첫 3분 검토 2026-12-10)
+  const fresh = LOCAL_MODE ? !resumeText('normal') : !!ctx.state && !Object.keys(ctx.state.heroes).length;
+  let pick = (fresh && canPickHero(FIRST_HERO) ? FIRST_HERO : HEROES.find((h) => canPickHero(h.id))!.id);
   let lv = masteryOpen(pick);
   if (!LOCAL_MODE && !ctx.state) void ctx.ready.then(() => ctx.view === 'heroes' && draw());
   const draw = () => {
@@ -1177,9 +1183,27 @@ function showMap() {
     'map-screen',
   );
   bindBar(s, showMap);
-  on(s, '.node.next', (el) => {
-    const r = send({ t: 'go', col: Number(el.dataset.col) });
+  const go = (col: number) => {
+    const r = send({ t: 'go', col });
     if (r?.ok) showRun();
+  };
+  on(s, '.node.next', (el) => {
+    const col = Number(el.dataset.col);
+    // 정예 칸: 처음 한 번은 무엇인지 알려 주고, 체력이 절반 아래면 한 번 더 묻는다 (첫 판 서툰 사람 봇이 1막에서 쓰러진 곳의 61%가 정예 — 첫 3분 검토)
+    const low = run.hp < run.maxHp * 0.5;
+    if (m.rows[run.row + 1][col].type !== 'elite' || (seenTips.has('node-elite') && !low)) return go(col);
+    seenTips.add('node-elite');
+    modal(
+      `<h3>${nodeIcon('elite', 'node-ic small')} 정예</h3>
+      <p class="center">이 지역 보스급 요괴(${m.elites.map((id) => esc(enemyDef(id).name)).join(' · ')} 중 하나)와 싸워요.<br>이기면 <b>부적</b>을 받아요.</p>
+      <p class="${low ? 'warn' : 'soft'} center">지금 체력 ❤ ${run.hp}/${run.maxHp}${low ? ' — 체력이 적어요! 쉼터(🔥)나 다른 길이 안전해요' : ' · 체력이 넉넉할 때 들어가요'}</p>
+      <div class="row2"><button class="btn" data-close>다른 칸 보기</button><button class="btn primary" id="enter">들어가기 ▶</button></div>`,
+      (mm, close) =>
+        on(mm, '#enter', () => {
+          close();
+          go(col);
+        }),
+    );
   });
   on(s, '.node:not(.next)', (el) => {
     const row = Number(el.dataset.row);
@@ -1571,15 +1595,19 @@ function showResult(step = 0) {
             : run.act === 4 && run.mode === 'normal'
               ? '3막까지 깬 기록은 남았어요 · 어둑시니는 다음에!'
               : '처음부터 다시 도전해요';
+  // 쓰러졌을 때: 누구에게 · 다음에 해 볼 것 한 줄, 같은 영웅으로 바로 다시 (오늘의 도전은 하루 첫 판만 기록이라 빼고)
+  const lostTo = !win && !run.practice ? defeatLine(run) : '';
+  const retry = !win && !run.practice && run.mode !== 'daily' && canPickHero(run.hero);
   const s = screen(`<div class="grow"></div>
     <div class="card big-panel center">
       ${!win && !run.practice && run.act === 4 ? artImg('finale-1', '', 'result-scene') : ''}
       <img class="result-hero${win ? '' : ' down'}" src="${heroImg(run.hero)}" alt="" onerror="this.remove()">
       <h2 class="${win ? 'win' : 'lose'}">${title}</h2>
       ${run.practice ? `<p>남은 체력 ${run.hp} / ${run.maxHp}</p>` : `<p>${where} · ${st.floors}칸 · 정예 ${st.elites} · 보스 ${st.bosses}</p><p class="soft">${hint}</p>`}
+      ${lostTo}
       ${!run.practice && ctx.runId ? '<p class="srv soft">기록을 보내는 중…</p>' : ''}
       ${run.practice ? '' : '<div class="mis-slot"></div>'}
-      <button class="btn primary big" id="again">처음 화면 ▶</button>
+      ${retry ? `<button class="btn primary big" id="retry">같은 영웅으로 다시 ▶</button><button class="btn" id="again">처음 화면</button>` : '<button class="btn primary big" id="again">처음 화면 ▶</button>'}
     </div>
     <div class="grow"></div>`, '', '', win ? 'win' : 'lose');
   on(s, '#again', () => {
@@ -1587,6 +1615,7 @@ function showResult(step = 0) {
     ctx.runId = null;
     showTitle();
   });
+  on(s, '#retry', () => void startRun(run.mode, run.hero, run.mode === 'normal' ? Math.min(run.mastery, masteryOpen(run.hero)) : 0));
   if (!run.practice && ctx.runId && ctx.lastResult) {
     const mastery = ctx.masteryBefore ?? run.mastery;
     void ctx.lastResult.then((r) => {
@@ -1598,6 +1627,25 @@ function showResult(step = 0) {
     s.querySelector('.srv')?.remove();
     if (!run.practice) resultMissions(s, LOCAL_MODE ? lastLocalMissions : null);
   }
+}
+
+/**
+ * 쓰러진 까닭 한 줄 + 다음에 해 볼 것 (첫 3분 검토 2026-12-10: 졌을 때 이유를 모르면 다시 하지 않는다).
+ * 보기만 — 규칙과 무관. 판이 쓰러진 전투(run.battle)가 없으면 빈 글.
+ */
+function defeatLine(run: RunState): string {
+  const b = run.battle;
+  if (!b) return '';
+  const names = [...new Set(b.foes.filter((f) => !f.minion).map((f) => enemyDef(f.id).name))];
+  const who = names.length ? names.join(' · ') : '요괴';
+  const kind = b.kind === 'boss' ? '막 보스 ' : b.kind === 'elite' ? '정예 ' : '';
+  const tip =
+    b.kind === 'elite'
+      ? '정예(👹)는 보스급이에요. 체력이 넉넉할 때 들어가고, 아니면 옆 길로 돌아가요.'
+      : b.kind === 'boss'
+        ? '보스 앞 쉼터(🔥)에서 체력을 채우고, 보상 카드 · 쉼터 강화로 덱을 키워 가요.'
+        : '요괴 머리 위 칼 숫자만큼 막기(파란 카드)로 막으면 덜 아파요. 체력이 적으면 쉼터(🔥)로.';
+  return `<p class="lost-to">${kind}<b>${esc(who)}</b>에게 ${b.turn}턴째에 쓰러졌어요</p><p class="soft lost-tip">💡 ${tip}</p>`;
 }
 
 /** 결과 화면의 🎯 오늘의 미션 (이번 판으로 깬 것 반짝 · 받은 코인). 결과가 없으면 오늘 진행 */

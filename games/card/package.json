@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run --testTimeout=60000",
     "bot": "vite-node scripts/bot-run.ts",
-    "json": "vite-node scripts/gen-json.ts"
+    "json": "vite-node scripts/gen-json.ts",
+    "novice": "vite-node scripts/novice.ts --"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
