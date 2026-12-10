@@ -52,12 +52,22 @@ export function showResult(r: GameResult) {
   const goals = (stars: number) => `${goal(stars >= 1, '클리어')}
          ${goal(stars >= 2, `생명 ${STAR2_LIVES} 이상 남기기`)}
          ${goal(stars >= 3, '생명을 하나도 잃지 않기')}`;
+  // 진 판: [다시하기]가 한 화면 안에 보이도록 오늘의 미션 카드를 버튼 아래로 내린다
+  const lostRun = !r.cleared && !r.endless;
+  // 실패한 까닭과 다음에 해 볼 것 (스스로 그만둔 판·끝없는 모드는 빼고)
+  const tip =
+    r.cleared || r.quit || r.endless
+      ? ''
+      : r.towers <= 3
+        ? `캐릭터를 ${r.towers}개만 놓았어요. 판 중에도 기운이 모이면 빈 칸에 더 놓고, 놓은 캐릭터를 눌러 강화해요`
+        : '요괴가 마을까지 왔어요. 놓은 캐릭터를 눌러 강화하거나, 🐭 캐릭터에서 레벨을 올려 봐요';
   const starIcons = (stars: number, animate: boolean) =>
     [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}"${animate ? ` style="animation-delay:${i * 0.25}s"` : ''}>★</i>`).join('');
   const root = screen(
     `<div class="result-card ${r.cleared || r.endless ? 'won' : 'lost'}">
        <h2>${daily ? '📅 ' : ''}${r.endless ? '♾️' : esc(st.id)} ${esc(st.name)}</h2>
        <div class="verdict">${title}</div>
+       ${tip ? `<p class="fail-tip">💡 ${esc(tip)}</p>` : ''}
        ${
          r.endless
            ? `<p class="soft center">까지 버텼어요 <i class="tag hidden" id="record">새 기록!</i></p>
@@ -80,13 +90,14 @@ export function showResult(r: GameResult) {
        ${featsHtml(r.feats)}
        <div class="unlocks" id="unlocks"></div>
        <p class="soft note" id="note">결과를 저장하는 중…</p>
-       <div id="missions"></div>
+       ${lostRun ? '' : '<div id="missions"></div>'}
      </div>
      <div class="actions">
        <button class="btn" id="home">${daily ? '오늘 순위' : '메인으로'}</button>
        <button class="btn" id="again">다시하기</button>
      </div>
      <button class="btn primary big" id="next">다음 스테이지 ▶</button>
+     ${lostRun ? '<div class="result-card mis-after hidden" id="missions"></div>' : ''}
      ${r.cleared ? '<div class="cheer" id="cheer"></div>' : ''}`,
     'result',
   );
@@ -126,7 +137,10 @@ export function showResult(r: GameResult) {
   // 🎯 오늘의 미션 (서버가 이 판을 셌으면 그 진행, 아니면 오늘 진행 그대로. 저장하지 못한 판은 숨긴다)
   void r.saved.then((s) => {
     const box = root.querySelector('#missions');
-    if (box && root.isConnected && typeof s === 'object') box.innerHTML = resultMissionsHtml(s.missions);
+    if (box && root.isConnected && typeof s === 'object') {
+      box.innerHTML = resultMissionsHtml(s.missions);
+      box.classList.toggle('hidden', !box.innerHTML.trim());
+    }
   });
   void r.saved.then((s) => {
     if (!root.isConnected) return;
