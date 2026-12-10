@@ -12,7 +12,8 @@
     "chapters": "node scripts/chapters-check.ts",
     "boss": "node scripts/boss-run.ts",
     "pgcheck": "node scripts/pg-check.ts",
-    "soak": "node scripts/soak.ts"
+    "soak": "node scripts/soak.ts",
+    "novice": "node scripts/novice-run.ts"
   },
   "dependencies": {
     "phaser": "3.90.0"

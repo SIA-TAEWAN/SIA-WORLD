@@ -266,7 +266,7 @@ export const BOSSES: Partial<Record<EnemyKind, BossDef>> = {
     kind: 'bigWisp', margin: 150, weakBackPct: 100,
     phases: [
       { fromPct: 100, moves: ['slam', 'charge'] },
-      { fromPct: 50, moves: ['slam', 'charge'], doubleCharge: true, summon: { e: 'wisp', n: 3, times: 2 } },
+      { fromPct: 50, moves: ['slam', 'charge'], doubleCharge: true, summon: { e: 'wisp', n: 3, times: 1 } },
     ],
     charge: { warn: 60, speed: 11, dmg: 16, gap: 60, dizzy: 0 },
     slam: { up: 20, warn: 60, gap: 90, radius: 120, dmg: 20 },
@@ -305,7 +305,7 @@ Object.assign(BOSSES, {
     kind: 'gumiho', margin: 150, weakBackPct: 120,
     phases: [
       { fromPct: 100, moves: ['blink', 'volley', 'charge'] },
-      { fromPct: 50, moves: ['blink', 'volley', 'charge', 'blink'], summon: { e: 'wisp', n: 3, times: 2 } },
+      { fromPct: 50, moves: ['blink', 'volley', 'charge', 'blink'], summon: { e: 'wisp', n: 3, times: 1 } },
       { fromPct: 25, moves: ['blink', 'volley', 'charge'], doubleCharge: true, pacePct: 75 },
     ],
     charge: { warn: 50, speed: 13, dmg: 16, gap: 55, dizzy: 0 },
@@ -355,7 +355,7 @@ Object.assign(BOSSES, {
     kind: 'windYokai', margin: 170, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['gust', 'charge', 'volley'] },
-      { fromPct: 50, moves: ['gust', 'charge', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 2 } },
+      { fromPct: 50, moves: ['gust', 'charge', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 } },
       { fromPct: 30, moves: ['gust', 'charge', 'sweep', 'volley'], doubleCharge: true, pacePct: 75 },
     ],
     charge: { warn: 50, speed: 14, dmg: 18, gap: 50, dizzy: 0 },
@@ -368,7 +368,7 @@ Object.assign(BOSSES, {
     kind: 'cloudYokai', margin: 160, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['bolt', 'slam', 'volley'] },
-      { fromPct: 50, moves: ['bolt', 'slam', 'volley', 'bolt'], summon: { e: 'winged', n: 2, times: 2 } },
+      { fromPct: 50, moves: ['bolt', 'slam', 'volley', 'bolt'], summon: { e: 'winged', n: 2, times: 1 } },
       { fromPct: 30, moves: ['bolt', 'slam', 'volley', 'bolt'], pacePct: 70 },
     ],
     slam: { up: 18, warn: 60, gap: 60, radius: 140, dmg: 20 },
@@ -380,7 +380,7 @@ Object.assign(BOSSES, {
     kind: 'monkeyKing', margin: 150, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['blink', 'slam', 'throw'] },
-      { fromPct: 50, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, summon: { e: 'goblin', n: 3, times: 2 } },
+      { fromPct: 50, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, summon: { e: 'goblin', n: 3, times: 1 } },
       { fromPct: 30, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, armorFront: 60, pacePct: 70 },
     ],
     charge: { warn: 50, speed: 14, dmg: 18, gap: 55, dizzy: 0 },
@@ -406,7 +406,7 @@ Object.assign(BOSSES, {
     kind: 'shadowBoss', margin: 160, weakBackPct: 130,
     phases: [
       { fromPct: 100, moves: ['blink', 'volley', 'sweep'] },
-      { fromPct: 50, moves: ['blink', 'bolt', 'volley', 'sweep'], summon: { e: 'undead', n: 3, times: 2 } },
+      { fromPct: 50, moves: ['blink', 'bolt', 'volley', 'sweep'], summon: { e: 'undead', n: 3, times: 1 } },
       { fromPct: 25, moves: ['blink', 'bolt', 'volley', 'sweep'], armorFront: 50, pacePct: 70 },
     ],
     volley: { wind: 34, n: 3, kind: 'efire', speed: 7, dmg: 10, every: 0, spread: 64, gap: 50 },
@@ -430,7 +430,7 @@ Object.assign(BOSSES, {
     kind: 'shadowDragon', margin: 180, weakBackPct: 130,
     phases: [
       { fromPct: 100, moves: ['breath', 'sweep', 'bolt'] },
-      { fromPct: 60, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], summon: { e: 'undead', n: 2, times: 2 } },
+      { fromPct: 60, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], summon: { e: 'undead', n: 2, times: 1 } },
       { fromPct: 30, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], doubleCharge: true, pacePct: 65 },
     ],
     charge: { warn: 55, speed: 13, dmg: 18, gap: 55, dizzy: 0 },

@@ -13,6 +13,7 @@ export const CH02_OX: ChapterDef = {
   bossBg: 'b02',
   targetSec: 420,
   clearXp: 40,
+  foeDmgPct: 65,
   intro: ['소 마을 사람: 요괴들이 외양간을 차지해 버렸어요!', '뒤 언덕에는 바위 거인이 산다는데… 조심하세요!'],
   sections: [
     {

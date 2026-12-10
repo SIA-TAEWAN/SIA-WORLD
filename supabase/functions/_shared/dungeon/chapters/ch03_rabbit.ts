@@ -14,7 +14,7 @@ export const CH03_RABBIT: ChapterDef = {
   targetSec: 420,
   clearXp: 40,
   foeHpPct: 105,
-  foeDmgPct: 115,
+  foeDmgPct: 85,
   bossGravityPct: 60,
   intro: ['달토끼: 요괴들이 달나라 방앗간을 빼앗아 갔어요!', '여기는 몸이 가벼워요. 높이 뛰어서 하늘의 요괴를 잡아요!'],
   sections: [

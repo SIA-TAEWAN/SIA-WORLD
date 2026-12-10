@@ -15,7 +15,7 @@ export const CH08_PIG: ChapterDef = {
   targetSec: 540,
   clearXp: 100,
   foeHpPct: 125,
-  foeDmgPct: 165,
+  foeDmgPct: 110,
   intro: ['돼지 마을 촌장: 저기가 요괴 왕의 궁궐이오. 십이지 땅을 빼앗은 요괴들의 우두머리라오.', '왕 뒤에는 더 무서운 그림자가 있다는 소문이… 부디 무사히 돌아오시오!'],
   sections: [
     {

@@ -16,7 +16,7 @@ export const CH03_SNAKE: ChapterDef = {
   targetSec: 420,
   clearXp: 30,
   foeHpPct: 105,
-  foeDmgPct: 115,
+  foeDmgPct: 85,
   intro: ['뱀 마을 광부: 동굴 깊은 곳에 불뱀이 똬리를 틀었어요…', '그리고 소문인데… 내려가는 길에 벽 쪽을 잘 보라더군요.'],
   sections: [
     {

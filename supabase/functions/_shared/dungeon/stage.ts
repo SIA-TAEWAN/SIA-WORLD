@@ -3,7 +3,7 @@
  * 무리 내보내기, 구간 넘어가기 (걷기 · 승강 · 계단), 절벽 턱 → 숨은 방, 화면(카메라), 둘이 하기 GO 기다림, 보스방.
  */
 import {
-  BREAKABLE, CLASSES, COMBAT, DEPTH, EDGE, ENEMIES, GIMMICK, HERO_BODY, LIMITS, P, PERKS, SPELLS, clamp, idiv, ringIndex,
+  BREAKABLE, CLASSES, COMBAT, DEPTH, EASE, EDGE, ENEMIES, GIMMICK, HERO_BODY, LIMITS, P, PERKS, SPELLS, clamp, idiv, ringIndex,
 } from './config.ts';
 import {
   NONE, VIEW_W, active, activeCount, bossStart, chapterOf, dropItem, edef, emit, enemyHittable, hitEnemy,
@@ -337,6 +337,17 @@ function waveCleared(s: GameState, sec: SectionDef) {
   s.wave++;
   s.go = 1;
   emit(s, { t: 'go' });
+  healAll(s, EASE.waveHealPct);
+}
+
+/** 규칙 18: 살아 있는 사람 체력 회복 (최대 체력의 %) */
+function healAll(s: GameState, percent: number) {
+  for (const p of s.players) {
+    if (p.mode !== 'play' || p.hp >= p.maxHp) continue;
+    const hp = Math.min(p.maxHp - p.hp, Math.max(1, idiv(p.maxHp * percent, 100)));
+    p.hp += hp;
+    emit(s, { t: 'heal', p: p.idx, hp });
+  }
 }
 
 function nextSection(s: GameState) {
@@ -525,6 +536,7 @@ function arrive(s: GameState) {
   s.floor += sec.dir === 'down' ? -1 : 1;
   emit(s, { t: 'arrive' });
   emit(s, { t: 'go' });
+  healAll(s, EASE.waveHealPct);
   // 숨은 방에서 기다리던 사람이 돌아옴
   for (const p of s.players) if (p.where === 'wait') backToMain(s, p);
 }
@@ -626,6 +638,7 @@ export function enterBoss(s: GameState) {
   s.lift = null;
   s.noHit = 0;
   placeHeroes(s, x0 + 150 * P);
+  healAll(s, EASE.bossHealPct);
   for (const p of s.players) {
     // 마법사 명상: 보스방 문 앞에서 주문 횟수 절반(올림)이 다시 참
     if (p.cls === 'mage' && p.mode === 'play') {

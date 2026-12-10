@@ -15,7 +15,7 @@ export const CH05_SHEEP: ChapterDef = {
   targetSec: 450,
   clearXp: 260,
   foeHpPct: 110,
-  foeDmgPct: 135,
+  foeDmgPct: 95,
   intro: ['양 마을 목동: 구름 요괴가 양 떼를 구름 위로 데려가 버렸어요!', '구름 발판을 타고 올라가요. 발판 끝으로 요괴를 밀어 떨어뜨려요!'],
   sections: [
     {
