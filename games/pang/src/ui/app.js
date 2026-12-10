@@ -183,6 +183,12 @@ function renderMap() {
   }
   $('chapters').innerHTML = html;
 }
+/** 다음 판 버튼이 화면 아래로 밀려 있으면 보이게 (작은 휴대폰: 미션 카드 · 잠긴 챕터 카드에 가려 처음 온 사람이 1판을 못 찾는다) */
+function revealNext() {
+  const b = $('chapters').querySelector('.stage.next');
+  if (!b || $('map').classList.contains('hidden')) return;
+  if (b.getBoundingClientRect().bottom > window.innerHeight - 8) b.scrollIntoView({ block: 'center' });
+}
 $('chapters').addEventListener('click', e => { if (starting) return; /* 시작 답을 기다리는 동안 다른 스테이지를 열지 않게 */ const b = e.target.closest('.stage'); if (b && !b.disabled) { sfx('click'); showStart(+b.dataset.id); } });
 $('worldLink').href = worldHome();
 $('soundBtn').onclick = openSound;
@@ -618,7 +624,7 @@ window.addEventListener('resize', () => { if (G) layoutScene(); });
 
 function toMap() {
   const wasLeague = !!leagueRun; leagueRun = null; duelRun = null;   // 리그 판 중간에 나가면 기록 없이 이번 주 도전 끝 (서버 줄은 그대로)
-  bgm('main'); G = null; phase = 'none'; iconCanvases.length = 0; /* 숨은 판 화면의 목표 그림을 지도에서 매 프레임 다시 그리지 않게 */ $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap();
+  bgm('main'); G = null; phase = 'none'; iconCanvases.length = 0; /* 숨은 판 화면의 목표 그림을 지도에서 매 프레임 다시 그리지 않게 */ $('game').classList.add('hidden'); $('map').classList.remove('hidden'); renderMap(); revealNext();
   void (finishing ?? Promise.resolve()).finally(() => mis.refresh());
   if (wasLeague) void refreshLeague();
 }
@@ -1129,6 +1135,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 renderMap();
+requestAnimationFrame(revealNext);   // 지도가 그려진 뒤 (main.ts 가 #main 을 막 보이게 했다)
 requestAnimationFrame(frame);
 if (local) window.__pang = { get texts() { return texts; }, get lives() { return lives; }, get admin() { return admin; }, get G() { return G; }, get phase() { return phase; }, startStage, showStart, LEVELS, trySwap, hint: () => G && E.hint(G) };
 }
