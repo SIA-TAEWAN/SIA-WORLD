@@ -9,6 +9,7 @@ import { openWorldRanking, worldHome } from '../net/world';
 import { artUrl, zodiacFaceUrl, zodiacFullUrl } from '../assets';
 import { esc, leaveRoom, loadEngine, nav, openSettings, roomLink, saveChar, screen, setRoomInUrl, stage, state, toast } from './app';
 import { sfx } from './sfx';
+import { coachThen } from './coach';
 import { clearH2h, fillH2h } from './h2h';
 import { UNLOCK_LABEL, isCharOpen, onUnlockChange, refreshProgress } from '../game/unlock';
 import { pressUnlock, unlockButtonHtml, type UnlockHooks } from './unlockBtn';
@@ -126,7 +127,7 @@ export function showLobby() {
     <div class="hero" id="hero"><div class="hero-floor"></div><div class="hero-net"></div><div class="hero-ball"></div>
       <img class="hero-char l" src="${zodiacFullUrl(state.char)}" alt="" /><img class="hero-char r" src="${zodiacFullUrl(others[0])}" alt="" />
     </div>
-    <div class="main-actions two"><button class="btn primary big" id="create">방 만들기 ▶</button><button class="btn big" id="ai">AI 대전</button></div>
+    <div class="main-actions two"><button class="btn primary big" id="ai">AI 대전 ▶</button><button class="btn big" id="create">방 만들기</button></div>
     <div class="card rooms-card"><h3>방 목록 <span class="soft" id="rooms-n"></span><span class="people" id="people"></span></h3><div class="rooms" id="rooms"><p class="empty">불러오는 중…</p></div></div>
     <div class="card sia-homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="sub-actions"><button class="btn" id="rank">🏆 랭킹</button><button class="btn" id="howto">❓ 방법</button></div>`,
@@ -166,7 +167,7 @@ export function showLobby() {
           ? '<p class="empty">방 목록을 불러오지 못했어요<br/><button class="btn small" id="rooms-retry">다시 시도</button></p>'
           : lobby.status === 'connecting'
             ? '<p class="empty">불러오는 중…</p>'
-            : '<p class="empty">열린 방이 없어요. 방을 만들어 보세요!</p>';
+            : '<p class="empty">열린 방이 없어요<br/>혼자면 AI 대전부터 해 보세요!</p>';
       return;
     }
     box.innerHTML = rooms
@@ -239,6 +240,7 @@ function showHowTo() {
     <div class="row"><span>🏆 ${hl(`${WIN_SCORE}점`)}을 먼저 얻으면 승리</span></div>
     <div class="row"><span>◀ ▶ 좌우 이동 (← → 또는 A·D)</span></div>
     <div class="row"><span>🦘 점프 (↑·W·스페이스) — 뛰면서 치면 더 세게 날아가요</span></div>
+    <div class="row"><span>🙌 내 서브는 공이 머리 위로 떨어져요 — 쳐서 넘겨요</span></div>
     <div class="row"><span>⚡ 랠리가 길어지면 10초마다 공이 빨라져요</span></div>
     <div class="row"><span>👥 방을 만들고 링크를 보내면 친구와 1:1로 겨뤄요</span></div>
     <div class="actions"><button class="btn primary" data-close>알겠어요</button></div></div>`;
@@ -298,7 +300,8 @@ export function showCharSelect() {
   $('#start').addEventListener('click', () => {
     sfx('toggle');
     saveChar(char);
-    nav.match(aiSetup(char));
+    // 처음이면 하는 방법을 한 번 보여 주고 시작한다
+    coachThen(() => nav.match(aiSetup(char)));
   });
   void loadEngine();
 }
