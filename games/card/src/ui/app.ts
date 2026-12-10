@@ -1615,7 +1615,21 @@ function showResult(step = 0) {
     ctx.runId = null;
     showTitle();
   });
-  on(s, '#retry', () => void startRun(run.mode, run.hero, run.mode === 'normal' ? Math.min(run.mastery, masteryOpen(run.hero)) : 0));
+  on(s, '#retry', () => {
+    // 앞 판 기록 업로드를 기다리는 동안 표시 없이 눌리던 버튼: 누르는 순간 막고, 판 화면으로 못 넘어가면 되살린다
+    const btns = [...s.querySelectorAll<HTMLButtonElement>('#retry, #again')];
+    const rb = s.querySelector<HTMLButtonElement>('#retry');
+    const label = rb?.textContent ?? '';
+    for (const b of btns) b.disabled = true;
+    if (rb) rb.textContent = '시작하는 중…';
+    // 서버 상태(ctx.state)를 아직 못 받았으면 masteryOpen 이 0 이라 말없이 기본 단계로 내려가므로, 그때는 지난 판 단계 그대로 (서버가 다시 검사한다)
+    const mastery = run.mode !== 'normal' ? 0 : !LOCAL_MODE && !ctx.state ? run.mastery : Math.min(run.mastery, masteryOpen(run.hero));
+    void startRun(run.mode, run.hero, mastery).finally(() => {
+      if (!s.isConnected) return;
+      for (const b of btns) b.disabled = false;
+      if (rb) rb.textContent = label;
+    });
+  });
   if (!run.practice && ctx.runId && ctx.lastResult) {
     const mastery = ctx.masteryBefore ?? run.mastery;
     void ctx.lastResult.then((r) => {

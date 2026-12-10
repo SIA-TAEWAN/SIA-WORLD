@@ -1484,7 +1484,9 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     // 리그 방: 지갑 대신 이번 주 리그 (10판 전 · 칩 남음)
     const enough = leagueRoom ? leagueCanPlay(league, room) : !!wallet && wallet[cur] >= m.wallet.minEntry(room.base_unit);
     // 무료 충전을 오늘 다 썼으면 언제 다시 되는지도 (버튼이 사라져 길이 막힌 것처럼 보이지 않게)
-    const refillsGone = !!wallet && !wallet.refillUnlimited && wallet[`${cur}RefillsLeft`] <= 0;
+    const refillsGone = !!wallet && !wallet.refillUnlimited && wallet[`${cur}RefillsLeft`] <= 0
+      // 내일 충전하면 정말 들어올 수 있을 때만 (충전은 잔액이 REFILL_TO 아래일 때만 되고, 그만큼을 더한다)
+      && wallet[cur] < m.wallet.REFILL_TO && wallet[cur] + m.wallet.REFILL_TO >= m.wallet.minEntry(room.base_unit);
     const stopText = leagueRoom
       ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n), unit)
       : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요${refillsGone ? ' · 무료 충전은 내일 다시 할 수 있어요' : ''}`;

@@ -157,6 +157,7 @@ ok((await reactErr(a, { ...mine, r: 'abc' }, 'clap')).includes('bad key'), '판 
 ok((await reactErr(a, { ...mine, k: 'zzz' }, 'clap')).includes('bad key'), '모르는 종류');
 ok((await reactErr(a, { ...mine, u: boss }, 'clap')).includes('bad key'), '관리자 소식은 없음');
 ok((await reactErr(a, { k: 'hot', g: 'traffic', u: b, r: '2020-01-01' }, 'clap')).includes('bad key'), '오래된 날짜');
+ok((await reactErr(a, { k: 'hot', g: 'traffic', u: b, r: '2026-13-45' }, 'clap')).includes('bad key'), '없는 날짜');
 
 // 알림: 사람 · 이모지로 묶어 한 번만
 const nA = await notices(a);

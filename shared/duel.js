@@ -157,7 +157,7 @@ const CSS = `
 .duel-dlg p { margin: 4px 0; font-size: 14px; color: var(--ink-soft); text-align: center; word-break: keep-all; }
 .duel-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .duel-seg button, .duel-users button { font: inherit; font-size: 15px; color: var(--ink); background: var(--white); border: var(--line-thin) solid var(--outline);
-  border-radius: var(--radius-item); padding: 6px 8px; cursor: pointer; text-align: left; }
+  border-radius: var(--radius-item); padding: 6px 8px; min-height: 44px; cursor: pointer; text-align: left; }
 .duel-seg button[aria-pressed="true"], .duel-users button[aria-pressed="true"] { background: var(--primary); box-shadow: 0 3px 0 var(--outline); }
 .duel-seg button:disabled { opacity: .5; cursor: default; }
 .duel-find { font: inherit; font-size: 15px; padding: 6px 10px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); background: var(--white); color: var(--ink); }
@@ -220,7 +220,8 @@ export function duelCard(list, opts = {}) {
   const send = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small primary', textContent: '도전장 보내기' });
   send.disabled = sent.length >= (Number(list.maxSent) || DUEL_MAX_SENT);
   send.addEventListener('click', () => opts.onSend?.());
-  head.append(t, send);
+  // 도전장 게임이 모두 닫혀 있으면 보낼 수 없다 — 단추를 두지 않는다
+  head.append(...(opts.canSend === false ? [t] : [t, send]));
   el.append(head);
   const now = Date.now();
   /** 진행 중 한 줄 */
@@ -338,7 +339,13 @@ export function openDuelDialog(opts = {}) {
       if (!Array.isArray(list)) { users.textContent = '친구 목록을 불러오지 못했어요'; return; }
       all = list.filter((u) => u && typeof u.id === 'string').map((u) => ({ id: u.id, nickname: String(u.nickname ?? ''), recent: u.recent === true }));
       draw();
-      if (open && !opts.isAdmin) gameBtns.forEach((b, i) => { if (open[Object.keys(DUEL_GAMES)[i]] === false) b.disabled = true; });
+      if (open && !opts.isAdmin) gameBtns.forEach((b, i) => {
+        const id = Object.keys(DUEL_GAMES)[i];
+        if (open[id] !== false) return;
+        b.disabled = true;
+        // 열림 여부를 받기 전에 골라 둔 닫힌 게임은 푼다
+        if (game === id) { game = ''; b.setAttribute('aria-pressed', 'false'); sync(); }
+      });
     });
     yes.addEventListener('click', async () => {
       if (!game || !to) return;
@@ -390,13 +397,19 @@ export async function mountDuel(slot, opts = {}) {
   if (!ok()) return;
   slot.querySelectorAll(':scope > [data-duel]').forEach((x) => x.remove());
   const canOpen = (id) => !!user?.isAdmin || !open || open[id] !== false;
-  const card = duelCard(list, {
+  const canSend = Object.keys(DUEL_GAMES).some(canOpen);
+  const has = (k) => Array.isArray(list?.[k]) && list[k].length > 0;
+  // 보낼 게임도 없고 보여 줄 도전장도 없으면 카드를 두지 않는다
+  const card = !canSend && !has('received') && !has('sent') && !has('recent') ? null : duelCard(list, {
     canOpen,
+    canSend,
     onSend: () => { void openDuelDialog({ isAdmin: !!user?.isAdmin }).then((s) => { if (s && ok()) void mountDuel(slot, { user, current }); }); },
   });
-  const parts = [...notes.map((d) => duelNotice(d)), ...(card ? [card] : [])];
-  parts.forEach((x) => { x.dataset.duel = ''; });
-  slot.append(...parts);
+  // 결과 알림은 다른 알림(리그 상금 · 1위 보상)처럼 맨 위에, 카드는 맨 끝에
+  const notices = notes.map((d) => duelNotice(d));
+  [...notices, ...(card ? [card] : [])].forEach((x) => { x.dataset.duel = ''; });
+  slot.prepend(...notices);
+  if (card) slot.append(card);
 }
 
 // ---------- 게임 화면 (시작 확인 · 결과 줄) ----------
@@ -412,7 +425,7 @@ const GAME_CSS = `
 .dl-dlg .dl-warn { color: #e86a5a; }
 .dl-dlg small { display: block; color: #8a6a4a; font-size: 13px; }
 .dl-dlg .dl-row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
-.dl-btn { flex: 0 0 auto; font: inherit; font-size: 15px; color: #2a1a10; background: linear-gradient(#ffe066, #ffd34d); border: 3px solid #2a1a10;
+.dl-btn { flex: 0 0 auto; min-height: 44px; font: inherit; font-size: 15px; color: #2a1a10; background: linear-gradient(#ffe066, #ffd34d); border: 3px solid #2a1a10;
   border-radius: 14px; padding: 6px 12px; box-shadow: 0 3px 0 #f0a500; cursor: pointer; white-space: nowrap; }
 .dl-btn.plain { background: #fff; box-shadow: 0 3px 0 #2a1a10; }
 .dl-result { margin: 8px 0; padding: 6px 10px; border: 2px solid #2a1a10; border-radius: 14px; background: #fff4c2; color: #2a1a10; font-size: 15px; line-height: 1.4; text-align: center; }

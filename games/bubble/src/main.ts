@@ -272,7 +272,7 @@ function showHow(onClose?: () => void) {
       <div><span class="key">${LETTERS.map((ch, k) => `<b style="color:#${LETTER_COLORS[k].toString(16).padStart(6, '0')}">${ch}</b>`).join('')}</span>글자 거품 H·A·P·P·Y 다섯 개(P 두 개 따로)를 모으면 목숨 +1, 다음 라운드로</div>
       <div><span class="key">✚</span>같은 특수 거품을 5개 터뜨리면 십자가가 나와요 (대장전 빼고) · 🔥 불십자가: 그 라운드 동안 불꽃 발사 · 💧 물십자가: 대홍수로 요괴 모두 · ⚡ 천둥십자가: 5초 동안 번개 기둥. 사라진 요괴는 💎 다이아몬드(10,000점)를 남겨요</div>
       <div><span class="key">!</span>오래 걸리면 '서둘러!' 뒤에 저승사자가 와요</div>
-      <div><span class="key">♥</span>목숨은 2개 · 1지역(라운드 1~8)은 연습이라 쓰러져도 목숨이 줄지 않아요</div>
+      <div><span class="key">♥</span>목숨은 2개 · 1지역(라운드 1~8)은 연습이라 쓰러져도 목숨이 줄지 않아요 (저승사자에게 잡히면 줄어요)</div>
       <div><span class="key">👫</span>둘이 하기: 목숨은 따로예요. 다 잃으면 친구를 지켜봐요 · 1~0 키로 대화</div>
       <div><span class="key">📱</span>왼쪽 아무 데나 엄지를 대고 좌우로 밀면 이동 (조이스틱) · 오른쪽 ⤒ 점프 · 🫧 거품은 누르고 있으면 계속 쏴요</div>
       <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 (누르고 있으면 계속) · Esc 멈춤</div>
@@ -837,6 +837,8 @@ function stopDuoGame(duo: DuoGame) {
 }
 
 // ---------------- 결과 ----------------
+/** 지금 보이는 혼자 하기 결과 화면의 번호 (showResult 마다 하나씩 올린다) */
+let resultToken = 0;
 function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Promise<void>) {
   const cur = current!;
   const p = s.players[0];
@@ -851,7 +853,7 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
         <div class="score">${p.score.toLocaleString()}<small>점</small></div>
         <div class="line">라운드 ${s.round} · ${regionName(Math.ceil(s.round / 8))}</div>
         ${kind === 'ending' ? '<div class="line pink">96라운드를 모두 깼어요! 요괴 왕을 물리쳤어요</div>' : ''}
-        ${kind === 'over' ? `<div class="line tip">${s.round <= FREE_LIFE_ROUNDS ? '' : '요괴 · 탄 · 저승사자에 닿으면 목숨이 줄어요 · '}요괴는 거품에 가둔 뒤 몸으로 닿아 터뜨려요</div>` : ''}
+        ${kind === 'over' ? `<div class="line tip">${s.round <= FREE_LIFE_ROUNDS ? '1지역에서도 저승사자에게 잡히면 목숨이 줄어요 · ' : '요괴 · 탄 · 저승사자에 닿으면 목숨이 줄어요 · '}요괴는 거품에 가둔 뒤 몸으로 닿아 터뜨려요</div>` : ''}
         ${nextGoal(s)}
       </div>
       <div class="res-side">
@@ -881,7 +883,9 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
   });
   m.querySelector('#home')!.addEventListener('click', () => { leaveResult(); showTitle(); });
   m.querySelector('#rank2')!.addEventListener('click', async () => { if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
-  const rec = () => m.querySelector('#rec') as HTMLElement | null;
+  // 결과 화면마다 번호: '다시 하기'로 새 판이 바로 시작되므로, 늦게 온 앞 판의 기록이 새 판 결과 화면에 그려지지 않게
+  const token = ++resultToken;
+  const rec = () => (token === resultToken ? m.querySelector('#rec') as HTMLElement | null : null);
   const fill = () => {
     const el = rec();
     if (!el) return;

@@ -83,7 +83,13 @@ begin
        when 'hot' then p_ref ~ '^\d{4}-\d{2}-\d{2}$' and p_g !~ ':'
        else false end)
   then raise exception 'bad key'; end if;
-  if p_k in ('prize', 'hot') and p_ref::date not between today - 8 and today then raise exception 'bad key'; end if;
+  if p_k in ('prize', 'hot') then
+    begin
+      if p_ref::date not between today - 8 and today then raise exception 'bad key'; end if;
+    exception when datetime_field_overflow or invalid_datetime_format then
+      raise exception 'bad key';   -- 2026-13-45 같은 없는 날짜
+    end;
+  end if;
   if not exists (select 1 from public.profiles p where p.id = p_target and not p.is_admin) then raise exception 'bad key'; end if;
 
   -- 하루 상한 (행을 잠가 동시에 눌러도 넘지 않게)
@@ -109,7 +115,7 @@ end $$;
 revoke all on function public.feed_react(uuid, text, text, text, text) from public, anon;
 grant execute on function public.feed_react(uuid, text, text, text, text) to authenticated;
 
--- 로비: 아직 안 본 내 소식 반응 → [{ n: 누른 사람 닉네임, e: 이모지, c: 줄 수 }] (최근 것부터 8묶음, 돌려준 줄은 본 것으로 적는다)
+-- 로비: 아직 안 본 내 소식 반응 → [{ n: 누른 사람 닉네임, e: 이모지, c: 줄 수 }] (최근 것부터 60묶음 — 화면이 '외 N명' 으로 줄인다, 안 본 줄은 모두 본 것으로 적는다)
 create or replace function public.feed_reaction_notices() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); out jsonb;
@@ -125,7 +131,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object('n', p.nickname, 'e', g.emoji, 'c', g.c) order by g.at desc, p.nickname, g.emoji), '[]'::jsonb)
   into out
-  from (select * from grp order by at desc limit 8) g join public.profiles p on p.id = g.user_id;
+  from (select * from grp order by at desc limit 60) g join public.profiles p on p.id = g.user_id;
   return out;
 end $$;
 revoke all on function public.feed_reaction_notices() from public, anon;

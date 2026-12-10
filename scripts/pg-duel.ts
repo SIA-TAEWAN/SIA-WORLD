@@ -259,7 +259,7 @@ ok(fn?.best === 300 && fn?.duel == null && fn?.gotCoin === true, '보통 블록 
 const dPending = await create(ue, 'swipe', uf);
 await db.exec(`update public.app_settings set value = 'false'::jsonb where key = 'game_open:swipe'`);
 ok(/game closed/.test(await err(uf, 'select public.duel_start($1) r', [dPending.id])), '닫힌 게임은 시작 못 함');
-ok((await as(admin, 'select public.duel_create($1, $2) r', ['swipe', ua]))?.result === 'pending', '관리자는 닫힌 게임도 (_require_open 그대로)');
+ok(/game closed/.test(await err(admin, 'select public.duel_create($1, $2) r', ['swipe', ua])), '닫힌 게임은 관리자도 못 들어가는 사람에게는 못 보냄');
 await db.exec(`update public.app_settings set value = 'true'::jsonb where key = 'game_open:swipe'`);
 
 console.log(`

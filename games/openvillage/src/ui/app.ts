@@ -75,6 +75,8 @@ export function showApp(api: Api, first: Snapshot) {
 
   // ---- 동작: 한 번에 하나씩 ----
   let chain: Promise<unknown> = Promise.resolve();
+  /** 서버가 'same device' 로 알바를 거절한 가게 id (같은 집 와이파이의 가족 등) — 이 화면에서는 [가게 찾기]가 다시 고르지 않는다 */
+  const sameNetShops = new Set<string>();
   const act = (action: string, args: unknown[] = [], quiet = false): Promise<Snapshot | null> => {
     const run = chain.then(async () => {
       try {
@@ -84,6 +86,7 @@ export function showApp(api: Api, first: Snapshot) {
         return s;
       } catch (e) {
         if (e instanceof ApiError && e.message === 'need login') location.reload();
+        if (e instanceof ApiError && e.message === 'same device' && action === 'alba' && typeof args[0] === 'string') sameNetShops.add(args[0]);
         if (quiet) return null;
         toast(reasonText(e));
         sound?.play('error');
@@ -167,7 +170,7 @@ export function showApp(api: Api, first: Snapshot) {
     let bestGap = Infinity;
     for (const p of Object.values(snap.world.items)) {
       const d = defOf(p);
-      if (p.o === snap.me || !d?.alba || !isReady(p) || ageOf(snap.world, p.o, t) === 'ruin' || done.includes(p.id)) continue;
+      if (p.o === snap.me || !d?.alba || !isReady(p) || ageOf(snap.world, p.o, t) === 'ruin' || done.includes(p.id) || sameNetShops.has(p.id)) continue;
       const g = gap(from, { x: p.x, y: p.y, s: d.size });
       if (g < bestGap) {
         bestGap = g;

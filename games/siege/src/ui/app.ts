@@ -410,7 +410,7 @@ export function startApp(o: AppOpts) {
       return `<div class="cline ${cls}"><span data-nobrand>${esc(name)}</span><div class="hpbar"><i style="width:${max ? ((hp / max) * 100).toFixed(1) : 0}%"></i><b>${hp} / ${max}</b></div></div>`;
     };
     $('resCastles').innerHTML = bar(me, '내 성', 'cme') + bar(opp, oppName, 'cfoe') + `<small class="rtime">${Math.floor(r.ticks / 1200)}:${String(Math.floor((r.ticks % 1200) / 20)).padStart(2, '0')}${r.overtime ? ' (연장)' : ''}${r.quitBy != null && r.quitBy >= 0 ? (r.quitBy === me ? ' · 항복' : ' · 상대 항복') : ''}</small>`;
-    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !end.void ? loseTip(r, me, end.inputs) : '';
+    $('resTip').innerHTML = ctx.kind !== 'pvp' && !won && !draw && !end.void ? loseTip(r, me, end.inputs, ctx.kind === 'ai') : '';
     $('resMissions').innerHTML = '';
     $('resReward').innerHTML = ctx.kind === 'ai' ? '<small class="hint">AI 연습은 기록 · 엽전이 없어요</small>' : end.void ? '<small class="hint">기록되지 않았어요</small>' : '<small class="hint">기록 보내는 중…</small>';
     // 활약상
@@ -445,17 +445,21 @@ export function startApp(o: AppOpts) {
    * 서툰 사람 봇(아무 카드나 2~4초마다)으로 2-1 승률: 그대로 23 % · 단지 2번 키우면 70 % · + 천둥 북 83 % · 레벨 3 은 27 %
    * → 단지 → 북 → 자주 부르기 → 레벨 순서로 권한다.
    */
-  function loseTip(r: SiegeResult, me: Side, inputs: readonly Input[]): string {
+  function loseTip(r: SiegeResult, me: Side, inputs: readonly Input[], ai = false): string {
     const mine = inputs.filter((i) => i[1] === me);
     const n = (k: string) => mine.filter((i) => i[2] === k).length;
-    const why = r.quitBy === me ? '그만두어서 졌어요' : r.castle[me][0] <= 0 ? '요괴가 내 성을 무너뜨렸어요' : '시간이 다 돼서, 성 체력이 더 많이 남은 쪽이 이겼어요';
+    const why = r.quitBy === me ? '그만두어서 졌어요' : r.castle[me][0] <= 0 ? (ai ? '상대가 내 성을 무너뜨렸어요' : '요괴가 내 성을 무너뜨렸어요') : '시간이 다 돼서, 성 체력이 더 많이 남은 쪽이 이겼어요';
+    // AI 연습은 영웅 레벨이 적용되지 않으므로 레벨 대신 덱을 권한다
+    const last = ai
+      ? '💡 상대 영웅에 강한 영웅으로 <b>덱</b>을 바꿔 봐요'
+      : '💡 <b>🧑 영웅</b> 메뉴에서 엽전으로 레벨을 올리면 더 세져요';
     const tip = n('jar') === 0
       ? '💡 기운이 남으면 <b>단지</b>를 키워요 — 기운이 더 빨리, 더 많이 차서 영웅을 더 자주 불러요'
       : n('drum') === 0
         ? '💡 <b>천둥 북</b>이 차면 눌러요 — 내 성 앞 요괴를 한꺼번에 날려요'
         : n('summon') < 12
           ? '💡 기운이 찰 때마다 바로 <b>영웅</b>을 불러요'
-          : '💡 <b>🧑 영웅</b> 메뉴에서 엽전으로 레벨을 올리면 더 세져요';
+          : last;
     return `<span class="why">${why}</span><span class="tip">${tip}</span>`;
   }
 

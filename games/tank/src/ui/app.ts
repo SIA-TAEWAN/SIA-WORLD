@@ -2,7 +2,7 @@ import type { GameConfig } from '../scenes/GameScene';
 import { TANK_IDS, type ItemId, type TankChoice, type TankId } from '../game/data';
 import type { MapId } from '../data/maps';
 import type { Difficulty } from '../game/types';
-import { load } from './storage';
+import { load, save } from './storage';
 import { music } from './music';
 import { sfx } from './sfx';
 import { DPR } from './dpr';
@@ -48,6 +48,9 @@ export const state = {
   /** 서든데스 (30턴 뒤 물이 차오른다). AI 1:1 설정에서 끌 수 있다 */
   sudden: saved.sudden !== false,
 };
+// 처음 온 기기의 기본값 (쉬움 · 초보) 을 한 번 저장해 둔다 — 탱크만 골라 save({tank}) 가 기록되면
+// 다음 방문엔 firstVisit 이 거짓이라 보통 · 일반으로 돌아가던 것을 막는다
+if (firstVisit) save({ opponent: 'easy', mode: 'easy' });
 
 /** 화면 이동 (모듈끼리 서로 import하지 않도록 여기에 등록) */
 export const nav = {

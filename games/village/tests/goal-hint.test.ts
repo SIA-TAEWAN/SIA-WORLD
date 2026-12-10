@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GOALS } from '../src/data/goals';
 import { goalHint } from '../src/game/goal-hint';
 import { build, claimGoal, goalStatus, newVillage, placeError, requestDone, settle, type VillageState } from '../src/game/rules';
-import type { BuildingType } from '../src/data/buildings';
+import { isProp, type BuildingType } from '../src/data/buildings';
 
 const fmt = (sec: number) => `${Math.ceil(sec / 60)}분`;
 let seq = 0;
@@ -55,5 +55,40 @@ describe('마을 목표를 눌렀을 때 갈 곳 (goalHint)', () => {
     settle(s, 20_000);
     claimGoal(s, 20_000);
     for (const d of GOALS) expect(goalHint(s, d, 20_000, fmt).tip.length).toBeGreaterThan(0);
+  });
+  it('업그레이드 중인 것이 끝나도 목표 레벨에 못 닿으면 다른 건물 판을 연다', () => {
+    const s = newVillage(0);
+    const pa = put(s, 'paddy', 0);
+    const pb = put(s, 'paddy', 0);
+    settle(s, 3_600_000);
+    pa.state = 'upgrading';
+    pa.finishAt = 9_999_999;
+    const def = { ...GOALS.find((g) => g.kind === 'upgrade')!, type: 'paddy' as BuildingType, n: 3 };
+    const h = goalHint(s, def, 3_600_000, fmt);
+    expect(h.go).toEqual({ to: 'building', id: pb.id });
+    // 끝나면 닿는 목표(Lv2)는 기다리라고만
+    const h2 = goalHint(s, { ...def, n: 2 }, 3_600_000, fmt);
+    expect(h2.go.to).toBeNull();
+  });
+
+  it('장식 목표는 소품이 아닌 가장 싼 장식 줄을 짚는다', () => {
+    const s = newVillage(0);
+    const def = GOALS.find((g) => g.kind === 'deco')!;
+    const h = goalHint(s, def, 0, fmt);
+    expect(h.go.to).toBe('build');
+    if (h.go.to === 'build' && h.go.focus) expect(isProp(h.go.focus)).toBe(false);
+    expect(h.tip).toContain('소품');
+  });
+
+  it('자원이 모자라면 모자란 자원을 얻는 곳을 말한다', () => {
+    const s = newVillage(0);
+    s.profile.resources.rice = 0;
+    s.profile.resources.wood = 100_000;
+    s.profile.resources.stone = 0;
+    s.profile.resources.coin = 100_000;
+    const def = { ...GOALS.find((g) => g.kind === 'build')!, type: 'quarry' as BuildingType, n: 1 };
+    const tip = goalHint(s, def, 0, fmt).tip;
+    expect(tip).toContain('논');
+    expect(tip).not.toContain('벌목장');
   });
 });

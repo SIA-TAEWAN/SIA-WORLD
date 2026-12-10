@@ -565,7 +565,10 @@ if (duelArg) void (async () => {
     const why = m.duelBlockedText(d);
     if (why) { toast(why); return; }
     if (!(await flushPending())) return;   // 지난 판 기록을 먼저
-    if (G || starting || !(await m.confirmDuel(d)) || G || starting) return;
+    if (G || starting) return;
+    // 지도에서 연 시작 창 (#overlay) 이 남아 있으면 도전장 확인 전에 닫는다 — 남은 창의 '시작' 으로 보통 판이 열려 도전장 판이 버려지지 않게
+    if (!$('overlay').classList.contains('hidden')) closePop();
+    if (!(await m.confirmDuel(d)) || G || starting) return;
     starting = true;
     let r;
     try { r = await m.startDuel(d.id); }

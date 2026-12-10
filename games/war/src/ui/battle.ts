@@ -250,7 +250,10 @@ export class BattlePlay {
   }
 
   private showHint(el: HTMLElement, done: () => void): void {
-    try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
+    // 1:1 에서 본 안내는 '봤음'으로 치지 않는다: 첫 혼자 하기 전투가 자동(부관)으로 시작하도록
+    if (!this.net) {
+      try { localStorage.setItem('siawar:battleHint', '1'); } catch { /* 그대로 */ }
+    }
     el.classList.remove('hidden');
     let shut = false;
     const close = () => {
@@ -396,13 +399,13 @@ export class BattlePlay {
   private async retreat(): Promise<void> {
     if (this.ended || this.asking || this.wantRetreat) return;
     this.asking = true;
-    const was = this.ticker.running;
     if (!this.net) this.ticker.running = false;
     this.pad.clear();
     const ok = await this.hooks.askRetreat();
     this.asking = false;
     if (ok) this.wantRetreat = true;
-    if (!this.net && (was || ok)) this.ticker.running = true;
+    // 준비 시간(ready) 중에 물었다가 그 뒤에 대답해도 다시 돈다 (frame 은 asking 중이면 켜지 않음, 1:1 포함)
+    if (this.ready <= 0 && !this.paused && !this.ended) this.ticker.running = true;
   }
 
   dispose(): void {

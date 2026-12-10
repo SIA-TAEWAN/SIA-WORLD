@@ -646,7 +646,7 @@ export function startApp(opts: AppOpts) {
       popup(`<h3>${FAIL_TITLE[reason]}</h3>
         <div class="info">${FAIL_TEXT[reason]}</div>
         <div class="info">${fmt(stage)}판 · ${G!.turn}턴</div>
-        <div class="failhow">${FAIL_HOW[reason]}${hintOn() ? '<br/>막히면 아래 💡 힌트를 눌러 보세요' : ''}</div>
+        <div class="failhow">${FAIL_HOW[reason]}${hintOn() ? '<br/>다시 하기 뒤 막히면 아래 💡 힌트를 눌러 보세요' : ''}</div>
         <div class="col">
           <button class="btn primary" id="fRetry">다시 하기</button>
           <button class="btn" id="fUndo">↩️ 되돌리기 한 번</button>

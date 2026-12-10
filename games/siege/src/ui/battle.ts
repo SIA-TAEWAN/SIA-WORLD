@@ -222,7 +222,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
               if (coach.wants('summon')) {
                 coach.done('summon');
                 setTimeout(() => {
-                  if (!ended && !coach.busy) coach.show('goal', '영웅은 <b>알아서 걸어가</b> 싸워요<br>오른쪽 <b>요괴 성 체력</b>을 0으로 만들면 승리!', $('hpR'), 5000);
+                  if (!ended && !coach.busy) coach.show('goal', `영웅은 <b>알아서 걸어가</b> 싸워요<br>오른쪽 <b>${mode.kind === 'solo' ? '요괴 성' : '상대 성'} 체력</b>을 0으로 만들면 승리!`, $('hpR'), 5000);
                 }, 700);
               }
             }
@@ -522,7 +522,9 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     /**
      * 자동 카메라 (보기 좌표: 내 성이 늘 왼쪽). 내 맨 앞 영웅을 화면 오른쪽 2/3 쯤에 두고,
      * 그보다 내 성 가까이 들어온 요괴가 있으면 그쪽을 먼저 보인다. 영웅이 없으면 내 성 앞.
+     * 요괴 우선은 켜는 기준(+12 %)과 끄는 기준(+20 %)을 달리 둬서 경계에서 흔들리지 않게 한다.
      */
+    let foeFirst = false;
     function followCam(dt: number) {
       let lead = -1;
       let threat = Infinity;
@@ -535,7 +537,8 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       const W = view.viewW;
       let target = -40;
       if (lead >= 0) target = lead - W * 0.66;
-      if (threat < Infinity && threat < target + W * 0.12) target = threat - W * 0.2;
+      foeFirst = threat < Infinity && threat < target + W * (foeFirst ? 0.2 : 0.12);
+      if (foeFirst) target = threat - W * 0.2;
       if (lead < 0 && threat < Infinity) target = Math.min(threat - W * 0.6, target);
       view.camX += (target - view.camX) * Math.min(1, dt / 450);
     }

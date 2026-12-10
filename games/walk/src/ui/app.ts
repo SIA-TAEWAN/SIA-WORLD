@@ -35,7 +35,7 @@ const HERO_KEY = 'siawalk:hero';
 /** 맨 처음 판의 조이스틱 · 점프 버튼 안내를 다 봤나 */
 const GUIDE_KEY = 'siawalk:guided';
 /** 판마다 빠짐 · 부딪힘 횟수 (화면이 센 것 — 결과 창의 '왜 졌는지') */
-const missOf = new WeakMap<Run, { fall: number; hit: number }>();
+const missOf = new WeakMap<Run, { fall: number; hit: number; drum: number }>();
 const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 저장 못 함 */ } },
@@ -435,7 +435,7 @@ export function startApp(opts: AppOpts) {
     let step = stage != null && !store.get(GUIDE_KEY) ? 1 : 0;
     const teach = stage != null && !info.best[String(stage)];
     const told = new Set<string>();
-    const count = { fall: 0, hit: 0 };
+    const count = { fall: 0, hit: 0, drum: 0 };
     missOf.set(run, count);
     let misses = 0;
     let stumbles = 0;
@@ -457,7 +457,9 @@ export function startApp(opts: AppOpts) {
       if (s.stumbles !== stumbles) {
         stumbles = s.stumbles;
         const o = run.world.obstacles[s.spoiled];
-        if (o?.kind === 'wall' || o?.kind === 'wallpond') tell('wall', '높은 돌담은 점프를 끝까지 꾹 눌러요');
+        // 북을 밟아야만 넘는 높은 담: 점프하면 북을 건너뛰어 더 걸린다
+        if (o?.kind === 'drumwall') { count.drum++; tell('drumwall', '아주 높은 담은 점프하지 말고 걸어서 북을 밟아요'); }
+        else if (o?.kind === 'wall' || o?.kind === 'wallpond') tell('wall', '높은 돌담은 점프를 끝까지 꾹 눌러요');
         else tell('fence', '울타리 조금 앞에서 점프를 길게 눌러요');
       }
     };
@@ -468,7 +470,7 @@ export function startApp(opts: AppOpts) {
     const w = run.world;
     const s = run.s;
     const pct = Math.max(0, Math.min(99, Math.floor(((s.maxX - w.startX) * 100) / Math.max(1, w.goal - w.startX))));
-    const c = missOf.get(run) ?? { fall: s.misses, hit: 0 };
+    const c = missOf.get(run) ?? { fall: s.misses, hit: 0, drum: 0 };
     const parts = [`결승까지 <b>${pct}%</b> 왔어요`];
     if (c.fall) parts.push(`물에 빠짐 ${c.fall}번`);
     if (s.stumbles) parts.push(`걸림 ${s.stumbles}번`);
@@ -476,7 +478,9 @@ export function startApp(opts: AppOpts) {
     const most = Math.max(c.fall, s.stumbles, c.hit);
     const advice = !most ? '쉬지 말고 걸으면 시간이 넉넉해요'
       : most === c.fall ? '걸으면서 점프를 꾹 길게 누르면 멀리 뛰어요'
-        : most === s.stumbles ? '울타리 · 돌담은 조금 앞에서 길게 눌러 넘어요'
+        : most === s.stumbles
+          // 걸림의 절반 이상이 북 담이면 북 밟기 안내 (점프로는 못 넘는다)
+          ? (c.drum * 2 >= s.stumbles ? '아주 높은 담은 점프하지 말고 걸어서 북을 밟아요' : '울타리 · 돌담은 조금 앞에서 길게 눌러 넘어요')
           : '요괴 · 통나무는 지나간 뒤에 가요';
     return `<p class="hint">${parts.join(' · ')}</p><p class="advice">💡 ${advice}</p>`;
   }

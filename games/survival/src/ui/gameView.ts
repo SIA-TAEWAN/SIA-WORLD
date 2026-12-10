@@ -685,7 +685,9 @@ export function showGame(setup: GameSetup) {
     // 저장 답이 오기 전의 값 (답이 오면 프로필이 바뀐다)
     const endlessWasOpen = endlessOpen(state.profile, setup.map);
     const boss = activeBoss(s);
-    const lostTo: GameResult['lostTo'] = quit || s.phase !== 'over' ? undefined : boss ? { boss: BOSSES[boss.boss].name } : 'crowd';
+    // 무한 모드에서 상한 (ENDLESS.maxSec) 까지 버틴 판은 진 판이 아니다
+    const survivedAll = s.endless && s.time >= ENDLESS.maxSec;
+    const lostTo: GameResult['lostTo'] = quit || survivedAll || s.phase !== 'over' ? undefined : boss ? { boss: BOSSES[boss.boss].name } : 'crowd';
     const result: GameResult = { ...summary, quit, setup, endlessWasOpen, saved, lostTo };
     if (quit) return nav.result(result);
     endTimer = setTimeout(() => nav.result(result), 1900);

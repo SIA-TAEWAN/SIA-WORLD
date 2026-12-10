@@ -129,6 +129,11 @@ export const MAX_LIVES = 9;
  */
 export const FREE_LIFE_ROUNDS = 8;
 export const freeLife = (round: number) => round <= FREE_LIFE_ROUNDS;
+/**
+ * 쓰러지면 목숨을 잃는가: 연습 라운드라도 저승사자(서둘러)에게 잡히면 잃는다 — 1지역에 요괴 하나를 남겨 두고
+ * 거품을 주워 점수를 끝없이 쌓지 못하게 (2026-12-10 전체검사, 같은 규칙 7)
+ */
+export const losesLife = (round: number, byReaper: boolean) => byReaper || !freeLife(round);
 
 /** 아이템이 나오는 조건 (사람마다 센 수) */
 export const ITEM_AT = {

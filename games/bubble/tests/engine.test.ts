@@ -278,6 +278,50 @@ describe('목숨', () => {
     step(s, [0]);
     expect(p.lives).toBe(0);
   });
+  const reaperIn = (s: GameState) => {
+    s.hurryT = TIMES.hurry + TIMES.reaperDelay - 1;
+    s.hurry = true;
+    step(s, [0]);
+    const r = s.enemies.find((e) => e.type === 'reaper');
+    expect(r).toBeTruthy();
+    return r!;
+  };
+  it('1지역이어도 저승사자에게 잡히면 목숨이 준다 (규칙 7)', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    const r = reaperIn(s);
+    for (const e of s.enemies) if (e !== r) { e.x = 2 * T; e.y = 2 * T; }
+    r.x = p.x; r.y = p.y;
+    step(s, [0]);
+    expect(p.mode).toBe('dead');
+    expect(p.lives).toBe(LIVES - 1);
+    // 목숨을 잃었으니 저승사자는 물러가고 서둘러 시간은 처음부터
+    expect(s.enemies.some((e) => e.type === 'reaper')).toBe(false);
+    expect(s.hurry).toBe(false);
+  });
+  it('1지역에서 일반 요괴에게 쓰러지면 목숨 그대로, 서둘러 시계도 그대로', () => {
+    const s = play(solo());
+    const p = s.players[0];
+    const r = reaperIn(s);
+    r.x = 20 * T; r.y = 2 * T;
+    const before = s.hurryT;
+    const e = s.enemies.find((o) => o.type !== 'reaper')!;
+    e.x = p.x; e.y = p.y;
+    step(s, [0]);
+    expect(p.mode).toBe('dead');
+    expect(p.lives).toBe(LIVES);
+    expect(s.enemies.some((o) => o.type === 'reaper')).toBe(true);
+    expect(s.hurry).toBe(true);
+    expect(s.hurryT).toBe(before + 1);
+  });
+  it('1지역에 머물러도 (요괴를 남겨 두고 버텨도) 판이 결국 끝난다', () => {
+    const s = play(solo());
+    const limit = 60 * 60 * 10; // 10분
+    let n = 0;
+    while (s.phase !== 'over' && n < limit) { step(s, [0]); n++; }
+    expect(s.round).toBeLessThanOrEqual(FREE_LIFE_ROUNDS);
+    expect(s.phase).toBe('over');
+  });
   it('2인: 한 사람이 다 잃으면 지켜보고 (목숨을 나눠 주지 않음), 둘 다 잃어야 게임오버', () => {
     const s = play(duo(7, 2));
     const [a, b] = s.players;

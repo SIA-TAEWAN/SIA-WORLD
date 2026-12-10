@@ -40,6 +40,8 @@ const LINES: Record<LossCause, [string, string]> = {
 
 /** 전멸한 판의 [까닭, 다음에 할 일]. 파란 문을 하나도 못 지났으면 그것부터 알려 준다 */
 export function lossLine(w: LossWhy): [string, string] | null {
+  // 빨간 문(− ÷)으로 전멸했으면 그 까닭이 먼저다 (문을 지나긴 했다)
+  if (w.cause === 'gate') return LINES.gate;
   if (w.good === 0) return ['문을 하나도 지나지 않았어요', '화면을 누른 채 좌우로 끌어 파란 문(+ ×)을 지나면 대원이 늘어요'];
   return w.cause ? LINES[w.cause] : null;
 }

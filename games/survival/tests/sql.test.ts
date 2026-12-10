@@ -16,7 +16,8 @@ import { LIMITS, characterPrice, coinCap, endlessCoinCap } from '../src/game/pro
  * 서버 SQL(supabase/migrations/038_survival.sql + 039 · 040 · 041 · 042 · 043 · 044 · 045 · 055 · 073 · 084 · 093 · 110 · 20261208070813_survival_missions)의 표·상수가 게임 데이터와 같은지 본다.
  * 엽전·강화·해금은 서버가 정하므로, 두 곳의 값이 어긋나면 화면에 보이는 값과 실제가 달라진다.
  */
-const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8');
+// CRLF 로 체크아웃된 Windows 작업 폴더에서도 같은 결과가 나오게 줄바꿈을 \n 으로 맞춘다
+const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 // 뒤 파일이 같은 함수를 다시 정의하면 그쪽이 실제 값이다
 const FILES = ['038_survival.sql', '039_survival_hardening.sql', '040_survival_5min.sql', '041_survival_3min.sql', '042_survival_speed.sql', '043_survival_4min.sql', '044_survival_endless.sql', '045_survival_review.sql', '055_survival_hell.sql', '073_cat_survival.sql', '084_survival_daily.sql', '093_survival_codex_evo.sql', '110_survival_codex_passives.sql', '20261208070813_survival_missions.sql'];
 // 189 (닫힌 게임은 서버에서도 막는다): 여러 게임의 시작 함수를 모은 파일 — 서바이벌 함수만 떼어 붙인다 (084 그대로 + 맨 앞 한 줄)

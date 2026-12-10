@@ -693,6 +693,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   }
   /** 고양이마다 마지막으로 본 친밀도 단계 (오르면 축하) */
   const shownLevel = new Map<number, number>();
+  /** 마지막으로 본 고양이들 가운데 가장 높은 친밀도 단계 (씨앗이 열리는 기준) */
+  let shownTop: number | null = null;
   /** 받은 상태 수 (늦게 온 refresh 답이 그사이 바뀐 상태를 덮지 않게) */
   let applied = 0;
   function apply(r: { state: NyangState }) {
@@ -707,16 +709,21 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   }
   /** 친밀도 단계가 오르면 축하 + 새로 열린 것 · 다음 목표 (첫 3분 검토 12-10: 예전엔 정보 창의 숫자만 조용히 바뀌었다) */
   function levelUps() {
+    // 씨앗은 규칙상 고양이들 가운데 가장 높은 단계로 열린다 → 그 최고 단계가 오를 때만 알린다.
+    // 다른 기기에서 진행한 상태가 통째로 오면 여러 단계가 한꺼번에 오를 수 있어 was < n <= lv 범위를 본다.
+    const top = Math.max(0, ...state.cats.map((c) => loveLevel(c.love).level));
+    const topWas = shownTop;
+    shownTop = top;
+    const lines: string[] = [];
     for (const c of state.cats) {
       const lv = loveLevel(c.love).level;
       const was = shownLevel.get(c.slot);
       shownLevel.set(c.slot, lv);
       if (was == null || lv <= was) continue;
+      const up = (n: number) => was < n && n <= lv;
       const opened: string[] = [];
-      if (c.slot === 1 && CAT_NEED.includes(lv)) opened.push('새 가족을 입양할 수 있어요');
-      if (c.slot === 1 && lv === CONST.attic_need) opened.push('다락방이 열렸어요');
-      const seeds = SEED_IDS.filter((id) => PLANT[id].level === lv).map((id) => SEED_NAME[id]);
-      if (seeds.length) opened.push(`새 씨앗: ${seeds.join(' · ')}`);
+      if (c.slot === 1 && CAT_NEED.some(up)) opened.push('새 가족을 입양할 수 있어요');
+      if (c.slot === 1 && up(CONST.attic_need)) opened.push('다락방이 열렸어요');
       const nextAdopt = c.slot === 1 ? CAT_NEED.find((n) => n > lv) : undefined;
       const goal = opened.length ? opened.join(' · ') : nextAdopt ? `다음 목표: Lv${nextAdopt}부터 새 가족을 입양할 수 있어요` : '';
       const v = views.find((x) => x.slot === c.slot);
@@ -725,10 +732,17 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
         const m = v.actor.floatPoint();
         floatAt(room, m.x, m.y - 50, `💗 친밀도 Lv${lv}!`, 'float big');
       }
-      sfx('nyangHeart');
-      buzz([10, 30, 10, 30]);
-      later(() => toast(`💗 ${josa(c.name, '과', '와')} 더 친해졌어요! 친밀도 Lv${lv}${goal ? ` — ${goal}` : ''}`, 3400), 1500);
+      lines.push(`💗 ${josa(c.name, '과', '와')} 더 친해졌어요! 친밀도 Lv${lv}${goal ? ` — ${goal}` : ''}`);
     }
+    if (topWas != null && top > topWas) {
+      const seeds = SEED_IDS.filter((id) => topWas < PLANT[id].level && PLANT[id].level <= top).map((id) => SEED_NAME[id]);
+      if (seeds.length) lines.push(`🌱 새 씨앗: ${seeds.join(' · ')}`);
+    }
+    if (!lines.length) return;
+    // 여러 마리가 함께 올라도 소리 · 진동 · 알림은 한 번
+    sfx('nyangHeart');
+    buzz([10, 30, 10, 30]);
+    later(() => toast(lines.join('\n'), 3400 + (lines.length - 1) * 1200), 1500);
   }
   function rewards(r: CareOut) {
     if (r.bonus) setTimeout(() => toast(`하루 첫 돌보기 · 엽전 +${r.bonus}`), 300);

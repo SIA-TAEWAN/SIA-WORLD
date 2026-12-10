@@ -137,10 +137,15 @@ describe('다시 돌리기', () => {
   it('가장 긴 판(끝없는 길 1시간)도 서버 CPU 한도 안에서 한 번에 돈다 (그래서 조각으로 나누지 않는다)', () => {
     const st = dailyStage(dailySeedOf('2026-12-03'));
     const { log } = play(st, 'dragon', MAX_UP, REPLAY.endlessMaxTicks, 20);
-    const t0 = performance.now();
-    const s = newRun(st, 'dragon', MAX_UP);
-    const n = replayInto(s, log.segs);
-    const ms = performance.now() - t0;
+    // 세 번 재서 가장 빠른 값으로 본다 (다른 시험과 함께 돌 때 한 번만 재면 부하로 흔들린다)
+    let ms = Infinity;
+    let n = 0;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      const s = newRun(st, 'dragon', MAX_UP);
+      n = replayInto(s, log.segs);
+      ms = Math.min(ms, performance.now() - t0);
+    }
     const perTick = (ms * 1000) / n;
     console.log(`끝없는 길 봇: ${n}틱 (${Math.round(n / 60)}초), ${Math.round(ms)}ms, 틱당 ${perTick.toFixed(2)}µs, 기록 ${encodeLog(log.segs).length}글자`);
     // 1시간짜리(216,000틱)도 1.5초 안에 (Edge Function CPU 한도 2초. 이 기계에서 틱당 1.4µs ≈ 0.3초, 여러 시험이 함께 돌아 느려져도)

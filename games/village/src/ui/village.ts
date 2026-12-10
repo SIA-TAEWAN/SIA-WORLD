@@ -1665,7 +1665,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
   let goalBusy = false;
   $('#goal').addEventListener('click', () => {
     const g = goalStatus(state);
-    if (!g || visiting || goalBusy) return;
+    // 자리 고르는 중에는 판이 자리 고르기 막대 위에 열리지 않게 (메뉴 · 칭찬 알림과 같이)
+    if (!g || visiting || goalBusy || scene?.placing) return;
     if (!g.done) {
       sfx('click');
       // 처음 온 사람이 무엇을 눌러야 하는지: 그 일을 하는 곳(짓기 목록의 그 건물 줄 · 건물 판 · 부탁 · 주민)을 열고 한 줄 도움말 (첫 3분 검토 12-10)

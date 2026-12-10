@@ -242,7 +242,7 @@ const levelNote = (lv: string) =>
   lv === 'easy' ? '처음이면 쉬움부터! (연습이라 기록하지 않아요)' : '보통 · 어려움은 전적과 해피코인에 들어가요';
 
 /** 처음 하는 사람에게 한 번: 무엇을 하는 게임인지 (판이 시작되기 전이라 20초 시계가 돌지 않는다) */
-function coachSheet(go: () => void) {
+function coachSheet(go: (b: HTMLButtonElement) => Promise<boolean>) {
   const w = sheet(`<h2>처음이면 이렇게!</h2>
     <div class="coach">${guideSvg()}</div>
     <ol class="rules coach-rules">
@@ -251,12 +251,21 @@ function coachSheet(go: () => void) {
       <li>벽으로 상대 말과 갈라지면 끝! <b>내 말만 있는 구역의 칸 수</b>가 점수예요 — 넓은 쪽에 내 말을 두고 상대는 좁은 곳에 가둬요.</li>
     </ol>
     <button class="btn primary big" id="coachGo">알겠어요, 시작 ▶</button>`);
-  $('#coachGo', w).addEventListener('click', () => {
-    store(COACH_KEY, '1');
-    w.remove();
-    go();
+  // 판이 만들어질 때까지 (콜드 스타트 1–2초) 창을 남겨 두고 버튼만 막는다 — 창이 먼저 사라지면 다시 AI 대전을 눌러 판이 두 번 만들어졌다
+  const b = $<HTMLButtonElement>('#coachGo', w);
+  b.addEventListener('click', async () => {
+    if (b.disabled) return;
+    const label = b.textContent;
+    b.textContent = '잠깐만요…';
+    if (await go(b)) {
+      store(COACH_KEY, '1');
+      w.remove();
+    } else {
+      b.textContent = label;
+    }
   });
 }
+let aiStarting = false;
 
 function aiSheet() {
   sfx('click');
@@ -274,16 +283,22 @@ function aiSheet() {
     const level = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'easy';
     const opts = readOpts(w);
     store(LEVEL_KEY, level);
-    const begin = async (b: HTMLButtonElement | null) => {
-      if (b) b.disabled = true;
+    const begin = async (b: HTMLButtonElement): Promise<boolean> => {
+      if (aiStarting) return false;   // AI 판 시작은 한 번에 하나만
+      aiStarting = true;
+      b.disabled = true;
       try {
         enter(await api.act('ai', { level, opts }));
+        return true;
       } catch (e) {
-        if (b) b.disabled = false;
+        b.disabled = false;
         toast(reasonText(e));
+        return false;
+      } finally {
+        aiStarting = false;
       }
     };
-    if (!store(COACH_KEY)) return coachSheet(() => void begin(null));
+    if (!store(COACH_KEY)) return coachSheet(begin);
     await begin($<HTMLButtonElement>('#start', w));
   });
 }

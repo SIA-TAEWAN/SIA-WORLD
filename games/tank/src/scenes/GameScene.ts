@@ -969,7 +969,10 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.pan(t.x, this.focusY(t.y, 0.7), 600, 'Sine.easeInOut');
     this.ai = null;
     // 첫 판 안내: 이 기기에서 처음 두 발까지만 (조작법 → 빗나갔을 때 고치는 법), 백발백중은 빼고
-    this.hud.coach(ctrl === 'human' && !this.match.practice ? coachKind() : null);
+    // 한 기기 2인 (사람 탱크 둘 이상, 온라인 아님) 은 'retry' (지난번 힘) 를 뺀다 — 2P 첫 차례에 1P 이야기가 된다
+    const hotseat = !this.cfg.net && this.match.tanks.filter((x) => !x.ai).length > 1;
+    const kind = ctrl === 'human' && !this.match.practice ? coachKind() : null;
+    this.hud.coach(hotseat && kind === 'retry' ? null : kind);
     if (ctrl === 'human') this.phase = 'aim';
     else if (ctrl === 'ai') this.startAi();
     else {

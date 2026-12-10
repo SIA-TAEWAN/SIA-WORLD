@@ -207,9 +207,10 @@ button{font:inherit;color:inherit}
 .rp .ico{font-size:20px}
 
 /* 붙잡힘 · 지켜보기 */
-.pot-hint{position:absolute;right:26%;bottom:50%;z-index:5;font-size:22px;color:#ff6b6b;-webkit-text-stroke:4px var(--outline);paint-order:stroke fill;pointer-events:none!important;animation:mash .4s infinite alternate}
+.pot-hint{position:absolute;right:26%;bottom:50%;z-index:5;font-size:22px;color:#ff6b6b;-webkit-text-stroke:4px var(--outline);paint-order:stroke fill;pointer-events:none!important;animation:pothint .4s infinite alternate}
 .mash{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:34px;color:var(--accent);-webkit-text-stroke:5px var(--outline);paint-order:stroke fill;pointer-events:none!important;animation:mash .18s infinite alternate}
 @keyframes mash{to{transform:translateX(-50%) scale(1.12)}}
+@keyframes pothint{to{transform:scale(1.12)}}
 .spectate{position:absolute;left:50%;top:42%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:rgba(255,248,231,.94);border:var(--line) solid var(--outline);border-radius:16px;padding:8px 14px;box-shadow:0 4px 0 var(--outline);font-size:15px;z-index:13;white-space:nowrap}
 .dialog .chn{font-size:18px;color:#d98a00}
 

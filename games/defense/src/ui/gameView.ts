@@ -269,7 +269,9 @@ export function showGame(setup: GameSetup, begun: StartInfo | null = null) {
           ? '여기에 놓을 캐릭터를 골라요'
           : armed >= 0
             ? `${TOWERS[armed].nick}: 놓을 칸을 눌러요`
-            : coach.mode === 'place'
+            : onTower
+              ? '' // 놓은 캐릭터를 골라 아래 판이 열려 있을 때는 '더 놓아요' 안내가 판과 어긋난다
+              : coach.mode === 'place'
               ? '✨ 기운이 남았어요! 빈 칸에 더 놓아요'
               : coach.mode === 'up'
                 ? '놓은 캐릭터를 눌러 강화해요'

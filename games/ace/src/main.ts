@@ -529,7 +529,13 @@ function coachSeen() { try { return localStorage.getItem(COACH_KEY) === '1'; } c
 function showCoach(go: () => void) {
   const el = $('coach');
   el.classList.remove('hidden');
-  const start = () => {
+  const start = (e: Event) => {
+    // 안내를 닫는 그 입력이 폭탄으로 들어가 첫 틱에 폭탄을 쓰지 않게: 키(Space 등)는 Phaser 까지 안 보내고, 💣 버튼 누르기도 여기서 끝낸다.
+    // 캔버스 터치는 그대로 보내야 처음 댄 손가락으로 바로 끈다
+    if (e.type === 'keydown' || (e.target instanceof Element && e.target.closest('#bombBtn'))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
     window.removeEventListener('pointerdown', start, true);
     window.removeEventListener('keydown', start, true);
     el.classList.add('hidden');

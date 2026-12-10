@@ -300,18 +300,31 @@ export function showRace(start: SoloStart) {
             : '스페이스 키 · 이 아래 아무 곳이나 눌러도 돼요';
     }
     // 처음 온 사람: 낮은 막대가 가까이 오면 슬라이딩 버튼을 반짝인다 (어느 버튼인지만 알려 준다. 누를 때는 정하지 않는다)
-    const cue = beginner && split && mine?.state === 'run' && barAhead(mine.x);
+    const cue = beginner && split && mine?.state === 'run' && barAhead(mine.x, mine.logX);
     if (cue !== lastCue) {
       lastCue = cue;
       pad.classList.toggle('cue-slide', cue);
     }
   }
   let lastCue = false;
-  /** 내 앞 8m 안에 다음 방해물이 낮은 막대인가 (진흙·부스트 발판은 건너뛴다) */
-  const hazards = race.obs.filter((o) => o.kind !== 'boost' && o.kind !== 'mudShort' && o.kind !== 'mudLong' && o.kind !== 'log');
-  function barAhead(x: number): boolean {
-    const next = hazards.find((o) => o.x + o.len >= x);
-    return !!next && next.kind === 'bar' && next.x - x <= 8;
+  /**
+   * 내 앞 8m 안에 다음 방해물이 낮은 막대인가 (진흙·부스트 발판은 건너뛴다).
+   * 통나무는 굴러오므로 지금 위치 (내 view 의 logX: 구르기 전 undefined = 놓인 자리, 사라지면 -1) 로 본다 —
+   * 아직 남은 통나무가 막대보다 먼저면 깜빡이지 않는다 (슬라이딩하면 통나무에 걸린다).
+   */
+  const hazards = race.obs.filter((o) => o.kind !== 'boost' && o.kind !== 'mudShort' && o.kind !== 'mudLong');
+  function barAhead(x: number, logX: number | undefined): boolean {
+    let next: { kind: string; at: number } | null = null;
+    for (const o of hazards) {
+      let at = o.x;
+      if (o.kind === 'log' && logX !== undefined) {
+        if (logX < 0) continue;
+        at = logX;
+      }
+      if (at + o.len < x) continue;
+      if (!next || at < next.at) next = { kind: o.kind, at };
+    }
+    return !!next && next.kind === 'bar' && next.at - x <= 8;
   }
 
   // ---------- Phaser ----------

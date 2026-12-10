@@ -165,6 +165,8 @@ begin
   perform public._require_open(p_game);
   if p_to is null or not exists (select 1 from public.profiles where id = p_to) then raise exception 'no user'; end if;
   if p_to = me then raise exception 'duel self'; end if;
+  -- 닫힌 게임(관리자만 들어감)의 도전장은 받는 사람도 들어갈 수 있을 때만 — 못 하는 판으로 기권패가 되지 않게
+  perform public._require_open(p_game, p_to);
   -- 같은 두 사람 사이 · 보낸 사람마다 한 줄로 세운다 (개수 확인이 겹치지 않게)
   perform pg_advisory_xact_lock(hashtext('duel-pair:' || least(me, p_to)::text || greatest(me, p_to)::text));
   perform pg_advisory_xact_lock(hashtext('duel-user:' || me::text));

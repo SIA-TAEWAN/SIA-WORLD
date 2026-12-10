@@ -419,17 +419,19 @@ export function startApp(ctx: AppCtx) {
       champ = !!(r && r !== 'wait' && r.champion);
     } else if (rc.kind === 'pvp') notes.push(`<span>${esc(rc.note)}</span>`);
     else notes.push('<span>연습은 기록하지 않아요</span>');
+    // 이긴 리그 판은 기록 답을 기다리는 동안 다시하기를 잠근다 (방금 이긴 팀과 바로 다시 붙지 않게) — 답이 오면 다시 그려져 풀린다
+    const hold = rc.kind === 'league' && rc.res === 'wait' && won;
     const no = pop(`<div class="res"><h2 class="${won ? 'win' : draw ? '' : 'lose'}">${champ ? '👑 리그 우승!' : won ? '🎉 이겼어요!' : draw ? '무승부' : '😢 졌어요'}</h2>
       <p class="hint">${esc(why)}</p>${tip ? `<p class="hint tip">${esc(tip)}</p>` : ''}
       <table class="restab"><tr><th>선수</th><th>맞힘</th><th>받기</th><th>필살</th><th>상태</th></tr>${rows}</table>
       <div class="notes">${notes.join('')}</div>
-      <div class="popbtns">${next}<button class="btn ${next ? '' : 'primary'}" id="rAgain">${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">메인으로</button></div></div>`);
+      <div class="popbtns">${next}<button class="btn ${next || hold ? '' : 'primary'}" id="rAgain"${hold ? ' disabled' : ''}>${rc.kind === 'pvp' ? '방으로' : '다시하기'}</button>${rc.kind !== 'pvp' && !next ? '<button class="btn" id="rTeam">팀 바꾸기</button>' : ''}<button class="btn" id="rHome">메인으로</button></div></div>`);
     const nx = document.getElementById('rNext');
     if (nx && rc.kind === 'league') nx.onclick = () => { closePop(); menuBgm(); openTeam({ kind: 'league', level: rc.level, stage: rc.stage + 1 }); };
     // 다시하기 = 같은 팀으로 바로 한 판 더 (한 번 누르기). 팀을 바꾸려면 [팀 바꾸기]
     $('rAgain').onclick = async () => {
       if (rc.kind === 'pvp') { closePop(); menuBgm(); show('pvp'); paintRoom(); return; }
-      if (starting || view) return;
+      if (starting || view || hold) return;
       enterLandscape();
       closePop();
       if (rc.kind === 'practice') { startPractice(); return; }

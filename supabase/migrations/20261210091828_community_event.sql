@@ -279,3 +279,19 @@ begin
   return s || jsonb_build_object('firsts', public._ach_firsts(p_user));
 end $$;
 revoke all on function public._ach_stats(uuid) from public, anon, authenticated;
+
+-- 20261207094056 그대로 + 함께 이벤트 보상 (받은 직후에도 업적 검사가 건너뛰지 않게)
+create or replace function public._ach_active_since(p_user uuid, p_since timestamptz) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.sia_coin_logs where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.play_marks where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.game_visits where user_id = p_user and last_at >= p_since)
+    or exists (select 1 from public.attendance_logs where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.user_cosmetics where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.weekend_claims where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.daily_top_rewards where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.league_prizes where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.pleague_prizes where user_id = p_user and created_at >= p_since)
+    or exists (select 1 from public.community_event_claims where user_id = p_user and created_at >= p_since)
+$$;
+revoke all on function public._ach_active_since(uuid, timestamptz) from public, anon, authenticated;
