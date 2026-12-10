@@ -210,6 +210,17 @@ body.in-game .menubg{display:none}
 .cbtn.on{background:rgba(255,211,77,.85);transform:translateY(3px);box-shadow:0 1px 0 rgba(42,26,16,.55)}
 .keyhint{position:absolute;left:50%;bottom:calc(8px + var(--safe-b));transform:translateX(-50%);font-size:14px;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;pointer-events:none;white-space:nowrap}
 @media (pointer:fine){.controls{display:none}}
+/* 맨 처음 판 안내 말풍선 (조이스틱 · 점프 버튼 위, 한 번 보면 끝) — 키보드 기기는 keyhint 가 대신 */
+.guide{position:absolute;z-index:3;background:var(--primary);border:3px solid var(--ink);border-radius:14px;padding:4px 12px;font-size:16px;line-height:1.25;text-align:center;color:var(--ink);box-shadow:0 3px 0 var(--ink);pointer-events:none;white-space:nowrap;animation:guidebob 1s ease-in-out infinite}
+.guide.gwalk{left:max(14px,calc(var(--safe-l) + 6px));bottom:calc(max(14px,var(--safe-b)) + clamp(48px,17vh,66px)*2 + 12px)}
+.guide.gjump{right:max(14px,calc(var(--safe-r) + 6px));bottom:calc(max(12px,calc(var(--safe-b) + 4px)) + clamp(76px,21vh,100px) + 12px)}
+@keyframes guidebob{50%{transform:translateY(-5px)}}
+#play.guidewalk .joy{opacity:1}
+#play.guidewalk .joy:not(.on) .knob{animation:joynudge 1.2s ease-in-out infinite}
+@keyframes joynudge{0%,20%{transform:translateX(0)}60%,80%{transform:translateX(55%);background:rgba(255,211,77,.9)}100%{transform:translateX(0)}}
+@media (pointer:fine){.guide{display:none}}
+.pop .advice{margin:2px 0 6px;font-size:15px;color:var(--ink)}
+.pop .goalline{margin:6px 0 0;font-size:15px;color:var(--ink)}
 
 /* 낮은 가로 화면 (휴대폰) */
 @media (max-height:440px){
