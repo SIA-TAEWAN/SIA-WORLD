@@ -149,6 +149,9 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .b-row { display: flex; align-items: center; gap: 8px; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 5px 8px; }
 .b-row.off { border-color: var(--line-soft); }
 .b-row.off .b-art { opacity: 0.5; }
+/* 마을 목표를 눌러 열었을 때 그 건물 줄 (첫 3분 검토 12-10) */
+.b-row.hot { border: var(--line) solid var(--outline); background: var(--panel-strong); animation: row-hot 0.7s ease-in-out 3; }
+@keyframes row-hot { 50% { transform: scale(1.02); box-shadow: 0 0 0 4px var(--primary); } }
 .b-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .b-tx b { font-weight: normal; font-size: 16px; }
 .b-tx b small { font-size: 14px; color: var(--ink-soft); }
