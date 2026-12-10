@@ -1,6 +1,7 @@
 // 로비 '친구 소식': 다른 사람들이 요즘 한 일을 한 줄씩 (20261210020310_lobby_feed.sql 의 lobby_feed).
 // 새 기록을 남기지 않고 이미 있는 기록(업적 · 깬 판 · 최고 기록 · 주간리그 상금 · 오늘 끝낸 판 수)만 읽는다. 관리자와 나 자신은 서버가 뺀다.
 // 줄을 누르면 그 게임으로 간다 (열린 게임만). 닉네임은 남의 것이라 data-nobrand 아래에 둔다 (brand.js 가 건드리지 않게).
+// 반응 (20261210091739_feed_reactions.sql): 줄 오른쪽 🙂 → 👏 🔥 😮 💖 중 하나 (같은 것 다시 = 취소), 받은 반응은 카드 위 한 줄로 한 번.
 import { ACHIEVEMENTS } from './achievements.js';
 import { GAMES } from './games.js';
 import { supabase } from './supabase.js';
@@ -74,6 +75,81 @@ export async function loadFeed() {
   }
 }
 
+// ---------- 반응 (20261210091739_feed_reactions.sql) ----------
+/** 고를 수 있는 반응 [서버 이름, 이모지] (SQL feed_reactions.emoji 의 check 와 같다) */
+export const REACTS = /** @type {const} */ ([['clap', '👏'], ['fire', '🔥'], ['wow', '😮'], ['heart', '💖']]);
+const REACT_EMOJI = Object.fromEntries(REACTS);
+
+/** 반응 상태 { x: {이름: 개수}, mine: 이름 | null } 를 서버 값에서 (모르는 이름 · 0 이하는 버린다) */
+export function reactState(r) {
+  const x = {};
+  for (const [id] of REACTS) {
+    const n = Math.floor(Number(r?.x?.[id]));
+    if (n > 0) x[id] = n;
+  }
+  return { x, mine: typeof r?.mine === 'string' && REACT_EMOJI[r.mine] ? r.mine : null };
+}
+/** e 를 눌렀을 때의 상태 (같은 것 = 취소, 다른 것 = 바꿈) — 서버 feed_react 와 같은 규칙, 화면에 먼저 보여 주는 데 쓴다 */
+export function reactToggle(st, e) {
+  const x = { ...st.x };
+  const dec = (id) => { x[id] = (x[id] ?? 0) - 1; if (x[id] <= 0) delete x[id]; };
+  if (st.mine === e) { dec(e); return { x, mine: null }; }
+  if (st.mine) dec(st.mine);
+  x[e] = (x[e] ?? 0) + 1;
+  return { x, mine: e };
+}
+
+/** 반응 보내기 → 서버의 새 상태. 실패하면 Error (message: 'react limit' 등) */
+export async function sendReact(r, e) {
+  const { data, error } = await supabase.rpc('feed_react', { p_target: r.u, p_k: r.k, p_g: r.g, p_ref: r.r, p_emoji: e });
+  if (error) throw new Error(error.message || 'react failed');
+  return reactState(data);
+}
+
+/** 아직 안 본 내 소식 반응 [{ n, e, c }] (서버가 본 것으로 적는다 — 한 번만). 못 읽으면 [] */
+export async function loadReactNotices() {
+  try {
+    const { data, error } = await supabase.rpc('feed_reaction_notices');
+    return !error && Array.isArray(data) ? data.filter((r) => r && typeof r.n === 'string' && r.n && REACT_EMOJI[r.e]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 알림 묶음 → 사람마다 [닉네임, '👏🔥2'] (먼저 온 순서 그대로) */
+export function noticePeople(list) {
+  const by = new Map();
+  for (const r of list) {
+    const c = Math.max(1, Math.floor(Number(r.c)) || 1);
+    by.set(r.n, (by.get(r.n) ?? '') + REACT_EMOJI[r.e] + (c > 1 ? c : ''));
+  }
+  return [...by];
+}
+
+/** 반응 알림 한 줄 (없으면 null): '💌 A님이 내 소식에 👏' · '💌 내 소식에 반응 A님 👏 · B님 💖2 외 1명' */
+export function reactNotice(list) {
+  const people = noticePeople(Array.isArray(list) ? list : []);
+  if (!people.length) return null;
+  const p = document.createElement('p');
+  p.className = 'feed-notice';
+  p.setAttribute('role', 'status');
+  const name = (n) => { const b = document.createElement('b'); b.textContent = n; return b; };
+  p.append('💌 ');
+  if (people.length === 1) {
+    p.append(name(people[0][0]), `님이 내 소식에 ${people[0][1]}`);
+    return p;
+  }
+  p.append('내 소식에 반응 ');
+  people.slice(0, 2).forEach(([n, em], i) => {
+    const one = document.createElement('span');
+    one.className = 'one';
+    one.append(name(n), `님 ${em}`);
+    p.append(...(i ? [' · '] : []), one);
+  });
+  if (people.length > 2) p.append(` 외 ${people.length - 2}명`);
+  return p;
+}
+
 const STYLE_ID = 'sia-feed-style';
 const CSS = `
 .feed { background: var(--panel); border: var(--line) solid var(--outline); border-radius: var(--radius-panel);
@@ -93,6 +169,38 @@ a.feed-row { cursor: pointer; }
 .feed-row .ago { flex: 0 0 auto; font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
 .feed-more { display: block; margin: 6px auto 0; padding: 2px 14px; font: inherit; font-size: 14px; color: var(--ink-soft); background: none;
   border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); cursor: pointer; }
+.feed-list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 2px; }
+.feed-list li > .feed-row { flex: 1 1 0; min-width: 0; }
+.feed-notice { margin: 0 0 6px; padding: 4px 10px; font-size: 14px; line-height: 1.35; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere;
+  background: var(--panel-strong); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); }
+.feed-notice b { font-weight: normal; color: var(--accent); }
+.feed-notice .one { white-space: nowrap; }
+.feed-rbtn { position: relative; flex: 0 0 44px; width: 44px; height: 44px; margin: 0 -6px 0 0; padding: 0; font: inherit; color: var(--ink-soft);
+  background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.feed-rbtn::before { content: ''; position: absolute; inset: 7px; border-radius: var(--radius-pill); background: var(--white);
+  border: var(--line-thin) solid var(--line-soft); }
+.feed-rbtn span { position: relative; font-size: 15px; line-height: 1; }
+.feed-rbtn span::after { content: '+'; position: absolute; right: -6px; top: -5px; font-size: 11px; color: var(--ink-soft); }
+.feed-rbtn[aria-expanded="true"]::before { background: var(--primary); border-color: var(--outline); }
+.feed-chips, .feed-pick { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px 26px; }
+.feed-chips:empty { display: none; }
+.feed-pick { justify-content: flex-end; gap: 4px; padding-left: 0; }
+.feed-pick[hidden] { display: none; }
+.feed-chip { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 9px; font: inherit; font-size: 13px;
+  color: var(--ink); background: var(--white); border: var(--line-thin) solid var(--line-soft); border-radius: var(--radius-pill); cursor: pointer; }
+.feed-chip::after { content: ''; position: absolute; inset: -8px -3px; }
+.feed-chip.on { background: var(--panel-strong); border-color: var(--outline); }
+.feed-chip b { font-weight: normal; color: var(--ink-soft); }
+.feed-chip.on b { color: var(--accent); }
+.feed-pick button { width: 44px; height: 44px; padding: 0; font: inherit; font-size: 22px; line-height: 1; background: var(--white);
+  border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); box-shadow: 0 var(--press) 0 var(--outline); cursor: pointer;
+  transition: transform var(--press-ms), box-shadow var(--press-ms); }
+.feed-pick button:active { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--outline); }
+.feed-pick button.on { background: var(--primary); }
+.feed-rbtn:disabled, .feed-chip:disabled, .feed-pick button:disabled { cursor: default; opacity: .6; }
+.feed-msg { margin: 6px 0 0; font-size: 13px; color: var(--ink-soft); text-align: center; }
+.feed-msg:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .feed-pick button { transition: none; } }
 `;
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -102,14 +210,117 @@ function ensureStyle() {
   document.head.append(st);
 }
 
+/** 반응할 수 있는 줄인지 (열쇠 u · r 이 있는 줄 — 예전 서버면 반응 칸을 그리지 않는다) */
+const reactable = (r) => typeof r.u === 'string' && r.u !== '' && typeof r.r === 'string';
+/** 실패 문구 */
+const reactError = (m) => (/react limit/.test(m) ? '오늘은 반응을 다 썼어요 (하루 100번)' : '반응을 보내지 못했어요. 잠시 뒤에 다시 눌러 주세요');
+
+/** 열린 고르기 칸 (한 번에 하나만) */
+let openPick = null;
+function closePick() {
+  if (!openPick) return;
+  openPick.pick.hidden = true;
+  openPick.btn.setAttribute('aria-expanded', 'false');
+  openPick = null;
+}
+
 /**
- * 소식 카드를 만든다. 보일 줄이 없으면 null.
+ * li 에 반응 칸을 붙인다: 오른쪽 반응 버튼(누르면 4개 고르기) + 아래 이모지 · 개수 칩.
+ * 누르면 화면에 먼저 반영하고 서버 결과로 맞춘다. 실패하면 누르기 전으로 되돌리고 say(문구).
+ * @param {any} r 소식 줄 (u · k · g · r · x · mine)
+ * @param {HTMLElement} li
+ * @param {(text: string) => void} say
+ * @param {typeof sendReact} send
+ */
+function reactBox(r, li, say, send) {
+  let st = reactState(r);
+  let busy = false;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'feed-rbtn';
+  btn.setAttribute('aria-label', '반응 남기기');
+  btn.setAttribute('aria-expanded', 'false');
+  const face = document.createElement('span');
+  face.textContent = '🙂';
+  btn.append(face);
+  const chips = document.createElement('div');
+  chips.className = 'feed-chips';
+  const pick = document.createElement('div');
+  pick.className = 'feed-pick';
+  pick.hidden = true;
+  const pickBtns = REACTS.map(([id, em]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = em;
+    b.dataset.e = id;
+    b.addEventListener('click', () => { closePick(); void press(id); });
+    return b;
+  });
+  pick.append(...pickBtns);
+
+  function paint() {
+    chips.replaceChildren(...REACTS.filter(([id]) => st.x[id]).map(([id, em]) => {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'feed-chip' + (st.mine === id ? ' on' : '');
+      c.setAttribute('aria-pressed', String(st.mine === id));
+      c.setAttribute('aria-label', `${em} ${st.x[id]}명${st.mine === id ? ' (내 반응, 누르면 취소)' : ''}`);
+      c.disabled = busy;
+      const n = document.createElement('b');
+      n.textContent = String(st.x[id]);
+      c.append(em, n);
+      c.addEventListener('click', () => { closePick(); void press(id); });
+      return c;
+    }));
+    pickBtns.forEach((b) => { b.classList.toggle('on', st.mine === b.dataset.e); b.disabled = busy; });
+    btn.disabled = busy;
+  }
+  async function press(id) {
+    if (busy) return;
+    const before = st;
+    st = reactToggle(st, id);
+    busy = true;
+    paint();
+    try {
+      st = await send(r, id);
+    } catch (e) {
+      st = before;
+      say(reactError(String(/** @type {Error} */ (e)?.message ?? '')));
+    }
+    busy = false;
+    paint();
+  }
+  btn.addEventListener('click', () => {
+    if (openPick?.pick === pick) { closePick(); return; }
+    closePick();
+    pick.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    openPick = { pick, btn };
+  });
+  paint();
+  li.append(btn, chips, pick);
+}
+
+/**
+ * 소식 카드를 만든다. 보일 줄도 반응 알림도 없으면 null.
  * @param {any[]} rows
- * @param {{ canOpen?: (id: string) => boolean }} [opts] canOpen(gameId): 줄을 눌렀을 때 그 게임으로 가도 되는지 (로비의 '보이는 게임' 과 같게)
+ * @param {{ canOpen?: (id: string) => boolean, notices?: any[], send?: typeof sendReact }} [opts]
+ *   canOpen(gameId): 줄을 눌렀을 때 그 게임으로 가도 되는지 (로비의 '보이는 게임' 과 같게)
+ *   notices: loadReactNotices() 결과 (카드 위쪽 한 줄), send: 반응 보내기 (확인용으로 바꿀 수 있게)
  */
 export function feedCard(rows, opts = {}) {
   const now = Date.now();
   const items = [];
+  const send = opts.send ?? sendReact;
+  const msg = document.createElement('p');
+  msg.className = 'feed-msg';
+  msg.setAttribute('role', 'status');
+  let msgTimer = 0;
+  const say = (text) => {
+    msg.textContent = text;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { msg.textContent = ''; }, 3000);
+  };
   for (const r of Array.isArray(rows) ? rows : []) {
     const line = feedLine(r);
     if (!line || typeof r.n !== 'string' || !r.n) continue;
@@ -140,9 +351,11 @@ export function feedCard(rows, opts = {}) {
     row.append(ic, tx, ago);
     const li = document.createElement('li');
     li.append(row);
+    if (reactable(r)) reactBox(r, li, say, send);
     items.push(li);
   }
-  if (!items.length) return null;
+  const notice = reactNotice(opts.notices);
+  if (!items.length && !notice) return null;
   ensureStyle();
   const el = document.createElement('section');
   el.className = 'feed';
@@ -154,7 +367,7 @@ export function feedCard(rows, opts = {}) {
   list.className = 'feed-list';
   items.forEach((li, i) => { li.hidden = i >= FEED_SHOWN; });
   list.append(...items);
-  el.append(head, list);
+  el.append(head, ...(notice ? [notice] : []), ...(items.length ? [list] : []), msg);
   if (items.length > FEED_SHOWN) {
     const more = document.createElement('button');
     more.type = 'button';
@@ -164,7 +377,7 @@ export function feedCard(rows, opts = {}) {
       items.forEach((li) => { li.hidden = false; });
       more.remove();
     });
-    el.append(more);
+    msg.before(more);
   }
   return el;
 }
@@ -178,8 +391,10 @@ export function clearFeed(slot) {
 /** slot 에 소식 카드를 그린다 (소식이 없으면 비워 둔다). 다시 불러도 된다 */
 export async function mountFeed({ slot, canOpen }) {
   const my = ++seq;
-  const rows = await loadFeed();
+  closePick();
+  // 반응 알림은 서버가 읽을 때 본 것으로 적는다 (한 번만). 그사이 로그아웃 등으로 버려진 호출의 알림은 보이지 않는다 (드문 일이라 그대로)
+  const [rows, notices] = await Promise.all([loadFeed(), loadReactNotices()]);
   if (my !== seq || !slot) return;
-  const card = feedCard(rows, { canOpen });
+  const card = feedCard(rows, { canOpen, notices });
   slot.replaceChildren(...(card ? [card] : []));
 }
