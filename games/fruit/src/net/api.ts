@@ -107,6 +107,8 @@ export interface FinishResult {
   missions: MissionView | null;
   /** 퍼즐 주간리그 판이면 리그 기록 · 순위 */
   league: LeagueResult | null;
+  /** 도전장 판이면 도전장 결과 (shared/duel.js duelResultEl 로 그린다) */
+  duel?: Record<string, unknown> | null;
 }
 /** 하루 미션 하나 + 진행 */
 export interface MissionRow { id: string; tier: Tier; stat: StatKey; need: number; have: number; done: boolean }
@@ -388,6 +390,7 @@ export function normalizeFinish(d: unknown): FinishResult {
     score: num(o.score), verified: o.verified === true, best: num(o.best), weekBest: num(o.weekBest), topFruit: num(o.topFruit), newBest: !!o.newBest,
     rank: numOrNull(o.rank), weekRank: numOrNull(o.weekRank), gotCoin: !!o.gotCoin, siaCoins: num(o.siaCoins),
     daily: normalizeDaily(o.daily), missions: normalizeMissions(o.missions), league: normalizeLeague(o.league),
+    duel: o.duel && typeof o.duel === 'object' ? (o.duel as Record<string, unknown>) : null,
   };
 }
 
