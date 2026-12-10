@@ -86,6 +86,8 @@ function addFoe(b: Battle, id: string, elite: boolean): Foe {
   let hp = d.hp[0] === d.hp[1] ? d.hp[0] : r.int(d.hp[0], d.hp[1]);
   // 정예로 나온 보스: 체력 60% (보스마다 eliteMod.hp 로 따로 정할 수 있다)
   if (elite && d.boss) hp = d.eliteMod?.hp !== undefined ? Math.round((hp * d.eliteMod.hp) / 100) : Math.round(hp * 0.6);
+  // 막 보스로 나온 보스: bossMod.hp % (정예 · 불려 나온 요괴는 아님)
+  else if (!elite && d.boss && b.kind === 'boss' && d.bossMod?.hp !== undefined) hp = Math.round((hp * d.bossMod.hp) / 100);
   // 끝없는 모드 막마다 · 숙련 1(정예)
   const m = b.mods;
   if (m) {
@@ -809,6 +811,10 @@ export function foeDamage(b: Battle, f: Foe, base: number, run?: RunState): numb
   if (f.elite) {
     const ed = enemyDef(f.id).eliteMod?.dmg;
     if (ed !== undefined) mult *= ed / 100;
+  } else if (b.kind === 'boss') {
+    // 막 보스의 공격 배율 (bossMod.dmg %)
+    const bd = enemyDef(f.id).bossMod?.dmg;
+    if (bd !== undefined) mult *= bd / 100;
   }
   if ((f.st.weak ?? 0) > 0) mult *= 0.75;
   if ((b.st.wet ?? 0) > 0) mult *= 1.5;

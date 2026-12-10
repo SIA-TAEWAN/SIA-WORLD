@@ -139,7 +139,7 @@ describe('숙련 단계 1~2 (누적)', () => {
     };
     expect(dmg(1, 'battle')).toBe(9);
     expect(dmg(2, 'battle')).toBe(10);
-    expect(dmg(2, 'boss')).toBe(9);
+    expect(dmg(2, 'boss')).toBe(dmg(0, 'boss')); // 구미호 막 보스 9 × bossMod 115% = 10
   });
 
   it('숙련이 높아도 상점 가격 · 쉼터 회복은 같다 (예전 3 · 4단계 규칙은 없앰)', () => {

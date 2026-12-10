@@ -282,7 +282,7 @@ describe('보스', () => {
     expect(r2.battle!.foes[0].maxHp).toBe(68); // 124 × 55% (68.2 → 68)
   });
 
-  it('9단계: 정예 전용 공격 배율 (eliteMod.dmg) — 막 보스로 만나면 그대로', () => {
+  it('9단계: 정예 전용 공격 배율 (eliteMod.dmg) — 막 보스로 만나면 bossMod 만', () => {
     const elite = newRun({ seed: 1, hero: 'dog' });
     enterTestBattle(elite, ['bigDokkaebi'], 'elite');
     const boss = newRun({ seed: 1, hero: 'dog' });
@@ -292,7 +292,7 @@ describe('보스', () => {
     expect(fe.maxHp).toBe(79); // 143 × 55% (78.65 → 79)
     expect(fb.maxHp).toBe(143);
     expect(foeDamage(elite.battle!, fe, 11)).toBe(8); // 11 × 80% = 8.8 → 8
-    expect(foeDamage(boss.battle!, fb, 11)).toBe(11);
+    expect(foeDamage(boss.battle!, fb, 11)).toBe(12); // 막 보스는 bossMod.dmg 115% (11 × 1.15 = 12.65 → 12, 규칙 12)
     // (호랑이는 시작에 약화를 걸어 개로 잰다) 공격을 키운 정예 (야광귀 125%) · eliteMod 없는 정예는 그대로
     const y = newRun({ seed: 1, hero: 'dog' });
     enterTestBattle(y, ['yagwanggwi'], 'elite');
