@@ -10,6 +10,9 @@
   "enabledPlugins": {
     "ponytail@ponytail": true
   },
+  "skillOverrides": {
+    "ship-local": "off"
+  },
   "hooks": {
     "PreToolUse": [
       {
