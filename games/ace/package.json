@@ -10,6 +10,7 @@
     "test": "vitest run",
     "stages": "vite-node scripts/stages.ts --",
     "balance": "vite-node scripts/balance.ts --",
+    "novice": "vite-node scripts/novice.ts --",
     "pgcheck": "vite-node scripts/pg-check.ts --"
   },
   "dependencies": {
