@@ -4,6 +4,7 @@
 // 출석 카드는 지갑과 같이 받으므로 로비가 shared/attendance.js 로 따로 그린다.
 // index.html 은 출석(claim_attendance)이 끝난 뒤 mountRewards 를 부른다 — 주말 보상이 돌려주는 해피코인 수가 출석 코인까지 들어간 값이 되게.
 // 로비를 다시 보일 때마다 다시 불러도 된다 (앞의 것을 지우고 새로 그린다).
+import { mountCommunityEvent } from './community-event.js';
 import { localDailyDay } from './daily.js';
 import { dailyTopNotice, loadDailyTopNotices } from './daily-top.js';
 import { leagueBanner, leagueNotice, loadLeague, loadLeagueNotices, mountLeagueAdmin } from './league.js';
@@ -56,6 +57,7 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
   clearRewards(slot, adminSlot);
   const my = seq;
   const current = () => my === seq;
+  const community = mountCommunityEvent({ isCurrent: current, onCoins }); // 함께 이벤트 카드 (shared/community-event.js)
   const [wkAdmin, lgAdmin, plAdmin] = adminParts(adminSlot);
   void mountWeekendAdmin(wkAdmin, !!user?.isAdmin, current);
   void mountLeagueAdmin(lgAdmin, !!user?.isAdmin, current);
@@ -79,6 +81,7 @@ export async function mountRewards({ slot, adminSlot, user, onCoins }) {
     ...lgNotes.map((r) => leagueNotice(r)),
     ...plNotes.map((r) => puzzleLeagueNotice(r)),
     ...notes.map((r) => dailyTopNotice(r, today)),
+    community,
     ...(banner ? [banner.el] : []),
     ...(league ? [league.el] : []),
     ...(puzzle ? [puzzle.el] : []),
