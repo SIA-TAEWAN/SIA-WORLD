@@ -304,7 +304,7 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     const r = t.pub?.summary;
     if (!r) return '<p>판이 끝났어요</p>';
     if (r.cancelled) return '<h3>판이 취소됐어요</h3><p>참가할 수 있는 사람이 2명보다 적었어요</p>';
-    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, s.name]));
+    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name]));
     const real = potRealWinners(r);
     const rows = Object.entries(r.deltas)
       .map(([seat, d]) => {

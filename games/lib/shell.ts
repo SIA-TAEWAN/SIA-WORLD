@@ -74,6 +74,7 @@ export interface TableCtx<P = any, Q = any> {
   seatAvatar(seat: number): string;
   /**
    * AI 자리에 보여 줄 자본금 (보이기만 한다): 이 화폐 랭킹에서 높은 순서대로, 방에 있는 사람은 빼고 AI 자리 순서대로 한 명씩의 보유 금액.
+   * 그 자리의 이름(seatName · seats 의 nickname)도 'AI <그 사람 닉네임>' 으로 보인다 — 판 기록의 이름(pub 의 name)은 서버 것이므로 AI 자리는 seatName 을 쓴다.
    * 사람 자리 · 주간리그 방 · 랭킹을 아직 못 읽었으면 null. 실제 지갑 · 판 계산과는 상관없다
    */
   seatBank(seat: number): number | null;
@@ -762,14 +763,27 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   /** 주간리그 방 (칩은 지갑 대신 리그 칩 — 화면의 '내 돈'과 레디 조건을 리그로) */
   const leagueRoom = !!room.league_week;
   /** AI 자리에 보여 줄 자본금의 바탕: 이 화폐 랭킹 (높은 순). 보이기만 하고 누구의 지갑도 바꾸지 않는다 */
-  let bankRanks: { key: string; amount: number }[] = [];
-  const seatBank = (n: number): number | null => {
+  let bankRanks: { key: string; nickname: string; amount: number }[] = [];
+  /** 이 AI 자리가 빌려 쓰는 랭킹 사용자 (닉네임 · 금액). 사람 자리 · 주간리그 방 · 랭킹을 못 읽었으면 null */
+  const seatLender = (n: number) => {
     if (leagueRoom || !bankRanks.length) return null;
     const ai = seats.filter((s) => !s.user_id).sort((a, b) => a.seat_no - b.seat_no);
     const i = ai.findIndex((s) => s.seat_no === n);
     if (i < 0) return null;
     const here = new Set(seats.map((s) => s.user_id).filter(Boolean));
-    return bankRanks.filter((r) => !here.has(r.key))[i]?.amount ?? null;
+    return bankRanks.filter((r) => !here.has(r.key))[i] ?? null;
+  };
+  const seatBank = (n: number): number | null => seatLender(n)?.amount ?? null;
+  /**
+   * AI 자리의 이름을 'AI <빌려 온 닉네임>' 으로 바꿔 둔다 (자리 줄을 새로 읽을 때마다 · 랭킹을 읽었을 때).
+   * 화면이 쓰는 자리 줄만 바꾼다 — 서버의 자리 · 판 기록은 그대로
+   */
+  const aliasSeats = () => {
+    for (const s of seats) {
+      if (s.user_id) continue;
+      const l = seatLender(s.seat_no);
+      if (l) s.nickname = `AI ${l.nickname}`;
+    }
   };
   let bankAt = 0;
   /** 랭킹 읽기 (1분에 한 번까지, 실패하면 표시 없이 그대로) → 읽었으면 다시 그린다 */
@@ -779,7 +793,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     void m.wallet.getRanking(cur === 'nyang' ? 'matgo' : 'casino').then(
       (rows) => {
         if (closed) return;
-        bankRanks = rows.map((r) => ({ key: r.key, amount: r.amount }));
+        bankRanks = rows.map((r) => ({ key: r.key, nickname: r.nickname, amount: r.amount }));
+        aliasSeats();
         paint();
       },
       () => undefined,
@@ -1877,6 +1892,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     pendingPriv = undefined;
     room = r;
     seats = s;
+    aliasSeats();
     loadBanks();
     // 기기에서 진행 중인 판이면 서버의 (낡은) 상태 대신 기기 진행 상태를 그대로 둔다 (방·자리를 먼저 넣어 둔다: 내 자리를 알아야 한다)
     let sub: ReturnType<LocalPlay['onReload']> = null;
@@ -2370,6 +2386,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     if (closed) return;
     const before = JSON.stringify(seats);
     seats = await m.room.getSeats(roomId).catch(() => seats);
+    aliasSeats();
     if (closed) return;
     // touch_room(20초마다 last_seen 만 바뀜)으로 온 알림이면 그대로 둔다: 조작부를 다시 만들면 끌던 슬라이더가 끊긴다
     if (JSON.stringify(seats) === before) return;

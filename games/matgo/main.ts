@@ -1548,7 +1548,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const r = (t.pub as unknown as { result?: MatgoSummary })?.result;
     if (!r) return '<p>판이 끝났어요</p>';
     const full = (seat: number) => new URL(`shared/images/zodiac/full/${t.seatAvatar(seat)}.webp`, worldRoot()).href;
-    const name = (seat: number) => t.pub?.players[seat]?.name ?? t.seatName(seat);
+    const name = (seat: number) => (t.seatBank(seat) !== null ? t.seatName(seat) : (t.pub?.players[seat]?.name ?? t.seatName(seat)));
     // 뻑 보너스 (첫 차례의 첫뻑 기본금 ×2, 판의 맨 첫 패면 완전 첫뻑 ×3 · 이어서 둘째 차례에도 뻑이면 연뻑 ×3): 뻑을 낸 사람이 상대에게서 받는다.
     // 보너스가 붙지 않은 뻑(판 중간의 뻑)은 줄을 만들지 않는다. 예전 판 결과에는 없거나 몫(units)이 없을 수 있다 (그때는 횟수 기준)
     const ppeoks = (r.ppeoks ?? []).filter((x) => x.bonus > 0);
