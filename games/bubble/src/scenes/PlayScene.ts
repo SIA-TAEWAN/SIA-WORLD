@@ -5,7 +5,7 @@
  */
 import Phaser from 'phaser';
 import {
-  BODY, BOSS_BODY, BUBBLE, CROSS, LETTERS, REGION_CHAR, SCORE, TILE, TIMES, roundDef,
+  BODY, BOSS_BODY, BUBBLE, CROSS, FREE_LIFE_ROUNDS, LETTERS, REGION_CHAR, SCORE, TILE, TIMES, freeLife, roundDef,
   type Bubble, type Enemy, type GameEvent, type GameState, type Item, type Player,
 } from '../rules.ts';
 import {
@@ -440,8 +440,11 @@ export class PlayScene extends Phaser.Scene {
       case 'hurry': h.sfx('bubbleHurry'); h.bgm('boss'); this.flashHurry(); break;
       case 'reaper': h.sfx('survBossWarn'); this.popup(BX + BOARD_W / 2, BY + 60, '저승사자가 와요!', 22, '#ff4d6d'); break;
       case 'die':
-        if (this.livesSeen[e.p] !== undefined) this.livesSeen[e.p]--; // 엔진은 목숨을 줄인 뒤 'die'
+        // 엔진은 목숨을 줄인 뒤 'die' (1지역 = 연습 라운드는 줄이지 않는다 — 규칙 7)
+        if (this.livesSeen[e.p] !== undefined && !freeLife(s.round)) this.livesSeen[e.p]--;
         h.sfx('bubbleDie');
+        // 쓰러진 까닭 · 목숨: 그 자리에 짧게 (처음 하는 사람이 왜 다시 나왔는지 알게)
+        if (p) this.popup(sx(p.x + BODY / 2), sy(p.y) - 10, freeLife(s.round) ? '아야! 1지역은 목숨 그대로' : '아야! 목숨 -1', 18, freeLife(s.round) ? '#ffffff' : '#ff9ab0');
         this.cameras.main.shake(220, 0.006);
         if (!roundDef(s.round).boss) h.bgm('main');
         this.hurryTxt.setVisible(false);
@@ -474,6 +477,9 @@ export class PlayScene extends Phaser.Scene {
     this.hooks?.bgm(def.boss ? 'boss' : 'main');
     const look = REGIONS[def.region - 1];
     if (def.boss) this.banner('대장전!', look.boss, '#ff4d6d', 1600);
+    // 1지역은 연습 라운드 (쓰러져도 목숨 그대로) · 그다음 지역 첫 라운드에서 목숨이 줄기 시작한다고 알린다
+    else if (n === 1) this.banner(`${def.region}지역 · ${look.name}`, `라운드 1 · 1지역은 쓰러져도 목숨이 줄지 않아요`, '#ffd34d', 2200);
+    else if (n === FREE_LIFE_ROUNDS + 1) this.banner(`${def.region}지역 · ${look.name}`, `라운드 ${n} · 이제부터 쓰러지면 목숨 -1`, '#ffd34d', 2200);
     else if (first || (n - 1) % 8 === 0) this.banner(`${def.region}지역 · ${look.name}`, `라운드 ${n}`, '#ffd34d', 1600);
     else this.banner(`라운드 ${n}`, '', '#ffffff', 1200);
   }

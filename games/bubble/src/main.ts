@@ -10,7 +10,7 @@
 import './style.css';
 import Phaser from 'phaser';
 import { mountSeason } from '../../../shared/season.js';
-import { CAT_NEED, LETTERS, REGION_CHAR, createGame, jumpToRound, type GameEvent, type GameState } from './rules.ts';
+import { CAT_NEED, FREE_LIFE_ROUNDS, LETTERS, REGION_CHAR, createGame, jumpToRound, type GameEvent, type GameState } from './rules.ts';
 import { CHAR_IDS, CHAR_INFO, LETTER_COLORS, REGIONS } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { TitleScene } from './scenes/TitleScene.ts';
@@ -50,6 +50,7 @@ app.innerHTML = `
     <button class="iconbtn chat hidden" id="chatBtn" type="button" aria-label="대화">💬</button>
     <div class="chips hidden" id="chips">${emoteChips()}</div>
     <div class="netwait hidden" id="netwait">방장을 기다리는 중…</div>
+    <div class="coach hidden" id="coach" aria-live="polite"></div>
   </div>
   <div class="overlay hidden" id="overlay"><div class="panel pop" id="pop"></div></div>
   <div class="toast" id="toast"></div>`;
@@ -170,8 +171,36 @@ function resultMissionsHtml(v: MissionView | null) {
   return v.newly.length ? missionsHtml(v, misText, { compact: true }) : `<div class="misline">🎯 오늘의 미션 ${v.list.filter((m) => m.done).length}/3</div>`;
 }
 
+// ---------------- 첫 판 안내 (혼자 하기, 한 번 끝까지 보면 다시 안 나온다) ----------------
+const COACH_KEY = 'sia:bubble:coach';
+/** 0 = 안 보임 · 1 = 거품으로 가두기 · 2 = 갇힌 거품 터뜨리기 */
+let coachStep = 0;
+const coachSeen = () => { try { return localStorage.getItem(COACH_KEY) === '1'; } catch { return true; } };
+function coachShow(step: number) {
+  coachStep = step;
+  const el = $('coach');
+  el.classList.toggle('hidden', step === 0);
+  el.classList.toggle('tp', touchOn);
+  if (step === 1) el.innerHTML = touchOn ? '<b>🫧 거품</b>을 눌러 요괴를 가둬요<br><small>왼쪽 아무 데나 엄지를 대고 좌우로 밀면 걸어요</small>'
+    : '<b>Z · Space</b> 로 거품을 쏴서 요괴를 가둬요<br><small>← → 로 걷고 X · ↑ 로 점프</small>';
+  else if (step === 2) el.innerHTML = '잘했어요! <b>갇힌 거품에 몸으로 닿으면</b> 톡! 터져요<br><small>높이 있으면 ⤒ 점프로 올라가요</small>';
+}
+function coachStart() {
+  coachShow(!current?.duo && !LOCAL_BOT && !coachSeen() ? 1 : 0);
+}
+function coachEvent(e: GameEvent) {
+  if (!coachStep || !('p' in e) || e.p !== 0) return;
+  if (coachStep === 1 && e.t === 'trap') coachShow(2);
+  else if (coachStep === 2 && e.t === 'pop' && e.enemies > 0) {
+    coachShow(0);
+    try { localStorage.setItem(COACH_KEY, '1'); } catch { /* 다음에 또 */ }
+    toast('요괴를 모두 터뜨리면 다음 라운드예요!', 2600);
+  }
+}
+
 // ---------------- 타이틀 ----------------
 function setMenu(html: string, cls: string) {
+  coachShow(0);
   menuOpen = true;
   $('playUi').classList.add('hidden');
   showTouch(false);
@@ -243,6 +272,7 @@ function showHow(onClose?: () => void) {
       <div><span class="key">${LETTERS.map((ch, k) => `<b style="color:#${LETTER_COLORS[k].toString(16).padStart(6, '0')}">${ch}</b>`).join('')}</span>글자 거품 H·A·P·P·Y 다섯 개(P 두 개 따로)를 모으면 목숨 +1, 다음 라운드로</div>
       <div><span class="key">✚</span>같은 특수 거품을 5개 터뜨리면 십자가가 나와요 (대장전 빼고) · 🔥 불십자가: 그 라운드 동안 불꽃 발사 · 💧 물십자가: 대홍수로 요괴 모두 · ⚡ 천둥십자가: 5초 동안 번개 기둥. 사라진 요괴는 💎 다이아몬드(10,000점)를 남겨요</div>
       <div><span class="key">!</span>오래 걸리면 '서둘러!' 뒤에 저승사자가 와요</div>
+      <div><span class="key">♥</span>목숨은 2개 · 1지역(라운드 1~8)은 연습이라 쓰러져도 목숨이 줄지 않아요</div>
       <div><span class="key">👫</span>둘이 하기: 목숨은 따로예요. 다 잃으면 친구를 지켜봐요 · 1~0 키로 대화</div>
       <div><span class="key">📱</span>왼쪽 아무 데나 엄지를 대고 좌우로 밀면 이동 (조이스틱) · 오른쪽 ⤒ 점프 · 🫧 거품은 누르고 있으면 계속 쏴요</div>
       <div><span class="key">PC</span>← → 이동 · X / ↑ 점프 · Z / Space 거품 (누르고 있으면 계속) · Esc 멈춤</div>
@@ -431,6 +461,7 @@ function enterPlay() {
   showTouch(true);
   input.clear();
   input.enabled = true;
+  coachStart();
   // 하루 미션 판 중 알림: 확정 판의 사건으로 내 통계를 센다 (손님도 확정 판 run.onTick → onGameEvent)
   misTally = new MissionTally(cur.run.s.players.length);
   misBase = null;
@@ -473,6 +504,7 @@ function enterPlay() {
 function onGameEvent(e: GameEvent, s: GameState) {
   const cur = current;
   if (!cur) return;
+  coachEvent(e);
   if (misTally) {
     misTally.addEvent(e, s);
     const mine = misTally.stats[cur.duo?.me ?? 0];
@@ -499,6 +531,7 @@ async function endRun(kind: 'over' | 'ending' | 'quit', s: GameState) {
   if (!cur || cur.ended) return;
   cur.ended = true;
   input.enabled = false;
+  coachShow(0);
   cur.run.paused = true;
   const duo = cur.duo;
   if (duo) stopDuoGame(duo);
@@ -818,6 +851,8 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
         <div class="score">${p.score.toLocaleString()}<small>점</small></div>
         <div class="line">라운드 ${s.round} · ${regionName(Math.ceil(s.round / 8))}</div>
         ${kind === 'ending' ? '<div class="line pink">96라운드를 모두 깼어요! 요괴 왕을 물리쳤어요</div>' : ''}
+        ${kind === 'over' ? `<div class="line tip">${s.round <= FREE_LIFE_ROUNDS ? '' : '요괴 · 탄 · 저승사자에 닿으면 목숨이 줄어요 · '}요괴는 거품에 가둔 뒤 몸으로 닿아 터뜨려요</div>` : ''}
+        ${nextGoal(s)}
       </div>
       <div class="res-side">
         <div class="panel res-rec" id="rec"><div class="sending">기록을 보내는 중…</div></div>
@@ -831,7 +866,19 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
       </div>
     </div>`, 'resultv');
   m.querySelector('[data-back]')!.addEventListener('click', () => { leaveResult(); showTitle(); });
-  m.querySelector('#again')!.addEventListener('click', () => { leaveResult(); showSelect(); });
+  // 다시 하기 = 같은 캐릭터로 바로 새 판 (한 번 터치 — 캐릭터를 바꾸려면 '처음으로')
+  m.querySelector('#again')!.addEventListener('click', (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    if (b.disabled) return;
+    enterLandscape();
+    sfx('click');
+    const ch = isOpen(cur.characters[0]) ? cur.characters[0] : 'rat';
+    b.disabled = true;
+    b.textContent = '여는 중…';
+    leaveResult();
+    pick = ch;
+    void startRun(ch, region).finally(() => { b.disabled = false; b.textContent = '다시 하기 ▶'; });
+  });
   m.querySelector('#home')!.addEventListener('click', () => { leaveResult(); showTitle(); });
   m.querySelector('#rank2')!.addEventListener('click', async () => { if (!(await openWorldRanking(me?.userId ?? null))) toast('랭킹을 열지 못했어요'); });
   const rec = () => m.querySelector('#rec') as HTMLElement | null;
@@ -855,6 +902,16 @@ function showResult(kind: 'over' | 'ending' | 'quit', s: GameState, sending: Pro
     } else senderTrouble(el, snd, fill);
   };
   void sending.then(fill);
+}
+
+/** 결과 창 '다음 목표': 아직 안 깬 가장 앞 지역과 깨면 얻는 것 (한 판 더 할 이유) */
+function nextGoal(s: GameState) {
+  const n = REGIONS.findIndex((_, i) => !info.cleared.includes(i + 1)) + 1;
+  if (n < 1) return '';
+  const id = REGION_CHAR[n - 1];
+  const prize = n === 1 ? "칭호 '쥐 대장'" : `${CHAR_INFO[id].nick}(${CHAR_INFO[id].name}) 열림`;
+  const left = n === Math.ceil(s.round / 8) && s.round % 8 !== 0 ? ` · 대장까지 ${n * 8 - s.round}라운드` : '';
+  return `<div class="line goal">🎯 다음 목표: ${n}지역 · ${REGIONS[n - 1].name} 깨기 → ${prize}${left}</div>`;
 }
 
 function unlockBox(cleared: number[]) {

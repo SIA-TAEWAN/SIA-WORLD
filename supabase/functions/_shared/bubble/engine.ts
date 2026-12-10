@@ -9,7 +9,7 @@
  */
 import {
   BODY, BOSS_BODY, BUBBLE, BUBBLE_RULES, COLS, CROSS, CROSSES, H, INPUT, ITEM_AT, LIVES, MAX_LIVES, PHYS, REGIONS, ROUND_COUNT,
-  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, idiv,
+  ROUNDS_PER_REGION, ROWS, SCORE, SIN64, TILE, TIMES, WALL, ALL_LETTERS, LETTERS, chainScore, foodValue, freeLife, idiv,
 } from './config.ts';
 import { randInt, seedState } from './rng.ts';
 import { ROUNDS } from './rounds.ts';
@@ -268,7 +268,9 @@ function newBubble(s: GameState, kind: BubbleKind, x: number, y: number, phase: 
 }
 
 function kill(s: GameState, p: Player) {
-  p.mode = 'dead'; p.timer = TIMES.dead; p.lives--; p.carried = 0; p.vx = 0; p.vy = 0;
+  p.mode = 'dead'; p.timer = TIMES.dead; p.carried = 0;
+  if (!freeLife(s.round)) p.lives--; // 1지역(연습 라운드)은 목숨이 줄지 않는다 (규칙 7)
+  p.vx = 0; p.vy = 0;
   p.shoes = false; p.candyRange = false; p.candySpeed = false; p.candyRate = false;
   s.events.push({ t: 'die', p: p.idx });
   // 저승사자는 물러가고 서둘러 시간은 처음부터 (원작과 같이)
