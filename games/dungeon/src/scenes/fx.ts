@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 /** 그리지 않는 걸음에 쓰는 붓: 어떤 그리기 호출도 아무 일 않고 자기를 돌려준다 (붓 호출을 이어 쓰는 곳도 있어) */
 const NOOP: any = new Proxy({}, { get: () => () => NOOP });
 
-interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; color: number; kind: 0 | 1 | 2 | 3; rot?: number; delay?: number }
+interface Part { x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; color: number; kind: 0 | 1 | 2 | 3; rot?: number; delay?: number; /** 화면에 붙은 입자 (얼음 폭풍 눈) — scroll 로 밀지 않는다 */ scr?: boolean }
 interface Ring { x: number; y: number; r0: number; r1: number; life: number; max: number; color: number; width: number; flat: number }
 interface Bolt { x0: number; y0: number; x1: number; y1: number; life: number; max: number; color: number; delay: number }
 interface Num { t: Phaser.GameObjects.Text; vy: number; life: number }
@@ -54,7 +54,8 @@ export class Fx {
   constructor(private scene: Phaser.Scene, depth: number) {
     this.g = scene.add.graphics().setDepth(depth);
     this.add = scene.add.graphics().setDepth(depth + 1).setBlendMode(Phaser.BlendModes.ADD);
-    this.flashRect = scene.add.rectangle(480, 270, 960, 540, 0xffffff, 1).setDepth(depth + 50).setAlpha(0);
+    // 화면보다 조금 크게: 카메라가 흔들릴 때 가장자리에 번쩍임 없는 띠가 보이지 않게
+    this.flashRect = scene.add.rectangle(480, 270, 960 + 80, 540 + 80, 0xffffff, 1).setDepth(depth + 50).setAlpha(0);
     this.numDepth = depth + 2;
   }
 
@@ -135,7 +136,7 @@ export class Fx {
       const vy = 3.2 + Math.random() * 2.4;
       this.parts.push({
         x: Math.random() * w, y: -20 - Math.random() * 60, vx: (Math.random() - 0.5) * 1.6, vy, g: 0, life: Math.ceil((h + 40) / vy), max: Math.ceil((h + 40) / vy),
-        size: 4 + Math.random() * 7, color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax),
+        size: 4 + Math.random() * 7, color: colors[i % colors.length], kind: 3, rot: Math.random() * 6, delay: Math.floor(Math.random() * delayMax), scr: true,
       });
     }
   }
@@ -329,6 +330,24 @@ export class Fx {
       return true;
     });
     if (this.flashA > 0) { this.flashRect.setAlpha(this.flashA); this.flashA = Math.max(0, this.flashA - this.flashFade); } else this.flashRect.setAlpha(0);
+  }
+
+  /**
+   * 화면이 오른쪽으로 dx px 움직였다: 떠 있는 효과를 같이 왼쪽으로 밀어 맞은 자리에 붙어 있게 (번쩍임 · 얼음 폭풍 눈은 화면에 붙어 그대로).
+   * 과녁을 따라가는 화살(to)은 다음 걸음에 과녁 위치를 다시 읽는다
+   */
+  scroll(dx: number) {
+    if (!dx) return;
+    for (const p of this.parts) if (!p.scr) p.x -= dx;
+    for (const r of this.rings) r.x -= dx;
+    for (const c of this.cuts) c.x -= dx;
+    for (const b of this.bolts) { b.x0 -= dx; b.x1 -= dx; }
+    for (const j of this.jags) { j.pts[0] -= dx; j.pts[2] -= dx; }
+    for (const b of this.beams) b.x -= dx;
+    for (const o of this.streaks) { o.x0 -= dx; o.x1 -= dx; }
+    for (const o of this.darts) { o.x0 -= dx; o.x1 -= dx; }
+    for (const o of this.lobs) { o.x0 -= dx; o.x1 -= dx; }
+    for (const n of this.nums) n.t.x -= dx;
   }
 
   clear() {

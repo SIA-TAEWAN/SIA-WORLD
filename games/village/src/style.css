@@ -302,6 +302,10 @@ img.ico { width: 1em; height: 1em; border: 0; border-radius: 0; background: none
 .dex.got { background: var(--sky-mid); color: var(--outline); }
 .fish-go { width: 100%; }
 .fish-box { text-align: center; }
+/* 결과의 [한 번 더 (기력 n)] 가 두 줄로 꺾이지 않게: 넓게 · 줄바꿈 없이 · 기력은 작게 */
+.fish-box .actions .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.fish-box .actions .btn.primary { flex: 1.6; }
+.fish-box .actions .btn small { font-size: 0.8em; }
 .pond-view { position: relative; height: 150px; border-radius: var(--radius-panel); border: var(--line) solid var(--outline); background: radial-gradient(ellipse at 50% 55%, var(--sky-mid), var(--team-a)); overflow: hidden; cursor: pointer; touch-action: manipulation; }
 .pond-view .bobber { position: absolute; left: 50%; top: 50%; width: 22px; height: 30px; margin: -15px 0 0 -11px; border: var(--line-thin) solid var(--outline); border-radius: 50% 50% 45% 45%; background: linear-gradient(var(--pink) 0 50%, var(--white) 50%); animation: bob 1.6s ease-in-out infinite; }
 .pond-view .ripple { position: absolute; left: 50%; top: 50%; width: 60px; height: 18px; margin: 6px 0 0 -30px; border: 2px solid var(--white); border-radius: 50%; opacity: 0.6; animation: ripple 2s ease-out infinite; }

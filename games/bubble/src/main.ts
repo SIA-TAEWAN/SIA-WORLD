@@ -559,7 +559,7 @@ function pause(on: boolean) {
 function confirmQuit() {
   popup(`
     <h3>그만할까요?</h3>
-    <p class="msg">지금 점수로 판이 끝나요.<br>다음에는 깨다 만 지역의 1라운드부터 다시 해요.</p>
+    <p class="msg">지금 점수로 판이 끝나요.<br>다음 판은 1라운드부터 다시 시작해요.</p>
     <div class="btns"><button class="btn" id="no" type="button">아니요</button><button class="btn danger" id="yes" type="button">그만하기</button></div>`, (el) => {
     el.querySelector('#no')!.addEventListener('click', () => { if (current) { current.run.paused = false; pause(true); } });
     el.querySelector('#yes')!.addEventListener('click', () => { closePop(); if (current) { current.quit = true; void endRun('quit', current.run.s); } });

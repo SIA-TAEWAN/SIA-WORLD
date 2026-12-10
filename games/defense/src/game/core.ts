@@ -2,7 +2,7 @@ import { ENEMY_LEAK, LIMIT } from '../data/balance';
 import { BOSSES } from '../data/bosses';
 import { ENEMIES } from '../data/enemies';
 import { makePoint, routePos } from './path';
-import { EV, FX, addFx, emit, type Enemy, type State } from './state';
+import { EV, FX, addFx, emit, fxY, type Enemy, type State } from './state';
 
 /** 계산의 기본 동작: 요괴 내보내기 · 과녁 찾기 · 피해 주기 (공격 방식·보스 행동이 함께 쓴다) */
 
@@ -149,7 +149,7 @@ function fall(s: State, e: Enemy) {
     e.down = 2;
     e.hp = e.maxHp * 0.5;
     e.dotT = e.stun = 0;
-    addFx(s, FX.puff, e.x, e.y, e.r * 1.4, 0.3);
+    addFx(s, FX.puff, e.x, fxY(e), e.r * 1.4, 0.3);
     return;
   }
   // 염라대왕의 곁에서 쓰러진 요괴는 한 번 되살아날 수 있다 (시드 난수). 되살아난 적이 있는 요괴는 e.c = 1
@@ -164,7 +164,7 @@ function fall(s: State, e: Enemy) {
       e.down = 1.5;
       e.hp = e.maxHp * 0.4;
       e.dotT = e.stun = 0;
-      addFx(s, FX.puff, e.x, e.y, e.r * 1.4, 0.3);
+      addFx(s, FX.puff, e.x, fxY(e), e.r * 1.4, 0.3);
       return;
     }
   }
@@ -174,7 +174,7 @@ function fall(s: State, e: Enemy) {
   s.kills++;
   if (s.src >= 0) s.stats.kills[s.src]++;
   s.energy += e.bounty;
-  addFx(s, FX.pop, e.x, e.y, e.r * 1.6, 0.3);
+  addFx(s, FX.pop, e.x, fxY(e), e.r * 1.6, 0.3);
   if (e.boss >= 0) {
     s.bossDown = true;
     emit(s, EV.bossDown, e.boss, 0, e.x, e.y);

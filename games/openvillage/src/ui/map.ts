@@ -12,6 +12,10 @@ export interface MapView {
   center(x: number, y: number): void;
   /** 고른 칸 (테두리) */
   select(cell: { x: number; y: number; s: number } | null): void;
+  /** 아래 cover px 이 창에 가려질 때, 이 칸이 가려지면 위로 올려 보이게 한다 */
+  reveal(cell: { x: number; y: number; s: number }, cover: number, topCover?: number): void;
+  /** reveal 로 올린 지도를 제자리로 (그사이 지도를 끌거나 확대했으면 그대로 둔다) */
+  settle(): void;
   destroy(): void;
 }
 
@@ -29,6 +33,8 @@ export function createMap(o: MapOpts): MapView {
   const cv = o.canvas;
   const c = cv.getContext('2d')!;
   let cam = { x: 0, y: 0, z: 0.75 };
+  /** reveal 이 올리기 전의 자리와 올린 뒤의 자리 (창을 닫을 때 되돌리려고) */
+  let lifted: { from: number; to: number } | null = null;
   let sel: { x: number; y: number; s: number } | null = null;
   let raf = 0;
   const dpr = () => Math.min(2, window.devicePixelRatio || 1);
@@ -168,6 +174,14 @@ export function createMap(o: MapOpts): MapView {
     cam.y = Math.max(-w.r - 2, Math.min(w.r + 2, cam.y));
     cam.z = Math.max(0.35, Math.min(2.5, cam.z));
   };
+  /** 화면의 (sx, sy) 아래 땅이 제자리에 남도록 f 배 확대 · 축소 */
+  const zoomAt = (f: number, sx: number, sy: number) => {
+    const r = cv.getBoundingClientRect();
+    const wx = cam.x + (sx - r.width / 2) / cell(), wy = cam.y + (sy - r.height / 2) / cell();
+    cam.z = Math.max(0.35, Math.min(2.5, cam.z * f));
+    cam.x = wx - (sx - r.width / 2) / cell();
+    cam.y = wy - (sy - r.height / 2) / cell();
+  };
   const local = (e: PointerEvent) => {
     const r = cv.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -194,7 +208,8 @@ export function createMap(o: MapOpts): MapView {
     if (pts.size === 2) {
       const [p, q] = [...pts.values()];
       const d = Math.hypot(p.x - q.x, p.y - q.y);
-      if (pinch > 0) cam.z *= d / pinch;
+      // 두 손가락 가운데를 기준으로
+      if (pinch > 0) zoomAt(d / pinch, (p.x + q.x) / 2, (p.y + q.y) / 2);
       pinch = d;
       moved += 99;
     }
@@ -212,7 +227,9 @@ export function createMap(o: MapOpts): MapView {
   };
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    cam.z *= e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    // 마우스 아래를 기준으로
+    const r = cv.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
     clampCam();
     draw();
   };
@@ -236,6 +253,28 @@ export function createMap(o: MapOpts): MapView {
     },
     select(cell) {
       sel = cell;
+      draw();
+    },
+    reveal(g, cover, topCover = 0) {
+      const r = cv.getBoundingClientRect();
+      const visH = r.height - cover;
+      const s = cell();
+      if (visH - topCover < g.s * s + 4) return; // 칸 하나도 안 들어가는 틈이면 그대로 둔다
+      const top = toScreen(g.x, g.y, r).y, bot = top + g.s * s;
+      if (top >= topCover + 8 && bot <= visH - 8) return;
+      // 고른 칸의 가운데를 가려지지 않은 부분(위 띠 아래 ~ 창 위)의 가운데로
+      const from = lifted && Math.abs(cam.y - lifted.to) < 1e-6 ? lifted.from : cam.y;
+      cam.y += ((top + bot) / 2 - (topCover + visH) / 2) / s;
+      clampCam();
+      lifted = { from, to: cam.y };
+      draw();
+    },
+    settle() {
+      const l = lifted;
+      lifted = null;
+      if (!l || Math.abs(cam.y - l.to) > 1e-6) return;
+      cam.y = l.from;
+      clampCam();
       draw();
     },
     destroy() {

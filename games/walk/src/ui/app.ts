@@ -586,9 +586,9 @@ export function startApp(opts: AppOpts) {
         <div class="popbtns"><button class="btn" id="eHome" type="button">처음으로</button><button class="btn primary" id="eAgain" type="button">다시 ▶</button></div>`, 'endpop');
     } else if (stage == null) {
       const m = Math.max(0, Math.floor((s.maxX - play.run.world.startX) / 48));
-      const cause = why === 'fence' ? '울타리에 걸렸어요' : why === 'fall' ? '물에 빠졌어요' : why === 'hit' ? '부딪혔어요' : why === 'time' ? '시간이 다 됐어요' : '';
-      openPop(`<h2>${why === 'quit' ? '산책을 마쳤어요' : '앗, 걸렸어요!'}</h2>
-        ${cause ? `<p class="hint">${cause}</p>` : ''}
+      // 제목이 곧 끝난 까닭 (빠짐 · 부딪힘 · 울타리 · 시간 · 그만)
+      const title = why === 'fence' ? '앗, 울타리에 걸렸어요!' : why === 'fall' ? '풍덩, 물에 빠졌어요!' : why === 'hit' ? '앗, 부딪혔어요!' : why === 'time' ? '시간이 다 됐어요' : '산책을 마쳤어요';
+      openPop(`<h2>${title}</h2>
         <div class="bignum"><b>${fmt(m)}</b>m</div>
         <div class="notes" id="srvNotes"><span class="wait">기록 확인 중…</span></div>
         <div id="srvMis"></div>

@@ -222,8 +222,12 @@ export class RaceScene extends Phaser.Scene {
         if (o.kind === 'mudShort' || o.kind === 'mudLong') {
           img.setOrigin(0, 0.5).setDisplaySize(o.len * this.ppm, Math.min(this.laneH * 0.34, ((o.len * this.ppm) / tex.width) * tex.height)).setY(gy);
         } else if (o.kind === 'boost') {
-          const w = o.len * this.ppm * 1.15;
-          img.setOrigin(0, 0.5).setDisplaySize(w, (w / tex.width) * tex.height).setY(gy);
+          // boost.webp 는 왼쪽 0–35열에 떨어진 조각이 있고 본체는 36열부터 (240폭 기준).
+          // 조각은 잘라 내고, 본체(36열~끝)가 판정 구간 [o.x, o.x + len] 에 딱 맞게 크기·기준점을 맞춘다
+          // (코드로 그린 대체 그림 128폭은 조각이 없어 자르지 않는다)
+          const cut = tex.width === 240 ? 36 : 0;
+          const k = (o.len * this.ppm) / (tex.width - cut);
+          img.setCrop(cut, 0, tex.width - cut, tex.height).setOrigin(cut / tex.width, 0.5).setScale(k).setY(gy);
         } else if (o.kind === 'hurdle') {
           const h = this.laneH * 0.5;
           img.setOrigin(0.5, 1).setDisplaySize((h / tex.height) * tex.width, h).setY(gy + this.laneH * 0.06);
@@ -243,7 +247,8 @@ export class RaceScene extends Phaser.Scene {
           bg.fillStyle(COLOR.teamA, 1).fillCircle(0, 0, rad).lineStyle(2, COLOR.outline, 1).strokeCircle(0, 0, rad);
           bg.fillStyle(COLOR.white, 1).fillTriangle(-rad * 0.55, -rad * 0.3, rad * 0.55, -rad * 0.3, 0, rad * 0.6);
           const y0 = gy + this.laneH * 0.07 - img.displayHeight - rad * 0.4;
-          badge = this.add.container(0, y0, [bg]).setDepth(99).setData('y0', y0);
+          // 이름표(100 + 레인)보다 위에 그린다
+          badge = this.add.container(0, y0, [bg]).setDepth(110).setData('y0', y0);
         }
         this.obSprites.push({ o, row, img, badge });
       }
@@ -409,6 +414,8 @@ export class RaceScene extends Phaser.Scene {
           this.paintArrow(a, out, s);
         }
         a.arrow.setVisible(true);
+        // 가장자리에 붙은 이름표가 화살표 칩과 겹치지 않게 칩이 보이는 동안 이름표는 숨긴다
+        a.label.setVisible(false);
       } else if (a.arrow.visible) a.arrow.setVisible(false);
     }
   }

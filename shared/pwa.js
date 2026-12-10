@@ -156,6 +156,8 @@ function showUpdateBanner() {
       }
       @keyframes up { from { transform: translate(-50%, 16px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
       @keyframes down { from { transform: translate(-50%, -16px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+      /* 좁은 화면: 오른쪽 아래 ⚙️ 단추(44px)에 닿지 않게 띠를 왼쪽으로 조금 옮긴다 (게임 페이지의 위쪽 알약은 그대로) */
+      @media (max-width: 420px) { .bar:not(.game) { left: calc(50% - 26px); max-width: calc(100% - 88px); } }
       /* 게임 페이지: 아래 조작을 덮지 않게 위쪽(안전 영역 아래)에 작은 알약 */
       .bar.game {
         bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px));

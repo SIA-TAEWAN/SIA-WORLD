@@ -8,7 +8,7 @@ import { FX, MODE, PROJ, ZONE, type State } from '../game/state';
 import { eachObstacle } from '../game/terrain';
 import type { Run } from '../run/run';
 import { COLOR, css } from '../theme';
-import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
+import { fxDuration, phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 
 import { BOSS_DRAW, ENEMY_DRAW, ITEM_KEYS, MAP_BG, NUM_FONT, PROJ_KEYS, SIDE_CELL, SIDE_FEET, SIDE_FRAMES, bossKey, enemyKey, ensureArt, obstacleKey, preloadArt, sideKey, sideStand, tileKey, zKey } from './art';
 
@@ -399,6 +399,10 @@ export class GameScene extends Phaser.Scene {
     this.drawEnemies(s, halfW, halfH);
     this.drawPlayer(s, run.paused ? 0 : (this.game.loop.delta / 1000) * run.speed);
     this.drawProjectiles(s, sec);
+    // pixelfx 재생(애니메이션·사라지는 트윈)도 판 시간을 따른다: 멈추면 멈추고 2배속이면 2배로 (이 장면의 애니메이션·트윈은 pixelfx 뿐)
+    const ts = run.paused ? 0 : run.speed;
+    this.anims.globalTimeScale = ts;
+    this.tweens.timeScale = ts;
     this.drawFx(s);
     this.maxRings!.end(this.maxShown);
     // 레벨업·진화: 내 둘레로 고리가 퍼진다
@@ -667,7 +671,9 @@ export class GameScene extends Phaser.Scene {
       const slash = f.kind === FX.slash;
       if (slash && f.b >= Math.PI) continue;
       // 판 효과는 (f.x, f.y) 가 한가운데 → 그림 한가운데를 거기에 (발톱만 그 자리에서 겨눈 쪽으로 뻗는다)
-      phaserFx(this, m[0], f.x, f.y, { scale: m[1](f.r), ...(slash ? { aim: f.a } : { center: true }), depth: D.fx + 0.5, max: 24 });
+      // 발톱 그림(약 0.9초)은 베기(0.2초 남짓)보다 길어 제자리에 남았다 → 베기 시간 안에 끝나게 빨리 돌린다
+      const speed = slash && f.maxLife > 0 ? Math.max(1, fxDuration(m[0]) / f.maxLife) : 1;
+      phaserFx(this, m[0], f.x, f.y, { scale: m[1](f.r), ...(slash ? { aim: f.a } : { center: true }), depth: D.fx + 0.5, max: 24, speed });
     }
     // MAX 발톱의 베기 · MAX 여의봉은 금빛
     const maxCone = this.maxKind(s, 'cone');

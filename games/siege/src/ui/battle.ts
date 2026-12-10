@@ -498,6 +498,7 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
     }
 
     // ---------- 돌리기 ----------
+    let drawFailed = false;
     function frame(now: number) {
       if (disposed) return;
       let dt = Math.min(250, now - last);
@@ -552,9 +553,15 @@ export function runBattle(o: BattleOpts): Promise<BattleEnd> {
       if (keys.has('d') || keys.has('arrowright')) view.camX += dt * 1.1;
       view.clampCam();
       const alpha = ended || paused ? 1 : Math.min(1, acc / TICK_MS);
-      view.draw(sim, alpha, now);
-      drawMinimap(mini, sim, view, me);
-      hud();
+      // 그리기에서 예외가 나도 판(프레임 고리)은 멈추지 않게 (기록은 한 번만)
+      try {
+        view.draw(sim, alpha, now);
+        drawMinimap(mini, sim, view, me);
+        hud();
+      } catch (e) {
+        if (!drawFailed) console.error(e);
+        drawFailed = true;
+      }
       requestAnimationFrame(frame);
     }
     hud();

@@ -255,7 +255,8 @@ class TankView {
     }
     if (!this.status) {
       this.status = this.scene.add
-        .text(0, -86, '', { fontFamily: 'Jua, sans-serif', fontSize: '13px', color: '#fff', backgroundColor: '#c0392bcc', padding: { x: 6, y: 2 } })
+        // 이름·체력바처럼 그림 높이(dy)를 따르고, 차례 화살표 ▼(-76 + dy 위로 통통) 위에 둔다
+        .text(0, -140 + this.dy, '', { fontFamily: 'Jua, sans-serif', fontSize: '13px', color: '#fff', backgroundColor: '#c0392bcc', padding: { x: 6, y: 2 } })
         .setOrigin(0.5);
       this.label.add(this.status);
     }
@@ -449,10 +450,11 @@ export class GameScene extends Phaser.Scene {
     }
     if (!w) return;
     const info = {
-      amp: { color: 0xff4d6d, icon: '⚡', badge: 'amp', label: '증폭벽' },
-      whirl: { color: 0x3fc8ff, icon: '🌀', badge: 'whirl', label: '회오리' },
-      double: { color: 0xffc83d, icon: '×2', badge: 'x2', label: '더블벽' },
-      triple: { color: 0xb46bff, icon: '×3', badge: 'x3', label: '트리플벽' },
+      // ga = 이름 뒤 조사 (받침 있으면 '이', 없으면 '가')
+      amp: { color: 0xff4d6d, icon: '⚡', badge: 'amp', label: '증폭벽', ga: '이' },
+      whirl: { color: 0x3fc8ff, icon: '🌀', badge: 'whirl', label: '회오리', ga: '가' },
+      double: { color: 0xffc83d, icon: '×2', badge: 'x2', label: '더블벽', ga: '이' },
+      triple: { color: 0xb46bff, icon: '×3', badge: 'x3', label: '트리플벽', ga: '이' },
     }[w.kind];
     // 지형 뒤, 배경 앞 (땅에 묻힌 부분은 가려진다)
     const c = this.add.container(w.x, w.top ?? 0).setDepth(-1).setAlpha(0);
@@ -485,7 +487,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.tweens.add({ targets: c, alpha: 1, duration: 500 });
     this.wallView = c;
-    if (this.match.turn > 0) this.hud.toast(`${info.icon} ${info.label}이(가) 나타났어요! (3턴)`);
+    if (this.match.turn > 0) this.hud.toast(`${info.icon} ${info.label}${info.ga} 나타났어요! (3턴)`);
   }
 
   /** 불러온 땅 질감 그림의 픽셀 (없으면 예전처럼 색으로 칠한다) */
@@ -960,7 +962,8 @@ export class GameScene extends Phaser.Scene {
     this.lastLive = '';
     // 내 차례면 탱크 위 화살표를 2배로
     this.views.forEach((v) => v.arrow.setVisible(v.t.idx === t.idx).setScale(v.t.idx === t.idx && ctrl === 'human' ? 2 : 1));
-    const tag = t.ai ? 'AI' : ctrl === 'human' && this.cfg.net ? '내 차례!' : '';
+    // 이름이 이미 'AI(보통·공격형)' 처럼 AI 로 시작하면 (AI) 를 또 붙이지 않는다 (넘겨받은 사람 탱크는 붙인다)
+    const tag = t.ai ? (t.name.startsWith('AI(') ? '' : 'AI') : ctrl === 'human' && this.cfg.net ? '내 차례!' : '';
     this.hud.setTurn(this.match, t, ctrl === 'human', tag);
     sfx.turn();
     this.cameras.main.pan(t.x, this.focusY(t.y, 0.7), 600, 'Sine.easeInOut');
@@ -1340,7 +1343,7 @@ export class GameScene extends Phaser.Scene {
 
     // 카메라: 조준 중엔 현재 탱크를 따라감
     if ((this.phase === 'aim' || this.phase === 'ai' || this.phase === 'remote') && !this.manualCam && !this.cameras.main.panEffect.isRunning) {
-      this.follow(t.x, this.focusY(t.y, 0.7), 0.06);
+      this.follow(t.x, this.focusY(t.y, 0.7), 0.06, dt);
     }
 
     const cam = this.cameras.main;
@@ -1380,12 +1383,14 @@ export class GameScene extends Phaser.Scene {
     return y - (vis * at - h / 2) / this.zoomCss;
   }
 
-  private follow(x: number, y: number, k: number) {
+  /** 카메라를 (x, y) 쪽으로 당긴다. k 는 60fps 한 프레임 기준 비율 — 화면 주사율(120Hz 등)이 달라도 같은 속도로 따라가게 dt 로 환산 */
+  private follow(x: number, y: number, k: number, dt: number) {
     const cam = this.cameras.main;
     const mx = cam.scrollX + cam.width / 2;
     const my = cam.scrollY + cam.height / 2;
-    cam.scrollX += (x - mx) * k;
-    cam.scrollY += (y - my) * k;
+    const a = 1 - Math.pow(1 - k, dt * 60);
+    cam.scrollX += (x - mx) * a;
+    cam.scrollY += (y - my) * a;
   }
 
   private updateHuman(dt: number) {
@@ -1755,7 +1760,7 @@ export class GameScene extends Phaser.Scene {
       } else drawShell(g, look, x, y, dx, dy, pb.frame / 60, s.big);
       if (!lead) lead = { x, y };
     }
-    if (lead && !this.manualCam) this.follow(lead.x, this.focusY(lead.y, 0.5), 0.14);
+    if (lead && !this.manualCam) this.follow(lead.x, this.focusY(lead.y, 0.5), 0.14, dt);
 
     if (pb.frame >= pb.res.frames + 2) {
       g.clear();

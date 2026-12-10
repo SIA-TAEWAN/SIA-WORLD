@@ -97,15 +97,20 @@ function wallBar(e: number, cls: string, attr = '') {
 }
 
 /** 벽이 내려앉을 때 먼지 + '쿵' */
-function dropFx(e: number) {
+function dropFx(e: number, by?: number) {
   const b = wallBox(e);
   const puffs = [[-1, -0.5], [1, -0.5], [-0.8, 0.7], [0.8, 0.7], [0, -1], [0, 1]].map(([dx, dy], i) => {
     const px = (b.v ? dx * 30 : dx * 52), py = (b.v ? dy * 46 : dy * 26);
     return `<circle class="fx-dust" cx="${b.mx}" cy="${b.my}" r="${5 + (i % 3)}" style="--px:${px}px;--py:${py}px"/>`;
   }).join('');
-  // 글자는 막대 위쪽 끝에 (판 밖으로 나가지 않게)
-  const tx = Math.min(SIZE - 70, Math.max(70, b.mx));
-  const ty = Math.max(62, b.y - 10);
+  // 글자는 막대 위쪽 끝에, 벽을 세운 말(by = 말이 선 칸)이 있는 쪽은 피해서 반대편에 (판 밖으로 나가지 않게)
+  let tx = b.mx, ty = b.y - 10;
+  if (by !== undefined) {
+    if (b.v) tx = b.mx + (b.mx > cx(by) ? 30 : -30);
+    else if (cy(by) < b.my) ty = b.y + b.h + 36;
+  }
+  tx = Math.min(SIZE - 70, Math.max(70, tx));
+  ty = Math.min(SIZE - 12, Math.max(62, ty));
   return `<g class="fx">${puffs}<text class="fx-kung" x="${tx}" y="${ty}" text-anchor="middle">쿵!</text></g>`;
 }
 
@@ -213,7 +218,7 @@ export function boardSvg(s: State, me: Seat, mk: Marks = {}): string {
       parts.push(`<rect class="fx-glow" x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 18}" rx="16"/>`);
     }
     parts.push(wallBar(e, cls, `data-break="${e}"`));
-    if (fresh) fx.push(dropFx(e));
+    if (fresh) fx.push(dropFx(e, L?.to));
   }
   if (mk.fxBreak && !walls[mk.fxBreak.e]) fx.push(breakFx(mk.fxBreak.e, mk.fxBreak.owner));
   // 말

@@ -21,6 +21,8 @@ let deckPos = { x: 0, y: 0 };
 let lastPub: HoldemPublic | null = null;
 /** 말풍선용 짧은 이름 ('AI 어흥이' → '어흥이') */
 const short = (n: string) => n.replace(/^AI /, '');
+/** 좁은 이름패용 남은 칩: 1만 이상은 '9.9만' 처럼 짧게 */
+const shortChips = (n: number) => (n >= 10000 ? `${Math.floor(n / 1000) / 10}만` : n.toLocaleString('ko-KR'));
 
 /** 이 자리가 받은 것이 아무도 못 받은 베팅을 돌려받은 것(refund 팟)뿐인가 (재생 중이면 재생해 가는 판 결과로 가른다: 중간 화면의 pub 은 결과가 비어 있다) */
 const refunded = (t: Ctx, seat: number) => potRefundOnly(seat, (t.pubNext ?? t.pub)?.summary);
@@ -129,19 +131,41 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     // 내 카드 크기 (2장이라 크게), 공용 카드, 다른 사람
     // 내 카드 (조금 작게)
     const cw = clamp(Math.min(W / (portrait ? 5.3 : 8.6), H / (portrait ? 5.4 : 7.1)), 40, 96);
-    const bc = clamp(Math.min((W * 0.9) / 5.6, H / (portrait ? 6.2 : 4.4)), 36, 100);
     const nOpp = Math.max(1, (p?.seats.length ?? 4) - 1);
     const oc = portrait ? Math.min(cw * 0.55, W / nOpp / 3.2) : cw * 0.55;
-    const center = { x: W / 2, y: portrait ? H * 0.43 : H * 0.38 };
+    // 자리 높이: 공용 카드 자리를 정하려고 먼저 잰다
+    const myY = H - cw * 0.71 - Math.max(46, cw * 0.5);
+    const myTop = myY - cw * 0.71;
+    const kOpp = clamp(oc / 60, 0.75, 1);
+    const topY = oc * 0.71 + (portrait ? 16 : 24);
+    // 위쪽 자리 이름패 아랫변 (카드 아래 이름패 + 아래 두께)
+    const topTagBottom = topY + oc * 0.71 + 44 * kOpp + 3;
+    const bc0 = clamp(Math.min((W * 0.9) / 5.6, H / (portrait ? 6.2 : 4.4)), 36, 100);
+    // 낮은 가로 화면: 위 자리 이름패와 내 카드 사이에 공용 카드가 들어갈 틈이 없으면 위 자리 이름패를 카드 오른쪽에 붙인다
+    const topSide = !portrait && topTagBottom + bc0 * 1.42 + 8 > myTop;
+    const topBottom = topSide ? topY + Math.max(oc * 0.71, oc * 0.3 + 20 * kOpp + 3) : topTagBottom;
+    // 공용 카드: 위 자리 이름패와 내 카드 사이에 들어가게 (모자라면 조금 작게)
+    const bc = Math.max(34, Math.min(bc0, (myTop - topBottom - 8) / 1.42));
+    const center = { x: W / 2, y: Math.max(topBottom + 4 + bc * 0.71, Math.min(H * (portrait ? 0.43 : 0.38), myTop - 4 - bc * 0.71)) };
+    const chip = clamp(bc * 0.2, 12, 20);
+    // 판돈이 공용 카드 아래(내 카드 위)에 들어가는가 — 안 들어가면 내 카드 옆으로
+    const potLow = center.y + bc * 0.95 + chip * 2.3 + 6 > myTop - 2;
+    // 내 카드 둘레 (2장 + 낸 칩 · 딜러 표시 자리)
+    const myOuter = cw * 0.39 + cw * 0.5 + cw * 0.42 + clamp(cw * 0.16, 9, 16) + 6;
     // 카드 더미: 가로는 공용 카드 오른쪽 위, 세로는 공용 카드 아래 왼쪽 (판돈 왼쪽 빈자리 — 위쪽은 다른 사람 이름패에 가린다)
-    const deck = portrait ? { x: Math.max(bc * 0.4 + 12, center.x - bc * 1.95), y: center.y + bc * 1.2 } : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
+    // 판돈을 옆으로 옮긴 낮은 화면: 세로는 내 낸 칩 왼쪽, 가로에서 위 자리 이름패를 옆에 붙였으면 공용 카드 오른쪽
+    const deck = portrait
+      ? { x: Math.max(bc * 0.4 + 12, Math.min(center.x - bc * 1.95, potLow ? W / 2 - myOuter - bc * 0.3 - 6 : Infinity)), y: center.y + bc * 1.2 }
+      : topSide
+        ? { x: Math.max(center.x + bc * 2.66 + bc * 0.3 + 10, W / 2 + myOuter + 70), y: center.y - bc * 0.3 }
+        : { x: center.x + bc * 2.6 + 6, y: center.y - bc * 1.15 };
     deckPos = deck;
     for (let i = 0; i < 3; i++) playingCard(scene, deck.x + i * 2, deck.y - i * 2, null, bc * 0.6);
     if (!p) {
       label(scene, W / 2, H / 2, '모두 레디하면 시작해요', clamp(cw * 0.26, 18, 30));
       return;
     }
-    // 올인 뒤 남은 공용 카드는 한 장씩 천천히
+    // 올인 뒤 남은 공용 카드는 한 장씩 천천히 (공용 카드를 그리는 동안만 — 다른 사람 패 뒤집기까지 느려지지 않게)
     ui.dealGap = p.runout ? FX.RUNOUT_GAP : FX.DEAL_GAP;
 
     // 공용 카드 5칸 (빈칸은 점선)
@@ -159,30 +183,33 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
         slots.lineStyle(T.SHAPE.lineThin, T.COLOR.white, 0.55).strokeRoundedRect(x - bc / 2, center.y - bc * 0.71, bc, bc * 1.42, slotR);
       }
     }
-    // 판돈 · 단계
-    const chip = clamp(bc * 0.2, 12, 20);
-    chipStack(scene, center.x - bc * 0.3, center.y + bc * 0.95, p.pot, `판돈 ${t.fmt(p.pot)}`, chip);
-    t.anchor('pot', center.x - bc * 0.3, center.y + bc * 0.95);
-    label(
-      scene,
-      center.x + bc * 1.3,
-      center.y + bc * 1.05,
-      `${STREET[p.phase]}${sidePotCount(p.seats) ? ` · 사이드 팟 ${sidePotCount(p.seats)}` : ''}${p.runout ? ' · 올인!' : ''}`,
-      clamp(bc * 0.18, 12, 18),
-      p.runout ? tc('primary') : undefined,
-    );
+    ui.dealGap = FX.DEAL_GAP;
+    // 판돈 · 단계: 공용 카드 아래. 낮은 화면(내 카드 밑에 숨는다)에서는 내 카드 옆으로 —
+    // 세로는 판돈을 내 카드 오른쪽 · 단계를 공용 카드 오른쪽, 가로는 판돈을 내 카드 왼쪽 · 단계를 내 카드 오른쪽
+    const streetParts = [STREET[p.phase], sidePotCount(p.seats) ? `사이드 팟 ${sidePotCount(p.seats)}` : '', p.runout ? '올인!' : ''].filter(Boolean);
+    const streetFs = clamp(bc * 0.18, 12, 18);
+    const pot = !potLow
+      ? { x: center.x - bc * 0.3, y: center.y + bc * 0.95 }
+      : portrait
+        ? { x: Math.min(W - 46, W / 2 + myOuter + 40), y: myY - cw * 0.15 }
+        : { x: W / 2 - myOuter - 44, y: Math.max(center.y + bc * 0.95, myY - cw * 0.3) };
+    chipStack(scene, pot.x, pot.y, p.pot, `판돈 ${t.fmt(p.pot)}`, chip);
+    t.anchor('pot', pot.x, pot.y);
+    const streetColor = p.runout ? tc('primary') : undefined;
+    if (!potLow) label(scene, center.x + bc * 1.3, center.y + bc * 1.05, streetParts.join(' · '), streetFs, streetColor);
+    else if (portrait) label(scene, center.x + bc * 2.66 + 8, center.y, streetParts.join('\n'), streetFs, streetColor).setOrigin(0, 0.5);
+    else label(scene, W / 2 + myOuter + 4, myY - cw * 0.3, streetParts.join('\n'), streetFs, streetColor).setOrigin(0, 0.5);
 
     // 자리: 내 자리가 아래 가운데
     const order = [...p.seats].sort((a, b) => a.seat - b.seat);
     const myIdx = Math.max(0, order.findIndex((s) => s.seat === t.mySeat));
     const side = Math.max(oc * 1.8, W * 0.15);
-    const myY = H - cw * 0.71 - Math.max(46, cw * 0.5);
     const spots: number[][] = portrait
-      ? [[W / 2, myY], ...Array.from({ length: nOpp }, (_, j) => [(W * (j + 0.5)) / nOpp, oc * 0.71 + 24])]
+      ? [[W / 2, myY], ...Array.from({ length: nOpp }, (_, j) => [(W * (j + 0.5)) / nOpp, topY])]
       : [
           [W / 2, myY],
           [side, H * 0.4],
-          [W / 2, oc * 0.71 + 24],
+          [W / 2, topY],
           [W - side, H * 0.4],
         ];
     const shown = new Map((p.showdown ?? []).map((h) => [h.seat, h]));
@@ -205,19 +232,30 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
         t.deal(card, `${s.seat}:${ci}`, c, deck);
       });
       const tags = [s.seat === p.sbSeat ? 'SB' : '', s.seat === p.bbSeat ? 'BB' : ''].filter(Boolean).join('·');
+      // 🏆 는 진짜 승자만 (돌려받기만 한 사람은 빼고)
+      const won = p.winners.includes(s.seat) && !refunded(t, s.seat);
+      const sdFs = clamp(w * (me ? 0.2 : 0.26), 12, 22);
+      // 쇼다운 족보: 카드 위 (내 자리는 공용 카드 · 판돈에 닿으면 이름패 아랫줄에)
+      const sdInTag = me && !!sd && (sd.hand || won) && y - w * 0.95 - sdFs * 0.7 < Math.max(center.y + bc * 0.71, potLow ? 0 : pot.y + chip * 2.3 + 6);
       // 올인 runout 중(패는 펼쳤지만 족보는 아직)에는 내 족보를 계속 보여 준다
-      const mineHand = me && !sd?.hand && t.priv?.hand ? t.priv.hand : '';
+      const mineHand = sdInTag ? `${sd!.hand}${won ? ' 🏆' : ''}`.trim() : me && !sd?.hand && t.priv?.hand ? t.priv.hand : '';
+      // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게).
+      // 세로 화면의 다른 사람은 남은 칩을 짧게 적는다 (위 한 줄의 이름패 셋이 서로 겹치지 않게)
       const sub = s.excluded
         ? '이번 판 쉼'
         : s.folded
           ? '폴드'
-          : [s.last, s.allIn ? '올인' : '', mineHand, tags, `칩 ${t.fmt(s.stackLeft)}`].filter(Boolean).join(' · ');
-      const k = me ? clamp(cw / 85, 0.85, 1.15) : clamp(oc / 60, 0.75, 1);
-      const tagY = y + w * 0.71 + 24 * k;
-      nameTag(scene, Math.max(26, Math.min(x - 52 * k, W - 160 * k)), tagY, t.seatName(s.seat), t.seatAvatar(s.seat), { turn: p.turn === s.seat, me, size: k, sub: sub || undefined });
+          : [s.last, s.allIn && s.last !== '올인' ? '올인' : '', mineHand, tags, portrait && !me ? shortChips(s.stackLeft) : `칩 ${t.fmt(s.stackLeft)}`].filter(Boolean).join(' · ');
+      const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
+      // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (공용 카드 자리를 비운다)
+      const sideTag = topSide && !me && y === topY;
+      const tagY = sideTag ? y + oc * 0.3 : y + w * 0.71 + 24 * k;
+      // (카드 오른쪽의 딜러 표시 자리를 비워 둔다)
+      const tagX = sideTag ? Math.min(x + ((cards.length || 2) / 2) * gap + w * 0.42 + clamp(w * 0.16, 9, 15) * 1.8 + 6 + 19 * k, W - 160 * k) : Math.max(26, Math.min(x - 52 * k, W - 160 * k));
+      nameTag(scene, tagX, tagY, t.seatName(s.seat), t.seatAvatar(s.seat), { turn: p.turn === s.seat, me, size: k, sub: sub || undefined });
       t.anchor(`seat:${s.seat}`, x, y - w * 0.72);
       // 위쪽 줄 자리: 한마디 말풍선이 카드를 가리지 않게 이름패 아래에 띄운다
-      if (!me && (portrait || y < H * 0.3)) t.anchor(`seat-below:${s.seat}`, x, tagY + 22 * k);
+      if (!me && (portrait || y < H * 0.3)) t.anchor(`seat-below:${s.seat}`, sideTag ? tagX + 40 * k : x, tagY + 22 * k);
       // 딜러 버튼
       if (s.seat === p.button) marker(scene, x + ((cards.length || 2) / 2) * gap + w * 0.42, y + w * 0.5, 'D', clamp(w * 0.16, 9, 15));
       // 이번 라운드에 낸 칩 (가운데 쪽으로)
@@ -225,9 +263,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
         const toward = me ? -1 : 1;
         chipStack(scene, x - ((cards.length || 2) / 2) * gap - w * 0.42, y + toward * w * 0.1, s.betRound, t.fmt(s.betRound), clamp(w * 0.16, 9, 16));
       }
-      // 🏆 는 진짜 승자만 (돌려받기만 한 사람은 빼고)
-      const won = p.winners.includes(s.seat) && !refunded(t, s.seat);
-      if (sd && (sd.hand || won)) label(scene, x, y - w * 0.95, `${sd.hand}${won ? ' 🏆' : ''}`, clamp(w * (me ? 0.2 : 0.26), 12, 22), won ? tc('primary') : tc('white'));
+      // (위 줄 자리: 화면 위로 잘리지 않게)
+      if (sd && (sd.hand || won) && !sdInTag) label(scene, x, Math.max(y - w * 0.95, sdFs * 0.75 + 2),`${sd.hand}${won ? ' 🏆' : ''}`, sdFs, won ? tc('primary') : tc('white'));
     });
   },
 
@@ -405,8 +442,10 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
           // 이기고 아무도 못 받은 베팅도 돌려받았으면 둘을 나눠 적는다
           const back = Math.min(amount, potRefundOf(ev.seat, (t.pubNext ?? t.pub)?.summary));
           const text = back > 0 ? `${who} +${t.fmt(amount - back)} · 돌려받음 ${t.fmt(back)}` : `${who} +${t.fmt(amount)}`;
-          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게)
-          const fx = ev.seat === t.mySeat ? handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name) : undefined;
+          // 내가 이겼으면 칩이 닿을 때 별 · 색종이 (풀하우스 이상이면 한 단계 크게).
+          // 이긴 판의 컷인('올인 승리!' · '풀하우스!' · '대박 판돈!')이 뜨면 적어도 큰 승리로 — 컷인 쪽(cutinFx)은 'win' 에 이펙트를 내지 않아 한 번만 터진다
+          const lvl = handFxLevel((t.pubNext ?? t.pub)?.summary?.hands[ev.seat]?.name);
+          const fx = ev.seat === t.mySeat ? (lvl === 'win' && ui.cutin?.(ev, t) ? 'big' : lvl) : undefined;
           return { at: ev.seat, text, chips: { from: 'pot', to: ev.seat, amount }, sound: 'coin', gap: 900, after: true, fx };
         }
       default:
@@ -415,9 +454,10 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
   },
 
   // 컷인 이펙트 세기: 내 컷인만 (상대의 큰 족보는 컷인만, 올인은 아직 이긴 게 아니라 없음). 로열 · 스트레이트 플러시 = 잭팟, 그 밖 = 큰 승리
-  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만. 'win' 사건은 이긴 자리에만 나온다)
+  // (족보 사건은 쇼다운에 남은 모든 자리에 나온다 → 실제로 이긴 판에서만.
+  //  'win' 사건의 이펙트는 칩이 닿을 때 replay 의 fx 가 낸다 → 여기서는 없음: 같은 승리에 두 번 터지지 않게)
   cutinFx: (ev, t: Ctx) => {
-    if (ev.t === 'allin' || ev.seat !== t.mySeat || t.mySeat === null) return null;
+    if (ev.t === 'allin' || ev.t === 'win' || ev.seat !== t.mySeat || t.mySeat === null) return null;
     const hand = ev.t === 'royal' || ev.t === 'straight_flush' || ev.t === 'four_kind';
     if (hand && (!(t.pubNext ?? t.pub)?.winners?.includes(t.mySeat) || refunded(t, t.mySeat))) return null;
     return ev.t === 'royal' || ev.t === 'straight_flush' ? 'jackpot' : 'big';

@@ -111,6 +111,8 @@ button, input { font: inherit; color: inherit; }
 .room-row .tag.full { background: var(--ink-soft); }
 .room-row .go { flex: none; font-size: 14px; color: var(--accent); white-space: nowrap; }
 .rooms .empty { margin: auto; color: var(--ink-soft); text-align: center; font-size: 15px; line-height: 1.7; padding: 8px 4px; }
+/* 오늘의 미션 카드: 공용 .sia-homemis 의 320px 가운데 정렬 대신 다른 로비 카드처럼 꽉 채운다 (간격은 .screen gap) */
+.lobby .sia-homemis { max-width: none; align-self: stretch; margin: 0; }
 .lobby .sub-actions { display: flex; gap: 8px; }
 .lobby .sub-actions .btn { flex: 1; }
 

@@ -43,6 +43,8 @@ const RINGS = new Set(['wool', 'absorb', 'magnet']);
 
 interface Fx { img: Phaser.GameObjects.Image; life: number; max: number; s0: number; s1: number }
 interface Txt { t: Phaser.GameObjects.Text; life: number }
+/** pixelfx 폭발 하나. ground = 지상 적 자리라 바닥과 같이 흐른다 */
+interface Pfx { fx: NonNullable<ReturnType<typeof phaserFx>>; ground: boolean }
 
 export class StageScene extends Phaser.Scene {
   sim!: Sim;
@@ -75,6 +77,8 @@ export class StageScene extends Phaser.Scene {
   private partImgs: Phaser.GameObjects.Image[] = [];
   private fx: Fx[] = [];
   private txt: Txt[] = [];
+  /** 지금 도는 pixelfx 폭발 (멈춤 때 같이 멈추고 새 판에서 지운다) */
+  private pfx = new Set<Pfx>();
   private drag: { id: number; x: number; y: number } | null = null;
   private pend = { dx: 0, dy: 0 };
   private bombReq = false;
@@ -209,6 +213,8 @@ export class StageScene extends Phaser.Scene {
     this.pend.dx = this.pend.dy = 0;
     for (const f of this.fx) { f.life = 0; f.img.setVisible(false); }
     for (const t of this.txt) { t.life = 0; t.t.setVisible(false); }
+    for (const p of [...this.pfx]) p.fx.destroy();
+    this.pfx.clear();
     this.lastHud = '';
     this.render();
     this.pushHud();
@@ -229,6 +235,9 @@ export class StageScene extends Phaser.Scene {
     this.paused = p;
     this.drag = null;
     this.acc = 0;
+    // pixelfx 폭발도 같이 멈춘다 (그림 재생 · 사라지는 트윈)
+    for (const { fx } of this.pfx) for (const sp of [fx.solid, fx.glow]) { if (p) sp.anims?.pause(); else sp.anims?.resume(); }
+    if (p) this.tweens?.pauseAll(); else this.tweens?.resumeAll();
   }
 
   update(_time: number, delta: number) {
@@ -247,9 +256,11 @@ export class StageScene extends Phaser.Scene {
       if (this.sim.state !== 'play') break;
     }
     if (steps >= 4) this.acc = 0;
-    if (this.sim.freezeT <= 0) {
+    // 바닥은 판이 진행 중일 때만 흐른다 (끝난 뒤 결과까지 기다리는 동안 적은 멈췄는데 바닥만 흐르지 않게)
+    if (this.sim.freezeT <= 0 && this.sim.state === 'play' && steps) {
       this.bg.tilePositionY -= (SCROLL / this.bgScale) * steps;
       if (this.sea) this.sea.tilePositionY -= SCROLL * steps;
+      for (const p of this.pfx) if (p.ground) p.fx.setPosition(p.fx.solid.x, p.fx.solid.y + SCROLL * steps);
     }
     this.tickFx(steps);
     this.render();
@@ -290,7 +301,14 @@ export class StageScene extends Phaser.Scene {
     switch (e.t) {
       case 'kill':
         this.spawnFx('boom', e.x, e.y, e.kind === 'medium' ? 0.5 : 0.3, e.kind === 'medium' ? 1.6 : 0.9, 18);
-        if (!this.lite) phaserFx(this, e.kind === 'small' ? 'boom' : 'plasma', e.x, e.y, { scale: e.kind === 'small' ? 0.42 : 0.8, center: true, depth: 6 });
+        if (!this.lite) {
+          const fx = phaserFx(this, e.kind === 'small' ? 'boom' : 'plasma', e.x, e.y, { scale: e.kind === 'small' ? 0.42 : 0.8, center: true, depth: 6 });
+          if (fx) {
+            const p: Pfx = { fx, ground: e.kind === 'ground' };
+            this.pfx.add(p);
+            fx.solid.once('destroy', () => this.pfx.delete(p));
+          }
+        }
         if (e.kind !== 'small') { this.floatText(e.x, e.y - 30, '+' + e.score.toLocaleString()); cam.shake(120, 0.006); }
         break;
       case 'hit':
@@ -433,7 +451,8 @@ export class StageScene extends Phaser.Scene {
       // 물·안개에서 솟는 적: 나타날 때·가라앉을 때 흐리게
       const a = e.path === 'rise' ? Math.min(1, e.t / 36, Math.max(0, (366 - e.t) / 36)) : e.path === 'popup' && s.hidden(e) ? 0.4 : 1;
       im.setVisible(true).setPosition(e.x, e.y).setRotation(e.kind === 'small' ? Math.sin(e.t / 8) * 0.12 : 0).setAlpha(a).setScale(e.path === 'rise' ? 0.7 + 0.3 * a : e.path === 'popup' ? 0.8 + 0.2 * a : 1);
-      if (e.flash > 0) im.setTintFill(0xffffff); else if (im.isTinted) im.clearTint();
+      // 맞은 번쩍임은 판이 진행 중일 때만 (끝난 순간의 흰 실루엣이 그대로 굳지 않게)
+      if (e.flash > 0 && alive) im.setTintFill(0xffffff); else if (im.isTinted) im.clearTint();
     }
     for (let i = 0; i < CAP.item; i++) {
       const it = s.items[i], im = this.itImgs[i], tw = this.twImgs[i];
@@ -466,7 +485,7 @@ export class StageScene extends Phaser.Scene {
       const key = bossKey(b.def.id);
       if (this.bossImg.frame.name !== key) this.bossImg.setFrame(key);
       this.bossImg.setVisible(true).setPosition(b.x, b.y);
-      if (b.flash > 0) this.bossImg.setTint(0xffd6de); else if (this.bossImg.isTinted) this.bossImg.clearTint();
+      if (b.flash > 0 && alive) this.bossImg.setTint(0xffd6de); else if (this.bossImg.isTinted) this.bossImg.clearTint();
       for (let i = 0; i < this.partImgs.length; i++) {
         const p = b.parts[i], im = this.partImgs[i];
         if (!p || p.alive) { if (p && p.flash > 0) im.setFrame('spark').setVisible(true).setPosition(b.x + p.x, b.y + p.y).setScale(p.r / 8).setAlpha(0.6); else im.setVisible(false); continue; }

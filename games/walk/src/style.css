@@ -139,6 +139,8 @@ body.in-game .menubg{display:none}
 .popbtns{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .popbtns .btn{flex:1;min-width:96px}
 .popbtns.col{flex-direction:column}
+/* 결과 창: 미션 카드까지 붙어 길어지면 버튼이 스크롤 아래로 숨던 것 — 창 아래에 붙여 둔다 (bottom = 창 아래 여백만큼 음수) */
+.endpop .popbtns{position:sticky;bottom:-16px;z-index:1;background:var(--panel);padding:6px 0 4px;margin-top:4px}
 .sinfo{display:flex;justify-content:center;align-items:center;gap:14px;font-size:16px}
 .s3.big{font-size:24px}
 .s3.huge{font-size:44px;gap:6px;margin:0 0 4px}
@@ -219,6 +221,7 @@ body.in-game .menubg{display:none}
   .chargrid{grid-template-columns:repeat(7,minmax(0,62px));gap:6px}
   .ch span{font-size:12px}
   .pop{padding:10px 14px 12px}
+  .endpop .popbtns{bottom:-12px}
   .pop h2{font-size:22px}
   .s3.huge{font-size:34px}
   .tally div{font-size:15px}
@@ -232,9 +235,10 @@ body.in-game .menubg{display:none}
 /* 큰 화면(PC · 태블릿): 휴대폰 가로 기준으로 짠 메뉴를 키운다 (놀이 화면은 그림 배율을 따로 맞춘다) */
 @media (min-width:1100px) and (min-height:640px){
   #title > *,#select > *,#map > *{zoom:1.35}
-  #pop{zoom:1.3}
+  /* zoom 은 max-height 도 같이 키우므로 나눠 둔다 (안 그러면 1280×720 에서 결과 창 아래가 잘린다) */
+  #pop{zoom:1.3;max-height:calc((100dvh - 24px) / 1.3)}
 }
 @media (min-width:1500px) and (min-height:850px){
   #title > *,#select > *,#map > *{zoom:1.7}
-  #pop{zoom:1.6}
+  #pop{zoom:1.6;max-height:calc((100dvh - 24px) / 1.6)}
 }

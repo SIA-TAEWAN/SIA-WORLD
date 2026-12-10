@@ -31,8 +31,11 @@ const MARGIN = 120;
 const CAM_OVER_TOP = 0.1;
 const CAM_OVER_BOTTOM = 0.3;
 const DIGITS = '0123456789';
-const DIGIT_W = 22;
-const DIGIT_H = 40;
+/** 글자판 한 칸: 34px 글자 + 외곽선 7 이 칸 안에 다 들어가게 넉넉히 (좁으면 외곽선이 잘리고 옆 숫자가 번졌다) */
+const DIGIT_W = 32;
+const DIGIT_H = 46;
+/** 칸을 넓힌 만큼 찍을 때는 숫자 사이를 좁힌다 (보이는 간격은 예전 22 칸과 비슷하게) */
+const DIGIT_GAP = -8;
 const NUM_POOL = 28;
 const POP_POOL = 14;
 const FONT = "'Jua', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
@@ -220,7 +223,7 @@ export class GameScene extends Phaser.Scene {
     this.heroScale = (this.heroSheet ? 98 : 92) / this.hero.height;
     this.hero.setScale(this.heroScale);
     for (let i = 0; i < NUM_POOL; i++) {
-      const o = this.add.bitmapText(0, 0, 'digits', '0', DIGIT_H).setOrigin(0.5).setDepth(70).setVisible(false);
+      const o = this.add.bitmapText(0, 0, 'digits', '0', DIGIT_H).setLetterSpacing(DIGIT_GAP).setOrigin(0.5).setDepth(70).setVisible(false);
       this.nums.push({ o, t: 0, life: 0 });
     }
     for (let i = 0; i < POP_POOL; i++) this.pops.push({ o: this.add.image(0, 0, this.textures.exists('fx-pop') ? 'fx-pop' : 'fx-pop-fallback').setDepth(55).setVisible(false), t: 0, size: 0 });
@@ -336,10 +339,12 @@ export class GameScene extends Phaser.Scene {
       switch (ev.e) {
         case 'dmg':
           if (numbers && shown++ < 10) this.number(ev.x, ev.y, ev.n, ev.crit ? COLOR.primary : COLOR.white, ev.crit ? 1.25 : 0.85);
-          if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y, { scale: 0.55, center: true, depth: PFX_DEPTH });
+          // 치명타 번쩍임은 숫자보다 조금 아래에 (같은 자리면 숫자에 가려 보이지 않았다)
+          if (ev.crit && crits++ < 6) phaserFx(this, 'crit', ev.x, ev.y + 16, { scale: 0.55, center: true, depth: PFX_DEPTH });
           break;
         case 'hurt':
-          this.number(ev.x, ev.y, ev.n, COLOR.pink, 1.1);
+          // 설정의 '피해 숫자' 를 끄면 내가 받은 피해 숫자도 숨긴다 (회복 숫자와 같이)
+          if (numbers) this.number(ev.x, ev.y, ev.n, COLOR.pink, 1.1);
           this.sfx('twelveHurt', 150);
           this.shake = 0.18;
           this.hooks.hurt();
@@ -593,12 +598,14 @@ export class GameScene extends Phaser.Scene {
     }
     // 대원 발밑: 바라보는 방향
     // 그림자는 벽 옆에서 밀린 몸 그림(wallNudge)을 따라간다
-    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x + this.wallNudge, p.y + 4, 46, 20);
+    // 그림자 · 방향 삼각형은 몸 가운데(p.y)가 아니라 발밑(그림 기준점 p.y + PLAYER_R 조금 아래)에
+    g.fillStyle(COLOR.outline, 0.25).fillEllipse(p.x + this.wallNudge, p.y + PLAYER_R + 10, 46, 16);
     const fa = Math.atan2(p.fy, p.fx);
+    const cy = p.y + PLAYER_R + 8;
     g.fillStyle(COLOR.primary, 0.95).fillTriangle(
-      p.x + Math.cos(fa) * 44, p.y + Math.sin(fa) * 44,
-      p.x + Math.cos(fa + 0.5) * 28, p.y + Math.sin(fa + 0.5) * 28,
-      p.x + Math.cos(fa - 0.5) * 28, p.y + Math.sin(fa - 0.5) * 28,
+      p.x + Math.cos(fa) * 44, cy + Math.sin(fa) * 44,
+      p.x + Math.cos(fa + 0.5) * 28, cy + Math.sin(fa + 0.5) * 28,
+      p.x + Math.cos(fa - 0.5) * 28, cy + Math.sin(fa - 0.5) * 28,
     );
 
     const o = this.over;

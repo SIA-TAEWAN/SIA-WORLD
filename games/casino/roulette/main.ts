@@ -212,6 +212,30 @@ function addBet(kind: BetKind, target: number, amount: number, max: number) {
   return true;
 }
 
+/** 멈춤 연출을 이미 한 판 (방:판:스핀) — 회전 트윈 끝과 다시 그리기가 겹쳐도 소리·이펙트는 한 번만 */
+let celebratedFor = '';
+/** 휠이 멈춘 순간: 멈춤 소리 · 휠 가운데 강조 고리 (모두에게) · 내가 땄으면 세기에 맞는 별 · 색종이와 동전 소리 */
+function celebrateStop(t: Ctx, p: RoulettePublic, result: number, cx: number, cy: number, r: number, key: string) {
+  if (celebratedFor === key) return;
+  celebratedFor = key;
+  sfx('spinStop');
+  const ms = spinSeat(t, p);
+  const mine = ms !== null ? (p.wins[String(ms)] ?? 0) : 0;
+  const myBets = ms !== null ? (p.bets[String(ms)] ?? []) : [];
+  const bet = sumOf(myBets);
+  const stageEl = document.getElementById('stage');
+  if (stageEl) {
+    const sr = stageEl.getBoundingClientRect();
+    const at = { x: sr.left + cx, y: sr.top + cy };
+    ring(at.x, at.y, r * 1.4);
+    const net = outcome(t, bet, mine).net;
+    const lvl = winFx(myBets, result, net);
+    if (lvl) setTimeout(() => celebrate(at.x, at.y, lvl, stageEl), 250);
+  }
+  // 결과 창과 같은 기준: 받은 돈이 건 돈보다 많을 때만 동전 소리
+  if (mine > 0 && outcome(t, bet, mine).net > 0) sfxMany('coin', 3, 120, { delay: 250 });
+}
+
 /** 휠 그리기 (rot: 라디안, 0이면 0번 칸(쥐)이 위) */
 function drawWheel(scene: PhaserNS.Scene, cx: number, cy: number, r: number, highlight: number | null) {
   const T = theme();
@@ -309,7 +333,9 @@ const ui: GameUI<RoulettePublic, Record<string, never>> = {
     // 휠 아래 두 줄(남은 시간·결과) 자리를 남긴다
     const r = Math.max(56, Math.min(W * 0.42, (H - top - 96) / 2));
     const cx = W / 2;
-    const cy = top + 14 + r;
+    // 휠이 폭에 막혀 작아졌으면(세로 화면) 남는 높이의 가운데로 (위에 붙고 아래가 비지 않게)
+    const spare = Math.max(0, H - top - 96 - 2 * r);
+    const cy = top + 14 + r + spare / 2;
     const result = p?.landed ?? null;
     const lastCell = hist.length ? hist[hist.length - 1] : 0;
     const stopped = isStopped();
@@ -345,26 +371,13 @@ const ui: GameUI<RoulettePublic, Record<string, never>> = {
             }
           },
           onComplete: () => {
-            sfx('spinStop');
-            const ms = spinSeat(t, p);
-            const mine = ms !== null ? (p.wins[String(ms)] ?? 0) : 0;
-            const myBets = ms !== null ? (p.bets[String(ms)] ?? []) : [];
-            const bet = sumOf(myBets);
-            // 당첨 칸이 정해진 순간: 휠 가운데에서 강조 고리 (모두에게). 내가 땄으면 세기에 맞는 별 · 색종이
-            const stageEl = document.getElementById('stage');
-            if (stageEl) {
-              const sr = stageEl.getBoundingClientRect();
-              const at = { x: sr.left + cx, y: sr.top + cy };
-              ring(at.x, at.y, r * 1.4);
-              const net = outcome(t, bet, mine).net;
-              const lvl = winFx(myBets, result, net);
-              if (lvl) setTimeout(() => celebrate(at.x, at.y, lvl, stageEl), 250);
-            }
-            // 결과 창과 같은 기준: 받은 돈이 건 돈보다 많을 때만 동전 소리
-            if (mine > 0 && outcome(t, bet, mine).net > 0) sfxMany('coin', 3, 120, { delay: 250 });
+            celebrateStop(t, p, result, cx, cy, r, `${t.room.id}:${k}`);
             t.redraw();
           },
         });
+      } else if (performance.now() - t0 - SPIN_ANIM < 1500) {
+        // 멈추는 순간 다시 그려져 회전 트윈이 끝까지 못 갔으면(탭을 잠깐 가렸다 돌아옴 등) 여기서 (한 판에 한 번)
+        celebrateStop(t, p, result, cx, cy, r, `${t.room.id}:${k}`);
       }
     } else {
       wheel.setRotation(restAngle(lastCell));
@@ -668,8 +681,9 @@ function showResult(t: Ctx, p: RoulettePublic, key: string) {
       (ev.currentTarget as HTMLButtonElement).disabled = true;
       // 판 정리: 결과 창을 접고 베팅판의 칩·표시를 걷은 뒤에 다음 판으로
       d.style.display = 'none';
+      // (휴대폰은 결과를 보는 동안 베팅판을 숨긴다 — 보이지 않으면 걷는 연출 없이 바로)
       const boardEl = document.querySelector('.rboard');
-      if (boardEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (boardEl && boardEl.getClientRects().length > 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         boardEl.classList.add('sweep');
         sfx('chip');
         await new Promise((r) => setTimeout(r, 520));

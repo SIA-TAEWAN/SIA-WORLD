@@ -171,7 +171,7 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     const w = bowlWidth(n);
     const dot = `<i class="bowl-dot" style="--dot:rgb(${COLOR[c.color].rgb.join(',')})"></i>`;
     const fEl = document.createElement('div');
-    fEl.className = 'prop bowl';
+    fEl.className = n > 1 ? 'prop bowl many' : 'prop bowl';
     fEl.setAttribute('role', 'button');
     fEl.setAttribute('aria-label', `${c.name} 밥그릇`);
     fEl.dataset.slot = String(c.slot);
@@ -425,7 +425,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
           // 구경 가느라 방을 떠난 뒤 온 답은 버린다 (다음에 들어올 때 상태를 다시 받는다)
           if (!alive) return;
           apply(r);
-          if (r.added) {
+          // 꾸미는 중에는 알리지 않는다 (도감에는 그대로 들어간다 — 꾸미기 줄의 취소 · 저장을 가리지 않게)
+          if (r.added && !decoOn) {
             sfx('nyangGift', { volume: 0.5 });
             toast(`📖 처음 본 행동: ${BEHAVIOR[id].name}`);
           }

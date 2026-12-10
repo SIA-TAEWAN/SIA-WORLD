@@ -93,6 +93,7 @@ body.in-game .menubg{display:none}
 .mname{padding:6px 54px 0 10px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mboss{padding:0 10px;font-size:13px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mbest{margin:4px 8px 8px;padding:2px 8px;font-size:13px;background:var(--white);border:2px solid var(--line-soft);border-radius:10px;white-space:nowrap;min-height:22px}
+.mbest:empty{visibility:hidden}
 .mapcard.clear .mbest{background:var(--panel-strong);border-color:var(--ink)}
 .maptotal{flex:none;align-self:center;text-align:center;color:var(--white);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;font-size:16px;background:rgba(42,26,16,.6);border-radius:999px;padding:3px 16px}
 
@@ -206,7 +207,7 @@ body.in-game .menubg{display:none}
 #play{position:fixed;inset:0;background:#120C10;touch-action:none}
 #stage{position:absolute;left:0;top:0;display:block;touch-action:none}
 .hud{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;gap:8px;padding:max(6px,var(--safe-t)) max(10px,var(--safe-r)) 0 max(10px,var(--safe-l));pointer-events:none}
-.hbox{background:rgba(255,248,232,.92);border:3px solid var(--ink);border-radius:14px;padding:1px 10px 2px;text-align:center;line-height:1.05;box-shadow:0 3px 0 var(--ink)}
+.hbox{background:rgba(255,248,232,.72);border:3px solid var(--ink);border-radius:14px;padding:1px 10px 2px;text-align:center;line-height:1.05;box-shadow:0 3px 0 var(--ink)}
 .hbox small{display:block;font-size:11px;color:var(--ink-soft)}
 .hbox b{display:block;font-weight:normal;font-size:22px;font-variant-numeric:tabular-nums;min-width:56px}
 .hbox.lives{display:flex;align-items:center;gap:6px;padding:6px 10px;min-height:44px}
@@ -221,7 +222,7 @@ body.in-game .menubg{display:none}
 .timebox.warn b{color:var(--lose)}
 .timebox.flash{animation:shake .5s}
 @keyframes shake{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
-.prog{position:relative;flex:1;max-width:340px;height:16px;margin:16px 26px 0 6px;background:rgba(255,248,232,.85);border:3px solid var(--ink);border-radius:999px}
+.prog{position:relative;flex:1;max-width:340px;height:16px;margin:16px 26px 0 6px;background:rgba(255,248,232,.55);border:3px solid var(--ink);border-radius:999px}
 .prog .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(var(--primary-light),var(--primary-deep));border-radius:999px}
 .prog .goal{position:absolute;right:-24px;top:-10px;font-size:20px}
 .prog .me{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--white);border:3px solid var(--ink)}

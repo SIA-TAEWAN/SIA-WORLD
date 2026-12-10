@@ -558,9 +558,11 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
   const floorTop = oppTray.y + trayH + 6;
   const floor: Rect = { x: pad - 4, y: floorTop, w: W - pad * 2 + 8, h: myTray.y - tab - 3 - floorTop };
   // 바닥 카드 크기: 두 줄 / 세 줄 / 네 줄 중 큰 쪽
+  // 같은 달 패를 오른쪽으로 0.4장씩 겹쳐 쌓는다 → 맨 오른쪽 칸에 3장이 쌓여도(0.8장 더) 바닥 밖으로 나가지 않게 그만큼 너비를 남긴다
+  const STACK_ROOM = 0.8;
   const fit = (rows: number) => {
     const cols = Math.max(4, Math.ceil(Math.max(12, floorCount) / rows));
-    const byW = (floor.w - 10) / cols / 1.42;
+    const byW = (floor.w - 10) / (cols * 1.42 + STACK_ROOM);
     const byH = (floor.h - 10) / (1.62 * rows);
     // 바닥 패도 손패와 거의 같은 크기로
     return { rows, cols, fw: Math.min(byW, byH, cw) };
@@ -589,9 +591,9 @@ function layout(W: number, H: number, portrait: boolean, floorCount: number) {
     slots: F.rows * F.cols,
     turnCards: null as { x: number; y: number } | null,
     floorPos: (i: number, _n?: number) => {
-      // 겹친 패가 오른쪽으로 나가도 칸 안에 들어오게 조금 왼쪽에
-      const colW = (floor.w - 10) / F.cols;
-      return { x: floor.x + 5 + ((i % F.cols) + 0.5) * colW - fw * 0.2, y: y0 + Math.floor(i / F.cols) * rowGap };
+      // 겹친 패가 오른쪽으로 나가도 바닥 안에 들어오게: 칸 너비에서 쌓일 몫(STACK_ROOM)을 빼고 조금 왼쪽에
+      const colW = (floor.w - 10 - fw * STACK_ROOM) / F.cols;
+      return { x: floor.x + 5 + ((i % F.cols) + 0.5) * colW - fw * 0.1, y: y0 + Math.floor(i / F.cols) * rowGap };
     },
     handPos: (i: number, n: number) => {
       const perRow = 5;
@@ -676,6 +678,8 @@ let planSeen = 0;
 /** 사건 번호 → 그 사건이 든 차례의 연출이 시작되는 때 (계획을 세운 순간부터 ms). 컷인을 그 차례에 맞춰 띄운다 */
 const eventBase = new Map<number, number>();
 let planBuiltAt = 0;
+/** 계획을 새로 세운 횟수 (나눠 주기 도중에 세운 계획마다 한 번씩 늦추려고) */
+let planSeq = 0;
 /**
  * 연출 없이 건너뛸 곳 (기기 진행을 서버와 다시 맞출 때: 새로고침 뒤 이어 가기 등). 그 판의 이 사건 번호까지는 이미 본 것으로 친다
  * → 지나간 여러 차례를 처음부터 다시 재생하느라 내 차례가 한참 막히지 않게
@@ -756,14 +760,23 @@ function updatePlan(p: MatgoPublic, round: number, roomId: string) {
     return;
   }
   if (key !== planRound || maxId < planSeen) {
+    const firstSeen = key !== planRound;
     planRound = key;
     planSeen = 0;
     plan.clear();
     eventBase.clear();
     planActors = [];
+    // 처음 보는 판인데 이미 두 수 넘게 지났다 (판 중간에 새로고침·입장): 지난 차례를 처음부터 다시 연출하지 않고 본 것으로 친다
+    // (전부 연출하면 차례마다 2초씩 수십 초 동안 내 패를 누를 수 없다). 새 판 첫 상태에 상대의 첫 수가 같이 온 것(한 수)은 그대로 연출한다
+    if (firstSeen && (p.events ?? []).filter((e) => e.t === 'play' || e.t === 'bomb').length > 1) {
+      planSeen = maxId;
+      planQuiet.clear();
+      return;
+    }
   }
   let evs = (p.events ?? []).filter((e) => e.id > planSeen);
   if (!evs.length) return;
+  planSeq++;
   eventBase.clear();
   planActors = [];
   planQuiet.clear();
@@ -1131,11 +1144,13 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     }
     const noMoveYet = !p.turnCards && allCaptured(op).length + allCaptured(mp).length === 0 && !(p.events ?? []).some((e) => e.t === 'play' || e.t === 'flip');
     const dealing = noMoveYet || (dealFresh && performance.now() - dealStartAt < 1200);
-    // 상대의 첫 수는 패를 다 나눠 준 뒤에 보여 준다 (한 번만 늦춘다).
-    // 나눠 주는 도중에 도착한 수도 (상대 기기가 먼저 시작했다 · 서버가 공개한 상태로 따라간다) 남은 나눠 주기 시간만큼 늦춘다
+    // 상대의 첫 수는 패를 다 나눠 준 뒤에 보여 준다 (계획마다 한 번만 늦춘다).
+    // 나눠 주는 도중에 도착한 수도 (상대 기기가 먼저 시작했다 · 서버가 공개한 상태로 따라간다) 남은 나눠 주기 시간만큼 늦춘다.
+    // 나눠 주는 도중에 계획을 다시 세웠으면 (한 차례가 고르기로 두 번에 나뉘어 왔다 등) 그 계획도 늦춘다
     const dealRest = dealFresh ? dealStartAt + DEAL_MS - performance.now() : 0;
-    if (dealRest > 0 && !noMoveYet && plan.size && planDelayedFor !== dealKeyNow) {
-      planDelayedFor = dealKeyNow;
+    const delayKey = `${dealKeyNow}:${planSeq}`;
+    if (dealRest > 0 && !noMoveYet && plan.size && planDelayedFor !== delayKey) {
+      planDelayedFor = delayKey;
       for (const pl of plan.values()) {
         pl.startAt += dealRest;
         if (pl.captureAt !== null) pl.captureAt += dealRest;

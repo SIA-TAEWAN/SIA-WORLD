@@ -2,7 +2,7 @@ import { BOSS_STUN_MUL } from '../data/balance';
 import { TOWERS, type AttackKind, type TowerLevel } from '../data/characters';
 import { AIM, AIM_AIR, canTarget, findTarget, hurt, hurtAround, ignite, stunEnemy } from './core';
 import { makePoint, routePos } from './path';
-import { FX, PROJ, addFx, take, type Enemy, type Proj, type State, type Tower } from './state';
+import { FX, PROJ, addFx, fxY, take, type Enemy, type Proj, type State, type Tower } from './state';
 
 /**
  * 공격 방식 표 (data/characters.ts 의 kind). 함수 하나 = 공격 한 번: 사거리 안에 노릴 요괴가 없으면 false 를 돌려주고 아무것도 하지 않는다.
@@ -221,7 +221,7 @@ export const ATTACKS: Record<AttackKind, Attack> = {
     if (i < 0) return false;
     const e = s.enemies[i];
     face(s, slot, tw, e);
-    addFx(s, FX.slash, e.x, e.y, 30, 0.18, Math.atan2(e.y - y, e.x - x));
+    addFx(s, FX.slash, e.x, fxY(e), 30, 0.18, Math.atan2(e.y - y, e.x - x));
     hurt(s, e, L.dmg, x, y);
     if (L.execute && e.alive && e.down <= 0 && e.boss < 0 && e.look < 0 && e.hp <= e.maxHp * L.execute) hurt(s, e, Infinity);
     return true;
@@ -248,7 +248,7 @@ function land(s: State, e: Enemy, char: number, lv: number, sx: number, sy: numb
       const rr = L.splash + o.r;
       if ((o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y) <= rr * rr) venom(o);
     }
-    addFx(s, FX.puff, e.x, e.y, L.splash, 0.3);
+    addFx(s, FX.puff, e.x, fxY(e), L.splash, 0.3);
   }
 }
 

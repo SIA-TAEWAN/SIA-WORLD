@@ -115,7 +115,7 @@ export class CourtScene extends Phaser.Scene {
     this.drawCourt();
 
     this.ballShadow = this.add.image(0, FLOOR_Y + 4, 'shadow').setAlpha(0.22).setDepth(8);
-    this.ball = this.add.image(0, 0, 'ball').setDepth(30).setScale(ballScale(this));
+    this.ball = this.add.image(0, 0, 'ball').setDepth(42).setScale(ballScale(this));
 
     for (const side of [0, 1] as const) {
       const f = this.match.setup.fighters[side];
@@ -241,7 +241,7 @@ export class CourtScene extends Phaser.Scene {
       this.trailT -= dt;
       if (this.trailT <= 0) {
         this.trailT = 0.05;
-        const ghost = this.add.image(b.x, b.y, 'ball').setDepth(29).setScale(bs).setRotation(this.spin).setTintFill(COLOR.primary).setAlpha(0.14 + s.stage * 0.05);
+        const ghost = this.add.image(b.x, b.y, 'ball').setDepth(41).setScale(bs).setRotation(this.spin).setTintFill(COLOR.primary).setAlpha(0.14 + s.stage * 0.05);
         this.tweens.add({ targets: ghost, alpha: 0, scale: bs * 0.6, duration: 160 + s.stage * 30, onComplete: () => ghost.destroy() });
       }
     }

@@ -3,6 +3,7 @@
 import * as SPR from '../../../pang/src/game/spirits.js';
 import * as PangScene from '../../../pang/src/ui/scene.js';
 import { COLOR, css } from '../../../../shared/theme.js';
+import { mountSeason } from '../../../../shared/season.js';
 import {
   BLOCK_RULES, canPlace, fitsAnywhere, missionText, newGame, place, previewLines, shapeOf, shapeSize, SIZE, SPIRITS,
   type BlockState, type Move, type PlaceEvent, type Shape,
@@ -76,6 +77,9 @@ export function startApp(opts: AppOpts) {
   let lastResult: FinishResult | null = null;
   /** 판 중 미션 달성 알림 (판을 시작할 때의 오늘 진행 기준) */
   let watch = createMissionWatch(null, () => {});
+
+  // 계절 꾸미기: 메뉴 화면(메인 · 결과 · 멈춤)에서만 (시아스와이프와 같게)
+  mountSeason({ zIndex: 9, when: () => phase !== 'play' && phase !== 'dying' });
 
   // ---------- 판 크기 ----------
   const cv = $<HTMLCanvasElement>('board'), bx = cv.getContext('2d')!;
@@ -442,6 +446,8 @@ export function startApp(opts: AppOpts) {
     for (const [r, c] of ev.cells) { sx += (c + 0.5) * S; sy += (r + 0.5) * S; }
     sx /= ev.cells.length; sy /= ev.cells.length;
     const n = ev.rows.length + ev.cols.length;
+    /** 줄 지움 '+N' 글자의 높이 (콤보 글자가 비켜 가는 기준) */
+    let labelY = -1;
     if (n) {
       for (const q of ev.cleared) {
         const delay = (ev.rows.includes(q.r) ? q.c : q.r) * 0.035;
@@ -457,7 +463,9 @@ export function startApp(opts: AppOpts) {
       const cx = ev.cols.length && !ev.rows.length ? (ev.cols[0] + 0.5) * S : sx;
       const cy = ev.rows.length ? (ev.rows[0] + 0.5) * S : sy;
       const label = '+' + fmt(ev.linePoints + ev.placePoints), half = label.length * 22 * 0.3 + 6;
-      fx.text(label, Math.min(BW - half, Math.max(half, cx)), Math.max(S * 0.5, cy - S * 0.2), 22, WHITE);
+      // 맨 윗줄: 글자가 떠오르며 판 위로 잘리지 않게 30px 더 내린다
+      labelY = Math.max(S * 0.5 + 30, cy - S * 0.2);
+      fx.text(label, Math.min(BW - half, Math.max(half, cx)), labelY, 22, WHITE);
     } else {
       fx.text('+' + ev.placePoints, sx, sy - S * 0.3, 15, CREAM, undefined, 1.6);
     }
@@ -466,8 +474,12 @@ export function startApp(opts: AppOpts) {
       vibe(big ? [40, 30, 60] : Math.min(50, 15 + ev.combo * 8));
       sfx('blockCombo', { rate: Math.min(1.6, 0.9 + ev.combo * 0.08), volume: 0.8 });
       const size = Math.min(BW * 0.24, 26 + (ev.combo - 1) * 8), sub = Math.min(32, 16 + ev.combo * 2);
-      fx.text(ev.combo + ' 콤보!', BW / 2, BW * 0.38, size, col, 'combo');
-      fx.text(big ? '정령 폭풍!' : PRAISE[ev.combo] + '!', BW / 2, BW * 0.38 + size * 0.55 + sub * 0.7, sub, col, 'praise');
+      // '+N' 점수 글자와 겹치면 콤보·칭찬 글자를 판 아래쪽(또는 위쪽)으로 비킨다
+      let comboY = BW * 0.38;
+      const top = comboY - size * 0.6, bottom = comboY + size * 0.55 + sub * 1.2;
+      if (labelY >= top - 14 && labelY <= bottom + 14) comboY = labelY < BW / 2 ? BW * 0.62 : BW * 0.22;
+      fx.text(ev.combo + ' 콤보!', BW / 2, comboY, size, col, 'combo');
+      fx.text(big ? '정령 폭풍!' : PRAISE[ev.combo] + '!', BW / 2, comboY + size * 0.55 + sub * 0.7, sub, col, 'praise');
     }
     if (ev.perfect) {
       sfx('blockPerfect');

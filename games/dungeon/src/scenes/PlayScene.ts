@@ -67,6 +67,8 @@ const SHOT_HAND: Partial<Record<string, Partial<Record<string, number>>>> = {
 };
 /** 손 높이에서 판정 높이까지 내려오는 틱 수 */
 const SHOT_DROP = 14;
+/** 그리기용 화면(viewCam)이 규칙의 camX 를 따라가는 최대 속도 (px / 60fps 프레임) · 이보다 크게 뛰면 바로 맞춤 (px — 무리를 다 잡을 때 뛰는 폭은 최대 ≈ 390) */
+const CAM_FOLLOW = 14, CAM_SNAP = 600;
 
 /** 그림이 보는 방향: 돌아서는 중이면 이미 새 방향 */
 const faceOf = (e: Enemy): number => (e.st === 'turn' ? -e.dir : e.dir);
@@ -137,6 +139,15 @@ export class PlayScene extends Phaser.Scene {
   private bannerColor = '#ffffff';
   private bannerFrom = 0;
   private bannerUntil = 0;
+  /**
+   * 그리기용 화면 위치 (규칙의 camX 와 같은 단위, 화면만): 무리를 다 잡는 순간 규칙의 camX 가 한 틱에 수백 px 뛰는 것을
+   * 프레임마다 정해진 최대 속도로 따라가 부드럽게 보인다. 장 · 층 · 보스방 · 숨은 방이 바뀌거나 뒤로 가거나 아주 크게 뛰면 바로 맞춘다.
+   * 배경 · 사람 · 요괴 · 사건 효과 · 주문 조준 모두 이 값을 쓴다 (규칙은 camX 그대로 — 판정은 바뀌지 않는다)
+   */
+  private viewCam = 0;
+  private camKey = '';
+  /** 화면에 떠 있는 pixelfx 그림 (화면이 따라 움직일 때 같이 민다) */
+  private pfxObjs: Phaser.GameObjects.Sprite[] = [];
 
   constructor() { super('play'); }
 
@@ -147,8 +158,9 @@ export class PlayScene extends Phaser.Scene {
     this.floorFx = this.add.graphics().setDepth(D_FLOORFX);
     this.stage = this.add.graphics().setDepth(D_STAGE);
     this.overlay = this.add.graphics().setDepth(D_FX - 1);
-    this.dim = this.add.rectangle(W / 2, H / 2, W, H, 0x0a0618, 0.62).setDepth(D_DIM).setVisible(false);
-    this.trans = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 1).setDepth(D_TOP + 20).setAlpha(0);
+    // 어둡게 · 장면 바뀜 가림막은 화면보다 조금 크게 (카메라가 흔들릴 때 가장자리에 띠가 보이지 않게)
+    this.dim = this.add.rectangle(W / 2, H / 2, W + 80, H + 80, 0x0a0618, 0.62).setDepth(D_DIM).setVisible(false);
+    this.trans = this.add.rectangle(W / 2, H / 2, W + 80, H + 80, 0x000000, 1).setDepth(D_TOP + 20).setAlpha(0);
     this.transText = this.add.text(W / 2, H / 2, '', { fontFamily: 'Jua, sans-serif', fontSize: '40px', color: '#ffffff', stroke: '#2a1a10', strokeThickness: 8 }).setOrigin(0.5).setDepth(D_TOP + 21).setAlpha(0);
     this.spellText = this.add.text(W / 2, 215, '', { fontFamily: 'Jua, sans-serif', fontSize: '44px', color: '#ffe066', stroke: '#2a1a10', strokeThickness: 8 }).setOrigin(0.5).setDepth(D_TOP + 10).setVisible(false);
     this.fx = new Fx(this, D_FX);
@@ -186,7 +198,9 @@ export class PlayScene extends Phaser.Scene {
     this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.artFor = '';
     // 지난 판에 미리 불러 둔 보스방 그림은 장이 바뀌며 지워졌을 수 있다 — 다시 미리 부르게
     this.preBg = ''; this.bgFailed.clear();
-    run.onTick = (events) => { for (const e of events) this.onEvent(e); };
+    this.camKey = ''; this.pfxObjs = [];
+    // 사건 좌표도 그리기와 같은 화면 위치로: 장 · 보스방이 바뀐 틱이면 먼저 바로 맞춘다
+    run.onTick = (events) => { if (events.length) this.followCam(this.camTarget(), 0); for (const e of events) this.onEvent(e); };
     this.loadArt();
     this.setBg(roadBgOf(chapterOf(run.s)));
   }
@@ -218,9 +232,43 @@ export class PlayScene extends Phaser.Scene {
     // 타격 멈춤: 맞는 순간 판만 잠깐 세운다 (효과 · 흔들림은 계속 움직인다)
     if (this.stopMs > 0 && !run.paused) this.stopMs -= Math.min(delta, 50);
     else run.update(delta, this.opts.input);
+    this.followCam(this.camTarget(true), delta);
     this.draw();
     this.fx.update(delta);
     this.opts.frame();
+  }
+
+  /** 규칙의 화면 위치 (숨은 방이면 0). lerp = 틱 사이 보간 값 (그리기용) */
+  private camTarget(lerp = false): number {
+    const run = this.run!;
+    const s = run.s;
+    const me = s.players[this.opts?.me ?? 0] ?? s.players[0];
+    if (me.where === 'room') return 0;
+    return lerp ? run.lerp('cam', s.camX, 0, 0).x : s.camX;
+  }
+  /**
+   * viewCam 을 target 쪽으로: 프레임마다 최대 CAM_FOLLOW px (60fps 기준, delta 에 비례). dt = 0 이면 바로 맞출 때만 움직인다.
+   * 바로 맞춤: 새 판 · 장 · 층 · 보스방 · 숨은 방이 바뀜 · 뒤로 감 · CAM_SNAP px 넘게 뜀 (계단 · 문)
+   */
+  private followCam(target: number, dt: number) {
+    const s = this.run!.s;
+    const me = s.players[this.opts?.me ?? 0] ?? s.players[0];
+    const key = `${s.chapter}|${s.region}|${s.floor}|${s.bossRoom}|${me.where === 'room' ? 1 : 0}`;
+    const prev = this.viewCam;
+    const same = key === this.camKey;
+    if (!same || target < this.viewCam || target - this.viewCam > CAM_SNAP * P) {
+      this.camKey = key;
+      this.viewCam = target;
+    } else if (dt > 0) {
+      this.viewCam = Math.min(target, this.viewCam + CAM_FOLLOW * P * Math.min(dt, 50) / (1000 / 60));
+    }
+    // 화면에 떠 있는 효과 (숫자 · 불꽃 · pixelfx) 도 화면이 움직인 만큼 같이 밀어 그 자리에 붙어 있게 (바로 맞출 때는 그대로 — 장면이 바뀐다)
+    const d = (this.viewCam - prev) / P;
+    if (d !== 0 && same && Math.abs(d) <= CAM_SNAP) {
+      this.fx.scroll(d);
+      this.pfxObjs = this.pfxObjs.filter((o) => o.active);
+      for (const o of this.pfxObjs) o.x -= d;
+    }
   }
 
   // ---------------- 배경 ----------------
@@ -762,8 +810,8 @@ export class PlayScene extends Phaser.Scene {
     const tick = s.tick + run.alpha;
     const me = s.players[this.opts?.me ?? 0] ?? s.players[0];
     this.roomView = me.where === 'room';
-    const cam = this.roomView ? 0 : run.lerp('cam', s.camX, 0, 0).x;
-    const camPx = cam / P;
+    // 화면 위치는 viewCam (update 에서 따라감, 숨은 방이면 0)
+    const camPx = this.viewCam / P;
     const sx = (x: number) => x / P - camPx;
     const sy = (y: number) => FLOOR_TOP + y / P;
     const thief = s.players.some((p) => p.cls === 'thief' && p.mode !== 'gone');
@@ -1872,7 +1920,8 @@ export class PlayScene extends Phaser.Scene {
 
   /** pixelfx 효과 하나 (D_FX 층, 그림을 못 읽었으면 없음 — 원래 코드 효과는 그대로). center = (x, y) 가 그림 한가운데 (아니면 발밑 기준점) */
   private pfx(name: string, x: number, y: number, scale: number, flip = false, center = false) {
-    phaserFx(this, name, x, y, { scale, flip, center, depth: D_FX - 0.5 });
+    const f = phaserFx(this, name, x, y, { scale, flip, center, depth: D_FX - 0.5 });
+    if (f) this.pfxObjs.push(f.solid, f.glow);
   }
 
   /**
@@ -1883,6 +1932,7 @@ export class PlayScene extends Phaser.Scene {
     if (!this.textures.exists('pfx-' + name)) return false;
     const go = () => {
       const f = phaserFx(this, name, x, y, { scale, flip: o.flip, center: o.center, loop: false, speed: 0.8, depth: D_FX - 0.5, max: 60 });
+      if (f) this.pfxObjs.push(f.solid, f.glow);
       const dur = (fxDuration(name) * 1000) / 0.8;
       if (f && PIXELFX[name].loop) this.tweens.add({ targets: [f.solid, f.glow], alpha: 0, delay: dur * 0.7, duration: dur * 0.3 });
     };
@@ -1896,7 +1946,8 @@ export class PlayScene extends Phaser.Scene {
     const o = this.opts!;
     const me = s.players[o.me ?? 0] ?? s.players[0];
     const inRoom = me.where === 'room';
-    const camPx = inRoom ? 0 : s.camX / P;
+    // 그리기와 같은 화면 위치 (onTick 이 먼저 맞춰 둔 viewCam)
+    const camPx = inRoom ? 0 : this.viewCam / P;
     const X = (x: number) => x / P - camPx;
     const Y = (y: number) => FLOOR_TOP + y / P;
     const hero = (i: number) => s.players[i];
@@ -2011,7 +2062,7 @@ export class PlayScene extends Phaser.Scene {
           const cur = this.run?.s;
           const q = cur?.enemies.find((z) => z.id === ids[i]);
           if (!cur || !q) return null;
-          const cam = (cur.players[o.me ?? 0] ?? cur.players[0]).where === 'room' ? 0 : cur.camX / P;
+          const cam = (cur.players[o.me ?? 0] ?? cur.players[0]).where === 'room' ? 0 : this.viewCam / P;
           return { x: q.x / P - cam, y: FLOOR_TOP + q.y / P - q.z / P - ENEMY_LOOK[q.kind].height * 0.5 };
         };
         playSpell(sp, { fx: this.fx, pfx: this.spellPfx, cam: this.cameras.main, sfx: o.sfx, cx: X(h.x), cy: Y(h.y), dir: h.dir, ex: X(e.x), ey: Y(e.y), targets, party, where });

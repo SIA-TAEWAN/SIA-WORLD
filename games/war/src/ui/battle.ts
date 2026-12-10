@@ -502,22 +502,28 @@ export class BattlePlay {
 
   private events(): void {
     const b = this.b;
+    // 그 자리 땅 높이 (px) — 산 지형에서 병사가 서 있는 높이에 효과를 맞춘다 (soldier() 와 같은 식)
+    const gy = (x: number) => groundAt(b.cfg.terrain, Math.round(x * FP)) / FP;
     for (const e of b.ev) {
       const side = 'team' in e ? this.sides[e.team] : 0;
       switch (e.k) {
         case 'shot': {
-          const y = laneY(e.lane) - 24;
-          this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, y2: laneY(e.tl) - 24, t: 0, life: 0.12, team: side });
+          const y = laneY(e.lane) - 24 - gy(e.x);
+          this.fx.push({ k: 'tracer', x: e.x, x2: e.tx, y, y2: laneY(e.tl) - 24 - gy(e.tx), t: 0, life: 0.12, team: side });
           this.fx.push({ k: 'flash', x: e.x + (e.team === 0 ? 10 : -10), y, t: 0, life: 0.1, team: side, d: e.team === 0 ? 1 : -1 });
           this.hooks.sfx('survShot', { volume: 0.35 });
           break;
         }
-        case 'slash':
-          this.fx.push({ k: 'slash', x: e.x, y: GROUND, t: 0, life: 0.25, team: e.team, d: e.team === 0 ? 1 : -1 });
-          // 칼이 닿는 자리(앞 reach 16 · 맞은 병사 몸)에 불꽃 한가운데 — 산 지형은 땅 높이만큼 올린다
-          if (e.hit && this.pfx.list.length < 30) this.pfx.play('hit', e.x + (e.team === 0 ? 16 : -16), laneY(e.lane) - 26 - groundAt(b.cfg.terrain, e.x * FP) / FP, { scale: 0.55, flip: e.team !== 0, center: true });
+        case 'slash': {
+          // 기병을 그린 자리와 같게: 줄마다 엇갈림(CAV_STAGGER) · 줄 사이 더 벌림 · 그린 자리 땅 높이 (soldier() 와 같은 식)
+          const sx = e.x + (CAV_STAGGER[e.lane] ?? 0) * (e.team === 1 ? -1 : 1);
+          const feet = laneY(e.lane) - gy(sx) + e.lane * CAV_LANE_GAP;
+          this.fx.push({ k: 'slash', x: sx, y: feet, t: 0, life: 0.25, team: e.team, d: e.team === 0 ? 1 : -1 });
+          // 칼이 닿는 자리(앞 reach 16 · 맞은 병사 몸)에 불꽃 한가운데
+          if (e.hit && this.pfx.list.length < 30) this.pfx.play('hit', sx + (e.team === 0 ? 16 : -16), feet - 26, { scale: 0.55, flip: e.team !== 0, center: true });
           this.hooks.sfx('survSlash', { volume: 0.5 });
           break;
+        }
         case 'fire':
           this.fx.push({ k: 'smoke', x: e.x + (e.team === 0 ? 18 : -18), y: GROUND - 6, t: 0, life: 0.6, team: side });
           this.hooks.sfx('tankFire', { volume: 0.6 });
@@ -537,9 +543,13 @@ export class BattlePlay {
         case 'volley':
           if (e.team === this.my) this.hooks.vibe(20);
           break;
-        case 'block':
-          this.fx.push({ k: 'block', x: e.x, y: GROUND - 18, t: 0, life: 0.3, team: side });
+        case 'block': {
+          // 막은 병사(사건에는 x 만 있다)의 줄 · 땅 높이에 — 못 찾으면 맨 앞줄
+          const s = b.soldiers.find(o => o.alive && o.team === e.team && Math.trunc(o.x / FP) === e.x);
+          const lane = s ? this.drawLane(s) : 0;
+          this.fx.push({ k: 'block', x: e.x, y: laneY(lane) - gy(e.x) - 22, t: 0, life: 0.3, team: side });
           break;
+        }
         case 'bridge':
           if (e.hp === 0) { this.hooks.sfx('tankBigBoom'); this.banner('다리가 무너졌어요!', 'small'); setTimeout(() => !this.ended && this.clearBanner(), 1400); }
           break;
@@ -757,7 +767,10 @@ export class BattlePlay {
     const ball = img(propUrl('ball'));
     for (const sh of b.shells) {
       const x = sh.x / FP;
-      const y = GROUND + 30 - sh.y / FP - 20;
+      // 쏜 포의 줄 → 떨어질 줄로 날아간 만큼 깊이를 옮긴다 (터짐 · 빨간 그림자와 같은 높이에 떨어지게, 그리기만)
+      const fall = shellFall(b, sh);
+      const p = fall && fall.x !== sh.x0 ? Math.max(0, Math.min(1, (sh.x - sh.x0) / (fall.x - sh.x0))) : 1;
+      const y = this.flightBase(sh.team, sh.x0, sh.lane, p) - sh.y / FP;
       if (ball) {
         ctx.drawImage(ball, x - 7, y - 7, 14, 14);
         continue;
@@ -1032,17 +1045,21 @@ export class BattlePlay {
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
+    // 먼저 길을 모은 뒤, 포의 줄 → 고른 포탄 줄로 깊이를 옮기며 점을 찍는다 (끝의 × 와 같은 높이)
+    const pts: [number, number][] = [];
     for (let i = 0; i < 400; i++) {
       x += vx;
       y += vy;
       vy -= g;
       if (x > W * FP || x < 0 || y <= groundAt(b.cfg.terrain, x)) break;
-      if (i % 4 === 0) {
-        ctx.beginPath();
-        ctx.arc(x / FP, GROUND + 30 - y / FP - 20, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
+      if (i % 4 === 0) pts.push([x, y]);
+    }
+    for (const [px, py] of pts) {
+      const p = x !== gun.x ? Math.max(0, Math.min(1, (px - gun.x) / (x - gun.x))) : 1;
+      ctx.beginPath();
+      ctx.arc(px / FP, this.flightBase(this.my, gun.x, this.tlane, p) - py / FP, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     const lx = Math.max(10, Math.min(W - 10, x / FP));
     const ly = laneY(this.tlane) - groundAt(b.cfg.terrain, x) / FP - 2;
@@ -1054,6 +1071,18 @@ export class BattlePlay {
     ctx.moveTo(lx + 8, ly - 8);
     ctx.lineTo(lx - 8, ly + 8);
     ctx.stroke();
+  }
+
+  /** 날아가는 포탄의 바닥 높이 (px): x0 에서 쏜 포의 줄 → 떨어질 줄 lane, p = 날아간 비율 0~1 (높이 y 는 여기서 뺀다) */
+  private flightBase(team: number, x0: number, lane: number, p: number): number {
+    let from = lane;
+    let best = Infinity;
+    for (const s of this.b.soldiers) {
+      if (s.team !== team || s.type !== ART) continue;
+      const d = Math.abs(s.x - x0);
+      if (d < best) { best = d; from = s.lane; }
+    }
+    return laneY(from) + (laneY(lane) - laneY(from)) * p - 2;
   }
 
   /** 그릴 줄 (옮기는 중이면 사이 값) */

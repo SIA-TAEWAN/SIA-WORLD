@@ -47,7 +47,8 @@
     .hidden { display: none !important; }
 
     /* ---------- 로그인 / 회원가입 (시아탱크 .entry-card) ---------- */
-    .auth-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+    /* 계절 눈·꽃잎(z-index 30)이 입력칸 글자 위로 지나가지 않게 카드를 그 위에 둔다 */
+    .auth-wrap { position: relative; z-index: 31; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
       padding: calc(24px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
         calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
     .auth-card {

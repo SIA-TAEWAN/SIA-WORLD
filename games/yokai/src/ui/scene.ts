@@ -11,7 +11,7 @@
  */
 import {
   ADIR, BOSSES, BST, CHARS, CHEST_RISE, CRUMBLE, DEAD_TICKS, DOOR, FOES, FST, HAZARDS, ITEM_BLINK, ITEM_LIFE, MODE, SUB, T, TILE, VIEW_H, VIEW_W,
-  hazardPhase, meleeBox, platPos, shotSpec, tileAt,
+  bossBox, hazardPhase, meleeBox, platPos, shotSpec, tileAt,
   type BossState, type Foe, type Run, type Shot, type YokaiEvent,
 } from '../rules.ts';
 import { faceUrl, img, itemUrl, pfxUrl, regionUrl, sheetOf, sideUrl, type FoeSheet, type ItemArt } from '../assets.ts';
@@ -104,6 +104,8 @@ export class Scene {
   /** pixelfx 효과 (세계 좌표). 근접 휘두르기 · 맞음 · 처치 · 폭발 · 아이템 · 체크포인트 · 보스 */
   private pfx = new PixelFx(pfxUrl);
   private meleeT = 0;
+  /** 날씨를 마지막으로 움직인 this.time */
+  private wxT = 0;
 
   constructor(run: Run, char: string) {
     this.run = run;
@@ -134,9 +136,15 @@ export class Scene {
     this.pfx.load(['slash', 'cleave', 'claw', 'thrust', 'spin', 'hit', 'crit', 'poof', 'boom', 'collect', 'heal', 'smite', 'confetti']);
   }
 
-  /** 효과 하나 (너무 많으면 건너뛴다) */
-  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; angle?: number; delay?: number; center?: boolean } = {}) {
-    if (this.pfx.list.length < 40) this.pfx.play(name, x, y, o);
+  /**
+   * 효과 하나 (너무 많으면 건너뛴다). follow: true 면 플레이어를 따라간다 — x, y 를 지금 플레이어 자리에서 떨어진 거리로 넣어 두고
+   * draw 에서 그 장의 플레이어 자리에 더한다 (세계 좌표에 두면 달리는 동안 휘두르기 · 레벨업 · 열쇠 효과가 뒤에 남았다).
+   */
+  private fx(name: string, x: number, y: number, o: { scale?: number; flip?: boolean; angle?: number; delay?: number; center?: boolean; speed?: number; follow?: boolean } = {}) {
+    if (this.pfx.list.length >= 40) return;
+    const s = this.run.s;
+    if (o.follow) this.pfx.play(name, x - s.x / SUB, y - s.y / SUB, o);
+    else this.pfx.play(name, x, y, o);
   }
 
   // ---------------------------------------------------------------- 사건 → 연출
@@ -166,7 +174,7 @@ export class Scene {
       case 'item': this.fx('collect', e.x, e.y + 4, { scale: 1 }); if (e.score) this.text(e.x, e.y - 30, `+${e.score}`, '#FFE066'); this.burst(e.x, e.y - 12, 8, '#FFF4C2', 'spark'); break;
       case 'bubble': this.ring(s.x / SUB, s.y / SUB - 22, 34, '#9FD6FF'); break;
       case 'bubblePop': this.popBubble(s.x / SUB, s.y / SUB - 22); break;
-      case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3 }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
+      case 'lvUp': this.fx('heal', s.x / SUB, s.y / SUB, { scale: 1.3, follow: true }); this.ring(s.x / SUB, s.y / SUB - 22, 40, '#FFD34D'); this.burst(s.x / SUB, s.y / SUB - 24, 14, '#FFD34D', 'spark'); break;
       case 'transform': case 'untransform': this.burst(s.x / SUB, s.y / SUB - 16, 16, '#FF8FB1', 'smoke'); break;
       case 'die':
         this.fx('crit', e.x, e.y - 20, { center: true, scale: 0.9 });
@@ -178,7 +186,18 @@ export class Scene {
       case 'checkpoint': { const c = w.cps[e.index - 1]; if (c) { this.fx('smite', c.x, c.y, { scale: 0.8 }); this.burst(c.x, c.y - 50, 16, '#FFD34D', 'spark'); this.ring(c.x, c.y - 30, 40, '#FFD34D'); } break; }
       case 'crumble': this.dust(e.x, e.y, 6, '#9A8C7E'); break;
       case 'bossIntro': this.shakeBy(8); this.flash('#2A1A10', 0.35); break;
-      case 'bossHit': break;
+      case 'bossHit': {
+        // 사건에 자리가 없어서 보스 몸에서 플레이어 쪽 가장자리, 몸 위쪽 40% 높이에 (화면만)
+        const b = s.boss;
+        if (!b) break;
+        const [bx0, by0, bx1, by1] = bossBox(b);
+        const left = s.x / SUB < (bx0 + bx1) / 2;
+        const hx = (left ? bx0 + 8 : bx1 - 8) + (Math.random() - 0.5) * 10;
+        const hy = by0 + (by1 - by0) * 0.4 + (Math.random() - 0.5) * 16;
+        this.burst(hx, hy, 8, '#FFF4C2', 'spark');
+        this.fx('hit', hx, hy, { center: true, scale: 1.3, flip: !left });
+        break;
+      }
       case 'bossDie': {
         const b = s.boss;
         if (b) for (let i = 0; i < 3; i++) this.fx('boom', b.x / SUB + (i - 1) * 40, b.y / SUB + 10, { scale: 1.1, delay: i * 0.15 });
@@ -188,7 +207,7 @@ export class Scene {
         break;
       }
       case 'key': this.burst(e.x, e.y, 14, '#FFD34D', 'spark'); break;
-      case 'keyGet': this.fx('collect', s.x / SUB, s.y / SUB, { scale: 1.1 }); this.ring(s.x / SUB, s.y / SUB - 22, 46, '#FFD34D'); break;
+      case 'keyGet': this.fx('collect', s.x / SUB, s.y / SUB, { scale: 1.1, follow: true }); this.ring(s.x / SUB, s.y / SUB - 22, 46, '#FFD34D'); break;
       case 'clear': this.flash('#FFF4C2', 0.5); this.fx('confetti', s.x / SUB, s.y / SUB - 60, { scale: 1.4 }); break;
       default: break;
     }
@@ -256,7 +275,8 @@ export class Scene {
     const scale = Math.max(0.5, (span * 1.5) / w);
     const angle = dir === ADIR.up ? -Math.PI / 2 * face : dir === ADIR.down ? Math.PI / 2 * face : 0;
     // 그림 한가운데를 맞는 상자 한가운데에 (기준점으로 두면 위·아래 · 원숭이 봉에서 상자 밖으로 40~70px 비껴 갔다)
-    this.fx(name, cx, cy, { center: true, scale, flip: face < 0, angle });
+    // 플레이어를 따라가고 두 배 빠르게 (0.8~1.0초짜리라 달리면 140px 뒤에 남았고, 다음 휘두르기와 겹쳤다)
+    this.fx(name, cx, cy, { center: true, scale, flip: face < 0, angle, follow: true, speed: 2 });
   }
 
   // ---------------------------------------------------------------- 그리기
@@ -290,7 +310,8 @@ export class Scene {
     this.drawPlayer(ctx);
     this.drawBullets(ctx);
     this.drawParticles(ctx);
-    this.pfx.draw(ctx);
+    const fpx = s.x / SUB, fpy = s.y / SUB;
+    this.pfx.draw(ctx, it => it.follow ? [fpx + it.x, fpy + it.y, 1] : [it.x, it.y, 1]);
     this.drawBossEdge(ctx, camX, x0, x1, camY);
     // 맵 밖 (왼쪽 · 오른쪽 · 아래)
     ctx.fillStyle = 'rgba(10,6,10,0.88)';
@@ -622,6 +643,12 @@ export class Scene {
         gl.addColorStop(1, 'rgba(255,244,194,0)');
         ctx.fillStyle = gl;
         ctx.fillRect(x - 60, y - 92, 120, 120);
+        // 문 위 ▼ — 휴대폰에서는 문이 점프 버튼 밑에 가려서 열쇠를 들면 문 자리를 위에 한 번 더 보여 준다
+        const ay = y - DOOR.h - 30 + Math.sin(this.time * 5) * 4;
+        ctx.fillStyle = '#FFD34D';
+        ctx.strokeStyle = OUT;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x - 11, ay - 14); ctx.lineTo(x + 11, ay - 14); ctx.lineTo(x, ay); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
     }
     // 항아리 · 궤짝
@@ -1206,8 +1233,8 @@ export class Scene {
     if (s.atkT > 0 && s.mode !== MODE.ladder && s.mode !== MODE.dead && !baby) frame = FRAME.attack;
     if (this.landT > 0 && s.mode === MODE.ground) sy = 0.9;
     if (s.inv > 0 && s.mode !== MODE.dead && Math.floor(s.inv / 4) % 2) alpha *= 0.35;
-    // 그림자
-    if (s.mode !== MODE.dead) {
+    // 그림자 (땅에 서 있을 때만 — 뛰는 동안 발에 붙어 따라 올라가 보였다)
+    if (s.mode === MODE.ground) {
       ctx.fillStyle = 'rgba(0,0,0,.25)';
       ctx.beginPath(); ctx.ellipse(x, y, baby ? 9 : 13, 3.5, 0, 0, TAU); ctx.fill();
     }
@@ -1283,14 +1310,17 @@ export class Scene {
     if (kind === 'none') return;
     const n = kind === 'rain' ? 70 : kind === 'mist' ? 8 : 40;
     while (this.flakes.length < n) this.flakes.push({ x: Math.random(), y: Math.random(), v: 0.5 + Math.random(), d: Math.random() * TAU, r: Math.random() });
-    const dt = 1 / 60;
+    // 지난 그리기 뒤 흐른 시간 (tick 의 this.time) — 1/60 고정이면 120Hz 화면에서 두 배로 빨랐다. 멈춤 중엔 0
+    const dt = Math.min(0.1, Math.max(0, this.time - this.wxT));
+    this.wxT = this.time;
+    const k = dt * 60;
     for (const f of this.flakes) {
-      if (kind === 'snow') { f.y += dt * 0.08 * f.v; f.x += Math.sin(this.time + f.d) * 0.0006; }
+      if (kind === 'snow') { f.y += dt * 0.08 * f.v; f.x += Math.sin(this.time + f.d) * 0.0006 * k; }
       else if (kind === 'rain') { f.y += dt * 1.4 * f.v; f.x -= dt * 0.25; }
-      else if (kind === 'ember') { f.y -= dt * 0.1 * f.v; f.x += Math.sin(this.time * 2 + f.d) * 0.0008; }
+      else if (kind === 'ember') { f.y -= dt * 0.1 * f.v; f.x += Math.sin(this.time * 2 + f.d) * 0.0008 * k; }
       else if (kind === 'spray') { f.y += dt * 0.3 * f.v; }
       else if (kind === 'mist') { f.x += dt * 0.01 * f.v; }
-      else { f.x += Math.sin(this.time + f.d) * 0.0005; f.y += Math.cos(this.time * 0.7 + f.d) * 0.0004; }
+      else { f.x += Math.sin(this.time + f.d) * 0.0005 * k; f.y += Math.cos(this.time * 0.7 + f.d) * 0.0004 * k; }
       if (f.y > 1.05) f.y -= 1.1;
       if (f.y < -0.05) f.y += 1.1;
       if (f.x < -0.05) f.x += 1.1;

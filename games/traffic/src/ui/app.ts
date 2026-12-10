@@ -487,7 +487,7 @@ export function startApp(opts: AppOpts) {
     if (keepsMoves(r)) clearResume(lsStore, resumeWho(r));
     // 하루 미션은 보통 판만 (리그 판 · 시험 판은 test)
     if (!r.test && LEVELS[r.stage - 1]) watch.update(runStats(LEVELS[r.stage - 1], st));
-    $('tip').classList.add('hidden');
+    hideTip();
     hud();
     finishing = (async () => {
       let res: FinishResult | null = null;
@@ -673,7 +673,7 @@ export function startApp(opts: AppOpts) {
       anims.set(piece, { kind: 'exit', dir, t: 0, total: r.dist + p.len + ROAD + 1.6, dustT: 0 });
       exited.push(idOf(piece));
       sfx('trafficGo', { rate: 0.9 + Math.random() * 0.25 }); vibe(15);
-      if (stage === 1) $('tip').classList.add('hidden');
+      if (stage === 1) hideTip();
       if (r.solved) onSolved();
     } else {
       const reach = r.dist + 0.2;
@@ -687,19 +687,28 @@ export function startApp(opts: AppOpts) {
       sfx('click', { volume: 0.5 });
       if (r.failed) phase = 'failing';
     }
-    if (G.taps >= 3 && stage !== 1) $('tip').classList.add('hidden');
+    if (G.taps >= 3 && stage !== 1) hideTip();
     hud();
+  }
+  /** 안내 띠 숨기기: 띠가 차지하던 높이만큼 판을 다시 맞춘다 (연출은 칸 단위라 위치가 그대로 따라온다) */
+  function hideTip() {
+    const tip = $('tip');
+    if (tip.classList.contains('hidden')) return;
+    tip.classList.add('hidden');
+    resize();
   }
   /** 부딪히는 순간 */
   function onHit(a: Extract<Anim, { kind: 'bump' }>) {
+    // 안내 띠를 먼저 숨겨 판 크기를 맞춘 뒤 부딪힌 자리를 잰다 (이펙트가 새 크기 기준이 되게)
+    if (stage === 2) hideTip();
     const X = g.R + a.hx * g.S, Y = g.R + a.hy * g.S;
     shownHearts = Math.max(0, shownHearts - 1);
     shake = 6;
     sfx('trafficThud'); sfx('trafficHeart', { delay: 80 }); vibe([25, 30, 40]);
     fx.burst('#FFD34D', X, Y, 10, g.S);
-    fx.heartBreak(g.W / 2, g.R * 0.5, g.S);
+    // 깨진 하트 조각: 부딪힌 자리에서
+    fx.heartBreak(X, Y - g.S * 0.3, g.S);
     if (a.blocker != null) wobble.set(a.blocker, 1);
-    if (stage === 2) $('tip').classList.add('hidden');
     hud();
   }
   function doRestart() {
@@ -850,7 +859,8 @@ export function startApp(opts: AppOpts) {
         if (attack) {
           const hd = heads(p).find(h => h.dir === a.dir) ?? heads(p)[0];
           const [dx, dy] = VEC[a.dir];
-          const cx = g.R + (hd.cell % b.w + 0.5 + dx * off) * g.S, cy = g.R + (Math.floor(hd.cell / b.w) + 0.5 + dy * off) * g.S - g.S * LEAD_SIZE * 0.72;
+          // 어지러움 별은 대장 머리 위. 아래(d)로 갈 때는 뒤 아기 얼굴에 겹치지 않게 조금 내린다
+          const cx = g.R + (hd.cell % b.w + 0.5 + dx * off) * g.S, cy = g.R + (Math.floor(hd.cell / b.w) + 0.5 + dy * off) * g.S - g.S * LEAD_SIZE * 0.72 + (a.dir === 'd' ? g.S * 0.4 : 0);
           const left = 1 - (a.t - a.goT) / HIT_HOLD;
           over.push(() => drawDizzy(x, cx, cy, g.S, T, left * 3));
         }

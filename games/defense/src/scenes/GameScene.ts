@@ -6,7 +6,7 @@ import { ENEMIES } from '../data/enemies';
 import { stageBg, stageEnemies } from '../data/stages';
 import { DASH } from '../game/bosses';
 import { makePoint, routePos, type Route } from '../game/path';
-import { FX, PROJ, type State } from '../game/state';
+import { AIR_LIFT, FX, PROJ, type State } from '../game/state';
 import type { Run } from '../run/run';
 import { COLOR, FONT, css } from '../theme';
 import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
@@ -260,7 +260,20 @@ export class GameScene extends Phaser.Scene {
       for (const r of roads) {
         for (let i = 0; i + 1 < r.xs.length; i++) g.lineBetween(r.xs[i], r.ys[i], r.xs[i + 1], r.ys[i + 1]);
         for (let i = 0; i < r.xs.length; i++) g.fillCircle(r.xs[i], r.ys[i], w / 2);
+        // 판 밖에서 시작하거나 끝나는 길은 같은 방향으로 길게 늘려 그린다 (긴 화면에서 길 끝이 보이지 않게. 그리기만)
+        const m = r.xs.length - 1;
+        if (m >= 1) {
+          ext(r.xs[0], r.ys[0], r.xs[1], r.ys[1]);
+          ext(r.xs[m], r.ys[m], r.xs[m - 1], r.ys[m - 1]);
+        }
       }
+    };
+    /** (x, y) 가 판 밖이면 (px, py) → (x, y) 방향으로 1000px 더 그린다 */
+    const ext = (x: number, y: number, px: number, py: number) => {
+      if (x >= 0 && x <= BOARD_W && y >= 0 && y <= BOARD_H) return;
+      const len = Math.hypot(x - px, y - py);
+      if (len < 1) return;
+      g.lineBetween(x, y, x + ((x - px) / len) * 1000, y + ((y - py) / len) * 1000);
     };
     pass(ROAD_W + 10, COLOR.outline);
     pass(ROAD_W, c.road);
@@ -410,9 +423,11 @@ export class GameScene extends Phaser.Scene {
       // 걸으며 통통 (멈춘 요괴는 가만히). 벼르는 보스는 부들부들 떤다
       const wob = e.stun > 0 ? 0 : Math.sin(e.t * 9 + e.uid) * 0.06;
       if (boss && BOSSES[e.boss].act === 'dash' && e.b === DASH.windup) x += Math.sin(sec * 70) * 3;
-      const lift = e.air ? 26 : 0;
+      const lift = e.air ? AIR_LIFT : 0;
       // 숨은 요괴는 작고 흐리게, 무적인 요괴는 흐리게, 쓰러진 요괴는 눕혀서
-      const alpha = e.down > 0 ? 0.5 : hidden ? 0.4 : e.ghost && e.on ? 0.4 : e.look >= 0 && !boss ? 0.9 : 1;
+      // 길 입구(판 밖)에서 막 나온 요괴는 서서히 나타난다
+      const fadeIn = e.d < 40 ? Math.max(0, e.d / 40) : 1;
+      const alpha = (e.down > 0 ? 0.5 : hidden ? 0.4 : e.ghost && e.on ? 0.4 : e.look >= 0 && !boss ? 0.9 : 1) * fadeIn;
       spr
         .setPosition(x, y - size * 0.12 - lift)
         .setScale(sc * (1 - wob), sc * (1 + wob))
@@ -430,14 +445,14 @@ export class GameScene extends Phaser.Scene {
       else if (boss && BOSSES[e.boss].act === 'dash' && e.b === DASH.dash) spr.setTint(COLOR.primaryLight);
       else if (e.rush > 0) spr.setTint(COLOR.primaryLight);
       else if (spr.isTinted) spr.clearTint();
-      shadow.setPosition(x, y + size * 0.28).setScale(size / 96, size / 110).setAlpha(0.22).setVisible(true);
+      shadow.setPosition(x, y + size * 0.28).setScale(size / 96, size / 110).setAlpha(0.22 * fadeIn).setVisible(true);
       // 체력 바: 다친 요괴와 보스만
       if (boss || e.hp < e.maxHp) {
         const w = boss ? 96 : 40;
         const k = Math.max(0, e.hp / e.maxHp);
         const by = y - size * 0.62 - lift;
-        this.barBacks.get(bars).setPosition(x, by).setDisplaySize(w + 6, boss ? 14 : 10).setTint(COLOR.outline).setVisible(true);
-        this.barFills.get(bars).setOrigin(0, 0.5).setPosition(x - w / 2, by).setDisplaySize(w * k, boss ? 8 : 5).setTint(k < 0.35 ? COLOR.lose : boss ? COLOR.pink : COLOR.win).setVisible(true);
+        this.barBacks.get(bars).setPosition(x, by).setDisplaySize(w + 6, boss ? 14 : 10).setTint(COLOR.outline).setAlpha(fadeIn).setVisible(true);
+        this.barFills.get(bars).setOrigin(0, 0.5).setPosition(x - w / 2, by).setDisplaySize(w * k, boss ? 8 : 5).setTint(k < 0.35 ? COLOR.lose : boss ? COLOR.pink : COLOR.win).setAlpha(fadeIn).setVisible(true);
         bars++;
       }
       if (e.stun > 0) this.dizzy.get(stars++).setPosition(x, y - size * 0.8 - lift).setScale(0.55).setRotation(sec * 5).setVisible(true);
@@ -457,15 +472,28 @@ export class GameScene extends Phaser.Scene {
       const spr = this.projs.get(i);
       const key = PROJ_KEYS[pr.kind] ?? PROJ_KEYS[0];
       if (spr.texture.key !== key) spr.setTexture(key);
+      // 공중 요괴를 겨눈 투사체는 날아가는 동안 띄운 그림 높이로 조금씩 올라간다 (그리기만. 판정은 길 위 자리)
+      let ly = 0;
+      if (pr.kind !== PROJ.cake && pr.target >= 0) {
+        const e = s.enemies[pr.target];
+        if (e && e.air && e.uid === pr.uid) {
+          const all = Math.hypot(pr.tx - pr.sx, pr.ty - pr.sy);
+          const left = Math.hypot(pr.tx - pr.x, pr.ty - pr.y);
+          ly = AIR_LIFT * (all > 1 ? Math.max(0, Math.min(1, 1 - left / all)) : 1);
+        }
+      }
       if (pr.kind === PROJ.cake) {
         // 포물선: 가운데에서 가장 높이 뜨고 조금 커 보인다
         const h = Math.sin(Math.PI * Math.min(1, pr.t / pr.dur));
-        spr.setPosition(pr.x, pr.y - h * 70).setScale(0.5 * (1 + h * 0.4)).setRotation(sec * 6).setVisible(true);
+        spr.setPosition(pr.x, pr.y - h * 70).setScale(0.5 * (1 + h * 0.4)).setRotation(sec * 6).setFlipX(false).setVisible(true);
       } else if (pr.kind === PROJ.arrow || pr.kind === PROJ.feather) {
-        // 화살·깃털은 나는 쪽을 본다
-        spr.setPosition(pr.x, pr.y).setScale(0.5).setRotation(Math.atan2(pr.ty - pr.y, pr.tx - pr.x)).setVisible(true);
-      } else if (pr.kind === PROJ.puppy) spr.setPosition(pr.x, pr.y - Math.abs(Math.sin(sec * 14)) * 6).setScale(0.55).setRotation(0).setVisible(true);
-      else spr.setPosition(pr.x, pr.y).setScale(0.5).setRotation(pr.kind === PROJ.venom ? 0 : sec * 18).setVisible(true);
+        // 화살·깃털은 나는 쪽(공중 요괴면 띄운 그림 쪽)을 본다
+        const aimY = ly > 0 ? pr.ty - AIR_LIFT : pr.ty;
+        spr.setPosition(pr.x, pr.y - ly).setScale(0.5).setRotation(Math.atan2(aimY - (pr.y - ly), pr.tx - pr.x)).setFlipX(false).setVisible(true);
+      } else if (pr.kind === PROJ.puppy) {
+        // 강아지 그림은 오른쪽으로 달린다: 왼쪽으로 갈 때는 뒤집는다
+        spr.setPosition(pr.x, pr.y - ly - Math.abs(Math.sin(sec * 14)) * 6).setScale(0.55).setRotation(0).setFlipX(pr.tx < pr.x).setVisible(true);
+      } else spr.setPosition(pr.x, pr.y - ly).setScale(0.5).setRotation(pr.kind === PROJ.venom ? 0 : sec * 18).setFlipX(false).setVisible(true);
     }
     this.projs.end(n);
   }
@@ -484,7 +512,8 @@ export class GameScene extends Phaser.Scene {
       this.pfxSeen.set(f, [age, f.maxLife]);
       if (last && age >= last[0] && f.maxLife === last[1]) continue;
       const m = PFX_OF[f.kind];
-      if (m) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), center: f.kind !== FX.zap, ...(f.kind === FX.slash ? pfxAim(f.a) : {}), depth: D.fx + 0.5, max: 24 });
+      // 보스 둘레로 퍼지는 큰 번개 고리(간헐천 등)는 번개 그림이 발밑 아래로 내려가 버리므로 고리만 그린다
+      if (m && !(f.kind === FX.zap && f.r > 80)) phaserFx(this, m[0], f.x, f.y + f.r * m[2], { scale: m[1](f.r), center: f.kind !== FX.zap, ...(f.kind === FX.slash ? pfxAim(f.a) : {}), depth: D.fx + 0.5, max: 24 });
     }
     let bells = 0;
     for (let i = 0; i < n; i++) {

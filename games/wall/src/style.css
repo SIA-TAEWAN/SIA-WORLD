@@ -410,9 +410,12 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
   100% { opacity: 0; transform: translate(calc(var(--bx) * 1.2), calc(var(--by) + 360px)) rotate(var(--r)); }
 }
 
-/* 누구 차례인지 알림 (판 가운데에 잠깐) */
+/* 홈 미션 카드: 공용 카드의 320px 폭 대신 다른 판넬과 같은 폭 (간격은 .screen 의 gap) */
+.screen.home .sia-homemis { max-width: none; margin: 0; }
+
+/* 누구 차례인지 알림 (차례인 사람의 줄 위에 잠깐 — top 은 app.ts banner 가 그 줄의 가운데로 정한다) */
 .screen.game { position: absolute; }
-.turn-banner { position: absolute; left: 0; right: 0; top: 42%; z-index: 45; display: flex; justify-content: center; pointer-events: none; }
+.turn-banner { position: absolute; left: 0; right: 0; top: 42%; z-index: 45; display: flex; justify-content: center; pointer-events: none; transform: translateY(-50%); }
 .turn-banner > span {
   display: flex; align-items: center; gap: 10px; font-size: 32px; color: var(--white); padding: 7px 28px 7px 9px; border: var(--line-big) solid var(--outline);
   border-radius: var(--radius-pill); box-shadow: 0 var(--depth-panel) 0 var(--outline); animation: turn-pop 1100ms ease-out forwards;

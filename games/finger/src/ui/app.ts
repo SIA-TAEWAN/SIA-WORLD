@@ -991,9 +991,23 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
       ${hintBtn}
       <span class="troop-pill" id="turns"></span>
     </div>
-    <div class="hint" id="hint">화면을 누른 채 당겼다 놓으세요</div>`;
+    <div class="hint" id="hint" style="visibility:hidden">화면을 누른 채 당겼다 놓으세요</div>`;
   const waveEl = root.querySelector<HTMLElement>('#wave')!;
   const turnsEl = root.querySelector<HTMLElement>('#turns')!;
+  /** 웨이브(층) · 턴 알약 — 판 그림이 뜨기 전에도 빈 알약이 보이지 않게 처음 값을 바로 채운다 */
+  const paintHud = (s: RunState) => {
+    if (tower) {
+      const tf = towerFloor(s.wave + 1);
+      waveEl.textContent = `${s.wave + 1}층${tf.boss ? ' · 보스' : tf.chief ? ' · 작은 대장' : ''} · ${REGION_NAMES[tf.region - 1]}`;
+      turnsEl.textContent = `턴 ${s.turn}/${s.cfg.maxTurns}`;
+      turnsEl.classList.toggle('over', s.cfg.maxTurns - s.turn <= 10);
+    } else {
+      waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
+      turnsEl.textContent = `턴 ${s.turn}/${s.cfg.par}`;
+      turnsEl.classList.toggle('over', s.turn > s.cfg.par);
+    }
+  };
+  paintHud(run);
   const { Phaser, GameScene, W, H } = P;
   const scene = new GameScene();
   const hintEl = root.querySelector<HTMLButtonElement>('#hint-btn');
@@ -1044,6 +1058,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   let hinted = false;
+  let hintShown = false;
   // 손가락을 대자마자 안내 글을 치운다 (조준선 위에 남지 않게). 발사 뒤 onFrame 에서도 한 번 더 치운다
   const dropHint = () => {
     hinted = true;
@@ -1107,19 +1122,15 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
           const want: BgmScene = s.cfg.waves[s.wave]?.some((f) => f.rank === 2) ? 'boss' : 'main';
           if (want !== bgmScene) bgm(want);
         }
-        if (tower) {
-          const tf = towerFloor(s.wave + 1);
-          waveEl.textContent = `${s.wave + 1}층${tf.boss ? ' · 보스' : tf.chief ? ' · 작은 대장' : ''} · ${REGION_NAMES[tf.region - 1]}`;
-          turnsEl.textContent = `턴 ${s.turn}/${s.cfg.maxTurns}`;
-          turnsEl.classList.toggle('over', s.cfg.maxTurns - s.turn <= 10);
-        } else {
-          waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
-          turnsEl.textContent = `턴 ${s.turn}/${s.cfg.par}`;
-          turnsEl.classList.toggle('over', s.turn > s.cfg.par);
-        }
+        paintHud(s);
         if (!hinted && s.phase !== 'aim') {
           hinted = true;
           root.querySelector('#hint')?.remove();
+        }
+        // 안내 글은 판 그림이 처음 그려진 뒤에 보인다 (로딩 중 빈 화면 위에 먼저 뜨지 않게)
+        if (!hinted && !hintShown) {
+          hintShown = true;
+          root.querySelector<HTMLElement>('#hint')?.style.removeProperty('visibility');
         }
       },
       onEnd: async (s: RunState) => {

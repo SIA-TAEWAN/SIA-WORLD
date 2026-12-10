@@ -65,6 +65,9 @@ export function showApp(api: Api, first: Snapshot) {
   const toast = (msg: string) => {
     const t = $('#toast');
     t.textContent = msg;
+    // 튜토리얼 띠가 보이면 그 아래에 (띠를 덮지 않게)
+    const tut = $('#tut');
+    t.style.top = tut.classList.contains('hidden') ? '' : `${Math.max(120, tut.offsetTop + tut.offsetHeight + 6)}px`;
     t.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
@@ -148,6 +151,7 @@ export function showApp(api: Api, first: Snapshot) {
   const closeSheet = () => {
     document.querySelector('.sheet-wrap')?.remove();
     sheetRefresh = null;
+    map.settle(); // 창에 가려져 올렸던 지도를 제자리로
     map.select(null);
   };
   function openSheet(title: string, render: (root: HTMLElement) => void) {
@@ -163,6 +167,16 @@ export function showApp(api: Api, first: Snapshot) {
     const body = wrap.querySelector<HTMLElement>('.sheet-body')!;
     sheetRefresh = () => render(body);
     render(body);
+  }
+  /** 고른 칸이 아래 창에 가려지면 지도를 올린다 (창 높이는 offsetHeight — 올라오는 움직임의 transform 과 상관없이) */
+  function revealUnderSheet(cell: { x: number; y: number; s: number }) {
+    const sheet = document.querySelector<HTMLElement>('.sheet-wrap .sheet');
+    if (!sheet) return;
+    const sheetTop = sheet.parentElement!.getBoundingClientRect().bottom - sheet.offsetHeight;
+    const mapBox = $('#map').getBoundingClientRect();
+    const tut = $('#tut');
+    const topCover = tut.classList.contains('hidden') ? 0 : Math.max(0, tut.getBoundingClientRect().bottom - mapBox.top);
+    map.reveal(cell, Math.max(0, mapBox.bottom - sheetTop), topCover);
   }
 
   // ---- 칸 누르기 ----
@@ -231,6 +245,7 @@ export function showApp(api: Api, first: Snapshot) {
       }));
     });
     map.select({ x, y, s: 1 });
+    revealUnderSheet({ x, y, s: 1 });
   }
   function buildCard(d: BuildingDef, t: number, why: string | null): string {
     const c = buildCost(gs(), d, t);
@@ -259,6 +274,7 @@ export function showApp(api: Api, first: Snapshot) {
     });
     // openSheet 가 고른 칸을 지우므로 그 뒤에
     map.select({ x: first.x, y: first.y, s: d0?.size ?? 1 });
+    revealUnderSheet({ x: first.x, y: first.y, s: d0?.size ?? 1 });
   }
 
   function jobLine(it: Placed): string {

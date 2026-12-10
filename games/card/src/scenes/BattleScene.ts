@@ -137,6 +137,11 @@ function intentAt(v: { r: number; size: number; y: number }, grow: boolean): { x
   return { x: v.size * 0.4, y: Math.max(top + v.size * 0.12, HUD_BOTTOM - v.y) };
 }
 
+/** 요괴 위에 떠오르는 글자(피해 · 방어 · 피함 …)의 출발 높이 — 몸 위쪽에서 떠올라 머리 위 의도 그림을 지나가지 않게 */
+function foeTextY(v: { r: number; y: number }): number {
+  return v.y - v.r * 0.4;
+}
+
 export class BattleScene extends Phaser.Scene {
   private hooks!: BattleHooks;
   private foeViews = new Map<number, FoeView>();
@@ -153,6 +158,10 @@ export class BattleScene extends Phaser.Scene {
   /** 말풍선을 닫는 타이머 (새 말풍선·더미 보기를 열 때 앞 타이머를 지운다) */
   private tipTimer: Phaser.Time.TimerEvent | null = null;
   private busy = false;
+  /** 아래 줄에 보이는 기력 · 더미 · 턴 숫자 (연출 중에는 그대로 둔다) */
+  private uiShown: { energy: number; draw: number; discard: number; turn: number } | null = null;
+  /** 턴 끝 연출 중: 위 줄 숫자를 요괴 차례가 끝날 때까지 붙든다 (카드 한 장을 쓸 때는 바로 바뀐다) */
+  private holdUi = false;
   /** 달빛 구슬: 턴 끝에 손에 남길 카드를 고르는 중 */
   private keepPick = false;
   private selected: number | null = null;
@@ -833,11 +842,15 @@ export class BattleScene extends Phaser.Scene {
       g.strokeCircle(50, ROW_Y, 30);
       this.ui.add(g);
     }
-    this.ui.add(txt(this, 50, ROW_Y, `${b.energy}`, 28, COLOR.white, 5));
+    // 연출 중(busy)에는 연출 전 숫자(기력 · 더미 · 턴)를 그대로 둔다 — 규칙 상태는 이미 다음 턴이라 먼저 바뀌어 보였다.
+    // 내 턴 시작('turn' 사건)과 연출 끝의 render 에서 새 값으로 바뀐다
+    if (!(this.busy && this.holdUi) || !this.uiShown) this.uiShown = { energy: b.energy, draw: b.draw.length, discard: b.discard.length, turn: b.turn };
+    const shown = this.uiShown;
+    this.ui.add(txt(this, 50, ROW_Y, `${shown.energy}`, 28, COLOR.white, 5));
     this.ui.add(txt(this, 50, ROW_Y + 42, '기력', 12, COLOR.inkSoft));
     // 더미
-    this.pile(124, b.draw.length, '뽑을 더미', true, () => this.showPile('뽑을 더미 (순서는 비밀)', [...b.draw].sort((x, y) => x.id.localeCompare(y.id))));
-    this.pile(262, b.discard.length, '버린 더미', false, () => this.showPile('버린 더미', b.discard));
+    this.pile(124, shown.draw, '뽑을 더미', true, () => this.showPile('뽑을 더미 (순서는 비밀)', [...b.draw].sort((x, y) => x.id.localeCompare(y.id))));
+    this.pile(262, shown.discard, '버린 더미', false, () => this.showPile('버린 더미', b.discard));
     // 턴 끝
     const bx = 362;
     const bt = this.add.container(bx, ROW_Y);
@@ -914,7 +927,7 @@ export class BattleScene extends Phaser.Scene {
     });
     if (rel.length > 7) this.hud.add(txt(this, 170 + 7 * 26, 30, `+${rel.length - 7}`, 12, COLOR.white, 3));
     this.hud.add(txt(this, W - 46, 30, `엽전 ${run.gold}`, 15, COLOR.primary, 3));
-    this.hud.add(txt(this, W / 2, 72, `${b.turn}턴`, 14, COLOR.white, 3));
+    this.hud.add(txt(this, W / 2, 72, `${shown.turn}턴`, 14, COLOR.white, 3));
   }
 
   private pile(x: number, n: number, label: string, back: boolean, onTap: () => void) {
@@ -996,8 +1009,9 @@ export class BattleScene extends Phaser.Scene {
     for (const f of b.foes) this.disp.foes.set(f.uid, { hp: f.hp, block: f.block });
   }
 
-  render() {
-    this.syncDisp();
+  /** sync=false: 연출 중 표시 숫자(disp)를 규칙의 최종값으로 맞추지 않고 그대로 그린다 */
+  render(sync = true) {
+    if (sync) this.syncDisp();
     this.clearBarLabels(this.heroHp);
     this.drawHeroBar();
     this.syncFoes();
@@ -1361,6 +1375,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.disp.hero = before.hero;
     this.disp.foes = before.foes;
+    this.holdUi = i.t === 'end';
     void this.animate(r.ev);
   }
 
@@ -1381,6 +1396,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.cur = null;
     this.busy = false;
+    this.holdUi = false;
     if (this.battle().over) {
       this.hooks.done();
       return;
@@ -1423,7 +1439,9 @@ export class BattleScene extends Phaser.Scene {
         case 'hit': {
           if (e.to === 'hero') {
             this.disp.hero.hp -= e.n;
-            this.disp.hero.block -= e.blocked;
+            // 여우 구슬이 막은 공격은 방어를 쓰지 않는다 (규칙 hitHero: blocked 에 막은 양만 담음)
+            const fox = ev[i - 1]?.e === 'relic' && (ev[i - 1] as { id: string }).id === 'foxOrb';
+            if (!fox) this.disp.hero.block -= e.blocked;
             this.clearBarLabels(this.heroHp);
             this.drawHeroBar();
             if (e.n > 0) {
@@ -1454,7 +1472,7 @@ export class BattleScene extends Phaser.Scene {
                 this.shake(v.c, v.y, true);
                 this.foeHurt(v);
               }
-              this.float(v.x, v.y - v.r, e.n > 0 ? `-${e.n}` : '막음', e.n > 0 ? COLOR.white : COLOR.teamA);
+              this.float(v.x, foeTextY(v), e.n > 0 ? `-${e.n}` : '막음', e.n > 0 ? COLOR.white : COLOR.teamA);
             }
             await this.wait(160);
           }
@@ -1462,7 +1480,7 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'dodge': {
           const v = this.foeViews.get(e.to);
-          if (v) this.float(v.x, v.y - v.r, '피함!', COLOR.skyDeep);
+          if (v) this.float(v.x, foeTextY(v), '피함!', COLOR.skyDeep);
           await this.wait(220);
           break;
         }
@@ -1483,7 +1501,7 @@ export class BattleScene extends Phaser.Scene {
             const d = this.disp.foes.get(e.to);
             if (d) d.block += e.n;
             const v = this.foeViews.get(e.to);
-            if (v) this.float(v.x, v.y - v.r, `방어 +${e.n}`, COLOR.teamA);
+            if (v) this.float(v.x, foeTextY(v), `방어 +${e.n}`, COLOR.teamA);
           }
           await this.wait(120);
           break;
@@ -1520,7 +1538,7 @@ export class BattleScene extends Phaser.Scene {
           const f = this.battle().foes.find((x) => x.uid === e.uid);
           if (d) d.block = 0;
           if (v && f) {
-            this.speech(v.x, v.y - v.r - 50, e.name);
+            this.speech(v.x, v.y - v.r - 72, e.name);
             // 행동의 단계는 지금 단계와 다를 수 있다: 행동 뒤 화상 · 반격으로 같은 차례에 단계가 바뀌면 f.phase 는 이미 새 단계라
             // moveDef(…, f.phase, …) 가 '모르는 행동'으로 터져 연출이 멈췄다 (장산범 덮치기 뒤 화상으로 2단계) → 모든 단계에서 찾는다
             const fd = enemyDef(f.id);
@@ -1562,7 +1580,7 @@ export class BattleScene extends Phaser.Scene {
         }
         case 'hide': {
           const v = this.foeViews.get(e.uid);
-          if (v) this.float(v.x, v.y - v.r, '숨기', COLOR.skyDeep);
+          if (v) this.float(v.x, foeTextY(v), '숨기', COLOR.skyDeep);
           await this.wait(200);
           break;
         }
@@ -1596,7 +1614,7 @@ export class BattleScene extends Phaser.Scene {
           if (v && f) {
             this.updateFoe(f, v);
             this.spawnFx('fx-heal', v.x, v.y, v.size);
-            this.float(v.x, v.y - v.r, '부활!', COLOR.pink);
+            this.float(v.x, foeTextY(v), '부활!', COLOR.pink);
           }
           this.hooks.sfx('turn');
           await this.wait(500);
@@ -1606,7 +1624,7 @@ export class BattleScene extends Phaser.Scene {
           const v = this.foeViews.get(e.uid);
           if (v) {
             this.spawnFx('fx-boom', v.x, v.y, v.size);
-            this.float(v.x, v.y - v.r - 20, '승천 저지!', COLOR.primary);
+            this.float(v.x, foeTextY(v), '승천 저지!', COLOR.primary);
             this.cameras.main.shake(200, 0.008);
           }
           await this.wait(400);
@@ -1615,10 +1633,14 @@ export class BattleScene extends Phaser.Scene {
         case 'stunned': {
           if (e.uid === 0) {
             this.float(W / 2, FOE_Y - 80, '시간 멈춤!', COLOR.skyDeep);
-            this.render();
+            // 의도 자리에 '멈춤'만 띄운다 — render() 는 숫자를 이 카드 뒤 최종값으로 맞춰 뒤따르는 피해·방어가 두 번 들어갔다
+            for (const f of this.battle().foes) {
+              const v = this.foeViews.get(f.uid);
+              if (v) this.updateFoe(f, v);
+            }
           } else {
             const v = this.foeViews.get(e.uid);
-            if (v) this.speech(v.x, v.y - v.r - 50, '…멈춤');
+            if (v) this.speech(v.x, v.y - v.r - 72, '…멈춤');
           }
           await this.wait(300);
           break;
@@ -1631,7 +1653,7 @@ export class BattleScene extends Phaser.Scene {
               if (e.on) v.body.setTint(COLOR.outline);
               else v.body.clearTint();
             }
-            this.float(v.x, v.y - v.r, e.on ? '어둠 속으로…' : '어둠이 걷혔다!', e.on ? COLOR.inkSoft : COLOR.primary);
+            this.float(v.x, foeTextY(v), e.on ? '어둠 속으로…' : '어둠이 걷혔다!', e.on ? COLOR.inkSoft : COLOR.primary);
             this.updateFoe(f, v);
           }
           await this.wait(260);
@@ -1658,8 +1680,16 @@ export class BattleScene extends Phaser.Scene {
             this.banner('요괴 차례', COLOR.pink);
             await this.wait(500);
           } else if (e.turn > 1) {
-            this.disp.hero.block = keptBlock(this.run(), this.disp.hero.block);
-            this.render();
+            // 영웅 숫자는 '턴 시작 직전 값 + 방어 초기화'에서 출발한다 — 뒤따르는 방어(다음 턴 방어 · 수호 · 무한 부채) ·
+            // 독 피해 · 재생 사건이 하나씩 더하고 빼서 최종값에 닿는다. 최종값으로 맞추면(syncDisp) 그 사건들이 두 번 들어갔다.
+            // 요괴 숫자는 내 턴 시작에 바뀌지 않으므로 최종값으로 맞춘다 (행동 없이 방어만 0 이 된 요괴 · 멈춘 요괴)
+            const hero = { hp: this.disp.hero.hp, block: keptBlock(this.run(), this.disp.hero.block) };
+            this.syncDisp();
+            this.disp.hero = hero;
+            // 새 턴: 아래 줄 숫자(턴 · 기력 · 더미)도 새 값으로
+            this.uiShown = null;
+            this.holdUi = false;
+            this.render(false);
             this.banner('내 차례', COLOR.primary);
             this.hooks.sfx('turn');
             await this.wait(450);
@@ -1673,10 +1703,17 @@ export class BattleScene extends Phaser.Scene {
           this.showTip(`${relicDef(e.id).name} 발동!`);
           await this.wait(300);
           break;
-        case 'revive':
+        case 'revive': {
+          // 부활은 체력 사건 없이 체력을 정한다 (규칙 battle.ts loseHp 와 같은 값) — 표시 숫자도 맞춘다
+          const run = this.run();
+          const phoenix = this.battle().powers.phoenix ?? 0;
+          this.disp.hero.hp = e.who === 'cat' ? 1 : e.who === 'phoenix' ? Math.max(1, Math.floor((run.maxHp * phoenix) / 100)) : Math.max(1, Math.floor(run.maxHp * 0.2));
+          this.clearBarLabels(this.heroHp);
+          this.drawHeroBar();
           if (e.who === 'cat') await this.cutin(`cut-cat`, undefined, heroDef('cat').name, '버텼다!', '체력 1 · 방어 10', COLOR.pink);
           else await this.burst('다시 일어섰다!', e.who === 'phoenix' ? cardDef('phoenixFeather').name : relicDef(e.who).name);
           break;
+        }
         case 'echo':
           this.float(W / 2, HERO_Y - 100, `${cardDef(e.id).name} 한 번 더!`, COLOR.primary);
           if (cardDef(e.id).kind === 'atk') await this.lunge(null);
@@ -1696,7 +1733,7 @@ export class BattleScene extends Phaser.Scene {
           break;
         case 'peek': {
           const v = this.foeViews.get(e.uid);
-          if (v) this.float(v.x, v.y - v.r - 20, '냄새 추적!', COLOR.primary);
+          if (v) this.float(v.x, foeTextY(v), '냄새 추적!', COLOR.primary);
           await this.wait(200);
           break;
         }

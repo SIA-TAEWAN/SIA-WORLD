@@ -575,8 +575,8 @@ export function showGame(setup: GameSetup) {
             <p class="soft pause-info">${esc(s.char.nick)} · ${esc(s.map.name)}${s.endless ? ' · 무한 모드' : s.hell ? ' · 🔥 헬 모드' : ''} · ${mmss(clockSec())} · Lv ${s.level}</p>
             <h4>무기 ${s.weapons.length}/${LIMIT.weapons}</h4><ul class="own-list">${weapons.join('')}</ul>
             <h4>패시브 ${s.passives.length}/${LIMIT.passives}</h4><ul class="own-list">${passives.join('') || '<li class="none">아직 없어요</li>'}</ul>
-            <div class="actions"><button class="btn primary" data-resume>계속하기</button></div>
-            <div class="actions"><button class="btn small" data-settings>⚙️ 설정</button><button class="btn small" data-giveup>🏳️ 포기</button></div></div>`;
+            <div class="pause-foot"><div class="actions"><button class="btn primary" data-resume>계속하기</button></div>
+            <div class="actions"><button class="btn small" data-settings>⚙️ 설정</button><button class="btn small" data-giveup>🏳️ 포기</button></div></div></div>`;
     };
     paint(false);
     dim.addEventListener('click', (e) => {

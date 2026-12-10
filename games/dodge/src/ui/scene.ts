@@ -41,6 +41,8 @@ function inkBox(im: HTMLImageElement) {
 const BALL_R = 15;
 /** 코트를 맞추고 남는 세로 자리 중 위쪽 몫 (나머지는 아래 = 현수막 · 버튼 쪽) */
 const SPARE_TOP = 0.62;
+/** 탈락했다가 외야로 다시 선 선수가 보이게 되는 시간 (화면 시계 틱) */
+const APPEAR_TICKS = 20;
 /** pixelfx 효과 (shared/images/pixelfx): 맞음 · 필살 효과별 · 받기 · 탈락 · 필살 불꽃 꼬리. 크기는 세계 단위 배수 */
 const PFX = ['hit', 'crit', 'boom', 'zap', 'frost', 'splash', 'blunt', 'collect', 'poof', 'fireball'];
 const PFX_HIT: Record<ShotEffect, [string, number]> = {
@@ -69,6 +71,11 @@ export class Scene {
   private bg: HTMLCanvasElement | null = null;
   private fx: Fx[] = [];
   private trail: { x: number; y: number; z: number }[] = [];
+  /** 필살 꼬리를 마지막으로 늘린 화면 시계 (주사율이 높아도 1틱마다 한 칸) */
+  private trailAt = -1;
+  /** 지난 프레임에 탈락 상태였는지 (선수 번호별) · 외야로 다시 선 시각 (화면 시계) */
+  private wasOut: boolean[] = [];
+  private appearAt = new Map<number, number>();
   private shake = 0;
   /** pixelfx 효과 (세계 좌표 x, y, z) */
   private pfx = new PixelFx(pfxUrl);
@@ -208,8 +215,18 @@ export class Scene {
     }
     c.drawImage(this.bg, 0, 0, this.W, this.H);
     this.drawGlow(m, frame);
-    // 그림자
-    for (const q of m.p) if (q.st !== 'out' || q.outT < 60) this.shadow(q.x, q.y, 26, q.team, q.st === 'out' ? 0.3 : 1);
+    // 탈락했다가 외야로 다시 서는 선수: 순간이동한 자리에서 갑자기 불투명하게 나타나지 않게 천천히 보이게 한다
+    for (const q of m.p) {
+      const out = q.st === 'out';
+      if (this.wasOut[q.i] && !out && q.slot === 3) this.appearAt.set(q.i, this.clock);
+      this.wasOut[q.i] = out;
+    }
+    // 그림자 (탈락한 선수는 몸과 같이 90틱에 걸쳐 흐려진다)
+    for (const q of m.p) {
+      if (q.st === 'out' && q.outT >= 90) continue;
+      const a = q.st === 'out' ? 0.3 * (1 - q.outT / 90) : this.appearK(q);
+      this.shadow(q.x, q.y, 26, q.team, a);
+    }
     const b = m.ball;
     if (b.mode !== 'held' && ballVisible(b)) this.shadow(b.x, b.y, 10, -1, Math.max(0.25, 1 - b.z / 300));
     // 먼 쪽부터
@@ -352,6 +369,15 @@ export class Scene {
     return cv;
   }
 
+  /** 탈락 → 외야로 다시 선 선수의 나타남 정도 (0~1, 화면 시계 20틱 동안) */
+  private appearK(q: Player): number {
+    const t0 = this.appearAt.get(q.i);
+    if (t0 === undefined) return 1;
+    const u = (this.clock - t0) / APPEAR_TICKS;
+    if (u >= 1) { this.appearAt.delete(q.i); return 1; }
+    return Math.max(0, u);
+  }
+
   private shadow(x: number, y: number, r: number, team: number, a: number) {
     const c = this.ctx;
     const [sx, sy, f] = this.proj(x, y);
@@ -398,7 +424,8 @@ export class Scene {
     const face = this.mirror ? -q.face : q.face;
     const [sx, sy, f] = this.proj(q.x, q.y, q.z);
     const H = 90 * BODY_K * f; // 서 있는 키 (그림만 크게 — 맞는 범위는 sim.ts 그대로)
-    let alpha = 1;
+    const appear = this.appearK(q);
+    let alpha = appear;
     if (q.st === 'out') alpha = Math.max(0, 1 - q.outT / 90);
     if (q.st === 'down' && q.lock > 0 && Math.floor(frame) % 8 < 3) alpha *= 0.7;
     c.save();
@@ -451,6 +478,15 @@ export class Scene {
     c.restore();
     // 머리 위: 외야 표시 · 조종 화살표 · 필살 대기 (체력은 없다 — 한 번 맞으면 탈락)
     if (q.st === 'out') return;
+    c.save();
+    c.globalAlpha = appear;
+    this.headMarks(m, q, frame, f, holding);
+    c.restore();
+  }
+
+  /** 머리 위 표시 (외야 · 조종 화살표 · 필살 준비) */
+  private headMarks(m: Match, q: Player, frame: number, f: number, holding: boolean) {
+    const c = this.ctx;
     const [hx, hy] = this.proj(q.x, q.y, q.z + 16 + 90 * BODY_K);
     if (q.slot === 3) {
       c.fillStyle = this.col(q.team);
@@ -516,8 +552,12 @@ export class Scene {
     const sp = f?.special;
     // 필살 꼬리
     if (b.mode === 'fly' && sp) {
-      this.trail.push({ x: b.x, y: b.y, z: b.z });
-      if (this.trail.length > 12) this.trail.shift();
+      // 화면 시계가 1틱 이상 갔을 때만 한 칸 (120Hz 화면에서 꼬리가 반 길이로 짧아지지 않게 · 멈춤 중엔 그대로)
+      if (!this.trail.length || frame - this.trailAt >= 1) {
+        this.trail.push({ x: b.x, y: b.y, z: b.z });
+        this.trailAt = frame;
+        if (this.trail.length > 12) this.trail.shift();
+      }
       for (let i = 0; i < this.trail.length; i++) {
         const t = this.trail[i];
         const [tx, ty, tf] = this.proj(t.x, t.y, t.z);
