@@ -10,7 +10,8 @@
     "test": "vitest run --testTimeout=60000",
     "gen": "vite-node scripts/gen-maps.ts",
     "pace": "vite-node scripts/pace.ts",
-    "tower": "vite-node scripts/tower.ts"
+    "tower": "vite-node scripts/tower.ts",
+    "novice": "vite-node scripts/novice.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

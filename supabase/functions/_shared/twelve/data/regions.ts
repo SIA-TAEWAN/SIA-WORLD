@@ -122,6 +122,13 @@ export const levelScale = (lv: number, count = 1) => ({
   exp: (1 + 0.15 * (lv - 1)) * (1 + EXP_LATE.step * Math.max(0, lv - EXP_LATE.from)),
   /** 무리마다 요괴 수 배율 */
   count,
+  /** 지형 보스 체력 배율 (보통 모드 완화 EASY.bossHp) */
+  bossHp: 1,
+  /** 정예 체력 · 공격 배율 (보통 모드 완화 EASY.elite) */
+  eliteHp: 1,
+  eliteAtk: 1,
+  /** 일반 요괴 한 마리의 경험치 · 엽전 배율 (보통 모드 완화: 무리가 줄어든 만큼 EASY.reward) */
+  pack: 1,
 });
 export type Scale = ReturnType<typeof levelScale>;
 
@@ -134,10 +141,33 @@ export type Scale = ReturnType<typeof levelScale>;
  */
 export const HARD = { count: 1.3, hp: 1.15, hpStep: 0.006, atk: 1.35, par: 1.3, final: { hp: 1.2, atk: 1.1 } };
 
+/**
+ * 보통 모드 완화 (2026-12-10, 주인 지시: 친구·가족 휴대폰 사용자 — 1-2 부터 클리어율이 급히 떨어지고 1-8 까지 간 사람이 없었다).
+ * 맵 모양은 그대로 두고 수치만: 무리마다 요괴 수 × count (5~7마리 → 3~4마리), 요괴 공격 × 지형별 atk 표,
+ * 요괴 체력 × hp, 지형 보스 체력은 한 번 더 × bossHp, 정예 체력 · 공격은 한 번 더 × elite. 요괴가 줄어든 만큼 한 마리의 경험치 · 엽전을 × reward 로 올려 레벨 곡선(npm run pace)을 지킨다.
+ * 출구 비율은 balance.ts 의 EXIT_KILL_RATIO, 별 시간은 maps.ts 의 mapPar (잰 표 maps/easy-par.ts). 숫자는 npm run novice (초보 자동 조종) 로 맞췄다.
+ * 어려움 모드 · 끝없는 탑은 그대로다.
+ */
+export const EASY = {
+  count: 0.5,
+  hp: 0.58,
+  /** 지형별 요괴 공격 배율 (1지형 → 12지형) */
+  atk: [0.38, 0.45, 0.5, 0.75, 0.65, 0.58, 0.6, 0.9, 0.62, 0.68, 0.66, 0.66],
+  bossHp: 0.55,
+  /** 정예 체력 · 공격 (주기적으로 휩쓰는 원이 서툰 사람에게 가장 아팠다: 1지형 피해의 절반) */
+  elite: { hp: 0.7, atk: 0.6 },
+  /** 일반 요괴 한 마리의 경험치 · 엽전 (정예 · 보스 · 상자는 그대로) */
+  reward: 1.65,
+};
+export const easyAtk = (region: number) => EASY.atk[Math.max(1, Math.min(REGIONS, region)) - 1];
+
 /** 맵 요괴 배율 (권장 레벨 → 체력·공격·경험치·엽전). 어려움은 수도 늘어난다 */
 export function mapScale(region: number, no: number, mode: Mode): Scale {
   const lv = mapLevel(region, no, mode);
-  if (mode !== 'hard') return levelScale(lv);
+  if (mode !== 'hard') {
+    const sc = levelScale(lv, EASY.count);
+    return { ...sc, hp: sc.hp * EASY.hp, atk: sc.atk * easyAtk(region), pack: EASY.reward, bossHp: EASY.bossHp, eliteHp: EASY.elite.hp, eliteAtk: EASY.elite.atk };
+  }
   const sc = levelScale(lv, HARD.count);
   // 최종보스맵: Lv99 · 여의 장비가 끝이라 더 클 수 없다 — 지형 맵보다 덜 올린다 (어둑시니는 어려움 전용 공격이 하나 더 있다)
   const k = no > MAPS_PER_REGION ? HARD.final : { hp: HARD.hp + HARD.hpStep * (lv - 66), atk: HARD.atk };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACC_STATS, BAG, DROP, FX, MAX_PLUS, PITY, POTION, REGION_TIER, WEAPON_FX, armorDefOf, armorHpOf, bagPrice, buyPrice, enhanceCost, regionTier, weaponAtkOf } from '../src/data/economy';
+import { ACC_STATS, BAG, DROP, DUP_GEAR_REGIONS, EARLY_STONE_REGIONS, FX, MAX_PLUS, PITY, POTION, REGION_TIER, WEAPON_FX, armorDefOf, armorHpOf, bagPrice, buyPrice, enhanceCost, regionTier, sellPrice, weaponAtkOf } from '../src/data/economy';
 import { ITEMS, gearDrops, itemDef, itemLevel, itemStats, regionRares, starReward } from '../src/data/items';
 import { MODES, REGIONS } from '../src/data/regions';
 import { TIER_LEVELS, WEAPON_KINDS, tierAtk } from '../src/data/weapons';
@@ -101,20 +101,29 @@ describe('드랍 판정', () => {
   it('확률이 드랍 표와 맞는다 (일반 요괴: 물약 2.5% · 일반 장비 1.2%)', () => {
     let potion = 0;
     let gear = 0;
+    let stone = 0;
+    let late = 0;
     const N = 40000;
     for (let i = 1; i <= N; i++) {
       for (const d of normalDrop(ctx({ seed: 9 }), i)) {
         if (d.t === 'potion') potion++;
+        else if (d.t === 'stone') stone++;
         else gear++;
       }
+      // 강화석은 보통 모드 1·2지형의 일반 요괴만 (첫 강화를 1-3 안에 — 2026-12-10). 3지형 · 어려움은 그대로
+      for (const d of [...normalDrop(ctx({ seed: 9, region: EARLY_STONE_REGIONS + 1 }), i), ...normalDrop(ctx({ seed: 9, mode: 'hard' }), i)]) if (d.t === 'stone') late++;
     }
+    expect(DROP.earlyStone).toBe(250);
+    expect(stone / N).toBeGreaterThan(0.021);
+    expect(stone / N).toBeLessThan(0.029);
+    expect(late).toBe(0);
     expect(DROP.potion).toBe(250);
     expect(DROP.gear).toBe(120);
     expect(potion / N).toBeGreaterThan(0.021);
     expect(potion / N).toBeLessThan(0.029);
     expect(gear / N).toBeGreaterThan(0.0095);
     expect(gear / N).toBeLessThan(0.0145);
-    expect(DROP.potion + DROP.gear).toBeLessThan(10000);
+    expect(DROP.potion + DROP.gear + DROP.earlyStone).toBeLessThan(10000);
   });
 
   it('정예: 강화석 30% · 장신구 5% · 레어 1%, 보스: 강화석 항상 · 장신구 30% · 레어 10% · 열쇠 40%', () => {
@@ -382,12 +391,36 @@ describe('판 결과와 드랍', () => {
     expect(p.codex).toContain('s-n1');
   });
 
+  it('보통 모드 1·2지형: 이미 가진 것과 같은 일반 장비는 가방에 넣지 않고 판 값만큼 엽전으로 (3지형부터 · 어려움은 그대로)', () => {
+    let found = 0;
+    for (let seed = 1; seed <= 300 && found < 3; seed++) {
+      const p = emptyProfile();
+      const owned = new Set(p.items.map((it) => it.base));
+      const before = p.items.length;
+      const coins = p.coins;
+      const r = applyReport(p, report('1-7'), seed);
+      if (!r.sold) continue;
+      found++;
+      expect(DUP_GEAR_REGIONS).toBe(2);
+      expect(r.items.filter((it) => !itemDef(it.base)!.rare && owned.has(it.base))).toEqual([]);
+      expect(p.items.length).toBe(before + r.items.length);
+      expect(r.sold % sellPrice(0, 'normal')).toBe(0);
+      expect(p.coins - coins).toBe(r.coins);
+    }
+    expect(found).toBeGreaterThan(0);
+    for (let seed = 1; seed <= 60; seed++) {
+      expect(applyReport(emptyProfile(), report('3-7'), seed).sold).toBe(0);
+    }
+  });
+
   it('쓴 물약은 빠지고, 엽전 장신구는 엽전을 늘린다', () => {
     const p = emptyProfile();
-    const plain = applyReport(structuredClone(p), report('1-1'), 1).coins;
+    const plain = applyReport(structuredClone(p), report('1-1'), 1);
     equip(p, addItem(p, 'c-coin-0').id);
     const r = applyReport(p, report('1-1', { potions: [[2, 0, 0], [9, 0, 0]] }), 1);
-    expect(r.coins).toBe(Math.floor((plain * 105) / 100));
+    // 같은 장비를 바꾼 엽전(sold)에는 엽전 장신구가 붙지 않는다
+    expect(r.sold).toBe(plain.sold);
+    expect(r.coins).toBe(Math.floor(((plain.coins - plain.sold) * 105) / 100) + r.sold);
     expect(p.potions[0][0]).toBe(POTION.start[0][0] - 2 + r.potions[0][0]);
     expect(p.potions[1][0]).toBe(0 + r.potions[1][0]);
   });

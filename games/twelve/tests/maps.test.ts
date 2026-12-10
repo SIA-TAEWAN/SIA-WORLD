@@ -7,7 +7,7 @@ import { MAPS, mapKillMax, mapOf, mapsOf, nextMap, type MapDef } from '../src/da
 import { R01 } from '../../../supabase/functions/_shared/twelve/data/maps/r01.ts';
 import { R02 } from '../../../supabase/functions/_shared/twelve/data/maps/r02.ts';
 import { R03 } from '../../../supabase/functions/_shared/twelve/data/maps/r03.ts';
-import { ALL_MAP_IDS, MAPS_PER_REGION, REGIONS, REGIONS_READY, REGION_TABLE, mapId, mapLevel, mapScale, parseMapId } from '../src/data/regions';
+import { ALL_MAP_IDS, EASY, MAPS_PER_REGION, REGIONS, REGIONS_READY, REGION_TABLE, mapId, mapLevel, mapScale, parseMapId } from '../src/data/regions';
 import { readFileSync } from 'node:fs';
 import { createRun } from '../src/game/sim';
 import { lo } from './helpers';
@@ -116,7 +116,8 @@ describe('맵 데이터', () => {
     }
     expect(m.groups.filter((g) => g.elite).length).toBe(elitesAt(m.no));
     const max = mapKillMax(m, 'normal');
-    expect(max.total).toBe(m.groups.reduce((a, g) => a + g.list.reduce((b, [, n]) => b + n, 0) + (g.elite ? 1 : 0), 0));
+    // 보통 모드는 무리마다 요괴 수 × EASY.count (2026-12-10 완화. 한 종류는 적어도 1마리)
+    expect(max.total).toBe(m.groups.reduce((a, g) => a + g.list.reduce((b, [, n]) => b + Math.max(1, Math.round(n * EASY.count)), 0) + (g.elite ? 1 : 0), 0));
     expect(mapKillMax(m, 'hard').total).toBeGreaterThan(max.total);
   });
 

@@ -11,7 +11,7 @@ import { regionTier } from './economy';
 import { ELITE, ENEMIES, type EnemyKind } from './enemies';
 import { baseStats } from './growth';
 import type { Cell, GroupDef, MapDef } from './maps';
-import { MAPS_PER_REGION, mapId, mapScale, regionOf } from './regions';
+import { MAPS_PER_REGION, levelScale, mapId, mapLevel, regionOf } from './regions';
 import { tierAtk } from './weapons';
 
 type Piece = string[];
@@ -817,7 +817,8 @@ function makeGroup(at: Cell, kinds: EnemyKind[], no: number, rand: () => number)
  */
 export const PAR = { base: 0, row: 0.9, hit: 0.18, bossHit: 0.48, slack: 1.5 };
 export function parHits(region: number, no: number, groups: GroupDef[], boss: boolean): { hits: number; bossHits: number } {
-  const sc = mapScale(region, no, 'normal');
+  // 맵 파일의 par 는 완화 전 보통 모드 배율로 잰 길이다 (어려움 모드가 × HARD.par 로 쓴다). 보통 모드의 별 시간은 maps/easy-par.ts
+  const sc = levelScale(mapLevel(region, no, 'normal'));
   const atk = baseStats(sc.level + 2).atk + tierAtk(regionTier(region, 'normal'));
   let hp = 0;
   for (const g of groups) {

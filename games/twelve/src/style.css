@@ -239,8 +239,19 @@ button, input { font: inherit; color: inherit; }
 .act.s0 { --x: 116; --y: 90; --d: 56; }
 .act.s1 { --x: 58; --y: 126; --d: 56; }
 .act.uq { --x: 124; --y: 158; --d: 56; background: var(--panel-strong); }
-.act.p0 { --x: 12; --y: 196; --d: 44; }
-.act.p1 { --x: 62; --y: 196; --d: 44; }
+.act.p0 { --x: 10; --y: 196; --d: 50; }
+.act.p1 { --x: 66; --y: 196; --d: 50; }
+/* 스킬 이름은 길어서(세 갈래 화살) 조금 작게 · 물약 수는 위 가운데로 비켜 '체력'·'마력' 글자와 겹치지 않게 (둥근 버튼의 모서리는 잘린다) */
+.act.skill small { font-size: 9px; letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; }
+.act.potion small { font-size: 9px; bottom: 2px; }
+.act.potion b { bottom: auto; top: 0; left: 0; right: 0; text-align: center; font-size: 12px; }
+.act.potion:has(small) span { transform: translateY(1px); }
+/* 체력이 처음 40% 아래로: 물약 버튼 깜빡임 + 한 줄 (controls.ts) */
+.act.blink { animation: potion-blink 0.5s ease-in-out infinite alternate; }
+@keyframes potion-blink { from { background: var(--white); } to { background: var(--pink); } }
+.potion-hint { position: absolute; right: 8px; bottom: calc(250px + env(safe-area-inset-bottom)); z-index: 3; pointer-events: none; background: var(--outline); color: var(--white);
+  border-radius: var(--radius-pill); padding: 4px 12px; font-size: 14px; white-space: nowrap; }
+.pad.lefty .potion-hint { right: auto; left: 8px; }
 
 /* ---------- 일시정지 · 결과 ---------- */
 .overlay { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--dim); padding: 20px; overflow-y: auto; }
@@ -349,3 +360,9 @@ button, input { font: inherit; color: inherit; }
 /* 메인 화면 그림 */
 .rest-art { display: block; flex: none; width: 100%; aspect-ratio: 9 / 4; object-fit: cover; border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
 .main-art { display: block; width: 100%; aspect-ratio: 9 / 5; object-fit: cover; border: var(--line) solid var(--outline); border-radius: var(--radius-panel); box-shadow: 0 var(--depth-panel) 0 var(--outline); }
+
+/* 출구 방향 (출구가 열리고 멀리 있을 때) · 결과 화면의 다음 목표 · 요령 한 줄 */
+.exit-arrow { position: absolute; left: 50%; top: calc(150px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9; pointer-events: none;
+  display: flex; align-items: center; gap: 4px; background: var(--white); border: 2px solid var(--outline); border-radius: var(--radius-pill); padding: 2px 10px 2px 6px; font-size: 16px; }
+.exit-arrow i { font-style: normal; display: inline-block; color: var(--primary-deep); -webkit-text-stroke: 1px var(--outline); }
+.result .goal { margin: 8px 0 0; padding: 6px 10px; text-align: center; background: var(--panel-strong); border: 2px solid var(--line-soft); border-radius: var(--radius-item); font-size: 14px; }

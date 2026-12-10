@@ -7,7 +7,7 @@ import { skillLevelMul } from '../data/balance';
 import { BOSSES, FINAL_BOSS } from '../data/bosses';
 import { BAG, MAX_PLUS, POTION, POTION_NAME, bagPrice, enhanceCost, regionTier } from '../data/economy';
 import { expNeed, playerStats } from '../data/growth';
-import { HEROES, STAT_KEYS, STAT_NAME, heroOf, isHero, type HeroId } from '../data/heroes';
+import { HEROES, STAT_KEYS, STAT_NAME, heroOf, isHero, joinsAt, type HeroId } from '../data/heroes';
 import { ACC_TEXT, FX_DESC, FX_NAME, ITEMS, SLOTS, SLOT_NAME, canEnhance, itemDef, itemLevel, itemNote, itemStats, normalWeapon, regionRares, type Item, type Slot } from '../data/items';
 import { FINAL, MAPS, bossIdOf, mapOf, mapPar, mapsOf, nextMap, type MapDef } from '../data/maps';
 import { ENV_ICON, ENV_NAME, MAPS_PER_REGION, MODE_NAME, REGIONS, REGION_TABLE, mapLevel, regionOf, type Mode } from '../data/regions';
@@ -1020,7 +1020,7 @@ function playRun(run: RunState, o: PlayOpts) {
     play('coin');
   });
   const bossDef = map.boss ? BOSSES[bossIdOf(map)] : null;
-  const need = exitNeed(run.total);
+  const need = exitNeed(run.total, map.tower ? 'tower' : run.mode);
   // 배경음: 최종보스 맵은 처음부터 boss, 보스 맵(탑 보스 층 포함)은 보스가 깨어나면 boss 로 바꾸고 판이 끝날 때까지 둔다. 나머지는 main
   let bossBgm = !!map.final;
   bgm(bossBgm ? 'boss' : 'main');
@@ -1041,7 +1041,8 @@ function playRun(run: RunState, o: PlayOpts) {
       <canvas id="mini" width="64" height="144"></canvas>
     </div>
     ${bossDef ? `<div class="boss-bar hidden" id="boss"><b>👹 ${bossDef.name}</b><div class="gauge"><i id="bossHp"></i>${(bossDef.phases ?? []).map((ph) => `<u style="left:${Math.round(ph.at * 100)}%"></u>`).join('')}</div></div><div class="boss-say hidden" id="say"></div>` : ''}
-    <div class="hud-note hidden" id="note"></div>`;
+    <div class="hud-note hidden" id="note"></div>
+    <div class="exit-arrow hidden" id="exitArrow"><i>▲</i><span>🚪</span></div>`;
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const pause = () => {
     // 판이 끝난 뒤에는 멈추지 않는다 (그만하기가 클리어를 덮어쓰지 않게)
@@ -1101,6 +1102,14 @@ function playRun(run: RunState, o: PlayOpts) {
   const needExp = expNeed(profile.level);
   let noteT = 0;
   let frame = 0;
+  // 처음 하는 판: 출구가 열리는 조건을 한 줄로 (기기마다 한 번)
+  if (!map.boss && !map.tower && !onceSeen('exit')) {
+    note.textContent = `👹 ${need}마리 잡으면 🚪 출구가 열려요`;
+    note.classList.remove('hidden');
+    noteT = performance.now() + 4500;
+  }
+  const exitArrow = $('exitArrow');
+  const exitArrowI = exitArrow.querySelector('i')!;
   const drawMini = (s: RunState) => {
     // 대원 둘레 36줄만 보여 준다 (한 칸 4px)
     const top = Math.max(0, Math.min(s.rows - 36, Math.floor(s.p.y / 60) - 22));
@@ -1218,6 +1227,14 @@ function playRun(run: RunState, o: PlayOpts) {
             sayEl!.classList.toggle('hidden', !v);
           });
         }
+        // 출구가 열리면 멀리 있는 동안 화면 위쪽에 출구 쪽을 가리키는 화살표
+        const ex = s.exitX - p.x;
+        const ey = s.exitY - p.y;
+        const showArrow = s.exitOpen && s.phase === 'play' && ex * ex + ey * ey > 380 * 380;
+        set('arrow', showArrow ? String(Math.round((Math.atan2(ey, ex) * 180) / Math.PI / 10) * 10 + 90) : '', (v) => {
+          exitArrow.classList.toggle('hidden', !v);
+          if (v) exitArrowI.style.transform = `rotate(${v}deg)`;
+        });
         if (noteT && performance.now() > noteT) {
           noteT = 0;
           note.classList.add('hidden');
@@ -1238,6 +1255,42 @@ function playRun(run: RunState, o: PlayOpts) {
   if (document.hidden) pause();
 }
 
+/** 처음 한 번만 보여 주는 안내 (기기에 적어 둔다). 처음이면 false 를 돌려주고 본 것으로 적는다 */
+function onceSeen(key: string): boolean {
+  try {
+    const k = `siatwelve:hint:${key}`;
+    if (localStorage.getItem(k) === '1') return true;
+    localStorage.setItem(k, '1');
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** 쓰러진 결과의 요령 한 줄: 물약을 몇 개 썼는지 · 빨간 범위는 구르기 */
+function loseTip(s: RunState): string {
+  const used = s.used[0].reduce((a, b) => a + b, 0);
+  if (!used && s.potions[0] > 0) return `💡 체력이 낮아지면 ❤️ 물약을 눌러요 (이번 판 0개, 남은 물약 ${s.potions[0]}개)`;
+  return `💡 체력 물약 ${used}개를 썼어요. 빨간 범위가 보이면 🌀 구르기로 빠져나와요`;
+}
+
+/** 깬 결과의 다음 목표 한 줄: 보스 → 새 대원 · 대장간 강화 · 정예 → 강화석 */
+function nextGoal(map: MapDef, r: FinishResult | null): string {
+  if (!r || map.final || map.tower) return '';
+  const joiner = joinsAt(map.region);
+  if (map.no === MAPS_PER_REGION - 1 && joiner && !heroesOf(profile).includes(joiner.id)) {
+    return `🎯 다음 맵 보스를 잡으면 ${joiner.name}(${joiner.animal})${iGa(joiner.name)} 합류해요`;
+  }
+  const w = equipped(profile, 'weapon');
+  const d = w ? itemDef(w.base) : null;
+  if (w && d && w.plus < MAX_PLUS) {
+    const c = enhanceCost(d.tier, w.plus + 1);
+    if (profile.stones >= c.stones && profile.coins >= c.coins) return `🎯 쉼터의 ⚒️ 대장간에서 무기를 +${w.plus + 1} 로 강화할 수 있어요`;
+  }
+  if (!profile.stones) return `🎯 정예(큰 요괴)를 잡으면 ${IC.stone} 강화석이 나와요 → ⚒️ 대장간에서 강화`;
+  return '';
+}
+
 /** 결과 화면의 얻은 것: 레어·열쇠는 크게 (PRD '화면 구성' 5) */
 function lootHtml(r: FinishResult): string {
   const big: string[] = [];
@@ -1251,6 +1304,7 @@ function lootHtml(r: FinishResult): string {
     else small.push(`<span>${itemIcon(d)} ${d.name}${where}</span>`);
   }
   if (r.stones) small.push(`<span>${IC.stone} 강화석 ${r.stones}</span>`);
+  if (r.sold) small.push(`<span>🪙 같은 장비 → 엽전 ${r.sold}</span>`);
   r.potions.forEach((row, s) => row.forEach((n, z) => n && small.push(`<span>${dropIcon({ t: 'potion', slot: s, size: z })} ${dropName({ t: 'potion', slot: s, size: z })} ${n}</span>`)));
   if (!big.length && !small.length) return '';
   return `${big.join('')}${small.length ? `<div class="loot">${small.join('')}</div>` : ''}`;
@@ -1286,6 +1340,7 @@ function showResult(s: RunState, r: FinishResult | null, deaths: number, lost: {
         ${r?.siaCoin ? `<div><span>해피코인</span><b class="coin">+1</b></div>` : ''}
       </div>
       ${r && win ? lootHtml(r) : ''}
+      ${win ? ((g) => (g ? `<p class="goal">${g}</p>` : ''))(nextGoal(map, r)) : `<p class="goal">${loseTip(s)}</p>`}
       ${r?.joined ? `<div class="new-hero">${face(r.joined)}<span>${heroOf(r.joined).name}(${heroOf(r.joined).animal})${iGa(heroOf(r.joined).name)} 합류했어요!${heroOf(r.joined).hello ? `<small>“${heroOf(r.joined).hello}”</small>` : ''}</span></div>` : ''}
       ${r?.gift ? `<div class="new-hero"><span class="ic">🎁</span><span>보스의 선물! 강화석 꾸러미 ${r.gift}개를 받았어요<small>${map.final ? `${MODE_NAME[s.mode]} 모드의 열두 길을 끝까지 걸었어요` : '열두 대원이 모두 모여서, 이제 보스는 선물을 남겨요'}</small></span></div>` : ''}
       ${DEV_PLAY ? '<p class="soft center">개발 옵션으로 한 판이라 저장하지 않았어요</p>' : r ? '' : `<p class="soft center">${lost?.note ?? '기록을 저장하지 못했어요'}</p>`}
@@ -1500,7 +1555,7 @@ async function floorCleared(t: TowerPlay, s: RunState) {
 }
 
 const lootOf = (items: Item[], stones: number): FinishResult =>
-  ({ exp: 0, coins: 0, ups: 0, level: profile.level, stars: 0, newStars: 0, first: false, joined: null, gift: 0, siaCoin: false, items, stones, potions: [[0, 0, 0], [0, 0, 0]], key: false, starItem: null });
+  ({ exp: 0, coins: 0, ups: 0, level: profile.level, stars: 0, newStars: 0, first: false, joined: null, gift: 0, siaCoin: false, items, stones, potions: [[0, 0, 0], [0, 0, 0]], key: false, starItem: null, sold: 0 });
 
 /**
  * 탑 판 끝 (쓰러졌거나 · 그만뒀거나 · 기록하지 못했다). used = 마지막 층에서 쓴 물약, note = 덧붙일 말.

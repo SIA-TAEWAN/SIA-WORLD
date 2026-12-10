@@ -25,7 +25,8 @@ import { LIMITS, type RunReport } from './progress.ts';
 import { createRun, fillFlow, noInput, step, type Enemy, type Input, type RunState } from './sim.ts';
 
 /** 다시 돌려 보기 규칙 판본 (sim.ts · 전투 데이터가 같은 입력에 다른 결과를 내게 바뀌면 올린다) */
-export const TWELVE_REPLAY = 1;
+/** 2 = 2026-12-10 보통 모드 완화 (요괴 수 · 체력 · 공격 · 출구 비율 · 1·2지형 강화석 드랍) */
+export const TWELVE_REPLAY = 2;
 
 export const REPLAY = {
   /** 맵 판: 한 번에 보내는 · 받는 입력의 최대 간격 수 (3분. 봇 기준 가장 무거운 맵에서 서버 CPU 0.3초쯤) */

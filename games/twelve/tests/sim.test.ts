@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRIT_MUL, EXIT_KILL_RATIO, MP_REGEN, PLAYER_R, ROLL, SLOW_TILE_MUL, TILE, damageOf } from '../src/data/balance';
+import { CRIT_MUL, exitNeed, MP_REGEN, PLAYER_R, ROLL, SLOW_TILE_MUL, TILE, damageOf } from '../src/data/balance';
 import { ENEMIES } from '../src/data/enemies';
 import { WEAPONS } from '../src/data/weapons';
 import { STAR_CHEST, STAR_NO_DEATH, STAR_TIME, STEP, createRun, noInput, starBits, starCount, step } from '../src/game/sim';
@@ -227,7 +227,7 @@ describe('체력 · 마력 · 끝', () => {
     for (const e of s.enemies) e.awake = false;
     step(s, noInput());
     expect(s.phase).toBe('play');
-    const need = Math.ceil(4 * EXIT_KILL_RATIO);
+    const need = exitNeed(4, 'normal');
     for (let i = 0; i < need; i++) {
       expect(s.exitOpen).toBe(false);
       for (const e of s.enemies) e.awake = false;
