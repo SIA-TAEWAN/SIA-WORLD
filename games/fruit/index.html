@@ -38,7 +38,7 @@
     <div class="homeleague hidden" id="leagueBox"></div>
     <div class="panel homemis hidden" id="homeMissions" aria-live="polite"></div>
     <div class="topline"><button class="pill soundpill" id="themeBtn" type="button">🎨 테마</button><button class="pill soundpill" id="soundBtn" type="button" aria-label="소리 설정" title="소리 설정">⚙️ 소리</button></div>
-    <div class="howto">
+    <div class="howto" id="howto">
       <p>좌우로 끌어 자리를 정하고, 손을 떼면 과일이 떨어져요.</p>
       <p>같은 과일끼리 닿으면 한 단계 큰 과일로 합쳐져요. 이어서 합쳐지면 연쇄!</p>
       <p>과일이 점선 위에 2초 넘게 걸치면 끝나요.</p>
@@ -52,7 +52,7 @@
       <div class="panel bestbox" id="bestBox"><small id="bestLabel">👑 최고</small><b id="bestNum">0</b></div>
     </div>
     <div id="playArea">
-      <div class="boardwrap"><canvas id="board" aria-label="과일 상자 — 좌우로 끌어 자리를 정하고 떼면 떨어져요 (키보드: 방향키, 스페이스)"></canvas></div>
+      <div class="boardwrap"><canvas id="board" aria-label="과일 상자 — 좌우로 끌어 자리를 정하고 떼면 떨어져요 (키보드: 방향키, 스페이스)"></canvas><div class="coach hidden" id="coach" role="status" aria-live="polite"></div></div>
       <canvas id="ring" aria-label="과일 진화 순서: 체리에서 수박까지"></canvas>
     </div>
   </section>
