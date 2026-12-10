@@ -257,14 +257,16 @@ const u2 = await signUp('twelvetwo');
   await rejects(act(u2, 'finish', [a.run, R({ potions: [[1, 0], [0, 0, 0]] })]), 'bad potions', '모양이 다른 물약');
   await rejects(act(u2, 'finish', [a.run, R({ potions: [[99, 0, 0], [0, 0, 0]] })]), 'bad potions', '너무 많은 물약');
   const j = await actOk(u2, 'finish', [a.run, R()]);
-  ok(j.result.exp === IMP * 4 && j.result.first === true && j.result.stars === 7, `1-1 클리어: 경험치 ${j.result.exp} · 별 ${j.result.stars}`);
-  ok(Object.keys(j).sort().join() === 'result,state' && Object.keys(j.result).sort().join() === 'coins,exp,first,gift,items,joined,key,level,newStars,potions,siaCoin,starItem,stars,stones,ups',
-    `끝 답의 모양이 예전 twelve_finish 와 같다 (${Object.keys(j.result).sort().join()})`);
+  // 보통 모드 일반 요괴 경험치는 완화 배율(EASY.reward)이 붙는다 — 값은 기기 규칙 대조(아래 618단계)가 보고, 여기서는 줄과 답이 같은지만
+  const EXP1 = j.result.exp;
+  ok(EXP1 >= IMP * 4 && j.result.first === true && j.result.stars === 7, `1-1 클리어: 경험치 ${j.result.exp} · 별 ${j.result.stars}`);
+  ok(Object.keys(j).sort().join() === 'result,state' && Object.keys(j.result).sort().join() === 'coins,exp,first,gift,items,joined,key,level,missions,newStars,potions,siaCoin,sold,starItem,stars,stones,ups',
+    `끝 답의 모양 (예전 twelve_finish + missions · sold) (${Object.keys(j.result).sort().join()})`);
   ok(j.result.siaCoin === true, '100초 판 → 해피코인');
   eq((await su('select sia_coins from public.wallets where user_id = $1', [u2]))[0].sia_coins, 1, '지갑 해피코인 +1');
   eq((await su(`select count(*)::int as n from public.sia_coin_logs where game = 'twelve' and ref = $1`, [a.run]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호)");
   const row = (await su('select time, cleared, exp, coins, finished_at is not null as done, report from public.twelve_runs where id = $1', [a.run]))[0];
-  ok(row.done && row.time === 100 && row.cleared === true && row.exp === IMP * 4 && row.report.kills.imp === IMP, `판 줄에 끝 · 시간 · 결과가 적힌다 (${JSON.stringify({ ...row, report: undefined })})`);
+  ok(row.done && row.time === 100 && row.cleared === true && row.exp === EXP1 && row.report.kills.imp === IMP, `판 줄에 끝 · 시간 · 결과가 적힌다 (${JSON.stringify({ ...row, report: undefined })})`);
   await rejects(act(u2, 'finish', [a.run, R()]), 'already finished', '두 번 끝내기');
   await old(a.run);
   const b = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
@@ -295,7 +297,7 @@ const u2 = await signUp('twelvetwo');
   const d = await actOk(u2, 'start', ['1-1', 'normal', 'rat']);
   await ago(d.run, 200);
   const jd = await actOk(u2, 'finish', [d.run, R()]);
-  ok(jd.result.siaCoin === false && jd.result.exp === Math.floor((IMP * 4 * 25) / 100), `Lv16 → 해피코인 없음 · 경험치 ${jd.result.exp}`);
+  ok(jd.result.siaCoin === false && jd.result.exp === Math.floor((EXP1 * 25) / 100), `Lv16 → 해피코인 없음 · 경험치 ${jd.result.exp}`);
   const lv = (await su('select level_at > now() - interval \'1 minute\' as fresh, cleared_maps from public.twelve_profiles where user_id = $1', [u2]))[0];
   ok(lv.cleared_maps === 1, `깬 맵 수(cleared_maps) ${lv.cleared_maps}`);
 }
@@ -347,7 +349,7 @@ for (const st of expect.steps) {
       ok(false, `${name}: 더해지는 시간 새 길 ${r.ok.base} / 기기 ${st.base}`);
     }
     if (st.op === 'tower_floor' && !why) {
-      const res = { ...r.ok.result, siaCoin: undefined, items: r.ok.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
+      const res = { ...r.ok.result, siaCoin: undefined, missions: undefined, items: r.ok.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
       if (!same(res, st.result)) {
         diff++;
         eq(res, st.result, `${name} 결과`);
@@ -387,7 +389,7 @@ for (const st of expect.steps) {
     const j = await actOk(u1, 'finish', [run, st.report]);
     await old(run);
     got = canon(j.state);
-    const res = { ...j.result, siaCoin: undefined, items: j.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
+    const res = { ...j.result, siaCoin: undefined, missions: undefined, items: j.result.items.map((it: Row) => ({ base: it.base, box: it.box })) };
     if (!same(res, st.result)) {
       diff++;
       eq(res, st.result, `${name} 결과`);
@@ -475,7 +477,7 @@ ok(diff === 0, `새 길이 기기 규칙과 ${expect.steps.length}단계 모두 
     if (f === 9) ok(j.result.siaCoin === false, '9층: 해피코인 없음');
   }
   ok(j.result.siaCoin === true && j.result.best === true && j.result.time === 200, `10층(보스): 해피코인 +1 · 걸린 시간 ${j.result.time}`);
-  ok(Object.keys(j.result).sort().join() === 'best,coins,floor,items,siaCoin,stones,time', `층 답의 모양이 예전 twelve_tower_floor 와 같다 (${Object.keys(j.result).sort().join()})`);
+  ok(Object.keys(j.result).sort().join() === 'best,coins,floor,items,missions,siaCoin,stones,time', `층 답의 모양 (예전 twelve_tower_floor + missions) (${Object.keys(j.result).sort().join()})`);
   eq((await su(`select count(*)::int as n from public.sia_coin_logs where user_id = $1 and game = 'twelve' and ref = $2`, [u4, `${a.run}:10`]))[0].n, 1, "sia_coin_logs ('twelve', 판 번호:층)");
   eq((await su('select sia_coins from public.wallets where user_id = $1', [u4]))[0].sia_coins, 1, '지갑 해피코인 +1');
   const row = (await su('select floor, played, finished_at is null as open from public.twelve_tower_runs where id = $1', [a.run]))[0];
