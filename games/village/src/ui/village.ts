@@ -9,6 +9,7 @@ import {
   newVillage, nextResident, praiseLeft, propLeft, sellLeft, siaOf, slotFree, slots, standing, storageCap, stored, storedMax, unitSec, upgradeGate, upgradeSec, workersAt, workplace, type Building, type Cost, type FishResult, type News, type SeoriLook, type VillageState,
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
+import { goalHint } from '../game/goal-hint';
 import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
 import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '../net/world';
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
@@ -192,8 +193,18 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     el.classList.toggle('done', !!g?.done);
     el.innerHTML = g
       ? `<img src="${zodiacFace(GUIDE)}" alt="" /><span class="g-tx"><small>마을 목표</small><b>${esc(goalText(g.def))}</b></span>
-         <span class="g-side">${g.done ? '<i class="tag">보상 받기</i>' : g.def.kind === 'upgrade' ? '' : `<i class="g-n">${num(g.have)}/${num(g.def.n)}</i>`}<span class="g-rw">${costHtml(g.def)}${g.def.exp ? `<span class="cost">${icon('exp')}${g.def.exp}</span>` : ''}</span></span>`
+         <span class="g-side">${g.done ? '<i class="tag">보상 받기</i>' : g.def.kind === 'upgrade' ? '' : `<i class="g-n">${askWait(g.def.kind) ?? `${num(g.have)}/${num(g.def.n)}`}</i>`}<span class="g-rw">${costHtml(g.def)}${g.def.exp ? `<span class="cost">${icon('exp')}${g.def.exp}</span>` : ''}</span></span>`
       : `<img src="${zodiacFace(GUIDE)}" alt="" /><span class="g-tx"><small>마을 목표</small><b>목표를 모두 해냈어요! 마을을 마음껏 꾸며 보세요</b></span>`;
+  }
+
+  /**
+   * 목표가 '부탁 들어주기'인데 부탁 칸이 모두 쉬는 중이면 다음 부탁까지 남은 분 (첫 3분 검토 12-10):
+   * 처음 들어와 빨간 배지를 보고 부탁 셋을 먼저 들어주면, 그 목표에 왔을 때 20분 동안 새 부탁이 없다 — 멈춘 것이 아니라 기다리는 것임을 보여 준다
+   */
+  function askWait(kind: string): string | null {
+    if (kind !== 'request' || state.residents.length === 0 || state.requests.length === 0 || state.requests.some((q) => q.state === 'open' && q.res !== '')) return null;
+    const left = Math.min(...state.requests.map((q) => q.readyAt)) - api.now();
+    return left > 0 ? `⏳ ${Math.ceil(left / 60000)}분 뒤` : null;
   }
 
   /** 잔치의 남은 시간 */
@@ -845,6 +856,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     true,
   );
 
+  /** 짓기 목록에서 마을 목표의 건물 줄을 짚는다 (가운데로 · 잠깐 빛나게) */
+  function focusRow(type: BuildingType) {
+    const row = sheetEl.querySelector<HTMLElement>(`.b-row[data-type="${type}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('hot');
+  }
+
   function openSheet(s: Sheet) {
     if (s?.kind === 'building' && (sheet?.kind !== 'building' || sheet.id !== s.id)) {
       craftN = 0;
@@ -955,7 +974,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
           const count = state.admin ? `${have}개` : isProp(d.id) ? `${have}개 · 소품 ${propLeft(state)}개 더` : `${have}/${total}`;
           // 관리자: 개수 제한 · 값이 없다
           const costs = state.admin ? '<span class="cost pts">관리자 무료</span>' : `${siaHtml(d.sia, state.sia)}${costHtml(nextCost(state, d.id), p.resources)}`;
-          return `<div class="b-row ${more ? '' : 'off'}">
+          return `<div class="b-row ${more ? '' : 'off'}" data-type="${d.id}">
             ${art(d.id, 1)}
             <div class="b-tx"><b>${d.name} <small>${count}</small></b><span class="soft">${d.desc}</span>
               <span class="costs">${costs}${d.buildSec ? `<span class="cost">${icon('time')}${duration(buildSec(state, d.id))}</span>` : ''}${d.points ? `<span class="cost pts">번영도 +${d.points}</span>` : ''}</span></div>
@@ -1649,7 +1668,15 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (!g || visiting || goalBusy) return;
     if (!g.done) {
       sfx('click');
-      toast(`${goalText(g.def)} (${num(g.have)}/${num(g.def.n)})`);
+      // 처음 온 사람이 무엇을 눌러야 하는지: 그 일을 하는 곳(짓기 목록의 그 건물 줄 · 건물 판 · 부탁 · 주민)을 열고 한 줄 도움말 (첫 3분 검토 12-10)
+      const h = goalHint(state, g.def, api.now(), duration);
+      if (h.go.to === 'build') {
+        openSheet({ kind: 'build', tab: h.go.tab });
+        if (h.go.focus) focusRow(h.go.focus);
+      } else if (h.go.to === 'building') openSheet({ kind: 'building', id: h.go.id });
+      else if (h.go.to === 'requests') openSheet({ kind: 'requests' });
+      else if (h.go.to === 'residents') openSheet({ kind: 'residents' });
+      toast(h.tip, 3200);
       return;
     }
     goalBusy = true;
