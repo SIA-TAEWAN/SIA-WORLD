@@ -38,6 +38,7 @@ npm test                          # engine rules + determinism
 npm run build
 npm run stats                     # per-tank average damage / miss % (deterministic — use it to prove a refactor changes nothing)
 npm run balance:par -- 2 normal   # AI vs AI every pairing, parallel
+npm run novice -- normal 120 normal  # 서툰 사람 봇 (바람 무시, 첫 발 크게 빗나감, 조금씩 고침) vs AI <diff> · 모드 <normal|easy>: 승률 · 명중 · 첫 명중까지 발 수
 npm run duel -- hard normal 120   # AI difficulty vs difficulty (random maps / tanks, sudden death): win %, damage per shot, miss %; SHARD=i/n JSON=1 to split
 SUDDEN=30 npm run balance -- 2 easy   # with sudden death: long games / longest game
 npm run pgcheck -- <pg folder>    # 185 on PGlite: seat checks, start_game seed, tank-finish flow, disputes, 백발백중, 187 AI 1:1 (chunked re-play, forfeit, draw, volleyball untouched) (<pg folder> has @electric-sql/pglite ≥ 0.4)
@@ -48,3 +49,10 @@ Dev URL flags: `?local=1` (no login / Supabase; localhost only), `?l=<code>` (an
 ## pixelfx 효과 (2026-12-08)
 
 - `src/scenes/fx.ts` `Fx.boom` 이 pixelfx `boom` (shared/images/pixelfx, MIT — `shared/pixelfx.js` · `art/pixelfx/build.py`) 을 불덩이 아래층(depth 25)에 함께 띄운다. 크기 = 폭발 반지름 / 62 (큰 폭발 × 1.2). 그림은 `GameScene.preload` 에서 `phaserLoadFx`; 못 읽으면 원래 입자 효과만.
+
+## 첫 3분 (2026-12-10)
+
+- 서툰 사람 봇 (`npm run novice`, 120판, 바람 느리게 · 서든데스): AI 보통 · 일반 **10.8 %** 승 (43 % 판은 한 발도 못 맞힘) · AI 쉬움 · 일반 48 % (평균 27턴) · AI 보통 · 초보 77.5 % · AI 쉬움 · 초보 **90 %**. AI · 규칙 숫자는 손대지 않았다 (쉬움 AI 도 방 대전 AI 자리로 서버 replay 에 들어가서, 바꾸면 TANK_RULES · SQL 을 올려야 한다) — 대신 처음 온 사람의 기본 설정을 바꿨다.
+- 처음 온 기기 (`siatank:v1` 이 비어 있음, `firstVisit` in `ui/app.ts`) 는 AI 쉬움 + 게임 모드 초보로 시작한다; 게임 모드도 이제 기억한다 (`Saved.mode`). 기록 안 되는 AI 판을 이기면 결과 화면이 보통 · 일반을 권하고, 일반 모드로 지면 초보 모드를 알려 준다 (`showResult` 의 `nudge`).
+- 대기실에 방이 없으면 빈 화면에 큰 **🤖 AI와 바로 한 판** (`#ai-now`) — 혼자 온 친구가 빈 방을 만들고 기다리다 나가지 않게.
+- 첫 판 안내 말풍선 `Hud.coach` (발사 버튼 왼쪽, 클릭 통과): 이 기기의 첫 발 전 = 조작법 (꾹 눌러 힘 · 떼면 발사 · ▲▼ 각도 · ◀▶ 이동, 발사 버튼이 두근거림), 둘째 발 전 = 빗나갔을 때 고치는 법 (POWER 의 ▮ = 지난 힘, 바람). `localStorage 'siatank:coach'` 로 두 번만, 백발백중은 빼고. 힘 12 미만으로 쏘면 '더 오래 꾹' 토스트.

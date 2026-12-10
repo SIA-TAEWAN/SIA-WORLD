@@ -191,6 +191,7 @@ export function showSetup() {
     root.querySelectorAll<HTMLElement>('#mode button').forEach((b) =>
       b.addEventListener('click', () => {
         state.mode = b.dataset.v as 'easy' | 'normal';
+        save({ mode: state.mode });
         sfx.click();
         renderOpts();
       }),
@@ -516,6 +517,15 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
   const meWon = s.players.some((p) => p.team === s.winner && p.mine);
   const vsAi = true;
   const players = [...s.players].sort((a, b) => b.damage - a.damage);
+  // 기록되지 않는 AI 판(쉬움 · 초보 모드)을 이겼으면: 다음 단계를 알려 준다 (AI 1:1 결과에서만 — 방 대전은 actions 를 준다)
+  const nudge =
+    !actions && !record && meWon && state.opponent !== 'local'
+      ? state.mode === 'easy'
+        ? '🎉 잘했어요! 익숙해지면 게임 모드 <b>일반</b> · AI <b>보통</b>으로 — 전적과 해피코인에 반영돼요'
+        : '🎉 잘했어요! AI <b>보통</b>부터는 전적과 해피코인에 반영돼요'
+      : !actions && !meWon && s.winner !== -1 && state.opponent !== 'local' && state.mode === 'normal'
+        ? '💡 어렵다면 설정에서 게임 모드 <b>초보</b> — 내 탄이 적 쪽으로 휘어요'
+        : '';
   const root = screen(
     `<div class="result-card">
       <div class="trophy">${s.winner === -1 ? '🤝' : vsAi ? (meWon ? '🏆' : '💥') : '🏆'}</div>
@@ -540,6 +550,7 @@ export function showResult(s: MatchSummary, actions?: ResultActions, record: Pro
         ${act.secondary ? `<button class="btn" id="home">${act.secondary}</button>` : ''}
       </div>
       ${record ? `<p class="rec-line" id="rec">${s.winner === -1 ? '무승부는 전적에 기록되지 않아요' : '기록 확인 중…'}</p>` : ''}
+      ${nudge ? `<p class="rec-line ok">${nudge}</p>` : ''}
       <p class="hint">${record ? 'AI 전은 도중에 나가면 패배로 기록돼요 · ' : ''}다음 판에는 포인트 1,000이 새로 지급돼요</p>
     </div>`,
     'result',
