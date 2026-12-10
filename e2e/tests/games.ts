@@ -27,7 +27,7 @@ export const GAMES: SmokeGame[] = [
   { dir: 'defense', name: '디펜스', start: ['#go','button.region >> nth=0','text=1-1 들판 어귀','#start'] },
   { dir: 'village', name: '마을', start: ['text=짓기'] },
   { dir: 'charge', name: '돌격대', start: ['#go','text=쥐의 들판'] },
-  { dir: 'finger', name: '핑거', start: ['#go','button.region >> nth=0','text=들판 입구','#start'] },
+  { dir: 'finger', name: '핑거', start: ['#go','#start'] },
   { dir: 'twelve', name: '열두길', start: ['#skip','#go','text=들머리'] },
   { dir: 'tower', name: '의탑', start: ['#next','#next','#next','#next','#go'] },
   { dir: 'card', name: '카드배틀', start: ['#new'] },

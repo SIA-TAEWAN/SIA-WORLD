@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CALIB } from '../src/data/calib';
 import { REGIONS } from '../src/data/regions';
-import { GEN_REGIONS, allLayouts, generatedSource } from '../src/data/stagegen';
+import { GEN_REGIONS, calibLayouts, generatedSource } from '../src/data/stagegen';
 import { BOSSES, BOSS_IDS, ENEMIES, PORTAL_R, ROOM_H, ROOM_W, STAGES, buildConfig, chiefDef, stagesOf, type FoeSpec, type StageDef } from '../src/sim';
 
 /** 60스테이지 데이터 (1지역 손으로 + 2~12지역 생성) */
@@ -96,8 +96,11 @@ describe('60스테이지', () => {
 });
 
 describe('생성 파일 (scripts/gen-stages.ts)', () => {
-  it('보정 값(calib.ts)이 55스테이지 모두에 있다', () => {
-    expect(Object.keys(CALIB).sort()).toEqual(allLayouts().map((l) => l.id).sort());
+  it('보정 값(calib.ts)이 60스테이지 모두에 있다 (1지역 손 스테이지 포함)', () => {
+    expect(Object.keys(CALIB).sort()).toEqual(calibLayouts().map((l) => l.id).sort());
+    expect(Object.keys(CALIB).length).toBe(60);
+    // 1지역은 stages.ts 의 손 판 모양에 보정 값을 붙인다
+    for (const st of stagesOf(1)) expect({ hp: st.hpMul, par: st.par }, st.id).toEqual({ hp: CALIB[st.id].hp, par: CALIB[st.id].par });
     expect(GEN_REGIONS).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 

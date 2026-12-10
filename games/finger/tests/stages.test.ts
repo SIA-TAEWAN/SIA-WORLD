@@ -10,6 +10,7 @@ import {
   playShot,
   replayRun,
   resultOf,
+  stageOf,
   stagesOf,
   starsOf,
   stepShot,
@@ -44,7 +45,8 @@ describe('스테이지 데이터 (1지역)', () => {
     expect(boss.kind).toBe('bigDokkaebi');
     expect(boss.weak).toBe(2700);
     expect(boss.pattern).toContain('area');
-    expect(boss.hp).toBe(BOSSES.bigDokkaebi.hp);
+    // 체력 = 기본 값 × 스테이지 요괴 체력 배율 (npm run calib 보정 값)
+    expect(boss.hp).toBe(Math.round(BOSSES.bigDokkaebi.hp * (stageOf('1-5')!.hpMul ?? 1)));
   });
 
   it('buildConfig 는 잘못된 파티 · 스테이지를 거절한다', () => {

@@ -32,6 +32,7 @@ import { dailyChallenge, dailyDetailText, dailyLevels, dailySeed, dayLabel, loca
 import { ApiError, type FingerApi, type StageBests } from '../net/api';
 import { countEvents, missionStats, newCounts } from '../../../../supabase/functions/_shared/finger/missions.ts';
 import { keepMissions, missionWatch, mountHomeMissions, resultMissionsHtml, setMissionFetcher } from './missions';
+import { FREE_HINT_TURNS, TIP_TEXT, hudTurns, isNewbie, tipFor, tipMemory, type TipId } from './tips';
 import { DEV_ALL, DEV_AUTO, LOCAL_MODE } from '../net/local';
 import { loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import {
@@ -337,7 +338,8 @@ export function showMain() {
       play('click');
       fn();
     });
-  on('#go', showRegions);
+  // 별이 하나도 없는 새 사용자는 지도 · 스테이지 목록을 건너뛰고 1-1 파티 화면으로
+  on('#go', () => (totalStars(profile) === 0 ? showParty(stageOf('1-1')!) : showRegions()));
   on('#heroes', showHeroes);
   on('#up', showUpgrades);
   on('#tower', () => (towerOpen(profile) ? showTower() : toast('끝없는 탑은 1-5 를 깨면 열려요')));
@@ -999,13 +1001,11 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     if (tower) {
       const tf = towerFloor(s.wave + 1);
       waveEl.textContent = `${s.wave + 1}층${tf.boss ? ' · 보스' : tf.chief ? ' · 작은 대장' : ''} · ${REGION_NAMES[tf.region - 1]}`;
-      turnsEl.textContent = `턴 ${s.turn}/${s.cfg.maxTurns}`;
-      turnsEl.classList.toggle('over', s.cfg.maxTurns - s.turn <= 10);
-    } else {
-      waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
-      turnsEl.textContent = `턴 ${s.turn}/${s.cfg.par}`;
-      turnsEl.classList.toggle('over', s.turn > s.cfg.par);
-    }
+    } else waveEl.textContent = `웨이브 ${s.wave + 1}/${s.cfg.waves.length}`;
+    // 별 기준 턴(par)과 판의 상한(maxTurns)은 따로: par 를 넘어도 빨갛게 하지 않고, 상한이 가까울 때만 '남은 턴' 경고 (ui/tips.ts)
+    const t = hudTurns(s.turn, tower ? 0 : s.cfg.par, s.cfg.maxTurns);
+    if (turnsEl.textContent !== t.text) turnsEl.textContent = t.text;
+    turnsEl.classList.toggle('over', t.warn);
   };
   paintHud(run);
   const { Phaser, GameScene, W, H } = P;
@@ -1059,13 +1059,35 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
   let hinted = false;
   let hintShown = false;
+  // 1-1 을 한 번도 안 깬 사람의 1-1: 첫 두 턴은 힌트 길을 무료로 보여 주고, '당겼다 놓으세요' 안내를 첫 발까지 남긴다
+  const firstTime = !daily && !DEV_AUTO && st?.id === '1-1' && isNewbie(profile);
+  let freeHintTurn = -1;
   // 손가락을 대자마자 안내 글을 치운다 (조준선 위에 남지 않게). 발사 뒤 onFrame 에서도 한 번 더 치운다
   const dropHint = () => {
     hinted = true;
     root.querySelector('#hint')?.remove();
   };
-  root.addEventListener('pointerdown', dropHint, { once: true });
-  root.addEventListener('touchstart', dropHint, { once: true, passive: true });
+  if (!firstTime) {
+    root.addEventListener('pointerdown', dropHint, { once: true });
+    root.addEventListener('touchstart', dropHint, { once: true, passive: true });
+  }
+  // 한 번씩만 뜨는 말풍선 (ui/tips.ts): 하나씩, 앞의 것이 사라진 뒤에 다음 것
+  const tips = tipMemory();
+  let tipUntil = 0;
+  const showTip = (id: TipId) => {
+    if (DEV_AUTO || performance.now() < tipUntil) return;
+    tips.mark(id);
+    tipUntil = performance.now() + 3200;
+    const el = document.createElement('div');
+    el.className = 'tip-bubble';
+    el.textContent = TIP_TEXT[id];
+    root.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+  };
+  const checkTips = (ev: SimEvent[]) => {
+    const id = tipFor(ev, run, tips.has);
+    if (id) showTip(id);
+  };
   let ended = false;
   let sent: Promise<Sent> | null = null;
   // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계 (서버 finger-finish 와 같은 셈)
@@ -1110,11 +1132,17 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     hooks: {
       sound: play,
       onEvents: (ev: SimEvent[]) => {
+        checkTips(ev);
         if (DEV_ALL) return;
         countEvents(misCounts, ev);
         watch.update(missionStats(resultOf(run), misCounts, false, tower));
       },
       onFrame: (s: RunState) => {
+        // 첫 판 무료 힌트: 첫 두 턴의 조준 차례마다 한 번 (힌트 버튼 횟수는 줄지 않는다)
+        if (firstTime && s.turn < FREE_HINT_TURNS && freeHintTurn !== s.turn && scene.hintState === 'ready' && !scene.paused) {
+          if (scene.requestHint()) freeHintTurn = s.turn;
+        }
+        if (s.phase === 'aim') checkTips([]);
         paintHint();
         // 지역 보스(rank 2)가 있는 웨이브·탑 층이면 boss, 아니면 main. 판이 끝난 뒤에는 결과 화면이 win/lose 를 튼다.
         // 매 프레임 부르지 않고 바뀔 때만 (같은 곡을 계속 부르면 페이드 인이 매번 처음부터 다시 걸린다)
@@ -1280,10 +1308,10 @@ function showResult(s: RunState, st: StageDef, party: HeroId[], out: Sent) {
     if (ok && el && box.isConnected) el.innerHTML = bestText(st.id);
   });
   if (res?.newHeroes.length) play('newRecord');
+  // 다음 스테이지: 파티 화면을 다시 거치지 않고 이번 파티(마지막 파티)로 바로 출발. 시작이 실패하면 결과 창이 남는다
   box.querySelector('#next')?.addEventListener('click', () => {
     play('click');
-    closeGame();
-    showParty(next!);
+    lockWhileStarting(box, () => startGame(next!.id, party));
   });
   // 다시하기: 지난 판은 여기서 닫지 않는다. startGame 이 시작에 성공하면 화면을 바꾸며 닫고,
   // 시작(finger_start)이 실패하면 안내만 띄우고 이 결과 창이 그대로 남아 다시 누르거나 메뉴로 갈 수 있다
