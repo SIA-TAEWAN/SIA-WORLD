@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalize, type TowerData } from '../src/game/progress';
-import { Recorder, ReplayError, startRun, verifyRun, type RunEnd, type TowerLog } from '../src/game/replay';
+import { Recorder, ReplayError, TOWER_RULES, startRun, verifyRun, type RunEnd, type TowerLog } from '../src/game/replay';
 import { Bot } from '../tests/bot';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -132,7 +132,7 @@ ok((await begin(a)).error?.includes('no look') === true, '외형 없으면 시�
 ok(!(await call(a, `select public.tower_set_look('{"sex":"m","hair":0,"face":0,"outfit":0}'::jsonb) r`)).error, '외형 정하기');
 ok((await begin(a, 5)).error?.includes('bad floor') === true, '처음에는 1층만');
 let r = (await begin(a)).ok;
-ok(r?.runNo === 1 && Number.isInteger(Number(r.seed)) && Number.isInteger(r.data?.seed) && r.rules === 1, `1층 판 ${JSON.stringify(r)}`);
+ok(r?.runNo === 1 && Number.isInteger(Number(r.seed)) && Number.isInteger(r.data?.seed) && r.rules === TOWER_RULES, `1층 판 ${JSON.stringify(r)}`);
 const seedA = r.data.seed;
 ok((await begin(a)).ok?.data?.seed === seedA, '층 배치 씨앗은 한 번 정하면 그대로');
 r = (await begin(a)).ok;
@@ -176,8 +176,8 @@ r = (await begin(a)).ok;
 const old = r;
 r = (await begin(a)).ok;
 await backdate(a, 600);
-ok((await finish(a, old.runNo, 'save', { rules: 1, ticks: 0, inputs: '', cmds: '' })).error === 'stale run', '앞 판은 거절');
-ok(!!(await finish(a, r.runNo, 'save', { rules: 1, ticks: 0, inputs: '', cmds: '' })).ok, '지금 판은 받음');
+ok((await finish(a, old.runNo, 'save', { rules: TOWER_RULES, ticks: 0, inputs: '', cmds: '' })).error === 'stale run', '앞 판은 거절');
+ok(!!(await finish(a, r.runNo, 'save', { rules: TOWER_RULES, ticks: 0, inputs: '', cmds: '' })).ok, '지금 판은 받음');
 
 // ---- 예전 진행 이어받기 (180 까지 tower_save 로 저장한 것) ----
 const legacy = { v: 1, seed: 4242, level: 23, exp: 10, coins: 500, floor: 25, checkpoint: 21, best: 24, orbs: { rat: 1, ox: 1, dragon: 1, snake: 1 }, awakened: [], shards: 2, equipped: 'rat',

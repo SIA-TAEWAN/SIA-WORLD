@@ -6,7 +6,7 @@
  * 구슬 스킬 16개는 아래 '구슬 스킬' (값은 orbs.json 의 basic · awaken · params).
  */
 import {
-  CHESTS, GROWTH, KILL_COINS, KILL_EXP, MAX_LEVEL, PACK_ATK, TOTAL_FLOORS, enemyDef, enemyRefAtk, expNeed, itemDef, orbDef, coinRate, statsAt, zoneExpMul,
+  BOSS_HP, CHESTS, GROWTH, KILL_COINS, KILL_EXP, MAX_LEVEL, PACK_ATK, STATUS_MUL, TOTAL_FLOORS, clearBonusOf, enemyDef, enemyRefAtk, expNeed, hurtMul, itemDef, orbDef, coinRate, statsAt, zoneExpMul,
   type EnemyDef, type ItemId, type OrbDef, type Stats,
 } from './data/index.ts';
 import { ROOM_H, ROOM_W, T, TILE, flyable, insideRoom, overWater, roomAt, walkable, type FloorMap, type Obj } from './floorgen.ts';
@@ -411,7 +411,7 @@ export interface RunState {
 function makeEnemy(s: RunState, defId: string, room: number, x: number, y: number, wave: number, level: number): Enemy {
   const def = enemyDef(defId);
   const lv = def.level ?? level;
-  const hp = Math.round(def.hp * statsAt(lv).atk);
+  const hp = Math.round(def.hp * statsAt(lv).atk * (def.boss ? BOSS_HP : 1));
   return {
     id: s.nextId++, def, room, level: lv, x, y, hp, max: hp, atk: def.atk * enemyRefAtk(lv) * (def.boss || def.elite ? 1 : PACK_ATK), alive: true, active: false, state: 'idle',
     t: 0, cd: 0.6 + s.rng.next() * 0.8, faceX: 1, dirX: 0, dirY: 1, hitFlash: 0, dashCd: def.dash?.every ?? 0, pattern: 0, rage: false, tele: null, touched: false,
@@ -619,11 +619,11 @@ export function step(s: RunState, input: Input) {
   if (p.shield && (p.shield.t -= STEP) <= 0) p.shield = null;
   if (p.poison > 0) {
     p.poison = Math.max(0, p.poison - STEP);
-    p.hp = Math.max(1, p.hp - maxHp(s) * p.poisonPow * STEP);
+    p.hp = Math.max(1, p.hp - maxHp(s) * p.poisonPow * STATUS_MUL * STEP);
   }
   if (p.burn > 0) {
     p.burn = Math.max(0, p.burn - STEP);
-    p.hp = Math.max(1, p.hp - maxHp(s) * p.burnPow * STEP);
+    p.hp = Math.max(1, p.hp - maxHp(s) * p.burnPow * STATUS_MUL * STEP);
   }
   // 혈기: 지속 중 체력이 준다 (1 아래로는 내려가지 않는다)
   if (p.blood > 0) p.hp = Math.max(1, p.hp - maxHp(s) * prm('tiger', 'bloodDrain', 0.015) * STEP);
@@ -1671,7 +1671,8 @@ export function hurtPlayer(s: RunState, raw: number, status?: EnemyDef['status']
     if (src && hittable(src)) damageEnemy(s, src, patk(s) * (orbDef('monkey')?.basic.mul ?? 1.5), true, false);
     return;
   }
-  let dmg = Math.max(1, Math.round(raw * (0.9 + s.rng.next() * 0.2) - p.stats.def / 2));
+  // 받는 피해 (방어를 뺀 뒤) × 구역마다 hurtMul (growth — 12-10 난이도 완화: 모든 적 · 보스 · 떨어지는 공격이 여기를 지난다)
+  let dmg = Math.max(1, Math.round((raw * (0.9 + s.rng.next() * 0.2) - p.stats.def / 2) * hurtMul(s.map.floor)));
   // 원숭이: 막기를 놓친 빈틈에는 더 아프다
   if (p.gap > 0) dmg = Math.round(dmg * prm('monkey', 'gapMul', 1.5));
   // 돼지: 맞으면 쌓은 연타가 사라진다
@@ -3993,7 +3994,7 @@ function hitSwitch(s: RunState, tx: number, ty: number) {
 function finishFloor(s: RunState) {
   if (s.over) return;
   const floor = s.map.floor;
-  gainExp(s, GROWTH.clearBonus * expNeed(Math.min(MAX_LEVEL, floor)) * zoneExpMul(floor) * (s.replay ? GROWTH.replayRate : 1));
+  gainExp(s, clearBonusOf(floor) * expNeed(Math.min(MAX_LEVEL, floor)) * zoneExpMul(floor) * (s.replay ? GROWTH.replayRate : 1));
   s.over = 'clear';
   s.events.push({ t: 'clear' });
 }
@@ -4003,7 +4004,7 @@ export const aliveIn = (s: RunState, room: number) => s.enemies.filter((e) => e.
 /** 쓰러지지 않은 일반 적 쓰러뜨리는 데 드는 기본 공격 타수 어림 (밸런스 확인) */
 export function hitsToKill(enemyId: string, level: number, floorLevel = level): number {
   const def = enemyDef(enemyId);
-  const hp = Math.round(def.hp * statsAt(def.level ?? floorLevel).atk);
+  const hp = Math.round(def.hp * statsAt(def.level ?? floorLevel).atk * (def.boss ? BOSS_HP : 1));
   const atk = statsAt(level).atk;
   let left = hp;
   let n = 0;

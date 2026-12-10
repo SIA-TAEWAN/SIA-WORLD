@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { projImage } from '../art/load';
 import { CHAR_SCALE, FRAME_H, FRAME_W, TS, attackCol, enemySize, frameIndex, tileArtIndex, walkCol, type TileArt } from '../art/sheets';
-import { T, TILE } from '../game/floorgen';
+import { ROOM_H, ROOM_W, T, TILE } from '../game/floorgen';
 import { BODY_UP, STEP, beamAng, prm, running, tileOf, type Enemy, type Fx, type Input, type RunState, type SimEvent } from '../game/sim';
 import { COLOR } from '../theme';
 import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
@@ -20,6 +20,20 @@ const FX_PFX: Partial<Record<string, [string, (r: number) => number]>> = {
   heal: ['heal', (r) => Math.min(0.9, Math.max(0.35, r / 45))],
   spark: ['hit', () => 0.25],
 };
+
+/** 길 안내 화살표를 보여 주는 층 (처음 몇 층만 — 화면만, 규칙과 상관없다) */
+const GUIDE_FLOORS = 3;
+/**
+ * 다음에 갈 곳 (싸움이 끝난 방에서만): 아직 들어가지 않은 큰 길 방(방 번호 = 큰 길 순서), 다 들어갔으면 계단. 없으면 null
+ */
+function guideTarget(s: RunState): { x: number; y: number } | null {
+  if (s.over || s.locked.size || s.p.hp <= 0 || s.map.floor > GUIDE_FLOORS) return null;
+  if (s.room >= 0 && s.enemies.some((e) => e.alive && e.room === s.room)) return null;
+  const next = s.map.rooms.find((r) => !r.side && !s.visited.has(r.id));
+  if (next) return { x: (next.x0 + ROOM_W / 2) * TILE, y: (next.y0 + ROOM_H / 2) * TILE };
+  const st = s.stairsShown ? s.map.objs.find((o) => o.kind === 'stairs') : undefined;
+  return st ? { x: st.x * TILE + TILE / 2, y: st.y * TILE + TILE / 2 } : null;
+}
 
 /** 캐릭터 머리 위 (p.y 기준): 그림 아래 끝이 p.y + 3 이고 화면 높이는 FRAME_H × CHAR_SCALE (64×80 칸 → 40) */
 const HEAD_TOP = 3 - FRAME_H * CHAR_SCALE;
@@ -753,6 +767,8 @@ export class GameScene extends Phaser.Scene {
       o.strokeCircle(cx, cy, 10);
     }
     for (const e of s.enemies) if (e.alive && e.active && !e.pending && e.hp < e.max && !e.def.boss) this.hpBar(o, e);
+    const guide = guideTarget(s);
+    if (guide) this.drawGuide(o, p.x, p.y - BODY_UP, guide.x, guide.y, s.t);
     for (const f of s.fx) this.drawFx(o, f, true);
     for (const f of s.fx) {
       if (this.fxSeen.has(f)) continue;
@@ -784,6 +800,26 @@ export class GameScene extends Phaser.Scene {
       this.shake -= dt;
       this.cameras.main.setFollowOffset(Math.round((Math.random() - 0.5) * 3), FOLLOW_Y + Math.round((Math.random() - 0.5) * 3));
     } else this.cameras.main.setFollowOffset(0, FOLLOW_Y);
+  }
+
+  /** 길 안내 화살표: 캐릭터 둘레에서 다음 방 · 계단 쪽을 가리킨다 (가까이 오면 사라진다) */
+  private drawGuide(o: Phaser.GameObjects.Graphics, px: number, py: number, tx: number, ty: number, t: number) {
+    const dx = tx - px;
+    const dy = ty - py;
+    const d = Math.hypot(dx, dy);
+    if (d < 40) return;
+    const ux = dx / d;
+    const uy = dy / d;
+    const r = 22 + Math.sin(t * 6) * 2;
+    const cx = px + ux * r;
+    const cy = py + uy * r;
+    const tip = { x: cx + ux * 7, y: cy + uy * 7 };
+    const l = { x: cx - uy * 5 - ux * 2, y: cy + ux * 5 - uy * 2 };
+    const rr = { x: cx + uy * 5 - ux * 2, y: cy - ux * 5 - uy * 2 };
+    o.fillStyle(COLOR.primary, 0.95);
+    o.lineStyle(1.5, COLOR.outline, 1);
+    o.fillTriangle(tip.x, tip.y, l.x, l.y, rr.x, rr.y);
+    o.strokeTriangle(tip.x, tip.y, l.x, l.y, rr.x, rr.y);
   }
 
   private foeSprite(e: Enemy) {

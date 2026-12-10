@@ -6,14 +6,15 @@
  * 그 간격 번호와 함께 명령으로 적는다. 층이 끝나면(깸 · 쓰러짐) 또는 메뉴·상점에서 바꾼 것을 저장할 때(save) 기록을 보내고,
  * 서버는 판 처음 상태 + 씨앗에서 같은 규칙(sim.ts)으로 다시 돌려 나온 진행을 저장한다 — 기기가 보낸 숫자는 받지 않는다.
  *
- * 규칙이 바뀌어 같은 기록이 다른 결과를 내게 되면 TOWER_RULES 를 올린다 (181_tower_verify.sql 의 _tower_rules 와 같이).
+ * 규칙이 바뀌어 같은 기록이 다른 결과를 내게 되면 TOWER_RULES 를 올린다 (_tower_rules 와 같이 — 처음 181_tower_verify.sql, 지금 20261210025221_tower_rules_easy.sql).
  */
 import { generateFloor } from './floorgen.ts';
 import { awakenWithShards, buy, clearFloor, clone, die, equipOrb, normalize, type TowerData } from './progress.ts';
 import { createRun, step, useItem, type Input, type RunState } from './sim.ts';
 import { BAG_ITEMS, ITEMS, ORBS, type ItemId } from './data/index.ts';
 
-export const TOWER_RULES = 1;
+/** 2 (12-10): 난이도 완화 — 받는 피해 hurtMul · 독 statusMul · 보스 체력 bossHp · 1~2층 구성(floors early) · 층 보너스 clearBonusAt (20261210025221_tower_rules_easy.sql) */
+export const TOWER_RULES = 2;
 /** 한 층 기록의 최대 간격 수 (40분). 넘으면 기기가 그 층을 그만두고 저장한다 (app.ts) */
 export const MAX_TICKS = 60 * 60 * 40;
 /** 조이스틱 값은 1/Q 단위로 (이동은 4방향 — 부호와 0.25 · 1.3배 비교만 쓰니 느낌은 그대로) */
