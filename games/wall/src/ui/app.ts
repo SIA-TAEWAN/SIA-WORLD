@@ -221,27 +221,70 @@ function showRules() {
   $('#ok', w).addEventListener('click', () => w.remove());
 }
 
+// 첫 판 도우미: 처음엔 쉬움이 골라져 있고(마지막에 고른 난이도를 기억), 첫 AI 판 전에 규칙 세 줄을 한 번 보여 준다.
+// (서툰 사람 봇: 보통 상대 5% · 쉬움 상대 48% 승 — 첫 판이 보통이면 거의 진다)
+const LEVEL_KEY = 'siawall:level';
+const COACH_KEY = 'siawall:coached';
+const LEVELS = ['easy', 'normal', 'hard'] as const;
+function store(key: string, v?: string): string | null {
+  try {
+    if (v !== undefined) localStorage.setItem(key, v);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function savedLevel(): string {
+  const v = store(LEVEL_KEY);
+  return v && (LEVELS as readonly string[]).includes(v) ? v : 'easy';
+}
+const levelNote = (lv: string) =>
+  lv === 'easy' ? '처음이면 쉬움부터! (연습이라 기록하지 않아요)' : '보통 · 어려움은 전적과 해피코인에 들어가요';
+
+/** 처음 하는 사람에게 한 번: 무엇을 하는 게임인지 (판이 시작되기 전이라 20초 시계가 돌지 않는다) */
+function coachSheet(go: () => void) {
+  const w = sheet(`<h2>처음이면 이렇게!</h2>
+    <div class="coach">${guideSvg()}</div>
+    <ol class="rules coach-rules">
+      <li>먼저 말 2개를 빈 칸에 놓아요.</li>
+      <li>내 차례마다 <b>말 하나를 1~2칸 옮기고, 그 옆에 벽 하나</b>를 세워요.</li>
+      <li>벽으로 상대 말과 갈라지면 끝! <b>내 말만 있는 구역의 칸 수</b>가 점수예요 — 넓은 쪽에 내 말을 두고 상대는 좁은 곳에 가둬요.</li>
+    </ol>
+    <button class="btn primary big" id="coachGo">알겠어요, 시작 ▶</button>`);
+  $('#coachGo', w).addEventListener('click', () => {
+    store(COACH_KEY, '1');
+    w.remove();
+    go();
+  });
+}
+
 function aiSheet() {
   sfx('click');
+  const lv0 = savedLevel();
   const w = sheet(`<h2>🤖 AI 대전</h2>
-    <label>난이도</label><div class="seg" data-name="level"><button data-v="easy">쉬움</button><button class="on" data-v="normal">보통</button><button data-v="hard">어려움</button></div>
+    <label>난이도</label><div class="seg" data-name="level">${LEVELS.map((v) => `<button class="${v === lv0 ? 'on' : ''}" data-v="${v}">${{ easy: '쉬움', normal: '보통', hard: '어려움' }[v]}</button>`).join('')}</div>
     ${optsHtml({ first: 'random', breaker: false }, true)}
-    <p class="note" id="lvnote">보통 · 어려움은 전적과 해피코인에 들어가요</p>
+    <p class="note" id="lvnote">${levelNote(lv0)}</p>
     <button class="btn primary big" id="start">시작 ▶</button>`);
   wireSegs(w, () => {
-    const lv = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v');
-    $('#lvnote', w).textContent = lv === 'easy' ? '쉬움은 연습이라 기록하지 않아요' : '보통 · 어려움은 전적과 해피코인에 들어가요';
+    const lv = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'easy';
+    $('#lvnote', w).textContent = levelNote(lv);
   });
   $('#start', w).addEventListener('click', async () => {
-    const level = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'normal';
-    const b = $<HTMLButtonElement>('#start', w);
-    b.disabled = true;
-    try {
-      enter(await api.act('ai', { level, opts: readOpts(w) }));
-    } catch (e) {
-      b.disabled = false;
-      toast(reasonText(e));
-    }
+    const level = w.querySelector('.seg[data-name="level"] .on')?.getAttribute('data-v') ?? 'easy';
+    const opts = readOpts(w);
+    store(LEVEL_KEY, level);
+    const begin = async (b: HTMLButtonElement | null) => {
+      if (b) b.disabled = true;
+      try {
+        enter(await api.act('ai', { level, opts }));
+      } catch (e) {
+        if (b) b.disabled = false;
+        toast(reasonText(e));
+      }
+    };
+    if (!store(COACH_KEY)) return coachSheet(() => void begin(null));
+    await begin($<HTMLButtonElement>('#start', w));
   });
 }
 
@@ -846,7 +889,12 @@ function showGame(g0: View, record0: Record<string, unknown> | null) {
     const r = s.result!;
     const win = r.winner === me, lose = r.winner === opp;
     sfx(win ? 'win' : lose ? 'lose' : 'flip');
-    const why = r.reason === 'leave' ? (win ? '상대가 나갔어요' : '나가서 졌어요') : r.reason === 'timeout' ? (win ? '상대가 시간을 3번 넘겼어요' : '시간을 3번 넘겼어요') : '';
+    const easyWin = win && g.kind === 'ai' && g.level === 'easy';
+    // 쉬움을 이겼으면 다음에 AI 대전을 열 때 보통이 골라져 있게
+    if (easyWin && savedLevel() === 'easy') store(LEVEL_KEY, 'normal');
+    const why = r.reason === 'leave' ? (win ? '상대가 나갔어요' : '나가서 졌어요') : r.reason === 'timeout' ? (win ? '상대가 시간을 3번 넘겼어요' : '시간을 3번 넘겼어요')
+      : lose ? '상대 구역이 더 넓었어요. 벽으로 상대 말을 좁은 곳에 가두고, 내 말은 넓은 쪽에 두세요'
+      : easyWin ? '잘했어요! 다음엔 보통에 도전해 보세요 — 보통부터 전적 · 해피코인에 들어가요' : '';
     const coin = record && typeof record.coins === 'object' && record.coins && (record.coins as Record<string, boolean>)[api.me] ? '<p class="coin">🪙 해피코인 +1</p>' : '';
     const note = record?.status === 'limit' ? `<p class="note">오늘 AI 기록 ${PER_DAY}판을 다 채워서 기록하지 않았어요</p>`
       : record?.status === 'short' ? '<p class="note">20초 안에 끝난 판은 기록하지 않아요</p>'

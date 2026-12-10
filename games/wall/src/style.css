@@ -154,6 +154,8 @@ h3 small, label small { font-size: var(--fs-small); color: var(--ink-soft); }
 .row .btn { flex: 1; min-height: 46px; }
 .rules { margin: 0; padding-left: 22px; font-family: var(--font-body); font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; }
 .rules li::marker { color: var(--accent); }
+/* 첫 AI 판 전에 한 번 보이는 안내 */
+.coach { padding: 2px 4px 4px; }
 .link-box { width: 100%; padding: 8px; border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); font-size: 13px; user-select: text; }
 
 .toast {

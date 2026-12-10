@@ -44,6 +44,13 @@ Migration `20261205143037_wall.sql` (tables, `wall_check`, `wall_record`, `wall_
 - Toasts on the game screen sit on the hint row under the board (`.toast.low`, 1.7 s, the hint is hidden meanwhile). `toast` is exported only so a dev script can show one.
 - Layout: `#app` is a size container; the board width is `min(100%, (100cqh − 250px) × 700/712)` and screens taller than 780px get bigger bars / hint / buttons (`@container`). Home: the room list shrinks to its content and a 3-step guide (`guideSvg` in `board.ts`) sits under it; on short screens the subtitle is hidden so 360×640 needs no scrolling.
 
+## 첫 판 도우미 (2026-12-10, 첫 3분 검토)
+
+- Measured with a novice bot (sees ~6 random moves and takes the best-looking one, 30 % any move; 200 games, seeds 5000+): novice vs easy 48 % win, vs normal 5 % (random clicker 6 % / 1 %, one-ply greedy 90 % / 53 %). A game is ~18–20 of my moves, ~2 min; the AI wait after my move is ~1 s (0.5–2 s think), not the problem.
+- So the AI sheet starts on **쉬움** the first time and then remembers the last level picked (localStorage `siawall:level`); beating 쉬움 switches the remembered level to 보통 and the result line suggests 보통 (전적 · 해피코인 start there).
+- Before the first AI game (localStorage `siawall:coached` unset), `coachSheet` shows the 3-step `guideSvg` + three rule lines, so the 20 s clock is not running while reading; E2E start path is `#ai → #start → #coachGo`.
+- Result `why` on a territory loss: '상대 구역이 더 넓었어요 …' tip. No rule / AI number changed.
+
 ## 하루 미션 (2026-12-08)
 
 - Table `supabase/functions/_shared/wall/missions.ts` (framework `_shared/missions.ts`; the SQL row `_mission_const('wall')` comes from the shared `_mission_const` migration — until it exists the server counts nothing). Stats per finished game from the server-played state: `gameStats` (games · wins · cells = my score · walls = my moves incl. timeout auto-moves · breaks · hard = win vs hard AI · best = max cells in one game). `server.ts` passes `recordStats(row)` (`{ <user>: stats }`; leaver / 3-timeout loser and the AI seat left out) to `Store.record(id, stats)`; `wall_record(p_id, p_stats)` (`20261208070356_wall_missions.sql`) calls `_mission_add('wall')` only for the players it pays (no short / draw / easy AI / over the 30-a-day AI limit) and returns `missions: { <user>: view }`. Retried records read the row again; without stats SQL counts games + wins only.
