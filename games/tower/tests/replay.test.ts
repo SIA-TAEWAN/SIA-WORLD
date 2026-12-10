@@ -111,7 +111,11 @@ describe('고친 기록 · 거짓 결과는 거절', () => {
     expect(bad({ ticks: MAX_TICKS + 1 })).toThrow(ReplayError);
   });
   it('다른 씨앗 · 옛 규칙 판본', () => {
-    expect(bad({}, end, seed + 1)).toThrow(ReplayError);
+    // 다른 씨앗: 적이 많은 3층에서 (12-10 뒤 1층은 짧고 쉬워 씨앗이 달라도 봇의 판이 똑같이 끝날 수 있다)
+    const s3 = { ...newData(1000), floor: 3, best: 2 };
+    const r3 = botRecord(s3, seed);
+    expect(r3.s.over).toBe('clear');
+    expect(() => verifyRun(s3, seed + 1, r3.log, 'clear')).toThrow(ReplayError);
     expect(bad({ rules: TOWER_RULES - 1 })).toThrow(ReplayError);
   });
   it('하지 못하는 명령 (휴식층 밖에서 사기 · 없는 구슬 · 엉뚱한 종류 · 차례가 거꾸로)', () => {

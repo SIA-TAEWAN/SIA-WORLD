@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, beginData, createLocalApi, createSupabaseApi, type RpcClient, type Store } from '../src/net/api';
 import { newData, type TowerData } from '../src/game/progress';
-import { Recorder, startRun, type TowerLog } from '../src/game/replay';
+import { Recorder, TOWER_RULES, startRun, type TowerLog } from '../src/game/replay';
 import { Bot } from './bot';
 
 const memStore = (): Store => {
@@ -101,7 +101,7 @@ describe('서버 (tower_begin · tower-finish)', () => {
     };
     return c;
   };
-  const log: TowerLog = { rules: 1, ticks: 3, inputs: '0:3', cmds: '' };
+  const log: TowerLog = { rules: TOWER_RULES, ticks: 3, inputs: '0:3', cmds: '' };
 
   it('부르는 모양: tower_begin(p_floor) · tower-finish { rules, runNo, end, log } — 진행은 보내지 않는다', async () => {
     const c = fake();
@@ -110,7 +110,7 @@ describe('서버 (tower_begin · tower-finish)', () => {
     expect(c.calls[0]).toEqual({ fn: 'tower_begin', args: { p_floor: 1 } });
     expect(b.run).toEqual({ runNo: 2, seed: 9 });
     const r = await api.finish(b.run, 'clear', log);
-    expect(c.calls[1]).toEqual({ fn: 'tower-finish', args: { rules: 1, runNo: 2, end: 'clear', log } });
+    expect(c.calls[1]).toEqual({ fn: 'tower-finish', args: { rules: TOWER_RULES, runNo: 2, end: 'clear', log } });
     expect(r).toMatchObject({ bestFloor: 1, gotCoin: true, siaCoins: 6, run: { runNo: 3, seed: 3 } });
     expect(r!.data.floor).toBe(2);
     expect(api.pending()).toBe(0);

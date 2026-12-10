@@ -59,7 +59,7 @@ export default defineConfig(({ command }) => ({
   // 내 컴퓨터의 npm test 는 늘 전부 돈다.
   test: {
     exclude: process.env.CI && !process.env.SLOW_TESTS
-      ? [...configDefaults.exclude, 'tests/bot.test.ts', 'tests/climb*.test.ts']
+      ? [...configDefaults.exclude, 'tests/bot.test.ts', 'tests/climb*.test.ts', 'tests/novice.test.ts']
       : configDefaults.exclude,
   },
 }));

@@ -19,9 +19,11 @@ describe('층 만들기', () => {
         const m = generateFloor(seed, f);
         const kind = m.kind;
         const n = m.rooms.length;
-        // 큰 길(시작 + 전투 3~4 + 구슬 + 계단) + 곁방 2~3
-        if (kind === 'normal' || kind === 'elite') expect(n, `${seed}:${f}`).toBeGreaterThanOrEqual(7), expect(n).toBeLessThanOrEqual(10);
-        if (kind === 'normal') expect(m.rooms.filter((r) => r.side).length, `${seed}:${f} 곁방`).toBeGreaterThanOrEqual(2);
+        // 큰 길(시작 + 전투 3~4 + 구슬 + 계단) + 곁방 2~3. 12-10: 1층은 시작 + 전투 2 + 계단 + 보물방 하나, 2층은 전투 2 (floors early)
+        if (f === 1) expect(m.rooms.map((r) => r.kind).sort(), `${seed}:1`).toEqual(['combat', 'combat', 'stairs', 'start', 'treasure']);
+        else if (f === 2) expect(m.rooms.filter((r) => r.kind === 'combat').length, `${seed}:2`).toBe(2);
+        else if (kind === 'normal' || kind === 'elite') expect(n, `${seed}:${f}`).toBeGreaterThanOrEqual(7), expect(n).toBeLessThanOrEqual(10);
+        if (kind === 'normal' && f > 1) expect(m.rooms.filter((r) => r.side).length, `${seed}:${f} 곁방`).toBeGreaterThanOrEqual(2);
         const ped = m.objs.find((o) => o.kind === 'pedestal');
         expect(ped?.orb, `${seed}:${f}`).toBe(orbs[f]);
         // 보스층 받침대는 숨어 있다 (보스를 쓰러뜨리면 솟아오른다)

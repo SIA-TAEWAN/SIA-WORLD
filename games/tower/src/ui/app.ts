@@ -301,13 +301,13 @@ function helpBox() {
     <div class="card pop help">
       <h3>조작법</h3>
       <div class="rows">
-        <div><span>이동</span><b><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> · 방향키 · 왼쪽 조이스틱</b></div>
-        <div><span>칼 3타 콤보</span><b><span class="key">J</span> · <span class="key">Space</span> · 🗡️ (누르고 있으면 계속)</b></div>
-        <div><span>구슬 스킬</span><b><span class="key">K</span> · 🔮</b></div>
-        <div><span>각성</span><b><span class="key">L</span> · ✨</b></div>
-        <div><span>상자·계단·상점</span><b><span class="key">E</span> · ✋</b></div>
-        <div><span>회복약</span><b><span class="key">Q</span> · 🧪</b></div>
-        <div><span>메뉴</span><b><span class="key">I</span> · <span class="key">Esc</span> · ☰</b></div>
+        <div><span>이동</span><b><span class="keys"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> · 방향키 · </span>왼쪽 조이스틱</b></div>
+        <div><span>칼 3타 콤보</span><b><span class="keys"><span class="key">J</span> · <span class="key">Space</span> · </span>🗡️ (누르고 있으면 계속)</b></div>
+        <div><span>구슬 스킬</span><b><span class="keys"><span class="key">K</span> · </span>🔮</b></div>
+        <div><span>각성</span><b><span class="keys"><span class="key">L</span> · </span>✨</b></div>
+        <div><span>상자·계단·상점</span><b><span class="keys"><span class="key">E</span> · </span>✋</b></div>
+        <div><span>회복약</span><b><span class="keys"><span class="key">Q</span> · </span>🧪</b></div>
+        <div><span>메뉴</span><b><span class="keys"><span class="key">I</span> · <span class="key">Esc</span> · </span>☰</b></div>
       </div>
       <p class="soft">전투방에 들어가면 문이 잠기고 적이 몇 무리씩 몰려와요. 모두 물리치면 열려요. 기본 공격을 맞히면 혼력이 차오르고, 싸움 밖에서는 체력·혼력이 천천히 회복돼요.</p>
       <p class="soft">퍼즐방: 발판은 시간 안에 모두 밟기, 스위치·덩굴은 쥐 구슬, 금 간 바위는 소 구슬, 화로는 용 구슬, 말뚝은 뱀 구슬. 더 높은 곳에서는 찬물·풍경·징·둥근 바위·뇌석·구름 덩이·쇠창살·거울·짙은 구름 — 그 층 아래에서 받은 구슬로 풀려요.</p>
@@ -470,6 +470,8 @@ interface Play {
   dirty: boolean;
   miniKey: string;
   ended: boolean;
+  /** 이 층을 시작할 때 레벨 (층을 깬 요약의 '레벨 업') */
+  lv0: number;
 }
 let cur: Play | null = null;
 let gameWatch: ResizeObserver | null = null;
@@ -597,7 +599,7 @@ async function startPlay(floor: number | null) {
     gameWatch.observe(document.getElementById('game')!);
   }
   const { run, rec } = newRun(ticket);
-  cur = { game, scene: null, run, rec, ticket, controls, art, paused: false, dirty: false, miniKey: '', ended: false };
+  cur = { game, scene: null, run, rec, ticket, controls, art, paused: false, dirty: false, miniKey: '', ended: false, lv0: run.data.level };
   music.play(floorTrack(run.map.floor));
   game.scene.add('tower', GameScene, true, { run, hooks: hooks(), art });
   cur.scene = sceneOf();
@@ -702,6 +704,7 @@ async function startFloor() {
   cur.ticket = ticket;
   cur.ended = false;
   cur.miniKey = '';
+  cur.lv0 = run.data.level;
   cur.controls.release();
   // 구역이 바뀌면 그 테마 타일
   const themes = (cur.art as SceneArt & { themes?: Record<string, HTMLCanvasElement> }).themes;
@@ -771,9 +774,39 @@ function floorBanner(floor: number) {
   const sub = kind === 'rest' ? '휴식층 · 상점과 샘' : kind === 'elite' ? '정예가 기다린다' : floor === TOTAL_FLOORS ? `탑의 꼭대기 · 마지막 보스 ${boss}` : kind === 'boss' ? `보스 · ${boss}` : (z?.name ?? '');
   const el = document.createElement('div');
   el.className = 'floor-banner';
-  el.innerHTML = `<b>${floor}층</b><small>${esc(sub)}</small>`;
+  // 1층: 무엇을 하는 게임인지 한 줄 + 처음 한 번만 조작 안내
+  const first = floor === 1;
+  el.innerHTML = `<b>${floor}층</b><small>${esc(sub)}</small>${first ? '<small class="banner-tip">적을 물리치며 계단을 찾아 올라가요</small>' : ''}`;
   $('.play')?.appendChild(el);
-  setTimeout(() => el.remove(), 1900);
+  setTimeout(() => el.remove(), first ? 2800 : 1900);
+  if (first) firstTips();
+}
+
+/** 처음 들어간 1층 첫 방: 조이스틱 · 🗡️ 버튼 안내 (기기마다 한 번 — localStorage) */
+const TIPS_KEY = 'siatower:tips';
+function firstTips() {
+  try {
+    if (localStorage.getItem(TIPS_KEY)) return;
+    localStorage.setItem(TIPS_KEY, '1');
+  } catch {
+    return; // 저장할 수 없는 브라우저: 안내 없이
+  }
+  const play = $('.play');
+  if (!play) return;
+  const keys = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const el = document.createElement('div');
+  el.className = 'tips';
+  el.innerHTML = keys
+    ? '<p class="tip tip-mid"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 로 움직이고 <span class="key">J</span> 로 칼을 휘둘러요</p>'
+    : '<p class="tip tip-move">여기를 끌어서 움직여요</p><p class="tip tip-atk">🗡️ 눌러서 공격!</p>';
+  play.appendChild(el);
+  // 화면을 처음 누르면 (조이스틱 · 버튼은 그대로 눌린다) 또는 9초 뒤 사라진다
+  const off = () => {
+    el.remove();
+    play.removeEventListener('pointerdown', off, true);
+  };
+  play.addEventListener('pointerdown', off, true);
+  setTimeout(off, 9000);
 }
 
 let noteTimer = 0;
@@ -836,7 +869,8 @@ function onEvent(ev: SimEvent, s: RunState) {
       break;
     case 'level':
       sfx('twelveLevel');
-      toast(`레벨 업! Lv ${ev.level}`);
+      // 층을 깨며 오른 레벨은 층 요약 카드가 크게 보여 준다
+      if (s.over !== 'clear') toast(`레벨 업! Lv ${ev.level}`);
       break;
     case 'chest': {
       sfx('survChest');
@@ -996,8 +1030,8 @@ function orbCutin(id: string, gain: 'new' | 'awaken' | 'shard') {
     <div class="card pop orb-pop">
       <div class="orb-big">${orbIcon(id)}</div>
       <h3>${gain === 'new' ? `${o.legend ? '전설의 ' : ''}${o.name}을 얻었어요!` : gain === 'awaken' ? `${o.name}이 각성했어요!` : '구슬 조각 +1'}</h3>
-      ${gain === 'new' ? `<p><b>${o.basic.name}</b> <span class="key">K</span> 🔮<br><span class="soft">${esc(o.basic.desc)}</span></p>` : ''}
-      ${gain === 'awaken' ? `<p><b>${o.awaken.name}</b> <span class="key">L</span> ✨<br><span class="soft">${esc(o.awaken.desc)} · ${esc(o.limit)}</span></p>` : ''}
+      ${gain === 'new' ? `<p><b>${o.basic.name}</b> <span class="key keys">K</span> 🔮<br><span class="soft">${esc(o.basic.desc)}</span></p>` : ''}
+      ${gain === 'awaken' ? `<p><b>${o.awaken.name}</b> <span class="key keys">L</span> ✨<br><span class="soft">${esc(o.awaken.desc)} · ${esc(o.limit)}</span></p>` : ''}
       ${gain === 'shard' ? '<p class="soft">이미 각성한 구슬이라 조각으로 바뀌었어요</p>' : ''}
       ${cur.run.data.equipped === id && gain === 'new' ? '<p class="soft">바로 장착했어요. 메뉴에서 언제든 바꿀 수 있어요</p>' : ''}
       <button class="btn primary" data-close>좋아요</button>
@@ -1228,7 +1262,12 @@ function onClear(s: RunState) {
   if (floor >= LAST_READY || floor % ZONE_SIZE === 0) return void mvpEnd(floor, saving, s);
   const el = document.createElement('div');
   el.className = 'floor-clear';
-  el.innerHTML = `<b>${floor}층 돌파!</b><small>계단을 올라요…</small>`;
+  // 이 층에서 한 것 요약 (처치 · 경험치 · 엽전, 레벨이 올랐으면 크게)
+  const up = data.level > cur.lv0;
+  el.innerHTML = `<b>${floor}층 돌파!</b>
+    <div class="clear-sum"><span>처치 ${s.stats.kills}</span><span>경험치 +${s.stats.exp}</span><span class="coin">+${coinFmt(s.stats.coins)}냥</span></div>
+    ${up ? `<strong class="clear-lv">레벨 업! Lv ${data.level}</strong>` : ''}
+    <small>계단을 올라요…</small>`;
   $('.play')?.appendChild(el);
   setPaused(true);
   // 그사이 판을 떠났다가 새 판을 열었으면 그 판의 층을 건너뛰지 않게, 이 판일 때만 다음 층으로
@@ -1236,7 +1275,7 @@ function onClear(s: RunState) {
   setTimeout(() => {
     el.remove();
     if (cur && cur === mine) startFloor();
-  }, 1300);
+  }, 2000);
 }
 
 async function mvpEnd(floor: number, saving: Promise<unknown>, s: RunState) {

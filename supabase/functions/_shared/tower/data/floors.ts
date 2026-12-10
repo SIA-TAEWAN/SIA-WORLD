@@ -15,6 +15,11 @@ export default {
     {"at": 9, "kind": "elite", "combat": [3,3], "waves": [2,2], "pack": [5,6], "side": ["treasure", "puzzle"]},
     {"at": 10, "kind": "boss", "combat": [0,0], "waves": [0,0], "pack": [0,0], "side": []}
   ],
+  "early": [
+    {"at": 1, "kind": "normal", "combat": [2,2], "waves": [2,2], "pack": [3,3], "side": ["treasure"]},
+    {"at": 2, "kind": "normal", "combat": [2,2], "waves": [2,2], "pack": [3,4], "side": ["puzzle", "treasure"]}
+  ],
+  "_early": "12-10: 탑의 첫 두 층만 따로 (at = 실제 층) — 1층 봇 40~50초 · 2층도 짧게. 3층부터는 pattern",
   "zones": [
     {"zone": 1, "name": "탑의 입구", "desc": "돌 복도", "theme": "stone", "ready": true, "enemies": ["slime", "bat", "spitter", "goblin"], "elite": "knight", "boss": "golem"},
     {"zone": 2, "name": "이끼 낀 회랑", "theme": "moss", "ready": true, "enemies": ["sprout", "moth", "lizard", "toad"], "elite": "treant", "boss": "imugi", "desc": "덩굴이 뒤덮은 옛 화로의 회랑"},

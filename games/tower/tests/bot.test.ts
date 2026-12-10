@@ -77,8 +77,15 @@ describe('봇: 1층 → 10층 골렘 → 체크포인트 11', () => {
     }
   });
 
-  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분 (사람은 더 느리다 — PROGRESS.md)', () => {
-    for (const f of [1, 2, 3, 4, 6, 7, 8, 9]) {
+  it('한 층 (일반·정예): 봇 첫 도전 평균 1.2~3.5분 (사람은 더 느리다 — PROGRESS.md), 1층 30~55초 · 2층 45~110초 (12-10 초반 짧게)', () => {
+    const avgOf = (f: number) => zone1.reduce((a, z) => a + firstTry(z.log, f).time, 0) / zone1.length;
+    expect(avgOf(1), '1층').toBeGreaterThanOrEqual(30);
+    expect(avgOf(1), '1층').toBeLessThanOrEqual(55);
+    expect(avgOf(2), '2층').toBeGreaterThanOrEqual(45);
+    expect(avgOf(2), '2층').toBeLessThanOrEqual(110);
+    // 1층을 깨면 Lv2 (층 보너스 growth.clearBonusAt)
+    for (const { seed, log } of zone1) expect(firstTry(log, 1).level, `씨앗 ${seed}`).toBe(2);
+    for (const f of [3, 4, 6, 7, 8, 9]) {
       const ts = zone1.map((z) => firstTry(z.log, f).time);
       const avg = ts.reduce((a, b) => a + b, 0) / ts.length;
       expect(avg, `${f}층`).toBeGreaterThanOrEqual(70); // 싸움 밖 빨리 걷기(growth.runSpeed) 뒤로 하한 90 → 70초

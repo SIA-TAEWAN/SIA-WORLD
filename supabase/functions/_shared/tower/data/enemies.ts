@@ -4,6 +4,7 @@ export default {
   "killExp": 0.24,
   "killCoins": 0.18,
   "packAtk": 0.5,
+  "bossHp": 0.75,
   "enemies": [
     {"id": "slime", "name": "진흙 슬라임", "ai": "chase", "size": 16, "r": 6, "hp": 4, "atk": 0.9, "def": 0, "speed": 24, "exp": 10, "coins": [3,5], "minFloor": 1, "weight": 3, "contact": true, "cd": 1, "status": {"kind": "slow", "dur": 2.5, "power": 0.5}},
     {"id": "bat", "name": "동굴 박쥐", "ai": "bat", "size": 16, "r": 5, "hp": 3.2, "atk": 0.8, "def": 0, "speed": 46, "exp": 9, "coins": [2,5], "minFloor": 1, "weight": 2, "contact": true, "cd": 1, "fly": true},

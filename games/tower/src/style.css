@@ -54,6 +54,9 @@ p.soft { margin: 4px 0; }
 .warn { color: var(--pink); }
 .tag { display: inline-block; background: var(--pink); color: var(--white); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; font-style: normal; align-self: center; justify-self: center; }
 .key { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; background: var(--outline); color: var(--white); border-radius: var(--radius-key); font-size: 13px; margin: 0 1px; }
+/* 키보드 글쇠 표시는 마우스 · 키보드 기기에서만 (휴대폰에서는 숨긴다 — .act kbd 와 같은 기준) */
+.keys, .key.keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .keys { display: inline; } .key.keys { display: inline-grid; } }
 .grow { flex: 1; min-height: 4px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btns { display: flex; flex-direction: column; gap: 8px; }
@@ -157,6 +160,28 @@ canvas.hero-cv, canvas.big-cv, .opt canvas, .shop-keeper canvas { image-renderin
 .floor-banner b, .floor-clear b, .cutin b { font-weight: normal; font-size: 44px; color: var(--primary); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 4px 0 var(--outline); white-space: nowrap; }
 .floor-banner small, .floor-clear small, .cutin small { font-size: 16px; color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; }
 .cutin b { color: var(--white); font-size: 38px; }
+.floor-banner .banner-tip { margin-top: 6px; font-size: 15px; }
+.floor-clear { width: max-content; max-width: calc(100% - 16px); }
+/* 층을 깬 요약 (처치 · 경험치 · 엽전, 레벨 업은 크게) */
+.clear-sum { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 4px 0 2px; }
+.clear-sum span { background: var(--outline); color: var(--white); border-radius: var(--radius-pill); padding: 3px 10px; font-size: 14px; white-space: nowrap; }
+.clear-sum .coin { color: var(--accent); }
+.clear-lv { font-weight: normal; font-size: 28px; color: var(--white); -webkit-text-stroke: 3px var(--outline); paint-order: stroke fill; text-shadow: 0 3px 0 var(--outline);
+  animation: pop-in 320ms 200ms cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+/* 처음 1층 조작 안내 (한 번만) */
+.tips { position: absolute; inset: 0; z-index: 19; pointer-events: none; }
+.tip { position: absolute; margin: 0; background: var(--outline); color: var(--white); border-radius: var(--radius-item); padding: 6px 12px; font-size: 15px;
+  word-break: keep-all; animation: pop-in 260ms 1.2s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.tip-move { left: calc(20px + env(safe-area-inset-left)); bottom: calc(200px + env(safe-area-inset-bottom)); }
+.tip-move::after, .tip-atk::after { content: ''; position: absolute; top: 100%; border: 8px solid transparent; border-top-color: var(--outline); }
+.tip-move::after { left: 52px; }
+.tip-atk { right: calc(8px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); }
+.tip-atk::after { right: 40px; }
+.tip-mid { left: 50%; bottom: 22%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); }
+@media (max-height: 430px) {
+  .tip-move { left: calc(min(190px, 34vw) + 20px); bottom: calc(126px + env(safe-area-inset-bottom)); }
+  .tip-atk { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
 .cutin { padding: 10px 26px; background: radial-gradient(circle, var(--primary) 0 40%, transparent 70%); }
 
 /* 조작: 왼쪽 조이스틱 + 오른쪽 버튼 */

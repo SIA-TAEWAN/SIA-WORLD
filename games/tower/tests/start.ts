@@ -8,7 +8,7 @@ import { ORBS, ZONE_SIZE, isCheckpoint } from '../src/data';
 import { newData, type TowerData } from '../src/game/progress';
 
 /** 체크포인트 층에 들어설 때 봇의 레벨 (봇 측정 — scripts/bot-run.ts) */
-export const BOT_LEVEL: Record<number, number> = { 51: 56, 61: 63, 71: 71, 81: 79, 91: 87 };
+export const BOT_LEVEL: Record<number, number> = { 11: 12, 21: 23, 31: 33, 41: 44, 51: 56, 61: 63, 71: 71, 81: 79, 91: 87 };
 
 export function startData(seed: number, floor: number, level = BOT_LEVEL[floor] ?? Math.min(99, floor + 5)): TowerData {
   if (!isCheckpoint(floor)) throw new Error(`${floor}층은 체크포인트가 아니에요`);

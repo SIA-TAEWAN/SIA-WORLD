@@ -43,13 +43,14 @@ export interface Zone {
   /** 큰 길 전투방 수 최대 (한 층이 3분을 넘지 않게) */
   combatCap?: number;
 }
-export const FLOORS = floorsJson as unknown as { totalFloors: number; zoneSize: number; pattern: FloorRule[]; zones: Zone[] };
+export const FLOORS = floorsJson as unknown as { totalFloors: number; zoneSize: number; pattern: FloorRule[]; early?: FloorRule[]; zones: Zone[] };
 export const TOTAL_FLOORS = FLOORS.totalFloors;
 export const ZONE_SIZE = FLOORS.zoneSize;
 export const zoneOf = (floor: number) => Math.floor((floor - 1) / ZONE_SIZE) + 1;
 export const zoneData = (floor: number): Zone | undefined => FLOORS.zones.find((z) => z.zone === zoneOf(floor));
 export const floorRule = (floor: number): FloorRule => {
-  const r = FLOORS.pattern[(floor - 1) % ZONE_SIZE];
+  // early: 탑의 첫 층들만 따로 (at = 실제 층 — 1구역 1·2층을 짧게). 그 밖은 구역마다 pattern 을 되풀이
+  const r = FLOORS.early?.find((e) => e.at === floor) ?? FLOORS.pattern[(floor - 1) % ZONE_SIZE];
   const cap = zoneData(floor)?.combatCap;
   return cap && r.combat[1] > cap ? { ...r, combat: [Math.min(r.combat[0], cap), cap] } : r;
 };
@@ -201,13 +202,15 @@ export interface EnemyDef {
   /** 보스 기술 값 (구역마다 자유 형식 — sim.ts 가 읽는다) */
   skills?: Record<string, Record<string, number>>;
 }
-const ENEMY_DATA = enemiesJson as unknown as { killExp: number; killCoins: number; packAtk?: number; enemies: EnemyDef[] };
+const ENEMY_DATA = enemiesJson as unknown as { killExp: number; killCoins: number; packAtk?: number; bossHp?: number; enemies: EnemyDef[] };
 export const ENEMIES = ENEMY_DATA.enemies;
 /** 일반 적 한 마리 몫 (한 층 적 수가 늘어 경험치·엽전을 나눈다) */
 export const KILL_EXP = ENEMY_DATA.killExp ?? 1;
 export const KILL_COINS = ENEMY_DATA.killCoins ?? 1;
 /** 일반 적 공격력 배수 (여럿이 한꺼번에 덤빈다) */
 export const PACK_ATK = ENEMY_DATA.packAtk ?? 1;
+/** 보스 체력 배수 (12-10 난이도 완화) */
+export const BOSS_HP = ENEMY_DATA.bossHp ?? 1;
 export const enemyDef = (id: string): EnemyDef => {
   const d = ENEMIES.find((e) => e.id === id);
   if (!d) throw new Error(`no enemy ${id}`);
@@ -293,6 +296,14 @@ export const GROWTH = growthJson as {
   restRegen?: { hp: number; mp: number };
   /** 싸움 밖(잠긴 방이 없을 때) 이동 속도 배수 (sim.ts running) */
   runSpeed?: number;
+  /** 캐릭터가 받는 피해 배수, 구역마다 (1구역부터 — 12-10 난이도 완화, 위 구역일수록 덜 줄인다) */
+  hurtMul?: number[];
+  /** 보스층(x0)에서는 받는 피해에 이 배수를 한 번 더, 구역마다 (피하지 못하는 사람도 회복약 몇 개로 버티게) */
+  bossHurtMul?: number[];
+  /** 독 · 화상 피해 배수 */
+  statusMul?: number;
+  /** 층을 깬 보너스(clearBonus)를 그 층만 따로 (초반 층: 1층을 깨면 Lv2) */
+  clearBonusAt?: Record<string, number>;
 };
 export const MAX_LEVEL = GROWTH.maxLevel;
 export interface Stats {
@@ -307,6 +318,12 @@ export const statsAt = (level: number): Stats => {
   const p = GROWTH.perLevel;
   return { hp: b.hp + p.hp * l, atk: b.atk + p.atk * l, def: b.def + p.def * l, mp: b.mp + p.mp * l };
 };
+/** 그 층에서 캐릭터가 받는 피해 배수 */
+export const hurtMul = (floor: number) => (GROWTH.hurtMul?.[zoneOf(floor) - 1] ?? 1) * (floorRule(floor).kind === 'boss' ? (GROWTH.bossHurtMul?.[zoneOf(floor) - 1] ?? 1) : 1);
+/** 독 · 화상 피해 배수 */
+export const STATUS_MUL = GROWTH.statusMul ?? 1;
+/** 그 층을 깬 보너스 (그 층 레벨 필요 경험치의 몇 할) */
+export const clearBonusOf = (floor: number) => GROWTH.clearBonusAt?.[String(floor)] ?? GROWTH.clearBonus;
 /** 레벨 L 에서 L+1 이 되는 데 드는 경험치 */
 const expMemo = new Map<number, number>();
 export const expNeed = (level: number) => {

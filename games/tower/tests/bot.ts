@@ -40,6 +40,12 @@ export interface BotOptions {
   shopping?: boolean;
   /** 이 구슬만 낀다 (구슬 시험) */
   orb?: string;
+  /**
+   * 서툰 사람(초보) 흉내: 가까운 적에게 다가가 공격만 연타, 예고·투사체를 피하지 않는다, 원숭이 막기 · 각성 안 씀,
+   * 구슬 스킬은 쿨이 돌고 혼력이 되면 방향 상관없이 그냥 쓴다, 체력 35% 아래면 회복약. 길 찾기 · 퍼즐 · 상점은 같다
+   * (난이도 측정용 — scripts/bot-run.ts --novice, tests/novice.test.ts)
+   */
+  novice?: boolean;
 }
 
 const center = (t: number) => t * TILE + TILE / 2;
@@ -90,18 +96,19 @@ export class Bot {
   decide(s: RunState): Input {
     const inp = noInput();
     const p = s.p;
-    if (p.hp < maxHp(s) * 0.4 && (s.data.items.potionL > 0 || s.data.items.potionS > 0)) inp.potion = true;
+    const novice = !!this.opts.novice;
+    if (p.hp < maxHp(s) * (novice ? 0.35 : 0.4) && (s.data.items.potionL > 0 || s.data.items.potionS > 0)) inp.potion = true;
     // 독이 길게 남았으면 정화 부적 (메뉴에서 쓰는 것과 같다)
-    if ((p.poison > 2 || p.burn > 2) && s.data.items.cleanse > 0 && !inp.potion) this.act(s, 'use', 'cleanse');
+    if (!novice && (p.poison > 2 || p.burn > 2) && s.data.items.cleanse > 0 && !inp.potion) this.act(s, 'use', 'cleanse');
     if (p.pull || p.dashChain) return inp;
 
     // 0) 원숭이: 날아오는 투사체·내리치기 직전에 막기
-    if (s.data.equipped === 'monkey' && p.skillCd <= 0 && p.mp >= 6 && !p.swing && this.threat(s)) {
+    if (!novice && s.data.equipped === 'monkey' && p.skillCd <= 0 && p.mp >= 6 && !p.swing && this.threat(s)) {
       inp.skill = true;
       return inp;
     }
-    // 1) 예고 피하기
-    const dodge = this.dodge(s);
+    // 1) 예고 피하기 (초보는 피하지 않는다)
+    const dodge = novice ? null : this.dodge(s);
     if (dodge) {
       inp.mx = dodge[0];
       inp.my = dodge[1];
@@ -179,6 +186,8 @@ export class Bot {
   /** 싸울 구슬 */
   private fightOrb(s: RunState): string | null {
     if (this.opts.orb && s.data.orbs[this.opts.orb]) return this.opts.orb;
+    // 초보: 가장 최근에 받은 구슬 (받으면 바로 끼고 그대로 쓴다)
+    if (this.opts.novice) return Object.keys(s.data.orbs).filter((id) => BOT_ORBS.includes(id)).pop() ?? null;
     return BOT_ORBS.find((id) => s.data.orbs[id]) ?? null;
   }
 
@@ -341,7 +350,10 @@ export class Bot {
     const aligned = Math.abs(dx) < 8 || Math.abs(dy) < 8;
     const dist = Math.hypot(dx, dy);
     const near = foes.filter((f) => Math.hypot(f.x - px, f.y - py) < 70).length;
-    if (orb && def && s.data.awakened.includes(orb) && p.awakenCd <= 0 && p.mp >= def.awaken.mp) {
+    // 초보: 각성은 안 쓰고, 스킬은 쓸 수 있으면 그냥 쓴다
+    if (this.opts.novice) {
+      if (orb && def && p.skillCd <= 0 && !p.swing && p.mp >= def.basic.mp && dist < 120) inp.skill = true;
+    } else if (orb && def && s.data.awakened.includes(orb) && p.awakenCd <= 0 && p.mp >= def.awaken.mp) {
       const big = !!(e.def.boss || e.def.elite) || foes.length >= 3;
       let go = big;
       if (orb === 'turtle') go = p.hp < maxHp(s) * 0.5;
@@ -350,7 +362,7 @@ export class Bot {
       else if (orb === 'whiteTiger') go = big && dist < 120;
       if (go) inp.awaken = true;
     }
-    if (orb && def && p.skillCd <= 0 && !p.swing && p.mp >= Math.max(def.basic.mp, maxMp(s) * 0.3)) {
+    if (!this.opts.novice && orb && def && p.skillCd <= 0 && !p.swing && p.mp >= Math.max(def.basic.mp, maxMp(s) * 0.3)) {
       const f = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3;
       if (LINE_ORBS.has(orb) && aligned && dist < (orb === 'snake' ? 56 : 120) && p.face === f) inp.skill = true;
       else if (MELEE_ORBS.has(orb) && dist < reach + 8 && p.face === f) inp.skill = true;
@@ -808,6 +820,8 @@ export interface FloorRun {
   s: RunState;
   result: 'clear' | 'dead' | 'timeout';
   time: number;
+  /** 받은 피해 합 (체력) */
+  dmg: number;
 }
 
 /** 봇이 한 층을 끝까지 (또는 maxTime 까지) */
@@ -815,16 +829,18 @@ export function botFloor(data: TowerData, floor: number, opts: BotOptions & { go
   const s = createRun(generateFloor(data.seed, floor), data, { god: opts.god });
   const bot = new Bot(opts);
   const maxSteps = Math.round((opts.maxTime ?? 900) * 60);
+  let dmg = 0;
   for (let i = 0; i < maxSteps && !s.over; i++) {
     const inp = bot.decide(s);
     step(s, inp);
+    for (const ev of s.events) if (ev.t === 'hurt' && !ev.giant) dmg += ev.dmg;
     s.events.length = 0;
   }
-  return { floor, s, result: s.over ?? 'timeout', time: s.t };
+  return { floor, s, result: s.over ?? 'timeout', time: s.t, dmg };
 }
 
 export interface TowerLog {
-  floors: { floor: number; level: number; coins: number; time: number; result: string; kills: number; bossTime: number; killHits: number[]; shards: number; orbs: string; skills: Record<string, number>; potions: number }[];
+  floors: { floor: number; level: number; coins: number; time: number; result: string; kills: number; bossTime: number; killHits: number[]; shards: number; orbs: string; skills: Record<string, number>; potions: number; dmg: number; maxHp: number }[];
   data: TowerData;
   deaths: number;
 }
@@ -838,7 +854,7 @@ export function botTower(data: TowerData, lastFloor: number, tries = 3, opts: Bo
     const floor = d.floor;
     const r = botFloor(d, floor, opts);
     const nd = r.s.data;
-    log.floors.push({ floor, level: nd.level, coins: nd.coins, time: r.time, result: r.result, kills: r.s.stats.kills, bossTime: r.s.stats.bossTime, killHits: r.s.stats.killHits, shards: nd.shards, orbs: Object.keys(nd.orbs).join(','), skills: r.s.stats.skills, potions: r.s.stats.potions });
+    log.floors.push({ floor, level: nd.level, coins: nd.coins, time: r.time, result: r.result, kills: r.s.stats.kills, bossTime: r.s.stats.bossTime, killHits: r.s.stats.killHits, shards: nd.shards, orbs: Object.keys(nd.orbs).join(','), skills: r.s.stats.skills, potions: r.s.stats.potions, dmg: r.dmg, maxHp: maxHp(r.s) });
     if (r.result === 'clear') {
       clearFloor(nd, floor);
       d = nd;
