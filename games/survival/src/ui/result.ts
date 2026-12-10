@@ -3,6 +3,7 @@ import { LIMITS, endlessCoinCap, endlessOpen, isEndless, isHell } from '../game/
 import { CHARACTER_BY_ID } from '../data/characters';
 import { MAPS, MAP_INDEX } from '../data/maps';
 import { PASSIVES, PASSIVE_INDEX } from '../data/passives';
+import { UPGRADES, upgradeCost } from '../data/upgrades';
 import { damageShares, type RunBuild } from '../game/build';
 import { LOCAL_MODE } from '../net/api';
 import { loadRankGap, type RankGap } from '../net/rank';
@@ -43,6 +44,26 @@ function buildHtml(b: RunBuild | undefined): string {
      </section>`;
 }
 
+/** 게임 오버일 때 왜 졌는지와 다음 판에 해 볼 것 한 줄 (첫 3분 검토 2026-12-10) */
+function whyLostHtml(r: GameResult): string {
+  if (!r.lostTo) return '';
+  if (r.lostTo === 'crowd')
+    return `<p class="why-lost">💥 <b>요괴 무리에 둘러싸였어요</b><small>한곳에 서 있지 말고, 요괴가 적은 빈 곳으로 계속 움직여요. 떡을 주우면 체력이 차요</small></p>`;
+  return `<p class="why-lost">💥 <b>${esc(r.lostTo.boss)}에게 쓰러졌어요</b><small>보스가 잠깐 멈칫하면 곧 돌진해요. 분홍 원이 보이면 그 밖으로, 옆으로 크게 비켜요</small></p>`;
+}
+
+/** 다음 강화까지 남은 엽전 한 줄 (가장 싼 강화 기준). 다 올렸으면 null */
+function upgradeHint(): string | null {
+  const lv = state.profile.upgrades;
+  let cheapest = Infinity;
+  for (const u of UPGRADES) if ((lv[u.id] ?? 0) < u.max) cheapest = Math.min(cheapest, upgradeCost(u.id, lv[u.id] ?? 0));
+  if (!Number.isFinite(cheapest)) return null;
+  const have = state.profile.coins;
+  return have >= cheapest
+    ? `⚒️ 지금 엽전으로 강화할 수 있어요! 강화하면 다음 판이 쉬워져요`
+    : `⚒️ 엽전 ${(cheapest - have).toLocaleString()}닢을 더 모으면 강화로 더 강해질 수 있어요 (지금 ${have.toLocaleString()} / ${cheapest.toLocaleString()}닢)`;
+}
+
 /** 내 위 한 명과의 차이 한 줄 */
 function gapHtml(g: RankGap): string {
   if (g.kind === 'first') return '🏆 이 맵에서 내 최고 기록이 <b>1등</b>이에요!';
@@ -78,6 +99,7 @@ export function showResult(r: GameResult) {
          <li><span>⭐ 도달 레벨</span><b>Lv ${r.level}</b></li>
          <li><span>🪙 얻은 엽전${capped ? ' <i class="tag cap">최대</i>' : ''}${hell ? ` <i class="tag x2">×${HELL.coin}</i>` : ''}</span><b class="coin" id="coins">${r.coins.toLocaleString()}닢</b></li>
        </ul>
+       ${whyLostHtml(r)}
        <p class="rank-gap hidden" id="gap"></p>
        <div class="unlocks" id="unlocks"></div>
        ${buildHtml(r.build)}
@@ -178,7 +200,7 @@ export function showResult(r: GameResult) {
           ? `무한 모드는 한 판에 ${endlessCoinCap(r.map).toLocaleString()}닢까지 받아요`
           : hell
             ? `헬 모드는 엽전을 ${HELL.coin}배로 받아요`
-            : '엽전으로 메인의 [강화]에서 더 강해질 수 있어요';
+            : (upgradeHint() ?? '엽전으로 메인의 [강화]에서 더 강해질 수 있어요');
       if (s.newRecord) {
         root.querySelector('#record')!.classList.remove('hidden');
         sfx('newRecord');
