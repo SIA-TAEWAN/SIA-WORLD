@@ -105,8 +105,8 @@ export const winRate = (wins, losses) => (wins + losses > 0 ? wins / (wins + los
  */
 async function tankWinRanking(limit) {
   const { data, error } = await supabase
-    .from('player_points')
-    .select('user_id,legacy_id,wins,losses,profiles(nickname)')
+    .from('tank_points_ranking') // 관리자 뺀 뷰 (20261210133708_ranking_no_admin.sql)
+    .select('user_id,legacy_id,wins,losses,nickname')
     .order('wins', { ascending: false })
     .order('losses', { ascending: true })
     .limit(Math.max(limit, 1000));
@@ -117,7 +117,7 @@ async function tankWinRanking(limit) {
       const losses = Number(r.losses) || 0;
       return {
         key: r.user_id ?? `legacy:${r.legacy_id}`,
-        nickname: r.profiles?.nickname ?? r.legacy_id ?? '?',
+        nickname: r.nickname ?? r.legacy_id ?? '?',
         wins,
         losses,
         amount: wins + winRate(wins, losses) / 2,
@@ -130,17 +130,17 @@ async function tankWinRanking(limit) {
 /** 시아탱크 랭킹 (대전 승패 / 백발백중): 가입자는 닉네임, 아직 이어받지 않은 예전 기록은 예전 ID */
 async function tankRanking(kind, limit) {
   if (kind !== 'target') return tankWinRanking(limit);
-  const table = 'target_scores';
+  const table = 'tank_target_ranking'; // 관리자 뺀 뷰
   const col = 'best';
   const { data, error } = await supabase
     .from(table)
-    .select(`user_id,legacy_id,${col},profiles(nickname)`)
+    .select(`user_id,legacy_id,${col},nickname`)
     .order(col, { ascending: false })
     .limit(limit);
   if (error) throw new WalletError('랭킹을 불러오지 못했어요');
   return (data ?? []).map((r) => ({
     key: r.user_id ?? `legacy:${r.legacy_id}`,
-    nickname: r.profiles?.nickname ?? r.legacy_id ?? '?',
+    nickname: r.nickname ?? r.legacy_id ?? '?',
     amount: Number(r[col]),
   }));
 }
