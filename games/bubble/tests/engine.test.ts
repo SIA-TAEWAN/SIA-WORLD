@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { botInput, newBotMemo } from '../src/bot.ts';
 import {
-  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, CROSS, CROSSES, H, INPUT, ITEM_AT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
+  ALL_LETTERS, BODY, BUBBLE, CHARACTERS, CROSS, CROSSES, FREE_LIFE_ROUNDS, H, INPUT, ITEM_AT, LETTERS, LIVES, MAX_LIVES, ROUNDS, ROUND_COUNT, SCORE, TILE, TIMES, LogWriter, START_CHAR,
   checkRound, createGame, decodeLog, encodeLog, hashState, jumpToRound, replay, replayChunk, resultOf, step,
   type Bubble, type Enemy, type EnemyType, type GameEvent, type GameState, type ItemKind,
 } from '../src/rules.ts';
@@ -237,8 +237,8 @@ describe('서둘러 · 저승사자', () => {
 });
 
 describe('목숨', () => {
-  it(`시작 목숨 ${LIVES}개, 닿으면 하나 잃고 다시 나온다, 다 잃으면 게임오버 (1인)`, () => {
-    const s = play(solo());
+  it(`시작 목숨 ${LIVES}개, 닿으면 하나 잃고 다시 나온다, 다 잃으면 게임오버 (1인, 2지역)`, () => {
+    const s = play(solo(7, 2));
     const p = s.players[0];
     expect(p.lives).toBe(2);
     const touch = () => { const e = s.enemies[0]; e.x = p.x; e.y = p.y; step(s, [0]); };
@@ -256,8 +256,30 @@ describe('목숨', () => {
     expect(s.phase).toBe('over');
     expect(resultOf(s).over).toBe(true);
   });
+  it('1지역(연습 라운드)은 쓰러져도 목숨이 줄지 않는다 (규칙 7)', () => {
+    expect(FREE_LIFE_ROUNDS).toBe(8);
+    const s = play(solo());
+    const p = s.players[0];
+    p.lives = 1;
+    for (let k = 0; k < 3; k++) {
+      const e = s.enemies[0]; e.x = p.x; e.y = p.y;
+      step(s, [0]);
+      expect(p.mode).toBe('dead');
+      expect(p.lives).toBe(1);
+      run(s, TIMES.dead);
+      expect(p.mode).toBe('play');
+      p.invuln = 0;
+    }
+    expect(s.phase).not.toBe('over');
+    // 9라운드(2지역)부터는 줄어든다
+    jumpToRound(s, FREE_LIFE_ROUNDS + 1);
+    play(s);
+    const e = s.enemies[0]; e.x = p.x; e.y = p.y;
+    step(s, [0]);
+    expect(p.lives).toBe(0);
+  });
   it('2인: 한 사람이 다 잃으면 지켜보고 (목숨을 나눠 주지 않음), 둘 다 잃어야 게임오버', () => {
-    const s = play(duo());
+    const s = play(duo(7, 2));
     const [a, b] = s.players;
     a.lives = 1;
     const e = s.enemies[0];
@@ -270,7 +292,7 @@ describe('목숨', () => {
     // 다음 라운드에도 a 는 그대로 out
     s.enemies = [];
     run(s, TIMES.clear + 2, [0, 0]);
-    expect(s.round).toBe(2);
+    expect(s.round).toBe(10);
     expect(a.mode).toBe('out');
     b.lives = 1;
     play(s);

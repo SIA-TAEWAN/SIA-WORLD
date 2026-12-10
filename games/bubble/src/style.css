@@ -89,6 +89,16 @@ button{font:inherit;color:inherit}
 .res-card .score small{font-size:18px;-webkit-text-stroke:0;color:var(--ink-soft);margin-left:4px}
 .res-card .line{font-size:16px}
 .res-card .pink{color:var(--pink)}
+.res-card .tip{font-size:13px;color:var(--ink-soft);margin-top:4px;line-height:1.35}
+.res-card .goal{font-size:13px;margin-top:6px;padding:4px 10px;border-radius:12px;background:var(--panel-strong);border:2px solid var(--outline);line-height:1.35}
+/* 첫 판 안내 (main.ts coachShow): 크림 말풍선, 터치 기기는 오른쪽 아래 🫧 버튼을 가리킨다 */
+.coach{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);max-width:min(420px,60vw);padding:8px 16px;background:var(--panel);color:var(--ink);border:3px solid var(--outline);border-radius:16px;box-shadow:0 4px 0 var(--outline);font-size:16px;line-height:1.35;text-align:center;pointer-events:none;z-index:6;animation:coachBob 1.2s ease-in-out infinite}
+.coach b{color:var(--accent);font-weight:normal}
+.coach small{font-size:12px;color:var(--ink-soft)}
+.coach.tp{left:auto;top:auto;transform:none;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + clamp(64px,20vh,90px) + clamp(14px,5vh,30px) + 12px);max-width:min(300px,34vw);font-size:15px}
+.coach.tp::after{content:'';position:absolute;right:calc(clamp(64px,20vh,90px) + 10px + clamp(56px,17vh,78px)/2 - 9px);bottom:-14px;border:9px solid transparent;border-top:12px solid var(--outline);border-bottom:0}
+@keyframes coachBob{0%,100%{margin-top:0}50%{margin-top:-4px}}
+.coach.tp{animation:none}
 .res-side{display:flex;flex-direction:column;gap:10px}
 .res-rec{padding:10px 14px}
 .res-rec .row{display:flex;justify-content:space-between;font-size:17px;padding:2px 0;border-bottom:2px dashed var(--line-soft)}
