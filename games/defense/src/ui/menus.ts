@@ -48,7 +48,7 @@ export function showMain() {
      </div>
      <div class="main-actions">
        <button class="btn primary big" id="go">출전 ▶</button>
-       <button class="btn daily-btn" id="daily">📅 오늘의 고개 <small>하루 한 고개, 같은 조건으로 겨뤄요</small></button>
+       <button class="btn daily-btn daily-entry" id="daily">📅 오늘의 고개 <small>하루 한 고개, 같은 조건으로 겨뤄요</small></button>
        <div class="sub-actions">
          <button class="btn" id="chars">🐭 캐릭터</button>
          <button class="btn" id="codex">📖 도감</button>

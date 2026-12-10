@@ -508,7 +508,7 @@ function showTitle() {
       ${cont ? `<button class="btn primary big" id="cont">이어하기 <small>${esc(cont)}</small></button>` : ''}
       <button class="btn ${cont ? '' : 'primary big'}" id="new">새 판 ▶</button>
       <div class="row2">
-        <button class="btn" id="daily">오늘의 도전 <small>${daily ? '이어하기' : ctx.state?.dailyPlayed ? '오늘 도전함' : dailyHero ? esc(dailyHero) : ''}</small></button>
+        <button class="btn daily-entry" id="daily">오늘의 도전 <small>${daily ? '이어하기' : ctx.state?.dailyPlayed ? '오늘 도전함' : dailyHero ? esc(dailyHero) : ''}</small></button>
         <button class="btn" id="endless">끝없는 모드 <small>${endless ? '이어하기' : best ? `최고 ${best.floors}칸` : ''}</small></button>
       </div>
       <div class="row2">

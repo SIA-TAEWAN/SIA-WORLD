@@ -18,7 +18,7 @@ import { withTiers, tierSvg, tierOfPlace } from './rank.js';
 import { supabase } from './supabase.js';
 import { GAMES, loadGameOpen, RANK_TABS, TAB_GAME, PLAY_TAB } from './games.js';
 import { ALL_CHARACTER_IDS } from './characters.js';
-import { loadDailyRanking, localDailyDay } from './daily.js';
+import { DAILY_ON, loadDailyRanking, localDailyDay } from './daily.js';
 import { isXmas, CANDY_STRIPE } from './season.js';
 import { watchRankRows } from './profile.js';
 import { LEAGUE_GAMES, leagueUnit, loadLeagueBoard } from './league.js';
@@ -240,6 +240,8 @@ const DAILY_TABS = {
   ace: { game: 'ace', note: '모두 같은 기체 · 같은 끝없는 모드 · 점수 순' },
   walk: { game: 'walk', note: '모두 같은 끝없는 길 · 간 거리 순' },
 };
+/** 그 탭에 '오늘의 도전' 단추를 보일지 (daily.js DAILY_ON 이 꺼져 있으면 레이스만) */
+const dailyShown = (tab) => !!DAILY_TABS[tab] && (DAILY_ON || tab === 'race');
 /** 레이스 탭의 고르기 줄 첫 단추 (레이스는 원래 모드가 없다) */
 const RACE_BEST_NAME = '최고 기록';
 /** 레이스 탭의 주간 랭킹 (096_race_weekly.sql: race_weekly_ranking 뷰 · race_weekly_last_top) — 레이스 탭에만 보이는 단추 */
@@ -1254,11 +1256,11 @@ export function openRanking({ meId = null, first = null } = {}) {
     <div class="tabs">${order.filter((g) => tabInfo(g) && (defaultOpen(g) || g === inside))
       .map((g) => `<button type="button" data-g="${g}">${tabInfo(g).label}</button>`)
       .join('')}</div>
-    <div class="modes">${SURVIVAL_MODES.map((m) => `<button type="button" data-sm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-sm="${DAILY_MODE}">${DAILY_NAME}</button></div>
+    <div class="modes">${SURVIVAL_MODES.map((m) => `<button type="button" data-sm="${m.id}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-sm="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
     <div class="subs">${SURVIVAL_MAPS.map((m) => `<button type="button" data-m="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="dmodes">${DEFENSE_MODES.map((m) => `<button type="button" data-dm="${m.id}">${m.name}</button>`).join('')}<button type="button" data-dm="${DAILY_MODE}">${DAILY_NAME}</button><button type="button" data-dm="${WEEKLY_MODE}" hidden>${WEEKLY_NAME}</button></div>
-    <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}<button type="button" data-am="${DAILY_MODE}">${DAILY_NAME}</button></div>
-    <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}<button type="button" data-wm="${DAILY_MODE}">${DAILY_NAME}</button></div>
+    <div class="amodes">${ACE_MODES.map((m) => `<button type="button" data-am="${m.id}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-am="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
+    <div class="wmodes">${WALK_MODES.map((m, i) => `<button type="button" data-wm="${i}">${m.name}</button>`).join('')}${DAILY_ON ? `<button type="button" data-wm="${DAILY_MODE}">${DAILY_NAME}</button>` : ''}</div>
     <div class="bmodes">${BUBBLE_MODES.map((m) => `<button type="button" data-bm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="warmodes">${WAR_MODES.map((m) => `<button type="button" data-xm="${m.id}">${m.name}</button>`).join('')}</div>
     <div class="ymodes">${YOKAI_MODES.map((m) => `<button type="button" data-ym="${m.id}">${m.name}</button>`).join('')}</div>
@@ -1353,7 +1355,7 @@ export function openRanking({ meId = null, first = null } = {}) {
     dim.querySelectorAll('.dmodes button').forEach((b, i) => {
       const dm = b.dataset.dm;
       // 카드배틀은 [숙련 · 끝없는 모드 · 오늘의 도전] 셋 (디펜스 두 단추를 바꿔 씀)
-      b.toggleAttribute('hidden', dm === DAILY_MODE ? !DAILY_TABS[game] : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' && game !== 'hive' : (game === 'race' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive') && i > 0);
+      b.toggleAttribute('hidden', dm === DAILY_MODE ? !dailyShown(game) : dm === WEEKLY_MODE ? game !== 'race' && game !== 'block' && game !== 'swipe' && game !== 'fruit' && game !== 'box' && game !== 'traffic' && game !== 'hive' : (game === 'race' || game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive') && i > 0);
       // 주간 단추 글자: 시아블록 · 시아스와이프 · 시아상자는 '이번 주'
       if (dm === WEEKLY_MODE) b.textContent = game === 'block' || game === 'swipe' || game === 'fruit' || game === 'box' || game === 'traffic' || game === 'hive' ? BLOCK_MODES[1].name : WEEKLY_NAME;
       b.style.order = game === 'race' ? String(RACE_MODE_ORDER[dm === DAILY_MODE || dm === WEEKLY_MODE ? dm : 'best']) : '';

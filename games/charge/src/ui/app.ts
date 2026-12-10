@@ -315,7 +315,7 @@ export function showMain() {
     </div>
     <div class="menu-btns">
       <button class="btn primary big" id="go">⚔️ 모험 떠나기</button>
-      <button class="btn" id="daily">📅 오늘의 도전</button>
+      <button class="btn daily-entry" id="daily">📅 오늘의 도전</button>
       <div class="row2">
         <button class="btn" id="up">💪 강화</button>
         <button class="btn ${eOpen ? '' : 'soon'}" id="endless">♾️ 끝없는 길${eOpen ? '' : ' 🔒'}</button>
