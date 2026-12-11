@@ -472,7 +472,6 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     $('#goBtn').innerHTML = to === 'room' ? GO_VERANDA_HTML() : `${ico('icons-home', '🏠')}<small>방</small>`;
     $('#decoBtn').classList.toggle('hidden', to !== 'room');
     $('#roomBtn').classList.toggle('hidden', to !== 'room');
-    $('#camBtn').classList.toggle('hidden', to !== 'room');
     setCamera(false);
     sfx('click');
     if (to === 'veranda') veranda.enter();
@@ -1566,23 +1565,35 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
     }
   }
 
-  // ---------- 사진 (5단계): 찍은 순간의 방 화면 그대로 + 지금 하는 행동 · 자세 · 방향을 앨범에 ----------
+  // ---------- 사진 (5단계): 찍은 순간의 화면 그대로 + 지금 하는 행동 · 자세 · 방향을 앨범에 ----------
   let shooting = false;
-  async function takePhoto(v: CatView) {
-    if (shooting) return;
+  /** 자세 · 걸음으로 고른 행동 (따로 하는 행동이 없을 때) */
+  const plainBehavior = (a: CatActor) => (a.act.kind === 'walk' ? 'walk' : a.pose === 'sleep' ? 'sleep' : a.pose === 'loaf' ? 'loaf' : 'sit');
+  function takePhoto(v: CatView) {
     const a = v.actor;
     if (a.vanish) return toast('숨숨집 속이라 보이지 않아요');
-    const still = a.pose === 'sleep' ? 'sleep' : a.pose === 'loaf' ? 'loaf' : 'sit';
-    const behavior = v.behavior === 'walk' ? (a.act.kind === 'walk' ? 'walk' : still) : v.behavior ?? (a.act.kind === 'walk' ? 'walk' : still);
+    const behavior = v.behavior === 'walk' ? plainBehavior(a) : v.behavior ?? plainBehavior(a);
     const mv = v.mate != null ? views.find((x) => x.slot === v.mate) : undefined;
+    void shoot(room, v.slot, a, behavior, mv);
+  }
+  /** 베란다 📷: 따라와 있는 고양이를 베란다 화면째 찍는다. 없으면 불러 온다 */
+  function takeVerandaPhoto() {
+    const a = veranda.visitor();
+    if (a) return void shoot($('#veranda'), views[0].slot, a, plainBehavior(a));
+    const r = veranda.callCat();
+    toast(r === 'coming' ? '고양이를 불렀어요. 오면 다시 찍어요' : r === 'sick' ? '감기 기운이라 베란다에 나오지 않아요' : '고양이가 지금은 바빠요. 조금 뒤에 찍어요');
+    if (r === 'coming') sfx('click');
+  }
+  async function shoot(target: HTMLElement, slot: number, a: CatActor, behavior: string, mv?: CatView) {
+    if (shooting) return;
     shooting = true;
     // 번쩍임보다 먼저 화면을 뜬다 (번쩍임은 captureRoom 이 뺀다). 앨범이 꽉 찼으면 뜨지 않는다
-    const shot = state.album.length < CONST.album_max ? captureRoom(room).catch(() => null) : Promise.resolve(null);
-    flash(room);
+    const shot = state.album.length < CONST.album_max ? captureRoom(target).catch(() => null) : Promise.resolve(null);
+    flash(target);
     sfx('click', { rate: 0.7 });
     buzz(20);
     try {
-      const r = await api.photo(v.slot, behavior, photoPose(a.pose), a.facing, mv ? mv.slot : 0, mv ? photoPose(mv.actor.pose) : '');
+      const r = await api.photo(slot, behavior, photoPose(a.pose), a.facing, mv ? mv.slot : 0, mv ? photoPose(mv.actor.pose) : '');
       apply(r);
       // 그림은 기다리지 않는다 (아이폰은 몇 초). 올리기에 실패하면 다음 접속부터 다시 그린 사진으로 보인다
       // 사진이 있는지는 이 답의 앨범으로 본다 — 같은 초에 먼저 보낸 다른 동작의 답이 늦게 와 화면 상태(state)를 덮었어도 그림은 올린다
@@ -1604,7 +1615,8 @@ export function showRoom(root: HTMLElement, o: RoomOpts) {
   later(preloadCapture, 3000);
   /** 아래 띠 📷: 한 마리면 바로, 여러 마리면 찍을 고양이를 누른다 */
   $('#camBtn').addEventListener('click', () => {
-    if (busy || view !== 'room') return;
+    if (busy) return;
+    if (view === 'veranda') return takeVerandaPhoto();
     if (views.length === 1) return void takePhoto(main);
     setCamera(!room.classList.contains('camera'));
     if (room.classList.contains('camera')) {
