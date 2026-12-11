@@ -40,6 +40,10 @@ export interface VerandaView {
   paint(): void;
   enter(): void;
   leave(): void;
+  /** 📷 찍을 고양이 (따라와 있는 고양이, 없으면 null) */
+  visitor(): CatActor | null;
+  /** 📷 를 눌렀는데 고양이가 없으면 부른다 — 'coming' 이면 곧 온다 */
+  callCat(): 'coming' | 'sick' | 'busy';
 }
 
 export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): VerandaView {
@@ -446,6 +450,14 @@ export function mountVeranda(ctx: RoomCtx, el: HTMLElement, tray: HTMLElement): 
           plan(clamp(20000 + Math.random() * 25000, 15000, 45000));
         }, ms));
       plan(2500 + Math.random() * 3000);
+    },
+    visitor: () => visitor,
+    callCat() {
+      const v = ctx.views[0];
+      if (ctx.levels(v.slot).sick) return 'sick';
+      if (!alive || v.scene) return 'busy';
+      void catVisit();
+      return 'coming';
     },
     leave() {
       shown = false;
