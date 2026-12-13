@@ -56,10 +56,16 @@ export interface AiOptions {
    */
   mercyReact: number;
   mercyError: number;
+  /**
+   * 비스듬히 내려오는 공을 앞질러 서는 몫 (0~1, 규칙 판본 4). 1 이면 leadOf 만큼 다 옮겨 서서 공을 거의 다 받아 내고
+   * 경기가 너무 길어졌다 (decent 봇과 한 경기 153초). 사람처럼 절반쯤만 헤아린다
+   */
+  leadKeep: number;
 }
 export const AI_NORMAL: AiOptions = {
   reactMin: AI_REACT_MIN, reactMax: AI_REACT_MAX, error: AI_ERROR, jumpRate: 0.5, behind: 44, safety: 8, riskRate: 0.5, jumpDyMin: 78, jumpDyMax: 110,
   lapseRate: 0.14, lapseMin: 0.08, lapseMax: 0.2, whiffRate: 0.12, refineKeep: 0.55, openWeight: 1, mercyReact: 0.3, mercyError: 4,
+  leadKeep: 0.5,
 };
 
 /** 성격: 신중형 · 공격형 · 변칙형 */
@@ -294,13 +300,13 @@ export function aiInput(ai: Ai, s: SimState): Input {
       ai.aim = rng() < risk ? opts.behind : chooseAim(ai, arr, s.stage, safety, s.players[side === 0 ? 1 : 0].x, mercy ? -1 : 1);
       ai.lastAim = ai.aim;
     }
-    ai.lead = leadOf(arr, s.stage, ai.aim);
+    ai.lead = leadOf(arr, s.stage, ai.aim) * opts.leadKeep;
   } else if (ai.noticeAt < 0 && ai.refineAt >= 0 && s.tick >= ai.refineAt) {
     // 공이 다가올수록 다시 본다: 처음 오차가 남은 시간에 비례해 줄어든다 (끝까지 refineKeep 은 남는다)
     const { b: arr, ticks } = arrival(b, s.stage);
     const k = opts.refineKeep + (1 - opts.refineKeep) * Math.min(1, ticks / ai.errTicks);
     ai.landX = arr.x + ai.err * k;
-    ai.lead = leadOf(arr, s.stage, ai.aim);
+    ai.lead = leadOf(arr, s.stage, ai.aim) * opts.leadKeep;
     ai.refineAt = ticks > 0 ? s.tick + REFINE_EVERY : -1;
   }
 

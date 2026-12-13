@@ -24,8 +24,8 @@ import { aiInput, makeAi } from './ai.ts';
  * 1: 처음 · 2: 사람 같은 AI (ai.ts: 멍하니 늦기 · 헛스윙 · 다시 보며 오차 줄이기 · 빈 곳 노리기 · 점수 · 성격) — AI 대전을 다시 돌리면 AI 가 다른 수를 둔다.
  *    움직임 검사(checkMoves)는 바닥 가까이(REST_H) 머무는 것을 공중 시간으로 세지 않는다 (떨어진 공 위에 올라선 사람)
  * 3: 첫 점 봐주기 (ai.ts mercyReact · mercyError: 상대가 0점이고 AI 가 앞서 있으면 느슨하게)
- * 4: 공 약 12% 느리게 (BALL_PACE 0.88) · 경기장 높이 절반 (840 → 420, 공의 세로 움직임 BALL_VY_SCALE 0.45 · 네트 120 · 점프 약 59) ·
- *    AI 가 비스듬히 내려오는 공을 앞질러 선다 (ai.ts leadOf). 마지막 정의: 20261213011316_volleyball_low_court.sql
+ * 4: 공 약 12% 느리게 (BALL_PACE 0.88) · 경기장 높이 절반 (840 → 420, 공의 세로 움직임 BALL_VY_SCALE 0.45 · 네트 120 · 점프 약 59) · 이동 4.5 ·
+ *    AI 가 비스듬히 내려오는 공을 절반쯤 앞질러 선다 (ai.ts leadOf × leadKeep). 마지막 정의: 20261213011316_volleyball_low_court.sql
  */
 export const VOLLEY_RULES = 4;
 /** 한 경기 최대 길이 (틱: 30분) */

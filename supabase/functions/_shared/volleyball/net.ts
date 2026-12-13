@@ -6,7 +6,7 @@
  *   그래서 방장이 계산에 쓴 값 = 정수로 적어 서버에 올린 값 = 서버가 되살린 값 (소수 끝자리까지 같다).
  * - 조작은 3비트 (왼쪽 1 · 오른쪽 2 · 점프 4).
  */
-import { GROUND_Y, JUMP_SPEED, PLAYER_MAX_X, PLAYER_MIN_X } from './constants.ts';
+import { GROUND_Y, JUMP_SPEED, MOVE_SPEED, PLAYER_MAX_X, PLAYER_MIN_X } from './constants.ts';
 import { stepPlayerOnly, type Input, type PlayerState, type Side } from './sim.ts';
 
 /** 받은 위치를 이어 움직여 보는 한도 (틱). 이보다 오래된 소식은 마지막 자리에 멈춰 있다고 본다 */
@@ -38,7 +38,7 @@ export function cleanPlayer(p: Readonly<PlayerState>, side: Side): PlayerState {
   return {
     x: Math.min(PLAYER_MAX_X[side], Math.max(PLAYER_MIN_X[side], num(p?.x, PLAYER_MIN_X[side]))),
     y,
-    vx: Math.max(-5, Math.min(5, num(p?.vx))),
+    vx: Math.max(-MOVE_SPEED, Math.min(MOVE_SPEED, num(p?.vx))),
     vy: y >= GROUND_Y ? 0 : Math.max(-JUMP_SPEED, Math.min(30, num(p?.vy))),
     ground: y >= GROUND_Y,
   };

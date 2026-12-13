@@ -64,7 +64,8 @@ export const BALL_MAX_SPEED = 17.6;
 // ---------- 캐릭터 (모두 같은 능력) ----------
 export const PLAYER_R = 36;
 export const PLAYER_GRAVITY = 0.38;
-export const MOVE_SPEED = 5;
+/** 좌우 이동 4.5 (판본 4 처음엔 5 그대로였으나, 공만 느려 받기가 쉬워 경기가 길어져 공처럼 약 10% 줄였다) */
+export const MOVE_SPEED = 4.5;
 /** 점프 처음 속도 (높이 약 65px, 체공 약 35틱. 판본 3까지 14 · 중력 0.8 · 높이 약 130) */
 export const JUMP_SPEED = 6.5;
 /** 땅에 서 있을 때 캐릭터 중심 높이 */

@@ -245,7 +245,7 @@ describe('AI', () => {
   // 한 테스트에 몰아 300경기씩 돌리면 30초 넘게 일꾼을 붙잡아 vitest 가 "Timeout calling onTaskUpdate" 로 멈춘 적이 있어,
   // 상대마다 따로 나누고 100경기(씨앗 고정이라 결과는 늘 같다)만 돌린다. 300경기 때 수치: 96% · 85% · 15% · 74%
   // (사람 같은 AI, 규칙 2 — 상대들도 같은 AI 모듈이라 함께 바뀐다, 100경기: 96% · 83% · 26% · 76%. 예전 AI 와 견주기는 npm run duel)
-  // 규칙 4 (공 12% 느리게 · 경기장 높이 절반 · AI leadOf): 98% · 90% · 2% · 42%. 경기가 길어졌다 — 오차 없는 상대는 공을 거의 다 받아 낸다
+  // 규칙 4 (공 12% 느리게 · 경기장 높이 절반 · 이동 4.5 · AI leadOf × leadKeep 0.5): 100% · 87% · 23% · 40%
   describe('난이도 확인: 사람 흉내 상대들과의 승률 (수치 보고용)', () => {
     const N = 100;
     // 경기마다 양보한다 (빠르고 정확한 상대와는 경기가 길어 한 테스트가 10초 가까이 걸린다)
@@ -266,7 +266,7 @@ describe('AI', () => {
     it('AI보다 빠르고 정확한 상대에게는 진다 (이길 수 있는 AI), 그래도 가끔은 이긴다', async () => {
       const strong = await rate('빠르고 정확한 상대 (반응 0.05초, 오차 0)', ai({ ...AI_NORMAL, reactMin: 0.05, reactMax: 0.05, error: 0 }));
       expect(strong).toBeLessThan(0.5);
-      expect(strong).toBeGreaterThan(0);
+      expect(strong).toBeGreaterThan(0.03);
     }, 120000);
     it('사람만큼 느리지만(반응 0.25~0.35초) 욕심내지 않고 안전하게 넘기기만 하는 상대 (수치만)', async () => {
       await rate('안전하게 넘기기만 하는 상대 (반응 0.25~0.35초)', ai({ ...AI_NORMAL, reactMin: 0.25, reactMax: 0.35, behind: 20, safety: 16, jumpRate: 0, riskRate: 0 }));
