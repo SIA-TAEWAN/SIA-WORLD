@@ -101,6 +101,52 @@ describe('Runner', () => {
     });
   }
 
+  it('AI 자리의 돈(ai_stack)을 엔진에 넘기고, 판 결과만큼만 잃거나 딴다 (방에 이어 가는 AI 돈)', async () => {
+    const stackOf = (game: GameId, st: any, seat: number) =>
+      game === 'matgo' ? st.stacks[st.seats.indexOf(seat)] : (st.players ?? st.seats).find((x: any) => x.seat === seat).stack;
+    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2]] as [GameId, number][]) {
+      const m = memStore(game, ['u1'], n);
+      m.seats[1].ai_stack = '777';
+      if (n > 2) m.seats[2].ai_stack = 5000;
+      const runner = new Runner(m.store, ENGINES, seededRng(3));
+      await runner.start('r1', 'u1');
+      const st = m.deck.state as any;
+      expect(stackOf(game, st, 1)).toBe(777);
+      if (n > 2) {
+        expect(stackOf(game, st, 2)).toBe(5000);
+        // ai_stack 이 없는 AI 자리는 예전처럼 (포커 · 블랙잭 무한 = null, 홀덤 가상 칩)
+        expect(stackOf(game, st, 3)).toBe(game === 'holdem' ? 100000 : null);
+      }
+      if (m.room.status === 'playing') await playOut(m, runner, game, ['u1'], 5);
+      const d = m.results.get(1)!;
+      expect(d[1] ?? 0).toBeGreaterThanOrEqual(-777);
+    }
+  });
+
+  it('AI 돈이 적어도(올인 · 사이드 팟 · 베팅 한도) 판이 끝까지 돌고, AI 는 가진 것보다 많이 잃지 않는다', async () => {
+    for (const [game, n] of [['holdem', 4], ['poker', 4], ['blackjack', 4], ['matgo', 2]] as [GameId, number][]) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const m = memStore(game, ['u1'], n);
+        const small = [0, 250, 130, 1000];
+        for (let i = 1; i < n; i++) m.seats[i].ai_stack = small[i];
+        const runner = new Runner(m.store, ENGINES, seededRng(seed));
+        await runner.start('r1', 'u1');
+        if (m.room.status === 'playing') await playOut(m, runner, game, ['u1'], seed * 7);
+        const d = m.results.get(1)!;
+        for (let i = 1; i < n; i++) expect(d[i] ?? 0).toBeGreaterThanOrEqual(-small[i]);
+      }
+    }
+  });
+
+  it('주간리그 방은 ai_stack 을 쓰지 않는다', async () => {
+    const m = memStore('holdem', ['u1'], 4);
+    m.room.league_week = '2026-12-07';
+    m.store.leagueStacks = async (_w, ids) => Object.fromEntries(ids.map((i) => [i, 10000]));
+    m.seats[1].ai_stack = 777;
+    await new Runner(m.store, ENGINES, seededRng(3)).start('r1', 'u1');
+    expect((m.deck.state as any).players.find((x: any) => x.seat === 1).stack).toBe(20000);
+  });
+
   it('사람 차례면 마감 시각을 정하고, AI 차례는 바로 이어서 둔다', async () => {
     const m = memStore('matgo', ['u1'], 2);
     const runner = new Runner(m.store, ENGINES, seededRng(3), () => 1_000_000);

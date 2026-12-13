@@ -228,8 +228,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
       const sdInTag = !!sd && me && sdY - fs * 0.7 < centerBottom;
       const handPart = sdInTag ? `${sd.hand}${won ? ' 🏆' : ''}` : mineHand || (s.openLabel ?? '');
       // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게)
-      // AI 자리: 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank) — 세로 화면에서는 위 이름패들이 겹치지 않게 다른 글이 없을 때만
-      const bank = t.seatBank(s.seat);
+      // AI 자리: 방에 이어 온 AI 돈에서 이번 판에 낸 만큼 뺀 값 (판 상태의 stackLeft; 판이 끝나면 정산된 shell seatBank) — 세로 화면에서는 위 이름패들이 겹치지 않게 다른 글이 없을 때만
+      const bank = t.seatBank(s.seat) === null ? null : s.stackLeft !== null && p.phase !== 'done' ? s.stackLeft : t.seatBank(s.seat);
       const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : ((parts) => (bank === null || (portrait && parts.length) ? parts : [...parts, `칩 ${shortChips(bank)}`]))([s.last, s.allIn && s.last !== '올인' ? '올인' : '', handPart, hintInTag ? `💡 ${hint}` : ''].filter(Boolean) as string[]).join(' · ');
       const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
       // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (판돈 자리를 비운다)
@@ -304,7 +304,7 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     const r = t.pub?.summary;
     if (!r) return '<p>판이 끝났어요</p>';
     if (r.cancelled) return '<h3>판이 취소됐어요</h3><p>참가할 수 있는 사람이 2명보다 적었어요</p>';
-    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name]));
+    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, s.name]));
     const real = potRealWinners(r);
     const rows = Object.entries(r.deltas)
       .map(([seat, d]) => {

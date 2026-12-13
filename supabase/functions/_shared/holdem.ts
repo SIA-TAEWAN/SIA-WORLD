@@ -3,7 +3,8 @@
  *
  * ## 칩
  * 바이인 없음: 사람 자리는 stack(지갑의 카지노 칩 전부)으로 한다. AI(stack = null)는 가상의 칩
- * (사람 중 가장 많은 칩과 기본 단위 ×200 중 큰 값)을 갖는다. AI 정산값은 기록용이다.
+ * (사람 중 가장 많은 칩과 기본 단위 ×200 중 큰 값)을 갖는다. AI 자리에 stack 이 있으면(방에 이어 온 AI 돈, Runner) 그 돈으로 한다.
+ * AI 정산값은 방의 AI 돈(room_seats.ai_stack)에만 더해진다.
  * BB를 낼 칩이 없는 사람 자리는 이번 판에서 빠진다(excluded, 정산 0). 참가자가 2명 미만이면 취소.
  *
  * ## 블라인드·버튼
@@ -524,7 +525,7 @@ export const holdem: Engine<HoldemState, HoldemAction, HoldemCarry, HoldemPublic
     if (new Set(seats.map((x) => x.seat)).size !== seats.length) throw new EngineError('자리 번호가 겹칩니다');
     const sb = baseUnit;
     const bb = baseUnit * 2;
-    const humanMax = Math.max(0, ...seats.filter((x) => x.stack !== null).map((x) => x.stack!));
+    const humanMax = Math.max(0, ...seats.filter((x) => x.stack !== null && x.kind === 'human').map((x) => x.stack!));
     const aiStack = Math.max(baseUnit * 200, humanMax);
     const s: HoldemState = {
       phase: 'preflop',
@@ -538,7 +539,7 @@ export const holdem: Engine<HoldemState, HoldemAction, HoldemCarry, HoldemPublic
         kind: x.kind,
         name: x.name,
         stack: x.stack === null ? aiStack : Math.max(0, Math.floor(x.stack)),
-        ai: x.stack === null,
+        ai: x.kind === 'ai',
         excluded: x.stack !== null && x.stack < bb,
         hole: [],
         folded: false,

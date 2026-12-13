@@ -23,6 +23,8 @@ export interface SeatRow {
   pending_user_id: string | null;
   pending_nickname?: string | null;
   pending_avatar?: string | null;
+  /** AI 자리의 돈 (방을 나갈 때까지 이어 간다; bigint 라 문자열일 수 있다) */
+  ai_stack?: number | string | null;
 }
 
 export interface RoomRow {

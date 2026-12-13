@@ -669,7 +669,8 @@ export const blackjack: Engine<BjState, BjAction, BjCarry, BjPublic, BjPrivate> 
     if (pub.phase === 'bet') {
       const me = pub.seats.find((x) => x.seat === seat);
       const max = me ? me.maxBet : pub.maxBet;
-      const amt = Math.min((1 + rng.int(5)) * pub.baseUnit, max);
+      // 한도(가진 돈)가 단위로 떨어지지 않으면 단위로 내린다 (방에 이어 온 AI 돈은 단위가 아닐 수 있다)
+      const amt = Math.min((1 + rng.int(5)) * pub.baseUnit, Math.floor(max / pub.baseUnit) * pub.baseUnit);
       if (amt < pub.minBet) return { type: 'sitout' };
       return { type: 'bet', amount: amt };
     }

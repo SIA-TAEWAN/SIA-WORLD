@@ -236,7 +236,7 @@ export async function getRoom(roomId) {
 export async function getSeats(roomId) {
   const { data, error } = await supabase
     .from('room_seats')
-    .select('seat_no,user_id,nickname,avatar,ready,left_game,pending_user_id,pending_nickname,pending_avatar')
+    .select('seat_no,user_id,nickname,avatar,ready,left_game,pending_user_id,pending_nickname,pending_avatar,ai_stack')
     .eq('room_id', roomId)
     .order('seat_no');
   if (error) throw new RoomError(friendly(error));

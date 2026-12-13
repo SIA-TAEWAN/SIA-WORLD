@@ -16,7 +16,7 @@ export function supabaseStore(sb: SupabaseClient): Store {
       return must(r) as RoomRow | null;
     },
     async seats(id) {
-      const r = await sb.from('room_seats').select('seat_no,user_id,nickname,avatar,ready,left_game').eq('room_id', id).order('seat_no');
+      const r = await sb.from('room_seats').select('seat_no,user_id,nickname,avatar,ready,left_game,ai_stack').eq('room_id', id).order('seat_no');
       return (must(r) ?? []) as SeatRow[];
     },
     async balances(userIds, game: GameId) {

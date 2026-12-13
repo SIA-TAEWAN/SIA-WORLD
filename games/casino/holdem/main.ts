@@ -242,9 +242,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
       const mineHand = sdInTag ? `${sd!.hand}${won ? ' 🏆' : ''}`.trim() : me && !sd?.hand && t.priv?.hand ? t.priv.hand : '';
       // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게).
       // 세로 화면의 다른 사람은 남은 칩을 짧게 적는다 (위 한 줄의 이름패 셋이 서로 겹치지 않게)
-      // AI 자리: 가상 칩 대신 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank) 에서 이번 판에 낸 만큼 뺀 값
-      const bank = t.seatBank(s.seat);
-      const left = bank === null ? s.stackLeft : Math.max(0, bank - s.total);
+      // 남은 칩: 서버 판 상태 그대로 (AI 자리도 방에 이어 온 AI 돈으로 판을 하므로 진짜 값이다)
+      const left = s.stackLeft;
       const sub = s.excluded
         ? '이번 판 쉼'
         : s.folded
@@ -387,7 +386,7 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     const r = t.pub?.summary;
     if (!r) return '<p>판이 끝났어요</p>';
     if (r.cancelled) return '<h3>판이 취소됐어요</h3><p>참가할 수 있는 사람이 2명보다 적었어요</p>';
-    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name]));
+    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, s.name]));
     const real = potRealWinners(r);
     const rows = Object.entries(r.deltas)
       .map(([seat, d]) => {
