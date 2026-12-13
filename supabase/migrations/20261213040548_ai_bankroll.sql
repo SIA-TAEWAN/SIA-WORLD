@@ -46,15 +46,19 @@ begin
       new.nickname := old.nickname;
     end if;
   end if;
-  -- 사람이 앉거나(예약 포함) 들어오면, 그 사람 이름으로 앉아 있던 다른 AI 자리를 다시 정한다 ('AI <나>' 와 같이 앉지 않게).
+  -- 사람이 앉거나(예약 포함) 들어오면 (방이 기다리는 중일 때만), 그 사람 이름으로 앉아 있던 다른 AI 자리를 다시 정한다 ('AI <나>' 와 같이 앉지 않게).
   -- 그 사람은 이미 ai_used 에 있으므로 다시 뽑히지 않는다
   if tg_op = 'UPDATE' and new.user_id is not null and new.user_id is distinct from old.user_id then
     update public.room_seats set ai_stack = null
-    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.user_id;
+    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.user_id
+      -- 판 진행 중에는 그대로 둔다 (그 판 결과가 바뀐 다른 사람 돈에 더해지지 않게) — 다음 판 시작(begin_round)이 다시 정한다
+      and exists (select 1 from public.game_rooms g where g.id = new.room_id and g.status = 'waiting');
   end if;
   if tg_op = 'UPDATE' and new.pending_user_id is not null and new.pending_user_id is distinct from old.pending_user_id then
     update public.room_seats set ai_stack = null
-    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.pending_user_id;
+    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.pending_user_id
+      -- 판 진행 중에는 그대로 둔다 (그 판 결과가 바뀐 다른 사람 돈에 더해지지 않게) — 다음 판 시작(begin_round)이 다시 정한다
+      and exists (select 1 from public.game_rooms g where g.id = new.room_id and g.status = 'waiting');
   end if;
   if new.user_id is not null or new.ai_stack is not null then return new; end if;
   select * into rm from public.game_rooms where id = new.room_id;
