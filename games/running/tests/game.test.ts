@@ -423,7 +423,8 @@ describe('방해물 배치', () => {
 });
 
 describe('AI', () => {
-  it('출발 반응 0.2~0.5초, 33~37.5초에 도착한다', () => {
+  it('출발 반응 0.2~0.5초, 24.5~31초에 도착한다 (자리마다 고른 목표 ±0.4초 안이 대부분)', () => {
+    let near = 0;
     const times: number[] = [];
     for (let seed = 1; seed <= 150; seed++) {
       const obs = makeTrack(seed * 104729);
@@ -434,32 +435,45 @@ describe('AI', () => {
         const t = simulatePlan(obs, plan);
         expect(t, `seed ${seed} slot ${slot}`).toBeGreaterThanOrEqual(AI_FINISH_MIN);
         expect(t, `seed ${seed} slot ${slot}`).toBeLessThanOrEqual(AI_FINISH_MAX);
+        if (Math.abs(t - plan.target!) <= 0.4) near++;
         times.push(t);
       }
     }
-    // AI마다 기록이 다르다
+    // AI마다 기록이 다르고, 범위 전체에 퍼진다 (빠른 쪽 · 느린 쪽이 모두 있다)
     expect(new Set(times.map((t) => t.toFixed(2))).size).toBeGreaterThan(100);
+    expect(near / times.length).toBeGreaterThan(0.9);
+    expect(times.filter((t) => t < 26).length).toBeGreaterThan(times.length * 0.1);
+    expect(times.filter((t) => t > 29.5).length).toBeGreaterThan(times.length * 0.1);
+    times.sort((a, b) => a - b);
+    console.log(`AI 도착: 가장 빠름 ${times[0].toFixed(2)} · 가운데 ${times[times.length >> 1].toFixed(2)} · 가장 느림 ${times[times.length - 1].toFixed(2)}초`);
   }, 30000);
 
-  it('AI 는 늘 보통 하나 (난이도 고르기 없음): 75% 성공 · 33~37.5초', () => {
+  it('AI 는 늘 보통 하나 (난이도 고르기 없음): 75% 성공 · 24.5~31초 (규칙 2)', () => {
     expect(AI_SUCCESS).toBe(0.75);
-    expect([AI_FINISH_MIN, AI_FINISH_MAX]).toEqual([33, 37.5]);
+    expect([AI_FINISH_MIN, AI_FINISH_MAX]).toEqual([24.5, 31]);
   });
 
-  it('방해물마다 대략 75% 성공한다', () => {
-    let good = 0;
-    let all = 0;
-    for (let seed = 1; seed <= 200; seed++) {
-      const obs = makeTrack(seed * 31337);
-      const plan = makeAiPlan(seed, 1, obs);
-      for (const o of obs) {
-        all++;
-        if (plan.jump[o.id] === (o.kind !== 'boost')) good++;
+  it('방해물마다 처음에는 대략 75% 성공, 목표 시간에 맞춘 뒤에는 더 잘 넘는다 (24.5~31초는 실수가 적어야 나온다)', () => {
+    const rate = (tune: boolean) => {
+      let good = 0;
+      let all = 0;
+      for (let seed = 1; seed <= 200; seed++) {
+        const obs = makeTrack(seed * 31337);
+        const plan = makeAiPlan(seed, 1, obs, tune);
+        for (const o of obs) {
+          all++;
+          if (plan.jump[o.id] === (o.kind !== 'boost')) good++;
+        }
       }
-    }
-    console.log(`AI 성공률 ${((good / all) * 100).toFixed(1)}%`);
-    expect(good / all).toBeGreaterThan(0.6);
-    expect(good / all).toBeLessThan(0.85);
+      return good / all;
+    };
+    const raw = rate(false);
+    const tuned = rate(true);
+    console.log(`AI 성공률 처음 ${(raw * 100).toFixed(1)}% · 맞춘 뒤 ${(tuned * 100).toFixed(1)}%`);
+    expect(raw).toBeGreaterThan(0.65);
+    expect(raw).toBeLessThan(0.85);
+    expect(tuned).toBeGreaterThan(raw);
+    expect(tuned).toBeLessThan(0.98);
   });
 
   it('낮은 막대: 잘 넘기로 했으면 슬라이딩으로 지나가고, 실수하기로 했으면 그대로 부딪힌다', () => {

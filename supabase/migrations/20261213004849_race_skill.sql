@@ -5,6 +5,8 @@
 --      count_ms 3000 새로 (카운트 3 · 2 · 1 길이). 나머지 값은 095 그대로. race_records 의 check 도 22000.
 --   3. race_go: '준비' 뒤 1~3초 무작위 GO → 정확히 3초 뒤 GO (화면이 3 · 2 · 1 · 출발! 을 센다. 규칙의 출발 걸음은 그대로 GO 뒤 첫 걸음).
 --   4. race_finish_verified: 고스트 jsonb 에 'rules' 를 적고, 그날 내 고스트가 옛 규칙이면 느려도 새 것으로 바꾼다.
+--   4-1. 같은 함수: p_stats 가 없을 때의 하루 미션 빠른 완주 기준 33 · 30초 → 30 · 27초 (_shared/race/missions.ts FAST_MS · ROCKET_MS).
+--        미션 표(_mission_const 'race' 의 pool: 아이디 · 통계 키 · 횟수)는 그대로라 다시 정의하지 않는다 — 초 기준은 TS(race-finish 가 센 p_stats)에만 있다.
 --   5. race_ghost_top: 지금 규칙(_race_rules())으로 달린 고스트만 (옛 고스트는 새 규칙으로 다시 달리면 기록이 달라 기기가 버렸다 → AI 3명).
 --   역대 · 오늘 · 주간 기록은 그대로 둔다: 규칙 2 가 더 빨라질 수 있는 규칙이라 옛 기록이 새 기록을 막지 않는다.
 --
@@ -72,7 +74,7 @@ end $$;
 
 -- ---------- 4. 기록 남기기: 고스트에 규칙 판본 ----------
 
--- race_finish_verified: 20261208071445_race_missions.sql 그대로 + 고스트 'rules'
+-- race_finish_verified: 20261208071445_race_missions.sql 그대로 + 고스트 'rules' + p_stats 없을 때의 빠른 완주 기준 30 · 27초
 create or replace function public.race_finish_verified(
   p_user uuid, p_room_key text, p_round int, p_day text, p_character text, p_time_ms int, p_presses jsonb, p_rules int,
   p_stats jsonb default null
@@ -160,7 +162,7 @@ begin
   -- _mission_const('race') 줄이 아직 없으면(공용 마이그레이션 전) 건너뛴다 (_mission_add 가 'bad game' 으로 판 기록까지 막지 않게)
   if public._mission_const('race') is not null then
     v_mis := public._mission_add('race', p_user, case when jsonb_typeof(p_stats) = 'object' then p_stats else jsonb_build_object(
-      'runs', 1, 'fast', case when p_time_ms <= 33000 then 1 else 0 end, 'rocket', case when p_time_ms <= 30000 then 1 else 0 end) end);
+      'runs', 1, 'fast', case when p_time_ms <= 30000 then 1 else 0 end, 'rocket', case when p_time_ms <= 27000 then 1 else 0 end) end);
   end if;
 
   return jsonb_build_object('accepted', true, 'time_ms', p_time_ms, 'best_ms', rec.best_ms,

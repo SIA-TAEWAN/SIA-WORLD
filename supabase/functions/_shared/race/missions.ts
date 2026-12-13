@@ -12,19 +12,19 @@ import type { Obstacle } from './track.ts';
 /**
  * 판 통계 키: runs 완주 · jumps 점프 · slides 슬라이딩 · boosts 밟은 부스트 발판 ·
  * dodged 넘어지지 않고 지나간 방해물(허들 · 바나나 · 통나무 · 낮은 막대 수 − 넘어진 횟수) · clean 한 번도 안 넘어진 완주 ·
- * fast 33초 안에 완주 · rocket 30초 안에 완주
+ * fast 30초 안에 완주 · rocket 27초 안에 완주 (규칙 1 때는 33 · 30초)
  */
 export const STAT_KEYS = ['runs', 'jumps', 'slides', 'boosts', 'dodged', 'clean', 'fast', 'rocket'] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 export type MissionStats = Record<StatKey, number>;
 
-/** 빠른 완주 기준 (ms, 이하) */
-export const FAST_MS = 33_000;
-export const ROCKET_MS = 30_000;
+/** 빠른 완주 기준 (ms, 이하). 규칙 2 (속도 단계, 2026-12-13)에 맞춰 33 · 30초 → 30 · 27초 (봇 실력표: 보통 28.1 · 잘함 25.3초) */
+export const FAST_MS = 30_000;
+export const ROCKET_MS = 27_000;
 
 const fmt = (n: number) => n.toLocaleString('ko-KR');
 
-// 한 판 ≈ 30~35초, 트랙마다 허들 6 · 바나나 4 · 통나무 1 · 낮은 막대 4 · 부스트 3 (점프 ≈ 10번 · 슬라이딩 ≈ 4번).
+// 한 판 ≈ 25~31초 (규칙 2), 트랙마다 허들 6 · 바나나 4 · 통나무 1 · 낮은 막대 4 · 부스트 3 (점프 ≈ 10번 · 슬라이딩 ≈ 4번).
 // 쉬움 ≈ 한두 판, 보통 ≈ 몇 판, 어려움 ≈ 잘 달린 하루
 export const MISSIONS = makeTable<StatKey>('race', STAT_KEYS, [], [
   ['runs2', 0, 'runs', 2],
