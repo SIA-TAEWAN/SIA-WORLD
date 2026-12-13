@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALL_MAX_SPEED, BALL_R, CEIL, FLOOR_Y, GROUND_Y, HIT_MIN_SPEED, JUMP_SPEED, LEFT, MOVE_SPEED, NET_CAP_Y, NET_TOP, NET_W, NET_X, PLAYER_MAX_X, PLAYER_MIN_X,
+  BALL_GRAVITY, BALL_MAX_SPEED, BALL_R, BALL_VY_SCALE, CEIL, FLOOR_Y, GROUND_Y, HIT_MIN_SPEED, JUMP_SPEED, LEFT, MOVE_SPEED, NET_CAP_Y, NET_TOP, NET_W, NET_X, PLAYER_MAX_X, PLAYER_MIN_X,
   PLAYER_R, POINT_PAUSE_TICKS, RALLY_STAGE_TICKS, RESTITUTION, RIGHT, SERVE_Y, START_X, STEP_MS, WIN_SCORE,
 } from '../src/game/constants';
 import { makeRng } from '../src/game/rng';
 import { yieldWorker } from './helpers';
 import {
-  NO_INPUT, applyBall, applyScore, cloneState, createState, maxBallSpeed, newClock, setPlayer, speedMult, step, stepBallOnly, ticksFor,
+  NO_INPUT, applyBall, applyScore, ballSpeed, cloneState, createState, maxBallSpeed, newClock, setPlayer, speedMult, step, stepBallOnly, ticksFor,
   type BallState, type Input, type SimEvent, type SimState,
 } from '../src/game/sim';
 
@@ -51,10 +51,10 @@ describe('공 물리', () => {
   });
 
   it('천장에 맞으면 아래로 튕긴다', () => {
-    const s = withBall({ x: 200, y: CEIL + BALL_R + 5, vx: 2, vy: -12 });
+    const s = withBall({ x: 200, y: CEIL + BALL_R + 3, vx: 2, vy: -6 });
     step(s, IDLE);
     expect(s.ball.vy).toBeGreaterThan(0);
-    expect(s.ball.vy).toBeCloseTo((12 - 0.45) * RESTITUTION, 5);
+    expect(s.ball.vy).toBeCloseTo((6 - BALL_GRAVITY) * RESTITUTION, 5);
     expect(s.ball.vx).toBe(2);
     expect(s.ball.y).toBeGreaterThanOrEqual(CEIL + BALL_R);
   });
@@ -83,7 +83,7 @@ describe('공 물리', () => {
     }
   });
 
-  it('캐릭터에 맞으면 캐릭터 중심 → 공 방향으로 최소 11의 속도로 튄다', () => {
+  it('캐릭터에 맞으면 캐릭터 중심 → 공 방향으로 최소 HIT_MIN_SPEED(9.7)의 속도로 튄다 (세로는 납작하게)', () => {
     const s = createState(1);
     const p = s.players[0];
     s.ball = { x: p.x + 20, y: p.y - 80, vx: 0, vy: 2 };
@@ -115,17 +115,41 @@ describe('공 물리', () => {
       return 0;
     };
     expect(power(false)).toBeCloseTo(HIT_MIN_SPEED, 5);
-    expect(power(true)).toBeGreaterThan(HIT_MIN_SPEED + JUMP_SPEED * 0.5 - 2.5);
+    // 점프 속도는 펴서(÷ BALL_VY_SCALE) 더해진다
+    expect(power(true)).toBeGreaterThan(HIT_MIN_SPEED + (JUMP_SPEED / BALL_VY_SCALE) * 0.5 - 2.5);
   });
 
-  it('공 속도는 최대 20을 넘지 않는다 (가속 단계마다 10%씩, 최대 30)', () => {
+  it('머리 꼭대기에 맞은 공은 똑바로 위로, 세로 속도는 HIT_MIN_SPEED × BALL_VY_SCALE (경기장이 납작해서)', () => {
+    const s = createState(1);
+    const p = s.players[0];
+    s.ball = { x: p.x, y: p.y - 70, vx: 0, vy: 0 };
+    const ev: SimEvent[] = [];
+    for (let i = 0; i < 30 && !ev.some((e) => e.t === 'hit'); i++) step(s, IDLE, ev);
+    expect(s.ball.vx).toBeCloseTo(0, 9);
+    expect(s.ball.vy).toBeCloseTo(-HIT_MIN_SPEED * BALL_VY_SCALE, 9);
+    expect(ballSpeed(s.ball)).toBeCloseTo(HIT_MIN_SPEED, 9);
+  });
+
+  it('높이 친 공도 천장 아래에서만 논다 · 맨 위까지 가는 공은 천장에 튄다', () => {
+    // 서서 머리로 가장 세게(상한) 똑바로 올린 공의 꼭대기는 천장 근처
+    const b = { x: 200, y: GROUND_Y - PLAYER_R - BALL_R, vx: 0, vy: -BALL_MAX_SPEED * BALL_VY_SCALE };
+    let top = b.y;
+    for (let i = 0; i < 200 && b.vy <= 0; i++) {
+      stepBallOnly(b, 0);
+      top = Math.min(top, b.y);
+    }
+    expect(top).toBeGreaterThanOrEqual(CEIL + BALL_R);
+    expect(top).toBeLessThan(CEIL + BALL_R + 40);
+  });
+
+  it('공 속도(ballSpeed)는 최대 17.6을 넘지 않는다 (가속 단계마다 10%씩, 최대 26.4)', () => {
     expect(maxBallSpeed(0)).toBe(BALL_MAX_SPEED);
-    expect(maxBallSpeed(5)).toBeCloseTo(30, 9);
+    expect(maxBallSpeed(5)).toBeCloseTo(BALL_MAX_SPEED * 1.5, 9);
     // 아주 높은 데서 떨어져도, 세게 던져도
     const s = withBall({ x: 200, y: 60, vx: 50, vy: 50 });
     for (let i = 0; i < 40 && s.phase === 'play'; i++) {
       step(s, IDLE);
-      expect(Math.hypot(s.ball.vx, s.ball.vy)).toBeLessThanOrEqual(BALL_MAX_SPEED + 1e-9);
+      expect(ballSpeed(s.ball)).toBeLessThanOrEqual(BALL_MAX_SPEED + 1e-9);
     }
   });
 
@@ -199,7 +223,7 @@ describe('캐릭터', () => {
     expect(t.players[1].x).toBe(PLAYER_MAX_X[1]);
   });
 
-  it('점프: 처음 속도 14, 높이 약 120~130, 공중에서도 좌우 이동, 땅에서만 다시 뛴다', () => {
+  it('점프: 처음 속도 6.5, 높이 약 59 (경기장 높이 절반), 공중에서도 좌우 이동, 땅에서만 다시 뛴다', () => {
     const s = createState(1);
     const ev: SimEvent[] = [];
     let top = GROUND_Y;
@@ -212,8 +236,10 @@ describe('캐릭터', () => {
       top = Math.min(top, s.players[0].y);
       if (!s.players[0].ground) air++;
     }
-    expect(GROUND_Y - top).toBeGreaterThan(115);
-    expect(GROUND_Y - top).toBeLessThan(135);
+    expect(GROUND_Y - top).toBeGreaterThan(54);
+    expect(GROUND_Y - top).toBeLessThan(64);
+    // 점프한 머리 꼭대기가 네트 위로 조금 (스파이크는 아슬아슬하게)
+    expect(GROUND_Y - top + PLAYER_R * 2).toBeGreaterThan(FLOOR_Y - NET_TOP);
     expect(ev.filter((e) => e.t === 'jump')).toHaveLength(1);
     expect(ev.filter((e) => e.t === 'land')).toHaveLength(1);
     expect(air).toBeGreaterThan(30);
@@ -318,7 +344,7 @@ describe('랠리 가속', () => {
     expect(speedMult(s.stage)).toBeCloseTo(1.1, 9);
     hold(s, RALLY_STAGE_TICKS * 4, ev);
     expect(s.stage).toBe(5);
-    expect(maxBallSpeed(s.stage)).toBeCloseTo(30, 9);
+    expect(maxBallSpeed(s.stage)).toBeCloseTo(BALL_MAX_SPEED * 1.5, 9);
     hold(s, RALLY_STAGE_TICKS * 5, ev);
     expect(s.stage).toBe(5);
     expect(ev.filter((e) => e.t === 'speedup').map((e) => (e.t === 'speedup' ? e.stage : 0))).toEqual([1, 2, 3, 4, 5]);
@@ -341,14 +367,14 @@ describe('랠리 가속', () => {
     const p = s.players[0];
     s.ball = { x: p.x + 10, y: p.y - 70, vx: 0, vy: 0 };
     const ev: SimEvent[] = [];
-    run(s, 10, IDLE, ev);
+    run(s, 20, IDLE, ev);
     const hit = ev.find((e) => e.t === 'hit');
     expect(hit && hit.t === 'hit' && hit.power).toBeCloseTo(HIT_MIN_SPEED * 1.5, 5);
-    // 상한 30
+    // 상한 26.4
     s.ball = { x: 200, y: 100, vx: 80, vy: 0 };
     step(s, IDLE);
-    expect(Math.hypot(s.ball.vx, s.ball.vy)).toBeLessThanOrEqual(30 + 1e-9);
-    expect(Math.hypot(s.ball.vx, s.ball.vy)).toBeGreaterThan(29);
+    expect(ballSpeed(s.ball)).toBeLessThanOrEqual(BALL_MAX_SPEED * 1.5 + 1e-9);
+    expect(ballSpeed(s.ball)).toBeGreaterThan(BALL_MAX_SPEED * 1.5 - 1);
   });
 
   it('득점하면 기본 속도로 돌아간다', () => {
@@ -445,7 +471,7 @@ describe('무작위 조작 수천 프레임', () => {
     for (const side of [0, 1] as const) {
       const p = s.players[side];
       if (p.x < PLAYER_MIN_X[side] || p.x > PLAYER_MAX_X[side]) return `캐릭터 ${side} x ${p.x}`;
-      if (p.y > GROUND_Y || p.y <= GROUND_Y - 140) return `캐릭터 ${side} y ${p.y}`;
+      if (p.y > GROUND_Y || p.y <= GROUND_Y - 70) return `캐릭터 ${side} y ${p.y}`;
     }
     return null;
   };
@@ -489,8 +515,8 @@ describe('밖에서 받은 값으로 덮어쓰기 (온라인 준비)', () => {
     const s = createState(1);
     const other = { ...s.players[0] };
     const ball = { ...s.ball };
-    setPlayer(s, 1, { x: 500, y: 700, vx: -5, vy: -3, ground: false });
-    expect(s.players[1]).toEqual({ x: 500, y: 700, vx: -5, vy: -3, ground: false });
+    setPlayer(s, 1, { x: 500, y: GROUND_Y - 30, vx: -5, vy: -3, ground: false });
+    expect(s.players[1]).toEqual({ x: 500, y: GROUND_Y - 30, vx: -5, vy: -3, ground: false });
     expect(s.players[0]).toEqual(other);
     expect(s.ball).toEqual(ball);
     setPlayer(s, 1, { x: 100, y: 9999, vx: 0, vy: 0, ground: true });

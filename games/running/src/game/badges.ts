@@ -34,10 +34,13 @@ export interface Tally {
   slides: number;
   /** 진흙에 들어간 횟수 */
   muds: number;
+  /** 퍼펙트로 넘은 횟수 · 헛점프(헛슬라이딩)로 속도 단계를 잃은 횟수 (규칙 2) */
+  perfects: number;
+  wastes: number;
   finished: boolean;
 }
 
-export const newTally = (): Tally => ({ startT: null, falls: 0, boosts: 0, jumps: 0, slides: 0, muds: 0, finished: false });
+export const newTally = (): Tally => ({ startT: null, falls: 0, boosts: 0, jumps: 0, slides: 0, muds: 0, perfects: 0, wastes: 0, finished: false });
 
 const FALL_EVENTS: readonly SimEvent[] = ['hurdle', 'bar', 'log', 'banana'];
 
@@ -50,6 +53,8 @@ export function tallyEvent(tally: Tally, ev: SimEvent, t: number): void {
   else if (ev === 'jump') tally.jumps++;
   else if (ev === 'slide') tally.slides++;
   else if (ev === 'mud') tally.muds++;
+  else if (ev === 'perfect') tally.perfects++;
+  else if (ev === 'waste') tally.wastes++;
   else if (ev === 'finish') tally.finished = true;
 }
 

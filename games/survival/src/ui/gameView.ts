@@ -26,6 +26,7 @@ import { music } from './music';
 import { sfx, weaponSfx } from './sfx';
 import { whyText } from './upgrade';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 declare global {
   interface Window {
@@ -886,6 +887,7 @@ export function showGame(setup: GameSetup) {
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     if (window.__surv?.run === run) window.__surv.game = game;
     // 점검용: 한 프레임을 계산하고 그리는 데 걸린 시간
     let t0 = 0;

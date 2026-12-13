@@ -1,7 +1,7 @@
 /**
  * 시아레이스 규칙 값 (PRD). 길이는 m, 시간은 초, 속도는 m/s.
  * 기기(games/running)와 서버(race-finish 가 다시 달려 보는 곳)가 함께 쓴다 — 값을 바꾸면 같은 누름에서 다른 기록이 나오므로
- * verify.ts 의 RACE_RULES 와 182_race_verify.sql 의 _race_rules() 를 같이 올린다.
+ * verify.ts 의 RACE_RULES 와 SQL _race_rules() (최신 정의 20261213004849_race_skill.sql) 를 같이 올린다.
  */
 
 /** 계산 한 걸음 (고정 시간 간격) */
@@ -11,7 +11,7 @@ export const DT = 1 / 120;
 export const TRACK_LEN = 146;
 export const LANES = 4;
 
-/** 최고 속도와 가속 (정지 → 최고 속도 0.4초) */
+/** 최고 속도와 가속 (정지 → 최고 속도 0.4초). TOP_SPEED 는 속도 단계 0 의 최고 속도 (단계마다 COMBO_STEP 씩 더 빨라진다) */
 export const TOP_SPEED = 5;
 export const ACCEL_TIME = 0.4;
 export const ACCEL = TOP_SPEED / ACCEL_TIME;
@@ -28,6 +28,18 @@ export const SLIDE_TIME = 0.45;
 export const MUD_FACTOR = 0.8;
 export const MUD_SHORT_LEN = 2;
 export const MUD_LONG_LEN = 5;
+
+/**
+ * 실력 규칙 (RACE_RULES 2, 2026-12-13): 속도 단계(콤보).
+ * - 퍼펙트: 방해물(허들 · 바나나 · 통나무는 점프, 낮은 막대는 슬라이딩)에 닿기 PERFECT_TIME 초 안에서 뛰어(몸을 낮춰) 넘으면
+ *   착지(슬라이딩이 끝날) 때 속도 단계 +1 (최대 COMBO_MAX). 단계마다 최고 속도 +COMBO_STEP m/s (5 → 6 m/s).
+ *   닿기까지 남은 시간 = 남은 거리 ÷ 다가가는 속도 (통나무는 구르는 속도를 더한다). 나눗셈 대신 '거리 ≤ 시간 × 속도'로 비교한다.
+ * - 넘어지면 단계 0. 진흙을 땅에서 밟으면 단계 −1. 아무것도 넘지 않은 헛점프 · 헛슬라이딩은 착지할 때 단계 −1.
+ * - 퍼펙트가 아닌 넘기는 단계를 그대로 둔다.
+ */
+export const PERFECT_TIME = 0.15;
+export const COMBO_STEP = 0.15;
+export const COMBO_MAX = 8;
 
 /** 넘어짐·미끄러짐으로 멈추는 시간 */
 export const HURDLE_STUN = 0.8;
@@ -68,7 +80,7 @@ export const END_AFTER_FIRST = 15;
 export const END_AFTER_GO = 90;
 
 /**
- * 서버가 받아 주는 가장 빠른 기록 (supabase/migrations/095_race_ghost.sql 의 min_ms, 031 의 28000 에서 낮춤).
- * 146m 트랙에서 부스트가 끝날 때 점프하면 27.8초대가 나오므로 27초 (2026-11-23 사용자 결정)
+ * 서버가 받아 주는 가장 빠른 기록 (SQL _race_const('min_ms'), 최신 정의는 RACE_RULES 2 의 마이그레이션 20261213*_race_skill.sql).
+ * 규칙 1 때는 27초. 규칙 2 는 속도 단계로 최고 6 m/s 까지 빨라져 사람이 낼 수 있는 가장 빠른 기록이 24초대 → 22초
  */
-export const MIN_VALID_MS = 27000;
+export const MIN_VALID_MS = 22000;

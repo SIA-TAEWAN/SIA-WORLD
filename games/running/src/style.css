@@ -172,6 +172,16 @@ button, input { font: inherit; color: inherit; }
 .cutin.go { color: var(--primary); }
 .cutin.bad { color: var(--pink); }
 @keyframes cut-pop { from { transform: scale(0.3); opacity: 0; } }
+/* 카운트 3 · 2 · 1: 더 크게, 노랑 */
+.cutin.count { font-size: clamp(80px, 18vh, 150px); color: var(--primary); }
+/* 속도 단계 (퍼펙트 콤보): 트랙 왼쪽 위 알약, 단계만큼 채워지는 띠 */
+.spd { position: absolute; left: 8px; top: 8px; z-index: 6; pointer-events: none; display: none; overflow: hidden; padding: 3px 12px 5px; font-size: 15px; background: var(--panel); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); box-shadow: 0 3px 0 var(--outline); }
+.spd.on { display: block; }
+.spd b { font-weight: normal; color: var(--accent); font-size: 19px; }
+.spd i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gauge-gradient); }
+.spd.max { background: var(--primary); }
+.spd.bump { animation: cut-pop 240ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+@media (prefers-reduced-motion: reduce) { .spd.bump { animation: none; } }
 /* 버튼 영역: 처음에는 '출발' 하나(.solo), 출발하면 왼쪽 슬라이딩 · 오른쪽 점프 */
 .pad { position: relative; flex: 1 1 30%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--panel); border-top: var(--line) solid var(--outline); cursor: pointer; padding-bottom: env(safe-area-inset-bottom); touch-action: none; }
 .pad-btns { display: flex; align-items: stretch; justify-content: center; gap: 12px; width: 100%; height: min(62%, 150px); padding: 0 14px; pointer-events: none; }
@@ -230,6 +240,8 @@ button, input { font: inherit; color: inherit; }
 /* 출발 반응: '반응 0.21초 · PERFECT' (+ ⚡ 반응 신기록) */
 .result-card .react-line { text-align: center; margin: -6px 0 8px; font-size: 14px; color: var(--ink-soft); }
 .result-card .react-line.g-perfect { color: var(--ink); }
+.result-card .skill-line { color: var(--ink); }
+.result-card .skill-line small { color: var(--ink-soft); font-size: 12px; }
 .result-card .react-rec { display: inline-block; background: var(--primary); color: var(--ink); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); padding: 0 8px; font-size: 13px; animation: rec-pop 500ms cubic-bezier(0.2, 1.8, 0.4, 1) 700ms backwards; }
 .result-card .daily-line .week-up { margin-top: 3px; font-size: 14px; color: var(--ink); }
 .result-card .daily-line .week-up b { font-weight: normal; color: var(--accent); font-size: 18px; }

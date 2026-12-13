@@ -9,7 +9,7 @@
  *   상대 캐릭터처럼 '밖에서 받은 위치'는 setPlayer()로 덮어쓰고, 방장이 보낸 공·점수는 applyBall()/applyScore()로 덮어쓴다.
  */
 import {
-  BALL_GRAVITY, BALL_MAX_SPEED, BALL_R, CEIL, FLOOR_Y, GROUND_Y, HIT_CARRY, HIT_MIN_SPEED, JUMP_SPEED, LEFT, MOVE_SPEED, NET_CAP_Y, NET_R, NET_W, NET_X,
+  BALL_GRAVITY, BALL_MAX_SPEED, BALL_VY_SCALE, BALL_R, CEIL, FLOOR_Y, GROUND_Y, HIT_CARRY, HIT_MIN_SPEED, JUMP_SPEED, LEFT, MOVE_SPEED, NET_CAP_Y, NET_R, NET_W, NET_X,
   PLAYER_GRAVITY, PLAYER_MAX_X, PLAYER_MIN_X, PLAYER_R, POINT_PAUSE_TICKS, RALLY_MAX_STAGE, RALLY_STAGE_GAIN, RALLY_STAGE_TICKS, RESTITUTION, RIGHT,
   SERVE_OFFSET, SERVE_Y, START_X, STEP_MS, SUBSTEPS, WIN_SCORE,
 } from './constants.ts';
@@ -88,9 +88,15 @@ export type SimEvent =
  */
 export const len = (x: number, y: number) => Math.sqrt(x * x + y * y);
 
+/**
+ * 공 빠르기: 세로 속도를 BALL_VY_SCALE 로 나눠(높은 경기장 기준으로 펴서) 잰다 (속도 상한 · 튕김 세기 · 'hit' 알림의 power).
+ * 판본 4부터 경기장이 납작해서 화면의 세로 속도는 이 값의 절반이다.
+ */
+export const ballSpeed = (b: Readonly<{ vx: number; vy: number }>) => len(b.vx, b.vy / BALL_VY_SCALE);
+
 /** 랠리 가속 단계 → 속도 배율 (1.0 ~ 1.5) */
 export const speedMult = (stage: number) => 1 + RALLY_STAGE_GAIN * stage;
-/** 지금 단계의 공 최대 속도 (20 ~ 30) */
+/** 지금 단계의 공 최대 속도 (17.6 ~ 26.4, ballSpeed 기준) */
 export const maxBallSpeed = (stage: number) => BALL_MAX_SPEED * speedMult(stage);
 
 const newPlayer = (side: Side): PlayerState => ({ x: START_X[side], y: GROUND_Y, vx: 0, vy: 0, ground: true });
@@ -117,7 +123,7 @@ function startServe(s: SimState, ev?: SimEvent[]) {
 }
 
 function clampSpeed(b: BallState, max: number) {
-  const sp = len(b.vx, b.vy);
+  const sp = ballSpeed(b);
   if (sp > max) {
     b.vx *= max / sp;
     b.vy *= max / sp;
@@ -160,10 +166,12 @@ function collideWorld(b: BallState, prevX: number, ev?: SimEvent[]) {
       const ny = d > 1e-6 ? dy / d : -1;
       b.x = NET_X + nx * min;
       b.y = NET_CAP_Y + ny * min;
-      const vn = b.vx * nx + b.vy * ny;
+      // 반사는 펴서(세로 ÷ BALL_VY_SCALE) 계산한다: 판본 3 의 높은 경기장에서 튀던 것과 같은 가로 궤적
+      const uy = b.vy / BALL_VY_SCALE;
+      const vn = b.vx * nx + uy * ny;
       if (vn < 0) {
         b.vx -= (1 + RESTITUTION) * vn * nx;
-        b.vy -= (1 + RESTITUTION) * vn * ny;
+        b.vy = (uy - (1 + RESTITUTION) * vn * ny) * BALL_VY_SCALE;
         ev?.push({ t: 'net', x: NET_X + nx * NET_R, y: NET_CAP_Y + ny * NET_R });
       }
     }
@@ -192,14 +200,16 @@ function collidePlayer(b: BallState, p: PlayerState, side: Side, mult: number, e
   const ny = d > 1e-6 ? dy / d : -1;
   b.x = p.x + nx * min;
   b.y = p.y + ny * min;
-  // 캐릭터가 본 공의 속도 (부딪치는 방향 성분)
-  const vn = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny;
+  // 캐릭터가 본 공의 속도 (부딪치는 방향 성분). 세로는 펴서(÷ BALL_VY_SCALE) 계산하고 결과를 다시 납작하게 한다:
+  // 머리의 같은 자리에 맞으면 판본 3 의 높은 경기장과 같은 가로 궤적으로 날아간다 (높이만 절반)
+  const pvy = p.vy / BALL_VY_SCALE;
+  const vn = (b.vx - p.vx) * nx + (b.vy / BALL_VY_SCALE - pvy) * ny;
   const out = Math.max(HIT_MIN_SPEED * mult, -vn * RESTITUTION);
   b.vx = nx * out + p.vx * HIT_CARRY;
-  b.vy = ny * out + p.vy * HIT_CARRY;
+  b.vy = (ny * out + pvy * HIT_CARRY) * BALL_VY_SCALE;
   clampSpeed(b, BALL_MAX_SPEED * mult);
   // 끼어서 계속 닿아 있는 동안에는 알림을 한 번만 (다가오던 공일 때만)
-  if (vn < 0) ev?.push({ t: 'hit', side, x: p.x + nx * PLAYER_R, y: p.y + ny * PLAYER_R, power: len(b.vx, b.vy) });
+  if (vn < 0) ev?.push({ t: 'hit', side, x: p.x + nx * PLAYER_R, y: p.y + ny * PLAYER_R, power: ballSpeed(b) });
 }
 
 /** 캐릭터 한 명을 한 조각만큼 움직인다 (자기 코트 밖으로는 못 나간다) */

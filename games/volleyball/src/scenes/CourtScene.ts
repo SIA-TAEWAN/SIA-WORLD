@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  CEIL, COURT_H, COURT_W, FLOOR_Y, LEFT, NET_R, NET_TOP, NET_W, NET_X, PLAYER_R, RIGHT, WALL, isCharId,
+  BALL_MAX_SPEED, CEIL, COURT_H, COURT_W, FLOOR_Y, HIT_MIN_SPEED, JUMP_SPEED, LEFT, NET_R, NET_TOP, NET_W, NET_X, PLAYER_GRAVITY, PLAYER_R, RIGHT, WALL, isCharId,
 } from '../game/constants';
 import type { Side } from '../game/sim';
 import type { Match, MatchEvent } from '../match/game';
@@ -25,6 +25,8 @@ export const SIDE_COLOR = [COLOR.teamA, COLOR.teamB] as const;
 
 /** 한 프레임에 소리·이펙트로 재생하는 알림 수 한도 */
 const FX_PER_FRAME = 12;
+/** 점프 꼭대기 높이 (px, 그림자 크기용): 처음 속도² ÷ (2 × 중력) 쯤 */
+const JUMP_TOP = (JUMP_SPEED * JUMP_SPEED) / (2 * PLAYER_GRAVITY);
 
 /** 캐릭터 그림 높이 (충돌 원 지름 72보다 조금 크게) */
 const CHAR_H = 86;
@@ -55,7 +57,7 @@ interface Actor {
 }
 
 /**
- * 경기장 화면. 좌표는 계산(sim)과 같은 720×840이고, 카메라 배율로 실제 화면 크기에 맞춘다.
+ * 경기장 화면. 좌표는 계산(sim)과 같은 720×420(COURT_W×COURT_H)이고, 카메라 배율로 실제 화면 크기에 맞춘다.
  * 선수는 공용 옆모습 동작 시트(shared/images/side)의 칸을 sim 상태로 고른다 (못 읽으면 전신 그림 한 장을 코드로 움직임).
  */
 export class CourtScene extends Phaser.Scene {
@@ -233,7 +235,7 @@ export class CourtScene extends Phaser.Scene {
     const sq = this.ballSquash < 0.12 ? 1 - this.ballSquash / 0.12 : 0;
     const bs = ballScale(this);
     this.ball.setScale(bs * (1 + sq * 0.16), bs * (1 - sq * 0.14));
-    const high = Phaser.Math.Clamp((FLOOR_Y - b.y) / 700, 0, 1);
+    const high = Phaser.Math.Clamp((FLOOR_Y - b.y) / (FLOOR_Y - CEIL), 0, 1);
     this.ballShadow.setPosition(b.x, FLOOR_Y + 4).setScale(1 - high * 0.5, 1 - high * 0.4).setAlpha(0.26 - high * 0.16);
 
     // 랠리 가속 중에는 공 뒤에 잔상
@@ -258,7 +260,7 @@ export class CourtScene extends Phaser.Scene {
       const feet = v.y + PLAYER_R + 4;
       a.spr.setPosition(v.x, feet + oy).setRotation(rot).setScale(a.base * sx, a.base * sy);
       a.ring.setPosition(v.x, v.y);
-      const up = Phaser.Math.Clamp((FLOOR_Y - PLAYER_R - v.y) / 130, 0, 1);
+      const up = Phaser.Math.Clamp((FLOOR_Y - PLAYER_R - v.y) / JUMP_TOP, 0, 1);
       a.shadow.setPosition(v.x, FLOOR_Y + 4).setScale(1.25 - up * 0.45, 1 - up * 0.3).setAlpha(0.26 - up * 0.12);
       const lw = (a.label.getData('w') as number) / 2;
       a.label.setPosition(Phaser.Math.Clamp(v.x, LEFT + lw + 4, RIGHT - lw - 4), v.y - PLAYER_R - 38 + Math.min(0, oy));
@@ -288,7 +290,7 @@ export class CourtScene extends Phaser.Scene {
     } else if (!p.ground) {
       frame = p.vy < 0 ? SIDE_FRAME.jumpUp : SIDE_FRAME.jumpDown;
       // 오를 때 조금 길쭉, 내릴 때 조금 납작 (그림 칸이 자세를 맡으니 약하게)
-      const k = Phaser.Math.Clamp(-p.vy / 14, -1, 1);
+      const k = Phaser.Math.Clamp(-p.vy / JUMP_SPEED, -1, 1);
       sy = 1 + 0.06 * k;
       sx = 1 - 0.04 * k;
     } else if (p.vx !== 0 && playing) {
@@ -330,7 +332,7 @@ export class CourtScene extends Phaser.Scene {
     let oy = 0;
     if (!p.ground) {
       // 점프: 올라갈 때 길쭉하게, 내려올 때 조금 납작하게
-      const k = Phaser.Math.Clamp(-p.vy / 14, -1, 1);
+      const k = Phaser.Math.Clamp(-p.vy / JUMP_SPEED, -1, 1);
       sy = 1 + 0.16 * k;
       sx = 1 - 0.1 * k;
       rot = p.vx * 0.03;
@@ -434,7 +436,7 @@ export class CourtScene extends Phaser.Scene {
       }
       case 'hit': {
         // 세게 칠수록 높고 큰 소리
-        const k = Phaser.Math.Clamp((e.power - 11) / 19, 0, 1);
+        const k = Phaser.Math.Clamp((e.power - HIT_MIN_SPEED) / (BALL_MAX_SPEED * 1.5 - HIT_MIN_SPEED), 0, 1);
         this.sfx('volleyHit', { volume: 0.6 + k * 0.4, rate: 1.15 - k * 0.3 });
         this.actors[e.side].hitT = 0;
         for (let i = 0; i < 3 + Math.round(k * 3); i++) {

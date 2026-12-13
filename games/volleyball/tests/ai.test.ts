@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_R, MOVE_SPEED, NET_X, PLAYER_MAX_X, PLAYER_MIN_X, RIGHT, START_X, WIN_SCORE } from '../src/game/constants';
+import { BALL_GRAVITY, BALL_MAX_SPEED, BALL_R, BALL_VY_SCALE, MOVE_SPEED, NET_X, PLAYER_MAX_X, PLAYER_MIN_X, RIGHT, START_X, WIN_SCORE } from '../src/game/constants';
 import { NO_INPUT, createState, step } from '../src/game/sim';
 import { AI_NORMAL, PERSONAS, aiInput, hitLanding, makeAi, personaOf, predictArrival, predictLanding } from '../src/game/ai';
 import { ai, chaser, idle, playMatch, playSeries, playSeriesAsync, type Series } from './helpers';
@@ -70,7 +70,7 @@ describe('AI', () => {
       s.score = score;
       const a = makeAi(1, seed);
       // 봐주기 중엔 처음 공도 늦게 알아챈다: 떠올랐다 떨어지는 공을 넉넉히(50틱) 지켜본 뒤에 바꾼다
-      s.ball = { x: 100, y: 400, vx: 0, vy: -12 };
+      s.ball = { x: 100, y: 250, vx: 0, vy: -5 };
       s.players[0].x = PLAYER_MAX_X[0];
       for (let i = 0; i < 50; i++) step(s, [NO_INPUT, aiInput(a, s)]);
       s.ball = { x: 640, y: 150, vx: 0, vy: 0 };
@@ -127,13 +127,13 @@ describe('AI', () => {
         for (const oppX of [PLAYER_MIN_X[0], PLAYER_MAX_X[0]]) {
           const s = createState(1);
           s.players[0].x = oppX;
-          s.ball = { x: 300 + (seed % 5) * 12, y: 260 + (seed % 7) * 15, vx: 3 + (seed % 4), vy: -4 };
+          s.ball = { x: 300 + (seed % 5) * 12, y: 150 + (seed % 7) * 10, vx: 3 + (seed % 4), vy: -2 };
           const a = makeAi(1, seed, { ...AI_NORMAL, riskRate: 0, lapseRate: 0, openWeight });
           for (let i = 0; i < 30 && (a.lastAim < 0 || a.noticeAt >= 0); i++) {
             aiInput(a, s);
             s.tick++;
             const b = s.ball;
-            b.vy += 0.45;
+            b.vy += BALL_GRAVITY;
             b.x += b.vx;
             b.y += b.vy;
           }
@@ -158,7 +158,7 @@ describe('AI', () => {
       for (let i = 0; i < 20; i++) {
         aiInput(a, s);
         s.tick++;
-        s.ball.vy += 0.45; // 중력만 받는 공으로 보이게
+        s.ball.vy += BALL_GRAVITY; // 중력만 받는 공으로 보이게
       }
       expect(Math.abs(a.landX - 560)).toBeLessThanOrEqual(20);
     }
@@ -167,29 +167,30 @@ describe('AI', () => {
   it('속도 상한에 걸려 떨어지는 공은 "방향이 바뀐 것"으로 보지 않는다 (그래야 그 공에도 점프한다)', () => {
     const s = createState(1);
     const a = makeAi(1, 3, { ...AI_NORMAL, lapseRate: 0 });
-    // 오른쪽 코트 위에서 상한 속도(20)로 똑바로 떨어지는 공: 매 틱 중력이 붙었다가 다시 20으로 깎인다
-    s.ball = { x: 560, y: 60, vx: 0, vy: 20 };
+    // 오른쪽 코트 위에서 상한 속도로 똑바로 떨어지는 공: 매 틱 중력이 붙었다가 다시 상한으로 깎인다 (세로 상한 = 상한 × BALL_VY_SCALE)
+    const cap = BALL_MAX_SPEED * BALL_VY_SCALE;
+    s.ball = { x: 560, y: 60, vx: 0, vy: cap };
     let rearmed = 0;
     for (let i = 0; i < 24; i++) {
       aiInput(a, s);
       if (i > 16 && a.noticeAt >= 0) rearmed++;
       s.tick++;
-      s.ball.y += 20;
-      s.ball.vy = Math.min(20, s.ball.vy + 0.45);
+      s.ball.y += cap;
+      s.ball.vy = Math.min(cap, s.ball.vy + BALL_GRAVITY);
     }
     // 처음 한 번 알아챈 뒤에는 다시 '알아채는 중'으로 돌아가지 않는다
     expect(rearmed).toBe(0);
     // 비스듬히 상한에 걸린 공도 같다
     const t = createState(1);
     const b = makeAi(1, 4, { ...AI_NORMAL, lapseRate: 0 });
-    t.ball = { x: 420, y: 60, vx: 12, vy: 16 };
+    t.ball = { x: 420, y: 60, vx: 10.5, vy: 14 * BALL_VY_SCALE };
     let re2 = 0;
     for (let i = 0; i < 20; i++) {
       aiInput(b, t);
       if (i > 16 && b.noticeAt >= 0) re2++;
       t.tick++;
-      const vy = t.ball.vy + 0.45;
-      const k = Math.min(1, 20 / Math.hypot(t.ball.vx, vy));
+      const vy = t.ball.vy + BALL_GRAVITY;
+      const k = Math.min(1, BALL_MAX_SPEED / Math.hypot(t.ball.vx, vy / BALL_VY_SCALE));
       t.ball.vx *= k;
       t.ball.vy = vy * k;
       t.ball.x += t.ball.vx;
@@ -244,6 +245,7 @@ describe('AI', () => {
   // 한 테스트에 몰아 300경기씩 돌리면 30초 넘게 일꾼을 붙잡아 vitest 가 "Timeout calling onTaskUpdate" 로 멈춘 적이 있어,
   // 상대마다 따로 나누고 100경기(씨앗 고정이라 결과는 늘 같다)만 돌린다. 300경기 때 수치: 96% · 85% · 15% · 74%
   // (사람 같은 AI, 규칙 2 — 상대들도 같은 AI 모듈이라 함께 바뀐다, 100경기: 96% · 83% · 26% · 76%. 예전 AI 와 견주기는 npm run duel)
+  // 규칙 4 (공 12% 느리게 · 경기장 높이 절반 · 이동 4.5 · AI leadOf × leadKeep 0.5): 100% · 87% · 23% · 40%
   describe('난이도 확인: 사람 흉내 상대들과의 승률 (수치 보고용)', () => {
     const N = 100;
     // 경기마다 양보한다 (빠르고 정확한 상대와는 경기가 길어 한 테스트가 10초 가까이 걸린다)

@@ -37,6 +37,13 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
   const reactHtml = react
     ? `<p class="react-line g-${react.grade.toLowerCase()}">${esc(reactionLine(react))}${reactBest && react.ms <= LATE_START * 1000 ? ' <span class="react-rec">⚡ 반응 신기록</span>' : ''}</p>`
     : '';
+  // 달리기 실력 (규칙 2): 퍼펙트 수 · 최고 속도 단계 · 헛점프. 퍼펙트가 적으면 요령 한 줄
+  const sk = raced && mine.status !== 'foul' ? race.skill() : null;
+  const skillHtml = sk
+    ? `<p class="react-line skill-line">⚡ 퍼펙트 ${sk.perfects}번 · 최고 속도 ${sk.maxCombo}단${sk.wastes ? ` · 헛점프 ${sk.wastes}번` : ''}${
+        sk.perfects < 3 ? '<br><small>방해물 바로 앞에서 넘으면 퍼펙트! 이어질수록 빨라져요</small>' : ''
+      }</p>`
+    : '';
   // 왜 느렸나 (늦은 출발 · 넘어진 횟수와 잃은 시간 · 가장 많이 걸린 방해물 요령 · 미완주 이유)
   const why = raced ? adviceLines(mine.status, race.hits, react?.ms ?? null) : [];
   const whyHtml = why.length ? `<div class="why">${why.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : '';
@@ -52,10 +59,11 @@ export function showResult(race: RaceGame, results: RankedEntry[]) {
           : mine.status === 'finish'
               ? `내 기록 <b>${formatTime(mine.timeMs!)}</b>초 <span id="rec">${race.record ? '<span class="soft">기록 확인 중…</span>' : ''}</span>`
               : mine.status === 'foul'
-                ? '실격! GO가 뜬 뒤에 눌러요'
+                ? '실격! 출발! 이 뜬 뒤에 눌러요'
                 : `미완주 (${Math.floor(mine.x)}m)`
       }</p>
       ${reactHtml}
+      ${skillHtml}
       ${whyHtml}
       ${ghostLine}
       <div class="mis-box" id="mis-box"></div>

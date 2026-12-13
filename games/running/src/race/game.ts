@@ -1,9 +1,9 @@
 import { makeAiPlan, aiPress, type AiPlan } from '../game/ai';
 import { badgesOf, newTally, tallyEvent, type Badge } from '../game/badges';
 import { reactionOf, type Reaction } from '../game/reaction';
-import { DT, END_AFTER_FIRST, END_AFTER_GO, TRACK_LEN, type ZodiacId } from '../game/constants';
+import { DT, END_AFTER_FIRST, END_AFTER_GO, FALSE_START_PENALTY, TRACK_LEN, type ZodiacId } from '../game/constants';
 import { rankResults, type RaceEntry, type RankedEntry } from '../game/ranking';
-import { foul, newRunner, stepRunner, type Press, type RunState, type Runner, type SimEvent } from '../game/sim';
+import { newRunner, stepRunner, type Press, type RunState, type Runner, type SimEvent } from '../game/sim';
 import { makeTrack, type Obstacle } from '../game/track';
 import { GhostPlayer, GhostRecorder, pressKindOf, replayGhost, type DayRow, type Ghost } from '../game/ghost';
 import { serverNow, type MissionView, type RaceApi, type SubmitResult } from '../net/api';
@@ -21,12 +21,14 @@ export interface RunnerView {
   stunT: number;
   boost: boolean;
   mud: boolean;
+  /** 속도 단계 (퍼펙트 콤보, 0~COMBO_MAX) */
+  combo: number;
   /** 통나무 위치 (구르기 전 undefined, 사라졌으면 -1) */
   logX: number | undefined;
   finishMs: number | null;
 }
 
-export type RaceEvent = { slot: number; ev: SimEvent | 'foul' };
+export type RaceEvent = { slot: number; ev: SimEvent | 'foul' | 'falseStart' };
 
 /** 넘어지게 하는 방해물 */
 export type HitKind = 'hurdle' | 'banana' | 'log' | 'bar';
@@ -38,7 +40,7 @@ export type HitKind = 'hurdle' | 'banana' | 'log' | 'bar';
  *   끝 시각(1등 도착 뒤 15초 · GO 뒤 90초)을 넘는 걸음은 돌리지 않는다 → 오래 가렸다 와도 끝 시각 뒤 도착은 미완주.
  * - 내 누름은 누른 시각(서버 시각)을 함께 받아, 그 시각이 들어 있는 걸음(그 시각 이후 첫 걸음)에 넣는다
  *   → 프레임 간격이 커도 반응 시간·점프 자리가 실제로 누른 시각에 맞는다.
- * - GO 전에 누르면 실격. 모두 도착(또는 내가 실격)하거나, 1등 도착 뒤 15초 · GO 뒤 90초에 끝난다.
+ * - 카운트(3 · 2 · 1) 중에 누르면 부정 출발: '출발!'(GO) 뒤 FALSE_START_PENALTY 초에 저절로 출발 (그 사이 누름은 무시). 모두 도착(또는 내가 실격)하거나, 1등 도착 뒤 15초 · GO 뒤 90초에 끝난다.
  * - 고스트 자리(role 'ghost'): 그날 1위가 누른 걸음 기록(start.ghost)을 같은 고정 걸음 루프에서 그대로 다시 누른다.
  * - 내가 누른 것은 걸음 번호(GO 뒤 첫 걸음 = 1)로 적어 두었다가(GhostRecorder), 완주하면 race-finish 로 보낸다
  *   (서버가 그날 트랙에서 다시 달려 기록을 정하고, 그 누름을 그날 고스트로 남긴다).
@@ -77,6 +79,10 @@ export class RaceGame {
   private pending: { t: number; kind: 'jump' | 'slide' }[] = [];
   private endAt = 0;
   private fouledAt = 0;
+  /** 부정 출발했는가 (카운트 중에 누름) */
+  falseStart = false;
+  /** 이번 판 내 최고 속도 단계 */
+  maxCombo = 0;
   /** 이번 프레임에 생긴 일 (화면·소리에서 읽고 비운다) */
   events: RaceEvent[] = [];
   /** 끝났으면 최종 순위 */
@@ -135,7 +141,8 @@ export class RaceGame {
   // ───────────── 입력 ─────────────
 
   /**
-   * 버튼(출발·점프·슬라이딩). '준비'와 GO 사이에 누르면 실격. 출발 전에는 어느 버튼이든 출발.
+   * 버튼(출발·점프·슬라이딩). 카운트(readyAt ~ GO) 중에 누르면 부정 출발 — 'GO 뒤 FALSE_START_PENALTY 초'에 저절로 출발하는
+   * 누름을 넣고, 그때까지 누름은 무시한다. 출발 전에는 어느 버튼이든 출발.
    * at: 누른 시각 (서버 시각 ms, 기본은 지금). 다음 update 에서 그 시각 이후 첫 걸음에 들어간다.
    */
   press(kind: 'jump' | 'slide' = 'jump', at = serverNow()) {
@@ -144,16 +151,26 @@ export class RaceGame {
     const now = at;
     if (now < this.readyAt) return;
     if (now < this.goAt) {
-      if (me.state === 'wait') {
-        foul(me);
-        this.fouledAt = now;
-        this.events.push({ slot: this.mySlot, ev: 'foul' });
+      if (me.state === 'wait' && !this.falseStart) {
+        this.falseStart = true;
+        this.pending = [{ t: FALSE_START_PENALTY, kind: 'jump' }];
+        this.events.push({ slot: this.mySlot, ev: 'falseStart' });
       }
       return;
     }
+    const t = (now - this.goAt) / 1000;
+    // 부정 출발 벌칙 동안(저절로 출발하기 전)은 누름을 받지 않는다
+    if (this.falseStart && me.state === 'wait' && t < FALSE_START_PENALTY) return;
     // 한 프레임에 여러 번 눌러도 각각 제 걸음에 (너무 많이 쌓이면 오래된 것부터 버린다)
     if (this.pending.length >= 8) this.pending.shift();
-    this.pending.push({ t: (now - this.goAt) / 1000, kind });
+    this.pending.push({ t, kind });
+  }
+
+  /** 카운트에 보일 숫자 (3 · 2 · 1). 카운트가 아니면 0 */
+  countdown(): number {
+    const now = serverNow();
+    if (now < this.readyAt || now >= this.goAt) return 0;
+    return Math.max(1, Math.ceil((this.goAt - now) / 1000 - 1e-9));
   }
 
   // ───────────── 매 프레임 ─────────────
@@ -194,6 +211,7 @@ export class RaceGame {
           stepRunner(r, this.obs, press);
           if (mine) {
             // 배지용 집계: 생긴 걸음의 시각으로 센다
+            if (r.combo > this.maxCombo) this.maxCombo = r.combo;
             for (let i = before; i < r.events.length; i++) {
               const ev = r.events[i];
               tallyEvent(this.tally, ev, r.t);
@@ -229,11 +247,11 @@ export class RaceGame {
 
   view(slot: number): RunnerView {
     const r = this.runners[slot];
-    if (!r) return { x: 0, v: 0, state: 'wait', jumpT: 0, slideT: 0, stunT: 0, boost: false, mud: false, logX: undefined, finishMs: null };
+    if (!r) return { x: 0, v: 0, state: 'wait', jumpT: 0, slideT: 0, stunT: 0, boost: false, mud: false, combo: 0, logX: undefined, finishMs: null };
     const logO = this.obs.find((o) => o.kind === 'log');
     return {
       x: r.x, v: r.v, state: r.state, jumpT: r.jumpT, slideT: r.slideT, stunT: r.stunT, boost: r.boostT > 0, mud: r.inMud,
-      logX: logO ? r.logX[logO.id] : undefined, finishMs: r.finishMs,
+      combo: r.combo, logX: logO ? r.logX[logO.id] : undefined, finishMs: r.finishMs,
     };
   }
 
@@ -265,6 +283,11 @@ export class RaceGame {
     if (!r) return null;
     const t = this.tally;
     return missionStats({ jumps: t.jumps, slides: t.slides, boosts: t.boosts, falls: t.falls }, hazardsOf(this.obs), r.finishMs);
+  }
+
+  /** 이번 판 퍼펙트 · 헛점프 횟수와 최고 속도 단계 (결과 화면 한 줄) */
+  skill(): { perfects: number; wastes: number; maxCombo: number } {
+    return { perfects: this.tally.perfects, wastes: this.tally.wastes, maxCombo: this.maxCombo };
   }
 
   /** 내 출발 반응 (GO 부터 내가 출발한 걸음까지). 출발 전·실격이면 null */

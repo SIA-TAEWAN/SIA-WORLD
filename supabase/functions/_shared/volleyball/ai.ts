@@ -12,7 +12,7 @@
  * 사람과 똑같이 { left, right, jump } 조작만 낸다. 여기서 고르는 수가 바뀌면 verify.ts VOLLEY_RULES 를 올린다.
  */
 import {
-  AI_ERROR, AI_REACT_MAX, AI_REACT_MIN, BALL_GRAVITY, BALL_R, GROUND_Y, HIT_MIN_SPEED, NET_W, NET_X, PLAYER_MAX_X, PLAYER_MIN_X, PLAYER_R, RESTITUTION, START_X, TICK_RATE,
+  AI_ERROR, AI_REACT_MAX, AI_REACT_MIN, BALL_GRAVITY, BALL_R, BALL_VY_SCALE, GROUND_Y, HIT_MIN_SPEED, NET_W, NET_X, PLAYER_MAX_X, PLAYER_MIN_X, PLAYER_R, RESTITUTION, START_X, TICK_RATE,
   WIN_SCORE,
 } from './constants.ts';
 import { makeRng, type Rng } from './rng.ts';
@@ -56,10 +56,16 @@ export interface AiOptions {
    */
   mercyReact: number;
   mercyError: number;
+  /**
+   * 비스듬히 내려오는 공을 앞질러 서는 몫 (0~1, 규칙 판본 4). 1 이면 leadOf 만큼 다 옮겨 서서 공을 거의 다 받아 내고
+   * 경기가 너무 길어졌다 (decent 봇과 한 경기 153초). 사람처럼 절반쯤만 헤아린다
+   */
+  leadKeep: number;
 }
 export const AI_NORMAL: AiOptions = {
-  reactMin: AI_REACT_MIN, reactMax: AI_REACT_MAX, error: AI_ERROR, jumpRate: 0.5, behind: 44, safety: 8, riskRate: 0.5, jumpDyMin: 100, jumpDyMax: 170,
+  reactMin: AI_REACT_MIN, reactMax: AI_REACT_MAX, error: AI_ERROR, jumpRate: 0.5, behind: 44, safety: 8, riskRate: 0.5, jumpDyMin: 78, jumpDyMax: 110,
   lapseRate: 0.14, lapseMin: 0.08, lapseMax: 0.2, whiffRate: 0.12, refineKeep: 0.55, openWeight: 1, mercyReact: 0.3, mercyError: 4,
+  leadKeep: 0.5,
 };
 
 /** 성격: 신중형 · 공격형 · 변칙형 */
@@ -115,6 +121,11 @@ export interface Ai {
   aim: number;
   /** 앞서 고른 물러설 거리 (같은 공 되풀이 줄이기) */
   lastAim: number;
+  /**
+   * 공이 머리 높이(landX)에서 이번 자리(aim)로 실제 닿는 높이까지 더 내려오는 동안 가로로 가는 거리 (px, 규칙 판본 4).
+   * 경기장이 납작해서 공이 비스듬히 내려오므로, 머리 높이 자리만 보고 서면 공이 앞으로 빠져나간다
+   */
+  lead: number;
   /** 이번 공을 점프해서 칠 것인가 */
   willJump: boolean;
   /** 이번 공의 점프 때 어긋남 (px, 점프 높이 범위를 이만큼 옮긴다 — 0 이면 제때) */
@@ -132,6 +143,8 @@ const DEAD_ZONE = 4;
 const JUMP_DX = 56;
 /** 내다보는 시간 한도 (틱) */
 const LOOK_AHEAD = 240;
+/** 친 공이 상대 코트에 내려올 때까지 내다보는 한도 (틱). 판본 4 에서 공이 느려져 120 → 160 */
+const HIT_LOOK = 160;
 /** 물러설 거리를 고르는 간격·가장 작은 값 */
 const AIM_STEP = 8;
 const AIM_MIN = 12;
@@ -148,7 +161,7 @@ const MERCY_SAFETY = 10;
 export function makeAi(side: Side, seed: number, opts: AiOptions = AI_NORMAL): Ai {
   return {
     side, opts, rng: makeRng(seed), persona: personaOf(seed), last: null, lastTick: -1, noticeAt: -1, landX: NET_X,
-    err: 0, errTicks: 1, refineAt: -1, aim: AIM_MIN, lastAim: -1, willJump: false, jumpShift: 0, grounded: 0,
+    err: 0, errTicks: 1, refineAt: -1, aim: AIM_MIN, lastAim: -1, lead: 0, willJump: false, jumpShift: 0, grounded: 0,
   };
 }
 
@@ -161,6 +174,17 @@ function arrival(ball: Readonly<BallState>, stage: number): { b: BallState; tick
     if (stepBallOnly(b, stage)) break;
   }
   return { b, ticks: i };
+}
+
+/**
+ * 머리 높이에 온 공(arr)이 공 뒤로 aim 만큼 물러선 캐릭터에 닿는 높이(서 있다고 보고)까지 더 내려오는 동안 가로로 가는 거리.
+ * 판본 4 (경기장 높이 절반)에서 공이 납작하게 날아 머리 높이와 닿는 높이 사이를 가로로 꽤 간다.
+ */
+export function leadOf(arr: Readonly<BallState>, stage: number, aim: number): number {
+  const hitY = GROUND_Y - Math.sqrt(Math.max(0, REACH * REACH - aim * aim));
+  const b = { ...arr };
+  for (let i = 0; i < 40 && b.y < hitY; i++) if (stepBallOnly(b, stage)) break;
+  return b.x - arr.x;
 }
 
 /**
@@ -182,13 +206,13 @@ export function hitLanding(arr: Readonly<BallState>, side: Side, stage: number, 
   const px = Math.min(PLAYER_MAX_X[side], Math.max(PLAYER_MIN_X[side], arr.x - dir * d));
   const sin = Math.max(-0.95, Math.min(0.95, (arr.x - px) / REACH));
   const cos = Math.sqrt(1 - sin * sin);
-  // 캐릭터 중심 → 공 방향으로 튄다 (sim.ts 의 collidePlayer 와 같은 식)
-  const vn = arr.vx * sin - arr.vy * cos;
+  // 캐릭터 중심 → 공 방향으로 튄다 (sim.ts 의 collidePlayer 와 같은 식: 세로는 펴서 계산하고 다시 납작하게)
+  const vn = arr.vx * sin - (arr.vy / BALL_VY_SCALE) * cos;
   const out = Math.min(maxBallSpeed(stage), Math.max(HIT_MIN_SPEED * speedMult(stage), -vn * RESTITUTION));
-  const b: BallState = { x: px + sin * REACH, y: GROUND_Y - cos * REACH, vx: sin * out, vy: -cos * out };
+  const b: BallState = { x: px + sin * REACH, y: GROUND_Y - cos * REACH, vx: sin * out, vy: -cos * out * BALL_VY_SCALE };
   if (b.vx * dir <= 0) return null;
   let over = false;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < HIT_LOOK; i++) {
     if (stepBallOnly(b, stage)) return over ? b.x : null;
     if (!over) {
       if (b.vx * dir <= 0) return null; // 네트에 맞고 돌아옴
@@ -268,7 +292,7 @@ export function aiInput(ai: Ai, s: SimState): Input {
     ai.landX = arr.x + ai.err;
     ai.willJump = rng() < opts.jumpRate * tr.jump;
     // 점프 때를 놓친다: 높이 범위를 위(너무 일찍)나 아래(너무 늦게)로 옮긴다
-    ai.jumpShift = rng() < opts.whiffRate ? (rng() < 0.5 ? -1 : 1) * (35 + rng() * 25) : 0;
+    ai.jumpShift = rng() < opts.whiffRate ? (rng() < 0.5 ? -1 : 1) * (16 + rng() * 11) : 0;
     if (side === 0 ? arr.x < NET_X : arr.x > NET_X) {
       const md = mood(s, side);
       const risk = mercy ? 0 : Math.min(0.9, opts.riskRate * tr.risk * md.risk);
@@ -276,11 +300,13 @@ export function aiInput(ai: Ai, s: SimState): Input {
       ai.aim = rng() < risk ? opts.behind : chooseAim(ai, arr, s.stage, safety, s.players[side === 0 ? 1 : 0].x, mercy ? -1 : 1);
       ai.lastAim = ai.aim;
     }
+    ai.lead = leadOf(arr, s.stage, ai.aim) * opts.leadKeep;
   } else if (ai.noticeAt < 0 && ai.refineAt >= 0 && s.tick >= ai.refineAt) {
     // 공이 다가올수록 다시 본다: 처음 오차가 남은 시간에 비례해 줄어든다 (끝까지 refineKeep 은 남는다)
     const { b: arr, ticks } = arrival(b, s.stage);
     const k = opts.refineKeep + (1 - opts.refineKeep) * Math.min(1, ticks / ai.errTicks);
     ai.landX = arr.x + ai.err * k;
+    ai.lead = leadOf(arr, s.stage, ai.aim) * opts.leadKeep;
     ai.refineAt = ticks > 0 ? s.tick + REFINE_EVERY : -1;
   }
 
@@ -290,7 +316,7 @@ export function aiInput(ai: Ai, s: SimState): Input {
 
   const mine = side === 0 ? ai.landX < NET_X : ai.landX > NET_X;
   // 내 코트로 오면 공 뒤쪽에 서고, 아니면 가운데로 돌아간다
-  const target = mine ? ai.landX + (side === 0 ? -ai.aim : ai.aim) : START_X[side];
+  const target = mine ? ai.landX + ai.lead + (side === 0 ? -ai.aim : ai.aim) : START_X[side];
   const dx = target - me.x;
   if (dx < -DEAD_ZONE) input.left = true;
   else if (dx > DEAD_ZONE) input.right = true;

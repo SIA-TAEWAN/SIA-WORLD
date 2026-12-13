@@ -18,6 +18,7 @@ import { music } from './music';
 import { mis, missionWatch } from './missions';
 import { countAiPlay, missTip } from './coach';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 declare global {
   interface Window {
@@ -33,7 +34,7 @@ type Btn = 'left' | 'right' | 'jump';
 /** AI 대전: 화면을 연 뒤 이만큼 안에 서버 씨앗이 오지 않으면 기록하지 않는 경기로 시작한다 (카운트다운 3초 + 5초) */
 const SEED_WAIT_MS = 8000;
 
-/** 경기 화면: 위에서부터 점수판 160 · 경기장 840 · 조작 280 (세로 720×1280 기준) */
+/** 경기 화면: 위에서부터 점수판 160 · 경기장 420 · 조작 (남은 자리) (세로 720 기준. 경기장은 규칙 판본 4 부터 예전 840 의 절반) */
 export function showMatch(setup: MatchSetup) {
   const online = setup.mode === 'online';
   const room = online ? state.room : null;
@@ -147,7 +148,7 @@ export function showMatch(setup: MatchSetup) {
 
   // ---------- 이모티콘: 경기장 위쪽 내 자리 구석의 💬 → 말 여섯 개. 조작 버튼(아래 판)과 멀리 떨어져 있어 잘못 눌리지 않는다 ----------
   const says = [bubble($('#say0')), bubble($('#say1'))] as const;
-  /** 말풍선을 그 캐릭터 머리 위(이름표 위)에 둔다. 경기장 좌표(720×840) → % */
+  /** 말풍선을 그 캐릭터 머리 위(이름표 위)에 둔다. 경기장 좌표(COURT_W×COURT_H) → % */
   function placeSay(s: Side) {
     const v = match.playerView(s);
     const el = says[s].el;
@@ -457,7 +458,7 @@ export function showMatch(setup: MatchSetup) {
     }
   }
 
-  // ---------- Phaser: 캔버스는 화면 크기 × 기기 픽셀 배율, 장면 좌표는 720×840 ----------
+  // ---------- Phaser: 캔버스는 화면 크기 × 기기 픽셀 배율, 장면 좌표는 COURT_W×COURT_H ----------
   const size = () => {
     const w = Math.max(120, courtEl.clientWidth);
     return { w, h: Math.round((w * COURT_H) / COURT_W) };
@@ -478,6 +479,7 @@ export function showMatch(setup: MatchSetup) {
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     const data: SceneData = { match, bg: setup.bg, zoom: (w * DPR) / COURT_W, sfx: (name, opts) => sfx(name, opts), onFrame: frame };
     game.scene.add('court', CourtScene, true, data);
     let last = w;

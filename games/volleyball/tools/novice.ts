@@ -62,7 +62,8 @@ export function human(h: Human, seed: number) {
       err = (rng() * 2 - 1) * h.err0;
       stand = h.stand[0] + rng() * (h.stand[1] - h.stand[0]);
       jump = rng() < h.jumpRate;
-      jumpDy = 100 + (rng() * 2 - 1) * h.jumpJitter + 35;
+      // 규칙 판본 4 (경기장 높이 절반): 점프 높이 범위도 판본 3 (100 ± 흔들림 + 35, 창 ±35) 의 약 절반
+      jumpDy = 94 + (rng() * 2 - 1) * h.jumpJitter * 0.45;
     }
     // 내려올수록 오차가 줄어든다 (1초에 걸쳐 errEnd 까지)
     const k = seenAt < 0 ? 1 : Math.max(h.errEnd / h.err0, 1 - (s.tick - seenAt) / TICK_RATE);
@@ -82,7 +83,7 @@ export function human(h: Human, seed: number) {
     } else hold = null;
     if (dir) input[dir] = true;
     const up = me.y - b.y;
-    if (mine && jump && me.ground && b.vy > 0 && Math.abs(b.x - me.x) < 60 && up > jumpDy - 35 && up < jumpDy + 35) input.jump = true;
+    if (mine && jump && me.ground && b.vy > 0 && Math.abs(b.x - me.x) < 60 && up > jumpDy - 16 && up < jumpDy + 16) input.jump = true;
     return input;
   };
 }

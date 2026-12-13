@@ -146,6 +146,9 @@ export function startApp(opts: AppOpts) {
   let foeLeft = new Map<number, boolean>();
   /** 대장(장 마지막 판) 이 있는 칸 (-1 = 없음 · 내 편이 됨) */
   let boss = -1;
+  /** 그림에서 대장이 서 있는 칸 — 규칙의 boss 는 수를 두자마자 바뀌지만 그림(view)은 연출을 따라 늦게 바뀌므로 따로 둔다.
+   *  (boss 로 그리면 대장이 움직이기 전 · 베이기 전에 일반 요괴 그림으로 바뀌어 보였다) */
+  let viewBoss = -1;
   let mover: Mover | null = null;
   /** 칸 → 반짝임 시작 시각 · 맞는 모습 끝 시각 · 베기 / 펑 시작 시각 · 공격 자세 끝 시각 */
   const glows = new Map<number, number>();
@@ -442,6 +445,7 @@ export function startApp(opts: AppOpts) {
   function snapVisual() {
     if (!G) return;
     view = G.cells.slice();
+    viewBoss = boss;
     faces = new Map(); foeLeft = new Map();
     glows.clear(); hits.clear(); attackUntil.clear(); slashes = []; pops = [];
     mover = null; sel = -1; targets = []; hintTo = -1;
@@ -526,6 +530,7 @@ export function startApp(opts: AppOpts) {
         later(CUT * 0.6, () => {
           for (const j of ev.took) {
             view[j] = ALLY; faces.set(j, 1); glows.set(j, T0); hits.delete(j); foeLeft.delete(j);
+            if (j === viewBoss) viewBoss = -1;
             const [x, y] = center(L, j);
             pops.push({ cell: j, at: T0 });
             fx.burst('255,143,177', x, y - L.R * 0.4, 10, L.R * 2);
@@ -547,12 +552,14 @@ export function startApp(opts: AppOpts) {
       later(t1 + FOE_WAIT, () => {
         view[fm.from] = EMPTY;
         foeLeft.delete(fm.from);
+        if (fm.from === viewBoss) viewBoss = -1;
         mover = { look, from: fm.from, to: fm.to, at: T0, dur: FOE_HOP, dir: 0 };
         sfx('trafficGo', { volume: 0.6 });
       });
       later(t1 + FOE_WAIT + FOE_HOP, () => {
         mover = null;
         view[fm.to] = kind; foeLeft.set(fm.to, fx1 < fx0);
+        if (look === 'boss') viewBoss = fm.to;
         glows.set(fm.to, T0);
         if (fm.took.length) {
           for (const j of fm.took) { slashes.push({ cell: j, at: T0 }); hits.set(j, T0 + CUT * 0.6); }
@@ -575,6 +582,7 @@ export function startApp(opts: AppOpts) {
     later(t2, () => {
       if (!G) return;
       view = G.cells.slice();
+      viewBoss = boss;
       busy = false;
       hud();
       if (G.status === 'lost') onLost();
@@ -980,7 +988,7 @@ export function startApp(opts: AppOpts) {
       } else if (c === TOTEM) {
         items.push({ y: cy, draw: () => drawTotem(x, cx, cy + footY, foeS * 1.05, hit) });
       } else {
-        const look = c === WISP ? 'wisp' : i === boss ? 'boss' : 'foe';
+        const look = c === WISP ? 'wisp' : i === viewBoss ? 'boss' : 'foe';
         items.push({ y: cy, draw: () => drawFoe(x, stage, look, cx, cy + footY, foeS, T, i * 1.3, hit, 1, foeLeft.get(i) ?? false) });
       }
     });
@@ -991,7 +999,8 @@ export function startApp(opts: AppOpts) {
       const mx = x0 + (x1 - x0) * t, my = y0 + (y1 - y0) * t;
       const arc = Math.sin(t * Math.PI) * R * 0.45;
       if (m.look === 'hero') items.push({ y: my, draw: () => drawHero(x, zid, mx, my + footY - arc, heroS, m.dir, t < 0.5 ? 'walkA' : 'walkB') });
-      else items.push({ y: my, draw: () => drawFoe(x, stage, m.look as 'foe' | 'wisp' | 'boss', mx, my + footY - arc, foeS, T, 0, false, 1, x1 < x0) });
+      // 들썩임 박자는 떠난 칸 → 닿는 칸 값으로 이어 준다 (선 그림이 칸마다 i × 1.3 이라 0 으로 두면 떠날 때 · 닿을 때 높이가 툭 바뀐다)
+      else items.push({ y: my, draw: () => drawFoe(x, stage, m.look as 'foe' | 'wisp' | 'boss', mx, my + footY - arc, foeS, T, (m.from + (m.to - m.from) * t) * 1.3, false, 1, x1 < x0) });
     }
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();

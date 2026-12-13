@@ -7,6 +7,7 @@ import { music } from './music';
 import { sfx } from './sfx';
 import { DPR } from './dpr';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 /** 게임 캔버스 크기 맞추기 (게임 중에만) */
 let onResize: (() => void) | null = null;
@@ -140,6 +141,8 @@ export function launchGame(cfg: Omit<GameConfig, 'touch' | 'hudParent'>) {
         banner: false,
       });
       fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+      // 휴대폰이 백그라운드에서 지운 그림(땅 · 캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
+      guardGl(g, { onRestored: () => (g.scene.getScene('game') as unknown as { redrawAfterGl?: () => void } | null)?.redrawAfterGl?.() });
       g.scene.add('game', GameScene, true, { ...cfg, touch, hudParent: hudEl });
       game = g;
       // 창 크기가 바뀌면 캔버스도 (기기 픽셀 기준으로) 맞춘다

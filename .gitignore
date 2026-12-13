@@ -19,3 +19,6 @@ supabase/.temp/
 
 # Supabase 서울 이전 백업 (회원 데이터 포함 — 절대 커밋 금지)
 migrate-backup/
+
+# Claude Code 도우미 작업 트리 (임시)
+.claude/worktrees/

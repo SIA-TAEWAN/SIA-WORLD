@@ -1,5 +1,5 @@
 // 보스 정의. 그림은 한 장(image), 부술 수 있는 부위는 여기 적은 위치(보스 중심 기준 px)에 판정만 둔다.
-// phases: 체력 비율이 until 아래로 내려가면 다음 페이즈 (바뀔 때 화면 탄 제거).
+// phases: 체력 비율이 until 아래로 내려가면 다음 페이즈 (화면 탄 · 보스 자리는 그대로 이어진다 — 규칙 4).
 // fire.from = 'core' 이면 몸통에서, 숫자면 그 부위에서 쏜다 (부위가 부서지면 그 탄은 멈춘다 → 패턴이 약해짐).
 //
 // 그림 두 가지:
@@ -116,7 +116,7 @@ export const BOSSES: Record<string, BossDef> = {
         { pattern: 'aim3', every: 60, from: 0 }, { pattern: 'fan9', every: 90, from: 2 }, { pattern: 'rise8', every: 50, from: 1, delay: 25 },
       ] },
       { until: 0.33, move: 'sway', fire: [
-        { pattern: 'ring16', every: 60, from: 'core' }, { pattern: 'aim5', every: 50, from: 0 }, { pattern: 'aim5', every: 50, from: 2, delay: 25 },
+        { pattern: 'aimRing', every: 80, from: 'core' }, { pattern: 'aim5', every: 50, from: 0 }, { pattern: 'aim5', every: 50, from: 2, delay: 25 },
       ] },
       { until: 0, move: 'figure8', fire: [
         { pattern: 'spiral4', every: 8, from: 'core' }, { pattern: 'bigAim', every: 40, from: 1 },
@@ -138,7 +138,7 @@ export const BOSSES: Record<string, BossDef> = {
         { pattern: 'aim5', every: 70, from: 0 }, { pattern: 'aim5', every: 70, from: 1, delay: 35 }, { pattern: 'ring16', every: 120, from: 'core' },
       ] },
       { until: 0.33, move: 'still', fire: [
-        { pattern: 'spiral4', every: 8, from: 'core' }, { pattern: 'fan9', every: 60, from: 0 }, { pattern: 'fan9', every: 60, from: 1, delay: 30 },
+        { pattern: 'spin3', every: 9, from: 'core' }, { pattern: 'fan9', every: 60, from: 0 }, { pattern: 'fan9', every: 60, from: 1, delay: 30 },
       ] },
       { until: 0, move: 'figure8', fire: [
         { pattern: 'medMix', every: 30, from: 'core' }, { pattern: 'bigAim', every: 30, from: 0 }, { pattern: 'bigAim', every: 30, from: 1, delay: 15 },
@@ -160,7 +160,7 @@ export const BOSSES: Record<string, BossDef> = {
         { pattern: 'petal', every: 45, from: 'core' }, { pattern: 'aim3', every: 60, from: 0 }, { pattern: 'aim3', every: 60, from: 1, delay: 30 },
       ] },
       { until: 0.33, move: 'figure8', fire: [
-        { pattern: 'petalFan', every: 26, from: 'core' }, { pattern: 'aim5', every: 70, from: 0 }, { pattern: 'aim5', every: 70, from: 1, delay: 35 },
+        { pattern: 'twist', every: 52, from: 'core' }, { pattern: 'aim5', every: 70, from: 0 }, { pattern: 'aim5', every: 70, from: 1, delay: 35 },
       ] },
       { until: 0, move: 'sway', fire: [
         { pattern: 'petal', every: 18, from: 'core' }, { pattern: 'bigAim', every: 40, from: 0 }, { pattern: 'bigAim', every: 40, from: 1, delay: 20 },
@@ -231,7 +231,7 @@ export const BOSSES: Record<string, BossDef> = {
         { pattern: 'spiral4', every: 7, from: 'core' }, { pattern: 'bigAim', every: 36, from: 1 }, { pattern: 'bigAim', every: 36, from: 2, delay: 18 },
       ] },
       { until: 0, move: 'figure8', fire: [
-        { pattern: 'medMix', every: 26, from: 'core' }, { pattern: 'aim5', every: 40, from: 0 },
+        { pattern: 'swingFan', every: 14, from: 'core' }, { pattern: 'aim5', every: 40, from: 0 },
       ] },
     ],
   },
@@ -272,7 +272,7 @@ export const BOSSES: Record<string, BossDef> = {
         { pattern: 'bigAim', every: 40, from: 0 }, { pattern: 'aim5', every: 55, from: 1 }, { pattern: 'aim5', every: 55, from: 2, delay: 27 },
       ] },
       { until: 0.33, move: 'still', fire: [
-        { pattern: 'slowRing', every: 30, from: 'core' }, { pattern: 'fan9', every: 50, from: 1 }, { pattern: 'fan9', every: 50, from: 2, delay: 25 },
+        { pattern: 'cross4', every: 16, from: 'core' }, { pattern: 'fan9', every: 50, from: 1 }, { pattern: 'fan9', every: 50, from: 2, delay: 25 },
       ] },
       { until: 0, move: 'figure8', fire: [
         { pattern: 'spiral4', every: 6, from: 'core' }, { pattern: 'ring16', every: 45, from: 0 },

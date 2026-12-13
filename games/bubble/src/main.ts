@@ -10,6 +10,7 @@
 import './style.css';
 import Phaser from 'phaser';
 import { mountSeason } from '../../../shared/season.js';
+import { guardGl } from '../../../shared/gl-guard.js';
 import { CAT_NEED, FREE_LIFE_ROUNDS, LETTERS, REGION_CHAR, createGame, jumpToRound, type GameEvent, type GameState } from './rules.ts';
 import { CHAR_IDS, CHAR_INFO, LETTER_COLORS, REGIONS } from './assets.ts';
 import { BootScene } from './scenes/BootScene.ts';
@@ -1080,6 +1081,7 @@ async function bootGame(): Promise<void> {
     render: { antialias: true, roundPixels: false },
     scene: [BootScene, TitleScene, PlayScene],
   });
+  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   await new Promise<void>((r) => game.events.once('bubble-ready', () => r()));
 }
 

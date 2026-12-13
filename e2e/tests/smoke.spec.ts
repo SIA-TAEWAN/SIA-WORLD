@@ -59,6 +59,70 @@ async function somethingDrawn(page: Page) {
   });
 }
 
+/** visibilityState 를 테스트가 바꿀 수 있게 (페이지를 열기 전에) — glLoss 게임만 */
+async function fakeVisibility(page: Page) {
+  await page.addInitScript(() => {
+    let vis: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => vis === 'hidden' });
+    (window as unknown as { __setVis: (v: DocumentVisibilityState) => void }).__setVis = (v) => {
+      vis = v;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+}
+
+/**
+ * 휴대폰에서 오래 다른 앱에 갔다 오기 흉내 (shared/gl-guard.js): 숨김 → 지키는 2D 캔버스를 모두 비우고 WebGL 도 잃음 → 되살림 → 보임.
+ * 돌아온 뒤 비웠던 캔버스가 모두 다시 그림을 가졌는지 센다.
+ */
+async function loseAndRestore(page: Page) {
+  return page.evaluate(async () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    type Guard = { games: { renderer?: { gl?: WebGLRenderingContext; contextLost?: boolean } }[]; list: () => HTMLCanvasElement[]; stats: { snapped: number; restored: number } };
+    const w = window as unknown as { __glGuard?: Guard; __setVis: (v: string) => void };
+    const guard = w.__glGuard;
+    if (!guard) return { error: 'shared/gl-guard.js 가 연결돼 있지 않아요 (guardGl / canvas-guard.js)' };
+    const filled = (c: HTMLCanvasElement) => {
+      const t = document.createElement('canvas');
+      t.width = c.width;
+      t.height = c.height;
+      const g = t.getContext('2d')!;
+      g.drawImage(c, 0, 0);
+      const a = g.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 3; i < a.length; i += 4) if (a[i]) return true;
+      return false;
+    };
+    w.__setVis('hidden');
+    await sleep(200);
+    const wiped = guard.list().filter((c) => c.width && c.height && filled(c));
+    for (const c of wiped) {
+      const g = c.getContext('2d')!;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.restore();
+    }
+    const gl = guard.games[0]?.renderer?.gl;
+    const ext = gl?.getExtension('WEBGL_lose_context');
+    if (ext) {
+      ext.loseContext();
+      await sleep(600);
+      ext.restoreContext();
+      await sleep(400);
+    }
+    w.__setVis('visible');
+    await sleep(3200);
+    return {
+      wiped: wiped.length,
+      back: wiped.filter(filled).length,
+      webgl: !!ext,
+      glLost: !!guard.games[0]?.renderer?.contextLost,
+      stats: guard.stats,
+    };
+  });
+}
+
 test('모든 게임 패키지가 스모크 테스트 목록(games.ts)에 있다', () => {
   // games/<g>/package.json 이 있는 폴더 = 배포되는 게임. 맞고·카지노는 games/ 패키지 하나라 matgo · casino 로 본다
   const pkgs = fs.readdirSync(path.join(REPO, 'games')).filter((d) => fs.existsSync(path.join(REPO, 'games', d, 'package.json')));
@@ -86,6 +150,7 @@ for (const g of GAMES) {
     else test.skip(!built(g.dir), `${g.dir} 가 빌드돼 있지 않아요`);
     if (g.landscape) await page.setViewportSize({ width: 915, height: 412 });
     const seen = await watch(page);
+    if (g.glLoss) await fakeVisibility(page);
     await page.goto(`/games/${g.dir}/${g.query ?? '?local=1'}`);
     await page.waitForLoadState('load');
     await page.waitForTimeout(g.settle ?? 2500);
@@ -103,6 +168,15 @@ for (const g of GAMES) {
       await page.waitForTimeout(g.play ?? 3000);
       await info.attach('시작한 뒤', { body: await page.screenshot(), contentType: 'image/png' });
       expect(seen.errors, '잡히지 않은 오류 (시작한 뒤)').toEqual([]);
+    }
+    if (g.glLoss) {
+      const r = await loseAndRestore(page);
+      await info.attach('그림을 잃었다 돌아온 뒤', { body: await page.screenshot(), contentType: 'image/png' });
+      expect(r.error, 'gl-guard').toBeUndefined();
+      expect(r.wiped, '지키는 캔버스가 없어요').toBeGreaterThan(0);
+      expect(r.back, `비웠던 캔버스 ${r.wiped}장 중 되살아난 것`).toBe(r.wiped);
+      expect(r.glLost, 'WebGL 이 되살아나지 않았어요').toBe(false);
+      expect(seen.errors, '잡히지 않은 오류 (그림을 잃었다 돌아온 뒤)').toEqual([]);
     }
     expect(seen.broken, '실패한 사이트 파일 요청').toEqual([]);
   });

@@ -1,10 +1,10 @@
 // 시아의탑 데이터 (예전 src/data/enemies.json — 서버 tower-finish 도 같은 값을 읽도록 TS 로)
 export default {
-  "_note": "hp = hp × 그 레벨 캐릭터 공격력, atk = atk × 적 기준 공격력(growth.enemyRef), exp = 그 레벨 필요 경험치의 % (일반 적은 × killExp — 한 층 적 수가 늘어 한 마리 몫을 줄인다), coins = 1구역 엽전(구역마다 ×1.5, 일반 적은 × killCoins). 일반 적의 atk 는 × packAtk (여럿이 한꺼번에 덤빈다 — 11-30 무리 3번 → 2번·크기 ×1.5 에 맞춰 0.65 → 0.5)",
+  "_note": "hp = hp × 그 레벨 캐릭터 공격력, atk = atk × 적 기준 공격력(growth.enemyRef), exp = 그 레벨 필요 경험치의 % (일반 적은 × killExp — 한 층 적 수가 늘어 한 마리 몫을 줄인다), coins = 1구역 엽전(구역마다 ×1.5, 일반 적은 × killCoins). 일반 적의 atk 는 × packAtk (여럿이 한꺼번에 덤빈다 — 11-30 무리 3번 → 2번·크기 ×1.5 에 맞춰 0.65 → 0.5). bossHp = 보스(boss: true) 체력 배수 — 12-10 0.75, 12-13 절반 0.375 (정예는 그대로)",
   "killExp": 0.24,
   "killCoins": 0.18,
   "packAtk": 0.5,
-  "bossHp": 0.75,
+  "bossHp": 0.375,
   "enemies": [
     {"id": "slime", "name": "진흙 슬라임", "ai": "chase", "size": 16, "r": 6, "hp": 4, "atk": 0.9, "def": 0, "speed": 24, "exp": 10, "coins": [3,5], "minFloor": 1, "weight": 3, "contact": true, "cd": 1, "status": {"kind": "slow", "dur": 2.5, "power": 0.5}},
     {"id": "bat", "name": "동굴 박쥐", "ai": "bat", "size": 16, "r": 5, "hp": 3.2, "atk": 0.8, "def": 0, "speed": 46, "exp": 9, "coins": [2,5], "minFloor": 1, "weight": 2, "contact": true, "cd": 1, "fly": true},

@@ -284,10 +284,11 @@ function fakeApi(over: Partial<Api> = {}): Api & { calls: string[] } {
 
 describe('출발 반응 (RaceGame)', () => {
   const day = '2026-11-23';
+  // 나 혼자 (AI 가 빨라져(24.5~31초) 1등 도착 뒤 15초에 끝나기 전에, 누르지 않고 넘어지며 달리는 내가 도착하게)
   const open = (round: number) => {
     const go = clock.now + 2000;
     const race = new RaceGame(fakeApi(), {
-      key: 'dailyabcd2345', round, seed: dailyTrackSeed(day), readyAt: go - 1800, goAt: go, day, roster: soloRoster(me, 'tiger', 3),
+      key: 'dailyabcd2345', round, seed: dailyTrackSeed(day), readyAt: go - 1800, goAt: go, day, roster: soloRoster(me, 'tiger', 3).slice(0, 1),
     });
     return { race, go };
   };
@@ -343,7 +344,7 @@ describe('출발 반응 (RaceGame)', () => {
     expect(replayGhost(g, dailyTrack(day)).finishMs).toBe(ms);
   });
 
-  it('실격하면 반응이 없다', () => {
+  it('부정 출발하면 반응은 벌칙 0.5초 (저절로 출발한 걸음)', () => {
     const { race, go } = open(12);
     clock.now = go - 500;
     race.update();
@@ -351,9 +352,9 @@ describe('출발 반응 (RaceGame)', () => {
     clock.now = go + 400;
     race.update();
     race.press('jump');
-    clock.now = go + 500;
+    clock.now = go + 600;
     race.update();
-    expect(race.reaction()).toBeNull();
+    expect(race.reaction()!.ms).toBe(500);
   });
 });
 

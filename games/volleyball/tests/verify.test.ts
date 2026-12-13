@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { GROUND_Y } from '../src/game/constants';
 import { createState } from '../src/game/sim';
 import { play } from './play';
 import { decide } from '../../../supabase/functions/_shared/volleyball/finish.ts';
-import { MAX_ROWS, REST_H, VerifyError, checkMoves, replayMatch } from '../../../supabase/functions/_shared/volleyball/verify.ts';
+import { MAX_ROWS, REST_H, RISE_MAX, VerifyError, checkMoves, replayMatch } from '../../../supabase/functions/_shared/volleyball/verify.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const reject = (f: () => unknown, why?: string) => {
@@ -80,7 +81,7 @@ describe('서버의 다시 돌려 보기: 지어낸 기록은 받지 않는다',
     h.pk[Math.floor(h.pk.length / 2)][2] += 64 * 30;
     reject(() => replayMatch(seed, h, clone(base.guestPart)), 'packet mismatch');
     const h2 = clone(base.hostPart);
-    h2.pk.push([999_999, 10, 400 * 64, 740 * 64, 0, 0, 0]);
+    h2.pk.push([999_999, 10, 400 * 64, GROUND_Y * 64, 0, 0, 0]);
     h2.sw.push(h2.end - 1, 999_999);
     reject(() => replayMatch(seed, h2, clone(base.guestPart)));
   });
@@ -122,20 +123,25 @@ describe('서버의 다시 돌려 보기: 지어낸 기록은 받지 않는다',
   it('상대가 공중에 떠 있기 · 너무 높이 뜨는 패킷을 보냈으면 받지 않는다 (방장이 그대로 썼어도)', () => {
     const mid = Math.floor(base.guestPart.pk.length / 2);
     const air = tamper((r, i) => {
-      if (i >= mid && i < mid + 40) r[3] = (740 - 100) * 64;
+      if (i >= mid && i < mid + 40) r[3] = (GROUND_Y - 55) * 64;
     });
     reject(() => replayMatch(seed, air.h, air.g), 'bad move');
     const high = tamper((r, i) => {
-      if (i === mid) r[3] = (740 - 180) * 64;
+      if (i === mid) r[3] = (GROUND_Y - RISE_MAX - 10) * 64;
     });
     reject(() => replayMatch(seed, high.h, high.g), 'bad move');
   });
 
   it('바닥에 떨어진 공 위에 올라서 가만히 있는 것(땅에서 공 지름 안)은 떠 있기가 아니다', () => {
-    const rows = Array.from({ length: 80 }, (_, i) => [i + 1, i * 2, 535 * 64, (740 - 21) * 64, 0, 0, 0]);
+    const rows = Array.from({ length: 80 }, (_, i) => [i + 1, i * 2, 535 * 64, (GROUND_Y - 21) * 64, 0, 0, 0]);
     expect(() => checkMoves(rows as never)).not.toThrow();
-    const hover = rows.map((r) => [...r.slice(0, 3), (740 - REST_H - 4) * 64, ...r.slice(4)]);
+    const hover = rows.map((r) => [...r.slice(0, 3), (GROUND_Y - REST_H - 4) * 64, ...r.slice(4)]);
     expect(() => checkMoves(hover as never)).toThrow('bad move');
+    // REST_H 바로 아래(47px)에 오래 떠 있기도 거절, 득점 뒤 멈춘 동안 공 위(40px)에 서 있기는 괜찮다
+    const low = rows.map((r) => [...r.slice(0, 3), (GROUND_Y - REST_H + 1) * 64, ...r.slice(4)]);
+    expect(() => checkMoves(low as never)).toThrow('bad move');
+    const onBall = rows.slice(0, 45).map((r) => [...r.slice(0, 3), (GROUND_Y - 40) * 64, ...r.slice(4)]);
+    expect(() => checkMoves(onBall as never)).not.toThrow();
   });
 
   it('상대가 받은 스냅샷이 너무 적으면(끝 무렵이 없음) 받지 않는다', () => {

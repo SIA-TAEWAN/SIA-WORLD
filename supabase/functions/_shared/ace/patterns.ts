@@ -85,6 +85,28 @@ export const PATTERNS = {
   serpent: (sim: Sim, x: number, y: number, t: number) => spiral(sim, x, y, 3.6, 2, t, 0.23),
   /** 게 집게: 아래로 넓게 퍼지는 7-way */
   clawFan: (sim: Sim, x: number, y: number) => nway(sim, x, y, 3.8, 7, 1.3, PI / 2),
+
+  // ---- 2026-12-13 패턴 늘림 (규칙 4) — 잡몹이 모두 조준 1발만 쏘던 것을 섞는다. 탄 수는 비슷하게 (fireEvery 를 탄 수만큼 늘려 쓴다) ----
+  /** 소형기: 기체 쪽으로 빠르기가 다른 2발 (한 줄로 날아온다) */
+  aimLine: (sim: Sim, x: number, y: number) => { aimed(sim, x, y, 3.6); aimed(sim, x, y, 4.6); },
+  /** 소형기: 곧장 아래로 살짝 벌어진 2발 (조준하지 않는다 — 옆으로 비키면 된다) */
+  down2: (sim: Sim, x: number, y: number) => nway(sim, x, y, 4, 2, 0.32, PI / 2),
+  /** 중형기: 도는 3팔 나선 */
+  spin3: (sim: Sim, x: number, y: number, t: number) => spiral(sim, x, y, 3.2, 3, t, 0.21),
+  /** 중형기: 아래로 5-way, 가운데가 좌우로 흔들린다 */
+  swingFan: (sim: Sim, x: number, y: number, t: number) => nway(sim, x, y, 3.8, 5, 0.9, PI / 2 + sin(t / 45) * 0.7),
+  /** 중형기: 큰 탄 십자 4발이 조금씩 돌고, 사이에 조준 1발 */
+  cross4: (sim: Sim, x: number, y: number, t: number) => { ring(sim, x, y, 3.4, 4, t * 0.035, true); aimed(sim, x, y, 4.4); },
+  /** 중형기: 원형 8발 + 조준 3-way (번갈아 반 칸 비켜) */
+  aimRing: (sim: Sim, x: number, y: number, t: number) => {
+    ring(sim, x, y, 3, 8, (Math.floor(t / 60) % 2) * (PI / 8));
+    nway(sim, x, y, 4.4, 3, 0.36);
+  },
+  /** 중형기 · 보스: 좌우로 휘어 도는 원형 6발 두 겹 (한 겹은 시계, 한 겹은 반시계) */
+  twist: (sim: Sim, x: number, y: number, t: number) => {
+    ring(sim, x, y, 2.9, 6, t * 0.04, false, 0.01);
+    ring(sim, x, y, 2.9, 6, t * 0.04 + PI / 6, false, -0.01);
+  },
 } satisfies Record<string, (sim: Sim, x: number, y: number, t: number) => void>;
 
 export type PatternName = keyof typeof PATTERNS;

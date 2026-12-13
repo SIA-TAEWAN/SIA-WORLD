@@ -56,6 +56,7 @@ import { shrinkOverflow } from './fit';
 import { COLOR, css } from '../theme';
 import { pickResume, startedRun, type Saved } from './resume';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 import { createMissionWatch, missionView, rowText, type MissionRow, type MissionView } from '../../../../supabase/functions/_shared/missions.ts';
 import { MISSIONS, createCounter, emptyRunStats, since, type MissionStats } from '../../../../supabase/functions/_shared/card/missions.ts';
 import { countRun } from '../../../../supabase/functions/_shared/card/verify.ts';
@@ -1301,6 +1302,7 @@ function showBattle() {
     audio: { noAudio: true },
   });
   fixStaleTouches(ctx.game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  guardGl(ctx.game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   ctx.game.scene.add('battle', BattleScene, true, { hooks });
   if (LOCAL_MODE) {
     const w = window as unknown as { __cardGame?: Phaser.Game; __cardRun?: () => RunState | null; __cardFit?: () => string[] };

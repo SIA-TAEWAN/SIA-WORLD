@@ -179,21 +179,33 @@ describe('혼자 판 진행 (RaceGame: 나 + AI)', () => {
   const start = (go = clock.now + 3000) => ({
     key: 'dailyabcd2345', round: 1, seed: dailyTrackSeed('2026-11-23'), readyAt: go - 1800, goAt: go, day: '2026-11-23', roster: soloRoster(me, 'tiger', 11),
   });
-  it('GO 전에 누르면 실격하고 1.5초 뒤 끝난다 (AI 는 실격 없음)', () => {
+  it('카운트 중에 누르면 부정 출발: 실격 없이 출발! 뒤 0.5초 걸음(60)에 저절로 출발하고, 그 사이 누름은 무시', () => {
     const race = new RaceGame(fakeApi(), start());
     clock.now = race.readyAt + 100;
+    expect(race.countdown()).toBe(2); // readyAt 이 GO 1.8초 전 → '2'
     race.press();
     race.update();
-    expect(race.view(0).state).toBe('foul');
-    expect(race.events.some((e) => e.ev === 'foul')).toBe(true);
-    clock.now = race.readyAt + 1400;
+    expect(race.falseStart).toBe(true);
+    expect(race.events.some((e) => e.ev === 'falseStart')).toBe(true);
+    expect(race.view(0).state).toBe('wait');
+    // 벌칙 동안 누름은 받지 않는다
+    clock.now = race.goAt + 100;
+    race.press();
     race.update();
+    expect(race.view(0).state).toBe('wait');
+    clock.now = race.goAt + 520;
+    race.update();
+    expect(race.view(0).state).toBe('run');
+    expect(race.reaction()!.ms).toBe(500);
     expect(race.results).toBeNull();
-    clock.now = race.readyAt + 1700;
-    race.update();
-    expect(race.results).not.toBeNull();
-    expect(race.results!.find((r) => r.slot === 0)!.status).toBe('foul');
-    expect(race.results!.filter((r) => r.status !== 'foul')).toHaveLength(3);
+  });
+  it('카운트 숫자: GO 3초 전부터 3 · 2 · 1, 그 밖은 0', () => {
+    const go = 4_000_000;
+    const race = new RaceGame(fakeApi(), { ...start(go), readyAt: go - 3000 });
+    for (const [dt, n] of [[-3001, 0], [-3000, 3], [-2001, 3], [-2000, 2], [-1000, 1], [-1, 1], [0, 0]] as const) {
+      clock.now = go + dt;
+      expect(race.countdown(), `${dt}`).toBe(n);
+    }
   });
   it('화면이 가려졌다 돌아와도 고정 걸음으로 따라잡는다: 한꺼번에 돌린 것과 조금씩 돌린 것이 같다', () => {
     const a = new RaceGame(fakeApi(), start(2_000_000));

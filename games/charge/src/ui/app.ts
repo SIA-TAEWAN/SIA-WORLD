@@ -32,6 +32,7 @@ import { DEV_ALL, DEV_CAT_READY, DEV_OWNED, LOCAL_MODE } from '../net/local';
 import { buyCharacter, loadDaily, loadOwnedCharacters, loadSound, openWorldRanking, worldHome, type SoundModule, type WorldUser } from '../net/world';
 import { TABLE } from '../theme';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 import { missionStats } from '../../../../supabase/functions/_shared/charge/missions.ts';
 import { keepMissions, missionWatch, mountHomeMissions, resultMissionsHtml, setMissionFetcher } from './missions';
 
@@ -905,6 +906,7 @@ export async function startGame(stage: StageDef, endless: boolean) {
   });
   game = g;
   fixStaleTouches(g); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  guardGl(g); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   const finish = async (s: RunState) => {
     if (sent) return null;
     sent = true;

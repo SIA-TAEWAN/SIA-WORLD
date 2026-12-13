@@ -63,7 +63,8 @@ export const DIFFICULTY: Record<Difficulty, { bulletSpeed: number; fireMul: numb
 };
 
 export type EnemyKind = 'small' | 'medium' | 'carrier' | 'ground';
-export type PathName = 'dive' | 'swoopL' | 'swoopR' | 'hover' | 'cross' | 'ground' | 'rise' | 'popup';
+/** sine = 좌우로 물결치며 내려옴 · arc = 화면 옆에서 들어와 반원을 그리고 같은 쪽으로 나감 · pause = 내려오다 멈칫(쏘고) 빠르게 빠짐 (규칙 4) */
+export type PathName = 'dive' | 'swoopL' | 'swoopR' | 'hover' | 'cross' | 'ground' | 'rise' | 'popup' | 'sine' | 'arc' | 'pause';
 export type ItemKind = 'P' | 'B' | 'C';
 
 export interface Input {
@@ -101,6 +102,8 @@ export interface Boss {
   hp: number; maxHp: number;
   phase: number;
   t: number;
+  /** 움직임 시간 (스텝). 페이즈가 바뀌어도 0 으로 돌아가지 않는다 — 보스가 처음 자리로 튀지 않게 (규칙 4) */
+  mt: number;
   /** 남은 시간 (스텝) */
   left: number;
   state: 'enter' | 'fight' | 'flee' | 'down';
@@ -170,6 +173,11 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** arc 경로: 스텝마다 도는 각도 · 속도 · 반원을 다 도는 스텝 (dmath 로 한 번만 계산 — 어느 엔진에서도 같다) */
+const ARC_TURN = 0.022, ARC_V = 5;
+const ARC_C = cos(ARC_TURN), ARC_S = sin(ARC_TURN);
+const ARC_STEPS = Math.round(PI / ARC_TURN);
 
 const ENEMY_BASE: Record<EnemyKind, { hp: number; r: number }> = {
   small: { hp: 3, r: 30 },
@@ -409,9 +417,14 @@ export class Sim {
       const n = w.count ?? 1;
       if (w.kind === 'small' && n > 1) this.groupLeft.set(g, { left: n, broken: false });
       for (let i = 0; i < n; i++) {
-        const dx = (w.dx ?? 0) * i, delay = (w.gap ?? 0) * i;
-        const y = w.path === 'rise' ? (w.y ?? 0.3) * H + delay * 4 : -40 - delay * 6;
-        if (!this.spawnEnemy(w.kind, w.path, w.x * W + dx, y, g, w.drop ?? null, w.fire ?? null, w.fireEvery ?? 0, w.hp)) this.lostSpawn(g);
+        // v = V자 편대: x 가 가운데, 양 날개는 dx 만큼 벌어지고 gap 만큼 늦게 (규칙 4)
+        const mid = (n - 1) / 2, k = w.v ? Math.abs(i - mid) : i;
+        const dx = w.v ? (w.dx ?? 70) * (i - mid) : (w.dx ?? 0) * i, delay = (w.gap ?? 0) * k;
+        const y = w.path === 'rise' ? (w.y ?? 0.3) * H + delay * 4 : w.path === 'arc' ? (w.y ?? 0.12) * H : -40 - delay * 6;
+        const e = this.spawnEnemy(w.kind, w.path, w.x * W + dx, y, g, w.drop ?? null, w.fire ?? null, w.fireEvery ?? 0, w.hp);
+        if (!e) this.lostSpawn(g);
+        // 옆에서 들어오는 편대는 같은 자리에서 차례로 (뒤 기체는 그만큼 늦게 출발)
+        else if (w.path === 'arc') e.t = -Math.round(delay * 1.2);
       }
     }
     if (this.waveIdx < sc.waves.length || t < sc.length * 60) return;
@@ -452,10 +465,19 @@ export class Sim {
     const r = this.rand(), x = 0.15 + this.rand() * 0.7, hp = 1 + min * 0.15, fe = Math.max(50, Math.round(150 - min * 12));
     const g = ++this.groupSeq;
     if (r < 0.5) {
-      const path = (['dive', 'swoopL', 'swoopR'] as const)[Math.floor(this.rand() * 3)], n = 5 + Math.floor(this.rand() * 3);
+      // 규칙 4: 경로 6가지 · 소형기 탄 3가지 (2발 패턴은 간격을 늘려 탄 수는 비슷하게)
+      const path = (['dive', 'swoopL', 'swoopR', 'sine', 'arc', 'pause'] as const)[Math.floor(this.rand() * 6)], n = 5 + Math.floor(this.rand() * 3);
+      const sf = (['aim1', 'aimLine', 'down2'] as const)[Math.floor(this.rand() * 3)], sfe = sf === 'aim1' ? fe : Math.round(fe * 1.6);
       this.groupLeft.set(g, { left: n, broken: false });
-      for (let i = 0; i < n; i++) if (!this.spawnEnemy('small', path, x * W, -40 - i * 60, g, null, t > 1800 ? 'aim1' : null, fe, hp)) this.lostSpawn(g);
-    } else if (r < 0.72) this.spawnEnemy('medium', 'hover', x * W, -40, 0, null, (['aim3', 'ring16', 'petal', 'aim5'] as const)[Math.floor(this.rand() * 4)], Math.round(fe * 0.6), hp);
+      for (let i = 0; i < n; i++) {
+        const e = this.spawnEnemy('small', path, x * W, path === 'arc' ? 0.1 * H + Math.floor(this.rand() * 3) * 60 : -40 - i * 60, g, null, t > 1800 ? sf : null, sfe, hp);
+        if (!e) this.lostSpawn(g);
+        else if (path === 'arc') e.t = -i * 14;
+      }
+    } else if (r < 0.72) {
+      const pat = (['aim3', 'ring16', 'petal', 'aim5', 'spin3', 'swingFan', 'cross4', 'aimRing', 'twist'] as const)[Math.floor(this.rand() * 9)];
+      this.spawnEnemy('medium', 'hover', x * W, -40, 0, null, pat, Math.round(fe * (pat === 'spin3' ? 0.08 : 0.6)), hp);
+    }
     else if (r < 0.9) this.spawnEnemy('ground', 'ground', x * W, -60, 0, null, 'aim3', fe, hp);
     else this.spawnEnemy('carrier', 'cross', this.rand() < 0.5 ? 0 : W, 0, 0, this.rand() < 0.5 ? 'B' : 'P');
   }
@@ -812,12 +834,15 @@ export class Sim {
       group, drop, fire, fireEvery: every, fireAt: every ? 40 + Math.floor(this.rand() * every) : 0,
     });
     if (path === 'cross') { e.y = 160 + this.rand() * 200; e.x = x < W / 2 ? -50 : W + 50; e.y0 = e.y; e.x0 = e.x; }
+    if (path === 'arc') { const d = x < W / 2 ? 1 : -1; e.x = e.x0 = d > 0 ? -40 : W + 40; e.vx = d * ARC_V; e.vy = 0.8; }
     if (path === 'ground' || path === 'popup') e.y = -60;
     return e;
   }
 
   /** 물·안개 속에서 솟는 중이라 아직 맞지도 않고 부딪히지도 않는 적 */
   hidden(e: Enemy) {
+    // 옆에서 들어오는 편대의 뒤 기체: 출발 전 (화면 밖에서 기다림)
+    if (e.path === 'arc') return e.t <= 0;
     if (e.path === 'rise') return e.t < 36 || e.t > 330;
     // 10 폐허 성곽: 벽 뒤에 숨었다가 잠깐 나와 쏜다
     if (e.path === 'popup') return e.t % 200 < 90;
@@ -862,8 +887,28 @@ export class Sim {
           e.vx = sin(t / 40) * 0.8; e.vy = SCROLL * 0.4;
           if (t > 366) e.alive = false;
           break;
+        case 'sine': {
+          // 좌우로 물결치며 내려온다
+          const nx = e.x0 + sin(t / 32) * 80;
+          e.vx = nx - e.x; e.vy = 3.4;
+          break;
+        }
+        case 'arc': {
+          // 옆에서 들어와 반원을 그리고 들어온 쪽으로 나간다 (출발 전에는 제자리)
+          if (t <= 0) break;
+          if (t <= ARC_STEPS) {
+            const sg = e.x0 < W / 2 ? 1 : -1, vx = e.vx;
+            e.vx = vx * ARC_C - e.vy * ARC_S * sg;
+            e.vy = vx * ARC_S * sg + e.vy * ARC_C;
+          }
+          break;
+        }
+        case 'pause':
+          // 내려오다 멈칫 (그동안 쏜다) → 아래로 빠르게 빠진다
+          e.vx = 0; e.vy = t < 50 ? 5 : t < 130 ? 0.3 : Math.min(7, 0.3 + (t - 130) * 0.15);
+          break;
       }
-      e.x += e.vx; e.y += e.vy;
+      if (e.path !== 'arc' || t > 0) { e.x += e.vx; e.y += e.vy; }
       if (e.fire && e.y > 0 && e.y < H * 0.7 && t >= e.fireAt && !this.hidden(e)) {
         e.fireAt = t + e.fireEvery;
         PATTERNS[e.fire](this, e.x, e.y + e.r * 0.5, t);
@@ -908,7 +953,7 @@ export class Sim {
     if (!def) return;
     const hp = def.hp;
     this.boss = {
-      def, x: W / 2, y: -def.width * 0.45, hp, maxHp: hp, phase: 0, t: 0, left: def.time * 60, state: 'enter', flash: 0,
+      def, x: W / 2, y: -def.width * 0.45, hp, maxHp: hp, phase: 0, t: 0, mt: 0, left: def.time * 60, state: 'enter', flash: 0,
       parts: def.parts.map(p => ({ x: p.x, y: p.y, r: p.r, hp: p.hp, maxHp: p.hp, alive: true, flash: 0 })),
     };
     this.events.push({ t: 'bossIn', name: def.name, mid: def.kind === 'mid' });
@@ -941,11 +986,16 @@ export class Sim {
       return;
     }
     const ph = def.phases[b.phase];
+    // 움직임은 페이즈와 상관없이 이어지는 시간(mt)으로, 목표 자리로 부드럽게 따라간다.
+    // (전에는 페이즈마다 t 를 0 으로 되돌려 쓰다 보니 바뀌는 순간 보스가 가운데 · 처음 높이로 순간이동했다)
+    b.mt++;
+    let tx = b.x, ty = b.y;
     switch (ph.move) {
-      case 'sway': b.x = W / 2 + sin(b.t / 90) * 110; break;
-      case 'figure8': b.x = W / 2 + sin(b.t / 70) * 130; b.y = def.restY + sin(b.t / 35) * 40; break;
+      case 'sway': tx = W / 2 + sin(b.mt / 90) * 110; ty = def.restY; break;
+      case 'figure8': tx = W / 2 + sin(b.mt / 70) * 130; ty = def.restY + sin(b.mt / 35) * 40; break;
       case 'still': break;
     }
+    b.x += (tx - b.x) * 0.08; b.y += (ty - b.y) * 0.08;
     for (const f of ph.fire) {
       if ((b.t + Math.round((f.delay ?? 0) * DIFFICULTY[this.opt.difficulty].fireMul)) % this.fireEvery(f.every) !== 0) continue;
       let x = b.x + def.core.x, y = b.y + def.core.y;
@@ -967,7 +1017,7 @@ export class Sim {
     if (b.hp <= 0) {
       b.hp = 0;
       b.state = 'down';
-      this.clearBullets();
+      // 쓰러져도 이미 쏜 탄은 그대로 날아간다 (규칙 4 — 전에는 여기서 화면의 탄을 모두 지웠다)
       const mid = b.def.kind === 'mid';
       if (!mid) this.bossKills++;
       const score = mid ? MID_SCORE : BOSS_SCORE_PER_STAGE * (this.mode === 'rush' ? this.rushIdx : this.opt.stage);
@@ -1015,11 +1065,11 @@ export class Sim {
     if (!mid) this.startClear();
   }
 
-  /** 정산까지 2.5초: 남은 금화를 줍는 동안 맞지 않게 무적 · 남은 탄 · 번개 · 적을 치운다 */
+  /** 정산까지 2.5초: 남은 금화를 줍는 동안 맞지 않게 무적 · 번개 · 적을 치운다.
+   *  남은 탄은 지우지 않고 날아가게 둔다 (규칙 4 — 보스가 쓰러져도 쏜 탄은 남는다. 무적이 정산보다 길어 맞지는 않는다) */
   private startClear() {
     this.clearAt = this.frame + 150;
     this.iframes = Math.max(this.iframes, 160);
-    this.clearBullets();
     for (const bo of this.bolts) bo.alive = false;
     for (const e of this.en) if (e.alive) { e.alive = false; this.groupLeft.delete(e.group); }
   }

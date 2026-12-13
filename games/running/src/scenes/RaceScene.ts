@@ -150,6 +150,7 @@ export class RaceScene extends Phaser.Scene {
   }
 
   create() {
+    this.pillNow = null;
     const { W, H } = this;
     const chars = this.race.roster.map((r) => r.char);
     ensureArt(this, chars);
@@ -771,6 +772,36 @@ export class RaceScene extends Phaser.Scene {
       case 'mud':
         say('mud');
         if (vis) for (let i = 0; i < 4; i++) this.puff('splash', a.spr.x, gy - 4, a.row, 0.5, (Math.random() - 0.5) * 160, -80 - Math.random() * 80, 420);
+        if (mine) this.pill(a, '진흙! 속도 ↓', COLOR.white, COLOR.inkSoft);
+        break;
+      case 'perfect': {
+        // 퍼펙트: 반짝이 + 머리 위 '퍼펙트! ⚡3단' (속도 단계가 오를수록 소리가 높아진다)
+        const combo = this.race.view(e.slot).combo;
+        if (mine) {
+          this.sfx('blockCombo', { rate: 0.9 + combo * 0.06 });
+          this.pill(a, `퍼펙트! ⚡${combo}단`, COLOR.primary, COLOR.ink);
+        }
+        if (vis) {
+          const cols = [COLOR.primary, COLOR.white, COLOR.win];
+          for (let i = 0; i < (mine ? 8 : 4); i++) {
+            const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+            const sp = 70 + Math.random() * 110;
+            this.puff('confetti', a.spr.x, gy - a.standH * 0.5, a.row, 0.08, Math.cos(ang) * sp, Math.sin(ang) * sp, 420, cols[i % cols.length]);
+          }
+        }
+        break;
+      }
+      case 'waste':
+        if (mine) {
+          this.sfx('swipeNope', { volume: 0.6 });
+          this.pill(a, '헛점프 · 속도 ↓', COLOR.white, COLOR.inkSoft);
+        }
+        break;
+      case 'falseStart':
+        if (mine) {
+          this.sfx('raceFoul');
+          this.cameras.main.shake(120, 0.005);
+        }
         break;
       case 'hurdle':
         say('hurdleHit');
@@ -811,8 +842,20 @@ export class RaceScene extends Phaser.Scene {
       LATE: { bg: COLOR.white, fg: COLOR.inkSoft },
     };
     const { bg, fg } = look[r.grade];
+    this.pill(a, reactionPop(r), bg, fg);
+  }
+
+  /** 지금 떠 있는 머리 위 알약 (새 것이 오면 바로 치운다 — 퍼펙트가 이어질 때 겹치지 않게) */
+  private pillNow: Phaser.GameObjects.Container | null = null;
+
+  /** 내 머리 위에 짧은 알약 글 (0.8초): 반응 · 퍼펙트 · 헛점프 · 진흙 */
+  private pill(a: Actor, text: string, bg: number, fg: number) {
+    if (this.pillNow?.scene) {
+      this.tweens.killTweensOf(this.pillNow);
+      this.pillNow.destroy();
+    }
     const fs = Math.max(12, Math.min(16, Math.round(this.laneH * 0.17)));
-    const t = this.text(0, 0, reactionPop(r), fs, fg);
+    const t = this.text(0, 0, text, fs, fg);
     const w = t.width + 16;
     const h = fs + 8;
     const g = this.add.graphics();
@@ -821,6 +864,10 @@ export class RaceScene extends Phaser.Scene {
     const x = Phaser.Math.Clamp(a.label.x, w / 2 + 4, this.W - w / 2 - 4);
     const y = Math.max(h / 2 + 2, a.label.y - h - 4);
     const pop = this.add.container(x, y, [g, t]).setDepth(130).setScale(0.6);
+    this.pillNow = pop;
+    pop.once('destroy', () => {
+      if (this.pillNow === pop) this.pillNow = null;
+    });
     this.tweens.add({ targets: pop, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: pop, y: y - 8, alpha: 0, delay: 620, duration: 180, onComplete: () => pop.destroy() });
   }

@@ -203,7 +203,23 @@ const goTime = (await one(`select ((go_at at time zone 'Asia/Seoul')::time >= ti
 if (goTime) ok((await finish(a, 'dailyaaaa0001', r3.round, 'rat', prevTrack, prev)).error?.includes('bad day') === true, '어제 트랙 (자정 10분 뒤 GO)');
 ok((await svc(FIN, [a, 'roomabcd', r3.round, today, 'rat', slow.ms, JSON.stringify(slow.presses), RACE_RULES])).error?.includes('not daily') === true, '오늘의 도전 방이 아님');
 ok((await svc(FIN, [a, 'dailyaaaa0001', r3.round, today, 'rat', slow.ms, JSON.stringify(slow.presses), RACE_RULES + 1])).error?.includes('old rules') === true, '규칙 판본');
-ok((await svc(FIN, [a, 'dailyaaaa0001', r3.round, today, 'rat', 26000, JSON.stringify(slow.presses), RACE_RULES])).error?.includes('bad time') === true, '27초 미만');
+ok((await svc(FIN, [a, 'dailyaaaa0001', r3.round, today, 'rat', 21000, JSON.stringify(slow.presses), RACE_RULES])).error?.includes('bad time') === true, '22초 미만');
+
+// ---- 규칙 2 (20261213004849_race_skill.sql): 카운트 3초 · 고스트 규칙 판본 ----
+gh = await one('select ghost from public.race_ghosts where user_id = $1', [a]);
+ok(Number(gh?.ghost.rules) === RACE_RULES, `고스트에 규칙 판본 ${JSON.stringify(gh?.ghost.rules)}`);
+// a 의 고스트를 옛 규칙(판본 없음)으로 돌려 놓으면: race_ghost_top 이 내놓지 않고, 느린 판이어도 새 규칙 고스트로 바꾼다
+await db.query(`update public.race_ghosts set ghost = ghost - 'rules' where user_id = $1`, [a]);
+ok((await call(b, 'select public.race_ghost_top($1) r', [today])).ok === null, '옛 규칙 고스트는 race_ghost_top 이 내놓지 않는다');
+await db.query(`update public.race_rounds set created_at = now() - interval '1 minute' where created_by = $1`, [a]);
+const r4 = await go(a, 'dailyaaaa0001');
+const gap = await one(`select round(extract(epoch from (go_at - ready_at)) * 1000)::int ms from public.race_rounds where room_key = 'dailyaaaa0001' and round = $1`, [r4.round]);
+ok(gap?.ms === 3000, `race_go: 준비 뒤 정확히 3초에 GO ${JSON.stringify(gap)}`);
+await backdate('dailyaaaa0001', r4.round, slow.ms / 1000 + 1);
+const f4 = (await finish(a, 'dailyaaaa0001', r4.round, 'rat', slow)).ok;
+ok(f4?.ghost_saved === true, `옛 규칙 고스트는 느린 판으로도 바뀐다 ${JSON.stringify(f4?.ghost_saved)}`);
+const top2 = (await call(b, 'select public.race_ghost_top($1) r', [today])).ok;
+ok(top2?.ms === slow.ms && Number(top2.ghost.rules) === RACE_RULES, `race_ghost_top 은 새 규칙 고스트 ${JSON.stringify(top2 && top2.ms)}`);
 
 console.log(`${checks - fails}/${checks} 통과`);
 if (fails) process.exit(1);

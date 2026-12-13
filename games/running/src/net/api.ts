@@ -120,6 +120,8 @@ export function ghostTopOf(d: unknown): GhostTop | null {
 
 /** GO 요청부터 '준비' 표시까지 (서버 race_go 의 lead_ms 와 같은 값 — 최신 정의 095_race_ghost.sql) */
 const LEAD_MS = 1200;
+/** '준비'(카운트 3 · 2 · 1 시작)부터 GO 까지 (서버 race_go 의 count_ms 와 같은 값 — 최신 정의 20261213004849_race_skill.sql) */
+export const COUNT_MS = 3000;
 /** 같은 사람이 race_go 를 다시 부를 수 있는 최소 간격 (서버 031_race_150m.sql 의 gap_ms 와 같은 값) */
 export const GO_GAP_MS = 4000;
 
@@ -148,7 +150,7 @@ function localGo(): GoInfo {
   const now = serverNow();
   const readyAt = now + LEAD_MS;
   // 판 번호는 시각으로: 다시 도전해도 겹치지 않고 늘어난다
-  return { round: Math.floor(now / 1000) % 100000000, readyAt, goAt: readyAt + 1000 + Math.random() * 2000 };
+  return { round: Math.floor(now / 1000) % 100000000, readyAt, goAt: readyAt + COUNT_MS };
 }
 
 const bestKey = (uid: string) => `siarace:best150:${uid}`;

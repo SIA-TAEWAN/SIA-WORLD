@@ -55,6 +55,37 @@ export function rewindHoldem(next: HoldemPublic, events: readonly GameEvent[], p
   return out;
 }
 
+/**
+ * 판 시작 사건이 든 묶음 (딜러 버튼 · 블라인드 · 첫 카드 → 그 뒤 베팅 · 공용 카드 · 쇼다운까지 한꺼번에).
+ * 예: 내 차례 없이 판이 끝까지 간 경우(올인 runout), 실시간을 놓쳐 여러 상태가 한 번에 온 경우.
+ * 판 시작 부분은 되돌리지 못하므로 첫 카드를 다 받은 화면을 그 부분의 화면으로 쓰고, 그 뒤만 한 동작씩 되돌린다.
+ * (예전에는 묶음 전체를 한 번에 그려서, 올인이면 결과 · 족보가 먼저 뜨고 공용 카드가 나중에 깔렸다)
+ * 판 시작 사건 뒤에 아무 사건도 없으면 null (화면은 예전 방식).
+ */
+export function rewindHoldemRound(next: HoldemPublic, events: readonly GameEvent[]): HoldemPublic[] | null {
+  let k = -1;
+  events.forEach((e, i) => {
+    if (e.t === 'button' || e.t === 'blind' || e.t === 'deal') k = i;
+  });
+  // 블라인드 올인('allin')은 첫 카드 전에 나온다 → 판 시작 부분에 든다
+  const tail = events.slice(k + 1);
+  if (!tail.length) return null;
+  // 판 시작 직후 각 자리가 이번 라운드에 낸 돈 = 블라인드
+  const blind = new Map<number, number>();
+  for (const e of events.slice(0, k + 1)) {
+    if (e.t === 'blind' && typeof e.seat === 'number') blind.set(e.seat, (blind.get(e.seat) ?? 0) + (Number(e.amount) || 0));
+  }
+  const start: HoldemPublic = {
+    ...next,
+    pots: [],
+    seats: next.seats.map((s) => ({ ...s, betRound: blind.get(s.seat) ?? 0, last: null })),
+  };
+  const frames = rewindHoldem(next, tail, start);
+  // 판 시작 전 칸들은 아직 누구 차례도 아니다 (첫 사람 차례 표시가 먼저 뜨지 않게)
+  const head: HoldemPublic = { ...frames[0], turn: null, options: null };
+  return [...new Array<HoldemPublic>(k + 1).fill(head), ...frames];
+}
+
 /** runout 중 화면: 공개한 패만 (족보·최고 5장은 쇼다운에서) */
 const runoutHands = (p: HoldemPublic): HoldemPublic['showdown'] => p.showdown?.map((h) => ({ seat: h.seat, cards: h.cards.slice(), hand: '', best: [] })) ?? null;
 

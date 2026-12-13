@@ -5,6 +5,8 @@
  *  landscape 가로 화면으로 연다
  *  start     처음 화면에서 차례로 누를 것 (Playwright 선택자). 없으면 처음 화면만 본다
  *  settle    처음 화면을 기다리는 ms (기본 2500),  play 시작 뒤 돌려 보는 ms (기본 3000)
+ *  glLoss    시작한 뒤 '휴대폰에서 오래 다른 앱에 갔다 오기'를 흉내 낸다: 숨김 → 2D 캔버스 비우기 + WebGL 잃기 → 되살림 → 보임,
+ *            그 뒤 비웠던 그림이 다 돌아왔는지 본다 (shared/gl-guard.js). Phaser 게임 하나 · Canvas 2D 게임 하나 이상
  */
 export interface SmokeGame {
   dir: string;
@@ -14,6 +16,7 @@ export interface SmokeGame {
   start?: string[];
   settle?: number;
   play?: number;
+  glLoss?: boolean;
 }
 
 export const GAMES: SmokeGame[] = [
@@ -29,9 +32,9 @@ export const GAMES: SmokeGame[] = [
   { dir: 'charge', name: '돌격대', start: ['#go','text=쥐의 들판'] },
   { dir: 'finger', name: '핑거', start: ['#go','#start'] },
   { dir: 'twelve', name: '열두길', start: ['#skip','#go','text=들머리'] },
-  { dir: 'tower', name: '의탑', start: ['#next','#next','#next','#next','#go'] },
-  { dir: 'card', name: '카드배틀', start: ['#new'] },
-  { dir: 'pang', name: '팡팡', start: ['button.stage.next','button.btn.primary:has-text(\'시작\')'] },
+  { dir: 'tower', name: '의탑', start: ['#next','#next','#next','#next','#go'], glLoss: true },
+  { dir: 'card', name: '카드배틀', start: ['#new'], glLoss: true },
+  { dir: 'pang', name: '팡팡', start: ['button.stage.next','button.btn.primary:has-text(\'시작\')'], glLoss: true },
   { dir: 'ace', name: '에이스', start: ['button.mode.arcade','#goBtn','#coachGo'] },
   { dir: 'block', name: '블록', start: ['#startBtn'] },
   { dir: 'swipe', name: '스와이프', start: ['#startBtn', '#hOk'] },

@@ -1,6 +1,6 @@
 import { makeAi, aiInput } from '../game/ai';
 import { STEP_MS, WIN_SCORE } from '../game/constants';
-import { setPlayer, step, type Input, type Side, type SimEvent } from '../game/sim';
+import { ballSpeed, setPlayer, step, type Input, type Side, type SimEvent } from '../game/sim';
 import { copyHighlight, packHighlight, tally, unpackHighlight, type Highlight } from '../game/highlight';
 import {
   LINK_LOST_MS, LINK_WAIT_MS, POS_EVERY, REPREDICT_MAX, SNAP_DIST, SNAP_EVERY, carryOffset, decayOffset, extrapolatePlayer, linkState, makeSnapshot, repredict, snapshotEvents, validPacket,
@@ -552,7 +552,7 @@ export class OnlineMatch extends Match {
       const g = this.guessed[side].filter((t) => t >= this.done - 60);
       for (let k = Math.min(4, Number(snap.hits[side]) - this.hits[side]); k > 0; k--) {
         if (g.length > 0) g.shift();
-        else this.events.push({ t: 'hit', side, x: next.ball.x, y: next.ball.y, power: Math.hypot(next.ball.vx, next.ball.vy) });
+        else this.events.push({ t: 'hit', side, x: next.ball.x, y: next.ball.y, power: ballSpeed(next.ball) });
       }
       this.guessed[side] = g;
       this.hits[side] = Math.max(this.hits[side], Number(snap.hits[side]) || 0);

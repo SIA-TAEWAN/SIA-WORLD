@@ -29,9 +29,17 @@ export interface StageHooks {
   cut?(): void;
   /** 매 그림마다 기체 자리 (판 좌표, 보일 때만) — 기체가 지나가는 HUD 알약을 흐리게 하려고 */
   ship?(x: number, y: number, shown: boolean): void;
+  /** 내 탄이 적(boss = 보스 몸통 · 부위)을 맞혔다 — 맞는 소리 (화면 쪽에서 너무 잦지 않게 줄여서 부른다) */
+  strike?(boss: boolean): void;
 }
 
-const FX_CAP = 48;
+const FX_CAP = 96;
+/** 타격감: 짧은 멈춤(hit-stop, ms). 화면만 잠깐 멈추고 Sim 스텝은 그만큼 늦게 이어 간다 (규칙 · 기록과 상관없음) */
+const STOP = { medium: 65, part: 85, mid: 125, boss: 210, bomb: 75, hurt: 95 } as const;
+/** 맞은 흰 번쩍임을 화면에서 이만큼(스텝) 이어 보인다 (Sim 의 flash 는 3스텝 — 규칙은 그대로, 그림만 조금 길게) */
+const HIT_GLOW = 6;
+/** 맞는 소리 · 맞은 자리 불꽃을 너무 자주 내지 않게 (ms) */
+const STRIKE_SFX_MS = 75;
 const TXT_CAP = 12;
 const STEP_MS = 1000 / 60;
 /** 에이스 전용 바닥(SpriteCook) → 그 그림이 없을 때 쓰는 열두길 바닥 */
@@ -74,6 +82,17 @@ export class StageScene extends Phaser.Scene {
   private zoneImgs: Phaser.GameObjects.Image[] = [];
   private boltImgs: Phaser.GameObjects.Image[] = [];
   private bossImg!: Phaser.GameObjects.Image;
+  /** 보스가 맞을 때 위에 겹치는 흰 실루엣 (몸 전체를 하얗게 칠하면 쏘는 내내 하얘서 반투명으로) */
+  private bossFlash!: Phaser.GameObjects.Image;
+  /** 짧은 멈춤 남은 시간 (ms) · 마지막으로 멈춘 때 · 마지막 맞는 소리 */
+  private stopMs = 0;
+  private lastStop = -1e9;
+  private lastStrike = -1e9;
+  /** WebGL 이 되살아난 뒤 장면을 다시 만들 때: 지금 판(Sim)을 그대로 이어 간다 */
+  private keepSim = false;
+  /** 적 칸마다 · 보스의 흰 번쩍임 남은 스텝 (화면만) */
+  private enGlow = new Uint8Array(CAP.en);
+  private bossGlow = 0;
   private partImgs: Phaser.GameObjects.Image[] = [];
   private fx: Fx[] = [];
   private txt: Txt[] = [];
@@ -160,6 +179,7 @@ export class StageScene extends Phaser.Scene {
     for (let i = 0; i < CAP.en; i++) this.enImgs.push(img('carrier', 3));
     const bk = this.bossArts().map(b => b.key);
     this.bossImg = img(bk[0] ?? 'boom', 2.8);
+    this.bossFlash = img(bk[0] ?? 'boom', 2.85).setTintFill(0xffffff);
     for (let i = 0; i < 6; i++) this.partImgs.push(img('partBroken', 2.9));
     for (let i = 0; i < CAP.item; i++) { this.twImgs.push(img('twinkle', 3.4)); this.itImgs.push(img('itemP', 3.5)); }
     for (let i = 0; i < CAP.ps; i++) this.psImgs.push(img('ps', 4));
@@ -198,9 +218,44 @@ export class StageScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
     kb.on('keydown-SPACE', () => this.bomb());
+    this.watchContext();
+    if (this.keepSim && this.sim) {
+      // WebGL 을 잃었다 되살아나 그림을 다시 만든 것: 판은 그대로, 그림만 새로
+      this.keepSim = false;
+      this.pfx.clear();
+      this.lastHud = '';
+      // 결과를 띄우기 직전에 다시 만들었으면 결과 띄우기를 다시 건다
+      if (this.sim.state !== 'play' && !this.paused) this.ended = false;
+      this.render();
+      this.pushHud();
+      return;
+    }
     this.newRun({}, this.simOpts.seed);
     if (this.wantPlay) { this.wantPlay = false; this.setPaused(false); }
     this.hooks.ready?.();
+  }
+
+  private ctxHooked = false;
+  /**
+   * 휴대폰은 앱을 오래 뒤로 보내면 WebGL 을 잃었다가 돌아올 때 되살린다. 그때 코드로 그린 캔버스(아틀라스 · 바다 · 하늘 무늬 ·
+   * 글자)의 내용이 비어 있으면 Phaser 가 빈 그림을 다시 올려 적 · 탄 · 바닥이 안 보이고 화면이 하늘색만 남았다
+   * (2026-12-13 '멈췄다가 다시 시작하니 화면이 안 보임'). 되살아나면 장면을 다시 만들어 그림을 새로 그리고, 판(Sim)은 그대로 이어 간다.
+   */
+  private watchContext() {
+    if (this.ctxHooked) return;
+    const r = this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+    if (!r || typeof r.on !== 'function' || !('gl' in r)) return;
+    this.ctxHooked = true;
+    r.on(Phaser.Renderer.Events.RESTORE_WEBGL, () => this.rebuildArt());
+  }
+
+  /** 그림을 모두 새로 그린다 (판 · 입력 기록은 그대로). 코드 그림 텍스처는 지우고 다시 만든다 */
+  rebuildArt() {
+    if (!this.sim || !this.sys.isActive()) return;
+    for (const k of ['sea', 'skyTile']) if (this.textures.exists(k)) this.textures.remove(k);
+    this.keepSim = true;
+    this.drag = null;
+    this.scene.restart();
   }
 
   /** 새 판 (같은 설정, 씨앗은 seed — 없으면 아무거나: 연습 '처음부터') */
@@ -208,6 +263,8 @@ export class StageScene extends Phaser.Scene {
     this.simOpts = { ...this.simOpts, ...opts, seed };
     this.sim = new Sim(this.simOpts);
     this.acc = 0;
+    this.stopMs = 0;
+    this.enGlow.fill(0); this.bossGlow = 0;
     this.drag = null;
     this.ended = false;
     this.pend.dx = this.pend.dy = 0;
@@ -240,8 +297,10 @@ export class StageScene extends Phaser.Scene {
     if (p) this.tweens?.pauseAll(); else this.tweens?.resumeAll();
   }
 
-  update(_time: number, delta: number) {
+  update(time: number, delta: number) {
     if (this.paused || !this.sim) return;
+    // 타격감: 짧은 멈춤 동안은 Sim 을 돌리지 않는다 (그만큼 늦게 이어 갈 뿐 같은 입력 · 같은 결과)
+    if (this.stopMs > 0) { this.stopMs -= Math.min(delta, 100); return; }
     this.acc += Math.min(delta, 100);
     let steps = 0;
     while (this.acc >= STEP_MS && steps < 4) {
@@ -253,9 +312,10 @@ export class StageScene extends Phaser.Scene {
       }
       this.sim.step(inp);
       for (const e of this.sim.events) this.onEvent(e);
-      if (this.sim.state !== 'play') break;
+      this.strikes(time);
+      if (this.sim.state !== 'play' || this.stopMs > 0) break;
     }
-    if (steps >= 4) this.acc = 0;
+    if (steps >= 4 || this.stopMs > 0) this.acc = 0;
     // 바닥은 판이 진행 중일 때만 흐른다 (끝난 뒤 결과까지 기다리는 동안 적은 멈췄는데 바닥만 흐르지 않게)
     if (this.sim.freezeT <= 0 && this.sim.state === 'play' && steps) {
       this.bg.tilePositionY -= (SCROLL / this.bgScale) * steps;
@@ -294,10 +354,56 @@ export class StageScene extends Phaser.Scene {
     return inp;
   }
 
+  /** 짧은 멈춤 (화면만). 잇따라 오면 처음 것만 (boss = 보스 격파는 늘 멈춘다) */
+  private hitStop(ms: number, always = false) {
+    const now = this.time.now;
+    if (!always && now - this.lastStop < 220) return;
+    this.lastStop = now;
+    this.stopMs = Math.max(this.stopMs, ms);
+  }
+
+  /** 이번 스텝에 내 탄 · 레이저 · 폭탄에 맞은 적 (Sim 이 맞은 적에 flash = 3 을 넣는다): 맞은 자리 불꽃 + 맞는 소리 */
+  private strikes(time: number) {
+    const s = this.sim;
+    for (let i = 0; i < CAP.en; i++) if (this.enGlow[i]) this.enGlow[i]--;
+    if (this.bossGlow) this.bossGlow--;
+    let n = 0, boss = false;
+    for (let i = 0; i < CAP.en; i++) {
+      const e = s.en[i];
+      if (!e.alive || e.flash !== 3) continue;
+      this.enGlow[i] = HIT_GLOW;
+      if (n >= 6) continue;
+      n++;
+      const small = e.kind === 'small', x = e.x + (Math.random() - 0.5) * e.r, y = e.y + e.r * (0.2 + Math.random() * 0.5);
+      // 불꽃 + 작은 튀김 (작은 적에게도)
+      this.spawnFx('hit', x, y, 0.7, small ? 2.2 : 3, 10);
+      this.spawnFx('ring', x, y, 0.1, small ? 0.4 : 0.55, 6);
+    }
+    const b = s.boss;
+    if (b && b.state === 'fight') {
+      for (const p of b.parts) if (p.alive && p.flash === 3 && n < 8) {
+        n++; boss = true;
+        const x = b.x + p.x + (Math.random() - 0.5) * p.r, y = b.y + p.y + p.r * 0.4;
+        this.spawnFx('hit', x, y, 0.8, 3.2, 11);
+      }
+      if (b.flash === 3) {
+        this.bossGlow = HIT_GLOW;
+        if (n < 8) {
+          n++; boss = true;
+          const c = b.def.core;
+          for (let k = 0; k < 2; k++) this.spawnFx('hit', b.x + c.x + (Math.random() - 0.5) * c.r * 1.3, b.y + c.y + c.r * (0.3 + Math.random() * 0.55), 0.8, 3.4, 11);
+        }
+      }
+    }
+    if (n && time - this.lastStrike >= STRIKE_SFX_MS) { this.lastStrike = time; this.hooks.strike?.(boss); }
+  }
+
   private onEvent(e: SimEvent) {
     const real = this.cameras.main;
-    // 가벼운 화면이면 흔들림 · 번쩍임 없이
-    const cam = this.lite ? { shake: () => {}, flash: () => {} } : real;
+    // 가벼운 화면이면 화면 번쩍임 없이, 흔들림은 큰 것만 약하게 (맞은 적 흰 번쩍임 · 떨림은 남긴다)
+    // 가벼운 화면에서도 크게 맞은 때(피격 · 보스 격파)는 약하게 흔든다
+    const weak = (ms: number, k: number) => real.shake(ms * 0.6, k * 0.4);
+    const cam = this.lite ? { shake: (ms: number, k: number) => { if (k >= 0.014) weak(ms, k); }, flash: () => {} } : real;
     switch (e.t) {
       case 'kill':
         this.spawnFx('boom', e.x, e.y, e.kind === 'medium' ? 0.5 : 0.3, e.kind === 'medium' ? 1.6 : 0.9, 18);
@@ -309,12 +415,20 @@ export class StageScene extends Phaser.Scene {
             fx.solid.once('destroy', () => this.pfx.delete(p));
           }
         }
-        if (e.kind !== 'small') { this.floatText(e.x, e.y - 30, '+' + e.score.toLocaleString()); cam.shake(120, 0.006); }
+        if (e.kind !== 'small') {
+          this.floatText(e.x, e.y - 30, '+' + e.score.toLocaleString());
+          // 큰 적: 파편 몇 조각 + 흔들림 + 짧은 멈춤
+          for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + Math.random(); this.spawnFx('spark', e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 50, 1.4, 3.2, 15 + i * 2); }
+          this.spawnFx('ring', e.x, e.y, 0.3, 2.8, 20);
+          cam.shake(200, 0.011);
+          this.hitStop(STOP.medium);
+        } else { this.spawnFx('ring', e.x, e.y, 0.2, 1.1, 10); cam.shake(70, 0.0035); }
         break;
       case 'hit':
         this.spawnFx('ring', e.x, e.y, 0.2, 1.6, 26);
         cam.shake(260, 0.014);
         cam.flash(180, 255, 77, 109);
+        this.hitStop(STOP.hurt, true);
         break;
       case 'shield':
         this.spawnFx('ring', e.x, e.y, 0.4, 1.4, 22);
@@ -324,7 +438,8 @@ export class StageScene extends Phaser.Scene {
         this.spawnFx('ring', e.x, e.y, 0.3, 9, 40);
         this.spawnFx('ring', e.x, e.y, 0.2, 6, 30);
         cam.flash(260, 255, 248, 232);
-        cam.shake(300, 0.01);
+        cam.shake(380, 0.015);
+        this.hitStop(STOP.bomb, true);
         break;
       case 'boom':
         this.spawnFx('boom', e.x, e.y, 0.4, e.r / 60, 22);
@@ -341,7 +456,10 @@ export class StageScene extends Phaser.Scene {
       case 'partDown':
         this.spawnFx('boom', e.x, e.y, 0.4, 1.4, 22);
         this.floatText(e.x, e.y - 40, '부위 파괴 +' + e.score.toLocaleString());
-        cam.shake(160, 0.008);
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; this.spawnFx('spark', e.x + Math.cos(a) * 44, e.y + Math.sin(a) * 44, 1.4, 3.4, 17); }
+        this.spawnFx('ring', e.x, e.y, 0.3, 2.4, 18);
+        cam.shake(240, 0.015);
+        this.hitStop(STOP.part);
         break;
       case 'phase':
         cam.flash(220, 255, 248, 232);
@@ -350,8 +468,9 @@ export class StageScene extends Phaser.Scene {
         for (let i = 0; i < 8; i++) this.spawnFx('boom', e.x + (i % 4 - 1.5) * 70, e.y + (i < 4 ? -40 : 50), 0.5, 1.8, 30 + i * 4);
         this.spawnFx('ring', e.x, e.y, 0.5, 6, 40);
         this.floatText(e.x, e.y, '+' + e.score.toLocaleString(), true);
-        cam.shake(600, 0.018);
+        cam.shake(e.mid ? 550 : 800, e.mid ? 0.019 : 0.026);
         cam.flash(300, 255, 248, 232);
+        this.hitStop(e.mid ? STOP.mid : STOP.boss, true);
         break;
       }
     }
@@ -359,7 +478,8 @@ export class StageScene extends Phaser.Scene {
   }
 
   private spawnFx(frame: string, x: number, y: number, s0: number, s1: number, life: number) {
-    if (this.lite && frame === 'spark') return;
+    // 가벼운 화면: 불꽃은 줄이고(셋 중 하나) 튀김 고리는 둔다
+    if (this.lite && (frame === 'spark' || frame === 'hit') && Math.random() < 0.67) return;
     const f = this.fx.find(v => v.life <= 0);
     if (!f) return;
     f.life = f.max = life; f.s0 = s0; f.s1 = s1;
@@ -450,9 +570,12 @@ export class StageScene extends Phaser.Scene {
       if (im.frame.name !== fr) im.setFrame(fr).setDepth(e.kind === 'ground' ? 1 : 3);
       // 물·안개에서 솟는 적: 나타날 때·가라앉을 때 흐리게
       const a = e.path === 'rise' ? Math.min(1, e.t / 36, Math.max(0, (366 - e.t) / 36)) : e.path === 'popup' && s.hidden(e) ? 0.4 : 1;
-      im.setVisible(true).setPosition(e.x, e.y).setRotation(e.kind === 'small' ? Math.sin(e.t / 8) * 0.12 : 0).setAlpha(a).setScale(e.path === 'rise' ? 0.7 + 0.3 * a : e.path === 'popup' ? 0.8 + 0.2 * a : 1);
+      // 맞은 큰 적은 살짝 떨린다 (그림만)
+      const glow = alive ? this.enGlow[i] : 0;
+      const jit = glow > 0 && e.kind !== 'small' ? (this.lite ? (glow & 1 ? 2 : -2) : (glow & 1 ? 4 : -4)) : 0;
+      im.setVisible(true).setPosition(e.x + jit, e.y).setRotation(e.kind === 'small' ? Math.sin(e.t / 8) * 0.12 : 0).setAlpha(a).setScale(e.path === 'rise' ? 0.7 + 0.3 * a : e.path === 'popup' ? 0.8 + 0.2 * a : 1);
       // 맞은 번쩍임은 판이 진행 중일 때만 (끝난 순간의 흰 실루엣이 그대로 굳지 않게)
-      if (e.flash > 0 && alive) im.setTintFill(0xffffff); else if (im.isTinted) im.clearTint();
+      if (glow > 0) im.setTintFill(0xffffff); else if (im.isTinted) im.clearTint();
     }
     for (let i = 0; i < CAP.item; i++) {
       const it = s.items[i], im = this.itImgs[i], tw = this.twImgs[i];
@@ -484,8 +607,14 @@ export class StageScene extends Phaser.Scene {
     if (b) {
       const key = bossKey(b.def.id);
       if (this.bossImg.frame.name !== key) this.bossImg.setFrame(key);
-      this.bossImg.setVisible(true).setPosition(b.x, b.y);
-      if (b.flash > 0 && alive) this.bossImg.setTint(0xffd6de); else if (this.bossImg.isTinted) this.bossImg.clearTint();
+      // 맞으면 살짝 떨리고 흰 실루엣이 반투명하게 겹친다
+      const glow = alive && b.state === 'fight' ? this.bossGlow : 0, hitNow = glow > 0;
+      // 떨림: 보스 4~5px (가벼운 화면 2px)
+      const jit = hitNow ? (this.lite ? (glow & 1 ? 2 : -2) : (glow & 1 ? 5 : -4)) : 0;
+      this.bossImg.setVisible(true).setPosition(b.x + jit, b.y);
+      if (hitNow) this.bossImg.setTint(0xffe4ea); else if (this.bossImg.isTinted) this.bossImg.clearTint();
+      if (this.bossFlash.frame.name !== key) this.bossFlash.setFrame(key);
+      this.bossFlash.setVisible(hitNow).setPosition(b.x + jit, b.y).setAlpha(0.3 + 0.42 * (glow / HIT_GLOW));
       for (let i = 0; i < this.partImgs.length; i++) {
         const p = b.parts[i], im = this.partImgs[i];
         if (!p || p.alive) { if (p && p.flash > 0) im.setFrame('spark').setVisible(true).setPosition(b.x + p.x, b.y + p.y).setScale(p.r / 8).setAlpha(0.6); else im.setVisible(false); continue; }
@@ -493,6 +622,7 @@ export class StageScene extends Phaser.Scene {
       }
     } else if (this.bossImg.visible) {
       this.bossImg.setVisible(false);
+      this.bossFlash.setVisible(false);
       for (const im of this.partImgs) im.setVisible(false);
     }
   }
