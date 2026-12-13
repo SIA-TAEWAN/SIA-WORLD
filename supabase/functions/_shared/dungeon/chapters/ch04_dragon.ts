@@ -9,7 +9,7 @@ import type { ChapterDef } from './types.ts';
 export const CH04_DRAGON: ChapterDef = {
   id: 'dragon',
   no: 4,
-  name: '용궁',
+  name: '연못 아래 용궁',
   bg: 'r05',
   bossBg: 'b05',
   targetSec: 450,
@@ -20,7 +20,7 @@ export const CH04_DRAGON: ChapterDef = {
   sections: [
     {
       id: 'reef',
-      name: '물속 길',
+      name: '연꽃 연못 정자',
       length: 2400,
       props: [
         { t: 'jar', x: 360, y: 1, items: ['gold', 'food'] },
@@ -36,7 +36,7 @@ export const CH04_DRAGON: ChapterDef = {
     },
     {
       id: 'coral',
-      name: '산호 회랑',
+      name: '산호 동굴',
       length: 2600,
       props: [
         { t: 'jar', x: 420, y: 3, items: ['gold'] },
@@ -60,7 +60,7 @@ export const CH04_DRAGON: ChapterDef = {
     },
     {
       id: 'gate',
-      name: '용궁 대문',
+      name: '용궁 옛 대문',
       length: 2200,
       dark: 20,
       props: [
@@ -70,14 +70,19 @@ export const CH04_DRAGON: ChapterDef = {
       ],
       waves: [
         { at: 380, spawn: [{ e: 'captain', n: 1, from: 'right', lanes: [2] }, { e: 'goblin', n: 3, from: 'sides' }, { e: 'caster', n: 1, from: 'back' }] },
-        { at: 1000, spawn: [{ e: 'club', n: 2, from: 'sides', lanes: [1, 3] }] },
+        { at: 1000, spawn: [{ e: 'club', n: 1, from: 'left', lanes: [1] }, { e: 'brute', n: 1, from: 'right', lanes: [3] }] },
         { at: 1650, alert: true, spawn: [{ e: 'winged', n: 3, from: 'top', lanes: [0, 2, 4] }, { e: 'undead', n: 3, from: 'sides' }] },
       ],
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 30 }, { from: 'undead', to: 'wraith', pct: 35 }, { from: 'club', to: 'brute', pct: 30 }],
   boss: { e: 'imugi' },
   tips: {
+    'foe:brute': '큰 방망이 도깨비 — 방망이를 높이 들면 땅을 내려쳐요. 점프로 피해요!',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     statue: '석상을 ⚔️로 밀어 둥근 발판에 올려요 (↑↓ 누르고 치면 앞뒤로) · 막히면 🔔 종을 쳐요',
     'foe:caster': '요술 요괴 — 순간 이동하며 불 · 얼음을 쏴요. 얼음에 맞으면 잠깐 굳어요',
     'foe:statueFoe': '석상 요괴 — 느리지만 단단해요. 등 뒤를 치면 큰 피해!',

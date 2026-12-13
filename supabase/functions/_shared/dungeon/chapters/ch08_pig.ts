@@ -20,7 +20,7 @@ export const CH08_PIG: ChapterDef = {
   sections: [
     {
       id: 'court',
-      name: '궁궐 앞마당',
+      name: '버려진 잔치 마당',
       length: 2400,
       props: [
         { t: 'jar', x: 400, y: 1, items: ['gold', 'gem'] },
@@ -30,7 +30,7 @@ export const CH08_PIG: ChapterDef = {
       waves: [
         { at: 420, spawn: [{ e: 'shield', n: 2, from: 'right', lanes: [1, 3] }, { e: 'goblin', n: 2, from: 'sides' }, { e: 'caster', n: 1, from: 'back' }] },
         { at: 1050, spawn: [{ e: 'shadow', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'winged', n: 2, from: 'right' }] },
-        { at: 1750, spawn: [{ e: 'club', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'thrower', n: 2, from: 'back' }] },
+        { at: 1750, spawn: [{ e: 'brute', n: 1, from: 'right', lanes: [1] }, { e: 'club', n: 1, from: 'left', lanes: [3] }, { e: 'bomber', n: 2, from: 'back' }] },
       ],
     },
     {
@@ -51,7 +51,7 @@ export const CH08_PIG: ChapterDef = {
     },
     {
       id: 'corridor',
-      name: '보스 앞 복도',
+      name: '붉은 성벽 복도',
       length: 2400,
       dark: 55,
       exit: 'stairsUp',
@@ -62,13 +62,19 @@ export const CH08_PIG: ChapterDef = {
       puzzle: { x: 760, cols: 9, statues: [], plates: [], wake: [[1, 1], [3, 3], [6, 0], [8, 4]], unlock: [] },
       waves: [
         { at: 400, spawn: [{ e: 'shadow', n: 2, from: 'right', lanes: [1, 3] }, { e: 'caster', n: 1, from: 'back' }] },
-        { at: 1500, alert: true, spawn: [{ e: 'winged', n: 3, from: 'top', lanes: [0, 2, 4] }, { e: 'undead', n: 2, from: 'sides' }] },
+        { at: 1500, alert: true, spawn: [{ e: 'winged', n: 3, from: 'top', lanes: [0, 2, 4] }, { e: 'wraith', n: 2, from: 'sides' }] },
       ],
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 40 }, { from: 'undead', to: 'wraith', pct: 40 }, { from: 'club', to: 'brute', pct: 40 }, { from: 'thrower', to: 'bomber', pct: 40 }],
   boss: { e: 'yokaiKing' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:brute': '큰 방망이 도깨비 — 방망이를 높이 들면 땅을 내려쳐요. 점프로 피해요!',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     'foe:statueFoe': '석상 요괴 — 느리지만 단단해요. 등 뒤를 치면 큰 피해!',
     'foe:shadow': '그림자 무사 — 앞에서 치면 막고 반격해요! 등 뒤나 점프 공격, 주문으로',
     'foe:slime': '늪 요괴 — 때리면 갈라져요. 조각까지 다 치워요',

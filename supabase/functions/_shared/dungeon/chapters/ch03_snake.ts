@@ -10,7 +10,7 @@ import type { ChapterDef } from './types.ts';
 export const CH03_SNAKE: ChapterDef = {
   id: 'snake',
   no: 3,
-  name: '동굴',
+  name: '불뱀 수정굴',
   bg: 'r06',
   bossBg: 'b06',
   targetSec: 420,
@@ -36,7 +36,7 @@ export const CH03_SNAKE: ChapterDef = {
     },
     {
       id: 'traps',
-      name: '불 뿜는 길',
+      name: '용암 수정굴',
       length: 2600,
       dark: 50,
       props: [
@@ -51,13 +51,13 @@ export const CH03_SNAKE: ChapterDef = {
       puzzle: { x: 880, cols: 5, statues: [[1, 1]], plates: [], unlock: [] },
       waves: [
         { at: 560, tip: 'foe:undead', spawn: [{ e: 'undead', n: 3, from: 'right' }] },
-        { at: 1300, spawn: [{ e: 'goblin', n: 3, from: 'sides' }, { e: 'thrower', n: 2, from: 'back' }] },
+        { at: 1300, spawn: [{ e: 'rusher', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'goblin', n: 1, from: 'right' }, { e: 'bomber', n: 2, from: 'back' }] },
         { at: 1950, spawn: [{ e: 'club', n: 1, from: 'right', lanes: [1] }, { e: 'undead', n: 2, from: 'left' }] },
       ],
     },
     {
       id: 'nest',
-      name: '뱀굴 깊은 곳',
+      name: '불뱀 굴 깊은 곳',
       length: 2200,
       depth: 120,
       dark: 60,
@@ -74,8 +74,13 @@ export const CH03_SNAKE: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 25 }, { from: 'undead', to: 'wraith', pct: 30 }, { from: 'thrower', to: 'bomber', pct: 30 }],
   boss: { e: 'fireSnake' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     lift: '승강대가 내려가요! 요괴가 위에서 떨어지니 그림자를 피해요',
     statue: '불 뿜는 석상 — 석상을 ⚔️로 밀어 불 앞에 세우면 막혀요 (↑↓ 누르고 치면 앞뒤로)',
     'foe:winged': '날개 요괴 — 하늘에 떠 있다가 내려와 할퀴어요. 점프 공격으로 잡아요',

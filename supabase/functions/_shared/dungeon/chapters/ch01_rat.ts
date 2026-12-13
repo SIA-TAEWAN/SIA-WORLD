@@ -8,7 +8,7 @@ import type { ChapterDef } from './types.ts';
 export const CH01_RAT: ChapterDef = {
   id: 'rat',
   no: 1,
-  name: '곳간',
+  name: '곳간 땅굴',
   bg: 'r01',
   bossBg: 'b01',
   targetSec: 360,
@@ -18,7 +18,7 @@ export const CH01_RAT: ChapterDef = {
   sections: [
     {
       id: 'alley',
-      name: '마을 골목',
+      name: '해 질 녘 쥐 마을',
       length: 2700,
       props: [
         { t: 'sack', x: 420, y: 3, items: ['food', 'gold'] },
@@ -34,7 +34,7 @@ export const CH01_RAT: ChapterDef = {
     },
     {
       id: 'yard',
-      name: '곳간 마당',
+      name: '곳간 밑 땅굴',
       length: 2700,
       props: [
         { t: 'jar', x: 300, y: 1, items: ['gold', 'gold'] },
@@ -47,13 +47,16 @@ export const CH01_RAT: ChapterDef = {
       waves: [
         { at: 480, alert: true, tip: 'spell', spawn: [{ e: 'goblin', n: 4, from: 'door' }] },
         { at: 1150, tip: 'upper', spawn: [{ e: 'goblin', n: 3, from: 'sides' }, { e: 'thrower', n: 2, from: 'back' }] },
-        { at: 1900, alert: true, tip: 'mega', spawn: [{ e: 'goblin', n: 4, from: 'sides' }] },
+        { at: 1900, alert: true, tip: 'mega', spawn: [{ e: 'goblin', n: 3, from: 'sides' }, { e: 'rusher', n: 1, from: 'right', lanes: [2] }] },
       ],
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 12 }],
   boss: { e: 'bigWisp' },
   tips: {
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
     combo: '조이스틱으로 다가가 ⚔️를 누르고 있으면 3연타 콤보! 요괴는 가까이 가야 덤벼요',
     dash: '💨 대시로 파고들고, 대시 중 ⚔️ — 대시 공격!',
     jump: '⤴️ 점프로 날아오는 밤송이를 넘자',

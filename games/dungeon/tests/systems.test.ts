@@ -7,11 +7,12 @@ import { botCommands, botInput, newBotMemo } from '../src/bot.ts';
 import {
   BOSSES, CHAPTER_LIST, CLASSES, SPECIAL_SHOT_DMG, COMBAT, DEPTH, ENEMIES, EQUIP, FOE, GIMMICK, INPUT, ITEMS, LIMITS, LIVES, LogWriter, MAGIC_RINGS, P, PERKS,
   SHOP, SHOP_RULES, SPELL, SPELL_IDS, SPELLS, VIEW_W, chapterById, cloneState, createGame, decodeCommands, encodeCommands, hashState, isOver,
-  laneY, registerChapter, replay, ringIndex, sectionStart, spellMax, statuePos, step,
+  laneY, rainSpots, registerChapter, replay, ringIndex, sectionStart, spellMax, statuePos, step, wallGap, wallLanes,
   type ChapterDef, type ClassId, type Command, type Enemy, type EnemyKind, type GameEvent, type GameOptions, type GameState, type RingKind,
 } from '../src/rules.ts';
 import { checkChapter, checkPuzzle } from '../../../supabase/functions/_shared/dungeon/chapters/check.ts';
 import { openChest, pushStatue } from '../../../supabase/functions/_shared/dungeon/stage.ts';
+import { dropItem } from '../../../supabase/functions/_shared/dungeon/core.ts';
 
 const game = (cls: ClassId = 'knight', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls }], lv: 1, ...o });
 const duo = (a: ClassId = 'knight', b: ClassId = 'mage', o: Partial<GameOptions> = {}) => createGame({ seed: 7, players: [{ cls: a }, { cls: b }], lv: 1, ...o });
@@ -636,7 +637,7 @@ describe('장 흐름: 결과 → 상점 → 갈림길 → 다음 장', () => {
     expect(ev.filter((q) => q.t === 'phase').map((q) => (q as { n: number }).n)).toEqual([2]);
     expect((b.summons >> 8) & 255).toBe(2);
     expect(b.summons & 255).toBe(1);
-    expect(b.summons >> 16).toBe(0);
+    expect((b.summons >> 16) & 255).toBe(0);
     // 한 번만
     expect(run(s, 5, 0).some((q) => q.t === 'phase')).toBe(false);
   });
@@ -815,14 +816,18 @@ describe('저주받은 무기 · 성스러운 무기', () => {
     }
     expect(p.named).toBe(2);
   });
-  it('저주받았을 때 성검 자리 보물을 주우면 바로 풀림 · 팔면 금화', () => {
+  it('규칙 19: 성검은 저주를 풀어야만 — 장 데이터 어디에도 성검 보물이 없고 성검 글자는 떨어뜨리지 않음 · 저주 무기를 팔면 금화', () => {
+    for (const ch of CHAPTER_LIST) {
+      for (const sec of ch.sections) {
+        for (const pr of sec.props) expect(pr.items ?? []).not.toContain('holy');
+        expect(sec.ledge?.room ?? []).not.toContain('holy');
+      }
+    }
     const s = play(game('elf'));
     const p = s.players[0];
-    p.named = 1; p.curse = 50;
-    s.drops.push({ id: 998, kind: 'holy', x: p.x, y: p.y, z: 0, vz: 0, value: 0, item: '', life: 0, room: 0 });
-    const ev = run(s, 2, 0);
-    expect(ev.some((q) => q.t === 'holyWeapon')).toBe(true);
-    expect(p.named).toBe(2);
+    const n = s.drops.length;
+    expect(dropItem(s, 'holy', p.x, p.y)).toBe(false);
+    expect(s.drops.length).toBe(n);
     const t = play(game('knight'));
     const q = t.players[0];
     t.drops.push({ id: 997, kind: 'cursed', x: q.x, y: q.y, z: 0, vz: 0, value: 0, item: '', life: 0, room: 0 });
@@ -1196,5 +1201,130 @@ describe('결정성 · 다시 돌리기 (모든 명령 종류)', () => {
     expect(s.players[0].acc).toEqual(['boots']);
     expect(s.statues[0].c).toBe(1);
     expect(DEPTH).toBeGreaterThan(0);
+  });
+});
+
+// ---------------- 규칙 19: 변종 요괴 · 보스 새 기술 ----------------
+
+describe('규칙 19 변종 요괴', () => {
+  it('돌진 도깨비: 줄을 맞추면 몸을 낮췄다가 들이받아 넘어뜨리고, 들이받은 뒤 빈틈 (recover)', () => {
+    const s = play(game('knight'));
+    s.props = [];
+    const e = foe(s, 'rusher', 240);
+    e.st = 'chase'; e.cd = 0;
+    const sts = new Set<string>();
+    let down = false;
+    for (let i = 0; i < 200 && !down; i++) { run(s, 1, 0); sts.add(e.st); if (s.players[0].act === 'down') down = true; }
+    expect(sts.has('wind')).toBe(true);
+    expect(sts.has('rush')).toBe(true);
+    expect(down).toBe(true);
+    for (let i = 0; i < 60 && (e.st as string) === 'rush'; i++) run(s, 1, 0);
+    expect(e.st).toBe('recover');
+  });
+  it('돌진 도깨비: 다른 줄에 있으면 들이받혀도 안 맞는다', () => {
+    const s = play(game('knight'));
+    s.props = [];
+    const e = foe(s, 'rusher', 240);
+    e.st = 'wind'; e.t = ENEMIES.rusher.atk.wind - 1; e.dir = -1;
+    s.players[0].y += 60 * P;
+    const ev = run(s, FOE.rushT + 4, 0);
+    expect(ev.some((q) => q.t === 'hurt')).toBe(false);
+  });
+  it('불씨 도깨비: 불씨 세 발을 줄 간격을 두고 한꺼번에 던진다', () => {
+    const s = play(game('knight'));
+    s.props = [];
+    const e = foe(s, 'bomber', 300);
+    e.st = 'wind'; e.t = ENEMIES.bomber.atk.wind - 1;
+    run(s, 2, 0);
+    const shots = s.shots.filter((o) => o.owner === -1 && o.kind === 'efire');
+    expect(shots.length).toBe(3);
+    expect(new Set(shots.map((o) => o.y)).size).toBe(3);
+  });
+  it('푸른 망령: 가끔 사람 등 뒤로 순간 이동해 곧바로 휘두르기 (wind)', () => {
+    const s = play(game('knight'));
+    s.props = [];
+    const p = s.players[0];
+    p.dir = 1;
+    const e = foe(s, 'wraith', 200);
+    e.st = 'chase'; e.cd = 0; e.left = ENEMIES.wraith.blink!.every;
+    const ev = run(s, FOE.blinkEnd + 4, 0);
+    expect(ev.some((q) => q.t === 'eTele' && q.e === e.id)).toBe(true);
+    expect(e.x).toBeLessThan(p.x); // 등 뒤 (사람은 오른쪽을 봄)
+    expect(['wind', 'recover']).toContain(e.st);
+  });
+  it('큰 방망이 도깨비: 땅 내려치기는 둘레를 넘어뜨리고, 점프 중이면 피한다', () => {
+    for (const jump of [false, true]) {
+      const s = play(game('knight'));
+      s.props = [];
+      const e = foe(s, 'brute', 100);
+      e.st = 'wind'; e.t = ENEMIES.brute.atk.wind - 1; e.dir = -1;
+      if (jump) { s.players[0].z = 60 * P; s.players[0].vz = 0; }
+      const ev = run(s, 1, 0);
+      expect(ev.some((q) => q.t === 'quake')).toBe(true);
+      expect(s.players[0].act === 'down', `jump ${jump}`).toBe(!jump);
+    }
+  });
+  it('장의 mix: 시드마다 변종이 섞여 나온다 (같은 시드는 같게)', () => {
+    const kinds = (seed: number) => {
+      const s = createGame({ seed, players: [{ cls: 'knight' }], start: 'pig' });
+      s.phase = 'play';
+      for (let i = 0; i < 4000 && !s.spawns.length && !s.enemies.length; i++) { s.players[0].x += 4 * P; step(s, [0], []); }
+      for (let i = 0; i < 300; i++) step(s, [0], []);
+      return [...s.enemies.map((e) => e.kind), ...s.spawns.map((q) => q.kind)].sort().join(',');
+    };
+    const all = Array.from({ length: 12 }, (_, i) => kinds(i + 1));
+    expect(new Set(all).size).toBeGreaterThan(1);
+    expect(kinds(3)).toBe(kinds(3));
+  });
+});
+
+describe('규칙 19 보스 새 기술', () => {
+  it('모든 보스 기술 숫자가 있고, 단계 첫 기술 (opener) 도 그 보스가 쓸 수 있는 기술', () => {
+    for (const [kind, b] of Object.entries(BOSSES)) {
+      for (const ph of b!.phases) {
+        for (const m of [...ph.moves, ...(ph.opener ? [ph.opener] : [])]) {
+          if (['charge', 'slam', 'throw', 'stomp'].includes(m)) continue;
+          expect((b as unknown as Record<string, unknown>)[m], `${kind} ${m}`).toBeTruthy();
+        }
+      }
+    }
+  });
+  it('떨어지는 자리 (rainSpots) · 탄 벽 줄은 정해져 있고, 첫 자리는 노린 사람 · 벽은 한 줄이 비어 있다', () => {
+    const s = play(game('knight'));
+    const e = foe(s, 'mortar', 300);
+    e.aimX = s.players[0].x; e.aimY = s.players[0].y; e.left = 12345;
+    const a = rainSpots(s, e), c = rainSpots(cloneState(s), e);
+    expect(a).toEqual(c);
+    expect(a.length).toBe(BOSSES.mortar!.rain!.n);
+    expect(a[0].x).toBe(e.aimX);
+    for (const q of a) { expect(q.x).toBeGreaterThanOrEqual(s.camX); expect(q.x).toBeLessThanOrEqual(s.camX + VIEW_W); }
+    const g = foe(s, 'gumiho', 300);
+    g.aimX = 2;
+    const lanes = wallLanes(s, g);
+    expect(lanes.length).toBe(4);
+    expect(lanes).not.toContain(wallGap(s, g));
+  });
+  it('단계가 바뀌면 그 단계의 opener 를 먼저 쓴다 (구미호 50 % → 탄 벽)', () => {
+    const s = play(game('knight', { god: true }));
+    s.props = [];
+    const e = foe(s, 'gumiho', 300);
+    e.st = 'chase'; e.t = 0;
+    e.hp = Math.floor(e.maxHp * 0.45);
+    const seen: string[] = [];
+    for (let i = 0; i < 200 && seen.length < 1; i++) { run(s, 1, 0); if (e.st !== 'chase') seen.push(e.st); }
+    expect(seen[0]).toBe('bWall');
+    run(s, 50, 0);
+    expect(s.shots.filter((o) => o.owner === -1).length).toBeGreaterThan(0);
+  });
+  it('이어 내려찍기 (slamTimes): 방아 요괴 30 % 아래는 세 번 뛴다', () => {
+    const s = play(game('knight', { god: true }));
+    s.props = [];
+    const e = foe(s, 'mortar', 300);
+    e.hp = Math.floor(e.maxHp * 0.25);
+    e.summons = 2 << 8; // 이미 마지막 단계 (opener 없음)
+    e.st = 'chase'; e.t = 0; e.pat = -1; // 다음 기술 = moves[0] = slam
+    let slams = 0;
+    for (let i = 0; i < 600; i++) { const ev = run(s, 1, 0); slams += ev.filter((q) => q.t === 'bossSlam').length; if ((e.st as string) === 'bGap') break; }
+    expect(slams).toBe(3);
   });
 });

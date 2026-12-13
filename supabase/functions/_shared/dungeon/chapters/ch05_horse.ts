@@ -9,7 +9,7 @@ import type { ChapterDef } from './types.ts';
 export const CH05_HORSE: ChapterDef = {
   id: 'horse',
   no: 5,
-  name: '초원',
+  name: '바람 들판',
   bg: 'r07',
   bossBg: 'r07',
   targetSec: 450,
@@ -20,7 +20,7 @@ export const CH05_HORSE: ChapterDef = {
   sections: [
     {
       id: 'meadow',
-      name: '바람 들판',
+      name: '노을 들판',
       length: 2400,
       props: [
         { t: 'hay', x: 380, y: 1, items: ['food', 'gold'] },
@@ -40,7 +40,7 @@ export const CH05_HORSE: ChapterDef = {
     },
     {
       id: 'trail',
-      name: '말 달리는 길',
+      name: '말 달리는 개울길',
       length: 2600,
       props: [
         { t: 'fence', x: 700, y: 0 },
@@ -50,7 +50,7 @@ export const CH05_HORSE: ChapterDef = {
         { t: 'chest', x: 2150, y: 2, items: ['armor2', 'potion'], trap: 'gas' },
       ],
       waves: [
-        { at: 420, alert: true, spawn: [{ e: 'goblin', n: 5, from: 'door' }] },
+        { at: 420, alert: true, spawn: [{ e: 'goblin', n: 3, from: 'door' }, { e: 'rusher', n: 2, from: 'right', lanes: [1, 3] }] },
         { at: 1150, spawn: [{ e: 'caster', n: 2, from: 'back' }, { e: 'slime', n: 2, from: 'sides' }] },
         { at: 1850, spawn: [{ e: 'shield', n: 2, from: 'right', lanes: [1, 3] }, { e: 'goblin', n: 3, from: 'sides' }] },
       ],
@@ -63,7 +63,7 @@ export const CH05_HORSE: ChapterDef = {
     },
     {
       id: 'ridge',
-      name: '바람 언덕',
+      name: '바람 언덕 옛 성터',
       length: 2200,
       props: [
         { t: 'jar', x: 420, y: 3, items: ['gold', 'gem'] },
@@ -72,14 +72,20 @@ export const CH05_HORSE: ChapterDef = {
       ],
       waves: [
         { at: 380, spawn: [{ e: 'caster', n: 2, from: 'back' }, { e: 'undead', n: 3, from: 'right' }] },
-        { at: 1000, spawn: [{ e: 'slime', n: 3, from: 'sides' }, { e: 'thrower', n: 2, from: 'back' }] },
+        { at: 1000, spawn: [{ e: 'slime', n: 3, from: 'sides' }, { e: 'bomber', n: 2, from: 'back' }] },
         { at: 1650, spawn: [{ e: 'captain', n: 1, from: 'right', lanes: [2] }, { e: 'goblin', n: 4, from: 'sides' }] },
       ],
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 30 }, { from: 'undead', to: 'wraith', pct: 35 }, { from: 'club', to: 'brute', pct: 40 }, { from: 'thrower', to: 'bomber', pct: 30 }],
   boss: { e: 'windYokai' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:brute': '큰 방망이 도깨비 — 방망이를 높이 들면 땅을 내려쳐요. 점프로 피해요!',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     rider: '빨간 화살표 줄 — 말 탄 요괴가 달려와요! 다른 줄로 비켜요',
     'foe:slime': '늪 요괴 — 때리면 갈라져요. 조각까지 다 치워요',
     'foe:caster': '요술 요괴 — 순간 이동하며 불 · 얼음을 쏴요. 얼음에 맞으면 잠깐 굳어요',

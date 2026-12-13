@@ -12,7 +12,7 @@ import { ACCESSORIES, BOSSES, ENEMIES, LIMITS, LV_AT_CHAPTER, XP_AT, levelOf, ri
 import { waveGroups } from '../stage.ts';
 import type { ChapterDef, PuzzleDef, SpawnDef } from './types.ts';
 
-const DROP_CODES = ['gold', 'bigGold', 'pouch', 'gem', 'bigGem', 'food', 'bigFood', 'cursed', 'holy', 'weapon1', 'weapon2', 'armor1', 'armor2', 'feather'];
+const DROP_CODES = ['gold', 'bigGold', 'pouch', 'gem', 'bigGem', 'food', 'bigFood', 'cursed', 'weapon1', 'weapon2', 'armor1', 'armor2', 'feather'];
 /** 엔진이 스스로 띄우는 팁 id (장 tips 에 글이 없으면 안 보임 — 알림) */
 export const ENGINE_TIPS = ['ring', 'spell', 'trap', 'bull', 'rider', 'fuel', 'loft', 'statue', 'lift', 'ledge', 'boss', 'pick', 'break', 'mega'];
 
@@ -118,6 +118,12 @@ export function checkChapter(ch: ChapterDef): ChapterReport {
     }
   });
   // 팁: 요괴 첫 등장 · 엔진 팁 · 특수 버튼
+  // 변종 섞기 (규칙 19): 모르는 요괴 · 보스는 오류, 비율 0~100, 섞여 나오는 요괴도 첫 등장 팁이 필요 (오류 — 처음 보는 동작이라)
+  for (const m of ch.mix ?? []) {
+    for (const k of [m.from, m.to]) if (!(k in ENEMIES) || BOSSES[k]) err(`mix: 모르는 요괴 '${k}'`);
+    if (!(m.pct >= 0 && m.pct <= 100)) err(`mix: ${m.from} → ${m.to} 비율 ${m.pct}`);
+    if (seenFoes.has(m.from) && !(`foe:${m.to}` in ch.tips)) err(`mix: 섞여 나오는 '${m.to}' 첫 등장 팁 'foe:${m.to}' 글 없음`);
+  }
   for (const k of seenFoes) if (k !== 'goblin' && !(`foe:${k}` in ch.tips)) notes.push(`요괴 '${k}' 첫 등장 팁 'foe:${k}' 글 없음`);
   // 경험치 곡선: 장 번호 n 은 LV_AT_CHAPTER[n-1] 에서 시작해 LV_AT_CHAPTER[n] (8장은 18~19) 쯤에서 끝나야
   const lv0 = LV_AT_CHAPTER[ch.no - 1] ?? 1;

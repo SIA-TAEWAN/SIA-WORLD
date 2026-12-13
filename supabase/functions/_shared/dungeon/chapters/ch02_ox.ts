@@ -8,7 +8,7 @@ import type { ChapterDef } from './types.ts';
 export const CH02_OX: ChapterDef = {
   id: 'ox',
   no: 2,
-  name: '외양간',
+  name: '노을 논두렁',
   bg: 'r02',
   bossBg: 'b02',
   targetSec: 420,
@@ -18,7 +18,7 @@ export const CH02_OX: ChapterDef = {
   sections: [
     {
       id: 'field',
-      name: '논두렁 길',
+      name: '노을 논두렁 길',
       length: 2400,
       props: [
         { t: 'hay', x: 380, y: 1, items: ['food', 'gold'] },
@@ -27,14 +27,14 @@ export const CH02_OX: ChapterDef = {
         { t: 'hay', x: 2050, y: 0, items: ['food', 'gold'] },
       ],
       waves: [
-        { at: 420, spawn: [{ e: 'goblin', n: 2, from: 'right' }, { e: 'goblin', n: 2, from: 'back' }] },
+        { at: 420, spawn: [{ e: 'goblin', n: 2, from: 'right' }, { e: 'rusher', n: 1, from: 'back' }, { e: 'goblin', n: 1, from: 'left' }] },
         { at: 1000, spawn: [{ e: 'goblin', n: 3, from: 'sides' }, { e: 'thrower', n: 2, from: 'back' }] },
         { at: 1750, spawn: [{ e: 'shield', n: 2, from: 'right', lanes: [1, 3] }, { e: 'goblin', n: 2, from: 'right', lanes: [2, 4] }] },
       ],
     },
     {
       id: 'yard',
-      name: '외양간 마당',
+      name: '개울 둑길',
       length: 2400,
       props: [
         { t: 'fence', x: 760, y: 0 },
@@ -46,7 +46,7 @@ export const CH02_OX: ChapterDef = {
         { t: 'chest', x: 2050, y: 3, items: ['armor1', 'potion'], trap: 'gas' },
       ],
       waves: [
-        { at: 400, alert: true, spawn: [{ e: 'goblin', n: 5, from: 'door' }] },
+        { at: 400, alert: true, spawn: [{ e: 'goblin', n: 3, from: 'door' }, { e: 'bomber', n: 1, from: 'back' }] },
         { at: 1000, spawn: [{ e: 'club', n: 1, from: 'right', lanes: [2] }, { e: 'thrower', n: 2, from: 'back' }] },
         { at: 1700, spawn: [{ e: 'shield', n: 2, from: 'sides' }, { e: 'goblin', n: 3, from: 'sides' }] },
       ],
@@ -58,7 +58,7 @@ export const CH02_OX: ChapterDef = {
     },
     {
       id: 'barn',
-      name: '외양간 안',
+      name: '무너진 성터 외양간',
       length: 2200,
       depth: 104,
       dark: 45,
@@ -77,8 +77,12 @@ export const CH02_OX: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 12 }, { from: 'thrower', to: 'bomber', pct: 15 }],
   boss: { e: 'rockGiant' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
     'foe:shield': '방패 도깨비 — 방패는 점프 공격이나 뒤에서! 공격하는 틈도 노려요',
     'foe:club': '방망이 도깨비 — 붙잡히면 버튼을 마구 눌러 빠져나와요',
     'foe:captain': '방패 도깨비 대장 — 쓰러뜨리면 남은 졸개는 도망가요',

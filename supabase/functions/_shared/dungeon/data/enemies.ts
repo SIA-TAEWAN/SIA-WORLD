@@ -6,12 +6,14 @@
 export type EnemyKind =
   | 'goblin' | 'thrower' | 'shield' | 'captain' | 'club' | 'winged' | 'undead' | 'caster' | 'slime' | 'shadow' | 'statueFoe' | 'wisp'
   | 'bigWisp' | 'rockGiant'
+  // 규칙 19 (2026-12-13, 사용자: 같은 몹만 나온다): 있는 시트를 물들여 쓰는 변종 넷
+  | 'rusher' | 'bomber' | 'wraith' | 'brute'
   // 3장부터의 보스 (대나무숲 구미호는 2장 다른 길)
   | 'gumiho' | 'mortar' | 'fireSnake' | 'imugi' | 'windYokai' | 'cloudYokai' | 'monkeyKing' | 'thunderRooster' | 'shadowBoss'
   | 'yokaiKing' | 'shadowDragon';
 
 /** 요괴가 하는 것 (엔진 foes.ts 의 동작 갈래) */
-export type EnemyAi = 'melee' | 'thrower' | 'club' | 'winged' | 'caster' | 'wisp' | 'boss';
+export type EnemyAi = 'melee' | 'thrower' | 'club' | 'winged' | 'caster' | 'wisp' | 'rusher' | 'boss';
 
 export interface EnemyDef {
   kind: EnemyKind;
@@ -56,6 +58,12 @@ export interface EnemyDef {
   backPct?: number;
   /** 대장: 쓰러지면 같은 무리 남은 졸개가 도망 (경험치 없음) */
   leader?: boolean;
+  /** 던지는 것 (thrower): 탄 종류 · 한 번에 몇 발 · 줄 간격 px (없으면 밤송이 한 발) — 불씨 도깨비 */
+  shot?: { kind: 'rock' | 'efire' | 'eice'; n: number; spread: number };
+  /** 가끔 사람 등 뒤로 순간 이동해 바로 휘두름 (푸른 망령): 간격 틱 · 등 뒤 거리 px */
+  blink?: { every: number; dist: number };
+  /** 휘두르기 대신 땅 내려치기 (큰 방망이 도깨비): 둘레 반지름 px 안 땅에 있는 사람은 넘어짐 (점프로 피함) */
+  quake?: { radius: number };
 }
 
 const D = (o: EnemyDef) => o;
@@ -67,6 +75,7 @@ export const HIT_W: Partial<Record<EnemyKind, number>> = {
   goblin: 24, thrower: 28, shield: 30, captain: 40, club: 35, winged: 44, undead: 26, caster: 39, slime: 41, shadow: 29, statueFoe: 26, wisp: 21,
   bigWisp: 72, rockGiant: 155, gumiho: 130, mortar: 66, fireSnake: 116, imugi: 104, windYokai: 83, cloudYokai: 126, monkeyKing: 91,
   thunderRooster: 101, shadowBoss: 102, yokaiKing: 74, shadowDragon: 145,
+  rusher: 24, bomber: 28, wraith: 26, brute: 40,
 };
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
@@ -122,6 +131,29 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   statueFoe: D({
     kind: 'statueFoe', name: '석상 요괴', ai: 'melee', hp: 140, bw: 22, bd: 11, h: 130, walk10: 8, walkY10: 7, aggro: 90,
     atk: { reach: 76, wind: 40, recover: 50, dmg: 14, cd: 90 }, stun: 6, xp: 40, score: 400, heavy: true, ghost: false, big: true, backPct: 200,
+  }),
+  /** 돌진 도깨비 (졸개 시트, 붉게): 거리를 두다가 줄을 맞추면 잠깐 몸을 낮췄다 앞으로 들이받음 (넘어짐) — 돌진 뒤 빈틈이 큼. 줄을 바꾸거나 점프로 피함 */
+  rusher: D({
+    kind: 'rusher', name: '돌진 도깨비', ai: 'rusher', hp: 40, bw: 18, bd: 9, h: 110, walk10: 18, walkY10: 12, aggro: 380,
+    atk: { reach: 320, wind: 34, recover: 64, dmg: 8, cd: 130 }, stun: 18, xp: 13, score: 160, heavy: false, ghost: false,
+  }),
+  /** 불씨 도깨비 (돌던지기 시트, 주황): 불씨 세 개를 부채꼴로 던짐 — 가운데 줄을 피하거나 점프 */
+  bomber: D({
+    kind: 'bomber', name: '불씨 도깨비', ai: 'thrower', hp: 36, bw: 18, bd: 9, h: 116, walk10: 14, walkY10: 12, aggro: 480,
+    atk: { reach: 380, wind: 34, recover: 34, dmg: 7, cd: 170 }, stun: 18, xp: 16, score: 200, heavy: false, ghost: false,
+    shot: { kind: 'efire', n: 3, spread: 34 },
+  }),
+  /** 푸른 망령 (망령 시트, 파랗게): 가끔 등 뒤로 순간 이동해 바로 휘두름, 쓰러져도 한 번 일어남 */
+  wraith: D({
+    kind: 'wraith', name: '푸른 망령', ai: 'melee', hp: 44, bw: 18, bd: 9, h: 118, walk10: 14, walkY10: 11, aggro: 340,
+    atk: { reach: 70, wind: 28, recover: 36, dmg: 8, cd: 70 }, stun: 18, xp: 20, score: 240, heavy: false, ghost: false, undead: true, revivePct: 40,
+    blink: { every: 300, dist: 96 },
+  }),
+  /** 큰 방망이 도깨비 (방망이 시트, 크게 · 검붉게): 땅 내려치기 (둘레가 넘어짐 — 점프) 와 잡기 */
+  brute: D({
+    kind: 'brute', name: '큰 방망이 도깨비', ai: 'club', hp: 220, bw: 28, bd: 13, h: 176, walk10: 10, walkY10: 8, aggro: 340,
+    atk: { reach: 90, wind: 44, recover: 52, dmg: 14, cd: 96 }, stun: 8, xp: 60, score: 650, heavy: false, ghost: false, big: true,
+    quake: { radius: 120 },
   }),
   wisp: D({
     kind: 'wisp', name: '도깨비불', ai: 'wisp', hp: 1, bw: 14, bd: 8, h: 60, walk10: 9, walkY10: 7, aggro: 2000,
@@ -196,12 +228,18 @@ export const FOE = {
   /** 다락에서 떨어지는 요괴: 높이 · 내릴 때 깔린 사람 피해 */
   dropZ: 320,
   dropDmg: 6,
+  /** 돌진 도깨비: 들이받는 속도 (px/틱) · 틱 */
+  rushSpeed: 9,
+  rushT: 32,
+  /** 푸른 망령: 사라진 뒤 나타나는 틱 · 나타난 뒤 휘두르기까지 (wind 에서 빼는 틱 — 클수록 빨리 휘두름) */
+  blinkAt: 12,
+  blinkEnd: 24,
 } as const;
 
 // ---------------- 보스 ----------------
 
 /** 보스 기술 (bossStep 의 갈래) */
-export type BossMove = 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep';
+export type BossMove = 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep' | 'rain' | 'wall';
 export interface BossPhase {
   /** 체력이 이 % 이하일 때부터 (첫 단계는 100) */
   fromPct: number;
@@ -215,6 +253,10 @@ export interface BossPhase {
   armorFront?: number;
   /** 빠르게: 예고 · 빈틈 틱 × % */
   pacePct?: number;
+  /** 규칙 19: 이 단계에 들어서면 맨 먼저 쓰는 기술 (단계가 바뀐 것이 보이게) */
+  opener?: BossMove;
+  /** 규칙 19: 내려찍기를 이어서 몇 번 (사람을 따라 뛰며, 기본 1) */
+  slamTimes?: number;
 }
 export interface BossDef {
   kind: EnemyKind;
@@ -247,6 +289,13 @@ export interface BossDef {
   breath?: { warn: number; len: number; dmg: number; gap: number };
   gust?: { warn: number; len: number; push: number; dmg: number; gap: number };
   sweep?: { warn: number; radius: number; dmg: number; gap: number };
+  /**
+   * 규칙 19 기술:
+   *  rain  화면 곳곳 n 자리 (rainSpots — 첫 자리는 노리는 사람) 에 그림자 예고 warn 틱 → 떨어짐 (점프로 못 피함, 자리를 벗어나야). look 은 화면 그림만 (돌 · 불 · 얼음 · 떡 · 털)
+   *  wall  다섯 줄 가운데 한 줄 (시드 난수) 만 비우고 나머지 줄로 탄을 한꺼번에 — 빈 줄로 가거나 점프로 넘음
+   */
+  rain?: { n: number; warn: number; radius: number; dmg: number; gap: number; look: 'rock' | 'fire' | 'ice' | 'dark' };
+  wall?: { wind: number; kind: 'efire' | 'eice' | 'rock'; speed: number; dmg: number; gap: number };
   /** 보스 연전: 쓰러지면 이 보스가 이어서 나온다 (장 클리어는 마지막 보스) */
   next?: EnemyKind;
   /** 패턴 사이 걷기 · 부르기 동작 */
@@ -266,9 +315,10 @@ export const BOSSES: Partial<Record<EnemyKind, BossDef>> = {
     kind: 'bigWisp', margin: 150, weakBackPct: 100,
     phases: [
       { fromPct: 100, moves: ['slam', 'charge'] },
-      { fromPct: 50, moves: ['slam', 'charge'], doubleCharge: true, summon: { e: 'wisp', n: 3, times: 1 } },
+      { fromPct: 50, moves: ['slam', 'charge', 'rain'], doubleCharge: true, summon: { e: 'wisp', n: 3, times: 1 }, opener: 'rain' },
     ],
     charge: { warn: 60, speed: 11, dmg: 16, gap: 60, dizzy: 0 },
+    rain: { n: 3, warn: 70, radius: 64, dmg: 12, gap: 70, look: 'fire' },
     slam: { up: 20, warn: 60, gap: 90, radius: 120, dmg: 20 },
     throw: { wind: 40, speed: 7, dmg: 14, gap: 50 },
     stomp: { warn: 50, dmg: 8, gap: 60 },
@@ -279,9 +329,10 @@ export const BOSSES: Partial<Record<EnemyKind, BossDef>> = {
     kind: 'rockGiant', margin: 160, weakBackPct: 150,
     phases: [
       { fromPct: 100, moves: ['slam', 'throw', 'stomp'] },
-      { fromPct: 50, moves: ['charge', 'slam', 'throw', 'stomp'], summon: { e: 'goblin', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['charge', 'slam', 'throw', 'stomp'], armorFront: 50, pacePct: 70 },
+      { fromPct: 50, moves: ['charge', 'slam', 'throw', 'stomp'], summon: { e: 'goblin', n: 2, times: 1 }, opener: 'throw' },
+      { fromPct: 30, moves: ['charge', 'slam', 'throw', 'stomp'], armorFront: 50, pacePct: 70, opener: 'rain' },
     ],
+    rain: { n: 3, warn: 72, radius: 60, dmg: 10, gap: 60, look: 'rock' },
     charge: { warn: 60, speed: 12, dmg: 20, gap: 40, dizzy: 120 },
     slam: { up: 18, warn: 60, gap: 60, radius: 130, dmg: 22 },
     throw: { wind: 40, speed: 7, dmg: 16, gap: 40 },
@@ -305,9 +356,11 @@ Object.assign(BOSSES, {
     kind: 'gumiho', margin: 150, weakBackPct: 120,
     phases: [
       { fromPct: 100, moves: ['blink', 'volley', 'charge'] },
-      { fromPct: 50, moves: ['blink', 'volley', 'charge', 'blink'], summon: { e: 'wisp', n: 3, times: 1 } },
-      { fromPct: 25, moves: ['blink', 'volley', 'charge'], doubleCharge: true, pacePct: 75 },
+      { fromPct: 50, moves: ['blink', 'wall', 'charge', 'blink', 'volley'], summon: { e: 'wisp', n: 3, times: 1 }, opener: 'wall' },
+      { fromPct: 25, moves: ['blink', 'volley', 'charge'], doubleCharge: true, pacePct: 75, opener: 'rain' },
     ],
+    wall: { wind: 44, kind: 'efire', speed: 7, dmg: 12, gap: 50 },
+    rain: { n: 4, warn: 66, radius: 60, dmg: 11, gap: 55, look: 'fire' },
     charge: { warn: 50, speed: 13, dmg: 16, gap: 55, dizzy: 0 },
     volley: { wind: 36, n: 3, kind: 'efire', speed: 7, dmg: 12, every: 0, spread: 64, gap: 50 },
     blink: { out: 36, dist: 130, wind: 30, reach: 120, dmg: 16, gap: 60 },
@@ -316,11 +369,12 @@ Object.assign(BOSSES, {
   mortar: boss({
     kind: 'mortar', margin: 160, weakBackPct: 150,
     phases: [
-      { fromPct: 100, moves: ['slam', 'throw', 'stomp'] },
-      { fromPct: 50, moves: ['slam', 'sweep', 'throw', 'stomp'], summon: { e: 'winged', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['slam', 'sweep', 'throw', 'stomp'], pacePct: 75 },
+      { fromPct: 100, moves: ['slam', 'throw', 'rain', 'stomp'] },
+      { fromPct: 50, moves: ['slam', 'sweep', 'throw', 'rain'], summon: { e: 'winged', n: 2, times: 1 }, opener: 'sweep' },
+      { fromPct: 30, moves: ['slam', 'sweep', 'rain', 'throw', 'stomp'], pacePct: 75, slamTimes: 3 },
     ],
     slam: { up: 20, warn: 60, gap: 70, radius: 140, dmg: 20 },
+    rain: { n: 5, warn: 65, radius: 60, dmg: 14, gap: 50, look: 'rock' },
     throw: { wind: 40, speed: 7, dmg: 16, gap: 45 },
     sweep: { warn: 45, radius: 210, dmg: 16, gap: 55 },
   }),
@@ -329,9 +383,11 @@ Object.assign(BOSSES, {
     kind: 'fireSnake', margin: 170, weakBackPct: 150,
     phases: [
       { fromPct: 100, moves: ['breath', 'sweep', 'charge'] },
-      { fromPct: 50, moves: ['breath', 'volley', 'sweep', 'charge'] },
-      { fromPct: 30, moves: ['breath', 'volley', 'sweep', 'charge'], armorFront: 50, pacePct: 75 },
+      { fromPct: 50, moves: ['breath', 'wall', 'sweep', 'charge', 'volley'], opener: 'wall' },
+      { fromPct: 30, moves: ['breath', 'rain', 'sweep', 'charge', 'wall'], armorFront: 50, pacePct: 75, opener: 'rain' },
     ],
+    wall: { wind: 44, kind: 'efire', speed: 7, dmg: 12, gap: 50 },
+    rain: { n: 5, warn: 60, radius: 62, dmg: 14, gap: 50, look: 'fire' },
     charge: { warn: 55, speed: 12, dmg: 18, gap: 60, dizzy: 0 },
     breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
     sweep: { warn: 45, radius: 220, dmg: 16, gap: 55 },
@@ -342,9 +398,11 @@ Object.assign(BOSSES, {
     kind: 'imugi', margin: 170, weakBackPct: 130,
     phases: [
       { fromPct: 100, moves: ['sweep', 'throw', 'breath'] },
-      { fromPct: 50, moves: ['sweep', 'charge', 'throw', 'breath'], summon: { e: 'slime', n: 2, times: 1 } },
-      { fromPct: 25, moves: ['sweep', 'charge', 'breath', 'throw'], pacePct: 70 },
+      { fromPct: 50, moves: ['sweep', 'charge', 'wall', 'throw', 'breath'], summon: { e: 'slime', n: 2, times: 1 }, opener: 'wall' },
+      { fromPct: 25, moves: ['sweep', 'rain', 'charge', 'breath', 'wall'], pacePct: 70 },
     ],
+    wall: { wind: 46, kind: 'eice', speed: 7, dmg: 12, gap: 50 },
+    rain: { n: 5, warn: 62, radius: 62, dmg: 14, gap: 50, look: 'ice' },
     charge: { warn: 55, speed: 12, dmg: 18, gap: 60, dizzy: 90 },
     throw: { wind: 40, speed: 8, dmg: 16, gap: 45 },
     breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
@@ -355,9 +413,11 @@ Object.assign(BOSSES, {
     kind: 'windYokai', margin: 170, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['gust', 'charge', 'volley'] },
-      { fromPct: 50, moves: ['gust', 'charge', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['gust', 'charge', 'sweep', 'volley'], doubleCharge: true, pacePct: 75 },
+      { fromPct: 50, moves: ['gust', 'charge', 'wall', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 }, opener: 'gust' },
+      { fromPct: 30, moves: ['gust', 'rain', 'charge', 'sweep', 'wall'], doubleCharge: true, pacePct: 75 },
     ],
+    wall: { wind: 42, kind: 'rock', speed: 8, dmg: 12, gap: 45 },
+    rain: { n: 5, warn: 60, radius: 62, dmg: 14, gap: 50, look: 'rock' },
     charge: { warn: 50, speed: 14, dmg: 18, gap: 50, dizzy: 0 },
     gust: { warn: 45, len: 80, push: 5, dmg: 10, gap: 40 },
     volley: { wind: 30, n: 4, kind: 'rock', speed: 8, dmg: 12, every: 22, spread: 44, gap: 45 },
@@ -368,9 +428,11 @@ Object.assign(BOSSES, {
     kind: 'cloudYokai', margin: 160, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['bolt', 'slam', 'volley'] },
-      { fromPct: 50, moves: ['bolt', 'slam', 'volley', 'bolt'], summon: { e: 'winged', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['bolt', 'slam', 'volley', 'bolt'], pacePct: 70 },
+      { fromPct: 50, moves: ['bolt', 'rain', 'slam', 'volley'], summon: { e: 'winged', n: 2, times: 1 }, opener: 'rain' },
+      { fromPct: 30, moves: ['bolt', 'wall', 'slam', 'rain', 'bolt'], pacePct: 70, slamTimes: 2 },
     ],
+    rain: { n: 6, warn: 62, radius: 58, dmg: 13, gap: 50, look: 'ice' },
+    wall: { wind: 44, kind: 'eice', speed: 8, dmg: 11, gap: 45 },
     slam: { up: 18, warn: 60, gap: 60, radius: 140, dmg: 20 },
     bolt: { n: 3, warn: 60, radius: 70, dmg: 18, gap: 50 },
     volley: { wind: 30, n: 5, kind: 'eice', speed: 8, dmg: 10, every: 22, spread: 40, gap: 45 },
@@ -380,9 +442,10 @@ Object.assign(BOSSES, {
     kind: 'monkeyKing', margin: 150, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['blink', 'slam', 'throw'] },
-      { fromPct: 50, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, summon: { e: 'goblin', n: 3, times: 1 } },
-      { fromPct: 30, moves: ['blink', 'charge', 'slam', 'throw'], doubleCharge: true, armorFront: 60, pacePct: 70 },
+      { fromPct: 50, moves: ['blink', 'charge', 'rain', 'slam', 'throw'], doubleCharge: true, summon: { e: 'goblin', n: 3, times: 1 }, opener: 'rain' },
+      { fromPct: 30, moves: ['blink', 'slam', 'charge', 'rain', 'throw'], doubleCharge: true, armorFront: 60, pacePct: 70, slamTimes: 3, opener: 'blink' },
     ],
+    rain: { n: 5, warn: 60, radius: 60, dmg: 14, gap: 50, look: 'rock' },
     charge: { warn: 50, speed: 14, dmg: 18, gap: 55, dizzy: 0 },
     slam: { up: 18, warn: 55, gap: 60, radius: 130, dmg: 20 },
     throw: { wind: 36, speed: 9, dmg: 16, gap: 45 },
@@ -393,9 +456,11 @@ Object.assign(BOSSES, {
     kind: 'thunderRooster', margin: 160, weakBackPct: 140,
     phases: [
       { fromPct: 100, moves: ['bolt', 'charge', 'sweep'] },
-      { fromPct: 50, moves: ['bolt', 'charge', 'volley', 'sweep'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['bolt', 'charge', 'volley', 'sweep'], doubleCharge: true, pacePct: 70 },
+      { fromPct: 50, moves: ['bolt', 'charge', 'wall', 'sweep', 'volley'], doubleCharge: true, summon: { e: 'winged', n: 2, times: 1 }, opener: 'wall' },
+      { fromPct: 30, moves: ['bolt', 'rain', 'charge', 'volley', 'sweep'], doubleCharge: true, pacePct: 70, opener: 'rain' },
     ],
+    wall: { wind: 42, kind: 'efire', speed: 8, dmg: 12, gap: 45 },
+    rain: { n: 5, warn: 58, radius: 60, dmg: 14, gap: 50, look: 'fire' },
     charge: { warn: 50, speed: 15, dmg: 18, gap: 50, dizzy: 0 },
     bolt: { n: 3, warn: 55, radius: 70, dmg: 18, gap: 50 },
     sweep: { warn: 40, radius: 220, dmg: 16, gap: 50 },
@@ -406,9 +471,11 @@ Object.assign(BOSSES, {
     kind: 'shadowBoss', margin: 160, weakBackPct: 130,
     phases: [
       { fromPct: 100, moves: ['blink', 'volley', 'sweep'] },
-      { fromPct: 50, moves: ['blink', 'bolt', 'volley', 'sweep'], summon: { e: 'undead', n: 3, times: 1 } },
-      { fromPct: 25, moves: ['blink', 'bolt', 'volley', 'sweep'], armorFront: 50, pacePct: 70 },
+      { fromPct: 50, moves: ['blink', 'rain', 'bolt', 'volley', 'sweep'], summon: { e: 'wraith', n: 2, times: 1 }, opener: 'rain' },
+      { fromPct: 25, moves: ['blink', 'wall', 'bolt', 'rain', 'sweep'], armorFront: 50, pacePct: 70, opener: 'blink' },
     ],
+    rain: { n: 6, warn: 60, radius: 58, dmg: 14, gap: 50, look: 'dark' },
+    wall: { wind: 42, kind: 'efire', speed: 8, dmg: 12, gap: 45 },
     volley: { wind: 34, n: 3, kind: 'efire', speed: 7, dmg: 10, every: 0, spread: 64, gap: 50 },
     blink: { out: 30, dist: 130, wind: 26, reach: 130, dmg: 16, gap: 55 },
     bolt: { n: 3, warn: 60, radius: 70, dmg: 18, gap: 50 },
@@ -419,9 +486,11 @@ Object.assign(BOSSES, {
     kind: 'yokaiKing', margin: 160, weakBackPct: 140, next: 'shadowDragon',
     phases: [
       { fromPct: 100, moves: ['charge', 'slam', 'stomp', 'throw'] },
-      { fromPct: 50, moves: ['charge', 'slam', 'breath', 'stomp', 'throw'], summon: { e: 'shadow', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['charge', 'slam', 'breath', 'stomp', 'throw'], armorFront: 50, pacePct: 75 },
+      { fromPct: 50, moves: ['charge', 'slam', 'rain', 'breath', 'throw'], summon: { e: 'shadow', n: 2, times: 1 }, opener: 'stomp' },
+      { fromPct: 30, moves: ['charge', 'slam', 'wall', 'breath', 'rain', 'stomp'], armorFront: 50, pacePct: 75, slamTimes: 2 },
     ],
+    rain: { n: 6, warn: 60, radius: 60, dmg: 14, gap: 50, look: 'rock' },
+    wall: { wind: 42, kind: 'rock', speed: 8, dmg: 12, gap: 45 },
     charge: { warn: 55, speed: 13, dmg: 18, gap: 55, dizzy: 100 },
     breath: { warn: 55, len: 50, dmg: 18, gap: 55 },
   }),
@@ -430,9 +499,11 @@ Object.assign(BOSSES, {
     kind: 'shadowDragon', margin: 180, weakBackPct: 130,
     phases: [
       { fromPct: 100, moves: ['breath', 'sweep', 'bolt'] },
-      { fromPct: 60, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], summon: { e: 'undead', n: 2, times: 1 } },
-      { fromPct: 30, moves: ['breath', 'volley', 'bolt', 'sweep', 'charge'], doubleCharge: true, pacePct: 65 },
+      { fromPct: 60, moves: ['breath', 'wall', 'bolt', 'sweep', 'charge', 'volley'], summon: { e: 'wraith', n: 2, times: 1 }, opener: 'wall' },
+      { fromPct: 30, moves: ['breath', 'rain', 'bolt', 'wall', 'sweep', 'charge'], doubleCharge: true, pacePct: 65, opener: 'rain' },
     ],
+    wall: { wind: 44, kind: 'efire', speed: 8, dmg: 11, gap: 50 },
+    rain: { n: 5, warn: 62, radius: 58, dmg: 12, gap: 55, look: 'dark' },
     charge: { warn: 55, speed: 13, dmg: 18, gap: 55, dizzy: 0 },
     breath: { warn: 55, len: 55, dmg: 20, gap: 55 },
     sweep: { warn: 42, radius: 240, dmg: 18, gap: 50 },

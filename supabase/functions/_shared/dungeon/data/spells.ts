@@ -173,7 +173,7 @@ export const ACC = { hpPct: 15, bootsPct: 12, charmPct: 20 } as const;
  *   'gold' 'bigGold' 'pouch' 'gem' 'bigGem' 'food' 'bigFood'
  *   링 칸 id (+개수): 'potion' 'dagger5' 'sarrow10' 'oil2' 'hammer2' 'dart3' 'cloak' 'rFireball' …
  *   장비: 'weapon1' 'weapon2' 'armor1' 'armor2' 'acc:hpRing' …, 'feather' (부활 깃털)
- *   숨은 무기: 'cursed' (저주받은 검 — 확인 창) · 'holy' (성검 자리의 보물)
+ *   숨은 무기: 'cursed' (저주받은 검 — 확인 창). 성검은 저주를 풀어야만 (규칙 19, 성검 자리의 보물은 없앰)
  * 상자를 부수면 깨지는 것 (포션 · 병): BREAKABLE
  */
 export const BREAKABLE: readonly string[] = ['potion', 'bigPotion', 'oil'];

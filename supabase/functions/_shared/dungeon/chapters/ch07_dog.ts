@@ -8,7 +8,7 @@ import type { ChapterDef } from './types.ts';
 export const CH07_DOG: ChapterDef = {
   id: 'dog',
   no: 7,
-  name: '밤 골목',
+  name: '등불 밤골목',
   bg: 'r11',
   bossBg: 'r11',
   targetSec: 480,
@@ -19,7 +19,7 @@ export const CH07_DOG: ChapterDef = {
   sections: [
     {
       id: 'street',
-      name: '등불 거리',
+      name: '등불 골목',
       length: 2400,
       dark: 40,
       props: [
@@ -29,14 +29,14 @@ export const CH07_DOG: ChapterDef = {
         { t: 'jar', x: 2100, y: 0, items: ['bigFood'], glint: true },
       ],
       waves: [
-        { at: 420, spawn: [{ e: 'undead', n: 4, from: 'sides' }, { e: 'caster', n: 1, from: 'back' }] },
+        { at: 420, spawn: [{ e: 'undead', n: 2, from: 'sides' }, { e: 'wraith', n: 2, from: 'right', lanes: [1, 3] }, { e: 'caster', n: 1, from: 'back' }] },
         { at: 1050, spawn: [{ e: 'shadow', n: 1, from: 'right', lanes: [2] }, { e: 'winged', n: 2, from: 'right' }, { e: 'goblin', n: 2, from: 'left' }] },
         { at: 1750, alert: true, spawn: [{ e: 'undead', n: 3, from: 'top' }, { e: 'thrower', n: 2, from: 'back' }] },
       ],
     },
     {
       id: 'alley',
-      name: '좁은 골목',
+      name: '돌담 샛길',
       length: 2400,
       depth: 110,
       dark: 55,
@@ -49,7 +49,7 @@ export const CH07_DOG: ChapterDef = {
       waves: [
         { at: 400, alert: true, spawn: [{ e: 'goblin', n: 3, from: 'left' }, { e: 'shadow', n: 1, from: 'right', lanes: [2] }] },
         { at: 1050, spawn: [{ e: 'slime', n: 2, from: 'sides' }, { e: 'caster', n: 2, from: 'back' }] },
-        { at: 1750, spawn: [{ e: 'club', n: 2, from: 'sides', lanes: [1, 3] }, { e: 'undead', n: 2, from: 'right' }] },
+        { at: 1750, spawn: [{ e: 'brute', n: 1, from: 'right', lanes: [1] }, { e: 'club', n: 1, from: 'left', lanes: [3] }, { e: 'undead', n: 2, from: 'right' }] },
       ],
     },
     {
@@ -70,8 +70,14 @@ export const CH07_DOG: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 35 }, { from: 'undead', to: 'wraith', pct: 40 }, { from: 'club', to: 'brute', pct: 40 }, { from: 'thrower', to: 'bomber', pct: 40 }],
   boss: { e: 'shadowBoss' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:brute': '큰 방망이 도깨비 — 방망이를 높이 들면 땅을 내려쳐요. 점프로 피해요!',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     'foe:shadow': '그림자 무사 — 앞에서 치면 막고 반격해요! 등 뒤나 점프 공격, 주문으로',
     'foe:slime': '늪 요괴 — 때리면 갈라져요. 조각까지 다 치워요',
     'foe:caster': '요술 요괴 — 순간 이동하며 불 · 얼음을 쏴요. 얼음에 맞으면 잠깐 굳어요',

@@ -28,12 +28,12 @@ export const ROUTES: readonly (readonly string[])[] = [
   ['rat'], ['ox', 'tiger'], ['rabbit', 'snake'], ['dragon'], ['horse', 'sheep'], ['monkey', 'rooster'], ['dog'], ['pig'],
 ];
 export const CHAPTER_COUNT = 8;
-/** 지역 표 (갈림길 지도 · 아직 없는 장의 이름) */
+/** 지역 표 (갈림길 지도 · 아직 없는 장의 이름) — 이름은 장 데이터 name 과 같게 (규칙 19 때 배경에 맞춰 바꿈, 2026-12-13) */
 export const REGIONS: Readonly<Record<string, { name: string; zodiac: string; bg: string }>> = {
-  rat: { name: '곳간', zodiac: '쥐', bg: 'r01' }, ox: { name: '외양간', zodiac: '소', bg: 'r02' }, tiger: { name: '대나무숲', zodiac: '호랑이', bg: 'r03' },
-  rabbit: { name: '달나라', zodiac: '토끼', bg: 'r04' }, dragon: { name: '용궁', zodiac: '용', bg: 'r05' }, snake: { name: '동굴', zodiac: '뱀', bg: 'r06' },
-  horse: { name: '초원', zodiac: '말', bg: 'r07' }, sheep: { name: '구름 목장', zodiac: '양', bg: 'r08' }, monkey: { name: '산속 사원', zodiac: '원숭이', bg: 'r09' },
-  rooster: { name: '장터 지붕', zodiac: '닭', bg: 'r10' }, dog: { name: '밤 골목', zodiac: '개', bg: 'r11' }, pig: { name: '요괴 궁궐', zodiac: '돼지', bg: 'r12' },
+  rat: { name: '곳간 땅굴', zodiac: '쥐', bg: 'r01' }, ox: { name: '노을 논두렁', zodiac: '소', bg: 'r02' }, tiger: { name: '도깨비불 대숲', zodiac: '호랑이', bg: 'r03' },
+  rabbit: { name: '달빛 억새 언덕', zodiac: '토끼', bg: 'r04' }, dragon: { name: '연못 아래 용궁', zodiac: '용', bg: 'r05' }, snake: { name: '불뱀 수정굴', zodiac: '뱀', bg: 'r06' },
+  horse: { name: '바람 들판', zodiac: '말', bg: 'r07' }, sheep: { name: '구름 위 목장', zodiac: '양', bg: 'r08' }, monkey: { name: '산사 높은 탑', zodiac: '원숭이', bg: 'r09' },
+  rooster: { name: '노을 장터 지붕', zodiac: '닭', bg: 'r10' }, dog: { name: '등불 밤골목', zodiac: '개', bg: 'r11' }, pig: { name: '요괴 궁궐', zodiac: '돼지', bg: 'r12' },
 };
 
 export const hasChapter = (id: string) => !!BY_ID[id];
