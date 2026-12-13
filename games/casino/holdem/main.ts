@@ -181,9 +181,9 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     ui.dealGap = FX.DEAL_GAP;
     // 판돈 · 단계: 공용 카드 아래. 낮은 화면(내 카드 밑에 숨는다)에서는 내 카드 옆으로 —
     // 세로는 판돈을 내 카드 오른쪽 · 단계를 공용 카드 오른쪽, 가로는 판돈을 내 카드 왼쪽 · 단계를 내 카드 오른쪽
-    // 올인 runout: 누가 올인했는지 적는다 (그냥 '올인!' 이면 콜만 한 나까지 올인한 것처럼 보였다)
-    const allInBy = p.seats.filter((s) => s.allIn && !s.folded).map((s) => (s.seat === t.mySeat ? '나' : s.name));
-    const allInText = !p.runout ? '' : allInBy.length === 1 ? `${allInBy[0]} 올인` : allInBy.length > 1 ? `올인 ${allInBy.length}명` : '';
+    // 올인 runout: 가운데에는 내가 올인했을 때만 '나 올인' (올인하지 않은 사람 화면에는 올인 글자를 띄우지 않는다 — 누가 올인했는지는 그 사람 이름패에 '올인')
+    const meAllIn = p.seats.some((s) => s.seat === t.mySeat && s.allIn && !s.folded);
+    const allInText = meAllIn && p.phase !== 'done' ? '나 올인' : '';
     const streetParts = [STREET[p.phase], sidePotCount(p.seats) ? `사이드 팟 ${sidePotCount(p.seats)}` : '', allInText].filter(Boolean);
     const streetFs = clamp(bc * 0.18, 12, 18);
     const pot = !potLow
