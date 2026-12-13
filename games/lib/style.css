@@ -841,9 +841,6 @@ input:focus { outline: var(--line) solid var(--primary); }
 .result .story { margin: 6px 0 2px; padding: 4px 12px; text-align: center; font-size: var(--fs-body); background: var(--primary); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-pill); word-break: keep-all; }
 
 /* ---------- 홀덤: 미리 고르기 (남의 차례에 예약) ---------- */
-.controls .hd-book { gap: 8px; font-size: 13px; color: var(--ink-soft); }
-.controls .hd-book .btn { min-height: 40px; }
-.controls .hd-book .btn.sel { background: var(--primary); }
 
 /* ---------- 블랙잭: 칩 눌러 더하기 · 같은 금액 · 2배 · 전략 힌트 ---------- */
 .controls .bj-bet { gap: 6px; }

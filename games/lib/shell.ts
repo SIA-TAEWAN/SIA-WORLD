@@ -887,7 +887,11 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       endWaitRound = st.round_no;
       endWaitAt = now;
       const round = st.round_no;
-      const still = () => !closed && endWaitRound === round && st?.round_no === round && !st.public_state?.result;
+      // 결과가 든 상태를 이미 받아 한 동작씩 보여 주는 중이면 (올인 뒤 공용 카드를 한 장씩 까는 중 등) 다시 읽지 않는다:
+      // 다시 읽으면 재생을 끊고 결과로 건너뛰어 남은 카드가 안 깔린 채 결과가 떴다 (그때 그리는 중간 화면은 result 를 비워 둔다)
+      const resultQueued = () =>
+        !!(playingNext as { result?: unknown } | null)?.result || queue.some((q) => q.s.round_no === round && !!q.s.public_state?.result);
+      const still = () => !closed && endWaitRound === round && st?.round_no === round && !st.public_state?.result && !resultQueued();
       setTimeout(() => still() && void reloadAll(), 1500);
       setTimeout(() => still() && paint(), 5100);
     }
