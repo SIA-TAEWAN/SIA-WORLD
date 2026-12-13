@@ -945,7 +945,7 @@ async function boot() {
   scene = new StageScene({
     hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud,
     // 맞는 소리: 잡몹은 가볍게 · 보스는 묵직하게 (StageScene 이 75ms 에 한 번으로 줄여 부른다)
-    strike: boss => sfx(boss ? 'logHit' : 'volleyWall', { volume: boss ? 0.22 : 0.28, rate: 0.9 + Math.random() * 0.3 }),
+    strike: boss => sfx('logHit', boss ? { volume: 0.36, rate: 0.72 + Math.random() * 0.15 } : { volume: 0.26, rate: 1.05 + Math.random() * 0.25 }),
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }

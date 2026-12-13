@@ -217,6 +217,15 @@ export function makeArt(scene: Phaser.Scene, ship: Ship, bosses: BossArt[] = [],
   });
   tex(scene, 'ring', 160, 160, x => { x.beginPath(); x.arc(80, 80, 72, 0, Math.PI * 2); x.lineWidth = 10; x.strokeStyle = WHITE; x.stroke(); x.lineWidth = 3; x.strokeStyle = INK; x.beginPath(); x.arc(80, 80, 77, 0, Math.PI * 2); x.stroke(); });
   tex(scene, 'spark', 20, 20, x => circle(x, 10, 10, 7, WHITE, 2.5));
+  // 맞은 자리 불꽃: 외곽선 없는 노란 별빛 + 흰 가운데 (크게 키워도 탄을 가리는 굵은 테가 없게)
+  tex(scene, 'hit', 40, 40, x => {
+    const star = (r: number, w: number, fill: string) => {
+      x.beginPath();
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? w : r; x.lineTo(20 + Math.cos(a) * rr, 20 + Math.sin(a) * rr); }
+      x.closePath(); x.fillStyle = fill; x.fill();
+    };
+    star(19, 5, GOLD_LIGHT); star(12, 3.5, WHITE);
+  });
   pack(scene);
 }
 
