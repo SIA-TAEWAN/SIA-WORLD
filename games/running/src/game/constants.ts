@@ -16,6 +16,14 @@ export const REACT_PERFECT = 0.25;
 export const REACT_GOOD = 0.4;
 export const REACT_LUCKY = 0.1;
 
+/**
+ * 출발 카운트 3 · 2 · 1 (서버 _race_const('count_ms') 와 같은 값 — src/net/api.ts 의 COUNT_MS 가 판 시각을 이것으로 정한다).
+ * 카운트 중에 누르면 부정 출발: 실격 대신 '출발!' 뒤 FALSE_START_PENALTY 초에 저절로 출발한다 (그 전 누름은 무시).
+ * 이 벌칙은 기기가 지킨다 — 규칙(sim)은 GO 뒤 첫 출발 누름부터 달리므로, 서버 다시 달리기와는 늦어진 출발 걸음 그대로 맞는다.
+ */
+export const COUNTDOWN = 3;
+export const FALSE_START_PENALTY = 0.5;
+
 /** 십이지 12 (띠 순서). AI·겹칠 때 다시 고르기·로비 그림은 이 12개에서만 (추가 캐릭터는 계정마다 열어야 쓴다) */
 export const ZODIAC_IDS = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'] as const;
 /** 십이지 밖의 추가 캐릭터 (shared/characters.js 의 EXTRA_IDS 와 같게) */

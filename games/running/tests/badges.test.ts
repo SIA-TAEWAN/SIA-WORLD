@@ -14,9 +14,9 @@ const feed = (evs: Ev[]) => {
 };
 
 describe('배지 집계 (tallyEvent)', () => {
-  it('넘어짐(허들·낮은 막대·통나무·바나나)·부스트·점프·슬라이딩·진흙을 센다', () => {
-    const t = feed([['start', 0.3], ['jump', 2], ['land', 2.5], ['hurdle', 4], ['getup', 5], ['bar', 6], ['log', 8], ['banana', 9], ['boost', 10], ['slide', 11], ['slideEnd', 11.4], ['mud', 12], ['finish', 33]]);
-    expect(t).toEqual({ startT: 0.3, falls: 4, boosts: 1, jumps: 1, slides: 1, muds: 1, finished: true });
+  it('넘어짐(허들·낮은 막대·통나무·바나나)·부스트·점프·슬라이딩·진흙·퍼펙트·헛점프를 센다', () => {
+    const t = feed([['start', 0.3], ['jump', 2], ['land', 2.5], ['hurdle', 4], ['getup', 5], ['bar', 6], ['log', 8], ['banana', 9], ['boost', 10], ['slide', 11], ['slideEnd', 11.4], ['mud', 12], ['perfect', 13], ['waste', 14], ['finish', 33]]);
+    expect(t).toEqual({ startT: 0.3, falls: 4, boosts: 1, jumps: 1, slides: 1, muds: 1, perfects: 1, wastes: 1, finished: true });
   });
   it('출발 시각은 처음 한 번만 적는다', () => {
     expect(feed([['start', 0.1], ['start', 5]]).startT).toBe(0.1);

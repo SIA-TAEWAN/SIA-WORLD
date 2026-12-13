@@ -343,7 +343,7 @@ describe('출발 반응 (RaceGame)', () => {
     expect(replayGhost(g, dailyTrack(day)).finishMs).toBe(ms);
   });
 
-  it('실격하면 반응이 없다', () => {
+  it('부정 출발하면 반응은 벌칙 0.5초 (저절로 출발한 걸음)', () => {
     const { race, go } = open(12);
     clock.now = go - 500;
     race.update();
@@ -351,9 +351,9 @@ describe('출발 반응 (RaceGame)', () => {
     clock.now = go + 400;
     race.update();
     race.press('jump');
-    clock.now = go + 500;
+    clock.now = go + 600;
     race.update();
-    expect(race.reaction()).toBeNull();
+    expect(race.reaction()!.ms).toBe(500);
   });
 });
 

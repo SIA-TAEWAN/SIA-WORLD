@@ -196,14 +196,16 @@ function showHowTo() {
   dim.className = 'dim';
   dim.innerHTML = `<div class="dialog"><h3>❓ 달리는 방법</h3>
     <div class="row"><span>📅 하루 한 트랙! 오늘은 모두 <b style="font-weight:normal;color:var(--accent)">같은 트랙</b>을 달리고, 가장 빠른 기록으로 오늘 순위를 매겨요</span></div>
-    <div class="row"><span>🏁 '준비' 뒤 <b style="font-weight:normal;color:var(--accent)">GO!</b>가 뜨면 버튼을 눌러 출발</span></div>
-    <div class="row"><span>⚠️ GO 전에 누르면 실격</span></div>
+    <div class="row"><span>🏁 3 · 2 · 1 다음 <b style="font-weight:normal;color:var(--accent)">출발!</b>이 뜨면 버튼을 눌러 출발</span></div>
+    <div class="row"><span>⚠️ 먼저 누르면 부정 출발: 0.5초 늦게 출발해요</span></div>
     <div class="row"><span>⚡ 출발 반응: 0.25초 안 PERFECT · 0.40초 안 GOOD</span></div>
     <div class="row"><span>🦘 <b style="font-weight:normal;color:var(--accent)">점프</b> 버튼: 2.5m를 뛰어요 (스페이스·↑)</span></div>
     <div class="row"><span>🛷 <b style="font-weight:normal;color:var(--accent)">슬라이딩</b> 버튼: 몸을 낮춰 미끄러져요 (↓·S)</span></div>
     <div class="row"><span>🚧 허들·바나나·통나무는 뛰어넘기</span></div>
     <div class="row"><span>🚩 높이 걸린 막대는 슬라이딩으로만 지나가요 (점프하면 부딪혀요)</span></div>
-    <div class="row"><span>🟤 진흙은 느려져요 · ⚡ 발판은 밟으면 빨라져요</span></div>
+    <div class="row"><span>✨ 방해물 <b style="font-weight:normal;color:var(--accent)">바로 앞</b>에서 넘으면 퍼펙트! 이어질수록 속도 단계가 올라 빨라져요 (최고 8단)</span></div>
+    <div class="row"><span>💥 넘어지면 단계가 0, 진흙을 밟거나 헛점프하면 한 단계 내려가요</span></div>
+    <div class="row"><span>🟤 진흙은 느려져요(뛰어넘기) · ⚡ 발판은 밟으면 빨라져요</span></div>
     <div class="row"><span>🏅 최고 기록 1위 해 · 2위 달 · 3위 별</span></div>
     <div class="actions"><button class="btn primary" data-close>알겠어요</button></div></div>`;
   dim.addEventListener('click', (e) => {

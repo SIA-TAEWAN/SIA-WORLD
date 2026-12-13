@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { END_AFTER_GO, TRACK_LEN } from '../game/constants';
+import { COMBO_MAX, END_AFTER_GO, FALSE_START_PENALTY, TRACK_LEN } from '../game/constants';
 import { formatTime, livePlace } from '../game/ranking';
 import type { SoloStart } from '../net/solo';
 import { RaceGame } from '../race/game';
@@ -98,7 +98,7 @@ export function showRace(start: SoloStart) {
         ${race.roster.map((r) => `<img data-slot="${r.slot}" class="${r.slot === me ? 'me' : r.role === 'ghost' ? 'ghost' : ''}" src="${zodiacFaceUrl(r.char)}" alt="" />`).join('')}
       </div>
     </div>
-    <div class="track" id="track"><div class="cutin" id="cutin"></div></div>
+    <div class="track" id="track"><div class="cutin" id="cutin"></div><div class="spd" id="spd"></div></div>
     <div class="pad solo" id="pad"><div class="pad-btns"><div class="go-btn slide" id="slide">슬라이딩</div><div class="go-btn" id="go">출발</div></div>
       <p class="hint" id="hint">스페이스 키 · 이 아래 아무 곳이나 눌러도 돼요</p></div>`,
     'race',
@@ -128,13 +128,14 @@ export function showRace(start: SoloStart) {
   const hint = $('#hint');
   const timeEl = $('#time');
   const placeEl = $('#place');
+  const spdEl = $('#spd');
   const cutin = $('#cutin');
   const rail = $<HTMLElement>('.rail i');
   const icons = [...root.querySelectorAll<HTMLImageElement>('#prog img')];
 
   /** 버튼이 둘(슬라이딩·점프)로 나뉘어 있는가. 출발 전에는 '출발' 하나 */
   let split = false;
-  /** 처음 온 사람 (아직 완주한 적 없음): '준비' 때 먼저 눌러도 실격 대신 안내만, 낮은 막대가 다가오면 슬라이딩 버튼을 반짝인다 */
+  /** 처음 온 사람 (아직 완주한 적 없음): 카운트 중에 먼저 눌러도 부정 출발 대신 안내만, 낮은 막대가 다가오면 슬라이딩 버튼을 반짝인다 */
   const beginner = isBeginner(state.user.id, state.best);
   /** '아직이에요' 안내를 보이는 끝 시각 (performance.now) */
   let warnUntil = 0;
@@ -144,7 +145,7 @@ export function showRace(start: SoloStart) {
     pad.classList.add(k === 'slide' ? 'down-l' : 'down');
     const ph = race.phase();
     const mineNow = me >= 0 ? race.view(me) : null;
-    // GO 전에 누름: '제자리에' 때는 원래 무시된다. '준비' 때는 실격이지만 처음 온 사람에게는 안내만 (GO 전 누름은 기록에 아무 도움이 안 된다)
+    // 출발! 전에 누름: '제자리에' 때는 원래 무시된다. 카운트 때는 부정 출발(0.5초 늦게 저절로 출발)이지만 처음 온 사람에게는 안내만
     if (mineNow?.state === 'wait' && (ph === 'intro' || (ph === 'ready' && beginner))) {
       warnUntil = performance.now() + 1200;
       sfx('click');
@@ -203,7 +204,7 @@ export function showRace(start: SoloStart) {
     document.addEventListener('visibilitychange', onShow);
   };
 
-  // ---------- 가운데 큰 글자 (준비 · GO · 실격 · 도착) ----------
+  // ---------- 가운데 큰 글자 (카운트 3 · 2 · 1 · 출발! · 부정 출발 · 도착) ----------
   let cutKey = '';
   function setCut(key: string, html: string, cls = '') {
     if (key === cutKey) return;
@@ -221,6 +222,8 @@ export function showRace(start: SoloStart) {
   let lastTime = '';
   let lastPlace = 0;
   let lastBtn = '';
+  let lastCount = 0;
+  let lastSpd = -1;
   // 🎯 오늘의 미션 달성 알림: 판을 시작할 때의 오늘 진행 + 이 판의 지금까지 통계
   const watch = missionWatch();
   function frame() {
@@ -229,19 +232,25 @@ export function showRace(start: SoloStart) {
     const phase = race.phase();
     const t = race.clock();
     const mine = me >= 0 ? race.view(me) : null;
+    // 카운트 숫자가 바뀔 때마다 '삑', 출발! 에 높은 '삐-'
+    const count = race.countdown();
+    if (count !== lastCount) {
+      if (count > 0) sfx('raceReady');
+      lastCount = count;
+    }
     if (phase !== lastPhase) {
-      if (phase === 'ready') sfx('raceReady');
       if (phase === 'go' && lastPhase !== '') sfx('raceGo');
       lastPhase = phase;
     }
     // 큰 글자
-    if (mine?.state === 'foul') setCut('foul', '실격!<small>GO 전에 눌렀어요</small>', 'bad');
+    if (mine?.state === 'foul') setCut('foul', '실격!<small>출발 전에 눌렀어요</small>', 'bad');
     else if (mine?.finishMs != null && race.amRacing()) setCut('fin', `도착!<small>${formatTime(mine.finishMs)}초</small>`, 'go');
-    else if (mine?.state === 'wait' && phase !== 'go' && performance.now() < warnUntil) setCut('warn', '아직이에요!<small>GO! 가 뜨면 눌러요</small>', 'bad');
-    else if (phase === 'intro') setCut('intro', '제자리에<small>GO! 가 뜨면 출발 버튼</small>');
-    else if (phase === 'ready') setCut('ready', '준비<small>GO! 가 뜨면 출발 버튼</small>');
-    else if (phase === 'go' && t < 0.9) setCut('go', 'GO!', 'go');
-    // GO 가 지났는데 아직 출발하지 않았으면 (무엇을 눌러야 할지 모를 때)
+    else if (mine?.state === 'wait' && phase !== 'go' && performance.now() < warnUntil) setCut('warn', '아직이에요!<small>출발! 이 뜨면 눌러요</small>', 'bad');
+    else if (race.falseStart && mine?.state === 'wait') setCut('false', `부정 출발!<small>${FALSE_START_PENALTY}초 늦게 출발해요</small>`, 'bad');
+    else if (phase === 'intro') setCut('intro', '제자리에<small>3 · 2 · 1 다음 출발! 에 누르기</small>');
+    else if (phase === 'ready') setCut(`c${count}`, `${count}`, 'count');
+    else if (phase === 'go' && t < 0.9) setCut('go', '출발!', 'go');
+    // 출발! 이 지났는데 아직 출발하지 않았으면 (무엇을 눌러야 할지 모를 때)
     else if (phase === 'go' && mine?.state === 'wait' && t >= 1.2) setCut('tap', '눌러서 출발!<small>👇 아래 버튼</small>', 'go');
     else if (phase === 'over') setCut('over', '경기 끝!');
     else setCut('', '');
@@ -276,7 +285,7 @@ export function showRace(start: SoloStart) {
     else if (mine.state === 'foul') [label, off] = ['실격', true];
     else if (mine.state === 'done') [label, off] = ['도착!', true];
     else if (mine.state !== 'wait') label = '점프';
-    else if (phase !== 'go') [label, off] = ['GO! 뒤에', true];
+    else if (phase !== 'go' || race.falseStart) [label, off] = ['출발! 뒤에', true];
     else [label, pulse] = ['출발!', true];
     if (label !== lastBtn) {
       lastBtn = label;
@@ -287,17 +296,31 @@ export function showRace(start: SoloStart) {
       pad.classList.toggle('solo', !split);
       hint.textContent = split
         ? TOUCH
-          ? '🚧 허들·🍌·🪵 점프 · 🚩 막대는 슬라이딩'
-          : '점프 스페이스·↑ · 🚩 막대는 슬라이딩 ↓·S'
-        : label === 'GO! 뒤에'
+          ? '바로 앞에서 넘으면 ⚡퍼펙트 · 🚩 막대는 슬라이딩'
+          : '점프 스페이스·↑ · 🚩 슬라이딩 ↓·S · 바로 앞에서 ⚡퍼펙트'
+        : label === '출발! 뒤에'
           ? beginner
-            ? 'GO! 가 뜬 뒤에 눌러요'
-            : '먼저 누르면 실격이에요'
+            ? '3 · 2 · 1 다음 출발! 이 뜨면 눌러요'
+            : `먼저 누르면 부정 출발 (${FALSE_START_PENALTY}초 늦게)`
           : off
             ? ''
             : TOUCH
             ? '이 아래 아무 곳이나 눌러도 돼요'
             : '스페이스 키 · 이 아래 아무 곳이나 눌러도 돼요';
+    }
+    // 속도 단계 (퍼펙트 콤보): 0 이면 숨긴다
+    const spd = mine && mine.state !== 'wait' && mine.state !== 'foul' ? mine.combo : 0;
+    if (spd !== lastSpd) {
+      const up = spd > lastSpd && lastSpd >= 0;
+      lastSpd = spd;
+      spdEl.innerHTML = spd > 0 ? `⚡ 속도 <b>${spd}</b>단${spd >= COMBO_MAX ? ' · 최고!' : ''}<i style="width:${((spd / COMBO_MAX) * 100).toFixed(0)}%"></i>` : '';
+      spdEl.classList.toggle('on', spd > 0);
+      spdEl.classList.toggle('max', spd >= COMBO_MAX);
+      if (up) {
+        spdEl.classList.remove('bump');
+        void spdEl.offsetWidth;
+        spdEl.classList.add('bump');
+      }
     }
     // 처음 온 사람: 낮은 막대가 가까이 오면 슬라이딩 버튼을 반짝인다 (어느 버튼인지만 알려 준다. 누를 때는 정하지 않는다)
     const cue = beginner && split && mine?.state === 'run' && barAhead(mine.x, mine.logX);

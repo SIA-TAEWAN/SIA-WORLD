@@ -12,9 +12,9 @@ import type { Obstacle } from './track.ts';
  * 계산이 기기와 서버에서 똑같은 까닭: 달리기 계산은 고정 걸음이고 + − × ÷ · Math.min/max/round 만 쓴다
  * (JS 수는 IEEE-754 배정밀도이고 이 연산들은 어느 엔진에서나 같은 값으로 반올림된다. sin·pow 같은 근사 함수는 쓰지 않는다).
  *
- * 같은 누름이 다른 기록을 내게 규칙을 바꾸면 RACE_RULES 와 182_race_verify.sql 의 _race_rules() 를 같이 올린다.
+ * 같은 누름이 다른 기록을 내게 규칙을 바꾸면 RACE_RULES 와 SQL _race_rules() 를 같이 올린다 (1 → 2: 속도 단계 · 퍼펙트, 2026-12-13).
  */
-export const RACE_RULES = 1;
+export const RACE_RULES = 2;
 
 /** 한 판의 누름 기록 길이 상한 (실제로 들어간 누름만: 90초에 점프 0.5초 · 슬라이딩 0.45초 → 넉넉히 400) */
 export const RACE_MAX_PRESSES = 400;
