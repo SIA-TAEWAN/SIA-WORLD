@@ -249,7 +249,8 @@ export function showRace(start: SoloStart) {
     else if (mine?.state === 'wait' && phase !== 'go' && performance.now() < warnUntil) setCut('warn', '아직이에요!<small>출발! 이 뜨면 눌러요</small>', 'bad');
     else if (race.falseStart && mine?.state === 'wait') setCut('false', `부정 출발!<small>${FALSE_START_PENALTY}초 늦게 출발해요</small>`, 'bad');
     else if (phase === 'intro') setCut('intro', '제자리에<small>3 · 2 · 1 다음 출발! 에 누르기</small>');
-    else if (phase === 'ready') setCut(`c${count}`, `${count}`, 'count');
+    else if (phase === 'ready' && count > 0) setCut(`c${count}`, `${count}`, 'count');
+    else if (phase === 'ready') setCut('go', '출발!', 'go'); // 같은 장면에서 출발 순간을 지난 경우 ('0' 대신)
     else if (phase === 'go' && t < 0.9) setCut('go', '출발!', 'go');
     // 출발! 이 지났는데 아직 출발하지 않았으면 (무엇을 눌러야 할지 모를 때)
     else if (phase === 'go' && mine?.state === 'wait' && t >= 1.2) setCut('tap', '눌러서 출발!<small>👇 아래 버튼</small>', 'go');

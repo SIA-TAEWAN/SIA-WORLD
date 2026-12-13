@@ -93,15 +93,26 @@ function blank(d) {
 
 /** 가려지는 순간: 지금 그림을 복사해 둔다 @param {Guard} g */
 function snapshot(g) {
-  g.snaps.clear();
+  // 앞서 둔 복사는 새로 제대로 읽힌 캔버스만 바꾼다: 되살리기 전에(비었거나 컨텍스트를 잃은 채) 다시 가려지면
+  // 예전 복사를 지켜야 돌아왔을 때 되돌릴 수 있다
+  const list = g.list();
+  for (const c of [...g.snaps.keys()]) if (!list.has(c)) g.snaps.delete(c);
   let px = 0;
-  for (const c of g.list()) {
+  for (const c of list) {
     // 매 장면 새로 그리는 덮개 캔버스(계절 눈 등, data-noguard)는 되살리지 않는다: 지난 장면이 멈춰 남는다
     if (/** @type {HTMLCanvasElement} */ (c).dataset && /** @type {HTMLCanvasElement} */ (c).dataset.noguard != null) continue;
     const n = c.width * c.height;
-    if (!n || px + n > MAX_PX || !ctx2d(c)) continue;
+    if (!n || px + n > MAX_PX || !ctx2d(c)) {
+      const keep = g.snaps.get(c);
+      if (keep) px += keep.width * keep.height;
+      continue;
+    }
     const d = read(c);
-    if (!d || blank(d)) continue;
+    if (!d || blank(d)) {
+      const keep = g.snaps.get(c);
+      if (keep) px += keep.width * keep.height;
+      continue;
+    }
     g.snaps.set(c, d);
     stats.snapped++;
     px += n;
@@ -264,6 +275,9 @@ export function guardGl(game, opts = {}) {
     // Phaser 가 텍스처를 원본에서 다시 올린 뒤 — 원본이 비었으면 되돌려 한 번 더 올린다
     r.on('restorewebgl', () => {
       g.glRestored = true;
+      // 늦게라도 돌아오면 '다시 불러오기' 창을 걷는다 (판을 잃지 않게)
+      clearTimeout(g.failTimer);
+      document.getElementById('sia-gl-fail')?.remove();
       repair(g);
       dropScratch();
       const gen = shown;
