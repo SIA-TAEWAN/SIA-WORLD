@@ -1,4 +1,4 @@
-// 손으로 만든 스테이지 (생성기가 건너뛴다)
+// 손으로 만든 스테이지 (생성기가 건너뛴다). 2026-12-13 규칙 4: 옆에서 반원 · V자 편대 · 물결 · 멈칫 경로와 새 탄 몇 줄을 섞음
 import type { StageDef } from '../waves.ts';
 
 const S: StageDef = {
@@ -16,8 +16,8 @@ const S: StageDef = {
     { "at": 2, "kind": "small", "path": "dive", "x": 0.3, "count": 7, "gap": 14 },
     { "at": 5, "kind": "small", "path": "dive", "x": 0.7, "count": 7, "gap": 14 },
     { "at": 8, "kind": "ground", "path": "ground", "x": 0.18 },
-    { "at": 9, "kind": "small", "path": "swoopL", "x": 0.62, "count": 8, "gap": 12 },
-    { "at": 12, "kind": "small", "path": "swoopR", "x": 0.38, "count": 8, "gap": 12 },
+    { "at": 9, "kind": "small", "path": "arc", "x": 0.9, "y": 0.1, "count": 6, "gap": 12 },
+    { "at": 12, "kind": "small", "path": "arc", "x": 0.1, "y": 0.16, "count": 6, "gap": 12 },
     { "at": 14, "kind": "carrier", "path": "cross", "x": 0, "drop": "B" },
     { "at": 16, "kind": "ground", "path": "ground", "x": 0.75, "fire": "aim1", "fireEvery": 110 },
     { "at": 17, "kind": "small", "path": "dive", "x": 0.15, "count": 6, "dx": 110, "fire": "aim1", "fireEvery": 220 },
@@ -29,7 +29,7 @@ const S: StageDef = {
     { "at": 35, "kind": "medium", "path": "hover", "x": 0.27, "fire": "ring16", "fireEvery": 100 },
     { "at": 36, "kind": "medium", "path": "hover", "x": 0.73, "fire": "aim3", "fireEvery": 90 },
     { "at": 41, "kind": "carrier", "path": "cross", "x": 1, "drop": "P" },
-    { "at": 43, "kind": "small", "path": "dive", "x": 0.12, "count": 7, "dx": 96, "fire": "aim1", "fireEvery": 160 },
+    { "at": 43, "kind": "small", "path": "dive", "x": 0.5, "count": 7, "dx": 80, "gap": 10, "v": true, "fire": "aim1", "fireEvery": 160 },
     { "at": 47, "kind": "ground", "path": "ground", "x": 0.5, "fire": "aim3", "fireEvery": 120 },
     { "at": 48, "kind": "small", "path": "swoopL", "x": 0.5, "count": 10, "gap": 10 },
 
@@ -38,18 +38,18 @@ const S: StageDef = {
     { "at": 62, "kind": "ground", "path": "ground", "x": 0.15, "fire": "aim3", "fireEvery": 100 },
     { "at": 63, "kind": "ground", "path": "ground", "x": 0.85, "fire": "aim3", "fireEvery": 100 },
     { "at": 65, "kind": "medium", "path": "hover", "x": 0.5, "fire": "medMix", "fireEvery": 45 },
-    { "at": 70, "kind": "small", "path": "swoopR", "x": 0.3, "count": 10, "gap": 10, "fire": "aim1", "fireEvery": 120 },
+    { "at": 70, "kind": "small", "path": "sine", "x": 0.3, "count": 10, "gap": 10, "fire": "aimLine", "fireEvery": 190 },
     { "at": 72, "kind": "small", "path": "swoopL", "x": 0.7, "count": 10, "gap": 10, "fire": "aim1", "fireEvery": 120 },
     { "at": 75, "kind": "carrier", "path": "cross", "x": 0, "drop": "B" },
     { "at": 78, "kind": "medium", "path": "hover", "x": 0.3, "fire": "spiral4", "fireEvery": 10 },
-    { "at": 80, "kind": "medium", "path": "hover", "x": 0.7, "fire": "aim3", "fireEvery": 70 },
+    { "at": 80, "kind": "medium", "path": "hover", "x": 0.7, "fire": "swingFan", "fireEvery": 70 },
     { "at": 86, "kind": "ground", "path": "ground", "x": 0.3, "fire": "aim3", "fireEvery": 90 },
     { "at": 86, "kind": "ground", "path": "ground", "x": 0.7, "fire": "aim3", "fireEvery": 90 },
-    { "at": 88, "kind": "small", "path": "dive", "x": 0.1, "count": 8, "dx": 86, "fire": "aim1", "fireEvery": 110 },
-    { "at": 93, "kind": "small", "path": "swoopL", "x": 0.6, "count": 10, "gap": 9, "fire": "aim1", "fireEvery": 100 },
+    { "at": 88, "kind": "small", "path": "pause", "x": 0.1, "count": 8, "dx": 86, "fire": "down2", "fireEvery": 170 },
+    { "at": 93, "kind": "small", "path": "arc", "x": 0.9, "y": 0.1, "count": 7, "gap": 12, "fire": "aim1", "fireEvery": 100 },
     { "at": 95, "kind": "small", "path": "swoopR", "x": 0.4, "count": 10, "gap": 9, "fire": "aim1", "fireEvery": 100 },
     { "at": 99, "kind": "medium", "path": "hover", "x": 0.25, "fire": "ring16", "fireEvery": 80 },
-    { "at": 100, "kind": "medium", "path": "hover", "x": 0.75, "fire": "ring16", "fireEvery": 80 },
+    { "at": 100, "kind": "medium", "path": "hover", "x": 0.75, "fire": "aimRing", "fireEvery": 100 },
     { "at": 104, "kind": "carrier", "path": "cross", "x": 1, "drop": "P" },
     { "at": 107, "kind": "small", "path": "dive", "x": 0.2, "count": 8, "gap": 9, "fire": "aim1", "fireEvery": 100 },
     { "at": 107, "kind": "small", "path": "dive", "x": 0.8, "count": 8, "gap": 9, "fire": "aim1", "fireEvery": 100 }

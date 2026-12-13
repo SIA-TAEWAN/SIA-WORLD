@@ -24,18 +24,21 @@ interface Theme {
   rise?: boolean; groundMany?: boolean; bolts?: boolean; curve?: boolean; popup?: boolean; pillars?: boolean;
 }
 export const THEMES: Theme[] = [
-  { id: 2, name: '넓은 바다', animal: 'ox', floor: 'floor-sea', ground: 'gunboat', sea: 'full', mid: 'diver', boss: 'carrier', medium: ['aim3', 'rise8', 'ring16'], rise: true },
-  { id: 3, name: '대나무 숲', animal: 'tiger', floor: 'floor-r05', ground: 'bamboo', mid: 'kites', boss: 'tanuki', medium: ['aim3', 'fan9', 'medMix'], groundMany: true },
-  { id: 4, name: '벚꽃 계곡', animal: 'rabbit', floor: 'floor-r08', ground: 'castle', mid: 'petals', boss: 'gumiho', medium: ['petal', 'petalFan', 'aim3'], curve: true },
-  { id: 5, name: '구름 위', animal: 'dragon', floor: 'floor-cloud', ground: 'castle', sky: true, mid: 'cloudship', boss: 'raijin', medium: ['aim3', 'ring16', 'aim5'], bolts: true },
-  { id: 6, name: '독안개 늪', animal: 'snake', floor: 'floor-r06', ground: 'swamp', fog: true, mid: 'fogfort', boss: 'imugi', medium: ['slowRing', 'aim5', 'medMix'], rise: true },
-  { id: 7, name: '사막 협곡', animal: 'horse', floor: 'floor-r03', ground: 'sandtank', mid: 'tanks', boss: 'sandworm', medium: ['aim5', 'fan9', 'bigAim'], groundMany: true },
-  { id: 8, name: '바람 고원', animal: 'sheep', floor: 'floor-r02', ground: 'castle', wind: 3, mid: 'windmill', boss: 'tornado', medium: ['ring16', 'aim5', 'spiral4'] },
-  { id: 9, name: '얼음 산맥', animal: 'monkey', floor: 'floor-r11', ground: 'ice', snow: true, mid: 'snowfog', boss: 'yeti', medium: ['slowRing', 'aim5', 'ring16'] },
-  { id: 10, name: '폐허 성곽', animal: 'rooster', floor: 'floor-r07', ground: 'ruin', mid: 'riders', boss: 'skeleton', medium: ['aim5', 'medMix', 'bigAim'], popup: true, groundMany: true },
-  { id: 11, name: '불타는 화산', animal: 'dog', floor: 'floor-lava', ground: 'lava', lava: true, mid: 'lavaship', boss: 'volcano', medium: ['fan9', 'aim5', 'ring16'], pillars: true },
-  { id: 12, name: '요괴 하늘성', animal: 'pig', floor: 'floor-castle', ground: 'castle', mid: 'generals', boss: 'king', medium: ['petal', 'medMix', 'aim5', 'slowRing', 'spiral4'], rise: true, bolts: true, curve: true },
+  { id: 2, name: '넓은 바다', animal: 'ox', floor: 'floor-sea', ground: 'gunboat', sea: 'full', mid: 'diver', boss: 'carrier', medium: ['aim3', 'rise8', 'ring16', 'aimRing'], rise: true },
+  { id: 3, name: '대나무 숲', animal: 'tiger', floor: 'floor-r05', ground: 'bamboo', mid: 'kites', boss: 'tanuki', medium: ['aim3', 'fan9', 'medMix', 'swingFan'], groundMany: true },
+  { id: 4, name: '벚꽃 계곡', animal: 'rabbit', floor: 'floor-r08', ground: 'castle', mid: 'petals', boss: 'gumiho', medium: ['petal', 'petalFan', 'aim3', 'twist'], curve: true },
+  { id: 5, name: '구름 위', animal: 'dragon', floor: 'floor-cloud', ground: 'castle', sky: true, mid: 'cloudship', boss: 'raijin', medium: ['aim3', 'ring16', 'aim5', 'cross4'], bolts: true },
+  { id: 6, name: '독안개 늪', animal: 'snake', floor: 'floor-r06', ground: 'swamp', fog: true, mid: 'fogfort', boss: 'imugi', medium: ['slowRing', 'aim5', 'medMix', 'twist'], rise: true },
+  { id: 7, name: '사막 협곡', animal: 'horse', floor: 'floor-r03', ground: 'sandtank', mid: 'tanks', boss: 'sandworm', medium: ['aim5', 'fan9', 'bigAim', 'swingFan'], groundMany: true },
+  { id: 8, name: '바람 고원', animal: 'sheep', floor: 'floor-r02', ground: 'castle', wind: 3, mid: 'windmill', boss: 'tornado', medium: ['ring16', 'aim5', 'spiral4', 'spin3'] },
+  { id: 9, name: '얼음 산맥', animal: 'monkey', floor: 'floor-r11', ground: 'ice', snow: true, mid: 'snowfog', boss: 'yeti', medium: ['slowRing', 'aim5', 'ring16', 'aimRing'] },
+  { id: 10, name: '폐허 성곽', animal: 'rooster', floor: 'floor-r07', ground: 'ruin', mid: 'riders', boss: 'skeleton', medium: ['aim5', 'medMix', 'bigAim', 'cross4'], popup: true, groundMany: true },
+  { id: 11, name: '불타는 화산', animal: 'dog', floor: 'floor-lava', ground: 'lava', lava: true, mid: 'lavaship', boss: 'volcano', medium: ['fan9', 'aim5', 'ring16', 'swingFan'], pillars: true },
+  { id: 12, name: '요괴 하늘성', animal: 'pig', floor: 'floor-castle', ground: 'castle', mid: 'generals', boss: 'king', medium: ['petal', 'medMix', 'aim5', 'slowRing', 'spiral4', 'spin3', 'twist'], rise: true, bolts: true, curve: true },
 ];
+
+/** 중형기 패턴마다 기본 발사 간격 (스텝, 탄 수에 맞춰). 전에는 테마에 spiral4 가 있으면 모든 중형기가 10 이었다 (8 · 12 스테이지의 조준 5-way 가 7스텝마다) — 규칙 4 에서 패턴별로 */
+const MEDIUM_EVERY: Partial<Record<PatternName, number>> = { spiral4: 10, spin3: 12, swingFan: 60, cross4: 60, aimRing: 90, twist: 100 };
 
 /** 테마로 등장표 만들기. 잡몹 편대 → 중간 보스(약 52초) → 탄이 더 많은 잡몹 → 보스 */
 export function generate(th: Theme, seed = th.id * 7919): StageDef {
@@ -61,19 +64,30 @@ export function generate(th: Theme, seed = th.id * 7919): StageDef {
       const x = two ? 0.2 : 0.15 + r() * 0.7;
       waves.push({ at, kind: 'ground', path: th.popup ? 'popup' : 'ground', x, count: two ? 2 : 1, dx: 430, fire: pick(['aim1', 'aim3'] as PatternName[]), fireEvery: th.popup ? fe(60, at) : fe(110, at) });
     } else if (roll < 0.48) {
-      waves.push({ at, kind: 'medium', path: 'hover', x: 0.25 + r() * 0.5, fire: pick(th.medium), fireEvery: fe(th.medium.includes('spiral4') ? 10 : 70, at) });
+      const fire = pick(th.medium);
+      waves.push({ at, kind: 'medium', path: 'hover', x: 0.25 + r() * 0.5, fire, fireEvery: fe(MEDIUM_EVERY[fire] ?? 70, at) });
     } else if (at - carrier > 22 && roll < 0.56) {
       carrier = at;
       waves.push({ at, kind: 'carrier', path: 'cross', x: r() < 0.5 ? 0 : 1, drop: r() < 0.5 ? 'B' : 'P' });
     } else {
-      const path = pick(['dive', 'swoopL', 'swoopR', 'dive'] as const);
-      const wide = path === 'dive' && r() < 0.4;
-      const fire: PatternName = th.curve && r() < 0.4 ? 'petalFan' : 'aim1';
-      waves.push({
-        at, kind: 'small', path, x: wide ? 0.12 : 0.2 + r() * 0.6, count: wide ? 6 : 5 + Math.floor(r() * 4),
-        ...(wide ? { dx: 96 } : { gap: 10 + Math.floor(r() * 4) }),
-        ...(at > 6 ? { fire, fireEvery: fe(fire === 'petalFan' ? 220 : 150, at) } : {}),
-      });
+      // 규칙 4: 경로 7가지 (물결 · 옆에서 반원 · 멈칫 · V자 편대) · 소형기 탄 3가지 (2발짜리는 간격을 늘려 탄 수는 비슷하게)
+      const path = pick(['dive', 'swoopL', 'swoopR', 'dive', 'sine', 'arc', 'pause'] as const);
+      const vform = (path === 'dive' || path === 'sine') && r() < 0.35;
+      const wide = path === 'dive' && !vform && r() < 0.4;
+      const fire: PatternName = th.curve && r() < 0.4 ? 'petalFan' : pick(['aim1', 'aim1', 'aimLine', 'down2'] as PatternName[]);
+      const every = fire === 'petalFan' ? 220 : fire === 'aim1' ? 150 : 240;
+      const shot = at > 6 ? { fire, fireEvery: fe(every, at) } : {};
+      if (path === 'arc') {
+        waves.push({ at, kind: 'small', path, x: r() < 0.5 ? 0.1 : 0.9, y: Math.round((0.08 + r() * 0.2) * 100) / 100, count: 4 + Math.floor(r() * 3), gap: 12, ...shot });
+      } else if (vform) {
+        waves.push({ at, kind: 'small', path, x: 0.35 + r() * 0.3, count: r() < 0.5 ? 5 : 7, dx: 70, gap: 10, v: true, ...shot });
+      } else {
+        waves.push({
+          at, kind: 'small', path, x: wide ? 0.12 : path === 'sine' ? 0.25 + r() * 0.5 : 0.2 + r() * 0.6, count: wide ? 6 : 5 + Math.floor(r() * 4),
+          ...(wide ? { dx: 96 } : { gap: 10 + Math.floor(r() * 4) }),
+          ...shot,
+        });
+      }
     }
   }
   return {
@@ -94,8 +108,9 @@ export function check(st: StageDef): string[] {
     if (w.at < last) bad.push(`시간 순서가 거꾸로: ${w.at}`);
     last = w.at;
     if (w.fire && !(w.fire in PATTERNS)) bad.push(`패턴 없음: ${w.fire} (${w.at}초)`);
-    const xs = [w.x, w.x + ((w.count ?? 1) - 1) * (w.dx ?? 0) / 720];
-    if (w.path !== 'cross' && xs.some(x => x < 0 || x > 1)) bad.push(`화면 밖 위치: ${w.at}초 x=${xs.map(v => v.toFixed(2))}`);
+    const span = ((w.count ?? 1) - 1) * (w.dx ?? 0) / 720;
+    const xs = w.v ? [w.x - span / 2, w.x + span / 2] : [w.x, w.x + span];
+    if (w.path !== 'cross' && w.path !== 'arc' && xs.some(x => x < 0 || x > 1)) bad.push(`화면 밖 위치: ${w.at}초 x=${xs.map(v => v.toFixed(2))}`);
     if (w.at > st.length) bad.push(`길이보다 늦음: ${w.at}`);
   }
   return bad;

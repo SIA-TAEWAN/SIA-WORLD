@@ -152,6 +152,64 @@ describe('M2: 차지샷 · 금화 · 보스 · 정산', () => {
     expect(s.tally!.noMissBonus).toBe(BONUS.noMiss);
   });
 
+  it('규칙 4: 페이즈가 바뀌어도 보스가 처음 자리로 튀지 않고, 쓰러져도 쏜 탄은 남는다 (중간 보스 · 보스 모두)', () => {
+    for (const id of ['crab', 'transport']) {
+      const s = make({ stage: 1, waves: { length: 0, waves: [], boss: id } });
+      s.lives = 99; s.iframes = 1e9;
+      for (let i = 0; i < 400 && s.boss?.state !== 'fight'; i++) s.step(NO_INPUT);
+      run(s, 200);
+      const b = s.boss!;
+      const hb = (d: number) => (s as unknown as { hitBoss(d: number): void }).hitBoss(d);
+      // 가운데에서 비켜 있을 때 페이즈를 넘긴다
+      let guard = 0;
+      while (Math.abs(b.x - W / 2) < 60 && guard++ < 600) s.step(NO_INPUT);
+      const x0 = b.x, y0 = b.y;
+      hb(b.maxHp * (1 - b.def.phases[0].until) + 1);
+      expect(b.phase).toBe(1);
+      s.step(NO_INPUT);
+      expect(Math.abs(b.x - x0)).toBeLessThan(12);
+      expect(Math.abs(b.y - y0)).toBeLessThan(12);
+      // 몇 초 동안 한 스텝에 크게 움직이지 않는다
+      let px = b.x, py = b.y;
+      for (let i = 0; i < 300; i++) { s.step(NO_INPUT); expect(Math.hypot(b.x - px, b.y - py)).toBeLessThan(8); px = b.x; py = b.y; }
+      // 격파: 화면 탄은 그대로
+      s.addBullet(100, 300, 0, 1);
+      const n = s.ebCount;
+      hb(b.maxHp * 2);
+      expect(b.state).toBe('down');
+      expect(s.ebCount).toBe(n);
+      run(s, 2);
+      expect(s.ebCount).toBeGreaterThan(0);
+    }
+  });
+
+  it('규칙 4: 옆에서 반원을 그리는 편대 · V자 편대 · 물결 경로', () => {
+    const s = make({ waves: { length: 30, waves: [
+      { at: 0.1, kind: 'small', path: 'arc', x: 0.1, y: 0.15, count: 4, gap: 12 },
+      { at: 0.1, kind: 'small', path: 'sine', x: 0.5, count: 5, dx: 70, gap: 10, v: true },
+    ] } });
+    s.iframes = 1e9;
+    run(s, 8);
+    const arc = s.en.filter(e => e.alive && e.path === 'arc'), sine = s.en.filter(e => e.alive && e.path === 'sine');
+    expect(arc.length).toBe(4);
+    // V자: 가운데가 맨 앞, 양 날개는 같은 높이로 늦게
+    const ys = sine.map(e => Math.round(e.y)), xs = sine.map(e => Math.round(e.x0));
+    expect(xs).toEqual([220, 290, 360, 430, 500]);
+    expect(ys[2]).toBeGreaterThan(ys[1]);
+    expect(ys[1]).toBe(ys[3]);
+    expect(ys[0]).toBe(ys[4]);
+    // 첫 기체만 들어오고 나머지는 화면 밖에서 차례를 기다린다
+    expect(arc.filter(e => !s.hidden(e)).length).toBe(1);
+    let maxY = 0, maxX = 0;
+    for (let i = 0; i < 260; i++) { s.step(NO_INPUT); for (const e of arc) if (e.alive) { maxY = Math.max(maxY, e.y); maxX = Math.max(maxX, e.x); } }
+    // 반원 (반지름 ≈ 5 / 0.022 ≈ 230): 아래로 내려왔다가 왼쪽으로 빠져나간다
+    expect(maxY).toBeGreaterThan(450);
+    expect(maxX).toBeGreaterThan(150);
+    expect(maxX).toBeLessThan(W);
+    run(s, 200);
+    expect(s.en.filter(e => e.alive && e.path === 'arc').length).toBe(0);
+  });
+
   it('보스 제한 시간이 지나면 도망가고, 클리어는 되지만 격파 점수는 없다', () => {
     const s = make({ waves: { length: 0, waves: [], boss: 'crab' } });
     s.iframes = 1e9;

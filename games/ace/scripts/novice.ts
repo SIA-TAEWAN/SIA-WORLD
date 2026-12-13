@@ -1,5 +1,6 @@
 // 서툰 사람 봇으로 아케이드 스테이지 1 성공률을 잰다 (첫 3분 검토, 2026-12-10).
 //   npm run novice -- [판 수] [ship]   (판마다 몇 초 — 3단계 × 16판이면 몇 분)
+//   STAGE=1,5,12 = 다른 스테이지도 (각 스테이지를 처음부터, 파워 1 · 목숨 3 — 패턴을 바꾼 뒤 난이도가 갑자기 오르지 않았는지 비교)
 // 봇 3단계 (사람 흉내): 몇 스텝마다 한 번만 판단(반응 느림) · 짧게만 내다봄 · 가끔 엉뚱한 방향 · 폭탄은 늦게/가끔.
 // 손가락을 계속 대고 있는 것으로 친다 (차지샷은 거의 안 씀). 기체 = 청룡호(처음 열린 기체), 난이도 보통.
 import { NO_INPUT, Sim, type Input, type SimSnap } from '../src/game/sim';
@@ -21,8 +22,8 @@ function mulberry(seed: number) {
 
 export interface NoviceResult { missAt: number[]; body: number; clear: boolean; sec: number; firstMiss: number; misses: number; bossAt: number; deathInBoss: boolean }
 
-export function playStage1(lv: Level, seed: number, ship: ShipId = 'dragon', maxSec = 400, cont = false): NoviceResult {
-  const opt = { seed, ship, waves: STAGES[0], stage: 1, difficulty: 'normal' as const };
+export function playStage1(lv: Level, seed: number, ship: ShipId = 'dragon', maxSec = 400, cont = false, stage = 1): NoviceResult {
+  const opt = { seed, ship, waves: STAGES[stage - 1], stage, difficulty: 'normal' as const };
   const sim = new Sim(opt);
   const r = mulberry(seed ^ 0x5bd1e995);
   let firstMiss = -1, bossAt = -1, body = 0;
@@ -69,13 +70,13 @@ if (!process.env.VITEST) {
   console.log(`${process.env.CONT === '1' ? '이어하기 1회 · ' : ''}스테이지 1: 탄 속도 ×${st1.bulletSpeed ?? 1}`);
   const n = Number(process.argv.slice(2).find(a => /^\d+$/.test(a))) || 30;
   const ship = (process.argv.slice(2).find(a => /^[a-z]+$/.test(a)) || 'dragon') as ShipId;
-  for (const lv of LEVELS.filter(l => !process.env.LV || process.env.LV.split(',').includes(l.name))) {
-    const rs = Array.from({ length: n }, (_, i) => playStage1(lv, 1000 + i * 7919, ship, 400, process.env.CONT === '1'));
+  for (const stage of (process.env.STAGE ?? '1').split(',').map(Number)) for (const lv of LEVELS.filter(l => !process.env.LV || process.env.LV.split(',').includes(l.name))) {
+    const rs = Array.from({ length: n }, (_, i) => playStage1(lv, 1000 + i * 7919, ship, 400, process.env.CONT === '1', stage));
     const clr = rs.filter(x => x.clear).length;
     const fm = rs.map(x => x.firstMiss).filter(x => x >= 0).sort((a, b) => a - b);
     const deaths = rs.filter(x => !x.clear);
     const avg = (a: number[]) => (a.length ? (a.reduce((s, v) => s + v, 0) / a.length).toFixed(0) : '-');
-    console.log(`${lv.name.padEnd(7)} 스테이지1 클리어 ${clr}/${n} (${Math.round(clr / n * 100)}%) · 첫 피격 중앙값 ${fm.length ? fm[Math.floor(fm.length / 2)].toFixed(0) : '-'}초 · 평균 피격 ${avg(rs.map(x => x.misses))}회`
+    console.log(`${lv.name.padEnd(7)} 스테이지${stage} 클리어 ${clr}/${n} (${Math.round(clr / n * 100)}%) · 첫 피격 중앙값 ${fm.length ? fm[Math.floor(fm.length / 2)].toFixed(0) : '-'}초 · 평균 피격 ${avg(rs.map(x => x.misses))}회`
       + ` · 몸통 충돌 ${rs.reduce((a, x) => a + x.body, 0)}/${rs.reduce((a, x) => a + x.misses, 0)}`
       + ` · 피격 시각(10초 단위) ${JSON.stringify(hist(rs.flatMap(x => x.missAt)))}`
       + ` · 진 판 평균 ${avg(deaths.map(x => x.sec))}초 (보스전에서 ${deaths.filter(x => x.deathInBoss).length}/${deaths.length}) · 1분 안 피격 ${rs.filter(x => x.firstMiss >= 0 && x.firstMiss < 60).length}/${n}`);

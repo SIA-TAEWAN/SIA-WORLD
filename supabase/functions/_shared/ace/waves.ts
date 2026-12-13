@@ -16,12 +16,14 @@ export interface Wave {
   drop?: ItemKind;
   fire?: PatternName;
   fireEvery?: number;
-  /** rise(물·안개에서 솟기): 나타나는 높이 (화면 높이 비율) */
+  /** rise(물·안개에서 솟기) · arc(옆에서 들어오기): 나타나는 높이 (화면 높이 비율) */
   y?: number;
   /** 체력 배율 */
   hp?: number;
   /** bolt 반폭 */
   w?: number;
+  /** V자 편대: x = 가운데, 양 날개가 dx 만큼 벌어지고 gap 만큼 늦게 들어온다 (규칙 4) */
+  v?: boolean;
 }
 export interface WaveScript {
   /** 등장표 길이 (초). 다 지나면 남은 적이 사라진 뒤 보스 */
