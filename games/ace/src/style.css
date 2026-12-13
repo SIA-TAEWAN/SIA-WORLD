@@ -61,6 +61,15 @@ button { font: inherit; color: inherit; }
 .bombbtn:active { transform: translateY(var(--press)); box-shadow: 0 1px 0 var(--outline); }
 .bombbtn em { position: absolute; right: -6px; top: -6px; font-style: normal; background: var(--pink); color: var(--white); border: 2px solid var(--outline); border-radius: 999px; font-size: calc(var(--px) * 13); min-width: calc(var(--px) * 24); height: calc(var(--px) * 24); display: grid; place-items: center; }
 .bombbtn.empty { filter: grayscale(1); opacity: .6; }
+/* 💣 폭탄 버튼 왼쪽 (기본, ⚙️ 설정에서 바꿈 — main.ts applyBombSide): 버튼은 왼쪽 아래, 아래 알약 줄은 그만큼 오른쪽으로 */
+#app.bomb-left .bombbtn { right: auto; left: calc(var(--px) * 14); }
+#app.bomb-left .bombbtn em { right: auto; left: -6px; }
+#app.bomb-left .hud-bot { left: calc(var(--px) * 84); right: calc(var(--px) * 10); justify-content: flex-end; }
+#app.bomb-left .coach-bomb { right: auto; left: calc(var(--px) * 10); }
+/* 설정 줄 (멈춤 창 · 소리 모듈이 없을 때의 설정 창) */
+.acerow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.acerow > span { font-size: 15px; white-space: nowrap; min-width: 6.5em; text-align: left; }
+.acerow > .seg.two { flex: 1; margin: 0; }
 
 /* 팝업 (시아팡팡과 같은 모양) */
 .overlay { position: absolute; inset: 0; background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
@@ -149,3 +158,4 @@ button { font: inherit; color: inherit; }
 .pop .tip { margin-top: 8px; background: var(--panel-strong); border: 2px dashed var(--primary-deep); border-radius: 12px; padding: 6px 10px; font-size: 13px; text-align: left; }
 .pop .goal { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; text-align: left; }
 .pop .goal img { width: 36px; height: 36px; border-radius: 50%; background: var(--white); border: 2px solid var(--outline); flex: none; }
+.intro b[data-bomb-where], .coach-card b[data-bomb-where] { font-weight: normal; color: var(--primary-deep); }

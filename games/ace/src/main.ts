@@ -100,7 +100,7 @@ app.innerHTML = `
       <div><span class="key">👆</span>화면 아무 데나 손가락을 대고 끌면 기체가 따라 움직여요</div>
       <div><span class="key">🔫</span>총은 저절로 쏴요. 움직이기만 하면 돼요</div>
       <div><span class="key">🔴</span>빨간 탄이나 적에 닿으면 목숨이 줄어요</div>
-      <div><span class="key">💣</span>위험할 땐 오른쪽 아래 폭탄! 탄이 모두 사라져요</div>
+      <div><span class="key">💣</span><span>위험할 땐 <b data-bomb-where>왼쪽 아래</b> 폭탄! 탄이 모두 사라져요</span></div>
       <button class="btn primary" id="coachGo" type="button">시작 ▶</button>
       <small>화면 아무 데나 눌러도 시작해요</small>
     </div>
@@ -123,7 +123,7 @@ menuGaps(); window.addEventListener('resize', menuGaps);
 const intro = `<div class="intro">
   <div><span class="key">끌기</span>화면 어디든 드래그해서 움직여요 · 사격은 자동</div>
   <div><span class="key">꾹</span>손가락을 대고 있으면 아래 게이지가 차요. 1칸 이상에서 떼면 차지샷</div>
-  <div><span class="key">💣</span>오른쪽 아래 버튼 · 적 탄을 모두 지우고 잠깐 무적</div>
+  <div><span class="key">💣</span><span><b data-bomb-where>왼쪽 아래</b> 버튼 · 적 탄을 모두 지우고 잠깐 무적 (⚙️ 설정에서 자리 바꾸기)</span></div>
   <div><span class="key">🪙</span>금화를 놓치지 않고 이어 먹으면 100 → 2,000점</div>
   <div><span class="key">PC</span>방향키·WASD 이동 · Shift 눌렀다 떼기 차지 · Space 폭탄 · Esc 멈춤</div>
 </div>`;
@@ -137,7 +137,66 @@ let bgmScene = 'main';
 function sfx(name: string, o?: { volume?: number; rate?: number }) { try { snd?.play(name, o); } catch { /* 소리는 실패해도 게임은 계속 */ } }
 /** 배경음: 타이틀·스테이지 main, 스테이지 보스 boss, 끝나면 win · lose (같은 곡이면 그대로) */
 function bgm(scene: string) { bgmScene = scene; try { snd?.playBgm('ace', scene); } catch { /* 배경음은 없어도 게임은 계속 */ } }
-function openSound() { try { snd?.openSoundSettings(); } catch { toast('소리 설정을 열지 못했어요'); } }
+// ---------------- 에이스 설정 (⚙️ 설정 창 · 멈춤 창에 같은 줄): 💣 폭탄 버튼 왼쪽/오른쪽 · 📳 진동 ----------------
+const BOMB_SIDE_KEY = 'sia:ace:bombSide';
+const VIBRATE_KEY = 'sia:ace:vibrate';
+const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+function readPref(k: string) { try { return localStorage.getItem(k); } catch { return null; } }
+function savePref(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* 이번만 */ } }
+/** 폭탄 버튼 자리 (기본 왼쪽 — 2026-12-13 사용자 요청: 오른손 엄지로 끌면서 왼손 엄지로 누르게) */
+let bombSide: 'left' | 'right' = readPref(BOMB_SIDE_KEY) === 'right' ? 'right' : 'left';
+let vibrateOn = readPref(VIBRATE_KEY) !== '0';
+const bombWhere = () => (bombSide === 'left' ? '왼쪽 아래' : '오른쪽 아래');
+function applyBombSide() {
+  $('app').classList.toggle('bomb-left', bombSide === 'left');
+  document.querySelectorAll<HTMLElement>('[data-bomb-where]').forEach(el => { el.textContent = bombWhere(); });
+}
+function setBombSide(v: 'left' | 'right') { bombSide = v; savePref(BOMB_SIDE_KEY, v); applyBombSide(); }
+function setVibrate(on: boolean) { vibrateOn = on; savePref(VIBRATE_KEY, on ? '1' : '0'); if (on) buzz(30); }
+/** 진동 (설정이 켜져 있고 기기가 될 때만) */
+function buzz(p: number | number[]) { if (vibrateOn && canVibrate) try { navigator.vibrate(p); } catch { /* 안 되는 기기 */ } }
+/** 설정 줄 HTML (공용 ⚙️ 창 · 멈춤 창이 같이 쓴다). cls = 버튼 묶음 클래스 */
+function aceRows(row: string, seg: string, on: string) {
+  const b = (k: string, v: string, label: string, sel: boolean) => `<button type="button" data-ace="${k}" data-v="${v}" class="${sel ? on : ''}" aria-pressed="${sel}">${label}</button>`;
+  return `<div class="${row}" data-ace-row><span>💣 폭탄 버튼</span><div class="${seg}">${b('bomb', 'left', '왼쪽', bombSide === 'left')}${b('bomb', 'right', '오른쪽', bombSide === 'right')}</div></div>`
+    + (canVibrate ? `<div class="${row}" data-ace-row><span>📳 진동</span><div class="${seg}">${b('vib', '1', '켜기', vibrateOn)}${b('vib', '0', '끄기', !vibrateOn)}</div></div>` : '');
+}
+/** 설정 줄 누르기 (on = 고른 버튼 클래스) */
+function bindAceRows(root: HTMLElement, on: string) {
+  root.querySelectorAll<HTMLButtonElement>('button[data-ace]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (btn.dataset.ace === 'bomb') setBombSide(btn.dataset.v === 'right' ? 'right' : 'left');
+    else setVibrate(btn.dataset.v === '1');
+    const sib = btn.parentElement!.querySelectorAll<HTMLButtonElement>('button');
+    sib.forEach(o => { o.classList.toggle(on, o === btn); o.setAttribute('aria-pressed', String(o === btn)); });
+    sfx('click');
+  }));
+}
+/** 공용 ⚙️ 설정 창 (shared/sound.js — 배경음 · 효과음) 아래에 에이스 줄을 붙인다. 공용 창은 누를 때마다 다시 그려서 그때마다 다시 붙인다 */
+function openSound() {
+  try {
+    const dim = snd?.openSoundSettings();
+    if (!dim) { aceSettingsPopup(); return; }
+    const add = () => {
+      if (dim.querySelector('[data-ace-row]')) return;
+      const close = dim.querySelector('[data-close]');
+      if (!close) return;
+      close.insertAdjacentHTML('beforebegin', aceRows('sia-snd-row', 'sia-snd-seg', 'sel'));
+      bindAceRows(dim, 'sel');
+    };
+    add();
+    const mo = new MutationObserver(() => { if (!dim.isConnected) mo.disconnect(); else add(); });
+    mo.observe(dim, { childList: true, subtree: true });
+  } catch { aceSettingsPopup(); }
+}
+/** 소리 모듈을 못 불러왔을 때: 에이스 줄만 있는 작은 창 */
+function aceSettingsPopup() {
+  if (inGame && !scene.paused) return;
+  popup(`<h3>⚙️ 설정</h3><div class="tools">${aceRows('acerow', 'seg two', 'on')}</div><div class="col"><button class="btn primary" id="setClose" type="button">닫기</button></div>`, el => {
+    bindAceRows(el, 'on');
+    el.querySelector('#setClose')!.addEventListener('click', () => { if (inGame && scene.sim.state === 'play') pauseMenu(); else closePop(); });
+  });
+}
 void loadSound().then(m => { snd = m; bgm(bgmScene); }).catch(() => {});
 // 첫 터치 전에는 소리가 나지 않으니, 첫 터치 때 배경음을 다시 건다
 window.addEventListener('pointerdown', () => bgm(bgmScene), { once: true });
@@ -148,6 +207,7 @@ let showFps = params.get('fps') === '1';
 function popup(html: string, bind?: (el: HTMLElement) => void) {
   $('pop').innerHTML = html;
   $('overlay').classList.remove('hidden');
+  applyBombSide();
   bind?.($('pop'));
   $('pop').querySelector<HTMLElement>('.btn.primary')?.focus({ preventScroll: true });
 }
@@ -575,6 +635,10 @@ function setLite(on: boolean, save = true) {
 function pause() {
   if (!inGame || scene.paused || scene.sim.state !== 'play') return;
   scene.setPaused(true);
+  pauseMenu();
+}
+/** 멈춤 창 (판은 이미 멈춘 상태) */
+function pauseMenu() {
   const s = scene.hudState();
   popup(`<h3>잠깐 멈춤</h3>
     <div class="chap">${runLabel()} · ${mmss(s.seconds)} · ${s.score.toLocaleString()}점</div>${intro}
@@ -582,6 +646,7 @@ function pause() {
       <div class="lbl">이동 감도</div>
       <div class="seg four" id="sens">${[0.8, 1, 1.25, 1.5].map(v => `<button type="button" data-v="${v}" class="${v === scene.sens ? 'on' : ''}">${v}×</button>`).join('')}</div>
       <div class="seg two"><button type="button" id="soundSet">⚙️ 소리</button><button type="button" id="liteBtn" class="${scene.lite ? 'on' : ''}">가벼운 화면</button></div>
+      ${aceRows('acerow', 'seg two', 'on')}
       <div class="seg two"><button type="button" id="fpsBtn" class="${showFps ? 'on' : ''}">성능 보기</button>${ALL && !run.id ? `<button type="button" id="stressBtn" class="${stress ? 'on' : ''}">탄 400발 시험</button>` : ''}</div>
     </div>
     <div class="col">
@@ -598,6 +663,7 @@ function pause() {
       el.querySelectorAll('#sens button').forEach(o => o.classList.toggle('on', o === b));
     }));
     el.querySelector('#soundSet')!.addEventListener('click', openSound);
+    bindAceRows(el, 'on');
     el.querySelector('#liteBtn')!.addEventListener('click', e => { setLite(!scene.lite); (e.currentTarget as HTMLElement).classList.toggle('on', scene.lite); });
     el.querySelector('#fpsBtn')!.addEventListener('click', e => { showFps = !showFps; (e.currentTarget as HTMLElement).classList.toggle('on', showFps); $('fps').classList.toggle('hidden', !showFps); });
     el.querySelector('#stressBtn')?.addEventListener('click', e => {
@@ -618,7 +684,7 @@ function overHelp(sim: Sim) {
     ? `보스까지 왔어요! 보스 체력 <b>${Math.max(1, Math.round(b.hp / b.maxHp * 100))}%</b> 남음`
     : `스테이지 ${n}의 <b>${pct}%</b>까지 왔어요`;
   const tip = sim.bombs > 0
-    ? `💣 폭탄 ${sim.bombs}개를 안 쓰고 남겼어요. 탄이 많을 땐 오른쪽 아래 폭탄 버튼을 눌러요. 탄이 모두 사라져요`
+    ? `💣 폭탄 ${sim.bombs}개를 안 쓰고 남겼어요. 탄이 많을 땐 ${bombWhere()} 폭탄 버튼을 눌러요. 탄이 모두 사라져요`
     : '기체 가운데 작은 동그라미에만 탄이 안 닿으면 돼요. 크게 피하지 말고 조금씩 움직여요';
   const u = run.mode === 'arcade' && !ALL && n > progress.cleared ? unlockedBy(n) : null;
   const goal = u ? `<div class="goal"><img src="${face(u)}" alt=""><span>스테이지 ${n}을 깨면 <b>${SHIPS[u].name}</b> 열림${n === 1 ? ' · 스테이지 연습도 열려요' : ''}</span></div>` : '';
@@ -815,18 +881,22 @@ function hud(s: HudState) {
 
 function onEvent(e: SimEvent) {
   switch (e.t) {
-    case 'kill': sfx(e.kind === 'small' ? 'survPop' : 'tankBoom', e.kind === 'small' ? { volume: 0.6 } : undefined); break;
+    case 'kill':
+      sfx(e.kind === 'small' ? 'survPop' : 'tankBoom', e.kind === 'small' ? { volume: 0.6 } : undefined);
+      if (e.kind === 'medium') buzz(15);
+      break;
     case 'hit':
       sfx('survHurt');
+      buzz([40, 30, 60]);
       // 아직 스테이지 1도 못 깬 사람: 맞은 걸 알아차리게 (남은 목숨)
       if (progress.cleared === 0 && !ALL && scene.sim.lives > 0) toast(`앗, 맞았어요! 남은 목숨 ${scene.sim.lives}`);
       break;
     case 'shield': sfx('tankHeal'); break;
-    case 'bomb': sfx('tankBigBoom'); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
+    case 'bomb': sfx('tankBigBoom'); buzz(50); if (e.kind === 'freeze') cutin('<b>정지!</b>', 'stage', 1200); break;
     case 'boom': sfx('tankBoom', { volume: 0.6 }); break;
     case 'charge': sfx(e.kind === 'laser' ? 'tankLaser' : 'tankBoom', { rate: 1 + e.cells * 0.1 }); break;
     case 'pick': sfx(e.kind === 'C' ? 'coin' : 'survLevel'); break;
-    case 'partDown': sfx('tankBoom'); break;
+    case 'partDown': sfx('tankBoom'); buzz(20); break;
     case 'phase': sfx('survBossWarn', { volume: 0.6 }); break;
     case 'extend': toast('목숨 +1!'); sfx('survLevel'); break;
     case 'bossIn':
@@ -836,7 +906,7 @@ function onEvent(e: SimEvent) {
       cutin(`<small>${e.mid ? '중간 보스' : run.mode === 'rush' ? `보스 ${scene.sim.rushIdx} / ${RUSH.length}` : '경고!'}</small><b>${e.name}</b>`, e.mid ? '' : 'warn', 2200);
       break;
     case 'flee': if (!e.mid) bgm('main'); cutin(`<b>${e.mid ? '도망갔어요' : '보스가 도망갔어요'}</b><small>제한 시간이 지났어요</small>`); break;
-    case 'bossDown': sfx('survBossDown'); if (!e.mid) { cutin('<b>격파!</b>', 'win', 1600); if (run.mode !== 'rush') bgm('main'); } break;
+    case 'bossDown': sfx('survBossDown'); buzz(e.mid ? [40, 40, 40] : [60, 40, 120]); if (!e.mid) { cutin('<b>격파!</b>', 'win', 1600); if (run.mode !== 'rush') bgm('main'); } break;
     case 'coinLost': $('coinChip').classList.remove('lost'); void $('coinChip').offsetWidth; $('coinChip').classList.add('lost'); break;
   }
 }
@@ -874,6 +944,8 @@ async function boot() {
   try { await Promise.race([document.fonts.load('28px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch { /* 기본 글꼴 */ }
   scene = new StageScene({
     hud, over, clear, event: onEvent, cut: sendPiece, ship: shipUnderHud,
+    // 맞는 소리: 잡몹은 가볍게 · 보스는 묵직하게 (StageScene 이 75ms 에 한 번으로 줄여 부른다)
+    strike: boss => sfx(boss ? 'logHit' : 'volleyWall', { volume: boss ? 0.22 : 0.28, rate: 0.9 + Math.random() * 0.3 }),
     ready: () => { const f = readyThen; readyThen = null; f?.(); },
   }, { seed: 1, ship: progress.ship, difficulty: progress.difficulty, waves: STAGES[0], stage: 1, stress });
   try { const v = Number(localStorage.getItem('ace:sens')); if (v > 0) scene.sens = v; } catch { /* 기본 감도 */ }
@@ -889,6 +961,7 @@ async function boot() {
     scene: [scene],
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  applyBombSide();
   showTitle();
   // 폭탄 버튼: 누르는 순간 (드래그하는 손가락과 따로)
   $('bombBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); scene.bomb(); });
