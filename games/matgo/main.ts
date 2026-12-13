@@ -1198,7 +1198,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
       const row = t.seats.find((s) => s.seat_no === seat);
       if (!row) return [];
       const out: PanelTag[] = [];
-      // AI 자리: 보여 주기용 자본금 (랭킹 상위 사용자의 보유 냥, shell seatBank)
+      // AI 자리: 방에 이어 온 AI 돈 (shell seatBank)
       const bank = t.seatBank(seat);
       if (bank !== null) out.push({ text: `💰 ${shortChips(bank)}냥`, color: 'track' } as PanelTag);
       if (row.user_id && row.left_game) out.push({ text: 'AI 대신', color: 'track' } as PanelTag);
@@ -1548,12 +1548,12 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const r = (t.pub as unknown as { result?: MatgoSummary })?.result;
     if (!r) return '<p>판이 끝났어요</p>';
     const full = (seat: number) => new URL(`shared/images/zodiac/full/${t.seatAvatar(seat)}.webp`, worldRoot()).href;
-    const name = (seat: number) => (t.seatBank(seat) !== null ? t.seatName(seat) : (t.pub?.players[seat]?.name ?? t.seatName(seat)));
+    const name = (seat: number) => t.pub?.players[seat]?.name ?? t.seatName(seat);
     // 뻑 보너스 (첫 차례의 첫뻑 기본금 ×2, 판의 맨 첫 패면 완전 첫뻑 ×3 · 이어서 둘째 차례에도 뻑이면 연뻑 ×3): 뻑을 낸 사람이 상대에게서 받는다.
     // 보너스가 붙지 않은 뻑(판 중간의 뻑)은 줄을 만들지 않는다. 예전 판 결과에는 없거나 몫(units)이 없을 수 있다 (그때는 횟수 기준)
     const ppeoks = (r.ppeoks ?? []).filter((x) => x.bonus > 0);
     const ppeokLines = ppeoks
-      .map((x) => `<li><span>뻑 보너스 · ${esc(name(x.seat))} ${ppeokLabel(x.units ?? (x.count >= 2 ? 5 : 2))}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
+      .map((x) => `<li><span>뻑 보너스 · <span data-nobrand>${esc(name(x.seat))}</span> ${ppeokLabel(x.units ?? (x.count >= 2 ? 5 : 2))}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
       .join('');
     if (r.result === 'nagari') {
       // 나가리여도 뻑 보너스는 오간다
@@ -1573,7 +1573,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const isGoMul = (m: string) => /^\d+고 ×/.test(m);
     const muls = r.multipliers.filter((m) => !isGoMul(m)).map((m) => (m.includes('×') ? m : `${m} ×2`));
     return `<div class="mg-res ${meWin ? 'win' : meLose ? 'lose' : 'draw'}">
-      <div class="mg-res-head"><img src="${full(r.winner!)}" alt=""/><div><b>${meWin ? '이겼어요!' : meLose ? '졌어요…' : '판 끝!'}</b><span>${esc(name(r.winner!))} 승리${r.samPpeok ? ' (삼뻑)' : r.chongtong ? ' (총통)' : ''}</span></div></div>
+      <div class="mg-res-head"><img src="${full(r.winner!)}" alt=""/><div><b>${meWin ? '이겼어요!' : meLose ? '졌어요…' : '판 끝!'}</b><span><span data-nobrand>${esc(name(r.winner!))}</span> 승리${r.samPpeok ? ' (삼뻑)' : r.chongtong ? ' (총통)' : ''}</span></div></div>
       <p class="mg-res-money ${meWin ? 'plus' : meLose ? 'minus' : ''}">${meWin ? '+' : meLose ? '-' : ''}${t.fmt(r.paid)}냥</p>
       <ul class="mg-res-lines">${lines}
         ${r.goMultiplier > 1 ? `<li><span>${r.goCount}고</span><b>×${r.goMultiplier}</b></li>` : ''}

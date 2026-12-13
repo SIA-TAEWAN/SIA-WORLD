@@ -280,7 +280,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
         turn: isTurn || (p.phase === 'bet' && p.waitingBets.includes(s.seat) && (!me || t.myTurn)),
         me,
         size: k,
-        // AI 자리는 베팅이 없을 때 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank)
+        // AI 자리는 베팅이 없을 때 방에 이어 온 AI 돈 (shell seatBank)
         sub: s.out ? '쉬는 중' : s.bet ? `베팅 ${t.fmt(s.bet)}` : t.seatBank(s.seat) !== null ? `칩 ${shortChips(t.seatBank(s.seat)!)}` : undefined,
         badge: streakBadge(t, s.seat),
       });
@@ -398,7 +398,7 @@ const ui: GameUI<BjPublic, Record<string, never>> = {
       .map((s) => {
         const d = s.delta;
         const res = s.out ? '쉼' : s.hands.map((h) => RESULT[h.result]).join(' / ');
-        return `<tr><td>${esc(t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name)}${s.seat === t.resultSeat ? ' (나)' : ''}</td><td>${res}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
+        return `<tr><td data-nobrand>${esc(s.name)}${s.seat === t.resultSeat ? ' (나)' : ''}</td><td>${res}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
       })
       .join('');
     return `<h3>🃏 판 결과</h3><p>딜러 ${r.dealer.total}${r.dealer.blackjack ? ' (블랙잭)' : r.dealer.bust ? ' (버스트)' : ''}</p><table>${rows}</table>`;

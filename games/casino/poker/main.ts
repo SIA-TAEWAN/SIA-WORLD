@@ -228,8 +228,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
       const sdInTag = !!sd && me && sdY - fs * 0.7 < centerBottom;
       const handPart = sdInTag ? `${sd.hand}${won ? ' 🏆' : ''}` : mineHand || (s.openLabel ?? '');
       // 올인으로 낸 사람은 마지막 행동이 이미 '올인' 이다 ('올인 · 올인' 이 되지 않게)
-      // AI 자리: 보여 주기용 자본금 (랭킹 상위 사용자의 보유 칩, shell seatBank) — 세로 화면에서는 위 이름패들이 겹치지 않게 다른 글이 없을 때만
-      const bank = t.seatBank(s.seat);
+      // AI 자리: 방에 이어 온 AI 돈에서 이번 판에 낸 만큼 뺀 값 (판 상태의 stackLeft; 판이 끝나면 정산된 shell seatBank) — 세로 화면에서는 위 이름패들이 겹치지 않게 다른 글이 없을 때만
+      const bank = t.seatBank(s.seat) === null ? null : s.stackLeft !== null && p.phase !== 'done' ? s.stackLeft : t.seatBank(s.seat);
       const sub = s.excluded ? '이번 판 쉼' : s.folded ? '다이' : ((parts) => (bank === null || (portrait && parts.length) ? parts : [...parts, `칩 ${shortChips(bank)}`]))([s.last, s.allIn && s.last !== '올인' ? '올인' : '', handPart, hintInTag ? `💡 ${hint}` : ''].filter(Boolean) as string[]).join(' · ');
       const k = me ? clamp(cw / 85, 0.85, 1.15) : kOpp;
       // 낮은 가로 화면의 위 자리: 이름패를 카드 오른쪽에 (판돈 자리를 비운다)
@@ -304,19 +304,19 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
     const r = t.pub?.summary;
     if (!r) return '<p>판이 끝났어요</p>';
     if (r.cancelled) return '<h3>판이 취소됐어요</h3><p>참가할 수 있는 사람이 2명보다 적었어요</p>';
-    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, t.seatBank(s.seat) !== null ? t.seatName(s.seat) : s.name]));
+    const names = new Map((t.pub?.seats ?? []).map((s) => [s.seat, s.name]));
     const real = potRealWinners(r);
     const rows = Object.entries(r.deltas)
       .map(([seat, d]) => {
         const n = Number(seat);
         const hand = r.hands[n]?.name ?? (r.winners.includes(n) && r.uncontested ? '무혈 승리' : '');
-        return `<tr><td>${esc(names.get(n) ?? t.seatName(n))}${n === t.resultSeat ? ' (나)' : ''}${real.includes(n) ? ' 🏆' : ''}</td><td>${esc(hand)}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
+        return `<tr><td data-nobrand>${esc(names.get(n) ?? t.seatName(n))}${n === t.resultSeat ? ' (나)' : ''}${real.includes(n) ? ' 🏆' : ''}</td><td>${esc(hand)}</td><td class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${t.fmt(d)}</td></tr>`;
       })
       .join('');
     // 칩이 모자라 이번 판에서 빠진 자리는 deltas 에 없다 → 따로 보여 준다 (내 자리면 안내 한 줄)
     const excluded = (r.excluded ?? []).filter((n) => !(String(n) in r.deltas));
     const sat = excluded
-      .map((n) => `<tr><td>${esc(names.get(n) ?? t.seatName(n))}${n === t.resultSeat ? ' (나)' : ''}</td><td>이번 판 쉼</td><td>${t.fmt(0)}</td></tr>`)
+      .map((n) => `<tr><td data-nobrand>${esc(names.get(n) ?? t.seatName(n))}${n === t.resultSeat ? ' (나)' : ''}</td><td>이번 판 쉼</td><td>${t.fmt(0)}</td></tr>`)
       .join('');
     const satMe = t.resultSeat !== null && excluded.includes(t.resultSeat) ? '<p>이번 판은 쉬었어요</p>' : '';
     // 판 요약 한 줄 ('어흥이의 하프에 2명 다이' · '7구 역전!'): 이번 판의 사건과 결과로 셈한다

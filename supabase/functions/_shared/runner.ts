@@ -25,6 +25,8 @@ export interface SeatRow {
   avatar: string;
   ready: boolean;
   left_game: boolean;
+  /** AI 자리의 돈 (방을 나갈 때까지 이어 간다, 20261213040548_ai_bankroll.sql). null · 없음 = 엔진이 예전처럼 정한다 */
+  ai_stack?: number | string | null;
 }
 
 export interface DeckRow {
@@ -335,7 +337,8 @@ export class Runner {
         seat: s.seat_no,
         kind: s.user_id && !s.left_game ? 'human' : 'ai',
         name: s.nickname,
-        stack: s.user_id ? (bal[s.user_id] ?? 0) : null,
+        // AI 자리: 방에 이어 온 돈 (bigint 라 문자열로 올 수 있다). 없으면 null = 엔진이 정한다
+        stack: s.user_id ? (bal[s.user_id] ?? 0) : s.ai_stack == null || room.league_week ? null : Number(s.ai_stack),
         userId: s.user_id && !s.left_game ? s.user_id : null,
       }));
   }
