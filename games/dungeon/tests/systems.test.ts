@@ -1251,6 +1251,20 @@ describe('규칙 19 변종 요괴', () => {
     expect(ev.some((q) => q.t === 'eTele' && q.e === e.id)).toBe(true);
     expect(e.x).toBeLessThan(p.x); // 등 뒤 (사람은 오른쪽을 봄)
     expect(['wind', 'recover']).toContain(e.st);
+    // 가만히 있으면 그 휘두르기에 맞는다 (뒤에 나타난 자리가 닿는 거리 안)
+    const ev2 = run(s, ENEMIES.wraith.atk.wind + 4, 0);
+    expect(ev2.some((q) => q.t === 'hurt')).toBe(true);
+  });
+  it('불씨 도깨비: 걷는 띠 끝에서 던져도 세 발이 서로 다른 줄 (한 줄에 두 발 겹치지 않음)', () => {
+    const s = play(game('knight'));
+    s.props = [];
+    const e = foe(s, 'bomber', 300);
+    e.y = DEPTH - ENEMIES.bomber.bd * P;
+    e.st = 'wind'; e.t = ENEMIES.bomber.atk.wind - 1;
+    run(s, 2, 0);
+    const ys = s.shots.filter((o) => o.owner === -1 && o.kind === 'efire').map((o) => o.y).sort((a, b) => a - b);
+    expect(ys.length).toBe(3);
+    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(ENEMIES.bomber.shot!.spread * P);
   });
   it('큰 방망이 도깨비: 땅 내려치기는 둘레를 넘어뜨리고, 점프 중이면 피한다', () => {
     for (const jump of [false, true]) {

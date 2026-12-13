@@ -147,7 +147,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wraith: D({
     kind: 'wraith', name: '푸른 망령', ai: 'melee', hp: 44, bw: 18, bd: 9, h: 118, walk10: 14, walkY10: 11, aggro: 340,
     atk: { reach: 70, wind: 28, recover: 36, dmg: 8, cd: 70 }, stun: 18, xp: 20, score: 240, heavy: false, ghost: false, undead: true, revivePct: 40,
-    blink: { every: 300, dist: 96 },
+    blink: { every: 300, dist: 56 },
   }),
   /** 큰 방망이 도깨비 (방망이 시트, 크게 · 검붉게): 땅 내려치기 (둘레가 넘어짐 — 점프) 와 잡기 */
   brute: D({
@@ -231,7 +231,7 @@ export const FOE = {
   /** 돌진 도깨비: 들이받는 속도 (px/틱) · 틱 */
   rushSpeed: 9,
   rushT: 32,
-  /** 푸른 망령: 사라진 뒤 나타나는 틱 · 나타난 뒤 휘두르기까지 (wind 에서 빼는 틱 — 클수록 빨리 휘두름) */
+  /** 푸른 망령: 사라진 뒤 나타나는 틱 · 휘두르기(wind)를 시작하는 틱 (tele 상태 안에서 셈) */
   blinkAt: 12,
   blinkEnd: 24,
 } as const;

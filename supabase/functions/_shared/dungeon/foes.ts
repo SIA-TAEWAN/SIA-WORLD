@@ -157,7 +157,10 @@ export function enemyStep(s: GameState, e: Enemy) {
         e.st = 'rush'; e.aimX = 0;
       } else if (d.ai === 'thrower' && d.shot) {
         // 불씨 도깨비: 부채꼴로 여러 발 (가운데 = 자기 줄)
-        for (let i = 0; i < d.shot.n; i++) enemyShot(s, e, d.shot.kind, ROCK.speed, d.atk.dmg, clamp(e.y + (i - idiv(d.shot.n - 1, 2)) * d.shot.spread * P, yMinAt(s, e.x) + 6 * P, DEPTH - 6 * P));
+        // 부채 전체를 걷는 띠 안으로 옮긴다 (한 발씩 자르면 바깥 발이 가운데 발과 겹쳐 같은 줄에 두 번 맞음)
+        const lo = yMinAt(s, e.x) + 6 * P, hi = DEPTH - 6 * P, half = idiv(d.shot.n - 1, 2) * d.shot.spread * P;
+        const c = hi - lo >= 2 * half ? clamp(e.y, lo + half, hi - half) : idiv(lo + hi, 2);
+        for (let i = 0; i < d.shot.n; i++) enemyShot(s, e, d.shot.kind, ROCK.speed, d.atk.dmg, clamp(c + (i - idiv(d.shot.n - 1, 2)) * d.shot.spread * P, lo, hi));
         emit(s, { t: 'rock', e: e.id });
       } else if (d.ai === 'thrower') {
         enemyShot(s, e, 'rock', ROCK.speed, d.atk.dmg);
@@ -216,7 +219,7 @@ export function enemyStep(s: GameState, e: Enemy) {
     if (mx !== 0 || my !== 0) {
       const solid = onScreen(s, e.x, 10 * P);
       // 규칙 19: 앞뒤 · 옆이 다 막히면 (뒤 줄 소품 사이에 끼임 — 봇 판이 영영 멈추던 것) 줄만 맞추며 소품을 지나간다
-      if (!enemyMove(s, e, mx, my, solid) && my !== 0) enemyMove(s, e, 0, my, false);
+      if (!enemyMove(s, e, mx, my, solid) && my !== 0 && !enemyMove(s, e, 0, my, solid)) enemyMove(s, e, 0, my, false);
     }
     if (d.ai === 'caster') {
       e.left++;
@@ -395,6 +398,7 @@ function blinkBehind(s: GameState, e: Enemy) {
     }
     emit(s, { t: 'eTele', e: e.id });
   }
+  // 나타난 뒤 blinkEnd 까지 서 있다가 휘두르기 시작 — wind 는 처음부터 (뒤에 나타난 것을 보고 피할 틈)
   if (e.t >= FOE.blinkEnd) { e.st = 'wind'; e.t = 0; }
 }
 

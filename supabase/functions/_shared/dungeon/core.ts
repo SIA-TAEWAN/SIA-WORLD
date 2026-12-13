@@ -329,7 +329,7 @@ export function gainXp(s: GameState, xp: number) {
 
 /** 떨어뜨림 (한도에 걸려 안 떨어뜨렸으면 false) */
 export function addDrop(s: GameState, kind: DropKind, x: number, y: number, value: number, item = '', room = 0): boolean {
-  // 한도는 금화 · 보석 · 음식만: 상자 물건 · 저주 무기 · 성검은 넘쳐도 떨어뜨린다 (사라지지 않는 것) — 그래도 2배에서는 멈춤
+  // 한도는 금화 · 보석 · 음식만: 상자 물건 · 저주 무기는 넘쳐도 떨어뜨린다 (사라지지 않는 것) — 그래도 2배에서는 멈춤
   const keep = kind === 'item' || kind === 'cursed';
   if (s.drops.length >= (keep ? LIMITS.dropsHard : LIMITS.drops)) return false;
   s.drops.push({ id: s.nextId++, kind, x, y: clamp(y, 6 * P, DEPTH - 6 * P), z: 30 * P, vz: u10(47), value, item, life: keep ? 0 : DROPS.life, room });
