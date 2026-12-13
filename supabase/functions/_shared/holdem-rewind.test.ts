@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRng, type GameEvent, type SeatInfo } from './engine.ts';
 import { holdem, type HoldemPublic, type HoldemState } from './holdem.ts';
-import { holdemRoundStart, rewindHoldem } from './holdem-rewind.ts';
+import { holdemRoundStart, rewindHoldem, rewindHoldemRound } from './holdem-rewind.ts';
 
 /** 화면에 그리는 값만 */
 const shown = (p: HoldemPublic) => ({
@@ -114,6 +114,38 @@ describe('홀덤 되돌리기 (한 동작씩 보여 주기)', () => {
     const riv = ev.findIndex((e) => e.t === 'river');
     expect(riv).toBeGreaterThan(ro);
     expect(frames[riv].board).toHaveLength(4);
+  });
+
+  it('판 시작부터 한 번에 온 묶음도 첫 카드 뒤로는 한 동작씩: 지나온 화면과 같고, 공용 카드는 쇼다운 전에 다섯 장 다 깔린다', () => {
+    let rounds = 0;
+    let runouts = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const snaps = playOut(seed);
+      const last = snaps[snaps.length - 1];
+      const frames = rewindHoldemRound(last, last.events);
+      if (!frames) continue;
+      rounds++;
+      expect(frames).toHaveLength(last.events.length);
+      for (const snap of snaps) {
+        const i = snap.events.length;
+        if (i < last.events.length) expect(shown(frames[i])).toEqual(shown({ ...snap, showdown: snap.showdown }));
+      }
+      const sd = last.events.findIndex((e) => e.t === 'showdown');
+      if (sd >= 0) {
+        expect(frames[sd].board).toHaveLength(5);
+        expect(frames[sd].winners).toEqual([]);
+      }
+      if (last.events.some((e) => e.t === 'runout')) runouts++;
+    }
+    expect(rounds).toBeGreaterThan(40);
+    expect(runouts).toBeGreaterThan(0);
+  });
+
+  it('판 시작 사건만 있는 묶음은 예전 방식 (null)', () => {
+    const rng = seededRng(5);
+    const seats: SeatInfo[] = [0, 1, 2].map((i) => ({ seat: i, kind: 'human', name: `P${i}`, stack: 10_000 }));
+    const pub = holdem.view(holdem.newRound({ seats, baseUnit: 100, carry: null, rng })).public;
+    expect(rewindHoldemRound(pub, pub.events)).toBeNull();
   });
 
   it('판 시작(블라인드·첫 카드)은 되돌리지 않는다', () => {
