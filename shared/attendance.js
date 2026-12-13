@@ -81,7 +81,7 @@ export function paintAttendance(el, w) {
   const sub = document.createElement('p');
   sub.className = 'att-sub';
   sub.textContent = attendanceStreakText(w);
-  if (w.granted === true) sub.append(Object.assign(document.createElement('small'), { textContent: '🪙 칩 · 💰 냥도 +10,000씩' }));
+  if (w.granted === true) sub.append(Object.assign(document.createElement('small'), { textContent: '🪙 칩 · 💰 냥도 +30,000씩' }));
   card.append(head, ol, sub);
   el.replaceChildren(card);
   el.classList.remove('hidden');

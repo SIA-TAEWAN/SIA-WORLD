@@ -33,7 +33,7 @@ async function call(fn, args) {
 export const ensureWallet = () => call('ensure_wallet');
 
 /**
- * 출석 (한국 시간으로 오늘 처음이면 해피코인 10개 + 연속 7일마다 100개, 칩·냥 각 +10,000 — 가입한 날은 칩·냥 빼고). 지갑이 없으면 만든다.
+ * 출석 (한국 시간으로 오늘 처음이면 해피코인 10개 + 연속 7일마다 100개, 칩·냥 각 +30,000 — 가입한 날은 칩·냥 빼고). 지갑이 없으면 만든다.
  * 이어서 온 날을 센다 (어제도 받았으면 +1, 아니면 1). SQL 20261207020547_attendance_coins.sql
  * → { granted, siaDaily, siaBonus, siaGot, streak, chips, nyang, siaCoins, chipsRefillsLeft, nyangRefillsLeft }
  *   granted: 칩·냥을 받았나, siaDaily: 오늘 받은 기본 해피코인(10, 이미 받았으면 0), siaBonus: 연속 보너스, siaGot: 둘의 합
