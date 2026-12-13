@@ -6,7 +6,7 @@
  *   그래서 방장이 계산에 쓴 값 = 정수로 적어 서버에 올린 값 = 서버가 되살린 값 (소수 끝자리까지 같다).
  * - 조작은 3비트 (왼쪽 1 · 오른쪽 2 · 점프 4).
  */
-import { GROUND_Y, PLAYER_MAX_X, PLAYER_MIN_X } from './constants.ts';
+import { GROUND_Y, JUMP_SPEED, PLAYER_MAX_X, PLAYER_MIN_X } from './constants.ts';
 import { stepPlayerOnly, type Input, type PlayerState, type Side } from './sim.ts';
 
 /** 받은 위치를 이어 움직여 보는 한도 (틱). 이보다 오래된 소식은 마지막 자리에 멈춰 있다고 본다 */
@@ -33,12 +33,13 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 
 /** 받은 캐릭터 값을 믿을 수 있는 범위로 (코트 밖·이상한 값 막기) */
 export function cleanPlayer(p: Readonly<PlayerState>, side: Side): PlayerState {
-  const y = Math.min(GROUND_Y, Math.max(GROUND_Y - 200, num(p?.y, GROUND_Y)));
+  // 높이: 점프 한 번은 약 60 (규칙 판본 4, 그 전에는 약 130 이라 200 까지 받았다)
+  const y = Math.min(GROUND_Y, Math.max(GROUND_Y - 100, num(p?.y, GROUND_Y)));
   return {
     x: Math.min(PLAYER_MAX_X[side], Math.max(PLAYER_MIN_X[side], num(p?.x, PLAYER_MIN_X[side]))),
     y,
     vx: Math.max(-5, Math.min(5, num(p?.vx))),
-    vy: y >= GROUND_Y ? 0 : Math.max(-14, Math.min(30, num(p?.vy))),
+    vy: y >= GROUND_Y ? 0 : Math.max(-JUMP_SPEED, Math.min(30, num(p?.vy))),
     ground: y >= GROUND_Y,
   };
 }

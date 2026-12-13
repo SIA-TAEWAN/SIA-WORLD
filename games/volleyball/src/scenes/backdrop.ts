@@ -27,16 +27,26 @@ const FLOOR: readonly (readonly [number, number])[] = [
 
 export const flagKey = (id: ZodiacId) => `flag-${id}`;
 
+/**
+ * 배경 그림 · 코드 그림은 예전 높은 경기장(720×840, 땅 윗선 776) 크기로 그린다.
+ * 규칙 판본 4 에서 경기장 높이를 절반(420)으로 줄였으므로 땅 윗선을 FLOOR_Y 에 맞춰 위로 올려 놓는다 — 하늘 윗부분이 잘린다.
+ */
+const BG_H = 840;
+const BG_FLOOR = 776;
+const BG_OFF = FLOOR_Y - BG_FLOOR;
+/** 코드 그림의 하늘 꾸밈(구름 · 해 · 달 · 등불)은 잘리지 않게 이만큼 내려 그린다 */
+const SKY = BG_H - COURT_H - 80;
+
 type G = Phaser.GameObjects.Graphics;
 
 /** 둥근 언덕 */
 function hill(g: G, x: number, w: number, h: number, color: number, alpha = 1) {
-  g.fillStyle(color, alpha).fillEllipse(x, FLOOR_Y, w, h * 2);
+  g.fillStyle(color, alpha).fillEllipse(x, BG_FLOOR, w, h * 2);
 }
 
 /** 기와지붕 집 한 채 (노을 마을) */
 function house(g: G, x: number, w: number, h: number) {
-  const top = FLOOR_Y - h;
+  const top = BG_FLOOR - h;
   // 벽
   g.fillStyle(COLOR.panel, 0.9).fillRect(x - w * 0.36, top + h * 0.38, w * 0.72, h * 0.62);
   g.fillStyle(COLOR.emptyLine, 0.9).fillRect(x - w * 0.36, top + h * 0.38, w * 0.72, 6);
@@ -70,21 +80,23 @@ function lantern(g: G, x: number, y: number, color: number) {
 export function drawBackdrop(scene: Phaser.Scene, bg: number) {
   const n = ((Math.floor(bg) % BG_COUNT) + BG_COUNT) % BG_COUNT;
   if (scene.textures.exists(`bg-${n}`)) {
-    // 정식 그림: 하늘·풍경·바닥이 한 장 (720×840, 땅 윗선 = FLOOR_Y). 벽·천장·코트 띠는 CourtScene 이 그 위에 그린다
-    scene.add.image(0, 0, `bg-${n}`).setOrigin(0).setDisplaySize(COURT_W, COURT_H).setDepth(0);
+    // 정식 그림: 하늘·풍경·바닥이 한 장 (720×840, 땅 윗선 776). 땅 윗선을 FLOOR_Y 에 맞춘다 (위쪽 하늘은 잘린다).
+    // 벽·천장·코트 띠는 CourtScene 이 그 위에 그린다
+    scene.add.image(0, BG_OFF, `bg-${n}`).setOrigin(0).setDisplaySize(COURT_W, BG_H).setDepth(0);
     return;
   }
-  const g = scene.add.graphics().setDepth(0);
+  // 코드 그림도 예전 크기 좌표로 그리고 통째로 BG_OFF 만큼 올린다
+  const g = scene.add.graphics().setDepth(0).setY(BG_OFF);
   const cloud = (x: number, y: number, s: number, alpha: number, tint?: number) => {
-    const c = scene.add.image(x, y, 'cloud').setScale(s).setAlpha(alpha).setDepth(1);
+    const c = scene.add.image(x, y + SKY + BG_OFF, 'cloud').setScale(s).setAlpha(alpha).setDepth(1);
     if (tint !== undefined) c.setTint(tint);
   };
 
   if (n === 0) {
     // 낮의 풀밭 마당
-    g.fillGradientStyle(COLOR.skyTop, COLOR.skyTop, COLOR.skyMid, COLOR.skyMid, 1).fillRect(0, 0, COURT_W, FLOOR_Y);
-    g.fillStyle(COLOR.primaryLight, 0.35).fillCircle(590, 150, 78);
-    g.fillStyle(COLOR.primaryLight, 1).fillCircle(590, 150, 52);
+    g.fillGradientStyle(COLOR.skyTop, COLOR.skyTop, COLOR.skyMid, COLOR.skyMid, 1).fillRect(0, 0, COURT_W, BG_FLOOR);
+    g.fillStyle(COLOR.primaryLight, 0.35).fillCircle(590, 150 + SKY, 78);
+    g.fillStyle(COLOR.primaryLight, 1).fillCircle(590, 150 + SKY, 52);
     cloud(150, 170, 1, 0.92);
     cloud(430, 250, 0.75, 0.8);
     cloud(300, 100, 0.55, 0.7);
@@ -93,13 +105,13 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
     hill(g, 360, 900, 90, MATGO.matDark, 0.55);
     // 낮은 울타리
     g.fillStyle(COLOR.panel, 0.95);
-    for (let x = LEFT + 14; x < RIGHT; x += 46) g.fillRoundedRect(x, FLOOR_Y - 46, 12, 46, { tl: 6, tr: 6, bl: 0, br: 0 });
-    g.fillRect(LEFT, FLOOR_Y - 34, RIGHT - LEFT, 7).fillRect(LEFT, FLOOR_Y - 16, RIGHT - LEFT, 7);
+    for (let x = LEFT + 14; x < RIGHT; x += 46) g.fillRoundedRect(x, BG_FLOOR - 46, 12, 46, { tl: 6, tr: 6, bl: 0, br: 0 });
+    g.fillRect(LEFT, BG_FLOOR - 34, RIGHT - LEFT, 7).fillRect(LEFT, BG_FLOOR - 16, RIGHT - LEFT, 7);
   } else if (n === 1) {
     // 노을 지는 기와지붕 마을
-    g.fillGradientStyle(ROULETTE.summer, ROULETTE.summer, COLOR.skyBottom, COLOR.skyBottom, 1).fillRect(0, 0, COURT_W, FLOOR_Y);
-    g.fillStyle(COLOR.primary, 0.3).fillCircle(360, FLOOR_Y - 150, 190);
-    g.fillStyle(COLOR.primaryLight, 0.9).fillCircle(360, FLOOR_Y - 150, 120);
+    g.fillGradientStyle(ROULETTE.summer, ROULETTE.summer, COLOR.skyBottom, COLOR.skyBottom, 1).fillRect(0, 0, COURT_W, BG_FLOOR);
+    g.fillStyle(COLOR.primary, 0.3).fillCircle(360, BG_FLOOR - 150, 190);
+    g.fillStyle(COLOR.primaryLight, 0.9).fillCircle(360, BG_FLOOR - 150, 120);
     cloud(140, 150, 0.9, 0.75, COLOR.panelStrong);
     cloud(560, 210, 0.8, 0.7, COLOR.panelStrong);
     cloud(380, 90, 0.5, 0.6, COLOR.white);
@@ -110,12 +122,12 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
     house(g, 635, 190, 200);
   } else {
     // 밤의 달과 등불
-    g.fillGradientStyle(COLOR.skyDeep, COLOR.skyDeep, COLOR.teamA, COLOR.teamA, 1).fillRect(0, 0, COURT_W, FLOOR_Y);
+    g.fillGradientStyle(COLOR.skyDeep, COLOR.skyDeep, COLOR.teamA, COLOR.teamA, 1).fillRect(0, 0, COURT_W, BG_FLOOR);
     g.fillStyle(COLOR.white, 0.85);
-    for (let i = 0; i < 46; i++) g.fillCircle(LEFT + ((i * 151) % (RIGHT - LEFT)), CEIL + 16 + ((i * 89) % 430), 1.6 + (i % 3) * 0.9);
-    g.fillStyle(COLOR.panelStrong, 0.25).fillCircle(540, 300, 96);
-    g.fillStyle(COLOR.panelStrong, 1).fillCircle(540, 300, 62);
-    g.fillStyle(COLOR.primary, 0.35).fillCircle(520, 282, 14).fillCircle(560, 320, 10).fillCircle(550, 278, 7);
+    for (let i = 0; i < 46; i++) g.fillCircle(LEFT + ((i * 151) % (RIGHT - LEFT)), BG_FLOOR - 340 + ((i * 89) % 260), 1.6 + (i % 3) * 0.9);
+    g.fillStyle(COLOR.panelStrong, 0.25).fillCircle(540, 300 + SKY - 60, 96);
+    g.fillStyle(COLOR.panelStrong, 1).fillCircle(540, 300 + SKY - 60, 62);
+    g.fillStyle(COLOR.primary, 0.35).fillCircle(520, 282 + SKY - 60, 14).fillCircle(560, 320 + SKY - 60, 10).fillCircle(550, 278 + SKY - 60, 7);
     cloud(180, 330, 0.8, 0.28);
     cloud(300, 420, 0.6, 0.2);
     hill(g, 150, 620, 150, COLOR.skyDeep, 0.6);
@@ -124,7 +136,7 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
     g.lineStyle(3, COLOR.outline, 0.9);
     g.beginPath();
     for (let x = LEFT; x <= RIGHT; x += 8) {
-      const y = 96 + Math.sin(((x - LEFT) / (RIGHT - LEFT)) * Math.PI) * 26;
+      const y = 96 + SKY + Math.sin(((x - LEFT) / (RIGHT - LEFT)) * Math.PI) * 26;
       if (x === LEFT) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
@@ -132,14 +144,15 @@ export function drawBackdrop(scene: Phaser.Scene, bg: number) {
     const cols = [COLOR.pink, COLOR.primary, COLOR.win, COLOR.primary, COLOR.pink];
     cols.forEach((c, i) => {
       const x = LEFT + ((RIGHT - LEFT) * (i + 1)) / (cols.length + 1);
-      lantern(g, x, 108 + Math.sin(((x - LEFT) / (RIGHT - LEFT)) * Math.PI) * 26, c);
+      lantern(g, x, 108 + SKY + Math.sin(((x - LEFT) / (RIGHT - LEFT)) * Math.PI) * 26, c);
     });
   }
 
   // 응원 깃발: 이 배경의 십이지 네 마리 (공이 잘 보이게 벽 가까이에만)
   const flags = BG_ZODIAC[n];
   const xs = [LEFT + 52, LEFT + 118, RIGHT - 118, RIGHT - 52];
-  const fy = n === 2 ? 210 : 74;
+  // 판본 4 의 낮은 경기장: 천장 바로 아래
+  const fy = CEIL + 44;
   flags.forEach((id, i) => {
     if (!scene.textures.exists(flagKey(id))) return;
     const f = scene.add.graphics().setDepth(2);

@@ -65,10 +65,9 @@ describe('AI 대전 다시 돌려 보기 (188 · volleyball-finish { ai })', () 
     // 끝을 잘라 냄 · 끝 뒤에 더 붙임
     rejects(() => replayAi(seed, { ...clone(part), end: part.end - 30, inp: part.inp.filter((_, i, a) => a[i - (i % 2)] < part.end - 30) }));
     rejects(() => replayAi(seed, { ...clone(part), end: part.end + 30 }));
-    // 조작 하나를 바꾸면 그 뒤 계산이 달라져 같은 틱에 끝나지 않는다
+    // 조작을 바꾸면 그 뒤 계산이 달라져 같은 틱에 끝나지 않는다 (점프 비트 하나는 공중 · 득점 멈춤 중이면 아무 일도 없을 수 있어 몇 군데를)
     const h = clone(part);
-    const i = Math.floor(h.inp.length / 4) * 2;
-    h.inp[i + 1] ^= 4;
+    for (const q of [1, 2, 3]) h.inp[Math.floor((h.inp.length * q) / 8) * 2 + 1] ^= 4;
     rejects(() => replayAi(seed, h));
     // '항상 이기는' 기록을 지어내도: 아무 조작 없이 끝 틱만 맞춘 것은 받지 않는다
     rejects(() => replayAi(seed, { v: 1, mode: 'ai', end: part.end, inp: [] }));

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { GROUND_Y, MOVE_SPEED, PLAYER_MAX_X, PLAYER_MIN_X, START_X, STEP_MS } from '../src/game/constants';
+import { GROUND_Y, JUMP_SPEED, MOVE_SPEED, PLAYER_MAX_X, PLAYER_MIN_X, START_X, STEP_MS } from '../src/game/constants';
 import { aiInput, makeAi } from '../src/game/ai';
 import { NO_INPUT, cloneState, createState, step, stepPlayerOnly, type Input, type PlayerState } from '../src/game/sim';
 import {
@@ -35,7 +35,7 @@ describe('상대 캐릭터 이어 움직이기', () => {
 
   it('코트 밖·이상한 값은 안으로 당긴다', () => {
     expect(cleanPlayer({ x: -999, y: 99999, vx: 80, vy: NaN, ground: false }, 1)).toEqual({ x: PLAYER_MIN_X[1], y: GROUND_Y, vx: 5, vy: 0, ground: true });
-    expect(cleanPlayer({ x: 9999, y: -500, vx: 0, vy: -99, ground: true }, 0)).toMatchObject({ x: PLAYER_MAX_X[0], ground: false, vy: -14 });
+    expect(cleanPlayer({ x: 9999, y: -500, vx: 0, vy: -99, ground: true }, 0)).toMatchObject({ x: PLAYER_MAX_X[0], ground: false, vy: -JUMP_SPEED, y: GROUND_Y - 100 });
     expect(extrapolatePlayer({ tick: 0, p: { x: 100, y: GROUND_Y, vx: 0, vy: 0, ground: true }, in: key(true) }, 1, 3).x).toBe(PLAYER_MIN_X[1]);
   });
 });

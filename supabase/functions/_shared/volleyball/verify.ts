@@ -20,12 +20,14 @@ import { Q, bitsIn, decodePacket, extrapolatePlayer, type PacketRow, type Player
 import { aiInput, makeAi } from './ai.ts';
 
 /**
- * 규칙 판본: SQL public._volleyball_rules() 와 같아야 한다 (마지막 정의: 20261210103116_volleyball_first_point_mercy.sql).
+ * 규칙 판본: SQL public._volleyball_rules() 와 같아야 한다 (마지막 정의는 아래 판본 목록의 맨 끝).
  * 1: 처음 · 2: 사람 같은 AI (ai.ts: 멍하니 늦기 · 헛스윙 · 다시 보며 오차 줄이기 · 빈 곳 노리기 · 점수 · 성격) — AI 대전을 다시 돌리면 AI 가 다른 수를 둔다.
  *    움직임 검사(checkMoves)는 바닥 가까이(REST_H) 머무는 것을 공중 시간으로 세지 않는다 (떨어진 공 위에 올라선 사람)
  * 3: 첫 점 봐주기 (ai.ts mercyReact · mercyError: 상대가 0점이고 AI 가 앞서 있으면 느슨하게)
+ * 4: 공 약 12% 느리게 (BALL_PACE 0.88) · 경기장 높이 절반 (840 → 420, 공의 세로 움직임 BALL_VY_SCALE 0.45 · 네트 120 · 점프 약 59) ·
+ *    AI 가 비스듬히 내려오는 공을 앞질러 선다 (ai.ts leadOf). 마지막 정의: 20261213011316_volleyball_low_court.sql
  */
-export const VOLLEY_RULES = 3;
+export const VOLLEY_RULES = 4;
 /** 한 경기 최대 길이 (틱: 30분) */
 export const MAX_TICKS = 60 * 60 * 30;
 /** 방장이 쓰는 상대 패킷은 방장 틱보다 이만큼(5초)까지만 오래될 수 있다 (통신이 2초 끊기면 경기가 멈추므로 넉넉한 값) */
@@ -39,8 +41,8 @@ export const AIR_MAX = 50;
  * 그 높이에 가만히 서 있게 된다 (규칙 2부터 — 그 전에는 이런 경기가 'bad move' 로 거절됐다). 떠 있기 속임수는 그보다 높아야 쓸모가 있다.
  */
 export const REST_H = 48;
-/** 가장 높이 뜰 수 있는 높이 (px, 땅에서). 점프 한 번은 약 130 */
-export const RISE_MAX = 135;
+/** 가장 높이 뜰 수 있는 높이 (px, 땅에서). 점프 한 번은 약 59 (규칙 판본 4 부터, 그 전에는 약 130 · 한도 135) */
+export const RISE_MAX = 70;
 /** 상대가 받은 마지막 스냅샷은 경기 끝 틱에서 이만큼(1.5초) 안쪽이어야 한다 (끝 무렵을 방장이 고치지 못하게) */
 export const END_SAMPLE_GAP = 90;
 /** 한 쪽이 올리는 패킷 · 스냅샷 수 한도 */

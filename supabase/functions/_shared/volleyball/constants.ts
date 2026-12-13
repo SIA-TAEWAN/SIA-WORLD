@@ -10,10 +10,13 @@ export const STEP_MS = 1000 / TICK_RATE;
 // ---------- 화면 (세로 720×1280 기준) ----------
 export const SCREEN_W = 720;
 export const SCREEN_H = 1280;
-/** 위에서부터 점수판 160 / 경기장 840 / 조작 280 */
+/**
+ * 위에서부터 점수판 160 / 경기장 420 / 조작 (남은 자리). 규칙 판본 4 에서 경기장 높이를 840 → 420 으로 절반 (하늘이 반으로).
+ * 공 · 캐릭터 · 네트의 그림 크기는 그대로이고, 세로 움직임만 납작하게 했다 (BALL_VY_SCALE).
+ */
 export const SCORE_H = 160;
 export const COURT_W = 720;
-export const COURT_H = 840;
+export const COURT_H = 420;
 export const PAD_H = 280;
 
 // ---------- 경기장 (좌표: 왼쪽 위가 0,0 · 아래로 갈수록 y가 커진다) ----------
@@ -23,13 +26,13 @@ export const WALL = 16;
 export const LEFT = WALL;
 export const RIGHT = COURT_W - WALL;
 export const CEIL = WALL;
-/** 바닥 높이 (그 아래 64px는 바닥 그림) */
-export const FLOOR_Y = 776;
+/** 바닥 높이 (그 아래 64px는 바닥 그림). 판본 3까지 776 */
+export const FLOOR_Y = COURT_H - 64;
 
-/** 네트: 가운데, 폭 12, 높이 200. 윗부분은 반지름 6짜리 둥근 면 */
+/** 네트: 가운데, 폭 12, 높이 130 (판본 3까지 200). 윗부분은 반지름 6짜리 둥근 면 */
 export const NET_X = COURT_W / 2;
 export const NET_W = 12;
-export const NET_H = 200;
+export const NET_H = 120;
 export const NET_TOP = FLOOR_Y - NET_H;
 export const NET_R = NET_W / 2;
 /** 네트 위 둥근 면의 중심 높이 */
@@ -37,21 +40,33 @@ export const NET_CAP_Y = NET_TOP + NET_R;
 
 // ---------- 공 ----------
 export const BALL_R = 24;
-export const BALL_GRAVITY = 0.45;
+/**
+ * 공의 세로 움직임 비율 (판본 4부터 0.5). 경기장이 절반 높이라 공의 세로 움직임만 절반으로 납작하게 한다:
+ * 튕김 · 속도 상한 · 네트 윗면 반사는 '세로 속도 ÷ 이 값' (= 판본 3의 높은 경기장 기준)으로 계산하고, 결과의 세로 속도에 이 값을 곱한다.
+ * 그래서 공의 가로 궤적(어디까지 날아가는가)은 예전과 같고, 높이만 절반이다. 공 속도는 sim.ts ballSpeed 로 잰다.
+ */
+export const BALL_VY_SCALE = 0.45;
+/**
+ * 공 빠르기 배율 (판본 4부터 0.88: 약 12% 느리게). 공의 모든 속도 × 이 값, 중력 × 이 값² — 궤적은 같고 시간만 늘어난다.
+ * 아래 수치는 이미 곱한 값이다 (판본 3: 중력 0.45 · 최소 튕김 11 · 상한 20).
+ */
+export const BALL_PACE = 0.88;
+/** 공 중력 = 0.45 × BALL_VY_SCALE × BALL_PACE² (≈ 0.1742) */
+export const BALL_GRAVITY = 0.157;
 /** 벽·천장·네트에 맞았을 때 반발 */
 export const RESTITUTION = 0.9;
-/** 캐릭터에 맞았을 때: 튕김 속도 최소 11 + 캐릭터 속도의 50% */
-export const HIT_MIN_SPEED = 11;
+/** 캐릭터에 맞았을 때: 튕김 속도 최소 9.7 (= 11 × 0.88) + 캐릭터 속도의 50% */
+export const HIT_MIN_SPEED = 9.7;
 export const HIT_CARRY = 0.5;
-/** 공 최대 속도 (랠리 가속이 붙으면 최대 30) */
-export const BALL_MAX_SPEED = 20;
+/** 공 최대 속도 17.6 (= 20 × 0.88, 랠리 가속이 붙으면 최대 26.4) */
+export const BALL_MAX_SPEED = 17.6;
 
 // ---------- 캐릭터 (모두 같은 능력) ----------
 export const PLAYER_R = 36;
-export const PLAYER_GRAVITY = 0.8;
+export const PLAYER_GRAVITY = 0.38;
 export const MOVE_SPEED = 5;
-/** 점프 처음 속도 (높이 약 120~130px) */
-export const JUMP_SPEED = 14;
+/** 점프 처음 속도 (높이 약 65px, 체공 약 35틱. 판본 3까지 14 · 중력 0.8 · 높이 약 130) */
+export const JUMP_SPEED = 6.5;
 /** 땅에 서 있을 때 캐릭터 중심 높이 */
 export const GROUND_Y = FLOOR_Y - PLAYER_R;
 /** 자리별 움직일 수 있는 범위 (자기 코트 안). 0 = 왼쪽, 1 = 오른쪽 */
@@ -65,8 +80,8 @@ export const START_X = [(PLAYER_MIN_X[0] + PLAYER_MAX_X[0]) / 2, (PLAYER_MIN_X[1
 export const WIN_SCORE = 3;
 /** 득점 뒤 멈추는 시간: 1.5초 */
 export const POINT_PAUSE_TICKS = 90;
-/** 서브: 공이 떨어지기 시작하는 높이 (공 중심) */
-export const SERVE_Y = 330;
+/** 서브: 공이 떨어지기 시작하는 높이 (공 중심). 바닥에서 271 (판본 3까지 330 = 바닥에서 446) */
+export const SERVE_Y = FLOOR_Y - 254;
 /**
  * 서브 공은 머리 바로 위가 아니라 네트 쪽으로 이만큼 비켜서 떨어진다.
  * (정확히 머리 위면 가만히 서 있는 캐릭터 머리에서 공이 끝없이 똑바로 튄다)

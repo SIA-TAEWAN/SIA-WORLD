@@ -45,7 +45,7 @@ const chaser = (reactSec = 0.2, jumpRate = 0.5): Maker => (side, seed) => {
     const target = mine ? b.x + (side === 0 ? -14 : 14) : START_X[side];
     const input: Input = { left: target < me.x - 6, right: target > me.x + 6, jump: false };
     const up = me.y - s.ball.y;
-    if (mine && jumpy && me.ground && s.ball.vy > 0 && Math.abs(s.ball.x - me.x) < 50 && up > 100 && up < 170) input.jump = true;
+    if (mine && jumpy && me.ground && s.ball.vy > 0 && Math.abs(s.ball.x - me.x) < 50 && up > 78 && up < 110) input.jump = true;
     return input;
   };
 };
