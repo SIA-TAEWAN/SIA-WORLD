@@ -81,7 +81,9 @@ export function rewindHoldemRound(next: HoldemPublic, events: readonly GameEvent
     seats: next.seats.map((s) => ({ ...s, betRound: blind.get(s.seat) ?? 0, last: null })),
   };
   const frames = rewindHoldem(next, tail, start);
-  return [...new Array<HoldemPublic>(k + 1).fill(frames[0]), ...frames];
+  // 판 시작 전 칸들은 아직 누구 차례도 아니다 (첫 사람 차례 표시가 먼저 뜨지 않게)
+  const head: HoldemPublic = { ...frames[0], turn: null, options: null };
+  return [...new Array<HoldemPublic>(k + 1).fill(head), ...frames];
 }
 
 /** runout 중 화면: 공개한 패만 (족보·최고 5장은 쇼다운에서) */

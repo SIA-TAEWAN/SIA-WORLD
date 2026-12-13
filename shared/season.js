@@ -298,6 +298,7 @@ export function mountSeason({ zIndex = 50, density = 1, when = null } = {}) {
   const fx = seasonFx();
   const cv = document.createElement('canvas');
   cv.setAttribute('aria-hidden', 'true');
+  cv.dataset.noguard = '';
   cv.className = 'season-fx season-' + fx;
   cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:' + zIndex;
   document.body.appendChild(cv);

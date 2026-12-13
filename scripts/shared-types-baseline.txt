@@ -2,7 +2,6 @@
 # 개수	파일	오류	메시지
 1	shared/auth.js	TS2339	Property 'loginId' does not exist on type 'AuthError'.
 1	shared/auth.js	TS2339	Property 'toLogin' does not exist on type 'AuthError'.
-1	shared/orientation.js	TS2339	Property 'lock' does not exist on type 'ScreenOrientation'.
 1	shared/orientation.js	TS2339	Property 'when' does not exist on type '{ zIndex?: number; }'.
 1	shared/phaser-touch.js	TS2339	Property 'events' does not exist on type 'T'.
 3	shared/pwa.js	TS2339	Property 'content' does not exist on type 'Element'.

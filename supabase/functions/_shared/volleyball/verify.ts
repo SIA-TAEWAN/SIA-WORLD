@@ -14,7 +14,7 @@
  * 상대 몫이 없으면(상대가 올리지 않음) 방장이 진 결과만 쓸 수 있다 (진 쪽은 거짓으로 질 까닭이 없다) — 판단은 volleyball-finish.
  * 규칙(계산)이 바뀌어 같은 기록이 다른 결과를 내면 VOLLEY_RULES 를 올린다 (SQL 186 의 _volleyball_rules() 도 같이).
  */
-import { GROUND_Y } from './constants.ts';
+import { BALL_R, GROUND_Y, POINT_PAUSE_TICKS } from './constants.ts';
 import { NO_INPUT, createState, setPlayer, step, type Input, type Side, type SimState } from './sim.ts';
 import { Q, bitsIn, decodePacket, extrapolatePlayer, type PacketRow, type PlayerPacket } from './net.ts';
 import { aiInput, makeAi } from './ai.ts';
@@ -43,6 +43,13 @@ export const AIR_MAX = 50;
 export const REST_H = 48;
 /** 가장 높이 뜰 수 있는 높이 (px, 땅에서). 점프 한 번은 약 59 (규칙 판본 4 부터, 그 전에는 약 130 · 한도 135) */
 export const RISE_MAX = 70;
+/**
+ * 땅에서 공 반지름(px)보다 높이 계속 머무를 수 있는 시간 (틱). 점프 한 번은 그 높이 위에 약 27틱뿐이고, 오래 머무는 것은
+ * 득점 뒤 멈춘 동안(POINT_PAUSE_TICKS) 떨어진 공 위에 올라선 때뿐이다. 규칙 판본 4 에서 점프가 낮아져(약 59) REST_H 바로 아래
+ * (예: 47px) 떠 있기를 AIR_MAX 로는 못 잡으므로 이것으로 막는다.
+ */
+export const LOW_H = BALL_R;
+export const LOW_MAX = POINT_PAUSE_TICKS + 40;
 /** 상대가 받은 마지막 스냅샷은 경기 끝 틱에서 이만큼(1.5초) 안쪽이어야 한다 (끝 무렵을 방장이 고치지 못하게) */
 export const END_SAMPLE_GAP = 90;
 /** 한 쪽이 올리는 패킷 · 스냅샷 수 한도 */
@@ -125,12 +132,15 @@ export function checkPart(raw: unknown): Part {
 export function checkMoves(rows: readonly PacketRow[]) {
   let prevTick = -1;
   let air = 0;
+  let low = 0;
   for (const r of rows) {
     const y = Math.min(GROUND_Y, r[3] / Q);
     if (y < GROUND_Y - RISE_MAX) throw new VerifyError('bad move');
     if (prevTick >= 0) {
-      air = y < GROUND_Y - REST_H ? air + Math.min(2, Math.max(0, r[1] - prevTick)) : 0;
-      if (air > AIR_MAX) throw new VerifyError('bad move');
+      const dt = Math.min(2, Math.max(0, r[1] - prevTick));
+      air = y < GROUND_Y - REST_H ? air + dt : 0;
+      low = y < GROUND_Y - LOW_H ? low + dt : 0;
+      if (air > AIR_MAX || low > LOW_MAX) throw new VerifyError('bad move');
     }
     prevTick = r[1];
   }

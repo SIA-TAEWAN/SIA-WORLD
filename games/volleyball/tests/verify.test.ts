@@ -137,6 +137,11 @@ describe('서버의 다시 돌려 보기: 지어낸 기록은 받지 않는다',
     expect(() => checkMoves(rows as never)).not.toThrow();
     const hover = rows.map((r) => [...r.slice(0, 3), (GROUND_Y - REST_H - 4) * 64, ...r.slice(4)]);
     expect(() => checkMoves(hover as never)).toThrow('bad move');
+    // REST_H 바로 아래(47px)에 오래 떠 있기도 거절, 득점 뒤 멈춘 동안 공 위(40px)에 서 있기는 괜찮다
+    const low = rows.map((r) => [...r.slice(0, 3), (GROUND_Y - REST_H + 1) * 64, ...r.slice(4)]);
+    expect(() => checkMoves(low as never)).toThrow('bad move');
+    const onBall = rows.slice(0, 45).map((r) => [...r.slice(0, 3), (GROUND_Y - 40) * 64, ...r.slice(4)]);
+    expect(() => checkMoves(onBall as never)).not.toThrow();
   });
 
   it('상대가 받은 스냅샷이 너무 적으면(끝 무렵이 없음) 받지 않는다', () => {

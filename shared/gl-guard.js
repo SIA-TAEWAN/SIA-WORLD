@@ -96,6 +96,8 @@ function snapshot(g) {
   g.snaps.clear();
   let px = 0;
   for (const c of g.list()) {
+    // 매 장면 새로 그리는 덮개 캔버스(계절 눈 등, data-noguard)는 되살리지 않는다: 지난 장면이 멈춰 남는다
+    if (/** @type {HTMLCanvasElement} */ (c).dataset && /** @type {HTMLCanvasElement} */ (c).dataset.noguard != null) continue;
     const n = c.width * c.height;
     if (!n || px + n > MAX_PX || !ctx2d(c)) continue;
     const d = read(c);
