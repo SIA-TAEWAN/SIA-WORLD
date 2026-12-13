@@ -64,6 +64,7 @@ import {
   FINGER_RULES,
 } from '../sim';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 /**
  * 판 밖 화면 (돌격대 app.ts 방식, HTML): 메인 → 십이지 지도 → 스테이지 목록 → 파티 고르기 → 판 → 결과, 대원(레벨) · 강화.
@@ -1057,6 +1058,7 @@ export async function startGame(stageId: string, party: HeroId[] = partyOf(profi
     banner: false,
   });
   fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   let hinted = false;
   let hintShown = false;
   // 1-1 을 한 번도 안 깬 사람의 1-1: 첫 두 턴은 힌트 길을 무료로 보여 주고, '당겼다 놓으세요' 안내를 첫 발까지 남긴다

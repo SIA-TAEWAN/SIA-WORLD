@@ -16,6 +16,7 @@ import { music } from './music';
 import { missionWatch } from './missions';
 import { isBeginner } from '../game/coach';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 /** 손가락으로 누르는 기기 (버튼 아래 안내에서 키보드 글을 뺀다) */
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -372,6 +373,7 @@ export function showRace(start: SoloStart) {
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     game.scene.add('race', RaceScene, true, data());
     let last = `${w}x${h}`;
     let timer: ReturnType<typeof setTimeout> | null = null;

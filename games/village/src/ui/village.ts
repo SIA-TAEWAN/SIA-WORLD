@@ -23,6 +23,7 @@ import { MATGO, css } from '../theme';
 import { artUrl, fishIcon, icon, menuIcon, specialsIcon, titleIcon } from './icons';
 import { bonusOf, claimable, requestsPanel, residentsPanel, workersBox } from './people';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 /** 길잡이 캐릭터: 첫 주민 찍찍이 (DESIGN.md: 어느 화면이든 캐릭터가 하나 이상) */
 const GUIDE = 'rat';
@@ -1896,6 +1897,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     const data: SceneData = {
       hooks, unit: (w * DPR) / VIEW_W, zodiacUrl: zodiacFull, sideUrl: zodiacSide, artUrls: urls, artKeys: firstArt,
       // 미리 받지 못한 그림은 장면이 받는다: 그 진행은 같은 표시에 (미리 받은 몫 다음)

@@ -1,3 +1,4 @@
+import '../../../shared/canvas-guard.js'; // 휴대폰이 백그라운드에서 비운 2D 캔버스를 돌아올 때 되살린다 (맨 처음에 — 그림 캐시보다 먼저)
 import './style.css';
 import { getApi } from './net/api.ts';
 import { LOCAL_COINS, LOCAL_MODE, LOCAL_RESET, LOCAL_SOLVE, LOCAL_STAGE } from './net/local.ts';

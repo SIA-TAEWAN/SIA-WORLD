@@ -555,6 +555,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** 휴대폰이 백그라운드에서 그림을 지웠다 되살린 뒤 (shared/gl-guard.js): 화면 밖 캔버스인 미니맵 바탕을 다시 그린다 */
+  redrawAfterGl() {
+    if (this.hud && this.match) this.hud.drawMiniBase(this.match);
+  }
+
   create() {
     const cfg = this.cfg;
     // 글자는 기기 해상도로 굽는다 (휴대폰에서 흐리지 않게)

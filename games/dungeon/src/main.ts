@@ -49,6 +49,7 @@ import { debugEvent, debugLine, debugOn } from './ui/debug.ts';
 import { ChunkSender } from './net/chunks.ts';
 import { DUNGEON_RULES, newRunState } from '../../../supabase/functions/_shared/dungeon/server.ts';
 import { mountSeason } from '../../../shared/season.js';
+import { guardGl } from '../../../shared/gl-guard.js';
 import { GAME_H, GAME_W, keepFit, RES } from './ui/dpr.ts';
 
 // ---------------- 화면 틀 ----------------
@@ -1369,6 +1370,7 @@ async function main() {
     render: { antialias: true, roundPixels: false },
     scene: [BootScene, TitleScene, PlayScene],
   });
+  guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
   await new Promise<void>((r) => game.events.once('dungeon-ready', () => r()));
   // 화면을 돌리거나 전체 화면 · 주소창이 바뀔 때 캔버스를 다시 맞춘다 (ui/dpr.ts keepFit)
   keepFit(game);

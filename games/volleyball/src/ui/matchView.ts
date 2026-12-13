@@ -18,6 +18,7 @@ import { music } from './music';
 import { mis, missionWatch } from './missions';
 import { countAiPlay, missTip } from './coach';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
+import { guardGl } from '../../../../shared/gl-guard.js';
 
 declare global {
   interface Window {
@@ -478,6 +479,7 @@ export function showMatch(setup: MatchSetup) {
       scene: [],
     });
     fixStaleTouches(game); // 아이폰: 놓친 손가락이 눌린 채 남아 화면이 안 눌리던 것 (shared/phaser-touch.js)
+    guardGl(game); // 휴대폰이 백그라운드에서 지운 그림(캔버스 텍스처)을 돌아올 때 되살린다 (shared/gl-guard.js)
     const data: SceneData = { match, bg: setup.bg, zoom: (w * DPR) / COURT_W, sfx: (name, opts) => sfx(name, opts), onFrame: frame };
     game.scene.add('court', CourtScene, true, data);
     let last = w;

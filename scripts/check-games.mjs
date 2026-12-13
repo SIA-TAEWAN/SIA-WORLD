@@ -39,6 +39,19 @@ const e2e = read('e2e/tests/games.ts');
 const bgmReadme = read('shared/audio/bgm/README.md');
 const sql = fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).map((f) => read(`supabase/migrations/${f}`)).join('\n');
 
+/** 폴더 아래 .ts · .js 글 모두 (node_modules 빼고) */
+function srcText(dir) {
+  let out = '';
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const f = `${dir}/${e.name}`;
+    if (e.isDirectory()) out += e.name === 'node_modules' ? '' : srcText(f);
+    else if (/\.(ts|js)$/.test(e.name)) out += read(f) + '\n';
+  }
+  return out;
+}
+/** 그림 지키기(shared/gl-guard.js)를 따로 하는 게임 — 시아에이스는 자기 패키지 안에서 고친다 */
+const GL_GUARD_OWN = new Set(['ace']);
+
 const errors = [];
 const ids = new Set();
 const channels = new Map();
@@ -85,6 +98,16 @@ for (const g of GAMES) {
     if (!fs.existsSync(`games/${dir}/CLAUDE.md`)) miss(`games/${dir}/CLAUDE.md 가 없어요`);
     const html = fs.existsSync(`games/${dir}/index.html`) ? read(`games/${dir}/index.html`) : '';
     if (!html.includes('shared/pwa.js') || !html.includes('manifest.webmanifest')) miss(`games/${dir}/index.html 에 PWA 머리말(manifest · shared/pwa.js)이 없어요`);
+    // 백그라운드에서 지워진 그림 되살리기 (shared/gl-guard.js): Phaser 게임은 guardGl(game), Canvas 2D 게임은 main.ts 첫 줄에 canvas-guard.js
+    if (!GL_GUARD_OWN.has(dir) && fs.existsSync(`games/${dir}/src`)) {
+      const src = srcText(`games/${dir}/src`);
+      if (/"phaser"\s*:/.test(read(`games/${dir}/package.json`))) {
+        if (!/guardGl\(/.test(src)) miss(`Phaser 게임인데 new Phaser.Game 뒤에 guardGl(game) (shared/gl-guard.js) 이 없어요`);
+      } else if (/getContext\(\s*['"]2d['"]/.test(src)) {
+        const first = (fs.existsSync(`games/${dir}/src/main.ts`) ? read(`games/${dir}/src/main.ts`) : '').split('\n')[0];
+        if (!first.includes('shared/canvas-guard.js')) miss(`Canvas 2D 게임인데 src/main.ts 첫 줄이 import '../../../shared/canvas-guard.js' 가 아니에요`);
+      }
+    }
   }
 }
 
@@ -99,4 +122,4 @@ if (errors.length) {
   console.error(`새 게임 등록에서 빠진 곳 ${errors.length}개:\n` + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);
 }
-console.log(`게임 ${GAMES.length}개 등록 확인 (묶음 · 채널 · 랭킹 탭 · game_open · E2E · 배경음 · PWA · CLAUDE.md)`);
+console.log(`게임 ${GAMES.length}개 등록 확인 (묶음 · 채널 · 랭킹 탭 · game_open · E2E · 배경음 · PWA · CLAUDE.md · 그림 지키기)`);
