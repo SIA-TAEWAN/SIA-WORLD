@@ -141,7 +141,7 @@ export interface RoomModule {
 
 export interface WalletModule {
   ensureWallet(): Promise<Wallet>;
-  refill(currency: Currency, baseUnit: number): Promise<Wallet & { ok: boolean; reason?: string }>;
+  refill(currency: Currency, baseUnit: number): Promise<Wallet & { ok: boolean; reason?: string; added?: number }>;
   canRefill(w: Wallet | null, currency: Currency, baseUnit: number): boolean;
   minEntry(baseUnit: number): number;
   formatAmount(n: number): string;
@@ -149,6 +149,8 @@ export interface WalletModule {
   BASE_UNITS: number[];
   START_AMOUNT: number;
   REFILL_TO: number;
+  /** 무료 충전 한 번에 더해 주는 금액 */
+  REFILL_AMOUNT: number;
 }
 
 export interface ZodiacModule {

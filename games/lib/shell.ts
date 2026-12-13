@@ -581,7 +581,7 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
       try {
         const r = await m.wallet.refill(cur, 100);
         wallet = r;
-        toast(r.ok ? `10,000${unit}을 충전했어요` : r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요' : '아직 충분해요');
+        toast(r.ok ? `${m.wallet.formatAmount(r.added ?? m.wallet.REFILL_AMOUNT)}${unit}을 충전했어요` : r.reason === 'limit' ? '오늘 무료 충전을 모두 썼어요' : '아직 충분해요');
       } catch (e) {
         toast(m.room.friendly(e));
       }
@@ -1485,8 +1485,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     const enough = leagueRoom ? leagueCanPlay(league, room) : !!wallet && wallet[cur] >= m.wallet.minEntry(room.base_unit);
     // 무료 충전을 오늘 다 썼으면 언제 다시 되는지도 (버튼이 사라져 길이 막힌 것처럼 보이지 않게)
     const refillsGone = !!wallet && !wallet.refillUnlimited && wallet[`${cur}RefillsLeft`] <= 0
-      // 내일 충전하면 정말 들어올 수 있을 때만 (충전은 잔액이 REFILL_TO 아래일 때만 되고, 그만큼을 더한다)
-      && wallet[cur] < m.wallet.REFILL_TO && wallet[cur] + m.wallet.REFILL_TO >= m.wallet.minEntry(room.base_unit);
+      // 내일 충전하면 정말 들어올 수 있을 때만 (충전은 잔액이 REFILL_TO 아래일 때만 되고, REFILL_AMOUNT 를 더한다)
+      && wallet[cur] < m.wallet.REFILL_TO && wallet[cur] + m.wallet.REFILL_AMOUNT >= m.wallet.minEntry(room.base_unit);
     const stopText = leagueRoom
       ? leagueStopText(league, room, (n) => m.wallet.formatAmount(n), unit)
       : `${m.wallet.formatAmount(m.wallet.minEntry(room.base_unit))}${unit} 이상 있어야 해요${refillsGone ? ' · 무료 충전은 내일 다시 할 수 있어요' : ''}`;
@@ -1541,7 +1541,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       try {
         const r = await m.wallet.refill(cur, room!.base_unit);
         wallet = r;
-        toast(r.ok ? `10,000${unit}을 충전했어요` : '충전할 수 없어요');
+        toast(r.ok ? `${m.wallet.formatAmount(r.added ?? m.wallet.REFILL_AMOUNT)}${unit}을 충전했어요` : '충전할 수 없어요');
       } catch (e) {
         toast(m.room.friendly(e));
       }
