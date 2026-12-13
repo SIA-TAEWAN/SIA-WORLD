@@ -6,7 +6,8 @@
 --   시작 돈 = 그 사람이 그때 가진 실제 칩 · 냥. 그 사람의 지갑은 절대 바뀌지 않는다 (AI 돈은 room_seats.ai_stack 에만 있다).
 --   아무도 없으면 예전처럼 띠 동물 AI (돈 = 기본 단위 × 200 과 방 사람 중 가장 많은 돈 중 큰 쪽).
 -- · 판이 끝나면 AI 자리의 돈에 그 판 결과를 더한다 (apply_round_result). 한 판에 필요한 돈(_ai_min)보다 적어지면(오링)
---   바로 그 자리를 다음 사람으로 바꾼다. begin_round 도 판을 시작하기 전에 한 번 더 본다 (아직 정하지 않은 자리 포함).
+--   다음 판을 시작할 때(begin_round) 그 자리를 다음 사람으로 바꾼다 (아직 정하지 않은 자리 · 방에 들어온 사람 이름의 AI 도).
+--   사람이 들어오면(앉기 · 예약) 그 사람 이름의 AI 자리는 바로 다시 정한다.
 -- · 사람이 앉거나 떠나면(user_id 가 바뀌면) 그 자리의 AI 돈은 지운다 → AI 자리가 되면 새로 정한다 (트리거).
 -- · 주간리그 방 · 룰렛은 그대로 (ai_stack 이 늘 null = 엔진이 예전처럼 정한다).
 -- · 엔진: Runner 가 AI 자리의 stack 으로 ai_stack 을 넘긴다 (null 이면 예전과 같다).
@@ -44,6 +45,16 @@ begin
       -- 같은 AI 그대로인데 이름만 띠 이름으로 바뀌려 한다 (사람이 그 동물을 골라 자리 동물을 바꿀 때): 랭킹 이름을 지킨다
       new.nickname := old.nickname;
     end if;
+  end if;
+  -- 사람이 앉거나(예약 포함) 들어오면, 그 사람 이름으로 앉아 있던 다른 AI 자리를 다시 정한다 ('AI <나>' 와 같이 앉지 않게).
+  -- 그 사람은 이미 ai_used 에 있으므로 다시 뽑히지 않는다
+  if tg_op = 'UPDATE' and new.user_id is not null and new.user_id is distinct from old.user_id then
+    update public.room_seats set ai_stack = null
+    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.user_id;
+  end if;
+  if tg_op = 'UPDATE' and new.pending_user_id is not null and new.pending_user_id is distinct from old.pending_user_id then
+    update public.room_seats set ai_stack = null
+    where room_id = new.room_id and seat_no <> new.seat_no and user_id is null and ai_user = new.pending_user_id;
   end if;
   if new.user_id is not null or new.ai_stack is not null then return new; end if;
   select * into rm from public.game_rooms where id = new.room_id;
@@ -113,7 +124,9 @@ begin
   -- (ai_bankroll) AI 자리: 돈이 한 판에 모자라거나 아직 정하지 않았으면 랭킹 사람으로 새로 앉힌다 (리그 · 룰렛 방은 그대로)
   if rm.league_week is null and rm.game <> 'roulette' then
     update public.room_seats set ai_stack = null
-    where room_id = p_room and user_id is null and (ai_stack is null or ai_stack < public._ai_min(rm.game, rm.base_unit));
+    where room_id = p_room and user_id is null and (ai_stack is null or ai_stack < public._ai_min(rm.game, rm.base_unit)
+      or ai_user in (select coalesce(x.user_id, x.pending_user_id) from public.room_seats x
+                     where x.room_id = p_room and coalesce(x.user_id, x.pending_user_id) is not null));
   end if;
   -- (046) round_started_at: cron_tick 이 막 시작한 판을 멈춘 방으로 보지 않게
   update public.game_rooms set status = 'playing', round_no = round_no + 1, updated_at = now(), round_started_at = now()
@@ -165,9 +178,9 @@ begin
       select chips into bal from public.wallets where user_id = s.user_id for update;
       if -d > greatest(bal, 0) then short := short + (-d - greatest(bal, 0)); end if;
     end loop;
-    -- (119) 덜 대상은 사람 자리의 이긴 몫만 (AI 몫은 지갑에 들어가지 않는다)
+    -- (119) 덜 대상은 사람 자리의 이긴 몫 (+ ai_bankroll: 방에 이어 가는 AI 자리의 이긴 몫)
     select coalesce(sum(greatest(coalesce((p_deltas ->> rs.seat_no::text)::numeric, 0), 0)), 0) into won
-      from public.room_seats rs where rs.room_id = p_room and rs.user_id is not null;
+      from public.room_seats rs where rs.room_id = p_room and (rs.user_id is not null or rs.ai_stack is not null);  -- (ai_bankroll) 방에 이어 가는 AI 돈도 같은 비율로 덜기
   end if;
 
   for s in select * from public.room_seats where room_id = p_room and user_id is not null loop
@@ -187,13 +200,15 @@ begin
     insert into public.wallet_logs (user_id, currency, amount, reason, game_id)
     values (s.user_id, cur, applied, 'game', rm.game || ':' || p_room || ':' || p_round);
   end loop;
-  -- (ai_bankroll) AI 자리의 돈: 판 결과만큼 바꿔 방을 나갈 때까지 이어 간다 (누구의 지갑도 아니다).
-  -- 한 판에 모자라게 되면(오링) 바로 다음 랭킹 사람으로 바꾼다 (트리거 _room_seats_ai)
+  -- (ai_bankroll) AI 자리의 돈: 판 결과만큼 바꿔 방을 나갈 때까지 이어 간다 (누구의 지갑도 아니다). 포커 · 홀덤에서 진 사람
+  -- 지갑이 모자랐으면 이긴 AI 몫도 사람과 같은 비율로 던다. 오링난 자리(_ai_min 미만)는 다음 판 시작(begin_round) 때 바꾼다
+  -- (결과를 보여 주는 동안 이름 · 돈이 바뀌지 않게)
   if rm.game <> 'roulette' then
-    update public.room_seats set ai_stack = greatest(0, ai_stack + coalesce((p_deltas ->> seat_no::text)::bigint, 0))
-    where room_id = p_room and user_id is null and ai_stack is not null and p_deltas ? seat_no::text;
-    update public.room_seats set ai_stack = null
-    where room_id = p_room and user_id is null and ai_stack is not null and ai_stack < public._ai_min(rm.game, rm.base_unit);
+    update public.room_seats rs set ai_stack = greatest(0, rs.ai_stack + x.gain)
+    from (select y.sn, y.dv - case when pool and short > 0 and won > 0 and y.dv > 0 then least(y.dv, ceil(short * y.dv / won)::bigint) else 0 end as gain
+          from (select a.seat_no as sn, coalesce((p_deltas ->> a.seat_no::text)::bigint, 0) as dv
+                from public.room_seats a where a.room_id = p_room and a.user_id is null and a.ai_stack is not null and p_deltas ? a.seat_no::text) y) x
+    where rs.room_id = p_room and rs.seat_no = x.sn;
   end if;
   return true;
 end $$;

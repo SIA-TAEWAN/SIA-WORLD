@@ -1553,7 +1553,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     // 보너스가 붙지 않은 뻑(판 중간의 뻑)은 줄을 만들지 않는다. 예전 판 결과에는 없거나 몫(units)이 없을 수 있다 (그때는 횟수 기준)
     const ppeoks = (r.ppeoks ?? []).filter((x) => x.bonus > 0);
     const ppeokLines = ppeoks
-      .map((x) => `<li><span>뻑 보너스 · ${esc(name(x.seat))} ${ppeokLabel(x.units ?? (x.count >= 2 ? 5 : 2))}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
+      .map((x) => `<li><span>뻑 보너스 · <span data-nobrand>${esc(name(x.seat))}</span> ${ppeokLabel(x.units ?? (x.count >= 2 ? 5 : 2))}</span><b>${r.winner !== null && x.seat !== r.winner ? '-' : '+'}${t.fmt(x.bonus)}냥</b></li>`)
       .join('');
     if (r.result === 'nagari') {
       // 나가리여도 뻑 보너스는 오간다
@@ -1573,7 +1573,7 @@ const ui: GameUI<MatgoPublic, MatgoPrivate> = {
     const isGoMul = (m: string) => /^\d+고 ×/.test(m);
     const muls = r.multipliers.filter((m) => !isGoMul(m)).map((m) => (m.includes('×') ? m : `${m} ×2`));
     return `<div class="mg-res ${meWin ? 'win' : meLose ? 'lose' : 'draw'}">
-      <div class="mg-res-head"><img src="${full(r.winner!)}" alt=""/><div><b>${meWin ? '이겼어요!' : meLose ? '졌어요…' : '판 끝!'}</b><span>${esc(name(r.winner!))} 승리${r.samPpeok ? ' (삼뻑)' : r.chongtong ? ' (총통)' : ''}</span></div></div>
+      <div class="mg-res-head"><img src="${full(r.winner!)}" alt=""/><div><b>${meWin ? '이겼어요!' : meLose ? '졌어요…' : '판 끝!'}</b><span><span data-nobrand>${esc(name(r.winner!))}</span> 승리${r.samPpeok ? ' (삼뻑)' : r.chongtong ? ' (총통)' : ''}</span></div></div>
       <p class="mg-res-money ${meWin ? 'plus' : meLose ? 'minus' : ''}">${meWin ? '+' : meLose ? '-' : ''}${t.fmt(r.paid)}냥</p>
       <ul class="mg-res-lines">${lines}
         ${r.goMultiplier > 1 ? `<li><span>${r.goCount}고</span><b>×${r.goMultiplier}</b></li>` : ''}

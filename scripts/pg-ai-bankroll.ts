@@ -137,10 +137,14 @@ ok(Number((await wallet(host)).chips) === 51000, '사람은 지갑에 정산');
 
 await play({ 0: 899400, 1: -899400 });
 s = await seats(room);
+ok(s[1].nickname === 'AI 일등' && Number(s[1].ai_stack) === 0, '오링난 자리는 결과를 보는 동안 그대로 (0)');
+await play({ 0: 0, 1: 0 });
+s = await seats(room);
 ok(s[1].nickname === 'AI 사등' && Number(s[1].ai_stack) === 200000 && s[1].ai_user === F, `오링 → 랭킹 맨 위의 안 쓴 사람(사등, 부족은 건너뜀): ${s[1].nickname} ${s[1].ai_stack}`);
 ok(Number((await wallet(A)).chips) === 900000, '오링나도 일등 지갑 그대로');
 await setMoney(A, 950000);
 await play({ 0: 200000, 1: -200000 });
+await play({ 0: 0, 1: 0 });
 s = await seats(room);
 ok(/^AI /.test(s[1].nickname) && s[1].ai_user === null && Number(s[1].ai_stack) === Math.max(20000, Number((await wallet(host)).chips)),
   `쓸 사람이 없으면 띠 동물 AI (이미 쓴 일등은 다시 오지 않음): ${s[1].nickname} ${s[1].ai_stack}`);
@@ -159,6 +163,13 @@ s = await seats(room);
 const back = s.find((x) => x.seat_no === gSeat.seat_no)!;
 ok(back.user_id === null && back.ai_stack !== null && /^AI /.test(back.nickname), `떠난 자리는 다시 AI (${back.nickname} ${back.ai_stack})`);
 ok(back.nickname !== 'AI 손님', '방금 떠난 사람은 그 방의 AI 로 오지 않음');
+
+// 랭킹 사람이 직접 들어오면 그 사람 이름의 AI 자리는 바로 다른 사람으로
+ok((await seats(room)).some((x) => x.ai_user === B), '이등 AI 가 앉아 있음');
+await as(B, `select public.join_room($1, '', 'dragon') r`, [room]);
+s = await seats(room);
+ok(s.some((x) => x.user_id === B) && !s.some((x) => x.ai_user === B) && !s.some((x) => x.nickname === 'AI 이등'), `이등이 들어오면 'AI 이등' 은 없어짐 (${s.map((x) => x.nickname).join(', ')})`);
+await as(B, 'select public.leave_room($1) r', [room]);
 
 // ---------- 4. 아직 정하지 않은 자리 · 맞고 · 리그 · 룰렛 ----------
 await db.query('update public.room_seats set ai_stack = null, ai_user = null where room_id = $1 and seat_no = 3', [room]);
