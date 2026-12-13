@@ -153,6 +153,29 @@ describe('가두기 · 터뜨리기', () => {
     expect(s.enemies).toHaveLength(1);
     expect(s.enemies[0].angry).toBe(true);
   });
+  it('분홍 사탕(먼거리): 거품이 1.5배 오래 날아가고(18 → 27틱, 규칙 8), 벽에 닿으면 판 안에서 멈춘다', () => {
+    const fly = (candy: boolean, x: number) => {
+      const s = play(solo());
+      s.enemies = [];
+      const p = s.players[0];
+      p.x = x; p.y = 10 * T; p.dir = 1; p.grounded = false; p.vy = 0; p.invuln = 1000; p.candyRange = candy;
+      step(s, [INPUT.FIRE]);
+      const b = s.bubbles[s.bubbles.length - 1];
+      const x0 = b.x;
+      let n = 1;
+      while (b.phase === 'shot' && n < 100) { step(s, [0]); n++; }
+      return { dist: b.x - x0, n, x: b.x };
+    };
+    expect(BUBBLE.shotTicksCandy).toBe(27);
+    const plain = fly(false, 3 * T);
+    const pink = fly(true, 3 * T);
+    expect(plain.dist).toBe(BUBBLE.shotSpeed * (BUBBLE.shotTicks - 1));
+    expect(pink.dist).toBe(BUBBLE.shotSpeed * (BUBBLE.shotTicksCandy - 1));
+    // 오른쪽 벽 앞에서 쏘면 벽에서 멈춘다 (화면 밖으로 안 나간다)
+    const wall = fly(true, 20 * T);
+    expect(wall.n).toBeLessThan(BUBBLE.shotTicksCandy);
+    expect(wall.x + BODY).toBeLessThanOrEqual(32 * T);
+  });
   it('붙은 거품은 같이 터지고 요괴 수에 따라 점수 (3마리 = 4,000 + 빈 거품 10씩), 간식 값도 연쇄만큼', () => {
     const s = play(solo());
     s.enemies = [];

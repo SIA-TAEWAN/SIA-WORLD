@@ -7,7 +7,7 @@
  * BUBBLE_RULES: 같은 시드 + 같은 입력 기록의 결과가 달라지는 규칙 변경이면 올린다
  * (SQL _bubble_const 의 rules 와 같이 — games/bubble/tests/sql.test.ts). 판이 진행 중인 기기는 'old rules' 로 거절된다.
  */
-export const BUBBLE_RULES = 7; // 7: 1지역(라운드 1~8)은 쓰러져도 목숨 그대로 (FREE_LIFE_ROUNDS), 6: 중력 6 → 8 (점프 높이는 그대로), 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
+export const BUBBLE_RULES = 8; // 8: 분홍 사탕 사거리 1.5배 (shotTicksCandy 18 → 27), 7: 1지역(라운드 1~8)은 쓰러져도 목숨 그대로 (FREE_LIFE_ROUNDS), 6: 중력 6 → 8 (점프 높이는 그대로), 5: 연사 절반 (4: 무적 1초, 3: 십자가, 2: 능력 아이템 라운드당 하나)
 
 /** 1초 틱 수 (고정) */
 export const TPS = 60;
@@ -61,7 +61,7 @@ export const BUBBLE = {
   shotSpeed: 112,
   shotSpeedCandy: 160,
   shotTicks: 12,
-  shotTicksCandy: 18,
+  shotTicksCandy: 27, // 분홍 사탕(먼거리) — 규칙 8: 18 → 27 (벽에 닿으면 멈추니 화면 밖으로는 안 나간다)
   fireCd: 28, // 쏜 뒤 다시 쏠 수 있을 때까지 틱 (규칙 5: 14 → 28, 연사 절반)
   fireCdCandy: 14, // 사탕 (규칙 5: 7 → 14)
   floatSpeed: 8,
