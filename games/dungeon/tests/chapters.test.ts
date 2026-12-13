@@ -124,7 +124,7 @@ describe('보스', () => {
       expect(kinds.has(ch.boss.e)).toBe(true);
       if (ch.id === 'pig') expect(kinds.has('shadowDragon')).toBe(true);
       // 그 보스의 첫 단계 기술은 다 나온다
-      const st: Record<string, string> = { charge: 'bCharge', slam: 'bUp', throw: 'bThrow', stomp: 'bStomp', volley: 'bVolley', blink: 'bBlink', bolt: 'bBolt', breath: 'bBreath', gust: 'bGust', sweep: 'bSweep', summon: 'bSummon' };
+      const st: Record<string, string> = { charge: 'bCharge', slam: 'bUp', throw: 'bThrow', stomp: 'bStomp', volley: 'bVolley', blink: 'bBlink', bolt: 'bBolt', breath: 'bBreath', gust: 'bGust', sweep: 'bSweep', rain: 'bRain', wall: 'bWall', summon: 'bSummon' };
       for (const m of BOSSES[ch.boss.e]!.phases[0].moves) expect(moves.has(st[m]) || moves.has('bWarn'), `${ch.id} ${m}`).toBe(true);
     });
   }

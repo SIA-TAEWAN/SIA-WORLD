@@ -9,7 +9,7 @@ import type { ChapterDef } from './types.ts';
 export const CH02_TIGER: ChapterDef = {
   id: 'tiger',
   no: 2,
-  name: '대나무숲',
+  name: '도깨비불 대숲',
   bg: 'r03',
   bossBg: 'r03',
   targetSec: 420,
@@ -19,7 +19,7 @@ export const CH02_TIGER: ChapterDef = {
   sections: [
     {
       id: 'grove',
-      name: '대숲 입구',
+      name: '햇살 대숲 입구',
       length: 2400,
       props: [
         { t: 'barrel', x: 360, y: 1, items: ['food', 'gold'] },
@@ -35,7 +35,7 @@ export const CH02_TIGER: ChapterDef = {
     },
     {
       id: 'deep',
-      name: '깊은 대숲',
+      name: '도깨비불 숲',
       length: 2400,
       depth: 120,
       dark: 25,
@@ -46,14 +46,14 @@ export const CH02_TIGER: ChapterDef = {
         { t: 'chest', x: 1900, y: 2, items: ['weapon1', 'potion'], trap: 'boom' },
       ],
       waves: [
-        { at: 400, alert: true, spawn: [{ e: 'goblin', n: 4, from: 'top' }] },
+        { at: 400, alert: true, spawn: [{ e: 'goblin', n: 2, from: 'top' }, { e: 'rusher', n: 2, from: 'left', lanes: [1, 3] }] },
         { at: 1050, spawn: [{ e: 'club', n: 1, from: 'right', lanes: [2] }, { e: 'thrower', n: 2, from: 'left' }] },
         { at: 1700, alert: true, spawn: [{ e: 'shield', n: 2, from: 'sides' }, { e: 'goblin', n: 3, from: 'top' }] },
       ],
     },
     {
       id: 'den',
-      name: '여우 굴 앞',
+      name: '여우 굴 어귀',
       length: 2200,
       props: [
         { t: 'jar', x: 420, y: 0, items: ['gold', 'gold'] },
@@ -68,8 +68,12 @@ export const CH02_TIGER: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 20 }, { from: 'thrower', to: 'bomber', pct: 25 }],
   boss: { e: 'gumiho' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
     ambush: '대숲은 매복! 위에서 떨어지고, 지나온 뒤에서도 덮쳐요',
     'foe:thrower': '돌던지기 도깨비 — 멀리서 던져요. 가까이 붙으면 약해요',
     'foe:shield': '방패 도깨비 — 방패는 점프 공격이나 뒤에서! 공격하는 틈도 노려요',

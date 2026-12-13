@@ -13,11 +13,11 @@
 import Phaser from 'phaser';
 import {
   BOSSES, BOULDER, CLASSES, COMBAT, DEPTH_PX, ENEMIES, FLOOR_TOP, GIMMICK, P, PERKS, PROP_BODY, RING_KINDS, RING_NAMES, SPELL, VIEW_W,
-  bossPhase, bossStart, boltSpots, chapterOf, platesOf, sectionStart, statuePos, type BossDef, type Enemy, type GameEvent, type GameState, type Hero,
+  bossPhase, bossStart, boltSpots, rainSpots, wallGap, wallLanes, chapterOf, platesOf, sectionStart, statuePos, type BossDef, type Enemy, type GameEvent, type GameState, type Hero,
 } from '../rules.ts';
 import {
   ART_FIT, BULL_KEY, CODE_DRAWN, ENEMY_LOOK, FLOOR_MEAN, FOE_SHEETS, HORSE_KEY, PROP_EXTRA, PROP_LOOK, RIDER_KIND, SHEETS, SHOT_KEYS, STATUE_LOOK, animOf, bgKey,
-  bossBgOf, dropTexKey, floorOf, roadBgOf, ROAD_THEME, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook, ROOM_BG, wallKey,
+  artOf, bossBgOf, dropTexKey, floorsOf, sectionLookOf, themeOfBg, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook, ROOM_BG, wallKey,
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
@@ -28,6 +28,11 @@ import { hiDpi, RES } from '../ui/dpr.ts';
 import type { Run, Inputs } from '../game/run.ts';
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소): 휘두르기 · 맞음 · 처치 · 번개 · 회복 · 줍기 · 폭발 · 빛 (주인 2026-12-08: "전부 다 넣어줘") */
+/** 두 물들임 색을 곱한다 (그림 기본 물들임 × 구간 물들임) */
+const mulTint = (a: number, b: number) =>
+  ((((a >> 16) & 255) * ((b >> 16) & 255) / 255) << 16) | ((((a >> 8) & 255) * ((b >> 8) & 255) / 255) << 8) | (((a & 255) * (b & 255)) / 255 | 0);
+/** 보스가 떨어뜨리는 것 색 (규칙 19 rain.look) */
+const RAIN_COL: Record<'rock' | 'fire' | 'ice' | 'dark', number> = { rock: 0xc9a070, fire: 0xff7a2a, ice: 0x9fe8ff, dark: 0xb388ff };
 const PFX = ['hit', 'crit', 'poof', 'bolt', 'heal', 'collect', 'boom', 'smite',
   // 마법 (spellFx.ts)
   'frost', 'mana', 'bigboom', 'nova', 'wind', 'healaoe', 'grasp', 'blessing', 'pillar'];
@@ -90,6 +95,11 @@ export class PlayScene extends Phaser.Scene {
   private fx!: Fx;
   private bgImgs: Phaser.GameObjects.Image[] = [];
   private bgId = '';
+  /** 구간이 바뀌며 서서히 사라지는 앞 배경 (교차 페이드) 과 그 그림 id — 사라질 때까지 지우지 않는다 */
+  private bgOld: Phaser.GameObjects.Image[] = [];
+  private fadeId = '';
+  /** 지금 배경의 물들임 (구간 SECTION_LOOK.tint) */
+  private bgTint = 0xffffff;
   private floor!: Phaser.GameObjects.Graphics;
   /** 바닥 띠 (두 장을 옮김) · 그 위에 덧칠 (길 그림 땅 색으로 물들임 · 위쪽 이음매 가리기) */
   private floorImgs: Phaser.GameObjects.Image[] = [];
@@ -180,7 +190,7 @@ export class PlayScene extends Phaser.Scene {
     // 화면보다 조금 크게: 카메라가 흔들릴 때 가장자리에 그늘 없는 띠가 보이지 않게
     this.vign = this.add.image(W / 2, H / 2, 'vignette').setScale(1.16).setDepth(D_FX - 4);
     this.motes = Array.from({ length: 36 }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 0.25, vy: -0.1 - Math.random() * 0.25, r: 1 + Math.random() * 2.2, ph: Math.random() * 6.28 }));
-    this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.bgImgs = []; this.bgId = '';
+    this.sprites.clear(); this.shadows.clear(); this.labels.clear(); this.statueAt.clear(); this.bgImgs = []; this.bgId = ''; this.bgOld = []; this.fadeId = '';
     this.floorImgs = []; this.artFor = ''; this.asked.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear();
     // 승강 발판 그림에서 밧줄 · 난간 기둥 부분만 (발판 널은 걷는 폭에 맞춰 코드로 그린다)
     const lift = this.textures.exists('prop-lift') && !CODE_DRAWN.has('prop-lift') ? this.textures.get('prop-lift') : null;
@@ -202,7 +212,7 @@ export class PlayScene extends Phaser.Scene {
     // 사건 좌표도 그리기와 같은 화면 위치로: 장 · 보스방이 바뀐 틱이면 먼저 바로 맞춘다
     run.onTick = (events) => { if (events.length) this.followCam(this.camTarget(), 0); for (const e of events) this.onEvent(e); };
     this.loadArt();
-    this.setBg(roadBgOf(chapterOf(run.s)));
+    this.setBg(this.roadOf(run.s));
   }
 
   /** 이 장에서 쓰는 그림 (보스 시트 + 이어 나오는 보스 · 바닥 띠 · 승강 배경) 을 불러오고 다른 장 것은 지운다 */
@@ -221,7 +231,7 @@ export class PlayScene extends Phaser.Scene {
     for (let k: string | undefined = ch.boss.e; k && !bosses.includes(k); k = BOSSES[k as Enemy['kind']]?.next) bosses.push(k);
     for (const e of s.enemies) if (BOSSES[e.kind] && !bosses.includes(e.kind)) bosses.push(e.kind);
     const lifts = [...new Set(ch.sections.filter((sec) => sec.kind === 'lift').map((sec) => (sec.dir ?? 'up') as 'up' | 'down'))];
-    loadChapterArt(this, { bosses, floor: floorOf(ch.id), lifts });
+    loadChapterArt(this, { bosses, floors: floorsOf(ch), lifts });
   }
 
   update(_t: number, delta: number) {
@@ -278,9 +288,18 @@ export class PlayScene extends Phaser.Scene {
   private bgFailed = new Set<string>();
   private setBg(id: string) {
     if (this.bgId === id) return;
+    const prev = this.bgId;
     this.bgId = id;
-    for (const o of this.bgImgs) o.destroy();
+    // 앞 배경은 바로 지우지 않고 서서히 (구간이 바뀔 때 — 장 · 보스방 · 새 판은 make 가 그 위에 그려 가린다)
+    for (const o of this.bgOld) o.destroy();
+    this.bgOld = this.bgImgs;
     this.bgImgs = [];
+    this.fadeId = this.bgOld.length ? prev : '';
+    const old = this.bgOld;
+    if (old.length) {
+      for (const o of old) o.setDepth(D_BG + 0.01);
+      this.tweens.add({ targets: old, alpha: 0, duration: 700, onComplete: () => { for (const o of old) o.destroy(); if (this.bgOld === old) { this.bgOld = []; this.fadeId = ''; } } });
+    }
     const make = () => {
       if (this.bgId !== id || !this.scene.isActive()) return;
       for (const o of this.bgImgs) o.destroy();
@@ -295,14 +314,39 @@ export class PlayScene extends Phaser.Scene {
         this.bgImgs.push(img);
       }
     };
-    // 지금 장의 길 · 보스방 배경만 남긴다
     const ch = this.run ? chapterOf(this.run.s) : null;
-    const keep = ch ? [roadBgOf(ch), bossBgOf(ch)].filter((k) => k !== id && REGION_LOOK[k]) : [];
     loadRegionBg(this, id, (ok) => {
-      // 보스방 그림을 못 불러옴: 다음 그리기부터 그 장의 길 배경 (어둡게) 으로
+      // 그림을 못 불러옴: 다음 그리기부터 그 장의 공용 지역 그림 (보스방은 길 배경을 어둡게) 으로
       if (!ok && ch && id !== ch.bg) this.bgFailed.add(id);
       make();
-    }, keep);
+    }, this.bgKeep(id));
+  }
+
+  /** 지금 남겨 둘 배경: 지금 · 사라지는 중 · 다음 구간 · 보스방 (1920×960 한 장 ≈ 7MB 라 장 전체를 들고 있지 않는다) */
+  private bgKeep(id: string): string[] {
+    const s = this.run?.s;
+    if (!s) return [id];
+    const ch = chapterOf(s);
+    const i = this.bgSection(s);
+    const want = [id, this.bgId, this.fadeId, bossBgOf(ch)];
+    if (i + 1 < ch.sections.length) want.push(sectionLookOf(ch, i + 1).bg);
+    return [...new Set(want.filter((k) => k && REGION_LOOK[k]))];
+  }
+
+  /** 배경을 고르는 구간: 화면 가운데가 있는 구간 (구간 경계를 걸어 넘을 때 화면이 반 넘어가면 바뀐다) */
+  private bgSection(s: GameState): number {
+    const ch = chapterOf(s);
+    const mid = s.camX + VIEW_W / 2;
+    let i = 0;
+    for (let k = 1; k < ch.sections.length; k++) if (mid >= sectionStart(ch, k)) i = k;
+    return i;
+  }
+
+  /** 지금 구간의 길 배경 id (못 불러온 그림이면 그 장의 공용 지역 그림) */
+  private roadOf(s: GameState): string {
+    const ch = chapterOf(s);
+    const look = sectionLookOf(ch, this.bgSection(s));
+    return this.bgFailed.has(look.bg) || !REGION_LOOK[look.bg] ? ch.bg : look.bg;
   }
 
   private drawBg(s: GameState, camPx: number) {
@@ -310,37 +354,47 @@ export class PlayScene extends Phaser.Scene {
     // 장이 바뀌었으면 그 장 그림을 (손님 화면은 'chapter' 이벤트 없이 상태만 바뀔 수 있다)
     if (this.artFor !== ch.id) this.loadArt(s);
     const bossBg = bossBgOf(ch);
-    const road = this.bgFailed.has(roadBgOf(ch)) ? ch.bg : roadBgOf(ch);
+    const road = this.roadOf(s);
+    const secNo = this.bgSection(s);
+    const sec = sectionLookOf(ch, secNo);
     const bossMissing = bossBg === ch.bg || this.bgFailed.has(bossBg);
     const id = s.bossRoom && !bossMissing ? bossBg : road;
     this.setBg(REGION_LOOK[id] ? id : road);
-    // 보스방 그림은 길을 걷는 동안 미리 불러 둔다 (문을 지나자마자 빈 배경이 보이던 것)
-    if (!s.bossRoom && !bossMissing && REGION_LOOK[bossBg] && this.preBg !== bossBg && this.textures.exists(bgKey(road))) {
-      this.preBg = bossBg;
-      loadRegionBg(this, bossBg, (ok) => { if (!ok) this.bgFailed.add(bossBg); }, [road]);
+    this.bgTint = s.bossRoom ? 0xffffff : sec.tint ?? 0xffffff;
+    // 다음 구간 그림 · 보스방 그림은 걷는 동안 미리 불러 둔다 (구간 · 문을 지나자마자 빈 배경이 보이던 것)
+    if (!s.bossRoom && this.textures.exists(bgKey(road))) {
+      const next = secNo + 1 < ch.sections.length ? sectionLookOf(ch, secNo + 1).bg : bossMissing ? '' : bossBg;
+      if (next && next !== road && REGION_LOOK[next] && this.preBg !== next && !this.bgFailed.has(next)) {
+        this.preBg = next;
+        loadRegionBg(this, next, (ok) => { if (!ok) this.bgFailed.add(next); }, this.bgKeep(next));
+      }
     }
     const look = regionLook(this.bgId);
     const iw = 1920 * BG_SCALE;
     // 보스방 그림이 따로 없는 지역: 길 배경을 어둡게 (보랏빛). 지금은 12지역 모두 보스방 그림이 있어 대체일 뿐
     const dimBoss = !!s.bossRoom && bossMissing;
-    for (const o of this.bgImgs) o.setVisible(true).setTint(dimBoss ? 0x8272a8 : look.tint ?? 0xffffff);
-    if (this.bgImgs.length === 3) {
-      const off = ((camPx % (iw * 2)) + iw * 2) % (iw * 2);
-      this.bgImgs[0].x = -off;
-      this.bgImgs[1].x = iw - off;
-      this.bgImgs[2].x = iw * 2 - off;
-    } else if (this.bgImgs.length === 1) this.bgImgs[0].x = 0;
+    const tint = dimBoss ? 0x8272a8 : mulTint(look.tint ?? 0xffffff, this.bgTint);
+    for (const o of this.bgImgs) o.setVisible(true).setTint(tint);
+    for (const imgs of [this.bgImgs, this.bgOld]) {
+      if (imgs.length === 3) {
+        const off = ((camPx % (iw * 2)) + iw * 2) % (iw * 2);
+        imgs[0].x = -off;
+        imgs[1].x = iw - off;
+        imgs[2].x = iw * 2 - off;
+      } else if (imgs.length === 1) imgs[0].x = 0;
+    }
     // 이어 그리는 바닥 (그림 아래)
     const g = this.floor;
     g.clear();
     const imgBottom = this.bgImgs[0] ? this.bgImgs[0].y + this.bgImgs[0].height * BG_SCALE : FLOOR_TOP;
     if (!this.bgImgs.length) { g.fillStyle(0x4a6aa8, 1); g.fillRect(0, 0, W, FLOOR_TOP - 80); g.fillStyle(look.floor2, 1); g.fillRect(0, FLOOR_TOP - 80, W, 80); }
-    g.fillStyle(look.floor, 1);
+    const floorCol = mulTint(look.floor, this.bgTint);
+    g.fillStyle(floorCol, 1);
     g.fillRect(0, imgBottom - 1, W, H - imgBottom + 1);
     const fx = this.floorFx;
     fx.clear();
     // 바닥 띠는 길에서만: 보스방 그림은 제 바닥 (곳간 마루 · 얼음 · 기와) 이 그려져 있어 그대로 두고, 그림 아래 끝만 땅 색으로 잇는다
-    const strip = !s.bossRoom && this.floorStrip(floorOf(ch.id), camPx);
+    const strip = !s.bossRoom && this.floorStrip(sec.floor, camPx);
     if (s.bossRoom) {
       for (const o of this.floorImgs) o.setVisible(false);
       fx.fillGradientStyle(look.floor, look.floor, look.floor, look.floor, 0, 0, 1, 1); fx.fillRect(0, imgBottom - 34, W, 34);
@@ -348,13 +402,14 @@ export class PlayScene extends Phaser.Scene {
     if (strip) {
       // 바닥 띠를 길 그림의 땅 색 쪽으로 물들이고 (띠가 조금 더 진하다), 위쪽 이음매는 땅 색이 서서히 걷히는 띠로 가린다
       // (띠와 땅 색이 많이 다른 지역 — 대나무숲 · 밤 골목 — 은 더 짙게 물들이고 더 길게 걷힌다)
-      const mean = FLOOR_MEAN[floorOf(ch.id)] ?? look.floor;
-      const far = Math.min(1, (Math.abs((mean >> 16) - (look.floor >> 16)) + Math.abs(((mean >> 8) & 255) - ((look.floor >> 8) & 255)) + Math.abs((mean & 255) - (look.floor & 255))) / 150);
-      fx.fillStyle(look.floor, 0.18 + 0.22 * far); fx.fillRect(0, STRIP_TOP, W, H - STRIP_TOP);
-      fx.fillGradientStyle(look.floor, look.floor, look.floor, look.floor, 1, 1, 0, 0); fx.fillRect(0, STRIP_TOP - 1, W, 26 + 30 * far);
+      const mean = mulTint(FLOOR_MEAN[sec.floor] ?? look.floor, this.bgTint);
+      const lf = floorCol;
+      const far = Math.min(1, (Math.abs((mean >> 16) - (lf >> 16)) + Math.abs(((mean >> 8) & 255) - ((lf >> 8) & 255)) + Math.abs((mean & 255) - (lf & 255))) / 150);
+      fx.fillStyle(lf, 0.18 + 0.22 * far); fx.fillRect(0, STRIP_TOP, W, H - STRIP_TOP);
+      fx.fillGradientStyle(lf, lf, lf, lf, 1, 1, 0, 0); fx.fillRect(0, STRIP_TOP - 1, W, 26 + 30 * far);
       // 길 그림의 땅이 땅 색보다 훨씬 밝은 지역 (대나무숲 · 달나라): 띠 위 끝이 곧은 줄로 보여 그림 쪽으로도 땅 색을 서서히 올린다
-      const soft = EDGE_SOFT[floorOf(ch.id)] ?? 0;
-      if (soft) { fx.fillGradientStyle(look.floor, look.floor, look.floor, look.floor, 0, 0, 1, 1); fx.fillRect(0, STRIP_TOP - soft, W, soft); }
+      const soft = EDGE_SOFT[sec.floor] ?? 0;
+      if (soft) { fx.fillGradientStyle(lf, lf, lf, lf, 0, 0, 1, 1); fx.fillRect(0, STRIP_TOP - soft, W, soft); }
       fx.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.1, 0.1); fx.fillRect(0, FLOOR_TOP - 12, W, 12);
       fx.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.1, 0.1, 0, 0); fx.fillRect(0, FLOOR_TOP, W, 22);
     } else {
@@ -388,7 +443,7 @@ export class PlayScene extends Phaser.Scene {
     const a = this.amb, d = this.dust;
     a.clear(); d.clear();
     this.vign.setVisible(true).setAlpha(s.bossRoom ? 0.75 : 1);
-    const theme = ROAD_THEME[chapterOf(s).id];
+    const theme = themeOfBg(this.bgId);
     if (!s.bossRoom && theme) {
       if (theme === 'forest') {
         for (let i = 0; i < 7; i++) {
@@ -427,8 +482,8 @@ export class PlayScene extends Phaser.Scene {
     const w = this.floorImgs[0].width * STRIP_SCALE;
     const off = ((camPx % w) + w) % w;
     // 이음매에 틈이 안 보이게 1px 겹친다
-    this.floorImgs[0].setPosition(-off, STRIP_TOP).setVisible(true);
-    this.floorImgs[1].setPosition(w - off - 1, STRIP_TOP).setVisible(true);
+    this.floorImgs[0].setPosition(-off, STRIP_TOP).setVisible(true).setTint(this.bgTint);
+    this.floorImgs[1].setPosition(w - off - 1, STRIP_TOP).setVisible(true).setTint(this.bgTint);
     return true;
   }
 
@@ -706,7 +761,7 @@ export class PlayScene extends Phaser.Scene {
 
   /** 숨은 방 (작은 고정 화면): 동굴 벽 + 보랏빛, 오른쪽 끝이 나가는 곳 */
   private drawRoomBack(tick: number) {
-    for (const o of this.bgImgs) o.setVisible(false);
+    for (const o of [...this.bgImgs, ...this.bgOld]) o.setVisible(false);
     for (const o of this.floorImgs) o.setVisible(false);
     this.floorFx.clear();
     const g = this.floor;
@@ -725,7 +780,7 @@ export class PlayScene extends Phaser.Scene {
       if (!this.roomAsked) {
         this.roomAsked = true;
         const ch = this.run ? chapterOf(this.run.s) : null;
-        loadRegionBg(this, ROOM_BG, () => {}, [this.bgId, ...(ch ? [roadBgOf(ch), bossBgOf(ch)] : [])]);
+        loadRegionBg(this, ROOM_BG, () => {}, [...this.bgKeep(this.bgId), ...(ch ? [bossBgOf(ch)] : [])]);
       }
       g.fillStyle(0x1a1028, 1); g.fillRect(0, 0, W, H);
       g.fillStyle(0x2e1f44, 1);
@@ -1082,6 +1137,8 @@ export class PlayScene extends Phaser.Scene {
    */
   private foeFrame(e: Enemy, s: GameState, sh: FoeSheet, boss: BossDef | undefined, tick: number, t: number, pc: (v: number) => number) {
     const d = ENEMIES[e.kind];
+    // 변종은 빌린 시트의 칸 이름을 쓴다 (돌진 도깨비 = 졸개 …)
+    const ak = artOf(e.kind);
     const has = (n: string | undefined): n is string => !!n && !!sh.cells[n]?.length;
     const first = (...names: (string | undefined)[]) => names.find(has) ?? 'idle';
     const m = sh.moves;
@@ -1095,13 +1152,13 @@ export class PlayScene extends Phaser.Scene {
     const hold = (name: string, i = 0) => { cell = name; idx = i; };
     const loop = (name: string, per: number) => { cell = name; idx = -1; period = per; };
     const stand = () => {
-      if (e.kind === 'winged') loop(first('fly', 'walk'), 6);
-      else if (e.kind === 'wisp') { if (moving && has('move')) hold('move'); else loop(first('walk', 'idle'), 9); }
+      if (ak === 'winged') loop(first('fly', 'walk'), 6);
+      else if (ak === 'wisp') { if (moving && has('move')) hold('move'); else loop(first('walk', 'idle'), 9); }
       else if (moving) loop(first('walk', 'idle'), boss ? 10 : 7);
       else loop('idle', 32);
       if (!boss && has('guard') && e.blockT > 0 && s.tick - e.blockT < 14) hold('guard');
     };
-    const atkName = e.kind === 'caster' ? first('cast', 'attack') : e.kind === 'thrower' ? first('throw', 'attack') : first('attack', 'ready');
+    const atkName = ak === 'caster' ? first('cast', 'attack') : ak === 'thrower' ? first('throw', 'attack') : first('attack', 'ready');
     const atkLen = sh.cells[atkName]?.length ?? 1;
     // 보스: 기술 → 칸 이름
     const warnOf = (move: string) => first(m[`${move}Warn`], 'ready', m[move], move);
@@ -1112,7 +1169,7 @@ export class PlayScene extends Phaser.Scene {
       case 'sleep': hold(first('sleep', 'idle')); break;
       case 'enter': case 'idle': case 'chase': case 'flee':
         stand();
-        if (e.kind === 'statueFoe' && has('wake') && s.tick - (this.wakeAt.get(e.id) ?? -999) < 26) { hold('wake'); dx = Math.sin(tick * 2.2) * 2; }
+        if (ak === 'statueFoe' && has('wake') && s.tick - (this.wakeAt.get(e.id) ?? -999) < 26) { hold('wake'); dx = Math.sin(tick * 2.2) * 2; }
         break;
       case 'turn': stand(); break;
       case 'held': hold('idle'); break;
@@ -1123,6 +1180,7 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'recover': if (t < 14) { hold(atkName, atkLen - 1); dx = e.dir * 6 * Math.max(0, 1 - t / 14); } else stand(); break;
       case 'gwind': hold(first('grab', 'ready')); dx = -e.dir * 3; break;
+      case 'rush': loop(first('walk', 'attack'), 3); dx = Math.sin(tick * 2.4) * 2; rot = e.dir * 0.12; break;
       case 'grab': hold(first('grab', 'attack')); dx = Math.sin(tick) * 2; break;
       case 'swoop': hold(first('dive', 'attack')); break;
       case 'rise': loop(first('fly', 'walk'), 5); break;
@@ -1136,7 +1194,7 @@ export class PlayScene extends Phaser.Scene {
         else hold(first('ready', 'idle'));
         break;
       case 'dying':
-        hold(e.kind === 'slime' && has('split') && e.maxHp * 2 >= d.hp && t < 14 ? 'split' : first('down', 'hit'));
+        hold(ak === 'slime' && has('split') && e.maxHp * 2 >= d.hp && t < 14 ? 'split' : first('down', 'hit'));
         alpha = Math.max(0, 1 - t / (boss ? 120 : 40));
         if (Math.floor(tick / 3) % 2) alpha *= 0.5;
         if (boss) dx = Math.sin(tick * 1.3) * 6;
@@ -1169,6 +1227,13 @@ export class PlayScene extends Phaser.Scene {
         break;
       }
       case 'bBolt': { const c = first(m.bolt, 'cast', 'ready'); hold(c); if (boss && e.t < pc(boss.bolt?.warn ?? 60)) dx = Math.sin(tick * 1.5) * 2; after(c); break; }
+      case 'bRain': { const c = first(m.bolt, 'cast', 'roar', 'ready'); hold(c); if (boss && e.t < pc(boss.rain?.warn ?? 60)) dy = -Math.abs(Math.sin(tick / 4)) * 8; after(c); break; }
+      case 'bWall': {
+        const c = first(m.volley, 'cast', 'throw', 'attack');
+        if (boss && e.t < pc(boss.wall?.wind ?? 40)) { hold(first('ready', c)); dx = -e.dir * 6 * Math.min(1, t / 30); } else { hold(c, -2); dx = e.dir * 10; }
+        after(c);
+        break;
+      }
       case 'bBreath': {
         const c = first(m.breath, 'breath', 'attack');
         if (boss && e.t < pc(boss.breath?.warn ?? 55)) { hold(first('ready', c)); dx = -e.dir * 8 * Math.min(1, t / 30); } else { hold(c); dx = e.dir * 8 + Math.sin(tick * 2) * 2; }
@@ -1216,17 +1281,18 @@ export class PlayScene extends Phaser.Scene {
     let y = ground - p.z / P;
     let alpha = 1;
     let o: Phaser.GameObjects.Sprite;
-    const sheet = this.textures.exists(foeKey(e.kind)) ? FOE_SHEETS[e.kind] : undefined;
-    let tint = 0xffffff;
+    const ak = artOf(e.kind);
+    const sheet = this.textures.exists(foeKey(ak)) ? FOE_SHEETS[ak] : undefined;
+    let tint = look.tint ?? 0xffffff;
     if (sheet) {
       // 동작 시트 (왼쪽을 봄): 발 기준선 = foot, 몸 가운데 = cx
       const f = this.foeFrame(e, s, sheet, boss, tick, t, pc);
-      o = this.sprite(key, foeKey(e.kind), true) as Phaser.GameObjects.Sprite;
-      if (o.texture.key !== foeKey(e.kind)) o.setTexture(foeKey(e.kind), f.frame); else o.setFrame(f.frame);
+      o = this.sprite(key, foeKey(ak), true) as Phaser.GameObjects.Sprite;
+      if (o.texture.key !== foeKey(ak)) o.setTexture(foeKey(ak), f.frame); else o.setFrame(f.frame);
       const k = (look.height * (piece ? 0.6 : 1)) / sheet.h;
       alpha = f.alpha;
-      if (e.kind === 'wisp') y += Math.sin(tick / 6 + e.id) * 5;
-      if (e.kind === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 6;
+      if (ak === 'wisp') y += Math.sin(tick / 6 + e.id) * 5;
+      if (ak === 'winged' && (e.st === 'chase' || e.st === 'idle' || e.st === 'enter')) y += Math.sin(tick / 7 + e.id) * 6;
       y += f.dy;
       // 돌아서는 중에는 처음부터 새 방향을 본다 (영웅처럼 바로 뒤집기 — 엔진은 끝에서 방향을 바꾼다)
       const flip = faceOf(e) > 0;
@@ -1234,10 +1300,10 @@ export class PlayScene extends Phaser.Scene {
         .setScale(k * f.sxk, k).setRotation(f.rot).setPosition(x + f.dx, y).setAlpha(alpha).setDepth(D_WORLD + ground).setBlendMode(Phaser.BlendModes.NORMAL);
     } else {
       // 시트가 없다 (불러오는 중 · 못 불러옴): 옛 그림 한 장 + 코드 연출. 보스 시트는 장마다 불러오므로 여기서 한 번 더 청한다
-      if (!this.asked.has(e.kind)) { this.asked.add(e.kind); loadFoeSheet(this, e.kind, () => {}); }
+      if (!this.asked.has(ak)) { this.asked.add(ak); loadFoeSheet(this, ak, () => {}); }
       const r = this.poseOld(e, s, key, look, boss, piece, x, y, ground, tick, t, pc);
       o = r.o; alpha = r.alpha; y = r.y;
-      tint = look.oldTint ?? 0xffffff;
+      tint = look.oldTint ?? look.tint ?? 0xffffff;
       if (e.kind === 'statueFoe' && e.st === 'sleep') tint = 0x8c8c8c;
     }
     if (e.st === 'held') tint = 0xb8e4ff;
@@ -1506,6 +1572,36 @@ export class PlayScene extends Phaser.Scene {
         }
         this.label('boltWarn', W / 2, FLOOR_TOP - 50, '⚡ 그림자에서 벗어나요!', '#ffe066', 28, blinkOn ? 1 : 0.6);
       }
+      if (e.st === 'bRain' && b.rain && e.t < pc(b.rain.warn)) {
+        // 떨어지는 자리 (규칙 19): 그림자 원이 차오르고, 끝 무렵 위에서 돌 · 불덩이 · 얼음 · 어둠 덩이가 내려온다
+        const k = e.t / Math.max(1, pc(b.rain.warn));
+        const r = b.rain.radius;
+        const col = RAIN_COL[b.rain.look];
+        for (const q of rainSpots(s, e)) {
+          const bx = sx(q.x), by = sy(q.y);
+          g.fillStyle(0x10081c, 0.25 + 0.35 * k); g.fillEllipse(bx, by, r * 2, r * 1.1);
+          g.lineStyle(4, col, 0.55 + 0.4 * Math.sin(tick / 2)); g.strokeEllipse(bx, by, r * 2, r * 1.1);
+          g.fillStyle(col, 0.2 + 0.25 * k); g.fillEllipse(bx, by, r * 2 * k, r * 1.1 * k);
+          if (k > 0.55) {
+            const fy = by - (1 - (k - 0.55) / 0.45) * 460;
+            g.fillStyle(col, 0.95); dot(g, bx, fy - 18, 20); g.fillStyle(0xffffff, 0.7); dot(g, bx - 6, fy - 24, 7);
+            g.lineStyle(6, col, 0.35); g.lineBetween(bx, fy - 60, bx, fy - 30);
+          }
+        }
+        this.label('rainWarn', W / 2, FLOOR_TOP - 50, '그림자에서 벗어나요!', '#ffe066', 28, blinkOn ? 1 : 0.6);
+      }
+      if (e.st === 'bWall' && b.wall && e.t < pc(b.wall.wind)) {
+        // 탄 벽 (규칙 19): 다섯 줄 가운데 빈 줄만 초록으로 — 그 줄로 가거나 점프
+        const col = b.wall.kind === 'eice' ? 0x7fe0ff : b.wall.kind === 'rock' ? 0xc9a070 : 0xff7a2a;
+        const x0 = sx(e.x);
+        const bx = e.dir > 0 ? x0 : 0, bw = e.dir > 0 ? W - x0 : x0;
+        const a = 0.24 + 0.12 * Math.sin(tick / 3);
+        for (const ly of wallLanes(s, e)) { g.fillStyle(col, a); g.fillRect(bx, sy(ly) - 12, bw, 24); }
+        const gy = sy(wallGap(s, e));
+        g.fillStyle(0x6fe08a, 0.22 + 0.12 * Math.sin(tick / 2)); g.fillRect(bx, gy - 12, bw, 24);
+        g.lineStyle(3, 0xbfffcf, 0.9); g.strokeRect(bx + 2, gy - 12, bw - 4, 24);
+        this.label('wallWarn', W / 2, FLOOR_TOP - 50, '빈 줄로 가거나 ⤴️ 점프!', '#bfffcf', 28, blinkOn ? 1 : 0.6);
+      }
       if (e.st === 'bBreath' && b.breath && e.t < pc(b.breath.warn)) {
         // 불길이 지나갈 줄 (보스 앞에서 화면 끝까지)
         const half = d.bd + 26;
@@ -1681,7 +1777,7 @@ export class PlayScene extends Phaser.Scene {
     const bob = d.z === 0 ? Math.sin(tick / 8 + d.id) * 2 : 0;
     const blink = d.life > 0 && d.life < 120 && Math.floor(tick / 5) % 2 === 0;
     const y = sy(p.y) - p.z / P - 2 + bob;
-    if (d.kind === 'cursed' || d.kind === 'holy') {
+    if (d.kind === 'cursed') {
       // 이름 있는 무기: 붉은 · 금빛 빛 + 칼
       const gl = this.sprite(`dg${d.id}`, 'glow');
       gl.setPosition(x, y - 26).setScale(1.6 + 0.2 * Math.sin(tick / 6)).setTint(d.kind === 'cursed' ? 0xff2040 : 0xffe066).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8).setDepth(D_WORLD + sy(p.y) - 0.5);
@@ -1689,8 +1785,8 @@ export class PlayScene extends Phaser.Scene {
     }
     const o = this.sprite(key, look.key);
     o.setOrigin(0.5, 1).setScale(look.size / Math.max(1, o.width)).setPosition(x, y).setDepth(D_WORLD + sy(p.y)).setAlpha(blink ? 0.3 : 1);
-    o.setTint(CODE_DRAWN.has(look.key) ? (d.kind === 'cursed' ? 0x7a3a5a : d.kind === 'holy' ? 0xfff0a0 : 0xffffff) : 0xffffff);
-    o.setRotation((d.kind === 'cursed' || d.kind === 'holy') && CODE_DRAWN.has(look.key) ? -0.6 : 0);
+    o.setTint(CODE_DRAWN.has(look.key) ? (d.kind === 'cursed' ? 0x7a3a5a : 0xffffff) : 0xffffff);
+    o.setRotation(d.kind === 'cursed' && CODE_DRAWN.has(look.key) ? -0.6 : 0);
     this.shadow(key, x, sy(p.y), look.size * 0.8, 0.7);
   }
 
@@ -2078,7 +2174,7 @@ export class PlayScene extends Phaser.Scene {
       case 'buff': if (e.kind === 'cloak') { const h = hero(e.p); this.fx.burst(X(h.x), Y(h.y) - 70, [0xffffff, 0xcfd8e3], 24, 4, 7, 1); this.fx.number(X(h.x), Y(h.y) - 170, '투명!', '#ffffff', 22); o.sfx('slide', { rate: 0.7 }); } break;
       case 'pick': {
         const h = hero(e.p);
-        const big = e.kind === 'gem' || e.kind === 'item' || e.kind === 'holy';
+        const big = e.kind === 'gem' || e.kind === 'item';
         this.fx.burst(X(h.x), Y(h.y) - 40, [0xffe066, 0xffffff], big ? 12 : 6, 3, 5, 2);
         if (shown(h)) this.pfx('collect', X(h.x), Y(h.y), big ? 1.8 : 1.3);
         if (e.kind === 'gold' || e.kind === 'gem') this.fx.number(X(h.x), Y(h.y) - 160, `+${e.value}`, '#ffe066', 20);
@@ -2183,6 +2279,27 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'bossSlam': { const b = s.enemies.find((q) => BOSSES[q.kind]); const r = b ? BOSSES[b.kind]!.slam.radius : 120; this.fx.dust(X(e.x), Y(e.y), 24); this.fx.ring(X(e.x), Y(e.y), 30, r * 1.2, 0xffffff, 26, 10, 0.45); this.cameras.main.shake(300, 0.015); o.sfx('tankBigBoom'); break; }
       case 'stomp': { this.fx.ring(X(e.x), Y(e.y), 40, 700, 0xffe2a0, 40, 14, 0.3); for (let i = 0; i < 8; i++) this.fx.dust(Math.random() * W, FLOOR_TOP + Math.random() * DEPTH_PX, 3); this.cameras.main.shake(420, 0.02); o.sfx('tankBigBoom', { rate: 0.7 }); break; }
+      case 'rain': {
+        // 떨어진 것이 땅에 닿음 (규칙 19)
+        const b = s.enemies.find((q) => BOSSES[q.kind]?.rain);
+        const rn = b ? BOSSES[b.kind]!.rain! : null;
+        const col = RAIN_COL[rn?.look ?? 'rock'];
+        const x = X(e.x), y = Y(e.y);
+        this.fx.ring(x, y, 10, (rn?.radius ?? 60) * 1.3, col, 22, 9, 0.55);
+        this.fx.burst(x, y - 10, [col, 0xffffff], 18, 7, 8, 1);
+        this.fx.dust(x, y, 10);
+        this.cameras.main.shake(140, 0.008);
+        o.sfx('tankBigBoom', { volume: 0.5, rate: 1.3 });
+        break;
+      }
+      case 'quake': {
+        // 큰 방망이 도깨비 땅 내려치기 (규칙 19)
+        const x = X(e.x), y = Y(e.y);
+        this.fx.dust(x, y, 16); this.fx.ring(x, y, 20, e.r * 1.2, 0xffe2a0, 24, 9, 0.45);
+        this.cameras.main.shake(200, 0.01);
+        o.sfx('tankBigBoom', { volume: 0.6, rate: 0.9 });
+        break;
+      }
       case 'dizzy': o.sfx('survPop', { rate: 0.5 }); break;
       case 'phase': if (e.n > 0) {
         // 단계가 바뀜: 붉은 번쩍 + 보스 몸에서 퍼지는 고리 + 화면 글자
@@ -2257,7 +2374,7 @@ export class PlayScene extends Phaser.Scene {
       case 'die': o.sfx('lose'); break;
       case 'continue': { const h = hero(e.p); this.fx.ring(X(h.x), Y(h.y), 20, 140, 0xffffff, 40, 10); o.sfx('survLevel'); break; }
       case 'clear': o.sfx('survBossDown'); break;
-      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.bgFailed.delete(roadBgOf(chapterOf(s))); this.setBg(roadBgOf(chapterOf(s))); break;
+      case 'chapter': this.fx.clear(); this.statueAt.clear(); this.weakAt.clear(); this.foeAt.clear(); this.wakeAt.clear(); this.afterCell.clear(); this.loadArt(); this.bgFailed.clear(); this.preBg = ''; this.setBg(this.roadOf(s)); break;
       default: break;
     }
     void VIEW_W;

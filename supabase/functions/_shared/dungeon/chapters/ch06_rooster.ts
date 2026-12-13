@@ -9,7 +9,7 @@ import type { ChapterDef } from './types.ts';
 export const CH06_ROOSTER: ChapterDef = {
   id: 'rooster',
   no: 6,
-  name: '장터 지붕',
+  name: '노을 장터 지붕',
   bg: 'r10',
   bossBg: 'r10',
   targetSec: 480,
@@ -20,7 +20,7 @@ export const CH06_ROOSTER: ChapterDef = {
   sections: [
     {
       id: 'roof1',
-      name: '기와지붕 길',
+      name: '장터 기와지붕',
       length: 2600,
       scroll: 14,
       props: [
@@ -37,7 +37,7 @@ export const CH06_ROOSTER: ChapterDef = {
     },
     {
       id: 'roof2',
-      name: '장터 위 지붕',
+      name: '노을 지붕길',
       length: 2600,
       scroll: 16,
       props: [
@@ -46,14 +46,14 @@ export const CH06_ROOSTER: ChapterDef = {
         { t: 'chest', x: 1850, y: 4, items: ['rBless', 'bigPotion'], trap: 'boom' },
       ],
       waves: [
-        { at: 460, alert: true, spawn: [{ e: 'undead', n: 3, from: 'top' }, { e: 'thrower', n: 2, from: 'back' }] },
+        { at: 460, alert: true, spawn: [{ e: 'undead', n: 2, from: 'top' }, { e: 'wraith', n: 1, from: 'right', lanes: [2] }, { e: 'bomber', n: 2, from: 'back' }] },
         { at: 1150, spawn: [{ e: 'slime', n: 2, from: 'sides' }, { e: 'club', n: 1, from: 'right', lanes: [2] }, { e: 'winged', n: 1, from: 'right' }] },
         { at: 1900, alert: true, spawn: [{ e: 'shadow', n: 1, from: 'left', lanes: [2] }, { e: 'goblin', n: 4, from: 'top' }] },
       ],
     },
     {
       id: 'tower',
-      name: '닭 우는 망루',
+      name: '닭 우는 망루 성벽',
       length: 2200,
       props: [
         { t: 'jar', x: 420, y: 1, items: ['gold', 'gold'] },
@@ -68,8 +68,14 @@ export const CH06_ROOSTER: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 30 }, { from: 'undead', to: 'wraith', pct: 40 }, { from: 'club', to: 'brute', pct: 40 }, { from: 'thrower', to: 'bomber', pct: 40 }],
   boss: { e: 'thunderRooster' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:brute': '큰 방망이 도깨비 — 방망이를 높이 들면 땅을 내려쳐요. 점프로 피해요!',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     chase: '지붕 위 추격! 화면이 저절로 가요 — 뒤처지지 말고 달려요',
     'foe:shadow': '그림자 무사 — 앞에서 치면 막고 반격해요! 등 뒤나 점프 공격, 주문으로',
     'foe:slime': '늪 요괴 — 때리면 갈라져요. 조각까지 다 치워요',

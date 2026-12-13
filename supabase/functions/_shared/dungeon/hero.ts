@@ -7,7 +7,7 @@ import {
   type RingKind,
 } from './config.ts';
 import {
-  NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, hitW, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, makeHoly, statuePos,
+  NONE, gOf, active, airborne, atkOf, cdef, clampHero, edef, emit, hitW, enemyHittable, fixSel, gainGold, giveItem, hitEnemy, statuePos,
   setAct, tip, tryMove, turnRing, u10, walk10, walkPct, type HitOpts, PROP_BODY,
 } from './core.ts';
 import { itemEffect, spawnShot, turnUndead } from './magic.ts';
@@ -504,11 +504,6 @@ function pick(s: GameState, p: Hero, kind: DropKind, value: number, item: string
   } else if (kind === 'gold') gainGold(s, p, value);
   else if (kind === 'gem') { gainGold(s, null, value); p.score += SCORE.gem; }
   else if (kind === 'food') p.hp = Math.min(p.maxHp, p.hp + value);
-  else if (kind === 'holy') {
-    // 성검 자리의 보물: 저주받았으면 바로 풀림, 이미 성스러우면 금화
-    if (p.named === 2) gainGold(s, p, 500);
-    else makeHoly(s, p, 'shrine');
-  }
   emit(s, { t: 'pick', p: p.idx, kind, value, item });
   return true;
 }

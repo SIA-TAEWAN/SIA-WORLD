@@ -24,16 +24,16 @@
  *   lanes: 줄 번호를 직접 (없으면 엔진이 2 · 3 · 1 · 4 · 0 차례로).
  *   tip: 나올 때 보여 줄 팁 id (아래 tips) · after: 다 물리친 뒤 팁 id.
  *   요괴 kind 는 data/enemies.ts ENEMIES 의 이름 (goblin · thrower · shield · captain · club · winged · undead · caster · slime ·
- *   shadow · statueFoe). captain(대장)을 쓰러뜨리면 같은 무리 남은 졸개는 도망 (경험치 없음).
+ *   shadow · statueFoe, 규칙 19 변종 rusher 돌진 도깨비 · bomber 불씨 도깨비 · wraith 푸른 망령 · brute 큰 방망이 도깨비). captain(대장)을 쓰러뜨리면 같은 무리 남은 졸개는 도망 (경험치 없음).
  *
  * ─ 소품(props) ─  t: PropKind (아래). items: 부서지거나 열리면 나오는 것 (data/spells.ts 의 물건 글자 —
  *   'gold' 'bigGold' 'pouch' 'gem' 'bigGem' 'food' 'bigFood' 'potion' 'bigPotion' 'dagger5' 'sarrow10' 'oil2' 'hammer2' 'dart3' 'cloak'
- *   'rFireball' … 'weapon1' 'armor1' 'acc:boots' 'feather' 'cursed' 'holy').
+ *   'rFireball' … 'weapon1' 'armor1' 'acc:boots' 'feather' 'cursed'). 성검은 저주받은 무기를 풀어야만 나온다 (규칙 19 — 'holy' 글자는 없앰).
  *   상자(chest): 부수면 포션 · 병(BREAKABLE)이 반쯤 깨짐, 도적이 특수 버튼으로 따면 전부 + 덫 해제. trap 'gas' | 'boom' = 덫 상자 (붉은 자물쇠).
  *   hidden: 숨은 보물 (도적에게만 반짝임). glint: 도적에게 반짝임만 (숨은 보물 맛보기). alt: 높이 px (다락 상자 — 점프 공격으로,
  *   수레 옆에서 뛰면 높이 뜀). fuel: 불(기름병 · 화염구)이 닿으면 3초 타며 둘레 요괴에게 피해 (건초 — 사람은 안 데임).
  *   fireStatue: dir(1 오른쪽 · -1 왼쪽) 으로 every 틱마다 range px 불을 뿜음 (사람 · 요괴 모두). 밀 수 있는 석상이 그 줄 앞에 있으면 막힘.
- *   sealed: 봉인된 상자 (석상 기믹을 풀어야 열림 — 부술 수도 딸 수도 없음, 길은 막지 않는 '숨은 방' 보물). 산속 사원 성검 · 용궁 장비 상자.
+ *   sealed: 봉인된 상자 (석상 기믹을 풀어야 열림 — 부술 수도 딸 수도 없음, 길은 막지 않는 '숨은 방' 보물). 산사 석상 방 보물 · 용궁 장비 상자.
  *   solo / duo: true 면 그 사람 수일 때만 놓는다.
  *
  * ─ 장치 ─
@@ -177,6 +177,11 @@ export interface ChapterDef {
   foeDmgPct?: number;
   /** 팁 글 (id → 한 줄). 화면이 보여 준다. 요괴 첫 등장 팁은 'foe:<kind>' */
   tips: Readonly<Record<string, string>>;
+  /**
+   * 변종 섞기 (규칙 19): 무리에서 from 요괴가 나올 때마다 pct % 로 to 요괴 (시드 난수 — 판마다 조금씩 다름). 종류마다 첫 줄만 본다.
+   * 경험치 검사 (chapterXp) 는 섞기 전 종류로 센다. to 의 팁 'foe:<to>' 도 tips 에 적는다.
+   */
+  mix?: readonly { from: EnemyKind; to: EnemyKind; pct: number }[];
   /** 특수 버튼 팁 (직업마다) */
   specialTips?: Partial<Record<ClassId, string>>;
 }

@@ -8,7 +8,7 @@ import type { ChapterDef } from './types.ts';
 export const CH03_RABBIT: ChapterDef = {
   id: 'rabbit',
   no: 3,
-  name: '달나라',
+  name: '달빛 억새 언덕',
   bg: 'r04',
   bossBg: 'r04',
   targetSec: 420,
@@ -20,7 +20,7 @@ export const CH03_RABBIT: ChapterDef = {
   sections: [
     {
       id: 'field',
-      name: '달빛 들판',
+      name: '달빛 억새 들판',
       length: 2400,
       props: [
         { t: 'jar', x: 380, y: 1, items: ['food', 'gold'] },
@@ -36,7 +36,7 @@ export const CH03_RABBIT: ChapterDef = {
     },
     {
       id: 'hill',
-      name: '가벼운 언덕',
+      name: '별가루 언덕',
       length: 2400,
       gravityPct: 55,
       props: [
@@ -48,12 +48,12 @@ export const CH03_RABBIT: ChapterDef = {
       waves: [
         { at: 400, tip: 'moon', spawn: [{ e: 'winged', n: 3, from: 'right', lanes: [0, 2, 4] }] },
         { at: 1050, spawn: [{ e: 'club', n: 1, from: 'right', lanes: [2] }, { e: 'winged', n: 2, from: 'left', lanes: [1, 3] }] },
-        { at: 1750, alert: true, spawn: [{ e: 'goblin', n: 5, from: 'top' }] },
+        { at: 1750, alert: true, spawn: [{ e: 'goblin', n: 3, from: 'top' }, { e: 'bomber', n: 2, from: 'back' }] },
       ],
     },
     {
       id: 'mill',
-      name: '방앗간 마당',
+      name: '달토끼 사당',
       length: 2200,
       props: [
         { t: 'sack', x: 400, y: 1, items: ['food', 'gold'] },
@@ -68,8 +68,13 @@ export const CH03_RABBIT: ChapterDef = {
       exitTip: 'exit',
     },
   ],
+  // 변종 섞기 (규칙 19): 판마다 무리가 조금씩 다르게
+  mix: [{ from: 'goblin', to: 'rusher', pct: 25 }, { from: 'undead', to: 'wraith', pct: 30 }, { from: 'thrower', to: 'bomber', pct: 30 }],
   boss: { e: 'mortar' },
   tips: {
+    'foe:bomber': '불씨 도깨비 — 불씨 세 개를 부채꼴로 던져요. 점프로 넘거나 가까이 붙어요',
+    'foe:rusher': '돌진 도깨비 — 몸을 낮추면 들이받아요! 줄을 바꾸거나 점프로 피하고, 들이받은 뒤를 노려요',
+    'foe:wraith': '푸른 망령 — 사라지면 등 뒤에 나타나요! 뒤를 조심 · 성직자의 ☀️ 에 약해요',
     moon: '여기는 몸이 가벼워요 — 점프가 높고 길어요! 하늘의 요괴는 점프 공격으로',
     'foe:winged': '날개 요괴 — 하늘에 떠 있다가 내려와 할퀴어요. 점프 공격으로 잡아요',
     'foe:undead': '망령 — 쓰러져도 한 번 일어나요. 성직자의 ☀️ 에 약해요',

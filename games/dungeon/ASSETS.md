@@ -69,6 +69,21 @@
 
 다시 만들기: `art/spritecook/dungeon/bg/raw/road-<theme>-raw.png` · `floors-d-raw.png` (커밋 안 함) 을 두고 `python art/spritecook/dungeon/bg/build.py road` (그 항목만 `bg.json` 에 넣고 옛 결과물은 건드리지 않음). 프롬프트 · 자산 id = `art/spritecook/dungeon/bg/roadprompts.py` (`write` 를 붙이면 `spritecook-assets.json` 의 `road` 부분을 씀). 이음매 확인 그림은 `art/spritecook/dungeon/bg/seam/road-*.jpg` · `floor-*.jpg`.
 
+### 규칙 19 — 빌린 그림 (2026-12-13 주인 요청, 17일 SpriteCook 목록 `art/spritecook/REDRAW-QUEUE.md` 24번)
+
+새 그림 없이 있는 그림으로 먼저 넣었다. 17일에 그리면 아래 자리만 바꾸면 된다.
+
+| 무엇 | 지금 (빌린 그림) | 그릴 것 |
+|---|---|---|
+| 돌진 도깨비 `rusher` | `foe/goblin` 시트 + 주황 색 (`ENEMY_LOOK.rusher.art/tint`) | 머리 숙이고 달려드는 도깨비 — 걷기 · 기 모으기(뒷발 긁기) · 돌진 · 맞음 · 쓰러짐 |
+| 불씨 도깨비 `bomber` | `foe/thrower` 시트 + 노란 색 | 불씨 셋을 부채꼴로 던지는 도깨비 |
+| 푸른 망령 `wraith` | `foe/undead` 시트 + 하늘색 | 사라졌다 뒤에 나타나는 반투명 망령 (사라짐 · 나타남 칸) |
+| 큰 방망이 도깨비 `brute` | `foe/club` 시트 + 붉은 색, 키 178 | 큰 몸집, 방망이로 땅 내리치기 (땅울림 칸) |
+| 보스 '떨어지는 것' `rain` | 코드 그림: 그림자 원 + 색 공 (`RAIN_COL` 바위 · 불 · 얼음 · 어둠) | 낙석 · 불덩이 · 고드름 · 그림자 조각 4종 (작은 시트, 떨어짐 · 깨짐) |
+| 구간별 배경 (`SECTION_LOOK` in `src/assets.ts`) | 공용 `r01–r12` · `b06` · `w-river` · 이 게임 `road-*` 에 구간마다 색(노을 · 달빛 · 물빛 · 붉은빛)을 입혀 씀 | 달토끼 사당(토끼 3구간) · 산호 동굴(용 2구간) · 버려진 잔치 마당(돼지 1구간) 길 배경 1920×960 + 바닥 띠 |
+
+구간이 바뀌면 배경을 0.7초 동안 겹쳐 바꾼다 (`PlayScene.setBg` · `bgKeep`). 배경 하나를 새로 그리면 `REGION_LOOK` · `bg.json` 에 넣고 `SECTION_LOOK` 의 그 칸 `bg` 를 바꾸고 `tint` 를 지운다.
+
 ## 옛 그림 (대체용으로만 남음)
 
 아래 표는 2026-12-03 첫 개발 때 빌려 쓴 그림이다. 지금은 위의 새 그림을 못 불러왔을 때만 쓰인다 (`ENEMY_LOOK.key / hit / atk`, `loadOldArt`).

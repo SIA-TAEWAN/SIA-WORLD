@@ -12,6 +12,7 @@ import {
 } from './core.ts';
 import type { ChapterDef, PuzzleDef, SectionDef, WaveDef } from './chapters/types.ts';
 import type { EnemyKind } from './data/enemies.ts';
+import { randInt } from './rng.ts';
 import type { GameState, Hero, Prop } from './types.ts';
 
 /** 소품 맞는 횟수 (0 = 안 부서짐) */
@@ -297,8 +298,11 @@ export function spawnWave(s: GameState, w: WaveDef, waveNo: number) {
       } else {
         x = L - (60 + j * 70) * P; y = ly(lane); postX = L + (150 + j * 170) * P; postY = y;
       }
-      if (ENEMIES[g.e].ai === 'winged') z = Math.max(z, 60 * P);
-      s.spawns.push({ kind: g.e, x, y, z, postX, postY, delay, alert: w.alert || s.lift ? 1 : 0, wave: s.section * 100 + waveNo });
+      // 변종 섞기 (규칙 19, 장의 mix): 이 종류면 시드 난수로 가끔 다른 요괴 — 판마다 무리가 조금씩 다르다
+      let kind = g.e;
+      for (const m of ch.mix ?? []) if (m.from === g.e) { if (randInt(s, 100) < m.pct) { kind = m.to; } break; }
+      if (ENEMIES[kind].ai === 'winged') z = Math.max(z, 60 * P);
+      s.spawns.push({ kind, x, y, z, postX, postY, delay, alert: w.alert || s.lift ? 1 : 0, wave: s.section * 100 + waveNo });
     }
   }
 }

@@ -144,19 +144,39 @@ export function enemyStep(s: GameState, e: Enemy) {
   if (d.ai === 'club' && (e.st === 'gwind' || e.st === 'grab')) { clubGrabStep(s, e); return; }
   if (d.ai === 'winged' && (e.st === 'swoop' || e.st === 'rise')) { swoopStep(s, e); return; }
   if (d.ai === 'caster' && e.st === 'tele') { casterTele(s, e); return; }
+  if (d.blink && e.st === 'tele') { blinkBehind(s, e); return; }
+  if (d.ai === 'rusher' && e.st === 'rush') { rushStep(s, e); return; }
 
   if (e.st === 'wind') {
     if (e.t >= d.atk.wind) {
       e.st = 'recover';
       e.t = 0;
       e.cd = d.atk.cd;
-      if (d.ai === 'thrower') {
+      if (d.ai === 'rusher') {
+        // 몸을 낮춘 뒤 앞으로 들이받는다 (recover 는 들이받기가 끝난 뒤)
+        e.st = 'rush'; e.aimX = 0;
+      } else if (d.ai === 'thrower' && d.shot) {
+        // 불씨 도깨비: 부채꼴로 여러 발 (가운데 = 자기 줄)
+        // 부채 전체를 걷는 띠 안으로 옮긴다 (한 발씩 자르면 바깥 발이 가운데 발과 겹쳐 같은 줄에 두 번 맞음)
+        const lo = yMinAt(s, e.x) + 6 * P, hi = DEPTH - 6 * P, half = idiv(d.shot.n - 1, 2) * d.shot.spread * P;
+        const c = hi - lo >= 2 * half ? clamp(e.y, lo + half, hi - half) : idiv(lo + hi, 2);
+        for (let i = 0; i < d.shot.n; i++) enemyShot(s, e, d.shot.kind, ROCK.speed, d.atk.dmg, clamp(c + (i - idiv(d.shot.n - 1, 2)) * d.shot.spread * P, lo, hi));
+        emit(s, { t: 'rock', e: e.id });
+      } else if (d.ai === 'thrower') {
         enemyShot(s, e, 'rock', ROCK.speed, d.atk.dmg);
         emit(s, { t: 'rock', e: e.id });
       } else if (d.ai === 'caster') {
         enemyShot(s, e, e.pat % 2 ? 'eice' : 'efire', FOE.spellSpeed, e.pat % 2 ? idiv(d.atk.dmg, 2) : d.atk.dmg);
         e.pat++;
         emit(s, { t: 'rock', e: e.id });
+      } else if (d.quake) {
+        // 큰 방망이 도깨비: 땅 내려치기 — 둘레 땅에 있는 사람은 넘어짐 (점프로 피함)
+        const cx = e.x + e.dir * 40 * P;
+        emit(s, { t: 'quake', x: cx, y: e.y, r: d.quake.radius });
+        for (const p of s.players) {
+          if (!active(p) || p.z > 24 * P) continue;
+          if (Math.abs(p.x - cx) <= (d.quake.radius + HERO_BODY.bw) * P && Math.abs(p.y - e.y) <= 56 * P) hurtHero(s, p, d.atk.dmg, e.x, { down: true });
+        }
       } else {
         strike(s, e, d.atk.dmg, d.atk.reach, d.ai === 'club');
       }
@@ -186,17 +206,21 @@ export function enemyStep(s: GameState, e: Enemy) {
   const side = e.x >= h.x ? 1 : -1;
   const wantDir = h.x >= e.x ? 1 : -1;
   const ready = onScreen(s, e.x, 20 * P);
-  if (d.ai === 'thrower' || d.ai === 'caster') {
+  if (d.ai === 'thrower' || d.ai === 'caster' || d.ai === 'rusher') {
     const dist = Math.abs(h.x - e.x);
     const dy = h.y - e.y;
-    const near = d.ai === 'caster' ? 220 : 150, far = d.ai === 'caster' ? 400 : 330;
+    const near = d.ai === 'caster' ? 220 : d.ai === 'rusher' ? 170 : 150, far = d.ai === 'caster' ? 400 : d.ai === 'rusher' ? 280 : 330;
     let mx = 0;
     if (dist < near * P) mx = side * speedX;
     else if (dist > far * P) mx = -side * speedX;
     if (e.x < s.camX + 40 * P) mx = speedX; else if (e.x > s.camX + VIEW_W - 40 * P) mx = -speedX;
     const my = Math.abs(dy) > 6 * P ? sign(dy) * speedY : 0;
     if (!face(e, wantDir)) return;
-    if (mx !== 0 || my !== 0) enemyMove(s, e, mx, my, onScreen(s, e.x, 10 * P));
+    if (mx !== 0 || my !== 0) {
+      const solid = onScreen(s, e.x, 10 * P);
+      // 규칙 19: 앞뒤 · 옆이 다 막히면 (뒤 줄 소품 사이에 끼임 — 봇 판이 영영 멈추던 것) 줄만 맞추며 소품을 지나간다
+      if (!enemyMove(s, e, mx, my, solid) && my !== 0 && !enemyMove(s, e, 0, my, solid)) enemyMove(s, e, 0, my, false);
+    }
     if (d.ai === 'caster') {
       e.left++;
       if (e.left >= FOE.teleEvery && ready) { e.left = 0; e.st = 'tele'; e.t = 0; return; }
@@ -206,7 +230,8 @@ export function enemyStep(s: GameState, e: Enemy) {
   }
   if (d.ai === 'winged') {
     // 사람 옆 위로 날아가 급강하
-    const wantX = h.x + side * 90 * P;
+    // 규칙 19: 설 자리는 화면 안 (사람이 화면 끝에 서면 화면 밖에 떠서 영영 내려오지 않던 것)
+    const wantX = clamp(h.x + side * 90 * P, s.camX + 40 * P, s.camX + VIEW_W - 40 * P);
     const dx = wantX - e.x, dy = h.y - e.y;
     if (onScreen(s, e.x, 10 * P) || true) {
       e.x += Math.abs(dx) > 4 * P ? sign(dx) * speedX : 0;
@@ -227,10 +252,20 @@ export function enemyStep(s: GameState, e: Enemy) {
   const mx = Math.abs(dx) > 4 * P ? sign(dx) * speedX : 0;
   const my = Math.abs(dy) > 4 * P ? sign(dy) * speedY : 0;
   if (!face(e, wantDir)) return;
+  // 푸른 망령: 가끔 등 뒤로 순간 이동
+  if (d.blink) {
+    e.left++;
+    if (e.left >= d.blink.every && onScreen(s, e.x, 20 * P) && e.cd === 0) { e.left = 0; e.st = 'tele'; e.t = 0; return; }
+  }
   // 화면 밖에서는 막히지 않고 들어온다 (석상 조각 · 소품에 걸려 영영 못 들어오던 것)
-  if ((mx !== 0 || my !== 0) && !enemyMove(s, e, mx, my, onScreen(s, e.x, 10 * P)) && mx === 0 && my !== 0) {
-    // 줄을 맞추려는데 사람 몸에 막히면 한 걸음 물러나 비켜 간다 (서로 막혀 둘 다 멈추던 것)
-    enemyMove(s, e, side * speedX, 0);
+  if ((mx !== 0 || my !== 0) && !enemyMove(s, e, mx, my, onScreen(s, e.x, 10 * P))) {
+    if (mx === 0 && my !== 0) {
+      // 줄을 맞추려는데 사람 몸에 막히면 한 걸음 물러나 비켜 간다 (서로 막혀 둘 다 멈추던 것)
+      enemyMove(s, e, side * speedX, 0);
+    } else if (mx !== 0 && my !== 0) {
+      // 규칙 19: 가로 · 세로가 다 막히면 (상자와 사람 몸 사이) 가로로만 다시 — 막히면 옆으로 미끄러져 비켜 간다 (봇 판이 영영 멈추던 것)
+      enemyMove(s, e, mx, 0);
+    }
   }
   const fx = (h.x - e.x) * e.dir;
   // 근접은 몸이 반쯤 보이면 휘두른다 (사람이 화면 끝에 붙어 서면 요괴가 그 너머에 막혀 영영 못 치던 것)
@@ -335,6 +370,38 @@ function casterTele(s: GameState, e: Enemy) {
   if (e.t >= 22) { e.st = 'chase'; e.t = 0; }
 }
 
+/** 돌진 도깨비: 앞으로 들이받음 — 처음 닿은 사람마다 한 번 넘어뜨림, 화면 끝이나 rushT 틱에서 멈추고 긴 빈틈 */
+function rushStep(s: GameState, e: Enemy) {
+  const d = edef(e);
+  e.x += e.dir * FOE.rushSpeed * P;
+  for (const p of s.players) {
+    const bit = 1 << p.idx;
+    if (e.aimX & bit || !active(p)) continue;
+    if (Math.abs(p.x - e.x) <= (d.bw + HERO_BODY.bw) * P && Math.abs(p.y - e.y) <= (d.bd + HERO_BODY.bd) * P && p.z < 50 * P) {
+      if (hurtHero(s, p, d.atk.dmg, e.x - e.dir * 30 * P, { down: true })) e.aimX |= bit;
+    }
+  }
+  const edge = e.x < s.camX + 30 * P || e.x > s.camX + VIEW_W - 30 * P;
+  if (edge) e.x = clamp(e.x, s.camX + 30 * P, s.camX + VIEW_W - 30 * P);
+  if (e.t >= FOE.rushT || edge) { e.st = 'recover'; e.t = 0; e.aimX = 0; }
+}
+
+/** 푸른 망령: 사라졌다가 노리는 사람 등 뒤에 나타나 곧바로 휘두름 */
+function blinkBehind(s: GameState, e: Enemy) {
+  const d = edef(e);
+  if (e.t === FOE.blinkAt) {
+    const h = targetOf(s, e);
+    if (h) {
+      e.x = clamp(h.x - h.dir * d.blink!.dist * P, s.camX + 40 * P, s.camX + VIEW_W - 40 * P);
+      e.y = clamp(h.y, yMinAt(s, e.x) + d.bd * P, DEPTH - d.bd * P);
+      e.dir = h.x >= e.x ? 1 : -1;
+    }
+    emit(s, { t: 'eTele', e: e.id });
+  }
+  // 나타난 뒤 blinkEnd 까지 서 있다가 휘두르기 시작 — wind 는 처음부터 (뒤에 나타난 것을 보고 피할 틈)
+  if (e.t >= FOE.blinkEnd) { e.st = 'wind'; e.t = 0; }
+}
+
 // ---------------- 보스 ----------------
 
 const paced = (v: number, pacePct?: number) => (pacePct ? idiv(v * pacePct, 100) : v);
@@ -376,7 +443,8 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   const h = targetOf(s, e);
   const { ph, i: phaseNo } = bossPhase(e, b);
   // summons = 부른 수(0~7비트) · 단계(8~15비트) · 이 단계에서 부른 수(16비트~). 단계가 바뀌면 이 단계 수는 0 부터
-  if (phaseNo > ((e.summons >> 8) & 255)) { e.summons = (phaseNo << 8) | (e.summons & 255); emit(s, { t: 'phase', n: phaseNo }); }
+  // 비트 24 = 이 단계의 첫 기술 (opener) 을 아직 안 씀 (규칙 19)
+  if (phaseNo > ((e.summons >> 8) & 255)) { e.summons = (phaseNo << 8) | (e.summons & 255) | (ph.opener ? OPENER_BIT : 0); emit(s, { t: 'phase', n: phaseNo }); }
   const pace = ph.pacePct;
   const margin = Math.max(d.bw + 30, b.margin) * P;
   const minX = s.camX + margin, maxX = s.camX + VIEW_W - margin;
@@ -428,7 +496,14 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
           if (!active(p) || p.z > 40 * P) continue;
           if (Math.abs(p.x - e.x) <= r && Math.abs(p.y - e.y) <= ry) hurtHero(s, p, b.slam.dmg, e.x, { down: true });
         }
-        e.st = 'bGap'; e.t = 0; e.left = paced(b.slam.gap, pace);
+        if (e.left > 0 && h) {
+          // 이어 내려찍기 (slamTimes): 사람을 따라 다시 뛰어오른다
+          e.left--;
+          e.st = 'bUp'; e.t = 0;
+          e.aimX = clamp(h.x, minX, maxX);
+          e.aimY = clamp(h.y, y0, y1);
+          emit(s, { t: 'bossWarn', kind: 'slam' });
+        } else { e.st = 'bGap'; e.t = 0; e.left = paced(b.slam.gap, pace); }
       }
       return;
     }
@@ -549,6 +624,33 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
       if (e.t >= warn + 12) toGap(e, k.gap, pace);
       return;
     }
+    case 'bRain': {
+      // 떨어지는 것: 예고한 자리마다 (점프로는 못 피함)
+      const k = b.rain!;
+      const warn = paced(k.warn, pace);
+      if (e.t === warn) {
+        const r = k.radius * P, ry = idiv(r * 55, 100);
+        const spots = rainSpots(s, e);
+        for (const q of spots) emit(s, { t: 'rain', x: q.x, y: q.y });
+        for (const p of s.players) {
+          if (!active(p)) continue;
+          if (spots.some((q) => Math.abs(p.x - q.x) <= r && Math.abs(p.y - q.y) <= ry)) hurtHero(s, p, k.dmg, p.x - p.dir * P, { unblockable: true });
+        }
+      }
+      if (e.t >= warn + 12) { e.left = 0; toGap(e, k.gap, pace); }
+      return;
+    }
+    case 'bWall': {
+      // 탄 벽: 비운 줄 (aimX) 말고 다섯 줄 모두로 한꺼번에
+      const k = b.wall!;
+      const wind = paced(k.wind, pace);
+      if (e.t === wind) {
+        for (const y of wallLanes(s, e)) bossShot(s, e, k.kind, k.speed, k.dmg, y);
+        emit(s, { t: 'rock', e: e.id });
+      }
+      if (e.t >= wind + 10) toGap(e, k.gap, pace);
+      return;
+    }
     case 'bSummon':
       if (e.t === 24 && ph.summon) {
         emit(s, { t: 'summon' });
@@ -581,19 +683,22 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
   const summoned = e.summons & 255;
   const live = s.enemies.some((q) => q !== e && q.noReward && q.st !== 'dying');
   const phaseSummons = (e.summons >> 16) & 255;
-  if (ph.summon && phaseSummons < ph.summon.times && !live && e.pat % 3 === 0) {
+  const opener = e.summons & OPENER_BIT ? ph.opener : undefined;
+  e.summons &= ~OPENER_BIT;
+  if (!opener && ph.summon && phaseSummons < ph.summon.times && !live && e.pat % 3 === 0) {
     e.summons = (e.summons & 0xffff) | ((phaseSummons + 1) << 16);
     e.summons = (e.summons & ~255) | (summoned + 1);
     e.st = 'bSummon';
     return;
   }
-  const move = ph.moves[e.pat % ph.moves.length];
+  const move = opener ?? ph.moves[e.pat % ph.moves.length];
   if (move === 'charge') {
     e.st = 'bWarn';
     e.left = ph.doubleCharge ? 1 : 0;
     emit(s, { t: 'bossWarn', kind: 'charge' });
   } else if (move === 'slam') {
     e.st = 'bUp';
+    e.left = Math.max(0, (ph.slamTimes ?? 1) - 1);
     e.aimX = clamp(h.x, minX, maxX);
     e.aimY = clamp(h.y, y0, y1);
     emit(s, { t: 'bossWarn', kind: 'slam' });
@@ -611,6 +716,8 @@ export function bossStep(s: GameState, e: Enemy, b: BossDef) {
     e.st = MOVE_ST[move];
     e.aimX = move === 'blink' ? 1 : clamp(h.x, minX - 200 * P, maxX + 200 * P);
     e.aimY = clamp(h.y, y0, y1);
+    if (move === 'rain') { e.aimX = clamp(h.x, s.camX + 60 * P, s.camX + VIEW_W - 60 * P); e.left = 1 + randInt(s, 0x7fff); }
+    if (move === 'wall') { e.aimX = randInt(s, 5); e.dir = h.x >= e.x ? 1 : -1; }
     if (move === 'breath') e.y = clamp(h.y, y0, y1);
     if (move === 'volley') e.dir = h.x >= e.x ? 1 : -1;
     emit(s, { t: 'bossWarn', kind: move });
@@ -624,7 +731,46 @@ const inGust = (e: Enemy, p: Hero) => (p.x - e.x) * e.dir > 0 && Math.abs(p.x - 
 /** 차례로 쏘는 탄의 줄 (가운데 → 앞 → 뒤 …, spread 배) */
 const VOLLEY_STEP = [0, 1, -1, 2, -2];
 
-const MOVE_ST = { volley: 'bVolley', blink: 'bBlink', bolt: 'bBolt', breath: 'bBreath', gust: 'bGust', sweep: 'bSweep' } as const;
+const MOVE_ST = { volley: 'bVolley', blink: 'bBlink', bolt: 'bBolt', breath: 'bBreath', gust: 'bGust', sweep: 'bSweep', rain: 'bRain', wall: 'bWall' } as const;
+/** Enemy.summons 의 '단계 첫 기술을 아직 안 씀' 비트 (0~23 비트는 부른 수 · 단계 · 이 단계 부른 수) */
+const OPENER_BIT = 1 << 24;
+
+/**
+ * 떨어지는 자리 (규칙 19, 화면 예고도 이것): 첫 자리 = 기술을 시작할 때 노린 사람 자리 (aimX/aimY),
+ * 나머지는 시드 (left) 로 화면 폭을 고르게 나눈 칸 안에서 — Math.imul 만 쓰는 정수 계산이라 어디서나 같다.
+ */
+export function rainSpots(s: GameState, e: Enemy): { x: number; y: number }[] {
+  const b = bdef(e);
+  const n = b?.rain?.n ?? 0;
+  const out: { x: number; y: number }[] = [];
+  if (!n) return out;
+  const y0 = yMinAt(s, e.aimX) + 10 * P, y1 = DEPTH - 10 * P;
+  out.push({ x: e.aimX, y: clamp(e.aimY, y0, y1) });
+  let r = e.left | 0;
+  const cell = idiv(VIEW_W - 120 * P, Math.max(1, n - 1));
+  for (let i = 1; i < n; i++) {
+    r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff;
+    const x = s.camX + 60 * P + cell * (i - 1) + (r % Math.max(1, cell));
+    r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff;
+    out.push({ x: clamp(x, s.camX + 60 * P, s.camX + VIEW_W - 60 * P), y: y0 + (r % Math.max(1, y1 - y0)) });
+  }
+  return out;
+}
+
+/** 탄 벽의 줄 (비운 줄 aimX 를 뺀 다섯 줄의 깊이) — 화면 예고도 이것 */
+export function wallLanes(s: GameState, e: Enemy): number[] {
+  const d = edef(e);
+  const y0 = yMinAt(s, e.x) + d.bd * P, y1 = DEPTH - d.bd * P;
+  const out: number[] = [];
+  for (let i = 0; i < 5; i++) if (i !== e.aimX) out.push(y0 + idiv((y1 - y0) * i, 4));
+  return out;
+}
+/** 탄 벽의 비운 줄 깊이 (화면 · 봇) */
+export function wallGap(s: GameState, e: Enemy): number {
+  const d = edef(e);
+  const y0 = yMinAt(s, e.x) + d.bd * P, y1 = DEPTH - d.bd * P;
+  return y0 + idiv((y1 - y0) * clamp(e.aimX, 0, 4), 4);
+}
 
 /** 장 데이터의 kind 가 맞는지 (검사용) */
 export const knownEnemy = (k: string): k is EnemyKind => k in ENEMIES;

@@ -120,6 +120,8 @@ export interface EnemyLook {
   oldTint?: number;
   /** 공격 시트 두 칸이 바라보는 쪽 (없으면 faces) · 둘레 기운 색 (그림자 보스) */
   atkFaces?: readonly [1 | -1, 1 | -1]; aura?: number;
+  /** 변종 (규칙 19): 이 종류의 동작 시트 · 옛 그림을 빌려 쓰고 (art), 늘 물들임 (tint) */
+  art?: EnemyKind; tint?: number;
 }
 /** 동작 시트 (요괴 · 보스 · 말 탄 요괴): 같은 크기 칸, 모두 왼쪽을 봄. h = 서 있는 키 (칸 px) — 화면 배율 = ENEMY_LOOK.height / h */
 export interface FoeSheet { fw: number; fh: number; foot: number; cx: number; cols: number; h: number; cells: Record<string, number[]>; moves: Record<string, string> }
@@ -131,6 +133,8 @@ export const fallbackKey = (kind: string) => `fb-${kind}`;
 export const FOE_KINDS = ['goblin', 'thrower', 'shield', 'captain', 'club', 'winged', 'undead', 'caster', 'slime', 'shadow', 'statueFoe', 'wisp'] as const;
 export const RIDER_KIND = 'rider';
 const BOSS_KINDS = ['bigWisp', 'rockGiant', 'gumiho', 'mortar', 'fireSnake', 'imugi', 'windYokai', 'cloudYokai', 'monkeyKing', 'thunderRooster', 'shadowBoss', 'yokaiKing', 'shadowDragon'] as const;
+/** 그 종류가 쓰는 시트 이름 (변종은 빌린 종류) */
+export const artOf = (kind: string): string => ENEMY_LOOK[kind as EnemyKind]?.art ?? kind;
 const sheetDir = (kind: string) => ((FOE_KINDS as readonly string[]).includes(kind) ? 'foe' : 'boss');
 
 export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
@@ -145,6 +149,11 @@ export const ENEMY_LOOK: Record<EnemyKind, EnemyLook> = {
   slime: { key: 'en-mud', hit: null, atk: null, height: 84, faces: 1, color: 0x7a5030 },
   shadow: { key: 'en-soldier', hit: null, atk: null, height: 140, faces: 1, color: 0x3a2a5a, oldTint: 0x5a3a8a },
   statueFoe: { key: 'en-giant', hit: null, atk: null, height: 132, faces: 1, color: 0x8a8a8a, oldTint: 0xa0a0a0 },
+  // 변종 (규칙 19, 2026-12-13): 제 그림이 생길 때까지 (REDRAW-QUEUE 2026-12-17) 있는 시트를 물들여 쓴다
+  rusher: { key: 'en-goblin', hit: 'en-goblin-hit', atk: null, height: 112, faces: 1, color: 0xff7a3a, art: 'goblin', tint: 0xffa070 },
+  bomber: { key: 'en-thrower', hit: null, atk: null, height: 124, faces: -1, color: 0xff9a3c, art: 'thrower', tint: 0xffc070 },
+  wraith: { key: 'en-skel', hit: 'en-skel-hit', atk: null, height: 120, faces: 1, color: 0x8ad0ff, art: 'undead', tint: 0x9fd8ff },
+  brute: { key: 'en-club', hit: 'en-club-hit', atk: null, height: 178, faces: 1, color: 0x8a2a2a, art: 'club', tint: 0xd08080 },
   wisp: { key: 'en-wisp', hit: 'en-wisp-hit', atk: null, height: 62, faces: 1, color: 0x6fb8ff },
   bigWisp: { key: 'en-boss', hit: 'en-boss-hit', atk: 'en-boss-atk', height: 300, faces: -1, color: 0xff9ad5 },
   rockGiant: { key: 'en-giant', hit: 'en-giant-hit', atk: 'en-giant-atk', height: 330, faces: 1, color: 0x8a96a8 },
@@ -337,7 +346,6 @@ export function dropTexKey(kind: DropKind, value: number, item: string): { key: 
     case 'gem': return { key: DROP_LOOK.gem.key, size: value >= 100 ? 40 : DROP_LOOK.gem.size };
     case 'food': return value >= 50 ? { key: DROP_LOOK.bigFood.key, size: DROP_LOOK.bigFood.size } : { key: DROP_LOOK.food.key, size: DROP_LOOK.food.size };
     case 'cursed': return { key: 'ico-cursed', size: 58 };
-    case 'holy': return { key: 'ico-holy', size: 58 };
     default: return { key: itemTexKey(item), size: /^r[A-Z]/.test(item) ? 40 : 36 };
   }
 }
@@ -426,6 +434,40 @@ export const ROAD_THEME: Readonly<Record<string, string>> = {
 export const roadBgOf = (ch: { id: string; bg: string }) => { const t = ROAD_THEME[ch.id]; return t && REGION_LOOK[`road-${t}`] ? `road-${t}` : ch.bg; };
 /** 그 장의 바닥 띠 이름 (테마 띠가 있으면 그것) */
 export const floorOf = (region: string) => { const t = ROAD_THEME[region]; return t && FLOOR_MEAN[t] !== undefined ? t : region; };
+/**
+ * 구간마다 배경 (2026-12-13 사용자: 배경이 단조롭다 → 구간마다 다르게, 맵 이름도 배경에 맞춰 바꿈). 지역 → 구간 번호 순서로
+ * { bg: 길 그림 (REGION_LOOK 의 id — 공용 지역 rNN · 공용 보스방 bNN · 개울 w-river · 이 게임 road-<테마> · boss-<지역>),
+ *   floor: 바닥 띠 (FLOOR_MEAN 의 이름), tint: 그림 · 띠 물들임 (해 질 녘 · 밤 · 붉은 굴 …) }.
+ * 표에 없는 구간은 마지막 칸, 지역이 없으면 예전 길 테마 (roadBgOf · floorOf). 보스방 · 엔딩은 그대로.
+ * 구간이 바뀌면 PlayScene 이 앞 그림을 서서히 지우며 (교차 페이드) 바꾼다. 새 그림이 필요하면 art/spritecook/REDRAW-QUEUE.md.
+ */
+export interface SectionLook { bg: string; floor: string; tint?: number }
+const DUSK = 0xf2c8b4, MOON = 0xb8c8ff;
+export const SECTION_LOOK: Readonly<Record<string, readonly SectionLook[]>> = {
+  rat: [{ bg: 'r01', floor: 'rat', tint: DUSK }, { bg: 'road-cave', floor: 'cave' }],
+  ox: [{ bg: 'r02', floor: 'ox', tint: DUSK }, { bg: 'w-river', floor: 'horse', tint: 0xe8b8a8 }, { bg: 'road-ruin', floor: 'ruin', tint: 0xffe0c0 }],
+  tiger: [{ bg: 'r03', floor: 'tiger', tint: 0xd8e8c8 }, { bg: 'road-forest', floor: 'forest' }, { bg: 'road-cave', floor: 'cave', tint: 0xb8e8b0 }],
+  rabbit: [{ bg: 'r04', floor: 'rabbit' }, { bg: 'r04', floor: 'rabbit', tint: MOON }, { bg: 'road-shrine', floor: 'shrine', tint: 0xd8d0ff }],
+  snake: [{ bg: 'road-cave', floor: 'cave' }, { bg: 'b06', floor: 'snake', tint: 0xffc0a0 }, { bg: 'road-cave', floor: 'cave', tint: 0xffa088 }],
+  dragon: [{ bg: 'r05', floor: 'dragon', tint: 0xc8d0f0 }, { bg: 'road-cave', floor: 'cave', tint: 0x90e0ff }, { bg: 'road-ruin', floor: 'ruin', tint: 0x98e0f0 }],
+  horse: [{ bg: 'r07', floor: 'horse', tint: 0xffd4b0 }, { bg: 'w-river', floor: 'horse', tint: 0xffc8a0 }, { bg: 'road-ruin', floor: 'ruin', tint: 0xffc890 }],
+  sheep: [{ bg: 'r08', floor: 'sheep' }, { bg: 'r08', floor: 'sheep', tint: 0xf0e0ff }, { bg: 'r08', floor: 'sheep', tint: 0xe8b8d8 }],
+  monkey: [{ bg: 'r09', floor: 'monkey', tint: 0xffd8c0 }, { bg: 'road-shrine', floor: 'shrine' }, { bg: 'road-shrine', floor: 'shrine', tint: 0xff9a90 }],
+  rooster: [{ bg: 'r10', floor: 'rooster' }, { bg: 'r10', floor: 'rooster', tint: 0xffb890 }, { bg: 'road-ruin', floor: 'ruin', tint: 0xd8d0ff }],
+  dog: [{ bg: 'r11', floor: 'dog' }, { bg: 'road-ruin', floor: 'ruin', tint: 0xc8a8ff }, { bg: 'road-cave', floor: 'cave', tint: 0xc0a0ff }],
+  pig: [{ bg: 'r12', floor: 'pig', tint: 0x9c88c0 }, { bg: 'road-shrine', floor: 'shrine' }, { bg: 'road-ruin', floor: 'ruin', tint: 0xff9090 }],
+};
+/** 그 장 i 번째 구간의 배경 */
+export function sectionLookOf(ch: { id: string; bg: string }, i: number): SectionLook {
+  const list = SECTION_LOOK[ch.id];
+  if (list?.length) return list[Math.max(0, Math.min(list.length - 1, i))];
+  return { bg: roadBgOf(ch), floor: floorOf(ch.id) };
+}
+/** 그 장에서 쓰는 바닥 띠 이름 전부 (loadChapterArt) */
+export const floorsOf = (ch: { id: string; bg: string; sections: readonly unknown[] }) => [...new Set(ch.sections.map((_, i) => sectionLookOf(ch, i).floor))];
+/** 배경 id → 그 그림이 그리는 길 테마 (숲 도깨비불 등 분위기) */
+export const themeOfBg = (bg: string) => (bg.startsWith('road-') ? bg.slice(5) : '');
+
 /** 승강 구간 배경 (960×1472, 위아래로 이어짐): 동굴 (아래로) · 구름 (위로) */
 export const liftBgKey = (dir: 'up' | 'down') => (dir === 'up' ? 'lift-cloud' : 'lift-cave');
 
@@ -501,8 +543,8 @@ export function loadFoeSheet(scene: Phaser.Scene, kind: string, done: (ok: boole
  * 장을 시작할 때: 그 장의 보스 시트 · 바닥 띠 · 승강 배경만 불러오고 다른 장 것은 지운다 (보스 시트 한 장 ≈ 2500×700 = 7MB).
  * 쓰고 있는 그림은 부르는 쪽이 먼저 치운다 (PlayScene 이 요괴 · 바닥 그림을 없앤 뒤 부른다). 다 오면 done.
  */
-let chapterWant: { bosses: string[]; floor: string; lifts: ('up' | 'down')[] } | null = null;
-export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; floor: string; lifts: ('up' | 'down')[] }, done: () => void = () => {}) {
+let chapterWant: { bosses: string[]; floors: string[]; lifts: ('up' | 'down')[] } | null = null;
+export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; floors: string[]; lifts: ('up' | 'down')[] }, done: () => void = () => {}) {
   chapterWant = want;
   for (const k of BOSS_KINDS) {
     if (want.bosses.includes(k)) continue;
@@ -512,7 +554,7 @@ export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; fl
     // 옛 보스 그림 (대체로 불러왔던 것). en-giant 는 석상 요괴의 옛 그림이기도 해서 남긴다
     for (const key of [look.key, look.hit, look.atk]) if (key && key !== 'en-giant' && !want.bosses.some((w) => { const l = ENEMY_LOOK[w as EnemyKind]; return l && (l.key === key || l.hit === key || l.atk === key); }) && scene.textures.exists(key)) scene.textures.remove(key);
   }
-  for (const r of Object.keys(FLOOR_MEAN)) if (r !== want.floor && scene.textures.exists(floorKey(r))) scene.textures.remove(floorKey(r));
+  for (const r of Object.keys(FLOOR_MEAN)) if (!want.floors.includes(r) && scene.textures.exists(floorKey(r))) scene.textures.remove(floorKey(r));
   for (const d of ['up', 'down'] as const) if (!want.lifts.includes(d) && scene.textures.exists(liftBgKey(d))) scene.textures.remove(liftBgKey(d));
   let left = 1;
   const one = () => { if (--left === 0) done(); };
@@ -523,9 +565,10 @@ export function loadChapterArt(scene: Phaser.Scene, want: { bosses: string[]; fl
     left++;
     loadFoeSheet(scene, k, () => { if (stale() && !chapterWant?.bosses.includes(k)) { drop(foeKey(k)); delete FOE_SHEETS[k]; } one(); });
   }
-  if (FLOOR_MEAN[want.floor] !== undefined) {
-    left++; const key = floorKey(want.floor);
-    loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), () => { if (stale() && chapterWant?.floor !== want.floor) drop(key); one(); });
+  for (const f of want.floors) {
+    if (FLOOR_MEAN[f] === undefined) continue;
+    left++; const key = floorKey(f);
+    loadOne(scene, 'image', key, (load) => load.image(key, `art/bg/${key}.webp`), () => { if (stale() && !chapterWant?.floors.includes(f)) drop(key); one(); });
   }
   for (const d of want.lifts) {
     left++; const key = liftBgKey(d);

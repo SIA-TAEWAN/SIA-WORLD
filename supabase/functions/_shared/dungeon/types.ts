@@ -103,9 +103,13 @@ export interface Hero {
 export type EnemyState =
   | 'enter' | 'sleep' | 'idle' | 'chase' | 'turn' | 'wind' | 'recover' | 'hurt' | 'air' | 'down' | 'getup' | 'dying' | 'flee'
   | 'gwind' | 'grab' | 'swoop' | 'rise' | 'tele' | 'held'
+  /** 돌진 도깨비가 들이받는 중 (aimX = 맞힌 사람 비트) */
+  | 'rush'
   | 'bWarn' | 'bCharge' | 'bDizzy' | 'bGap' | 'bUp' | 'bAir' | 'bThrow' | 'bStomp' | 'bSummon' | 'bStag'
   /** 보스 기술 (3장부터): 탄 여러 발 · 사라졌다 등 뒤에서 베기 (aimX 1 = 사라진 중) · 번개 자리 (aimX/aimY 가운데) · 줄 불길 · 바람 · 꼬리 휩쓸기 */
-  | 'bVolley' | 'bBlink' | 'bBolt' | 'bBreath' | 'bGust' | 'bSweep';
+  | 'bVolley' | 'bBlink' | 'bBolt' | 'bBreath' | 'bGust' | 'bSweep'
+  /** 규칙 19: 떨어지는 것 (aimX/aimY 첫 자리, left 시드) · 탄 벽 (aimX 비운 줄 0~4) */
+  | 'bRain' | 'bWall';
 
 export interface Enemy {
   id: number;
@@ -173,7 +177,7 @@ export interface Shot {
   hits: number[];
 }
 
-export type DropKind = 'gold' | 'gem' | 'food' | 'item' | 'cursed' | 'holy';
+export type DropKind = 'gold' | 'gem' | 'food' | 'item' | 'cursed';
 export interface Drop {
   id: number;
   kind: DropKind;
@@ -342,9 +346,13 @@ export type GameEvent =
   | { t: 'escape'; p: number }
   | { t: 'thrown'; p: number }
   | { t: 'eTele'; e: number }
-  | { t: 'bossWarn'; kind: 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep' }
+  | { t: 'bossWarn'; kind: 'charge' | 'slam' | 'throw' | 'stomp' | 'volley' | 'blink' | 'bolt' | 'breath' | 'gust' | 'sweep' | 'rain' | 'wall' }
   /** 번개가 떨어진 자리 · 보스 불길 시작 · 바람 (dir 쪽으로 밀림) · 꼬리 휩쓸기 · 다음 보스 (연전) */
   | { t: 'bolt'; x: number; y: number }
+  /** 규칙 19: 보스가 떨어뜨린 것이 땅에 닿은 자리 */
+  | { t: 'rain'; x: number; y: number }
+  /** 규칙 19: 큰 방망이 도깨비의 땅 내려치기 (r = 반지름 px) */
+  | { t: 'quake'; x: number; y: number; r: number }
   | { t: 'bossBreath'; x: number; y: number; dir: number }
   | { t: 'gust'; dir: number }
   | { t: 'sweep'; x: number; y: number }
@@ -365,7 +373,7 @@ export type GameEvent =
   | { t: 'wake'; e: number }
   | { t: 'curseAsk'; p: number; drop: number }
   | { t: 'cursed'; p: number }
-  | { t: 'holyWeapon'; p: number; from: 'shrine' | 'lifted' }
+  | { t: 'holyWeapon'; p: number; from: 'lifted' }
   | { t: 'feather'; p: number }
   | { t: 'manaShield'; p: number }
   | { t: 'meditate'; p: number }

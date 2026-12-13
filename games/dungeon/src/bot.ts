@@ -5,7 +5,7 @@
  * 명령(이어하기 · 장 결과 건너뛰기 · 상점 · 갈림길 · 저주 무기)은 botCommands 가 낸다.
  */
 import {
-  BOSSES, CLASSES, COMBAT, DEPTH, ENEMIES, GIMMICK, HERO_BODY, INPUT, P, RING_KINDS, SHOP, VIEW_W, bossPhase, boltSpots, isCast, ringIndex, spellMax, statuePos, yMinAt,
+  BOSSES, CLASSES, COMBAT, DEPTH, ENEMIES, GIMMICK, HERO_BODY, INPUT, P, RING_KINDS, SHOP, VIEW_W, bossPhase, boltSpots, rainSpots, wallGap, isCast, ringIndex, spellMax, statuePos, yMinAt,
   type BossDef, type Command, type Enemy, type GameState, type Hero, type RingKind,
 } from './rules.ts';
 
@@ -89,7 +89,7 @@ function freeLane(s: GameState, p: Hero): number | null {
 }
 
 /** 봇이 보스를 칠 때 (그 밖에는 피하기가 먼저) */
-const BOSS_OPEN: readonly string[] = ['bGap', 'bStag', 'bDizzy', 'chase', 'bSummon', 'bVolley', 'bBreath', 'bGust', 'bBolt'];
+const BOSS_OPEN: readonly string[] = ['bGap', 'bStag', 'bDizzy', 'chase', 'bSummon', 'bVolley', 'bBreath', 'bGust', 'bBolt', 'bRain', 'bWall'];
 
 export function botInput(s: GameState, pi: number, m: BotMemo): number {
   m.t++;
@@ -138,6 +138,15 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
     if ((h.kind !== 'bull' && h.kind !== 'rider') || Math.abs(h.y - p.y) > 30 * P) continue;
     v |= h.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
     return done();
+  }
+  // 규칙 19 변종: 돌진 도깨비가 몸을 낮추면 (wind · rush) 줄에서 비킴, 큰 방망이 도깨비 내려치기 직전엔 점프
+  if (!nov) for (const e of s.enemies) {
+    const d = ENEMIES[e.kind];
+    if (d.ai === 'rusher' && (e.st === 'wind' || e.st === 'rush') && (p.x - e.x) * e.dir > 0 && Math.abs(p.y - e.y) < 34 * P && Math.abs(p.x - e.x) < 420 * P) {
+      v |= e.y >= 78 * P ? INPUT.UP : INPUT.DOWN;
+      return done();
+    }
+    if (d.quake && e.st === 'wind' && e.t >= d.atk.wind - 12 && Math.abs(p.x - e.x) < (d.quake.radius + 80) * P && Math.abs(p.y - e.y) < 70 * P && p.z === 0 && p.act === 'none') { tap(INPUT.JUMP); return done(); }
   }
   // 불길 (불 뿜는 석상 · 보스 불길) 줄에서 비킴
   if (!nov) for (const h of s.hazards) {
@@ -216,9 +225,12 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
         return done();
       }
       // 번개: 예고 자리에서 벗어남
-      if (boss.st === 'bBolt' && b.bolt) {
-        const r = (b.bolt.radius + 24) * P, ry = Math.trunc(b.bolt.radius * P * 60 / 100) + 16 * P;
-        const spots = boltSpots(s, boss);
+      // 떨어지는 것 (규칙 19 rain) 도 같은 식으로
+      const zone = boss.st === 'bBolt' && b.bolt ? { rad: b.bolt.radius, k: 60, spots: boltSpots(s, boss) }
+        : boss.st === 'bRain' && b.rain ? { rad: b.rain.radius, k: 55, spots: rainSpots(s, boss) } : null;
+      if (zone) {
+        const r = (zone.rad + 24) * P, ry = Math.trunc(zone.rad * P * zone.k / 100) + 16 * P;
+        const spots = zone.spots;
         const safe = (x: number, y: number) => spots.every((q) => Math.abs(x - q.x) > r || Math.abs(y - q.y) > ry);
         if (!safe(p.x, p.y)) {
           // 가장 빨리 닿는 안전한 자리 (옆으로 1px = 앞뒤로 1.4px 쯤)
@@ -236,6 +248,15 @@ export function botInput(s: GameState, pi: number, m: BotMemo): number {
             if (Math.abs(best[0] - p.x) > 40 * P || p.act === 'atk') tap(INPUT.DASH);
             return done();
           }
+        }
+      }
+      // 탄 벽 (규칙 19): 보스 앞이면 빈 줄로 (못 가면 날아오는 탄은 위에서 점프)
+      if (boss.st === 'bWall' && b.wall && (p.x - boss.x) * boss.dir > 0) {
+        const gy = wallGap(s, boss);
+        if (Math.abs(gy - p.y) > 6 * P) {
+          v |= gy > p.y ? INPUT.DOWN : INPUT.UP;
+          if (p.act === 'atk') tap(INPUT.DASH);
+          return done();
         }
       }
       // 휩쓸기: 때맞춰 점프
