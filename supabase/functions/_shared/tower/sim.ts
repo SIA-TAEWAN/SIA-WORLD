@@ -37,6 +37,8 @@ const INTERACT_R = 24;
 const WAVE_GAP = 1.0;
 /** 다음 무리가 나와서 움직이기 시작할 때까지 */
 const WAKE_TIME = 0.6;
+/** 보스가 막혀서 옆으로 돌아가는 시간 (초) */
+const BOSS_DETOUR = 0.8;
 
 export interface Input {
   /** -1 ~ 1 (조이스틱·키보드) */
@@ -257,6 +259,9 @@ export interface Enemy {
   pt: number;
   /** 정예 번개 줄기 대기 */
   beamCd: number;
+  /** 보스: 막혀서 옆으로 돌아가는 쪽(±1, 0 = 곧장) · 남은 시간 (규칙 3 — 기둥·물가에 끼어 멈추지 않게) */
+  detour: number;
+  detourT: number;
 }
 export interface Proj {
   id: number;
@@ -418,6 +423,7 @@ function makeEnemy(s: RunState, defId: string, room: number, x: number, y: numbe
     basicHits: 0, onlyBasic: true, wave, pending: wave > 0, wake: 0, burn: 0, burnDps: 0, slowT: 0, freeze: 0, stun: 0, hidden: false, from: null, to: null,
     ringCd: def.ring?.every ?? 0, summoned: false, fanCd: (def.fan?.every ?? 0) * 0.6, leapCd: (def.leap?.every ?? 0) * 0.5, guard: null, phase: 1,
     trailCd: 0, eatId: -1, lit: 0, move: '', spin: 0, shots: 0, mt: 0, pt: 0, jab: false, beamCd: (def.beam?.every ?? 0) * 0.5,
+    detour: 0, detourT: 0,
   };
 }
 
@@ -513,21 +519,27 @@ function boxFree(s: RunState, x: number, y: number, hw: number, hh: number, who:
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (blockedFor(s, tx, ty, who)) return false;
   return true;
 }
-/** 움직이기 (가로·세로 따로, 모서리에 걸리면 살짝 비껴 준다) */
+/**
+ * 움직이기 (가로·세로 따로, 모서리에 걸리면 살짝 비껴 준다).
+ * 적은 비스듬히 가다 한 축이 막히면 다른 축으로 가는 쪽으로만 비껴 준다 (규칙 3: 예전에는 늘 −쪽을 먼저 봐서
+ * 기둥 모서리에서 비껴 주기가 다른 축 걸음을 되돌려, 적이 그 자리에 멈춰 섰다 — 보스방 끼임 공략)
+ */
 function moveBox(s: RunState, o: { x: number; y: number }, dx: number, dy: number, hw: number, hh: number, who: 'p' | 'e' | 'fly', assist = false) {
+  const foe = who !== 'p';
   if (dx) {
     if (boxFree(s, o.x + dx, o.y, hw, hh, who)) o.x += dx;
-    else if (assist) slide(s, o, dx, 0, hw, hh, who);
+    else if (assist) slide(s, o, dx, 0, hw, hh, who, foe ? Math.sign(dy) : 0);
   }
   if (dy) {
     if (boxFree(s, o.x, o.y + dy, hw, hh, who)) o.y += dy;
-    else if (assist) slide(s, o, 0, dy, hw, hh, who);
+    else if (assist) slide(s, o, 0, dy, hw, hh, who, foe ? Math.sign(dx) : 0);
   }
 }
-function slide(s: RunState, o: { x: number; y: number }, dx: number, dy: number, hw: number, hh: number, who: 'p' | 'e' | 'fly') {
+/** pref: 0 = 양쪽 다 본다, ±1 = 그쪽으로만 비껴 준다 */
+function slide(s: RunState, o: { x: number; y: number }, dx: number, dy: number, hw: number, hh: number, who: 'p' | 'e' | 'fly', pref = 0) {
   const amt = Math.abs(dx || dy);
   for (let off = 1; off <= 8; off++) {
-    for (const sg of [-1, 1]) {
+    for (const sg of pref ? [pref] : [-1, 1]) {
       const ox = dy ? sg * off : 0;
       const oy = dx ? sg * off : 0;
       if (boxFree(s, o.x + ox, o.y + oy, hw, hh, who) && boxFree(s, o.x + ox + dx, o.y + oy + dy, hw, hh, who)) {
@@ -1869,6 +1881,41 @@ function enemyMove(s: RunState, e: Enemy, dx: number, dy: number, speed: number)
   moveBox(s, e, e.dirX * v, e.dirY * v, e.def.r * 0.8, e.def.r * 0.8, e.def.fly ? 'fly' : 'e', true);
   return hypot(e.x - before.x, e.y - before.y);
 }
+/**
+ * 막혀 선 보스의 주먹 사거리: 캐릭터 칼이 이 보스에 닿는 거리(칼 상자 끝 REACH + 2 + 보스 몸 반지름)보다 2 넓게.
+ * 원래 주먹(reach + 6)이 칼보다 1~3 짧아서, 보스가 막혀 서면 칼만 닿는 틈이 있었다 (규칙 3)
+ */
+const jabReach = (e: Enemy, dflt: number) => Math.max((e.def.reach ?? dflt) + 6, REACH + 4 + e.def.r);
+/**
+ * 보스 걷기 (규칙 3): 곧장 다가가다 기둥·물에 막히면 막힌 면을 따라 옆으로 돌아간다.
+ * 막혔으면 true (bossWalk 는 그때 사거리 안이면 바로 주먹을 낸다 — 벽 너머에서 때리기만 하는 자리가 없게).
+ */
+function bossChase(s: RunState, e: Enemy, dx: number, dy: number, speed: number): boolean {
+  const d = hypot(dx, dy);
+  if (d < 0.01) return false;
+  const v = speed * (e.slowT > 0 ? 0.5 : 1) * STEP;
+  const ux = dx / d;
+  const uy = dy / d;
+  if (e.detourT > 0) {
+    e.detourT -= STEP;
+    const moved = enemyMove(s, e, ux * 0.4 - uy * e.detour, uy * 0.4 + ux * e.detour, speed) ?? 0;
+    if (moved >= v * 0.5) return false;
+    // 옆도 막혔다: 반대쪽으로
+    e.detour = -e.detour;
+    e.detourT = BOSS_DETOUR;
+    return true;
+  }
+  const moved = enemyMove(s, e, dx, dy, speed) ?? 0;
+  if (moved >= v * 0.5) return false;
+  // 막혔다: 옆으로 비켜 설 수 있는 쪽 (한쪽만 트였으면 그쪽, 둘 다면 +쪽 — 옆도 막히면 위에서 반대쪽으로 바꾼다)
+  const hw = e.def.r * 0.8;
+  const who = e.def.fly ? 'fly' : 'e';
+  const okL = boxFree(s, e.x + uy * 4, e.y - ux * 4, hw, hw, who);
+  const okR = boxFree(s, e.x - uy * 4, e.y + ux * 4, hw, hw, who);
+  e.detour = okR && !okL ? 1 : okL && !okR ? -1 : 1;
+  e.detourT = BOSS_DETOUR;
+  return true;
+}
 
 function updateEnemy(s: RunState, e: Enemy) {
   const p = s.p;
@@ -2285,7 +2332,7 @@ function golemAi(s: RunState, e: Enemy, dx: number, dy: number, dist: number, ra
     case 'windup':
       if (e.tele) e.tele.t += STEP;
       if ((e.t -= STEP) <= 0) {
-        if (dist < (def.reach ?? 26) + 6) hurtPlayer(s, e.atk, undefined, e);
+        if (dist < (e.tele?.r ?? (def.reach ?? 26) + 6)) hurtPlayer(s, e.atk, undefined, e);
         e.tele = null;
         e.state = 'strike';
         e.t = 0.35;
@@ -2293,13 +2340,13 @@ function golemAi(s: RunState, e: Enemy, dx: number, dy: number, dist: number, ra
       return;
   }
   // 걷기 + 가까우면 주먹, 때가 되면 큰 기술
-  if (dist > (def.reach ?? 26)) enemyMove(s, e, dx, dy, def.speed * (e.rage ? 1.25 : 1));
-  else e.faceX = Math.sign(dx) || e.faceX;
+  const stuck = dist > (def.reach ?? 26) && bossChase(s, e, dx, dy, def.speed * (e.rage ? 1.25 : 1));
+  if (dist <= (def.reach ?? 26)) e.faceX = Math.sign(dx) || e.faceX;
   if (e.cd > 0) {
-    if (dist < (def.reach ?? 26) + 2 && e.cd < 1.2 && e.cd > 0.2) {
+    if (dist < (stuck ? jabReach(e, 26) : (def.reach ?? 26) + 2) && e.cd < 1.2 && e.cd > 0.2) {
       e.state = 'windup';
       e.t = (def.windup ?? 0.6) * rageMul;
-      e.tele = { kind: 'circle', x: e.x, y: e.y, r: (def.reach ?? 26) + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
+      e.tele = { kind: 'circle', x: e.x, y: e.y, r: stuck ? jabReach(e, 26) : (def.reach ?? 26) + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
       // 주먹은 큰 기술 대기(cd)를 건드리지 않는다 (붙어 싸워도 큰 기술이 나오게)
       e.jab = true;
     }
@@ -2432,20 +2479,20 @@ function imugiAi(s: RunState, e: Enemy, dx: number, dy: number, dist: number, ra
     case 'windup':
       if (e.tele) e.tele.t += STEP;
       if ((e.t -= STEP) <= 0) {
-        if (dist < (def.reach ?? 28) + 6) hurtPlayer(s, e.atk, def.status, e);
+        if (dist < (e.tele?.r ?? (def.reach ?? 28) + 6)) hurtPlayer(s, e.atk, def.status, e);
         e.tele = null;
         e.state = 'strike';
         e.t = 0.35;
       }
       return;
   }
-  if (dist > (def.reach ?? 28)) enemyMove(s, e, dx, dy, def.speed * (e.rage ? 1.25 : 1));
-  else e.faceX = Math.sign(dx) || e.faceX;
+  const stuck = dist > (def.reach ?? 28) && bossChase(s, e, dx, dy, def.speed * (e.rage ? 1.25 : 1));
+  if (dist <= (def.reach ?? 28)) e.faceX = Math.sign(dx) || e.faceX;
   if (e.cd > 0) {
-    if (dist < (def.reach ?? 28) + 2 && e.cd < 1.2 && e.cd > 0.2) {
+    if (dist < (stuck ? jabReach(e, 28) : (def.reach ?? 28) + 2) && e.cd < 1.2 && e.cd > 0.2) {
       e.state = 'windup';
       e.t = (def.windup ?? 0.6) * rageMul;
-      e.tele = { kind: 'circle', x: e.x, y: e.y, r: (def.reach ?? 28) + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
+      e.tele = { kind: 'circle', x: e.x, y: e.y, r: stuck ? jabReach(e, 28) : (def.reach ?? 28) + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
       // 주먹은 큰 기술 대기(cd)를 건드리지 않는다 (붙어 싸워도 큰 기술이 나오게)
       e.jab = true;
     }
@@ -2665,13 +2712,13 @@ function lobAi(s: RunState, e: Enemy, dx: number, dy: number, dist: number) {
 function bossWalk(s: RunState, e: Enemy, dx: number, dy: number, dist: number, rageMul: number, speed = e.def.speed): boolean {
   const def = e.def;
   const reach = def.reach ?? 28;
-  if (dist > reach) enemyMove(s, e, dx, dy, speed * (e.rage ? 1.25 : 1));
-  else e.faceX = Math.sign(dx) || e.faceX;
+  const stuck = dist > reach && bossChase(s, e, dx, dy, speed * (e.rage ? 1.25 : 1));
+  if (dist <= reach) e.faceX = Math.sign(dx) || e.faceX;
   if (e.cd > 0) {
-    if (dist < reach + 2 && e.cd < 1.2 && e.cd > 0.2) {
+    if (dist < (stuck ? jabReach(e, 28) : reach + 2) && e.cd < 1.2 && e.cd > 0.2) {
       e.state = 'windup';
       e.t = (def.windup ?? 0.6) * rageMul;
-      e.tele = { kind: 'circle', x: e.x, y: e.y, r: reach + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
+      e.tele = { kind: 'circle', x: e.x, y: e.y, r: stuck ? jabReach(e, 28) : reach + 6, dx: 0, dy: 0, len: 0, t: 0, total: e.t };
       // 주먹은 큰 기술 대기(cd)를 건드리지 않는다 (붙어 싸워도 큰 기술이 나오게)
       e.jab = true;
     }
@@ -2698,7 +2745,7 @@ function bossCommon(s: RunState, e: Enemy, dist: number): boolean {
     case 'windup':
       if (e.tele) e.tele.t += STEP;
       if ((e.t -= STEP) <= 0) {
-        if (dist < (def.reach ?? 28) + 6) hurtPlayer(s, e.atk, def.status, e);
+        if (dist < (e.tele?.r ?? (def.reach ?? 28) + 6)) hurtPlayer(s, e.atk, def.status, e);
         e.tele = null;
         e.state = 'strike';
         e.t = 0.35;

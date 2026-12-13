@@ -64,12 +64,12 @@ export function climbFrom(seed: number, from: number, last: number) {
       }
     });
 
-    it('보스: 2~4분 싸움 (봇 기준 80~260초, 마지막 어둑시니는 3~4분 — 130~300초)', () => {
+    it('보스: 1~2분 싸움 (봇 기준 35~130초, 마지막 어둑시니는 1.5~2.5분 — 65~150초; 12-13 보스 체력 절반)', () => {
       for (const zone of zones) {
         const f = zone * 10;
         const t = cleared(f).bossTime;
-        expect(t, `${f}층`).toBeGreaterThanOrEqual(f === 100 ? 130 : 80);
-        expect(t, `${f}층`).toBeLessThanOrEqual(f === 100 ? 300 : 260);
+        expect(t, `${f}층`).toBeGreaterThanOrEqual(f === 100 ? 65 : 35);
+        expect(t, `${f}층`).toBeLessThanOrEqual(f === 100 ? 150 : 130);
       }
     });
 

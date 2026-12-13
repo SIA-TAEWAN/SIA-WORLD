@@ -67,13 +67,13 @@ describe('봇: 1층 → 10층 골렘 → 체크포인트 11', () => {
     }
   });
 
-  it('문지기 골렘: Lv10 안팎 캐릭터로 2~3분 (봇 기준 90~200초)', () => {
+  it('문지기 골렘: Lv10 안팎 캐릭터로 1~2분 (봇 기준 40~110초 — 12-13 보스 체력 절반 뒤 56~72초)', () => {
     const times = zone1.flatMap((l) => l.log.floors.filter((f) => f.floor === 10 && f.result === 'clear').map((f) => f.bossTime));
     expect(times.length).toBe(SEEDS.length);
     for (const t of times) {
-      expect(t).toBeGreaterThanOrEqual(80);
-      // 봇 시험은 규칙 계산의 마지막 자리 하나에도 싸움이 달라진다 (181 dmath 로 바꾼 뒤 씨앗 하나가 204초) — 210 까지 본다
-      expect(t).toBeLessThanOrEqual(210);
+      expect(t).toBeGreaterThanOrEqual(40);
+      // 봇 시험은 규칙 계산의 마지막 자리 하나에도 싸움이 달라진다 (181 dmath 로 바꾼 뒤 씨앗 하나가 204초 — 그때 체력의 두 배) — 넉넉히 본다
+      expect(t).toBeLessThanOrEqual(110);
     }
   });
 
@@ -124,12 +124,12 @@ describe('봇: 11층 → 20층 이끼 이무기 → 체크포인트 21', () => {
     expect(avg).toBeLessThanOrEqual(5);
   });
 
-  it('이끼 이무기: 2~3분 싸움 (봇 기준 80~240초 — 쓰러지면 같은 레벨로 그 층을 바로 다시)', () => {
+  it('이끼 이무기: 1~2분 싸움 (봇 기준 40~120초 — 12-13 보스 체력 절반 뒤 75~82초, 쓰러지면 같은 레벨로 그 층을 바로 다시)', () => {
     const times = zone2.flatMap((l) => l.log.floors.filter((f) => f.floor === 20 && f.result === 'clear').map((f) => f.bossTime));
     expect(times.length).toBe(SEEDS2.length);
     for (const t of times) {
-      expect(t).toBeGreaterThanOrEqual(80);
-      expect(t).toBeLessThanOrEqual(240);
+      expect(t).toBeGreaterThanOrEqual(40);
+      expect(t).toBeLessThanOrEqual(120);
     }
   });
 
