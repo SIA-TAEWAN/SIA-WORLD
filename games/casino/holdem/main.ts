@@ -367,6 +367,8 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
   // 한 동작씩: 베팅 → 공용 카드 → 다음 베팅 순서로, 앞 동작의 카드 연출이 끝난 뒤에 다음 동작 (판 시작은 예전 방식)
   // 판 시작 묶음은 첫 카드까지 한 번에, 그 뒤(올인 runout 등)는 한 동작씩 (rewindHoldemRound)
   rewind: (next, events) => (holdemRoundStart(events) ? rewindHoldemRound(next, events) : rewindHoldem(next, events, lastPub)),
+  // 쇼다운(패 공개 · 족보 · '결과')은 공용 카드가 다 깔린 뒤에: 올인 runout 의 턴 · 리버가 아직 날아오는 중에 승부가 보이지 않게
+  waitCards: (ev) => ev.t === 'showdown',
 
   // 서버 응답에 행동이 여러 개면 하나씩: 말풍선 + 칩 (AI는 0.8초 간격)
   replay(ev, t: Ctx) {

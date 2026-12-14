@@ -342,6 +342,8 @@ const ui: GameUI<PokerPublic, PokerPrivate> = {
   // 한 동작씩: 내 카드 공개 → 다음 카드 → 다른 사람 베팅 순서로, 앞 동작의 카드 연출이 끝난 뒤에 다음 동작 (판 시작은 예전 방식)
   // (판 시작 묶음은 되돌리지 않는다 → null: 셸이 예전 방식으로 보여 준다)
   rewind: (next, events) => (pokerRoundStart(events) ? null : rewindPoker(next, events, lastPub)),
+  // 쇼다운(패 공개 · 족보)은 받던 카드가 다 놓인 뒤에
+  waitCards: (ev) => ev.t === 'showdown',
 
   // 서버 응답에 행동이 여러 개면 하나씩: 말풍선 + 칩 (AI는 0.8초 간격)
   replay(ev, t: Ctx) {
