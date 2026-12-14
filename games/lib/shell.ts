@@ -900,7 +900,9 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       // 결과가 든 상태를 이미 받아 한 동작씩 보여 주는 중이면 (올인 뒤 공용 카드를 한 장씩 까는 중 등) 다시 읽지 않는다:
       // 다시 읽으면 재생을 끊고 결과로 건너뛰어 남은 카드가 안 깔린 채 결과가 떴다 (그때 그리는 중간 화면은 result 를 비워 둔다)
       const resultQueued = () =>
-        !!(playingNext as { result?: unknown } | null)?.result || queue.some((q) => q.s.round_no === round && !!q.s.public_state?.result);
+        !!(playingNext as { result?: unknown } | null)?.result ||
+        (!!dequeued && dequeued.s.round_no === round && !!dequeued.s.public_state?.result) ||
+        queue.some((q) => q.s.round_no === round && !!q.s.public_state?.result);
       const still = () => !closed && endWaitRound === round && st?.round_no === round && !st.public_state?.result && !resultQueued();
       setTimeout(() => still() && void reloadAll(), 1500);
       setTimeout(() => still() && paint(), 5100);
@@ -916,6 +918,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   let replaying = false;
   /** 재생 중인 항목의 새 공개 상태 (ctx.pubNext) */
   let playingNext: unknown = null;
+  /** 재생기가 대기열에서 꺼내 지금 맡고 있는 항목 (앞 항목 연출을 기다리는 동안에도 — playingNext 는 그리기 시작할 때부터라 그 사이가 빈다) */
+  let dequeued: { s: StateRow } | null = null;
   let inApply = false;
   /** 다시 불러올 때마다 늘린다: 그 전에 꺼내 둔 재생 항목은 적용하지 않는다 */
   let epoch = 0;
@@ -1358,7 +1362,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
           : human ? (s.ready ? '<b class="ready">레디</b>' : '<em>대기</em>') : '<em>AI</em>';
         return `<div class="seat ${meHere ? 'me' : ''} ${human ? '' : 'ai'}" data-seat="${s.seat_no}">
           <img src="${m.z.avatarUrl(s.avatar)}" alt=""/><span class="nm" data-nobrand>${esc(s.nickname)}${meHere ? ' (나)' : ''}${room?.host_id && s.user_id === room.host_id ? ' 👑' : ''}</span>${tag}
-          ${bankOf(s.seat_no)}${s.pending_user_id ? `<small>다음 판: ${esc(s.pending_nickname ?? '')}</small>` : ''}</div>`;
+          ${bankOf(s.seat_no)}${s.pending_user_id ? `<small>다음 판: <span data-nobrand>${esc(s.pending_nickname ?? '')}</span></small>` : ''}</div>`;
       })
       .join('');
     // 한마디 버튼은 자리에 앉은 사람만 (구경·예약 중에는 보기만 한다)
@@ -2114,6 +2118,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     try {
       while (queue.length && !closed) {
         const item = queue.shift()!;
+        dequeued = item;
         const myEpoch = epoch;
         const stale = () => closed || myEpoch !== epoch;
         // ctx.pubNext 는 이 항목을 그리기 시작할 때부터 (앞 항목 연출을 기다리는 동안은 앞 상태 그대로)
@@ -2293,6 +2298,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
     } finally {
       replaying = false;
       playingNext = null;
+      dequeued = null;
       holdResult = false;
       ctlHold = false;
       itemApplied = false;
