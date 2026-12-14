@@ -231,6 +231,12 @@ export interface GameUI<P = any, Q = any> {
    * 그릴 때마다 카드 연출이 끝나기를 기다린다. 되돌릴 수 없으면 예외를 던지거나 null (그러면 말풍선 → 새 상태 순서로 보여 준다)
    */
   rewind?(next: P, events: GameEventLite[]): P[] | null;
+  /**
+   * 한 동작씩 보여 줄 때(rewind): 참이면 이 사건의 화면을 앞에서 날아가던 카드가 모두 놓인 뒤에 그린다.
+   * 말풍선이 없는 사건은 카드만 오가는 것으로 보고 앞 카드를 기다리지 않는데, 승부가 드러나는 화면(쇼다운: 패 공개 · 족보 · '결과')까지
+   * 그렇게 넘어가면 마지막 공용 카드가 깔리기 전에 승부가 보인다 (홀덤 프리플랍 올인: 턴 · 리버가 아직 날아오는 중)
+   */
+  waitCards?(ev: GameEventLite, t: TableCtx<P, Q>): boolean;
   /** 방 화면 전체에 붙일 클래스 (예: 룰렛 '베팅 중' / '구경 중' → 휴대폰 배치를 바꾼다) */
   pageClass?(t: TableCtx<P, Q>): string;
   /** 대기방 '게임 방법' 창 내용 (HTML). 없으면 버튼을 숨긴다 */
@@ -807,6 +813,10 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
   /** key → 면, 그리고 진행 중인 연출(시작 시각·종류·출발점) */
   const dealt = new Map<string, { face: string | null; start: number; kind: 'slide' | 'flip' | null; from: { x: number; y: number } }>();
   let dealSeq = 0;
+  /** 이 판은 끝난 상태로 건너뛰어 왔다 (탭 복귀 · 재연결로 다시 불러옴): 새로 보이는 카드를 날리지 않고 바로 놓는다 — 결과가 카드보다 먼저 보이지 않게 */
+  let snapRound = -1;
+  /** 테이블에 마지막으로 그린 공개 상태 (개발 서버의 연출 점검용) */
+  let drawnPub: unknown = null;
   /** 다음 카드가 출발할 수 있는 시각: 여러 번 나눠 온 상태도 한 장씩 차례로 보이게 */
   let dealQueueAt = 0;
   const queueDeal = (now: number, gap: number) => {
@@ -1232,7 +1242,9 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         const now = performance.now();
         const prev = dealt.get(key);
         let rec = prev;
-        if (!prev) {
+        if (snapRound === round && (!prev || prev.face !== face)) {
+          rec = { face, start: now, kind: null, from };
+        } else if (!prev) {
           // 처음 보는 카드: 출발점에서 날아온다 (여러 장이면 차례로)
           rec = { face, start: queueDeal(now, ui.dealGap ?? 200), kind: dealReady && !reduceMotion ? 'slide' : null, from };
         } else if (prev.face !== face) {
@@ -1822,6 +1834,7 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       movesSnap = new Map(moves);
       anchors.clear();
       ui.draw(c);
+      drawnPub = c.pub;
       sharpenText(c.scene.children.list);
       // 처음 그린 뒤부터 연출 (들어오자마자 모든 카드가 날아오지 않게)
       // 대기실에서 시작을 본 경우도 (첫 판 나눠 주기 연출)
@@ -1890,6 +1903,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
       replayRound = st.round_no;
       replaySeen = ((st.public_state?.events as GameEventLite[] | undefined) ?? []).reduce((a, e) => Math.max(a, e.id), 0);
     }
+    // 끝난 판으로 건너뛰었다 (연출 대기열을 비웠다): 남은 카드를 천천히 날리면 승패 · 결과가 카드보다 먼저 보인다 → 카드는 바로 놓는다
+    if (!firstLoad && st?.public_state?.result) snapRound = st.round_no;
     firstLoad = false;
     paintMoney();
     paint();
@@ -1987,8 +2002,26 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
         const at = posAt(r, performance.now());
         return { x: Math.round(at.x), y: Math.round(at.y), tx: Math.round(r.x), ty: Math.round(r.y) };
       },
+      // 연출 점검용: 지금 테이블에 그려져 있는 공개 상태 (state() 는 다시 불러온 직후 화면보다 앞설 수 있다)
+      shown: () => drawnPub,
+      // 연출 점검용: 받는 카드(deal)가 다 내려앉았는가 (아직 그린 적이 없으면 null, 출발 전 · 날아가는 중이면 false)
+      landed: (key: string) => {
+        const r = dealt.get(key);
+        if (!r) return null;
+        return performance.now() >= r.start + (r.kind === 'slide' ? SLIDE_MS : r.kind === 'flip' ? FLIP_MS : 0);
+      },
     };
   }
+  /** 이 사건의 화면은 앞에서 날아가던 카드가 다 놓인 뒤에 그리는가 (ui.waitCards) */
+  const waitsCards = (ev: GameEventLite): boolean => {
+    try {
+      const c = ctx();
+      return !!(c && ui.waitCards?.(ev, c));
+    } catch (e) {
+      console.warn('waitCards', e);
+      return false;
+    }
+  };
   /** 사건 → 연출 한 걸음 (지금 보이는 화면 기준) */
   const stepOf = (ev: GameEventLite): ReplayStep | null => {
     try {
@@ -2157,7 +2190,8 @@ async function roomScreen(ui: GameUI, m: Mods, me: WorldUser, roomId: string) {
             const last = i === item.events.length - 1;
             // 카드만 오가는 사건(말풍선 · 컷인 없음, 마지막 아님): 앞 카드가 내려앉기를 기다리지 않고 FX.CARD_STEP_MS 뒤에 다음 카드
             // (다시 그려도 날아가던 카드는 이어서 난다 → 한 장씩 차례로 날아가는 모양). 말풍선이 있는 사건 앞에서는 카드가 다 놓이기를 기다린다
-            const cardOnly = !step && !hold && !last;
+            // (승부가 드러나는 화면은 ui.waitCards 로 카드가 다 놓인 뒤에)
+            const cardOnly = !step && !hold && !last && !waitsCards(item.events[i]);
             if (flying && !cardOnly) await waitA();
             if (stale()) break;
             const t0 = performance.now();
