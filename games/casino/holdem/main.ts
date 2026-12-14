@@ -274,7 +274,7 @@ const ui: GameUI<HoldemPublic, HoldemPrivate> = {
     const o = p.options;
     if (!(t.myTurn && p.turn === t.mySeat && o)) {
       // 남의 차례 · 연출 중: 안내만 (미리 고르기는 없앴다 — 화면이 바뀌는 순간 잘못 누르게 돼서, 2026-12-13 주인 요청)
-      el.innerHTML = `<p class="msg">${p.turn === null ? (p.phase === 'done' ? '' : '카드를 나누는 중…') : p.turn === t.mySeat ? '진행 중이에요…' : `${esc(t.seatName(p.turn))} 차례…`}</p>`;
+      el.innerHTML = `<p class="msg">${p.turn === null ? (p.phase === 'done' ? '' : '카드를 나누는 중…') : p.turn === t.mySeat ? '진행 중이에요…' : `<span data-nobrand>${esc(t.seatName(p.turn))}</span> 차례…`}</p>`;
       return;
     }
     const dis = t.busy ? 'disabled' : '';
