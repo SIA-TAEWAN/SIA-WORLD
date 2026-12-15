@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -37,12 +38,14 @@ try {
     fs.copyFileSync(path.join(tmp, `knights.${f}`), path.join(dist, to));
     sizes[to] = fs.statSync(path.join(dist, to)).size;
   }
+  // 다운로드 창에 보일 크기: wasm 은 GitHub Pages 가 gzip 으로 보낸다
+  const wire = { wasm: zlib.gzipSync(fs.readFileSync(path.join(tmp, 'knights.wasm'))).length, pck: sizes[`assets/${name}.pck`] };
   const hash = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'src', f))).digest('hex').slice(0, 10);
   const named = (f) => f.replace(/\.(\w+)$/, `-${hash(f)}.$1`);
-  for (const f of ['main.js', 'style.css', 'cover.webp']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(dist, 'assets', named(f)));
+  for (const f of ['main.js', 'download.js', 'style.css', 'cover.webp']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(dist, 'assets', named(f)));
   let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  for (const f of ['main.js', 'style.css', 'cover.webp']) html = html.replaceAll(`./src/${f}`, `./assets/${named(f)}`);
-  html = html.replace('__GAME__', JSON.stringify({ exe: `assets/${name}`, sizes }));
+  for (const f of ['main.js', 'download.js', 'style.css', 'cover.webp']) html = html.replaceAll(`./src/${f}`, `./assets/${named(f)}`);
+  html = html.replace('__GAME__', JSON.stringify({ exe: `assets/${name}`, sizes, wire }));
   fs.writeFileSync(path.join(dist, 'index.html'), html);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

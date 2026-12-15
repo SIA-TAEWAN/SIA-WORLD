@@ -14,6 +14,7 @@
  *    (stale-while-revalidate: 파일을 바꿔 올리면 다음번 열 때부터 새 것)
  *  - 캐시에 넣기는 응답을 기다리게 하지 않고 event.waitUntil 로 (워커가 넣기 전에 꺼지지 않게)
  *  - 배경음 파일(shared/audio/…mp3): 크기가 커서 손대지 않는다 (바로 네트워크, 브라우저 HTTP 캐시만)
+ *  - 엘리멘탈 나이츠의 게임 파일(games/knights 의 .wasm · .pck): 크고, 그 페이지가 따로 보관한다 (칸 'knights-files', games/knights/src/download.js) → 손대지 않는다
  *  - Supabase(REST·Realtime·Edge Function·로그인), GET 이 아닌 요청, 그 밖의 주소: 손대지 않는다 (바로 네트워크)
  *
  * 새 워커는 설치돼도 스스로 넘어가지 않는다 (게임 중에 갑자기 바뀌지 않게).
@@ -90,6 +91,7 @@ self.addEventListener('fetch', (event) => {
 
   // 배경음(shared/audio/): 곡마다 몇 MB 라 캐시에 넣지 않는다 (브라우저가 조금씩 받아 재생한다)
   if (rel.startsWith('shared/audio/')) return;
+  if (/^games\/knights\/.*\.(?:wasm|pck)$/.test(rel)) return;
   if (req.mode === 'navigate') {
     event.respondWith(networkFirst(event, true));
     return;
