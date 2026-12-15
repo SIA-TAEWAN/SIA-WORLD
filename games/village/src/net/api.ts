@@ -10,6 +10,7 @@ import {
   adminBoost, adminMonuments, adminSetState, buyCat, grantMonuments, requestDone, requestSkip, seori, seoriLook, sell, settle, store as storeRule, turn, upgrade, wallDir,
   type CatBuy, type FishResult, type HarvestResult, type SeoriLook, type SeoriResult, type VillageState, type WallDir,
 } from '../game/rules';
+import { runAction } from '../../../../supabase/functions/_shared/village/action.ts';
 import { cleanInbox, localInbox, seenAfter, type LocalPraises, type PraiseInbox } from '../game/praise';
 import { makeShowcase } from '../data/showcase';
 import { worldSupabase } from './world';
@@ -113,7 +114,7 @@ export function cleanSeoriLook(raw: unknown): SeoriLook {
     const x = (v ?? {}) as Record<string, unknown>;
     if (typeof x.id === 'string' && isRes(x.res)) items.push({ id: x.id, res: x.res, n: num0(x.n) });
   }
-  return { block: typeof r.block === 'string' ? r.block : null, chance: num0(r.chance), left: num0(r.left), items };
+  return { block: typeof r.block === 'string' ? r.block : null, chance: num0(r.chance), left: num0(r.left), items, back: r.back === true };
 }
 const isFish = (v: unknown): v is FishId => (FISH_IDS as readonly unknown[]).includes(v);
 /** 서버가 준 낚시 결과 */
@@ -128,6 +129,22 @@ export function cleanFishResult(raw: unknown): FishResult {
 export function cleanSeoriResult(raw: unknown): SeoriResult {
   const r = (raw ?? {}) as Record<string, unknown>;
   return { ok: r.ok === true, res: isRes(r.res) ? r.res : 'rice', n: num0(r.n), fine: num0(r.fine), chance: num0(r.chance) };
+}
+
+/** 마을 일의 동작 (규칙 _shared/village/fun.ts, 인자는 action.ts 의 ACTIONS) */
+export const FUN_ACTIONS = ['guest_pick', 'story_read', 'quarrel_end', 'guard_on', 'trip_go', 'trip_back', 'siege_fight', 'fest_give', 'fest_claim'] as const;
+export type FunAction = (typeof FUN_ACTIONS)[number];
+/** 축제: 이번 달 · 지난달에 모두가 낸 떡 · 이번 달에 낸 사람 수 · 많이 낸 다섯 */
+export interface FestInfo {
+  now: number;
+  old: number;
+  people: number;
+  top: { nick: string; n: number }[];
+}
+export function cleanFest(raw: unknown): FestInfo {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const top = (Array.isArray(r.top) ? r.top : []).map((v) => (v ?? {}) as Record<string, unknown>).map((v) => ({ nick: String(v.nick ?? ''), n: num0(v.n) }));
+  return { now: num0(r.now), old: num0(r.old), people: num0(r.people), top };
 }
 
 export interface VillageApi {
@@ -180,6 +197,10 @@ export interface VillageApi {
   seoriLook(userId: string): Promise<SeoriLook>;
   /** 서리하기 (성공은 서버가 정한다) → 내 새 상태 · 그 마을의 새 모습 · 결과 */
   seori(userId: string, buildingId: string): Promise<{ state: VillageState; visit: Visit; seori: SeoriResult }>;
+  /** 마을 일 (2026-12-15) → 새 상태와 답에 덧붙은 칸 (gain 받은 것 · fest 축제 합계) */
+  fun(name: FunAction, args?: unknown[]): Promise<{ state: VillageState; out: Record<string, unknown> }>;
+  /** 축제 합계 보기 (아무것도 바꾸지 않는다) */
+  festLook(): Promise<FestInfo>;
   /** 받은 칭찬: 최근 20개와 새로 받은 수 (마지막으로 본 뒤) */
   praiseInbox(): Promise<PraiseInbox>;
   /** 받은 칭찬을 다 봤음 (at = 그 목록의 now. 그 뒤에 온 칭찬은 새 것으로 남는다) */
@@ -287,6 +308,11 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
       buildings: s.buildings.filter((b) => b.state !== 'stored').map((b) => ({ id: b.id, type: b.type, level: b.level, x: b.x, y: b.y, state: b.state === 'building' ? 'building' : 'done', accAt: accStart(b), ...(b.dir ? { dir: b.dir } : {}) })),
       residents: s.residents.map((r) => ({ id: r.id, affinity: r.affinity, building: r.building })),
     };
+  };
+  /** 축제를 해 볼 수 있게: 이웃들이 낸 떡에 내가 낸 떡을 더한다 */
+  const festOf = (s: VillageState): FestInfo => {
+    const mine = s.profile.fun.fest.gave;
+    return { now: 560 + mine, old: 700 + s.profile.fun.festOld.gave, people: 3 + (mine > 0 ? 1 : 0), top: [{ nick: '달님', n: 310 }, { nick: '별님', n: 250 }, ...(mine > 0 ? [{ nick: me.name, n: mine }] : [])].sort((a, b) => b.n - a.n) };
   };
   return {
     kind: 'local',
@@ -419,6 +445,22 @@ export function createLocalApi(store: Store, realNow: () => number = () => Date.
       refresh(v, now());
       bot.state = v;
       return { state: r.state, visit: visitOf(id), seori: r.out };
+    },
+    async fun(name, args = []) {
+      const d = open();
+      let r;
+      try {
+        r = runAction(d.state, name, args, now(), { newId: () => `local-${++d.seq}`, me: me.id, seed: Math.floor(Math.random() * 2 ** 32), fest: festOf(d.state) });
+      } catch (e) {
+        if (e instanceof RuleError) throw new ApiError(e.message);
+        throw e;
+      }
+      d.state = r.state;
+      save(d);
+      return { state: cloneState(d.state), out: { ...r.out, fest: festOf(d.state) } };
+    },
+    async festLook() {
+      return festOf(run((s) => settle(s, now())).state);
     },
     async praiseInbox() {
       const d = open();
@@ -618,6 +660,11 @@ export function createSupabaseApi(
       const d = await act('request_done', [slot]);
       return { state: cleanState(d), gift: typeof d.gift === 'string' ? d.gift : null };
     },
+    async fun(name, args = []) {
+      const d = await act(name, args);
+      return { state: cleanState(d), out: d };
+    },
+    festLook: async () => cleanFest((await act('fest_look')).fest),
     requestSkip: async (slot) => cleanState(await act('request_skip', [slot])),
     dailyClaim: async (slot) => cleanState(await act('daily_claim', [slot])),
     async ranking() {

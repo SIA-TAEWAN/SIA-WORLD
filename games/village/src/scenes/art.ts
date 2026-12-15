@@ -54,7 +54,7 @@ export function pickNature(h: number, files: Set<string>): { key: string; size: 
   return null;
 }
 /** 밤에 빛나는 것: 종류 → 모습 몇부터 (등불 · 사당의 돌 등 · 잔치 마당의 초롱 · 정자의 등 · 기와집의 등) */
-export const GLOWS: Partial<Record<BuildingType, number>> = { lantern: 1, shrine: 1, feast: 1, pavilion: 2, jisin: 2, house: 3, hall: 3, mon_twelve_tower: 1, prize_lantern: 1 };
+export const GLOWS: Partial<Record<BuildingType, number>> = { lantern: 1, shrine: 1, feast: 1, pavilion: 2, jisin: 2, house: 3, hall: 3, mon_twelve_tower: 1, prize_lantern: 1, prize_beacon: 1, fest_lantern: 1 };
 
 function box(g: G, x: number, y: number, w: number, h: number, r: number, fill: number, line = LINE) {
   g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, r);
@@ -723,13 +723,15 @@ function statue(g: G, fill: number) {
 
 // 명인의 장터 가판 (163): 그림 파일을 못 불러오면 원두막 모양으로
 DECO.prize_stall = DECO.hut;
+// 마을 일의 장식물 · 덫: 그림 파일을 못 불러왔을 때만
+for (const t of ['prize_gourd', 'prize_drum', 'prize_beacon', 'prize_haetae', 'prize_ginseng', 'prize_shell', 'fest_lantern', 'fest_kite', 'fest_mask', 'fest_arch', 'snare'] as const) DECO[t] = DECO.hut;
 
 const MAIN: Partial<Record<BuildingType, (g: G, look: number) => void>> = {
   hall: drawHall, paddy: drawPaddy, house: drawHouse, lumber: drawLumber, storage: drawStorage, market: drawMarket, quarry: drawQuarry, mill: drawMill, jar: drawJar,
   pavilion: drawPavilion, feast: drawFeast, jisin: drawJisin, shrine: drawShrine,
   orchard: drawOrchard, melon: (g, look) => drawMelon(g, look, false),
   // 특산품 공방 (163): 그림 파일을 못 불러오면 방앗간 모양으로
-  kiln: drawMill, drying: drawMill, brewery: drawMill, potter: drawMill, hangwa: drawMill,
+  kiln: drawMill, drying: drawMill, brewery: drawMill, potter: drawMill, hangwa: drawMill, watchtower: drawMill,
 };
 
 /** 짓는 중인 터: 다진 흙바닥 + 말뚝과 줄 + 쌓아 둔 널빤지와 삽 */

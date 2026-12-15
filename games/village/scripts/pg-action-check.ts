@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RuleError, accStart, cleanState, cleanStats, type VillageState } from '../src/game/rules';
 import { noStats } from '../src/data/monuments';
 import { CONST } from '../src/data/balance';
+import { festMonth, prevMonth } from '../src/game/fun';
 import { isEntry, runAction } from '../../../supabase/functions/_shared/village/action.ts';
 import type { Step } from './pg-expect';
 import { B, ME, NEIGHBORS, NICK } from './pg-ids';
@@ -129,8 +130,16 @@ const loadTarget = async (user: string) => (await svc('select public.village_loa
 const seoriCommit = (user: string, version: number, t: number, state: VillageState, target: string, tv: number, tstate: VillageState) =>
   svc('select public.village_seori_commit($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb) r', [user, version, t, JSON.stringify(state), target, tv, JSON.stringify(tstate)]);
 
+const festInfo = async (t: number) => {
+  const m = festMonth(t);
+  const d = (await svc('select public.village_fest_info($1, $2) r', [m, prevMonth(m)]))[0].r;
+  return { ...d, now: Number(d.now), old: Number(d.old) };
+};
+const festCommit = (user: string, version: number, t: number, state: VillageState, n: number) =>
+  svc('select public.village_fest_commit($1, $2, $3, $4::jsonb, $5, $6) r', [user, version, t, JSON.stringify(state), festMonth(t), n]);
+
 /** Edge Function village-action 과 같은 일: 읽기 → 규칙 → 저장 (conflict 면 다시). between: 첫 읽기와 저장 사이에 끼어드는 일 (시험용) */
-async function act(user: string, op: string, args: unknown[], ids: string[] = [], between?: () => Promise<void>, roll?: number, bite?: number): Promise<{ ok?: any; out?: Row; error?: string; tries?: number }> {
+async function act(user: string, op: string, args: unknown[], ids: string[] = [], between?: () => Promise<void>, roll?: number, bite?: number, seed?: number): Promise<{ ok?: any; out?: Row; error?: string; tries?: number }> {
   const target = (op === 'seori' || op === 'seori_look') && typeof args[0] === 'string' && UUID_RE.test(args[0]) && args[0] !== user ? args[0] : null;
   for (let i = 0; i < 4; i++) {
     let loaded;
@@ -141,6 +150,7 @@ async function act(user: string, op: string, args: unknown[], ids: string[] = []
     }
     const t = loaded.state.now as number;
     const other = target ? await loadTarget(target) : null;
+    const fest = op === 'fest_give' || op === 'fest_claim' ? await festInfo(t) : undefined;
     const q = [...ids];
     let r;
     try {
@@ -151,6 +161,8 @@ async function act(user: string, op: string, args: unknown[], ids: string[] = []
         other: other ? cleanState(other.state) : null,
         roll,
         bite,
+        seed,
+        fest,
       });
     } catch (e) {
       if (e instanceof RuleError) return { error: e.message };
@@ -163,8 +175,10 @@ async function act(user: string, op: string, args: unknown[], ids: string[] = []
         ? await seoriCommit(user, loaded.version, t, r.state, target!, other.version, r.other!)
         : op === 'praise'
         ? await praiseCommit(user, loaded.version, t, r.state, args[0])
+        : op === 'fest_give'
+        ? await festCommit(user, loaded.version, t, r.state, Number(r.out.gave))
         : await commit(user, loaded.version, t, r.state, op, r.spend, isEntry(op, args)))[0].r;
-      return { ok: { ...saved.state, ...r.out, ...(op === 'praise' || op === 'seori' ? { visit: saved.visit } : {}) }, out: r.out, tries: i + 1 };
+      return { ok: { ...saved.state, ...r.out, ...(op === 'praise' || op === 'seori' ? { visit: saved.visit } : {}), ...(fest ? { fest: await festInfo(t) } : {}) }, out: r.out, tries: i + 1 };
     } catch (e) {
       const m = (e as Error).message;
       if (m === 'conflict') continue;
@@ -184,6 +198,7 @@ const versionOf = async (u: string) => Number((await db.query('select version fr
     '_village_keep(timestamp with time zone,bigint)', '_village_kst_day(timestamp with time zone)', '_village_monument_defs()', '_village_ms(timestamp with time zone)', '_village_now()',
     '_village_praise_per_day()', '_village_residents()', '_village_visit_json(uuid,uuid,timestamp with time zone)',
     'village_commit(uuid,bigint,bigint,jsonb,text,integer,text,boolean)', 'village_load(uuid,text)', 'village_praise_commit(uuid,bigint,bigint,jsonb,uuid,integer)',
+    'village_fest_info(integer,integer)', 'village_fest_commit(uuid,bigint,bigint,jsonb,integer,integer)',
     'village_load_target(uuid)', 'village_seori_commit(uuid,bigint,bigint,jsonb,uuid,bigint,jsonb)',
     'village_praise_inbox()', 'village_praise_seen(double precision)', 'village_visit(uuid)',
   ];
@@ -196,6 +211,7 @@ const versionOf = async (u: string) => Number((await db.query('select version fr
 const u0 = await signUp('vil0');
 await setNow(Date.UTC(2026, 10, 30, 3));
 for (const f of ['village_load(auth.uid(), null)', "village_commit(auth.uid(), 0, 0, '{}'::jsonb, 'state', 0, null, false)", "village_praise_commit(auth.uid(), 0, 0, '{}'::jsonb, auth.uid(), 2)",
+  'village_fest_info(202612, 202611)', "village_fest_commit(auth.uid(), 0, 0, '{}'::jsonb, 202612, 10)",
   'village_load_target(auth.uid())', "village_seori_commit(auth.uid(), 0, 0, '{}'::jsonb, auth.uid(), 0, '{}'::jsonb)"]) {
   ok(/permission denied/.test((await call(u0, `select public.${f} r`, [])).error ?? ''), `로그인한 사용자는 ${f} 직접 못 부름`);
   let err = '';
@@ -310,9 +326,10 @@ const toExp = new Map([...toSrv].map(([e, s]) => [s, e]));
 const norm = (raw: unknown): VillageState => {
   const s = cleanState(raw);
   const ex = (x: string) => toExp.get(x) ?? x;
-  return { ...s, profile: { ...s.profile, praisedDay: 0, praised: s.profile.praised.map(ex), seoriDone: s.profile.seoriDone.map(ex), news: s.profile.news.map((x) => ({ ...x, who: ex(x.who) })) } };
+  return { ...s, profile: { ...s.profile, praisedDay: 0, praised: s.profile.praised.map(ex), seoriDone: s.profile.seoriDone.map(ex), news: s.profile.news.map((x) => ({ ...x, who: ex(x.who) })), fun: { ...s.profile.fun, grudges: s.profile.fun.grudges.map((x) => ({ ...x, who: ex(x.who) })) } } };
 };
-const normExp = (s: VillageState): VillageState => ({ ...s, profile: { ...s.profile, praisedDay: 0 } });
+// (만난 손님 · 보물 · 이야기는 모음이라 읽을 때 정해진 차례로 놓인다 → 기대값도 같은 차례로)
+const normExp = (s: VillageState): VillageState => ({ ...s, profile: { ...s.profile, praisedDay: 0, fun: cleanState(s).profile.fun } });
 /** 답의 덧붙인 칸 (visit 은 따로 본다) */
 const outOf = (r: Row): Row => {
   const o: Row = {};
@@ -325,6 +342,7 @@ const outOf = (r: Row): Row => {
   if ('seori' in r) o.seori = r.seori;
   if ('cast' in r) o.cast = r.cast;
   if ('fish' in r) o.fish = r.fish;
+  for (const k of ['gain', 'gave', 'fest', 'at', 'until']) if (k in r) o[k] = r[k];
   return o;
 };
 const extraKeys = (r: Row) => Object.keys(r).filter((k) => !['now', 'admin', 'sia', 'catOwned', 'nickname', 'profile', 'buildings', 'residents', 'requests', 'daily', 'monuments', 'visit'].includes(k)).sort();
@@ -382,7 +400,7 @@ for (const step of steps) {
   const exp = step.out!;
   if (step.spend) expSpends[w].push(step.spend.ref);
   const args = ['praise', 'seori', 'seori_look'].includes(step.op) ? step.args.map((x, i) => (i === 0 && typeof x === 'string' ? toSrv.get(x) ?? x : x)) : step.args;
-  const r = await act(u, step.op, args, step.ids ?? [], undefined, step.roll, step.bite);
+  const r = await act(u, step.op, args, step.ids ?? [], undefined, step.roll, step.bite, step.seed);
   const tag = label();
   if ('error' in exp) {
     ok(r.error === exp.error, `${tag} → '${exp.error}' (서버 ${r.error ?? '성공'})`);
@@ -476,6 +494,18 @@ for (const w of ['a', 'm', 'r'] as const) {
     });
     ok(bad.length === 0 && (vis.ok?.buildings ?? []).length > 0, `구경 화면의 accAt = accStart (${bad.length}개 다름)`);
   }
+}
+// ---------- 마을 축제: 낡은 version 이면 떡 합계도 그대로 ----------
+{
+  const l = await load(users.a);
+  const before = await festInfo(l.state.now);
+  let err = '';
+  try {
+    await festCommit(users.a, l.version - 1, l.state.now, cleanState(l.state), 10);
+  } catch (e) {
+    err = (e as Error).message;
+  }
+  ok(err === 'conflict' && same(await festInfo(l.state.now), before), `낡은 version 의 떡 내기는 conflict · 합계 그대로 (${err || '저장됨'})`);
 }
 console.log('단계 종류:', JSON.stringify(kinds));
 console.log(`\n${n}단계 대조 · 확인 ${checks}개 · ${fails ? `실패 ${fails}개` : '모두 통과'}`);

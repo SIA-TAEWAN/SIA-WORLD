@@ -333,3 +333,69 @@ img.tico, .visit-top img.tico, .goal img.tico { width: 22px; height: 22px; displ
 @keyframes bob { 50% { transform: translateY(-4px); } }
 @keyframes bite { 0%, 100% { transform: translate(0, 6px) rotate(-8deg); } 50% { transform: translate(0, 10px) rotate(8deg); } }
 @keyframes ripple { from { transform: scale(0.5); opacity: 0.8; } to { transform: scale(2); opacity: 0; } }
+
+/* ---------- 마을 일 (2026-12-15): 손님 · 지키기 · 탐험 · 이야기 · 축제 · 요괴 습격 ---------- */
+.ev-tabs button { position: relative; }
+.ev-tabs .dot { position: absolute; right: -3px; top: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--pink); color: var(--white); border: var(--line-thin) solid var(--outline); font-style: normal; font-size: 12px; line-height: 14px; }
+.ev-who { flex: none; width: 108px; height: 108px; object-fit: contain; }
+.ev-guest { display: flex; align-items: center; gap: 8px; }
+.ev-say { position: relative; flex: 1; min-width: 0; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 8px 10px; }
+.ev-say b, .ev-raid b, .ev-trip b, .ev-fest > b, .ev-quarrel > b { font-weight: normal; font-size: 17px; }
+.ev-say p { margin: 2px 0 4px; line-height: 1.4; }
+.ev-picks { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.ev-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 8px; }
+.ev-pick b { font-weight: normal; font-size: 17px; }
+.ev-pick .costs, .ev-pick .soft { font-size: 14px; }
+.ev-pick .to { font-style: normal; margin: 0 4px; color: var(--ink-soft); }
+.ev-picks > .small { align-self: center; }
+.ev-picks.three { flex-direction: row; margin-bottom: 0; }
+.ev-picks.three .btn { flex: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 2px; word-break: keep-all; }
+.ev-picks.three small { font-size: 13px; }
+/* 노란 버튼 위의 값: 주황 글자는 읽히지 않는다 */
+.btn.primary .cost:not(.lack) { color: var(--ink); }
+.dex-row.g8 { grid-template-columns: repeat(8, 1fr); }
+.ev-dex { width: 34px; height: 34px; object-fit: contain; }
+.ev-dex.shut { filter: brightness(0); opacity: 0.28; }
+.ev-raid, .ev-trip, .ev-fest, .ev-quarrel { display: flex; flex-direction: column; gap: 8px; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 10px; margin-bottom: 8px; }
+.ev-raid b small { font-size: 15px; color: var(--ink-soft); }
+.ev-trip { align-items: center; text-align: center; }
+.ev-trip .exp, .ev-fest .exp { width: 100%; }
+.ev-crew { display: flex; justify-content: center; gap: 8px; margin: 4px 0; }
+.ev-places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.ev-place { cursor: pointer; background: var(--white); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 6px 2px; display: flex; flex-direction: column; align-items: center; }
+.ev-place b { font-weight: normal; font-size: 16px; }
+.ev-place small { font-size: 13px; color: var(--ink-soft); }
+.ev-place.sel { background: var(--primary); box-shadow: 0 3px 0 var(--outline); }
+.ev-place.sel small { color: var(--ink); }
+.ev-place:disabled { opacity: 0.55; cursor: default; }
+.ev-pickers { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-pickers button { cursor: pointer; width: 56px; background: none; border: var(--line-thin) solid transparent; border-radius: var(--radius-item); padding: 3px 0; display: flex; flex-direction: column; align-items: center; }
+.ev-pickers small { font-size: 13px; white-space: nowrap; }
+.ev-pickers button.sel { background: var(--primary); border-color: var(--outline); }
+.ev-pickers.raid { flex-wrap: nowrap; overflow-x: auto; margin: 0 -2px 8px; padding: 2px; }
+.ev-pickers.raid button { flex: none; opacity: 0.6; }
+.ev-pickers.raid button.on, .ev-pickers.raid button.sel { opacity: 1; }
+.ev-pickers.raid button.on:not(.sel) { background: var(--panel-strong); border-color: var(--outline); }
+.ev-go { display: flex; margin: 10px 0; }
+.ev-go .btn { flex: 1; font-size: 16px; }
+.ev-line { display: flex; align-items: center; gap: 8px; }
+.ev-line.r { justify-content: flex-end; }
+.ev-line p { margin: 0; background: var(--panel-strong); border: var(--line-thin) solid var(--outline); border-radius: var(--radius-item); padding: 5px 10px; }
+.ev-goals { display: flex; justify-content: space-between; gap: 6px; }
+.ev-goals span { font-size: 14px; }
+.ev-goals > span { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--track); border-radius: var(--radius-item); padding: 5px 2px; }
+.ev-goals > span.got { background: var(--panel-strong); }
+.ev-goals b { font-weight: normal; }
+.ev-give { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ev-give .cost.big { min-width: 64px; justify-content: center; font-size: 22px; color: var(--ink); }
+.ev-fest .actions { display: flex; gap: 8px; }
+.ev-fest .actions .btn { flex: 1; padding-left: 4px; padding-right: 4px; font-size: 16px; }
+.ev-dialog p { text-align: center; }
+.ev-story { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ev-story p { font-size: 17px; }
+.ev-gain { justify-content: center; margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-gain .cost { font-size: 19px; }
+.ev-new { margin-top: 8px !important; }
+.ev-tre { display: block; width: 72px; height: 72px; margin: 0 auto 2px; object-fit: contain; }
+.ev-steps { display: flex; flex-direction: row; gap: 6px; }
+.exp.hall { display: block; }

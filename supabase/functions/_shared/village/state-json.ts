@@ -5,6 +5,7 @@
  */
 import { CONST, FISH_IDS, GRID_MAX, LAND_SIZES, RES_IDS, SPECIALTIES, isFishId, kstDay, type ResId, type Resources } from './balance.ts';
 import { isBuildingType, isRecipe } from './buildings.ts';
+import { cleanFun } from './fun-data.ts';
 import { MONUMENTS, STAT_IDS, noStats, type GameStats } from './monuments.ts';
 import { RESIDENTS, TASKS, isFruitId, isResidentId, type ResidentId, type TaskKind } from './residents.ts';
 import { dirMax, wallDir, type Ask, type Building, type BuildingState, type DailyTask, type FishCast, type News, type Resident, type VillageState, type WallDir } from './rules.ts';
@@ -98,6 +99,7 @@ export function cleanState(raw: unknown): VillageState {
       seoriWins: int(p.seoriWins, 0, 1e9, 0), raidDay: int(p.raidDay, -1e6, 1e6, 0), raidN: int(p.raidN, 0, 1e6, 0), news,
       fishN: int(p.fishN, 0, 1000, CONST.fish_energy), fishAt: int(p.fishAt, 0, 1e15, 0), fishDex: FISH_IDS.filter((id) => dex.includes(id)), fishCast,
       specDex: SPECIALTIES.filter((id) => Array.isArray(p.specDex) && p.specDex.includes(id)),
+      fun: cleanFun(p.fun),
     },
     buildings,
     sia: int(r.sia, 0, 1e12, 0),

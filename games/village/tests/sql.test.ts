@@ -15,7 +15,7 @@ import { CAT_LAND_STAGE, CAT_PRICE, RESIDENTS } from '../src/data/residents';
  *   · 권한 (security definer · revoke / grant · RLS)
  * 를 본다. 뒤 마이그레이션이 같은 함수를 다시 정의하면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
-export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql', '165_village_review.sql', '20261207032041_village_monuments_more.sql', '20261209055327_village_monument_card2.sql'];
+export const FILES = ['047_village.sql', '049_village_buildings.sql', '050_village_coin.sql', '051_village_residents.sql', '052_village_ranking.sql', '053_village_monuments.sql', '054_village_tune.sql', '059_village_review.sql', '062_village_admin.sql', '063_village_admin_free.sql', '064_village_admin_visit.sql', '077_cat_village.sql', '081_village_monuments2.sql', '091_village_praise_inbox.sql', '099_village_new_games.sql', '101_overlap_village_fix.sql', '131_village_wall_dir.sql', '138_village_action.sql', '148_village_drop_old_rpcs.sql', '163_village_update.sql', '165_village_review.sql', '20261207032041_village_monuments_more.sql', '20261209055327_village_monument_card2.sql', '20261215093652_village_fun.sql'];
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 /** 101 은 돌격대 · 열두길 함수도 함께 다시 정의한다 — 마을 부분(3.)만 읽는다 */
 const MARK_101 = '-- ---------- 3. 시아마을';
@@ -49,7 +49,7 @@ const rows = (name: string) =>
 /** 화면(로그인한 사람)이 부르는 함수 */
 const OPEN = ['village_praise_inbox', 'village_praise_seen', 'village_visit'];
 /** Edge Function village-action(service_role)만 부르는 함수 */
-const SERVICE = ['village_commit', 'village_load', 'village_load_target', 'village_praise_commit', 'village_seori_commit'];
+const SERVICE = ['village_commit', 'village_fest_commit', 'village_fest_info', 'village_load', 'village_load_target', 'village_praise_commit', 'village_seori_commit'];
 /** 138 ~ 147 의 화면이 부르던 칭찬 RPC — 148 이 거절만 하는 껍데기로 바꿨고 165 가 지웠다 */
 const STUB = ['village_praise'];
 /** 안에서만 쓰는 함수 */

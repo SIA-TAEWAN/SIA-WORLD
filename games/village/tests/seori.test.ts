@@ -82,14 +82,14 @@ describe('서리 (163)', () => {
     expect(seoriTake(v, v.buildings[0], T)).toBeNull();
   });
 
-  it('성공 확률: 70%, 허수아비 −15%p, 멍뭉이의 집 −20%p, 최소 30%', () => {
+  it('성공 확률: 70%, 허수아비 −15%p, 멍뭉이의 집 −20%p, 덫 −10%p, 최소 20%', () => {
     const { v } = victim();
     expect(seoriChance(v)).toBe(70);
     put(v, 'scarecrow', 1, 9, T);
     expect(seoriChance(v)).toBe(55);
     put(v, 'gift_dog', 2, 9, T);
     expect(seoriChance(v)).toBe(35);
-    expect(SEORI_GUARDS).toEqual({ scarecrow: 15, gift_dog: 20 });
+    expect(SEORI_GUARDS).toEqual({ scarecrow: 15, gift_dog: 20, snare: 10 });
     // 보관함에 넣은 것은 지키지 않는다
     for (const b of v.buildings.filter((x) => x.type === 'scarecrow')) b.state = 'stored';
     expect(seoriChance(v)).toBe(50);
@@ -97,8 +97,10 @@ describe('서리 (163)', () => {
     for (let i = 0; i < 3; i++) w.buildings.push({ ...w.buildings[0], id: `g${i}`, type: 'gift_dog' });
     put(w, 'scarecrow', 1, 9, T);
     expect(seoriChance(w)).toBe(35);
-    // 최소 30% (지키는 것이 더 늘어도)
-    expect(CONST.seori_min_pct).toBe(30);
+    put(w, 'snare', 3, 9, T);
+    expect(seoriChance(w)).toBe(25);
+    // 최소 20% (지키는 것이 더 늘어도)
+    expect(CONST.seori_min_pct).toBe(20);
   });
 
   it('성공: 내 창고에 들어오고 주인 건물에서 그만큼 빠진다 (익은 채로) · 성공 누적 · 주인 소식', () => {

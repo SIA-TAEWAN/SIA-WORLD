@@ -10,7 +10,7 @@ import {
 } from '../game/rules';
 import { makeShowcase } from '../data/showcase';
 import { goalHint } from '../game/goal-hint';
-import { ApiError, LOCAL_MODE, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
+import { ApiError, LOCAL_MODE, cleanFest, type FunAction, type RankRow, type Ranking, type VillageApi, type Visit } from '../net/api';
 import { worldGameOpen, worldHome, zodiacFace, zodiacFull, zodiacSide } from '../net/world';
 import { PRAISE_LIST_MAX, agoText, praiseNotice, type PraiseInbox } from '../game/praise';
 import { VillageScene, type SceneData, type SceneHooks } from '../scenes/VillageScene';
@@ -21,7 +21,9 @@ import { duration, esc, num, screen, sfx, sound, stage, toast } from './app';
 import { DPR } from './dpr';
 import { MATGO, css } from '../theme';
 import { artUrl, fishIcon, icon, menuIcon, specialsIcon, titleIcon } from './icons';
-import { bonusOf, claimable, requestsPanel, residentsPanel, workersBox } from './people';
+import { bonusOf, claimable, face, requestsPanel, residentsPanel, workersBox } from './people';
+import { eventsPanel, eventsTodo, festMax, gainHtml, gainText, raidEndHtml, storyHtml, type EventTab, type EventsView } from './events';
+import { FUN, GUEST, HEROES, QUARRELS, ROLE_NAME, STORIES, autoPosts, cleanGain, postOk, siegeCrewMax, siegeNext, siegeReady, siegeSetup, siegeSides, tripLost, type Gain, type Post, type SiegeResult } from '../game/fun';
 import { fixStaleTouches } from '../../../../shared/phaser-touch.js';
 import { guardGl } from '../../../../shared/gl-guard.js';
 
@@ -29,12 +31,31 @@ import { guardGl } from '../../../../shared/gl-guard.js';
 const GUIDE = 'rat';
 
 /** 서버가 거절한 까닭 → 화면 문구 */
-function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish'): string {
+function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish' | 'fun'): string {
   if (!(e instanceof ApiError)) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요';
   // 같은 낱말이라도 서리 · 낚시에서는 다르게 (163 검토)
   if (ctx === 'seori' && e.message === 'self') return '내 마을은 서리할 수 없어요';
   if (ctx === 'fish' && e.message === 'storage full') return '물고기 칸이 가득해요. 장터에 팔거나 부탁 · 잔치에 써 주세요';
+  if (ctx === 'fun' && e.message === 'not done') return '아직 받을 보상이 없어요';
+  if (ctx === 'fun' && e.message === 'storage full') return '창고가 가득해서 받을 수 없어요';
+  if (ctx === 'fun' && e.message === 'locked') return '마을 레벨이 더 올라야 해요';
   const map: Record<string, string> = {
+    // 마을 일 (2026-12-15)
+    'no guest': '손님이 이미 떠났어요',
+    'no work now': '지금은 짓는 일이 없어요',
+    'no story': '아직 들을 수 없는 이야기예요',
+    'no quarrel': '다툼이 이미 풀렸어요',
+    'no dog': '멍뭉이가 이사 와야 해요',
+    'on guard': '멍뭉이가 이미 지키고 있어요',
+    'on trip': '벌써 탐험을 떠났어요',
+    'no place': '갈 수 없는 곳이에요',
+    'bad crew': '함께할 주민을 다시 골라 주세요',
+    'no trip': '탐험 간 주민이 없어요',
+    'not back': '아직 돌아오지 않았어요',
+    'bad stage': '아직 막을 수 없는 단계예요',
+    'bad post': '주민을 세울 수 없는 자리가 있어요',
+    'fest limit': `떡은 하루에 ${FUN.fest_day_cap}개까지 낼 수 있어요`,
+    'fest min': `떡을 ${FUN.fest_min}개 이상 낸 마을만 받을 수 있어요`,
     'not enough': '자원이 모자라요',
     'no slot': `한 번에 ${slots(s)}개까지만 지을 수 있어요`,
     occupied: '다른 건물과 겹쳐요',
@@ -77,7 +98,7 @@ function reason(e: unknown, s: VillageState, ctx?: 'seori' | 'fish'): string {
     // 163 서리
     'already raided': '오늘은 이 마을에서 이미 서리했어요',
     'seori limit': `서리는 하루에 ${CONST.seori_per_day}번까지 할 수 있어요`,
-    'need coin': `엽전이 ${CONST.seori_need_coin}닢은 있어야 서리할 수 있어요 (들키면 물어줘야 해요)`,
+    'need coin': `엽전이 모자라요. 들키면 물어줄 만큼(${CONST.seori_need_coin}닢, 덫이 있는 마을은 ${CONST.seori_fine + FUN.snare_fine}닢)은 있어야 서리할 수 있어요`,
     'too small': `마을 레벨 ${CONST.seori_victim_level} 미만인 마을은 서리할 수 없어요`,
     'raided enough': '이 마을은 오늘 서리를 많이 당했어요. 내일 와요',
     'nothing to take': '가져갈 것이 없어요',
@@ -119,7 +140,7 @@ declare global {
 }
 
 type Tab = 'main' | 'deco' | 'special' | 'stored';
-type Sheet = { kind: 'build'; tab: Tab } | { kind: 'building'; id: string } | { kind: 'residents' } | { kind: 'requests' } | { kind: 'ranking'; praise?: boolean; news?: boolean } | { kind: 'monuments' } | null;
+type Sheet = { kind: 'build'; tab: Tab } | { kind: 'building'; id: string } | { kind: 'residents' } | { kind: 'requests' } | { kind: 'ranking'; praise?: boolean; news?: boolean } | { kind: 'monuments' } | { kind: 'events'; tab: EventTab } | null;
 
 export function showVillage(api: VillageApi, user: { id: string; name: string }, first: VillageState) {
   let state = first;
@@ -152,11 +173,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       <p id="placetx"></p>
       <div class="actions"><button class="btn" id="placeno">취소</button><button class="btn primary" id="placeok">여기에 놓기 ✔</button></div>
     </div>
+    <div class="visit-top hidden" id="raidtop"></div>
+    <div class="place-bar hidden" id="raidbar"></div>
     <button class="icon-btn sound" id="sound" aria-label="소리 설정"></button>
     <nav class="menu" id="menu">
       <button data-m="build"><em>${menuIcon('build', '🔨')}</em>짓기</button>
       <button data-m="residents"><em>${menuIcon('residents', '🐭')}</em>주민</button>
       <button data-m="requests"><em>${menuIcon('requests', '📜')}</em>부탁<i class="dot hidden" id="reqdot"></i></button>
+      <button data-m="events"><em>${menuIcon('events', '🏮')}</em>마을 일<i class="dot hidden" id="evdot"></i></button>
       <button data-m="monuments"><em>${menuIcon('monuments', '🏯')}</em>기념물</button>
       <button data-m="ranking"><em>${menuIcon('ranking', '🏆')}</em>랭킹<i class="dot hidden" id="praisedot"></i></button>
     </nav>
@@ -210,6 +234,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   /** 잔치의 남은 시간 */
   function tickHud() {
+    const n = Object.values(eventsTodo(state, api.now())).reduce((a, b) => a + b, 0);
+    $('#evdot').textContent = String(n);
+    $('#evdot').classList.toggle('hidden', n === 0);
     const el = root.querySelector('#feasttx');
     if (!el) return;
     const left = state.profile.feastUntil - api.now();
@@ -263,7 +290,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
    * 서버가 거절한 것(ApiError)이 아닌 실패(통신 오류 · 20초 시간 초과)는 서버에서는 됐을 수도 있으므로, 곧바로 다시 읽기를 줄에 넣어 서버 상태로 맞춘다.
    * 규칙 거절('not enough' · 'no request' …)도 대개 화면이 옛 상태라는 뜻이라 (다른 기기에서 한 일) 다시 읽는다 — 구경 중에는 내 마을을 읽지 않는다
    */
-  function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true, ctx?: 'seori' | 'fish'): Promise<boolean> {
+  function act<T>(job: () => Promise<T>, done?: (out: T) => void, quiet = false, resync = true, ctx?: 'seori' | 'fish' | 'fun'): Promise<boolean> {
     const run = queue.then(async () => {
       try {
         const out = await job();
@@ -310,6 +337,12 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         if (!visiting) scene?.cheer(r.id);
       }
     }
+    // 마을 일: 새 손님 · 다툼
+    const g = next.profile.fun.guest;
+    const q = next.profile.fun.quarrel;
+    const with2 = (id: ResidentId, a: string, b: string) => RESIDENT[id].nick + josa(RESIDENT[id].nick, a, b);
+    if (g && g.id !== prev.profile.fun.guest?.id && !visiting) toast(`${GUEST[g.id].name}${josa(GUEST[g.id].name, '이', '가')} 마을에 찾아왔어요! [마을 일] → 손님`, 3200);
+    else if (q && !prev.profile.fun.quarrel && !visiting) toast(`💢 ${with2(q.a, '과', '와')} ${with2(q.b, '이', '가')} ${QUARRELS[q.k].why} 다퉈요`, 3200);
     const fresh = next.monuments.filter((m) => !prev.monuments.includes(m));
     if (fresh.length) {
       toast(`새 기념물: ${fresh.map((m) => BUILDING[m].name).join(' · ')} — 보관함에 들어왔어요 🏯`, 3500);
@@ -446,7 +479,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     const rows = p.news
       .map((x) => `<div class="r-row pr-row ${x.t > seen ? 'me' : ''}"><em class="r-pl">${x.kind === 'took' ? '🧺' : '🪙'}</em>
         <div class="p-tx"><span>${newsText(x)}${x.t > seen ? ' <i class="tag">새 소식</i>' : ''}</span><span class="soft">${agoText(x.t, now)}</span></div>
-        ${x.who && x.who !== user.id ? `<button class="btn small" data-visit="${esc(x.who)}">되갚아 주기</button>` : ''}</div>`)
+        ${x.who && x.who !== user.id ? `<button class="btn small" data-visit="${esc(x.who)}">${p.fun.grudges.some((g) => g.who === x.who && g.until > now) ? '되갚아 주기' : '구경'}</button>` : ''}</div>`)
       .join('');
     return `<p class="soft note">서리 성공 <b>${num(p.seoriWins)}번</b>${title ? ` · 칭호 ${seoriBadge(p.seoriWins)}<b>${title}</b>` : ''} · 다른 마을을 구경할 때 건물 위의 [서리]를 눌러요 (하루 ${CONST.seori_per_day}번). 자주 거두면 서리당할 것이 줄어요</p>
       <div class="b-list">${rows || '<p class="soft empty">아직 소식이 없어요</p>'}</div>`;
@@ -623,12 +656,14 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     if (!v) return;
     $('#visittop').innerHTML = `<img src="${zodiacFace(GUIDE)}" alt="" /><span class="g-tx"><small>${esc(v.nickname)} 님의 마을을 구경하는 중</small><b>${esc(villageName(v.name, v.nickname))}</b></span>
       <span class="g-side"><i class="g-n">레벨 ${v.level}</i><i class="g-n">🏵 ${num(v.prosperity)}</i>${seoriTitle(v.seoriWins) ? `<i class="g-n">${seoriBadge(v.seoriWins)} ${seoriTitle(v.seoriWins)}</i>` : ''}${isAngler(v.fishDex) ? `<i class="g-n">${titleIcon('angler', '🎣')} ${ANGLER_TITLE}</i>` : ''}${isMaster(v.specDex) ? `<i class="g-n">${titleIcon('master', '🏺')} ${MASTER_TITLE}</i>` : ''}${
-        !v.mine && look ? `<i class="g-n">${look.block ? SEORI_SHORT[look.block] ?? '서리 못 함' : `서리 ${look.chance}% · ${look.left}번 남음`}</i>` : ''}</span>`;
+        !v.mine && look ? `<i class="g-n">${look.block ? SEORI_SHORT[look.block] ?? '서리 못 함' : `${look.back ? '😤 되갚기' : '서리'} ${look.chance}%${look.back ? '' : ` · ${look.left}번 남음`}`}</i>` : ''}</span>`;
     const bt = $<HTMLButtonElement>('#visitpraise');
     bt.disabled = v.mine || v.praised || v.praiseLeft <= 0;
     bt.textContent = v.mine ? '내 마을이에요' : v.praised ? '오늘 칭찬했어요 👏' : v.praiseLeft <= 0 ? '오늘 칭찬을 다 했어요' : `👏 칭찬하기 (${v.praiseLeft}번 남음)`;
   }
   function showVisit(v: Visit) {
+    // 불러오는 사이에 요괴 습격을 열었으면 구경은 그만둔다
+    if (scene?.raid) return;
     openSheet(null);
     if (scene?.placing) stopPlacing();
     const other = visiting?.userId !== v.userId;
@@ -654,7 +689,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     };
     void act(job, (v) => {
       showVisit(v);
-      then?.();
+      if (visiting) then?.();
     });
   }
   function endVisit() {
@@ -697,8 +732,9 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
    * 이미 줄에 선 다시 읽기가 있으면 그것을 같이 기다린다 (통신이 멈춘 동안 2초마다 다시 읽기가 쌓이지 않게)
    */
   let reloading: Promise<boolean> | null = null;
-  const reload = (quiet = true) =>
-    reloading ??
+  const reload = (quiet = true): Promise<boolean> =>
+    // 습격 싸움을 보는 동안은 읽지 않는다 (끝나면 그때의 새 상태를 넣는다)
+    raidBusy || scene?.raid?.fighting ? Promise.resolve(true) : reloading ??
     (reloading = act(() => api.load(false), apply, quiet, false).finally(() => {
       reloading = null;
     }));
@@ -888,6 +924,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       : sheet.kind === 'requests' ? requestsPanel(state)
       : sheet.kind === 'ranking' ? rankingPanel(sheet.praise === true, sheet.news === true)
       : sheet.kind === 'monuments' ? monumentsPanel()
+      : sheet.kind === 'events' ? eventsPanel(state, sheet.tab, api.now(), ev)
       : buildingPanel(state.buildings.find((b) => b.id === (sheet as { id: string }).id)!);
     sheetEl.scrollTop = top;
     markBusy();
@@ -910,6 +947,11 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     : d.buycat !== undefined ? 'buycat'
     : d.feast !== undefined ? 'feast'
     : d.fish ? 'fish'
+    : d.guest ? 'guest'
+    : d.guard !== undefined ? 'guard'
+    : d.tripgo !== undefined || d.tripback !== undefined ? 'trip'
+    : d.quarrel ? 'quarrel'
+    : d.festgive !== undefined || d.festclaim ? 'fest'
     : null;
   function markBusy() {
     if (busy.size === 0) return;
@@ -919,13 +961,13 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     }
   }
   /** 판의 버튼 하나로 서버 일을 한다: 답이 올 때까지 그 버튼(같은 일의 버튼)을 막는다 */
-  function sheetAct<T>(bt: HTMLButtonElement, job: () => Promise<T>, done: (out: T) => void): void {
+  function sheetAct<T>(bt: HTMLButtonElement, job: () => Promise<T>, done: (out: T) => void, ctx?: 'fun'): void {
     const key = busyKey(bt.dataset) ?? `btn:${Math.random()}`;
     if (busy.has(key)) return;
     busy.add(key);
     bt.disabled = true;
     markBusy();
-    void act(job, done).finally(() => {
+    void act(job, done, false, true, ctx).finally(() => {
       busy.delete(key);
       paintSheet();
     });
@@ -1093,9 +1135,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       watch.disconnect();
       stop();
       fishing = false;
-      const lv = levelWait;
-      levelWait = null;
-      if (lv) levelUp(lv.from, lv.to);
+      flushLevel();
     };
     const watch = new MutationObserver(() => {
       if (!dim.isConnected) end();
@@ -1384,6 +1424,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
       }
       return;
     }
+    if (sheet?.kind === 'events') return tickEvents();
     if (sheet?.kind !== 'building') return;
     const b = state.buildings.find((v) => v.id === (sheet as { id: string }).id);
     if (!b) return;
@@ -1598,8 +1639,279 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     } else if (d.soon !== undefined) {
       sfx('click');
       toast('준비 중이에요');
-    }
+    } else eventClick(bt, d);
   });
+
+  // ───────────────────────── 마을 일 (2026-12-15: 손님 · 지키기 · 탐험 · 이야기 · 축제) ─────────────────────────
+
+  const ev: EventsView = { tripTo: 'hill', crew: [], fest: null, festFailed: false, festN: 10 };
+  function openEvents(tab?: EventTab) {
+    const todo = eventsTodo(state, api.now());
+    // 기다리는 일이 있는 탭부터
+    const t = tab ?? (['guest', 'trip', 'story'] as const).find((k) => todo[k] > 0) ?? 'guard';
+    openSheet({ kind: 'events', tab: t });
+    if (t !== 'fest' || state.profile.level < FUN.fest_level) return;
+    ev.festFailed = false;
+    void api.festLook().then((f) => void (ev.fest = f), () => void (ev.festFailed = !ev.fest)).then(() => {
+      if (sheet?.kind === 'events') paintSheet();
+    });
+  }
+  /** 흐르는 시간 (손님이 떠나거나 탐험이 끝나면 다시 읽어 판을 그린다) */
+  function tickEvents() {
+    const f = state.profile.fun;
+    const now = api.now();
+    let over = false;
+    for (const [key, until, tail] of [['guestleft', f.guest?.until ?? 0, ''], ['guestnext', f.guestNext, ''], ['guard', f.guardUntil, ''], ['trip', f.trip?.until ?? 0, ' 남았어요']] as const) {
+      const el = sheetEl.querySelector(`[data-live="${key}"]`);
+      if (!el) continue;
+      if (until > now) el.textContent = duration((until - now) / 1000) + tail;
+      else over = true;
+    }
+    const fill = sheetEl.querySelector<HTMLElement>('[data-live="tripbar"]');
+    if (fill && f.trip) fill.style.width = `${Math.min(100, ((now - f.trip.from) / Math.max(1, f.trip.until - f.trip.from)) * 100)}%`;
+    if (!over || Date.now() - askedAt < 3000) return;
+    askedAt = Date.now();
+    void reload();
+  }
+  /** 마을 일 하나를 보내고, 받은 것을 알린다 */
+  function funAct(bt: HTMLButtonElement, name: FunAction, args: unknown[], done: (g: Gain, out: Record<string, unknown>) => void) {
+    sheetAct(bt, () => api.fun(name, args), (r) => {
+      if (r.out.fest) ev.fest = cleanFest(r.out.fest);
+      holdLevel = true;
+      apply(r.state);
+      done(cleanGain(r.out.gain), r.out);
+      holdLevel = false;
+      flushLevel();
+    }, 'fun');
+  }
+  /** 글 창 하나 (손님의 인사 · 이야기 · 탐험 결과 · 습격 결과). 바깥을 누르면 첫 버튼 */
+  function tell(title: string, html: string, buttons: [string, (() => void) | null][] = [['좋아요', null]]) {
+    stage.querySelector('.dim')?.remove();
+    const dim = document.createElement('div');
+    dim.className = 'dim';
+    dim.innerHTML = `<div class="dialog ev-dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${html}
+      <div class="actions">${buttons.map(([label], i) => `<button class="btn ${i === buttons.length - 1 ? 'primary' : ''}" data-i="${i}">${esc(label)}</button>`).join('')}</div></div>`;
+    dim.addEventListener('click', (e) => {
+      const el = e.target as HTMLElement;
+      const b = el.closest<HTMLButtonElement>('[data-i]');
+      if (!b && el !== dim) return;
+      sfx('click');
+      dim.remove();
+      buttons[b ? Number(b.dataset.i) : 0][1]?.();
+      flushLevel();
+    });
+    stage.append(dim);
+  }
+  /** 마을 일 판의 버튼 (events.ts 의 data-…) */
+  function eventClick(bt: HTMLButtonElement, d: DOMStringMap) {
+    if (d.etab) {
+      sfx('click');
+      sheetEl.scrollTop = 0;
+      openEvents(d.etab as EventTab);
+    } else if (d.guest) {
+      const g = state.profile.fun.guest;
+      if (!g) return;
+      const name = GUEST[g.id].name;
+      const pick = Number(d.guest);
+      funAct(bt, 'guest_pick', [pick, g.id], (got, out) => {
+        if (pick === 2) return toast(`${name}: 다음에 또 들를게요!`);
+        sfx('villRequest');
+        const say = String((out.gain as { say?: unknown } | undefined)?.say ?? '');
+        tell(name, `<div class="ev-story"><img class="ev-who" src="${artUrl(`guest-${g.id}`)}" alt="" onerror="this.remove()" /><p>${esc(say)}</p></div>${gainHtml(got)}`);
+      });
+    } else if (d.guard !== undefined) {
+      funAct(bt, 'guard_on', [], () => {
+        sfx('villRequest');
+        toast('멍뭉이: 멍! 이제부터 저한테 맡기세요!', 2800);
+        scene?.say('dog', '멍! 내가 지킬게!');
+      });
+    } else if (d.trip) {
+      sfx('click');
+      ev.tripTo = d.trip;
+      paintSheet();
+    } else if (d.crew) {
+      const id = d.crew as ResidentId;
+      sfx('click');
+      if (ev.crew.includes(id)) ev.crew = ev.crew.filter((x) => x !== id);
+      else if (ev.crew.length < FUN.trip_crew) ev.crew = [...ev.crew, id];
+      else toast(`${FUN.trip_crew}명까지 갈 수 있어요`);
+      paintSheet();
+    } else if (d.tripgo !== undefined) {
+      funAct(bt, 'trip_go', [ev.tripTo, ev.crew], () => {
+        sfx('villWelcome');
+        toast('다녀올게요! 좋은 걸 찾아올게요 🎒', 2800);
+        ev.crew = [];
+      });
+    } else if (d.tripback !== undefined) {
+      const crew = state.profile.fun.trip?.crew ?? [];
+      const lost = tripLost(state);
+      const back = () => funAct(bt, 'trip_back', [], (got) => {
+        sfx('villDone');
+        tell('탐험에서 돌아왔어요', `<div class="ev-crew">${crew.map((id) => face(id)).join('')}</div>${gainHtml(got)}`);
+        for (const id of crew) scene?.cheer(id);
+      });
+      if (lost.length === 0) back();
+      else void ask('창고가 가득해요', `가져온 ${lost.map((x) => `${RES_NAME[x.res]} ${num(x.n)}개`).join(' · ')}는 들어갈 자리가 없어 버려져요. 창고를 비우고 맞이해도 돼요`, '그래도 맞이하기').then((yes) => yes && back());
+    } else if (d.story) {
+      const x = STORIES.find((v) => v.id === d.story);
+      if (!x) return;
+      sfx('click');
+      tell(x.title, storyHtml(x));
+      if (!state.profile.fun.stories.includes(x.id)) funAct(bt, 'story_read', [x.id], (got) => toast(`새 이야기를 들었어요 · ${gainText(got)}`, 2800));
+    } else if (d.quarrel) {
+      const q = state.profile.fun.quarrel;
+      if (!q) return;
+      const how = d.quarrel as 'a' | 'b' | 'cake';
+      funAct(bt, 'quarrel_end', [how, q.a, q.b], (got) => {
+        sfx('villRequest');
+        const [a, b] = [RESIDENT[q.a].nick, RESIDENT[q.b].nick];
+        toast(how === 'cake' ? `${a}${josa(a, '과', '와')} ${b}${josa(b, '이', '가')} 떡을 나눠 먹고 화해했어요 · ${gainText(got)}` : `${RESIDENT[q[how]].nick}: 역시 내 편이야! · ${gainText(got)}`, 3000);
+        for (const id of how === 'cake' ? [q.a, q.b] : [q[how]]) scene?.cheer(id);
+      });
+    } else if (d.festn) {
+      sfx('click');
+      const max = festMax(state, api.now());
+      ev.festN = Math.max(0, Math.min(max, Math.min(ev.festN, max) + Number(d.festn)));
+      paintSheet();
+    } else if (d.festgive !== undefined) {
+      funAct(bt, 'fest_give', [Math.min(ev.festN, festMax(state, api.now()))], (_g, out) => {
+        sfx('villRequest');
+        toast(`축제에 떡 ${num(Number(out.gave) || 0)}개를 냈어요! 🏮`, 2600);
+      });
+    } else if (d.festclaim) {
+      funAct(bt, 'fest_claim', [d.festclaim], (got) => {
+        sfx('win');
+        tell('축제 보상', gainHtml(got));
+      });
+    } else if (d.raid !== undefined) {
+      sfx('click');
+      openRaid(siegeNext(state));
+    }
+  }
+
+  // ───────────────────────── 요괴 습격: 자리 잡기 → 서버가 결과를 정함 → 같은 싸움을 다시 본다 ─────────────────────────
+
+  let raidStage = 0;
+  /** 싸움을 보내고 답을 기다리는 중 */
+  let raidBusy = false;
+  let raidEnd: (() => void) | null = null;
+  const raidTop = $('#raidtop');
+  const raidBar = $('#raidbar');
+  const SIDE_NAME = ['위쪽', '오른쪽', '아래쪽', '왼쪽'];
+  function openRaid(stageNo: number) {
+    if (!scene || visiting || scene.placing) return;
+    openSheet(null);
+    raidStage = stageNo;
+    for (const sel of ['.hud', '#menu', '#sound']) $(sel).classList.add('hidden');
+    raidTop.classList.remove('hidden');
+    raidBar.classList.remove('hidden');
+    paintRaidTop();
+    const posts = autoPosts(state, stageNo);
+    paintRaidBar(posts);
+    let hitAt = 0;
+    scene.startRaid(stageNo, posts, {
+      fightTick(v) {
+        raidTop.querySelector<HTMLElement>('.exp i')!.style.width = `${(v.hall / v.max) * 100}%`;
+        raidTop.querySelector('.exp span')!.textContent = `마을 회관 ${num(v.hall)} / ${num(v.max)}`;
+        raidTop.querySelector('#raidleft')!.textContent = `요괴 ${v.left}`;
+      },
+      fightEnd: () => raidEnd?.(),
+      hit(kind) {
+        // 소리는 0.12초에 한 번까지
+        const t = performance.now();
+        if (t - hitAt < 120) return;
+        hitAt = t;
+        sfx(kind === 'die' ? 'villHarvest' : kind === 'hall' ? 'fold' : 'chip', { volume: 0.4 });
+      },
+    });
+  }
+  function closeRaid() {
+    raidEnd = null;
+    raidTop.classList.add('hidden');
+    raidBar.classList.add('hidden');
+    for (const sel of ['.hud', '#menu', '#sound']) $(sel).classList.remove('hidden');
+    scene?.endRaid();
+    scene?.fit();
+    flushLevel();
+  }
+  function paintRaidTop(fight = false) {
+    const sides = siegeSides(raidStage).map((i) => SIDE_NAME[i]).join(' · ');
+    raidTop.innerHTML = `<span class="g-tx"><small>👹 요괴 습격 ${raidStage}단계</small>${fight ? '<span class="exp hall"><i></i><span></span></span>' : `<b>${sides}에서 와요</b>`}</span>
+      <span class="g-side ev-steps">${fight ? '<i class="g-n" id="raidleft"></i>' : `<button class="btn small" data-stage="-1" ${raidStage <= 1 ? 'disabled' : ''} aria-label="앞 단계">◀</button><button class="btn small" data-stage="1" ${raidStage >= siegeNext(state) ? 'disabled' : ''} aria-label="다음 단계">▶</button>`}</span>`;
+  }
+  function paintRaidBar(posts: Post[], picked: ResidentId | null = null) {
+    const d = picked ? HEROES[picked] : null;
+    raidBar.innerHTML = `<p>${picked && d ? `<b>${RESIDENT[picked].nick}</b> ${d.say} <small>(세울 칸을 눌러요)</small>` : `주민을 누르고 세울 칸을 눌러요 <small>${posts.length} / ${siegeCrewMax(state)}명</small>`}</p>
+      <div class="ev-pickers raid">${siegeReady(state).map((id) => `<button class="${posts.some((p) => p.id === id) ? 'on' : ''} ${picked === id ? 'sel' : ''}" data-hero="${id}" aria-label="${RESIDENT[id].nick}">${face(id)}<small>${ROLE_NAME[HEROES[id].role]}</small></button>`).join('')}</div>
+      <div class="actions"><button class="btn" data-raidno ${raidBusy ? 'disabled' : ''}>나가기</button><button class="btn" data-raidauto ${raidBusy ? 'disabled' : ''}>알아서</button><button class="btn primary" data-raidgo ${posts.length && !raidBusy ? '' : 'disabled'}>막아라!</button></div>`;
+  }
+  raidTop.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-stage]');
+    if (!b || b.disabled || raidBusy) return;
+    sfx('click');
+    openRaid(raidStage + Number(b.dataset.stage));
+  });
+  raidBar.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    const raid = scene?.raid;
+    if (!b || b.disabled || !raid || raidBusy) return;
+    const d = b.dataset;
+    sfx('click');
+    if (raid.fighting) {
+      if (d.skip !== undefined) raid.skip();
+      else if (d.fast !== undefined) {
+        raid.speed = raid.speed === 1 ? 2 : 1;
+        b.textContent = `빠르기 ×${raid.speed}`;
+      }
+      return;
+    }
+    if (d.raidno !== undefined) return closeRaid();
+    if (d.raidgo !== undefined) return raidFight();
+    if (d.raidauto !== undefined) {
+      raid.posts = autoPosts(state, raidStage);
+      raid.picked = null;
+    } else if (d.hero) {
+      const id = d.hero as ResidentId;
+      // 고른 주민을 한 번 더 누르면 뺀다
+      if (raid.picked === id) {
+        raid.posts = raid.posts.filter((p) => p.id !== id);
+        raid.picked = null;
+      } else if (raid.posts.some((p) => p.id === id) || raid.posts.length < siegeCrewMax(state)) raid.picked = id;
+      else toast(`${siegeCrewMax(state)}명까지 싸울 수 있어요. 세워 둔 주민을 두 번 눌러 빼 주세요`);
+    }
+    raid.paintPosts();
+    paintRaidBar(raid.posts, raid.picked);
+  });
+  function raidFight() {
+    const raid = scene?.raid;
+    if (!raid) return;
+    raidBusy = true;
+    raid.picked = null;
+    raid.paintPosts();
+    paintRaidBar(raid.posts);
+    void act(() => api.fun('siege_fight', [raidStage, raid.posts.map((p) => [p.id, p.x, p.y])]), (r) => {
+      const raw = r.out.gain as SiegeResult;
+      const got = cleanGain(raw);
+      paintRaidTop(true);
+      raidBar.innerHTML = '<div class="actions"><button class="btn" data-skip>건너뛰기</button><button class="btn primary" data-fast>빠르기 ×1</button></div>';
+      raidEnd = () => {
+        raidEnd = null;
+        sfx(raw.win ? 'win' : 'fold');
+        apply(r.state);
+        const next = siegeNext(state);
+        const last = raw.stage >= FUN.siege_stages;
+        tell(raw.win ? `${raw.stage}단계를 막았어요! 🎉` : '이번엔 졌어요', raidEndHtml({ ...got, win: raw.win, paid: raw.paid }, raid.down), [
+          ['마을로', closeRaid],
+          [raw.win ? (last ? '한 번 더' : `${next}단계 막기`) : '다시 막기', () => openRaid(raw.win ? next : raw.stage)],
+        ]);
+      };
+      // 서버가 싸운 그때의 마을로 다시 돌린다 (전리품 경험치로 레벨이 올랐어도 같은 싸움이 되게 그때의 레벨 lv 를 넣는다)
+      raid.start({ ...siegeSetup(r.state, raw.stage, raid.posts, raw.seed), level: raw.lv });
+    }, false, true, 'fun').finally(() => {
+      raidBusy = false;
+      if (scene?.raid === raid && !raid.fighting) paintRaidBar(raid.posts);
+    });
+  }
 
   // ───────────────────────── 놓을 자리 고르기 ─────────────────────────
 
@@ -1659,6 +1971,7 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     // 랭킹 버튼에 새 칭찬 배지가 떠 있으면 받은 칭찬 탭을 연다 (배지를 보고 눌렀는데 순위만 보이지 않게)
     else if (b.dataset.m === 'ranking') (!noteOff && praiseNotice(inbox) ? openPraises : openRanking)();
     else if (b.dataset.m === 'monuments') openMonuments();
+    else if (b.dataset.m === 'events') openEvents();
     else toast('준비 중이에요');
   });
 
@@ -1695,9 +2008,18 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
 
   // ───────────────────────── 레벨업 ─────────────────────────
 
+  /** 받은 것을 알리는 창이 뜨기 전에 레벨업 창이 먼저 뜨지 않게 */
+  let holdLevel = false;
+  /** 미뤄 둔 레벨업 창을 연다 (아직 때가 아니면 levelUp 이 다시 미룬다) */
+  function flushLevel() {
+    const lv = levelWait;
+    levelWait = null;
+    if (lv) levelUp(lv.from, lv.to);
+  }
   function levelUp(from: number, to: number) {
     // 낚시 중이면 낚시 창을 닫은 뒤에 (두 번 오르면 처음 레벨부터 한 번에)
-    if (fishing) {
+    // 습격의 결과 창도 마찬가지 (마을로 돌아온 뒤에)
+    if (fishing || holdLevel || scene?.raid || stage.querySelector('.ev-dialog')) {
       levelWait = { from: Math.min(levelWait?.from ?? from, from), to: Math.max(levelWait?.to ?? to, to) };
       return;
     }
@@ -1761,9 +2083,32 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
     tapGround() {
       if (sheet) openSheet(null);
     },
+    tapGuest() {
+      if (visiting) return;
+      sfx('click');
+      openEvents('guest');
+    },
+    tapPost(x, y) {
+      const raid = scene?.raid;
+      if (!raid || raid.fighting || raidBusy) return;
+      const at = raid.posts.find((p) => p.x === x && p.y === y);
+      const id = raid.picked;
+      if (at) raid.picked = at.id === id ? null : at.id;
+      else if (!id) return;
+      else if (!postOk(state, x, y)) return toast('여기에는 세울 수 없어요');
+      else {
+        raid.posts = [...raid.posts.filter((p) => p.id !== id), { id, x, y }];
+        raid.picked = null;
+      }
+      sfx('chip');
+      raid.paintPosts();
+      paintRaidBar(raid.posts, raid.picked);
+    },
     tapResident(id) {
       sfx('click');
       if (viewState) return scene?.say(id, RESIDENT[id].lines[Math.floor(Math.random() * RESIDENT[id].lines.length)]);
+      const q = state.profile.fun.quarrel;
+      if (q && q.until > api.now() && (q.a === id || q.b === id)) return openEvents('story');
       // 부탁이 있으면 부탁을 보여 주고, 없으면 한마디
       if (state.requests.some((q) => q.state === 'open' && q.resident === id)) return openSheet({ kind: 'requests' });
       const d = RESIDENT[id];
@@ -1822,8 +2167,8 @@ export function showVillage(api: VillageApi, user: { id: string; name: string },
         const r = el.getBoundingClientRect();
         return r.height > 0 ? r : null;
       };
-      const topEl = box('.hud') ?? box('#visittop');
-      const botEl = box('#menu') ?? box('#visitbar');
+      const topEl = box('.hud') ?? box('#visittop') ?? box('#raidtop');
+      const botEl = box('#menu') ?? box('#visitbar') ?? box('#raidbar');
       if (!topEl || !botEl) return null;
       return { top: Math.max(0, topEl.bottom - f.top) / f.height, bottom: Math.max(0, f.bottom - botEl.top) / f.height };
     },

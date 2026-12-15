@@ -2,6 +2,7 @@ import {
   CAPPED, CONST, COST_MUL, GRID_MAX, HALL_AT, HALL_CAP, HALL_NEED, LAND_NEED, LAND_PRICE, LAND_SIZES, LEVEL_EXP, MARKET_LIMIT, NAME_RE, NO_SEORI, PRICES, RATE_MUL, RES_IDS, SIDE_MARKET, START_RES, STORAGE_CAP,
   UPGRADE_EXP, UPGRADE_SEC, FEAST_TABLE, FISH, SPECIALTIES, fishOf, isSpecialty, popularOf, tablePct, kstDay, kstMonth, pricePct, seoriCap, type FishId, type ResId, type Resources, type SpecialtyId,
 } from './balance.ts';
+import { FUN, GUESTS, QUARRELS, cloneFun, festMonth, newFun, prevMonth, type Fun } from './fun-data.ts';
 import { MONUMENTS, type GameStats } from './monuments.ts';
 import { BUILDING, BUILDINGS, CHARCOAL_PAY, FREE_N, NEEDS, ONLY_MONTH, PROP_TOTAL, RIPEN_SEC, SEORI_GUARDS, canSeoriType, isBuildingType, isProp, isRecipe, recipeOf, recipesOf, upgradable, type BuildingType, type Recipe } from './buildings.ts';
 import { COUNTED, GOALS, type GoalDef } from './goals.ts';
@@ -106,6 +107,8 @@ export interface Profile {
   dailyDay: number;
   dailyBonusDay: number;
   roosterDay: number;
+  /** 마을 일 (손님 · 습격 · 이야기 · 지키기 · 탐험 · 축제. fun-data.ts) */
+  fun: Fun;
 }
 
 /**
@@ -585,7 +588,7 @@ export function newVillage(now: number, hallId = 'hall'): VillageState {
       name: '', level: 1, exp: 0, resources: { ...START_RES }, landStage: 0, prosperity: 0, prosperityAt: now, praiseCount: 0, praisedDay: 0, praised: [], goal: 0, goalProgress: 0, marketDay: 0, marketSold: 0, marketSideSold: 0,
       feastFrom: 0, feastUntil: 0, feastPct: 0, reqSeq: 0, dailyDay: 0, dailyBonusDay: 0, roosterDay: 0,
       seoriDay: 0, seoriDone: [], seoriWins: 0, raidDay: 0, raidN: 0, news: [],
-      fishN: CONST.fish_energy, fishAt: 0, fishDex: [], fishCast: null, specDex: [],
+      fishN: CONST.fish_energy, fishAt: 0, fishDex: [], fishCast: null, specDex: [], fun: newFun(),
     },
     nickname: '',
     buildings: [{ id: hallId, type: 'hall', level: 1, x: HALL_AT.x, y: HALL_AT.y, state: 'done', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 }],
@@ -674,6 +677,39 @@ export function settle(s: VillageState, now: number): void {
   if (s.profile.dailyDay !== day) {
     s.daily = makeDaily(day, s.profile.level);
     s.profile.dailyDay = day;
+  }
+  funTick(s, now);
+}
+
+/** 마을 일: 손님과 다툼이 오고 떠나고, 지난 되갚기를 지우고, 달이 바뀌면 축제를 넘긴다 (무엇이 올지는 그때의 시각으로 정해진다) */
+function funTick(s: VillageState, now: number): void {
+  const f = s.profile.fun;
+  const n = Math.floor(now / 1000) % 1000003;
+  if (f.guest && now >= f.guest.until) {
+    f.guestNext = f.guest.until + FUN.guest_miss_gap;
+    f.guest = null;
+  }
+  if (!f.guest && now >= f.guestNext && s.profile.level >= FUN.guest_level) {
+    const can = GUESTS.filter((g) => s.profile.level >= g.level);
+    // 아직 못 만난 손님이 있으면 절반은 그 가운데서
+    const fresh = can.filter((g) => !f.met.includes(g.id));
+    const from = fresh.length > 0 && mix(n, 61) % 2 === 0 ? fresh : can;
+    f.guest = { id: from[mix(n, 62) % from.length].id, until: now + FUN.guest_stay };
+  }
+  if (f.quarrel && now >= f.quarrel.until) {
+    f.quarrelNext = f.quarrel.until;
+    f.quarrel = null;
+  }
+  if (!f.quarrel && now >= f.quarrelNext && s.profile.level >= FUN.quarrel_level && s.residents.length >= 2) {
+    const a = mix(n, 63) % s.residents.length;
+    const b = (a + 1 + (mix(n, 64) % (s.residents.length - 1))) % s.residents.length;
+    f.quarrel = { a: s.residents[a].id, b: s.residents[b].id, k: mix(n, 65) % QUARRELS.length, until: now + FUN.quarrel_stay };
+  }
+  f.grudges = f.grudges.filter((g) => g.until > now);
+  const m = festMonth(now);
+  if (f.fest.id !== m) {
+    f.festOld = f.fest.id === prevMonth(m) ? f.fest : { id: prevMonth(m), gave: 0, got: 0 };
+    f.fest = { id: m, gave: 0, got: 0 };
   }
 }
 
@@ -1175,6 +1211,20 @@ export function assign(s: VillageState, residentId: string, buildingId: string |
   if (to) progress(s, 'assign', '', 1);
 }
 
+/** 친밀도를 올린다. 5단계가 되면 전용 장식물이 보관함으로 들어온다 → 그 건물 (아니면 null) */
+export function giveAff(s: VillageState, r: Resident, add: number, now: number, newId: () => string): Building | null {
+  const before = affLevel(r.affinity);
+  const after = affLevel(r.affinity + add);
+  // 생산량을 올리는 주민의 단계가 오르면 그때까지 쌓인 양을 먼저 적어 둔다 (양은 정자의 둘레가 그대로라 바뀌는 것이 없다)
+  if (after > before && RATE_WORKERS.includes(r.id)) bank(s, workplace(s, r.id), now);
+  r.affinity += add;
+  if (after < 5 || r.gifted) return null;
+  r.gifted = true;
+  const gift: Building = { id: newId(), type: `gift_${r.id}` as BuildingType, level: 1, x: 0, y: 0, state: 'stored', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 };
+  s.buildings.push(gift);
+  return gift;
+}
+
 /**
  * 부탁 들어주기: 자원을 내고 엽전 · 경험치 · 친밀도를 받는다. 그 칸은 wait_done 초 뒤에 새 부탁이 온다.
  * 친밀도가 5단계가 되면 전용 장식물이 보관함으로 들어온다 (giftId: 그 건물의 id).
@@ -1197,16 +1247,7 @@ export function requestDone(s: VillageState, slot: number, now: number, giftId: 
     // 사당이 서 있으면 친밀도가 더 빨리 오른다
     const pct = shrinePct(s);
     const add = pct > 0 ? Math.floor((q.aff * (100 + pct)) / 100) : q.aff;
-    const before = affLevel(r.affinity);
-    const after = affLevel(r.affinity + add);
-    // 생산량을 올리는 주민의 단계가 오르면 그때까지 쌓인 양을 먼저 적어 둔다 (양은 정자의 둘레가 그대로라 바뀌는 것이 없다)
-    if (after > before && RATE_WORKERS.includes(r.id)) bank(s, workplace(s, r.id), now);
-    r.affinity += add;
-    if (after >= 5 && !r.gifted) {
-      r.gifted = true;
-      gift = { id: giftId, type: `gift_${r.id}` as BuildingType, level: 1, x: 0, y: 0, state: 'stored', finishAt: null, startAt: null, collectedAt: now, jobN: 0, banked: 0, accFrom: 0 };
-      s.buildings.push(gift);
-    }
+    gift = giveAff(s, r, add, now, () => giftId);
   }
   const exp = q.exp;
   Object.assign(q, { state: 'wait', readyAt: now + REQ.wait_done * 1000, resident: '', res: '', n: 0, coin: 0, exp: 0, aff: 0, item: '' });
@@ -1272,11 +1313,16 @@ export function praiseTake(s: VillageState): void {
 // ───────────────────────── 서리 (163, PRD-fruit-seori 2장) ─────────────────────────
 
 /** 서리 성공 확률 (%): 기본에서 지키는 장식물(SEORI_GUARDS)만큼 빼고 최소 seori_min_pct */
-export function seoriChance(v: VillageState): number {
+export function seoriChance(v: VillageState, now = 0, me = '', s: VillageState | null = null): number {
   let pct: number = CONST.seori_base_pct;
   for (const [type, cut] of Object.entries(SEORI_GUARDS)) if (v.buildings.some((b) => b.type === type && standing(b))) pct -= cut ?? 0;
-  return Math.max(CONST.seori_min_pct, pct);
+  // 멍뭉이가 밤을 지키는 중 · 되갚는 중 (2026-12-15)
+  if (residentOf(v, 'dog') && v.profile.fun.guardUntil > now) pct -= FUN.guard_pct;
+  pct = Math.max(CONST.seori_min_pct, pct);
+  return s && grudgeOf(s, me, now) ? Math.min(95, pct + FUN.grudge_pct) : pct;
 }
+/** 이 이웃에게 되갚을 수 있나 (who = 그 이웃의 id): 나를 서리한 지 이틀 안. 되갚기는 하루 횟수를 쓰지 않는다 */
+export const grudgeOf = (s: VillageState, who: string, now: number) => s.profile.fun.grudges.find((g) => g.who === who && g.until > now) ?? null;
 /**
  * 그 건물에서 서리로 가져갈 수 있는 것 (없으면 null): 생산 · 가공 건물(canSeoriType)에 거둘 수 있게 쌓인 것(익은 수박밭 · 다 끝난 가공 묶음)이
  * seori_min_have 개 이상이면 그 seori_take_pct % (적어도 1, 자원별 최대 SEORI_CAP). 엽전 등 NO_SEORI 자원은 안 된다
@@ -1293,13 +1339,17 @@ export function seoriTake(v: VillageState, b: Building, now: number): { res: Res
 export const seoriLeft = (s: VillageState, now: number) => CONST.seori_per_day - (s.profile.seoriDay === kstDay(now) ? s.profile.seoriDone.length : 0);
 export const raidedToday = (v: VillageState, now: number) => (v.profile.raidDay === kstDay(now) ? v.profile.raidN : 0);
 
+/** 들켰을 때 물어주는 엽전: 덫이 있는 마을은 더 (그만큼은 가지고 있어야 서리할 수 있다) */
+export const seoriFine = (v: VillageState) => CONST.seori_fine + (v.buildings.some((b) => b.type === 'snare' && standing(b)) ? FUN.snare_fine : 0);
+
 /** 그 마을에 서리를 못 하는 까닭 (null = 할 수 있다). 거절 글자 그대로 */
 export function seoriBlock(s: VillageState, me: string, v: VillageState, target: string, now: number): string | null {
   if (target === me) return 'self';
   const done = s.profile.seoriDay === kstDay(now) ? s.profile.seoriDone : [];
-  if (done.includes(target)) return 'already raided';
-  if (done.length >= CONST.seori_per_day) return 'seori limit';
-  if (s.profile.resources.coin < CONST.seori_need_coin) return 'need coin';
+  const back = grudgeOf(s, target, now) !== null;
+  if (!back && done.includes(target)) return 'already raided';
+  if (!back && done.length >= CONST.seori_per_day) return 'seori limit';
+  if (s.profile.resources.coin < Math.max(CONST.seori_need_coin, seoriFine(v))) return 'need coin';
   if (v.profile.level < CONST.seori_victim_level) return 'too small';
   if (raidedToday(v, now) >= CONST.seori_victim_per_day) return 'raided enough';
   return null;
@@ -1313,6 +1363,8 @@ export interface SeoriLook {
   left: number;
   /** 서리할 수 있는 건물과 성공하면 가져올 것 */
   items: { id: string; res: ResId; n: number }[];
+  /** 되갚는 서리 (하루 횟수를 쓰지 않는다) */
+  back: boolean;
 }
 /** 구경 화면의 [서리] 버튼: 두 마을을 바꾸지 않고 본다 */
 export function seoriLook(s0: VillageState, me: string, v0: VillageState, target: string, now: number): SeoriLook {
@@ -1325,7 +1377,7 @@ export function seoriLook(s0: VillageState, me: string, v0: VillageState, target
     const x = seoriTake(v, b, now);
     if (x) items.push({ id: b.id, ...x });
   }
-  return { block: seoriBlock(s, me, v, target, now), chance: seoriChance(v), left: Math.max(0, seoriLeft(s, now)), items };
+  return { block: seoriBlock(s, me, v, target, now), chance: seoriChance(v, now, target, s), left: Math.max(0, seoriLeft(s, now)), items, back: grudgeOf(s, target, now) !== null };
 }
 
 export interface SeoriResult {
@@ -1351,10 +1403,15 @@ export function seori(s: VillageState, me: string, v: VillageState, target: stri
   const room = CAPPED.includes(take.res) ? storageCap(s) - s.profile.resources[take.res] : Infinity;
   if (room < 1) fail('storage full');
   if (!Number.isSafeInteger(roll) || roll < 0 || roll > 99) throw new Error(`seori roll ${roll}`);
-  const chance = seoriChance(v);
+  const chance = seoriChance(v, now, target, s);
+  const fine = seoriFine(v);
   const day = kstDay(now);
-  s.profile.seoriDone = [...(s.profile.seoriDay === day ? s.profile.seoriDone : []), target];
-  s.profile.seoriDay = day;
+  const back = grudgeOf(s, target, now) !== null;
+  if (back) s.profile.fun.grudges = s.profile.fun.grudges.filter((g) => g.who !== target);
+  else {
+    s.profile.seoriDone = [...(s.profile.seoriDay === day ? s.profile.seoriDone : []), target];
+    s.profile.seoriDay = day;
+  }
   v.profile.raidN = raidedToday(v, now) + 1;
   v.profile.raidDay = day;
   const news = (e: News) => void (v.profile.news = [e, ...v.profile.news].slice(0, CONST.news_max));
@@ -1368,13 +1425,15 @@ export function seori(s: VillageState, me: string, v: VillageState, target: stri
     }
     s.profile.resources[take.res] += n;
     s.profile.seoriWins++;
+    // 당한 쪽은 이틀 안에 되갚을 수 있다 (되갚은 것은 다시 되갚지 않는다 — 둘이 끝없이 주고받지 않게)
+    if (!back) v.profile.fun.grudges = [{ who: me, nick: s.nickname, until: now + FUN.grudge_ms }, ...v.profile.fun.grudges.filter((g) => g.who !== me)].slice(0, FUN.grudge_max);
     news({ t: now, kind: 'took', who: me, nick: s.nickname, res: take.res, n });
     return { ok: true, res: take.res, n, fine: 0, chance };
   }
-  s.profile.resources.coin -= CONST.seori_fine;
-  v.profile.resources.coin += CONST.seori_fine;
-  news({ t: now, kind: 'caught', who: me, nick: s.nickname, res: take.res, n: CONST.seori_fine });
-  return { ok: false, res: take.res, n: 0, fine: CONST.seori_fine, chance };
+  s.profile.resources.coin -= fine;
+  v.profile.resources.coin += fine;
+  news({ t: now, kind: 'caught', who: me, nick: s.nickname, res: take.res, n: fine });
+  return { ok: false, res: take.res, n: 0, fine, chance };
 }
 
 // ───────────────────────── 호수와 낚시 (163, PRD-fruit-seori 5장) ─────────────────────────
@@ -1503,7 +1562,7 @@ export function claimGoal(s: VillageState, now: number): GoalDef {
 export const cloneState = (s: VillageState): VillageState => ({
   ...s,
   profile: { ...s.profile, resources: { ...s.profile.resources }, praised: [...s.profile.praised], seoriDone: [...s.profile.seoriDone], news: s.profile.news.map((v) => ({ ...v })),
-    fishDex: [...s.profile.fishDex], fishCast: s.profile.fishCast ? { ...s.profile.fishCast } : null, specDex: [...s.profile.specDex] },
+    fishDex: [...s.profile.fishDex], fishCast: s.profile.fishCast ? { ...s.profile.fishCast } : null, specDex: [...s.profile.specDex], fun: cloneFun(s.profile.fun) },
   buildings: s.buildings.map((b) => ({ ...b })),
   residents: s.residents.map((r) => ({ ...r })),
   requests: s.requests.map((q) => ({ ...q })),
