@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: 안드로이드는 viewport-fit=cover 없이 (games/tank/index.html 과 같은 이유) -->
+    <script>(function () { var c = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'; if (/Android/i.test(navigator.userAgent)) c = c.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, ''); document.write('<meta name="viewport" content="' + c + '" />'); })();</script>
+    <meta name="theme-color" content="#1b1440" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../shared/images/app/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="HAPPY WORLD" />
+    <script type="module" src="../../shared/pwa.js"></script>
+    <meta name="description" content="네 원소의 기사가 되어 함께 사냥하고 겨루는 가로 화면 온라인 RPG" />
+    <title>엘리멘탈 나이츠</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="canvas" tabindex="0" aria-label="엘리멘탈 나이츠 — ← → 로 걷고 Space 로 점프"></canvas>
+    <div id="cover">
+      <a id="worldLink" href="../../index.html">← HAPPY WORLD</a>
+      <img src="./src/cover.webp" alt="엘리멘탈 나이츠 — 네 원소의 기사, 함께 지키는 정령성" width="1024" height="500" />
+      <button id="startBtn" type="button" disabled>불러오는 중…</button>
+      <div id="bar" hidden><i id="fill"></i></div>
+      <p id="note" role="status">처음 한 번만 약 55MB를 받아요. 와이파이에서 시작하는 것이 좋아요.</p>
+    </div>
+    <script type="application/json" id="game">__GAME__</script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
