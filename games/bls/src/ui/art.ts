@@ -259,13 +259,16 @@ export function drawPit(x: Ctx, def: PitDef, cells: Cells, color: number, X: num
       x.moveTo((c + 0.74) * S, (r + 0.68) * S); x.lineTo((c + 0.88) * S, (r + 0.7) * S); x.stroke();
     });
     x.restore();
+    const one = hidden && cells.length === 1;
     if (hidden) {
       x.font = `${Math.round(S * 0.52)}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
       x.strokeStyle = '#2C5E8C'; x.lineWidth = Math.max(2, S * 0.09); x.fillStyle = '#FFFFFF';
-      cells.slice(1).forEach(([r, c]) => { x.strokeText('?', (c + 0.5) * S, (r + 0.52) * S); x.fillText('?', (c + 0.5) * S, (r + 0.52) * S); });
+      // 한 칸짜리는 ❄ 를 위로 올리고 그 아래에
+      const at = one ? 0.7 : 0.52;
+      (one ? cells : cells.slice(1)).forEach(([r, c]) => { x.strokeText('?', (c + 0.5) * S, (r + at) * S); x.fillText('?', (c + 0.5) * S, (r + at) * S); });
     }
     const [r, c] = cells[0];
-    badge(x, (c + 0.5) * S, (r + 0.5) * S, S * 1.05, `❄${p.ice}`, '#2F7FC8', p.pop);
+    badge(x, (c + 0.5) * S, (r + (one ? 0.26 : 0.5)) * S, S * (one ? 0.85 : 1.05), `❄${p.ice}`, '#2F7FC8', p.pop);
   }
   if (!hidden && close <= 0) { const [r, c] = badgeCell(cells); badge(x, (c + 0.78) * S, (r + 0.8) * S, S, String(p.left), f.main, p.pop); }
   x.restore();

@@ -406,7 +406,7 @@ export function startApp(opts: AppOpts) {
       </div>
       <div class="note">${run?.league ? '🏆 리그 도전 중 · 메인으로 나가도 시간은 계속 흘러요. 다음에 이어서 해요' : '메인으로 나가도 이 판은 그대로예요. 다음에 이어서 해요'}</div>`, el => {
       el.querySelector('#pResume')!.addEventListener('click', resumePlay);
-      el.querySelector('#pRestart')!.addEventListener('click', () => { resumePlay(); doRestart(); });
+      el.querySelector('#pRestart')!.addEventListener('click', () => { resumePlay(); doRestart(true); });
       el.querySelector('#pHome')!.addEventListener('click', toHome);
       el.querySelector('#pSound')!.addEventListener('click', openSound);
       el.querySelector('#pVibe')!.addEventListener('click', e => {
@@ -589,6 +589,8 @@ export function startApp(opts: AppOpts) {
   /** 끌고 있는 구덩이를 한 칸. 막히면 false */
   function slide(d: Dir): boolean {
     if (!G || !drag) return false;
+    // 한 번 끌기가 capped 가 남겨 둔 자리(5%)를 넘지 않게
+    if (drag.path.length >= LOG_CAP * 0.05 - 2) { endDrag(); return true; }
     const p = drag.p, ev = stepIn(G, p, d);
     if (!ev) return false;
     drag.path += d;
@@ -682,9 +684,15 @@ export function startApp(opts: AppOpts) {
     $('stuckTip').classList.toggle('hidden', !stuck);
     $('undoBtn').classList.toggle('nudge', stuck);
   }
+  /** 끌던 것을 없던 일로 */
+  function dropDrag() {
+    if (!drag) return;
+    G = drag.at0; drag = null;
+    snapVisual(); hud();
+  }
   function doUndo() {
     if (!G || phase !== 'play') return;
-    if (drag) { G = drag.at0; drag = null; snapVisual(); return; }
+    if (drag) { dropDrag(); return; }
     const h = hist.pop();
     if (!h) return;
     autoQ = [];
@@ -698,11 +706,11 @@ export function startApp(opts: AppOpts) {
   }
   /** 🔄 / R 을 한 번 누른 때: 움직인 판은 2초 안에 한 번 더 눌러야 처음부터 (잘못 눌러 다 잃지 않게) */
   let restartArmAt = 0;
-  function doRestart() {
+  function doRestart(sure = false) {
     if (!G || phase !== 'play') return;
-    if (drag) { G = drag.at0; drag = null; }
+    dropDrag();
     if (!hist.length) return;
-    if (hist.length > 1 && performance.now() - restartArmAt > 2000) {
+    if (!sure && hist.length > 1 && performance.now() - restartArmAt > 2000) {
       restartArmAt = performance.now();
       toast('한 번 더 누르면 처음부터 시작해요');
       return;
@@ -949,7 +957,7 @@ export function startApp(opts: AppOpts) {
   if (local) {
     (window as unknown as Record<string, unknown>).__bls = {
       get G() { return G; }, get phase() { return phase; }, get stage() { return stage; }, get result() { return lastResult; },
-      get moves() { return movesNow(); }, get geo() { return { S, ox, oy }; }, play: (m: Move) => playMove(m), undo: doUndo, restart: doRestart, startRun,
+      get moves() { return movesNow(); }, get geo() { return { S, ox, oy }; }, play: (m: Move) => playMove(m), undo: doUndo, restart: () => doRestart(), startRun,
     };
   }
 }
