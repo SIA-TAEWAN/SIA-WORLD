@@ -32,6 +32,7 @@ Pixabay Music(https://pixabay.com/music/)에서 받은 MP3를 게임 폴더에 �
 | box | 시아상자 | cozy thinking puzzle instrumental | tense puzzle mystery instrumental |
 | traffic | 시아트래픽 | cheerful cartoon town traffic instrumental | tense ticking puzzle instrumental |
 | hive | 시아벌집 | playful asian strategy puzzle instrumental | tense taiko battle strategy instrumental |
+| bls | 시아블스 | cute bouncy casual puzzle instrumental | playful quirky challenge puzzle instrumental |
 | walk | 시아산책 | happy chiptune platformer instrumental | upbeat fast chiptune instrumental |
 | bubble | 시아보글 | cute bouncy arcade chiptune instrumental | intense chiptune boss battle instrumental |
 | war | 시아대전 | marching drum strategy instrumental | epic battle drums instrumental |
