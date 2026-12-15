@@ -28,7 +28,7 @@ async function start() {
       const lobby = await enterLobby(user);
       if (lobby?.full) {
         void lobby.leave();
-        message(`지금은 블럭스와이프에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
+        message(`지금은 시아블럭스와이프에 사람이 너무 많아요.<br/>잠시 뒤 다시 와 주세요.<br/><br/><a class="btn" href="${worldHome()}">🌏 HAPPY WORLD로</a>`);
         return;
       }
     }

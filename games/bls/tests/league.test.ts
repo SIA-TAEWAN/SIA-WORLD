@@ -57,7 +57,7 @@ describe('퍼즐 주간리그 (api)', () => {
     expect(await api.leagueStatus()).toBeNull();
     await expect(api.leagueStart()).rejects.toThrow('league closed');
   });
-  it('상태: 이번 주 리그 게임이 블럭스와이프이고 판이 이 기기에 있을 때만', () => {
+  it('상태: 이번 주 리그 게임이 시아블럭스와이프이고 판이 이 기기에 있을 때만', () => {
     expect(normalizeLeagueStatus(status())).toMatchObject({ active: true, game: 'bls', stage: 37, settled: false, open: true, me: null, participants: 3 });
     expect(normalizeLeagueStatus(status({ game: 'traffic' }))).toBeNull();
     expect(normalizeLeagueStatus({ active: false, off: true })).toBeNull();

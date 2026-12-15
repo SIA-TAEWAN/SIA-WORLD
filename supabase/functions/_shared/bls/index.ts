@@ -1,4 +1,4 @@
-/** 블럭스와이프 규칙 (화면 · 서버 공용) */
+/** 시아블럭스와이프 규칙 (화면 · 서버 공용) */
 export * from './config.ts';
 export * from './engine.ts';
 export * from './levels.ts';

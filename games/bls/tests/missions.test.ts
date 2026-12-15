@@ -25,7 +25,7 @@ function lastDef(fn: string): string {
 }
 const DAY0 = Date.parse('2026-12-01T00:00:00Z');
 
-describe('블럭스와이프 미션 표 · 고르기', () => {
+describe('시아블럭스와이프 미션 표 · 고르기', () => {
   it('12~15개, 단계마다 3개 이상, id 가 겹치지 않고 글이 있다', () => {
     const pool = MISSIONS.pool;
     expect(pool.length).toBeGreaterThanOrEqual(12);
@@ -65,7 +65,7 @@ describe('블럭스와이프 미션 표 · 고르기', () => {
   });
 });
 
-describe('블럭스와이프 미션 셈 (테스트 모드 = 서버 _mission_add)', () => {
+describe('시아블럭스와이프 미션 셈 (테스트 모드 = 서버 _mission_add)', () => {
   it('하루 최대 50 (10 × 3 + 보너스 20), 두 번 주지 않는다', () => {
     const day = '2026-12-07';
     const m = localDay(null, day);
@@ -110,7 +110,7 @@ describe('블럭스와이프 미션 셈 (테스트 모드 = 서버 _mission_add)
 });
 
 const solPath = (n: number) => solve(parseLevel(LEVELS[n - 1]))!.log;
-describe('블럭스와이프 판 통계', () => {
+describe('시아블럭스와이프 판 통계', () => {
   it('runStats: 깬 판 · 담은 솜뭉치 · 채운 구덩이 · 알뜰 · 기준 안 · 한 번에 가장 많이', () => {
     const lv = { par: 4 };
     expect(runStats(lv, { moves: 4, fluffs: 20, pits: 3, combo: 7 })).toEqual({ clears: 1, fluffs: 20, pits: 3, lean: 1, best: 1, combo: 7 });

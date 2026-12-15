@@ -18,7 +18,7 @@ button{font:inherit;color:inherit}
 .connecting{text-align:center;color:var(--white);-webkit-text-stroke:1px var(--ink);paint-order:stroke fill;font-size:20px;margin-top:30vh}
 .connecting .btn{-webkit-text-stroke:0;color:var(--ink);display:inline-block;text-decoration:none;margin:6px}
 .hidden{display:none!important}
-.logo{font-size:52px;line-height:1.05;color:var(--primary);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink);text-align:center;margin:14px 0 4px}
+.logo{font-size:40px;line-height:1.05;color:var(--primary);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink);text-align:center;margin:14px 0 4px}
 .sub{text-align:center;color:var(--white);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;font-size:18px;margin-bottom:8px}
 #logoArt{display:block;width:220px;height:120px;margin:0 auto 6px}
 .panel{background:var(--panel);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink)}

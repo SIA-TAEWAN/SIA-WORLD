@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * 개발 서버를 배포와 같은 모양으로: 블럭스와이프는 /games/bls/, 나머지 주소(/index.html, /shared/...)는
+ * 개발 서버를 배포와 같은 모양으로: 시아블럭스와이프는 /games/bls/, 나머지 주소(/index.html, /shared/...)는
  * HAPPY WORLD 최상위 파일을 그대로 보낸다. 그래서 로그인 화면·공통 모듈이 개발 중에도 똑같이 동작한다.
  */
 function siaWorldDev(): Plugin {
