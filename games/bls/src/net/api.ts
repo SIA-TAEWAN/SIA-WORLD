@@ -8,7 +8,7 @@ import { MISSIONS, runStats } from '../../../../supabase/functions/_shared/bls/m
 export type { MissionView };
 
 /**
- * 시아블스 서버 통신 (PRD 9, 20261215051434_bls.sql · bls-finish). 화면은 이 파일의 BlsApi 만 쓴다.
+ * 시아블럭스와이프 서버 통신 (PRD 9, 20261215051434_bls.sql · bls-finish). 화면은 이 파일의 BlsApi 만 쓴다.
  *
  *   getApi(local, uid, opts?)            → BlsApi (local 이거나 uid 가 없으면 이 기기에만: createLocalApi)
  *   api.state()                          → BlsInfo   { stage, cleared, lastStage, siaCoins, weekCleared, weekTop, isAdmin, pending, lost }
@@ -33,7 +33,7 @@ export type { MissionView };
  *   api.claimOwed()                      → OwedResult { paid, owed, siaCoins } (bls_claim_owed: 다 깬 뒤 밀린 판 코인 하나씩.
  *                                           15초 · 하루 100개 한도로 못 받으면 paid = false, owed = 남은 밀린 판 수)
  *   api.themes() / buyTheme(id) / setTheme(id) → 시아블록과 같은 모양 (ThemeInfo · BuyThemeResult · 지금 테마 id)
- *   api.leagueStatus()                   → LeagueStatus | null (퍼즐 주간리그 puzzle_league_status: 이번 주 리그 게임이 시아블스일 때만, 테스트 모드 · 못 읽음은 null).
+ *   api.leagueStatus()                   → LeagueStatus | null (퍼즐 주간리그 puzzle_league_status: 이번 주 리그 게임이 시아블럭스와이프일 때만, 테스트 모드 · 못 읽음은 null).
  *                                           보내지 못하고 보관한 리그 판 기록이 있으면 먼저 보내 본다.
  *   api.leagueStart()                    → LeagueStart (puzzle_league_start('bls'): 그 주 스테이지의 시험 판(test + league). 끝내지 않은 판은 같은 run · resume
  *                                           · 처음 시작 시각 그대로. 이미 한 도전이면 Error('league played') — 글자는 shared/puzzle-league.js puzzleLeagueErrorText)

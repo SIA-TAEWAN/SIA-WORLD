@@ -1,5 +1,5 @@
 /**
- * bls-finish: 시아블스 판 깨기 기록 (PRD 9 "진행과 검증", 시아상자 box-finish 와 같은 틀).
+ * bls-finish: 시아블럭스와이프 판 깨기 기록 (PRD 9 "진행과 검증", 시아상자 box-finish 와 같은 틀).
  * 입력 { rules, levels, runId | null, stage, log } (사용자 JWT로 호출). log = 끌기 기록 ('0rrd3lu' = 구덩이 번호 + 간 길).
  * bls_runs 에서 판(주인 · 아직 안 끝남 · 시험 판 · 리그 판인지)을, bls_profiles 에서 그 사람의 지금 판을 읽고 →
  * 같은 규칙 · 같은 판 데이터로 처음부터 다시 돌려 (_shared/bls/verify.ts)

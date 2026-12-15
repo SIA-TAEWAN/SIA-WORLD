@@ -1,5 +1,5 @@
 /**
- * 시아블스 판 목록 (화면 · 서버 공용). games/bls 의 `npm run levels` 가 쓴다.
+ * 시아블럭스와이프 판 목록 (화면 · 서버 공용). games/bls 의 `npm run levels` 가 쓴다.
  * **이미 내보낸 판은 절대 고치거나 순서를 바꾸지 않는다** (진행 중인 사람의 판이 바뀌면 안 된다).
  * 판을 덧붙이면 config.ts 의 BLS_LEVELS 를 올리고, SQL 의 판 개수도 맞춘다 (npm run sqlrows).
  *

@@ -5,6 +5,6 @@
  */
 import { BLS_LEVELS, LEVELS } from '../src/rules.ts';
 
-console.log(`-- 시아블스 판 ${LEVELS.length}개 (BLS_LEVELS ${BLS_LEVELS}): supabase/functions/_shared/bls/levels.ts 와 같다`);
+console.log(`-- 시아블럭스와이프 판 ${LEVELS.length}개 (BLS_LEVELS ${BLS_LEVELS}): supabase/functions/_shared/bls/levels.ts 와 같다`);
 console.log(`create or replace function public._bls_level_count() returns int language sql immutable as $$ select ${LEVELS.length} $$;`);
 console.log(`revoke all on function public._bls_level_count() from public, anon, authenticated;`);
