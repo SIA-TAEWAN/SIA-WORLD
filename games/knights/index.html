@@ -22,10 +22,24 @@
       <a id="worldLink" href="../../index.html">← HAPPY WORLD</a>
       <img src="./src/cover.webp" alt="엘리멘탈 나이츠 — 네 원소의 기사, 함께 지키는 정령성" width="1024" height="500" />
       <button id="startBtn" type="button" disabled>불러오는 중…</button>
-      <div id="bar" hidden><i id="fill"></i></div>
-      <p id="note" role="status">처음 한 번만 약 55MB를 받아요. 와이파이에서 시작하는 것이 좋아요.</p>
+      <p id="note" role="status"></p>
+    </div>
+    <!-- 처음 실행할 때만: 게임 파일을 이 기기에 받아 둔다 (src/download.js) -->
+    <div id="dl" hidden>
+      <div id="dlBox" role="dialog" aria-modal="true" aria-labelledby="dlTitle">
+        <h1 id="dlTitle">게임 파일 다운로드</h1>
+        <p id="dlText" role="status"></p>
+        <div id="dlBar" role="progressbar" aria-labelledby="dlTitle" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="dlFill"></i></div>
+        <p id="dlNum"></p>
+        <div id="dlBtns">
+          <a id="dlLater" href="../../index.html">나중에</a>
+          <button id="dlBtn" type="button">다운로드</button>
+          <button id="dlGo" type="button" hidden>게임 시작</button>
+        </div>
+      </div>
     </div>
     <script type="application/json" id="game">__GAME__</script>
+    <link id="dlJs" rel="modulepreload" href="./src/download.js" />
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

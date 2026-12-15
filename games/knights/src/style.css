@@ -8,7 +8,17 @@ body { font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-seri
 #startBtn { font: inherit; font-size: 20px; font-weight: 700; color: #3a2408; min-width: 220px; min-height: 52px; padding: 0 26px; border: 2px solid #ffe9a8; border-radius: 14px; background: linear-gradient(#ffdf7a, #f0a92e); cursor: pointer; }
 #startBtn:disabled { filter: grayscale(0.6); opacity: 0.75; cursor: default; }
 #startBtn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#bar { width: min(320px, 70vw); height: 10px; border-radius: 5px; background: #ffffff2e; overflow: hidden; }
-#bar[hidden] { display: none; }
-#fill { display: block; height: 100%; width: 0; background: #ffd65c; }
 #note { margin: 0; font-size: 14px; line-height: 1.5; color: #cfc3f2; text-align: center; padding: 0 16px; }
+#startBtn[hidden], #dl[hidden], #dl [hidden] { display: none; }
+#dl { position: fixed; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; background: #0d0824b8; }
+#dlBox { width: min(440px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 22px 24px; border: 2px solid #ffd65c; border-radius: 18px; background: #2a1c5c; box-shadow: 0 14px 50px #000a; text-align: center; }
+#dlTitle { margin: 0 0 8px; font-size: 22px; color: #ffe9a8; }
+#dlText { margin: 0 0 14px; font-size: 16px; line-height: 1.5; word-break: keep-all; }
+#dlBar { height: 14px; border-radius: 7px; background: #ffffff2e; overflow: hidden; }
+#dlFill { display: block; height: 100%; width: 0; background: linear-gradient(#ffe9a8, #f0a92e); transition: width 0.15s linear; }
+#dlNum { margin: 6px 0 14px; min-height: 20px; font-size: 15px; color: #cfc3f2; font-variant-numeric: tabular-nums; }
+#dlBtns { display: flex; gap: 10px; justify-content: center; }
+#dlBtns > * { flex: 1; max-width: 220px; min-height: 50px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font: inherit; font-size: 18px; font-weight: 700; border-radius: 14px; cursor: pointer; }
+#dlBtns button { color: #3a2408; border: 2px solid #ffe9a8; background: linear-gradient(#ffdf7a, #f0a92e); }
+#dlLater { color: #e6dbff; text-decoration: none; border: 2px solid #8a78c8; }
+#dlBtns > *:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

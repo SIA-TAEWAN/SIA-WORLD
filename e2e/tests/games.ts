@@ -60,8 +60,8 @@ export const GAMES: SmokeGame[] = [
   { dir: 'dodge', name: '피구', landscape: true, start: ['#practiceBtn', '#teamGo'] },
   // 땅 가운데를 눌러 짓기 창을 열고 논밭을 짓는다 (테스트 모드는 봇 이웃이 깔린 땅)
   { dir: 'openvillage', name: '빌리지', start: ['canvas#map', 'button.card:has-text(\'논밭\')'] },
-  // Godot 브라우저판 (84MB): 시작을 누르면 받아서 로그인 화면까지 뜬다
-  { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#startBtn'], play: 15000 },
+  // Godot 브라우저판 (84MB): 처음이라 다운로드 창이 뜬다 → 받고 나서 시작하면 로그인 화면까지
+  { dir: 'knights', name: '엘리멘탈 나이츠', landscape: true, start: ['#dlBtn', '#dlGo'], play: 15000 },
   // AI 대전 (보통) 시작 → 첫 말 놓기 화면
   { dir: 'wall', name: '벽바둑', start: ['#ai', '#start', '#coachGo', 'svg.board'] },
 ];
