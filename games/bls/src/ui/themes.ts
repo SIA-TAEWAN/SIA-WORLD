@@ -1,4 +1,4 @@
-// 시아블스 테마: 판 틀 · 바닥 · 나무 상자 모양만 바꾼다 (규칙과 상관없음). 솜뭉치 · 구덩이 색은 모든 테마에서 그대로 (art.ts).
+// 블럭스와이프 테마: 판 틀 · 바닥 · 나무 상자 모양만 바꾼다 (규칙과 상관없음). 솜뭉치 · 구덩이 색은 모든 테마에서 그대로 (art.ts).
 // 기본 'basic' 은 무료, 나머지는 해피코인 THEME_PRICE 개 (목록 · 값은 theme-data.ts)
 import { drawSeason, drawSnow } from '../../../../shared/season.js';
 import type { ThemeId } from './theme-data.ts';

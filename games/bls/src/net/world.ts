@@ -1,7 +1,7 @@
 /**
  * HAPPY WORLD 공통 모듈(shared/*.js) 연결 (시아의탑 games/tower/src/net/world.ts 와 같은 방식).
  * 공통 모듈은 빌드에 넣지 않고 실행 중에 ../../shared/ 에서 불러온다.
- * 그래야 로비와 시아블스가 같은 Supabase 클라이언트·로그인 세션을 쓴다.
+ * 그래야 로비와 블럭스와이프가 같은 Supabase 클라이언트·로그인 세션을 쓴다.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -46,7 +46,7 @@ interface RankingDialogModule {
   openRanking(opts: { meId?: string | null; first?: string }): () => void;
 }
 let rankMod: Promise<RankingDialogModule> | null = null;
-/** HAPPY WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 시아블스 탭으로 연다. 못 불러오면 false */
+/** HAPPY WORLD 로비와 같은 랭킹 창 (shared/ranking-dialog.js) 을 블럭스와이프 탭으로 연다. 못 불러오면 false */
 export async function openWorldRanking(meId: string): Promise<boolean> {
   try {
     rankMod ??= import(/* @vite-ignore */ new URL('shared/ranking-dialog.js', root()).href) as Promise<RankingDialogModule>;

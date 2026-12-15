@@ -1,5 +1,5 @@
 /**
- * 시아블스 하루 미션 표 (틀은 ../missions.ts, SQL 은 _mission_const('bls')).
+ * 블럭스와이프 하루 미션 표 (틀은 ../missions.ts, SQL 은 _mission_const('bls')).
  * 판 통계는 bls-finish 가 다시 돌린 결과(verify.ts VerifiedRun)와 그 판 데이터(기준 움직임)로 만든다 (runStats).
  * 시험 판(관리자 판 고르기 · 퍼즐 주간리그)은 세지 않는다. 되돌린 움직임은 기록에 없으므로 미션에 쓰지 않는다.
  * Deno 규칙: 상대 경로 + .ts 확장자.

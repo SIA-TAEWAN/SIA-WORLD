@@ -65,7 +65,7 @@ export const GAMES = [
     path: 'games/traffic/', image: 'shared/images/card-traffic.png', open: false, channels: ['traffic-lobby'] },
   { id: 'hive', name: '시아벌집', desc: '벌집 판 위에서 한 칸씩 · 베어서 뺏고 또 뺏는 십이지 전술 퍼즐 · 1인용',
     path: 'games/hive/', image: 'shared/images/card-hive.png', open: false, channels: ['hive-lobby'] },
-  { id: 'bls', name: '시아블스', desc: '구덩이를 끌어 같은 색 솜뭉치를 쏙쏙 담는 퍼즐 · 시간 제한 없음 · 1인용',
+  { id: 'bls', name: '블럭스와이프', desc: '구덩이를 끌어 같은 색 솜뭉치를 쏙쏙 담는 퍼즐 · 시간 제한 없음 · 1인용',
     path: 'games/bls/', image: 'shared/images/card-bls.png', open: false, channels: ['bls-lobby'] },
   { id: 'wall', name: '시아벽바둑', desc: '말을 움직이고 벽을 세워 더 넓은 땅을 차지해요 · 7×7 전략 보드게임 · 1:1 대전 · AI 대전',
     path: 'games/wall/', image: 'shared/images/card-wall.png', open: false, channels: ['wall-lobby'] },

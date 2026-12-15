@@ -155,8 +155,8 @@ const BOX_WEEKLY_NOTE = '이번 주(월~일)에 깬 판 수 순 (같으면 먼�
 const TRAFFIC_INFO = { label: '🚦 트래픽', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 /** 시아벌집: 시아상자와 같은 모양 (20261208035024_hive.sql 의 hive_ranking · hive_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
 const HIVE_INFO = { label: '🐝 벌집', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
-/** 시아블스: 시아상자와 같은 모양 (20261215051434_bls.sql 의 bls_ranking · bls_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
-const BLS_INFO = { label: '🧶 블스', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
+/** 블럭스와이프: 시아상자와 같은 모양 (20261215051434_bls.sql 의 bls_ranking · bls_weekly_ranking). 주간 설명은 BOX_WEEKLY_NOTE */
+const BLS_INFO = { label: '🧶 블럭스와이프', note: '깬 판 수 순 (같으면 먼저 달성한 사람이 위)' };
 /**
  * 시아산책: 모험 총점(판마다 최고 점수의 합) · 끝없는 산책 최고 거리(m), 전체 · 이번 주(월요일 시작) 따로
  * (152_walk.sql 의 walk_ranking · walk_weekly_ranking, mode 'adventure' | 'endless'). 고르기 줄은 이 탭에만 (.wmodes)
@@ -913,7 +913,7 @@ export async function getHiveRanking(meId = null, weekly = false) {
   return weekBoardRanking('hive', 'cleared', meId, weekly);
 }
 
-/** 시아블스 랭킹 (시아상자와 같은 모양: bls_ranking · bls_weekly_ranking) */
+/** 블럭스와이프 랭킹 (시아상자와 같은 모양: bls_ranking · bls_weekly_ranking) */
 export async function getBlsRanking(meId = null, weekly = false) {
   return weekBoardRanking('bls', 'cleared', meId, weekly);
 }
@@ -990,7 +990,7 @@ export async function getHiveWeeklyLastTop() {
   return weekLastTop('hive', 'cleared');
 }
 
-/** 시아블스 지난주 1~3등 (bls_weekly_last_top) → getBoxWeeklyLastTop 과 같은 모양 */
+/** 블럭스와이프 지난주 1~3등 (bls_weekly_last_top) → getBoxWeeklyLastTop 과 같은 모양 */
 export async function getBlsWeeklyLastTop() {
   return weekLastTop('bls', 'cleared');
 }

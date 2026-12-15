@@ -1,5 +1,5 @@
 /**
- * 시아블스 서버 검증 (bls-finish Edge Function 이 쓴다).
+ * 블럭스와이프 서버 검증 (bls-finish Edge Function 이 쓴다).
  * 기록 = '<구덩이><방향들>' 을 이은 문자열 (engine.ts logOf). 서버가 정한 판을 처음부터 같은 규칙으로 다시 돌려 깼는지 확인한다.
  */
 import { BLS_LEVELS, BLS_RULES, LOG_CAP, MOVE_CAP, type Dir } from './config.ts';

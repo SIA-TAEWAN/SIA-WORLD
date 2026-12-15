@@ -1,4 +1,4 @@
-// 시아블스 화면: 메인 → 게임(판 번호 · 움직임 · 남은 솜뭉치 · 판 · 되돌리기/처음부터) → 판 깨기 결과.
+// 블럭스와이프 화면: 메인 → 게임(판 번호 · 움직임 · 남은 솜뭉치 · 판 · 되돌리기/처음부터) → 판 깨기 결과.
 // 판은 기기에서 돌고(src/rules.ts = 서버와 같은 규칙), 깨면 끌기 기록을 보내 서버(bls-finish)가 다시 돌려 확정한다.
 import { COLOR, css } from '../../../../shared/theme.js';
 import { isXmas, mountSeason } from '../../../../shared/season.js';
@@ -126,7 +126,7 @@ export function startApp(opts: AppOpts) {
   /** 판을 깬 순간의 달성 알림 (판을 시작할 때의 오늘 진행 + 이 판) */
   let watch = createMissionWatch(MISSIONS, null, () => {});
   let finishing: Promise<void> | null = null;
-  // 퍼즐 주간리그: 이번 주 리그 게임이 시아블스일 때만 leagueSt. 리그 판은 run.league (시험 판처럼 진행 · 랭킹 · 해피코인 없음)
+  // 퍼즐 주간리그: 이번 주 리그 게임이 블럭스와이프일 때만 leagueSt. 리그 판은 run.league (시험 판처럼 진행 · 랭킹 · 해피코인 없음)
   let leagueMod: PuzzleLeagueModule | null = null;
   let leagueSt: LeagueStatus | null = null;
   /** 리그 판 시계: 서버가 처음 시작한 시각 (기기 시계 기준 ms) · 깼을 때 멈춘 값 */
@@ -238,7 +238,7 @@ export function startApp(opts: AppOpts) {
     renderHomeMissions($('homeMissions'), mis.today(), misText);
     drawLogo($<HTMLCanvasElement>('logoArt'), T0);
   }
-  /** 홈의 퍼즐 주간리그 카드 (이번 주 리그 게임이 시아블스일 때만) */
+  /** 홈의 퍼즐 주간리그 카드 (이번 주 리그 게임이 블럭스와이프일 때만) */
   function renderLeague() {
     const box = $('leagueBox');
     const card = leagueMod && leagueSt ? leagueMod.puzzleLeagueCard(leagueSt, LEAGUE_GAME, { onStart: () => { sfx('click'); void startLeague(); }, isAdmin: info.isAdmin }) : null;

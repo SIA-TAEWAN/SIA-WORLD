@@ -5,7 +5,7 @@ import { BLS_RULES, LEVELS } from '../src/rules.ts';
 import { THEME_IDS, THEME_PRICE } from '../src/ui/theme-data.ts';
 
 const migDir = new URL('../../../supabase/migrations/', import.meta.url);
-/** 시아블스 마이그레이션 (이름 앞 시각은 --bump 로 바뀔 수 있어 이름 끝으로 찾는다) */
+/** 블럭스와이프 마이그레이션 (이름 앞 시각은 --bump 로 바뀔 수 있어 이름 끝으로 찾는다) */
 const blsFile = readdirSync(migDir).find(f => /^\d{14}_bls\.sql$/.test(f))!;
 const sql = readFileSync(new URL(blsFile, migDir), 'utf8');
 const fn = readFileSync(new URL('../../../supabase/functions/bls-finish/index.ts', import.meta.url), 'utf8');
