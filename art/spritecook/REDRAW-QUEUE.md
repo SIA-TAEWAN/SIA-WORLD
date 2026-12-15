@@ -90,6 +90,17 @@ SpriteCook 크레딧이 없을 때 Fable 5.2 로 손수 그리거나 임시로 �
 - 넣을 곳: `shared/images/card-bls.png`, `games/bls/public/art/`
 - 추정 크레딧: 카드 18 + 솜뭉치 8 × 약 6
 
+### 23. 시아마을 손님 · 습격 · 탐험 · 축제 그림 31장 (2026-12-15)
+- 지금: 코드 그림 (Python PIL, `python games/village/art/fun/draw.py`). 목록 · 내용은 `games/village/ASSETS.md` 6-4
+- 그릴 것 (모두 투명 배경, 다른 마을 그림과 같은 화풍 — `monA` · `monB` · `decoB` · `decoD` · `icons` · `menu` 시트를 `style_asset_ids` 로, 16:9 · 1K · smart_crop 끔, 글자 없음):
+  - 건물 14장 192×272, 물건은 아래쪽 가운데 (3×2 시트 3장): 화살 망루 3단계(초가 나무 망대 → 돌 받침 기와 → 금 장식 기와 · 깃발) · 덫(밧줄과 통나무, 낮은 물건) / 도깨비 박 · 승전고 · 봉수대 · 해태상 · 산삼 화단 · 용궁 조개 탑 / 축제 등롱 기둥 · 방패연 장대 · 탈춤 무대 · 오색 천 아치
+  - 손님 얼굴 8장 192×192 (가슴 위, 친근한 표정, 4×2 시트 1장): 도깨비 상인 · 길 잃은 아이 · 엿장수 · 스님 · 소리꾼 · 나그네 · 늙은 목수 · 구미호 낭자
+  - 보물 아이콘 8장 96×96 (4×2 시트 1장): 산삼 · 영지버섯 · 봉황 깃털 · 옛 탈 · 무지개 조개 · 여의주 조각 · 도깨비 방망이 · 청동 거울
+  - 메뉴 아이콘 1장 96×96: 축제 등롱 + 느낌표 별 (`menu` 시트 화풍)
+- 넣을 곳: `games/village/public/art/` 의 `b-watchtower-1~3` · `b-snare-1` · `b-prize_gourd-1` · `b-prize_drum-1` · `b-prize_beacon-1` · `b-prize_haetae-1` · `b-prize_ginseng-1` · `b-prize_shell-1` · `b-fest_lantern-1` · `b-fest_kite-1` · `b-fest_mask-1` · `b-fest_arch-1` · `guest-<id>` · `tre-<id>` · `menu-events` (같은 이름 `.png` 로 덮어쓰기). 시트는 `games/village/art/sheets/` 에 두고 `art/build.py` 의 `SHEET` / `BOXES` 에 줄을 더한 뒤 `art/fun/draw.py` 에서 그 이름을 뺀다
+- 문제: 나뭇결 · 돌 질감과 그늘이 단순하고, 손님 얼굴이 한 틀이라 서로 닮았다
+- 추정 크레딧: 시트 6장 × 12 = 약 72
+
 ## 완료
 
 - 시아마을 선물 장식물 `gift_cat` — SpriteCook `gemini-nano-banana-2.1` 로 다시 그림 (2026-11-25, asset `5bbada7d-86fb-430b-a62a-45db032af1ed`)

@@ -15,7 +15,7 @@ function put(s: VillageState, type: BuildingType, level: number, state: Building
 describe('업그레이드 효과 (주민 집 · 열두 지신 문 · 십이지 사당)', () => {
   it('업그레이드할 수 있는 건물은 모두 레벨에 따라 달라지는 효과가 있다', () => {
     // 번영도 +1 말고도 효과가 있는 건물들 (효과를 넣지 않은 새 건물이 생기면 이 목록에서 걸린다)
-    const withEffect = new Set(['hall', 'paddy', 'house', 'lumber', 'storage', 'market', 'quarry', 'mill', 'jar', 'orchard', 'melon', 'kiln', 'drying', 'brewery', 'potter', 'hangwa', 'pavilion', 'feast', 'jisin', 'shrine']);
+    const withEffect = new Set(['hall', 'paddy', 'house', 'lumber', 'storage', 'market', 'quarry', 'mill', 'jar', 'orchard', 'melon', 'kiln', 'drying', 'brewery', 'potter', 'hangwa', 'pavilion', 'feast', 'jisin', 'shrine', 'watchtower']);
     const ups = (Object.keys(BUILDING) as BuildingType[]).filter(upgradable);
     expect(ups.filter((t) => !withEffect.has(t))).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { FUN_ACTIONS } from '../src/net/api';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ACTIONS, checkState, isEntry, runAction, unchanged, type ActionCtx } from '../../../supabase/functions/_shared/village/action.ts';
@@ -41,7 +42,7 @@ describe('village-action 동작 (규칙 한 벌)', () => {
   it('화면이 부르는 동작이 모두 있고(빠진 것 · 남는 것 없음), 구경 · 받은 칭찬 · 고양이 사기(SQL)는 없다', () => {
     const api = readFileSync(new URL('../src/net/api.ts', import.meta.url), 'utf8');
     const used = [...api.matchAll(/act\('(\w+)'/g)].map((m) => m[1]);
-    expect([...new Set(used)].sort()).toEqual(Object.keys(ACTIONS).sort());
+    expect([...new Set([...used, ...FUN_ACTIONS])].sort()).toEqual(Object.keys(ACTIONS).sort());
     for (const sqlOnly of ['visit', 'praise_inbox', 'praise_seen', 'buy_character']) expect(Object.keys(ACTIONS)).not.toContain(sqlOnly);
     // 상태를 바꾸는 예전 RPC 는 148 에서 지웠다 — 화면이 부르는 SQL RPC 는 읽기 · 내 표시 · 고양이 사기뿐
     const rpcs = [...api.matchAll(/call\('(\w+)'/g)].map((m) => m[1]);

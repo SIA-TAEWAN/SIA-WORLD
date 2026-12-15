@@ -7,6 +7,8 @@ import { COLOR, FONT, MATGO, css } from '../theme';
 import { faceLeft, gridRoute, stepWalk } from './walk';
 import { ART_FILES, ART_SET, BUBBLE, CELL, GLOWS, RISE, artFileUrl, bubbleKey, flipOf, makeFallback, makeTextures, pickNature, ripeKey, texSize, viewKey } from './art';
 import { skyAt } from './sky';
+import { Raid, type RaidHooks } from './raid';
+import { QUARRELS, type Post } from '../game/fun';
 
 /**
  * 마을 화면: 격자 땅 + 건물. 서버가 준 상태를 그리기만 한다 (계산은 서버, 미리 보기는 game/rules.ts).
@@ -27,6 +29,10 @@ export interface SceneHooks {
   harvest(id: string): void;
   /** 손을 뗐다: 모은 수확을 보낸다 */
   harvestEnd(): void;
+  /** 와 있는 떠돌이 손님을 눌렀다 */
+  tapGuest(): void;
+  /** 습격 자리 잡기: 누른 칸 */
+  tapPost(x: number, y: number): void;
   placeChanged(p: { x: number; y: number; ok: boolean }): void;
   /** 짓기 · 업그레이드가 끝날 시각이 지났다 → 서버에 다시 묻는다 */
   due(): void;
@@ -211,6 +217,13 @@ export class VillageScene extends Phaser.Scene {
   private failed = new Set<string>();
   /** 아직 마을에 나타나지 않은 주민에게 줄 폴짝 (이사 환영은 상태가 바뀐 뒤에 주민이 생긴다) */
   private cheerSoon = new Set<ResidentId>();
+  /** 요괴 습격 (자리 잡기 · 싸움 다시 보기) */
+  raid: Raid | null = null;
+  /** 어귀에 온 손님 */
+  private guest: { id: string; box: Phaser.GameObjects.Container; img: Phaser.GameObjects.Image | null } | null = null;
+  /** 다투는 두 주민이 다음에 말할 때까지 (ms) · 말할 차례 */
+  private quarrelIn = 3000;
+  private quarrelB = false;
   private tick = 0;
   private dueAsked = 0;
 
@@ -462,6 +475,7 @@ export class VillageScene extends Phaser.Scene {
       this.views.delete(id);
     }
     this.syncWalkers();
+    this.syncGuest();
     this.tickViews();
     if (this.place) this.updateGhost();
   }
@@ -508,14 +522,17 @@ export class VillageScene extends Phaser.Scene {
   /** 이사 온 주민마다 걸어 다니는 그림 하나 */
   private syncWalkers() {
     const s = this.hooks.state();
+    // 탐험 간 주민은 마을에 없다
+    const away = s.profile.fun.trip?.crew ?? [];
+    const here = s.residents.filter((r) => !away.includes(r.id));
     const { x0, size } = landRect(s.profile.landStage);
     // 떠난 주민 (다른 마을을 구경하러 갔다 올 때)
     for (const [id, w] of this.walkers) {
-      if (s.residents.some((r) => r.id === id)) continue;
+      if (here.some((r) => r.id === id)) continue;
       w.box.destroy();
       this.walkers.delete(id);
     }
-    for (const r of s.residents) {
+    for (const r of here) {
       let w = this.walkers.get(r.id);
       if (!w) {
         // 땅 안의 아무 빈 곳에서 나타난다 (빈 곳을 못 찾으면 마을 회관 앞)
@@ -534,6 +551,7 @@ export class VillageScene extends Phaser.Scene {
         w = { box, img: null, sheet: false, workX: null, joy: 0, anim: 0, mark, bubble, x, y, tx: x, ty: y, head: Math.random() * Math.PI * 2, spd: 0, faceL: Math.random() < 0.5, via: [], rest: 400 + this.walkers.size * 300, step: 0, sayLeft: 0 };
         if (this.cheerSoon.delete(r.id)) w.joy = JOY_MS;
         this.walkers.set(r.id, w);
+        box.setVisible(!this.raid);
         this.loadWalker(r.id);
       }
       w.mark.setVisible(s.requests.some((q) => q.state === 'open' && q.resident === r.id) && w.sayLeft <= 0);
@@ -566,6 +584,7 @@ export class VillageScene extends Phaser.Scene {
       } else return;
       w.img = img;
       w.box.addAt(img, 0);
+      this.raid?.heroReady(id);
     };
     const loadFull = () => {
       if (this.textures.exists(full)) return attach();
@@ -612,6 +631,83 @@ export class VillageScene extends Phaser.Scene {
     const w = this.walkers.get(id);
     if (w) w.joy = JOY_MS;
     else this.cheerSoon.add(id);
+  }
+
+  /** 떠돌이 손님: 마을 어귀(땅 아래 가운데)에 서 있다 */
+  private syncGuest() {
+    const s = this.hooks.state();
+    const g = s.profile.fun.guest;
+    const id = g && g.until > this.hooks.now() && !this.raid ? g.id : null;
+    if (this.guest && this.guest.id !== id) {
+      this.tweens.killTweensOf(this.guest.box.list);
+      this.guest.box.destroy();
+      this.guest = null;
+    }
+    const { x0, size } = landRect(s.profile.landStage);
+    const x = (x0 + size / 2) * CELL;
+    const y = (x0 + size) * CELL + 34;
+    if (this.guest) return void this.guest.box.setPosition(x, y).setDepth(y);
+    if (!id) return;
+    const mark = this.add.text(0, -118, '손님', { fontFamily: FONT, fontSize: '26px', color: css(COLOR.white), backgroundColor: css(COLOR.pink), padding: { x: 10, y: 2 } }).setOrigin(0.5, 1).setResolution(2);
+    const box = this.add.container(x, y, [mark]).setDepth(y);
+    const me = (this.guest = { id, box, img: null as Phaser.GameObjects.Image | null });
+    this.tweens.add({ targets: mark, y: -126, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const key = `guest-${id}`;
+    const attach = () => {
+      if (this.guest !== me || me.img || !this.textures.exists(key)) return;
+      me.img = this.add.image(0, 0, key).setOrigin(0.5, 0.96).setDisplaySize(112, 112);
+      box.addAt(me.img, 0);
+    };
+    if (this.textures.exists(key)) return attach();
+    this.load.once(`filecomplete-image-${key}`, attach);
+    if (this.loading.has(key)) return;
+    this.loading.add(key);
+    this.load.image(key, artFileUrl(key));
+    this.load.start();
+  }
+  private guestAt(px: number, py: number): boolean {
+    if (!this.guest) return false;
+    const p = this.worldAt(px, py);
+    const { x, y } = this.guest.box;
+    // 땅 안쪽으로 올라온 윗몸은 거기 건물이 없을 때만 (땅 끝 = 발 − 34)
+    return Math.abs(p.x - x) < 56 && p.y > y - 156 && p.y < y + 14 && (p.y > y - 34 || !this.buildingAt(px, py));
+  }
+
+  /** 다투는 두 주민이 번갈아 한마디씩 */
+  private tickQuarrel(dt: number) {
+    const q = this.hooks.state().profile.fun.quarrel;
+    if (!q || this.raid || this.place || q.until <= this.hooks.now()) return;
+    this.quarrelIn -= dt;
+    if (this.quarrelIn > 0) return;
+    const k = QUARRELS[q.k];
+    this.say(this.quarrelB ? q.b : q.a, `💢 ${this.quarrelB ? k.b : k.a}`);
+    this.quarrelIn = this.quarrelB ? 9000 : 3000;
+    this.quarrelB = !this.quarrelB;
+  }
+
+  // ───────────────────────── 요괴 습격 ─────────────────────────
+
+  startRaid(stage: number, posts: Post[], hooks: Omit<RaidHooks, 'heroArt'>) {
+    this.raid?.destroy();
+    this.raid = new Raid(this, {
+      ...hooks,
+      heroArt: (id) => {
+        if (this.sideOk(`side-${id}`)) return this.add.image(0, 0, `side-${id}`, SIDE.idle).setOrigin(0.5, SIDE_FEET / SIDE_CELL).setScale(sideScale(id));
+        if (!this.textures.exists(`z-${id}`)) return null;
+        const img = this.add.image(0, 0, `z-${id}`).setOrigin(0.5, 0.96);
+        return img.setDisplaySize((WALK_H * img.width) / img.height, WALK_H);
+      },
+    }, stage, landRect(this.hooks.state().profile.landStage), posts);
+    for (const w of this.walkers.values()) w.box.setVisible(false);
+    this.refresh();
+    this.fit();
+  }
+  endRaid() {
+    if (!this.raid) return;
+    this.raid.destroy();
+    this.raid = null;
+    for (const w of this.walkers.values()) w.box.setVisible(true);
+    this.refresh();
   }
 
   /** 주민이 한마디 한다 (2.8초) */
@@ -1148,7 +1244,7 @@ export class VillageScene extends Phaser.Scene {
         continue;
       }
       // 익지 않은 수박밭은 방울이 없다 (거둘 수 없다)
-      const n = this.place || this.pending.has(b.id) || !canHarvest(s, b, now) ? 0 : stored(s, b, now);
+      const n = this.place || this.raid || this.pending.has(b.id) || !canHarvest(s, b, now) ? 0 : stored(s, b, now);
       v.bubble.setVisible(n >= 1);
       // 가득 차면 방울이 커진다. 그 자원의 창고가 가득 찼으면 흐리게 (거두면 넘친 만큼은 버려진다)
       if (n >= 1) {
@@ -1172,7 +1268,8 @@ export class VillageScene extends Phaser.Scene {
 
   /** 하늘 색 · 등불 (200ms 마다). 등불은 하나씩 조금씩 다르게 깜박인다 */
   private updateSky() {
-    const sky = skyAt(this.hooks.hour());
+    // 습격은 언제 해도 밤
+    const sky = skyAt(this.raid ? 22 : this.hooks.hour());
     // 낮(진하기 0 = 흰색 곱하기)에는 아무것도 바뀌지 않으니 그리지 않는다 (화면 가득한 곱하기 사각형 · 섞기 모드 바꿈이 매 프레임 빠진다)
     this.tint.setFillStyle(sky.color, sky.alpha).setVisible(sky.alpha > 0);
     this.glowLevel = sky.glow;
@@ -1186,7 +1283,9 @@ export class VillageScene extends Phaser.Scene {
   }
 
   update(_t: number, dt: number) {
-    this.moveWalkers(Math.min(dt, 100));
+    if (this.raid) this.raid.update(Math.min(dt, 250));
+    else this.moveWalkers(Math.min(dt, 100));
+    this.tickQuarrel(dt);
     this.tick += dt;
     if (this.tick < 200) return;
     this.tick = 0;
@@ -1265,7 +1364,8 @@ export class VillageScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const c = this.cellAt(p.x, p.y);
     let mode: 'none' | 'ghost' | 'harvest' = 'none';
-    if (this.place) {
+    if (this.raid) mode = 'none';
+    else if (this.place) {
       const d = BUILDING[this.place.type];
       if (c.x >= this.place.x && c.x < this.place.x + d.w && c.y >= this.place.y && c.y < this.place.y + d.h) mode = 'ghost';
     } else if (this.buildingAt(p.x, p.y)?.onBubble) mode = 'harvest';
@@ -1314,6 +1414,7 @@ export class VillageScene extends Phaser.Scene {
     if (d.moved) return;
     // 누르기
     const c = this.cellAt(p.x, p.y);
+    if (this.raid) return this.hooks.tapPost(c.x, c.y);
     if (this.place) {
       const def = BUILDING[this.place.type];
       // 누른 칸이 건물 가운데에 오게
@@ -1321,6 +1422,7 @@ export class VillageScene extends Phaser.Scene {
       return;
     }
     // 빈 칸에 선 주민이 먼저 (건물 앞에 서 있으면 그림이 건물을 가린다). 건물 칸 위를 지나가는 주민은 건물이 먼저. 수확 방울은 위에서 이미 걸렀다
+    if (this.guestAt(p.x, p.y)) return this.hooks.tapGuest();
     const who = this.walkerAt(p.x, p.y);
     if (who) return this.hooks.tapResident(who);
     const hit = this.buildingAt(p.x, p.y);

@@ -38,7 +38,7 @@ if (process.env.PACE_FRUIT) for (const t of ['orchard', 'melon'] as const) BUILD
 const PACE_CAT = process.env.PACE_CAT === '1' || process.env.PACE_CAT === 'land';
 const PACE_LAND = process.env.PACE_LAND === '1';
 /** 8×8 땅에서 지을 일반 건물의 개수 (예전 최대 개수 — 건물 제한을 풀기 전과 같은 땅 쓰임. 과일 건물은 남는 칸에 조금) */
-const PLAN8: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 2, melon: 1, kiln: 0, drying: 0, brewery: 0, potter: 0, hangwa: 0 } as Partial<Record<string, number>>;
+const PLAN8: Partial<Record<BuildingType, number>> = { paddy: 8, lumber: 8, quarry: 7, mill: 4, jar: 3, orchard: 2, melon: 1, kiln: 0, drying: 0, brewery: 0, potter: 0, hangwa: 0, watchtower: 0 } as Partial<Record<string, number>>;
 const planOf = (type: BuildingType) => (PACE_LAND ? BUILDING[type].unlock.length : Math.min(BUILDING[type].unlock.length, PLAN8[type] ?? 99));
 // PACE_SKIP: 그 주민은 이사 오지만 힘을 내지 않는다 (일터를 이 흉내에서 짓지 않는 사당으로 바꾼다. 개의 15시간은 이사 오기만 해도 되므로 견줄 수 없다)
 for (const id of (process.env.PACE_SKIP ?? '').split(',')) if (isResidentId(id)) Object.assign(RESIDENT[id], { work: 'shrine' });

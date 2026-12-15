@@ -43,21 +43,21 @@ import { newVillage, refresh, type Building, type VillageState } from '../game/r
 const MAP = [
   //0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
   'tr mt tr LB LB LB LB .. tr mu .. tr KL KL KL DR DR BW BW mv', // 0
-  '.. LB LB LB mw LB LB md tw SH ## tw mc QR QR .. QR QR QR mx', // 1
-  'tr zf .. LK ## my pa pl .. ## ## mz PT PT .. QR QR QR n0 sw', // 2
-  'g2 LB LB ## ## LB .. n1 m6 == == m7 sw sw sw .. n2 QR QR sw', // 3
+  '.. LB LB LB mw LB LB md tw SH ## tw mc QR QR WT QR QR QR mx', // 1
+  'tr zf e0 LK ## my pa pl e1 ## ## mz PT PT .. QR QR QR n0 sw', // 2
+  'g2 LB LB ## ## LB e2 n1 m6 == == m7 sw sw sw .. n2 QR QR sw', // 3
   'sw sw sw .. == sw sw sw fl == == fl HG HG ps == sw sw sw n3', // 4
-  'HS HS HS .. == HS HS n4 m8 == == m9 .. tr fl == fl g7 fl tr', // 5
-  'g9 n5 .. n6 == .. n7 wl fl == == fl gc pn pn == PV ## .. fl', // 6
-  'HS HS n8 ga == HS HS HS m0 == == m1 .. fl n9 == ## ## .. na', // 7
-  '.. nb .. ln == zj zl nc == == == == .. nd bn == .. ln bn tr', // 8
+  'HS HS HS e3 == HS HS n4 m8 == == m9 .. tr fl == fl g7 fl tr', // 5
+  'g9 n5 e4 n6 == e5 n7 wl fl == == fl gc pn pn == PV ## .. fl', // 6
+  'HS HS n8 ga == HS HS HS m0 == == m1 e6 fl n9 == ## ## .. na', // 7
+  '.. nb .. ln == zj zl nc == == == == e7 nd bn == .. ln bn tr', // 8
   'ne HS HS .. == JR JR JR == HL ## == g4 m2 m3 == g8 nf m4 m5', // 9
-  'tr zc wl fl == g5 JR tr == ## ## == .. fl ng == .. fl gt nh', // 10
+  'tr zc wl fl == g5 JR tr == ## ## == e8 fl ng == e9 fl gt nh', // 10
   '.. == == == == == == == == == == == == == == == == == == ni', // 11
   '.. sd zs nj .. sd nk .. ln == == ln wd nl .. == WM WM WM nm', // 12
-  'sc PD PD PD PD sc hy hy .. == == .. g6 MK gb == ST ST ST ..', // 13
-  'sc PD PD PD PD sc hy g1 ln == == ln WM WM WM == .. g0 .. sw', // 14
-  '.. .. .. == == == == == == == == == == == == == ST ST ST sw', // 15
+  'sc PD PD PD PD sc hy hy WT == == WT g6 MK gb == ST ST ST WT', // 13
+  'sc PD PD PD PD sc hy g1 ln == == ln WM WM WM == .. g0 WT sw', // 14
+  'sr .. .. == == == == == == == == == == == == == ST ST ST sw', // 15
   'hy hy .. mq mr ms mg mh mi == == mj mk ml mm mn mo mp .. ..', // 16
   'hy ML ML ML ML ML ML g3 ma == == mb ln FE ## ln bn me .. tr', // 17
   'tr PD PD PD PD PD PD zb sd == == sd bn ## ## .. mf JS ## ..', // 18
@@ -73,6 +73,8 @@ const CODES: Record<string, BuildingType> = {
   gt: 'persimmon', wd: 'hut', LK: 'lake',
   // 낚시 상: 낚시꾼 허수아비 · 용궁 석등
   pa: 'prize_angler', pl: 'prize_lantern', ps: 'prize_stall',
+  // 마을 일 (2026-12-15): 손님 · 습격 · 탐험 · 축제의 상, 화살 망루 · 덫
+  e0: 'prize_gourd', e1: 'prize_drum', e2: 'prize_beacon', e3: 'prize_haetae', e4: 'prize_ginseng', e5: 'prize_shell', e6: 'fest_lantern', e7: 'fest_kite', e8: 'fest_mask', e9: 'fest_arch', WT: 'watchtower', sr: 'snare',
   // 소품: 짚단 · 장독 · 장작더미 · 빨랫줄 · 닭장 · 과일 바구니 · 귤 상자 (하나씩)
   zs: 'straw', zj: 'jangdok', zf: 'firewood', zl: 'laundry', zc: 'coop', zb: 'fruitbasket', zt: 'tangerine',
   tr: 'tree', hy: 'haystack', fl: 'flower', sc: 'scarecrow', sw: 'stonewall', bn: 'bench', ln: 'lantern', wl: 'well', jg: 'jangseung', sd: 'sotdae', pn: 'pond', tw: 'stonetower',

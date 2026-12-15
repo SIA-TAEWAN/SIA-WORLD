@@ -13,9 +13,9 @@ import { icon, menuIcon } from './icons';
  *   data-assign="주민:건물" · data-rest="주민" · data-done="칸" · data-skip="칸" · data-daily="칸" · data-buycat (고양이 열기))
  */
 
-const face = (id: string, cls = '') => `<img class="face ${cls}" src="${zodiacFace(id)}" alt="" />`;
+export const face = (id: string, cls = '') => `<img class="face ${cls}" src="${zodiacFace(id)}" alt="" />`;
 /** 친밀도 하트 다섯 */
-const hearts = (level: number) => `<span class="hearts">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= level ? 'on' : ''}">♥</i>`).join('')}</span>`;
+export const hearts = (level: number) => `<span class="hearts">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= level ? 'on' : ''}">♥</i>`).join('')}</span>`;
 /** 그 친밀도 단계의 보너스 값 */
 export const bonusOf = (id: ResidentId, level: number) => (id === 'dragon' ? DRAGON_BONUS : id === 'cat' ? CAT_BONUS : AFF_BONUS)[level - 1];
 const skill = (d: ResidentDef, level: number) => d.skill.replace('{n}', String(bonusOf(d.id, level)));

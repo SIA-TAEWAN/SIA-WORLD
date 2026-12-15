@@ -14,6 +14,7 @@
  */
 import { RES_IDS, kstDay, type Resources } from '../src/data/balance';
 import { BUILDING, BUILDING_IDS, recipeOf, recipesOf, type BuildingType } from '../src/data/buildings';
+import { FUN, STORIES, autoPosts, festMonth, prevMonth, siegeNext } from '../src/game/fun';
 import { noStats, type GameStats } from '../src/data/monuments';
 import { CAT_LAND_STAGE, CAT_PRICE, RESIDENT } from '../src/data/residents';
 import { makeShowcase } from '../src/data/showcase';
@@ -43,6 +44,8 @@ export interface Step {
   roll?: number;
   /** 낚시(fish_cast): 서버가 뽑는 입질까지 ms 대신 쓸 값 */
   bite?: number;
+  /** 마을 일(손님 · 탐험 · 습격): 서버가 뽑는 씨앗 대신 쓸 값 */
+  seed?: number;
 }
 
 const H = 3600_000;
@@ -69,7 +72,17 @@ function view(s: VillageState, now: number): VillageState {
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: number, bite?: number) {
+/** 달마다 낸 떡 (village_fest_gifts 와 같게: 관리자 m 은 적지 않는다) */
+const gifts: Record<number, Partial<Record<Who, number>>> = {};
+function festInfo() {
+  const m = festMonth(t);
+  const list = (Object.entries(gifts[m] ?? {}) as [Who, number][]).map(([w, n]) => ({ nick: NICK[w] as string, n })).sort((x, y) => y.n - x.n);
+  const sum = (k: number) => Object.values(gifts[k] ?? {}).reduce((x, y) => x + y, 0);
+  return { now: sum(m), old: sum(prevMonth(m)), people: list.length, top: list };
+}
+
+function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: number, bite?: number, seed?: number) {
+  const fest = op === 'fest_give' || op === 'fest_claim' ? festInfo() : undefined;
   const ids: string[] = [];
   // 서리: 상대 마을 (규칙 상태가 있는 사람만. 내 마을 · 없는 마을이면 null)
   const two = op === 'seori' || op === 'seori_look';
@@ -87,6 +100,8 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
     other: target && target !== who ? view(st[target], t) : null,
     roll,
     bite,
+    seed,
+    fest,
   };
   try {
     const r = runAction(view(st[who], t), op, args, t, ctx);
@@ -102,11 +117,15 @@ function act(who: Who, op: string, args: unknown[], newOnly = false, roll?: numb
     }
     st[who] = r.state;
     if (r.other && target) st[target] = r.other;
+    if (op === 'fest_give' && who !== 'm') {
+      const g = (gifts[festMonth(t)] ??= {});
+      g[who] = (g[who] ?? 0) + Number(r.out.gave);
+    }
     // 사본으로 적는다 (뒤의 준비 단계가 st 를 고친다)
-    steps.push({ who, op, t, args, ids, out: copy({ ...r.out, state: r.state, ...(r.other ? { other: r.other } : {}) }), spend: r.spend, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
+    steps.push({ who, op, t, args, ids, ...(seed !== undefined ? { seed } : {}), out: copy({ ...r.out, ...(fest ? { fest: festInfo() } : {}), state: r.state, ...(r.other ? { other: r.other } : {}) }), spend: r.spend, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
   } catch (e) {
     if (!(e instanceof RuleError)) throw e;
-    steps.push({ who, op, t, args, ids, out: { error: e.message }, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
+    steps.push({ who, op, t, args, ids, ...(seed !== undefined ? { seed } : {}), out: { error: e.message }, ...(newOnly ? { newOnly } : {}), ...(roll !== undefined ? { roll } : {}), ...(bite !== undefined ? { bite } : {}) });
   }
 }
 /** 서버에서 직접 바꾸는 준비 단계 (규칙 상태에도 똑같이) */
@@ -479,6 +498,48 @@ act('m', 'state', [true]);
   setres('r', { wood: 3000, stone: 3000, coin: 40000 });
   act('r', 'build', ['drying', ...(freeSpot(st.r, 'drying') ?? [0, 0])]);
   act('r', 'state', [false]);
+}
+
+// ---------- 마을 일 (a: 손님 · 지키기 · 탐험 · 이야기 · 다툼 · 습격 · 축제) ----------
+{
+  const s = () => rnd(1 << 30);
+  t += 2 * 24 * H;
+  setlevel('a', 24);
+  act('a', 'state', [false]);
+  for (let i = 0; i < 40; i++) {
+    if (i % 8 === 0) setres('a', { rice: 4000, wood: 4000, stone: 4000, cake: 600, fruit: 600, coin: 20000 });
+    act('a', 'state', [false]);
+    act('a', 'guest_pick', [i % 3, st.a.profile.fun.guest?.id ?? 'fox'], false, undefined, undefined, s());
+    const crew = st.a.residents.slice(i % 3, (i % 3) + 1 + (i % 3)).map((x) => x.id);
+    act('a', 'trip_back', [], false, undefined, undefined, s());
+    act('a', 'trip_go', [pick(['hill', 'bamboo', 'temple', 'valley', 'cave', 'palace', 'moon']), crew]);
+    act('a', 'quarrel_end', [pick(['a', 'b', 'cake', 'x']), st.a.profile.fun.quarrel?.a ?? 'ox', st.a.profile.fun.quarrel?.b ?? 'rat']);
+    act('a', 'guard_on', []);
+    const x = STORIES[i % STORIES.length];
+    act('a', 'story_read', [x.id]);
+    const stage = i % 9 === 8 ? FUN.siege_stages : siegeNext(st.a);
+    const posts = autoPosts(st.a, stage).map((p) => [p.id, p.x, p.y]);
+    act('a', 'siege_fight', [stage, i % 11 === 10 ? [['rat', 0, 0]] : posts], false, undefined, undefined, s());
+    act('a', 'fest_give', [pick([1, 10, 25, 200])]);
+    act('a', 'fest_claim', [pick(['now', 'old'])]);
+    t += pick([20 * 60_000, 2 * H, 5 * H, 13 * H]);
+  }
+  setres('m', { cake: 100 });
+  act('m', 'fest_give', [10]); // 관리자는 합계에 들지 않는다
+  setlevel('r', 12);
+  setres('r', { cake: 300 });
+  act('r', 'fest_give', [30]);
+  // 되갚기: r 이 a 를 서리하면 a 에게 되갚을 기회
+  for (const roll of [0, 99]) {
+    const look = seoriLook(view(st.r, t), ME.r, view(st.a, t), ME.a, t);
+    act('r', 'seori', [ME.a, look.items[0]?.id ?? NO_ID], false, roll);
+    t += 25 * H;
+    setres('r', { rice: 500, coin: 5000 });
+    act('r', 'state', [false]);
+    const back = seoriLook(view(st.a, t), ME.a, view(st.r, t), ME.r, t);
+    act('a', 'seori_look', [ME.r]);
+    act('a', 'seori', [ME.r, back.items[0]?.id ?? NO_ID], false, roll);
+  }
 }
 
 process.stdout.write(JSON.stringify({ hall: HALL, steps }));

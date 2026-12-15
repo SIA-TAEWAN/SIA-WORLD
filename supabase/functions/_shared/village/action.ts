@@ -14,6 +14,7 @@
  * 규칙이 거절하면 RuleError (글자는 예전 SQL 의 raise exception 과 같다). 인자 모양이 틀리면 RuleError('bad input').
  * 관리자 계정의 '들어올 때 엽전 · 해피코인 1만'(state(true))은 규칙이 아니라 SQL(village_commit 의 p_entry)이 한다.
  */
+import { festClaim, festGive, guardOn, guestPick, quarrelEnd, siegeFight, storyRead, tripBack, tripGo, type FestTotals, type Post } from './fun.ts';
 import { noStats, type GameStats } from './monuments.ts';
 import {
   RuleError, adminBoost, adminMonuments, adminSetState, assign, build, claimGoal, cloneState, craft, dailyClaim, expand, feast, fishCast, fishMax, fishReel, grantMonuments, harvest, move, place,
@@ -30,6 +31,10 @@ export interface ActionCtx {
   roll?: number;
   /** 낚시: 입질까지의 ms (CONST.fish_bite_min ~ fish_bite_max, 서버가 crypto 로 뽑는다) */
   bite?: number;
+  /** 마을 일(손님 · 탐험 · 습격)의 씨앗 0 ~ 2^32−1 (서버가 crypto 로 뽑는다) */
+  seed?: number;
+  /** 축제: 이번 달 · 지난달에 모두가 낸 떡 (서버 village_fest_info) */
+  fest?: FestTotals;
 }
 type Out = Record<string, unknown>;
 type Action = (s: VillageState, a: readonly unknown[], t: number, ctx: ActionCtx) => Out | void;
@@ -43,6 +48,8 @@ const s = (v: unknown): string => (typeof v === 'string' ? v : bad());
 const sOrNull = (v: unknown): string | null => (v == null ? null : s(v));
 const strs = (v: unknown): string[] => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : bad());
 const b = (v: unknown): boolean => v === true;
+/** 세울 자리 [[주민, x, y], …] */
+const posts = (v: unknown): Post[] => (Array.isArray(v) && v.length <= 13 ? v.map((p) => (Array.isArray(p) ? ({ id: s(p[0]), x: n(p[1]), y: n(p[2]) } as Post) : bad())) : bad());
 /** 사용자 id 모양 (village_profiles.user_id 는 uuid) */
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -113,6 +120,18 @@ export const ACTIONS: Record<string, Action> = {
     if (dt < 0 || dt > 600_000) bad();
     return { fish: fishReel(st, dt, t, ctx.newId) };
   },
+  // ── 마을 일 (2026-12-15, fun.ts) ── 답에 gain (받은 것)
+  guest_pick: (st, a, t, ctx) => ({ gain: guestPick(st, n(a[0]), t, ctx.seed ?? bad(), ctx.newId, s(a[1])) }),
+  story_read: (st, a, t) => ({ gain: storyRead(st, s(a[0]), t) }),
+  quarrel_end: (st, a, t, ctx) => ({ gain: quarrelEnd(st, s(a[0]), t, ctx.newId, [a[1], a[2]]) }),
+  guard_on: (st, _a, t) => guardOn(st, t),
+  trip_go: (st, a, t) => tripGo(st, s(a[0]), strs(a[1]), t),
+  trip_back: (st, _a, t, ctx) => ({ gain: tripBack(st, t, ctx.seed ?? bad(), ctx.newId) }),
+  siege_fight: (st, a, t, ctx) => ({ gain: siegeFight(st, n(a[0]), posts(a[1]), t, ctx.seed ?? bad(), ctx.newId) }),
+  // 축제: 모두가 낸 떡은 서버 표(village_fest_gifts)에 있다 → ctx.fest. fest_look 은 읽기만 (서버는 저장하지 않고 합계만 돌려준다)
+  fest_look: () => {},
+  fest_give: (st, a, t) => ({ gave: festGive(st, n(a[0]), t) }),
+  fest_claim: (st, a, t, ctx) => ({ gain: festClaim(st, s(a[0]), ctx.fest ?? bad(), t, ctx.newId) }),
   // [기념물] 화면: 조건을 다시 보고 다른 게임의 기록과 함께
   monuments: (st, _a, t, ctx) => {
     const stats = ctx.stats ?? noStats();

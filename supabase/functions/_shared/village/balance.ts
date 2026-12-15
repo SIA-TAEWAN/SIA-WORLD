@@ -145,7 +145,7 @@ export const CONST = {
   seori_need_coin: 20,
   seori_fine: 20,
   seori_base_pct: 70,
-  seori_min_pct: 30,
+  seori_min_pct: 20,
   seori_take_pct: 10,
   seori_min_have: 2,
   /** 마을 소식은 최근 news_max 개까지 */

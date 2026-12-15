@@ -26,6 +26,8 @@ export const BUILDING_IDS = [
   'prize_angler', 'prize_lantern',
   // 특산품 도감을 다 채우면: 명인의 장터 가판
   'prize_stall',
+  // 마을 일 (2026-12-15): 손님 · 습격 · 탐험 · 축제의 상, 화살 망루 · 덫
+  'prize_gourd', 'prize_drum', 'prize_beacon', 'prize_haetae', 'prize_ginseng', 'prize_shell', 'fest_lantern', 'fest_kite', 'fest_mask', 'fest_arch', 'watchtower', 'snare',
   // 기념물: 다른 게임의 성과로 열린다 (지을 수 없다: 보관함으로 들어온다. 조건은 monuments.ts)
   'mon_tank1', 'mon_tank10', 'mon_volley1', 'mon_volley10', 'mon_race1', 'mon_race2', 
   'mon_surv_field', 'mon_surv_bamboo', 'mon_surv_palace', 'mon_surv_underworld', 'mon_def3', 'mon_def6', 'mon_def9', 'mon_def12', 'mon_matgo', 'mon_casino',
@@ -139,6 +141,19 @@ const ROWS: Row[] = [
   ['prize_angler', 'deco', '낚시꾼 허수아비', '물고기 도감을 다 채운 강태공의 허수아비', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
   ['prize_lantern', 'deco', '용궁 석등', '용왕의 비늘을 낚은 기념. 세상에 하나뿐', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
   ['prize_stall', 'deco', '명인의 장터 가판', '특산품 일곱 가지를 모두 만든 팔도 명인의 가판', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
+  // 마을 일 (2026-12-15)
+  ['prize_gourd', 'deco', '도깨비 박', '떠돌이 손님 여덟을 모두 만난 기념. 톡 치면 금은보화가?', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 30, [99]],
+  ['prize_drum', 'deco', '승전고', '요괴 습격 5단계를 막아 낸 북', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['prize_beacon', 'deco', '봉수대', '요괴 습격 15단계를 막아 낸 봉화', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 35, [99]],
+  ['prize_haetae', 'deco', '해태상', '요괴 습격 30단계를 모두 막아 낸 마을의 수호신', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 50, [99]],
+  ['prize_ginseng', 'deco', '산삼 화단', '탐험 보물 네 가지를 모은 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['prize_shell', 'deco', '용궁 조개 탑', '탐험 보물 여덟 가지를 모두 모은 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 40, [99]],
+  ['fest_lantern', 'deco', '축제 등롱 기둥', '온 마을이 함께 채운 축제의 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['fest_kite', 'deco', '방패연 장대', '온 마을이 함께 채운 축제의 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['fest_mask', 'deco', '탈춤 무대', '온 마을이 함께 채운 축제의 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['fest_arch', 'deco', '오색 천 아치', '온 마을이 함께 채운 축제의 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 25, [99]],
+  ['watchtower', 'main', '화살 망루', '요괴 습격 때 가까이 온 요괴에게 화살을 쏴요. 레벨을 올리면 더 세고 멀리', 1, 1, 20, 80, 40, 0, 0, 8, 180, null, 0, 35, 0, 0, [5, 8, 12, 17, 22]],
+  ['snare', 'deco', '덫', '서리꾼이 걸리기 쉬워지고 (성공 확률 -10%), 요괴 습격 때 밟은 요괴를 묶어요', 1, 1, 0, 10, 0, 120, 0, 0, 0, null, 0, 4, 6, 1, [5]],
   ['mon_tank1', 'deco', '낡은 대포', '시아탱크 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
   ['mon_tank10', 'deco', '황금 대포', '시아탱크 10승 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 40, [99]],
   ['mon_volley1', 'deco', '배구 네트', '시아배구 첫 승리 기념', 1, 1, 0, 0, 0, 0, 0, 0, 0, null, 0, 0, 1, 20, [99]],
@@ -211,8 +226,8 @@ export const upgradable = (t: BuildingType) => BUILDING[t].kind === 'main' || BU
 /** 선물 장식물인가 (지을 수 없다) */
 export const isGift = (t: BuildingType) => t.startsWith('gift_');
 export const isMonument = (t: BuildingType) => t.startsWith('mon_');
-/** 낚시로 받는 장식물 */
-export const isPrize = (t: BuildingType) => t.startsWith('prize_');
+/** 낚시 · 도감 · 마을 일(손님 · 습격 · 탐험 · 축제)로 받는 장식물 */
+export const isPrize = (t: BuildingType) => t.startsWith('prize_') || t.startsWith('fest_');
 /** 지을 수 없고 받아서만 생기는 것 (주민 선물 · 기념물 · 낚시 상) */
 export const isReward = (t: BuildingType) => isGift(t) || isMonument(t) || isPrize(t);
 
@@ -240,7 +255,7 @@ export const ONLY_MONTH: Partial<Record<BuildingType, number>> = { tangerine: 12
  */
 export const canSeoriType = (t: BuildingType) => !!BUILDING[t].product || recipesOf(t).length > 0;
 /** 서리 성공 확률을 낮추는 장식물 (%p): 허수아비 · 멍뭉이의 집(개 주민 선물) */
-export const SEORI_GUARDS: Partial<Record<BuildingType, number>> = { scarecrow: 15, gift_dog: 20 };
+export const SEORI_GUARDS: Partial<Record<BuildingType, number>> = { scarecrow: 15, gift_dog: 20, snare: 10 };
 
 /** 가공: 재료를 넣고 기다리면 물건이 나온다 (방앗간 · 장독대) */
 export interface Recipe {

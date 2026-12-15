@@ -32,7 +32,7 @@ export type IconId = keyof typeof ART;
 const FILES: readonly IconId[] = ['rice', 'wood', 'stone', 'cake', 'coin', 'special', 'fruit', 'fish', 'jam', 'charcoal', 'gulbi', 'makgeolli', 'pottery', 'yakgwa'];
 const BASE = `${import.meta.env.BASE_URL}art/`;
 /** 아래 메뉴 아이콘 (SpriteCook, public/art/menu-<이름>.png). 그림을 못 불러오면 그림 글자로 바꾼다 */
-export const menuIcon = (id: 'build' | 'residents' | 'requests' | 'monuments' | 'ranking' | 'news', fallback: string) =>
+export const menuIcon = (id: 'build' | 'residents' | 'requests' | 'monuments' | 'ranking' | 'news' | 'events', fallback: string) =>
   `<img class="mico" src="${BASE}menu-${id}.png" alt="" aria-hidden="true" draggable="false" onerror="this.replaceWith('${fallback}')">`;
 /** 물고기 도감 그림 (public/art/fish-<id>.png). 못 불러오면 그림 글자 */
 export const fishIcon = (id: string, fallback: string) =>
