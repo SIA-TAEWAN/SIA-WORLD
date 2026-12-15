@@ -26,6 +26,7 @@ export const PUZZLE_LEAGUE_GAMES = {
   swipe: { emoji: '🔢', path: 'games/swipe/', timed: false, stage: false },
   traffic: { emoji: '🚗', path: 'games/traffic/', timed: true, stage: true, moves: '번 누름' },
   hive: { emoji: '🐝', path: 'games/hive/', timed: true, stage: true, moves: '턴' },
+  bls: { emoji: '🧶', path: 'games/bls/', timed: true, stage: true, moves: '번' },
 };
 /** 등수별 상금 (SQL _league_prize 와 같다) */
 export const PUZZLE_LEAGUE_PRIZES = [200, 100, 50];
