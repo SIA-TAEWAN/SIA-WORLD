@@ -365,6 +365,8 @@ export function createSupabaseApi(sb: SupabaseClient | RpcClient, uid: string, s
         if (readPending()) throw new Error('pending');
       }
       const d = (await call('tower_begin', { p_floor: floor })) as Record<string, unknown>;
+      // 배포 전부터 열려 있던 탭: 옛 규칙으로 한 층을 다 하고 나서야 거절되지 않게, 여는 자리에서 알린다
+      if (d.rules != null && Number(d.rules) !== TOWER_RULES) throw new ApiError('old rules');
       const run = toRun(d);
       if (!run) throw new Error('bad begin');
       return { run, data: normalize(d.data), bestFloor: Number(d.bestFloor) || 0, siaCoins: Number(d.siaCoins) || 0 };

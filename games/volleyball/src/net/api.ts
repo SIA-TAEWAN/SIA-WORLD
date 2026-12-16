@@ -4,7 +4,7 @@ import { LocalChannel, SupaChannel, type Channel } from './channel';
 import { worldSupabase } from './world';
 import { parseCancel, parseFinish, parseStart, type AiRpc } from './aiRecord';
 import { parseH2h, parseH2hParam, type H2h } from './h2h';
-import type { Part } from '../../../../supabase/functions/_shared/volleyball/verify.ts';
+import { VOLLEY_RULES, type Part } from '../../../../supabase/functions/_shared/volleyball/verify.ts';
 
 /** Edge Function 을 기다리는 한도 (ms) */
 const FN_TIMEOUT_MS = 20000;
@@ -186,7 +186,28 @@ export async function getAiRpc(character: ZodiacId): Promise<AiRpc | null> {
   };
   return {
     // 188: 서버가 씨앗을 정해 판을 연다 (ai_match_start + 씨앗)
-    start: async () => parseStart(await rpc('volleyball_ai_start', { p_character: character })),
+    start: async () => {
+      const data = await rpc('volleyball_ai_start', { p_character: character });
+      const r = parseStart(data);
+      // 배포 전부터 열려 있던 탭(옛 규칙 판본): 이대로 하면 끝난 뒤 'old rules' 로 거절되고, 열린 채 남은 판은
+      // 다음 시작 때 서버가 패배로 마감한다 → 방금 연 판을 지우고 새 버전을 받는다.
+      // 배포 도중(DB 는 새 판본, 사이트는 아직 옛 판)이면 새로 읽어도 그대로다: 되풀이하지 않게 1분에 한 번만 — 그사이 경기는 기록 없는 경기
+      const rules = Number((data as { rules?: unknown } | null)?.rules);
+      if (Number.isFinite(rules) && rules !== VOLLEY_RULES) {
+        await rpc('ai_match_cancel', { p_id: r.id }).catch(() => undefined);
+        const key = 'siavolley:reload-rules';
+        let again = false;
+        try {
+          again = Date.now() - Number(sessionStorage.getItem(key) || 0) < 60_000;
+          if (!again) sessionStorage.setItem(key, String(Date.now()));
+        } catch {
+          again = true; // 저장을 못 쓰면 되풀이될 수 있으니 새로 읽지 않는다
+        }
+        if (!again) location.reload();
+        throw new Error('old rules');
+      }
+      return r;
+    },
     // 승패는 보내지 않는다: 서버(volleyball-finish)가 내 조작 기록을 다시 돌려 정한다. 거절이면 그 까닭을 message 로 (aiRecord.ts rejected · too early)
     finish: async (id, _won, part) => {
       // 기록 없는 결과(188 전에 맡겨 둔 것)는 서버가 받지 않는다: 거절로 보고 버린다

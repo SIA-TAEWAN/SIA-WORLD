@@ -9,7 +9,7 @@
  *   짝을 정한다 → 짝끼리 방 `q<두 id 앞 6자리>` 로 옮겨 자동 준비. 30초가 지나면 w=1(점수 차 400까지), 50초 w=2(제한 없음).
  * presence track 은 드물게만 (Supabase 한도: 한꺼번에 여러 번 · 몇 초마다 계속이면 채널이 닫힌다) — 덱 · 준비가 바뀔 때만, 2초 간격으로 모아서.
  */
-import { SIEGE_RULES, SiegeAi, createSim, hashState, stepSim, type MatchConfig, type Sim } from '../rules.ts';
+import { HERO_IDS, SIEGE_RULES, SiegeAi, createSim, hashState, stepSim, type MatchConfig, type Sim } from '../rules.ts';
 import { channelFactory, type Channel, type Member, type NetMsg } from './channel.ts';
 import { HASH_EVERY, Lockstep, type HashMsg, type LsMsg } from './lockstep.ts';
 import type { PvpLink } from '../ui/battle.ts';
@@ -23,6 +23,20 @@ export interface RoomMeta {
   at: number;
   rating: number;
   rules: number;
+}
+
+/**
+ * 상대 기기가 presence 로 보낸 값은 그 기기가 마음대로 정한다 → 화면(innerHTML) · 규칙에 쓰기 전에 모양을 맞춘다.
+ * 같은 객체를 고쳐 돌려준다 (받은 쪽이 ready 를 바꿔 두는 곳이 있다).
+ */
+export function cleanMeta(m: RoomMeta): RoomMeta {
+  m.name = String(m.name ?? '').slice(0, 20);
+  m.deck = (Array.isArray(m.deck) ? m.deck : []).filter((id) => typeof id === 'string' && HERO_IDS.includes(id)).slice(0, 6);
+  m.ready = !!m.ready;
+  m.at = Number.isFinite(+m.at) ? +m.at : 0;
+  m.rating = Number.isFinite(+m.rating) ? Math.trunc(+m.rating) : 1000;
+  m.rules = Number.isFinite(+m.rules) ? +m.rules : 0;
+  return m;
 }
 
 export const cleanRoomCode = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16);
@@ -101,7 +115,7 @@ export class Room {
   }
   /** 나 말고 방에 있는 사람 (가장 먼저 들어온 한 명) */
   peer(): RoomMeta | null {
-    const others = this.members.filter((m) => m.meta?.id && m.meta.id !== this.meta.id).map((m) => m.meta);
+    const others = this.members.filter((m) => m.meta && typeof m.meta.id === 'string' && m.meta.id && m.meta.id !== this.meta.id).map((m) => cleanMeta(m.meta));
     others.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
     return others[0] ?? null;
   }
@@ -193,7 +207,12 @@ export class QuickSearch {
     this.ch = ch;
     ch.onPresence((list) => {
       if (this.done) return;
-      const metas = list.map((m) => m.meta).filter(Boolean);
+      // 다른 기기가 보낸 값: 모양이 맞는 것만, 숫자 칸은 숫자로 (pairUp · quickRoomCode 가 기기마다 다른 답을 내거나 멈추지 않게)
+      const fin = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
+      const metas = list
+        .map((m) => m.meta)
+        .filter((m) => m && typeof m.id === 'string' && m.id)
+        .map((m) => ({ ...m, name: String(m.name ?? '').slice(0, 20), rating: Math.trunc(fin(m.rating, 1000)), at: fin(m.at, 0), w: fin(m.w, 0), rules: fin(m.rules, 0) }));
       this.onCount(metas.length);
       const pair = pairUp(metas).find(([a, b]) => a.id === this.meta.id || b.id === this.meta.id);
       if (pair) {

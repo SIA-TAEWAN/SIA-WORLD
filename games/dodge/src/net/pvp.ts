@@ -122,11 +122,18 @@ export class Room {
   async join() {
     const ch = await makeChannel<RoomMeta>(this.local, `dodge-room:${this.code}`, this.meta.id);
     ch.onPresence((list) => {
-      const all = list.filter((m) => m.meta && typeof m.meta.id === 'string').sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
+      const all = list.filter((m) => m.meta && typeof m.meta.id === 'string');
+      // 상대 기기가 보낸 값은 모양을 맞춘 뒤에 쓴다 (팀이 배열이 아니면 방 카드 그리기가 멈춘다)
+      for (const m of all) m.meta.team = (Array.isArray(m.meta.team) ? m.meta.team : []).filter((t) => typeof t === 'string').slice(0, 4);
+      all.sort((a, b) => (a.meta.at - b.meta.at) || (a.key < b.key ? -1 : 1));
       // 이미 둘이 정해진 방: 그 둘이 남아 있는 동안은 앞자리 (기기 시계가 이른 셋째가 들어와도 밀려나지 않는다)
-      const kept = this.pair.length === 2 && this.pair.every((id) => all.some((m) => m.meta.id === id));
+      const here = this.pair.length === 2 && this.pair.every((id) => all.some((m) => m.meta.id === id));
+      // 경기 중인 짝: 한 사람이 잠깐 안 보여도(휴대폰 소켓 재접속) 그대로 둔다 — 기다리던 셋째가 그 자리를 차지해 원래 사람이 밀려나지 않게.
+      // 남은 짝의 busy 로 판단하므로 그 짝을 아는 기기(남은 사람 · 돌아온 사람 · 둘을 본 셋째)는 같은 답을 낸다
+      const kept = here || (this.pair.length === 2 && all.some((m) => this.pair.includes(m.meta.id) && m.meta.busy === true));
       this.members = kept ? [...all.filter((m) => this.pair.includes(m.meta.id)), ...all.filter((m) => !this.pair.includes(m.meta.id))] : all;
-      if (!kept) this.pair = all.length === 2 ? all.map((m) => m.meta.id) : [];
+      // 새 짝은 경기 중인 사람과는 맺지 않는다 (경기 도중 들어온 셋째가, 한 사람이 잠깐 안 보인 사이 남은 사람과 짝이 됐다고 여기지 않게)
+      if (!kept) this.pair = all.length === 2 && (this.meta.busy || !all.some((m) => m.meta.busy === true)) ? all.map((m) => m.meta.id) : [];
       this.emit();
       this.maybeStart();
     });

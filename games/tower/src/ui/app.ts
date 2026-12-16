@@ -505,7 +505,7 @@ async function openRun(floor: number | null = null): Promise<RunTicket | null> {
     return b.run;
   } catch (e) {
     if (e instanceof ApiError) {
-      toast(e.message === 'bad floor' ? '그 층에서는 시작할 수 없어요' : '층을 열지 못했어요', 2400);
+      toast(e.message === 'bad floor' ? '그 층에서는 시작할 수 없어요' : e.message === 'old rules' ? '게임이 새 버전으로 바뀌었어요. 새로고침해 주세요' : '층을 열지 못했어요', e.message === 'old rules' ? 4000 : 2400);
       if (e.message === 'bad floor') void reloadNewer('저장된 상태를 다시 불러왔어요');
     } else toast(ctx.api.pending() ? '보내지 못한 기록이 있어요. 연결되면 다시 해 주세요' : '서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요', 2800);
     return null;

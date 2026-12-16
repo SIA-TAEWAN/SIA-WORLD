@@ -1,6 +1,8 @@
-# 비밀 키 (Freesound API 키 등)
-.env.local
-.env*.local
+# 비밀 키 (Freesound API 키 등) — .env 로 시작하는 파일은 본보기 말고는 올리지 않는다
+.env
+.env.*
+!.env.example
+!.env.sample
 
 # 효과음 후보 (scripts/sound-find.mjs 가 받는 것, 고른 것만 shared/sounds/ 에 올린다)
 shared/sounds/_candidates/
