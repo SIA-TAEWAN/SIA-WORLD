@@ -124,7 +124,7 @@ const rm = (await db.query('select * from public.game_rooms where id = $1', [roo
 ok(String(rm.league_week).startsWith('2026-12-07') || rm.league_week?.toISOString?.().startsWith('2026-12-0'), `방의 league_week (${rm.league_week})`);
 ok(rm.has_password === true && rm.base_unit === 100 && rm.game === 'poker', '비밀번호 · 기본 100 · 포커');
 ok((await one('select count(*)::int r from public.room_seats where room_id = $1 and user_id is null', [room1])) === 3, 'AI 3자리');
-ok(Number((await entry(u1))?.chips) === 10000 && (await entry(u1))?.plays === 0, '리그 칩 10,000');
+ok(Number((await entry(u1))?.chips) === 30000 && (await entry(u1))?.plays === 0, '리그 칩 30,000');
 ok((await enter(u1, 'poker', 'tiger')) === room1, '다시 부르면 같은 방');
 const u2 = await signUp('lg2');
 ok(/wrong password/.test(await err(u2, `select public.join_room($1, '', 'ox') r`, [room1])), '다른 사람은 리그 방에 못 들어옴');
@@ -134,16 +134,16 @@ const chips0 = Number((await wallet(u1)).chips);
 const r1 = await round(u1, room1, { 0: -500, 1: 300, 2: 200, 3: 0 });
 ok(r1 === 1, '첫 판 시작');
 let e1 = await entry(u1);
-ok(Number(e1?.chips) === 9500 && e1?.plays === 1, `리그 칩 9,500 · 1판 (${e1?.chips}, ${e1?.plays})`);
+ok(Number(e1?.chips) === 29500 && e1?.plays === 1, `리그 칩 29,500 · 1판 (${e1?.chips}, ${e1?.plays})`);
 ok(Number((await wallet(u1)).chips) === chips0, '지갑 칩 그대로');
 ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u1])) === 0, '해피코인 판 보상 없음');
 ok((await one(`select count(*)::int r from public.play_marks where user_id = $1 and game = 'poker'`, [u1])) === 1, 'play_marks 에 판 끝냄');
 ok((await one(`select count(*)::int r from public.wallet_logs where user_id = $1 and reason = 'game'`, [u1])) === 0, '지갑 기록 없음');
 ok((await svc('select public.apply_round_result($1, 1, $2) r', [room1, JSON.stringify({ 0: -9000 })])) === false, '같은 판 두 번 정산 안 함');
-ok(Number((await entry(u1))?.chips) === 9500, '두 번째 정산은 반영 안 됨');
+ok(Number((await entry(u1))?.chips) === 29500, '두 번째 정산은 반영 안 됨');
 for (let i = 2; i <= 10; i++) await round(u1, room1, { 0: i === 5 ? 1000 : 0, 1: 0 });
 e1 = await entry(u1);
-ok(e1?.plays === 10 && Number(e1?.chips) === 10500, `10판 · 10,500 (${e1?.plays}, ${e1?.chips})`);
+ok(e1?.plays === 10 && Number(e1?.chips) === 30500, `10판 · 30,500 (${e1?.plays}, ${e1?.chips})`);
 ok((await round(u1, room1, { 0: 0 })) === null, '10판이면 더 시작하지 않음');
 ok((await one('select ready r from public.room_seats where room_id = $1 and user_id = $2', [room1, u1])) === false, '레디가 풀린다');
 st = await as(u1, 'select public.league_status() r');
@@ -155,8 +155,8 @@ ok(/league over/.test(await err(u1, `select public.league_enter('poker', 'tiger'
 const room2 = await enter(u2, 'poker', 'ox');
 // 쉰 판(deltas 에 내 자리 없음 — 블랙잭 쉬기 · 베팅 시간 초과)은 판 수에 넣지 않는다
 await round(u2, room2, { 1: 100, 2: -100 });
-ok((await entry(u2))?.plays === 0 && Number((await entry(u2))?.chips) === 10000, `쉰 판은 0판 · 칩 그대로 (${(await entry(u2))?.plays})`);
-await round(u2, room2, { 0: -20000 });
+ok((await entry(u2))?.plays === 0 && Number((await entry(u2))?.chips) === 30000, `쉰 판은 0판 · 칩 그대로 (${(await entry(u2))?.plays})`);
+await round(u2, room2, { 0: -50000 });
 const e2 = await entry(u2);
 ok(Number(e2?.chips) === 0 && e2?.plays === 1, `올인 → 0칩 (${e2?.chips})`);
 ok((await round(u2, room2, { 0: 0 })) === null, '0칩이면 시작 안 함 (충전 없음)');
@@ -170,7 +170,7 @@ const n3 = await svc('select public.begin_round($1) r', [room3]);
 await as(u3, 'select public.leave_room($1) r', [room3]);
 await svc('select public.apply_round_result($1, $2, $3) r', [room3, n3, JSON.stringify({ 0: -100 })]);
 await svc('select public.finish_round($1) r', [room3]);
-ok((await entry(u3))?.plays === 1 && Number((await entry(u3))?.chips) === 9900, '나간 판도 1판으로 · 리그 칩에서');
+ok((await entry(u3))?.plays === 1 && Number((await entry(u3))?.chips) === 29900, '나간 판도 1판으로 · 리그 칩에서');
 ok((await one('select count(*)::int r from public.game_rooms where id = $1', [room3])) === 0, '사람이 없으면 방은 사라진다');
 // 돌아오면 새 방으로 이어서
 const room3b = await enter(u3, 'poker', 'rat');
@@ -300,14 +300,14 @@ ok((await one('select count(*)::int r from public.room_seats where room_id = $1'
 const logs0 = await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u1]);
 ok((await round(u1, mg, { 0: -1200, 1: 1200 })) != null, '맞고 리그 판 시작');
 let em = await entry(u1, '2026-12-14');
-ok(Number(em?.chips) === 8800 && em?.plays === 1, `맞고 리그 칩 8,800 · 1판 (${em?.chips}, ${em?.plays})`);
+ok(Number(em?.chips) === 28800 && em?.plays === 1, `맞고 리그 칩 28,800 · 1판 (${em?.chips}, ${em?.plays})`);
 ok(Number((await db.query('select nyang from public.wallets where user_id = $1', [u1])).rows[0].nyang) === nyang0, '지갑 냥 그대로');
 ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u1])) === logs0, '맞고 리그 판: 해피코인 판 보상 없음');
 ok((await one(`select count(*)::int r from public.play_marks where user_id = $1 and game = 'matgo'`, [u1])) === 1, "play_marks 에 'matgo' (주말 이벤트 맞고 한 판)");
 const reached = String(em?.reached_at);
 await round(u1, mg, { 0: 0, 1: 0 });
 em = await entry(u1, '2026-12-14');
-ok(em?.plays === 2 && Number(em?.chips) === 8800 && String(em?.reached_at) === reached, '나가리도 1판 · 칩 · 도달 시각 그대로');
+ok(em?.plays === 2 && Number(em?.chips) === 28800 && String(em?.reached_at) === reached, '나가리도 1판 · 칩 · 도달 시각 그대로');
 ok(/league started/.test(await err(u6, `select public.set_league_game('poker') r`)), '맞고 판이 시작된 주는 종목을 못 바꿈');
 await db.query(`update public.league_entries set chips = 650 where week = '2026-12-14' and user_id = $1`, [u1]);
 ok((await round(u1, mg, { 0: 0, 1: 0 })) === null, '리그 칩 700 미만이면 맞고 판 시작 안 함');
@@ -344,6 +344,16 @@ await round(u8, normal, { 0: 700, 1: -700 });
 ok(Number((await wallet(u8)).chips) === w8 + 700, '보통 방: 지갑에 정산');
 ok((await one(`select count(*)::int r from public.sia_coin_logs where user_id = $1`, [u8])) === 1, '보통 방: 해피코인 판 보상');
 ok((await one(`select count(*)::int r from public.league_entries where user_id = $1`, [u8])) === 0, '보통 방: 리그와 상관없음');
+
+// ---------- 9. 시작 칩 올리기 (league_chips_30000): 이번 주 참가자만 +20,000, 정산 끝난 주는 그대로 ----------
+const topUp = readFileSync(join(migDir, readdirSync(migDir).find((f) => f.endsWith('_league_chips_30000.sql'))!), 'utf8');
+const sums = async () => (await db.query(`select e.week::text w, count(*)::int n, sum(chips)::bigint c, (max(w.settled_at) is not null) settled
+  from public.league_entries e join public.league_weeks w using (week) group by 1 order by 1`)).rows as Row[];
+const before9 = await sums();
+await db.exec(topUp);
+const after9 = await sums();
+ok(before9.some((r) => r.settled) && before9.some((r) => !r.settled), '정산한 주와 이번 주가 모두 있다');
+ok(before9.every((r, i) => Number(after9[i].c) - Number(r.c) === (r.settled ? 0 : 20000 * r.n)), `이번 주만 한 사람에 20,000 (${JSON.stringify(after9, (_, v) => (typeof v === 'bigint' ? Number(v) : v))})`);
 
 console.log(`
 ${checks - fails}/${checks} 통과`);
