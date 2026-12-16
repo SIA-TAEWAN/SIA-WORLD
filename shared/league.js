@@ -1,5 +1,5 @@
 // 카지노 주간리그 (카지노 · 맞고, 화면 이름. 퍼즐 주간리그는 shared/puzzle-league.js): 한 주(월~일, 한국 시간)마다 종목 하나 (포커 → 홀덤 → 블랙잭 → 맞고 차례로).
-// 참가하면 리그 전용 칩 10,000 으로 최대 10판 (지갑 칩과 별개, 충전 없음). 남은 리그 칩 순위,
+// 참가하면 리그 전용 칩 30,000 으로 최대 10판 (지갑 칩과 별개, 충전 없음). 남은 리그 칩 순위,
 // 월요일 00:15 에 1 · 2 · 3등에게 해피코인 200 · 100 · 50.
 // SQL 20261207050049_casino_weekly_league.sql (+ 20261207074431_league_matgo.sql 맞고)
 //   league_status()        → 이번 주 종목 · 남은 시간 · 참가자 수 · 내 리그 칩 · 판 수
@@ -24,7 +24,8 @@ export const LEAGUE_GAMES = {
 export const leagueUnit = (game) => LEAGUE_GAMES[game]?.unit ?? '칩';
 /** 등수별 상금 (SQL _league_prize 와 같다) */
 export const LEAGUE_PRIZES = [200, 100, 50];
-export const LEAGUE_START_CHIPS = 10000;
+/** 시작 리그 칩 (SQL _league_const 'start_chips' 와 같다, 무료 충전 REFILL_AMOUNT 와 같은 금액) */
+export const LEAGUE_START_CHIPS = 30000;
 export const LEAGUE_MAX_PLAYS = 10;
 
 const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
