@@ -109,7 +109,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: 2.x
       - run: deno check supabase/functions/*/index.ts
@@ -233,16 +233,17 @@ jobs:
     needs: [build, e2e]
     runs-on: ubuntu-latest
     env:
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      # 세션 풀러 주소 (비밀번호 자리는 시크릿에서 채운다)
+      # 세션 풀러 주소 (비밀번호 자리는 시크릿에서 채운다 — 비밀번호는 아래 '접속 주소 만들기' 단계에만 준다: 앞의 외부 액션이 읽지 못하게)
       DB_HOST: aws-0-ap-northeast-2.pooler.supabase.com
       DB_USER: postgres.yusssvwpkbnqgdrgnvpc
     steps:
       - uses: actions/checkout@v7
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0 — 비밀값을 쓰는 작업이라 움직이는 태그 대신 커밋으로 고정
         with:
           version: 3.2.0
       - name: 접속 주소 만들기
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           PW=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
           echo "::add-mask::$PW"
@@ -258,7 +259,6 @@ jobs:
     needs: [plan, migrate]
     runs-on: ubuntu-latest
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: yusssvwpkbnqgdrgnvpc
       FUNCS: ${{ needs.plan.outputs.functions }}
     steps:
@@ -267,12 +267,15 @@ jobs:
       - if: needs.plan.outputs.functions != ''
         uses: actions/checkout@v7
       - if: needs.plan.outputs.functions != ''
-        uses: supabase/setup-cli@v3
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0 — 비밀값을 쓰는 작업이라 움직이는 태그 대신 커밋으로 고정
         with:
           version: 3.2.0
       # 함수 배포는 잠깐의 API 오류로 실패할 때가 있어 60초 뒤 다시 시도한다 (모두 3번까지. db push 는 다시 시도하지 않는다)
       - name: Edge Function 배포
         if: needs.plan.outputs.functions != ''
+        env:
+          # 이 단계에만 준다 (앞의 외부 액션이 읽지 못하게)
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           echo "올릴 함수: $FUNCS"
           LEFT=" $FUNCS "

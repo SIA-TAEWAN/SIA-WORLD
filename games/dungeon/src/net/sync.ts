@@ -124,13 +124,34 @@ export function readHostInput(m: unknown, run: string): HostInput | null {
   return { k: v.k, values, q: v.q, cmds, g: int(v.g) ? v.g : -1, h: typeof v.h === 'string' && /^[0-9a-f]{8}$/.test(v.h) ? v.h : null };
 }
 
+/**
+ * 상대 기기가 보낸 상태 덩어리를 화면에 쓰기 전에: 그 안의 글자에서 HTML 을 만들 수 있는 문자(< > " ' `)를 뺀다 (그런 이름의 칸은 지운다).
+ * 숫자 자리에 글자를 넣어 보내면 결과 창 · HUD 의 innerHTML 로 그대로 들어가 상대 화면에서 스크립트가 돌 수 있었다 (2026-12-16 보안 검사).
+ * 제대로 된 상태의 글자는 id · 판 줄('#', '.')뿐이라 바뀌는 것이 없다 → 규칙 결과 · 해시는 그대로. 같은 객체를 고쳐 돌려준다.
+ */
+export function defang<T>(v: T, depth = 0): T {
+  if (typeof v === 'string') return v.replace(/[<>"'`]/g, '') as unknown as T;
+  if (v && typeof v === 'object' && depth < 40) {
+    const o = v as unknown as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      if (/[<>"'`]/.test(k)) {
+        delete o[k];
+        continue;
+      }
+      const x = o[k];
+      if (typeof x === 'string' || (x && typeof x === 'object')) o[k] = defang(x, depth + 1);
+    }
+  }
+  return v;
+}
+
 /** 전체 상태 메시지 (같은 판 · 모양이 맞는 것만) */
 export function readFull(m: unknown, run: string, players: number): { s: GameState; g: number } | null {
   const v = m as Partial<FullMsg> | null;
   if (!v || v.t !== 'full' || v.r !== run) return null;
   const s = v.s as GameState | undefined;
   if (!s || typeof s !== 'object' || !int(s.tick) || !Array.isArray(s.players) || s.players.length !== players || !Array.isArray(s.enemies)) return null;
-  return { s, g: int(v.g) ? v.g : -1 };
+  return { s: defang(s), g: int(v.g) ? v.g : -1 };
 }
 
 // ---------------- 방장: 손님 입력 받기 ----------------

@@ -70,7 +70,9 @@ export function applySnap(m: Match, s: Snap): SimEvent[] {
     q.jumpDash = !!a[14];
     q.slow = a[15] ?? 0;
     // 결과 화면 · 보고용 기록 (손님은 시뮬레이션을 돌리지 않는다)
-    q.stats = { hits: a[16] ?? 0, catches: a[17] ?? 0, specials: a[18] ?? 0, outs: a[19] ?? 0, thrown: a[20] ?? 0 };
+    // 숫자만 받는다: 결과 표(innerHTML)에 그대로 들어가는 값이라 방장 기기가 글자를 보내면 손님 화면에서 스크립트가 돌 수 있었다
+    const k = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    q.stats = { hits: k(a[16]), catches: k(a[17]), specials: k(a[18]), outs: k(a[19]), thrown: k(a[20]) };
     // 외야 ↔ 내야 교체 (손님 HUD · 그림이 방장과 같게)
     if (typeof a[21] === 'number' && a[21] >= 0 && a[21] <= 3) q.slot = a[21];
     q.enter = a[22] ?? 0;

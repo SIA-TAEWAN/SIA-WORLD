@@ -927,8 +927,13 @@ export function startApp(o: AppOpts) {
     if (!r.meta.ready) return; // 준비를 푼 손님은 끌려 들어가지 않는다 (방장은 들어오지 않은 판을 'not joined' 로 버린다)
     const id = String(m.m);
     if (match?.id === id) return;
-    const decks = m.d as [string[], string[]];
-    const names = m.n as [string, string];
+    // 방장 기기가 보낸 값 — 모양을 맞춘 뒤에 쓴다 (없는 영웅 id · 글자가 아닌 이름으로 화면이 깨지지 않게)
+    const deckOf = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && HERO_IDS.includes(x)).slice(0, 6);
+    const md = Array.isArray(m.d) ? m.d : [];
+    const mn = Array.isArray(m.n) ? m.n : [];
+    const decks: [string[], string[]] = [deckOf(md[0]), deckOf(md[1])];
+    const names: [string, string] = [String(mn[0] ?? '').slice(0, 20), String(mn[1] ?? '').slice(0, 20)];
+    if (!decks[0].length || !decks[1].length) return;
     let seed = Number(m.s) >>> 0;
     try {
       const j = await api.pvpJoin(id);

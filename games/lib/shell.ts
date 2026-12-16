@@ -687,7 +687,7 @@ async function showLobby(ui: GameUI, m: Mods, me: WorldUser) {
     const over = !!mine?.over || !!s.settled;
     const line = mine
       ? `내 리그 ${unit} ${fmt(mine.chips)} · ${mine.plays}/${max}판${mine.place ? ` · ${mine.place}위` : ''}`
-      : `리그 ${unit} ${fmt(s.startChips ?? 10000)}으로 최대 ${max}판 · 지갑 ${unit}은 그대로`;
+      : `리그 ${unit} ${fmt(s.startChips ?? 30000)}으로 최대 ${max}판 · 지갑 ${unit}은 그대로`;
     const slot = root.querySelector('#league-slot');
     if (!slot) return;
     slot.innerHTML = `<section class="card league-card"><div class="lg-txt"><span class="lg-tag">🏆 카지노 주간리그</span>

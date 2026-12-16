@@ -310,6 +310,15 @@ await call(c, 'select public.siege_pvp_join($1) r', [fr.match]);
 const frr = (await svc('select public.siege_pvp_verified($1, $2, $3, $4) r', [fr.match, a, { winner: 0 }, [D0, D0]])).ok;
 ok(frr.delta === 0 && frr.coins === ECON.pvpWin && frr.rating === raF, '친구 대전: 점수 그대로, 엽전은 받음');
 ok((await state(c)).wins === 0, '친구 대전은 승패에 안 셈');
+// 시작하자마자(600틱 안) 항복한 판: 엽전 · 해피코인 없음 (둘이 바로 항복을 되풀이해 받는 것 막기). 600틱 뒤 항복은 그대로 받는다
+const eq = (await call(a, `select public.siege_pvp_open($1, 'friend') r`, [c])).ok;
+await call(c, 'select public.siege_pvp_join($1) r', [eq.match]);
+const eqr = (await svc('select public.siege_pvp_verified($1, $2, $3, $4) r', [eq.match, a, { winner: 0, quitBy: 1, ticks: 40 }, [D0, D0]])).ok;
+ok(eqr.recorded === true && eqr.coins === 0 && eqr.gotCoin === false, '1:1 바로 항복: 엽전 · 해피코인 없음');
+const lq = (await call(a, `select public.siege_pvp_open($1, 'friend') r`, [c])).ok;
+await call(c, 'select public.siege_pvp_join($1) r', [lq.match]);
+const lqr = (await svc('select public.siege_pvp_verified($1, $2, $3, $4) r', [lq.match, a, { winner: 0, quitBy: 1, ticks: 600 }, [D0, D0]])).ok;
+ok(lqr.coins === ECON.pvpWin, '1:1 30초 뒤 항복: 엽전은 받음');
 await db.query(`update public.siege_profiles set pvp_today = $2, pvp_day = public._kst_today() where user_id = $1`, [a, ECON.pvpDailyCap]);
 const fr2 = (await call(a, `select public.siege_pvp_open($1, 'friend') r`, [c])).ok;
 await call(c, 'select public.siege_pvp_join($1) r', [fr2.match]);
