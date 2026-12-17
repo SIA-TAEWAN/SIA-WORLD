@@ -93,6 +93,9 @@ export async function signUp({ loginId, password, password2, nickname, legacyPas
   });
   if (error) {
     const m = error.message ?? '';
+    // 가입 제한 (signup_guard 마이그레이션의 Auth 훅이 돌려주는 이유)
+    if (/signup_ip_limit/.test(m)) throw new AuthError('이 인터넷(IP)에서는 오늘 더 가입할 수 없어요. 내일 다시 해 보거나 관리자에게 알려 주세요');
+    if (/signup_(hour|day)_limit/.test(m)) throw new AuthError('지금은 새로 가입하는 사람이 많아 잠시 막혀 있어요. 조금 뒤에 다시 해 주세요');
     if (/already registered|already exists/i.test(m)) throw new AuthError('이미 있는 아이디예요', 'loginId');
     if (/database error/i.test(m)) {
       // 확인과 가입 사이에 다른 사람이 같은 닉네임을 가져간 경우
