@@ -252,6 +252,10 @@ ok(/permission denied/.test(await err(A, `select public._delete_character($1, fa
 ok(/permission denied/.test(await err(A, `select count(*) r from public.character_resets`)), 'character_resets 는 못 읽음');
 ok(/not logged in/.test(await err(null, `select public.delete_my_character('secret1') r`)), '로그인 없이 → not logged in');
 ok(/not admin/.test(await err(C, `select public.admin_delete_character($1) r`, [A])), '관리자가 아니면 남의 캐릭터를 못 지움');
+ok(/delete disabled/.test(await err(A, `select public.delete_my_character('secret1') r`)), '본인 삭제는 기본으로 꺼져 있음 (delete disabled)');
+ok((await one(`select count(*)::int r from public.profiles where id = $1`, [A])) === 1, '꺼져 있으면 아무것도 지우지 않음');
+// 아래는 켰을 때의 동작 (app_settings character_self_delete = true)
+await q(`update public.app_settings set value = 'true'::jsonb where key = 'character_self_delete'`);
 ok(/wrong password/.test(await err(A, `select public.delete_my_character('nope123') r`)), '틀린 비밀번호 → wrong password');
 ok(/wrong password/.test(await err(A, `select public.delete_my_character('') r`)), '빈 비밀번호 → wrong password');
 ok(/admin cannot/.test(await err(ADM, `select public.delete_my_character('secret1') r`)), '관리자는 자기 캐릭터를 못 지움');

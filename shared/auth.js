@@ -427,6 +427,7 @@ export async function deleteMyCharacter(password) {
   if (error) {
     const m = error.message ?? '';
     if (m.includes('wrong password')) throw new AuthError('비밀번호가 맞지 않아요', 'delpw');
+    if (m.includes('delete disabled')) throw new AuthError('캐릭터 삭제는 지금 할 수 없어요');
     if (m.includes('too soon')) throw new AuthError('캐릭터 삭제는 하루에 한 번만 할 수 있어요. 내일 다시 해 주세요');
     if (m.includes('admin cannot')) throw new AuthError('관리자 캐릭터는 지울 수 없어요');
     if (m.includes('in game')) throw new AuthError('다른 사람과 하는 중인 판이 있어요. 판이 끝난 뒤 다시 해 주세요');
