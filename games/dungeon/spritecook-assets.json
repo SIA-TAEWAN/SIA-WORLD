@@ -1,6 +1,6 @@
 {
-  "note": "시아던전 SpriteCook 그림 기록 (자산 id · 프롬프트 · 크레딧). boss = 보스 13 + 말 탄 요괴 시트, foe = 요괴 12 시트 · 소품 · 아이콘, bg = 보스방 7 · 엔딩 4 · 타이틀 · 카드 · 지도 · 승강 배경 2 · 바닥 띠 12. 주인공 5명 시트는 art/spritecook/dungeon/ 의 기록을 본다.",
-  "credits_total": 1160,
+  "note": "시아던전 SpriteCook 그림 기록 (자산 id · 프롬프트 · 크레딧). boss = 보스 13 + 말 탄 요괴 시트, foe = 요괴 12 시트 · 소품 · 아이콘, bg = 보스방 7 · 엔딩 4 · 타이틀 · 카드 · 지도 · 승강 배경 2 · 바닥 띠 12. 주인공 5명 시트는 art/spritecook/dungeon/ 의 기록을 본다 variant = 2026-12-17 변종 요괴 4 시트 · 떨어지는 조각 · 구간 전용 길 3 + 바닥 띠 3.",
+  "credits_total": 1324,
   "boss": {
     "note": "시아던전 보스 그림 (2026-12-04). SpriteCook generate_game_art: gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · smart_crop false · 흰 배경 (구름 요괴만 하늘색, bg_mode include) → art/spritecook/dungeon/boss/build.py 가 배경 지우기 · 칸 자르기 · 왼쪽 보기 맞추기 · 줄이기. 시트 한 장 18 크레딧, 19장 = 342. 새 보스 4종 · 그림자 용은 첫 시트를 둘째 시트의 reference 로, 기존 보스 8종은 원래 그림(시아디펜스 · 열두길 asset)을 reference 로.",
     "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art",
@@ -761,6 +761,89 @@
         "credits": 14,
         "reference": null,
         "prompt": "A sheet of four different seamless ground textures for the walkable floor of a side-scrolling beat-em-up game. The picture is divided into exactly four full-width horizontal bands of equal height stacked on top of each other, separated by thin straight pure white lines. Each band shows flat ground seen from slightly above, as a calm even surface with small soft details running horizontally, low contrast, the same look from the left edge to the right edge so it tiles horizontally, no horizon, no sky, no objects standing up, no shadows of objects. Band 1 (top): dark purple-grey cave rock floor of flat worn rock plates with small pebbles and a few tiny faint teal crystal chips. Band 2: dark blue-grey fortress floor of large old cracked rectangular stone slabs with thin moss in the joints. Band 3: dark brown-violet old wooden floorboards running left to right, worn, with soft wood grain and a few small knots. Band 4 (bottom): dark blue-green forest earth with half-buried flat mossy stones, small roots and a few fallen dark leaves. All four bands are dark and moody, in muted night colors. Cute hand-painted storybook style, thin soft outlines, flat soft colors, gentle shading. No characters, no creatures, no text, no letters, no symbols."
+      }
+    ]
+  },
+  "variant": {
+    "note": "3차 그림 (2026-12-17, REDRAW-QUEUE 24): 규칙 19 에서 빌려 쓰던 그림을 제 그림으로 — 변종 요괴 4종 시트 · 보스 '떨어지는 것' 조각 · 구간 전용 길 배경 3 + 바닥 띠 3. 다시 그린 것 없음. 원본은 art/spritecook/dungeon/{foe,bg}/raw (커밋 안 함). 프롬프트 전문은 SpriteCook 자산에 남아 있다.",
+    "recipe": "요괴 시트 = gemini-nano-banana-2.1 · 2K · 16:9 · pixel false · bg transparent · smart_crop false · 18 (바탕 종류의 시트를 reference 로, 5×2, 오른쪽 보기 → build.py 가 뒤집음) / 조각 시트 = 같은 모델 1K 12 (props1 을 style 로, 4×2) / 길 배경 = gpt-image-2.5-flare · medium · 2K · 16:9 · bg include, 참고 그림 1장 22 / 바닥 띠 = 같은 모델 mode texture 글만 14 (띠 3개)",
+    "style": "smooth chibi cartoon game illustration, very thick dark brown-black outline, flat cel shading with simple highlights, sticker-like, clean vector look, not pixel art",
+    "build": "python art/spritecook/dungeon/foe/build.py rusher bomber wraith brute rain · python art/spritecook/dungeon/bg/build.py section",
+    "credits_total": 164,
+    "assets": [
+      {
+        "asset_id": "b10ffa8d-b2f0-48ff-8f1b-716ee5769315",
+        "sha12": "c924b2cc3bab",
+        "label": "rusher → public/art/foe/rusher.png + .json · 돌진 도깨비 (머리띠 두른 붉은 졸개): idle · walk ×3 · ready (뒷발 긁기) · rush ×2 · attack (멈춰 서기) · hit · down",
+        "credits": 18,
+        "reference_asset_id": "4946413c-e51c-4aa4-baf4-8179352f7730"
+      },
+      {
+        "asset_id": "66fb47f3-5eb9-4d11-a516-87d03a56c4e9",
+        "sha12": "f1e2b7b602f6",
+        "label": "bomber → public/art/foe/bomber.png + .json · 불씨 도깨비 (검은 앞치마 · 불씨 화로): idle · walk ×3 · ready (불씨 셋) · throw ×3 · hit · down",
+        "credits": 18,
+        "reference_asset_id": "ddbda2e0-0bab-438c-af9f-55d1528d11b7"
+      },
+      {
+        "asset_id": "8105eac4-6562-41ae-aa21-b99a9c9d70e1",
+        "sha12": "e97917f4db78",
+        "label": "wraith → public/art/foe/wraith.png + .json · 푸른 망령 (두건 쓴 푸른 해골 유령): idle · walk ×2 · ready · attack ×2 · vanish (사라짐) · hit · down · rise — 칸 아래 글자가 같이 나와 build.py erase 로 지움",
+        "credits": 18,
+        "reference_asset_id": "23ffe27e-ce9f-41d5-91ba-18b99b9a77e5"
+      },
+      {
+        "asset_id": "18f4ffc7-5eb1-445f-a90d-9ca36fb02672",
+        "sha12": "ecd10f0a4748",
+        "label": "brute → public/art/foe/brute.png + .json · 큰 방망이 도깨비 (검붉은 큰 몸 · 쇠테 가시 방망이): idle · walk ×3 · grab · ready (머리 위로) · attack ×2 (둘째 = 땅 내려찍기, 뒤집지 않음) · hit · down",
+        "credits": 18,
+        "reference_asset_id": "1ee68a0e-a10b-4c38-8820-1c4c25a03729"
+      },
+      {
+        "asset_id": "75a24fd1-90a2-4356-902b-31fb88585c77",
+        "sha12": "4e461376f958",
+        "label": "rain → public/art/prop/rain.png + .json · 보스 '떨어지는 것' 조각 4×2: 바위 · 불덩이 · 고드름 · 그림자 조각 (윗줄 떨어짐, 아랫줄 깨짐)",
+        "credits": 12,
+        "style_asset_ids": [
+          "1a82280f-812c-4260-81f3-ab11044ee803"
+        ]
+      },
+      {
+        "asset_id": "b67e1912-22fe-4a6c-b4dc-710e03005acb",
+        "sha12": "998ae0ae54ca",
+        "label": "road-moon → public/art/bg/road-moon.webp · 달토끼 사당 (토끼 3구간): 달밤 사당 담 · 돌 토끼 · 석등 · 절구",
+        "credits": 22,
+        "reference": {
+          "what": "road-shrine",
+          "asset_id": "e80a7f9f-a650-489b-a414-798840f03734"
+        }
+      },
+      {
+        "asset_id": "3fb7cd1c-1f09-4b2d-938b-6f721e4610ef",
+        "sha12": "48121b69ffd0",
+        "label": "road-coral → public/art/bg/road-coral.webp · 산호 동굴 (용 2구간): 청록 바위 · 산호 · 진주 조개",
+        "credits": 22,
+        "reference": {
+          "what": "road-cave",
+          "asset_id": "8133f4f8-acfc-4d0d-a256-ba5670914f9c"
+        }
+      },
+      {
+        "asset_id": "53cae6c4-e6d2-4f85-99a7-4c5bb6abca8b",
+        "sha12": "562559d47cd6",
+        "label": "road-feast → public/art/bg/road-feast.webp · 버려진 잔치 마당 (돼지 1구간): 붉은 궁궐 담 · 엎어진 잔칫상 · 꺼진 등 · 북",
+        "credits": 22,
+        "reference": {
+          "what": "road-ruin",
+          "asset_id": "07831dc8-9870-44a9-b4c9-81feb3c0eb88"
+        }
+      },
+      {
+        "asset_id": "b515f049-1a17-46dc-a9cf-07a7591842c7",
+        "sha12": "8d61917b6e68",
+        "label": "floors-e → public/art/bg/floor-moon · floor-coral · floor-feast.webp (바닥 띠 3: 사당 돌판 · 바다 모래 · 잔치 마당 흙)",
+        "credits": 14,
+        "reference": null
       }
     ]
   }

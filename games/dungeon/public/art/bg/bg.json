@@ -1,6 +1,6 @@
 {
- "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra · road-* = 던전풍 길 배경 (1920x960, 석 장을 나란히 · 가운데는 뒤집어 그림, meanColor = 바닥 위쪽 평균 · groundColor = 맨 바닥 평균) + 그 바닥 띠 floor-cave|ruin|shrine|forest: build.py road",
- "totalBytes": 3094844,
+ "note": "boss-* · ending-* = 1920x960 한 화면 그림 (좌우 반복 아님). groundY = 960 높이에서 민무늬 바닥이 시작하는 y. lift-* = 세로로 이어짐, floor-* = 가로로 이어짐 (seamChecked = 이어 붙여 눈으로 확인). 만들기: art/spritecook/dungeon/bg/build.py · room = 숨은 방 (1920x960) · wall-* = 좁은 구간 뒤쪽 벽 (가로로 이어짐): build.py extra · road-* = 던전풍 길 배경 (1920x960, 석 장을 나란히 · 가운데는 뒤집어 그림, meanColor = 바닥 위쪽 평균 · groundColor = 맨 바닥 평균) + 그 바닥 띠 floor-cave|ruin|shrine|forest: build.py road · road-moon|coral|feast = 구간 전용 길 배경 (달토끼 사당 · 산호 동굴 · 버려진 잔치 마당) + 그 바닥 띠 floor-moon|coral|feast: build.py section",
+ "totalBytes": 3514894,
  "files": [
   {
    "file": "boss-tiger.webp",
@@ -400,6 +400,72 @@
    "tile": "horizontal",
    "seamChecked": true,
    "meanColor": "#202a2d"
+  },
+  {
+   "file": "road-moon.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 100570,
+   "theme": "moon",
+   "groundY": 700,
+   "meanColor": "#38375d",
+   "groundColor": "#2c2a4d"
+  },
+  {
+   "file": "road-coral.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 170250,
+   "theme": "coral",
+   "groundY": 730,
+   "meanColor": "#1e435a",
+   "groundColor": "#15425a"
+  },
+  {
+   "file": "road-feast.webp",
+   "kind": "road",
+   "w": 1920,
+   "h": 960,
+   "bytes": 74422,
+   "theme": "feast",
+   "groundY": 711,
+   "meanColor": "#2e1d3a",
+   "groundColor": "#3b2534"
+  },
+  {
+   "file": "floor-moon.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 28974,
+   "theme": "moon",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#2d314b"
+  },
+  {
+   "file": "floor-coral.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 24792,
+   "theme": "coral",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#233f52"
+  },
+  {
+   "file": "floor-feast.webp",
+   "kind": "floor",
+   "w": 1920,
+   "h": 320,
+   "bytes": 21042,
+   "theme": "feast",
+   "tile": "horizontal",
+   "seamChecked": true,
+   "meanColor": "#3a2f39"
   }
  ]
 }
