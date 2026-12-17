@@ -176,6 +176,12 @@
       border: var(--line-thin) solid var(--outline); font-size: 16px; outline: none; background: var(--white); color: var(--ink); }
     .admin-notice input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
     .admin-notice .btn { flex: 0 0 auto; min-height: 40px; }
+    .admin-signup { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+    .admin-signup label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+    .admin-signup input { width: 96px; min-height: 40px; padding: 8px 10px; border-radius: var(--radius-item);
+      border: var(--line-thin) solid var(--outline); font-size: 16px; outline: none; background: var(--white); color: var(--ink); }
+    .admin-signup input:focus { box-shadow: 0 0 0 var(--line) var(--primary); }
+    .admin-signup .btn { min-height: 40px; }
     .admin-box .hint { margin: 6px 0 14px; color: var(--ink-soft); font-size: 13px; min-height: 16px; }
     .admin-box .hint.bad { color: var(--pink); }
     .admin-box .err { color: var(--pink); font-size: 14px; min-height: 18px; margin: 6px 0 0; }
@@ -462,6 +468,15 @@
         <div id="admin-games"></div>
         <p class="err" id="admin-err"></p>
         <div id="admin-weekend"></div>
+        <h3 style="margin-top: 14px">🚪 가입 제한</h3>
+        <p>새로 가입할 수 있는 수예요. 넘으면 그 시간 동안 가입이 막혀요 (이미 가입한 사람의 로그인은 그대로). 오픈하는 날에는 올렸다가 끝나면 다시 내려 주세요. 0 이면 가입을 모두 막아요.</p>
+        <form class="admin-signup" id="signup-form" novalidate>
+          <label>전체 1시간<input id="signup-hour" type="number" inputmode="numeric" min="0" max="10000" /></label>
+          <label>전체 24시간<input id="signup-day" type="number" inputmode="numeric" min="0" max="100000" /></label>
+          <label>같은 인터넷(IP) 24시간<input id="signup-ip" type="number" inputmode="numeric" min="0" max="1000" /></label>
+          <button class="btn small" id="signup-save">저장</button>
+        </form>
+        <p class="hint" id="signup-hint"></p>
         <h3 style="margin-top: 14px">🔑 비밀번호 초기화 · 캐릭터 삭제</h3>
         <p>초기화하면 그 계정의 비밀번호가 아이디와 같아져요.<br>캐릭터 삭제는 닉네임 · 기록 · 돈을 모두 지우고 되돌릴 수 없어요 (아이디는 남아 다음 로그인 때 새 닉네임을 정해요).</p>
         <div id="admin-accounts" data-nobrand></div>
@@ -537,7 +552,7 @@
     import {
       signIn, signUp, signOut, getCurrentUser, safeRedirect, checkLegacy, takeKickedNotice, onSignedOut,
       isLoginIdTaken, isNicknameTaken, loginIdProblem, nicknameProblem, passwordProblem, AuthError,
-      changeNickname, changePassword, adminListAccounts, adminResetPassword,
+      changeNickname, changePassword, adminListAccounts, adminResetPassword, adminSignupGuard, adminSetSignupLimits,
       deleteMyCharacter, adminDeleteCharacter, createCharacter, needsCharacter,
     } from './shared/auth.js';
     import { GAMES, GROUPS, cardImage, expandParts, groupOf, loadGameOpen, setGameOpen, loadGameActivity, AUTO_CLOSE_DAYS } from './shared/games.js';
@@ -1191,6 +1206,7 @@
       mountLobbyProfile({ user, pill: $('#me'), onEditNickname: openNick, after: loadWallet(user) });
       void loadNotice();
       void loadAccounts(user);
+      void loadSignupGuard(user);
       renderCat();
       // 서버의 오픈 여부로 다시 그린다 (못 읽으면 기본값 그대로)
       refreshGameOpen(user);
@@ -1354,6 +1370,43 @@
       $('#board').classList.toggle('hidden', !t);
       return t;
     }
+    // 관리자: 가입 제한 (20261217061216_signup_guard.sql — 전체 1시간 · 24시간, 같은 IP 24시간)
+    const signupHint = (text, bad = false) => {
+      $('#signup-hint').textContent = text;
+      $('#signup-hint').classList.toggle('bad', bad);
+    };
+    function showSignupGuard(g, note = '') {
+      $('#signup-hour').value = g.hour;
+      $('#signup-day').value = g.day;
+      $('#signup-ip').value = g.ipDay;
+      signupHint(`${note}최근 1시간 ${g.lastHour}명 · 24시간 ${g.lastDay}명 가입 (24시간 가입 시도 ${g.requests}번)`);
+    }
+    async function loadSignupGuard(user) {
+      if (!user.isAdmin) return;
+      try {
+        const g = await adminSignupGuard();
+        if (lobbyUser === user && g) showSignupGuard(g);
+      } catch {
+        if (lobbyUser === user) signupHint('가입 제한을 읽지 못했어요', true);
+      }
+    }
+    $('#signup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = lobbyUser;
+      if (!user?.isAdmin || $('#signup-save').disabled) return;
+      const nums = ['#signup-ip', '#signup-hour', '#signup-day'].map((id) => $(id).value.trim());
+      if (nums.some((v) => !/^\d{1,6}$/.test(v))) return signupHint('세 칸 모두 0 이상의 숫자로 적어 주세요', true);
+      $('#signup-save').disabled = true;
+      try {
+        const g = await adminSetSignupLimits(...nums.map(Number));
+        if (lobbyUser === user && g) showSignupGuard(g, '저장했어요 · ');
+      } catch (err) {
+        if (lobbyUser === user) signupHint(err instanceof AuthError ? err.message : '저장하지 못했어요. 잠시 후 다시 시도해 주세요', true);
+      } finally {
+        $('#signup-save').disabled = false;
+      }
+    });
+
     // 관리자: 계정마다 비밀번호 초기화 (173). 잘못 누르지 않게 두 번 눌러야 한다
     const accountsHint = (text, bad = false) => {
       $('#accounts-hint').textContent = text;

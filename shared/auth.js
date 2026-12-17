@@ -496,6 +496,24 @@ export async function adminResetPassword(userId) {
   return data;
 }
 
+// ---------- 관리자: 가입 제한 (20261217061216_signup_guard.sql) ----------
+
+/** 관리자만: { ipDay, hour, day } 지금 한도 + { lastHour, lastDay, requests } 최근 가입 수 · 24시간 가입 요청 수 */
+export async function adminSignupGuard() {
+  const { data, error } = await supabase.rpc('admin_signup_guard');
+  if (error) throw new AuthError(NET_ERROR);
+  return data;
+}
+/** 관리자만: 가입 한도 바꾸기 (같은 IP 24시간 · 전체 1시간 · 전체 24시간). 0 이면 그 가입을 모두 막는다. 바뀐 상태를 돌려준다 */
+export async function adminSetSignupLimits(ipDay, hour, day) {
+  const { data, error } = await supabase.rpc('set_signup_limits', { p_ip_day: ipDay, p_hour: hour, p_day: day });
+  if (error) {
+    if ((error.message ?? '').includes('bad value')) throw new AuthError('숫자를 다시 확인해 주세요 (IP당 0~1000 · 1시간 0~10000 · 24시간 0~100000)');
+    throw new AuthError(NET_ERROR);
+  }
+  return data;
+}
+
 /** 로그인 상태면 { userId, loginId, nickname, isAdmin }, 아니면 null */
 export async function getCurrentUser() {
   const { data } = await supabase.auth.getSession();
