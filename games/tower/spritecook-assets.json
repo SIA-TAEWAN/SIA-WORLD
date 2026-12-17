@@ -1,5 +1,5 @@
 {
-  "_note": "시아의탑 1~5구역 SpriteCook 그림 (2026-11-25). 받은 시트는 art/spritecook/ 에 있고 python games/tower/art/build.py 가 public/art/** 와 로비 카드를 만든다. 모델: gemini-nano-banana-2.1 (2K, 자홍 바탕, 틀 그림을 고쳐 그리기) — 로비 카드만 1K · 도트 아님",
+  "_note": "시아의탑 SpriteCook 그림 (1~5구역 2026-11-25, 6~10구역 · 투사체 · 엔딩 2026-12-17). 받은 시트는 art/spritecook/ 에 있고 python games/tower/art/build.py 가 public/art/** 와 로비 카드를 만든다. 모델: gemini-nano-banana-2.1 (2K, 자홍 바탕, 틀 그림을 고쳐 그리기) — 로비 카드만 1K · 도트 아님, 엔딩 그림은 틀 없이",
   "assets": [
     {
       "asset_id": "61ac3c54-ee78-48de-9bfb-fb7058cb1a16",
@@ -282,6 +282,136 @@
     {
       "asset_id": "fc8c9ed6-7650-4afc-81e5-8191df1864d8",
       "label": "(쓰지 않음) 32×32 칸으로 줄여 본 것 — 지금 캐릭터보다 못해 칸을 키우기로 함"
+    },
+    {
+      "asset_id": "8f3fb042-d5c7-4a58-b6ec-c744d8b5fe91",
+      "sha12": "c8f994624a14",
+      "file": "art/spritecook/enemy6.png",
+      "label": "6구역 적 → enemy/drumimp · thunderbird · raincloud · flagspirit · drum · thunderGeneral · noegong"
+    },
+    {
+      "asset_id": "5c8570f5-7ff5-4070-bf7d-8a0a585e0873",
+      "sha12": "c90692aaa72a",
+      "file": "art/spritecook/enemy7.png",
+      "label": "7구역 적 → enemy/magpie · starslime · starlet · weaver · crowKnight · crowKing (혜성 도깨비는 enemy-fix2)"
+    },
+    {
+      "asset_id": "77a39ba8-2296-484a-acdb-cc4693a8bff8",
+      "sha12": "3a0588bcfbef",
+      "file": "art/spritecook/enemy8.png",
+      "label": "8구역 적 → enemy/thornhand · butterfly · beetle · fairy · peacock · ggotgamgwan"
+    },
+    {
+      "asset_id": "e863dfb1-512b-4799-89f7-fb237f3e162d",
+      "sha12": "4476cd055b97",
+      "file": "art/spritecook/enemy9.png",
+      "label": "9구역 적 → enemy/hailjar · jangseung · heukryong (넷째 줄은 덧그려진 것 · 바람 도깨비 · 별조각 · 폭풍 매는 enemy-fix2)"
+    },
+    {
+      "asset_id": "d280fefc-55ab-4c13-bfd7-985542629f83",
+      "sha12": "237cf09d1566",
+      "file": "art/spritecook/enemy10.png",
+      "label": "10구역 적 → enemy/skysoldier · crane · lantern · jadelion · wishlight · skygeneral · eodugsini(48px, 맨 아랫줄 가로 4칸)"
+    },
+    {
+      "asset_id": "9cd7f77f-f753-49db-9918-5384c88d2583",
+      "sha12": "5c64b7e39f6a",
+      "file": "art/spritecook/enemy-fix2.png",
+      "label": "16px 칸에 넘치던 적을 작게 다시 (같은 적이 두 줄씩) → enemy/comet · stormimp · starshard · hawk"
+    },
+    {
+      "asset_id": "cdd895f6-4313-4524-b100-009897aa7f7d",
+      "sha12": "21a52e355814",
+      "file": "art/spritecook/tiles-thunder.png",
+      "label": "6구역 천둥 마루 타일 (2배 촘촘하게 나옴 · 앞 9칸은 덧그려진 것) → tiles-thunder.png"
+    },
+    {
+      "asset_id": "f3c2ea3a-ca13-4487-8b53-2d2cb7f67278",
+      "sha12": "6e9f1961ed59",
+      "file": "art/spritecook/tiles-galaxy.png",
+      "label": "7구역 은하 나루 타일 (앞 8칸은 덧그려진 것 · 거울 두 칸은 손그림) → tiles-galaxy.png"
+    },
+    {
+      "asset_id": "47afc9ff-38de-4c5f-99e1-260c8eba1a4e",
+      "sha12": "bca4e27bcf3d",
+      "file": "art/spritecook/tiles-flower.png",
+      "label": "8구역 서천 꽃밭 타일 (앞 4칸은 덧그려진 것 — 그중 꽃 울타리를 벽 윗면으로 · 거울 · 구름 덩이는 손그림) → tiles-flower.png"
+    },
+    {
+      "asset_id": "8cdb888a-bafb-4674-8fa4-4455d9163b75",
+      "sha12": "205452b5d70b",
+      "file": "art/spritecook/tiles-storm.png",
+      "label": "9구역 칠성 폭풍단 타일, 둘째 시도 (앞 8칸은 덧그려진 것) → tiles-storm.png"
+    },
+    {
+      "asset_id": "1dfc3a71-9b9c-4a9a-955b-012f14861a32",
+      "sha12": "64082d4c82a7",
+      "file": "art/spritecook/tiles-wish.png",
+      "label": "10구역 소원의 정상 타일 (앞 8칸은 덧그려진 것 — 그중 민무늬 바닥을 열린 문턱으로) → tiles-wish.png"
+    },
+    {
+      "asset_id": "b8363557-7ec7-4620-b79a-333bde520373",
+      "sha12": "f86e464096b5",
+      "file": "art/spritecook/proj.png",
+      "label": "투사체 6종 (가로 3 × 세로 2, 1배로 옴) → proj/web · crowfeather · pollen · petal · storm · shade"
+    },
+    {
+      "asset_id": "dec135af-380f-4feb-87fe-17f656fcbdc6",
+      "sha12": "3ce2a1a04393",
+      "file": "art/spritecook/ending.png",
+      "label": "엔딩 배경 (16:9, 틀 없이: 별 하늘 · 초승달 · 옥빛 기와 꼭대기 · 소원 구슬) → ending-bg.png (가운데 4:3 자르기, 360×270) · ending.png (+ 기본 대원 뒷모습)"
+    },
+    {
+      "asset_id": "316909b7-42f6-4295-9380-81dcf86125df",
+      "label": "(쓰지 않음) 칠성 폭풍단 타일 첫 시도 — 벽에 글자처럼 보이는 무늬 · 마지막 줄이 8칸 · 거울이 유리판으로 나옴"
+    },
+    {
+      "asset_id": "c2908033-b581-4530-87c7-ee91bb51c67f",
+      "label": "(틀, 올린 것) 손그림 6구역 적"
+    },
+    {
+      "asset_id": "e25353e1-4d92-42b2-9ba3-06b0cce1dfc7",
+      "label": "(틀, 올린 것) 손그림 7구역 적"
+    },
+    {
+      "asset_id": "340fb60e-9243-4725-9aab-d874d6551796",
+      "label": "(틀, 올린 것) 손그림 8구역 적"
+    },
+    {
+      "asset_id": "e251a71b-ce5d-4184-be01-a67f85647078",
+      "label": "(틀, 올린 것) 손그림 9구역 적"
+    },
+    {
+      "asset_id": "df876bf3-aeaa-4ff3-967a-de593091feb2",
+      "label": "(틀, 올린 것) 손그림 10구역 적 (어둑시니는 맨 아랫줄 64px 간격 4칸)"
+    },
+    {
+      "asset_id": "85e80fac-e58a-4e83-bdaf-651ff95bbdd6",
+      "label": "(틀, 올린 것) 16px 로 줄인 혜성 도깨비 · 바람 도깨비 · 별조각 · 폭풍 매 (다시 그리기용)"
+    },
+    {
+      "asset_id": "a7da3cf7-b2f3-45ca-9143-8a9e282e6f4a",
+      "label": "(틀, 올린 것) 손그림 타일 thunder"
+    },
+    {
+      "asset_id": "6e37b03c-8082-4a0d-b79b-ed11875bafcf",
+      "label": "(틀, 올린 것) 손그림 타일 galaxy"
+    },
+    {
+      "asset_id": "56cfa5bf-8652-441e-8ee3-b62b9875707a",
+      "label": "(틀, 올린 것) 손그림 타일 flower"
+    },
+    {
+      "asset_id": "99d458f9-5676-48ee-9083-eeeb21456137",
+      "label": "(틀, 올린 것) 손그림 타일 storm"
+    },
+    {
+      "asset_id": "e9227700-936f-430f-8719-c29d02e43c33",
+      "label": "(틀, 올린 것) 손그림 타일 wish"
+    },
+    {
+      "asset_id": "bc6b6d4b-0cdd-4550-9934-c5e49281ad6d",
+      "label": "(틀, 올린 것) 손그림 투사체 6종 (2배로 놓은 것)"
     }
   ]
 }

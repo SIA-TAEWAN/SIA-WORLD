@@ -1,5 +1,5 @@
 {
-  "_note": "public/art/ 에 넣은 그림 파일 목록 (여기 적힌 것만 불러온다). 1~5구역은 games/tower/art/build.py(SpriteCook), 6~10구역은 art/draw.py(손그림)가 만든다. 칼 레이어(char/sword*.png)는 art/sword.py(손도트). ASSETS.md 참고",
+  "_note": "public/art/ 에 넣은 그림 파일 목록 (여기 적힌 것만 불러온다). 그림은 games/tower/art/build.py(SpriteCook 시트 → 1배 도트)가 만들고, 이 목록은 art/draw.py 가 쓴다. 칼 레이어(char/sword*.png)는 art/sword.py(손도트). ASSETS.md 참고",
   "files": [
     "char/body_m.png",
     "char/body_f.png",
