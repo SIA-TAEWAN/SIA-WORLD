@@ -6,18 +6,19 @@
  * 카메라 = 판의 s.cx · s.cy (요괴가 깨어나는 범위가 카메라에 달려 있어서 판과 같은 값). 보스 방(1280)은 창보다 넓어서
  * 보스가 창 밖이면 가장자리에 화살표(공격 예고 중이면 빨간 '!')를 그린다.
  *
- * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 요괴 · 보스 = 시아던전 동작 시트 (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
- * 배경 = 공용 지역 그림 (테마 색으로 덮음), 나머지(지형 · 상자 · 아이템 · 깃발 · 문 · 열쇠 · 투사체 · 예고 · 함정)는 코드 도형 (ASSETS.md).
+ * 그림: 캐릭터 = 공용 옆모습 시트 (hero.ts), 보스 12 · 요괴 9 = 이 게임 동작 시트, 나머지 요괴 = 시아던전 시트 (assets.ts sheetOf, looks.ts FOE_ART · BOSS_ART),
+ * 배경 · 지형 · 소품 (항아리 · 궤짝 · 깃발 · 문 · 열쇠 · 구슬 · 바위 · 함정 밑동 · 발판) = 이 게임 그림 (public/art, ASSETS.md).
+ * 이 게임 그림을 못 읽으면 전에 쓰던 그림 (던전 시트 · 공용 지역 배경) 이나 코드 도형으로 그린다. 투사체 · 예고 · 물 · 용암은 코드 도형.
  */
 import {
   ADIR, BOSSES, BST, CHARS, CHEST_RISE, CRUMBLE, DEAD_TICKS, DOOR, FOES, FST, HAZARDS, ITEM_BLINK, ITEM_LIFE, MODE, SUB, T, TILE, VIEW_H, VIEW_W,
   bossBox, hazardPhase, meleeBox, platPos, shotSpec, tileAt,
   type BossState, type Foe, type Run, type Shot, type YokaiEvent,
 } from '../rules.ts';
-import { faceUrl, img, itemUrl, pfxUrl, regionUrl, sheetOf, sideUrl, type FoeSheet, type ItemArt } from '../assets.ts';
+import { artFailed, bgUrl, faceUrl, img, itemUrl, pfxUrl, propUrl, regionUrl, sheetOf, sideUrl, tileUrl, type FoeSheet, type ItemArt } from '../assets.ts';
 import { PixelFx } from '../../../../shared/pixelfx.js';
 import { FRAME, drawHero, heroArt } from './hero.ts';
-import { BOSS_ART, FOE_ART, themeOf, type ThemeLook } from './looks.ts';
+import { BOSS_ART, FOE_ART, OWN_TINT, themeOf, type FoeArt, type ThemeLook } from './looks.ts';
 
 export interface ViewBox { s: number; offX: number; offY: number; cssW: number; cssH: number; dpr: number }
 
@@ -74,6 +75,33 @@ export function drawSheetCell(ctx: CanvasRenderingContext2D, sh: Sheet, cell: nu
   return true;
 }
 
+/** 이 게임 시트가 먼저 — 읽다가 실패했으면 (artFailed) 빌려 쓰던 시트. scale = 판정 키 대비 그릴 키 */
+function pickSheet(own: string | null, ownScale: number, old: string | undefined, scale: number): { sh: Sheet | null; scale: number } {
+  if (own) {
+    const sh = sheet(own);
+    if (sh && !artFailed(sh.url)) return { sh, scale: ownScale };
+  }
+  return { sh: old ? sheet(old) : null, scale };
+}
+const NO_ART: FoeArt = { scale: 1.2 };
+function foeLook(id: string): { sh: Sheet | null; scale: number; art: FoeArt } {
+  const art = FOE_ART[id] ?? NO_ART;
+  return { ...pickSheet(art.own ? `own:foe/${art.own}` : null, art.ownScale ?? art.scale, art.sheet, art.scale), art };
+}
+function bossLook(id: string): { sh: Sheet | null; scale: number } {
+  const a = BOSS_ART[id];
+  return a ? pickSheet(`own:boss/${id}`, a.ownScale, a.sheet, a.scale) : { sh: null, scale: 1.3 };
+}
+/** 소품 그림 한 장을 (x, y, w, h) 에 — 아직이거나 못 읽었으면 false (부르는 쪽이 코드 도형으로) */
+function prop(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, w: number, h: number): boolean {
+  const p = img(propUrl(name));
+  if (!p) return false;
+  ctx.drawImage(p, x, y, w, h);
+  return true;
+}
+/** 지형 조각 그림 이름 (buildSection · 무너지는 바닥) */
+const TILE_PARTS = ['plank', 'ladder', 'spike', 'ice', 'conv', 'crumble'] as const;
+
 /** 캐릭터 색 (투사체 · 휘두르기) */
 const CHAR_COLOR: Record<string, string> = {
   rat: '#CFD6DE', ox: '#F0A500', tiger: '#FF9A2E', rabbit: '#FFF8E8', dragon: '#6FD8FF', snake: '#9BDD4A', horse: '#E2D3B5', sheep: '#FFFFFF',
@@ -96,6 +124,8 @@ export class Scene {
   /** 지형 칸 그림 (화면 하나 = 40칸씩) */
   private cache = new Map<number, HTMLCanvasElement>();
   private cacheQ = 0;
+  /** 캐시를 만들 때 읽혀 있던 지형 그림 수 (늦게 읽히면 다시 만든다) */
+  private cacheArt = -1;
   private dyn: { water: number[]; lava: number[] };
   /** 물 · 용암으로 그리는 칸 (수면 = 위 칸이 여기 없을 때) */
   private wet: { water: Set<number>; lava: Set<number> };
@@ -112,7 +142,9 @@ export class Scene {
     this.char = char;
     this.look = themeOf(run.world.def.theme);
     heroArt(char);
-    img(regionUrl(this.look.bg));
+    img(bgUrl(run.world.def.theme));
+    img(tileUrl(run.world.def.theme));
+    for (const n of TILE_PARTS) img(tileUrl(n));
     const w = run.world;
     const water: number[] = [], lava: number[] = [];
     for (let i = 0; i < w.tiles.length; i++) {
@@ -131,7 +163,7 @@ export class Scene {
     this.dyn = { water, lava };
     this.wet = { water: new Set(water), lava: new Set(lava) };
     for (const f of new Set(w.foes.map(f => FOES[f.k].id))) { const a = FOE_ART[f]; if (a?.sheet) sheet(a.sheet); }
-    for (const b of w.def.bosses) { const a = BOSS_ART[b]; if (a) sheet(a.sheet); }
+    for (const b of w.def.bosses) bossLook(b);
     sheet('caster');
     this.pfx.load(['slash', 'cleave', 'claw', 'thrust', 'spin', 'hit', 'crit', 'poof', 'boom', 'collect', 'heal', 'smite', 'confetti']);
   }
@@ -361,20 +393,25 @@ export class Scene {
     g.addColorStop(1, L.sky[1]);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, v.cssW, v.cssH);
-    const pic = img(regionUrl(L.bg));
+    // 이 게임 배경 (화면 높이를 꽉 채움) — 못 읽으면 공용 지역 그림 (땅 띠를 잘라 내고 테마 색을 진하게 덮음)
+    const ownUrl = bgUrl(this.run.world.def.theme);
+    let pic = img(ownUrl);
+    const own = !artFailed(ownUrl);
+    if (!own) pic = img(regionUrl(L.bg));
+    const hz = own ? 1 : L.horizon;
     if (pic) {
-      const k = v.cssH / (pic.naturalHeight * L.horizon);
+      const k = v.cssH / (pic.naturalHeight * hz);
       const tw = pic.naturalWidth * k;
       let x = -((camX * v.s * 0.2) % tw);
       if (x > 0) x -= tw;
-      for (; x < v.cssW; x += tw) ctx.drawImage(pic, 0, 0, pic.naturalWidth, pic.naturalHeight * L.horizon, x, 0, tw + 1, v.cssH);
+      for (; x < v.cssW; x += tw) ctx.drawImage(pic, 0, 0, pic.naturalWidth, pic.naturalHeight * hz, x, 0, tw + 1, v.cssH);
     }
-    ctx.globalAlpha = L.tintA;
+    ctx.globalAlpha = own && pic ? L.tintA * OWN_TINT : L.tintA;
     ctx.fillStyle = L.tint;
     ctx.fillRect(0, 0, v.cssW, v.cssH);
     ctx.globalAlpha = 1;
-    // 달 (밤 테마)
-    if (['bamboo', 'swamp'].includes(this.run.world.def.theme)) {
+    // 달 (밤 테마 — 이 게임 배경에는 달이 그려져 있다)
+    if (!own && ['bamboo', 'swamp'].includes(this.run.world.def.theme)) {
       const mx = v.cssW * 0.78 - ((camX * v.s * 0.05) % 200), my = v.cssH * 0.18, r = v.cssH * 0.07;
       const mg = ctx.createRadialGradient(mx, my, r * 0.4, mx, my, r * 3);
       mg.addColorStop(0, 'rgba(255,244,194,.45)');
@@ -403,7 +440,9 @@ export class Scene {
   private drawTiles(ctx: CanvasRenderingContext2D, v: ViewBox, x0: number, x1: number, y0: number, y1: number): void {
     const w = this.run.world;
     const q = Math.max(1, Math.min(2, Math.ceil(v.s * v.dpr * 2) / 2));
-    if (q !== this.cacheQ) { this.dropCache(); this.cacheQ = q; }
+    let art = img(tileUrl(w.def.theme)) ? 1 : 0;
+    for (const n of TILE_PARTS) if (img(tileUrl(n))) art++;
+    if (q !== this.cacheQ || art !== this.cacheArt) { this.dropCache(); this.cacheQ = q; this.cacheArt = art; }
     const SW = 40 * TILE;
     const i0 = Math.max(0, Math.floor(x0 / SW)), i1 = Math.min(Math.ceil(w.W / 40) - 1, Math.floor(x1 / SW));
     for (let i = i0; i <= i1; i++) {
@@ -450,15 +489,19 @@ export class Scene {
       if (st > CRUMBLE.shake) continue;
       const jx = st > 0 ? Math.sin(st * 1.7) * 2 : 0;
       const x = c * TILE + jx, y = r * TILE;
-      ctx.fillStyle = this.look.plank;
-      ctx.fillRect(x, y, TILE, 14);
-      ctx.strokeStyle = OUT;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 1, y + 1, TILE - 2, 12);
-      ctx.beginPath();
-      ctx.moveTo(x + 10, y + 2); ctx.lineTo(x + 14, y + 7); ctx.lineTo(x + 11, y + 13);
-      ctx.moveTo(x + 22, y + 2); ctx.lineTo(x + 19, y + 9);
-      ctx.stroke();
+      const cp = img(tileUrl('crumble'));
+      if (cp) ctx.drawImage(cp, x, y - 1, TILE, 15);
+      else {
+        ctx.fillStyle = this.look.plank;
+        ctx.fillRect(x, y, TILE, 14);
+        ctx.strokeStyle = OUT;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, TILE - 2, 12);
+        ctx.beginPath();
+        ctx.moveTo(x + 10, y + 2); ctx.lineTo(x + 14, y + 7); ctx.lineTo(x + 11, y + 13);
+        ctx.moveTo(x + 22, y + 2); ctx.lineTo(x + 19, y + 9);
+        ctx.stroke();
+      }
       if (st > 0) { ctx.fillStyle = 'rgba(255,77,109,.35)'; ctx.fillRect(x, y, TILE, 14); }
     }
   }
@@ -474,6 +517,11 @@ export class Scene {
     g.scale(q, q);
     const solidish = (c: number, r: number) => { const t = tileAt(w, c, r); return t === T.solid || t === T.ice || t === T.convL || t === T.convR; };
     const c0 = i * 40;
+    // 그림: 테마 지형 (384×432: 위 = 속 무늬가 6칸마다 이어짐, 아래 = 겉면 띠 3칸 · 걷는 면이 위에서 8 px) + 조각. 없으면 아래 코드 도형
+    const tp = img(tileUrl(w.def.theme));
+    const part = (n: typeof TILE_PARTS[number]) => img(tileUrl(n));
+    const pPlank = part('plank'), pLadder = part('ladder'), pSpike = part('spike'), pIce = part('ice'), pConv = part('conv');
+    const caps: (() => void)[] = [];
     for (let r = 0; r < w.H; r++) {
       for (let cc = 0; cc < 40; cc++) {
         const c = c0 + cc;
@@ -482,15 +530,28 @@ export class Scene {
         const x = cc * TILE, y = r * TILE;
         if (t === T.solid || t === T.ice || t === T.convL || t === T.convR) {
           const open = !solidish(c, r - 1) && tileAt(w, c, r - 1) !== T.water && tileAt(w, c, r - 1) !== T.lava;
-          g.fillStyle = L.fill;
-          g.fillRect(x, y, TILE, TILE);
-          g.fillStyle = L.fillDark;
-          const h = (c * 7 + r * 13) % 5;
-          g.fillRect(x + 4 + h * 3, y + 10 + (h % 3) * 5, 7, 4);
-          g.fillRect(x + 18 - h, y + 22 - (h % 2) * 6, 5, 3);
+          if (tp) g.drawImage(tp, (c % 6) * 64, (r % 6) * 64, 64, 64, x, y, TILE, TILE);
+          else {
+            g.fillStyle = L.fill;
+            g.fillRect(x, y, TILE, TILE);
+            g.fillStyle = L.fillDark;
+            const h = (c * 7 + r * 13) % 5;
+            g.fillRect(x + 4 + h * 3, y + 10 + (h % 3) * 5, 7, 4);
+            g.fillRect(x + 18 - h, y + 22 - (h % 2) * 6, 5, 3);
+          }
           if (!solidish(c - 1, r)) { g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x, y, 3, TILE); }
           if (!solidish(c + 1, r)) { g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + TILE - 3, y, 3, TILE); }
-          if (open) {
+          if (!solidish(c, r + 1) && tp) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, y + TILE - 4, TILE, 4); }
+          const slab = t === T.ice ? pIce : t === T.solid ? null : pConv;
+          if (open && tp && (t === T.solid || slab)) {
+            // 겉면은 윗칸으로 조금 올라오니까 (풀 · 눈) 속을 다 칠한 뒤에 그린다
+            caps.push(() => {
+              if (t === T.solid) g.drawImage(tp, (c % 3) * 64, 384, 64, 48, x, y - 8, TILE, 24);
+              else if (t === T.ice) g.drawImage(slab!, (c % 2) * 64, 0, 64, slab!.naturalHeight, x, y, TILE, 13);
+              else if (t === T.convR) g.drawImage(slab!, x, y, TILE, 13);
+              else { g.save(); g.translate(x + TILE, y); g.scale(-1, 1); g.drawImage(slab!, 0, 0, TILE, 13); g.restore(); }
+            });
+          } else if (open) {
             const top = t === T.ice ? '#BFE8FF' : t === T.solid ? L.top : '#8A8F9C';
             g.fillStyle = top;
             g.fillRect(x, y, TILE, 9);
@@ -520,6 +581,12 @@ export class Scene {
               g.beginPath(); g.moveTo(x + 10, y + 9); g.lineTo(x + 13, y + 18); g.lineTo(x + 16, y + 9); g.fill();
             }
           }
+        } else if (t === T.oneway && pPlank) {
+          g.drawImage(pPlank, (c % 2) * 64, 0, 64, pPlank.naturalHeight, x, y - 1, TILE, 14);
+        } else if (t === T.ladder && pLadder) {
+          g.drawImage(pLadder, x + 2, y, 28, TILE);
+        } else if (t === T.spike && pSpike) {
+          g.drawImage(pSpike, x, y + 15, TILE, 17);
         } else if (t === T.oneway) {
           g.fillStyle = L.plank;
           g.fillRect(x, y, TILE, 10);
@@ -552,6 +619,7 @@ export class Scene {
         }
       }
     }
+    for (const cap of caps) cap();
     return cv;
   }
 
@@ -566,6 +634,11 @@ export class Scene {
       const x = at.x / SUB, y = at.y / SUB, W = p.w * TILE;
       ctx.strokeStyle = OUT;
       ctx.lineWidth = 2.5;
+      // 그림 (폭에 맞춰 늘림, 밟는 면 = y): 구름 · 통나무 · 나룻배 · 돌판
+      const boat = p.plat === 'bob' && (theme === 'underworld' || theme === 'ship' || theme === 'swamp');
+      const [pn, ph, up] = theme === 'sky' ? ['cloud', 0.5, 0.12] as const : p.plat === 'sink' ? ['log', 0.34, 0.05] as const : boat ? ['boat', 0.34, 0.04] as const : ['slab', 0.3, 0.06] as const;
+      const ex = boat ? 8 : 2;
+      if (prop(ctx, pn, x - ex, y - W * up, W + ex * 2, W * ph)) return;
       if (theme === 'sky') {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
@@ -602,6 +675,8 @@ export class Scene {
     w.cps.forEach((cp, i) => {
       const on = i <= s.cpi;
       const x = cp.x, y = cp.y;
+      // 그림: 깃대 밑동이 (x, y) — 켜진 깃발은 살짝 흔들린다
+      if (on ? prop(ctx, 'flag-on', x - 55 * 0.35, y - 72, 55, 72) : prop(ctx, 'flag-off', x - 41.5 * 0.46, y - 72, 41.5, 72)) return;
       ctx.strokeStyle = OUT;
       ctx.lineWidth = 2;
       ctx.fillStyle = '#8A6A4A';
@@ -622,16 +697,22 @@ export class Scene {
       const open = s.key === 2;
       ctx.strokeStyle = OUT;
       ctx.lineWidth = 3;
-      ctx.fillStyle = '#8A2A2A';
-      ctx.fillRect(x - DOOR.hw - 10, y - DOOR.h - 18, (DOOR.hw + 10) * 2, 14);
-      ctx.strokeRect(x - DOOR.hw - 10, y - DOOR.h - 18, (DOOR.hw + 10) * 2, 14);
-      ctx.fillStyle = '#6A1E1E';
-      ctx.fillRect(x - DOOR.hw - 6, y - DOOR.h - 4, 8, DOOR.h + 4);
-      ctx.fillRect(x + DOOR.hw - 2, y - DOOR.h - 4, 8, DOOR.h + 4);
-      ctx.fillStyle = open ? '#FFF4C2' : '#5A3A26';
-      ctx.fillRect(x - DOOR.hw + 2, y - DOOR.h, DOOR.hw * 2 - 4, DOOR.h);
-      ctx.strokeRect(x - DOOR.hw + 2, y - DOOR.h, DOOR.hw * 2 - 4, DOOR.h);
-      if (!open) {
+      // 그림 (기와 문, 문짝 폭 ≈ 판정 폭): 없으면 코드 도형
+      const pic = prop(ctx, open ? 'door-open' : 'door', x - 42, y - 92, 84, 92);
+      if (!pic) {
+        ctx.fillStyle = '#8A2A2A';
+        ctx.fillRect(x - DOOR.hw - 10, y - DOOR.h - 18, (DOOR.hw + 10) * 2, 14);
+        ctx.strokeRect(x - DOOR.hw - 10, y - DOOR.h - 18, (DOOR.hw + 10) * 2, 14);
+        ctx.fillStyle = '#6A1E1E';
+        ctx.fillRect(x - DOOR.hw - 6, y - DOOR.h - 4, 8, DOOR.h + 4);
+        ctx.fillRect(x + DOOR.hw - 2, y - DOOR.h - 4, 8, DOOR.h + 4);
+        ctx.fillStyle = open ? '#FFF4C2' : '#5A3A26';
+        ctx.fillRect(x - DOOR.hw + 2, y - DOOR.h, DOOR.hw * 2 - 4, DOOR.h);
+        ctx.strokeRect(x - DOOR.hw + 2, y - DOOR.h, DOOR.hw * 2 - 4, DOOR.h);
+      }
+      if (!open && pic) {
+        // 자물쇠는 그림에 있다
+      } else if (!open) {
         ctx.strokeStyle = '#2A1A10';
         ctx.beginPath(); ctx.moveTo(x, y - DOOR.h); ctx.lineTo(x, y); ctx.stroke();
         ctx.fillStyle = '#FFD34D';
@@ -644,7 +725,7 @@ export class Scene {
         ctx.fillStyle = gl;
         ctx.fillRect(x - 60, y - 92, 120, 120);
         // 문 위 ▼ — 휴대폰에서는 문이 점프 버튼 밑에 가려서 열쇠를 들면 문 자리를 위에 한 번 더 보여 준다
-        const ay = y - DOOR.h - 30 + Math.sin(this.time * 5) * 4;
+        const ay = y - DOOR.h - (pic ? 40 : 30) + Math.sin(this.time * 5) * 4;
         ctx.fillStyle = '#FFD34D';
         ctx.strokeStyle = OUT;
         ctx.lineWidth = 3;
@@ -701,10 +782,12 @@ export class Scene {
       ctx.lineWidth = 2.5;
       if (d.kind === 'roller' && !front) {
         // 바위 굴 (오른쪽 언덕에서 굴러 나옴)
-        ctx.fillStyle = '#6E6A60';
-        ctx.beginPath(); ctx.arc(h.x + 18, h.y, 34, Math.PI, 0); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#2A1A10';
-        ctx.beginPath(); ctx.arc(h.x + 10, h.y, 20, Math.PI, 0); ctx.fill();
+        if (!prop(ctx, 'cave', h.x - 26, h.y - 50, 84, 52)) {
+          ctx.fillStyle = '#6E6A60';
+          ctx.beginPath(); ctx.arc(h.x + 18, h.y, 34, Math.PI, 0); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#2A1A10';
+          ctx.beginPath(); ctx.arc(h.x + 10, h.y, 20, Math.PI, 0); ctx.fill();
+        }
         if (ph.warn) {
           const jx = Math.sin(t * 40) * 2;
           drawBoulder(ctx, h.x + 8 + jx, h.y - (d.r ?? 15), d.r ?? 15, 0);
@@ -712,11 +795,15 @@ export class Scene {
           if (Math.random() < 0.3) this.dust(h.x, h.y, 1, '#9A8C7E');
         }
       } else if (d.kind === 'arrow' && !front) {
-        ctx.fillStyle = '#8A8478';
-        ctx.fillRect(h.x - 12, h.y - 32, 24, 32);
-        ctx.strokeRect(h.x - 12, h.y - 32, 24, 32);
-        ctx.fillStyle = ph.warn ? `rgba(255,77,109,${0.4 + warnU * 0.6})` : '#2A1A10';
-        ctx.fillRect(h.x - 12, h.y - 19, 8, 6);
+        if (prop(ctx, 'arrowtrap', h.x - 17, h.y - 40, 35, 40)) {
+          if (ph.warn) { ctx.fillStyle = `rgba(255,77,109,${0.4 + warnU * 0.6})`; ctx.beginPath(); ctx.arc(h.x - 8, h.y - 12, 4, 0, TAU); ctx.fill(); }
+        } else {
+          ctx.fillStyle = '#8A8478';
+          ctx.fillRect(h.x - 12, h.y - 32, 24, 32);
+          ctx.strokeRect(h.x - 12, h.y - 32, 24, 32);
+          ctx.fillStyle = ph.warn ? `rgba(255,77,109,${0.4 + warnU * 0.6})` : '#2A1A10';
+          ctx.fillRect(h.x - 12, h.y - 19, 8, 6);
+        }
         if (ph.warn) {
           ctx.fillStyle = `rgba(255,77,109,${warnU * 0.25})`;
           ctx.fillRect(h.x - 400, h.y - 20, 388, 8);
@@ -738,7 +825,7 @@ export class Scene {
         const hw = (d.w ?? 32) / 2, hh = d.h ?? 64;
         const fire = d.id === 'flame';
         if (!front) {
-          if (fire) {
+          if (fire && !prop(ctx, 'flame', h.x - hw - 2, h.y - 24, hw * 2 + 4, 25)) {
             ctx.fillStyle = '#5A4636';
             ctx.fillRect(h.x - hw, h.y - 6, hw * 2, 6);
             ctx.strokeRect(h.x - hw, h.y - 6, hw * 2, 6);
@@ -875,8 +962,9 @@ export class Scene {
 
   drawFoe(ctx: CanvasRenderingContext2D, f: Foe, x: number, y: number): void {
     const d = FOES[f.k];
-    const art = FOE_ART[d.id] ?? { scale: 1.2 };
-    const H = d.h * art.scale;
+    const look = foeLook(d.id);
+    const art = look.art;
+    const H = d.h * look.scale;
     const flash = f.flash > 0 ? 0.8 : 0;
     const t = this.time;
     // 숨은 것 (땅속 강시 · 물귀신): 흙더미, 예고 = 흔들림 + 금
@@ -904,6 +992,7 @@ export class Scene {
       case 'hopper': names = f.st === FST.warn ? ['ready', 'idle'] : f.gnd ? ['idle'] : ['attack', 'walk']; break;
       case 'flyer': names = f.st === FST.wait ? ['idle'] : f.st === FST.warn ? ['ready', 'idle'] : ['fly', 'walk', 'idle']; frame = Math.floor(f.age / 5); break;
       case 'shooter': names = f.st === FST.warn ? ['ready', 'idle'] : f.tm < 14 ? ['throw', 'attack', 'idle'] : ['idle']; break;
+      case 'dropper': names = f.st === FST.warn ? ['ready', 'idle'] : f.st === FST.fall ? ['fall', 'idle'] : ['idle']; break;
       case 'riser':
         if (f.st === FST.rising) { names = ['rise', 'idle']; yOff = (f.tm / (d.rise ?? 30)) * H * 0.8; }
         else names = d.after === 'hopper' && !f.gnd ? ['attack', 'walk'] : ['walk', 'idle'];
@@ -933,13 +1022,14 @@ export class Scene {
     if (yOff > 0) { ctx.beginPath(); ctx.rect(x - 80, y - 200, 160, 200); ctx.clip(); }
     // 웅크림 (뛰기 예고)
     const squash = d.kind === 'hopper' && f.st === FST.warn ? 0.85 : 1;
-    if (art.sheet) {
-      const sh = sheet(art.sheet);
-      if (sh) {
-        ctx.translate(x, y + yOff);
-        ctx.scale(1 / squash, squash);
-        drawn = drawSheetCell(ctx, sh, cellOf(sh.meta, names, frame), 0, 0, H, f.face, flash);
-      }
+    const sh = look.sh;
+    if (sh) {
+      // 종유석: 떨어지기 전에 흔들림 + 떨어질 자리 (코드 도형과 같은 예고)
+      const drop = d.kind === 'dropper' && f.st === FST.warn;
+      if (drop && sh.img) { ctx.fillStyle = 'rgba(255,77,109,.35)'; ctx.fillRect(x - d.hw, y, d.hw * 2, 400); }
+      ctx.translate(x + (drop ? Math.sin(t * 50) * 2 : 0), y + yOff);
+      ctx.scale(1 / squash, squash);
+      drawn = drawSheetCell(ctx, sh, cellOf(sh.meta, names, frame), 0, 0, H, d.kind === 'dropper' ? -1 : f.face, flash);
     }
     ctx.restore();
     if (!drawn) {
@@ -1012,8 +1102,9 @@ export class Scene {
   private drawBossAt(ctx: CanvasRenderingContext2D, b: BossState): void {
     const d = BOSSES[b.id];
     const art = BOSS_ART[b.id];
+    const look = bossLook(b.id);
     const x = b.x / SUB, y = b.y / SUB;
-    const H = d.h * (art?.scale ?? 1.3);
+    const H = d.h * look.scale;
     const t = this.time;
     const pat = b.pat >= 0 ? d.patterns[b.pat] : null;
     let alpha = 1;
@@ -1024,8 +1115,8 @@ export class Scene {
     else if (b.st === BST.rest) names = b.vx || Math.abs(b.x % 512) > 0 ? ['walk', 'idle'] : ['idle'];
     else if (b.st === BST.warn && pat) names = pat.kind === 'charge' ? ['ready', 'charge'] : pat.kind === 'leap' ? ['jump', 'ready'] : pat.kind === 'sweep' ? ['ready', 'sweep'] : ['ready', 'cast'];
     else if (b.st === BST.act && pat) {
-      names = pat.kind === 'charge' ? ['charge', 'attack'] : pat.kind === 'leap' ? (b.vy < 0 ? ['jump', 'charge'] : ['slam', 'stomp', 'attack'])
-        : pat.kind === 'sweep' ? ['sweep', 'charge'] : pat.kind === 'shoot' ? ['throw', 'cast', 'breath', 'attack'] : pat.kind === 'wave' ? ['stomp', 'slam', 'attack'] : ['cast', 'roar', 'attack'];
+      names = pat.kind === 'charge' ? ['charge', 'attack', 'sweep', 'walk'] : pat.kind === 'leap' ? (b.vy < 0 ? ['jump', 'charge', 'ready'] : ['slam', 'stomp', 'attack', 'sweep', 'ready'])
+        : pat.kind === 'sweep' ? ['sweep', 'charge', 'throw'] : pat.kind === 'shoot' ? ['throw', 'cast', 'breath', 'attack'] : pat.kind === 'wave' ? ['stomp', 'slam', 'attack', 'roar', 'cast'] : ['cast', 'roar', 'attack', 'throw'];
     }
     if (b.flash > 0) names = ['hit', ...names];
     // 그림자 (땅에)
@@ -1043,7 +1134,7 @@ export class Scene {
       ctx.fillRect(x - r, y - H / 2 - r, r * 2, r * 2);
     }
     let drawn = false;
-    const sh = art ? sheet(art.sheet) : null;
+    const sh = look.sh;
     const jx = b.st === BST.warn ? Math.sin(t * 40) * 2 : 0;
     if (b.st === BST.dying) { ctx.translate(x, y); ctx.rotate(Math.sin(t * 30) * 0.04); ctx.translate(-x, -y); }
     if (sh) drawn = drawSheetCell(ctx, sh, cellOf(sh.meta, names, frame), x + jx, y, H, b.face, b.flash > 0 ? 0.9 : 0);
@@ -1361,6 +1452,7 @@ function drawBoulder(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
+  if (prop(ctx, 'boulder', -r - 1, -r - 1, r * 2 + 2, r * 2 + 2)) { ctx.restore(); return; }
   ctx.fillStyle = '#8A8478';
   ctx.strokeStyle = OUT;
   ctx.lineWidth = 2.5;
@@ -1372,6 +1464,7 @@ function drawBoulder(ctx: CanvasRenderingContext2D, x: number, y: number, r: num
 }
 
 export function drawBox(ctx: CanvasRenderingContext2D, kind: number, x: number, y: number): void {
+  if (kind === 0 ? prop(ctx, 'jar', x - 14, y - 33, 28, 33) : prop(ctx, 'chest', x - 17, y - 30, 33, 30)) return;
   ctx.strokeStyle = OUT;
   ctx.lineWidth = 2.5;
   if (kind === 0) {
@@ -1401,6 +1494,7 @@ export function drawKey(ctx: CanvasRenderingContext2D, x: number, y: number, k: 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(k, k);
+  if (prop(ctx, 'key', -11, -16, 22.5, 32)) { ctx.restore(); return; }
   ctx.fillStyle = '#FFD34D';
   ctx.strokeStyle = OUT;
   ctx.lineWidth = 2.5;
@@ -1411,7 +1505,7 @@ export function drawKey(ctx: CanvasRenderingContext2D, x: number, y: number, k: 
   ctx.restore();
 }
 
-/** 아이템 (그림이 있으면 그림): 방어 구슬 · 무기 구슬은 코드 도형 */
+/** 아이템 (그림이 있으면 그림, 없으면 코드 도형) */
 export function drawItem(ctx: CanvasRenderingContext2D, code: string, x: number, y: number, k: number, time: number): void {
   const map: Record<string, ItemArt> = { c: 'coin', g: 'gold', t: 'treasure', k: 'clock', p: 'pouch' };
   const art = map[code] ? img(itemUrl(map[code])) : null;
@@ -1421,6 +1515,10 @@ export function drawItem(ctx: CanvasRenderingContext2D, code: string, x: number,
   if (art) {
     const sz = code === 'c' ? 22 : 30;
     ctx.drawImage(art, -sz / 2, -sz / 2, sz, sz);
+  } else if ((code === 's' || code === 'w') && prop(ctx, code === 's' ? 'orb-shield' : 'orb-weapon', -13, -13, 26, 26)) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.4 + 0.3 * Math.sin(time * 6)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, TAU); ctx.stroke();
   } else if (code === 's' || code === 'w') {
     const col = code === 's' ? ['#FFFFFF', '#6FD8FF', '#3D8BFF'] : ['#FFF4C2', '#FF9A2E', '#E8501A'];
     const g = ctx.createRadialGradient(-4, -4, 1, 0, 0, 13);
@@ -1709,8 +1807,7 @@ export { faceUrl, sideUrl, VIEW_H, VIEW_W };
 /** 도감 · 지도 카드용 그림 하나: 요괴(FOES id) 또는 보스(BOSSES id)를 (x, y) 발 기준, 키 h 로. 그림이 아직이면 false (코드 도형은 바로 그림) */
 export function drawFoeIcon(ctx: CanvasRenderingContext2D, id: string, boss: boolean, x: number, y: number, h: number, dark = false): boolean {
   if (boss) {
-    const a = BOSS_ART[id];
-    const sh = a ? sheet(a.sheet) : null;
+    const sh = bossLook(id).sh;
     if (!sh) return false;
     ctx.save();
     if (dark) ctx.filter = 'brightness(0)';
@@ -1721,13 +1818,14 @@ export function drawFoeIcon(ctx: CanvasRenderingContext2D, id: string, boss: boo
   const k = FOES.findIndex(f => f.id === id);
   if (k < 0) return false;
   const d = FOES[k];
-  const art = FOE_ART[id] ?? { scale: 1.2 };
+  const look = foeLook(id);
+  const art = look.art;
   ctx.save();
   if (dark) ctx.filter = 'brightness(0)';
   let ok = true;
-  if (art.sheet) {
-    const sh = sheet(art.sheet);
-    ok = !!sh && drawSheetCell(ctx, sh, cellOf(sh.meta, ['idle', 'walk'], 0), x, y, h, -1);
+  if (look.sh) {
+    const sh = look.sh;
+    ok = drawSheetCell(ctx, sh, cellOf(sh.meta, ['idle', 'walk'], 0), x, y, h, -1);
   } else {
     const kk = h / (d.h * art.scale);
     ctx.translate(x, y);

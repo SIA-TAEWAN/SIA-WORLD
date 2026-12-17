@@ -4,7 +4,8 @@
  */
 
 export interface ThemeLook {
-  /** 배경 그림 번호 (shared/images/regions/rNN) · 그림의 땅 띠가 시작하는 높이 (그 아래는 잘라 낸다) */
+  /** 배경: 이 게임 그림 public/art/bg/<테마>.webp 가 먼저 (색 덮기는 OWN_TINT 배만). 아래는 그것을 못 읽을 때 —
+   *  공용 그림 번호 (shared/images/regions/rNN) · 그림의 땅 띠가 시작하는 높이 (그 아래는 잘라 낸다) */
   bg: number;
   horizon: number;
   /** 배경 위에 덮는 색 · 세기 (밤 · 안개) */
@@ -40,6 +41,8 @@ export const THEMES: Record<string, ThemeLook> = {
   underworld: { bg: 11, horizon: 0.845, tint: '#2A1040', tintA: 0.6, sky: ['#14081E', '#4A2A6A'], top: '#6A5A8A', fill: '#3A2E4A', fillDark: '#2C2238', edge: '#120A1A', plank: '#6A5A7A', plankDark: '#4E4260', weather: 'firefly', band: '#6A4AA8' },
   palace: { bg: 12, horizon: 0.803, tint: '#5A0A14', tintA: 0.45, sky: ['#2A0810', '#8A2A2A'], top: '#D9A03A', fill: '#8A2A2A', fillDark: '#6A1E1E', edge: '#2A1A10', plank: '#D9A03A', plankDark: '#A8781E', weather: 'ember', band: '#FF4D6D' },
 };
+/** 이 게임 배경 그림 위에 덮는 색의 세기 (tintA 의 몇 배) — 그림에 이미 밤 · 안개가 들어 있다 */
+export const OWN_TINT = 0.3;
 export const themeOf = (id: string): ThemeLook => THEMES[id] ?? THEMES.graveyard;
 
 /** 캐릭터 이름 (DESIGN.md 6장) */
@@ -54,45 +57,45 @@ export const ANIMAL: Record<string, string> = {
 export const MAP_ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'sheep', 'monkey', 'rooster', 'dog', 'pig'];
 
 /**
- * 요괴 → 그림: sheet = 시아던전 foe/boss 시트 이름 (없으면 코드 도형 code), scale = 판정 키 대비 그릴 키 배율,
- * cells = 동작 이름 바꾸기 (요괴행 동작 → 시트 칸 이름).
+ * 요괴 → 그림: own = 이 게임 시트 (public/art/foe/<id>.webp, 서 있는 키 = 판정 키 × ownScale),
+ * 못 읽으면 sheet = 시아던전 foe 시트 이름 (판정 키 × scale) → 그것도 없으면 코드 도형 code.
  */
-export interface FoeArt { sheet?: string; code?: 'toad' | 'serpent' | 'icicle' | 'cloud' | 'crab'; scale: number; glow?: string }
+export interface FoeArt { own?: string; ownScale?: number; sheet?: string; code?: 'toad' | 'serpent' | 'icicle' | 'cloud' | 'crab'; scale: number; glow?: string }
 export const FOE_ART: Record<string, FoeArt> = {
   imp: { sheet: 'goblin', scale: 1.25 },
   jiangshi: { sheet: 'undead', scale: 1.25 },
-  crow: { sheet: 'winged', scale: 1.9 },
-  toad: { code: 'toad', scale: 1 },
+  crow: { own: 'crow', ownScale: 1.7, sheet: 'winged', scale: 1.9 },
+  toad: { own: 'toad', ownScale: 1.3, code: 'toad', scale: 1 },
   drowned: { sheet: 'slime', scale: 1.15 },
-  snowghost: { sheet: 'wisp', scale: 1.5, glow: 'rgba(200,230,255,.5)' },
-  foxfire: { sheet: 'wisp', scale: 1.6, glow: 'rgba(120,200,255,.55)' },
+  snowghost: { own: 'snowghost', ownScale: 1.4, sheet: 'wisp', scale: 1.5, glow: 'rgba(200,230,255,.5)' },
+  foxfire: { own: 'foxfire', ownScale: 1.7, sheet: 'wisp', scale: 1.6, glow: 'rgba(120,200,255,.55)' },
   raccoon: { sheet: 'thrower', scale: 1.3 },
-  serpent: { code: 'serpent', scale: 1 },
-  bat: { sheet: 'winged', scale: 1.7 },
-  icicle: { code: 'icicle', scale: 1 },
+  serpent: { own: 'serpent', ownScale: 1.55, code: 'serpent', scale: 1 },
+  bat: { own: 'bat', ownScale: 1.8, sheet: 'winged', scale: 1.7 },
+  icicle: { own: 'icicle', ownScale: 1.15, code: 'icicle', scale: 1 },
   fireimp: { sheet: 'club', scale: 1.35, glow: 'rgba(255,120,40,.45)' },
-  cloud: { code: 'cloud', scale: 1 },
-  crab: { code: 'crab', scale: 1 },
+  cloud: { own: 'cloud', ownScale: 1.15, code: 'cloud', scale: 1 },
+  crab: { own: 'crab', ownScale: 1.25, code: 'crab', scale: 1 },
   wraith: { sheet: 'shadow', scale: 1.3, glow: 'rgba(160,120,255,.4)' },
   archer: { sheet: 'captain', scale: 1.2 },
   guard: { sheet: 'shield', scale: 1.2 },
   mage: { sheet: 'caster', scale: 1.25, glow: 'rgba(200,120,255,.5)' },
 };
 
-/** 보스 → 시아던전 보스 시트 (scale = 판정 키 대비 그릴 키) */
-export const BOSS_ART: Record<string, { sheet: string; scale: number; aura?: string }> = {
-  dokkaebi: { sheet: 'bigWisp', scale: 1.35 },
-  dueoksini: { sheet: 'mortar', scale: 1.3 },
-  jangsanbeom: { sheet: 'cloudYokai', scale: 1.7 },
-  gumiho: { sheet: 'gumiho', scale: 1.5 },
-  imugi: { sheet: 'imugi', scale: 1.8 },
-  jine: { sheet: 'windYokai', scale: 1.9 },
-  gangcheori: { sheet: 'fireSnake', scale: 1.5 },
-  noegong: { sheet: 'thunderRooster', scale: 1.4 },
-  sumunjang: { sheet: 'monkeyKing', scale: 1.25 },
-  yagwanggwi: { sheet: 'shadowBoss', scale: 1.5, aura: 'rgba(140,90,214,.45)' },
-  saja: { sheet: 'shadowDragon', scale: 1.35, aura: 'rgba(179,136,255,.4)' },
-  yeomra: { sheet: 'yokaiKing', scale: 1.25, aura: 'rgba(214,58,58,.35)' },
+/** 보스 → 이 게임 시트 (public/art/boss/<id>.webp, 서 있는 키 = 판정 키 × ownScale) · 못 읽으면 시아던전 보스 시트 sheet (× scale) */
+export const BOSS_ART: Record<string, { ownScale: number; sheet: string; scale: number; aura?: string }> = {
+  dokkaebi: { ownScale: 1.25, sheet: 'bigWisp', scale: 1.35 },
+  dueoksini: { ownScale: 1.25, sheet: 'mortar', scale: 1.3 },
+  jangsanbeom: { ownScale: 1.35, sheet: 'cloudYokai', scale: 1.7 },
+  gumiho: { ownScale: 1.5, sheet: 'gumiho', scale: 1.5 },
+  imugi: { ownScale: 1.7, sheet: 'imugi', scale: 1.8 },
+  jine: { ownScale: 1.15, sheet: 'windYokai', scale: 1.9 },
+  gangcheori: { ownScale: 1.1, sheet: 'fireSnake', scale: 1.5 },
+  noegong: { ownScale: 1.35, sheet: 'thunderRooster', scale: 1.4 },
+  sumunjang: { ownScale: 1.2, sheet: 'monkeyKing', scale: 1.25 },
+  yagwanggwi: { ownScale: 1.4, sheet: 'shadowBoss', scale: 1.5, aura: 'rgba(140,90,214,.45)' },
+  saja: { ownScale: 1.3, sheet: 'shadowDragon', scale: 1.35, aura: 'rgba(179,136,255,.4)' },
+  yeomra: { ownScale: 1.2, sheet: 'yokaiKing', scale: 1.25, aura: 'rgba(214,58,58,.35)' },
 };
 
 /** 요괴 종류 설명 (도감) */

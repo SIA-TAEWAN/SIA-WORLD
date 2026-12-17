@@ -12,7 +12,7 @@ import {
   type FinishResult, type RankBoard, type RunReport, type StartResult, type YokaiApi, type YokaiInfo,
 } from '../net/api.ts';
 import { enterLandscape, type BuyCharacterResult, type SoundModule } from '../net/world.ts';
-import { fullUrl, onArt, preload, regionUrl, sideUrl, storyUrl, type StoryArt } from '../assets.ts';
+import { bgUrl, fullUrl, onArt, ownStoryUrl, preload, regionUrl, sideUrl, storyUrl, type OwnStory, type StoryArt } from '../assets.ts';
 import { FRAME, drawHero, heroArt } from './hero.ts';
 import { ANIMAL, FOE_ART, KIND_TEXT, MAP_ZODIAC, NICK, themeOf } from './looks.ts';
 import { drawFoeIcon, drawShotShape, drawSwing } from './scene.ts';
@@ -41,15 +41,17 @@ const store = {
 const HERO_KEY = 'siayokai:hero';
 const STORY_KEY = 'siayokai:story';
 
-const STORY: { pic: StoryArt; text: string }[] = [
-  { pic: 'title', text: '어느 보름달 밤, 요괴 왕 염라대왕이 이끄는 요괴 떼가 십이지 마을을 덮쳤어요.' },
-  { pic: 'map', text: '마을 사람들은 모두 요괴 땅 열두 곳으로 끌려갔어요. 남은 건 십이지 영웅들뿐!' },
-  { pic: 'room', text: '한 대만 맞아도 쓰러지는 험한 길이에요. 거품 방어막과 무기 구슬을 챙겨 요괴 왕에게 가요!' },
+/** 장면 그림: pic = 이 게임 그림 (public/art/story), old = 그것을 못 읽을 때 보이는 옛 그림 (시아던전 배경) */
+interface Page { pic: OwnStory; old: StoryArt; text: string }
+const STORY: Page[] = [
+  { pic: 'story-1', old: 'title', text: '어느 보름달 밤, 요괴 왕 염라대왕이 이끄는 요괴 떼가 십이지 마을을 덮쳤어요.' },
+  { pic: 'story-2', old: 'map', text: '마을 사람들은 모두 요괴 땅 열두 곳으로 끌려갔어요. 남은 건 십이지 영웅들뿐!' },
+  { pic: 'story-3', old: 'room', text: '한 대만 맞아도 쓰러지는 험한 길이에요. 거품 방어막과 무기 구슬을 챙겨 요괴 왕에게 가요!' },
 ];
-const ENDING: { pic: StoryArt; text: string }[] = [
-  { pic: 'ending-moon-roof', text: '염라대왕이 쓰러지자 요괴 땅을 덮던 어둠이 걷혔어요.' },
-  { pic: 'ending-moon-shrine', text: '마을 사람들이 모두 집으로 돌아왔어요. 고마워요, 십이지 영웅!' },
-  { pic: 'title', text: '끝 — 더 빠른 기록과 높은 점수에 도전해 보세요!' },
+const ENDING: Page[] = [
+  { pic: 'ending-1', old: 'ending-moon-roof', text: '염라대왕이 쓰러지자 요괴 땅을 덮던 어둠이 걷혔어요.' },
+  { pic: 'ending-2', old: 'ending-moon-shrine', text: '마을 사람들이 모두 집으로 돌아왔어요. 고마워요, 십이지 영웅!' },
+  { pic: 'ending-3', old: 'title', text: '끝 — 더 빠른 기록과 높은 점수에 도전해 보세요!' },
 ];
 
 export function startApp(opts: AppOpts) {
@@ -84,9 +86,10 @@ export function startApp(opts: AppOpts) {
   const menuBg = document.createElement('div');
   menuBg.className = 'menubg';
   menuBg.setAttribute('aria-hidden', 'true');
-  menuBg.style.backgroundImage = `url("${regionUrl(11)}")`;
+  // 겹친 배경: 앞 = 이 게임 그림, 뒤 = 못 읽을 때 보이는 공용 그림
+  menuBg.style.backgroundImage = `url("${bgUrl('graveyard')}"), url("${regionUrl(11)}")`;
   document.body.prepend(menuBg);
-  preload([sideUrl(hero), fullUrl(hero), regionUrl(11), storyUrl('title')]);
+  preload([sideUrl(hero), fullUrl(hero), bgUrl('graveyard'), ownStoryUrl('story-1')]);
 
   // ---------- 공통 ----------
   let toastH = 0;
@@ -204,12 +207,12 @@ export function startApp(opts: AppOpts) {
   };
 
   // ---------- 이야기 · 엔딩 ----------
-  function openStory(pages: { pic: StoryArt; text: string }[], done: () => void) {
+  function openStory(pages: Page[], done: () => void) {
     show('story');
     let i = 0;
     const draw = () => {
-      const u = storyUrl(pages[i].pic);
-      $('storyPic').style.backgroundImage = u ? `url("${new URL(u, location.href).href}")` : '';
+      const u = storyUrl(pages[i].old);
+      $('storyPic').style.backgroundImage = `url("${ownStoryUrl(pages[i].pic)}")${u ? `, url("${new URL(u, location.href).href}")` : ''}`;
       $('storyText').textContent = pages[i].text;
       $('storyDots').innerHTML = pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
       $('storyNext').textContent = i === pages.length - 1 ? '시작! ▶' : '다음 ▶';
@@ -242,7 +245,7 @@ export function startApp(opts: AppOpts) {
       const isNext = open && !done;
       const boss = m.bosses.map(id => BOSSES[id]?.name ?? id).join(' · ');
       return `<button type="button" class="mapcard${open ? '' : ' locked'}${done ? ' clear' : ''}${isNext ? ' next' : ''}" data-map="${n}" style="--band:${look.band}">
-        <span class="mpic" style="background-image:url('${regionUrl(look.bg)}')"><span class="mnum">${n}</span>${done ? '<span class="mdone">깸</span>' : ''}
+        <span class="mpic" style="background-image:url('${bgUrl(m.theme)}'),url('${regionUrl(look.bg)}')"><span class="mnum">${n}</span>${done ? '<span class="mdone">깸</span>' : ''}
           <img class="mz" src="${fullUrl(MAP_ZODIAC[n - 1])}" alt="" />${open ? '' : `<span class="mlock">🔒 ${n - 1}맵을 깨면</span>`}</span>
         <span class="mname">${esc(m.name)}</span>
         <span class="mboss">👹 ${esc(boss)}</span>
@@ -488,7 +491,7 @@ export function startApp(opts: AppOpts) {
       const boss = cv.dataset.boss === '1';
       const id = cv.dataset.id!;
       const isSeen = (boss ? info.codex.boss : info.codex.foe).includes(id);
-      const h = boss ? 84 : (FOE_ART[id]?.sheet ? 74 : 60);
+      const h = boss ? 84 : (FOE_ART[id]?.sheet || FOE_ART[id]?.own ? 74 : 60);
       // 넓은 요괴(박쥐 날개 · 뱀 등)가 칸 밖으로 잘리지 않게: 넓은 판에 그린 뒤 그림이 있는 곳만 칸에 맞춰 줄인다
       const tmp = document.createElement('canvas');
       tmp.width = 384; tmp.height = 256;
