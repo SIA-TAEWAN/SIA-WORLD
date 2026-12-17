@@ -1,7 +1,7 @@
 # 시아산책 그림 (ASSETS)
 
 캐릭터 옆모습 · 지역 배경 · 로비 카드는 SpriteCook 으로 새로 그린 **HAPPY WORLD 공용 그림**이다 (`art/spritecook/side/notes.json`, `art/spritecook/regions/`, `art/spritecook/pack/`). 게임 폴더에 복사하지 않고 실행 중 전체 주소로 읽는다 (`src/assets.ts` 의 `sideUrl` · `regionUrl` · `fullUrl` · `faceUrl`, `new URL('../../shared/images/...', document.baseURI)`).
-요괴 · 소품은 아직 다른 게임의 그림을 빌드할 때 가져온다 (`import.meta.glob(..., { query: '?url' })` — 복사하지 않음).
+요괴 옆모습은 이 게임의 그림이다 (`public/art/yokai-*.webp`, 아래). 소품 몇 개(방울 · 모래시계 · 주머니 · 땅 장식)는 아직 다른 게임의 그림을 빌드할 때 가져온다 (`import.meta.glob(..., { query: '?url' })` — 복사하지 않음).
 그림을 못 읽으면 그리는 쪽(`src/ui/scene.ts` · `hero.ts`)이 대신한다: 옆모습 시트 → 전신 그림 한 장 → 동그란 몸, 배경 → 하늘 그라데이션. 땅 · 연못 · 덩굴 줄 · 결승 아치 · 언덕 · 대나무 · 돌 울타리 · 구름 발판은 처음부터 코드로 그린다.
 
 ## 캐릭터 옆모습 (`shared/images/side/<id>.png`, 13종)
@@ -29,6 +29,14 @@
 - `ball` 128×128: 굴러오는 공 (돌림).
 - 미리보기 · 원본 시트: 로컬 `art/spritecook/walk-preview/` (66 크레딧).
 
+## 요괴 옆모습 (`public/art/yokai-<이름>.webp`, 12종 — SpriteCook 2026-12-17, `spritecook-assets.json` 의 `yokai`)
+
+- 288×144 = 144px 칸 2개 (움직임 A · B), **오른쪽 보기**, 투명. 왼쪽으로 갈 때는 코드가 뒤집는다 (`scene.ts` `drawYokai`). 두 칸은 아랫선이 같고, 0.2초(12틱)마다 바꾼다 (요괴마다 `phase` 만큼 어긋남).
+- 칸을 60px 로 그린다 → 몸이 약 43px (첫 칸 몸 넓이 sqrt(w·h) = 104px 로 맞춰 둠). **판정은 그대로** 반지름 18 원 (`SIZES.yokaiR`), 가운데 = `yokaiAt`.
+- 지역 → 요괴 (`regions.ts` 의 `yokai`): 들판 마을 `wisp` 도깨비불 · 논밭 `acorn` 밤송이 원숭이 · 대나무숲 `bamboo` 죽순 · 달빛 언덕 `spirit` 유령 · 연못 정원 `water` 물귀신 · 바위 계곡 `toad` 두꺼비 · 넓은 초원 `fox` 불여우 · 구름 목장 `cloud` 먹구름(새 요괴, 전에는 유령을 같이 씀) · 산속 사원 `club` 몽둥이 도깨비 · 장터 지붕 `bomber` 폭탄 도깨비 · 밤의 공원 `shade` 그림자 · 축제 광장 `imp` 꼬마 도깨비. 모험 1 · 2지역 판에는 요괴가 없어 `wisp` · `acorn` 은 끝없는 산책에서만 나온다.
+- 시아열두길 잡몹(`e-*.png`, 앞모습)과 같은 캐릭터를 옆에서 다시 그린 것. `wisp` 는 둘째 칸이 앞모습으로 나와 첫 칸을 살짝 누른 것을 둘째 칸으로 쓴다. `spirit` · `club` 은 얼굴이 반쯤 앞을 본다 (눈 둘, 몸과 진행 방향은 오른쪽).
+- 못 읽으면 하늘색 동그라미 (판정 크기).
+
 ## 로비 카드
 
 - `shared/images/card-walk.png` (640×400, 256색) = `art/spritecook/pack/cards/card-walk.png`. 예전 `scripts/card.html` (놀이 화면을 찍던 도구)은 지웠다.
@@ -37,7 +45,6 @@
 
 | 이름 (`assets.ts`) | 지금 쓰는 그림 | 쓰는 곳 | 바꿀 그림 (제안) |
 |---|---|---|---|
-| `yokaiUrl(k)` 12종 | `games/twelve/public/art/e-*.png` (wisp · imp · spirit · fox · bamboo · water · skeleton · club · toad · shade · acorn · bomber) | 지역별 꼬마 요괴 | 지역마다 산책길 요괴 옆모습 2칸 |
 | `propUrl('goalFlag')` | `games/running/public/art/flag.png` | 결승 깃발 | 결승 아치 + 깃발 |
 | `propUrl('log')` | `games/running/public/art/log.png` | 굴러오는 통나무 · 공 | 통나무 · 공 굴러가는 그림 |
 | `propUrl('bell')` | `games/defense/public/art/fx-bell.png` | 방울(잠깐 무적) | 산책 방울 |
