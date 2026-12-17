@@ -1,0 +1,161 @@
+{
+  "note": "SpriteCook (gemini-nano-banana-2.1, 16:9 · 1K · smart_crop 끔 · 투명 배경, 장당 12 크레딧) 시트 37장 = 444 크레딧 (2026-12-17). 원본 art/sheets/<이름>.png 는 git 에 없다 — asset id 로 다시 받아 python art/build.py → src/art/*.webp",
+  "assets": [
+    {
+      "asset_id": "68dc32a0-1408-4d3e-bfcd-29a6d9d74b46",
+      "label": "(화풍 참고) 시아마을 주민 집 시트 house2 — games/village/spritecook-assets.json"
+    },
+    {
+      "asset_id": "20bfc091-4cd8-48fb-8007-63811f3ec088",
+      "label": "(화풍 참고) 시아마을 장터 시트 market"
+    },
+    {
+      "asset_id": "6c2b231e-5d64-4c62-9f44-1f1b6592f7bd",
+      "label": "(화풍 참고) 시아마을 회관 시트 hall2"
+    },
+    {
+      "asset_id": "ae843896-03bc-45f1-a0e7-7517d29e65c4",
+      "label": "art/sheets/apartment.png — 아파트 1·2·3단계 (이후 그림의 화풍 참고)"
+    },
+    {
+      "asset_id": "d6ac7962-00d2-4275-a0ed-aa22098f4995",
+      "label": "(버린 시안) 아파트 — 마름모(아이소메트릭) 시점이라 쓰지 않음"
+    },
+    {
+      "asset_id": "f96cd808-2a43-447d-b65f-b7cb6824be6b",
+      "label": "art/sheets/officetel.png — 오피스텔 1·2·3단계"
+    },
+    {
+      "asset_id": "5cd0a135-565e-4238-8a30-feb190cba124",
+      "label": "art/sheets/cafe.png — 카페 1·2·3단계"
+    },
+    {
+      "asset_id": "a4937bcf-6c59-40ff-87fd-73a0fbd78973",
+      "label": "art/sheets/bakery_restaurant.png — 윗줄 빵집 1·2·3단계 · 아랫줄 식당 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "bfc695bf-ea24-4bd0-b1d4-ae6c72379112",
+      "label": "art/sheets/store_mart.png — 윗줄 편의점 1·2·3단계 · 아랫줄 마트 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "a285302f-09f0-4890-aa88-d0a55ab82750",
+      "label": "art/sheets/gas_hospital.png — 윗줄 주유소 1·2·3단계 · 아랫줄 병원 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "32ec1ea6-9d68-458b-8c7a-b8cdac76f39e",
+      "label": "art/sheets/cinema_bank.png — 윗줄 영화관 1·2·3단계 · 아랫줄 은행 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "8c5d9922-9891-48e8-9c45-e15270bc3fe0",
+      "label": "art/sheets/department_busstop.png — 윗줄 백화점 1·2·3단계 · 아랫줄 버스 정류장 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "9ed5d43f-a9a1-48cb-b8b9-2063d2021a09",
+      "label": "art/sheets/cctv_parking.png — 윗줄 CCTV 1·2·3단계 · 아랫줄 주차장 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "94db3dea-cd67-4704-b66c-fcfddaf139bd",
+      "label": "art/sheets/park_library.png — 윗줄 공원 1·2·3단계 · 아랫줄 도서관 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "6628b188-1ca3-45ec-9aa9-a85bba337f1c",
+      "label": "art/sheets/school_firestation.png — 윗줄 학교 1·2·3단계 · 아랫줄 소방서 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "c3d32461-283c-4b11-8e5a-7df4358945c9",
+      "label": "art/sheets/cityhall.png — 시청 1·2·3단계"
+    },
+    {
+      "asset_id": "37681c5b-5e83-4d3a-ba81-290206aca08a",
+      "label": "art/sheets/drone_robocafe.png — 윗줄 드론 배송센터 1·2·3단계 · 아랫줄 로봇 카페 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "26818181-27bf-4185-99da-70e8d79f1793",
+      "label": "art/sheets/robofix_vrcenter.png — 윗줄 로봇 정비소 1·2·3단계 · 아랫줄 VR 게임센터 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "61020448-2ea3-4bec-8343-ccfc4dda42f2",
+      "label": "art/sheets/vfarm_spacefood.png — 윗줄 수직 농장 1·2·3단계 · 아랫줄 우주 식당 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "c6d194e1-eb55-479f-98e5-67862c96c243",
+      "label": "art/sheets/robofactory_holotheater.png — 윗줄 로봇 공장 1·2·3단계 · 아랫줄 홀로그램 극장 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "47d0348a-ebd7-4f05-bba5-869b1d76b90b",
+      "label": "art/sheets/smarttower_seahotel.png — 윗줄 스마트 타워 1·2·3단계 · 아랫줄 해저 호텔 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "39990a7d-7aaf-49e2-bce1-5ad21c493dc3",
+      "label": "art/sheets/spacestation_autostop.png — 윗줄 우주 정거장 1·2·3단계 · 아랫줄 자율주행 정류장 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "edabbd78-9be9-4174-9aff-96ff35327fac",
+      "label": "art/sheets/skygarden_solar.png — 윗줄 공중 정원 1·2·3단계 · 아랫줄 태양광 발전소 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "35aed56a-c2ef-4ce7-800c-5e26aa850a84",
+      "label": "art/sheets/dronepolice_holosquare.png — 윗줄 드론 경찰서 1·2·3단계 · 아랫줄 홀로그램 광장 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "0a9bc420-d67d-437d-92ac-23a84c5afbab",
+      "label": "art/sheets/maglev_teleport.png — 윗줄 자기부상 열차역 1·2·3단계 · 아랫줄 텔레포트 게이트 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "a2a35335-ed23-4f58-808d-f10e2029e806",
+      "label": "art/sheets/climatedome_ailab.png — 윗줄 기후 돔 1·2·3단계 · 아랫줄 AI 연구소 1·2·3단계 (3×2)"
+    },
+    {
+      "asset_id": "688cd607-b60d-4a43-ab18-d49a6ae97020",
+      "label": "art/sheets/landA.png — 랜드마크: 거대 시계탑 · 대관람차 · 우주 엘리베이터"
+    },
+    {
+      "asset_id": "7a23e83e-301b-4e6d-bd49-27d18b733eb3",
+      "label": "art/sheets/landB.png — 랜드마크: 놀이공원 · 경기장 · 공항"
+    },
+    {
+      "asset_id": "cd1b8c97-6b77-4f90-b26a-2a0072c3a305",
+      "label": "art/sheets/landC.png — 랜드마크: 궁궐 · 대형 수족관 · 전망 타워"
+    },
+    {
+      "asset_id": "01dcb252-34da-4245-bdc1-2324a05e7e60",
+      "label": "art/sheets/landD.png — 랜드마크 우주 발사 기지 · 공사 터 3×3 · 2×2"
+    },
+    {
+      "asset_id": "b75be967-b77d-426d-9960-bf92ea8c789e",
+      "label": "art/sheets/decoUA.png — 도심 장식: 가로등 · 벤치 · 분수대 · 화단 · 가로수 · 자판기"
+    },
+    {
+      "asset_id": "46a04db3-913e-4156-aa79-41e60fc108ce",
+      "label": "art/sheets/decoUB.png — 도심 장식: 공중전화 부스 · 우체통 · 자전거 거치대 · 조각상 · 버스킹 무대 · 놀이터"
+    },
+    {
+      "asset_id": "be2eac43-6f45-42ef-9c48-b3dfe8c039a1",
+      "label": "art/sheets/decoFA.png — 미래 장식: 홀로그램 가로등 · 공중 벤치 · 레이저 분수 · 빛나는 가로수 · 반중력 화분 · 충전소"
+    },
+    {
+      "asset_id": "e356cb84-146e-4e03-8243-7c801c111090",
+      "label": "art/sheets/decoFB.png — 미래 장식: 드론 정류대 · 로봇 경비원 · 네온 조형물 · 텔레포트 우체통 · 청소 로봇 정거장 · 우주 망원경"
+    },
+    {
+      "asset_id": "d79cddb5-a457-4c33-ba84-3ab30130e553",
+      "label": "art/sheets/floors.png — 바닥 6종: 흙길 · 아스팔트 · 보도블록 · 횡단보도 · 빛나는 라인 도로 · 유리 바닥"
+    },
+    {
+      "asset_id": "af0b57e0-893c-4039-b0a8-67069a6c5a9f",
+      "label": "art/sheets/foods.png — 알바 주문 음식 아이콘 12 (4×3)"
+    },
+    {
+      "asset_id": "3ef2267a-fb5c-407a-969e-856087a58c2f",
+      "label": "art/sheets/goods.png — 알바 계산대 물건 아이콘 8 + 상자 (3×3, 1:1)"
+    },
+    {
+      "asset_id": "0ecf3de2-8b0e-4e8f-bf57-ce121aa40ba7",
+      "label": "art/sheets/misc.png — 공사 터 1칸 · 강화 비계 · 망치와 톱 · 폐가 덮개(덩굴 · 널빤지 · 거미줄)"
+    },
+    {
+      "asset_id": "e12f412b-fbd7-4d29-a3ce-ddb965245b25",
+      "label": "art/sheets/card.png — 로비 카드 (16:9, 배경 포함) → shared/images/card-openvillage.png · .webp (가운데 16:10)"
+    }
+  ]
+}
