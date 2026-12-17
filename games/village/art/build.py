@@ -72,6 +72,12 @@ SHEET = {
     # 과일 · 물고기 · 특산품 아이콘 (iconsC 는 윗줄 둘만 — 셋째 칸 된장 뚝배기와 아랫줄은 쓰지 않는다, 된장은 icon-special)
     'iconsB': ('g32', ['icon-fruit', 'icon-fish', 'icon-jam', 'icon-charcoal', 'icon-gulbi', 'icon-makgeolli']),
     'iconsC': ('g32', ['icon-pottery', 'icon-yakgwa', None, None, None, None]),
+    # 마을 일 (2026-12-17, ASSETS.md 6-4): 화살 망루 3단계 · 도깨비 박 · 승전고 (funA 의 덫은 쓰지 않는다 — 느낌표 팻말이 있는 funC 의 것)
+    'funA': ('g32', B('watchtower') + [None, 'b-prize_gourd-1', 'b-prize_drum-1']),
+    # 봉수대 · 해태상 · 산삼 화단 / 용궁 조개 탑 · (등롱 기둥 다른 시안) · 방패연 장대
+    'funB': ('g32', ['b-prize_beacon-1', 'b-prize_haetae-1', 'b-prize_ginseng-1', 'b-prize_shell-1', None, 'b-fest_kite-1']),
+    # 탈춤 무대 · 오색 천 아치 · 축제 등롱 기둥 / (방패연 다른 시안) · 덫 · (해태상 다른 시안)
+    'funC': ('g32', ['b-fest_mask-1', 'b-fest_arch-1', 'b-fest_lantern-1', None, 'b-snare-1', None]),
 }
 # 칸이 고르지 않은 시트: 이름 → (왼쪽, 위, 오른쪽, 아래) 를 직접 적는다 (extras())
 BOXES = {
@@ -82,6 +88,17 @@ BOXES = {
     },
     # 낚시 창의 찌 (가만히 / 입질). 물방울 · 느낌표가 지워지지 않게 clean 없이 자른다. 연못 바탕은 pond()
     'fishing': {'bobber': (1000, 0, 1376, 374), 'bobber-bite': (1000, 374, 1376, 768)},
+    # 마을 일 손님 얼굴 8명 (4×2 이지만 칸이 고르지 않다)
+    'guests': {
+        'guest-dokkaebi': (0, 0, 386, 385), 'guest-child': (386, 0, 682, 385), 'guest-yeot': (682, 0, 984, 385), 'guest-monk': (984, 0, 1376, 385),
+        'guest-singer': (0, 385, 386, 768), 'guest-traveler': (386, 385, 682, 768), 'guest-carpenter': (682, 385, 984, 768), 'guest-fox': (984, 385, 1376, 768),
+    },
+    # 탐험 보물 8종 + '마을 일' 메뉴 아이콘 (3×3, 줄 높이가 고르지 않다)
+    'treasures': {
+        'tre-ginseng': (0, 0, 498, 298), 'tre-mushroom': (498, 0, 888, 298), 'tre-feather': (888, 0, 1376, 298),
+        'tre-mask': (0, 298, 498, 508), 'tre-shell': (498, 298, 888, 508), 'tre-pearl': (888, 298, 1376, 508),
+        'tre-club': (0, 508, 498, 768), 'tre-mirror': (498, 508, 888, 768), 'menu-events': (888, 508, 1376, 768),
+    },
 }
 # 떠 있는 조각(비눗방울)이 그림의 뜻이라 clean 으로 지우지 않는 것 (칸에 옆 칸 조각이 없는 것을 눈으로 확인한 시트만)
 KEEP_BITS = {'b-mon_bubble96-1'}
@@ -169,8 +186,11 @@ def place(src, W, H, fit_w, fit_h, bottom):
 
 def sprite(name, src):
     src = trim(src, name in KEEP_BITS)
-    if name.startswith(('icon-', 'menu-', 'fish-', 'title-')):
+    if name.startswith(('icon-', 'menu-', 'fish-', 'title-', 'tre-')):
         return place(src, 96, 96, 0.92, 0.92, 4)
+    if name.startswith('guest-'):
+        # 손님 얼굴 (가슴 위): 잘린 아래 변을 칸 바닥에 붙인다
+        return place(src, 192, 192, 0.98, 0.98, 0)
     if name.startswith('n-'):
         return place(src, 192, 272, 0.92, 0.96, 6)
     if name.startswith('w-wall-'):
@@ -208,10 +228,15 @@ def sprite(name, src):
     if t in ('straw', 'jangdok', 'firewood', 'fruitbasket', 'tangerine'):
         # 작은 소품
         return place(src, W, H, 0.62, 0.6, 12)
+    if t == 'snare':
+        # 덫: 낮고 넓은 물건
+        return place(src, W, H, 0.94, 0.62, 10)
     if name.startswith('b-gift_') or name.startswith('b-mon_'):
         return place(src, W, H, 0.84, 0.9, 10)
     kind_deco = t in ('tree', 'haystack', 'flower', 'scarecrow', 'stonewall', 'bench', 'lantern', 'well', 'jangseung', 'sotdae', 'pond', 'stonetower',
-                      'persimmon', 'hut', 'laundry', 'coop', 'prize_angler', 'prize_lantern', 'prize_stall')
+                      'persimmon', 'hut', 'laundry', 'coop', 'prize_angler', 'prize_lantern', 'prize_stall',
+                      'prize_gourd', 'prize_drum', 'prize_beacon', 'prize_haetae', 'prize_ginseng', 'prize_shell',
+                      'fest_lantern', 'fest_kite', 'fest_mask', 'fest_arch')
     if kind_deco:
         return place(src, W, H, 0.86, 0.92, 10)
     return place(src, W, H, 0.98, 0.96, 8)

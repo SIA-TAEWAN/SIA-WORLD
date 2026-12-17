@@ -320,6 +320,31 @@
       "asset_id": "938529e7-45ff-4bfb-a2d1-e9b3ddae9c2d",
       "sha12": "2e08ce3f3bf8",
       "label": "art/sheets/monK.png — 기념물 보글 · 대전 · 던전 (비눗방울 조각 · 대포와 깃발 · 바위에 꽂힌 칼 / 보글 분수 · 승리 요새 망루 · 왕관 보물 더미) (2026-12-07, monA · monB 화풍 참고)"
+    },
+    {
+      "asset_id": "54383a01-7c33-4da2-8b1a-6143aa7298c1",
+      "sha12": "96b972ce785d",
+      "label": "art/sheets/funA.png — 마을 일: 화살 망루 모습 1·2·3 / (안 쓰는 덫 시안) · 도깨비 박 · 승전고 → b-watchtower-1~3 · b-prize_gourd-1 · b-prize_drum-1 (2026-12-17, monA · monB · decoB · decoD 화풍 참고)"
+    },
+    {
+      "asset_id": "9d2d9c87-bee9-4ccb-b2b1-ad96509ac58c",
+      "sha12": "94e7be7880d6",
+      "label": "art/sheets/funB.png — 마을 일: 봉수대 · 해태상 · 산삼 화단 / 용궁 조개 탑 · (안 쓰는 등롱 기둥 시안) · 방패연 장대 → b-prize_beacon-1 · b-prize_haetae-1 · b-prize_ginseng-1 · b-prize_shell-1 · b-fest_kite-1 (2026-12-17, 같은 화풍 참고)"
+    },
+    {
+      "asset_id": "c2654403-9662-4eed-b12c-f13bfba20828",
+      "sha12": "d6cfa116b269",
+      "label": "art/sheets/funC.png — 마을 일: 탈춤 무대 · 오색 천 아치 · 축제 등롱 기둥 / (안 쓰는 방패연 시안) · 덫 · (안 쓰는 해태상 시안) → b-fest_mask-1 · b-fest_arch-1 · b-fest_lantern-1 · b-snare-1 (2026-12-17, 같은 화풍 참고)"
+    },
+    {
+      "asset_id": "92f6a868-91f7-418d-92c0-b8147e3e0343",
+      "sha12": "2b5219948b5f",
+      "label": "art/sheets/guests.png — 마을 일 손님 얼굴 8명 (4×2): 도깨비 상인 · 길 잃은 아이 · 엿장수 · 스님 / 소리꾼 · 나그네 · 늙은 목수 · 구미호 낭자 → guest-* (2026-12-17, monB · decoD · menu 화풍 참고)"
+    },
+    {
+      "asset_id": "5b14c451-c666-4951-931a-598632f9ad42",
+      "sha12": "641fe1d0ed2c",
+      "label": "art/sheets/treasures.png — 탐험 보물 8종 + 마을 일 메뉴 아이콘 (3×3): 산삼 · 영지버섯 · 봉황 깃털 / 옛 탈 · 무지개 조개 · 여의주 조각 / 도깨비 방망이 · 청동 거울 · 축제 등롱과 느낌표 별 → tre-* · menu-events (2026-12-17, icons · menu · badges 화풍 참고)"
     }
   ]
 }

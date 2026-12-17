@@ -1234,6 +1234,9 @@ ITEMS = {
     'menu-events': menu_events,
 }
 SIZES = {'b-': (192, 272), 'guest-': (192, 192), 'tre-': (96, 96), 'menu-': (96, 96)}
+# 2026-12-17: 31장 모두 SpriteCook 그림으로 바뀌었다 (art/sheets/funA~C · guests · treasures → art/build.py).
+# 그래서 이름 없이 돌리면 아무것도 그리지 않는다 — public/art 의 SpriteCook 그림을 덮어쓰지 않게. 견주어 보려면 이름과 --out 을 준다
+SPRITECOOK = set(ITEMS)
 
 
 def main(argv):
@@ -1242,7 +1245,9 @@ def main(argv):
         i = argv.index('--out')
         out = argv[i + 1]
         argv = argv[:i] + argv[i + 2:]
-    names = argv or list(ITEMS)
+    names = argv or [n for n in ITEMS if n not in SPRITECOOK]
+    if not names:
+        print('모두 SpriteCook 그림입니다 (art/build.py). 코드 그림이 필요하면 이름과 --out <폴더> 를 주세요')
     os.makedirs(out, exist_ok=True)
     for name in names:
         im = ITEMS[name]().out()
