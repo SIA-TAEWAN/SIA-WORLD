@@ -10,6 +10,7 @@ const $ = (id) => document.getElementById(id);
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('local') === '1';
 const { exe, files } = JSON.parse($('game').textContent);
 const { createStore } = await import($('dlJs').href);
+const fit = await import($('fitJs').href);
 const full = (u) => new URL(u, location.href).href;
 const store = createStore(files.map((f) => ({ url: full(f.url), type: f.type, parts: f.parts.map(([url, size, wire]) => ({ url: full(url), size, wire })) })));
 /** 10MB 부터는 소수점 없이, 작은 업데이트는 0.1MB 까지 */
@@ -115,8 +116,15 @@ async function start() {
       return;
     }
     store.serve(); // 엔진이 받아 둔 파일을 읽게
+    // 아이폰: 둥근 모서리 · 노치에 화면 가장자리가 잘리지 않게 캔버스를 안쪽에 둔다 (src/fit.js). '?inset=왼,위,오,아래' 는 localhost 시험용
+    const forced = local ? new URLSearchParams(location.search).get('inset') : null;
+    const fitted = forced !== null || fit.isApple(navigator);
+    if (fitted) {
+      const [l, t, r, b] = (forced ?? '').split(',').map(Number);
+      fit.keepFitted($('canvas'), forced !== null ? () => ({ left: l, top: t, right: r, bottom: b }) : undefined);
+    }
     const engine = new Engine({
-      args: [], canvas: $('canvas'), canvasResizePolicy: 2, executable: exe, mainPack: `${exe}.pck`,
+      args: [], canvas: $('canvas'), canvasResizePolicy: fitted ? 0 : 2, executable: exe, mainPack: `${exe}.pck`,
       experimentalVK: true, focusCanvas: true, gdextensionLibs: [], fileSizes: Object.fromEntries(files.map((f) => [f.url, f.size])),
     });
     await engine.startGame({
