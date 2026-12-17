@@ -35,6 +35,23 @@ function ensureStyle() {
   document.head.append(st);
 }
 
+/**
+ * 새 계정 보상 잠금 안내 글자 (SQL _reward_lock: 가입 3일 뒤 + 10판을 끝내야 출석 · 이벤트 해피코인을 받는다).
+ * lock: { plays, needPlays, needDays, unlockAt } — 잠겨 있지 않으면 ''
+ */
+export function rewardLockText(lock, now = Date.now()) {
+  if (!lock || typeof lock !== 'object') return '';
+  const need = Math.floor(Number(lock.needPlays)) || 10;
+  const days = Math.floor(Number(lock.needDays)) || 3;
+  const plays = Math.min(need, Math.max(0, Math.floor(Number(lock.plays)) || 0));
+  const at = Date.parse(lock.unlockAt);
+  const left = Number.isFinite(at) ? Math.ceil((at - now) / 86400000) : 0;
+  const parts = [];
+  if (plays < need) parts.push(`${plays}/${need}판`);
+  if (left > 0) parts.push(`${left}일 남음`);
+  return `🔒 새 계정은 가입 ${days}일 뒤 · ${need}판을 하면 해피코인 보상을 받아요${parts.length ? ` (${parts.join(' · ')})` : ''}`;
+}
+
 /** 연속 N일째가 7칸 가운데 몇 번째 칸인지 (1~7) */
 export function attendanceSlot(streak) {
   const n = Math.floor(Number(streak));
@@ -49,7 +66,8 @@ export function paintAttendance(el, w) {
   if (!el) return;
   const got = Math.floor(Number(w?.siaGot)) || 0;
   const streak = Math.floor(Number(w?.streak)) || 0;
-  if (!w || (got <= 0 && w.granted !== true)) {
+  const lockText = rewardLockText(w?.locked);
+  if (!w || (got <= 0 && w.granted !== true && !lockText)) {
     el.classList.add('hidden');
     el.replaceChildren();
     return;
@@ -82,6 +100,7 @@ export function paintAttendance(el, w) {
   sub.className = 'att-sub';
   sub.textContent = attendanceStreakText(w);
   if (w.granted === true) sub.append(Object.assign(document.createElement('small'), { textContent: '🪙 칩 · 💰 냥도 +30,000씩' }));
+  if (lockText) sub.append(Object.assign(document.createElement('small'), { textContent: lockText }));
   card.append(head, ol, sub);
   el.replaceChildren(card);
   el.classList.remove('hidden');

@@ -7,6 +7,7 @@
 // 로비는 shared/rewards.js 가 이 모듈로 배너와 관리자 설정을 붙인다.
 import { supabase } from './supabase.js';
 import { GAMES } from './games.js';
+import { rewardLockText } from './attendance.js';
 
 /** 주말 이벤트 보상 (SQL _weekend_coins 와 같다) */
 export const WEEKEND_COINS = 100;
@@ -86,7 +87,10 @@ export function weekendBanner(ev, opts = {}) {
   /** 남은 시간 줄 (부르는 쪽이 1분마다 다시 부른다). 주말이 끝났으면 배너를 거두고 false */
   const tick = () => {
     if (ended()) { box.remove(); return false; }
-    left.textContent = ev.granted === true
+    const lockText = done ? '' : rewardLockText(ev.locked);
+    left.textContent = lockText
+      ? `${lockText} · ⏰ ${weekendLeftText(ev.endsAt)}`
+      : ev.granted === true
       ? `🌟 보상 +${coins}을 받았어요! · ${weekendLeftText(ev.endsAt)}`
       : `⏰ ${weekendLeftText(ev.endsAt)} · 주말(토·일)마다 한 번`;
     return true;
