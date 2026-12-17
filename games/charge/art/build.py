@@ -5,6 +5,8 @@
   칸의 크기는 src/scenes/art.ts 의 ART_SIZE × 2 와 같아야 한다.
 - 문 틀(gate)은 늘여 쓰므로 칸을 꽉 채운다 (비율 무시).
 - 길 바닥(road-*)은 이어 붙이는 그림이라 자르지 않고 TILES 의 크기로 줄이기만 한다.
+- 2026-12-17 에 더한 그림(fx-warn · edge-*)의 원본은 저장소에 넣지 않았다: 다시 만들 때만 spritecook-assets.json 의
+  asset id 로 받아 art/ 에 두면 된다 (원본이 없는 이름은 건너뛴다). main · card 원본은 256색으로 줄여 두었다.
 - 256색 팔레트 PNG 로 저장해 용량을 줄이고, spritecook-assets.json 의 sha12 를 새로 적는다.
 - 만든 다음 src/scenes/art.ts 의 ART_FILES 에 이름을 적어야 게임이 쓴다.
 """
@@ -37,7 +39,15 @@ SIZES = {
     'd-underworld-1': (160, 160),
     'd-underworld-2': (160, 160),
     'fx-fire': (128, 152),
+    # 보스 내려찍기 예고 표시 (2026-12-17)
+    'fx-warn': (192, 192),
 }
+# 길 테두리 (2026-12-17): 위에서 아래로 곧게 뻗은 띠 한 장. 여백을 자르고 위아래로 뒤집은 것을 이어 붙여
+# (이은 자리가 보이지 않는다) EDGE 크기로 줄인다. 화면에서는 30px 폭(art.ts 의 ART_SIZE)으로 세로로 이어 깐다.
+EDGES = ('edge-field', 'edge-bamboo', 'edge-palace', 'edge-underworld')
+EDGE = (64, 1024)
+# 띠의 가운데 이만큼만 쓴다 (통째로 줄이면 돌 · 대나무가 너무 잘아서 지저분해 보인다. 잘린 옆면은 코드가 갈색 선으로 덮는다)
+EDGE_KEEP = 0.55
 STRETCH = {'gate'}
 # 이어 붙이는 길 바닥 (배경 포함 · 여백 자르지 않고 통째로 512×512 로 줄인다)
 TILES = {
@@ -149,6 +159,21 @@ def main():
         for a in manifest['assets']:
             if a.get('label', '').startswith(name + ' '):
                 a['sha12'] = sha12(path)
+        made.append(name)
+    for name in EDGES:
+        path = os.path.join(HERE, name + '.png')
+        if not os.path.exists(path):
+            continue
+        src = trim(Image.open(path))
+        # 위아래 끝은 잘려서 그려진 조각이 있을 수 있어 조금 버린다
+        cut = src.height // 25
+        side = round(src.width * (1 - EDGE_KEEP) / 2)
+        src = src.crop((side, cut, src.width - side, src.height - cut))
+        both = Image.new('RGBA', (src.width, src.height * 2), (0, 0, 0, 0))
+        both.paste(src, (0, 0))
+        both.paste(src.transpose(Image.FLIP_TOP_BOTTOM), (0, src.height))
+        im = both.convert('RGBa').resize(EDGE, Image.LANCZOS).convert('RGBA')
+        im.quantize(128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, name + '.png'), optimize=True)
         made.append(name)
     card =os.path.join(HERE, 'card.png')
     if os.path.exists(card):

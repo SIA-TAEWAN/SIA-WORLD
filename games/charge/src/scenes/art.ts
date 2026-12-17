@@ -15,6 +15,8 @@ export type OptionalArt =
   | 'main' // 메인 화면 그림
   | `road-${GroundName}` // 이어 붙이는 길 바닥 (지역 바닥마다 1장)
   | `d-${GroundName}-${1 | 2}` // 길가 장식 (지역 바닥마다 2종)
+  | `edge-${GroundName}` // 길 테두리 (세로로 이어 깐다: 돌담 · 대나무 울타리 · 돌 경계 · 바위)
+  | 'fx-warn' // 보스 내려찍기 예고 표시
   | 'fx-fire'; // 강철이 불길
 
 /** 지역 바닥 이름 (data/growth.ts 의 Ground 와 같다) */
@@ -24,12 +26,13 @@ export const ART_FILES: readonly OptionalArt[] = [
   'gate', 'o-log', 'o-blade', 'o-pit', 'crate', 'h-water', 'h-bamboo', 'main',
   'road-field', 'road-bamboo', 'road-palace', 'road-underworld',
   'd-field-1', 'd-field-2', 'd-bamboo-1', 'd-bamboo-2', 'd-palace-1', 'd-palace-2', 'd-underworld-1', 'd-underworld-2',
-  'fx-fire',
+  'edge-field', 'edge-bamboo', 'edge-palace', 'edge-underworld',
+  'fx-fire', 'fx-warn',
 ];
 
 /** 이번 판(지역 바닥)에 받을 그림: 다른 지역의 길·장식과 메인 그림은 받지 않는다 */
 export const artFor = (ground: GroundName) =>
-  ART_FILES.filter((n) => n !== 'main' && (!(n.startsWith('road-') || n.startsWith('d-')) || n === `road-${ground}` || n.startsWith(`d-${ground}-`)));
+  ART_FILES.filter((n) => n !== 'main' && (!(n.startsWith('road-') || n.startsWith('d-') || n.startsWith('edge-')) || n === `road-${ground}` || n === `edge-${ground}` || n.startsWith(`d-${ground}-`)));
 
 export const hasArt = (name: OptionalArt) => ART_FILES.includes(name);
 
@@ -47,6 +50,11 @@ export const ART_SIZE: Record<OptionalArt, [number, number]> = {
   'd-palace-2': [80, 80],
   'd-underworld-1': [80, 80],
   'd-underworld-2': [80, 80],
+  'edge-field': [30, 512],
+  'edge-bamboo': [30, 512],
+  'edge-palace': [30, 512],
+  'edge-underworld': [30, 512],
+  'fx-warn': [96, 96],
   'fx-fire': [64, 76],
   gate: [128, 70],
   'o-log': [140, 52],

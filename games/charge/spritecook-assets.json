@@ -37,14 +37,14 @@
       "sha12": "880337ebe2bc"
     },
     {
-      "asset_id": "5816bd02-96d5-4add-a674-b66d388f1ca2",
-      "label": "main → public/art/main.webp (1080x600, 메뉴 위 그림)",
-      "sha12": "971ae162f824"
+      "asset_id": "99948ea2-ed92-4e13-98c6-32ad09d5d81e",
+      "label": "main → public/art/main.webp (1080x600, 메뉴 위 그림 · 2026-12-17 다시 그림: 십이지 대원 무리. 옛 그림 5816bd02-96d5-4add-a674-b66d388f1ca2)",
+      "sha12": "1b2c181eb5a3"
     },
     {
-      "asset_id": "1b358e9c-d4d5-4170-884d-12fae6260ca7",
-      "label": "card → shared/images/card-charge.png (640x400, 로비 카드)",
-      "sha12": "a43b55df2127"
+      "asset_id": "d4557a7c-282e-4168-bda6-63185c72e545",
+      "label": "card → shared/images/card-charge.png (640x400, 로비 카드 · 2026-12-17 다시 그림. 옛 그림 1b358e9c-d4d5-4170-884d-12fae6260ca7)",
+      "sha12": "9818955ad713"
     },
     {
       "asset_id": "c244f116-a8cf-4a3d-b952-fbe0459dd99b",
@@ -110,6 +110,27 @@
       "asset_id": "5d1665c8-79ed-4258-9772-3674e06ecc6a",
       "label": "fx-fire → public/art/fx-fire.png (128x152, 강철이 불길)",
       "sha12": "6e4c18ca73ea"
+    },
+    {
+      "asset_id": "72b425d4-d517-4402-81c2-918fdef42354",
+      "label": "fx-warn → public/art/fx-warn.png (192x192, 보스 내려찍기 예고 표시 · 원본은 저장소에 없음)",
+      "sha12": "44b5ea0c5e6e"
+    },
+    {
+      "asset_id": "ee547c40-fd5c-4662-ad25-b5be0e973c16",
+      "label": "edge-field → public/art/edge-field.png (64x1024, 길 테두리 · 들판 돌담 · 원본은 저장소에 없음)"
+    },
+    {
+      "asset_id": "59857f5e-79d1-4c16-9d40-5f73f3476773",
+      "label": "edge-bamboo → public/art/edge-bamboo.png (64x1024, 길 테두리 · 대숲 대나무 울타리 · 원본은 저장소에 없음)"
+    },
+    {
+      "asset_id": "be84245c-5560-4044-97e1-b8d21edff28a",
+      "label": "edge-palace → public/art/edge-palace.png (64x1024, 길 테두리 · 궁궐 돌 경계 · 원본은 저장소에 없음)"
+    },
+    {
+      "asset_id": "b7b38eb1-0793-4663-9ac7-e3ee32c9a489",
+      "label": "edge-underworld → public/art/edge-underworld.png (64x1024, 길 테두리 · 저승 바위 · 원본은 저장소에 없음)"
     },
     {
       "asset_id": "597c9a2a-af05-4fcc-8377-2989b0000500",
