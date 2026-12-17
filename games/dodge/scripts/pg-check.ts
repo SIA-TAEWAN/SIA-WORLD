@@ -154,8 +154,12 @@ r = (await start(a, 'easy', 1)).ok;
 await backdate(r.run, 7 * 3600);
 f = (await finish(a, r.run, false)).ok;
 ok(f?.reason === 'too old', `6시간 지남 ${JSON.stringify(f)}`);
-// 진 경기는 20초 안이어도 기록 · 코인
+// 진 경기는 20초 안이어도 기록. 코인은 20초를 넘긴 판만 (20261217031117_coin_economy_limits.sql)
 r = (await start(a, 'easy', 1)).ok;
+f = (await finish(a, r.run, false)).ok;
+ok(f?.recorded === true && f.won === false && f.gotCoin === false && f.siaCoins === 0, `바로 진 판은 기록만, 코인 없음 ${JSON.stringify(f)}`);
+r = (await start(a, 'easy', 1)).ok;
+await backdate(r.run, 30);
 f = (await finish(a, r.run, false)).ok;
 ok(f?.recorded === true && f.reason === null && f.won === false && f.cleared === 0 && f.gotCoin === true && f.siaCoins === 1 && f.leagueWins === 0,
   `짐 ${JSON.stringify(f)}`);
@@ -246,6 +250,8 @@ let p = (await report(a, 'room1', 1, a, b, a, 'normal')).ok;
 ok(p?.status === 'waiting' && p.delta === 0 && p.rating === 1000, `한쪽 보고 = 기다림 ${JSON.stringify(p)}`);
 p = (await report(a, 'room1', 1, a, b, b, 'normal')).ok;
 ok(p?.status === 'waiting', '두 번째 보고는 지금 상태만 (바꾸지 않음)');
+// 코인은 줄이 생긴 지 20초가 넘은 경기만
+await db.query(`update public.dodge_pvp set created_at = created_at - interval '60 seconds' where room = 'room1' and match = 1`);
 p = (await report(b, 'room1', 1, a, b, a, 'normal', ['pig', 'ox', 'dog', 'cat'])).ok;
 ok(p?.status === 'done' && p.delta === -16 && p.rating === 984 && p.wins === 0 && p.losses === 1, `같은 승자 → 끝 ${JSON.stringify(p)}`);
 p = (await report(a, 'room1', 1, a, b, a, 'normal')).ok;

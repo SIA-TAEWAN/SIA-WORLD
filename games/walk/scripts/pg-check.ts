@@ -181,8 +181,9 @@ ok(f?.result === 'fail' && f.score === 0 && f.stars === 0 && f.lifeBack === fals
 await ageCoins(a);
 const r3 = (await start(a, 2)).ok;
 s = (await call(a, 'select public.walk_state() r')).ok;
-ok(r3?.lives === 3 && s?.siaCoins === 2 + await misCoins(a), `못 받은 판 코인은 다음 시작 때 ${JSON.stringify(s?.siaCoins)}`);
-ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'walk'`, [a])).rows[0]['n'] === 2, '판마다 한 번');
+// 20261217031117_coin_economy_limits.sql: 바로 포기한 판(20초 · 1200틱 미만)은 밀린 코인도 없다 (밀린 코인 자체는 scripts/pg-coin-limits.ts 가 확인)
+ok(r3?.lives === 3 && s?.siaCoins === 1 + await misCoins(a), `바로 포기한 판은 밀린 코인도 없음 ${JSON.stringify(s?.siaCoins)}`);
+ok((await db.query(`select count(*)::int n from public.sia_coin_logs where user_id = $1 and game = 'walk'`, [a])).rows[0]['n'] === 1, '코인은 충분히 한 판만');
 await backdate(r3.run, 7 * 3600);
 ok((await finish(a, r3.run, '2a')).error?.includes('too late') === true, '6시간 지난 판');
 
@@ -225,7 +226,7 @@ while (!run.s.result) {
 await backdate(re.run, 600);
 await ageCoins(a);
 f = (await finish(a, re.run, encodeLog(bits))).ok;
-ok(f?.result === 'fail' && f.stage === null && f.score === run.s.score && f.endlessBest === run.s.score && f.gotCoin === true, `끝없는 모드 끝 ${JSON.stringify(f)} (거리 ${run.s.score})`);
+ok(f?.result === 'fail' && f.stage === null && f.score === run.s.score && f.endlessBest === run.s.score && f.gotCoin === (bits.length >= 1200), `끝없는 모드 끝 (코인은 1200틱 넘긴 판만) ${JSON.stringify(f)} (거리 ${run.s.score})`);
 const re2 = (await start(a, null)).ok;
 await backdate(re2.run, 600);
 const bad = await svc(FINISH, [a, re2.run, 'clear', 10, 0, 100, 10, 'x']);
@@ -247,7 +248,7 @@ while (!drun.s.result) { dbits.push(dbits.length % 50 < 12 ? 6 : 2); step(drun, 
 await backdate(d1.run, 600);
 const dv = verifyRun({ stage: null, seed: Number(d1.seed) }, { log: encodeLog(dbits), rules: WALK_RULES });
 f = (await finish(c, d1.run, encodeLog(dbits))).ok;
-ok(f?.result === 'fail' && f.stage === null && f.score === dv.distance && f.endlessBest === 0 && f.lives === 5 && f.gotCoin === true && f.newRecord === true
+ok(f?.result === 'fail' && f.stage === null && f.score === dv.distance && f.endlessBest === 0 && f.lives === 5 && f.gotCoin === (dbits.length >= 1200) && f.newRecord === true
   && f.daily?.day === today['d'] && f.daily.best === dv.distance && f.daily.place === 1 && f.daily.total === 1 && f.daily.improved === true && f.daily.late === false,
   `오늘의 도전 끝 → daily, 끝없는 산책 최고는 그대로 ${JSON.stringify(f)}`);
 ok(f?.missions?.day === today['d'] && Array.isArray(f.missions.list) && f.missions.list.length === 3, `오늘의 도전도 미션에 센다 ${JSON.stringify(f?.missions)}`);

@@ -201,7 +201,8 @@ const buy = (await call(a, `select public.buy_character('bubble', 'cat') r`)).ok
 ok(buy?.ok === true && buy.siaCoins === 70, `고양이 사기 ${JSON.stringify(buy)}`);
 ok(typeof (await call(a, `select public.bubble_start('cat', 1) r`)).ok?.run === 'string', '산 고양이로 시작');
 
-// 밀린 코인: 다음 시작 때
+// 밀린 코인: 다음 시작 때 (30초 · 1800틱을 넘긴 판만 — 20261217031117_coin_economy_limits.sql)
+await db.query(`update public.bubble_runs set started_at = finished_at - interval '120 seconds', ticks = greatest(ticks, 3600) where host = $1 and finished_at is not null`, [a]);
 await oldCoins(a);
 const before = await coinsOf(a);
 await call(a, `select public.bubble_start('rat', 1) r`);

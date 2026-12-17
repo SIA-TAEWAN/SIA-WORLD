@@ -10,10 +10,10 @@
 import { FRUITS, TOP } from './config.ts';
 
 /** 미션 하나 깨면 · 3개 다 깨면 더 (해피코인) */
-export const MISSION_REWARD = 10;
-export const MISSION_BONUS = 20;
+export const MISSION_REWARD = 5;
+export const MISSION_BONUS = 10;
 /** 수박 팡(수박 + 수박) 한 번에 해피코인 · 하루(한국 날짜)에 이만큼까지 */
-export const MELON_COIN = 10;
+export const MELON_COIN = 5;
 export const MELON_MAX = 3;
 
 /** 판 통계 키. 하루 합계로 더하는 것 + 하루 중 가장 큰 값을 남기는 것(MAX_STATS) */

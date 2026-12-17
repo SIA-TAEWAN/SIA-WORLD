@@ -92,7 +92,7 @@ describe('테스트 모드 (?local=1) = 서버와 같은 셈', () => {
   const report = (run: string, lives: number, over: Partial<RunReport> = {}): RunReport => ({
     run, stage: '1-1', cleared: lives > 0, lives, startLives: 20, time: 185, kills: 100, placed: 6, cmds: 12, bonus: 0, codex: { enemies: [], bosses: [] }, ...over,
   });
-  it('센 판은 오늘 진행에 더하고, 20초 안 된 판은 세지 않는다. 하루 최대 50', async () => {
+  it('센 판은 오늘 진행에 더하고, 20초 안 된 판은 세지 않는다. 하루 최대 25', async () => {
     let now = DAY0 + 3_600_000;
     const api = createLocalApi(store(), 'k', () => now);
     const id = (await api.start('1-1', ['rat', 'tiger']))!.run;
@@ -107,7 +107,7 @@ describe('테스트 모드 (?local=1) = 서버와 같은 셈', () => {
     const short = (await api.finish(report(id2, 0, { time: LIMITS.count_min_time - 1, kills: 0, cleared: false })))!;
     expect(short.result.missions).toBeNull();
     const m = localDay(null, '2026-12-07');
-    expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(50);
+    expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(25);
     expect(addRun(MISSIONS, m, Object.fromEntries(MISSIONS.stats.map((k) => [k, 1e6]))).gain).toBe(0);
   });
   it('판 중 알림: 목표에 닿으면 한 번만', () => {

@@ -567,7 +567,7 @@ export function startApp(opts: AppOpts) {
       sfx('fruitMelon', { rate: 1.2 });
       // 수박 팡 보너스: 오늘 한도가 남았으면 '+10 🪙' (미리 셈 — 해피코인은 판이 끝나 서버가 받을 때)
       if (watch.melonPaid(++popsSeen)) {
-        fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 10} 🪙`, BOX_W / 2, pointsY + size + 6, 30, GOLD_LIGHT, 'melonCoin', 0.9));
+        fx.after(14, () => fx.text(`+${missions?.melonCoin ?? 5} 🪙`, BOX_W / 2, pointsY + size + 6, 30, GOLD_LIGHT, 'melonCoin', 0.9));
         sfx('coin', { delay: 350 });
       }
       vibe([40, 40, 100]);

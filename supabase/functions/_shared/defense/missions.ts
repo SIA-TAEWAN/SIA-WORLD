@@ -42,7 +42,7 @@ export const MISSIONS = makeTable<StatKey>('defense', STAT_KEYS, [], [
     case 'kills': return `요괴 ${fmt(n)}마리 처치`;
     case 'time': return `모두 합쳐 ${fmt(Math.floor(n / 60))}분 지키기`;
   }
-});
+}, { reward: 5, bonus: 10 });   // 서버가 판을 다시 돌리지 않는 게임: 보상 절반 (SQL _mission_pay)
 
 /** 서버 별 (defense_finish 와 같다): 클리어 못 하면 0, 생명을 하나도 안 잃으면 3, 10 이상이면 2, 아니면 1 */
 export function serverStars(cleared: boolean, lives: number, startLives: number, star2Lives = 10): number {

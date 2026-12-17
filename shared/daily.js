@@ -1,12 +1,14 @@
 // 오늘의 도전 공통 (레이스·서바이벌·돌격대·핑거·디펜스·카드배틀·블록·스와이프·과일·에이스·산책) — SQL 082_daily.sql (+ 20261207020549_daily_more_games.sql, 에이스·산책은 _daily_games 를 다시 정의한 마이그레이션)
-// 하루가 끝나면 게임마다 그날 1위에게 해피코인 50개 (20261207020550_daily_top_reward.sql, 로비 알림 shared/daily-top.js)
+// 하루가 끝나면 그날 1위에게 해피코인 50개 — 화면에 보이는 도전(지금은 레이스, SQL _daily_top_games)만, 3명 이상 겨룬 날만
+//   (20261217031117_coin_economy_limits.sql). DAILY_ON 을 켜면 _daily_top_games 도 같이 넓힌다. (20261207020550_daily_top_reward.sql, 로비 알림 shared/daily-top.js)
 // 날짜는 서버(한국 시간)에서 받고, 그날의 조건은 날짜 문자열에서 모든 기기가 똑같이 만든다.
 // 게임 코드는 런타임 import 로 쓴다: import(new URL('shared/daily.js', root()).href)
 import { supabase } from './supabase.js';
 
 /**
  * 오늘의 도전을 화면에 보일지 (2026-12-10 사장님: 하는 사람이 거의 없어 숨김 — 서버 · 기록은 그대로).
- * 다시 켜려면: 여기를 true 로 + shared/theme.css 의 `.daily-entry { display: none }` 한 줄 지우기.
+ * 다시 켜려면: 여기를 true 로 + shared/theme.css 의 `.daily-entry { display: none }` 한 줄 지우기
+ *   + 새 마이그레이션에서 SQL `_daily_top_games()` 를 `_daily_games()` 로 (숨긴 동안은 레이스만 1위 보상을 준다).
  * 시아레이스는 오늘의 도전이 게임 그 자체라 숨기지 않는다 (랭킹 창도 레이스 탭만 보인다).
  */
 export const DAILY_ON = false;

@@ -103,9 +103,10 @@ describe('서버 SQL (마지막 정의)', () => {
     const add = lastDef('_block_mission_add');
     expect(add.body).toContain('update public.wallets set sia_coins = sia_coins + gain');
     expect(add.body).not.toContain('sia_coin_logs');
-    const t = readFileSync(new URL(add.from, MIG), 'utf8');
+    expect(readFileSync(new URL(add.from, MIG), 'utf8')).toContain('revoke all on function public._block_mission_add(uuid, jsonb) from public, anon, authenticated');
+    // 표 · 읽기 함수의 권한은 처음 만든 파일에 있다
+    const t = readFileSync(new URL('20261207045257_block_daily_missions.sql', MIG), 'utf8');
     expect(t).toContain('grant execute on function public.block_missions() to authenticated');
-    expect(t).toContain('revoke all on function public._block_mission_add(uuid, jsonb) from public, anon, authenticated');
     expect(t).toContain('revoke all on public.block_missions from anon, authenticated');
   });
   it("업적 '받은 해피코인' 에 미션 보상이 들어간다", () => {

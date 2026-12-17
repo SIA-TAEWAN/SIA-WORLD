@@ -27,7 +27,9 @@ export function missionsHtml(v: MissionView, compact = false): string {
   const foot = v.bonus
     ? '✅ 오늘 미션 완료! 내일 새 미션이 나와요'
     : `3개 다 깨면 보너스 🪙+${MISSION_BONUS} (${done}/3)`;
-  const gained = v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '';
+  // 모든 게임을 합친 하루 상한(150, SQL _mission_day_cap)에 걸리면 알린다
+  const gained = (v.gained > 0 ? `<div class="mgain">🎯 미션 보상 해피코인 +${fmt(v.gained)}</div>` : '')
+    + (v.capped ? `<div class="mgain">오늘 받을 수 있는 미션 코인(🪙150)을 다 받았어요</div>` : '');
   return `<div class="missions${compact ? ' compact' : ''}">
     <div class="mhead"><b>🎯 오늘의 미션</b><small>하나에 🪙${MISSION_REWARD}</small></div>
     <ul>${v.list.map(m => row(m, v.newly.includes(m.id))).join('')}</ul>

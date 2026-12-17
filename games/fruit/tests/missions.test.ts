@@ -139,7 +139,7 @@ describe('수박 팡 상식 검사', () => {
     expect(melonPay(2, 3)).toBe(1);
     expect(melonPay(3, 1)).toBe(0);
     expect(melonPay(0, 5)).toBe(MELON_MAX);
-    expect(MELON_MAX * MELON_COIN).toBe(30);
+    expect(MELON_MAX * MELON_COIN).toBe(15);
   });
 });
 
@@ -172,9 +172,10 @@ describe('서버 SQL (마지막 정의)', () => {
     const add = lastDef('_fruit_mission_add');
     expect(add.body).toContain('update public.wallets set sia_coins = sia_coins + gain + mgain');
     expect(add.body).not.toContain('sia_coin_logs');
-    const t = readFileSync(new URL(add.from, MIG), 'utf8');
+    expect(readFileSync(new URL(add.from, MIG), 'utf8')).toContain('revoke all on function public._fruit_mission_add(uuid, jsonb, int) from public, anon, authenticated');
+    // 표 · 읽기 함수 · 끝 함수의 권한은 처음 만든 파일에 있다
+    const t = readFileSync(new URL('20261207055342_fruit_melon_missions.sql', MIG), 'utf8');
     expect(t).toContain('grant execute on function public.fruit_missions() to authenticated');
-    expect(t).toContain('revoke all on function public._fruit_mission_add(uuid, jsonb, int) from public, anon, authenticated');
     expect(t).toContain('revoke all on public.fruit_missions from anon, authenticated');
     expect(t).toContain('grant execute on function public.fruit_finish_verified(uuid, uuid, jsonb, boolean, jsonb) to service_role');
   });
@@ -202,7 +203,7 @@ describe('테스트 모드', () => {
     const m0 = await api.missions();
     expect(m0.day).toBe(day);
     expect(m0.list.map(m => m.id)).toEqual(missionsOf(day).map(m => m.id));
-    expect(m0).toMatchObject({ melons: 0, melonMax: 3, melonCoin: 10, coins: 0 });
+    expect(m0).toMatchObject({ melons: 0, melonMax: 3, melonCoin: 5, coins: 0 });
     const adv = () => { t += 1_000_000; };
     const r1 = await fakeRun(api, adv, 2);
     expect(r1.missions).toMatchObject({ melons: 2, melonGained: 2 });
@@ -244,7 +245,7 @@ describe('테스트 모드', () => {
     expect(gains).toEqual([3 * MISSION_REWARD + MISSION_BONUS, 0]);
     const v = await api.missions();
     expect(v.bonus).toBe(true);
-    expect(v.coins).toBe(50);
+    expect(v.coins).toBe(3 * MISSION_REWARD + MISSION_BONUS);
     expect(missionsHtml(v)).toContain('오늘 미션 완료');
     expect(missionsHtml(v)).toContain('수박 팡 보너스');
   });
