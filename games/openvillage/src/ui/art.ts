@@ -1,7 +1,7 @@
 /**
  * 그림. 농촌 건물 · 장식은 시아마을 그림(games/village/public/art)을, 몬스터 주민은 디펜스 · 카드배틀 그림을 빌드할 때 가져온다
- * (import.meta.glob — 패키지끼리 복사하지 않고 빌드 때 가져오는 저장소 규칙). 그 밖(도심 · 미래 · 랜드마크 · 도심/미래 장식 · 바닥 · 공사 중 · 폐가)은
- * 코드로 그린다 — ASSETS.md '다시 그릴 목록'.
+ * (import.meta.glob — 패키지끼리 복사하지 않고 빌드 때 가져오는 저장소 규칙). 그 밖(도심 · 미래 · 랜드마크 · 도심/미래 장식 · 바닥 · 공사 중 · 비계 · 폐가)은
+ * SpriteCook 그림 src/art/*.webp (art/build.py 가 만든다 — ASSETS.md). 그림을 못 불러오면 예전 코드 그림을 쓴다.
  */
 import { BUILDING_BY_ID, DECO_BY_ID, MONSTER_BY_ID, TINTS, type BuildingDef, type DecoDef } from '../../../../supabase/functions/_shared/openvillage/data.ts';
 
@@ -10,6 +10,18 @@ const MONSTER_ART = {
   ...(import.meta.glob(['../../../defense/public/art/e-*.png', '../../../defense/public/art/b-*.png'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
   ...(import.meta.glob(['../../../card/public/art/e-acorn.png', '../../../card/public/art/e-lynx.png', '../../../card/public/art/e-firecart.png', '../../../card/public/art/e-catfish.png', '../../../card/public/art/e-ferryman.png', '../../../card/public/art/e-bomber.png', '../../../card/public/art/e-fox-elite.png', '../../../card/public/art/b-final.png'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>),
 };
+
+/** 이 게임의 그림 (src/art/<이름>.webp): b-<건물>-<단계> · d-<장식> · f-<바닥> · site-1~3 · fx-scaffold · fx-hammer · ruin-* · food-* · goods-* · box */
+const OWN = import.meta.glob('../art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+export const ownArt = (name: string): string | null => OWN[`../art/${name}.webp`] ?? null;
+/** 건물 그림 주소: 농촌 = 시아마을 그림, 그 밖 = 이 게임의 그림 (단계 그림이 없으면 1단계) */
+export function buildingArt(d: BuildingDef, level: number): string | null {
+  return d.art ? villageArt(d.art, level) : (ownArt(`b-${d.id}-${level}`) ?? ownArt(`b-${d.id}-1`));
+}
+/** 장식 · 바닥 그림 주소 */
+export function decoArt(d: DecoDef): string | null {
+  return d.art ? villageArt(d.art, 1) : ownArt(`${d.road ? 'f' : 'd'}-${d.id}`);
+}
 
 const villageUrl = (name: string) => VILLAGE[`../../../village/public/art/${name}`];
 /** 시아마을 그림 주소: b-<art>-<단계>.png, 없으면 b-<art>-1.png */
@@ -65,9 +77,10 @@ function canFilter(): boolean {
 const AGE_FILTER = { ruin: 'grayscale(0.9) brightness(0.7)', old: 'saturate(0.45)' } as const;
 const AGE_WASH = { ruin: 'rgba(90,90,90,0.72)', old: 'rgba(160,160,160,0.4)' } as const;
 let scratch: HTMLCanvasElement | null = null;
-/** 그림 하나 그리기 — age 가 있으면 색을 뺀다 (filter 또는 회색 덮기) */
-function drawAged(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, age: 'old' | 'ruin' | null) {
-  if (!age || canFilter()) return c.drawImage(img, x, y, w, h);
+/** 그림 하나 그리기 — age 가 있으면 색을 뺀다 (filter 또는 회색 덮기), tint 가 있으면 그림 모양대로만 색을 얹는다 */
+function drawAged(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, age: 'old' | 'ruin' | null, tint = '') {
+  const wash = age && !canFilter() ? AGE_WASH[age] : '';
+  if (!wash && !tint) return c.drawImage(img, x, y, w, h);
   const k = Math.max(1, Math.abs(c.getTransform().a));
   const cw = Math.max(1, Math.ceil(w * k)), ch = Math.max(1, Math.ceil(h * k));
   scratch ??= document.createElement('canvas');
@@ -77,8 +90,16 @@ function drawAged(c: CanvasRenderingContext2D, img: HTMLImageElement, x: number,
   if (!s) return c.drawImage(img, x, y, w, h);
   s.drawImage(img, 0, 0, cw, ch);
   s.globalCompositeOperation = 'source-atop';
-  s.fillStyle = AGE_WASH[age];
-  s.fillRect(0, 0, cw, ch);
+  if (tint) {
+    s.globalAlpha = 0.3;
+    s.fillStyle = tint;
+    s.fillRect(0, 0, cw, ch);
+    s.globalAlpha = 1;
+  }
+  if (wash) {
+    s.fillStyle = wash;
+    s.fillRect(0, 0, cw, ch);
+  }
   c.drawImage(scratch, x, y, w, h);
 }
 
@@ -114,24 +135,19 @@ export interface DrawOpts {
 
 /** 건물 하나 그리기: px, py = 왼쪽 위, size = 한 변 px */
 export function drawBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: number, py: number, size: number, o: DrawOpts) {
-  if (o.building) return drawSite(c, px, py, size, o);
-  const img = image(villageArt(d.art, o.level), o.onLoad);
+  if (o.building) return drawSite(c, px, py, size, { mine: o.mine, cells: d.size, onLoad: o.onLoad });
+  const img = image(buildingArt(d, o.level), o.onLoad);
   c.save();
   const aged = o.age === 'ok' ? null : o.age;
   if (aged && canFilter()) c.filter = AGE_FILTER[aged];
   if (img) {
     const w = size * 0.98;
     const h = (img.naturalHeight / img.naturalWidth) * w;
-    drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.02, w, h, aged);
-    if (o.tint) {
-      c.globalAlpha = 0.28;
-      c.fillStyle = TINTS[o.tint];
-      c.fillRect(px + size * 0.1, py + size * 0.35, size * 0.8, size * 0.55);
-    }
+    drawAged(c, img, px + (size - w) / 2, py + size - h - size * 0.02, w, h, aged, o.tint ? TINTS[o.tint] : '');
   } else codeBuilding(c, d, px, py, size, o);
   c.restore();
-  if (o.upgrading) drawScaffold(c, px, py, size);
-  if (o.age === 'ruin') drawCracks(c, px, py, size);
+  if (o.upgrading) drawScaffold(c, px, py, size, o.onLoad);
+  if (o.age === 'ruin') drawCracks(c, px, py, size, o.onLoad);
   // 단계 별
   if (o.level > 1) {
     c.font = `${Math.max(9, size * 0.16)}px sans-serif`;
@@ -198,8 +214,33 @@ function codeBuilding(c: CanvasRenderingContext2D, d: BuildingDef, px: number, p
   c.fillText(d.icon, px + size / 2, top + wallH * 0.62);
 }
 
-/** 공사 중: 흙바닥 + 울타리 + '공사 중' 팻말 (누가 무엇을 짓는지는 보이지 않는다) */
-export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: Pick<DrawOpts, 'mine'>) {
+/** 공사 중: 울타리를 친 공사 터 그림(1 · 2 · 3칸) + '공사 중' 꼬리표 (누가 무엇을 짓는지는 보이지 않는다). 그림이 없으면 코드 그림 */
+export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: { mine: boolean; cells?: number; onLoad?: () => void }) {
+  const cells = Math.max(1, Math.min(3, Math.round(o.cells ?? 1)));
+  const img = image(ownArt(`site-${cells}`), o.onLoad ?? (() => {}));
+  if (!img) return codeSite(c, px, py, size, o);
+  const w = size * 0.98;
+  const h = (img.naturalHeight / img.naturalWidth) * w;
+  c.drawImage(img, px + (size - w) / 2, py + size - h - size * 0.01, w, h);
+  // 꼬리표: 내 공사는 노란색 (한 칸짜리를 멀리서 볼 때는 그림을 다 가리므로 뺀다)
+  if (size < 64) return;
+  const fs = Math.max(8, Math.min(16, size * 0.15));
+  c.font = `${fs}px Jua, sans-serif`;
+  const tw = c.measureText('공사 중').width + fs * 0.9, th = fs * 1.5;
+  const ty = py + size - h - th * 0.35;
+  roundRect(c, px + (size - tw) / 2, ty, tw, th, th / 2);
+  c.fillStyle = o.mine ? '#ffe082' : '#fff3c4';
+  c.fill();
+  c.strokeStyle = '#5a3b1c';
+  c.lineWidth = Math.max(1, fs * 0.14);
+  c.stroke();
+  c.fillStyle = '#5a3b1c';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('공사 중', px + size / 2, ty + th / 2 + 1);
+}
+
+function codeSite(c: CanvasRenderingContext2D, px: number, py: number, size: number, o: { mine: boolean }) {
   c.fillStyle = '#c9a26b';
   c.fillRect(px + 2, py + 2, size - 4, size - 4);
   c.strokeStyle = '#8d6e63';
@@ -232,7 +273,18 @@ export function drawSite(c: CanvasRenderingContext2D, px: number, py: number, si
   c.fillText('공사 중', px + size / 2, py + size * 0.18 + h / 2 + 1);
 }
 
-function drawScaffold(c: CanvasRenderingContext2D, px: number, py: number, size: number) {
+function drawScaffold(c: CanvasRenderingContext2D, px: number, py: number, size: number, onLoad: () => void) {
+  const img = image(ownArt('fx-scaffold'), onLoad);
+  if (img) {
+    // 비계 그림을 건물 앞에 덮고, 오른쪽 위에 망치 · 톱
+    const w = size * 0.96;
+    const h = (img.naturalHeight / img.naturalWidth) * w;
+    c.drawImage(img, px + (size - w) / 2, py + size - h - size * 0.02, w, h);
+    const tool = image(ownArt('fx-hammer'), onLoad);
+    const t = size * 0.34;
+    if (tool) c.drawImage(tool, px + size - t * 0.95, py + size - h - t * 0.45, t, t);
+    return;
+  }
   c.strokeStyle = 'rgba(141,110,99,0.9)';
   c.lineWidth = Math.max(1, size * 0.025);
   for (const k of [0.12, 0.88]) {
@@ -253,16 +305,27 @@ function drawScaffold(c: CanvasRenderingContext2D, px: number, py: number, size:
   c.fillText('🔨', px + size, py + size * 0.35);
 }
 
-function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: number) {
-  c.strokeStyle = 'rgba(40,30,20,0.7)';
-  c.lineWidth = Math.max(1, size * 0.02);
-  c.beginPath();
-  c.moveTo(px + size * 0.3, py + size * 0.4);
-  c.lineTo(px + size * 0.4, py + size * 0.55);
-  c.lineTo(px + size * 0.34, py + size * 0.7);
-  c.moveTo(px + size * 0.65, py + size * 0.45);
-  c.lineTo(px + size * 0.58, py + size * 0.62);
-  c.stroke();
+/** 폐가 덮개: 널빤지(가운데) · 덩굴(위) · 거미줄(왼쪽 아래) + '폐가' 글자. 그림이 없으면 금 */
+function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: number, onLoad: () => void) {
+  const boards = image(ownArt('ruin-boards'), onLoad);
+  const vines = image(ownArt('ruin-vines'), onLoad);
+  const web = image(ownArt('ruin-web'), onLoad);
+  const put = (img: HTMLImageElement, cx: number, top: number, w: number) => c.drawImage(img, px + size * cx - (size * w) / 2, py + size * top, size * w, (img.naturalHeight / img.naturalWidth) * size * w);
+  // 건물이 무엇인지는 알아볼 수 있게 작게 얹는다
+  if (vines) put(vines, 0.36, 0.3, 0.56);
+  if (boards) put(boards, 0.64, 0.5, 0.3);
+  if (web) put(web, 0.18, 0.68, 0.28);
+  if (!boards && !vines) {
+    c.strokeStyle = 'rgba(40,30,20,0.7)';
+    c.lineWidth = Math.max(1, size * 0.02);
+    c.beginPath();
+    c.moveTo(px + size * 0.3, py + size * 0.4);
+    c.lineTo(px + size * 0.4, py + size * 0.55);
+    c.lineTo(px + size * 0.34, py + size * 0.7);
+    c.moveTo(px + size * 0.65, py + size * 0.45);
+    c.lineTo(px + size * 0.58, py + size * 0.62);
+    c.stroke();
+  }
   c.font = `${Math.max(9, size * 0.17)}px Jua, sans-serif`;
   c.textAlign = 'center';
   c.textBaseline = 'bottom';
@@ -275,7 +338,7 @@ function drawCracks(c: CanvasRenderingContext2D, px: number, py: number, size: n
 
 /** 장식 하나 */
 export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, ruin: boolean, onLoad: () => void) {
-  const img = image(villageArt(d.art, 1), onLoad);
+  const img = image(decoArt(d), onLoad);
   c.save();
   if (ruin && canFilter()) c.filter = AGE_FILTER.ruin;
   if (img) {
@@ -300,9 +363,16 @@ export function drawDeco(c: CanvasRenderingContext2D, d: DecoDef, px: number, py
 }
 
 /** 바닥 · 도로: 이웃 칸(위 · 오른쪽 · 아래 · 왼쪽)이 도로면 이어지게 */
-export function drawRoad(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, links: [boolean, boolean, boolean, boolean]) {
-  c.fillStyle = d.color;
-  c.fillRect(px, py, size, size);
+export function drawRoad(c: CanvasRenderingContext2D, d: DecoDef, px: number, py: number, size: number, links: [boolean, boolean, boolean, boolean], onLoad: () => void = () => {}) {
+  const img = image(decoArt(d), onLoad);
+  if (img) {
+    // 바닥 그림 (칸을 꽉 채운다, 칸 사이 틈이 보이지 않게 조금 넘치게). 가운데 선이 있는 길(아스팔트 · 빛나는 라인)만 아래에서 선을 덧그린다
+    c.drawImage(img, px - 0.5, py - 0.5, size + 1, size + 1);
+    if (d.id !== 'asphalt' && d.id !== 'glowroad') return;
+  } else {
+    c.fillStyle = d.color;
+    c.fillRect(px, py, size, size);
+  }
   if (d.id === 'crosswalk') {
     c.fillStyle = '#f5f5f5';
     for (let i = 0; i < 4; i++) c.fillRect(px + size * (0.12 + i * 0.22), py + size * 0.15, size * 0.12, size * 0.7);
@@ -356,8 +426,8 @@ export function drawRoad(c: CanvasRenderingContext2D, d: DecoDef, px: number, py
 export function thumb(type: string): string {
   const b = BUILDING_BY_ID[type];
   const d = DECO_BY_ID[type];
-  const url = b ? villageArt(b.art, 1) : d ? villageArt(d.art, 1) : null;
-  if (url) return `<img class="thumb" src="${url}" alt="" />`;
+  const url = b ? buildingArt(b, 1) : d ? decoArt(d) : null;
+  if (url) return `<img class="thumb${d?.road ? ' road' : ''}" src="${url}" alt="" />`;
   if (d?.road) return `<span class="thumb road" style="background:${d.color}"></span>`;
   return `<span class="thumb" style="background:${(b ?? d)?.color ?? '#ccc'}">${(b ?? d)?.icon ?? ''}</span>`;
 }
