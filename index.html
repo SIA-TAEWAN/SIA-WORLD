@@ -483,11 +483,11 @@
         </form>
         <p class="hint" id="signup-hint"></p>
         <h3 style="margin-top: 14px">🎁 해피코인 보내기</h3>
-        <p>고른 사람의 지갑에 바로 들어가고, 받은 사람은 로비에서 알림을 한 번 봐요. 한 번에 1~1,000개 (해피코인 1개 = 100원). 되돌릴 수 없어요.</p>
+        <p>고른 사람의 지갑에 바로 들어가고, 받은 사람은 로비에서 알림(메모 포함)을 한 번 봐요. 한 번에 1~1,000개 (해피코인 1개 = 100원). 되돌릴 수 없어요.</p>
         <form class="admin-signup" id="gift-form" novalidate data-nobrand>
           <label class="full">받는 사람<select id="gift-to"><option value="">고르기</option></select></label>
           <label>개수<input id="gift-coins" type="number" inputmode="numeric" min="1" max="1000" /></label>
-          <label style="flex: 1; min-width: 150px">한 줄 메모 (받는 사람에게 보여요)<input id="gift-memo" class="wide" maxlength="60" autocomplete="off" placeholder="예: 오류 제보 감사 선물" /></label>
+          <label style="flex: 1; min-width: 150px">한 줄 메모<input id="gift-memo" class="wide" maxlength="60" autocomplete="off" placeholder="예: 오류 제보 감사 선물" /></label>
           <button class="btn small" id="gift-send">보내기</button>
         </form>
         <p class="hint" id="gift-hint"></p>
@@ -1462,7 +1462,7 @@
       const name = to === 'all' ? '관리자를 뺀 모두' : $('#gift-to').selectedOptions[0].textContent;
       if (!giftArmed) {
         $('#gift-send').textContent = '한 번 더';
-        giftHint(`${name}에게 해피코인 ${coins}개${to === 'all' ? '씩' : ''}을 보낼까요? 한 번 더 누르면 보내요`);
+        giftHint(`${name}에게 해피코인 ${coins}개${to === 'all' ? '씩을' : '를'} 보낼까요? 한 번 더 누르면 보내요`);
         giftArmed = setTimeout(() => { giftDisarm(); giftHint(''); }, 5000);
         return;
       }
