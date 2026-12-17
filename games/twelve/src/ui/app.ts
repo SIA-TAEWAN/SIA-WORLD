@@ -462,7 +462,7 @@ export function showMain() {
       <button class="btn primary big" id="go">▶ 이어하기${nm ? ` <small>${nm.final ? '최종보스' : nm.id} ${nm.name}</small>` : ''}</button>
       <button class="btn big" id="world">🗺️ 십이지 지도</button>
       ${done ? (profile.mode === 'hard' ? `<button class="btn big hard" id="hard">🌿 보통 모드로 <small>지금: 어려움 모드${hardDone(profile) ? ' 👑' : ''}</small></button>` : `<button class="btn big hard" id="hard">🔥 어려움 모드 <small>권장 Lv ${mapLevel(1, 1, 'hard')}~${mapLevel(REGIONS, MAPS_PER_REGION, 'hard')}${hardDone(profile) ? ' · 클리어 👑' : ''}</small></button>`) : ''}
-      <div class="row2"><button class="btn" id="heroes">🐾 대원${done && !cat ? ' <em class="tag">🐱 새 대원</em>' : ''}</button><button class="btn" id="bag">🎒 가방${boxItems(profile).length ? ` <em class="tag">보관함 ${boxItems(profile).length}</em>` : ''}</button></div>
+      <div class="row2"><button class="btn" id="heroes">🐾 대원${done && !cat ? ' <em class="tag">🐱 새 대원</em>' : ''}</button><button class="btn" id="bag">${IC.bag} 가방${boxItems(profile).length ? ` <em class="tag">보관함 ${boxItems(profile).length}</em>` : ''}</button></div>
       <div class="row2"><button class="btn" id="tower">🗼 끝없는 탑${profile.tower?.floor ? ` <small>${profile.tower.floor}층</small>` : ''}</button><button class="btn" id="rank">🏆 랭킹</button></div>
       <button class="btn" id="settings">⚙️ 설정</button>
     </div>
@@ -657,7 +657,7 @@ function showCatScene(after: () => void) {
   mark(CAT_KEY, '1');
   const h = heroOf('cat');
   const box = overlay(`<div class="card pop cat-scene">
-    <h3>🏕️ 쉼터에 누가 와 있어요</h3>
+    <h3>${IC.camp} 쉼터에 누가 와 있어요</h3>
     <div class="story-art bg-field">${hasArt('cat-scene') ? `<img class="story-img" src="${artUrl('cat-scene')}" alt="" />` : `<div class="story-row"><img class="hero" src="${heroFullUrl('cat')}" alt="${h.name}" /></div><span class="story-mark">💤</span>`}</div>
     <p class="cat-say">“헉, 헉… 경주는… 벌써 끝났다고? 늦잠을 자 버렸지 뭐야.”</p>
     <p class="soft center">십이지 경주에 늦어 빠진 <b>13번째 대원 ${h.name}</b>예요. 금관을 비뚤게 쓰고 이제야 달려왔어요.<br/>“봉인이 또 흔들린다며? 이번엔 나도 끼워 줘!”</p>
@@ -749,12 +749,12 @@ function showFinal() {
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 지도</button><h2>${m.name}</h2><div class="pills">${coinsPill()}</div></div>
     <div class="card rest">
-      <h3>🏕️ 쉼터 <small>환경 효과 없음 · 고향 보너스 없음</small></h3>
+      <h3>${IC.camp} 쉼터 <small>환경 효과 없음 · 고향 보너스 없음</small></h3>
       <div class="rest-row">
         <button class="btn small" id="heroes">${face(profile.hero)} 대원 바꾸기</button>
-        <button class="btn small" id="shop">🛒 상점</button>
-        <button class="btn small" id="smith">⚒️ 대장간</button>
-        <button class="btn small" id="bag">🎒 가방${boxItems(profile).length ? ` <em class="tag">${boxItems(profile).length}</em>` : ''}</button>
+        <button class="btn small" id="shop">${IC.shop} 상점</button>
+        <button class="btn small" id="smith">${IC.forge} 대장간</button>
+        <button class="btn small" id="bag">${IC.bag} 가방${boxItems(profile).length ? ` <em class="tag">${boxItems(profile).length}</em>` : ''}</button>
         ${catRow()}
       </div>
     </div>
@@ -788,12 +788,12 @@ function showRegion(region: number) {
   const root = screen(
     `<div class="bar"><button class="back" id="back">← 지도</button><h2>${region}. ${r.name}${profile.mode === 'hard' ? ' <small class="mode-tag">🔥</small>' : ''}</h2><div class="pills">${coinsPill()}</div></div>
     <div class="card rest">
-      <h3>🏕️ 쉼터 <small>${r.envText}</small></h3>
+      <h3>${IC.camp} 쉼터 <small>${r.envText}</small></h3>
       <div class="rest-row">
         <button class="btn small" id="heroes">${face(profile.hero)} 대원 바꾸기</button>
-        <button class="btn small" id="shop">🛒 상점</button>
-        <button class="btn small" id="smith">⚒️ 대장간</button>
-        <button class="btn small" id="bag">🎒 가방${boxItems(profile).length ? ` <em class="tag">${boxItems(profile).length}</em>` : ''}</button>
+        <button class="btn small" id="shop">${IC.shop} 상점</button>
+        <button class="btn small" id="smith">${IC.forge} 대장간</button>
+        <button class="btn small" id="bag">${IC.bag} 가방${boxItems(profile).length ? ` <em class="tag">${boxItems(profile).length}</em>` : ''}</button>
         ${catRow()}
       </div>
       <p class="soft rec">추천 대원 ${recommended(region).map((h) => `${face(h)} ${heroOf(h).name} <small>${[h === r.home ? '고향 +10%' : '', h === r.counter && r.env !== 'none' ? `${ENV_NAME[r.env]} 막음` : ''].filter(Boolean).join(' · ')}</small>`).join(' ')}</p>
@@ -1189,6 +1189,11 @@ function playRun(run: RunState, o: PlayOpts) {
       consume: () => ctl.consume(),
       sound: play,
       numbers: () => settings.numbers,
+      // 든 무기의 등급 아이콘 (휘두르는 순간 손에 그린다)
+      weaponArt: () => {
+        const d = itemDef(equipped(profile, 'weapon')?.base ?? '');
+        return d?.kind ? `ic-w-${d.kind}-${d.tier}` : null;
+      },
       hurt: () => {
         if (settings.vibrate) navigator.vibrate?.(30);
       },
@@ -1407,7 +1412,7 @@ function showTower() {
         <p class="soft rec">${face(profile.hero)} ${heroOf(profile.hero).name} · ${icon(WEAPONS[weaponOf(profile)].icon)} ${equipName('weapon')}</p>
       </div>
       <button class="btn primary big" id="go">▶ ${pick}층부터 오르기</button>
-      <div class="row2"><button class="btn" id="heroes">🐾 대원 바꾸기</button><button class="btn" id="bag">🎒 가방</button></div>
+      <div class="row2"><button class="btn" id="heroes">🐾 대원 바꾸기</button><button class="btn" id="bag">${IC.bag} 가방</button></div>
       <div class="grow"></div>`,
       `bg-${r.ground}`,
     );
@@ -1795,8 +1800,8 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
       .join('');
     const bagRow =
       profile.bag >= BAG.max
-        ? `<div class="shop-row"><span class="ic">🎒</span><span>가방 <small>${profile.bag}칸 (더 늘릴 수 없어요)</small></span></div>`
-        : `<div class="shop-row"><span class="ic">🎒</span><span>가방 늘리기 <small>${profile.bag}칸 → ${profile.bag + BAG.step}칸</small></span>
+        ? `<div class="shop-row"><span class="ic">${IC.bag}</span><span>가방 <small>${profile.bag}칸 (더 늘릴 수 없어요)</small></span></div>`
+        : `<div class="shop-row"><span class="ic">${IC.bag}</span><span>가방 늘리기 <small>${profile.bag}칸 → ${profile.bag + BAG.step}칸</small></span>
           <button class="btn small" data-buy="bag" data-n="1" ${profile.coins < bagPrice(profile.bag) ? 'disabled' : ''}>${IC.coin} ${bagPrice(profile.bag).toLocaleString()}</button></div>`;
     body = `<div class="card"><h3>물약</h3>${potions}</div>
       <div class="card"><h3>일반 장비 <small>열린 지형까지의 등급 (착용 Lv ${TIER_LEVELS[top]}까지) · 가방 ${bagCount(profile)}/${profile.bag}</small></h3>${gear}</div>
@@ -1808,7 +1813,7 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
       <button class="btn small bulk" id="bulk" ${spare.length ? '' : 'disabled'}>🧹 일반 장비 모두 팔기${spare.length ? ` (${spare.length}개 · ${IC.coin} ${spare.reduce((n, it) => n + itemDef(it.base)!.sell, 0).toLocaleString()})` : ''}</button></div>`;
   }
   const root = screen(
-    `<div class="bar"><button class="back" id="back">← 쉼터</button><h2>🛒 상점</h2><div class="pills">${coinsPill()}</div></div>
+    `<div class="bar"><button class="back" id="back">← 쉼터</button><h2>${IC.shop} 상점</h2><div class="pills">${coinsPill()}</div></div>
     ${hasArt('shop') ? `<img class="rest-art" src="${artUrl('shop')}" alt="" />` : ''}
     <div class="tabs"><button class="btn small ${tab === 'buy' ? 'on' : ''}" data-tab="buy">사기</button><button class="btn small ${tab === 'sell' ? 'on' : ''}" data-tab="sell">팔기</button></div>
     ${body}`,
@@ -1825,7 +1830,7 @@ function showShop(region: number, tab: 'buy' | 'sell' = 'buy') {
 function showSmith(region: number) {
   const redraw = () => showSmith(region);
   const root = screen(
-    `<div class="bar"><button class="back" id="back">← 쉼터</button><h2>⚒️ 대장간</h2><div class="pills">${stonesPill()}${coinsPill()}</div></div>
+    `<div class="bar"><button class="back" id="back">← 쉼터</button><h2>${IC.forge} 대장간</h2><div class="pills">${stonesPill()}${coinsPill()}</div></div>
     ${hasArt('forge') ? `<img class="rest-art" src="${artUrl('forge')}" alt="" />` : ''}
     <div class="card"><h3>장비 고르기 <small>강화는 엽전 + 강화석, 항상 성공해요</small></h3>${grid(profile.items, '장비가 없어요')}
       <p class="soft">+${MAX_PLUS}까지 올리면 다음 등급 일반 장비와 비슷해져요. 안 쓰는 장비는 분해해서 강화석으로 바꿔요 (강화한 단계마다 +1)</p>

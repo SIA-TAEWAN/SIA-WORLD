@@ -757,6 +757,166 @@
       "label": "fx-shock → public/art/fx-shock.png (256x256) · 충격 고리 (고유 스킬 · 보스 내려치기) (fx2 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
     },
     {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "df300641f625",
+      "label": "ic-a-0 → public/art/ic-a-0.png (96x96) · 갑옷 1등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "0986dce015e4",
+      "label": "ic-a-1 → public/art/ic-a-1.png (96x96) · 갑옷 2등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "b358377e6078",
+      "label": "ic-a-2 → public/art/ic-a-2.png (96x96) · 갑옷 3등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "92ea804229e4",
+      "label": "ic-a-3 → public/art/ic-a-3.png (96x96) · 갑옷 4등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "0be01b02774f",
+      "label": "ic-a-4 → public/art/ic-a-4.png (96x96) · 갑옷 5등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "800fa8494cd4",
+      "label": "ic-a-5 → public/art/ic-a-5.png (96x96) · 갑옷 6등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "2559826c066b",
+      "label": "ic-a-6 → public/art/ic-a-6.png (96x96) · 갑옷 7등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "3cde51510459",
+      "label": "ic-a-7 → public/art/ic-a-7.png (96x96) · 갑옷 8등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "a6ff874149dd",
+      "label": "ic-a-8 → public/art/ic-a-8.png (96x96) · 갑옷 9등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "2b0b9389a6b4",
+      "label": "ic-a-9 → public/art/ic-a-9.png (96x96) · 갑옷 10등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "5d825fa2a8a9",
+      "label": "ic-a-10 → public/art/ic-a-10.png (96x96) · 갑옷 11등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "26635f7248ac",
+      "label": "ic-a-11 → public/art/ic-a-11.png (96x96) · 갑옷 12등급 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "1703cead32ce",
+      "label": "ic-shop → public/art/ic-shop.png (96x96) · 쉼터 상점 아이콘 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "371d43f1bf83",
+      "label": "ic-forge → public/art/ic-forge.png (96x96) · 쉼터 대장간 아이콘 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "7da5f32e2267",
+      "label": "ic-bag → public/art/ic-bag.png (96x96) · 가방 아이콘 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "9e6e9fb4-7ad8-45b8-b52c-4ef19e86fc9d",
+      "sha12": "01c5736cc4fd",
+      "label": "ic-camp → public/art/ic-camp.png (96x96) · 쉼터 아이콘 (armors 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "47cc964caa5b",
+      "label": "bfx-crack → public/art/bfx-crack.png (192x192) · 보스 내려찍기 (갈라진 땅) (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "10083b7be771",
+      "label": "bfx-mud → public/art/bfx-mud.png (192x192) · 두억시니 진흙 덩이 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "15e427c7ffc5",
+      "label": "bfx-paw → public/art/bfx-paw.png (192x192) · 장산범 뛰어들기 (발자국) (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "2f0da5e0002c",
+      "label": "bfx-arrows → public/art/bfx-arrows.png (192x192) · 수문장 대장 화살 비 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "714943489a0c",
+      "label": "bfx-venom → public/art/bfx-venom.png (192x192) · 구미호 독불 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "6355d05f2a94",
+      "label": "bfx-wisp → public/art/bfx-wisp.png (192x192) · 야광귀 도깨비불 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "37723e51f8f2",
+      "label": "bfx-dark → public/art/bfx-dark.png (192x192) · 어둑시니 어둠 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "afcc84c4fb4f",
+      "label": "bfx-seal → public/art/bfx-seal.png (192x192) · 염라대왕 판결 (깨지는 인장) (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "5db28835a359",
+      "label": "bfx-spike → public/art/bfx-spike.png (256x96) · 불가살 쇠가시 줄 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "7d13a4d188d9",
+      "label": "bfx-legs → public/art/bfx-legs.png (256x96) · 왕지네 다리 훑기 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "d1bd52f6462e",
+      "label": "bfx-wave → public/art/bfx-wave.png (160x128) · 이무기 물결 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "caa95009d323",
+      "label": "bfx-breath → public/art/bfx-breath.png (256x112) · 강철이 불숨 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "d6090ca086ae",
+      "label": "bfx-dash → public/art/bfx-dash.png (256x80) · 보스 돌진 자국 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "69e954ec1216",
+      "label": "bfx-beam → public/art/bfx-beam.png (256x96) · 어둑시니 어둠 줄기 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "ca7e75dc4085",
+      "label": "bfx-scythe → public/art/bfx-scythe.png (128x192) · 저승사자 낫 베기 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
+      "asset_id": "f9b957d3-2b84-4dca-8d76-92ab189eb51f",
+      "sha12": "4ab03a9da6db",
+      "label": "bfx-swipe → public/art/bfx-swipe.png (128x192) · 보스 휩쓸기 (bossfx 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
+    },
+    {
       "asset_id": "9e865c9c-8a41-45b4-a66b-707bfe8dca32",
       "sha12": "474d271c21db",
       "label": "ic-w-sword-0 → public/art/ic-w-sword-0.png (96x96) · 칼 1등급 (wtier1 시트 4x4 의 한 칸 · gemini-nano-banana-2.1)"
