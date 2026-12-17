@@ -129,6 +129,8 @@ button, input { font: inherit; color: inherit; }
 .region.closed { opacity: 0.7; cursor: default; box-shadow: none; border-color: var(--line-soft); }
 .region-face { position: relative; flex: none; width: 54px; height: 54px; }
 .region-face img { width: 54px; height: 54px; border-radius: 50%; border: var(--line) solid var(--outline); background: var(--white); object-fit: cover; display: block; }
+/* 끝없는 고개 그림 (icon-endless.png): 동그란 얼굴 틀 없이 그림 그대로. 못 받으면 ♾️ */
+.region-face img.icon-art { border: 0; border-radius: 0; background: none; object-fit: contain; }
 .region-face em { display: grid; place-items: center; width: 54px; height: 54px; font-style: normal; font-size: 30px; }
 .region-face i { position: absolute; left: -6px; top: -6px; min-width: 24px; height: 24px; border-radius: var(--radius-pill); background: var(--outline); color: var(--white); font-style: normal; font-size: 14px; display: grid; place-items: center; }
 .region-tx { flex: 1; min-width: 0; }

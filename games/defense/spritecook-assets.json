@@ -222,6 +222,26 @@
       "asset_id": "3a7f23ef-4f98-4a15-be3e-f03f3f068919",
       "sha12": "a23947e64f75",
       "label": "소의 방울 (울릴 때 떠오른다) → art/fx-bell.png → public/art/fx-bell.png (96)"
+    },
+    {
+      "asset_id": "5a13c662-9b47-4b04-87b3-6238711db6c4",
+      "label": "길가 꾸밈 들판 (2×2 한 장: 꽃 덤불 · 돌탑 · 그루터기 · 장승) → public/art/deco-field-1~4.png (128). 원본은 저장소에 없음 (art/deco-field.png 로 받아 build.py)"
+    },
+    {
+      "asset_id": "570fc93b-d3ac-49c9-a9c5-61cc5321d4f2",
+      "label": "길가 꾸밈 대숲 (2×2 한 장: 대나무 · 이끼 바위 · 죽순 · 이끼 석등) → public/art/deco-bamboo-1~4.png (128). 원본은 저장소에 없음 (art/deco-bamboo.png)"
+    },
+    {
+      "asset_id": "0d945999-e261-44b5-82f4-4757422852a7",
+      "label": "길가 꾸밈 궁궐 (2×2 한 장: 석등 · 청사초롱 · 해태 · 소나무 화분) → public/art/deco-palace-1~4.png (128). 원본은 저장소에 없음 (art/deco-palace.png)"
+    },
+    {
+      "asset_id": "cd2ac1bf-75c0-4994-add5-709dba231960",
+      "label": "길가 꾸밈 저승 (2×2 한 장: 푸른 불 화로 · 마른 나무 · 비석 · 수정 바위) → public/art/deco-underworld-1~4.png (128). 원본은 저장소에 없음 (art/deco-underworld.png)"
+    },
+    {
+      "asset_id": "c0b9d983-7a08-479b-a9a1-2e2f00342fb1",
+      "label": "끝없는 고개 입구 → public/art/icon-endless.png (128). 원본은 저장소에 없음 (art/icon-endless.png)"
     }
   ]
 }

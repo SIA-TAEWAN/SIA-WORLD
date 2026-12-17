@@ -11,7 +11,7 @@ import type { Run } from '../run/run';
 import { COLOR, FONT, css } from '../theme';
 import { phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 
-import { BG, COMMON_ART, PROJ_KEYS, TILE_SPAN, bossKey, enemyKey, ensureArt, pipKey, preloadArt, tileKey, zKey } from './art';
+import { BG, COMMON_ART, DECO_N, PROJ_KEYS, TILE_SPAN, bossKey, enemyKey, decoKey, ensureArt, pipKey, preloadArt, tileKey, zKey } from './art';
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소; 주인 2026-12-08 "전부 다 넣어줘"): 판의 효과가 새로 생길 때 한 번씩 겹쳐 띄운다 */
 const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
@@ -45,7 +45,7 @@ type Img = Phaser.GameObjects.Image;
 const CHAR_H = 86;
 const CHAR_MAX_W = 84;
 /** 그림 깊이 */
-const D = { ground: 0, road: 1, sign: 1.5, slot: 2, range: 3, sel: 4, shadow: 5, enemy: 6, tower: 7, boss: 8, bar: 9, proj: 10, fx: 11 };
+const D = { ground: 0, deco: 0.5, road: 1, sign: 1.5, slot: 2, range: 3, sel: 4, shadow: 5, enemy: 6, tower: 7, boss: 8, bar: 9, proj: 10, fx: 11 };
 
 /** 같은 종류의 그림을 미리 만들어 두고 돌려 쓰는 묶음 (프레임마다 새로 만들지 않는다) */
 class SpritePool {
@@ -132,6 +132,7 @@ export class GameScene extends Phaser.Scene {
       if (kind !== undefined && !keys.includes(enemyKey(kind))) keys.push(enemyKey(kind));
     }
     keys.push(tileKey(stageBg(s.stage)), ...COMMON_ART);
+    for (let n = 1; n <= DECO_N; n++) keys.push(decoKey(stageBg(s.stage), n));
     preloadArt(this, keys, s.squad.map((c) => TOWERS[c].id as CharId));
     // 그림을 못 불러와도 게임은 진행한다 (create 에서 코드 그림으로 채운다)
     this.load.on('loaderror', () => undefined);
@@ -220,6 +221,7 @@ export class GameScene extends Phaser.Scene {
     this.tileK = tileW > 160 ? TILE_SPAN / tileW : 1;
     this.ground.setTileScale(this.tileK);
     this.fitCamera();
+    this.drawDecor(s);
     this.drawBoard(s);
 
     // 배치 칸과 그 위의 캐릭터·강화 별 (칸마다 하나씩 미리 만든다)
@@ -247,6 +249,60 @@ export class GameScene extends Phaser.Scene {
     this.slashKey = this.textures.exists('fx-slash') ? 'fx-slash' : 'slash';
     this.bellOn = this.textures.exists('fx-bell');
     this.bells = new SpritePool(this, this.bellOn ? 'fx-bell' : 'ring', D.fx + 0.1);
+  }
+
+  /**
+   * 길가 꾸밈 (deco-<배경>-1~4): 길 · 배치 칸에서 떨어진 빈 칸에 띄엄띄엄 놓는다. 처음에 한 번만, 길보다 아래에 그린다.
+   * 그리기만 한다 (판정 없음). 자리는 스테이지의 길 모양으로 정해져서 같은 판은 늘 같은 모습이다. 그림을 못 받았으면 놓지 않는다.
+   */
+  private drawDecor(s: State) {
+    const bg = stageBg(s.stage);
+    const keys: string[] = [];
+    for (let n = 1; n <= DECO_N; n++) if (this.textures.exists(decoKey(bg, n))) keys.push(decoKey(bg, n));
+    if (!keys.length) return;
+    /** 점 (x, y) 에서 모든 길(공중 경로 포함 — 날아가는 요괴를 가리지 않게)까지의 가장 가까운 거리 */
+    const roadDist = (x: number, y: number) => {
+      let best = Infinity;
+      for (const r of s.routes) {
+        for (let i = 0; i + 1 < r.xs.length; i++) {
+          const ax = r.xs[i];
+          const ay = r.ys[i];
+          const dx = r.xs[i + 1] - ax;
+          const dy = r.ys[i + 1] - ay;
+          const len2 = dx * dx + dy * dy;
+          const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
+          best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+        }
+      }
+      return best;
+    };
+    /** 칸 번호로 만든 0~1 (정해진 값: 같은 판은 늘 같은 자리) */
+    const h01 = (a: number, b: number) => {
+      let v = (Math.imul(a + 1, 374761393) ^ Math.imul(b + 1, 668265263)) >>> 0;
+      v = Math.imul(v ^ (v >>> 13), 1274126177) >>> 0;
+      return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+    };
+    const seed = Math.round(s.routes.reduce((a, r) => a + r.len, 0));
+    for (let cy = 0; cy * CELL < BOARD_H; cy++) {
+      for (let cx = 0; cx * CELL < BOARD_W; cx++) {
+        const k = seed + cy * 31 + cx;
+        if (h01(k, 1) > 0.34) continue;
+        const x = (cx + 0.5) * CELL + (h01(k, 2) - 0.5) * 16;
+        const y = (cy + 0.5) * CELL + (h01(k, 3) - 0.5) * 16;
+        if (roadDist(x, y) < ROAD_W / 2 + 46) continue;
+        let near = false;
+        for (let i = 0; i < s.slotX.length && !near; i++) near = Math.abs(s.slotX[i] - x) < SLOT_SIZE / 2 + 44 && Math.abs(s.slotY[i] - y) < SLOT_SIZE / 2 + 52;
+        if (near) continue;
+        const key = keys[Math.floor(h01(k, 4) * keys.length)];
+        const size = 58 + h01(k, 5) * 12;
+        this.add
+          .image(x, y, key)
+          .setDepth(D.deco + y / 100000)
+          .setScale(size / this.w(key))
+          .setFlipX(h01(k, 6) < 0.5)
+          .setAlpha(0.92);
+      }
+    }
   }
 
   /** 길 · 입구 · 출구(마을 입구): 처음에 한 번만 그린다 */
