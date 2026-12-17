@@ -124,7 +124,7 @@ function drawRegions(keepScroll: number | null) {
        <img class="map-art" src="${artUrl('map', 'webp')}" alt="" onerror="this.remove()" />
        ${REGIONS.map(card).join('')}
        <button class="region endless ${endless ? '' : 'closed'}" id="endless">
-         <span class="region-face"><em>♾️</em></span>
+         <span class="region-face"><img class="icon-art" src="${artUrl('icon-endless')}" alt="" onerror="this.outerHTML='<em>♾️</em>'" /></span>
          <span class="region-tx"><b>끝없는 고개</b><small>30초 웨이브가 끝없이 이어져요. 어디까지 버틸까요?</small></span>
          <span class="region-side">${endless ? `<em>🏔️ ${state.profile.endless ? `최고 웨이브 ${state.profile.endless.wave}` : '도전!'}</em>` : '<i>🔒 쥐의 들판 클리어</i>'}</span>
        </button>

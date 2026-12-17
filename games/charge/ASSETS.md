@@ -8,7 +8,8 @@
   - 바닥 4종 `tile-field` · `tile-bamboo` · `tile-palace` · `tile-underworld` (3지역씩) · `p-shuriken`(표창) · `fx-pop`(터짐) · `fx-coin`
 - **전용 그림 (SpriteCook, 2026-11-20)**: 문 틀 `gate` · 통나무 `o-log` · 칼날 `o-blade` · 구덩이 `o-pit` · 상자 `crate` · 물웅덩이 `h-water` · 흙더미 `h-bamboo` · 메인 그림 `main` · 로비 카드 `shared/images/card-charge.png`. 원본은 `art/*.png`, asset id 는 `spritecook-assets.json`. 문 틀은 build.py 가 가운데 흰 판을 반투명(알파 150)으로 바꾼다.
 - **길·길가·불길 그림 (SpriteCook, 2026-11-20 2차)**: 지역 바닥 4종마다 이어 붙이는 길 바닥 `road-field` · `road-bamboo` · `road-palace` · `road-underworld` (512×512, 화면에서는 256px 로 깔고 달리는 만큼 흐른다) 와 길가 장식 2종씩 — 들판 `d-field-1`(꽃 덤불) · `d-field-2`(돌탑), 대숲 `d-bamboo-1`(대나무) · `d-bamboo-2`(이끼 바위), 궁궐 `d-palace-1`(석등) · `d-palace-2`(청사초롱), 저승 `d-underworld-1`(도깨비불 화로) · `d-underworld-2`(마른 나무) — 그리고 강철이 불길 `fx-fire`. 판은 그 지역의 길·장식만 받는다 (`art.ts` 의 `artFor`). 길 바닥은 build.py 의 `TONE` 으로 밝은 색을 섞어 대원·요괴가 잘 보이게 했다 (들판 50% · 대숲 40% · 저승 45%).
-- 코드로 그리는 것: 길 테두리(굵은 갈색 선) · 보스 체력 바 · 보스 공격 예고(빨간 깜빡임) · 불길 밑의 옅은 주황 바탕. 전용 그림을 못 읽으면 문·장애물·상자·숨은 자리·길(단색 + 가운데 점선)·불길(주황 띠)도 코드 그림으로 그리고, 길가 장식은 그리지 않는다.
+- **3차 (SpriteCook Nano Banana 2.1, 2026-12-17 · 7장 84 크레딧)**: 메인 그림 `main` 과 로비 카드를 다시 그렸다 (쥐만 있던 무리 → 십이지 대원 무리 · 통나무 · 상자 · 초가 · 돌탑. 옛 asset id 는 `spritecook-assets.json` 의 label 에). 길 테두리 `edge-field`(돌담) · `edge-bamboo`(대나무 울타리) · `edge-palace`(돌 경계) · `edge-underworld`(수정 바위) — 세로 띠 한 장을 build.py 가 위아래로 뒤집어 이어 붙여 가운데 55% 만 잘라 64×1024 로 만들고, 판은 길 **바깥쪽**에 30px 폭으로 이어 깔아 달리는 만큼 흐르게 한다 (길 폭 · 판정 그대로). 보스 내려찍기 예고 표시 `fx-warn`(과녁 위의 도깨비 방망이) — 빨간 깜빡이는 띠 한가운데에서 두근거린다. 이 5장(edge · fx-warn)의 원본은 저장소에 넣지 않았다.
+- 코드로 그리는 것: 길 테두리 양옆의 가는 갈색 선 · 보스 체력 바 · 보스 공격 예고의 빨간 깜빡이는 띠 · 불길 밑의 옅은 주황 바탕. 테두리 그림을 못 읽으면 굵은 갈색 선, 예고 표시를 못 읽으면 띠만. 전용 그림을 못 읽으면 문·장애물·상자·숨은 자리·길(단색 + 가운데 점선)·불길(주황 띠)도 코드 그림으로 그리고, 길가 장식은 그리지 않는다.
 - 소리: 공용 `shared/sound.js` 효과음 (survShot · survPop · survHurt · boost · logHit · tick · survBossWarn · survBossDown · win · lose · click). 소리 파일이 없으면 공용 모듈이 만든 소리를 쓴다 (`shared/sounds/*.ogg` 404 는 정상).
 
 ## 전용 그림 만들기 (SpriteCook) — 작업 지시
@@ -50,6 +51,5 @@
 
 ## 더 만들면 좋은 것 (나중에)
 
-- 대원이 뛰는 모습: `run-<id>.png` × 12 (4프레임 가로 시트, 프레임 96×96). 지금은 전신 그림 한 장을 위아래로 흔든다. 넣으면 `GameScene.drawCrowd` 를 시트 애니메이션으로 바꾼다.
-- 보스 공격 예고 그림 (내려찍기) — 지금은 빨간 깜빡이는 띠. 불길은 `fx-fire` 로 바꿨다.
-- 길 테두리 그림 (지역마다 돌담 · 대나무 울타리 등) — 지금은 굵은 갈색 선.
+- 대원이 뛰는 모습: `run-<id>.png` × 12 (4프레임 가로 시트, 프레임 96×96). 지금은 전신 그림 한 장을 위아래로 흔든다. 넣으면 `GameScene.drawCrowd` 를 시트 애니메이션으로 바꾼다. (2026-12-17 에는 그리지 않았다: 공용 십이지 그림과 똑같은 캐릭터로 4프레임을 맞춰야 하는데 화면에서는 34px 라 들인 만큼 보이지 않는다.)
+- 보스 공격 예고 · 길 테두리는 2026-12-17 에 그렸다 (`fx-warn` · `edge-<지역>`).

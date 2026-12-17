@@ -36,6 +36,11 @@ TILES = {
     'tile-underworld': ((0xC9, 0xD1, 0xDD), 0.5),
 }
 TILE = 512
+# 길가 꾸밈: 배경마다 2×2 로 4개가 그려진 한 장(art/deco-<배경>.png)을 넷으로 잘라 deco-<배경>-1~4 (128×128) 로 만든다
+DECO_BG = ('field', 'bamboo', 'palace', 'underworld')
+DECO = 128
+# 끝없는 고개 입구 그림 (지역 지도의 맨 아래 단추)
+ICONS = {'icon-endless': (128, 128)}
 
 
 def sha12(path):
@@ -45,6 +50,27 @@ def sha12(path):
 
 def load(name):
     return Image.open(os.path.join(HERE, name + '.png'))
+
+
+def has(name):
+    return os.path.exists(os.path.join(HERE, name + '.png'))
+
+
+def decos(made):
+    """길가 꾸밈 · 끝없는 고개 그림. 원본(2026-12-17, 약 1024px)은 저장소에 넣지 않았다:
+    다시 만들 때만 spritecook-assets.json 의 asset id 로 받아 art/ 에 두면 여기서 만든다 (없으면 건너뛴다)"""
+    for bg in DECO_BG:
+        if not has(f'deco-{bg}'):
+            continue
+        sheet = load(f'deco-{bg}').convert('RGBA')
+        w, h = sheet.width // 2, sheet.height // 2
+        for i in range(4):
+            cell = sheet.crop(((i % 2) * w, (i // 2) * h, (i % 2 + 1) * w, (i // 2 + 1) * h))
+            name = f'deco-{bg}-{i + 1}'
+            made.append((name, save(fit(cell, DECO, DECO), name, 128)))
+    for name, (w, h) in ICONS.items():
+        if has(name):
+            made.append((name, save(fit(load(name), w, h), name)))
 
 
 def save(im, name, colors=256):
@@ -123,6 +149,7 @@ if __name__ == '__main__':
     made += [('slot', a), ('slotOn', b)]
     made.append(('main', wide('main', os.path.join(OUT, 'main.webp'), 540, 960)))
     made.append(('map', wide('map', os.path.join(OUT, 'map.webp'), 960, 400)))
+    decos(made)
     total = 0
     for name, out in made:
         total += os.path.getsize(out)
