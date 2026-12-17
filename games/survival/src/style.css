@@ -57,6 +57,7 @@ button, input { font: inherit; color: inherit; }
 .grow { flex: 1; min-height: 4px; }
 /* 코드로 그린 아이콘 (ui/icons.ts): 감싸는 쪽의 글자 크기에 맞는 정사각형 */
 .ico { width: 1em; height: 1em; display: block; flex: none; }
+img.ico { object-fit: contain; -webkit-user-drag: none; user-select: none; }
 em > .ico { margin: 0 auto; }
 
 .toast {

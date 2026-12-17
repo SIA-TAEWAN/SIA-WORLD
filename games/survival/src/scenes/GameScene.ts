@@ -10,7 +10,7 @@ import type { Run } from '../run/run';
 import { COLOR, css } from '../theme';
 import { fxDuration, phaserFx, phaserLoadFx } from '../../../../shared/pixelfx.js';
 
-import { BOSS_DRAW, ENEMY_DRAW, ITEM_KEYS, MAP_BG, NUM_FONT, PROJ_KEYS, SIDE_CELL, SIDE_FEET, SIDE_FRAMES, bossKey, enemyKey, ensureArt, obstacleKey, preloadArt, sideKey, sideStand, tileKey, zKey } from './art';
+import { ATLAS, BOSS_DRAW, ENEMY_DRAW, ITEM_KEYS, MAP_BG, NUM_FONT, PROJ_KEYS, SIDE_CELL, SIDE_FEET, SIDE_FRAMES, bossKey, enemyKey, ensureArt, obstacleKey, inAtlas, preloadArt, sideKey, sideStand, tileKey, zKey } from './art';
 
 /** pixelfx 효과 (shared/images/pixelfx, 실행 중 주소; 주인 2026-12-08 "전부 다 넣어줘"): 판의 효과가 새로 생길 때 한 번씩 겹쳐 띄운다 */
 const pfxUrl = (n: string) => new URL(`shared/images/pixelfx/${n}.webp`, new URL('../../', document.baseURI)).href;
@@ -35,6 +35,8 @@ export interface SceneData {
 type Img = Phaser.GameObjects.Image;
 
 /** 캐릭터 그림 높이 (판정 원 지름 32보다 넉넉하게) */
+/** 코드로 그린 아이템 그림의 칸 크기 (ITEM_KEYS 순서). 아이템의 화면 크기 기준 */
+const ITEM_BOX = [48, 48, 48, 48, 64, 64, 64, 96];
 const CHAR_H = 92;
 const CHAR_MAX_W = 96;
 /** 옆모습 시트로 그릴 때 서 있는 키 (옆모습은 전신 그림보다 폭이 좁아서, 전신 그림 92 보다 조금 크게 해야 비슷해 보인다) */
@@ -76,10 +78,12 @@ const HELL_TINT = {
 class SpritePool {
   readonly list: Img[] = [];
   private shown = 0;
+  /** key: 텍스처 이름. 그 이름이 그림 묶음(ATLAS) 안에 있으면 묶음의 그 칸으로 만든다 */
   constructor(private scene: Phaser.Scene, private key: string, private depth: number) {}
   /** i번째 그림 (없으면 만든다) */
   get(i: number): Img {
-    while (this.list.length <= i) this.list.push(this.scene.add.image(0, 0, this.key).setDepth(this.depth).setVisible(false));
+    const atlas = this.list.length <= i && inAtlas(this.scene, this.key);
+    while (this.list.length <= i) this.list.push((atlas ? this.scene.add.image(0, 0, ATLAS, this.key) : this.scene.add.image(0, 0, this.key)).setDepth(this.depth).setVisible(false));
     return this.list[i];
   }
   /** 이번 프레임에 n개를 썼다: 나머지는 숨긴다 */
@@ -91,7 +95,7 @@ class SpritePool {
 
 /**
  * 게임 화면. 계산(game/sim.ts)의 상태를 그리기만 한다. 좌표는 계산과 같고, 카메라가 내 캐릭터를 따라다닌다.
- * 그림은 임시(코드로 그린 도형 + 십이지 전신 그림을 코드로 움직임).
+ * 그림: 요괴 · 보스 · 바닥 타일은 한 장씩, 투사체 · 아이템 · 장애물은 그림 묶음(ATLAS) 한 장 (art.ts, ASSETS.md). 범위 이펙트와 못 불러온 그림은 코드로 그린다.
  */
 export class GameScene extends Phaser.Scene {
   private run!: Run;
@@ -124,6 +128,7 @@ export class GameScene extends Phaser.Scene {
   private fxs!: SpritePool;
   private obstacles!: SpritePool;
   private obN = 0;
+  private obW = 128;
   /** 레벨업·진화 때 내 둘레로 퍼지는 고리 (남은 시간) */
   private glow!: Img;
   private glowT = 0;
@@ -132,6 +137,8 @@ export class GameScene extends Phaser.Scene {
   private numShown = 0;
   /** 그림 크기 (판정 반지름에 맞춰 줄이려고) */
   private texW = new Map<string, number>();
+  /** 그림 묶음(ATLAS)에 들어 있는 이름 (create 에서 채운다. 못 불러왔으면 비어 있다) */
+  private atlasKeys = new Set<string>();
 
   constructor() {
     super('game');
@@ -149,7 +156,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    preloadArt(this, this.run.state.char.id);
+    preloadArt(this, this.run.state.char.id, this.run.state.map.id);
     // 그림을 못 불러와도 게임은 진행한다 (create에서 코드 그림으로 채운다)
     this.load.on('loaderror', () => undefined);
   }
@@ -266,13 +273,21 @@ export class GameScene extends Phaser.Scene {
     this.fogEdge?.setPosition(x, y);
   }
 
+  /** 그림의 폭 (묶음 안의 그림은 그 칸의 폭) */
   private w(key: string) {
     let v = this.texW.get(key);
     if (v === undefined) {
-      v = this.textures.get(key).getSourceImage().width || 64;
+      v = (inAtlas(this, key) ? this.textures.getFrame(ATLAS, key).width : this.textures.get(key).getSourceImage().width) || 64;
       this.texW.set(key, v);
     }
     return v;
+  }
+
+  /** 그림을 바꾼다: 묶음(ATLAS) 안에 있으면 그 칸으로, 없으면 그 이름의 텍스처(코드 그림)로 */
+  private setTex(spr: Img, key: string) {
+    if (this.atlasKeys.has(key)) {
+      if (spr.frame.name !== key || spr.texture.key !== ATLAS) spr.setTexture(ATLAS, key);
+    } else if (spr.texture.key !== key) spr.setTexture(key);
   }
 
   create() {
@@ -280,6 +295,8 @@ export class GameScene extends Phaser.Scene {
     this.load.start();
     const s = this.run.state;
     ensureArt(this, s.char.id, s.map.id);
+    this.atlasKeys.clear();
+    for (const k of [...PROJ_KEYS, ...ITEM_KEYS, 'ob-scatter', 'ob-walls', 'ob-pools']) if (inAtlas(this, k)) this.atlasKeys.add(k);
     const cam = this.cameras.main;
     cam.setZoom(this.zoom);
     cam.setBackgroundColor(css(MAP_BG[s.map.id] ?? COLOR.skyMid));
@@ -421,11 +438,13 @@ export class GameScene extends Phaser.Scene {
     const spr = this.obstacles.get(this.obN++);
     // 물길은 판정 원 그대로, 대나무·담은 조금 크게 (위로 솟은 그림)
     const k = this.run.state.map.terrain.kind === 'pools' ? 2.06 : 2.5;
-    spr.setPosition(x, y - (k > 2.1 ? r * 0.2 : 0)).setScale((r * k) / 128).setVisible(true);
+    spr.setPosition(x, y - (k > 2.1 ? r * 0.2 : 0)).setScale((r * k) / this.obW).setVisible(true);
     if (this.run.state.hell && !spr.isTinted) spr.setTint(HELL_TINT.ground);
   };
   private drawObstacles(s: State, halfW: number, halfH: number) {
     this.obN = 0;
+    // 그림 칸의 폭 (코드 그림 128, 정식 그림 192): 화면 크기는 판정 반지름으로만 정한다
+    this.obW = this.w(obstacleKey(s.map.terrain.kind === 'none' ? 'scatter' : s.map.terrain.kind));
     eachObstacle(s.map.terrain, s.terrainSeed, s.player.x, s.player.y, halfW + 80, halfH + 80, this.putObstacle);
     this.obstacles.end(this.obN);
   }
@@ -568,7 +587,7 @@ export class GameScene extends Phaser.Scene {
       const pr = list[i];
       const spr = this.projs.get(i);
       const key = PROJ_KEYS[pr.kind] ?? PROJ_KEYS[0];
-      if (spr.texture.key !== key) spr.setTexture(key);
+      this.setTex(spr, key);
       let y = pr.y;
       // 강아지는 판정 원보다 넉넉하게 그린다 (작아서 안 보이지 않게)
       let sc = (pr.r * (pr.kind === PROJ.puppy ? 3.6 : 2.4)) / this.w(key);
@@ -644,10 +663,11 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       const key = ITEM_KEYS[it.kind] ?? ITEM_KEYS[0];
-      if (spr.texture.key !== key) spr.setTexture(key);
+      this.setTex(spr, key);
       // 구슬·엽전은 작게, 떡·복주머니·부적·보물상자는 눈에 띄게 통통 뛴다
       const big = it.kind >= 4;
-      const sc = (it.kind === 7 ? 0.85 : big ? 0.7 : 0.72) * (big ? 1 + Math.sin(sec * 6 + i) * 0.08 : 1);
+      // 화면 크기는 코드 그림의 칸(ITEM_BOX) 기준: 정식 그림은 칸이 더 커도 같은 크기로 보인다
+      const sc = (it.kind === 7 ? 0.85 : big ? 0.7 : 0.72) * (big ? 1 + Math.sin(sec * 6 + i) * 0.08 : 1) * ((ITEM_BOX[it.kind] ?? 48) / this.w(key));
       spr.setPosition(it.x, it.y).setScale(sc).setVisible(true);
     }
     this.items.end(n);
