@@ -1,6 +1,6 @@
 """시아던전 요괴 · 소품 · 아이콘: raw/ 시트 → games/dungeon/public/art/{foe,prop,icon}/ + 확인용 all-*.png
 
-    python art/spritecook/dungeon/foe/build.py [foe] [prop] [icon]     (아무것도 안 적으면 전부)
+    python art/spritecook/dungeon/foe/build.py [foe] [prop] [icon] [rain] [<요괴 이름>…]     (아무것도 안 적으면 foe · prop · icon)
 
 요괴: <kind>.png (같은 크기 칸, 한 줄 5칸) + <kind>.json { fw, fh, foot, cx, cols, faces:'left', stand, cells:{이름:[칸 번호…]} }
   - 시트는 대부분 오른쪽을 보고 그려져서 칸마다 좌우를 뒤집어 왼쪽 보기로 맞춘다 (noflip = 그대로 두는 칸).
@@ -35,6 +35,13 @@ FOES = {
     'statueFoe': dict(stand=180, std=2, erase=[(0, 694, 2752, 780), (0, 1452, 2752, 1536)], cells=dict(sleep=[0], wake=[1], idle=[2], walk=[3, 4], ready=[5], attack=[6, 7], hit=[8], down=[9]), ground=[0, 1, 9]),
     'wisp': dict(stand=90, big=0.06, erase=[(0, 630, 2752, 760), (0, 1380, 2752, 1536)],
                  cells=dict(idle=[0], walk=[1, 2, 3], move=[4], ready=[5], attack=[6, 7], hit=[8], down=[9])),
+    # 변종 4종 (2026-12-17, 규칙 19 의 빌린 그림을 제 시트로): python build.py rusher bomber wraith brute
+    'rusher': dict(stand=157, cells=dict(idle=[0], walk=[1, 2, 3], ready=[4], rush=[5, 6], attack=[7], hit=[8], down=[9])),
+    'bomber': dict(stand=165, cells=dict(idle=[0], walk=[1, 2, 3], ready=[4], throw=[5, 6, 7], attack=[5, 6, 7], hit=[8], down=[9])),
+    'wraith': dict(stand=160, erase=[(0, 700, 2752, 800), (0, 1452, 2752, 1536)],          # 칸 아래 글자
+                   cells=dict(idle=[0], walk=[1, 2], ready=[3], attack=[4, 5], vanish=[6], hit=[7], down=[8], rise=[9]), ground=[8, 9]),
+    'brute': dict(stand=230, noflip=[7],                                                    # 내려찍은 칸은 방망이가 왼쪽 (그대로 두면 앞)
+                  cells=dict(idle=[0], walk=[1, 2, 3], grab=[4], ready=[5], attack=[6, 7], hit=[8], down=[9])),
 }
 COLS = 5
 PAD = 4
@@ -247,6 +254,33 @@ def build_icons():
     print('icons', n, sum(os.path.getsize(os.path.join(OUT, 'icon', m[0] + '.png')) for m in made) // 1024, 'KB')
 
 
+# ---------------- 보스 '떨어지는 것' (규칙 19 rain) ----------------
+RAIN = ['rock', 'fire', 'ice', 'dark']       # 칸 순서 = BossDef.rain.look, 윗줄 = 떨어짐 · 아랫줄 = 깨짐
+RSZ = 128
+
+
+def build_rain():
+    """raw/rain.png (4×2) → prop/rain.png (128 칸 4×2, 칸마다 아래 가운데가 기준점) + rain.json"""
+    src = os.path.join(RAW, 'rain.png')
+    if not os.path.exists(src):
+        return
+    g = cutlib.groups(src, 4, 2)
+    assert all(g), [bool(x) for x in g]
+    sheet = Image.new('RGBA', (RSZ * 4, RSZ * 2), (0, 0, 0, 0))
+    for i, c in enumerate(g):
+        im = c['img']
+        k = (RSZ - 8) / max(im.size)
+        im = im.resize((max(1, round(im.size[0] * k)), max(1, round(im.size[1] * k))), Image.LANCZOS)
+        sheet.alpha_composite(im, ((i % 4) * RSZ + (RSZ - im.size[0]) // 2, (i // 4) * RSZ + RSZ - 4 - im.size[1]))
+    p = os.path.join(OUT, 'prop', 'rain.png')
+    cutlib.quant(sheet).save(p, optimize=True)
+    with open(os.path.join(OUT, 'prop', 'rain.json'), 'w', encoding='utf-8') as f:
+        json.dump(dict(note='보스 rain 조각: 칸 = look 순서 (rock · fire · ice · dark), 윗줄 fall · 아랫줄 break. 기준점 = 칸 아래 가운데 (foot)',
+                       fw=RSZ, fh=RSZ, cols=4, foot=RSZ - 4, looks=RAIN, rows=['fall', 'break']), f, ensure_ascii=False, separators=(',', ':'))
+    cutlib.on_checker(Image.open(p).convert('RGBA'), dark=True).convert('RGB').save(os.path.join(HERE, 'all-rain.png'))
+    print('rain', sheet.size, os.path.getsize(p) // 1024, 'KB')
+
+
 if __name__ == '__main__':
     what = sys.argv[1:] or ['foe', 'prop', 'icon']
     kinds = [w for w in what if w in FOES]
@@ -267,3 +301,5 @@ if __name__ == '__main__':
         build_props()
     if 'icon' in what:
         build_icons()
+    if 'rain' in what:
+        build_rain()

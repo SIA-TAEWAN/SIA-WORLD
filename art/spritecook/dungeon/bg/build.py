@@ -13,6 +13,7 @@
 쓰기: python build.py            (전부 — raw 가 다 있을 때)
       python build.py extra      (숨은 방 · 좁은 구간 벽만)
       python build.py road       (던전풍 길 4 + 그 바닥 띠 4 만, bg.json 에는 그 항목만 바꿔 넣음)
+      python build.py section    (구간 전용 길 3 — moon · coral · feast — + 그 바닥 띠 3 만)
 """
 import os, json, hashlib
 import numpy as np
@@ -273,8 +274,64 @@ def road():
     json.dump(note, open(pj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
+# ---------------- 4차 (2026-12-17): 구간 전용 길 배경 3 + 바닥 띠 3 (REDRAW-QUEUE 24) ----------------
+SECTIONS = ['moon', 'coral', 'feast']             # 달토끼 사당 · 산호 동굴 · 버려진 잔치 마당. floors-e-raw.png 의 띠 순서도 같다 (띠 3개)
+
+
+def bands_n(sheet, n):
+    """흰 줄로 나뉜 띠 n 개의 (y0, y1) — 못 찾으면 n 등분."""
+    a = np.asarray(sheet, np.float32)
+    ys = np.where((a.min(2) > 235).mean(1) > 0.9)[0]
+    cuts = []
+    for y in ys:
+        if cuts and y - cuts[-1][1] <= 3: cuts[-1][1] = y
+        else: cuts.append([y, y])
+    edges = [0] + [v for c in cuts for v in (c[0], c[1] + 1)] + [sheet.height]
+    bands = [(edges[i], edges[i + 1]) for i in range(0, len(edges), 2) if edges[i + 1] - edges[i] > 120]
+    if len(bands) != n:
+        q = sheet.height // n; bands = [(i * q, (i + 1) * q) for i in range(n)]
+        print('  ! 띠를 못 찾아 등분', cuts)
+    return bands
+
+
+def section():
+    """road-moon|coral|feast.webp (1920x960, road 와 같은 자르기) + floor-<같은 이름>.webp (1920x320). bg.json 에는 그 항목만 바꿔 넣는다."""
+    pj = os.path.join(OUT, 'bg.json')
+    note = json.load(open(pj, encoding='utf-8'))
+    files = {f['file']: f for f in note['files']}
+    os.makedirs(SEAM, exist_ok=True)
+
+    def rec(name, im, kind, limit=250_000, **extra_):
+        q = save_webp(im, name, limit=limit)
+        files[name] = {'file': name, 'kind': kind, 'w': im.width, 'h': im.height, 'bytes': os.path.getsize(os.path.join(OUT, name)), **extra_}
+        print(name, im.size, q, files[name]['bytes'] // 1024, 'KB', extra_)
+
+    for t in SECTIONS:
+        if not os.path.exists(os.path.join(RAW, f'road-{t}-raw.png')): continue
+        im = single('road-' + t)
+        gy = ground_y(im)
+        rec(f'road-{t}.webp', im, 'road', theme=t, groundY=gy, meanColor=mean_hex(im.crop((0, 0, W, gy))), groundColor=mean_hex(im.crop((0, gy, W, H))))
+        two = Image.new('RGB', (1920, 480)); h = im.resize((960, 480), Image.LANCZOS); m = h.transpose(Image.FLIP_LEFT_RIGHT)
+        two.paste(h.crop((480, 0, 960, 480)), (0, 0)); two.paste(m.crop((0, 0, 480, 480)), (480, 0))
+        two.paste(m.crop((480, 0, 960, 480)), (960, 0)); two.paste(h.crop((0, 0, 480, 480)), (1440, 0))
+        two.save(os.path.join(SEAM, f'road-{t}.jpg'), quality=88)
+    if os.path.exists(os.path.join(RAW, 'floors-e-raw.png')):
+        sheet = raw('floors-e')
+        for t, b in zip(SECTIONS, bands_n(sheet, len(SECTIONS))):
+            im = floor(sheet, b)
+            rec(f'floor-{t}.webp', im, 'floor', theme=t, tile='horizontal', seamChecked=True, meanColor=mean_hex(im), limit=120_000)
+            two = Image.new('RGB', (1200, 320)); two.paste(im.crop((1320, 0, 1920, 320)), (0, 0)); two.paste(im.crop((0, 0, 600, 320)), (600, 0))
+            two.save(os.path.join(SEAM, f'floor-{t}.jpg'), quality=88)
+    note['files'] = list(files.values())
+    note['totalBytes'] = sum(f['bytes'] for f in note['files'])
+    if 'road-moon' not in note['note']:
+        note['note'] += ' · road-moon|coral|feast = 구간 전용 길 배경 (달토끼 사당 · 산호 동굴 · 버려진 잔치 마당) + 그 바닥 띠 floor-moon|coral|feast: build.py section'
+    json.dump(note, open(pj, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
 if __name__ == '__main__':
     import sys
-    if 'extra' in sys.argv[1:]: extra()
+    if 'section' in sys.argv[1:]: section()
+    elif 'extra' in sys.argv[1:]: extra()
     elif 'road' in sys.argv[1:]: road()
     else: main()

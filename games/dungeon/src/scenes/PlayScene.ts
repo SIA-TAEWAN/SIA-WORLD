@@ -17,7 +17,7 @@ import {
 } from '../rules.ts';
 import {
   ART_FIT, BULL_KEY, CODE_DRAWN, ENEMY_LOOK, FLOOR_MEAN, FOE_SHEETS, HORSE_KEY, PROP_EXTRA, PROP_LOOK, RIDER_KIND, SHEETS, SHOT_KEYS, STATUE_LOOK, animOf, bgKey,
-  artOf, bossBgOf, dropTexKey, floorsOf, sectionLookOf, themeOfBg, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook, ROOM_BG, wallKey,
+  artOf, sheetOf, RAIN_KEY, RAIN_LOOKS, RAIN_CELL, bossBgOf, dropTexKey, floorsOf, sectionLookOf, themeOfBg, fallbackKey, floorKey, foeKey, heroKey, liftBgKey, loadChapterArt, loadFoeSheet, loadRegionBg, regionLook, ROOM_BG, wallKey,
   REGION_LOOK, type FoeSheet, type HeroSheet,
 } from '../assets.ts';
 import { Fx, dot } from './fx.ts';
@@ -1180,11 +1180,11 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'recover': if (t < 14) { hold(atkName, atkLen - 1); dx = e.dir * 6 * Math.max(0, 1 - t / 14); } else stand(); break;
       case 'gwind': hold(first('grab', 'ready')); dx = -e.dir * 3; break;
-      case 'rush': loop(first('walk', 'attack'), 3); dx = Math.sin(tick * 2.4) * 2; rot = e.dir * 0.12; break;
+      case 'rush': loop(first('rush', 'walk', 'attack'), 5); dx = Math.sin(tick * 2.4) * 2; rot = e.dir * 0.12; break;
       case 'grab': hold(first('grab', 'attack')); dx = Math.sin(tick) * 2; break;
       case 'swoop': hold(first('dive', 'attack')); break;
       case 'rise': loop(first('fly', 'walk'), 5); break;
-      case 'tele': hold(first('ready', 'idle')); alpha = t < 10 ? 1 - t / 10 : Math.min(1, (t - 10) / 10); sxk = 0.6 + 0.4 * alpha; break;
+      case 'tele': hold(!boss && has('vanish') ? 'vanish' : first('ready', 'idle')); alpha = t < 10 ? 1 - t / 10 : Math.min(1, (t - 10) / 10); sxk = 0.6 + 0.4 * alpha; break;
       case 'hurt': hold(first('hit', 'idle')); dx = Math.sin(tick * 2) * 3; break;
       case 'air': hold(first('hit', 'idle')); rot = -e.dir * Math.min(0.7, t / 16); break;
       case 'down': hold(first('down', 'hit')); if (boss) dx = Math.sin(tick * 2) * 2; break;
@@ -1281,9 +1281,10 @@ export class PlayScene extends Phaser.Scene {
     let y = ground - p.z / P;
     let alpha = 1;
     let o: Phaser.GameObjects.Sprite;
-    const ak = artOf(e.kind);
+    // 변종: 제 시트가 있으면 그것 (물들이지 않음), 없으면 빌린 시트 + 색
+    const ak = sheetOf(e.kind);
     const sheet = this.textures.exists(foeKey(ak)) ? FOE_SHEETS[ak] : undefined;
-    let tint = look.tint ?? 0xffffff;
+    let tint = ak === e.kind ? 0xffffff : look.tint ?? 0xffffff;
     if (sheet) {
       // 동작 시트 (왼쪽을 봄): 발 기준선 = foot, 몸 가운데 = cx
       const f = this.foeFrame(e, s, sheet, boss, tick, t, pc);
@@ -1577,6 +1578,7 @@ export class PlayScene extends Phaser.Scene {
         const k = e.t / Math.max(1, pc(b.rain.warn));
         const r = b.rain.radius;
         const col = RAIN_COL[b.rain.look];
+        let ri = 0;
         for (const q of rainSpots(s, e)) {
           const bx = sx(q.x), by = sy(q.y);
           g.fillStyle(0x10081c, 0.25 + 0.35 * k); g.fillEllipse(bx, by, r * 2, r * 1.1);
@@ -1584,6 +1586,13 @@ export class PlayScene extends Phaser.Scene {
           g.fillStyle(col, 0.2 + 0.25 * k); g.fillEllipse(bx, by, r * 2 * k, r * 1.1 * k);
           if (k > 0.55) {
             const fy = by - (1 - (k - 0.55) / 0.45) * 460;
+            if (this.textures.exists(RAIN_KEY)) {
+              // 조각 그림 (바위 · 불덩이 · 고드름 · 그림자 조각): 아래 끝이 떨어지는 자리
+              const o = this.sprite(`rain:${e.id}:${ri}`, RAIN_KEY, true) as Phaser.GameObjects.Sprite;
+              o.setFrame(Math.max(0, RAIN_LOOKS.indexOf(b.rain.look))).setOrigin(0.5, RAIN_CELL.foot).setScale(Math.max(0.55, r / 80)).setPosition(bx, fy).setDepth(D_FX).setAlpha(1).setRotation(0).setTint(0xffffff).setFlipX(false);
+              ri++;
+              continue;
+            }
             g.fillStyle(col, 0.95); dot(g, bx, fy - 18, 20); g.fillStyle(0xffffff, 0.7); dot(g, bx - 6, fy - 24, 7);
             g.lineStyle(6, col, 0.35); g.lineBetween(bx, fy - 60, bx, fy - 30);
           }
@@ -2286,6 +2295,12 @@ export class PlayScene extends Phaser.Scene {
         const col = RAIN_COL[rn?.look ?? 'rock'];
         const x = X(e.x), y = Y(e.y);
         this.fx.ring(x, y, 10, (rn?.radius ?? 60) * 1.3, col, 22, 9, 0.55);
+        if (this.textures.exists(RAIN_KEY)) {
+          // 깨지는 조각 그림 (잠깐 보이고 사라짐 — 화면만)
+          const k = Math.max(0.55, (rn?.radius ?? 60) / 80);
+          const img = this.add.image(x, y + 6, RAIN_KEY, 4 + Math.max(0, RAIN_LOOKS.indexOf(rn?.look ?? 'rock'))).setOrigin(0.5, RAIN_CELL.foot).setScale(k * 0.8).setDepth(D_FX);
+          this.tweens.add({ targets: img, scaleX: k * 1.15, scaleY: k * 1.15, alpha: 0, duration: 380, ease: 'Quad.easeOut', onComplete: () => img.destroy() });
+        }
         this.fx.burst(x, y - 10, [col, 0xffffff], 18, 7, 8, 1);
         this.fx.dust(x, y, 10);
         this.cameras.main.shake(140, 0.008);
