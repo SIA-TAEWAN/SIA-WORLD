@@ -65,7 +65,7 @@ describe('시아서바이벌 미션 표 · 고르기', () => {
 describe('survival_finish 의 미션 셈 = runStats', () => {
   const body = lastDef('survival_finish');
   it('받아들인 판(ok and counted)만, 표가 없으면 넘어가고, 검사한 값으로만 통계를 만든다', () => {
-    expect(body).toContain("if ok and counted and public._mission_const('survival') is not null then");
+    expect(body).toContain("if ok and counted and public._mission_const('survival') is not null and elapsed >= p_time / public._survival_const('max_speed') - 3 then");
     expect(body).toContain("v_mis := public._mission_add('survival', me, jsonb_build_object(");
     const keys = [...body.slice(body.indexOf("_mission_add('survival'")).matchAll(/'(\w+)', /g)].map((x) => x[1]).filter((k) => k !== 'survival');
     expect(keys.slice(0, MISSIONS.stats.length).sort()).toEqual([...MISSIONS.stats].sort());

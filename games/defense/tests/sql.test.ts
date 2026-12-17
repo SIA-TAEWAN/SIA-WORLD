@@ -17,7 +17,7 @@ import { LIMITS } from '../src/game/progress';
  * 뒤에 이 함수들을 다시 정의하는 마이그레이션이 생기면 아래 목록에 그 파일을 더한다 (뒤 파일의 정의가 실제 값이다).
  */
 const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/migrations/${f}`, import.meta.url)), 'utf8');
-const FILES = ['048_defense.sql', '060_defense_review.sql', '074_cat_defense.sql', '087_defense_daily.sql', '189_require_open.sql', '20261208070832_defense_missions.sql'];
+const FILES = ['048_defense.sql', '060_defense_review.sql', '074_cat_defense.sql', '087_defense_daily.sql', '189_require_open.sql', '20261208070832_defense_missions.sql', '20261217070734_defense_mission_time.sql'];
 const sql = FILES.map(read).join('\n');
 
 /** 함수 하나의 본문 */
