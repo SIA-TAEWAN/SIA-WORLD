@@ -59,8 +59,12 @@ const ok = (cond: boolean, msg: string) => {
   console.log(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
   if (!cond) fails++;
 };
-const signUp = async (login: string): Promise<string> =>
-  (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+// 새 계정 보상 잠금(_reward_lock, scripts/pg-reward-lock.ts 가 따로 확인)에 걸리지 않게 잠금이 생기기 전에 가입한 것으로 둔다
+const signUp = async (login: string): Promise<string> => {
+  const id = (await db.query('insert into auth.users (email, raw_user_meta_data) values ($1, $2) returning id', [`${login}@sia-world.local`, { nickname: login }])).rows[0].id;
+  await db.query(`update public.profiles set created_at = timestamptz '2026-12-01 00:00:00+00' where id = $1`, [id]);
+  return id;
+};
 /** uid 로 부른 결과 첫 줄의 r */
 async function as(uid: string, sql: string, params: unknown[] = []): Promise<any> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid}', false); set role authenticated`);
