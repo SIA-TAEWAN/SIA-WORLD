@@ -223,7 +223,7 @@ export class MatchView {
     if (label !== this.actLabel) {
       this.actLabel = label;
       const act = document.getElementById('cAct');
-      if (act) act.textContent = label;
+      if (act) { act.textContent = label; act.dataset.act = holding ? 'throw' : incoming ? 'catch' : 'duck'; }
     }
     if (this.coached) {
       const c = this.coached;

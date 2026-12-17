@@ -221,16 +221,29 @@ body{background:linear-gradient(180deg,var(--sky-top) 0,var(--sky-mid) 55%,var(-
 .pad{position:absolute;right:max(10px,calc(var(--safe-r) + 4px));bottom:max(8px,calc(var(--safe-b) + 2px));display:flex;align-items:flex-end;gap:10px;pointer-events:none}
 .pad{--b:calc(clamp(52px,15vh,70px) * var(--bs,1))}
 .actcol{display:flex;flex-direction:column;align-items:center;gap:6px}
-.cbtn{pointer-events:auto;position:relative;flex:none;width:var(--b);height:var(--b);border-radius:50%;background:rgba(255,255,255,.42);border:3px solid rgba(42,26,16,.75);box-shadow:0 4px 0 rgba(42,26,16,.5);font:inherit;font-size:calc(var(--b)*.26);color:var(--ink);touch-action:none;display:grid;place-items:center;-webkit-user-select:none;user-select:none;padding:0}
+.cbtn{pointer-events:auto;position:relative;flex:none;width:var(--b);height:var(--b);border-radius:50%;background:rgba(255,255,255,.42);border:3px solid rgba(42,26,16,.75);box-shadow:0 4px 0 rgba(42,26,16,.5);font:inherit;font-size:calc(var(--b)*.2);color:var(--ink);touch-action:none;display:grid;place-items:center;-webkit-user-select:none;user-select:none;padding:0}
+/* 버튼 아이콘 (src/art/ic-*.webp, SpriteCook): 글자 위에 그림. 숙이기에는 그림이 없다 */
+.cbtn{align-content:center;line-height:1.05}
+.cbtn::before{content:'';display:block;width:calc(var(--b)*.5);height:calc(var(--b)*.5);background:center/contain no-repeat;pointer-events:none}
+.cbtn.run::before{background-image:url(./art/ic-run.webp)}
+.cbtn.jump::before{background-image:url(./art/ic-jump.webp)}
+.cbtn.pass::before{background-image:url(./art/ic-pass.webp);width:calc(var(--b)*.46);height:calc(var(--b)*.46)}
+.cbtn.act::before{background-image:url(./art/ic-catch.webp);width:calc(var(--b)*.66);height:calc(var(--b)*.66)}
+.cbtn.act[data-act=throw]::before,.controls.holding .cbtn.act::before{background-image:url(./art/ic-throw.webp)}
+.cbtn.act[data-act=duck]::before{display:none}
+.cbtn.act[data-act=duck]{font-size:calc(var(--b)*.3)}
+.controls.holding .cbtn.act[data-act=duck]::before{display:block}
+.restab .mvpic{width:1.25em;height:1.25em;vertical-align:-.25em}
+.res h2 .troic{width:1.5em;height:1.5em;vertical-align:-.38em}
 .cbtn.down{transform:translateY(3px);box-shadow:0 1px 0 rgba(42,26,16,.5)}
 .cbtn.jump{margin-bottom:calc(var(--b)*.1)}
 /* 던지기/받기 한 버튼: 가장 크고 오른쪽 끝(엄지 자리). 공을 들면 빨강 '던지기', 아니면 파랑 '받기' */
-.cbtn.act{width:calc(var(--b)*1.3);height:calc(var(--b)*1.3);font-size:calc(var(--b)*.3);background:rgba(127,211,255,.85)}
+.cbtn.act{width:calc(var(--b)*1.3);height:calc(var(--b)*1.3);font-size:calc(var(--b)*.25);background:rgba(127,211,255,.85)}
 .controls.holding .cbtn.act{background:rgba(255,77,109,.88);color:var(--white)}
 /* 패스: 던지기/받기 바로 위, 작게 (공을 들었을 때만 진하게) */
-.cbtn.pass{--b:calc(clamp(38px,10.5vh,50px) * var(--bs,1));font-size:calc(var(--b)*.3)}
+.cbtn.pass{--b:calc(clamp(38px,10.5vh,50px) * var(--bs,1));font-size:calc(var(--b)*.22)}
 .controls.holding .cbtn.pass{background:rgba(255,211,77,.85)}
-.cbtn.run{--b:calc(clamp(44px,12vh,58px) * var(--bs,1));background:rgba(255,224,102,.55);font-size:calc(var(--b)*.24)}
+.cbtn.run{--b:calc(clamp(44px,12vh,58px) * var(--bs,1));background:rgba(255,224,102,.55);font-size:calc(var(--b)*.2)}
 body.lefty .joyzone{left:auto;right:0}
 body.lefty .joy{left:auto;right:calc(max(14px,var(--safe-r)) + var(--r));margin:calc(var(--r)*-1) calc(var(--r)*-1) 0 0}
 body.lefty .pad{right:auto;left:max(10px,calc(var(--safe-l) + 4px));flex-direction:row-reverse}

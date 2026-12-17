@@ -1,11 +1,12 @@
 /**
  * 시아피구 경기 화면 (Canvas 2D). 시뮬레이션 상태(Match)를 그대로 그린다 — 상태를 바꾸지 않는다.
  * 옆에서 비스듬히 내려다보는 코트: 먼 쪽(y 0)이 조금 좁은 사다리꼴. 화면이 길면 양옆 관중석만 더 보인다.
- * 그림이 없는 것(체육관 · 관중 · 공 · 효과 · 컷인 배경)은 코드로 그린다 — 나중에 SpriteCook 으로 바꿀 목록은 ASSETS.md.
+ * 체육관 · 요괴 경기장 · 공 · 필살슛 꼬리 · 컷인 집중선 · 요괴 주장 동작은 src/art 그림(SpriteCook)으로 그리고, 그림을 못 부르면
+ * 예전 코드 그림으로 그린다. 목록은 ASSETS.md.
  */
-import { COURT, playerDef } from '../game/data.ts';
+import { CHARS, COURT, playerDef } from '../game/data.ts';
 import { ballVisible, flightPos, specialNow, type Match, type Player, type SimEvent } from '../game/sim.ts';
-import { SIDE, SIDE_CELL, SIDE_FEET, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
+import { BG_HORIZON, BG_STANDS, CAP, SHOT_FX, SIDE, SIDE_CELL, SIDE_FEET, artUrl, capUrl, faceUrl, img, loadImg, pfxUrl, sideUrl, yokaiUrl } from '../assets.ts';
 import { PixelFx, type FxItem } from '../../../../shared/pixelfx.js';
 import type { ShotEffect } from '../game/data.ts';
 
@@ -49,6 +50,10 @@ const PFX_HIT: Record<ShotEffect, [string, number]> = {
   none: ['crit', 1.5], blast: ['boom', 1.6], quake: ['crit', 1.5], stun: ['zap', 1.8], freeze: ['frost', 1.8], slow: ['splash', 1.8], pierce: ['crit', 1.7],
 };
 
+/** 필살슛 이름 → 꼬리 그림 칸 (십이지 · 고양이 13명 × 걸음슛 · 점프슛 = 0~25, 그 밖의 요괴 필살은 SHOT_FX.yokai) */
+const SHOT_FX_OF = new Map<string, number>();
+Object.values(CHARS).forEach((d, i) => { SHOT_FX_OF.set(d.stepShot.name, i * 2); SHOT_FX_OF.set(d.jumpShot.name, i * 2 + 1); });
+
 interface Fx { kind: 'star' | 'ring' | 'num' | 'dust' | 'catch' | 'text'; x: number; y: number; z: number; t: number; life: number; text?: string; color?: string }
 
 /** 화면에 쓸 그림을 미리 부른다 */
@@ -56,7 +61,7 @@ export async function preloadTeams(ids: string[]): Promise<void> {
   const urls: (string | null)[] = [];
   for (const id of ids) {
     const d = playerDef(id);
-    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!));
+    if (d.art === 'zodiac') { urls.push(sideUrl(id), faceUrl(id)); } else urls.push(yokaiUrl(d.img!), capUrl(id));
   }
   await Promise.all(urls.map(loadImg));
 }
@@ -103,6 +108,7 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.pfx.load(PFX);
+    for (const n of ['ball', 'shotfx', 'cutin']) void loadImg(artUrl(n));
   }
 
   resize() {
@@ -254,15 +260,29 @@ export class Scene {
     const c = cv.getContext('2d')!;
     c.scale(dpr, dpr);
     const [, wallY] = this.proj(0, COURT.wallY0 - 30);
+    // 배경 그림 (체육관 / 결승 요괴 경기장): 벽 · 관중석은 바닥선(wallY)에 맞춰 위로, 바닥은 그 아래를 채운다. 아직 못 불렀으면 코드 그림으로 그리고 오면 다시 칠한다
+    const bgUrl = artUrl(this.arena ? 'bg-arena' : 'bg-gym');
+    const pic = img(bgUrl);
+    if (!pic && bgUrl) void loadImg(bgUrl).then((im) => { if (im) this.bg = null; });
+    if (pic) {
+      const hy = Math.round(pic.height * BG_HORIZON);
+      // 벽 띠가 낮아도(가로 휴대폰 약 130px) 관중이 보이게: 관중석 윗줄(BG_STANDS)부터 바닥선까지를 띠 높이에 맞추고, 폭이 모자라면 좌우로 뒤집어 가며 잇는다
+      const sy0 = Math.round(pic.height * BG_STANDS);
+      const s = wallY / (hy - sy0);
+      const dw = pic.width * s;
+      for (let i = 0, x = (this.W - dw) / 2; x > -dw; i++, x -= dw) this.tile(c, pic, sy0, hy, x, dw, wallY, i % 2 === 1);
+      for (let i = 1, x = (this.W + dw) / 2; x < this.W; i++, x += dw) this.tile(c, pic, sy0, hy, x, dw, wallY, i % 2 === 1);
+      c.drawImage(pic, 0, hy, pic.width, pic.height - hy, 0, wallY - 1, this.W, this.H - wallY + 1);
+    }
     // 벽 · 관중석
     const g = c.createLinearGradient(0, 0, 0, wallY);
     g.addColorStop(0, this.arena ? '#3A1A2A' : '#5A7FC0');
     g.addColorStop(1, this.arena ? '#6A2A3A' : '#9FC0E8');
     c.fillStyle = g;
-    c.fillRect(0, 0, this.W, wallY + 2);
+    if (!pic) c.fillRect(0, 0, this.W, wallY + 2);
     // 관중 (줄마다 동그라미)
-    const rows = 5;
-    const rowH = (wallY - 10) / (rows + 1);
+    const rows = pic ? 0 : 5;
+    const rowH = (wallY - 10) / 6;
     const cols = ['#FFD34D', '#FF9AD5', '#7FD3FF', '#9BE27A', '#FFB347', '#D9C7FF', '#FFFFFF'];
     let seed = 7;
     const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
@@ -310,10 +330,10 @@ export class Scene {
     fg.addColorStop(0, this.arena ? '#7A4A3A' : '#D9A45E');
     fg.addColorStop(1, this.arena ? '#9A5A3A' : '#E8B878');
     c.fillStyle = fg;
-    c.fillRect(0, wallY, this.W, this.H - wallY);
+    if (!pic) c.fillRect(0, wallY, this.W, this.H - wallY);
     c.strokeStyle = 'rgba(120,70,30,.18)';
     c.lineWidth = 1;
-    for (let x = COURT.mid - 1800; x < COURT.mid + 1800; x += 40) {
+    for (let x = COURT.mid - 1800; !pic && x < COURT.mid + 1800; x += 40) {
       const [x0, y0] = this.proj(x, COURT.wallY0 - 30);
       const [x1, y1] = this.proj(x, COURT.h + 400);
       c.beginPath();
@@ -367,6 +387,14 @@ export class Scene {
     c.setLineDash([]);
     if (onFloor) banner(nearY, bh);
     return cv;
+  }
+
+  /** 배경 그림의 벽 띠 한 장 (flip = 좌우 뒤집기 — 이웃 장과 이음매가 맞는다) */
+  private tile(c: CanvasRenderingContext2D, pic: HTMLImageElement, sy0: number, sy1: number, x: number, dw: number, wallY: number, flip: boolean) {
+    c.save();
+    if (flip) { c.translate(x * 2 + dw, 0); c.scale(-1, 1); }
+    c.drawImage(pic, 0, sy0, pic.width, sy1 - sy0, x - 0.5, 0, dw + 1, wallY);
+    c.restore();
   }
 
   /** 탈락 → 외야로 다시 선 선수의 나타남 정도 (0~1, 화면 시계 20틱 동안) */
@@ -460,6 +488,14 @@ export class Scene {
       }
     } else {
       const im = img(yokaiUrl(def.img!));
+      // 주장 동작 시트가 있으면 달리기 · 던지기 · 맞음은 그 칸으로 (서기 · 받기 · 숙이기 · 점프는 원래 한 장 그림)
+      const cap = img(capUrl(q.id));
+      let capCell = -1;
+      if (cap) {
+        if (q.st === 'down' || q.st === 'out' || q.st === 'skid') capCell = CAP.hurt;
+        else if (q.st === 'throw') capCell = CAP.attack;
+        else if (q.z <= 0 && q.catchT <= 0 && (q.st === 'dash' || q.st === 'walk')) capCell = CAP.run[Math.floor(q.t / (q.st === 'dash' ? 5 : 8)) % 2];
+      }
       // 요괴 그림은 장마다 여백이 달라 보이는 크기가 제각각이었다 → 보이는 부분의 키를 십이지와 같은 H 로 맞춘다 (주인 2026-12-09: 모두 같은 크기)
       const b = im ? inkBox(im) : null;
       const k = b ? Math.min(H / b.h, (H * 1.2) / b.w) : 0; // 옆으로 퍼진 요괴는 폭 1.2H 까지
@@ -467,12 +503,16 @@ export class Scene {
       let sq = 1;
       if (q.st === 'walk' || q.st === 'dash') bob = Math.abs(Math.sin(q.t * (q.st === 'dash' ? 0.5 : 0.3))) * 6 * f;
       if (q.st === 'duck') sq = 0.62;
-      if (q.st === 'throw') rot += face * 0.25;
+      if (q.st === 'throw' && capCell < 0) rot += face * 0.25;
       if (q.catchT > 0) sq = 1.08;
+      if (capCell >= 0) bob *= 0.5;
       c.translate(sx, sy - bob);
       c.rotate(rot);
       if (face > 0) c.scale(-1, 1);
-      if (im && b) c.drawImage(im, -(b.x + b.w / 2) * k, -(b.y + b.h) * k * sq, im.width * k, im.height * k * sq);
+      if (cap && capCell >= 0) {
+        const ck = H / CAP.unit;
+        c.drawImage(cap, capCell * CAP.w, 0, CAP.w, CAP.h, (-CAP.w / 2) * ck, -CAP.feet * ck, CAP.w * ck, CAP.h * ck);
+      } else if (im && b) c.drawImage(im, -(b.x + b.w / 2) * k, -(b.y + b.h) * k * sq, im.width * k, im.height * k * sq);
       else this.blob(H, '👹', q.team, sq);
     }
     c.restore();
@@ -568,7 +608,8 @@ export class Scene {
         c.fill();
       }
       c.globalAlpha = 1;
-      this.drawFlame(b.x, b.y, b.z, r);
+      if (this.drawShotFx(m, sp.name, r)) this.stopFlame();
+      else this.drawFlame(b.x, b.y, b.z, r);
       // 분신 · 연타: 가짜 공
       if (f && !f.free && (f.kind === 'decoy' || f.kind === 'rapid' || f.kind === 'split')) {
         const u = f.t / f.T;
@@ -595,6 +636,30 @@ export class Scene {
     this.pfx.draw(this.ctx, this.pfxAt, (q) => q === it);
   }
 
+  /** 필살슛마다 다른 꼬리 그림 (shotfx 시트): 공 자리에 머리, 날아온 쪽으로 꼬리. 그림을 못 불렀으면 false → 불꽃 꼬리 */
+  private drawShotFx(m: Match, name: string, r: number): boolean {
+    const im = img(artUrl('shotfx'));
+    if (!im) return false;
+    const b = m.ball;
+    const c = this.ctx;
+    const [bx, by, f] = this.proj(b.x, b.y, b.z);
+    const t = this.trail;
+    let ang = b.fly && this.proj(b.fly.tx, b.fly.ty)[0] < bx ? Math.PI : 0;
+    if (t.length >= 2) {
+      const [ax, ay] = this.proj(t[0].x, t[0].y, t[0].z);
+      if (Math.hypot(bx - ax, by - ay) > 2) ang = Math.atan2(by - ay, bx - ax);
+    }
+    const idx = SHOT_FX_OF.get(name) ?? SHOT_FX.yokai;
+    const size = r * f * 9;
+    c.save();
+    c.translate(bx, by);
+    c.rotate(ang);
+    if (Math.cos(ang) < 0) c.scale(1, -1); // 왼쪽으로 날아갈 때 그림이 뒤집혀 보이지 않게
+    c.drawImage(im, (idx % SHOT_FX.cols) * SHOT_FX.cell, Math.floor(idx / SHOT_FX.cols) * SHOT_FX.cell, SHOT_FX.cell, SHOT_FX.cell, -size * 0.8, -size / 2, size, size);
+    c.restore();
+    return true;
+  }
+
   private stopFlame() {
     if (this.flame) { this.flame.stop = true; this.flame = null; }
   }
@@ -612,6 +677,17 @@ export class Scene {
       c.beginPath();
       c.arc(bx, by, R * 2.4, 0, Math.PI * 2);
       c.fill();
+    }
+    const pic = img(artUrl('ball'));
+    if (pic) {
+      // 공 그림 (테두리까지 그림 안에 있다 → 반지름을 조금 키워 코드 공과 같은 크기로)
+      c.save();
+      c.translate(bx, by);
+      c.rotate(frame * 0.3);
+      c.drawImage(pic, -R * 1.08, -R * 1.08, R * 2.16, R * 2.16);
+      c.restore();
+      c.globalAlpha = 1;
+      return;
     }
     c.fillStyle = '#E8473A';
     c.strokeStyle = INK;
@@ -722,10 +798,21 @@ export class Scene {
     c.stroke();
     c.save();
     c.clip();
-    // 집중선
+    // 집중선: 그림(검정 바탕 흰 선)을 'screen' 으로 얹어 띠 색 위에 흰 선만 남긴다. 못 불렀으면 코드 집중선
     c.strokeStyle = 'rgba(255,255,255,.65)';
     const ox = left ? this.W * 0.28 : this.W * 0.72;
-    for (let i = 0; i < 48; i++) {
+    const lines = img(artUrl('cutin'));
+    if (lines) {
+      const s = Math.max(this.W / lines.width, (bandH + 60) / lines.height) * (1.12 + 0.03 * Math.sin(m.freeze * 0.5));
+      c.save();
+      c.translate(ox, cy);
+      if (!left) c.scale(-1, 1);
+      c.globalCompositeOperation = 'screen';
+      c.globalAlpha = 0.7;
+      c.drawImage(lines, -0.28 * lines.width * s, -0.5 * lines.height * s, lines.width * s, lines.height * s);
+      c.restore();
+    }
+    for (let i = 0; !lines && i < 48; i++) {
       const a = (i / 48) * Math.PI * 2 + m.freeze * 0.02;
       c.lineWidth = 2 + (i % 3) * 2;
       c.beginPath();
