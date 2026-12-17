@@ -368,6 +368,12 @@ function createLocalApi(): NyangApi {
       s.state = adopt(s.state, k.color, k.personality, names[s.state.cats.length - 1], Math.floor(t0)).state;
     }
   }
+  // &pattern=tuxedo,calico: 고양이 무늬 그림 보기 (자리 순서대로, 화면 전용 — 규칙은 아직 무늬를 주지 않는다. none = 무늬 지우기)
+  const pats = params.get('pattern');
+  if (pats) {
+    const list = pats.split(',');
+    s.state.cats = s.state.cats.map((c, i) => ({ ...c, pattern: list[i % list.length] === 'none' ? null : list[i % list.length] || null }));
+  }
   // 한 번만 쓰는 설정은 주소에서 지운다 (새로 고침해도 다시 걸리지 않게)
   const ONCE = ['skip', 'love', 'reset', 'toys', 'churu', 'gift', 'coins', 'sia', 'seeds', 'furn', 'cats', 'attic'];
   if (loc && ONCE.some((k) => params.has(k))) {
