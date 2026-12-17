@@ -49,7 +49,9 @@ export function rewardLockText(lock, now = Date.now()) {
   const parts = [];
   if (plays < need) parts.push(`${plays}/${need}판`);
   if (left > 0) parts.push(`${left}일 남음`);
-  return `🔒 새 계정은 가입 ${days}일 뒤 · ${need}판을 하면 해피코인 보상을 받아요${parts.length ? ` (${parts.join(' · ')})` : ''}`;
+  // 서버가 판을 다시 확인하지 않는 게임은 판 수에 안 들어간다 (SQL _reward_lock 과 같은 목록)
+  const skip = plays < need ? ' · 서바이벌 · 디펜스 · 피구 · 과일 판은 세지 않아요' : '';
+  return `🔒 새 계정은 가입 ${days}일 뒤 · ${need}판을 하면 해피코인 보상을 받아요${parts.length ? ` (${parts.join(' · ')})` : ''}${skip}`;
 }
 
 /** 연속 N일째가 7칸 가운데 몇 번째 칸인지 (1~7) */
