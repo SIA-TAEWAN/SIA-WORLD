@@ -162,7 +162,8 @@ export class Scene {
     }
     this.dyn = { water, lava };
     this.wet = { water: new Set(water), lava: new Set(lava) };
-    for (const f of new Set(w.foes.map(f => FOES[f.k].id))) { const a = FOE_ART[f]; if (a?.sheet) sheet(a.sheet); }
+    // 이 게임 그림이 있으면 그것부터 받는다 (못 읽을 때만 foeLook 이 빌린 시트로 넘어간다)
+    for (const f of new Set(w.foes.map(f => FOES[f.k].id))) foeLook(f);
     for (const b of w.def.bosses) bossLook(b);
     sheet('caster');
     this.pfx.load(['slash', 'cleave', 'claw', 'thrust', 'spin', 'hit', 'crit', 'poof', 'boom', 'collect', 'heal', 'smite', 'confetti']);

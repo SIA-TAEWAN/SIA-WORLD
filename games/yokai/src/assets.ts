@@ -69,7 +69,8 @@ export function img(url: string | null): HTMLImageElement | null {
   el.decoding = 'async';
   cache.set(url, el);
   el.onload = () => { for (const w of waiters) w(); };
-  el.onerror = () => cache.set(url, null);
+  // 실패도 알린다 — 기다리던 화면(도감 등)이 다시 그리며 대신 쓸 그림으로 넘어간다
+  el.onerror = () => { cache.set(url, null); for (const w of waiters) w(); };
   el.src = url;
   return null;
 }
