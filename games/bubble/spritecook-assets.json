@@ -1,5 +1,5 @@
 {
-  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json.",
+  "_note": "시아보글 그림 (2026-12-02). 간식·아이템 public/art/*, 로비 카드 shared/images/card-bubble.png. 캐릭터는 shared/images/side, 배경은 shared/images/regions (art/spritecook/side·regions/notes.json). 자세한 기록 art/spritecook/pack/notes.json. 2026-12-17 판 그림 16장(192 크레딧, gemini-nano-banana-2.1, pixel=false, 화풍 참고 = 간식·아이템 시트 02a82c32 · 발판은 1지역 f1bbdd9c): 굽기 art/spritecook/bubble/build.py, 원본 PNG 는 git 에 없음.",
   "model": "gpt-image-2.5-flare",
   "assets": [
     {
@@ -31,6 +31,102 @@
       "label": "로비 카드 시아대전 → raw/card-war.png → cards/card-war.png",
       "credits": 22,
       "sha12": "e5c0c88ea8d7"
+    },
+    {
+      "asset_id": "f1bbdd9c-51e6-46ec-8778-3a515000c0a2",
+      "label": "판 그림 (2026-12-17): 1지역 발판 2×2 (곳간 나무 상자) → raw tile-01.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "49ab19d8-187c-4146-bb33-86dd604ddbb0",
+      "label": "판 그림 (2026-12-17): 2지역 발판 2×2 (외양간 짚단) → raw tile-02.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "20964e9a-2c38-479a-bd96-fcf9b4db7683",
+      "label": "판 그림 (2026-12-17): 3지역 발판 2×2 (대나무숲 대나무 묶음) → raw tile-03.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "ea3715f0-3ce3-4ec8-b485-86b1ba034967",
+      "label": "판 그림 (2026-12-17): 4지역 발판 2×2 (달나라 달 바위) → raw tile-04.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "359d4e2f-fa7f-4c01-901b-27f71476f2dd",
+      "label": "판 그림 (2026-12-17): 5지역 발판 2×2 (용궁 바다 돌) → raw tile-05.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "c2d447d8-17e2-44bf-954d-226dd7ab4b81",
+      "label": "판 그림 (2026-12-17): 6지역 발판 2×2 (동굴 바위) → raw tile-06.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "7f47f7da-0758-4c95-87bb-534e05e52c1c",
+      "label": "판 그림 (2026-12-17): 7지역 발판 2×2 (초원 풀 흙) → raw tile-07.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "734ec6a5-ab00-4049-924f-cfdd6d1abf43",
+      "label": "판 그림 (2026-12-17): 8지역 발판 2×2 (구름 목장 구름) → raw tile-08.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "691d6c58-b397-402f-9563-ebcfe20eaae1",
+      "label": "판 그림 (2026-12-17): 9지역 발판 2×2 (산속 사원 붉은 나무) → raw tile-09.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "568bc62a-427a-42cb-bd89-b18af53ef698",
+      "label": "판 그림 (2026-12-17): 10지역 발판 2×2 (장터 지붕 기와) → raw tile-10.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "6905c2ee-427c-4d2e-a977-340c0020af99",
+      "label": "판 그림 (2026-12-17): 11지역 발판 2×2 (밤 골목 벽돌) → raw tile-11.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "0a9196ea-e9df-4cbc-97ff-b82393df2ffa",
+      "label": "판 그림 (2026-12-17): 12지역 발판 2×2 (요괴 궁궐 금장식) → raw tile-12.png → public/art/tiles.webp",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "738b0085-343e-4f7b-8ef5-2766b3842004",
+      "label": "판 그림 (2026-12-17): 거품 2×2 (빈 거품 · 물 / 천둥 · 불) → raw bubbles.png → bub-empty · bub-water · bub-thunder · bub-fire",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "dcb09eac-6813-4e95-8f28-5995f15fae40",
+      "label": "판 그림 (2026-12-17): 돌 · 술병 / 구슬 · 하트 → raw things.png → shot-rock · shot-bottle · shot-orb · heart",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "4435392e-f1f4-4e36-addd-20c5c550a75a",
+      "label": "판 그림 (2026-12-17): 십자가 3 · 다이아몬드 → raw crosses.png → item-cross-fire · -water · -thunder · item-diamond",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
+    },
+    {
+      "asset_id": "21701372-6c05-40ab-98e9-790e60428812",
+      "label": "판 그림 (2026-12-17): 불뿜기 줄기 · 불꽃 → raw flames.png → shot-fire · fireball",
+      "credits": 12,
+      "model": "gemini-nano-banana-2.1"
     }
   ]
 }

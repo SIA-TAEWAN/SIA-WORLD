@@ -7,8 +7,9 @@
  *  - 간식 8 · 아이템 6: 이 게임 전용 public/art/*.png (SpriteCook, 96px) → ITEM_ART.
  *  - 요괴 8종 + 저승사자 · 대장 12종: 시아열두길(= 시아카드배틀과 같은 그림) public/art 의 e-* · b-* 그림.
  *    복사하지 않고 빌드할 때 가져온다 (import.meta.glob → 이 패키지의 해시 붙은 파일). 실행 중 ../twelve/art/ 주소는 PR 검사에서 404.
- *  그림을 못 불러오면 코드로 그린 대체 그림 (makeFallbacks · makeCodeTextures).
- *  - 거품 · 발판 · 적 탄 · 작은 조각은 코드로 그린다 (makeCodeTextures, drawBoard).
+ *  - 발판(지역 12 × 4칸) · 거품 · 적 탄 · 하트 · 십자가 · 다이아몬드 · 불꽃: 이 게임 전용 public/art/*.webp (SpriteCook, 2026-12-17) → PLAY_ART.
+ *  그림을 못 불러오면 코드로 그린 대체 그림 (makeFallbacks · makeCodeTextures · drawBoard 의 코드 발판).
+ *  - 흰 조각(dot · star · ring · flare)과 글자 거품의 글자, 캐릭터 색 입히기는 코드로 (makeCodeTextures).
  */
 import Phaser from 'phaser';
 import { COLS, LETTERS, ROWS, type EnemyType, type ItemKind, type RoundDef } from './rules.ts';
@@ -164,10 +165,38 @@ export const ITEM_ART: Record<string, string> = {
   'item-clock': 'item-clock',
 };
 
+/**
+ * 판 그림 (public/art/*.webp, SpriteCook 2026-12-17, 굽기 art/spritecook/bubble/build.py): 텍스처 키 → 파일.
+ * 못 불러온 것은 makeCodeTextures · drawBoard 가 예전 코드 그림으로 채운다.
+ *  - tiles: 발판 모음 256 × 768 (칸 64) — 세로 = 지역 1~12, 가로 = 윗면 A · 윗면 B · 속 A · 속 B
+ *  - art-bub: 빈 거품 바탕 (속이 비친다) → 캐릭터 색 · 가둔 거품 · 경고 · 글자 거품을 코드에서 색 입혀 만든다
+ */
+export const PLAY_ART: Record<string, string> = {
+  tiles: 'tiles',
+  'art-bub': 'bub-empty',
+  'bub-water': 'bub-water',
+  'bub-thunder': 'bub-thunder',
+  'bub-fire': 'bub-fire',
+  'shot-rock': 'shot-rock',
+  'shot-bottle': 'shot-bottle',
+  'shot-orb': 'shot-orb',
+  'shot-fire': 'shot-fire',
+  fireball: 'fireball',
+  heart: 'heart',
+  'item-fireCross': 'item-cross-fire',
+  'item-waterCross': 'item-cross-water',
+  'item-thunderCross': 'item-cross-thunder',
+  'item-diamond': 'item-diamond',
+};
+const TILE_SRC = 64;
+/** 하트 화면 크기 (그림은 72 × 66, 코드 그림은 24 × 22) */
+export const HEART_W = 24, HEART_H = 22;
+
 /** 불러올 그림 (Boot 에서) */
 export function queueArt(load: Phaser.Loader.LoaderPlugin) {
   for (const id of CHAR_IDS) load.spritesheet(`hero-${id}`, heroUrl(id), { frameWidth: HERO_FRAME, frameHeight: HERO_FRAME });
   for (const [key, file] of Object.entries(ITEM_ART)) load.image(key, `art/${file}.png`);
+  for (const [key, file] of Object.entries(PLAY_ART)) load.image(key, `art/${file}.webp`);
   load.image(bgKey(1), bgUrl(1)); // 타이틀 배경 · 1지역
   for (const [t, v] of Object.entries(ENEMY_ART)) {
     const u = art(v.art);
@@ -226,12 +255,32 @@ export function makeFallbacks(scene: Phaser.Scene) {
   REGIONS.forEach((r, i) => blob(bossKey(i + 1), 256, r.tile));
 }
 
-/** 코드로 그리는 그림 (거품 · 간식 · 아이템 · 적 탄 · 작은 조각) */
+/** 코드로 그리는 그림 (거품 색 입히기 · 작은 조각) + 그림(PLAY_ART · ITEM_ART)을 못 불러온 것의 대체 그림 */
 export function makeCodeTextures(scene: Phaser.Scene) {
-  const S = 64; // 거품 그림 크기 (화면에서는 44px 쯤으로 줄여 그린다)
+  const loaded = (key: string) => scene.textures.exists(key);
+  // 빈 거품 바탕 그림이 있으면 그 위에 색을 입힌다 (없으면 예전처럼 전부 코드로). 좌표는 늘 64 기준
+  const base = loaded('art-bub') ? (scene.textures.get('art-bub').getSourceImage() as CanvasImageSource) : null;
+  const S = base ? 128 : 64; // 거품 그림 크기 (화면에서는 44px 쯤으로 줄여 그린다)
   const bubble = (key: string, ring: number, fill: number, fillA: number, deco?: (x: Ctx) => void) =>
     canvasTex(scene, key, S, S, (x) => {
-      const c = S / 2, r = S / 2 - 4;
+      x.scale(S / 64, S / 64);
+      if (base) {
+        // 글자 거품처럼 속이 찬 거품(fillA 큼)은 속을 먼저 칠하고, 바탕 그림 → 테두리 색 입히기
+        if (fillA > 0.5) { x.fillStyle = hex(fill, fillA); x.beginPath(); x.arc(32, 32, 27, 0, Math.PI * 2); x.fill(); }
+        x.drawImage(base, 0, 0, 64, 64);
+        if (ring !== 0xffffff) {
+          x.globalCompositeOperation = 'source-atop';
+          x.fillStyle = hex(ring, fillA > 0.5 ? 0.4 : 0.55);
+          x.fillRect(0, 0, 64, 64);
+          x.globalCompositeOperation = 'source-over';
+        }
+        deco?.(x);
+        x.fillStyle = 'rgba(255,255,255,.9)';
+        x.beginPath(); x.ellipse(21, 19, 7, 4, -0.7, 0, Math.PI * 2); x.fill();
+        x.beginPath(); x.arc(44, 43, 2.5, 0, Math.PI * 2); x.fill();
+        return;
+      }
+      const c = 32, r = 28;
       const g = x.createRadialGradient(c - 8, c - 10, 4, c, c, r);
       g.addColorStop(0, hex(0xffffff, Math.min(1, fillA + 0.25)));
       g.addColorStop(0.6, hex(fill, fillA));
@@ -249,15 +298,15 @@ export function makeCodeTextures(scene: Phaser.Scene) {
   for (const id of CHAR_IDS) bubble(`bub-${id}`, CHAR_INFO[id].color, CHAR_INFO[id].color, 0.22);
   bubble('bub-trap', 0xffffff, 0xbff0ff, 0.18);
   bubble('bub-warn', 0xff4d6d, 0xff9ad5, 0.25);
-  bubble('bub-water', 0x3d8bff, 0x8fd3f5, 0.55, (x) => {
+  if (!loaded('bub-water')) bubble('bub-water', 0x3d8bff, 0x8fd3f5, 0.55, (x) => {
     x.fillStyle = '#3d8bff';
     x.beginPath(); x.moveTo(32, 16); x.bezierCurveTo(44, 32, 42, 44, 32, 46); x.bezierCurveTo(22, 44, 20, 32, 32, 16); x.fill();
   });
-  bubble('bub-thunder', 0xf0a500, 0xffe066, 0.55, (x) => {
+  if (!loaded('bub-thunder')) bubble('bub-thunder', 0xf0a500, 0xffe066, 0.55, (x) => {
     x.fillStyle = '#fff4c2'; x.strokeStyle = INK; x.lineWidth = 2.5;
     x.beginPath(); x.moveTo(36, 12); x.lineTo(22, 34); x.lineTo(31, 34); x.lineTo(26, 52); x.lineTo(43, 28); x.lineTo(33, 28); x.lineTo(38, 12); x.closePath(); x.fill(); x.stroke();
   });
-  bubble('bub-fire', 0xe86a5a, 0xf9a873, 0.55, (x) => {
+  if (!loaded('bub-fire')) bubble('bub-fire', 0xe86a5a, 0xf9a873, 0.55, (x) => {
     x.fillStyle = '#ff4d6d';
     x.beginPath(); x.moveTo(32, 12); x.bezierCurveTo(46, 28, 46, 48, 32, 50); x.bezierCurveTo(18, 48, 18, 30, 26, 22); x.bezierCurveTo(26, 32, 32, 30, 32, 12); x.fill();
     x.fillStyle = '#ffe066';
@@ -272,7 +321,6 @@ export function makeCodeTextures(scene: Phaser.Scene) {
   );
 
   // 간식 · 아이템: 그림(ITEM_ART)을 못 불러온 것만 코드로 — 동그란 과일 + 잎 / 떡 / 복주머니
-  const loaded = (key: string) => scene.textures.exists(key);
   FOODS.forEach((f, i) => !loaded(`food-${i}`) &&
     canvasTex(scene, `food-${i}`, 48, 48, (x) => {
       x.strokeStyle = INK; x.lineWidth = 3;
@@ -332,7 +380,7 @@ export function makeCodeTextures(scene: Phaser.Scene) {
   });
 
   // 십자가 세 가지 (규칙 3): 빛 무리 + 둥근 십자가 + 가운데 무늬. 색이 확 다르게 (불 빨강 · 물 파랑 · 천둥 노랑)
-  const cross = (key: string, glow: number, fill: number, deco: (x: Ctx) => void) =>
+  const cross = (key: string, glow: number, fill: number, deco: (x: Ctx) => void) => !loaded(key) &&
     canvasTex(scene, key, 48, 48, (x) => {
       const g = x.createRadialGradient(24, 24, 4, 24, 24, 24);
       g.addColorStop(0, hex(glow, 0.9)); g.addColorStop(0.55, hex(glow, 0.35)); g.addColorStop(1, hex(glow, 0));
@@ -358,7 +406,7 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     x.beginPath(); x.moveTo(26, 11); x.lineTo(19, 23); x.lineTo(24, 23); x.lineTo(21, 33); x.lineTo(30, 19); x.lineTo(25, 19); x.lineTo(28, 11); x.closePath(); x.fill(); x.stroke();
   });
   // 다이아몬드 간식 (십자가로 없앤 요괴, 10,000점): 반짝이는 보석
-  canvasTex(scene, 'item-diamond', 48, 48, (x) => {
+  if (!loaded('item-diamond')) canvasTex(scene, 'item-diamond', 48, 48, (x) => {
     const g = x.createRadialGradient(24, 24, 2, 24, 24, 24);
     g.addColorStop(0, 'rgba(200,250,255,.9)'); g.addColorStop(1, 'rgba(120,220,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, 48, 48);
@@ -380,7 +428,7 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     star(38, 9, 6); star(10, 36, 4);
   });
   // 불십자가 불꽃 (오른쪽으로 날아가는 모양, 왼쪽이면 뒤집어 그린다)
-  canvasTex(scene, 'fireball', 72, 40, (x) => {
+  if (!loaded('fireball')) canvasTex(scene, 'fireball', 72, 40, (x) => {
     const g = x.createLinearGradient(0, 0, 72, 0);
     g.addColorStop(0, 'rgba(255,77,61,0)'); g.addColorStop(0.45, 'rgba(255,110,50,.85)'); g.addColorStop(1, 'rgba(255,200,80,1)');
     x.fillStyle = g;
@@ -391,22 +439,22 @@ export function makeCodeTextures(scene: Phaser.Scene) {
   });
 
   // 적 탄
-  canvasTex(scene, 'shot-rock', 32, 32, (x) => {
+  if (!loaded('shot-rock')) canvasTex(scene, 'shot-rock', 32, 32, (x) => {
     x.fillStyle = '#9a8c7e'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.moveTo(6, 18); x.lineTo(12, 6); x.lineTo(24, 7); x.lineTo(28, 20); x.lineTo(18, 28); x.closePath(); x.fill(); x.stroke();
   });
-  canvasTex(scene, 'shot-bottle', 32, 32, (x) => {
+  if (!loaded('shot-bottle')) canvasTex(scene, 'shot-bottle', 32, 32, (x) => {
     x.fillStyle = '#7cc08a'; x.strokeStyle = INK; x.lineWidth = 3;
     x.beginPath(); x.roundRect(9, 12, 14, 17, 4); x.fill(); x.stroke();
     x.fillStyle = '#c98f58'; x.fillRect(13, 4, 6, 9); x.strokeRect(13, 4, 6, 9);
   });
-  canvasTex(scene, 'shot-fire', 96, 32, (x) => {
+  if (!loaded('shot-fire')) canvasTex(scene, 'shot-fire', 96, 32, (x) => {
     const g = x.createLinearGradient(0, 0, 96, 0);
     g.addColorStop(0, 'rgba(255,224,102,.95)'); g.addColorStop(0.6, 'rgba(255,138,58,.95)'); g.addColorStop(1, 'rgba(255,77,109,.2)');
     x.fillStyle = g;
     x.beginPath(); x.moveTo(0, 16); x.quadraticCurveTo(30, 0, 96, 6); x.quadraticCurveTo(60, 16, 96, 26); x.quadraticCurveTo(30, 32, 0, 16); x.fill();
   });
-  canvasTex(scene, 'shot-orb', 32, 32, (x) => {
+  if (!loaded('shot-orb')) canvasTex(scene, 'shot-orb', 32, 32, (x) => {
     const g = x.createRadialGradient(16, 16, 2, 16, 16, 14);
     g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#b388ff'); g.addColorStop(1, 'rgba(107,95,165,.2)');
     x.fillStyle = g; x.beginPath(); x.arc(16, 16, 14, 0, Math.PI * 2); x.fill();
@@ -425,7 +473,7 @@ export function makeCodeTextures(scene: Phaser.Scene) {
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   });
-  canvasTex(scene, 'heart', 24, 22, (x) => {
+  if (!loaded('heart')) canvasTex(scene, 'heart', 24, 22, (x) => {
     x.fillStyle = '#ff4d6d'; x.strokeStyle = INK; x.lineWidth = 2.5;
     x.beginPath(); x.moveTo(12, 20); x.bezierCurveTo(-4, 9, 4, -2, 12, 6); x.bezierCurveTo(20, -2, 28, 9, 12, 20); x.fill(); x.stroke();
   });
@@ -456,11 +504,19 @@ export function drawBoard(scene: Phaser.Scene, def: RoundDef, overBg = false) {
   x.fillStyle = 'rgba(255,255,255,.35)';
   for (let i = 0; i < (overBg ? 0 : 40); i++) { x.beginPath(); x.arc(rnd() * BOARD_W, rnd() * BOARD_H * 0.8, 0.6 + rnd() * 1.4, 0, Math.PI * 2); x.fill(); }
   // 발판: 칸마다 둥근 블록 + 윗면 밝게 + 아래 그림자
+  // 발판 그림(tiles)이 있으면 지역 줄에서 골라 그린다: 위가 빈 칸 = 윗면 있는 블록, 아니면 속 블록 (2종을 칸 자리로 섞는다)
+  const tiles = scene.textures.exists('tiles') ? (scene.textures.get('tiles').getSourceImage() as CanvasImageSource) : null;
   const solid = (r: number, c: number) => r >= 0 && r < ROWS && c >= 0 && c < COLS && def.rows[r][c] === '#';
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       if (!solid(r, c)) continue;
       const px = c * P, py = r * P;
+      if (tiles) {
+        const col = (solid(r - 1, c) ? 2 : 0) + ((((c * 73856093) ^ (r * 19349663) ^ (def.n * 83492791)) >>> 5) & 1);
+        x.drawImage(tiles, col * TILE_SRC + 0.5, (def.region - 1) * TILE_SRC + 0.5, TILE_SRC - 1, TILE_SRC - 1, px, py, P, P);
+        if (!solid(r + 1, c)) { x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(px + 1, py + P, P - 2, 3); }
+        continue;
+      }
       x.fillStyle = hex(look.edge);
       x.fillRect(px, py, P, P);
       x.fillStyle = hex(look.tile);
